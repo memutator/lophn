@@ -167,6 +167,36 @@ export function createSessionDirectory(
       const ended = endSession(tx, deps.end, row, "archived");
       return ended.ok ? ok(true) : ended;
     },
+    reopen(tx, session) {
+      const row = loadSession({ sql: tx.sql }, session);
+      if (row === undefined) {
+        return err({ code: "not_found", message: "session not found" });
+      }
+      if (row.lifecycle === "open") return ok(undefined);
+      if (workspaceArchived(workspaceOf(row))) {
+        return err({
+          code: "conflict",
+          message: `the workspace of session ${session} is archived; it cannot be resumed`,
+        });
+      }
+      tx.sql.run(
+        "update sessions set lifecycle = 'open', state_seq = ? where id = ?",
+        [nextSessionSeq(tx), session],
+      );
+      // 화면이 보관으로 접어 둔 session을 다시 연다(`revived`).
+      deps.publish({
+        session,
+        type: "SessionStarted",
+        at: tx.now(),
+        payload: {
+          agent: row.agent,
+          workspace: workspaceOf(row),
+          spawned_by: row.spawned_by as Id<"ses"> | null,
+          revived: true,
+        },
+      });
+      return ok(undefined);
+    },
     membersOn(tx, machine) {
       return tx.sql
         .all(

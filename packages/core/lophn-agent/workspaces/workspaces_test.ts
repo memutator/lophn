@@ -23,6 +23,7 @@ import { turnSchemaSteps } from "../run-loop/schema.ts";
 import { createConversationCommands } from "../session/commands.ts";
 import { revertSchemaSteps } from "../session/rewind/mod.ts";
 import { conversationTestSteps } from "../session/test-steps.ts";
+import { SESSION_REOPEN_SCHEMA_STEP } from "../session/reopen-schema.ts";
 import { createSessionDirectory } from "./directory.ts";
 import { acceptsInput } from "./model.ts";
 import type { OpenDeps } from "./ports.ts";
@@ -43,6 +44,7 @@ function store() {
     ...conversationTestSteps,
     ...turnSchemaSteps,
     ...revertSchemaSteps,
+    SESSION_REOPEN_SCHEMA_STEP,
   ]) {
     db.exec(step.sql);
   }
@@ -194,6 +196,14 @@ test("archive한 session은 입력을 받지 않고 보관한 workspace의 sessi
   assert.ok(archived.ok);
   assert.deepStrictEqual(directory.find(session)?.accepting, false);
   assert.deepStrictEqual(acceptsInput({ lifecycle: "archived" }, false), false);
+
+  // resume은 보관한 session을 다시 연다. 다시 열면 입력을 받고, 그 workspace가 보관돼 있으면 열지 않는다.
+  archivedWorkspaces.add(APP);
+  const blocked = directory.reopen(tx, session);
+  assert.ok(!blocked.ok && blocked.error.code === "conflict");
+  archivedWorkspaces.delete(APP);
+  assert.ok(directory.reopen(tx, session).ok);
+  assert.deepStrictEqual(directory.find(session)?.accepting, true);
 
   // 보관한 workspace에는 새 session도 열리지 않는다.
   archivedWorkspaces.add(APP);

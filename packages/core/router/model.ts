@@ -60,6 +60,8 @@ export type RouteInput = {
   spawn?: boolean;
   // 다른 컴퓨터에서 받은 call은 보낸 기계가 정한 call id를 그대로 쓴다.
   call?: string;
+  // `resume`이면 true: 보낼 session은 죽은(보관된) 것이어야 하고 먼저 다시 열린다.
+  resume?: boolean;
   // 팀 상한(인원, 깊이)을 세지 않는다. 사람이 update 화면에서 고른 handoff spawn만 쓴다(앱이 열 개여도 한 결정이다).
   unlimited?: boolean;
   // 새 session을 열 때 agent 정의의 skip을 따를지. 다른 컴퓨터에서 받은 call만 싣는다(받는 기계의 허락). 없으면 정의대로다.

@@ -47,6 +47,7 @@ function world() {
         resolveAddress: () => ok({ agent: "lophn_home", workspace: null }),
         archive: () => ok(false),
         listAround: () => [],
+        reopen: () => ok(undefined),
         membersOn: () => [],
         membersFrom: () => [],
         membersUnder: () => [],

@@ -9,6 +9,7 @@ import { parseActor } from "../../../../protocol/base/mod.ts";
 import {
   a2aAskAnswer,
   a2aMessage,
+  a2aResume,
   a2aSessionEnd,
   a2aSpawn,
 } from "../../../../protocol/lophn-agent/a2a.ts";
@@ -188,6 +189,7 @@ export function createCallBodyPreparer(deps: {
     let next = envelope;
     if (
       name === a2aMessage.name ||
+      name === a2aResume.name ||
       name === a2aAskAnswer.name ||
       name === callsAutoReply.name ||
       name === a2aSpawn.name ||

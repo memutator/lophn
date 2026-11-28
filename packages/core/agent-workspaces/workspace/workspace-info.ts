@@ -157,7 +157,7 @@ function agentLines(agents: readonly WorkspaceAgent[]): string[] {
   if (agents.length === 0) return [];
   const sorted = [...agents].sort((a, b) => cmp(a.handle, b.handle));
   return [
-    "Agents you can call (use the handle as `to.agent` of a call; add `workspace` for a project or an app, none for no workspace; an agent marked as this workspace only needs `workspace` set to this one)",
+    "Agents you can spawn (`lophn spawn <handle>`; it opens in your own workspace, or add `--workspace` for a project or an app; an agent marked as this workspace only opens there)",
     ...sorted.map((a) => `- ${agentLine(a)}`),
   ];
 }

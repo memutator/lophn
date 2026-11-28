@@ -156,6 +156,23 @@ export const a2aMessage = defineCommand({
   errors: [...verbErrors],
 });
 
+// 죽은(보관된) session을 그 자리에서 다시 열고 말을 넣는다. 닿는 session이어야 하고 산 session이면 conflict다. 결과는 message와 같은 규칙이다.
+export const a2aResume = defineCommand({
+  resource: "a2a",
+  method: "resume",
+  name: "ResumeSession",
+  changes: ["sessions"],
+  input: z.strictObject({
+    session: idSchema("ses"),
+    body: contentBlocksSchema,
+    dedup: z.string().min(1),
+  }),
+  output: callSentSchema,
+  compare: z.strictObject({}),
+  actors: ["agent"],
+  errors: [...verbErrors],
+});
+
 // 자기 엄격한 자손 하나와 그 밑의 열린 session을 잎부터 archive처럼 닫는다.
 export const a2aSessionEnd = defineCommand({
   resource: "a2a",
@@ -231,6 +248,7 @@ export const a2aSessionList = defineRead({
 export const A2A_VERB_ROUTES = [
   a2aSpawn,
   a2aMessage,
+  a2aResume,
   a2aSessionEnd,
   a2aAskAnswer,
   a2aSessionList,

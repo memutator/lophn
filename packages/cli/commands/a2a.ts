@@ -11,6 +11,7 @@ import { transfersSend } from "../../protocol/folder/transfers.ts";
 import {
   a2aAskAnswer,
   a2aMessage,
+  a2aResume,
   a2aSessionEnd,
   a2aSpawn,
 } from "../../protocol/lophn-agent/a2a.ts";
@@ -206,6 +207,39 @@ const message = defineCommand({
   },
 });
 
+const resume = defineCommand({
+  name: "resume",
+  summary: "Reopen a dead session you can reach and hand it work",
+  description:
+    "Reopen a dead (archived) session you can reach (your parent, one of your children or a sibling; session list shows their state) and give it body as new input. It keeps its conversation and continues where it stopped. " +
+    "A live session is a conflict: message it. Not reachable is forbidden. A session whose workspace is archived is a conflict; a session on another computer cannot be resumed (invalid_input). " +
+    "When you resume your own child, its final message of that turn comes back to you by itself as new input, as with message. A session the person archived is reopened as well; it appears again in its workspace. " +
+    "body is text; repeat --image <path> to attach an image file as in message.",
+  input: z.strictObject({ session: idSchema("ses"), ...bodyFields }),
+  positional: ["session"],
+  effect: "read",
+  routes: [a2aResume, messageImagePrepare],
+  workspaces: WORKSPACE_KINDS,
+  run: async (input, ctx) => {
+    const body = await bodyOf(input, ctx);
+    if (!body.ok) return body;
+    const sent = await ctx.core.command(
+      a2aResume,
+      { session: input.session, body: body.value, dedup: ctx.key },
+      { key: ctx.key },
+    );
+    if (!sent.ok) return sent;
+    const { call, state, fail_reason } = sent.value;
+    return ok({
+      summary:
+        fail_reason === null
+          ? `session ${input.session} resumed, call ${call} is ${state}`
+          : `resume ${call} failed: ${fail_reason}`,
+      content: { call, state, fail_reason },
+    });
+  },
+});
+
 const end = defineCommand({
   name: "session.end",
   summary: "End a session under you and everything under it",
@@ -276,4 +310,4 @@ const answer = defineCommand({
   },
 });
 
-export const A2A_COMMANDS = [spawn, message, end, answer];
+export const A2A_COMMANDS = [spawn, message, resume, end, answer];

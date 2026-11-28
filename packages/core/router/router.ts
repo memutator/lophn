@@ -616,6 +616,31 @@ export function createRouter(deps: RouterDeps): Router {
       : null;
   }
 
+  // 죽은 session을 다시 열 수 있는지 본다. 닿지 못하면 forbidden이 먼저다. 산 session은 message할 일이다. 다른 컴퓨터의 자리는 지원하지 않는다.
+  function resumeRefusal(
+    sender: string,
+    session: string,
+  ): Result<RouteResult> | null {
+    const target = directory.find(sesId(session));
+    if (target === null) {
+      return err({ code: "not_found", message: `session ${session} not found` });
+    }
+    const refused = reachRefusal(sender, target);
+    if (refused !== null) return refused;
+    if (target.runs_on !== null) {
+      return err({
+        code: "invalid_input",
+        message: "a session on another computer cannot be resumed",
+      });
+    }
+    return target.open
+      ? err({
+          code: "conflict",
+          message: `session ${session} is alive; message it`,
+        })
+      : null;
+  }
+
   // 보낼 session(message)을 닿는지, 살아 있는지 본다. 닿지 못하면 forbidden이 먼저라 남의 session이 살았는지 죽었는지는 알리지 않는다.
   // 열린 session이고 입력을 받아야 산 것이다(다른 컴퓨터에서 도는 자리는 열려 있으면 산 것이다).
   function messageRefusal(
@@ -813,8 +838,18 @@ export function createRouter(deps: RouterDeps): Router {
         input.ask == null &&
         addressing.form === "session"
       ) {
-        const refused = messageRefusal(from.session, addressing.session);
-        if (refused !== null) return refused;
+        if (input.resume === true) {
+          const refused = resumeRefusal(from.session, addressing.session);
+          if (refused !== null) return refused;
+          const reopened = directory.reopen(tx, sesId(addressing.session));
+          if (!reopened.ok) return reopened;
+          announce(tx, STATE_CHANGED_TOPIC, [
+            { name: "sessions", id: addressing.session },
+          ]);
+        } else {
+          const refused = messageRefusal(from.session, addressing.session);
+          if (refused !== null) return refused;
+        }
       }
     }
     const resolved = resolve(tx, from, input);

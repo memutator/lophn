@@ -789,6 +789,11 @@ files:
   - path: packages/core/router/router_test.ts
     covers:
       - message:accepted
+      - resume:resumed
+      - resume:alive
+      - resume:not-reachable
+      - resume:remote-seat
+      - resume:session-not-found
       - message:deduplicated
       - message:session-dead
       - message:not-reachable

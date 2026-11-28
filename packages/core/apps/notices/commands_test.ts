@@ -689,6 +689,7 @@ test("updateRecordCommand atomically records app_sdk, flow_sdk, and platform dec
           },
           archive: () => ok(false),
           listAround: () => [],
+          reopen: () => ok(undefined),
           membersOn: () => [],
           membersFrom: () => [],
           membersUnder: () => [],

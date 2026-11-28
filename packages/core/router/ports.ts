@@ -144,6 +144,9 @@ export interface SessionDirectory {
     handle: string,
     machine: Id<"mch">,
   ): Result<TargetSession>;
+  // 보관된 session을 다시 연다(lifecycle을 open으로). 그 workspace가 보관됐으면 conflict다. 받은 call의 실패, 되돌려 준 탭처럼 보관이 한 일은
+  // 되돌리지 않는다. 이미 열려 있으면 아무것도 하지 않는다.
+  reopen(tx: Tx, session: Id<"ses">): Result<void>;
   // 열린 session을 사람의 archive처럼 끝낸다(도는 turn, 받은 call, queue). 이미 끝났으면 false다. 다른 컴퓨터가 팀원을 끝냈거나
   // 연 기계가 팀원을 닫았을 때 쓴다.
   archive(tx: Tx, session: Id<"ses">): Result<boolean>;

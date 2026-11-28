@@ -93,6 +93,7 @@ function world(refuse: boolean) {
             : ok({ agent: "lophn_app", workspace: null }),
         archive: () => ok(false),
         listAround: () => [],
+        reopen: () => ok(undefined),
         membersOn: () => [],
         membersFrom: () => [],
         membersUnder: () => [],

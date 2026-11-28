@@ -96,6 +96,7 @@ import {
   type WorktreeWatcher,
   worktreesStoreCommand,
 } from "../../../projects/worktrees/mod.ts";
+import { SESSION_REOPEN_SCHEMA_STEP } from "../../../lophn-agent/session/reopen-schema.ts";
 import { NO_CONVERSATION_SCHEMA_STEP } from "../../../router/no-conversation-schema.ts";
 import { openConnection } from "../../../storage/ledger/mod.ts";
 import { WORKFLOW_TASKS_SCHEMA_STEP } from "../../../workflows/mod.ts";
@@ -155,6 +156,7 @@ export const worktreesWiring: WiringFactory = () => {
       SHARE_REQUESTS_DROP_STEP,
       WORKFLOW_TASKS_SCHEMA_STEP,
       NO_CONVERSATION_SCHEMA_STEP,
+      SESSION_REOPEN_SCHEMA_STEP,
     ],
     operations: () => [
       {

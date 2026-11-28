@@ -478,5 +478,9 @@
   {
     "id": "router.no-conversation",
     "sha256": "617332fb0723147ccadd7584b569571be20114cc05a763403c033673bc073965"
+  },
+  {
+    "id": "lophn-agent.sessions.reopen",
+    "sha256": "5ddde62f1116e050b58b414f489b540e637ba48dafac8a3576437c699df23679"
   }
 ]

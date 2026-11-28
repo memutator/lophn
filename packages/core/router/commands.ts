@@ -5,6 +5,7 @@ import { defineCommand, parseActor } from "../../protocol/base/mod.ts";
 import {
   a2aAskAnswer,
   a2aMessage,
+  a2aResume,
   a2aSpawn,
 } from "../../protocol/lophn-agent/a2a.ts";
 import {
@@ -390,6 +391,41 @@ const messageCommand: CommandDefinition<typeof a2aMessage> = {
   },
 };
 
+// 죽은 session을 다시 열고 말을 넣는다. 보낸 쪽이 그 session의 부모면 결과가 돌아온다(message와 같다). 닿는 범위와 산 session 거절은 Router가 본다.
+const resumeCommand: CommandDefinition<typeof a2aResume> = {
+  route: a2aResume,
+  handle(tx, ctx, input) {
+    const session = agentSession(ctx);
+    if (!session.ok) return session;
+    const unattended = unattendedOf(tx, ctx);
+    if (!unattended.ok) return unattended;
+    const router = routerFor(tx);
+    if (!router.ok) return router;
+    const routed = router.value.route(tx, {
+      from: { kind: "agent", session: session.value },
+      to: { session: input.session },
+      reply: "none",
+      body: input.body,
+      refs: [],
+      reply_to: null,
+      dedup: input.dedup,
+      kind: "call",
+      delivery: "next_turn",
+      unattended: unattended.value,
+      resume: true,
+    });
+    if (!routed.ok) return routed;
+    if (routed.value.call === null) {
+      return err({ code: "internal", message: "an agent call has an ID" });
+    }
+    return ok({
+      call: calId(routed.value.call),
+      state: routed.value.state,
+      fail_reason: routed.value.fail_reason,
+    });
+  },
+};
+
 // 새 session을 보낸 session의 자식으로 열고 첫 입력(call)을 보낸다. 받는 곳 풀기와 명함 검사는 message와 같다.
 // 열지 못하면 call 행도 session도 남기지 않고 오류다. 자식 탭은 commit 뒤 main thread가 연다(탭 표는 core 메모리).
 const spawnCommand: CommandDefinition<typeof a2aSpawn> = {
@@ -740,6 +776,7 @@ const mailSweepCommand: CommandDefinition<typeof callsMailSweep> = {
 
 export const ROUTER_COMMANDS = [
   messageCommand,
+  resumeCommand,
   spawnCommand,
   askOpenCommand,
   askWithdrawCommand,

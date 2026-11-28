@@ -115,6 +115,7 @@ function makeDurableHarness(options?: {
       resolveAddress: () => ok(lophnAtWorkspace),
       archive: () => ok(false),
       listAround: () => [],
+      reopen: () => ok(undefined),
       membersOn: () => [],
       membersFrom: () => [],
       membersUnder: () => [],

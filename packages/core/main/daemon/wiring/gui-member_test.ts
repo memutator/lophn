@@ -112,6 +112,7 @@ function router() {
       resolveAddress: () => ok(lophn),
       archive: () => ok(false),
       listAround: () => [],
+      reopen: () => ok(undefined),
       membersOn: () => [],
       membersFrom: () => [],
       membersUnder: () => [],

@@ -442,6 +442,62 @@ flows:
     refs: [R1, T1, T7, T9, T12]
     docs: [architecture/agent-call.md, architecture/workspace-session.md]
 
+  - id: resume
+    title: agent가 닿는 죽은(보관된) session을 다시 열고 말을 보낸다
+    actor: agent
+    entries: [route:a2a/resume]
+    boundary: [router, agent-sessions, core-api]
+    code: [packages/core/router/router.ts, packages/core/router/commands.ts, packages/core/lophn-agent/workspaces/directory.ts, packages/core/lophn-agent/session/reopen-schema.ts, packages/protocol/lophn-agent/a2a.ts]
+    steps:
+      - agent가 lophn resume으로 받는 session ID, 본문, dedup(tool call ID)을 보낸다. 자격 검사와 dedup은 message와 같다
+      - Router가 받는 session을 찾고(없으면 not_found) message와 같은 도달 규칙을 본다(닿지 않으면 forbidden, 자기 자신은 닿지 않는다). 다른 컴퓨터에서 도는 자식의 자리면 invalid_input이다. 이미 산 session이면 conflict("session <id> is alive; message it")다
+      - 죽은 session은 directory가 다시 연다(lifecycle을 open으로, 그 workspace가 보관됐으면 conflict). 보관이 한 일은 되돌리지 않는다. 받은 call은 receiver_ended로 닫힌 그대로이고 돌던 turn은 interrupted 그대로이며 되돌려 준 탭도 그대로다. 화면에는 `SessionStarted{revived가 true}`와 `StateChanged{sessions}`가 간다
+      - 그 뒤는 message와 같다. 명함 modality 검사, accepted 행과 queue 입력, 보낸 쪽이 받는 쪽의 부모면 reply result라 그 turn의 마지막 글이 돌아온다. 검사가 거절하면 tx가 되돌아가 다시 열림도 남지 않는다
+    outcomes:
+      - id: resumed
+        observe: [ledger:sessions, ledger:agent_calls, event:SessionStarted, event:MessageReceived, response]
+        when: 닿는 죽은 session을 다시 열고 입력을 넣었다
+      - id: alive
+        code: conflict
+        when: 받는 session이 이미 산 것이다("is alive; message it")
+        observe: [response]
+      - id: not-reachable
+        code: forbidden
+        when: 받는 session이 보낸 session의 부모, 자식, 형제가 아니다. 그 session이 죽었는지는 알리지 않는다
+        observe: [response]
+      - id: remote-seat
+        code: invalid_input
+        when: 받는 session이 다른 컴퓨터에서 도는 자식의 자리다
+        observe: [response]
+      - id: workspace-archived
+        code: conflict
+        when: 받는 session의 workspace가 보관돼 있어 다시 열어도 입력을 받지 못한다
+        observe: [response]
+      - id: session-not-found
+        code: not_found
+        when: 받는 session이 없다
+        observe: [response]
+      - id: card-refused
+        code: invalid_input
+        when: 받는 agent 명함의 입력 modality에 없는 block을 보냈다
+        observe: [response]
+      - id: caller-not-bound
+        code: forbidden
+        when: agent 자격이 session에 묶이지 않았다, 또는 agent 호출에 turn 표시가 없다
+        observe: [response]
+      - id: redaction-pending
+        code: unavailable
+        when: 본문 redaction이 끝나지 않았다. 쓰기 앞 처리기가 막는다
+        observe: [response]
+      - id: router-unwired
+        code: unavailable
+        when: Router가 아직 연결되지 않았다(기동 중)
+        observe: [response]
+    crosses_process: false
+    risk: [permission]
+    refs: [R1, T1]
+    docs: [architecture/agent-call.md, architecture/workspace-session.md]
+
   - id: parent-ask-answer
     title: 부모가 자식의 질문이나 승인 요청에 답한다
     actor: agent

@@ -523,6 +523,7 @@ links:
   - {entry: "cli:terminal.resize", flow: host-terminal-use}
   - {entry: "cli:spawn", flow: spawn}
   - {entry: "cli:message", flow: message}
+  - {entry: "cli:resume", flow: resume}
   - {entry: "cli:handoff.write", flow: handoff-write}
   - {entry: "cli:ask.answer", flow: parent-ask-answer}
   - {entry: "cli:command.list", flow: project-commands-list}

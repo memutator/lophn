@@ -144,6 +144,13 @@ function setup(
     resolveAddress: () => ok(sessions[RECEIVER]?.agent ?? lophn),
     archive: () => ok(false),
     listAround: () => [],
+    reopen: (_tx, session) => {
+      const dead = sessions[session];
+      if (dead !== undefined) {
+        sessions[session] = { ...dead, accepting: true, open: true };
+      }
+      return ok(undefined);
+    },
     membersOn: () => [],
     membersFrom: () => [],
     membersUnder: () => [],
@@ -548,6 +555,52 @@ test("roots are siblings only under the same invisible parent: the person, or on
   assert.ok(!reaches("a", "a"));
   assert.ok(!reaches("w1", "w1"));
   assert.ok(!reaches("a", "app1"));
+});
+
+// 권한 경계다. resume도 같은 도달 규칙을 따르고 죽은 session만 다시 연다.
+test("resume reopens a dead session you can reach and takes input again; an alive, unreachable or remote one is refused", () => {
+  const dead = (session: string, spawnedBy: string | null) => ({
+    ...target(session, false, lophn, spawnedBy),
+    open: false,
+  });
+  const world = setup({
+    ...team(),
+    [RECEIVER]: dead(RECEIVER, SENDER),
+    ses_dead_sibling: dead("ses_dead_sibling", "ses_p"),
+    ses_dead_cousin: dead("ses_dead_cousin", "ses_b"),
+    ses_seat: {
+      ...target("ses_seat", false, lophn, SENDER),
+      open: true,
+      runs_on: "mch_other" as never,
+    },
+  });
+  const resume = (to: string, dedup: string) =>
+    world.router.route(world.tx, {
+      ...base,
+      to: { session: to },
+      dedup,
+      resume: true,
+    });
+  // 부모가 자식을 되살리면 받은 입력이 가고 결과가 돌아오는 call이다.
+  const own = resume(RECEIVER, "r1");
+  assert.ok(own.ok && own.value.call !== null, JSON.stringify(own));
+  assert.deepStrictEqual(world.rows.get(own.value.call!)!.reply, "result");
+  assert.deepStrictEqual(world.delivered.at(-1)!.to, RECEIVER);
+  // 같은 session이 이제 산 것이라 다시 resume하면 conflict다.
+  const again = resume(RECEIVER, "r2");
+  assert.ok(!again.ok && again.error.code === "conflict");
+  assert.match(again.error.message, /is alive; message it/);
+  // 형제는 되살려도 결과가 돌아오지 않는다.
+  const sibling = resume("ses_dead_sibling", "r3");
+  assert.ok(sibling.ok && sibling.value.call !== null);
+  assert.deepStrictEqual(world.rows.get(sibling.value.call)!.reply, "none");
+  // 닿지 못하면 forbidden이고 다시 열리지 않는다. 다른 컴퓨터의 자리와 없는 session은 따로 거절한다.
+  const cousin = resume("ses_dead_cousin", "r4");
+  assert.ok(!cousin.ok && cousin.error.code === "forbidden");
+  const seat = resume("ses_seat", "r5");
+  assert.ok(!seat.ok && seat.error.code === "invalid_input");
+  const missing = resume("ses_nowhere", "r6");
+  assert.ok(!missing.ok && missing.error.code === "not_found");
 });
 
 test("spawn opens the new session as the sender's child and a human sender is not restricted", () => {

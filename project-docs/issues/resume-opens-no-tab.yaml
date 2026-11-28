@@ -1,0 +1,12 @@
+id: resume-opens-no-tab
+title: resume으로 되살린 session에 탭이 다시 열리지 않는다
+kind: bug
+status: open
+topic: agent-call
+modules: [packages/core/router]
+now: |
+  `lophn resume`은 Router(`packages/core/router/router.ts`의 resume 갈래)에서 `directory.reopen` 뒤 state 변경만 알린다. spawn은 commit 뒤 `TEAM_SPAWNED_TOPIC`으로 자식 탭을 열지만 resume은 탭 열기 요청을 내지 않는다. 사람 화면에도 보관된 session을 되살리는 단추가 없다.
+impact: |
+  부모가 끝낸 자식을 resume하면 자식이 다시 일하는데 사람의 workspace에는 그 탭이 없다. 사람은 되살아난 자식이 무엇을 하는지 탭으로 따라가지 못하고 session 목록에서 찾아야 한다.
+fix: |
+  추천: resume도 spawn과 같은 탭 열기 요청(연 session이 source, relation은 처음 spawn 때 값)을 commit 뒤에 낸다.

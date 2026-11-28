@@ -209,11 +209,11 @@ const message = defineCommand({
 
 const resume = defineCommand({
   name: "resume",
-  summary: "Reopen a dead session you can reach and hand it work",
+  summary: "Reopen a dead child of yours and hand it work",
   description:
     "Reopen a dead (archived) child of yours and give it body as new input. It keeps its conversation and continues where it stopped. Only your own children can be resumed (session list shows their state): resuming your parent, a sibling or any session a person opened is forbidden, so spawn a new one instead. " +
     "A live session is a conflict: message it. Not reachable is forbidden. A session whose workspace is archived is a conflict; a session on another computer cannot be resumed (invalid_input). " +
-    "When you resume your own child, its final message of that turn comes back to you by itself as new input, as with message. A session the person archived is reopened as well; it appears again in its workspace. " +
+    "When you resume your own child, its final message of that turn comes back to you by itself as new input, as with message. " +
     "body is text; repeat --image <path> to attach an image file as in message.",
   input: z.strictObject({ session: idSchema("ses"), ...bodyFields }),
   positional: ["session"],

@@ -155,8 +155,6 @@ export async function readSessionConversation(
     request: string | null;
     // 받은 이미지의 bytes를 읽는 길. 없으면(Compact) 이미지는 고정 글로만 간다.
     images?: ImageReader;
-    // 받은 call 글이 runtime마다 다르다. 없으면 lophn이다.
-    runtime?: AgentRuntime;
     // turn 안 Compact를 하는 도는 turn. 그 turn의 진행은 따로 받으므로 남긴 이력을 읽지 않는다.
     running?: string;
   },
@@ -357,7 +355,7 @@ export async function readSessionConversation(
       return;
     }
     // 받은 turn의 입력과 같은 part 함수로 싼다. 이미지가 있으면 같은 bytes를 붙여 part를 그대로 둔다.
-    const parts = receivedParts(entry.received, blocks, input.runtime);
+    const parts = receivedParts(entry.received, blocks);
     const text = partsText(parts);
     if (text.trim() === "" && entry.received.from.kind === "human") return;
     const withImage = parts.some((part) => part.kind === "image");

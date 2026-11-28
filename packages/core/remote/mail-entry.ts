@@ -1,4 +1,4 @@
-// 기계 사이 mail의 두 입구다. 보내는 입구 `calls/send_remote`는 agent가 부르고, 받는 입구 `a2a/mail`은 명단의 다른 컴퓨터의 core가
+// 기계 사이 mail의 두 입구다. 보내는 입구 `a2a/spawn_remote`는 agent가 부르고, 받는 입구 `a2a/mail`은 명단의 다른 컴퓨터의 core가
 // link로 부른다. 판정은 이 기계의 자료(명단, call 정책, 터미널 입력 허락)로 하고 쓰기는 core 안 machine 자격의 `calls/mail-*`로 한다.
 // 본보기는 다른 컴퓨터의 앱 command 호출(apps/calls/forward.ts, remote-entry.ts)이다. 다른 점: 보내는 쪽은 할당을 보지 않고(명단의
 // 컴퓨터는 mail을 받는다) link를 기다리지 않는다. 받는 쪽은 터미널 입력 허락을 받을지가 아니라 skip을 따를지에만 쓴다.
@@ -12,14 +12,13 @@ import {
   type ContentBlock,
 } from "../../protocol/lophn-agent/content-block.ts";
 import {
-  type callSendRemote,
+  type a2aSpawnRemote,
   type Mail,
   type MailApplied,
-  mailBodySchema,
   type MailHold,
+  mailBodySchema,
   type mailDecideHold,
   type RemoteAddress,
-  type teamSpawnRemote,
 } from "../../protocol/lophn-agent/mail.ts";
 import { TEAM_MEMBER_PREAMBLE } from "../../protocol/lophn-agent/team.ts";
 import type {
@@ -27,6 +26,7 @@ import type {
   Requester,
 } from "../../protocol/machine/requester.ts";
 import type { AuthenticatedContext, Sql } from "../../protocol/server/mod.ts";
+import { addTransferWaiter, transferDelivered } from "../folder/transfers.ts";
 import {
   callsMailApply,
   callsMailDecide,
@@ -43,7 +43,6 @@ import {
   localAppIdOf,
   mapTransferAttachments,
 } from "../router/remote-reach.ts";
-import { addTransferWaiter, transferDelivered } from "../folder/transfers.ts";
 import type { MemoryHandler } from "../server/mod.ts";
 
 // 폴더 길(mail-carry)도 link와 같은 입구로 적용한다. origin은 mail을 실어 온 컴퓨터의 기계다.
@@ -89,21 +88,20 @@ export type MailEntryDeps = {
 const forbidden = (message: string): Result<never> =>
   err({ code: "forbidden", message });
 
-type RemoteSend = {
-  to: z.infer<typeof callSendRemote.input>["to"];
-  reply: z.infer<typeof callSendRemote.input>["reply"];
-  body: z.infer<typeof callSendRemote.input>["body"];
-  attachments?: z.infer<typeof callSendRemote.input>["attachments"];
+type RemoteSpawn = {
+  agent: string;
+  workspace?: z.infer<typeof a2aSpawnRemote.input>["workspace"];
+  machine: string;
+  body: z.infer<typeof a2aSpawnRemote.input>["body"];
+  attachments?: z.infer<typeof a2aSpawnRemote.input>["attachments"];
   dedup: string;
-  spawn: boolean;
 };
 
-// 다른 컴퓨터의 agent에게 call을 보내거나(`call send --on`) 팀원을 연다(`team spawn --on`). 같은 검사와 주소 바꾸기를 거쳐
-// mail을 outbox에 넣고 call id를 바로 돌려준다(link는 drain이 맡는다).
+// 다른 컴퓨터에 자식을 연다(`spawn --on`). 검사와 주소 바꾸기를 거쳐 mail을 outbox에 넣고 call id를 바로 돌려준다(link는 drain이 맡는다).
 async function sendRemote(
   deps: MailEntryDeps,
   ctx: Parameters<MemoryHandler>[0],
-  input: RemoteSend,
+  input: RemoteSpawn,
 ): Promise<Result<unknown>> {
   const session = ctx.conditions.session;
   if (session === undefined) {
@@ -118,7 +116,7 @@ async function sendRemote(
     true,
   );
   if (!reach.ok) return reach;
-  const resolved = deps.resolve(input.to.machine);
+  const resolved = deps.resolve(input.machine);
   if (!resolved.ok) return resolved;
   if (
     reach.value.opened_by_machine !== null &&
@@ -132,16 +130,13 @@ async function sendRemote(
   if (resolved.value.self || resolved.value.machine === deps.self()) {
     return err({
       code: "invalid_input",
-      message: input.spawn
-        ? "that is this computer; spawn without --on"
-        : "that is this computer; send the call without --on",
+      message: "that is this computer; spawn without --on",
     });
   }
   const address = remoteAddressOf(
     deps,
-    input.to,
+    input,
     reach.value.workspace,
-    input.spawn,
     resolved.value.machine as Id<"mch">,
   );
   if (!address.ok) return address;
@@ -158,11 +153,9 @@ async function sendRemote(
       message: "call redaction did not finish",
     });
   }
-  // team spawn의 첫 call은 이 컴퓨터의 spawn과 같은 고정 글을 앞에 붙인다.
-  let body = input.spawn
-    ? [{ type: "text" as const, text: TEAM_MEMBER_PREAMBLE }, ...safe]
-    : safe;
-  let validatedAttachments: RemoteSend["attachments"];
+  // spawn의 첫 입력은 이 컴퓨터의 spawn과 같은 고정 글을 앞에 붙인다.
+  let body = [{ type: "text" as const, text: TEAM_MEMBER_PREAMBLE }, ...safe];
+  let validatedAttachments: RemoteSpawn["attachments"];
   if (input.attachments !== undefined && input.attachments.length > 0) {
     const mapped = mapTransferAttachments(input.attachments, null);
     if (!mapped.ok) return mapped;
@@ -182,47 +175,19 @@ async function sendRemote(
     dedup: input.dedup,
     peer: { machine: resolved.value.machine, computer: resolved.value.name },
     address: address.value,
-    reply: input.reply,
     body: checked.data,
     ...(validatedAttachments !== undefined
       ? { attachments: validatedAttachments }
       : {}),
-    ...(input.spawn ? { spawn: true } : {}),
+    spawn: true,
   });
 }
 
-export function sendRemoteHandler(deps: MailEntryDeps): MemoryHandler {
-  return async (ctx, body) => {
-    const input = body as z.infer<typeof callSendRemote.input>;
-    const sent = await sendRemote(deps, ctx, { ...input, spawn: false });
-    if (!sent.ok) return sent;
-    const { call, state, fail_reason } = sent.value as {
-      call: string;
-      state: string;
-      fail_reason: string | null;
-    };
-    return ok({ call, state, fail_reason });
-  };
-}
-
-// `team spawn --on`. 받는 곳은 agent와 workspace이고, workspace를 빼면 부른 session의 workspace다(이 컴퓨터의 spawn과 같다).
+// `spawn --on`. 받는 곳은 agent와 workspace이고, workspace를 빼면 부른 session의 workspace다(이 컴퓨터의 spawn과 같다).
 export function spawnRemoteHandler(deps: MailEntryDeps): MemoryHandler {
   return async (ctx, body) => {
-    const input = body as z.infer<typeof teamSpawnRemote.input>;
-    const sent = await sendRemote(deps, ctx, {
-      to: {
-        agent: input.agent,
-        machine: input.machine,
-        ...(input.workspace === undefined
-          ? {}
-          : { workspace: input.workspace }),
-      },
-      reply: input.reply,
-      body: input.body,
-      attachments: input.attachments,
-      dedup: input.dedup,
-      spawn: true,
-    });
+    const input = body as z.infer<typeof a2aSpawnRemote.input>;
+    const sent = await sendRemote(deps, ctx, input);
     if (!sent.ok) return sent;
     const { call, session } = sent.value as {
       call: string;
@@ -238,34 +203,23 @@ export function spawnRemoteHandler(deps: MailEntryDeps): MemoryHandler {
   };
 }
 
-// 이 기계의 주소 꼴을 기계를 건너는 꼴로 바꾼다. session 꼴은 그대로다.
+// 이 기계의 주소 꼴을 기계를 건너는 꼴로 바꾼다.
 function remoteAddressOf(
   deps: MailEntryDeps,
-  to: z.infer<typeof callSendRemote.input>["to"],
+  to: Pick<RemoteSpawn, "agent" | "workspace">,
   callerWorkspace: Parameters<typeof remoteWorkspaceOf>[3],
-  spawn: boolean,
   targetMachine: Id<"mch">,
 ): Result<RemoteAddress> {
-  if (!("agent" in to)) return ok({ session: to.session });
   const workspace = remoteWorkspaceOf(
     deps.sql,
     to.workspace,
     to.agent,
     callerWorkspace,
-    spawn,
+    true,
     targetMachine,
   );
   if (!workspace.ok) return workspace;
-  return ok(
-    "session" in to
-      ? {
-          agent: to.agent,
-          workspace: workspace.value,
-          session: to.session,
-          fallback: to.fallback,
-        }
-      : { agent: to.agent, workspace: workspace.value },
-  );
+  return ok({ agent: to.agent, workspace: workspace.value });
 }
 
 // `a2a/mail`: 명단의 다른 컴퓨터의 core가 link로 넘긴 mail 하나. 이 route는 not_found를 내지 않는다(보낸 쪽은 not_found를 옛 판으로 읽는다).

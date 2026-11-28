@@ -6,8 +6,8 @@ import { jsonObjectSchema } from "../base/json-values.ts";
 import { atSchema } from "../base/values.ts";
 import {
   CALL_FAIL_REASONS,
-  CALL_REPLIES,
   CALL_STATES,
+  callReplyWireSchema,
   MAIL_DELIVERIES,
 } from "../lophn-agent/calls.ts";
 import { contentBlockSchema } from "../lophn-agent/content-block.ts";
@@ -116,7 +116,7 @@ export const acpToolDetailSchema = z.discriminatedUnion("kind", [
     call: id.nullable(),
     to: z.string(),
     task: z.string(),
-    reply: z.enum(CALL_REPLIES),
+    reply: callReplyWireSchema,
     state: z.enum(CALL_STATES).nullable(),
     fail_reason: z.enum(CALL_FAIL_REASONS).nullable(),
     session: id.nullable(),
@@ -132,7 +132,7 @@ export const acpToolDetailSchema = z.discriminatedUnion("kind", [
   }),
   /**
    * 사람에게 묻는 `ask`. 풀리기 전에는 outcome이 null이고, 답 줄은 모르면 answer가 null이다.
-   * 팀 자식의 질문을 부모가 `call reply`로 답했으면 outcome이 `parent_reply`이고 `reply`가 그 답 글이다.
+   * 팀 자식의 질문을 부모가 `ask answer`로 답했으면 outcome이 `parent_reply`이고 `reply`가 그 답 글이다.
    */
   z.strictObject({
     kind: z.literal("question"),

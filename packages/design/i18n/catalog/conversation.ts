@@ -608,9 +608,8 @@ export const conversation = {
   "conversation.title.consent-handled": "Release approval request handled",
   "conversation.title.consent-waiting":
     "Waiting for your approval to release {app}",
-  "conversation.title.call-asked": "Asked {to}",
-  "conversation.title.call-handoff": "Handoff to {to}",
-  "conversation.title.call-working-with": "Working with {to}",
+  "conversation.title.call-delegated": "Delegated to {to}",
+  "conversation.title.call-messaged": "Messaged {to}",
   "conversation.title.edit-model": "Edit model",
   "conversation.title.manage-models": "Manage models",
   "conversation.title.model-limits": "Model limits",

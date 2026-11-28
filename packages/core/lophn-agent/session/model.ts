@@ -240,7 +240,7 @@ begin
 end;`,
   },
   {
-    // `team spawn`으로 열린 session은 연 session을 남긴다(팀은 이 spawn tree다). FK는 없다: 사람이 부모를 지워도 자식은 남는다.
+    // `spawn`으로 열린 session은 연 session을 남긴다(팀은 이 spawn tree다). FK는 없다: 사람이 부모를 지워도 자식은 남는다.
     id: "lophn-agent.sessions.spawned-by",
     sql: `
 alter table sessions add column spawned_by text;
@@ -283,7 +283,7 @@ export type AgentSessionRow = {
   // 다른 workspace의 session이 불러 열렸으면 그 workspace. 열 때 정해 바뀌지 않는다.
   called_from_kind: "project" | "app" | null;
   called_from_id: string | null;
-  // `team spawn`으로 열렸으면 연 session. 열 때 정해 바뀌지 않는다.
+  // `spawn`으로 열렸으면 연 session. 열 때 정해 바뀌지 않는다.
   spawned_by: string | null;
   // 앱이 열었으면 그 앱. 앱은 자기가 연 session만 끝낼 수 있고 알림 규칙이 turn 끝 알림을 거른다. 열 때 정해 바뀌지 않는다.
   opened_by_app: string | null;
@@ -292,7 +292,7 @@ export type AgentSessionRow = {
   // 다른 컴퓨터에 연 팀원의 행이면 그 기계(`mch_`). turn은 그 기계에서 돌고 이 행은 팀 tree의 자리다. 열 때 정해 바뀌지 않는다.
   runs_on: string | null;
   // 이 session이 속한 workflow instance와 step(JSON `{ project, workflow, instance, step }`). workflow가 step을 넘길 때마다 갱신하고
-  // `team spawn` 자식은 열 때 부모 것을 이어받는다. 다른 열과 달리 열린 뒤에도 바뀐다.
+  // `spawn` 자식은 열 때 부모 것을 이어받는다. 다른 열과 달리 열린 뒤에도 바뀐다.
   workflow_origin: string | null;
   // worktree에 묶인 project session이면 그 worktree id(`wkt_`). 열 때 정해 바뀌지 않는다.
   worktree_id: string | null;
@@ -392,7 +392,7 @@ export function openSessions(lookup: {
     .map(sessionRowOf);
 }
 
-// 열린 팀원으로 이어진 다른 컴퓨터들: 이 컴퓨터의 팀원이 도는 곳(`team spawn --on`의 자리)과 이 컴퓨터의 팀원 session을 연 곳.
+// 열린 팀원으로 이어진 다른 컴퓨터들: 이 컴퓨터의 팀원이 도는 곳(`spawn --on`의 자리)과 이 컴퓨터의 팀원 session을 연 곳.
 export function memberMachines(lookup: {
   sql: { all: (query: string, params: SqlParams) => SqlRow[] };
 }): string[] {
@@ -499,7 +499,7 @@ type MessageRow = {
   call: string | null;
   reply_to: string | null;
   refs: string;
-  reply: "none" | "result" | "conversation" | null;
+  reply: "none" | "result" | null;
   event: string | null;
   fail_reason: ReceivedMessage["fail_reason"];
   delivery: "next_turn" | "steer";

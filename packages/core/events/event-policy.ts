@@ -69,7 +69,7 @@ export type SessionEventPolicyInput = {
   session: {
     id: string;
     workspace: EventWorkspace | null;
-    // 비사람·자동화(job, workflow, team spawn, call, unattended run)로 열린 session임이 이미 확인됐는가.
+    // 비사람·자동화(job, workflow, spawn, call, unattended run)로 열린 session임이 이미 확인됐는가.
     driven?: boolean;
   } | null;
   reaches: EventReachChecker;

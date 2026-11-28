@@ -14,7 +14,7 @@ import {
 } from "../../base/mod.ts";
 import type { Id } from "../../protocol/base/ids.ts";
 import { DEFAULT_CALL_POLICY } from "../../protocol/lophn-agent/call-policy.ts";
-import { callCancel, callReply } from "../../protocol/lophn-agent/calls.ts";
+import { callCancel } from "../../protocol/lophn-agent/calls.ts";
 import { textBlocks } from "../../protocol/lophn-agent/content-block.ts";
 import {
   MAIL_EXPIRY_MS,
@@ -78,6 +78,7 @@ import { STATE_CHANGED_TOPIC } from "../storage/ledger/after-commit.ts";
 import { applyMigrations } from "../storage/migration/mod.ts";
 import { createAdmission } from "../supervision/responsiveness/mod.ts";
 import {
+  callsAutoReply,
   callsMailSend,
   callsMailSent,
   callsMailSweep,
@@ -402,7 +403,6 @@ async function machine(self: Id<"mch">) {
         typeof agent === "string"
           ? { agent, workspace: { home: true } }
           : agent,
-      reply: "result",
       body: textBlocks(TEXT),
     });
     assert.ok(sent.ok, JSON.stringify(sent));
@@ -456,16 +456,6 @@ const code = (done: Result<unknown>) => (done.ok ? "ok" : done.error.code);
 const later = (ms: number) => {
   clock.ms += ms;
 };
-// 그 session의 agent 자격(turn이 있다).
-const agentOf = (session: string) =>
-  ({
-    principal: `agent:${session}`,
-    actor: `agent:${session}`,
-    scope: { operations: [], targets: {} },
-    conditions: { session },
-    credential_ref: "agent",
-    turn: "trn_00000000000000000000000001",
-  }) as unknown as AuthenticatedContext;
 // 보낸 session에 기록된 실패 알림의 이유.
 const failures = (m: Machine) =>
   m.db
@@ -578,11 +568,12 @@ test("만료된 call mail은 받는 기계에서 session을 열지 않고, 보�
   assert.equal(a.callRow(running)?.["delivery"], "running");
   assert.deepStrictEqual(failures(a), Array(4).fill("expired"));
   const receiver = String(a.callRow(running)?.["remote_session"]);
-  const answered = await b.command(
-    callReply,
-    { call: running, body: textBlocks("built and tested"), refs: [] },
-    agentOf(receiver),
-  );
+  const answered = await b.command(callsAutoReply, {
+    session: receiver,
+    call: running,
+    body: textBlocks("built and tested"),
+    unattended: false,
+  });
   assert.ok(answered.ok, JSON.stringify(answered));
   const messages = a.count("messages");
   await carry(b, a);
@@ -1009,11 +1000,12 @@ test("폴더 길로 늦게 온 call은 state held mail 하나를 내고 Start no
   const receiver = String(a.callRow(answered)?.["remote_session"]);
   assert.ok(
     (
-      await b.command(
-        callReply,
-        { call: answered, body: textBlocks("done"), refs: [] },
-        agentOf(receiver),
-      )
+      await b.command(callsAutoReply, {
+        session: receiver,
+        call: answered,
+        body: textBlocks("done"),
+        unattended: false,
+      })
     ).ok,
   );
   assert.ok((await a.command(callCancel, { call: withdrawn }, PERSON)).ok);

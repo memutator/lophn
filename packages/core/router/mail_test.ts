@@ -736,7 +736,6 @@ test("셋째 기계의 reply·cancel·state는 다른 두 기계 사이의 call�
     B,
     { agent: "reviewer", workspace: { home: true } },
     "t1",
-    "conversation",
   );
   carry(a, b);
   const before = { a: { ...a.call(call) }, b: { ...b.call(call) } };
@@ -809,6 +808,7 @@ test("팀원이 아닌 mail이 연 session과 private workspace의 session은 �
         call: b.delivered[0]!.input.call!,
         body: textBlocks("done"),
         refs: [],
+        auto: true,
       },
     ).ok,
   );
@@ -1014,7 +1014,15 @@ test("다른 컴퓨터에서 받은 result call을 가져간 turn이 재시작�
 test("한 컴퓨터 안의 result call도 가져간 turn이 재시작으로 끝나면 보낸 session에 lophn_restarted로 돌아가고, 답한 call은 그대로다", async () => {
   const a = await machine(A);
   const sender = a.openSession("lophn_home");
-  const receiver = a.openSession(REVIEWER);
+  // 결과가 돌아오는 call은 보낸 쪽이 받는 쪽의 부모일 때다.
+  const child = a.directory.open(
+    a.tx,
+    { agent: REVIEWER, workspace: null },
+    { kind: "agent", session: sender as Id<"ses"> },
+    sender as Id<"ses">,
+  );
+  assert.ok(child.ok);
+  const receiver = child.value.session;
   const local = (dedup: string) => {
     const routed = a.router.route(a.tx, {
       from: { kind: "agent", session: sender as Id<"ses"> },
@@ -1046,7 +1054,7 @@ test("한 컴퓨터 안의 result call도 가져간 turn이 재시작으로 끝�
     a.router.reply(
       a.tx,
       { session: receiver },
-      { call: answered, body: textBlocks("done"), refs: [] },
+      { call: answered, body: textBlocks("done"), refs: [], auto: true },
     ).ok,
   );
   const seen = a.delivered.length;
@@ -1075,7 +1083,7 @@ test("받은 기계에서 답한 result call은 그 turn이 재시작으로 끝�
     b.router.reply(
       b.tx,
       { session: receiver },
-      { call, body: textBlocks("done"), refs: [] },
+      { call, body: textBlocks("done"), refs: [], auto: true },
     ).ok,
   );
   interruptAfterTake(b, receiver, call);
@@ -1246,7 +1254,12 @@ test("다른 컴퓨터로 넘긴 step이 report 없이 끝나면(그 컴퓨터�
       const replied = b.router.reply(
         b.tx,
         { session: session as Id<"ses"> },
-        { call: call as Id<"cal">, body: textBlocks("done"), refs: [] },
+        {
+          call: call as Id<"cal">,
+          body: textBlocks("done"),
+          refs: [],
+          auto: true,
+        },
       );
       assert.ok(replied.ok, JSON.stringify(replied));
     }),
@@ -1804,6 +1817,7 @@ test("명단에서 빠진 컴퓨터에서 도는 팀원의 자리는 spawn call�
         call: spawned.value.call as Id<"cal">,
         body: textBlocks("built"),
         refs: [],
+        auto: true,
       },
     ).ok,
   );
@@ -1821,7 +1835,7 @@ test("명단에서 빠진 컴퓨터에서 도는 팀원의 자리는 spawn call�
 
 // 사람의 ledger에는 agent_calls와 messages에 지난 call과 대화가 있다. 다시 짠 표에 옛 행이 칸마다 그대로 옮겨지고, 새 칸은 null이며,
 // index·trigger와 messages의 FK 자식(checkpoints)이 그대로여야 한다.
-// `team spawn --on`: 보낸 기계가 팀원의 자리를 열고 그 id를 실은 call mail을 낸다.
+// `spawn --on`: 보낸 기계가 팀원의 자리를 열고 그 id를 실은 call mail을 낸다.
 function spawnOn(from: Machine, parent: string, peer: string, dedup: string) {
   return from.router.sendRemote(from.tx, {
     session: parent,
@@ -1895,6 +1909,7 @@ test("다른 컴퓨터에 연 팀원은 이 컴퓨터의 팀 상한과 깊이에
         call: first.value.call as Id<"cal">,
         body: textBlocks("built"),
         refs: [],
+        auto: true,
       },
     ).ok,
   );
@@ -2048,17 +2063,8 @@ test("닫힌 팀원 자리는 팀원이 아니다: 부모의 call은 closed로 �
   assert.ok(a.router.sweepMail(weekLater(a), []).ok);
   assert.equal(pendingMails(a.sql, B as never).length, 0);
 
-  for (const to of [
-    { session: member },
-    { agent: "reviewer", session: member, fallback: "new" },
-  ]) {
-    const sent = routeCall(a, root, to);
-    assert.ok(sent.ok, JSON.stringify(sent));
-    assert.ok(
-      sent.value.state === "failed" || sent.value.session !== member,
-      JSON.stringify(sent),
-    );
-  }
+  const sent = routeCall(a, root, { session: member });
+  assert.ok(!sent.ok && sent.error.code === "conflict", JSON.stringify(sent));
   assert.equal(pendingMails(a.sql, B as never).length, 0);
 
   // 그 컴퓨터의 session은 아직 열려 있고 부모에게 보낸다. 연 기계는 팀원으로 받지 않는다.
@@ -2215,7 +2221,7 @@ test("다른 컴퓨터에 연 팀원의 id로 --on 보낸 call은 그 자리로 
   assert.equal(a.call(sent.value.call)?.["fail_reason"], "receiver_ended");
   const after = direct(root, "r2");
   assert.ok(
-    after.ok && after.value.fail_reason === "closed",
+    !after.ok && after.error.code === "conflict",
     JSON.stringify(after),
   );
 });

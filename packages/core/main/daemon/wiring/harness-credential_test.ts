@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { cryptoRandom, manualClock, ok } from "../../../../base/mod.ts";
-import { callReply } from "../../../../protocol/lophn-agent/calls.ts";
+import { a2aAskAnswer as callReply } from "../../../../protocol/lophn-agent/a2a.ts";
 import { harnessOperations } from "../../../agent-workspaces/credentials.ts";
 import { CredentialRegistry } from "../../../server/identity/registry.ts";
 import { createHarnessCredentials } from "./harness-credential.ts";

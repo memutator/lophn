@@ -22,7 +22,7 @@
 // - 탭 group 묶음: 팀 tree를 적용한 뒤, 같은 탭 group(`desk.groups`)이나 같은 workflow step(`workflowOrigin`)에 속한 맨 위 줄이 2개
 //   이상이면 하나의 접히는 묶음(`SidebarTabGroup`)으로 모은다(기본 접힘, 대표 이름·구성원 수·중요도 순 상태 점). 1개뿐이면 묶지 않는다.
 // - 다른 컴퓨터에서 도는 팀원(`members`)은 current에 선 부모 줄 아래에만 선다(이 컴퓨터의 자식 뒤, 만든 순). 이 컴퓨터에서 도는 것이
-//   없어 혼자서는 current도 Recent도 아니다. 부모 줄이 current에 없으면 보이지 않는다(부모의 `team read`에는 있다).
+//   없어 혼자서는 current도 Recent도 아니다. 부모 줄이 current에 없으면 보이지 않는다(부모의 `session list`에는 있다).
 // - lophn session 줄의 `tabs`는 그 session이 주인인 탭이다(`TabItem.owner`). 이 창이 아는 모든 workspace layout에서 자리(탭 줄, float,
 //   접힌 float, detached)와 상관없이 모으고 그 session의 대화 탭은 뺀다(줄 자체가 그 탭이다).
 // - 줄(workspace)은 기계마다 따로다(`desktop/workspaces/projects/machine-workspaces.ts`). session은 자기 기계의 workspace 줄에 선다.
@@ -130,7 +130,7 @@ export function layoutDesks(layout: WorkspaceLayout): LayoutDesks {
       at.set(tab.key, desk.key);
       const session = tab.kind === "agent" ? sessionOf(tab) : null;
       if (session !== null) at.set(session, desk.key);
-      // 다른 session의 대화 탭(team spawn 자식 등)은 sidebar에 자기 session/팀 자식 줄이 있으므로 부모의 보조 owned 탭으로 중복해 싣지 않는다.
+      // 다른 session의 대화 탭(spawn 자식 등)은 sidebar에 자기 session/팀 자식 줄이 있으므로 부모의 보조 owned 탭으로 중복해 싣지 않는다.
       if (
         tab.owner === undefined ||
         tab.owner === session ||

@@ -1,51 +1,26 @@
-import { SESSION_COMMANDS } from "./sessions.ts";
-import { APP_CALL_ROUTES } from "./app-calls.ts";
-import { SESSION_LIFECYCLE_ROUTES } from "./session-lifecycle.ts";
-import { SESSION_STATUS_ROUTES } from "./session-status.ts";
+import { A2A_VERB_ROUTES } from "./a2a.ts";
+import { AGENT_ROUTES } from "./agent-definitions.ts";
 import { WORKSPACE_SESSION_ROUTES } from "./agent-sessions.ts";
-import { MESSAGE_ROUTES, messagesList } from "./messages.ts";
-import { REVERT_ROUTES } from "./reverts.ts";
-import { sessionRewind, sessionRewindPreview } from "./session-rewinds.ts";
-import { COMMAND_ROUTES } from "./commands.ts";
-import { MODEL_CALL_ROUTES } from "./model-calls.ts";
-import { MODEL_ROUTES } from "./models.ts";
-import { PROVIDER_ROUTES } from "./providers.ts";
-import { TOOL_CALL_ROUTES } from "./tool-calls.ts";
-import { TRACE_ROUTES } from "./traces.ts";
-import { INSTRUCTION_ROUTES } from "./instructions.ts";
-import {
-  skillsCheck,
-  skillsDeploy,
-  skillsDeployments,
-  skillsList,
-  skillsRead,
-  skillsUndeploy,
-} from "./skill-settings.ts";
-import { TURN_COMMANDS } from "./turns.ts";
-import { TURN_READS } from "./turn-reads.ts";
+import { APP_CALL_ROUTES } from "./app-calls.ts";
+import { ASK_ROUTES } from "./ask-tool.ts";
 import { AGENT_CALL_ROUTES } from "./calls.ts";
-import { MAIL_HOLD_ROUTES, MAIL_ROUTES } from "./mail.ts";
+import { COMMAND_ROUTES } from "./commands.ts";
+import { FOLLOW_UP_ROUTES } from "./follow-ups.ts";
 import { HANDOFF_ROUTES } from "./handoff.ts";
-import { TEAM_ROUTES } from "./team.ts";
+import { HARNESS_HOST_ROUTES } from "./harness-host.ts";
+import { HOST_QUEUE_MEMORY_ROUTES } from "./host-queue.ts";
+import {
+  INPUT_REQUEST_ROUTES,
+  inputRequestAnswerSecret,
+} from "./input-request.ts";
 import {
   QUEUED_INPUT_ROUTES,
   recordShellMessage,
   sendMessage,
 } from "./inputs.ts";
-import { HARNESS_HOST_ROUTES } from "./harness-host.ts";
-import { HOST_QUEUE_MEMORY_ROUTES } from "./host-queue.ts";
-import { TERMINAL_USE_ROUTES } from "./terminal-use.ts";
-import {
-  INPUT_REQUEST_ROUTES,
-  inputRequestAnswerSecret,
-} from "./input-request.ts";
-import { ASK_ROUTES } from "./ask-tool.ts";
-import { FOLLOW_UP_ROUTES } from "./follow-ups.ts";
-import { MESSAGE_IMAGE_ROUTES } from "./message-images.ts";
-import { RECEIVED_MESSAGE_ROUTES } from "./received-messages.ts";
-import { messageSearch } from "./message-search.ts";
-import { AGENT_ROUTES } from "./agent-definitions.ts";
-import { connectProvider, providerConnectKey } from "./providers.ts";
+import { INSTRUCTION_ROUTES } from "./instructions.ts";
+import { issuerRequestDone, issuerRequestTake } from "./issuer-requests.ts";
+import { MAIL_HOLD_ROUTES, MAIL_ROUTES } from "./mail.ts";
 import {
   EXTENSION_ROUTES,
   mcpAuthBegin,
@@ -57,7 +32,35 @@ import {
   mcpToolsRequestDone,
   mcpToolsRequestTake,
 } from "./mcp-settings.ts";
-import { issuerRequestDone, issuerRequestTake } from "./issuer-requests.ts";
+import { MESSAGE_IMAGE_ROUTES } from "./message-images.ts";
+import { messageSearch } from "./message-search.ts";
+import { MESSAGE_ROUTES, messagesList } from "./messages.ts";
+import { MODEL_CALL_ROUTES } from "./model-calls.ts";
+import { MODEL_ROUTES } from "./models.ts";
+import {
+  connectProvider,
+  PROVIDER_ROUTES,
+  providerConnectKey,
+} from "./providers.ts";
+import { RECEIVED_MESSAGE_ROUTES } from "./received-messages.ts";
+import { REVERT_ROUTES } from "./reverts.ts";
+import { SESSION_LIFECYCLE_ROUTES } from "./session-lifecycle.ts";
+import { sessionRewind, sessionRewindPreview } from "./session-rewinds.ts";
+import { SESSION_STATUS_ROUTES } from "./session-status.ts";
+import { SESSION_COMMANDS } from "./sessions.ts";
+import {
+  skillsCheck,
+  skillsDeploy,
+  skillsDeployments,
+  skillsList,
+  skillsRead,
+  skillsUndeploy,
+} from "./skill-settings.ts";
+import { TERMINAL_USE_ROUTES } from "./terminal-use.ts";
+import { TOOL_CALL_ROUTES } from "./tool-calls.ts";
+import { TRACE_ROUTES } from "./traces.ts";
+import { TURN_READS } from "./turn-reads.ts";
+import { TURN_COMMANDS } from "./turns.ts";
 
 export const ROUTES = [
   ...SESSION_COMMANDS,
@@ -91,7 +94,7 @@ export const ROUTES = [
   ...MAIL_HOLD_ROUTES,
   // handoff note: session이 남기는 입구와 이 컴퓨터의 사람이 다른 컴퓨터의 note를 읽는 입구.
   ...HANDOFF_ROUTES,
-  ...TEAM_ROUTES,
+  ...A2A_VERB_ROUTES,
   ...FOLLOW_UP_ROUTES,
   sendMessage,
   recordShellMessage,

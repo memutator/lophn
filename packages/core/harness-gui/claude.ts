@@ -533,7 +533,7 @@ function spawned(proc: CliProcess): SpawnedProcess {
 const relative = (cwd: string, path: string) =>
   path.startsWith(`${cwd}/`) ? path.slice(cwd.length + 1) : path;
 
-// `lophn team spawn`·workflow step으로 열린 session의 첫 prompt는 `<lophn-call …>`·`<lophn-step …>` 봉투로 싸여 있어 그대로 제목에 쓰면 탭마다 같은 tag만
+// `lophn spawn`·workflow step으로 열린 session의 첫 prompt는 `<lophn-call …>`·`<lophn-step …>` 봉투로 싸여 있어 그대로 제목에 쓰면 탭마다 같은 tag만
 // 보인다. 봉투를 벗긴 본문의 첫 줄을 제목 후보로 쓰고, AI 제목이 아직 없는 동안에도 긴 raw prompt가 그대로 탭을 채우지 않게 60자로 자른다
 // (SDK의 `firstPrompt`는 최대 200자로 잘려 닫는 tag가 없을 수 있다).
 const ENVELOPE_OPEN = new RegExp(

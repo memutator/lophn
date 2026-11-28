@@ -12,7 +12,9 @@ import {
   failureCode,
   routerEnvironment,
   routerFor,
+  TEAM_SPAWNED_TOPIC,
 } from "../../router/mod.ts";
+import { afterCommit } from "../../storage/ledger/after-commit.ts";
 import { appAccessDenied, authorizeApp, loadApp } from "../registration/mod.ts";
 import {
   insertFeature,
@@ -21,7 +23,7 @@ import {
   setFeatureState,
 } from "./review-store.ts";
 
-// handoff를 받을 곳은 그 앱의 lophn이다(private 앱에도 Home lophn의 reply none call은 고정 예외로 닿는다).
+// handoff를 받을 곳은 그 앱의 lophn이다. 호출한 home session의 자식 session으로 열려 그 결과가 그 home session에 돌아온다.
 const APP_LOPHN = "lophn";
 
 // core 안 machine만 쓴다. 입력의 판·본문은 `appSdkDecide`의 메인 스레드 handler가 program 값으로 채웠다.
@@ -51,11 +53,12 @@ const recordReview: CommandDefinition<typeof appSdkReviewRecord> = {
       if (!environment.ok) return environment;
       const router = routerFor(tx);
       if (!router.ok) return router;
-      // 호출한 home session의 이름으로 보낸다. call 정책(private 예외 포함)과 명함 검사는 call.send와 같다.
+      // 호출한 home session의 이름으로 spawn한다. 팀 상한과 명함 검사는 spawn과 같다.
       const routed = router.value.route(tx, {
         from: { kind: "agent", session: input.session },
         to: { agent: APP_LOPHN, workspace: { app: app.value.slug } },
-        reply: "none",
+        reply: "result",
+        spawn: true,
         body: input.body,
         refs: [],
         reply_to: null,
@@ -75,6 +78,11 @@ const recordReview: CommandDefinition<typeof appSdkReviewRecord> = {
         });
       }
       call = routed.value.call;
+      tx.port(afterCommit).push(TEAM_SPAWNED_TOPIC, {
+        parent: input.session,
+        child: routed.value.session,
+        relation: "stage",
+      });
     } else if (input.features.length > 0) {
       return err({
         code: "invalid_input",

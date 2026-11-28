@@ -53,15 +53,15 @@ const FAILURE_SUMMARIES: Readonly<Record<string, string>> = {
 };
 
 // browser·tab 호출의 unavailable·conflict·not_found와 tab.give의 not_found·invalid_input,
-// app.take_in 및 교차 컴퓨터/a2a command(call.send, team.spawn, session.list, agent.list, send 등)의
+// app.take_in 및 교차 컴퓨터/a2a command(spawn, message, session.list, agent.list, send 등)의
 // conflict·not_found·unavailable은 lophn이 쓴 고정 문장(원인과 다음 할 일)이라 그대로 싣는다.
 // forbidden과 invalid_input은 모든 tool에서 그대로 싣는다.
 const REASON_CODES = new Set(["not_found", "conflict", "unavailable"]);
 const A2A_REASON_TOOLS = new Set([
-  "call.send",
-  "call.reply",
-  "call.cancel",
-  "team.spawn",
+  "spawn",
+  "message",
+  "session.end",
+  "ask.answer",
   "session.list",
   "agent.list",
   "handoff.write",

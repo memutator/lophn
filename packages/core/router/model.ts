@@ -56,17 +56,17 @@ export type RouteInput = {
   via?: { app: Id<"app">; slug: string } | null;
   // 팀 자식의 질문·승인이 부모에게 가는 call이면 그 종류. 답은 보낸 session의 queue로 가지 않고 topic으로 main thread에 간다.
   ask?: CallAskKind | null;
-  // `team spawn`이면 true: 받는 곳의 새 session은 보낸 session의 자식(spawned_by)으로 열리고 workspace를 빼면 보낸 session의 workspace다.
+  // `spawn`이면 true: 받는 곳의 새 session은 보낸 session의 자식(spawned_by)으로 열리고 workspace를 빼면 보낸 session의 workspace다.
   spawn?: boolean;
   // 다른 컴퓨터에서 받은 call은 보낸 기계가 정한 call id를 그대로 쓴다.
   call?: string;
   // 새 session을 열 때 agent 정의의 skip을 따를지. 다른 컴퓨터에서 받은 call만 싣는다(받는 기계의 허락). 없으면 정의대로다.
-  // 다른 컴퓨터의 `team spawn --on`이 연 팀원: 그 기계가 지은 session id와 그 기계의 부모 session.
+  // 다른 컴퓨터의 `spawn --on`이 연 팀원: 그 기계가 지은 session id와 그 기계의 부모 session.
   member?: { id: Id<"ses">; parent: Id<"ses"> };
   skipAllowed?: boolean;
   // workflow participant 등 새 session을 열 때 쓸 권한 단계.
   permissionMode?: PermissionMode;
-  // 새 project session이 묶일 git worktree id(없으면 team spawn inherit 규칙 또는 원본 폴더).
+  // 새 project session이 묶일 git worktree id(없으면 spawn inherit 규칙 또는 원본 폴더).
   worktreeId?: Id<"wkt"> | null;
 };
 
@@ -95,34 +95,32 @@ export function addressingOf(to: CallAddressInput): Addressing {
   return { form: "session", session: to.session };
 }
 
-// 규칙 2. spawn된 session의 call은 부모, 형제, 자기 밑 전체에게만 닿는다. 팀 밖(spawned_by 없음) session은 제한이 없다.
-export function teamMayReach(
-  find: (session: Id<"ses">) => TargetSession | null,
+// agent가 보낸 call의 닿는 범위. 부모, 자식, 형제만 닿는다(손자, 사촌은 안 된다). root(spawned_by 없음)는 보이지 않는 부모가 있다:
+// 사람이 연 root의 부모는 사람, workflow engine이 연 root의 부모는 그 instance이고 부모가 같은 root끼리 형제다.
+// 앱, job, 다른 컴퓨터의 mail이 연 root는 부모가 없어 형제도 없다.
+export function reachRelation(
   sender: TargetSession,
   receiver: TargetSession,
-): boolean {
-  if (sender.spawned_by === null) return true;
-  if (
-    receiver.session === sender.spawned_by ||
-    receiver.spawned_by === sender.spawned_by
-  ) {
-    return true;
+): "parent" | "child" | "sibling" | null {
+  if (receiver.session === sender.spawned_by) return "parent";
+  if (receiver.spawned_by === sender.session) return "child";
+  if (sender.spawned_by !== null) {
+    return receiver.spawned_by === sender.spawned_by ? "sibling" : null;
   }
-  for (
-    let up = receiver.spawned_by;
-    up !== null;
-    up = find(up)?.spawned_by ?? null
-  ) {
-    if (up === sender.session) return true;
+  const mine = sender.virtual_parent;
+  const theirs = receiver.virtual_parent;
+  if (receiver.spawned_by !== null || mine === null || theirs === null) {
+    return null;
   }
-  return false;
+  return mine.kind === theirs.kind &&
+    (mine.kind === "person" ||
+      (theirs.kind === "workflow" && mine.instance === theirs.instance))
+    ? "sibling"
+    : null;
 }
 
-// `team spawn`이 새 session을 연 뒤 main thread가 자식 탭을 열도록 commit 뒤에 넘기는 일의 이름이다.
+// `spawn`이 새 session을 연 뒤 main thread가 자식 탭을 열도록 commit 뒤에 넘기는 일의 이름이다.
 export const TEAM_SPAWNED_TOPIC = "router.team-spawned";
-
-// agent의 call이 새 session을 열었다(`{caller, session}`, `team spawn`은 제외). main thread가 그 session의 Agent 탭을 요청한다.
-export const CALL_SESSION_OPENED_TOPIC = "router.call-session-opened";
 
 // workflow step이 `open: "tab"`으로 session을 열거나 넘겼다(`{session}`). main thread가 GUI 탭 팀원이 아닌 session의 Agent 탭을 workflow desk에 연다.
 export const WORKFLOW_SESSION_OPENED_TOPIC = "router.workflow-session-opened";
@@ -189,15 +187,14 @@ export function failureCode(
 
 // 실패를 보낸 session에 돌려주는 입력의 글이다. 고정 문구라 앞단이 미리 blob으로 준비해 둔다.
 export const FAILURE_TEXTS: Record<CallFailReason, string> = {
-  not_found: "The call was not delivered: no such agent or session.",
-  closed:
-    "The call was not delivered: that session is closed. Call its agent and workspace to open a new session.",
-  receiver_ended: "The receiving session ended without replying.",
-  lophn_restarted: "lophn restarted before the receiving session got the call.",
-  expired: "The call expired before the other computer took it.",
-  skipped: "The person on the other computer chose not to run this call.",
+  not_found: "Not delivered: no such agent or session.",
+  closed: "Not delivered: that session is not alive. Spawn a new one.",
+  receiver_ended: "The receiving session ended before it returned a result.",
+  lophn_restarted: "lophn restarted before the receiving session got it.",
+  expired: "It expired before the other computer took it.",
+  skipped: "The person on the other computer chose not to run this.",
   old_version:
-    "The other computer runs an older lophn that cannot take this call; update lophn there.",
+    "The other computer runs an older lophn that cannot take this; update lophn there.",
 };
 
 // 받는 컴퓨터가 사람의 명단에서 빠져 보낸 call이 닿을 길이 없다(not_found의 다른 글).
@@ -207,10 +204,9 @@ export const LEFT_ROSTER_TEXT =
 // 받는 session이 이미 가져가 일하던 call이 재시작으로 끊겼다(lophn_restarted의 다른 글: 기본 글은 가져가기 전에 잃은 call이다).
 // 다른 컴퓨터의 글은 그 기계가 실패 mail의 본문으로 싣는다.
 export const TAKEN_RESTART_TEXTS = {
-  local:
-    "lophn restarted while the receiving session was working on this call.",
+  local: "lophn restarted while the receiving session was working on this.",
   remote:
-    "lophn restarted on the other computer while the receiving session was working on this call.",
+    "lophn restarted on the other computer while the receiving session was working on this.",
 } as const;
 
 // 취소 알림은 글이 없다. 알림 종류(call_cancelled)가 말한다.

@@ -103,7 +103,7 @@ export function createAgentDirectory(
       },
       cardOf(handle, workspace) {
         if (!opened.ok) return null;
-        const card = cardByHandle(opened.value, handle, { workspace }, null);
+        const card = cardByHandle(opened.value, handle, { workspace });
         return card.ok ? card.value : null;
       },
       agents() {

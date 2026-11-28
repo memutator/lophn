@@ -43,9 +43,9 @@ export function QueuedEditScene() {
 export const RequestErrorScene = () => <Scene sub="request-error" />;
 /** 받은 메시지의 보낸 쪽 chip 셋(program의 reaction, 다른 agent, coding agent). 마지막 chip은 눌러서 panel을 열었다. */
 export const SenderChipsScene = () => <Scene sub="sender-chips" />;
-/** 다른 컴퓨터의 coordinator가 `team spawn --on`으로 연 팀원 session(도는 컴퓨터 쪽). 첫 메시지 chip이 "Team member · from"이다. */
+/** 다른 컴퓨터의 coordinator가 `spawn --on`으로 연 팀원 session(도는 컴퓨터 쪽). 첫 메시지 chip이 "Team member · from"이다. */
 export const MemberOpenedScene = () => <Scene sub="member-opened" />;
-/** 보낸 session의 call 블록: handoff, 답을 기다리는 call, 취소한 call. */
+/** 보낸 session의 call 블록: message, 답을 기다리는 spawn, 취소한 call. */
 export const CallOpenScene = () => <Scene sub="call-open" />;
 export const CallRemoteScene = () => <Scene sub="call-remote" />;
 /** call이 끝난 모습 둘. 답과 실패는 블록이 아니라 그 call에 이어지는 새 메시지로 보인다. */

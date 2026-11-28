@@ -1,4 +1,4 @@
-// 기계 사이 mail의 main thread 쪽이다: agent가 부르는 보내는 입구(`calls/send_remote`), 다른 컴퓨터가 부르는 받는 입구(`a2a/mail`),
+// 기계 사이 mail의 main thread 쪽이다: agent가 부르는 보내는 입구(`a2a/spawn_remote`), 다른 컴퓨터가 부르는 받는 입구(`a2a/mail`),
 // 늦게 닿은 mail의 대기 목록(`mail/holds`, `mail/decide_hold`), outbox를 link로 내보내고 만료를 닫는 drain. 쓰기는 core 안 machine 자격으로 `calls/mail-*`를 접은 writer로 부른다(본문 준비는 router wiring의 층).
 // 읽기는 같은 ledger를 읽는 main thread 연결로 한다(app-calls와 같다). 명단과 link는 remote wiring이 늦게 내므로 부를 때 읽는다.
 import { err, ok, type Result } from "../../../../base/mod.ts";
@@ -10,16 +10,15 @@ import {
 import { textBlocks } from "../../../../protocol/lophn-agent/content-block.ts";
 import {
   a2aMail,
-  callSendRemote,
-  teamSpawnRemote,
+  a2aSpawnRemote,
   mailDecideHold,
   mailHolds,
 } from "../../../../protocol/lophn-agent/mail.ts";
 import type { AuthenticatedContext } from "../../../../protocol/server/mod.ts";
 import { callPolicySetting } from "../../../config/setting-declarations.ts";
-import { projectNameByIdentity } from "../../../projects/lookups.ts";
 import { redactBlocks } from "../../../lophn-agent/session/message-body.ts";
 import { memberMachines } from "../../../lophn-agent/session/model.ts";
+import { projectNameByIdentity } from "../../../projects/lookups.ts";
 import { requesterOf } from "../../../remote/call.ts";
 import { createMailDrain, type MailDrain } from "../../../remote/mail-drain.ts";
 import {
@@ -28,17 +27,16 @@ import {
   holdsHandler,
   type MailEntryDeps,
   mailHandler,
-  sendRemoteHandler,
   spawnRemoteHandler,
 } from "../../../remote/mail-entry.ts";
 import {
+  CANCEL_TEXT,
   callsMailApply,
   callsMailDecide,
   callsMailRefuse,
   callsMailSend,
   callsMailSent,
   callsMailSweep,
-  CANCEL_TEXT,
   FAILURE_TEXTS,
   LEFT_ROSTER_TEXT,
   MAIL_QUEUED_TOPIC,
@@ -188,11 +186,7 @@ export const mailWiring: WiringFactory = () => {
       return ok({
         memory: [
           [
-            `${callSendRemote.resource}/${callSendRemote.method}`,
-            sendRemoteHandler(deps),
-          ],
-          [
-            `${teamSpawnRemote.resource}/${teamSpawnRemote.method}`,
+            `${a2aSpawnRemote.resource}/${a2aSpawnRemote.method}`,
             spawnRemoteHandler(deps),
           ],
           [`${a2aMail.resource}/${a2aMail.method}`, mailHandler(deps)],

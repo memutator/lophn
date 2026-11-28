@@ -1,9 +1,9 @@
-import { textBlocks } from "../../protocol/lophn-agent/content-block.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { err, ok } from "../../base/mod.ts";
-import type { AgentCallRow } from "../../protocol/lophn-agent/calls.ts";
 import { DEFAULT_CALL_POLICY } from "../../protocol/lophn-agent/call-policy.ts";
+import type { AgentCallRow } from "../../protocol/lophn-agent/calls.ts";
+import { textBlocks } from "../../protocol/lophn-agent/content-block.ts";
 import type { CommandDefinition, Tx } from "../../protocol/server/mod.ts";
 import { ROUTER_COMMANDS } from "./commands.ts";
 import { installRouterEnvironment } from "./environment.ts";
@@ -34,6 +34,7 @@ function world() {
     open: true,
     spawned_by: null,
     opened_by_machine: null,
+    virtual_parent: null,
     runs_on: null,
   });
   installRouterEnvironment({
@@ -45,13 +46,15 @@ function world() {
         find: (session) => target(session),
         resolveAddress: () => ok({ agent: "lophn_home", workspace: null }),
         archive: () => ok(false),
+        listAround: () => [],
         membersOn: () => [],
         membersFrom: () => [],
         membersUnder: () => [],
         setWorkflowOrigin: () => {},
         openMember: () =>
           err({ code: "forbidden", message: "not in this test" }),
-        open: () => ok(target(RECEIVER)),
+        open: (_tx, _agent, _opener, spawnedBy) =>
+          ok({ ...target(RECEIVER), spawned_by: spawnedBy }),
         app: () => null,
         accepts: () => null,
         listOpen: () => [],
@@ -118,38 +121,28 @@ function handle(method: string) {
 const as = (session: string, turn: string) =>
   ({ actor: `agent:${session}`, turn }) as never;
 
-test("calls.send and calls.reply stamp unattended from the turn mode of the caller", () => {
+test("spawn stamps unattended from the turn mode of the caller on the input and the call row", () => {
   for (const [turn, mode] of Object.entries(MODES)) {
     const { tx, rows, delivered } = world();
-    const sent = handle("send").handle(
-      tx,
+    const spawned = handle("spawn").handle(
+      Object.assign(tx, {
+        port: () => ({ principal: () => "agent", push: () => {} }),
+      }),
       as(SENDER, turn),
       {
-        to: { agent: "lophn" },
-        reply: "result",
+        agent: "lophn",
         body: textBlocks("do it"),
-        refs: [],
         dedup: "tool-1",
       },
       {},
     );
-    assert.ok(sent.ok);
-    const call = (sent.value as { call: string }).call;
+    assert.ok(spawned.ok, JSON.stringify(spawned));
+    const call = (spawned.value as { call: string }).call;
     assert.deepStrictEqual(
       [delivered.at(-1)!.unattended, rows.get(call)!.unattended],
       [mode === "unattended", mode === "unattended"],
     );
-    const replied = handle("reply").handle(
-      tx,
-      as(RECEIVER, turn),
-      {
-        call,
-        body: textBlocks("done"),
-        refs: [],
-      },
-      {},
-    );
-    assert.ok(replied.ok);
-    assert.deepStrictEqual(delivered.at(-1)!.unattended, mode === "unattended");
+    // 맡긴 일의 결과는 돌아온다(보낸 쪽이 받는 쪽의 부모다).
+    assert.deepStrictEqual(rows.get(call)!.reply, "result");
   }
 });

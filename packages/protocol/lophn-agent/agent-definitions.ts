@@ -27,6 +27,7 @@ import {
   avatarOutputSchema,
   modalitySchema,
 } from "./agent-values.ts";
+import { callReplyWireSchema } from "./calls.ts";
 import { modelChoiceOutputSchema } from "./models.ts";
 import { nonnegativeDecimalSchema } from "./resolved-model.ts";
 import { agentIdSchema, workspaceSchema } from "./workspaces.ts";
@@ -154,7 +155,6 @@ export const agentRead = defineRead({
 
 // 명함: 다른 agent와 사람이 agent를 고를 때 읽는 요약이다. program이 정의와 할당에서 계산하고 prompt 원문은 싣지 않는다.
 // diff는 기본 lophn agent와 다른 점이다(그 agent의 정의로 계산하고, lophn이면 그 workspace의 lophn 정의다): plus는 더 가진 것, minus는 덜 가진 것.
-export const AGENT_REPLIES = ["none", "result", "conversation"] as const;
 export const agentCardSchema = z.object({
   handle: agentHandleSchema,
   name: agentNameSchema,
@@ -181,12 +181,9 @@ export const agentCardSchema = z.object({
     input: z.array(modalitySchema),
     output: z.array(modalitySchema),
   }),
-  replies: z.array(z.enum(AGENT_REPLIES)),
+  replies: z.array(callReplyWireSchema),
   diff: z.object({ plus: z.array(z.string()), minus: z.array(z.string()) }),
   notes: z.array(z.string()),
-  // 읽는 agent session이 이 agent를 부를 수 있는가(call 정책). agent session이 읽을 때만 있다.
-  // workspace를 빼고 부르면 home에 열리므로 home과 자기 workspace(here) 둘을 싣는다. 다른 workspace는 보낼 때 Router가 정한다.
-  callable: z.object({ home: z.boolean(), here: z.boolean() }).optional(),
 });
 export type AgentCard = z.infer<typeof agentCardSchema>;
 

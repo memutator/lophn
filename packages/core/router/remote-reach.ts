@@ -169,7 +169,7 @@ export function remoteWorkspaceOf(
   name: AgentAddress["workspace"],
   handle: string,
   callerWorkspace: Workspace | null,
-  // `team spawn`은 이 컴퓨터에서처럼 workspace를 빼면 어느 agent든 부른 쪽 workspace다.
+  // `spawn`은 이 컴퓨터에서처럼 workspace를 빼면 어느 agent든 부른 쪽 workspace다.
   spawn = false,
   targetMachine?: Id<"mch">,
 ): Result<RemoteWorkspace> {

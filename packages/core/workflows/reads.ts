@@ -225,6 +225,25 @@ function assistantPreviewOf(
   return null;
 }
 
+// session의 마지막 agent 메시지 글의 앞 160자(redaction을 먼저 거친 것). 읽을 수 없으면 null이다. a2a session 목록이 같은 길이로 보인다.
+export function lastAnswerOf(
+  view: { sql: Query } & Partial<Pick<ReadSnapshot, "port">>,
+  session: string,
+): string | null {
+  if (!hasTable(view.sql, "messages") || !hasTable(view.sql, "blob_refs")) {
+    return null;
+  }
+  const root = dataRootOf(view.sql, undefined);
+  if (!root.ok) return null;
+  return assistantPreviewOf(
+    view.sql,
+    session,
+    root.value,
+    defaultReadBlobFile,
+    createProductRedactor(knownSecretsOf(view as ReadSnapshot)),
+  );
+}
+
 function buildSessionNodes(
   snapshot: ReadSnapshot,
   instance: string,

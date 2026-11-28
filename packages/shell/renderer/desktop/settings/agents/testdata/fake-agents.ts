@@ -114,7 +114,7 @@ const AGENTS = [
   { agent: "agt_images", name: "Image Generator" },
 ];
 
-const NO_POLICY = { private: [], workspaces: [], agents: [] };
+const NO_POLICY = { private: [], workspaces: [] };
 
 export function fakeAgents(options: FakeAgentsOptions = {}) {
   const core = options.core ?? fakeCore();

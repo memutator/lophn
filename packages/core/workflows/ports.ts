@@ -176,7 +176,7 @@ export type WorkflowRunApprover = (
 
 // 다른 컴퓨터의 참가자. 구현은 workflows wiring이 명단(machine links), call 정책, Router의 mail 명령으로 끼운다.
 export type WorkflowRemote = {
-  // 참가자의 on을 명단의 다른 컴퓨터 하나로 푼다(`call send --on`과 같은 풀이). 이 컴퓨터, 없거나 여럿인 이름은 오류다.
+  // 참가자의 on을 명단의 다른 컴퓨터 하나로 푼다(`spawn --on`과 같은 풀이). 이 컴퓨터, 없거나 여럿인 이름은 오류다.
   computer(ref: string): Result<{ machine: Id<"mch">; computer: string }>;
   // 참가자의 workspace 이름(없으면 instance의 project)을 기계를 건너는 이름으로 바꾼다.
   workspace(

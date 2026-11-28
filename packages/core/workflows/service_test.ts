@@ -238,6 +238,7 @@ function makeHarness(options?: {
               open: true,
               spawned_by: null,
               opened_by_machine: null,
+              virtual_parent: null,
               runs_on: null,
             } as never)
           : null,
@@ -246,6 +247,7 @@ function makeHarness(options?: {
           ? ok(lophnAtWorkspace)
           : err({ code: "not_found", message: "agent not found" }),
       archive: () => ok(false),
+      listAround: () => [],
       membersOn: () => [],
       membersFrom: () => [],
       membersUnder: () => [],
@@ -261,6 +263,7 @@ function makeHarness(options?: {
           open: true,
           spawned_by: null,
           opened_by_machine: null,
+          virtual_parent: null,
           runs_on: null,
         } as never);
       },
@@ -1412,6 +1415,7 @@ test("SetWorkflowDefaults preserves YAML comments and anchors, validates inputs/
           find: () => null,
           resolveAddress: () => ok(lophnAtWorkspace),
           archive: () => ok(false),
+          listAround: () => [],
           membersOn: () => [],
           membersFrom: () => [],
           membersUnder: () => [],
@@ -1426,6 +1430,7 @@ test("SetWorkflowDefaults preserves YAML comments and anchors, validates inputs/
               open: true,
               spawned_by: null,
               opened_by_machine: null,
+              virtual_parent: null,
               runs_on: null,
             } as never),
           app: () => null,

@@ -7,7 +7,6 @@ import {
 import {
   type CallPolicy,
   isPrivate,
-  mayCall,
   mayReachWorkspace,
 } from "../../protocol/lophn-agent/call-policy.ts";
 import type {
@@ -55,7 +54,6 @@ import {
   ASK_ANSWERED_TOPIC,
   ASK_ENDED_TOPIC,
   addressingOf,
-  CALL_SESSION_OPENED_TOPIC,
   calId,
   FAILURE_TEXTS,
   failureCode,
@@ -65,10 +63,10 @@ import {
   MAIL_QUEUED_TOPIC,
   type RouteInput,
   type RouteResult,
+  reachRelation,
   remoteStepBody,
   sesId,
   TAKEN_RESTART_TEXTS,
-  teamMayReach,
   WORKFLOW_SESSION_OPENED_TOPIC,
 } from "./model.ts";
 import type {
@@ -130,7 +128,8 @@ export interface Router {
       unattended?: boolean;
       // ask = approval인 call의 답은 결정이 있어야 하고 다른 call의 답은 결정을 싣지 않는다.
       decision?: CallDecision;
-      // core가 마지막 응답 글을 대신 보내는 답이다. 승인 call은 명시한 허락이 없으므로 거절로 닫는다.
+      // core가 turn 끝 마지막 응답 글을 대신 보내는 결과다. 승인 call은 명시한 허락이 없으므로 거절로 닫는다.
+      // 아니면 agent의 `ask answer`이고 ask call에만 답한다.
       auto?: boolean;
     },
   ): Result<{ delivered: boolean; closed: boolean }>;
@@ -235,10 +234,11 @@ export type SendRemoteInput = {
   dedup: string;
   peer: MailOrigin;
   address: RemoteAddress;
+  // 결과가 돌아오는 call인가. spawn --on이 연 자리로는 늘 result다(command가 정한다).
   reply: CallReply;
   body: ContentBlock[];
   unattended: boolean;
-  // `team spawn --on`: 보낸 session 밑에 그 컴퓨터에서 도는 팀원의 자리를 열고 그 id를 mail에 싣는다.
+  // `spawn --on`: 보낸 session 밑에 그 컴퓨터에서 도는 팀원의 자리를 열고 그 id를 mail에 싣는다.
   spawn?: boolean;
 };
 
@@ -273,7 +273,7 @@ const NOT_APPLIED: MailApplied = {
 
 // 받는 곳을 푼 결과. 실패하면 이유와, 행에 남길 수 있는 풀린 받는 곳(이름을 못 풀었으면 null)이다.
 type Resolved =
-  | { ok: true; to: CallTarget; target: TargetSession; opened?: boolean }
+  | { ok: true; to: CallTarget; target: TargetSession }
   | { ok: false; reason: CallFailReason; to: CallTarget | null };
 
 function failed(reason: CallFailReason, to: CallTarget | null): Resolved {
@@ -336,7 +336,7 @@ export function createRouter(deps: RouterDeps): Router {
       },
     );
     if (opened.ok) {
-      return ok({ ok: true, to, target: opened.value, opened: true });
+      return ok({ ok: true, to, target: opened.value });
     }
     // spawn은 실패를 call의 실패가 아니라 오류로 돌린다(팀이 가득 찬 conflict가 closed로 바뀌지 않게).
     if (spawn) return opened;
@@ -576,34 +576,10 @@ export function createRouter(deps: RouterDeps): Router {
         message: `agent ${accepts.name} does not accept ${missing.join(", ")} input`,
       });
     }
-    if (!accepts.replies.includes(input.reply)) {
-      return err({
-        code: "invalid_input",
-        message: `agent ${accepts.name} does not support reply "${input.reply}"`,
-      });
-    }
     return null;
   }
 
-  // agent가 보낸 call만 workspace 정책과 agent 정책으로 거른다. refusal과 같이 err로 돌려 tx가 되돌아간다.
-  function policyRefusal(
-    sender: string,
-    to: AgentAtWorkspace,
-    reply: RouteInput["reply"],
-  ): Result<RouteResult> | null {
-    const from = directory.find(sesId(sender));
-    if (from === null) {
-      return err({ code: "not_found", message: "sender session not found" });
-    }
-    return mayCall(callPolicy(), from.agent, to, reply)
-      ? null
-      : err({
-          code: "forbidden",
-          message: "the call policy does not allow this call",
-        });
-  }
-
-  // 앱이 보낸 call은 그 앱 workspace에서 닿을 수 있는 workspace의 session과 agent로만 간다. agent 쌍 규칙과 팀 규칙은 앱에 없다.
+  // 앱이 보낸 call은 그 앱 workspace에서 닿을 수 있는 workspace의 session과 agent로만 간다. 닿는 범위(부모, 자식, 형제)는 앱에 없다.
   function appPolicyRefusal(
     app: string,
     to: AgentAtWorkspace,
@@ -620,18 +596,45 @@ export function createRouter(deps: RouterDeps): Router {
         });
   }
 
-  // 규칙 2. agent가 보낸 call만 거른다. 다른 거절과 같이 err로 돌려 tx가 되돌아간다.
-  function teamRefusal(
+  // agent가 보낸 call은 부모, 자식, 형제에게만 닿는다. 다른 거절과 같이 err로 돌려 tx가 되돌아간다.
+  function reachRefusal(
     sender: string,
     target: TargetSession,
   ): Result<RouteResult> | null {
     const from = directory.find(sesId(sender));
-    return from === null || teamMayReach(directory.find, from, target)
-      ? null
-      : err({
+    if (from === null) {
+      return err({ code: "not_found", message: "sender session not found" });
+    }
+    return reachRelation(from, target) === null
+      ? err({
           code: "forbidden",
           message:
-            "a team member calls its parent, siblings and its own members only",
+            "you can reach your parent, your children and your siblings only",
+        })
+      : null;
+  }
+
+  // 보낼 session(message)을 닿는지, 살아 있는지 본다. 닿지 못하면 forbidden이 먼저라 남의 session이 살았는지 죽었는지는 알리지 않는다.
+  // 열린 session이고 입력을 받아야 산 것이다(다른 컴퓨터에서 도는 자리는 열려 있으면 산 것이다).
+  function messageRefusal(
+    sender: string,
+    session: string,
+  ): Result<RouteResult> | null {
+    const target = directory.find(sesId(session));
+    if (target === null) {
+      return err({
+        code: "not_found",
+        message: `session ${session} not found`,
+      });
+    }
+    const refused = reachRefusal(sender, target);
+    if (refused !== null) return refused;
+    const alive = target.runs_on === null ? target.accepting : target.open;
+    return alive
+      ? null
+      : err({
+          code: "conflict",
+          message: `session ${session} is not alive; resume it or spawn a new one`,
         });
   }
 
@@ -800,6 +803,17 @@ export function createRouter(deps: RouterDeps): Router {
     if (from.kind === "agent") {
       const up = toOpener(tx, from.session, input);
       if (up !== null) return up;
+      // spawn과 ask가 아닌 agent의 call은 message다: 닿고 살아 있는 session에만 간다.
+      const addressing = addressingOf(input.to);
+      if (
+        input.kind === "call" &&
+        input.spawn !== true &&
+        input.ask == null &&
+        addressing.form === "session"
+      ) {
+        const refused = messageRefusal(from.session, addressing.session);
+        if (refused !== null) return refused;
+      }
     }
     const resolved = resolve(tx, from, input);
     if (!resolved.ok) return resolved;
@@ -811,7 +825,7 @@ export function createRouter(deps: RouterDeps): Router {
         resolved.value.reason,
       );
     }
-    const { to, target, opened } = resolved.value;
+    const { to, target } = resolved.value;
     // 팀원의 자리는 이 기계 agent의 call만 받는다(사람 메시지, 앱, 다른 컴퓨터, program 알림은 닫힌 session과 같다).
     const toMember = target.runs_on !== null;
     if (toMember && !(from.kind === "agent" && input.kind === "call")) {
@@ -823,8 +837,7 @@ export function createRouter(deps: RouterDeps): Router {
     if (sender !== null) {
       // 다른 컴퓨터의 agent 명함은 이 기계에 없다. 팀원에게 가는 call은 그 컴퓨터가 자기 정의로 받는다.
       const refused =
-        policyRefusal(sender, target.agent, input.reply) ??
-        teamRefusal(sender, target) ??
+        reachRefusal(sender, target) ??
         (toMember ? null : refusal(target.agent.agent, input));
       if (refused !== null) return refused;
     } else if (from.kind === "app") {
@@ -832,6 +845,13 @@ export function createRouter(deps: RouterDeps): Router {
         appPolicyRefusal(from.app, target.agent) ??
         refusal(target.agent.agent, input);
       if (refused !== null) return refused;
+    }
+    // agent가 보낸 call의 결과는 보낸 쪽이 받는 쪽의 부모일 때만 돌아온다(ask는 따로 정한다). 보낸 쪽의 말이 아니라 관계가 정한다.
+    if (from.kind === "agent" && input.ask == null) {
+      input = {
+        ...input,
+        reply: target.spawned_by === from.session ? "result" : "none",
+      };
     }
     if (toMember && from.kind === "agent") {
       return callMember(tx, from.session, input, target);
@@ -862,13 +882,7 @@ export function createRouter(deps: RouterDeps): Router {
       if (!stored.ok) return stored;
       changedIfRemote(tx, record);
     }
-    // team spawn의 자식 탭은 그 command가 relation과 같이 따로 요청한다. 앱이 연 session은 앱 화면이 자리다.
-    if (opened === true && from.kind === "agent" && input.spawn !== true) {
-      announce(tx, CALL_SESSION_OPENED_TOPIC, {
-        caller: from.session,
-        session: receiver,
-      });
-    }
+    // spawn의 자식 탭은 그 command가 relation과 같이 따로 요청한다. 앱이 연 session은 앱 화면이 자리다.
     if (input.kind === "step" && input.workflowOrigin != null) {
       const effectiveOpen =
         input.open ?? directory.defaultOpen?.(target.agent.agent);
@@ -903,14 +917,19 @@ export function createRouter(deps: RouterDeps): Router {
       return err({ code: "not_found", message: "call not found" });
     }
     const sender = record.from.kind === "agent" ? record.from.session : null;
-    const asReceiver = record.receiver_session === from.session;
-    // conversation은 맡긴 쪽도 같은 call에 말을 잇는다.
-    const asSender = record.reply === "conversation" && sender === from.session;
-    if (!asReceiver && !asSender) {
+    if (record.receiver_session !== from.session) {
       return err({ code: "forbidden", message: "not a party of this call" });
     }
     if (record.reply === "none") {
       return err({ code: "conflict", message: "this call takes no reply" });
+    }
+    // agent의 명령은 ask에만 답한다. 일의 결과는 받은 turn이 끝날 때 core가 보낸다.
+    if (input.auto !== true && record.ask === null) {
+      return err({
+        code: "conflict",
+        message:
+          "only a child's ask is answered; the result of your work goes back to your parent by itself when your turn ends",
+      });
     }
     if (isFinished(record.state)) return ok({ delivered: false, closed: true });
     const decision =
@@ -918,7 +937,7 @@ export function createRouter(deps: RouterDeps): Router {
       (input.auto === true && record.ask === "approval" ? "reject" : null);
     // 승인 ask call의 답은 결정이 있어야 하고 다른 call의 답은 결정을 싣지 않는다.
     const misdecided =
-      asReceiver && record.ask !== null
+      record.ask !== null
         ? (record.ask === "approval") !== (decision !== null)
           ? record.ask === "approval"
             ? "answer an approval call with --allow or --reject"
@@ -928,19 +947,14 @@ export function createRouter(deps: RouterDeps): Router {
           ? "only an approval call takes a decision"
           : null;
     // 다른 컴퓨터를 건넌 call의 답은 queue가 아니라 그 기계로 가는 mail이다. 다른 컴퓨터의 팀원이 보낸 ask의 결정도 싣는다.
-    const peer =
-      asReceiver && record.from.kind === "remote"
-        ? record.from.machine
-        : asSender && record.to.kind === "remote"
-          ? record.to.machine
-          : null;
+    const peer = record.from.kind === "remote" ? record.from.machine : null;
     if (peer !== null) {
       if (misdecided !== null) {
         return err({ code: "invalid_input", message: misdecided });
       }
       const body = mailBody(input.body, "reply");
       if (!body.ok) return body;
-      const result = asReceiver && record.reply === "result";
+      const result = record.reply === "result";
       const queued = queue(tx, {
         kind: "reply",
         call: calId(record.call),
@@ -964,7 +978,7 @@ export function createRouter(deps: RouterDeps): Router {
       const closed = finish(tx, record, "done", null, blocksText(input.body));
       return closed.ok ? ok({ delivered: true, closed: false }) : closed;
     }
-    if (asReceiver && record.ask !== null) {
+    if (record.ask !== null) {
       if (misdecided !== null) {
         return err({ code: "invalid_input", message: misdecided });
       }
@@ -981,8 +995,7 @@ export function createRouter(deps: RouterDeps): Router {
     if (misdecided !== null) {
       return err({ code: "invalid_input", message: misdecided });
     }
-    const toSession = asReceiver ? sender : record.receiver_session;
-    const target = toSession === null ? null : directory.find(sesId(toSession));
+    const target = sender === null ? null : directory.find(sesId(sender));
     // 받을 session이 없어졌으면 답은 보낸 쪽 기록에만 남는다.
     let delivered = false;
     if (target !== null && target.accepting) {
@@ -996,10 +1009,7 @@ export function createRouter(deps: RouterDeps): Router {
         delivery: "next_turn",
         message: null,
         reply: null,
-        outcome:
-          asReceiver && record.reply === "result"
-            ? { state: "done", reason: null }
-            : null,
+        outcome: { state: "done", reason: null },
         event: null,
         notice: null,
         step: null,
@@ -1009,11 +1019,9 @@ export function createRouter(deps: RouterDeps): Router {
       if (!sent.ok) return sent;
       delivered = true;
     }
-    if (asReceiver && record.reply === "result") {
-      const closed = store.move(tx, calId(record.call), "done", null);
-      if (!closed.ok) return closed;
-      announceAgentSettled(tx, record, "done", null);
-    }
+    const closed = store.move(tx, calId(record.call), "done", null);
+    if (!closed.ok) return closed;
+    announceAgentSettled(tx, record, "done", null);
     return ok({ delivered, closed: false });
   }
 
@@ -1186,7 +1194,7 @@ export function createRouter(deps: RouterDeps): Router {
       body: ContentBlock[];
       unattended: boolean;
       ask: CallAskKind | null;
-      // 받을 session을 이미 안다: 이 기계 팀원의 자리, 팀원을 연 기계의 부모, `team spawn --on`이 연 자리.
+      // 받을 session을 이미 안다: 이 기계 팀원의 자리, 팀원을 연 기계의 부모, `spawn --on`이 연 자리.
       session: Id<"ses"> | null;
       spawn: boolean;
     },
@@ -1226,7 +1234,7 @@ export function createRouter(deps: RouterDeps): Router {
         computer: input.peer.computer,
         address: input.address,
       },
-      // 받을 session을 아는 call은 그 session을 받는 session으로 적는다: 팀원의 자리가 끝나면 그 call이 닫히고 `team read`가 연 call을 센다.
+      // 받을 session을 아는 call은 그 session을 받는 session으로 적는다: 팀원의 자리가 끝나면 그 call이 닫히고 `session list`가 연 call을 센다.
       receiver_session: input.session,
       reply: input.reply,
       state: "accepted",
@@ -1276,7 +1284,7 @@ export function createRouter(deps: RouterDeps): Router {
       const routed = route(tx, {
         from: { kind: "agent", session: sesId(input.session) },
         to: { session: named.session },
-        reply: input.reply,
+        reply: "none",
         body: input.body,
         refs: [],
         reply_to: null,
@@ -1398,7 +1406,8 @@ export function createRouter(deps: RouterDeps): Router {
             : sender.opened_by_machine,
       },
       address: { session: addressing.session },
-      reply: input.reply,
+      // 연 기계의 부모에게 가는 말이다. ask가 아니면 받는 쪽이 자식이라 결과가 돌아오지 않는다.
+      reply: input.ask == null ? "none" : input.reply,
       body: input.body,
       unattended: input.unattended === true,
       ask: input.ask ?? null,
@@ -1729,20 +1738,6 @@ export function createRouter(deps: RouterDeps): Router {
         ? failSent(tx, record, outcome.reason ?? "receiver_ended")
         : failSent(tx, record, "closed", "closed_there");
     }
-    // (나) 그 기계에서 받은 conversation call에 보낸 쪽이 잇는 말.
-    if (
-      record.from.kind === "remote" &&
-      record.from.machine === origin.machine &&
-      record.reply === "conversation" &&
-      record.receiver_session !== null
-    ) {
-      const input = replyInput(null);
-      const target = directory.find(sesId(record.receiver_session));
-      if (input === null || target === null || !target.accepting) {
-        return ok(undefined);
-      }
-      return transport.deliver(tx, target, input);
-    }
     return ok(undefined);
   }
 
@@ -1890,7 +1885,7 @@ export function createRouter(deps: RouterDeps): Router {
           const cancelled = cancelInput(tx, record);
           if (!cancelled.ok) return cancelled;
         }
-        // 연 기계가 팀원의 자리를 닫았다(`team end`, 그 기계에서 보관): 이 call이 연 팀원 session을 사람의 archive처럼 닫는다.
+        // 연 기계가 팀원의 자리를 닫았다(`session end`, 그 기계에서 보관): 이 call이 연 팀원 session을 사람의 archive처럼 닫는다.
         if (mail.end === true && record.receiver_session !== null) {
           const target = directory.find(sesId(record.receiver_session));
           if (
@@ -2397,7 +2392,7 @@ export function createRouter(deps: RouterDeps): Router {
     return closed === null || closed.ok ? ok(undefined) : closed;
   }
 
-  // session 하나가 끝날 때(archive, 지움, `team end`) 그 session에 걸린 call과 팀원을 닫는다. 받은 session에 쓰는 고정 알림의 blob은
+  // session 하나가 끝날 때(archive, 지움, `session end`) 그 session에 걸린 call과 팀원을 닫는다. 받은 session에 쓰는 고정 알림의 blob은
   // 쓰는 tx 밖에서 미리 준비한다. 준비되지 않았으면 blob 등록의 안쪽 글 대신 고정 글로 거절한다(사람과 model이 보는 글이다).
   function sessionEnded(tx: Tx, session: Id<"ses">): Result<void> {
     const done = closeEnding(tx, session);

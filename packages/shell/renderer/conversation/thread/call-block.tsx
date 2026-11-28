@@ -1,17 +1,19 @@
 // 보낸 session의 call 블록. 머리 줄은 받는 곳을 답 방식에 맞는 말로 보이고, 그 아래 맡긴 글 한 줄, 실패했으면 그 이유다.
 // 상태는 thread를 읽은 때의 것이다. 답과 늦게 안 실패는 이 블록이 아니라 이어지는 새 메시지(ReceivedMessage)로 보인다.
-// [Open conversation]은 받은 session을 연다. 답 없이 맡긴 일(handoff)은 사람이 거기서 이어 가야 하기 때문이다.
+// [Open conversation]은 받은 session을 연다. 결과가 자동으로 안 돌아오는 message(`none`)는 사람이 거기서 이어 가야 하기 때문이다.
 // 끝나지 않은 call은 [Cancel]로 사람이 취소한다.
 // 다른 컴퓨터로 보낸 call은 받는 곳 뒤에 그 컴퓨터 이름이 붙고, 끝나기 전에는 배달 상태 한 줄이 보인다. 그 call의
 // `StateChanged{agent_calls}`를 받으면 상태를 다시 읽고, [Open conversation]은 그 컴퓨터가 받은 session을 안 뒤에만 선다.
-import { type ReactElement, useCallback, useState } from "react";
-import { Button } from "@lophn/ui/primitives";
-import { StatusMark } from "@lophn/ui/feedback";
+
 import { type MessageKey, t } from "@lophn/i18n";
+import { StatusMark } from "@lophn/ui/feedback";
+import { Button } from "@lophn/ui/primitives";
+import { type ReactElement, useCallback, useState } from "react";
 
 import type { TransferAttachment } from "../../../../protocol/lophn-agent/calls.ts";
-import { actionIcons, conversationIcons } from "../../icons/mod.ts";
 import { useStateChanged } from "../../desktop/connection/core-read.ts";
+import { actionIcons, conversationIcons } from "../../icons/mod.ts";
+import { ToolStateMark } from "../activity/tool-state-mark.tsx";
 import type {
   AgentTabSource,
   CallFailReason,
@@ -20,7 +22,6 @@ import type {
   CallView,
   MailDelivery,
 } from "../agent-tab-source.ts";
-import { ToolStateMark } from "../activity/tool-state-mark.tsx";
 import styles from "./thread.module.css";
 
 function formatAttachmentBytes(bytes: number): string {
@@ -30,9 +31,8 @@ function formatAttachmentBytes(bytes: number): string {
 }
 
 const TITLE = {
-  none: "conversation.title.call-handoff",
-  result: "conversation.title.call-asked",
-  conversation: "conversation.title.call-working-with",
+  none: "conversation.title.call-messaged",
+  result: "conversation.title.call-delegated",
 } as const satisfies Record<CallReply, MessageKey>;
 
 const FAIL_DETAIL: Record<CallFailReason, MessageKey> = {

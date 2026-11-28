@@ -67,7 +67,7 @@ export const sessionInfoSchema = z.object({
   waiting_for: z.enum(["approval", "question"]).nullable(),
   // 마지막 turn이 끝난(없으면 시작한) 시각. turn을 모르면 null이다.
   last_active_at: z.string().nullable(),
-  // team spawn으로 열렸으면 연 session.
+  // spawn으로 열렸으면 연 session.
   spawned_by: idSchema("ses").nullable(),
   // session이 일하는 기본 폴더와 workspace의 폴더 목록. 없으면 null과 빈 목록이다. 터미널은 탭이 뜬 폴더다.
   cwd: z.string().nullable(),
@@ -84,7 +84,7 @@ export const sessionInfoSchema = z.object({
       shell_pid: z.number().int().positive().nullable(),
     })
     .nullable(),
-  // workflow step이 넘겼거나 그 세션이 team spawn으로 연 자식이면 소속 workflow와 step. 아니면 null이다.
+  // workflow step이 넘겼거나 그 세션이 spawn으로 연 자식이면 소속 workflow와 step. 아니면 null이다.
   workflow: sessionWorkflowOriginSchema.nullable(),
   // worktree에 묶인 project session이면 그 worktree id.
   worktree_id: idSchema("wkt").nullable().optional(),

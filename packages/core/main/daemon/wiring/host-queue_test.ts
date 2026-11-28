@@ -10,28 +10,28 @@ import {
   type Result,
   seededRandom,
 } from "../../../../base/mod.ts";
-import { PHONE_TAB_TEXT } from "../../../../protocol/phone/drive.ts";
-import { createAppViews } from "../../../apps/views/mod.ts";
-import type { PreviewView } from "../../../host-queue/phone.ts";
 import type { Id } from "../../../../protocol/base/ids.ts";
+import { routePath } from "../../../../protocol/base/mod.ts";
 import type {
   HostRequest,
   HostWorkspace,
 } from "../../../../protocol/lophn-agent/host-queue.ts";
-import type { AuthenticatedContext } from "../../../../protocol/server/mod.ts";
-import {
-  createHostQueue,
-  fileHandoffs,
-  type HostQueueService,
-} from "../../../host-queue/mod.ts";
-import type { AgentSessionRow } from "../../../lophn-agent/session/model.ts";
-import { routePath } from "../../../../protocol/base/mod.ts";
 import {
   PAGE_VIEW_ROUTES,
   pageViewControl,
   pageViewInput,
   pageViewOpen,
 } from "../../../../protocol/lophn-agent/page-view.ts";
+import { PHONE_TAB_TEXT } from "../../../../protocol/phone/drive.ts";
+import type { AuthenticatedContext } from "../../../../protocol/server/mod.ts";
+import { createAppViews } from "../../../apps/views/mod.ts";
+import {
+  createHostQueue,
+  fileHandoffs,
+  type HostQueueService,
+} from "../../../host-queue/mod.ts";
+import type { PreviewView } from "../../../host-queue/phone.ts";
+import type { AgentSessionRow } from "../../../lophn-agent/session/model.ts";
 import { dispatchHttp } from "../../../server/dispatch.ts";
 import type { MemoryHandler, ReadHandler } from "../../../server/mod.ts";
 import { liveBrowserProfile } from "./browser-profile.ts";
@@ -48,7 +48,7 @@ const rows: Record<string, Partial<AgentSessionRow>> = {
   [id("ses", 2)]: { workspace_kind: "app", workspace_id: OTHER_APP },
   [id("ses", 3)]: { workspace_kind: "project", workspace_id: id("prj", 1) },
   [id("ses", 4)]: { workspace_kind: null, workspace_id: null },
-  // 5가 `team spawn`으로 6을 열었다.
+  // 5가 `spawn`으로 6을 열었다.
   [id("ses", 5)]: { spawned_by: null, title: "Lead", lifecycle: "open" },
   [id("ses", 6)]: {
     spawned_by: id("ses", 5),

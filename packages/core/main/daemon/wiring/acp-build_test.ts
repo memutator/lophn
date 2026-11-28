@@ -13,18 +13,18 @@ import {
 } from "../../../../protocol/acp/mod.ts";
 import type { AgentEvent } from "../../../../protocol/events/mod.ts";
 import { agentRead } from "../../../../protocol/lophn-agent/agent-definitions.ts";
+import { workspaceSessionRead } from "../../../../protocol/lophn-agent/agent-sessions.ts";
 import { commandsList } from "../../../../protocol/lophn-agent/commands.ts";
 import { messageBody } from "../../../../protocol/lophn-agent/mod.ts";
+import { modelCallList } from "../../../../protocol/lophn-agent/model-calls.ts";
 import {
   modelCatalogRead,
   shownModelsRead,
 } from "../../../../protocol/lophn-agent/models.ts";
-import { modelCallList } from "../../../../protocol/lophn-agent/model-calls.ts";
 import { providerList } from "../../../../protocol/lophn-agent/providers.ts";
-import { sessionStatusRead } from "../../../../protocol/lophn-agent/session-status.ts";
-import { workspaceSessionRead } from "../../../../protocol/lophn-agent/agent-sessions.ts";
 import { receivedMessageList } from "../../../../protocol/lophn-agent/received-messages.ts";
 import { rewindList } from "../../../../protocol/lophn-agent/reverts.ts";
+import { sessionStatusRead } from "../../../../protocol/lophn-agent/session-status.ts";
 import {
   toolCallList,
   toolCallRead,
@@ -401,7 +401,7 @@ test("tool의 종류는 시작 때부터 있고 실패해도 지킨다", async (
   assert.equal(failedEdit.detail.kind, "edit");
 
   // 보내지 못한 call은 id와 상태가 끝까지 없다.
-  const send = await run("call.send", "denied");
+  const send = await run("spawn", "denied");
   const sent = send.state.items[0];
   assert.ok(sent?.kind === "tool");
   assert.equal(sent.state, "denied");

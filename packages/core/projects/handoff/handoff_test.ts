@@ -8,17 +8,17 @@ import { test } from "node:test";
 import { manualClock, type Result, seededRandom } from "../../../base/mod.ts";
 import { createProductRedactor } from "../../../base/redaction/mod.ts";
 import type { Id } from "../../../protocol/base/ids.ts";
+import { encodeRecord } from "../../../protocol/folder/records.ts";
 import type { CallPolicy } from "../../../protocol/lophn-agent/call-policy.ts";
 import {
   HANDOFF_MAX_AGE_MS,
   type HandoffFile,
+  type HandoffNote,
   handoffFileSchema,
   handoffList,
-  type HandoffNote,
   handoffWrite,
 } from "../../../protocol/lophn-agent/handoff.ts";
 import type { Workspace } from "../../../protocol/lophn-agent/workspaces.ts";
-import { encodeRecord } from "../../../protocol/folder/records.ts";
 import { REMOTE_ALLOWED_ROUTES } from "../../../protocol/remote/allowlist.ts";
 import {
   machineSigningKey,
@@ -178,7 +178,7 @@ async function sideOf(
   const clock = manualClock(AT);
   const random = seededRandom(serial + 200);
   const roster = { view };
-  const policy: CallPolicy = { private: [], workspaces: [], agents: [] };
+  const policy: CallPolicy = { private: [], workspaces: [] };
   const sessions = new Map<Id<"ses">, Workspace | null>();
   const head = {
     branch: "main" as string | null,

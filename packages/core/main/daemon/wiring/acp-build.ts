@@ -3,74 +3,78 @@
 // 밖으로 나가는 글은 모두 `env.redact`를 거친다: 저장된 본문도 지금의 redaction을 한 번 더 거친다.
 import { ok, type Result } from "../../../../base/mod.ts";
 import {
+  ACP_CAPABILITIES,
+  type AcpApprovalItem,
+  type AcpCapabilities,
+  type AcpCard,
+  type AcpChoice,
+  type AcpCommandOpens,
   type AcpEntry,
   type AcpHiddenItem,
   type AcpMessageItem,
+  type AcpModelGroup,
   type AcpNoticeItem,
-  type AcpState,
-  type AcpToolDetail,
-  type AcpToolItem,
-  acpNoticeId,
-  acpPermissionDeniedId,
-  acpTurnTimes,
-  type AcpApprovalItem,
-  type AcpCard,
   type AcpPending,
   type AcpQueued,
   type AcpReasoning,
-  type AcpWriting,
-  type AcpUpdate,
-  ACP_CAPABILITIES,
-  type AcpCapabilities,
-  type AcpChoice,
-  type AcpCommandOpens,
-  type AcpModelGroup,
   type AcpSessionMeta,
+  type AcpState,
+  type AcpToolDetail,
+  type AcpToolItem,
+  type AcpUpdate,
   type AcpUsage,
+  type AcpWriting,
+  acpNoticeId,
+  acpPermissionDeniedId,
   acpRemoteSenderName,
+  acpTurnTimes,
 } from "../../../../protocol/acp/mod.ts";
+import type {
+  PermissionDenial,
+  TurnRequest,
+} from "../../../../protocol/approvals/mod.ts";
+import {
+  type AgentEvent,
+  acpShellItem,
+  acpUpdatesOf,
+} from "../../../../protocol/events/mod.ts";
+import { agentRead } from "../../../../protocol/lophn-agent/agent-definitions.ts";
+import { workspaceSessionRead } from "../../../../protocol/lophn-agent/agent-sessions.ts";
 import {
   isHarnessRuntime,
   LOPHN_AGENT_NAME,
 } from "../../../../protocol/lophn-agent/agent-values.ts";
 import { agentCallRead } from "../../../../protocol/lophn-agent/calls.ts";
 import {
-  type ContentBlock,
-  blocksOfContent,
-  messageBody,
-  messageContentSchema,
-  type ShellPart,
-} from "../../../../protocol/lophn-agent/mod.ts";
-import { workspaceSessionRead } from "../../../../protocol/lophn-agent/agent-sessions.ts";
-import { agentRead } from "../../../../protocol/lophn-agent/agent-definitions.ts";
-import {
   BUILTIN_COMMAND_IDS,
   commandsList,
 } from "../../../../protocol/lophn-agent/commands.ts";
 import {
-  type ModelChoice,
-  modelCatalogRead,
-  shownModelsRead,
-} from "../../../../protocol/lophn-agent/models.ts";
+  blocksOfContent,
+  type ContentBlock,
+  messageBody,
+  messageContentSchema,
+  type ShellPart,
+} from "../../../../protocol/lophn-agent/mod.ts";
+import type { ModelCallRecord } from "../../../../protocol/lophn-agent/model-call-values.ts";
+import { modelCallList } from "../../../../protocol/lophn-agent/model-calls.ts";
 import {
   optionAxesOf,
   orderPicker,
   selectableModels,
 } from "../../../../protocol/lophn-agent/model-picker.ts";
-import { providerList } from "../../../../protocol/lophn-agent/providers.ts";
-import { sessionStatusRead } from "../../../../protocol/lophn-agent/session-status.ts";
 import {
-  type AgentId,
-  isLophn,
-  type Workspace,
-} from "../../../../protocol/lophn-agent/workspaces.ts";
+  type ModelChoice,
+  modelCatalogRead,
+  shownModelsRead,
+} from "../../../../protocol/lophn-agent/models.ts";
+import { providerList } from "../../../../protocol/lophn-agent/providers.ts";
 import {
   type ReceivedMessage,
   receivedMessageList,
 } from "../../../../protocol/lophn-agent/received-messages.ts";
-import { modelCallList } from "../../../../protocol/lophn-agent/model-calls.ts";
-import type { ModelCallRecord } from "../../../../protocol/lophn-agent/model-call-values.ts";
 import { rewindList } from "../../../../protocol/lophn-agent/reverts.ts";
+import { sessionStatusRead } from "../../../../protocol/lophn-agent/session-status.ts";
 import {
   toolCallList,
   toolCallRead,
@@ -88,16 +92,12 @@ import {
   type PermissionMode,
   type TurnRecord,
 } from "../../../../protocol/lophn-agent/turn-values.ts";
-import type { Output } from "../../../../protocol/server/mod.ts";
 import {
-  acpShellItem,
-  acpUpdatesOf,
-  type AgentEvent,
-} from "../../../../protocol/events/mod.ts";
-import type {
-  PermissionDenial,
-  TurnRequest,
-} from "../../../../protocol/approvals/mod.ts";
+  type AgentId,
+  isLophn,
+  type Workspace,
+} from "../../../../protocol/lophn-agent/workspaces.ts";
+import type { Output } from "../../../../protocol/server/mod.ts";
 
 export type Route = { resource: string; method: string };
 
@@ -456,21 +456,26 @@ export async function toolDetailOf(
       }),
     };
   }
-  if (call.tool === "call.send") {
+  if (call.tool === "spawn" || call.tool === "message") {
     const input = asRecord(await bodyOf(env, "tool_call_input", call.id));
     const body = typeof input?.["body"] === "string" ? input["body"] : "";
-    const reply = input?.["reply"];
     const on = input?.["on"];
-    const target = await toLabel(env, asRecord(input?.["to"]) ?? {});
+    const target = await toLabel(
+      env,
+      call.tool === "spawn"
+        ? {
+            agent: input?.["agent"],
+            workspace: input?.["workspace"],
+          }
+        : { session: input?.["session"] },
+    );
     const detail: Extract<AcpToolDetail, { kind: "call" }> = {
       kind: "call",
       call: null,
       to: typeof on === "string" && on !== "" ? `${target} on ${on}` : target,
       task: body.split("\n")[0] ?? "",
-      reply:
-        reply === "result" || reply === "conversation" || reply === "none"
-          ? reply
-          : "none",
+      // spawn은 늘 결과가 돌아온다. message는 받는 쪽이 자식일 때만이라 call 행을 읽은 뒤 안다.
+      reply: call.tool === "spawn" ? "result" : "none",
       state: null,
       fail_reason: null,
       session: null,
@@ -487,6 +492,7 @@ export async function toolDetailOf(
     const row = read.value.call;
     return {
       ...detail,
+      reply: row.reply,
       call: id,
       state: row.state,
       fail_reason: row.fail_reason,

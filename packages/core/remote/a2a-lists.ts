@@ -1,9 +1,19 @@
 // agent가 다른 컴퓨터에서 부를 수 있는 것을 읽는 길이다. 보내는 쪽(`machines/sessions`, `machines/agents`)은 agent session 대신 그 컴퓨터의
 // `a2a/*`를 부르고, 받는 쪽(`a2a/sessions`, `a2a/agents`)은 명단의 컴퓨터에게만 답한다. 받는 쪽은 이 기계에서 private인 workspace의
 // session과 명함을 내주지 않고 그런 workspace가 있는지도 알리지 않는다. 누구를 부를지는 고르지 않는다(지침의 일이다).
+
+import type { z } from "zod";
 import { err, type LophnError, ok, type Result } from "../../base/mod.ts";
 import type { Id } from "../../protocol/base/ids.ts";
 import { atSchema } from "../../protocol/base/values.ts";
+import {
+  a2aAgents,
+  a2aSessions,
+  machinesAgents,
+  machinesSessions,
+  type RemoteSession,
+  type RemoteWorkspaceOutput,
+} from "../../protocol/lophn-agent/a2a.ts";
 import type { AgentCard } from "../../protocol/lophn-agent/agent-definitions.ts";
 import {
   type CallPolicy,
@@ -19,20 +29,11 @@ import type {
   Workspace,
 } from "../../protocol/lophn-agent/workspaces.ts";
 import {
-  a2aAgents,
-  a2aSessions,
-  machinesAgents,
-  machinesSessions,
-  type RemoteSession,
-  type RemoteWorkspaceOutput,
-} from "../../protocol/lophn-agent/a2a.ts";
-import {
   type MachineCandidate,
   type Requester,
   requesterName,
 } from "../../protocol/machine/requester.ts";
 import type { AuthenticatedContext } from "../../protocol/server/mod.ts";
-import type { z } from "zod";
 
 // 이 기계에 열린 session 하나(Router의 session 목록과 같은 규칙으로 읽은 것).
 export type OpenSession = {
@@ -144,7 +145,7 @@ function checkedSession(session: RemoteSession): RemoteSession {
 }
 
 function checkedCard(card: AgentCard): AgentCard {
-  const { callable: _callable, model, description, ...rest } = card;
+  const { model, description, ...rest } = card;
   return {
     ...rest,
     handle: label(card.handle),
@@ -278,7 +279,7 @@ export function createA2aLists(deps: A2aListsDeps) {
     if (!cards.ok) return cards;
     return ok({
       found: true,
-      cards: cards.value.map(({ callable: _callable, ...card }) => card),
+      cards: cards.value,
     });
   }
 
@@ -343,7 +344,7 @@ export function createA2aLists(deps: A2aListsDeps) {
       if (answer.error.code === "unavailable") {
         return err({
           code: "unavailable",
-          message: `${computer.name} is offline or unreachable right now; live listing needs it online, while call send --on and team spawn --on queue and deliver when it comes back`,
+          message: `${computer.name} is offline or unreachable right now; live listing needs it online, while spawn --on queues and delivers when it comes back`,
         });
       }
       // 그 밖의 오류도 그 컴퓨터의 글이다. 정해진 꼴로 다시 쓰고 details는 싣지 않는다.

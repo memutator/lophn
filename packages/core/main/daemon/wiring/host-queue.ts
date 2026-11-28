@@ -39,16 +39,16 @@ import {
   pageViewOpen,
   pageViewSnapshot,
   pageViewWatch,
+  TUI_DEFAULT_COLS,
+  TUI_DEFAULT_ROWS,
+  TUI_MAX_GLOBAL,
+  TUI_MAX_PER_SESSION,
   tabsClose,
   tabsGive,
   tabsHand,
   tabsList,
   tabsOpen,
   tabsShow,
-  TUI_DEFAULT_COLS,
-  TUI_DEFAULT_ROWS,
-  TUI_MAX_GLOBAL,
-  TUI_MAX_PER_SESSION,
   terminalUseAct,
   terminalUseRead,
   terminalUseResize,
@@ -910,7 +910,7 @@ export function createTabHandlers(deps: TabDeps) {
   };
   // 문장은 model이 그대로 받는다(work.ts).
   const NOT_BELOW =
-    "You can give a tab only to a session you opened with `lophn team spawn` or one below it.";
+    "You can give a tab only to a session you opened with `lophn spawn` or one below it.";
   const NO_TABS =
     "That session is a coding agent chat tab; it cannot drive browser or terminal tabs.";
   const ELSEWHERE =
@@ -946,7 +946,7 @@ export function createTabHandlers(deps: TabDeps) {
     );
     return given.ok ? ok({ tab: input.tab, owner: given.value }) : given;
   };
-  // session이 끝나면(보관, 지움, `team end`) 그 session이 받은 탭과 넘겨받은 탭을 돌려준다.
+  // session이 끝나면(보관, 지움, `session end`) 그 session이 받은 탭과 넘겨받은 탭을 돌려준다.
   const ended = (session: string) =>
     queue.ended(session as Id<"ses">, (giver) => isOpen(giver));
   const read: MemoryHandler = (who, body) => {

@@ -3,48 +3,48 @@
 // - 좁은 상태 감시자(watcher), setup/teardown 훅(Project Command PTY 재사용),
 // - 기동 시 `creating|removing` 크래시 복구(`recoverOnStartup`)를 조립한다.
 // 표를 만드는 schema step이 lock 끝에 붙어야 하므로 WIRINGS 맨 뒤에 둔다.
-import { WORKFLOW_TASKS_SCHEMA_STEP } from "../../../workflows/mod.ts";
-import { SHARE_REQUESTS_DROP_STEP } from "./share-requests-retired.ts";
+
 import { homedir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { createIdSource, err, ok, type Result } from "../../../../base/mod.ts";
-import { parseActor } from "../../../../protocol/base/mod.ts";
-import { modelDefaultRead } from "../../../../protocol/lophn-agent/mod.ts";
 import {
   type ToolGateResult,
   toolGateCheck,
 } from "../../../../protocol/approvals/mod.ts";
+import { WORKTREE_CHANGED_EVENT } from "../../../../protocol/apps/events.ts";
 import type { Id } from "../../../../protocol/base/ids.ts";
+import { parseActor } from "../../../../protocol/base/mod.ts";
 import type { BusEvent } from "../../../../protocol/events/bus.ts";
 import { workspaceSessionRead } from "../../../../protocol/lophn-agent/agent-sessions.ts";
+import { modelDefaultRead } from "../../../../protocol/lophn-agent/mod.ts";
 import { stopTurn } from "../../../../protocol/lophn-agent/turns.ts";
 import {
   SOURCE_CONTROL_MEMORY_ROUTES,
   SOURCE_CONTROL_READ_ROUTES,
   SOURCE_CONTROL_RUNTIME_ROUTES,
   sourceControlAbort,
-  sourceControlBranchDelete,
-  sourceControlBranchRename,
-  sourceControlFetch,
-  sourceControlFileAt,
-  sourceControlIgnored,
-  sourceControlMarkResolved,
-  sourceControlMessageRequestDone,
-  sourceControlMessageRequestTake,
-  sourceControlSuggestCancel,
-  sourceControlSuggestMessage,
   sourceControlBranchCreate,
+  sourceControlBranchDelete,
   sourceControlBranches,
+  sourceControlBranchRename,
   sourceControlCommit,
   sourceControlDiff,
   sourceControlDiscard,
+  sourceControlFetch,
+  sourceControlFileAt,
+  sourceControlIgnored,
   sourceControlLog,
+  sourceControlMarkResolved,
+  sourceControlMessageRequestDone,
+  sourceControlMessageRequestTake,
   sourceControlPull,
   sourceControlPush,
   sourceControlShow,
   sourceControlStage,
   sourceControlStatus,
+  sourceControlSuggestCancel,
+  sourceControlSuggestMessage,
   sourceControlSwitch,
   sourceControlUnstage,
 } from "../../../../protocol/projects/source-control.ts";
@@ -65,7 +65,7 @@ import {
   worktreesStore,
 } from "../../../../protocol/projects/worktrees.ts";
 import type { AuthenticatedContext } from "../../../../protocol/server/mod.ts";
-import { WORKTREE_CHANGED_EVENT } from "../../../../protocol/apps/events.ts";
+import type { Sql } from "../../../../protocol/server/registration.ts";
 import { loadProjectCommands } from "../../../projects/commands/mod.ts";
 import {
   activeProjectFolderPaths,
@@ -80,12 +80,12 @@ import {
   createWorktreeHandlers,
   createWorktreeService,
   createWorktreeWatcher,
+  loadActiveWorktreeRoots,
   loadProjectWorktrees,
   loadWorktreeById,
   loadWorktreeByIdempotencyKey,
-  loadActiveWorktreeRoots,
-  loadWorktreesByStatuses,
   loadWorktreeSettings,
+  loadWorktreesByStatuses,
   nodeIncludeDetectFs,
   projectsWorktreesFolderSetting,
   RepoGitMutex,
@@ -96,9 +96,11 @@ import {
   type WorktreeWatcher,
   worktreesStoreCommand,
 } from "../../../projects/worktrees/mod.ts";
-import type { Sql } from "../../../../protocol/server/registration.ts";
+import { NO_CONVERSATION_SCHEMA_STEP } from "../../../router/no-conversation-schema.ts";
 import { openConnection } from "../../../storage/ledger/mod.ts";
+import { WORKFLOW_TASKS_SCHEMA_STEP } from "../../../workflows/mod.ts";
 import type { WiringFactory } from "./context.ts";
+import { SHARE_REQUESTS_DROP_STEP } from "./share-requests-retired.ts";
 
 const key = (route: { resource: string; method: string }) =>
   `${route.resource}/${route.method}`;
@@ -152,6 +154,7 @@ export const worktreesWiring: WiringFactory = () => {
       ...WORKTREES_SCHEMA_STEPS,
       SHARE_REQUESTS_DROP_STEP,
       WORKFLOW_TASKS_SCHEMA_STEP,
+      NO_CONVERSATION_SCHEMA_STEP,
     ],
     operations: () => [
       {

@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { err, ok } from "../../../../base/mod.ts";
 import { commandsForWorkspace } from "../../../../cli/commands/mod.ts";
-import { helpText } from "../../../../cli/help.ts";
 import type { CommandDoc } from "../../../../cli/commands/types.ts";
+import { helpText } from "../../../../cli/help.ts";
 import {
   parseCommandLine,
   splitOn,
@@ -52,7 +52,7 @@ function lophnHandler(apps?: AppCommandLookup): ToolCallHandler {
   return async (input, ctx) => {
     const { args } = input as { args: string[] };
     const commands = commandsForWorkspace(ctx.kind);
-    // `--on`은 다른 기계의 앱 command와, 자기 칸으로 `on`을 받는 내장 명령(call send, session list, agent list, agent card)에만
+    // `--on`은 다른 기계의 앱 command와, 자기 칸으로 `on`을 받는 내장 명령(spawn, session list, agent list, agent card)에만
     // 붙는다. 그 내장 명령은 loop가 앞에서 풀었으므로 여기 온 내장 명령의 `--on`은 틀린 것이다(다른 기계의 터미널·file·job은 범위 밖이다).
     const split = splitOn(args);
     if (!split.ok) return split;
@@ -67,7 +67,7 @@ function lophnHandler(apps?: AppCommandLookup): ToolCallHandler {
         return parsed;
       }
       return invalid(
-        "--on goes with an app command, or with call send, session list, agent list or agent card",
+        "--on goes with an app command, or with spawn, session list, agent list or agent card",
       );
     }
     // 앱 목록은 앱 command와 맨 위 도움말에만 읽는다: 다른 컴퓨터를 읽을 수 있어서 내장 명령(`job list`, 그룹 도움말)은 읽지 않는다.

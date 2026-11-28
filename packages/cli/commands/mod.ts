@@ -1,12 +1,12 @@
 // lophn이 내놓는 명령 전체의 표다. binary(`../main.ts`)와 core의 `lophn` tool이 같은 이 목록을 쓴다.
 // 명령을 더하려면 명령 file에서 `defineCommand`로 만들고 아래 COMMANDS에 올린다.
 import type { WorkspaceKind } from "../../protocol/lophn-agent/workspaces.ts";
+import { A2A_COMMANDS } from "./a2a.ts";
 import { AGENT_COMMANDS } from "./agent.ts";
 import { APP_COMMANDS } from "./app.ts";
 import { ARTIFACT_COMMANDS } from "./artifact.ts";
 import { ASK_COMMANDS } from "./ask.ts";
 import { BROWSER_COMMANDS } from "./browser.ts";
-import { CALL_COMMANDS } from "./call.ts";
 import { PROJECT_COMMAND_CLI_COMMANDS } from "./command.ts";
 import { FOLLOW_UP_COMMANDS } from "./follow-up.ts";
 import { HANDOFF_COMMANDS } from "./handoff.ts";
@@ -25,7 +25,6 @@ import { SESSION_COMMANDS } from "./session.ts";
 import { SETTINGS_COMMANDS } from "./settings.ts";
 import { SKILL_COMMANDS } from "./skill.ts";
 import { TAB_COMMANDS } from "./tab.ts";
-import { TEAM_COMMANDS } from "./team.ts";
 import { TERMINAL_COMMANDS } from "./terminal.ts";
 import type { Command } from "./types.ts";
 import { UPDATE_COMMANDS } from "./update.ts";
@@ -43,7 +42,7 @@ export type {
 export { defineCommand } from "./types.ts";
 
 export const COMMANDS: readonly Command[] = [
-  ...CALL_COMMANDS,
+  ...A2A_COMMANDS,
   ...PROJECT_COMMAND_CLI_COMMANDS,
   ...AGENT_COMMANDS,
   ...ARTIFACT_COMMANDS,
@@ -67,7 +66,6 @@ export const COMMANDS: readonly Command[] = [
   ...SETTINGS_COMMANDS,
   ...SKILL_COMMANDS,
   ...TAB_COMMANDS,
-  ...TEAM_COMMANDS,
   ...TERMINAL_COMMANDS,
   ...UPDATE_COMMANDS,
   ...WORKFLOW_COMMANDS,

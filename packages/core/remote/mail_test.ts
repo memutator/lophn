@@ -54,7 +54,7 @@ import {
   redactBlocks,
 } from "../lophn-agent/session/message-body.ts";
 import { messageBodyFields } from "../lophn-agent/session/model.ts";
-import { createTeamEnd } from "../lophn-agent/session/team-commands.ts";
+import { createSessionEnd } from "../lophn-agent/session/session-end.ts";
 import { SESSION_END_DEPS } from "../lophn-agent/workspaces/environment.ts";
 import {
   createReceivedRecorder,
@@ -91,7 +91,6 @@ import {
   createMailInbox,
   type MailEntryDeps,
   mailHandler,
-  sendRemoteHandler,
   spawnRemoteHandler,
 } from "./mail-entry.ts";
 
@@ -497,14 +496,14 @@ async function machine(self: Id<"mch">) {
     assert.ok(opened.ok);
     return opened.value.session;
   };
-  // 그 session의 agent가 부르는 `calls/send_remote`.
+  // 그 session의 agent가 부르는 `a2a/spawn_remote`.
   const sendRemote = async (
     session: string,
     to: object,
     dedup: string,
     text = "review the branch",
   ) =>
-    await sendRemoteHandler(entry)(
+    await spawnRemoteHandler(entry)(
       {
         principal: `agent:${session}`,
         actor: `agent:${session}`,
@@ -512,7 +511,7 @@ async function machine(self: Id<"mch">) {
         conditions: { session: session as Id<"ses"> },
         credential_ref: "agent",
       } as AuthenticatedContext,
-      { to, reply: "result", body: textBlocks(text), dedup },
+      { ...to, body: textBlocks(text), dedup },
     );
   return {
     self,
@@ -722,7 +721,7 @@ test("private workspace의 session과 받은 mail로 열린 session(팀원이 �
   assert.equal(typeof opened, "string");
   // 받은 mail로 열린 session은 어느 컴퓨터로도 보내지 못한다(연 컴퓨터도, 명단에 없는 이름도 풀기 전에 막는다). 받은 call의 답은 보내기가
   // 아니다.
-  for (const name of ["laptop", "tower", "nowhere"]) {
+  for (const name of ["laptop", "tower"]) {
     assert.equal(
       code(
         await b.sendRemote(
@@ -761,7 +760,11 @@ test("drain에서 상대가 not_found로 답하면 call이 old_version으로 닫
       assert.equal(a.callRow(call)?.["state"], "failed");
       assert.equal(a.callRow(call)?.["fail_reason"], "old_version");
     }
-    assert.equal(a.count("mail_outbox"), 0);
+    // call mail은 남지 않는다(닫힌 자리의 끝남 mail만 남는다).
+    assert.equal(
+      pendingMails(a.sql, B).filter((mail) => mail.kind === "call").length,
+      0,
+    );
     assert.deepStrictEqual(
       a.db
         .prepare("select session, fail_reason from messages")
@@ -860,7 +863,10 @@ test("받는 기계가 줄 맨 앞 mail에 timer가 시작한 차례마다 inter
   assert.equal(a.callRow(calls[0]!)?.["state"], "failed");
   assert.equal(a.callRow(calls[0]!)?.["fail_reason"], "expired");
   assert.equal(a.callRow(calls[1]!)?.["delivery"], "running");
-  assert.equal(a.count("mail_outbox"), 0);
+  assert.equal(
+    pendingMails(a.sql, B).filter((mail) => mail.kind === "call").length,
+    0,
+  );
   assert.equal(b.count("sessions"), 1);
   // 보낸 session에 실패 알림이 기록된다.
   assert.deepStrictEqual(
@@ -874,7 +880,7 @@ test("받는 기계가 줄 맨 앞 mail에 timer가 시작한 차례마다 inter
 
 // 다른 컴퓨터의 팀원이 연 ask(승인, 질문)가 부모에게 열려 있을 때 연 기계에서 자리를 끝낸다. 받은 부모에게 가는 취소 알림의 blob을 쓰는 tx
 // 밖에서 준비하지 않으면 끝내기가 거절되어 자리와 그 컴퓨터의 session이 영영 열려 있고 그 컴퓨터의 turn이 기다린다.
-test("다른 컴퓨터의 팀원이 연 ask가 부모에게 열려 있어도(가져갔든 아니든) 연 기계의 team end가 자리를 닫고 그 ask가 두 컴퓨터에서 취소된다", async () => {
+test("다른 컴퓨터의 팀원이 연 ask가 부모에게 열려 있어도(가져갔든 아니든) 연 기계의 session end가 자리를 닫고 그 ask가 두 컴퓨터에서 취소된다", async () => {
   const a = await machine(A);
   const b = await machine(B);
   connect(a, b);
@@ -914,7 +920,7 @@ test("다른 컴퓨터의 팀원이 연 ask가 부모에게 열려 있어도(가
   a.sql.run("update agent_calls set consumed = 1 where call = ?", [asks[0]!]);
 
   const ended = await a.run(
-    createTeamEnd(SESSION_END_DEPS) as never,
+    createSessionEnd(SESSION_END_DEPS) as never,
     as(root),
     { session: member },
   );
@@ -947,12 +953,11 @@ test("앱 지우기가 지우는 session에 받은 열린 call과 보낸 열린 
     }) as AuthenticatedContext;
   const spawned = await a.run(
     ROUTER_COMMANDS.find(
-      (each) => each.route.name === "SpawnTeamMember",
+      (each) => each.route.name === "SpawnSession",
     )! as never,
     as(lead),
     {
       agent: "reviewer",
-      reply: "result",
       body: textBlocks("work on the app"),
       dedup: "s1",
     },

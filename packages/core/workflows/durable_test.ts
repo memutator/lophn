@@ -44,7 +44,6 @@ import type {
   WorkflowSnapshots,
 } from "./ports.ts";
 import { createWorkflowReads, deriveWorkflowStatus } from "./reads.ts";
-import { applyWorkflowSchema } from "./test-ledger.ts";
 import { createWorkflowService } from "./service.ts";
 import { captureWorkflowSnapshot, materializeSnapshot } from "./snapshot.ts";
 import {
@@ -53,6 +52,7 @@ import {
   loadLines,
   runningInstances,
 } from "./store.ts";
+import { applyWorkflowSchema } from "./test-ledger.ts";
 
 const PRJ_A = "prj_01hzzzzzzzzzzzzzzzzzzzzzza" as Id<"prj">;
 const PRJ_B = "prj_01hzzzzzzzzzzzzzzzzzzzzzzb" as Id<"prj">;
@@ -108,11 +108,13 @@ function makeDurableHarness(options?: {
               open: true,
               spawned_by: null,
               opened_by_machine: null,
+              virtual_parent: null,
               runs_on: null,
             } as never)
           : null,
       resolveAddress: () => ok(lophnAtWorkspace),
       archive: () => ok(false),
+      listAround: () => [],
       membersOn: () => [],
       membersFrom: () => [],
       membersUnder: () => [],
@@ -131,6 +133,7 @@ function makeDurableHarness(options?: {
           open: true,
           spawned_by: null,
           opened_by_machine: null,
+          virtual_parent: null,
           runs_on: null,
         } as never);
       },

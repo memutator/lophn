@@ -7,7 +7,7 @@ import {
   callAddressInputSchema,
   callFailReasonSchema,
   callFromOutputSchema,
-  callReplySchema,
+  callReplyWireSchema,
   callStateSchema,
   callTargetSchema,
 } from "./calls.ts";
@@ -37,7 +37,7 @@ export const appCallRowSchema = z.object({
   from: callFromOutputSchema,
   to: callTargetSchema,
   receiver_session: idSchema("ses").nullable(),
-  reply: callReplySchema,
+  reply: callReplyWireSchema,
   state: callStateSchema,
   fail_reason: callFailReasonSchema.nullable(),
   result: z.string().nullable(),

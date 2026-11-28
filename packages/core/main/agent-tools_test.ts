@@ -1,34 +1,33 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ok } from "../../base/mod.ts";
-import { appCreate } from "../../protocol/apps/apps.ts";
-import { jobCreate } from "../../protocol/jobs/mod.ts";
-import { WORKSPACE_KINDS } from "../../protocol/lophn-agent/workspaces.ts";
-import { runStart } from "../../protocol/runs/mod.ts";
-import { workspaceToolNames } from "../../protocol/lophn-agent/tool-lists.ts";
-import { appConnectSource } from "../../protocol/apps/apps.ts";
+import { appConnectSource, appCreate } from "../../protocol/apps/apps.ts";
 import { packagePublish } from "../../protocol/apps/package-routes.ts";
 import { previewsStart } from "../../protocol/apps/previews.ts";
 import {
   releaseActivate,
   releasePrepare,
 } from "../../protocol/apps/releases.ts";
+import { jobCreate } from "../../protocol/jobs/mod.ts";
+import { workspaceToolNames } from "../../protocol/lophn-agent/tool-lists.ts";
+import { WORKSPACE_KINDS } from "../../protocol/lophn-agent/workspaces.ts";
+import { runStart } from "../../protocol/runs/mod.ts";
 import {
   agentConditions,
   workspaceOperations,
 } from "../agent-workspaces/credentials.ts";
 import { FILE_HOOKS } from "../agent-workspaces/hooks.ts";
-import { agentTools } from "./agent-tools.ts";
-import { dispatchTarget } from "../lophn-agent/tools/dispatch.ts";
-import { commandTools } from "../lophn-agent/tools/lophn/command-tool.ts";
 import { resolveAgent } from "../lophn-agent/agents/resolve.ts";
 import {
   runnableTools,
   visibleTools,
 } from "../lophn-agent/run-loop/prepare.ts";
+import { dispatchTarget } from "../lophn-agent/tools/dispatch.ts";
+import { commandTools } from "../lophn-agent/tools/lophn/command-tool.ts";
 import { selectTools, type ToolContext } from "../lophn-agent/tools/mod.ts";
 import { buildWireTable, inputJsonSchema } from "../lophn-agent/tools/wire.ts";
 import { executeToolCall } from "../lophn-agent/tools/work.ts";
+import { agentTools } from "./agent-tools.ts";
 
 // agent credential 상한은 core가 대조하는 route 이름이어야 한다. tool 이름이면 command가 forbidden이다.
 test("release·publish·preview·소스 연결 route는 app 종류의 credential 상한에만 있고, app workspace session의 credential은 그 앱 하나에 묶인다", () => {
@@ -212,7 +211,7 @@ test("custom은 lophn tool과 고른 내장 tool만 보고 workspace 종류 목�
     }).find((tool) => tool.name === "lophn")!;
     assert.deepStrictEqual(lophn.description, same.description, kind);
     assert.ok(lophn.description.includes("tab open - "), kind);
-    assert.ok(lophn.description.includes("call reply"), kind);
+    assert.ok(lophn.description.includes("ask answer"), kind);
     assert.deepStrictEqual(
       lophn.description.includes("app create - "),
       kind === "home",
@@ -246,7 +245,7 @@ test("custom은 lophn tool과 고른 내장 tool만 보고 workspace 종류 목�
     }
     assert.deepStrictEqual(calls, []);
     // 고르지 않은 명령도 돈다.
-    for (const name of ["call.reply", "tab.open"]) {
+    for (const name of ["ask.answer", "tab.open"]) {
       assert.ok(
         listed.some((tool) => tool.name === name),
         `${kind} ${name}`,

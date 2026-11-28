@@ -1,4 +1,5 @@
 import { canonicalize, err, ok, type Result } from "../../../base/mod.ts";
+import type { a2aSessionEnd } from "../../../protocol/lophn-agent/a2a.ts";
 import type { CatalogEntry } from "../../../protocol/lophn-agent/mod.ts";
 import {
   archiveSession,
@@ -22,7 +23,6 @@ import {
   workspaceSessionAppOpen,
   workspaceSessionOpen,
 } from "../../../protocol/lophn-agent/mod.ts";
-import type { teamEnd } from "../../../protocol/lophn-agent/team.ts";
 import type {
   CommandDefinition,
   Input,
@@ -54,9 +54,9 @@ import {
   workspaceOf,
 } from "./model.ts";
 import { deleteSessionReverts } from "./rewind/mod.ts";
+import { createSessionEnd } from "./session-end.ts";
 import { checkSessionModel } from "./session-model.ts";
 import { renameSessionTitle } from "./session-title.ts";
-import { createTeamEnd } from "./team-commands.ts";
 
 // 세션 command. 등록 순서와 transaction 규칙은 message-commands.ts와 같다.
 
@@ -111,12 +111,12 @@ export function createConversationCommands(deps: ConversationDeps): {
   record: CommandDefinition<typeof recordMessage>;
   shell: CommandDefinition<typeof recordShellMessage>;
   bind: CommandDefinition<typeof bindHarnessSession>;
-  teamEnd: CommandDefinition<typeof teamEnd>;
+  sessionEnd: CommandDefinition<typeof a2aSessionEnd>;
 } {
   return {
     ...createMessageCommands(deps.send),
     ...createHarnessCommands(),
-    teamEnd: createTeamEnd(deps.end),
+    sessionEnd: createSessionEnd(deps.end),
     fork: createForkCommand(deps.open),
     ...createCompactCommands(),
     open: {

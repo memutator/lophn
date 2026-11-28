@@ -372,6 +372,8 @@ export const RESERVED_APP_SLUGS: readonly string[] = [
   "image",
   "shell",
   "web",
+  "spawn",
+  "message",
   "call",
   "reply",
   "cancel",

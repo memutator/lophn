@@ -1,11 +1,11 @@
 // core 조립 목록. lead가 고치는 유일한 조립 file이다. main.ts는 이 세 목록만 core에 넘긴다.
 
-// 최상위 팀마다 등록 파일 하나.
-import { platformEntryUrl } from "../../install-and-update/mod.ts";
 import { createCoreRegistration as createApprovalsRegistration } from "../../approvals/registration.ts";
 import { createCoreRegistration as createAnnotationsRegistration } from "../../apps/annotations/register.ts";
 import { createLedgerRegistration as createAppsRegistration } from "../../apps/register.ts";
 import { createCoreRegistration as createHostQueueRegistration } from "../../host-queue/register.ts";
+// 최상위 팀마다 등록 파일 하나.
+import { platformEntryUrl } from "../../install-and-update/mod.ts";
 import { createLedgerRegistration as createJobsRegistration } from "../../jobs/register.ts";
 import { createLedgerRegistration } from "../../projects/register.ts";
 import { createLedgerRegistration as createRunsRegistration } from "../../runs/register.ts";
@@ -41,7 +41,6 @@ import { bundleFileSharingWiring } from "./wiring/bundle-file-sharing.ts";
 import { cascadeWiring } from "./wiring/cascade.ts";
 import { configWiring } from "./wiring/config.ts";
 import type { WiringFactory } from "./wiring/context.ts";
-import { customReplyWiring } from "./wiring/custom-reply.ts";
 import { diagnosticsWiring } from "./wiring/diagnostics.ts";
 import { domainsRetireWiring } from "./wiring/domains-retire.ts";
 import { eventsWiring } from "./wiring/events.ts";
@@ -83,10 +82,6 @@ import {
   createCoreRegistration as createProjectCommandsRegistration,
   projectCommandsWiring,
 } from "./wiring/project-commands.ts";
-import {
-  createCoreRegistration as createWorktreesRegistration,
-  worktreesWiring,
-} from "./wiring/worktrees.ts";
 import { projectsWiring } from "./wiring/projects.ts";
 import {
   createCoreRegistration as createRemoteRegistration,
@@ -111,11 +106,16 @@ import { supervisionWiring } from "./wiring/supervision.ts";
 import { terminalAgentsWiring } from "./wiring/terminal-agents.ts";
 import { terminalViewWiring } from "./wiring/terminal-view.ts";
 import { terminalsWiring } from "./wiring/terminals.ts";
+import { turnResultWiring } from "./wiring/turn-result.ts";
 import { updatesWiring } from "./wiring/updates.ts";
 import { workflowsWiring } from "./wiring/workflows.ts";
 import { workspaceDataMoveWiring } from "./wiring/workspace-data-move.ts";
 import { workspaceReaderWiring } from "./wiring/workspace-reader.ts";
 import { workspaceRenameWiring } from "./wiring/workspace-rename.ts";
+import {
+  createCoreRegistration as createWorktreesRegistration,
+  worktreesWiring,
+} from "./wiring/worktrees.ts";
 
 export const TEAMS = [
   { createLedgerRegistration },
@@ -159,7 +159,7 @@ export const TEAM_MODULES = [
 // - supervision은 다른 start보다 앞이다(platform/io 위에서 다른 worker가 뜬다).
 // - runs는 router 뒤다. 켤 때 router가 돌던 turn을 닫은 뒤에 run을 맞춰야 그 turn의 끝을 본다.
 // - workflows는 runs와 같은 이유로 router 뒤다.
-// - custom-reply는 router 뒤다. 켤 때 router가 돌던 turn을 닫은 뒤에 TurnEnded를 구독한다. harness도 같은 이유로 router 뒤다.
+// - turn-result는 router 뒤다. 켤 때 router가 돌던 turn을 닫은 뒤에 TurnEnded를 구독한다. harness도 같은 이유로 router 뒤다.
 // - flows는 workflows 뒤, jobs 앞이다. runs·workflows가 build에서 낸 service를 쓰고, job이 시작한 flow를 띄운다.
 // - jobs는 runs·workflows 뒤다. 켤 때 둘을 맞춘 뒤에 첫 claim이 돈다.
 export const WIRINGS: readonly WiringFactory[] = [
@@ -207,7 +207,7 @@ export const WIRINGS: readonly WiringFactory[] = [
   lophnAgentProviderLoginWiring,
   annotationsWiring,
   runsWiring,
-  customReplyWiring,
+  turnResultWiring,
   harnessWiring,
   hostQueueWiring,
   // host queue 뒤다: 탭을 넣는다. idle이 도는 터미널을 일로 본다.

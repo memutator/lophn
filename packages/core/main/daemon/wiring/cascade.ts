@@ -21,7 +21,6 @@ import {
   parseActor,
 } from "../../../../protocol/base/mod.ts";
 import { publishStateChanged } from "../../../../protocol/events/changes.ts";
-import type { CallPolicy } from "../../../../protocol/lophn-agent/call-policy.ts";
 import type { ImpactTarget } from "../../../../protocol/lophn-agent/follow-ups.ts";
 import {
   agentDelete,
@@ -37,7 +36,6 @@ import type {
 } from "../../../../protocol/server/mod.ts";
 import { workflowDelete } from "../../../../protocol/workflows/routes.ts";
 import type { ContractChangedInfo } from "../../../apps/releases/activation/orchestrator.ts";
-import { callPolicySetting } from "../../../config/setting-declarations.ts";
 import type { Bus } from "../../../events/ports.ts";
 import { insertFollowUp } from "../../../follow-ups/mod.ts";
 import {
@@ -47,6 +45,7 @@ import {
 import type { MemoryHandler } from "../../../server/mod.ts";
 import { openConnection, type Writer } from "../../../storage/ledger/mod.ts";
 import type { WiringFactory } from "./context.ts";
+import { createSkillDeployments } from "./skill-deploy.ts";
 import {
   type ImpactReadResult,
   type Receivers,
@@ -54,7 +53,6 @@ import {
   scanImpact,
   scanReleaseContractUsers,
 } from "./workspace-reader.ts";
-import { createSkillDeployments } from "./skill-deploy.ts";
 
 export const CASCADE_DELIVERY_PRINCIPAL = "machine:cascade-delivery";
 
@@ -92,7 +90,6 @@ export type CascadeDeps = {
   ids: IdSource;
   bus: Pick<Bus, "publish">;
   writer: () => Writer;
-  callPolicy?: () => CallPolicy | undefined;
   secretNames?: () => readonly string[];
   receivers?: Receivers;
 };
@@ -584,7 +581,6 @@ async function scanTargetImpact(
       {
         sql: opened.value.sql,
         dataRoot: deps.dataRoot,
-        ...(deps.callPolicy ? { callPolicy: deps.callPolicy() } : {}),
         ...(deps.secretNames ? { secretNames: deps.secretNames } : {}),
         ...(deps.receivers ? { receivers: deps.receivers } : {}),
       },
@@ -1013,7 +1009,6 @@ export const cascadeWiring: WiringFactory = () => {
         ids,
         bus: ctx.bus,
         writer: () => ctx.writer,
-        callPolicy: () => ctx.peek.settings?.get(callPolicySetting),
         secretNames: () => {
           const names = ctx.peek.secretStore?.names();
           return names?.ok ? names.value : [];

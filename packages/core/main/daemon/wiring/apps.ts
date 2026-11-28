@@ -201,9 +201,9 @@ import {
   type WiringContext,
   type WiringFactory,
 } from "./context.ts";
+import { agentDirectory } from "./lophn-agent-team.ts";
 import { createSkillDeployments, undeployedMessage } from "./skill-deploy.ts";
 import { receiversOf } from "./workspace-reader.ts";
-import { agentDirectory } from "./lophn-agent-team.ts";
 
 export const appsWiring: WiringFactory = () => {
   let control: AppsControl | undefined;
@@ -868,7 +868,6 @@ export const appsWiring: WiringFactory = () => {
                 ids,
                 bus: ctx.bus,
                 writer: () => ctx.writer,
-                callPolicy: () => ctx.peek.settings?.get(callPolicySetting),
                 secretNames: () => {
                   const names = ctx.peek.secretStore?.names();
                   return names?.ok ? names.value : [];

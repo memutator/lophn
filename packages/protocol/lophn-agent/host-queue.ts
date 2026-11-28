@@ -594,7 +594,7 @@ export const tabsShow = defineMemory({
   errors,
 });
 
-// 자기 탭과 `team spawn`으로 연 자기 밑 session(`spawned_by`를 거슬러 닿는)의 탭이다. 사람 token은 사람 token이 연 탭만 본다.
+// 자기 탭과 `spawn`으로 연 자기 밑 session(`spawned_by`를 거슬러 닿는)의 탭이다. 사람 token은 사람 token이 연 탭만 본다.
 // 사람이 손으로 연 탭은 사람이 넘겨야(`tabs/hand`) 나온다. title·url은 page가 정한 글이라 redaction을 거친다.
 // title은 session 탭이면 session 제목, browser는 page 제목, preview·phone은 앱 id, artifact는 이름, terminal은 터미널 탭 이름(`tab_name`, 없으면 `agent.screen_title`, 없으면 "")이다.
 export const TAB_LIST_KINDS = [
@@ -663,7 +663,7 @@ export const tabsHand = defineMemory({
   errors,
 });
 
-// session이 지금 든 browser·대화형 터미널 탭(자기가 연 탭, 사람이 넘겨준 탭, 받은 탭)을 `team spawn`으로 연 자기 밑 session(엄격한 자손)에게 준다.
+// session이 지금 든 browser·대화형 터미널 탭(자기가 연 탭, 사람이 넘겨준 탭, 받은 탭)을 `spawn`으로 연 자기 밑 session(엄격한 자손)에게 준다.
 // 받는 session은 이 컴퓨터의 열린 lophn session이어야 하고 coding agent 채팅 탭 팀원은 받지 못한다. 받은 session은 그 탭을 다루지만
 // 닫지 못한다. `session`이 없거나 자기 session이면 되찾기다: 그 탭을 준 사슬에 있는 session만 자기에게 되돌린다. 받은 session이
 // 끝나면 탭은 준 session에게(사슬에 열린 session이 없으면 넘긴 탭은 사람에게, agent가 연 터미널 탭은 닫고 PTY 종료, agent가 연 browser 탭은 끝난 원 주인에게) 돌아간다. 사슬은 core 메모리에만 있다.

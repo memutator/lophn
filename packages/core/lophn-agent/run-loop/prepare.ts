@@ -771,7 +771,6 @@ export function createTurnPreparer(deps: PreparerDeps): TurnPreparer {
         session: seat.session,
         request: request.input.message,
         images,
-        runtime: resolved.runtime,
       });
     // custom은 global·workspace memory를 받지 않는다(지침 층을 받지 않는 것과 같다). 자기 agent memory는 받는다.
     const memoryOf = async (compaction: string | null) => {
@@ -892,7 +891,6 @@ export function createTurnPreparer(deps: PreparerDeps): TurnPreparer {
       events: deps.events,
       wait: abortableWait,
       agentHash: resolved.hash,
-      runtime: resolved.runtime,
       model,
       tools: toolSetup,
       context,

@@ -1,5 +1,5 @@
-import { err, ok, type Result } from "../../../../base/mod.ts";
 import type { Clock, IdSource } from "../../../../base/mod.ts";
+import { err, ok, type Result } from "../../../../base/mod.ts";
 import type { Id } from "../../../../protocol/base/ids.ts";
 import type {
   AskAnswer,
@@ -252,7 +252,7 @@ export function createQuestionWaits(deps: QuestionWaitsDeps) {
       return ok(result);
     },
 
-    // 부모가 call reply로 답했거나(parent_reply) 부모가 답 없이 끝났다(cancelled). 이미 풀렸으면 아무것도 하지 않는다.
+    // 부모가 `ask answer`로 답했거나(parent_reply) 부모가 답 없이 끝났다(cancelled). 이미 풀렸으면 아무것도 하지 않는다.
     settleGroup(group: string, result: Settled): void {
       for (const [key, entry] of entries) {
         if (entry.group === group) {

@@ -8,7 +8,6 @@ import type { GuiHarness } from "../../../../protocol/coding-agent/gui-harness.t
 import type { AgentDefinitionIssue } from "../../../../protocol/lophn-agent/agent-definitions.ts";
 import { isHarnessRuntime } from "../../../../protocol/lophn-agent/agent-values.ts";
 import type { McpOwnerWorkspace } from "../../../../protocol/lophn-agent/mcp-settings.ts";
-import type { SkillDeployment } from "../../../../protocol/lophn-agent/skill-settings.ts";
 import {
   type CatalogEntry,
   effortAxisOf,
@@ -16,6 +15,7 @@ import {
   type UserModelItem,
   type UserModelRecord,
 } from "../../../../protocol/lophn-agent/models.ts";
+import type { SkillDeployment } from "../../../../protocol/lophn-agent/skill-settings.ts";
 import {
   isLophn,
   lophnIdOf,
@@ -35,6 +35,7 @@ import {
   BROKEN_AGENT_ID,
   BUILT_IN_SKILLS,
   CATALOG,
+  DEPLOYABLE,
   EVAL_ANALYST_ID,
   FAKE_AGENTS,
   FAKE_CODING_CHOICES,
@@ -43,7 +44,6 @@ import {
   GLOBAL_MCP,
   GLOBAL_MODEL,
   GLOBAL_SKILLS,
-  DEPLOYABLE,
   HOME_LOPHN_MD,
   HOME_MCP,
   HOME_MEMORY,
@@ -607,7 +607,7 @@ export function createFakeAgentsSource(
         input: [...(definition.modality?.input ?? ALL_MODALITIES)],
         output: [...(definition.modality?.output ?? ALL_MODALITIES)],
       },
-      replies: ["none", "result", "conversation"],
+      replies: ["none", "result"],
       diff: custom
         ? {
             plus: [

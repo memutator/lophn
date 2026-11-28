@@ -670,6 +670,7 @@ test("updateRecordCommand atomically records app_sdk, flow_sdk, and platform dec
       open: true,
       spawned_by: null,
       opened_by_machine: null,
+      virtual_parent: null,
       runs_on: null,
     });
 
@@ -679,7 +680,7 @@ test("updateRecordCommand atomically records app_sdk, flow_sdk, and platform dec
         callPolicy: () => DEFAULT_CALL_POLICY,
         announce: () => {},
         directory: {
-          find: () => makeTarget(),
+          find: (session) => ({ ...makeTarget(), session, spawned_by: null }),
           resolveAddress: (address) => {
             routedTargets.push(address);
             return refuse
@@ -687,13 +688,15 @@ test("updateRecordCommand atomically records app_sdk, flow_sdk, and platform dec
               : ok({ agent: "lophn_home", workspace: null });
           },
           archive: () => ok(false),
+          listAround: () => [],
           membersOn: () => [],
           membersFrom: () => [],
           membersUnder: () => [],
           setWorkflowOrigin: () => {},
           openMember: () =>
             err({ code: "forbidden", message: "not in this test" }),
-          open: () => ok(makeTarget()),
+          open: (_tx, _agent, _opener, spawnedBy) =>
+            ok({ ...makeTarget(), spawned_by: spawnedBy }),
           accepts: () => null,
           listOpen: () => [],
           app: () => null,
@@ -751,7 +754,10 @@ test("updateRecordCommand atomically records app_sdk, flow_sdk, and platform dec
       now: () => "2026-11-23T00:00:00.000Z",
       newId: (prefix: string) =>
         `${prefix}_${String(idSeq++).padStart(26, "0")}`,
-      port: () => ({ principal: () => UPDATE_RECORD_CONTEXT.principal }),
+      port: () => ({
+        principal: () => UPDATE_RECORD_CONTEXT.principal,
+        push: () => {},
+      }),
     } as unknown as Tx;
     const count = (table: string) =>
       Number(db.prepare(`select count(*) as n from ${table}`).get()!["n"]);

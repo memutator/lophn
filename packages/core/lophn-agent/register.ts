@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { err, ok, type Result } from "../../base/mod.ts";
-import { platformEntry, platformEntryUrl } from "../install-and-update/mod.ts";
 import { declareSetting } from "../../protocol/config/mod.ts";
 import {
   askAnswer,
@@ -67,6 +66,7 @@ import {
   followUpPorts,
   followUpReads,
 } from "../follow-ups/mod.ts";
+import { platformEntry, platformEntryUrl } from "../install-and-update/mod.ts";
 import {
   callSignals,
   deleteAppCallsReceivedBy,
@@ -908,7 +908,7 @@ export function createLophnAgent(ports: LophnAgentPorts) {
       conversationCommands.record,
       conversationCommands.shell,
       conversationCommands.bind,
-      conversationCommands.teamEnd,
+      conversationCommands.sessionEnd,
       removeQueuedCommand({ eraseBlobRefs }),
       editQueuedCommand(),
       moveQueuedCommand(),

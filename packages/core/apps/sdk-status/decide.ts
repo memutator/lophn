@@ -27,7 +27,9 @@ import {
   failureCode,
   routerEnvironment,
   routerFor,
+  TEAM_SPAWNED_TOPIC,
 } from "../../router/mod.ts";
+import { afterCommit } from "../../storage/ledger/after-commit.ts";
 import type { Writer } from "../../storage/ledger/mod.ts";
 import { loadApp } from "../registration/mod.ts";
 import { insertReview } from "./review-store.ts";
@@ -246,7 +248,8 @@ function routeHandoff(
       ? router.value.route(tx, {
           from: { kind: "agent", session: params.session },
           to: params.to,
-          reply: "none",
+          reply: "result",
+          spawn: true,
           body: params.body,
           refs: [],
           reply_to: null,
@@ -282,6 +285,13 @@ function routeHandoff(
     return err({
       code: failureCode("not_found"),
       message: FAILURE_TEXTS.not_found,
+    });
+  }
+  if (params.session !== null && routed.value.session !== null) {
+    tx.port(afterCommit).push(TEAM_SPAWNED_TOPIC, {
+      parent: params.session,
+      child: routed.value.session,
+      relation: "stage",
     });
   }
   return ok({

@@ -24,7 +24,6 @@ import {
   acpImageUpload,
   acpToolBodyRead,
 } from "../../../../protocol/acp/routes.ts";
-import { CODING_DEPLOYED_SKILLS_SETTING_KEY } from "../../../../protocol/lophn-agent/skill-settings.ts";
 import type { Id } from "../../../../protocol/base/ids.ts";
 import {
   codingAgentsHookStatus,
@@ -60,8 +59,8 @@ import {
   terminalsSavedSessions,
 } from "../../../../protocol/coding-agent/terminals.ts";
 import type { BusEvent } from "../../../../protocol/events/bus.ts";
-import { agentCallSendable } from "../../../../protocol/lophn-agent/calls.ts";
-import { teamRead } from "../../../../protocol/lophn-agent/team.ts";
+import { a2aSessionList } from "../../../../protocol/lophn-agent/a2a.ts";
+import { CODING_DEPLOYED_SKILLS_SETTING_KEY } from "../../../../protocol/lophn-agent/skill-settings.ts";
 import {
   type AgentId,
   isCodingBuiltin,
@@ -891,8 +890,8 @@ export const terminalAgentsWiring: WiringFactory = () => {
           ],
         ],
         reads: (reads) => {
-          // agent가 읽는 session 상태(부를 수 있는 목록, 팀)에서 GUI 탭 팀원은 그 탭의 모습(상태, 제목)으로 낸다. ledger에는 탭의 승인
-          // 기다림이 없다. 묶인 탭이 없는 팀원은 쉬는 것이다(call이 오면 core가 탭을 연다).
+          // agent가 읽는 session 목록에서 GUI 탭 팀원은 그 탭의 모습(상태, 제목)으로 낸다. ledger에는 탭의 승인
+          // 기다림이 없다. 묶인 탭이 없는 팀원은 쉬는 것이다(입력이 오면 core가 탭을 연다).
           const memberLook = (session: string) => {
             if (ctx.peek.harnessMembers?.isMember(session) !== true) {
               return null;
@@ -904,46 +903,28 @@ export const terminalAgentsWiring: WiringFactory = () => {
               }
             );
           };
-          const sendable = reads.get(key(agentCallSendable));
-          if (sendable !== undefined) {
-            reads.set(key(agentCallSendable), async (who, input) => {
-              const listed = (await sendable(who, input)) as Result<
-                Output<typeof agentCallSendable>
+          const listing = reads.get(key(a2aSessionList));
+          if (listing !== undefined) {
+            reads.set(key(a2aSessionList), async (who, input) => {
+              const listed = (await listing(who, input)) as Result<
+                Output<typeof a2aSessionList>
               >;
               if (!listed.ok) return listed;
               return ok({
                 ...listed.value,
                 sessions: listed.value.sessions.map((one) => {
                   const look = memberLook(one.session);
-                  return look === null
+                  return look === null || one.state === "dead"
                     ? one
                     : {
                         ...one,
-                        state: look.state,
+                        state:
+                          look.state === "running" || look.state === "waiting"
+                            ? ("working" as const)
+                            : ("idle" as const),
                         title: look.title ?? one.title,
                       };
                 }),
-              });
-            });
-          }
-          const team = reads.get(key(teamRead));
-          if (team !== undefined) {
-            reads.set(key(teamRead), async (who, input) => {
-              const read = (await team(who, input)) as Result<
-                Output<typeof teamRead>
-              >;
-              if (!read.ok) return read;
-              type One = NonNullable<Output<typeof teamRead>["parent"]>;
-              const patch = (one: One): One => {
-                const look = memberLook(one.session);
-                return look === null ? one : { ...one, state: look.state };
-              };
-              return ok({
-                ...read.value,
-                parent:
-                  read.value.parent === null ? null : patch(read.value.parent),
-                siblings: read.value.siblings.map(patch),
-                children: read.value.children.map(patch),
               });
             });
           }

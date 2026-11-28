@@ -10,7 +10,7 @@ import { test } from "node:test";
 import { cryptoRandom, manualClock, ok } from "../../../../base/mod.ts";
 import type { Id } from "../../../../protocol/base/ids.ts";
 import type { BusEvent } from "../../../../protocol/events/bus.ts";
-import { callReply } from "../../../../protocol/lophn-agent/calls.ts";
+import { a2aAskAnswer as callReply } from "../../../../protocol/lophn-agent/a2a.ts";
 import type { AuthenticatedContext } from "../../../../protocol/server/mod.ts";
 import { harnessOperations } from "../../../agent-workspaces/credentials.ts";
 import type { HarnessHold } from "../../../host-queue/mod.ts";

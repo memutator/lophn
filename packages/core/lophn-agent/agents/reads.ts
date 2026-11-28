@@ -21,7 +21,7 @@ import type {
 } from "../../../protocol/server/mod.ts";
 import { callPolicyAt } from "../../config/setting-declarations.ts";
 import { loadSession, workspaceOf } from "../session/model.ts";
-import { type CardCaller, cardByHandle, cardsIn } from "./card.ts";
+import { cardByHandle, cardsIn } from "./card.ts";
 import {
   type AgentContext,
   avatarOf,
@@ -166,23 +166,15 @@ export function createAgentReads(deps: AgentDeps): {
       ): Result<Output<typeof agentCard>> {
         const context = openAgentContext(deps, snapshot.sql);
         if (!context.ok) return context;
-        // agent session이 읽을 때만 그 session의 workspace에서 부를 수 있는지 싣는다.
         const session = callerSession(snapshot, ctx);
-        const caller: CardCaller | null =
-          session === undefined
-            ? null
-            : {
-                from: { agent: session.agent, workspace: workspaceOf(session) },
-                policy: callPolicyAt(context.value.store.root),
-              };
         // workspace를 주면 그 workspace의 agent(lophn은 그 workspace의 것)를, 없으면 session의 workspace를 본다.
         const at =
           input.workspace !== undefined
             ? { workspace: input.workspace }
-            : caller === null
+            : session === undefined
               ? null
-              : { workspace: caller.from.workspace };
-        const card = cardByHandle(context.value, input.handle, at, caller);
+              : { workspace: workspaceOf(session) };
+        const card = cardByHandle(context.value, input.handle, at);
         if (!card.ok) return card;
         if (hiddenFrom(context.value, ctx, card.value.workspace)) {
           return notFound("agent");

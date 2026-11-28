@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
-import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { after, before, test } from "node:test";
 import { manualClock, ok } from "../../base/mod.ts";
 import type { AgentCard } from "../../protocol/lophn-agent/agent-definitions.ts";
@@ -13,8 +13,8 @@ import type {
   Sql,
 } from "../../protocol/server/mod.ts";
 import { TEAMS, WIRINGS } from "../main/daemon/assembly.ts";
-import { a2aListsReads } from "../main/daemon/wiring/a2a-lists.ts";
 import { assemble } from "../main/daemon/registration.ts";
+import { a2aListsReads } from "../main/daemon/wiring/a2a-lists.ts";
 import { applyMigrations } from "../storage/migration/mod.ts";
 import { createA2aLists } from "./a2a-lists.ts";
 
@@ -86,7 +86,6 @@ const CARD: AgentCard = {
   replies: ["result"],
   diff: { plus: [], minus: [] },
   notes: [],
-  callable: { home: true, here: true },
 };
 
 function lists() {
@@ -160,8 +159,7 @@ test("다른 컴퓨터가 읽는 session 목록과 agent 명함에 이 기계에
   const open = await handlers.agents(pc, {
     workspace: { project: OPEN_ID },
   });
-  const { callable: _callable, ...card } = CARD;
-  assert.deepStrictEqual(open, ok({ found: true, cards: [card] }));
+  assert.deepStrictEqual(open, ok({ found: true, cards: [CARD] }));
   // 명함은 이 기계에서 private인 앱을 빼고 만든다.
   assert.deepStrictEqual(asked, [
     [{ kind: "project", id: OPEN }, ["app_00000000000000000000000003"]],
@@ -318,7 +316,6 @@ test("다른 컴퓨터의 목록과 명함은 모든 글 칸을 줄이고, 틀�
       minus: Array.from({ length: 80 }, () => MESSY),
     },
     notes: Array.from({ length: 40 }, () => MESSY),
-    callable: { home: true, here: true },
   };
   const carded = sender(() =>
     ok({ found: true, cards: Array.from({ length: 250 }, () => card) }),
@@ -328,7 +325,6 @@ test("다른 컴퓨터의 목록과 명함은 모든 글 칸을 줄이고, 틀�
   assert.equal(agents.value.cards.length, 200);
   const one = agents.value.cards[0];
   assert.ok(one !== undefined);
-  assert.equal(one.callable, undefined);
   assert.ok(clean(one.handle, 64) && clean(one.name, 64));
   assert.ok(one.description !== undefined && clean(one.description, 1024));
   assert.ok(one.model !== undefined);

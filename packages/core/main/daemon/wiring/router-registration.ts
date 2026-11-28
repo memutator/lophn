@@ -1,18 +1,11 @@
 // Router의 writer·reader Worker 쪽 등록 file이다. Worker가 팀 등록 file로 import하면 Router가 쓸 바깥 구현
 // (session 목록, 입력 transport)을 이 file이 끼운다. main thread의 wiring은 router.ts다.
-import { DEFAULT_CALL_POLICY } from "../../../../protocol/lophn-agent/call-policy.ts";
-import { callPolicyAt } from "../../../config/setting-declarations.ts";
+
 import { err, ok } from "../../../../base/mod.ts";
+import { DEFAULT_CALL_POLICY } from "../../../../protocol/lophn-agent/call-policy.ts";
+import type { Tx } from "../../../../protocol/server/mod.ts";
+import { callPolicyAt } from "../../../config/setting-declarations.ts";
 import { dataRootOf } from "../../../lophn-agent/agents/store.ts";
-import { readMachineIdSync } from "../../../machine/mod.ts";
-import { projectByIdentity } from "../../../projects/lookups.ts";
-import { loadProject } from "../../../projects/registry/mod.ts";
-import {
-  createReceivedRecorder,
-  createSessionDirectory,
-  SESSION_END_DEPS,
-  workspaceDepsOf,
-} from "../../../lophn-agent/workspaces/mod.ts";
 import {
   createLophnInputTransport,
   interruptRunningTurns,
@@ -20,7 +13,15 @@ import {
 } from "../../../lophn-agent/run-loop/mod.ts";
 import { createHarnessInputTransport } from "../../../lophn-agent/session/mod.ts";
 import { sessionStateOf } from "../../../lophn-agent/session/state.ts";
-import { transportBySession } from "../../../router/router.ts";
+import {
+  createReceivedRecorder,
+  createSessionDirectory,
+  SESSION_END_DEPS,
+  workspaceDepsOf,
+} from "../../../lophn-agent/workspaces/mod.ts";
+import { readMachineIdSync } from "../../../machine/mod.ts";
+import { projectByIdentity } from "../../../projects/lookups.ts";
+import { loadProject } from "../../../projects/registry/mod.ts";
 import {
   callSignals,
   createCallStore,
@@ -31,17 +32,19 @@ import {
   installRouterEnvironment,
   type RouterEnvironment,
 } from "../../../router/mod.ts";
+import { transportBySession } from "../../../router/router.ts";
 import { afterCommit } from "../../../storage/ledger/after-commit.ts";
+import { lastAnswerOf } from "../../../workflows/reads.ts";
 import {
   remoteStepChanged,
   remoteStepFailed,
 } from "../../../workflows/remote.ts";
-import type { Tx } from "../../../../protocol/server/mod.ts";
 
 const announce = (tx: Tx, topic: string, data: unknown) =>
   tx.port(afterCommit).push(topic, data);
-import { AGENT_EVENT_TOPIC } from "../../../lophn-agent/run-loop/topics.ts";
+
 import type { Id } from "../../../../protocol/base/ids.ts";
+import { AGENT_EVENT_TOPIC } from "../../../lophn-agent/run-loop/topics.ts";
 
 const environment: RouterEnvironment = {
   deps(view, who) {
@@ -53,7 +56,7 @@ const environment: RouterEnvironment = {
         publish: (event) =>
           view.port(afterCommit).push(AGENT_EVENT_TOPIC, event),
         sql: () => view.sql,
-        // 다른 컴퓨터가 팀원을 끝내면(연 기계의 `team end`, 팀원이 도는 기계의 보관) 사람의 archive처럼 닫는다.
+        // 다른 컴퓨터가 팀원을 끝내면(연 기계의 `session end`, 팀원이 도는 기계의 보관) 사람의 archive처럼 닫는다.
         end: SESSION_END_DEPS,
       }),
       projectOfIdentity: (identity: string) =>
@@ -116,6 +119,7 @@ const environment: RouterEnvironment = {
     }),
   describe: (view, target) => ({
     state: sessionStateOf(view.sql, target.session).state,
+    last_answer: lastAnswerOf(view, target.session),
   }),
 };
 

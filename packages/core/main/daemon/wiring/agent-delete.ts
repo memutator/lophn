@@ -1,6 +1,6 @@
 // agent.delete의 결정적 정리 조립. agents는 jobs·secrets·config를 직접 import하지 않으므로
 // 이 조립이 한 Tx에서 session과 job을 지우고(createCoreRegistration), commit 뒤 tool-results·rewind 폴더,
-// MCP secret(`mcp.<agt_id>.*`, `mcp-oauth.<agt_id>.*`), `callPolicy`의 agent 쌍 규칙을 치운다(agentDeleteWiring).
+// MCP secret(`mcp.<agt_id>.*`, `mcp-oauth.<agt_id>.*`)을 치운다(agentDeleteWiring).
 import { ok, type Result } from "../../../../base/mod.ts";
 import type { ErasedJobSpec, Id } from "../../../../protocol/base/mod.ts";
 import {
@@ -11,7 +11,6 @@ import {
   type Workspace,
 } from "../../../../protocol/lophn-agent/mod.ts";
 import type { Tx } from "../../../../protocol/server/mod.ts";
-import { callPolicySetting } from "../../../config/setting-declarations.ts";
 import { jobsChanged } from "../../../jobs/ports.ts";
 import { agentRemnantsEraser } from "../../../lophn-agent/agents/ports.ts";
 import { deleteSessionTurns } from "../../../lophn-agent/run-loop/mod.ts";
@@ -234,25 +233,6 @@ export const agentDeleteWiring: WiringFactory = () => ({
       }
     }
 
-    function cleanCallPolicy(agentId: string): void {
-      const policy = ctx.settings.get(callPolicySetting);
-      if (policy === undefined) return;
-      const kept = policy.agents.filter(
-        (rule) => rule.from !== agentId && rule.to !== agentId,
-      );
-      if (kept.length === policy.agents.length) return;
-      const written = ctx.settingsUpdate([
-        {
-          key: callPolicySetting.key,
-          action: "set",
-          value: { ...policy, agents: kept },
-        },
-      ]);
-      if (!written.ok || written.value.rejected.length > 0) {
-        log("call_policy_not_cleaned", written.ok ? "rejected" : written.error);
-      }
-    }
-
     async function cleanAfterDelete(payload: CleanupPayload): Promise<void> {
       for (const session of payload.sessions) {
         await eraseToolResults(ctx.root.path, session);
@@ -262,11 +242,6 @@ export const agentDeleteWiring: WiringFactory = () => ({
         await cleanSecrets(payload.agent);
       } catch (thrown) {
         log("secrets_not_cleaned", thrown);
-      }
-      try {
-        cleanCallPolicy(payload.agent);
-      } catch (thrown) {
-        log("call_policy_not_cleaned", thrown);
       }
     }
 

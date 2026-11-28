@@ -94,7 +94,7 @@ export function createCoreRegistration() {
   return { ports: [] };
 }
 
-// reader의 read(team read, session 목록)도 main thread와 같은 project·앱·이름 조회로 session을 본다.
+// reader의 read(session list, session 목록)도 main thread와 같은 project·앱·이름 조회로 session을 본다.
 export function createReaderRegistration(): ReaderRegistration {
   installWorkspaceEnvironment(environment);
   return { reads: [], ports: new Map() };

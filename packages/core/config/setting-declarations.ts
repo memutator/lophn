@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { declareSetting } from "../../protocol/config/mod.ts";
+import { DIAGNOSTICS_TRACE_SETTING_KEY } from "../../protocol/diagnostics/mod.ts";
 import {
   CALL_POLICY_SETTING_KEY,
   type CallPolicy,
@@ -12,16 +13,15 @@ import {
   type TeamLimits,
   teamLimitsSchema,
 } from "../../protocol/lophn-agent/team.ts";
-import { DIAGNOSTICS_TRACE_SETTING_KEY } from "../../protocol/diagnostics/mod.ts";
 import { createFileSettingsReader } from "./reader.ts";
 
-// agent가 보내는 call의 workspace 쌍·agent 쌍 정책. 판정은 protocol의 mayCall이 한다.
+// 앱·job·event가 workspace에 닿는 범위의 정책(private과 workspace 쌍). 판정은 protocol의 mayReachWorkspace가 한다. agent 사이의 닿는 범위는 이 정책이 아니라 spawn tree가 정한다.
 export const callPolicySetting = declareSetting({
   key: CALL_POLICY_SETTING_KEY,
   type: callPolicySchema,
   default: DEFAULT_CALL_POLICY,
   description:
-    "Which agents may call which: rules per workspace pair and per agent pair. It decides what agents can reach, so only the person changes it (Settings > Agents).",
+    "Which workspaces apps, jobs and events may reach: private workspaces and rules per workspace pair. It decides what they can reach, so only the person changes it (Settings > Agents).",
   locked: true,
 });
 
@@ -32,13 +32,13 @@ export function callPolicyAt(root: string): CallPolicy {
   );
 }
 
-// 팀(`team spawn`)의 크기 상한. 키가 없으면 기본값이라 data step은 없다.
+// 팀(`spawn`)의 크기 상한. 키가 없으면 기본값이라 data step은 없다.
 export const teamSetting = declareSetting({
   key: TEAM_SETTING_KEY,
   type: teamLimitsSchema,
   default: DEFAULT_TEAM_LIMITS,
   description:
-    "Upper bounds on the teams an agent builds with `lophn team spawn`. Only the person changes it.",
+    "Upper bounds on the teams an agent builds with `lophn spawn`. Only the person changes it.",
   locked: true,
 });
 

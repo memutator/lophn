@@ -454,7 +454,7 @@ test("max_depth와 max_members를 넘는 spawn은 conflict이고 session이 남�
   assert.deepStrictEqual(count(), beforeFull);
 });
 
-// workflow_origin은 step을 넘길 때마다 바뀌고, team spawn 자식만 열 때 부모 것을 이어받는다(일반 call로 열린 session은 아니다).
+// workflow_origin은 step을 넘길 때마다 바뀌고, spawn 자식만 열 때 부모 것을 이어받는다(일반 call로 열린 session은 아니다).
 test("workflow_origin은 갱신되고 spawn 자식만 이어받으며 SessionStarted에 실린다", () => {
   const { sql, tx } = teamWorld();
   const events: Array<{ session: string; type: string; payload: unknown }> = [];
@@ -517,7 +517,7 @@ test("workflow_origin은 갱신되고 spawn 자식만 이어받으며 SessionSta
   );
 });
 
-test("team end는 자기 엄격한 자손만 잎부터 끝내고 형제의 자식은 forbidden이다", () => {
+test("session end는 자기 엄격한 자손만 잎부터 끝내고 형제의 자식은 forbidden이다", () => {
   const { sql, tx, spawn } = teamWorld();
   const root = String(spawn(null));
   const a = String(spawn(root));
@@ -528,7 +528,7 @@ test("team end는 자기 엄격한 자손만 잎부터 끝내고 형제의 자�
     actor: `agent:${session}`,
   });
   const end = (by: string, target: string) =>
-    commandsOf().teamEnd.handle(
+    commandsOf().sessionEnd.handle(
       tx,
       as(by),
       { session: target } as never,

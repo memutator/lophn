@@ -1,28 +1,27 @@
-import {
-  agentCallSendable,
-  agentList,
-  WORKSPACE_KINDS,
-  type WorkspaceKind,
-  recordRewindWrite,
-  stageRewindFile,
-} from "../../protocol/lophn-agent/mod.ts";
-import { projectApi } from "../../protocol/projects/mod.ts";
+import { commandsForWorkspace } from "../../cli/commands/mod.ts";
 import { annotationsGet } from "../../protocol/apps/annotation.ts";
-import { appGet, appList } from "../../protocol/apps/mod.ts";
 import {
   appToolIndex,
   appTools,
 } from "../../protocol/apps/declaration/read.ts";
+import { appGet, appList, packagesList } from "../../protocol/apps/mod.ts";
 import { appUsage } from "../../protocol/apps/usage.ts";
-import { packagesList } from "../../protocol/apps/mod.ts";
-import { commandsForWorkspace } from "../../cli/commands/mod.ts";
+import { a2aSessionList } from "../../protocol/lophn-agent/a2a.ts";
+import {
+  agentList,
+  recordRewindWrite,
+  stageRewindFile,
+  WORKSPACE_KINDS,
+  type WorkspaceKind,
+} from "../../protocol/lophn-agent/mod.ts";
+import { workspaceToolNames } from "../../protocol/lophn-agent/tool-lists.ts";
+import { projectApi } from "../../protocol/projects/mod.ts";
 import { AGENT_BASE_OPERATIONS } from "../lophn-agent/run-loop/mod.ts";
 import {
   runOperations,
   selectTools,
   type ToolDefinition,
 } from "../lophn-agent/tools/mod.ts";
-import { workspaceToolNames } from "../../protocol/lophn-agent/tool-lists.ts";
 
 // prompt의 workspace 정보(project·앱·부를 수 있는 agent)를 읽는 route의 operation이다. turn의 agent
 // 자격으로 읽으므로 모든 workspace 종류의 상한에 읽기로만 더한다. 어느 대상을 보는지는 core가 credential의 scope로 정한다.
@@ -37,7 +36,7 @@ const WORKSPACE_READS: readonly string[] = [
   appToolIndex.name,
   appUsage.name,
   packagesList.name,
-  agentCallSendable.name,
+  a2aSessionList.name,
   // 아직 session이 없는 상대도 부를 수 있는 목록의 후보(agent 목록).
   agentList.name,
 ];

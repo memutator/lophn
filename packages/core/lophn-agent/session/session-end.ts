@@ -1,20 +1,20 @@
 import { ok } from "../../../base/mod.ts";
 import type { Id } from "../../../protocol/base/ids.ts";
 import { parseActor } from "../../../protocol/base/mod.ts";
-import { teamEnd } from "../../../protocol/lophn-agent/team.ts";
+import { a2aSessionEnd } from "../../../protocol/lophn-agent/a2a.ts";
 import type { CommandDefinition } from "../../../protocol/server/mod.ts";
 import { endSession } from "../workspaces/lifecycle.ts";
 import type { EndDeps } from "../workspaces/ports.ts";
 import { reject, sessionNotFound } from "./guards.ts";
 import { loadSession, nextSessionSeq } from "./model.ts";
 
-// 규칙 3. agent는 자기 엄격한 자손만 끝낸다. 대상과 그 밑의 열린 session을 잎부터 archive처럼 닫는다.
+// agent는 자기 엄격한 자손만 끝낸다. 대상과 그 밑의 열린 session을 잎부터 archive처럼 닫는다.
 // 사람의 ArchiveSession은 그대로 두고 자식을 따라 닫지 않는다.
-export function createTeamEnd(
+export function createSessionEnd(
   deps: EndDeps,
-): CommandDefinition<typeof teamEnd> {
+): CommandDefinition<typeof a2aSessionEnd> {
   return {
-    route: teamEnd,
+    route: a2aSessionEnd,
     handle(tx, ctx, input) {
       const actor = parseActor(ctx.actor);
       if (actor?.kind !== "agent") {

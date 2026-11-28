@@ -1,7 +1,7 @@
 // 세 질문
-// - contract: boundary `agent-tools`(lophn이 `lophn app create`와 `lophn call send`를 쓴다), `router`(이름으로 앱 workspace의 lophn session을 새로 연다).
-// - 현실적 회귀: lophn이 앱을 등록했는데 그 앱 workspace의 lophn을 call로 부르지 못하는 것, 맡긴 글이 받는 session의 입력에
-//   닿지 않는 것.
+// - contract: boundary `agent-tools`(lophn이 `lophn app create`와 `lophn spawn`을 쓴다), `router`(이름으로 앱 workspace의 lophn session을 자식으로 새로 열고, 그 응답이 부모에게 돌아온다).
+// - 현실적 회귀: lophn이 앱을 등록했는데 그 앱 workspace의 lophn을 spawn으로 열지 못하는 것, 맡긴 글이 받는 session의 입력에
+//   닿지 않는 것, 앱 lophn의 응답이 등록한 lophn에게 돌아오지 않는 것.
 // - 왜 지금 test로 못 잡나: agent runtime child의 tool -> core `app.create` -> Router -> 새 session -> child의 새 turn은
 //   process를 건너야 한다.
 import assert from "node:assert/strict";
@@ -11,9 +11,9 @@ import { appList } from "../../packages/protocol/apps/mod.ts";
 import {
   lophnIdOf,
   messageBody,
-  workspaceSessionList,
   receivedMessageList,
   toolCallList,
+  workspaceSessionList,
 } from "../../packages/protocol/lophn-agent/mod.ts";
 import {
   connectFakeProvider,
@@ -22,10 +22,10 @@ import {
   waitTurnEnd,
 } from "../support/core/human.ts";
 import { bootCore, type Core, createRun } from "../support/core/mod.ts";
-import { startFakeServer } from "../support/fake-server/mod.ts";
 import { lophnCall } from "../support/fake-server/lophn.ts";
+import { startFakeServer } from "../support/fake-server/mod.ts";
 
-test("E2E lophn이 앱을 등록하고 그 앱 workspace의 lophn session에 맡긴다", async (t) => {
+test("E2E lophn이 앱을 등록하고 그 앱 workspace의 lophn session을 열어 맡긴다", async (t) => {
   const run = await createRun();
   const fake = await startFakeServer();
   let core: Core | undefined;
@@ -46,17 +46,18 @@ test("E2E lophn이 앱을 등록하고 그 앱 workspace의 lophn session에 맡
                 name: "Todo List",
                 purpose: "Keep a short list of todos.",
               }),
-              lophnCall("t2", "call send", {
-                to: { agent: "lophn", workspace: { app: "Todo List" } },
-                reply: "none",
+              lophnCall("t2", "spawn", {
+                agent: "lophn",
+                workspace: { app: "Todo List" },
                 body,
-                refs: [],
               }),
             ],
           },
         },
         { reply: { kind: "text", text: "registered and handed over" } },
         { reply: { kind: "text", text: "on it" } },
+        // 앱 lophn의 마지막 응답이 결과로 돌아와 lophn의 둘째 turn을 연다.
+        { reply: { kind: "text", text: "thanks" } },
       ]);
       await say(c, lophn, "make a todo list app");
       const turn = await waitTurnEnd(c, lophn);
@@ -75,7 +76,7 @@ test("E2E lophn이 앱을 등록하고 그 앱 workspace의 lophn session에 맡
       // 기록 이름은 명령 이름이다.
       assert.deepStrictEqual(
         calls.map((call) => call.tool),
-        ["app.create", "call.send"],
+        ["app.create", "spawn"],
       );
 
       // route: 앱 workspace의 lophn session이 열리고 맡긴 글이 입력에 있다.
@@ -94,6 +95,7 @@ test("E2E lophn이 앱을 등록하고 그 앱 workspace의 lophn session에 맡
       assert.deepStrictEqual(sessions.length, 1);
       const engineer = sessions[0].id;
       await waitTurnEnd(c, engineer);
+      await waitTurnEnd(c, lophn, 1);
       // 목록에는 그 session 자신의 답도 있어, call로 온 것만 본다.
       const messages = (
         await c.call(receivedMessageList, {
@@ -106,19 +108,18 @@ test("E2E lophn이 앱을 등록하고 그 앱 workspace의 lophn session에 맡
         session: lophn,
       });
       const read = await c.call(messageBody, { message: messages[0].id });
-      assert.deepStrictEqual(read.content.parts, [
-        {
-          kind: "text",
-          text: body,
-        },
-      ]);
+      // spawn이 앞에 고정 글 하나를 붙이므로 맡긴 글은 마지막 part다.
+      assert.deepStrictEqual(read.content.parts.at(-1), {
+        kind: "text",
+        text: body,
+      });
 
       // fake가 받은 요청
       const journal = fake.journal();
-      assert.deepStrictEqual(journal.length, 3);
+      assert.deepStrictEqual(journal.length, 4);
       assert.deepStrictEqual(
         journal.map((entry) => entry.mismatch),
-        [null, null, null],
+        [null, null, null, null],
       );
     });
   } finally {

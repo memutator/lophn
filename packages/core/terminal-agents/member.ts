@@ -7,7 +7,7 @@
 // - 자격: 묶인 탭의 turn마다(사람이 친 turn도) 그 turn의 자격을 credential file에 쓰고 turn이 끝나면 지운다. 넣은 입력의 turn은 ledger
 //   turn의 자격이고, 사람이 친 turn은 ledger turn 없이 자격만 낸다(사람이 친 글은 ledger에 옮기지 않는다).
 // - 답: 넣은 입력이 call이고 turn이 끝나면 그 turn의 마지막 agent 글을 ledger turn에 남기고 turn을 닫는다. 답은 core의 자동 답
-//   (custom-reply wiring)이 보낸다. agent가 먼저 `lophn call reply`로 답했으면 call이 이미 닫혀 보내지 않는다. 답 글 없이 끝나면
+//   (turn-result wiring)이 보낸다. 답 글 없이 끝나면
 //   (멈춤, 실패, 탭·handle 닫힘, 한도 안에 turn이 열리지 않음) result call을 보낸 쪽에 실패(receiver_ended)로 돌려준다.
 import type { Result } from "../../base/mod.ts";
 import type {
@@ -33,7 +33,7 @@ export type MemberInput = {
   kind: "message" | "call" | "reply" | "reaction" | "notice" | "step";
   // call 입력이면 그 call과 답 방식.
   call: string | null;
-  reply: "none" | "result" | "conversation" | null;
+  reply: "none" | "result" | null;
   prompt: string;
 };
 
@@ -90,7 +90,7 @@ export type HarnessMembers = {
   /** 받은 call 하나를 failed(receiver_ended)로 닫아 보낸 쪽에 돌려준다. 이미 닫혔으면 아무것도 하지 않는다. */
   failCall(session: string, call: string): Promise<Result<void>>;
   /**
-   * 열린 GUI 탭 팀원 session의 project, harness, CLI session id(아직 없으면 null), `team spawn`으로 열렸는지, workflow 출처.
+   * 열린 GUI 탭 팀원 session의 project, harness, CLI session id(아직 없으면 null), `spawn`으로 열렸는지, workflow 출처.
    * GUI 탭 팀원이 아니거나 닫혔으면 null.
    */
   describe(session: string): {
@@ -623,7 +623,7 @@ export function createGuiMembers(deps: {
 
   // 넣은 입력의 turn이 끝났다. result call을 받은 turn이 completed로 끝나면 그 turn의 마지막 agent 글을 남긴다(core의 자동 답이 보낸다).
   // 답 글 없이 끝났거나(멈춤, 실패, 탭이나 handle이 닫힘, turn이 열리지 않음, 빈 글) 사람 메시지가 연 turn이 가져갔으면 그 turn에서는
-  // 아무것도 남기지 않고 call을 보낸 쪽에 실패로 돌려준다(그 turn에서 harness가 `lophn call reply`로 답했으면 call이 이미 닫혀 그대로다).
+  // 아무것도 남기지 않고 call을 보낸 쪽에 실패로 돌려준다(이미 닫힌 call은 그대로다).
   async function endInjected(
     member: Member,
     turn: Turn,
@@ -666,7 +666,8 @@ export function createGuiMembers(deps: {
         }
       }
     }
-    if (text !== null && input?.kind === "call") {
+    // call이 아닌 입력(자식의 결과)을 가져간 turn의 마지막 글도 남긴다: 맡긴 일을 쥐고 있던 turn의 결과가 그 글이다.
+    if (text !== null && (input?.kind === "call" || input?.kind === "reply")) {
       const recorded = await members.record(session, turn.ledger, {
         kind: "text",
         text,
@@ -699,7 +700,7 @@ export function createGuiMembers(deps: {
     drainOpens(member.project);
   }
 
-  // core가 call을 받으려고 연 탭은 할 일이 끝나면 닫는다. 팀원(`team spawn`)과 사람이 손댄 탭은 둔다. session은 남아 다시 열린다.
+  // core가 call을 받으려고 연 탭은 할 일이 끝나면 닫는다. 팀원(`spawn`)과 사람이 손댄 탭은 둔다. session은 남아 다시 열린다.
   async function closeIfDone(member: Member) {
     const members = deps.members();
     if (

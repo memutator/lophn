@@ -490,7 +490,6 @@ export const workspaceSettings = {
   "settings.label.available": "Available",
   "settings.label.available-no": "Unavailable",
   "settings.label.available-yes": "Available",
-  "settings.label.call-agents": "Agent pairs",
   "settings.label.call-allow": "Allow",
   "settings.label.call-effect": "Rule",
   "settings.label.call-from": "From",
@@ -711,7 +710,7 @@ export const workspaceSettings = {
   "settings.note.allowed-min": "Allowed: at least {min, number}.",
   "settings.note.allowed-range": "Allowed: {min, number} to {max, number}.",
   "settings.note.call-policy":
-    "Agents may call each other across workspaces unless you make a workspace private or add a refuse rule here. A workspace pair refuses or allows calls between two workspaces and beats private; an agent pair beats both.",
+    "Calls reach across workspaces unless you make a workspace private or add a refuse rule here. A workspace pair refuses or allows calls between two workspaces and beats private.",
   "settings.note.call-private":
     "A private project or app takes no calls from other workspaces and sends none to them, home included. Calls inside it still work.",
   "settings.note.coding-detect-note":

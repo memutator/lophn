@@ -1,26 +1,25 @@
 // 세 질문
 // - contract: boundary `sdk`·`app-runtime`(`update.decide`는 home lophn의 결정을 review·follow_up_items로 남기고 update면 같은 동작으로
-//   대상 workspace의 lophn에게 handoff call을 보낸다. `follow_up.report`는 대상 workspace lophn이 자기 workspace의 항목 결과만 낸다).
-// - 현실적 회귀: 거절된 handoff 뒤에 review·follow_up_items가 남아 다음 round가 맡긴 일이 있다고 믿는 것, handoff 글에 판·메모·follow-up ID·
-//   ownership-split 안내가 빠지는 것, private 앱의 고정 예외가 막히는 것, 앱 lophn이 남의 앱 follow-up 결과를 쓰는 것, 그대로 두기로 한 앱의 `unreviewed`가 남는 것.
+//   대상 workspace의 lophn을 그 home session의 자식으로 열어 handoff를 맡기며 그 응답이 home session에 돌아온다. `follow_up.report`는 대상
+//   workspace lophn이 자기 workspace의 항목 결과만 낸다).
+// - 현실적 회귀: handoff 글에 판·메모·follow-up ID·ownership-split 안내가 빠지는 것, handoff가 자식이 아니라 팀 밖 session을 열어 결과가 home에
+//   돌아오지 않는 것, 앱 lophn이 남의 앱 follow-up 결과를 쓰는 것, 그대로 두기로 한 앱의 `unreviewed`가 남는 것.
 // - 왜 지금 test로 못 잡나: unit은 fake router와 sqlite만 본다. 메인 스레드 handler가 설치 사본과 메모 file을 읽고, 쓰기 앞
-//   처리기와 machine 자격, call 본문 준비, Router(call 정책)를 지나 받는 앱 session의 첫 입력이 되는 길은 process를 건너야 보인다.
+//   처리기와 machine 자격, call 본문 준비, Router(spawn)를 지나 받는 앱 session의 첫 입력이 되고 그 응답이 home session의 새 입력으로 돌아오는
+//   길은 process를 건너야 보인다.
 //
-// 앱은 셋이다: Masup(update, 항목 하나), Mahas(leave, 이어서 call 정책이 막은 update), Secret(private, update). 앞서 깐 설치 사본의
+// 앱은 셋이다: Masup(update, 항목 하나), Mahas(leave), Other(update). 앞서 깐 설치 사본의
 // 지금 판을 지원 하한 판 이름으로 복사해 세 앱이 그 판을 고정한다(하한 아래면 required라 하한이 가장 옛 `available`이다).
 import assert from "node:assert/strict";
 import { chmod, cp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import {
-  createIdSource,
-  cryptoRandom,
-  systemClock,
-} from "../../packages/base/mod.ts";
 import { workspaceUpdateStatus } from "../../packages/protocol/apps/updates.ts";
 import {
   lophnIdOf,
+  receivedMessageList,
   workspaceSessionList,
+  workspaceSessionRead,
 } from "../../packages/protocol/lophn-agent/mod.ts";
 import {
   approveActivation,
@@ -45,11 +44,6 @@ import {
   startFakeServer,
 } from "../support/fake-server/mod.ts";
 import { idIn, lastToolResult } from "../support/fake-server/probe.ts";
-
-const ids = createIdSource({ clock: systemClock, random: cryptoRandom });
-// call 정책은 기동 전 설정이라 둘의 id를 미리 정한다.
-const SECRET = ids.newId("app");
-const MAHAS = ids.newId("app");
 
 // 설치된 `@lophn/agent`의 지금 판과 지원 하한이다. 앱은 하한 판을 고정하고 지금 판의 메모가 `unreviewed`로 나온다.
 async function agentVersions(core: Core) {
@@ -99,7 +93,7 @@ const pinTo = (current: string, pinned: string) => async (dir: string) => {
 async function activate(
   core: Core,
   fake: Awaited<ReturnType<typeof startFakeServer>>,
-  options: { name: string; slug: string; id?: string },
+  options: { name: string; slug: string },
   patch: (dir: string) => Promise<void>,
 ): Promise<TestApp> {
   const app = await startTestApp(core, fake, { ...options, patch });
@@ -134,22 +128,12 @@ function resultOf(entries: JournalEntry[], id: string) {
   throw new Error(`tool call ${id}의 결과가 없다`);
 }
 
-test("E2E home lophn의 update.decide 결정은 review와 follow_up_items로 남고 update는 그 앱의 lophn에게 같은 동작으로 맡겨지며, 거절된 handoff는 아무것도 남기지 않고 앱 lophn은 자기 앱의 follow-up 결과만 낸다", async () => {
+test("E2E home lophn의 update.decide 결정은 review와 follow_up_items로 남고 update는 그 앱의 lophn을 자식으로 열어 맡기며 응답이 home에 돌아오고, 앱 lophn은 자기 앱의 follow-up 결과만 낸다", async () => {
   const run = await createRun();
   const fake = await startFakeServer();
   let core: Core | undefined;
   try {
-    core = await bootCore(run, {
-      env: await appCoreEnv(),
-      settings: {
-        "lophn-agent.call_policy": {
-          private: [{ kind: "app", id: SECRET }],
-          workspaces: [],
-          // 쌍 규칙은 private 예외보다 앞서고, Mahas는 public이라 이 규칙만이 handoff를 막는다.
-          agents: [{ from: "lophn_home", to: `lophn_${MAHAS}`, allow: false }],
-        },
-      },
-    });
+    core = await bootCore(run, { env: await appCoreEnv() });
     const c = core;
     await connectFakeProvider(c, fake);
     const { current, pinned } = await installOldCopy(c);
@@ -163,13 +147,13 @@ test("E2E home lophn의 update.decide 결정은 review와 follow_up_items로 남
     const mahas = await activate(
       c,
       fake,
-      { name: "Mahas", slug: "mahas", id: MAHAS },
+      { name: "Mahas", slug: "mahas" },
       patch,
     );
-    const secret = await activate(
+    const other = await activate(
       c,
       fake,
-      { name: "Secret", slug: "secret", id: SECRET },
+      { name: "Other", slug: "other" },
       patch,
     );
     fake.reset();
@@ -201,7 +185,7 @@ test("E2E home lophn의 update.decide 결정은 review와 follow_up_items로 남
     assert.strictEqual(initial.workspace_summary.active_apps, 3);
     assert.deepStrictEqual(initial.open_follow_ups, []);
     const initialByApp = new Map(initial.apps.map((app) => [app.app, app]));
-    for (const app of [masup, mahas, secret]) {
+    for (const app of [masup, mahas, other]) {
       const first = initialByApp.get(app.app)!;
       assert.strictEqual(first.review, null);
       const agent = first.sdks.find((sdk) => sdk.sdk === "@lophn/agent")!;
@@ -212,7 +196,7 @@ test("E2E home lophn의 update.decide 결정은 review와 follow_up_items로 남
       assert.deepStrictEqual(agent.unreviewed, agent.notes);
     }
 
-    // 받는 앱 lophn의 session은 handoff call이 연다. 첫 입력에 program이 짠 글이 있는 요청이 그 앱의 줄이다.
+    // 받는 앱 lophn의 session은 handoff가 home session의 자식으로 연다. 첫 입력에 program이 짠 글이 있는 요청이 그 앱의 줄이다.
     const handoffLane = (app: TestApp) => ({
       name: `handoff-${app.slug}`,
       match: (request: JournalEntry) => {
@@ -226,7 +210,7 @@ test("E2E home lophn의 update.decide 결정은 review와 follow_up_items로 남
     });
     fake.script(
       [{ reply: { kind: "text", text: "noted" } }],
-      handoffLane(secret),
+      handoffLane(other),
     );
     fake.script(
       [
@@ -242,13 +226,13 @@ test("E2E home lophn의 update.decide 결정은 review와 follow_up_items로 남
           }),
         },
         {
-          // Home이 Secret을 먼저 결정했으므로 Secret의 follow-up ID는 이미 ledger에 있다.
+          // Home이 Other를 먼저 결정했으므로 Other의 follow-up ID는 이미 ledger에 있다.
           reply: () => ({
             kind: "tool" as const,
             calls: [
               lophnCall(
                 "foreign",
-                `follow-up report ${rows(`select id from follow_up_items where workspace_kind = 'app' and workspace_id = '${secret.app}'`)[0]!.id} --state done --outcome sneaky`,
+                `follow-up report ${rows(`select id from follow_up_items where workspace_kind = 'app' and workspace_id = '${other.app}'`)[0]!.id} --state done --outcome sneaky`,
               ),
             ],
           }),
@@ -268,18 +252,13 @@ test("E2E home lophn의 update.decide 결정은 review와 follow_up_items로 남
     };
     fake.script(
       [
-        tool("secret", "update decide", {
+        tool("other", "update decide", {
           decisions: [
-            { kind: "app_sdk", app: secret.app, decision: "update", items },
+            { kind: "app_sdk", app: other.app, decision: "update", items },
           ],
         }),
         tool("mahas-leave", "update decide", {
           decisions: [{ kind: "app_sdk", app: mahas.app, decision: "leave" }],
-        }),
-        tool("mahas-update", "update decide", {
-          decisions: [
-            { kind: "app_sdk", app: mahas.app, decision: "update", items },
-          ],
         }),
         tool("masup", "update decide", {
           decisions: [
@@ -287,6 +266,9 @@ test("E2E home lophn의 update.decide 결정은 review와 follow_up_items로 남
           ],
         }),
         { reply: { kind: "text", text: "decided" } },
+        // 두 앱 lophn의 응답이 각각 home의 새 입력이 되어 turn 하나씩을 연다.
+        { reply: { kind: "text", text: "first result in" } },
+        { reply: { kind: "text", text: "second result in" } },
       ],
       home,
     );
@@ -296,24 +278,25 @@ test("E2E home lophn의 update.decide 결정은 review와 follow_up_items로 남
 
     const homeResults = fake.journal().filter((entry) => entry.lane === "home");
     const results = Object.fromEntries(
-      ["secret", "mahas-leave", "mahas-update", "masup"].map((id) => [
+      ["other", "mahas-leave", "masup"].map((id) => [
         id,
         resultOf(homeResults, id),
       ]),
     );
-    // private 앱은 고정 예외로 받고, 쌍 규칙이 막은 update는 거절이며 leave는 call이 없다.
+    // update는 앱 lophn에게 맡기는 call 하나를 내고 leave는 call이 없다.
     assert.deepStrictEqual(
       [
-        results.secret.status,
+        results.other.status,
         results.masup.status,
         results["mahas-leave"].status,
+        results.other.content.calls.length,
+        results.masup.content.calls.length,
         results["mahas-leave"].content.calls.length,
-        results["mahas-update"].code,
       ],
-      ["success", "success", "success", 0, "forbidden"],
+      ["success", "success", "success", 1, 1, 0],
     );
 
-    // ledger: 거절된 update의 review·follow_up·call은 없다. 결정은 앱마다 마지막 한 줄씩이다.
+    // ledger: 결정은 앱마다 한 줄씩이고 update의 항목은 열려 있다.
     const reviews = rows(
       "select app, decision, call, through from sdk_reviews",
     );
@@ -322,7 +305,7 @@ test("E2E home lophn의 update.decide 결정은 review와 follow_up_items로 남
       [
         [masup.app, "update"],
         [mahas.app, "leave"],
-        [secret.app, "update"],
+        [other.app, "update"],
       ].sort(),
     );
     const through = JSON.parse(String(reviews[0]!.through));
@@ -339,7 +322,7 @@ test("E2E home lophn의 update.decide 결정은 review와 follow_up_items로 남
     assert.strictEqual(rows("select call from agent_calls").length, 2);
 
     // fake: 받은 앱 lophn의 첫 입력에 program이 채운 판, 메모 file, follow-up ID, 보고 명령이 있다.
-    for (const app of [masup, secret]) {
+    for (const app of [masup, other]) {
       await until("handoff session", async () =>
         fake.journal().find((entry) => entry.lane === `handoff-${app.slug}`),
       );
@@ -372,6 +355,25 @@ test("E2E home lophn의 update.decide 결정은 review와 follow_up_items로 남
       .find((id) => id !== masup.lophn)!;
     await waitTurnEnd(c, received, 0);
 
+    // ledger: 맡긴 앱 lophn은 home session의 자식이고, 둘의 응답이 home session에 입력으로 돌아와 call이 done이 됐다.
+    assert.strictEqual(
+      (await c.call(workspaceSessionRead, { session: received })).session
+        .spawned_by,
+      homeSession,
+    );
+    await waitTurnEnd(c, homeSession, 2);
+    const answered = (
+      await c.call(receivedMessageList, { session: homeSession })
+    ).messages.filter((m) => m.reply_to !== null);
+    assert.deepStrictEqual(
+      answered.map((m) => m.from.kind),
+      ["agent", "agent"],
+    );
+    assert.deepStrictEqual(
+      rows("select state from agent_calls").map((row) => row.state),
+      ["done", "done"],
+    );
+
     // 앱 lophn은 자기 앱의 follow-up 결과만 낸다. 남의 앱 항목과 없는 ID는 없는 것과 같은 답이다.
     const reports = fake
       .journal()
@@ -386,13 +388,13 @@ test("E2E home lophn의 update.decide 결정은 review와 follow_up_items로 남
     assert.deepStrictEqual(
       [
         after.get(masup.app)!.review!.features[0]!.state,
-        after.get(secret.app)!.review!.features[0]!.state,
+        after.get(other.app)!.review!.features[0]!.state,
       ],
       ["done", "open"],
     );
     assert.deepStrictEqual(
       afterStatus.open_follow_ups.map((item) => item.workspace?.id),
-      [secret.app],
+      [other.app],
     );
     // 그대로 두기로 한 앱은 새 메모가 없다. 판 올리기가 끝나지 않은 update는 migrated가 false다.
     assert.deepStrictEqual(

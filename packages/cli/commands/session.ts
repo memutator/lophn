@@ -1,22 +1,24 @@
-// `lophn session list`: call을 보낼 수 있는 열린 session을 읽는다. 자기 session과 새 입력을 받지 않는 session은 Router가 이미 뺐다.
+// `lophn session list`: 닿는 session(부모, 자식, 형제)을 읽는다.
 // `--on <컴퓨터>`는 그 컴퓨터에서 부를 수 있는 session이다(이 컴퓨터의 mail이 거기서 연 session). route의 actor가 agent뿐이라
 // binary(사람)에서는 forbidden이다.
 import { z } from "zod";
 import { ok } from "../../base/mod.ts";
-import { agentCallSendable } from "../../protocol/lophn-agent/calls.ts";
+import {
+  a2aSessionList,
+  machinesSessions,
+} from "../../protocol/lophn-agent/a2a.ts";
 import { WORKSPACE_KINDS } from "../../protocol/lophn-agent/workspaces.ts";
-import { machinesSessions } from "../../protocol/lophn-agent/a2a.ts";
 import { defineCommand } from "./types.ts";
 
 const list = defineCommand({
   name: "session.list",
-  summary: "List the open sessions you can send a call to",
+  summary: "List the sessions you can reach",
   description:
-    "List the open sessions you can send a call to (session ID, agent handle and name, title, workspace, state: running, waiting for a human, or idle, last activity time). " +
-    "--on <computer> lists the sessions you can call on another computer of the person: the ones calls from this computer opened there.",
+    "List the sessions you can reach: your parent, your children and your siblings (session ID, agent handle and name, title, workspace, relation: parent, child or sibling, state: working, idle or dead, and last_answer, the first 160 characters of its last message). Only these can be messaged; a dead one cannot. " +
+    "--on <computer> lists the sessions you opened on another computer of the person with `spawn --on`.",
   input: z.strictObject({ on: z.string().min(1).optional() }),
   effect: "read",
-  routes: [agentCallSendable, machinesSessions],
+  routes: [a2aSessionList, machinesSessions],
   workspaces: WORKSPACE_KINDS,
   run: async (input, ctx) => {
     if (input.on !== undefined) {
@@ -26,16 +28,16 @@ const list = defineCommand({
       if (!read.ok) return read;
       const { machine, sessions } = read.value;
       return ok({
-        summary: `${sessions.length} sessions can be called on ${machine.name}`,
+        summary: `${sessions.length} sessions on ${machine.name}`,
         content: { machine, sessions },
         arrayKeys: ["sessions"],
       });
     }
-    const read = await ctx.core.read(agentCallSendable, {});
+    const read = await ctx.core.read(a2aSessionList, {});
     if (!read.ok) return read;
     const { sessions } = read.value;
     return ok({
-      summary: `${sessions.length} sessions can be called`,
+      summary: `${sessions.length} sessions you can reach`,
       content: { sessions },
       arrayKeys: ["sessions"],
     });

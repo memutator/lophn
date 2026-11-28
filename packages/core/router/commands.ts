@@ -1,33 +1,33 @@
+import { z } from "zod";
 import { err, ok, type Result } from "../../base/mod.ts";
 import { type Id, idSchema } from "../../protocol/base/ids.ts";
-import { contentBlocksSchema } from "../../protocol/lophn-agent/content-block.ts";
 import { defineCommand, parseActor } from "../../protocol/base/mod.ts";
-import { z } from "zod";
 import {
-  agentCallSend,
+  a2aAskAnswer,
+  a2aMessage,
+  a2aSpawn,
+} from "../../protocol/lophn-agent/a2a.ts";
+import {
+  type CallFrom,
   callAddressInputSchema,
   callAskKindSchema,
   callCancel,
   callFailReasonSchema,
-  type CallFrom,
-  callReply,
-  callReplySchema,
   callStateSchema,
-  transferAttachmentSchema,
 } from "../../protocol/lophn-agent/calls.ts";
+import { contentBlocksSchema } from "../../protocol/lophn-agent/content-block.ts";
 import {
   mailAppliedSchema,
   mailBodySchema,
   mailSchema,
   remoteAddressSchema,
 } from "../../protocol/lophn-agent/mail.ts";
-import { teamSpawn } from "../../protocol/lophn-agent/team.ts";
-import { afterCommit } from "../storage/ledger/after-commit.ts";
 import type {
   CommandDefinition,
   RequestContext,
   Tx,
 } from "../../protocol/server/mod.ts";
+import { afterCommit } from "../storage/ledger/after-commit.ts";
 import { routerEnvironment, routerFor } from "./environment.ts";
 import {
   calId,
@@ -36,11 +36,6 @@ import {
   sesId,
   TEAM_SPAWNED_TOPIC,
 } from "./model.ts";
-import {
-  appendAttachmentBlock,
-  dataRootFromSql,
-  mapTransferAttachments,
-} from "./remote-reach.ts";
 
 // lophn을 켤 때 core가 한 번 부른다. queue와 앱 줄이 메모리라 잃어버린 call을 닫고 도는 turn을 닫는다.
 // core 안 machine만 쓴다.
@@ -59,8 +54,8 @@ export const callsRecover = defineCommand({
   errors: ["forbidden", "unavailable", "internal"],
 });
 
-// custom session이 result call을 받은 turn을 끝내면 core가 마지막 응답 글을 그 call의 답으로 보낸다. agent가 부르는
-// ReplyCall과 같은 규칙을 받는 session 이름으로 한 번 더 건다. core 안 machine만 쓴다.
+// session이 result를 돌려줄 call을 받은 turn을 끝내면 core가 마지막 응답 글을 그 call의 결과로 보낸다. 받는 session 이름으로
+// 건다(agent가 부르는 길이 아니다). core 안 machine만 쓴다.
 export const callsAutoReply = defineCommand({
   resource: "calls",
   method: "auto-reply",
@@ -78,8 +73,8 @@ export const callsAutoReply = defineCommand({
   errors: ["forbidden", "not_found", "conflict", "unavailable", "internal"],
 });
 
-// 팀 자식의 질문이나 shell 승인을 부모에게 가는 result call로 연다. 자식 session 이름으로 보내고 call.send와 같은 거름(call 정책,
-// 팀 규칙, 명함)을 거친다. 부모에게 닿지 않으면 call이 failed로 돌아오고 main thread가 기다리는 쪽을 바로 푼다.
+// 팀 자식의 질문이나 shell 승인을 부모에게 가는 result call로 연다. 자식 session 이름으로 보내고 message와 같은 거름(닿는 범위,
+// 명함)을 거친다. 부모에게 닿지 않으면 call이 failed로 돌아오고 main thread가 기다리는 쪽을 바로 푼다.
 // core 안 machine만 쓴다.
 export const callsAskOpen = defineCommand({
   resource: "calls",
@@ -120,7 +115,7 @@ export const callsAskWithdraw = defineCommand({
 
 // 앱 화면이 보내는 call(view-first: 앱 process에는 이 길이 없다). 사람이 앱 화면에서 보낸 것이라 받는 turn은 attended다. shell main이 앱을
 // 정해 부른 core wiring이 이 command를 core 안 machine 자격으로 불러 그 앱 이름으로 Router에 넣는다.
-// 받을 곳 풀기, workspace 정책(앱 workspace에서 닿을 수 있는 workspace), 명함 검사는 agent의 call.send와 같다. core 안 machine만 쓴다.
+// 받을 곳 풀기, workspace 정책(앱 workspace에서 닿을 수 있는 workspace), 명함 검사를 거친다. core 안 machine만 쓴다.
 export const callsAppSend = defineCommand({
   resource: "calls",
   method: "app-send",
@@ -129,7 +124,7 @@ export const callsAppSend = defineCommand({
   input: z.strictObject({
     app: idSchema("app"),
     to: callAddressInputSchema,
-    // 앱은 답 없는 call과 결과 하나를 받는 call만 보낸다. 대화(conversation)는 앱에 받을 queue가 없어 열지 않는다.
+    // 앱은 답 없는 call과 결과 하나를 받는 call만 보낸다.
     reply: z.enum(["none", "result"]),
     body: contentBlocksSchema,
     // 같은 앱의 같은 key는 첫 call을 돌려준다.
@@ -188,10 +183,8 @@ export const callsMailSend = defineCommand({
     dedup: z.string().min(1),
     peer: originSchema,
     address: remoteAddressSchema,
-    reply: callReplySchema,
     body: mailBodySchema,
-    attachments: z.array(transferAttachmentSchema).max(32).optional(),
-    // `team spawn --on`: 보낸 session 밑에 그 컴퓨터에서 도는 팀원의 자리를 연다.
+    // `spawn --on`: 보낸 session 밑에 그 컴퓨터에서 도는 팀원의 자리를 연다.
     spawn: z.boolean().optional(),
   }),
   output: z.object({
@@ -363,8 +356,9 @@ function unattendedOf(tx: Tx, ctx: RequestContext): Result<boolean> {
   return ok(environment.value.unattendedTurn(tx, ctx.turn));
 }
 
-const sendCallCommand: CommandDefinition<typeof agentCallSend> = {
-  route: agentCallSend,
+// 닿고 살아 있는 session에 말을 넣는다. 결과가 돌아오는지(보낸 쪽이 받는 쪽의 부모인지)는 Router가 관계로 정한다.
+const messageCommand: CommandDefinition<typeof a2aMessage> = {
+  route: a2aMessage,
   handle(tx, ctx, input) {
     const session = agentSession(ctx);
     if (!session.ok) return session;
@@ -372,31 +366,12 @@ const sendCallCommand: CommandDefinition<typeof agentCallSend> = {
     if (!unattended.ok) return unattended;
     const router = routerFor(tx);
     if (!router.ok) return router;
-    let body = input.body;
-    let refs = input.refs;
-    if (input.attachments !== undefined && input.attachments.length > 0) {
-      const mapped = mapTransferAttachments(
-        input.attachments,
-        dataRootFromSql(tx.sql),
-      );
-      if (!mapped.ok) return mapped;
-      const seenFiles = new Set(
-        refs.filter((ref) => ref.kind === "file").map((ref) => ref.path),
-      );
-      refs = [
-        ...refs,
-        ...mapped.value
-          .filter(({ path }) => !seenFiles.has(path))
-          .map(({ path }) => ({ kind: "file" as const, path })),
-      ];
-      body = appendAttachmentBlock(body, mapped.value);
-    }
     const routed = router.value.route(tx, {
       from: { kind: "agent", session: session.value },
-      to: input.to,
-      reply: input.reply,
-      body,
-      refs,
+      to: { session: input.session },
+      reply: "none",
+      body: input.body,
+      refs: [],
       reply_to: null,
       dedup: input.dedup,
       kind: "call",
@@ -408,17 +383,17 @@ const sendCallCommand: CommandDefinition<typeof agentCallSend> = {
       return err({ code: "internal", message: "an agent call has an ID" });
     }
     return ok({
-      call: routed.value.call,
+      call: calId(routed.value.call),
       state: routed.value.state,
       fail_reason: routed.value.fail_reason,
     });
   },
 };
 
-// 새 session을 보낸 session의 자식으로 열고 첫 입력(call)을 보낸다. 받는 곳 풀기, workspace 정책, 명함 검사는 call.send와 같다.
+// 새 session을 보낸 session의 자식으로 열고 첫 입력(call)을 보낸다. 받는 곳 풀기와 명함 검사는 message와 같다.
 // 열지 못하면 call 행도 session도 남기지 않고 오류다. 자식 탭은 commit 뒤 main thread가 연다(탭 표는 core 메모리).
-const teamSpawnCommand: CommandDefinition<typeof teamSpawn> = {
-  route: teamSpawn,
+const spawnCommand: CommandDefinition<typeof a2aSpawn> = {
+  route: a2aSpawn,
   handle(tx, ctx, input) {
     const parent = agentSession(ctx);
     if (!parent.ok) return parent;
@@ -440,7 +415,7 @@ const teamSpawnCommand: CommandDefinition<typeof teamSpawn> = {
           ? {}
           : { workspace: input.workspace }),
       },
-      reply: input.reply,
+      reply: "result",
       body: input.body,
       refs: [],
       reply_to: null,
@@ -522,8 +497,8 @@ const askWithdrawCommand: CommandDefinition<typeof callsAskWithdraw> = {
   },
 };
 
-const replyCallCommand: CommandDefinition<typeof callReply> = {
-  route: callReply,
+const askAnswerCommand: CommandDefinition<typeof a2aAskAnswer> = {
+  route: a2aAskAnswer,
   handle(tx, ctx, input) {
     const session = agentSession(ctx);
     if (!session.ok) return session;
@@ -534,7 +509,7 @@ const replyCallCommand: CommandDefinition<typeof callReply> = {
     return router.value.reply(
       tx,
       { session: session.value },
-      { ...input, unattended: unattended.value },
+      { ...input, refs: [], unattended: unattended.value },
     );
   },
 };
@@ -567,14 +542,13 @@ const autoReplyCallCommand: CommandDefinition<typeof callsAutoReply> = {
 const cancelCallCommand: CommandDefinition<typeof callCancel> = {
   route: callCancel,
   handle(tx, ctx, input) {
-    const kind = parseActor(ctx.actor)?.kind;
-    let by: CallFrom;
-    if (kind === "user") by = { kind: "human" };
-    else {
-      const session = agentSession(ctx);
-      if (!session.ok) return session;
-      by = { kind: "agent", session: session.value };
+    if (parseActor(ctx.actor)?.kind !== "user") {
+      return err({
+        code: "forbidden",
+        message: "only a person cancels a call",
+      });
     }
+    const by: CallFrom = { kind: "human" };
     const router = routerFor(tx);
     if (!router.ok) return router;
     const cancelled = router.value.cancel(tx, by, input);
@@ -669,7 +643,8 @@ const mailSendCommand: CommandDefinition<typeof callsMailSend> = {
       dedup: input.dedup,
       peer: input.peer,
       address: input.address,
-      reply: input.reply,
+      // 자리로 가는 spawn은 결과가 돌아온다. 보낸 session이 자리의 부모라서다.
+      reply: "result",
       body: input.body,
       unattended:
         input.turn !== null && environment.value.unattendedTurn(tx, input.turn),
@@ -764,11 +739,11 @@ const mailSweepCommand: CommandDefinition<typeof callsMailSweep> = {
 };
 
 export const ROUTER_COMMANDS = [
-  sendCallCommand,
-  teamSpawnCommand,
+  messageCommand,
+  spawnCommand,
   askOpenCommand,
   askWithdrawCommand,
-  replyCallCommand,
+  askAnswerCommand,
   autoReplyCallCommand,
   cancelCallCommand,
   recoverCallsCommand,

@@ -1,21 +1,20 @@
 // 세 질문
-// - contract: boundary `router`(result call의 답), `agent-sessions`(custom runtime session). custom이 `call.reply`를 부르지
-//   않아도 turn이 끝나면 마지막 응답 글이 보낸 session의 답으로 한 번 간다(`architecture/agent-call.md`).
-// - 현실적 회귀: custom-reply wiring의 machine scope나 route가 어긋나 `reply_failed` 로그만 남기고 call이 영영 accepted로
-//   남는 것, custom의 system에 제품 규칙이나 workspace 지침이 새는 것(workspace 정보는 실린다), 고르지 않은 내장 tool이 실리는 것.
-// - 왜 지금 test로 못 잡나: custom-reply_test는 가짜 port만 본다. 진짜 core의 scope·route·Router 왕복은 process를 건너야 한다.
+// - contract: boundary `router`(받은 일의 결과가 부모에게 저절로 돌아간다), `agent-sessions`(custom runtime session). custom이 답 명령이 없어도(custom의
+//   `lophn` tool에는 답하는 명령이 없다) turn이 끝나면 마지막 응답 글이 부모의 입력으로 한 번 간다. 모든 runtime이 core의 turn-result wiring 하나로 같다.
+// - 현실적 회귀: turn-result wiring의 machine scope나 route가 어긋나 `reply_failed` 로그만 남기고 call이 영영 accepted로 남는 것, custom의 system에 제품
+//   규칙이나 workspace 지침이 새는 것(workspace 정보는 실린다), 고르지 않은 내장 tool이 실리는 것.
+// - 왜 지금 test로 못 잡나: turn-result_test는 가짜 port만 본다. 진짜 core의 scope·route·Router 왕복은 process를 건너야 한다. lophn runtime이 같은 길로
+//   결과를 돌려주는 것은 agent-call_test가 본다.
 //
 // 줄(lane): home은 `app create`를 부르는 lophn, custom은 system이 정의 본문으로 시작하는 요청이다.
-// lophn runtime이 자동 답을 받지 않는 것은 custom-reply_test(가짜 port)가 본다.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   agentCallRead,
   agentCreate,
-  workspaceSessionList,
   receivedMessageList,
+  workspaceSessionList,
 } from "../../packages/protocol/lophn-agent/mod.ts";
-import { bootCore, type Core, createRun } from "../support/core/mod.ts";
 import {
   connectFakeProvider,
   openLophnSession,
@@ -23,14 +22,15 @@ import {
   until,
   waitTurnEnd,
 } from "../support/core/human.ts";
+import { bootCore, type Core, createRun } from "../support/core/mod.ts";
+import { lophnCall, lophnCommands } from "../support/fake-server/lophn.ts";
 import {
   type FakeServer,
   type JournalEntry,
   type Lane,
-  startFakeServer,
   type Step,
+  startFakeServer,
 } from "../support/fake-server/mod.ts";
-import { lophnCall, lophnCommands } from "../support/fake-server/lophn.ts";
 import { systemText, toolNames } from "../support/fake-server/probe.ts";
 
 const CUSTOM_BODY = "CUSTOM-BODY only.";
@@ -49,17 +49,10 @@ const text = (value: string): Step => ({
   reply: { kind: "text", text: value },
 });
 
-const send = (to: unknown): Step => ({
+const spawn = (agent: string): Step => ({
   reply: {
     kind: "tool",
-    calls: [
-      lophnCall("c1", "call send", {
-        to,
-        reply: "result",
-        body: "q",
-        refs: [],
-      }),
-    ],
+    calls: [lophnCall("c1", "spawn", { agent, body: "q" })],
   },
 });
 
@@ -96,7 +89,7 @@ async function callOf(core: Core, receiver: string): Promise<string> {
   });
 }
 
-test("E2E result call을 받은 custom turn의 마지막 응답이 답으로 한 번 돌아간다", async () => {
+test("E2E spawn으로 열린 custom session의 마지막 응답이 부모의 결과로 한 번 돌아간다", async () => {
   const run = await createRun();
   const fake = await startFakeServer();
   let core: Core | undefined;
@@ -116,11 +109,8 @@ test("E2E result call을 받은 custom turn의 마지막 응답이 답으로 한
       },
     });
 
-    // custom이 글만 답하고 끝나면 그 글이 call의 답이 된다.
-    fake.script(
-      [send({ agent: "echo-custom" }), text("sent"), text("got it")],
-      HOME,
-    );
+    // custom이 글만 답하고 끝나면 그 글이 spawn한 부모의 결과가 된다.
+    fake.script([spawn("echo-custom"), text("sent"), text("got it")], HOME);
     fake.script([text("the answer is 42")], CUSTOM);
     const a = await openLophnSession(c);
     await say(c, a, "ask the custom agent");
@@ -129,7 +119,7 @@ test("E2E result call을 받은 custom turn의 마지막 응답이 답으로 한
     await waitTurnEnd(c, a, 1);
     assertNoMismatch(fake);
 
-    // ledger: call은 done이고 보낸 session은 그 call의 답을 하나만 받았다.
+    // ledger: call은 done이고 부모 session은 그 call의 결과를 하나만 받았다.
     const call = await callOf(c, b);
     assert.deepStrictEqual(
       (await c.call(agentCallRead, { call })).call.state,

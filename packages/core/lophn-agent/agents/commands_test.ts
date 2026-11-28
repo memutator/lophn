@@ -11,7 +11,6 @@ import {
   LOPHN_HOME_ID,
 } from "../../../protocol/lophn-agent/mod.ts";
 import type { RequestContext, Tx } from "../../../protocol/server/mod.ts";
-import { callPolicySetting } from "../../config/setting-declarations.ts";
 import { jobsSchemaSteps } from "../../jobs/schema.ts";
 import {
   AGENT_DELETED_CLEANUP_TOPIC,
@@ -620,7 +619,7 @@ test("agent.delete는 P12 범위(Home은 전체, workspace agent는 자기 범�
   }
 });
 
-test("agent-delete wiring은 agent의 job·MCP secret·callPolicy 규칙·session 디스크 흔적을 결정적으로 지운다", async () => {
+test("agent-delete wiring은 agent의 job·MCP secret·session 디스크 흔적을 결정적으로 지운다", async () => {
   const root = await mkdtemp(join(tmpdir(), "lophn-agent-delete-wiring-"));
   const db = new DatabaseSync(":memory:");
   try {
@@ -701,7 +700,7 @@ test("agent-delete wiring은 agent의 job·MCP secret·callPolicy 규칙·sessio
       ["job_00000000000000000000000003"],
     );
 
-    // Prepare tool-results folder, secrets, and callPolicy setting for after-commit wiring check.
+    // Prepare tool-results folder, and secrets for after-commit wiring check.
     const toolDir = join(root, "tool-results", SES_GONE);
     await mkdir(toolDir, { recursive: true });
     await writeFile(join(toolDir, "out.txt"), "data");
@@ -712,16 +711,6 @@ test("agent-delete wiring은 agent의 job·MCP secret·callPolicy 규칙·sessio
       `mcp.${KEPT}.github.token`,
       "mcp.global.docs.token",
     ]);
-    let policy = {
-      private: [],
-      workspaces: [],
-      agents: [
-        { from: GONE, to: KEPT, allow: false },
-        { from: KEPT, to: GONE, allow: true },
-        { from: KEPT, to: LOPHN_HOME_ID, allow: true },
-      ],
-    };
-
     const built = await agentDeleteWiring().build!({
       telemetry: { logger: { error: () => {} } },
       root: { path: root },
@@ -738,20 +727,6 @@ test("agent-delete wiring은 agent의 job·MCP secret·callPolicy 규칙·sessio
           secrets.delete(name);
           return ok({ name, configured: false });
         },
-      },
-      settings: {
-        get: (s: { key: string }) =>
-          s.key === callPolicySetting.key ? policy : undefined,
-      },
-      settingsUpdate: (
-        changes: { key: string; action: string; value: unknown }[],
-      ) => {
-        for (const change of changes) {
-          if (change.key === callPolicySetting.key) {
-            policy = change.value as typeof policy;
-          }
-        }
-        return ok({ rejected: [] });
       },
     } as unknown as WiringContext);
     assert.ok(built.ok);
@@ -778,9 +753,6 @@ test("agent-delete wiring은 agent의 job·MCP secret·callPolicy 규칙·sessio
     assert.deepEqual([...secrets].sort(), [
       `mcp.${KEPT}.github.token`,
       "mcp.global.docs.token",
-    ]);
-    assert.deepEqual(policy.agents, [
-      { from: KEPT, to: LOPHN_HOME_ID, allow: true },
     ]);
   } finally {
     db.close();

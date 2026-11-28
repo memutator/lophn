@@ -1,0 +1,113 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { ok } from "../../../../base/mod.ts";
+import { createTurnResult, type TurnResultPorts } from "./turn-result.ts";
+
+// 부모에게 결과가 정확히 한 번 돌아오는지가 깨지면 곤란하다. call 상태는 router가 가진 규칙(닫힌 call은 다시 보내지 않는다)을 대역으로 흉내 낸다.
+const SESSION = "ses_1";
+
+function setup(options: {
+  taken: { call: string; ask?: boolean }[];
+  input?: string | null;
+  waiting?: number;
+  explicit?: boolean;
+  answer?: string | null;
+}) {
+  const sent: { call: string; text: string }[] = [];
+  let open = options.taken.map((one) => ({
+    call: one.call,
+    ask: one.ask === true,
+  }));
+  let waiting = options.waiting ?? 0;
+  const ports: TurnResultPorts = {
+    turn: () =>
+      Promise.resolve(
+        ok({ session: SESSION, input_message: "msg_1", unattended: false }),
+      ),
+    inputCallOf: () => Promise.resolve(ok(options.input ?? null)),
+    taken: () => Promise.resolve(ok(open)),
+    waiting: () => Promise.resolve(ok(waiting)),
+    explicitAnswer: () => Promise.resolve(ok(options.explicit === true)),
+    answer: () =>
+      Promise.resolve(
+        ok(options.answer === undefined ? "the answer" : options.answer),
+      ),
+    reply: (input) => {
+      sent.push({ call: input.call, text: input.text });
+      open = open.filter((one) => one.call !== input.call);
+      return Promise.resolve(ok(undefined));
+    },
+  };
+  const turnEnded = createTurnResult(ports);
+  const end = (kind = "completed") =>
+    turnEnded({ turn: "trn_1", outcome: { kind } });
+  return {
+    sent,
+    end,
+    children(count: number) {
+      waiting = count;
+    },
+  };
+}
+
+test("the last message of a turn that took a parent's work goes back once, whichever runtime", async () => {
+  const { sent, end } = setup({ taken: [{ call: "cal_1" }], input: "cal_1" });
+  await end();
+  await end();
+  assert.deepStrictEqual(sent, [{ call: "cal_1", text: "the answer" }]);
+});
+
+test("a turn that stopped, failed or ended empty returns nothing", async () => {
+  for (const options of [
+    { kind: "stopped", answer: "x" },
+    { kind: "failed", answer: "x" },
+    { kind: "completed", answer: null },
+  ]) {
+    const { sent, end } = setup({
+      taken: [{ call: "cal_1" }],
+      input: "cal_1",
+      answer: options.answer,
+    });
+    await end(options.kind);
+    assert.deepStrictEqual(sent, [], options.kind);
+  }
+});
+
+test("while the session waits on its own children the result is held and goes at the first later turn end with none open", async () => {
+  const world = setup({
+    taken: [{ call: "cal_1" }],
+    input: "cal_1",
+    waiting: 2,
+  });
+  await world.end();
+  assert.deepStrictEqual(world.sent, []);
+  // 자식 하나의 결과가 돌아와 그 turn이 끝났다. 아직 하나가 남았다.
+  world.children(1);
+  await world.end();
+  assert.deepStrictEqual(world.sent, []);
+  world.children(0);
+  await world.end();
+  assert.deepStrictEqual(world.sent, [{ call: "cal_1", text: "the answer" }]);
+});
+
+test("nothing goes back when the session took no work from a parent, as with a message from a sibling or a result input", async () => {
+  const { sent, end } = setup({ taken: [], input: "cal_9" });
+  await end();
+  assert.deepStrictEqual(sent, []);
+});
+
+test("an ask to a lophn parent is answered with `ask answer` only; other runtimes answer it with the last message", async () => {
+  const lophn = setup({
+    taken: [{ call: "cal_ask", ask: true }],
+    input: "cal_ask",
+    explicit: true,
+  });
+  await lophn.end();
+  assert.deepStrictEqual(lophn.sent, []);
+  const other = setup({
+    taken: [{ call: "cal_ask", ask: true }],
+    input: "cal_ask",
+  });
+  await other.end();
+  assert.deepStrictEqual(other.sent, [{ call: "cal_ask", text: "the answer" }]);
+});

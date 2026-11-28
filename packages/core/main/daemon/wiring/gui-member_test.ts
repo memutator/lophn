@@ -30,7 +30,7 @@ import {
   createGuiMembers,
   type HarnessMembers,
 } from "../../../terminal-agents/member.ts";
-import { createCustomReply } from "./custom-reply.ts";
+import { createTurnResult } from "./turn-result.ts";
 
 type Frame = Record<string, unknown>;
 type Entry = { kind: string; data: Frame };
@@ -60,6 +60,7 @@ function router() {
       open: true,
       spawned_by: null,
       opened_by_machine: null,
+      virtual_parent: null,
       runs_on: null,
     },
     [MEMBER]: {
@@ -68,8 +69,10 @@ function router() {
       agent: lophn,
       accepting: true,
       open: true,
-      spawned_by: null,
+      // 팀원은 lead의 자식이다(결과가 돌아온다).
+      spawned_by: LEAD as TargetSession["spawned_by"],
       opened_by_machine: null,
+      virtual_parent: null,
       runs_on: null,
     },
   };
@@ -108,6 +111,7 @@ function router() {
       find: (session) => sessions[session] ?? null,
       resolveAddress: () => ok(lophn),
       archive: () => ok(false),
+      listAround: () => [],
       membersOn: () => [],
       membersFrom: () => [],
       membersUnder: () => [],
@@ -235,20 +239,28 @@ test("a call to a GUI tab member becomes one turn of that tab and its last agent
 
   // ledger 쪽(harness wiring)을 대신하는 메모리. turn 끝은 자동 답 판정으로 간다.
   const turns = new Map<string, { input: RoutedInput; text: string | null }>();
-  const autoReply = createCustomReply({
+  const autoReply = createTurnResult({
     turn: async (turn) =>
       ok({ session: MEMBER, input_message: turn, unattended: false }),
-    resultCallOf: async (turn) => {
+    inputCallOf: async (turn) => {
       const input = turns.get(turn)!.input;
       return ok(
         input.kind === "call" && input.reply === "result" ? input.call : null,
       );
     },
-    callOpen: async (call, session) => {
-      const row = rows.get(call);
-      return ok(row?.state === "accepted" && row.receiver_session === session);
-    },
-    isCustom: async () => ok(true),
+    taken: async (session) =>
+      ok(
+        [...rows.values()]
+          .filter(
+            (row) =>
+              row.state === "accepted" &&
+              row.receiver_session === session &&
+              row.reply === "result",
+          )
+          .map((row) => ({ call: row.call, ask: row.ask !== null })),
+      ),
+    waiting: async () => ok(0),
+    explicitAnswer: async () => ok(false),
     answer: async (_session, turn) => ok(turns.get(turn)!.text),
     reply: async (input) => {
       const replied = r.reply(
@@ -270,7 +282,7 @@ test("a call to a GUI tab member becomes one turn of that tab and its last agent
     next: async () => {
       const head = memberQueue[0];
       if (head === undefined) return null;
-      const prompt = inputParts(head, "antigravity")
+      const prompt = inputParts(head)
         .flatMap((p) => (p.kind === "text" ? [p.text] : []))
         .join("\n");
       return {

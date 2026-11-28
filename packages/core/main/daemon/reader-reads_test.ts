@@ -6,9 +6,9 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import type { ReadSnapshot } from "../../../protocol/server/mod.ts";
 import { appsSchemaSteps } from "../../apps/registration/schema.ts";
-import { conversationTestSteps } from "../../lophn-agent/session/test-steps.ts";
 import { modelSchemaSteps } from "../../lophn-agent/models/schema.ts";
 import { turnSchemaSteps } from "../../lophn-agent/run-loop/schema.ts";
+import { conversationTestSteps } from "../../lophn-agent/session/test-steps.ts";
 import {
   PROJECTS_FORMER_IDENTITY_STEPS,
   PROJECTS_IDENTITY_STEPS,
@@ -31,9 +31,9 @@ const CHILD = ses(2);
 const SIBLING = ses(3);
 const OUTSIDER = ses(4);
 
-// reader Worker가 조립하는 그대로 read를 만든다(core가 고르는 module, Worker의 조립). project의 팀원이 team read와
-// session 목록에서 부모와 형제를 잃었던 것은 reader에 workspace 환경이 없어 project session이 모두 닫힌 것으로 읽혔기 때문이다.
-test("reader에서 project의 팀원은 team read와 session 목록에서 부모와 형제를 handle로 본다", async (t) => {
+// reader Worker가 조립하는 그대로 read를 만든다(core가 고르는 module, Worker의 조립). project의 팀원이 session list에서
+// 부모와 형제를 잃었던 것은 reader에 workspace 환경이 없어 project session이 모두 닫힌 것으로 읽혔기 때문이다.
+test("reader에서 project의 팀원은 session list에서 부모와 형제를 handle로 본다", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "lophn-reader-reads-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const db = new DatabaseSync(join(root, "lophn.db"));
@@ -91,26 +91,19 @@ test("reader에서 project의 팀원은 team read와 session 목록에서 부모
     return result.value as Record<string, unknown>;
   };
 
-  const team = run("team.read") as {
-    parent: { session: string; agent: string } | null;
-    siblings: { session: string; agent: string }[];
+  const listed = run("a2a.session_list") as {
+    sessions: { session: string; agent: string; relation: string }[];
   };
-  assert.equal(team.parent?.session, PARENT);
+  // 부모와 형제가 보이고 다른 root(사람이 연 다른 session)는 형제가 아니라 보이지 않는다.
   assert.deepEqual(
-    team.siblings.map((one) => one.session),
-    [SIBLING],
-  );
-  assert.equal(team.parent?.agent, "lophn");
-
-  const listed = run("calls.sendable") as {
-    sessions: { session: string; handle: string }[];
-  };
-  assert.deepEqual(
-    listed.sessions.map((one) => one.session),
-    [PARENT, SIBLING],
+    listed.sessions.map((one) => [one.session, one.relation]),
+    [
+      [PARENT, "parent"],
+      [SIBLING, "sibling"],
+    ],
   );
   assert.deepEqual(
-    listed.sessions.map((one) => one.handle),
+    listed.sessions.map((one) => one.agent),
     ["lophn", "lophn"],
   );
 });

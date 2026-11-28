@@ -239,7 +239,7 @@ export function createTurnRequests(deps: TurnRequestsDeps) {
       return ok({ outcome });
     },
 
-    // 부모의 답(call reply)이나 부모의 끝남. once와 reject만 낸다. 이미 풀렸으면 아무것도 하지 않는다.
+    // 부모의 답(`ask answer`)이나 부모의 끝남. once와 reject만 낸다. 이미 풀렸으면 아무것도 하지 않는다.
     answerFromParent(
       id: string,
       decision: "allow" | "reject",

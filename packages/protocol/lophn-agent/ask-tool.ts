@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { defineMemory } from "../base/route.ts";
 import { idSchema } from "../base/ids.ts";
+import { defineMemory } from "../base/route.ts";
 
 // 사람에게 묻는 tool `ask`의 입력과 결과. 질문 내용은 event에 싣지 않고 아래 read route가 준다.
 // 자유 답("Other")은 화면이 늘 붙이므로 schema에 없다. 기한도 Skip도 없다.
@@ -53,7 +53,7 @@ const answers = z.array(askAnswerSchema).max(ASK_QUESTION_MAX);
 
 // submitted: 사람이 답을 냈다. cancelled: 꺼졌다 켜지거나 turn이 끊겼다.
 // human_message: 기다리는 중 사람이 보낸 메시지가 답을 대신한다(답인지는 LLM이 읽는다).
-// parent_reply: 팀 자식의 질문에 부모가 call reply로 답했다(답인지는 LLM이 읽는다).
+// parent_reply: 팀 자식의 질문에 부모가 `ask answer`로 답했다(답인지는 LLM이 읽는다).
 // unattended: 사람이 없는 turn이라 묻지 않았다.
 const askResultSchema = z.discriminatedUnion("outcome", [
   z.object({ outcome: z.literal("submitted"), answers }),

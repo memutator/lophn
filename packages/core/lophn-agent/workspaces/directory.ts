@@ -8,8 +8,13 @@ import {
 } from "../../../protocol/lophn-agent/mod.ts";
 import { DEFAULT_TEAM_LIMITS } from "../../../protocol/lophn-agent/team.ts";
 import type { Sql, Tx } from "../../../protocol/server/mod.ts";
+import { workflowOriginSchema } from "../../../protocol/workflows/values.ts";
 import { teamLimitsAt } from "../../config/setting-declarations.ts";
-import type { SessionDirectory, TargetSession } from "../../router/ports.ts";
+import type {
+  SessionDirectory,
+  TargetSession,
+  VirtualParent,
+} from "../../router/ports.ts";
 import { dataRootOf } from "../agents/mod.ts";
 import {
   type AgentSessionRow,
@@ -59,6 +64,37 @@ export function createSessionDirectory(
     );
   }
 
+  // root의 보이지 않는 부모. workflow engine이 연 root는 그 instance, 앱·job·다른 컴퓨터의 mail이 연 root는 없고, 그 밖의 root는 사람이 열었다.
+  function virtualParentOf(row: AgentSessionRow): VirtualParent | null {
+    if (row.spawned_by !== null) return null;
+    if (row.workflow_origin !== null) {
+      try {
+        const origin = workflowOriginSchema.safeParse(
+          JSON.parse(row.workflow_origin),
+        );
+        if (origin.success) {
+          return { kind: "workflow", instance: origin.data.instance };
+        }
+      } catch {
+        // 손상된 값은 workflow가 연 것으로 보지 않는다.
+      }
+    }
+    if (row.opened_by_app !== null || row.opened_by_machine !== null) {
+      return null;
+    }
+    try {
+      const job = deps
+        .sql()
+        .get("select 1 as found from job_runs where session = ? limit 1", [
+          row.id,
+        ]);
+      if (job !== undefined) return null;
+    } catch {
+      // job 표가 없는 ledger(부분 schema)는 job이 연 session이 없다.
+    }
+    return { kind: "person" };
+  }
+
   function targetOf(row: AgentSessionRow): TargetSession {
     return {
       session: row.id as Id<"ses">,
@@ -70,8 +106,26 @@ export function createSessionDirectory(
         acceptsInput(row, workspaceArchived(workspaceOf(row))),
       open: row.lifecycle === "open",
       spawned_by: row.spawned_by as Id<"ses"> | null,
+      virtual_parent: virtualParentOf(row),
       opened_by_machine: row.opened_by_machine as Id<"mch"> | null,
       runs_on: row.runs_on as Id<"mch"> | null,
+    };
+  }
+
+  function describedOf(raw: Parameters<typeof sessionRowOf>[0]) {
+    const row = sessionRowOf(raw);
+    const active = raw["last_active_at"];
+    const described = deps.names.describe(row.agent);
+    return {
+      ...targetOf(row),
+      ...described,
+      description:
+        deps.agents.cardOf(described.handle, workspaceOf(row))?.description ??
+        null,
+      runtime: deps.agents.agent(row.agent)?.runtime ?? "lophn",
+      title: row.title,
+      last_active_at:
+        active === null || active === undefined ? null : String(active),
     };
   }
 
@@ -197,7 +251,7 @@ export function createSessionDirectory(
         effectiveOpen === "tab" &&
         agent.workspace?.kind === "project" &&
         isHarnessRuntime(agentInfo?.runtime);
-      // team spawn에서 명시적 worktreeId가 없으면 같은 project일 때 부모 session의 worktree를 물려받는다.
+      // spawn에서 명시적 worktreeId가 없으면 같은 project일 때 부모 session의 worktree를 물려받는다.
       const inheritedWorktreeId =
         options?.worktreeId !== undefined
           ? options.worktreeId
@@ -265,8 +319,32 @@ export function createSessionDirectory(
         : {
             name: card.name,
             input: card.modality.input,
-            replies: card.replies,
           };
+    },
+    listAround(session) {
+      const me = loadSession({ sql: deps.sql() }, session);
+      if (me === undefined) return [];
+      // 부모, 자식, 같은 부모의 형제는 보관된 것도 싣는다(죽은 session으로 보인다). 부모가 같은 root는 열린 것만 싣는다.
+      const rows = deps.sql().all(
+        `select ${SESSION_COLUMNS},
+           (select max(coalesce(t.finished_at, t.started_at)) from turns t
+            where t.session = sessions.id) as last_active_at
+         from sessions
+         where id != ? and (
+           id is ? or spawned_by = ?
+           or (? is not null and spawned_by = ?)
+           or (? is null and spawned_by is null and lifecycle = 'open'))
+         order by created_seq`,
+        [
+          session,
+          me.spawned_by,
+          session,
+          me.spawned_by,
+          me.spawned_by,
+          me.spawned_by,
+        ],
+      );
+      return rows.map((raw) => describedOf(raw));
     },
     listOpen() {
       // 마지막 활동은 session 목록 read와 같은 기준이다(마지막 turn이 끝난, 없으면 시작한 시각).
@@ -277,22 +355,7 @@ export function createSessionDirectory(
          from sessions where lifecycle = 'open' order by created_seq`,
         [],
       );
-      return rows.map((raw) => {
-        const row = sessionRowOf(raw);
-        const active = raw["last_active_at"];
-        const described = deps.names.describe(row.agent);
-        return {
-          ...targetOf(row),
-          ...described,
-          description:
-            deps.agents.cardOf(described.handle, workspaceOf(row))
-              ?.description ?? null,
-          runtime: deps.agents.agent(row.agent)?.runtime ?? "lophn",
-          title: row.title,
-          last_active_at:
-            active === null || active === undefined ? null : String(active),
-        };
-      });
+      return rows.map((raw) => describedOf(raw));
     },
   };
 }

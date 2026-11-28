@@ -1,16 +1,14 @@
 import { z } from "zod";
 import { canonicalize } from "../../base/mod.ts";
-import { defineCommand, defineRead } from "../base/route.ts";
-import { type Id, idSchema } from "../base/ids.ts";
-import { atSchema } from "../base/values.ts";
 import { annotationIdSchema } from "../apps/annotation.ts";
 import { withReadCommon } from "../base/envelope.ts";
+import { type Id, idSchema } from "../base/ids.ts";
+import { defineCommand, defineRead } from "../base/route.ts";
+import { atSchema } from "../base/values.ts";
 import { contentBlocksSchema } from "./content-block.ts";
 import {
   agentAddressSchema,
   agentAtWorkspaceOutputSchema,
-  agentIdSchema,
-  workspaceOutputSchema,
 } from "./workspaces.ts";
 
 // call은 agent·사람·program이 다른 session에 일을 맡기거나 답하는 봉투다.
@@ -19,9 +17,13 @@ function obj<S extends z.ZodRawShape>(strict: boolean, shape: S) {
   return strict ? z.strictObject(shape) : z.object(shape);
 }
 
-export const CALL_REPLIES = ["none", "result", "conversation"] as const;
+// 받는 session이 이 call의 결과를 돌려줘야 하는가. agent가 보낸 call은 Router가 받는 session과의 관계로 정한다(보낸 쪽이 받는 쪽의 부모면
+// result). 앱, workflow, program이 보낸 call만 스스로 고른다.
+export const CALL_REPLIES = ["none", "result"] as const;
 export const callReplySchema = z.enum(CALL_REPLIES);
 export type CallReply = z.infer<typeof callReplySchema>;
+// 앱이 읽는 모양(SDK `@lophn/agent`의 type)이 아직 conversation을 담는다. 값은 none과 result만 나간다. SDK type을 좁히면 이 칸도 `callReplySchema`가 된다.
+export const callReplyWireSchema = z.enum([...CALL_REPLIES, "conversation"]);
 
 function fromSchemas(strict: boolean) {
   return z.discriminatedUnion("kind", [
@@ -156,24 +158,7 @@ const readErrors = [
   "unavailable",
 ] as const;
 
-// 닫힌 call에 늦게 온 답은 오류가 아니라 closed: true로 돌려준다.
-export const callReply = defineCommand({
-  resource: "calls",
-  method: "reply",
-  name: "ReplyCall",
-  changes: [],
-  input: z.strictObject({
-    call: idSchema("cal"),
-    body: contentBlocksSchema,
-    refs: z.array(callRefSchema).default([]),
-    decision: callDecisionSchema.optional(),
-  }),
-  output: z.object({ delivered: z.boolean(), closed: z.boolean() }),
-  actors: ["agent"],
-  errors: [...commandErrors],
-});
-
-// agent는 자기가 보낸 것만, 사람은 모두 취소한다. 판정은 core handler가 한다.
+// 사람이 화면에서 call을 취소한다. agent는 취소하지 않는다(보낸 일을 거두려면 자식을 끝내는 `session end`다).
 export const callCancel = defineCommand({
   resource: "calls",
   method: "cancel",
@@ -184,7 +169,7 @@ export const callCancel = defineCommand({
     reason: z.string().min(1).optional(),
   }),
   output: z.object({ call: idSchema("cal"), state: callStateSchema }),
-  actors: ["agent", "user"],
+  actors: ["user"],
   errors: [...commandErrors],
 });
 
@@ -229,6 +214,7 @@ export const remoteAddressSchema = z.union([
     agent: z.string().min(1).max(64),
     workspace: remoteWorkspaceSchema,
   }),
+  // workflow step만 쓴다(같은 session 이어 가기, 닫혔으면 새 session). agent의 말에는 없다.
   z.strictObject({
     agent: z.string().min(1).max(64),
     workspace: remoteWorkspaceSchema,
@@ -302,7 +288,7 @@ export const agentCallRowSchema = z
     to: callTargetSchema,
     // 배달이 실패하면 null이다.
     receiver_session: idSchema("ses").nullable(),
-    reply: callReplySchema,
+    reply: callReplyWireSchema,
     state: callStateSchema,
     fail_reason: callFailReasonSchema.nullable(),
     dedup: z.string().min(1).nullable(),
@@ -323,71 +309,22 @@ export const agentCallRowSchema = z
   });
 export type AgentCallRow = z.infer<typeof agentCallRowSchema>;
 
-export const agentCallSend = defineCommand({
-  resource: "calls",
-  method: "send",
-  name: "SendCall",
-  changes: [],
-  input: z.strictObject({
-    to: callAddressInputSchema,
-    reply: callReplySchema,
-    body: contentBlocksSchema,
-    refs: z.array(callRefSchema),
-    attachments: z.array(transferAttachmentSchema).max(32).optional(),
-    dedup: z.string().min(1),
-  }),
-  output: z.object({
-    call: idSchema("cal"),
-    state: callStateSchema,
-    fail_reason: callFailReasonSchema.nullable(),
-  }),
-  compare: z.strictObject({}),
-  actors: ["agent"],
-  errors: [...commandErrors],
+// 보낸 call의 결과다. spawn과 message가 함께 쓴다.
+export const callSentSchema = z.object({
+  call: idSchema("cal"),
+  state: callStateSchema,
+  fail_reason: callFailReasonSchema.nullable(),
 });
 
-export const agentCallSendable = defineRead({
-  resource: "calls",
-  method: "sendable",
-  name: "ListSendableSessions",
-  input: z.strictObject({}),
-  output: withReadCommon(
-    z.object({
-      sessions: z.array(
-        z.object({
-          session: idSchema("ses"),
-          // agent의 주소(handle)와 보이는 이름이다. 새 session을 열 때는 handle을 쓴다.
-          handle: z.string(),
-          name: z.string(),
-          title: z.string().nullable(),
-          workspace: workspaceOutputSchema.nullable(),
-          // waiting은 사람의 동의나 질문 답을 기다리는 turn이다.
-          state: z.enum(SENDABLE_SESSION_STATES),
-          // 마지막 turn이 끝난(없으면 시작한) 시각. turn이 없으면 null이다.
-          last_active_at: z.string().nullable(),
-        }),
-      ),
-    }),
-  ),
-  actors: ["agent"],
-  errors: [...readErrors],
-});
-
-// 상태 구독은 없다. 누를 때 읽는다.
+// 상태 구독은 없다. 누를 때 읽는다. 사람의 화면(call card)과 core 안 machine이 읽는다.
 export const agentCallRead = defineRead({
   resource: "calls",
   method: "read",
   name: "ReadCall",
   input: z.strictObject({ call: idSchema("cal") }),
   output: withReadCommon(z.object({ call: agentCallRowSchema })),
-  actors: ["user", "agent", "machine"],
+  actors: ["user", "machine"],
   errors: [...readErrors],
 });
 
-export const AGENT_CALL_ROUTES = [
-  agentCallSend,
-  callReply,
-  callCancel,
-  agentCallSendable,
-  agentCallRead,
-] as const;
+export const AGENT_CALL_ROUTES = [callCancel, agentCallRead] as const;

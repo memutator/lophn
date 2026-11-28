@@ -64,33 +64,15 @@ test("받은 turn의 입력과 뒤 turn의 history는 call, reaction, 실패 답
     fail_reason: null,
     step: null,
   } as Parameters<typeof receivedText>[0];
-  for (const reply of ["none", "result", "conversation"] as const) {
+  for (const reply of ["none", "result"] as const) {
     const history = receivedText({ ...envelope, reply }, body);
     assert.deepStrictEqual(history, inputText({ ...call, body, reply }));
     assert.ok(!history.includes("<lophn-steer>"));
   }
-  assert.ok(
-    receivedText({ ...envelope, reply: "result" }, body).includes(
-      "answer with `lophn call reply`",
-    ),
-  );
-  // custom의 result call은 마지막 응답이 답이라고 알리되 `lophn call reply`로 먼저 답했으면 그것이 답이다. 받은 turn과 이력 재생이 같은 bytes다.
-  const custom = partsText(
-    receivedParts({ ...envelope, reply: "result" }, textBlocks(body), "custom"),
-  );
-  assert.deepStrictEqual(
-    custom,
-    partsText(
-      inputParts(
-        { ...call, body: textBlocks(body), reply: "result" } as RoutedInput,
-        "custom",
-      ),
-    ),
-  );
-  assert.ok(custom.includes("your last message is the answer"));
-  assert.ok(
-    custom.includes("unless you already answered with `lophn call reply`"),
-  );
+  // result를 돌려주는 call은 모든 runtime에서 같은 글로 마지막 메시지가 저절로 돌아간다고 알린다. 받은 turn과 이력 재생이 같은 bytes다.
+  const result = receivedText({ ...envelope, reply: "result" }, body);
+  assert.ok(result.includes("returns to the sender automatically"));
+  assert.ok(!result.includes("lophn call reply"));
   const program = { kind: "program" } as const;
   const reaction = {
     ...call,

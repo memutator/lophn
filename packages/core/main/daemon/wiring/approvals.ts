@@ -286,7 +286,7 @@ function approvalText(subject: TurnRequest["subject"]): string {
                 : subject.kind === "app_tool"
                   ? `use the tool ${subject.tool}`
                   : "continue";
-  return `A team member needs approval to ${what}\n\nReply with \`lophn call reply <call> --allow\` or \`lophn call reply <call> --reject --body <reason>\`. ${ASK_HELP}`;
+  return `A team member needs approval to ${what}\n\nAnswer with \`lophn ask answer <call> --allow\` or \`lophn ask answer <call> --reject --body <reason>\`. Your final message of this turn is not the answer to this. ${ASK_HELP}`;
 }
 
 function questionText(questions: readonly AskQuestion[]): string {
@@ -296,7 +296,7 @@ function questionText(questions: readonly AskQuestion[]): string {
       (option) => `   - ${option.label}: ${option.description}`,
     ),
   ]);
-  return `A team member asks:\n${lines.join("\n")}\n\nReply with \`lophn call reply <call> --body <answer>\`. If you cannot answer, use \`ask\` yourself; it goes to your own parent or the person.`;
+  return `A team member asks:\n${lines.join("\n")}\n\nAnswer with \`lophn ask answer <call> --body <answer>\`. Your final message of this turn is not the answer to this. If you cannot answer, use \`ask\` yourself; it goes to your own parent or the person.`;
 }
 
 export const approvalsWiring: WiringFactory = () => {

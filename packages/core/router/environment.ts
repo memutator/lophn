@@ -1,11 +1,11 @@
 import { err, type Result } from "../../base/mod.ts";
-import { requestPrincipal } from "../storage/ledger/after-commit.ts";
 import type { Id } from "../../protocol/base/ids.ts";
-import type { TargetSession } from "./ports.ts";
-import type { Tx } from "../../protocol/server/mod.ts";
 import type { TurnEndedKind } from "../../protocol/lophn-agent/mail.ts";
-import { createRouter, type Router, type RouterDeps } from "./router.ts";
+import type { Tx } from "../../protocol/server/mod.ts";
+import { requestPrincipal } from "../storage/ledger/after-commit.ts";
 import type { RouteInput, RouteResult } from "./model.ts";
+import type { TargetSession } from "./ports.ts";
+import { createRouter, type Router, type RouterDeps } from "./router.ts";
 import type { SqlView } from "./store.ts";
 
 // Router가 쓰는 바깥 구현(session 목록, 입력 transport, Gate)은 wiring이 끼운다. command와 read는 tx나
@@ -27,7 +27,7 @@ export type RouterEnvironment = {
 type RouterDescribe = (
   view: SqlView,
   target: { session: string },
-) => { state: string };
+) => { state: string; last_answer: string | null };
 
 let installed: RouterEnvironment | undefined;
 

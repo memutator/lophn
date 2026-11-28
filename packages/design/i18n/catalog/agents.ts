@@ -137,7 +137,6 @@ export const agents = {
   "agents.label.modality-output": "Gives",
   "agents.label.reply-none": "none",
   "agents.label.reply-result": "result",
-  "agents.label.reply-conversation": "conversation",
   "agents.heading.card": "Card",
   "agents.heading.modality": "Input and output",
   "agents.notice.card-help":

@@ -1,4 +1,5 @@
 import { err, ok, type Result } from "../../../base/mod.ts";
+import type { App } from "../../../protocol/apps/apps.ts";
 import {
   appToolIndex,
   appTools,
@@ -9,34 +10,33 @@ import {
   appUsage,
   packagesList,
 } from "../../../protocol/apps/mod.ts";
-import type { App } from "../../../protocol/apps/apps.ts";
+import { a2aSessionList } from "../../../protocol/lophn-agent/a2a.ts";
 import {
   agentList,
   isLophn,
   workspaceKindOf,
 } from "../../../protocol/lophn-agent/mod.ts";
-import { teamRead } from "../../../protocol/lophn-agent/team.ts";
 import { projectApi, worktreesGet } from "../../../protocol/projects/mod.ts";
 import type { ResolvedAgent } from "../../lophn-agent/agents/mod.ts";
 import {
-  type WorkspaceAgent,
   type TurnPromptInput,
+  type WorkspaceAgent,
 } from "../../lophn-agent/prompt-assembly/mod.ts";
 import { type CoreCall, readOf } from "../../lophn-agent/run-loop/core-call.ts";
-import {
-  type FolderRead,
-  type WorkspaceAppItem,
-  type WorkspaceProjectItem,
-  type WorkspaceData,
-  workspaceInfo,
-  type WorkspaceProject,
-} from "./workspace-info.ts";
+import type { ArtifactEntry } from "./artifact-list.ts";
 import {
   type FolderScope,
   type WorkspaceWorktreeFact,
   workspaceScope,
 } from "./workspace-folders.ts";
-import type { ArtifactEntry } from "./artifact-list.ts";
+import {
+  type FolderRead,
+  type WorkspaceAppItem,
+  type WorkspaceData,
+  type WorkspaceProject,
+  type WorkspaceProjectItem,
+  workspaceInfo,
+} from "./workspace-info.ts";
 
 // workspace 폴더를 data root에서 찾고 만드는 file system 접근이다. 조립(runtime entry)이 꽂는다.
 export type WorkspaceFiles = {
@@ -348,14 +348,15 @@ async function readWorkspaceData(
   // custom은 agents처럼 팀도 보지 않는다. 읽지 못하면 팀 밖과 같다.
   const team: string[] = [];
   if (agent.runtime !== "custom") {
-    const read = await readOf(call, teamRead, {});
+    const read = await readOf(call, a2aSessionList, {});
     if (read.ok) {
-      const { parent, siblings, children } = read.value;
-      for (const member of [
-        ...(parent === null ? [] : [parent]),
-        ...siblings,
-        ...children,
-      ]) {
+      // root의 형제(사람이 연 session끼리)는 팀이 아니다. 열고 닫을 때마다 모든 root session의 prompt가 달라지지 않게 한다.
+      const spawned = read.value.sessions.some(
+        (one) => one.relation === "parent",
+      );
+      for (const member of read.value.sessions) {
+        if (member.state === "dead") continue;
+        if (member.relation === "sibling" && !spawned) continue;
         team.push(`${member.session} ${member.agent}`);
       }
     }

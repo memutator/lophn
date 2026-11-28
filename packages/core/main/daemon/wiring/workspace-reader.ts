@@ -22,10 +22,6 @@ import {
   jobTriggerSchema,
 } from "../../../../protocol/jobs/mod.ts";
 import {
-  type CallPolicy,
-  DEFAULT_CALL_POLICY,
-} from "../../../../protocol/lophn-agent/call-policy.ts";
-import {
   type AgentId,
   type AgentRuntime,
   codingBuiltinOf,
@@ -51,7 +47,6 @@ import { workspaceDataSkillsFolder } from "../../../agent-workspaces/workspace/d
 import type { AppDeclaration } from "../../../apps/declaration/mod.ts";
 import { loadApp, loadApps } from "../../../apps/registration/store.ts";
 import { loadActiveDeclaration } from "../../../apps/releases/store.ts";
-import { callPolicySetting } from "../../../config/setting-declarations.ts";
 import { parseAgentFile } from "../../../lophn-agent/agents/definition-file.ts";
 import {
   loadSession,
@@ -223,7 +218,6 @@ export type WorkspaceReaderDeps = {
   dataRoot: string;
   // 그 앱(id)의 skill을 받는 바깥 자리(`createSkillDeployments(ctx).receivers`). 없으면 받는 자리가 없는 것으로 본다.
   receivers?: Receivers;
-  callPolicy?: CallPolicy;
   secretNames?: () => Promise<readonly string[]> | readonly string[];
 };
 
@@ -1093,10 +1087,6 @@ export async function scanImpact(
         key.startsWith(`mcp.${target.agent}.`) ||
         key.startsWith(`mcp-oauth.${target.agent}.`),
     );
-    const policy = deps.callPolicy ?? DEFAULT_CALL_POLICY;
-    const policyRules = policy.agents.filter(
-      (rule) => rule.from === target.agent || rule.to === target.agent,
-    );
 
     immediate.push(`Agent definition and memory (@${handle})`);
     if (openSessions > 0) {
@@ -1112,11 +1102,6 @@ export async function scanImpact(
     if (mcpSecrets.length > 0) {
       immediate.push(
         `${mcpSecrets.length} MCP secret${mcpSecrets.length === 1 ? "" : "s"}`,
-      );
-    }
-    if (policyRules.length > 0) {
-      immediate.push(
-        `${policyRules.length} call policy rule${policyRules.length === 1 ? "" : "s"}`,
       );
     }
 
@@ -1748,13 +1733,10 @@ export const workspaceReaderWiring: WiringFactory = () => ({
               });
             }
             try {
-              const callPolicy =
-                ctx.settings.get(callPolicySetting) ?? DEFAULT_CALL_POLICY;
               return await scanImpact(
                 {
                   sql: opened.value.sql,
                   dataRoot: ctx.root.path,
-                  callPolicy,
                   receivers: receiversOf(ctx, (message) =>
                     ctx.telemetry.logger.warn({
                       component: "workspace-reader",

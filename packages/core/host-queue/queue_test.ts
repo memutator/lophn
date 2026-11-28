@@ -354,9 +354,9 @@ test("준 탭은 받은 session이 끝나면 준 session에게, 준 session도 �
   assert.equal(queue.browserTab(own, B).ok, true);
 });
 
-// `team end D`는 D와 G를 잎부터 한 tx에서 닫고 event는 commit 뒤에 온다. G의 event를 받을 때 D는 이미 끝나 있어, 바로 준 session만
+// `session end D`는 D와 G를 잎부터 한 tx에서 닫고 event는 commit 뒤에 온다. G의 event를 받을 때 D는 이미 끝나 있어, 바로 준 session만
 // 보면 P가 연 탭이 P를 건너 사람이나 끝난 D에게 간다.
-test("P가 D에게, D가 G에게 준 탭은 P가 team end D를 하면 P에게 돌아간다", () => {
+test("P가 D에게, D가 G에게 준 탭은 P가 session end D를 하면 P에게 돌아간다", () => {
   const { queue } = setup();
   const P = "ses_p" as Id<"ses">;
   const D = "ses_d" as Id<"ses">;

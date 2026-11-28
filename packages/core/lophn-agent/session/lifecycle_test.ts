@@ -30,7 +30,6 @@ function setup() {
   const policy: CallPolicy = {
     private: [{ kind: "project", id: PRIVATE } as never],
     workspaces: [],
-    agents: [],
   };
   const emitted: { name: string; info: SessionInfo; sees: boolean }[] = [];
   const interrupted: string[] = [];

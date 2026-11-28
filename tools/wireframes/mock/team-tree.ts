@@ -1,7 +1,7 @@
 // 팀(spawn tree)이 도는 project의 왼쪽 sidebar. coordinator 하나가 자식 둘을 열었고 그중 하나가 손자 하나를 열었다. agent가 연 탭의
 // 주인은 연 session이라 coordinator는 자식 둘의 대화 탭과 자기가 연 browser 탭(접힌 float)과 artifact 탭의 주인이다. 줄은 renderer의
 // 순수 함수(`layoutDesks`, `sidebarWorkspaces`)가 이 layout과 session에서 짓는다.
-// `teamAcrossSidebar`는 coordinator가 이 컴퓨터에 자식 하나를 두고 다른 컴퓨터 둘에 팀원 셋(`team spawn --on`)을 연 모습이다: 아직 닿지
+// `teamAcrossSidebar`는 coordinator가 이 컴퓨터에 자식 하나를 두고 다른 컴퓨터 둘에 팀원 셋(`spawn --on`)을 연 모습이다: 아직 닿지
 // 않은 것(pending), 그 컴퓨터의 Inbox에서 허락을 기다리는 것(held), 그 컴퓨터가 받아 도는 것(running).
 import type {
   MemberEntry,

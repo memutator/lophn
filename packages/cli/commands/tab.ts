@@ -4,7 +4,6 @@
 import { z } from "zod";
 import { err, ok } from "../../base/mod.ts";
 import { idSchema } from "../../protocol/base/ids.ts";
-import { artifactNameSchema } from "../../protocol/projects/values.ts";
 import {
   tabRelationSchema,
   tabsClose,
@@ -21,9 +20,10 @@ import {
   TUI_MIN_ROWS,
 } from "../../protocol/lophn-agent/terminal-use.ts";
 import {
-  type Workspace,
   WORKSPACE_KINDS,
+  type Workspace,
 } from "../../protocol/lophn-agent/workspaces.ts";
+import { artifactNameSchema } from "../../protocol/projects/values.ts";
 import { defineCommand } from "./types.ts";
 
 // `{"project":"<prj id>"}`나 `{"app":"<app id>"}`다. `--workspace`와 env `LOPHN_WORKSPACE`(project 터미널에 shell이 넣는다)의 꼴이다.
@@ -75,7 +75,7 @@ const open = defineCommand({
     "Without --as the shell picks a default per target: a --url page or --terminal is work, everything else is aside; use --as aside when you open a tab to show the person. " +
     "When the person must use your work tab (login, captcha, payment confirmation, password/2FA prompt), run tab show <tab> together with ask. " +
     "--coding <harness> --handoff <text> opens a terminal tab in this project (at home, in the person's home folder) and starts that coding agent's TUI (a harness id the person marked as a favorite in Settings > Coding agents and that is detected on this computer) with <text> as its first prompt (give both; at most 64 KiB; project and home workspaces only, apps get invalid_input; any other harness is invalid_input and the message lists the usable ids, or says none can be opened so the person should favorite or check one in Settings > Coding agents). " +
-    "Use it for work the person will pick up or debug together (a handoff). Write <text> like a note for an agent that knows nothing yet: the goal, what is known so far, the next steps. The text is saved to a file and only that file's path reaches the terminal. For one-off work that needs no person, run it in the background with `lophn team spawn <handle>` instead. " +
+    "Use it for work the person will pick up or debug together (a handoff). Write <text> like a note for an agent that knows nothing yet: the goal, what is known so far, the next steps. The text is saved to a file and only that file's path reaches the terminal. For one-off work that needs no person, run it in the background with `lophn spawn <handle>` instead. " +
     "Returns the tab ID with status accepted, and an opened tab never takes focus from what the person is looking at. " +
     "A --url page is created in a lophn window even when no window shows this workspace, and the call returns once the page exists (unavailable means no page was made and the message says what to do). If no lophn window is open, lophn opens one without taking focus; if the lophn app is not running, lophn starts it first (the wait is then up to 30 seconds, otherwise up to 10). That window stays open until the person closes it. The page stays alive while that window is open, at most 12 such pages per window; a page that is dropped or whose window closes takes its tab with it, so open it again. " +
     "On a Linux computer without a display, lophn starts a windowless browser that holds the pages instead; the same commands work, and the limit of 12 pages is for the whole computer, not per window. " +
@@ -269,7 +269,7 @@ const list = defineCommand({
   name: "tab.list",
   summary: "List your tabs and the tabs of the sessions you spawned",
   description:
-    "List the tabs you own: tabs you opened with tab open, plus the tabs of sessions you opened with team spawn and the sessions below them (not your parent's or siblings'). A person token sees only tabs a person token opened. " +
+    "List the tabs you own: tabs you opened with tab open, plus the tabs of sessions you opened with spawn and the sessions below them (not your parent's or siblings'). A person token sees only tabs a person token opened. " +
     "Each tab has its id, owner session (null for a person token), kind (session, terminal, browser, preview, artifact, phone), title, url (browser only: the last known address), path (artifact only: artifacts/<name>), loading (browser only, null before the page reports) and handed. " +
     "Tabs the person opened by hand are not listed until the person hands one to you; then it is yours to drive with browser or terminal commands, handed is true, and you cannot close it (tab close is forbidden): tell the person when you are done. " +
     "A browser or terminal tab a session above you gave you (tab give) is yours to drive too and you cannot close it; it goes back when your session ends. " +
@@ -309,7 +309,7 @@ const give = defineCommand({
   summary:
     "Give a browser or terminal tab you hold to a session under you, or take it back",
   description:
-    "Give a browser or terminal tab you hold (one you opened, one the person handed you, or one given to you) to a session you opened with team spawn or one below it: tab give <tab> --to <session>. " +
+    "Give a browser or terminal tab you hold (one you opened, one the person handed you, or one given to you) to a session you opened with spawn or one below it: tab give <tab> --to <session>. " +
     "The tab stays where it is on the person's screen with the same state and tab id; only who drives it changes. The session you give it to drives it with browser or terminal commands and cannot close it; tell it the tab id in your call. You cannot drive it until you take it back. " +
     "Take it back any time with tab give <tab> --back (you, or any session that gave it on the way down). When the session you gave it to ends, the tab comes back to you; if you have ended too, it goes back to the person. " +
     "The target must be an open lophn session under you on this computer; a coding agent chat tab cannot take a tab (conflict). " +

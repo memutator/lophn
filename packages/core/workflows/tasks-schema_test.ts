@@ -314,7 +314,7 @@ test("workflows.tasks step이 옛 run을 task로 옮기고 실제로 일한 agen
   try {
     const steps = registeredSteps();
     const at = steps.findIndex((s) => s.id === "workflows.tasks");
-    assert.equal(at, steps.length - 1);
+    assert.ok(at > 0);
     const ledger = join(root, "lophn.db");
     const deps = { clock: manualClock(0) };
     assert.ok((await applyMigrations(ledger, steps.slice(0, at), deps)).ok);

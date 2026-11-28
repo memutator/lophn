@@ -1,19 +1,19 @@
 // 세 질문
 // - contract: boundary `agent-sessions`(agent·workspace는 열 때 한 곳에서 검사한다, workspace를 보관해도 session은 안 끝난다, fork는 이력만 복사한다),
-//   `router`(보관된 workspace는 closed로 보인다).
+//   `router`(보관된 workspace의 session은 죽은 것으로 보여 agent의 message가 conflict다).
 // - 현실적 회귀: project 보관이 project workspace session을 끝내거나 보관 중에도 message가 접수되는 것, 꺼낸 뒤 session이 이어지지 않는 것,
-//   fork가 rewind로 숨긴 구간을 되살리는 것, call 길로 열 때만 workspace 검사가 빠지는 것.
+//   fork가 rewind로 숨긴 구간을 되살리는 것, agent의 message 길로 보낼 때만 workspace 검사가 빠지는 것.
 // - 왜 지금 test로 못 잡나: workspaces_test와 session unit은 한 module 안의 SQL만 본다. 보관(projects) → accepting(workspaces) →
 //   queue·Router(router) → 새 입력의 turn이 이어지는 것은 module과 process를 건너야 이어진다.
 //
-// archive-call·delete-call 행(contract: `agent-sessions`의 archive·지움은 한 tx, `router`의 받은 call은 session의 끝으로 닫힌다, `approvals`의
-// 끝난 session의 대기 request는 cancelled)
-// - 현실적 회귀: turn만 닫히고 받은 call이 accepted로 남아 보낸 lophn이 영영 기다리는 것, 대기 request가 남아 늦은 once가 명령을 돌리는 것,
-//   지움은 call을 닫지 않는 것.
+// archive-call·delete-call 행(contract: `agent-sessions`의 archive·지움은 한 tx, `router`의 받은 call은 session의 끝으로 닫히고 늦은 실패는 보낸 쪽에 한 번
+// 돌아간다, `approvals`의 끝난 session의 대기 request는 cancelled)
+// - 현실적 회귀: turn만 닫히고 받은 call이 accepted로 남아 부모 lophn이 영영 기다리는 것, 같은 실패가 입력으로 두 번 가는 것, 대기 request가 남아
+//   늦은 once가 명령을 돌리는 것, 지움은 call을 닫지 않는 것.
 // - 왜 지금 test로 못 잡나: lifecycle unit은 한 tx 안의 SQL만 본다. 도는 turn(child)과 허락 대기(core 메모리)와 보낸 session의 새 입력
 //   (Router → queue → 다음 turn)이 같이 맞아야 보인다.
 // - 이 두 행은 fake 대답이 4개다(README 정한 것 11의 상한 3을 넘는 예외). session 둘이 한 flow에서 각자 turn을 돌려야 call이 열리고
-//   닫힌다(보낸 home lophn 3, 받는 project workspace lophn 1). 두 session이 같은 시각에 model을 부르므로 workspace 종류 전용 명령
+//   닫힌다(spawn하는 home lophn 3, 받는 project workspace lophn 1). 두 session이 같은 시각에 model을 부르므로 workspace 종류 전용 명령
 //   (`lophn` tool 설명의 명령 목록)으로 줄을 가른다.
 //
 // project-tools-run 행
@@ -29,6 +29,8 @@
 import assert from "node:assert/strict";
 import { lstat, mkdir, readFile, writeFile } from "node:fs/promises";
 import { test } from "node:test";
+import { COMMANDS } from "../../packages/cli/commands/mod.ts";
+import { fieldsOf } from "../../packages/cli/parser.ts";
 import { assignmentGet } from "../../packages/protocol/approvals/mod.ts";
 import { turnRequestDecide } from "../../packages/protocol/approvals/turn-request.ts";
 import {
@@ -40,10 +42,6 @@ import {
   forkSession,
   lophnIdOf,
   messageBody,
-  type Workspace,
-  workspaceSessionList,
-  workspaceSessionOpen,
-  workspaceSessionRead,
   receivedMessageList,
   sendMessage,
   sessionRewind,
@@ -51,9 +49,11 @@ import {
   toolCallList,
   turnList,
   turnRead,
+  type Workspace,
+  workspaceSessionList,
+  workspaceSessionOpen,
+  workspaceSessionRead,
 } from "../../packages/protocol/lophn-agent/mod.ts";
-import { COMMANDS } from "../../packages/cli/commands/mod.ts";
-import { fieldsOf } from "../../packages/cli/parser.ts";
 import { projectApi } from "../../packages/protocol/projects/mod.ts";
 import {
   connectFakeProvider,
@@ -73,9 +73,9 @@ import {
   type Run,
 } from "../support/core/mod.ts";
 import { shellAsk } from "../support/core/shell-ask.ts";
+import { lophnCall, lophnCommands } from "../support/fake-server/lophn.ts";
 import type { FakeServer } from "../support/fake-server/mod.ts";
 import { startFakeServer } from "../support/fake-server/mod.ts";
-import { lophnCall, lophnCommands } from "../support/fake-server/lophn.ts";
 import { toolNames } from "../support/fake-server/probe.ts";
 
 async function newProject(
@@ -162,13 +162,8 @@ async function exists(path: string): Promise<boolean> {
   );
 }
 
-function callTool(to: unknown) {
-  return lophnCall("t1", "call send", {
-    to,
-    reply: "none",
-    body: "hi",
-    refs: [],
-  });
+function messageTool(session: string) {
+  return lophnCall("t1", "message", { session, body: "hi" });
 }
 
 async function messagesOf(core: Core, session: string) {
@@ -201,7 +196,7 @@ async function waitReceiver(core: Core, workspace: Workspace): Promise<string> {
   });
 }
 
-// 허락을 기다리는 project workspace session에 home의 lophn이 보낸 call이 열려 있는 상태를 만든다. 늦은 허락을 보낼 수 있게 request도 돌려준다.
+// 허락을 기다리는 project workspace session(home의 lophn이 spawn한 자식)에 부모가 맡긴 call이 열려 있는 상태를 만든다. 늦은 허락을 보낼 수 있게 request도 돌려준다.
 async function openCallWaitingPermission(
   core: Core,
   fake: FakeServer,
@@ -210,11 +205,10 @@ async function openCallWaitingPermission(
   fake.reset();
   const { workspace } = await newProject(core, name);
   const ask = await shellAsk(`${core.run.work}/${name}`);
-  const send = lophnCall("t1", "call send", {
-    to: { agent: "lophn", workspace: { project: name } },
-    reply: "result",
+  const send = lophnCall("t1", "spawn", {
+    agent: "lophn",
+    workspace: { project: name },
     body: "clean up",
-    refs: [],
   });
   fake.script(
     [
@@ -330,7 +324,7 @@ test("session 열기·보관·fork는 agent와 workspace, 이력의 규칙을 �
     );
 
     await t.test(
-      "agent-call: 보관된 workspace의 session에 보낸 call은 closed고 session은 안 끝난다",
+      "agent-message: 보관된 workspace의 session에 보낸 message는 conflict고 session은 안 끝난다",
       async () => {
         f.reset();
         const { project, workspace } = await newProject(c, "agent-call");
@@ -340,17 +334,17 @@ test("session 열기·보관·fork는 agent와 workspace, 이력의 규칙을 �
           {
             reply: {
               kind: "tool",
-              calls: [callTool({ session: target })],
+              calls: [messageTool(target)],
             },
           },
           textReply("done"),
         ]);
 
         await setArchived(c, project, true);
-        await say(c, caller, "call the project session");
+        await say(c, caller, "message the project session");
         await waitTurnEnd(c, caller);
 
-        assert.ok(toolResultOf(f, "t1").includes("closed"));
+        assert.ok(toolResultOf(f, "t1").includes("conflict"));
         assert.deepStrictEqual(await messagesOf(c, target), []);
         const { session: read } = await c.call(workspaceSessionRead, {
           session: target,
@@ -652,7 +646,7 @@ test("session 열기·보관·fork는 agent와 workspace, 이력의 규칙을 �
                 },
             { state_seq: current.state_seq },
           );
-          // 보낸 쪽이 늦은 실패를 새 입력으로 받아 둘째 turn을 돈다.
+          // 부모가 늦은 실패를 새 입력으로 받아 둘째 turn을 돈다.
           await waitTurnEnd(c, src, 1);
 
           // ledger
@@ -677,6 +671,12 @@ test("session 열기·보관·fork는 agent와 workspace, 이력의 규칙을 �
           const { call: closedCall } = await c.call(agentCallRead, { call });
           assert.deepStrictEqual(closedCall.state, "failed");
           assert.deepStrictEqual(closedCall.fail_reason, "receiver_ended");
+          // 같은 실패가 입력으로 한 번만 간다.
+          assert.deepStrictEqual(
+            (await messagesOf(c, src)).filter((m) => m.reply_to === call)
+              .length,
+            1,
+          );
           const late = await c.tryCall(turnRequestDecide, {
             session: dst,
             request,

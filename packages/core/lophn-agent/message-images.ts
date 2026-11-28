@@ -1,4 +1,5 @@
 import { err, ok, type Result } from "../../base/mod.ts";
+import { sha256Schema } from "../../protocol/base/values.ts";
 import {
   MESSAGE_IMAGE_CALL_MAX_BYTES,
   MESSAGE_IMAGE_PURPOSE,
@@ -8,7 +9,6 @@ import {
   messageImageRead,
   messageImageUpload,
 } from "../../protocol/lophn-agent/mod.ts";
-import { sha256Schema } from "../../protocol/base/values.ts";
 import type { AuthenticatedContext } from "../../protocol/server/mod.ts";
 import { objectPathFor } from "../storage/blobs/mod.ts";
 import { type BodyPrepare, prepareBytes } from "./session/message-body.ts";
@@ -173,7 +173,7 @@ export function messageImageUploadHandler(deps: MessageImageDeps) {
   };
 }
 
-// agent의 `lophn call send --image`가 쓴다. runtime loopback이 JSON뿐이라 바이트가 base64로 온다.
+// agent의 `lophn spawn|message --image`가 쓴다. runtime loopback이 JSON뿐이라 바이트가 base64로 온다.
 export function messageImagePrepareHandler(deps: MessageImageDeps) {
   return async (
     ctx: AuthenticatedContext,

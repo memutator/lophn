@@ -8,11 +8,11 @@ import {
   lophnIdOf,
   type ModelChoice,
 } from "../../../protocol/lophn-agent/mod.ts";
-import { mcpTokenNames } from "../extensions/mcp-oauth-vault.ts";
 import type {
   ReadSnapshot,
   RequestContext,
 } from "../../../protocol/server/mod.ts";
+import { mcpTokenNames } from "../extensions/mcp-oauth-vault.ts";
 import type { AgentFileSystem, AgentLookups } from "./ports.ts";
 import { createAgentReads } from "./reads.ts";
 
@@ -168,7 +168,6 @@ test("agent는 자기 workspace가 아닌 private workspace의 명함 목록을 
       [CALL_POLICY_SETTING_KEY]: {
         private: [{ kind: "project", id: PROJECT }, hidden],
         workspaces: [],
-        agents: [],
       },
     }),
   );

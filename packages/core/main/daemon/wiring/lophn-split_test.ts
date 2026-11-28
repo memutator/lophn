@@ -16,10 +16,7 @@ import {
   manualClock,
   seededRandom,
 } from "../../../../base/mod.ts";
-import {
-  callPolicySchema,
-  CALL_POLICY_SETTING_KEY,
-} from "../../../../protocol/lophn-agent/call-policy.ts";
+import { CALL_POLICY_SETTING_KEY } from "../../../../protocol/lophn-agent/call-policy.ts";
 import { parseAgentFile } from "../../../lophn-agent/agents/definition-file.ts";
 import { applyMigrations } from "../../../storage/migration/mod.ts";
 import { TEAMS, WIRINGS } from "../assembly.ts";
@@ -287,7 +284,8 @@ test("옛 root를 옮기면 모든 workspace의 lophn이 같은 값을 갖고 �
       await readFile(join(root, "settings.json"), "utf8"),
     );
     assert.equal(settings.other, 1);
-    const policy = callPolicySchema.parse(settings[CALL_POLICY_SETTING_KEY]);
+    // 옛 `agents` key는 schema에서 빠졌고 이 step은 그 key를 그대로 다루는 지난 일이라 schema 없이 읽는다.
+    const policy = settings[CALL_POLICY_SETTING_KEY];
     // lophn→agt(4) + agt→lophn(4) + lophn→lophn(4x4)
     assert.equal(policy.agents.length, 24);
     assert.equal(policy.agents[0]?.from, "lophn_home");

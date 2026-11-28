@@ -1,15 +1,15 @@
-// Settings › Agents의 한 절. 다른 workspace와 call을 주고받지 않는 private workspace 목록과,
-// agent가 보내는 call을 workspace 쌍과 agent 쌍으로 허용하거나 거절하는 목록이다.
+// Settings › Agents의 한 절. 다른 workspace와 닿지 않는 private workspace 목록과,
+// workspace 쌍을 허용하거나 거절하는 목록이다.
 // 줄마다 바로 저장하고, 저장하지 못하면 읽은 값으로 돌아가 오류를 보인다.
+
+import { t } from "@lophn/i18n";
 import { Field, Select } from "@lophn/ui/input";
 import { Button, IconButton } from "@lophn/ui/primitives";
-import { t } from "@lophn/i18n";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
 import { appList } from "../../../../../protocol/apps/apps.ts";
 import { settingsList } from "../../../../../protocol/config/file.ts";
 import { CALL_POLICY_SETTING_KEY } from "../../../../../protocol/lophn-agent/call-policy.ts";
-import { agentList } from "../../../../../protocol/lophn-agent/agent-definitions.ts";
 import { projectApi } from "../../../../../protocol/projects/project-api.ts";
 import { actionIcons } from "../../../icons/mod.ts";
 import { useCoreRead } from "../../connection/core-read.ts";
@@ -34,7 +34,7 @@ export function CallPolicySection({
 }: {
   source: CallPolicySource;
 }): ReactNode {
-  // 정책과 고를 값(project, 앱, agent)은 다른 창이나 agent가 바꿔도 따라간다.
+  // 정책과 고를 값(project, 앱)은 다른 창이나 agent가 바꿔도 따라간다.
   const setting = useCoreRead(settingsList, {
     keys: [CALL_POLICY_SETTING_KEY],
   });
@@ -46,21 +46,18 @@ export function CallPolicySection({
     status: "active",
     limit: Number.MAX_SAFE_INTEGER,
   });
-  const agents = useCoreRead(agentList, {});
   const view = useMemo(
     () =>
       setting.loaded.state === "ready" &&
       projects.loaded.state === "ready" &&
-      apps.loaded.state === "ready" &&
-      agents.loaded.state === "ready"
+      apps.loaded.state === "ready"
         ? callPolicyViewOf(
             effectiveOf(setting.loaded.value).get(CALL_POLICY_SETTING_KEY),
             projects.loaded.value.projects,
             apps.loaded.value.apps,
-            agents.loaded.value.agents,
           )
         : null,
-    [setting.loaded, projects.loaded, apps.loaded, agents.loaded],
+    [setting.loaded, projects.loaded, apps.loaded],
   );
   const [failed, setFailed] = useState(false);
   const alive = useRef(true);
@@ -76,7 +73,6 @@ export function CallPolicySection({
   const current: CallPolicyChange = {
     private: view.private.chosen,
     workspaces: view.workspaces.rules,
-    agents: view.agents.rules,
   };
 
   async function save(next: CallPolicyChange) {
@@ -104,12 +100,6 @@ export function CallPolicySection({
         title={t("settings.label.call-workspaces")}
         list={view.workspaces}
         onChange={(rules) => save({ ...current, workspaces: rules })}
-      />
-      <RuleList
-        kind="agents"
-        title={t("settings.label.call-agents")}
-        list={view.agents}
-        onChange={(rules) => save({ ...current, agents: rules })}
       />
     </section>
   );

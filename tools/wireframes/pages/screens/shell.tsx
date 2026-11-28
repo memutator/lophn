@@ -1,12 +1,12 @@
-import type { Area } from "../types.ts";
-import { WorkspacesScene, workspacesSteps } from "./shell/workspaces-scene.tsx";
 import {
-  PROJECT_IDENTITY_BOARD_HEIGHT,
-  ProjectIdentityScene,
-} from "./shell/project-identity-scene.tsx";
-import { ProjectLinkScene } from "./shell/project-link-scene.tsx";
-import { ShellScene } from "./shell/shell-scene.tsx";
+  GROCERY_THERE,
+  HOME_HERE,
+  HOME_THERE,
+  PHRONER_HERE,
+} from "../../mock/machines-data.ts";
 import { RESEARCHER } from "../../mock/tab-owners.ts";
+import type { Area } from "../types.ts";
+import { MemberOpenedScene } from "./agent-tab/scenes.tsx";
 import {
   MachinePageScene,
   PagesMenuScene,
@@ -16,15 +16,15 @@ import {
   MachinesSidebarScene,
 } from "./shell/machines-scene.tsx";
 import {
-  GROCERY_THERE,
-  HOME_HERE,
-  HOME_THERE,
-  PHRONER_HERE,
-} from "../../mock/machines-data.ts";
+  PROJECT_IDENTITY_BOARD_HEIGHT,
+  ProjectIdentityScene,
+} from "./shell/project-identity-scene.tsx";
+import { ProjectLinkScene } from "./shell/project-link-scene.tsx";
+import { ShellScene } from "./shell/shell-scene.tsx";
 import { SidebarAppPanel } from "./shell/sidebar-app-panel.tsx";
 import { SidebarScene, sidebarSteps } from "./shell/sidebar-scene.tsx";
-import { MemberOpenedScene } from "./agent-tab/scenes.tsx";
 import { TrayScene } from "./shell/tray-scene.tsx";
+import { WorkspacesScene, workspacesSteps } from "./shell/workspaces-scene.tsx";
 
 export const shellArea: Area = {
   id: "shell",
@@ -518,7 +518,7 @@ export const shellArea: Area = {
       id: "shell-left-sidebar-team-across",
       title: "Shell · Left sidebar · Team across computers",
       description:
-        "coordinator 아래에 이 컴퓨터의 자식 하나와 다른 컴퓨터에 연 팀원 셋(`team spawn --on`)이 선다. 팀원 줄은 컴퓨터 아이콘, 그 컴퓨터의 handle, 컴퓨터 꼬리표이고(handle이 먼저 다 보이고 꼬리표가 준다) 상태 글은 Waiting(그 컴퓨터가 꺼졌거나 call이 아직 닿지 않음), Approval(그 컴퓨터의 Inbox), 도는 것은 글이 없다(오른쪽 끝 고정 열). 누르면 그 컴퓨터의 session을 열고, hover나 focus 때 상태 글 자리에 뜨는 x가 확인 뒤 팀원을 끝낸다.",
+        "coordinator 아래에 이 컴퓨터의 자식 하나와 다른 컴퓨터에 연 팀원 셋(`spawn --on`)이 선다. 팀원 줄은 컴퓨터 아이콘, 그 컴퓨터의 handle, 컴퓨터 꼬리표이고(handle이 먼저 다 보이고 꼬리표가 준다) 상태 글은 Waiting(그 컴퓨터가 꺼졌거나 call이 아직 닿지 않음), Approval(그 컴퓨터의 Inbox), 도는 것은 글이 없다(오른쪽 끝 고정 열). 누르면 그 컴퓨터의 session을 열고, hover나 focus 때 상태 글 자리에 뜨는 x가 확인 뒤 팀원을 끝낸다.",
       render: () => <SidebarScene workspace="team-across" />,
     },
     {
@@ -534,7 +534,7 @@ export const shellArea: Area = {
       id: "agent-member-opened-across",
       title: "Agent · Team member opened from another computer",
       description:
-        '다른 컴퓨터의 coordinator가 `team spawn --on`으로 이 컴퓨터에 연 팀원 session. 그 팀원을 연 첫 메시지의 보낸 쪽 chip이 "Team member · from <agent> on <컴퓨터>"로 서고, chip을 누르면 그 컴퓨터와 보낸 session이 나온다. 탭은 저절로 열리지 않는다(사람이 sidebar에서 연 모습이다).',
+        '다른 컴퓨터의 coordinator가 `spawn --on`으로 이 컴퓨터에 연 팀원 session. 그 팀원을 연 첫 메시지의 보낸 쪽 chip이 "Team member · from <agent> on <컴퓨터>"로 서고, chip을 누르면 그 컴퓨터와 보낸 session이 나온다. 탭은 저절로 열리지 않는다(사람이 sidebar에서 연 모습이다).',
       render: () => <MemberOpenedScene />,
     },
     {

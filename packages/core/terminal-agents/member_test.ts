@@ -14,7 +14,7 @@ import { test } from "node:test";
 import { cryptoRandom, err, manualClock, ok } from "../../base/mod.ts";
 import type { AcpInput, AcpState, AcpUpdate } from "../../protocol/acp/mod.ts";
 import { EMPTY_ACP_STATE, reduceAcp } from "../../protocol/acp/reduce.ts";
-import { callReply } from "../../protocol/lophn-agent/calls.ts";
+import { a2aAskAnswer as callReply } from "../../protocol/lophn-agent/a2a.ts";
 import type { WorkflowOrigin } from "../../protocol/workflows/values.ts";
 import { CredentialRegistry } from "../server/identity/registry.ts";
 import { createCredentialFiles } from "./credential-file.ts";

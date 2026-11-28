@@ -1,16 +1,16 @@
 import { err, internalError, ok, type Result } from "../../base/mod.ts";
 import type { Id } from "../../protocol/base/ids.ts";
+import type { PortKey } from "../../protocol/base/mod.ts";
 import {
   type AgentCallRow,
-  callCanMove,
-  callFromOfRow,
-  callFromRef,
   type CallFailReason,
   type CallFrom,
   type CallState,
+  callCanMove,
+  callFromOfRow,
+  callFromRef,
   callTargetSchema,
 } from "../../protocol/lophn-agent/calls.ts";
-import type { PortKey } from "../../protocol/base/mod.ts";
 import type { Sql, Tx } from "../../protocol/server/mod.ts";
 import type { CallStore } from "./ports.ts";
 
@@ -92,7 +92,7 @@ function many(
   return records;
 }
 
-// 다른 컴퓨터에 연 팀원(`team spawn --on`)의 첫 call: 연 기계에서는 그 자리로 보낸 spawn call, 팀원이 도는 기계에서는 그 session을 연
+// 다른 컴퓨터에 연 팀원(`spawn --on`)의 첫 call: 연 기계에서는 그 자리로 보낸 spawn call, 팀원이 도는 기계에서는 그 session을 연
 // call이다. 두 기계 사이의 팀원 mail(끝, 끝남 알림)이 이 call id를 쓰고, 상대 컴퓨터의 이름도 여기 얼어 있다.
 export function memberCallOf(
   view: Pick<SqlView, "sql">,
@@ -337,29 +337,33 @@ export function callsOfSession(
   );
 }
 
-// 그 session이 보낸, 아직 답을 받지 못한 result·conversation call. 팀원마다 묶는 것은 읽는 쪽이 한다.
-export function openCallsSentBy(
-  view: SqlView,
-  sender: Id<"ses">,
+// 그 session이 가져가 일하고 있고 아직 결과를 돌려주지 않은 result call(workflow step 제외), 오래된 것부터. ask call도 든다.
+// turn이 끝날 때 마지막 응답 글이 이 call의 결과가 된다.
+export function openResultCallsTakenBy(
+  view: Pick<SqlView, "sql">,
+  receiver: Id<"ses">,
 ): readonly AgentCallRow[] {
   return many(
     view.sql.all(
       `select ${COLUMNS} from agent_calls
-       where from_session = ? and state = 'accepted' and reply <> 'none'
+       where receiver_session = ? and state = 'accepted' and reply = 'result'
+         and consumed = 1
+         and (from_machine is null or json_extract(from_machine, '$.session') is not null)
        order by created_at, call`,
-      [sender],
+      [receiver],
     ),
   );
 }
 
-// 그 session이 보낸 열린(accepted) outgoing agent_calls 개수(ask 제외). workflow agent() 완료·stall 판정에 쓴다.
+// 그 session이 보낸 열린(accepted) result call 개수(ask 제외). 부모가 자식에게 준 일이 아직 돌아오지 않은 것이다.
+// workflow agent()의 완료·stall 판정과 자기 결과를 돌려줄 때를 정하는 데 쓴다. 답 없는 message는 세지 않는다.
 export function countOpenOutgoingCalls(
   view: Pick<SqlView, "sql">,
   sender: Id<"ses">,
 ): number {
   const row = view.sql.get(
     `select count(*) as open from agent_calls
-     where from_session = ? and state = 'accepted' and ask is null`,
+     where from_session = ? and state = 'accepted' and reply = 'result' and ask is null`,
     [sender],
   );
   return Number(row?.["open"] ?? 0);

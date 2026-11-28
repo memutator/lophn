@@ -161,13 +161,8 @@ const card = defineCommand({
     }
     const read = await ctx.core.read(agentCard, { handle: input.handle });
     if (!read.ok) return read;
-    const { callable } = read.value.card;
     return ok({
-      summary: `card of ${read.value.card.handle}${
-        callable === undefined
-          ? ""
-          : `\ncallable at home (no workspace): ${callable.home ? "yes" : "no"}\ncallable in this workspace: ${callable.here ? "yes" : "no"}`
-      }`,
+      summary: `card of ${read.value.card.handle}`,
       content: read.value.card,
     });
   },

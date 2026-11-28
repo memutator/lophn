@@ -6,17 +6,19 @@ import { appSdkReviewRecord } from "../../../../protocol/apps/sdk-status.ts";
 import { workspaceUpdateRecord } from "../../../../protocol/apps/updates.ts";
 import type { Id } from "../../../../protocol/base/ids.ts";
 import { parseActor } from "../../../../protocol/base/mod.ts";
+import {
+  a2aAskAnswer,
+  a2aMessage,
+  a2aSessionEnd,
+  a2aSpawn,
+} from "../../../../protocol/lophn-agent/a2a.ts";
 import { agentDelete } from "../../../../protocol/lophn-agent/agent-definitions.ts";
 import {
   workspaceSessionOpen,
   workspaceSessionRead,
 } from "../../../../protocol/lophn-agent/agent-sessions.ts";
 import { APP_CALL_SETTLED_EVENT } from "../../../../protocol/lophn-agent/app-calls.ts";
-import {
-  agentCallSend,
-  callCancel,
-  callReply,
-} from "../../../../protocol/lophn-agent/calls.ts";
+import { callCancel } from "../../../../protocol/lophn-agent/calls.ts";
 import { sendMessage } from "../../../../protocol/lophn-agent/inputs.ts";
 import {
   archiveSession,
@@ -34,11 +36,7 @@ import {
   stopTurn,
   textBlocks,
 } from "../../../../protocol/lophn-agent/mod.ts";
-import {
-  TEAM_MEMBER_PREAMBLE,
-  teamEnd,
-  teamSpawn,
-} from "../../../../protocol/lophn-agent/team.ts";
+import { TEAM_MEMBER_PREAMBLE } from "../../../../protocol/lophn-agent/team.ts";
 import {
   type AgentAtWorkspace,
   lophnIdOf,
@@ -80,12 +78,12 @@ import {
   APP_CALL_SETTLED_TOPIC,
   ASK_ANSWERED_TOPIC,
   ASK_ENDED_TOPIC,
-  CALL_SESSION_OPENED_TOPIC,
   CANCEL_TEXT,
   callsAppCancel,
   callsAppSend,
   callsAskOpen,
   callsAskWithdraw,
+  callsAutoReply,
   callsMailApply,
   callsMailSent,
   callsRecover,
@@ -189,9 +187,10 @@ export function createCallBodyPreparer(deps: {
     const bodies: ContentBlock[][] = [];
     let next = envelope;
     if (
-      name === agentCallSend.name ||
-      name === callReply.name ||
-      name === teamSpawn.name ||
+      name === a2aMessage.name ||
+      name === a2aAskAnswer.name ||
+      name === callsAutoReply.name ||
+      name === a2aSpawn.name ||
       name === callsAskOpen.name ||
       name === callsAppSend.name ||
       name === appSdkReviewRecord.name
@@ -209,9 +208,9 @@ export function createCallBodyPreparer(deps: {
       if (safe === null) {
         return rejected("unavailable", "call redaction did not finish");
       }
-      // team spawn의 첫 call은 앞에 고정 글 하나를 붙인다. 받은 메시지로 저장되어 이력 재생이 같은 bytes다.
+      // spawn의 첫 입력은 앞에 고정 글 하나를 붙인다. 받은 메시지로 저장되어 이력 재생이 같은 bytes다.
       const body =
-        name === teamSpawn.name
+        name === a2aSpawn.name
           ? [{ type: "text" as const, text: TEAM_MEMBER_PREAMBLE }, ...safe]
           : safe;
       bodies.push(body);
@@ -256,7 +255,7 @@ export function createCallBodyPreparer(deps: {
     } else if (
       name === archiveSession.name ||
       name === deleteSession.name ||
-      name === teamEnd.name ||
+      name === a2aSessionEnd.name ||
       // 앱·agent를 지우면 같은 tx에서 관련 session을 지운다(DeleteSession과 같은 끝).
       name === appDelete.name ||
       name === agentDelete.name
@@ -397,7 +396,7 @@ export const routerWiring: WiringFactory = () => {
         publish: (event) => ctx.bus.publish(event),
       });
       // agent가 연 session은 그 session의 workspace에 Agent 탭으로 연다. 같은 workspace면 연 session의 탭을 source로 두고 무엇인지
-      // (relation: team spawn은 peer·stage, 그냥 call은 stage)만 말하며 자리는 renderer가 정한다. 다른 workspace면 source 없이
+      // (relation: peer·stage)만 말하며 자리는 renderer가 정한다. 다른 workspace면 source 없이
       // 그 workspace의 Main desk 끝에 열린다. host queue는 늦게 채워지므로 부를 때 읽는다.
       const openSessionTab = (data: {
         opener: Id<"ses">;
@@ -423,7 +422,7 @@ export const routerWiring: WiringFactory = () => {
           }
         }
         if (origin !== null) {
-          // workflow_origin이 있는 세션(및 그 team spawn 자식)은 원 workflow의 workspace·desk·step 묶음에 둔다.
+          // workflow_origin이 있는 세션(및 그 spawn 자식)은 원 workflow의 workspace·desk·step 묶음에 둔다.
           ctx.hostQueue.openTab({
             owner: data.opener,
             workspace: { kind: "project", id: origin.project },
@@ -519,16 +518,6 @@ export const routerWiring: WiringFactory = () => {
               opener: spawned.parent,
               session: spawned.child,
               relation: spawned.relation,
-            });
-          } else if (action.topic === CALL_SESSION_OPENED_TOPIC) {
-            const opened = action.data as {
-              caller: Id<"ses">;
-              session: Id<"ses">;
-            };
-            openSessionTab({
-              opener: opened.caller,
-              session: opened.session,
-              relation: "stage",
             });
           } else if (action.topic === WORKFLOW_SESSION_OPENED_TOPIC) {
             const opened = action.data as { session: Id<"ses"> };
@@ -750,10 +739,10 @@ export const routerWiring: WiringFactory = () => {
               known: () => ctx.knownSecrets,
             }),
             async (authCtx, envelope) => {
-              if (envelope.command !== teamSpawn.name) {
+              if (envelope.command !== a2aSpawn.name) {
                 return ok({ envelope });
               }
-              const parsed = teamSpawn.input.safeParse(envelope.input);
+              const parsed = a2aSpawn.input.safeParse(envelope.input);
               if (!parsed.success || parsed.data.worktree !== "new") {
                 return ok({ envelope });
               }

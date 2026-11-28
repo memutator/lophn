@@ -4,16 +4,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
-  CALL_POLICY_SETTING_KEY,
-  callPolicySchema,
-} from "../../../../protocol/lophn-agent/call-policy.ts";
-import { callPolicyPrivateStep } from "./call-policy-private.ts";
-import { callPolicyWorkspacesStep } from "./workspace-rename.ts";
-import {
   createIdSource,
   manualClock,
   seededRandom,
 } from "../../../../base/mod.ts";
+import {
+  CALL_POLICY_SETTING_KEY,
+  callPolicySchema,
+} from "../../../../protocol/lophn-agent/call-policy.ts";
+import { callPolicyNoAgentsStep } from "./call-policy-no-agents.ts";
+import { callPolicyPrivateStep } from "./call-policy-private.ts";
+import { callPolicyWorkspacesStep } from "./workspace-rename.ts";
 
 // 이 step은 ids를 쓰지 않지만 DataStep은 deps를 늘 받는다.
 const stepDeps = {
@@ -44,6 +45,7 @@ test("an old call policy keeps its rules and other settings and parses after the
         (await callPolicyWorkspacesStep.run(root, stepDeps)).ok,
         true,
       );
+      assert.equal((await callPolicyNoAgentsStep.run(root, stepDeps)).ok, true);
     }
     const settings = JSON.parse(await readFile(path, "utf8"));
     assert.deepEqual(settings["shell.theme"], "dark");
@@ -52,7 +54,6 @@ test("an old call policy keeps its rules and other settings and parses after the
       {
         private: [],
         workspaces: [rule],
-        agents,
       },
     );
   } finally {

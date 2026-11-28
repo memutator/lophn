@@ -186,7 +186,7 @@ export const noticeRecordInputSchema = z.discriminatedUnion("kind", [
     held: z.number().int().min(0).max(999999),
     back: z.boolean().optional(),
   }),
-  // 다른 컴퓨터가 보낸 file(`lophn send`, `call send --attach`)이 이 컴퓨터 inbox에 다 내려왔다. 앱 없는 줄이고 key는 transfer id다.
+  // 다른 컴퓨터가 보낸 file(`lophn send`, `spawn --attach`)이 이 컴퓨터 inbox에 다 내려왔다. 앱 없는 줄이고 key는 transfer id다.
   // wake: 그 file을 첨부로 실은 call을 먼저 받아 기다리던 session. 같은 transaction에서 program 알림으로 깨운다.
   variant("files_received", {
     from: short,

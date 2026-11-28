@@ -40,7 +40,7 @@ export interface CallRule {
   readonly allow: boolean;
 }
 
-/** 고를 수 있는 값(workspace나 agent)과 그것으로 적힌 줄. */
+/** 고를 수 있는 workspace와 그것으로 적힌 줄. */
 export interface CallRuleList {
   readonly options: readonly {
     readonly value: string;
@@ -61,24 +61,22 @@ export interface PrivateWorkspaces {
 export interface CallPolicyView {
   readonly private: PrivateWorkspaces;
   readonly workspaces: CallRuleList;
-  readonly agents: CallRuleList;
 }
 
 /** 쓸 정책 전체. */
 export interface CallPolicyChange {
   readonly private: readonly string[];
   readonly workspaces: readonly CallRule[];
-  readonly agents: readonly CallRule[];
 }
 
-/** 정책은 화면이 설정과 project·앱·agent 목록을 useCoreRead로 읽어 만든다. */
+/** 정책은 화면이 설정과 project·앱 목록을 useCoreRead로 읽어 만든다. */
 export interface CallPolicySource {
   /** 정책 전체를 쓴다. 이 화면만 쓰는 값이라 통째로 쓴다. */
   write(next: CallPolicyChange): Promise<SourceResult<null>>;
 }
 
 export interface AgentsSettingsSource {
-  /** agent가 보내는 call의 workspace 쌍·agent 쌍 정책. */
+  /** agent가 보내는 call 정책(private과 workspace 쌍). */
   readonly callPolicy: CallPolicySource;
   /** 전역 기본 model. 아직 고르지 않았으면 null이다. 연결 뒤 흐름이 한 번 읽는다. 화면은 useCoreRead로 읽는다. */
   readDefaultModel(): Promise<SourceResult<ModelChoice | null>>;

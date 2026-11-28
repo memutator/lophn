@@ -76,6 +76,7 @@ function world(refuse: boolean) {
     open: true,
     spawned_by: null,
     opened_by_machine: null,
+    virtual_parent: null,
     runs_on: null,
   };
   installRouterEnvironment({
@@ -84,20 +85,23 @@ function world(refuse: boolean) {
       callPolicy: () => DEFAULT_CALL_POLICY,
       announce: () => {},
       directory: {
-        find: () => target,
+        find: (session) => ({ ...target, session, spawned_by: null }),
         // 거절은 call 정책(private)이나 없는 곳이 router 안에서 내는 오류와 같은 길로 돌아온다.
         resolveAddress: () =>
           refuse
             ? err({ code: "forbidden" as const, message: "private" })
             : ok({ agent: "lophn_app", workspace: null }),
         archive: () => ok(false),
+        listAround: () => [],
         membersOn: () => [],
         membersFrom: () => [],
         membersUnder: () => [],
         setWorkflowOrigin: () => {},
         openMember: () =>
           err({ code: "forbidden", message: "not in this test" }),
-        open: () => ok(target),
+        // handoff는 호출한 home session의 자식으로 열린다.
+        open: (_tx, _agent, _opener, spawnedBy) =>
+          ok({ ...target, spawned_by: spawnedBy }),
         accepts: () => null,
         listOpen: () => [],
         app: () => null,
@@ -148,7 +152,7 @@ function world(refuse: boolean) {
   const portOf = (ctx: unknown) => (key: unknown) =>
     key === TargetAuthorization
       ? createTargetAuthorizer(ctx as never)
-      : { principal: () => "machine:sdk-review" };
+      : { principal: () => "machine:sdk-review", push: () => {} };
   const txFor = (ctx: unknown) =>
     ({
       sql,

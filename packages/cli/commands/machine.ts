@@ -68,7 +68,7 @@ const computers = defineCommand({
   name: "machine.computers",
   summary: "List the person's computers you can reach with --on",
   description:
-    "List the person's computers: id, name, status (online, offline, connecting, update), current (this computer) and always_on. Use a name or id with --on on call send, session list, agent list and agent card. A call sent to an offline computer goes when that computer comes back.",
+    "List the person's computers: id, name, status (online, offline, connecting, update), current (this computer) and always_on. Use a name or id with --on on spawn, session list, agent list and agent card. A spawn sent to an offline computer goes when that computer comes back.",
   input: z.strictObject({}),
   effect: "read",
   routes: [machineComputers],

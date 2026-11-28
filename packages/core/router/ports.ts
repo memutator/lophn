@@ -43,13 +43,29 @@ export type TargetSession = {
   accepting: boolean;
   // 행이 열려 있다(lifecycle open). 다른 컴퓨터에서 도는 팀원의 자리는 accepting이 늘 false라 팀원으로 살아 있는지를 이것으로 본다.
   open: boolean;
-  // `team spawn`으로 열린 session이면 연 session. 팀 규칙이 보낸 쪽과 받는 쪽의 관계를 이걸로 푼다.
+  // `spawn`으로 열린 session이면 연 session. 닿는 범위 규칙이 보낸 쪽과 받는 쪽의 관계를 이걸로 푼다.
   spawned_by: Id<"ses"> | null;
+  // root(spawned_by 없음)의 보이지 않는 부모. 사람이 연 root는 사람, workflow engine이 연 root는 그 instance이고 같은 부모의 root끼리 형제다.
+  // 앱, job, 다른 컴퓨터의 mail이 연 root는 부모가 없어(null) 형제도 없다. root가 아니면 null이다.
+  virtual_parent: VirtualParent | null;
   // 다른 컴퓨터에서 온 mail이 연 session이면 그 기계. 그 session은 다른 컴퓨터로 보내지 못하고, 그 기계의 mail만 이 session에 이어 들어간다.
   opened_by_machine: Id<"mch"> | null;
-  // 다른 컴퓨터에 연 팀원(`team spawn --on`)의 행이면 그 기계. turn은 그 기계에서 돌고 이 기계의 행은 팀 tree의 자리다.
+  // 다른 컴퓨터에 연 팀원(`spawn --on`)의 행이면 그 기계. turn은 그 기계에서 돌고 이 기계의 행은 팀 tree의 자리다.
   runs_on: Id<"mch"> | null;
 };
+
+export type SessionListing = TargetSession & {
+  handle: string;
+  name: string;
+  description: string | null;
+  runtime: AgentRuntime;
+  title: string | null;
+  last_active_at: string | null;
+};
+
+export type VirtualParent =
+  | { kind: "person" }
+  | { kind: "workflow"; instance: string };
 
 // 한 번 배달할 입력. 종류마다 tag를 고르는 것은 받는 쪽이 한다.
 export type RoutedInput = {
@@ -84,11 +100,10 @@ export type RoutedInput = {
   unattended: boolean;
 };
 
-// agent 명함에서 call을 받는 데 쓰는 것. 입력 modality와 답 방식.
+// agent 명함에서 call을 받는 데 쓰는 것. 입력 modality.
 export type AgentAccepts = {
   name: string;
   input: readonly Modality[];
-  replies: readonly CallReply[];
 };
 
 export interface SessionDirectory {
@@ -96,7 +111,7 @@ export interface SessionDirectory {
   // agent 이름과 workspace 이름으로 받을 session 하나를 고른다. workspace가 없으면 home이다.
   // 이름을 짐작하지 않는다. 없으면 not_found.
   resolveAddress(address: AgentAddress): Result<AgentAtWorkspace>;
-  // spawnedBy는 `team spawn`이 연 session(팀의 부모)이고 그 밖의 call은 null이다. 팀이 상한을 넘으면 conflict.
+  // spawnedBy는 `spawn`이 연 session(팀의 부모)이고 그 밖의 call은 null이다. 팀이 상한을 넘으면 conflict.
   // skipAllowed가 아니면 agent 정의가 skip이어도 묻는 session으로 연다(다른 컴퓨터의 mail은 받는 기계의 허락이 있을 때만 skip을 따른다).
   // 없으면 정의대로다.
   open(
@@ -108,7 +123,7 @@ export interface SessionDirectory {
       skipAllowed?: boolean;
       // workflow participant 등 명시 권한 단계. 없으면 agent 정의와 전역 기본을 따른다.
       permissionMode?: PermissionMode;
-      // 다른 컴퓨터의 `team spawn --on`: 그 기계가 지은 id와 그 기계의 부모 session. 상한은 그 기계가 셌다.
+      // 다른 컴퓨터의 `spawn --on`: 그 기계가 지은 id와 그 기계의 부모 session. 상한은 그 기계가 셌다.
       member?: { id: Id<"ses">; parent: Id<"ses"> };
       // session을 탭으로 열지 background로 돌릴지. 없으면 agent 정의와 내장 기본을 따른다.
       open?: SessionOpenMode;
@@ -120,7 +135,7 @@ export interface SessionDirectory {
   ): Result<TargetSession>;
   // 그 agent의 기본 session 열기 방식(agent 정의의 open 또는 내장 기본).
   defaultOpen?(agent: AgentId): SessionOpenMode;
-  // `team spawn --on`: 다른 컴퓨터에서 도는 팀원의 자리를 이 기계의 부모 밑에 연다. 팀 상한을 센다(넘으면 conflict).
+  // `spawn --on`: 다른 컴퓨터에서 도는 팀원의 자리를 이 기계의 부모 밑에 연다. 팀 상한을 센다(넘으면 conflict).
   openMember(
     tx: Tx,
     parent: Id<"ses">,
@@ -149,15 +164,10 @@ export interface SessionDirectory {
   app(id: string): { slug: string; archived: boolean } | null;
   // 받는 agent의 명함. 명함을 못 읽는 agent는 null이고 검사하지 않는다.
   accepts(agent: AgentId): AgentAccepts | null;
-  // session 목록 tool이 쓴다.
-  listOpen(): readonly (TargetSession & {
-    handle: string;
-    name: string;
-    description: string | null;
-    runtime: AgentRuntime;
-    title: string | null;
-    last_active_at: string | null;
-  })[];
+  // 다른 컴퓨터가 읽는 열린 session 목록.
+  listOpen(): readonly SessionListing[];
+  // 그 session의 부모, 자식, 형제와 같은 부모의 root(보관된 부모·자식·형제 포함). 닿는지는 `reachRelation`이 거른다.
+  listAround(session: Id<"ses">): readonly SessionListing[];
 }
 
 export interface InputTransport {

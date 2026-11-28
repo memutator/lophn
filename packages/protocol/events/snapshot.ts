@@ -1,9 +1,9 @@
 import { z } from "zod";
+import { turnRequestSchema } from "../approvals/mod.ts";
 import { withReadCommon } from "../base/envelope.ts";
 import { idSchema } from "../base/ids.ts";
-import { seqSchema } from "../base/values.ts";
 import { defineRead } from "../base/route.ts";
-import { turnRequestSchema } from "../approvals/mod.ts";
+import { seqSchema } from "../base/values.ts";
 import { SENDABLE_SESSION_STATES } from "../lophn-agent/calls.ts";
 import {
   agentIdSchema,
@@ -36,7 +36,7 @@ const sessionSnapshotSchema = z.object({
   workflow_origin: workflowOriginSchema.nullable().optional(),
   // worktree에 묶인 project session이면 그 worktree id.
   worktree_id: idSchema("wkt").nullable().optional(),
-  // 다른 컴퓨터에서 도는 팀원의 자리(`team spawn --on`)면 그 컴퓨터(명단의 이름), 그 컴퓨터의 agent handle, 자리의 상태다: 아직 닿지
+  // 다른 컴퓨터에서 도는 팀원의 자리(`spawn --on`)면 그 컴퓨터(명단의 이름), 그 컴퓨터의 agent handle, 자리의 상태다: 아직 닿지
   // 않음(pending), 그 컴퓨터의 대기 목록(held), 그 컴퓨터가 받아 돎(running), 끝남(ended). 이 컴퓨터의 session은 null이다. 상태가 바뀌면
   // spawn call의 `StateChanged{agent_calls}`, 자리가 열리면 `StateChanged{sessions}`, 끝나면 `SessionEnded`가 온다. 그 자리의 state는 unknown이다.
   // 자리는 session read에 없어(이 컴퓨터의 session이 아니다) 사람이 보관할 때 쓰는 `state_seq`를 여기 싣는다.

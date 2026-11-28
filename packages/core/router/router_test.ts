@@ -3,15 +3,13 @@ import { test } from "node:test";
 import { z } from "zod";
 import { type ErrorCode, err, ok } from "../../base/mod.ts";
 import type { Id } from "../../protocol/base/ids.ts";
+import { a2aAskAnswer } from "../../protocol/lophn-agent/a2a.ts";
 import type { AgentCard } from "../../protocol/lophn-agent/agent-definitions.ts";
-import {
-  type AgentCallRow,
-  callReply,
-} from "../../protocol/lophn-agent/calls.ts";
 import {
   type CallPolicy,
   DEFAULT_CALL_POLICY,
 } from "../../protocol/lophn-agent/call-policy.ts";
+import type { AgentCallRow } from "../../protocol/lophn-agent/calls.ts";
 import { textBlocks } from "../../protocol/lophn-agent/content-block.ts";
 import {
   type AgentAtWorkspace,
@@ -22,17 +20,17 @@ import type {
   Sql,
   Tx,
 } from "../../protocol/server/mod.ts";
-import { pickRecord, takeIn } from "../folder/apps/take-in.ts";
 import type {
   FolderAppRecordCopy,
   FolderAppsDeps,
   FolderAppsHost,
 } from "../folder/apps/deps.ts";
+import { pickRecord, takeIn } from "../folder/apps/take-in.ts";
 import { defineTool } from "../lophn-agent/tools/define.ts";
 import type { ToolContext } from "../lophn-agent/tools/tool-context.ts";
 import { carriesReason, executeToolCall } from "../lophn-agent/tools/work.ts";
 import { createA2aLists } from "../remote/a2a-lists.ts";
-import { mailHandler, type MailEntryDeps } from "../remote/mail-entry.ts";
+import { type MailEntryDeps, mailHandler } from "../remote/mail-entry.ts";
 import { STATE_CHANGED_TOPIC } from "../storage/ledger/after-commit.ts";
 import { installRouterEnvironment } from "./environment.ts";
 import {
@@ -40,16 +38,15 @@ import {
   APP_CALL_SETTLED_TOPIC,
   ASK_ANSWERED_TOPIC,
   ASK_ENDED_TOPIC,
-  CALL_SESSION_OPENED_TOPIC,
 } from "./model.ts";
-import { remoteWorkspaceOf } from "./remote-reach.ts";
-import { createRouter } from "./router.ts";
 import type {
   CallStore,
   RoutedInput,
   SessionDirectory,
   TargetSession,
 } from "./ports.ts";
+import { remoteWorkspaceOf } from "./remote-reach.ts";
+import { createRouter } from "./router.ts";
 
 // port 대역으로 Router의 결정만 본다. 닫힌 session, 늦은 답, 같은 dedup이 깨지면 곤란하다.
 
@@ -71,9 +68,14 @@ function target(
     open: true,
     spawned_by: spawned_by as TargetSession["spawned_by"],
     opened_by_machine: null,
+    // 사람이 연 root다(사람이 보이지 않는 부모). 형제는 같은 부모의 root다.
+    virtual_parent: spawned_by === null ? { kind: "person" } : null,
     runs_on: null,
   };
 }
+
+// SENDER가 연 자식이다. 부모가 준 일이라 결과가 돌아온다.
+const child = (accepting = true) => target(RECEIVER, accepting, lophn, SENDER);
 
 function setup(
   sessions: Record<string, TargetSession>,
@@ -141,6 +143,7 @@ function setup(
     find: (session) => sessions[session] ?? null,
     resolveAddress: () => ok(sessions[RECEIVER]?.agent ?? lophn),
     archive: () => ok(false),
+    listAround: () => [],
     membersOn: () => [],
     membersFrom: () => [],
     membersUnder: () => [],
@@ -205,31 +208,38 @@ const base = {
   delivery: "next_turn",
 } as const;
 
-test("a call to a closed session fails as closed and delivers no input to either side", () => {
+test("a message to a dead session is a conflict and delivers nothing; one that is not reachable is forbidden alive or dead", () => {
   const { tx, router, delivered } = setup({
     [SENDER]: target(SENDER, true),
-    [RECEIVER]: target(RECEIVER, false),
+    [RECEIVER]: child(false),
+    ses_dead_cousin: target("ses_dead_cousin", false, lophn, RECEIVER),
   });
-  const routed = router.route(tx, {
+  const dead = router.route(tx, {
     ...base,
     to: { session: RECEIVER },
     dedup: "tool-1",
   });
-  assert.ok(routed.ok);
-  assert.deepStrictEqual(routed.value.state, "failed");
-  assert.deepStrictEqual(routed.value.fail_reason, "closed");
-  assert.deepStrictEqual(
-    delivered.filter((one) => one.to === RECEIVER),
-    [],
+  assert.ok(!dead.ok);
+  assert.deepStrictEqual(dead.error.code, "conflict");
+  assert.match(
+    dead.error.message,
+    /is not alive; resume it or spawn a new one/,
   );
-  // 즉시 난 실패는 tool 결과로만 알린다. 같은 실패를 입력으로 또 받지 않는다.
+  // 닿지 못하면 그 session이 죽었는지도 알리지 않는다.
+  const cousin = router.route(tx, {
+    ...base,
+    to: { session: "ses_dead_cousin" },
+    dedup: "tool-2",
+  });
+  assert.ok(!cousin.ok);
+  assert.deepStrictEqual(cousin.error.code, "forbidden");
   assert.deepStrictEqual(delivered, []);
 });
 
-test("a late reply to an ended call returns closed and sends nothing", () => {
+test("a late result to an ended call returns closed and sends nothing", () => {
   const { tx, router, rows, delivered } = setup({
     [SENDER]: target(SENDER, true),
-    [RECEIVER]: target(RECEIVER, true),
+    [RECEIVER]: child(),
   });
   const routed = router.route(tx, {
     ...base,
@@ -249,6 +259,7 @@ test("a late reply to an ended call returns closed and sends nothing", () => {
       call: routed.value.call,
       body: textBlocks("done"),
       refs: [],
+      auto: true,
     },
   );
   assert.deepStrictEqual(late, ok({ delivered: false, closed: true }));
@@ -265,6 +276,7 @@ test("the same dedup makes one call and one session", () => {
       ...base,
       to: { agent: "lophn" },
       dedup: "tool-1",
+      spawn: true,
     });
   const first = send();
   const second = send();
@@ -314,11 +326,10 @@ test("attended turn이 보낸 call은 attended로 열린다. unattended가 atten
     const open = () => {
       const world = setup({
         [SENDER]: target(SENDER, true),
-        [RECEIVER]: target(RECEIVER, true),
+        [RECEIVER]: child(),
       });
       const routed = world.router.route(world.tx, {
         ...base,
-        reply: "conversation",
         to: { session: RECEIVER },
         dedup: "tool-1",
         unattended: mark,
@@ -344,6 +355,7 @@ test("attended turn이 보낸 call은 attended로 열린다. unattended가 atten
           body: textBlocks("done"),
           refs: [],
           unattended: replyMark,
+          auto: true,
         },
       );
       assert.ok(sent.ok && sent.value.delivered);
@@ -386,7 +398,6 @@ test("a call the receiving agent cannot take is rejected and leaves no call row,
   const textOnly = () => ({
     name: "writer",
     input: ["text"] as const,
-    replies: ["none", "result"] as const,
   });
   const { tx, router, rows, delivered, opened } = setup(
     { [SENDER]: target(SENDER, true), [RECEIVER]: target(RECEIVER, true) },
@@ -400,14 +411,6 @@ test("a call the receiving agent cannot take is rejected and leaves no call row,
   } as never);
   assert.ok(!image.ok);
   assert.deepStrictEqual(image.error.code, "invalid_input");
-  const conversation = router.route(tx, {
-    ...base,
-    to: { agent: "writer" },
-    reply: "conversation",
-    dedup: "tool-2",
-  } as never);
-  assert.ok(!conversation.ok);
-  assert.deepStrictEqual(conversation.error.code, "invalid_input");
   assert.deepStrictEqual([...rows.keys()], []);
   assert.deepStrictEqual(delivered, []);
   // 새 session은 directory.open이 tx 안에서 연다. 거절은 err로 tx를 되돌려 그 session도 사라진다.
@@ -421,76 +424,6 @@ test("a call the receiving agent cannot take is rejected and leaves no call row,
     dedup: null,
   } as never);
   assert.ok(human.ok);
-});
-
-// 권한 경계다. 정책이 거절한 agent call은 call 행도 session도 남기지 않는다. 사람이 보낸 call은 보지 않는다.
-// 어느 call을 거절하는지(판정 순서)는 protocol의 mayCall test가 본다.
-test("a call the policy refuses is forbidden and leaves no row or session; a human call is not checked", () => {
-  const projectA = {
-    kind: "project",
-    id: "prj_00000000000000000000000001",
-  } as const;
-  const projectB = {
-    kind: "project",
-    id: "prj_00000000000000000000000002",
-  } as const;
-  const sessions = {
-    [SENDER]: target(SENDER, true, {
-      agent: lophnIdOf(projectA),
-      workspace: projectA,
-    }),
-    [RECEIVER]: target(RECEIVER, true, {
-      agent: lophnIdOf(projectB),
-      workspace: projectB,
-    }),
-  };
-  const input = {
-    ...base,
-    to: { agent: "lophn", workspace: { project: "b" } },
-    dedup: "tool-1",
-  } as const;
-
-  const refused = setup(sessions, undefined, {
-    ...DEFAULT_CALL_POLICY,
-    private: [projectB],
-  });
-  const forbidden = refused.router.route(refused.tx, input);
-  assert.ok(!forbidden.ok);
-  assert.deepStrictEqual(forbidden.error.code, "forbidden");
-  assert.deepStrictEqual(refused.rows.size, 0);
-  assert.deepStrictEqual(refused.delivered, []);
-
-  const human = refused.router.route(refused.tx, {
-    ...input,
-    from: { kind: "human" },
-    dedup: null,
-  });
-  assert.ok(human.ok);
-});
-
-// 권한 경계다. Home의 lophn이 private workspace의 lophn에게 reply none으로 일을 넘기는 고정 예외 하나. 답이 오가는 reply는 막힌다.
-test("home lophn hands work to a private app's lophn only with reply none", () => {
-  const app = { kind: "app", id: "app_00000000000000000000000001" } as const;
-  const sessions = {
-    [SENDER]: target(SENDER, true, lophn),
-    [RECEIVER]: target(RECEIVER, true, {
-      agent: lophnIdOf(app),
-      workspace: app,
-    }),
-  };
-  const policy = { ...DEFAULT_CALL_POLICY, private: [app] };
-  const input = { ...base, to: { agent: "lophn" }, dedup: "tool-1" } as const;
-
-  const handoff = setup(sessions, undefined, policy);
-  const sent = handoff.router.route(handoff.tx, { ...input, reply: "none" });
-  assert.ok(sent.ok);
-  assert.deepStrictEqual(handoff.delivered.length, 1);
-
-  const asked = setup(sessions, undefined, policy);
-  const refused = asked.router.route(asked.tx, { ...input, reply: "result" });
-  assert.ok(!refused.ok);
-  assert.deepStrictEqual(refused.error.code, "forbidden");
-  assert.deepStrictEqual(asked.rows.size, 0);
 });
 
 // 주소 경계다. handle lophn에 workspace를 주면 그 workspace의 lophn에, 빼면 부른 쪽 workspace의 lophn에 session이 열린다.
@@ -535,7 +468,7 @@ test("a call to lophn opens the lophn of the named workspace, or of the caller's
   ]);
 });
 
-// 팀 규칙 2. 부모 ses_p 밑에 SENDER와 형제 ses_b가 있고 ses_b 밑에 ses_c가 있다. ses_x는 팀 밖이다.
+// 닿는 범위. 부모 ses_p 밑에 SENDER와 형제 ses_b가 있고 ses_b 밑에 ses_c가 있다. ses_x는 사람이 연 다른 root다.
 const team = () => ({
   ses_p: target("ses_p", true),
   [SENDER]: target(SENDER, true, lophn, "ses_p"),
@@ -544,41 +477,78 @@ const team = () => ({
   ses_x: target("ses_x", true),
 });
 
-test("a team member calls its parent, siblings and members under it but not a session outside the team", () => {
-  const { tx, router } = setup(team());
+// 권한 경계다. 부모, 자식, 형제만 닿는다. 손자, 사촌, 관계 없는 root는 forbidden이고 결과는 보낸 쪽이 받는 쪽의 부모일 때만 돌아온다.
+test("an agent reaches its parent, children and siblings only; a result comes back only from a child", () => {
+  const world = setup(team());
   const call = (from: string, to: string) =>
-    router.route(tx, {
+    world.router.route(world.tx, {
       ...base,
       from: { kind: "agent", session: from },
       to: { session: to },
       dedup: `${from}-${to}`,
     });
-  assert.ok(call(SENDER, "ses_p").ok);
-  assert.ok(call(SENDER, "ses_b").ok);
-  const outside = call(SENDER, "ses_x");
-  assert.ok(!outside.ok && outside.error.code === "forbidden");
-  // ses_b 밑의 ses_c는 한 칸 위(ses_b)까지만 닿는다. 부모는 아래 어디든 닿는다.
-  const grandparent = call("ses_c", "ses_p");
-  assert.ok(!grandparent.ok && grandparent.error.code === "forbidden");
+  const replyOf = (call: string | null) => world.rows.get(call!)!.reply;
+  const toParent = call(SENDER, "ses_p");
+  assert.ok(toParent.ok);
+  assert.deepStrictEqual(replyOf(toParent.value.call), "none");
+  const toSibling = call(SENDER, "ses_b");
+  assert.ok(toSibling.ok);
+  assert.deepStrictEqual(replyOf(toSibling.value.call), "none");
+  const toChild = call("ses_p", SENDER);
+  assert.ok(toChild.ok);
+  assert.deepStrictEqual(replyOf(toChild.value.call), "result");
+  // 보낸 쪽이 `result`를 골라도 관계가 정한다.
   assert.ok(call("ses_c", "ses_b").ok);
-  assert.ok(call("ses_p", "ses_c").ok);
-  // 팀 밖 session은 제한이 없다.
-  assert.ok(call("ses_x", "ses_c").ok);
+  for (const [from, to] of [
+    // 손자, 사촌(ses_c와 SENDER), 관계 없는 root
+    ["ses_p", "ses_c"],
+    ["ses_c", SENDER],
+    [SENDER, "ses_c"],
+    ["ses_c", "ses_p"],
+    [SENDER, "ses_x"],
+    ["ses_x", SENDER],
+  ]) {
+    const refused = call(from, to);
+    assert.ok(
+      !refused.ok && refused.error.code === "forbidden",
+      `${from}>${to}`,
+    );
+  }
 });
 
-test("a member opening a new session by agent name is refused as outside its team, and team spawn opens it as its child", () => {
-  const sessions = { ...team(), [RECEIVER]: target(RECEIVER, true) };
-  const refused = setup(sessions);
-  const sent = refused.router.route(refused.tx, {
-    ...base,
-    to: { agent: "lophn" },
-    dedup: "tool-1",
+test("roots are siblings only under the same invisible parent: the person, or one workflow instance; app roots have none", () => {
+  const root = (
+    session: string,
+    virtual: TargetSession["virtual_parent"],
+  ): TargetSession => ({ ...target(session, true), virtual_parent: virtual });
+  const wf = (instance: string) => ({ kind: "workflow", instance }) as const;
+  const world = setup({
+    a: root("a", { kind: "person" }),
+    b: root("b", { kind: "person" }),
+    w1: root("w1", wf("wfi_1")),
+    w2: root("w2", wf("wfi_1")),
+    w3: root("w3", wf("wfi_2")),
+    app1: root("app1", null),
+    app2: root("app2", null),
   });
-  assert.ok(!sent.ok && sent.error.code === "forbidden");
-  const spawned = setup({
-    ...sessions,
-    [RECEIVER]: target(RECEIVER, true, lophn, SENDER),
-  });
+  const reaches = (from: string, to: string) =>
+    world.router.route(world.tx, {
+      ...base,
+      from: { kind: "agent", session: from },
+      to: { session: to },
+      dedup: `${from}-${to}`,
+    }).ok;
+  assert.ok(reaches("a", "b"));
+  assert.ok(reaches("w1", "w2"));
+  assert.ok(!reaches("w1", "w3"));
+  assert.ok(!reaches("a", "w1"));
+  assert.ok(!reaches("app1", "app2"));
+  assert.ok(!reaches("a", "app1"));
+});
+
+test("spawn opens the new session as the sender's child and a human sender is not restricted", () => {
+  const sessions = { ...team(), [RECEIVER]: child() };
+  const spawned = setup(sessions);
   const routed = spawned.router.route(spawned.tx, {
     ...base,
     to: { agent: "lophn" },
@@ -587,53 +557,18 @@ test("a member opening a new session by agent name is refused as outside its tea
   });
   assert.ok(routed.ok);
   assert.deepStrictEqual(spawned.openedBy, [SENDER]);
-  // team spawn의 탭은 command가 relation과 같이 요청하므로 Router는 따로 알리지 않는다(탭이 둘 열리지 않게).
+  assert.deepStrictEqual(spawned.rows.get(routed.value.call!)!.reply, "result");
+  // spawn의 탭은 command가 relation과 같이 요청하므로 Router는 따로 알리지 않는다(탭이 둘 열리지 않게).
   assert.deepStrictEqual(spawned.announced, []);
-});
-
-test("call.send to an agent name opens a session that belongs to no team", () => {
-  const { tx, router, openedBy } = setup({
-    [SENDER]: target(SENDER, true),
-    [RECEIVER]: target(RECEIVER, true),
-  });
-  const routed = router.route(tx, {
-    ...base,
-    to: { agent: "lophn" },
-    dedup: "tool-1",
-  });
-  assert.ok(routed.ok);
-  assert.deepStrictEqual(openedBy, [null]);
-});
-
-test("a call that opens a new session asks for its tab once, and a call to an open session does not", () => {
-  const world = setup({
-    [SENDER]: target(SENDER, true),
-    [RECEIVER]: target(RECEIVER, true),
-  });
-  const opened = world.router.route(world.tx, {
-    ...base,
-    to: { agent: "lophn" },
-    dedup: "tool-1",
-  });
-  assert.ok(opened.ok);
-  assert.deepStrictEqual(world.announced, [
-    {
-      topic: CALL_SESSION_OPENED_TOPIC,
-      data: { caller: SENDER, session: RECEIVER },
-    },
-  ]);
-  // 같은 dedup의 다시 보내기와 열린 session으로 보내기는 새 session이 아니다.
-  world.router.route(world.tx, {
-    ...base,
-    to: { agent: "lophn" },
-    dedup: "tool-1",
-  });
-  world.router.route(world.tx, {
-    ...base,
-    to: { session: RECEIVER },
-    dedup: "tool-2",
-  });
-  assert.strictEqual(world.announced.length, 1);
+  const human = setup(team());
+  assert.ok(
+    human.router.route(human.tx, {
+      ...base,
+      from: { kind: "human" },
+      to: { session: "ses_c" },
+      dedup: null,
+    }).ok,
+  );
 });
 
 // 팀 자식(SENDER)이 부모 ses_p에게 질문·승인 call을 연다.
@@ -693,28 +628,9 @@ test("an approval call needs a decision, no other call takes one, and always doe
   const extra = parentReply(question, "allow");
   assert.ok(!extra.ok && extra.error.code === "invalid_input");
   assert.deepStrictEqual(question.announced, []);
-  // 보통 call에도 결정을 주지 못한다.
-  const plain = setup(team());
-  const sent = plain.router.route(plain.tx, {
-    ...base,
-    to: { session: "ses_p" },
-    dedup: "tool-1",
-  });
-  assert.ok(sent.ok && sent.value.call !== null);
-  const decided = plain.router.reply(
-    plain.tx,
-    { session: "ses_p" as never },
-    {
-      call: sent.value.call as never,
-      body: textBlocks("x"),
-      refs: [],
-      decision: "allow",
-    },
-  );
-  assert.ok(!decided.ok && decided.error.code === "invalid_input");
   // 부모가 shell 규칙을 더하는 길은 schema에 없다.
   assert.ok(
-    !callReply.input.safeParse({
+    !a2aAskAnswer.input.safeParse({
       call: "cal_01h455vb4pex5v6nkc6gd5fd01",
       body: textBlocks("x"),
       decision: "always",
@@ -806,7 +722,7 @@ test("an app call obeys the workspace policy, its reply is stored on the row and
   const answered = open.router.reply(
     open.tx,
     { session: RECEIVER },
-    { call, body: textBlocks("done"), refs: [] },
+    { call, body: textBlocks("done"), refs: [], auto: true },
   );
   assert.deepStrictEqual(answered, ok({ delivered: true, closed: false }));
   assert.equal(open.rows.get(call)!.state, "done");
@@ -841,7 +757,8 @@ test("an app call obeys the workspace policy, its reply is stored on the row and
 test("an agent's outgoing non-ask call announces AGENT_CALL_SETTLED_TOPIC on reply, failure, and none-reply consume", () => {
   const world = setup({
     [SENDER]: target(SENDER, true),
-    [RECEIVER]: target(RECEIVER, true),
+    [RECEIVER]: child(),
+    ses_sibling: target("ses_sibling", true),
   });
   const first = world.router.route(world.tx, {
     ...base,
@@ -852,7 +769,12 @@ test("an agent's outgoing non-ask call announces AGENT_CALL_SETTLED_TOPIC on rep
   const replyRes = world.router.reply(
     world.tx,
     { session: RECEIVER },
-    { call: first.value.call as never, body: textBlocks("ok"), refs: [] },
+    {
+      call: first.value.call as never,
+      body: textBlocks("ok"),
+      refs: [],
+      auto: true,
+    },
   );
   assert.ok(replyRes.ok);
 
@@ -865,10 +787,10 @@ test("an agent's outgoing non-ask call announces AGENT_CALL_SETTLED_TOPIC on rep
   const failed = world.router.failReceivedBy(world.tx, RECEIVER);
   assert.ok(failed.ok);
 
+  // 형제에게 보낸 말은 결과가 돌아오지 않아 받는 turn이 가져가면 끝난다.
   const third = world.router.route(world.tx, {
     ...base,
-    reply: "none",
-    to: { session: RECEIVER },
+    to: { session: "ses_sibling" },
     dedup: "d3",
   });
   assert.ok(third.ok && third.value.call !== null);
@@ -1026,10 +948,9 @@ test("receiving a2a/agents and a2a/mail resolve app slugs and offline a2a listin
     workspace: null,
     runtime: "lophn",
     modality: { input: ["text"], output: ["text"] },
-    replies: ["result"],
+    replies: ["none", "result"],
     diff: { plus: [], minus: [] },
     notes: [],
-    callable: { home: true, here: true },
   };
   const seenWorkspaces: unknown[] = [];
   const lists = createA2aLists({
@@ -1259,8 +1180,8 @@ test("takeIn matches remote app.json by slug and rejects ambiguous slugs across 
 
 test("carriesReason keeps detailed reasons for cross-computer/a2a commands while keeping file.read masked", async () => {
   for (const name of [
-    "call.send",
-    "team.spawn",
+    "spawn",
+    "message",
     "session.list",
     "agent.list",
     "send",
@@ -1283,13 +1204,13 @@ test("carriesReason keeps detailed reasons for cross-computer/a2a commands while
     });
   const ctx = {
     listed: [
-      failing("call.send", "not_found", "no project demo on this computer"),
+      failing("spawn", "not_found", "no project demo on this computer"),
       failing(
         "session.list",
         "unavailable",
         "MainHome is offline or unreachable right now",
       ),
-      failing("team.spawn", "not_found", "agent not found"),
+      failing("message", "not_found", "agent not found"),
       failing(
         "agent.list",
         "unavailable",
@@ -1304,7 +1225,7 @@ test("carriesReason keeps detailed reasons for cross-computer/a2a commands while
     (await executeToolCall(ctx, wireName, {})).result.summary;
 
   assert.equal(
-    await summaryOf("call_send"),
+    await summaryOf("spawn"),
     "tool target is not available: no project demo on this computer",
   );
   assert.equal(
@@ -1312,7 +1233,7 @@ test("carriesReason keeps detailed reasons for cross-computer/a2a commands while
     "tool is unavailable: MainHome is offline or unreachable right now",
   );
   assert.equal(
-    await summaryOf("team_spawn"),
+    await summaryOf("message"),
     "tool target is not available: agent not found",
   );
   assert.equal(

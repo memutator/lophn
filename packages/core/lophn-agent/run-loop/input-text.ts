@@ -145,11 +145,7 @@ export type InputPart = { kind: "text"; text: string } | ImagePart;
 
 // Router 입력을 model에 user role로 넣는 part 목록이다. 받은 turn의 입력과 뒤 turn의 이력 재생(`receivedParts`)이
 // 이 함수 하나로 block을 싼다.
-// result call의 답 방식 글은 runtime마다 다르다. lophn은 `lophn call reply`로 답하고, custom과 harness는 마지막 응답이 답이다(core가 보낸다).
-export function inputParts(
-  input: TextInput,
-  runtime: AgentRuntime = "lophn",
-): InputPart[] {
+export function inputParts(input: TextInput): InputPart[] {
   switch (input.kind) {
     case "message": {
       const { lines, images } = bodyOf(input.body);
@@ -164,7 +160,7 @@ export function inputParts(
       });
     }
     case "call":
-      return assemble(callRendered(input, runtime));
+      return assemble(callRendered(input));
     case "reply": {
       return assemble(
         wrapped(
@@ -193,7 +189,7 @@ export function inputParts(
       const { instance, step } = input.step ?? { instance: "", step: "" };
       return assemble(
         wrapped(INPUT_TAGS.step, { instance, step }, input.body, [
-          "This was sent by lophn as one task of a workflow run; its key is on the Task line. Use `lophn team spawn` for helper sub-agents inside this task. When it is done, finish it with `lophn workflow report <instance> <task> <text> --next <step>` (comma-separated steps run in parallel, `end` adds nothing); without --next the report is a progress note. For other tracked work (another agent, different text, a new step), add a task with `lophn workflow add`.",
+          "This was sent by lophn as one task of a workflow run; its key is on the Task line. Use `lophn spawn` for helper sub-agents inside this task. When it is done, finish it with `lophn workflow report <instance> <task> <text> --next <step>` (comma-separated steps run in parallel, `end` adds nothing); without --next the report is a progress note. For other tracked work (another agent, different text, a new step), add a task with `lophn workflow add`.",
         ]),
       );
     }
@@ -218,21 +214,11 @@ function noticeParts(input: TextInput): { kind: string; detail: string } {
   };
 }
 
-const LAST_MESSAGE_RESULT_NOTE =
-  "When you finish, your last message is the answer to this call, unless you already answered with `lophn call reply`.";
-const RESULT_NOTE: Record<AgentRuntime, string> = {
-  lophn:
-    "When you finish, answer with `lophn call reply`. If you will not take it, send the reason with `lophn call reply`.",
-  custom: LAST_MESSAGE_RESULT_NOTE,
-  "claude-code": LAST_MESSAGE_RESULT_NOTE,
-  codex: LAST_MESSAGE_RESULT_NOTE,
-  opencode: LAST_MESSAGE_RESULT_NOTE,
-  omp: LAST_MESSAGE_RESULT_NOTE,
-  antigravity: LAST_MESSAGE_RESULT_NOTE,
-};
-
+// result를 돌려주는 call의 끝 줄이다. 모든 runtime이 같다: turn의 마지막 메시지가 보낸 쪽에게 저절로 돌아간다. 답하려고 session을 열거나 메시지를 보내지 않는다.
+const RESULT_NOTE =
+  "Your final message of this turn returns to the sender automatically as the result. Do not open a session or send a message to report it. If you will not take it, say so in that final message.";
 // 받은 call은 답 방식이 항상 있다. null이면 call이 아닌 기록(session이 자기 답으로 남긴 메시지)이라 속성을 뺀다.
-function callRendered(input: TextInput, runtime: AgentRuntime): Rendered {
+function callRendered(input: TextInput): Rendered {
   const { reply } = input;
   // agent의 문구는 한 byte도 바꾸지 않는다(이미 쌓인 prompt cache). 앱과 다른 컴퓨터의 agent가 보낸 call만 다른 줄을 쓴다.
   const sentBy =
@@ -244,7 +230,7 @@ function callRendered(input: TextInput, runtime: AgentRuntime): Rendered {
   const after = [
     ...refLines(input.refs),
     sentBy,
-    ...(reply === "result" ? [RESULT_NOTE[runtime]] : []),
+    ...(reply === "result" ? [RESULT_NOTE] : []),
   ];
   return wrapped(
     INPUT_TAGS.call,
@@ -281,7 +267,6 @@ export function receivedParts(
     | "step"
   >,
   body: ContentBlock[],
-  runtime: AgentRuntime = "lophn",
 ): InputPart[] {
   const { from } = message;
   const base = {
@@ -314,7 +299,7 @@ export function receivedParts(
         });
   }
   return message.reply_to === null
-    ? inputParts({ ...base, kind: "call", reply: message.reply }, runtime)
+    ? inputParts({ ...base, kind: "call", reply: message.reply })
     : inputParts({ ...base, kind: "reply" });
 }
 

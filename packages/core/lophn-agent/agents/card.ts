@@ -1,14 +1,7 @@
 import { err, ok, type Result } from "../../../base/mod.ts";
 import {
-  type CallPolicy,
-  mayCall,
-} from "../../../protocol/lophn-agent/call-policy.ts";
-import {
-  type AgentAtWorkspace,
   type AgentCard,
   agentHandleKey,
-  isLophn,
-  lophnIdOf,
   isHarnessRuntime,
   MODALITIES,
   type Workspace,
@@ -17,21 +10,13 @@ import { receivedDeployments } from "../extensions/deployments.ts";
 import {
   type AgentContext,
   effectiveModel,
-  listAgents,
   handleOf,
   type Loaded,
+  listAgents,
   nameOf,
   visibleIn,
   workspaceOfAgent,
 } from "./inspect.ts";
-
-// 부르는 agent session의 자리와 call 정책. 명함의 callable을 정한다.
-export type CardCaller = { from: AgentAtWorkspace; policy: CallPolicy };
-
-// 부를 때 쓰는 agent id다. handle `lophn`은 부르는 workspace의 lophn으로 풀리므로 lophn 명함은 그 workspace의 id로 묻는다.
-function agentAt(loaded: Loaded, workspace: Workspace | null) {
-  return isLophn(loaded.agent) ? lophnIdOf(workspace) : loaded.agent;
-}
 
 // 명함의 차이는 그 agent의 정의로 계산한다(lophn이면 그 workspace의 lophn 정의). prompt 원문은 싣지 않는다.
 // 차이는 그 agent 층에 배포받은 앱 skill(`deployed_skills`)로 계산한다: 전역·workspace 층의 배포는 그 agent의 차이가 아니다.
@@ -39,7 +24,6 @@ function agentAt(loaded: Loaded, workspace: Workspace | null) {
 function cardOf(
   context: AgentContext,
   loaded: Loaded,
-  caller: CardCaller | null,
   withoutApps: readonly string[] = [],
 ): AgentCard {
   const definition = loaded.definition;
@@ -136,24 +120,10 @@ function cardOf(
             },
           }),
     modality: { input, output },
-    // custom도 `lophn` tool로 `call.reply`를 늘 가져 모든 runtime이 셋 다 받는다.
-    replies: ["none", "result", "conversation"],
+    // 결과가 돌아오는지는 보낸 쪽과 받는 쪽의 관계가 정한다. 카드에는 앱이 읽는 옛 칸으로 남긴다.
+    replies: ["none", "result"],
     diff,
     notes,
-    ...(caller === null
-      ? {}
-      : {
-          callable: {
-            home: mayCall(caller.policy, caller.from, {
-              agent: agentAt(loaded, null),
-              workspace: null,
-            }),
-            here: mayCall(caller.policy, caller.from, {
-              agent: agentAt(loaded, caller.from.workspace),
-              workspace: caller.from.workspace,
-            }),
-          },
-        }),
   };
 }
 
@@ -170,7 +140,7 @@ export function cardsIn(
       .filter(
         (entry) => visibleIn(entry, workspace) && entry.issues.length === 0,
       )
-      .map((entry) => cardOf(context, entry, null, withoutApps)),
+      .map((entry) => cardOf(context, entry, withoutApps)),
   );
 }
 
@@ -180,7 +150,6 @@ export function cardByHandle(
   context: AgentContext,
   handle: string,
   at: { workspace: Workspace | null } | null,
-  caller: CardCaller | null,
 ): Result<AgentCard> {
   const listed = listAgents(context);
   if (!listed.ok) return listed;
@@ -198,5 +167,5 @@ export function cardByHandle(
   if (loaded.issues.length > 0) {
     return err({ code: "invalid_input", message: "the agent file is broken" });
   }
-  return ok(cardOf(context, loaded, caller));
+  return ok(cardOf(context, loaded));
 }

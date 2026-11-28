@@ -24,8 +24,8 @@ import {
 import { basename, extname, join, sep } from "node:path";
 import { z } from "zod";
 import {
-  canonicalize,
   type Clock,
+  canonicalize,
   err,
   errorCode,
   formatAt,
@@ -63,7 +63,7 @@ const INBOX_FILE_MODE = 0o644;
 const RECORD_FILE_MODE = 0o600;
 const DIR_MODE = 0o700;
 
-// 첨부(`call send --attach`)를 실은 call이 파일보다 먼저 닿으면 그 call을 받은 session을 transfer마다 적어 두고, 파일이 다 내려온
+// 첨부(`spawn --attach`)를 실은 call이 파일보다 먼저 닿으면 그 call을 받은 session을 transfer마다 적어 두고, 파일이 다 내려온
 // 때 그 session을 깨운다. 받은 기록(`transfers/incoming/<trf>.json`)과 같은 data root에 둔다.
 const waitersPath = (dataRoot: string, id: string) =>
   join(dataRoot, "transfers", "waiting", `${id}.json`);

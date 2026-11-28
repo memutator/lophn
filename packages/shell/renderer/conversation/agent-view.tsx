@@ -334,7 +334,7 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
 
   const { agent, thread, refresh } = data;
   const entry = data.sessions.find((item) => item.id === session) ?? null;
-  // 부모가 있는 session의 첫 항목이 다른 컴퓨터의 메시지면 그 컴퓨터의 `team spawn --on`이 연 팀원이다(AgentThread가 첫 항목을 본다).
+  // 부모가 있는 session의 첫 항목이 다른 컴퓨터의 메시지면 그 컴퓨터의 `spawn --on`이 연 팀원이다(AgentThread가 첫 항목을 본다).
   const memberOpened = useSessions().sessions.some(
     (known) => known.session === session && known.spawnedBy !== null,
   );

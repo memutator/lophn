@@ -96,7 +96,7 @@ export function startSession(
     workspace: Workspace | null;
     // 다른 workspace의 session이 불러 열었으면 그 workspace.
     calledFrom?: Workspace | null;
-    // `team spawn`이 열었으면 연 session.
+    // `spawn`이 열었으면 연 session.
     spawnedBy?: Id<"ses"> | null;
     // 앱이 열었으면 그 앱. 앱은 자기가 연 session만 끝낼 수 있다.
     openedByApp?: string | null;
@@ -214,7 +214,7 @@ export function startSession(
       input.openedByApp ?? null,
       input.openedByMachine ?? null,
       explicitOrigin,
-      // team spawn 자식은 부모의 workflow_origin을 열 때 이어받는다. fork와 일반 call은 spawnedBy가 없어 null이다.
+      // spawn 자식은 부모의 workflow_origin을 열 때 이어받는다. fork와 일반 call은 spawnedBy가 없어 null이다.
       input.spawnedBy ?? null,
       worktreeId,
       seq,
@@ -248,7 +248,7 @@ export function startSession(
   return ok(row);
 }
 
-// 다른 컴퓨터에 연 팀원의 자리(`team spawn --on`). agent는 그 컴퓨터의 handle 그대로이고(정의는 기계마다다) workspace는 부모의 것이다.
+// 다른 컴퓨터에 연 팀원의 자리(`spawn --on`). agent는 그 컴퓨터의 handle 그대로이고(정의는 기계마다다) workspace는 부모의 것이다.
 // turn, 받은 메시지, queue는 이 기계에 없다. 상한은 부른 쪽이 먼저 셌다. `SessionStarted`는 내지 않는다: 그 agent는 이 컴퓨터의
 // agent id가 아니다. 화면은 `StateChanged{sessions}`(Router가 낸다)로 다시 읽는다.
 export function startMemberSession(

@@ -274,10 +274,10 @@ export const harnessWiring: WiringFactory = () => {
           }
           return null;
         }
-        const prompt = inputParts(
-          { ...head, body: blocksOfContent(body.value.content) },
-          row.harness as AgentRuntime,
-        )
+        const prompt = inputParts({
+          ...head,
+          body: blocksOfContent(body.value.content),
+        })
           .map((part) =>
             part.kind === "text"
               ? part.text

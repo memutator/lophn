@@ -2,9 +2,7 @@ import { z } from "zod";
 import { idSchema } from "../base/ids.ts";
 import { defineMemory } from "../base/route.ts";
 import { atSchema } from "../base/values.ts";
-import { contentBlocksSchema } from "./content-block.ts";
 import {
-  agentCallSend,
   callAskKindSchema,
   callDecisionSchema,
   callFailReasonSchema,
@@ -12,6 +10,7 @@ import {
   remoteAddressSchema,
   transferAttachmentSchema,
 } from "./calls.ts";
+import { contentBlocksSchema } from "./content-block.ts";
 import { agentAddressSchema } from "./workspaces.ts";
 
 export {
@@ -19,8 +18,8 @@ export {
   type MailDelivery,
   mailDeliverySchema,
   type RemoteAddress,
-  remoteAddressSchema,
   type RemoteWorkspace,
+  remoteAddressSchema,
   remoteWorkspaceSchema,
 } from "./calls.ts";
 
@@ -75,7 +74,7 @@ const common = {
   expires_at: atSchema,
 };
 
-// reply의 outcome: 결과 답은 body와 `{done, null}`, conversation의 말은 body와 outcome null, 실패 알림은 body null과
+// reply의 outcome: 결과 답은 body와 `{done, null}`, 실패 알림은 body null과
 // `{failed, <이유>}`(받는 쪽이 자기 글로 만든다). body null과 `{done}`이나 `{cancelled}`는 행만 닫고 입력을 넣지 않는다.
 export const mailSchema = z.discriminatedUnion("kind", [
   z.strictObject({
@@ -92,7 +91,7 @@ export const mailSchema = z.discriminatedUnion("kind", [
         name: z.string().min(1).max(63),
       })
       .optional(),
-    // `team spawn --on`이면 보낸 기계가 지은 새 session id. 받는 기계는 그 id로 session을 열고 보낸 session(`from.session`)을
+    // `spawn --on`이면 보낸 기계가 지은 새 session id. 받는 기계는 그 id로 session을 열고 보낸 session(`from.session`)을
     // 그 팀의 부모로 적는다. 주소는 agent 꼴이어야 한다.
     spawn: z.strictObject({ session: idSchema("ses") }).optional(),
     // 다른 컴퓨터에 연 팀원의 ask(질문, shell 승인)면 그 종류. 연 기계의 부모가 답하고 답의 `decision`이 돌아간다.
@@ -125,7 +124,7 @@ export const mailSchema = z.discriminatedUnion("kind", [
     decision: callDecisionSchema.optional(),
     attachments: z.array(transferAttachmentSchema).max(32).optional(),
   }),
-  // `end`는 `team end`나 사람이 연 기계에서 팀원의 자리를 닫은 것이다: 받는 기계는 그 call이 연 팀원 session을 보관한다.
+  // `end`는 `session end`나 사람이 연 기계에서 팀원의 자리를 닫은 것이다: 받는 기계는 그 call이 연 팀원 session을 보관한다.
   z.strictObject({
     kind: z.literal("cancel"),
     ...common,
@@ -164,48 +163,17 @@ export const a2aMail = defineMemory({
 
 const machineRef = { machine: z.string().min(1) };
 
-// 다른 컴퓨터의 agent에게 call을 보낸다. 받는 곳은 이 기계의 call 주소 꼴에 컴퓨터를 더한 것이다(workspace는 이 기계의 이름 꼴).
-export const callSendRemote = defineMemory({
-  resource: "calls",
-  method: "send_remote",
-  name: "SendRemoteCall",
-  input: z.strictObject({
-    to: z.union([
-      z.strictObject({ session: idSchema("ses"), ...machineRef }),
-      agentAddressSchema.extend(machineRef),
-      agentAddressSchema.extend({
-        session: idSchema("ses"),
-        fallback: z.literal("new"),
-        ...machineRef,
-      }),
-    ]),
-    reply: callReplySchema,
-    body: contentBlocksSchema,
-    attachments: z.array(transferAttachmentSchema).max(32).optional(),
-    dedup: z.string().min(1),
-  }),
-  output: agentCallSend.output,
-  actors: ["agent"],
-  errors: [
-    "invalid_input",
-    "forbidden",
-    "not_found",
-    "unavailable",
-    "unauthorized",
-  ],
-});
-
-// 다른 컴퓨터에 팀원을 연다(`team spawn --on`). 팀 규칙과 상한은 이 기계가 이 기계의 팀원 행으로 센다. 그 컴퓨터에서의 실패는
-// 늦게 그 call의 실패로 온다(그 컴퓨터가 꺼져 있을 수 있다).
-export const teamSpawnRemote = defineMemory({
-  resource: "team",
+// 다른 컴퓨터에 자식을 연다(`spawn --on`). 팀 규칙과 상한은 이 기계가 이 기계의 팀원 행으로 센다. 그 컴퓨터에서의 실패는
+// 늦게 그 call의 실패로 온다(그 컴퓨터가 꺼져 있을 수 있다). 다른 컴퓨터의 session에 말하는 것은 따로 route가 없다: 자리의 session ID로
+// `message`하면 Router가 그 컴퓨터로 가는 mail로 낸다.
+export const a2aSpawnRemote = defineMemory({
+  resource: "a2a",
   method: "spawn_remote",
-  name: "SpawnRemoteTeamMember",
+  name: "SpawnRemoteSession",
   input: z.strictObject({
     agent: z.string().min(1),
     workspace: agentAddressSchema.shape.workspace,
     machine: z.string().min(1),
-    reply: callReplySchema,
     body: contentBlocksSchema,
     attachments: z.array(transferAttachmentSchema).max(32).optional(),
     dedup: z.string().min(1),
@@ -222,7 +190,7 @@ export const teamSpawnRemote = defineMemory({
   ],
 });
 
-export const MAIL_ROUTES = [a2aMail, callSendRemote, teamSpawnRemote] as const;
+export const MAIL_ROUTES = [a2aMail, a2aSpawnRemote] as const;
 
 // 늦게 닿아 받는 기계의 대기 목록에 선 call mail 하나. 사람이 [Start now]나 [Skip]으로 정한다. text는 본문 글을 500자까지 자른 것이다.
 export const mailHoldSchema = z.strictObject({

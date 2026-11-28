@@ -10,9 +10,9 @@ import {
 } from "../../../../protocol/lophn-agent/agent-values.ts";
 import { ProfileMark } from "../../browser/browser-chrome.tsx";
 import { useBrowserProfiles } from "../../browser/profiles.tsx";
+import styles from "./agent-card.module.css";
 import { formatHarnessModel } from "./model-picker-data.ts";
 import type { AgentCardView } from "./source.ts";
-import styles from "./agent-card.module.css";
 
 export const modalityLabel = (modality: Modality): string =>
   modality === "text"
@@ -24,9 +24,7 @@ export const modalityLabel = (modality: Modality): string =>
 const replyLabel = (reply: AgentCardView["replies"][number]): string =>
   reply === "none"
     ? t("agents.label.reply-none")
-    : reply === "result"
-      ? t("agents.label.reply-result")
-      : t("agents.label.reply-conversation");
+    : t("agents.label.reply-result");
 
 /**
  * agent의 범위 표시: 전역이거나 `<name> · project`·`<name> · app`이다. name은 그 workspace의 이름이다.

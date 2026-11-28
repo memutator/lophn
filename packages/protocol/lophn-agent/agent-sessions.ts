@@ -54,7 +54,7 @@ const workspaceSessionObject = z.object({
   permission_mode: permissionModeSchema,
   // 다른 workspace의 session이 불러 열린 session이면 그 workspace. home에 열린 그런 session은 폴더를 읽지 않는다.
   called_from: workspaceOutputSchema.nullable(),
-  // `team spawn`으로 열린 session이면 연 session(팀의 부모). 열 때 정해 바뀌지 않는다. null이면 팀 밖이거나 팀의 root다.
+  // `spawn`으로 열린 session이면 연 session(팀의 부모). 열 때 정해 바뀌지 않는다. null이면 팀 밖이거나 팀의 root다.
   spawned_by: idSchema("ses").nullable(),
   // 앱이 열었으면 그 앱. 앱은 자기가 연 session만 끝낼 수 있다. 앱 화면이 연 session은 turn 끝 알림을 거른다. 열 때 정해 바뀌지 않는다.
   opened_by_app: idSchema("app").nullable(),

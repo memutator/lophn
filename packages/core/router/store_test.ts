@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
 import { DatabaseSync } from "node:sqlite";
+import { test } from "node:test";
 import type { Id } from "../../protocol/base/ids.ts";
 import type {
   AgentCallRow,
@@ -45,7 +45,7 @@ test("답 없는 call은 받는 turn이 가져갈 때 done이 되고, 가져가�
   const calls: [Id<"cal">, CallReply, boolean][] = [
     ["cal_none", "none", true],
     ["cal_result", "result", true],
-    ["cal_conversation", "conversation", true],
+    ["cal_result_2", "result", true],
     ["cal_none_waiting", "none", false],
     // 부모가 가져간 ask call도 켤 때 잃은 것이다: 자식의 request는 메모리라 사라졌다.
     ["cal_ask", "result", true],
@@ -84,7 +84,7 @@ test("답 없는 call은 받는 turn이 가져갈 때 done이 되고, 가져가�
       .openReceivedBy(tx, RECEIVER)
       .map((row) => row.call)
       .sort(),
-    ["cal_ask", "cal_conversation", "cal_none_waiting", "cal_result"],
+    ["cal_ask", "cal_none_waiting", "cal_result", "cal_result_2"],
   );
   assert.deepStrictEqual(
     store.lost(tx).map((row) => row.call),

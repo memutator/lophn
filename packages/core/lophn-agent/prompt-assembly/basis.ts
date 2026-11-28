@@ -70,7 +70,7 @@ export type BasisDiff = {
   instructions: InstructionLayerName[];
   tools: ListChange | null;
   agents: ListChange | null;
-  // 누가 들고 나갔는지는 notice에 싣지 않는다(`team read`가 답한다).
+  // 누가 들고 나갔는지는 notice에 싣지 않는다(`session list`가 답한다).
   team: boolean;
 };
 

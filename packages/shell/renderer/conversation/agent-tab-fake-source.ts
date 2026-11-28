@@ -76,7 +76,7 @@ export const AGENT_TAB_SCENES = [
   "queued",
   "request-error",
   "sender-chips",
-  /** 다른 컴퓨터의 coordinator가 `team spawn --on`으로 연 팀원 session. 첫 메시지(팀원을 연 call)의 chip이 팀원이라고 말한다. */
+  /** 다른 컴퓨터의 coordinator가 `spawn --on`으로 연 팀원 session. 첫 메시지(팀원을 연 call)의 chip이 팀원이라고 말한다. */
   "member-opened",
   "call-open",
   /** 다른 컴퓨터로 보낸 call: 배달 상태 넷(아직 닿지 않음, 대기 목록, 도는 중, 모름)과 옛 판 실패. */
@@ -664,9 +664,10 @@ function call(
     20 + n,
     minutes,
     {
-      tool: "call.send",
+      tool: detail.reply === "none" ? "message" : "spawn",
       category: "other",
-      title: `Send a call to ${detail.to}`,
+      title:
+        detail.reply === "none" ? `Message ${detail.to}` : `Spawn ${detail.to}`,
     },
     { detail: { kind: "call", call: callId(n), remote: null, ...detail } },
   );
@@ -705,9 +706,9 @@ const unsentCall = (
     20 + n,
     minutes,
     {
-      tool: "call.send",
+      tool: "spawn",
       category: "other",
-      title: "Send a call to Eval analyst",
+      title: "Spawn Eval analyst",
     },
     {
       state,
@@ -769,7 +770,7 @@ const remoteCall = (
   computer: string,
   machine: number,
   over: {
-    reply?: "none" | "result" | "conversation";
+    reply?: "none" | "result";
     state?: "accepted" | "failed";
     fail_reason?: "old_version" | null;
     delivery: "pending" | "unknown" | "held" | "running" | null;
@@ -1329,7 +1330,7 @@ function sceneData(scene: AgentTabScene): SceneData {
                 "Home server",
                 3,
                 {
-                  reply: "conversation",
+                  reply: "none",
                   delivery: "running",
                   session: sessionId(14),
                 },

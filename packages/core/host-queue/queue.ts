@@ -98,7 +98,7 @@ type BrowserCallPayload = Extract<
 >["payload"];
 type CallResult = Result<HostToolContent[]>;
 
-// 탭 주인 owner가 caller 자신이거나 caller 밑(`team spawn`으로 연 session)이다. owner에서 spawned_by를 SPAWN_DEPTH번까지 거슬러
+// 탭 주인 owner가 caller 자신이거나 caller 밑(`spawn`으로 연 session)이다. owner에서 spawned_by를 SPAWN_DEPTH번까지 거슬러
 // caller를 만나면 참이다. 부모·형제는 거짓이다. 사람 token은 사람 token의 탭만 본다.
 const SPAWN_DEPTH = 64;
 export function withinTeam(
@@ -995,7 +995,7 @@ export function createHostQueue(deps: {
           }
           continue;
         }
-        // `team end`는 자손을 잎부터 한 tx에서 닫아 event가 commit 뒤에 오므로, 바로 준 session도 이미 끝났을 수 있다. 가장 가까운
+        // `session end`는 자손을 잎부터 한 tx에서 닫아 event가 commit 뒤에 오므로, 바로 준 session도 이미 끝났을 수 있다. 가장 가까운
         // 열린 session에게 돌아가고 끝난 session은 사슬에서 빠진다.
         const at = entry.givers.findLastIndex(open);
         if (at >= 0) {

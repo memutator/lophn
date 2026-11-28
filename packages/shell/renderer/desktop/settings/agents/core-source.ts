@@ -16,10 +16,6 @@ import {
   callPolicySchema,
 } from "../../../../../protocol/lophn-agent/call-policy.ts";
 import { modelDefaultChange } from "../../../../../protocol/lophn-agent/models.ts";
-import {
-  isLophn,
-  workspaceOfLophn,
-} from "../../../../../protocol/lophn-agent/workspaces.ts";
 import type { FilesApi } from "../../../../ipc/files.ts";
 import type { FolderPickerApi } from "../../../../ipc/folder-picker.ts";
 import type { InstructionsApi } from "../../../../ipc/instructions.ts";
@@ -119,14 +115,13 @@ const workspaceOfKey = (key: string): CallWorkspace =>
       } as CallWorkspace);
 
 /**
- * 저장된 정책과 보관하지 않은 project·앱, agent 목록으로 화면의 고를 값과 줄을 만든다. 정책 모양이 틀리면
+ * 저장된 정책과 보관하지 않은 project·앱 목록으로 화면의 고를 값과 줄을 만든다. 정책 모양이 틀리면
  * null이다.
  */
 export function callPolicyViewOf(
   stored: unknown,
   projects: readonly { id: string; title: string }[],
   apps: readonly { id: string; name: string }[],
-  agents: readonly { agent: string; name: string }[],
 ): CallPolicyView | null {
   const policy = callPolicySchema.safeParse(stored);
   if (!policy.success) return null;
@@ -137,10 +132,6 @@ export function callPolicyViewOf(
     })),
     ...apps.map((one) => ({ value: `app:${one.id}`, label: one.name })),
   ];
-  const workspaceLabels = new Map([
-    ["home", t("settings.label.call-home")],
-    ...containers.map((one): [string, string] => [one.value, one.label]),
-  ]);
   return {
     private: {
       options: containers,
@@ -156,22 +147,6 @@ export function callPolicyViewOf(
         to: workspaceKey(rule.to),
         allow: rule.allow,
       })),
-    },
-    agents: {
-      // lophn은 workspace마다 하나라 이름이 같다. 어느 workspace의 것인지 붙여 가른다.
-      options: agents.map((one) => ({
-        value: one.agent,
-        label: isLophn(one.agent)
-          ? t("agents.label.settings-lophn-in", {
-              agent: one.name,
-              workspace:
-                workspaceLabels.get(
-                  workspaceKey(workspaceOfLophn(one.agent) ?? { kind: "home" }),
-                ) ?? "",
-            })
-          : one.name,
-      })),
-      rules: policy.data.agents,
     },
   };
 }
@@ -192,7 +167,6 @@ export function callPolicyValueOf(next: CallPolicyChange): unknown {
       to: workspaceOfKey(rule.to),
       allow: rule.allow,
     })),
-    agents: next.agents,
   };
 }
 

@@ -161,7 +161,7 @@ agent가 근거를 적어 정한 것:
 
 13. **자식의 결과는 저절로 부모에게 돌아온다.** 부모가 spawn·resume·message로 자식에게 준 turn이 끝나면 그 마지막 글이 부모에게 간다(Claude Code의 Agent tool). 그 밖의 message(형제끼리, 자식 → 부모 중간 보고)에는 저절로 가는 답이 없다. 답하려면 받은 쪽이 message를 보낸다(SendMessage). `call reply`는 지운다. 돌아온 결과에는 다시 결과가 돌아가지 않는다.
 14. **사람이 연 root끼리는 형제다.** 사람이 보이지 않는 부모다. workflow instance가 engine이 연 root들의 부모인 것과 같은 규칙이다. 사촌은 여전히 안 된다.
-15. **private은 없다**(2026-11-28 `access-simplify.md`). 이 일이 Router의 call 정책(`mayCall`, Home → private handoff 예외, 설정 `lophn-agent.call_policy`와 그 화면)을 지운다. Router는 명함 검사와 팀 규칙만 본다(`access-simplify.md`의 같은 항목을 여기서 한다).
+15. **private은 없다**(2026-11-28 `access-simplify.md`). 이 일은 Router가 agent call에 call 정책을 보지 않게 한다(agent 쌍, workspace 쌍 규칙, Home → private handoff 예외). Router는 명함 검사와 팀 규칙만 본다. 설정의 `private`과 router 밖 `isPrivate` 쓰임(약 40 file: 다른 컴퓨터 목록, handoff note, project identity, job event, 앱 source)은 `access-simplify`가 지운다. (agent: 범위를 a2a로 묶으려고)
 
 ## workflow-task-list와의 경계
 

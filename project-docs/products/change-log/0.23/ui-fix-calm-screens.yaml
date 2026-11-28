@@ -1,5 +1,5 @@
 id: ui-fix-calm-screens
-version: 0.23.196
+version: 0.23.197
 title: "Inbox, App details, Settings, Project settings, Source Control 패널을 탭과 같은 바탕의 조용한 모양으로 다시 짜고 sidebar scroll 막대가 줄 폭을 밀지 않게 한다"
 modules: [packages/shell/renderer, packages/design, tools]
 checked: []

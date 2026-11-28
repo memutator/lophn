@@ -11,6 +11,14 @@ change: |
 why: |
   2026-11-28 기준 시나리오(Home이 두 앱에 일을 넘긴 한 요청에서 session 8개, 보고가 새 session으로 가고, 같은 일을 하는 session이 둘)가 보여 준 대로, 주소가 agent라 보고마다 새 session이 열리고 root가 어디든 닿아 돌아올 길이 없었다. 사람이 에이전트를 쓰는 모양(spawn, message, resume)으로 단순하게 맞춘다.
 decisions:
+  - text: 통신 동사는 spawn(새 자식 session), resume(죽은 session), message(살아 있는 session) 셋이다. 사람이 agent를 쓰는 모양(바이브코딩에서 agent가 agent를 부리는 모양)을 따른다.
+    by: person
+  - text: 형제끼리는 말할 수 있고 사촌끼리는 안 된다. 끝났지만 살아 있는 session에 다시 맡길지 새로 spawn할지는 부모가 판단한다. workflow는 통신에 필요 없고 계획이 필요한 일에만 쓴다. mail은 다른 컴퓨터로 가는 전달 층이다.
+    by: person
+  - text: 자식의 결과는 저절로 부모에게 돌아온다(Agent tool). 그 밖의 message에는 저절로 가는 답이 없다(SendMessage).
+    by: person
+  - text: 사람이 연 root끼리는 사람을 보이지 않는 부모로 둔 형제다.
+    by: person
   - text: 결과가 돌아오는지는 agent가 고르지 않고 보낸 쪽이 받는 쪽의 부모인지로 Router가 정한다. `agent_calls.reply`는 앱·workflow·program 보낸 쪽을 위한 내부 칸으로 남는다.
     by: agent
   - text: 마지막 글이 빈 turn도 고정 글로 결과를 보낸다. lophn runtime에는 답 명령이 없어 열어 두면 부모가 영영 기다린다.
@@ -23,3 +31,7 @@ decisions:
     by: agent
   - text: 사람 root 형제는 30개까지 싣는다. 사람이 연 root가 수백 개라 목록이 한 turn의 context를 채우기 때문이다. 안 실린 형제도 session id로는 닿는다.
     by: agent
+checklist:
+  - "해야: 2026-11-28 기준 시나리오를 같은 말로 Home 새 대화에서 다시 돌리고 project-docs/products/roadmap/a2a-verbs.md의 \"비교할 숫자\"를 센다(실제 model 호출이라 사람이 돌린다)"
+  - "/update로 앱 여러 개를 고르면 Home 대화 아래 자식 session이 열리고, 각 앱의 결과가 같은 Home 대화에 새 입력으로 돌아오는지 본다"
+  - "Inbox에서 /update가 넘긴 follow-up을 누르면 새 대화가 아니라 그 일을 맡은 session이 열리는지 본다"

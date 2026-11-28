@@ -5,6 +5,7 @@ import { Button } from "@lophn/ui/primitives";
 import { Field, Input } from "@lophn/ui/input";
 import { t } from "@lophn/i18n";
 import { actionIcons } from "../../../icons/mod.ts";
+import { RowAction, RowActions } from "../row-actions.tsx";
 
 import type { Bookmark } from "../../../../ipc/browser.ts";
 import { Favicon } from "../../../browser/favicon.tsx";
@@ -169,7 +170,7 @@ function BookmarkLine({ bookmark, source, onChanged }: BookmarkLineProps) {
   }
 
   return (
-    <li className={styles.line} data-bookmark={bookmark.id}>
+    <li className={styles.line} data-fit="" data-bookmark={bookmark.id}>
       <div className={styles.lineMain}>
         <span className={styles.productName}>
           <Favicon src={bookmark.favicon} />
@@ -183,21 +184,20 @@ function BookmarkLine({ bookmark, source, onChanged }: BookmarkLineProps) {
         </span>
         {errorLine}
       </div>
-      <div className={styles.lineControl}>
-        <div className={styles.actions}>
-          <Button icon={actionIcons.edit} data-bookmark-edit="" onClick={edit}>
-            {t("settings.button.bookmark-edit")}
-          </Button>
-          <Button
-            variant="secondary"
-            icon={actionIcons.delete}
-            data-bookmark-remove=""
-            onClick={() => void remove()}
-          >
-            {t("settings.button.bookmark-remove")}
-          </Button>
-        </div>
-      </div>
+      <RowActions>
+        <RowAction
+          icon={actionIcons.edit}
+          label={t("settings.button.bookmark-edit")}
+          data-bookmark-edit=""
+          onClick={edit}
+        />
+        <RowAction
+          icon={actionIcons.delete}
+          label={t("settings.button.bookmark-remove")}
+          data-bookmark-remove=""
+          onClick={() => void remove()}
+        />
+      </RowActions>
     </li>
   );
 }

@@ -15,7 +15,7 @@ import {
   canRewind,
   releaseName,
 } from "../model.ts";
-import { EffectPill, Facts, Mono, Pill } from "../parts.tsx";
+import { EffectPill, Facts, Mono, Pill, Section } from "../parts.tsx";
 import type {
   ActivityRow,
   ActivityView,
@@ -322,117 +322,117 @@ function ActivityRows({
   const rows = view.rows;
   return (
     <>
-      <h3 className={styles.sectionHead}>{t("app-detail.label.records")}</h3>
-      {view.notices.length === 0 ? (
-        <p className={styles.state} data-records-empty="">
-          {t("app-detail.note.no-records")}
-        </p>
-      ) : (
-        <div className={styles.table} data-records="">
-          {view.notices.map((row) => (
-            <div key={row.id} className={styles.tableBlock}>
-              <div
-                className={styles.record}
-                data-unread={row.unread || undefined}
-              >
-                <span className={styles.strong}>{row.title}</span>
-                <span className={styles.muted}>
-                  {[
-                    row.kind === "app" ? null : t(KIND_LABEL[row.kind]),
-                    formatRelativeTime(new Date(row.at), now()),
-                    row.body === "" ? null : row.body,
-                  ]
-                    .filter((part) => part !== null)
-                    .join(" · ")}
-                </span>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-      <h3 className={styles.sectionHead}>{t("app-detail.label.calls")}</h3>
-      <div className={styles.filters}>
-        <p className={styles.muted}>{t("app-detail.note.activity-scope")}</p>
-      </div>
-      {rows.length === 0 ? (
-        <p className={styles.state} data-activity-empty="">
-          {t("app-detail.note.no-activity")}
-        </p>
-      ) : (
-        <div
-          className={styles.table}
-          role="table"
-          aria-label={t("app-detail.label.tab-activity")}
-        >
-          <div className={styles.tableHead} role="row">
-            <span>{t("app-detail.label.col-time")}</span>
-            <span>{t("app-detail.label.col-caller")}</span>
-            <span>{t("app-detail.label.col-call")}</span>
-            <span>{t("app-detail.label.col-effect")}</span>
-            <span>{t("app-detail.label.col-result")}</span>
-            <span />
-          </div>
-          {rows.map((row) => (
-            <div key={row.id} className={styles.tableBlock}>
-              <div
-                className={`${styles.tableRow} ${
-                  row.earlier ? styles.tableRowOld : ""
-                } ${open === row.id ? styles.tableRowOpen : ""}`}
-                role="row"
-                data-invocation={row.id}
-              >
-                <span>{callTime(row.at, now())}</span>
-                <span className={styles.cell}>
-                  <span>{callerText(row.caller)}</span>
-                  {row.caller.kind === "agent" ? (
-                    <SessionLink
-                      caller={row.caller}
-                      onOpenSession={onOpenSession}
-                    />
-                  ) : null}
-                </span>
-                <span className={styles.cell}>
-                  <button
-                    type="button"
-                    className={styles.linkPlain}
-                    aria-expanded={open === row.id}
-                    onClick={() => onOpen(open === row.id ? null : row.id)}
-                  >
-                    <Mono>{callName(row)}</Mono>
-                  </button>
+      <Section title={t("app-detail.label.records")}>
+        {view.notices.length === 0 ? (
+          <p className={styles.state} data-records-empty="">
+            {t("app-detail.note.no-records")}
+          </p>
+        ) : (
+          <div className={styles.table} data-records="">
+            {view.notices.map((row) => (
+              <div key={row.id} className={styles.tableBlock}>
+                <div
+                  className={styles.record}
+                  data-unread={row.unread || undefined}
+                >
+                  <span className={styles.strong}>{row.title}</span>
                   <span className={styles.muted}>
-                    {row.remoteTarget !== undefined
-                      ? remoteTargetText(row.remoteTarget, app)
-                      : row.earlier && row.releaseNumber !== null
-                        ? t("app-detail.label.from-release", {
-                            release: releaseName(row.releaseNumber),
-                          })
-                        : ""}
+                    {[
+                      row.kind === "app" ? null : t(KIND_LABEL[row.kind]),
+                      formatRelativeTime(new Date(row.at), now()),
+                      row.body === "" ? null : row.body,
+                    ]
+                      .filter((part) => part !== null)
+                      .join(" · ")}
                   </span>
-                </span>
-                <EffectPill effect={row.effect} />
-                <StateCell row={row} />
-                <span className={styles.cellEnd}>
-                  {canRewind(row) && !readOnly ? (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      icon={actionIcons.rewind}
-                      data-rewind-start={row.id}
-                      onClick={() => onRewind(row.id)}
-                    >
-                      {t("app-detail.button.rewind-from-here")}
-                    </Button>
-                  ) : null}
-                </span>
+                </div>
               </div>
-              {open === row.id ? (
-                <Detail app={app} row={row} onOpenSession={onOpenSession} />
-              ) : null}
+            ))}
+          </div>
+        )}
+      </Section>
+      <Section title={t("app-detail.label.calls")}>
+        <p className={styles.muted}>{t("app-detail.note.activity-scope")}</p>
+        {rows.length === 0 ? (
+          <p className={styles.state} data-activity-empty="">
+            {t("app-detail.note.no-activity")}
+          </p>
+        ) : (
+          <div
+            className={styles.table}
+            role="table"
+            aria-label={t("app-detail.label.tab-activity")}
+          >
+            <div className={styles.tableHead} role="row">
+              <span>{t("app-detail.label.col-time")}</span>
+              <span>{t("app-detail.label.col-caller")}</span>
+              <span>{t("app-detail.label.col-call")}</span>
+              <span>{t("app-detail.label.col-effect")}</span>
+              <span>{t("app-detail.label.col-result")}</span>
+              <span />
             </div>
-          ))}
-        </div>
-      )}
+            {rows.map((row) => (
+              <div key={row.id} className={styles.tableBlock}>
+                <div
+                  className={`${styles.tableRow} ${
+                    row.earlier ? styles.tableRowOld : ""
+                  } ${open === row.id ? styles.tableRowOpen : ""}`}
+                  role="row"
+                  data-invocation={row.id}
+                >
+                  <span>{callTime(row.at, now())}</span>
+                  <span className={styles.cell}>
+                    <span>{callerText(row.caller)}</span>
+                    {row.caller.kind === "agent" ? (
+                      <SessionLink
+                        caller={row.caller}
+                        onOpenSession={onOpenSession}
+                      />
+                    ) : null}
+                  </span>
+                  <span className={styles.cell}>
+                    <button
+                      type="button"
+                      className={styles.linkPlain}
+                      aria-expanded={open === row.id}
+                      onClick={() => onOpen(open === row.id ? null : row.id)}
+                    >
+                      <Mono>{callName(row)}</Mono>
+                    </button>
+                    <span className={styles.muted}>
+                      {row.remoteTarget !== undefined
+                        ? remoteTargetText(row.remoteTarget, app)
+                        : row.earlier && row.releaseNumber !== null
+                          ? t("app-detail.label.from-release", {
+                              release: releaseName(row.releaseNumber),
+                            })
+                          : ""}
+                    </span>
+                  </span>
+                  <EffectPill effect={row.effect} />
+                  <StateCell row={row} />
+                  <span className={styles.cellEnd}>
+                    {canRewind(row) && !readOnly ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        icon={actionIcons.rewind}
+                        data-rewind-start={row.id}
+                        onClick={() => onRewind(row.id)}
+                      >
+                        {t("app-detail.button.rewind-from-here")}
+                      </Button>
+                    ) : null}
+                  </span>
+                </div>
+                {open === row.id ? (
+                  <Detail app={app} row={row} onOpenSession={onOpenSession} />
+                ) : null}
+              </div>
+            ))}
+          </div>
+        )}
+      </Section>
     </>
   );
 }

@@ -25,9 +25,14 @@ const DEFAULT_PREFS: CheckoutPrefs = {
 export interface SourceControlStore {
   prefs(key: string): CheckoutPrefs;
   update(key: string, patch: Partial<CheckoutPrefs>): void;
-  /** 사람이 고정한 대상. null이면 활성 탭을 따라간다. */
-  pinned(): CheckoutRef | null;
-  setPinned(checkout: CheckoutRef | null): void;
+  /**
+   * 활성 탭이 가리키는 것 대신 보이라고 한 체크아웃("Show in Source Control", 브랜치 팝오버의 건너가기, 머리 줄 꼬리표의 닫기).
+   * null이면 활성 탭을 따라간다.
+   */
+  held(): CheckoutRef | null;
+  hold(checkout: CheckoutRef | null): void;
+  /** 활성 탭의 체크아웃(key)을 알린다. 바뀌면 `held`를 버려 패널이 다시 활성 탭을 따라간다. */
+  follow(active: string): void;
   subscribe(listener: () => void): () => void;
   /** useSyncExternalStore가 바뀜을 아는 값. 바꿀 때마다 오른다. */
   version(): number;
@@ -36,7 +41,8 @@ export interface SourceControlStore {
 export function createSourceControlStore(): SourceControlStore {
   const prefs = new Map<string, CheckoutPrefs>();
   const listeners = new Set<() => void>();
-  let pinned: CheckoutRef | null = null;
+  let held: CheckoutRef | null = null;
+  let active = "";
   let version = 0;
   const changed = () => {
     version += 1;
@@ -48,9 +54,16 @@ export function createSourceControlStore(): SourceControlStore {
       prefs.set(key, { ...(prefs.get(key) ?? DEFAULT_PREFS), ...patch });
       changed();
     },
-    pinned: () => pinned,
-    setPinned(checkout) {
-      pinned = checkout;
+    held: () => held,
+    hold(checkout) {
+      held = checkout;
+      changed();
+    },
+    follow(next) {
+      if (next === active) return;
+      active = next;
+      if (held === null) return;
+      held = null;
       changed();
     },
     subscribe(listener) {

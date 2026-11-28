@@ -340,6 +340,7 @@ export const workspaceSettings = {
   "settings.label.device-macos": "macOS",
   "settings.label.device-windows": "Windows",
   "settings.label.light-theme": "Light theme",
+  "settings.label.login-actions": "Actions for {name}",
   "settings.label.mode": "Mode",
   "settings.label.mode-dark": "Dark",
   "settings.label.mode-light": "Light",
@@ -357,6 +358,7 @@ export const workspaceSettings = {
   "settings.label.remote-relay": "Fallback relay URL",
   "settings.label.terminal-osc52":
     "Allow terminal programs to copy to clipboard (OSC 52)",
+  "settings.label.profile-actions": "Actions for {name}",
   "settings.label.promise-now": "Right now",
   "settings.label.promise-awake": "Delivered when awake",
   "settings.label.promise-held-at": "Delivered when awake · Held at @{hub}",

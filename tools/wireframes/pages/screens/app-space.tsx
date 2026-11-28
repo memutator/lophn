@@ -141,7 +141,7 @@ export const appSpaceArea: Area = {
       id: "new-app-version-applied",
       title: "App workspace · Version (applied)",
       description:
-        "App details 탭(왼쪽 sidebar 앱 줄의 톱니로 연다) 안에 Icon, Folders 아래 Version, Access, Activity 셋이 있다. Version 탭은 적용된 release, 늘어난 선언과 손실 단계만 보이는 what changes, 이전 release로 돌아가기를 보인다. 돌아가기는 data schema가 같은 release에만 켜지고 나머지는 이유와 함께 꺼진다.",
+        "App details 탭(왼쪽 sidebar 앱 줄의 톱니로 연다)은 머리 줄(앱 표식, 이름, 오른쪽 끝 실행 토글) 아래 탭 줄 하나가 General, Version, Access, Activity로 나눈다. Version 탭은 적용된 release, 늘어난 선언과 손실 단계만 보이는 what changes, 이전 release로 돌아가기를 보인다. 돌아가기는 data schema가 같은 release에만 켜지고 나머지는 이유와 함께 꺼진다.",
       render: () => <VersionApplied />,
     },
     {
@@ -162,28 +162,28 @@ export const appSpaceArea: Area = {
       id: "new-app-run-running",
       title: "App details · Run (running)",
       description:
-        "App details 탭 위쪽 Run 절이다. 앱이 켜져 있고 답하는 중이라 Running이 보이고, 줄 오른쪽 끝 Switch가 켜져 있다. 끄면 앱 process가 멈춘다.",
+        "App details 탭의 머리 줄과 처음 열리는 General 탭이다. 앱이 켜져 있고 답하는 중이라 머리 줄 오른쪽 끝 Switch가 Running으로 켜져 있다. 끄면 앱 process가 멈춘다. General 탭은 이름·icon 묶음, Folders 묶음, 맨 아래 보관 줄이다. 이름은 고친 뒤에만 [Save]가 서고, 폴더 빼기는 줄 끝 아이콘 단추다.",
       render: () => <RunRunning />,
     },
     {
       id: "new-app-run-stopped",
       title: "App details · Run (stopped)",
       description:
-        "Switch를 끈 앱이다. Stopped와 앱이 돌지도 호출에 답하지도 않는다는 안내가 보인다. 보관을 되살린 앱도 이 상태로 돌아오고 Switch를 켜야 다시 돈다.",
+        "Switch를 끈 앱이다. Switch 이름이 Stopped이고 이름 아래에 앱이 돌지도 호출에 답하지도 않는다는 안내가 보인다. 보관을 되살린 앱도 이 상태로 돌아오고 Switch를 켜야 다시 돈다.",
       render: () => <RunStopped />,
     },
     {
       id: "new-app-run-halted",
       title: "App details · Run (halted after crashes)",
       description:
-        "예상 밖 종료가 10분 안에 다섯 번을 넘어 lophn이 자동 재시작을 멈춘 앱이다. Switch는 켜진 채라 껐다가 10분이 지난 뒤 다시 켜야 돈다는 안내가 있다.",
+        "예상 밖 종료가 10분 안에 다섯 번을 넘어 lophn이 자동 재시작을 멈춘 앱이다. Switch는 켜진 채라 껐다가 10분이 지난 뒤 다시 켜야 돈다는 안내가 이름 아래에 있다.",
       render: () => <RunHalted />,
     },
     {
       id: "app-machines-waiting",
       title: "App details · Machines (update waiting)",
       description:
-        "폴더로 맞추는 앱의 Machines 절. 기계마다 release(r<n>이나 commit)와, 범위 밖이면 lophn 판이 보인다. 이 기계는 Laptop의 r8을 따라가려고 동의를 기다리고(Open waiting list가 대기 panel을 연다), Laptop이 r8에서 쓴 변경 37개가 여기서 기다리고, Office mini는 옛 lophn이라 그 기계에서 올리라고 말한다. 기다리는 동안 앱은 이 기계의 data로 돈다. 모든 기계를 올리는 단추는 없다.",
+        "폴더로 맞추는 앱의 General 탭 Machines 묶음. 기계마다 release(r<n>이나 commit)와, 범위 밖이면 lophn 판이 보인다. 이 기계는 Laptop의 r8을 따라가려고 동의를 기다리고(Open waiting list가 대기 panel을 연다), Laptop이 r8에서 쓴 변경 37개가 여기서 기다리고, Office mini는 옛 lophn이라 그 기계에서 올리라고 말한다. 기다리는 동안 앱은 이 기계의 data로 돈다. 모든 기계를 올리는 단추는 없다.",
       render: () => <MachinesWaiting />,
     },
     {

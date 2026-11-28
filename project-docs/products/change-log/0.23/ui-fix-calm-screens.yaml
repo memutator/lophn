@@ -1,0 +1,48 @@
+id: ui-fix-calm-screens
+version: 0.23.196
+title: "Inbox, App details, Settings, Project settings, Source Control 패널을 탭과 같은 바탕의 조용한 모양으로 다시 짜고 sidebar scroll 막대가 줄 폭을 밀지 않게 한다"
+modules: [packages/shell/renderer, packages/design, tools]
+checked: []
+change: |
+  사람이 `ui-fix/`에 적은 화면 넷의 불만(회색 머리, 다닥다닥 붙은 단추, 머리가 둘인 Source Control, 폭을 먹는 sidebar scroll)을 고쳤다. core와 protocol, 저장 모양은 그대로다. 폰 앱은 바뀌지 않는다.
+  - Inbox(탭과 overlay): 탭이 Now·History 둘에서 Needs you·Notifications·History 셋이 됐고 이름 옆 수가 그 탭의 개수다. 처음 열 때 답할 것이 없고 알림만 있으면 Notifications로 연다. 회색 묶음 머리는 탭과 같은 바탕의 작은 이름과 수가 됐고 줄들은 테두리 한 겹 안에 선다. 카드의 단추는 주 행동만 채운 단추이고 나머지(Deny, Always allow, Allow for this session, Skip, Reject)는 ghost다. 끝난 탭 줄의 [Show] 단추가 없어지고 줄 자체가 연다(키보드는 줄 안 단추).
+  - Jobs: 줄의 Edit·Delete가 글자 단추에서 tooltip이 있는 아이콘 단추가 됐다.
+  - App details: 머리 한 줄(앱 표식, 이름, 오른쪽 끝 Run switch. switch 이름이 상태 글이다) 아래 탭 넷(General·Version·Access·Activity)이다. 전에는 General·Icon·Run·Folders·Machines가 탭 위에 상자로 쌓였다. General 탭이 먼저 열린다. 이름 Save는 바뀌었을 때만 보이고 Enter도 저장한다. 폴더 지우기는 아이콘 단추다. rename·archive·폴더 더하기·지우기 실패가 줄 안 빨간 글이 아니라 탭 위 toast로 뜬다. Access의 [Revoke]는 채운 빨강에서 테두리 단추가 됐고 [Remove value]는 ghost다.
+  - Settings: General의 줄이 이름·도움말·meta 한 줄과 오른쪽 끝 입력 하나다. [Reset to default]는 사람이 바꾼 줄에만 있는 아이콘 단추다. 목록 값은 chip과 입력이 한 상자다(Enter나 +로 더하고 빈 칸에서 Backspace로 끝 chip을 지운다). Browser의 profile·login 줄은 단추 넷 대신 ⋯ menu 하나, bookmark·device 줄은 아이콘 단추 둘이다. Providers, Keyboard, Diagnostics도 같은 줄 모양이다.
+  - Project settings: 탭 넷(General·Quick launch·Commands·Worktrees)으로 갈랐다. 탭을 옮겨도 저장 안 한 General 초안은 남는다. Save는 바뀌었을 때만 보인다. Commands의 회색 상자가 없어졌고 command 줄은 edit 아이콘과 ⋯ menu(Move up·Move down·Remove)다. sidebar의 "Manage commands"는 scroll 대신 Commands 탭을 고른다. 같은 form을 쓰는 Workspaces 상세 dialog도 같은 모양이다.
+  - Source Control 패널: 머리가 한 줄이다(브랜치 고르기, ↑N ↓M, 찾기, 상태를 따르는 동기화 단추 하나, ⋯ menu). 대상 고르기와 고정(pin)이 없어졌다. 패널은 project의 맨 위 폴더를 보이고, 활성 탭이 lophn worktree에 있거나 "Show in Source Control"·브랜치 popover가 worktree를 가리킬 때만 그 worktree를 보인다(브랜치 옆 꼬리표의 ×나 탭 바꾸기로 돌아간다). 둘째 폴더는 이 패널에 나오지 않는다. 거르기 칸은 찾기 단추를 눌러야 선다. 커밋 단추는 [Commit | ▾] 한 덩어리다. 파일 줄의 조작은 hover 때 자리를 차지하지 않고 뜬다. 안내(읽기 전용, 충돌, 잘림)는 채운 띠가 아니라 표시와 글이다. 충돌 안내의 [Complete Merge]는 뺐다(커밋 단추가 같은 일을 한다).
+  - 회색 띠: 대화의 "Couldn't check for new messages" 줄, app preview 탭의 안내 줄(agent 조작 줄이 서는 곳), 앱 panel·card 위 한 줄, secret 입력 창 머리, 보관된 session 안내의 회색 바탕을 없앴다.
+  - sidebar scroll: 왼쪽 sidebar의 workspace 목록과 오른쪽 sidebar 본문이 native scrollbar 대신 줄 폭을 밀지 않는 얇은 막대(`parts/overlay-scroll`)를 쓴다. 마우스를 올리거나 scroll할 때만 보이고 끌 수 있다.
+  - gallery: Source Control 화면 아홉(`source-control-*`), `inbox-notifications`, `project-settings-quick-launch`·`-commands`·`-worktrees`를 더했다.
+why: |
+  사람: "탭이랑 탭 내용이랑 같은 색상으로 일체감이 중요한 컨셉인데 저런 식으로 회색 헤더 뜨는 곳이 너무 많음", "뭔가 너무 복잡하고 버튼들이 다닥다닥 붙어 있는 것도 마음에 안 들어", "헤더가 쓸데 없이 두 개 있는 것도 마음에 안 들고 … 제일 위에 있는 하나만 보게끔", "side bar 스크롤이 폭을 차지 하는 게 마음에 안 들어". 화면마다 상자와 테두리 단추가 줄마다 서 있어 무엇이 주 행동인지 보이지 않았다.
+decisions:
+  - text: |
+      Settings의 "묶음 하나에 줄 여러 개, 오른쪽 끝 고정 열" 틀(`settings.module.css`의 `.lines`·`.line`)을 App details와 Project settings도 같이 쓴다. 버린 길: 화면마다 자기 상자 CSS를 두기(같은 뜻의 모양이 셋이 된다), design kit에 새 component로 올리기(쓰는 곳이 shell 설정 화면뿐이다).
+    by: agent
+  - text: |
+      긴 화면은 큰 주제의 탭으로 가른다(Inbox 셋, App details 넷, Project settings 넷). 사람이 Inbox에 대해 "큰 주제별로 나눌까"라고 했고 같은 문제인 두 화면에도 적용했다. Settings › Browser(여덟 구역)는 가르지 않고 남겼다.
+    by: agent
+  - text: |
+      Inbox 권한 카드의 선택지 넷은 그대로 다 보이고 주 행동 말고는 ghost로 낮춘다. 버린 길: Always allow·Allow for this session을 menu 뒤로 숨기기(대화 안 승인 카드, 단축키, 폰과 말이 달라지고 자주 쓰는 선택에 클릭이 하나 는다).
+    by: agent
+  - text: |
+      Source Control은 맨 위 폴더만 보이고 worktree만 예외로 따라간다. 사람이 "선택된 explorer 따라가기"와 "제일 위 하나만" 가운데 뒤쪽을 골랐다. worktree 예외는 agent가 더했다: 활성 탭의 worktree를 못 보면 worktree에서 한 일을 커밋할 길이 없다.
+    by: person
+  - text: |
+      커밋 단추는 전체 폭이 아니라 오른쪽 끝 split 단추다(orca는 전체 폭). 화면 규칙이 form 단추를 오른쪽 끝에 두고 design Button이 전체 폭을 받지 않는다.
+    by: agent
+  - text: |
+      scroll 막대는 renderer `parts/overlay-scroll`에 두고 sidebar 둘에만 쓴다. 버린 길: `scrollbar-gutter`로 자리를 늘 비워 두기(sidebar 여백이 폭 끌기 손잡이와 겹친다), Radix ScrollArea 의존성 더하기, 탭 본문까지 모두 바꾸기(본문은 폭이 넉넉해 막대가 줄을 밀어도 흔들리지 않는다).
+    by: agent
+  - text: |
+      Access의 [Revoke]는 `danger`에서 테두리 단추로 낮췄다. 되돌릴 수 없는 일이지만 줄마다 채운 빨강이 서면 화면 전체가 경고로 읽힌다. kit에 조용한 danger 모양이 없어 secondary를 썼다.
+    by: agent
+follow_up: |
+  Tools and skills의 줄(Trust, Change value, switch)은 `workspace/agents/`가 그려 이번에 손대지 않았다. Settings › Browser는 여전히 긴 한 쪽이다. Source Control 패널은 추적하지 않는 폴더를 file 하나씩 펼쳐 세므로(`--untracked-files=all`) 큰 폴더가 있으면 Changes 수가 커진다.
+checklist:
+  - Inbox 탭 셋(Needs you, Notifications, History)과 개수가 맞게 서는지 본다
+  - 왼쪽·오른쪽 sidebar에서 목록이 넘칠 때 막대가 줄 폭을 밀지 않고, 마우스를 올리면 보이고 끌리는지 본다
+  - Source Control 패널이 맨 위 폴더를 보이고, worktree의 탭을 고르면 그 worktree로 바뀌며 꼬리표의 ×로 돌아가는지 본다
+  - App details의 Run switch, 이름 바꾸기(Enter), 폴더 더하기·지우기가 되는지 본다
+  - Project settings의 탭 넷과 sidebar "Manage commands"가 Commands 탭을 여는지 본다

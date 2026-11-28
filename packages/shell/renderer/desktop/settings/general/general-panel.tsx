@@ -4,9 +4,9 @@
 
 import { t } from "@lophn/i18n";
 import { ErrorState, Loading, Skeleton } from "@lophn/ui/feedback";
-import { Field, Input, Select, Switch } from "@lophn/ui/input";
-import { Toast } from "@lophn/ui/overlay";
-import { Button, Icon, IconButton } from "@lophn/ui/primitives";
+import { Input, Select, Switch } from "@lophn/ui/input";
+import { Toast, Tooltip } from "@lophn/ui/overlay";
+import { Icon, IconButton } from "@lophn/ui/primitives";
 import { iconPixels } from "@lophn/ui/shared";
 import { type KeyboardEvent, useState } from "react";
 import { settingsList } from "../../../../../protocol/config/file.ts";
@@ -123,6 +123,7 @@ function SettingItem({ entry, save }: { entry: SettingEntry; save: Save }) {
   const [rejected, setRejected] = useState<string | null>(null);
   const help = helpOf(entry.key);
   const name = nameOf(entry.key);
+  const range = control.kind === "range" ? rangeText(control) : null;
 
   async function change(value: unknown): Promise<void> {
     setRejected(await save({ key: entry.key, action: "set", value }));
@@ -134,13 +135,11 @@ function SettingItem({ entry, save }: { entry: SettingEntry; save: Save }) {
   const main = (label: React.ReactNode) => (
     <div className={styles.lineMain}>
       {label}
-      {help === null ? null : <span className={styles.lineHelp}>{help}</span>}
-      {control.kind === "range" && rangeText(control) !== null ? (
-        <span className={styles.lineHelp}>{rangeText(control)}</span>
-      ) : null}
-      {control.kind === "list" ? (
-        <Tokens entry={entry} change={change} />
-      ) : null}
+      {help === null && range === null ? null : (
+        <span className={styles.lineHelp}>
+          {[help, range].filter((part) => part !== null).join(" ")}
+        </span>
+      )}
       {rejected === null ? null : (
         <span className={styles.rejected} role="alert" data-rejected="">
           <Icon icon={connectionFailedIcon} pixels={iconPixels("base")} />
@@ -160,24 +159,45 @@ function SettingItem({ entry, save }: { entry: SettingEntry; save: Save }) {
       </span>
     </div>
   );
+  // 되돌리기는 사람이 정한 값이 있을 때만 입력 왼쪽 바깥에 선다. 입력의 폭과 자리는 줄마다 같다.
+  const controls = (body: React.ReactNode) => (
+    <div className={styles.controlRow}>
+      {entry.hasChosen ? (
+        <span className={styles.controlReset}>
+          <Tooltip content={t("settings.button.reset-default")}>
+            <IconButton
+              size="sm"
+              icon={actionIcons.reset}
+              label={t("settings.button.reset-default")}
+              data-reset=""
+              onClick={() => void reset()}
+            />
+          </Tooltip>
+        </span>
+      ) : null}
+      {body}
+    </div>
+  );
 
   return (
     <li
       className={styles.line}
       data-setting={entry.key}
       data-changed={entry.hasChosen}
+      data-fit={
+        control.kind === "boolean" || control.kind === "fixed" ? "" : undefined
+      }
     >
       {control.kind === "list" || control.kind === "fixed" ? (
         <>
           {main(<span className={styles.lineName}>{name}</span>)}
-          <div className={styles.lineControl}>
-            {control.kind === "list" ? (
-              <AddEntry entry={entry} change={change} />
+          {controls(
+            control.kind === "list" ? (
+              <TokenList entry={entry} name={name} change={change} />
             ) : (
               <span data-value="">{fixedText(entry)}</span>
-            )}
-            <ResetButton entry={entry} reset={reset} />
-          </div>
+            ),
+          )}
         </>
       ) : (
         <NamedControl
@@ -188,17 +208,16 @@ function SettingItem({ entry, save }: { entry: SettingEntry; save: Save }) {
           {({ label, provide }) => (
             <>
               {main(label)}
-              <div className={styles.lineControl}>
-                {provide(
+              {controls(
+                provide(
                   <Control
                     entry={entry}
                     control={control}
                     change={change}
                     rejected={rejected !== null}
                   />,
-                )}
-                <ResetButton entry={entry} reset={reset} />
-              </div>
+                ),
+              )}
             </>
           )}
         </NamedControl>
@@ -217,28 +236,6 @@ function fixedText(entry: SettingEntry): string {
       });
 }
 
-function ResetButton({
-  entry,
-  reset,
-}: {
-  entry: SettingEntry;
-  reset: () => Promise<void>;
-}) {
-  if (!entry.hasChosen) return null;
-  return (
-    <div className={styles.endSlot}>
-      <Button
-        size="sm"
-        variant="ghost"
-        icon={actionIcons.reset}
-        onClick={() => void reset()}
-      >
-        {t("settings.button.reset-default")}
-      </Button>
-    </div>
-  );
-}
-
 function Control({
   entry,
   control,
@@ -254,17 +251,15 @@ function Control({
   switch (control.kind) {
     case "boolean":
       return (
-        <div className={styles.endSlot}>
-          <Switch
-            label={
-              value === true
-                ? t("settings.label.value-on")
-                : t("settings.label.value-off")
-            }
-            checked={value === true}
-            onCheckedChange={(next) => void change(next)}
-          />
-        </div>
+        <Switch
+          label={
+            value === true
+              ? t("settings.label.value-on")
+              : t("settings.label.value-off")
+          }
+          checked={value === true}
+          onCheckedChange={(next) => void change(next)}
+        />
       );
     case "range":
       return (
@@ -366,37 +361,15 @@ function entriesOf(entry: SettingEntry): readonly string[] {
   return Array.isArray(value) ? (value as string[]) : [];
 }
 
-function Tokens({
+// 목록 설정의 입력 하나. 든 항목은 chip이고 끝의 글 칸에 써서 Enter(또는 +)로 더한다. 빈 칸에서
+// Backspace는 마지막 항목을 뺀다.
+function TokenList({
   entry,
+  name,
   change,
 }: {
   entry: SettingEntry;
-  change: (value: unknown) => Promise<void>;
-}) {
-  const items = entriesOf(entry);
-  if (items.length === 0) return null;
-  return (
-    <ul className={styles.tokens}>
-      {items.map((item) => (
-        <li key={item} className={styles.token}>
-          {item}
-          <IconButton
-            icon={actionIcons.remove}
-            label={t("settings.button.remove-entry", { item })}
-            size="sm"
-            onClick={() => void change(items.filter((one) => one !== item))}
-          />
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function AddEntry({
-  entry,
-  change,
-}: {
-  entry: SettingEntry;
+  name: string;
   change: (value: unknown) => Promise<void>;
 }) {
   const [text, setText] = useState("");
@@ -408,21 +381,43 @@ function AddEntry({
     void change([...items, item]);
   }
   return (
-    <>
-      <Field label={t("settings.label.add-entry")}>
-        <Input
+    <ul className={styles.tokenBox} aria-label={name}>
+      {items.map((item) => (
+        <li key={item} className={styles.token}>
+          {item}
+          <IconButton
+            icon={actionIcons.remove}
+            label={t("settings.button.remove-entry", { item })}
+            size="sm"
+            onClick={() => void change(items.filter((one) => one !== item))}
+          />
+        </li>
+      ))}
+      <li className={styles.tokenEntry}>
+        <input
+          className={styles.tokenInput}
           value={text}
+          placeholder={t("settings.label.add-entry")}
+          aria-label={t("settings.label.add-entry")}
+          spellCheck={false}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
             if (event.key === "Enter") add();
+            else if (event.key === "Backspace" && text === "") {
+              const last = items[items.length - 1];
+              if (last !== undefined) void change(items.slice(0, -1));
+            }
           }}
         />
-      </Field>
-      <div className={styles.endSlot}>
-        <Button size="sm" icon={actionIcons.add} onClick={add}>
-          {t("settings.button.add-entry")}
-        </Button>
-      </div>
-    </>
+        {text.trim() === "" ? null : (
+          <IconButton
+            size="sm"
+            icon={actionIcons.add}
+            label={t("settings.button.add-entry")}
+            onClick={add}
+          />
+        )}
+      </li>
+    </ul>
   );
 }

@@ -5,7 +5,7 @@
 
 import { t } from "@lophn/i18n";
 import { Field, Input, SwatchPicker } from "@lophn/ui/input";
-import { Dialog } from "@lophn/ui/overlay";
+import { Dialog, MenuIcon } from "@lophn/ui/overlay";
 import { Button } from "@lophn/ui/primitives";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { AGENT_CHARACTER_COLORS } from "../../../../../protocol/lophn-agent/agent-avatar.ts";
@@ -15,7 +15,8 @@ import {
   BROWSER_PROFILES_MAX,
 } from "../../../../../protocol/secrets/browser-vault.ts";
 import { ProfileMark } from "../../../browser/browser-chrome.tsx";
-import { actionIcons } from "../../../icons/mod.ts";
+import { actionIcons, settingsIcons } from "../../../icons/mod.ts";
+import { RowMenu } from "../row-actions.tsx";
 import { CHARACTER_COLORS } from "../../../parts/avatar/character.tsx";
 import { useCoreRead } from "../../connection/core-read.ts";
 import styles from "../settings.module.css";
@@ -235,6 +236,7 @@ export function ProfileRows({
             <li
               key={profile.id}
               className={styles.line}
+              data-fit=""
               data-profile={profile.id}
             >
               <div className={styles.lineMain}>
@@ -250,45 +252,49 @@ export function ProfileRows({
                   </span>
                 )}
               </div>
-              <div className={styles.lineControl}>
-                <div className={styles.actions}>
-                  <Button
-                    icon={actionIcons.edit}
-                    data-profile-rename=""
-                    onClick={() =>
-                      open({ id: profile.id, fields: "name" }, profile)
-                    }
-                  >
-                    {t("settings.button.profile-rename")}
-                  </Button>
-                  <Button
-                    icon={actionIcons.edit}
-                    data-profile-color=""
-                    onClick={() =>
-                      open({ id: profile.id, fields: "color" }, profile)
-                    }
-                  >
-                    {t("settings.button.profile-color")}
-                  </Button>
-                  <Button
-                    icon={actionIcons.delete}
-                    data-profile-clear=""
-                    onClick={() => onClear(profile)}
-                  >
-                    {t("settings.button.profile-clear")}
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    icon={actionIcons.delete}
-                    data-profile-delete=""
+              <RowMenu
+                label={t("settings.label.profile-actions", {
+                  name: profile.name,
+                })}
+                data-profile-menu=""
+                items={[
+                  {
+                    id: "rename",
+                    label: t("settings.button.profile-rename"),
+                    leading: <MenuIcon icon={actionIcons.edit} />,
+                    data: { "data-profile-rename": "" },
+                  },
+                  {
+                    id: "color",
+                    label: t("settings.button.profile-color"),
+                    leading: <MenuIcon icon={settingsIcons.appearance} />,
+                    data: { "data-profile-color": "" },
+                  },
+                  {
+                    id: "clear",
+                    label: t("settings.button.profile-clear"),
+                    leading: <MenuIcon icon={actionIcons.reset} />,
+                    separatorBefore: true,
+                    data: { "data-profile-clear": "" },
+                  },
+                  {
+                    id: "delete",
+                    label: t("settings.button.profile-delete"),
+                    leading: <MenuIcon icon={actionIcons.delete} />,
                     // login을 세지 못하면 어느 login을 지울지 모른다.
-                    disabled={loginsOf(profile) === null}
-                    onClick={() => setDeleting(profile)}
-                  >
-                    {t("settings.button.profile-delete")}
-                  </Button>
-                </div>
-              </div>
+                    disabled: loginsOf(profile) === null,
+                    data: { "data-profile-delete": "" },
+                  },
+                ]}
+                onSelect={(id) => {
+                  if (id === "rename") {
+                    open({ id: profile.id, fields: "name" }, profile);
+                  } else if (id === "color") {
+                    open({ id: profile.id, fields: "color" }, profile);
+                  } else if (id === "clear") onClear(profile);
+                  else setDeleting(profile);
+                }}
+              />
             </li>
           );
         })}
@@ -297,6 +303,7 @@ export function ProfileRows({
       {editing === null ? (
         <div className={styles.actions}>
           <Button
+            variant="ghost"
             icon={actionIcons.add}
             data-profile-add=""
             disabled={list.length >= BROWSER_PROFILES_MAX}

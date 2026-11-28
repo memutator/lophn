@@ -111,7 +111,11 @@ function ClientId({
         action={
           <>
             {value === null ? null : (
-              <Button size="sm" onClick={() => setEditing(false)}>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => setEditing(false)}
+              >
                 {t("app-detail.button.cancel")}
               </Button>
             )}
@@ -145,6 +149,7 @@ function ClientId({
       action={
         <Button
           size="sm"
+          variant="ghost"
           icon={actionIcons.edit}
           onClick={() => {
             setText(value);
@@ -167,7 +172,12 @@ function ClientSecret({ set, onSet }: { set: boolean; onSet: () => void }) {
     <Setting
       label={t("app-detail.label.client-secret")}
       action={
-        <Button size="sm" icon={actionIcons.edit} onClick={onSet}>
+        <Button
+          size="sm"
+          variant="ghost"
+          icon={actionIcons.edit}
+          onClick={onSet}
+        >
           {set
             ? t("app-detail.button.change-client-secret")
             : t("app-detail.button.set-client-secret")}
@@ -197,6 +207,7 @@ function SignIn({ oauth, actions }: { oauth: OAuth; actions: SecretActions }) {
         {canSignOut ? (
           <Button
             size="sm"
+            variant="ghost"
             icon={actionIcons.disconnect}
             onClick={actions.signOut}
           >
@@ -269,6 +280,7 @@ export function SecretRow({
               <>
                 <Button
                   size="sm"
+                  variant="ghost"
                   icon={actionIcons.edit}
                   onClick={actions.setValue}
                 >
@@ -279,7 +291,7 @@ export function SecretRow({
                 {info.configured ? (
                   <Button
                     size="sm"
-                    variant="danger"
+                    variant="ghost"
                     icon={actionIcons.remove}
                     onClick={actions.removeValue}
                   >

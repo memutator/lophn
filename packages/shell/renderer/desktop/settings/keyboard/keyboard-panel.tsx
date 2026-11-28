@@ -9,6 +9,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { Tooltip } from "@lophn/ui/overlay";
 import { Button, IconButton, Kbd } from "@lophn/ui/primitives";
 import { ErrorState, Loading, Skeleton } from "@lophn/ui/feedback";
 import { SearchFilter } from "@lophn/ui/input";
@@ -485,17 +486,19 @@ export function KeyboardPanel({ source }: { source: KeyboardSource }) {
               </button>
             )}
             {row.changed && !removable ? (
-              <Button
-                size="sm"
-                icon={actionIcons.reset}
-                data-key-reset={id}
-                aria-label={t("settings.button.key-reset", { name: row.name })}
-                onClick={() =>
-                  void save(withKeys(stored, platform, resetKeys, defaults))
-                }
-              >
-                {t("settings.button.reset-default")}
-              </Button>
+              <span className={styles.keyReset}>
+                <Tooltip content={t("settings.button.reset-default")}>
+                  <IconButton
+                    size="sm"
+                    icon={actionIcons.reset}
+                    label={t("settings.button.key-reset", { name: row.name })}
+                    data-key-reset={id}
+                    onClick={() =>
+                      void save(withKeys(stored, platform, resetKeys, defaults))
+                    }
+                  />
+                </Tooltip>
+              </span>
             ) : null}
             {(removable || conflict !== undefined) && hasKeys ? (
               <Button

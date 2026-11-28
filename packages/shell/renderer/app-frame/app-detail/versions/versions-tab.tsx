@@ -285,14 +285,14 @@ function SdkSection({ sdks }: { sdks: readonly SdkRow[] }) {
       <ul className={styles.list} data-sdk-status="">
         {sdks.map((sdk) => (
           <li key={sdk.sdk} className={styles.item} data-sdk={sdk.sdk}>
-            <div className={styles.rowText}>
-              <span className={styles.rowTitle}>{sdk.sdk}</span>
+            <span className={styles.inline}>
+              <span className={styles.mono}>{sdk.sdk}</span>
               <span className={styles.muted}>
                 {sdk.level === "current"
                   ? sdk.pinned
                   : `${sdk.pinned} → ${sdk.current}`}
               </span>
-            </div>
+            </span>
             <StatusMark
               tone={SDK_TONE[sdk.level]}
               label={t(`app-detail.label.sdk-${sdk.level}`)}
@@ -369,6 +369,7 @@ function Earlier({
               {readOnly ? null : (
                 <Button
                   size="sm"
+                  variant="ghost"
                   icon={actionIcons.rewind}
                   disabled={reason !== null}
                   data-go-back={release.number}

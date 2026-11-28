@@ -1,8 +1,9 @@
-// job 한 줄과 펼친 기록. data는 props로 받는다. 줄 오른쪽 끝 고정 열에 switch, Edit, Delete, 기록 토글이 있다.
+// job 한 줄과 펼친 기록. data는 props로 받는다. 줄 오른쪽 끝 고정 열에 switch, Edit·Delete(아이콘 단추), 기록 토글이 있다.
 
 import { t } from "@lophn/i18n";
 import { Skeleton, StatusMark, useDelayedLoading } from "@lophn/ui/feedback";
 import { Switch } from "@lophn/ui/input";
+import { Tooltip } from "@lophn/ui/overlay";
 import { Button, IconButton } from "@lophn/ui/primitives";
 
 import { actionIcons, commonIcons } from "../../icons/mod.ts";
@@ -132,24 +133,26 @@ export function JobLine({
             </Button>
           )}
           {onEdit === undefined ? null : (
-            <Button
-              size="sm"
-              icon={actionIcons.edit}
-              data-job-edit=""
-              onClick={onEdit}
-            >
-              {t("settings.button.edit")}
-            </Button>
+            <Tooltip content={t("settings.button.edit")}>
+              <IconButton
+                size="sm"
+                icon={actionIcons.edit}
+                label={t("settings.button.edit")}
+                data-job-edit=""
+                onClick={onEdit}
+              />
+            </Tooltip>
           )}
           {onDelete === undefined ? null : (
-            <Button
-              size="sm"
-              icon={actionIcons.delete}
-              data-job-delete=""
-              onClick={onDelete}
-            >
-              {t("jobs.button.delete")}
-            </Button>
+            <Tooltip content={t("jobs.button.delete")}>
+              <IconButton
+                size="sm"
+                icon={actionIcons.delete}
+                label={t("jobs.button.delete")}
+                data-job-delete=""
+                onClick={onDelete}
+              />
+            </Tooltip>
           )}
           <IconButton
             icon={open ? commonIcons.collapse : commonIcons.expand}

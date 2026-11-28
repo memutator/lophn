@@ -57,6 +57,7 @@ export function MailHoldCard({
       <div className={styles.actions}>
         <Button
           size="sm"
+          variant="ghost"
           disabled={busy || handled}
           data-skip=""
           onClick={() => decide("skip")}

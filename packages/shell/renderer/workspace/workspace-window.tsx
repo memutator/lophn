@@ -295,6 +295,7 @@ import {
   useProjectCommandsState,
   useRemoteProjectCommandGroups,
 } from "./project-commands/use-project-commands.ts";
+import { showProjectSettingsTopic } from "./project-settings/project-settings-page.tsx";
 import { pinId, shownQuickOrder } from "./project-settings/quick-launch.ts";
 import { openProjectLophn } from "./reactions/project-lophn.ts";
 import { useToastHandler } from "./reactions/toast-handler.ts";
@@ -350,6 +351,7 @@ import { type WorktreeUi, WorktreeUiContext } from "./worktrees/context.tsx";
 import { useWorktreeDialogs } from "./worktrees/dialogs.tsx";
 import {
   type CheckoutRef,
+  checkoutKey,
   createSourceControlSource,
 } from "./worktrees/source.ts";
 import { useMainBranches } from "./worktrees/use-main-branch.ts";
@@ -666,18 +668,14 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
   );
   // 고른 panel의 key. 목록에 없으면(앱이 지워졌거나 다른 workspace 종류) 목록의 첫 panel이다.
   const [panel, setPanel] = useState<string>("");
-  // "Show in Source Control"·"View in Source Control"이 Source Control 패널에 고정하라고 알린 체크아웃. nonce마다 한 번 받는다.
-  const [scFocus, setScFocus] = useState<{
-    readonly checkout: CheckoutRef;
-    readonly nonce: number;
-  } | null>(null);
+  // Source Control 패널의 창 상태(체크아웃마다 커밋 초안·보기 모양·접힘, 활성 탭 대신 보이라고 한 체크아웃). project를 바꾸면 새로 시작한다.
+  const scStore = useMemo(() => createSourceControlStore(), [workspaceId]);
+  // "Show in Source Control"·"View in Source Control". 활성 탭의 체크아웃이 바뀔 때까지 그 체크아웃을 보인다.
   const showInSourceControl = (checkout: CheckoutRef) => {
     setPanel("source-control");
     setRightOpen(true);
-    setScFocus({ checkout, nonce: Date.now() });
+    scStore.hold(checkout);
   };
-  // Source Control 패널의 창 상태(체크아웃마다 커밋 초안·보기 모양·접힘, 고정한 대상). project를 바꾸면 새로 시작한다.
-  const scStore = useMemo(() => createSourceControlStore(), [workspaceId]);
   // 떠 있는 안내(읽기 실패)를 닫은 상태.
   const [noticesHidden, setNoticesHidden] = useState(false);
   const hideNotices = () => setNoticesHidden(true);
@@ -2220,11 +2218,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
   );
   const openManageCommands = useCallback(() => {
     openProjectSettings(hostRef.current);
-    requestAnimationFrame(() => {
-      document
-        .querySelector('[data-section="commands"]')
-        ?.scrollIntoView({ behavior: "smooth", block: "start" });
-    });
+    requestAnimationFrame(() => showProjectSettingsTopic("commands"));
   }, []);
   const projectCommandActions = useMemo((): ProjectCommandActions => {
     const sourceOf = (group: ProjectCommandGroup) =>
@@ -3537,6 +3531,14 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
   useCommands(hostRef.current.appScreens ? handlersOf([APP_PANEL]) : {});
 
   const currentTab = focusTab(desk);
+  const currentCheckout =
+    currentTab === undefined ? null : checkoutOfTab(currentTab);
+  // 활성 탭의 체크아웃이 바뀌면 Source Control 패널이 다시 그것을 따라간다.
+  const currentCheckoutKey =
+    currentCheckout === null ? "" : checkoutKey(currentCheckout);
+  useEffect(() => {
+    scStore.follow(currentCheckoutKey);
+  }, [scStore, currentCheckoutKey]);
 
   // sidebar의 Current는 이 창에 열린 탭이고 이름과 점은 탭 줄과 같다. 다른 자리·떼어 낸 창의 탭도 이 창의 것이다.
   const windowTabs = allTabs(layout);
@@ -4222,9 +4224,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
             onNewWorkflow: () => void openLophn(),
             sourceControl: {
               store: scStore,
-              focus: scFocus,
-              active:
-                currentTab === undefined ? null : checkoutOfTab(currentTab),
+              active: currentCheckout,
               worktrees: projectWorktrees,
               core: data.core,
               events: data.events,

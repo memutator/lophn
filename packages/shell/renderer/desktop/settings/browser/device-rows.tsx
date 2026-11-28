@@ -5,6 +5,7 @@ import { Button } from "@lophn/ui/primitives";
 import { Field, Input, Select } from "@lophn/ui/input";
 import { t } from "@lophn/i18n";
 import { actionIcons } from "../../../icons/mod.ts";
+import { RowAction, RowActions } from "../row-actions.tsx";
 
 import { settingsList } from "../../../../../protocol/config/file.ts";
 import { useCoreRead } from "../../connection/core-read.ts";
@@ -179,6 +180,7 @@ export function DeviceRows({ source }: { source: BrowserSettingsSource }) {
               <li
                 key={device.name}
                 className={styles.line}
+                data-fit=""
                 data-device={device.name}
               >
                 <div className={styles.lineMain}>
@@ -187,27 +189,22 @@ export function DeviceRows({ source }: { source: BrowserSettingsSource }) {
                     {`${device.width}×${device.height} @${device.dpr}x · ${osLabel(device.os)}`}
                   </span>
                 </div>
-                <div className={styles.lineControl}>
-                  <div className={styles.actions}>
-                    <Button
-                      icon={actionIcons.edit}
-                      data-device-edit=""
-                      onClick={() => open(index, formOf(device))}
-                    >
-                      {t("settings.button.device-edit")}
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      icon={actionIcons.delete}
-                      data-device-remove=""
-                      onClick={() =>
-                        void save(list.filter((_, i) => i !== index))
-                      }
-                    >
-                      {t("settings.button.device-remove")}
-                    </Button>
-                  </div>
-                </div>
+                <RowActions>
+                  <RowAction
+                    icon={actionIcons.edit}
+                    label={t("settings.button.device-edit")}
+                    data-device-edit=""
+                    onClick={() => open(index, formOf(device))}
+                  />
+                  <RowAction
+                    icon={actionIcons.delete}
+                    label={t("settings.button.device-remove")}
+                    data-device-remove=""
+                    onClick={() =>
+                      void save(list.filter((_, i) => i !== index))
+                    }
+                  />
+                </RowActions>
               </li>
             ),
           )}
@@ -217,6 +214,7 @@ export function DeviceRows({ source }: { source: BrowserSettingsSource }) {
       {editing === null ? (
         <div className={styles.actions}>
           <Button
+            variant="ghost"
             icon={actionIcons.add}
             data-device-add=""
             onClick={() => open(list.length, NEW_DEVICE)}

@@ -239,7 +239,6 @@
   padding: var(--space-4) var(--space-5);
   border: var(--border-width) solid var(--color-border-subtle);
   border-radius: var(--radius-lg);
-  background: var(--color-surface-subtle);
   color: var(--color-text-secondary);
   font-size: var(--type-small-size);
   line-height: var(--type-small-line);

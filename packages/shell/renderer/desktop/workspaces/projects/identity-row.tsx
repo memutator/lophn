@@ -5,6 +5,7 @@ import { Dialog, Menu, MenuIcon } from "@lophn/ui/overlay";
 
 import { homeIcons, shellIcons } from "../../../icons/mod.ts";
 import type { IdentityStatus, ProjectItem, ProjectsSource } from "./source.ts";
+import settings from "../../settings/settings.module.css";
 import styles from "./identity-row.module.css";
 
 /** 글의 key 끝(`projects.state.identity-<state>`). */
@@ -47,7 +48,7 @@ const SEPARATE = {
   label: () => t("projects.button.identity-separate"),
 } as const;
 
-// 상세의 "Other computers" 줄. 열 때 한 번 읽고, [Separate project]를 누르면 그 결과로 줄을 다시 그린다.
+// 상세의 "Other computers" 줄(form의 묶음 안 한 줄). 열 때 한 번 읽고, [Separate project]를 누르면 그 결과로 줄을 다시 그린다.
 // 단추가 실패하면 줄 아래에 알리고 줄은 다시 읽는다.
 export function IdentityRow({
   source,
@@ -90,18 +91,23 @@ export function IdentityRow({
   const more = t("projects.button.identity-more");
 
   return (
-    <section className={styles.row} data-identity-row={line.state}>
-      <div className={styles.line}>
-        <div className={styles.text}>
-          <span className={styles.label}>
-            {t("projects.label.other-computers")}
+    <li className={settings.line} data-fit="" data-identity-row={line.state}>
+      <div className={settings.lineMain}>
+        <span className={settings.lineName}>
+          {t("projects.label.other-computers")}
+        </span>
+        <span className={settings.lineHelp}>
+          {t(`projects.state.identity-${line.state}`, {
+            title: line.title ?? "",
+          })}
+        </span>
+        {failed ? (
+          <span className={styles.error} role="alert" data-identity-failed="">
+            {t("projects.error.identity-failed")}
           </span>
-          <span className={styles.state}>
-            {t(`projects.state.identity-${line.state}`, {
-              title: line.title ?? "",
-            })}
-          </span>
-        </div>
+        ) : null}
+      </div>
+      <div>
         {line.button ? (
           <Button
             size="sm"
@@ -136,11 +142,6 @@ export function IdentityRow({
           />
         ) : null}
       </div>
-      {failed ? (
-        <p className={styles.error} role="alert" data-identity-failed="">
-          {t("projects.error.identity-failed")}
-        </p>
-      ) : null}
       {confirming ? (
         <Dialog
           open
@@ -172,6 +173,6 @@ export function IdentityRow({
           </p>
         </Dialog>
       ) : null}
-    </section>
+    </li>
   );
 }

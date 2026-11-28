@@ -5,6 +5,8 @@ import { StatusMark } from "@lophn/ui/feedback";
 import { Tooltip } from "@lophn/ui/overlay";
 import { t } from "@lophn/i18n";
 import { actionIcons, homeIcons } from "../../../icons/mod.ts";
+import { NamedControl } from "../../settings/general/named-control.tsx";
+import settings from "../../settings/settings.module.css";
 
 import {
   addFolder,
@@ -40,8 +42,8 @@ export interface ProjectFormProps {
 
 type Problem = "name-missing" | "changed" | "failed" | "picker-failed";
 
-// 프로젝트 하나: 이름·목적·폴더·폴더 설명을 고치고 저장한다.
-// 고침은 [Save changes]를 누를 때까지 초안에만 있다.
+// 프로젝트 하나: 이름·목적·폴더·폴더 설명을 고치고 저장한다. Settings와 같은 묶음·줄 모양이다.
+// 고침은 [Save changes]를 누를 때까지 초안에만 있고, 단추는 고친 것이 있을 때만 선다.
 export function ProjectForm({
   source,
   project,
@@ -97,63 +99,78 @@ export function ProjectForm({
       aria-label={project.title}
       data-project-detail={project.id}
     >
-      {problem === "changed" ? (
-        <p className={styles.notice} data-changed="">
-          <span>{t("projects.error.changed")}</span>
-          <Tooltip content={t("projects.button.show-latest")}>
-            <IconButton
-              icon={actionIcons.refresh}
-              label={t("projects.button.show-latest")}
-              size="sm"
-              data-show-latest=""
-              onClick={onLatest}
-            />
-          </Tooltip>
-        </p>
-      ) : null}
       <form
         className={styles.form}
         onSubmit={(event) => void save(event)}
         data-project-form=""
       >
-        {iconField}
-        <Field
-          label={t("projects.label.name")}
-          error={
-            problem === "name-missing"
-              ? t("projects.error.name-missing")
-              : undefined
-          }
-        >
-          <Input
-            data-project-title=""
-            value={draft.title}
-            onChange={(event) =>
-              setDraft({ ...draft, title: event.currentTarget.value })
-            }
-          />
-        </Field>
-        <Field
-          label={t("projects.label.purpose")}
-          help={t("home.field.purpose-help")}
-        >
-          <Textarea
-            data-project-purpose=""
-            rows={2}
-            value={draft.purpose}
-            onChange={(event) =>
-              setDraft({ ...draft, purpose: event.currentTarget.value })
-            }
-          />
-        </Field>
-        {identityRow}
+        <ul className={settings.lines}>
+          <li className={styles.slotLine}>{iconField}</li>
+          <NamedControl
+            name={t("projects.label.name")}
+            invalid={problem === "name-missing"}
+            labelClass={settings.lineName}
+          >
+            {({ label, provide }) => (
+              <li className={`${settings.line} ${styles.wide}`}>
+                <div className={settings.lineMain}>
+                  {label}
+                  {problem === "name-missing" ? (
+                    <span className={styles.error} role="alert">
+                      {t("projects.error.name-missing")}
+                    </span>
+                  ) : null}
+                </div>
+                {provide(
+                  <Input
+                    data-project-title=""
+                    value={draft.title}
+                    onChange={(event) =>
+                      setDraft({ ...draft, title: event.currentTarget.value })
+                    }
+                  />,
+                )}
+              </li>
+            )}
+          </NamedControl>
+          <NamedControl
+            name={t("projects.label.purpose")}
+            labelClass={settings.lineName}
+          >
+            {({ label, provide }) => (
+              <li className={`${settings.line} ${styles.wide}`}>
+                <div className={settings.lineMain}>
+                  {label}
+                  <span className={settings.lineHelp}>
+                    {t("home.field.purpose-help")}
+                  </span>
+                </div>
+                {provide(
+                  <Textarea
+                    data-project-purpose=""
+                    rows={2}
+                    value={draft.purpose}
+                    onChange={(event) =>
+                      setDraft({
+                        ...draft,
+                        purpose: event.currentTarget.value,
+                      })
+                    }
+                  />,
+                )}
+              </li>
+            )}
+          </NamedControl>
+          {identityRow}
+        </ul>
         <div>
           <div className={styles.sectionHead}>
-            <h2 className={styles.sectionTitle}>
+            <h2 className={settings.groupTitle}>
               {t("projects.heading.folders")}
             </h2>
             <Button
               size="sm"
+              variant="ghost"
               icon={actionIcons.add}
               data-add-folder=""
               onClick={() => void pickFolder()}
@@ -161,14 +178,14 @@ export function ProjectForm({
               {t("projects.button.add-folder")}
             </Button>
           </div>
-          <ul className={styles.folderList}>
+          <ul className={settings.lines}>
             {draft.folders.map((folder) => (
               <li
                 key={folder.path}
-                className={styles.folder}
+                className={`${settings.line} ${styles.wide}`}
                 data-folder={folder.path}
               >
-                <div className={styles.folderHead}>
+                <div className={settings.lineMain}>
                   <span
                     className={`${styles.path} ${
                       folder.found ? "" : styles.pathMissing
@@ -176,80 +193,99 @@ export function ProjectForm({
                   >
                     {folder.path}
                   </span>
-                  <span className={styles.folderActions}>
-                    {folder.found ? null : (
-                      <>
-                        <StatusMark
-                          tone="warning"
-                          label={t("projects.label.not-found")}
-                        />
-                        <Button
-                          size="sm"
-                          icon={homeIcons.chooseFolder}
-                          data-relocate=""
-                          onClick={() => void relocate(folder.path)}
-                        >
-                          {t("home.button.choose-location")}
-                        </Button>
-                      </>
-                    )}
-                    <Button
+                  {folder.found ? null : (
+                    <span className={styles.missing}>
+                      <StatusMark
+                        tone="warning"
+                        label={t("projects.label.not-found")}
+                      />
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        icon={homeIcons.chooseFolder}
+                        data-relocate=""
+                        onClick={() => void relocate(folder.path)}
+                      >
+                        {t("home.button.choose-location")}
+                      </Button>
+                    </span>
+                  )}
+                </div>
+                <div className={styles.folderControl}>
+                  <Field label={t("projects.label.folder-description")}>
+                    <Input
                       size="sm"
-                      variant="ghost"
+                      value={folder.description}
+                      placeholder={t("projects.label.folder-description")}
+                      data-folder-description=""
+                      onChange={(event) => {
+                        const description = event.currentTarget.value;
+                        setDraft(
+                          changeFolder(draft, folder.path, (item) => ({
+                            ...item,
+                            description,
+                          })),
+                        );
+                      }}
+                    />
+                  </Field>
+                  <Tooltip content={t("projects.button.remove")}>
+                    <IconButton
+                      size="sm"
                       icon={actionIcons.remove}
+                      label={t("projects.button.remove")}
                       data-remove-folder=""
                       onClick={() => setDraft(removeFolder(draft, folder.path))}
-                    >
-                      {t("projects.button.remove")}
-                    </Button>
-                  </span>
+                    />
+                  </Tooltip>
                 </div>
-                <Field label={t("projects.label.folder-description")}>
-                  <Input
-                    size="sm"
-                    value={folder.description}
-                    data-folder-description=""
-                    onChange={(event) => {
-                      const description = event.currentTarget.value;
-                      setDraft(
-                        changeFolder(draft, folder.path, (item) => ({
-                          ...item,
-                          description,
-                        })),
-                      );
-                    }}
-                  />
-                </Field>
               </li>
             ))}
           </ul>
         </div>
+        {/* 고친 것이 있을 때만 저장 단추가 선다. */}
         <div className={styles.actions}>
+          {problem === "changed" ? (
+            <span className={styles.changed} data-changed="">
+              <span>{t("projects.error.changed")}</span>
+              <Tooltip content={t("projects.button.show-latest")}>
+                <IconButton
+                  icon={actionIcons.refresh}
+                  label={t("projects.button.show-latest")}
+                  size="sm"
+                  data-show-latest=""
+                  onClick={onLatest}
+                />
+              </Tooltip>
+            </span>
+          ) : null}
+          {problem === "failed" ? (
+            <span className={styles.error} role="alert" data-project-failed="">
+              {t("projects.error.project-change-failed")}
+            </span>
+          ) : null}
+          {problem === "picker-failed" ? (
+            <span className={styles.error} role="alert">
+              {t("home.error.picker-failed")}
+            </span>
+          ) : null}
           {saved && change === null ? (
             <span className={styles.muted} data-project-saved="">
               {t("projects.notice.saved")}
             </span>
           ) : null}
-          <Button
-            type="submit"
-            variant="primary"
-            icon={actionIcons.save}
-            data-project-save=""
-            disabled={busy || change === null}
-          >
-            {t("projects.button.save")}
-          </Button>
+          {change === null ? null : (
+            <Button
+              type="submit"
+              variant="primary"
+              icon={actionIcons.save}
+              data-project-save=""
+              disabled={busy}
+            >
+              {t("projects.button.save")}
+            </Button>
+          )}
         </div>
-        {problem === "failed" ? (
-          <p className={styles.error} role="alert" data-project-failed="">
-            {t("projects.error.project-change-failed")}
-          </p>
-        ) : null}
-        {problem === "picker-failed" ? (
-          <p className={styles.error} role="alert">
-            {t("home.error.picker-failed")}
-          </p>
-        ) : null}
       </form>
     </section>
   );

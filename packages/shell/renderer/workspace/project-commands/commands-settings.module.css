@@ -1,17 +1,49 @@
-/* Project settings › Commands 편집기. */
+/* Project settings › Commands 편집기. agent 기본값 묶음과 명령 목록이다. 묶음과 줄은 Settings의 것(settings.module.css)이다. */
 .root {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-8);
 }
 
-.card {
+.list {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  padding: var(--space-3);
-  background: var(--color-surface-subtle);
-  border: var(--border-width) solid var(--color-border-base);
+}
+
+/* 묶음 이름과 오른쪽 끝의 단추들. */
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.head > h2 {
+  margin-bottom: var(--space-0);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+/* 편집 form과 감지 결과의 단추 줄. 주 단추가 오른쪽 끝이다. */
+.formActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+/* 감지 결과. 묶음과 같은 테두리이고 바탕은 탭과 같다. */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  border: var(--border-width) solid var(--color-border-subtle);
   border-radius: var(--radius-md);
 }
 
@@ -19,10 +51,12 @@
   margin: var(--space-0);
   color: var(--color-text-primary);
   font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
   font-weight: var(--font-weight-semibold);
 }
 
-.note {
+.note,
+.empty {
   margin: var(--space-0);
   color: var(--color-text-muted);
   font-size: var(--type-small-size);
@@ -33,49 +67,29 @@
   margin: var(--space-0);
   color: var(--status-critical-text);
   font-size: var(--type-small-size);
-}
-
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  align-items: center;
-}
-
-.emptyBox {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  align-items: flex-start;
-  padding: var(--space-4);
-  background: var(--color-surface-subtle);
-  border: var(--border-width) solid var(--color-border-base);
-  border-radius: var(--radius-md);
-}
-
-.rows {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin: var(--space-0);
-  padding: var(--space-0);
-  list-style: none;
+  line-height: var(--type-small-line);
 }
 
 .item {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  background: var(--color-surface-subtle);
-  border: var(--border-width) solid var(--color-border-base);
-  border-radius: var(--radius-md);
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-0);
+}
+
+.item + .item {
+  border-top: var(--border-width) solid var(--color-border-subtle);
 }
 
 .itemHead {
   display: flex;
-  gap: var(--space-2);
+  gap: var(--space-3);
   align-items: center;
+}
+
+.itemHead > svg {
+  flex: none;
+  color: var(--color-text-secondary);
 }
 
 .itemInfo {
@@ -88,27 +102,28 @@
 
 .itemTitleLine {
   display: flex;
-  gap: var(--space-2);
+  gap: var(--space-3);
   align-items: center;
 }
 
 .itemName {
-  font-size: var(--type-small-size);
   font-weight: var(--font-weight-medium);
 }
 
 .badge {
-  padding: var(--space-0) var(--space-1);
+  padding: var(--space-0) var(--space-2);
+  border: var(--border-width) solid var(--color-border-subtle);
+  border-radius: var(--radius-xs);
   color: var(--color-text-secondary);
   font-size: var(--type-caption-size);
-  background: var(--color-surface-muted);
-  border-radius: var(--radius-sm);
+  line-height: var(--type-caption-line);
 }
 
 .codePreview {
   overflow: hidden;
-  color: var(--color-text-secondary);
+  color: var(--color-text-muted);
   font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
   font-family: var(--font-mono);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -116,32 +131,29 @@
 
 .codeBlock {
   margin: var(--space-0);
-  padding: var(--space-1) var(--space-2);
   overflow-x: auto;
-  color: var(--color-text-primary);
+  color: var(--color-text-secondary);
   font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
   font-family: var(--font-mono);
-  background: var(--color-surface-base);
-  border: var(--border-width) solid var(--color-border-base);
-  border-radius: var(--radius-sm);
   white-space: pre-wrap;
   word-break: break-all;
 }
 
+/* 명령 하나를 쓰는 form. 목록 줄 안(고치기)이나 목록 아래(더하기)에 선다. */
 .formGrid {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-3);
-  background: var(--color-surface-base);
-  border: var(--border-width) solid var(--color-border-base);
+  gap: var(--space-5);
+  padding: var(--space-5);
+  border: var(--border-width) solid var(--color-border-subtle);
   border-radius: var(--radius-md);
 }
 
 .twoCol {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: var(--space-3);
+  gap: var(--space-5);
 }
 
 .envRows {
@@ -160,28 +172,29 @@
 .agentChecks {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-3);
+  gap: var(--space-2) var(--space-5);
+  margin-top: var(--space-2);
 }
 
 .detectList {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
 }
 
 .detectItem {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  padding: var(--space-2);
-  background: var(--color-surface-base);
-  border: var(--border-width) solid var(--color-border-base);
-  border-radius: var(--radius-sm);
+  padding: var(--space-3) var(--space-0);
+}
+
+.detectItem + .detectItem {
+  border-top: var(--border-width) solid var(--color-border-subtle);
 }
 
 .detectTop {
   display: flex;
-  gap: var(--space-2);
+  gap: var(--space-3);
   align-items: center;
 }
 
@@ -189,4 +202,5 @@
   margin-left: auto;
   color: var(--color-text-muted);
   font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
 }

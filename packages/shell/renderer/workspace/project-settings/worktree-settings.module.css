@@ -1,20 +1,21 @@
-/* Project settings › Worktrees. */
+/* Project settings › Worktrees. 묶음과 줄은 Settings의 것(settings.module.css)이다. */
 .root {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
 }
 
-.block {
+/* 복사 규칙과 명령 고르기처럼 입력이 넓어야 하는 줄. */
+.wide.wide {
+  grid-template-columns: minmax(var(--space-0), 2fr) minmax(var(--space-0), 3fr);
+  gap: var(--space-6);
+}
+
+.control {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-}
-
-.label {
-  color: var(--color-text-primary);
-  font-size: var(--type-small-size);
-  font-weight: var(--font-weight-semibold);
+  min-width: var(--space-0);
 }
 
 .note {
@@ -28,12 +29,13 @@
   margin: var(--space-0);
   color: var(--status-critical-text);
   font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
 }
 
+/* 저장소의 `.worktreeinclude`에서 찾은 규칙. 골라 더한다. */
 .list {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
   margin: var(--space-0);
   padding: var(--space-0);
   list-style: none;
@@ -42,7 +44,7 @@
 .item {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-3);
 }
 
 .code {
@@ -51,19 +53,14 @@
   overflow: hidden;
   font-family: var(--font-mono);
   font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.inline {
+.actions {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
-}
-
-.twoCol {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3);
+  justify-content: flex-end;
+  gap: var(--space-4);
 }

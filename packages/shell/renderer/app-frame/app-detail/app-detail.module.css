@@ -1,10 +1,11 @@
-/* App details 탭의 app-detail. 탭 줄 아래 탭 하나의 목록·사실·행동. 본문은 최대 폭 기둥을 가로 가운데에 둔다. 값은 token만 쓴다. */
+/* App details 탭의 app-detail. 머리 줄(표식, 이름, 실행 토글) 아래 탭 줄 하나가 General·Version·Access·Activity로 나눈다.
+   본문은 최대 폭 기둥을 가로 가운데에 둔다. 묶음과 줄은 Settings 화면의 틀(settings.module.css의 lines·line)을 쓴다. 값은 token만 쓴다. */
 .root {
   position: relative;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-6);
   width: 100%;
   min-width: var(--space-0);
   max-width: calc(var(--page-reading-wide) + var(--layout-pane-padding-wide) *
@@ -14,11 +15,21 @@
   font-family: var(--font-sans);
 }
 
+/* 머리 줄: 표식, 이름, 오른쪽 끝에 실행 토글. 돌지 않는 까닭은 이름 아래 줄에 폭을 다 써서 선다. 어느 탭에서나 보인다. */
 .top {
-  display: flex;
+  display: grid;
+  grid-template-columns: max-content minmax(var(--space-0), 1fr) max-content;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
+  gap: var(--space-1) var(--space-5);
+  min-height: var(--control-lg-height);
+}
+
+.topMark {
+  display: inline-flex;
+}
+
+.topNote {
+  grid-column: 2 / -1;
 }
 
 .name {
@@ -26,18 +37,27 @@
   min-width: var(--space-0);
   overflow: hidden;
   color: var(--color-text-primary);
-  font-size: var(--type-title-small-size);
-  line-height: var(--type-title-small-line);
+  font-size: var(--type-title-size);
+  line-height: var(--type-title-line);
   font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--type-tracking-title);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.run {
+  display: flex;
+  flex: none;
+  align-items: center;
+  color: var(--color-text-secondary);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
 }
 
 .tab {
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
-  padding-top: var(--space-4);
+  gap: var(--space-8);
   min-width: var(--space-0);
 }
 
@@ -48,12 +68,74 @@
   min-width: var(--space-0);
 }
 
+/* 묶음 제목. 오른쪽 끝에 그 묶음의 단추 하나가 설 수 있고, 단추가 없어도 줄 높이가 같다. */
+.sectionTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-height: var(--control-sm-height);
+}
+
 .heading {
   margin: var(--space-0);
-  color: var(--color-text-secondary);
-  font-size: var(--type-caption-size);
-  line-height: var(--type-caption-line);
-  font-weight: var(--font-weight-medium);
+  color: var(--color-text-primary);
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* 한 줄을 다 쓰는 줄(icon 올리기). 이름 뒤에 표식·안내가 서고 단추는 오른쪽 끝이다. 좁으면 이름 아래로 내려간다. */
+.wideLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-6);
+  padding: var(--space-5) var(--space-0);
+  border-top: var(--border-width) solid var(--color-border-subtle);
+}
+
+.wideBody {
+  flex: 1 1 var(--layout-container-panel);
+  min-width: var(--space-0);
+}
+
+/* 이름 줄의 입력 칸. 고친 뒤에만 [Save]가 옆에 선다. */
+/* 이름 줄은 입력 칸이 줄 가운데에 서고, 좁으면 입력 칸이 줄어든다. */
+.root .nameLine {
+  grid-template-columns:
+    max-content
+    minmax(var(--space-0), var(--layout-container-card));
+  align-items: center;
+  justify-content: space-between;
+}
+
+.nameControl {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: var(--space-0);
+}
+
+.nameControl > :first-child {
+  flex: 1 1 auto;
+  min-width: var(--space-0);
+}
+
+/* 한 줄에 놓이는 이름과 딸린 짧은 값(경로, release, 판). */
+.inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-4);
+  min-width: var(--space-0);
+}
+
+.failed {
+  margin: var(--space-0);
+  color: var(--status-critical-text);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
 }
 
 .text {
@@ -103,9 +185,8 @@
   flex-direction: column;
   gap: var(--space-4);
   padding: var(--space-5);
-  border: var(--border-width) solid var(--color-border-base);
+  border: var(--border-width) solid var(--color-border-subtle);
   border-radius: var(--radius-md);
-  background: var(--color-surface-base);
 }
 
 .row {
@@ -172,7 +253,7 @@
   margin: var(--space-0);
   padding: var(--space-0);
   list-style: none;
-  border: var(--border-width) solid var(--color-border-base);
+  border: var(--border-width) solid var(--color-border-subtle);
   border-radius: var(--radius-md);
 }
 
@@ -193,12 +274,6 @@
   gap: var(--space-4);
   padding: var(--space-4) var(--space-5);
   min-width: var(--space-0);
-}
-
-.itemEnd {
-  display: flex;
-  flex: none;
-  align-items: center;
 }
 
 .note {
@@ -286,17 +361,11 @@
   line-height: var(--type-small-line);
 }
 
-.filters {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--space-4);
-}
-
 /* Activity 표 */
 .table {
   display: flex;
   flex-direction: column;
-  border: var(--border-width) solid var(--color-border-base);
+  border: var(--border-width) solid var(--color-border-subtle);
   border-radius: var(--radius-md);
   overflow-x: auto;
 }
@@ -315,8 +384,9 @@
   padding: var(--space-3) var(--space-5);
 }
 
+/* 머리 줄도 본문과 같은 바탕이다. 아래 선으로만 가른다. */
 .tableHead {
-  background: var(--color-surface-subtle);
+  border-bottom: var(--border-width) solid var(--color-border-subtle);
   color: var(--color-text-muted);
   font-size: var(--type-caption-size);
   line-height: var(--type-caption-line);
@@ -330,10 +400,6 @@
 .tableRow {
   font-size: var(--type-small-size);
   line-height: var(--type-small-line);
-}
-
-.tableRowOpen {
-  background: var(--color-surface-subtle);
 }
 
 .tableRowOld {
@@ -382,9 +448,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  padding: var(--space-5);
-  background: var(--color-surface-subtle);
-  border-top: var(--border-width) solid var(--color-border-subtle);
+  padding: var(--space-2) var(--space-5) var(--space-5);
 }
 
 /* rewind panel */
@@ -419,15 +483,6 @@
   max-width: 100%;
   transform: translateX(-50%);
   z-index: var(--z-toast);
-}
-
-/* Activity의 기록(release 결과 등)과 호출 기록을 가르는 소제목 */
-.sectionHead {
-  margin: var(--space-0);
-  color: var(--color-text-secondary);
-  font-size: var(--type-small-size);
-  line-height: var(--type-small-line);
-  font-weight: var(--font-weight-medium);
 }
 
 .record {

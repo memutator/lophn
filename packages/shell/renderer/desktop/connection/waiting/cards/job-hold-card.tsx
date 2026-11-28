@@ -57,6 +57,7 @@ export function JobHoldCard({
       <div className={styles.actions}>
         <Button
           size="sm"
+          variant="ghost"
           disabled={busy}
           data-skip=""
           onClick={() => decide("skip")}

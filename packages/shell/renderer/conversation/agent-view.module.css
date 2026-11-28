@@ -22,9 +22,9 @@
   line-height: var(--type-caption-line);
 }
 
+/* 머리 줄 아래 한 줄. 탭과 같은 바탕이고 표시(아이콘과 글)만으로 알린다. */
 .stale {
-  border-bottom: var(--border-width) solid var(--color-border-subtle);
-  background: var(--color-surface-subtle);
+  padding-block: var(--space-0) var(--space-3);
   color: var(--color-text-secondary);
 }
 

@@ -2,9 +2,9 @@
 .panel {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-4);
   min-height: var(--space-0);
-  padding-bottom: var(--space-4);
+  padding-bottom: var(--space-6);
 }
 
 .menuAnchor {
@@ -14,136 +14,79 @@
   pointer-events: none;
 }
 
-/* 머리 줄의 대상 고르기. */
-.pickHead {
-  box-sizing: border-box;
+/* 머리 줄: 브랜치 고르기, worktree 꼬리표, ↑↓. 오른쪽 끝은 동기화 단추와 ⋯ menu다. */
+.headRow {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: var(--space-0);
+  /* 꼬리표가 이 폭을 보고 글을 접는다. */
+  container-type: inline-size;
+}
+
+.headTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.headActions {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+}
+
+/* 찾기 단추를 누르면 머리 줄의 이름 자리를 차지하는 거르기 칸. */
+.headFilter {
+  box-sizing: border-box;
+  flex: 1;
   min-width: var(--space-0);
   height: var(--control-sm-height);
+  margin-inline: var(--space-1) var(--space-2);
+  padding: var(--space-0) var(--space-4);
+  border: var(--border-width) solid var(--color-border-base);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-base);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-weight: var(--font-weight-regular);
+  outline: none;
+}
+
+.headFilter:focus {
+  border-color: var(--color-focus);
+}
+
+.branchButton {
+  box-sizing: border-box;
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: var(--space-0);
+  height: var(--control-sm-height);
+  /* 단추 안쪽 여백만큼 당겨 브랜치 아이콘이 머리 줄 왼쪽 여백에 선다. */
+  margin: var(--space-0) var(--space-0) var(--space-0)
+    calc(var(--space-3) * -1);
   padding: var(--space-0) var(--space-3);
   border: var(--space-0);
   border-radius: var(--radius-md);
   background: transparent;
-  color: var(--color-text-secondary);
+  color: var(--color-text-primary);
   font: inherit;
-  font-size: var(--type-small-size);
   cursor: pointer;
 }
 
-.pickHead:hover {
+.branchButton:hover,
+.branchButton[data-state="open"] {
   background: var(--color-surface-muted);
-  color: var(--color-text-primary);
 }
 
-.pickHead:focus-visible {
+.branchButton:focus-visible {
   outline: var(--border-focus-width) solid var(--color-focus);
   outline-offset: calc(var(--border-focus-offset) * -1);
 }
 
-.pickTitle {
-  overflow: hidden;
-  font-weight: var(--font-weight-medium);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.pinnedMark {
+.branchButton > svg {
   flex: none;
-  color: var(--color-text-muted);
-  font-size: var(--type-caption-size);
-}
-
-.pickRow {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: var(--space-0);
-}
-
-.pickRow[data-indent] {
-  padding-left: var(--tree-indent);
-}
-
-.pickName {
-  flex: 1;
-  min-width: var(--space-0);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.countBadge {
-  flex: none;
-  min-width: var(--badge-size);
-  padding: var(--space-0) var(--space-1);
-  border-radius: var(--radius-full);
-  background: var(--color-surface-muted);
-  color: var(--color-text-secondary);
-  font-size: var(--badge-font);
-  text-align: center;
-}
-
-/* 배너: 읽기 전용, 충돌, 사라진 worktree, 상한 초과. */
-.banner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  margin: var(--space-0) var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  border: var(--border-width) solid var(--color-border-subtle);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-subtle);
-  color: var(--color-text-secondary);
-  font-size: var(--type-small-size);
-}
-
-.banner[data-tone="danger"] {
-  border-color: var(--status-critical-marker);
-  color: var(--status-critical-text);
-}
-
-.banner[data-tone="warning"] {
-  border-color: var(--status-warning-marker);
-  color: var(--status-warning-text);
-}
-
-.bannerActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-/* 브랜치 바. */
-.branchBar {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-0) var(--space-2);
-}
-
-.branchButton {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: var(--space-0);
-  height: var(--control-sm-height);
-  padding: var(--space-0) var(--space-2);
-  border: var(--space-0);
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--color-text-primary);
-  font: inherit;
-  font-size: var(--type-small-size);
-  cursor: pointer;
-}
-
-.branchButton:hover {
-  background: var(--color-surface-muted);
 }
 
 .branchLabel {
@@ -152,18 +95,134 @@
   white-space: nowrap;
 }
 
+.branchCaret {
+  display: flex;
+  flex: none;
+  color: var(--color-text-muted);
+}
+
 .syncCounts {
   display: flex;
   flex: none;
-  gap: var(--space-1);
-  color: var(--color-text-secondary);
-  font-family: var(--font-numeric);
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline-start: var(--space-2);
+  color: var(--color-text-muted);
   font-size: var(--type-caption-size);
+  font-weight: var(--font-weight-regular);
+  font-variant-numeric: tabular-nums;
 }
 
-.syncButtons {
-  display: flex;
+/* worktree를 보이는 동안 브랜치 옆에 서는 꼬리표. 닫으면 맨 위 폴더로 돌아간다. */
+.worktreeChip {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  min-width: calc(
+    var(--icon-size-small) + var(--space-7) + var(--space-3)
+  );
+  margin-inline-start: var(--space-2);
+  padding-inline-start: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+  color: var(--color-text-secondary);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  font-weight: var(--font-weight-regular);
+}
+
+.worktreeName {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: var(--space-0);
+  white-space: nowrap;
+}
+
+.worktreeName > svg {
   flex: none;
+}
+
+.worktreeLabel {
+  min-width: var(--space-0);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* sidebar 기본 폭에서는 브랜치 이름에 자리를 주고 꼬리표는 아이콘과 닫기만 남긴다(이름은 tooltip이 말한다). */
+@container (max-width: 260px) {
+  .worktreeLabel {
+    display: none;
+  }
+}
+
+.worktreeClose {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-7);
+  height: var(--space-7);
+  margin: var(--space-0);
+  padding: var(--space-0);
+  border: var(--space-0);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.worktreeClose:hover {
+  color: var(--color-text-primary);
+}
+
+.worktreeClose:focus-visible {
+  outline: var(--border-focus-width) solid var(--color-focus);
+  outline-offset: calc(var(--border-focus-offset) * -1);
+}
+
+/* 안내 한 줄(읽기 전용, 충돌, 사라진 worktree, 상한 초과). 바탕은 패널과 같고 단추는 아래 오른쪽 끝에 모인다. */
+.notice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-0) var(--space-4);
+}
+
+.noticeActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
+/* 묶음 안의 비었음 글. 묶음 머리의 이름 아래에 맞춰 선다. */
+.sectionEmpty {
+  margin: var(--space-0);
+  padding: var(--space-2) var(--space-4) var(--space-2)
+    calc(var(--space-3) + var(--icon-size-small) + var(--space-2));
+  color: var(--color-text-muted);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+}
+
+.retry {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--space-0) var(--space-4);
+}
+
+/* 묶음 머리의 일괄 단추는 머리에 마우스를 올리거나 focus가 들어올 때만 보인다. */
+.bulk {
+  display: flex;
+  opacity: 0;
+  transition: opacity var(--motion-duration-short) var(--motion-ease);
+}
+
+section:hover > div > span > .bulk,
+.bulk:focus-within {
+  opacity: 1;
 }
 
 .branchPopover {
@@ -234,23 +293,25 @@
   white-space: nowrap;
 }
 
-/* 커밋 칸. */
+/* 커밋 칸: 글 칸 안 오른쪽 위에 AI 단추, 아래 오른쪽 끝에 커밋 단추 한 덩어리. */
 .commitBox {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-0) var(--space-3);
+  gap: var(--space-3);
+  padding: var(--space-0) var(--space-4);
 }
 
 .commitInput {
   position: relative;
+  display: flex;
 }
 
 .commitText {
   box-sizing: border-box;
   width: 100%;
-  min-height: var(--control-lg-height);
-  padding: var(--space-2) var(--control-md-height) var(--space-2) var(--space-3);
+  min-height: calc(var(--control-sm-height) * 2);
+  padding: var(--space-3) var(--control-sm-height) var(--space-3)
+    var(--space-4);
   border: var(--border-width) solid var(--color-border-base);
   border-radius: var(--radius-md);
   background: var(--color-surface-base);
@@ -258,28 +319,100 @@
   font: inherit;
   font-size: var(--type-small-size);
   line-height: var(--type-small-line);
+  outline: none;
   resize: none;
 }
 
-.commitText:focus-visible {
-  outline: var(--border-focus-width) solid var(--color-focus);
-  outline-offset: var(--space-0);
+.commitText:focus {
+  border-color: var(--color-focus);
 }
 
 .commitAi {
   position: absolute;
-  top: var(--space-1);
-  right: var(--space-1);
+  top: var(--border-width);
+  right: var(--border-width);
 }
 
 .commitActions {
   display: flex;
-  gap: var(--space-1);
+  align-items: center;
+  gap: var(--space-3);
 }
 
 .commitProgress {
-  color: var(--color-text-secondary);
+  flex: 1;
+  min-width: var(--space-0);
+  overflow: hidden;
+  color: var(--color-text-muted);
   font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 주 행동과 그 옆 menu가 한 덩어리로 붙는다. 틈은 패널 바탕이 비쳐 나누는 선이 된다. */
+.commitSplit {
+  display: inline-flex;
+  flex: none;
+  gap: var(--border-width);
+}
+
+.splitMain,
+.splitMore {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--control-sm-height);
+  margin: var(--space-0);
+  border: var(--space-0);
+  background: var(--color-ink-background);
+  color: var(--color-ink-text);
+  font-family: var(--font-sans);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+  font-weight: var(--font-weight-medium);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--motion-duration-short) var(--motion-ease);
+}
+
+.splitMain {
+  gap: var(--control-gap);
+  padding: var(--space-0) var(--control-md-pad-x) var(--space-0)
+    var(--control-sm-pad-x);
+  border-radius: var(--radius-md) var(--space-0) var(--space-0)
+    var(--radius-md);
+}
+
+.splitMain:only-child {
+  border-radius: var(--radius-md);
+}
+
+.splitMore {
+  width: var(--control-sm-height);
+  padding: var(--space-0);
+  border-radius: var(--space-0) var(--radius-md) var(--radius-md)
+    var(--space-0);
+}
+
+.splitMain:hover:not(:disabled),
+.splitMore:hover:not(:disabled),
+.splitMore[data-state="open"] {
+  background: var(--color-ink-hover);
+}
+
+.splitMain:disabled,
+.splitMore:disabled {
+  background: var(--color-surface-muted);
+  color: var(--color-text-disabled);
+  cursor: not-allowed;
+}
+
+.splitMain:focus-visible,
+.splitMore:focus-visible {
+  outline: var(--border-focus-width) solid var(--color-focus);
+  outline-offset: var(--border-focus-offset);
 }
 
 /* 오류 카드. */
@@ -287,11 +420,10 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  margin: var(--space-0) var(--space-3);
-  padding: var(--space-2) var(--space-3);
+  margin: var(--space-0) var(--space-4);
+  padding: var(--space-3) var(--space-4);
   border: var(--border-width) solid var(--status-critical-marker);
   border-radius: var(--radius-md);
-  background: var(--color-surface-subtle);
   font-size: var(--type-small-size);
 }
 
@@ -341,61 +473,68 @@
   white-space: pre-wrap;
 }
 
-.filterInput {
+/* 브랜치 팝오버의 찾기 칸. */
+.branchSearch {
   box-sizing: border-box;
-  margin: var(--space-0) var(--space-3);
   height: var(--control-sm-height);
-  padding: var(--space-0) var(--space-2);
-  border: var(--border-width) solid var(--color-border-subtle);
+  padding: var(--space-0) var(--space-4);
+  border: var(--border-width) solid var(--color-border-base);
   border-radius: var(--radius-md);
   background: var(--color-surface-base);
   color: var(--color-text-primary);
   font: inherit;
   font-size: var(--type-small-size);
+  outline: none;
 }
 
-.branchPopover .filterInput {
-  margin: var(--space-0);
+.branchSearch:focus {
+  border-color: var(--color-focus);
 }
 
-/* 파일 줄. */
+/* 파일 줄: 종류 아이콘, 이름, 흐린 폴더, 줄 증감, 오른쪽 끝 상태 글자. 높이와 hover는 Explorer tree와 같다. */
 .fileList {
   display: flex;
   flex-direction: column;
 }
 
 .fileRow {
+  position: relative;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  min-height: var(--tree-row);
-  padding-right: var(--space-2);
-  font-size: var(--type-small-size);
+  gap: var(--space-3);
+  height: var(--tree-row);
+  padding-right: var(--space-4);
   cursor: pointer;
 }
 
 .fileRow:hover,
+.fileRow:focus-within {
+  background: var(--color-surface-subtle);
+}
+
 .fileRow:focus-visible {
-  background: var(--color-surface-muted);
-  outline: none;
+  outline: var(--border-focus-width) solid var(--color-focus);
+  outline-offset: calc(var(--border-focus-width) * -1);
 }
 
 .fileIcon {
   display: flex;
   flex: none;
+  color: var(--color-text-secondary);
 }
 
 .fileName {
   flex: none;
-  max-width: 60%;
+  max-width: 70%;
   overflow: hidden;
   color: var(--color-text-primary);
-  font-weight: var(--font-weight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .fileName[data-deleted] {
+  color: var(--color-text-secondary);
   text-decoration: line-through;
 }
 
@@ -409,22 +548,29 @@
   white-space: nowrap;
 }
 
+/* 줄 조작은 오른쪽 끝에 겹쳐 뜬다. 자리를 차지하지 않아 줄 증감과 상태 글자가 움직이지 않는다. */
 .rowActions {
+  position: absolute;
+  top: var(--space-0);
+  right: var(--space-0);
+  bottom: var(--space-0);
   display: none;
-  flex: none;
+  align-items: center;
+  padding: var(--space-0) var(--space-2) var(--space-0) var(--space-3);
+  background: var(--color-surface-subtle);
 }
 
-.fileRow:hover .rowActions,
-.fileRow:focus-within .rowActions {
+.fileRow:hover > .rowActions,
+.fileRow:focus-within > .rowActions {
   display: flex;
 }
 
 .stat {
   display: flex;
   flex: none;
-  gap: var(--space-1);
-  font-family: var(--font-numeric);
+  gap: var(--space-2);
   font-size: var(--type-caption-size);
+  font-variant-numeric: tabular-nums;
 }
 
 .statAdd {
@@ -469,35 +615,58 @@
 
 .commitRow {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-2);
-  min-height: var(--tree-row);
-  padding: var(--space-0) var(--space-2) var(--space-0) var(--space-3);
-  font-size: var(--type-small-size);
+  padding: var(--space-2) var(--space-4) var(--space-2) var(--space-3);
   cursor: pointer;
 }
 
 .commitRow:hover,
 .commitRow:focus-visible {
-  background: var(--color-surface-muted);
+  background: var(--color-surface-subtle);
   outline: none;
+}
+
+/* push 표시는 묶음 머리의 접기 표시와 같은 칸에 서고 첫 줄 높이에 맞는다. */
+.pushSlot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon-size-small);
+  height: var(--type-small-line);
 }
 
 .pushMark {
   box-sizing: border-box;
-  flex: none;
-  width: var(--space-2);
-  height: var(--space-2);
-  border: var(--border-width) solid var(--color-text-secondary);
+  width: var(--space-3);
+  height: var(--space-3);
+  border: var(--border-width) solid var(--color-text-muted);
   border-radius: var(--radius-full);
 }
 
 .pushMark[data-pushed] {
-  background: var(--color-text-secondary);
+  background: var(--color-text-muted);
+}
+
+.commitMain {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: var(--space-0);
+}
+
+.commitLine {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: var(--space-0);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
 }
 
 .commitSubject {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: var(--space-0);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -505,19 +674,27 @@
 }
 
 .commitMeta {
-  flex: none;
+  overflow: hidden;
   color: var(--color-text-muted);
   font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.commitFiles {
-  padding-left: var(--tree-indent);
+/* 펼친 커밋의 파일 줄은 커밋 줄보다 한 단계 안쪽이다. */
+.commitFiles > .fileRow {
+  padding-left: calc(
+    var(--space-3) + var(--icon-size-small) + var(--space-2) +
+      var(--tree-indent)
+  );
 }
 
 .loadMore {
-  margin: var(--space-1) var(--space-3);
-  padding: var(--space-1);
+  align-self: flex-start;
+  margin: var(--space-1) var(--space-0) var(--space-0)
+    calc(var(--space-3) + var(--icon-size-small));
+  padding: var(--space-1) var(--space-2);
   border: var(--space-0);
   border-radius: var(--radius-md);
   background: transparent;

@@ -1,15 +1,15 @@
 // 커밋 입력 칸과 단추. Mod+Enter는 Commit이다. AI 메시지는 칸을 채울 뿐 커밋하지 않는다(정한 것 14). `--amend`는 없다.
+// 단추는 칸 아래 오른쪽 끝의 한 덩어리다: 주 행동(Commit, 진행 중 연산을 끝낼 때는 Complete …)과 그 옆 menu(Commit & Push).
 import { t } from "@lophn/i18n";
-import { Menu } from "@lophn/ui/overlay";
-import { Button, IconButton } from "@lophn/ui/primitives";
-import { Tooltip } from "@lophn/ui/overlay";
-import { ChevronDown } from "lucide-react";
+import { Menu, MenuIcon, Tooltip } from "@lophn/ui/overlay";
+import { Icon, IconButton } from "@lophn/ui/primitives";
+import { iconPixels } from "@lophn/ui/shared";
 import { useEffect, useRef, useState } from "react";
 import {
   type FocusRoutes,
   useFocusRoutes,
 } from "../../conversation/agent-keys.ts";
-import { sourceControlIcons } from "../../icons/mod.ts";
+import { shellIcons, sourceControlIcons } from "../../icons/mod.ts";
 import styles from "./source-control.module.css";
 
 export interface CommitBoxProps {
@@ -73,16 +73,16 @@ export function CommitBox(props: CommitBoxProps) {
     ? t("source-control.button.ai-stop")
     : (props.suggest.reason ?? t("source-control.button.ai-message"));
   const button = (
-    <Button
-      variant="primary"
-      size="sm"
-      icon={sourceControlIcons.commit}
+    <button
+      type="button"
+      className={styles.splitMain}
       disabled={disabled}
       data-sc-commit=""
       onClick={() => commit(false)}
     >
-      {props.commitLabel}
-    </Button>
+      <Icon icon={sourceControlIcons.commit} pixels={iconPixels("small")} />
+      <span>{props.commitLabel}</span>
+    </button>
   );
   return (
     <div
@@ -124,44 +124,49 @@ export function CommitBox(props: CommitBoxProps) {
         </span>
       </div>
       <div className={styles.commitActions}>
-        {props.blocked === null ? (
-          button
-        ) : (
-          <Tooltip content={props.blocked}>{button}</Tooltip>
-        )}
-        {props.canPush ? (
-          <Menu
-            trigger={
-              <IconButton
-                size="sm"
-                variant="secondary"
-                icon={ChevronDown}
-                label={t("source-control.label.commit-more")}
-                disabled={disabled}
-              />
-            }
-            items={[
-              {
-                id: "commit-push",
-                label: t("source-control.button.commit-push"),
-              },
-            ]}
-            onSelect={(id) => {
-              if (id === "commit-push") commit(true);
-            }}
-          />
-        ) : null}
+        <span className={styles.commitProgress} role="status">
+          {props.committing === null
+            ? null
+            : props.committing.hooks.length > 0
+              ? t("source-control.label.hooks-running", {
+                  hooks: props.committing.hooks.join(", "),
+                  seconds,
+                })
+              : t("source-control.label.committing", { seconds })}
+        </span>
+        <span className={styles.commitSplit}>
+          {props.blocked === null ? (
+            button
+          ) : (
+            <Tooltip content={props.blocked}>{button}</Tooltip>
+          )}
+          {props.canPush ? (
+            <Menu
+              trigger={
+                <button
+                  type="button"
+                  className={styles.splitMore}
+                  aria-label={t("source-control.label.commit-more")}
+                  disabled={disabled}
+                  data-sc-commit-more=""
+                >
+                  <Icon icon={shellIcons.expand} pixels={iconPixels("small")} />
+                </button>
+              }
+              items={[
+                {
+                  id: "commit-push",
+                  label: t("source-control.button.commit-push"),
+                  leading: <MenuIcon icon={sourceControlIcons.push} />,
+                },
+              ]}
+              onSelect={(id) => {
+                if (id === "commit-push") commit(true);
+              }}
+            />
+          ) : null}
+        </span>
       </div>
-      {props.committing === null ? null : (
-        <div className={styles.commitProgress} role="status">
-          {props.committing.hooks.length > 0
-            ? t("source-control.label.hooks-running", {
-                hooks: props.committing.hooks.join(", "),
-                seconds,
-              })
-            : t("source-control.label.committing", { seconds })}
-        </div>
-      )}
     </div>
   );
 }

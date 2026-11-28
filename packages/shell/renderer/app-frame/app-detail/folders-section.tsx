@@ -1,14 +1,17 @@
-// App details의 Folders 절. 앱 source 밖에 이은 폴더 목록이다. 이 앱 workspace의 agent가 이 폴더들을 file tool로
+// General 탭의 Folders 묶음. 앱 source 밖에 이은 폴더 목록이다. 이 앱 workspace의 agent가 이 폴더들을 file tool로
 // 읽고 쓴다. 줄 끝 단추가 폴더를 앱에서 빼고(디스크는 그대로), Add folder가 OS 선택기로 폴더를 더한다.
 import { useState } from "react";
-import { Button } from "@lophn/ui/primitives";
+import { Tooltip } from "@lophn/ui/overlay";
+import { Button, IconButton } from "@lophn/ui/primitives";
 import { t } from "@lophn/i18n";
 
+import lines from "../../desktop/settings/settings.module.css";
 import { actionIcons } from "../../icons/mod.ts";
+import { PaneToast } from "./parts.tsx";
 import { useReadOnly } from "./read-only.ts";
 import { useFolders } from "./reads.ts";
 import type { AppDetailSource } from "./source.ts";
-import styles from "./app-section.module.css";
+import styles from "./app-detail.module.css";
 
 export function FoldersSection({
   app,
@@ -22,7 +25,6 @@ export function FoldersSection({
   const folders = read.state === "ready" ? read.value : null;
   // 더하기·빼기가 실패했다. 목록은 apps 변경으로 다시 읽는다.
   const [changeFailed, setChangeFailed] = useState(false);
-  const failed = changeFailed || read.state === "failed";
 
   const add = async () => {
     setChangeFailed(!(await source.addFolder(app)).ok);
@@ -38,42 +40,57 @@ export function FoldersSection({
       aria-label={t("app-detail.heading.folders")}
       data-app-folders=""
     >
-      <div className={styles.head}>
-        <h4 className={styles.label}>{t("app-detail.heading.folders")}</h4>
+      {changeFailed ? (
+        <PaneToast
+          title={t("app-detail.error.folders-failed")}
+          error
+          onClose={() => setChangeFailed(false)}
+        />
+      ) : null}
+      <div className={styles.sectionTop}>
+        <h4 className={styles.heading}>{t("app-detail.heading.folders")}</h4>
         {readOnly ? null : (
-          <Button size="sm" icon={actionIcons.add} onClick={() => void add()}>
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={actionIcons.add}
+            data-app-folder-add=""
+            onClick={() => void add()}
+          >
             {t("app-detail.button.add-folder")}
           </Button>
         )}
       </div>
-      {failed ? (
+      {read.state === "failed" ? (
         <p className={styles.failed}>{t("app-detail.error.folders-failed")}</p>
       ) : null}
       {folders !== null && folders.length === 0 ? (
-        <p className={styles.counts}>{t("app-detail.note.no-folders")}</p>
+        <p className={styles.muted}>{t("app-detail.note.no-folders")}</p>
       ) : null}
-      <div>
-        {(folders ?? []).map((path) => (
-          <div key={path} className={styles.item} data-app-folder={path}>
-            <div className={styles.row}>
-              <span className={styles.text}>
-                <span className={styles.name}>{path}</span>
-              </span>
+      {folders === null || folders.length === 0 ? null : (
+        <ul className={lines.lines}>
+          {folders.map((path) => (
+            <li
+              key={path}
+              className={lines.line}
+              data-fit=""
+              data-app-folder={path}
+            >
+              <span className={styles.mono}>{path}</span>
               {readOnly ? null : (
-                <span className={styles.action}>
-                  <Button
+                <Tooltip content={t("app-detail.button.remove-folder")}>
+                  <IconButton
                     size="sm"
                     icon={actionIcons.remove}
+                    label={t("app-detail.button.remove-folder")}
                     onClick={() => void remove(path)}
-                  >
-                    {t("app-detail.button.remove-folder")}
-                  </Button>
-                </span>
+                  />
+                </Tooltip>
               )}
-            </div>
-          </div>
-        ))}
-      </div>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

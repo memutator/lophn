@@ -4,6 +4,7 @@ import {
   FolderSync,
   Globe,
   Keyboard,
+  KeyRound,
   Palette,
   Plug,
   Puzzle,
@@ -31,4 +32,6 @@ export const settingsIcons = {
   coding: SquareTerminal,
   shellRules: ShieldCheck,
   diagnostics: Activity,
+  // Browser의 저장한 login 줄 menu: 비밀번호·TOTP 넣기.
+  secret: KeyRound,
 };

@@ -17,9 +17,9 @@
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-3);
   min-width: var(--space-0);
-  padding: var(--space-1) var(--space-3);
-  border-bottom: var(--border-width) solid var(--color-border-base);
-  background: var(--color-surface-subtle);
+  /* 탭과 같은 바탕이다. 아래 앱 view와는 가는 선으로만 가른다. */
+  padding: var(--space-1) var(--space-3) var(--space-3);
+  border-bottom: var(--border-width) solid var(--color-border-subtle);
 }
 
 .text {

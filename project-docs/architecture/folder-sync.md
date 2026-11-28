@@ -210,7 +210,7 @@
 - **한도.** 출처 하나·앱 하나에서 가장 새 held snapshot 뒤의 held changes 합이 128 MiB를 넘을 file은 복사하지 않고 폴더에 둔다(`full`). 그 출처의 stream은 거기서 멈추고, 폴더에 그 출처의 더 뒤 snapshot이 있으면 그리로 건너뛴다(snapshot이 앞을 담는다). 이 기계가 그 release에 오면 멈춘 cursor부터 폴더에서 읽고, 그 사이 주인이 compaction했으면 지금 규칙대로 뒤의 snapshot으로 따라온다. 128 MiB는 한 release의 changeset 합 한도와 같다: 그보다 많으면 출처의 snapshot 하나가 더 싸다.
 - **꼴 판 범위.** 기계마다 쓰는 꼴 판과 읽는 하한(`FOLDER_FORMAT {version, min_version}`)을 기계 기록의 `lophn.folder`에 싣는다(없는 옛 기록은 `{1, 1}`). 상대의 `version`이 내 `version`보다 크거나 내 `version`이 상대의 `min_version`보다 낮으면 이 기계를 올려야 하고(`update_this`), 상대의 `version`이 내 `min_version`보다 낮거나 내 `version`보다 낮으면 그 기계를 올려야 한다(`update_peer`). 제품 판 글(`lophn.version`)은 보이기만 하고 판정에 쓰지 않는다. 꼴 판은 옛 판이 읽으면 틀리게 되는 바꿈에만 올리고 칸을 더하는 것은 올리지 않는다(위 "변경 file 꼴").
 - **범위 밖 기계.** 기계 기록은 읽어 두고(누가 올려야 하는지 보이려고) 앱 기록은 건너뛴다. 그 기계의 data·source·release file을 열지도 복사하지도 지우지도 않으며 cursor도 그대로다. 읽기 오류는 `newer_format`이고 `details.exchange`가 누가 올릴지다. 다시 범위 안이 되면 그 cursor부터 잇는다. Machines 절에는 범위 밖이 되기 전에 읽은 그 기계의 앱 기록 사본이 있는 앱 아래에만 선다(사본이 하나도 없으면 폴더로 맞추는 모든 앱 아래에 선다).
-- **보이는 곳.** App details의 Machines 절(`apps/update_state`)이 기계마다 release, 이 기계의 따라가기 상태, 기다리는 변경 수와 이유, 범위 밖 안내를 보인다: "Needs an update here: N changes from <기계> wait for it"(snapshot만 기다리면 "the latest data from <기계> waits"), "<기계> is on an older release; its changes arrive when it updates", "<기계>'s changes arrive after the app's agent combines the two releases"(갈라짐), "More from <기계> wait in the folder"(한도), "Update lophn on this computer to exchange with <기계>", "<기계> runs an older lophn. Update it on that machine.", 그리고 "While changes wait, the app keeps running on this computer's data." 올리는 단추는 없다.
+- **보이는 곳.** App details General 탭의 Machines 묶음(`apps/update_state`)이 기계마다 release, 이 기계의 따라가기 상태, 기다리는 변경 수와 이유, 범위 밖 안내를 보인다: "Needs an update here: N changes from <기계> wait for it"(snapshot만 기다리면 "the latest data from <기계> waits"), "<기계> is on an older release; its changes arrive when it updates", "<기계>'s changes arrive after the app's agent combines the two releases"(갈라짐), "More from <기계> wait in the folder"(한도), "Update lophn on this computer to exchange with <기계>", "<기계> runs an older lophn. Update it on that machine.", 그리고 "While changes wait, the app keeps running on this computer's data." 올리는 단추는 없다.
 
 ### 계기와 물러남
 
@@ -299,7 +299,7 @@
 - lophn 판은 범위로 본다(폴더는 꼴 판 `[min_version, version]`). 제품 판 글은 보이기만 한다. 이유: 같은 build를 요구하면 한 기계를 올릴 때 나머지가 멈춘다. (사람·planner, 정책 11, `machine-update`)
 - 범위 안에서는 모르는 칸을 버리고 계속 주고받고, 꼴 판은 옛 판이 틀리게 읽는 바꿈에만 올린다. 이유: 칸 하나 더할 때마다 모든 기계가 멈추면 안 된다. (planner, `machine-update`)
 - 범위 밖이면 그 기계의 file을 열지도 복사하지도 지우지도 않고 cursor도 그대로이며, 올려야 하는 기계는 "Update lophn on this computer", 다른 기계는 "<이름> runs an older lophn"을 보인다. 이유: 고칠 수 있는 곳에서 고칠 것을 말한다. (planner, `machine-update`)
-- 기다리는 동안 앱은 이 기계의 data로 그대로 돌고 App details의 Machines 절이 기다리는 것과 이유를 보인다. 모든 기계를 올리는 단추와 updater는 없다. (사람·planner, 정책 10·12, `machine-update`)
+- 기다리는 동안 앱은 이 기계의 data로 그대로 돌고 App details General 탭의 Machines 묶음이 기다리는 것과 이유를 보인다. 모든 기계를 올리는 단추와 updater는 없다. (사람·planner, 정책 10·12, `machine-update`)
 - 앱 선언의 미리 있는 갈 곳 `computers`("내 컴퓨터들")는 data root 안 폴더이고, 그 file을 다른 컴퓨터로 옮기는 길은 lophn이 고른다(연결, 폰, 사람의 폴더). 이름 붙인 폴더는 지금 그대로 남는다. 이유: 폴더로 주고받는 꼴이 이미 앱 들이기부터 흔적 정리까지 다 하므로, 길마다 꼴을 따로 만들지 않고 그 file을 옮기는 길만 늘린다. (사람: "길은 lophn이 고른다", planner)
 - 낸 기계가 file 목록에 명단의 서명 key로 서명하고, 받는 기계는 명단의 컴퓨터가 서명한 목록에 맞는 file만 받는다. 이유: file이 폰, 다른 컴퓨터, cloud 폴더를 거쳐도 고치거나 바꿔치지 못한다. (planner)
 - manifest는 기록 file과 앱마다 목록 file 하나만 싣고, 앱 목록이 그 앱의 file을, `source/<n>.json`이 source bundle을 싣는다. 앱 목록의 data file은 마지막 snapshot부터이고 그 뒤가 2,000을 넘으면 snapshot을 일찍 쓴다. 이유: 1분에 한 번 바뀌는 앱도 한 달이면 한 목록이 8 MiB에 닿아 그 기계의 모든 것이 멈춘다. 버린 안: 한도에 닿으면 받는 쪽이 조용히 거절하기. (planner, review)
@@ -331,7 +331,7 @@
 - 영영 올라오지 않는 기계가 옛 release에서 한 변경은 그 기계의 폴더와 다른 기계의 held에만 남는다. 앱을 지우기 전에는 held가 지워지지 않는다.
 - 사람이 한 기계에서 이전 release로 돌아가면 그 기계는 다른 기계의 새 release를 다시 따라가지 않고 다른 기계는 내려오지 않는다. 두 기계는 새 release가 나올 때까지 서로의 변경을 held로 둔다. 갈라진 release도 같다(앱 agent가 합친 release가 풀어 준다).
 - `machine.environment`의 따라가기·held·꼴 판 칸은 `design-app`의 folder-sync 지침에 아직 적지 않았다(앱 agent가 읽는 지침이라 SDK 메모가 든다).
-- 범위 밖이 되기 전에 읽은 앱 기록이 없는 기계는 폴더로 맞추는 모든 앱의 Machines 절에 선다.
+- 범위 밖이 되기 전에 읽은 앱 기록이 없는 기계는 폴더로 맞추는 모든 앱의 Machines 묶음에 선다.
 - `update_peer`(그 기계를 올려야 한다)는 `FOLDER_FORMAT` `{2, 2}`에서 옛 `{1, 1}` 기계와 만날 때 생기며, 판정 표는 test가 다섯 경우를 본다.
 - 따라가기의 설치 실패와 거절은 메모리에만 있어 core가 다시 뜨면 다시 한다(`activation.md`).
 - `clock_ahead`의 글은 기계 이름만 쓴다. 이름이 겹친 기계끼리는 `details.machine`(id)으로만 가린다.

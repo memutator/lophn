@@ -126,19 +126,19 @@ export function VersionFailed() {
 }
 
 export function RunRunning() {
-  return <AppSpace ops="version" run="running" />;
+  return <AppSpace ops="general" run="running" />;
 }
 
 export function RunStopped() {
-  return <AppSpace ops="version" run="stopped" />;
+  return <AppSpace ops="general" run="stopped" />;
 }
 
 export function RunHalted() {
-  return <AppSpace ops="version" run="halted" />;
+  return <AppSpace ops="general" run="halted" />;
 }
 
 export function MachinesWaiting() {
-  return <AppSpace ops="version" machines="waiting" />;
+  return <AppSpace ops="general" machines="waiting" />;
 }
 
 export function AccessGrants() {

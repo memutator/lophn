@@ -1,4 +1,4 @@
-// App details의 Machines 절. 폴더로 맞추는 앱에만 선다. 기계마다 돌리는 release와(범위 밖이면) lophn 판, 이 기계가 새
+// General 탭의 Machines 묶음. 폴더로 맞추는 앱에만 선다. 기계마다 돌리는 release와(범위 밖이면) lophn 판, 이 기계가 새
 // release를 따라가는 상태, 다른 release라 기다리는 변경과 그 이유를 보인다. 올리기는 각 기계에서 하므로 올리는 단추는 없다.
 // 동의를 기다리면 지금 동의 카드가 쓰는 대기 panel을 연다.
 import { Button } from "@lophn/ui/primitives";
@@ -10,7 +10,8 @@ import { Loadable } from "./loadable.tsx";
 import { useReadOnly } from "./read-only.ts";
 import { useMachinesView } from "./reads.ts";
 import type { MachineLine, MachinesView } from "./source.ts";
-import styles from "./app-section.module.css";
+import lines from "../../desktop/settings/settings.module.css";
+import styles from "./app-detail.module.css";
 
 function followNote(
   follow: MachinesView["follow"],
@@ -79,49 +80,45 @@ function MachineItem({
   onOpenWaiting: (() => void) | null;
 }) {
   return (
-    <div className={styles.item} data-machine={row.machine}>
-      <div className={styles.row}>
-        <span className={styles.stack}>
-          <span className={styles.text}>
-            <span className={styles.state}>{row.name}</span>
-            {row.thisMachine ? (
-              <span className={styles.counts}>
-                {t("machine-update.status.this-computer")}
-              </span>
-            ) : null}
-            {row.release === null ? null : (
-              <span className={styles.name} data-machine-release="">
-                {row.release}
-              </span>
-            )}
-            {row.exchange === "ok" || row.lophnVersion === null ? null : (
-              <span className={styles.counts}>
-                {t("machine-update.status.lophn-version", {
-                  version: row.lophnVersion,
-                })}
-              </span>
-            )}
-          </span>
-          {notes.map((note) => (
-            <p key={note} className={styles.note}>
-              {note}
-            </p>
-          ))}
+    <li className={lines.line} data-fit="" data-machine={row.machine}>
+      <div className={lines.lineMain}>
+        <span className={styles.inline}>
+          <span className={lines.lineName}>{row.name}</span>
+          {row.thisMachine ? (
+            <span className={lines.caption}>
+              {t("machine-update.status.this-computer")}
+            </span>
+          ) : null}
+          {row.release === null ? null : (
+            <span className={styles.mono} data-machine-release="">
+              {row.release}
+            </span>
+          )}
+          {row.exchange === "ok" || row.lophnVersion === null ? null : (
+            <span className={lines.caption}>
+              {t("machine-update.status.lophn-version", {
+                version: row.lophnVersion,
+              })}
+            </span>
+          )}
         </span>
-        {onOpenWaiting === null ? null : (
-          <span className={styles.action}>
-            <Button
-              size="sm"
-              icon={actionIcons.open}
-              onClick={onOpenWaiting}
-              data-open-waiting=""
-            >
-              {t("machine-update.status.open-waiting")}
-            </Button>
-          </span>
-        )}
+        {notes.map((note) => (
+          <p key={note} className={lines.lineHelp}>
+            {note}
+          </p>
+        ))}
       </div>
-    </div>
+      {onOpenWaiting === null ? null : (
+        <Button
+          size="sm"
+          icon={actionIcons.open}
+          onClick={onOpenWaiting}
+          data-open-waiting=""
+        >
+          {t("machine-update.status.open-waiting")}
+        </Button>
+      )}
+    </li>
   );
 }
 
@@ -145,8 +142,8 @@ export function MachinesSection({
       aria-label={t("machine-update.status.heading")}
       data-app-machines=""
     >
-      <div className={styles.head}>
-        <h4 className={styles.label}>{t("machine-update.status.heading")}</h4>
+      <div className={styles.sectionTop}>
+        <h4 className={styles.heading}>{t("machine-update.status.heading")}</h4>
       </div>
       <Loadable
         read={read}
@@ -156,7 +153,7 @@ export function MachinesSection({
         {(view) =>
           view === null ? null : (
             <>
-              <div>
+              <ul className={lines.lines}>
                 {view.machines.map((row) => {
                   const note = row.thisMachine
                     ? followNote(view.follow, row)
@@ -182,12 +179,12 @@ export function MachinesSection({
                     />
                   );
                 })}
-              </div>
+              </ul>
               {view.follow.step !== "current" ||
               view.machines.some(
                 (row) => row.held.length > 0 || row.exchange !== "ok",
               ) ? (
-                <p className={styles.note}>
+                <p className={styles.muted}>
                   {t("machine-update.status.keeps-running")}
                 </p>
               ) : null}

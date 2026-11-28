@@ -4,6 +4,11 @@
   gap: var(--control-gap);
 }
 
+/* 글이 줄바꿈될 만큼 좁아도 아이콘은 제 크기를 지킨다. */
+.mark > svg {
+  flex: none;
+}
+
 .label {
   color: var(--color-text-secondary);
   font-size: var(--type-small-size);

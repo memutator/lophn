@@ -96,7 +96,7 @@ SDK 감지가 이 신호의 쓰는 쪽이다. core 안 다른 일이 같은 순�
  Bus: NoticePosted(줄 한 건) / 휘발 줄이 빠지면 NoticeClosed { id } / 영구 줄이 읽음이 되면 NoticeRead { id, read_at }
    ▼ Gateway
  shell main: toast(lophn 창에 focus) 또는 OS 알림. 누르면 그 앱 공간을 연다(앱 없는 줄은 Inbox)
- renderer Inbox: 휘발 줄은 Now의 Notifications에, 안 읽은 영구 줄은 배지와 History 탭 머리의 수로 센다. ready 뒤 notices.open으로 맞춘다
+ renderer Inbox: 휘발 줄은 Notifications 탭에, 안 읽은 영구 줄은 배지와 History 탭 머리의 수로 센다. ready 뒤 notices.open으로 맞춘다
  core 주의(attention): 안 읽은 앱 줄과 알려야 하는 program 기록이면 보고 있지 않은 폰에 push(제목만). 누르면 그 앱, 앱 없는 줄은 Inbox
 
  사람: 줄의 [x] → notices.dismiss → 휘발이면 줄 지움(NoticeClosed), 영구이면 read_at만 채움(NoticeRead)
@@ -106,11 +106,12 @@ SDK 감지가 이 신호의 쓰는 쪽이다. core 안 다른 일이 같은 순�
 
 ### Inbox
 
-Inbox는 탭 둘이다.
+desktop Inbox는 큰 주제로 가른 탭 셋이고 탭 이름 옆 수가 그 탭의 개수다(폰 Inbox는 Now·History 둘 그대로다). 답할 것과 알림을 한 줄로 세우면 길어져 답할 것이 묻히므로 갈랐다. 처음 열 때는 답할 것이 없고 알림만 있으면 Notifications, 아니면 Needs you이고, 그 뒤로는 목록이 바뀌어도 보던 탭을 옮기지 않는다.
 
-- **Now**: 위에 답할 것(승인·질문·동의·공유·job 묶음. 동작은 `architecture/approval.md`), 그 아래 **Notifications**(끝난 탭과 휘발 줄. [x]로 지우면 끝), 맨 아래 방금 결정한 줄. 방금 결정한 줄은 결정 직후 허락·거절·cancelled를 확인하는 화면 메모리라 기록과 다른 일이어서 남겼다.
+- **Needs you**: 답할 것(승인·질문·동의·공유·job 묶음과 follow-up. 동작은 `architecture/approval.md`), 맨 아래 방금 결정한 줄. 방금 결정한 줄은 결정 직후 허락·거절·cancelled를 확인하는 화면 메모리라 기록과 다른 일이어서 남겼다. 묶음 머리는 탭 본문과 같은 바탕의 작은 이름과 수다.
+- **Notifications**: 끝난 탭과 휘발 줄. 줄을 누르면 그 탭이나 앱이 열리고 [x]로 지우면 끝이다.
 - **History**: 영구 줄(`notices.list`의 `persistent: true`)을 최근 것부터 cursor로 잇는다. `app`·`project`·종류(`source`나 `kind` 하나)·`query`·기간(`since`·`until`)으로 거르고 찾는다. 기간은 사람이 고른 달력 날짜를 지역 자정으로 풀어 보낸다. 안 고르면 거르지 않는다. [Reset filters]는 기간도 되돌리고 [Load more]·[Mark all read]는 거른 줄에만 쓴다. 안 읽은 줄은 앞에 점이고 줄 오른쪽 끝에 읽음 단추가 있고, action이 있으면 그 단추가 선다. [Mark all read]는 보이는 안 읽은 줄(≤200)을 `notices.mark_read`로 읽음으로 바꾼다. 앱이 있는 줄을 누르면 그 앱이 열린다. History 탭은 열 때 읽고 `NoticePosted`(영구)가 오면 첫 page를 다시 읽으며 `NoticeRead`는 있는 줄만 고친다. 종류 거르기는 core `kind`가 하나만 받아 "앱이 한 것"·"lophn이 한 것"(source)과 program 종류 하나씩이다. project 칸은 program 줄에 아직 project가 없어 비어 있다.
-- **배지**: sidebar 배지는 "볼 것"이다(대기 항목 + 끝난 탭 + 휘발 알림 + 안 읽은 영구 기록). History 탭 머리의 숫자(`History (2)`)도 그대로 있다. 읽음으로 바꾸면(줄의 단추, [Mark all read], action 단추) 배지가 준다.
+- **배지**: sidebar 배지는 "볼 것"이다(대기 항목 + 끝난 탭 + 휘발 알림 + 안 읽은 영구 기록). History 탭 머리의 숫자(안 읽은 기록 수)도 그대로 있다. 읽음으로 바꾸면(줄의 단추, [Mark all read], action 단추) 배지가 준다.
 - **action 단추**: `action.kind`로만 그린다(`open_home_skill`은 [Ask lophn]). 누르면 renderer가 home의 lophn agent로 새 session을 열고(`sessions.open`) 첫 말로 `/<skill> <args>`를 보낸 뒤(`acp.send`, Agent 탭이 첫 말에 하는 것과 같은 source) 그 대화를 열고 줄을 읽음으로 바꾼다. 사람이 누른 것이 명령이라 program이 session을 스스로 여는 것(`architecture/event.md`)이 아니고 새 core route도 없다.
 - 앱 상세 Activity 탭 위쪽 Records가 그 앱의 영구 줄(최근 20, 보관해도 남은 것)을 보이고 그 아래가 호출 기록이다.
 

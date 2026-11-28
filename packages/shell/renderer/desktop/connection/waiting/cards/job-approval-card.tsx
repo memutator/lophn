@@ -187,6 +187,7 @@ export function JobApprovalCard({
       <div className={styles.actions}>
         <Button
           size="sm"
+          variant="ghost"
           disabled={busy}
           data-reject-job=""
           onClick={() => decide("reject")}

@@ -91,6 +91,13 @@ export function withSyncLists(
           one.method === input.method,
       );
       if (route === undefined) return source.call(input);
+      // 한 앱의 release 목록(App details의 Version)은 그 화면의 fake가 답한다. 여기는 앱 목록이 읽는 켜진 release뿐이다.
+      if (
+        route === releasesListRecords &&
+        (input.body as { app?: string }).app !== undefined
+      ) {
+        return source.call(input);
+      }
       const [projectRead, appRead] = await Promise.all([
         projects.list(),
         apps.list(),

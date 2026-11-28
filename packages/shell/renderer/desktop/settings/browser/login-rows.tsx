@@ -3,10 +3,11 @@
 // login은 만든 profile에 속하고 다른 profile로 옮기지 못한다.
 import { Fragment, useMemo, useState } from "react";
 import { Button } from "@lophn/ui/primitives";
-import { Dialog } from "@lophn/ui/overlay";
+import { Dialog, MenuIcon } from "@lophn/ui/overlay";
 import { Field, Input } from "@lophn/ui/input";
 import { t } from "@lophn/i18n";
-import { actionIcons } from "../../../icons/mod.ts";
+import { actionIcons, settingsIcons } from "../../../icons/mod.ts";
+import { RowMenu } from "../row-actions.tsx";
 
 import { loginsList } from "../../../../../protocol/secrets/logins.ts";
 import { secretStatus } from "../../../../../protocol/secrets/secret-file.ts";
@@ -233,6 +234,7 @@ export function LoginRows({ source }: { source: BrowserSettingsSource }) {
                     <li
                       key={login.id}
                       className={styles.line}
+                      data-fit=""
                       data-login={login.id}
                     >
                       <div className={styles.lineMain}>
@@ -257,44 +259,51 @@ export function LoginRows({ source }: { source: BrowserSettingsSource }) {
                           })}
                         </span>
                       </div>
-                      <div className={styles.lineControl}>
-                        <div className={styles.actions}>
-                          <Button
-                            data-login-password=""
-                            onClick={() => void enter(login, "password")}
-                          >
-                            {t("settings.button.login-set-password")}
-                          </Button>
-                          <Button
-                            data-login-totp=""
-                            onClick={() => void enter(login, "totp")}
-                          >
-                            {t("settings.button.login-set-totp")}
-                          </Button>
-                          <Button
-                            icon={actionIcons.edit}
-                            data-login-edit=""
-                            onClick={() =>
-                              open(login.id, {
-                                label: login.label,
-                                origin: login.origin,
-                                username: login.username,
-                                note: login.note,
-                              })
-                            }
-                          >
-                            {t("settings.button.login-edit")}
-                          </Button>
-                          <Button
-                            variant="secondary"
-                            icon={actionIcons.delete}
-                            data-login-delete=""
-                            onClick={() => setDeleting(login)}
-                          >
-                            {t("settings.button.login-delete")}
-                          </Button>
-                        </div>
-                      </div>
+                      <RowMenu
+                        label={t("settings.label.login-actions", {
+                          name: login.label,
+                        })}
+                        data-login-menu=""
+                        items={[
+                          {
+                            id: "password",
+                            label: t("settings.button.login-set-password"),
+                            leading: <MenuIcon icon={settingsIcons.secret} />,
+                            data: { "data-login-password": "" },
+                          },
+                          {
+                            id: "totp",
+                            label: t("settings.button.login-set-totp"),
+                            leading: <MenuIcon icon={settingsIcons.secret} />,
+                            data: { "data-login-totp": "" },
+                          },
+                          {
+                            id: "edit",
+                            label: t("settings.button.login-edit"),
+                            leading: <MenuIcon icon={actionIcons.edit} />,
+                            separatorBefore: true,
+                            data: { "data-login-edit": "" },
+                          },
+                          {
+                            id: "delete",
+                            label: t("settings.button.login-delete"),
+                            leading: <MenuIcon icon={actionIcons.delete} />,
+                            data: { "data-login-delete": "" },
+                          },
+                        ]}
+                        onSelect={(id) => {
+                          if (id === "password") void enter(login, "password");
+                          else if (id === "totp") void enter(login, "totp");
+                          else if (id === "edit") {
+                            open(login.id, {
+                              label: login.label,
+                              origin: login.origin,
+                              username: login.username,
+                              note: login.note,
+                            });
+                          } else setDeleting(login);
+                        }}
+                      />
                     </li>
                   ),
                 )}
@@ -304,6 +313,7 @@ export function LoginRows({ source }: { source: BrowserSettingsSource }) {
             {editing === null ? (
               <div className={styles.actions}>
                 <Button
+                  variant="ghost"
                   icon={actionIcons.add}
                   data-login-add=""
                   onClick={() => open(adding, EMPTY)}

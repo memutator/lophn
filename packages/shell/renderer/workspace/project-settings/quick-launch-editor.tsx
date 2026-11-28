@@ -4,7 +4,8 @@
 import { t } from "@lophn/i18n";
 import { Skeleton, useDelayedLoading } from "@lophn/ui/feedback";
 import { SegmentedControl, Switch } from "@lophn/ui/input";
-import { Button, Icon, IconButton } from "@lophn/ui/primitives";
+import { Tooltip } from "@lophn/ui/overlay";
+import { Icon, IconButton, IconToggle } from "@lophn/ui/primitives";
 import { useRef } from "react";
 
 import { AppTabIcon } from "../../app-frame/app-icon.tsx";
@@ -214,14 +215,26 @@ export function AppPanelList({
                 }
               />
             )}
-            <Button
-              size="sm"
-              onClick={() => onQuick(setPinned(quick, pin, !on))}
+            <Tooltip
+              content={
+                on
+                  ? t("project-settings.button.unpin")
+                  : t("project-settings.button.pin")
+              }
             >
-              {on
-                ? t("project-settings.button.unpin")
-                : t("project-settings.button.pin")}
-            </Button>
+              <IconToggle
+                size="sm"
+                icon={shellIcons.pin}
+                label={
+                  on
+                    ? t("project-settings.button.unpin")
+                    : t("project-settings.button.pin")
+                }
+                pressed={on}
+                data-app-panel-pin=""
+                onClick={() => onQuick(setPinned(quick, pin, !on))}
+              />
+            </Tooltip>
           </li>
         );
       })}

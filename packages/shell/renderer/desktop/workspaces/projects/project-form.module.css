@@ -8,60 +8,50 @@
 .detail {
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
   min-width: var(--space-0);
 }
 
 .form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  gap: var(--space-8);
   margin: var(--space-0);
 }
 
-/* Folders 머리 아래에 여백을 둔다. */
+/* 이름·목적·폴더 설명처럼 글을 쓰는 줄. 입력 열이 Settings의 고정 열보다 넓다. */
+.wide.wide {
+  grid-template-columns: minmax(var(--space-0), 2fr) minmax(var(--space-0), 3fr);
+  gap: var(--space-6);
+}
+
+/* 쓰는 쪽이 넘긴 한 줄(아이콘 올리기). 넘긴 것이 없으면 줄도 없다. */
+.slotLine {
+  padding: var(--space-5) var(--space-0);
+}
+
+.slotLine:empty {
+  display: none;
+}
+
+.slotLine + li {
+  border-top: var(--border-width) solid var(--color-border-subtle);
+}
+
+.slotLine:empty + li {
+  border-top: none;
+}
+
+/* Folders 머리: 이름과 오른쪽 끝의 [Add folder]. */
 .sectionHead {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
-  margin-bottom: var(--space-4);
+  margin-bottom: var(--space-3);
 }
 
-.sectionTitle {
-  margin: var(--space-0);
-  font-size: var(--type-body-size);
-  line-height: var(--type-body-line);
-  font-weight: var(--font-weight-semibold);
-}
-
-.folderList {
-  display: flex;
-  flex-direction: column;
-  margin: var(--space-0);
-  padding: var(--space-0);
-  list-style: none;
-  border: var(--border-width) solid var(--color-border-subtle);
-  border-radius: var(--radius-md);
-}
-
-.folder {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  padding: var(--space-5);
-}
-
-.folder + .folder {
-  border-top: var(--border-width) solid var(--color-border-subtle);
-}
-
-.folderHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  min-width: var(--space-0);
+.sectionHead > h2 {
+  margin-bottom: var(--space-0);
 }
 
 .path {
@@ -69,7 +59,7 @@
   overflow-wrap: anywhere;
   font-family: var(--font-mono);
   font-size: var(--type-small-size);
-  line-height: var(--type-small-line);
+  line-height: var(--control-sm-height);
 }
 
 .pathMissing {
@@ -77,28 +67,53 @@
   text-decoration: line-through;
 }
 
-.folderActions {
+.missing {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
 }
 
+/* 폴더 설명 칸과 오른쪽 끝의 지우기. */
+.folderControl {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: var(--space-0);
+}
+
+.folderControl > :first-child {
+  flex: 1 1 auto;
+  min-width: var(--space-0);
+}
+
+/* Input은 Field 라벨이 필요하다. 칸의 placeholder가 같은 말을 보여서 라벨은 화면 읽기용으로만 둔다. */
+.folderControl label {
+  position: absolute;
+  width: var(--border-width);
+  height: var(--border-width);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* 저장 줄. 보일 것(단추, 저장했다는 글, 실패 글)이 없으면 자리도 없다. */
 .actions {
   display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-4);
+  margin-top: calc(var(--space-5) * -1);
 }
 
-.notice {
-  display: flex;
+.actions:empty {
+  display: none;
+}
+
+.changed {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  margin: var(--space-0);
-  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface-subtle);
+  gap: var(--space-2);
   color: var(--status-warning-text);
   font-size: var(--type-small-size);
   line-height: var(--type-small-line);

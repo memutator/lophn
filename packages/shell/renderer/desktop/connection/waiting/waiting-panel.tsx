@@ -1,11 +1,12 @@
-// 펼친 Inbox. Now(답할 것 묶음들, 그 아래 휘발 알림, 결정한 직후 남는 줄)와 History(영구 기록) 두 탭이다.
+// 펼친 Inbox. 탭 셋이 큰 주제를 가른다: Needs you(답할 것 묶음들과 follow-up, 결정한 직후 남는 줄),
+// Notifications(휘발 알림), History(영구 기록). 묶음 머리는 탭 본문과 같은 바탕의 작은 글이다.
 
 import { formatRelativeTime, type MessageKey, t } from "@lophn/i18n";
 import { StatusMark } from "@lophn/ui/feedback";
 import { Tab, TabList, TabPanel, Tabs } from "@lophn/ui/navigation";
 import { Tooltip } from "@lophn/ui/overlay";
 import { Button, IconButton } from "@lophn/ui/primitives";
-import { useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import type { FollowUpOrigin } from "../../../../../protocol/base/follow-ups.ts";
 import type { NoticeTarget } from "../../../../ipc/notice.ts";
 import { actionIcons } from "../../../icons/mod.ts";
@@ -67,13 +68,40 @@ const SETTLED_MARK = {
   { tone: string; label: string; note: string }
 >;
 
+/** 묶음 하나: 작은 이름과 개수, 그 아래 줄들. */
+function Group({
+  title,
+  count,
+  children,
+  ...data
+}: {
+  title: string;
+  count?: number;
+  children: ReactNode;
+  [key: `data-${string}`]: string | undefined;
+}) {
+  return (
+    <section className={styles.group} aria-label={title} {...data}>
+      <h3 className={styles.groupHead}>
+        <span>{title}</span>
+        {count === undefined ? null : (
+          <span className={styles.count}>{count}</span>
+        )}
+      </h3>
+      <div className={styles.rows}>{children}</div>
+    </section>
+  );
+}
+
+/** 탭 이름 옆의 개수. 0이면 그리지 않는다. */
+function TabCount({ count }: { count: number }) {
+  return count > 0 ? <span className={styles.count}>{count}</span> : null;
+}
+
 /** 방금 결정한 줄. 허락, 거절, cancelled를 구별한다. */
 function SettledList({ rows }: { rows: readonly SettledRow[] }) {
   return (
-    <section className={styles.group} aria-label={t("waiting.label.settled")}>
-      <div className={styles.groupHead}>
-        <span>{t("waiting.label.settled")}</span>
-      </div>
+    <Group title={t("waiting.label.settled")}>
       {rows.map((row) => {
         const mark = SETTLED_MARK[row.state];
         return (
@@ -91,7 +119,7 @@ function SettledList({ rows }: { rows: readonly SettledRow[] }) {
           </div>
         );
       })}
-    </section>
+    </Group>
   );
 }
 
@@ -112,14 +140,7 @@ function NotificationList({
   onDismissNotice: (notice: InboxNotice) => void;
 }) {
   return (
-    <section
-      className={styles.group}
-      aria-label={t("waiting.label.group-notifications")}
-    >
-      <div className={styles.groupHead}>
-        <span>{t("waiting.label.group-notifications")}</span>
-        <span>{finished.length + notices.length}</span>
-      </div>
+    <div className={styles.rows} data-notifications="">
       {finished.map((row) => {
         const vendor =
           row.face.kind === "vendor"
@@ -133,36 +154,38 @@ function NotificationList({
             onClick={() => onShow(row.target)}
           >
             <div className={styles.who}>
-              <span className={styles.face}>
-                {row.face.kind === "avatar" ? (
-                  <Avatar look={row.face.avatar} size="sm" />
-                ) : vendor === undefined ? null : (
-                  <VendorIcon vendor={vendor} />
-                )}
-              </span>
-              <div className={styles.whoText}>
-                <p className={styles.title}>{row.label}</p>
-                <span className={styles.meta}>{row.title}</span>
-              </div>
+              {/* 줄 어디를 눌러도 열리고, 키보드로는 이 단추가 연다(누름은 줄로 올라간다). */}
+              <button type="button" className={styles.open}>
+                <span className={styles.face}>
+                  {row.face.kind === "avatar" ? (
+                    <Avatar look={row.face.avatar} size="sm" />
+                  ) : vendor === undefined ? null : (
+                    <VendorIcon vendor={vendor} />
+                  )}
+                </span>
+                <span className={styles.whoText}>
+                  <span className={styles.title}>{row.label}</span>
+                  <span className={styles.meta}>{row.title}</span>
+                </span>
+              </button>
               {row.machineName === undefined ? null : (
                 <span className={styles.machine} data-machine-tag="">
                   {row.machineName}
                 </span>
               )}
-              <Button size="sm" trailingIcon={actionIcons.open}>
-                {t("waiting.button.show-finished")}
-              </Button>
-              <IconButton
-                size="sm"
-                icon={actionIcons.remove}
-                label={t("waiting.button.dismiss-finished")}
-                data-dismiss-finished=""
-                onClick={(event) => {
-                  // 줄을 누른 것(열기)으로 올라가지 않게 한다.
-                  event.stopPropagation();
-                  onDismissFinished(row.target);
-                }}
-              />
+              <Tooltip content={t("waiting.button.dismiss-finished")}>
+                <IconButton
+                  size="sm"
+                  icon={actionIcons.remove}
+                  label={t("waiting.button.dismiss-finished")}
+                  data-dismiss-finished=""
+                  onClick={(event) => {
+                    // 줄을 누른 것(열기)으로 올라가지 않게 한다.
+                    event.stopPropagation();
+                    onDismissFinished(row.target);
+                  }}
+                />
+              </Tooltip>
             </div>
           </div>
         );
@@ -176,7 +199,7 @@ function NotificationList({
           onDismiss={() => onDismissNotice(row)}
         />
       ))}
-    </section>
+    </div>
   );
 }
 
@@ -219,15 +242,11 @@ function FollowUpList({
   onOpen: (item: InboxFollowUp) => void;
 }) {
   return (
-    <section
-      className={styles.group}
-      aria-label={t("waiting.label.group-follow-ups")}
+    <Group
+      title={t("waiting.label.group-follow-ups")}
+      count={items.length}
       data-follow-ups=""
     >
-      <div className={styles.groupHead}>
-        <span>{t("waiting.label.group-follow-ups")}</span>
-        <span>{items.length}</span>
-      </div>
       {items.map((item) => {
         const preview = item.body
           .split("\n")
@@ -276,13 +295,15 @@ function FollowUpList({
           </div>
         );
       })}
-    </section>
+    </Group>
   );
 }
 
+type View = "todo" | "notifications" | "history";
+
 export interface PanelInitial {
-  /** 처음 보일 탭. 기본은 Now다. */
-  readonly view?: "now" | "history";
+  /** 처음 보일 탭. 안 주면 답할 것이 없고 알림만 있을 때 Notifications, 아니면 Needs you다. */
+  readonly view?: View;
   /** 세부를 펼친 채 시작할 요청. 나머지는 접혀 있다. */
   readonly expanded?: readonly string[];
   /** 거절 이유 칸을 연 채 시작할 요청. */
@@ -322,7 +343,16 @@ export function WaitingPanel({
 }) {
   const { entries, notices, followUps, historyUnread } = inbox;
   const namesOf = useInboxNamesOf();
-  const [view, setView] = useState(initial?.view ?? "now");
+  const todoCount = entries.length + followUps.length;
+  const noteCount = finished.length + notices.length;
+  // 사람이 고르기 전에는 처음 내용이 생긴 때의 탭에 머문다: 답할 것이 없고 알림만 있으면 Notifications다.
+  // 그 뒤 목록이 바뀌어도 보던 탭을 옮기지 않는다.
+  const [picked, setView] = useState<View | null>(initial?.view ?? null);
+  const first = useRef<View | null>(null);
+  if (first.current === null && todoCount + noteCount > 0) {
+    first.current = todoCount === 0 ? "notifications" : "todo";
+  }
+  const view = picked ?? first.current ?? "todo";
   const [openingFollowUp, setOpeningFollowUp] = useState<string | null>(null);
 
   async function openFollowUp(item: InboxFollowUp) {
@@ -440,28 +470,25 @@ export function WaitingPanel({
         )}
       </header>
       <div className={styles.panelBody}>
-        <Tabs
-          value={view}
-          onValueChange={(next) => setView(next as "now" | "history")}
-        >
+        <Tabs value={view} onValueChange={(next) => setView(next as View)}>
           <div className={styles.tabBar}>
             <TabList>
-              <Tab value="now">{t("waiting.label.tab-now")}</Tab>
+              <Tab value="todo">
+                {t("waiting.label.tab-todo")}
+                <TabCount count={todoCount} />
+              </Tab>
+              <Tab value="notifications">
+                {t("waiting.label.group-notifications")}
+                <TabCount count={noteCount} />
+              </Tab>
               <Tab value="history">
-                {historyUnread > 0
-                  ? t("waiting.label.tab-history-unread", {
-                      count: historyUnread,
-                    })
-                  : t("waiting.label.tab-history")}
+                {t("waiting.label.tab-history")}
+                <TabCount count={historyUnread} />
               </Tab>
             </TabList>
           </div>
-          <TabPanel value="now">
-            {entries.length === 0 &&
-            settled.rows.length === 0 &&
-            finished.length === 0 &&
-            notices.length === 0 &&
-            followUps.length === 0 ? (
+          <TabPanel value="todo">
+            {todoCount === 0 && settled.rows.length === 0 ? (
               <p className={styles.empty}>{t("waiting.notice.empty")}</p>
             ) : null}
             {GROUPS.map((group) => {
@@ -472,17 +499,13 @@ export function WaitingPanel({
                 return null;
               }
               return (
-                <section
+                <Group
                   key={group.title}
-                  className={styles.group}
-                  aria-label={t(group.title)}
+                  title={t(group.title)}
+                  count={rows.length}
                 >
-                  <div className={styles.groupHead}>
-                    <span>{t(group.title)}</span>
-                    <span>{rows.length}</span>
-                  </div>
                   {rows.map(card)}
-                </section>
+                </Group>
               );
             })}
             {followUps.length > 0 ? (
@@ -493,7 +516,16 @@ export function WaitingPanel({
                 onOpen={(item) => void openFollowUp(item)}
               />
             ) : null}
-            {finished.length + notices.length > 0 ? (
+            {settled.rows.length > 0 ? (
+              <SettledList rows={settled.rows} />
+            ) : null}
+          </TabPanel>
+          <TabPanel value="notifications">
+            {noteCount === 0 ? (
+              <p className={styles.empty}>
+                {t("waiting.notice.empty-notifications")}
+              </p>
+            ) : (
               <NotificationList
                 finished={finished}
                 notices={notices}
@@ -504,10 +536,7 @@ export function WaitingPanel({
                   void dismissNotice(inbox.coreOf(notice.machine), notice.id)
                 }
               />
-            ) : null}
-            {settled.rows.length > 0 ? (
-              <SettledList rows={settled.rows} />
-            ) : null}
+            )}
           </TabPanel>
           <TabPanel value="history">
             <HistoryView onOpenApp={onOpenApp} />

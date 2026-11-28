@@ -99,13 +99,11 @@
   line-height: var(--type-caption-line);
 }
 
+/* scroll은 OverlayScroll이 맡는다(막대가 줄 폭을 밀지 않는다). 여기는 안쪽 줄 배치만 정한다. */
 .workspaceList {
   display: flex;
-  flex: 1;
   flex-direction: column;
   gap: var(--space-1);
-  min-height: var(--space-0);
-  overflow: auto;
 }
 
 /* 다른 기계 묶음. 머리를 누르면 펼치고 접는다. */

@@ -1,11 +1,8 @@
 // 오른쪽 sidebar의 Source Control 패널과 git_diff 탭.
 export const sourceControl = {
   "source-control.label.sidebar-tab": "Source Control",
-  "source-control.label.target-picker": "Choose a folder or worktree",
-  "source-control.label.target-follow": "Follow the active tab",
-  "source-control.label.target-pinned": "Pinned",
-  "source-control.label.target-changes":
-    "{count, plural, one {# change} other {# changes}}",
+  "source-control.label.worktree": "Worktree",
+  "source-control.button.back-to-folder": "Back to {name}",
   "source-control.label.detached": "Detached HEAD ({sha})",
   "source-control.label.actions": "Source Control actions",
   "source-control.button.refresh": "Refresh",
@@ -24,6 +21,7 @@ export const sourceControl = {
   "source-control.heading.changes": "Changes",
   "source-control.heading.commits": "Commits",
   "source-control.label.filter": "Filter files…",
+  "source-control.button.filter-close": "Close filter",
   "source-control.button.stage": "Stage",
   "source-control.button.unstage": "Unstage",
   "source-control.button.discard": "Discard…",

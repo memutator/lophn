@@ -86,9 +86,15 @@
   display: grid;
   grid-template-columns: minmax(var(--space-0), 1fr)
     var(--layout-container-card);
-  gap: var(--space-6);
+  gap: var(--space-9);
   align-items: start;
-  padding: var(--space-6) var(--space-0);
+  padding: var(--space-5) var(--space-0);
+}
+
+/* 오른쪽이 입력 칸이 아니라 단추·토글 하나인 줄. 오른쪽 열이 내용만큼만 차지하고 줄 가운데에 선다. */
+.line[data-fit] {
+  grid-template-columns: minmax(var(--space-0), 1fr) max-content;
+  align-items: center;
 }
 
 .line + .line {
@@ -98,7 +104,7 @@
 .lineMain {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-1);
   min-width: var(--space-0);
 }
 
@@ -142,6 +148,21 @@
   justify-content: flex-end;
 }
 
+/* 줄 이름이 이미 보이는 줄의 Switch. 라벨은 화면 읽기용으로만 둔다. */
+.switchOnly {
+  display: inline-flex;
+  flex: none;
+}
+
+.switchOnly label {
+  position: absolute;
+  width: var(--border-width);
+  height: var(--border-width);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .rejected {
   display: flex;
   align-items: flex-start;
@@ -151,26 +172,83 @@
   line-height: var(--type-small-line);
 }
 
-.tokens {
+/* 입력과 그 왼쪽 바깥의 [Reset to default] 아이콘. 아이콘은 두 열 사이 틈에 서서 되돌리기가 있든 없든 입력의 폭과
+   자리가 같다. */
+.controlRow {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: var(--space-0);
+}
+
+.controlReset {
+  position: absolute;
+  top: var(--space-1);
+  right: calc(100% + var(--space-1));
+}
+
+.line[data-fit] .controlReset {
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+/* 목록 설정의 입력 하나: 든 항목이 chip으로 서고 끝의 글 칸에 써서 Enter로 더한다. Input과 같은 테두리다. */
+.tokenBox {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
+  box-sizing: border-box;
+  min-height: var(--control-md-height);
   margin: var(--space-0);
-  padding: var(--space-0);
+  padding: var(--space-2);
+  border: var(--border-width) solid var(--color-border-strong);
+  border-radius: var(--radius-md);
   list-style: none;
+  cursor: text;
+}
+
+.tokenBox:focus-within {
+  border-color: var(--color-focus);
 }
 
 .token {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4);
-  border: var(--border-width) solid var(--color-border-base);
-  border-radius: var(--radius-sm);
+  gap: var(--space-1);
+  padding-left: var(--space-3);
+  border: var(--border-width) solid var(--color-border-subtle);
+  border-radius: var(--radius-xs);
+  font-family: var(--font-mono);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+}
+
+.tokenEntry {
+  display: flex;
+  flex: 1 1 calc(var(--space-12) + var(--space-9));
+  align-items: center;
+  min-width: var(--space-0);
+}
+
+.tokenInput {
+  flex: 1 1 auto;
+  width: var(--space-0);
+  min-width: var(--space-0);
+  padding: var(--space-0) var(--space-2);
+  border: none;
+  background: transparent;
+  color: var(--color-text-primary);
   font-family: var(--font-mono);
   font-size: var(--type-small-size);
   line-height: var(--type-small-line);
+  outline: none;
+}
+
+.tokenInput::placeholder {
+  color: var(--color-text-muted);
+  font-family: var(--font-sans);
 }
 
 /* 표 (Coding agents, Diagnostics) */
@@ -180,6 +258,12 @@
   justify-content: space-between;
   gap: var(--space-5);
   margin-bottom: var(--space-5);
+}
+
+/* 묶음 바로 아래의 toolbar는 묶음과 붙지 않게 띄운다. */
+.lines + .toolbar,
+.rejected + .toolbar {
+  margin-top: var(--space-6);
 }
 
 /* 표 위 검색 칸과 표 아래 안내. 표 테두리와 붙지 않게 띄운다. */
@@ -277,7 +361,20 @@
   gap: var(--space-2);
 }
 
-/* Keyboard 줄의 키 칸. 누르면 새 키를 받는 칸으로 바뀌고, 바꾼 줄은 [Reset to default]가 옆에 선다. */
+/* 줄 오른쪽 끝의 아이콘 단추들(RowActions). */
+.rowActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+/* Keyboard 줄의 키 칸. 누르면 새 키를 받는 칸으로 바뀌고, 바꾼 줄은 [Reset to default] 아이콘이 키 칸 왼쪽에 서서 키 칸의
+   오른쪽 끝이 줄마다 같다. */
+.keyReset {
+  order: -1;
+  display: inline-flex;
+}
+
 .keyControl {
   display: flex;
   align-items: center;

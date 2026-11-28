@@ -2188,7 +2188,7 @@ flows:
       - packages/shell/renderer/desktop/settings/browser/profile-rows.tsx
     docs: [architecture/browser-tab.md]
     steps:
-      - "Settings › Browser의 Browsing data 구역 [Clear browsing data]는 기본 profile을, Profiles 구역 줄의 [Clear data]는 그 profile을 지운다. 둘 다 확인 dialog(로그아웃된다는 문장)를 거쳐 IPC를 `{profile: null}`이나 `{profile: <bpf id>}`로 부른다"
+      - "Settings › Browser의 Browsing data 구역 [Clear browsing data]는 기본 profile을, Profiles 구역 줄 ⋯ menu의 [Clear data]는 그 profile을 지운다. 둘 다 확인 dialog(로그아웃된다는 문장)를 거쳐 IPC를 `{profile: null}`이나 `{profile: <bpf id>}`로 부른다"
       - "main이 그 profile의 partition만 clearStorageData()로 지우고 cache를 비운다(기본 profile은 persist:lophn-browser)"
       - "그 profile의 열린 page만 다시 load한다"
       - "앱 저장소 partition은 건드리지 않는다. profile의 저장 login은 이 flow가 지우지 않는다(profile을 지울 때 browser-profile-delete가 지운다)"
@@ -2223,7 +2223,7 @@ flows:
       - packages/shell/renderer/desktop/settings/browser/window-source.ts
     docs: [architecture/browser-tab.md]
     steps:
-      - "[Add profile]는 이름과 색(agent 얼굴과 같은 색 목록)을 받아 core가 새 id(`bpf_…`)로 목록 끝에 더한다. [Rename]·[Color]는 그 profile의 이름이나 색만 바꾼다"
+      - "[Add profile]는 이름과 색(agent 얼굴과 같은 색 목록)을 받아 core가 새 id(`bpf_…`)로 목록 끝에 더한다. 줄 ⋯ menu의 [Rename]·[Color]는 그 profile의 이름이나 색만 바꾼다"
       - "profile 하나를 browser_profiles/save로 쓴다. 이름은 이 컴퓨터의 목록에서 대소문자를 가리지 않고 겹치지 못하고 이 컴퓨터에서 만들 수 있는 것은 16개까지다"
       - "쓰기가 끝나야 줄이 바뀌고 입력 칸이 닫힌다(저장을 받은 뒤에야 profile이 보인다). 거절되면 칸이 열린 채 오류 한 줄이다"
     outcomes:

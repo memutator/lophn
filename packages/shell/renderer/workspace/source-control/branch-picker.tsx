@@ -1,13 +1,14 @@
-// 브랜치 바: 지금 브랜치(또는 Detached HEAD) 팝오버와 ↑N ↓M, Fetch·Pull·Push(Publish Branch).
+// 머리 줄의 브랜치 고르기: 지금 브랜치(또는 Detached HEAD) 팝오버와 그 옆의 ↑N ↓M.
 // 다른 lophn 체크아웃이 쓰는 브랜치는 고르면 그 체크아웃으로 대상을 옮기고, 바깥 worktree가 쓰는 브랜치는 끈다.
 // 바꾸기는 저절로 stash 하지 않는다: core가 dirty·도는 agent turn을 거절하면 그 이유를 보인다.
 import { t } from "@lophn/i18n";
-import { Menu, Popover, Tooltip } from "@lophn/ui/overlay";
+import { Menu, MenuIcon, Popover, Tooltip } from "@lophn/ui/overlay";
 import { Icon, IconButton } from "@lophn/ui/primitives";
 import { iconPixels, systemClipboard } from "@lophn/ui/shared";
 import { useState } from "react";
 import type { SourceControlBranch } from "../../../../protocol/projects/source-control.ts";
 import {
+  actionIcons,
   shellIcons,
   sourceControlIcons,
   workspaceIcons,
@@ -23,13 +24,12 @@ import styles from "./source-control.module.css";
 const samePath = (a: string, b: string) =>
   a.replace(/\/+$/, "") === b.replace(/\/+$/, "");
 
-export interface BranchBarProps {
+export interface BranchPickerProps {
   readonly status: SourceControlStatusValue;
   readonly source: SourceControlSource;
   readonly target: SourceControlTarget;
   readonly readOnly: boolean;
-  readonly busy: boolean;
-  /** 이 project가 아는 체크아웃(등록 폴더와 lophn worktree)의 경로. 다른 체크아웃이 쓰는 브랜치를 그리로 옮긴다. */
+  /** 이 패널이 보일 수 있는 다른 체크아웃(맨 위 폴더와 lophn worktree)의 경로. 그것이 쓰는 브랜치를 고르면 그리로 옮긴다. */
   readonly checkouts: readonly {
     readonly path: string;
     readonly ref: CheckoutRef;
@@ -39,10 +39,9 @@ export interface BranchBarProps {
   readonly onCreate: (name: string | null) => void;
   readonly onRename: (branch: string) => void;
   readonly onDelete: (branch: string) => void;
-  readonly onSync: (op: "fetch" | "pull" | "push" | "publish") => void;
 }
 
-export function BranchBar(props: BranchBarProps) {
+export function BranchPicker(props: BranchPickerProps) {
   const { status } = props;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -166,8 +165,16 @@ export function BranchBar(props: BranchBarProps) {
               />
             }
             items={[
-              { id: "rename", label: t("source-control.button.rename-branch") },
-              { id: "delete", label: t("source-control.button.delete-branch") },
+              {
+                id: "rename",
+                label: t("source-control.button.rename-branch"),
+                leading: <MenuIcon icon={actionIcons.edit} />,
+              },
+              {
+                id: "delete",
+                label: t("source-control.button.delete-branch"),
+                leading: <MenuIcon icon={actionIcons.delete} />,
+              },
             ]}
             onSelect={(id) => {
               setOpen(false);
@@ -193,36 +200,8 @@ export function BranchBar(props: BranchBarProps) {
     );
   };
 
-  const syncBlocked = !status.has_remote
-    ? t("source-control.note.no-remote")
-    : status.unborn
-      ? t("source-control.note.unborn")
-      : status.detached
-        ? t("source-control.note.detached")
-        : null;
-  const writeBlocked = props.readOnly
-    ? t("source-control.notice.read-only")
-    : null;
-  const syncButton = (
-    op: "fetch" | "pull" | "push" | "publish",
-    icon: (typeof sourceControlIcons)[keyof typeof sourceControlIcons],
-    text: string,
-    blocked: string | null,
-  ) => (
-    <Tooltip key={op} content={blocked ?? text}>
-      <IconButton
-        size="sm"
-        icon={icon}
-        label={text}
-        disabled={blocked !== null || props.busy}
-        data-sc-sync={op}
-        onClick={() => props.onSync(op)}
-      />
-    </Tooltip>
-  );
-
   return (
-    <div className={styles.branchBar}>
+    <>
       <Popover
         open={open}
         onOpenChange={(value) => {
@@ -245,12 +224,15 @@ export function BranchBar(props: BranchBarProps) {
               pixels={iconPixels("small")}
             />
             <span className={styles.branchLabel}>{label}</span>
+            <span className={styles.branchCaret}>
+              <Icon icon={shellIcons.expand} pixels={iconPixels("small")} />
+            </span>
           </button>
         }
       >
         <div className={styles.branchPopover}>
           <input
-            className={styles.filterInput}
+            className={styles.branchSearch}
             value={query}
             placeholder={t("source-control.label.search-branches")}
             aria-label={t("source-control.label.search-branches")}
@@ -341,34 +323,6 @@ export function BranchBar(props: BranchBarProps) {
           </span>
         ) : null}
       </span>
-      <span className={styles.syncButtons}>
-        {syncButton(
-          "fetch",
-          sourceControlIcons.fetch,
-          t("source-control.button.fetch"),
-          writeBlocked ??
-            (status.has_remote ? null : t("source-control.note.no-remote")),
-        )}
-        {syncButton(
-          "pull",
-          sourceControlIcons.pull,
-          t("source-control.button.pull"),
-          writeBlocked ?? syncBlocked,
-        )}
-        {status.upstream === null && !status.detached
-          ? syncButton(
-              "publish",
-              sourceControlIcons.publish,
-              t("source-control.button.publish"),
-              writeBlocked ?? syncBlocked,
-            )
-          : syncButton(
-              "push",
-              sourceControlIcons.push,
-              t("source-control.button.push"),
-              writeBlocked ?? syncBlocked,
-            )}
-      </span>
-    </div>
+    </>
   );
 }

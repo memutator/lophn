@@ -33,7 +33,7 @@ import {
 import { click, press, useDrive } from "../../../mock/drive.ts";
 import { MockDesktop } from "../../../mock/mock-desktop.tsx";
 
-type OpsTab = "version" | "access" | "activity";
+type OpsTab = "general" | "version" | "access" | "activity";
 type ActivationState = "applied" | "applying" | "failed";
 type RewindStage = "confirm" | "running" | "done" | "conflict";
 
@@ -50,13 +50,13 @@ interface AppWorkspaceProps {
   /** 주면 App details 탭을 고른 채 그 안의 이 탭을 연다. */
   readonly ops?: OpsTab;
   readonly version?: ActivationState;
-  /** App details 위쪽 Run 절의 상태. 없으면 running이다. */
+  /** App details 머리 줄 실행 토글의 상태. 없으면 running이다. */
   readonly run?: "running" | "stopped" | "halted";
   /** Access 탭에서 [Revoke]를 누른 항목. 정리는 끝나지 않는다. */
   readonly revoking?: readonly ("host" | "secret" | "reserve")[];
   /** Access 탭의 secret 줄들. 없으면 plain secret 하나다. */
   readonly secrets?: SecretsFake;
-  /** 폴더로 맞추는 앱의 Machines 절. waiting은 동의 기다림, 다른 기계의 기다리는 변경, 옛 lophn 기계 하나다. */
+  /** 폴더로 맞추는 앱의 General 탭 Machines 묶음. waiting은 동의 기다림, 다른 기계의 기다리는 변경, 옛 lophn 기계 하나다. */
   readonly machines?: "waiting";
   readonly activity?: {
     readonly open?: string | null;
@@ -89,6 +89,7 @@ const REVOKE = {
   reserve: "[data-tool-grant] [data-revoke-button]",
 } as const;
 const TAB_LABEL = {
+  general: "app-detail.label.tab-general",
   version: "app-detail.label.tab-version",
   access: "app-detail.label.tab-access",
   activity: "app-detail.label.tab-activity",

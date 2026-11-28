@@ -41,10 +41,9 @@
 .panelHead {
   display: flex;
   flex: none;
-  align-items: center;
+  align-items: baseline;
   gap: var(--space-4);
-  padding: var(--space-5) var(--space-6) var(--space-4);
-  border-bottom: var(--border-width) solid var(--color-border-subtle);
+  padding: var(--space-5) var(--space-6) var(--space-2);
 }
 
 .panelTitle {
@@ -61,6 +60,11 @@
   line-height: var(--type-caption-line);
 }
 
+/* [Open in tab]은 글 기준선이 아니라 줄 가운데에 선다. */
+.panelHead > button {
+  align-self: center;
+}
+
 /* 탭 본문의 Inbox. 떠 있는 panel의 바탕·폭·그림자를 벗고 최대 폭 기둥으로 선다. */
 .panel[data-page] {
   width: 100%;
@@ -72,37 +76,67 @@
   overflow: visible;
 }
 
+.panel[data-page] .panelTitle {
+  font-size: var(--type-title-size);
+  line-height: var(--type-title-line);
+}
+
 .panelBody {
   flex: 1;
   min-height: var(--space-0);
+  padding-bottom: var(--space-6);
   overflow: auto;
 }
 
 .empty {
   margin: var(--space-0);
-  padding: var(--space-8) var(--space-6);
+  padding: var(--space-9) var(--space-6);
   color: var(--color-text-muted);
   text-align: center;
 }
 
+/* 묶음: 본문과 같은 바탕 위의 작은 이름과 개수, 그 아래 테두리 한 겹 안의 줄들. */
 .group {
   margin: var(--space-0);
-  padding: var(--space-0);
-  list-style: none;
+  padding: var(--space-0) var(--space-6);
+}
+
+.group + .group {
+  margin-top: var(--space-8);
 }
 
 .groupHead {
   display: flex;
-  justify-content: space-between;
-  padding: var(--space-4) var(--space-6) var(--space-2);
-  background: var(--color-surface-subtle);
+  align-items: baseline;
+  gap: var(--space-3);
+  margin: var(--space-0) var(--space-0) var(--space-3);
   color: var(--color-text-secondary);
   font-size: var(--type-caption-size);
   line-height: var(--type-caption-line);
   font-weight: var(--font-weight-medium);
 }
 
-.group + .group > .groupHead {
+/* 묶음 이름과 탭 이름 옆의 개수. */
+.count {
+  color: var(--color-text-muted);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  font-weight: var(--font-weight-regular);
+  font-variant-numeric: var(--font-numeric);
+}
+
+.rows {
+  border: var(--border-width) solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+/* 묶음 밖에 바로 선 줄 묶음(Notifications, History)도 묶음과 같은 안쪽 여백에 선다. */
+:not(.group) > .rows {
+  margin: var(--space-0) var(--space-6);
+}
+
+.rows > * + * {
   border-top: var(--border-width) solid var(--color-border-subtle);
 }
 
@@ -112,11 +146,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  padding: var(--space-4) var(--space-6);
-}
-
-.request + .request {
-  border-top: var(--border-width) solid var(--color-border-subtle);
+  padding: var(--space-5) var(--space-6);
 }
 
 /* 끝난 줄은 어디를 눌러도 열린다. */
@@ -130,6 +160,29 @@
 
 .finished:hover {
   background: var(--color-surface-subtle);
+}
+
+/* 끝난 줄의 얼굴과 글. 줄 전체가 눌리므로 이 단추는 모양 없이 키보드 focus만 받는다. */
+.open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: var(--space-0);
+  margin: var(--space-0);
+  padding: var(--space-0);
+  border: none;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.open:focus-visible {
+  outline: var(--border-focus-width) solid var(--color-focus);
+  outline-offset: var(--border-focus-offset);
 }
 
 .who {
@@ -146,6 +199,7 @@
 }
 
 .title {
+  display: block;
   margin: var(--space-0);
   font-size: var(--type-body-size);
   line-height: var(--type-body-line);
@@ -223,14 +277,10 @@
 
 .offlineNote {
   margin: var(--space-0);
-  padding: var(--space-0) var(--space-6) var(--space-4);
+  padding: var(--space-0) var(--space-6) var(--space-5);
   color: var(--color-text-muted);
   font-size: var(--type-caption-size);
   line-height: var(--type-caption-line);
-}
-
-.group > :is(.request, .offline) + :is(.request, .offline) {
-  border-top: var(--border-width) solid var(--color-border-subtle);
 }
 
 .age {
@@ -355,11 +405,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  padding: var(--space-4) var(--space-6);
-}
-
-.settled + .settled {
-  border-top: var(--border-width) solid var(--color-border-subtle);
+  padding: var(--space-5) var(--space-6);
 }
 
 .settledNote {
@@ -378,8 +424,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  padding: var(--space-4) var(--space-6);
-  border-bottom: var(--border-width) solid var(--color-border-subtle);
+  padding: var(--space-0) var(--space-6) var(--space-6);
 }
 
 /* [Mark all read]는 거르기 줄 아래 오른쪽 끝에 둔다. [Reset filters]가 거르기 줄 안에 붙어 자리가 흔들리지 않는다. */

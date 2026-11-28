@@ -64,7 +64,7 @@ export function DiagnosticsPanel({ source }: DiagnosticsPanelProps) {
       <p className={styles.lead}>{t("settings.intro.diagnostics")}</p>
       {trace === null ? null : (
         <ul className={styles.lines}>
-          <li className={styles.line} data-diagnostics-row="trace">
+          <li className={styles.line} data-fit="" data-diagnostics-row="trace">
             <div className={styles.lineMain}>
               <span className={styles.lineName}>
                 {t("settings.label.diagnostics-trace")}

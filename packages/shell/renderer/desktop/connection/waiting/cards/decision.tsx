@@ -113,6 +113,7 @@ export function Decision({
         {canReject ? (
           <Button
             size="sm"
+            variant="ghost"
             icon={actionIcons.deny}
             disabled={busy}
             onClick={() =>
@@ -127,7 +128,7 @@ export function Decision({
             key={choice}
             size="sm"
             icon={actionIcons.approve}
-            variant={choice === primary ? "primary" : "secondary"}
+            variant={choice === primary ? "primary" : "ghost"}
             disabled={busy}
             onClick={() => send(choice)}
           >

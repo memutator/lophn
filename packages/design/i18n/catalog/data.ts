@@ -54,7 +54,6 @@ export const data = {
   "waiting.button.dismiss-finished": "Dismiss",
   "waiting.button.open-session": "Open session",
   "waiting.button.open-tab": "Open in tab",
-  "waiting.button.show-finished": "Show",
   "waiting.button.reject-job": "Reject",
   "waiting.button.skip": "Skip",
   "waiting.button.start-now": "Start now",
@@ -132,6 +131,7 @@ export const data = {
   "waiting.label.tab-history": "History",
   "waiting.label.tab-history-unread": "History ({count})",
   "waiting.label.tab-now": "Now",
+  "waiting.label.tab-todo": "Needs you",
   "waiting.label.type-all": "All types",
   "waiting.label.type-app": "From apps",
   "waiting.label.type-program": "From lophn",
@@ -188,6 +188,7 @@ export const data = {
   "waiting.notice.history-empty-filtered": "Nothing matches these filters.",
   "waiting.notice.history-loading": "Loading history.",
   "waiting.notice.empty": "Nothing needs you right now.",
+  "waiting.notice.empty-notifications": "No new notifications.",
   "waiting.notice.machine-off":
     "{name} is off. This is how it looked last; you can answer when it is back.",
   "waiting.notice.job-agent": "Asks {agent}.",

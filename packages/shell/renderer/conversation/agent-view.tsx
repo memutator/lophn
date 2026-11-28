@@ -3,6 +3,7 @@
 // AgentTabSource로만 말하고 탭을 열고 닫는 일, 파일과 설정으로 가는 일은 host가 한다.
 
 import { formatRelativeTime, t } from "@lophn/i18n";
+import { StatusMark } from "@lophn/ui/feedback";
 import { Dialog, type MenuItem } from "@lophn/ui/overlay";
 import { Button, IconButton } from "@lophn/ui/primitives";
 import {
@@ -1465,14 +1466,19 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
       />
       {offline || data.failed ? (
         <p className={styles.stale} data-stale="">
-          {data.checkedAt === null
-            ? t("conversation.notice.stale-never")
-            : t("conversation.notice.stale", {
-                age: formatRelativeTime(
-                  new Date(data.checkedAt),
-                  new Date(now()),
-                ),
-              })}
+          <StatusMark
+            tone="warning"
+            label={
+              data.checkedAt === null
+                ? t("conversation.notice.stale-never")
+                : t("conversation.notice.stale", {
+                    age: formatRelativeTime(
+                      new Date(data.checkedAt),
+                      new Date(now()),
+                    ),
+                  })
+            }
+          />
         </p>
       ) : null}
       {problem === null ? null : (

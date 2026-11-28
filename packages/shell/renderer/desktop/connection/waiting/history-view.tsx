@@ -291,16 +291,20 @@ export function HistoryView({
           )}
         </p>
       ) : null}
-      {rows.map((row) => (
-        <NoticeRow
-          key={row.key}
-          row={row}
-          machineName={row.machineName}
-          onOpen={(app) => onOpenApp(app, row.machine)}
-          onDismiss={() => void dismissNotice(coreOf(row.machine), row.id)}
-          onAction={(_one, action) => void runAction(row, action)}
-        />
-      ))}
+      {rows.length === 0 ? null : (
+        <div className={styles.rows}>
+          {rows.map((row) => (
+            <NoticeRow
+              key={row.key}
+              row={row}
+              machineName={row.machineName}
+              onOpen={(app) => onOpenApp(app, row.machine)}
+              onDismiss={() => void dismissNotice(coreOf(row.machine), row.id)}
+              onAction={(_one, action) => void runAction(row, action)}
+            />
+          ))}
+        </div>
+      )}
       {state.status === "ready" && state.hasMore ? (
         <div className={styles.more}>
           <Button

@@ -2,7 +2,7 @@
 // 만든 뒤·지우기 전에 돌릴 Project Command, 만들 때 setup을 돌릴지. 저장소의 `.worktreeinclude`는 읽어서 보이기만 하고 사람이 골라 더한다.
 import { t } from "@lophn/i18n";
 import { Skeleton, useDelayedLoading } from "@lophn/ui/feedback";
-import { Field, Input, Select, Switch } from "@lophn/ui/input";
+import { Select, Switch } from "@lophn/ui/input";
 import { Button, IconButton } from "@lophn/ui/primitives";
 import { useEffect, useMemo, useState } from "react";
 import type {
@@ -10,7 +10,13 @@ import type {
   WorktreeSettings,
 } from "../../../../protocol/projects/worktrees.ts";
 import { useMachineData } from "../../desktop/machines/scope.tsx";
-import { actionIcons, commonIcons } from "../../icons/mod.ts";
+import { NamedControl } from "../../desktop/settings/general/named-control.tsx";
+import rows from "../../desktop/settings/settings.module.css";
+import {
+  actionIcons,
+  commonIcons,
+  projectCommandActionIcons,
+} from "../../icons/mod.ts";
 import { useProjectCommandsState } from "../project-commands/use-project-commands.ts";
 import { createWorktreesSource } from "../worktrees/source.ts";
 import styles from "./worktree-settings.module.css";
@@ -98,144 +104,205 @@ export function WorktreeSettingsSection({ projectId }: { projectId: string }) {
   ];
   const commandValue = (id: string | null) => (id === null ? NONE : id);
 
-  return (
-    <div className={styles.root} data-worktree-settings="">
-      <div className={styles.block}>
-        <span className={styles.label}>
-          {t("worktree-open.label.copy-patterns")}
-        </span>
-        <p className={styles.note}>{t("worktree-open.note.copy-patterns")}</p>
-        {draft.copy_patterns.length === 0 ? (
-          <p className={styles.note}>
-            {t("worktree-open.empty.copy-patterns")}
-          </p>
-        ) : (
-          <ul className={styles.list}>
-            {draft.copy_patterns.map((one) => (
-              <li key={one} className={styles.item} data-copy-pattern={one}>
-                <code className={styles.code}>{one}</code>
-                <IconButton
-                  size="sm"
-                  icon={actionIcons.delete}
-                  label={t("worktree-open.button.remove-pattern", {
-                    pattern: one,
-                  })}
-                  onClick={() =>
-                    change({
-                      copy_patterns: draft.copy_patterns.filter(
-                        (item) => item !== one,
-                      ),
-                    })
-                  }
-                />
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className={styles.inline}>
-          <Input
+  const patternEntry = (
+    <ul
+      className={rows.tokenBox}
+      aria-label={t("worktree-open.label.copy-patterns")}
+    >
+      {draft.copy_patterns.map((one) => (
+        <li key={one} className={rows.token} data-copy-pattern={one}>
+          {one}
+          <IconButton
             size="sm"
-            value={pattern}
-            placeholder=".env*"
-            spellCheck={false}
-            aria-label={t("worktree-open.label.new-pattern")}
-            onChange={(event) => setPattern(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                addPattern(pattern);
-                setPattern("");
-              }
-            }}
+            icon={actionIcons.remove}
+            label={t("worktree-open.button.remove-pattern", {
+              pattern: one,
+            })}
+            onClick={() =>
+              change({
+                copy_patterns: draft.copy_patterns.filter(
+                  (item) => item !== one,
+                ),
+              })
+            }
           />
-          <Button
+        </li>
+      ))}
+      <li className={rows.tokenEntry}>
+        <input
+          className={rows.tokenInput}
+          value={pattern}
+          placeholder=".env*"
+          spellCheck={false}
+          aria-label={t("worktree-open.label.new-pattern")}
+          onChange={(event) => setPattern(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              addPattern(pattern);
+              setPattern("");
+            }
+          }}
+        />
+        {pattern.trim() === "" ? null : (
+          <IconButton
             size="sm"
             icon={commonIcons.add}
-            disabled={pattern.trim() === ""}
+            label={t("worktree-open.button.add-pattern")}
             onClick={() => {
               addPattern(pattern);
               setPattern("");
             }}
-          >
-            {t("worktree-open.button.add-pattern")}
-          </Button>
-          <Button size="sm" onClick={() => void detect()}>
-            {t("worktree-open.button.detect-include")}
-          </Button>
-        </div>
-        {detected === null ? null : detected.length === 0 ? (
-          <p className={styles.note}>
-            {t("worktree-open.empty.detect-include")}
-          </p>
-        ) : (
-          <ul className={styles.list} data-worktree-include="">
-            {detected.map((one) => (
-              <li key={`${one.folder}:${one.pattern}`} className={styles.item}>
-                <code className={styles.code}>{one.pattern}</code>
-                <span className={styles.note}>{one.source}</span>
-                <Button
-                  size="sm"
-                  disabled={draft.copy_patterns.includes(one.pattern)}
-                  onClick={() => addPattern(one.pattern)}
-                >
-                  {draft.copy_patterns.includes(one.pattern)
-                    ? t("worktree-open.button.pattern-added")
-                    : t("worktree-open.button.import-pattern")}
-                </Button>
-              </li>
-            ))}
-          </ul>
+          />
         )}
-      </div>
-      <div className={styles.twoCol}>
-        <Field label={t("worktree-open.label.setup-command")}>
-          <Select
-            size="sm"
-            value={commandValue(draft.setup_command)}
-            options={commandOptions}
-            onValueChange={(value) =>
-              change({ setup_command: value === NONE ? null : value })
-            }
-          />
-        </Field>
-        <Field label={t("worktree-open.label.teardown-command")}>
-          <Select
-            size="sm"
-            value={commandValue(draft.teardown_command)}
-            options={commandOptions}
-            onValueChange={(value) =>
-              change({ teardown_command: value === NONE ? null : value })
-            }
-          />
-        </Field>
-      </div>
-      <p className={styles.note}>{t("worktree-open.note.setup-teardown")}</p>
-      <Switch
-        label={t("worktree-open.label.run-setup")}
-        checked={draft.run_setup}
-        onCheckedChange={(checked) => change({ run_setup: checked })}
-      />
-      <div className={styles.inline}>
-        <Button
-          size="sm"
-          variant="primary"
-          disabled={!dirty || saving}
-          onClick={() => void save()}
+      </li>
+    </ul>
+  );
+
+  return (
+    <div className={styles.root} data-worktree-settings="">
+      <ul className={rows.lines}>
+        <li className={`${rows.line} ${styles.wide}`}>
+          <div className={rows.lineMain}>
+            <span className={rows.lineName}>
+              {t("worktree-open.label.copy-patterns")}
+            </span>
+            <span className={rows.lineHelp}>
+              {t("worktree-open.note.copy-patterns")}
+            </span>
+            {draft.copy_patterns.length === 0 ? (
+              <span className={rows.caption}>
+                {t("worktree-open.empty.copy-patterns")}
+              </span>
+            ) : null}
+          </div>
+          <div className={styles.control}>
+            {patternEntry}
+            <div className={rows.endSlot}>
+              <Button
+                size="sm"
+                variant="ghost"
+                icon={projectCommandActionIcons.detect}
+                onClick={() => void detect()}
+              >
+                {t("worktree-open.button.detect-include")}
+              </Button>
+            </div>
+            {detected === null ? null : detected.length === 0 ? (
+              <p className={styles.note}>
+                {t("worktree-open.empty.detect-include")}
+              </p>
+            ) : (
+              <ul className={styles.list} data-worktree-include="">
+                {detected.map((one) => (
+                  <li
+                    key={`${one.folder}:${one.pattern}`}
+                    className={styles.item}
+                  >
+                    <code className={styles.code}>{one.pattern}</code>
+                    <span className={styles.note}>{one.source}</span>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      icon={commonIcons.add}
+                      disabled={draft.copy_patterns.includes(one.pattern)}
+                      onClick={() => addPattern(one.pattern)}
+                    >
+                      {draft.copy_patterns.includes(one.pattern)
+                        ? t("worktree-open.button.pattern-added")
+                        : t("worktree-open.button.import-pattern")}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </li>
+        <NamedControl
+          name={t("worktree-open.label.setup-command")}
+          labelClass={rows.lineName}
         >
-          {saving
-            ? t("worktree-open.button.saving")
-            : t("worktree-open.button.save")}
-        </Button>
-        {saved && !dirty ? (
-          <span className={styles.note} role="status">
-            {t("worktree-open.notice.saved")}
+          {({ label, provide }) => (
+            <li className={`${rows.line} ${styles.wide}`}>
+              <div className={rows.lineMain}>
+                {label}
+                <span className={rows.lineHelp}>
+                  {t("worktree-open.note.setup-teardown")}
+                </span>
+              </div>
+              {provide(
+                <Select
+                  size="sm"
+                  value={commandValue(draft.setup_command)}
+                  options={commandOptions}
+                  onValueChange={(value) =>
+                    change({ setup_command: value === NONE ? null : value })
+                  }
+                />,
+              )}
+            </li>
+          )}
+        </NamedControl>
+        <NamedControl
+          name={t("worktree-open.label.teardown-command")}
+          labelClass={rows.lineName}
+        >
+          {({ label, provide }) => (
+            <li className={`${rows.line} ${styles.wide}`}>
+              <div className={rows.lineMain}>{label}</div>
+              {provide(
+                <Select
+                  size="sm"
+                  value={commandValue(draft.teardown_command)}
+                  options={commandOptions}
+                  onValueChange={(value) =>
+                    change({ teardown_command: value === NONE ? null : value })
+                  }
+                />,
+              )}
+            </li>
+          )}
+        </NamedControl>
+        <li className={rows.line} data-fit="">
+          <span className={rows.lineName}>
+            {t("worktree-open.label.run-setup")}
           </span>
-        ) : null}
-        {failed === null ? null : (
-          <span className={styles.error} role="alert">
-            {failed}
+          <span className={rows.switchOnly}>
+            <Switch
+              label={t("worktree-open.label.run-setup")}
+              checked={draft.run_setup}
+              onCheckedChange={(checked) => change({ run_setup: checked })}
+            />
           </span>
-        )}
-      </div>
+        </li>
+      </ul>
+      {/* 고친 것이 있을 때만 저장 단추가 선다. */}
+      {dirty || saved || failed !== null ? (
+        <div className={styles.actions}>
+          {failed === null ? null : (
+            <span className={styles.error} role="alert">
+              {failed}
+            </span>
+          )}
+          {saved && !dirty ? (
+            <span className={styles.note} role="status">
+              {t("worktree-open.notice.saved")}
+            </span>
+          ) : null}
+          {dirty ? (
+            <Button
+              size="sm"
+              variant="primary"
+              icon={actionIcons.save}
+              disabled={saving}
+              onClick={() => void save()}
+            >
+              {saving
+                ? t("worktree-open.button.saving")
+                : t("worktree-open.button.save")}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }

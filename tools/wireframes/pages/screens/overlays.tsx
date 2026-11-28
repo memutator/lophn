@@ -70,7 +70,7 @@ export const overlaysArea: Area = {
       id: "inbox-tab-machines",
       title: "Inbox tab · All machines",
       description:
-        "Inbox 탭의 Now가 모든 기계의 것을 종류별로 묶어 보인다(권한 요청에 Home server와 Laptop, 앱 업데이트 동의에 이 컴퓨터와 Home server, Jobs에 Home server). 기계 꼬리표, 꺼진 기계의 흐린 줄은 overlay와 같다. History 탭은 이 컴퓨터의 기록이다.",
+        "Inbox 탭의 Needs you가 모든 기계의 것을 종류별로 묶어 보인다(권한 요청에 Home server와 Laptop, 앱 업데이트 동의에 이 컴퓨터와 Home server, Jobs에 Home server). 기계 꼬리표, 꺼진 기계의 흐린 줄은 overlay와 같다. History 탭은 이 컴퓨터의 기록이다.",
       render: () => <InboxMachinesScene view="tab" />,
     },
     {
@@ -136,8 +136,19 @@ export const overlaysArea: Area = {
       id: "inbox-tab",
       title: "Inbox tab",
       description:
-        "Inbox 탭의 Now. overlay와 같은 카드(권한 요청, 질문, 앱 업데이트 동의, 놓친 차례)가 위에 종류별로 있고(답할 것) 그 아래 Notifications에 끝난 탭과 휘발 알림이 있다. 알림은 [x]로 지우면 끝이다. 탭 머리의 History 옆 숫자는 안 읽은 기록 수이고 sidebar 배지에도 더한다(기록을 놓치지 않게). 탭을 떠나면 방금 결정한 줄은 치운다.",
+        "Inbox 탭의 Needs you. 탭 셋(Needs you, Notifications, History)이 큰 주제를 가르고 이름 옆 수가 그 탭의 개수다(History는 안 읽은 기록 수이고 sidebar 배지에도 더한다). Needs you에는 overlay와 같은 카드(권한 요청, 질문, 앱 업데이트 동의, 놓친 차례)가 종류별 묶음으로 선다. 묶음 머리는 탭과 같은 바탕의 작은 이름과 수이고 줄들은 테두리 한 겹 안에 있다. 카드의 단추는 오른쪽 끝에 모이고 주 행동만 채운 단추다. 탭을 떠나면 방금 결정한 줄은 치운다.",
       render: () => <MockDesktop homeTabs={[INBOX_TAB]} />,
+    },
+    {
+      id: "inbox-notifications",
+      title: "Inbox tab · Notifications",
+      description:
+        "Inbox 탭의 Notifications. 끝난 탭과 휘발 알림이 한 묶음에 줄로 선다. 줄 어디를 눌러도 그 탭이나 앱이 열리고(따로 [Show] 단추가 없다) 오른쪽 끝 [x]로 지우면 끝이다. 답할 것이 없고 알림만 있으면 Inbox가 이 탭으로 열린다.",
+      render: () =>
+        driven(
+          [() => press('[role="tab"]', /^Notifications/)],
+          <MockDesktop homeTabs={[INBOX_TAB]} />,
+        ),
     },
     {
       id: "inbox-history",

@@ -54,7 +54,7 @@ export interface WorktreeUi {
   ): void;
   /** 그 체크아웃에서 새 터미널을 연다. */
   openTerminal(worktree: string | null): void;
-  /** 오른쪽 sidebar를 Source Control로 바꾸고 그 체크아웃을 고정한다. */
+  /** 오른쪽 sidebar를 Source Control로 바꾸고 그 체크아웃(worktree, 아니면 맨 위 폴더)을 보인다. 활성 탭의 체크아웃이 바뀌면 풀린다. */
   showInSourceControl(checkout: CheckoutRef): void;
   /** Explorer에서 그 경로를 드러낸다. */
   revealInExplorer(path: string): void;

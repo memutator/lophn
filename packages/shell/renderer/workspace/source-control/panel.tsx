@@ -1,15 +1,15 @@
-// 오른쪽 sidebar의 Source Control 패널(spec 5.1). 대상 고르기(활성 탭 따라가기 + 고정), 브랜치 바, 커밋 칸, 충돌 배너,
-// 바뀐 파일 묶음, Commits 섹션. 쓰기는 모두 core `source_control/*`(사람 자격)이 하고, 패널은 결과를 다시 읽는다.
+// 오른쪽 sidebar의 Source Control 패널(spec 5.1). 머리 줄 하나(브랜치 고르기, ↑↓, 동기화 단추, ⋯ menu), 커밋 칸, 충돌 안내,
+// 바뀐 파일 묶음, Commits 섹션. 보이는 체크아웃은 project의 맨 위 폴더이고, 활성 탭이 lophn worktree에 있거나
+// "Show in Source Control"이 worktree를 가리키면 그 worktree다. 쓰기는 모두 core `source_control/*`(사람 자격)이 하고, 패널은 결과를 다시 읽는다.
 import { t } from "@lophn/i18n";
+import { StatusMark } from "@lophn/ui/feedback";
 import { Menu, MenuIcon, type MenuItem, Tooltip } from "@lophn/ui/overlay";
 import { Button, Icon, IconButton } from "@lophn/ui/primitives";
 import { iconPixels, systemClipboard } from "@lophn/ui/shared";
-import { ChevronDown } from "lucide-react";
 import {
   type ReactNode,
   useEffect,
   useMemo,
-  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -20,7 +20,13 @@ import type {
 import type { CoreSource } from "../../desktop/connection/connection.ts";
 import type { EventClient } from "../../desktop/connection/events/client.ts";
 import { useMachineGrant } from "../../desktop/machines/context.tsx";
-import { shellIcons, sourceControlIcons } from "../../icons/mod.ts";
+import {
+  actionIcons,
+  commonIcons,
+  shellIcons,
+  sourceControlIcons,
+  workspaceIcons,
+} from "../../icons/mod.ts";
 import { PanelEmpty, PanelSection } from "../../shell/panel-rows.tsx";
 import {
   PanelActions,
@@ -39,10 +45,9 @@ import {
 } from "../worktrees/source.ts";
 import {
   branchLabelOf,
-  changedCountOf,
   type ProjectWorktrees,
 } from "../worktrees/use-worktrees.ts";
-import { BranchBar } from "./branch-bar.tsx";
+import { BranchPicker } from "./branch-picker.tsx";
 import { type FileAction, Changes } from "./changes.tsx";
 import { CommitBox } from "./commit-box.tsx";
 import { ErrorCard, hintOf } from "./error-card.tsx";
@@ -56,12 +61,7 @@ import styles from "./source-control.module.css";
 /** workspace-window가 SidebarCtx로 내리는 것. */
 export interface SourceControlPanelDeps {
   readonly store: SourceControlStore;
-  /** "Show in Source Control"이 고정하라고 알린 체크아웃. nonce마다 한 번 받는다. */
-  readonly focus: {
-    readonly checkout: CheckoutRef;
-    readonly nonce: number;
-  } | null;
-  /** 활성 탭의 체크아웃. 고정하지 않았으면 이것을 따라간다. */
+  /** 활성 탭의 체크아웃. worktree면 그 worktree를 보인다. */
   readonly active: CheckoutRef | null;
   readonly worktrees: ProjectWorktrees;
   readonly core: CoreSource;
@@ -103,12 +103,51 @@ const joinRel = (root: string, rel: string) =>
 const opLabel = (op: SourceControlOperation) =>
   t(`source-control.label.op-${op}`);
 
+type SyncOp = "fetch" | "pull" | "push" | "publish";
+
+const SYNC = {
+  fetch: {
+    icon: sourceControlIcons.fetch,
+    label: "source-control.button.fetch",
+  },
+  pull: { icon: sourceControlIcons.pull, label: "source-control.button.pull" },
+  push: { icon: sourceControlIcons.push, label: "source-control.button.push" },
+  publish: {
+    icon: sourceControlIcons.publish,
+    label: "source-control.button.publish",
+  },
+} as const;
+
 function errorText(failure: GitFailure): string {
   return failure.message.split(/\r?\n/)[0] ?? failure.message;
 }
 
 function newRequestId(): string {
   return `scm-${Date.now().toString(36)}-${crypto.randomUUID().slice(0, 8)}`;
+}
+
+/** 패널 안 안내 한 줄: 상태 표시와 글, 그 아래 오른쪽 끝의 단추. 바탕은 패널과 같다. */
+function Notice({
+  tone,
+  text,
+  role,
+  children,
+  ...data
+}: {
+  tone: "neutral" | "warning" | "critical";
+  text: string;
+  role: "status" | "alert";
+  children?: ReactNode;
+  "data-sc-conflict-banner"?: string;
+}) {
+  return (
+    <div className={styles.notice} role={role} {...data}>
+      <StatusMark tone={tone} label={text} />
+      {children === undefined ? null : (
+        <span className={styles.noticeActions}>{children}</span>
+      )}
+    </div>
+  );
 }
 
 export function SourceControlPanel({
@@ -129,44 +168,18 @@ export function SourceControlPanel({
   useSyncExternalStore(store.subscribe, store.version);
   const grant = useMachineGrant(deps.remote);
 
-  // 고정을 알려 오면 받는다.
-  const seenFocus = useRef<number | null>(null);
-  useEffect(() => {
-    if (deps.focus === null || seenFocus.current === deps.focus.nonce) return;
-    seenFocus.current = deps.focus.nonce;
-    store.setPinned(deps.focus.checkout);
-  }, [deps.focus?.nonce]);
-
-  // 고정한 worktree가 지워지면 그것이 난 폴더로 돌아간다. 지워진 뒤에는 목록에 없어 repo_root를 미리 기억해 둔다.
-  const rootsOf = useRef(new Map<string, string>());
-  for (const entry of worktrees.entries) {
-    rootsOf.current.set(entry.record.id, entry.record.repo_root);
-  }
-  const pinned = store.pinned();
-  useEffect(() => {
-    if (pinned?.kind !== "worktree" || !worktrees.loaded) return;
-    if (worktrees.byId(pinned.id) !== undefined) return;
-    const root = rootsOf.current.get(pinned.id);
-    const folder =
-      folders.find(
-        (one) =>
-          root !== undefined && (one === root || one.startsWith(`${root}/`)),
-      ) ?? folders[0];
-    store.setPinned(
-      folder === undefined ? null : { kind: "folder", path: folder },
-    );
-  }, [pinned, worktrees.loaded, worktrees.entries]);
-
-  const known = (checkout: CheckoutRef | null): CheckoutRef | null => {
-    if (checkout === null) return null;
-    if (checkout.kind === "worktree") {
-      return worktrees.byId(checkout.id) === undefined ? null : checkout;
-    }
-    return folders.includes(checkout.path) ? checkout : null;
-  };
+  // 보이는 체크아웃: 맨 위 폴더, 또는 활성 탭이나 "Show in Source Control"이 가리킨 worktree. 둘째 폴더부터는 보이지 않는다.
   const firstFolder: CheckoutRef | null =
     folders[0] === undefined ? null : { kind: "folder", path: folders[0] };
-  const checkout = known(pinned) ?? known(deps.active) ?? firstFolder;
+  const worktreeOf = (ref: CheckoutRef | null): CheckoutRef | null =>
+    ref?.kind === "worktree" && worktrees.byId(ref.id) !== undefined
+      ? ref
+      : null;
+  const held = store.held();
+  const activeWorktree = worktreeOf(deps.active);
+  // 가리킨 worktree가 지워졌거나 폴더를 가리켰으면 맨 위 폴더다.
+  const checkout =
+    (held === null ? activeWorktree : worktreeOf(held)) ?? firstFolder;
   const key = checkout === null ? "" : checkoutKey(checkout);
   const prefs = store.prefs(key);
   const entry =
@@ -185,6 +198,7 @@ export function SourceControlPanel({
   const [busy, setBusy] = useState<string | null>(null);
   const [opFailure, setOpFailure] = useState<GitFailure | null>(null);
   const [filter, setFilter] = useState("");
+  const [filterOpen, setFilterOpen] = useState(false);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [committing, setCommitting] = useState<number | null>(null);
   const [suggesting, setSuggesting] = useState<string | null>(null);
@@ -192,6 +206,7 @@ export function SourceControlPanel({
   useEffect(() => {
     setOpFailure(null);
     setFilter("");
+    setFilterOpen(false);
   }, [key]);
 
   const readOnly =
@@ -428,229 +443,299 @@ export function SourceControlPanel({
     }
   };
 
-  const checkouts = [
-    ...folders.map((path) => ({
-      path,
-      ref: { kind: "folder" as const, path },
-    })),
+  // 브랜치 팝오버가 건너갈 수 있는 다른 체크아웃: 맨 위 폴더와 lophn worktree.
+  const checkouts: { path: string; ref: CheckoutRef }[] = [
+    ...(firstFolder?.kind === "folder"
+      ? [{ path: firstFolder.path, ref: firstFolder }]
+      : []),
     ...worktrees.entries.map((one) => ({
       path: one.record.path,
       ref: { kind: "worktree" as const, id: one.record.id },
     })),
-  ];
+  ].filter((one) => !sameCheckout(one.ref, checkout));
 
-  // ---- 대상 고르기 ----
+  // ---- 머리 줄 ----
 
-  const pickItems: MenuItem[] = [
+  const publishing =
+    status !== null && status.upstream === null && !status.detached;
+  const syncBlocked = (op: SyncOp): string | null => {
+    if (status === null) return t("source-control.label.working");
+    if (readOnly) return t("source-control.notice.read-only");
+    if (!status.has_remote) return t("source-control.note.no-remote");
+    if (op === "fetch") return null;
+    if (status.unborn) return t("source-control.note.unborn");
+    if (status.detached) return t("source-control.note.detached");
+    return null;
+  };
+  // 머리 줄의 동기화 단추 하나는 지금 할 일을 따른다. 나머지는 ⋯ menu에 있다.
+  const syncOp: SyncOp =
+    status === null || syncBlocked("pull") !== null
+      ? "fetch"
+      : publishing
+        ? "publish"
+        : (status.behind ?? 0) > 0
+          ? "pull"
+          : (status.ahead ?? 0) > 0
+            ? "push"
+            : "fetch";
+  const syncItem = (op: SyncOp, separatorBefore = false): MenuItem => ({
+    id: op,
+    label: t(SYNC[op].label),
+    leading: <MenuIcon icon={SYNC[op].icon} />,
+    disabled: syncBlocked(op) !== null || busy !== null,
+    separatorBefore,
+  });
+  const fileCount = status?.files.length ?? 0;
+  const moreItems: MenuItem[] = [
+    syncItem("fetch"),
+    syncItem("pull"),
+    syncItem(publishing ? "publish" : "push"),
     {
-      id: "follow",
-      label: t("source-control.label.target-follow"),
-      leading:
-        pinned === null ? (
-          <MenuIcon icon={sourceControlIcons.resolved} />
-        ) : undefined,
+      id: "refresh",
+      label: t("source-control.button.refresh"),
+      leading: <MenuIcon icon={sourceControlIcons.refresh} />,
+      separatorBefore: true,
     },
-    ...folders.flatMap((folder, at): MenuItem[] => {
-      const children = worktrees.entries.filter(
-        (one) =>
-          one.record.repo_root === folder ||
-          folder.startsWith(`${one.record.repo_root}/`) ||
-          // 등록 폴더 어디에도 맞지 않는 worktree는 첫 폴더 아래에 둔다.
-          (at === 0 &&
-            !folders.some(
-              (other) =>
-                one.record.repo_root === other ||
-                other.startsWith(`${one.record.repo_root}/`),
-            )),
-      );
-      const folderRef: CheckoutRef = { kind: "folder", path: folder };
-      return [
-        {
-          id: `dir:${folder}`,
-          textValue: baseName(folder),
-          separatorBefore: at === 0,
-          leading: <MenuIcon icon={shellIcons.folder} />,
-          label: (
-            <span className={styles.pickRow} data-sc-target={folder}>
-              <span className={styles.pickName}>{baseName(folder)}</span>
-              {sameCheckout(checkout, folderRef) ? (
-                <Icon
-                  icon={sourceControlIcons.resolved}
-                  pixels={iconPixels("small")}
-                />
-              ) : null}
-            </span>
-          ),
-        },
-        ...children.map((one): MenuItem => {
-          const count = changedCountOf(one.status);
-          const ref: CheckoutRef = { kind: "worktree", id: one.record.id };
-          return {
-            id: `wkt:${one.record.id}`,
-            textValue: branchLabelOf(one),
-            leading: <MenuIcon icon={sourceControlIcons.branch} />,
-            disabled: one.record.status !== "ready",
-            label: (
-              <span
-                className={styles.pickRow}
-                data-sc-target={one.record.id}
-                data-indent=""
-              >
-                <span className={styles.pickName}>{branchLabelOf(one)}</span>
-                {count > 0 ? (
-                  <span className={styles.countBadge}>{count}</span>
-                ) : null}
-                {sameCheckout(checkout, ref) ? (
-                  <Icon
-                    icon={sourceControlIcons.resolved}
-                    pixels={iconPixels("small")}
-                  />
-                ) : null}
-              </span>
-            ),
-          };
-        }),
-      ];
-    }),
+    {
+      id: "view",
+      label:
+        prefs.view === "flat"
+          ? t("source-control.button.view-tree")
+          : t("source-control.button.view-list"),
+      leading: (
+        <MenuIcon
+          icon={
+            prefs.view === "flat"
+              ? sourceControlIcons.tree
+              : sourceControlIcons.list
+          }
+        />
+      ),
+    },
+    {
+      id: "stage-all",
+      label: t("source-control.button.stage-all"),
+      leading: <MenuIcon icon={sourceControlIcons.stage} />,
+      separatorBefore: true,
+      disabled: readOnly || allChanges.length === 0,
+    },
+    {
+      id: "unstage-all",
+      label: t("source-control.button.unstage-all"),
+      leading: <MenuIcon icon={sourceControlIcons.unstage} />,
+      disabled: readOnly || stagedCount === 0,
+    },
+    {
+      id: "discard-all",
+      label: t("source-control.button.discard-all"),
+      leading: <MenuIcon icon={sourceControlIcons.discard} />,
+      disabled: readOnly || allChanges.length === 0,
+    },
+    {
+      id: "collapse-all",
+      label: t("source-control.button.collapse-all"),
+      leading: <MenuIcon icon={workspaceIcons.collapseAll} />,
+      separatorBefore: true,
+    },
   ];
+  const runMore = (id: string) => {
+    if (target === null) return;
+    if (id === "fetch" || id === "pull" || id === "push" || id === "publish")
+      void sync(id);
+    else if (id === "refresh") live.reload();
+    else if (id === "view")
+      setPrefs({ view: prefs.view === "flat" ? "tree" : "flat" });
+    else if (id === "stage-all")
+      void run("stage", () => source.stage(target, { all: true }));
+    else if (id === "unstage-all")
+      void run("unstage", () => source.unstage(target, { all: true }));
+    else if (id === "discard-all") setDialog({ kind: "discard", files: "all" });
+    else if (id === "collapse-all") {
+      setPrefs({
+        folded: new Set<SectionKey>([
+          "conflicts",
+          "staged",
+          "changes",
+          "commits",
+        ]),
+      });
+    }
+  };
 
-  const titleName =
-    checkout === null
-      ? t("source-control.label.sidebar-tab")
-      : entry !== undefined
-        ? branchLabelOf(entry)
-        : baseName(checkout.kind === "folder" ? checkout.path : "");
+  const closeFilter = () => {
+    setFilter("");
+    setFilterOpen(false);
+  };
+  // worktree를 보이는 동안 머리 줄의 꼬리표. 닫으면 맨 위 폴더로 돌아간다.
+  const worktreeChip =
+    checkout?.kind !== "worktree" || entry === undefined ? null : (
+      <span className={styles.worktreeChip} data-sc-worktree={entry.record.id}>
+        <Tooltip content={entry.record.path}>
+          <span className={styles.worktreeName}>
+            <Icon
+              icon={sourceControlIcons.worktree}
+              pixels={iconPixels("small")}
+            />
+            <span className={styles.worktreeLabel}>
+              {entry.record.label === branchLabelOf(entry)
+                ? t("source-control.label.worktree")
+                : entry.record.label}
+            </span>
+          </span>
+        </Tooltip>
+        <Tooltip
+          content={t("source-control.button.back-to-folder", {
+            name: baseName(folders[0] ?? ""),
+          })}
+        >
+          <button
+            type="button"
+            className={styles.worktreeClose}
+            aria-label={t("source-control.button.back-to-folder", {
+              name: baseName(folders[0] ?? ""),
+            })}
+            data-sc-worktree-close=""
+            // 활성 탭이 worktree에 있으면 폴더를 가리켜 두어야 돌아가고, 아니면 가리킨 것만 푼다.
+            onClick={() =>
+              store.hold(activeWorktree === null ? null : firstFolder)
+            }
+          >
+            <Icon icon={shellIcons.close} pixels={iconPixels("small")} />
+          </button>
+        </Tooltip>
+      </span>
+    );
 
   const head = (
     <>
       <PanelTitle>
-        <Menu
-          trigger={
-            <button
-              type="button"
-              className={styles.pickHead}
-              aria-label={t("source-control.label.target-picker")}
-              data-sc-picker=""
-            >
-              <Icon icon={ChevronDown} pixels={iconPixels("small")} />
-              <span className={styles.pickTitle}>{titleName}</span>
-              {pinned === null ? null : (
-                <span className={styles.pinnedMark}>
-                  {t("source-control.label.target-pinned")}
+        <span className={styles.headRow}>
+          {filterOpen ? (
+            <input
+              className={styles.headFilter}
+              value={filter}
+              // 찾기 단추를 눌러 연 칸이라 바로 글을 받는다.
+              autoFocus
+              placeholder={t("source-control.label.filter")}
+              aria-label={t("source-control.label.filter")}
+              data-sc-filter=""
+              onChange={(event) => setFilter(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  event.preventDefault();
+                  closeFilter();
+                }
+              }}
+            />
+          ) : (
+            <>
+              {status === null || target === null ? (
+                <span className={styles.headTitle}>
+                  {t("source-control.label.sidebar-tab")}
                 </span>
+              ) : (
+                <BranchPicker
+                  status={status}
+                  source={source}
+                  target={target}
+                  readOnly={readOnly}
+                  checkouts={checkouts}
+                  onJump={(ref) => store.hold(ref)}
+                  onSwitch={(branch) =>
+                    void run("switch", () =>
+                      source.switchBranch(target, branch),
+                    )
+                  }
+                  onCreate={(name) =>
+                    setDialog({
+                      kind: "branch-new",
+                      name: name ?? "",
+                      from: null,
+                      error: null,
+                    })
+                  }
+                  onRename={(branch) =>
+                    setDialog({ kind: "branch-rename", branch, error: null })
+                  }
+                  onDelete={(branch) =>
+                    setDialog({ kind: "branch-delete", branch, error: null })
+                  }
+                />
               )}
-            </button>
-          }
-          items={pickItems}
-          onSelect={(id) => {
-            if (id === "follow") store.setPinned(null);
-            else if (id.startsWith("dir:"))
-              store.setPinned({ kind: "folder", path: id.slice(4) });
-            else if (id.startsWith("wkt:"))
-              store.setPinned({ kind: "worktree", id: id.slice(4) });
-          }}
-        />
+              {worktreeChip}
+            </>
+          )}
+        </span>
       </PanelTitle>
       <PanelActions>
         <div
           role="toolbar"
           aria-label={t("source-control.label.actions")}
-          style={{ display: "flex" }}
+          className={styles.headActions}
         >
-          <Tooltip content={t("source-control.button.refresh")}>
-            <IconButton
-              size="sm"
-              icon={sourceControlIcons.refresh}
-              label={t("source-control.button.refresh")}
-              data-sc-head="refresh"
-              onClick={() => live.reload()}
-            />
-          </Tooltip>
-          <Tooltip
-            content={
-              prefs.view === "flat"
-                ? t("source-control.button.view-tree")
-                : t("source-control.button.view-list")
-            }
-          >
-            <IconButton
-              size="sm"
-              icon={
-                prefs.view === "flat"
-                  ? sourceControlIcons.tree
-                  : sourceControlIcons.list
-              }
-              label={
-                prefs.view === "flat"
-                  ? t("source-control.button.view-tree")
-                  : t("source-control.button.view-list")
-              }
-              data-sc-head="view"
-              onClick={() =>
-                setPrefs({ view: prefs.view === "flat" ? "tree" : "flat" })
-              }
-            />
-          </Tooltip>
-          <Menu
-            trigger={
+          {filterOpen ? (
+            <Tooltip content={t("source-control.button.filter-close")}>
               <IconButton
                 size="sm"
-                icon={shellIcons.more}
-                label={t("source-control.label.actions")}
-                data-sc-head="more"
+                icon={shellIcons.close}
+                label={t("source-control.button.filter-close")}
+                data-sc-head="filter-close"
+                onClick={closeFilter}
               />
-            }
-            items={[
-              {
-                id: "fetch",
-                label: t("source-control.button.fetch"),
-                disabled: readOnly || status?.has_remote !== true,
-              },
-              {
-                id: "stage-all",
-                label: t("source-control.button.stage-all"),
-                separatorBefore: true,
-                disabled: readOnly || allChanges.length === 0,
-              },
-              {
-                id: "unstage-all",
-                label: t("source-control.button.unstage-all"),
-                disabled: readOnly || stagedCount === 0,
-              },
-              {
-                id: "discard-all",
-                label: t("source-control.button.discard-all"),
-                disabled: readOnly || allChanges.length === 0,
-              },
-              {
-                id: "collapse-all",
-                label: t("source-control.button.collapse-all"),
-                separatorBefore: true,
-              },
-            ]}
-            onSelect={(id) => {
-              if (target === null) return;
-              if (id === "fetch") void sync("fetch");
-              else if (id === "stage-all")
-                void run("stage", () => source.stage(target, { all: true }));
-              else if (id === "unstage-all")
-                void run("unstage", () =>
-                  source.unstage(target, { all: true }),
-                );
-              else if (id === "discard-all")
-                setDialog({ kind: "discard", files: "all" });
-              else if (id === "collapse-all") {
-                setPrefs({
-                  folded: new Set<SectionKey>([
-                    "conflicts",
-                    "staged",
-                    "changes",
-                    "commits",
-                  ]),
-                });
-              }
-            }}
-          />
+            </Tooltip>
+          ) : (
+            <>
+              {fileCount === 0 ? null : (
+                <Tooltip content={t("source-control.label.filter")}>
+                  <IconButton
+                    size="sm"
+                    icon={commonIcons.search}
+                    label={t("source-control.label.filter")}
+                    data-sc-head="filter"
+                    onClick={() => setFilterOpen(true)}
+                  />
+                </Tooltip>
+              )}
+              {status === null ? (
+                <Tooltip content={t("source-control.button.refresh")}>
+                  <IconButton
+                    size="sm"
+                    icon={sourceControlIcons.refresh}
+                    label={t("source-control.button.refresh")}
+                    data-sc-head="refresh"
+                    onClick={() => live.reload()}
+                  />
+                </Tooltip>
+              ) : (
+                <>
+                  <Tooltip
+                    content={syncBlocked(syncOp) ?? t(SYNC[syncOp].label)}
+                  >
+                    <IconButton
+                      size="sm"
+                      icon={SYNC[syncOp].icon}
+                      label={t(SYNC[syncOp].label)}
+                      disabled={syncBlocked(syncOp) !== null || busy !== null}
+                      data-sc-sync={syncOp}
+                      onClick={() => void sync(syncOp)}
+                    />
+                  </Tooltip>
+                  <Menu
+                    trigger={
+                      <IconButton
+                        size="sm"
+                        icon={shellIcons.more}
+                        label={t("source-control.label.actions")}
+                        data-sc-head="more"
+                      />
+                    }
+                    items={moreItems}
+                    onSelect={runMore}
+                  />
+                </>
+              )}
+            </>
+          )}
         </div>
       </PanelActions>
     </>
@@ -672,18 +757,25 @@ export function SourceControlPanel({
   }
   if (entry !== undefined && entry.status.presence !== "present") {
     return frame(
-      <div className={styles.banner} data-tone="warning" role="alert">
-        <span>
-          {entry.status.presence === "unmounted"
+      <Notice
+        tone="warning"
+        role="alert"
+        text={
+          entry.status.presence === "unmounted"
             ? t("source-control.notice.unmounted")
-            : t("source-control.notice.missing")}
-        </span>
+            : t("source-control.notice.missing")
+        }
+      >
         {entry.status.presence === "missing" && ui !== null && !readOnly ? (
-          <Button size="sm" onClick={() => ui.openRemove(entry.record.id)}>
+          <Button
+            size="sm"
+            icon={actionIcons.delete}
+            onClick={() => ui.openRemove(entry.record.id)}
+          >
             {t("source-control.button.remove-record")}
           </Button>
         ) : null}
-      </div>,
+      </Notice>,
     );
   }
   if (status === null) {
@@ -696,9 +788,15 @@ export function SourceControlPanel({
       live.failure === null ? null : (
         <>
           <ErrorCard failure={live.failure} />
-          <Button size="sm" onClick={() => live.reload()}>
-            {t("source-control.button.retry")}
-          </Button>
+          <div className={styles.retry}>
+            <Button
+              size="sm"
+              icon={actionIcons.retry}
+              onClick={() => live.reload()}
+            >
+              {t("source-control.button.retry")}
+            </Button>
+          </div>
         </>
       ),
     );
@@ -706,44 +804,48 @@ export function SourceControlPanel({
 
   const files = status.files;
   const filtering = filter.trim() !== "";
+  // 묶음 머리의 일괄 단추. 머리에 마우스를 올리거나 focus가 들어올 때만 보인다.
+  const bulk = (
+    name: "stage-all" | "unstage-all" | "discard-all",
+    icon: (typeof sourceControlIcons)[keyof typeof sourceControlIcons],
+    onClick: () => void,
+  ) => (
+    <Tooltip key={name} content={t(`source-control.button.${name}`)}>
+      <IconButton
+        size="sm"
+        icon={icon}
+        label={t(`source-control.button.${name}`)}
+        data-sc-bulk={name}
+        onClick={onClick}
+      />
+    </Tooltip>
+  );
   const sectionActions = (section: Section) => {
-    if (readOnly || filtering) return undefined;
-    if (section === "staged") {
-      return (
-        <IconButton
-          size="sm"
-          icon={sourceControlIcons.unstage}
-          label={t("source-control.button.unstage-all")}
-          data-sc-bulk="unstage-all"
-          onClick={() =>
-            void run("unstage", () => source.unstage(target, { all: true }))
-          }
-        />
-      );
-    }
-    if (section === "changes") {
-      return (
-        <span style={{ display: "flex" }}>
-          <IconButton
-            size="sm"
-            icon={sourceControlIcons.discard}
-            label={t("source-control.button.discard-all")}
-            data-sc-bulk="discard-all"
-            onClick={() => setDialog({ kind: "discard", files: "all" })}
-          />
-          <IconButton
-            size="sm"
-            icon={sourceControlIcons.stage}
-            label={t("source-control.button.stage-all")}
-            data-sc-bulk="stage-all"
-            onClick={() =>
-              void run("stage", () => source.stage(target, { all: true }))
-            }
-          />
-        </span>
-      );
-    }
-    return undefined;
+    if (readOnly || filtering || section === "conflicts") return undefined;
+    return (
+      <span className={styles.bulk}>
+        {section === "staged"
+          ? bulk(
+              "unstage-all",
+              sourceControlIcons.unstage,
+              () =>
+                void run("unstage", () =>
+                  source.unstage(target, { all: true }),
+                ),
+            )
+          : [
+              bulk("discard-all", sourceControlIcons.discard, () =>
+                setDialog({ kind: "discard", files: "all" }),
+              ),
+              bulk(
+                "stage-all",
+                sourceControlIcons.stage,
+                () =>
+                  void run("stage", () => source.stage(target, { all: true })),
+              ),
+            ]}
+      </span>
+    );
   };
   const changeSection = (
     section: Section,
@@ -757,19 +859,16 @@ export function SourceControlPanel({
         title={title}
         count={list.length}
         folded={prefs.folded.has(section)}
-        onToggle={
-          section === "conflicts" ? undefined : () => toggleSection(section)
-        }
+        onToggle={() => toggleSection(section)}
         actions={sectionActions(section)}
         data-section={`sc-${section}`}
       >
-        {prefs.folded.has(section) &&
-        section !== "conflicts" ? null : list.length === 0 ? (
-          <PanelEmpty>
+        {prefs.folded.has(section) ? null : list.length === 0 ? (
+          <p className={styles.sectionEmpty}>
             {filtering
               ? t("source-control.empty.no-match")
               : t("source-control.empty.clean")}
-          </PanelEmpty>
+          </p>
         ) : (
           <Changes
             section={section}
@@ -793,84 +892,48 @@ export function SourceControlPanel({
   return frame(
     <>
       {readOnly && deps.remote ? (
-        <div className={styles.banner} data-tone="info" role="status">
-          {t("source-control.notice.read-only")}
-        </div>
+        <Notice
+          tone="neutral"
+          role="status"
+          text={t("source-control.notice.read-only")}
+        />
       ) : null}
       {operation !== null || conflicts > 0 ? (
-        <div
-          className={styles.banner}
-          data-tone="danger"
+        <Notice
+          tone="critical"
           role="alert"
           data-sc-conflict-banner=""
+          text={t("source-control.notice.conflict-banner", {
+            operation:
+              operation === null ? opLabel("merge") : opLabel(operation),
+            count: conflicts,
+          })}
         >
-          <span>
-            {t("source-control.notice.conflict-banner", {
-              operation:
-                operation === null ? opLabel("merge") : opLabel(operation),
-              count: conflicts,
-            })}
-          </span>
-          <span className={styles.bannerActions}>
-            {completing ? (
-              <Button
-                size="sm"
-                variant="primary"
-                disabled={blocked !== null}
-                onClick={() => void commit(false)}
-              >
-                {t("source-control.button.complete", {
-                  operation: opLabel(operation),
-                })}
-              </Button>
-            ) : null}
-            {operation !== null && !readOnly ? (
-              <Button
-                size="sm"
-                disabled={busy !== null}
-                data-sc-abort=""
-                onClick={() => void run("abort", () => source.abort(target))}
-              >
-                {t("source-control.button.abort", {
-                  operation: opLabel(operation),
-                })}
-              </Button>
-            ) : null}
-            {conflicts > 0 && ui !== null && operation !== null ? (
-              <Button size="sm" data-sc-ask-agent="" onClick={askAgent}>
-                {t("source-control.button.ask-agent")}
-              </Button>
-            ) : null}
-          </span>
-        </div>
+          {operation !== null && !readOnly ? (
+            <Button
+              size="sm"
+              icon={actionIcons.stop}
+              disabled={busy !== null}
+              data-sc-abort=""
+              onClick={() => void run("abort", () => source.abort(target))}
+            >
+              {t("source-control.button.abort", {
+                operation: opLabel(operation),
+              })}
+            </Button>
+          ) : null}
+          {conflicts > 0 && ui !== null && operation !== null ? (
+            <Button
+              size="sm"
+              icon={actionIcons.send}
+              data-sc-ask-agent=""
+              onClick={askAgent}
+            >
+              {t("source-control.button.ask-agent")}
+            </Button>
+          ) : null}
+        </Notice>
       ) : null}
-      <BranchBar
-        status={status}
-        source={source}
-        target={target}
-        readOnly={readOnly}
-        busy={busy !== null}
-        checkouts={checkouts.filter((one) => !sameCheckout(one.ref, checkout))}
-        onJump={(ref) => store.setPinned(ref)}
-        onSwitch={(branch) =>
-          void run("switch", () => source.switchBranch(target, branch))
-        }
-        onCreate={(name) =>
-          setDialog({
-            kind: "branch-new",
-            name: name ?? "",
-            from: null,
-            error: null,
-          })
-        }
-        onRename={(branch) =>
-          setDialog({ kind: "branch-rename", branch, error: null })
-        }
-        onDelete={(branch) =>
-          setDialog({ kind: "branch-delete", branch, error: null })
-        }
-        onSync={(op) => void sync(op)}
-      />
       {readOnly ? null : (
         <CommitBox
           draft={prefs.draft}
@@ -907,32 +970,20 @@ export function SourceControlPanel({
         <ErrorCard failure={opFailure} onDismiss={() => setOpFailure(null)} />
       )}
       {status.truncated ? (
-        <div className={styles.banner} data-tone="warning" role="status">
-          <span>
-            {t("source-control.notice.truncated", { count: files.length })}
-          </span>
-          <Button size="sm" onClick={() => live.reload()}>
+        <Notice
+          tone="warning"
+          role="status"
+          text={t("source-control.notice.truncated", { count: files.length })}
+        >
+          <Button
+            size="sm"
+            icon={actionIcons.retry}
+            onClick={() => live.reload()}
+          >
             {t("source-control.button.retry")}
           </Button>
-        </div>
+        </Notice>
       ) : null}
-      {files.length === 0 ? null : (
-        <input
-          className={styles.filterInput}
-          value={filter}
-          placeholder={t("source-control.label.filter")}
-          aria-label={t("source-control.label.filter")}
-          data-sc-filter=""
-          onChange={(event) => setFilter(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              event.preventDefault();
-              setFilter("");
-              event.currentTarget.blur();
-            }
-          }}
-        />
-      )}
       {changeSection(
         "conflicts",
         t("source-control.heading.conflicts"),
@@ -955,7 +1006,9 @@ export function SourceControlPanel({
         data-section="sc-commits"
       >
         {prefs.folded.has("commits") ? null : status.unborn ? (
-          <PanelEmpty>{t("source-control.empty.no-commits")}</PanelEmpty>
+          <p className={styles.sectionEmpty}>
+            {t("source-control.empty.no-commits")}
+          </p>
         ) : (
           <History
             source={source}

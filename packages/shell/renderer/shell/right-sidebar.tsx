@@ -1,8 +1,9 @@
-// 오른쪽 sidebar의 panel 틀. 머리 줄(panel 이름, 오른쪽에 그 panel의 단추)과 scroll하는 본문이다.
+// 오른쪽 sidebar의 panel 틀. 머리 줄(panel 이름, 오른쪽에 그 panel의 단추)과 scroll하는 본문이다(막대가 줄 폭을 밀지 않는 OverlayScroll).
 // 단추는 panel 본문이 `PanelActions`로 머리 줄에 올려 보낸다: 단추가 쓰는 state는 본문이 갖고 있기 때문이다.
 import { createContext, type ReactNode, useContext, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { OverlayScroll } from "../parts/overlay-scroll/overlay-scroll.tsx";
 import styles from "./right-sidebar.module.css";
 
 const ActionsSlot = createContext<HTMLElement | null>(null);
@@ -32,9 +33,9 @@ export function RightSidebar({ title, panel, children }: RightSidebarProps) {
             </h2>
             <span ref={setSlot} className={styles.actions} />
           </div>
-          <div className={styles.body} data-sidebar-tab={panel}>
+          <OverlayScroll className={styles.body} data-sidebar-tab={panel}>
             {children}
-          </div>
+          </OverlayScroll>
         </div>
       </TitleSlot.Provider>
     </ActionsSlot.Provider>

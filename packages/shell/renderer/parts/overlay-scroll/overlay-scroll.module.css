@@ -1,0 +1,46 @@
+/* 폭을 차지하지 않는 scroll 칸. 남는 높이를 채우고, thumb은 칸 오른쪽 바로 바깥(sidebar 여백)에 뜬다. */
+.frame {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: var(--space-0);
+  min-height: var(--space-0);
+}
+
+.scroller {
+  flex: 1;
+  min-height: var(--space-0);
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.scroller::-webkit-scrollbar {
+  width: var(--space-0);
+  height: var(--space-0);
+}
+
+.thumb {
+  position: absolute;
+  top: var(--space-0);
+  right: calc(var(--space-2) * -1);
+  /* sidebar 여백에는 폭 끌기 손잡이가 덮여 있어 그 위로 올려야 잡힌다. */
+  z-index: var(--z-shell);
+  width: var(--space-2);
+  border-radius: var(--radius-full);
+  background: var(--color-border-strong);
+  opacity: 0;
+  transition: opacity var(--motion-duration-medium) var(--motion-ease);
+  touch-action: none;
+}
+
+.frame:hover > .thumb,
+.thumb[data-scrolling],
+.thumb:active {
+  opacity: 1;
+}
+
+.thumb:hover,
+.thumb:active {
+  background: var(--color-text-muted);
+}

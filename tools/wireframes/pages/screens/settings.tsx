@@ -9,7 +9,7 @@ import {
   QUEUE_WATCHER_ID,
   SAMPLE_BROWSER_PROFILES,
 } from "../../../../packages/shell/renderer/workspace/agents/fake-data.ts";
-import { click, find } from "../../mock/drive.ts";
+import { click, find, press } from "../../mock/drive.ts";
 import { SettingsFrame } from "./settings-frame.tsx";
 import { SettingsMachineScene } from "./shell/settings-machine-scene.tsx";
 import {
@@ -312,7 +312,7 @@ export const settingsArea: Area = {
       id: "settings-browser-profiles",
       title: "Settings · Browser · profiles",
       description:
-        "Profiles 구역이다. 맨 위는 지울 수 없는 기본 profile이고 아래에 사람이 만든 profile(Work, Shopping)이 색 점과 이름, 그 profile을 쓰는 agent 이름과 함께 선다. 줄 오른쪽 끝 고정 열에 [Rename], [Color], [Clear data], [Delete]가 있고 아래 [Add profile]로 이름과 색을 골라 더한다.",
+        "Profiles 구역이다. 맨 위는 지울 수 없는 기본 profile이고 아래에 사람이 만든 profile(Work, Shopping)이 색 점과 이름, 그 profile을 쓰는 agent 이름과 함께 선다. 줄 오른쪽 끝의 … menu에 Rename, Change color, Clear data, Delete가 있고 아래 [Add profile]로 이름과 색을 골라 더한다.",
       render: () => (
         <SettingsFrame
           pane="browser"
@@ -325,7 +325,7 @@ export const settingsArea: Area = {
       id: "settings-browser-profile-delete",
       title: "Settings · Browser · delete a profile",
       description:
-        "Work의 [Delete]를 눌러 확인 dialog가 열렸다. 그 profile의 저장 login 수와 cookie·site data가 함께 지워진다는 것, 그 profile을 쓰던 agent는 기본 profile로 떨어진다는 것, 다른 컴퓨터와 나누는 중이고 명단에 다른 컴퓨터가 있으면 거기서도 지워진다는 것을 말한다. 확인하면 partition data를 지운 뒤 core가 login과 profile을 지우고, 중간에 실패하면 profile이 남는다.",
+        "Work 줄 menu의 Delete를 눌러 확인 dialog가 열렸다. 그 profile의 저장 login 수와 cookie·site data가 함께 지워진다는 것, 그 profile을 쓰던 agent는 기본 profile로 떨어진다는 것, 다른 컴퓨터와 나누는 중이고 명단에 다른 컴퓨터가 있으면 거기서도 지워진다는 것을 말한다. 확인하면 partition data를 지운 뒤 core가 login과 profile을 지우고, 중간에 실패하면 profile이 남는다.",
       render: () => (
         <SettingsFrame
           pane="browser"
@@ -333,6 +333,7 @@ export const settingsArea: Area = {
           machines={{}}
           steps={[
             scrollToSection("[data-profiles]"),
+            () => press("[data-profile-menu]"),
             () => click("[data-profile-delete]"),
           ]}
         />
@@ -495,7 +496,7 @@ export const settingsArea: Area = {
       id: "settings-keyboard-changed",
       title: "Settings · Keyboard · changed",
       description:
-        '탭 닫기를 다른 키로 바꾸고 sidebar 키를 뺀 상태다. 바꾼 줄에는 [Reset to default]가, 아래에는 [Reset all shortcuts]가 있다. Open a file 줄이 새 키를 받는 중이고 이미 쓰는 키(Ctrl+Tab)를 눌러 "Ctrl+Tab is used by Next tab. [Replace] [Cancel]"이 떴다.',
+        '탭 닫기를 다른 키로 바꾸고 sidebar 키를 뺀 상태다. 바꾼 줄에는 키 칸 왼쪽에 Reset to default 아이콘 단추가, 아래에는 [Reset all shortcuts]가 있다. Open a file 줄이 새 키를 받는 중이고 이미 쓰는 키(Ctrl+Tab)를 눌러 "Ctrl+Tab is used by Next tab. [Replace] [Cancel]"이 떴다.',
       render: () => <SettingsKeyboardChanged />,
     },
     {
@@ -530,7 +531,7 @@ export const settingsArea: Area = {
       id: "settings-browser-devices",
       title: "Settings · Browser · devices",
       description:
-        "Devices 구역이다. preview 탭이 흉내 낼 기기(이름, 크기, DPR, OS)가 줄마다 서고 [Edit]·[Remove]가 있다. 아래 [Add device]로 더한다.",
+        "Devices 구역이다. preview 탭이 흉내 낼 기기(이름, 크기, DPR, OS)가 줄마다 서고 오른쪽 끝에 고치기·지우기 아이콘 단추가 있다. 아래 [Add device]로 더한다.",
       render: () => <SettingsBrowserDevices />,
     },
     {
@@ -544,7 +545,7 @@ export const settingsArea: Area = {
       id: "settings-browser-logins",
       title: "Settings · Browser · logins",
       description:
-        "Logins 구역이다. login은 browser profile마다 묶여(기본이 먼저) 묶음 이름 아래 줄마다 서고 password·TOTP가 있는지만 보인다. 값은 [Set password]·[Set TOTP]가 여는 보호 입력 창으로만 넣는다. 묶음마다 [Add login]이 있고 login은 다른 profile로 옮기지 못한다.",
+        "Logins 구역이다. login은 browser profile마다 묶여(기본이 먼저) 묶음 이름 아래 줄마다 서고 password·TOTP가 있는지만 보인다. 값은 줄 menu의 Set password·Set TOTP가 여는 보호 입력 창으로만 넣는다. 묶음마다 [Add login]이 있고 login은 다른 profile로 옮기지 못한다.",
       render: () => (
         <SettingsFrame
           pane="browser"
@@ -571,7 +572,7 @@ export const settingsArea: Area = {
       id: "settings-browser-bookmarks",
       title: "Settings · Browser · bookmarks",
       description:
-        "bookmark 목록이다. 줄마다 favicon, title, URL, [Edit], [Remove]이고 favicon이 없으면 Globe다. 둘째 줄은 [Edit]을 눌러 title·URL 입력으로 바뀌었다.",
+        "bookmark 목록이다. 줄마다 favicon, title, URL과 오른쪽 끝의 고치기·지우기 아이콘 단추이고 favicon이 없으면 Globe다. 둘째 줄은 고치기를 눌러 title·URL 입력으로 바뀌었다.",
       render: () => <SettingsBrowserBookmarks />,
     },
     {

@@ -13,8 +13,9 @@ import {
   Switch,
   Textarea,
 } from "@lophn/ui/input";
-import { Tooltip } from "@lophn/ui/overlay";
+import { Menu, MenuIcon, Tooltip } from "@lophn/ui/overlay";
 import { Button, Icon, IconButton } from "@lophn/ui/primitives";
+import { iconPixels } from "@lophn/ui/shared";
 import { useMemo, useState } from "react";
 import { projectApi } from "../../../../protocol/projects/project-api.ts";
 import {
@@ -27,10 +28,12 @@ import {
 } from "../../../../protocol/projects/project-commands.ts";
 import { useCoreRead } from "../../desktop/connection/core-read.ts";
 import { useMachineData } from "../../desktop/machines/scope.tsx";
+import settings from "../../desktop/settings/settings.module.css";
 import {
   actionIcons,
   projectCommandActionIcons,
   projectCommandIcon,
+  shellIcons,
 } from "../../icons/mod.ts";
 import type { SidebarAgent } from "../sidebar/sidebar-agent.ts";
 import styles from "./commands-settings.module.css";
@@ -431,16 +434,18 @@ function CommandForm({
         </div>
       ) : null}
 
-      <div className={styles.toolbar}>
+      <div className={styles.formActions}>
+        <Button size="sm" variant="ghost" disabled={busy} onClick={onCancel}>
+          {t("project-settings.button.cancel")}
+        </Button>
         <Button
           size="sm"
+          variant="primary"
+          icon={actionIcons.save}
           disabled={!canSave || busy}
           onClick={() => onSave(draft)}
         >
           {t("project-settings.button.save-command")}
-        </Button>
-        <Button size="sm" variant="ghost" disabled={busy} onClick={onCancel}>
-          {t("project-settings.button.cancel")}
         </Button>
       </div>
     </div>
@@ -487,10 +492,10 @@ export function ProjectCommandsSettings({
     return showLoading ? <Skeleton lines={4} /> : null;
   }
 
-  const { commands, settings } = state;
-  const projectAgentsMode = settings.agents === "all" ? "all" : "selected";
-  const selectedProjectAgents = Array.isArray(settings.agents)
-    ? settings.agents
+  const { commands, settings: settings_ } = state;
+  const projectAgentsMode = settings_.agents === "all" ? "all" : "selected";
+  const selectedProjectAgents = Array.isArray(settings_.agents)
+    ? settings_.agents
     : [];
 
   const updateProjectSettings = async (next: ProjectCommandSettings) => {
@@ -565,198 +570,124 @@ export function ProjectCommandsSettings({
     else state.reload();
   };
 
+  const remove = async (cmd: ProjectCommand) => {
+    setBusy(true);
+    setActionError(null);
+    const res = await source.remove(projectId, cmd.id);
+    setBusy(false);
+    if (!res.ok) setActionError(res.error.message);
+    else {
+      if (editingId === cmd.id) setEditingId(null);
+      state.reload();
+    }
+  };
+
   return (
     <div className={styles.root} data-project-commands-settings="">
       {/* Project agent defaults */}
-      <div className={styles.card} data-command-agent-settings="">
-        <h3 className={styles.cardTitle}>
-          {t("project-settings.label.agent-policy")}
-        </h3>
-        <SegmentedControl
-          size="sm"
-          label={t("project-settings.label.agent-policy")}
-          options={[
-            { value: "all", label: t("project-settings.label.agents-all") },
-            {
-              value: "selected",
-              label: t("project-settings.label.agents-selected"),
-            },
-          ]}
-          value={projectAgentsMode}
-          onValueChange={(value) =>
-            void updateProjectSettings({
-              ...settings,
-              agents:
-                value === "all"
-                  ? "all"
-                  : selectedProjectAgents.length > 0
-                    ? selectedProjectAgents
-                    : [],
-            })
-          }
-        />
-        {projectAgentsMode === "selected" && agents.length > 0 ? (
-          <div className={styles.agentChecks}>
-            {agents.map((agent) => {
-              const checked = selectedProjectAgents.includes(agent.assignment);
-              return (
-                <Checkbox
-                  key={agent.assignment}
-                  size="sm"
-                  label={agent.name}
-                  checked={checked}
-                  onCheckedChange={(next) =>
-                    void updateProjectSettings({
-                      ...settings,
-                      agents: next
-                        ? [...selectedProjectAgents, agent.assignment]
-                        : selectedProjectAgents.filter(
-                            (id) => id !== agent.assignment,
-                          ),
-                    })
-                  }
-                />
-              );
-            })}
-          </div>
-        ) : null}
-        <Switch
-          size="sm"
-          label={t("project-settings.label.agent-ask-before-run")}
-          checked={settings.ask_before_run}
-          onCheckedChange={(checked) =>
-            void updateProjectSettings({
-              ...settings,
-              ask_before_run: checked,
-            })
-          }
-        />
-        <Switch
-          size="sm"
-          label={t("project-settings.label.agent-approve-writes")}
-          checked={settings.approve_agent_writes}
-          onCheckedChange={(checked) =>
-            void updateProjectSettings({
-              ...settings,
-              approve_agent_writes: checked,
-            })
-          }
-        />
-      </div>
-
-      {state.error !== null || actionError !== null ? (
-        <p className={styles.error}>
-          {actionError ??
-            state.error ??
-            t("project-settings.error.commands-failed")}
-        </p>
-      ) : null}
-
-      {/* Detect candidate picker */}
-      {detectCandidates !== null ? (
-        <div className={styles.card} data-command-detect-results="">
-          <h3 className={styles.cardTitle}>
-            {t("project-settings.button.detect-commands")}
-          </h3>
-          {detectNotes.map((note, idx) => (
-            <p key={idx} className={styles.note}>
-              {note}
-            </p>
-          ))}
-          {detectCandidates.length === 0 ? (
-            <p className={styles.note}>
-              {t("project-settings.label.detect-empty")}
-            </p>
-          ) : (
-            <div className={styles.detectList}>
-              {detectCandidates.map((candidate, index) => (
-                <div
-                  key={`${candidate.source}:${candidate.name}:${index}`}
-                  className={styles.detectItem}
-                >
-                  <div className={styles.detectTop}>
+      <ul className={settings.lines} data-command-agent-settings="">
+        <li className={settings.line} data-fit="">
+          <div className={settings.lineMain}>
+            <span className={settings.lineName}>
+              {t("project-settings.label.agent-policy")}
+            </span>
+            {projectAgentsMode === "selected" && agents.length > 0 ? (
+              <div className={styles.agentChecks}>
+                {agents.map((agent) => {
+                  const checked = selectedProjectAgents.includes(
+                    agent.assignment,
+                  );
+                  return (
                     <Checkbox
+                      key={agent.assignment}
                       size="sm"
-                      label={candidate.name}
-                      checked={pickedIndices.has(index)}
-                      onCheckedChange={(checked) =>
-                        setPickedIndices((prev) => {
-                          const next = new Set(prev);
-                          if (checked) next.add(index);
-                          else next.delete(index);
-                          return next;
+                      label={agent.name}
+                      checked={checked}
+                      onCheckedChange={(next) =>
+                        void updateProjectSettings({
+                          ...settings_,
+                          agents: next
+                            ? [...selectedProjectAgents, agent.assignment]
+                            : selectedProjectAgents.filter(
+                                (id) => id !== agent.assignment,
+                              ),
                         })
                       }
                     />
-                    <span className={styles.badge}>{candidate.kind}</span>
-                    {candidate.already_registered ? (
-                      <span className={styles.badge}>
-                        {t("project-settings.label.detect-already-added")}
-                      </span>
-                    ) : null}
-                    <span className={styles.detectMeta}>
-                      {candidate.source}
-                    </span>
-                  </div>
-                  <pre className={styles.codeBlock}>{candidate.command}</pre>
-                </div>
-              ))}
-            </div>
-          )}
-          <div className={styles.toolbar}>
-            {detectCandidates.length > 0 ? (
-              <Button
-                size="sm"
-                disabled={busy || pickedIndices.size === 0}
-                onClick={() => void importDetected()}
-              >
-                {t("project-settings.button.import-selected")}
-              </Button>
+                  );
+                })}
+              </div>
             ) : null}
+          </div>
+          <SegmentedControl
+            size="sm"
+            label={t("project-settings.label.agent-policy")}
+            options={[
+              { value: "all", label: t("project-settings.label.agents-all") },
+              {
+                value: "selected",
+                label: t("project-settings.label.agents-selected"),
+              },
+            ]}
+            value={projectAgentsMode}
+            onValueChange={(value) =>
+              void updateProjectSettings({
+                ...settings_,
+                agents:
+                  value === "all"
+                    ? "all"
+                    : selectedProjectAgents.length > 0
+                      ? selectedProjectAgents
+                      : [],
+              })
+            }
+          />
+        </li>
+        <li className={settings.line} data-fit="">
+          <span className={settings.lineName}>
+            {t("project-settings.label.agent-ask-before-run")}
+          </span>
+          <span className={settings.switchOnly}>
+            <Switch
+              label={t("project-settings.label.agent-ask-before-run")}
+              checked={settings_.ask_before_run}
+              onCheckedChange={(checked) =>
+                void updateProjectSettings({
+                  ...settings_,
+                  ask_before_run: checked,
+                })
+              }
+            />
+          </span>
+        </li>
+        <li className={settings.line} data-fit="">
+          <span className={settings.lineName}>
+            {t("project-settings.label.agent-approve-writes")}
+          </span>
+          <span className={settings.switchOnly}>
+            <Switch
+              label={t("project-settings.label.agent-approve-writes")}
+              checked={settings_.approve_agent_writes}
+              onCheckedChange={(checked) =>
+                void updateProjectSettings({
+                  ...settings_,
+                  approve_agent_writes: checked,
+                })
+              }
+            />
+          </span>
+        </li>
+      </ul>
+
+      <div className={styles.list}>
+        <div className={styles.head}>
+          <h2 className={settings.groupTitle}>
+            {t("project-settings.heading.commands")}
+          </h2>
+          <div className={styles.toolbar}>
             <Button
               size="sm"
               variant="ghost"
-              onClick={() => setDetectCandidates(null)}
-            >
-              {t("project-settings.button.cancel")}
-            </Button>
-          </div>
-        </div>
-      ) : null}
-
-      {/* Empty state vs list */}
-      {commands.length === 0 && !adding ? (
-        <div className={styles.emptyBox} data-command-empty="">
-          <p className={styles.note}>
-            {t("project-settings.notice.commands-empty")}
-          </p>
-          <div className={styles.toolbar}>
-            <Button
-              size="sm"
-              icon={projectCommandActionIcons.detect}
-              disabled={detecting || busy}
-              onClick={() => void runDetect()}
-            >
-              {t("project-settings.button.detect-commands")}
-            </Button>
-            <Button
-              size="sm"
-              icon={actionIcons.add}
-              disabled={busy}
-              onClick={() => {
-                setEditingId(null);
-                setAdding(true);
-              }}
-            >
-              {t("project-settings.button.add-command")}
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <>
-          <div className={styles.toolbar}>
-            <Button
-              size="sm"
               icon={projectCommandActionIcons.detect}
               disabled={detecting || busy}
               onClick={() => void runDetect()}
@@ -775,7 +706,98 @@ export function ProjectCommandsSettings({
               {t("project-settings.button.add-command")}
             </Button>
           </div>
-          <ul className={styles.rows} data-command-rows="">
+        </div>
+
+        {state.error !== null || actionError !== null ? (
+          <p className={styles.error} role="alert">
+            {actionError ??
+              state.error ??
+              t("project-settings.error.commands-failed")}
+          </p>
+        ) : null}
+
+        {/* Detect candidate picker */}
+        {detectCandidates !== null ? (
+          <div className={styles.card} data-command-detect-results="">
+            <h3 className={styles.cardTitle}>
+              {t("project-settings.button.detect-commands")}
+            </h3>
+            {detectNotes.map((note, idx) => (
+              <p key={idx} className={styles.note}>
+                {note}
+              </p>
+            ))}
+            {detectCandidates.length === 0 ? (
+              <p className={styles.note}>
+                {t("project-settings.label.detect-empty")}
+              </p>
+            ) : (
+              <div className={styles.detectList}>
+                {detectCandidates.map((candidate, index) => (
+                  <div
+                    key={`${candidate.source}:${candidate.name}:${index}`}
+                    className={styles.detectItem}
+                  >
+                    <div className={styles.detectTop}>
+                      <Checkbox
+                        size="sm"
+                        label={candidate.name}
+                        checked={pickedIndices.has(index)}
+                        onCheckedChange={(checked) =>
+                          setPickedIndices((prev) => {
+                            const next = new Set(prev);
+                            if (checked) next.add(index);
+                            else next.delete(index);
+                            return next;
+                          })
+                        }
+                      />
+                      <span className={styles.badge}>{candidate.kind}</span>
+                      {candidate.already_registered ? (
+                        <span className={styles.badge}>
+                          {t("project-settings.label.detect-already-added")}
+                        </span>
+                      ) : null}
+                      <span className={styles.detectMeta}>
+                        {candidate.source}
+                      </span>
+                    </div>
+                    <pre className={styles.codeBlock}>{candidate.command}</pre>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className={styles.formActions}>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => setDetectCandidates(null)}
+              >
+                {t("project-settings.button.cancel")}
+              </Button>
+              {detectCandidates.length > 0 ? (
+                <Button
+                  size="sm"
+                  variant="primary"
+                  icon={actionIcons.add}
+                  disabled={busy || pickedIndices.size === 0}
+                  onClick={() => void importDetected()}
+                >
+                  {t("project-settings.button.import-selected")}
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+
+        {commands.length === 0 ? (
+          adding ? null : (
+            <p className={styles.empty} data-command-empty="">
+              {t("project-settings.notice.commands-empty")}
+            </p>
+          )
+        ) : (
+          <ul className={settings.lines} data-command-rows="">
             {commands.map((cmd, index) => (
               <li
                 key={cmd.id}
@@ -783,7 +805,7 @@ export function ProjectCommandsSettings({
                 data-command-row={cmd.id}
               >
                 <div className={styles.itemHead}>
-                  <Icon icon={projectCommandIcon} pixels={16} />
+                  <Icon icon={projectCommandIcon} pixels={iconPixels("base")} />
                   <div className={styles.itemInfo}>
                     <div className={styles.itemTitleLine}>
                       <span className={styles.itemName}>{cmd.name}</span>
@@ -791,24 +813,6 @@ export function ProjectCommandsSettings({
                     </div>
                     <span className={styles.codePreview}>{cmd.command}</span>
                   </div>
-                  <Tooltip content={t("project-settings.button.move-up")}>
-                    <IconButton
-                      icon={actionIcons.moveUp}
-                      label={t("project-settings.button.move-up")}
-                      size="sm"
-                      disabled={busy || index === 0}
-                      onClick={() => void move(index, -1)}
-                    />
-                  </Tooltip>
-                  <Tooltip content={t("project-settings.button.move-down")}>
-                    <IconButton
-                      icon={actionIcons.moveDown}
-                      label={t("project-settings.button.move-down")}
-                      size="sm"
-                      disabled={busy || index === commands.length - 1}
-                      onClick={() => void move(index, 1)}
-                    />
-                  </Tooltip>
                   <Tooltip content={t("project-settings.button.edit-command")}>
                     <IconButton
                       icon={actionIcons.edit}
@@ -821,27 +825,44 @@ export function ProjectCommandsSettings({
                       }}
                     />
                   </Tooltip>
-                  <Tooltip
-                    content={t("project-settings.button.remove-command")}
-                  >
-                    <IconButton
-                      icon={actionIcons.remove}
-                      label={t("project-settings.button.remove-command")}
-                      size="sm"
-                      disabled={busy}
-                      onClick={async () => {
-                        setBusy(true);
-                        setActionError(null);
-                        const res = await source.remove(projectId, cmd.id);
-                        setBusy(false);
-                        if (!res.ok) setActionError(res.error.message);
-                        else {
-                          if (editingId === cmd.id) setEditingId(null);
-                          state.reload();
-                        }
-                      }}
-                    />
-                  </Tooltip>
+                  <Menu
+                    trigger={
+                      <IconButton
+                        icon={shellIcons.more}
+                        label={t("project-settings.label.command-more", {
+                          name: cmd.name,
+                        })}
+                        size="sm"
+                        disabled={busy}
+                        data-command-menu=""
+                      />
+                    }
+                    items={[
+                      {
+                        id: "up",
+                        label: t("project-settings.button.move-up"),
+                        leading: <MenuIcon icon={actionIcons.moveUp} />,
+                        disabled: index === 0,
+                      },
+                      {
+                        id: "down",
+                        label: t("project-settings.button.move-down"),
+                        leading: <MenuIcon icon={actionIcons.moveDown} />,
+                        disabled: index === commands.length - 1,
+                      },
+                      {
+                        id: "remove",
+                        label: t("project-settings.button.remove-command"),
+                        leading: <MenuIcon icon={actionIcons.delete} />,
+                        separatorBefore: true,
+                      },
+                    ]}
+                    onSelect={(id) => {
+                      if (id === "up") void move(index, -1);
+                      else if (id === "down") void move(index, 1);
+                      else void remove(cmd);
+                    }}
+                  />
                 </div>
                 {editingId === cmd.id ? (
                   <CommandForm
@@ -903,29 +924,32 @@ export function ProjectCommandsSettings({
               </li>
             ))}
           </ul>
-        </>
-      )}
+        )}
 
-      {adding ? (
-        <CommandForm
-          initial={draftFromCommand(undefined, folders[0]?.ref)}
-          folders={folders}
-          agents={agents}
-          busy={busy}
-          onCancel={() => setAdding(false)}
-          onSave={async (draft) => {
-            setBusy(true);
-            setActionError(null);
-            const res = await source.add(projectId, buildInputFromDraft(draft));
-            setBusy(false);
-            if (!res.ok) setActionError(res.error.message);
-            else {
-              setAdding(false);
-              state.reload();
-            }
-          }}
-        />
-      ) : null}
+        {adding ? (
+          <CommandForm
+            initial={draftFromCommand(undefined, folders[0]?.ref)}
+            folders={folders}
+            agents={agents}
+            busy={busy}
+            onCancel={() => setAdding(false)}
+            onSave={async (draft) => {
+              setBusy(true);
+              setActionError(null);
+              const res = await source.add(
+                projectId,
+                buildInputFromDraft(draft),
+              );
+              setBusy(false);
+              if (!res.ok) setActionError(res.error.message);
+              else {
+                setAdding(false);
+                state.reload();
+              }
+            }}
+          />
+        ) : null}
+      </div>
     </div>
   );
 }

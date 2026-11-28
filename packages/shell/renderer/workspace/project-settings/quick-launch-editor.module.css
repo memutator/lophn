@@ -6,20 +6,27 @@
   line-height: var(--type-small-line);
 }
 
+/* Settings의 묶음(settings.module.css `.lines`)과 같은 테두리 안에 줄이 선다. */
 .rows {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
   margin: var(--space-0);
-  padding: var(--space-0);
+  padding: var(--space-0) var(--space-5);
   list-style: none;
+  border: var(--border-width) solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
 }
 
 .row {
   display: flex;
   gap: var(--space-2);
   align-items: center;
-  min-height: var(--control-md-height);
+  min-height: var(--control-lg-height);
+  padding: var(--space-2) var(--space-0);
+}
+
+.row + .row {
+  border-top: var(--border-width) solid var(--color-border-subtle);
 }
 
 .rowName {

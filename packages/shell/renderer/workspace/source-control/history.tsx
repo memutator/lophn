@@ -6,7 +6,6 @@ import { FileIcon } from "@lophn/ui/primitives";
 import { systemClipboard } from "@lophn/ui/shared";
 import { type MouseEvent, useEffect, useState } from "react";
 import type { SourceControlCommit } from "../../../../protocol/projects/source-control.ts";
-import { PanelEmpty } from "../../shell/panel-rows.tsx";
 import { sourceControlIcons, workspaceIcons } from "../../icons/mod.ts";
 import type {
   GitFailure,
@@ -103,7 +102,11 @@ export function History(props: HistoryProps) {
     return <ErrorCard failure={failure} onDismiss={() => setFailure(null)} />;
   }
   if (loaded && commits.length === 0) {
-    return <PanelEmpty>{t("source-control.empty.no-commits")}</PanelEmpty>;
+    return (
+      <p className={styles.sectionEmpty}>
+        {t("source-control.empty.no-commits")}
+      </p>
+    );
   }
   const now = new Date();
   return (
@@ -139,33 +142,46 @@ export function History(props: HistoryProps) {
                     : t("source-control.label.not-pushed")
                 }
               >
-                <span
-                  className={styles.pushMark}
-                  data-pushed={pushed || undefined}
-                />
-              </Tooltip>
-              <Tooltip content={commit.subject}>
-                <span className={styles.commitSubject}>{commit.subject}</span>
-              </Tooltip>
-              {refs.slice(0, MAX_REFS).map((ref) => (
-                <span key={ref} className={styles.refBadge}>
-                  {ref}
+                <span className={styles.pushSlot}>
+                  <span
+                    className={styles.pushMark}
+                    data-pushed={pushed || undefined}
+                  />
                 </span>
-              ))}
-              {refs.length > MAX_REFS ? (
-                <Tooltip content={refs.slice(MAX_REFS).join(", ")}>
-                  <span className={styles.refBadge}>
-                    {t("source-control.label.more-refs", {
-                      count: refs.length - MAX_REFS,
-                    })}
-                  </span>
-                </Tooltip>
-              ) : null}
-              <span className={styles.commitMeta}>
-                {commit.short_sha} · {commit.author_name} ·{" "}
-                {commit.authored_at === ""
-                  ? ""
-                  : formatRelativeTime(new Date(commit.authored_at), now)}
+              </Tooltip>
+              <span className={styles.commitMain}>
+                <span className={styles.commitLine}>
+                  <Tooltip content={commit.subject}>
+                    <span className={styles.commitSubject}>
+                      {commit.subject}
+                    </span>
+                  </Tooltip>
+                  {refs.slice(0, MAX_REFS).map((ref) => (
+                    <span key={ref} className={styles.refBadge}>
+                      {ref}
+                    </span>
+                  ))}
+                  {refs.length > MAX_REFS ? (
+                    <Tooltip content={refs.slice(MAX_REFS).join(", ")}>
+                      <span className={styles.refBadge}>
+                        {t("source-control.label.more-refs", {
+                          count: refs.length - MAX_REFS,
+                        })}
+                      </span>
+                    </Tooltip>
+                  ) : null}
+                </span>
+                <span className={styles.commitMeta}>
+                  {[
+                    commit.short_sha,
+                    commit.author_name,
+                    commit.authored_at === ""
+                      ? ""
+                      : formatRelativeTime(new Date(commit.authored_at), now),
+                  ]
+                    .filter((part) => part !== "")
+                    .join(" · ")}
+                </span>
               </span>
             </div>
             {open === commit.sha &&

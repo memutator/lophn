@@ -1,13 +1,13 @@
 // 바뀐 파일 목록: Conflicts·Staged Changes·Changes 묶음, flat/tree 보기, 파일·디렉터리·묶음 단위 조작, 오른쪽 클릭 menu.
 // 한 번 누르면 git_diff preview 탭, 두 번 누르거나 Enter면 고정 탭이다. hunk 단위 조작은 없다(정한 것 13).
 import { t } from "@lophn/i18n";
-import { Menu, MenuIcon, type MenuItem } from "@lophn/ui/overlay";
+import { Menu, MenuIcon, type MenuItem, Tooltip } from "@lophn/ui/overlay";
 import { FileIcon, Icon, IconButton } from "@lophn/ui/primitives";
 import { iconPixels } from "@lophn/ui/shared";
-import { ChevronDown, ChevronRight } from "lucide-react";
 import { type MouseEvent, type ReactNode, useState } from "react";
 import type { SourceControlFile } from "../../../../protocol/projects/source-control.ts";
 import {
+  commonIcons,
   editorIcons,
   sourceControlIcons,
   workspaceIcons,
@@ -54,6 +54,9 @@ export interface ChangesProps {
     section: Section,
   ) => void;
 }
+
+// 묶음 머리의 이름이 서는 자리(접기 표시와 그 틈만큼 안쪽). 파일 줄이 여기에 맞춰 선다.
+const ROW_INDENT = "var(--space-3) + var(--icon-size-small) + var(--space-2)";
 
 const LETTER_TONE: Record<string, string> = {
   M: "modified",
@@ -164,10 +167,12 @@ export function Changes(props: ChangesProps) {
                   {
                     id: "keep-file",
                     label: t("source-control.button.keep-file"),
+                    leading: <MenuIcon icon={sourceControlIcons.stage} />,
                   },
                   {
                     id: "keep-deletion",
                     label: t("source-control.button.keep-deletion"),
+                    leading: <MenuIcon icon={workspaceIcons.trash} />,
                   },
                 ]
               : []),
@@ -201,6 +206,15 @@ export function Changes(props: ChangesProps) {
                 section === "conflicts"
                   ? t("source-control.button.open-in-editor")
                   : t("source-control.button.open-diff"),
+              leading: (
+                <MenuIcon
+                  icon={
+                    section === "conflicts"
+                      ? editorIcons.edit
+                      : sourceControlIcons.splitView
+                  }
+                />
+              ),
             },
             ...(section === "conflicts"
               ? []
@@ -208,6 +222,7 @@ export function Changes(props: ChangesProps) {
                   {
                     id: "open-file",
                     label: t("source-control.button.open-file"),
+                    leading: <MenuIcon icon={editorIcons.edit} />,
                   },
                 ]),
           ]
@@ -218,18 +233,20 @@ export function Changes(props: ChangesProps) {
       {
         id: "copy-path",
         label: t("source-control.button.copy-path"),
-        leading: <MenuIcon icon={workspaceIcons.copy} />,
+        leading: <MenuIcon icon={workspaceIcons.copyPath} />,
         separatorBefore: true,
       },
       {
         id: "copy-relative-path",
         label: t("source-control.button.copy-relative-path"),
+        leading: <MenuIcon icon={workspaceIcons.copyRelativePath} />,
       },
       ...(one
         ? [
             {
               id: "reveal-explorer",
               label: t("source-control.button.reveal-explorer"),
+              leading: <MenuIcon icon={workspaceIcons.revealInExplorer} />,
             },
             ...(props.canRevealOs
               ? [
@@ -260,7 +277,7 @@ export function Changes(props: ChangesProps) {
         aria-selected={false}
         className={styles.fileRow}
         style={{
-          paddingLeft: `calc(var(--space-2) + ${depth} * var(--tree-indent))`,
+          paddingLeft: `calc(${ROW_INDENT} + ${depth} * var(--tree-indent))`,
         }}
         data-sc-file={file.path}
         data-sc-section={section}
@@ -304,30 +321,31 @@ export function Changes(props: ChangesProps) {
         >
           {name}
         </span>
-        {props.view === "flat" && dir !== "" ? (
-          <span className={styles.fileDir}>{dir}</span>
-        ) : (
-          <span className={styles.fileDir} />
-        )}
-        <span className={styles.rowActions}>
-          {actions.map((action) => (
-            <IconButton
-              key={action}
-              size="sm"
-              icon={ACTION_ICON[action]}
-              label={t(ACTION_LABEL[action])}
-              data-sc-action={action}
-              onClick={(event) => {
-                event.stopPropagation();
-                onAction(action, [file], section);
-              }}
-            />
-          ))}
+        <span className={styles.fileDir}>
+          {props.view === "flat" ? dir : ""}
         </span>
         <StatBadge file={file} section={section} />
         <span className={styles.letter} data-tone={LETTER_TONE[letter]}>
           {letter}
         </span>
+        {actions.length === 0 ? null : (
+          <span className={styles.rowActions}>
+            {actions.map((action) => (
+              <Tooltip key={action} content={t(ACTION_LABEL[action])}>
+                <IconButton
+                  size="sm"
+                  icon={ACTION_ICON[action]}
+                  label={t(ACTION_LABEL[action])}
+                  data-sc-action={action}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onAction(action, [file], section);
+                  }}
+                />
+              </Tooltip>
+            ))}
+          </span>
+        )}
       </div>
     );
   };
@@ -351,7 +369,7 @@ export function Changes(props: ChangesProps) {
         aria-expanded={open}
         className={styles.fileRow}
         style={{
-          paddingLeft: `calc(var(--space-2) + ${depth} * var(--tree-indent))`,
+          paddingLeft: `calc(${ROW_INDENT} + ${depth} * var(--tree-indent))`,
         }}
         data-sc-dir={node.path}
         onClick={() => props.onToggleDir(key)}
@@ -365,26 +383,29 @@ export function Changes(props: ChangesProps) {
       >
         <span className={styles.fileIcon}>
           <Icon
-            icon={open ? ChevronDown : ChevronRight}
+            icon={open ? commonIcons.collapse : commonIcons.expand}
             pixels={iconPixels("small")}
           />
         </span>
         <span className={styles.fileName}>{node.name}</span>
         <span className={styles.fileDir} />
-        <span className={styles.rowActions}>
-          {writes.map((action) => (
-            <IconButton
-              key={action}
-              size="sm"
-              icon={ACTION_ICON[action]}
-              label={t(ACTION_LABEL[action])}
-              onClick={(event) => {
-                event.stopPropagation();
-                onAction(action, node.files, section);
-              }}
-            />
-          ))}
-        </span>
+        {writes.length === 0 ? null : (
+          <span className={styles.rowActions}>
+            {writes.map((action) => (
+              <Tooltip key={action} content={t(ACTION_LABEL[action])}>
+                <IconButton
+                  size="sm"
+                  icon={ACTION_ICON[action]}
+                  label={t(ACTION_LABEL[action])}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onAction(action, node.files, section);
+                  }}
+                />
+              </Tooltip>
+            ))}
+          </span>
+        )}
       </div>,
       ...(open
         ? node.children.flatMap((child) => nodeRows(child, depth + 1))

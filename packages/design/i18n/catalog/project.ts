@@ -132,6 +132,7 @@ export const project = {
   "project-settings.label.command-kind-action": "Action",
   "project-settings.label.command-kind-service": "Service",
   "project-settings.label.command-line": "Command",
+  "project-settings.label.command-more": "More actions for {name}",
   "project-settings.label.command-name": "Name",
   "project-settings.label.command-preview-url": "Preview URL",
   "project-settings.label.command-timeout": "Timeout (ms)",

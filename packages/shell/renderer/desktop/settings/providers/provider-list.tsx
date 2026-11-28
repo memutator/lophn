@@ -4,6 +4,7 @@ import { ErrorState, Loading, Skeleton } from "@lophn/ui/feedback";
 import { Dialog } from "@lophn/ui/overlay";
 import { t } from "@lophn/i18n";
 import { actionIcons } from "../../../icons/mod.ts";
+import { RowAction } from "../row-actions.tsx";
 
 import {
   type ManageModelsApi,
@@ -265,23 +266,19 @@ function ConnectedItem({
         </span>
         <span className={styles.headerActions}>
           {canAdd ? (
-            <Button
-              size="sm"
+            <RowAction
               icon={actionIcons.add}
+              label={t("settings.button.add-credential")}
               data-action="add-credential"
               onClick={onAddCredential}
-            >
-              {t("settings.button.add-credential")}
-            </Button>
+            />
           ) : null}
-          <Button
-            size="sm"
+          <RowAction
             icon={actionIcons.disconnect}
+            label={t("settings.button.disconnect")}
             data-action="disconnect"
             onClick={onDisconnect}
-          >
-            {t("settings.button.disconnect")}
-          </Button>
+          />
         </span>
       </div>
       <ul className={styles.credentials} data-credentials="">
@@ -320,6 +317,7 @@ function ConnectedItem({
                 {!cred.active ? (
                   <Button
                     size="sm"
+                    variant="ghost"
                     disabled={busyCredential !== null}
                     data-action="use-credential"
                     onClick={() => onUseCredential(cred.id)}
@@ -330,6 +328,7 @@ function ConnectedItem({
                 {canRemove ? (
                   <Button
                     size="sm"
+                    variant="ghost"
                     disabled={busyCredential !== null}
                     data-action="remove-credential"
                     onClick={() => onRemoveCredential(cred.id)}

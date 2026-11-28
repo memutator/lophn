@@ -150,7 +150,6 @@ function RevokeEnd({
     return (
       <Button
         size="sm"
-        variant="danger"
         icon={actionIcons.disconnect}
         data-revoke-button=""
         onClick={onRevoke}

@@ -56,6 +56,7 @@ import {
 } from "../workspace/worktrees/branch-tag.tsx";
 import { agentSections, Keyed } from "./agent-sections.tsx";
 import { type WorkspaceRef, workspaceKey } from "./desk-model.ts";
+import { OverlayScroll } from "../parts/overlay-scroll/overlay-scroll.tsx";
 import styles from "./left-sidebar.module.css";
 import {
   type SidebarCommand,
@@ -1241,7 +1242,7 @@ export function LeftSidebar({
         )}
       </div>
 
-      <div className={styles.workspaceList}>
+      <OverlayScroll className={styles.workspaceList}>
         {mine.map(renderWorkspace)}
         {machineGroups.map(({ machine, rows }) => {
           const open = machinesOpen.has(machine) || machine === current.machine;
@@ -1287,7 +1288,7 @@ export function LeftSidebar({
             </div>
           );
         })}
-      </div>
+      </OverlayScroll>
 
       {quick === undefined && onSettings === undefined ? null : (
         <div className={styles.foot}>

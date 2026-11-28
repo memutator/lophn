@@ -89,7 +89,7 @@ export function QuestionCard({
               <Button
                 key={option.label}
                 size="sm"
-                variant={option === only.options[0] ? "primary" : "secondary"}
+                variant={option === only.options[0] ? "primary" : "ghost"}
                 disabled={busy}
                 onClick={() => answer(only, option.label)}
               >

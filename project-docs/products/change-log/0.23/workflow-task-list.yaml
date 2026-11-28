@@ -1,5 +1,5 @@
 id: workflow-task-list
-version: 0.23.194
+version: 0.23.195
 platform_note: workflow-tasks
 title: workflow run을 task(일 한 번) 목록으로 바꾸고 Run 화면이 task를 그린다
 modules:

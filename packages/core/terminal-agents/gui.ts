@@ -132,6 +132,19 @@ const SESSION_CHANGING: ReadonlySet<string> = new Set([
   "session_reset",
 ]);
 
+// background로 뜬 subagent는 부모 turn이 끝난 뒤에도 돈다. 그동안 탭은 running이다(0.18의 hook child와 같은 규칙). shell task는 dev
+// server처럼 늘 돌 수 있어 치지 않는다.
+const subagentRunning = (state: AcpState) =>
+  state.items.some(
+    (item) =>
+      item.kind === "tool" &&
+      item.detail?.kind === "subagent" &&
+      item.detail.state === "running",
+  );
+const movesSubagent = (update: AcpUpdate) =>
+  (update.type === "tool_started" && update.item.detail?.kind === "subagent") ||
+  (update.type === "tool_detail_changed" && update.detail.kind === "subagent");
+
 export type TabGui = {
   /** 탭에서 친 `<harness> gui`(hook socket). 무시한 요청이면 null이다. */
   request(hook: RoutedHook): Promise<ToggleReply | null>;
@@ -395,7 +408,7 @@ export function createTabGui(deps: TabGuiDeps): TabGui {
           if (update.type === "turn_ended" && update.error !== null) {
             tab.failure = update.error.message;
           }
-          if (SESSION_CHANGING.has(update.type)) {
+          if (SESSION_CHANGING.has(update.type) || movesSubagent(update)) {
             deps.changed?.(handle.terminal);
           }
         },
@@ -530,7 +543,7 @@ export function createTabGui(deps: TabGuiDeps): TabGui {
           cli_session: cliSession,
           state: waiting
             ? "waiting"
-            : phase === "working"
+            : phase === "working" || subagentRunning(state)
               ? "running"
               : state.session === null && state.turn === null
                 ? "unknown"

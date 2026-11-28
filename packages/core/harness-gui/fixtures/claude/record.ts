@@ -18,7 +18,7 @@
 import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, writeFileSync } from "node:fs";
-import { mkdir, readFile, rm } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
@@ -436,6 +436,29 @@ function claudeP(rec: Recorder, cwd: string, args: string[]): Promise<void> {
   });
 }
 
+// session transcript의 `api-request` 줄마다 [시각, 보낸 effort]. 녹화 CLI의 transcript는 사람 `~/.claude/projects` 아래에 있다.
+async function requestEfforts(session: string) {
+  const projects = resolve(homedir(), ".claude", "projects");
+  for (const dir of await readdir(projects)) {
+    const text = await readFile(
+      resolve(projects, dir, `${session}.jsonl`),
+      "utf8",
+    ).catch(() => null);
+    if (text === null) continue;
+    return text
+      .split("\n")
+      .filter((line) => line.includes('"type":"api-request"'))
+      .map((line) => {
+        const one = JSON.parse(line) as {
+          timestamp: string;
+          params?: { output_config?: { effort?: string } };
+        };
+        return [one.timestamp, one.params?.output_config?.effort ?? null];
+      });
+  }
+  return null;
+}
+
 const SCENARIOS: Record<string, (ctx: Ctx) => Promise<void>> = {
   // (a) 새 session에 sessionId를 넘기고 첫 turn 전에 목록과 사용량을 읽는다.
   async init({ rec, open }) {
@@ -462,6 +485,88 @@ const SCENARIOS: Record<string, (ctx: Ctx) => Promise<void>> = {
       run.q.supportedModels(),
     );
     await run.close();
+  },
+
+  // 도는 turn 중에 고른 effort가 언제 걸리는지. GUI picker는 effort만 바꿔도 setModel을 먼저 부르니 turn 중 두 control 요청에 CLI가
+  // 언제 답하는지도 적는다. transcript의 `api-request` 줄이 요청마다 보낸 `output_config.effort`를 적는다. 같은 turn 동안 AI
+  // 제목(getSessionInfo의 customTitle)이 생기는지도 본다.
+  async effort_mid_turn({ rec, open }) {
+    const run = open({ effort: "high" });
+    run.send(
+      run.user(
+        "Run these as three separate Bash tool calls, one after another, never in parallel: `ping -c 8 127.0.0.1`, then `echo second`, then `echo third`. After the last one reply with the single word: ok",
+      ),
+    );
+    await run.until("Bash", () =>
+      run.messages.some(
+        (m) => m.type === "assistant" && hasText(m, '"name":"Bash"'),
+      ),
+    );
+    for (const [name, fn] of [
+      ["setModel", () => run.q.setModel("haiku")],
+      [
+        "applyFlagSettings",
+        () => run.q.applyFlagSettings({ effortLevel: "low" }),
+      ],
+    ] as const) {
+      const from = Date.now() - rec.start;
+      await run.call(name, {}, fn);
+      rec.write("lead_note", {
+        name,
+        askedAt: from,
+        answeredAt: Date.now() - rec.start,
+        turnEnded: run.results() > 0,
+      });
+    }
+    await sleep(4000);
+    const session = run.sessionId();
+    if (session !== undefined)
+      await run.call("getSessionInfo", { during: "turn" }, () =>
+        getSessionInfo(session),
+      );
+    await run.until("result", () => run.results() > 0);
+    await run.ask("Reply with the single word: ok");
+    if (session !== undefined)
+      rec.write("lead_note", { requests: await requestEfforts(session) });
+  },
+
+  // background Agent(CLI 2.1.330은 Opus에서 run_in_background 없이도 이렇게 띄운다)의 대화가 stream에 `parent_tool_use_id`로
+  // 오는지. 자식 줄기가 비면 GUI의 Agent 줄을 펼쳐도 아무것도 없다.
+  async agent_background({ open }) {
+    const run = open();
+    run.send(
+      run.user(
+        "Use the Agent tool with run_in_background set to true (general-purpose subagent) to run the Bash command `ping -c 10 127.0.0.1` and report its last line. After launching it, reply with the single word: launched",
+      ),
+    );
+    await run.until("task_notification", () =>
+      run.messages.some(
+        (m) =>
+          m.type === "system" &&
+          m.subtype === "task_notification" &&
+          m.task_type !== "local_bash",
+      ),
+    );
+    await run.settle(8000);
+  },
+
+  // fork subagent(부모 대화를 물려받는 Agent)의 대화가 stream에 오는지.
+  async agent_fork({ open }) {
+    const run = open();
+    run.send(
+      run.user(
+        'Use the Agent tool with subagent_type "fork" to run the Bash command `ping -c 6 127.0.0.1` and report its last line. After launching it, reply with the single word: launched',
+      ),
+    );
+    await run.until("agent task_notification", () =>
+      run.messages.some(
+        (m) =>
+          m.type === "system" &&
+          m.subtype === "task_notification" &&
+          m.task_type !== "local_bash",
+      ),
+    );
+    await run.settle(8000);
   },
 
   // (b) setModel, /effort(priority later), 거절되는 model.

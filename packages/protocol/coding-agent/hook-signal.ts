@@ -2,6 +2,7 @@
 // 읽지 않는다. 상태 계산은 core가 한다.
 import { HARNESS_ADAPTERS } from "./harness-adapter.ts";
 import type { HarnessId } from "./harness-id.ts";
+import { promptTitleLine } from "./prompt-title.ts";
 
 const HOOK_SIGNAL_TYPES = [
   "SessionStarted",
@@ -359,9 +360,7 @@ function commandHookSignal(
             ? payload.lastUserInput
             : undefined;
       const prompt = summaryOf(
-        rawPrompt !== undefined
-          ? rawPrompt.trimStart().split("\n")[0]
-          : undefined,
+        rawPrompt !== undefined ? promptTitleLine(rawPrompt) : undefined,
       );
       return prompt === null ? { type } : { type, prompt };
     }

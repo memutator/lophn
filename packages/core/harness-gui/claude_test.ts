@@ -133,6 +133,7 @@ async function setup(
   // 옛 session의 transcript를 바꾸는 SDK 호출. open_session은 이것을 부르면 안 된다.
   const calls: string[] = [];
   const backgrounded: string[] = [];
+  const flagSettings: Record<string, unknown>[] = [];
   let interrupts = 0;
   const never = () => new Promise<never>(() => {});
   const spawn = (
@@ -180,6 +181,11 @@ async function setup(
           return options.hang ? never() : Promise.resolve();
         },
         setPermissionMode: () => (options.hang ? never() : Promise.resolve()),
+        setModel: () => Promise.resolve(),
+        applyFlagSettings: (settings: Record<string, unknown>) => {
+          flagSettings.push(settings);
+          return Promise.resolve();
+        },
         close() {
           fake.closed = true;
           if (options.autoExit !== false) processes.at(-1)?.exit();
@@ -280,6 +286,7 @@ async function setup(
     processes,
     calls,
     backgrounded,
+    flagSettings,
     clock,
     get interrupts() {
       return interrupts;
@@ -1297,6 +1304,34 @@ test("고르지 않은 effort는 init이나 설정 file의 값을 보이고, 고
   assert.equal(t.state.session?.model?.options.effort, undefined);
 });
 
+// effort를 `/effort` user 메시지(priority later)로 줄에 세우면 앞에 줄 선 메시지의 turn이 옛 effort로 돌았다. CLI는 effort를
+// turn마다 정하니 control로 걸면 다음 turn부터 걸린다(녹화 model_mid_turn).
+test("도는 turn 중에 고른 effort는 입력 줄에 서지 않고 control로 걸리며 화면에 바로 보인다", async () => {
+  const model = {
+    value: "default",
+    displayName: "Default",
+    description: "",
+    resolvedModel: "claude-opus-5",
+    supportsEffort: true,
+    supportedEffortLevels: ["low", "high", "xhigh"],
+  };
+  const t = await setup({ models: [model], contextModel: "claude-opus-5" });
+  await t.feed({ type: "system", subtype: "init", effort: "high" });
+  await t.input(t.send("1", "long task"));
+  assert.equal(t.state.turn?.phase, "working");
+  await t.input({
+    type: "set_model",
+    model: "default",
+    options: { effort: "low" },
+  });
+  const typed = (t.queries[0]?.sent ?? []).filter((one) =>
+    JSON.stringify(one.message.content).includes("/effort"),
+  );
+  assert.deepEqual(typed, []);
+  assert.deepEqual(t.flagSettings, [{ effortLevel: "low" }]);
+  assert.equal(t.state.session?.model?.options.effort, "low");
+});
+
 // 두 번 고친 것: SDK 값 그대로 event마다 떴고, 한도가 넉넉해도(서버의 낮은 문턱) 떴다.
 test("사용 한도 warning은 TUI처럼 70%부터, 창마다 단계가 바뀔 때 한 번만 뜬다", async () => {
   const t = await setup({});
@@ -1782,6 +1817,37 @@ test("첫 turn 직후 AI 제목이 아직 없으면 긴 firstPrompt를 60자로 
     mock.timers.tick(10_000);
     await flush();
     assert.equal(infoCalls, afterResolved);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+// CLI는 AI 제목을 첫 prompt 뒤 몇 초 안에 transcript에만 쓰고 stream으로 알리지 않는다(`session_title_changed`는 bridge의 사람
+// rename뿐, CLI 2.1.330; 녹화 effort_mid_turn에서 turn 중 getSessionInfo가 이미 customTitle을 준다). workflow step처럼 첫 turn이
+// 몇 시간인 session은 turn이 끝날 때까지 AI 제목을 못 읽었다.
+test("첫 turn이 끝나기 전에도 CLI가 쓴 AI 제목을 읽어 제목을 바꾼다", async () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  try {
+    const prompt =
+      '<lophn-step instance="wfi_x" step="implement">\nYou implement a lophn feature yourself.\n</lophn-step>';
+    let info: { customTitle?: string; firstPrompt?: string; summary: string } =
+      { firstPrompt: prompt, summary: prompt };
+    const t = await setup({ sessionInfo: () => info });
+    await t.input(t.send("1", prompt));
+    await flush();
+    assert.equal(
+      t.state.session?.title,
+      "You implement a lophn feature yourself.",
+    );
+    info = {
+      customTitle: "Git worktree 2단계 화면 구현",
+      firstPrompt: prompt,
+      summary: "Git worktree 2단계 화면 구현",
+    };
+    mock.timers.tick(1500);
+    await flush();
+    assert.equal(t.state.turn?.phase, "working");
+    assert.equal(t.state.session?.title, "Git worktree 2단계 화면 구현");
   } finally {
     mock.timers.reset();
   }

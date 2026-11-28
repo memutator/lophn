@@ -72,11 +72,11 @@ import type {
   AcpUpdate,
 } from "../../protocol/acp/state.ts";
 import { PERSON_SHELL_ENV } from "../../protocol/coding-agent/credential-env.ts";
+import { promptTitleLine } from "../../protocol/coding-agent/prompt-title.ts";
 import {
   type ContentBlock,
   IMAGE_NOTE,
 } from "../../protocol/lophn-agent/content-block.ts";
-import { INPUT_TAGS } from "../../protocol/lophn-agent/input-tags.ts";
 import { SESSION_AUTO_TITLE_MAX } from "../../protocol/lophn-agent/sessions.ts";
 import type { HarnessGuiAdapter } from "./adapter.ts";
 import { replayImages } from "./images.ts";
@@ -533,12 +533,8 @@ function spawned(proc: CliProcess): SpawnedProcess {
 const relative = (cwd: string, path: string) =>
   path.startsWith(`${cwd}/`) ? path.slice(cwd.length + 1) : path;
 
-// `lophn spawn`·workflow step으로 열린 session의 첫 prompt는 `<lophn-call …>`·`<lophn-step …>` 봉투로 싸여 있어 그대로 제목에 쓰면 탭마다 같은 tag만
-// 보인다. 봉투를 벗긴 본문의 첫 줄을 제목 후보로 쓰고, AI 제목이 아직 없는 동안에도 긴 raw prompt가 그대로 탭을 채우지 않게 60자로 자른다
+// AI 제목이 아직 없는 동안에도 긴 raw prompt가 그대로 탭을 채우지 않게 봉투를 벗긴 첫 줄을 60자로 자른다
 // (SDK의 `firstPrompt`는 최대 200자로 잘려 닫는 tag가 없을 수 있다).
-const ENVELOPE_OPEN = new RegExp(
-  `^<(?:${Object.values(INPUT_TAGS).join("|")})(?: [a-z_]+="[^"]*")*>`,
-);
 const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 function capAutoTitle(text: string): string {
   let out = "";
@@ -556,16 +552,8 @@ function cleanCustomTitle(text: string | undefined): string | null {
   return trimmed === "" ? null : trimmed;
 }
 function titleLine(text: string | undefined): string | null {
-  if (text === undefined) return null;
-  let body = text.trim();
-  while (ENVELOPE_OPEN.test(body))
-    body = body.replace(ENVELOPE_OPEN, "").trim();
-  const line = body
-    .replace(/&lt;(\/?)lophn-/g, "<$1lophn-")
-    .split(/\r?\n/)
-    .map((one) => one.trim())
-    .find((one) => one !== "" && !/^<\/lophn-[a-z]+>$/.test(one));
-  return line === undefined ? null : capAutoTitle(line);
+  const line = text === undefined ? null : promptTitleLine(text);
+  return line === null ? null : capAutoTitle(line);
 }
 function sessionTitleOf(info: {
   customTitle?: string;
@@ -1120,7 +1108,7 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
     let shownQuestion: string | null = null;
     // CLI 줄에 있는 사람 메시지(uuid → 메시지). Map의 순서가 줄 순서다.
     const queued = new Map<string, Queued>();
-    // `/effort`처럼 사람에게 보이지 않는 명령의 uuid. 그 result는 turn을 닫지 않는다.
+    // `/goal`처럼 사람에게 보이지 않는 명령의 uuid. 그 result는 turn을 닫지 않는다.
     const silent = new Set<string>();
     // ACP 메시지 id → SDK uuid(사람 메시지와 assistant 메시지). rewind·fork·retry가 쓴다.
     const uuidOfMessage = new Map<string, string>();
@@ -1471,6 +1459,9 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
       const turn = ids.newId("trn");
       lane.turn = turn;
       lane.emit({ type: "turn_started", turn, at: now() });
+      // CLI는 AI 제목을 첫 prompt 뒤 몇 초 안에 transcript에만 쓰고 stream으로 알리지 않는다. turn 끝만 기다리면 workflow step처럼
+      // 첫 turn이 긴 session은 끝날 때까지 제목이 없다.
+      if (lane === root && !replaying) void refreshTitle(0);
       return turn;
     }
     const ensureTurn = (lane: Lane) => lane.turn ?? startTurn(lane);
@@ -2229,7 +2220,7 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
     function onResult(message: SdkMessage) {
       const user = message.user_message_uuid;
       if (user !== undefined && shellUuids.delete(user)) return;
-      // 보이지 않는 명령(`/effort`)의 result는 turn을 닫지 않는다. 그 명령이 일을 시작해 turn이 열렸으면(`/goal`) 닫는다.
+      // 보이지 않는 명령(`/goal`)의 result는 turn을 닫지 않는다. 그 명령이 일을 시작해 turn이 열렸으면 닫는다.
       if (user !== undefined && silent.delete(user) && root.turn === null)
         return;
       const usage = message.usage;
@@ -3443,9 +3434,16 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
       empty = false;
       live.input.push(userMessage(uuid, text, "later"));
     }
+    // effort는 CLI가 turn마다 정해 도는 turn에는 걸리지 않고 다음 turn부터 걸린다(녹화 model_mid_turn). `/effort`를 입력 줄에 세우면
+    // 앞에 줄 선 메시지의 turn이 옛 effort로 돌고 CLI가 명령 turn을 따로 하나 더 돈다.
     async function setEffort(level: string) {
       carry.effort = level;
-      sendSilent(`/effort ${level}`);
+      await bounded(
+        live.q.applyFlagSettings({
+          effortLevel: level as NonNullable<Options["effort"]>,
+        }),
+        "effort change",
+      );
     }
 
     async function setModel(model: string, options: Record<string, string>) {

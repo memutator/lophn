@@ -180,6 +180,47 @@ test("GUI 탭의 session은 ACP 상태의 제목, CLI session, turn 단계로 �
   assert.equal(t.gui.tabSessions()[0]?.state, "waiting");
 });
 
+// CLI는 Agent를 기본으로 background로 띄워 부모 turn이 바로 끝난다. 0.18에는 hook의 child로 running을 지켰는데, GUI view의
+// 상태를 handle의 turn 단계만으로 정하면서 subagent가 도는 동안 부모가 idle로 보였다.
+test("GUI 탭은 부모 turn이 끝나도 background subagent가 도는 동안 running이다", async () => {
+  const agent = (state: "running" | "done"): AcpToolItem =>
+    ({
+      kind: "tool",
+      id: "tool_1",
+      seq: 1,
+      at: null,
+      by: "agent",
+      turn: "trn_1",
+      tool: "Agent",
+      category: "other",
+      title: "Agent review",
+      state: "done",
+      duration_ms: null,
+      detail: {
+        kind: "subagent",
+        agent: "general-purpose",
+        description: "review",
+        child: null,
+        state,
+        model: null,
+        last: null,
+      },
+      body: null,
+    }) as unknown as AcpToolItem;
+  let state: AcpState = {
+    ...EMPTY_ACP_STATE,
+    session: { cli_session: "abc-1" } as unknown as AcpState["session"],
+    turn: null,
+    items: [agent("running")],
+  };
+  const t = setup({ state: () => state });
+  t.line(KEY_A, { cwd: "/work/a" });
+  await t.settle();
+  assert.equal(t.gui.tabSessions()[0]?.state, "running");
+  state = { ...state, items: [agent("done")] };
+  assert.equal(t.gui.tabSessions()[0]?.state, "idle");
+});
+
 // 한 탭의 `claude gui`가 다른 탭의 GUI를 열거나, 모르는 key가 아무 탭이나 바꾸면 안 된다.
 test("lophn-gui 요청은 그 key의 터미널에만 handle을 열고 모르는 key로는 열지 않는다", async () => {
   const t = setup();

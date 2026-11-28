@@ -10,7 +10,7 @@ const list = defineCommand({
   name: "session.list",
   summary: "List the sessions you can reach",
   description:
-    "List the sessions you can reach: your parent, your children and your siblings (session ID, agent handle and name, title, workspace, relation: parent, child or sibling, state: working, idle or dead, and last_answer, the first 160 characters of its last message). Only these can be messaged; a dead one can be resumed. " +
+    "List the sessions you can reach: your parent, your children and your siblings (session ID, agent handle and name, title, workspace, relation: parent, child or sibling, state: working, idle or dead, and last_answer, the first 160 characters of its last message). Only these can be messaged; a dead child of yours can be resumed, any other dead one cannot (spawn a new one). " +
     "A child you opened on another computer with `spawn --on` is listed too, with its computer and delivery (pending: not there yet, held: waiting in that computer's Inbox, running). " +
     "Sessions the person opened are siblings of each other: at most the 30 most recently active are listed and `omitted_siblings` counts the rest; message any open session of that kind by its ID anyway.",
   input: z.strictObject({}),

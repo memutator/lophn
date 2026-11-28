@@ -23,6 +23,8 @@ decisions:
     by: agent
   - text: 마지막 글이 빈 turn도 고정 글로 결과를 보낸다. lophn runtime에는 답 명령이 없어 열어 두면 부모가 영영 기다린다.
     by: agent
+  - text: agent는 자기가 연 자식만 resume한다. 부모, 형제, 사람이 연 root와 workflow root는 닿아도 forbidden이라 사람이 보관한 대화를 agent가 되살리지 못한다. `session list`는 죽은 부모·자식·형제를 그대로 보이되 되살릴 수 있는 것은 죽은 자식뿐이라고 help가 알린다.
+    by: person
   - text: resume은 보관된 session만 되살린다. GUI 탭 팀원은 입력이 오면 core가 탭을 다시 열므로 보관됐을 때만 죽은 것이다. 되살려도 보관이 한 일(닫힌 call, interrupted turn, 되돌려 준 탭)은 되돌리지 않는다. 사람 화면에는 되살리는 단추가 없다.
     by: agent
   - text: SDK type의 conversation과 callable을 shim 없이 좁혔다(1.22.0, minor). 버린 길은 protocol에 conversation을 남겨 SDK와 type을 맞추는 것이다.

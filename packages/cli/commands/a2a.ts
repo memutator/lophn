@@ -177,7 +177,7 @@ const message = defineCommand({
   summary: "Send a message to a live session you can reach",
   description:
     "Send body to a session that is alive (open and taking input): your parent, one of your children or a sibling (session list shows who you can reach and their state). A busy session gets it on its next turn. " +
-    "Not reachable (a grandchild, a cousin, anyone else) is forbidden. A dead session is a conflict: spawn a new one. " +
+    "Not reachable (a grandchild, a cousin, anyone else) is forbidden. A dead session is a conflict: resume it if it is your child, otherwise spawn a new one. " +
     "When you message your own child, its final message of that turn comes back to you by itself as new input. A message to your parent or a sibling never gets an automatic answer: if you want one, say so and the receiver messages you back. " +
     "Do not open a new session to report or to ask something of a session that exists. " +
     "body is text; repeat --image <path> to attach an image file (png, jpeg, gif or webp, under 180 KB) from a folder this session can read; the receiver gets the image itself and no read access to the file. " +
@@ -211,7 +211,7 @@ const resume = defineCommand({
   name: "resume",
   summary: "Reopen a dead session you can reach and hand it work",
   description:
-    "Reopen a dead (archived) session you can reach (your parent, one of your children or a sibling; session list shows their state) and give it body as new input. It keeps its conversation and continues where it stopped. " +
+    "Reopen a dead (archived) child of yours and give it body as new input. It keeps its conversation and continues where it stopped. Only your own children can be resumed (session list shows their state): resuming your parent, a sibling or any session a person opened is forbidden, so spawn a new one instead. " +
     "A live session is a conflict: message it. Not reachable is forbidden. A session whose workspace is archived is a conflict; a session on another computer cannot be resumed (invalid_input). " +
     "When you resume your own child, its final message of that turn comes back to you by itself as new input, as with message. A session the person archived is reopened as well; it appears again in its workspace. " +
     "body is text; repeat --image <path> to attach an image file as in message.",

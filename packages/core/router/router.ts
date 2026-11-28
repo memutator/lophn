@@ -617,7 +617,7 @@ export function createRouter(deps: RouterDeps): Router {
       : null;
   }
 
-  // 죽은 session을 다시 열 수 있는지 본다. 닿지 못하면 forbidden이 먼저다. 산 session은 message할 일이다. 다른 컴퓨터의 자리는 지원하지 않는다.
+  // 죽은 session을 다시 열 수 있는지 본다. 닿지 못하거나 자기가 연 자식이 아니면 forbidden이 먼저다. 산 session은 message할 일이다. 다른 컴퓨터의 자리는 지원하지 않는다.
   function resumeRefusal(
     sender: string,
     session: string,
@@ -631,6 +631,14 @@ export function createRouter(deps: RouterDeps): Router {
     }
     const refused = reachRefusal(sender, target);
     if (refused !== null) return refused;
+    // 사람이 보관한 대화(root, 부모, 형제)를 agent가 되살리지 못한다: 자기가 연 자식만 되살린다.
+    if (target.spawned_by !== sesId(sender)) {
+      return err({
+        code: "forbidden",
+        message:
+          "you can resume only your own children; spawn a new one instead",
+      });
+    }
     if (target.runs_on !== null) {
       return err({
         code: "invalid_input",
@@ -678,7 +686,7 @@ export function createRouter(deps: RouterDeps): Router {
       ? null
       : err({
           code: "conflict",
-          message: `session ${session} is not alive; resume it or spawn a new one`,
+          message: `session ${session} is not alive; resume it if it is your child, or spawn a new one`,
         });
   }
 

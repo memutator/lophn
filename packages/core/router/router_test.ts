@@ -247,7 +247,7 @@ test("a message to a dead session is a conflict and delivers nothing; one that i
   assert.deepStrictEqual(dead.error.code, "conflict");
   assert.match(
     dead.error.message,
-    /is not alive; resume it or spawn a new one/,
+    /is not alive; resume it if it is your child, or spawn a new one/,
   );
   // 닿지 못하면 그 session이 죽었는지도 알리지 않는다.
   const cousin = router.route(tx, {
@@ -586,30 +586,47 @@ test("roots are siblings only under the same invisible parent: the person, or on
   assert.ok(!reaches("a", "app1"));
 });
 
-// 권한 경계다. resume도 같은 도달 규칙을 따르고 죽은 session만 다시 연다.
-test("resume reopens a dead session you can reach and takes input again; an alive, unreachable or remote one is refused", () => {
+// 권한 경계다. resume은 자기가 연 죽은 자식만 다시 연다. 사람이 보관한 대화(부모, 형제, 사람 root, workflow root)는 agent가 되살리지 못한다.
+test("resume reopens only your own dead children; a dead parent, sibling or root is forbidden and an alive or remote child is refused", () => {
   const dead = (session: string, spawnedBy: string | null) => ({
     ...target(session, false, lophn, spawnedBy),
     open: false,
   });
+  const workflowRoot = (session: string, alive: boolean) => ({
+    ...target(session, alive, lophn, null),
+    open: alive,
+    virtual_parent: { kind: "workflow" as const, instance: "wfi_1" },
+  });
   const world = setup({
     ...team(),
     [RECEIVER]: dead(RECEIVER, SENDER),
-    ses_dead_sibling: dead("ses_dead_sibling", "ses_p"),
     ses_dead_cousin: dead("ses_dead_cousin", "ses_b"),
     ses_seat: {
       ...target("ses_seat", false, lophn, SENDER),
       open: true,
       runs_on: "mch_other" as never,
     },
+    // 부모가 죽은 팀: 죽은 부모와 죽은 형제.
+    ses_dp: dead("ses_dp", null),
+    ses_kid: target("ses_kid", true, lophn, "ses_dp"),
+    ses_dead_sib: dead("ses_dead_sib", "ses_dp"),
+    // 사람이 연 root끼리와 workflow root끼리.
+    ses_dead_root: { ...dead("ses_dead_root", null) },
+    ses_w1: workflowRoot("ses_w1", true),
+    ses_w2: workflowRoot("ses_w2", false),
   });
-  const resume = (to: string, dedup: string) =>
+  const resume = (to: string, dedup: string, from = SENDER) =>
     world.router.route(world.tx, {
       ...base,
+      from: { kind: "agent", session: from },
       to: { session: to },
       dedup,
       resume: true,
     });
+  const forbidden = (routed: ReturnType<typeof resume>) => {
+    assert.ok(!routed.ok && routed.error.code === "forbidden");
+    assert.match(routed.error.message, /resume only your own children/);
+  };
   // 부모가 자식을 되살리면 받은 입력이 가고 결과가 돌아오는 call이다.
   const own = resume(RECEIVER, "r1");
   assert.ok(own.ok && own.value.call !== null, JSON.stringify(own));
@@ -619,16 +636,18 @@ test("resume reopens a dead session you can reach and takes input again; an aliv
   const again = resume(RECEIVER, "r2");
   assert.ok(!again.ok && again.error.code === "conflict");
   assert.match(again.error.message, /is alive; message it/);
-  // 형제는 되살려도 결과가 돌아오지 않는다.
-  const sibling = resume("ses_dead_sibling", "r3");
-  assert.ok(sibling.ok && sibling.value.call !== null);
-  assert.deepStrictEqual(world.rows.get(sibling.value.call)!.reply, "none");
-  // 닿지 못하면 forbidden이고 다시 열리지 않는다. 다른 컴퓨터의 자리와 없는 session은 따로 거절한다.
-  const cousin = resume("ses_dead_cousin", "r4");
+  // 죽은 부모, 죽은 형제, 사람이 연 다른 root, workflow의 다른 root는 닿아도 되살리지 못한다.
+  forbidden(resume("ses_dp", "r3", "ses_kid"));
+  forbidden(resume("ses_dead_sib", "r4", "ses_kid"));
+  forbidden(resume("ses_dead_root", "r5", "ses_x"));
+  forbidden(resume("ses_w2", "r6", "ses_w1"));
+  assert.ok(world.delivered.every((one) => one.to === RECEIVER));
+  // 닿지 못해도 forbidden이고 다시 열리지 않는다. 다른 컴퓨터의 자리와 없는 session은 따로 거절한다.
+  const cousin = resume("ses_dead_cousin", "r7");
   assert.ok(!cousin.ok && cousin.error.code === "forbidden");
-  const seat = resume("ses_seat", "r5");
+  const seat = resume("ses_seat", "r8");
   assert.ok(!seat.ok && seat.error.code === "invalid_input");
-  const missing = resume("ses_nowhere", "r6");
+  const missing = resume("ses_nowhere", "r9");
   assert.ok(!missing.ok && missing.error.code === "not_found");
 });
 

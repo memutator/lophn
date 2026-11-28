@@ -254,8 +254,6 @@ export const conversation = {
   "conversation.label.more-actions": "More",
   "conversation.label.next-turn": "Next turn",
   "conversation.label.permission-mode": "Mode",
-  "conversation.label.permission-summary":
-    "{count, plural, =0 {No apps from other computers} one {# app from another computer} other {# apps from other computers}}",
   "conversation.label.permissions-may": "What {agent} may use",
   "conversation.label.permissions-all-tools": "All tools",
   "conversation.label.permissions-except": "All tools except {tools}",

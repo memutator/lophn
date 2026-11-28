@@ -1,5 +1,5 @@
 // Agent 탭의 composer. 입력칸 안 아래 줄에 [+], model 단추(option 축 effort·speed는 그 menu 안), mode 하나(묻기/skip 같은),
-// 동작 단추 하나(보내기 ↑, 도는 중이고 글이 없으면 멈추기 ■)가 있다. 입력칸 밖 아래 줄에는 project(또는 앱) 표시와 권한 요약 ▾(앱 할당)이 왼쪽에, 사용량(`usage`)이 오른쪽 끝에 있다. 입력칸 안 글 위에 뗄 수
+// 동작 단추 하나(보내기 ↑, 도는 중이고 글이 없으면 멈추기 ■)가 있다. 입력칸 밖 아래 줄에는 project(또는 앱) 표시가 왼쪽에, 사용량(`usage`)이 오른쪽 끝에 있다. 입력칸 안 글 위에 뗄 수
 // 있는 첨부 줄이 있다. 첨부는 [+]로 고르거나 OS 파일·Explorer 파일을 끌어 놓거나 붙여 넣는다. 입력칸은 글을 따라 정한
 // 높이까지 자란다. agent를 고르는 칸은 없다(session 안에서 agent를 바꾸지 않는다). 보내기 방식을 고르는 menu도 없다.
 // 일하는 중 보낸 메시지는 다음 turn을 기다리고, 도는 turn에 올리는 일은 `QueuedMessages`의 [Send now]가 한다. `/`로
@@ -23,19 +23,13 @@ import type {
   AcpSessionMeta,
   AcpToggle,
 } from "../../../../protocol/acp/mod.ts";
-import type { RecoveryAction } from "../../../../protocol/approvals/denial.ts";
-import type { PermissionMode } from "../../../../protocol/lophn-agent/turn-values.ts";
 import {
   commonIcons,
   conversationIcons,
   workspaceIcons,
 } from "../../icons/mod.ts";
 import { PATH_DRAG_TYPE } from "../../path-drag.ts";
-import type {
-  AgentTabSource,
-  Delivery,
-  PermissionsView as PermissionsData,
-} from "../agent-tab-source.ts";
+import type { AgentTabSource, Delivery } from "../agent-tab-source.ts";
 import {
   type Attachment,
   attachmentsOf,
@@ -43,7 +37,6 @@ import {
 } from "../attachments.ts";
 import type { Draft } from "../drafts.ts";
 import { ModelPicker } from "../model-picker/model-picker.tsx";
-import { PermissionsView } from "../permissions-view/permissions-view.tsx";
 import type { SlashEntryView } from "../slash-menu/types.ts";
 import { useModelPicker } from "../use-model-picker.ts";
 import { useSlashMenu } from "../use-slash-menu.tsx";
@@ -130,10 +123,6 @@ interface AgentComposerProps {
   workspace: { readonly kind: "project" | "app"; readonly name: string } | null;
   /** 자리 chip에 붙는 기계. 없으면 기계를 보이지 않는다. */
   machine?: ComposerMachine;
-  /** 할당 요약 한 줄. */
-  permissionSummary: string;
-  /** 권한 요약을 열 때 보이는 보기. 읽기 전에는 null이다. */
-  permissions: PermissionsData | null;
   /** 이 session의 mode. 주면 입력칸 아래 줄에 mode 단추로 그린다. 아직 없는 session과 archive한 session에는 주지 않는다. */
   mode?: {
     readonly current: string | null;
@@ -150,18 +139,6 @@ interface AgentComposerProps {
   onDraft: (
     patch: Partial<Pick<Draft, "text" | "selection" | "attachments">>,
   ) => void;
-  /** 권한 요약을 연다. host가 `permissions`를 읽고 읽었는지 답한다. */
-  onLoadPermissions: () => Promise<boolean>;
-  /** 권한 보기의 [Edit in Agents]. 없으면 단추가 없다. */
-  onEditPermissions?: () => void;
-  /** 권한 보기의 [Edit rules]. Settings › Permission rules로 간다. */
-  onOpenRules?: () => void;
-  /** 권한 보기 안 동작들. */
-  onChangePermissionMode?: (mode: PermissionMode) => Promise<boolean>;
-  onRevokeSessionGrant?: (grantId: string) => Promise<boolean>;
-  onTrustLocalTool?: (path: string, sha256: string) => Promise<boolean>;
-  onUntrustLocalTool?: (path: string) => Promise<boolean>;
-  onRecoverDenial?: (action: RecoveryAction) => Promise<boolean>;
   /** 글이나 chip을 보낸다. 일하는 중이면 다음 turn을 기다리는 줄이 된다(`next_turn`). `steer`는 도는 turn에 든다. */
   onSend: (delivery: Delivery) => void;
   /** shell mode(`!`)에서 보냈다. 앞 `!`와 앞뒤 빈칸을 뗀 명령이다. */
@@ -211,7 +188,6 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
   const { draft, working, locked, tooLong, offline } = props;
   const input = useRef<HTMLTextAreaElement>(null);
   const picker_ = useRef<HTMLInputElement>(null);
-  const [permissionsOpen, setPermissionsOpen] = useState(false);
   // 끌어 놓는 중이다. 입력칸 테두리로 보인다.
   const [dropping, setDropping] = useState(false);
   // 붙이지 못한 파일(경로 없음, 너무 큰 이미지)이 있었다. 다음 첨부까지 남는다.
@@ -657,62 +633,21 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
           </div>
         </div>
       </div>
-      <div className={styles.scope} data-composer-scope="">
-        {props.workspace === null ? null : (
-          <WorkspaceChip
-            workspace={props.workspace}
-            machine={props.machine}
-            locked={locked || working}
-          />
-        )}
-        {props.permissionSummary === "" ? null : (
-          <Popover
-            open={permissionsOpen}
-            onOpenChange={(next) => {
-              if (!next) return setPermissionsOpen(false);
-              // 처음에는 다 읽은 뒤 연다. 빈 면으로 열면 아래 좁은 자리에 붙어 그 높이로 잘리고, 다음에 열 때는
-              // 다 찬 면이라 위로 뒤집혀 뜬다. 읽은 적이 있으면 바로 열고 새로 읽는다.
-              if (props.permissions !== null) {
-                setPermissionsOpen(true);
-                void props.onLoadPermissions();
-                return;
-              }
-              void props.onLoadPermissions().then((ok) => {
-                if (ok) setPermissionsOpen(true);
-              });
-            }}
-            placement="beside"
-            trigger={
-              <Button
-                size="sm"
-                variant="ghost"
-                trailingIcon={conversationIcons.expand}
-                data-composer-permissions=""
-              >
-                {props.permissionSummary}
-              </Button>
-            }
-          >
-            {props.permissions === null ? null : (
-              <PermissionsView
-                agent={props.agentName}
-                permissions={props.permissions}
-                popover
-                onEdit={props.onEditPermissions}
-                onOpenRules={props.onOpenRules}
-                onChangeMode={props.onChangePermissionMode}
-                onRevokeGrant={props.onRevokeSessionGrant}
-                onTrustLocalTool={props.onTrustLocalTool}
-                onUntrustLocalTool={props.onUntrustLocalTool}
-                onRecoverDenial={props.onRecoverDenial}
-              />
-            )}
-          </Popover>
-        )}
-        {props.usage === undefined || props.usage === null ? null : (
-          <span className={styles.usage}>{props.usage}</span>
-        )}
-      </div>
+      {props.workspace === null &&
+      (props.usage === undefined || props.usage === null) ? null : (
+        <div className={styles.scope} data-composer-scope="">
+          {props.workspace === null ? null : (
+            <WorkspaceChip
+              workspace={props.workspace}
+              machine={props.machine}
+              locked={locked || working}
+            />
+          )}
+          {props.usage === undefined || props.usage === null ? null : (
+            <span className={styles.usage}>{props.usage}</span>
+          )}
+        </div>
+      )}
     </div>
   );
 }

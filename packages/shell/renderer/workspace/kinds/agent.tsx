@@ -237,7 +237,7 @@ function viewHost(
     openFile: (path) => slice.openFile(path, tab.key),
     runCommand: slice.runCommand,
     artifacts: slice.artifacts,
-    // 권한 요약과 `/permissions`는 Agents 화면의 Permissions로 간다.
+    // `/permissions`는 Agents 화면의 Permissions로 간다.
     openPermissions: () => openAgents(host),
     openAgentSettings: (target) => slice.openSettings(target),
     // Fork가 만든 session은 같은 agent의 새 탭이다. 이 탭은 자기 session에 남는다.

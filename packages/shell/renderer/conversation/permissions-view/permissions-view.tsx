@@ -1,4 +1,4 @@
-// `/permissions`가 대화 화면 안 panel로 열고, 입력칸 아래 권한 요약이 popover 안에 여는 5개 섹션 보기.
+// `/permissions`가 대화 화면 안 panel로 여는 5개 섹션 보기.
 // 1. 현재 권한 단계 + 빠른 단계 고르기
 // 2. 읽기·쓰기 폴더(등록 workspace 폴더 + 이번 대화에 연 바깥 폴더)
 // 3. 규칙 요약(floor 수, 전역·project 규칙, 이번 대화 허락과 개별 해제)
@@ -21,7 +21,7 @@ import styles from "./permissions-view.module.css";
 interface PermissionsViewProps {
   agent: string;
   permissions: PermissionsData;
-  /** panel을 닫는다. popover 안에서는 두지 않는다. */
+  /** panel을 닫는다. */
   onClose?: () => void;
   /** [Edit in Agents]. host가 Agents 화면을 연다. 없는 창에는 단추가 없다. */
   onEdit?: () => void;
@@ -36,8 +36,6 @@ interface PermissionsViewProps {
   onUntrustLocalTool?: (path: string) => Promise<boolean>;
   /** 최근 거부의 복구 단추. */
   onRecoverDenial?: (action: RecoveryAction) => Promise<boolean>;
-  /** popover 안에서는 제목줄과 바깥 테두리를 줄인다. */
-  popover?: boolean;
 }
 
 export function PermissionsView({
@@ -51,7 +49,6 @@ export function PermissionsView({
   onTrustLocalTool,
   onUntrustLocalTool,
   onRecoverDenial,
-  popover = false,
 }: PermissionsViewProps): ReactElement {
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const session = permissions.session;
@@ -76,7 +73,7 @@ export function PermissionsView({
 
   return (
     <section
-      className={popover ? styles.popover : styles.panel}
+      className={styles.panel}
       aria-label={t("conversation.label.permissions-of", { agent })}
       data-permissions-view=""
     >

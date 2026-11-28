@@ -1,6 +1,5 @@
-/* 대화 화면 안 권한 panel과 입력칸 아래 요약 popover 안의 같은 보기. */
-.panel,
-.popover {
+/* 대화 화면 안 `/permissions` panel 보기. */
+.panel {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
@@ -16,13 +15,6 @@
   line-height: var(--type-small-line);
   box-shadow: var(--shadow-popover);
   overflow: hidden;
-}
-
-.popover {
-  width: var(--dialog-width-default);
-  max-width: var(--dialog-width-default);
-  border: var(--space-0);
-  box-shadow: none;
 }
 
 .head {

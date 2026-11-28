@@ -63,7 +63,7 @@ export type AgentAvatarLook =
   | { readonly kind: "initial"; readonly text: string }
   | { readonly kind: "vendor"; readonly vendor: Vendor };
 
-/** 화면이 고정해 보이는 agent와 그 자리. 머리·composer의 자리 이름·권한 요약이 여기서 온다. */
+/** 화면이 고정해 보이는 agent와 그 자리. 머리·composer의 자리 이름이 여기서 온다. */
 export interface AgentFace {
   readonly agent: AgentId;
   readonly name: string;
@@ -73,8 +73,6 @@ export interface AgentFace {
     readonly kind: "project" | "app";
     readonly name: string;
   } | null;
-  /** 그 agent에 할당한 앱을 한 줄로 요약한 글. */
-  readonly permissionSummary: string;
 }
 
 export type SessionStatus = "waiting" | "working" | "idle";
@@ -570,7 +568,7 @@ export interface ThreadView {
 
 // ---- model, 명령, 권한 ----
 
-/** `/permissions`와 입력칸 아래 요약이 여는 보기. */
+/** `/permissions`가 여는 보기. */
 export interface PermissionsView {
   /** 할당한 앱과 그 앱에서 뺀 tool, 부를 때마다 물을 tool. */
   readonly apps: readonly {
@@ -676,7 +674,7 @@ export interface AgentTabSource {
     part: "input" | "output",
   ): Promise<SourceResult<ToolCallBodyView>>;
 
-  /** `/permissions`와 입력칸 아래 요약. session이 있으면 `permissions/read`까지 함께 읽는다. */
+  /** `/permissions` 보기. session이 있으면 `permissions/read`까지 함께 읽는다. */
   permissions(session: string | null): Promise<SourceResult<PermissionsView>>;
   /** `/permissions`에서 "이 대화 동안" 허락을 개별 해제한다. */
   revokeSessionGrant?(

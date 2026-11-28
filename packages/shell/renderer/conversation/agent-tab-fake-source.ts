@@ -137,7 +137,6 @@ const LOPHN: AgentFace = {
   name: "lophn",
   avatar: { kind: "character", shape: "pear", color: "lavender" },
   workspace: { kind: "project", name: "phroner" },
-  permissionSummary: "2 apps from other computers",
 };
 
 const CLAUDE: AgentFace = {
@@ -145,7 +144,6 @@ const CLAUDE: AgentFace = {
   name: "Claude",
   avatar: { kind: "vendor", vendor: "claude" },
   workspace: { kind: "project", name: "phroner" },
-  permissionSummary: "",
 };
 
 const EVAL_ANALYST: AgentFace = {
@@ -153,7 +151,6 @@ const EVAL_ANALYST: AgentFace = {
   name: "Eval analyst",
   avatar: { kind: "character", shape: "wide", color: "yellow" },
   workspace: { kind: "app", name: "Eval board" },
-  permissionSummary: LOPHN.permissionSummary,
 };
 
 const REQUEST = "Write this week's eval report from the new findings.";

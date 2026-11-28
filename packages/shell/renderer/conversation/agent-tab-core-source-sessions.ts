@@ -1,6 +1,5 @@
-// 화면이 고정해 보이는 agent(머리·composer의 얼굴, 자리 이름, 권한 요약)와 그 agent의 session 목록, session 관리
+// 화면이 고정해 보이는 agent(머리·composer의 얼굴, 자리 이름)와 그 agent의 session 목록, session 관리
 // (열기, archive, 지우기)와 권한 보기. 모두 snapshot read와 command이고 polling은 없다.
-import { t } from "@lophn/i18n";
 
 import { assignmentGet } from "../../../protocol/approvals/assignment.ts";
 import {
@@ -50,7 +49,7 @@ import type {
   SourceResult,
 } from "./agent-tab-source.ts";
 
-/** 얼굴(이름·자리 이름·권한 요약)을 기억하는 시간. */
+/** 얼굴(이름·자리 이름)을 기억하는 시간. */
 const FACE_TTL_MS = 10_000;
 
 // ---------------------------------------------------------------- 얼굴
@@ -110,7 +109,7 @@ async function readApps(
   return { ok: true, value: apps };
 }
 
-/** `/permissions`와 입력칸 아래 요약. session이 있으면 `permissions/read`까지 함께 읽는다. */
+/** `/permissions` 보기. session이 있으면 `permissions/read`까지 함께 읽는다. */
 export async function readPermissions(
   env: Env,
   session: string | null,
@@ -209,7 +208,7 @@ export function createFaceCache(env: Env): Memo<FaceDetails> {
   return memo<FaceDetails>(env.now, FACE_TTL_MS);
 }
 
-/** 이름·얼굴·자리 이름·권한 요약은 잠깐 기억한다. */
+/** 이름·얼굴·자리 이름은 잠깐 기억한다. */
 export async function readFace(
   env: Env,
   cache: Memo<FaceDetails>,
@@ -226,8 +225,6 @@ export async function readFace(
   const workspace = env.workspace;
   const named = await workspaceNameOf(env, workspace);
   if (!named.ok) return named;
-  const apps = await readApps(env);
-  if (!apps.ok) return apps;
   const name = effective.name.value;
   const avatar = effective.avatar.value;
   const runtime = read.value.definition?.runtime;
@@ -244,9 +241,6 @@ export async function readFace(
         : { kind: "initial", text: name.slice(0, 1) }),
     workspace:
       workspace === null ? null : { kind: workspace.kind, name: named.value },
-    permissionSummary: t("conversation.label.permission-summary", {
-      count: apps.value.length,
-    }),
   };
   cache.set(face);
   return { ok: true, value: face };

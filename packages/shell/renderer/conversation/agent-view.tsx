@@ -133,7 +133,7 @@ export interface AgentViewHost {
   runCommand?: ((command: string) => void) | null;
   /** 글 안 artifact path의 link. 없는 창은 글 그대로 그린다. */
   artifacts?: ArtifactsSlice;
-  /** 권한 요약과 `/permissions`의 [Edit]가 Agents 화면의 Permissions로 간다. */
+  /** `/permissions`의 [Edit]가 Agents 화면의 Permissions로 간다. */
   openPermissions?: () => void;
   /** `/skills`·`/mcp`·권한 규칙이 Settings의 해당 화면으로 간다. */
   openAgentSettings?: (target: "skills" | "mcp" | "rules") => void;
@@ -1825,8 +1825,6 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
             hint={hint}
             workspace={agent.workspace}
             machine={props.machine}
-            permissionSummary={agent.permissionSummary}
-            permissions={permissions}
             mode={
               !modeReady || session === null || meta === null
                 ? undefined
@@ -1872,30 +1870,6 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
               return result.ok;
             }}
             onDraft={(patch) => drafts.save(key, patch)}
-            onLoadPermissions={loadPermissions}
-            onEditPermissions={host.openPermissions}
-            onOpenRules={
-              host.openAgentSettings === undefined
-                ? undefined
-                : () => host.openAgentSettings?.("rules")
-            }
-            onChangePermissionMode={
-              modeReady ? changePermissionMode : undefined
-            }
-            onRevokeSessionGrant={
-              source.revokeSessionGrant === undefined
-                ? undefined
-                : revokeSessionGrant
-            }
-            onTrustLocalTool={
-              source.trustLocalTool === undefined ? undefined : trustLocalTool
-            }
-            onUntrustLocalTool={
-              source.untrustLocalTool === undefined
-                ? undefined
-                : untrustLocalTool
-            }
-            onRecoverDenial={recoverDenial}
             onSend={(delivery) => void send(delivery)}
             onShell={(command) => void runShell(command)}
             onStop={() => void stop()}

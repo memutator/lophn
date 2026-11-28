@@ -1,0 +1,12 @@
+id: drop-composer-app-summary
+version: 0.23.198
+platform_note: none
+title: lophn agent 대화 composer 아래 앱 할당 요약 단추를 지운다
+modules:
+  - packages/shell/renderer
+  - packages/design
+change: |
+  전: lophn agent 대화 composer 아래 줄에 할당된 다른 컴퓨터 앱 수를 적는 단추(`No apps from other computers ▾`)가 항상 떠 있고, 누르면 `PermissionsView` popover가 열렸다. 탭 얼굴(`readFace`)을 읽을 때마다 `assignments/get`도 함께 불렀다.
+  후: composer 아래 줄에서 앱 할당 요약 단추와 popover를 지우고 자리(project·앱) chip과 오른쪽 사용량만 남긴다(둘 다 없으면 아래 줄 자체를 그리지 않는다). `readFace`는 할당을 읽지 않고, 권한 상세 보기는 `/permissions`로 연다.
+why: |
+  앱 할당 모델을 덜어내고 skill 배포로 옮기는 흐름에서, composer 밑에 항상 뜨는 앱 할당 요약 문구가 옛 모델을 다시 내밀고 자리를 차지했다. 권한 단계 변경은 입력칸 안 mode 단추에 있고 상세 보기는 `/permissions`에 있다.

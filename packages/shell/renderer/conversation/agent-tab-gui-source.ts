@@ -69,7 +69,6 @@ export function guiAgentTabSource(deps: GuiSourceDeps): AgentTabSource {
       kind: "project",
       name: info.cwd.split(/[\\/]/).filter(Boolean).at(-1) ?? info.cwd,
     },
-    permissionSummary: "",
   };
   // 같은 그림을 여러 번 그려도 한 번만 읽는다. 못 읽은 것은 기억하지 않는다.
   const images = new Map<string, Promise<string | null>>();

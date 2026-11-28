@@ -1,5 +1,5 @@
 id: drop-composer-app-summary
-version: 0.23.198
+version: 0.23.200
 platform_note: none
 title: lophn agent 대화 composer 아래 앱 할당 요약 단추를 지운다
 modules:

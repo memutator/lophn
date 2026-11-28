@@ -1,5 +1,5 @@
 // composer 위 dock: 승인·질문 card 아래, composer 위의 한 자리다. Goal → Todo → Running → Queue card를 같은 규칙으로
-// 쌓는다. 내용이 없는 card는 그리지 않고 card가 하나도 없으면 dock도 없다. card 하나만 펼쳐진다(다른 card를 펼치면 앞 card는 접힌다).
+// 쌓는다(Running 다음은 Waiting). 내용이 없는 card는 그리지 않고 card가 하나도 없으면 dock도 없다. card 하나만 펼쳐진다(다른 card를 펼치면 앞 card는 접힌다).
 import { t } from "@lophn/i18n";
 import { type ComponentProps, type ReactElement, useEffect } from "react";
 
@@ -11,13 +11,14 @@ import type {
 import { conversationIcons } from "../../icons/mod.ts";
 import type { ThreadSubagent } from "../agent-tab-source.ts";
 import { QueuedMessages } from "../queued/queued-messages.tsx";
+import styles from "./composer-dock.module.css";
 import { DockCard } from "./dock-card.tsx";
 import { GoalCard } from "./goal-card.tsx";
 import { TodoCard } from "./plan-card.tsx";
 import { RunningCard } from "./running-card.tsx";
-import styles from "./composer-dock.module.css";
+import { type DockWait, WaitingCard } from "./waiting-card.tsx";
 
-export type DockCardId = "goal" | "todo" | "running" | "queue";
+export type DockCardId = "goal" | "todo" | "running" | "waiting" | "queue";
 
 interface ComposerDockProps {
   /** 펼쳐진 card. 명령(`/goal`, `/subagents`, `/tasks`)이 열 수 있게 부모가 쥔다. */
@@ -40,6 +41,9 @@ interface ComposerDockProps {
   onStopChild: (child: string) => void;
   onStopTask: (task: string) => void;
   now: () => number;
+  /** 이 session이 걸어 둔 기다림(`lophn wake`, `lophn monitor`). */
+  waits: readonly DockWait[];
+  onCancelWait: (wait: string) => void;
   queue: ComponentProps<typeof QueuedMessages>;
 }
 
@@ -82,6 +86,15 @@ export function ComposerDock(props: ComposerDockProps): ReactElement | null {
         onStopTask={props.onStopTask}
       />
     ) : null,
+    props.waits.length === 0 ? null : (
+      <WaitingCard
+        key="waiting"
+        waits={props.waits}
+        open={open === "waiting"}
+        onToggle={toggle("waiting")}
+        onCancel={props.onCancelWait}
+      />
+    ),
     props.queue.items.length + (props.queue.pending ? 1 : 0) === 0 ? null : (
       <DockCard
         key="queue"

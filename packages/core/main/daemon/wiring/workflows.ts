@@ -13,13 +13,13 @@ import {
   agentCards,
   isCodingBuiltin,
   isHarnessRuntime,
+  lophnIdOf,
   messageBody,
   receivedMessageList,
   stopTurn,
   type TurnOutcome,
   turnList,
   turnRead,
-  lophnIdOf,
   workspaceSessionOpen,
   workspaceSessionRead,
 } from "../../../../protocol/lophn-agent/mod.ts";
@@ -72,6 +72,7 @@ import {
 import { hasUnstartedSessionMessages } from "../../../lophn-agent/session/message-commands.ts";
 import { loadSession } from "../../../lophn-agent/session/model.ts";
 import { ledgerSnapshot } from "../../../lophn-agent/session/rewind/files.ts";
+import { countActiveWaits } from "../../../lophn-agent/waits/mod.ts";
 import { workspaceDepsOf } from "../../../lophn-agent/workspaces/mod.ts";
 import {
   AGENT_CALL_SETTLED_TOPIC,
@@ -97,7 +98,6 @@ import {
   captureWorkflowSnapshot,
   createWorkflowService,
   loadCheckpoints,
-  sessionTasksOf,
   loadChildInstances,
   mapTurnOutcomeToReason,
   readSnapshotFiles,
@@ -105,6 +105,7 @@ import {
   redactCheckpointPayload,
   remoteHandOf,
   runningInstances,
+  sessionTasksOf,
   type WorkflowFlows,
   type WorkflowOutcome,
   type WorkflowRemote,
@@ -562,9 +563,13 @@ export const workflowsWiring: WiringFactory = () => {
           const { state, outcome } = record.value.turn;
           return ok({ turn: found.turn as Id<"trn">, state, outcome });
         },
+        // 맡긴 일의 결과를 기다리거나 기다림(`wake`, `monitor`)이 걸린 session은 turn이 끝나도 아직 일하는 중이다.
         openOutgoingCalls(session: Id<"ses">) {
-          const found = ledgerSnapshot(ctx.ledgerPath, (lookup) =>
-            countOpenOutgoingCalls(lookup, session),
+          const found = ledgerSnapshot(
+            ctx.ledgerPath,
+            (lookup) =>
+              countOpenOutgoingCalls(lookup, session) +
+              countActiveWaits(lookup.sql, session),
           );
           return Promise.resolve(found);
         },

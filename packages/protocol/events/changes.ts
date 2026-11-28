@@ -39,6 +39,7 @@ export const CHANGE_NAMES = [
   "artifacts",
   "project_commands",
   "worktrees",
+  "session_waits",
 ] as const;
 
 export type ChangeName = (typeof CHANGE_NAMES)[number];

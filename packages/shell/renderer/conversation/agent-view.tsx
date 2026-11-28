@@ -89,6 +89,7 @@ import {
 import { type DesktopParts, DesktopPartsProvider } from "./desktop-parts.ts";
 import { ChildView } from "./dock/child-view.tsx";
 import { ComposerDock, type DockCardId } from "./dock/composer-dock.tsx";
+import { useSessionWaits } from "./dock/waiting-card.tsx";
 import type { DraftStore } from "./drafts.ts";
 import { ConversationFindBar } from "./find/conversation-find.tsx";
 import { useConversationFind } from "./find/use-conversation-find.ts";
@@ -310,6 +311,7 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
   const [switching, setSwitching] = useState(false);
   // dock에서 펼친 card. `/goal`·`/subagents`·`/tasks`가 열 수 있게 여기서 쥔다.
   const [dock, setDock] = useState<DockCardId | null>(null);
+  const sessionWaits = useSessionWaits(session);
   const childCache = useRef(createLayoutCache());
   const [permissions, setPermissions] = useState<PermissionsData | null>(null);
   // 새 session에서 고른 model. session을 만들 때 저장한다.
@@ -1725,6 +1727,8 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
           onStopChild={stopChild}
           onStopTask={stopTask}
           now={now}
+          waits={sessionWaits.waits}
+          onCancelWait={sessionWaits.cancel}
           queue={{
             items: thread?.queued ?? [],
             pending: waitsInQueue(draft.outgoing)

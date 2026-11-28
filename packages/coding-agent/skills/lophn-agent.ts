@@ -1,6 +1,6 @@
 // harness agent(GUI 탭 팀원과 background 실행)가 자기 shell에서 `lophn` CLI로 답하고 다른 agent를 부르는 법을 가르치는 skill이다.
 // `lophn harness sync-skills`가 harness의 skill 폴더에 배포한 앱 skill과 같은 길(표시 file `.lophn-shared`)로 둔다.
-// 명령 사용법은 `packages/cli/commands/{spawn,message,resume,session,agent,handoff}.ts`의 help와 같은 말이다. 받는 prompt의 tag는
+// 명령 사용법은 `packages/cli/commands/{a2a,wait,session,agent,handoff}.ts`의 help와 같은 말이다. 받는 prompt의 tag는
 // `packages/core/lophn-agent/run-loop/input-text.ts`가 만든다.
 import type { SharedSkill } from "../harnesses/skill-copies.ts";
 
@@ -46,6 +46,7 @@ lophn session end ses_xxx
 - **Reuse or new is your call.** When the work continues something a live child already did (a fix, a redo, the next step, a question about its result), \`message\` that child: it keeps its context. \`spawn\` only for work unrelated to what it holds.
 - To give work to, or tell news to, another workspace's lophn, in this order: if the news is about work your parent gave you, put it in your final message (it returns to your parent by itself); else if a session of that lophn is in \`session list\` (your parent, a child or a sibling), \`message\` it; only when none is reachable, \`spawn\` a new one. Never spawn or message just to report a result upward.
 - The commands return at once. Do not poll: after you spawn or message a child, say what you are waiting for and end your turn. The result arrives as new input.
+- To wait for something else, set a wait and end your turn: \`lophn wake --in 10m\` (a time), \`lophn monitor --event <app>/<event>\` (an app event, \`--on <computer>\` for another computer; \`lophn/<event>\` for a lophn session event), \`lophn monitor --job <job>\` (that job's next run ends), \`lophn monitor --terminal <tab> [--match <regex>]\` (a terminal tab you opened exits or shows a line). You are woken once with what happened; \`lophn monitor list\` and \`lophn monitor cancel <wait>\` manage them. While a wait is on, your result to your parent waits too.
 - A child does the work itself; if it is unsure or needs approval, it uses \`ask\`, which goes to its parent (you).
 - \`session end <session>\` ends a child of yours and everything under it. You can end only your own children, not your parent or siblings.
 - Keep the body one short text of what you want: point to evidence by ID or file path and do not paste your conversation. Hand one piece of work to one receiver.

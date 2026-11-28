@@ -61,6 +61,7 @@ import { TOOL_CALL_ROUTES } from "./tool-calls.ts";
 import { TRACE_ROUTES } from "./traces.ts";
 import { TURN_READS } from "./turn-reads.ts";
 import { TURN_COMMANDS } from "./turns.ts";
+import { WAIT_ROUTES } from "./waits.ts";
 
 export const ROUTES = [
   ...SESSION_COMMANDS,
@@ -96,6 +97,7 @@ export const ROUTES = [
   ...HANDOFF_ROUTES,
   ...A2A_VERB_ROUTES,
   ...FOLLOW_UP_ROUTES,
+  ...WAIT_ROUTES,
   sendMessage,
   recordShellMessage,
   ...QUEUED_INPUT_ROUTES,

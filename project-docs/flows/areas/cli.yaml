@@ -524,6 +524,10 @@ links:
   - {entry: "cli:spawn", flow: spawn}
   - {entry: "cli:message", flow: message}
   - {entry: "cli:resume", flow: resume}
+  - {entry: "cli:wake", flow: wait-create}
+  - {entry: "cli:monitor", flow: wait-create}
+  - {entry: "cli:monitor.list", flow: wait-list}
+  - {entry: "cli:monitor.cancel", flow: wait-cancel}
   - {entry: "cli:handoff.write", flow: handoff-write}
   - {entry: "cli:ask.answer", flow: parent-ask-answer}
   - {entry: "cli:command.list", flow: project-commands-list}

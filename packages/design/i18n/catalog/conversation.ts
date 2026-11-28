@@ -83,6 +83,7 @@ export const conversation = {
   "conversation.button.fill-shell": "Run in shell mode",
   "conversation.button.session-new": "New session",
   "conversation.button.stop": "Stop",
+  "conversation.button.stop-wait": "Cancel wait for {label}",
   "conversation.empty.no-agent": "lophn isn't set up for conversations yet.",
   "conversation.empty.no-messages":
     "Nothing here yet. Write what you need below.",
@@ -199,6 +200,8 @@ export const conversation = {
   "conversation.label.dock-running": "Running · {count}",
   "conversation.label.dock-todo": "Todo",
   "conversation.label.dock-todo-count": "{done}/{total}",
+  "conversation.label.dock-waiting": "Waiting · {count}",
+  "conversation.label.wait-until": "until {time}",
   "conversation.label.duration-hours": "{hours, number}h",
   "conversation.label.duration-hours-minutes":
     "{hours, number}h {minutes, number}m",

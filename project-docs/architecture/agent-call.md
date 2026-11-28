@@ -139,14 +139,24 @@ agent가 다른 session과 말하는 길이다. 사람이 agent를 쓰는 모습
     - core wiring이 turn 끝을 구독해, outcome이 completed이고, 그 session이 가져가 일하고 아직 결과를 돌려주지 않은 `result` call이 있고, 그 turn의 마지막 agent 메시지 글이 비지 않았을 때만 보낸다. 글은 redaction과 본문 준비를 거쳐 machine 명령으로 보낸다. unattended 표시는 그 turn의 mode를 따른다.
     - 그 밖(멈춤, 실패)에는 보내지 않는다. 멈추거나 실패한 turn이 가져간 call은 18대로 `receiver_ended`로 닫힌다. 마지막 글이 빈 채 끝난 turn도 결과를 보낸다: 고정 글("The session ended its turn without a final message.")이다. lophn runtime에는 답 명령이 없어 열어 두면 부모가 영영 기다린다.
     - runtime 쪽(turn을 닫기 전)이나 tx 안에서 하지 않는다. 멈춘 turn에 결과가 나가면 안 되고 본문 blob은 tx 안에서 만들 수 없다. 마지막 응답 읽기는 run의 결과와 같은 규칙이고 글만 싣는다(`architecture/run.md`).
-    - 결과를 돌려줄 call을 여럿 가졌으면(결과를 쥐고 있는 사이 부모가 말을 더 보냈다) 보내는 때에 모두에게 같은 글을 한 번씩 돌려준다. 한 turn이 받은 입력이 둘이어도 마지막 글은 하나이고 부모에게는 모두 같은 일의 결과다. turn 입력이 된 call부터, 없으면 오래된 것부터 보낸다.
+    - 결과를 돌려줄 call을 여럿 가졌으면(결과를 쥐고 있는 사이 부모가 말을 더 보냈다) 보내는 때에 모두 같은 글로 닫는다. 한 turn이 받은 입력이 둘이어도 마지막 글은 하나이고 부모에게는 모두 같은 일의 결과다. 같은 부모가 준 call은 그 부모에게 입력 하나로 간다(같은 글이 두 번 오면 부모가 사람에게 두 번 말한다). 다른 부모나 다른 컴퓨터가 준 call은 따로 간다.
     - 쥐고 있던 call은 결과를 못 보내고 끝나도 닫는다. 이 session의 뒤 turn이 failed나 interrupted로 끝나면 그 turn의 입력이 call이 아니어도 쥐고 있던 `result` call 전부를 `receiver_ended`로 닫고, lophn을 켤 때는 가져갔지만 running turn이 없는 `result` call을 `lophn_restarted`로 닫는다. 부모가 영영 기다리지 않게 한다.
-27. 자식에게 맡긴 일이 아직 돌아오지 않았으면 내 결과를 쥐고 있는다. 받은 session이 보낸 결과 call(`result`인 outgoing call, ask 제외)이 하나라도 열려 있거나 아직 시작하지 않은 입력이 queue에 있는 동안에는 결과를 보내지 않고, 둘 다 없어진 뒤 첫 turn의 끝에 그 turn의 마지막 글을 보낸다. queue의 입력을 기다리는 것은 그 입력이 곧 새 turn을 시작해 더 나은 마지막 글을 낼 것이기 때문이다. 이유: 자식에게 맡기고 turn을 끝낸 부모의 "맡겼다"는 글이 자기 부모에게 결과로 가면 부모는 일이 끝난 줄 안다. 이 열린 call 수는 workflow `agent()`가 turn 끝이 일의 끝인지 보는 길과 같은 값이다(`architecture/workflow.md`). 답 없는 message(`none`)는 세지 않는다.
+27. 자식에게 맡긴 일이 아직 돌아오지 않았으면 내 결과를 쥐고 있는다. 받은 session이 보낸 결과 call(`result`인 outgoing call, ask 제외)이 하나라도 열려 있거나, 걸어 둔 기다림(28a)이 있거나, 아직 시작하지 않은 입력이 queue에 있는 동안에는 결과를 보내지 않고, 모두 없어진 뒤 첫 turn의 끝에 그 turn의 마지막 글을 보낸다. queue의 입력을 기다리는 것은 그 입력이 곧 새 turn을 시작해 더 나은 마지막 글을 낼 것이기 때문이다. 이유: 자식에게 맡기고 turn을 끝낸 부모의 "맡겼다"는 글이 자기 부모에게 결과로 가면 부모는 일이 끝난 줄 안다. 이 열린 call 수와 기다림 수의 합은 workflow `agent()`가 turn 끝이 일의 끝인지 보는 길과 같은 값이다(`architecture/workflow.md`). 답 없는 message(`none`)는 세지 않는다.
 28. harness runtime session은 run-loop 입력함이 아니라 harness queue가 받는다(`architecture/coding-agent.md`). 결과는 같다: 입력을 가져간 turn의 마지막 agent 글이다.
     - GUI 탭 팀원(`architecture/harness-gui.md` "팀원", `harness_gui = 1`)은 project의 GUI 탭이 받는다. project에서 spawn으로 연 내장 coding agent는 팀원으로 열려 core가 그 project에 탭을 연다. 그 queue는 그 탭이 쉴 때 하나씩 그 탭의 새 turn으로 들어간다.
     - 묶인 탭이 없는 팀원에게 입력이 오면 core가 그 project에 터미널을 열어 그 CLI session을 resume하거나 새로 띄우고 거기 넣는다(project마다 일하는 탭이 8개까지이고 넘으면 줄 서며, 할 일이 끝나면 닫는다). 그 turn이 harness 자신의 승인 card에 닿으면 사람이 탭에서 답할 때까지 기다린다.
     - Home·앱 workspace·custom harness agent의 session(`harness_gui = 0`)은 core 안 background 실행기가 같은 상주 ACP 어댑터(`terminal: null`)로 받아 돌리고, 승인·질문은 자동으로 거절/미응답 처리하며, queue가 비면 짧은 linger 뒤 handle을 닫는다.
     - harness session은 archive되지 않고 열린 채라 13의 `receiver_ended`가 저절로 오지 않는다. 그래서 결과를 돌려주는 call을 가져간 turn이 글 없이 끝나거나(멈춤, 실패, 탭·handle 닫힘이나 restart 탭의 TUI 전환), 사람 메시지가 연 turn이 그 call을 가져갔거나, 30초 안에 turn이 열리지 않거나, 탭을 열 수 없으면(상한, 실패) core가 그 call 하나를 `receiver_ended`로 닫는다. 사람이 그 coding session을 Recent에서 지우면 팀원 session이 보관되어 받은 열린 call도 같이 닫힌다. 아직 가져가지 않은 call은 탭이 TUI를 보이는 동안 기다린다.
+
+### 기다림
+
+28a. agent는 자기 session을 나중에 한 번 깨우게 기다림을 건다(`lophn wake`, `lophn monitor`). 새 session을 열지 않고, 다른 session에 말을 넣지 않는다. 기다릴 것은 넷이다: 시각(timer), 앱이 선언한 event나 core의 `lophn` session event(다른 컴퓨터의 앱 event도), 이 컴퓨터 job의 다음 run이 끝남, 그 session이 연 터미널 탭의 process가 끝나거나 화면에 맞는 줄이 나옴.
+    - 한 번 깨우면 끝난다. 다시 기다리려면 다시 건다. turn 하나가 비용이라 일어날 때마다 깨우지 않는다.
+    - 끝나는 길은 일어남(fired), 시간을 넘김(expired, 최대 24시간), 취소(cancelled), 멈춤(stopped: 지켜볼 수 없게 됨, session이 끝남)이고 session이 끝난 때만 빼고 모두 그 session에 program 입력(notice `wait_ended`) 하나를 넣는다. 사람이 거둔 때도 깨운다: 27이 쥐고 있던 결과가 그 turn의 끝에 나간다. agent가 자기 것을 거둘 때는 그 turn 안이라 넣지 않는다.
+    - 깨우는 입력에 바깥 글(event payload, 터미널 화면)을 실을 때는 지시가 아닌 data로 감싼다(`<lophn-untrusted source="monitor">`).
+    - session 하나에 셋까지다(넘으면 `conflict`). 사람 승인은 없다: 자기만 깨우고 바깥 효과가 없다. event 기다림의 보이는 범위는 job이 event를 듣는 규칙과 같고 자기 session의 event로는 깨우지 않는다. 터미널 기다림은 core가 아니라 그 session의 자격으로 지켜봐 그 session이 연 탭만 볼 수 있다. 명령을 core가 따로 실행하지 않는다(명령은 `lophn tab open --terminal`과 `lophn terminal`의 권한 그대로다).
+    - 걸린 기다림은 ledger에 남는다. 켤 때 지난 timer는 바로 깨우고 지난 것은 풀며, 남은 event·job·터미널 기다림은 "꺼져 있던 동안은 못 봤다"는 입력을 한 번 넣는다. event는 저장하지 않는다(`architecture/event.md`).
+    - 사람은 대화 화면 입력칸 위 dock의 Waiting card에서 걸린 것과 언제까지인지를 보고 거둔다.
 
 ### 팀
 
@@ -186,11 +196,14 @@ agent가 다른 session과 말하는 길이다. 사람이 agent를 쓰는 모습
 - CLI·tool: `lophn spawn`, `lophn message`(둘 다 `--image <path>`, `spawn`은 `--on <컴퓨터>`·`--as`·`--worktree`), `lophn session list|end`, `lophn ask answer`, `lophn agent list`, `lophn agent card`. `spawn`, `session list`, `agent list`, `agent card`는 `--on <컴퓨터>`로 사람의 다른 컴퓨터에 닿는다. 같은 일을 하는 lophn tool이 있다. 옛 `call send|reply|cancel`, `team spawn|read|end`는 없다.
 - 저장: ledger 표 `agent_calls`(위 "모델")와 `sessions.spawned_by`, `sessions.runs_on`(다른 컴퓨터에서 도는 팀원의 자리), `sessions.called_from_kind`·`called_from_id`. 설정 `lophn-agent.call_policy`(`{private, workspaces}`. 앱·job·event·mail·목록의 것이고 옛 agent 쌍 규칙 칸은 data step이 지웠다), `lophn-agent.team`(`{max_members, max_depth}`). schema step `router.no-conversation`이 `reply: conversation`을 `none`으로 옮기고 열려 있던 agent 보낸 conversation call을 `closed`로 닫는다.
 - 앱이 보낸 call route(core 안 machine): `calls/app-send`(`SendAppCall`), `calls/app-cancel`(`CancelAppCall`). 앱 화면이 부르는 route(resource `app_calls`, actor user. shell main이 앱을 정해 싣는다): `send`(`to`, `reply`, `text`, 선택 `key`), `read`(이 앱이 보낸 것만), `cancel`, `list`(보이는 session이 받았거나 보낸 call 최대 50), 그리고 `app_agents/list`(앱 workspace에서 부를 수 있는 agent 명함. reader의 `agents/cards`를 쓴다). 앱 process에는 broker 길이 없다.
+- 기다림 route(resource `waits`): command `waits/create`(`wait.create`, actor agent: `spec`(`timer` | `event` `{source, event, machine?}` | `job` `{job}` | `terminal` `{tab, match?}`), `after_ms?`, `note?`. 결과 `{wait}`), `waits/cancel`(agent는 자기 것, 사람은 아무것이나), machine 명령 `waits/deliver`(끝내고 깨우기), read `waits/list`. CLI·tool `lophn wake --in`, `lophn monitor --event|--job|--terminal [--on] [--match] [--for]`, `lophn monitor list|cancel`. 저장: ledger 표 `session_waits`(걸린 동안 `active`, 끝나면 바뀌지 않는다). change 이름 `session_waits`.
 - 입력 봉투(`RoutedInput`): 종류(message, call, reply, reaction, step 등), from, call, reply_to, body, refs, delivery, `reply`, 결과(outcome), event, notice, step, unattended.
 - 내부 topic: `router.team-spawned`(spawn commit 뒤 탭 열기), `router.ask-answered`, `router.ask-ended`, `router.app-call-settled`(앱이 보낸 call이 끝남), `router.agent-call-settled`(agent가 보낸 열린 call이 끝남. workflow `agent()`의 정산 대기를 깨운다).
 - 고정 글: 늦은 실패 알림(이유마다 하나. `closed`는 "that session is not alive. Spawn a new one."), 취소 알림(글 없음, 알림 종류가 말한다), spawn 첫 입력 앞의 글, 결과를 돌려주는 입력 끝의 줄, `team_changed`.
 
 ## 결정
+
+- **기다림은 자기 session만 깨운다(사람, 2026-11-29).** 바깥 일을 기다리는 길이 없어 agent가 확인하라고 다른 session에 말을 되풀이해 보냈다(Home이 vmi의 자식에게 job 첫 run 뒤 확인을 세 번 보냈다). Claude Code의 ScheduleWakeup·Monitor와 같은 모양이고 job과 달리 새 session을 열지 않아 승인을 받지 않는다. 명령 실행을 지켜보는 것은 core가 명령을 돌리지 않고 터미널 탭을 지켜보는 것으로 했다: harness agent의 명령이 자기 sandbox 밖에서 도는 권한 길을 하나 더 만들지 않는다(agent).
 
 - **통신은 spawn, message 둘이고 결과는 저절로 돌아온다(사람, 2026-11-28·29).** 사람이 agent를 쓰는 모습과 같다(Claude Code의 Agent tool과 SendMessage). 옛 구조는 "새 session을 열지, 열린 session에 보낼지, 답할지, 대화를 이을지"를 보내는 agent가 골랐고 선택이 틀리면 session이 늘고 보고가 길을 잃었다. 동사가 뜻을 정하면 고르는 것이 부모의 판단(다시 쓸지 새로 열지) 하나로 줄어든다. 결과를 저절로 돌리는 것(2026-11-29, 추천대로)은 부모가 준 일의 끝이 자식의 turn 끝이라는 뜻이 이미 분명하기 때문이다. 그 밖의 message(형제끼리, 진행 보고)에는 저절로 가는 답이 없고 답하려면 message를 보낸다. 버린 안: 답 방식 칸(`none | result | conversation`)을 agent가 고르기, `call reply`, `fallback`("있으면 보내고 없으면 연다"는 Orleans식으로 token을 새게 한다).
 - **`resume`은 보관된 session을 그 자리에서 다시 연다.** 죽은 session에 message하면 `conflict`이고 글이 "resume it if it is your child, or spawn a new one"이다. 되살리기는 비용이 들어 부모가 고르게 둔다(사람, 2026-11-28). 되살리는 것은 자기가 연 자식뿐이다(사람, 2026-11-29): agent가 사람이 보관한 대화를 되살리지 못하게 한다. GUI 탭 팀원은 터미널이 끝나도 입력이 오면 core가 탭을 다시 열어 주므로 보관됐을 때만 죽은 것이다(agent). 그래서 resume에 CLI resume 길을 따로 두지 않았다.

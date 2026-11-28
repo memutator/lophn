@@ -244,6 +244,10 @@ files:
     covers: [session-change-mode:ok, session-change-mode:forbidden, session-open:ok, session-fork:ok, ledger-migrate:applied]
     note: "sessions/change-mode의 로컬 자유 변경·원격 device 하향 전용(상향 forbidden), startSession의 defaultMode·팀 자식 parentMode 상한·비허락 mail 상한, fork 미상속, sessionPermissionModeSchemaSteps migration과 turns trigger 보존"
 
+  - path: packages/core/lophn-agent/waits/commands_test.ts
+    covers: [wait-create:created, wait-create:too-many, wait-create:bad-spec, wait-create:not-agent, wait-cancel:cancelled, wait-cancel:person-cancel-wakes, wait-cancel:not-found, wait-cancel:already-ended, wait-deliver:woken, wait-deliver:ended-quietly, wait-deliver:already-ended]
+    note: "기다림 셋 한도와 timer의 시각, 남의 것 거두기 거절, 사람이 거두면 깨움, 끝난 기다림은 바뀌지 않음(trigger), 깨우는 입력의 바깥 글을 data로 감쌈"
+
   - path: packages/core/lophn-agent/session/guards_test.ts
     covers: [session-compact-request:forbidden]
     note: "Compact 요청 guard는 사람과 machine만 통과시킨다(순수 함수). agent·app 거절은 session-compact-request:forbidden"

@@ -9,6 +9,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Clock,
   Code,
   Coins,
   Copy,
@@ -96,4 +97,6 @@ export const conversationIcons = {
   bookmark: Bookmark,
   // goal을 멈춘다. 다시 하기는 `actionIcons.run`이다.
   pause: Pause,
+  // dock의 Waiting card: session이 걸어 둔 기다림(`lophn wake`, `lophn monitor`).
+  waiting: Clock,
 } as const satisfies Record<string, LucideIcon>;

@@ -53,6 +53,7 @@ const ID_PREFIXES = {
   pcs: "PhoneCustody",
   stg: "StagedSettings",
   wkt: "Worktree",
+  wai: "Wait",
 } as const;
 
 export type IdPrefix = keyof typeof ID_PREFIXES;

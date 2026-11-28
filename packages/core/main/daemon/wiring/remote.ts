@@ -10,6 +10,7 @@
 // (remote/carry.ts. remote가 켜진 동안만 돈다).
 // remote key 둘(host key, 서명 key)에는 만든 기계의 id가 찍힌다. 기동마다 지금 id와 대조해 다른 기계에서 복사된 key거나 하나만
 // 읽히면 명단을 버리고 둘 다 지운다. 명단에서 이 컴퓨터가 빠진 것을 알아도 같은 길로 버리고 새 key로 다시 선다.
+
 import { readFile, rename, rmdir, unlink, writeFile } from "node:fs/promises";
 import { networkInterfaces } from "node:os";
 import process from "node:process";
@@ -23,6 +24,35 @@ import {
   ok,
   type Result,
 } from "../../../../base/mod.ts";
+import {
+  type Assignment,
+  assignmentGet,
+} from "../../../../protocol/approvals/mod.ts";
+import {
+  confirmationRefSchema,
+  type Id,
+} from "../../../../protocol/base/mod.ts";
+import { publishStateChanged } from "../../../../protocol/events/changes.ts";
+import { jobEventTriggers } from "../../../../protocol/jobs/mod.ts";
+import { agentRead } from "../../../../protocol/lophn-agent/agent-definitions.ts";
+import {
+  DEFAULT_CALL_POLICY,
+  isPrivate,
+} from "../../../../protocol/lophn-agent/call-policy.ts";
+import type { Workspace } from "../../../../protocol/lophn-agent/workspaces.ts";
+import { resolveMachine } from "../../../../protocol/machine/requester.ts";
+import {
+  carryFile,
+  machineGone,
+  machineRemoved,
+  machineSigningKey,
+  signManifest,
+} from "../../../../protocol/remote/carry.ts";
+import {
+  rosterGrantSet,
+  rosterGrants,
+  rosterGrantsSeed,
+} from "../../../../protocol/remote/grants.ts";
 import {
   createRelay,
   devicesClearPush,
@@ -51,36 +81,17 @@ import {
   rosterStatements,
   rosterStore,
 } from "../../../../protocol/remote/mod.ts";
-import {
-  confirmationRefSchema,
-  type Id,
-} from "../../../../protocol/base/mod.ts";
-import {
-  carryFile,
-  machineGone,
-  machineRemoved,
-  machineSigningKey,
-  signManifest,
-} from "../../../../protocol/remote/carry.ts";
-import {
-  rosterGrants,
-  rosterGrantSet,
-  rosterGrantsSeed,
-} from "../../../../protocol/remote/grants.ts";
-import {
-  type Assignment,
-  assignmentGet,
-} from "../../../../protocol/approvals/mod.ts";
-import { agentRead } from "../../../../protocol/lophn-agent/agent-definitions.ts";
-import { jobEventTriggers } from "../../../../protocol/jobs/mod.ts";
-import type { Workspace } from "../../../../protocol/lophn-agent/workspaces.ts";
-import { resolveMachine } from "../../../../protocol/machine/requester.ts";
+import { browserVaultExchange } from "../../../../protocol/secrets/browser-vault.ts";
 import type { AuthenticatedContext } from "../../../../protocol/server/mod.ts";
 import {
   type Dial,
   join,
   parseInviteText,
 } from "../../../../remote-client/mod.ts";
+import { OUTBOUND_CALLS_SCHEMA_STEPS } from "../../../apps/calls/outbound-schema.ts";
+import { receivedAppEvent } from "../../../apps/events/mod.ts";
+import { EVENT_PUBLICATIONS_MACHINE_STEPS } from "../../../apps/events/schema.ts";
+import { invocationsRemoteCallerSchemaSteps } from "../../../apps/invocations/mod.ts";
 import { PERMISSIONS_PHONE_KIND_STEPS } from "../../../apps/permissions/schema.ts";
 import { rewindUnknownSchemaSteps } from "../../../apps/rewind/mod.ts";
 import { foldSyncLogDevice } from "../../../apps/sync/device-fold.ts";
@@ -91,7 +102,9 @@ import {
 } from "../../../apps/sync/schema.ts";
 import { type PushDevice } from "../../../attention/mod.ts";
 import { createExpoPushSender } from "../../../attention/push/mod.ts";
+import { callPolicySetting } from "../../../config/setting-declarations.ts";
 import {
+  browserShareSetting,
   devicesSetting,
   remoteAddressesSetting,
   remoteEnabledSetting,
@@ -100,15 +113,7 @@ import {
   remotePushSetting,
   remoteRelaySetting,
 } from "../../../config/shell-settings.ts";
-import { callPolicySetting } from "../../../config/setting-declarations.ts";
-import {
-  DEFAULT_CALL_POLICY,
-  isPrivate,
-} from "../../../../protocol/lophn-agent/call-policy.ts";
-import { receivedAppEvent } from "../../../apps/events/mod.ts";
 import { hidingSessions } from "../../../events/mod.ts";
-import { EVENT_PUBLICATIONS_MACHINE_STEPS } from "../../../apps/events/schema.ts";
-import { invocationsRemoteCallerSchemaSteps } from "../../../apps/invocations/mod.ts";
 import {
   FOLDER_AWAY_NOTIFIED_STEPS,
   FOLDER_CARRY_MARKS_STEPS,
@@ -117,25 +122,17 @@ import {
   FOLDER_EVENTS_SEEN_STEPS,
   FOLDER_SCHEMA_STEPS,
 } from "../../../folder/schema.ts";
-import { OUTBOUND_CALLS_SCHEMA_STEPS } from "../../../apps/calls/outbound-schema.ts";
+import { WORKSPACE_LIFECYCLE_SCHEMA_STEP } from "../../../follow-ups/mod.ts";
+import { jobMachineSchemaSteps } from "../../../jobs/machine-schema.ts";
 import { providerMultiCredentialsSchemaSteps } from "../../../lophn-agent/providers/mod.ts";
 import {
   guiMemberSchemaSteps,
   workflowOriginSchemaSteps,
 } from "../../../lophn-agent/session/mod.ts";
-import { workflowLinesSchemaSteps } from "../../../workflows/mod.ts";
-import { WORKFLOW_INPUTS_SCHEMA_STEP } from "../../../workflows/inputs-schema.ts";
-import { WORKFLOW_CHECKPOINTS_SCHEMA_STEP } from "../../../workflows/checkpoint-schema.ts";
-import { WORKSPACE_LIFECYCLE_SCHEMA_STEP } from "../../../follow-ups/mod.ts";
 import {
   memberRunsOnSchemaSteps,
   remoteSenderMessagesSchemaSteps,
 } from "../../../lophn-agent/session/remote-sender-schema.ts";
-import {
-  mailSchemaSteps,
-  remoteSenderCallsSchemaSteps,
-} from "../../../router/mod.ts";
-import { jobMachineSchemaSteps } from "../../../jobs/machine-schema.ts";
 import { readMachineId } from "../../../machine/mod.ts";
 import {
   PROJECTS_FORMER_IDENTITY_STEPS,
@@ -145,24 +142,13 @@ import {
 import { devicePrincipal } from "../../../remote/call.ts";
 import { type CarryLinks, createCarryLinks } from "../../../remote/carry.ts";
 import {
-  createVaultSync,
-  type VaultSync,
-} from "../../../secrets/vault-sync.ts";
-import { browserShareSetting } from "../../../config/shell-settings.ts";
-import { browserVaultExchange } from "../../../../protocol/secrets/browser-vault.ts";
-import { publishStateChanged } from "../../../../protocol/events/changes.ts";
-import {
-  changesSubscriptions,
-  createRemoteSubscriptions,
-  sharesAppEvent,
-} from "../../../remote/subscriptions.ts";
-import {
   createGrants,
   GRANTS_COMMANDS,
   GRANTS_SCHEMA_STEPS,
   type Grants,
   grantsRead,
 } from "../../../remote/grants.ts";
+import { hubRelayUrls } from "../../../remote/links.ts";
 import {
   addSigningKey,
   createDeviceCredentials,
@@ -203,13 +189,25 @@ import {
   screensRevoked,
   stampHostKeyMachine,
 } from "../../../remote/mod.ts";
-import { hubRelayUrls } from "../../../remote/links.ts";
 import {
   openRelayWebSocket,
   type RelayClient,
   startRelayClient,
 } from "../../../remote/relay-client.ts";
+import {
+  changesSubscriptions,
+  createRemoteSubscriptions,
+  sharesAppEvent,
+} from "../../../remote/subscriptions.ts";
+import {
+  mailSchemaSteps,
+  remoteSenderCallsSchemaSteps,
+} from "../../../router/mod.ts";
 import { systemTimers } from "../../../runs/mod.ts";
+import {
+  createVaultSync,
+  type VaultSync,
+} from "../../../secrets/vault-sync.ts";
 import { RouteRegistry } from "../../../server/mod.ts";
 import {
   type ReaderRegistration,
@@ -217,8 +215,12 @@ import {
 } from "../../../storage/ledger/mod.ts";
 import type { DataStep } from "../../../storage/migration/mod.ts";
 import { createAdmission } from "../../../supervision/responsiveness/mod.ts";
+import { WORKFLOW_CHECKPOINTS_SCHEMA_STEP } from "../../../workflows/checkpoint-schema.ts";
+import { WORKFLOW_INPUTS_SCHEMA_STEP } from "../../../workflows/inputs-schema.ts";
+import { workflowLinesSchemaSteps } from "../../../workflows/mod.ts";
 import type { WiringContext, WiringFactory } from "./context.ts";
 import { readProductVersion } from "./notices.ts";
+import { waitMachines } from "./waits.ts";
 
 // 기기 행의 마지막 연결을 적고 읽고 push token을 읽고 거두고, 명단을 읽고 쓰고 버리는 core 안 machine 자격이다.
 // 기동 때 ledger에 기록한다.
@@ -1341,6 +1343,7 @@ export function remoteWiring(
             ),
           );
         },
+        waits: () => waitMachines(ctx.ledgerPath),
         apps: () => ctx.peek.appMachineSubscriptions?.() ?? [],
         computers: () => links.computers(),
         resolve: (ref) => resolveMachine(ref, links.computers()),

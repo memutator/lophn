@@ -45,7 +45,9 @@ export function changesSubscriptions(
 ): boolean {
   return changes.some(
     (change) =>
-      ["remote_devices", "jobs", "releases", "apps"].includes(change.name) ||
+      ["remote_devices", "jobs", "releases", "apps", "session_waits"].includes(
+        change.name,
+      ) ||
       (change.name === "settings" &&
         (change.id === null || change.id === callPolicyKey)),
   );
@@ -56,6 +58,8 @@ export type RemoteSubscriptionsDeps = {
   jobs(): Promise<
     Result<readonly { machine: Id<"mch">; workspace: Workspace | null }[]>
   >;
+  // 다른 컴퓨터의 앱 event를 기다리는 session(`lophn monitor --event --on`)이 있는 컴퓨터.
+  waits(): Result<readonly Id<"mch">[]>;
   // active 앱의 active release가 `subscriptions[].machine`으로 적은 컴퓨터 이름.
   apps(): readonly { app: Id<"app">; machines: readonly string[] }[];
   // 명단의 컴퓨터(이 컴퓨터 포함)와 이름 풀기.
@@ -102,6 +106,8 @@ export function createRemoteSubscriptions(deps: RemoteSubscriptionsDeps) {
         if (!deps.isPrivate(job.workspace)) wanted.add(job.machine);
       }
     }
+    const waits = deps.waits();
+    if (waits.ok) for (const machine of waits.value) wanted.add(machine);
     for (const { app, machines } of deps.apps()) {
       if (deps.isPrivate({ kind: "app", id: app })) continue;
       for (const name of machines) {

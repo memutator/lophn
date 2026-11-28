@@ -28,6 +28,7 @@ import { TAB_COMMANDS } from "./tab.ts";
 import { TERMINAL_COMMANDS } from "./terminal.ts";
 import type { Command } from "./types.ts";
 import { UPDATE_COMMANDS } from "./update.ts";
+import { WAIT_COMMANDS } from "./wait.ts";
 import { WORKFLOW_COMMANDS } from "./workflow.ts";
 import { WORKTREE_COMMANDS } from "./worktree.ts";
 
@@ -43,6 +44,7 @@ export { defineCommand } from "./types.ts";
 
 export const COMMANDS: readonly Command[] = [
   ...A2A_COMMANDS,
+  ...WAIT_COMMANDS,
   ...PROJECT_COMMAND_CLI_COMMANDS,
   ...AGENT_COMMANDS,
   ...ARTIFACT_COMMANDS,

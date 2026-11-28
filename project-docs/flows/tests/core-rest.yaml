@@ -433,6 +433,10 @@ files:
       - turn-result:not-sent
     note: "부모가 준 일을 가져간 turn의 마지막 글이 runtime과 상관없이 한 번 결과로 가고, 멈춤·실패는 보내지 않고 빈 글은 고정 글로 보내며, 자식에게 맡긴 일이 돌아오기 전이나 시작하지 않은 입력이 queue에 있는 동안은 쥐고 있다가 마지막 turn 끝에 쥐고 있던 모든 call에 같은 글을 보낸다. lophn 부모의 ask는 ask answer로만 답하고 그 밖의 runtime은 마지막 글이 답이다. port는 가짜다"
 
+  - path: packages/core/main/daemon/wiring/waits_test.ts
+    covers: [wait-watch:fired]
+    note: "터미널 기다림이 core가 아니라 기다림을 건 session의 자격으로 terminal/wait을 부름(그 session이 연 탭만 보인다)"
+
   - path: packages/core/main/daemon/wiring/call-policy-no-agents_test.ts
     covers: [settings-call-policy-no-agents:removed, settings-call-policy-no-agents:skipped]
     note: "옛 call 정책의 agent 쌍 규칙(agents)을 지우는 data step. 다른 규칙과 설정은 그대로고 두 번 돌려도 같다(둘째는 skipped)"

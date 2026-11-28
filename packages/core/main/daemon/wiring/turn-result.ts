@@ -15,6 +15,7 @@ import type {
 } from "../../../../protocol/server/mod.ts";
 import { hasUnstartedSessionMessages } from "../../../lophn-agent/session/message-commands.ts";
 import { ledgerSnapshot } from "../../../lophn-agent/session/rewind/files.ts";
+import { countActiveWaits } from "../../../lophn-agent/waits/mod.ts";
 import {
   callsAutoReply,
   countOpenOutgoingCalls,
@@ -64,7 +65,7 @@ export type TurnResultPorts = {
   taken(
     session: string,
   ): Promise<Result<{ call: string; ask: boolean; parent: string | null }[]>>;
-  // 그 session이 보낸, 아직 결과를 받지 못한 일 수(자식에게 맡겨 놓고 기다리는 중).
+  // 그 session이 보낸, 아직 결과를 받지 못한 일 수와 걸어 둔 기다림 수(자식이나 일을 기다리는 중).
   waiting(session: string): Promise<Result<number>>;
   // 이 session이 받았는데 아직 turn이 가져가지 않은 입력이 있는지(자식의 결과, 사람 메시지 등).
   queued(session: string): Promise<Result<boolean>>;
@@ -205,10 +206,13 @@ export const turnResultWiring: WiringFactory = () => {
             snapshot((sql) => hasUnstartedSessionMessages(sql, session)),
           );
         },
+        // 자식에게 맡긴 일과 걸어 둔 기다림(`wake`, `monitor`)이 남았으면 아직 일하는 중이다.
         waiting(session) {
           return Promise.resolve(
-            snapshot((sql) =>
-              countOpenOutgoingCalls({ sql }, session as Id<"ses">),
+            snapshot(
+              (sql) =>
+                countOpenOutgoingCalls({ sql }, session as Id<"ses">) +
+                countActiveWaits(sql, session),
             ),
           );
         },

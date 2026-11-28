@@ -1,0 +1,24 @@
+id: agent-wait
+version: 0.23.196
+title: agent가 자기 session을 나중에 한 번 깨우는 기다림(wake, monitor)을 건다
+platform_note: none
+modules: [packages/core/lophn-agent, packages/core/router, packages/core/remote, packages/protocol, packages/cli, packages/shell/renderer]
+change: |
+  전: agent가 바깥 일(시간, 앱·core event, job의 run, 터미널의 명령)을 기다릴 길이 없었다. job은 새 session을 열고 사람 승인이 필요했다. 그래서 agent는 확인하라고 다른 session에 말을 되풀이해 보냈다. 한 turn이 같은 부모의 일 둘을 끝내면 부모에게 같은 결과 입력이 둘 갔다.
+  후: `lophn wake --in <time>`(시각)과 `lophn monitor --event <source>/<name> [--on <computer>] | --job <job> | --terminal <tab> [--match <regex>]`가 그 session을 한 번 깨우는 기다림을 건다. 일어남·시간 넘김(최대 24시간)·사람의 취소·지켜볼 수 없음이면 그 session에 입력(notice `wait_ended`) 하나가 가고 기다림이 끝난다. 바깥 글은 data로 감싼다. session 하나에 셋까지이고 승인은 없다. 걸린 동안은 그 session이 부모에게 줄 결과를 쥐고 있고 workflow `agent()`도 아직 일하는 중으로 본다. 대화 화면 dock의 Waiting card가 걸린 것을 보이고 사람이 거둔다. 터미널 기다림은 그 session의 자격으로 그 session이 연 탭만 지켜보고 core가 명령을 따로 돌리지 않는다. 같은 부모가 준 일은 결과 입력 하나로 간다.
+  저장: ledger step `lophn-agent.session-waits`(표 `session_waits`, 끝난 행은 바뀌지 않는다). change 이름 `session_waits`, id 접두어 `wai`, route `waits/create|cancel|deliver|list`, CLI `wake`, `monitor`, `monitor list|cancel`. 앱 slug `wake`, `monitor`는 예약된다.
+why: |
+  a2a verbs 뒤 같은 시나리오를 다시 돌렸을 때 Home이 vmi의 자식에게 "job 첫 run 뒤 확인"을 세 번 보냈다. 기다릴 길이 없어서다. Claude Code의 ScheduleWakeup·Monitor와 같은 모양을 lophn에 둔다.
+decisions:
+  - text: 시각, 앱·core event, job의 다음 run, 터미널 탭을 기다릴 수 있게 한다. Monitor도 넣는다(job을 구독하면 이번 같은 일이 풀린다).
+    by: person
+  - text: 한 번만 깨우고, 승인 없이, session 하나에 셋, 최대 24시간, 재시작을 넘고 꺼져 있던 동안은 못 봤다고 알린다, 걸린 동안 결과를 쥐고 있는다, 사람이 화면에서 보고 거둔다.
+    by: person
+  - text: 명령을 지켜보는 것은 core가 명령을 돌리지 않고 agent가 연 터미널 탭을 지켜보는 것으로 했다. 버린 길은 core가 명령을 실행하는 것이다(harness agent의 명령이 자기 sandbox 밖에서 도는 권한 길이 하나 더 생긴다).
+    by: agent
+  - text: 사람이 거두면 그 session을 깨운다. 깨우지 않으면 쥐고 있던 결과가 다음 turn까지 나가지 않는다.
+    by: agent
+  - text: job 기다림은 job_runs의 끝난 시각을 15초마다와 StateChanged(jobs)마다 본다. 새 core event를 만들지 않는다.
+    by: agent
+checklist:
+  - "agent에게 `lophn wake --in 1m`을 시키면 1분 뒤 그 대화에 새 turn이 서는지, 그동안 입력칸 위 dock에 Waiting card가 보이고 Cancel로 거둘 수 있는지 본다"

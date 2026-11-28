@@ -490,5 +490,9 @@
   {
     "id": "lophn-agent.sessions.opener",
     "sha256": "73f05ba141a9b42f210c73bc0320942bcb0b62e78a5b81732d9eb334d5ce9196"
+  },
+  {
+    "id": "lophn-agent.session-waits",
+    "sha256": "156d2c735b1e9131034bbab1f6dd78dab45bc349c5c6d85264bfa59aa50109ba"
   }
 ]

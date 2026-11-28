@@ -375,6 +375,8 @@ export const RESERVED_APP_SLUGS: readonly string[] = [
   "spawn",
   "message",
   "resume",
+  "wake",
+  "monitor",
   "call",
   "reply",
   "cancel",

@@ -45,6 +45,7 @@ const NOTICE_KINDS = [
   "call_cancelled",
   "activation_finished",
   "files_arrived",
+  "wait_ended",
   "date",
 ] as const;
 export type NoticeKind = (typeof NOTICE_KINDS)[number];
@@ -65,6 +66,7 @@ export const UNTRUSTED_SOURCES = [
   "terminal.act",
   "terminal.wait",
   "tab.list",
+  "monitor",
 ] as const;
 export type UntrustedSource = (typeof UNTRUSTED_SOURCES)[number];
 

@@ -68,6 +68,7 @@ function setup(input: {
   const state = { ...input };
   const subscriptions = createRemoteSubscriptions({
     jobs: async () => ok(state.jobs),
+    waits: () => ok([]),
     apps: () => state.apps,
     computers: () => computers,
     resolve: (ref) => resolveMachine(ref, computers),

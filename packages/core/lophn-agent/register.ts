@@ -204,6 +204,7 @@ import {
   modelCallBodyFields,
   usageSchemaSteps,
 } from "./usage/mod.ts";
+import { waitCommands, waitReads } from "./waits/mod.ts";
 import {
   openDepsOf,
   SESSION_END_DEPS,
@@ -923,6 +924,9 @@ export function createLophnAgent(ports: LophnAgentPorts) {
       revertCommands.amend,
       revertCommands.apps,
       followUpCommands.report,
+      waitCommands.create,
+      waitCommands.cancel,
+      waitCommands.deliver,
     ],
     reads: [
       reads.read,
@@ -957,6 +961,7 @@ export function createLophnAgent(ports: LophnAgentPorts) {
       revertReads.checkpoints,
       revertReads.list,
       followUpReads.list,
+      waitReads.list,
       instructionsGetRoute(),
     ],
     // model.call 본문은 blob 참조만 남는다. tool call 입력·출력도 같은 종류다.

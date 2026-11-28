@@ -108,6 +108,8 @@ import { terminalViewWiring } from "./wiring/terminal-view.ts";
 import { terminalsWiring } from "./wiring/terminals.ts";
 import { turnResultWiring } from "./wiring/turn-result.ts";
 import { updatesWiring } from "./wiring/updates.ts";
+import { waitsWiring } from "./wiring/waits.ts";
+import { createCoreRegistration as createWaitsRegistration } from "./wiring/waits-registration.ts";
 import { workflowsWiring } from "./wiring/workflows.ts";
 import { workspaceDataMoveWiring } from "./wiring/workspace-data-move.ts";
 import { workspaceReaderWiring } from "./wiring/workspace-reader.ts";
@@ -143,6 +145,7 @@ export const TEAMS = [
   { createCoreRegistration: createProjectCloneRegistration },
   { createCoreRegistration: createProjectCommandsRegistration },
   { createCoreRegistration: createWorktreesRegistration },
+  { createCoreRegistration: createWaitsRegistration },
 ];
 
 // writer·reader Worker가 다시 import할 등록 묶음.
@@ -221,6 +224,8 @@ export const WIRINGS: readonly WiringFactory[] = [
   workflowsWiring,
   flowsWiring,
   jobsWiring,
+  // waits는 jobs 뒤다. event 전달과 다른 컴퓨터 명단, 터미널 route가 선 뒤에 걸린 기다림을 이어 건다.
+  waitsWiring,
   lophnAgentExtensionsWiring,
   lophnAgentRuntimeWiring,
   sessionSnapshotsWiring,

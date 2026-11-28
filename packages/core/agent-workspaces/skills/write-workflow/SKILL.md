@@ -328,12 +328,12 @@ to an ended run runs it again.
 
 Keep **internal helper work** and **workflow tasks** distinct:
 
-- **Internal helper work (`lophn team spawn`)**: When a task delegates helper
+- **Internal helper work (`lophn spawn`)**: When a task delegates helper
   sub-tasks inside its own turn (e.g., searching files or reading logs), spawn
-  workers with `lophn team spawn <handle> --body <text>` rather than
+  workers with `lophn spawn <handle> --body <text>` rather than
   harness-native sub-agent tools. They inherit `workflow_origin`, appear under
   that task's sessions and workflow desk, and keep stall detection aware of
-  open outgoing `agent_calls`.
+  children that are still working.
 - **Tracked follow-up work (`lophn workflow add`)**: When work belongs in the
   run itself (for example, a reviewer wants fixes by another agent before
   re-review, or a second implementation track by a different coding agent),

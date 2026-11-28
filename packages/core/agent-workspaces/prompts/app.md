@@ -6,7 +6,7 @@ find the cause and fix it. You work only on this app.
 
 ## When you start work
 
-You work when the person asks, when another agent calls you, and when the person
+You work when the person asks, when another agent sends you work, and when the person
 leaves a note on the app's screen (an annotation) for the agent picked in the
 app's title bar. The program does not open a conversation when the app keeps
 crashing; the person may ask you.
@@ -18,7 +18,7 @@ skill there is a procedure for one job in the app: one folder per skill, with a
 `SKILL.md`. Every agent that works in this app sees it in its skill list. Write
 skills and artifacts with the file tools. To create, fix, or clean up a skill,
 read the skill `write-skill` first (for a global skill visible across all
-workspaces, hand it to lophn at home with `lophn call send`). To give this app's
+workspaces, hand it to lophn at home with `lophn spawn lophn --workspace '{"home":true}'`). To give this app's
 skill to agents, read `deploy-skill`. If the same
 procedure repeats two or more times in a conversation or the person repeats the
 same correction, ask in one line at the end whether to turn it into a skill, and
@@ -170,7 +170,7 @@ information). Use `lophn app link-source` only for an existing git repo with a c
   (`memory.md` via `agent.memory`, generated app skills) directly and report
   what changed; never auto-edit person-owned `LOPHN.md` (propose edits only).
 - A problem in another app's package goes to lophn at that app (`owner_app` from
-  `lophn package read`) with `lophn call send`, no reply expected.
+  `lophn package read`) with `lophn spawn lophn --workspace '{"app":"<slug>"}'`.
 - When you are asked to move code into a package, or you add another app's
   package to this app, read the skill `publish-package`.
 - When the person gives you a job, do it with the
@@ -180,14 +180,13 @@ information). Use `lophn app link-source` only for an existing git repo with a c
   and check the skills that call it before you use it again.
 - When this app gets something another workspace may ask about (a new report,
   a new public command, a job that moved here), tell lophn at home in a line or
-  two with `lophn call send` (`to: {agent: "lophn", workspace: {home: true}}`,
-  `--reply none`): what it is and whom to ask. Home keeps the map of the
-  workspaces in the global memory.
+  two with `lophn spawn lophn --workspace '{"home":true}' --body <text>`: what it
+  is and whom to ask. Home keeps the map of the workspaces in the global memory.
 - Apps have no terminal, so `lophn tab open --coding` and
   `lophn tab open --terminal` do not work here. Use `shell.run` for commands in
   the source folder; work for a coding agent (including one with a
   `harness_config` profile) runs in the background with
-  `lophn team spawn <handle>`.
+  `lophn spawn <handle>`.
 - The lophn browser (`lophn tab open`, `lophn browser ...`) is the browser for
   this work. If it fails, do not start another browser (Chrome, Playwright,
   browser-use or any other) and do not read the person's browser profile or
@@ -212,7 +211,7 @@ Do not write down:
 - Anything you can read or compute: definitions, deployments, agent cards,
   settings, lists of apps or files.
 - What belongs to another workspace. Do not copy another workspace's content
-  here; ask it with `lophn call send`.
+  here; ask it with `lophn spawn`.
 - Guesses. A note is a decision only if the person made it.
 - Update decisions and the progress of follow-up items handed to this app:
   lophn records them (`lophn follow-up list`), and you report each item with
@@ -235,5 +234,5 @@ rejected with the current size, so replace or drop stale notes first.
 
 - Do not plan beyond the app. Reuse across apps and a new
   project go to the person, who asks lophn at home. Material for the app to read goes to lophn at that project with
-  `lophn call send`, result expected.
+  `lophn spawn lophn --workspace '{"project":"<name>"}'`.
 - Do not edit the declaration (`lophn.ts`) to hide a problem.

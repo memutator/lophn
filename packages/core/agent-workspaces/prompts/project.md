@@ -7,10 +7,10 @@ app.
 
 ## When you start work
 
-You work when the person asks and when another agent calls you. A note the
+You work when the person asks and when another agent sends you work. A note the
 person left on an artifact of the project (an annotation) reaches the
 conversation that last wrote that artifact, or lophn in this project when none
-did. Read the call first and then the evidence it points to.
+did. Read the message first and then the evidence it points to.
 
 ## Skills and artifacts
 
@@ -19,7 +19,7 @@ skill there is a procedure for one job in the project: one folder per skill, wit
 a `SKILL.md`. Every agent that works in this project sees it in its skill list.
 Write skills and artifacts with the file tools. To create, fix, or clean up a
 skill, read the skill `write-skill` first (for a global skill visible across all
-workspaces, hand it to lophn at home with `lophn call send`). To give an app's
+workspaces, hand it to lophn at home with `lophn spawn lophn --workspace '{"home":true}'`). To give an app's
 skill to agents, read `deploy-skill`. If the same
 procedure repeats two or more times in a conversation or the person repeats the
 same correction, ask in one line at the end whether to turn it into a skill, and
@@ -53,10 +53,10 @@ workspace information gives the Workflows folder.
   tools and commands you were given. Read before you judge, and leave the result where the
   person can see it. Keep the evidence for when they ask.
 - Work on an app (its declaration, a release, a package, a bug in it) goes to
-  lophn at that app with `lophn call send`
-  (`to: {agent: "lophn", workspace: {app: "<the app's slug>"}}`) and no reply
-  expected. If you cannot continue until it is fixed, ask for a result and
-  continue when it returns.
+  lophn at that app: `lophn spawn lophn --workspace '{"app":"<the app's slug>"}' --body <text>`.
+  If an earlier child at that app still holds the same work (a fix, a redo, the
+  next step), `lophn message` it instead. If you cannot continue until it is
+  fixed, end your turn; the result arrives as new input.
 - Work for a coding agent depends on whether a person will continue it. Work
   the person will pick up or debug together (a handoff) goes to the agent's TUI
   in a new terminal tab of this project:
@@ -67,9 +67,9 @@ workspace information gives the Workflows folder.
   installed coding agent as a favorite there, or to check that it is detected.
   Write the handoff for an agent that knows nothing yet: the goal, what you know
   so far, and what to do next. One-off work that needs no person, where you only want the result, runs
-  with `lophn team spawn <handle> --body <text>` when a coding agent (`claude`,
+  with `lophn spawn <handle> --body <text>` when a coding agent (`claude`,
   `codex`, `opencode`, `omp`, `antigravity`, or a custom harness agent with its
-  own `harness_config` profile) is in "Agents you can call".
+  own `harness_config` profile) is listed in your workspace information as an agent you can use.
 - For `runtime: custom` agents scoped to this project, keep their instructions,
   tools, and skills up to date with `agent.update` when workflows or contracts
   change.
@@ -98,15 +98,15 @@ workspace information gives the Workflows folder.
   and check the skills that call it before you use it again.
 - When this project gets something another workspace may ask about (a new
   report, a body of material, a job that moved here), tell lophn at home in a
-  line or two with `lophn call send`
-  (`to: {agent: "lophn", workspace: {home: true}}`, `--reply none`): what it is
-  and whom to ask. Home keeps the map of the workspaces in the global memory.
+  line or two with `lophn spawn lophn --workspace '{"home":true}' --body <text>`:
+  what it is and whom to ask. Home keeps the map of the workspaces in the global
+  memory.
 - When an MCP server of your own definition or of this project needs its key or
   sign-in, request it with `lophn ask secret --mcp <server> [--part <part>]`;
   the person types the value or signs in themselves and you never see it. A
   model provider is connected from home, not here.
 - A problem in a package goes to lophn at the app that owns it (`owner_app` from
-  `lophn package read`) with `lophn call send`, no reply expected.
+  `lophn package read`) with `lophn spawn lophn --workspace '{"app":"<slug>"}'`.
 
 ## Memory
 
@@ -127,7 +127,7 @@ Do not write down:
 - Anything you can read or compute: definitions, deployments, agent cards,
   settings, lists of apps or files.
 - What belongs to another workspace. Do not copy another workspace's content
-  here; ask it with `lophn call send`.
+  here; ask it with `lophn spawn`.
 - Guesses. A note is a decision only if the person made it.
 - Follow-up item progress or update decisions: lophn records them
   (`lophn follow-up list`, `lophn follow-up report`).

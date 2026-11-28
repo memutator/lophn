@@ -34,12 +34,12 @@ Keep the set small and realistic:
 3. **Edge / failure case** (1): missing precondition, boundary condition, or recovery branch.
 4. **Near-miss negative** (1): similar keywords, but another skill or normal tool should handle it instead.
 
-## 4. Blind forward-testing with `lophn team spawn`
+## 4. Blind forward-testing with `lophn spawn`
 
 Run each scenario in a clean independent session so the spawned agent discovers the newly saved skill automatically:
 
 ```text
-lophn team spawn lophn --reply result --body "<realistic request>"
+lophn spawn lophn --body "<realistic request>"
 ```
 
 Rules:

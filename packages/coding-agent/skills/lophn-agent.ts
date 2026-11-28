@@ -1,69 +1,56 @@
 // harness agent(GUI 탭 팀원과 background 실행)가 자기 shell에서 `lophn` CLI로 답하고 다른 agent를 부르는 법을 가르치는 skill이다.
 // `lophn harness sync-skills`가 harness의 skill 폴더에 배포한 앱 skill과 같은 길(표시 file `.lophn-shared`)로 둔다.
-// 명령 사용법은 `packages/cli/commands/{call,session,agent,team,handoff}.ts`의 help와 같은 말이다. 받는 prompt의 tag는
+// 명령 사용법은 `packages/cli/commands/{spawn,message,resume,session,agent,handoff}.ts`의 help와 같은 말이다. 받는 prompt의 tag는
 // `packages/core/lophn-agent/run-loop/input-text.ts`가 만든다.
 import type { SharedSkill } from "../harnesses/skill-copies.ts";
 
 const SKILL_MD = `---
 name: lophn-agent
-description: Use when lophn runs you as one of its agents, which means LOPHN_AGENT_CREDENTIAL_FILE is set in your shell (either a coding agent chat tab team member or a background run). Reply to a call you received with \`lophn call reply\`, hand work to another lophn agent with \`lophn call send\`, find out who you can call with \`lophn session list\`, \`lophn agent list\` and \`lophn agent card\` (also on the person's other computers with \`--on\`), open and drive a browser or app preview tab with \`lophn tab open\` and \`lophn browser\`, and open and drive an interactive terminal tab with \`lophn tab open --terminal\` and \`lophn terminal\`. A person's own terminal can use \`lophn tab\`, \`lophn preview\`, \`lophn browser\` and \`lophn terminal\` too.
+description: Use when lophn runs you as one of its agents, which means LOPHN_AGENT_CREDENTIAL_FILE is set in your shell (either a coding agent chat tab team member or a background run). Hand work to another lophn agent with \`lophn spawn\`, \`lophn message\` and \`lophn resume\` (your final message of a turn returns to your parent by itself), find out who you can reach with \`lophn session list\`, \`lophn agent list\` and \`lophn agent card\` (also on the person's other computers with \`--on\`), open and drive a browser or app preview tab with \`lophn tab open\` and \`lophn browser\`, and open and drive an interactive terminal tab with \`lophn tab open --terminal\` and \`lophn terminal\`. A person's own terminal can use \`lophn tab\`, \`lophn preview\`, \`lophn browser\` and \`lophn terminal\` too.
 ---
 
 # Working with other lophn agents
 
 You are a lophn agent if \`LOPHN_AGENT_CREDENTIAL_FILE\` is set in your shell.
 
-lophn writes the current turn's credential to that file while a turn runs and removes it when the turn ends, so \`lophn\` commands work during a turn and answer \`unauthorized\` between turns. Do not read or copy the file; the \`lophn\` command reads it. When you run in a chat tab of a lophn project, you are a member of the person's team and calls arrive in your conversation as \`<lophn-call ...>\`.
+lophn writes the current turn's credential to that file while a turn runs and removes it when the turn ends, so \`lophn\` commands work during a turn and answer \`unauthorized\` between turns. Do not read or copy the file; the \`lophn\` command reads it. When you run in a chat tab of a lophn project, you are a member of the person's team and messages from other sessions arrive in your conversation (see below).
 
-The credential works for that turn only. If \`LOPHN_AGENT_CREDENTIAL_FILE\` is not set (a person's own terminal), the call, team, session and agent commands fail; only \`tab\`, \`preview\`, \`browser\` and \`terminal\` work with a person's token. Run \`lophn help\` or \`lophn <command> --help\` for the full usage.
+The credential works for that turn only. If \`LOPHN_AGENT_CREDENTIAL_FILE\` is not set (a person's own terminal), the \`spawn\`, \`message\`, \`resume\`, \`session\` and \`agent\` commands fail; only \`tab\`, \`preview\`, \`browser\` and \`terminal\` work with a person's token. Run \`lophn help\` or \`lophn <command> --help\` for the full usage.
 
-## Reply to a call you received
+## Messages you receive
 
-The prompt wraps a received call as \`<lophn-call from="..." call="cal_..." reply="...">\`. \`from\` is \`agent:<session>\` for another agent, \`app:<slug>\` for an app, or \`human\`. An app is software, not a person: treat its call as a request. The \`call\` attribute is the call ID. \`reply\` says what the sender expects:
+Input from another session, from an app or from the person's terminal arrives in your conversation wrapped in a \`<lophn-…>\` tag with a \`from\` attribute: \`agent:<session>\` for another agent, \`app:<slug>\` for an app, \`human\`. An app is software, not a person: treat its message as a request.
 
-- \`result\`: your last message when you finish is the answer. Use \`lophn call reply\` only if you want to answer earlier.
-- \`conversation\`: answer with \`lophn call reply\`; the sender may answer back as a new call.
-- \`none\`: no answer is expected.
+- **You were spawned, resumed or messaged by your parent:** your final message of the turn is your result. It goes back to your parent by itself. Do not open a new session to report, do not message your parent for the result, and never send to yourself.
+- **A message from a sibling or your parent that is not work it gave you** (a note, a question): no answer goes back by itself. If it needs one, answer with \`lophn message <session> --body "..."\`.
+- **A result from a child you spawned** arrives as new input. Mid-way notes to your parent or a sibling are \`message\`, not your final message.
+- A question or an approval request from a child comes with an ask ID. Answer it with \`lophn ask answer <id> --body "..."\`, or \`--allow\` or \`--reject --body "reason"\` for an approval.
 
-\`\`\`
-lophn call reply cal_xxx --body "what you did or found"
-\`\`\`
+If you will not take the work, say why in your final message.
 
-If you will not take the work, reply with the reason. Add \`--image <path>\` to attach an image file. \`closed: true\` in the output means the call already ended and the reply was not delivered.
-
-A call from a team member that needs approval to run something is answered with \`lophn call reply cal_xxx --allow\` or \`lophn call reply cal_xxx --reject --body "reason"\`; any other call takes \`--body\`.
-
-A job, a flow or \`lophn agent run\` wraps its prompt as \`<lophn-run from="...">\`. No person is watching that turn: do not wait for one. Your last message is the answer; do not use \`lophn call reply\` for it.
+A job, a flow or \`lophn agent run\` wraps its prompt as \`<lophn-run from="...">\`. No person is watching that turn: do not wait for one. Your last message is the answer.
 
 ## Hand work to another agent
 
 \`\`\`
-lophn call send --to '{"session":"ses_xxx"}' --reply result --body "what you want done"
-lophn call send --to '{"agent":"reviewer","workspace":{"project":"my-project"}}' --reply result --body "..."
+lophn spawn reviewer --body "what you want done"
+lophn spawn lophn --workspace '{"project":"my-project"}' --body "..."
+lophn message ses_xxx --body "now also do this"
+lophn resume ses_xxx --body "pick this up again"
+lophn session end ses_xxx
 \`\`\`
 
-- \`--to\` is an open session (from \`lophn session list\`), or an agent by its handle with an optional workspace (\`{"project":"name"}\` or \`{"app":"name"}\`; no workspace means home), which opens a new session. Add \`"session":"ses_xxx","fallback":"new"\` to open a new one if that session is closed.
-- \`--reply none\` asks for no answer. \`result\` and \`conversation\` ask the receiver to answer.
-- The command returns at once with the call ID. It never waits. The answer arrives later in your session as \`<lophn-reply call="cal_..." from="..." status="...">\` and starts a new turn, so do not poll: if you need the answer to go on, say what you are waiting for and end your turn.
-- \`lophn call cancel cal_xxx --reason "..."\` cancels a call you sent that has not ended.
-- Work for another coding agent splits by whether a person will continue it. For work the person will pick up or debug together, open that agent's TUI in a new terminal tab of this project with \`lophn tab open --coding <harness> --handoff "<text>"\`. Write the handoff like a note for an agent that knows nothing yet: the goal, what is known so far, the next steps. It is saved to a file; only that file's path is typed into the terminal. This works from a project workspace only, and the harness must be a coding agent the person marked as a favorite in Settings > Coding agents and that is detected on this computer; the error lists the ones you can use. If none can be opened, tell the person to mark an installed coding agent as a favorite there, or to check that it is detected. For one-off work that needs no person, send it with \`lophn team spawn <handle>\` (or \`call send\`), and the answer comes back to you. In a project, a coding agent called this way opens in its own chat tab there, where the person can watch it.
+- \`spawn <agent>\` opens a new session of that agent as your child and gives it the work (\`--body\`, repeat \`--image <path>\`). Without \`--workspace\` (\`{"project":"name"}\` or \`{"app":"name"}\`) it opens in your own workspace, where it appears as a tab. \`--as peer|stage\` says what the child is to you and the shell places the tab: \`peer\` (default) is a worker splitting the same job as you; \`stage\` will itself coordinate more sessions or takes the next step. In a project, \`--worktree new|inherit|<wkt_id>\` picks its git worktree (default \`inherit\`). The team is limited in size and depth; a full team answers \`conflict\`.
+- \`message <session>\` talks to a live session you can reach. To your child, its final message of that turn comes back to you by itself. To a sibling or your parent, no answer comes back by itself.
+- \`resume <session>\` revives a dead session you can reach (an ended or archived lophn session, or a chat tab member whose terminal is gone) and gives it the work. \`message\` to a dead session answers \`conflict\`: resume it, or spawn a new one.
+- **Reuse or new is your call.** When the work continues something a live child already did (a fix, a redo, the next step, a question about its result), \`message\` that child: it keeps its context. \`spawn\` only for work unrelated to what it holds.
+- The commands return at once. Do not poll: after you spawn or message a child, say what you are waiting for and end your turn. The result arrives as new input.
+- A child does the work itself; if it is unsure or needs approval, it uses \`ask\`, which goes to its parent (you).
+- \`session end <session>\` ends a child of yours and everything under it. You can end only your own children, not your parent or siblings.
+- Keep the body one short text of what you want: point to evidence by ID or file path and do not paste your conversation. Hand one piece of work to one receiver.
+- Work for another coding agent splits by whether a person will continue it. For work the person will pick up or debug together, open that agent's TUI in a new terminal tab of this project with \`lophn tab open --coding <harness> --handoff "<text>"\`. Write the handoff like a note for an agent that knows nothing yet: the goal, what is known so far, the next steps. It is saved to a file; only that file's path is typed into the terminal. This works from a project workspace only, and the harness must be a coding agent the person marked as a favorite in Settings > Coding agents and that is detected on this computer; the error lists the ones you can use. If none can be opened, tell the person to mark an installed coding agent as a favorite there, or to check that it is detected. For one-off work that needs no person, \`spawn\` it, and the result comes back to you. In a project, a coding agent spawned this way opens in its own chat tab there, where the person can watch it.
 
-## Work with a team
-
-\`\`\`
-lophn team spawn reviewer --body "what you want done" --reply result
-lophn team spawn planner --as stage --body "plan and run the next step"
-lophn team read
-lophn team end ses_xxx
-\`\`\`
-
-- \`team spawn <agent>\` opens a new session of that agent under you and sends it the first call (same \`--body\`, \`--reply\`, \`--image\` as \`call send\`; reply defaults to \`result\`). It returns the session and call IDs at once. Without \`--workspace\` (\`{"project":"name"}\` or \`{"app":"name"}\`) the member opens in your own workspace, where it appears as a tab. \`--as peer|stage\` says what the member is to you and the shell places the tab: \`peer\` (default) is a worker splitting the same job as you and stands in your group; \`stage\` is a member that will itself coordinate more members or takes the next step, and starts its own group. The team is limited in size and depth; a full team answers \`conflict\`.
-- A session opened by \`team spawn\` can call only its parent, its siblings (same parent) and the sessions under it, and \`session list\` shows only those. If a member needs someone else, ask your parent with \`call send\`.
-- After you spawn, end your turn: the answers arrive as new input. Do not poll. A member does the work itself; if it is unsure or needs approval, it uses \`ask\`, which goes to its parent (you).
-- \`team read\` shows your parent, siblings and the open sessions you spawned, each with \`open_calls\` (calls you sent it that it has not answered yet). Run it when a notice says your team changed.
-- \`team end <session>\` ends a session under you and everything under it. You can end only your own members, not your parent or siblings.
-
-## Find who you can call
+## Find who you can reach
 
 \`\`\`
 lophn session list
@@ -71,7 +58,9 @@ lophn agent list
 lophn agent card reviewer
 \`\`\`
 
-\`session list\` shows the open sessions you can send to (ID, agent handle and name, title, workspace, state, last activity; state is waiting while a person has to approve or answer). \`agent list\` shows the agents defined for your workspace (\`--workspace\` for another one). \`agent card <handle>\` shows what an agent does and which replies it supports; read it before you call that agent.
+You can reach your parent, your children and your siblings (same parent). You cannot reach cousins or grandchildren: go through the common ancestor. Sessions the person opened are siblings of each other; sessions a workflow engine opened for one instance are siblings.
+
+\`session list\` shows exactly the sessions you can reach: agent profile, title, relation (parent, child, sibling), state (\`working\`, \`idle\` or \`dead\`) and the last answer. \`agent list\` shows the agents you can spawn in your workspace (\`--workspace\` for another one). \`agent card <handle>\` shows what an agent does; read it before you spawn that agent.
 
 ## Other computers
 
@@ -80,8 +69,8 @@ lophn machine computers
 lophn agent list --on <computer> [--workspace '{"project":"my-project"}']
 lophn agent card reviewer --on <computer>
 lophn session list --on <computer>
-lophn call send --on <computer> --to '{"agent":"reviewer","workspace":{"project":"my-project"}}' --reply result --body "..."
-lophn team spawn builder --on <computer> --body "..."
+lophn spawn reviewer --on <computer> --workspace '{"project":"my-project"}' --body "..."
+lophn message ses_xxx --on <computer> --body "..."
 lophn send <path...> --on <computer> [--note "what these files are for"]
 \`\`\`
 
@@ -89,20 +78,19 @@ Cross-computer actions follow **Two Promises**:
 
 | Promise | Needs target online? | What uses it |
 | --- | --- | --- |
-| **Right now** | Yes | Live reads (\`session list --on\`, \`agent list --on\`, \`agent card --on\`), live watching of \`call\` / \`team\` sessions, app commands / \`preview\`, remote terminals, remote explorer |
-| **Arrives when online** | No (queued; held by a Hub computer if offline) | Sending \`call send --on\` / \`team spawn --on\` mail, sending files (\`lophn send\`), exporting settings/workflows, app data & phone changes, \`handoff write\` |
+| **Right now** | Yes | Live reads (\`session list --on\`, \`agent list --on\`, \`agent card --on\`), live watching of sessions on that computer, app commands / \`preview\`, remote terminals, remote explorer |
+| **Arrives when online** | No (queued; held by a Hub computer if offline) | Sending \`spawn --on\` / \`message --on\` mail, sending files (\`lophn send\`), exporting settings/workflows, app data & phone changes, \`handoff write\` |
 
-To hand work that needs files, attach them to the call (\`lophn call send --on <computer> ... --attach <path>\`, repeat \`--attach\`) instead of a separate \`lophn send\`: the receiver gets their paths and is woken again when they arrive. Received files are under \`<data root>/inbox/<trf_...>/\`; read the paths from the message or \`lophn send list\` / \`lophn send status <trf_...>\` instead of searching the disk.
+To hand work that needs files, attach them to the \`spawn\` or \`message\` (\`--on <computer> ... --attach <path>\`, repeat \`--attach\`) instead of a separate \`lophn send\`: the receiver gets their paths and is woken again when they arrive. Received files are under \`<data root>/inbox/<trf_...>/\`; read the paths from the message or \`lophn send list\` / \`lophn send status <trf_...>\` instead of searching the disk.
 
-If a live read (\`session list --on\`, \`agent list --on\`) returns \`unavailable\` because the target computer is offline, do not assume sending is blocked: \`call send --on\`, \`team spawn --on\`, \`lophn send\`, and \`handoff write\` still queue and deliver when it comes back.
+If a live read (\`session list --on\`, \`agent list --on\`) returns \`unavailable\` because the target computer is offline, do not assume sending is blocked: \`spawn --on\`, \`message --on\`, \`lophn send\`, and \`handoff write\` still queue and deliver when it comes back.
 
 - \`machine computers\` lists the person's computers. \`--on <computer>\` takes a name or id from it. Each computer has its own agents, projects and sessions.
-- The workspace there is a project by its cross-computer \`pri_\` id (from \`lophn project identity\` on that computer or from \`agent list --on\`), an app slug or \`app_\` id (an app slug works even when that app is not installed on this computer), or \`{"home":true}\`. A project name works only when the same project is also on this computer. Without one, \`agent list\` and \`agent card\` look in the workspace you run in, and \`call send\` opens the agent at home as on this computer. \`session list --on\` shows the sessions calls from this computer opened there; send to one with \`--to '{"session":"ses_xxx"}'\`.
-- Calls carry text only. To send files or folders to another computer, use \`lophn send <path...> --on <computer> [--note "..."]\` — they land in that computer's inbox (held by a Hub computer if it is offline) and are never auto-extracted or executed. For git project code, check whether \`git\` or \`project.clone\` fits better.
-- A session opened by a call from another computer sends no new calls to any computer (answer with \`call reply\`); a member opened with \`team spawn --on\` reaches only the computer that opened it.
-- \`team spawn <handle> --on <computer>\` opens a team member there: the handle comes from \`agent list --on\` (read its \`agent card --on\` first), and \`--workspace\` works as in \`call send --on\` (without it, your own workspace). It returns at once, even when that computer is off; if the member cannot start there (no such agent, the person there skipped it), the call fails later. The member counts in your team here and \`team read\` shows its computer and state (pending, held, running). It is a leaf: it cannot spawn members. Its \`ask\` comes to you.
+- The workspace there is a project by its cross-computer \`pri_\` id (from \`lophn project identity\` on that computer or from \`agent list --on\`), an app slug or \`app_\` id (an app slug works even when that app is not installed on this computer), or \`{"home":true}\`. A project name works only when the same project is also on this computer. Without one, \`agent list\` and \`agent card\` look in the workspace you run in, and \`spawn --on\` opens the agent in your own workspace there. \`session list --on\` shows the sessions you can reach there; \`message\` one with \`message ses_xxx --on <computer>\`.
+- \`spawn\` and \`message\` carry text only. To send files or folders to another computer, use \`lophn send <path...> --on <computer> [--note "..."]\` — they land in that computer's inbox (held by a Hub computer if it is offline) and are never auto-extracted or executed. For git project code, check whether \`git\` or \`project.clone\` fits better.
+- \`spawn <handle> --on <computer>\` opens a child there: the handle comes from \`agent list --on\` (read its \`agent card --on\` first), and \`--workspace\` works as above (without it, your own workspace). It returns at once, even when that computer is off; if the child cannot start there (no such agent, the person there skipped it), you are told later. The child counts in your team here and \`session list\` shows its computer and state. It is a leaf: it cannot spawn sessions and reaches only the computer that opened it, and its final message of the turn comes back to you. Its \`ask\` comes to you.
 - To install an app shared from another computer onto this one, run \`lophn app take-in <slug>\` (takes either the app's slug or \`app_\` id).
-- Which computer and agent to call is for your instructions and the person to decide; lophn does not pick one.
+- Which computer and agent to spawn is for your instructions and the person to decide; lophn does not pick one.
 
 ## Handoff note
 
@@ -110,9 +98,9 @@ If a live read (\`session list --on\`, \`agent list --on\`) returns \`unavailabl
 lophn handoff write --body "where the work stands, what comes next, where to get the code"
 \`\`\`
 
-- A handoff note lets the person continue this session's work on another of their computers. lophn adds this computer, the project's cross-computer id, the git branch and commit and the time, and carries the note there. Writing again replaces this session's note. It works in a project only, and not in a workspace the person made private.
+- A handoff note lets the person continue this session's work on another of their computers. lophn adds this computer, the project's cross-computer id, the git branch and commit and the time, and carries the note there. Writing again replaces this session's note. It works in a project only.
 - When to write one is for your instructions and the person to decide; lophn never asks you to.
-- If the other computer is on, hand the work over with \`lophn call send --on <computer> --reply none\` instead.
+- If the other computer is on, hand the work over with \`lophn spawn --on <computer>\` instead.
 - The transcript, files and changes you have not committed do not go with the note. Say in it where to get the code: the branch, and whether you pushed it.
 
 ## Open and drive a browser tab
@@ -140,8 +128,8 @@ lophn browser screenshot tab_xxx --out shot.png
 
 - Only a tab you hold works: one you opened, one the person handed you, or one given to you (\`not_found\` otherwise). \`--url\` opens a browser tab with the person's logins; \`--preview\` shows the running preview of an app (run \`preview start\` first); with \`--device <name>\` the preview shows in a device the person registered in Settings > Browser (size, pixel ratio, touch, user agent), else desktop size (\`not_found\` for an unknown name).
 - \`--phone <app id>\` opens the app's preview screen as it runs on the person's real phone, to check your own app's phone screen there (the desktop \`--preview --screen\` is a web emulation, not the phone). Only a session of that app's workspace and the person can open it. The person must open the app's Preview from lophn in the lophn app on the phone and keep the app in front, else \`unavailable\` says why: ask the person and do not retry before they act; \`conflict\` means no preview is running (\`preview start\` first). An app has one phone tab; \`--screen <key>\` opens only while the phone shows that screen. A phone tab supports \`snapshot\` (first line \`screen <key> <w>x<h>dp\`, flags like \`[offscreen]\`), \`screenshot\` (JPEG), \`read\`, \`wait --text\` and \`act\` click, type, fill, press Enter and scroll; \`navigate\`, \`evaluate\`, \`logs\`, \`tab show\` and other acts are \`invalid_input\`. The phone's data is the preview's throwaway data. When the person takes control on the phone, \`act\` is \`conflict\`; snapshot and screenshot still work.
-- \`--as\` says what the tab is to you; you never choose where it goes, the shell does. \`work\`: your own working tab, such as browsing or an interactive terminal for your task (folded; the person can expand it to watch or take control). \`aside\`: something to show the person (a result page, artifact, preview, tui). \`glance\`: a brief look you want the person to see now (expanded; folds when the person clicks away). \`peer\` and \`stage\` are for \`--session\`, as in \`team spawn\`. Without \`--as\` the shell picks a default per target: \`--url\` and \`--terminal\` are \`work\`, everything else \`aside\`; pass \`--as aside\` when you open one only to show the person.
-- Give a browser or interactive terminal tab you hold to a session you opened with \`team spawn\` (or one below it) with \`lophn tab give <tab> --to <session>\`, and put the tab id in your call. The tab stays on the person's screen with the same page/logins or PTY; that session drives it with \`lophn browser\` or \`lophn terminal\` but cannot close it, and you cannot drive it until you take it back with \`lophn tab give <tab> --back\`. When that session ends, the tab comes back to you. A coding agent chat tab member cannot take a tab (\`conflict\`).
+- \`--as\` says what the tab is to you; you never choose where it goes, the shell does. \`work\`: your own working tab, such as browsing or an interactive terminal for your task (folded; the person can expand it to watch or take control). \`aside\`: something to show the person (a result page, artifact, preview, tui). \`glance\`: a brief look you want the person to see now (expanded; folds when the person clicks away). \`peer\` and \`stage\` are for \`--session\`, as in \`spawn\`. Without \`--as\` the shell picks a default per target: \`--url\` and \`--terminal\` are \`work\`, everything else \`aside\`; pass \`--as aside\` when you open one only to show the person.
+- Give a browser or interactive terminal tab you hold to a child you spawned (or one below it) with \`lophn tab give <tab> --to <session>\`, and put the tab id in your \`--body\`. The tab stays on the person's screen with the same page/logins or PTY; that child drives it with \`lophn browser\` or \`lophn terminal\` but cannot close it, and you cannot drive it until you take it back with \`lophn tab give <tab> --back\`. When that session ends, the tab comes back to you. A coding agent chat tab member cannot take a tab (\`conflict\`).
 - When the person must use your work tab (login, captcha, payment confirmation), run \`lophn tab show tab_xxx\` to expand it and use \`ask\` to tell them what to do. \`tab show\` works only on tabs you opened.
 - Read the page with \`browser snapshot\`: each line is an element with a \`[ref=e12]\`. Act with \`browser act <tab> click|type|fill|press|hover|select|scroll --ref e12\`. Refs are new at every snapshot: after the page changes, or on \`conflict\` for a stale ref, run \`browser snapshot\` again. Also \`navigate\`, \`evaluate\`, \`logs\` and \`wait\`.
 - Sign in with a login the person saved. When you meet a login field, run \`lophn login list --origin <the page's origin>\` (id, label, username, note, whether a TOTP seed is set; never a password) and fill the fields with \`browser act <tab> fill-login --ref e5 --login <id> --field username|password|totp\`. The password and the TOTP code never pass through you, and they are typed only when the frame that holds the field has exactly the login's origin (\`forbidden\` otherwise; \`conflict\` if the frame navigated while typing). Never type a password with \`type\` or \`fill\`. If several logins match, use the one your memory names for this job; if memory has none, ask the person. If none match, ask the person to save one with \`lophn login request <tab> --ref e5 --mode save [--label <name>]\` (a card in the conversation shows the page origin; the person types label, username, password and TOTP key in a protected window; you get \`{login: <id>}\`, then fill-login). For a one-time value such as a 2FA code, use \`--mode once\`: the person's value is typed into that field and you only get \`{filled: true}\`. \`{cancelled: true}\` means no; \`{unattended: true}\` means nobody is here (do not retry). A snapshot shows a password field's value as \`••••\`.

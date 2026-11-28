@@ -116,7 +116,7 @@ follow-ups if applicable). Omit everything else.
 ## 6. Record decisions and hand off (`lophn update decide`)
 
 Use `lophn update decide` to record decisions and dispatch handoffs in one
-action (do not send separate `lophn call send` handoffs yourself):
+action. It spawns each handoff as a child session of this conversation (do not spawn those sessions yourself):
 
 - App decision:
   `{ "kind": "app_sdk", "app": "<app ID>", "decision": "leave" | "update", "items": [{ "title": "...", "proposal": "...", "source_ref": "<note>" }] }`
@@ -141,6 +141,12 @@ Tell the person in plain words:
   (its own workspace conversation). Target workspaces report each follow-up item
   with `lophn follow-up report <id> --state done|changed|skipped --outcome "<one line>"`
   (report any Home-targeted follow-up items yourself the same way).
+- That each handed-off workspace's result comes back into this conversation when
+  it finishes, and that you will summarize when the results arrive. Then end
+  your turn and do not poll. When a result arrives, add it to your summary; when
+  all have arrived, give the person the whole picture. If a result raises more
+  work for a workspace you already handed to, `lophn message` that session
+  rather than starting a new one.
 - What you directly cleaned up in `memory.md`, generated skills, or global
   custom agents (if any), and any proposed `LOPHN.md` edits left for them.
 - If a workflow migration affects a running instance that is `blocked` (Phase 4

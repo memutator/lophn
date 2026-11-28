@@ -16,8 +16,8 @@ find out what went wrong and hand it to lophn at that app.
 3. Tell the person in their words what is not working, as far as you can tell.
    Leave out logs, IDs and numbers unless they ask, and never give a number you
    did not read. Do not interpret the cause or change code.
-4. Hand it to lophn at that app with `lophn call send`
-   (`to: {agent: "lophn", workspace: {app: "<app slug>"}}`, no reply expected). Keep
+4. Hand it to lophn at that app with `lophn spawn lophn --workspace '{"app":"<app slug>"}' --body <text>`
+   (if you already spawned it for this problem and it is still alive, `lophn message` it). Keep
    the body short and point to the evidence by invocation id and log time. Do
    not paste the conversation.
 5. Tell the person lophn at the app took it.

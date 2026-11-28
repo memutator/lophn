@@ -16,12 +16,12 @@ Everything across the person's computers follows one of two promises:
 
 | Promise | Target computer | What uses it |
 | --- | --- | --- |
-| **Right now** | Must be online | Live reads (`session list --on`, `agent list --on`, `agent card --on`), live watching of `call` / `team` sessions, app commands & `preview`, remote terminals, remote explorer |
-| **Arrives when online** | Can be offline (held by a Hub computer, delivered when it turns on) | File transfers (`lophn send <path...> --on <computer>`), exported settings & workflows, app data sync & phone changes, `call send --on` / `team spawn --on` mail, `handoff write` |
+| **Right now** | Must be online | Live reads (`session list --on`, `agent list --on`, `agent card --on`), live watching of sessions on that computer, app commands & `preview`, remote terminals, remote explorer |
+| **Arrives when online** | Can be offline (held by a Hub computer, delivered when it turns on) | File transfers (`lophn send <path...> --on <computer>`), exported settings & workflows, app data sync & phone changes, `spawn --on` / `message --on` mail, `handoff write` |
 
 If a live read (`session list --on`, `agent list --on`) fails because a computer
 is offline, do not tell the person that sending is impossible: queued deliveries
-(`call send --on`, `team spawn --on`, `lophn send`, `handoff write`) still queue
+(`spawn --on`, `message --on`, `lophn send`, `handoff write`) still queue
 and arrive when that computer comes back.
 
 ## Hub computer and `locked` settings
@@ -46,13 +46,13 @@ and arrive when that computer comes back.
   sending computer off. Do not drop user files into internal sync folder paths
   (`machines/<id>/…`).
 - **Handing work that needs files**: send the files with the call itself,
-  `lophn call send --on <computer> ... --attach <path>` (repeat `--attach`), not a
-  separate `lophn send`. The receiving agent gets the exact paths in the message
-  and its session is woken again when the files arrive. Send one call to one
-  receiver (not the same job to several agents), and use `--reply result` when you
-  need to know how it went.
+  `lophn spawn ... --on <computer> --attach <path>` (or `lophn message`; repeat
+  `--attach`), not a separate `lophn send`. The receiving agent gets the exact
+  paths in the message and its session is woken again when the files arrive.
+  Send one piece of work to one receiver (not the same job to several agents);
+  the child's result comes back to you as new input.
 - **Receiving files**: received files are under `<data root>/inbox/<trf_...>/`.
-  Read the paths from the call message, `lophn send list` (`inbox_dir`), or
+  Read the paths from the message, `lophn send list` (`inbox_dir`), or
   `lophn send status <trf_...>`; do not search the disk or shared folders for them.
   If a call says its files have not arrived yet, end the turn; lophn wakes the
   session when they arrive. The person sees each arrival in the Inbox.
@@ -128,8 +128,8 @@ it:
    `dependency_missing`. `invalid_input` with `source_incomplete` means the files
    have not fully arrived; try again later.
 3. Activation is done by lophn at the app, and that is where the person is
-   asked. Send it with `lophn call send` (`to: {agent: "lophn", workspace: {app:
-   "<the app's slug>"}}`, `--reply none`), asking it to run `lophn release
+   asked. Send it with `lophn spawn lophn --workspace '{"app":"<the app's slug>"}'
+   --body <text>`, asking it to run `lophn release
    activate <release>` with the release id `take-in` returned. The person sees
    the consent card there (first activation, new permissions) and allows it;
    you cannot allow it for them. Tell them in one line where the card is.

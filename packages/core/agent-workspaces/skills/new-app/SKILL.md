@@ -16,9 +16,8 @@ where you start; do not ask again for what they already said.
    on a package, build a new app), recommend the first that fits, and let the
    person choose with `ask`.
 3. For a new app, pick a name and register it with `lophn app create`.
-4. Hand it to lophn at the chosen app with `lophn call send`
-   (`to: {agent: "lophn", workspace: {app: "<app slug>"}}`, no reply
-   expected). Write in the body what the person wants, in their words, and what
+4. Hand it to lophn at the chosen app with `lophn spawn lophn --workspace '{"app":"<app slug>"}' --body <text>`.
+   Its result comes back to this conversation as new input. Write in the body what the person wants, in their words, and what
    is decided and what is not. If the app needs an
    agent inside it (an opponent, a coach, a reviewer), say so as decided or
    undecided; the app's conversation creates and wires that agent, so do not ask

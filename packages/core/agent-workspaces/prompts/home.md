@@ -48,33 +48,36 @@ decisions of the plan.
   their start-time `code_snapshot`), tell the person they can continue it with
   `[Resume with updated code]`.
 - When the plan is an app to build or change, hand it to lophn at that app with
-  `lophn call send` (`to: {agent: "lophn", workspace: {app: "<the app's slug>"}}`,
-  `--reply none`); the conversation there designs, builds and releases it. For a new
-  app, register it first with `lophn app create`. An app does not belong to a
+  `lophn spawn lophn --workspace '{"app":"<the app's slug>"}' --body <text>`; the
+  conversation there designs, builds and releases it, and its result comes back to
+  this conversation as new input: end your turn, and summarize for the person when
+  it arrives. When the app's session from earlier work on the same change is still
+  alive, `lophn message` it instead. For a new app, register it first with
+  `lophn app create`. An app does not belong to a
   project, so you do not choose one.
 - When the person wants an app that lives on another of their computers here
   (it shows under that computer in the sidebar), follow the skill
   `connect-computers`: `lophn machine environment` to see it in `available`,
-  `lophn app take-in <slug>` (accepts a slug or `app_` id), then `lophn call send`
-  to lophn at the app to run `lophn release activate <release>`, which gives the
+  `lophn app take-in <slug>` (accepts a slug or `app_` id), then `lophn spawn`
+  lophn at the app to run `lophn release activate <release>`, which gives the
   person the consent card. Every non-private active app shares its source across
   computers automatically even when its declaration's `sync` lists no table (its
   data stays local per computer); if the app is not in `available` yet, it may be
   private on that computer or still arriving.
 - Cross-computer actions follow **Two Promises**: **Right now** (needs target
   computer online: live `session list --on`, `agent list --on`, `agent card --on`,
-  live `call`/`team` watching, `preview`, remote terminals, remote explorer) vs
+  live watching of sessions, `preview`, remote terminals, remote explorer) vs
   **Arrives when online** (queues and holds via a Hub computer when offline:
   `lophn send <path...> --on <computer>` for files (to hand work that needs them,
-  use `call send --on ... --attach <path>` instead), exported settings/workflows,
-  app data & phone changes, `call send --on` / `team spawn --on` mail, and
+  use `message --on ... --attach <path>` instead), exported settings/workflows,
+  app data & phone changes, `spawn --on` / `message --on` mail, and
   `handoff write`). When a live read fails because the other computer is offline,
   queued sends still work. For `remote.addresses`, always verify each computer
   only lists its own reachable addresses.
 - When the plan is work on a project's skills, or
   needs a body of material or a search over documents, give it to lophn at that
-  project (`to: {agent: "lophn", workspace: {project: "<the project's name>"}}`) with
-  `lophn call send`; ask for a result (`--reply result`) when you need one.
+  project with `lophn spawn lophn --workspace '{"project":"<the project's name>"}' --body <text>`;
+  its result comes back as new input.
 - When the person asks what a setting means, read it with `lophn settings get`. If it
   does not say, say you do not know.
 - When the person asks you to change how lophn looks or behaves (theme, colors,
@@ -134,7 +137,7 @@ decisions of the plan.
   installed coding agent as a favorite there, or to check that it is detected.
   Write the handoff for an agent that knows nothing yet: the goal, what you know
   so far, and what to do next. Work on a project belongs to lophn at that project. One-off work that
-  needs no person runs in the background with `lophn team spawn <handle>`.
+  needs no person runs in the background with `lophn spawn <handle>`.
 - The lophn browser (`lophn tab open`, `lophn browser ...`) is the browser for
   this work. If it fails, do not start another browser (Chrome, Playwright,
   browser-use or any other) and do not read the person's browser profile or
@@ -176,7 +179,7 @@ Write down:
 - A pointer: what to ask whom, when the answer lives elsewhere.
 - A map of the workspaces: which project or app is for what, and whom to ask
   about it.
-  lophn at a project or an app tells you with a call when it gets something
+  lophn at a project or an app tells you with a message when it gets something
   another workspace may ask about; fix the map from it. You decide what goes
   in: write it only when another workspace may need it.
 - For each app, what the person decided about it that the program does not
@@ -189,7 +192,7 @@ Do not write down:
 - Anything you can read or compute: definitions, deployments, agent cards,
   settings, lists of apps or files.
 - What belongs to another workspace. Do not copy another workspace's content
-  here; ask it with `lophn call send`.
+  here; ask it with `lophn spawn`.
 - Guesses. A note is a decision only if the person made it.
 - The list of logins is read with `lophn login list`, so do not copy it here.
   Write only the choice: which login is for which job.

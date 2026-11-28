@@ -1,5 +1,5 @@
 id: agent-wait
-version: 0.23.196
+version: 0.23.199
 title: agent가 자기 session을 나중에 한 번 깨우는 기다림(wake, monitor)을 건다
 platform_note: none
 modules: [packages/core/lophn-agent, packages/core/router, packages/core/remote, packages/protocol, packages/cli, packages/shell/renderer]

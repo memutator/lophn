@@ -33,7 +33,7 @@ test("옛 root의 share_requests 표는 drop step이 거두고 다른 표는 건
     const drop = steps.findIndex(
       (step) => step.id === "approvals.share_requests.drop",
     );
-    assert.equal(drop, steps.length - 1);
+    assert.ok(drop >= 0);
     const ledger = join(root, "lophn.db");
     const deps = { clock: manualClock(0) };
     const before = await applyMigrations(ledger, steps.slice(0, drop), deps);

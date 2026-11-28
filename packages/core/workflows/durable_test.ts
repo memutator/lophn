@@ -31,12 +31,9 @@ import type {
   AgentReportEvent,
   AgentTurnEndedEvent,
 } from "./agent-primitive.ts";
-import { WORKFLOW_CHECKPOINTS_SCHEMA_STEP } from "./checkpoint-schema.ts";
 import { loadCheckpoints } from "./checkpoints.ts";
 import { createWorkflowCommands } from "./commands.ts";
 import { entryOf } from "./declaration.ts";
-import { WORKFLOW_INPUTS_SCHEMA_STEP } from "./inputs-schema.ts";
-import { workflowLinesSchemaSteps } from "./lines-schema.ts";
 import type {
   DefinitionFile,
   StepTurn,
@@ -47,7 +44,7 @@ import type {
   WorkflowSnapshots,
 } from "./ports.ts";
 import { createWorkflowReads, deriveWorkflowStatus } from "./reads.ts";
-import { workflowsNoHarnessKindSteps, workflowsSchemaSteps } from "./schema.ts";
+import { applyWorkflowSchema } from "./test-ledger.ts";
 import { createWorkflowService } from "./service.ts";
 import { captureWorkflowSnapshot, materializeSnapshot } from "./snapshot.ts";
 import {
@@ -80,15 +77,7 @@ function makeDurableHarness(options?: {
   lastTurn?: (session: Id<"ses">) => StepTurn | null;
 }) {
   const db = new DatabaseSync(":memory:");
-  for (const step of [
-    ...workflowsSchemaSteps,
-    ...workflowsNoHarnessKindSteps,
-    ...workflowLinesSchemaSteps,
-    WORKFLOW_INPUTS_SCHEMA_STEP,
-    WORKFLOW_CHECKPOINTS_SCHEMA_STEP,
-  ]) {
-    db.exec(step.sql);
-  }
+  applyWorkflowSchema(db);
   const sql = createSql(db, () => true);
   let seq = 0;
   const nextId = (prefix: string) => {
@@ -485,7 +474,7 @@ test("durable replay returns completed/failed checkpoint without re-calling agen
     const reported = await h.service.report(
       {
         instance: id,
-        step: "review",
+        task: "review",
         text: "approved by human",
         refs: ["docs/spec.md"],
       },
@@ -612,8 +601,8 @@ test("reconcile marks interrupted agent/tool checkpoints without re-running whil
 
     // Idle human wait stayed started and derived_status is needs_you (no lophn_restarted).
     const humanRead = h.readInstance(wfiHuman);
-    assert.equal(humanRead.checkpoints?.length, 1);
-    assert.equal(humanRead.checkpoints![0]!.state, "started");
+    assert.equal(humanRead.tasks.length, 1);
+    assert.equal(humanRead.tasks[0]!.state, "started");
     assert.equal(humanRead.derived_status, "needs_you");
     assert.ok(!h.linesOf(wfiHuman).some((l) => l.kind === "lophn_restarted"));
 
@@ -844,10 +833,10 @@ test("workflow() enforces same-project, cycle, depth 5, returns child SoftOutput
     await h.service.report(
       {
         instance: childId,
-        step: "done",
+        task: "done",
         text: "sub-a finished",
         refs: ["out/sub.md"],
-        next: "end",
+        next: ["end"],
       },
       { kind: "program" },
     );
@@ -981,124 +970,4 @@ test("withStepText redacts checkpoint output/error recursively and fails closed 
   assert.ok(!blockedRes.ok);
   assert.equal(blockedRes.error.code, "unavailable");
   assert.equal(calledUnready, false);
-});
-
-// 6. Unified declaration detection (flow.ts only, legacy kind ignored) & YAML interpreter checkpoint recording.
-test("declaration detects mode solely by flow.ts and built-in YAML interpreter records step checkpoints through handoff, report, restart, and retry", async () => {
-  // Legacy kind: flow WITHOUT flow.ts and WITHOUT steps -> invalid_declaration.
-  const missingSteps = entryOf(PRJ_A, "alpha/no-steps", {
-    name: "no-steps",
-    declaration: "kind: flow\nagent: lophn\n",
-    flow: false,
-    artifacts: { static: false, instance: false },
-  });
-  assert.equal(missingSteps.startable, false);
-  assert.equal(missingSteps.problem?.reason, "invalid_declaration");
-
-  // Legacy kind: agent WITH flow.ts and NO steps -> valid flow!
-  const flowIgnoringKind = entryOf(PRJ_A, "alpha/code-wf", {
-    name: "code-wf",
-    declaration: 'flow_sdk: "2.0.0"\nkind: agent\nagent: lophn\n',
-    flow: true,
-    artifacts: { static: false, instance: false },
-  });
-  assert.equal(flowIgnoringKind.startable, true);
-  assert.equal(flowIgnoringKind.kind, "flow");
-
-  // YAML workflow without kind field: step 1 (agent) -> report --next step 2 (human) -> restart -> idle human stays started.
-  const yamlDecl = [
-    "participants:",
-    "  worker: { agent: lophn }",
-    "  me: { kind: human }",
-    "steps:",
-    "  build:",
-    "    by: worker",
-    "    prompt: build artifact",
-    "    next: [review]",
-    "  review:",
-    "    by: me",
-    "    with: worker",
-    "    prompt: review with user",
-    "    next: [end]",
-  ].join("\n");
-
-  const h = makeDurableHarness({
-    files: [
-      {
-        name: "yaml-pipe",
-        declaration: yamlDecl,
-        flow: false,
-        artifacts: { static: false, instance: false },
-      },
-    ],
-  });
-  try {
-    const started = await h.service.start(
-      { workflow: "alpha/yaml-pipe", text: "go" },
-      { kind: "user" },
-    );
-    assert.ok(started.ok);
-    const id = started.value.instance.id as Id<"wfi">;
-    const cp1 = h.checkpointsOf(id);
-    assert.equal(cp1.length, 1);
-    assert.equal(cp1[0]!.key, "build");
-    assert.equal(cp1[0]!.kind, "agent");
-    assert.equal(cp1[0]!.state, "started");
-    const sesBuild = cp1[0]!.handle_ref as Id<"ses">;
-    assert.ok(sesBuild.startsWith("ses_"));
-
-    // Restart while non-human YAML step is started -> marked interrupted + blocked (never auto-rehandoff).
-    const deliveredBefore = h.delivered.length;
-    await h.service.reconcile();
-    assert.equal(h.delivered.length, deliveredBefore);
-    assert.equal(h.checkpointsOf(id)[0]!.state, "interrupted");
-    assert.equal(h.readInstance(id).derived_status, "blocked");
-
-    // RetryWorkflowStep continues same session and restores checkpoint back to started.
-    const retried = await h.service.retry({ instance: id });
-    assert.ok(retried.ok);
-    assert.equal(h.checkpointsOf(id)[0]!.state, "started");
-    assert.equal(h.readInstance(id).derived_status, "working");
-
-    // Report --next review marks build completed and records review as human started (needs_you).
-    const reported = await h.service.report(
-      {
-        instance: id,
-        step: "build",
-        text: "build ready",
-        next: "review",
-      },
-      { kind: "agent", session: sesBuild },
-    );
-    assert.ok(reported.ok);
-    const cpsAfter = h.checkpointsOf(id);
-    assert.equal(cpsAfter.length, 2);
-    assert.equal(cpsAfter[0]!.state, "completed");
-    assert.deepStrictEqual(cpsAfter[0]!.output, { summary: "build ready" });
-    assert.equal(cpsAfter[1]!.key, "review");
-    assert.equal(cpsAfter[1]!.kind, "human");
-    assert.equal(cpsAfter[1]!.state, "started");
-    assert.equal(h.readInstance(id).derived_status, "needs_you");
-
-    // Escalate also drives derived_status to needs_you.
-    assert.equal(
-      deriveWorkflowStatus({
-        state: "running",
-        current: null,
-        latestStatusLine: "escalated",
-        sessions: [],
-        remoteSteps: [],
-      }),
-      "needs_you",
-    );
-    const esc = await h.service.escalate({
-      instance: id,
-      step: "review",
-      reason: "need human approval",
-    });
-    assert.ok(esc.ok);
-    assert.ok(h.linesOf(id).some((l) => l.kind === "escalated"));
-  } finally {
-    h.db.close();
-  }
 });

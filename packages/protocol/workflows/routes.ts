@@ -9,10 +9,9 @@ import { workflowInputValuesSchema } from "./inputs.ts";
 import {
   handResultSchema,
   listWorkflowsResponseSchema,
-  newStepSchema,
   remoteStepSchema,
   reportLineSchema,
-  workflowCheckpointSchema,
+  taskOutcomeSchema,
   workflowChildSummarySchema,
   workflowEditInputSchema,
   workflowEntrySchema,
@@ -20,6 +19,7 @@ import {
   workflowInstanceSummarySchema,
   workflowLineSchema,
   workflowSessionNodeSchema,
+  workflowTaskSchema,
 } from "./instances.ts";
 import {
   derivedStatusSchema,
@@ -101,8 +101,10 @@ export const workflowCheck = defineMemory({
   errors: [...readErrors],
 });
 
-// handed는 넘기지 않았을 때 null이다. line은 report 줄의 seq다(뒤따르는 handed·ended 줄이 아니다). 다른 컴퓨터에서 받은 step의
-// report는 그 컴퓨터로 가는 mail이 되어 이 컴퓨터에 줄이 없다(line null).
+// task 하나를 끝내거나(next) 진행 메모를 남긴다. task는 task key 또는, 부른 session이 맡은 열린 task가 하나뿐인 step 이름이다.
+// next의 step마다 task를 더한다(선언한 needs가 있으면 합류 task 하나를 만들거나 그것에 붙는다). ["end"]는 아무것도 더하지 않는다.
+// line은 report 줄의 seq다. 다른 컴퓨터에서 받은 step의 report는 그 컴퓨터로 가는 mail이 되어 이 컴퓨터에 줄이 없다(line null).
+// tasks는 대상마다 한 일, instance_state는 그 뒤의 저장 상태다(열린 task가 없으면 ended).
 export const workflowReport = defineMemory({
   resource: "workflows",
   method: "report",
@@ -110,17 +112,9 @@ export const workflowReport = defineMemory({
   changes: [],
   input: z.strictObject({
     ...instanceRef,
-    step: stepNameSchema,
+    task: z.string().min(1),
     text: workflowTextSchema,
-    next: stepNextSchema.optional(),
-    // 병렬 fan-out으로 여러 다음 step을 동시에 넘길 때 사용한다(next와 동시에 주지 않는다).
-    next_steps: z.array(stepNameSchema).min(1).optional(),
-    // report와 동시에 현재 step 뒤에 단일 또는 병렬 동적 step을 끼워 넣고 바로 넘긴다.
-    insert_steps: z.array(newStepSchema).min(1).optional(),
-    // insert_steps로 끼워 넣은 step들이 끝난 뒤 이어갈 step(생략하면 현재 step의 기존 next).
-    then_step: stepNextSchema.optional(),
-    // insert_steps가 2개 이상(병렬)일 때 then_step의 합류 규칙(기본 all).
-    join: stepJoinModeSchema.optional(),
+    next: z.array(stepNextSchema).min(1).optional(),
     session: sessionChoiceSchema.optional(),
     // 산출물 경로(명시한 것만 모은다)와 선택적 구조화 값.
     refs: workflowRefsSchema.optional(),
@@ -128,14 +122,15 @@ export const workflowReport = defineMemory({
   }),
   output: z.object({
     line: seqSchema.nullable(),
-    handed: handResultSchema.nullable(),
-    handed_all: z.array(handResultSchema).optional(),
+    task: z.string().nullable(),
+    tasks: z.array(taskOutcomeSchema),
+    instance_state: workflowStateSchema.nullable(),
   }),
   actors: ["user", "agent"],
   errors: [...readErrors, "conflict"],
 });
 
-// stopped인 instance는 conflict. 이름이 겹치는 add는 conflict, 없는 name의 update·remove는 not_found다.
+// stopped인 instance는 conflict. 없는 task·step·참가자는 not_found다. add_task·cancel_task는 YAML instance에서만 된다.
 export const workflowEdit = defineMemory({
   resource: "workflows",
   method: "edit",
@@ -144,21 +139,21 @@ export const workflowEdit = defineMemory({
   input: workflowEditInputSchema,
   output: z.object({
     line: seqSchema,
-    handed: handResultSchema.nullable(),
-    handed_all: z.array(handResultSchema).optional(),
+    tasks: z.array(taskOutcomeSchema),
+    instance_state: workflowStateSchema,
   }),
   actors: ["user", "agent"],
   errors: [...readErrors, "conflict"],
 });
 
-// running이면서 계산 상태가 blocked인 step에만 된다(아니면 conflict). 기록된 같은 session에 이어서 하라는 입력을 넣는다.
-// session이 열리기 전(not_handed)이면 넘기기를 다시 한다. step을 빼면 current step이다. line은 retried 줄의 seq다.
+// 막힌(failed·interrupted) task에만 된다(아니면 conflict). 기록된 같은 session에 이어서 하라는 입력을 넣는다.
+// session이 열리기 전(not_handed)이면 넘기기를 다시 한다. task는 task key나 step 이름이고 빼면 막힌 task다. line은 retried 줄의 seq다.
 export const workflowRetry = defineMemory({
   resource: "workflows",
   method: "retry",
   name: "RetryWorkflowStep",
   changes: [],
-  input: z.strictObject({ ...instanceRef, step: stepNameSchema.optional() }),
+  input: z.strictObject({ ...instanceRef, task: z.string().min(1).optional() }),
   output: z.object({ instance: workflowInstanceSchema, line: seqSchema }),
   actors: ["user"],
   errors: [...readErrors, "conflict"],
@@ -192,7 +187,7 @@ export const workflowStop = defineMemory({
 });
 
 // machine도 받는다. core 안 service(wf-service)가 상태를 읽어 plan을 만든다.
-// last_reports는 step마다 가장 큰 seq의 report 줄이고, lines는 seq 오름차순 200개씩이다.
+// last_reports는 step마다 가장 큰 seq의 report 줄이고, lines는 seq 오름차순 200개씩이다. tasks는 더한 순서의 모든 task다.
 export const workflowInstanceRead = defineRead({
   resource: "workflow_instances",
   method: "read",
@@ -212,8 +207,7 @@ export const workflowInstanceRead = defineRead({
       derived_status: derivedStatusSchema.optional(),
       sessions: z.array(workflowSessionNodeSchema).optional(),
       refs: workflowRefsSchema.optional(),
-      // Phase 4: durable checkpoint 목록과 자식 sub-workflow 요약.
-      checkpoints: z.array(workflowCheckpointSchema).optional(),
+      tasks: z.array(workflowTaskSchema),
       children: z.array(workflowChildSummarySchema).optional(),
     }),
   ),

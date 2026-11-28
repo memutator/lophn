@@ -29,9 +29,11 @@ import type { Input, Output } from "../../protocol/server/mod.ts";
 import {
   type FlowAgentMode,
   type HandoffPlan,
+  type HandResult,
+  type InstanceStep,
   type LineBy,
-  type ReportLine,
   type SessionChoice,
+  type TaskOutcome,
   type SessionOpenMode,
   type StartedBy,
   validateWorkflowInputs,
@@ -40,6 +42,7 @@ import {
   type WorkflowCheckpoint,
   type WorkflowExportFile,
   type WorkflowSoftOutput,
+  type WorkflowTask,
   type WorkflowTitleRequest,
   type WorktreePolicy,
   type workflowCheckpointUpsert,
@@ -60,15 +63,18 @@ import {
   type workflowSetDefaults,
   type workflowStart,
   type workflowStop,
+  stepNameSchema,
 } from "../../protocol/workflows/mod.ts";
 import {
   type AgentHandOffInput,
   type AgentPrimitivePorts,
+  type AgentRemoteHandOffInput,
   type AgentReportEvent,
+  type AgentStalledInfo,
   runAgentPrimitive,
   type WorkflowOutcome,
 } from "./agent-primitive.ts";
-import { checkpointToOutcome } from "./checkpoints.ts";
+import { checkpointOfTask, checkpointToOutcome } from "./checkpoints.ts";
 import {
   DEFAULT_FLOW_SDK_INFO,
   entryOf,
@@ -88,12 +94,6 @@ import {
   serializeInstanceToYaml,
   summarizeFileChanges,
 } from "./oneoff-override.ts";
-import {
-  activeStepsOf,
-  evaluateParallelTransition,
-  insertStepsInto,
-  reportTargetsOf,
-} from "./parallel.ts";
 import { planHandoff, retryContinueBody } from "./plan.ts";
 import type {
   FlowSdkInfo,
@@ -122,12 +122,17 @@ import {
   type SubWorkflowRequest,
 } from "./workflow-call.ts";
 import {
+  chooseAssignee,
   isFlowInstance,
-  recordYamlCancelCheckpoint,
-  recordYamlHandoffCheckpoint,
-  recordYamlReportCheckpoint,
-  recordYamlRetryCheckpoint,
-} from "./yaml-interpreter.ts";
+  isOpenTask,
+  planAdd,
+  planCancel,
+  planReport,
+  receivedFor,
+  reporterOf,
+  sameSessionFor,
+  type TaskPlan,
+} from "./tasks.ts";
 
 type State = Output<typeof workflowInstanceRead>;
 type ApplyInput = Input<typeof workflowInstanceApply>;
@@ -170,221 +175,130 @@ function latestStatusKindFromLines(
   return null;
 }
 
-// 이 session이 지금 도는 non-human step의 담당이며, 이번 넘김/retry 시도에서 아직 완료 report도
-// stall/restart 기록도 없을 때 그 step 이름을 돌려준다. 사람 step은 대화가 turn 끝으로 멈추지 않으므로 제외한다.
-function stalledStepFor(state: State, session: Id<"ses">): string | null {
-  const { instance, lines } = state;
-  if (instance.state !== "running") return null;
-  const activeNonHuman = new Set(
-    activeStepsOf(instance)
-      .filter((a) => !a.human_turn)
-      .map((a) => a.step),
+// 이 session이 맡아 지금 도는(started) non-human YAML task. 그 시도에서 report도 stall도 없었다는 뜻이다(있었으면 상태가 바뀌었다).
+function stalledTaskFor(state: State, session: Id<"ses">): WorkflowTask | null {
+  if (state.instance.state !== "running") return null;
+  if (isFlowInstance(state.instance, state.lines)) return null;
+  return (
+    state.tasks.findLast(
+      (t) =>
+        t.state === "started" &&
+        t.handle_ref === session &&
+        t.assignee?.human !== true,
+    ) ?? null
   );
-  if (activeNonHuman.size === 0) return null;
-  const handedAt = lines.findLastIndex(
-    (l) =>
-      l.kind === "handed" &&
-      l.receiver === session &&
-      !l.human_turn &&
-      activeNonHuman.has(l.step),
-  );
-  if (handedAt < 0) return null;
-  const handed = lines[handedAt];
-  if (handed?.kind !== "handed") return null;
-  // 같은 넘김(handed) 뒤에 사람이 retry로 이어 갔으면 그 retried를 새 시도로 본다.
-  let attemptAt = handedAt;
-  for (let i = lines.length - 1; i > handedAt; i--) {
-    const line = lines[i]!;
-    if (line.kind === "retried" && line.step === handed.step) {
-      attemptAt = i;
-      break;
-    }
-  }
-  const afterAttempt = lines.slice(attemptAt + 1);
-  const resolved = afterAttempt.some(
-    (l) =>
-      (l.kind === "report" &&
-        l.step === handed.step &&
-        reportTargetsOf(l).length > 0) ||
-      (l.kind === "not_handed" && l.step === handed.step) ||
-      (l.kind === "step_stalled" && l.step === handed.step) ||
-      (l.kind === "lophn_restarted" && l.step === handed.step),
-  );
-  return resolved ? null : handed.step;
 }
 
-// 이 session이 step_stalled 또는 lophn_restarted로 막힌 non-human step의 담당이고,
-// 아직 retried/report/handed 등으로 풀리지 않았으면 그 step 이름을 돌려준다.
-function stalledToResumeFor(state: State, session: Id<"ses">): string | null {
-  const { instance, lines } = state;
-  if (instance.state !== "running") return null;
-  const activeHuman = new Set(
-    activeStepsOf(instance)
-      .filter((a) => a.human_turn)
-      .map((a) => a.step),
+// 이 session이 맡은 task가 stall·재시작으로 막혀 있으면 그 task. 사람이 그 session에서 새 turn을 열면 이어진다.
+// flow는 task를 고치지 않으므로 그 session의 가장 나중 task가 stall로 실패했거나 끊긴 것이다.
+function stalledToResumeFor(
+  state: State,
+  session: Id<"ses">,
+): WorkflowTask | null {
+  if (state.instance.state !== "running") return null;
+  const mine = state.tasks.filter(
+    (t) => t.handle_ref === session && t.assignee?.human !== true,
   );
-  const settledSteps = new Set<string>();
-  for (let i = lines.length - 1; i >= 0; i--) {
-    const line = lines[i]!;
-    if (line.kind === "retried" && line.session === session) return null;
-    if (line.kind === "handed" && line.receiver === session) return null;
-    if (line.kind === "report") {
-      if (
-        (line.by.kind === "agent" && line.by.session === session) ||
-        reportTargetsOf(line).length > 0
-      ) {
-        settledSteps.add(line.step);
-      }
-      continue;
-    }
-    if (line.kind === "not_handed") {
-      settledSteps.add(line.step);
-      continue;
-    }
-    if (line.kind === "step_stalled" && line.session === session) {
-      if (settledSteps.has(line.step)) return null;
-      if (activeHuman.has(line.step)) return null;
-      return line.step;
-    }
-    if (
-      line.kind === "lophn_restarted" &&
-      line.receiver === session &&
-      line.step !== null
-    ) {
-      if (settledSteps.has(line.step)) return null;
-      if (activeHuman.has(line.step)) return null;
-      return line.step;
-    }
+  const last = mine.at(-1);
+  if (last === undefined || last.kind === "human") return null;
+  if (last.state === "interrupted") return last;
+  if (
+    isFlowInstance(state.instance, state.lines) &&
+    last.state === "failed" &&
+    last.error?.reason === "stalled"
+  ) {
+    return last;
   }
   return null;
 }
 
 type RetryTarget =
-  | { mode: "re_handoff"; step: string }
-  | {
-      mode: "same_session";
-      step: string;
-      session: Id<"ses">;
-      blockedByLine: boolean;
-    };
+  | { mode: "re_handoff"; task: WorkflowTask }
+  | { mode: "same_session"; task: WorkflowTask; session: Id<"ses"> };
 
+// [Retry]의 대상: 막힌(failed·interrupted) task 하나. 이름을 주지 않으면 가장 나중에 막힌 task다.
 function retryTargetOf(
   state: State,
-  explicitStep: string | undefined,
+  ref: string | undefined,
 ): Result<RetryTarget> {
-  const { instance, lines } = state;
+  const { instance, tasks } = state;
   if (instance.state !== "running") {
     return fail("conflict", `workflow instance is ${instance.state}`);
   }
-  const active = activeStepsOf(instance);
-  let step: string;
-  if (explicitStep !== undefined) {
-    const known =
-      instance.steps.some((s) => s.name === explicitStep) ||
-      lines.some(
-        (l) =>
-          (l.kind === "handed" || l.kind === "not_handed") &&
-          l.step === explicitStep,
-      );
-    if (!known) return fail("not_found", "step not found");
-    step = explicitStep;
+  const blocked = (t: WorkflowTask) =>
+    t.state === "failed" || t.state === "interrupted";
+  let task: WorkflowTask | undefined;
+  if (ref !== undefined) {
+    task =
+      tasks.find((t) => t.key === ref) ??
+      tasks.findLast((t) => t.step === ref && blocked(t)) ??
+      tasks.findLast((t) => t.step === ref);
+    if (task === undefined) return fail("not_found", "task not found");
   } else {
-    const lastProgressAt = lines.findLastIndex(
-      (l) =>
-        l.kind === "handed" ||
-        l.kind === "not_handed" ||
-        l.kind === "retried" ||
-        (l.kind === "report" && reportTargetsOf(l).length > 0),
-    );
-    const lastProgress = lines[lastProgressAt];
-    if (lastProgress?.kind === "not_handed") {
-      step = lastProgress.step;
-    } else if (active.length > 0) {
-      // 병렬 활성 step 중 막힌(step_stalled / lophn_restarted) step이 있으면 그것을 우선 고른다.
-      const blockedActive = active.find((a) => {
-        const lastForStep = lines.findLast(
-          (l) => "step" in l && l.step === a.step,
-        );
-        return (
-          lastForStep?.kind === "step_stalled" ||
-          lastForStep?.kind === "lophn_restarted"
-        );
-      });
-      step = blockedActive?.step ?? active[0]!.step;
-    } else {
-      return fail("conflict", "workflow instance has no active step to retry");
+    task = tasks.findLast(blocked);
+    if (task === undefined) {
+      return fail("conflict", "workflow instance has no blocked task to retry");
     }
   }
+  if (!blocked(task)) {
+    return fail("conflict", `task ${task.key} is not blocked`);
+  }
+  const ref_ = task.handle_ref;
+  if (ref_ !== null && ref_.startsWith("ses_")) {
+    return ok({ mode: "same_session", task, session: ref_ as Id<"ses"> });
+  }
+  // 아직 session이 열리지 않았거나(not_handed) 다른 컴퓨터의 step이 돌지 못했다: 넘기기를 다시 한다.
+  if (task.state === "failed" && task.step !== null) {
+    return ok({ mode: "re_handoff", task });
+  }
+  return fail("conflict", `task ${task.key} cannot be retried from here`);
+}
 
-  // session이 아직 열리지 않았거나(not_handed) 원격 step 실패로 not_handed가 최신이면 넘기기를 다시 시도한다.
-  const lastNotHandedAt = lines.findLastIndex(
-    (l) => l.kind === "not_handed" && l.step === step,
-  );
-  if (lastNotHandedAt >= 0) {
-    const afterNotHanded = lines.slice(lastNotHandedAt + 1);
-    const movedOn = afterNotHanded.some(
-      (l) =>
-        (l.kind === "handed" && l.step === step) ||
-        (l.kind === "report" &&
-          l.step === step &&
-          reportTargetsOf(l).length > 0),
+// report·task 더하기의 결과를 대상마다 한 줄로 모은다.
+function taskOutcomesOf(
+  plan: TaskPlan,
+  handed: readonly HandResult[],
+): TaskOutcome[] {
+  const out: TaskOutcome[] = [];
+  const seen = new Set<string>();
+  const byKey = new Map(plan.tasks.map((t) => [t.key, t]));
+  const push = (key: string, fallback: () => TaskOutcome | null) => {
+    if (seen.has(key)) return;
+    seen.add(key);
+    const hand = handed.find((h) => h.task === key);
+    const item = hand ?? fallback();
+    if (item !== null) out.push(item);
+  };
+  const waitingFor = (key: string) =>
+    (byKey.get(key)?.after ?? []).flatMap((dep) => {
+      const t = byKey.get(dep);
+      return t === undefined ||
+        t.state === "completed" ||
+        t.state === "cancelled"
+        ? []
+        : [{ task: dep, state: t.state }];
+    });
+  for (const target of plan.targets) {
+    push(target.task, () =>
+      target.outcome === "started"
+        ? null
+        : {
+            task: target.task,
+            step: target.step,
+            outcome: target.outcome,
+            waiting_for: waitingFor(target.task),
+          },
     );
-    if (!movedOn) {
-      return ok({ mode: "re_handoff", step });
-    }
   }
-
-  // 이미 local session으로 넘긴 활성 step: 기록된 같은 session에 이어서 하라는 입력을 넣는다.
-  const handedAt = lines.findLastIndex(
-    (l) => l.kind === "handed" && l.step === step,
-  );
-  const handed = lines[handedAt];
-  if (
-    handed?.kind !== "handed" ||
-    handed.receiver === null ||
-    !active.some((a) => a.step === step)
-  ) {
-    return fail("conflict", "workflow step is not blocked");
+  for (const key of plan.start) push(key, () => null);
+  for (const key of plan.cancel) {
+    push(key, () => ({
+      task: key,
+      step: byKey.get(key)?.step ?? key,
+      outcome: "cancelled",
+    }));
   }
-  const afterHanded = lines.slice(handedAt + 1);
-  if (
-    afterHanded.some(
-      (l) =>
-        (l.kind === "report" &&
-          l.step === step &&
-          reportTargetsOf(l).length > 0) ||
-        (l.kind === "not_handed" && l.step === step),
-    )
-  ) {
-    return fail("conflict", "workflow step already moved on");
-  }
-  let attemptAt = handedAt;
-  for (let i = lines.length - 1; i > handedAt; i--) {
-    const line = lines[i]!;
-    if (line.kind === "retried" && line.step === step) {
-      attemptAt = i;
-      break;
-    }
-  }
-  const afterAttempt = lines.slice(attemptAt + 1);
-  const blockedByCheckpoint = (state.checkpoints ?? []).some(
-    (cp) =>
-      (cp.key === step || cp.key.startsWith(`${step}#`)) &&
-      cp.state === "interrupted",
-  );
-  const blockedByLine =
-    blockedByCheckpoint ||
-    afterAttempt.some(
-      (l) =>
-        (l.kind === "step_stalled" || l.kind === "lophn_restarted") &&
-        l.step === step,
-    );
-  return ok({
-    mode: "same_session",
-    step,
-    session: handed.receiver as Id<"ses">,
-    blockedByLine,
-  });
+  return out;
 }
 
 export type RunAgentCallRequest = {
@@ -662,7 +576,7 @@ export function createWorkflowService(
       return { ...plan, worktree_id: ready.value.id };
     }
     // worktree === "new"
-    const cached = createdByStep.get(plan.step);
+    const cached = createdByStep.get(plan.task);
     if (cached !== undefined) {
       return { ...plan, worktree_id: cached };
     }
@@ -705,7 +619,7 @@ export function createWorkflowService(
         },
       };
     }
-    createdByStep.set(plan.step, created.value.id);
+    createdByStep.set(plan.task, created.value.id);
     return { ...plan, worktree_id: created.value.id };
   }
 
@@ -725,16 +639,21 @@ export function createWorkflowService(
       if (seen === state.instance.state_seq) return last!;
       const input = make(state);
       if (!input.ok) return input;
-      const fromSession =
+      // worktree: inherit는 그 task가 기다린(after) 첫 task의 session에서, 없으면 report를 낸 session에서 이어받는다.
+      const reporterSession =
         input.value.change.kind === "report" && input.value.by.kind === "agent"
           ? (input.value.by.session as Id<"ses">)
           : null;
-      const wtCtx = {
-        project: state.instance.project as Id<"prj">,
-        workflow: state.instance.workflow,
-        title: state.instance.title ?? null,
-        lines: state.lines,
-        fromSession,
+      const created = input.value.tasks?.create ?? [];
+      const fromSessionOf = (task: string): Id<"ses"> | null => {
+        const after =
+          created.find((t) => t.key === task)?.after ??
+          state.tasks.find((t) => t.key === task)?.after ??
+          [];
+        const first = state.tasks.find((t) => t.key === after[0]);
+        return first?.handle_ref?.startsWith("ses_") === true
+          ? (first.handle_ref as Id<"ses">)
+          : reporterSession;
       };
       let materializedInput = input.value;
       if (
@@ -744,21 +663,20 @@ export function createWorkflowService(
         const nextHandoffs: HandoffPlan[] = [];
         for (const h of materializedInput.handoffs) {
           nextHandoffs.push(
-            await materializePlanWorktree(h, wtCtx, createdWorktrees),
+            await materializePlanWorktree(
+              h,
+              {
+                project: state.instance.project as Id<"prj">,
+                workflow: state.instance.workflow,
+                title: state.instance.title ?? null,
+                lines: state.lines,
+                fromSession: fromSessionOf(h.task),
+              },
+              createdWorktrees,
+            ),
           );
         }
-        materializedInput = {
-          ...materializedInput,
-          handoff: nextHandoffs[0] ?? null,
-          handoffs: nextHandoffs,
-        };
-      } else if (materializedInput.handoff !== null) {
-        const nextHandoff = await materializePlanWorktree(
-          materializedInput.handoff,
-          wtCtx,
-          createdWorktrees,
-        );
-        materializedInput = { ...materializedInput, handoff: nextHandoff };
+        materializedInput = { ...materializedInput, handoffs: nextHandoffs };
       }
       const done = await store.apply(materializedInput, {
         state_seq: state.instance.state_seq,
@@ -791,7 +709,129 @@ export function createWorkflowService(
       return await store.checkpoints(instance);
     }
     const read = await store.read(instance);
-    return read.ok ? ok(read.value.checkpoints ?? []) : read;
+    return read.ok
+      ? ok(
+          read.value.tasks.flatMap((t) => {
+            const cp = checkpointOfTask(t);
+            return cp === null ? [] : [cp];
+          }),
+        )
+      : read;
+  }
+
+  // 지금 시작할 task들의 handoff plan. 맡은 쪽을 풀지 못한 task는 그 이유로 not_handed가 된다.
+  function startPlansOf(
+    state: State,
+    steps: readonly InstanceStep[],
+    plan: Pick<TaskPlan, "start" | "tasks">,
+    cause: HandoffPlan["cause"],
+    session: SessionChoice,
+  ): HandoffPlan[] {
+    return plan.start.flatMap((key) => {
+      const task = plan.tasks.find((t) => t.key === key);
+      if (task === undefined || task.step === null) return [];
+      return [taskHandoff(state, steps, plan.tasks, task, cause, session)];
+    });
+  }
+
+  function taskHandoff(
+    state: State,
+    steps: readonly InstanceStep[],
+    tasks: readonly WorkflowTask[],
+    task: WorkflowTask,
+    cause: HandoffPlan["cause"],
+    session: SessionChoice,
+  ): HandoffPlan {
+    const instance = { ...state.instance, steps: [...steps] };
+    const def = steps.find((s) => s.name === task.step);
+    const why =
+      task.assignee === null && def !== undefined
+        ? chooseAssignee({ instance, tasks, def, after: task.after })
+        : null;
+    const unresolved =
+      why !== null && why.ok && why.value.assignee === null
+        ? why.value.unresolved
+        : undefined;
+    return planHandoff({
+      instance,
+      task: task.key,
+      step: task.step!,
+      assignee: task.assignee,
+      ...(unresolved !== undefined ? { unresolved } : {}),
+      cause,
+      session,
+      received: receivedFor(task, tasks, state.instance.input),
+      same:
+        session === "same" && task.assignee !== null
+          ? sameSessionFor({
+              tasks,
+              after: task.after,
+              agent: task.assignee.participant.agent,
+              remoteSteps: state.remote_steps,
+            })
+          : null,
+      remote,
+    });
+  }
+
+  // 시작 step의 첫 task(key는 step 이름)를 넘기는 plan.
+  async function firstHandoff(input: {
+    id: Id<"wfi">;
+    project: Id<"prj">;
+    workflow: string;
+    title: string | null;
+    participants: State["instance"]["participants"];
+    steps: InstanceStep[];
+    step: string;
+    text: string;
+    inputs?: Record<string, unknown>;
+  }): Promise<HandoffPlan> {
+    const def = input.steps.find((s) => s.name === input.step)!;
+    const choice = chooseAssignee({
+      instance: { participants: input.participants },
+      tasks: [],
+      def,
+      after: [],
+    });
+    const unresolved =
+      choice.ok && choice.value.assignee === null
+        ? choice.value.unresolved
+        : undefined;
+    return await materializePlanWorktree(
+      planHandoff({
+        instance: { id: input.id, project: input.project, steps: input.steps },
+        task: input.step,
+        step: input.step,
+        assignee: choice.ok ? choice.value.assignee : null,
+        ...(unresolved !== undefined ? { unresolved } : {}),
+        cause: "start",
+        session: null,
+        received: input.text,
+        ...(input.inputs !== undefined ? { inputs: input.inputs } : {}),
+        same: null,
+        remote,
+      }),
+      {
+        project: input.project,
+        workflow: input.workflow,
+        title: input.title,
+        lines: [],
+      },
+      new Map(),
+    );
+  }
+
+  // commit 뒤: 취소된 task의 이 컴퓨터 session turn을 멈춘다.
+  async function stopCancelledSessions(
+    state: State,
+    cancelled: readonly string[],
+  ): Promise<void> {
+    for (const key of cancelled) {
+      const ref = state.tasks.find((t) => t.key === key)?.handle_ref;
+      if (ref?.startsWith("ses_") === true) {
+        await turns.stopSession(ref as Id<"ses">);
+      }
+    }
   }
 
   async function resolveFlowAgentName(
@@ -855,16 +895,16 @@ export function createWorkflowService(
     instance: Id<"wfi">,
     step: string | null,
     receiver: Id<"ses"> | null,
+    task: string | null,
   ): Promise<void> {
     const done = await apply(instance, ({ instance: inst }) =>
       ok({
         instance: inst.id,
         change:
           step !== null && receiver !== null
-            ? { kind: "lophn_restarted", step, receiver }
+            ? { kind: "lophn_restarted", step, task, receiver }
             : { kind: "flow_restarted" },
         by: { kind: "lophn" },
-        handoff: null,
       }),
     );
     if (!done.ok) skip(instance, done.error.code);
@@ -884,7 +924,6 @@ export function createWorkflowService(
           stderr_tail: input.stderr_tail,
         },
         by: { kind: "lophn" },
-        handoff: null,
       }),
     );
     return done.ok ? ok(undefined) : done;
@@ -968,7 +1007,15 @@ export function createWorkflowService(
     if (maxMode === undefined && input.by.kind === "workflow") {
       const parentRead = await store.read(input.by.instance as Id<"wfi">);
       if (parentRead.ok) {
-        maxMode = parentPermissionCeiling(parentRead.value.instance);
+        // 부모가 지금 돌리는 task의 step(가장 나중에 시작한 것)의 단계가 상한이다.
+        const running = parentRead.value.tasks.findLast(
+          (t) => t.state === "started" && t.step !== null,
+        );
+        maxMode = parentPermissionCeiling(
+          parentRead.value.instance,
+          undefined,
+          running?.step ?? undefined,
+        );
       }
     }
 
@@ -1236,25 +1283,17 @@ export function createWorkflowService(
     const id = ids.newId("wfi") as Id<"wfi">;
     const initialTitle =
       explicitTitle ?? autoWorkflowTitle(input.text, validatedInputs);
-    const startHandoff = await materializePlanWorktree(
-      planHandoff({
-        instance: { id, project: project.value.id, participants, steps },
-        step,
-        cause: "start",
-        session: null,
-        received: input.text,
-        ...(validatedInputs !== undefined ? { inputs: validatedInputs } : {}),
-        sameSession: () => null,
-        remote,
-      }),
-      {
-        project: project.value.id,
-        workflow: name,
-        title: initialTitle,
-        lines: [],
-      },
-      new Map(),
-    );
+    const startHandoff = await firstHandoff({
+      id,
+      project: project.value.id,
+      workflow: name,
+      title: initialTitle,
+      participants,
+      steps,
+      step,
+      text: input.text,
+      ...(validatedInputs !== undefined ? { inputs: validatedInputs } : {}),
+    });
     const created = await store.create({
       id,
       project: project.value.id,
@@ -1282,28 +1321,6 @@ export function createWorkflowService(
         expected: created.value.instance.title ?? null,
       });
     }
-    if (created.ok && created.value.handed !== null) {
-      let remoteCall: string | null = null;
-      if (
-        created.value.handed.outcome === "handed" &&
-        created.value.handed.receiver === null
-      ) {
-        const readAfter = await store.read(id);
-        if (readAfter.ok) {
-          const lastHanded = readAfter.value.lines.findLast(
-            (l) => l.kind === "handed",
-          );
-          if (lastHanded?.kind === "handed") {
-            remoteCall = lastHanded.remote?.call ?? null;
-          }
-        }
-      }
-      await recordYamlHandoffCheckpoint(store, {
-        instance: id,
-        handed: created.value.handed,
-        remoteCall,
-      });
-    }
     return created;
   }
 
@@ -1319,7 +1336,7 @@ export function createWorkflowService(
     visited.add(instanceId);
 
     const sessions = new Set<string>();
-    const done = await apply(instanceId, ({ instance, lines, checkpoints }) => {
+    const done = await apply(instanceId, ({ instance, lines, tasks }) => {
       if (instance.state === "stopped") {
         return fail("conflict", "workflow instance is stopped");
       }
@@ -1328,16 +1345,15 @@ export function createWorkflowService(
           sessions.add(l.receiver);
         }
       }
-      for (const cp of checkpoints ?? []) {
-        if (cp.handle_ref !== null && cp.handle_ref.startsWith("ses_")) {
-          sessions.add(cp.handle_ref);
+      for (const t of tasks) {
+        if (t.handle_ref !== null && t.handle_ref.startsWith("ses_")) {
+          sessions.add(t.handle_ref);
         }
       }
       return ok({
         instance: instance.id,
         change: { kind: "stop" },
         by,
-        handoff: null,
       });
     });
     if (!done.ok) return done;
@@ -1499,7 +1515,7 @@ export function createWorkflowService(
     const wrappedPorts: AgentPrimitivePorts = {
       ...basePorts,
       async handOff(handInput: AgentHandOffInput) {
-        const handed = await basePorts.handOff(handInput);
+        const handed = await basePorts.handOff({ ...handInput, task: req.key });
         if (handed.ok) {
           activeSession = handed.session;
           untrackSession = trackSession(req.instance, handed.session);
@@ -1521,6 +1537,18 @@ export function createWorkflowService(
           offLocal();
         };
       },
+      ...(basePorts.handOffRemote !== undefined
+        ? {
+            handOffRemote: (remoteInput: AgentRemoteHandOffInput) =>
+              basePorts.handOffRemote!({ ...remoteInput, task: req.key }),
+          }
+        : {}),
+      ...(basePorts.onStalled !== undefined
+        ? {
+            onStalled: (info: AgentStalledInfo) =>
+              basePorts.onStalled!({ ...info, task: req.key }),
+          }
+        : {}),
     };
 
     const declaredStep = state.instance.steps.find((s) => s.name === req.step);
@@ -1957,7 +1985,7 @@ export function createWorkflowService(
     const wrappedPorts: AgentPrimitivePorts = {
       ...basePorts,
       async handOff(handInput: AgentHandOffInput) {
-        const handed = await basePorts.handOff(handInput);
+        const handed = await basePorts.handOff({ ...handInput, task: req.key });
         if (handed.ok) {
           activeSession = handed.session;
           untrackSession = trackSession(req.instance, handed.session);
@@ -1979,6 +2007,18 @@ export function createWorkflowService(
           offLocal();
         };
       },
+      ...(basePorts.handOffRemote !== undefined
+        ? {
+            handOffRemote: (remoteInput: AgentRemoteHandOffInput) =>
+              basePorts.handOffRemote!({ ...remoteInput, task: req.key }),
+          }
+        : {}),
+      ...(basePorts.onStalled !== undefined
+        ? {
+            onStalled: (info: AgentStalledInfo) =>
+              basePorts.onStalled!({ ...info, task: req.key }),
+          }
+        : {}),
     };
 
     const declaredStepOpen = state.instance.steps.find(
@@ -2086,7 +2126,6 @@ export function createWorkflowService(
           text: input.reason,
         },
         by: { kind: "program" },
-        handoff: null,
       });
     });
     return done.ok ? ok({ line: done.value.line }) : done;
@@ -2102,20 +2141,19 @@ export function createWorkflowService(
     if (instance.state !== "running") {
       return fail("conflict", `workflow instance is ${instance.state}`);
     }
-    const checkpoints =
-      state.checkpoints ??
-      (await loadCheckpointsOf(instance.id as Id<"wfi">).then((r) =>
-        r.ok ? r.value : [],
-      ));
+    const checkpoints = state.tasks.flatMap((t) => {
+      const cp = checkpointOfTask(t);
+      return cp === null ? [] : [cp];
+    });
     const derivedStatus =
       state.derived_status ??
       deriveWorkflowStatus({
         state: instance.state,
-        current: instance.current,
+        flow: isFlowInstance(instance, lines),
         latestStatusLine: latestStatusKindFromLines(lines),
         sessions: state.sessions ?? [],
         remoteSteps: state.remote_steps ?? [],
-        checkpoints,
+        tasks: state.tasks,
       });
     if (derivedStatus !== "blocked") {
       return fail("conflict", "workflow instance is not blocked");
@@ -2171,7 +2209,6 @@ export function createWorkflowService(
               : {}),
           },
           by: { kind: "user" },
-          handoff: null,
         }),
       );
       if (!updated.ok) return updated;
@@ -2220,23 +2257,34 @@ export function createWorkflowService(
         instance: instance.id,
         change: { kind: "handoff" },
         by: { kind: "program" },
-        handoff: input.plan,
+        handoffs: [input.plan],
       });
     });
   }
 
+  // flow의 agent()가 report 없이 멈춘 session을 적는다(그 task의 결과는 agent()가 stalled 실패 값으로 checkpoint에 적는다).
   async function recordStall(input: {
     instance: Id<"wfi">;
     step: string;
+    task?: string;
     session: Id<"ses"> | null;
     reason?: string;
     message?: string;
   }): Promise<Result<void>> {
     let alreadyStalled = false;
     const done = await apply(input.instance, (state) => {
+      const lastStalled = state.lines.findLast(
+        (l) => l.kind === "step_stalled" && l.session === input.session,
+      );
       if (
         input.session !== null &&
-        stalledToResumeFor(state, input.session) === input.step
+        lastStalled !== undefined &&
+        !state.lines.some(
+          (l) =>
+            Number(l.seq) > Number(lastStalled.seq) &&
+            ((l.kind === "retried" && l.session === input.session) ||
+              (l.kind === "handed" && l.receiver === input.session)),
+        )
       ) {
         alreadyStalled = true;
         return fail("conflict", "step already stalled");
@@ -2246,12 +2294,12 @@ export function createWorkflowService(
         change: {
           kind: "step_stalled",
           step: input.step,
+          task: input.task ?? null,
           session: input.session,
           ...(input.reason !== undefined ? { reason: input.reason } : {}),
           ...(input.message !== undefined ? { message: input.message } : {}),
         },
         by: { kind: "lophn" },
-        handoff: null,
       });
     });
     return done.ok || alreadyStalled ? ok(undefined) : done;
@@ -2268,14 +2316,11 @@ export function createWorkflowService(
       skip(id, read.error.code);
       return {};
     }
-    const { instance, lines } = read.value;
-    let checkpoints: WorkflowCheckpoint[];
-    if (read.value.checkpoints !== undefined) {
-      checkpoints = read.value.checkpoints;
-    } else {
-      const loaded = await loadCheckpointsOf(id);
-      checkpoints = loaded.ok ? loaded.value : [];
-    }
+    const { instance, lines, tasks } = read.value;
+    const checkpoints = tasks.flatMap((t) => {
+      const cp = checkpointOfTask(t);
+      return cp === null ? [] : [cp];
+    });
     const flowInstance = isFlowInstance(instance, lines);
 
     if (flowInstance) {
@@ -2286,7 +2331,7 @@ export function createWorkflowService(
       if (!hasSnapshot && checkpoints.length === 0) {
         const alreadyMarked = lines.some((l) => l.kind === "lophn_restarted");
         if (!alreadyMarked) {
-          await appendRestartLine(id, null, null);
+          await appendRestartLine(id, null, null, null);
         }
         return {};
       }
@@ -2294,6 +2339,7 @@ export function createWorkflowService(
       let interruptedAny = false;
       let restartStep: string | null = null;
       let restartReceiver: Id<"ses"> | null = null;
+      let restartTask: string | null = null;
 
       for (const cp of checkpoints) {
         if (cp.state !== "started") continue;
@@ -2330,11 +2376,12 @@ export function createWorkflowService(
         if (restartReceiver === null && sessionRef !== null) {
           restartStep = cp.key;
           restartReceiver = sessionRef;
+          restartTask = cp.key;
         }
       }
 
       if (interruptedAny) {
-        await appendRestartLine(id, restartStep, restartReceiver);
+        await appendRestartLine(id, restartStep, restartReceiver, restartTask);
       }
 
       if (hasSnapshot) {
@@ -2351,80 +2398,22 @@ export function createWorkflowService(
       return {};
     }
 
-    // Non-flow (YAML) running instance: 절대 자동 재넘기기하지 않는다.
-    const startedCheckpoints = checkpoints.filter(
-      (cp) => cp.state === "started",
-    );
-    if (startedCheckpoints.length > 0) {
-      let interruptedAny = false;
-      let restartStep: string | null = null;
-      let restartReceiver: Id<"ses"> | null = null;
-
-      for (const cp of startedCheckpoints) {
-        const sessionRef =
-          cp.handle_ref !== null && cp.handle_ref.startsWith("ses_")
-            ? (cp.handle_ref as Id<"ses">)
-            : null;
-        if (cp.kind === "human") {
-          const interrupted =
-            sessionRef === null
-              ? true
-              : await wasSessionInterruptedOnRestart(sessionRef, id, cp.key);
-          if (!interrupted) continue;
-        }
-        await upsertCheckpoint({
-          instance: id,
-          key: cp.key,
-          kind: cp.kind,
-          state: "interrupted",
-          handle_ref: cp.handle_ref,
-          error: {
-            reason: "interrupted",
-            message: `lophn restarted while ${cp.kind} step was running`,
-            ...(sessionRef !== null ? { session: sessionRef } : {}),
-          },
-        });
-        interruptedAny = true;
-        if (restartReceiver === null && sessionRef !== null) {
-          restartStep = cp.key.split("#")[0] ?? cp.key;
-          restartReceiver = sessionRef;
-        }
+    // YAML running instance: 절대 자동 재넘기기하지 않는다. 돌던 task는 interrupted가 되고(command가 고친다) lophn_restarted 줄이 남는다.
+    // 쉬던 사람 task와 다른 컴퓨터로 보낸 task(거기서 계속 돈다)는 그대로다.
+    for (const task of tasks) {
+      if (task.state !== "started" || task.step === null) continue;
+      const session = task.handle_ref;
+      if (session === null || !session.startsWith("ses_")) continue;
+      if (task.assignee?.human === true || task.kind === "human") {
+        const interrupted = await wasSessionInterruptedOnRestart(
+          session as Id<"ses">,
+          id,
+          task.step,
+        );
+        if (!interrupted) continue;
       }
-      if (interruptedAny) {
-        await appendRestartLine(id, restartStep, restartReceiver);
-      }
-      return {};
+      await appendRestartLine(id, task.step, session as Id<"ses">, task.key);
     }
-
-    // checkpoint 없는 옛 YAML instance: 기존 handed 줄 + stepTurn 검사로 lophn_restarted를 남긴다.
-    const at = lines.findLastIndex((l) => l.kind === "handed");
-    const handed = lines[at];
-    if (handed?.kind !== "handed" || handed.receiver === null) return {};
-    const done = lines
-      .slice(at + 1)
-      .some(
-        (l) =>
-          l.kind === "lophn_restarted" ||
-          (l.kind === "report" && l.step === handed.step),
-      );
-    if (done) return {};
-    const found = await turns.stepTurn(
-      handed.receiver as Id<"ses">,
-      id,
-      handed.step,
-    );
-    if (!found.ok) {
-      skip(id, found.error.code);
-      return {};
-    }
-    const turn = found.value;
-    if (turn === null) return {};
-    const lost =
-      turn.turn === null ||
-      (turn.outcome?.kind === "interrupted" &&
-        turn.outcome.reason === "restarted");
-    if (!lost) return {};
-    await appendRestartLine(id, handed.step, handed.receiver as Id<"ses">);
     return {};
   }
 
@@ -3013,32 +3002,20 @@ export function createWorkflowService(
         const id = ids.newId("wfi") as Id<"wfi">;
         const initialTitle =
           explicitTitle ?? autoWorkflowTitle(input.text, validatedInputs);
-        const oneOffHandoff = await materializePlanWorktree(
-          planHandoff({
-            instance: {
-              id,
-              project: project.value.id,
-              participants,
-              steps: effectiveSteps,
-            },
-            step: firstStep,
-            cause: "start",
-            session: null,
-            received: input.text,
-            ...(validatedInputs !== undefined
-              ? { inputs: validatedInputs }
-              : {}),
-            sameSession: () => null,
-            remote,
-          }),
-          {
-            project: project.value.id,
-            workflow: workflowName,
-            title: initialTitle,
-            lines: [],
-          },
-          new Map(),
-        );
+        if (!effectiveSteps.some((s) => s.name === firstStep)) {
+          return fail("not_found", "step not found");
+        }
+        const oneOffHandoff = await firstHandoff({
+          id,
+          project: project.value.id,
+          workflow: workflowName,
+          title: initialTitle,
+          participants,
+          steps: effectiveSteps,
+          step: firstStep,
+          text: input.text,
+          ...(validatedInputs !== undefined ? { inputs: validatedInputs } : {}),
+        });
         const created = await store.create({
           id,
           project: project.value.id,
@@ -3066,28 +3043,6 @@ export function createWorkflowService(
               ? { inputs: created.value.instance.inputs }
               : {}),
             expected: created.value.instance.title ?? null,
-          });
-        }
-        if (created.ok && created.value.handed !== null) {
-          let remoteCall: string | null = null;
-          if (
-            created.value.handed.outcome === "handed" &&
-            created.value.handed.receiver === null
-          ) {
-            const readAfter = await store.read(id);
-            if (readAfter.ok) {
-              const lastHanded = readAfter.value.lines.findLast(
-                (l) => l.kind === "handed",
-              );
-              if (lastHanded?.kind === "handed") {
-                remoteCall = lastHanded.remote?.call ?? null;
-              }
-            }
-          }
-          await recordYamlHandoffCheckpoint(store, {
-            instance: id,
-            handed: created.value.handed,
-            remoteCall,
           });
         }
         return created;
@@ -3411,25 +3366,17 @@ export function createWorkflowService(
       const id = ids.newId("wfi") as Id<"wfi">;
       const initialTitle =
         explicitTitle ?? autoWorkflowTitle(input.text, validatedInputs);
-      const overrideHandoff = await materializePlanWorktree(
-        planHandoff({
-          instance: { id, project: project.value.id, participants, steps },
-          step,
-          cause: "start",
-          session: null,
-          received: input.text,
-          ...(validatedInputs !== undefined ? { inputs: validatedInputs } : {}),
-          sameSession: () => null,
-          remote,
-        }),
-        {
-          project: project.value.id,
-          workflow: name,
-          title: initialTitle,
-          lines: [],
-        },
-        new Map(),
-      );
+      const overrideHandoff = await firstHandoff({
+        id,
+        project: project.value.id,
+        workflow: name,
+        title: initialTitle,
+        participants,
+        steps,
+        step,
+        text: input.text,
+        ...(validatedInputs !== undefined ? { inputs: validatedInputs } : {}),
+      });
       const created = await store.create({
         id,
         project: project.value.id,
@@ -3457,28 +3404,6 @@ export function createWorkflowService(
             ? { inputs: created.value.instance.inputs }
             : {}),
           expected: created.value.instance.title ?? null,
-        });
-      }
-      if (created.ok && created.value.handed !== null) {
-        let remoteCall: string | null = null;
-        if (
-          created.value.handed.outcome === "handed" &&
-          created.value.handed.receiver === null
-        ) {
-          const readAfter = await store.read(id);
-          if (readAfter.ok) {
-            const lastHanded = readAfter.value.lines.findLast(
-              (l) => l.kind === "handed",
-            );
-            if (lastHanded?.kind === "handed") {
-              remoteCall = lastHanded.remote?.call ?? null;
-            }
-          }
-        }
-        await recordYamlHandoffCheckpoint(store, {
-          instance: id,
-          handed: created.value.handed,
-          remoteCall,
         });
       }
       return created;
@@ -3516,11 +3441,10 @@ export function createWorkflowService(
           "only flow workflow instances support code overrides",
         );
       }
-      const checkpoints: WorkflowCheckpoint[] =
-        state.checkpoints ??
-        (await loadCheckpointsOf(instance.id as Id<"wfi">).then((r) =>
-          r.ok && r.value !== undefined ? r.value : [],
-        ));
+      const checkpoints: WorkflowCheckpoint[] = state.tasks.flatMap((t) => {
+        const cp = checkpointOfTask(t);
+        return cp === null ? [] : [cp];
+      });
       const hasInFlight = checkpoints.some(
         (cp) =>
           (cp.kind === "agent" || cp.kind === "tool") && cp.state === "started",
@@ -3623,7 +3547,6 @@ export function createWorkflowService(
             ...(input.agent !== undefined ? { flow_agent: input.agent } : {}),
           },
           by,
-          handoff: null,
         });
       });
       if (!updated.ok) return updated;
@@ -3772,273 +3695,159 @@ export function createWorkflowService(
       });
     },
 
-    async report(input: z.output<typeof workflowReport.input>, by: LineBy) {
-      if (input.next !== undefined && input.next_steps !== undefined) {
-        return fail("invalid_input", "cannot specify both next and next_steps");
-      }
-      if (
-        input.insert_steps !== undefined &&
-        (input.next !== undefined || input.next_steps !== undefined)
-      ) {
-        return fail(
-          "invalid_input",
-          "cannot combine insert_steps with next or next_steps; use then_step to link after inserted steps",
-        );
+    async report(
+      input: z.output<typeof workflowReport.input>,
+      by: LineBy,
+    ): Promise<Result<z.output<typeof workflowReport.output>>> {
+      const next = input.next ?? [];
+      if (next.includes("end") && next.length > 1) {
+        return fail("invalid_input", "end cannot be combined with steps");
       }
       // 다른 컴퓨터에서 받은 step이면 이 컴퓨터에는 instance가 없다. 그 step을 받은 session의 report만 보낸 컴퓨터로 간다.
       if (by.kind === "agent") {
+        const step = input.task.split("#")[0]!;
         const call = await remote.receivedStep(
           by.session as Id<"ses">,
           input.instance as Id<"wfi">,
-          input.step,
+          step,
         );
         if (!call.ok) return call;
         if (call.value !== null) {
+          if (next.length > 1) {
+            return fail(
+              "invalid_input",
+              "a step from another computer names at most one next step",
+            );
+          }
           const sent = await remote.report({
             call: call.value,
             session: by.session as Id<"ses">,
             text: input.text,
-            next: input.next ?? null,
+            next: next[0] ?? null,
             choice: input.session ?? "new",
           });
-          return sent.ok ? ok({ line: null, handed: null }) : sent;
+          return sent.ok
+            ? ok({ line: null, task: null, tasks: [], instance_state: null })
+            : sent;
         }
       }
-      let wasYaml = false;
-      let wasHumanTurn = false;
-      let completedTargets = false;
-      let cancelledSteps: string[] = [];
-      let cancelledSessions: Id<"ses">[] = [];
+      let plan: TaskPlan | null = null;
+      let reporterKey: string | null = null;
+      let reporterStep = input.task;
+      let before: State | null = null;
       const done = await apply(input.instance, (state) => {
         const { instance, lines } = state;
-        wasYaml = !isFlowInstance(instance, lines);
-        const activeList = activeStepsOf(instance);
-        wasHumanTurn =
-          activeList.some((a) => a.step === input.step && a.human_turn) ||
-          (instance.current?.step === input.step &&
-            instance.current.human_turn);
+        before = state;
+        plan = null;
+        reporterKey = null;
         const session = input.session ?? "new";
-
-        if (input.insert_steps !== undefined) {
-          if (!wasYaml) {
-            return fail(
-              "conflict",
-              "insert_steps is only supported on YAML workflow instances",
-            );
+        const base = {
+          kind: "report" as const,
+          text: input.text,
+          session,
+          ...(input.refs !== undefined ? { refs: input.refs } : {}),
+          ...(input.data !== undefined ? { data: input.data } : {}),
+        };
+        // flow의 step session이 낸 report는 줄만 남는다(그 결과는 agent()·human()이 받는다).
+        if (isFlowInstance(instance, lines)) {
+          const flowStep = stepNameSchema.safeParse(input.task.split("/")[0]);
+          if (!flowStep.success) {
+            return fail("invalid_input", `invalid step: ${input.task}`);
           }
-          if (instance.state === "stopped") {
-            return fail("conflict", "workflow instance is stopped");
-          }
-          const preview = insertStepsInto(instance.steps, {
-            steps: input.insert_steps,
-            sourceStep: input.step,
-            ...(input.then_step !== undefined
-              ? { thenStep: input.then_step }
-              : {}),
-            ...(input.join !== undefined ? { join: input.join } : {}),
-          });
-          if (!preview.ok) return preview;
-          const insertedNames = preview.value.inserted;
-          const nextSingle =
-            insertedNames.length === 1 ? insertedNames[0]! : null;
-          const nextMulti =
-            insertedNames.length > 1 ? insertedNames : undefined;
-          completedTargets = true;
-          cancelledSteps = [];
-          cancelledSessions = [];
-          const nextInstance = { ...instance, steps: preview.value.steps };
-          const handoffPlans = insertedNames.map((target) =>
-            planHandoff({
-              instance: nextInstance,
-              step: target,
-              cause: "report",
-              session,
-              received: input.text,
-              sameSession: sameSessionIn(state),
-              remote,
-            }),
-          );
+          reporterStep = flowStep.data;
           return ok({
             instance: instance.id,
-            change: {
-              kind: "report",
-              step: input.step,
-              text: input.text,
-              next: nextSingle,
-              ...(nextMulti !== undefined ? { next_steps: nextMulti } : {}),
-              insert_steps: {
-                steps: input.insert_steps,
-                after: input.step,
-                ...(input.then_step !== undefined
-                  ? { then_step: input.then_step }
-                  : {}),
-                ...(input.join !== undefined ? { join: input.join } : {}),
-              },
-              session,
-              ...(input.refs !== undefined ? { refs: input.refs } : {}),
-              ...(input.data !== undefined ? { data: input.data } : {}),
-            },
+            change: { ...base, step: flowStep.data, task: null, next },
             by,
-            handoff: handoffPlans[0] ?? null,
-            ...(handoffPlans.length > 0 ? { handoffs: handoffPlans } : {}),
           });
         }
-
-        const next = input.next ?? null;
-        const nextSteps =
-          input.next_steps !== undefined && input.next_steps.length === 1
-            ? undefined
-            : input.next_steps;
-        const effectiveNext =
-          input.next_steps !== undefined && input.next_steps.length === 1
-            ? input.next_steps[0]!
-            : next;
-        const targets =
-          nextSteps !== undefined
-            ? nextSteps
-            : effectiveNext !== null
-              ? [effectiveNext]
-              : [];
-        completedTargets = targets.length > 0;
-        cancelledSteps = [];
-        cancelledSessions = [];
-
-        // stopped·end·next 없음은 넘기지 않는다. stopped의 report는 줄만 남는다.
-        // flow(program)의 report도 넘기지 않는다. next는 current를 옮기고 닫는 데만 쓴다.
-        let handoffPlans: HandoffPlan[] = [];
-        if (
-          by.kind !== "program" &&
-          instance.state !== "stopped" &&
-          targets.length > 0
-        ) {
-          const transition = evaluateParallelTransition({
-            instance,
-            lines,
-            completedStep: input.step,
-            completedText: input.text,
-            targets,
+        const reporter = reporterOf(
+          state.tasks,
+          input.task,
+          by.kind === "agent" ? by.session : null,
+        );
+        if (!reporter.ok) return reporter;
+        const task = reporter.value;
+        reporterKey = task.key;
+        reporterStep = task.step ?? input.task;
+        if (instance.state === "stopped") {
+          // 멈춘 run: 늦게 온 report의 줄만 남는다.
+          return ok({
+            instance: instance.id,
+            change: { ...base, step: reporterStep, task: task.key, next },
+            by,
           });
-          cancelledSteps = transition.cancelSteps;
-          for (const cancelStep of cancelledSteps) {
-            const handedLine = lines.findLast(
-              (l) =>
-                l.kind === "handed" &&
-                l.step === cancelStep &&
-                l.receiver !== null,
-            );
-            if (handedLine?.kind === "handed" && handedLine.receiver !== null) {
-              cancelledSessions.push(handedLine.receiver as Id<"ses">);
-            }
-          }
-          handoffPlans = transition.handoffs.map((h) =>
-            planHandoff({
-              instance,
-              step: h.step,
-              cause: "report",
-              session,
-              received: h.received,
-              sameSession: sameSessionIn(state),
-              remote,
-            }),
+        }
+        if (task.state === "pending") {
+          return fail(
+            "conflict",
+            `task ${task.key} has not started; it waits for ${task.after.join(", ")}`,
           );
         }
-        return ok({
-          instance: instance.id,
-          change: {
-            kind: "report",
-            step: input.step,
-            text: input.text,
-            next: effectiveNext,
-            ...(nextSteps !== undefined ? { next_steps: nextSteps } : {}),
-            session,
+        if (task.state === "completed" || task.state === "cancelled") {
+          return fail(
+            "conflict",
+            `task ${task.key} is already ${task.state}; add a new task with lophn workflow add`,
+          );
+        }
+        if (next.length === 0) {
+          return ok({
+            instance: instance.id,
+            change: { ...base, step: reporterStep, task: task.key, next },
+            by,
+          });
+        }
+        const planned = planReport({
+          instance,
+          tasks: state.tasks,
+          reporter: task.key,
+          output: {
+            summary: input.text,
             ...(input.refs !== undefined ? { refs: input.refs } : {}),
             ...(input.data !== undefined ? { data: input.data } : {}),
           },
+          next,
+        });
+        if (!planned.ok) return planned;
+        plan = planned.value;
+        return ok({
+          instance: instance.id,
+          change: { ...base, step: reporterStep, task: task.key, next },
           by,
-          handoff: handoffPlans[0] ?? null,
-          ...(handoffPlans.length > 0 ? { handoffs: handoffPlans } : {}),
-          ...(cancelledSteps.length > 0
-            ? { cancel_steps: cancelledSteps }
-            : {}),
+          tasks: { create: plan.create, cancel: plan.cancel },
+          handoffs: startPlansOf(
+            state,
+            instance.steps,
+            plan,
+            "report",
+            session,
+          ),
         });
       });
       if (!done.ok) return done;
-
-      // join: any 합류로 취소된 병렬 형제 step의 실행 중 turn을 멈추고 checkpoint를 취소로 닫는다.
-      for (const ses of cancelledSessions) {
-        await turns.stopSession(ses);
+      const finalPlan = plan as TaskPlan | null;
+      if (finalPlan !== null && before !== null) {
+        await stopCancelledSessions(before, finalPlan.cancel);
       }
-      if (wasYaml && cancelledSteps.length > 0) {
-        for (const stepName of cancelledSteps) {
-          await recordYamlCancelCheckpoint(store, {
-            instance: input.instance as Id<"wfi">,
-            step: stepName,
-          });
-        }
-      }
-
       // flow의 agent(mode: "report") / human() 대기자에게 즉시 알린다.
       if (by.kind === "agent") {
         emitReport({
           instance: input.instance as Id<"wfi">,
-          step: input.step,
+          step: reporterStep,
           session: by.session as Id<"ses">,
           summary: input.text,
           ...(input.refs !== undefined ? { refs: input.refs } : {}),
           ...(input.data !== undefined ? { data: input.data } : {}),
         });
       }
-
-      // YAML 내장 interpreter checkpoint 기록: 완료 report는 completed, 다음 넘김은 모두 started.
-      if (wasYaml && by.kind !== "program") {
-        if (completedTargets) {
-          await recordYamlReportCheckpoint(store, {
-            instance: input.instance as Id<"wfi">,
-            step: input.step,
-            humanTurn: wasHumanTurn,
-            session: by.kind === "agent" ? by.session : undefined,
-            output: {
-              summary: input.text,
-              ...(input.refs !== undefined ? { refs: input.refs } : {}),
-              ...(input.data !== undefined ? { data: input.data } : {}),
-            },
-          });
-        }
-        const handedResults =
-          done.value.handed_all ??
-          (done.value.handed !== null ? [done.value.handed] : []);
-        const succeeded = handedResults.filter((h) => h.outcome === "handed");
-        if (succeeded.length > 0) {
-          let afterLines: State["lines"] | null = null;
-          for (const item of succeeded) {
-            let remoteCall: string | null = null;
-            if (item.receiver === null) {
-              if (afterLines === null) {
-                const after = await store.read(input.instance as Id<"wfi">);
-                afterLines = after.ok ? after.value.lines : [];
-              }
-              const lastHanded = afterLines.findLast(
-                (l) => l.kind === "handed" && l.step === item.step,
-              );
-              if (lastHanded?.kind === "handed") {
-                remoteCall = lastHanded.remote?.call ?? null;
-              }
-            }
-            await recordYamlHandoffCheckpoint(store, {
-              instance: input.instance as Id<"wfi">,
-              handed: item,
-              remoteCall,
-            });
-          }
-        }
-      }
-
       return ok({
         line: done.value.line,
-        handed: done.value.handed,
-        ...(done.value.handed_all !== undefined
-          ? { handed_all: done.value.handed_all }
-          : {}),
+        task: reporterKey,
+        tasks:
+          finalPlan === null
+            ? []
+            : taskOutcomesOf(finalPlan, done.value.handed),
+        instance_state: done.value.instance.state,
       });
     },
 
@@ -4062,94 +3871,86 @@ export function createWorkflowService(
       if (hand.value === null) return ok(null);
       const { instance: id, step } = hand.value;
       const machine = origin.machine as Id<"mch">;
-      let wasYaml = false;
-      let wasHumanTurn = false;
-      let cancelledSteps: string[] = [];
-      let cancelledSessions: Id<"ses">[] = [];
+      let plan: TaskPlan | null = null;
+      let before: State | null = null;
       const text =
         ended === undefined
           ? blocksText(mail.body!)
           : remoteTurnEndedText(origin.computer, ended);
       const done = await apply(id, (state) => {
-        const { instance, lines } = state;
-        wasYaml = !isFlowInstance(instance, lines);
-        const activeList = activeStepsOf(instance);
-        wasHumanTurn =
-          activeList.some((a) => a.step === step && a.human_turn) ||
-          (instance.current?.step === step && instance.current.human_turn);
-        const next = ended === undefined ? report.next : null;
-        cancelledSteps = [];
-        cancelledSessions = [];
-        let handoffPlans: HandoffPlan[] = [];
-        if (instance.state !== "stopped" && next !== null) {
-          const transition = evaluateParallelTransition({
-            instance,
-            lines,
-            completedStep: step,
-            completedText: text,
-            targets: [next],
+        const { instance } = state;
+        before = state;
+        plan = null;
+        const task = state.tasks.find((t) => t.handle_ref === mail.call);
+        const next =
+          ended === undefined && report.next !== null ? [report.next] : [];
+        const reportBy: LineBy =
+          ended === undefined
+            ? {
+                kind: "remote",
+                machine,
+                computer: origin.computer,
+                name: mail.from.name,
+              }
+            : { kind: "remote_lophn", machine, computer: origin.computer };
+        const change = {
+          kind: "report" as const,
+          step,
+          task: task?.key ?? null,
+          text,
+          next,
+          session: report.session,
+        };
+        if (
+          task === undefined ||
+          instance.state === "stopped" ||
+          next.length === 0 ||
+          !isOpenTask(task) ||
+          task.state === "pending"
+        ) {
+          return ok({
+            instance: instance.id,
+            change,
+            by: reportBy,
+            mail: { mail, origin },
           });
-          cancelledSteps = transition.cancelSteps;
-          for (const cancelStep of cancelledSteps) {
-            const handedLine = lines.findLast(
-              (l) =>
-                l.kind === "handed" &&
-                l.step === cancelStep &&
-                l.receiver !== null,
-            );
-            if (handedLine?.kind === "handed" && handedLine.receiver !== null) {
-              cancelledSessions.push(handedLine.receiver as Id<"ses">);
-            }
-          }
-          handoffPlans = transition.handoffs.map((h) =>
-            planHandoff({
-              instance,
-              step: h.step,
-              cause: "report",
-              session: report.session,
-              received: h.received,
-              sameSession: sameSessionIn(state),
-              remote,
-            }),
-          );
         }
+        const planned = planReport({
+          instance,
+          tasks: state.tasks,
+          reporter: task.key,
+          output: { summary: text },
+          next,
+        });
+        if (!planned.ok) {
+          // 그 컴퓨터가 고를 수 없는 next(없는 step)는 줄만 남기고 task를 끝내지 않는다.
+          return ok({
+            instance: instance.id,
+            change: { ...change, next: [] },
+            by: reportBy,
+            mail: { mail, origin },
+          });
+        }
+        plan = planned.value;
         return ok({
           instance: instance.id,
-          change: {
-            kind: "report",
-            step,
-            text,
-            next,
-            session: report.session,
-          },
-          by:
-            ended === undefined
-              ? {
-                  kind: "remote",
-                  machine,
-                  computer: origin.computer,
-                  name: mail.from.name,
-                }
-              : { kind: "remote_lophn", machine, computer: origin.computer },
-          handoff: handoffPlans[0] ?? null,
-          ...(handoffPlans.length > 0 ? { handoffs: handoffPlans } : {}),
-          ...(cancelledSteps.length > 0
-            ? { cancel_steps: cancelledSteps }
-            : {}),
+          change,
+          by: reportBy,
+          tasks: { create: plan.create, cancel: plan.cancel },
+          handoffs: startPlansOf(
+            state,
+            instance.steps,
+            plan,
+            "report",
+            report.session,
+          ),
           mail: { mail, origin },
         });
       });
       if (done.ok) {
-        for (const ses of cancelledSessions) {
-          await turns.stopSession(ses);
-        }
-        if (wasYaml && cancelledSteps.length > 0) {
-          for (const stepName of cancelledSteps) {
-            await recordYamlCancelCheckpoint(store, {
-              instance: id,
-              step: stepName,
-            });
-          }
+        const finalPlan = plan as TaskPlan | null;
+        if (finalPlan !== null && before !== null) {
+          await stopCancelledSessions(before, finalPlan.cancel);
         }
         if (ended === undefined && mail.from.session !== undefined) {
           emitReport({
@@ -4159,27 +3960,6 @@ export function createWorkflowService(
             summary: text,
           });
         }
-        if (wasYaml && ended === undefined) {
-          if (report.next !== null) {
-            await recordYamlReportCheckpoint(store, {
-              instance: id,
-              step,
-              humanTurn: wasHumanTurn,
-              output: { summary: text },
-            });
-          }
-          const handedResults =
-            done.value.handed_all ??
-            (done.value.handed !== null ? [done.value.handed] : []);
-          for (const item of handedResults) {
-            if (item.outcome === "handed") {
-              await recordYamlHandoffCheckpoint(store, {
-                instance: id,
-                handed: item,
-              });
-            }
-          }
-        }
         return ok({ line: done.value.line });
       }
       // 다시 읽어 걸어도 instance가 계속 바뀌었다. 본 것으로 적지 않고 그 컴퓨터가 같은 mail을 다시 보내게 한다.
@@ -4188,161 +3968,139 @@ export function createWorkflowService(
         : done;
     },
 
-    async edit(input: z.output<typeof workflowEdit.input>, by: LineBy) {
+    async edit(
+      input: z.output<typeof workflowEdit.input>,
+      by: LineBy,
+    ): Promise<Result<z.output<typeof workflowEdit.output>>> {
       const { instance: id, ...edit } = input;
-      let wasYaml = false;
-      let stoppedSessions: Id<"ses">[] = [];
-      let cancelledSteps: string[] = [];
+      let plan: TaskPlan | null = null;
+      let before: State | null = null;
       const done = await apply(id, (state) => {
         const { instance, lines } = state;
-        wasYaml = !isFlowInstance(instance, lines);
+        before = state;
+        plan = null;
         if (instance.state === "stopped") {
           return fail("conflict", "workflow instance is stopped");
         }
-        stoppedSessions = [];
-        cancelledSteps = [];
-        let handoffPlans: HandoffPlan[] = [];
-        if (edit.op === "hand_now") {
-          const session = edit.session ?? "new";
-          const lastReport = lines.findLast(
-            (l): l is ReportLine => l.kind === "report",
+        const flow = isFlowInstance(instance, lines);
+        if (flow && (edit.op === "add_task" || edit.op === "cancel_task")) {
+          return fail(
+            "conflict",
+            "tasks are added and cancelled only on YAML workflow instances",
           );
-          const targetNames =
-            edit.steps !== undefined && edit.steps.length > 0
-              ? edit.steps
-              : [edit.step];
-          handoffPlans = targetNames.map((stepName) =>
-            planHandoff({
-              instance,
-              step: stepName,
-              cause: "edit",
-              session,
-              received: edit.text ?? lastReport?.text ?? instance.input,
-              sameSession: sameSessionIn(state),
-              remote,
-            }),
-          );
-        } else if (edit.op === "insert_steps" && edit.hand_now === true) {
-          const preview = insertStepsInto(instance.steps, {
-            steps: edit.steps,
-            ...(edit.after !== undefined ? { after: edit.after } : {}),
-            ...(edit.then_step !== undefined
-              ? { thenStep: edit.then_step }
-              : {}),
-            ...(edit.join !== undefined ? { join: edit.join } : {}),
-          });
-          if (!preview.ok) return preview;
-          const session = edit.session ?? "new";
-          const lastReport = lines.findLast(
-            (l): l is ReportLine => l.kind === "report",
-          );
-          const nextInstance = { ...instance, steps: preview.value.steps };
-          handoffPlans = preview.value.inserted.map((stepName) =>
-            planHandoff({
-              instance: nextInstance,
-              step: stepName,
-              cause: "edit",
-              session,
-              received: edit.text ?? lastReport?.text ?? instance.input,
-              sameSession: sameSessionIn(state),
-              remote,
-            }),
-          );
-        } else if (edit.op === "remove_step") {
-          const removedDef = instance.steps.find((s) => s.name === edit.name);
-          if (removedDef === undefined) {
-            return fail("not_found", "step not found");
-          }
-          const wasActive = activeStepsOf(instance).some(
-            (a) => a.step === edit.name,
-          );
-          if (wasActive) {
-            const handedLine = lines.findLast(
-              (l) =>
-                l.kind === "handed" &&
-                l.step === edit.name &&
-                l.receiver !== null,
-            );
-            if (handedLine?.kind === "handed" && handedLine.receiver !== null) {
-              stoppedSessions.push(handedLine.receiver as Id<"ses">);
-            }
-            // 제거된 병렬 형제를 기다리던 join 대상 step이 이제 조건을 채우면 즉시 합류한다.
-            const remainingSteps = instance.steps.filter(
-              (s) => s.name !== edit.name,
-            );
-            const candidateTargets = new Set<string>(
-              removedDef.next.filter((n) => n !== "end"),
-            );
-            for (const s of remainingSteps) {
-              if (s.needs?.includes(edit.name)) candidateTargets.add(s.name);
-            }
-            if (candidateTargets.size > 0) {
-              const transition = evaluateParallelTransition({
-                instance: {
-                  ...instance,
-                  steps: remainingSteps,
-                },
-                lines,
-                completedStep: edit.name,
-                completedText: null,
-                targets: [...candidateTargets],
-              });
-              cancelledSteps = transition.cancelSteps;
-              handoffPlans = transition.handoffs.map((h) =>
-                planHandoff({
-                  instance: { ...instance, steps: remainingSteps },
-                  step: h.step,
-                  cause: "edit",
-                  session: "new",
-                  received: h.received,
-                  sameSession: sameSessionIn(state),
-                  remote,
-                }),
+        }
+        let steps = instance.steps;
+        let session: SessionChoice = "new";
+        if (edit.op === "add_task") {
+          let def = steps.find((s) => s.name === edit.step);
+          let by_ = edit.by;
+          if (def === undefined) {
+            if (edit.prompt === undefined) {
+              return fail(
+                "invalid_input",
+                `no step '${edit.step}'; give a prompt to define it, or use one of: ${steps.map((s) => s.name).join(", ")}`,
               );
             }
+            const owner =
+              edit.by === undefined
+                ? undefined
+                : instance.participants[edit.by];
+            if (owner === undefined) {
+              return fail(
+                "invalid_input",
+                `a new step needs by: a participant key (${Object.keys(instance.participants).join(", ")})`,
+              );
+            }
+            if ("kind" in owner && edit.with === undefined) {
+              return fail("invalid_input", "a human step needs with");
+            }
+            def = {
+              name: edit.step,
+              by: edit.by!,
+              with: edit.with ?? null,
+              prompt: edit.prompt,
+              in: edit.in ?? "",
+              out: edit.out ?? "",
+              next: edit.next ?? [],
+              ...(edit.open !== undefined ? { open: edit.open } : {}),
+              ...(edit.worktree !== undefined
+                ? { worktree: edit.worktree }
+                : {}),
+            };
+            steps = [...steps, def];
+            // 새 정의의 by는 그 step의 기본 참가자일 뿐이다. task를 그 자리에 묶지 않는다.
+            by_ = undefined;
+          } else if (
+            edit.prompt !== undefined ||
+            edit.with !== undefined ||
+            edit.in !== undefined ||
+            edit.out !== undefined ||
+            edit.next !== undefined
+          ) {
+            return fail(
+              "invalid_input",
+              `step '${edit.step}' exists; change its definition with update_step`,
+            );
+          }
+          const planned = planAdd({
+            instance: { ...instance, steps },
+            tasks: state.tasks,
+            add: {
+              step: edit.step,
+              ...(by_ !== undefined ? { by: by_ } : {}),
+              ...(edit.after !== undefined ? { after: edit.after } : {}),
+              ...(edit.wait !== undefined ? { wait: edit.wait } : {}),
+              ...(edit.text !== undefined ? { text: edit.text } : {}),
+            },
+            def,
+          });
+          if (!planned.ok) return planned;
+          plan = planned.value;
+          session = edit.session ?? "new";
+        } else if (edit.op === "cancel_task") {
+          const planned = planCancel({
+            instance,
+            tasks: state.tasks,
+            task: edit.task,
+          });
+          if (!planned.ok) return planned;
+          plan = planned.value;
+        } else if (edit.op === "remove_step") {
+          const open = state.tasks.filter(
+            (t) => t.step === edit.name && isOpenTask(t),
+          );
+          if (open.length > 0) {
+            return fail(
+              "conflict",
+              `step '${edit.name}' has open tasks (${open.map((t) => t.key).join(", ")}); cancel them first`,
+            );
           }
         }
+        const current = plan as TaskPlan | null;
         return ok({
           instance: id,
           change: { kind: "edit", edit },
           by,
-          handoff: handoffPlans[0] ?? null,
-          ...(handoffPlans.length > 0 ? { handoffs: handoffPlans } : {}),
-          ...(cancelledSteps.length > 0
-            ? { cancel_steps: cancelledSteps }
+          ...(current !== null
+            ? {
+                tasks: { create: current.create, cancel: current.cancel },
+                handoffs: startPlansOf(state, steps, current, "edit", session),
+              }
             : {}),
         });
       });
       if (!done.ok) return done;
-      for (const ses of stoppedSessions) {
-        await turns.stopSession(ses);
-      }
-      if (wasYaml && edit.op === "remove_step") {
-        await recordYamlCancelCheckpoint(store, {
-          instance: id as Id<"wfi">,
-          step: edit.name,
-          message: "step removed from workflow instance",
-        });
-      }
-      if (wasYaml) {
-        const handedResults =
-          done.value.handed_all ??
-          (done.value.handed !== null ? [done.value.handed] : []);
-        for (const item of handedResults) {
-          if (item.outcome === "handed") {
-            await recordYamlHandoffCheckpoint(store, {
-              instance: id as Id<"wfi">,
-              handed: item,
-            });
-          }
-        }
+      const finalPlan = plan as TaskPlan | null;
+      if (finalPlan !== null && before !== null) {
+        await stopCancelledSessions(before, finalPlan.cancel);
       }
       return ok({
         line: done.value.line,
-        handed: done.value.handed,
-        ...(done.value.handed_all !== undefined
-          ? { handed_all: done.value.handed_all }
-          : {}),
+        tasks:
+          finalPlan === null
+            ? []
+            : taskOutcomesOf(finalPlan, done.value.handed),
+        instance_state: done.value.instance.state,
       });
     },
 
@@ -4355,7 +4113,6 @@ export function createWorkflowService(
           instance: instance.id,
           change: { kind: "set_editor_session", session },
           by: { kind: "user" },
-          handoff: null,
         }),
       );
       return done.ok ? ok(done.value.instance) : done;
@@ -4370,32 +4127,21 @@ export function createWorkflowService(
         if (!read.ok) return read;
         const state = read.value;
         if (seen === state.instance.state_seq) return last!;
-        const target = retryTargetOf(state, input.step);
+        const target = retryTargetOf(state, input.task);
         if (!target.ok) return target;
+        const { task } = target.value;
+        const step = task.step ?? task.key;
         let applyInput: ApplyInput;
         if (target.value.mode === "re_handoff") {
-          const { step } = target.value;
-          const lastReport = state.lines.findLast(
-            (l): l is ReportLine => l.kind === "report",
-          );
-          const session =
-            lastReport !== undefined && lastReport.next === step
-              ? lastReport.session
-              : null;
           const retryHandoff = await materializePlanWorktree(
-            planHandoff({
-              instance: state.instance,
-              step,
-              cause: "retry",
-              session,
-              received: lastReport?.text ?? state.instance.input,
-              ...(lastReport === undefined &&
-              state.instance.inputs !== undefined
-                ? { inputs: state.instance.inputs }
-                : {}),
-              sameSession: sameSessionIn(state),
-              remote,
-            }),
+            taskHandoff(
+              state,
+              state.instance.steps,
+              state.tasks,
+              task,
+              "retry",
+              "new",
+            ),
             {
               project: state.instance.project as Id<"prj">,
               workflow: state.instance.workflow,
@@ -4406,41 +4152,23 @@ export function createWorkflowService(
           );
           applyInput = {
             instance: state.instance.id,
-            change: { kind: "retried", step, session: null },
+            change: { kind: "retried", step, task: task.key, session: null },
             by: { kind: "user" },
-            handoff: retryHandoff,
+            handoffs: [retryHandoff],
           };
         } else {
-          const { step, session, blockedByLine } = target.value;
-          if (!blockedByLine) {
-            const found = await turns.stepTurn(
-              session,
-              state.instance.id as Id<"wfi">,
-              step,
-            );
-            if (!found.ok) return found;
-            const turn = found.value;
-            const failedTurn =
-              turn !== null &&
-              turn.state === "finished" &&
-              (turn.outcome?.kind === "failed" ||
-                turn.outcome?.kind === "interrupted");
-            if (!failedTurn) {
-              return fail("conflict", "workflow step is not blocked");
-            }
-          }
           const stepDef =
-            state.instance.steps.find((s) => s.name === step) ?? null;
+            state.instance.steps.find((s) => s.name === task.step) ?? null;
           applyInput = {
             instance: state.instance.id,
             change: {
               kind: "retried",
               step,
-              session,
-              body: retryContinueBody(stepDef, step),
+              task: task.key,
+              session: target.value.session,
+              body: retryContinueBody(stepDef, task.key),
             },
             by: { kind: "user" },
-            handoff: null,
           };
         }
         const done = await store.apply(applyInput, {
@@ -4448,21 +4176,6 @@ export function createWorkflowService(
         });
         if (done.ok) {
           notifyInstanceUpdated(state.instance.id);
-          if (!isFlowInstance(state.instance, state.lines)) {
-            if (target.value.mode === "same_session") {
-              await recordYamlRetryCheckpoint(store, {
-                instance: state.instance.id as Id<"wfi">,
-                step: target.value.step,
-                session: target.value.session,
-                humanTurn: state.instance.current?.human_turn === true,
-              });
-            } else if (done.value.handed?.outcome === "handed") {
-              await recordYamlHandoffCheckpoint(store, {
-                instance: state.instance.id as Id<"wfi">,
-                handed: done.value.handed,
-              });
-            }
-          }
           return ok({ instance: done.value.instance, line: done.value.line });
         }
         if (done.error.code !== "conflict" || attempt >= 2) return done;
@@ -4471,8 +4184,7 @@ export function createWorkflowService(
       }
     },
 
-    // 사람이 막힌(step_stalled·lophn_restarted) step의 session에 직접 새 turn을 시작하면
-    // 중복 입력 없이 retried 줄을 남겨 working 상태로 즉시 복구한다.
+    // 사람이 막힌(stall·재시작) task의 session에 직접 새 turn을 시작하면 중복 입력 없이 retried 줄을 남겨 working 상태로 즉시 복구한다.
     async sessionResumed(session: Id<"ses">): Promise<void> {
       const running = await store.running();
       if (!running.ok) return;
@@ -4482,43 +4194,31 @@ export function createWorkflowService(
           skip(item.id, read.error.code);
           continue;
         }
-        const stalledStep = stalledToResumeFor(read.value, session);
-        if (stalledStep === null) continue;
+        if (stalledToResumeFor(read.value, session) === null) continue;
         let alreadyResolved = false;
-        let wasYaml = false;
         const done = await apply(item.id, (freshState) => {
-          const step = stalledToResumeFor(freshState, session);
-          if (step === null) {
+          const task = stalledToResumeFor(freshState, session);
+          if (task === null) {
             alreadyResolved = true;
-            return fail("conflict", "step already resumed");
+            return fail("conflict", "task already resumed");
           }
-          wasYaml = !isFlowInstance(freshState.instance, freshState.lines);
           return ok({
             instance: freshState.instance.id,
             change: {
               kind: "retried",
-              step,
+              step: task.step ?? task.key,
+              task: task.key,
               session,
             },
             by: { kind: "user" },
-            handoff: null,
           });
         });
-        if (done.ok && wasYaml) {
-          await recordYamlRetryCheckpoint(store, {
-            instance: item.id as Id<"wfi">,
-            step: stalledStep,
-            session,
-            humanTurn: false,
-          });
-        } else if (!done.ok && !alreadyResolved) {
-          skip(item.id, done.error.code);
-        }
+        if (!done.ok && !alreadyResolved) skip(item.id, done.error.code);
       }
     },
 
-    // local non-human step을 받은 session의 turn이 끝났을 때, 명시적 완료 report·열린 하위 call·
-    // 대기 중 입력·후속 turn이 모두 없으면 넘김/retry 시도당 최대 한 번 step_stalled 줄을 남긴다.
+    // local non-human YAML task를 받은 session의 turn이 끝났을 때, 명시적 완료 report·열린 하위 call·
+    // 대기 중 입력·후속 turn이 모두 없으면 그 시도에 한 번 step_stalled 줄을 남기고 task를 interrupted로 둔다.
     async turnEnded(event: {
       session: Id<"ses">;
       turn?: Id<"trn">;
@@ -4532,8 +4232,23 @@ export function createWorkflowService(
       ) {
         return;
       }
-      const running = await store.running();
-      if (!running.ok) return;
+      const owners =
+        store.sessionTasks !== undefined
+          ? await store.sessionTasks(event.session)
+          : null;
+      if (owners !== null && !owners.ok) return;
+      const instances =
+        owners !== null
+          ? [
+              ...new Set(
+                owners.value
+                  .filter((t) => t.state === "started")
+                  .map((t) => t.instance),
+              ),
+            ]
+          : await store
+              .running()
+              .then((r) => (r.ok ? r.value.map((i) => i.id) : []));
       let reason: string | undefined;
       let message: string | undefined;
       if (event.outcome.kind === "failed") {
@@ -4546,20 +4261,16 @@ export function createWorkflowService(
         reason = event.outcome.reason;
         message = event.outcome.reason.replaceAll("_", " ");
       }
-      for (const item of running.value) {
-        const hasActiveNonHuman = activeStepsOf(item).some(
-          (a) => !a.human_turn,
-        );
-        if (!hasActiveNonHuman) continue;
-        const read = await store.read(item.id as Id<"wfi">);
+      for (const instanceId of instances) {
+        const read = await store.read(instanceId as Id<"wfi">);
         if (!read.ok) {
-          skip(item.id, read.error.code);
+          skip(instanceId, read.error.code);
           continue;
         }
-        if (stalledStepFor(read.value, event.session) === null) continue;
+        if (stalledTaskFor(read.value, event.session) === null) continue;
         const open = await turns.openOutgoingCalls(event.session);
         if (!open.ok) {
-          skip(item.id, open.error.code);
+          skip(instanceId, open.error.code);
           continue;
         }
         if (open.value > 0) continue;
@@ -4568,7 +4279,7 @@ export function createWorkflowService(
         if (turns.hasPendingMessages !== undefined) {
           const pending = await turns.hasPendingMessages(event.session);
           if (!pending.ok) {
-            skip(item.id, pending.error.code);
+            skip(instanceId, pending.error.code);
             continue;
           }
           if (pending.value) continue;
@@ -4576,7 +4287,7 @@ export function createWorkflowService(
         if (turns.isTurnRunning !== undefined) {
           const active = await turns.isTurnRunning(event.session);
           if (!active.ok) {
-            skip(item.id, active.error.code);
+            skip(instanceId, active.error.code);
             continue;
           }
           if (active.value) continue;
@@ -4584,7 +4295,7 @@ export function createWorkflowService(
         if (event.turn !== undefined && turns.lastTurn !== undefined) {
           const latest = await turns.lastTurn(event.session);
           if (!latest.ok) {
-            skip(item.id, latest.error.code);
+            skip(instanceId, latest.error.code);
             continue;
           }
           if (latest.value !== null && latest.value.turn !== event.turn) {
@@ -4592,26 +4303,26 @@ export function createWorkflowService(
           }
         }
         let alreadyResolved = false;
-        const done = await apply(item.id, (freshState) => {
-          const step = stalledStepFor(freshState, event.session);
-          if (step === null) {
+        const done = await apply(instanceId, (freshState) => {
+          const task = stalledTaskFor(freshState, event.session);
+          if (task === null) {
             alreadyResolved = true;
-            return fail("conflict", "step already resolved");
+            return fail("conflict", "task already resolved");
           }
           return ok({
             instance: freshState.instance.id,
             change: {
               kind: "step_stalled",
-              step,
+              step: task.step ?? task.key,
+              task: task.key,
               session: event.session,
               ...(reason !== undefined ? { reason } : {}),
               ...(message !== undefined ? { message } : {}),
             },
             by: { kind: "lophn" },
-            handoff: null,
           });
         });
-        if (!done.ok && !alreadyResolved) skip(item.id, done.error.code);
+        if (!done.ok && !alreadyResolved) skip(instanceId, done.error.code);
       }
     },
 

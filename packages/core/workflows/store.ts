@@ -8,27 +8,29 @@ import {
 } from "../../protocol/lophn-agent/mod.ts";
 import type { Sql } from "../../protocol/server/mod.ts";
 import type {
-  ActiveStep,
   InstanceStep,
   Participant,
   ReportLine,
   SessionOpenMode,
   StartedBy,
+  TaskAssignee,
   WorkflowInstance,
   WorkflowLine,
+  WorkflowOutcomeError,
   WorkflowState,
+  WorkflowTask,
+  WorkflowTaskState,
 } from "../../protocol/workflows/mod.ts";
 import {
   instanceFromRow,
   lineColumns,
   lineFromRow,
   type NewLine,
+  taskFromRow,
 } from "./rows.ts";
 
 type Query = Pick<Sql, "get" | "all">;
 type Write = Pick<Sql, "get" | "run">;
-
-export type Current = { step: string; human_turn: boolean } | null;
 
 // running instance의 derived_status를 움직이는 줄 kind들. edit·started·code_updated는 진행/막힘 판정을 지우지 않는다.
 export const STATUS_LINE_KINDS = [
@@ -89,16 +91,10 @@ export function insertInstance(
     editor_session?: Id<"ses"> | null;
     participants: Record<string, Participant>;
     steps: InstanceStep[];
-    current: Current;
-    active_steps?: ActiveStep[];
     started_by: StartedBy;
     created_at: string;
   },
 ): void {
-  const activeSteps =
-    instance.active_steps ??
-    (instance.current === null ? [] : [instance.current]);
-  const primaryCurrent = activeSteps[0] ?? instance.current;
   const cols = [
     "id",
     "project",
@@ -107,8 +103,6 @@ export function insertInstance(
     "state",
     "participants",
     "steps",
-    "current_step",
-    "human_turn",
     "started_by",
     "created_at",
     "state_seq",
@@ -121,8 +115,6 @@ export function insertInstance(
     "running",
     JSON.stringify(instance.participants),
     JSON.stringify(instance.steps),
-    primaryCurrent?.step ?? null,
-    primaryCurrent?.human_turn ? 1 : 0,
     JSON.stringify(instance.started_by),
     instance.created_at,
     nextStateSeq(sql),
@@ -177,10 +169,6 @@ export function insertInstance(
     cols.push("flow_agent");
     values.push(instance.flow_agent);
   }
-  if (hasColumn(sql, "workflow_instances", "active_steps_json")) {
-    cols.push("active_steps_json");
-    values.push(JSON.stringify(activeSteps));
-  }
   if (
     instance.editor_session !== undefined &&
     instance.editor_session !== null &&
@@ -224,29 +212,15 @@ export function updateInstance(
   id: string,
   change: {
     state: WorkflowState;
-    current: Current;
-    active_steps?: ActiveStep[];
     participants?: Record<string, Participant>;
     steps: InstanceStep[];
     finished_at: string | null;
     editor_session?: Id<"ses"> | null;
   },
 ): Result<void> {
-  const activeSteps =
-    change.active_steps ?? (change.current === null ? [] : [change.current]);
-  const primaryCurrent = activeSteps[0] ?? change.current;
-  const sets = [
-    "state = ?",
-    "current_step = ?",
-    "human_turn = ?",
-    "steps = ?",
-    "finished_at = ?",
-    "state_seq = ?",
-  ];
+  const sets = ["state = ?", "steps = ?", "finished_at = ?", "state_seq = ?"];
   const params: (string | number | null)[] = [
     change.state,
-    primaryCurrent?.step ?? null,
-    primaryCurrent?.human_turn ? 1 : 0,
     JSON.stringify(change.steps),
     change.finished_at,
     nextStateSeq(sql),
@@ -254,10 +228,6 @@ export function updateInstance(
   if (change.participants !== undefined) {
     sets.push("participants = ?");
     params.push(JSON.stringify(change.participants));
-  }
-  if (hasColumn(sql, "workflow_instances", "active_steps_json")) {
-    sets.push("active_steps_json = ?");
-    params.push(JSON.stringify(activeSteps));
   }
   if (
     change.editor_session !== undefined &&
@@ -274,6 +244,170 @@ export function updateInstance(
   return Number(changed.changes) === 1
     ? ok(undefined)
     : err({ code: "not_found", message: "workflow instance not found" });
+}
+
+// flow code 없이 시작 step으로 시작한 instance(YAML 축약형). flow는 started 줄의 step이 null이다.
+export function isYamlInstance(
+  sql: Pick<Sql, "get">,
+  instance: string,
+): boolean {
+  return (
+    sql.get(
+      `SELECT 1 AS found FROM workflow_instances i
+       WHERE i.id = ? AND i.code_snapshot IS NULL AND EXISTS (
+         SELECT 1 FROM workflow_lines l
+         WHERE l.instance = i.id AND l.kind = 'started' AND l.step IS NOT NULL)`,
+      [instance],
+    ) !== undefined
+  );
+}
+
+// instance의 task 전부, 더한 순서.
+export function loadTasks(
+  sql: Query,
+  instance: string,
+): Result<WorkflowTask[]> {
+  if (!hasTable(sql, "workflow_tasks")) return ok([]);
+  const out: WorkflowTask[] = [];
+  for (const row of sql.all(
+    "SELECT * FROM workflow_tasks WHERE instance = ? ORDER BY seq, rowid",
+    [instance],
+  )) {
+    const task = taskFromRow(row);
+    if (!task.ok) return task;
+    out.push(task.value);
+  }
+  return ok(out);
+}
+
+// 그 session이 맡은 task 전부(workflow_tasks_handle index).
+export function sessionTasksOf(
+  sql: Query,
+  session: string,
+): Result<WorkflowTask[]> {
+  if (!hasTable(sql, "workflow_tasks")) return ok([]);
+  const out: WorkflowTask[] = [];
+  for (const row of sql.all(
+    "SELECT * FROM workflow_tasks WHERE handle_ref = ? ORDER BY instance, seq",
+    [session],
+  )) {
+    const task = taskFromRow(row);
+    if (!task.ok) return task;
+    out.push(task.value);
+  }
+  return ok(out);
+}
+
+export function loadTask(
+  sql: Pick<Sql, "get">,
+  instance: string,
+  key: string,
+): Result<WorkflowTask | null> {
+  if (!hasTable(sql, "workflow_tasks")) return ok(null);
+  const row = sql.get(
+    "SELECT * FROM workflow_tasks WHERE instance = ? AND key = ?",
+    [instance, key],
+  );
+  return row === undefined ? ok(null) : taskFromRow(row);
+}
+
+export function nextTaskSeq(sql: Pick<Sql, "get">, instance: string): number {
+  const row = sql.get(
+    "SELECT coalesce(max(seq), 0) + 1 AS next FROM workflow_tasks WHERE instance = ?",
+    [instance],
+  );
+  return Number(row?.["next"] ?? 1);
+}
+
+export function insertTask(
+  sql: Write,
+  task: {
+    instance: string;
+    key: string;
+    kind: WorkflowTask["kind"];
+    step: string | null;
+    assignee: TaskAssignee | null;
+    after: readonly string[];
+    wait: WorkflowTask["wait"];
+    state: WorkflowTaskState;
+    handle_ref?: string | null;
+    input?: string | null;
+    at: string;
+  },
+): void {
+  sql.run(
+    `INSERT INTO workflow_tasks
+       (instance, key, seq, kind, step, assignee, after_json, wait, state, handle_ref, input, added_at, started_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      task.instance,
+      task.key,
+      nextTaskSeq(sql, task.instance),
+      task.kind,
+      task.step,
+      task.assignee === null ? null : JSON.stringify(task.assignee),
+      JSON.stringify(task.after),
+      task.wait,
+      task.state,
+      task.handle_ref ?? null,
+      task.input ?? null,
+      task.at,
+      task.state === "pending" ? null : task.at,
+    ],
+  );
+}
+
+// 준 칸만 고친다. started가 되면 started_at을 처음 한 번만 적고, 끝난 상태가 되면 finished_at을 적는다.
+export function updateTask(
+  sql: Write,
+  instance: string,
+  key: string,
+  change: {
+    state?: WorkflowTaskState;
+    assignee?: TaskAssignee | null;
+    handle_ref?: string | null;
+    output?: unknown;
+    error?: WorkflowOutcomeError | null;
+    at: string;
+  },
+): void {
+  const sets: string[] = [];
+  const params: (string | number | null)[] = [];
+  if (change.state !== undefined) {
+    sets.push("state = ?");
+    params.push(change.state);
+    if (change.state === "started") {
+      sets.push("started_at = coalesce(started_at, ?)", "finished_at = NULL");
+      params.push(change.at);
+    } else if (change.state !== "pending") {
+      sets.push("finished_at = ?");
+      params.push(change.at);
+    }
+  }
+  if (change.assignee !== undefined) {
+    sets.push("assignee = ?");
+    params.push(
+      change.assignee === null ? null : JSON.stringify(change.assignee),
+    );
+  }
+  if (change.handle_ref !== undefined) {
+    sets.push("handle_ref = ?");
+    params.push(change.handle_ref);
+  }
+  if (change.output !== undefined) {
+    sets.push("output_json = ?");
+    params.push(change.output === null ? null : JSON.stringify(change.output));
+  }
+  if (change.error !== undefined) {
+    sets.push("error_json = ?");
+    params.push(change.error === null ? null : JSON.stringify(change.error));
+  }
+  if (sets.length === 0) return;
+  params.push(instance, key);
+  sql.run(
+    `UPDATE workflow_tasks SET ${sets.join(", ")} WHERE instance = ? AND key = ?`,
+    params,
+  );
 }
 
 // seq는 그 instance 안에서 이어 센다. 한 tx 안에서 여럿 남겨도 이어진다.

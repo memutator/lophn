@@ -130,7 +130,7 @@ function workflowEditorPromptNote(title: string | null): string | null {
     const [, workflow, instance] = editMatch;
     return [
       `Workflow editor session: You are helping edit workflow instance ${instance} (${workflow}) without modifying the base workflow folder unless asked.`,
-      `  Inspect state with \`lophn workflow get ${instance} --lines 30\`. Edit YAML runs with \`lophn workflow edit\` (add_step, insert_steps, update_step, remove_step, set_participant, hand_now, end) or patch flow runs with \`lophn workflow override-code\`. Promote with \`lophn workflow save\` if the person wants to keep changes permanently.`,
+      `  Inspect its tasks with \`lophn workflow get ${instance} --lines 30\`. In a YAML run, add work with \`lophn workflow add\` (a step, optionally --by another agent, --after tasks to wait for, --text), stop a task with \`lophn workflow cancel\`, and change step definitions or default participants with \`lophn workflow edit\` (update_step, remove_step, set_participant, remove_participant). Patch flow runs with \`lophn workflow override-code\`. Promote with \`lophn workflow save\` if the person wants to keep changes permanently.`,
     ].join("\n");
   }
   const customizeMatch = CUSTOMIZE_WORKFLOW_TITLE.exec(title);

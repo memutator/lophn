@@ -58,7 +58,7 @@ import {
   remoteStepsOf,
 } from "../workflows/remote.ts";
 import { createWorkflowService } from "../workflows/service.ts";
-import { loadInstance, loadLines } from "../workflows/store.ts";
+import { loadInstance, loadLines, loadTasks } from "../workflows/store.ts";
 import { callsMailApply, callsMailRefuse } from "./commands.ts";
 import {
   createMailOutbox,
@@ -290,6 +290,11 @@ async function machine(self: string, policy: CallPolicy = DEFAULT_CALL_POLICY) {
       instance: instance.value,
       last_reports: {},
       lines: lines.value,
+      tasks: (() => {
+        const tasks = loadTasks(sql, id);
+        assert.ok(tasks.ok);
+        return tasks.value;
+      })(),
       remote_steps: remoteStepsOf(sql, id),
     };
   };
@@ -409,12 +414,18 @@ async function machine(self: string, policy: CallPolicy = DEFAULT_CALL_POLICY) {
         steps,
         started_by: { kind: "user" },
         handoff: planHandoff({
-          instance: { id, project: PROJECT, participants, steps },
+          instance: { id, project: PROJECT, steps },
+          task: "build",
           step: "build",
+          assignee: {
+            role: "builder",
+            participant: participants["builder"] as { agent: string },
+            human: false,
+          },
           cause: "start",
           session: null,
           received: "go",
-          sameSession: () => null,
+          same: null,
           remote,
         }),
       },
@@ -1137,7 +1148,7 @@ test("다른 컴퓨터로 넘긴 step은 그 컴퓨터의 step 입력이 되고,
   // 그 step을 받지 않은 session의 report는 이 컴퓨터의 instance를 찾다 없다.
   const other = b.openSession("lophn_home");
   const stranger = await b.workflows.report(
-    { instance: id, step: "build", text: "done" },
+    { instance: id, task: "build", text: "done" },
     { kind: "agent", session: other as Id<"ses"> },
   );
   assert.ok(!stranger.ok && stranger.error.code === "not_found");
@@ -1156,7 +1167,7 @@ test("다른 컴퓨터로 넘긴 step은 그 컴퓨터의 step 입력이 되고,
   assert.ok(!notMine.ok && notMine.error.code === "not_found");
   // 진행 글은 call을 끝내지 않는다. 같은 mail이 두 번 와도 줄은 하나다.
   const progress = await b.workflows.report(
-    { instance: id, step: "build", text: "halfway" },
+    { instance: id, task: "build", text: "halfway" },
     by,
   );
   assert.ok(progress.ok);
@@ -1165,12 +1176,12 @@ test("다른 컴퓨터로 넘긴 step은 그 컴퓨터의 step 입력이 되고,
   await deliver(b, a, halfway);
   assert.equal(linesOf(a, id, "report").length, 1);
   const reported = await b.workflows.report(
-    { instance: id, step: "build", text: "built", next: "review" },
+    { instance: id, task: "build", text: "built", next: ["review"] },
     by,
   );
   assert.ok(reported.ok && reported.value.line === null);
   const again = await b.workflows.report(
-    { instance: id, step: "build", text: "again", next: "review" },
+    { instance: id, task: "build", text: "again", next: ["review"] },
     by,
   );
   assert.ok(!again.ok && again.error.code === "conflict");
@@ -1298,7 +1309,7 @@ test("다른 컴퓨터가 가져간 step의 turn이 report 없이 끝나면 그 
   assert.equal(a.read(id).remote_steps[0]?.state, "accepted");
   // 사람이 그 session을 다시 밀어 낸 report는 그대로 닿아 다음 step을 넘긴다.
   const reported = await b.workflows.report(
-    { instance: id, step: "build", text: "built", next: "review" },
+    { instance: id, task: "build", text: "built", next: ["review"] },
     { kind: "agent", session: got.session as Id<"ses"> },
   );
   assert.ok(reported.ok, JSON.stringify(reported));
@@ -1311,7 +1322,7 @@ test("다른 컴퓨터가 가져간 step의 turn이 report 없이 끝나면 그 
   await deliver(a, b);
   const took = b.delivered.at(-1)!;
   const closed = await b.workflows.report(
-    { instance: second.id, step: "build", text: "built", next: "review" },
+    { instance: second.id, task: "build", text: "built", next: ["review"] },
     { kind: "agent", session: took.session as Id<"ses"> },
   );
   assert.ok(closed.ok);
@@ -1330,7 +1341,7 @@ test("다른 컴퓨터의 report는 다음 step을 넘기지 못해도 report �
   await deliver(a, b);
   const got = b.delivered[0]!;
   const reported = await b.workflows.report(
-    { instance: id, step: "build", text: "built", next: "huge" },
+    { instance: id, task: "build", text: "built", next: ["huge"] },
     { kind: "agent", session: got.session as Id<"ses"> },
   );
   assert.ok(reported.ok);
@@ -1435,14 +1446,14 @@ test("선언 file의 on이 instance와 목록까지 가서 다음 step이 그 �
   const here = a.delivered.at(-1)!;
   assert.equal(here.input.step?.step, "one");
   const reported = await a.workflows.report(
-    { instance: id, step: "one", text: "half done", next: "two" },
+    { instance: id, task: "one", text: "half done", next: ["two"] },
     { kind: "agent", session: here.session as Id<"ses"> },
   );
   assert.ok(reported.ok, JSON.stringify(reported));
+  const toTwo = reported.value.tasks[0];
   assert.ok(
-    reported.value.handed?.outcome === "handed" &&
-      reported.value.handed.receiver === null,
-    JSON.stringify(reported.value.handed),
+    toTwo?.outcome === "handed" && toTwo.receiver === null,
+    JSON.stringify(reported.value.tasks),
   );
   const [step] = a.read(id).remote_steps;
   assert.equal(step?.step, "two");
@@ -1551,7 +1562,6 @@ test("멈춘 instance는 아직 가져가지 않은 다른 컴퓨터의 step을 
       instance: id,
       change: { kind: "stop" },
       by: { kind: "user" },
-      handoff: null,
     },
     { state_seq: a.read(id).instance.state_seq },
   );

@@ -580,6 +580,8 @@ links:
   - {entry: "cli:workflow.list", flow: workflow-list}
   - {entry: "cli:workflow.get", flow: workflow-instance-read}
   - {entry: "cli:workflow.report", flow: workflow-report}
+  - {entry: "cli:workflow.add", flow: workflow-edit}
+  - {entry: "cli:workflow.cancel", flow: workflow-edit}
   - {entry: "cli:workflow.edit", flow: workflow-edit}
   - {entry: "cli:workflow.run", flow: workflow-run}
   - {entry: "cli:workflow.override-code", flow: workflow-override-code}

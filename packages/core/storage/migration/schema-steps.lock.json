@@ -470,5 +470,9 @@
   {
     "id": "approvals.share_requests.drop",
     "sha256": "956150f4cbb57b7ba5ba3f4fbe372be6ab4939f0fed221470a0883f09f7c9c11"
+  },
+  {
+    "id": "workflows.tasks",
+    "sha256": "95ee71cfa81198d1acc6dcabdc09f6fe6e6bb6226a883d04809eac4f6b41b7ff"
   }
 ]

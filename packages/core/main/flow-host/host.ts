@@ -743,7 +743,7 @@ export function createFlowHost(deps: FlowHostDeps): FlowHost {
                 const done = await deps.workflows.report(
                   {
                     instance,
-                    step: request.step,
+                    task: request.step,
                     text: request.text,
                     ...(request.refs !== undefined
                       ? { refs: request.refs }
@@ -752,7 +752,7 @@ export function createFlowHost(deps: FlowHostDeps): FlowHost {
                       ? { data: request.data }
                       : {}),
                     ...(request.next !== undefined
-                      ? { next: request.next }
+                      ? { next: [request.next] }
                       : {}),
                   },
                   { kind: "program" },

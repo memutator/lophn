@@ -11,9 +11,9 @@ import {
   handResultSchema,
   instanceStepSchema,
   lineBySchema,
-  newStepSchema,
   notHandedReasonSchema,
   startedBySchema,
+  taskAssigneeSchema,
   workflowCheckpointSchema,
   workflowEditSchema,
   workflowInstanceSchema,
@@ -26,6 +26,7 @@ import {
   stepJoinModeSchema,
   stepNameSchema,
   stepNextSchema,
+  taskKeySchema,
   workflowCheckpointKindSchema,
   workflowCheckpointStateSchema,
   workflowDataSchema,
@@ -49,8 +50,12 @@ const deliveryToSchema = z.union([
 // command는 그대로 Router에 넣는다. delivery와 unresolved는 정확히 하나가 있다.
 export const handoffPlanSchema = z
   .strictObject({
+    // 시작하는 task. YAML은 같은 command의 tasks.create나 이미 있는 pending·failed task, flow는 그 checkpoint key다.
+    task: taskKeySchema,
     step: z.string(),
     participant: participantKeySchema.nullable(),
+    // YAML task가 시작할 때 적는 맡은 쪽. 풀지 못했으면(unresolved) null이다. flow는 null이다.
+    assignee: taskAssigneeSchema.nullable(),
     human_turn: z.boolean(),
     cause: z.enum(["start", "report", "edit", "retry"]),
     session: sessionChoiceSchema.nullable(),
@@ -110,13 +115,11 @@ export const workflowInstanceCreate = defineCommand({
     overridden: z.boolean().optional(),
     flow_agent: z.string().min(1).nullable().optional(),
     editor_session: idSchema("ses").nullable().optional(),
-    handoff: handoffPlanSchema.nullable(), // null이면 flow다. 넘기지 않는다
-    handoffs: z.array(handoffPlanSchema).optional(),
+    handoff: handoffPlanSchema.nullable(), // null이면 flow다. 넘기지 않는다. 있으면 첫 task를 만든다
   }),
   output: z.object({
     instance: workflowInstanceSchema,
     handed: handResultSchema.nullable(),
-    handed_all: z.array(handResultSchema).optional(),
   }),
   actors: ["machine"],
   errors: [
@@ -129,32 +132,37 @@ export const workflowInstanceCreate = defineCommand({
   ],
 });
 
+// 같은 command에서 새로 만드는 YAML task. 모두 pending으로 만들고 같은 key의 handoff가 있으면 바로 시작한다.
+export const newTaskRowSchema = z.strictObject({
+  key: taskKeySchema,
+  step: stepNameSchema,
+  kind: z.enum(["agent", "human"]),
+  assignee: taskAssigneeSchema.nullable(),
+  after: z.array(taskKeySchema),
+  wait: stepJoinModeSchema,
+  input: z.string().nullable(),
+});
+export type NewTaskRow = z.infer<typeof newTaskRowSchema>;
+
 const changeSchema = z.discriminatedUnion("kind", [
+  // next가 비지 않으면 task를 끝낸다(output은 글·refs·data). 비면 진행 메모다.
   z.strictObject({
     kind: z.literal("report"),
     step: stepNameSchema,
+    task: taskKeySchema.nullable(),
     text: z.string().min(1),
-    next: stepNextSchema.nullable(),
-    next_steps: z.array(stepNameSchema).min(1).optional(),
-    // report와 동시에 현재 step 뒤에 단일 또는 병렬 동적 step을 끼워 넣는다.
-    insert_steps: z
-      .strictObject({
-        steps: z.array(newStepSchema).min(1),
-        after: stepNameSchema.optional(),
-        then_step: stepNextSchema.optional(),
-        join: stepJoinModeSchema.optional(),
-      })
-      .optional(),
+    next: z.array(stepNextSchema),
     session: sessionChoiceSchema,
     refs: workflowRefsSchema.optional(),
     data: workflowDataSchema.optional(),
   }),
   z.strictObject({ kind: z.literal("edit"), edit: workflowEditSchema }),
   z.strictObject({ kind: z.literal("stop") }),
-  // 켤 때 wf-service가 by lophn, handoff null로 부른다.
+  // 켤 때 wf-service가 by lophn으로 부른다. task는 interrupted가 된다(이미 checkpoint로 적은 flow는 그대로).
   z.strictObject({
     kind: z.literal("lophn_restarted"),
     step: z.string(),
+    task: taskKeySchema.nullable(),
     receiver: idSchema("ses"),
   }),
   // flow process가 끝나면 wf-service가 by lophn으로 부른다. 줄을 남기고 running이면 ended로 닫는다.
@@ -164,20 +172,22 @@ const changeSchema = z.discriminatedUnion("kind", [
     stderr_tail: z.string(),
   }),
   // 켤 때 running인 flow instance마다 wf-service가 by lophn으로 부른다(process는 다시 띄우지 않는다).
-  // lophn_restarted 줄(step null, receiver null)을 남기고 running이면 ended로 닫는다.
   z.strictObject({ kind: z.literal("flow_restarted") }),
-  // 명시적 완료(report) 없이 turn이 끝났고 열린 call도 없을 때 wf-service가 by lophn으로 부른다.
+  // 명시적 완료(report) 없이 turn이 끝났고 열린 call도 없을 때 wf-service가 by lophn으로 부른다. YAML task는 interrupted가 된다.
   z.strictObject({
     kind: z.literal("step_stalled"),
     step: z.string(),
+    task: taskKeySchema.nullable(),
     session: idSchema("ses").nullable(),
     reason: z.string().min(1).optional(),
     message: z.string().min(1).optional(),
   }),
-  // 사람의 [Retry]: 기록된 같은 session에 이어서 하라는 입력(body)을 넣거나, session이 열리기 전(not_handed)이면 handoff로 다시 넘긴다.
+  // 사람의 [Retry]: 기록된 같은 session에 이어서 하라는 입력(body)을 넣거나, session이 열리기 전(failed)이면 handoff로 다시 넘긴다.
+  // YAML task는 다시 started가 된다.
   z.strictObject({
     kind: z.literal("retried"),
     step: z.string(),
+    task: taskKeySchema.nullable(),
     session: idSchema("ses").nullable(),
     body: z.string().min(1).optional(),
   }),
@@ -214,11 +224,15 @@ export const workflowInstanceApply = defineCommand({
     instance: idSchema("wfi"),
     change: changeSchema,
     by: lineBySchema,
-    handoff: handoffPlanSchema.nullable(),
-    // 병렬 fan-out 시 한 transaction에서 여러 step을 동시에 넘긴다.
+    // 시작하는 task마다 하나. 모두 한 transaction에서 넘긴다.
     handoffs: z.array(handoffPlanSchema).optional(),
-    // join: any 합류 등으로 더 이상 필요 없어진 활성 형제 step을 active_steps에서 내리고 열린 원격 call을 취소한다.
-    cancel_steps: z.array(stepNameSchema).optional(),
+    // YAML task 쓰기: 새 task(pending으로 만든다)와 취소할 열린 task(돌던 원격 call은 거둔다).
+    tasks: z
+      .strictObject({
+        create: z.array(newTaskRowSchema).optional(),
+        cancel: z.array(taskKeySchema).optional(),
+      })
+      .optional(),
     // 다른 컴퓨터의 참가자가 낸 report가 실려 온 reply mail. 같은 tx에서 본 것으로 적는다(한 번만 적용한다).
     mail: z
       .strictObject({
@@ -233,8 +247,7 @@ export const workflowInstanceApply = defineCommand({
   output: z.object({
     instance: workflowInstanceSchema,
     line: seqSchema,
-    handed: handResultSchema.nullable(),
-    handed_all: z.array(handResultSchema).optional(),
+    handed: z.array(handResultSchema),
   }),
   compare: z.strictObject({ state_seq: seqSchema }),
   actors: ["machine"],
@@ -250,7 +263,7 @@ export const workflowInstanceApply = defineCommand({
 
 // durable 실행의 2단계 checkpoint(started -> completed | failed | interrupted)를 쓴다.
 export const workflowCheckpointUpsert = defineCommand({
-  resource: "workflow_checkpoints",
+  resource: "workflow_tasks",
   method: "upsert",
   name: "UpsertWorkflowCheckpoint",
   changes: [{ name: "workflow_instances", id: (input) => input.instance }],

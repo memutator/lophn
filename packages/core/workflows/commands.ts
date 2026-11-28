@@ -8,10 +8,10 @@ import type {
   Tx,
 } from "../../protocol/server/mod.ts";
 import {
-  type ActiveStep,
   type HandoffPlan,
   type HandResult,
   type InstanceStep,
+  type NewTaskRow,
   type NotHandedReason,
   type Participant,
   type WorkflowEdit,
@@ -30,20 +30,23 @@ import {
   WORKFLOW_SNAPSHOT_BLOB_PURPOSE,
 } from "./checkpoint-schema.ts";
 import { upsertCheckpointRow } from "./checkpoints.ts";
-import { activeStepsOf, insertStepsInto } from "./parallel.ts";
 import { remoteCallsOf } from "./remote.ts";
 import type { NewLine } from "./rows.ts";
 import { EMPTY_FILE_SHA256, parseSnapshotManifest } from "./snapshot.ts";
 import {
   appendLine,
-  type Current,
   hasColumn,
   hasTable,
   insertInstance,
+  insertTask,
+  isYamlInstance,
   loadInstance,
+  loadTask,
   updateInstance,
   updateInstanceTitle,
+  updateTask,
 } from "./store.ts";
+import { isOpenTask } from "./tasks.ts";
 import { renameWorkflowTitle } from "./title-schema.ts";
 
 function registerSnapshotBlobRefs(
@@ -120,8 +123,6 @@ const LOPHN = { kind: "lophn" } as const;
 // 한 command 동안 메모리에 모은 변화다. 끝에 updateInstance를 한 번 부른다.
 type Draft = {
   state: WorkflowState;
-  current: Current;
-  active_steps: ActiveStep[];
   participants: Record<string, Participant>;
   steps: InstanceStep[];
   finished_at: string | null;
@@ -136,43 +137,34 @@ type Scope = {
   project: string;
   at: string;
   participantModes?: Record<string, PermissionMode>;
+  // YAML task 행을 고친다(flow의 task는 checkpoint 쓰기가 고친다).
+  tracksTasks: boolean;
   draft: Draft;
 };
 
 const addLine = (scope: Scope, line: NewLine) =>
   appendLine(scope.tx.sql, scope.instance, scope.at, line);
 
-function syncCurrent(draft: Draft): void {
-  draft.current = draft.active_steps[0] ?? null;
-}
-
-function addActiveStep(draft: Draft, step: string, humanTurn: boolean): void {
-  const idx = draft.active_steps.findIndex((a) => a.step === step);
-  if (idx >= 0) {
-    draft.active_steps[idx] = { step, human_turn: humanTurn };
-  } else {
-    draft.active_steps.push({ step, human_turn: humanTurn });
-  }
-  syncCurrent(draft);
-}
-
-function removeActiveStep(draft: Draft, step: string): void {
-  const next = draft.active_steps.filter((a) => a.step !== step);
-  draft.active_steps = next;
-  syncCurrent(draft);
-}
-
 // running이었을 때만 끝을 기록한다. 같은 끝을 두 번 남기지 않는다.
 function endDraft(scope: Scope): void {
   if (scope.draft.state !== "running") return;
   addLine(scope, { kind: "ended", by: LOPHN });
   scope.draft.state = "ended";
-  scope.draft.active_steps = [];
-  scope.draft.current = null;
   scope.draft.finished_at = scope.at;
 }
 
-// create·report·hand_now가 같이 쓴다. Router가 err를 주면 그대로 올려 tx를 되돌린다.
+// YAML instance는 열린 task(pending·started·failed·interrupted)가 하나도 없으면 끝난다. 어떤 변화가 그렇게 했는지는 보지 않는다.
+function endWhenClosed(scope: Scope): void {
+  if (!scope.tracksTasks || scope.draft.state !== "running") return;
+  const open = scope.tx.sql.get(
+    `SELECT 1 AS found FROM workflow_tasks
+     WHERE instance = ? AND state IN ('pending', 'started', 'failed', 'interrupted') LIMIT 1`,
+    [scope.instance],
+  );
+  if (open === undefined) endDraft(scope);
+}
+
+// create·report·edit·retry가 같이 쓴다. Router가 err를 주면 그대로 올려 tx를 되돌린다.
 function handOff(
   scope: Scope,
   router: (tx: Tx) => Result<Router>,
@@ -186,10 +178,25 @@ function handOff(
       kind: "not_handed",
       by: LOPHN,
       step: plan.step,
+      task: plan.task,
       reason,
       message,
     });
-    return ok({ step: plan.step, outcome: "not_handed", reason, message });
+    if (scope.tracksTasks) {
+      updateTask(scope.tx.sql, scope.instance, plan.task, {
+        state: "failed",
+        ...(plan.assignee !== null ? { assignee: plan.assignee } : {}),
+        error: { reason: "unavailable", message },
+        at: scope.at,
+      });
+    }
+    return ok({
+      task: plan.task,
+      step: plan.step,
+      outcome: "not_handed",
+      reason,
+      message,
+    });
   };
   if (plan.unresolved !== null) {
     return notHanded(plan.unresolved.reason, plan.unresolved.message);
@@ -212,7 +219,6 @@ function handOff(
       body: textBlocks(delivery.body),
     });
     // 넘길 수 없는 step(redaction 뒤 64 KiB를 넘는 글, 그 사이 private이 된 project)은 이 컴퓨터의 넘기기처럼 not_handed 줄이다.
-    // 다른 컴퓨터에서 온 report도 줄은 남고 다음 step만 넘기지 못한다.
     if (!sent.ok) {
       if (
         sent.error.code !== "invalid_input" &&
@@ -228,6 +234,7 @@ function handOff(
       call: sent.value.call,
     });
   }
+  // 권한 단계는 맡은 agent가 아니라 그 task가 채우는 자리(role)로 정한다. 다른 agent에게 맡겨도 set_participant보다 넓어지지 않는다.
   const participantMode =
     plan.permission_mode ??
     (plan.participant !== null
@@ -280,6 +287,7 @@ function handed(
     kind: "handed",
     by: LOPHN,
     step: plan.step,
+    task: plan.task,
     participant: plan.participant!,
     receiver,
     human_turn: plan.human_turn,
@@ -287,13 +295,22 @@ function handed(
     session: plan.session,
     remote,
   });
-  addActiveStep(scope.draft, plan.step, plan.human_turn);
+  if (scope.tracksTasks) {
+    updateTask(scope.tx.sql, scope.instance, plan.task, {
+      state: "started",
+      ...(plan.assignee !== null ? { assignee: plan.assignee } : {}),
+      handle_ref: receiver ?? remote?.call ?? null,
+      error: null,
+      at: scope.at,
+    });
+  }
   // ended는 넘긴 뒤에만 running으로 돌아온다. 못 넘긴 고치기가 아무도 일하지 않는 running을 만들지 않는다.
   if (scope.draft.state === "ended") {
     scope.draft.state = "running";
     scope.draft.finished_at = null;
   }
   return ok({
+    task: plan.task,
     step: plan.step,
     outcome: "handed",
     receiver,
@@ -301,6 +318,56 @@ function handed(
   });
 }
 
+function insertNewTasks(scope: Scope, rows: readonly NewTaskRow[]): void {
+  for (const row of rows) {
+    insertTask(scope.tx.sql, {
+      instance: scope.instance,
+      key: row.key,
+      kind: row.kind,
+      step: row.step,
+      assignee: row.assignee,
+      after: row.after,
+      wait: row.wait,
+      state: "pending",
+      input: row.input,
+      at: scope.at,
+    });
+  }
+}
+
+// 열린 task를 취소한다. 다른 컴퓨터로 보낸 열린 call은 거둔다(이 컴퓨터의 session turn은 service가 commit 뒤에 멈춘다).
+function cancelTasks(
+  scope: Scope,
+  router: (tx: Tx) => Result<Router>,
+  keys: readonly string[],
+  message: string,
+): Result<void> {
+  if (keys.length === 0) return ok(undefined);
+  const openRemote = new Set(remoteCallsOf(scope.tx.sql, scope.instance));
+  const withdraw: string[] = [];
+  for (const key of keys) {
+    const task = loadTask(scope.tx.sql, scope.instance, key);
+    if (!task.ok) return task;
+    if (task.value === null || !isOpenTask(task.value)) continue;
+    updateTask(scope.tx.sql, scope.instance, key, {
+      state: "cancelled",
+      error: { reason: "cancelled", message },
+      at: scope.at,
+    });
+    const ref = task.value.handle_ref;
+    if (ref !== null && openRemote.has(ref)) withdraw.push(ref);
+  }
+  if (withdraw.length === 0) return ok(undefined);
+  const made = router(scope.tx);
+  if (!made.ok) return made;
+  for (const call of withdraw) {
+    const withdrawn = made.value.cancel(scope.tx, { kind: "human" }, { call });
+    if (!withdrawn.ok) return withdrawn;
+  }
+  return ok(undefined);
+}
+
+// 정의(step)와 참가자 고치기. task 더하기·취소는 command가 tasks 입력으로 한다.
 function editInstance(
   participants: Record<string, Participant>,
   steps: InstanceStep[],
@@ -312,48 +379,26 @@ function editInstance(
 }> {
   const index = (name: string) => steps.findIndex((s) => s.name === name);
   switch (edit.op) {
-    case "add_step": {
-      const added = edit.step;
-      if (index(added.name) >= 0) {
-        return fail("conflict", "step name already exists");
+    case "add_task": {
+      // 아직 없는 step 이름이면 그 정의를 끝에 더한다(prompt와 참가자 by를 service가 확인했다).
+      if (index(edit.step) >= 0 || edit.prompt === undefined) {
+        return ok({ participants, steps, step: edit.step });
       }
-      const next = [...steps];
-      let at = next.length;
-      if (edit.after !== undefined) {
-        const after = index(edit.after);
-        if (after < 0) return fail("not_found", "step not found");
-        at = after + 1;
-      }
-      next.splice(at, 0, {
-        name: added.name,
-        by: added.by,
-        with: added.with ?? null,
-        prompt: added.prompt,
-        in: added.in ?? "",
-        out: added.out ?? "",
-        next: added.next ?? [],
-        ...(added.parallel !== undefined ? { parallel: added.parallel } : {}),
-        ...(added.needs !== undefined ? { needs: added.needs } : {}),
-        ...(added.join !== undefined ? { join: added.join } : {}),
-        ...(added.open !== undefined ? { open: added.open } : {}),
-        ...(added.worktree !== undefined ? { worktree: added.worktree } : {}),
-      });
-      return ok({ participants, steps: next, step: added.name });
+      const def: InstanceStep = {
+        name: edit.step,
+        by: edit.by!,
+        with: edit.with ?? null,
+        prompt: edit.prompt,
+        in: edit.in ?? "",
+        out: edit.out ?? "",
+        next: edit.next ?? [],
+        ...(edit.open !== undefined ? { open: edit.open } : {}),
+        ...(edit.worktree !== undefined ? { worktree: edit.worktree } : {}),
+      };
+      return ok({ participants, steps: [...steps, def], step: edit.step });
     }
-    case "insert_steps": {
-      const inserted = insertStepsInto(steps, {
-        steps: edit.steps,
-        ...(edit.after !== undefined ? { after: edit.after } : {}),
-        ...(edit.then_step !== undefined ? { thenStep: edit.then_step } : {}),
-        ...(edit.join !== undefined ? { join: edit.join } : {}),
-      });
-      if (!inserted.ok) return inserted;
-      return ok({
-        participants,
-        steps: inserted.value.steps,
-        step: inserted.value.inserted[0] ?? null,
-      });
-    }
+    case "cancel_task":
+      return ok({ participants, steps, step: null });
     case "update_step": {
       const at = index(edit.name);
       if (at < 0) return fail("not_found", "step not found");
@@ -406,10 +451,6 @@ function editInstance(
       delete next[edit.key];
       return ok({ participants: next, steps, step: null });
     }
-    case "end":
-      return ok({ participants, steps, step: null });
-    case "hand_now":
-      return ok({ participants, steps, step: edit.step });
   }
 }
 
@@ -453,12 +494,7 @@ export function createWorkflowCommands(
         );
         if (!registered.ok) return registered;
         const at = tx.now();
-        const initialPlans: HandoffPlan[] =
-          input.handoffs !== undefined && input.handoffs.length > 0
-            ? input.handoffs
-            : input.handoff !== null
-              ? [input.handoff]
-              : [];
+        const plan = input.handoff;
         insertInstance(tx.sql, {
           id: input.id as Id<"wfi">,
           project: input.project as Id<"prj">,
@@ -485,8 +521,6 @@ export function createWorkflowCommands(
             : {}),
           participants: input.participants,
           steps: input.steps,
-          current: null,
-          active_steps: [],
           started_by: input.started_by,
           created_at: at,
         });
@@ -499,10 +533,9 @@ export function createWorkflowCommands(
           ...(input.participant_modes !== undefined
             ? { participantModes: input.participant_modes }
             : {}),
+          tracksTasks: plan !== null,
           draft: {
             state: "running",
-            current: null,
-            active_steps: [],
             participants: input.participants,
             steps: input.steps,
             finished_at: null,
@@ -511,22 +544,29 @@ export function createWorkflowCommands(
         addLine(scope, {
           kind: "started",
           by: input.started_by,
-          step: initialPlans[0]?.step ?? null,
+          step: plan?.step ?? null,
           text: input.input,
         });
-        const handedAll: HandResult[] = [];
-        for (const p of initialPlans) {
-          const one = handOff(scope, router, p);
+        let handedFirst: HandResult | null = null;
+        if (plan !== null) {
+          insertTask(tx.sql, {
+            instance: input.id,
+            key: plan.task,
+            kind: plan.human_turn ? "human" : "agent",
+            step: plan.step,
+            assignee: plan.assignee,
+            after: [],
+            wait: "all",
+            state: "pending",
+            at,
+          });
+          const one = handOff(scope, router, plan);
           if (!one.ok) return one;
-          handedAll.push(one.value);
+          handedFirst = one.value;
         }
         const instance = finish(tx, scope);
         return instance.ok
-          ? ok({
-              instance: instance.value,
-              handed: handedAll[0] ?? null,
-              ...(handedAll.length > 0 ? { handed_all: handedAll } : {}),
-            })
+          ? ok({ instance: instance.value, handed: handedFirst })
           : instance;
       },
     },
@@ -545,6 +585,7 @@ export function createWorkflowCommands(
         if (current.state_seq !== compare.state_seq) {
           return fail("conflict", "workflow instance changed");
         }
+        const change = input.change;
         const scope: Scope = {
           tx,
           instance: input.instance,
@@ -554,10 +595,11 @@ export function createWorkflowCommands(
           ...(current.participant_modes !== undefined
             ? { participantModes: current.participant_modes }
             : {}),
+          // flow의 agent()·human() 넘기기(handoff)는 checkpoint 쓰기가 그 task를 고친다.
+          tracksTasks:
+            change.kind !== "handoff" && isYamlInstance(tx.sql, input.instance),
           draft: {
             state: current.state,
-            current: current.current,
-            active_steps: activeStepsOf(current),
             participants: current.participants,
             steps: current.steps,
             finished_at: current.finished_at,
@@ -565,14 +607,7 @@ export function createWorkflowCommands(
         };
         const stopped = current.state === "stopped";
         // stopped면 넘기지 않는다. 늦게 온 report의 줄만 남긴다.
-        const plans: HandoffPlan[] = stopped
-          ? []
-          : input.handoffs !== undefined && input.handoffs.length > 0
-            ? input.handoffs
-            : input.handoff !== null
-              ? [input.handoff]
-              : [];
-        const change = input.change;
+        const plans: HandoffPlan[] = stopped ? [] : (input.handoffs ?? []);
         let line: string;
         const handedAll: HandResult[] = [];
         const handAll = (): Result<void> => {
@@ -583,37 +618,20 @@ export function createWorkflowCommands(
           }
           return ok(undefined);
         };
-        const cancelStepNames = (
-          stepsToCancel: readonly string[],
-        ): Result<void> => {
-          if (stepsToCancel.length === 0) return ok(undefined);
-          const cancelSet = new Set(stepsToCancel);
-          for (const s of cancelSet) removeActiveStep(scope.draft, s);
-          // 취소된 병렬 형제 step에 열린 원격 call이 있으면 함께 취소한다.
-          const remoteRows = tx.sql.all(
-            `SELECT data ->> '$.remote.call' AS call_id FROM workflow_lines
-             WHERE instance = ? AND kind = 'handed' AND step IN (${stepsToCancel
-               .map(() => "?")
-               .join(",")}) AND json_type(data, '$.remote.call') = 'text'`,
-            [input.instance, ...stepsToCancel],
-          );
-          const openRemote = new Set(remoteCallsOf(tx.sql, input.instance));
-          const toWithdraw = remoteRows
-            .map((r) => String(r["call_id"]))
-            .filter((callId) => openRemote.has(callId));
-          if (toWithdraw.length > 0) {
-            const made = router(tx);
-            if (!made.ok) return made;
-            for (const call of toWithdraw) {
-              const withdrawn = made.value.cancel(
-                tx,
-                { kind: "human" },
-                { call },
-              );
-              if (!withdrawn.ok) return withdrawn;
-            }
+        // 새 task를 만들고, 취소하고, 시작할 task를 넘긴다. YAML instance만 task를 고친다.
+        const applyTasks = (message: string): Result<void> => {
+          if (stopped) return ok(undefined);
+          if (scope.tracksTasks) {
+            insertNewTasks(scope, input.tasks?.create ?? []);
+            const cancelled = cancelTasks(
+              scope,
+              router,
+              input.tasks?.cancel ?? [],
+              message,
+            );
+            if (!cancelled.ok) return cancelled;
           }
-          return ok(undefined);
+          return handAll();
         };
         switch (change.kind) {
           case "report": {
@@ -624,93 +642,46 @@ export function createWorkflowCommands(
               const accepted = made.value.acceptStepReport(tx, input.mail);
               if (!accepted.ok) return accepted;
             }
-            if (change.insert_steps !== undefined && !stopped) {
-              const inserted = insertStepsInto(scope.draft.steps, {
-                steps: change.insert_steps.steps,
-                after: change.insert_steps.after,
-                sourceStep: change.step,
-                thenStep: change.insert_steps.then_step,
-                join: change.insert_steps.join,
-              });
-              if (!inserted.ok) return inserted;
-              scope.draft.steps = inserted.value.steps;
-              if (hasColumn(tx.sql, "workflow_instances", "overridden")) {
-                tx.sql.run(
-                  "UPDATE workflow_instances SET overridden = 1 WHERE id = ?",
-                  [input.instance],
-                );
-              }
-              addLine(scope, {
-                kind: "edit",
-                by: input.by,
-                op: "insert_steps",
-                step: inserted.value.inserted[0] ?? null,
-                detail: {
-                  op: "insert_steps",
-                  steps: change.insert_steps.steps,
-                  ...(change.insert_steps.after !== undefined
-                    ? { after: change.insert_steps.after }
-                    : { after: change.step }),
-                  ...(change.insert_steps.then_step !== undefined
-                    ? { then_step: change.insert_steps.then_step }
-                    : {}),
-                  ...(change.insert_steps.join !== undefined
-                    ? { join: change.insert_steps.join }
-                    : {}),
-                },
-              });
-            }
             line = addLine(scope, {
               kind: "report",
               by: input.by,
               step: change.step,
+              task: change.task,
               text: change.text,
               next: change.next,
-              ...(change.next_steps !== undefined
-                ? { next_steps: change.next_steps }
-                : {}),
               session: change.session,
               ...(change.refs !== undefined ? { refs: change.refs } : {}),
               ...(change.data !== undefined ? { data: change.data } : {}),
             });
             if (input.by.kind === "program") {
               // flow는 넘기지 않는다. stopped나 ended 뒤의 report는 줄만 남고 다시 running이 되지 않는다.
-              if (scope.draft.state === "running") {
-                scope.draft.active_steps = [
-                  { step: change.step, human_turn: false },
-                ];
-                syncCurrent(scope.draft);
-                if (change.next === "end") endDraft(scope);
-              }
-              break;
-            }
-            const hasTargets =
-              change.next !== null ||
-              (change.next_steps !== undefined && change.next_steps.length > 0);
-            if (stopped || !hasTargets) break;
-            if (change.next === "end") {
-              removeActiveStep(scope.draft, change.step);
-              if (scope.draft.active_steps.length === 0) {
+              if (
+                scope.draft.state === "running" &&
+                change.next.includes("end")
+              ) {
                 endDraft(scope);
               }
               break;
             }
-            const beforeActive = [...scope.draft.active_steps];
-            const cancelled = cancelStepNames(input.cancel_steps ?? []);
-            if (!cancelled.ok) return cancelled;
-            removeActiveStep(scope.draft, change.step);
-            const done = handAll();
-            if (!done.ok) return done;
-            // 단일 직렬 step에서 다음 넘김이 전부 not_handed이면 기존 계약대로 current를 직전 step에 남긴다.
-            const anyHanded = handedAll.some((r) => r.outcome === "handed");
-            if (
-              plans.length > 0 &&
-              !anyHanded &&
-              scope.draft.active_steps.length === 0
-            ) {
-              scope.draft.active_steps = beforeActive;
-              syncCurrent(scope.draft);
+            if (stopped || change.next.length === 0 || change.task === null) {
+              break;
             }
+            if (scope.tracksTasks) {
+              updateTask(tx.sql, input.instance, change.task, {
+                state: "completed",
+                output: {
+                  summary: change.text,
+                  ...(change.refs !== undefined ? { refs: change.refs } : {}),
+                  ...(change.data !== undefined ? { data: change.data } : {}),
+                },
+                error: null,
+                at: scope.at,
+              });
+            }
+            const done = applyTasks(
+              "superseded when another task in its join finished first",
+            );
+            if (!done.ok) return done;
             break;
           }
           case "edit": {
@@ -723,11 +694,13 @@ export function createWorkflowCommands(
               change.edit,
             );
             if (!edited.ok) return edited;
+            const definitionChanged =
+              edited.value.steps !== scope.draft.steps ||
+              edited.value.participants !== scope.draft.participants;
             scope.draft.participants = edited.value.participants;
             scope.draft.steps = edited.value.steps;
             if (
-              change.edit.op !== "end" &&
-              change.edit.op !== "hand_now" &&
+              definitionChanged &&
               hasColumn(tx.sql, "workflow_instances", "overridden")
             ) {
               tx.sql.run(
@@ -735,39 +708,26 @@ export function createWorkflowCommands(
                 [input.instance],
               );
             }
+            const task =
+              change.edit.op === "add_task"
+                ? (input.tasks?.create?.[0]?.key ?? null)
+                : change.edit.op === "cancel_task"
+                  ? change.edit.task
+                  : null;
             line = addLine(scope, {
               kind: "edit",
               by: input.by,
               op: change.edit.op,
               step: edited.value.step,
+              task,
               detail: change.edit,
             });
-            if (change.edit.op === "end") {
-              endDraft(scope);
-            } else if (change.edit.op === "remove_step") {
-              removeActiveStep(scope.draft, change.edit.name);
-              const cancelled = cancelStepNames(input.cancel_steps ?? []);
-              if (!cancelled.ok) return cancelled;
-              if (plans.length > 0) {
-                const done = handAll();
-                if (!done.ok) return done;
-              }
-            } else if (
-              change.edit.op === "hand_now" ||
-              (change.edit.op === "insert_steps" &&
-                change.edit.hand_now === true)
-            ) {
-              const beforeActive = [...scope.draft.active_steps];
-              scope.draft.active_steps = [];
-              syncCurrent(scope.draft);
-              const done = handAll();
-              if (!done.ok) return done;
-              const anyHanded = handedAll.some((r) => r.outcome === "handed");
-              if (!anyHanded) {
-                scope.draft.active_steps = beforeActive;
-                syncCurrent(scope.draft);
-              }
-            }
+            const done = applyTasks(
+              change.edit.op === "cancel_task"
+                ? "cancelled by an edit"
+                : "superseded when another task in its join finished first",
+            );
+            if (!done.ok) return done;
             break;
           }
           case "stop": {
@@ -792,12 +752,14 @@ export function createWorkflowCommands(
                 if (!withdrawn.ok) return withdrawn;
               }
             }
+            // 멈춘 run의 열린 task는 다시 돌지 않는다.
+            tx.sql.run(
+              `UPDATE workflow_tasks SET state = 'cancelled', finished_at = ?,
+                 error_json = json_object('reason', 'cancelled', 'message', 'workflow stopped')
+               WHERE instance = ? AND state IN ('pending', 'started', 'failed', 'interrupted')`,
+              [scope.at, input.instance],
+            );
             scope.draft.state = "stopped";
-            scope.draft.active_steps = scope.draft.active_steps.map((a) => ({
-              step: a.step,
-              human_turn: false,
-            }));
-            syncCurrent(scope.draft);
             scope.draft.finished_at ??= scope.at;
             break;
           }
@@ -806,8 +768,24 @@ export function createWorkflowCommands(
               kind: "lophn_restarted",
               by: LOPHN,
               step: change.step,
+              task: change.task,
               receiver: change.receiver,
             });
+            if (scope.tracksTasks && change.task !== null) {
+              const task = loadTask(tx.sql, input.instance, change.task);
+              if (!task.ok) return task;
+              if (task.value?.state === "started") {
+                updateTask(tx.sql, input.instance, change.task, {
+                  state: "interrupted",
+                  error: {
+                    reason: "interrupted",
+                    message: "lophn restarted while the task was running",
+                    session: change.receiver,
+                  },
+                  at: scope.at,
+                });
+              }
+            }
             break;
           }
           case "program_exited": {
@@ -829,6 +807,7 @@ export function createWorkflowCommands(
               kind: "lophn_restarted",
               by: LOPHN,
               step: null,
+              task: null,
               receiver: null,
             });
             break;
@@ -838,12 +817,31 @@ export function createWorkflowCommands(
               kind: "step_stalled",
               by: LOPHN,
               step: change.step,
+              task: change.task,
               session: change.session,
               ...(change.reason !== undefined ? { reason: change.reason } : {}),
               ...(change.message !== undefined
                 ? { message: change.message }
                 : {}),
             });
+            const stalledTask =
+              scope.tracksTasks && change.task !== null
+                ? loadTask(tx.sql, input.instance, change.task)
+                : null;
+            if (stalledTask !== null && !stalledTask.ok) return stalledTask;
+            if (stalledTask?.value?.state === "started") {
+              updateTask(tx.sql, input.instance, change.task!, {
+                state: "interrupted",
+                error: {
+                  reason: "stalled",
+                  message: change.message ?? "the turn ended without a report",
+                  ...(change.session !== null
+                    ? { session: change.session as Id<"ses"> }
+                    : {}),
+                },
+                at: scope.at,
+              });
+            }
             break;
           }
           case "retried": {
@@ -854,8 +852,15 @@ export function createWorkflowCommands(
               kind: "retried",
               by: { kind: "user" },
               step: change.step,
+              task: change.task,
               session: change.session,
             });
+            const task =
+              change.task === null
+                ? null
+                : loadTask(tx.sql, input.instance, change.task);
+            if (task !== null && !task.ok) return task;
+            const humanTask = task?.value?.assignee?.human === true;
             if (change.session !== null && change.body !== undefined) {
               const made = router(tx);
               if (!made.ok) return made;
@@ -880,13 +885,7 @@ export function createWorkflowCommands(
                   instance: scope.instance as Id<"wfi">,
                   step: change.step,
                 },
-                unattended: !(
-                  scope.draft.active_steps.some(
-                    (a) => a.step === change.step && a.human_turn,
-                  ) ||
-                  (scope.draft.current?.step === change.step &&
-                    scope.draft.current.human_turn)
-                ),
+                unattended: !humanTask,
               });
               if (!routed.ok) return routed;
               if (routed.value.state === "failed") {
@@ -895,6 +894,17 @@ export function createWorkflowCommands(
                   FAILURE_TEXTS[routed.value.fail_reason!],
                 );
               }
+            }
+            if (
+              change.session !== null &&
+              scope.tracksTasks &&
+              change.task !== null
+            ) {
+              updateTask(tx.sql, input.instance, change.task, {
+                state: "started",
+                error: null,
+                at: scope.at,
+              });
             } else if (change.session === null) {
               const done = handAll();
               if (!done.ok) return done;
@@ -976,14 +986,10 @@ export function createWorkflowCommands(
             break;
           }
         }
+        endWhenClosed(scope);
         const instance = finish(tx, scope);
         return instance.ok
-          ? ok({
-              instance: instance.value,
-              line,
-              handed: handedAll[0] ?? null,
-              ...(handedAll.length > 0 ? { handed_all: handedAll } : {}),
-            })
+          ? ok({ instance: instance.value, line, handed: handedAll })
           : instance;
       },
     },

@@ -60,6 +60,8 @@ export type AgentReportEvent = {
 
 export type AgentStalledInfo = {
   origin: WorkflowOrigin;
+  // 그 호출의 task key(checkpoint key). service가 채운다.
+  task?: string;
   session: Id<"ses">;
   at: string;
   reason?: WorkflowOutcomeReason;
@@ -75,6 +77,8 @@ export type AgentHandOffInput = {
   session?: Id<"ses">;
   // 넘길 때마다 sessions.workflow_origin에 기록·갱신한다.
   origin: WorkflowOrigin;
+  // 그 호출의 task key(checkpoint key). service가 채운다.
+  task?: string;
   mode: FlowAgentMode;
   human: boolean;
   open?: SessionOpenMode;
@@ -101,6 +105,7 @@ export type AgentRemoteHandOffInput = {
   session?: SessionChoice | Id<"ses">;
   sameSession?: Id<"ses"> | null;
   origin: WorkflowOrigin;
+  task?: string;
   signal?: AbortSignal;
 };
 

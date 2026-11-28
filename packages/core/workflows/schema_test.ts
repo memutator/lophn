@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { manualClock } from "../../base/mod.ts";
-import { instanceFromRow, lineFromRow } from "./rows.ts";
+import { instanceFromRow } from "./rows.ts";
 import { WORKFLOW_CHECKPOINTS_SCHEMA_STEP } from "./checkpoint-schema.ts";
 import { WORKFLOW_INPUTS_SCHEMA_STEP } from "./inputs-schema.ts";
 import { WORKFLOW_OPEN_MODE_SCHEMA_STEP } from "./open-mode-schema.ts";
@@ -64,14 +64,11 @@ test("harness 참가자와 harness 이유가 저장된 행은 step 뒤 새 schem
         me: { kind: "human" },
         editor: { agent: "lophn", workspace: { app: "notes" } },
       });
-      const line = lineFromRow(
-        after.prepare("select * from workflow_lines").get()!,
-      );
-      assert.ok(line.ok);
-      assert.equal(
-        line.value.kind === "not_handed" && line.value.reason,
-        "unresolved",
-      );
+      // 줄의 지금 모양(task key)은 뒤의 workflows.tasks step이 만든다. 여기서는 이 step이 옮긴 이유만 본다.
+      const reason = after
+        .prepare("select data ->> '$.reason' as reason from workflow_lines")
+        .get()!;
+      assert.equal(reason["reason"], "unresolved");
       // 표를 다시 짠 뒤에도 줄은 그대로고 새 kind 넷이 들어가며 append-only trigger 둘이 선다.
       for (const [i, kind] of [
         "step_stalled",

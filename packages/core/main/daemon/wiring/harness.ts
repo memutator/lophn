@@ -532,9 +532,9 @@ export const harnessWiring: WiringFactory = () => {
               `select 1 as held from agent_calls
                  where from_session = ? and state = 'accepted'
                union all
-               select 1 from messages m
-                 join workflow_instances w on w.id = m.step_instance
-                 where m.session = ? and w.state = 'running' and w.current_step = m.step_name`,
+               select 1 from workflow_tasks t
+                 join workflow_instances w on w.id = t.instance
+                 where t.handle_ref = ? and t.state = 'started' and w.state = 'running'`,
               [session, session],
             ),
           );

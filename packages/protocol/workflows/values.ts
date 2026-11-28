@@ -93,10 +93,27 @@ export const SESSION_CHOICES = ["new", "same"] as const;
 export const sessionChoiceSchema = z.enum(SESSION_CHOICES);
 export type SessionChoice = z.infer<typeof sessionChoiceSchema>;
 
-// 병렬 선행 step들이 이 step으로 합류할 때의 대기 규칙. 기본은 all(모두 완료 후 합류), any는 첫 완료 시 합류·나머지 취소.
+// task가 after의 task들을 기다리는 규칙. all은 모두 끝난 뒤 시작, any는 첫 완료로 시작하고 남은 것을 취소한다.
+// step 정의의 join(선언한 needs 합류)도 같은 값이다.
 export const STEP_JOIN_MODES = ["all", "any"] as const;
 export const stepJoinModeSchema = z.enum(STEP_JOIN_MODES);
 export type StepJoinMode = z.infer<typeof stepJoinModeSchema>;
+
+// 한 task(일 한 번)의 상태. pending은 after를 기다린다. failed는 넘기지 못했거나(YAML) primitive가 실패한 것(flow),
+// interrupted는 report 없이 끊긴 것(stall, 재시작)이다. completed·cancelled만 끝난 것이다.
+export const WORKFLOW_TASK_STATES = [
+  "pending",
+  "started",
+  "completed",
+  "failed",
+  "interrupted",
+  "cancelled",
+] as const;
+export const workflowTaskStateSchema = z.enum(WORKFLOW_TASK_STATES);
+export type WorkflowTaskState = z.infer<typeof workflowTaskStateSchema>;
+
+// YAML task key: step 이름, 두 번째부터는 `<step>#<n>`. flow task key는 step(key) 그대로다.
+export const taskKeySchema = z.string().min(1).max(200);
 
 // report 글은 다음 step 메시지 본문에 그대로 실리고 화면이 줄마다 읽는 짧은 메모다.
 export const WORKFLOW_TEXT_MAX_BYTES = 8192;
@@ -193,6 +210,7 @@ export type WorkflowCheckpointKind = z.infer<
   typeof workflowCheckpointKindSchema
 >;
 
+// flow 통로(@lophn/flow)의 checkpoint 상태. task 상태의 부분집합이다.
 export const WORKFLOW_CHECKPOINT_STATES = [
   "started",
   "completed",

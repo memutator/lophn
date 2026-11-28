@@ -28,15 +28,8 @@ import {
 import { createRouter, type Router } from "../router/mod.ts";
 import type { RoutedInput } from "../router/ports.ts";
 import { createSql } from "../storage/ledger/sqlite.ts";
-import { WORKFLOW_CHECKPOINTS_SCHEMA_STEP } from "./checkpoint-schema.ts";
 import { createWorkflowCommands } from "./commands.ts";
 import { entryOf } from "./declaration.ts";
-import { WORKFLOW_INPUTS_SCHEMA_STEP } from "./inputs-schema.ts";
-import { workflowLinesSchemaSteps } from "./lines-schema.ts";
-import { WORKFLOW_ONEOFF_OVERRIDE_SCHEMA_STEP } from "./oneoff-override-schema.ts";
-import { WORKFLOW_PARALLEL_EDITOR_SCHEMA_STEP } from "./parallel-editor-schema.ts";
-import { WORKFLOW_OPEN_MODE_SCHEMA_STEP } from "./open-mode-schema.ts";
-import { WORKFLOW_PARTICIPANT_MODES_SCHEMA_STEP } from "./participant-modes-schema.ts";
 import { redactJsonValues, stepBody } from "./plan.ts";
 import type {
   DefinitionFile,
@@ -50,7 +43,6 @@ import type {
   WorkflowWorktrees,
 } from "./ports.ts";
 import { createWorkflowReads, deriveWorkflowStatus } from "./reads.ts";
-import { workflowsSchemaSteps } from "./schema.ts";
 import { createWorkflowService } from "./service.ts";
 import {
   appendLine,
@@ -58,14 +50,21 @@ import {
   lastReports,
   loadInstance,
   loadLines,
+  loadTasks,
   runningInstances,
 } from "./store.ts";
-import { WORKFLOW_TITLE_SCHEMA_STEP } from "./title-schema.ts";
+import { applyWorkflowSchema } from "./test-ledger.ts";
 
 const FLOW = "wfi_01hzzzzzzzzzzzzzzzzzzzzzza";
 const AGENT = "wfi_01hzzzzzzzzzzzzzzzzzzzzzzb";
 const PRJ = "prj_01hzzzzzzzzzzzzzzzzzzzzzza";
 const AT = "2026-10-22T00:00:00.000Z";
+
+function tasksOf(sql: Parameters<typeof loadTasks>[0], instance: string) {
+  const tasks = loadTasks(sql, instance);
+  assert.ok(tasks.ok);
+  return tasks.value;
+}
 
 const logger: Logger = {
   log: () => {},
@@ -81,7 +80,7 @@ const logger: Logger = {
 test("reconcile marks pre-Phase-4 running flow instance blocked without relaunching and leaves an agent instance alone", async () => {
   const db = new DatabaseSync(":memory:");
   try {
-    db.exec(workflowsSchemaSteps[0]!.sql);
+    applyWorkflowSchema(db);
     const sql = createSql(db, () => true);
     const tx = {
       sql,
@@ -135,7 +134,6 @@ test("reconcile marks pre-Phase-4 running flow instance blocked without relaunch
       input: "go",
       participants: { planner: { agent: "lophn" } },
       steps: [],
-      current: null,
       started_by: { kind: "user" },
       created_at: AT,
     });
@@ -169,6 +167,7 @@ test("reconcile marks pre-Phase-4 running flow instance blocked without relaunch
               instance: instance.value,
               lines: lines.value,
               last_reports: reports.value,
+              tasks: tasksOf(sql, id),
               next_cursor: null,
             } as never),
           );
@@ -211,8 +210,7 @@ function makeHarness(options?: {
   worktrees?: WorkflowWorktrees;
 }) {
   const db = new DatabaseSync(":memory:");
-  db.exec(workflowsSchemaSteps[0]!.sql);
-  db.exec(workflowLinesSchemaSteps[0]!.sql);
+  applyWorkflowSchema(db);
   const sql = createSql(db, () => true);
   const delivered: { session: string; input: RoutedInput }[] = [];
   let openedCount = 0;
@@ -329,6 +327,7 @@ function makeHarness(options?: {
             instance: instance.value,
             lines: lines.value,
             last_reports: reports.value,
+            tasks: tasksOf(sql, id),
             remote_steps: [],
             as_of_seq: "1",
             next_cursor: null,
@@ -386,497 +385,6 @@ function makeHarness(options?: {
     },
   };
 }
-
-// stall 감지: non-human step은 열린 call이 없을 때 넘김/retry당 1회만 step_stalled를 남기고,
-// human step과 열린 outgoing agent_calls가 있는 경우는 건너뛴다.
-test("turnEnded emits step_stalled once per attempt for non-human steps, skips human_turn and open agent_calls", async () => {
-  const h = makeHarness();
-  try {
-    // 1) non-human step (AGENT)
-    const created = h.commands.create.handle(
-      h.tx,
-      h.ctx,
-      {
-        id: AGENT,
-        project: PRJ,
-        workflow: "demo",
-        input: "go",
-        participants: { worker: { agent: "lophn" }, me: { kind: "human" } },
-        steps: [
-          {
-            name: "work",
-            by: "worker",
-            with: null,
-            prompt: "do work",
-            in: "",
-            out: "artifact",
-            next: ["end"],
-          },
-        ],
-        started_by: { kind: "user" },
-        handoff: {
-          step: "work",
-          participant: "worker",
-          human_turn: false,
-          cause: "start",
-          session: null,
-          delivery: {
-            to: { agent: "lophn", workspace: { project: PRJ } },
-            body: "do work",
-          },
-          unresolved: null,
-        },
-      },
-      {},
-    );
-    assert.ok(created.ok);
-
-    // 2) human step (FLOW id를 다른 instance로 재사용)
-    const humanCreated = h.commands.create.handle(
-      h.tx,
-      h.ctx,
-      {
-        id: FLOW,
-        project: PRJ,
-        workflow: "demo-human",
-        input: "discuss",
-        participants: { helper: { agent: "lophn" }, me: { kind: "human" } },
-        steps: [
-          {
-            name: "chat",
-            by: "me",
-            with: "helper",
-            prompt: "talk with user",
-            in: "",
-            out: "",
-            next: ["end"],
-          },
-        ],
-        started_by: { kind: "user" },
-        handoff: {
-          step: "chat",
-          participant: "helper",
-          human_turn: true,
-          cause: "start",
-          session: null,
-          delivery: {
-            to: { agent: "lophn", workspace: { project: PRJ } },
-            body: "talk with user",
-          },
-          unresolved: null,
-        },
-      },
-      {},
-    );
-    assert.ok(humanCreated.ok);
-
-    // human step 세션의 turn이 끝나도 step_stalled를 남기지 않는다.
-    await h.service.turnEnded({
-      session: SES_B,
-      turn: TRN_1,
-      outcome: { kind: "completed", reason: "answer_completed" },
-      error: null,
-    });
-    assert.deepStrictEqual(
-      h.linesOf(FLOW).filter((l) => l.kind === "step_stalled"),
-      [],
-    );
-
-    // 열린 outgoing agent_calls가 있으면(worker 대기 중) stall로 보지 않는다.
-    h.setOpenCalls(() => 2);
-    await h.service.turnEnded({
-      session: SES_A,
-      turn: TRN_1,
-      outcome: { kind: "completed", reason: "answer_completed" },
-      error: null,
-    });
-    assert.deepStrictEqual(
-      h.linesOf(AGENT).filter((l) => l.kind === "step_stalled"),
-      [],
-    );
-
-    // 열린 call이 0이어도 미소비 대기 메시지·실행 중인 후속 turn·더 새 turn이 있으면 stall로 보지 않는다.
-    h.setOpenCalls(() => 0);
-    h.setPendingMessages(() => true);
-    await h.service.turnEnded({
-      session: SES_A,
-      turn: TRN_1,
-      outcome: { kind: "completed", reason: "answer_completed" },
-      error: null,
-    });
-    h.setPendingMessages(() => false);
-    h.setTurnRunning(() => true);
-    await h.service.turnEnded({
-      session: SES_A,
-      turn: TRN_1,
-      outcome: { kind: "completed", reason: "answer_completed" },
-      error: null,
-    });
-    h.setTurnRunning(() => false);
-    h.setLastTurn(() => ({
-      turn: TRN_2,
-      state: "finished",
-      outcome: { kind: "completed", reason: "answer_completed" },
-    }));
-    await h.service.turnEnded({
-      session: SES_A,
-      turn: TRN_1,
-      outcome: { kind: "completed", reason: "answer_completed" },
-      error: null,
-    });
-    assert.deepStrictEqual(
-      h.linesOf(AGENT).filter((l) => l.kind === "step_stalled"),
-      [],
-    );
-
-    // 열린 call·대기 메시지·후속 turn이 모두 없는 상태에서 실패로 끝나면 실패 이유와 함께 step_stalled를 남긴다.
-    h.setLastTurn(() => ({
-      turn: TRN_1,
-      state: "finished",
-      outcome: { kind: "failed", reason: "model_error" },
-    }));
-    await h.service.turnEnded({
-      session: SES_A,
-      turn: TRN_1,
-      outcome: { kind: "failed", reason: "model_error" },
-      error: { code: "model_error", message: "upstream timeout" },
-    });
-    const stalled = h.linesOf(AGENT).filter((l) => l.kind === "step_stalled");
-    assert.equal(stalled.length, 1);
-    assert.equal(stalled[0]!.kind, "step_stalled");
-    assert.equal(stalled[0]!.session, SES_A);
-    assert.equal(stalled[0]!.reason, "model_error");
-    assert.equal(stalled[0]!.message, "upstream timeout");
-
-    // 같은 넘김 시도에서 추가 turn이 끝나도(사람이 세션에 들어가 대화한 경우 등) 중복 기록하지 않는다.
-    await h.service.turnEnded({
-      session: SES_A,
-      turn: TRN_1,
-      outcome: { kind: "completed", reason: "answer_completed" },
-      error: null,
-    });
-    assert.equal(
-      h.linesOf(AGENT).filter((l) => l.kind === "step_stalled").length,
-      1,
-    );
-  } finally {
-    h.db.close();
-  }
-});
-
-// 사람이 stalled/restarted step의 session에서 직접 새 turn을 시작하면 중복 입력 없이 retried를 남겨
-// working으로 복구하고, 그 turn이 다시 report 없이 끝나면 재판정한다.
-test("sessionResumed clears step_stalled and lophn_restarted without injecting a duplicate prompt", async () => {
-  const h = makeHarness();
-  try {
-    const created = h.commands.create.handle(
-      h.tx,
-      h.ctx,
-      {
-        id: AGENT,
-        project: PRJ,
-        workflow: "demo",
-        input: "go",
-        participants: { worker: { agent: "lophn" } },
-        steps: [
-          {
-            name: "work",
-            by: "worker",
-            with: null,
-            prompt: "do work",
-            in: "",
-            out: "artifact",
-            next: ["end"],
-          },
-        ],
-        started_by: { kind: "user" },
-        handoff: {
-          step: "work",
-          participant: "worker",
-          human_turn: false,
-          cause: "start",
-          session: null,
-          delivery: {
-            to: { agent: "lophn", workspace: { project: PRJ } },
-            body: "do work",
-          },
-          unresolved: null,
-        },
-      },
-      {},
-    );
-    assert.ok(created.ok);
-    assert.equal(h.delivered.length, 1);
-
-    // 1) Esc 등으로 turn이 report 없이 끝나면 step_stalled -> blocked.
-    await h.service.turnEnded({
-      session: SES_A,
-      outcome: { kind: "failed", reason: "no_answer" },
-      error: null,
-    });
-    const stalledLines = h.linesOf(AGENT);
-    assert.deepStrictEqual(
-      stalledLines.map((l) => l.kind),
-      ["started", "handed", "step_stalled"],
-    );
-    assert.equal(
-      deriveWorkflowStatus({
-        state: "running",
-        current: { step: "work", human_turn: false },
-        latestStatusLine: "step_stalled",
-        sessions: [],
-        remoteSteps: [],
-      }),
-      "blocked",
-    );
-
-    // 2) 사람이 session에서 직접 새 turn을 시작하면 중복 메시지를 넣지 않고 retried를 남겨 working으로 돌아간다.
-    await h.service.sessionResumed(SES_A);
-    await h.service.sessionResumed(SES_A); // 멱등
-    assert.equal(h.delivered.length, 1);
-    const resumedLines = h.linesOf(AGENT);
-    assert.deepStrictEqual(
-      resumedLines.map((l) => l.kind),
-      ["started", "handed", "step_stalled", "retried"],
-    );
-    assert.equal(
-      deriveWorkflowStatus({
-        state: "running",
-        current: { step: "work", human_turn: false },
-        latestStatusLine: "retried",
-        sessions: [],
-        remoteSteps: [],
-      }),
-      "working",
-    );
-
-    // 3) 이어진 turn이 하위 call을 띄운 채 끝나면 stall로 보지 않는다.
-    h.setOpenCalls(() => 1);
-    await h.service.turnEnded({
-      session: SES_A,
-      outcome: { kind: "completed", reason: "answer_completed" },
-      error: null,
-    });
-    assert.equal(
-      h.linesOf(AGENT).filter((l) => l.kind === "step_stalled").length,
-      1,
-    );
-
-    // 4) 열린 call 없이 다시 report 없이 끝나면 새 step_stalled가 남는다.
-    h.setOpenCalls(() => 0);
-    await h.service.turnEnded({
-      session: SES_A,
-      outcome: { kind: "completed", reason: "answer_completed" },
-      error: null,
-    });
-    assert.equal(
-      h.linesOf(AGENT).filter((l) => l.kind === "step_stalled").length,
-      2,
-    );
-
-    // 5) lophn_restarted로 막힌 instance도 같은 session에서 새 turn이 시작되면 복구된다.
-    const restarted = h.commands.create.handle(
-      h.tx,
-      h.ctx,
-      {
-        id: FLOW,
-        project: PRJ,
-        workflow: "demo-restarted",
-        input: "go",
-        participants: { worker: { agent: "lophn" } },
-        steps: [
-          {
-            name: "work",
-            by: "worker",
-            with: null,
-            prompt: "do work",
-            in: "",
-            out: "",
-            next: ["end"],
-          },
-        ],
-        started_by: { kind: "user" },
-        handoff: {
-          step: "work",
-          participant: "worker",
-          human_turn: false,
-          cause: "start",
-          session: null,
-          delivery: {
-            to: { agent: "lophn", workspace: { project: PRJ } },
-            body: "do work",
-          },
-          unresolved: null,
-        },
-      },
-      {},
-    );
-    assert.ok(restarted.ok);
-    const deliveredBeforeRestart = h.delivered.length;
-    appendLine(h.sql, FLOW, AT, {
-      kind: "lophn_restarted",
-      by: { kind: "lophn" },
-      step: "work",
-      receiver: SES_B,
-    });
-    await h.service.sessionResumed(SES_B);
-    assert.equal(h.delivered.length, deliveredBeforeRestart);
-    assert.deepStrictEqual(
-      h.linesOf(FLOW).map((l) => l.kind),
-      ["started", "handed", "lophn_restarted", "retried"],
-    );
-  } finally {
-    h.db.close();
-  }
-});
-
-// RetryWorkflowStep: working·stopped는 conflict, blocked는 같은 session 이어가기(새 session 열지 않음),
-// not_handed는 넘기기 재시도를 수행한다.
-test("retry continues same session when blocked, rejects working/stopped with conflict, and re-hands not_handed", async () => {
-  const h = makeHarness();
-  try {
-    const created = h.commands.create.handle(
-      h.tx,
-      h.ctx,
-      {
-        id: AGENT,
-        project: PRJ,
-        workflow: "demo",
-        input: "go",
-        participants: { worker: { agent: "lophn" } },
-        steps: [
-          {
-            name: "work",
-            by: "worker",
-            with: null,
-            prompt: "do work",
-            in: "",
-            out: "artifact",
-            next: ["end"],
-          },
-        ],
-        started_by: { kind: "user" },
-        handoff: {
-          step: "work",
-          participant: "worker",
-          human_turn: false,
-          cause: "start",
-          session: null,
-          delivery: {
-            to: { agent: "lophn", workspace: { project: PRJ } },
-            body: "do work",
-          },
-          unresolved: null,
-        },
-      },
-      {},
-    );
-    assert.ok(created.ok);
-
-    // 정상 working 중(막히지 않음)에는 conflict다.
-    h.setStepTurn(() => ({ turn: TRN_1, state: "running", outcome: null }));
-    const workingRetry = await h.service.retry({ instance: AGENT });
-    assert.ok(!workingRetry.ok);
-    assert.equal(workingRetry.error.code, "conflict");
-
-    // stall이 나면 blocked가 되어 같은 session에 이어서 하라는 입력을 넣고 retried 줄을 남긴다.
-    await h.service.turnEnded({
-      session: SES_A,
-      turn: TRN_1,
-      outcome: { kind: "completed", reason: "answer_completed" },
-      error: null,
-    });
-    const retried = await h.service.retry({ instance: AGENT });
-    assert.ok(retried.ok);
-    assert.equal(h.openedCount, 1);
-    assert.equal(h.delivered.length, 2);
-    assert.equal(h.delivered[1]!.session, SES_A);
-    assert.deepStrictEqual(
-      h.linesOf(AGENT).map((l) => l.kind),
-      ["started", "handed", "step_stalled", "retried"],
-    );
-
-    // retry 직후에는 다시 working 상태라 또 retry하면 conflict다.
-    h.setStepTurn(() => ({ turn: TRN_1, state: "running", outcome: null }));
-    const secondRetry = await h.service.retry({ instance: AGENT });
-    assert.ok(!secondRetry.ok);
-    assert.equal(secondRetry.error.code, "conflict");
-
-    // retry 뒤 turn이 다시 report 없이 끝나면 그 retry 시도에 대해 step_stalled가 최대 1회 새로 남는다.
-    await h.service.turnEnded({
-      session: SES_A,
-      turn: TRN_1,
-      outcome: { kind: "completed", reason: "answer_completed" },
-      error: null,
-    });
-    await h.service.turnEnded({
-      session: SES_A,
-      turn: TRN_1,
-      outcome: { kind: "completed", reason: "answer_completed" },
-      error: null,
-    });
-    assert.equal(
-      h.linesOf(AGENT).filter((l) => l.kind === "step_stalled").length,
-      2,
-    );
-
-    // stopped instance는 conflict다.
-    const stopped = await h.service.stop({ instance: AGENT }, { kind: "user" });
-    assert.ok(stopped.ok);
-    const stoppedRetry = await h.service.retry({ instance: AGENT });
-    assert.ok(!stoppedRetry.ok);
-    assert.equal(stoppedRetry.error.code, "conflict");
-
-    // not_handed로 세션이 아직 열리지 않은 instance는 retry 시 넘기기를 다시 시도한다.
-    const notHandedCreated = h.commands.create.handle(
-      h.tx,
-      h.ctx,
-      {
-        id: FLOW,
-        project: PRJ,
-        workflow: "demo-not-handed",
-        input: "start input",
-        participants: { worker: { agent: "lophn" } },
-        steps: [
-          {
-            name: "plan",
-            by: "worker",
-            with: null,
-            prompt: "make plan",
-            in: "",
-            out: "",
-            next: ["end"],
-          },
-        ],
-        started_by: { kind: "user" },
-        handoff: {
-          step: "plan",
-          participant: null,
-          human_turn: false,
-          cause: "start",
-          session: null,
-          delivery: null,
-          unresolved: { reason: "unresolved", message: "agent unavailable" },
-        },
-      },
-      {},
-    );
-    assert.ok(notHandedCreated.ok);
-    const rehanded = await h.service.retry({ instance: FLOW });
-    assert.ok(rehanded.ok);
-    assert.equal(h.openedCount, 2);
-    assert.deepStrictEqual(
-      h.linesOf(FLOW).map((l) => l.kind),
-      ["started", "not_handed", "retried", "handed"],
-    );
-    const handedLine = h.linesOf(FLOW).findLast((l) => l.kind === "handed");
-    assert.ok(handedLine?.kind === "handed");
-    assert.equal(handedLine.cause, "retry");
-    assert.equal(handedLine.receiver, SES_B);
-  } finally {
-    h.db.close();
-  }
-});
 
 // Phase 3 Core: declaration invalid_inputs, ListWorkflows callable_agents, StartWorkflow validation
 // (missing required, when-hidden skipped, callable agent check), YAML Inputs: injection, and
@@ -1008,8 +516,6 @@ test("declaration reports invalid_inputs without crashing and ListWorkflows retu
 test("StartWorkflow validates inputs (required, when-hidden, callable agent), injects Inputs: into YAML body, and forwards redacted inputs to flow launch", async () => {
   const h = makeHarness();
   try {
-    h.db.exec(WORKFLOW_INPUTS_SCHEMA_STEP.sql);
-    h.db.exec(WORKFLOW_TITLE_SCHEMA_STEP.sql);
     const agentYaml = [
       "kind: agent",
       "inputs:",
@@ -1160,6 +666,7 @@ test("StartWorkflow validates inputs (required, when-hidden, callable agent), in
               instance: instance.value,
               lines: lines.value,
               last_reports: reports.value,
+              tasks: tasksOf(h.sql, id),
               remote_steps: [],
               as_of_seq: "1",
               next_cursor: null,
@@ -1321,6 +828,7 @@ test("redactJsonValues recursively redacts strings across nested objects/arrays 
 
   // stepBody omits Inputs: when inputs is undefined or empty
   const noInputsBody = stepBody({
+    task: "s",
     step: {
       name: "s",
       by: "w",
@@ -1522,6 +1030,7 @@ test("WorkflowRename and WorkflowDelete enforce existence/conflicts, stop runnin
               instance: instance.value,
               lines: lines.value,
               last_reports: reports.value,
+              tasks: tasksOf(h.sql, id),
               remote_steps: [],
               as_of_seq: "1",
               next_cursor: null,
@@ -1889,9 +1398,7 @@ test("SetWorkflowDefaults preserves YAML comments and anchors, validates inputs/
     const files = createWorkflowFiles(root);
     const db = new DatabaseSync(":memory:");
     try {
-      db.exec(workflowsSchemaSteps[0]!.sql);
-      db.exec(workflowLinesSchemaSteps[0]!.sql);
-      db.exec(WORKFLOW_INPUTS_SCHEMA_STEP.sql);
+      applyWorkflowSchema(db);
       const sql = createSql(db, () => true);
       const tx = {
         sql,
@@ -2048,10 +1555,7 @@ test("SetWorkflowDefaults preserves YAML comments and anchors, validates inputs/
 test("workflow participant_modes precedence, harness exclusion, and sub-workflow minPermissionMode clamping", async () => {
   const db = new DatabaseSync(":memory:");
   try {
-    db.exec(workflowsSchemaSteps[0]!.sql);
-    db.exec(workflowLinesSchemaSteps[0]!.sql);
-    db.exec(WORKFLOW_INPUTS_SCHEMA_STEP.sql);
-    db.exec(WORKFLOW_PARTICIPANT_MODES_SCHEMA_STEP.sql);
+    applyWorkflowSchema(db);
     const sql = createSql(db, () => true);
     const tx = {
       sql,
@@ -2188,6 +1692,7 @@ test("workflow participant_modes precedence, harness exclusion, and sub-workflow
               instance: inst.value,
               lines: lines.ok ? lines.value : [],
               last_reports: reports.ok ? reports.value : {},
+              tasks: tasksOf(sql, instance),
               remote_steps: [],
               as_of_seq: "1",
               next_cursor: null,
@@ -2298,14 +1803,7 @@ test("one-off workflows, per-instance start overrides, live edits/override-code,
   const root = await mkdtemp(join(tmpdir(), "wf-oneoff-"));
   const db = new DatabaseSync(":memory:");
   try {
-    db.exec(workflowsSchemaSteps[0]!.sql);
-    db.exec(workflowLinesSchemaSteps[0]!.sql);
-    db.exec(WORKFLOW_INPUTS_SCHEMA_STEP.sql);
-    db.exec(WORKFLOW_CHECKPOINTS_SCHEMA_STEP.sql);
-    db.exec(WORKFLOW_OPEN_MODE_SCHEMA_STEP.sql);
-    db.exec(WORKFLOW_TITLE_SCHEMA_STEP.sql);
-    db.exec(WORKFLOW_PARTICIPANT_MODES_SCHEMA_STEP.sql);
-    db.exec(WORKFLOW_ONEOFF_OVERRIDE_SCHEMA_STEP.sql);
+    applyWorkflowSchema(db);
     const sql = createSql(db, () => true);
     const tx = {
       sql,
@@ -2767,331 +2265,6 @@ test("one-off workflows, per-instance start overrides, live edits/override-code,
   }
 });
 
-test("parallel fan-out, join all/any with sibling cancellation, dynamic reviewer --insert-steps, and editor_session linking", async () => {
-  const root = await mkdtemp(join(tmpdir(), "lophn-wf-parallel-"));
-  const db = new DatabaseSync(":memory:");
-  try {
-    for (const step of workflowsSchemaSteps) db.exec(step.sql);
-    for (const step of workflowLinesSchemaSteps) db.exec(step.sql);
-    db.exec(WORKFLOW_INPUTS_SCHEMA_STEP.sql);
-    db.exec(WORKFLOW_CHECKPOINTS_SCHEMA_STEP.sql);
-    db.exec(WORKFLOW_OPEN_MODE_SCHEMA_STEP.sql);
-    db.exec(WORKFLOW_TITLE_SCHEMA_STEP.sql);
-    db.exec(WORKFLOW_PARTICIPANT_MODES_SCHEMA_STEP.sql);
-    db.exec(WORKFLOW_ONEOFF_OVERRIDE_SCHEMA_STEP.sql);
-    db.exec(WORKFLOW_PARALLEL_EDITOR_SCHEMA_STEP.sql);
-
-    const sql = createSql(db, () => true);
-    let seq = 0;
-    const tx = {
-      sql,
-      now: () => `2026-11-27T12:00:${String(seq++).padStart(2, "0")}.000Z`,
-      emit: () => {},
-      registerBlobRef: () => ok(undefined),
-    } as unknown as Tx;
-    let nextSes = 1;
-    const routedBodies: Array<{ step: string; body: string; session: string }> =
-      [];
-    const fakeRouter = () =>
-      ok({
-        route: (
-          _tx: Tx,
-          input: {
-            step?: { step: string };
-            body: Array<{ text?: string }>;
-          },
-        ) => {
-          const id = `ses_01m7s25z3ytk6jx231s7x7e${String(nextSes++).padStart(3, "0")}`;
-          const text = Array.isArray(input.body)
-            ? input.body.map((p) => p.text ?? "").join("\n")
-            : "";
-          routedBodies.push({
-            step: input.step?.step ?? "",
-            body: text,
-            session: id,
-          });
-          return ok({ state: "done" as const, session: id });
-        },
-        sendStep: () => ok({ call: "cal_1" }),
-        acceptStepReport: () => ok(undefined),
-        cancel: () => ok(undefined),
-      } as unknown as Router);
-
-    const commands = createWorkflowCommands(fakeRouter);
-    const reads = createWorkflowReads();
-    const readSnapshot = { sql, as_of_seq: "1" } as unknown as Parameters<
-      typeof reads.read.handle
-    >[0];
-    const machineCtx = {
-      principal: "machine:workflows",
-      actor: "machine",
-      scope: { operations: [], targets: {} },
-      conditions: {},
-      credential_ref: "machine:workflows",
-    } as Parameters<typeof commands.create.handle>[1];
-    const store: WorkflowStore = {
-      create: async (input) =>
-        commands.create.handle(tx, machineCtx, input, {}),
-      apply: async (input, compare) =>
-        commands.apply.handle(tx, machineCtx, input, compare),
-      read: async (instance) =>
-        reads.read.handle(readSnapshot, machineCtx, { instance }),
-      running: async () => ok([]),
-      upsertCheckpoint: async (input) =>
-        commands.upsertCheckpoint.handle(tx, machineCtx, input, {}),
-      checkpoints: async (instance) => {
-        const r = reads.read.handle(readSnapshot, machineCtx, { instance });
-        return r.ok ? ok(r.value.checkpoints ?? []) : r;
-      },
-    };
-    const stoppedSessions: string[] = [];
-    const turns: WorkflowTurns = {
-      stopSession: async (session) => {
-        stoppedSessions.push(session);
-        return ok(undefined);
-      },
-      stepTurn: async () => ok(null),
-      openOutgoingCalls: async () => ok(0),
-    };
-    const remote: WorkflowRemote = {
-      computer: () => err({ code: "not_found", message: "none" }),
-      workspace: () => err({ code: "not_found", message: "none" }),
-      isPrivate: () => false,
-      receivedStep: async () => ok(null),
-      report: async () => ok(undefined),
-      handOf: () => ok(null),
-    };
-    const wfDir = join(root, "projects", PRJ, "workflows", "impl-review-land");
-    await mkdir(wfDir, { recursive: true });
-    await writeFile(
-      join(wfDir, "workflow.yaml"),
-      [
-        "participants:",
-        "  coder: { agent: claude }",
-        "  reviewer: { agent: codex }",
-        "steps:",
-        "  implement:",
-        "    by: coder",
-        "    prompt: Implement feature",
-        "    next: [review]",
-        "  review:",
-        "    by: reviewer",
-        "    prompt: Review code",
-        "    next: [land]",
-        "  land:",
-        "    by: coder",
-        "    prompt: Land changes",
-        "    next: [end]",
-      ].join("\n"),
-    );
-    const raceDir = join(root, "projects", PRJ, "workflows", "race-any");
-    await mkdir(raceDir, { recursive: true });
-    await writeFile(
-      join(raceDir, "workflow.yaml"),
-      [
-        "participants:",
-        "  a: { agent: claude }",
-        "  b: { agent: codex }",
-        "steps:",
-        "  start:",
-        "    by: a",
-        "    prompt: Split work",
-        "    parallel: true",
-        "    next: [fast, slow]",
-        "  fast:",
-        "    by: a",
-        "    prompt: Fast attempt",
-        "    next: [finish]",
-        "  slow:",
-        "    by: b",
-        "    prompt: Slow attempt",
-        "    next: [finish]",
-        "  finish:",
-        "    by: a",
-        "    needs: [fast, slow]",
-        "    join: any",
-        "    prompt: Wrap up winner",
-        "    next: [end]",
-      ].join("\n"),
-    );
-
-    const files = createWorkflowFiles(root);
-    let nextWfi = 1;
-    const svc = createWorkflowService({
-      files,
-      projects: {
-        resolve: async () => ok({ id: PRJ as Id<"prj">, name: "demo" }),
-        nameOf: async () => ok("demo"),
-      },
-      turns,
-      store,
-      flows: {
-        launch: async () => ok(undefined),
-        stop: async () => ok(undefined),
-      },
-      remote,
-      ids: {
-        newId: (prefix: string) =>
-          `${prefix}_01m7s25z3ytk6jx231s7x7w${String(nextWfi++).padStart(3, "0")}`,
-      } as never,
-      logger: {
-        debug: () => {},
-        info: () => {},
-        warn: () => {},
-        error: () => {},
-      } as never,
-    });
-
-    // 1) Implement -> Review -> reviewer dynamically inserts 2 parallel fix steps joining back into Review (join: all) -> Round 2 Review -> Land.
-    const started = await svc.start(
-      { workflow: "demo/impl-review-land", text: "Build auth + cache" },
-      { kind: "user" },
-    );
-    assert.ok(started.ok);
-    const wfi = started.value.instance.id as Id<"wfi">;
-    assert.deepEqual(
-      started.value.instance.active_steps?.map((a) => a.step),
-      ["implement"],
-    );
-
-    const r1 = await svc.report(
-      { instance: wfi, step: "implement", text: "Implemented", next: "review" },
-      { kind: "user" },
-    );
-    assert.ok(r1.ok);
-
-    const r2 = await svc.report(
-      {
-        instance: wfi,
-        step: "review",
-        text: "Found 2 independent bugs",
-        insert_steps: [
-          { name: "fix_auth", by: "coder", prompt: "Fix auth race" },
-          { name: "fix_cache", by: "coder", prompt: "Fix cache TTL" },
-        ],
-        then_step: "review",
-        join: "all",
-      },
-      { kind: "user" },
-    );
-    assert.ok(r2.ok);
-    assert.equal(
-      "handed_all" in r2.value ? r2.value.handed_all?.length : undefined,
-      2,
-    );
-
-    const afterInsert = await store.read(wfi);
-    assert.ok(afterInsert.ok);
-    assert.deepEqual(
-      afterInsert.value.instance.active_steps?.map((a) => a.step),
-      ["fix_auth", "fix_cache"],
-    );
-    assert.equal(afterInsert.value.instance.overridden, true);
-
-    // Completing fix_auth alone waits for fix_cache (join: all).
-    const rFix1 = await svc.report(
-      {
-        instance: wfi,
-        step: "fix_auth",
-        text: "Auth fixed",
-        next: "review",
-      },
-      { kind: "user" },
-    );
-    assert.ok(rFix1.ok);
-    assert.equal(rFix1.value.handed, null);
-    const midRead = await store.read(wfi);
-    assert.ok(midRead.ok);
-    assert.deepEqual(
-      midRead.value.instance.active_steps?.map((a) => a.step),
-      ["fix_cache"],
-    );
-
-    // Completing fix_cache satisfies join: all and hands combined report back to review (round 2).
-    const rFix2 = await svc.report(
-      {
-        instance: wfi,
-        step: "fix_cache",
-        text: "Cache fixed",
-        next: "review",
-      },
-      { kind: "user" },
-    );
-    assert.ok(rFix2.ok);
-    assert.equal(rFix2.value.handed?.outcome, "handed");
-    assert.equal(rFix2.value.handed?.step, "review");
-    const reviewRound2Body = routedBodies.at(-1)?.body ?? "";
-    assert.ok(reviewRound2Body.includes("### fix_auth"));
-    assert.ok(reviewRound2Body.includes("Auth fixed"));
-    assert.ok(reviewRound2Body.includes("### fix_cache"));
-    assert.ok(reviewRound2Body.includes("Cache fixed"));
-
-    // 2) Parallel join: any hands off on first winner, cancels slow sibling session, and ignores late report from slow sibling.
-    const startedRace = await svc.start(
-      { workflow: "demo/race-any", text: "Solve fast" },
-      { kind: "user" },
-    );
-    assert.ok(startedRace.ok);
-    const raceWfi = startedRace.value.instance.id as Id<"wfi">;
-    const fanOut = await svc.report(
-      {
-        instance: raceWfi,
-        step: "start",
-        text: "Go",
-        next_steps: ["fast", "slow"],
-      },
-      { kind: "user" },
-    );
-    assert.ok(fanOut.ok);
-    const slowSession = routedBodies.findLast(
-      (b) => b.step === "slow",
-    )?.session;
-    assert.ok(slowSession);
-
-    const fastWin = await svc.report(
-      {
-        instance: raceWfi,
-        step: "fast",
-        text: "Fast answer",
-        next: "finish",
-      },
-      { kind: "user" },
-    );
-    assert.ok(fastWin.ok);
-    assert.equal(fastWin.value.handed?.step, "finish");
-    assert.ok(stoppedSessions.includes(slowSession!));
-
-    const raceAfterWin = await store.read(raceWfi);
-    assert.ok(raceAfterWin.ok);
-    assert.deepEqual(
-      raceAfterWin.value.instance.active_steps?.map((a) => a.step),
-      ["finish"],
-    );
-
-    // Late report from cancelled slow sibling must NOT re-handoff finish.
-    const lateSlow = await svc.report(
-      {
-        instance: raceWfi,
-        step: "slow",
-        text: "Too late",
-        next: "finish",
-      },
-      { kind: "user" },
-    );
-    assert.ok(lateSlow.ok);
-    assert.equal(lateSlow.value.handed, null);
-
-    // 3) editor_session persists on instance via setEditorSession and auto-links from agent-started run().
-    const editorSes = "ses_01m7s25z3ytk6jx231s7x7ed01" as Id<"ses">;
-    const linked = await svc.setEditorSession(wfi, editorSes);
-    assert.ok(linked.ok);
-    assert.equal(linked.value.editor_session, editorSes);
-  } finally {
-    db.close();
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
 // 이 규칙이 깨지면 앞 step의 worktree가 missing·removed가 되었을 때 inherit 다음 step을
 // blocked(worktree_failed)로 두지 않고 앞 step의 workflow.report 자체를 conflict로 실패시킨다.
 test("worktree inherit blocks next step with worktree_failed without failing previous step report when worktree is not ready", async () => {
@@ -3099,7 +2272,7 @@ test("worktree inherit blocks next step with worktree_failed without failing pre
   const h = makeHarness({
     worktrees: {
       create: async () => ok({ id: WKT }),
-      sessionWorktree: (session) => (session === SES_A ? WKT : null),
+      sessionWorktree: () => WKT,
       resolveReady: () =>
         err({
           code: "conflict",
@@ -3145,8 +2318,14 @@ test("worktree inherit blocks next step with worktree_failed without failing pre
         ],
         started_by: { kind: "user" },
         handoff: {
+          task: "build",
           step: "build",
           participant: "builder",
+          assignee: {
+            role: "builder",
+            participant: { agent: "lophn" },
+            human: false,
+          },
           human_turn: false,
           cause: "start",
           session: null,
@@ -3165,9 +2344,9 @@ test("worktree inherit blocks next step with worktree_failed without failing pre
     const reported = await h.service.report(
       {
         instance: AGENT,
-        step: "build",
+        task: "build",
         text: "build done",
-        next: "review",
+        next: ["review"],
       },
       { kind: "agent", session: SES_A },
     );

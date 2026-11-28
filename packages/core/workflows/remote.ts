@@ -7,7 +7,13 @@ import { STATE_CHANGED_TOPIC } from "../storage/ledger/after-commit.ts";
 import type { RemoteStep } from "../../protocol/workflows/mod.ts";
 import { readCall } from "../router/mod.ts";
 import { lineFromRow } from "./rows.ts";
-import { appendLine, loadInstance, updateInstance } from "./store.ts";
+import {
+  appendLine,
+  isYamlInstance,
+  loadInstance,
+  updateInstance,
+  updateTask,
+} from "./store.ts";
 
 // 다른 컴퓨터로 넘긴 step(보낸 쪽 program인 call 행)과 instance를 잇는다. 이은 것은 그 step의 handed 줄(`remote.call`)뿐이다.
 
@@ -101,7 +107,7 @@ export function remoteTurnEndedText(
   return `The turn that took this step on ${computer} ${what} before reporting. The step is still open; continue it in that session on ${computer}.`;
 }
 
-// 그 call로 넘긴 step이 다른 컴퓨터에서 돌지 못하고 끝났다. not_handed 줄을 남긴다. 이어 넘기는 일은 agent나 사람의 hand_now다.
+// 그 call로 넘긴 step이 다른 컴퓨터에서 돌지 못하고 끝났다. not_handed 줄을 남기고 그 task를 failed로 둔다(사람의 [Retry]나 cancel로 잇는다).
 export function remoteStepFailed(
   tx: Tx,
   call: string,
@@ -121,16 +127,24 @@ export function remoteStepFailed(
   ) {
     return ok(undefined);
   }
+  const message = remoteFailureText(hand.remote?.computer ?? "", reason);
   appendLine(tx.sql, instance.id, tx.now(), {
     kind: "not_handed",
     by: { kind: "lophn" },
     step: hand.step,
+    task: hand.task,
     reason: "remote_failed",
-    message: remoteFailureText(hand.remote?.computer ?? "", reason),
+    message,
   });
+  if (isYamlInstance(tx.sql, instance.id)) {
+    updateTask(tx.sql, instance.id, hand.task, {
+      state: "failed",
+      error: { reason: "unavailable", message },
+      at: tx.now(),
+    });
+  }
   const updated = updateInstance(tx.sql, instance.id, {
     state: instance.state,
-    current: instance.current,
     steps: instance.steps,
     finished_at: instance.finished_at,
   });

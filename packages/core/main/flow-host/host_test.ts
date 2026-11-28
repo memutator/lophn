@@ -336,7 +336,12 @@ test("durable flow-host materializes codeSnapshot, routes all v2 wire frames, an
       },
       async report(input) {
         reports.push(input);
-        return ok({ line: "1", handed: null });
+        return ok({
+          line: "1",
+          task: null,
+          tasks: [],
+          instance_state: "running" as const,
+        });
       },
       async escalate(input) {
         escalations.push(input);

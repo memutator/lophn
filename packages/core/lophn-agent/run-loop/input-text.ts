@@ -193,7 +193,7 @@ export function inputParts(
       const { instance, step } = input.step ?? { instance: "", step: "" };
       return assemble(
         wrapped(INPUT_TAGS.step, { instance, step }, input.body, [
-          "This was sent by lophn for a workflow instance. Use `lophn team spawn` for internal helper sub-agents within this step. When follow-up work should be a tracked workflow step (single or parallel), insert it when reporting with `lophn workflow report --insert-steps '<json>' --then-step <step> [--join all|any]`. When your step is done, report it with `lophn workflow report`.",
+          "This was sent by lophn as one task of a workflow run; its key is on the Task line. Use `lophn team spawn` for helper sub-agents inside this task. When it is done, finish it with `lophn workflow report <instance> <task> <text> --next <step>` (comma-separated steps run in parallel, `end` adds nothing); without --next the report is a progress note. For other tracked work (another agent, different text, a new step), add a task with `lophn workflow add`.",
         ]),
       );
     }

@@ -289,45 +289,69 @@ interact with the session:
   also override tab vs background per run in the workflow Start box or via
   `lophn workflow start --open tab|background`.
 
-## Sub-agents inside a step vs. dynamic workflow steps
+## A run is a list of tasks
 
-Keep **internal helper work** and **workflow steps** distinct:
+A step in `workflow.yaml` is a kind of work. A **task** is one occurrence of
+it: what (the step), who (the agent, recorded when it starts), after (the tasks
+it waits for; empty means start now), plus its state, result and session.
+`implement` running three times is three tasks: `implement`, `implement#2`,
+`implement#3`. The task key is on the `Task:` line of the step message.
 
-- **Internal helper work (`lophn team spawn`)**: When a step delegates helper
+There are two verbs while a run goes:
+
+- **Finish a task**: `lophn workflow report <instance> <task> "<summary>" --next <step>`.
+  `--next` adds the next task(s) with their defaults, each after the finished
+  one: one step, comma-separated steps that run in parallel, or `end` (add
+  nothing). Without `--next` the report is a progress note and the task keeps
+  running.
+- **Add a task**: `lophn workflow add <instance> <step> [--by <participant or agent>] [--after <task>,<task>] [--wait all|any] [--text "<what it gets>"]`.
+  The step's saved prompt is reused. For a step that does not exist yet add
+  `--prompt "<prompt>"` with a participant key in `--by` (and `--with` for a
+  step done by a person) to define it. To join several tasks, add them and
+  then add one more `--after` all of them. `lophn workflow cancel <instance> <task>`
+  stops a task that is no longer needed.
+
+Who does a task: `--by` when given; else whoever filled the same participant
+role earlier in that branch (following `after` back), so a review that sends
+work back to `implement`, and a later `land` by the same participant, go to the
+agent that implemented in that branch; else the participant in the
+declaration. `lophn workflow edit --op set_participant` changes only that last
+default; tasks that already ran keep who did them. `--session same` reuses the
+session of the same agent in that branch.
+
+A run ends by itself when no task is waiting, running or blocked. Adding a task
+to an ended run runs it again.
+
+## Sub-agents inside a task vs. workflow tasks
+
+Keep **internal helper work** and **workflow tasks** distinct:
+
+- **Internal helper work (`lophn team spawn`)**: When a task delegates helper
   sub-tasks inside its own turn (e.g., searching files or reading logs), spawn
   workers with `lophn team spawn <handle> --body <text>` rather than
   harness-native sub-agent tools. They inherit `workflow_origin`, appear under
-  that step's `sessions` tree and workflow desk, and keep stall detection aware
-  of open outgoing `agent_calls`.
-- **Dynamic follow-up workflow steps (`--insert-steps` / `workflow edit`)**:
-  When a step discovers follow-up work that belongs in the workflow itself (for
-  example, a reviewer spawning one or more fix steps before re-review or land),
-  insert them as real workflow steps when reporting:
-  `lophn workflow report <instance> <step> "<summary>" --insert-steps '<json array>' --then-step <next-step> [--join all|any]`.
-  When 2+ steps are inserted, they run in parallel and join into `--then-step`
-  (`all` waits for every branch and merges their reports; `any` hands off on the
-  first completion and cancels the remaining siblings).
+  that task's sessions and workflow desk, and keep stall detection aware of
+  open outgoing `agent_calls`.
+- **Tracked follow-up work (`lophn workflow add`)**: When work belongs in the
+  run itself (for example, a reviewer wants fixes by another agent before
+  re-review, or a second implementation track by a different coding agent),
+  add tasks. Example: a UI track by another agent that runs beside the usual
+  one: `lophn workflow add <instance> implement --by claude-opus --text "the UI part"`.
+  Its review, the send-back to `implement` and `land` then stay with that
+  agent in that branch.
 
 ## Parallel steps and joins (`parallel`, `needs`, `join`)
 
-YAML shorthand steps can also declare parallel fan-out and join:
-
-- Set `parallel: true` on a step with multiple `next` entries (or pass
-  `--next step_a,step_b` / `--next-steps` when reporting) to run multiple next
-  steps concurrently.
-- On the downstream join step, optionally set `needs: [step_a, step_b]` and
-  `join: all | any` (default `all`). Even without `needs`, active siblings
-  targeting the same step join automatically. With `join: all`, lophn combines
-  all upstream reports; with `join: any`, lophn hands off on the first report
-  and cancels the remaining active siblings.
-
-## A step message is all a participant gets
-
-In YAML shorthand workflows, a participant receives its step's `prompt`, `in`,
-previous report text (`Received:`), `out`, `Next candidates:`, and for the first
-step an `Inputs:` section when `inputs:` are declared. Participants can report
-explicit file paths and JSON via `lophn workflow report --refs <paths> --data <json>`.
-Write each `prompt` to stand alone with any absolute paths it needs.
+- Set `parallel: true` on a step with several `next` entries to tell its
+  participant to finish with `--next step_a,step_b` (both start together).
+- A join exists only where it is declared or given: `needs: [step_a, step_b]`
+  on the downstream step, with `join: all | any` (default `all`). The first
+  report that names that step creates one waiting task that waits for the
+  reporter and for the open tasks of the other `needs` steps; later reports
+  join it. `all` starts it when every one has finished and gives it all their
+  reports; `any` starts it on the first and cancels the rest. Without `needs`,
+  each report that names a step starts its own task right away.
+- Outside a declaration, join with `lophn workflow add ... --after a,b [--wait any]`.
 
 ## After you write it
 
@@ -337,16 +361,21 @@ Run `lophn workflow list`. A wrong declaration drops only that workflow, and its
 when handed.
 
 The declaration and (for flow workflows) a code snapshot are fixed at start.
-YAML instances can edit steps via `lophn workflow edit`; blocked flow instances
-can resume with updated code via `[Resume with updated code]`.
+YAML instances can change step definitions via `lophn workflow edit` and run
+work via `lophn workflow add`; blocked flow instances can resume with updated
+code via `[Resume with updated code]`.
 
 ## Artifacts are optional: you decide
 
 Make a static or instance artifact only when it helps the person follow work.
 Static artifacts (`artifacts/static/index.html`) inline their steps directly.
 Instance artifacts (`artifacts/instance/index.html`) fetch `"data/_instance.json"`,
-which returns `{ instance, derived_status, last_reports, lines, checkpoints, sessions, refs, children }`
+which returns `{ instance, derived_status, tasks, last_reports, lines, sessions, refs, children }`
 (or `{"error": ...}` if over 4 MiB). The page reloads on every instance change.
+`tasks` lists every task in the order added: `{ key, step, assignee: { role, participant: { agent }, human } | null, after, wait, state, output: { summary, refs?, data? } | null, error, handle_ref, started_at, finished_at }`;
+`state` is `pending | started | completed | failed | interrupted | cancelled`.
+What is running now is the tasks with `state: "started"`; `last_reports` is
+the latest report per step.
 
 Follow "Drawing nodes" in the `write-artifact` file `kit.md` for `LophnKit.renderGraph`.
 
@@ -365,10 +394,10 @@ Follow "Drawing nodes" in the `write-artifact` file `kit.md` for `LophnKit.rende
     document.getElementById("error").textContent = data.error ?? "Cannot read the instance.";
     return;
   }
-  const { instance, last_reports } = data;
+  const { instance, tasks, last_reports } = data;
   const nodes = instance.steps.map((s) => {
     const report = last_reports[s.name];
-    const now = instance.state === "running" && instance.current?.step === s.name;
+    const now = tasks.some((t) => t.step === s.name && t.state === "started");
     return {
       id: s.name,
       label: s.name,
@@ -420,7 +449,9 @@ single-run tweak:
      - `agent`: override the flow's app-tool creator agent handle
 
 3. **Live instance overrides (without changing the base workflow)**:
-   - YAML instance: `lophn workflow edit <instance> --op add_step|insert_steps|update_step|remove_step|set_participant|remove_participant|hand_now|end ...`
+   - YAML instance: `lophn workflow add` / `lophn workflow cancel` for tasks, and
+     `lophn workflow edit <instance> --op update_step|remove_step|set_participant|remove_participant ...`
+     for step definitions and default participants
    - Flow instance (running/blocked, no in-flight `agent`/`tool` step):
      `lophn workflow override-code <instance> --files '{"flow.ts": "..."}' [--agent <handle>] [--resume true|false]`
      Patches only that instance's `code_snapshot` (type-checked and approved by the

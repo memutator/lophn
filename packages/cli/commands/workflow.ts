@@ -1,4 +1,4 @@
-// `lophn workflow list|get|report|edit|check|rename|delete|start|retry|resume|stop`: workflow를 읽고, report하고, 고치고, 이름 바꾸고, 지우고, 시작하고, 재시도하고, 이어 가고, 멈춘다.
+// `lophn workflow list|get|report|add|cancel|edit|check|rename|delete|start|retry|resume|stop`: workflow를 읽고, task를 끝내고 더하고 취소하고, 고치고, 이름 바꾸고, 지우고, 시작하고, 재시도하고, 이어 가고, 멈춘다.
 // lophn agent와 사람(binary)이 같은 명령을 쓰고, 부른 쪽은 core가 credential로 안다. start·retry·resume·stop은 route가 user 전용이라
 // workspace 종류를 비워 binary만 부른다: agent의 시작은 job의 workflow_start가 맡고, 재시도·이어 가기·멈춤은 사람이 정한다.
 import { z } from "zod";
@@ -7,8 +7,8 @@ import { cleanUpModeSchema } from "../../protocol/base/follow-ups.ts";
 import { idSchema } from "../../protocol/base/ids.ts";
 import { WORKSPACE_KINDS } from "../../protocol/lophn-agent/workspaces.ts";
 import {
+  addTaskSchema,
   type HandResult,
-  newStepSchema,
   participantKeySchema,
   participantSchema,
   sessionChoiceSchema,
@@ -16,6 +16,8 @@ import {
   stepJoinModeSchema,
   stepNameSchema,
   stepNextSchema,
+  type TaskOutcome,
+  taskKeySchema,
   workflowCheck,
   workflowDataSchema,
   workflowDelete,
@@ -47,49 +49,74 @@ const instance = idSchema("wfi");
 const TEXT_NOTE =
   "text: at most 8 KiB UTF-8; put longer content in a file and pass its path.";
 const STATE_NOTE =
-  "User-stopped instances reject edits; reports are recorded but hand nothing. Handing a step resumes an instance ended by end.";
+  "A run ends by itself when no task is waiting, running or blocked. Adding a task to an ended run runs it again; a stopped run takes no changes (a late report is recorded and adds nothing).";
 
 function handedText(handed: HandResult | null): string {
   if (handed === null) return "none";
   if (handed.outcome === "not_handed") {
-    return `not_handed ${handed.step}: ${handed.reason}`;
+    return `not handed ${handed.task}: ${handed.reason}`;
   }
-  return `handed ${handed.step} -> ${handed.receiver ?? "another computer"}${
+  return `started ${handed.task} -> ${handed.receiver ?? "another computer"}${
     handed.human_turn ? " (human turn)" : ""
   }`;
 }
 
-function handedSummary(
+// 대상마다 한 일을 한 줄로: 시작했는지, 무엇을 기다리는지.
+function outcomeText(item: TaskOutcome): string {
+  const waits =
+    "waiting_for" in item && item.waiting_for.length > 0
+      ? item.waiting_for.map((w) => `${w.task} (${w.state})`).join(", ")
+      : "nothing";
+  switch (item.outcome) {
+    case "handed":
+    case "not_handed":
+      return handedText(item);
+    case "waiting":
+      return `${item.task} waits for ${waits}`;
+    case "attached":
+      return `joined ${item.task}, which waits for ${waits}`;
+    case "cancelled":
+      return `cancelled ${item.task}`;
+  }
+}
+
+function tasksSummary(
   verb: string,
   value: {
     line: string | null;
-    handed: HandResult | null;
-    handed_all?: HandResult[];
+    tasks: TaskOutcome[];
+    instance_state: string | null;
   },
-): string {
-  const { line, handed, handed_all } = value;
+): { summary: string; text: string } {
   // 다른 컴퓨터에서 받은 step의 report는 그 컴퓨터로 간다. 이 컴퓨터에는 줄이 없다.
-  if (line === null) return `${verb} to the computer that started the workflow`;
-  const list =
-    handed_all !== undefined && handed_all.length > 0
-      ? handed_all
-      : handed !== null
-        ? [handed]
-        : [];
-  if (list.length === 0) return `${verb} (line ${line})`;
-  if (list.length === 1) {
-    const one = list[0]!;
-    return one.outcome === "handed"
-      ? `${verb}; step ${one.step} handed`
-      : `${verb}; step ${one.step} was not handed: ${one.reason}`;
+  if (value.line === null) {
+    return {
+      summary: `${verb} to the computer that started the workflow`,
+      text: "sent to the computer that started the workflow",
+    };
   }
-  const parts = list.map((one) =>
-    one.outcome === "handed"
-      ? `${one.step} handed`
-      : `${one.step} not handed (${one.reason})`,
-  );
-  return `${verb}; ${parts.join(", ")}`;
+  const lines = value.tasks.map(outcomeText);
+  const state = `run ${value.instance_state ?? "running"}`;
+  return {
+    summary: [verb, ...lines, state].join("; "),
+    text: [`line: ${value.line}`, ...lines, state].join("\n"),
+  };
 }
+
+// `a,b` 꼴의 목록.
+function listOf(raw: string | undefined): string[] | undefined {
+  if (raw === undefined) return undefined;
+  const parts = raw
+    .split(",")
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
+  return parts.length === 0 ? undefined : parts;
+}
+
+const invalid = (message: string) => ({
+  ok: false as const,
+  error: { code: "invalid_input" as const, message },
+});
 
 const list = defineCommand({
   name: "workflow.list",
@@ -119,7 +146,7 @@ const get = defineCommand({
   name: "workflow.get",
   summary: "Read a workflow instance and its lines",
   description:
-    "Read a workflow instance's state, steps, the latest report of each step and its lines, newest first. --lines keeps only the newest N lines. After lophn_restarted, a step message may be undelivered; use workflow edit hand_now to resend if needed. program_exited ends a flow instance and records its exit code and last stderr line.",
+    "Read a workflow instance: its state, step definitions, tasks (each occurrence of work in the order it was added: key, step, assignee, after, state, result, session) and its lines, newest first. --lines keeps only the newest N lines. A pending task lists the tasks it waits for in after. program_exited ends a flow instance and records its exit code and last stderr line.",
   input: z.strictObject({
     instance,
     lines: z
@@ -154,10 +181,11 @@ const get = defineCommand({
           summary: `workflow ${page.value.instance.workflow} ${page.value.instance.state}`,
           content: {
             instance: page.value.instance,
+            tasks: page.value.tasks,
             last_reports,
             lines: lines.toReversed(),
           },
-          arrayKeys: ["lines", "last_reports"],
+          arrayKeys: ["lines", "tasks", "last_reports"],
         });
       }
       cursor = page.value.next_cursor;
@@ -167,174 +195,168 @@ const get = defineCommand({
 
 const report = defineCommand({
   name: "workflow.report",
-  summary: "Report a step's result and hand over to the next step",
-  description: `Report a step result. --next hands a step, comma-separated steps in parallel, or ends the instance (end); omit it for a progress note. --next-steps hands multiple steps in parallel. --insert-steps dynamically inserts one or more follow-up workflow steps (running in parallel when 2+) right after this step, links them to --then-step (with optional --join all|any, default all), and hands them off immediately. --session new|same chooses whether the next step opens a new session. --refs lists output file paths (repeat the flag for multiple paths) and --data attaches optional structured JSON. The report stays even if handing fails; the summary explains why. For a step that came from another computer, the same command sends the report back to that computer (only the session that got the step; a report with --next ends the step there). ${TEXT_NOTE} ${STATE_NOTE}`,
+  summary: "Finish a task with its result, or leave a progress note",
+  description: `Finish a task. <task> is the task key from the <lophn-step> tag (like implement#2), or the step name when only one open task of that step is yours. --next adds the next task(s) with their defaults, each starting now after this one: a step name, comma-separated steps that run in parallel, or end (add nothing). A step that declares needs joins: the first report creates one waiting task, later reports join it. Without --next the text is a progress note and the task keeps running. The output says, for every task added, whether it started or what it waits for. To add a different task (another agent, other text, a new step), use lophn workflow add. --session same reuses the session of the same agent in this branch. --refs lists output file paths (repeat the flag) and --data attaches optional structured JSON. For a step that came from another computer, the same command sends the report back to that computer (only the session that got the step; at most one next step). ${TEXT_NOTE} ${STATE_NOTE}`,
   input: z.strictObject({
     instance,
-    step: stepNameSchema,
+    task: z.string().min(1),
     text: workflowTextSchema,
     next: z
       .string()
       .min(1)
       .optional()
-      .describe(
-        "next step name, comma-separated step names for parallel fan-out, or end",
-      ),
-    next_steps: z
-      .array(stepNameSchema)
-      .min(1)
-      .optional()
-      .describe("multiple next step names to run in parallel"),
-    insert_steps: z
-      .array(newStepSchema)
-      .min(1)
-      .optional()
-      .describe(
-        "dynamically insert one or more follow-up workflow steps right after this step and hand off to them",
-      ),
-    then_step: stepNextSchema
-      .optional()
-      .describe(
-        "step to run after --insert-steps finish (default: current step's next)",
-      ),
-    join: stepJoinModeSchema
-      .optional()
-      .describe(
-        "join rule on --then-step when inserting parallel steps (all | any, default all)",
-      ),
+      .describe("next step, comma-separated steps to run in parallel, or end"),
     session: sessionChoiceSchema.optional(),
     refs: workflowRefsSchema
       .optional()
-      .describe("output file paths produced by this step"),
+      .describe("output file paths produced by this task"),
     data: workflowDataSchema
       .optional()
       .describe("optional structured JSON output"),
   }),
-  positional: ["instance", "step", "text"],
+  positional: ["instance", "task", "text"],
   effect: "write",
   routes: [workflowReport],
   workspaces: WORKSPACE_KINDS,
   run: async (input, ctx) => {
-    let next: z.output<typeof stepNextSchema> | undefined;
-    let nextSteps = input.next_steps;
-    if (input.next !== undefined) {
-      if (input.next.includes(",")) {
-        const parts = input.next
-          .split(",")
-          .map((s) => s.trim())
-          .filter((s) => s.length > 0);
-        const parsed = z.array(stepNameSchema).min(1).safeParse(parts);
-        if (!parsed.success) {
-          return {
-            ok: false,
-            error: {
-              code: "invalid_input" as const,
-              message: `invalid parallel next steps: ${input.next}`,
-            },
-          };
-        }
-        nextSteps = parsed.data;
-      } else {
-        const parsed = stepNextSchema.safeParse(input.next);
-        if (!parsed.success) {
-          return {
-            ok: false,
-            error: {
-              code: "invalid_input" as const,
-              message: parsed.error.issues[0]?.message ?? "invalid next step",
-            },
-          };
-        }
-        next = parsed.data;
-      }
+    const next = listOf(input.next);
+    if (next !== undefined) {
+      const parsed = z.array(stepNextSchema).min(1).safeParse(next);
+      if (!parsed.success) return invalid(`invalid --next: ${input.next}`);
     }
-    const { next: _rawNext, next_steps: _rawNextSteps, ...rest } = input;
+    const { next: _raw, ...rest } = input;
     const reported = await ctx.core.read(workflowReport, {
       ...rest,
       ...(next !== undefined ? { next } : {}),
-      ...(nextSteps !== undefined ? { next_steps: nextSteps } : {}),
     });
     if (!reported.ok) return reported;
-    const { line, handed, handed_all } = reported.value;
-    const allHanded =
-      handed_all !== undefined && handed_all.length > 0
-        ? handed_all
-        : handed !== null
-          ? [handed]
-          : [];
-    return ok({
-      summary: handedSummary("reported", reported.value),
-      content: {
-        line,
-        handed,
-        ...(handed_all !== undefined ? { handed_all } : {}),
-      },
-      text:
-        line === null
-          ? "sent to the computer that started the workflow"
-          : `line: ${line}\nhanded: ${
-              allHanded.length === 0
-                ? "none"
-                : allHanded.map(handedText).join("; ")
-            }`,
+    const verb =
+      reported.value.task === null
+        ? "reported"
+        : next === undefined
+          ? `noted on ${reported.value.task}`
+          : `finished ${reported.value.task}`;
+    const shown = tasksSummary(verb, reported.value);
+    return ok({ ...shown, content: reported.value });
+  },
+});
+
+const add = defineCommand({
+  name: "workflow.add",
+  summary: "Add a task to a workflow run",
+  description: `Add one task: run <step> again or for the first time. --by names who does it: a participant key or an agent name (default: whoever filled that role earlier in this branch, else the step's participant). --after lists task keys it waits for (comma-separated; empty means start now), --wait any starts on the first that completes and cancels the rest. --text is what it receives, before the results of --after. The step's saved prompt is reused. For a step that does not exist yet, give --prompt and a participant key in --by (and --with for a step done by a person) to define it. Add several tasks and then one --after all of them to join them. --session same reuses the session of the same agent in this branch. Helper sub-agents inside your own task stay lophn team spawn. ${TEXT_NOTE} ${STATE_NOTE}`,
+  input: z.strictObject({
+    instance,
+    step: stepNameSchema,
+    by: addTaskSchema.shape.by.describe(
+      "participant key or agent name that does the task",
+    ),
+    after: z
+      .string()
+      .min(1)
+      .optional()
+      .describe("comma-separated task keys to wait for"),
+    wait: stepJoinModeSchema
+      .optional()
+      .describe("all (default) or any: start on the first that completes"),
+    text: workflowTextSchema.optional(),
+    session: sessionChoiceSchema.optional(),
+    prompt: addTaskSchema.shape.prompt.describe(
+      "prompt for a step that does not exist yet",
+    ),
+    with: participantKeySchema
+      .optional()
+      .describe("for a new step done by a person: the agent they work with"),
+    in: addTaskSchema.shape.in,
+    out: addTaskSchema.shape.out,
+    next: z
+      .string()
+      .min(1)
+      .optional()
+      .describe("for a new step: comma-separated next candidates"),
+    open: sessionOpenModeSchema.optional(),
+  }),
+  positional: ["instance", "step"],
+  effect: "write",
+  routes: [workflowEdit],
+  workspaces: WORKSPACE_KINDS,
+  run: async (input, ctx) => {
+    const after = listOf(input.after);
+    if (after !== undefined) {
+      const parsed = z.array(taskKeySchema).safeParse(after);
+      if (!parsed.success) return invalid(`invalid --after: ${input.after}`);
+    }
+    const next = listOf(input.next);
+    if (next !== undefined) {
+      const parsed = z.array(stepNextSchema).safeParse(next);
+      if (!parsed.success) return invalid(`invalid --next: ${input.next}`);
+    }
+    const { after: _a, next: _n, ...rest } = input;
+    const done = await ctx.core.read(workflowEdit, {
+      ...rest,
+      op: "add_task",
+      ...(after !== undefined ? { after } : {}),
+      ...(next !== undefined ? { next } : {}),
     });
+    if (!done.ok) return done;
+    const shown = tasksSummary("added", done.value);
+    return ok({ ...shown, content: done.value });
+  },
+});
+
+const cancel = defineCommand({
+  name: "workflow.cancel",
+  summary: "Cancel an open task of a workflow run",
+  description: `Cancel one waiting, running or blocked task: its turn stops and tasks that waited only for it start. Cancelling the last open task ends the run. ${STATE_NOTE}`,
+  input: z.strictObject({ instance, task: taskKeySchema }),
+  positional: ["instance", "task"],
+  effect: "write",
+  routes: [workflowEdit],
+  workspaces: WORKSPACE_KINDS,
+  run: async (input, ctx) => {
+    const done = await ctx.core.read(workflowEdit, {
+      instance: input.instance,
+      op: "cancel_task",
+      task: input.task,
+    });
+    if (!done.ok) return done;
+    const shown = tasksSummary(`cancelled ${input.task}`, done.value);
+    return ok({ ...shown, content: done.value });
   },
 });
 
 // EditWorkflow 입력은 op로 가르는 합이라 flag로 못 만든다. 칸이 평평한 입력을 받아 합의 variant로 옮긴다.
 // 칸 모양은 합의 variant에서 가져와 복사본을 만들지 않는다. 칸이 op에 안 맞는 경우는 route의 검사가 돌려준다.
-const [addStep, insertStepsOp, updateStep] = workflowEditInputSchema.options;
+const updateStep = workflowEditInputSchema.options[2];
 const edit = defineCommand({
   name: "workflow.edit",
-  summary: "Edit a workflow instance",
-  description: `Edit an instance. add_step: --new-step object, optional --after. insert_steps: --steps array (1 or parallel 2+), optional --after/--then-step/--join/--hand-now/--text/--session. update_step: --name and --patch. remove_step: --name. set_participant: --key and --participant. remove_participant: --key. end: no extra fields. hand_now: --step name (or --hand-steps array for parallel), optional --text/--session. ${TEXT_NOTE} ${STATE_NOTE}`,
+  summary: "Change a run's step definitions or participants",
+  description: `Change what future tasks use; tasks that already ran keep who did them. update_step: --name and --patch. remove_step: --name (not while it has open tasks). set_participant: --key and --participant (the default for new tasks of that role; a branch that already has an agent in that role keeps it). remove_participant: --key. To run work use lophn workflow add, to stop a task lophn workflow cancel. ${STATE_NOTE}`,
   input: z.strictObject({
     instance,
     op: z.enum([
-      "add_step",
-      "insert_steps",
       "update_step",
       "remove_step",
       "set_participant",
       "remove_participant",
-      "end",
-      "hand_now",
     ]),
-    new_step: addStep.shape.step.optional(),
-    steps: insertStepsOp.shape.steps.optional(),
-    after: addStep.shape.after,
-    then_step: insertStepsOp.shape.then_step,
-    join: insertStepsOp.shape.join,
-    hand_now: insertStepsOp.shape.hand_now,
     name: stepNameSchema.optional(),
     patch: updateStep.shape.patch.optional(),
     key: participantKeySchema.optional(),
     participant: participantSchema.optional(),
-    step: stepNameSchema.optional(),
-    hand_steps: z.array(stepNameSchema).min(1).optional(),
-    text: workflowTextSchema.optional(),
-    session: sessionChoiceSchema.optional(),
   }),
   positional: ["instance"],
   effect: "write",
   routes: [workflowEdit],
   workspaces: WORKSPACE_KINDS,
   run: async (input, ctx) => {
-    const { new_step, hand_steps, ...rest } = input;
-    const payload =
-      rest.op === "hand_now" && hand_steps !== undefined
-        ? { ...rest, steps: hand_steps }
-        : {
-            ...rest,
-            ...(new_step === undefined ? {} : { step: new_step }),
-          };
     const done = await ctx.core.read(
       workflowEdit,
-      payload as z.input<typeof workflowEdit.input>,
+      input as z.input<typeof workflowEdit.input>,
     );
     if (!done.ok) return done;
     return ok({
-      summary: handedSummary("edited", done.value),
+      summary: `edited (line ${done.value.line}); run ${done.value.instance_state}`,
       content: done.value,
     });
   },
@@ -407,16 +429,18 @@ const start = defineCommand({
 
 const retry = defineCommand({
   name: "workflow.retry",
-  summary: "Retry a blocked workflow step",
+  summary: "Retry a blocked workflow task",
   description:
-    "Retries a blocked step of a running workflow instance. Continues in the recorded session when one exists, or re-attempts handing off when the step was not handed. Omit step to retry the current blocked step.",
+    "Retries a blocked task of a running workflow instance. Continues in the recorded session when one exists, or re-attempts handing off when the task was not handed. Give a task key or step name; omit it to retry the latest blocked task.",
   input: z.strictObject({
     instance,
-    step: stepNameSchema
+    task: z
+      .string()
+      .min(1)
       .optional()
-      .describe("step to retry (default: the current blocked step)"),
+      .describe("task key or step to retry (default: the latest blocked task)"),
   }),
-  positional: ["instance", "step"],
+  positional: ["instance", "task"],
   effect: "write",
   routes: [workflowRetry],
   workspaces: [],
@@ -691,6 +715,8 @@ export const WORKFLOW_COMMANDS = [
   list,
   get,
   report,
+  add,
+  cancel,
   edit,
   run,
   overrideCode,

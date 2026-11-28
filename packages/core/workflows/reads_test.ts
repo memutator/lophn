@@ -26,11 +26,9 @@ import {
   LEDGER_SCHEMA_STEPS,
 } from "../storage/ledger/mod.ts";
 import { createSql } from "../storage/ledger/sqlite.ts";
-import { WORKFLOW_INPUTS_SCHEMA_STEP } from "./inputs-schema.ts";
-import { workflowLinesSchemaSteps } from "./lines-schema.ts";
 import { createWorkflowReads } from "./reads.ts";
-import { workflowsNoHarnessKindSteps, workflowsSchemaSteps } from "./schema.ts";
 import { appendLine, insertInstance, updateInstance } from "./store.ts";
+import { applyWorkflowSchema } from "./test-ledger.ts";
 
 const PRJ = "prj_01hzzzzzzzzzzzzzzzzzzzzzza" as Id<"prj">;
 const OTHER_PRJ = "prj_01hzzzzzzzzzzzzzzzzzzzzzzb" as Id<"prj">;
@@ -51,10 +49,6 @@ function openDb(dbPath = ":memory:"): { db: DatabaseSync; sql: Sql } {
     ...LEDGER_SCHEMA_STEPS.filter(
       (step) => step.id === "erase-windows" || step.id === "blob-refs",
     ),
-    ...workflowsSchemaSteps,
-    ...workflowsNoHarnessKindSteps,
-    ...workflowLinesSchemaSteps,
-    WORKFLOW_INPUTS_SCHEMA_STEP,
     ...conversationTestSteps,
     ...turnSchemaSteps,
     ...toolsSchemaSteps,
@@ -66,6 +60,7 @@ function openDb(dbPath = ":memory:"): { db: DatabaseSync; sql: Sql } {
     ...mailSchemaSteps,
   ];
   for (const step of steps) db.exec(step.sql);
+  applyWorkflowSchema(db);
   return { db, sql: createSql(db, () => true) };
 }
 
@@ -128,200 +123,6 @@ function seedSession(
   );
 }
 
-test("derived_status reflects working, needs_you, blocked, retry/report clearing, and appears in list", () => {
-  const { db, sql } = openDb();
-  try {
-    const reads = createWorkflowReads();
-    const readStatus = (id: Id<"wfi">) => {
-      const res = reads.read.handle(snapshotOf(sql), CTX, { instance: id });
-      assert.ok(res.ok);
-      return res.value.derived_status;
-    };
-    const listStatuses = () => {
-      const res = reads.list.handle(snapshotOf(sql), CTX, { project: PRJ });
-      assert.ok(res.ok);
-      return new Map(
-        res.value.instances.map((item) => [item.id, item.derived_status]),
-      );
-    };
-
-    insertInstance(sql, {
-      id: WFI,
-      project: PRJ,
-      workflow: "eval-loop",
-      input: "run eval",
-      participants: { runner: { agent: "lophn" } },
-      steps: [],
-      current: { step: "run", human_turn: false },
-      started_by: { kind: "user" },
-      created_at: AT,
-    });
-    appendLine(sql, WFI, AT, {
-      kind: "handed",
-      by: { kind: "lophn" },
-      step: "run",
-      participant: "runner",
-      receiver: SES_MAIN,
-      human_turn: false,
-      cause: "start",
-      session: "new",
-    });
-    assert.equal(readStatus(WFI), "working");
-    assert.equal(listStatuses().get(WFI), "working");
-
-    // step_stalled -> blocked, retried -> clears back to working, second step_stalled -> blocked, report -> clears
-    appendLine(sql, WFI, AT, {
-      kind: "step_stalled",
-      by: { kind: "lophn" },
-      step: "run",
-      session: SES_MAIN,
-    });
-    assert.equal(readStatus(WFI), "blocked");
-    assert.equal(listStatuses().get(WFI), "blocked");
-
-    appendLine(sql, WFI, AT, {
-      kind: "retried",
-      by: { kind: "user" },
-      step: "run",
-      session: SES_MAIN,
-    });
-    assert.equal(readStatus(WFI), "working");
-
-    appendLine(sql, WFI, AT, {
-      kind: "step_stalled",
-      by: { kind: "lophn" },
-      step: "run",
-      session: SES_MAIN,
-    });
-    assert.equal(readStatus(WFI), "blocked");
-
-    appendLine(sql, WFI, AT, {
-      kind: "report",
-      by: { kind: "agent", session: SES_MAIN },
-      step: "run",
-      text: "finished",
-      next: null,
-      session: "new",
-    });
-    assert.equal(readStatus(WFI), "working");
-
-    // Connected session waiting on approval -> needs_you in both read & list
-    seedSession(sql, {
-      id: SES_MAIN,
-      agent: "lophn",
-      project: PRJ,
-      origin: {
-        project: PRJ,
-        workflow: "eval-loop",
-        instance: WFI,
-        step: "run",
-      },
-      seq: 1,
-    });
-    sql.run(
-      `INSERT INTO turns (id, session, input_message, state, basis, started_at, limits, mode, state_seq)
-       VALUES ('trn_1', ?, 'msg_in', 'running', ?, ?, '{"model_attempts":null,"stall_ms":300000}', 'attended', 1)`,
-      [SES_MAIN, HASH_ZERO, AT],
-    );
-    sql.run(
-      `INSERT INTO tool_calls
-        (id, turn, model_call, response_key, response_order, tool, definition_revision, effect, confirm, input, attempt, state, state_seq)
-       VALUES ('tcl_1', 'trn_1', 'mcl_1', 'k1', 0, 'shell.run', 'rev_1', 'write', 1, ?, 0, 'requested', 1)`,
-      [HASH_ZERO],
-    );
-    assert.equal(readStatus(WFI), "needs_you");
-    assert.equal(listStatuses().get(WFI), "needs_you");
-
-    // Question wait -> needs_you as well
-    sql.run(
-      `UPDATE tool_calls SET state = 'started', tool = 'ask', confirm = 0, started_at = ? WHERE id = 'tcl_1'`,
-      [AT],
-    );
-    assert.equal(readStatus(WFI), "needs_you");
-
-    // Finish turn -> clears waiting_for, back to working
-    sql.run(
-      `UPDATE turns SET state = 'finished', finished_at = ?, outcome_kind = 'completed', outcome_reason = 'answer_completed', result = ?, state_seq = 2 WHERE id = 'trn_1'`,
-      [AT, HASH_ZERO],
-    );
-    assert.equal(readStatus(WFI), "working");
-
-    // Remote step held -> needs_you
-    appendLine(sql, WFI, AT, {
-      kind: "handed",
-      by: { kind: "lophn" },
-      step: "remote_step",
-      participant: "runner",
-      receiver: null,
-      human_turn: false,
-      cause: "report",
-      session: "new",
-      remote: { machine: MCH_REMOTE, computer: "mac-studio", call: CAL_REMOTE },
-    });
-    const remoteTo = JSON.stringify({
-      kind: "remote",
-      machine: MCH_REMOTE,
-      computer: "mac-studio",
-      address: { session: SES_MAIN },
-    });
-    sql.run(
-      `INSERT INTO agent_calls
-        (call, "to", reply, state, delivery, created_at, state_at)
-       VALUES (?, ?, 'none', 'accepted', 'held', ?, ?)`,
-      [CAL_REMOTE, remoteTo, AT, AT],
-    );
-    assert.equal(readStatus(WFI), "needs_you");
-    assert.equal(listStatuses().get(WFI), "needs_you");
-
-    // Escalated -> needs_you; not_handed overrides stale human_turn -> blocked; stopped/ended -> stored state
-    sql.run(
-      `UPDATE agent_calls SET state = 'done', delivery = NULL WHERE call = ?`,
-      [CAL_REMOTE],
-    );
-    appendLine(sql, WFI, AT, {
-      kind: "escalated",
-      by: { kind: "lophn" },
-      step: "run",
-      text: "need decision",
-    });
-    assert.equal(readStatus(WFI), "needs_you");
-
-    updateInstance(sql, WFI, {
-      state: "running",
-      current: { step: "spec", human_turn: true },
-      steps: [],
-      finished_at: null,
-    });
-    appendLine(sql, WFI, AT, {
-      kind: "not_handed",
-      by: { kind: "lophn" },
-      step: "next_step",
-      reason: "unresolved",
-      message: "agent missing",
-    });
-    assert.equal(readStatus(WFI), "blocked");
-
-    updateInstance(sql, WFI, {
-      state: "ended",
-      current: null,
-      steps: [],
-      finished_at: AT,
-    });
-    assert.equal(readStatus(WFI), "ended");
-    assert.equal(listStatuses().get(WFI), "ended");
-
-    updateInstance(sql, WFI, {
-      state: "stopped",
-      current: null,
-      steps: [],
-      finished_at: AT,
-    });
-    assert.equal(readStatus(WFI), "stopped");
-  } finally {
-    db.close();
-  }
-});
-
 test("sessions tree builds parent/child links, redacts and truncates 160-char previews, and exposes last_error", () => {
   const root = mkdtempSync(join(tmpdir(), "lophn-wf-reads-"));
   const { db, sql } = openDb(join(root, "lophn.db"));
@@ -333,7 +134,6 @@ test("sessions tree builds parent/child links, redacts and truncates 160-char pr
       input: "go",
       participants: {},
       steps: [],
-      current: { step: "run", human_turn: false },
       started_by: { kind: "user" },
       created_at: AT,
     });
@@ -475,7 +275,6 @@ test("refs extracts deduplicated explicit report refs in order independent of li
       input: "go",
       participants: {},
       steps: [],
-      current: { step: "report", human_turn: false },
       started_by: { kind: "user" },
       created_at: AT,
     });
@@ -483,8 +282,9 @@ test("refs extracts deduplicated explicit report refs in order independent of li
       kind: "report",
       by: { kind: "agent", session: SES_MAIN },
       step: "spec",
+      task: "spec",
       text: "wrote spec",
-      next: "run",
+      next: ["run"],
       session: "new",
       refs: ["specs/exp-01.md", "notes/context.txt"],
     });
@@ -492,16 +292,18 @@ test("refs extracts deduplicated explicit report refs in order independent of li
       kind: "report",
       by: { kind: "agent", session: SES_MAIN },
       step: "run",
+      task: "run",
       text: "no refs on this report",
-      next: "report",
+      next: ["report"],
       session: "new",
     });
     appendLine(sql, WFI, AT, {
       kind: "report",
       by: { kind: "agent", session: SES_MAIN },
       step: "report",
+      task: "report",
       text: "final report",
-      next: null,
+      next: [],
       session: "new",
       refs: ["notes/context.txt", "reports/final.md"],
     });
@@ -541,7 +343,6 @@ test("inputs_json round-trips through ReadWorkflowInstance and ListWorkflowInsta
       inputs,
       participants: {},
       steps: [],
-      current: { step: "check", human_turn: false },
       started_by: { kind: "user" },
       created_at: AT,
     });
@@ -552,7 +353,6 @@ test("inputs_json round-trips through ReadWorkflowInstance and ListWorkflowInsta
       input: "no inputs",
       participants: {},
       steps: [],
-      current: null,
       started_by: { kind: "user" },
       created_at: AT,
     });

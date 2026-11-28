@@ -1,11 +1,11 @@
 import { err, ok, type Result } from "../../base/mod.ts";
 import {
-  type WorkflowCheckpoint,
   type WorkflowInstance,
   type WorkflowLine,
-  workflowCheckpointSchema,
+  type WorkflowTask,
   workflowInstanceSchema,
   workflowLineSchema,
+  workflowTaskSchema,
 } from "../../protocol/workflows/mod.ts";
 
 // createSql은 INTEGER를 bigint로 준다. 1n === 1은 늘 거짓이라 Number()·String()으로 읽는다.
@@ -47,14 +47,6 @@ export function instanceFromRow(
     typeof row.flow_agent === "string" && row.flow_agent.length > 0
       ? row.flow_agent
       : undefined;
-  let activeSteps: unknown;
-  if (row.active_steps_json !== undefined && row.active_steps_json !== null) {
-    try {
-      activeSteps = JSON.parse(String(row.active_steps_json));
-    } catch {
-      return err({ code: "internal", message: "invalid stored workflow" });
-    }
-  }
   const editorSession =
     typeof row.editor_session === "string" && row.editor_session.length > 0
       ? row.editor_session
@@ -69,11 +61,6 @@ export function instanceFromRow(
     state: row.state,
     participants: JSON.parse(String(row.participants)),
     steps: JSON.parse(String(row.steps)),
-    current:
-      row.current_step === null
-        ? null
-        : { step: row.current_step, human_turn: Number(row.human_turn) === 1 },
-    ...(activeSteps !== undefined ? { active_steps: activeSteps } : {}),
     ...(editorSession !== undefined ? { editor_session: editorSession } : {}),
     started_by: JSON.parse(String(row.started_by)),
     ...(codeSnapshot !== undefined ? { code_snapshot: codeSnapshot } : {}),
@@ -93,54 +80,48 @@ export function instanceFromRow(
     : err({ code: "internal", message: "invalid stored workflow" });
 }
 
-export function checkpointFromRow(
+function parseJsonColumn(value: unknown): { ok: boolean; value: unknown } {
+  if (value === undefined || value === null) return { ok: true, value: null };
+  try {
+    return { ok: true, value: JSON.parse(String(value)) };
+  } catch {
+    return { ok: false, value: null };
+  }
+}
+
+export function taskFromRow(
   row: Record<string, unknown>,
-): Result<WorkflowCheckpoint> {
-  let output: unknown = null;
-  if (row.output_json !== undefined && row.output_json !== null) {
-    try {
-      output = JSON.parse(String(row.output_json));
-    } catch {
-      return err({
-        code: "internal",
-        message: "invalid stored workflow checkpoint",
-      });
-    }
-  }
-  let error: unknown = null;
-  if (row.error_json !== undefined && row.error_json !== null) {
-    try {
-      error = JSON.parse(String(row.error_json));
-    } catch {
-      return err({
-        code: "internal",
-        message: "invalid stored workflow checkpoint",
-      });
-    }
-  }
-  const parsed = workflowCheckpointSchema.safeParse({
+): Result<WorkflowTask> {
+  const assignee = parseJsonColumn(row.assignee);
+  const after = parseJsonColumn(row.after_json);
+  const output = parseJsonColumn(row.output_json);
+  const error = parseJsonColumn(row.error_json);
+  const bad = err({
+    code: "internal",
+    message: "invalid stored workflow task",
+  } as const);
+  if (!assignee.ok || !after.ok || !output.ok || !error.ok) return bad;
+  const text = (v: unknown) =>
+    v === undefined || v === null ? null : String(v);
+  const parsed = workflowTaskSchema.safeParse({
     instance: row.instance,
     key: row.key,
+    seq: Number(row.seq),
     kind: row.kind,
+    step: text(row.step),
+    assignee: assignee.value,
+    after: after.value ?? [],
+    wait: row.wait,
     state: row.state,
-    handle_ref:
-      row.handle_ref === undefined || row.handle_ref === null
-        ? null
-        : String(row.handle_ref),
-    output,
-    error,
-    started_at: row.started_at,
-    finished_at:
-      row.finished_at === undefined || row.finished_at === null
-        ? null
-        : String(row.finished_at),
+    handle_ref: text(row.handle_ref),
+    input: text(row.input),
+    output: output.value,
+    error: error.value,
+    added_at: row.added_at,
+    started_at: text(row.started_at),
+    finished_at: text(row.finished_at),
   });
-  return parsed.success
-    ? ok(parsed.data)
-    : err({
-        code: "internal",
-        message: "invalid stored workflow checkpoint",
-      });
+  return parsed.success ? ok(parsed.data) : bad;
 }
 
 // kind에 없는 칸은 schema가 버린다(step은 ended·stopped에 없고 text는 report·started만 쓴다).

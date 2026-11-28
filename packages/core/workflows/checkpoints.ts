@@ -6,11 +6,11 @@ import type {
   WorkflowCheckpointKind,
   WorkflowCheckpointState,
   WorkflowOutcomeError,
+  WorkflowTask,
 } from "../../protocol/workflows/mod.ts";
 import type { WorkflowOutcome } from "./agent-primitive.ts";
 import { redactJsonValues } from "./plan.ts";
-import { checkpointFromRow } from "./rows.ts";
-import { hasTable } from "./store.ts";
+import { insertTask, loadTask, loadTasks, updateTask } from "./store.ts";
 
 type Query = Pick<Sql, "get" | "all">;
 type Write = Pick<Sql, "get" | "run">;
@@ -26,96 +26,48 @@ export type UpsertCheckpointRowInput = {
   at: string;
 };
 
-// workflow_checkpoints의 (instance, key) 행을 2단계로 쓴다(started -> completed | failed | interrupted).
-// started_at은 최초 기록 시각을 보존하고, handle_ref는 생략하면 기존 값을 유지한다.
+// flow의 durable checkpoint를 그 task 행에 2단계로 쓴다(started -> completed | failed | interrupted).
+// 처음 쓰면 task를 더한다(step·assignee·after 없음). started_at은 처음 시각을 지키고, handle_ref는 생략하면 그대로다.
 export function upsertCheckpointRow(
   sql: Write,
   input: UpsertCheckpointRowInput,
 ): Result<WorkflowCheckpoint> {
-  const existing = sql.get(
-    "SELECT * FROM workflow_checkpoints WHERE instance = ? AND key = ?",
-    [input.instance, input.key],
-  );
-  if (existing === undefined) {
-    const handleRef = input.handle_ref ?? null;
-    const outputJson =
-      input.state === "completed" &&
-      input.output !== undefined &&
-      input.output !== null
-        ? JSON.stringify(input.output)
-        : null;
-    const errorJson =
-      (input.state === "failed" || input.state === "interrupted") &&
-      input.error !== undefined &&
-      input.error !== null
-        ? JSON.stringify(input.error)
-        : null;
-    const finishedAt = input.state === "started" ? null : input.at;
-    sql.run(
-      `INSERT INTO workflow_checkpoints
-         (instance, key, kind, state, handle_ref, output_json, error_json, started_at, finished_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        input.instance,
-        input.key,
-        input.kind,
-        input.state,
-        handleRef,
-        outputJson,
-        errorJson,
-        input.at,
-        finishedAt,
-      ],
-    );
-  } else {
-    const handleRef =
-      input.handle_ref !== undefined
-        ? input.handle_ref
-        : existing["handle_ref"] === undefined ||
-            existing["handle_ref"] === null
-          ? null
-          : String(existing["handle_ref"]);
-    const existingOutput =
-      existing["output_json"] === undefined || existing["output_json"] === null
-        ? null
-        : String(existing["output_json"]);
-    const existingError =
-      existing["error_json"] === undefined || existing["error_json"] === null
-        ? null
-        : String(existing["error_json"]);
-    const outputJson =
-      input.state === "completed"
-        ? input.output !== undefined
-          ? input.output === null
-            ? null
-            : JSON.stringify(input.output)
-          : existingOutput
-        : null;
-    const errorJson =
-      input.state === "failed" || input.state === "interrupted"
-        ? input.error !== undefined
-          ? input.error === null
-            ? null
-            : JSON.stringify(input.error)
-          : existingError
-        : null;
-    const finishedAt = input.state === "started" ? null : input.at;
-    sql.run(
-      `UPDATE workflow_checkpoints
-       SET kind = ?, state = ?, handle_ref = ?, output_json = ?, error_json = ?, finished_at = ?
-       WHERE instance = ? AND key = ?`,
-      [
-        input.kind,
-        input.state,
-        handleRef,
-        outputJson,
-        errorJson,
-        finishedAt,
-        input.instance,
-        input.key,
-      ],
-    );
+  const existing = loadTask(sql, input.instance, input.key);
+  if (!existing.ok) return existing;
+  if (existing.value === null) {
+    insertTask(sql, {
+      instance: input.instance,
+      key: input.key,
+      kind: input.kind,
+      step: null,
+      assignee: null,
+      after: [],
+      wait: "all",
+      state: "started",
+      handle_ref: input.handle_ref ?? null,
+      at: input.at,
+    });
   }
+  updateTask(sql, input.instance, input.key, {
+    state: input.state,
+    ...(input.handle_ref !== undefined ? { handle_ref: input.handle_ref } : {}),
+    ...(input.state === "completed"
+      ? input.output !== undefined
+        ? { output: input.output }
+        : {}
+      : { output: null }),
+    ...(input.state === "failed" || input.state === "interrupted"
+      ? input.error !== undefined
+        ? { error: input.error }
+        : {}
+      : { error: null }),
+    at: input.at,
+  });
+  sql.run("UPDATE workflow_tasks SET kind = ? WHERE instance = ? AND key = ?", [
+    input.kind,
+    input.instance,
+    input.key,
+  ]);
   const loaded = loadCheckpoint(sql, input.instance, input.key);
   if (!loaded.ok) return loaded;
   if (loaded.value === null) {
@@ -124,35 +76,50 @@ export function upsertCheckpointRow(
   return ok(loaded.value);
 }
 
+// task를 flow 통로의 checkpoint 모양으로 본다. pending은 flow에 없고, cancelled는 실패 값(cancelled)이다.
+export function checkpointOfTask(
+  task: WorkflowTask,
+): WorkflowCheckpoint | null {
+  const { state } = task;
+  if (state === "pending") return null;
+  const cancelled = state === "cancelled";
+  return {
+    instance: task.instance,
+    key: task.key,
+    kind: task.kind,
+    state: state === "cancelled" ? "failed" : state,
+    handle_ref: task.handle_ref,
+    output: task.output,
+    error:
+      task.error ??
+      (cancelled ? { reason: "cancelled", message: "task cancelled" } : null),
+    started_at: task.started_at ?? task.added_at,
+    finished_at: task.finished_at,
+  };
+}
+
 export function loadCheckpoint(
   sql: Pick<Sql, "get">,
   instance: string,
   key: string,
 ): Result<WorkflowCheckpoint | null> {
-  if (!hasTable(sql, "workflow_checkpoints")) return ok(null);
-  const row = sql.get(
-    "SELECT * FROM workflow_checkpoints WHERE instance = ? AND key = ?",
-    [instance, key],
-  );
-  return row === undefined ? ok(null) : checkpointFromRow(row);
+  const task = loadTask(sql, instance, key);
+  if (!task.ok) return task;
+  return ok(task.value === null ? null : checkpointOfTask(task.value));
 }
 
 export function loadCheckpoints(
   sql: Query,
   instance: string,
 ): Result<WorkflowCheckpoint[]> {
-  if (!hasTable(sql, "workflow_checkpoints")) return ok([]);
-  const rows = sql.all(
-    "SELECT * FROM workflow_checkpoints WHERE instance = ? ORDER BY rowid ASC",
-    [instance],
+  const tasks = loadTasks(sql, instance);
+  if (!tasks.ok) return tasks;
+  return ok(
+    tasks.value.flatMap((task) => {
+      const cp = checkpointOfTask(task);
+      return cp === null ? [] : [cp];
+    }),
   );
-  const out: WorkflowCheckpoint[] = [];
-  for (const row of rows) {
-    const parsed = checkpointFromRow(row);
-    if (!parsed.ok) return parsed;
-    out.push(parsed.value);
-  }
-  return ok(out);
 }
 
 // checkpoint의 output과 error를 저장 전에 재귀 redaction한다. 한 문자열이라도 redaction이 끝나지 않으면 fail-closed다.

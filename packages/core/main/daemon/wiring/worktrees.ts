@@ -3,6 +3,7 @@
 // - 좁은 상태 감시자(watcher), setup/teardown 훅(Project Command PTY 재사용),
 // - 기동 시 `creating|removing` 크래시 복구(`recoverOnStartup`)를 조립한다.
 // 표를 만드는 schema step이 lock 끝에 붙어야 하므로 WIRINGS 맨 뒤에 둔다.
+import { WORKFLOW_TASKS_SCHEMA_STEP } from "../../../workflows/mod.ts";
 import { SHARE_REQUESTS_DROP_STEP } from "./share-requests-retired.ts";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -150,6 +151,7 @@ export const worktreesWiring: WiringFactory = () => {
     schemaStepsAfterTeams: [
       ...WORKTREES_SCHEMA_STEPS,
       SHARE_REQUESTS_DROP_STEP,
+      WORKFLOW_TASKS_SCHEMA_STEP,
     ],
     operations: () => [
       {

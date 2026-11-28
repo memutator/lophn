@@ -14,6 +14,7 @@ import type {
   WorkflowCheckpoint,
   WorkflowExportFile,
   WorkflowInstance,
+  WorkflowTask,
   workflowCheckpointUpsert,
   workflowInstanceApply,
   workflowInstanceCreate,
@@ -136,6 +137,8 @@ export type WorkflowStore = {
     input: Input<typeof workflowCheckpointUpsert>,
   ): Promise<Result<Output<typeof workflowCheckpointUpsert>>>;
   checkpoints?(instance: Id<"wfi">): Promise<Result<WorkflowCheckpoint[]>>;
+  // 그 session이 맡은 task들(어느 instance든). turn이 끝날 때 볼 instance만 고른다.
+  sessionTasks?(session: Id<"ses">): Promise<Result<WorkflowTask[]>>;
   children?(parent: Id<"wfi">): Promise<Result<WorkflowInstance[]>>;
 };
 

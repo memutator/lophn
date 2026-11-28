@@ -4,16 +4,13 @@ import { test } from "node:test";
 import { err, ok } from "../../base/mod.ts";
 import { DEFAULT_CALL_POLICY } from "../../protocol/lophn-agent/call-policy.ts";
 import type { Tx } from "../../protocol/server/mod.ts";
-import type { HandoffPlan } from "../../protocol/workflows/mod.ts";
+import type { HandoffPlan, NewTaskRow } from "../../protocol/workflows/mod.ts";
 import { createRouter } from "../router/mod.ts";
 import type { RoutedInput } from "../router/ports.ts";
 import { createSql } from "../storage/ledger/sqlite.ts";
 import { createWorkflowCommands } from "./commands.ts";
-import { workflowLinesSchemaSteps } from "./lines-schema.ts";
-import { WORKFLOW_PARTICIPANT_MODES_SCHEMA_STEP } from "./participant-modes-schema.ts";
-import { workflowsSchemaSteps } from "./schema.ts";
 import { loadInstance, loadLines } from "./store.ts";
-import { WORKFLOW_TITLE_SCHEMA_STEP } from "./title-schema.ts";
+import { applyWorkflowSchema } from "./test-ledger.ts";
 import {
   parentPermissionCeiling,
   runSubWorkflowCall,
@@ -25,9 +22,11 @@ const SES = "ses_01hzzzzzzzzzzzzzzzzzzzzzza";
 const lophnAddress = { agent: "lophn", workspace: { project: PRJ } } as const;
 const lophnAtWorkspace = { agent: "lophn", workspace: null } as const;
 
-const plan = (step: string): HandoffPlan => ({
+const plan = (step: string, role = "planner"): HandoffPlan => ({
+  task: step,
   step,
-  participant: "planner",
+  participant: role,
+  assignee: { role, participant: { agent: "lophn" }, human: false },
   human_turn: false,
   cause: "report",
   session: "new",
@@ -35,11 +34,22 @@ const plan = (step: string): HandoffPlan => ({
   unresolved: null,
 });
 
+// 같은 command에서 새로 만들어 바로 넘기는 task.
+const row = (step: string, after: string[]): NewTaskRow => ({
+  key: step,
+  step,
+  kind: "agent",
+  assignee: { role: "planner", participant: { agent: "lophn" }, human: false },
+  after,
+  wait: "all",
+  input: null,
+});
+
 // 사람이 멈춘 instance에 늦게 온 report가 일을 다시 시작시키면 멈춘 뜻이 없어진다.
-test("a stopped instance is not handed: report with next records the line only and hand_now is a conflict", () => {
+test("a stopped instance is not handed: report with next records the line only and adding a task is a conflict", () => {
   const db = new DatabaseSync(":memory:");
   try {
-    db.exec(workflowsSchemaSteps[0]!.sql);
+    applyWorkflowSchema(db);
     const sql = createSql(db, () => true);
     const delivered: RoutedInput[] = [];
     const origins: { session: string; step: string }[] = [];
@@ -105,6 +115,7 @@ test("a stopped instance is not handed: report with next records the line only a
       assert.ok(lines.ok);
       return lines.value.length;
     };
+    let round = 0;
     const report = () =>
       commands.apply.handle(
         tx,
@@ -114,12 +125,14 @@ test("a stopped instance is not handed: report with next records the line only a
           change: {
             kind: "report",
             step: "a",
+            task: "a",
             text: "done a",
-            next: "b",
+            next: ["b"],
             session: "new",
           },
           by: { kind: "agent", session: SES },
-          handoff: plan("b"),
+          tasks: { create: [{ ...row("b", ["a"]), key: `b#${++round}` }] },
+          handoffs: [{ ...plan("b"), task: `b#${round}` }],
         },
         { state_seq: seq() },
       );
@@ -152,21 +165,23 @@ test("a stopped instance is not handed: report with next records the line only a
         change: {
           kind: "report",
           step: "a",
+          task: "a",
           text: "ready for person",
-          next: "design",
+          next: ["design"],
           session: "new",
         },
         by: { kind: "agent", session: SES },
-        handoff: { ...plan("design"), human_turn: true },
+        tasks: { create: [{ ...row("design", ["a"]), kind: "human" }] },
+        handoffs: [{ ...plan("design"), human_turn: true }],
       },
       { state_seq: seq() },
     );
-    assert.ok(toHuman.ok && toHuman.value.handed?.outcome === "handed");
+    assert.ok(toHuman.ok && toHuman.value.handed[0]?.outcome === "handed");
     assert.equal(delivered.at(-1)!.unattended, false);
 
     // 멈추기 전에는 같은 report가 입력을 하나 넣는다. 넘어가지 않으면 이 test가 헛돈다.
     const before = report();
-    assert.ok(before.ok && before.value.handed?.outcome === "handed");
+    assert.ok(before.ok && before.value.handed[0]?.outcome === "handed");
     assert.deepStrictEqual(delivered.length, 3);
     assert.equal(delivered.at(-1)!.unattended, true);
     // 넘길 때마다 받은 session의 workflow_origin을 갱신한다(session: same이면 step만 바뀐다).
@@ -183,7 +198,6 @@ test("a stopped instance is not handed: report with next records the line only a
         instance: WFI,
         change: { kind: "stop" },
         by: { kind: "user" },
-        handoff: null,
       },
       { state_seq: seq() },
     );
@@ -192,7 +206,7 @@ test("a stopped instance is not handed: report with next records the line only a
 
     const after = report();
     assert.ok(after.ok);
-    assert.deepStrictEqual(after.value.handed, null);
+    assert.deepStrictEqual(after.value.handed, []);
     assert.deepStrictEqual(delivered.length, 3);
     assert.deepStrictEqual(count(), lines + 1);
 
@@ -201,9 +215,10 @@ test("a stopped instance is not handed: report with next records the line only a
       ctx,
       {
         instance: WFI,
-        change: { kind: "edit", edit: { op: "hand_now", step: "b" } },
+        change: { kind: "edit", edit: { op: "add_task", step: "b" } },
         by: { kind: "user" },
-        handoff: plan("b"),
+        tasks: { create: [row("b#9", [])] },
+        handoffs: [{ ...plan("b"), task: "b#9" }],
       },
       { state_seq: seq() },
     );
@@ -221,8 +236,7 @@ test("a stopped instance is not handed: report with next records the line only a
 test("report persists refs/data and same-session retried never opens a new session", () => {
   const db = new DatabaseSync(":memory:");
   try {
-    db.exec(workflowsSchemaSteps[0]!.sql);
-    db.exec(workflowLinesSchemaSteps[0]!.sql);
+    applyWorkflowSchema(db);
     const sql = createSql(db, () => true);
     const delivered: { session: string; input: RoutedInput }[] = [];
     let openedCount = 0;
@@ -324,14 +338,14 @@ test("report persists refs/data and same-session retried never opens a new sessi
         change: {
           kind: "report",
           step: "a",
+          task: "a",
           text: "progress",
-          next: null,
+          next: [],
           session: "new",
           refs: ["reports/a.md"],
           data: { score: 42, ok: true },
         },
         by: { kind: "agent", session: SES },
-        handoff: null,
       },
       { state_seq: seq() },
     );
@@ -352,11 +366,11 @@ test("report persists refs/data and same-session retried never opens a new sessi
         change: {
           kind: "retried",
           step: "a",
+          task: "a",
           session: SES,
           body: "continue step a",
         },
         by: { kind: "user" },
-        handoff: null,
       },
       { state_seq: seq() },
     );
@@ -375,11 +389,11 @@ test("report persists refs/data and same-session retried never opens a new sessi
         change: {
           kind: "retried",
           step: "a",
+          task: "a",
           session: SES,
           body: "continue again",
         },
         by: { kind: "user" },
-        handoff: null,
       },
       { state_seq: seq() },
     );
@@ -394,8 +408,7 @@ test("report persists refs/data and same-session retried never opens a new sessi
 test("workflow instance title: rename persists user title and AI title does not overwrite user rename", () => {
   const db = new DatabaseSync(":memory:");
   try {
-    db.exec(workflowsSchemaSteps[0]!.sql);
-    db.exec(WORKFLOW_TITLE_SCHEMA_STEP.sql);
+    applyWorkflowSchema(db);
     const sql = createSql(db, () => true);
     const tx = {
       sql,
@@ -495,8 +508,7 @@ test("workflow instance title: rename persists user title and AI title does not 
 test("workflow participant_modes persists on instance and passes permissionMode to router on step handoffs", () => {
   const db = new DatabaseSync(":memory:");
   try {
-    db.exec(workflowsSchemaSteps[0]!.sql);
-    db.exec(WORKFLOW_PARTICIPANT_MODES_SCHEMA_STEP.sql);
+    applyWorkflowSchema(db);
     const sql = createSql(db, () => true);
     const routedCalls: Array<{
       step: string | undefined;
@@ -546,7 +558,7 @@ test("workflow participant_modes persists on instance and passes permissionMode 
         },
         steps: [],
         started_by: { kind: "user" },
-        handoff: { ...plan("plan"), participant: "planner", cause: "start" },
+        handoff: { ...plan("plan"), cause: "start" },
       },
       {},
     );
@@ -572,12 +584,14 @@ test("workflow participant_modes persists on instance and passes permissionMode 
         change: {
           kind: "report",
           step: "plan",
+          task: "plan",
           text: "planned",
-          next: "exec",
+          next: ["exec"],
           session: "new",
         },
         by: { kind: "agent", session: SES },
-        handoff: { ...plan("exec"), participant: "executor" },
+        tasks: { create: [row("exec", ["plan"])] },
+        handoffs: [plan("exec", "executor")],
       },
       { state_seq: loaded.value.state_seq },
     );
@@ -592,12 +606,14 @@ test("workflow participant_modes persists on instance and passes permissionMode 
         change: {
           kind: "report",
           step: "exec",
+          task: "exec",
           text: "handoff to harness",
-          next: "code",
+          next: ["code"],
           session: "new",
         },
         by: { kind: "agent", session: SES },
-        handoff: { ...plan("code"), participant: "coder", human_turn: true },
+        tasks: { create: [row("code", ["exec"])] },
+        handoffs: [{ ...plan("code", "coder"), human_turn: true }],
       },
       { state_seq: nextHand.value.instance.state_seq },
     );
@@ -615,31 +631,33 @@ test("workflow participant_modes persists on instance and passes permissionMode 
 
 test("sub-workflow call computes parentPermissionCeiling and passes maxMode to start", async () => {
   assert.equal(
-    parentPermissionCeiling({
-      current: { step: "plan", human_turn: false },
-      steps: [
-        {
-          name: "plan",
-          by: "planner",
-          with: null,
-          prompt: "p",
-          in: "",
-          out: "",
-          next: [],
+    parentPermissionCeiling(
+      {
+        steps: [
+          {
+            name: "plan",
+            by: "planner",
+            with: null,
+            prompt: "p",
+            in: "",
+            out: "",
+            next: [],
+          },
+        ],
+        participants: {
+          planner: { agent: "lophn" },
+          deployer: { agent: "lophn" },
         },
-      ],
-      participants: {
-        planner: { agent: "lophn" },
-        deployer: { agent: "lophn" },
+        participant_modes: { planner: "ask", deployer: "full" },
       },
-      participant_modes: { planner: "ask", deployer: "full" },
-    }),
+      undefined,
+      "plan",
+    ),
     "ask",
   );
-  // flow 등 current가 없으면 부모 participant_modes 중 가장 좁은 단계를 상한으로 삼는다.
+  // 호출한 step을 모르면 부모 participant_modes 중 가장 좁은 단계를 상한으로 삼는다.
   assert.equal(
     parentPermissionCeiling({
-      current: null,
       steps: [],
       participants: {
         a: { agent: "lophn" },
@@ -670,7 +688,6 @@ test("sub-workflow call computes parentPermissionCeiling and passes maxMode to s
         next: [],
       },
     ],
-    current: { step: "plan", human_turn: false },
     started_by: { kind: "user" as const },
     participant_modes: {
       planner: "workspace" as const,
@@ -701,6 +718,7 @@ test("sub-workflow call computes parentPermissionCeiling and passes maxMode to s
               instance: id === WFI ? parentInstance : childInstance,
               last_reports: {},
               lines: [],
+              tasks: [],
               remote_steps: [],
               as_of_seq: "1",
               next_cursor: null,

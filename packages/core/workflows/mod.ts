@@ -26,6 +26,7 @@ export {
   workflowCheckpointsSchemaSteps,
 } from "./checkpoint-schema.ts";
 export {
+  checkpointOfTask,
   checkpointToOutcome,
   loadCheckpoint,
   loadCheckpoints,
@@ -45,12 +46,6 @@ export {
 export { workflowLinesSchemaSteps } from "./lines-schema.ts";
 export { WORKFLOW_ONEOFF_OVERRIDE_SCHEMA_STEP } from "./oneoff-override-schema.ts";
 export { WORKFLOW_OPEN_MODE_SCHEMA_STEP } from "./open-mode-schema.ts";
-export {
-  activeStepsOf,
-  evaluateParallelTransition,
-  insertStepsInto,
-  reportTargetsOf,
-} from "./parallel.ts";
 export { WORKFLOW_PARALLEL_EDITOR_SCHEMA_STEP } from "./parallel-editor-schema.ts";
 export { WORKFLOW_PARTICIPANT_MODES_SCHEMA_STEP } from "./participant-modes-schema.ts";
 export type {
@@ -100,7 +95,23 @@ export {
   type WorkflowSnapshotFile,
   type WorkflowSnapshotManifest,
 } from "./snapshot.ts";
-export { loadChildInstances, runningInstances } from "./store.ts";
+export {
+  loadChildInstances,
+  loadTasks,
+  runningInstances,
+  sessionTasksOf,
+} from "./store.ts";
+export {
+  ancestorsOf,
+  isFlowInstance,
+  isOpenTask,
+  nextTaskKey,
+  planAdd,
+  planCancel,
+  planReport,
+  receivedFor,
+} from "./tasks.ts";
+export { WORKFLOW_TASKS_SCHEMA_STEP } from "./tasks-schema.ts";
 export {
   autoWorkflowTitle,
   renameWorkflowTitle,
@@ -113,11 +124,3 @@ export {
   runSubWorkflowCall,
   type SubWorkflowRequest,
 } from "./workflow-call.ts";
-export {
-  activeYamlCheckpointForStep,
-  isFlowInstance,
-  nextYamlCheckpointKey,
-  recordYamlHandoffCheckpoint,
-  recordYamlReportCheckpoint,
-  recordYamlRetryCheckpoint,
-} from "./yaml-interpreter.ts";

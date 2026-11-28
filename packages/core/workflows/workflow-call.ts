@@ -43,13 +43,15 @@ export type SubWorkflowRequest = {
 export function parentPermissionCeiling(
   parent: Pick<
     WorkflowInstance,
-    "current" | "steps" | "participants" | "participant_modes"
+    "steps" | "participants" | "participant_modes"
   >,
   callingParticipant?: string,
+  // 호출이 일어난 부모 step(flow의 step key 앞부분).
+  currentStep?: string,
 ): PermissionMode | undefined {
   const modes = parent.participant_modes;
-  if (parent.current !== null) {
-    const step = parent.steps.find((s) => s.name === parent.current!.step);
+  if (currentStep !== undefined) {
+    const step = parent.steps.find((s) => s.name === currentStep);
     if (step !== undefined) {
       if (step.permission_mode !== undefined) {
         return step.permission_mode;
@@ -113,7 +115,7 @@ function abortMessage(signal: AbortSignal): string {
 }
 
 // 끝난 자식 sub-workflow에서 최종 SoftOutput을 추출한다.
-// 가장 마지막 report 줄(text, refs, data)을 우선 쓰고, 없으면 마지막 완료 checkpoint의 summary를 쓴다.
+// 가장 마지막 report 줄(text, refs, data)을 우선 쓰고, 없으면 마지막 완료 task의 summary를 쓴다.
 export function extractFinalSoftOutput(state: ReadState): WorkflowSoftOutput {
   const lastReport = state.lines.findLast(
     (l): l is ReportLine => l.kind === "report",
@@ -125,9 +127,9 @@ export function extractFinalSoftOutput(state: ReadState): WorkflowSoftOutput {
       ...(lastReport.data !== undefined ? { data: lastReport.data } : {}),
     };
   }
-  const checkpoints = state.checkpoints ?? [];
-  for (let i = checkpoints.length - 1; i >= 0; i--) {
-    const cp = checkpoints[i]!;
+  const tasks = state.tasks;
+  for (let i = tasks.length - 1; i >= 0; i--) {
+    const cp = tasks[i]!;
     if (
       cp.state === "completed" &&
       cp.output !== null &&
@@ -449,7 +451,12 @@ export async function runSubWorkflowCall(
   }
 
   const maxMode =
-    req.parentMode ?? parentPermissionCeiling(parent, req.callingParticipant);
+    req.parentMode ??
+    parentPermissionCeiling(
+      parent,
+      req.callingParticipant,
+      req.key.split("/")[0],
+    );
   const started = await deps.start(
     {
       workflow: `${parent.project}/${target.workflowName}`,

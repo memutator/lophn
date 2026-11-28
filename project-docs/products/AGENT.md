@@ -104,7 +104,7 @@ W1~W6은 어느 workspace든 workflow instance의 step을 받은 session의 규�
 - W2. step 메시지 하나가 그 session이 workflow에 대해 받는 전부다(그 step의 prompt, 받은 것, 낼 것, 다음 후보). `workflow.md`, 다른 step, 다른 참가자는 모른다. 더 알아야 하면 그 step의 prompt가 무엇을 읽으라고 말한다.
 - W3. 예외가 생기면, 참가자가 `workflow.edit`로 instance를 고친다(step 더하기·고치기·지우기, 끝, 지금 넘기기). 누가 고칠지는 workflow가 정한다(coordinator 참가자를 둘 수 있다). 누가 고쳤는지 줄로 남는다.
 - W4. step 메시지가 연 turn은 사람이 없는 turn(unattended)이다. 받은 session은 그래도 자기 할당으로만 일한다(T5, T6).
-- W5. lophn이 다시 켜져 넘긴 step이 `lophn_restarted`로 남았으면, 참가자나 사람이 확인하고 필요하면 `hand_now`로 다시 넘긴다. lophn은 다시 넣지 않는다.
+- W5. lophn이 다시 켜져 돌던 task가 `lophn_restarted`(interrupted)로 남았으면, 사람이 [Retry]로 같은 session에서 잇거나 참가자가 task를 다시 더한다(`lophn workflow add`). lophn은 다시 넣지 않는다.
 - W6. flow workflow는 참가자 대신 code(`flow.ts`)가 step을 돈다. flow가 agent를 부르면 그것은 step 메시지가 아니라 run이다(R8). 받은 session은 report를 내지 않고 답을 남긴다. report는 code가 낸다. lophn이 다시 켜지면 도는 flow는 다시 띄우지 않고 끝난 것으로 닫는다.
 
 ### job
@@ -217,7 +217,7 @@ program은 스스로 정해 agent를 부르지 않는다. 앱 오류는 사람�
 - E3. activation이 실패하면, program이 실패 기록을 남기고 `release.activate`의 결과로 돌려준다. 동의 뒤에 시작한 시도의 결과(켜짐이나 실패)는 program이 release를 만든 session에 알린다(A11).
 - E6. 앱 workspace의 session이 `release.activate`한 release가 첫 activation이거나 선언이 넓어졌거나 data 손실 가능성이 있으면, program이 activation 동의를 대기 목록에 올린다. 사람이 동의해야 activation이 이어진다.
 - E8. 다른 곳이 쓰는 공개 command를 지운 release는 program이 막지 않는다. `release.prepare`의 결과에 그 command를 싣는다.
-- E9. workflow instance에서 사람의 시작, 참가자의 report `next`, 고치기의 `hand_now`가 step을 말하면, program이 그 step의 담당(사람 step이면 `with` agent)에게 step 메시지를 넣는다. 담당을 풀 수 없으면 넣지 않고 그 사실을 instance의 줄로 남긴다. 무엇을 넘길지 program이 정하지 않는다.
+- E9. workflow instance에서 사람의 시작, 참가자의 report `next`, task 더하기(`lophn workflow add`)가 step을 말하면, program이 그 task의 담당(사람 step이면 `with` agent)에게 step 메시지를 넣는다. 기다릴 task(`after`, 선언한 `needs`)가 있으면 그것이 끝난 뒤에 넣는다. 담당을 풀 수 없으면 넣지 않고 그 사실을 instance의 줄과 task로 남긴다. 무엇을 넘길지 program이 정하지 않는다.
 - E10. 사람이 등록을 승인한 job의 차례가 오면, program이 job에 적힌 일을 한다: agent를 run으로 부르거나, 승인된 앱 tool을 부르거나(J4), workflow instance를 시작한다. 이것은 사람이 agent에게 시킨 일(J1)의 실행이고 program이 스스로 정한 반응이 아니다. lophn이 꺼진 사이나 컴퓨터가 잠든 사이 놓친 차례(차례 시각보다 10분 넘게 늦은 차례)를 `hold`로 둔 job은 program이 대기 목록에 card를 올리고 사람이 [Start now]나 [Skip]을 고른다. 자동 재시도는 없다.
 - E11. 사람이나 job이 flow instance를 시작하면, program이 그 workflow 폴더의 `flow.ts`를 process 하나로 띄우고 code의 요청(agent run, 앱 tool 호출, report)을 그대로 한다. 앱 tool은 `workflow.yaml`의 `agent`(없으면 lophn)의 할당 안에서만 된다. code가 끝나면 끝 code와 stderr 끝 줄을 남기고 instance를 닫는다. 성공인지 판정하지 않고 다시 띄우지 않는다.
 

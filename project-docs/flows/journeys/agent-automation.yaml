@@ -702,31 +702,32 @@ journeys:
       - {do: "with agent가 결과를 report하고 다음 step으로 넘긴다", flow: workflow-report:handed}
 
   - id: workflow-start-not-handed
-    title: "첫 step 담당을 풀지 못하면 참가자가 같은 step을 다시 넘긴다"
+    title: "첫 task의 담당을 풀지 못하면 사람이 다시 넘기거나 참가자가 task를 더한다"
     actor: person
-    goal: "workflow 시작 때 step 담당을 풀지 못하면 instance는 running으로 남고, 줄의 이유를 보고 참가자가 hand_now로 다시 넘긴다"
+    goal: "workflow 시작 때 첫 task의 담당을 풀지 못하면 task는 failed로 남아 instance가 running(blocked)이고, 줄의 이유를 보고 사람이 [Retry]로 같은 task를 다시 넘기거나 참가자가 다른 담당으로 task를 더한다"
     refs: [E9, W5]
     steps:
       - {do: "Start를 누른다", screen: workflow-start-dialog, flow: workflow-start-agent:not-handed}
-      - {do: "참가자가 hand_now로 같은 step을 다시 넘긴다", screen: workflow-tab-not-handed, flow: workflow-edit:handed}
+      - {do: "사람이 [Retry]로 같은 task를 다시 넘긴다", screen: workflow-tab-not-handed, flow: workflow-retry:retried}
+      - {do: "또는 참가자가 다른 agent로 task를 더하고 막힌 task를 취소한다", flow: workflow-edit:handed}
 
   - id: workflow-participant-edit
-    title: "참가자가 instance의 step을 고쳐 지금 넘긴다"
+    title: "참가자가 run에 task를 더한다(다른 agent, 다른 글, 새 step)"
     actor: agent
-    goal: "예외가 생기면 참가자가 workflow.edit로 step을 고치고, 누가 고쳤는지 줄로 남으며, 지금 넘길 수 있다"
+    goal: "예외가 생기면 참가자가 lophn workflow add로 task를 더하고(필요하면 step 정의도 함께), 누가 더했는지 줄로 남으며, after가 비면 바로 넘어간다"
     refs: [W3]
     steps:
-      - {do: "참가자가 instance의 step을 더하거나 고친다", flow: workflow-edit:edited}
-      - {do: "고친 step을 담당에게 지금 넘긴다", flow: workflow-edit:handed}
+      - {do: "참가자가 step 정의를 고친다", flow: workflow-edit:edited}
+      - {do: "참가자가 그 step의 task를 다른 agent로 더해 지금 넘긴다", flow: workflow-edit:handed}
 
   - id: workflow-restart-step-lost
-    title: "lophn이 다시 켜져 넘긴 step이 끊기면 다시 넘긴다"
+    title: "lophn이 다시 켜져 돌던 task가 끊기면 이어 가거나 다시 더한다"
     actor: person
-    goal: "lophn을 다시 켜면 도는 step은 lophn_restarted 줄로 남고 자동으로 다시 넣지 않으며, 사람이나 참가자가 확인해 hand_now로 다시 넘긴다"
+    goal: "lophn을 다시 켜면 돌던 task는 interrupted와 lophn_restarted 줄로 남고 자동으로 다시 넣지 않으며, 사람이 [Retry]로 같은 session에서 잇거나 참가자가 task를 다시 더한다"
     refs: [W5]
     steps:
       - {do: "lophn을 다시 켠다", flow: workflow-restart:step-lost}
-      - {do: "끊긴 step을 확인하고 지금 넘긴다", screen: workflow-tab-restarted, flow: workflow-edit:handed}
+      - {do: "끊긴 task를 확인하고 같은 session에서 잇는다", screen: workflow-tab-restarted, flow: workflow-retry:retried}
 
   - id: workflow-stop-late-report
     title: "사람이 instance를 멈추면 뒤늦은 report는 줄만 남는다"

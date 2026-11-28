@@ -14,11 +14,11 @@ import type {
 import {
   type DerivedStatus,
   type RemoteStep,
-  type WorkflowCheckpoint,
   type WorkflowChildSummary,
   type WorkflowInstance,
   type WorkflowSessionNode,
   type WorkflowState,
+  type WorkflowTask,
   workflowInstanceActivity,
   workflowInstanceList,
   workflowInstanceRead,
@@ -28,12 +28,12 @@ import { bodyContentOf } from "../lophn-agent/session/mod.ts";
 import { sessionStateOf } from "../lophn-agent/session/state.ts";
 import { objectPathFor } from "../storage/blobs/mod.ts";
 import { KNOWN_SECRETS, type KnownSecretMatch } from "../storage/ledger/mod.ts";
-import { loadCheckpoints } from "./checkpoints.ts";
 import { remoteStepsOf } from "./remote.ts";
 import {
   hasActivity,
   hasTable,
   type InstanceSessionRow,
+  isYamlInstance,
   lastAssistantMessageBlobs,
   lastFailedTurnReason,
   lastLine,
@@ -45,6 +45,7 @@ import {
   loadInstanceSessions,
   loadLines,
   loadReportRefs,
+  loadTasks,
   type StatusLineKind,
 } from "./store.ts";
 
@@ -93,19 +94,35 @@ export function truncatePreview(text: string, max = PREVIEW_MAX_CHARS): string {
   return `${flat.slice(0, end)}…`;
 }
 
-// 저장 상태(running|ended|stopped)와 줄·checkpoint·연결 세션·원격 step 상태에서 계산 상태(derived_status)를 구한다.
+// 저장 상태(running|ended|stopped)와 task·연결 세션·원격 step 상태(flow는 줄도)에서 계산 상태(derived_status)를 구한다.
+// YAML: 막힌(failed·interrupted) task가 있으면 blocked, 사람 task가 돌면 needs_you다.
+// flow: task 실패는 code가 받는 값이라 막힘이 아니다. 끝난 process·stall·재시작 줄과 처리되지 않은 interrupted가 막힘이다.
 export function deriveWorkflowStatus(input: {
   state: WorkflowState;
-  current: WorkflowInstance["current"];
-  activeSteps?: WorkflowInstance["active_steps"];
+  flow: boolean;
   latestStatusLine: StatusLineKind | null;
   sessions: readonly Pick<WorkflowSessionNode, "waiting_for">[];
   remoteSteps: readonly Pick<RemoteStep, "delivery">[];
-  checkpoints?: readonly Pick<WorkflowCheckpoint, "kind" | "state">[];
+  tasks: readonly Pick<WorkflowTask, "kind" | "state" | "assignee">[];
 }): DerivedStatus {
   if (input.state === "ended") return "ended";
   if (input.state === "stopped") return "stopped";
   if (input.sessions.some((s) => s.waiting_for !== null)) return "needs_you";
+  const held = input.remoteSteps.some((step) => step.delivery === "held");
+  if (!input.flow) {
+    if (
+      input.tasks.some((t) => t.state === "failed" || t.state === "interrupted")
+    ) {
+      return "blocked";
+    }
+    if (
+      held ||
+      input.tasks.some((t) => t.state === "started" && t.assignee?.human)
+    ) {
+      return "needs_you";
+    }
+    return "working";
+  }
   if (
     input.latestStatusLine === "step_stalled" ||
     input.latestStatusLine === "not_handed" ||
@@ -114,35 +131,40 @@ export function deriveWorkflowStatus(input: {
   ) {
     return "blocked";
   }
-  const checkpoints = input.checkpoints ?? [];
-  let lastInterruptedIdx = -1;
-  for (let i = checkpoints.length - 1; i >= 0; i--) {
-    if (checkpoints[i]!.state === "interrupted") {
-      lastInterruptedIdx = i;
-      break;
-    }
-  }
+  const tasks = input.tasks;
+  const lastInterruptedIdx = tasks.findLastIndex(
+    (t) => t.state === "interrupted",
+  );
   if (lastInterruptedIdx >= 0) {
-    // 이후 새 checkpoint가 시작·완료됐거나 사용자가 retried/escalated/report로 진행시켰으면 미처리 중단이 아니다.
+    // 이후 새 task가 시작·완료됐거나 사용자가 retried/escalated/report로 진행시켰으면 미처리 중단이 아니다.
     const progressedAfter =
-      checkpoints.length - 1 > lastInterruptedIdx ||
+      tasks.length - 1 > lastInterruptedIdx ||
       input.latestStatusLine === "retried" ||
       input.latestStatusLine === "report" ||
       input.latestStatusLine === "escalated";
     if (!progressedAfter) return "blocked";
   }
-  const hasHumanActive =
-    input.current?.human_turn === true ||
-    (input.activeSteps?.some((a) => a.human_turn) ?? false);
   if (
     input.latestStatusLine === "escalated" ||
-    hasHumanActive ||
-    checkpoints.some((cp) => cp.kind === "human" && cp.state === "started") ||
-    input.remoteSteps.some((step) => step.delivery === "held")
+    tasks.some((t) => t.kind === "human" && t.state === "started") ||
+    held
   ) {
     return "needs_you";
   }
   return "working";
+}
+
+const OPEN_STATES = new Set(["pending", "started", "failed", "interrupted"]);
+
+export function openTasksOf(tasks: readonly WorkflowTask[]) {
+  return tasks
+    .filter((t) => OPEN_STATES.has(t.state) && !t.key.includes("/"))
+    .map((t) => ({
+      task: t.key,
+      step: t.step,
+      state: t.state,
+      human_turn: t.assignee?.human === true || t.kind === "human",
+    }));
 }
 
 function sessionLiveState(
@@ -276,34 +298,21 @@ function hasWaitingSession(sql: Query, instance: string): boolean {
 function deriveSummaryStatus(
   sql: Query,
   instance: WorkflowInstance,
+  tasks: readonly WorkflowTask[],
 ): DerivedStatus {
   if (instance.state === "ended" || instance.state === "stopped") {
     return instance.state;
   }
   const waiting = hasWaitingSession(sql, instance.id);
-  const latestStatusLine = waiting
-    ? null
-    : lastStatusLineKind(sql, instance.id);
-  const checkpointsLoaded = loadCheckpoints(sql, instance.id);
-  const checkpoints = checkpointsLoaded.ok ? checkpointsLoaded.value : [];
-  const remoteSteps =
-    waiting ||
-    latestStatusLine === "step_stalled" ||
-    latestStatusLine === "not_handed" ||
-    latestStatusLine === "lophn_restarted" ||
-    latestStatusLine === "program_exited" ||
-    latestStatusLine === "escalated" ||
-    instance.current?.human_turn === true
-      ? []
-      : remoteStepsOf(sql, instance.id);
+  const flow = !isYamlInstance(sql, instance.id);
   return deriveWorkflowStatus({
     state: instance.state,
-    current: instance.current,
-    activeSteps: instance.active_steps,
-    latestStatusLine,
+    flow,
+    latestStatusLine:
+      waiting || !flow ? null : lastStatusLineKind(sql, instance.id),
     sessions: waiting ? [{ waiting_for: "approval" }] : [],
-    remoteSteps,
-    checkpoints,
+    remoteSteps: waiting ? [] : remoteStepsOf(sql, instance.id),
+    tasks,
   });
 }
 
@@ -339,39 +348,46 @@ export function createWorkflowReads(deps: WorkflowReadDeps = {}): {
           limit: LINES + 1,
         });
         if (!loaded.ok) return loaded;
-        const checkpointsLoaded = loadCheckpoints(snapshot.sql, input.instance);
-        if (!checkpointsLoaded.ok) return checkpointsLoaded;
+        const tasksLoaded = loadTasks(snapshot.sql, input.instance);
+        if (!tasksLoaded.ok) return tasksLoaded;
         const childInstancesLoaded = loadChildInstances(
           snapshot.sql,
           input.instance,
         );
         if (!childInstancesLoaded.ok) return childInstancesLoaded;
-        const children: WorkflowChildSummary[] = childInstancesLoaded.value.map(
-          (child) => ({
+        const children: WorkflowChildSummary[] = [];
+        for (const child of childInstancesLoaded.value) {
+          const childTasks = loadTasks(snapshot.sql, child.id);
+          if (!childTasks.ok) return childTasks;
+          children.push({
             instance: child.id,
             workflow: child.workflow,
             title: child.title ?? null,
             state: child.state,
-            derived_status: deriveSummaryStatus(snapshot.sql, child),
+            derived_status: deriveSummaryStatus(
+              snapshot.sql,
+              child,
+              childTasks.value,
+            ),
             started_at: child.created_at,
             ended_at: child.finished_at,
-          }),
-        );
+          });
+        }
         const lines = loaded.value.slice(0, LINES);
         const remoteSteps = remoteStepsOf(snapshot.sql, input.instance);
         const sessions = buildSessionNodes(snapshot, input.instance, deps);
         const refs = loadReportRefs(snapshot.sql, input.instance);
+        const flow = !isYamlInstance(snapshot.sql, input.instance);
         const derivedStatus = deriveWorkflowStatus({
           state: found.value.state,
-          current: found.value.current,
-          activeSteps: found.value.active_steps,
+          flow,
           latestStatusLine:
-            found.value.state === "running"
+            found.value.state === "running" && flow
               ? lastStatusLineKind(snapshot.sql, input.instance)
               : null,
           sessions,
           remoteSteps,
-          checkpoints: checkpointsLoaded.value,
+          tasks: tasksLoaded.value,
         });
         return ok({
           instance: found.value,
@@ -381,7 +397,7 @@ export function createWorkflowReads(deps: WorkflowReadDeps = {}): {
           derived_status: derivedStatus,
           sessions,
           refs,
-          checkpoints: checkpointsLoaded.value,
+          tasks: tasksLoaded.value,
           children,
           as_of_seq: snapshot.as_of_seq,
           next_cursor:
@@ -406,14 +422,20 @@ export function createWorkflowReads(deps: WorkflowReadDeps = {}): {
         for (const instance of page) {
           const last = lastLine(snapshot.sql, instance.id);
           if (!last.ok) return last;
-          const derivedStatus = deriveSummaryStatus(snapshot.sql, instance);
+          const tasks = loadTasks(snapshot.sql, instance.id);
+          if (!tasks.ok) return tasks;
+          const derivedStatus = deriveSummaryStatus(
+            snapshot.sql,
+            instance,
+            tasks.value,
+          );
           instances.push({
             id: instance.id,
             project: instance.project,
             workflow: instance.workflow,
             title: instance.title ?? null,
             state: instance.state,
-            current: instance.current,
+            open_tasks: openTasksOf(tasks.value),
             input: instance.input,
             ...(instance.inputs !== undefined
               ? { inputs: instance.inputs }

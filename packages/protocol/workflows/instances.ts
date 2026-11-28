@@ -7,7 +7,10 @@ import {
   mailDeliverySchema,
 } from "../lophn-agent/calls.ts";
 import { permissionModeSchema } from "../lophn-agent/turn-values.ts";
-import { workspaceOutputSchema } from "../lophn-agent/workspaces.ts";
+import {
+  workspaceNameSchema,
+  workspaceOutputSchema,
+} from "../lophn-agent/workspaces.ts";
 import {
   workflowInputsSchema,
   workflowInputValuesSchema,
@@ -22,8 +25,10 @@ import {
   stepJoinModeSchema,
   stepNameSchema,
   stepNextSchema,
+  taskKeySchema,
   workflowCheckpointKindSchema,
   workflowCheckpointStateSchema,
+  workflowTaskStateSchema,
   workflowDataSchema,
   workflowNameSchema,
   workflowOutcomeErrorSchema,
@@ -84,14 +89,6 @@ export const instanceStepSchema = z.strictObject({
 });
 export type InstanceStep = z.infer<typeof instanceStepSchema>;
 
-export const activeStepSchema = z.object({
-  step: stepNameSchema,
-  human_turn: z.boolean(),
-});
-export type ActiveStep = z.infer<typeof activeStepSchema>;
-
-const currentSchema = activeStepSchema.nullable();
-
 export const workflowInstanceSchema = z
   .object({
     id: idSchema("wfi"),
@@ -102,10 +99,7 @@ export const workflowInstanceSchema = z
     inputs: workflowInputValuesSchema.optional(),
     state: workflowStateSchema,
     participants: z.record(participantKeySchema, participantSchema), // 시작할 때 선언에서 옮긴 것
-    steps: z.array(instanceStepSchema), // 순서 있음. agent가 고친다
-    current: currentSchema,
-    // 지금 동시에 돌고 있는 활성 step 목록(직렬이면 0~1개, 병렬이면 2개 이상).
-    active_steps: z.array(activeStepSchema).optional(),
+    steps: z.array(instanceStepSchema), // step 정의(task의 종류). 순서 있음. agent가 고친다
     // 이 instance를 편집·조정하기 위해 사람이 on-demand로 연 lophn agent session.
     editor_session: idSchema("ses").nullable().optional(),
     started_by: startedBySchema,
@@ -141,8 +135,50 @@ export const NOT_HANDED_REASONS = [
 export const notHandedReasonSchema = z.enum(NOT_HANDED_REASONS);
 export type NotHandedReason = z.infer<typeof notHandedReasonSchema>;
 
+// task 하나를 맡은 쪽. role은 그 task가 채우는 참가자 자리(정의의 by, 사람 step이면 with)이고 participant는 그때 푼 agent다.
+// 사람 step(human)이면 사람이 participant의 session에서 그 agent와 일한다. 시작할 때 적고 고치지 않는다.
+export const taskAssigneeSchema = z.strictObject({
+  role: participantKeySchema,
+  participant: z.strictObject({
+    agent: z.string().min(1),
+    workspace: workspaceNameSchema.optional(),
+    on: z.string().min(1).optional(),
+    open: sessionOpenModeSchema.optional(),
+    worktree: worktreePolicySchema.optional(),
+  }),
+  human: z.boolean(),
+});
+export type TaskAssignee = z.infer<typeof taskAssigneeSchema>;
+
+// 일 한 번(occurrence). YAML은 step 정의 하나의 n번째 task이고 flow는 step(key)·primitive 호출 하나다.
+// after의 task가 모두 끝나면(wait: any면 첫 완료) 시작한다. 빈 after는 바로 시작한다.
+export const workflowTaskSchema = z.object({
+  instance: idSchema("wfi"),
+  key: taskKeySchema,
+  // instance 안에서 더한 순서.
+  seq: z.number().int().nonnegative(),
+  kind: workflowCheckpointKindSchema,
+  // YAML: step 정의 이름. flow task는 null이다.
+  step: stepNameSchema.nullable(),
+  assignee: taskAssigneeSchema.nullable(),
+  after: z.array(taskKeySchema),
+  wait: stepJoinModeSchema,
+  state: workflowTaskStateSchema,
+  // session id, 다른 컴퓨터로 보낸 call id, 자식 instance id.
+  handle_ref: z.string().nullable(),
+  // 더할 때 준 글(redaction 뒤).
+  input: z.string().nullable(),
+  output: z.unknown().nullable(),
+  error: workflowOutcomeErrorSchema.nullable(),
+  added_at: atSchema,
+  started_at: atSchema.nullable(),
+  finished_at: atSchema.nullable(),
+});
+export type WorkflowTask = z.infer<typeof workflowTaskSchema>;
+
 export const handResultSchema = z.discriminatedUnion("outcome", [
   z.object({
+    task: taskKeySchema,
     step: z.string(),
     outcome: z.literal("handed"),
     // 다른 컴퓨터로 넘겼으면 null이다(그 session은 받은 뒤에 안다).
@@ -150,6 +186,7 @@ export const handResultSchema = z.discriminatedUnion("outcome", [
     human_turn: z.boolean(),
   }),
   z.object({
+    task: taskKeySchema,
     step: z.string(),
     outcome: z.literal("not_handed"),
     reason: notHandedReasonSchema,
@@ -158,22 +195,45 @@ export const handResultSchema = z.discriminatedUnion("outcome", [
 ]);
 export type HandResult = z.infer<typeof handResultSchema>;
 
-// step 더하기와 고치기 입력의 step. 없는 칸은 service가 채운다.
-export const newStepSchema = z.strictObject({
-  name: stepNameSchema,
-  by: participantKeySchema,
+// report·task 더하기가 대상마다 한 일. 시작했거나(handed), 못 넘겼거나, after를 기다리거나, 이미 기다리던 task에 붙었다.
+const waitingForSchema = z.array(
+  z.object({ task: taskKeySchema, state: workflowTaskStateSchema }),
+);
+export const taskOutcomeSchema = z.union([
+  handResultSchema,
+  z.object({
+    task: taskKeySchema,
+    step: z.string(),
+    outcome: z.enum(["waiting", "attached"]),
+    waiting_for: waitingForSchema,
+  }),
+  z.object({
+    task: taskKeySchema,
+    step: z.string(),
+    outcome: z.literal("cancelled"),
+  }),
+]);
+export type TaskOutcome = z.infer<typeof taskOutcomeSchema>;
+
+// task 하나 더하기. step이 아직 없는 이름이면 prompt를 주어 그 정의를 함께 만든다(by가 참가자 key여야 한다).
+// by는 참가자 key 또는 agent 이름이다. 없으면 after를 거슬러 같은 자리(role)를 채운 가장 가까운 task의 agent, 그것도 없으면 정의의 by다.
+export const addTaskSchema = z.strictObject({
+  op: z.literal("add_task"),
+  step: stepNameSchema,
+  by: z.string().min(1).optional(),
+  after: z.array(taskKeySchema).optional(),
+  wait: stepJoinModeSchema.optional(),
+  text: workflowTextSchema.optional(),
+  session: sessionChoiceSchema.optional(),
+  prompt: z.string().min(1).optional(),
   with: participantKeySchema.optional(),
-  prompt: z.string(),
   in: z.string().optional(),
   out: z.string().optional(),
   next: z.array(stepNextSchema).optional(),
-  parallel: z.boolean().optional(),
-  needs: z.array(stepNameSchema).optional(),
-  join: stepJoinModeSchema.optional(),
   open: sessionOpenModeSchema.optional(),
   worktree: worktreePolicySchema.optional(),
 });
-export type NewStep = z.infer<typeof newStepSchema>;
+export type AddTask = z.infer<typeof addTaskSchema>;
 
 const stepPatchSchema = z.strictObject({
   by: participantKeySchema.optional(),
@@ -189,23 +249,11 @@ const stepPatchSchema = z.strictObject({
   worktree: worktreePolicySchema.nullable().optional(),
 });
 
-// 이름이 겹치는 add는 conflict, 없는 name의 update·remove는 not_found다. 가리키는 이름이 있는지는 보지 않는다.
+// 없는 name의 update·remove는 not_found다. 가리키는 이름이 있는지는 보지 않는다.
 // edit 줄의 detail, EditWorkflow 입력, ApplyWorkflowChange가 이 모양을 같이 쓴다.
-const addStep = z.strictObject({
-  op: z.literal("add_step"),
-  step: newStepSchema,
-  after: stepNameSchema.optional(),
-});
-// 한 번의 호출로 단일 또는 병렬 동적 step 여러 개를 끼워 넣고(then·join 연결 포함) 원하면 바로 넘긴다.
-const insertSteps = z.strictObject({
-  op: z.literal("insert_steps"),
-  steps: z.array(newStepSchema).min(1),
-  after: stepNameSchema.optional(),
-  then_step: stepNextSchema.optional(),
-  join: stepJoinModeSchema.optional(),
-  hand_now: z.boolean().optional(),
-  text: workflowTextSchema.optional(),
-  session: sessionChoiceSchema.optional(),
+const cancelTask = z.strictObject({
+  op: z.literal("cancel_task"),
+  task: taskKeySchema,
 });
 const updateStep = z.strictObject({
   op: z.literal("update_step"),
@@ -225,38 +273,34 @@ const removeParticipant = z.strictObject({
   op: z.literal("remove_participant"),
   key: participantKeySchema,
 });
-const endEdit = z.strictObject({ op: z.literal("end") });
-const handNow = z.strictObject({
-  op: z.literal("hand_now"),
-  step: stepNameSchema,
-  steps: z.array(stepNameSchema).min(1).optional(),
-  text: workflowTextSchema.optional(),
-  session: sessionChoiceSchema.optional(),
-});
 
 export const workflowEditSchema = z.discriminatedUnion("op", [
-  addStep,
-  insertSteps,
+  addTaskSchema,
+  cancelTask,
   updateStep,
   removeStep,
   setParticipant,
   removeParticipant,
-  endEdit,
-  handNow,
 ]);
 export type WorkflowEdit = z.infer<typeof workflowEditSchema>;
+export const WORKFLOW_EDIT_OPS = [
+  "add_task",
+  "cancel_task",
+  "update_step",
+  "remove_step",
+  "set_participant",
+  "remove_participant",
+] as const;
 
 // EditWorkflow 입력: 위 합의 variant마다 instance를 더했다.
 const instanceRef = { instance: idSchema("wfi") };
 export const workflowEditInputSchema = z.discriminatedUnion("op", [
-  addStep.extend(instanceRef),
-  insertSteps.extend(instanceRef),
+  addTaskSchema.extend(instanceRef),
+  cancelTask.extend(instanceRef),
   updateStep.extend(instanceRef),
   removeStep.extend(instanceRef),
   setParticipant.extend(instanceRef),
   removeParticipant.extend(instanceRef),
-  endEdit.extend(instanceRef),
-  handNow.extend(instanceRef),
 ]);
 
 function line<K extends string, S extends z.ZodRawShape, B extends z.ZodType>(
@@ -297,10 +341,11 @@ export type RemoteStep = z.infer<typeof remoteStepSchema>;
 
 export const reportLineSchema = line("report", lineBySchema, {
   step: stepNameSchema,
+  // 끝낸 task. flow program의 report는 task가 없다(null).
+  task: taskKeySchema.nullable(),
   text: z.string(),
-  next: stepNextSchema.nullable(),
-  // 병렬 fan-out으로 여러 다음 step을 동시에 넘길 때 적는다.
-  next_steps: z.array(stepNameSchema).min(1).optional(),
+  // 이어서 더한 step들. 비면 진행 메모(task는 그대로 돈다), ["end"]는 끝내고 아무것도 더하지 않는다.
+  next: z.array(stepNextSchema),
   session: sessionChoiceSchema,
   // 옛 줄에는 없다.
   refs: workflowRefsSchema.optional(),
@@ -315,22 +360,16 @@ export const workflowLineSchema = z.discriminatedUnion("kind", [
   }),
   reportLineSchema,
   line("edit", lineBySchema, {
-    op: z.enum([
-      "add_step",
-      "insert_steps",
-      "update_step",
-      "remove_step",
-      "set_participant",
-      "remove_participant",
-      "end",
-      "hand_now",
-    ]),
+    op: z.enum(WORKFLOW_EDIT_OPS),
     step: z.string().nullable(),
+    // 더하거나 취소한 task. 정의·참가자 고치기는 null이다.
+    task: taskKeySchema.nullable(),
     detail: z.json(), // 고친 입력 그대로
   }),
   line("handed", lophnBy, {
     step: z.string(),
-    // 메시지를 받은 agent의 참가자 key. 사람 step이면 with의 key
+    task: taskKeySchema,
+    // 메시지를 받은 agent의 참가자 자리. 사람 step이면 with의 key
     participant: participantKeySchema,
     // 다른 컴퓨터로 넘겼으면 null이고 remote가 있다.
     receiver: idSchema("ses").nullable(),
@@ -342,15 +381,17 @@ export const workflowLineSchema = z.discriminatedUnion("kind", [
   }),
   line("not_handed", lophnBy, {
     step: z.string(),
+    task: taskKeySchema,
     reason: notHandedReasonSchema,
     message: z.string(),
   }),
   line("ended", lophnBy, {}),
   line("stopped", userBy, {}),
-  // 켤 때 넘긴 step 메시지가 turn에 가져가지 않았거나 restart로 끊긴 것을 남긴다. 상태와 current는 바꾸지 않는다.
-  // flow instance는 넘긴 곳이 없어 step과 receiver가 null이다.
+  // 켤 때 넘긴 step 메시지가 turn에 가져가지 않았거나 restart로 끊긴 것을 남긴다.
+  // flow instance는 넘긴 곳이 없어 step과 receiver가 null일 수 있다.
   line("lophn_restarted", lophnBy, {
     step: z.string().nullable(),
+    task: taskKeySchema.nullable(),
     receiver: idSchema("ses").nullable(),
   }),
   // flow process가 끝났다. 신호로 죽으면 code가 null이다.
@@ -358,16 +399,18 @@ export const workflowLineSchema = z.discriminatedUnion("kind", [
     code: z.number().int().nullable(),
     stderr_tail: z.string(),
   }),
-  // 명시적 완료(report) 없이 turn이 끝났고 열린 call도 없다. 넘김(attempt)당 한 번, 사람 step은 제외한다.
+  // 명시적 완료(report) 없이 turn이 끝났고 열린 call도 없다. 시도당 한 번, 사람 step은 제외한다.
   line("step_stalled", lophnBy, {
     step: z.string(),
+    task: taskKeySchema.nullable(),
     session: idSchema("ses").nullable(),
     reason: z.string().optional(),
     message: z.string().optional(),
   }),
-  // 사람의 [Retry]: 기록된 같은 session에 이어서 하라는 입력을 넣었다(session이 열리기 전이면 넘기기를 다시 했다).
+  // 사람의 [Retry] 또는 막힌 session에서 사람이 연 새 turn: 같은 session에 이어서 하게 했거나 넘기기를 다시 했다.
   line("retried", userBy, {
     step: z.string().nullable(),
+    task: taskKeySchema.nullable(),
     session: idSchema("ses").nullable(),
   }),
   // escalate: 사람의 판단을 기다린다.
@@ -499,7 +542,15 @@ export const workflowInstanceSummarySchema = z.object({
   workflow: workflowNameSchema,
   title: z.string().nullable().optional(),
   state: workflowStateSchema,
-  current: currentSchema,
+  // 지금 열린 task(pending·started·failed·interrupted). 읽을 때 task 행에서 계산한다.
+  open_tasks: z.array(
+    z.object({
+      task: taskKeySchema,
+      step: z.string().nullable(),
+      state: workflowTaskStateSchema,
+      human_turn: z.boolean(),
+    }),
+  ),
   input: z.string(),
   inputs: workflowInputValuesSchema.optional(),
   started_by: startedBySchema,

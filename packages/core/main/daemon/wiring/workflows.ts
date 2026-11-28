@@ -97,6 +97,7 @@ import {
   captureWorkflowSnapshot,
   createWorkflowService,
   loadCheckpoints,
+  sessionTasksOf,
   loadChildInstances,
   mapTurnOutcomeToReason,
   readSnapshotFiles,
@@ -163,7 +164,7 @@ const SOURCE = {
 const route = (r: { resource: string; method: string }) =>
   `${r.resource}/${r.method}`;
 
-// 시작 입력(text·inputs), report·hand_now·retried·escalated의 글, step_stalled 오류 글, report의 refs/data,
+// 시작 입력(text·inputs), report·task 더하기·retried·escalated의 글, step_stalled 오류 글, report의 refs/data,
 // checkpoint의 output/error, step 메시지 본문을 재귀 fail-closed redaction한다.
 // 줄의 글과 inputs_json·checkpoint에도 원문 secret이 남지 않게 같은 redactor를 지난다.
 export function withStepText(
@@ -262,9 +263,6 @@ export function withStepText(
           ? { inputs: safeJson(raw.inputs) as Record<string, unknown> }
           : {}),
         handoff: raw.handoff === null ? null : safeHandoff(raw.handoff),
-        ...(raw.handoffs !== undefined
-          ? { handoffs: raw.handoffs.map(safeHandoff) }
-          : {}),
       };
     } else {
       const raw = envelope.input as Input<typeof workflowInstanceApply>;
@@ -275,19 +273,6 @@ export function withStepText(
           nextChange = {
             ...change,
             text: safe(change.text),
-            ...(change.insert_steps !== undefined
-              ? {
-                  insert_steps: {
-                    ...change.insert_steps,
-                    steps: change.insert_steps.steps.map((s) => ({
-                      ...s,
-                      prompt: safe(s.prompt),
-                      ...(s.in !== undefined ? { in: safe(s.in) } : {}),
-                      ...(s.out !== undefined ? { out: safe(s.out) } : {}),
-                    })),
-                  },
-                }
-              : {}),
             ...(change.refs !== undefined
               ? { refs: change.refs.map(safe) }
               : {}),
@@ -297,25 +282,18 @@ export function withStepText(
           };
           break;
         case "edit":
-          if (change.edit.op === "hand_now" && change.edit.text !== undefined) {
-            nextChange = {
-              ...change,
-              edit: { ...change.edit, text: safe(change.edit.text) },
-            };
-          } else if (change.edit.op === "insert_steps") {
+          if (change.edit.op === "add_task") {
+            const edit = change.edit;
             nextChange = {
               ...change,
               edit: {
-                ...change.edit,
-                steps: change.edit.steps.map((s) => ({
-                  ...s,
-                  prompt: safe(s.prompt),
-                  ...(s.in !== undefined ? { in: safe(s.in) } : {}),
-                  ...(s.out !== undefined ? { out: safe(s.out) } : {}),
-                })),
-                ...(change.edit.text !== undefined
-                  ? { text: safe(change.edit.text) }
+                ...edit,
+                ...(edit.text !== undefined ? { text: safe(edit.text) } : {}),
+                ...(edit.prompt !== undefined
+                  ? { prompt: safe(edit.prompt) }
                   : {}),
+                ...(edit.in !== undefined ? { in: safe(edit.in) } : {}),
+                ...(edit.out !== undefined ? { out: safe(edit.out) } : {}),
               },
             };
           }
@@ -343,7 +321,21 @@ export function withStepText(
       input = {
         ...raw,
         change: nextChange,
-        handoff: raw.handoff === null ? null : safeHandoff(raw.handoff),
+        ...(raw.tasks !== undefined
+          ? {
+              tasks: {
+                ...raw.tasks,
+                ...(raw.tasks.create !== undefined
+                  ? {
+                      create: raw.tasks.create.map((t) => ({
+                        ...t,
+                        input: t.input === null ? null : safe(t.input),
+                      })),
+                    }
+                  : {}),
+              },
+            }
+          : {}),
         ...(raw.handoffs !== undefined
           ? { handoffs: raw.handoffs.map(safeHandoff) }
           : {}),
@@ -659,6 +651,12 @@ export const workflowsWiring: WiringFactory = () => {
         checkpoints(instance: Id<"wfi">) {
           const found = ledgerSnapshot(ctx.ledgerPath, (lookup) =>
             loadCheckpoints(lookup.sql, instance),
+          );
+          return Promise.resolve(found.ok ? found.value : found);
+        },
+        sessionTasks(session: Id<"ses">) {
+          const found = ledgerSnapshot(ctx.ledgerPath, (lookup) =>
+            sessionTasksOf(lookup.sql, session),
           );
           return Promise.resolve(found.ok ? found.value : found);
         },
@@ -1113,8 +1111,10 @@ export const workflowsWiring: WiringFactory = () => {
       const agentPorts: AgentPrimitivePorts = {
         async handOff(input) {
           const plan: HandoffPlan = {
+            task: input.task ?? input.origin.step,
             step: input.origin.step,
             participant: input.agent.agent,
+            assignee: null,
             human_turn: input.human,
             cause: "start",
             session: input.session === undefined ? "new" : "same",
@@ -1149,7 +1149,7 @@ export const workflowsWiring: WiringFactory = () => {
               message: applied.error.message,
             };
           }
-          const handed = applied.value.handed;
+          const handed = applied.value.handed[0] ?? null;
           if (handed === null || handed.outcome !== "handed") {
             return {
               ok: false,
@@ -1208,8 +1208,10 @@ export const workflowsWiring: WiringFactory = () => {
                 ? input.session
                 : undefined;
           const plan: HandoffPlan = {
+            task: input.task ?? input.origin.step,
             step: input.origin.step,
             participant: input.agent.agent,
+            assignee: null,
             human_turn: false,
             cause: "start",
             session: input.session === "same" ? "same" : "new",
@@ -1242,13 +1244,14 @@ export const workflowsWiring: WiringFactory = () => {
               message: applied.error.message,
             };
           }
-          if (applied.value.handed?.outcome !== "handed") {
+          const remoteHanded = applied.value.handed[0];
+          if (remoteHanded?.outcome !== "handed") {
             return {
               ok: false,
               reason: "unavailable",
               message:
-                applied.value.handed?.outcome === "not_handed"
-                  ? applied.value.handed.message
+                remoteHanded?.outcome === "not_handed"
+                  ? remoteHanded.message
                   : "remote step handoff failed",
             };
           }
@@ -1396,6 +1399,7 @@ export const workflowsWiring: WiringFactory = () => {
           await built.recordStall({
             instance: info.origin.instance as Id<"wfi">,
             step: info.origin.step,
+            ...(info.task !== undefined ? { task: info.task } : {}),
             session: info.session,
             ...(info.reason !== undefined ? { reason: info.reason } : {}),
             ...(info.message !== undefined ? { message: info.message } : {}),

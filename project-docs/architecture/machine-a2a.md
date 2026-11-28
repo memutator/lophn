@@ -184,7 +184,7 @@ agent가 누구를 부를지 고르는 길이다. system prompt에 싣지 않고
 4. 다른 컴퓨터로 보낸 call은 늘 끝난다: 답, 실패 mail, 취소, 옛 판, 만료, 버리기(다섯 번의 `internal`), 7일 + 10분 뒤의 쓸기 가운데 하나가 닫는다. 켤 때 정산은 보낸 쪽 행을 닫지 않는다.
 5. 받는 기계는 명단의 다른 컴퓨터가 쓰고 이 기계로 보낸 mail만 받는다. 폰, 모르는 기기, 다른 기계를 주장하는 mail, 자기 하위 폴더와 사람의 폴더의 file은 Router에 닿지 않는다. 요청한 쪽의 이름과 agent는 표시이고 무엇도 정하지 않는다.
 6. 다른 컴퓨터의 mail은 그 기계의 mail이 연 session에만 이어 들어간다. 사람이 연 session과 다른 기계의 mail이 연 session에 끼어들지 못한다. 예외는 이 컴퓨터가 그 기계에 연 팀원(열린 자리)의 mail 하나이고 이 컴퓨터의 팀원처럼 팀 규칙이 거른다(16). 팀원의 정체는 그 자리가 도는 기계가 보낸 mail에만 붙는다.
-7. mail이 연 session은 다른 컴퓨터로 새 call을 보내지 못한다(받은 call의 답은 보내기가 아니다. 목록과 명함은 어디로도 읽지 못한다). 예외는 다른 컴퓨터가 spawn mail로 연 팀원 하나이고 자기를 연 컴퓨터로만 보낸다. `opened_by_machine`은 바뀌지 않는다. 이 제한은 그 session 하나에 걸린다: 그 session이 이 컴퓨터에서 연 session, workflow의 `hand_now`, 앱의 다른 컴퓨터 call을 거치면 아직 셋째 컴퓨터에 닿는다(이슈 `mail-opened-session-reaches-third-computer`).
+7. mail이 연 session은 다른 컴퓨터로 새 call을 보내지 못한다(받은 call의 답은 보내기가 아니다. 목록과 명함은 어디로도 읽지 못한다). 예외는 다른 컴퓨터가 spawn mail로 연 팀원 하나이고 자기를 연 컴퓨터로만 보낸다. `opened_by_machine`은 바뀌지 않는다. 이 제한은 그 session 하나에 걸린다: 그 session이 이 컴퓨터에서 연 session, workflow의 task 더하기(`lophn workflow add`), 앱의 다른 컴퓨터 call을 거치면 아직 셋째 컴퓨터에 닿는다(이슈 `mail-opened-session-reaches-third-computer`).
 8. private인 workspace는 mail을 보내지도, 받지도, 목록과 명함에 보이지도, handoff note를 남기지도 않는다. 받는 쪽은 없는 workspace와 private workspace를 같은 답으로 낸다.
 9. mail이 연 session은 받는 컴퓨터가 보낸 컴퓨터에 터미널 입력 허락을 켜 두었을 때만 skip이다. [Start now]는 정하는 때의 허락으로 본다.
 10. 늦게 닿은 call은 사람의 [Start now] 없이 돌지 않는다. 만료된 call과 만료된 대기 줄은 돌지 않는다. 대기 줄의 결정은 사람만 하고 다른 컴퓨터의 터미널과 agent·앱은 하지 못한다.

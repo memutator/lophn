@@ -5,8 +5,8 @@ import type { WorkflowRemote } from "./ports.ts";
 import type {
   HandoffPlan,
   InstanceStep,
-  Participant,
   SessionChoice,
+  TaskAssignee,
   WorkflowInstance,
 } from "../../protocol/workflows/mod.ts";
 
@@ -37,15 +37,11 @@ const unresolved = (
 
 // 참가자는 늘 주소가 된다. workspace가 없으면 instance의 project다.
 // harness agent는 이름이 있는 agent라 `{ agent }` 참가자로 받는다(Router가 harness queue로 보낸다).
-// human은 with의 참가자가 받는다.
 function addressOf(
-  participant: Participant,
+  participant: TaskAssignee["participant"],
   project: string,
   remote: Remote,
 ): Resolved {
-  if ("kind" in participant) {
-    return unresolved("no_with", "a human step needs a with participant");
-  }
   // 다른 컴퓨터의 참가자. 넘길 때마다 명단과 정책으로 푼다.
   if (participant.on !== undefined) {
     if (remote.isPrivate(project as Id<"prj">)) {
@@ -80,24 +76,37 @@ function addressOf(
   };
 }
 
+// task 하나를 맡은 쪽에게 넘기는 plan. 맡은 쪽을 풀지 못했으면(assignee null) unresolved다.
 export function planHandoff(input: {
-  instance: Pick<WorkflowInstance, "id" | "project" | "participants" | "steps">;
+  instance: Pick<WorkflowInstance, "id" | "project" | "steps">;
+  task: string;
   step: string;
+  assignee: TaskAssignee | null;
+  unresolved?: { reason: NotHanded["reason"]; message: string };
   cause: HandoffPlan["cause"];
   // 요청한 값. 시작은 null이다.
   session: SessionChoice | null;
   received: string;
   // 시작 시 검증된 선언적 입력. 첫 step hand-off 본문에 Inputs: 섹션으로 주입한다.
   inputs?: Record<string, unknown>;
-  // 그 참가자가 이 instance에서 마지막으로 step 메시지를 받은 session(다른 컴퓨터의 참가자면 그 컴퓨터의 session).
-  sameSession(participant: string): string | null;
+  // session: same일 때 이을 session(그 갈래에서 같은 agent가 쓴 session).
+  same: string | null;
   remote: Remote;
 }): HandoffPlan {
-  const { instance, step: name, cause, session, received, inputs } = input;
-  const base = { step: name, cause, session };
+  const {
+    instance,
+    task,
+    step: name,
+    cause,
+    session,
+    received,
+    inputs,
+  } = input;
+  const base = { task, step: name, cause, session };
   const fail = (problem: NotHanded): HandoffPlan => ({
     ...base,
     participant: null,
+    assignee: null,
     human_turn: false,
     delivery: null,
     unresolved: problem,
@@ -107,49 +116,38 @@ export function planHandoff(input: {
   if (step === undefined) {
     return fail(unresolved("unknown_step", "the step does not exist"));
   }
-  const by = instance.participants[step.by];
-  if (by === undefined) {
-    return fail(unresolved("unknown_participant", "the step's by is unknown"));
+  const assignee = input.assignee;
+  if (assignee === null) {
+    return fail(
+      input.unresolved ??
+        unresolved("unknown_participant", "the step's by is unknown"),
+    );
   }
-  // 사람 step은 with 참가자의 agent session에 넘기고 사람이 그 session에서 일한다.
-  const human = "kind" in by && by.kind === "human";
-  let key = step.by;
-  let participant = by;
-  if (human) {
-    if (step.with === null) {
-      return fail(unresolved("no_with", "a human step needs a with"));
-    }
-    const helper = instance.participants[step.with];
-    if (helper === undefined) {
-      return fail(
-        unresolved("unknown_participant", "the step's with is unknown"),
-      );
-    }
-    key = step.with;
-    participant = helper;
-  }
+  const { participant, human } = assignee;
   const resolved = addressOf(participant, instance.project, input.remote);
   if ("reason" in resolved) return fail(resolved);
 
-  const same = session === "same" ? input.sameSession(key) : null;
-  const body = stepBody({ step, received, inputs });
-  const participantOpen = "kind" in participant ? undefined : participant.open;
-  const open = step.open ?? participantOpen ?? (human ? "tab" : undefined);
-  const participantWorktree =
-    "kind" in participant ? undefined : participant.worktree;
-  const worktree = step.worktree ?? participantWorktree;
+  const same = session === "same" ? input.same : null;
+  const body = stepBody({ step, task, received, inputs });
+  const open = step.open ?? participant.open ?? (human ? "tab" : undefined);
+  const worktree = step.worktree ?? participant.worktree;
   const permissionMode = step.permission_mode;
+  const common = {
+    ...base,
+    participant: assignee.role,
+    assignee,
+    human_turn: human,
+    ...(open !== undefined ? { open } : {}),
+    ...(permissionMode !== undefined
+      ? { permission_mode: permissionMode }
+      : {}),
+    unresolved: null,
+  };
   if ("remote" in resolved) {
     const { machine, computer, agent, workspace } = resolved.remote;
     // 글 크기는 redaction 뒤에 Router의 sendStep이 본다(not_handed 줄이 된다).
     return {
-      ...base,
-      participant: key,
-      human_turn: human,
-      ...(open !== undefined ? { open } : {}),
-      ...(permissionMode !== undefined
-        ? { permission_mode: permissionMode }
-        : {}),
+      ...common,
       delivery: {
         remote: {
           machine,
@@ -161,26 +159,22 @@ export function planHandoff(input: {
         },
         body,
       },
-      unresolved: null,
     };
   }
   return {
-    ...base,
-    participant: key,
-    human_turn: human,
-    ...(open !== undefined ? { open } : {}),
-    ...(permissionMode !== undefined
-      ? { permission_mode: permissionMode }
-      : {}),
+    ...common,
     ...(worktree !== undefined ? { worktree } : {}),
     delivery: {
       to:
         same === null
           ? resolved.address
-          : { ...resolved.address, session: same, fallback: "new" },
+          : {
+              ...resolved.address,
+              session: same as Id<"ses">,
+              fallback: "new",
+            },
       body,
     },
-    unresolved: null,
   };
 }
 
@@ -243,14 +237,16 @@ export function redactJsonValues(
 // 고정 영어 label이라 받는 쪽 이력의 글이 바뀌지 않는다.
 export function stepBody({
   step,
+  task,
   received,
   inputs,
 }: {
   step: InstanceStep;
+  task: string;
   received: string;
   inputs?: Record<string, unknown>;
 }): string {
-  const lines = [step.prompt, ""];
+  const lines = [step.prompt, "", `Task: ${task}`];
   if (inputs !== undefined && Object.keys(inputs).length > 0) {
     lines.push("Inputs:");
     for (const [key, value] of Object.entries(inputs)) {
@@ -264,7 +260,7 @@ export function stepBody({
   if (step.next.length > 0) {
     lines.push(
       step.parallel === true && step.next.length > 1
-        ? `Next (parallel — hand off together with --next ${step.next.join(",")}): ${step.next.join(", ")}`
+        ? `Next (parallel — finish with --next ${step.next.join(",")}): ${step.next.join(", ")}`
         : `Next candidates: ${step.next.join(", ")}`,
     );
   }
@@ -274,10 +270,10 @@ export function stepBody({
 // [Retry]가 기록된 같은 session에 보내는 짧은 이어가기 안내다. 새 session으로 처음부터 돌리지 않는다.
 export function retryContinueBody(
   step: InstanceStep | null,
-  stepName: string,
+  task: string,
 ): string {
   const lines = [
-    `Continue step "${stepName}" from where you left off and report your result using \`workflow report\` when done.`,
+    `Continue task "${task}" from where you left off and report your result using \`lophn workflow report\` when done.`,
   ];
   if (step !== null) {
     if (step.out !== "") lines.push(`Produces: ${step.out}`);

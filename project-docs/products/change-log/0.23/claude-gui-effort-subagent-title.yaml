@@ -1,5 +1,5 @@
 id: claude-gui-effort-subagent-title
-version: 0.23.196
+version: 0.23.198
 platform_note: none
 title: "Claude GUI: effort를 control로 걸고, background subagent 동안 running이고, 첫 turn 중에도 AI 제목과 봉투 벗긴 제목을 보인다"
 modules:

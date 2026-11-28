@@ -42,7 +42,7 @@ lophn session end ses_xxx
 
 - \`spawn <agent>\` opens a new session of that agent as your child and gives it the work (\`--body\`, repeat \`--image <path>\`). Without \`--workspace\` (\`{"project":"name"}\` or \`{"app":"name"}\`) it opens in your own workspace, where it appears as a tab. \`--as peer|stage\` says what the child is to you and the shell places the tab: \`peer\` (default) is a worker splitting the same job as you; \`stage\` will itself coordinate more sessions or takes the next step. In a project, \`--worktree new|inherit|<wkt_id>\` picks its git worktree (default \`inherit\`). The team is limited in size and depth; a full team answers \`conflict\`.
 - \`message <session>\` talks to a live session you can reach. To your child, its final message of that turn comes back to you by itself. To a sibling or your parent, no answer comes back by itself.
-- \`resume <session>\` revives a dead session you can reach (an ended or archived lophn session, or a chat tab member whose terminal is gone) and gives it the work. \`message\` to a dead session answers \`conflict\`: resume it, or spawn a new one.
+- \`resume <session>\` reopens a dead (archived) session you can reach and gives it the work; it keeps its conversation. A live session answers \`conflict\`: \`message\` it. A session on another computer cannot be resumed. \`message\` to a dead session answers \`conflict\`: resume it, or spawn a new one.
 - **Reuse or new is your call.** When the work continues something a live child already did (a fix, a redo, the next step, a question about its result), \`message\` that child: it keeps its context. \`spawn\` only for work unrelated to what it holds.
 - To give work to, or tell news to, another workspace's lophn, in this order: if the news is about work your parent gave you, put it in your final message (it returns to your parent by itself); else if a session of that lophn is in \`session list\` (your parent, a child or a sibling), \`message\` it; only when none is reachable, \`spawn\` a new one. Never spawn or message just to report a result upward.
 - The commands return at once. Do not poll: after you spawn or message a child, say what you are waiting for and end your turn. The result arrives as new input.
@@ -61,7 +61,7 @@ lophn agent card reviewer
 
 You can reach your parent, your children and your siblings (same parent). You cannot reach cousins or grandchildren: go through the common ancestor. Sessions the person opened are siblings of each other; sessions a workflow engine opened for one instance are siblings.
 
-\`session list\` shows exactly the sessions you can reach: agent profile, title, relation (parent, child, sibling), state (\`working\`, \`idle\` or \`dead\`) and the last answer. \`agent list\` shows the agents you can spawn in your workspace (\`--workspace\` for another one). \`agent card <handle>\` shows what an agent does; read it before you spawn that agent.
+\`session list\` shows exactly the sessions you can reach: agent profile, title, relation (parent, child, sibling), state (\`working\`, \`idle\` or \`dead\`) and the last answer. When the person opened many sessions, it lists the 30 most recently active siblings and \`omitted_siblings\` counts the rest; any open one can still be messaged by its ID. A child you opened on another computer appears with its \`computer\` and \`delivery\`. \`agent list\` shows the agents you can spawn in your workspace (\`--workspace\` for another one). \`agent card <handle>\` shows what an agent does; read it before you spawn that agent.
 
 ## Other computers
 
@@ -69,7 +69,6 @@ You can reach your parent, your children and your siblings (same parent). You ca
 lophn machine computers
 lophn agent list --on <computer> [--workspace '{"project":"my-project"}']
 lophn agent card reviewer --on <computer>
-lophn session list --on <computer>
 lophn spawn reviewer --on <computer> --workspace '{"project":"my-project"}' --body "..."
 lophn message ses_xxx --body "..."
 lophn send <path...> --on <computer> [--note "what these files are for"]
@@ -79,17 +78,17 @@ Cross-computer actions follow **Two Promises**:
 
 | Promise | Needs target online? | What uses it |
 | --- | --- | --- |
-| **Right now** | Yes | Live reads (\`session list --on\`, \`agent list --on\`, \`agent card --on\`), live watching of sessions on that computer, app commands / \`preview\`, remote terminals, remote explorer |
+| **Right now** | Yes | Live reads (\`agent list --on\`, \`agent card --on\`), live watching of sessions on that computer, app commands / \`preview\`, remote terminals, remote explorer |
 | **Arrives when online** | No (queued; held by a Hub computer if offline) | Sending \`spawn --on\` mail and \`message\` to a child there, sending files (\`lophn send\`), exporting settings/workflows, app data & phone changes, \`handoff write\` |
 
 To hand work that needs files, attach them to the \`spawn --on\` (\`--attach <path>\`, repeat \`--attach\`) instead of a separate \`lophn send\`: the receiver gets their paths and is woken again when they arrive. Received files are under \`<data root>/inbox/<trf_...>/\`; read the paths from the message or \`lophn send list\` / \`lophn send status <trf_...>\` instead of searching the disk.
 
-If a live read (\`session list --on\`, \`agent list --on\`) returns \`unavailable\` because the target computer is offline, do not assume sending is blocked: \`spawn --on\`, \`message\` to a child there, \`lophn send\`, and \`handoff write\` still queue and deliver when it comes back.
+If a live read (\`agent list --on\`, \`agent card --on\`) returns \`unavailable\` because the target computer is offline, do not assume sending is blocked: \`spawn --on\`, \`message\` to a child there, \`lophn send\`, and \`handoff write\` still queue and deliver when it comes back.
 
 - \`machine computers\` lists the person's computers. \`--on <computer>\` takes a name or id from it. Each computer has its own agents, projects and sessions.
-- The workspace there is a project by its cross-computer \`pri_\` id (from \`lophn project identity\` on that computer or from \`agent list --on\`), an app slug or \`app_\` id (an app slug works even when that app is not installed on this computer), or \`{"home":true}\`. A project name works only when the same project is also on this computer. Without one, \`agent list\` and \`agent card\` look in the workspace you run in, and \`spawn --on\` opens the agent in your own workspace there. \`session list --on\` shows the children you opened there with \`spawn --on\`; \`message\` one by its session ID, without \`--on\`.
+- The workspace there is a project by its cross-computer \`pri_\` id (from \`lophn project identity\` on that computer or from \`agent list --on\`), an app slug or \`app_\` id (an app slug works even when that app is not installed on this computer), or \`{"home":true}\`. A project name works only when the same project is also on this computer. Without one, \`agent list\` and \`agent card\` look in the workspace you run in, and \`spawn --on\` opens the agent in your own workspace there. \`message\` a child you opened there by its session ID, without \`--on\`.
 - \`spawn --on\` and \`message\` to that child carry text only. To send files or folders to another computer, use \`lophn send <path...> --on <computer> [--note "..."]\` — they land in that computer's inbox (held by a Hub computer if it is offline) and are never auto-extracted or executed. For git project code, check whether \`git\` or \`project.clone\` fits better.
-- \`spawn <handle> --on <computer>\` opens a child there: the handle comes from \`agent list --on\` (read its \`agent card --on\` first), and \`--workspace\` works as above (without it, your own workspace). It returns at once, even when that computer is off; if the child cannot start there (no such agent, the person there skipped it), you are told later. The child counts in your team here and \`session list\` shows its computer and state. It is a leaf: it cannot spawn sessions and reaches only the computer that opened it, and its final message of the turn comes back to you. Its \`ask\` comes to you.
+- \`spawn <handle> --on <computer>\` opens a child there: the handle comes from \`agent list --on\` (read its \`agent card --on\` first), and \`--workspace\` works as above (without it, your own workspace). It returns at once, even when that computer is off; if the child cannot start there (no such agent, the person there skipped it), you are told later. The child counts in your team here and \`session list\` shows it with its \`computer\` and \`delivery\`. It is a leaf: it cannot spawn sessions and reaches only the computer that opened it, and its final message of the turn comes back to you. Its \`ask\` comes to you.
 - To install an app shared from another computer onto this one, run \`lophn app take-in <slug>\` (takes either the app's slug or \`app_\` id).
 - Which computer and agent to spawn is for your instructions and the person to decide; lophn does not pick one.
 

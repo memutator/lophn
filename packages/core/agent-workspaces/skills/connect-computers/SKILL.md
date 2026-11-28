@@ -16,10 +16,10 @@ Everything across the person's computers follows one of two promises:
 
 | Promise | Target computer | What uses it |
 | --- | --- | --- |
-| **Right now** | Must be online | Live reads (`session list --on`, `agent list --on`, `agent card --on`), live watching of sessions on that computer, app commands & `preview`, remote terminals, remote explorer |
+| **Right now** | Must be online | Live reads (`agent list --on`, `agent card --on`), live watching of sessions on that computer, app commands & `preview`, remote terminals, remote explorer |
 | **Arrives when online** | Can be offline (held by a Hub computer, delivered when it turns on) | File transfers (`lophn send <path...> --on <computer>`), exported settings & workflows, app data sync & phone changes, `spawn --on` mail, `handoff write` |
 
-If a live read (`session list --on`, `agent list --on`) fails because a computer
+If a live read (`agent list --on`, `agent card --on`) fails because a computer
 is offline, do not tell the person that sending is impossible: queued deliveries
 (`spawn --on`, `lophn send`, `handoff write`) still queue
 and arrive when that computer comes back.

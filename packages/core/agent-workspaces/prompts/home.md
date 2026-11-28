@@ -65,7 +65,7 @@ decisions of the plan.
   data stays local per computer); if the app is not in `available` yet, it may be
   private on that computer or still arriving.
 - Cross-computer actions follow **Two Promises**: **Right now** (needs target
-  computer online: live `session list --on`, `agent list --on`, `agent card --on`,
+  computer online: live `agent list --on`, `agent card --on`,
   live watching of sessions, `preview`, remote terminals, remote explorer) vs
   **Arrives when online** (queues and holds via a Hub computer when offline:
   `lophn send <path...> --on <computer>` for files (to hand work that needs them,

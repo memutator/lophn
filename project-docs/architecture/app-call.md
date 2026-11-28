@@ -98,7 +98,7 @@ invocation의 끝 상태는 성공, 실패, 막힘(`denied`), 결과 모름(`unk
 
 ### 앱의 session 시야
 
-앱 process와 앱 화면은 lophn의 agent session을 읽고 멈춘다(`architecture/workspace-session.md`의 session lifecycle). 앱 process는 broker(`/_lophn/broker/sessions/*`) → core route `app_sessions.list|status|stop`(actor app, 자식 credential 허용 목록)만 쓰고(열기·끝내기·call 보내기는 앱 process에 없다), 앱 화면은 `lophnApp.sessions`를 shell main이 사람 자격으로 부르며 sender view의 앱을 입력에 싣는다. 보이는 session은 그 앱 workspace에 사는 agent가 call로 닿을 수 있는 workspace의 것뿐이고(`mayReachWorkspace`: agent 쌍 규칙 없이 workspace 쌍 규칙, 같은 workspace, private) 안 보이는 session은 없는 session과 같다. 멈춘 것은 program 기록(`session_stopped_by_app`)으로 남는다. 부모 invocation이 돌고 있지 않아도 된다.
+앱 process와 앱 화면은 lophn의 agent session을 읽고 멈춘다(`architecture/workspace-session.md`의 session lifecycle). 앱 process는 broker(`/_lophn/broker/sessions/*`) → core route `app_sessions.list|status|stop`(actor app, 자식 credential 허용 목록)만 쓰고(열기·끝내기·call 보내기는 앱 process에 없다), 앱 화면은 `lophnApp.sessions`를 shell main이 사람 자격으로 부르며 sender view의 앱을 입력에 싣는다. 보이는 session은 그 앱 workspace에서 앱이 보낸 call이 닿을 수 있는 workspace의 것뿐이고(workspace 쌍 규칙, 같은 workspace, private) 안 보이는 session은 없는 session과 같다. 멈춘 것은 program 기록(`session_stopped_by_app`)으로 남는다. 부모 invocation이 돌고 있지 않아도 된다.
 
 앱 **화면**은 agent에게 call을 보내는 쪽이기도 하다(`architecture/agent-call.md`의 "앱이 보낸 call"). 한 IPC 통로(`app:agents`, `{op, input}`)로 core의 `app_calls.*`·`app_agents.list`·`app_sessions.end`를, `lophnApp.agent.open`으로 `app_sessions.open`을 부른다(shell main이 앱을 싣는다). 앱 process에는 call 보내기와 session 열기·끝내기 길이 없다(상한 없는 unattended turn을 막는다). 앱이 열 수 있는 session은 기본이 그 앱 workspace이고 call 정책이 닿게 허락한 workspace에도 열 수 있다(`opened_by_app` 표시). 끝낼 수 있는 session은 자기가 연 것뿐이다. call의 끝남은 `lophn`의 `call.settled` event로 그 앱의 화면에만 간다.
 

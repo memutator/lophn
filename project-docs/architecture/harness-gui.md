@@ -60,7 +60,7 @@ Claude Code, Codex, OpenCode, omp, Antigravity(`agy`)는 터미널 TUI로 쓴다
 - **view 바꾸기.** TUI→GUI는 도는 CLI를 끝내고 다시 띄워 도는 turn이 끊기고 그 터미널을 그린 모든 화면이 chat 화면으로 바뀐다. GUI→TUI는 도는 turn과 background task와 줄 선 메시지가 멈춘다. 그래서 `coding_sessions/switch_plan`이 무엇이 멈추는지 말하고, 사람이 확인한 뒤에만 `coding_sessions/switch`를 부른다. `confirmed: true`가 없으면 `invalid_input`이다. 사람이 본 `stops`를 같이 실어 보냈는데 그 사이 멈출 일이 달라졌으면 `conflict`(`details.reason: stale_plan`)로 거절한다. 같은 `key`는 한 번만 바꾼다. desktop 탭 머리의 toggle도 같은 route다. 거절은 그 code와 `details.reason`(`no_session`·`not_running`·`unsupported_os`·`failed`·`stale_plan`)이다.
 - **열기.** `coding_sessions/open {project, harness, agent?, resume?, key}`는 컴퓨터에 coding session을 새로 열거나 저장된 harness agent session을 이어 연다. harness는 GUI harness 가운데 하나다. `agent`를 주면(project workspace만, `resume`과 함께 쓰지 않는다) 그 custom harness agent 프로필의 팀원 session(`harness_gui = 1`)을 미리 만들어 연 터미널에 묶고, GUI handle이 설 때 그 agent 정의의 `harness_config`·`permissions.deny`를 싣고 `coding_sessions/list`에 `agent`·`agent_name`을 낸다(사람이 직접 연 탭이라 turn이 끝나도 자동으로 닫지 않는다). `resume`은 그 project의 ledger harness agent session이다(그 CLI session id는 core가 싣는다). core는 그 session이 그 harness의 것인지, 저장된 CLI session이 있는지, 같은 CLI session이 이미 터미널에 열려 있지 않은지, TUI가 hold하거나 background turn·handle이 살아 있는 session이 아닌지를 먼저 보고(`not_found`·`invalid_input`·`conflict`), GUI handler가 아직 준비되지 않았으면 터미널을 열지 않고 `unavailable`이며, 그 project에 새 터미널을 열어 사람이 치는 것과 같은 `<harness> --gui [--resume <id>]`(Settings › Coding agents에 저장한 command·flag가 있으면 함께 적용)를 친다(hook → handle의 같은 길). 그 project를 보이는 창이 있으면 탭으로도 보인다. 창이 없어도 열린다. 답은 친 뒤 바로 그 터미널의 session이고, handle은 CLI가 뜬 뒤에 선다(폰은 `StateChanged{coding_sessions}`마다 snapshot을 읽어 1분까지 기다린다). 이어 연 session은 그 터미널이 끝날 때까지 hold해 background 실행기가 같은 CLI session에 둘째 process를 띄우지 않는다.
 
-**팀원.** project 터미널의 GUI 탭은 lophn 팀원 session 하나다(Home과 앱 workspace의 탭은 아니다). 다른 agent가 `session list`에서 보고 call을 보내며, 그 탭의 CLI가 그 session의 agent로 `lophn`을 부른다.
+**팀원.** project 터미널의 GUI 탭은 lophn 팀원 session 하나다(Home과 앱 workspace의 탭은 아니다). 다른 agent가 `session list`에서 보고 `message`를 보내며, 그 탭의 CLI가 그 session의 agent로 `lophn`을 부른다.
 ```
 GUI handle이 CLI session id를 알림 ─ core(terminal-agents/member) ─ 같은 project·harness·CLI session의 열린 팀원? ─ 있으면 잇고 없으면 harness/open_member
 call·reply·알림 ─ Router(transport harness) ─ harness queue ─ 탭이 쉬고 줄 선 것도 turn을 기다리는 메시지도 없으면
@@ -76,9 +76,9 @@ call·reply·알림 ─ Router(transport harness) ─ harness queue ─ 탭이 �
 - **띄우는 옵션.** 팀원 탭과 background 실행 모두 adapter가 `lophn`을 부를 길을 연다: Claude는 `Bash(lophn *)` 허락과 정의의 deny, Codex는 app-server에 sandbox network 허락. Agent 정의의 `harness_config`(model·options)는 `launch` 번들로 넘겨지며 우선순위는 명시적 CLI flag(`args`) > 이전 run `carry` > `launch` > CLI 기본값이다.
 - **열기.** 묶인 탭이 없는 팀원(탭을 닫았거나 core가 다시 켜졌거나, project에서 부른 내장 coding agent의 새 session)에게 입력이 오면 core가 그 project에 터미널을 열어(팀원 session에 `worktree_id`가 묶여 있으면 해당 worktree 경로와 환경 변수로, [worktree.md](worktree.md)) CLI session을 resume하거나 새로 띄운다. 열지 못하거나 60초 안에 GUI가 서지 않거나 GUI 전에 터미널이 끝나면 기다리던 call을 실패로 돌려준다. 늦게 서는 터미널은 끝날 때까지 그 팀원의 것이라 둘째 탭을 열지 않는다. 묶인 탭이 restart harness의 TUI를 보이는 동안은 새로 열지 않고 기다린다.
 - **background 모드.** 터미널 없는 실행(`terminal: null`, `harness_gui = 0`)도 같은 다섯 상주 어댑터 계약을 그대로 쓴다. `fetchCatalog`로 model·option 축을 조회해 `HarnessCatalogManager`에 캐시하고, 열린 탭이나 background handle이 model 목록을 받을 때마다 passive warming으로 캐시를 갱신한다.
-- **닫기.** core가 연 터미널은 project마다 한꺼번에 8개까지 일한다(GUI를 띄우는 중이거나 turn이 도는 탭만 센다. 쉬는 탭과 사람이 연 탭은 세지 않는다). 아홉째가 필요한 입력은 자리가 날 때까지 줄 서고(30분 안에 나지 않으면 실패로 돌려준다), 자리는 turn이 끝나거나 터미널이 끝나면 난다. core가 call을 받으려고 연 탭은 그 turn이 끝나고 queue가 비면 닫는다. 답을 기다리는 열린 call이 있거나 도는 workflow step을 맡은 session의 탭은 닫지 않는다(닫으면 답이 올 때마다 `--resume`으로 다시 띄운다). `team spawn`으로 열린 팀원(팀 상한이 따로 있다)과 사람이 그 탭에서 turn을 돌렸거나 터미널에 친 탭은 두고, 사람이 연 탭은 닫지 않는다. session은 남아 다음 call에 다시 열린다.
+- **닫기.** core가 연 터미널은 project마다 한꺼번에 8개까지 일한다(GUI를 띄우는 중이거나 turn이 도는 탭만 센다. 쉬는 탭과 사람이 연 탭은 세지 않는다). 아홉째가 필요한 입력은 자리가 날 때까지 줄 서고(30분 안에 나지 않으면 실패로 돌려준다), 자리는 turn이 끝나거나 터미널이 끝나면 난다. core가 call을 받으려고 연 탭은 그 turn이 끝나고 queue가 비면 닫는다. 답을 기다리는 열린 call이 있거나 도는 workflow step을 맡은 session의 탭은 닫지 않는다(닫으면 답이 올 때마다 `--resume`으로 다시 띄운다). `spawn`으로 열린 팀원(팀 상한이 따로 있다)과 사람이 그 탭에서 turn을 돌렸거나 터미널에 친 탭은 두고, 사람이 연 탭은 닫지 않는다. session은 남아 다음 call에 다시 열린다.
 - **끝내기.** 사람이 사이드바 Recent에서 그 터미널 coding session 줄을 지우면(`coding_sessions/forget`) 그 팀원 session을 보관한다.
-- **보이기.** 팀원 session은 그 터미널 탭이 자리다. 화면의 session 목록·snapshot·event, 앱의 session 목록, attention, Agent 탭 열기에는 나오지 않는다. agent가 읽는 `session list`·`team read`에는 그 탭의 상태(사람의 승인을 기다리면 waiting)와 제목으로 서고, 묶인 탭이 없으면 idle이다.
+- **보이기.** 팀원 session은 그 터미널 탭이 자리다. 화면의 session 목록·snapshot·event, 앱의 session 목록, attention, Agent 탭 열기에는 나오지 않는다. agent가 읽는 `session list`에는 그 탭의 상태(사람의 승인을 기다리면 waiting)와 제목으로 서고, 묶인 탭이 없으면 idle이다.
 
 **adapter 다섯의 모양.**
 
@@ -177,7 +177,7 @@ adapter마다 다른 설계는 이렇다. CLI 호출 이름은 reference에 있�
 30. **handle은 화면 연결과 상관없이 산다.** desktop이나 폰이 떨어져도 handle과 CLI는 돌고, 다시 붙은 화면은 `coding_sessions/list`와 `acp/snapshot`을 다시 읽는다.
 31. **폰이 TUI session을 GUI로 바꾸는 것은 사람이 확인한 뒤에만이다.** 도는 turn이 끊기는 되돌릴 수 없는 일이라 route가 `confirmed: true`를 요구하고 폰이 부르는 길도 같다.
 32. **팀원의 입력은 하나씩, 탭이 쉴 때만 넣는다.** 도는 turn에 끼우지 않는다(입력 하나가 turn 하나). Claude가 줄 선 메시지 여럿을 한 turn에 묶지 않게 하고 turn과 call의 짝이 정확하다.
-33. **call의 답은 그 call이 연 turn의 마지막 agent 글뿐이다.** ledger turn은 넣은 입력이 첫 사람·받은 메시지인 ACP turn에만 묶는다(그 turn 중 사람의 steer는 그대로 call의 turn이다). 사람 메시지가 연 turn이 그 입력을 가져갔으면(adapter가 줄을 묶었다) 그 turn의 글은 답이 아니고 ledger에 남기지 않으며 call은 실패로 돌아간다(그 turn에서 harness가 `lophn call reply`로 답했으면 그것). 사람이 친 글이 아직 turn에 들지 않았으면 넣지 않고, ledger turn을 연 사이 사람 turn이 열렸으면 다시 쉴 때 넣는다.
+33. **call의 답은 그 call이 연 turn의 마지막 agent 글뿐이다.** ledger turn은 넣은 입력이 첫 사람·받은 메시지인 ACP turn에만 묶는다(그 turn 중 사람의 steer는 그대로 call의 turn이다). 사람 메시지가 연 turn이 그 입력을 가져갔으면(adapter가 줄을 묶었다) 그 turn의 글은 답이 아니고 ledger에 남기지 않으며 call은 실패로 돌아간다. 사람이 친 글이 아직 turn에 들지 않았으면 넣지 않고, ledger turn을 연 사이 사람 turn이 열렸으면 다시 쉴 때 넣는다.
 34. **turn 자격은 그 turn에만 산다.** file은 turn이 끝나면 지워지고 자격도 끝난다. 늦게 온 자격, 터미널 끝, handle 닫힘도 file과 살아 있는 자격을 남기지 않는다. 자격은 그 session과 그 project 조건에 묶인다. CLI는 file이 비면 사람 자격으로 바꾸지 않는다.
 35. **call은 영영 기다리지 않는다.** 가져간 turn이 답 없이 끝나거나, 30초(사람 turn이 도는 동안은 다시 잰다) 안에 turn이 열리지 않거나(adapter 줄에 남았으면 뺀다), 탭을 열 수 없으면 보낸 쪽에 `receiver_ended`로 돌아간다. 탭이 닫혀도 queue에 남은 call은 다시 연 탭으로 간다. 아직 가져가지 않은 call은 restart 탭이 TUI를 보이는 동안 기다린다.
 37. **core가 연 탭은 한정된다.** project마다 한꺼번에 일하는 탭이 8개까지이고 넘는 입력은 줄 서며, 할 일이 끝나면 닫는다(위 "닫기").
@@ -239,7 +239,7 @@ adapter마다 다른 설계는 이렇다. CLI 호출 이름은 reference에 있�
 - **팀원은 화면에서 터미널 탭으로만 보인다.** 화면을 구독하는 Bus가 팀원 session의 event를 거른다(`hidingSessions`). 버린 안: 화면 쪽에서 표시로 거르기(session store가 event로 줄을 세워 표시 없는 event가 새 줄을 만든다). (agent)
 - **project에서 부른 내장 coding agent는 GUI 탭 팀원으로 연다.** 사람이 지켜보고 끼어들 수 있다. Home·앱 workspace와 사람이 Agent 탭으로 연 session은 headless 그대로다. (agent)
 - **core가 coding agent CLI를 스스로 띄우는 것은 사람이 그것을 켰을 때뿐이다(lead, 2026-11-21).** 사람이 연 GUI 탭이 팀원인 것은 사람의 결정이지만, 사람이 없는 곳에 CLI를 띄우는 것은 headless와 같은 허락(`extensions.harness.enabled`)을 받는다.
-- **core가 연 탭은 project마다 일하는 것이 8개까지이고 할 일이 끝나면 닫는다(lead, 2026-11-21; 넘으면 줄 서고 열린 call·도는 step이 있으면 닫지 않는다, agent).** 팀(team spawn)은 자기 상한이 있고 사람이 쓴 탭은 사람의 것이라 닫지 않는다.
+- **core가 연 탭은 project마다 일하는 것이 8개까지이고 할 일이 끝나면 닫는다(lead, 2026-11-21; 넘으면 줄 서고 열린 call·도는 step이 있으면 닫지 않는다, agent).** 팀(spawn)은 자기 상한이 있고 사람이 쓴 탭은 사람의 것이라 닫지 않는다.
 - **turn 자격은 누가 했는지를 남기는 것이지 가두는 것이 아니다(lead, 2026-11-21).** coding agent는 사람의 shell이라 변수를 지우면 사람 자격으로 control connect를 한다. headless도 같고 막지 않는다.
 - **call의 turn 중 사람의 steer는 그 turn을 사람의 것으로 바꾸지 않는다(lead, 2026-11-21).** 마지막 agent 글이 그대로 답이다.
 

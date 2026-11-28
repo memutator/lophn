@@ -147,7 +147,7 @@ spawn된 session(`spawned_by` 있음)의 `ask` tool(질문)과 일반 `ask`(승�
 
 - 팀 자식의 권한 단계는 `min(부모 단계, 정의/전역 기본값)`으로 상한을 둔다. 질문은 단계와 맥락에 상관없이 부모에게 간다. 사람 전용 등급(`approval: "person"` 설정, `project_command_definition`, 미신뢰·변경된 `local_tool`)은 부모가 대신 허락하지 못하며 `deny no_person`이다.
 - unattended 여부는 core가 질문 입구에서 가른다. 자식이 아니고 turn이 unattended면 `unattended`를 바로 돌려준다. ask call은 자식 turn의 unattended 표시를 싣고 가므로, unattended 사슬의 root가 받은 물음에서는 root의 `ask`가 `unattended`를 돌려주고 root가 스스로 정한다.
-- 부모의 답은 구조다: `lophn call reply <call> --allow | --reject [--body <이유>]`(`ReplyCall.decision`). `always`와 `session`은 없어서 부모가 규칙이나 session grant를 더하는 길이 없다. 부모의 허락은 `once`뿐이고, 자식의 request는 `allowed_choices`가 `["once", "reject"]`이며 `always_patterns`가 비어 있다. `deny`는 판정에서 끝나 request가 열리지 않으므로 부모에게 가지 않는다. 거절은 tool 결과 `the parent rejected this tool call: <이유>`다. 질문의 답 글은 `{outcome: "parent_reply", message}`로 가고 `human_message`처럼 그 글이 답인지는 model이 읽는다.
+- 부모의 답은 구조다: `lophn ask answer <call> --allow | --reject [--body <이유>]`(`AnswerChildAsk.decision`). `always`와 `session`은 없어서 부모가 규칙이나 session grant를 더하는 길이 없다. 부모의 허락은 `once`뿐이고, 자식의 request는 `allowed_choices`가 `["once", "reject"]`이며 `always_patterns`가 비어 있다. `deny`는 판정에서 끝나 request가 열리지 않으므로 부모에게 가지 않는다. 거절은 tool 결과 `the parent rejected this tool call: <이유>`다. 질문의 답 글은 `{outcome: "parent_reply", message}`로 가고 `human_message`처럼 그 글이 답인지는 model이 읽는다.
 - 부모 call의 body는 program이 만든다. 승인은 카드 내용(명령 글이나 tool 이름)만 싣는다.
 - request·질문과 event는 그대로 나오되 `to_parent: true` 표시를 단다. renderer 대기 목록, toast·OS 알림, acp projection은 그 표시로 걸러 카드를 만들지 않는다. 자식 탭의 session 상태는 그대로 `waiting`이다. 사람이 자식 session에 메시지를 보내면 질문이 풀리는 길은 그대로다.
 - 한쪽이 먼저 끝나는 경우:
@@ -272,7 +272,7 @@ event (남지 않는다. commit 뒤 Bus)
 - 설정과 secret을 넣는 기기는 터미널 입력을 허락받은 기기다. 허락을 하나 더 만들지 않는다. 이유: 터미널에 칠 수 있는 기기는 이미 그 기계를 온전히 다룬다. 허락받은 기기의 확인이 필요한 command는 받는 core가 handle을 붙인다. (사람 "기존의 approval이랑 크게 다를 게 없다", 2026-11-18)
 - 팀 자식의 질문과 승인은 사람이 아니라 부모가 먼저 답한다. 이유: 자식의 물음이 모두 사람에게 오면 coordinator가 할 일을 사람이 한다. 부모가 판단할 수 없으면 자기 `ask`로 위로 올린다. (사람, 2026-11-08)
   - 올리는 장치를 따로 두지 않는다. 부모가 자기 `ask`를 쓰면 같은 규칙이 사슬을 만든다. (agent)
-  - 부모의 승인 답은 글이 아니라 `call reply`의 구조 칸이다. 새 명령을 두지 않았다. 부모는 이미 `call reply`를 안다. (agent)
+  - 부모의 승인 답은 글이 아니라 `ask answer`의 구조 칸(`decision`)이다. 일의 결과를 돌려주는 길(자동)과 명령이 섞이지 않는다. (agent)
   - 팀 자식의 event는 그대로 내고 `to_parent` 표시로 거른다. `TurnResumed`, snapshot의 `waiting`, acp가 그 event에 기댄다. (agent)
   - 팀 자식의 권한 단계는 `min(부모 단계, 정의/전역 기본값)`으로 상한을 두고, 사람 전용 등급은 부모가 대신하지 못한다. (agent, 2026-11-25)
 - **이 컴퓨터 앱의 허락은 skill 배포 하나이고, 배포되지 않은 앱 호출은 거절이 아니라 Gate의 ask다. `always`는 그 앱의 public skill을 부른 session의 workspace 층에 배포하고, 묻지 않는 범위는 앱 단위다. 묻지 못하는 agent 호출은 닿지 않은 앱을 부르지 못한다: 앱 호출 경로가 Gate가 기록한 run을 한 번 더 확인한다.** 이유: 아는 것이 agent를 움직이므로 알리는 것만 관리하면 허락을 따로 관리할 일이 거의 없다. 사람에게는 묻는 카드가 배포의 시작이 된다. Gate의 `once | session | always | reject`를 그대로 쓰고 새 범주를 만들지 않았다. 배포 명령을 묻는 것은 `setting` 종류의 카드를 쓴다(`once | reject`). (사람, 2026-11-28. `unattended`와 묻지 못하는 호출은 지금의 거절 규칙 그대로다. `full`은 사람이 맡긴 것이라 묻지 않는다: agent가 정했고 MCP·로컬 tool의 `full` 규칙과 같다.)

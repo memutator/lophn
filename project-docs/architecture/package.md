@@ -96,7 +96,7 @@ publish는 같은 규칙을 폴더 `@lophn/cap-*` 의존에 적용해 낸 `permi
 ## 판 올리기
 
 - 내장 SDK의 판을 올리면 `migrate-sdk` 메모를 쓴다(`sdk-note` skill). `app.sdk_status`가 앱의 켜진 release가 봉인한 `@lophn` 판을 설치된 판, 지원 하한(`lophn.supported_from`)과 견줘 단계(`required`: 하한보다 옛 판, `available`: 하한 위지만 지금 판보다 옛 판, `current`)와 읽을 메모 file 이름을 낸다. `@me`는 보지 않는다.
-- `@me` 판은 메모가 없다. 낸 앱이 그 판을 쓰는 앱(`packages.usage`, `package.read`의 `used_by`)의 lophn에게 `call send`로 알리고, 소비 앱이 두 곳의 pin을 같이 올린다.
+- `@me` 판은 메모가 없다. 낸 앱이 그 판을 쓰는 앱(`packages.usage`, `package.read`의 `used_by`)의 lophn에게 `spawn`이나 `message`로 알리고, 소비 앱이 두 곳의 pin을 같이 올린다.
 
 ## 경계와 계약
 

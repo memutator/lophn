@@ -547,7 +547,8 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
   const browserProfiles = useBrowserProfiles();
   const surface = surfaceApi();
   // 이 workspace의 기계(범위). 갈래는 기계가 아니라 그 기계 묶음의 능력으로 본다: 이 컴퓨터의 shell host나 기기가 부를 수 없는
-  // 관리 route가 필요한 것(설정, Agents, tray)은 `here`, 앱 화면은 `appViews`가 있어야 선다.
+  // 관리 route가 필요한 것(설정, Agents)은 `here`, 앱 화면은 `appViews`가 있어야 선다.
+  // chrome(오른쪽 sidebar 앱 panel, tray, 빠른 실행, 작업 표시줄)은 이 컴퓨터의 작업 환경이라 기계와 상관없이 이 컴퓨터 범위로 그린다(`remote.md`).
   const { machine, machineData } = useHostMachine();
   const data = useMachineData();
   const machinesView = useMachinesView();

@@ -27,7 +27,7 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
-import { dirname, join, relative, sep } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
@@ -328,7 +328,9 @@ async function main(): Promise<void> {
   }
   const target = TARGETS[name as TargetName];
   const dirOnly = process.argv.includes("--dir");
-  const out = option("--out") ?? join(repo, "build", name);
+  // electron-builder는 cwd가 app/이라 상대 경로를 거기서 푼다. 이 script와 builder가 다른 폴더를 보면
+  // 설치 묶음 없는 installer가 나오므로 여기서 절대 경로로 굳힌다.
+  const out = resolve(option("--out") ?? join(repo, "build", name));
   // 제품 판은 root package.json 하나다. Electron 앱에는 build 때 넣는다.
   const version: string = JSON.parse(
     await readFile(join(repo, "package.json"), "utf8"),

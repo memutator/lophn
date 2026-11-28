@@ -1,4 +1,4 @@
-// workflow instance의 줄을 화면에 그릴 꼴로 바꾸는 순수 규칙. desktop workflow 탭(model.ts)과 폰 앱이 같이 쓴다.
+// workflow run의 task와 줄을 화면에 그릴 꼴로 바꾸는 순수 규칙. desktop workflow 탭(model.ts·task-list.ts)과 폰 앱이 같이 쓴다.
 // import는 i18n뿐이고 type은 쓰는 모양만 받는다. desktop의 view type(workspace/source.ts)을 import하면 폰의 typecheck가
 // desktop tab 전체를 끌어오기 때문이다.
 import { type MessageKey, t } from "@lophn/i18n";
@@ -6,14 +6,17 @@ import { type MessageKey, t } from "@lophn/i18n";
 export type Shown = "running" | "human" | "ended" | "stopped";
 
 type RunState = "running" | "ended" | "stopped";
-type Current = {
-  readonly step: string;
-  readonly human_turn: boolean;
-} | null;
 
-/** 목록과 머리가 보이는 상태. 도는 instance가 사람 차례면 human이다. */
-export const shownOf = (state: RunState, current: Current): Shown =>
-  state !== "running" ? state : current?.human_turn ? "human" : "running";
+/** 목록과 머리가 보이는 상태. 도는 instance에 사람 차례인 task가 열려 있으면 human이다. */
+export const shownOf = (
+  state: RunState,
+  open: readonly { readonly human_turn: boolean }[],
+): Shown =>
+  state !== "running"
+    ? state
+    : open.some((task) => task.human_turn)
+      ? "human"
+      : "running";
 
 export const STATE_KEY: Record<Shown, MessageKey> = {
   running: "workflow.label.state-running",
@@ -22,19 +25,22 @@ export const STATE_KEY: Record<Shown, MessageKey> = {
   stopped: "workflow.label.state-stopped",
 };
 
-export type StepShown =
-  | "human"
+/** task 한 개가 보이는 상태. */
+export type TaskShown =
+  | "waiting"
   | "current"
-  | "stopped"
+  | "human"
+  | "blocked"
   | "reported"
-  | "waiting";
+  | "cancelled";
 
-export const STEP_KEY: Record<StepShown, MessageKey> = {
-  human: "workflow.label.state-human",
+export const TASK_KEY: Record<TaskShown, MessageKey> = {
+  waiting: "workflow.label.task-waiting",
   current: "workflow.label.step-current",
-  stopped: "workflow.label.step-stopped",
+  human: "workflow.label.state-human",
+  blocked: "workflow.label.state-blocked",
   reported: "workflow.label.step-reported",
-  waiting: "workflow.label.step-waiting",
+  cancelled: "workflow.label.task-cancelled",
 };
 
 /** 넘기지 못한 이유(protocol의 `NOT_HANDED_REASONS`) → 글. 모르는 값은 unresolved 글이다. */
@@ -80,81 +86,132 @@ export function participantText(participant: Participant): string {
     : t("workflow.label.participant-on", { who: placed, computer: on });
 }
 
-type Line = { readonly kind: string; readonly step?: string | null };
+type Task = {
+  readonly key: string;
+  readonly step: string | null;
+  readonly kind: string;
+  readonly state:
+    | "pending"
+    | "started"
+    | "completed"
+    | "failed"
+    | "interrupted"
+    | "cancelled";
+  readonly assignee: {
+    readonly role: string;
+    readonly human: boolean;
+  } | null;
+  readonly started_at: string | null;
+  readonly seq: number;
+};
 
-interface Detail<S extends { readonly name: string }, L extends Line, R> {
-  readonly instance: {
-    readonly state: RunState;
-    readonly steps: readonly S[];
-    readonly current: Current;
-    readonly active_steps?: readonly {
-      readonly step: string;
-      readonly human_turn: boolean;
-    }[];
-  };
-  readonly last_reports: Readonly<Record<string, R>>;
+type Line = {
+  readonly kind: string;
+  readonly task?: string | null;
+  readonly next?: readonly string[];
+};
+
+interface Detail<T extends Task, L extends Line> {
+  readonly instance: { readonly state: RunState };
+  readonly tasks: readonly T[];
   readonly lines: readonly L[];
 }
 
-export interface StepRow<S, L, R> {
-  readonly step: S;
-  readonly shown: StepShown;
-  /** 그 step의 마지막 report. 아직 없으면 undefined. */
-  readonly report: R | undefined;
-  readonly lines: readonly L[];
-  /** 그 step의 마지막 줄이 넘기지 못함이거나 lophn이 다시 켜진 것이면 그 줄(다시 넘기면 마지막 줄이 바뀌어 사라진다). */
-  readonly notice: L | null;
-  readonly current: boolean;
-}
-
-/** instance의 steps 순서대로 step 줄을 만든다. */
-export function stepRows<
-  S extends { readonly name: string },
-  L extends Line,
-  R,
->(detail: Detail<S, L, R>): StepRow<S, L, R>[] {
-  const { instance, last_reports, lines } = detail;
-  const activeList =
-    instance.active_steps !== undefined
-      ? instance.active_steps
-      : instance.current === null
-        ? []
-        : [instance.current];
-  const activeByStep = new Map(activeList.map((a) => [a.step, a]));
-  return instance.steps.map((step) => {
-    const stepLines = lines.filter((line) => line.step === step.name);
-    const report = last_reports[step.name];
-    const active = activeByStep.get(step.name);
-    const current = active !== undefined;
-    const shown: StepShown = current
-      ? active.human_turn === true
+export function taskShownOf(task: Task, state: RunState): TaskShown {
+  switch (task.state) {
+    case "pending":
+      return state === "running" ? "waiting" : "cancelled";
+    case "started":
+      return task.assignee?.human === true || task.kind === "human"
         ? "human"
-        : instance.state === "stopped"
-          ? "stopped"
-          : "current"
-      : report === undefined
-        ? "waiting"
-        : "reported";
-    const last = stepLines.at(-1);
-    const notice =
-      last?.kind === "not_handed" ||
-      last?.kind === "lophn_restarted" ||
-      last?.kind === "step_stalled"
-        ? last
-        : null;
-    return { step, shown, report, lines: stepLines, notice, current };
+        : "current";
+    case "failed":
+    case "interrupted":
+      return "blocked";
+    case "completed":
+      return "reported";
+    case "cancelled":
+      return "cancelled";
+  }
+}
+
+/** task key의 step 이름과 몇 번째인지. `implement#3`은 implement의 셋째다. 첫째와 flow key는 번호가 없다. */
+export function taskName(task: Pick<Task, "step"> & { readonly key: string }): {
+  readonly name: string;
+  readonly ordinal: number | null;
+} {
+  if (task.step === null) return { name: task.key, ordinal: null };
+  const at = task.key.lastIndexOf("#");
+  const n = at < 0 ? Number.NaN : Number(task.key.slice(at + 1));
+  return {
+    name: task.step,
+    ordinal: Number.isInteger(n) && n > 1 ? n : null,
+  };
+}
+
+export interface TaskRow<T, L> {
+  readonly task: T;
+  readonly name: string;
+  readonly ordinal: number | null;
+  readonly shown: TaskShown;
+  /** 이 task를 끝낸 report. 아직 없으면 undefined. */
+  readonly report: L | undefined;
+  /** 끝내지 않은 report(진행 메모). */
+  readonly notes: readonly L[];
+  /** 막힌 task의 이유 줄(넘기지 못함, stall, 재시작). */
+  readonly notice: L | null;
+}
+
+/** 화면 순서: 시작한 순서, 아직 시작하지 않은 task는 그 뒤에 더한 순서다. flow의 primitive 하위 key(`step/agent#1`)는 뺀다. */
+export function taskRows<T extends Task, L extends Line>(
+  detail: Detail<T, L>,
+): TaskRow<T, L>[] {
+  const top = detail.tasks.filter((task) => !task.key.includes("/"));
+  const ordered = [...top].sort((a, b) => {
+    if (a.started_at === null || b.started_at === null) {
+      if (a.started_at !== b.started_at) return a.started_at === null ? 1 : -1;
+      return a.seq - b.seq;
+    }
+    return a.started_at < b.started_at
+      ? -1
+      : a.started_at > b.started_at
+        ? 1
+        : a.seq - b.seq;
+  });
+  return ordered.map((task) => {
+    const own = detail.lines.filter((line) => line.task === task.key);
+    const reports = own.filter((line) => line.kind === "report");
+    const report = reports.findLast(
+      (line) => line.next !== undefined && line.next.length > 0,
+    );
+    const shown = taskShownOf(task, detail.instance.state);
+    const last = own.findLast(
+      (line) =>
+        line.kind === "not_handed" ||
+        line.kind === "step_stalled" ||
+        line.kind === "lophn_restarted",
+    );
+    return {
+      task,
+      ...taskName(task),
+      shown,
+      report,
+      notes: reports.filter((line) => line.next?.length === 0),
+      notice: shown === "blocked" ? (last ?? null) : null,
+    };
   });
 }
 
-/** 사람 차례이면 지금 step을 가장 나중에 받은 줄(받은 참가자와 대화 session). */
-export function turnOf<L extends Line>(
-  detail: Detail<{ readonly name: string }, L, unknown>,
-): Extract<L, { kind: "handed" }> | null {
-  const { instance, lines } = detail;
-  if (instance.current?.human_turn !== true) return null;
-  const handed = lines.findLast(
-    (line): line is Extract<L, { kind: "handed" }> =>
-      line.kind === "handed" && line.step === instance.current?.step,
+/** 사람 차례인 가장 나중 task. 없으면 null. */
+export function turnOf<T extends Task, L extends Line>(
+  detail: Detail<T, L>,
+): T | null {
+  if (detail.instance.state !== "running") return null;
+  return (
+    detail.tasks.findLast(
+      (task) =>
+        task.state === "started" &&
+        (task.assignee?.human === true || task.kind === "human"),
+    ) ?? null
   );
-  return handed ?? null;
 }

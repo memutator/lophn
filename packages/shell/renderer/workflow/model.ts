@@ -10,7 +10,6 @@ import type { SessionDot } from "../parts/agent-session/activity.ts";
 import type { AvatarLook } from "../parts/avatar/avatar.tsx";
 import { harnessVendorOf } from "../parts/vendor-icon/vendors.ts";
 import type {
-  WorkflowCheckpointView,
   WorkflowDerivedStatus,
   WorkflowEntryView,
   WorkflowInstanceDetailView,
@@ -21,16 +20,7 @@ import type {
   WorkflowSessionNodeView,
   WorkflowState,
 } from "../workspace/source.ts";
-import {
-  participantText,
-  type StepRow as Row,
-  type Shown,
-  STATE_KEY,
-  type StepShown,
-  shownOf,
-  stepRows,
-  turnOf,
-} from "./rules.ts";
+import { participantText, type Shown, STATE_KEY, shownOf } from "./rules.ts";
 
 // 폰 앱과 같이 쓰는 규칙은 rules.ts에 있다(import가 깨끗한 file).
 export {
@@ -38,10 +28,10 @@ export {
   participantText,
   type Shown,
   STATE_KEY,
-  STEP_KEY,
-  type StepShown,
   shownOf,
-  stepRows,
+  TASK_KEY,
+  type TaskShown,
+  taskRows,
   turnOf,
 } from "./rules.ts";
 
@@ -53,24 +43,18 @@ export const DESKTOP_STATE_KEY: Record<DesktopShown, MessageKey> = {
   blocked: "workflow.label.state-blocked",
 };
 
-/** `derived_status`가 있으면 그대로 옮기고, 없으면 저장 상태와 current로 계산한다. */
+/** `derived_status`가 있으면 그대로 옮기고, 없으면 저장 상태와 열린 task로 계산한다. */
 export function shownOfRun(
   state: WorkflowState,
-  current: WorkflowInstanceView["current"],
+  open: readonly { readonly human_turn: boolean }[],
   derived?: WorkflowDerivedStatus,
 ): DesktopShown {
   if (state !== "running") return state;
   if (derived === "blocked") return "blocked";
   if (derived === "needs_you") return "human";
   if (derived === "working") return "running";
-  return shownOf(state, current);
+  return shownOf(state, open);
 }
-
-export type StepRow = Row<
-  WorkflowInstanceView["steps"][number],
-  WorkflowLineView,
-  WorkflowLineView
->;
 
 type Line<K extends WorkflowLineView["kind"]> = Extract<
   WorkflowLineView,
@@ -89,7 +73,7 @@ export const runningCount = (
   instances: readonly WorkflowInstanceSummaryView[],
 ): number => instances.filter((item) => item.state === "running").length;
 
-/** step이 없는 줄(ended, stopped, program_exited, code_updated, step 없는 edit·lophn_restarted·retried·escalated). run 머리 쪽에 둔다. */
+/** task에 붙지 않는 줄(ended, stopped, program_exited, code_updated, 정의·참가자 고치기, task 없는 재시작·escalate). run 머리 쪽에 둔다. */
 export const headLines = (
   detail: WorkflowInstanceDetailView,
 ): WorkflowLineView[] =>
@@ -99,11 +83,10 @@ export const headLines = (
       line.kind === "stopped" ||
       line.kind === "program_exited" ||
       line.kind === "code_updated" ||
-      ((line.kind === "edit" ||
-        line.kind === "lophn_restarted" ||
-        line.kind === "retried" ||
-        line.kind === "escalated") &&
-        line.step === null),
+      (line.kind === "edit" && line.task === null) ||
+      ((line.kind === "lophn_restarted" || line.kind === "retried") &&
+        line.task === null) ||
+      (line.kind === "escalated" && line.step === null),
   );
 
 export const whenOf = (at: string): string =>
@@ -232,36 +215,25 @@ export function sessionFace(
   };
 }
 
-/** 화면에 그리는 step 한 칸. 정의 화면은 `shown`이 없고 run 화면은 그 step의 상태를 싣는다. */
+/** 화면에 그리는 맡은 쪽 한 칸: 정의 화면의 step, run 화면의 task와 아직 오지 않은 step. */
 export interface StepCell {
   readonly name: string;
   readonly who: Who;
   /** 사람 step에서 같이 이야기하는 agent. */
   readonly with: Who | null;
-  readonly shown?: StepShown;
-  /** 이 step으로 넘기지 못했거나 넘긴 것이 끊겼을 수 있다(run 화면만). */
-  readonly blocked?: boolean;
-  /** 명시적 report 없이 turn이 끝나 멈췄다(run 화면만). */
-  readonly stalled?: boolean;
-  /** 다른 컴퓨터로 넘겼는데 아직 거기서 돌지 않는다(닿지 않았거나 그 컴퓨터에서 사람을 기다린다). 그 컴퓨터 이름이다. */
-  readonly waitingOn?: string;
-  /** 늦게 닿아 그 컴퓨터에서 사람의 결정을 기다린다. 사람 차례의 색으로 보인다. */
-  readonly heldThere?: boolean;
 }
 
-const stepCell = (
+export const stepCell = (
   participants: Participants | null,
   step: {
     readonly name: string;
     readonly by: string;
     readonly with: string | null;
   },
-  shown?: StepShown,
 ): StepCell => ({
   name: step.name,
   who: whoOf(participants, step.by),
   with: step.with === null ? null : whoOf(participants, step.with),
-  ...(shown === undefined ? {} : { shown }),
 });
 
 /** 맡은 쪽 글. 사람 step은 "You, with lophn"다. */
@@ -279,23 +251,6 @@ export const assigneeText = (
 /** 선언의 step. 틀린 선언은 step이 없다. */
 export const cellsOfEntry = (entry: WorkflowEntryView): StepCell[] =>
   (entry.steps ?? []).map((step) => stepCell(entry.participants, step));
-
-export const cellsOfRun = (detail: WorkflowInstanceDetailView): StepCell[] =>
-  stepRows(detail).map((row) => {
-    const remote =
-      row.shown === "current" ? remoteOfStep(detail, row.step.name) : null;
-    return {
-      ...stepCell(detail.instance.participants, row.step, row.shown),
-      ...(row.notice === null ? {} : { blocked: true }),
-      ...(row.notice?.kind === "step_stalled" ? { stalled: true } : {}),
-      ...(remote === null ||
-      remote.delivery === null ||
-      remote.delivery === "running"
-        ? {}
-        : { waitingOn: remote.computer }),
-      ...(remote?.delivery === "held" ? { heldThere: true } : {}),
-    };
-  });
 
 /**
  * step을 선언 순서대로 단계로 묶는다(값은 step의 index). 이웃한 step들이 같은 `next`를 가지고 서로에게 넘기지 않으면
@@ -325,262 +280,6 @@ export function stagesOf(
   return stages;
 }
 
-export interface RunStepEntry {
-  readonly row: StepRow;
-  readonly cell: StepCell;
-  /** flow checkpoint에서 동적으로 올라온 step의 출력 요약·오류(YAML report가 없을 때 카드에 보인다). */
-  readonly checkpointSummary?: string;
-  readonly checkpointError?: string;
-  /** 같은 step이 여러 라운드(예: 리뷰 1차 → 수정 → 리뷰 2차)로 돌았을 때의 이전 report들. */
-  readonly earlierReports: readonly Line<"report">[];
-  readonly roundCount: number;
-  readonly startedAt?: string;
-  readonly finishedAt?: string | null;
-}
-
-export interface RunStage {
-  readonly members: readonly number[];
-  readonly mode: "single" | "choice" | "parallel";
-  readonly join?: "all" | "any";
-}
-
-function checkpointSummaryOf(output: unknown): string | undefined {
-  if (typeof output === "string" && output.trim() !== "") return output;
-  if (
-    output !== null &&
-    typeof output === "object" &&
-    "summary" in output &&
-    typeof (output as { summary?: unknown }).summary === "string" &&
-    (output as { summary: string }).summary.trim() !== ""
-  ) {
-    return (output as { summary: string }).summary;
-  }
-  return undefined;
-}
-
-/**
- * Run 화면에 그릴 1급 step 목록. 선언·동적 편집된 `instance.steps`와 함께,
- * flow 실행에서 동적으로 호출된 `step(key, ...)`(build/tool/병렬 step 포함) checkpoint도 1급 step으로 올린다.
- */
-export function runStepEntries(
-  detail: WorkflowInstanceDetailView,
-): RunStepEntry[] {
-  const baseRows = stepRows(detail);
-  const baseCells = cellsOfRun(detail);
-  const entries: RunStepEntry[] = baseRows.map((row, index) => {
-    const reports = detail.lines.filter(
-      (line): line is Line<"report"> =>
-        line.kind === "report" && line.step === row.step.name,
-    );
-    const hands = detail.lines.filter(
-      (line) => line.kind === "handed" && line.step === row.step.name,
-    ).length;
-    const roundCount = Math.max(hands, reports.length);
-    return {
-      row,
-      cell: baseCells[index],
-      earlierReports: reports.length > 1 ? reports.slice(0, -1) : [],
-      roundCount,
-    };
-  });
-
-  const checkpoints = detail.checkpoints ?? [];
-  if (checkpoints.length === 0) return entries;
-  const isFlow =
-    hasFlowExecution(detail) || checkpoints.some((cp) => cp.kind === "step");
-  if (!isFlow) return entries;
-
-  const knownNames = new Set(entries.map((e) => e.row.step.name));
-  const stepCheckpoints = checkpoints.filter(
-    (cp) =>
-      cp.kind === "step" || (!cp.key.includes("/") && !knownNames.has(cp.key)),
-  );
-  // 이미 kind === "step"으로 잡힌 key는 같은 key의 하위 primitive checkpoint와 중복시키지 않는다.
-  const seenCpKeys = new Set<string>();
-  for (const cp of stepCheckpoints) {
-    if (knownNames.has(cp.key) || seenCpKeys.has(cp.key)) continue;
-    seenCpKeys.add(cp.key);
-    const stepLines = detail.lines.filter(
-      (line) => "step" in line && line.step === cp.key,
-    );
-    const reports = stepLines.filter(
-      (line): line is Line<"report"> => line.kind === "report",
-    );
-    const shown: StepShown =
-      cp.state === "started"
-        ? cp.kind === "human"
-          ? "human"
-          : detail.instance.state === "stopped"
-            ? "stopped"
-            : "current"
-        : cp.state === "completed"
-          ? "reported"
-          : "stopped";
-    const syntheticStep: WorkflowInstanceView["steps"][number] = {
-      name: cp.key,
-      by: FLOW_STEP_BY,
-      with: null,
-      prompt: "",
-      in: "",
-      out: "",
-      next: [],
-    };
-    const errorText =
-      cp.error !== null
-        ? cp.error.message.trim() === ""
-          ? cp.error.reason
-          : `${cp.error.reason}: ${cp.error.message}`
-        : undefined;
-    entries.push({
-      row: {
-        step: syntheticStep,
-        shown,
-        report: detail.last_reports[cp.key],
-        lines: stepLines,
-        notice: null,
-        current: cp.state === "started",
-      },
-      cell: {
-        name: cp.key,
-        who: cp.kind === "human" ? { kind: "human" } : { kind: "program" },
-        with: null,
-        shown,
-        ...(cp.state === "failed" || cp.state === "interrupted"
-          ? { blocked: true }
-          : {}),
-      },
-      checkpointSummary: checkpointSummaryOf(cp.output),
-      checkpointError: errorText,
-      earlierReports: reports.length > 1 ? reports.slice(0, -1) : [],
-      roundCount: Math.max(1, reports.length),
-      startedAt: cp.started_at,
-      finishedAt: cp.finished_at,
-    });
-  }
-  return entries;
-}
-
-/**
- * Run 화면의 step들을 단계(single | choice | parallel)로 묶는다.
- * - 병렬 선언(`parallel: true`, `needs`), 병렬 실행(`next_steps`, 복수 `active_steps`),
- *   또는 flow `Promise.all`처럼 실행 시간이 겹친 checkpoint들은 `parallel` 단계로 묶여 나란히 보인다.
- * - 그 밖에 같은 `next`를 공유하며 서로 넘기지 않는 이웃 step은 기존처럼 양자택일(`choice`)이다.
- */
-export function runStagesOf(
-  detail: WorkflowInstanceDetailView,
-  entries: readonly RunStepEntry[],
-): RunStage[] {
-  const steps = entries.map((e) => e.row.step);
-  // 함께 병렬로 묶여야 하는 step 이름 쌍을 모은다.
-  const parallelGroups: Set<string>[] = [];
-  const addGroup = (names: readonly string[]) => {
-    if (names.length < 2) return;
-    parallelGroups.push(new Set(names));
-  };
-  for (const s of steps) {
-    if (s.parallel === true && s.next.length > 1) {
-      addGroup(s.next.filter((n) => n !== "end"));
-    }
-    if (s.needs !== undefined && s.needs.length > 1) {
-      addGroup(s.needs);
-    }
-  }
-  if (
-    detail.instance.active_steps !== undefined &&
-    detail.instance.active_steps.length > 1
-  ) {
-    addGroup(detail.instance.active_steps.map((a) => a.step));
-  }
-  for (const line of detail.lines) {
-    if (
-      line.kind === "report" &&
-      line.next_steps !== undefined &&
-      line.next_steps.length > 1
-    ) {
-      addGroup(line.next_steps);
-    }
-  }
-  const areDeclaredParallel = (a: string, b: string): boolean =>
-    parallelGroups.some((g) => g.has(a) && g.has(b));
-  const areOverlappingCheckpoints = (
-    left: RunStepEntry,
-    right: RunStepEntry,
-  ): boolean => {
-    if (left.startedAt === undefined || right.startedAt === undefined) {
-      return false;
-    }
-    const aStart = Date.parse(left.startedAt);
-    const bStart = Date.parse(right.startedAt);
-    const aEnd =
-      left.finishedAt != null
-        ? Date.parse(left.finishedAt)
-        : Number.POSITIVE_INFINITY;
-    const bEnd =
-      right.finishedAt != null
-        ? Date.parse(right.finishedAt)
-        : Number.POSITIVE_INFINITY;
-    if (Number.isNaN(aStart) || Number.isNaN(bStart)) return false;
-    return aStart < bEnd && bStart < aEnd;
-  };
-
-  const stages: Array<{
-    members: number[];
-    mode: "single" | "choice" | "parallel";
-  }> = [];
-  entries.forEach((entry, index) => {
-    const prevStage = stages.at(-1);
-    if (prevStage !== undefined) {
-      const firstIdx = prevStage.members[0]!;
-      const firstEntry = entries[firstIdx]!;
-      const first = firstEntry.row.step;
-      const cur = entry.row.step;
-      const isParallelWithPrev =
-        prevStage.members.some((m) =>
-          areDeclaredParallel(entries[m]!.row.step.name, cur.name),
-        ) ||
-        prevStage.members.some((m) =>
-          areOverlappingCheckpoints(entries[m]!, entry),
-        );
-      if (isParallelWithPrev && prevStage.mode !== "choice") {
-        prevStage.members.push(index);
-        prevStage.mode = "parallel";
-        return;
-      }
-      const alternative =
-        prevStage.mode !== "parallel" &&
-        cur.next.length > 0 &&
-        cur.next.length === first.next.length &&
-        cur.next.every((name) => first.next.includes(name)) &&
-        !prevStage.members.some((m) =>
-          cur.next.includes(entries[m]!.row.step.name),
-        ) &&
-        !first.next.includes(cur.name);
-      if (alternative) {
-        prevStage.members.push(index);
-        prevStage.mode = "choice";
-        return;
-      }
-    }
-    stages.push({ members: [index], mode: "single" });
-  });
-
-  // 병렬 stage가 합류하는 다음 step의 join 규칙(all | any)을 찾아 배지에 싣는다.
-  return stages.map((stage) => {
-    if (stage.mode !== "parallel") return stage;
-    const names = stage.members.map((i) => entries[i]!.row.step.name);
-    const joinStep = steps.find(
-      (s) => s.needs !== undefined && names.every((n) => s.needs!.includes(n)),
-    );
-    const sharedNext = entries[stage.members[0]!]!.row.step.next[0];
-    const nextStep =
-      joinStep ??
-      (sharedNext !== undefined
-        ? steps.find((s) => s.name === sharedNext)
-        : undefined);
-    const join = nextStep?.join;
-    return join === undefined ? stage : { ...stage, join };
-  });
-}
 export interface RunGroups {
   /** 사람 차례이거나 판단을 기다리는 run. */
   readonly needsYou: readonly WorkflowInstanceSummaryView[];
@@ -609,7 +308,7 @@ export function activeToneOf(
     return "blocked";
   }
   if (
-    item.current?.human_turn === true ||
+    item.open_tasks.some((task) => task.human_turn) ||
     item.last_line?.kind === "escalated"
   ) {
     return "needs_you";
@@ -638,51 +337,16 @@ export function groupRuns(
   return { needsYou, blocked, running, earlier };
 }
 
-/** 그 step을 가장 나중에 받은 session. 아직 아무도 받지 않았으면 null이다. */
-export const sessionOfStep = (
-  lines: readonly WorkflowLineView[],
-  step: string,
-): string | null =>
-  lines.findLast(
-    (line): line is Line<"handed"> =>
-      line.kind === "handed" && line.step === step,
-  )?.receiver ?? null;
-
 const lastOf = <K extends WorkflowLineView["kind"]>(
   lines: readonly WorkflowLineView[],
   kind: K,
 ): Line<K> | undefined =>
   lines.findLast((line): line is Line<K> => line.kind === kind);
 
-/**
- * 그 step을 다른 컴퓨터로 넘겼으면 그 컴퓨터와 지금 전달 상태. 이 컴퓨터로 넘긴 step은 null이다.
- * turnEnded는 그 step의 가장 나중 줄이 그 컴퓨터의 lophn이 쓴 줄(가져간 turn이 report 없이 끝남)이라는 것이다.
- */
-export function remoteOfStep(
-  detail: WorkflowInstanceDetailView,
-  step: string,
-): { computer: string; delivery: RemoteDelivery; turnEnded: boolean } | null {
-  const handed = detail.lines.findLast(
-    (line): line is Line<"handed"> =>
-      line.kind === "handed" && line.step === step,
-  );
-  const remote = handed?.remote ?? null;
-  if (remote === null) return null;
-  const call = detail.remote_steps.find((item) => item.call === remote.call);
-  const last = detail.lines.findLast(
-    (line) => "step" in line && line.step === step,
-  );
-  return {
-    computer: remote.computer,
-    delivery: call?.delivery ?? null,
-    turnEnded: last?.by.kind === "remote_lophn",
-  };
-}
-
 /** 다른 컴퓨터로 넘긴 step의 전달 상태. 끝난 call은 null이다. */
 export type RemoteDelivery = WorkflowRemoteStepView["delivery"];
 
-/** run이 지금 어디에 있는가. run 화면 머리의 한 장이 이것을 그린다. */
+/** 지금 어디에 있는가: 도는 task 하나(그 task 안에 선다) 또는 run 전체(목록 위에 선다)의 한 장. */
 export type Now =
   /** 사람 차례. session은 같이 이야기할 agent의 대화다(그 agent가 다른 컴퓨터에 있으면 여기에는 없다). */
   | {
@@ -691,7 +355,7 @@ export type Now =
       readonly who: Who;
       readonly session: string | null;
     }
-  /** durable flow의 `human()` checkpoint가 사람의 입력을 기다린다. */
+  /** durable flow의 `human()` task가 사람의 입력을 기다린다. */
   | {
       readonly kind: "human_checkpoint";
       readonly key: string;
@@ -722,7 +386,7 @@ export type Now =
       readonly step: string | null;
       readonly session: string | null;
     }
-  /** 넘기지 못했거나 stall·재시작·flow 종료 등으로 막혔다. session은 말을 걸 만한 agent의 대화다. */
+  /** 넘기지 못했거나 stall·재시작·flow 종료로 막혔다. task는 [Retry]할 task key(run 전체가 막혔으면 null)다. */
   | {
       readonly kind: "blocked";
       readonly line:
@@ -731,7 +395,7 @@ export type Now =
         | Line<"step_stalled">
         | Line<"program_exited">
         | null;
-      readonly step: string | null;
+      readonly task: string | null;
       readonly session: string | null;
     }
   | {
@@ -742,48 +406,27 @@ export type Now =
       readonly exit: Line<"program_exited"> | null;
     }
   | { readonly kind: "stopped"; readonly at: string }
-  /** 도는 중인데 아직 아무도 step을 받지 않았다. */
+  /** 도는 중인데 열린 task가 없다. */
   | { readonly kind: "waiting" };
 
-/** 사람의 입력을 기다리며 열려 있는 가장 나중 `human` checkpoint. 없으면 null이다. */
-export function activeHumanCheckpoint(
-  detail: WorkflowInstanceDetailView,
-): WorkflowCheckpointView | null {
-  const checkpoints = detail.checkpoints;
-  if (checkpoints === undefined || checkpoints.length === 0) return null;
-  return (
-    checkpoints.findLast(
-      (checkpoint) =>
-        checkpoint.kind === "human" && checkpoint.state === "started",
-    ) ?? null
-  );
-}
-
-/** 이 instance가 flow 실행을 가지는가(code_snapshot 또는 flow 종료·중단 줄·interrupted checkpoint). */
+/** 이 instance가 flow 실행을 가지는가(code_snapshot 또는 flow 종료·중단 줄). */
 export function hasFlowExecution(detail: WorkflowInstanceDetailView): boolean {
-  const { instance, lines, checkpoints } = detail;
+  const { instance, lines } = detail;
   if (
     typeof instance.code_snapshot === "string" &&
     instance.code_snapshot.length > 0
   ) {
     return true;
   }
-  if (
-    lines.some(
-      (line) =>
-        line.kind === "program_exited" ||
-        (line.kind === "lophn_restarted" && line.step === null),
-    )
-  ) {
-    return true;
-  }
-  return (
-    checkpoints?.some((checkpoint) => checkpoint.state === "interrupted") ===
-    true
-  );
+  const started = lines.find((line) => line.kind === "started");
+  return started?.kind === "started" && started.step === null;
 }
 
-export function nowOf(detail: WorkflowInstanceDetailView): Now {
+/**
+ * run 전체의 한 장: 끝남, 멈춤, escalate, flow process의 막힘, 열린 task가 없는 run. 도는 task가 말하는 run은 null이다
+ * (그 task마다 제 한 장을 가진다).
+ */
+export function nowOf(detail: WorkflowInstanceDetailView): Now | null {
   const { instance, lines } = detail;
   if (instance.state === "stopped") {
     return {
@@ -808,121 +451,50 @@ export function nowOf(detail: WorkflowInstanceDetailView): Now {
     );
     return reported?.by.kind === "agent" ? reported.by.session : null;
   };
-  // 가장 나중 전이가 실패·끊김·stall·escalate·flow 종료이면 그 뒤로 다시 넘기거나 retry·code 갱신을 하지 않은 것이다.
+  // 가장 나중 전이가 escalate나 flow 종료이면 그 뒤로 다시 넘기거나 retry·code 갱신을 하지 않은 것이다.
   const moved = lines.findLast(
     (line) =>
       line.kind === "handed" ||
-      line.kind === "not_handed" ||
-      line.kind === "step_stalled" ||
       line.kind === "retried" ||
       line.kind === "escalated" ||
       line.kind === "code_updated" ||
       line.kind === "program_exited" ||
-      line.kind === "lophn_restarted",
+      (line.kind === "lophn_restarted" && line.task === null),
   );
-  if (
-    moved?.kind === "not_handed" ||
-    moved?.kind === "step_stalled" ||
-    (moved?.kind === "lophn_restarted" && moved.step !== null)
-  ) {
-    const direct =
-      moved.kind === "step_stalled"
-        ? moved.session
-        : moved.kind === "lophn_restarted"
-          ? moved.receiver
-          : null;
-    return {
-      kind: "blocked",
-      line: moved,
-      step: moved.step,
-      session:
-        direct ??
-        (moved.step === null ? null : sessionOfStep(lines, moved.step)) ??
-        reportedAgentSession(),
-    };
-  }
-  if (
-    (moved?.kind === "program_exited" ||
-      (moved?.kind === "lophn_restarted" && moved.step === null)) &&
-    detail.derived_status !== "working" &&
-    detail.derived_status !== "needs_you"
-  ) {
-    const step =
-      moved.kind === "lophn_restarted"
-        ? moved.step
-        : (instance.current?.step ?? null);
-    return {
-      kind: "blocked",
-      line: moved,
-      step,
-      session:
-        (step === null ? null : sessionOfStep(lines, step)) ??
-        reportedAgentSession(),
-    };
-  }
   if (moved?.kind === "escalated") {
     return {
       kind: "escalated",
       line: moved,
       step: moved.step,
-      session:
-        (moved.step === null ? null : sessionOfStep(lines, moved.step)) ??
-        reportedAgentSession(),
+      session: reportedAgentSession(),
     };
   }
-  if (detail.derived_status === "blocked") {
-    const step = instance.current?.step ?? null;
-    const flowLine = hasFlowExecution(detail)
-      ? (lines.findLast(
-          (line): line is Line<"program_exited"> | Line<"lophn_restarted"> =>
-            line.kind === "program_exited" ||
-            (line.kind === "lophn_restarted" && line.step === null),
-        ) ?? null)
-      : null;
-    return {
-      kind: "blocked",
-      line: flowLine,
-      step,
-      session:
-        (step === null ? null : sessionOfStep(lines, step)) ??
-        reportedAgentSession(),
-    };
-  }
-  const current = instance.current;
-  const turn = turnOf(detail);
-  if (turn !== null && current !== null) {
-    return {
-      kind: "human",
-      step: current.step,
-      who: whoOf(instance.participants, turn.participant),
-      session: turn.receiver,
-    };
-  }
-  const humanCheckpoint = activeHumanCheckpoint(detail);
+  const flow = hasFlowExecution(detail);
   if (
-    humanCheckpoint !== null &&
-    (detail.derived_status === "needs_you" || current === null)
+    flow &&
+    (moved?.kind === "program_exited" || moved?.kind === "lophn_restarted") &&
+    detail.derived_status !== "working" &&
+    detail.derived_status !== "needs_you"
   ) {
     return {
-      kind: "human_checkpoint",
-      key: humanCheckpoint.key,
-      session: humanCheckpoint.handle_ref,
+      kind: "blocked",
+      line: moved,
+      task: null,
+      session: reportedAgentSession(),
     };
   }
-  if (current === null) return { kind: "waiting" };
-  const step = instance.steps.find((item) => item.name === current.step);
-  const who = whoOf(instance.participants, step?.by ?? FLOW_STEP_BY);
-  if (who.kind === "program") return { kind: "program", step: current.step };
-  const remote = remoteOfStep(detail, current.step);
-  if (remote !== null) {
-    return { kind: "remote", step: current.step, who, ...remote };
+  if (flow && detail.derived_status === "blocked") {
+    return { kind: "blocked", line: null, task: null, session: null };
   }
-  return {
-    kind: "working",
-    step: current.step,
-    who,
-    session: sessionOfStep(lines, current.step),
-  };
+  const open = detail.tasks.some(
+    (task) =>
+      !task.key.includes("/") &&
+      (task.state === "pending" ||
+        task.state === "started" ||
+        task.state === "failed" ||
+        task.state === "interrupted"),
+  );
+  return open || flow ? null : { kind: "waiting" };
 }
 
 /** [Resume] / [Resume with updated code] 단추를 보일 조건. 도는 중이고 blocked이며 flow 실행을 가진다. */
@@ -937,26 +509,16 @@ export function canResume(
   );
 }
 
-/** [Retry] 단추를 보일 조건. 도는 중이고 derived_status가 blocked이거나 지금 상태가 blocked다. */
+/** [Retry] 단추를 보일 조건. 도는 run에서 막힌 task 하나의 한 장이다(flow process 전체의 막힘은 [Resume]만 쓴다). */
 export function canRetry(
   detail: WorkflowInstanceDetailView,
   now: Now,
 ): boolean {
-  if (
-    detail.instance.state !== "running" ||
-    (detail.derived_status !== "blocked" && now.kind !== "blocked")
-  ) {
-    return false;
-  }
-  // flow가 step 없이 process 종료·중단으로 막힌 경우는 [Resume]만 쓴다.
-  if (
-    hasFlowExecution(detail) &&
-    detail.instance.current === null &&
-    (now.kind !== "blocked" || now.step === null)
-  ) {
-    return false;
-  }
-  return true;
+  return (
+    detail.instance.state === "running" &&
+    now.kind === "blocked" &&
+    now.task !== null
+  );
 }
 
 /** session tree 한 줄의 상태 점. */
@@ -1048,84 +610,6 @@ export function summarizeSessions(
   return { total: rows.length, done, running, waiting, failed };
 }
 
-/**
- * session을 step마다 가른다. session은 `workflow_origin.step`(가장 나중에 받은 step, 자식은 태어난 때 부모의 step)과
- * 그 session에 넘긴 줄(handed)의 step에 붙는다. 어느 것도 없으면 부모를 따르고, 선언에 없는 step이면 `rest`다.
- */
-export function sessionsByStep(
-  detail: WorkflowInstanceDetailView,
-  knownStepNames?: readonly string[],
-): {
-  readonly byStep: ReadonlyMap<string, readonly WorkflowSessionNodeView[]>;
-  readonly rest: readonly WorkflowSessionNodeView[];
-} {
-  const editorId = detail.instance.editor_session ?? null;
-  const sessions = (detail.sessions ?? []).filter(
-    (node) => editorId === null || node.session !== editorId,
-  );
-  const declared = new Set(
-    knownStepNames ?? detail.instance.steps.map((step) => step.name),
-  );
-  const byId = new Map(sessions.map((node) => [node.session, node]));
-  const own = new Map<string, Set<string>>();
-  for (const node of sessions) {
-    const steps = new Set<string>();
-    if (typeof node.step === "string" && declared.has(node.step)) {
-      steps.add(node.step);
-    }
-    own.set(node.session, steps);
-  }
-  for (const line of detail.lines) {
-    if (line.kind !== "handed" || line.receiver === null) continue;
-    if (declared.has(line.step)) own.get(line.receiver)?.add(line.step);
-  }
-  // flow checkpoint의 handle_ref로 열린 session도 해당 동적 step 카드에 붙인다.
-  for (const cp of detail.checkpoints ?? []) {
-    if (cp.handle_ref === null || !own.has(cp.handle_ref)) continue;
-    const stepKey = cp.key.includes("/") ? cp.key.split("/")[0]! : cp.key;
-    if (declared.has(stepKey)) own.get(cp.handle_ref)?.add(stepKey);
-  }
-  const stepsOf = (node: WorkflowSessionNodeView): ReadonlySet<string> => {
-    const seen = new Set<string>();
-    let at: WorkflowSessionNodeView | undefined = node;
-    while (at !== undefined && !seen.has(at.session)) {
-      seen.add(at.session);
-      const steps = own.get(at.session);
-      if (steps !== undefined && steps.size > 0) return steps;
-      at = at.parent === null ? undefined : byId.get(at.parent);
-    }
-    return new Set();
-  };
-  const byStep = new Map<string, WorkflowSessionNodeView[]>();
-  const rest: WorkflowSessionNodeView[] = [];
-  for (const node of sessions) {
-    const steps = stepsOf(node);
-    if (steps.size === 0) rest.push(node);
-    for (const step of steps) {
-      const list = byStep.get(step);
-      if (list === undefined) byStep.set(step, [node]);
-      else list.push(node);
-    }
-  }
-  return { byStep, rest };
-}
-
-/** 그 step의 report들이 적은 산출물 경로. 중복 없이 낸 순서대로다. */
-export function refsOfStep(
-  lines: readonly WorkflowLineView[],
-  step: string,
-): string[] {
-  const seen = new Set<string>();
-  for (const line of lines) {
-    if (line.kind !== "report" || line.step !== step) continue;
-    for (const path of line.refs ?? []) {
-      const trimmed = path.trim();
-      if (trimmed !== "") seen.add(trimmed);
-    }
-  }
-  return [...seen];
-}
-
 /** 예: "4/6 done · 1 running · 1 failed" */
 export function sessionSummaryText(summary: SessionSummary): string {
   const parts = [
@@ -1176,6 +660,19 @@ export function refsOf(detail: WorkflowInstanceDetailView): string[] {
   return result;
 }
 
+// desk 줄에 적을 step: 사람 차례인 task, 없으면 막힌 task, 없으면 도는 task 하나의 step. 열린 task가 없으면 undefined다.
+function deskStepOf(instance: WorkflowInstanceSummaryView): string | undefined {
+  const open = instance.open_tasks;
+  const pick =
+    open.find((task) => task.human_turn) ??
+    open.find(
+      (task) => task.state === "failed" || task.state === "interrupted",
+    ) ??
+    open.find((task) => task.state === "started") ??
+    open[0];
+  return pick === undefined ? undefined : (pick.step ?? pick.task);
+}
+
 const TONE_PRIORITY: Record<ActiveWorkflowTone, number> = {
   needs_you: 3,
   blocked: 2,
@@ -1198,7 +695,7 @@ export function workflowInstanceDeskStatus(
   if (instance.state !== "running") return undefined;
   const tone = activeToneOf(instance);
   const toneLabel = t(DESK_TONE_KEY[tone]);
-  const step = instance.current?.step;
+  const step = deskStepOf(instance);
   return {
     tone,
     status:
@@ -1231,7 +728,7 @@ export function workflowDeskStatus(
   }
   const toneLabel = t(DESK_TONE_KEY[topTone]);
   if (active.length === 1) {
-    const step = top.current?.step;
+    const step = deskStepOf(top);
     return {
       tone: topTone,
       status:

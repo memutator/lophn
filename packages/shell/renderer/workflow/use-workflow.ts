@@ -407,7 +407,7 @@ export function useWorkflow({
     },
     retry(step) {
       if (instance === null) return;
-      void source.retryWorkflowStep(instance, step).then((result) => {
+      void source.retryWorkflowTask(instance, step).then((result) => {
         if (!result.ok) {
           setNotice({
             title: t("workflow.title.retry-failed", { workflow }),

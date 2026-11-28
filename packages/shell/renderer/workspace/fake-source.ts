@@ -13,6 +13,8 @@ import {
   FAKE_CHOICE_RUN,
   FAKE_CHOICE_WORKFLOW,
 } from "./fake-workflow-choice.ts";
+import { FAKE_INCIDENT_RUN } from "./fake-workflow-incident.ts";
+import { type FakeLine, type FakeRun, fakeRun } from "./fake-workflow-tasks.ts";
 import { fakeFileSearchSource } from "./search/fake-source.ts";
 import type {
   CallableAgentOptionView,
@@ -70,7 +72,7 @@ const NOTES: readonly Node[] = [
 // 고정 기준(2026-10-22T09:30Z)에서 센다.
 const FAKE_NOW = new Date("2026-10-22T09:30:00.000Z");
 
-type ReportLine = Extract<WorkflowLineView, { kind: "report" }>;
+type ReportLine = Extract<FakeLine, { kind: "report" }>;
 
 const PROJECT = "prj_01h455vb4pex5v6nkc6gd5fd00";
 const LOPHN_SESSION = "ses_01h455vb4pex5v6nkc6gd5fd11";
@@ -346,7 +348,6 @@ function instanceOf(
   id: string,
   input: string,
   state: WorkflowState,
-  current: WorkflowInstanceView["current"],
   startedMinutesAgo: number,
   finishedMinutesAgo: number | null,
   startedBy: WorkflowStartedBy = { kind: "user" },
@@ -360,7 +361,6 @@ function instanceOf(
     state,
     participants,
     steps: EVAL_STEPS.map((step) => ({ ...step, next: [...step.next] })),
-    current,
     started_by: startedBy,
     created_at: minutesAgo(startedMinutesAgo),
     finished_at:
@@ -446,7 +446,7 @@ function startLines(
       cause: "start",
       session: "new",
     },
-  ] as const satisfies readonly WorkflowLineView[];
+  ] as const satisfies readonly FakeLine[];
 }
 
 const PLAN_TEXT =
@@ -468,15 +468,8 @@ const runningPlan = reportOf(
   PLAN_TEXT,
   "execute",
 );
-const running: WorkflowInstanceDetailView = {
-  instance: instanceOf(
-    IDS.running,
-    runningInput,
-    "running",
-    { step: "execute", human_turn: false },
-    16,
-    null,
-  ),
+const running: FakeRun = {
+  instance: instanceOf(IDS.running, runningInput, "running", 16, null),
   derived_status: "working",
   last_reports: { plan: runningPlan },
   lines: [
@@ -554,15 +547,8 @@ const humanRun = reportOf(
   RUN_TEXT,
   "review",
 );
-const humanTurn: WorkflowInstanceDetailView = {
-  instance: instanceOf(
-    IDS.humanTurn,
-    humanInput,
-    "running",
-    { step: "review", human_turn: true },
-    70,
-    null,
-  ),
+const humanTurn: FakeRun = {
+  instance: instanceOf(IDS.humanTurn, humanInput, "running", 70, null),
   derived_status: "needs_you",
   last_reports: { plan: humanPlan, execute: humanRun },
   refs: ["eval/experiments/exp-011.md", "eval/results/exp-013"],
@@ -645,12 +631,11 @@ const endedStartedBy = {
   job: "job_fakeweeklyreview",
   title: "Weekly review",
 } as const satisfies WorkflowStartedBy;
-const ended: WorkflowInstanceDetailView = {
+const ended: FakeRun = {
   instance: instanceOf(
     IDS.ended,
     endedInput,
     "ended",
-    null,
     310,
     240,
     endedStartedBy,
@@ -731,15 +716,8 @@ const stoppedPlan = reportOf(
   "Try exp-005 on the slow scenarios only. Plan: eval/experiments/exp-005.md.",
   "execute",
 );
-const stopped: WorkflowInstanceDetailView = {
-  instance: instanceOf(
-    IDS.stopped,
-    stoppedInput,
-    "stopped",
-    { step: "execute", human_turn: false },
-    200,
-    170,
-  ),
+const stopped: FakeRun = {
+  instance: instanceOf(IDS.stopped, stoppedInput, "stopped", 200, 170),
   last_reports: { plan: stoppedPlan },
   lines: [
     ...startLines(IDS.stopped, stoppedInput, 200),
@@ -789,15 +767,8 @@ const notHandedRun = reportOf(
   "Three passes done. The flips come from the order of two read tools. Results are in eval/results/exp-007.",
   "review",
 );
-const notHanded: WorkflowInstanceDetailView = {
-  instance: instanceOf(
-    IDS.notHanded,
-    notHandedInput,
-    "running",
-    { step: "execute", human_turn: false },
-    55,
-    null,
-  ),
+const notHanded: FakeRun = {
+  instance: instanceOf(IDS.notHanded, notHandedInput, "running", 55, null),
   derived_status: "blocked",
   last_reports: { plan: notHandedPlan, execute: notHandedRun },
   lines: [
@@ -844,15 +815,8 @@ const restartedPlan = reportOf(
   "Repeat exp-006 now that the inventory schema has the new field.",
   "execute",
 );
-const restarted: WorkflowInstanceDetailView = {
-  instance: instanceOf(
-    IDS.restarted,
-    restartedInput,
-    "running",
-    { step: "execute", human_turn: false },
-    100,
-    null,
-  ),
+const restarted: FakeRun = {
+  instance: instanceOf(IDS.restarted, restartedInput, "running", 100, null),
   derived_status: "blocked",
   last_reports: { plan: restartedPlan },
   lines: [
@@ -889,7 +853,6 @@ function flowInstanceOf(
   id: string,
   input: string,
   state: WorkflowState,
-  current: WorkflowInstanceView["current"],
   startedMinutesAgo: number,
   finishedMinutesAgo: number | null,
   startedBy: WorkflowStartedBy = { kind: "user" },
@@ -910,7 +873,6 @@ function flowInstanceOf(
       out: "",
       next: [],
     })),
-    current,
     started_by: startedBy,
     created_at: minutesAgo(startedMinutesAgo),
     finished_at:
@@ -923,7 +885,7 @@ function flowStarted(
   input: string,
   minutes: number,
   by: WorkflowLineBy = user,
-): WorkflowLineView {
+): FakeLine {
   return {
     instance,
     seq: "1",
@@ -953,12 +915,11 @@ const flowRunningSummarize = programReportOf(
   "summarize",
   SUMMARIZE_TEXT,
 );
-const flowRunning: WorkflowInstanceDetailView = {
+const flowRunning: FakeRun = {
   instance: flowInstanceOf(
     IDS.flowRunning,
     flowRunningInput,
     "running",
-    { step: "summarize", human_turn: false },
     8,
     null,
   ),
@@ -995,12 +956,11 @@ const flowExitedSummarize = programReportOf(
   "summarize",
   "Summarized 12 of 42 items, then the summary model stopped answering.",
 );
-const flowExited: WorkflowInstanceDetailView = {
+const flowExited: FakeRun = {
   instance: flowInstanceOf(
     IDS.flowExited,
     flowExitedInput,
     "ended",
-    null,
     205,
     200,
     flowExitedBy,
@@ -1049,12 +1009,11 @@ const flowRestartedFetch = programReportOf(
   "fetch",
   FETCH_TEXT,
 );
-const flowRestarted: WorkflowInstanceDetailView = {
+const flowRestarted: FakeRun = {
   instance: flowInstanceOf(
     IDS.flowRestarted,
     flowRestartedInput,
     "ended",
-    null,
     400,
     380,
   ),
@@ -1093,7 +1052,7 @@ const remoteHand = (
   seq: number,
   minutes: number,
   call: string,
-): WorkflowLineView => ({
+): FakeLine => ({
   instance,
   seq: String(seq),
   at: minutesAgo(minutes),
@@ -1121,12 +1080,11 @@ const remoteHeldPlan = reportOf(
   "execute",
 );
 const REMOTE_HELD_CALL = "cal_01h455vb4pex5v6nkc6gd5fc01";
-const remoteHeld: WorkflowInstanceDetailView = {
+const remoteHeld: FakeRun = {
   instance: instanceOf(
     IDS.remoteHeld,
     remoteHeldInput,
     "running",
-    { step: "execute", human_turn: false },
     36,
     null,
     { kind: "user" },
@@ -1162,12 +1120,11 @@ const remoteFailedPlan = reportOf(
   "execute",
 );
 const REMOTE_FAILED_CALL = "cal_01h455vb4pex5v6nkc6gd5fc02";
-const remoteFailed: WorkflowInstanceDetailView = {
+const remoteFailed: FakeRun = {
   instance: instanceOf(
     IDS.remoteFailed,
     remoteFailedInput,
     "running",
-    { step: "execute", human_turn: false },
     132,
     null,
     { kind: "user" },
@@ -1215,7 +1172,7 @@ const remoteTurnEndedPlan = reportOf(
   "execute",
 );
 const REMOTE_TURN_ENDED_CALL = "cal_01h455vb4pex5v6nkc6gd5fc03";
-const remoteTurnEndedLine: WorkflowLineView = {
+const remoteTurnEndedLine: FakeLine = {
   instance: IDS.remoteTurnEnded,
   seq: "5",
   at: minutesAgo(41),
@@ -1226,12 +1183,11 @@ const remoteTurnEndedLine: WorkflowLineView = {
   next: null,
   session: "new",
 };
-const remoteTurnEnded: WorkflowInstanceDetailView = {
+const remoteTurnEnded: FakeRun = {
   instance: instanceOf(
     IDS.remoteTurnEnded,
     remoteTurnEndedInput,
     "running",
-    { step: "execute", human_turn: false },
     82,
     null,
     { kind: "user" },
@@ -1278,16 +1234,9 @@ const suiteInputsPlan = reportOf(
   "Prepared full sweep for quests and routing (3 repeats, reviewer Eval analyst).",
   "execute",
 );
-const suiteInputs: WorkflowInstanceDetailView = {
+const suiteInputs: FakeRun = {
   instance: {
-    ...instanceOf(
-      IDS.suiteInputs,
-      suiteInputsText,
-      "running",
-      { step: "execute", human_turn: false },
-      20,
-      null,
-    ),
+    ...instanceOf(IDS.suiteInputs, suiteInputsText, "running", 20, null),
     workflow: "experiment-suite",
     inputs: suiteInputsValues,
     steps: EVAL_STEPS.filter((step) => step.name !== "review").map((step) => ({
@@ -1328,17 +1277,12 @@ const flowBlockedFetch = programReportOf(
   "fetch",
   FETCH_TEXT,
 );
-const flowBlocked: WorkflowInstanceDetailView = {
+const flowBlocked: FakeRun = {
   instance: {
-    ...flowInstanceOf(
-      IDS.flowBlocked,
-      flowBlockedInput,
-      "running",
-      null,
-      36,
-      null,
-      { kind: "workflow", instance: IDS.flowRunning },
-    ),
+    ...flowInstanceOf(IDS.flowBlocked, flowBlockedInput, "running", 36, null, {
+      kind: "workflow",
+      instance: IDS.flowRunning,
+    }),
     code_snapshot: "blb_01h455vb4pex5v6nkc6gd5fs01",
   },
   derived_status: "blocked",
@@ -1421,21 +1365,24 @@ const flowBlocked: WorkflowInstanceDetailView = {
 
 /** eval-loop의 instance 여섯 뒤에 nightly-flow의 instance 셋, 그 뒤에 다른 컴퓨터로 step을 넘긴 셋, 선언적 inputs instance, Phase 4 durable flow instance, 끝에 서로 대신하는 step이 있는 feature-build의 instance가 붙는다. */
 export const FAKE_WORKFLOW_INSTANCES: readonly WorkflowInstanceDetailView[] = [
-  running,
-  humanTurn,
-  notHanded,
-  restarted,
-  ended,
-  stopped,
-  flowRunning,
-  flowExited,
-  flowRestarted,
-  remoteHeld,
-  remoteFailed,
-  remoteTurnEnded,
-  suiteInputs,
-  flowBlocked,
+  ...[
+    running,
+    humanTurn,
+    notHanded,
+    restarted,
+    ended,
+    stopped,
+    flowRunning,
+    flowExited,
+    flowRestarted,
+    remoteHeld,
+    remoteFailed,
+    remoteTurnEnded,
+    suiteInputs,
+    flowBlocked,
+  ].map(fakeRun),
   FAKE_CHOICE_RUN,
+  FAKE_INCIDENT_RUN,
 ];
 
 const FOLDERS: readonly ProjectFolderView[] = [
@@ -1498,7 +1445,21 @@ function summaryOf(
     workflow: instance.workflow,
     ...(instance.title === undefined ? {} : { title: instance.title }),
     state: instance.state,
-    current: instance.current,
+    open_tasks: detail.tasks.flatMap((task) =>
+      task.key.includes("/") ||
+      task.state === "completed" ||
+      task.state === "cancelled"
+        ? []
+        : [
+            {
+              task: task.key,
+              step: task.step,
+              state: task.state,
+              human_turn:
+                task.assignee?.human === true || task.kind === "human",
+            },
+          ],
+    ),
     input: instance.input,
     ...(inputs === undefined ? {} : { inputs }),
     started_by: instance.started_by,
@@ -1761,18 +1722,20 @@ export function fakeWorkspaceSource(
           in: "",
           out: "",
         })),
-        current: first === null ? null : { step: first, human_turn: false },
         started_by: { kind: "user" },
         created_at: at,
         finished_at: null,
       };
+      const firstStep =
+        first === null
+          ? undefined
+          : instance.steps.find((item) => item.name === first);
       instances = [
-        {
+        fakeRun({
           instance,
           ...(normalizedInputs === undefined
             ? {}
             : { inputs: normalizedInputs }),
-          last_reports: {},
           lines: [
             {
               instance: id,
@@ -1783,9 +1746,26 @@ export function fakeWorkspaceSource(
               step: first,
               text,
             },
+            ...(firstStep === undefined || isFlow
+              ? []
+              : [
+                  {
+                    instance: id,
+                    seq: "2",
+                    at,
+                    by: { kind: "lophn" },
+                    kind: "handed",
+                    step: firstStep.name,
+                    participant: firstStep.with ?? firstStep.by,
+                    receiver: LOPHN_SESSION,
+                    human_turn: firstStep.with !== null,
+                    cause: "start",
+                    session: null,
+                  } as const,
+                ]),
           ],
           remote_steps: [],
-        },
+        }),
         ...instances,
       ];
       return Promise.resolve({
@@ -1848,7 +1828,7 @@ export function fakeWorkspaceSource(
       }));
       return Promise.resolve({ ok: true, value: null });
     },
-    retryWorkflowStep(id, step) {
+    retryWorkflowTask(id, step) {
       const detail = instances.find((item) => item.instance.id === id);
       if (detail === undefined) {
         return Promise.resolve({ ok: false, message: "not_found" });
@@ -1856,27 +1836,30 @@ export function fakeWorkspaceSource(
       if (detail.instance.state !== "running") {
         return Promise.resolve({ ok: false, message: "conflict" });
       }
-      const target = step ?? detail.instance.current?.step ?? null;
-      const handed =
-        target === null
-          ? undefined
-          : detail.lines.findLast(
-              (line): line is Extract<WorkflowLineView, { kind: "handed" }> =>
-                line.kind === "handed" && line.step === target,
-            );
-      const session = handed?.receiver ?? null;
+      const target =
+        (step === undefined
+          ? detail.tasks.findLast(
+              (task) => task.state === "failed" || task.state === "interrupted",
+            )
+          : detail.tasks.find((task) => task.key === step)) ?? null;
       const retried: WorkflowLineView = {
         instance: id,
         seq: String(detail.lines.length + 1),
         at: FAKE_NOW.toISOString(),
         by: { kind: "user" },
         kind: "retried",
-        step: target,
-        session,
+        step: target?.step ?? null,
+        task: target?.key ?? null,
+        session: target?.handle_ref ?? null,
       };
       changeInstance(id, (item) => ({
         ...item,
         derived_status: "working",
+        tasks: item.tasks.map((task) =>
+          task.key === target?.key
+            ? { ...task, state: "started", error: null, finished_at: null }
+            : task,
+        ),
         lines: [...item.lines, retried],
       }));
       return Promise.resolve({ ok: true, value: null });

@@ -84,7 +84,14 @@ const runningInstance: WorkflowInstanceSummaryView = {
   title: "TUI research",
   input: "research tui",
   state: "running",
-  current: { step: "research-antigravity", human_turn: false },
+  open_tasks: [
+    {
+      task: "research-antigravity",
+      step: "research-antigravity",
+      state: "started",
+      human_turn: false,
+    },
+  ],
   started_by: { kind: "user" },
   last_line: null,
   derived_status: "working",

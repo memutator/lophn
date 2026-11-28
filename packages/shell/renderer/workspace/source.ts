@@ -163,18 +163,15 @@ export interface WorkflowSessionNodeView {
   readonly cli_session?: string | null;
 }
 
-export type WorkflowCheckpointKind =
-  | "step"
-  | "agent"
-  | "human"
-  | "workflow"
-  | "tool";
+export type WorkflowTaskKind = "step" | "agent" | "human" | "workflow" | "tool";
 
-export type WorkflowCheckpointState =
+export type WorkflowTaskState =
+  | "pending"
   | "started"
   | "completed"
   | "failed"
-  | "interrupted";
+  | "interrupted"
+  | "cancelled";
 
 export interface WorkflowOutcomeErrorView {
   readonly reason: string;
@@ -182,16 +179,29 @@ export interface WorkflowOutcomeErrorView {
   readonly session?: string;
 }
 
-/** durable flow 실행의 checkpoint 한 줄. */
-export interface WorkflowCheckpointView {
+/** run의 일 한 번(task). YAML은 step 정의의 n번째, flow는 step(key)·primitive 호출 하나다. */
+export interface WorkflowTaskView {
   readonly instance: string;
   readonly key: string;
-  readonly kind: WorkflowCheckpointKind;
-  readonly state: WorkflowCheckpointState;
+  readonly seq: number;
+  readonly kind: WorkflowTaskKind;
+  /** YAML step 이름. flow task는 null이다. */
+  readonly step: string | null;
+  /** 시작할 때 푼 맡은 쪽. role은 채운 참가자 자리, participant.agent는 그때의 agent다. */
+  readonly assignee: {
+    readonly role: string;
+    readonly participant: { readonly agent: string; readonly on?: string };
+    readonly human: boolean;
+  } | null;
+  readonly after: readonly string[];
+  readonly wait: "all" | "any";
+  readonly state: WorkflowTaskState;
   readonly handle_ref: string | null;
+  readonly input: string | null;
   readonly output: unknown | null;
   readonly error: WorkflowOutcomeErrorView | null;
-  readonly started_at: string;
+  readonly added_at: string;
+  readonly started_at: string | null;
   readonly finished_at: string | null;
 }
 
@@ -254,9 +264,11 @@ export type WorkflowLineView = {
   | {
       readonly kind: "report";
       readonly step: string;
+      /** 끝낸 task. flow program의 report는 null이다. */
+      readonly task: string | null;
       readonly text: string;
-      readonly next: string | null;
-      readonly next_steps?: readonly string[];
+      /** 비면 진행 메모, ["end"]는 아무것도 더하지 않았다. */
+      readonly next: readonly string[];
       readonly session: "new" | "same";
       readonly refs?: readonly string[];
       readonly data?: unknown;
@@ -265,11 +277,13 @@ export type WorkflowLineView = {
       readonly kind: "edit";
       readonly op: string;
       readonly step: string | null;
+      readonly task: string | null;
       readonly detail: unknown;
     }
   | {
       readonly kind: "handed";
       readonly step: string;
+      readonly task: string;
       readonly participant: string;
       /** 다른 컴퓨터로 넘긴 step은 이 컴퓨터에 받은 session이 없다(null이고 `remote`가 있다). */
       readonly receiver: string | null;
@@ -285,6 +299,7 @@ export type WorkflowLineView = {
   | {
       readonly kind: "not_handed";
       readonly step: string;
+      readonly task: string;
       readonly reason: string;
       readonly message: string;
     }
@@ -294,6 +309,7 @@ export type WorkflowLineView = {
       readonly kind: "lophn_restarted";
       /** flow는 step도 받은 쪽도 없다. */
       readonly step: string | null;
+      readonly task: string | null;
       readonly receiver: string | null;
     }
   | {
@@ -304,11 +320,13 @@ export type WorkflowLineView = {
   | {
       readonly kind: "step_stalled";
       readonly step: string;
+      readonly task: string | null;
       readonly session: string | null;
     }
   | {
       readonly kind: "retried";
       readonly step: string | null;
+      readonly task: string | null;
       readonly session: string | null;
     }
   | {
@@ -355,14 +373,6 @@ export interface WorkflowInstanceView {
     readonly needs?: readonly string[];
     readonly join?: "all" | "any";
   }[];
-  readonly current: {
-    readonly step: string;
-    readonly human_turn: boolean;
-  } | null;
-  readonly active_steps?: readonly {
-    readonly step: string;
-    readonly human_turn: boolean;
-  }[];
   readonly editor_session?: string | null;
   readonly started_by: WorkflowStartedBy;
   readonly code_snapshot?: string | null;
@@ -379,7 +389,13 @@ export interface WorkflowInstanceSummaryView {
   readonly workflow: string;
   readonly title?: string | null;
   readonly state: WorkflowState;
-  readonly current: WorkflowInstanceView["current"];
+  /** 지금 열린 task(기다림·돎·막힘). */
+  readonly open_tasks: readonly {
+    readonly task: string;
+    readonly step: string | null;
+    readonly state: WorkflowTaskState;
+    readonly human_turn: boolean;
+  }[];
   readonly input: string;
   readonly inputs?: Readonly<Record<string, unknown>>;
   readonly started_by: WorkflowStartedBy;
@@ -411,7 +427,7 @@ export interface WorkflowInstanceDetailView {
   readonly sessions?: readonly WorkflowSessionNodeView[];
   readonly refs?: readonly string[];
   readonly inputs?: Readonly<Record<string, unknown>>;
-  readonly checkpoints?: readonly WorkflowCheckpointView[];
+  readonly tasks: readonly WorkflowTaskView[];
   readonly children?: readonly WorkflowChildSummaryView[];
 }
 
@@ -533,7 +549,7 @@ export interface WorkspaceSource {
   >;
   stopWorkflow(instance: string): Promise<ReadResult<null>>;
   /** 막힌 step을 같은 session에서 이어서 다시 시도한다. step을 빼면 current step이다. */
-  retryWorkflowStep(instance: string, step?: string): Promise<ReadResult<null>>;
+  retryWorkflowTask(instance: string, task?: string): Promise<ReadResult<null>>;
   /** 멈춘(blocked) flow instance를 replay로 이어 간다. useLatestCode가 true면 최신 flow code로 snapshot을 갱신한다. */
   resumeWorkflow(
     instance: string,

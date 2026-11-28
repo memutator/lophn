@@ -33,6 +33,7 @@ import type {
   WorkflowInstance,
   WorkflowInstanceSummary,
   WorkflowLine,
+  WorkflowTask,
 } from "../../../protocol/workflows/instances.ts";
 import type { JobRunView, JobView } from "../../../shell/renderer/desktop/jobs/source.ts";
 import { sampleOrdersRoutes } from "../apps/sample-orders.ts";
@@ -263,6 +264,7 @@ interface SampleRun {
   readonly instance: WorkflowInstance;
   readonly last_reports: Record<string, ReportLine>;
   readonly lines: readonly WorkflowLine[];
+  readonly tasks: readonly WorkflowTask[];
 }
 
 function workflowRun(n: number, input: string, step: string, human: boolean, minutes: number): SampleRun {
@@ -275,8 +277,9 @@ function workflowRun(n: number, input: string, step: string, human: boolean, min
     by: { kind: "agent", session: SESSION_MAIN },
     kind: "report",
     step: name,
+    task: name,
     text,
-    next: null,
+    next: [STEPS.find((one) => one.name === name)!.next[0]!],
     session: "new",
   });
   const handed = (seq: string, name: string, participant: string, back: number, humanTurn: boolean): WorkflowLine => ({
@@ -286,20 +289,50 @@ function workflowRun(n: number, input: string, step: string, human: boolean, min
     by: { kind: "lophn" },
     kind: "handed",
     step: name,
+    task: name,
     participant,
     receiver: SESSION_MAIN,
     human_turn: humanTurn,
     cause: "report",
     session: null,
   });
-  const plan = report("2", "plan", "Repeat exp-011 on the full scenario set with the chest-name fix.", 5);
-  const execute = report(
-    "4",
-    "execute",
-    "Ran exp-013 on 24 scenarios. 19 passed, 5 failed, all five on quest lookups with more than one quest line.",
-    40,
-  );
+  const task = (
+    name: string,
+    role: string,
+    after: string[],
+    back: number,
+    state: WorkflowTask["state"],
+    human: boolean,
+    summary?: string,
+  ): WorkflowTask => ({
+    instance: id,
+    key: name,
+    seq: after.length + 1,
+    kind: human ? "human" : "agent",
+    step: name,
+    assignee: {
+      role,
+      participant: PARTICIPANTS[role as keyof typeof PARTICIPANTS] as { agent: string },
+      human,
+    },
+    after,
+    wait: "all",
+    state,
+    handle_ref: SESSION_MAIN,
+    input: null,
+    output: summary === undefined ? null : { summary },
+    error: null,
+    added_at: at(back),
+    started_at: at(back),
+    finished_at: state === "completed" ? at(back + 1) : null,
+  });
+  const planText = "Repeat exp-011 on the full scenario set with the chest-name fix.";
+  const executeText =
+    "Ran exp-013 on 24 scenarios. 19 passed, 5 failed, all five on quest lookups with more than one quest line.";
+  const plan = report("2", "plan", planText, 5);
+  const execute = report("4", "execute", executeText, 40);
   const started: WorkflowLine = { instance: id, seq: "1", at: at(0), by: { kind: "user" }, kind: "started", step: "plan", text: input };
+  const role = STEPS.find((one) => one.name === step)!;
   return {
     instance: {
       id,
@@ -309,7 +342,6 @@ function workflowRun(n: number, input: string, step: string, human: boolean, min
       state: "running",
       participants: PARTICIPANTS,
       steps: STEPS,
-      current: { step, human_turn: human },
       started_by: { kind: "user" },
       created_at: ago(minutes),
       finished_at: null,
@@ -320,6 +352,14 @@ function workflowRun(n: number, input: string, step: string, human: boolean, min
       n === 1
         ? [started, plan, handed("3", "execute", "analyst", 6, false), execute, handed("5", "review", "lophn", 41, true)]
         : [started],
+    tasks:
+      n === 1
+        ? [
+            task("plan", "lophn", [], 0, "completed", false, planText),
+            task("execute", "analyst", ["plan"], 6, "completed", false, executeText),
+            task("review", "lophn", ["execute"], 41, "started", true),
+          ]
+        : [task(step, role.with ?? role.by, [], 0, "started", human)],
   };
 }
 
@@ -330,12 +370,14 @@ const workflowRuns = (): SampleRun[] => [
   workflowRun(4, "Re-check the inventory read scenarios", "plan", false, DAY + 120),
 ];
 
-const summaryOf = ({ instance, lines }: SampleRun): WorkflowInstanceSummary => ({
+const summaryOf = ({ instance, lines, tasks }: SampleRun): WorkflowInstanceSummary => ({
   id: instance.id,
   project: instance.project,
   workflow: instance.workflow,
   state: instance.state,
-  current: instance.current,
+  open_tasks: tasks
+    .filter((one) => one.state === "started" || one.state === "pending")
+    .map((one) => ({ task: one.key, step: one.step, state: one.state, human_turn: one.assignee?.human === true })),
   input: instance.input,
   started_by: instance.started_by,
   created_at: instance.created_at,

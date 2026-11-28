@@ -26,6 +26,7 @@ import {
   StartFlow,
   StartLater,
   Stopped,
+  TaskList,
 } from "./workflow/pages.tsx";
 
 export const workflowArea: Area = {
@@ -145,6 +146,13 @@ export const workflowArea: Area = {
       description:
         "서로 대신하는 step 가운데 하나만 지나간 run이다. 지나간 쪽만 step으로 서고 다른 쪽은 Not used 한 줄로 남는다. 지난 조사 step은 접혀 있고, 사람 차례인 design step에는 한 장과 그 step의 session(lophn, 답을 기다림)이 붙는다. 시작 입력과 고른 값은 머리 아래 접힌 Request and inputs에 있다.",
       render: () => <ChoiceRun />,
+    },
+    {
+      id: "workflow-tab-tasks",
+      title: "Run · tasks, two implementation tracks",
+      description:
+        "task 16개의 run이다. 같은 step이 여러 번 돌면 따로 서고(implement #2, #3, #4) 맡은 agent는 그때 적은 대로다(builder-neon과 claude-opus). 사람 차례인 design이 오래 열려 있어도 시간으로 묶지 않고, 같은 task 뒤에 같이 시작한 갈래(land #2와 docs)만 한 묶음이다. 끝난 task는 결과 한 줄로 접혀 있고, release는 아직 land #2를 기다린다. 취소한 조사는 줄이 그어진다.",
+      render: () => <TaskList />,
     },
     {
       id: "workflow-run-settings",

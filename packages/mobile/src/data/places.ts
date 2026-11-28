@@ -18,6 +18,7 @@ import {
   type WorkflowInstance,
   type WorkflowInstanceSummary,
   type WorkflowLine,
+  type WorkflowTask,
 } from "../../../protocol/workflows/instances.ts";
 import {
   workflowInstanceList,
@@ -73,6 +74,8 @@ export interface WorkflowDetail {
   /** The last report of each step. */
   readonly last_reports: Readonly<Record<string, ReportLine>>;
   readonly lines: readonly WorkflowLine[];
+  /** Every task of the run (one occurrence of a step each), in the order added. */
+  readonly tasks: readonly WorkflowTask[];
 }
 
 // Every list the core pages through is read to its end, up to this many pages.
@@ -150,6 +153,7 @@ export function useWorkflowRun(instance: string): WorkflowRun {
             instance: last.value.instance,
             last_reports: last.value.last_reports,
             lines,
+            tasks: last.value.tasks,
           })
         : { ok: false };
     },

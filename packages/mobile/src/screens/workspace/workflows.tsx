@@ -46,9 +46,9 @@ import {
   type Shown,
   shownOf,
   STATE_KEY,
-  STEP_KEY,
-  type StepShown,
-  stepRows,
+  TASK_KEY,
+  type TaskShown,
+  taskRows,
   turnOf,
 } from "../../../../shell/renderer/workflow/rules.ts";
 import { ago, DIM, EmptyNote, OfflineBanner, useLocked } from "../../parts/mod.ts";
@@ -130,7 +130,7 @@ function InstanceRow({
   instance: WorkflowRunSummary;
   onPress: () => void;
 }) {
-  const shown = shownOf(instance.state, instance.current);
+  const shown = shownOf(instance.state, instance.open_tasks);
   const mark = SHOWN_ICON[shown];
   const live = instance.state === "running";
   return (
@@ -146,8 +146,10 @@ function InstanceRow({
           </View>
           <Text variant="small" numberOfLines={1} style={{ flexShrink: 1 }}>
             {[
-              live && instance.current !== null
-                ? t("workflow.label.at-step", { step: instance.current.step })
+              live && instance.open_tasks.length > 0
+                ? t("workflow.label.at-step", {
+                    step: [...new Set(instance.open_tasks.map((task) => task.step ?? task.task))].join(", "),
+                  })
                 : null,
               ago(instance.finished_at ?? instance.created_at),
             ]
@@ -263,14 +265,15 @@ export function WorkflowsTab({ project }: { project: string }) {
 
 // ---- one run
 
-const STEP_ICON: Record<
-  StepShown,
+const TASK_ICON: Record<
+  TaskShown,
   { icon: LucideIcon; tone: "good" | "warning" | "muted" }
 > = {
   reported: { icon: Check, tone: "good" },
   human: { icon: CircleDot, tone: "warning" },
   current: { icon: Play, tone: "good" },
-  stopped: { icon: Square, tone: "muted" },
+  blocked: { icon: TriangleAlert, tone: "warning" },
+  cancelled: { icon: Square, tone: "muted" },
   waiting: { icon: Circle, tone: "muted" },
 };
 
@@ -291,16 +294,27 @@ function YourTurn({ step, agent }: { step: string; agent: string }) {
   );
 }
 
+// Who did the task, as recorded when it started; a task not started yet shows the step's participant.
 function assignee(
   instance: WorkflowDetail["instance"],
-  step: WorkflowDetail["instance"]["steps"][number],
+  task: WorkflowDetail["tasks"][number],
 ): string | null {
   const name = (key: string) => {
     const participant = instance.participants[key];
     return participant === undefined ? key : participantText(participant);
   };
-  // A flow's steps belong to its program, which is no participant.
-  if (instance.participants[step.by] === undefined && step.by === "program") {
+  const agent = task.assignee?.participant;
+  if (agent !== undefined) {
+    return task.assignee?.human === true
+      ? t("workflow.label.assignee-with", {
+          by: t("workflow.label.participant-human"),
+          with: participantText(agent),
+        })
+      : participantText(agent);
+  }
+  const step = instance.steps.find((one) => one.name === task.step);
+  // A flow's tasks belong to its program, which is no participant.
+  if (step === undefined || (instance.participants[step.by] === undefined && step.by === "program")) {
     return null;
   }
   return step.with === null
@@ -311,16 +325,32 @@ function assignee(
       });
 }
 
-function Steps({ detail }: { detail: WorkflowDetail }) {
+const labelOf = (row: { name: string; ordinal: number | null }) =>
+  row.ordinal === null
+    ? row.name
+    : t("workflow.label.task-ordinal-name", { name: row.name, count: row.ordinal });
+
+function Tasks({ detail }: { detail: WorkflowDetail }) {
   return (
     <>
-      {stepRows(detail).map((row) => {
-        const mark = STEP_ICON[row.shown];
-        const who = assignee(detail.instance, row.step);
-        const text = row.report?.kind === "report" ? row.report.text : null;
+      {taskRows(detail).map((row) => {
+        const mark = TASK_ICON[row.shown];
+        const who = assignee(detail.instance, row.task);
+        const result =
+          row.report?.kind === "report"
+            ? row.report.text
+            : row.task.output !== null &&
+                typeof row.task.output === "object" &&
+                typeof (row.task.output as { summary?: unknown }).summary === "string"
+              ? (row.task.output as { summary: string }).summary
+              : null;
+        const prompt =
+          row.shown === "current" || row.shown === "human"
+            ? (detail.instance.steps.find((one) => one.name === row.task.step)?.prompt ?? "")
+            : "";
         return (
           <View
-            key={row.step.name}
+            key={row.task.key}
             style={{
               flexDirection: "row",
               gap: 10,
@@ -341,21 +371,26 @@ function Steps({ detail }: { detail: WorkflowDetail }) {
                 }}
               >
                 <Text numberOfLines={1} grow>
-                  <Text weight="semibold">{row.step.name}</Text>
+                  <Text weight="semibold">{labelOf(row)}</Text>
                   {who !== null && <Text tone="muted">{`  ${who}`}</Text>}
                 </Text>
                 <Text variant="small" tone="muted">
-                  {t(STEP_KEY[row.shown])}
+                  {t(TASK_KEY[row.shown])}
                 </Text>
               </View>
-              {(text ?? (row.current ? row.step.prompt : "")) !== "" && (
+              {(result ?? prompt) !== "" && (
                 <Text
                   variant="detail"
                   tone="secondary"
-                  numberOfLines={6}
+                  numberOfLines={row.shown === "reported" ? 2 : 6}
                   style={{ marginTop: 2, lineHeight: 20 }}
                 >
-                  {text ?? row.step.prompt}
+                  {result ?? prompt}
+                </Text>
+              )}
+              {row.shown === "waiting" && row.task.after.length > 0 && (
+                <Text variant="small" tone="muted" style={{ marginTop: 2 }}>
+                  {t("workflow.label.task-waits-for", { tasks: row.task.after.join(", ") })}
                 </Text>
               )}
               {row.notice !== null && (
@@ -392,12 +427,14 @@ function Run({
   const [confirm, setConfirm] = useState(false);
   const { instance } = detail;
   const turn = turnOf(detail);
-  const target = useSessionTarget(turn?.receiver ?? null);
-  const shown: Shown = shownOf(instance.state, instance.current);
-  const mark = SHOWN_ICON[shown];
-  const reports = stepRows(detail).filter(
-    (row) => row.report?.kind === "report",
+  const target = useSessionTarget(turn?.handle_ref ?? null);
+  const rows = taskRows(detail);
+  const shown: Shown = shownOf(
+    instance.state,
+    rows.flatMap((row) => (row.shown === "human" ? [{ human_turn: true }] : [])),
   );
+  const mark = SHOWN_ICON[shown];
+  const reports = rows.filter((row) => row.report?.kind === "report");
   return (
     <>
       <Screen
@@ -466,11 +503,11 @@ function Run({
           <View style={{ marginTop: 14, marginBottom: 6, marginHorizontal: 4 }}>
             <AskCard>
               <YourTurn
-                step={turn.step}
+                step={turn.step ?? turn.key}
                 agent={
-                  instance.participants[turn.participant] === undefined
-                    ? turn.participant
-                    : participantText(instance.participants[turn.participant]!)
+                  turn.assignee === null
+                    ? (turn.step ?? turn.key)
+                    : participantText(turn.assignee.participant)
                 }
               />
               <View style={{ marginTop: 12 }}>
@@ -489,7 +526,7 @@ function Run({
             </AskCard>
           </View>
         )}
-        <Steps detail={detail} />
+        <Tasks detail={detail} />
       </Screen>
       <Sheet
         open={report}
@@ -501,8 +538,8 @@ function Run({
             <Text tone="muted">{t("mobile.places.workflow.report-empty")}</Text>
           )}
           {reports.map((row) => (
-            <View key={row.step.name} style={{ marginBottom: 14 }}>
-              <Text weight="semibold">{row.step.name}</Text>
+            <View key={row.task.key} style={{ marginBottom: 14 }}>
+              <Text weight="semibold">{labelOf(row)}</Text>
               <Markdown
                 variant="chat"
                 source={row.report?.kind === "report" ? row.report.text : ""}

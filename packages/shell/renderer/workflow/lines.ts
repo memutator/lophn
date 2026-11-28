@@ -66,28 +66,27 @@ export function lineBy(
     : t("workflow.label.participant-unknown");
 }
 
-// edit 줄. step이 필요한 op인데 step이 없으면 "고쳤다"로만 읽는다.
+// edit 줄. task를 더하거나 취소했으면 그 task를, 정의를 고쳤으면 그 step을 적는다. 이름이 없으면 "고쳤다"로만 읽는다.
 function editText(line: Extract<WorkflowLineView, { kind: "edit" }>): string {
-  if (line.op === "end") return t("workflow.label.line-edit-end");
   if (line.op === "set_participant") {
     return t("workflow.label.line-edit-set-participant");
   }
   if (line.op === "remove_participant") {
     return t("workflow.label.line-edit-remove-participant");
   }
+  if (line.op === "add_task" && line.task !== null) {
+    return t("workflow.label.line-edit-add-task", { task: line.task });
+  }
+  if (line.op === "cancel_task" && line.task !== null) {
+    return t("workflow.label.line-edit-cancel-task", { task: line.task });
+  }
   const step = line.step;
   if (step === null) return t("workflow.label.line-edited");
   switch (line.op) {
-    case "add_step":
-      return t("workflow.label.line-edit-add-step", { step });
-    case "insert_steps":
-      return t("workflow.label.line-edit-insert-steps", { step });
     case "update_step":
       return t("workflow.label.line-edit-update-step", { step });
     case "remove_step":
       return t("workflow.label.line-edit-remove-step", { step });
-    case "hand_now":
-      return t("workflow.label.line-edit-hand-now", { step });
     default:
       return t("workflow.label.line-edited");
   }
@@ -131,11 +130,13 @@ export function textOf(
         ? t("workflow.note.program-signal")
         : t("workflow.note.program-exited", { code: String(line.code) });
     case "step_stalled":
-      return t("workflow.note.step-stalled", { step: line.step });
-    case "retried":
-      return line.step === null
+      return t("workflow.note.step-stalled", { step: line.task ?? line.step });
+    case "retried": {
+      const target = line.task ?? line.step;
+      return target === null
         ? t("workflow.label.line-retried")
-        : t("workflow.label.line-retried-step", { step: line.step });
+        : t("workflow.label.line-retried-step", { step: target });
+    }
     case "escalated":
       return t("workflow.label.line-escalated", { text: line.text });
     case "code_updated":

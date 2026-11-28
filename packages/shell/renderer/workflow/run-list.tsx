@@ -34,11 +34,21 @@ function RunRow({
           <span className={styles.title}>{instanceTitle(item)}</span>
           <span className={styles.meta}>
             <StateMark
-              shown={shownOfRun(item.state, item.current, item.derived_status)}
+              shown={shownOfRun(
+                item.state,
+                item.open_tasks,
+                item.derived_status,
+              )}
             />
-            {item.current === null || item.state !== "running" ? null : (
+            {item.open_tasks.length === 0 || item.state !== "running" ? null : (
               <span>
-                {t("workflow.label.at-step", { step: item.current.step })}
+                {t("workflow.label.at-step", {
+                  step: [
+                    ...new Set(
+                      item.open_tasks.map((task) => task.step ?? task.task),
+                    ),
+                  ].join(", "),
+                })}
               </span>
             )}
             <span>

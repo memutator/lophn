@@ -186,15 +186,7 @@
   list-style: none;
 }
 
-
-/* step 하나. 머리 줄은 rail의 표시와 같은 높이라 얼굴과 이름이 표시 옆에 선다. */
-.member {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  min-width: var(--space-0);
-}
-
+/* 같이 시작한 갈래: 묶음 이름 아래에 task가 위아래로 선다(나란히 두면 긴 결과 글이 좁아진다). */
 .parallelStage {
   display: flex;
   flex-direction: column;
@@ -216,13 +208,6 @@
   text-transform: uppercase;
 }
 
-.parallelGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(calc(var(--space-12) * 5), 1fr));
-  gap: var(--space-3);
-  min-width: var(--space-0);
-}
-
 .parallelCard {
   min-width: var(--space-0);
   padding: var(--space-3) var(--space-4);
@@ -240,14 +225,6 @@
   color: var(--color-text-muted);
   font-size: var(--type-caption-size);
   line-height: var(--type-small-line);
-}
-
-.noticeRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
 }
 
 .step {
@@ -312,6 +289,41 @@ button.stepHead:focus-visible {
 }
 
 .step[data-shown="waiting"]:not([data-blocked]) .stepWho {
+  color: var(--color-text-muted);
+}
+
+/* 취소한 task는 흐리게, 이름에 줄을 긋는다. */
+.step[data-shown="cancelled"] .stepName {
+  color: var(--color-text-muted);
+  font-weight: var(--font-weight-medium);
+  text-decoration: line-through;
+}
+
+.step[data-shown="cancelled"] .stepWho {
+  color: var(--color-text-muted);
+}
+
+/* 끝난 task의 접힌 결과는 한 줄이다. 긴 run(task 15개 넘음)도 한 화면에 읽힌다. */
+.step[data-shown="reported"] .reportPreview,
+.step[data-shown="cancelled"] .reportPreview {
+  line-clamp: 1;
+  -webkit-line-clamp: 1;
+}
+
+/* 선언의 기본 길: 아직 오지 않은 자리라 이름과 맡은 쪽을 흐리게 둔다. */
+.upcoming {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: var(--space-0);
+}
+
+.upcoming .stepName {
+  color: var(--color-text-muted);
+  font-weight: var(--font-weight-medium);
+}
+
+.upcoming .stepWho {
   color: var(--color-text-muted);
 }
 
@@ -395,8 +407,7 @@ button.stepHead:hover .stepChevron {
   margin-top: var(--space-1);
 }
 
-/* 서로 대신하는 step 사이의 "or"와 이 run이 지나가지 않은 쪽을 적는 한 줄. */
-.or,
+/* task가 가리켰는데 시작하지 않은 step을 적는 한 줄. */
 .unused {
   margin: var(--space-0);
   color: var(--color-text-muted);
@@ -528,104 +539,6 @@ button.stepHead:hover .stepChevron {
   display: inline-flex;
   flex: none;
   color: var(--color-text-muted);
-}
-
-.checkpoints {
-  display: flex;
-  flex-direction: column;
-  margin: var(--space-0);
-  padding: var(--space-0);
-  border-top: var(--border-width) solid var(--color-border-subtle);
-  list-style: none;
-}
-
-.checkpointRow {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-4);
-  padding: var(--space-3) var(--space-0);
-  border-bottom: var(--border-width) solid var(--color-border-subtle);
-}
-
-.checkpointMain {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: var(--space-0);
-}
-
-.checkpointHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-}
-
-.checkpointBadge {
-  display: inline-flex;
-  align-items: center;
-  padding: var(--space-0) var(--space-2);
-  border: var(--border-width) solid var(--color-border-subtle);
-  border-radius: var(--radius-sm);
-  color: var(--status-neutral-text);
-  font-size: var(--type-caption-size);
-  line-height: var(--type-caption-line);
-  font-weight: var(--font-weight-medium);
-}
-
-.checkpointBadge[data-state="started"] {
-  color: var(--status-good-text);
-}
-
-.checkpointBadge[data-state="started"][data-kind="human"] {
-  color: var(--status-warning-text);
-}
-
-.checkpointBadge[data-state="failed"] {
-  color: var(--status-critical-text);
-}
-
-.checkpointBadge[data-state="interrupted"] {
-  color: var(--status-serious-text);
-}
-
-.checkpointKey {
-  color: var(--color-text-primary);
-  font-size: var(--type-small-size);
-  line-height: var(--type-small-line);
-  font-weight: var(--font-weight-semibold);
-  overflow-wrap: anywhere;
-}
-
-.checkpointKind,
-.checkpointWhen {
-  color: var(--color-text-muted);
-  font-size: var(--type-caption-size);
-  line-height: var(--type-caption-line);
-}
-
-.checkpointHint {
-  margin: var(--space-0);
-  color: var(--status-warning-text);
-  font-size: var(--type-small-size);
-  line-height: var(--type-small-line);
-}
-
-.checkpointError {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-  margin: var(--space-0);
-  color: var(--status-critical-text);
-  font-size: var(--type-small-size);
-  line-height: var(--type-small-line);
-  overflow-wrap: anywhere;
-}
-
-.checkpointError > :first-child {
-  flex: none;
-  margin-top: var(--space-1);
 }
 
 .children {

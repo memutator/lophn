@@ -148,7 +148,7 @@ function useHumanTurnWorkflows(
     if (read.state !== "ready" || read.value === null) return;
     const { project: at, items } = read.value;
     const waiting: SidebarWaitingWorkflow[] = items
-      .filter((item) => item.current?.human_turn === true)
+      .filter((item) => item.open_tasks.some((task) => task.human_turn))
       .map((item) => ({
         instance: item.id,
         workflow: item.workflow,

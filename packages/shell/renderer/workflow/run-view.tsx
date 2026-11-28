@@ -1,19 +1,17 @@
-// run 하나의 화면. 머리(이름, 상태, [Stop]) 아래에 step이 위에서 아래로 선다. step마다 맡은 쪽과 상태가 있고, 그 step의
-// session(상태, 마지막 말, 실패 이유, [Open session]), 마지막 report, 산출물 파일, Activity가 그 step에 붙는다.
-// 지금 step은 펼쳐져 있고 지금 어디에 있는지 한 장([Open session], [Retry], [Resume])을 안에 가진다. 지난 step은 report 두 줄로 접혀 있다.
-// 서로 대신하는 step은 한 단계에 묶이고 이 run이 지나가지 않은 쪽은 한 줄로만 남는다. 시작 입력과 checkpoint 같은 세부는 접혀 있다.
+// run 하나의 화면. 머리(이름, 상태, [Stop]) 아래에 task가 시작한 순서로 선다. task는 일 한 번이다: 같은 step이 다시 돌면
+// 따로 선다. task마다 그때 맡은 agent, 상태, 결과, session, 기다리는 것이 있고, 같은 report나 task 뒤에 같이 시작한 갈래는
+// 한 묶음이다. 도는·막힌·사람 차례인 task만 펼쳐져 있고 끝난 task는 한 줄로 접혀 있다. 마지막 task 뒤에는 선언의 기본 길이
+// 흐리게 선다(아직 오지 않은 자리이고 정해진 일이 아니다). 시작 입력과 Activity 같은 세부는 접혀 있다.
 
-import { type MessageKey, t } from "@lophn/i18n";
+import { t } from "@lophn/i18n";
 import { Tooltip } from "@lophn/ui/overlay";
 import { Button, CopyButton, Icon, IconButton } from "@lophn/ui/primitives";
 import { iconPixels, systemClipboard } from "@lophn/ui/shared";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { actionIcons, commonIcons, editorIcons } from "../icons/mod.ts";
 import type { SessionDot } from "../parts/agent-session/activity.ts";
 import type {
-  WorkflowCheckpointKind,
-  WorkflowCheckpointState,
   WorkflowInstanceDetailView,
   WorkflowSessionNodeView,
 } from "../workspace/source.ts";
@@ -25,22 +23,14 @@ import {
   type FaceOf,
   headLines,
   instanceTitle,
-  type Now,
   nowOf,
   refsOf,
-  refsOfStep,
   runInputsOf,
-  runStagesOf,
-  type RunStepEntry,
-  runStepEntries,
-  STEP_KEY,
-  type StepCell,
-  type StepRow,
-  sessionOfStep,
   sessionSummaryText,
-  sessionsByStep,
   shownOfRun,
   summarizeSessions,
+  TASK_KEY,
+  type TaskShown,
   whenOf,
 } from "./model.ts";
 import { NowCard } from "./now-card.tsx";
@@ -48,27 +38,19 @@ import { Rail, RailStage, type RailTone } from "./rail.tsx";
 import styles from "./run-view.module.css";
 import { SessionRows } from "./session-rows.tsx";
 import { StateMark } from "./state-mark.tsx";
+import {
+  nowOfTask,
+  type TaskEntry,
+  taskEntries,
+  taskGroups,
+  upcomingOf,
+} from "./task-list.ts";
 import { WhoMark } from "./who.tsx";
 
 type Detail = WorkflowInstanceDetailView;
 type Workspace = NonNullable<WorkflowSessionNodeView["workspace"]>;
 
-const CHECKPOINT_KIND_KEY: Record<WorkflowCheckpointKind, MessageKey> = {
-  step: "workflow.label.checkpoint-kind-step",
-  agent: "workflow.label.checkpoint-kind-agent",
-  human: "workflow.label.checkpoint-kind-human",
-  workflow: "workflow.label.checkpoint-kind-workflow",
-  tool: "workflow.label.checkpoint-kind-tool",
-};
-
-const CHECKPOINT_STATE_KEY: Record<WorkflowCheckpointState, MessageKey> = {
-  started: "workflow.label.checkpoint-state-started",
-  completed: "workflow.label.checkpoint-state-completed",
-  failed: "workflow.label.checkpoint-state-failed",
-  interrupted: "workflow.label.checkpoint-state-interrupted",
-};
-
-/** 다른 화면도 같이 쓰는 묶음: step 화면이 넘겨받는 것. */
+/** 다른 화면도 같이 쓰는 묶음: task 화면이 넘겨받는 것. */
 interface Shared {
   readonly detail: Detail;
   readonly faceOf: FaceOf | undefined;
@@ -76,50 +58,67 @@ interface Shared {
   readonly openerOf: (session: string) => (() => void) | null;
   readonly workspaceNameOf: (workspace: Workspace) => string | undefined;
   readonly onOpenFile: ((path: string) => void) | null;
-  readonly onRetryStep: ((step: string) => void) | null;
+  readonly onRetry: ((task?: string) => void) | null;
+  readonly onResume: ((useLatestCode: boolean) => void) | null;
 }
 
-/** step의 상태 글. 넘기지 못했거나 stall된 step은 도는 중이 아니다. */
-function statusText(row: StepRow, cell: StepCell): string {
-  if (row.notice?.kind === "step_stalled") {
-    return t("workflow.label.step-stalled");
-  }
-  if (row.notice?.kind === "not_handed") {
-    return t("workflow.label.step-blocked");
-  }
-  if (cell.waitingOn !== undefined) {
-    return t("workflow.label.step-remote-waiting", {
-      computer: cell.waitingOn,
-    });
-  }
-  return t(STEP_KEY[row.shown]);
-}
-
-function toneOf(row: StepRow, cell: StepCell): RailTone {
-  if (row.notice !== null || row.shown === "stopped") return "serious";
-  if (row.shown === "human" || cell.heldThere === true) return "warning";
-  if (row.shown === "current") return "good";
-  return row.shown === "reported" ? "done" : "idle";
-}
+const SHOWN_TONE: Record<TaskShown, RailTone> = {
+  waiting: "idle",
+  current: "good",
+  human: "warning",
+  blocked: "serious",
+  reported: "done",
+  cancelled: "skipped",
+};
 
 const TONE_ICON = {
   idle: commonIcons.stateNotReached,
   start: commonIcons.stateNotReached,
-  skipped: commonIcons.stateNotReached,
+  skipped: commonIcons.stateStopped,
   good: commonIcons.stateRunning,
   warning: commonIcons.stateYourTurn,
   serious: editorIcons.problem,
   done: commonIcons.stateEnded,
 } as const satisfies Record<RailTone, unknown>;
 
-// 한 단계에 step이 여럿이면 가장 급한 것의 색을 단계가 쓴다.
+// 한 묶음에 task가 여럿이면 가장 급한 것의 색을 묶음이 쓴다.
 const TONE_ORDER: readonly RailTone[] = [
   "serious",
   "warning",
   "good",
-  "done",
   "idle",
+  "done",
+  "skipped",
 ];
+
+/** 화면에 적는 task 이름. 같은 step의 둘째부터는 번호가 붙는다(implement #2). */
+const labelOf = (entry: TaskEntry): string =>
+  entry.ordinal === null
+    ? entry.name
+    : t("workflow.label.task-ordinal-name", {
+        name: entry.name,
+        count: entry.ordinal,
+      });
+
+function statusText(entry: TaskEntry): string {
+  if (entry.notice?.kind === "step_stalled") {
+    return t("workflow.label.step-stalled");
+  }
+  if (entry.notice?.kind === "not_handed") {
+    return t("workflow.label.step-blocked");
+  }
+  if (
+    entry.remote !== null &&
+    entry.shown === "current" &&
+    entry.remote.delivery !== null &&
+    entry.remote.delivery !== "running"
+  ) {
+    return t("workflow.label.step-remote-waiting", {
+      computer: entry.remote.computer,
+    });
+  }
+  return t(TASK_KEY[entry.shown]);
+}
 
 function RefList({
   refs,
@@ -186,80 +185,95 @@ function SessionBlock({
   );
 }
 
-/** step 하나. 머리 줄(맡은 쪽, 이름, 상태)은 늘 보이고, 그 아래는 지금 step만 처음부터 펼쳐져 있다. */
-function StepCard({
-  entry,
-  row,
-  cell,
-  sessions,
-  now,
-  nowSession,
-  shared,
-}: {
-  entry: RunStepEntry;
-  row: StepRow;
-  cell: StepCell;
-  sessions: readonly WorkflowSessionNodeView[];
-  /** 이 step에 서는 "지금 어디에 있는지" 한 장. */
-  now: ReactNode;
-  /** 그 한 장이 여는 session. 같은 session으로 가는 단추를 한 번 더 두지 않는다. */
-  nowSession: string | null;
-  shared: Shared;
-}) {
+function TaskCard({ entry, shared }: { entry: TaskEntry; shared: Shared }) {
   const { detail, faceOf } = shared;
-  // 사람이 고르기 전에는 지금 일이 있는 step(한 장이 선 step, 병렬 실행 중 step, 막힌 step)만 펼쳐져 있다.
+  const { task } = entry;
+  const label = labelOf(entry);
+  const now =
+    detail.instance.state === "running" ? nowOfTask(entry, label) : null;
+  // 사람이 고르기 전에는 지금 일이 있는 task(돎, 사람 차례, 막힘)만 펼쳐져 있다.
   const [opened, setOpened] = useState<boolean | null>(null);
-  const open =
-    opened ??
-    (now !== null ||
-      row.notice !== null ||
-      row.current ||
-      entry.checkpointError !== undefined);
-  const refs = refsOfStep(detail.lines, row.step.name);
-  const report = row.report;
+  const open = opened ?? now !== null;
+  const own = detail.lines.filter(
+    (line) => "task" in line && line.task === task.key,
+  );
+  const report = entry.report;
+  const result =
+    report !== undefined ? textOf(detail, report, faceOf) : entry.summary;
+  const nowSession =
+    now !== null &&
+    (now.kind === "human" ||
+      now.kind === "human_checkpoint" ||
+      now.kind === "working" ||
+      now.kind === "blocked")
+      ? now.session
+      : null;
   const hasMore =
-    report !== undefined ||
-    entry.checkpointSummary !== undefined ||
-    entry.checkpointError !== undefined ||
-    entry.earlierReports.length > 0 ||
-    sessions.length > 0 ||
-    refs.length > 0 ||
-    row.lines.length > 0 ||
-    now !== null;
-  // session 목록을 받지 못한 run(옛 기록)에서도 step을 받은 대화로 갈 길을 둔다.
-  const receiver =
-    sessions.length === 0 ? sessionOfStep(detail.lines, row.step.name) : null;
+    result !== undefined ||
+    now !== null ||
+    entry.sessions.length > 0 ||
+    entry.refs.length > 0 ||
+    own.length > 0 ||
+    entry.notStarted.length > 0 ||
+    task.input !== null;
+  // session 목록을 받지 못한 run(옛 기록)에서도 task를 받은 대화로 갈 길을 둔다.
   const openReceiver =
-    receiver === null || receiver === nowSession
+    entry.sessions.length === 0 &&
+    entry.session !== null &&
+    entry.session !== nowSession
+      ? shared.openerOf(entry.session)
+      : null;
+  const waits =
+    entry.waitingFor.length === 0
       ? null
-      : shared.openerOf(receiver);
+      : t(
+          task.wait === "any"
+            ? "workflow.label.task-waits-for-any"
+            : "workflow.label.task-waits-for",
+          {
+            tasks: entry.waitingFor
+              .map((dep) =>
+                t("workflow.label.task-wait-item", {
+                  task: dep.task,
+                  state: t(
+                    TASK_KEY[
+                      dep.state === "pending"
+                        ? "waiting"
+                        : dep.state === "started"
+                          ? "current"
+                          : "blocked"
+                    ],
+                  ),
+                }),
+              )
+              .join(", "),
+          },
+        );
   const head = (
     <>
-      <WhoMark who={cell.who} faceOf={faceOf} />
+      <WhoMark who={entry.cell.with ?? entry.cell.who} faceOf={faceOf} />
       <span className={styles.stepText}>
-        <span className={styles.stepName}>{row.step.name}</span>
-        {cell.who.kind === "program" ? null : (
-          <span className={styles.stepWho}>{assigneeText(cell, faceOf)}</span>
+        <span className={styles.stepName}>{label}</span>
+        {entry.cell.who.kind === "program" ? null : (
+          <span className={styles.stepWho}>
+            {assigneeText(entry.cell, faceOf)}
+          </span>
         )}
-        {entry.roundCount > 1 ? (
-          <span className={styles.stepBadge} data-round={entry.roundCount}>
-            {t("workflow.label.round", { count: entry.roundCount })}
+        {entry.shown === "waiting" || task.after.length === 0 ? null : (
+          <span className={styles.stepBadge} data-after={task.after.join(" ")}>
+            {t("workflow.label.task-after", { tasks: task.after.join(", ") })}
           </span>
-        ) : null}
-        {row.step.join !== undefined ? (
-          <span className={styles.stepBadge} data-join={row.step.join}>
-            {t(
-              row.step.join === "any"
-                ? "workflow.label.join-any"
-                : "workflow.label.join-all",
-            )}
+        )}
+        {waits === null ? null : (
+          <span className={styles.stepBadge} data-waits-for="">
+            {waits}
           </span>
-        ) : null}
+        )}
       </span>
       <span className={styles.stepStatus}>
-        {statusText(row, cell)}
-        {report === undefined ? null : (
-          <span className={styles.stepWhen}> · {whenOf(report.at)}</span>
+        {statusText(entry)}
+        {task.finished_at === null || entry.shown !== "reported" ? null : (
+          <span className={styles.stepWhen}> · {whenOf(task.finished_at)}</span>
         )}
       </span>
     </>
@@ -267,13 +281,10 @@ function StepCard({
   return (
     <div
       className={styles.step}
-      data-step={row.step.name}
-      data-shown={cell.heldThere === true ? "human" : row.shown}
-      data-blocked={
-        row.notice !== null || entry.checkpointError !== undefined
-          ? ""
-          : undefined
-      }
+      data-task={task.key}
+      data-step={task.step ?? undefined}
+      data-shown={entry.shown}
+      data-blocked={entry.shown === "blocked" ? "" : undefined}
       data-open={open ? "" : undefined}
     >
       {hasMore ? (
@@ -295,40 +306,31 @@ function StepCard({
         <div className={styles.stepHead}>{head}</div>
       )}
       {!hasMore ? null : !open ? (
-        report !== undefined ? (
-          <p className={styles.reportPreview}>
-            {textOf(detail, report, faceOf)}
+        result === undefined ? null : (
+          <p className={styles.reportPreview} data-folded-result="">
+            {result}
           </p>
-        ) : entry.checkpointSummary !== undefined ? (
-          <p className={styles.reportPreview}>{entry.checkpointSummary}</p>
-        ) : null
+        )
       ) : (
         <div className={styles.stepBody}>
-          {now}
-          {row.notice === null || now !== null ? null : (
-            <div className={styles.noticeRow} data-notice="">
-              <p className={styles.notice}>
-                <Icon icon={editorIcons.problem} pixels={iconPixels("base")} />
-                <span>{textOf(detail, row.notice, faceOf)}</span>
-              </p>
-              {shared.onRetryStep !== null &&
-              detail.instance.state === "running" ? (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  icon={actionIcons.retry}
-                  onClick={() => shared.onRetryStep?.(row.step.name)}
-                  data-step-retry={row.step.name}
-                >
-                  {t("workflow.button.retry")}
-                </Button>
-              ) : null}
-            </div>
+          {now === null ? null : (
+            <NowCard
+              detail={detail}
+              now={now}
+              faceOf={faceOf}
+              dotOf={shared.dotOf}
+              onRetry={shared.onRetry}
+              onResume={null}
+              onOpenSession={shared.openerOf}
+              listed={(session) =>
+                entry.sessions.some((node) => node.session === session)
+              }
+            />
           )}
-          {entry.checkpointError === undefined || now !== null ? null : (
-            <p className={styles.notice} data-checkpoint-error="">
+          {entry.error === undefined || now !== null ? null : (
+            <p className={styles.notice} data-task-error="">
               <Icon icon={editorIcons.problem} pixels={iconPixels("base")} />
-              <span>{entry.checkpointError}</span>
+              <span>{entry.error}</span>
             </p>
           )}
           {openReceiver === null ? null : (
@@ -342,7 +344,7 @@ function StepCard({
                   variant="ghost"
                   trailingIcon={actionIcons.open}
                   onClick={openReceiver}
-                  data-step-session=""
+                  data-task-session=""
                 >
                   {t("workflow.button.open-session")}
                 </Button>
@@ -351,71 +353,58 @@ function StepCard({
           )}
           <SessionBlock
             title={t("workflow.heading.sessions")}
-            nodes={sessions}
+            nodes={entry.sessions}
             shared={shared}
           />
-          {report !== undefined ? (
-            <div className={styles.block} data-report="">
-              <div className={styles.blockHead}>
-                <span className={styles.blockTitle}>
-                  {t("workflow.label.last-report")}
-                </span>
-                <span className={styles.blockSummary}>
-                  {t("workflow.label.report-by", {
-                    who: lineBy(detail, report, faceOf),
-                    when: whenOf(report.at),
-                  })}
-                </span>
-              </div>
-              <p className={styles.report}>{textOf(detail, report, faceOf)}</p>
+          {task.input === null ? null : (
+            <div className={styles.block} data-task-input="">
+              <span className={styles.blockTitle}>
+                {t("workflow.label.task-input")}
+              </span>
+              <p className={styles.report}>{task.input}</p>
             </div>
-          ) : entry.checkpointSummary !== undefined ? (
-            <div className={styles.block} data-report="">
-              <div className={styles.blockHead}>
-                <span className={styles.blockTitle}>
-                  {t("workflow.label.last-report")}
-                </span>
-              </div>
-              <p className={styles.report}>{entry.checkpointSummary}</p>
-            </div>
-          ) : null}
-          {entry.earlierReports.length === 0 ? null : (
-            <Fold
-              title={t("workflow.label.previous-rounds")}
-              summary={String(entry.earlierReports.length)}
-              data-earlier-rounds=""
-            >
-              <ol className={styles.lines}>
-                {entry.earlierReports.map((prev, idx) => (
-                  <li key={prev.seq} className={styles.line}>
-                    <span className={styles.lineWho}>
-                      {t("workflow.label.round", { count: idx + 1 })}
-                    </span>
-                    <span className={styles.lineText}>
-                      {textOf(detail, prev, faceOf)}
-                    </span>
-                    <span className={styles.lineWhen}>{whenOf(prev.at)}</span>
-                  </li>
-                ))}
-              </ol>
-            </Fold>
           )}
-          {refs.length === 0 ? null : (
+          {result === undefined ? null : (
+            <div className={styles.block} data-report="">
+              <div className={styles.blockHead}>
+                <span className={styles.blockTitle}>
+                  {t("workflow.label.task-result")}
+                </span>
+                {report === undefined ? null : (
+                  <span className={styles.blockSummary}>
+                    {t("workflow.label.report-by", {
+                      who: lineBy(detail, report, faceOf),
+                      when: whenOf(report.at),
+                    })}
+                  </span>
+                )}
+              </div>
+              <p className={styles.report}>{result}</p>
+            </div>
+          )}
+          {entry.notStarted.length === 0 ? null : (
+            <p className={styles.unused} data-not-started="">
+              {t("workflow.label.task-next-not-started", {
+                steps: entry.notStarted.join(", "),
+              })}
+            </p>
+          )}
+          {entry.refs.length === 0 ? null : (
             <div className={styles.block} data-refs="">
               <span className={styles.blockTitle}>
                 {t("workflow.heading.refs")}
               </span>
-              <RefList refs={refs} onOpenFile={shared.onOpenFile} />
+              <RefList refs={entry.refs} onOpenFile={shared.onOpenFile} />
             </div>
           )}
-          {row.lines.length === 0 ? null : (
+          {own.length === 0 ? null : (
             <Fold
               title={t("workflow.label.activity-title")}
-              summary={String(row.lines.length)}
+              summary={String(own.length)}
               data-activity=""
             >
               <ol className={styles.lines}>
-                {row.lines.map((line) => (
+                {own.map((line) => (
                   <li key={line.seq} className={styles.line}>
                     <span className={styles.lineWho}>
                       {lineBy(detail, line, faceOf)}
@@ -434,16 +423,6 @@ function StepCard({
     </div>
   );
 }
-
-const nowStepOf = (now: Now): string | null =>
-  now.kind === "human" ||
-  now.kind === "working" ||
-  now.kind === "remote" ||
-  now.kind === "program" ||
-  now.kind === "escalated" ||
-  now.kind === "blocked"
-    ? now.step
-    : null;
 
 export function RunView({
   detail,
@@ -473,8 +452,8 @@ export function RunView({
   workspaceNameOf?: (project: string) => string | undefined;
   onBack: () => void;
   onStop: () => void;
-  /** 막힌 step을 같은 session에서 이어서 재시도한다. 없으면 [Retry]를 그리지 않는다. */
-  onRetry?: ((step?: string) => void) | null;
+  /** 막힌 task를 같은 session에서 이어서 재시도한다. 없으면 [Retry]를 그리지 않는다. */
+  onRetry?: ((task?: string) => void) | null;
   /** 멈춘 flow instance를 replay로 이어 간다. 없으면 [Resume] 단추를 그리지 않는다. */
   onResume?: ((useLatestCode: boolean) => void) | null;
   /** instance 제목을 바꾼다. 없으면 이름 바꾸기 단추를 그리지 않는다. */
@@ -507,74 +486,29 @@ export function RunView({
         ? undefined
         : workspaceNameOf?.(workspace.id),
     onOpenFile: onOpenFile ?? null,
-    onRetryStep: onRetry != null ? (step: string) => onRetry(step) : null,
+    onRetry: onRetry ?? null,
+    onResume: onResume ?? null,
   };
   const title = instanceTitle(instance);
   const [renaming, setRenaming] = useState(false);
-  const now = nowOf(detail);
-  const nowStep = nowStepOf(now);
-  // 다음 step으로 넘기지 못하면 current는 report를 낸 앞 step에 남는다. 그 step은 끝난 것이고 지금 일은 넘기지 못한 step에 있다.
-  const settled = (row: StepRow): StepRow =>
-    row.current &&
-    row.report !== undefined &&
-    row.notice === null &&
-    nowStep !== null &&
-    nowStep !== row.step.name &&
-    !(instance.active_steps !== undefined && instance.active_steps.length > 1)
-      ? { ...row, shown: "reported", current: false }
-      : row;
-  const entries = runStepEntries(detail).map((entry) => {
-    const nextRow = settled(entry.row);
-    const nextCell =
-      nextRow.shown === entry.cell.shown
-        ? entry.cell
-        : { ...entry.cell, shown: nextRow.shown };
-    return { ...entry, row: nextRow, cell: nextCell };
-  });
-  const rows = entries.map((entry) => entry.row);
-  const cells = entries.map((entry) => entry.cell);
-  const stages = runStagesOf(detail, entries);
-  const { byStep, rest } = sessionsByStep(
-    detail,
-    entries.map((entry) => entry.row.step.name),
-  );
-  const stepRefs = new Set(
-    rows.flatMap((row) => refsOfStep(detail.lines, row.step.name)),
-  );
-  const looseRefs = refsOf(detail).filter((path) => !stepRefs.has(path));
+  const runNow = nowOf(detail);
+  const { entries, rest } = taskEntries(detail);
+  const groups = taskGroups(detail, entries);
+  const upcoming = upcomingOf(detail, entries);
+  const taskRefs = new Set(entries.flatMap((entry) => entry.refs));
+  const looseRefs = refsOf(detail).filter((path) => !taskRefs.has(path));
   const runInputs = runInputsOf(detail);
-  const checkpoints = detail.checkpoints ?? [];
   const children = detail.children ?? [];
   const parentInstance =
     instance.started_by.kind === "workflow"
       ? instance.started_by.instance
       : null;
-  const nowRow = rows.findIndex((row) => row.step.name === nowStep);
-  const nowSession =
-    now.kind === "human" ||
-    now.kind === "human_checkpoint" ||
-    now.kind === "working" ||
-    now.kind === "blocked" ||
-    now.kind === "escalated"
-      ? now.session
-      : null;
-  const nowCard = (
-    <NowCard
-      detail={detail}
-      now={now}
-      faceOf={faceOf}
-      dotOf={dotOf}
-      onRetry={onRetry ?? null}
-      onResume={onResume ?? null}
-      onOpenSession={shared.openerOf}
-      listed={(session) =>
-        detail.sessions?.some((node) => node.session === session) === true
-      }
-    />
+  const openTasks = entries.flatMap((entry) =>
+    entry.shown === "human" ? [{ human_turn: true }] : [],
   );
   // 머리 쪽 줄 가운데 한 장이 이미 말한 것(끝남, 멈춤, program 종료, 지금 막힘 줄)은 다시 적지 않는다.
   const nowBlockedSeq =
-    now.kind === "blocked" && now.line !== null ? now.line.seq : null;
+    runNow?.kind === "blocked" && runNow.line !== null ? runNow.line.seq : null;
   const notes = headLines(detail).filter(
     (line) =>
       line.kind !== "ended" &&
@@ -584,10 +518,6 @@ export function RunView({
   );
   const hasLongInput =
     instance.input.trim() !== "" && instance.input.trim() !== title;
-  const touched = (index: number) =>
-    rows[index].current ||
-    rows[index].report !== undefined ||
-    rows[index].lines.length > 0;
   return (
     <section
       className={styles.run}
@@ -636,7 +566,7 @@ export function RunView({
             <StateMark
               shown={shownOfRun(
                 instance.state,
-                instance.current,
+                openTasks,
                 detail.derived_status,
               )}
             />
@@ -761,7 +691,20 @@ export function RunView({
           )}
         </Fold>
       )}
-      {nowRow === -1 ? nowCard : null}
+      {runNow === null ? null : (
+        <NowCard
+          detail={detail}
+          now={runNow}
+          faceOf={faceOf}
+          dotOf={dotOf}
+          onRetry={onRetry ?? null}
+          onResume={onResume ?? null}
+          onOpenSession={shared.openerOf}
+          listed={(session) =>
+            detail.sessions?.some((node) => node.session === session) === true
+          }
+        />
+      )}
       {notes.length === 0 ? null : (
         <ul className={styles.notes} aria-label={t("workflow.label.notes")}>
           {notes.map((line) => (
@@ -775,120 +718,84 @@ export function RunView({
           ))}
         </ul>
       )}
-      {stages.length === 0 ? null : (
-        <Rail label={t("workflow.label.steps")}>
-          {stages.map((stage) => {
-            const { members, mode, join } = stage;
-            // 병렬 단계는 모든 step을 함께 보인다. 양자택일(choice)은 지나간 쪽만 step으로 그린다.
-            const used = mode === "choice" ? members.filter(touched) : [];
-            const shownMembers =
-              mode === "choice" && used.length > 0 ? used : members;
-            const unused =
-              mode === "choice"
-                ? members.filter((index) => !shownMembers.includes(index))
-                : [];
+      {groups.length === 0 && upcoming.length === 0 ? null : (
+        <Rail label={t("workflow.label.tasks")}>
+          {groups.map((group) => {
             const tone =
               TONE_ORDER.find((one) =>
-                shownMembers.some(
-                  (index) => toneOf(rows[index], cells[index]) === one,
-                ),
+                group.some((entry) => SHOWN_TONE[entry.shown] === one),
               ) ?? "idle";
             return (
               <RailStage
-                key={rows[members[0]].step.name}
+                key={group[0]!.task.key}
                 tone={tone}
                 bare
                 marker={
                   <Icon icon={TONE_ICON[tone]} pixels={iconPixels("large")} />
                 }
-                data-stage={members
-                  .map((index) => rows[index].step.name)
-                  .join(" ")}
-                data-stage-mode={mode}
+                data-tasks={group.map((entry) => entry.task.key).join(" ")}
+                data-together={group.length > 1 ? "" : undefined}
               >
-                {mode === "parallel" ? (
+                {group.length === 1 ? (
+                  <TaskCard entry={group[0]!} shared={shared} />
+                ) : (
                   <div className={styles.parallelStage} data-parallel-stage="">
                     <div className={styles.parallelHead}>
                       <span className={styles.parallelLabel}>
-                        {t("workflow.label.parallel-stage")}
+                        {t("workflow.label.started-together", {
+                          count: group.length,
+                        })}
                       </span>
-                      {join !== undefined ? (
-                        <span className={styles.stepBadge} data-join={join}>
-                          {t(
-                            join === "any"
-                              ? "workflow.label.join-any"
-                              : "workflow.label.join-all",
-                          )}
-                        </span>
-                      ) : null}
                     </div>
-                    <div className={styles.parallelGrid}>
-                      {shownMembers.map((index) => (
-                        <div
-                          key={rows[index].step.name}
-                          className={styles.parallelCard}
-                        >
-                          <StepCard
-                            entry={entries[index]}
-                            row={rows[index]}
-                            cell={cells[index]}
-                            sessions={byStep.get(rows[index].step.name) ?? []}
-                            now={index === nowRow ? nowCard : null}
-                            nowSession={index === nowRow ? nowSession : null}
-                            shared={shared}
-                          />
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ) : (
-                  <>
-                    {shownMembers.map((index, position) => (
-                      <div
-                        key={rows[index].step.name}
-                        className={styles.member}
-                      >
-                        {position === 0 || used.length > 0 ? null : (
-                          <span className={styles.or}>
-                            {t("workflow.label.choice-or")}
-                          </span>
-                        )}
-                        <StepCard
-                          entry={entries[index]}
-                          row={rows[index]}
-                          cell={cells[index]}
-                          sessions={byStep.get(rows[index].step.name) ?? []}
-                          now={index === nowRow ? nowCard : null}
-                          nowSession={index === nowRow ? nowSession : null}
-                          shared={shared}
-                        />
+                    {group.map((entry) => (
+                      <div key={entry.task.key} className={styles.parallelCard}>
+                        <TaskCard entry={entry} shared={shared} />
                       </div>
                     ))}
-                    {unused.length === 0 ? null : (
-                      <p className={styles.unused} data-unused="">
-                        {t("workflow.label.choice-unused", {
-                          steps: unused
-                            .map((index) =>
-                              t("workflow.label.step-of-who", {
-                                step: rows[index].step.name,
-                                who: assigneeText(cells[index], faceOf),
-                              }),
-                            )
-                            .join(", "),
-                        })}
-                      </p>
-                    )}
-                  </>
+                  </div>
                 )}
               </RailStage>
             );
           })}
+          {upcoming.map((cell, index) => (
+            <RailStage
+              key={`upcoming-${cell.name}`}
+              tone="idle"
+              marker={
+                <Icon
+                  icon={commonIcons.stateNotReached}
+                  pixels={iconPixels("large")}
+                />
+              }
+              bare
+              data-upcoming={cell.name}
+            >
+              <div className={styles.upcoming}>
+                {index === 0 ? (
+                  <span className={styles.parallelLabel}>
+                    {t("workflow.label.upcoming")}
+                  </span>
+                ) : null}
+                <div className={styles.stepHead}>
+                  <WhoMark who={cell.who} faceOf={faceOf} />
+                  <span className={styles.stepText}>
+                    <span className={styles.stepName}>{cell.name}</span>
+                    {cell.who.kind === "program" ? null : (
+                      <span className={styles.stepWho}>
+                        {assigneeText(cell, faceOf)}
+                      </span>
+                    )}
+                  </span>
+                </div>
+              </div>
+            </RailStage>
+          ))}
         </Rail>
       )}
       {rest.length === 0 ? null : (
         <SessionBlock
           title={t(
-            stages.length === 0
+            entries.length === 0
               ? "workflow.heading.sessions"
               : "workflow.heading.other-sessions",
           )}
@@ -914,7 +821,7 @@ export function RunView({
           </div>
           <ul className={styles.children}>
             {children.map((child) => {
-              const shown = shownOfRun(child.state, null, child.derived_status);
+              const shown = shownOfRun(child.state, [], child.derived_status);
               const when =
                 child.ended_at !== null
                   ? t("workflow.label.finished-at", {
@@ -970,98 +877,6 @@ export function RunView({
             })}
           </ul>
         </div>
-      )}
-      {checkpoints.length === 0 ? null : (
-        <Fold
-          title={t("workflow.heading.checkpoints")}
-          summary={String(checkpoints.length)}
-          // 선언한 step이 없는 flow는 checkpoint가 진행을 보이는 유일한 줄이다.
-          defaultOpen={stages.length === 0}
-          data-checkpoints=""
-        >
-          <ul className={styles.checkpoints}>
-            {checkpoints.map((checkpoint) => {
-              const humanWaiting =
-                checkpoint.kind === "human" && checkpoint.state === "started";
-              const open =
-                humanWaiting && checkpoint.handle_ref !== null
-                  ? shared.openerOf(checkpoint.handle_ref)
-                  : null;
-              const failedError =
-                (checkpoint.state === "failed" ||
-                  checkpoint.state === "interrupted") &&
-                checkpoint.error !== null
-                  ? checkpoint.error
-                  : null;
-              return (
-                <li
-                  key={checkpoint.key}
-                  className={styles.checkpointRow}
-                  data-checkpoint={checkpoint.key}
-                  data-checkpoint-kind={checkpoint.kind}
-                  data-checkpoint-state={checkpoint.state}
-                >
-                  <div className={styles.checkpointMain}>
-                    <div className={styles.checkpointHead}>
-                      <span
-                        className={styles.checkpointBadge}
-                        data-state={checkpoint.state}
-                        data-kind={checkpoint.kind}
-                      >
-                        {t(CHECKPOINT_STATE_KEY[checkpoint.state])}
-                      </span>
-                      <span className={styles.checkpointKey}>
-                        {checkpoint.key}
-                      </span>
-                      <span className={styles.checkpointKind}>
-                        {t(CHECKPOINT_KIND_KEY[checkpoint.kind])}
-                      </span>
-                      <span className={styles.checkpointWhen}>
-                        {whenOf(
-                          checkpoint.finished_at ?? checkpoint.started_at,
-                        )}
-                      </span>
-                    </div>
-                    {humanWaiting ? (
-                      <p className={styles.checkpointHint}>
-                        {t("workflow.note.checkpoint-human-waiting")}
-                      </p>
-                    ) : null}
-                    {failedError === null ? null : (
-                      <p
-                        className={styles.checkpointError}
-                        data-checkpoint-error=""
-                      >
-                        <Icon
-                          icon={editorIcons.problem}
-                          pixels={iconPixels("base")}
-                        />
-                        <span>
-                          {failedError.message.trim() === ""
-                            ? failedError.reason
-                            : `${failedError.reason}: ${failedError.message}`}
-                        </span>
-                      </p>
-                    )}
-                  </div>
-                  {open === null ? null : (
-                    <span className={styles.actions}>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        trailingIcon={actionIcons.open}
-                        onClick={open}
-                        data-checkpoint-session={checkpoint.handle_ref ?? ""}
-                      >
-                        {t("workflow.button.open-session")}
-                      </Button>
-                    </span>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </Fold>
       )}
     </section>
   );

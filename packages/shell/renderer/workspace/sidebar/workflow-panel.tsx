@@ -108,7 +108,7 @@ export function WorkflowPanel({
       for (const item of instances.ok ? instances.value : []) {
         if (item.one_off === true) continue;
         running[item.workflow] = (running[item.workflow] ?? 0) + 1;
-        if (item.current?.human_turn === true) {
+        if (item.open_tasks.some((task) => task.human_turn)) {
           needsYou[item.workflow] = (needsYou[item.workflow] ?? 0) + 1;
         }
       }
@@ -225,7 +225,7 @@ export function WorkflowPanel({
         {oneOffRuns.map((item) => {
           const shown = shownOfRun(
             item.state,
-            item.current,
+            item.open_tasks,
             item.derived_status,
           );
           const statusLabel =

@@ -22,7 +22,8 @@ const noop = () => {};
 // FAKE_WORKFLOW_INSTANCES의 순서: running, humanTurn, notHanded, restarted, ended, stopped,
 // 그 뒤에 nightly-flow의 도는 것, program_exited로 닫힌 것, 켜질 때 닫힌 것,
 // 그 뒤에 다른 컴퓨터로 넘긴 step이 거기서 사람을 기다리는 것, 거기서 돌지 못한 것, 가져간 turn이 report 없이 끝난 것,
-// 선언적 inputs의 것, durable flow의 것, 끝에 서로 대신하는 step이 있는 feature-build의 것.
+// 선언적 inputs의 것, durable flow의 것, 서로 대신하는 step이 있는 feature-build의 것, 끝에 task 16개의 사고 run.
+// 앞의 fixture는 옛 run을 task로 옮긴 모양이다(fake-workflow-tasks.ts).
 const [
   RUNNING,
   HUMAN_TURN,
@@ -39,6 +40,7 @@ const [
   ,
   FLOW_BLOCKED,
   CHOICE_RUN,
+  INCIDENT_RUN,
 ] = FAKE_WORKFLOW_INSTANCES.map((detail) => detail.instance.id);
 
 const PROJECT = FAKE_WORKFLOWS[0].project;
@@ -52,6 +54,14 @@ const FACES: Readonly<Record<string, ReturnType<FaceOf>>> = {
   "Eval analyst": {
     name: "Eval analyst",
     avatar: { kind: "character", shape: "arch", color: "sage" },
+  },
+  "builder-neon": {
+    name: "builder-neon",
+    avatar: { kind: "character", shape: "round", color: "blue" },
+  },
+  reviewer: {
+    name: "reviewer",
+    avatar: { kind: "character", shape: "pear", color: "lavender" },
   },
 };
 const faceOf: FaceOf = (handle) => FACES[handle];
@@ -185,6 +195,9 @@ export const FlowBlocked = () => (
 
 export const ChoiceRun = () => (
   <WorkflowWindow name="feature-build" instance={CHOICE_RUN} />
+);
+export const TaskList = () => (
+  <WorkflowWindow name="feature-build" instance={INCIDENT_RUN} />
 );
 
 export const Invalid = () => <WorkflowWindow name="broken-draft" />;

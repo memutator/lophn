@@ -45,7 +45,7 @@ import type {
   FileRow,
   ProjectView,
   ReadResult,
-  WorkflowCheckpointView,
+  WorkflowTaskView,
   WorkflowChildSummaryView,
   WorkflowDerivedStatus,
   WorkflowEntryView,
@@ -110,7 +110,7 @@ interface WorkflowReadValue {
   derived_status?: WorkflowDerivedStatus;
   sessions?: WorkflowSessionNodeView[];
   refs?: string[];
-  checkpoints?: WorkflowCheckpointView[];
+  tasks: WorkflowTaskView[];
   children?: WorkflowChildSummaryView[];
   next_cursor: string | null;
 }
@@ -461,7 +461,7 @@ export function coreWorkspaceSource(core: CoreSource): WorkspaceSource {
             workflow: entry.workflow,
             ...(entry.title === undefined ? {} : { title: entry.title }),
             state: entry.state,
-            current: entry.current,
+            open_tasks: entry.open_tasks,
             input: entry.input,
             ...(entry.inputs === undefined ? {} : { inputs: entry.inputs }),
             started_by: startedByOf(entry.started_by, titles),
@@ -515,9 +515,7 @@ export function coreWorkspaceSource(core: CoreSource): WorkspaceSource {
           ...(last!.instance.inputs === undefined
             ? {}
             : { inputs: last!.instance.inputs }),
-          ...(last!.checkpoints === undefined
-            ? {}
-            : { checkpoints: last!.checkpoints }),
+          tasks: last!.tasks,
           ...(last!.children === undefined ? {} : { children: last!.children }),
         },
       };
@@ -660,12 +658,12 @@ export function coreWorkspaceSource(core: CoreSource): WorkspaceSource {
         : { ok: false, message: reply.error?.code ?? "internal" };
     },
 
-    async retryWorkflowStep(instance, step) {
+    async retryWorkflowTask(instance, task) {
       const reply = await core.call({
         kind: workflowRetry.kind,
         resource: workflowRetry.resource,
         method: workflowRetry.method,
-        body: { instance, ...(step === undefined ? {} : { step }) },
+        body: { instance, ...(task === undefined ? {} : { task }) },
       });
       return reply.ok
         ? { ok: true, value: null }

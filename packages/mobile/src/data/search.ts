@@ -88,7 +88,7 @@ const has = (text: string | null | undefined, needle: string) =>
   text?.toLowerCase().includes(needle) === true;
 
 function workflowStateOf(run: WorkflowInstanceSummary): WorkflowHit["state"] {
-  return run.state === "running" && run.current?.human_turn === true
+  return run.state === "running" && run.open_tasks.some((task) => task.human_turn)
     ? "human"
     : run.state;
 }

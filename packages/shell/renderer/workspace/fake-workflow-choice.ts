@@ -1,5 +1,6 @@
 // 서로 대신하는 step이 있는 workflow의 fixture: 조사를 Claude Code가 하거나 Antigravity가 하고, 둘 다 design으로 넘긴다.
 // 조사 step에 붙는 입력(`steps`)과, 다른 project에서 도는 coding agent session이 step에 붙은 run 하나를 가진다.
+import { type FakeRun, fakeRun } from "./fake-workflow-tasks.ts";
 import type {
   WorkflowEntryView,
   WorkflowInstanceDetailView,
@@ -95,7 +96,6 @@ const instance: WorkflowInstanceView = {
     out: "",
     next: [...step.next],
   })),
-  current: { step: "design", human_turn: true },
   started_by: { kind: "user" },
   created_at: minutesAgo(35),
   finished_at: null,
@@ -118,7 +118,7 @@ const researchReport = {
 } as const;
 
 /** 사람 차례(design)인 run. 조사는 Antigravity가 했고 Claude Code 쪽 step은 지나가지 않았다. */
-export const FAKE_CHOICE_RUN: WorkflowInstanceDetailView = {
+const choiceRun: FakeRun = {
   instance,
   derived_status: "needs_you",
   inputs: { depth: "quick" },
@@ -203,3 +203,5 @@ export const FAKE_CHOICE_RUN: WorkflowInstanceDetailView = {
   ],
   refs: [...researchReport.refs],
 };
+
+export const FAKE_CHOICE_RUN: WorkflowInstanceDetailView = fakeRun(choiceRun);

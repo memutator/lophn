@@ -1,5 +1,5 @@
 // run이 지금 어디에 있는지 한 장. 사람이 다음에 할 일이 있으면 그 단추가 오른쪽 끝에 온다.
-// 지금 step이 있으면 그 step 안에, 없으면(끝남, 멈춤, 아직 아무도 받지 않음) step 줄 위에 선다.
+// 도는 task는 제 안에 한 장을 두고, run 전체의 한 장(끝남, 멈춤, escalate, flow의 막힘, 열린 task 없음)은 task 목록 위에 선다.
 import { Button, Icon } from "@lophn/ui/primitives";
 import { CodeBlock } from "@lophn/ui/reading";
 import { iconPixels } from "@lophn/ui/shared";
@@ -93,7 +93,7 @@ export function NowCard({
   now: Now;
   faceOf: FaceOf | undefined;
   dotOf: ((session: string) => SessionDot | null) | undefined;
-  onRetry: ((step?: string) => void) | null;
+  onRetry: ((task?: string) => void) | null;
   onResume: ((useLatestCode: boolean) => void) | null;
   /** 열 수 있는 session이면 여는 함수, 아니면 null. */
   onOpenSession: (session: string) => (() => void) | null;
@@ -133,8 +133,8 @@ export function NowCard({
       : onOpenSession(session);
   const resumable = onResume !== null && canResume(detail, now);
   const retryable = onRetry !== null && canRetry(detail, now);
-  const retryStep =
-    now.kind === "blocked" && now.step !== null ? now.step : undefined;
+  const retryTask =
+    now.kind === "blocked" && now.task !== null ? now.task : undefined;
   const text = (() => {
     switch (now.kind) {
       case "human":
@@ -239,7 +239,7 @@ export function NowCard({
                 size="sm"
                 variant={resumable ? "secondary" : "primary"}
                 icon={actionIcons.retry}
-                onClick={() => onRetry(retryStep)}
+                onClick={() => onRetry(retryTask)}
                 data-retry=""
               >
                 {t("workflow.button.retry")}

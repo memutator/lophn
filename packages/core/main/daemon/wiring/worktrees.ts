@@ -67,6 +67,7 @@ import {
 import type { AuthenticatedContext } from "../../../../protocol/server/mod.ts";
 import type { Sql } from "../../../../protocol/server/registration.ts";
 import { FOLLOW_UP_SESSION_SCHEMA_STEP } from "../../../follow-ups/mod.ts";
+import { SESSION_OPENER_SCHEMA_STEP } from "../../../lophn-agent/session/opener-column-schema.ts";
 import { SESSION_REOPEN_SCHEMA_STEP } from "../../../lophn-agent/session/reopen-schema.ts";
 import { loadProjectCommands } from "../../../projects/commands/mod.ts";
 import {
@@ -159,6 +160,7 @@ export const worktreesWiring: WiringFactory = () => {
       NO_CONVERSATION_SCHEMA_STEP,
       SESSION_REOPEN_SCHEMA_STEP,
       FOLLOW_UP_SESSION_SCHEMA_STEP,
+      SESSION_OPENER_SCHEMA_STEP,
     ],
     operations: () => [
       {

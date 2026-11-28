@@ -70,6 +70,7 @@ function target(
     opened_by_machine: null,
     // 사람이 연 root다(사람이 보이지 않는 부모). 형제는 같은 부모의 root다.
     virtual_parent: spawned_by === null ? { kind: "person" } : null,
+    editor: null,
     runs_on: null,
   };
 }
@@ -125,6 +126,22 @@ function setup(
     markConsumed: () => ok(undefined),
     setDelivery: () => ok(undefined),
     lost: () => [],
+    takenResults: (_tx, session) =>
+      [...rows.values()].filter(
+        (row) =>
+          row.state === "accepted" &&
+          row.reply === "result" &&
+          row.ask === null &&
+          row.receiver_session === session,
+      ),
+    // 이 대역에는 도는 turn이 없다: 받은 result call은 모두 쥐고 있는 것이다.
+    heldResults: () =>
+      [...rows.values()].filter(
+        (row) =>
+          row.state === "accepted" &&
+          row.reply === "result" &&
+          row.ask === null,
+      ),
     openReceivedBy: (_tx, session) =>
       [...rows.values()].filter(
         (row) => row.state === "accepted" && row.receiver_session === session,
@@ -143,7 +160,7 @@ function setup(
     find: (session) => sessions[session] ?? null,
     resolveAddress: () => ok(sessions[RECEIVER]?.agent ?? lophn),
     archive: () => ok(false),
-    listAround: () => [],
+    listAround: () => ({ listed: [], omitted: 0 }),
     reopen: (_tx, session) => {
       const dead = sessions[session];
       if (dead !== undefined) {
@@ -165,7 +182,6 @@ function setup(
     },
     app: (id) => ({ slug: id.replace("app_", ""), archived: false }),
     accepts,
-    listOpen: () => [],
     projectOfIdentity: () => null,
     identityOfProject: () => ok("pri_test"),
     appIdOf: () => ok("app_x"),
@@ -413,6 +429,7 @@ test("a call the receiving agent cannot take is rejected and leaves no call row,
   const image = router.route(tx, {
     ...base,
     to: { agent: "writer" },
+    spawn: true,
     body: [{ type: "image", mimeType: "image/png", blob: "0".repeat(64) }],
     dedup: "tool-1",
   } as never);
@@ -427,6 +444,7 @@ test("a call the receiving agent cannot take is rejected and leaves no call row,
     ...base,
     from: { kind: "human" },
     to: { agent: "writer" },
+    spawn: true,
     body: [{ type: "image", mimeType: "image/png", blob: "0".repeat(64) }],
     dedup: null,
   } as never);
@@ -434,7 +452,7 @@ test("a call the receiving agent cannot take is rejected and leaves no call row,
 });
 
 // 주소 경계다. handle lophn에 workspace를 주면 그 workspace의 lophn에, 빼면 부른 쪽 workspace의 lophn에 session이 열린다.
-test("a call to lophn opens the lophn of the named workspace, or of the caller's workspace when none is named", () => {
+test("spawn of lophn opens the lophn of the named workspace or of the caller's, and an agent opens no session by name without spawn", () => {
   const here = {
     kind: "project",
     id: "prj_00000000000000000000000001",
@@ -450,6 +468,7 @@ test("a call to lophn opens the lophn of the named workspace, or of the caller's
       ...base,
       to: { agent: "lophn" },
       dedup: "tool-1",
+      spawn: true,
     }).ok,
   );
   assert.deepStrictEqual(unnamed.openedAt, [
@@ -468,11 +487,20 @@ test("a call to lophn opens the lophn of the named workspace, or of the caller's
       ...base,
       to: { agent: "lophn", workspace: { app: "calendar" } },
       dedup: "tool-1",
+      spawn: true,
     }).ok,
   );
   assert.deepStrictEqual(named.openedAt, [
     { agent: lophnIdOf(there), workspace: there },
   ]);
+  // spawn이 아닌 agent의 말은 이름으로 보내지 못한다. Router가 거절하고 session도 열지 않는다.
+  const byName = unnamed.router.route(unnamed.tx, {
+    ...base,
+    to: { agent: "lophn" },
+    dedup: "tool-2",
+  });
+  assert.ok(!byName.ok && byName.error.code === "invalid_input");
+  assert.deepStrictEqual(unnamed.openedAt.length, 1);
 });
 
 // 닿는 범위. 부모 ses_p 밑에 SENDER와 형제 ses_b가 있고 ses_b 밑에 ses_c가 있다. ses_x는 사람이 연 다른 root다.
@@ -601,6 +629,96 @@ test("resume reopens a dead session you can reach and takes input again; an aliv
   assert.ok(!seat.ok && seat.error.code === "invalid_input");
   const missing = resume("ses_nowhere", "r6");
   assert.ok(!missing.ok && missing.error.code === "not_found");
+});
+
+// 쥐고 있던 일을 영영 못 닫는 일이 없어야 한다: 자식을 기다리며 결과를 쥔 session의 뒤 turn이 끝나지 못하거나 core가 다시 켜지면
+// 쥔 call이 모두 닫혀 부모가 영영 기다리지 않는다.
+test("a later turn that fails closes every result call the session holds, and a restart closes the held ones", () => {
+  const sessions = { [SENDER]: target(SENDER, true), [RECEIVER]: child() };
+  const world = setup(sessions);
+  const give = (dedup: string) => {
+    const routed = world.router.route(world.tx, {
+      ...base,
+      to: { session: RECEIVER },
+      dedup,
+    });
+    assert.ok(routed.ok && routed.value.call !== null);
+    return routed.value.call;
+  };
+  const first = give("k1");
+  const second = give("k2");
+  world.delivered.length = 0;
+  // 입력이 call이 아닌 turn(자식의 결과를 받은 turn)이 실패해도 쥐고 있던 call이 모두 닫힌다.
+  const done = world.router.abandoned(world.tx, {
+    call: null,
+    session: RECEIVER,
+    ended: "failed",
+    step: false,
+    notify: true,
+  });
+  assert.ok(done.ok);
+  for (const call of [first, second]) {
+    assert.deepStrictEqual(world.rows.get(call)!.state, "failed");
+    assert.deepStrictEqual(world.rows.get(call)!.fail_reason, "receiver_ended");
+  }
+  assert.deepStrictEqual(
+    world.delivered.map((one) => one.to),
+    [SENDER, SENDER],
+  );
+
+  const restarted = setup(sessions);
+  const held = restarted.router.route(restarted.tx, {
+    ...base,
+    to: { session: RECEIVER },
+    dedup: "k3",
+  });
+  assert.ok(held.ok && held.value.call !== null);
+  const recovered = restarted.router.failLostOnStart(restarted.tx, true);
+  assert.ok(recovered.ok && recovered.value === 1);
+  assert.deepStrictEqual(
+    restarted.rows.get(held.value.call)!.fail_reason,
+    "lophn_restarted",
+  );
+});
+
+// 권한 경계다. 답은 받은 session만, agent의 명령은 ask에만, ask도 닿는 곳(부모)에만 간다.
+test("only the receiving session answers, an agent command answers only asks, and an ask reaches only what the sender can reach", () => {
+  const world = setup(team());
+  const sent = world.router.route(world.tx, {
+    ...base,
+    from: { kind: "agent", session: "ses_p" },
+    to: { session: SENDER },
+    dedup: "d1",
+  });
+  assert.ok(sent.ok && sent.value.call !== null);
+  const answer = (from: string, auto: boolean) =>
+    world.router.reply(
+      world.tx,
+      { session: from as never },
+      {
+        call: sent.value.call as never,
+        body: textBlocks("x"),
+        refs: [],
+        ...(auto ? { auto: true } : {}),
+      },
+    );
+  const stranger = answer("ses_b", true);
+  assert.ok(!stranger.ok && stranger.error.code === "forbidden");
+  const sender = answer("ses_p", true);
+  assert.ok(!sender.ok && sender.error.code === "forbidden");
+  // 받은 session이어도 agent의 명령은 결과를 보낼 수 없다(ask가 아니다).
+  const byCommand = answer(SENDER, false);
+  assert.ok(!byCommand.ok && byCommand.error.code === "conflict");
+  const final = answer(SENDER, true);
+  assert.ok(final.ok, JSON.stringify(final));
+  // ask도 닿는 곳에만 간다.
+  const toOutsider = world.router.route(world.tx, {
+    ...base,
+    to: { session: "ses_x" },
+    dedup: null,
+    ask: "question",
+  });
+  assert.ok(!toOutsider.ok && toOutsider.error.code === "forbidden");
 });
 
 test("spawn opens the new session as the sender's child and a human sender is not restricted", () => {
@@ -1023,7 +1141,6 @@ test("receiving a2a/agents and a2a/mail resolve app slugs and offline a2a listin
       ok({ machine: ORIGIN, device: "dev_pc", name: "MainHome", self: false }),
     call: async () =>
       err({ code: "unavailable", message: "peer disconnected" }),
-    openSessions: () => [],
     project: () => null,
     projectByIdentity: () => null,
     app: (ref) => {
@@ -1070,7 +1187,7 @@ test("receiving a2a/agents and a2a/mail resolve app slugs and offline a2a listin
     conditions: { session: "ses_00000000000000000000000001" },
     credential_ref: "cred_agent",
   } as AuthenticatedContext;
-  const offline = await lists.machineSessions(agentCtx, {
+  const offline = await lists.machineAgents(agentCtx, {
     machine: "MainHome",
   });
   assert.ok(!offline.ok);

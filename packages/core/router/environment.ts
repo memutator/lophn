@@ -106,7 +106,7 @@ export const callSignals = {
   abandoned(
     tx: Tx,
     input: {
-      call: Id<"cal">;
+      call: Id<"cal"> | null;
       session: Id<"ses">;
       ended: TurnEndedKind;
       step: boolean;

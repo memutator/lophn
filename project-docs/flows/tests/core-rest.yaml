@@ -431,7 +431,7 @@ files:
       - turn-result:replied
       - turn-result:held
       - turn-result:not-sent
-    note: "부모가 준 일을 가져간 turn의 마지막 글이 runtime과 상관없이 한 번 결과로 가고, 멈춤·실패·빈 글은 보내지 않으며, 자식에게 맡긴 일이 돌아오기 전에는 쥐고 있다가 마지막 turn 끝에 보낸다. lophn 부모의 ask는 ask answer로만 답하고 그 밖의 runtime은 마지막 글이 답이다. port는 가짜다"
+    note: "부모가 준 일을 가져간 turn의 마지막 글이 runtime과 상관없이 한 번 결과로 가고, 멈춤·실패는 보내지 않고 빈 글은 고정 글로 보내며, 자식에게 맡긴 일이 돌아오기 전이나 시작하지 않은 입력이 queue에 있는 동안은 쥐고 있다가 마지막 turn 끝에 쥐고 있던 모든 call에 같은 글을 보낸다. lophn 부모의 ask는 ask answer로만 답하고 그 밖의 runtime은 마지막 글이 답이다. port는 가짜다"
 
   - path: packages/core/main/daemon/wiring/call-policy-no-agents_test.ts
     covers: [settings-call-policy-no-agents:removed, settings-call-policy-no-agents:skipped]
@@ -439,7 +439,11 @@ files:
 
   - path: packages/core/main/daemon/no-conversation-migration_test.ts
     covers: [ledger-migrate:applied]
-    note: "schema step router.no-conversation: 열려 있던 agent 보낸 conversation call은 closed로 닫히고 나머지 conversation은 none이 되며, 끝난 행과 확정된 메시지의 불변 trigger는 그대로 산다"
+    note: "schema step router.no-conversation: 열려 있던 conversation call 가운데 가져간 것은 done, 가져가지 않은 agent 보낸 것은 closed로 닫히고 나머지는 reply none이 된다. 그 call의 아직 안 나간 mail_outbox 줄은 지우고, 끝난 행과 확정된 메시지의 불변 trigger는 그대로 산다"
+
+  - path: packages/core/main/daemon/session-opener-migration_test.ts
+    covers: [ledger-migrate:applied]
+    note: "schema step lophn-agent.sessions.opener: 옛 session의 opener를 spawned_by, workflow_origin, 자리 행으로 채우고 그 뒤로 바꾸지 못하게 한다"
 
   - path: packages/core/main/daemon/wiring/call-policy-private_test.ts
     covers: [data-steps-apply:applied, settings-call-policy-private:filled, settings-call-policy-workspaces:moved]
@@ -816,8 +820,8 @@ files:
     note: step 입력 전달은 workflow handoff로 보고 workflow-instance-apply:handed에 붙였다. 받는 session 종료 때 call 실패는 session-archive의 receiver_ended다
 
   - path: packages/core/router/store_test.ts
-    covers: [call-restart-recovery:recovered, app-call-send:deduplicated]
-    note: "call 저장소의 consume과 lost 목록(복구 대상). 앱이 보낸 call의 dedup key는 앱마다 따로이고, 받은 session을 지우면 앱이 받은 답 글 행이 같이 지워진다"
+    covers: [call-restart-recovery:recovered, app-call-send:deduplicated, turn-result:held]
+    note: "call 저장소의 consume과 lost 목록(복구 대상), 결과를 쥐는 판단이 보는 열린 result call 수와 가져간 result call 목록. 앱이 보낸 call의 dedup key는 앱마다 따로이고, 받은 session을 지우면 앱이 받은 답 글 행이 같이 지워진다"
 
   - path: packages/core/runs/service_test.ts
     covers:

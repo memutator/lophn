@@ -146,6 +146,10 @@ export function createConversationCommands(deps: ConversationDeps): {
           agent: input.agent,
           workspace: input.workspace,
           worktreeId: input.worktree_id ?? null,
+          // 사람의 화면이 아니라 run(`lophn agent run`, job의 run)이 연 session은 부모가 없어 형제도 없다.
+          ...(ctx.principal === "machine:runs"
+            ? { opener: "run" as const }
+            : {}),
           ...(input.title !== undefined
             ? {
                 inherit: {
@@ -186,6 +190,7 @@ export function createConversationCommands(deps: ConversationDeps): {
           agent: input.agent,
           workspace: input.workspace,
           openedByApp: input.app,
+          opener: "app",
         });
         return started.ok ? ok(openedOf(started.value)) : started;
       },

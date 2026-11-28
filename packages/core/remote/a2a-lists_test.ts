@@ -18,7 +18,7 @@ import { a2aListsReads } from "../main/daemon/wiring/a2a-lists.ts";
 import { applyMigrations } from "../storage/migration/mod.ts";
 import { createA2aLists } from "./a2a-lists.ts";
 
-// 다른 컴퓨터가 이 기계의 열린 session과 agent 명함을 읽는다. private인 workspace의 것이 새거나, 폰과 명단 밖 기기가 읽으면 곤란하다.
+// 다른 컴퓨터가 이 기계의 agent 명함을 읽는다. private인 workspace의 것이 새거나, 폰과 명단 밖 기기가 읽으면 곤란하다.
 
 const ORIGIN = "mch_0aaaaaaaaaaaaaaaaaaaaaaaaa";
 const SELF = "mch_0bbbbbbbbbbbbbbbbbbbbbbbbb";
@@ -133,20 +133,9 @@ function device(id: string): AuthenticatedContext {
   } as AuthenticatedContext;
 }
 
-test("다른 컴퓨터가 읽는 session 목록과 agent 명함에 이 기계에서 private인 workspace의 것이 없고, 폰과 명단 밖 기기는 읽지 못한다", async () => {
+test("다른 컴퓨터가 읽는 agent 명함에 이 기계에서 private인 workspace의 것이 없고, 폰과 명단 밖 기기는 읽지 못한다", async () => {
   const { handlers, asked } = lists();
   const pc = device("dev_pc");
-
-  // 그 컴퓨터의 mail이 연 session만 오고, private project의 session은 빠진다.
-  const sessions = handlers.sessions(pc);
-  assert.ok(sessions.ok, JSON.stringify(sessions));
-  assert.deepStrictEqual(
-    sessions.value.sessions.map((one) => [one.session, one.workspace]),
-    [
-      ["ses_home", { kind: "home" }],
-      ["ses_open", { kind: "project", identity: OPEN_ID, name: "shop" }],
-    ],
-  );
 
   // private project와 없는 project는 같은 답이고 명함을 읽지도 않는다.
   for (const project of [HIDDEN_ID, "pri_00000000000000000000000009"]) {
@@ -171,21 +160,15 @@ test("다른 컴퓨터가 읽는 session 목록과 agent 명함에 이 기계에
     device("dev_gone"),
     { ...pc, principal: "user:person" },
   ]) {
-    const read = handlers.sessions(who);
-    assert.equal(read.ok ? "ok" : read.error.code, "forbidden");
     const agents = await handlers.agents(who, { workspace: { home: true } });
     assert.equal(agents.ok ? "ok" : agents.error.code, "forbidden");
   }
   assert.equal(asked.length, 1);
 });
 
-test("다른 컴퓨터는 보관한 project와 앱의 명함과 session을 읽지 못하고 private 앱도 없는 앱과 같다", async () => {
+test("다른 컴퓨터는 보관한 project와 앱의 명함을 읽지 못하고 private 앱도 없는 앱과 같다", async () => {
   const { handlers, asked } = lists();
   const pc = device("dev_pc");
-  // 보관한 project의 session은 입력을 받지 않아 목록에 없다.
-  const sessions = handlers.sessions(pc);
-  assert.ok(sessions.ok);
-  assert.ok(!sessions.value.sessions.some((one) => one.session === "ses_gone"));
   for (const workspace of [
     { project: GONE_ID },
     { app: APP_OLD },
@@ -212,7 +195,6 @@ const LAPTOP = {
   self: false,
 } as const;
 const MESSY = `a\u0007b\u001b[31m\nc${"x".repeat(3000)}`;
-const AT = "2026-11-21T00:00:00.000Z";
 
 function sender(answer: () => unknown) {
   const sent: unknown[] = [];
@@ -224,7 +206,6 @@ function sender(answer: () => unknown) {
       sent.push({ call, by });
       return Promise.resolve(answer() as never);
     },
-    openSessions: () => [],
     project: () => null,
     projectByIdentity: () => null,
     app: () => null,
@@ -252,56 +233,8 @@ function agentOf(session: string | undefined): AuthenticatedContext {
 const clean = (value: string, max: number) =>
   value.length <= max && !/[^\P{Cc}\n\t]/u.test(value);
 
-test("다른 컴퓨터의 목록과 명함은 모든 글 칸을 줄이고, 틀린 답과 그 컴퓨터의 오류는 정해진 꼴이며, session 검사가 부르기 앞에 선다", async () => {
+test("다른 컴퓨터의 명함은 모든 글 칸을 줄이고, 틀린 답과 그 컴퓨터의 오류는 정해진 꼴이며, session 검사가 부르기 앞에 선다", async () => {
   const me = agentOf("ses_me");
-  const row = (at: number) => ({
-    session: `ses_${String(at).padStart(26, "0")}`,
-    handle: MESSY,
-    name: MESSY,
-    title: MESSY,
-    workspace: {
-      kind: "project",
-      identity: `pri_0${"1".repeat(25)}`,
-      name: MESSY,
-    },
-    state: "idle",
-    last_active_at: at === 0 ? "yesterday\u0007" : AT,
-  });
-  const listed = sender(() =>
-    ok({ sessions: Array.from({ length: 250 }, (_, at) => row(at)) }),
-  );
-  const sessions = await listed.handlers.machineSessions(me, {
-    machine: "laptop",
-  });
-  assert.ok(sessions.ok, JSON.stringify(sessions));
-  assert.equal(sessions.value.sessions.length, 200);
-  const [first, second] = sessions.value.sessions;
-  assert.ok(first !== undefined && second !== undefined);
-  assert.equal(first.last_active_at, null);
-  assert.equal(second.last_active_at, AT);
-  assert.ok(clean(first.handle, 64) && clean(first.name, 64));
-  assert.ok(first.title !== null && clean(first.title, 256));
-  assert.ok(!first.title.includes("\n"));
-  assert.ok(
-    first.workspace.kind === "project" && clean(first.workspace.name, 64),
-  );
-  assert.deepStrictEqual(listed.sent, [
-    {
-      call: {
-        resource: "a2a",
-        method: "sessions",
-        body: {},
-        deadlineMs: 5000,
-      },
-      by: {
-        kind: "agent",
-        agent: "lophn_home",
-        session: "ses_me",
-        name: "Lophn",
-      },
-    },
-  ]);
-
   const card = {
     handle: `rev${MESSY}`,
     name: MESSY,
@@ -337,8 +270,8 @@ test("다른 컴퓨터의 목록과 명함은 모든 글 칸을 줄이고, 틀�
   }
 
   // 틀린 답은 unavailable이다.
-  const malformed = sender(() => ok({ sessions: [{ session: 1 }] }));
-  const bad = await malformed.handlers.machineSessions(me, {
+  const malformed = sender(() => ok({ found: true, cards: [{ handle: 1 }] }));
+  const bad = await malformed.handlers.machineAgents(me, {
     machine: "laptop",
   });
   assert.equal(bad.ok ? "ok" : bad.error.code, "unavailable");
@@ -348,7 +281,7 @@ test("다른 컴퓨터의 목록과 명함은 모든 글 칸을 줄이고, 틀�
     ok: false,
     error: { code: "forbidden", message: MESSY, details: { secret: "x" } },
   }));
-  const no = await refused.handlers.machineSessions(me, { machine: "laptop" });
+  const no = await refused.handlers.machineAgents(me, { machine: "laptop" });
   assert.ok(!no.ok);
   assert.equal(no.error.code, "forbidden");
   assert.ok(no.error.message.startsWith("laptop refused: "));
@@ -360,7 +293,7 @@ test("다른 컴퓨터의 목록과 명함은 모든 글 칸을 줄이고, 틀�
     const guarded = sender(() => {
       throw new Error("must not call");
     });
-    const read = await guarded.handlers.machineSessions(who, {
+    const read = await guarded.handlers.machineAgents(who, {
       machine: "laptop",
     });
     assert.equal(read.ok ? "ok" : read.error.code, "forbidden");

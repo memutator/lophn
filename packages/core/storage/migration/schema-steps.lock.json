@@ -477,7 +477,7 @@
   },
   {
     "id": "router.no-conversation",
-    "sha256": "617332fb0723147ccadd7584b569571be20114cc05a763403c033673bc073965"
+    "sha256": "bd39be6dfc8457a88ce4fc3910e010e1324a93e84eb528afcf44a51bce2d42f2"
   },
   {
     "id": "lophn-agent.sessions.reopen",
@@ -486,5 +486,9 @@
   {
     "id": "workspace.follow-ups.session",
     "sha256": "481b050db395ccf5670bbb2fe9e02fa028d3c97156a2ca09184f0859b6b1a8fd"
+  },
+  {
+    "id": "lophn-agent.sessions.opener",
+    "sha256": "bbb2887d596d4f4297fca944f1c669737449560dba763e2a671accdb0207a722"
   }
 ]

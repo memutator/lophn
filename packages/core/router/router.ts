@@ -154,7 +154,8 @@ export interface Router {
   abandoned(
     tx: Tx,
     input: {
-      call: string;
+      // 그 turn이 가져간 입력이 call이 아니면 null이다(자식의 결과를 받은 turn 등).
+      call: string | null;
       session: string;
       ended: TurnEndedKind;
       step: boolean;
@@ -835,6 +836,13 @@ export function createRouter(deps: RouterDeps): Router {
       if (up !== null) return up;
       // spawn과 ask가 아닌 agent의 call은 message다: 닿고 살아 있는 session에만 간다.
       const addressing = addressingOf(input.to);
+      // agent가 새 session을 여는 길은 spawn 하나다. 이름으로 보내는 말은 Router가 거절한다(부르는 쪽이 아니라 여기서 지킨다).
+      if (input.spawn !== true && addressing.form !== "session") {
+        return err({
+          code: "invalid_input",
+          message: "an agent opens a session only with spawn",
+        });
+      }
       if (
         input.kind === "call" &&
         input.spawn !== true &&
@@ -1580,6 +1588,17 @@ export function createRouter(deps: RouterDeps): Router {
           : { instance: step.instance as Id<"wfi">, step: step.name },
       ask: mail.ask ?? null,
     };
+    // 다른 컴퓨터의 agent가 이 기계에 session을 여는 길은 spawn(자식)뿐이다. 그 밖의 agent 주소는 workflow의 step이다.
+    if (
+      "agent" in mail.address &&
+      mail.spawn === undefined &&
+      step === undefined
+    ) {
+      return err({
+        code: "invalid_input",
+        message: "a call opens a session only as a spawn",
+      });
+    }
     const address = localAddress(mail.address, origin.machine, member);
     // 다른 컴퓨터의 팀원은 agent 주소로만 열리고 그 기계가 지은 id를 쓴다. 부모는 그 기계의 보낸 session이다.
     const spawn = mail.spawn;
@@ -2487,6 +2506,54 @@ export function createRouter(deps: RouterDeps): Router {
     return memberEnded(tx, session);
   }
 
+  // 그 turn이 가져간 call 하나가 끝나지 못했다.
+  function abandonedCall(
+    tx: Tx,
+    input: {
+      call: string;
+      session: string;
+      ended: TurnEndedKind;
+      step: boolean;
+      notify: boolean;
+    },
+  ): Result<void> {
+    const record = store.read(tx, calId(input.call));
+    // 답한 call(done), 취소·실패한 call은 그대로다. conversation은 답이 여럿이라 끝나지 않은 turn이 끝을 뜻하지 않는다.
+    // ask call은 켤 때 정산과 짝의 규칙이 따로 닫는다. next로 report한 step은 이미 done이다.
+    if (
+      record === null ||
+      isFinished(record.state) ||
+      record.receiver_session !== input.session ||
+      record.reply !== "result" ||
+      record.ask !== null
+    ) {
+      return ok(undefined);
+    }
+    if (input.step) {
+      if (record.from.kind !== "remote") return ok(undefined);
+      const queued = queue(tx, {
+        kind: "reply",
+        call: calId(record.call),
+        from: authorOf(input.session),
+        to_machine: record.from.machine,
+        ...stamp(tx),
+        body: null,
+        outcome: null,
+        unattended: record.unattended,
+        report: { next: null, session: "new", ended: input.ended },
+      });
+      return queued.ok ? ok(undefined) : queued;
+    }
+    const done = failAll(
+      tx,
+      [record],
+      input.ended === "restarted" ? "lophn_restarted" : "receiver_ended",
+      input.notify,
+      true,
+    );
+    return done.ok ? ok(undefined) : done;
+  }
+
   return {
     appSender(app) {
       const info = directory.app(app);
@@ -2515,7 +2582,17 @@ export function createRouter(deps: RouterDeps): Router {
       return done.ok ? ok(true) : done;
     },
     failLostOnStart(tx, notify) {
-      return failAll(tx, store.lost(tx), "lophn_restarted", notify);
+      const lost = failAll(tx, store.lost(tx), "lophn_restarted", notify);
+      if (!lost.ok) return lost;
+      // 가져갔고 결과를 쥐고 있던 call(자식을 기다리던 것)도 도는 turn이 없으면 결과를 돌려줄 길이 없다.
+      const held = failAll(
+        tx,
+        store.heldResults(tx),
+        "lophn_restarted",
+        notify,
+        true,
+      );
+      return held.ok ? ok(lost.value + held.value) : held;
     },
     markConsumed(tx, call) {
       const before = store.read(tx, calId(call));
@@ -2543,41 +2620,19 @@ export function createRouter(deps: RouterDeps): Router {
       return closed === null || closed.ok ? ok(undefined) : closed;
     },
     abandoned(tx, input) {
-      const record = store.read(tx, calId(input.call));
-      // 답한 call(done), 취소·실패한 call은 그대로다. conversation은 답이 여럿이라 끝나지 않은 turn이 끝을 뜻하지 않는다.
-      // ask call은 켤 때 정산과 짝의 규칙이 따로 닫는다. next로 report한 step은 이미 done이다.
-      if (
-        record === null ||
-        isFinished(record.state) ||
-        record.receiver_session !== input.session ||
-        record.reply !== "result" ||
-        record.ask !== null
-      ) {
-        return ok(undefined);
+      if (input.call !== null) {
+        const done = abandonedCall(tx, { ...input, call: input.call });
+        if (!done.ok) return done;
       }
-      if (input.step) {
-        if (record.from.kind !== "remote") return ok(undefined);
-        const queued = queue(tx, {
-          kind: "reply",
-          call: calId(record.call),
-          from: authorOf(input.session),
-          to_machine: record.from.machine,
-          ...stamp(tx),
-          body: null,
-          outcome: null,
-          unattended: record.unattended,
-          report: { next: null, session: "new", ended: input.ended },
-        });
-        return queued.ok ? ok(undefined) : queued;
-      }
-      const done = failAll(
+      // 이 session이 가져가 쥐고 있던 다른 result call도 닫는다: 이 turn이 끝나지 못했으니 그 결과를 돌려줄 turn이 이어지지 않는다.
+      const rest = failAll(
         tx,
-        [record],
+        store.takenResults(tx, sesId(input.session)),
         input.ended === "restarted" ? "lophn_restarted" : "receiver_ended",
         input.notify,
         true,
       );
-      return done.ok ? ok(undefined) : done;
+      return rest.ok ? ok(undefined) : rest;
     },
     sendRemote,
     applyMail,

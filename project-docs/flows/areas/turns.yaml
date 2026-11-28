@@ -282,7 +282,7 @@ flows:
       - "turn이 없으면 not_found, 이미 finished면 conflict다(늦은 결과는 결과를 덮지 못한다). state_seq가 다르면 conflict다"
       - "outcome이 interrupted면 invalid_input이다. 멈춤은 StopTurn이나 InterruptTurns로만 닫는다"
       - "turn 행을 finished로 바꾸고 TurnEnded를 commit 뒤 낸다(failed면 reason을 싣는다). 결과 blob을 영구 참조로 등록하고, 거절되면 tx 전체를 rollback한다"
-      - "failed면 그 turn이 가져간 call 입력이 아직 답하지 않은 result call일 때 Router가 receiver_ended로 닫아 보낸 쪽에 돌려준다(이 컴퓨터의 보낸 session에는 실패 알림, 다른 컴퓨터는 실패 reply mail). 다른 컴퓨터에서 받은 workflow step을 가져간 turn이면 call을 닫지 않고 그 기계로 program이 쓴 진행 줄(report의 ended, next 없음) reply mail 하나를 낸다. 알림 글은 main thread가 앞서 준비한다"
+      - "failed면 그 turn이 가져간 call 입력이 아직 답하지 않은 result call일 때, 그리고 이 session이 전에 가져가 turn-result가 쥐고 있던 다른 result call도 모두 Router가 receiver_ended로 닫아 보낸 쪽에 돌려준다(입력이 call이 아니어도 쥐고 있던 call은 닫는다)(이 컴퓨터의 보낸 session에는 실패 알림, 다른 컴퓨터는 실패 reply mail). 다른 컴퓨터에서 받은 workflow step을 가져간 turn이면 call을 닫지 않고 그 기계로 program이 쓴 진행 줄(report의 ended, next 없음) reply mail 하나를 낸다. 알림 글은 main thread가 앞서 준비한다"
     outcomes:
       - id: completed
         observe: [ledger:turns, event:TurnEnded]
@@ -405,7 +405,7 @@ flows:
     boundary: [run-loop, router]
     code: [packages/core/main/daemon/wiring/router.ts, packages/core/router/commands.ts, packages/core/lophn-agent/run-loop/interrupt.ts, packages/core/lophn-agent/session/message-commands.ts, packages/core/lophn-agent/run-loop/startup.ts]
     steps:
-      - "lophn이 켜질 때 router wiring의 start가 RecoverCalls(machine)를 한 번 부른다. 잃은 call을 닫고 state가 running인 turn 전부를 interrupted(restarted)로 닫으며 그 turn의 끝나지 않은 tool call을 uncertain으로 닫는다(다음 turn의 알림은 turn-pump-start). 이 호출이 실패하면 log:router에 남기고 turn 닫기는 건너뛰며 입력 되돌리기는 계속한다"
+      - "lophn이 켜질 때 router wiring의 start가 RecoverCalls(machine)를 한 번 부른다. 잃은 call을 닫고(가져갔지만 받은 session에 running turn이 없어 결과를 쥐고 있던 result call도 lophn_restarted로 닫는다) state가 running인 turn 전부를 interrupted(restarted)로 닫으며 그 turn의 끝나지 않은 tool call을 uncertain으로 닫는다(다음 turn의 알림은 turn-pump-start). 이 호출이 실패하면 log:router에 남기고 turn 닫기는 건너뛰며 입력 되돌리기는 계속한다"
       - "agent runtime이 turn을 읽기 전에(afterReady 앞) 끝난다. 켜진 뒤 turn은 이어 받지 않고 child는 빈 상태로 뜬다"
       - "사람 메시지 중 from_kind = 'human', turn is null, sessions.lifecycle = 'open', unattended = 0, shell = 0인 것을 접수 순서로 고른다. 포크 session은 자기 turn이 가져간 마지막 메시지(created_seq) 뒤만 세고, rewind가 숨긴 구간(hiddenRanges)은 뺀다"
       - "입력의 session이 accepting이고 transport가 lophn이어야 한다(harness는 harness wiring이 되돌린다). 본문을 읽어 queue에 넣고 MessageReceived를 낸다. 본문을 못 읽으면 그 입력만 건너뛰고 log:router에 남긴다"

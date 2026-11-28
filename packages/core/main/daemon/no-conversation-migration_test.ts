@@ -38,6 +38,18 @@ test("옛 conversation call과 메시지가 새 뜻으로 옮겨지고 불변 tr
     call("cal_open_talk", "conversation", "accepted");
     call("cal_done_talk", "conversation", "done");
     call("cal_open_result", "result", "accepted");
+    // 이미 가져간 열린 conversation은 닫힌 것이 아니라 끝난(done) call이다. 닫힌 call의 아직 내지 않은 mail은 지운다.
+    call("cal_taken_talk", "conversation", "accepted");
+    db.exec(
+      "update agent_calls set consumed = 1 where call = 'cal_taken_talk'",
+    );
+    for (const [id, call] of [
+      ["mal_1", "cal_open_talk"],
+      ["mal_2", "cal_open_result"],
+    ]) {
+      db.exec(`insert into mail_outbox (id, peer, seq, call, kind, mail, sent_at, expires_at)
+        values ('${id}', 'mch_x', ${id === "mal_1" ? 1 : 2}, '${call}', 'call', '{"reply":"conversation"}', 't', 't')`);
+    }
     db.exec(`insert into messages (id, session, from_kind, from_ref, call, reply, body, created_seq, created_at, state_seq)
       values ('msg_talk', 'ses_b', 'agent', 'ses_a', 'cal_open_talk', 'conversation', '${"a".repeat(64)}', 1, 't', 1)`);
     db.close();
@@ -59,6 +71,20 @@ test("옛 conversation call과 메시지가 새 뜻으로 옮겨지고 불변 tr
     assert.deepStrictEqual(
       { ...row("cal_done_talk") },
       { reply: "none", state: "done", fail_reason: null },
+    );
+    assert.deepStrictEqual(
+      { ...row("cal_taken_talk") },
+      { reply: "none", state: "done", fail_reason: null },
+    );
+    // 닫힌 call의 mail은 지우고 열려 있는 call의 mail은 reply만 바꿔 남긴다.
+    assert.deepStrictEqual(
+      next
+        .prepare(
+          "select id, json_extract(mail, '$.reply') as reply from mail_outbox",
+        )
+        .all()
+        .map((one) => ({ ...one })),
+      [{ id: "mal_2", reply: "none" }],
     );
     // 이어 가는 결과 call은 건드리지 않는다.
     assert.deepStrictEqual(

@@ -266,6 +266,23 @@ export function createCallStore(): CallStore {
         ),
       );
     },
+    takenResults(tx, session) {
+      return openResultCallsTakenBy(tx, session).filter(
+        (row) => row.ask === null,
+      );
+    },
+    heldResults(tx) {
+      return many(
+        tx.sql.all(
+          `select ${COLUMNS} from agent_calls
+           where state = 'accepted' and reply = 'result' and consumed = 1 and ask is null
+             and (from_machine is null or json_extract(from_machine, '$.session') is not null)
+             and not exists (select 1 from turns t where t.session = agent_calls.receiver_session and t.state = 'running')
+           order by created_at, call`,
+          [],
+        ),
+      );
+    },
     openReceivedBy(tx, session) {
       return many(
         tx.sql.all(

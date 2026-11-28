@@ -13,6 +13,7 @@ import type {
   Output,
   Sql,
 } from "../../../../protocol/server/mod.ts";
+import { hasUnstartedSessionMessages } from "../../../lophn-agent/session/message-commands.ts";
 import { ledgerSnapshot } from "../../../lophn-agent/session/rewind/files.ts";
 import {
   callsAutoReply,
@@ -62,6 +63,8 @@ export type TurnResultPorts = {
   taken(session: string): Promise<Result<{ call: string; ask: boolean }[]>>;
   // 그 session이 보낸, 아직 결과를 받지 못한 일 수(자식에게 맡겨 놓고 기다리는 중).
   waiting(session: string): Promise<Result<number>>;
+  // 이 session이 받았는데 아직 turn이 가져가지 않은 입력이 있는지(자식의 결과, 사람 메시지 등).
+  queued(session: string): Promise<Result<boolean>>;
   // lophn runtime의 turn이면 true. 그 runtime의 부모는 ask에 `ask answer`로 직접 답한다.
   explicitAnswer(turn: string): Promise<Result<boolean>>;
   // 그 turn의 마지막 agent 메시지 글. 없거나 비면 null.
@@ -98,26 +101,37 @@ export function createTurnResult(ports: TurnResultPorts) {
     if (!input.ok) return input;
     const explicit = await ports.explicitAnswer(event.turn);
     if (!explicit.ok) return explicit;
-    const askable = taken.value.filter((one) => !one.ask || !explicit.value);
-    let pick = askable.find((one) => one.call === input.value && one.ask);
-    if (pick === undefined) {
-      const waiting = await ports.waiting(turn.value.session);
-      if (!waiting.ok) return waiting;
-      if (waiting.value > 0) return ok(undefined);
-      pick =
-        askable.find((one) => one.call === input.value) ??
-        askable.find((one) => !one.ask);
-    }
-    if (pick === undefined) return ok(undefined);
-    const text = await ports.answer(turn.value.session, event.turn);
-    if (!text.ok) return text;
-    // 마지막 응답이 비어도 결과는 돌아간다. lophn runtime에는 답 명령이 없어 열어 두면 부모가 영영 기다린다.
-    return await ports.reply({
-      session: turn.value.session,
-      call: pick.call,
-      text: text.value ?? EMPTY_RESULT_TEXT,
-      unattended: turn.value.unattended,
-    });
+    const send = async (calls: readonly string[]): Promise<Result<void>> => {
+      const text = await ports.answer(turn.value.session, event.turn);
+      if (!text.ok) return text;
+      // 마지막 응답이 비어도 결과는 돌아간다. lophn runtime에는 답 명령이 없어 열어 두면 부모가 영영 기다린다.
+      for (const call of calls) {
+        const sent = await ports.reply({
+          session: turn.value.session,
+          call,
+          text: text.value ?? EMPTY_RESULT_TEXT,
+          unattended: turn.value.unattended,
+        });
+        if (!sent.ok) return sent;
+      }
+      return ok(undefined);
+    };
+    // 이 turn이 받은 질문·승인은 다른 일과 따로 답한다(lophn runtime은 `ask answer`로 직접 답한다).
+    const ask = taken.value.find(
+      (one) => one.ask && !explicit.value && one.call === input.value,
+    );
+    if (ask !== undefined) return await send([ask.call]);
+    // 가져가 아직 답하지 않은 일은 모두 이 turn의 마지막 글이 결과다. 자식에게 맡긴 일이 남았거나 이 session이 받을 입력이 쌓여
+    // 있으면 쥐고 있다가 그것들이 끝난 뒤 첫 turn의 끝에 보낸다.
+    const results = taken.value.filter((one) => !one.ask);
+    if (results.length === 0) return ok(undefined);
+    const waiting = await ports.waiting(turn.value.session);
+    if (!waiting.ok) return waiting;
+    if (waiting.value > 0) return ok(undefined);
+    const queued = await ports.queued(turn.value.session);
+    if (!queued.ok) return queued;
+    if (queued.value) return ok(undefined);
+    return await send(results.map((one) => one.call));
   };
 }
 
@@ -167,6 +181,11 @@ export const turnResultWiring: WiringFactory = () => {
             ),
           );
           return Promise.resolve(rows);
+        },
+        queued(session) {
+          return Promise.resolve(
+            snapshot((sql) => hasUnstartedSessionMessages(sql, session)),
+          );
         },
         waiting(session) {
           return Promise.resolve(

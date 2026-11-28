@@ -8,12 +8,11 @@ import {
   callDecisionSchema,
   callSentSchema,
   remoteWorkspaceSchema,
-  SENDABLE_SESSION_STATES,
 } from "./calls.ts";
 import { contentBlocksSchema } from "./content-block.ts";
 import { workspaceNameSchema, workspaceOutputSchema } from "./workspaces.ts";
 
-// agent가 다른 컴퓨터에서 부를 수 있는 것(열린 session, agent 명함)을 읽는 길이다. 보내는 컴퓨터의 core가 agent 대신 받는 컴퓨터의
+// agent가 다른 컴퓨터에서 spawn할 수 있는 agent 명함을 읽는 길이다. 보내는 컴퓨터의 core가 agent 대신 받는 컴퓨터의
 // `a2a/*`를 기기 자격으로 부른다. 받는 컴퓨터는 이 기계에서 private인 workspace의 것을 내주지 않는다. 누구를 부를지는 지침이 정한다.
 
 // 기계를 건너는 workspace의 표시다. project는 기계 사이의 정체(`pri_`)와 이름이다. 앱은 앱 id와 slug다.
@@ -27,28 +26,6 @@ export const remoteWorkspaceOutputSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("app"), app: idSchema("app"), name: z.string() }),
 ]);
 export type RemoteWorkspaceOutput = z.infer<typeof remoteWorkspaceOutputSchema>;
-
-export const remoteSessionSchema = z.object({
-  session: idSchema("ses"),
-  handle: z.string(),
-  name: z.string(),
-  title: z.string().nullable(),
-  workspace: remoteWorkspaceOutputSchema,
-  state: z.enum(SENDABLE_SESSION_STATES),
-  last_active_at: z.string().nullable(),
-});
-export type RemoteSession = z.infer<typeof remoteSessionSchema>;
-
-// 받는 쪽(다른 컴퓨터의 core만 부른다). 둘 다 not_found를 내지 않는다: 보내는 쪽은 not_found를 "이 route를 모르는 옛 판"으로 읽는다.
-export const a2aSessions = defineMemory({
-  resource: "a2a",
-  method: "sessions",
-  name: "a2a.sessions",
-  input: z.strictObject({}),
-  output: z.object({ sessions: z.array(remoteSessionSchema) }),
-  actors: ["user"],
-  errors: ["invalid_input", "forbidden"],
-});
 
 // 없는 workspace와 private workspace는 똑같이 `{found: false, cards: []}`다(있는지를 알리지 않는다).
 export const a2aAgents = defineMemory({
@@ -64,19 +41,6 @@ export const a2aAgents = defineMemory({
 const machineOutput = z.object({ machine: machineIdSchema, name: z.string() });
 
 // 보내는 쪽(agent session). `machine`은 명단의 다른 컴퓨터(이름, `mch_`, `dev_`)다.
-export const machinesSessions = defineMemory({
-  resource: "machines",
-  method: "sessions",
-  name: "machines.sessions",
-  input: z.strictObject({ machine: z.string().min(1) }),
-  output: z.object({
-    machine: machineOutput,
-    sessions: z.array(remoteSessionSchema),
-  }),
-  actors: ["agent"],
-  errors: ["invalid_input", "forbidden", "not_found", "unavailable"],
-});
-
 // workspace가 없으면 부른 session의 workspace다.
 export const machinesAgents = defineMemory({
   resource: "machines",
@@ -96,12 +60,7 @@ export const machinesAgents = defineMemory({
   errors: ["invalid_input", "forbidden", "not_found", "unavailable"],
 });
 
-export const A2A_LIST_ROUTES = [
-  a2aSessions,
-  a2aAgents,
-  machinesSessions,
-  machinesAgents,
-] as const;
+export const A2A_LIST_ROUTES = [a2aAgents, machinesAgents] as const;
 
 // agent가 다른 session과 말하는 동사다(spawn, message). 닿는 범위는 부모, 자식, 형제이고(Router가 검사한다) 부모가 준 일의 결과는 받은 session의
 // turn이 끝날 때 저절로 부모에게 돌아간다. 그래서 agent가 답 방식이나 답 명령을 고르지 않는다.
@@ -230,8 +189,13 @@ export const a2aSessionList = defineRead({
           relation: z.enum(SESSION_RELATIONS),
           state: z.enum(SESSION_LIST_STATES),
           last_answer: z.string().nullable(),
+          // 다른 컴퓨터에 연 자식이면 그 컴퓨터(이름)와 spawn call의 배달 상태. 이 컴퓨터의 session은 null이다.
+          computer: z.string().nullable(),
+          delivery: z.enum(["pending", "held", "running"]).nullable(),
         }),
       ),
+      // 사람이 연 root 형제는 가장 최근에 일한 30개까지만 싣는다. 싣지 않은 열린 root의 수다(ID를 알면 그 session에도 message할 수 있다).
+      omitted_siblings: z.number().int().min(0),
     }),
   ),
   reads: ["sessions"],

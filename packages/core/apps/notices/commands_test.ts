@@ -674,6 +674,7 @@ test("updateRecordCommand atomically records app_sdk, flow_sdk, and platform dec
       spawned_by: null,
       opened_by_machine: null,
       virtual_parent: null,
+      editor: null,
       runs_on: null,
     });
 
@@ -691,7 +692,7 @@ test("updateRecordCommand atomically records app_sdk, flow_sdk, and platform dec
               : ok({ agent: "lophn_home", workspace: null });
           },
           archive: () => ok(false),
-          listAround: () => [],
+          listAround: () => ({ listed: [], omitted: 0 }),
           reopen: () => ok(undefined),
           membersOn: () => [],
           membersFrom: () => [],
@@ -702,7 +703,6 @@ test("updateRecordCommand atomically records app_sdk, flow_sdk, and platform dec
           open: (_tx, _agent, _opener, spawnedBy) =>
             ok({ ...makeTarget(), spawned_by: spawnedBy }),
           accepts: () => null,
-          listOpen: () => [],
           app: () => null,
           projectOfIdentity: () => null,
           identityOfProject: () => ok("pri_test"),
@@ -738,6 +738,8 @@ test("updateRecordCommand atomically records app_sdk, flow_sdk, and platform dec
           markConsumed: () => ok(undefined),
           setDelivery: () => ok(undefined),
           lost: () => [],
+          takenResults: () => [],
+          heldResults: () => [],
           openReceivedBy: () => [],
           openAsksSentBy: () => [],
           openSentFromRemote: () => [],

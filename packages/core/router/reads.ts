@@ -44,7 +44,8 @@ const sessionListRead: ReadDefinition<typeof a2aSessionList> = {
       return err({ code: "not_found", message: "session not found" });
     }
     const sessions = [];
-    for (const target of directory.listAround(me.session)) {
+    const around = directory.listAround(me.session);
+    for (const target of around.listed) {
       const relation = reachRelation(me, target);
       if (relation === null) continue;
       const alive = target.runs_on === null ? target.accepting : target.open;
@@ -73,10 +74,13 @@ const sessionListRead: ReadDefinition<typeof a2aSessionList> = {
             ? ("working" as const)
             : ("idle" as const),
         last_answer: described?.last_answer ?? null,
+        computer: remote?.computer ?? null,
+        delivery: remote?.state ?? null,
       });
     }
     return ok({
       sessions,
+      omitted_siblings: around.omitted,
       as_of_seq: snapshot.as_of_seq,
       next_cursor: null,
     });

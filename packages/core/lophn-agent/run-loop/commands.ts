@@ -109,8 +109,8 @@ function sha256(value: unknown): string {
   return createHash("sha256").update(canonicalize(value), "utf8").digest("hex");
 }
 
-// turn이 끝나지 못했으면(실패, 멈춤, 재시작) 그 turn이 가져간 call을 Router에 알린다. 답 없이 끝난 result call이 보낸 쪽에서
-// 끝없이 기다리지 않게 하고, 다른 컴퓨터에서 받은 step은 그 컴퓨터의 run에 줄을 남긴다. 정상으로 끝난 turn의 call은 그대로다
+// turn이 끝나지 못했으면(실패, 멈춤, 재시작) 그 turn이 가져간 call을 Router에 알린다. 그 session이 가져가 결과를 쥐고 있던(자식을
+// 기다리던) 다른 result call도 같이 닫힌다. 답 없이 끝난 result call이 보낸 쪽에서 끝없이 기다리지 않게 하고, 다른 컴퓨터에서 받은 step은 그 컴퓨터의 run에 줄을 남긴다. 정상으로 끝난 turn의 call은 그대로다
 // (다음 turn에서 답할 수 있다). turn은 한 번만 끝나므로 turn 하나에 알림도 하나다.
 export function abandonTurnCall(
   tx: Tx,
@@ -126,9 +126,8 @@ export function abandonTurnCall(
       where id = ? and call is not null and (reply is not null or step_instance is not null)`,
     [turn.input_message],
   );
-  if (message === undefined) return ok(undefined);
   return calls.abandoned(tx, {
-    call: String(message["call"]) as Id<"cal">,
+    call: message === undefined ? null : (String(message["call"]) as Id<"cal">),
     session: turn.session as Id<"ses">,
     ended:
       outcome.reason === "restarted"
@@ -136,7 +135,7 @@ export function abandonTurnCall(
         : outcome.kind === "failed"
           ? "failed"
           : "stopped",
-    step: message["step_instance"] !== null,
+    step: message !== undefined && message["step_instance"] !== null,
     notify,
   });
 }

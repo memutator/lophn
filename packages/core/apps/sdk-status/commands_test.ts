@@ -79,6 +79,7 @@ function world(refuse: boolean) {
     spawned_by: null,
     opened_by_machine: null,
     virtual_parent: null,
+    editor: null,
     runs_on: null,
   };
   installRouterEnvironment({
@@ -94,7 +95,7 @@ function world(refuse: boolean) {
             ? err({ code: "forbidden" as const, message: "private" })
             : ok({ agent: "lophn_app", workspace: null }),
         archive: () => ok(false),
-        listAround: () => [],
+        listAround: () => ({ listed: [], omitted: 0 }),
         reopen: () => ok(undefined),
         membersOn: () => [],
         membersFrom: () => [],
@@ -106,7 +107,6 @@ function world(refuse: boolean) {
         open: (_tx, _agent, _opener, spawnedBy) =>
           ok({ ...target, spawned_by: spawnedBy }),
         accepts: () => null,
-        listOpen: () => [],
         app: () => null,
         projectOfIdentity: () => null,
         identityOfProject: () => ok("pri_test"),
@@ -138,6 +138,8 @@ function world(refuse: boolean) {
         markConsumed: () => ok(undefined),
         setDelivery: () => ok(undefined),
         lost: () => [],
+        takenResults: () => [],
+        heldResults: () => [],
         openReceivedBy: () => [],
         openAsksSentBy: () => [],
         openSentFromRemote: () => [],

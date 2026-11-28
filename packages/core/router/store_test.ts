@@ -14,7 +14,9 @@ import {
   callsOfSession,
   createCallStore,
   deleteAppCallsReceivedBy,
+  countOpenOutgoingCalls,
   deleteCallsSentByApp,
+  openResultCallsTakenBy,
 } from "./store.ts";
 
 // 답 없는 call(handoff)이 받는 turn이 가져간 뒤에도 accepted로 남으면, 받는 session을 닫을 때 보낸 쪽에 거짓 실패가 간다.
@@ -231,4 +233,86 @@ test("끝난 call의 delivery는 null로 읽힌다", () => {
   }
   assert.equal(store.read(tx, "cal_open")?.delivery, "running");
   assert.equal(store.read(tx, "cal_done")?.delivery, null);
+});
+
+// 결과를 쥐고 있는 일을 가리는 조건이 흔들리면 부모가 영영 기다리거나(안 닫힘) 남의 일이 닫힌다. reply가 result이고 가져갔고 ask나
+// workflow step이 아닌 것만 쥔 일이고, 도는 turn이 없는 것만 켤 때 닫을 일이다.
+test("쥐고 있는 result call은 가져간 result call만이고 ask·답 없는 call·가져가지 않은 call은 세지 않는다", () => {
+  const db = new DatabaseSync(":memory:");
+  for (const step of ROUTER_SCHEMA_STEPS) db.exec(step.sql);
+  db.exec(
+    appSenderSchemaSteps.find(
+      (step) => step.id === "router.app-sender.agent-calls",
+    )!.sql,
+  );
+  db.exec(remoteSenderCallsSchemaSteps[0]!.sql);
+  db.exec("create table turns (id text primary key, session text, state text)");
+  const sql: Sql = {
+    run: (query, params) => db.prepare(query).run(...params),
+    get: (query, params) => db.prepare(query).get(...params) as never,
+    all: (query, params) => db.prepare(query).all(...params) as never,
+  };
+  const tx = { sql, now: () => AT } as unknown as Tx;
+  const store = createCallStore();
+  const add = (
+    call: Id<"cal">,
+    reply: CallReply,
+    options: { ask?: boolean; taken?: boolean; from?: "agent" | "step" } = {},
+  ) => {
+    const stored = store.insert(tx, {
+      call,
+      from:
+        options.from === "step"
+          ? {
+              kind: "remote",
+              machine: "mch_x" as Id<"mch">,
+              computer: "pc",
+              agent: "lophn",
+              session: null,
+              name: "wf",
+            }
+          : { kind: "agent", session: SENDER },
+      to: { kind: "open_session", session: RECEIVER },
+      receiver_session: RECEIVER,
+      reply,
+      state: "accepted",
+      fail_reason: null,
+      dedup: null,
+      unattended: false,
+      ask: options.ask === true ? "question" : null,
+      created_at: AT,
+      state_changed_at: AT,
+      result: null,
+      delivery: null,
+      remote_session: null,
+    });
+    assert.ok(stored.ok);
+    if (options.taken === true) {
+      db.exec(`update agent_calls set consumed = 1 where call = '${call}'`);
+    }
+  };
+  add("cal_held", "result", { taken: true });
+  add("cal_untaken", "result");
+  add("cal_none", "none", { taken: true });
+  add("cal_ask", "result", { ask: true, taken: true });
+  add("cal_step", "result", { taken: true, from: "step" });
+  assert.deepStrictEqual(
+    store.takenResults(tx, RECEIVER).map((row) => row.call),
+    ["cal_held"],
+  );
+  assert.deepStrictEqual(
+    openResultCallsTakenBy(tx, RECEIVER)
+      .map((row) => row.call)
+      .sort(),
+    ["cal_ask", "cal_held"],
+  );
+  // 도는 turn이 없으면 쥐고 있던 일은 켤 때 닫을 일이고, 도는 turn이 있으면 그 turn이 끝날 때 보낸다.
+  assert.deepStrictEqual(
+    store.heldResults(tx).map((row) => row.call),
+    ["cal_held"],
+  );
+  db.exec(`insert into turns values ('trn_1', '${RECEIVER}', 'running')`);
+  assert.deepStrictEqual(store.heldResults(tx), []);
+  // 보낸 쪽이 기다리는 일은 결과를 돌려받아야 하는 call만 센다(ask와 답 없는 call은 세지 않는다).
+  assert.strictEqual(countOpenOutgoingCalls(tx, SENDER), 2);
 });

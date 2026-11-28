@@ -97,7 +97,8 @@ export type CallSignals = {
   abandoned(
     tx: Tx,
     input: {
-      call: Id<"cal">;
+      // 그 turn이 가져간 입력이 call이 아니면 null이다. 그 session이 쥐고 있던 다른 result call은 어느 쪽이든 닫힌다.
+      call: Id<"cal"> | null;
       session: Id<"ses">;
       ended: TurnEndedKind;
       step: boolean;

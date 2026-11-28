@@ -21,6 +21,7 @@ import {
   nextSessionSeq,
   workspaceOf,
 } from "../session/model.ts";
+import type { SessionOpener } from "../session/opener-column-schema.ts";
 import type { EndDeps, OpenDeps, WorkspaceDeps } from "./ports.ts";
 
 // session을 열고 끝내는 규칙. command(`OpenSession`, `ArchiveSession`, `DeleteSession`)와 Router의
@@ -104,6 +105,8 @@ export function startSession(
     tab?: true;
     // 다른 컴퓨터의 mail이 열었으면 그 기계.
     openedByMachine?: string | null;
+    // 누가 열었는가(기본 person). 열 때 정해 바뀌지 않는다.
+    opener?: SessionOpener;
     // false면 다른 컴퓨터의 비신뢰 mail이라 단계를 최대 workspace로 제한한다(full 금지).
     skipAllowed?: boolean;
     // 전역 기본 권한 단계(`approvals.default_mode`). 없으면 deps.defaultMode() 또는 'workspace'.
@@ -191,9 +194,9 @@ export function startSession(
     `insert into sessions (id, agent, project, app, workspace_kind,
        workspace_id, title, lifecycle, forked_from_session, forked_from_through_seq,
        model_selection, permission_mode, harness, harness_gui, called_from_kind, called_from_id, spawned_by, opened_by_app, opened_by_machine,
-       workflow_origin, worktree_id, created_seq, state_seq)
+       opener, workflow_origin, worktree_id, created_seq, state_seq)
      values (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-       coalesce(?, (select workflow_origin from sessions where id = ?)), ?, ?, ?)`,
+       ?, coalesce(?, (select workflow_origin from sessions where id = ?)), ?, ?, ?)`,
     [
       input.id,
       input.agent,
@@ -213,6 +216,7 @@ export function startSession(
       input.spawnedBy ?? null,
       input.openedByApp ?? null,
       input.openedByMachine ?? null,
+      input.opener ?? "person",
       explicitOrigin,
       // spawn 자식은 부모의 workflow_origin을 열 때 이어받는다. fork와 일반 call은 spawnedBy가 없어 null이다.
       input.spawnedBy ?? null,
@@ -266,8 +270,8 @@ export function startMemberSession(
   const id = input.workspace?.id ?? null;
   tx.sql.run(
     `insert into sessions (id, agent, project, app, workspace_kind, workspace_id, lifecycle,
-       spawned_by, runs_on, workflow_origin, created_seq, state_seq)
-     values (?, ?, ?, ?, ?, ?, 'open', ?, ?,
+       spawned_by, runs_on, opener, workflow_origin, created_seq, state_seq)
+     values (?, ?, ?, ?, ?, ?, 'open', ?, ?, 'agent',
        (select workflow_origin from sessions where id = ?), ?, ?)`,
     [
       input.id,

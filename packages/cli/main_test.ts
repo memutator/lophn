@@ -608,17 +608,19 @@ test("agent 자격의 spawn --on은 a2a/spawn_remote로 가고, 다른 명령의
   const listed = machineFetch({
     "undefined/undefined": {
       machine: { machine: "mch_0aaaaaaaaaaaaaaaaaaaaaaaaa", name: "laptop" },
-      sessions: [],
+      workspace: { home: true },
+      found: true,
+      cards: [],
     },
   });
   const before = await runOn(
-    ["--on", "laptop", "session", "list"],
+    ["--on", "laptop", "agent", "list"],
     listed.fetch,
     agent,
   );
   assert.deepStrictEqual(before.code, 0, before.printed);
   assert.deepStrictEqual(listed.sent, [
-    { path: "/machines/sessions", body: { machine: "laptop" } },
+    { path: "/machines/agents", body: { machine: "laptop" } },
   ]);
 
   const refused = machineFetch({});

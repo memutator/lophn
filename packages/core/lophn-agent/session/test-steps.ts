@@ -9,6 +9,7 @@ import {
   memberRunsOnSchemaSteps,
   remoteSenderMessagesSchemaSteps,
 } from "./remote-sender-schema.ts";
+import { SESSION_OPENER_TEST_STEP } from "./opener-column-schema.ts";
 import { workflowOriginSchemaSteps } from "./workflow-origin-schema.ts";
 
 // 대화 표(session·message)를 직접 만드는 test가 같이 쓰는 step 목록이다. session 표의 뒤 step(`opened_by_app`, `harness_gui`)까지 들어 있어 새 열이 생겨도
@@ -21,6 +22,7 @@ export const conversationTestSteps: readonly SchemaStep[] = [
   ...remoteSenderMessagesSchemaSteps,
   ...memberRunsOnSchemaSteps,
   ...workflowOriginSchemaSteps,
+  SESSION_OPENER_TEST_STEP,
   {
     // turns 표 없이 conversationTestSteps만 돌리는 test에서도 sessions.permission_mode 열이 있게 한다.
     id: "lophn-agent.session-permission-mode.test-sessions",

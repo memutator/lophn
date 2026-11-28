@@ -34,11 +34,14 @@ import { acceptsInput } from "./model.ts";
 import type { EndDeps, OpenDeps } from "./ports.ts";
 
 type SessionDirectoryDeps = OpenDeps & {
-  // 지금 transaction의 sql이다. Router가 한 tx 안에서 부르는 find와 listOpen이 읽는다.
+  // 지금 transaction의 sql이다. Router가 한 tx 안에서 부르는 find와 listAround가 읽는다.
   sql(): Pick<Sql, "get" | "all">;
   // session을 끝낼 때의 영향(archive). 읽기만 하는 directory는 없다.
   end?: EndDeps;
 };
+
+// 사람이 연 root 형제를 session list가 싣는 수. 사람은 root를 수백 개 열어 둘 수 있다.
+const ROOT_SIBLINGS_LISTED = 30;
 
 // Router가 쓰는 SessionDirectory를 구현한다. session 행이 곧 받는 곳이다. project 정체는 projects module의 것이라 wiring이 더한다.
 export function createSessionDirectory(
@@ -64,35 +67,47 @@ export function createSessionDirectory(
     );
   }
 
-  // root의 보이지 않는 부모. workflow engine이 연 root는 그 instance, 앱·job·다른 컴퓨터의 mail이 연 root는 없고, 그 밖의 root는 사람이 열었다.
+  // root의 보이지 않는 부모. 열 때 정해 바뀌지 않는 `opener`만 읽는다: 사람이 연 root는 사람, workflow engine이 연 root는 그 instance,
+  // 그 밖(앱, 다른 컴퓨터의 mail, job, run, agent)이 연 root는 부모가 없다.
   function virtualParentOf(row: AgentSessionRow): VirtualParent | null {
     if (row.spawned_by !== null) return null;
-    if (row.workflow_origin !== null) {
-      try {
-        const origin = workflowOriginSchema.safeParse(
-          JSON.parse(row.workflow_origin),
-        );
-        if (origin.success) {
-          return { kind: "workflow", instance: origin.data.instance };
-        }
-      } catch {
-        // 손상된 값은 workflow가 연 것으로 보지 않는다.
-      }
+    if (row.opener === "person") return { kind: "person" };
+    if (row.opener === "workflow") {
+      const instance = instanceOf(row);
+      return instance === null ? null : { kind: "workflow", instance };
     }
-    if (row.opened_by_app !== null || row.opened_by_machine !== null) {
+    return null;
+  }
+
+  function instanceOf(row: AgentSessionRow): string | null {
+    if (row.workflow_origin === null) return null;
+    try {
+      const origin = workflowOriginSchema.safeParse(
+        JSON.parse(row.workflow_origin),
+      );
+      return origin.success ? origin.data.instance : null;
+    } catch {
       return null;
     }
+  }
+
+  // 일회성 workflow의 작성자(`editor_session`)는 그 instance가 연 root의 부모다.
+  function editorOf(row: AgentSessionRow): Id<"ses"> | null {
+    if (row.spawned_by !== null || row.opener !== "workflow") return null;
+    const instance = instanceOf(row);
+    if (instance === null) return null;
     try {
-      const job = deps
+      const found = deps
         .sql()
-        .get("select 1 as found from job_runs where session = ? limit 1", [
-          row.id,
+        .get("select editor_session from workflow_instances where id = ?", [
+          instance,
         ]);
-      if (job !== undefined) return null;
+      const editor = found?.["editor_session"];
+      return typeof editor === "string" ? (editor as Id<"ses">) : null;
     } catch {
-      // job 표가 없는 ledger(부분 schema)는 job이 연 session이 없다.
+      // workflow 표가 없는 ledger(부분 schema)는 작성자가 없다.
+      return null;
     }
-    return { kind: "person" };
   }
 
   function targetOf(row: AgentSessionRow): TargetSession {
@@ -107,6 +122,7 @@ export function createSessionDirectory(
       open: row.lifecycle === "open",
       spawned_by: row.spawned_by as Id<"ses"> | null,
       virtual_parent: virtualParentOf(row),
+      editor: editorOf(row),
       opened_by_machine: row.opened_by_machine as Id<"mch"> | null,
       runs_on: row.runs_on as Id<"mch"> | null,
     };
@@ -311,6 +327,17 @@ export function createSessionDirectory(
         ...(guiTab ? { tab: true as const } : {}),
         // 다른 컴퓨터의 mail이 연 session은 다른 컴퓨터로 보내지 못한다. 부른 workspace는 이 기계의 것이 아니라 남기지 않는다.
         openedByMachine: opener.kind === "remote" ? opener.machine : null,
+        // 열 때 정해 바뀌지 않는다. workflow engine의 step이 연 session은 workflow, agent의 spawn과 call은 agent다.
+        opener:
+          options?.workflowOrigin != null
+            ? "workflow"
+            : opener.kind === "app"
+              ? "app"
+              : opener.kind === "remote"
+                ? "machine"
+                : opener.kind === "agent"
+                  ? "agent"
+                  : "person",
         skipAllowed: options?.skipAllowed,
         ...(options?.permissionMode === undefined
           ? {}
@@ -353,39 +380,73 @@ export function createSessionDirectory(
     },
     listAround(session) {
       const me = loadSession({ sql: deps.sql() }, session);
-      if (me === undefined) return [];
-      // 부모, 자식, 같은 부모의 형제는 보관된 것도 싣는다(죽은 session으로 보인다). 부모가 같은 root는 열린 것만 싣는다.
-      const rows = deps.sql().all(
-        `select ${SESSION_COLUMNS},
-           (select max(coalesce(t.finished_at, t.started_at)) from turns t
-            where t.session = sessions.id) as last_active_at
-         from sessions
-         where id != ? and (
-           id is ? or spawned_by = ?
-           or (? is not null and spawned_by = ?)
-           or (? is null and spawned_by is null and lifecycle = 'open'))
-         order by created_seq`,
-        [
-          session,
-          me.spawned_by,
-          session,
-          me.spawned_by,
-          me.spawned_by,
-          me.spawned_by,
-        ],
-      );
-      return rows.map((raw) => describedOf(raw));
-    },
-    listOpen() {
+      if (me === undefined) return { listed: [], omitted: 0 };
       // 마지막 활동은 session 목록 read와 같은 기준이다(마지막 turn이 끝난, 없으면 시작한 시각).
-      const rows = deps.sql().all(
-        `select ${SESSION_COLUMNS},
-           (select max(coalesce(t.finished_at, t.started_at)) from turns t
-            where t.session = sessions.id) as last_active_at
-         from sessions where lifecycle = 'open' order by created_seq`,
-        [],
+      const select = `select ${SESSION_COLUMNS},
+        (select max(coalesce(t.finished_at, t.started_at)) from turns t
+         where t.session = sessions.id) as last_active_at
+        from sessions`;
+      const found = new Map<string, Parameters<typeof describedOf>[0]>();
+      const add = (where: string, params: (string | null)[]) => {
+        try {
+          for (const raw of deps.sql().all(`${select} ${where}`, params)) {
+            found.set(String(raw["id"]), raw);
+          }
+        } catch {
+          // 그 표(workflow_instances)가 없는 ledger(부분 schema)는 그 관계가 없다.
+        }
+      };
+      // 부모, 자식, 같은 부모의 형제는 보관된 것도 싣는다(죽은 session으로 보인다).
+      add(
+        `where id != ? and (id is ? or spawned_by = ? or (? is not null and spawned_by = ?))`,
+        [session, me.spawned_by, session, me.spawned_by, me.spawned_by],
       );
-      return rows.map((raw) => describedOf(raw));
+      // 일회성 workflow의 작성자와 그가 쓴 instance가 연 root는 부모와 자식이다.
+      const editor = editorOf(me);
+      if (editor !== null) add("where id = ?", [editor]);
+      add(
+        `where spawned_by is null and opener = 'workflow'
+           and json_extract(workflow_origin, '$.instance') in
+             (select id from workflow_instances where editor_session = ?)`,
+        [session],
+      );
+      // 같은 보이지 않는 부모의 root는 열린 것만, 사람이 연 root는 가장 최근에 일한 30개까지 싣는다. 나머지는 개수만 알리고 ID로 말할 수 있다.
+      let omitted = 0;
+      const parent = virtualParentOf(me);
+      if (parent !== null) {
+        const same =
+          parent.kind === "person"
+            ? { where: "opener = 'person'", params: [] as string[] }
+            : {
+                where:
+                  "opener = 'workflow' and json_extract(workflow_origin, '$.instance') = ?",
+                params: [parent.instance],
+              };
+        const base = `spawned_by is null and lifecycle = 'open' and id != ? and ${same.where}`;
+        const total = Number(
+          deps
+            .sql()
+            .get(`select count(*) as n from sessions where ${base}`, [
+              session,
+              ...same.params,
+            ])?.["n"] ?? 0,
+        );
+        const before = found.size;
+        add(
+          `where ${base}
+           order by (last_active_at is null), last_active_at desc, created_seq desc limit ${ROOT_SIBLINGS_LISTED}`,
+          [session, ...same.params],
+        );
+        omitted = Math.max(0, total - (found.size - before));
+      }
+      return {
+        listed: [...found.values()]
+          .toSorted(
+            (a, b) => Number(a["created_seq"]) - Number(b["created_seq"]),
+          )
+          .map((raw) => describedOf(raw)),
+        omitted,
+      };
     },
   };
 }

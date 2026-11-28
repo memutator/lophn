@@ -75,6 +75,7 @@ import {
   RouteRegistry,
 } from "../server/mod.ts";
 import { STATE_CHANGED_TOPIC } from "../storage/ledger/after-commit.ts";
+import { UNWIRED_END_DEPS } from "../lophn-agent/workspaces/unwired.ts";
 import { applyMigrations } from "../storage/migration/mod.ts";
 import { createAdmission } from "../supervision/responsiveness/mod.ts";
 import {
@@ -87,6 +88,7 @@ import {
   createMailSeen,
   FAILURE_TEXTS,
   installRouterEnvironment,
+  routerFor,
   pendingMails,
   ROUTER_COMMANDS,
   type RouterDeps,
@@ -180,6 +182,17 @@ const directoryOf = (sql: Sql) =>
     names: createWorkspaceNameRules({ projects, apps, agents }),
     publish: () => {},
     sql: () => sql,
+    // 시작하지 못한 spawn의 자리는 닫힌다(보관). 그 session이 받은 call은 Router가 닫는다.
+    end: {
+      ...UNWIRED_END_DEPS,
+      effects: {
+        ...UNWIRED_END_DEPS.effects,
+        failReceivedCalls: (tx, session) => {
+          const router = routerFor(tx);
+          return router.ok ? router.value.failReceivedBy(tx, session) : router;
+        },
+      },
+    },
   });
 
 const routerDepsBySql = new Map<Sql, RouterDeps>();
@@ -404,6 +417,7 @@ async function machine(self: Id<"mch">) {
           ? { agent, workspace: { home: true } }
           : agent,
       body: textBlocks(TEXT),
+      ...(typeof agent === "string" ? { spawn: true } : {}),
     });
     assert.ok(sent.ok, JSON.stringify(sent));
     return (sent.value as { call: string }).call;
@@ -496,7 +510,11 @@ test("만료된 call mail은 받는 기계에서 session을 열지 않고, 보�
   await a.tick();
   assert.equal(a.callRow(second)?.["state"], "failed");
   assert.equal(a.callRow(second)?.["fail_reason"], "expired");
-  assert.equal(a.count("mail_outbox"), 0);
+  // call mail은 남지 않는다(닫힌 자리의 끝남 mail만 남는다).
+  assert.equal(
+    pendingMails(a.sql, B).filter((mail) => mail.kind === "call").length,
+    0,
+  );
   assert.deepStrictEqual(failures(a), ["expired", "expired"]);
 
   // 받는 기계의 대기 목록에서 아무도 정하지 않았다: 받는 기계의 sweep이 닫고 보낸 기계에 실패를 알린다.
@@ -532,7 +550,10 @@ test("만료된 call mail은 받는 기계에서 session을 열지 않고, 보�
   const sentAt = clock.ms;
   const running = await a.send(sender, B);
   // running은 닿자마자 돌고 waiting만 늦게 닿게, waiting의 mail을 늦은 때 넣는다.
-  const [waitingMail, runningMail] = pendingMails(a.sql, B);
+  // 닫힌 자리의 끝남 mail이 앞에 있을 수 있어 call mail만 고른다.
+  const [waitingMail, runningMail] = pendingMails(a.sql, B).filter(
+    (mail) => mail.kind === "call",
+  );
   const runningApplied = await b.inbox.apply({
     mail: runningMail!,
     origin: A,
@@ -675,7 +696,8 @@ test("10분 넘게 늦게 온 call mail은 session을 열지 않고 대기 목�
   // 정하기 전에 만료됐다: Start now는 conflict이고 줄은 expired로 닫히며 보낸 쪽 call도 expired로 닫힌다.
   const stale = await a.send(sender, B);
   later(MAIL_LATE_MS + 1);
-  const [staleMail] = pendingMails(a.sql, B);
+  // 닫힌 자리의 끝남 mail이 앞에 있을 수 있어 그 call의 mail을 고른다.
+  const staleMail = pendingMails(a.sql, B).find((mail) => mail.call === stale);
   await carry(a, b);
   later(MAIL_EXPIRY_MS);
   assert.equal(code(await b.decide(A, staleMail!.id, "run_now")), "conflict");

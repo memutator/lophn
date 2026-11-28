@@ -35,6 +35,7 @@ function world() {
     spawned_by: null,
     opened_by_machine: null,
     virtual_parent: null,
+    editor: null,
     runs_on: null,
   });
   installRouterEnvironment({
@@ -46,7 +47,7 @@ function world() {
         find: (session) => target(session),
         resolveAddress: () => ok({ agent: "lophn_home", workspace: null }),
         archive: () => ok(false),
-        listAround: () => [],
+        listAround: () => ({ listed: [], omitted: 0 }),
         reopen: () => ok(undefined),
         membersOn: () => [],
         membersFrom: () => [],
@@ -58,7 +59,6 @@ function world() {
           ok({ ...target(RECEIVER), spawned_by: spawnedBy }),
         app: () => null,
         accepts: () => null,
-        listOpen: () => [],
         projectOfIdentity: () => null,
         identityOfProject: () => ok("pri_test"),
         appIdOf: () => err({ code: "not_found", message: "app not found" }),
@@ -99,6 +99,8 @@ function world() {
         markConsumed: () => ok(undefined),
         setDelivery: () => ok(undefined),
         lost: () => [],
+        takenResults: () => [],
+        heldResults: () => [],
         openReceivedBy: () => [],
         openAsksSentBy: () => [],
         openSentFromRemote: () => [],

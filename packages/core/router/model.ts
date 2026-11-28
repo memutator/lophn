@@ -110,6 +110,9 @@ export function reachRelation(
   if (receiver.session === sender.session) return null;
   if (receiver.session === sender.spawned_by) return "parent";
   if (receiver.spawned_by === sender.session) return "child";
+  // 일회성 workflow의 작성자(`editor_session`)는 그 instance가 연 root의 부모다.
+  if (receiver.session === sender.editor) return "parent";
+  if (sender.session === receiver.editor) return "child";
   if (sender.spawned_by !== null) {
     return receiver.spawned_by === sender.spawned_by ? "sibling" : null;
   }

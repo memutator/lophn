@@ -1,30 +1,24 @@
-// agent가 다른 컴퓨터에서 부를 수 있는 것을 읽는 route(`a2a/sessions|agents`, `machines/sessions|agents`)를 memory로 낸다.
+// agent가 다른 컴퓨터에서 부를 수 있는 것을 읽는 route(`a2a/agents`, `machines/agents`)를 memory로 낸다.
 // 받는 쪽은 같은 ledger를 읽는 main thread 연결로 열린 session과 project·앱을 읽고, 명함은 reader의 `agents/cards`를 이 wiring의
 // machine 자격으로 읽는다. 명단과 link는 remote wiring이 늦게 낸다(`ctx.machineLinks`).
 import { ok } from "../../../../base/mod.ts";
 import type { Id } from "../../../../protocol/base/ids.ts";
-import { LOPHN_AGENT_HANDLE } from "../../../../protocol/lophn-agent/agent-values.ts";
+import {
+  a2aAgents,
+  machinesAgents,
+} from "../../../../protocol/lophn-agent/a2a.ts";
 import {
   type AgentCard,
   agentCards,
 } from "../../../../protocol/lophn-agent/agent-definitions.ts";
+import { LOPHN_AGENT_HANDLE } from "../../../../protocol/lophn-agent/agent-values.ts";
 import { DEFAULT_CALL_POLICY } from "../../../../protocol/lophn-agent/call-policy.ts";
-import {
-  a2aAgents,
-  a2aSessions,
-  machinesAgents,
-  machinesSessions,
-} from "../../../../protocol/lophn-agent/a2a.ts";
 import type {
   AuthenticatedContext,
   Sql,
 } from "../../../../protocol/server/mod.ts";
 import { callPolicySetting } from "../../../config/setting-declarations.ts";
-import { sessionStateOf } from "../../../lophn-agent/session/state.ts";
-import {
-  createSessionDirectory,
-  workspaceDepsOf,
-} from "../../../lophn-agent/workspaces/mod.ts";
+import { workspaceDepsOf } from "../../../lophn-agent/workspaces/mod.ts";
 import { projectByIdentity } from "../../../projects/lookups.ts";
 import { loadProject } from "../../../projects/registry/mod.ts";
 import {
@@ -53,32 +47,9 @@ type ReadSql = Pick<Sql, "get" | "all">;
 // 받는 쪽이 이 기계의 ledger에서 읽는 것. 열린 session은 Router의 session 목록과 같은 규칙(받는지, 상태)으로 읽는다.
 export function a2aListsReads(
   sql: ReadSql,
-): Pick<
-  A2aListsDeps,
-  "openSessions" | "project" | "projectByIdentity" | "app"
-> {
+): Pick<A2aListsDeps, "project" | "projectByIdentity" | "app"> {
   const workspaces = workspaceDepsOf(sql);
   return {
-    openSessions: () =>
-      createSessionDirectory({
-        ...workspaces,
-        // 읽기만 한다. session을 열지 않는다.
-        publish: () => {},
-        sql: () => sql,
-      })
-        .listOpen()
-        .map((one) => ({
-          session: one.session,
-          handle: one.handle,
-          name: one.name,
-          title: one.title,
-          workspace: one.agent.workspace,
-          accepting: one.accepting,
-          opened_by_machine: one.opened_by_machine,
-          spawned_by: one.spawned_by,
-          state: sessionStateOf(sql, one.session).state,
-          last_active_at: one.last_active_at,
-        })),
     project(id) {
       const loaded = loadProject(sql, id);
       if (!loaded.ok || loaded.value === null) return null;
@@ -152,18 +123,9 @@ export const a2aListsWiring: WiringFactory = () => {
       return ok({
         memory: [
           [
-            routeKey(a2aSessions),
-            (who: AuthenticatedContext) => lists.sessions(who),
-          ],
-          [
             routeKey(a2aAgents),
             (who: AuthenticatedContext, input: unknown) =>
               lists.agents(who, input as never),
-          ],
-          [
-            routeKey(machinesSessions),
-            (who: AuthenticatedContext, input: unknown) =>
-              lists.machineSessions(who, input as never),
           ],
           [
             routeKey(machinesAgents),

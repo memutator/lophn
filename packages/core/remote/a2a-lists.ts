@@ -1,28 +1,17 @@
-// agent가 다른 컴퓨터에서 부를 수 있는 것을 읽는 길이다. 보내는 쪽(`machines/sessions`, `machines/agents`)은 agent session 대신 그 컴퓨터의
-// `a2a/*`를 부르고, 받는 쪽(`a2a/sessions`, `a2a/agents`)은 명단의 컴퓨터에게만 답한다. 받는 쪽은 이 기계에서 private인 workspace의
-// session과 명함을 내주지 않고 그런 workspace가 있는지도 알리지 않는다. 누구를 부를지는 고르지 않는다(지침의 일이다).
+// agent가 다른 컴퓨터의 agent 명함을 읽는 길이다. 보내는 쪽(`machines/agents`)은 agent session 대신 그 컴퓨터의
+// `a2a/agents`를 부르고, 받는 쪽은 명단의 컴퓨터에게만 답한다. 받는 쪽은 이 기계에서 private인 workspace의
+// 명함을 내주지 않고 그런 workspace가 있는지도 알리지 않는다. 누구를 부를지는 고르지 않는다(지침의 일이다).
 
 import type { z } from "zod";
 import { err, type LophnError, ok, type Result } from "../../base/mod.ts";
 import type { Id } from "../../protocol/base/ids.ts";
-import { atSchema } from "../../protocol/base/values.ts";
-import {
-  a2aAgents,
-  a2aSessions,
-  machinesAgents,
-  machinesSessions,
-  type RemoteSession,
-  type RemoteWorkspaceOutput,
-} from "../../protocol/lophn-agent/a2a.ts";
+import { a2aAgents, machinesAgents } from "../../protocol/lophn-agent/a2a.ts";
 import type { AgentCard } from "../../protocol/lophn-agent/agent-definitions.ts";
 import {
   type CallPolicy,
   isPrivate,
 } from "../../protocol/lophn-agent/call-policy.ts";
-import {
-  type RemoteWorkspace,
-  SENDABLE_SESSION_STATES,
-} from "../../protocol/lophn-agent/calls.ts";
+import { type RemoteWorkspace } from "../../protocol/lophn-agent/calls.ts";
 import type {
   AgentAddress,
   AgentId,
@@ -34,20 +23,6 @@ import {
   requesterName,
 } from "../../protocol/machine/requester.ts";
 import type { AuthenticatedContext } from "../../protocol/server/mod.ts";
-
-// 이 기계에 열린 session 하나(Router의 session 목록과 같은 규칙으로 읽은 것).
-export type OpenSession = {
-  session: Id<"ses">;
-  handle: string;
-  name: string;
-  title: string | null;
-  workspace: Workspace | null;
-  accepting: boolean;
-  opened_by_machine: Id<"mch"> | null;
-  spawned_by: Id<"ses"> | null;
-  state: string;
-  last_active_at: string | null;
-};
 
 export type A2aListsDeps = {
   // 이 기계의 call 정책(private workspace).
@@ -66,7 +41,6 @@ export type A2aListsDeps = {
     by: Requester,
   ): Promise<Result<unknown>>;
   // 받는 쪽이 이 기계의 ledger에서 읽는 것.
-  openSessions(): OpenSession[];
   project(
     id: string,
   ): { identity: string; name: string; archived: boolean } | null;
@@ -124,26 +98,6 @@ function label(value: string): string {
   return requesterName(value.replace(CONTROLS, "").replace(LINE_BREAKS, " "));
 }
 
-function checkedSession(session: RemoteSession): RemoteSession {
-  const workspace: RemoteWorkspaceOutput =
-    session.workspace.kind === "home"
-      ? { kind: "home" }
-      : { ...session.workspace, name: label(session.workspace.name) };
-  return {
-    session: session.session,
-    handle: label(session.handle),
-    name: label(session.name),
-    title: session.title === null ? null : line(session.title, MAX_TITLE),
-    workspace,
-    state: session.state,
-    last_active_at:
-      session.last_active_at !== null &&
-      atSchema.safeParse(session.last_active_at).success
-        ? session.last_active_at
-        : null,
-  };
-}
-
 function checkedCard(card: AgentCard): AgentCard {
   const { model, description, ...rest } = card;
   return {
@@ -189,25 +143,6 @@ export function createA2aLists(deps: A2aListsDeps) {
       : ok(found.machine as Id<"mch">);
   }
 
-  // 없는 project의 workspace는 null이다(목록에서 뺀다).
-  function crossing(workspace: Workspace | null): RemoteWorkspaceOutput | null {
-    if (workspace === null) return { kind: "home" };
-    if (workspace.kind === "app") {
-      return {
-        kind: "app",
-        app: workspace.id,
-        name: deps.app(workspace.id)?.name ?? workspace.id,
-      };
-    }
-    const project = deps.project(workspace.id);
-    if (project === null) return null;
-    return {
-      kind: "project",
-      identity: project.identity as Id<"pri">,
-      name: project.name,
-    };
-  }
-
   // 기계를 건너는 이름을 이 기계의 workspace로 푼다. 없거나 보관했거나 private이면 null이다(셋을 가르지 않는다).
   function local(
     name: RemoteWorkspace,
@@ -225,41 +160,6 @@ export function createA2aLists(deps: A2aListsDeps) {
       workspace = { kind: "project", id: id as Id<"prj"> };
     }
     return isPrivate(deps.policy(), workspace) ? null : { workspace };
-  }
-
-  // 다른 컴퓨터가 부를 수 있는 session은 그 컴퓨터의 mail이 연 session뿐이다(Router의 받는 규칙). 목록에 있는 것은 모두 부를 수 있다.
-  // 그 컴퓨터가 연 팀원은 내지 않는다: 그 컴퓨터는 팀원에게 자기 자리(팀 규칙)로만 보낸다.
-  function sessions(
-    ctx: AuthenticatedContext,
-  ): Result<z.infer<typeof a2aSessions.output>> {
-    const from = origin(ctx);
-    if (!from.ok) return from;
-    const policy = deps.policy();
-    const listed: RemoteSession[] = [];
-    for (const one of deps.openSessions()) {
-      if (
-        !one.accepting ||
-        one.opened_by_machine !== from.value ||
-        one.spawned_by !== null ||
-        isPrivate(policy, one.workspace)
-      ) {
-        continue;
-      }
-      const workspace = crossing(one.workspace);
-      if (workspace === null) continue;
-      listed.push({
-        session: one.session,
-        handle: one.handle,
-        name: one.name,
-        title: one.title,
-        workspace,
-        state:
-          SENDABLE_SESSION_STATES.find((state) => state === one.state) ??
-          "unknown",
-        last_active_at: one.last_active_at,
-      });
-    }
-    return ok({ sessions: listed });
   }
 
   async function agents(
@@ -365,21 +265,6 @@ export function createA2aLists(deps: A2aListsDeps) {
         });
   }
 
-  async function machineSessions(
-    ctx: AuthenticatedContext,
-    input: z.infer<typeof machinesSessions.input>,
-  ): Promise<Result<z.infer<typeof machinesSessions.output>>> {
-    const found = target(ctx, input.machine);
-    if (!found.ok) return found;
-    const { computer, by } = found.value;
-    const read = await ask(computer, a2aSessions, {}, by);
-    if (!read.ok) return read;
-    return ok({
-      machine: { machine: computer.machine, name: computer.name },
-      sessions: read.value.sessions.slice(0, MAX_ITEMS).map(checkedSession),
-    });
-  }
-
   async function machineAgents(
     ctx: AuthenticatedContext,
     input: z.infer<typeof machinesAgents.input>,
@@ -408,5 +293,5 @@ export function createA2aLists(deps: A2aListsDeps) {
     });
   }
 
-  return { sessions, agents, machineSessions, machineAgents };
+  return { agents, machineAgents };
 }

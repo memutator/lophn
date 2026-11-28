@@ -130,7 +130,7 @@ areas:
     owns:
       - agent 정의 만들기, 고치기, 지우기, 정의 file 읽기
       - agent 사이의 말(spawn, message, 자식의 질문에 답하기, session end, 닿는 session 목록), 부모가 준 일의 결과가 turn 끝에 저절로 돌아오는 것
-      - 다른 컴퓨터에 spawn --on으로 연 session과 그 컴퓨터의 agent 명함 읽기(machines/sessions, machines/agents, a2a/sessions, a2a/agents)
+      - 다른 컴퓨터의 agent 명함 읽기(machines/agents, a2a/agents)
       - 지침 읽기(전역, project LOPHN.md)
       - 내장 skill 켜기·끄기와 부르기
     read:

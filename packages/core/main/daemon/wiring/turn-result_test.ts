@@ -14,6 +14,7 @@ function setup(options: {
   taken: { call: string; ask?: boolean }[];
   input?: string | null;
   waiting?: number;
+  queued?: boolean;
   explicit?: boolean;
   answer?: string | null;
 }) {
@@ -23,6 +24,7 @@ function setup(options: {
     ask: one.ask === true,
   }));
   let waiting = options.waiting ?? 0;
+  let queued = options.queued ?? false;
   const ports: TurnResultPorts = {
     turn: () =>
       Promise.resolve(
@@ -31,6 +33,7 @@ function setup(options: {
     inputCallOf: () => Promise.resolve(ok(options.input ?? null)),
     taken: () => Promise.resolve(ok(open)),
     waiting: () => Promise.resolve(ok(waiting)),
+    queued: () => Promise.resolve(ok(queued)),
     explicitAnswer: () => Promise.resolve(ok(options.explicit === true)),
     answer: () =>
       Promise.resolve(
@@ -50,6 +53,9 @@ function setup(options: {
     end,
     children(count: number) {
       waiting = count;
+    },
+    inbox(has: boolean) {
+      queued = has;
     },
   };
 }
@@ -116,4 +122,26 @@ test("an ask to a lophn parent is answered with `ask answer` only; other runtime
   });
   await other.end();
   assert.deepStrictEqual(other.sent, [{ call: "cal_ask", text: "the answer" }]);
+});
+
+// 여러 부모 일을 쥐고 있었으면 풀리는 turn의 끝에 모두 같은 마지막 글로 답하고, 이 session이 받을 입력이 쌓여 있으면 아직 쥔다.
+test("every taken unanswered result call gets the final text once the session waits on nothing and has no queued input", async () => {
+  const world = setup({
+    taken: [{ call: "cal_1" }, { call: "cal_2" }],
+    input: "cal_2",
+    waiting: 1,
+    queued: true,
+  });
+  await world.end();
+  assert.deepStrictEqual(world.sent, []);
+  // 손자의 결과가 도는 중에 와서 쌓인 입력이 있으면 그 turn이 끝날 때까지 쥔다.
+  world.children(0);
+  await world.end();
+  assert.deepStrictEqual(world.sent, []);
+  world.inbox(false);
+  await world.end();
+  assert.deepStrictEqual(world.sent, [
+    { call: "cal_1", text: "the answer" },
+    { call: "cal_2", text: "the answer" },
+  ]);
 });

@@ -83,17 +83,27 @@ test("reader에서 project의 팀원은 session list에서 부모와 형제를 h
       throw new Error("unregistered read port");
     },
   } as unknown as ReadSnapshot;
-  const run = (key: string) => {
+  const run = (key: string, who = CHILD) => {
     const result = reads
       .get(key)!
-      .read.handle(snapshot, { actor: `agent:${CHILD}` } as never, {});
+      .read.handle(snapshot, { actor: `agent:${who}` } as never, {});
     if (!result.ok) assert.fail(result.error.message);
     return result.value as Record<string, unknown>;
   };
-
-  const listed = run("a2a.session_list") as {
-    sessions: { session: string; agent: string; relation: string }[];
+  type Listing = {
+    sessions: {
+      session: string;
+      agent: string;
+      relation: string;
+      state: string;
+    }[];
+    omitted_siblings: number;
   };
+  const list = (who: string) => run("a2a.session_list", who) as Listing;
+  const pairs = (who: string) =>
+    list(who).sessions.map((one) => [one.session, one.relation]);
+
+  const listed = list(CHILD);
   // 부모와 형제가 보이고 다른 root(사람이 연 다른 session)는 형제가 아니라 보이지 않는다.
   assert.deepEqual(
     listed.sessions.map((one) => [one.session, one.relation]),
@@ -105,5 +115,90 @@ test("reader에서 project의 팀원은 session list에서 부모와 형제를 h
   assert.deepEqual(
     listed.sessions.map((one) => one.agent),
     ["lophn", "lophn"],
+  );
+
+  // root의 눈: 자기 자식과 사람이 연 다른 root(형제)가 보이고 자기 자신과 남의 자식(조카)은 보이지 않는다.
+  assert.deepEqual(pairs(PARENT), [
+    [CHILD, "child"],
+    [SIBLING, "child"],
+    [OUTSIDER, "sibling"],
+  ]);
+  assert.deepEqual(pairs(OUTSIDER), [[PARENT, "sibling"]]);
+  // 보관된 자식은 죽은 session으로 보이고, 보관된 root는 형제로 싣지 않는다.
+  db.prepare("update sessions set lifecycle = 'archived' where id = ?").run(
+    SIBLING,
+  );
+  assert.deepEqual(
+    list(PARENT).sessions.map((one) => [one.session, one.state]),
+    [
+      [CHILD, "idle"],
+      [SIBLING, "dead"],
+      [OUTSIDER, "idle"],
+    ],
+  );
+  insert.run(ses(99), "lophn", null, null, null, null, 99, 99);
+  db.prepare("update sessions set lifecycle = 'archived' where id = ?").run(
+    ses(99),
+  );
+  assert.deepEqual(
+    list(PARENT).sessions.map((one) => one.session),
+    [CHILD, SIBLING, OUTSIDER],
+  );
+
+  // 사람이 연 root는 가장 최근 30개만 싣고 나머지는 개수로 알린다.
+  for (let n = 100; n < 135; n += 1) {
+    insert.run(ses(n), "lophn", null, null, null, null, n, n);
+  }
+  const crowded = list(PARENT);
+  assert.equal(
+    crowded.sessions.filter((one) => one.relation === "sibling").length,
+    30,
+  );
+  assert.equal(crowded.omitted_siblings, 6);
+  assert.equal(
+    crowded.sessions.filter((one) => one.relation === "child").length,
+    2,
+  );
+
+  // 일회성 workflow: instance가 연 root끼리는 형제이고 그 작성자(editor_session)와는 부모와 자식이다.
+  db.exec(
+    "create table workflow_instances (id text primary key, editor_session text)",
+  );
+  const WFI = "wfi_00000000000000000000000001";
+  const EDITOR = ses(200);
+  const W1 = ses(201);
+  const W2 = ses(202);
+  insert.run(EDITOR, "lophn", null, null, null, null, 200, 200);
+  db.prepare("insert into workflow_instances values (?, ?)").run(WFI, EDITOR);
+  for (const [id, at] of [
+    [W1, 201],
+    [W2, 202],
+  ] as const) {
+    db.prepare(
+      `insert into sessions (id, agent, opener, workflow_origin, created_seq, state_seq)
+       values (?, 'lophn', 'workflow', ?, ?, ?)`,
+    ).run(
+      id,
+      JSON.stringify({
+        project: PRJ,
+        workflow: "w",
+        instance: WFI,
+        step: "s",
+      }),
+      at,
+      at,
+    );
+  }
+  assert.deepEqual(pairs(W1), [
+    [EDITOR, "parent"],
+    [W2, "sibling"],
+  ]);
+  const editorView = pairs(EDITOR);
+  assert.deepEqual(
+    editorView.filter(([id]) => id === W1 || id === W2),
+    [
+      [W1, "child"],
+      [W2, "child"],
+    ],
   );
 });

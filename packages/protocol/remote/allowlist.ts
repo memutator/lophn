@@ -120,7 +120,7 @@ import {
   jobRunList,
   jobUpdate,
 } from "../jobs/jobs.ts";
-import { a2aAgents, a2aSessions } from "../lophn-agent/a2a.ts";
+import { a2aAgents } from "../lophn-agent/a2a.ts";
 import {
   agentAvatarImageRead,
   agentAvatarImageUpload,
@@ -494,8 +494,7 @@ export const REMOTE_ALLOWED_ROUTES = [
   appRemoteCall,
   // 다른 컴퓨터의 agent가 보낸 mail의 입구. 명단의 컴퓨터만 받는다(handler가 본다. 폰은 forbidden)
   a2aMail,
-  // 다른 컴퓨터의 agent가 부를 수 있는 session과 명함. 명단의 다른 컴퓨터만 읽는다(폰은 forbidden)
-  a2aSessions,
+  // 다른 컴퓨터의 agent가 부를 수 있는 명함. 명단의 다른 컴퓨터만 읽는다(폰은 forbidden)
   a2aAgents,
   // 앱 workspace: 실행 기록과 판
   runList,
@@ -684,7 +683,7 @@ export const REMOTE_PERSON_ROUTES = [
 ] as const;
 
 // 다른 컴퓨터의 agent와 앱이 요청한 call이 받는 기계에서 닿는 route다(scope가 아니라 거르기용이다. 모두 REMOTE_ALLOWED_ROUTES에도 있다):
-// 앱 목록과 그 command 목록(`machines/app_tools`가 읽는다)과 앱 command 입구, mail 입구, 부를 수 있는 session과 명함(`machines/sessions|agents`가
+// 앱 목록과 그 command 목록(`machines/app_tools`가 읽는다)과 앱 command 입구, mail 입구, 부를 수 있는 명함(`machines/agents`가
 // 읽는다). 사람의 route와 확인이 필요한 command는 이 밖이다.
 export const REMOTE_AGENT_ROUTES = [
   appList,
@@ -692,7 +691,6 @@ export const REMOTE_AGENT_ROUTES = [
   appTools,
   appRemoteCall,
   a2aMail,
-  a2aSessions,
   a2aAgents,
 ] as const;
 

@@ -499,6 +499,8 @@ function send(
     reply,
     body: textBlocks("review the branch"),
     unattended: false,
+    // agent가 다른 컴퓨터에 session을 여는 길은 spawn 하나다.
+    ...("agent" in address && !("session" in address) ? { spawn: true } : {}),
   });
   assert.ok(sent.ok, JSON.stringify(sent));
   return sent.value.call;
@@ -755,6 +757,33 @@ test("셋째 기계의 reply·cancel·state는 다른 두 기계 사이의 call�
   assert.ok(!elsewhere.ok && elsewhere.error.code === "forbidden");
 });
 
+// 권한 경계다. 다른 컴퓨터의 agent가 이 기계에 session을 여는 길은 spawn 하나다(이름 주소만 쓴 call mail은 받는 쪽도 거절한다).
+test("a call mail from an agent that names an agent without spawn opens nothing on the receiving machine", async () => {
+  const a = await machine(A);
+  const b = await machine(B);
+  const sender = a.openSession("lophn_home");
+  const sent = a.router.sendRemote(a.tx, {
+    session: sender,
+    dedup: "named",
+    peer: { machine: B, computer: "peer" },
+    address: { agent: "reviewer", workspace: { home: true } },
+    reply: "result",
+    body: textBlocks("do it"),
+    unattended: false,
+  });
+  assert.ok(sent.ok);
+  const [mail] = pendingMails(a.sql, B as never);
+  const applied = b.router.applyMail(b.tx, {
+    mail: mail!,
+    origin: { machine: A, computer: "from" },
+    skipAllowed: false,
+    via: "link",
+  });
+  assert.ok(!applied.ok && applied.error.code === "invalid_input");
+  assert.equal(b.count("sessions"), 0);
+  assert.equal(b.count("agent_calls"), 0);
+});
+
 test("팀원이 아닌 mail이 연 session과 private workspace의 session은 어느 컴퓨터로도 새 call을 보내지 못하고, 받은 call에는 답한다", async () => {
   const a = await machine(A);
   const b = await machine(B, {
@@ -789,7 +818,6 @@ test("팀원이 아닌 mail이 연 session과 private workspace의 session은 �
   // 보내기가 아니라 그대로 간다.
   for (const [session, peer] of [
     [opened, C],
-    [opened, A],
     [secret, A],
   ] as const) {
     const sent = sendOn(session, peer);
@@ -999,9 +1027,11 @@ test("다른 컴퓨터에서 받은 result call을 가져간 turn이 재시작�
       state: "failed",
       fail_reason: "lophn_restarted",
       delivery: null,
-      receiver_session: null,
+      // 받은 session은 spawn이 연 자리다.
+      receiver_session: a.call(call)?.["receiver_session"],
     },
   );
+  assert.equal(typeof a.call(call)?.["receiver_session"], "string");
   assert.equal(a.delivered.at(-1)?.session, sender);
   assert.equal(a.delivered.at(-1)?.input.outcome?.reason, "lophn_restarted");
   // 가져가 일하던 call이라 "가져가기 전에" 글이 아니다.

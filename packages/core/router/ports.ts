@@ -48,6 +48,8 @@ export type TargetSession = {
   // root(spawned_by 없음)의 보이지 않는 부모. 사람이 연 root는 사람, workflow engine이 연 root는 그 instance이고 같은 부모의 root끼리 형제다.
   // 앱, job, 다른 컴퓨터의 mail이 연 root는 부모가 없어(null) 형제도 없다. root가 아니면 null이다.
   virtual_parent: VirtualParent | null;
+  // workflow root의 instance가 일회성이면 그 작성자(`editor_session`). 작성자와 그 root는 부모와 자식이다. 없으면 null이다.
+  editor: Id<"ses"> | null;
   // 다른 컴퓨터에서 온 mail이 연 session이면 그 기계. 그 session은 다른 컴퓨터로 보내지 못하고, 그 기계의 mail만 이 session에 이어 들어간다.
   opened_by_machine: Id<"mch"> | null;
   // 다른 컴퓨터에 연 팀원(`spawn --on`)의 행이면 그 기계. turn은 그 기계에서 돌고 이 기계의 행은 팀 tree의 자리다.
@@ -169,10 +171,12 @@ export interface SessionDirectory {
   app(id: string): { slug: string; archived: boolean } | null;
   // 받는 agent의 명함. 명함을 못 읽는 agent는 null이고 검사하지 않는다.
   accepts(agent: AgentId): AgentAccepts | null;
-  // 다른 컴퓨터가 읽는 열린 session 목록.
-  listOpen(): readonly SessionListing[];
   // 그 session의 부모, 자식, 형제와 같은 부모의 root(보관된 부모·자식·형제 포함). 닿는지는 `reachRelation`이 거른다.
-  listAround(session: Id<"ses">): readonly SessionListing[];
+  // 사람이 연 root 형제는 가장 최근에 일한 30개까지만 싣고 나머지는 `omitted` 개수로 알린다.
+  listAround(session: Id<"ses">): {
+    listed: readonly SessionListing[];
+    omitted: number;
+  };
 }
 
 export interface InputTransport {
@@ -209,6 +213,10 @@ export interface CallStore {
   // 받는 session의 turn이 이 입력을 가져갔음을 적는다. 답 없는 call은 여기서 done이 된다. 재시작 때 잃어버린 call을
   // 가리는 근거다.
   markConsumed(tx: Tx, call: Id<"cal">): Result<void>;
+  // 이 session이 가져가 일하고 아직 결과를 돌려주지 않은 result call(ask와 workflow step 제외).
+  takenResults(tx: Tx, session: Id<"ses">): readonly AgentCallRow[];
+  // 가져갔는데 받는 session에 도는 turn이 없는 result call(ask와 workflow step 제외). 켤 때 입력함이 사라져 결과를 돌려줄 turn이 없다.
+  heldResults(tx: Tx): readonly AgentCallRow[];
   // 끝나지 않았고 아직 가져가지 않은 call, 그리고 가져갔어도 끝나지 않은 ask call. queue와 앱 줄이 메모리라 lophn을 켤 때
   // 잃어버린 것이다. 다른 컴퓨터로 보낸 call은 이 기계의 queue에 없어 빠진다.
   lost(tx: Tx): readonly AgentCallRow[];

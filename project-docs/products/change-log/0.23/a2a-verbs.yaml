@@ -1,5 +1,5 @@
 id: a2a-verbs
-version: 0.23.195
+version: 0.23.196
 title: agent 사이의 통신을 spawn, message, resume 셋으로 바꾼다
 platform_note: none
 modules: [packages/core/router, packages/core/lophn-agent, packages/core/follow-ups, packages/protocol, packages/cli, packages/shell/renderer]

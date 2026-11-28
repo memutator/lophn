@@ -47,11 +47,11 @@ Always use the absolute folder path from your workspace information with `file.w
 | Project skill shared via git with a team | `<project folder>/.lophn/skills/<name>/SKILL.md` | Only when the person asks for or agrees to repo sharing. Never write to the person's repo unasked. |
 | App public skill for agents outside the app | `<app source>/.lophn/skills/<name>/SKILL.md` | Folder name == `name`. Declare in `lophn.ts` (`skills: [{ name, public: true, commands }]`), check `.gitignore`, commit, release (`lophn declaration check`, `lophn release prepare`, `lophn release activate`). Then read `deploy-skill`. See `design.md`. |
 | Home-only skill | `<Skills folder>/<name>/SKILL.md` (`<data>/home/skills/`) | Visible only in Home sessions. |
-| Global personal skill (all workspaces) | `<Global skills folder>/<name>/SKILL.md` (`<LOPHN_HOME>/skills/`) | Written **only from Home** (`Global skills folder:` in Home workspace info). From a project or app session, hand off to Home `lophn` via `lophn spawn lophn --workspace '{"home":true}'`. |
+| Global personal skill (all workspaces) | `<Global skills folder>/<name>/SKILL.md` (`<LOPHN_HOME>/skills/`) | Written **only from Home** (`Global skills folder:` in Home workspace info). From a project or app session, hand off to Home `lophn` (message a reachable Home session, else spawn lophn at home). |
 
 Protection invariants:
 1. Never use the name of a built-in skill (`source: "builtin"`, `can_disable: false`); runtime discovery rejects overrides.
-2. Never write skills belonging to another workspace directly; delegate with `lophn spawn`.
+2. Never write skills belonging to another workspace directly; delegate to that workspace's lophn.
 3. Never create symlinks for skill folders or files; runtime discovery rejects them.
 4. When editing an existing skill, keep its `name` and location unless the person asks to move or rename it.
 

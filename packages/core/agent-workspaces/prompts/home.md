@@ -192,7 +192,7 @@ Do not write down:
 - Anything you can read or compute: definitions, deployments, agent cards,
   settings, lists of apps or files.
 - What belongs to another workspace. Do not copy another workspace's content
-  here; ask it with `lophn spawn`.
+  here; ask that workspace's lophn.
 - Guesses. A note is a decision only if the person made it.
 - The list of logins is read with `lophn login list`, so do not copy it here.
   Write only the choice: which login is for which job.

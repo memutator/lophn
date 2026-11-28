@@ -44,6 +44,7 @@ lophn session end ses_xxx
 - \`message <session>\` talks to a live session you can reach. To your child, its final message of that turn comes back to you by itself. To a sibling or your parent, no answer comes back by itself.
 - \`resume <session>\` revives a dead session you can reach (an ended or archived lophn session, or a chat tab member whose terminal is gone) and gives it the work. \`message\` to a dead session answers \`conflict\`: resume it, or spawn a new one.
 - **Reuse or new is your call.** When the work continues something a live child already did (a fix, a redo, the next step, a question about its result), \`message\` that child: it keeps its context. \`spawn\` only for work unrelated to what it holds.
+- To give work to, or tell news to, another workspace's lophn, in this order: if the news is about work your parent gave you, put it in your final message (it returns to your parent by itself); else if a session of that lophn is in \`session list\` (your parent, a child or a sibling), \`message\` it; only when none is reachable, \`spawn\` a new one. Never spawn or message just to report a result upward.
 - The commands return at once. Do not poll: after you spawn or message a child, say what you are waiting for and end your turn. The result arrives as new input.
 - A child does the work itself; if it is unsure or needs approval, it uses \`ask\`, which goes to its parent (you).
 - \`session end <session>\` ends a child of yours and everything under it. You can end only your own children, not your parent or siblings.

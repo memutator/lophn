@@ -57,7 +57,7 @@ every conversation on it.
 
 If the app has no public skill, it cannot be deployed. In the app's own
 workspace, write one first (read the skill `write-skill`); from anywhere else,
-ask lophn at that app with `lophn spawn lophn --workspace '{"app":"<app slug>"}'`.
+ask lophn at that app (message a reachable session of it, else spawn lophn there).
 
 ## Commands
 

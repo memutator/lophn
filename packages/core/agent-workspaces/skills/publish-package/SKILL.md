@@ -63,9 +63,8 @@ inside this app.
 6. Check it: `lophn package read @me/<part>` shows the guide (read on with the
    offset it gives when the guide is long), `owner_app`, other versions and the
    apps that use each version.
-7. If other apps use an older version, tell lophn at each of them with
-   `lophn spawn lophn --workspace '{"app":"<app slug>"}' --body <text>`: the new
-   version, what changed, and whether they must move.
+7. If other apps use an older version, tell lophn at each of them (message a session of that app that is in
+   `lophn session list`, else spawn lophn there): the new version, what changed, and whether they must move.
 
 When publish fails:
 - `working_tree_changed` or `uncommitted_file`: commit or remove the files, then
@@ -90,8 +89,9 @@ nothing. Do it if publish failed after the version was registered.
 3. Add every permission the package lists to the declaration `permissions`,
    with your reason. Release prepare fails without them.
 4. Run `npm install`, then use it as the guide says.
-5. A bug in the package goes to lophn at the owning app (`owner_app`) with
-   `lophn spawn lophn --workspace '{"app":"<owner app slug>"}' --body <text>`. Do not copy the package into this app
+5. A bug in the package goes to lophn at the owning app (`owner_app`) (message a
+   session of that app that is in `lophn session list`, else spawn lophn there).
+   Do not copy the package into this app
    to patch it.
 
 To move to a newer version, read its guide and change both pins together.

@@ -51,7 +51,7 @@ Do not propose anything for an app nobody outside it uses.
 ## What to check before proposing
 
 - `lophn app read <app ID>` for the app's purpose and public commands, and ask
-  the app's lophn (`lophn spawn lophn --workspace '{"app":"<slug>"}'`) whether it has a public skill; none means
+  the app's lophn (message a reachable session of it, else `lophn spawn lophn --workspace '{"app":"<slug>"}'`) whether it has a public skill; none means
   nothing to deploy yet.
 - `lophn skill deployments --app <slug>` for who already receives it.
 - `lophn workflow list` for flows that call the app (`tool({ app })`), and

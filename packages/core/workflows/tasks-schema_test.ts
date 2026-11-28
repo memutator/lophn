@@ -261,6 +261,10 @@ function seedOldLedger(db: DatabaseSync): void {
   instance(OLD, "stopped", [step("research", "researcher", ["end"])]);
   line(OLD, "started", "research", null, "go", { kind: "user" });
   handed(OLD, "research", "researcher", ses(7), "start");
+  line(OLD, "edit", null, { op: "end", detail: { op: "end" } }, null, {
+    kind: "agent",
+    session: ses(7),
+  });
   line(OLD, "stopped", null, null, null, { kind: "user" });
 
   // 도는 run: split이 네 갈래로 나갔다. a는 넘긴 적 없는 x로 report했고(옛 추론 합류가 버린 것), b는 돌고,
@@ -345,41 +349,47 @@ test("workflows.tasks step이 옛 run을 task로 옮기고 실제로 일한 agen
       // 바꾼 뒤 builder가 builder-opus여도 첫 implement는 실제로 한 builder-neon이다.
       assert.deepStrictEqual(brief(INCIDENT), [
         {
-          key: "research",
+          key: "research#1",
           step: "research",
           state: "completed",
           agent: "claude",
           after: [],
         },
         {
-          key: "design",
+          key: "design#1",
           step: "design",
           state: "completed",
           agent: "lophn",
-          after: ["research"],
+          after: ["research#1"],
         },
         {
-          key: "implement",
+          key: "implement#1",
           step: "implement",
           state: "completed",
           agent: "builder-neon",
           after: [],
         },
         {
-          key: "review",
+          key: "review#1",
           step: "review",
           state: "completed",
           agent: "reviewer",
-          after: ["implement"],
+          after: ["implement#1"],
         },
         {
           key: "implement#2",
           step: "implement",
           state: "completed",
           agent: "builder-opus",
-          after: ["review"],
+          after: ["review#1"],
         },
       ]);
+      // 옛 task는 by로 고른 일이 없어 override가 아니다(새 task가 이어받지 않는다).
+      assert.ok(
+        [INCIDENT, OLD, RUNNING].every((id) =>
+          tasks(id).every((t) => t.assignee?.override !== true),
+        ),
+      );
       const [, design, implement] = tasks(INCIDENT);
       assert.equal(design!.assignee?.human, true);
       assert.equal(design!.assignee?.role, "planner");
@@ -403,7 +413,7 @@ test("workflows.tasks step이 옛 run을 task로 옮기고 실제로 일한 agen
       ]);
       assert.deepStrictEqual(brief(OLD), [
         {
-          key: "research",
+          key: "research#1",
           step: "research",
           state: "cancelled",
           agent: "claude",
@@ -413,39 +423,39 @@ test("workflows.tasks step이 옛 run을 task로 옮기고 실제로 일한 agen
       // 버려진 report의 대상(x)을 위한 task는 만들지 않는다.
       assert.deepStrictEqual(brief(RUNNING), [
         {
-          key: "split",
+          key: "split#1",
           step: "split",
           state: "completed",
           agent: "lophn",
           after: [],
         },
         {
-          key: "a",
+          key: "a#1",
           step: "a",
           state: "completed",
           agent: "reviewer",
-          after: ["split"],
+          after: ["split#1"],
         },
         {
-          key: "b",
+          key: "b#1",
           step: "b",
           state: "started",
           agent: "reviewer",
-          after: ["split"],
+          after: ["split#1"],
         },
         {
-          key: "c",
+          key: "c#1",
           step: "c",
           state: "cancelled",
           agent: "reviewer",
-          after: ["split"],
+          after: ["split#1"],
         },
         {
-          key: "d",
+          key: "d#1",
           step: "d",
           state: "interrupted",
           agent: "builder-opus",
-          after: ["split"],
+          after: ["split#1"],
         },
       ]);
       assert.equal(tasks(RUNNING)[4]!.error?.reason, "stalled");
@@ -469,19 +479,19 @@ test("workflows.tasks step이 옛 run을 task로 옮기고 실제로 일한 agen
             : [],
         );
       assert.deepStrictEqual(tagged(INCIDENT), [
-        ["handed", "research", undefined],
-        ["report", "research", ["design"]],
-        ["handed", "design", undefined],
+        ["handed", "research#1", undefined],
+        ["report", "research#1", ["design"]],
+        ["handed", "design#1", undefined],
         ["edit", null, undefined],
-        ["edit", "implement", undefined],
-        ["handed", "implement", undefined],
-        ["report", "implement", ["review"]],
-        ["handed", "review", undefined],
-        ["report", "review", ["implement"]],
+        ["edit", "implement#1", undefined],
+        ["handed", "implement#1", undefined],
+        ["report", "implement#1", ["review"]],
+        ["handed", "review#1", undefined],
+        ["report", "review#1", ["implement"]],
         ["edit", null, undefined],
         ["handed", "implement#2", undefined],
         ["report", "implement#2", ["end"]],
-        ["report", "design", ["end"]],
+        ["report", "design#1", ["end"]],
       ]);
       const ops = lines(INCIDENT).flatMap((l) =>
         l.kind === "edit" ? [l.op] : [],
@@ -492,20 +502,24 @@ test("workflows.tasks step이 옛 run을 task로 옮기고 실제로 일한 agen
         "set_participant",
       ]);
       assert.deepStrictEqual(tagged(RUNNING), [
-        ["handed", "split", undefined],
-        ["report", "split", ["a", "b", "c", "d"]],
-        ["handed", "a", undefined],
-        ["handed", "b", undefined],
-        ["handed", "c", undefined],
-        ["handed", "d", undefined],
-        ["report", "a", ["x"]],
-        ["step_stalled", "d", undefined],
+        ["handed", "split#1", undefined],
+        ["report", "split#1", ["a", "b", "c", "d"]],
+        ["handed", "a#1", undefined],
+        ["handed", "b#1", undefined],
+        ["handed", "c#1", undefined],
+        ["handed", "d#1", undefined],
+        ["report", "a#1", ["x"]],
+        ["step_stalled", "d#1", undefined],
       ]);
       assert.deepStrictEqual(
         lines(FLOW).flatMap((l) => (l.kind === "handed" ? [l.task] : [])),
         ["build/agent#1"],
       );
-      assert.ok(lines(OLD).length > 0);
+      // 옛 edit end(run을 끝냈다)는 task 없는 cancel_task로 읽힌다.
+      assert.deepStrictEqual(
+        lines(OLD).flatMap((l) => (l.kind === "edit" ? [[l.op, l.task]] : [])),
+        [["cancel_task", null]],
+      );
 
       for (const row of db.prepare("select * from workflow_instances").all()) {
         assert.ok(instanceFromRow(row).ok, JSON.stringify(row));

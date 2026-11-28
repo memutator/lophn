@@ -277,7 +277,7 @@ function workflowRun(n: number, input: string, step: string, human: boolean, min
     by: { kind: "agent", session: SESSION_MAIN },
     kind: "report",
     step: name,
-    task: name,
+    task: `${name}#1`,
     text,
     next: [STEPS.find((one) => one.name === name)!.next[0]!],
     session: "new",
@@ -289,7 +289,7 @@ function workflowRun(n: number, input: string, step: string, human: boolean, min
     by: { kind: "lophn" },
     kind: "handed",
     step: name,
-    task: name,
+    task: `${name}#1`,
     participant,
     receiver: SESSION_MAIN,
     human_turn: humanTurn,
@@ -306,7 +306,7 @@ function workflowRun(n: number, input: string, step: string, human: boolean, min
     summary?: string,
   ): WorkflowTask => ({
     instance: id,
-    key: name,
+    key: `${name}#1`,
     seq: after.length + 1,
     kind: human ? "human" : "agent",
     step: name,
@@ -314,6 +314,7 @@ function workflowRun(n: number, input: string, step: string, human: boolean, min
       role,
       participant: PARTICIPANTS[role as keyof typeof PARTICIPANTS] as { agent: string },
       human,
+      override: false,
     },
     after,
     wait: "all",
@@ -356,8 +357,8 @@ function workflowRun(n: number, input: string, step: string, human: boolean, min
       n === 1
         ? [
             task("plan", "lophn", [], 0, "completed", false, planText),
-            task("execute", "analyst", ["plan"], 6, "completed", false, executeText),
-            task("review", "lophn", ["execute"], 41, "started", true),
+            task("execute", "analyst", ["plan#1"], 6, "completed", false, executeText),
+            task("review", "lophn", ["execute#1"], 41, "started", true),
           ]
         : [task(step, role.with ?? role.by, [], 0, "started", human)],
   };

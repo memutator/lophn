@@ -22,9 +22,11 @@ are unchanged and old runs were moved over.
 - **No hidden waits.** A task waits only for its `after` or a declared
   `needs`. Reports and adds say, for every task, whether it started or what it
   waits for. A run ends by itself when no task is waiting, running or blocked.
-- **Who.** Without `--by`, a task goes to whoever filled the same participant
-  role earlier in that branch, else the declared participant.
-  `edit --op set_participant` changes only that default.
+- **Who.** An agent picked with `--by` stays with its branch (send-backs and
+  later tasks of the same role). Otherwise a task goes to the step's
+  participant at the time, so `edit --op set_participant` applies from the
+  next task on. Task keys are `<step>#<n>` from `#1`; `--after`, `cancel` and
+  `retry` take keys.
 - **Instance artifacts (`artifacts/instance/index.html`).** `data/_instance.json`
   no longer has `instance.current` or `checkpoints`. It has `tasks`: every task
   in the order added, `{ key, step, assignee: { role, participant: { agent },

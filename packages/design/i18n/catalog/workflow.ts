@@ -145,6 +145,7 @@ export const workflow = {
   "workflow.label.line-code-updated": "Updated flow code",
   "workflow.label.line-edit-add-task": "Added {task}",
   "workflow.label.line-edit-cancel-task": "Cancelled {task}",
+  "workflow.label.line-edit-ended-run": "Ended the run",
   "workflow.label.line-edit-remove-participant": "Removed participant",
   "workflow.label.line-edit-remove-step": "Removed step {step}",
   "workflow.label.line-edit-set-participant": "Updated participant",

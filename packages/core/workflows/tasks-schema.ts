@@ -1,9 +1,11 @@
 import type { SchemaStep } from "../../protocol/server/mod.ts";
 
 // workflow run을 task(일 한 번) 목록으로 바꾼다. workflow_checkpoints를 workflow_tasks로 다시 짜고, 옛 YAML instance는
-// handed 줄 하나가 task 하나다. key는 옛 YAML checkpoint와 같은 규칙(step, step#2, ...)이라 그 행의 상태·결과를 그대로 잇는다.
+// handed 줄 하나가 task 하나다. key는 `<step>#<n>`(n은 1부터)이라 step 이름과 겹치지 않는다. 옛 YAML checkpoint의 key
+// (step, step#2, ...)를 old_key로 두고 그 행의 상태·결과를 그대로 잇는다.
 // - 맡은 쪽(assignee)은 넘긴 때의 참가자다: 그 전 마지막 set_participant, 바꾼 적이 없으면 지금 참가자. 처음 바꾸기 전의 참가자는
 //   남아 있지 않아 그 session의 agent(id)로 적는다. set_participant로 바꾼 뒤의 일도 실제로 한 agent로 남는다.
+//   옛 task는 override가 아니다(by로 고른 일이 없었다). 그래서 새 task가 옛 task의 agent를 이어받지 않는다.
 // - after는 그 task를 넘긴 report가 끝낸 task다(cause report). 시작·hand_now·retry로 넘긴 task는 비어 있다.
 // - 다시 넘기지 못한 not_handed는 failed task다(뒤에 같은 step이 넘겨졌으면 그 task의 줄이다).
 // - 끝난(ended·stopped) instance의 열린 task는 cancelled, 도는 instance의 step_stalled 뒤 이어지지 않은 task는 interrupted다.
@@ -40,12 +42,13 @@ export const WORKFLOW_TASKS_SCHEMA_STEP: SchemaStep = {
       seq INTEGER NOT NULL,
       step TEXT NOT NULL,
       key TEXT NOT NULL,
+      old_key TEXT NOT NULL,
       handed INTEGER NOT NULL,
       PRIMARY KEY (instance, seq)
     ) STRICT;
 
-    INSERT INTO workflow_task_moves (instance, seq, step, key, handed)
-    SELECT instance, seq, step, CASE WHEN n = 1 THEN step ELSE step || '#' || n END, 1
+    INSERT INTO workflow_task_moves (instance, seq, step, key, old_key, handed)
+    SELECT instance, seq, step, step || '#' || n, CASE WHEN n = 1 THEN step ELSE step || '#' || n END, 1
     FROM (
       SELECT l.instance, l.seq, l.step,
         ROW_NUMBER() OVER (PARTITION BY l.instance, l.step ORDER BY l.seq) AS n
@@ -55,8 +58,8 @@ export const WORKFLOW_TASKS_SCHEMA_STEP: SchemaStep = {
                     WHERE s.instance = l.instance AND s.kind = 'started' AND s.step IS NOT NULL)
     );
 
-    INSERT INTO workflow_task_moves (instance, seq, step, key, handed)
-    SELECT instance, seq, step, CASE WHEN base + n = 1 THEN step ELSE step || '#' || (base + n) END, 0
+    INSERT INTO workflow_task_moves (instance, seq, step, key, old_key, handed)
+    SELECT instance, seq, step, step || '#' || (base + n), step || '#' || (base + n), 0
     FROM (
       SELECT l.instance, l.seq, l.step,
         (SELECT count(*) FROM workflow_task_moves m WHERE m.instance = l.instance AND m.step = l.step) AS base,
@@ -86,7 +89,8 @@ export const WORKFLOW_TASKS_SCHEMA_STEP: SchemaStep = {
             THEN json_extract(i.participants, '$."' || (h.data ->> '$.participant') || '"')
           WHEN s.agent IS NOT NULL THEN json_object('agent', s.agent)
           ELSE json_object('agent', h.data ->> '$.participant') END),
-        'human', json(CASE WHEN (h.data ->> '$.human_turn') THEN 'true' ELSE 'false' END)) END,
+        'human', json(CASE WHEN (h.data ->> '$.human_turn') THEN 'true' ELSE 'false' END),
+        'override', json('false')) END,
       CASE WHEN m.handed = 1 AND (h.data ->> '$.cause') = 'report' THEN coalesce((
         SELECT json_array(p.key) FROM workflow_task_moves p
         WHERE p.instance = m.instance AND p.handed = 1 AND p.seq < m.seq
@@ -121,7 +125,7 @@ export const WORKFLOW_TASKS_SCHEMA_STEP: SchemaStep = {
     FROM workflow_task_moves m
     JOIN workflow_lines h ON h.instance = m.instance AND h.seq = m.seq
     JOIN workflow_instances i ON i.id = m.instance
-    LEFT JOIN workflow_checkpoints c ON c.instance = m.instance AND c.key = m.key AND m.handed = 1
+    LEFT JOIN workflow_checkpoints c ON c.instance = m.instance AND c.key = m.old_key AND m.handed = 1
     LEFT JOIN sessions s ON s.id = (h.data ->> '$.receiver')
     LEFT JOIN workflow_lines sw ON sw.instance = m.instance AND sw.seq = (
       SELECT e.seq FROM workflow_lines e
@@ -144,7 +148,8 @@ export const WORKFLOW_TASKS_SCHEMA_STEP: SchemaStep = {
       CASE WHEN s.agent IS NULL THEN NULL ELSE json_object(
         'role', s.agent,
         'participant', json_object('agent', s.agent),
-        'human', json(CASE WHEN c.kind = 'human' THEN 'true' ELSE 'false' END)) END,
+        'human', json(CASE WHEN c.kind = 'human' THEN 'true' ELSE 'false' END),
+        'override', json('false')) END,
       '[]', 'all',
       CASE WHEN c.state = 'interrupted' AND (c.error_json ->> '$.reason') = 'cancelled' THEN 'cancelled' ELSE c.state END,
       c.handle_ref, NULL, c.output_json, c.error_json, c.started_at, c.started_at, c.finished_at

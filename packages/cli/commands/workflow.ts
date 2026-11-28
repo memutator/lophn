@@ -244,7 +244,7 @@ const report = defineCommand({
 const add = defineCommand({
   name: "workflow.add",
   summary: "Add a task to a workflow run",
-  description: `Add one task: run <step> again or for the first time. --by names who does it: a participant key or an agent name (default: whoever filled that role earlier in this branch, else the step's participant). --after lists task keys it waits for (comma-separated; empty means start now), --wait any starts on the first that completes and cancels the rest. --text is what it receives, before the results of --after. The step's saved prompt is reused. For a step that does not exist yet, give --prompt and a participant key in --by (and --with for a step done by a person) to define it. Add several tasks and then one --after all of them to join them. --session same reuses the session of the same agent in this branch. Helper sub-agents inside your own task stay lophn team spawn. ${TEXT_NOTE} ${STATE_NOTE}`,
+  description: `Add one task: run <step> again or for the first time. --by names who does it: a participant key or an agent name, and it stays with that branch (send-backs and later tasks of the same role in it go to that agent). Without --by the task goes to the agent picked with --by earlier in its branch for that role, else to the step's participant at that time. --after lists task keys it waits for (like review#2, comma-separated; empty means start now), --wait any starts on the first that completes and cancels the rest. --text is what it receives, before the results of --after. The step's saved prompt is reused. For a step that does not exist yet, give --prompt and a participant key in --by (and --with for a step done by a person) to define it. Add several tasks and then one --after all of them to join them. --session same reuses the session of the same agent in this branch. Helper sub-agents inside your own task stay lophn team spawn. ${TEXT_NOTE} ${STATE_NOTE}`,
   input: z.strictObject({
     instance,
     step: stepNameSchema,
@@ -307,7 +307,7 @@ const add = defineCommand({
 const cancel = defineCommand({
   name: "workflow.cancel",
   summary: "Cancel an open task of a workflow run",
-  description: `Cancel one waiting, running or blocked task: its turn stops and tasks that waited only for it start. Cancelling the last open task ends the run. ${STATE_NOTE}`,
+  description: `Cancel one waiting, running or blocked task by its key (like implement#2): its turn stops and tasks that waited only for it start. Cancelling the last open task ends the run. ${STATE_NOTE}`,
   input: z.strictObject({ instance, task: taskKeySchema }),
   positional: ["instance", "task"],
   effect: "write",
@@ -331,7 +331,7 @@ const updateStep = workflowEditInputSchema.options[2];
 const edit = defineCommand({
   name: "workflow.edit",
   summary: "Change a run's step definitions or participants",
-  description: `Change what future tasks use; tasks that already ran keep who did them. update_step: --name and --patch. remove_step: --name (not while it has open tasks). set_participant: --key and --participant (the default for new tasks of that role; a branch that already has an agent in that role keeps it). remove_participant: --key. To run work use lophn workflow add, to stop a task lophn workflow cancel. ${STATE_NOTE}`,
+  description: `Change what future tasks use; tasks that already ran keep who did them. update_step: --name and --patch. remove_step: --name (not while it has open tasks). set_participant: --key and --participant (new tasks of that role use it from the next one on, except in branches where an agent was picked with workflow add --by). remove_participant: --key. To run work use lophn workflow add, to stop a task lophn workflow cancel. ${STATE_NOTE}`,
   input: z.strictObject({
     instance,
     op: z.enum([
@@ -431,14 +431,14 @@ const retry = defineCommand({
   name: "workflow.retry",
   summary: "Retry a blocked workflow task",
   description:
-    "Retries a blocked task of a running workflow instance. Continues in the recorded session when one exists, or re-attempts handing off when the task was not handed. Give a task key or step name; omit it to retry the latest blocked task.",
+    "Retries a blocked task of a running workflow instance. Continues in the recorded session when one exists, or re-attempts handing off when the task was not handed. Give a task key (like implement#2); omit it to retry the latest blocked task.",
   input: z.strictObject({
     instance,
     task: z
       .string()
       .min(1)
       .optional()
-      .describe("task key or step to retry (default: the latest blocked task)"),
+      .describe("task key to retry (default: the latest blocked task)"),
   }),
   positional: ["instance", "task"],
   effect: "write",

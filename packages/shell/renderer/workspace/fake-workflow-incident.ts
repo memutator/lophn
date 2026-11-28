@@ -80,13 +80,15 @@ type Spec = {
   readonly session: number | null;
   readonly result?: string;
   readonly next?: readonly string[];
+  /** `--by`로 고른 agent이거나 그 갈래에서 이어받았다. */
+  readonly override?: boolean;
   /** planner가 run 중에 `lophn workflow add`로 더했다. */
   readonly added?: { readonly at: number; readonly text?: string };
 };
 
 const SPECS: readonly Spec[] = [
   {
-    key: "research",
+    key: "research#1",
     step: "research",
     role: "researcher",
     agent: "antigravity",
@@ -99,12 +101,12 @@ const SPECS: readonly Spec[] = [
     next: ["design"],
   },
   {
-    key: "design",
+    key: "design#1",
     step: "design",
     role: "planner",
     agent: "lophn",
     human: true,
-    after: ["research"],
+    after: ["research#1"],
     state: "started",
     start: 279,
     session: 2,
@@ -123,7 +125,7 @@ const SPECS: readonly Spec[] = [
     next: ["design"],
   },
   {
-    key: "implement",
+    key: "implement#1",
     step: "implement",
     role: "builder",
     agent: "builder-neon",
@@ -137,6 +139,7 @@ const SPECS: readonly Spec[] = [
   },
   {
     key: "implement#2",
+    override: true,
     step: "implement",
     role: "builder",
     agent: "claude-opus",
@@ -174,11 +177,11 @@ const SPECS: readonly Spec[] = [
     added: { at: 228, text: "Licensing of the bundled git." },
   },
   {
-    key: "review",
+    key: "review#1",
     step: "review",
     role: "reviewer",
     agent: "reviewer",
-    after: ["implement"],
+    after: ["implement#1"],
     state: "completed",
     start: 200,
     end: 186,
@@ -205,7 +208,7 @@ const SPECS: readonly Spec[] = [
     step: "implement",
     role: "builder",
     agent: "builder-neon",
-    after: ["review"],
+    after: ["review#1"],
     state: "completed",
     start: 186,
     end: 170,
@@ -215,6 +218,7 @@ const SPECS: readonly Spec[] = [
   },
   {
     key: "implement#4",
+    override: true,
     step: "implement",
     role: "builder",
     agent: "claude-opus",
@@ -253,7 +257,7 @@ const SPECS: readonly Spec[] = [
     next: ["land", "docs"],
   },
   {
-    key: "land",
+    key: "land#1",
     step: "land",
     role: "builder",
     agent: "builder-neon",
@@ -267,6 +271,7 @@ const SPECS: readonly Spec[] = [
   },
   {
     key: "land#2",
+    override: true,
     step: "land",
     role: "builder",
     agent: "claude-opus",
@@ -276,7 +281,7 @@ const SPECS: readonly Spec[] = [
     session: 14,
   },
   {
-    key: "docs",
+    key: "docs#1",
     step: "docs",
     role: "planner",
     agent: "lophn",
@@ -289,11 +294,11 @@ const SPECS: readonly Spec[] = [
     next: ["end"],
   },
   {
-    key: "release",
+    key: "release#1",
     step: "release",
     role: "planner",
     agent: "lophn",
-    after: ["land", "land#2", "docs"],
+    after: ["land#1", "land#2", "docs#1"],
     state: "pending",
     start: null,
     session: null,
@@ -311,6 +316,7 @@ const tasks: WorkflowTaskView[] = SPECS.map((spec, index) => ({
     role: spec.role,
     participant: { agent: spec.agent },
     human: spec.human === true,
+    override: spec.override === true,
   },
   after: spec.after ?? [],
   wait: "all",

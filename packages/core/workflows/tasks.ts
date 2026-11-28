@@ -17,7 +17,9 @@ import type {
 // YAML run의 task 규칙(순수 함수). 상태를 읽은 값으로 끝낼 task, 새 task, 취소할 task, 지금 시작할 task를 정한다.
 // - task는 after의 task가 모두 끝나면(completed·cancelled) 시작한다. wait: any면 첫 완료로 시작하고 남은 열린 after를 취소한다.
 // - 합류는 선언(step의 needs)이나 명시한 after로만 생긴다. 다른 task의 next를 보고 추론하지 않는다.
-// - 맡은 쪽: 명시한 by > after를 거슬러 같은 자리(role)를 채운 가장 가까운 task의 agent > 지금 참가자.
+// - 맡은 쪽: 명시한 by(override) > after를 거슬러 같은 자리(role)의 가장 가까운 override task의 agent(이것도 override) >
+//   만드는 때의 참가자. 그래서 by로 고른 agent는 그 갈래를 따라가고, 그 밖의 task는 set_participant를 곧바로 따른다.
+// - YAML task key는 늘 `<step>#<n>`(n은 1부터)이라 step 이름과 겹치지 않는다.
 
 // flow code로 도는 instance. 시작 줄의 step이 null이다(YAML 축약형은 시작 step이 있다).
 export function isFlowInstance(
@@ -44,20 +46,35 @@ export const isOpenTask = (task: Pick<WorkflowTask, "state">): boolean =>
 const isFinished = (state: WorkflowTaskState): boolean =>
   state === "completed" || state === "cancelled";
 
-// 그 step의 다음 key: 처음이면 step, 그다음 `<step>#<n>`.
+// 그 step의 다음 key `<step>#<n>`. 첫째가 `#1`이라 key가 step 이름과 같은 일이 없다.
 export function nextTaskKey(
   tasks: readonly Pick<WorkflowTask, "key">[],
   step: string,
 ): string {
   let max = 0;
   for (const { key } of tasks) {
-    if (key === step) max = Math.max(max, 1);
-    else if (key.startsWith(`${step}#`)) {
-      const n = Number(key.slice(step.length + 1));
-      if (Number.isInteger(n)) max = Math.max(max, n);
-    }
+    if (!key.startsWith(`${step}#`)) continue;
+    const n = Number(key.slice(step.length + 1));
+    if (Number.isInteger(n)) max = Math.max(max, n);
   }
-  return max === 0 ? step : `${step}#${max + 1}`;
+  return `${step}#${max + 1}`;
+}
+
+// key로만 task를 찾는다. 못 찾으면 not_found이고, 그 글이 step 이름이면 그 step의 열린 task key를 알려 준다.
+export function taskByKey(
+  tasks: readonly WorkflowTask[],
+  key: string,
+): Result<WorkflowTask> {
+  const found = tasks.find((t) => t.key === key);
+  if (found !== undefined) return ok(found);
+  const open = tasks.filter((t) => t.step === key && isOpenTask(t));
+  return err({
+    code: "not_found",
+    message:
+      open.length > 0
+        ? `no task '${key}'; give a task key, open '${key}' tasks: ${open.map((t) => t.key).join(", ")}`
+        : `no task '${key}'`,
+  });
 }
 
 // after를 거슬러 가까운 것부터(넓이 우선) 조상 task.
@@ -133,11 +150,12 @@ export function chooseAssignee(input: {
         role: role.role,
         participant: named ?? { agent: input.by },
         human: role.human,
+        override: true,
       },
     });
   }
   const inherited = ancestorsOf(input.tasks, input.after).find(
-    (t) => t.assignee !== null && t.assignee.role === role.role,
+    (t) => t.assignee?.override === true && t.assignee.role === role.role,
   );
   if (inherited?.assignee != null) {
     return ok({
@@ -145,6 +163,7 @@ export function chooseAssignee(input: {
         role: role.role,
         participant: inherited.assignee.participant,
         human: role.human,
+        override: true,
       },
     });
   }
@@ -167,7 +186,12 @@ export function chooseAssignee(input: {
     });
   }
   return ok({
-    assignee: { role: role.role, participant: current, human: role.human },
+    assignee: {
+      role: role.role,
+      participant: current,
+      human: role.human,
+      override: false,
+    },
   });
 }
 
@@ -456,9 +480,8 @@ export function planAdd(input: {
   const sim = simOf(input.instance, input.tasks);
   const after = [...new Set(input.add.after ?? [])];
   for (const key of after) {
-    if (!sim.tasks.some((t) => t.key === key)) {
-      return err({ code: "not_found", message: `no task '${key}'` });
-    }
+    const found = taskByKey(sim.tasks, key);
+    if (!found.ok) return found;
   }
   const row = newRow(sim, input.def, {
     ...(input.add.by !== undefined ? { by: input.add.by } : {}),
@@ -483,10 +506,9 @@ export function planCancel(input: {
   task: string;
 }): Result<TaskPlan> {
   const sim = simOf(input.instance, input.tasks);
-  const task = sim.tasks.find((t) => t.key === input.task);
-  if (task === undefined) {
-    return err({ code: "not_found", message: `no task '${input.task}'` });
-  }
+  const found = taskByKey(sim.tasks, input.task);
+  if (!found.ok) return found;
+  const task = found.value;
   if (!isOpenTask(task)) {
     return err({
       code: "conflict",
@@ -498,7 +520,7 @@ export function planCancel(input: {
   return ok(planOf(sim, []));
 }
 
-// report의 task 글: task key, 또는 그 step의 열린 task가 하나뿐일 때 step 이름(부른 session이 맡은 것을 먼저 본다).
+// report의 task 글: task key가 먼저다. 아니면 step 이름으로 보고 그 step의 열린 task 가운데 고른다(부른 session이 맡은 것을 먼저 본다).
 export function reporterOf(
   tasks: readonly WorkflowTask[],
   ref: string,

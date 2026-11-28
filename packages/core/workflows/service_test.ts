@@ -2318,13 +2318,14 @@ test("worktree inherit blocks next step with worktree_failed without failing pre
         ],
         started_by: { kind: "user" },
         handoff: {
-          task: "build",
+          task: "build#1",
           step: "build",
           participant: "builder",
           assignee: {
             role: "builder",
             participant: { agent: "lophn" },
             human: false,
+            override: false,
           },
           human_turn: false,
           cause: "start",

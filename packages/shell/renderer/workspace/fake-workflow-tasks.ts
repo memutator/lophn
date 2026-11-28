@@ -1,5 +1,5 @@
 // fake workflow run을 task 모양으로 만든다. fixture는 옛 줄 모양(next 하나, task 없음)으로 적고 여기서 core의 task
-// migration과 같은 규칙으로 옮긴다: handed 줄 하나가 task 하나, report가 그 step의 가장 나중 task를 끝내고 다음 task의
+// migration과 같은 규칙으로 옮긴다: handed 줄 하나가 task 하나(key는 `<step>#<n>`), report가 그 step의 가장 나중 task를 끝내고 다음 task의
 // after가 된다. 그래서 fixture가 옛 run이 새 Run 화면에서 어떻게 보이는지도 그대로 보인다.
 import type {
   WorkflowInstanceDetailView,
@@ -79,7 +79,7 @@ export function fakeRun(run: FakeRun): WorkflowInstanceDetailView {
   const keyFor = (step: string) => {
     const n = (counts.get(step) ?? 0) + 1;
     counts.set(step, n);
-    return n === 1 ? step : `${step}#${n}`;
+    return `${step}#${n}`;
   };
   const set = (
     task: Mutable | undefined,
@@ -113,6 +113,7 @@ export function fakeRun(run: FakeRun): WorkflowInstanceDetailView {
                 ? participant
                 : { agent: line.participant },
             human: line.human_turn,
+            override: false,
           },
           after: line.cause === "report" && reporter !== null ? [reporter] : [],
           wait: "all",

@@ -1081,11 +1081,11 @@ files:
       - workflow-edit:edited
       - workflow-edit:cancelled
       - workflow-edit:ended
-    note: "합류를 추론하지 않아 다른 갈래가 열려 있어도 report의 다음 task가 바로 시작하고, 열린 task가 남는 동안 run이 끝나지 않으며, 선언한 needs는 기다리는 task 하나에 붙고 다른 곳을 가리킨 선행 task도 끝나면 풀어 주며, any는 남은 갈래를 취소하고, 되돌린 task와 같은 자리의 다음 task는 그 갈래의 agent에게 가며 set_participant는 지난 기록을 바꾸지 않는다"
+    note: "합류를 추론하지 않아 다른 갈래가 열려 있어도 report의 다음 task가 바로 시작하고, 열린 task가 남는 동안 run이 끝나지 않으며, 선언한 needs는 기다리는 task 하나에 붙고 다른 곳을 가리킨 선행 task도 끝나면 풀어 주며, any는 남은 갈래를 취소하고, by로 고른 agent는 그 갈래의 되돌린 task와 같은 자리 task로 이어지고 고르지 않은 자리는 set_participant를 바로 따르며 지난 기록은 그대로이고, 둘째 round의 agent가 step 이름으로 report하면 열린 task를 끝내며, after의 step 이름은 열린 key를 알리는 not_found다"
 
   - path: packages/core/workflows/tasks-schema_test.ts
     covers: [ledger-migrate:applied]
-    note: "workflows.tasks step이 옛 checkpoint·handed 줄을 task로 옮긴다: 실제로 일한 agent(set_participant 뒤 포함), after, 줄의 task key, report next 배열, hand_now edit의 add_task, 취소·stall·끝난 run의 상태, 버려진 report 대상에 task를 만들지 않음, 지운 열과 표"
+    note: "workflows.tasks step이 옛 checkpoint·handed 줄을 task로 옮긴다: `<step>#1`부터의 key와 옛 checkpoint 결과, 실제로 일한 agent(set_participant 뒤 포함, override 아님), after, 줄의 task key, 옛 edit end의 task 없는 cancel_task, report next 배열, hand_now edit의 add_task, 취소·stall·끝난 run의 상태, 버려진 report 대상에 task를 만들지 않음, 지운 열과 표"
 
   - path: packages/core/workflows/schema_test.ts
     covers: [ledger-migrate:applied]

@@ -415,12 +415,13 @@ async function machine(self: string, policy: CallPolicy = DEFAULT_CALL_POLICY) {
         started_by: { kind: "user" },
         handoff: planHandoff({
           instance: { id, project: PROJECT, steps },
-          task: "build",
+          task: "build#1",
           step: "build",
           assignee: {
             role: "builder",
             participant: participants["builder"] as { agent: string },
             human: false,
+            override: false,
           },
           cause: "start",
           session: null,

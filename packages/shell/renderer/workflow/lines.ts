@@ -77,8 +77,11 @@ function editText(line: Extract<WorkflowLineView, { kind: "edit" }>): string {
   if (line.op === "add_task" && line.task !== null) {
     return t("workflow.label.line-edit-add-task", { task: line.task });
   }
-  if (line.op === "cancel_task" && line.task !== null) {
-    return t("workflow.label.line-edit-cancel-task", { task: line.task });
+  if (line.op === "cancel_task") {
+    // task 없는 cancel_task는 옛 edit end가 옮겨진 줄이다(그때 run을 끝냈다).
+    return line.task === null
+      ? t("workflow.label.line-edit-ended-run")
+      : t("workflow.label.line-edit-cancel-task", { task: line.task });
   }
   const step = line.step;
   if (step === null) return t("workflow.label.line-edited");

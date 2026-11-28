@@ -128,9 +128,9 @@ function harness() {
         started_by: { kind: "user" },
         handoff: planHandoff({
           instance: { id: instance, project: PRJ, steps },
-          task: first,
+          task: `${first}#1`,
           step: first,
-          assignee: { role, participant: by, human },
+          assignee: { role, participant: by, human, override: false },
           cause: "start",
           session: null,
           received: "build the feature",
@@ -193,7 +193,10 @@ test("선언하지 않은 합류를 추론하지 않아 report의 다음 task는
     const id = h.start(PEOPLE, FEATURE, "design");
     await h.service.edit(
       { instance: id, op: "add_task", step: "implement" },
-      { kind: "agent", session: h.task(id, "design").handle_ref as Id<"ses"> },
+      {
+        kind: "agent",
+        session: h.task(id, "design#1").handle_ref as Id<"ses">,
+      },
     );
     const research = await h.service.edit(
       { instance: id, op: "add_task", step: "research", text: "screens again" },
@@ -202,18 +205,18 @@ test("선언하지 않은 합류를 추론하지 않아 report의 다음 task는
     assert.ok(research.ok);
     assert.equal(research.value.tasks[0]?.outcome, "handed");
 
-    const out = await h.finish(id, "research", ["design"]);
+    const out = await h.finish(id, "research#1", ["design"]);
     assert.deepStrictEqual(
       out.tasks.map((t) => [t.task, t.outcome]),
       [["design#2", "handed"]],
     );
-    assert.deepStrictEqual(h.task(id, "design#2").after, ["research"]);
+    assert.deepStrictEqual(h.task(id, "design#2").after, ["research#1"]);
     assert.equal(h.task(id, "design#2").state, "started");
 
     // 다른 갈래가 end로 끝나도 열린 task(design, design#2)가 있으면 run은 돈다.
-    await h.finish(id, "implement", ["review"]);
-    await h.finish(id, "review", ["land"]);
-    const landed = await h.finish(id, "land", ["end"]);
+    await h.finish(id, "implement#1", ["review"]);
+    await h.finish(id, "review#1", ["land"]);
+    const landed = await h.finish(id, "land#1", ["end"]);
     assert.equal(landed.instance_state, "running");
     assert.equal(h.state(id), "running");
 
@@ -221,7 +224,7 @@ test("선언하지 않은 합류를 추론하지 않아 report의 다음 task는
     assert.equal(h.state(id), "running");
     // 마지막 열린 task를 취소하면 끝난다.
     const cancelled = await h.service.edit(
-      { instance: id, op: "cancel_task", task: "design" },
+      { instance: id, op: "cancel_task", task: "design#1" },
       { kind: "user" },
     );
     assert.ok(cancelled.ok);
@@ -247,30 +250,33 @@ test("선언한 needs 합류는 task 하나를 만들고 다음 report는 거기
   const h = harness();
   try {
     const id = h.start(PEOPLE, JOIN, "split");
-    await h.finish(id, "split", ["review", "review-ui"]);
+    await h.finish(id, "split#1", ["review", "review-ui"]);
 
-    const first = await h.finish(id, "review", ["land"]);
+    const first = await h.finish(id, "review#1", ["land"]);
     assert.deepStrictEqual(first.tasks, [
       {
-        task: "land",
+        task: "land#1",
         step: "land",
         outcome: "waiting",
-        waiting_for: [{ task: "review-ui", state: "started" }],
+        waiting_for: [{ task: "review-ui#1", state: "started" }],
       },
     ]);
-    assert.deepStrictEqual(h.task(id, "land").after, ["review", "review-ui"]);
-    assert.equal(h.task(id, "land").state, "pending");
+    assert.deepStrictEqual(h.task(id, "land#1").after, [
+      "review#1",
+      "review-ui#1",
+    ]);
+    assert.equal(h.task(id, "land#1").state, "pending");
 
     // review-ui가 land가 아닌 end로 끝나도 land는 기다린 task가 모두 끝나 시작한다. 두 번째 land는 없다.
-    const second = await h.finish(id, "review-ui", ["end"]);
+    const second = await h.finish(id, "review-ui#1", ["end"]);
     assert.deepStrictEqual(
       second.tasks.map((t) => [t.task, t.outcome]),
-      [["land", "handed"]],
+      [["land#1", "handed"]],
     );
-    assert.equal(h.task(id, "land").state, "started");
+    assert.equal(h.task(id, "land#1").state, "started");
     assert.equal(h.tasks(id).filter((t) => t.step === "land").length, 1);
     assert.equal(h.state(id), "running");
-    await h.finish(id, "land", ["end"]);
+    await h.finish(id, "land#1", ["end"]);
     assert.equal(h.state(id), "ended");
   } finally {
     h.db.close();
@@ -281,39 +287,40 @@ test("두 번째 needs report는 기다리는 task에 붙고 any 합류는 첫 �
   const h = harness();
   try {
     const all = h.start(PEOPLE, JOIN, "split");
-    await h.finish(all, "split", ["review", "review-ui"]);
-    await h.finish(all, "review", ["land"]);
-    const joined = await h.finish(all, "review-ui", ["land"]);
+    await h.finish(all, "split#1", ["review", "review-ui"]);
+    await h.finish(all, "review#1", ["land"]);
+    const joined = await h.finish(all, "review-ui#1", ["land"]);
     assert.deepStrictEqual(
       joined.tasks.map((t) => [t.task, t.outcome]),
-      [["land", "handed"]],
+      [["land#1", "handed"]],
     );
     assert.equal(h.tasks(all).filter((t) => t.step === "land").length, 1);
 
     const any = h.start(PEOPLE, JOIN, "split");
-    await h.finish(any, "split", ["review", "review-ui"]);
-    const uiSession = h.task(any, "review-ui").handle_ref;
-    const picked = await h.finish(any, "review", ["pick"]);
+    await h.finish(any, "split#1", ["review", "review-ui"]);
+    const uiSession = h.task(any, "review-ui#1").handle_ref;
+    const picked = await h.finish(any, "review#1", ["pick"]);
     assert.deepStrictEqual(
       picked.tasks.map((t) => [t.task, t.outcome]),
       [
-        ["pick", "handed"],
-        ["review-ui", "cancelled"],
+        ["pick#1", "handed"],
+        ["review-ui#1", "cancelled"],
       ],
     );
-    assert.equal(h.task(any, "review-ui").state, "cancelled");
+    assert.equal(h.task(any, "review-ui#1").state, "cancelled");
     assert.ok(h.stopped.includes(uiSession!));
   } finally {
     h.db.close();
   }
 });
 
-// 그 갈래에서 실제로 일한 agent에게 되돌아간다. set_participant는 앞으로의 기본값만 바꾸고 지난 task의 기록을 바꾸지 않는다.
-test("되돌려 보낸 task와 같은 자리의 다음 task는 그 갈래에서 그 자리를 맡은 agent에게 가고 set_participant는 지난 기록을 바꾸지 않는다", async () => {
+// by로 고른 agent는 그 갈래를 따라간다(되돌린 task, 같은 자리의 land). 고르지 않은 자리는 set_participant를 곧바로 따른다.
+// 어느 쪽이든 지난 task의 기록은 바뀌지 않는다.
+test("by로 고른 agent는 그 갈래의 되돌린 task와 같은 자리 task로 이어지고 고르지 않은 자리는 set_participant를 바로 따르며 지난 기록은 그대로다", async () => {
   const h = harness();
   try {
     const id = h.start(PEOPLE, FEATURE, "design");
-    const designer = h.task(id, "design").handle_ref as Id<"ses">;
+    const designer = h.task(id, "design#1").handle_ref as Id<"ses">;
     const ui = await h.service.edit(
       {
         instance: id,
@@ -327,19 +334,34 @@ test("되돌려 보낸 task와 같은 자리의 다음 task는 그 갈래에서 
     assert.ok(ui.ok);
     const agentOf = (key: string) =>
       h.task(id, key).assignee?.participant.agent;
-    assert.equal(agentOf("implement"), "claude-opus");
+    assert.equal(agentOf("implement#1"), "claude-opus");
+    assert.equal(h.task(id, "implement#1").assignee?.override, true);
 
-    await h.finish(id, "implement", ["review"]);
-    assert.equal(agentOf("review"), "reviewer");
-    await h.finish(id, "review", ["implement"]);
+    await h.finish(id, "implement#1", ["review"]);
+    assert.equal(agentOf("review#1"), "reviewer");
+    await h.finish(id, "review#1", ["implement"]);
     assert.equal(agentOf("implement#2"), "claude-opus");
-    await h.finish(id, "implement#2", ["review"]);
+    // 둘째 round의 agent가 step 이름으로 report해도 끝난 첫 task가 아니라 열린 task를 끝낸다.
+    const second = await h.service.report(
+      { instance: id, task: "implement", text: "fixed", next: ["review"] },
+      {
+        kind: "agent",
+        session: h.task(id, "implement#2").handle_ref as Id<"ses">,
+      },
+    );
+    assert.ok(second.ok, JSON.stringify(second));
+    assert.equal(second.value.task, "implement#2");
     await h.finish(id, "review#2", ["land"]);
-    assert.equal(agentOf("land"), "claude-opus");
+    assert.equal(agentOf("land#1"), "claude-opus");
 
+    // 고르지 않은 갈래: builder를 바꾸면 다음 되돌림부터 새 참가자다.
+    const plain = h.start(PEOPLE, FEATURE, "implement");
+    const plainAgent = (key: string) =>
+      h.task(plain, key).assignee?.participant.agent;
+    await h.finish(plain, "implement#1", ["review"]);
     const swapped = await h.service.edit(
       {
-        instance: id,
+        instance: plain,
         op: "set_participant",
         key: "builder",
         participant: { agent: "builder-opus" },
@@ -347,18 +369,22 @@ test("되돌려 보낸 task와 같은 자리의 다음 task는 그 갈래에서 
       { kind: "user" },
     );
     assert.ok(swapped.ok);
-    assert.equal(agentOf("implement"), "claude-opus");
-    assert.equal(agentOf("land"), "claude-opus");
-    const fresh = await h.service.edit(
-      { instance: id, op: "add_task", step: "implement" },
+    await h.finish(plain, "review#1", ["implement"]);
+    assert.equal(plainAgent("implement#2"), "builder-opus");
+    assert.equal(h.task(plain, "implement#2").assignee?.override, false);
+
+    // 지난 task의 기록은 그대로다.
+    assert.equal(plainAgent("implement#1"), "builder-neon");
+    assert.equal(agentOf("implement#1"), "claude-opus");
+    assert.equal(agentOf("land#1"), "claude-opus");
+    // 기다릴 task는 key로만 고른다. step 이름은 열린 task를 알려 주는 not_found다.
+    const byName = await h.service.edit(
+      { instance: id, op: "add_task", step: "review", after: ["design"] },
       { kind: "user" },
     );
-    assert.ok(fresh.ok);
-    assert.equal(agentOf("implement#3"), "builder-opus");
-    assert.deepStrictEqual(
-      h.routed.filter((r) => r.step === "implement").map((r) => r.agent),
-      ["claude-opus", "claude-opus", "builder-opus"],
-    );
+    assert.ok(!byName.ok);
+    assert.equal(byName.error.code, "not_found");
+    assert.match(byName.error.message, /design#1/);
   } finally {
     h.db.close();
   }

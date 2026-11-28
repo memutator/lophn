@@ -294,8 +294,10 @@ interact with the session:
 A step in `workflow.yaml` is a kind of work. A **task** is one occurrence of
 it: what (the step), who (the agent, recorded when it starts), after (the tasks
 it waits for; empty means start now), plus its state, result and session.
-`implement` running three times is three tasks: `implement`, `implement#2`,
-`implement#3`. The task key is on the `Task:` line of the step message.
+`implement` running three times is three tasks: `implement#1`, `implement#2`,
+`implement#3`. The task key is on the `Task:` line of the step message;
+`--after`, `cancel` and `retry` take keys, and `report` also takes the step
+name when only one task of that step is open for you.
 
 There are two verbs while a run goes:
 
@@ -311,13 +313,13 @@ There are two verbs while a run goes:
   then add one more `--after` all of them. `lophn workflow cancel <instance> <task>`
   stops a task that is no longer needed.
 
-Who does a task: `--by` when given; else whoever filled the same participant
-role earlier in that branch (following `after` back), so a review that sends
-work back to `implement`, and a later `land` by the same participant, go to the
-agent that implemented in that branch; else the participant in the
-declaration. `lophn workflow edit --op set_participant` changes only that last
-default; tasks that already ran keep who did them. `--session same` reuses the
-session of the same agent in that branch.
+Who does a task: `--by` when given, and that choice stays with its branch: a
+review that sends work back to `implement`, and a later `land` by the same
+participant, go to the agent picked with `--by` in that branch. Without a `--by`
+in the branch, a task goes to the step's participant at the time it is added,
+so `lophn workflow edit --op set_participant` applies from the next task on.
+Tasks that already ran keep who did them. `--session same` reuses the session
+of the same agent in that branch.
 
 A run ends by itself when no task is waiting, running or blocked. Adding a task
 to an ended run runs it again.

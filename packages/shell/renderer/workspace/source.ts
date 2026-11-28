@@ -192,6 +192,8 @@ export interface WorkflowTaskView {
     readonly role: string;
     readonly participant: { readonly agent: string; readonly on?: string };
     readonly human: boolean;
+    /** task를 더할 때 고른 agent(또는 그 갈래에서 이어받은 것). */
+    readonly override: boolean;
   } | null;
   readonly after: readonly string[];
   readonly wait: "all" | "any";

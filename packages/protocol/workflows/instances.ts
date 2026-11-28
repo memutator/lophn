@@ -136,7 +136,8 @@ export const notHandedReasonSchema = z.enum(NOT_HANDED_REASONS);
 export type NotHandedReason = z.infer<typeof notHandedReasonSchema>;
 
 // task 하나를 맡은 쪽. role은 그 task가 채우는 참가자 자리(정의의 by, 사람 step이면 with)이고 participant는 그때 푼 agent다.
-// 사람 step(human)이면 사람이 participant의 session에서 그 agent와 일한다. 시작할 때 적고 고치지 않는다.
+// 사람 step(human)이면 사람이 participant의 session에서 그 agent와 일한다. 만들 때 적고 고치지 않는다.
+// override는 task를 더할 때 by로 고른 agent(또는 그런 조상에게서 이어받은 것)다. 그 갈래의 같은 자리 task가 이어받는다.
 export const taskAssigneeSchema = z.strictObject({
   role: participantKeySchema,
   participant: z.strictObject({
@@ -147,6 +148,7 @@ export const taskAssigneeSchema = z.strictObject({
     worktree: worktreePolicySchema.optional(),
   }),
   human: z.boolean(),
+  override: z.boolean(),
 });
 export type TaskAssignee = z.infer<typeof taskAssigneeSchema>;
 
@@ -216,7 +218,8 @@ export const taskOutcomeSchema = z.union([
 export type TaskOutcome = z.infer<typeof taskOutcomeSchema>;
 
 // task 하나 더하기. step이 아직 없는 이름이면 prompt를 주어 그 정의를 함께 만든다(by가 참가자 key여야 한다).
-// by는 참가자 key 또는 agent 이름이다. 없으면 after를 거슬러 같은 자리(role)를 채운 가장 가까운 task의 agent, 그것도 없으면 정의의 by다.
+// by는 참가자 key 또는 agent 이름이고 그 갈래에 붙는다(override). 없으면 after를 거슬러 같은 자리의 가장 가까운 override,
+// 그것도 없으면 그때의 참가자다.
 export const addTaskSchema = z.strictObject({
   op: z.literal("add_task"),
   step: stepNameSchema,

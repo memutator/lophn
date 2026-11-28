@@ -125,6 +125,7 @@ import {
   chooseAssignee,
   isFlowInstance,
   isOpenTask,
+  nextTaskKey,
   planAdd,
   planCancel,
   planReport,
@@ -132,6 +133,7 @@ import {
   reporterOf,
   sameSessionFor,
   type TaskPlan,
+  taskByKey,
 } from "./tasks.ts";
 
 type State = Output<typeof workflowInstanceRead>;
@@ -216,7 +218,7 @@ type RetryTarget =
   | { mode: "re_handoff"; task: WorkflowTask }
   | { mode: "same_session"; task: WorkflowTask; session: Id<"ses"> };
 
-// [Retry]의 대상: 막힌(failed·interrupted) task 하나. 이름을 주지 않으면 가장 나중에 막힌 task다.
+// [Retry]의 대상: 막힌(failed·interrupted) task 하나. task key로 고르고, 주지 않으면 가장 나중에 막힌 task다.
 function retryTargetOf(
   state: State,
   ref: string | undefined,
@@ -229,11 +231,9 @@ function retryTargetOf(
     t.state === "failed" || t.state === "interrupted";
   let task: WorkflowTask | undefined;
   if (ref !== undefined) {
-    task =
-      tasks.find((t) => t.key === ref) ??
-      tasks.findLast((t) => t.step === ref && blocked(t)) ??
-      tasks.findLast((t) => t.step === ref);
-    if (task === undefined) return fail("not_found", "task not found");
+    const found = taskByKey(tasks, ref);
+    if (!found.ok) return found;
+    task = found.value;
   } else {
     task = tasks.findLast(blocked);
     if (task === undefined) {
@@ -774,7 +774,7 @@ export function createWorkflowService(
     });
   }
 
-  // 시작 step의 첫 task(key는 step 이름)를 넘기는 plan.
+  // 시작 step의 첫 task(`<step>#1`)를 넘기는 plan.
   async function firstHandoff(input: {
     id: Id<"wfi">;
     project: Id<"prj">;
@@ -800,7 +800,7 @@ export function createWorkflowService(
     return await materializePlanWorktree(
       planHandoff({
         instance: { id: input.id, project: input.project, steps: input.steps },
-        task: input.step,
+        task: nextTaskKey([], input.step),
         step: input.step,
         assignee: choice.ok ? choice.value.assignee : null,
         ...(unresolved !== undefined ? { unresolved } : {}),

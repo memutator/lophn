@@ -1,5 +1,5 @@
 id: gui-early-input
-version: 0.23.199
+version: 0.23.201
 platform_note: none
 title: "harness GUI: adapter가 준비되기 전에 보낸 입력을 버리지 않고, 넘기지 못한 입력은 받은 것으로 적지 않는다"
 modules:

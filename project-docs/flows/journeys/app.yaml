@@ -14,7 +14,7 @@ journeys:
       - {do: "재사용과 새 앱 가운데 무엇으로 할지 사람에게 묻는다", screen: new-agent-question, flow: tool-ask:submitted}
       - {do: "사람이 질문에 답한다", screen: new-agent-question, flow: ask-answer:answered}
       - {do: "새 앱이면 home lophn이 앱을 등록한다. project는 고르지 않는다", flow: app-create:linked}
-      - {do: "앱 workspace session에 설계와 짓기를 답을 받지 않는 call로 맡긴다", flow: call-send:accepted}
+      - {do: "앱 workspace에 lophn session을 열어 설계와 짓기를 맡긴다(spawn)", flow: spawn:spawned}
 
   - id: app-create-from-workspaces
     title: "Workspaces의 New app으로 앱을 등록하고 앱 workspace를 연다"
@@ -238,7 +238,7 @@ journeys:
       - {do: "앱 상태를 읽는다", flow: app-runtime-read:state-unavailable}
       - {do: "앱 log를 읽는다", flow: app-log-read:read}
       - {do: "실패한 호출 기록을 찾는다", flow: app-invocation-read:found}
-      - {do: "원인을 그 앱 workspace의 lophn에게 답을 받지 않는 call로 넘긴다", flow: call-send:accepted}
+      - {do: "원인을 그 앱 workspace의 lophn session을 열어 넘긴다(spawn)", flow: spawn:spawned}
       - {do: "앱 workspace session이 고쳐 다시 준비한다", flow: release-prepare:prepared}
       - {do: "다시 활성화해 active가 된다", flow: release-activate:active}
 
@@ -364,7 +364,7 @@ journeys:
     refs: [A21, E8]
     steps:
       - {do: "공개 command를 지우는 release를 준비한다. 결과에 지우는 command가 실린다", flow: release-prepare:prepared}
-      - {do: "그 command를 쓰는 그릇의 lophn에게 답을 받지 않는 call로 알린다", flow: call-send:accepted}
+      - {do: "그 command를 쓰는 그릇의 lophn session을 열어 알린다(spawn)", flow: spawn:spawned}
       - {do: "지워도 되는지 사람에게 묻는다", flow: tool-ask:submitted}
       - {do: "사람이 질문 카드에서 답한다", screen: new-agent-question, flow: ask-answer:answered}
       - {do: "허락되면 release를 활성화한다", flow: release-activate:active}
@@ -432,14 +432,13 @@ journeys:
       - {do: "멈춰야 하면 turn을 멈춘다. 사람이 본 글이 남는다", flow: turn-stop:stopped}
 
   - id: app-needs-project-data
-    title: "앱 session이 읽을 자료가 필요해 project의 lophn에게 결과를 받는 call을 보낸다"
+    title: "앱 session이 읽을 자료가 필요해 project의 lophn session을 열어 결과를 받는다"
     actor: agent
     goal: "앱 짓기에 필요한 자료 묶음을 project workspace의 lophn에게 받아 이어 짓는다"
     refs: [A13, L5]
     steps:
-      - {do: "열린 session 목록에서 project의 lophn을 찾는다", flow: call-sendable-list:ok}
-      - {do: "자료 묶음을 결과로 받는 call을 보낸다", flow: call-send:accepted}
-      - {do: "project lophn이 결과를 답 call로 돌려준다", flow: call-reply:delivered}
+      - {do: "project workspace에 lophn session을 열어 자료 묶음을 만들어 달라고 맡긴다(spawn)", flow: spawn:spawned}
+      - {do: "project lophn의 turn이 끝나면 마지막 글이 결과로 돌아온다", flow: turn-result:replied}
 
   - id: app-annotation-fix
     title: "사람이 앱 화면에 annotation을 달아 보내고, 받은 앱 session이 고친다"

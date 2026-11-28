@@ -25,8 +25,7 @@ files:
       - workflow-instance-apply:unavailable
       - workflow-flow-report:unavailable
       - queued-edit-record:unavailable
-      - custom-reply-auto:unavailable
-      - custom-call-reply:unavailable
+      - turn-result-reply:unavailable
     note: 알려진 값과 prefix credential 가림, 알려진 값을 다 모르면 null(fail-closed). null이 "글 redaction이 끝나지 않음" 갈래를 정하므로 그 unavailable을 덮는다. 너무 넓으면 줄일 것
 
   - path: packages/base/telemetry/telemetry_test.ts
@@ -53,9 +52,9 @@ files:
     covers: []
     note: "tab.open의 --phone 인자 검사만 본다(--device와 같이 주면 invalid_input, --screen은 --phone과 되고 target이 phone으로 간다). core는 가짜라 route outcome은 단정하지 않는다"
 
-  - path: packages/cli/commands/call_test.ts
+  - path: packages/cli/commands/a2a_test.ts
     covers: []
-    note: call.send가 dedup과 idempotency key에 tool call id를 싣는지만 본다. core의 dedup 판정은 call-send가 core 쪽 test로 본다
+    note: spawn과 message가 dedup과 idempotency key에 tool call id를 싣는지만 본다. core의 dedup 판정은 spawn·message가 core 쪽 test로 본다
 
   - path: packages/cli/commands/domain-names_test.ts
     covers: []
@@ -218,8 +217,8 @@ files:
     note: harness hook payload를 신호로 판정한다. TurnStarted는 running, PermissionRequested는 waiting, TurnEnded는 idle, 상태를 안 바꾸는 신호는 ignored. 둘째 test는 harness 표 일관성 검사
 
   - path: packages/protocol/lophn-agent/call-policy_test.ts
-    covers: [call-send:call-policy-refused, team-spawn:call-policy-refused]
-    note: mayCall 권한 경계. private workspace와 workspace·agent 쌍 규칙, home lophn의 reply none 예외. call.send와 team.spawn이 같은 판정을 쓴다
+    covers: [app-call-send:call-policy-refused]
+    note: mayReachWorkspace 권한 경계. private workspace와 workspace 쌍 규칙. 앱·job·event·mail이 닿는 workspace를 이 판정으로 정한다(agent 사이의 call은 정책을 보지 않는다)
 
   - path: packages/protocol/lophn-agent/mcp-settings_test.ts
     covers: [workspace-extension-change:invalid_input]

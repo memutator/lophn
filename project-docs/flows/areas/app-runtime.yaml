@@ -1719,7 +1719,7 @@ flows:
       - "machine 자격의 internal command(app-sdk-review-record)로 낸다. 글은 call 본문과 같은 길로 redaction과 blob 준비를 거친다."
     outcomes:
       - id: recorded
-        when: "leave는 review 한 줄, update는 review와 feature(open)와 handoff call(reply none)이 한 tx에 남는다"
+        when: "leave는 review 한 줄, update는 review와 feature(open)와 handoff(그 앱의 lophn을 호출한 home session의 자식 session으로 열고 첫 입력을 준다. 결과가 그 home session에 돌아온다)가 한 tx에 남는다"
         observe: [ledger:sdk_reviews, ledger:sdk_features, ledger:agent_calls, response]
       - id: forbidden
         code: forbidden
@@ -1734,7 +1734,7 @@ flows:
         when: "입력 모양이 틀림, required SDK가 있는 앱의 leave, leave에 기능, 할 일이 없는 update(모든 SDK가 지금 판이고 기능이 없음), 그 앱의 메모가 아닌 근거 메모"
         observe: [response]
       - id: handoff-refused
-        when: "handoff call이 거절되거나 배달되지 못했다(call 정책·private 예외, 명함 검사, 받는 곳이 없거나 닫힘). 그 오류가 그대로 돌아가고 review와 feature도 남지 않는다"
+        when: "handoff가 거절되거나 열리지 못했다(팀 상한, 명함 검사, 받는 곳이 없거나 보관됨). 그 오류가 그대로 돌아가고 review와 feature도 남지 않는다"
         observe: [response]
       - id: status-read-failed
         when: "앱 목록이나 선언 읽기가 실패함"
@@ -1754,14 +1754,14 @@ flows:
     code: [packages/core/apps/sdk-status/commands.ts, packages/core/apps/sdk-status/review-store.ts, packages/core/router/commands.ts]
     steps:
       - "machine 자격만 받는다. 앱이 없거나 보관했으면 not_found다."
-      - "update면 호출한 home session의 이름으로 그 앱의 lophn에게 reply none call을 Router로 보낸다. call 정책(private 예외 포함)과 명함 검사가 call.send와 같다. call이 거절되거나 배달 실패면 오류를 돌려 tx를 되돌린다."
+      - "update면 호출한 home session의 이름으로 그 앱의 lophn session을 자식으로 연다(Router의 spawn, reply result). 팀 상한과 명함 검사가 spawn과 같고 agent 사이의 call 정책은 보지 않는다. 거절되거나 열지 못하면 오류를 돌려 tx를 되돌린다. 열렸으면 commit 뒤 자식 탭을 요청한다(topic router.team-spawned, relation stage)."
       - "call이 닿으면 review(through, call ID)와 feature(처음 state open)를 쓴다. leave는 review만 쓴다."
     outcomes:
       - id: recorded
         observe: [ledger:sdk_reviews, ledger:sdk_features, ledger:agent_calls, response]
       - id: forbidden
         code: forbidden
-        when: "machine 자격이 아니다, 또는 Router가 call을 거절한다(call 정책)"
+        when: "machine 자격이 아니다"
         observe: [response]
       - id: not-found
         code: not_found
@@ -1773,7 +1773,7 @@ flows:
         observe: [response]
       - id: handoff-undelivered
         code: conflict
-        when: "받는 session이 닫혀 있다 등 배달 실패(fail_reason closed). 다른 배달 실패는 unavailable"
+        when: "팀이 상한(max_members, max_depth)을 넘었거나 받는 앱 workspace가 보관됐다. 다른 열기 실패는 그 code 그대로"
         observe: [response]
     crosses_process: false
     risk: [data-loss]

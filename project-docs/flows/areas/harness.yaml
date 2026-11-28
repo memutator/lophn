@@ -197,7 +197,7 @@ flows:
     title: project 터미널의 GUI 탭이 lophn 팀원 session으로 call을 받고 마지막 글로 답한다
     actor: system
     entries: [system:gui-member-call]
-    uses: [route:harness/open_member, route:harness/bind_session, route:harness/fail_call, route:turns/start, route:messages/record, route:turns/finish, system:custom-call-reply]
+    uses: [route:harness/open_member, route:harness/bind_session, route:harness/fail_call, route:turns/start, route:messages/record, route:turns/finish, system:turn-result]
     boundary: [harness-host-core, router]
     code:
       - packages/core/terminal-agents/member.ts
@@ -207,10 +207,10 @@ flows:
     steps:
       - "project 터미널의 GUI handle이 CLI session id를 알리면 같은 project·harness·CLI session의 열린 팀원 session을 잇거나(resume한 새 탭) harness-member-open으로 연다. id가 바뀌면 bind_session으로 적는다. 묶음은 core 메모리이고 터미널이 끝나면 푼다"
       - "팀원 session으로 온 call·reply·알림은 harness queue에 선다. 탭의 turn이 쉬고 줄 선 메시지도 turn을 기다리는 사람·받은 메시지도 없을 때만 하나를 꺼내 StartTurn을 쓰고 ACP send로 넣는다. ledger turn을 연 뒤에도 쉬는지 다시 본다. ledger turn은 그 입력이 첫 사람·받은 메시지인 ACP turn에만 묶고 그때 그 turn의 자격을 credential file에 쓴다(그 turn 중 사람의 steer는 그대로 call의 turn이다). 사람 메시지가 연 turn이 그 입력을 가져갔으면(줄에서 묶였다) 그 turn의 글은 답이 아니고 ledger에 아무것도 남기지 않는다. 30초(사람 turn이 도는 동안은 다시 잰다) 안에 turn이 열리지 않으면 adapter 줄에서 빼고 닫는다. restart 탭이 TUI를 보이는 동안은 handle이 없어 기다린다"
-      - "묶인 탭이 없는 팀원에게 입력이 오면(탭이 닫혔는데 queue에 남은 것 포함) core가 그 project에 터미널을 열어 `<cli> --gui --resume <CLI session>`(없으면 `--resume` 없이 새로)을 치고 그 터미널의 GUI가 서면 그 팀원으로 묶는다. session에 `workflow_origin`이 있으면 PTY는 실행 project에 두되 `tab_open`은 원 workflow의 workspace·workflow desk(`desk`)·묶음 key(`group: <instance>:<step>`)로 보낸다(원 workflow desk가 아직 없으면 shell이 만든다. PTY의 GUI 기동은 창이 그 workspace를 보는지와 무관하므로 `OPEN_WAIT_MS`가 창 대기에 걸리지 않는다). core가 연 터미널은 project마다 8개까지이고, 그 call을 받은 turn이 끝나고 queue가 비면 닫는다(team spawn 팀원과 사람이 쓴 탭은 둔다). 상한에 찼거나 열지 못하거나 60초 안에 GUI가 서지 않거나 GUI 전에 터미널이 끝나면 기다리던 call을 실패로 돌려준다. 늦은 터미널은 끝날 때까지 그 팀원의 것이라 둘째 탭을 열지 않는다. 묶인 탭이 TUI를 보이는 동안은 새로 열지 않고 기다린다"
+      - "묶인 탭이 없는 팀원에게 입력이 오면(탭이 닫혔는데 queue에 남은 것 포함) core가 그 project에 터미널을 열어 `<cli> --gui --resume <CLI session>`(없으면 `--resume` 없이 새로)을 치고 그 터미널의 GUI가 서면 그 팀원으로 묶는다. session에 `workflow_origin`이 있으면 PTY는 실행 project에 두되 `tab_open`은 원 workflow의 workspace·workflow desk(`desk`)·묶음 key(`group: <instance>:<step>`)로 보낸다(원 workflow desk가 아직 없으면 shell이 만든다. PTY의 GUI 기동은 창이 그 workspace를 보는지와 무관하므로 `OPEN_WAIT_MS`가 창 대기에 걸리지 않는다). core가 연 터미널은 project마다 8개까지이고, 그 call을 받은 turn이 끝나고 queue가 비면 닫는다(spawn으로 연 자식과 사람이 쓴 탭은 둔다). 상한에 찼거나 열지 못하거나 60초 안에 GUI가 서지 않거나 GUI 전에 터미널이 끝나면 기다리던 call을 실패로 돌려준다. 늦은 터미널은 끝날 때까지 그 팀원의 것이라 둘째 탭을 열지 않는다. 묶인 탭이 TUI를 보이는 동안은 새로 열지 않고 기다린다"
       - "사람이 탭에서 친 turn은 ledger turn 없이 그 turn의 자격만 내 credential file에 쓴다. 사람이 친 글은 ledger에 옮기지 않는다"
-      - "turn이 끝나면 credential file을 지우고 자격을 끝낸다. 넣은 입력이 call이고 completed면 그 turn의 마지막 agent 글을 messages/record로 남기고 turns/finish로 닫는다. 답은 custom-call-reply가 보낸다"
-      - "팀원 session은 화면의 session 목록·snapshot·event와 앱의 session 목록에 서지 않고 Agent 탭으로도 열리지 않는다(터미널 탭이 자리다). agent의 session list와 team read에는 탭의 상태와 제목으로 서고, 묶인 탭이 없으면 idle이다"
+      - "turn이 끝나면 credential file을 지우고 자격을 끝낸다. 넣은 입력이 call이고 completed면 그 turn의 마지막 agent 글을 messages/record로 남기고 turns/finish로 닫는다. 답은 turn-result가 보낸다"
+      - "팀원 session은 화면의 session 목록·snapshot·event와 앱의 session 목록에 서지 않고 Agent 탭으로도 열리지 않는다(터미널 탭이 자리다). agent의 session list에는 탭의 상태와 제목으로 서고, 묶인 탭이 없으면 idle이다"
     outcomes:
       - id: bound
         observe: [ledger:sessions]
@@ -229,7 +229,7 @@ flows:
         when: "묶인 탭이 없는 팀원에게 입력이 와 core가 그 project에 터미널을 열고 GUI로 띄웠다(project 상한 안이다)"
       - id: tab-closed
         observe: [process:cli-gui]
-        when: "core가 연 탭이 받은 call의 turn을 끝냈고 queue가 비었다. team spawn 팀원이 아니고 사람이 그 탭을 쓰지 않았으면 core가 터미널을 닫는다. session은 남는다"
+        when: "core가 연 탭이 받은 call의 turn을 끝냈고 queue가 비었다. spawn으로 연 자식이 아니고 사람이 그 탭을 쓰지 않았으면 core가 터미널을 닫는다. session은 남는다"
       - id: fails-back
         observe: [ledger:agent_calls, event:MessageReceived]
         when: "result call을 가져간 turn이 답 글 없이 끝났거나 사람 메시지가 연 turn이 가져갔다(멈춤, 실패, 탭·handle 닫힘이나 restart 탭의 TUI 전환, 한도 안에 turn이 열리지 않음, 빈 글), 또는 탭을 열 수 없었다(project 상한, 열기 실패, GUI가 서지 않음). ledger turn은 failed로 닫고 harness/fail_call이 call을 receiver_ended로 닫아 보낸 쪽에 알린다"
@@ -867,8 +867,8 @@ flows:
       - packages/core/host-queue/queue.ts
       - packages/core/main/daemon/wiring/host-queue.ts
     steps:
-      - "host-queue wiring이 SessionEnded(보관, 지움, team end)를 듣는다. turn이 끝나는 것으로는 돌아가지 않는다"
-      - "그 session이 주인인 탭마다 준 사슬을 끝에서부터 거슬러 가장 가까운 열린 session이 주인이 되고 그 뒤의 끝난 session은 사슬에서 빠진다(team end는 자손을 잎부터 한 tx에서 닫아 바로 준 session도 이미 끝났을 수 있다)"
+      - "host-queue wiring이 SessionEnded(보관, 지움, session end)를 듣는다. turn이 끝나는 것으로는 돌아가지 않는다"
+      - "그 session이 주인인 탭마다 준 사슬을 끝에서부터 거슬러 가장 가까운 열린 session이 주인이 되고 그 뒤의 끝난 session은 사슬에서 빠진다(session end는 자손을 잎부터 한 tx에서 닫아 바로 준 session도 이미 끝났을 수 있다)"
       - "사슬에 열린 session이 없으면 넘겨받은 탭은 사람에게 돌아가 core 표에서 빠지고, agent가 연 탭은 끝난 연 session(사슬 처음)의 탭이 되어 어느 agent도 다루지 못한다. 사람 token의 탭으로 만들지 않는다. 받지 않은 자기 탭은 그대로다"
       - "주인이 바뀐 탭마다 그 탭의 아직 가지 않은 tab_owner를 빼고 tab_owner {owner(사람에게 돌아가면 없음), given(연 session이 아닌 session이 든다)}를 그 탭의 workspace로 넣는다. 창이 그 탭 값을 고친다(agent-tab-request). 탭이 표에서 빠질 때도 가지 않은 tab_owner를 버린다"
     outcomes:
@@ -1454,7 +1454,7 @@ flows:
       - route:turns/start
       - route:messages/record
       - route:turns/finish
-      - system:custom-call-reply
+      - system:turn-result
     boundary: [harness-host-core, core]
     code:
       - packages/core/terminal-agents/background.ts
@@ -3607,18 +3607,18 @@ flows:
 
   # ---- team 자식 탭 ----
   - id: harness-team-child-tab
-    title: "agent가 연 새 session(team spawn, call)의 탭을 host queue에 넣는다"
+    title: "agent가 spawn으로 연 새 session의 탭을 host queue에 넣는다"
     actor: system
     entries: [system:team-child-tab]
-    pre: [team-spawn:spawned]
+    pre: [spawn:spawned]
     boundary: [core, host-queue-interface]
     code:
       - packages/core/main/daemon/wiring/router.ts
       - packages/core/router/commands.ts
     steps:
-      - "team spawn의 commit이 router.team-spawned를, call이 새 session을 연 commit이 router.call-session-opened를 낸 뒤 core main thread가 받는다(commit 뒤에만). team spawn은 앞의 것 하나만 내 탭이 둘 열리지 않는다. 열린 session으로 보낸 call과 앱이 보낸 call은 내지 않는다"
+      - "spawn의 commit이 router.team-spawned를 낸 뒤 core main thread가 받는다(commit 뒤에만). 열린 session으로 보낸 message와 앱이 보낸 call은 내지 않는다. 앱 SDK 업데이트의 handoff(app-sdk-review-record)도 같은 topic을 낸다(relation stage)"
       - "연 session과 새 session의 행을 다시 읽는다. 없거나 새 session이 GUI 탭 팀원이면(그 터미널 탭은 gui-member-call이 연다) 아무 일도 하지 않는다"
-      - "둘의 workspace 종류와 id가 같으면 host queue에 tab_open(relation은 team spawn의 --as인 peer나 stage이고 없으면 peer, 그냥 call은 stage, source는 연 session)을 넣는다. 탭은 shell host poll이 연다(host-queue-poll)"
+      - "둘의 workspace 종류와 id가 같으면 host queue에 tab_open(relation은 spawn의 --as인 peer나 stage이고 없으면 peer, source는 연 session)을 넣는다. 탭은 shell host poll이 연다(host-queue-poll)"
       - "다른 workspace의 새 session은 source와 relation 없이 그 session의 workspace에 tab_open을 넣는다. renderer가 Main desk 끝에 붙인다"
     outcomes:
       - id: opened

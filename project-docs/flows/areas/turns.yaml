@@ -858,7 +858,7 @@ flows:
         when: 기다리는 중 사람이 그 session에 메시지를 보냈다. 답인지는 LLM이 읽는다
       - id: parent-reply
         observe: [event:QuestionResolved, event:TurnResumed]
-        when: 팀 자식의 질문에 부모가 call reply로 답했다
+        when: 팀 자식의 질문에 부모가 ask answer로 답했다(lophn이 아닌 runtime의 부모는 turn-result가 마지막 글로 답한다)
       - id: cancelled
         observe: [event:QuestionResolved]
         when: turn이 끝났거나 session이 닫혔거나 core가 내려갔다

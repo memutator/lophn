@@ -1,8 +1,8 @@
 group: e2e
 files:
   - path: tests/e2e/agent-call_test.ts
-    covers: [call-send:accepted, call-send:failed-not-found, call-send:failed-closed, call-reply:delivered, call-reply:closed, call-reply:not-delivered, call-cancel:cancelled, session-send:ok, turn-start:running, turn-finish:completed, session-archive:ok, call-restart-recovery:recovered, turn-restart:turns-interrupted, session-archive:ok-sender-notified]
-    note: "agent 사이 call 왕복, 받는 session이 archive되면 call이 receiver_ended로 닫힘, 없는 이름·닫힌 session은 failed, 답 없는 call, app workspace 왕복, 취소 뒤 늦은 답, 보낸 쪽 archive 뒤 답 미전달, 사람 message 우선 queue, 재시작 때 잃은 call. 받는 쪽 archive 뒤 보낸 쪽 통지는 session-archive:ok-sender-notified."
+    covers: [spawn:spawned, message:accepted, message:not-reachable, message:session-dead, turn-result:replied, turn-result-reply:ok, session-list:ok, session-end:ended, session-end:not-descendant, session-send:ok, turn-start:running, turn-finish:completed, session-archive:ok, call-restart-recovery:recovered, turn-restart:turns-interrupted, session-archive:ok-sender-notified]
+    note: "spawn한 자식의 마지막 글이 부모에게 저절로 돌아오고(lophn runtime, 답 명령 없음) 자식에게 다시 message해도 같다. 자식이 부모에게 보낸 message에는 저절로 가는 답이 없다. 형제 message는 닿고 조카는 forbidden, 죽은 session은 conflict, session list의 열과 session end는 자기 밑만, 보낸 쪽 archive 뒤 답 미전달, 사람 message 우선 queue, 재시작 때 잃은 일은 lophn_restarted로 한 번 알린다. 받는 쪽 archive 뒤 보낸 쪽 통지는 session-archive:ok-sender-notified."
   - path: tests/e2e/annotation_test.ts
     covers: [annotation-send:delivered, annotation-send:session-not-open, annotation-send:archived, annotation-persist:saved, annotation-add-refs:referenced, annotation-get:ok, annotation-screenshot-upload:prepared, tool-image-read:image, tool-image-read:not-found]
     note: "annotation 묶음은 그 앱 workspace session에만 가고 screenshot은 그 앱 session에서만 model에 실린다. 다른 앱 annotation 읽기는 not_found, 보관한 앱 저장은 거절되고 session이 생기지 않는다."
@@ -25,8 +25,8 @@ files:
     covers: [tool-gate-check:run-after-allow, tool-gate-check:rejected-by-person, turn-request-decide:once, turn-request-decide:reject, tool-shell-run:finished, tool-call-execute:ok, tool-call-execute:gate-rejected, ask-wait:submitted, ask-wait:human-message, tool-ask:submitted, tool-ask:human-message, ask-answer:answered, ask-read:open, ask-read:not-open, session-snapshot-read:ok]
     note: "묻는 shell 명령은 허락 전에 실행되지 않고, once면 실행되고 reject면 실행되지 않으며 거절이 tool 결과로 간다. ask는 답이나 기다리는 중 사람 말로 풀리고 질문이 닫힌다."
   - path: tests/e2e/custom-reply_test.ts
-    covers: [custom-call-reply:replied, custom-reply-auto:ok, call-send:accepted, tool-list-assembly:custom-narrowed]
-    note: "custom runtime이 call.reply 없이 끝낸 마지막 글이 result call의 답으로 한 번 간다. custom 요청의 system은 정의 본문뿐이고 tool은 고른 file_read와 늘 있는 lophn뿐이다. custom-call-reply(agents)와 custom-reply-auto(sessions)는 같은 wiring이다."
+    covers: [turn-result:replied, turn-result-reply:ok, spawn:spawned, tool-list-assembly:custom-narrowed]
+    note: "spawn으로 열린 custom session의 마지막 글이 부모의 결과로 한 번 간다. custom 요청의 system은 정의 본문뿐이고 tool은 고른 file_read와 늘 있는 lophn뿐이다. turn-result(agents)와 turn-result-reply(sessions)는 같은 wiring이다."
   - path: tests/e2e/boot_test.ts
     covers: [core-boot:ready, core-boot:start-failed-other, core-boot:start-failed-damaged-original, ledger-migrate:damaged-original, control-stop:ok, platform-status-read:all-available, model-call-run:cancelled, agent-runtime-parent-gone:stopped]
     note: "정상 기동과 정리 뒤 흔적이 없고, 둘째 core는 instance lock으로 시작하지 못하며 첫째 data를 그대로 본다. 열린 model 요청이 있을 때 stop하면 요청이 끊긴다. 손상된 ledger는 시작을 거절하고 원본을 지킨다. start-failed-other는 lock 실패에 대응하는 것으로 적었다(test는 실패만 본다). SIGKILL 뒤 child가 스스로 끝나는 것은 agent-runtime-parent-gone:stopped."
@@ -49,8 +49,8 @@ files:
     covers: [instruction-read:ok, turn-pump-start:started, turn-finish:completed, turn-loop:instructions-notice]
     note: "turn 사이에 고친 LOPHN.md는 다음 turn의 system에 닿고, AGENTS.md는 어느 요청에도 들어가지 않는다. 바뀐 지침을 알리는 instructions_changed notice는 turn-loop:instructions-notice."
   - path: tests/e2e/registration_test.ts
-    covers: [tool-call-execute:ok, call-send:accepted, message-body-read:ok, app-read:ok]
-    note: "lophn이 app create로 앱을 등록하고 call send로 그 앱 workspace의 lophn session에 맡긴 글이 입력에 닿는다. app-create는 linked인지 unlinked인지 test가 단정하지 않아 적지 않았다."
+    covers: [tool-call-execute:ok, spawn:spawned, message-body-read:ok, app-read:ok]
+    note: "lophn이 app create로 앱을 등록하고 spawn으로 그 앱 workspace의 lophn session에 맡긴 글이 입력에 닿는다. app-create는 linked인지 unlinked인지 test가 단정하지 않아 적지 않았다."
   - path: tests/e2e/restart_test.ts
     covers: [turn-restart:turns-interrupted, turn-restart:input-requeued, turn-start:running, turn-finish:completed, session-send:ok, session-snapshot-read:ok, session-read:ok, core-boot:ready, turn-read:ok, session-message-read:ok, tool-call-read:ok, model-call-read:ok, secret-attach:sent, turn-request-cancel:lost-on-crash]
     note: "허락 대기 중 SIGKILL로 꺼졌다 켜지면 turn은 interrupted(restarted)로 닫히고 기다리던 request는 사라지며 session은 새 message를 받는다. 완료한 기록과 provider key는 재시작 뒤에도 같다. 재시작 직전 queue의 사람 message가 둘째 turn을 연다. 비정상 종료로 request가 사라지는 것은 turn-request-cancel:lost-on-crash."
@@ -58,13 +58,13 @@ files:
     covers: [file-write-stage:staged, file-write-stage:absent, file-write-record:recorded, rewind-file-record:recorded, tool-file-write:created, tool-file-write:overwritten, tool-call-execute:ok, session-rewind-preview:ok, session-rewind-apply:applied, session-rewind-apply:applied-partial, session-rewind-apply:blocked, session-rewind-apply:turn-running, rewind-reads:ok, core-boot:ready, turn-request-decide:once, turn-finish:completed]
     note: "agent가 두 번 고친 file은 첫 상태로 돌아가고, 사람이 그 사이 고친 file은 건너뛴다(applied-partial). 새 file의 사람 편집도 건너뛴다. 확인 없는 건너뜀이 있으면 blocked, 도는 turn 위에서는 conflict. 재시작 뒤에도 pre-image로 되돌린다. 허락 대기 request의 decide는 helper라 turn 완료로만 본다."
   - path: tests/e2e/sdk-decide_test.ts
-    covers: [app-sdk-status-read:listed, app-sdk-decide:recorded, app-sdk-decide:handoff-refused, app-sdk-review-record:recorded, app-sdk-feature:reported, app-sdk-feature:not-found]
-    note: "한 test 안 앱 셋: home lophn의 update는 review와 open 기능을 남기고 그 앱 lophn의 첫 입력에 판·메모 file·기능 ID가 실린다(private 앱도 고정 예외로 받는다). leave는 call 없이 review만 남고 그 앱의 unreviewed가 비며, call 정책이 막은 update는 forbidden이고 review·기능·call이 남지 않는다. 앱 lophn은 자기 앱의 기능 결과만 낸다(남의 앱 기능과 없는 ID는 not_found). 판 올리기가 안 끝난 update는 migrated가 false다."
+    covers: [app-sdk-status-read:listed, app-sdk-decide:recorded, app-sdk-review-record:recorded, app-sdk-feature:reported, app-sdk-feature:not-found]
+    note: "한 test 안 앱 셋: home lophn의 update는 review와 open 기능을 남기고 그 앱 lophn이 home session의 자식으로 열려 첫 입력에 판·메모 file·기능 ID가 실리며 그 결과가 home session에 돌아온다. leave는 call 없이 review만 남고 그 앱의 unreviewed가 비다. 앱 lophn은 자기 앱의 기능 결과만 낸다(남의 앱 기능과 없는 ID는 not_found). 판 올리기가 안 끝난 update는 migrated가 false다."
   - path: tests/e2e/secret_test.ts
     covers: [secret-attach:sent, secret-put:stored, secret-delete:deleted, secret-status:ok, provider-read:ok, model-call-read:ok, session-message-read:ok, message-body-read:ok, tool-call-read:ok, tool-file-read:read, turn-pump-start:closed-configuration-unavailable, turn-loop:failed-model-error]
     note: "provider key는 model 요청의 x-api-key에만 실리고 route 출력, ledger, secrets.json 밖 어디에도 없다. tool 결과에 든 key는 둘째 요청에 없다. key를 바꾸면 새 key만 쓰고 지우면 요청 없이 configuration_unavailable로 닫힌다. 401 오류 본문이 key를 되울려도 ledger와 log에 없다(오류 본문 가림은 flow outcome이 없다)."
   - path: tests/e2e/session_test.ts
-    covers: [turn-request-decide:reject, tool-gate-check:rejected-by-person, session-send:ok, session-send:conflict, session-open:ok, session-open:conflict, session-open:not_found, session-read:ok, session-message-read:ok, session-fork:ok, session-rewind-preview:ok, session-rewind-apply:applied, session-archive:ok, session-delete:ok, call-send:accepted, call-send:failed-closed, turn-request-cancel:cancelled-session-closed, tool-gate-check:cancelled, tool-gate-check:run, turn-read:ok, project-archive:archived, project-unarchive:unarchived, tool-file-read:read, tool-file-search:matched, tool-list-assembly:fixed, tool-call-execute:ok, tool-call-execute:not-listed, tool-call-execute:handler-failed, tool-shell-run:finished, tool-result-spill:spilled, tool-skill-read:read, tool-image-read:image, tool-web-fetch:refused-private, workspace-file-scope:project, agent-create:created, assignment-read:ok]
+    covers: [turn-request-decide:reject, tool-gate-check:rejected-by-person, session-send:ok, session-send:conflict, session-open:ok, session-open:conflict, session-open:not_found, session-read:ok, session-message-read:ok, session-fork:ok, session-rewind-preview:ok, session-rewind-apply:applied, session-archive:ok, session-delete:ok, spawn:spawned, message:session-dead, turn-request-cancel:cancelled-session-closed, tool-gate-check:cancelled, tool-gate-check:run, turn-read:ok, project-archive:archived, project-unarchive:unarchived, tool-file-read:read, tool-file-search:matched, tool-list-assembly:fixed, tool-call-execute:ok, tool-call-execute:not-listed, tool-call-execute:handler-failed, tool-shell-run:finished, tool-result-spill:spilled, tool-skill-read:read, tool-image-read:image, tool-web-fetch:refused-private, workspace-file-scope:project, agent-create:created, assignment-read:ok]
     note: "한 test 안 t.test 여럿. 보관된 workspace는 입력을 막고 session은 열린 채 남으며 call은 closed로 닫힌다. fork는 고른 지점까지만 복사하고 숨긴 구간은 빠진다. Home의 lophn은 project 폴더를 읽고 쓰기는 사람이 거절하면 되지 않으며, project tool은 runtime child에서 돌며 web_fetch의 loopback은 거절된다. archive·delete는 도는 turn, 대기 허락, 받은 call을 한 번에 닫는다. 늦은 once의 거절 code는 test가 단정하지 않아 뺐다. 받는 쪽 archive 뒤 보낸 쪽 통지는 agent-call_test가 본다."
   - path: tests/e2e/shell-rule_test.ts
     covers: [turn-request-decide:always, tool-gate-check:run-after-allow, tool-gate-check:run, tool-gate-check:denied-shell-rule, tool-shell-run:finished, tool-call-execute:ok, tool-call-execute:gate-denied, settings-read:ok, session-change-mode:ok, turn-mode-decide:attended, core-boot:ready]

@@ -262,75 +262,93 @@ journeys:
       - {do: "agent가 skill이 닿지 않은 앱 tool을 부른다", flow: tool-gate-check:denied-no-person}
       - {do: "agent가 막힌 결과를 tool 결과로 받는다. 대화에 Denied 표시가 붙는다", screen: new-agent-tool-failed, flow: tool-call-execute:gate-denied}
 
-  # ---- call (agent가 다른 session에 일을 맡김) ----
+  # ---- agent 사이의 말 (spawn, message, 결과가 저절로 돌아옴) ----
 
-  - id: call-with-result
-    title: "agent가 열린 session에 결과를 받는 일을 맡긴다"
+  - id: spawn-with-result
+    title: "agent가 새 session을 열어 일을 맡기고 결과가 저절로 돌아온다"
     actor: agent
-    goal: "agent가 열린 session을 골라 결과 call을 보내고, 받은 session이 답을 돌려주면 call이 닫힌다"
+    goal: "agent가 자식 session을 열어 일을 맡기면, 받은 session의 turn이 끝날 때 마지막 글이 결과로 부모에게 돌아온다"
     refs: [R1, R2, T1, T11, T12]
     steps:
-      - {do: "call 목록으로 부를 수 있는 열린 session을 고른다", flow: call-sendable-list:ok}
-      - {do: "상대의 명함을 읽어 답 방식과 입력 modality를 본다", flow: agent-card-read:ok}
-      - {do: "lophn call send를 reply result로 보낸다", screen: new-agent-call-open, flow: call-send:accepted}
+      - {do: "상대의 명함을 읽어 입력 modality를 본다", flow: agent-card-read:ok}
+      - {do: "lophn spawn으로 새 session을 열고 일을 맡긴다", screen: new-agent-call-open, flow: spawn:spawned}
       - {do: "받은 session이 입력을 turn으로 연다", flow: turn-pump-start:started}
       - {do: "받은 session이 일을 끝낸다", flow: turn-loop:completed}
-      - {do: "받은 session이 lophn call reply로 결과를 보낸다", screen: new-agent-call-replies, flow: call-reply:delivered}
+      - {do: "turn이 끝나면 마지막 글이 결과로 부모에게 저절로 돌아온다", screen: new-agent-call-replies, flow: turn-result:replied}
 
-  - id: call-handoff-none
-    title: "답이 필요 없는 일을 handoff로 맡기고 사람이 이어 받는다"
+  - id: message-without-result
+    title: "형제나 부모에게 보낸 말은 자동 답 없이 일하고 사람이 이어 받는다"
     actor: agent
-    goal: "agent가 답 없이 맡긴 일(reply none)을 받은 session이 끝내고, 사람이 그 session을 열어 이어 말한다"
+    goal: "agent가 닿는 session(형제나 부모)에 말을 보내면 받은 session은 답을 돌려보내지 않고 일하며, 사람이 그 session을 열어 이어 말한다"
     refs: [R2, T12]
     steps:
-      - {do: "lophn call send를 reply none으로 보낸다", screen: new-agent-call-open, flow: call-send:accepted}
+      - {do: "lophn session list로 닿는 session을 읽는다", flow: session-list:ok}
+      - {do: "lophn message로 살아 있는 형제에게 말을 보낸다", screen: new-agent-call-open, flow: message:accepted}
       - {do: "받은 session이 입력을 turn으로 연다", flow: turn-pump-start:started}
-      - {do: "받은 session이 일을 끝낸다", flow: turn-loop:completed}
+      - {do: "받은 session이 일을 끝낸다. 결과는 보낸 쪽에 가지 않는다", flow: turn-loop:completed}
       - {do: "받은 session의 메시지에 보낸 쪽 chip이 붙는다", screen: new-agent-sender-chips, flow: session-message-read:ok}
       - {do: "사람이 Open conversation으로 받은 session에 이어 말한다", screen: new-agent-call-open, flow: session-send:ok}
 
-  - id: call-conversation
-    title: "대화로 주고받는 call의 상태를 사람이 읽는다"
+  - id: message-not-reachable
+    title: "닿지 않는 session에 보낸 말은 막힌다"
     actor: agent
-    goal: "agent가 reply conversation으로 보낸 call에 받은 쪽이 답하고, 사람이 보낸 쪽 대화에서 그 call 상태를 읽는다"
-    refs: [R2, T14]
+    goal: "agent가 손자나 남의 session에 말을 보내면 forbidden이고, 닿는 session은 session list에 보인다"
+    refs: [T7]
     steps:
-      - {do: "lophn call send를 reply conversation으로 보낸다", flow: call-send:accepted}
+      - {do: "lophn session list로 부모, 자식, 형제만 보이는 것을 읽는다", flow: session-list:ok}
+      - {do: "목록에 없는 session(손자, 사촌, 남의 session)에 lophn message를 보낸다", flow: message:not-reachable}
+
+  - id: call-state-from-conversation
+    title: "사람이 보낸 쪽 대화에서 call의 상태를 읽는다"
+    actor: person
+    goal: "agent가 일을 맡긴 call의 상태를 사람이 보낸 쪽 대화에서 눌러 읽는다"
+    refs: [T14]
+    steps:
+      - {do: "agent가 lophn spawn으로 일을 맡긴다", flow: spawn:spawned}
       - {do: "받은 session이 입력을 turn으로 연다", flow: turn-pump-start:started}
-      - {do: "받은 session이 lophn call reply로 답한다. call은 열린 채 남는다", flow: call-reply:delivered}
       - {do: "사람이 보낸 쪽 대화의 call을 눌러 상태를 읽는다", screen: new-agent-call-replies, flow: call-state-read:ok}
-    gaps:
-      - "call-send의 outcome이 답 방식(none, result, conversation)을 나누지 않아 conversation 주고받기는 call-reply:delivered로만 보인다"
 
   - id: call-result-custom-receiver
-    title: "custom agent가 끝낸 turn의 마지막 글이 result call의 답이 된다"
+    title: "custom agent가 끝낸 turn의 마지막 글이 부모에게 결과로 돌아간다"
     actor: agent
-    goal: "result call을 받은 custom agent가 turn을 끝내면 마지막 글이 call의 답으로 자동 전달된다"
+    goal: "부모가 연 custom agent session이 turn을 끝내면 마지막 글이 결과로 자동 전달된다(runtime과 상관없이 같은 규칙이다)"
     refs: [R2, T11]
     steps:
-      - {do: "lophn call send를 reply result로 custom agent에게 보낸다", flow: call-send:accepted}
+      - {do: "lophn spawn으로 custom agent session을 연다", flow: spawn:spawned}
       - {do: "custom agent가 입력을 turn으로 연다", flow: turn-pump-start:started}
       - {do: "custom agent가 turn을 끝낸다", flow: turn-loop:completed}
-      - {do: "마지막 글이 call의 답으로 자동 전달된다", flow: custom-call-reply:replied}
+      - {do: "마지막 글이 결과로 부모에게 자동 전달된다", flow: turn-result:replied}
 
-  - id: call-cancel-late-reply
-    title: "사람이 보낸 call을 취소하면 뒤늦은 답은 닫힘으로 돌아간다"
+  - id: spawn-result-waits-for-children
+    title: "자식에게 다시 맡긴 일이 돌아오기 전에는 내 결과를 보내지 않는다"
+    actor: agent
+    goal: "자식이 또 자식에게 일을 맡겼으면 그 결과를 다 받은 뒤 첫 turn의 끝에 자기 결과를 부모에게 보낸다"
+    refs: [R1, R2, G4]
+    steps:
+      - {do: "부모가 lophn spawn으로 자식을 열고 자식이 다시 자기 자식을 연다", flow: spawn:spawned}
+      - {do: "자식이 맡겨 놓고 turn을 끝낸다. 결과를 쥐고 기다린다", flow: turn-result:held}
+      - {do: "손자의 결과가 자식에게 돌아온다", flow: turn-result:replied}
+      - {do: "자식이 그 입력으로 turn을 마치면 마지막 글이 부모에게 결과로 돌아간다", flow: turn-result:replied}
+
+  - id: call-cancel-by-person
+    title: "사람이 call을 취소하면 받은 쪽의 결과는 가지 않는다"
     actor: person
-    goal: "사람이 기다리던 call을 취소하면 받은 쪽이 뒤늦게 답해도 답은 닫힘으로 돌아가고 call은 바뀌지 않는다"
+    goal: "사람이 맡겨 둔 call을 취소하면 받은 session이 turn을 끝내도 결과는 부모에게 가지 않고 call은 취소된 채 남는다"
     refs: [T18, R2]
     steps:
-      - {do: "agent가 result call을 보내 기다린다", flow: call-send:accepted}
+      - {do: "agent가 lophn spawn으로 일을 맡기고 기다린다", flow: spawn:spawned}
       - {do: "call 블록의 Cancel을 누른다", screen: new-agent-call-open, flow: call-cancel:cancelled}
-      - {do: "받은 쪽이 취소 뒤에 답을 보낸다", flow: call-reply:closed}
+      - {do: "받은 session이 turn을 끝내도 결과를 보내지 않는다", flow: turn-result:not-sent}
 
-  - id: call-to-closed-session
-    title: "닫힌 session으로 보낸 call은 실패로 돌아온다"
+  - id: message-to-dead-session
+    title: "죽은 session에 보낸 말은 conflict로 돌아온다"
     actor: person
-    goal: "사람이 받을 session을 archive한 뒤 agent가 그 session으로 call을 보내면, 새로 열지 않고 실패가 돌아온다"
+    goal: "사람이 받을 session을 archive한 뒤 agent가 그 session에 말을 보내면 새로 열지 않고 conflict가 돌아오고, agent는 spawn으로 새 session을 연다"
     refs: [T7, T9]
     steps:
       - {do: "받을 session을 archive한다", flow: session-archive:ok}
-      - {do: "agent가 그 session으로 call을 보낸다", flow: call-send:failed-closed}
+      - {do: "agent가 그 session에 lophn message를 보낸다", flow: message:session-dead}
+      - {do: "agent가 lophn spawn으로 새 session을 연다", flow: spawn:spawned}
 
   - id: call-restart-recovered
     title: "lophn을 다시 켜면 잃은 call과 도는 turn이 닫힌다"
@@ -341,30 +359,30 @@ journeys:
       - {do: "lophn을 다시 켠다", flow: turn-restart:turns-interrupted}
       - {do: "잃은 call을 닫고 이유를 보낸 session에 알린다", flow: call-restart-recovery:recovered}
 
-  # ---- team (spawn, 읽기, 끝내기, 팀원의 승인과 질문) ----
+  # ---- team (spawn tree, 읽기, 끝내기, 자식의 승인과 질문) ----
 
   - id: team-spawn-and-end
-    title: "agent가 팀원을 열어 나눠 맡기고 끝난 팀원을 닫는다"
+    title: "agent가 자식을 열어 나눠 맡기고 끝난 자식을 닫는다"
     actor: agent
-    goal: "부모 agent가 팀원 session을 열어 일을 맡기고, 팀원이 팀을 읽어 결과를 돌려주면 부모가 그 팀원을 닫는다"
+    goal: "부모 agent가 자식 session을 열어 일을 맡기고, 자식이 닿는 session을 읽어 결과를 돌려주면 부모가 그 자식을 닫는다"
     refs: [G4, R1]
     steps:
-      - {do: "lophn team spawn으로 팀원 session을 열고 첫 call을 보낸다", screen: new-agent-call-open, flow: team-spawn:spawned}
+      - {do: "lophn spawn으로 자식 session을 열고 첫 입력을 준다", screen: new-agent-call-open, flow: spawn:spawned}
       - {do: "부모의 다음 turn 요청 끝에 team_changed 글이 붙는다", flow: team-changed-notice:notice-added}
-      - {do: "팀원이 입력을 turn으로 연다", flow: turn-pump-start:started}
-      - {do: "팀원이 lophn team read로 부모와 형제의 연락처를 읽는다", flow: team-read:ok}
-      - {do: "팀원이 결과를 lophn call reply로 돌려준다", flow: call-reply:delivered}
-      - {do: "부모가 끝난 팀원을 lophn team end로 닫는다", flow: team-end:ended}
+      - {do: "자식이 입력을 turn으로 연다", flow: turn-pump-start:started}
+      - {do: "자식이 lophn session list로 부모와 형제를 읽는다", flow: session-list:ok}
+      - {do: "자식의 turn이 끝나면 마지막 글이 결과로 부모에게 돌아간다", flow: turn-result:replied}
+      - {do: "부모가 끝난 자식을 lophn session end로 닫는다", flow: session-end:ended}
 
   - id: team-spawn-full
-    title: "팀 상한에 찬 상태에서 팀원을 더 열면 막힌다"
+    title: "팀 상한에 찬 상태에서 자식을 더 열면 막힌다"
     actor: agent
     goal: "팀이 max_members에 찼으면 spawn이 막히고, 끝난 자손 하나를 닫은 뒤 다시 연다"
     refs: [G4]
     steps:
-      - {do: "팀이 상한에 찬 상태에서 lophn team spawn을 부른다", flow: team-spawn:team-full}
-      - {do: "부모가 열린 자손 하나를 lophn team end로 닫는다", flow: team-end:ended}
-      - {do: "다시 lophn team spawn으로 팀원을 연다", flow: team-spawn:spawned}
+      - {do: "팀이 상한에 찬 상태에서 lophn spawn을 부른다", flow: spawn:team-full}
+      - {do: "부모가 열린 자손 하나를 lophn session end로 닫는다", flow: session-end:ended}
+      - {do: "다시 lophn spawn으로 자식을 연다", flow: spawn:spawned}
 
   - id: team-child-shell-allowed
     title: "팀원의 shell 규칙 ask를 부모가 허락한다"
@@ -372,10 +390,10 @@ journeys:
     goal: "팀원의 shell 명령이 ask에 걸리면 사람 대신 부모에게 승인 call이 가고, 부모가 허락하면 명령이 실행된다"
     refs: [H4, R4, T4]
     steps:
-      - {do: "부모가 lophn team spawn으로 팀원을 연다", flow: team-spawn:spawned}
+      - {do: "부모가 lophn spawn으로 자식을 연다", flow: spawn:spawned}
       - {do: "팀원 turn이 attended로 열린다", flow: turn-mode-decide:attended}
       - {do: "팀원의 명령이 ask에 걸려 부모에게 승인 call이 올라간다", flow: team-ask-open:ok}
-      - {do: "부모가 lophn call reply --allow로 허락한다", screen: new-agent-call-open, flow: call-reply:ask-answered}
+      - {do: "부모가 lophn ask answer --allow로 허락한다", screen: new-agent-call-open, flow: parent-ask-answer:ask-answered}
       - {do: "허락이 팀원의 request를 once로 푼다", flow: team-child-approval-to-parent:parent-allowed}
       - {do: "gate가 허락을 받아 팀원의 명령을 실행한다", flow: tool-gate-check:run-after-allow}
       - {do: "명령이 끝나 결과가 돌아온다", flow: tool-shell-run:finished}
@@ -387,7 +405,7 @@ journeys:
     refs: [H4, R4]
     steps:
       - {do: "팀원의 명령이 ask에 걸려 부모에게 승인 call이 올라간다", flow: team-ask-open:ok}
-      - {do: "부모가 lophn call reply --reject로 이유를 적어 거절한다", screen: new-agent-call-open, flow: call-reply:ask-answered}
+      - {do: "부모가 lophn ask answer --reject로 이유를 적어 거절한다", screen: new-agent-call-open, flow: parent-ask-answer:ask-answered}
       - {do: "거절 이유가 팀원에게 한 줄로 간다", flow: team-child-approval-to-parent:parent-rejected}
       - {do: "gate가 거절로 명령을 실행하지 않는다", flow: tool-gate-check:rejected-by-person}
       - {do: "팀원이 거절 결과를 tool 결과로 받는다", flow: tool-call-execute:gate-rejected}
@@ -420,7 +438,7 @@ journeys:
     refs: [R4, T4]
     steps:
       - {do: "팀원이 ask tool로 질문 묶음을 올린다", flow: team-ask-open:ok}
-      - {do: "부모가 lophn call reply --body로 답한다", screen: new-agent-call-open, flow: call-reply:ask-answered}
+      - {do: "부모가 lophn ask answer --body로 답한다", screen: new-agent-call-open, flow: parent-ask-answer:ask-answered}
       - {do: "질문 대기가 부모의 답으로 풀린다", flow: team-child-question-to-parent:parent-reply}
       - {do: "팀원의 ask tool이 부모의 답을 결과로 받는다", flow: tool-ask:parent-reply}
 

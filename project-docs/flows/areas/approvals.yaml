@@ -280,7 +280,7 @@ flows:
   - id: team-child-approval-to-parent
     title: 팀 자식의 shell 규칙 ask를 사람 대신 부모 session에 올려 부모의 답으로 푼다
     actor: agent
-    uses: [route:calls/ask-open, route:calls/ask-withdraw, route:calls/reply]
+    uses: [route:calls/ask-open, route:calls/ask-withdraw, route:a2a/ask_answer, route:calls/auto-reply]
     pre: [route:tool_gate/check]
     when: "spawned_by가 있고 skip이 꺼진 session의 shell 규칙 ask (skip이 켜지면 run이다)"
     boundary: [approvals, router]
@@ -288,7 +288,7 @@ flows:
     steps:
       - "자식의 shell 규칙 ask는 사람 대신 부모에게 가는 result call(`calls/ask-open`)로 연다. call 본문은 명령 글(또는 tool 이름)뿐이고 agent가 쓴 설명은 싣지 않는다."
       - "이 request에는 카드도 always도 없다(always_patterns가 비어 있다). 자식 turn은 turn request로 기다린다."
-      - "부모가 `lophn call reply <call> --allow` 또는 `--reject --body <이유>`로 답하면 once 허락이나 거절이 그 request를 푼다. 부모의 답은 always가 될 수 없다."
+      - "부모가 lophn이면 `lophn ask answer <call> --allow` 또는 `--reject --body <이유>`(a2a/ask_answer)로 답하면 once 허락이나 거절이 그 request를 푼다. 부모가 lophn이 아닌 runtime이면 그 turn이 끝날 때 core가 자동으로 거절로 답한다(turn-result). 부모의 답은 always가 될 수 없다."
       - "부모가 끝나 call이 receiver_ended로 닫히면 `the parent session ended without answering` 거절이다. 자식의 session이나 turn을 읽지 못했거나 call이 accepted로 열리지 않으면 `the request could not reach the parent session` 거절이다."
       - "자식 request가 부모 답 없이 다른 이유(turn 끝, session 닫힘)로 닫히면 core가 ask call을 취소한다. 부모의 늦은 답은 closed true다."
     outcomes:
@@ -315,14 +315,14 @@ flows:
   - id: team-child-question-to-parent
     title: 팀 자식의 질문(ask)을 부모 session에 올려 부모의 답으로 푼다
     actor: agent
-    uses: [route:ask/wait, route:calls/ask-open, route:calls/ask-withdraw, route:calls/reply]
+    uses: [route:ask/wait, route:calls/ask-open, route:calls/ask-withdraw, route:a2a/ask_answer, route:calls/auto-reply]
     when: "spawned_by가 있는 session의 ask tool (mode와 skip에 상관없이 부모에게 간다)"
     boundary: [approvals, router]
     code: [packages/core/main/daemon/wiring/approvals.ts, packages/core/lophn-agent/tools/questions/, packages/core/router/]
     steps:
       - "자식의 ask tool 질문은 mode와 skip에 상관없이 부모에게 간다. 질문 목록을 적은 call(`calls/ask-open`)을 부모에게 보낸다."
       - "자식 turn은 질문 대기에서 기다린다. 질문 대기는 부모의 답이 풀거나 아래 경우에 풀린다."
-      - "부모가 `lophn call reply <call> --body <답>`로 답하면 parent_reply로 풀린다."
+      - "부모가 lophn이면 `lophn ask answer <call> --body <답>`(a2a/ask_answer)로 답하면 parent_reply로 풀린다. 부모가 lophn이 아닌 runtime이면 그 turn의 마지막 글이 답이다(turn-result)."
       - "사람이 자식 session에 메시지를 보내면 질문은 human_message로 풀리고, 부모의 call은 `calls/ask-withdraw`로 취소된다."
       - "부모가 답 없이 끝나거나 call이 닿지 않으면 cancelled로 풀린다. 자식 turn이 끝나거나 session이 닫혀도 cancelled다."
     outcomes:

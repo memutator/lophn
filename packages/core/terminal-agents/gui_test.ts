@@ -954,6 +954,48 @@ test("createCodingSessions.list includes Home (project: home) terminals and filt
   assert.equal(coding.list(`prj_${"0".repeat(26)}`).length, 0);
 });
 
+// 화면은 handle이 열리면 바로 보내지만 agy adapter는 CLI가 `session/new`를 끝낸 뒤(1~2초)에야 listener를 단다. 그 사이 입력이
+// 버려져 첫 메시지가 agy에 닿지 않았고, 화면은 OK를 받았다.
+test("adapter가 listener를 달기 전에 온 입력은 버리지 않고 달 때 순서대로 넘긴다", () => {
+  let openedHandle: TabHandle | null = null;
+  const { acp } = createAcp({ newId: (prefix) => `${prefix}_1` }, (handle) => {
+    openedHandle = handle;
+  });
+  const session = acp.open({
+    terminal: {
+      id: "trm_early",
+      cwd: "/work",
+      harness: "antigravity",
+      env: {},
+      state: () => "shell",
+      sessionId: () => null,
+      type: () => {},
+      signal: () => {},
+      onForegroundExit: () => () => {},
+      writeImage: async () => null,
+    },
+    harness: "antigravity",
+    title: "Antigravity",
+    handoff: "restart",
+  });
+  const handle = openedHandle as unknown as TabHandle;
+  const send = (id: string) =>
+    ({
+      type: "send",
+      session: "ses_x",
+      id,
+      key: id,
+      content: [{ type: "text", text: id }],
+      delivery: "next_turn",
+    }) as AcpInput;
+  handle.input(send("msg_1"));
+  handle.input(send("msg_2"));
+  const got: string[] = [];
+  session.onInput((input) => got.push(input.type === "send" ? input.id : ""));
+  handle.input(send("msg_3"));
+  assert.deepEqual(got, ["msg_1", "msg_2", "msg_3"]);
+});
+
 test("AcpSessionHandle.commit folds updates silently and fires snapshot once, dropping buffered updates in attachBatched", () => {
   let seq = 0;
   let openedHandle: TabHandle | null = null;

@@ -1,0 +1,22 @@
+id: gui-early-input
+version: 0.23.199
+platform_note: none
+title: "harness GUI: adapter가 준비되기 전에 보낸 입력을 버리지 않고, 넘기지 못한 입력은 받은 것으로 적지 않는다"
+modules:
+  - packages/core/terminal-agents
+change: |
+  전: core는 GUI handle을 adapter가 시작을 끝내기 전에 화면에 열었다. adapter가 입력 listener를 달기 전에 온 입력은 handle이 말없이 버렸고 화면은 OK를 받았다. core는 그 입력의 key를 받은 것으로 적어, 같은 id·key로 보내는 다시 보내기도 OK만 답하고 버렸다. agy는 시작(`session/new`)에 1~2초가 걸려, GUI가 뜨자마자 보낸 메시지가 agy에 닿지 않고 다시 보내도 닿지 않았다.
+  후:
+  - handle은 첫 listener가 달릴 때까지 입력을 모았다가 그 listener에 순서대로 넘긴다. 닫힌 handle은 입력을 받지 않는다.
+  - `coding_sessions`의 send는 입력을 handle에 넘긴 뒤에만 key를 받은 것으로 적는다. 넘기지 못하면(탭에 handle이 없으면) `not_found`다.
+
+  옮기기: 없음. 상태는 메모리뿐이다.
+why: |
+  사람이 agy GUI를 열고 곧바로 보낸 메시지에 agy가 답하지 않았다. core log에서 `acp/send`(18:44:53.138)는 200이었지만 agy log의 `session/new`는 0.16초 뒤에 끝났고, 그 뒤 send 세 번을 포함해 `session/prompt`가 한 번도 없었다.
+decisions:
+  - text: |
+      입력을 모으는 일은 adapter마다가 아니라 core handle 한 곳에서 한다. Claude·Codex·OpenCode·omp는 listener를 먼저 달고 준비를 기다리지만 agy(ACP client)는 시작 끝에 단다. 한 곳에서 막으면 adapter가 어떻게 달든 같다.
+    by: agent
+  - text: |
+      adapter가 입력을 실제로 어떻게 했는지 기다려 답하는 일(issue `coding-input-answered-ok-before-applied`)은 이번에 하지 않는다. 이번 것은 handle까지 닿지 않은 입력만 막는다.
+    by: agent

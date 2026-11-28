@@ -286,17 +286,17 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
         }
       }
       const key = inputKey(input);
+      const seen = inputKeys.get(input.session) ?? new Set<string>();
+      if (key !== null && seen.has(key)) return ok({});
+      // 넘기지 못한 입력을 받은 것으로 적으면 같은 key의 다시 보내기가 말없이 삼켜진다.
+      if (!gui.input(terminal, input)) return gone();
       if (key !== null) {
-        let seen = inputKeys.get(input.session);
-        if (seen === undefined)
-          inputKeys.set(input.session, (seen = new Set()));
-        if (seen.has(key)) return ok({});
+        inputKeys.set(input.session, seen);
         seen.add(key);
         while (seen.size > INPUT_KEYS_MAX) {
           seen.delete(seen.values().next().value!);
         }
       }
-      gui.input(terminal, input);
       return ok({});
     },
 

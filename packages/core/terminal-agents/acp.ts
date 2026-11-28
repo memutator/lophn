@@ -50,6 +50,9 @@ export function createAcp(
       let state: AcpState = EMPTY_ACP_STATE;
       const attached = new Set<AcpListener>();
       const inputs: Array<(input: AcpInput) => void> = [];
+      // 화면은 handle이 열리면 바로 보내지만 adapter는 CLI를 띄운 뒤에야 listener를 단다(agy는 1~2초). 그 사이 입력을 버리면
+      // 화면은 OK를 받고 core는 그 key를 받은 것으로 적어 다시 보내기도 삼켰다. 첫 listener가 달리면 넘긴다.
+      let early: AcpInput[] | null = [];
       const closers: Array<() => void> = [];
       let closed = false;
       const close = () => {
@@ -74,7 +77,12 @@ export function createAcp(
           }
           for (const listener of [...attached]) listener.snapshot(state);
         },
-        onInput: (listener) => void inputs.push(listener),
+        onInput(listener) {
+          inputs.push(listener);
+          const waiting = early ?? [];
+          early = null;
+          for (const input of waiting) listener(input);
+        },
         onClose: (listener) => void closers.push(listener),
         close,
       };
@@ -94,7 +102,11 @@ export function createAcp(
           attached.add(listener);
           return () => void attached.delete(listener);
         },
-        input: (input) => inputs.forEach((listener) => listener(input)),
+        input(input) {
+          if (closed) return;
+          if (early !== null) early.push(input);
+          else for (const listener of inputs) listener(input);
+        },
         close,
       };
       if (options.terminal === null) {

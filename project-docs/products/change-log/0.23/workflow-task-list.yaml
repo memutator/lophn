@@ -26,19 +26,19 @@ decisions:
   - text: run은 task 목록이고 런타임 동사는 task 끝내기와 더하기 둘(멈추는 cancel이 셋째)이다. checkpoint와 task를 한 표로 둔다. 버린 길은 step 정의 위에 rounds와 활성 step 목록을 덧대기다.
     by: person
   - text: "`by`로 고른 agent만 그 갈래에 붙고 자리(role)로 이어받는다. 같은 자리의 land도 그 갈래의 agent에게 가서 두 번째 구현 갈래를 review·land 복제 없이 만든다. 고르지 않은 자리는 만드는 때의 참가자라 `set_participant`가 다음 task부터 맞는다. 버린 길: 같은 자리를 채운 모든 조상에게서 이어받기(돌던 고리에서 set_participant가 듣지 않았다)."
-    by: person
+    by: agent
   - text: "YAML task key는 `<step>#1`부터다. 첫 task를 step 이름으로 두면 둘째 round가 step 이름으로 report할 때 끝난 첫 task로 풀리고 `--after implement`가 끝난 task를 가리켰다."
-    by: person
+    by: agent
   - text: YAML run은 열린 task(막힌 것 포함)가 하나도 없으면 끝난다는 규칙 하나다. 할 일이 없어진 edit `end`는 지웠다.
-    by: person
+    by: agent
   - text: needs 합류는 열린 task만 기다린다. 끝난 task를 끌어오면 다른 곳을 가리킨 결과가 실린다.
-    by: person
+    by: agent
   - text: task 더하기의 권한 단계는 맡은 agent가 아니라 자리의 단계라 set_participant보다 넓어지지 않는다.
     by: agent
   - text: "task key는 `<lophn-step>` tag 속성이 아니라 step 본문의 `Task:` 줄에 싣는다. tag는 messages 표의 step 칸에서 만들어 속성을 더하려면 lophn-agent의 messages schema와 Router 입력을 바꿔야 하는데, 본문 줄로 agent가 같은 것을 읽는다."
     by: agent
   - text: "Run 화면은 시간이 겹친 task를 묶지 않고 같은 after로 같이 시작한 갈래만 묶는다(flow task는 after가 없어 시간 겹침). 오래 열린 사람 task 하나가 run 전체를 한 묶음으로 만들기 때문이다."
-    by: person
+    by: agent
 checklist:
   - "해야: instance artifact(`artifacts/instance/index.html`)가 `_instance.json`의 `instance.current`나 `checkpoints`를 읽으면 `tasks`로 고친다(feature-cleanroom의 instance artifact가 `instance.current`를 읽는다). update skill의 workflow-tasks 메모가 그 project의 lophn에게 건넨다"
   - "해야: 설치한 폰 앱을 다시 build해야 workflow run을 보인다(옛 앱은 `current`·`checkpoints`를 읽는다)"

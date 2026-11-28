@@ -60,7 +60,10 @@ export type TurnResultPorts = {
   // turn 입력이 call이면 그 call, 아니면 null.
   inputCallOf(message: string): Promise<Result<string | null>>;
   // 그 session이 가져가 일하고 아직 결과를 돌려주지 않은 call(오래된 것부터). ask는 질문이나 승인이라 `ask`로 표시한다.
-  taken(session: string): Promise<Result<{ call: string; ask: boolean }[]>>;
+  // parent는 그 일을 준 session(같은 컴퓨터의 agent)이고 다른 컴퓨터나 앱이 보냈으면 null이다.
+  taken(
+    session: string,
+  ): Promise<Result<{ call: string; ask: boolean; parent: string | null }[]>>;
   // 그 session이 보낸, 아직 결과를 받지 못한 일 수(자식에게 맡겨 놓고 기다리는 중).
   waiting(session: string): Promise<Result<number>>;
   // 이 session이 받았는데 아직 turn이 가져가지 않은 입력이 있는지(자식의 결과, 사람 메시지 등).
@@ -69,9 +72,11 @@ export type TurnResultPorts = {
   explicitAnswer(turn: string): Promise<Result<boolean>>;
   // 그 turn의 마지막 agent 메시지 글. 없거나 비면 null.
   answer(session: string, turn: string): Promise<Result<string | null>>;
+  // also: 같은 부모가 준 다른 call. 입력은 `call` 하나로만 가고 이것들은 같은 글로 닫힌다.
   reply(input: {
     session: string;
     call: string;
+    also?: readonly string[];
     text: string;
     unattended: boolean;
   }): Promise<Result<void>>;
@@ -105,10 +110,19 @@ export function createTurnResult(ports: TurnResultPorts) {
       const text = await ports.answer(turn.value.session, event.turn);
       if (!text.ok) return text;
       // 마지막 응답이 비어도 결과는 돌아간다. lophn runtime에는 답 명령이 없어 열어 두면 부모가 영영 기다린다.
+      // 같은 부모가 준 일이 여럿이면 부모에게는 결과 입력 하나만 간다(같은 글을 두 번 보면 부모가 사람에게 두 번 말한다).
+      const byParent = new Map<string, string[]>();
       for (const call of calls) {
+        const parent =
+          taken.value.find((one) => one.call === call)?.parent ?? call;
+        byParent.set(parent, [...(byParent.get(parent) ?? []), call]);
+      }
+      for (const group of byParent.values()) {
+        const [call, ...also] = group as [string, ...string[]];
         const sent = await ports.reply({
           session: turn.value.session,
           call,
+          ...(also.length === 0 ? {} : { also }),
           text: text.value ?? EMPTY_RESULT_TEXT,
           unattended: turn.value.unattended,
         });
@@ -177,7 +191,11 @@ export const turnResultWiring: WiringFactory = () => {
         taken(session) {
           const rows = snapshot((sql) =>
             openResultCallsTakenBy({ sql }, session as Id<"ses">).map(
-              (row) => ({ call: row.call as string, ask: row.ask !== null }),
+              (row) => ({
+                call: row.call as string,
+                ask: row.ask !== null,
+                parent: row.from.kind === "agent" ? row.from.session : null,
+              }),
             ),
           );
           return Promise.resolve(rows);
@@ -224,6 +242,7 @@ export const turnResultWiring: WiringFactory = () => {
             input: {
               session: input.session,
               call: input.call,
+              ...(input.also === undefined ? {} : { also: input.also }),
               body: textBlocks(input.text),
               unattended: input.unattended,
             },

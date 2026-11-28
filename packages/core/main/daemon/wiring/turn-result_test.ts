@@ -11,17 +11,18 @@ import {
 const SESSION = "ses_1";
 
 function setup(options: {
-  taken: { call: string; ask?: boolean }[];
+  taken: { call: string; ask?: boolean; parent?: string | null }[];
   input?: string | null;
   waiting?: number;
   queued?: boolean;
   explicit?: boolean;
   answer?: string | null;
 }) {
-  const sent: { call: string; text: string }[] = [];
+  const sent: { call: string; text: string; also?: readonly string[] }[] = [];
   let open = options.taken.map((one) => ({
     call: one.call,
     ask: one.ask === true,
+    parent: one.parent === undefined ? "ses_parent" : one.parent,
   }));
   let waiting = options.waiting ?? 0;
   let queued = options.queued ?? false;
@@ -40,8 +41,13 @@ function setup(options: {
         ok(options.answer === undefined ? "the answer" : options.answer),
       ),
     reply: (input) => {
-      sent.push({ call: input.call, text: input.text });
-      open = open.filter((one) => one.call !== input.call);
+      sent.push({
+        call: input.call,
+        text: input.text,
+        ...(input.also === undefined ? {} : { also: input.also }),
+      });
+      const closed = new Set([input.call, ...(input.also ?? [])]);
+      open = open.filter((one) => !closed.has(one.call));
       return Promise.resolve(ok(undefined));
     },
   };
@@ -141,7 +147,25 @@ test("every taken unanswered result call gets the final text once the session wa
   world.inbox(false);
   await world.end();
   assert.deepStrictEqual(world.sent, [
-    { call: "cal_1", text: "the answer" },
+    { call: "cal_1", also: ["cal_2"], text: "the answer" },
+  ]);
+});
+
+// 같은 부모가 준 일이 여럿이어도 부모에게는 결과 입력 하나만 간다. 다른 부모나 다른 컴퓨터가 준 일은 따로 간다.
+test("several result calls from one parent give that parent one result input, and other senders still get their own", async () => {
+  const world = setup({
+    taken: [
+      { call: "cal_1" },
+      { call: "cal_2", parent: "ses_other" },
+      { call: "cal_3" },
+      { call: "cal_4", parent: null },
+    ],
+    input: "cal_3",
+  });
+  await world.end();
+  assert.deepStrictEqual(world.sent, [
+    { call: "cal_1", also: ["cal_3"], text: "the answer" },
     { call: "cal_2", text: "the answer" },
+    { call: "cal_4", text: "the answer" },
   ]);
 });

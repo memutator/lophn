@@ -67,6 +67,8 @@ export const callsAutoReply = defineCommand({
     call: idSchema("cal"),
     body: contentBlocksSchema,
     unattended: z.boolean(),
+    // 같은 부모가 준 다른 result call. 입력은 `call` 하나로만 가고 이것들은 같은 글로 닫힌다.
+    also: z.array(idSchema("cal")).max(32).optional(),
   }),
   output: z.object({ delivered: z.boolean(), closed: z.boolean() }),
   compare: z.strictObject({}),
@@ -569,6 +571,7 @@ const autoReplyCallCommand: CommandDefinition<typeof callsAutoReply> = {
         body: input.body,
         refs: [],
         unattended: input.unattended,
+        ...(input.also === undefined ? {} : { also: input.also }),
         auto: true,
       },
     );

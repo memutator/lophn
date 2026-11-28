@@ -128,6 +128,8 @@ export interface Router {
       unattended?: boolean;
       // ask = approval인 call의 답은 결정이 있어야 하고 다른 call의 답은 결정을 싣지 않는다.
       decision?: CallDecision;
+      // 같은 부모가 같은 turn에 준 다른 result call. 입력은 하나만 보내고 이 call들은 같은 글로 닫는다.
+      also?: readonly string[];
       // core가 turn 끝 마지막 응답 글을 대신 보내는 결과다. 승인 call은 명시한 허락이 없으므로 거절로 닫는다.
       // 아니면 agent의 `ask answer`이고 ask call에만 답한다.
       auto?: boolean;
@@ -978,6 +980,7 @@ export function createRouter(deps: RouterDeps): Router {
       refs: CallRef[];
       unattended?: boolean;
       decision?: CallDecision;
+      also?: readonly string[];
       auto?: boolean;
     },
   ): Result<{ delivered: boolean; closed: boolean }> {
@@ -1091,6 +1094,24 @@ export function createRouter(deps: RouterDeps): Router {
     const closed = store.move(tx, calId(record.call), "done", null);
     if (!closed.ok) return closed;
     announceAgentSettled(tx, record, "done", null);
+    // 같은 부모의 다른 result call은 이 입력이 결과이기도 하다: 두 번 알리지 않고 닫기만 한다.
+    for (const call of input.also ?? []) {
+      const other = store.read(tx, calId(call));
+      if (
+        other === null ||
+        isFinished(other.state) ||
+        other.ask !== null ||
+        other.reply !== "result" ||
+        other.receiver_session !== from.session ||
+        other.from.kind !== "agent" ||
+        other.from.session !== sender
+      ) {
+        continue;
+      }
+      const done = store.move(tx, calId(other.call), "done", null);
+      if (!done.ok) return done;
+      announceAgentSettled(tx, other, "done", null);
+    }
     return ok({ delivered, closed: false });
   }
 

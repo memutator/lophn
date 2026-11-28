@@ -263,7 +263,11 @@ test("a call to a GUI tab member becomes one turn of that tab and its last agent
               row.receiver_session === session &&
               row.reply === "result",
           )
-          .map((row) => ({ call: row.call, ask: row.ask !== null })),
+          .map((row) => ({
+            call: row.call,
+            ask: row.ask !== null,
+            parent: row.from.kind === "agent" ? row.from.session : null,
+          })),
       ),
     waiting: async () => ok(0),
     queued: async () => ok(false),

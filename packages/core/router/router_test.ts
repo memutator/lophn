@@ -675,6 +675,40 @@ test("an open session whose workspace is archived is refused by message and resu
   }
 });
 
+// 같은 부모가 준 일의 결과는 입력 하나로 간다. 다른 call은 같은 글로 닫히되 부모에게 다시 알리지 않는다.
+test("a reply can close the same parent's other result calls with its one input", () => {
+  const world = setup({ [SENDER]: target(SENDER, true), [RECEIVER]: child() });
+  const give = (dedup: string) => {
+    const routed = world.router.route(world.tx, {
+      ...base,
+      to: { session: RECEIVER },
+      dedup,
+    });
+    assert.ok(routed.ok && routed.value.call !== null);
+    return routed.value.call;
+  };
+  const first = give("k1");
+  const second = give("k2");
+  world.delivered.length = 0;
+  const done = world.router.reply(
+    world.tx,
+    { session: RECEIVER },
+    {
+      call: first,
+      also: [second],
+      body: textBlocks("the one result"),
+      refs: [],
+      auto: true,
+    },
+  );
+  assert.deepStrictEqual(done, ok({ delivered: true, closed: false }));
+  assert.deepStrictEqual(
+    [first, second].map((call) => world.rows.get(call)!.state),
+    ["done", "done"],
+  );
+  assert.deepStrictEqual(world.delivered.length, 1);
+});
+
 // 쥐고 있던 일을 영영 못 닫는 일이 없어야 한다: 자식을 기다리며 결과를 쥔 session의 뒤 turn이 끝나지 못하거나 core가 다시 켜지면
 // 쥔 call이 모두 닫혀 부모가 영영 기다리지 않는다.
 test("a later turn that fails closes every result call the session holds, and a restart closes the held ones", () => {

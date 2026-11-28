@@ -68,6 +68,8 @@ export function insertFeature(
     title: string;
     proposal: string;
     note: string;
+    // 그 일을 맡아 열린 자식 session.
+    session?: string | null;
   },
 ): string {
   const item = insertFollowUp(tx, {
@@ -77,6 +79,7 @@ export function insertFeature(
     source_ref: input.note,
     title: input.title,
     body: input.proposal,
+    session: input.session ?? null,
   });
   return item.id;
 }

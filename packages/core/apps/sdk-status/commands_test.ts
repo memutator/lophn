@@ -20,6 +20,7 @@ import {
   type Tx,
 } from "../../../protocol/server/mod.ts";
 import {
+  FOLLOW_UP_SESSION_SCHEMA_STEP,
   followUpCommands,
   followUpPorts,
   followUpReads,
@@ -55,6 +56,7 @@ function world(refuse: boolean) {
     ...appsSchemaSteps,
     ...sdkReviewSchemaSteps,
     WORKSPACE_LIFECYCLE_SCHEMA_STEP,
+    FOLLOW_UP_SESSION_SCHEMA_STEP,
   ]) {
     db.exec(step.sql);
   }
@@ -341,6 +343,7 @@ test("follow_up.list and follow_up.report enforce P12 workspace scoping and revi
   for (const step of [
     ...sdkReviewSchemaSteps,
     WORKSPACE_LIFECYCLE_SCHEMA_STEP,
+    FOLLOW_UP_SESSION_SCHEMA_STEP,
   ]) {
     db.exec(step.sql);
   }

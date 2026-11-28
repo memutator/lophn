@@ -1723,7 +1723,7 @@ flows:
     boundary: [agents, core-api, core]
     code: [packages/core/follow-ups/store.ts]
     steps:
-      - user와 Home agent는 전체 또는 지정한 workspace의 follow-up item을 조회하고, project·app agent는 자기 workspace 항목만 조회한다
+      - user와 Home agent는 전체 또는 지정한 workspace의 follow-up item을 조회하고, project·app agent는 자기 workspace 항목만 조회한다. 항목은 그 일을 맡아 열린 자식 session(없으면 null)을 싣는다
     outcomes:
       - id: ok
         observe: [response]

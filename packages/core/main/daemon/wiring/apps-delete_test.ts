@@ -12,6 +12,7 @@ import {
 } from "../../../../protocol/lophn-agent/mod.ts";
 import { quickLaunchSetting } from "../../../config/shell-settings.ts";
 import {
+  FOLLOW_UP_SESSION_SCHEMA_STEP,
   listFollowUps,
   WORKSPACE_LIFECYCLE_SCHEMA_STEP,
 } from "../../../follow-ups/mod.ts";
@@ -244,6 +245,7 @@ function setupCascadeLedger(ledgerPath: string, withSecondConsumer: boolean) {
       ) STRICT;
     `);
     opened.value.exec(WORKSPACE_LIFECYCLE_SCHEMA_STEP.sql);
+    opened.value.exec(FOLLOW_UP_SESSION_SCHEMA_STEP.sql);
 
     sql.run(
       `INSERT INTO apps VALUES (?, 'gone', 'Gone App', 'Gone', NULL, NULL, NULL, '1', 0, 'archived')`,

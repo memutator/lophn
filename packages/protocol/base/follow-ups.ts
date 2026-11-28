@@ -38,6 +38,8 @@ export const followUpItemSchema = z.object({
   created_at: atSchema,
   updated_at: atSchema,
   outcome: z.string().nullable(),
+  // 이 일을 맡아 열린 자식 session(`update.record`의 handoff). 없으면 null이다. 목록의 항목을 누르면 그 session으로 간다.
+  session: idSchema("ses").nullable(),
 });
 export type FollowUpItem = z.infer<typeof followUpItemSchema>;
 

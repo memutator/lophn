@@ -623,7 +623,10 @@ export function createRouter(deps: RouterDeps): Router {
   ): Result<RouteResult> | null {
     const target = directory.find(sesId(session));
     if (target === null) {
-      return err({ code: "not_found", message: `session ${session} not found` });
+      return err({
+        code: "not_found",
+        message: `session ${session} not found`,
+      });
     }
     const refused = reachRefusal(sender, target);
     if (refused !== null) return refused;

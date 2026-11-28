@@ -7,13 +7,15 @@ import type {
   NoticeAction,
 } from "../../../../../protocol/apps/notice.ts";
 import type { FollowUpItem } from "../../../../../protocol/base/follow-ups.ts";
-import type { FilesApi } from "../../../../ipc/files.ts";
+import { workspaceSessionRead } from "../../../../../protocol/lophn-agent/agent-sessions.ts";
 import { textBlocks } from "../../../../../protocol/lophn-agent/content-block.ts";
 import { lophnIdOf } from "../../../../../protocol/lophn-agent/workspaces.ts";
+import type { FilesApi } from "../../../../ipc/files.ts";
 import { coreAgentTabSourceFactory } from "../../../conversation/agent-tab-core-source.ts";
 import { newId } from "../../../prefixed-id.ts";
 import type { MachineRef } from "../../machines/scope.tsx";
 import type { CoreSource } from "../connection.ts";
+import { readRoute } from "../core-read.ts";
 import { runToastAction } from "../toasts/toast-actions.ts";
 import { markNoticesRead } from "./history.ts";
 
@@ -77,14 +79,27 @@ export async function applyNoticeAction(
 }
 
 /**
- * 열린 follow-up item을 눌렀을 때 대상 그릇(home/project/app)의 lophn 새 대화를 열고
- * 그 항목의 id·제목·본문을 첫 말로 넘겨 이어서 처리하게 한다.
+ * 열린 follow-up item을 눌렀을 때 그 일을 맡아 열린 session이 있고 아직 열려 있으면 그 session을 연다. 없거나 죽었으면
+ * 대상 그릇(home/project/app)의 lophn 새 대화를 열고 그 항목의 id·제목·본문을 첫 말로 넘겨 이어서 처리하게 한다.
  */
 export async function openFollowUpSession(
   core: CoreSource,
   item: FollowUpItem,
   machine: MachineRef = null,
 ): Promise<boolean> {
+  if (item.session !== null) {
+    const held = await readRoute(core, workspaceSessionRead, {
+      session: item.session,
+    });
+    if (held.ok && held.value.session.lifecycle === "open") {
+      runToastAction({
+        kind: "session",
+        session: item.session,
+        ...(machine === null ? {} : { machine }),
+      });
+      return true;
+    }
+  }
   const workspace =
     item.workspace === null
       ? ({ kind: "global", id: "" } as const)

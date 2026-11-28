@@ -1,9 +1,10 @@
 export {
   eraseWorkspaceFollowUps,
+  FOLLOW_UP_SESSION_SCHEMA_STEP,
+  type FollowUpPorts,
   followUpCommands,
   followUpPorts,
   followUpReads,
-  type FollowUpPorts,
   insertFlowSdkReview,
   insertFollowUp,
   insertPlatformReview,

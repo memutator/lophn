@@ -49,7 +49,7 @@ const list = defineCommand({
   name: "follow-up.list",
   summary: "List follow-up items for a workspace",
   description:
-    'List follow-up items (origin: app_sdk, flow_sdk, platform_note, cascade). Home and the person can read all workspaces or filter with --workspace ("home", prj_..., or app_...); project and app agents read only their own workspace items. Filter by --state (open, done, changed, skipped).',
+    'List follow-up items (origin: app_sdk, flow_sdk, platform_note, cascade). Home and the person can read all workspaces or filter with --workspace ("home", prj_..., or app_...); project and app agents read only their own workspace items. Filter by --state (open, done, changed, skipped). An item that an `/update` handed to a spawned lophn carries its `session`.',
   input: z.strictObject({
     workspace: z
       .string()

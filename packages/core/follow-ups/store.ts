@@ -94,6 +94,12 @@ export const WORKSPACE_LIFECYCLE_SCHEMA_STEP: SchemaStep = {
   `,
 };
 
+// 항목이 그 일을 맡아 열린 자식 session을 가리킨다(`update.record`의 handoff). 옛 항목은 null이다. 화면의 Inbox가 그 session으로 간다.
+export const FOLLOW_UP_SESSION_SCHEMA_STEP: SchemaStep = {
+  id: "workspace.follow-ups.session",
+  sql: "ALTER TABLE follow_up_items ADD COLUMN session TEXT;",
+};
+
 export interface FollowUpPorts {
   sessionWorkspace(
     session: string,
@@ -120,6 +126,10 @@ function rowToFollowUp(row: SqlRow): FollowUpItem {
     created_at: String(row["created_at"]),
     updated_at: String(row["updated_at"]),
     outcome: row["outcome"] === null ? null : String(row["outcome"]),
+    session:
+      row["session"] == null
+        ? null
+        : (String(row["session"]) as FollowUpItem["session"]),
   };
 }
 
@@ -132,14 +142,16 @@ export function insertFollowUp(
     source_ref: string | null;
     title: string;
     body: string;
+    // 이 일을 맡아 열린 자식 session.
+    session?: string | null;
   },
 ): FollowUpItem {
   const id = input.id ?? tx.newId("fup");
   const now = tx.now();
   tx.sql.run(
     `INSERT INTO follow_up_items (
-       id, workspace_kind, workspace_id, origin, source_ref, title, body, state, created_at, updated_at, outcome
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, NULL)`,
+       id, workspace_kind, workspace_id, origin, source_ref, title, body, state, created_at, updated_at, outcome, session
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, NULL, ?)`,
     [
       id,
       input.workspace?.kind ?? null,
@@ -150,6 +162,7 @@ export function insertFollowUp(
       input.body,
       now,
       now,
+      input.session ?? null,
     ],
   );
   return {
@@ -163,6 +176,7 @@ export function insertFollowUp(
     created_at: now,
     updated_at: now,
     outcome: null,
+    session: (input.session ?? null) as FollowUpItem["session"],
   };
 }
 
@@ -193,7 +207,7 @@ export function listFollowUps(
   const where = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
   return sql
     .all(
-      `SELECT id, workspace_kind, workspace_id, origin, source_ref, title, body, state, created_at, updated_at, outcome
+      `SELECT id, workspace_kind, workspace_id, origin, source_ref, title, body, state, created_at, updated_at, outcome, session
        FROM follow_up_items ${where}
        ORDER BY created_at ASC, id ASC`,
       params,
@@ -203,7 +217,7 @@ export function listFollowUps(
 
 export function loadFollowUp(sql: Query, id: string): FollowUpItem | undefined {
   const row = sql.get(
-    `SELECT id, workspace_kind, workspace_id, origin, source_ref, title, body, state, created_at, updated_at, outcome
+    `SELECT id, workspace_kind, workspace_id, origin, source_ref, title, body, state, created_at, updated_at, outcome, session
      FROM follow_up_items WHERE id = ?`,
     [id],
   );

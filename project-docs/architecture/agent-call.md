@@ -22,7 +22,6 @@ agent가 다른 session과 말하는 길이다. 사람이 agent를 쓰는 모습
 - 비목표: 말을 판정하거나 사람에게 묻기. 받은 agent가 자기 배포와 권한으로만 일하는 것이 이미 일을 거른다.
 - 비목표: 도는 turn에 다른 agent의 입력을 끼우기, 보낸 쪽 대화 원문 넘기기, 이름 짐작, read grant, A2A식 polling·SSE·webhook.
 - 비목표: 사람에게 올리는 길. 그것은 session 안의 질문과 승인이다(`architecture/approval.md`).
-- 비목표(아직 안 지었다): 죽은 session을 되살리는 `resume`. 지금은 죽은 session에 `message`하면 `conflict`이고 새로 `spawn`한다.
 
 ## 모델
 
@@ -39,14 +38,16 @@ agent가 다른 session과 말하는 길이다. 사람이 agent를 쓰는 모습
 
  agent의 말이 닿는 범위 밖이면          ─▶ forbidden
  message 대상이 죽었으면                ─▶ conflict ("resume it or spawn a new one")
+ resume 대상이 살았으면                 ─▶ conflict ("session <id> is alive; message it")
  받는 agent가 못 받으면(명함 검사)      ─▶ invalid_input
    (셋 다 call 행도 새 session도 남지 않는다)
 ```
 
 - **보낸 쪽**은 사람, program, agent session, 앱, 다른 컴퓨터의 agent 다섯이다. 앱은 앱 화면이 보낸다("앱이 보낸 call"). 다른 컴퓨터의 agent는 mail로 보낸다: 받는 기계의 Router가 mail을 같은 call id의 call로 돌리고, 답·실패·취소는 mail로 돌아간다(`architecture/machine-a2a.md`). program은 늦은 실패와 취소의 알림, `tools_changed` 알림, workflow의 step 메시지다(종류만 있고 근거 칸이 없다). step 메시지는 `kind: step`이고 call 행이 없다(`architecture/workflow.md`).
-- **동사 둘**(agent의 명령 `lophn spawn`, `lophn message`).
+- **동사 셋**(agent의 명령 `lophn spawn`, `lophn message`, `lophn resume`).
   - `spawn`은 새 session을 연다. 열린 session은 늘 보낸 session의 자식이다(`spawned_by`, 바뀌지 않는다). agent 이름으로 새 session을 여는 다른 길은 없다. 받는 workspace를 빼면 보낸 session의 workspace다. `--as peer|stage`가 이 자식이 부모에게 무엇인지다(없으면 peer). `--worktree`로 git worktree를 정한다(29). `--on <컴퓨터>`는 그 컴퓨터에 팀원의 자리를 연다(29a).
   - `message`는 session ID로 살아 있는 session에 말을 넣는다. 살아 있음 = 열려 있고 입력을 받는다(`accepting`). lophn session과, 탭 없이 열려 있는 harness session(다음 입력에 스스로 CLI resume으로 뜬다)은 열려 있으면 산 것이다. 보관된 session과 터미널이 끝난 GUI 탭 팀원은 죽은 것이다. 닿지 못하면 `forbidden`(남의 session이 살았는지 죽었는지는 알리지 않는다), 죽었으면 `conflict`이고 글은 "session <id> is not alive; resume it or spawn a new one"이다. 도는 turn이 있는 session에는 다음 turn 입력으로 들어간다.
+  - `resume`은 죽은(보관된) session을 그 자리에서 다시 열고 말을 넣는다. 닿는 범위는 message와 같고(자기 자신은 닿지 않는다) 산 session이면 `conflict`("session <id> is alive; message it"), 다른 컴퓨터에서 도는 자리면 `invalid_input`, 그 workspace가 보관돼 있으면 `conflict`다. 다시 열면 lifecycle이 open으로 돌아오고 `SessionStarted`(`revived`)가 간다. 보관이 한 일은 되돌리지 않는다: 받은 call은 `receiver_ended`로 닫힌 그대로, 돌던 turn은 interrupted 그대로, 되돌려 준 탭도 그대로다. 보낸 쪽이 그 session의 부모면 결과가 돌아오는 것은 message와 같다. 보관은 이제 되돌릴 수 있다(보관을 막던 trigger는 schema step으로 지웠다).
   - 질문, 일 맡기기, 진행 보고, 되묻기는 모두 `message`다. 끝났지만 살아 있는 자식에게 message로 다시 맡길지 새로 spawn할지는 부모가 판단한다.
   - 보조 명령: `session list`(닿는 session 보기), `session end`(자기 엄격한 자손 끝내기, 29), `ask answer`(자식의 `ask`에 부모가 답하기, 33). 통신 동사가 아니라 읽기, lifecycle, 막힌 turn 풀기다.
 - **받는 곳**의 이름 풀기는 spawn의 `{agent, workspace?}`와 message의 `{session}`이다. `agent`는 handle이고 workspace가 없으면 spawn은 보낸 session의 workspace다. handle은 전역에 하나라(범위 있는 agent 포함) 하나로 풀린다. 단 handle `lophn`은 workspace마다 하나라 workspace와 짝으로 풀린다. 범위 있는 agent(`architecture/agent-definition.md`)는 그 workspace에 여는 spawn으로만 닿고 다른 곳에 열려 하면 `not_found`다. 앱, workflow, program이 쓰는 call 봉투에는 `{agent, workspace?}`(새 session)와 `{session}`(열린 session)이 있다.
@@ -83,7 +84,7 @@ agent가 다른 session과 말하는 길이다. 사람이 agent를 쓰는 모습
 10a. call 정책(설정 `lophn-agent.call_policy`의 `private`과 workspace 쌍 규칙)은 앱이 보낸 call, job, event, mail, 목록에만 남는다. Router는 agent가 보낸 말에 call 정책을 보지 않고 agent 쌍 규칙은 없다.
     - `private`: private workspace는 다른 workspace(home 포함)와 앱 call, job, event, mail을 주고받지 않고 안에서는 부른다. home은 전역 agent가 어디서든 불리는 자리라 private이 될 수 없다. 다른 컴퓨터의 앱을 부르는 호출(`app.call_tool`의 `remote` target, `architecture/app-call.md`)과 다른 컴퓨터로 가는 mail은 부르는 쪽 workspace와 받는 쪽 workspace를 각자 자기 `private` 목록으로 보고 쌍 규칙은 컴퓨터 사이에 보지 않는다(쌍의 key가 컴퓨터마다의 id다). 사람의 화면과 터미널은 private이어도 부른다.
     - 판정 순서(앱, job, event): workspace 쌍 규칙 → 같은 workspace면 허용 → private → 기본(허용). 같은 쌍이 여럿이면 먼저 적힌 것이 이긴다. Router는 앱이 보낸 call의 받는 곳을 푼 뒤 명함 검사보다 앞서 본다. 거절은 `forbidden`이고 tx가 되돌아간다. 설정은 call마다 data root의 설정 file에서 읽는다. 사람은 Settings › Agents의 "Calls between workspaces" 절에서 private workspace와 규칙을 더하고 지운다.
-    - 그래서 agent의 spawn은 다른 workspace에도 열린다(project lophn → 앱의 lophn 같은 위임). 다른 workspace의 새 session은 부른 workspace를 남기고(12) 팀 상한에 센다(30). `/update`(`update.decide`)가 앱·project의 lophn에게 일을 넘기는 길은 호출한 Home session의 spawn이다. 그래서 받은 session이 Home session의 자식이고 그 일의 결과가 Home session으로 돌아온다. 결정 기록과 spawn은 같은 tx이고 spawn이 거절되면 결정 기록도 남지 않는다(`architecture/ui-kit.md`의 "SDK 결정과 맡기기").
+    - 그래서 agent의 spawn은 다른 workspace에도 열린다(project lophn → 앱의 lophn 같은 위임). 다른 workspace의 새 session은 부른 workspace를 남기고(12) 팀 상한에 센다(30). `/update`(`update.decide`)가 앱·project의 lophn에게 일을 넘기는 길은 호출한 Home session의 spawn이다. 그래서 받은 session이 Home session의 자식이고 그 일의 결과가 Home session으로 돌아온다. 이 handoff는 사람이 update 화면에서 고른 일이라 팀 상한(30)을 세지 않는다. handoff에 든 follow-up 항목에는 그 자식 session을 적어 Inbox가 그 session으로 간다. 결정 기록과 spawn은 같은 tx이고 spawn이 거절되면 결정 기록도 남지 않는다(`architecture/ui-kit.md`의 "SDK 결정과 맡기기").
 11. Router는 agent가 보낸 말을 받는 agent의 명함(`architecture/agent-definition.md`)과 대조한다. body의 block(`text` → text, `image` → image, `resource_link`·`resource` → file)이 명함의 입력 modality에 없으면 `invalid_input`이고 글에 받는 agent와 빠진 것을 적는다. 받는 곳을 푼 뒤 배달 전에 본다. 답 방식은 agent가 고르지 않으므로 보지 않는다.
     - 사람 메시지, program 알림, workflow step, 결과 입력은 보지 않는다. 명함을 읽고 고르는 것은 부르는 agent라 막는 것도 agent의 고르기 실수만이다.
     - model이 이미지를 못 받는 것은 거절하지 않고 명함이 알린다.
@@ -136,7 +137,7 @@ agent가 다른 session과 말하는 길이다. 사람이 agent를 쓰는 모습
 26. 부모가 준 일의 결과를 돌려주는 규칙은 모든 runtime에서 같다. 부모가 준 일(결과를 돌려주는 call: spawn과 부모가 보낸 message)을 가져간 turn이 completed로 끝나면 그 turn의 마지막 agent 메시지 글이 보낸 쪽(부모)의 새 입력(reply)으로 간다. 받은 입력 끝의 고정 줄과 spawn 첫 입력 앞의 고정 글이 "마지막 글이 부모에게 저절로 돌아간다. session을 열거나 메시지를 보내 보고하지 말라"고 알린다.
     - 결과를 돌려줄지는 관계가 정한다. 보낸 쪽이 받는 쪽의 부모일 때만 `result`이고 형제끼리나 자식 → 부모의 진행 보고는 `none`이라 저절로 가는 답이 없다. 답하려면 받은 쪽이 `message`를 보낸다. 받은 입력이 결과이면 그 turn은 다시 결과를 만들지 않는다(결과의 결과는 없다).
     - core wiring이 turn 끝을 구독해, outcome이 completed이고, 그 session이 가져가 일하고 아직 결과를 돌려주지 않은 `result` call이 있고, 그 turn의 마지막 agent 메시지 글이 비지 않았을 때만 보낸다. 글은 redaction과 본문 준비를 거쳐 machine 명령으로 보낸다. unattended 표시는 그 turn의 mode를 따른다.
-    - 그 밖(멈춤, 실패, 빈 글)에는 보내지 않는다. 멈추거나 실패한 turn이 가져간 call은 18대로 `receiver_ended`로 닫힌다. 빈 글로 끝난 turn의 call은 accepted로 남고 받은 session을 archive하거나 지울 때 `receiver_ended`로 닫힌다.
+    - 그 밖(멈춤, 실패)에는 보내지 않는다. 멈추거나 실패한 turn이 가져간 call은 18대로 `receiver_ended`로 닫힌다. 마지막 글이 빈 채 끝난 turn도 결과를 보낸다: 고정 글("The session ended its turn without a final message.")이다. lophn runtime에는 답 명령이 없어 열어 두면 부모가 영영 기다린다.
     - runtime 쪽(turn을 닫기 전)이나 tx 안에서 하지 않는다. 멈춘 turn에 결과가 나가면 안 되고 본문 blob은 tx 안에서 만들 수 없다. 마지막 응답 읽기는 run의 결과와 같은 규칙이고 글만 싣는다(`architecture/run.md`).
     - 한 turn이 결과를 돌려줄 call을 여럿 가졌으면 turn 입력이 된 call부터, 없으면 오래된 것부터 하나씩 돌려준다.
 27. 자식에게 맡긴 일이 아직 돌아오지 않았으면 내 결과를 쥐고 있는다. 받은 session이 보낸 결과 call(`result`인 outgoing call, ask 제외)이 하나라도 열려 있는 동안에는 결과를 보내지 않고, 자식의 결과를 모두 받은 뒤 첫 turn의 끝에 그 turn의 마지막 글을 보낸다. 이유: 자식에게 맡기고 turn을 끝낸 부모의 "맡겼다"는 글이 자기 부모에게 결과로 가면 부모는 일이 끝난 줄 안다. 이 열린 call 수는 workflow `agent()`가 turn 끝이 일의 끝인지 보는 길과 같은 값이다(`architecture/workflow.md`). 답 없는 message(`none`)는 세지 않는다.
@@ -191,7 +192,7 @@ agent가 다른 session과 말하는 길이다. 사람이 agent를 쓰는 모습
 ## 결정
 
 - **통신은 spawn, message 둘이고 결과는 저절로 돌아온다(사람, 2026-11-28·29).** 사람이 agent를 쓰는 모습과 같다(Claude Code의 Agent tool과 SendMessage). 옛 구조는 "새 session을 열지, 열린 session에 보낼지, 답할지, 대화를 이을지"를 보내는 agent가 골랐고 선택이 틀리면 session이 늘고 보고가 길을 잃었다. 동사가 뜻을 정하면 고르는 것이 부모의 판단(다시 쓸지 새로 열지) 하나로 줄어든다. 결과를 저절로 돌리는 것(2026-11-29, 추천대로)은 부모가 준 일의 끝이 자식의 turn 끝이라는 뜻이 이미 분명하기 때문이다. 그 밖의 message(형제끼리, 진행 보고)에는 저절로 가는 답이 없고 답하려면 message를 보낸다. 버린 안: 답 방식 칸(`none | result | conversation`)을 agent가 고르기, `call reply`, `fallback`("있으면 보내고 없으면 연다"는 Orleans식으로 token을 새게 한다).
-- **`resume`은 동사에 있고 아직 짓지 않았다.** 죽은 session에 message하면 `conflict`이고 글이 "resume it or spawn a new one"이다. 되살리기는 비용이 들어 부모가 고르게 둔다(사람, 2026-11-28).
+- **`resume`은 보관된 session을 그 자리에서 다시 연다.** 죽은 session에 message하면 `conflict`이고 글이 "resume it or spawn a new one"이다. 되살리기는 비용이 들어 부모가 고르게 둔다(사람, 2026-11-28). GUI 탭 팀원은 터미널이 끝나도 입력이 오면 core가 탭을 다시 열어 주므로 보관됐을 때만 죽은 것이다(agent). 그래서 resume에 CLI resume 길을 따로 두지 않았다.
 - **닿는 범위는 spawn tree의 부모, 자식, 형제다.** 사촌은 안 된다. root의 예외를 없애고 사람(또는 workflow instance)을 보이지 않는 부모로 둔다(사람, 2026-11-28·29). 이유: 관계가 곧 시야라 `session list`에 보이는 것은 모두 부를 수 있고, 같은 일을 맡은 session 사이를 길 잃지 않게 이어 준다. 버린 안: 쌍 규칙(agent 쌍, workspace 쌍)으로 닿는 곳을 고르기(경우가 너무 많았다), root는 제한 없음(이름으로 연 session이 팀 밖에 서서 서로 닿지 못했다).
 - **agent가 보낸 말에는 call 정책을 보지 않는다.** `private` 설정과 workspace 쌍 규칙은 앱, job, event, mail, 목록에 남는다. agent 쌍 규칙과 Home → private lophn 고정 예외는 없다. `/update` handoff는 Home session의 spawn이다(사람, 2026-11-28 `access-simplify`). 이유: 닿는 범위가 관계로 정해지므로 정책의 두 번째 층은 같은 일을 두 번 거른다.
 - **`reply`는 내부 칸으로 남는다.** 앱, workflow, program이 스스로 고르는 칸이고 agent는 고르지 않는다(Router가 관계로 정한다). 이유: 앱의 `none | result`와 workflow `agent()`의 열린 call 수가 이 칸에 기댄다. 앱이 보낸 call은 이번에 바꾸지 않는다(a2a가 아니다, 사람, 2026-11-29). conversation은 지웠다. CHECK 목록에는 값이 남는다: 표를 다시 짜는 값이 크고 읽는 곳이 없으며 schema step이 행의 값을 옮긴다.
@@ -226,5 +227,4 @@ agent가 다른 session과 말하는 길이다. 사람이 agent를 쓰는 모습
 
 - 보낸 쪽마다 배달 실패의 꼴이 다르다(사람은 오류 코드, program은 `state: failed`, agent는 tool 오류 + 늦은 실패의 입력). 보낸 쪽이 늘 때 통일한다.
 - 상태 `unknown`은 상태를 알아내는 길이 없는 곳에서만 난다. 다른 컴퓨터의 목록(`session list --on`)은 running, waiting, idle, unknown을 그대로 쓴다.
-- `resume`(죽은 session 되살리기)은 아직 짓지 않았다. 보관된 lophn session을 다시 열려면 `sessions_archived_terminal` trigger를 schema step으로 지우는 일이 따른다.
 - 진짜 Electron 창에서 agent의 탭 열기와 `spawn` 탭은 사람이 아직 보지 않았다(TUI hold의 두 틈은 coding-agent 이슈).

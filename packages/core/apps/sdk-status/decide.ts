@@ -374,6 +374,8 @@ export const updateRecordCommand: CommandDefinition<
 
     // Phase 2: 모든 handoff를 라우팅한다(거절 시 review·follow-up을 쓰지 않고 즉시 실패).
     const opCalls = new Map<number, string | null>();
+    // 그 일을 맡아 열린 자식 session. follow-up 항목이 가리킨다(operation, 플랫폼은 handoff마다).
+    const opSessions = new Map<string, string | null>();
     const calls: string[] = [];
     const handoffSessions: string[] = [];
     const seenSessions = new Set<string>();
@@ -403,6 +405,7 @@ export const updateRecordCommand: CommandDefinition<
         opCalls.set(index, routed.value.call);
         if (routed.value.call !== null) calls.push(routed.value.call);
         recordSession(routed.value.session);
+        opSessions.set(`${index}`, routed.value.session);
       } else if (op.kind === "flow_sdk") {
         if (op.decision !== "update") {
           opCalls.set(index, null);
@@ -421,8 +424,9 @@ export const updateRecordCommand: CommandDefinition<
         opCalls.set(index, routed.value.call);
         if (routed.value.call !== null) calls.push(routed.value.call);
         recordSession(routed.value.session);
+        opSessions.set(`${index}`, routed.value.session);
       } else {
-        for (const handoff of op.handoffs) {
+        for (const [at, handoff] of op.handoffs.entries()) {
           if (handoff.workspace === null) {
             // Home lophn이 직접 /update 중이면 자기 자신에게 중복 call을 보내지 않고 follow-up만 기록한다.
             if (input.session !== null) continue;
@@ -434,6 +438,7 @@ export const updateRecordCommand: CommandDefinition<
             });
             if (!routed.ok) return routed;
             recordSession(routed.value.session);
+            opSessions.set(`${index}:${at}`, routed.value.session);
             continue;
           }
           const to =
@@ -455,6 +460,7 @@ export const updateRecordCommand: CommandDefinition<
           if (!routed.ok) return routed;
           if (routed.value.call !== null) calls.push(routed.value.call);
           recordSession(routed.value.session);
+          opSessions.set(`${index}:${at}`, routed.value.session);
         }
       }
     }
@@ -484,6 +490,7 @@ export const updateRecordCommand: CommandDefinition<
             source_ref: item.source_ref ?? null,
             title: item.title,
             body: item.proposal,
+            session: opSessions.get(`${index}`) ?? null,
           });
           followUps.push({
             id: created.id,
@@ -512,6 +519,7 @@ export const updateRecordCommand: CommandDefinition<
             source_ref: item.source_ref ?? null,
             title: item.title,
             body: item.proposal,
+            session: opSessions.get(`${index}`) ?? null,
           });
           followUps.push({
             id: created.id,
@@ -524,7 +532,7 @@ export const updateRecordCommand: CommandDefinition<
           through: op.through,
           session: input.session,
         });
-        for (const handoff of op.handoffs) {
+        for (const [at, handoff] of op.handoffs.entries()) {
           for (const item of handoff.items) {
             const created = insertFollowUp(tx, {
               id: item.id,
@@ -533,6 +541,7 @@ export const updateRecordCommand: CommandDefinition<
               source_ref: item.source_ref ?? op.through,
               title: item.title,
               body: item.proposal,
+              session: opSessions.get(`${index}:${at}`) ?? null,
             });
             followUps.push({
               id: created.id,

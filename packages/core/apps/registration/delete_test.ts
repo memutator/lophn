@@ -9,7 +9,10 @@ import {
   TargetAuthorization,
   type Tx,
 } from "../../../protocol/server/mod.ts";
-import { WORKSPACE_LIFECYCLE_SCHEMA_STEP } from "../../follow-ups/mod.ts";
+import {
+  FOLLOW_UP_SESSION_SCHEMA_STEP,
+  WORKSPACE_LIFECYCLE_SCHEMA_STEP,
+} from "../../follow-ups/mod.ts";
 import { afterCommit } from "../../storage/ledger/after-commit.ts";
 import { LEDGER_SCHEMA_STEPS } from "../../storage/ledger/schema.ts";
 import { annotationSchemaSteps } from "../annotations/schema.ts";
@@ -70,6 +73,7 @@ function open(status: "active" | "archived") {
     ...invocationEventCallerSchemaSteps,
     ...eventPublicationSchemaSteps,
     WORKSPACE_LIFECYCLE_SCHEMA_STEP,
+    FOLLOW_UP_SESSION_SCHEMA_STEP,
   ]) {
     db.exec(step.sql);
   }

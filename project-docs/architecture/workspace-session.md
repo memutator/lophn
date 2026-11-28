@@ -9,7 +9,7 @@ session의 경계가 흐리면 사람이 대화에서 잃는 것이 생긴다. �
 ## 목표와 비목표
 
 - 목표: session의 정체가 열 때 정해져 바뀌지 않는다. 끝은 한 번에 모든 영향과 함께 온다. fork와 rewind가 무엇을 가져가고 두고 가는지 정해져 있다. file 범위는 session의 workspace 종류에서 나온다.
-- 비목표: archive한 session을 다시 여는 것(되살리기). 되살리면 대기 request가 돌아오지 않는 규칙을 따로 정해야 해서, 필요가 생길 때까지 닫힌 session은 새 session으로 이어 간다.
+- 비목표: 사람 화면의 되살리기(unarchive). archive한 session을 다시 여는 길은 agent의 `resume`(`architecture/agent-call.md`) 하나다.
 - 비목표: session이 저절로 끝나는 것. 끝은 사람의 archive나 지움뿐이다.
 - 비목표: agent를 workspace에 묶는 것. agent는 전역이고(또는 workspace 하나에 범위가 있고) workspace는 session이 갖는다.
 - 비목표: `shell.run`이 file 범위와 rewind 안에 드는 것(열린 것 참고).
@@ -18,7 +18,7 @@ session의 경계가 흐리면 사람이 대화에서 잃는 것이 생긴다. �
 
 - agent는 둘이다. 내장 lophn과 사람이 만든 agent다(`architecture/agent-definition.md`). lophn은 workspace(Home, project, 앱)마다 하나이고(id `lophn_home`, `lophn_<project 또는 앱 id>`) 지우지 못한다. 앱을 지우면 그 앱의 lophn 정의 file도 지운다. 사람이 만든 agent(`agt_…`, 이름은 전역에 하나)는 사람이 만들고 지우며, 전역이거나 workspace 하나에 범위가 있다. project 등록과 앱 만들기는 agent를 만들지 않는다. 정의는 `<data>/agents/<id>.md`이고, 정의는 파일이라 DB tx에 묶을 수 없다. lophn 정의는 미리 만들지 않는다. 파일이 없으면 기본 정의이고 사람이 고치면 그때 생긴다.
 - workspace는 일하는 그릇이다: project, 앱, 없으면 home. 앱은 project에 묶이지 않고 앱마다 app workspace가 있다. agent가 받는 지침, skill, 앱 command는 그 workspace의 것이다.
-- session의 정체는 (agent id, workspace)다. session은 open인 채 오래 산다. 상태는 open과 archived이고, workspace를 보관하면 session은 open인 채 새 입력만 막힌다.
+- session의 정체는 (agent id, workspace)다. session은 open인 채 오래 산다. 상태는 open과 archived이고 archive는 `resume`이 되돌릴 수 있다. workspace를 보관하면 session은 open인 채 새 입력만 막힌다.
 
 ```
  session 열기 ◀── person | Router(call의 새 session, workflow step, program 알림) | run
@@ -48,7 +48,7 @@ session의 경계가 흐리면 사람이 대화에서 잃는 것이 생긴다. �
    - agent 정의, 배포, 지침, file 범위가 agent와 workspace에서 나온다. 열린 session의 것을 바꾸면 쌓인 대화가 다른 agent의 것이 된다.
 2. session을 여는 길은 사람, Router, run이고 같은 연산으로 연다. Router는 call과 workflow step의 새 session(`architecture/workflow.md`)과 program 알림으로 연다. 열 때의 검사(agent 정의, workspace, 보관 여부)가 한 곳이라 어느 길로 열어도 같은 session이 된다.
 3. run(`architecture/run.md`)이 연 session도 사람이 연 것과 같은 session이고 run이 끝나도 열린 채 남는다. 저절로 닫지 않는다. agent의 call이나 run이 연 새 session은 그 workspace의 Main desk에 Agent 탭으로 보인다(`architecture/workspace-layout.md` "agent가 연 탭"). run마다 새 session이라 탭이 쌓이고 닫는 것은 사람이다. 탭을 닫은 session은 Recent로 간다. Agent 탭은 저장하지 않아 앱을 다시 켜면 탭이 없고(session은 열린 채 core에 남는다) sidebar에서 다시 연다. 왼쪽 sidebar는 run의 session을 따로 묶지 않는다.
-4. session은 저절로 끝나지 않는다. 끝은 사람의 archive나 지움뿐이다. lophn agent는 일이 끝났다고 program에게 알리지 않는다. 열려 있어야 call과 reaction을 받을 수 있다.
+4. session은 저절로 끝나지 않는다. 끝은 사람의 archive나 지움뿐이다(archive는 agent의 `resume`이 되돌릴 수 있다). lophn agent는 일이 끝났다고 program에게 알리지 않는다. 열려 있어야 call과 reaction을 받을 수 있다.
 5. archive와 지움은 모든 영향을 한 tx에 묶는다. 일부만 적용된 끝이 없다.
    - 도는 turn은 interrupted(`session_ended`)로 닫는다. agent runtime child에도 `turn_stop`을 보내 진행 중인 model 요청을 끊는다.
    - 끝나는 session이 받은 열린 call은 `receiver_ended`로 닫혀 보낸 쪽이 안다. 보낸 call의 답은 취소하지 않는다(받은 session에만 남는다).
@@ -124,7 +124,7 @@ session의 경계가 흐리면 사람이 대화에서 잃는 것이 생긴다. �
 - session rewind와 앱 rewind를 묶지 않고 잇기만 한다. 이유: 하나로 합치면 대화를 되돌리다 다른 사람의 앱 변경까지 말없이 지운다. 고르게 하는 쪽이 Claude Code의 rewind 메뉴(코드와 대화를 따로 고름)와 같다. (agent)
 - 쓰기 직전 파일 내용을 core가 직접 읽어 두고 허용 폴더 root별로 기록하는 무거운 장치를 남긴다. 이유: 데이터 보호 장치라 단순화 이득이 작다. agent runtime이 보낸 내용을 믿으면 되돌릴 때 틀린 내용으로 사람 파일을 덮을 수 있다. 한 단위에 허용 폴더가 둘 이상이거나 앞 기록의 after와 뒤 기록의 before가 어긋나면 그 쓰기는 되돌리지 않고 건너뛴다. (agent)
 - rewind가 숨기는 구간의 끝은 되돌린 결과를 확정한 때의 session 마지막 메시지다. 이유: 숨김에 끝이 없으면 rewind 뒤의 대화가 모두 사라진다. (agent)
-- archive를 풀어 다시 여는 것(되살리기)을 두지 않는다. 이유: 되살리면 대기 request가 돌아오지 않는 규칙을 따로 정해야 하고, 필요가 생길 때까지 닫힌 session은 새 session으로 이어 간다. 버린 안: handler 없이 남은 `unarchiveSession` 계약. 지웠다. (사람)
+- **archive는 `resume`으로 되돌릴 수 있다(agent, 2026-11-29).** 보관을 막던 `sessions_archived_terminal` trigger를 schema step으로 지웠다. 되살려도 보관이 한 일은 되돌리지 않는다: 받은 call은 `receiver_ended`로 닫힌 그대로, 돌던 turn은 interrupted 그대로, 대기 request는 취소된 그대로, 되돌려 준 탭도 그대로다. 그래서 대기 request가 돌아오는 규칙이 필요 없다. 그 workspace가 보관돼 있으면 열어도 입력을 받지 못하므로 `conflict`다. 사람 화면에는 되살리는 단추가 없다(handler 없이 남았던 `unarchiveSession` 계약은 이미 지웠다).
 - 켤 때 사람 메시지는 다시 queue에 넣지만 call·step·run 입력은 다시 넣지 않는다. 이유: 사람 메시지는 잃으면 안 되고, run 입력을 다시 돌리면 바깥 효과가 두 번 난다. call은 보낸 쪽이 `lophn_restarted`로 알고, step은 workflow가 줄로 남긴다. (agent)
 - 이미지는 blob이고 session 경계로만 읽는다. 이유: 이미지 바이트는 core의 content 한도에 들어가지 않고, 다른 session의 이미지가 읽히면 안 된다. 옛 첨부 줄은 block으로 옮기지 않고 글 그대로 둔다(가져간 본문이 trigger로 고정돼 있다). (agent)
 

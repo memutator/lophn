@@ -22,6 +22,7 @@ import type {
   Tx,
 } from "../../../protocol/server/mod.ts";
 import {
+  FOLLOW_UP_SESSION_SCHEMA_STEP,
   loadLastFlowSdkReview,
   loadLastPlatformReview,
   WORKSPACE_LIFECYCLE_SCHEMA_STEP,
@@ -402,6 +403,7 @@ test("observeVersion tracks platform_notes_changed and seeds platform_reviews on
     for (const step of [
       ...sdkReviewSchemaSteps,
       WORKSPACE_LIFECYCLE_SCHEMA_STEP,
+      FOLLOW_UP_SESSION_SCHEMA_STEP,
     ]) {
       s.db.exec(step.sql);
     }
@@ -640,6 +642,7 @@ test("updateRecordCommand atomically records app_sdk, flow_sdk, and platform dec
       ...appsSchemaSteps,
       ...sdkReviewSchemaSteps,
       WORKSPACE_LIFECYCLE_SCHEMA_STEP,
+      FOLLOW_UP_SESSION_SCHEMA_STEP,
     ]) {
       db.exec(step.sql);
     }
@@ -868,6 +871,21 @@ test("updateRecordCommand atomically records app_sdk, flow_sdk, and platform dec
   assert.strictEqual(accepted.count("flow_sdk_reviews"), 1);
   assert.strictEqual(accepted.count("platform_reviews"), 1);
   assert.strictEqual(accepted.count("follow_up_items"), 4);
+  // handoff로 열린 자식 session이 있는 항목은 그 session을 가리키고(Inbox가 그 session으로 간다), Home 항목은 자식이 없어 비어 있다.
+  assert.deepStrictEqual(
+    accepted.sql
+      .all(
+        "select workspace_kind as kind, session is not null as has from follow_up_items order by workspace_kind, id",
+        [],
+      )
+      .map((row) => [row["kind"], Number(row["has"])]),
+    [
+      [null, 0],
+      ["app", 1],
+      ["project", 1],
+      ["project", 1],
+    ],
+  );
   assert.strictEqual(
     loadLastFlowSdkReview(accepted.sql, PROJECT, "nightly-sync")?.through,
     "2.0.0",

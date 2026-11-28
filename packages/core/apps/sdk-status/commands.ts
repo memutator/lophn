@@ -42,6 +42,7 @@ const recordReview: CommandDefinition<typeof appSdkReviewRecord> = {
       return err({ code: "not_found", message: "app not found" });
     }
     let call: string | null = null;
+    let childSession: string | null = null;
     if (input.decision === "update") {
       if (input.body === undefined) {
         return err({
@@ -79,6 +80,7 @@ const recordReview: CommandDefinition<typeof appSdkReviewRecord> = {
         });
       }
       call = routed.value.call;
+      childSession = routed.value.session;
       tx.port(afterCommit).push(TEAM_SPAWNED_TOPIC, {
         parent: input.session,
         child: routed.value.session,
@@ -105,6 +107,7 @@ const recordReview: CommandDefinition<typeof appSdkReviewRecord> = {
         title: feature.title,
         proposal: feature.proposal,
         note: feature.note,
+        session: childSession,
       }),
       title: feature.title,
     }));

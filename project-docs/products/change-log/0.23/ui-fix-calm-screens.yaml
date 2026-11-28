@@ -11,6 +11,7 @@ change: |
   - Settings: General의 줄이 이름·도움말·meta 한 줄과 오른쪽 끝 입력 하나다. [Reset to default]는 사람이 바꾼 줄에만 있는 아이콘 단추다. 목록 값은 chip과 입력이 한 상자다(Enter나 +로 더하고 빈 칸에서 Backspace로 끝 chip을 지운다). Browser의 profile·login 줄은 단추 넷 대신 ⋯ menu 하나, bookmark·device 줄은 아이콘 단추 둘이다. Providers, Keyboard, Diagnostics도 같은 줄 모양이다.
   - Project settings: 탭 넷(General·Quick launch·Commands·Worktrees)으로 갈랐다. 탭을 옮겨도 저장 안 한 General 초안은 남는다. Save는 바뀌었을 때만 보인다. Commands의 회색 상자가 없어졌고 command 줄은 edit 아이콘과 ⋯ menu(Move up·Move down·Remove)다. sidebar의 "Manage commands"는 scroll 대신 Commands 탭을 고른다. 같은 form을 쓰는 Workspaces 상세 dialog도 같은 모양이다.
   - Source Control 패널: 머리가 한 줄이다(브랜치 고르기, ↑N ↓M, 찾기, 상태를 따르는 동기화 단추 하나, ⋯ menu). 대상 고르기와 고정(pin)이 없어졌다. 패널은 project의 맨 위 폴더를 보이고, 활성 탭이 lophn worktree에 있거나 "Show in Source Control"·브랜치 popover가 worktree를 가리킬 때만 그 worktree를 보인다(브랜치 옆 꼬리표의 ×나 탭 바꾸기로 돌아간다). 둘째 폴더는 이 패널에 나오지 않는다. 거르기 칸은 찾기 단추를 눌러야 선다. 커밋 단추는 [Commit | ▾] 한 덩어리다. 파일 줄의 조작은 hover 때 자리를 차지하지 않고 뜬다. 안내(읽기 전용, 충돌, 잘림)는 채운 띠가 아니라 표시와 글이다. 충돌 안내의 [Complete Merge]는 뺐다(커밋 단추가 같은 일을 한다).
+  - Source Control의 Untracked 묶음: 추적하지 않는 파일이 Changes에 섞이지 않고 Untracked 묶음에 따로 서며 기본은 접혀 수만 보인다. Changes의 수는 추적하는 파일의 고친 것만 센다. Changes 머리의 일괄 stage·discard는 추적하는 파일만(전에는 `all`이라 추적하지 않는 파일까지 stage하고 지웠다), Untracked 머리의 일괄 stage는 추적하지 않는 파일만 다룬다. ⋯ menu의 Stage All·Discard All은 전처럼 둘 다다.
   - 회색 띠: 대화의 "Couldn't check for new messages" 줄, app preview 탭의 안내 줄(agent 조작 줄이 서는 곳), 앱 panel·card 위 한 줄, secret 입력 창 머리, 보관된 session 안내의 회색 바탕을 없앴다.
   - sidebar scroll: 왼쪽 sidebar의 workspace 목록과 오른쪽 sidebar 본문이 native scrollbar 대신 줄 폭을 밀지 않는 얇은 막대(`parts/overlay-scroll`)를 쓴다. 마우스를 올리거나 scroll할 때만 보이고 끌 수 있다.
   - gallery: Source Control 화면 아홉(`source-control-*`), `inbox-notifications`, `project-settings-quick-launch`·`-commands`·`-worktrees`를 더했다.
@@ -30,6 +31,9 @@ decisions:
       Source Control은 맨 위 폴더만 보이고 worktree만 예외로 따라간다. 사람이 "선택된 explorer 따라가기"와 "제일 위 하나만" 가운데 뒤쪽을 골랐다. worktree 예외는 agent가 더했다: 활성 탭의 worktree를 못 보면 worktree에서 한 일을 커밋할 길이 없다.
     by: person
   - text: |
+      추적하지 않는 파일은 폴더 한 줄로 접지 않고 접힌 Untracked 묶음에 file 하나씩 둔다(사람이 추천안을 골랐다). 조사한 orca·paseo·t3code는 모두 file 하나씩 세어 Changes에 섞고 상한(1,000~5,000)과 경고로 막는다. 버린 길: `git status`처럼 폴더 한 줄로 접기(stage와 commit이 정확한 path를 쓰고 어느 도구도 그렇게 보이지 않는다), Changes에 섞은 채 상한만 낮추기(수가 여전히 추적하지 않는 폴더에 덮인다).
+    by: person
+  - text: |
       커밋 단추는 전체 폭이 아니라 오른쪽 끝 split 단추다(orca는 전체 폭). 화면 규칙이 form 단추를 오른쪽 끝에 두고 design Button이 전체 폭을 받지 않는다.
     by: agent
   - text: |
@@ -39,10 +43,11 @@ decisions:
       Access의 [Revoke]는 `danger`에서 테두리 단추로 낮췄다. 되돌릴 수 없는 일이지만 줄마다 채운 빨강이 서면 화면 전체가 경고로 읽힌다. kit에 조용한 danger 모양이 없어 secondary를 썼다.
     by: agent
 follow_up: |
-  Tools and skills의 줄(Trust, Change value, switch)은 `workspace/agents/`가 그려 이번에 손대지 않았다. Settings › Browser는 여전히 긴 한 쪽이다. Source Control 패널은 추적하지 않는 폴더를 file 하나씩 펼쳐 세므로(`--untracked-files=all`) 큰 폴더가 있으면 Changes 수가 커진다.
+  Tools and skills의 줄(Trust, Change value, switch)은 `workspace/agents/`가 그려 이번에 손대지 않았다. Settings › Browser는 여전히 긴 한 쪽이다. Source Control의 파일 목록은 가상화하지 않아 Untracked를 펴면 줄을 다 그린다(core 상한 10,000).
 checklist:
   - Inbox 탭 셋(Needs you, Notifications, History)과 개수가 맞게 서는지 본다
   - 왼쪽·오른쪽 sidebar에서 목록이 넘칠 때 막대가 줄 폭을 밀지 않고, 마우스를 올리면 보이고 끌리는지 본다
+  - Source Control의 Changes 수가 추적하는 파일만 세고, 추적하지 않는 파일은 접힌 Untracked 묶음에 수로 보이는지 본다
   - Source Control 패널이 맨 위 폴더를 보이고, worktree의 탭을 고르면 그 worktree로 바뀌며 꼬리표의 ×로 돌아가는지 본다
   - App details의 Run switch, 이름 바꾸기(Enter), 폴더 더하기·지우기가 되는지 본다
   - Project settings의 탭 넷과 sidebar "Manage commands"가 Commands 탭을 여는지 본다

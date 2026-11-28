@@ -75,10 +75,16 @@ export interface SourceControlPanelDeps {
   revealInOs?(path: string): void;
 }
 
+/** 버릴 것: 고른 파일들, 추적하는 파일의 고친 것 전부("tracked"), 추적하지 않는 파일까지 전부("all"). */
+type DiscardTarget = readonly SourceControlFile[] | "tracked" | "all";
+
+// `source_control/stage`가 한 번에 받는 path 수.
+const STAGE_BATCH = 1000;
+
 type Dialog =
   | {
       readonly kind: "discard";
-      readonly files: readonly SourceControlFile[] | "all";
+      readonly files: DiscardTarget;
     }
   | {
       readonly kind: "branch-new";
@@ -230,11 +236,14 @@ export function SourceControlPanel({
     () => groupFiles(status?.files ?? [], filter),
     [status?.files, filter],
   );
-  // Discard All은 필터와 상관없이 모든 변경이다.
-  const allChanges = useMemo(
-    () => groupFiles(status?.files ?? [], "").changes,
+  // 묶음 단추와 Discard All은 필터와 상관없이 그 묶음의 모든 파일이다.
+  const everything = useMemo(
+    () => groupFiles(status?.files ?? [], ""),
     [status?.files],
   );
+  const allChanges = everything.changes;
+  const allUntracked = everything.untracked;
+  const unstagedCount = allChanges.length + allUntracked.length;
   const conflicts = (status?.files ?? []).filter(
     (file) => file.conflicted,
   ).length;
@@ -330,16 +339,36 @@ export function SourceControlPanel({
     }
   };
 
-  const confirmDiscard = async (
-    files: readonly SourceControlFile[] | "all",
-  ) => {
+  const confirmDiscard = async (files: DiscardTarget) => {
     if (target === null) return;
     setDialog(null);
     await run("discard", () =>
       files === "all"
         ? source.discard(target, { all: true, include_untracked: true })
-        : source.discard(target, { paths: files.map((file) => file.path) }),
+        : files === "tracked"
+          ? source.discard(target, { all: true })
+          : source.discard(target, { paths: files.map((file) => file.path) }),
     );
+  };
+
+  // 묶음 하나만 stage한다. route가 한 번에 받는 path 수(1000)만큼 끊어 차례로 보낸다.
+  const stageFiles = (list: readonly SourceControlFile[]) => {
+    if (target === null || list.length === 0) return;
+    void run("stage", async () => {
+      let last = await source.stage(target, {
+        paths: list.slice(0, STAGE_BATCH).map((file) => file.path),
+      });
+      for (
+        let at = STAGE_BATCH;
+        last.ok && at < list.length;
+        at += STAGE_BATCH
+      ) {
+        last = await source.stage(target, {
+          paths: list.slice(at, at + STAGE_BATCH).map((file) => file.path),
+        });
+      }
+      return last;
+    });
   };
 
   // ---- 커밋 ----
@@ -517,7 +546,7 @@ export function SourceControlPanel({
       label: t("source-control.button.stage-all"),
       leading: <MenuIcon icon={sourceControlIcons.stage} />,
       separatorBefore: true,
-      disabled: readOnly || allChanges.length === 0,
+      disabled: readOnly || unstagedCount === 0,
     },
     {
       id: "unstage-all",
@@ -529,7 +558,7 @@ export function SourceControlPanel({
       id: "discard-all",
       label: t("source-control.button.discard-all"),
       leading: <MenuIcon icon={sourceControlIcons.discard} />,
-      disabled: readOnly || allChanges.length === 0,
+      disabled: readOnly || unstagedCount === 0,
     },
     {
       id: "collapse-all",
@@ -556,6 +585,7 @@ export function SourceControlPanel({
           "conflicts",
           "staged",
           "changes",
+          "untracked",
           "commits",
         ]),
       });
@@ -806,7 +836,11 @@ export function SourceControlPanel({
   const filtering = filter.trim() !== "";
   // 묶음 머리의 일괄 단추. 머리에 마우스를 올리거나 focus가 들어올 때만 보인다.
   const bulk = (
-    name: "stage-all" | "unstage-all" | "discard-all",
+    name:
+      | "unstage-all"
+      | "stage-changes"
+      | "discard-changes"
+      | "stage-untracked",
     icon: (typeof sourceControlIcons)[keyof typeof sourceControlIcons],
     onClick: () => void,
   ) => (
@@ -833,17 +867,18 @@ export function SourceControlPanel({
                   source.unstage(target, { all: true }),
                 ),
             )
-          : [
-              bulk("discard-all", sourceControlIcons.discard, () =>
-                setDialog({ kind: "discard", files: "all" }),
-              ),
-              bulk(
-                "stage-all",
-                sourceControlIcons.stage,
-                () =>
-                  void run("stage", () => source.stage(target, { all: true })),
-              ),
-            ]}
+          : section === "untracked"
+            ? bulk("stage-untracked", sourceControlIcons.stage, () =>
+                stageFiles(allUntracked),
+              )
+            : [
+                bulk("discard-changes", sourceControlIcons.discard, () =>
+                  setDialog({ kind: "discard", files: "tracked" }),
+                ),
+                bulk("stage-changes", sourceControlIcons.stage, () =>
+                  stageFiles(allChanges),
+                ),
+              ]}
       </span>
     );
   };
@@ -999,6 +1034,11 @@ export function SourceControlPanel({
         t("source-control.heading.changes"),
         groups.changes,
       )}
+      {changeSection(
+        "untracked",
+        t("source-control.heading.untracked"),
+        groups.untracked,
+      )}
       <PanelSection
         title={t("source-control.heading.commits")}
         folded={prefs.folded.has("commits")}
@@ -1042,19 +1082,21 @@ export function SourceControlPanel({
       {dialog?.kind === "discard" ? (
         <DiscardDialog
           name={
-            dialog.files !== "all" && dialog.files.length === 1
+            typeof dialog.files !== "string" && dialog.files.length === 1
               ? baseName(dialog.files[0]!.path)
               : null
           }
           tracked={
-            (dialog.files === "all" ? allChanges : dialog.files).filter(
-              (file) => !file.untracked,
-            ).length
+            typeof dialog.files === "string"
+              ? allChanges.length
+              : dialog.files.filter((file) => !file.untracked).length
           }
           untracked={
-            (dialog.files === "all" ? allChanges : dialog.files).filter(
-              (file) => file.untracked,
-            ).length
+            dialog.files === "all"
+              ? allUntracked.length
+              : dialog.files === "tracked"
+                ? 0
+                : dialog.files.filter((file) => file.untracked).length
           }
           onConfirm={() => void confirmDiscard(dialog.files)}
           onClose={() => setDialog(null)}

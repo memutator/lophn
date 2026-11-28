@@ -1,7 +1,7 @@
 // Source Control 화면의 순수 계산: 묶음 나누기, 상태 문자, 압축 디렉터리 tree, unified diff 읽기.
 import type { SourceControlFile } from "../../../../protocol/projects/source-control.ts";
 
-export type Section = "conflicts" | "staged" | "changes";
+export type Section = "conflicts" | "staged" | "changes" | "untracked";
 
 /** 파일 줄의 한 글자 상태(spec 5.2.2와 같은 글자). */
 export type StatusLetter = "M" | "A" | "D" | "R" | "U" | "C";
@@ -11,7 +11,7 @@ export function letterOf(
   section: Section,
 ): StatusLetter {
   if (section === "conflicts" || file.conflicted) return "C";
-  if (section === "changes" && file.untracked) return "U";
+  if (section === "untracked" || file.untracked) return "U";
   const code = section === "staged" ? file.index_status : file.worktree_status;
   if (code === "A") return "A";
   if (code === "D") return "D";
@@ -24,7 +24,9 @@ export function letterOf(
 export interface Groups {
   readonly conflicts: readonly SourceControlFile[];
   readonly staged: readonly SourceControlFile[];
+  /** 추적하는 파일의 고친 것. 추적하지 않는 파일은 `untracked`에 따로 둔다. */
   readonly changes: readonly SourceControlFile[];
+  readonly untracked: readonly SourceControlFile[];
   /** 고유 경로 수(사이드바 배지). */
   readonly unique: number;
 }
@@ -47,7 +49,10 @@ export function groupFiles(
       .filter((file) => file.staged && !file.conflicted)
       .sort(byPath),
     changes: shown
-      .filter((file) => (file.unstaged || file.untracked) && !file.conflicted)
+      .filter((file) => file.unstaged && !file.untracked && !file.conflicted)
+      .sort(byPath),
+    untracked: shown
+      .filter((file) => file.untracked && !file.conflicted)
       .sort(byPath),
     unique: new Set(files.map((file) => file.path)).size,
   };

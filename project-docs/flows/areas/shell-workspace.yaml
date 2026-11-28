@@ -2434,7 +2434,7 @@ flows:
       - route:source_control/suggest_cancel
     steps:
       - "보이는 것은 맨 위 등록 폴더다. 활성 탭이 lophn worktree에 있거나 Show in Source Control·브랜치 팝오버가 worktree를 가리키면 그 worktree를 보이고, 머리 줄 꼬리표의 닫기나 활성 탭 체크아웃 바뀜(store.follow)이 푼다. 가리킨 worktree가 사라지면 맨 위 폴더다"
-      - "머리 줄 하나에 브랜치 고르기·↑↓·지금 할 동기화 단추 하나(upstream 없으면 Publish, behind면 Pull, ahead면 Push, 아니면 Fetch)·⋯ menu(Fetch·Pull·Push, Refresh, tree·list, 일괄 stage·unstage·discard, Collapse All)가 서고, 찾기 단추는 머리 줄을 거르기 칸으로 바꾼다(Esc가 닫고 지운다). Conflicts·Staged Changes·Changes 묶음을 flat·tree로 보이고 파일·폴더·일괄 stage·unstage·discard를 한다. discard 확인은 tracked 되돌리기와 untracked 영구 삭제를 나눠 센다"
+      - "머리 줄 하나에 브랜치 고르기·↑↓·지금 할 동기화 단추 하나(upstream 없으면 Publish, behind면 Pull, ahead면 Push, 아니면 Fetch)·⋯ menu(Fetch·Pull·Push, Refresh, tree·list, 일괄 stage·unstage·discard, Collapse All)가 서고, 찾기 단추는 머리 줄을 거르기 칸으로 바꾼다(Esc가 닫고 지운다). Conflicts·Staged Changes·Changes·Untracked 묶음(추적하지 않는 파일은 Changes에 섞지 않고 Untracked에 따로 두며 기본은 접혀 수만 보인다)을 flat·tree로 보이고 파일·폴더·일괄 stage·unstage·discard를 한다. discard 확인은 tracked 되돌리기와 untracked 영구 삭제를 나눠 센다"
       - "커밋은 빈 메시지·staged 0·미해결 충돌·rebase·다른 쓰기 중에 끄고, 도는 동안 status.hooks로 Running <hook>…과 경과 초를 보인다. Commit & Push는 upstream이 없으면 Publish한다"
       - "Sparkles는 suggest_message로 받은 글을 입력 칸에 채우고(커밋하지 않는다) 멈춤은 suggest_cancel이다. 기본 model이 없으면 단추를 끈다. Commits 섹션은 펼칠 때 50개씩 읽고 커밋의 파일은 git_diff 탭(commit 범위)이다"
       - "브랜치 팝오버는 검색·Local/Remote·만들기·바꾸기·이름 바꾸기·지우기(-d)이고 맨 위 폴더나 lophn worktree가 쓰는 브랜치는 그 체크아웃으로 건너가고 그 밖의 체크아웃이 쓰는 것은 끈다"

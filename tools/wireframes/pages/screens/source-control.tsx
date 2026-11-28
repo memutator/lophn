@@ -11,7 +11,7 @@ export const sourceControlArea: Area = {
       id: "source-control-panel",
       title: "Source Control · changes",
       description:
-        "staged와 바뀐 파일이 있고 push할 커밋이 2개인 저장소다. 머리 줄은 브랜치 이름과 ↑2, 오른쪽 끝에 Push 단추와 ⋯ menu 하나다. 커밋 칸 아래 오른쪽 끝에 [Commit]과 그 옆 menu가 한 덩어리로 선다. 왼쪽은 sidebar 기본 폭, 오른쪽은 넓힌 폭에 Commits를 펼친 모양이다.",
+        "staged와 바뀐 파일이 있고 push할 커밋이 2개인 저장소다. 머리 줄은 브랜치 이름과 ↑2, 오른쪽 끝에 Push 단추와 ⋯ menu 하나다. 커밋 칸 아래 오른쪽 끝에 [Commit]과 그 옆 menu가 한 덩어리로 선다. 추적하지 않는 파일은 Changes에 섞이지 않고 Untracked 묶음에 따로 서며 기본은 접혀 수만 보인다. 왼쪽은 sidebar 기본 폭(기본 접힘), 오른쪽은 넓힌 폭에 Untracked와 Commits를 펼친 모양이다.",
       render: () => <SourceControlScene show="dirty" />,
     },
     {

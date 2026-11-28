@@ -357,9 +357,9 @@ export function Changes(props: ChangesProps) {
       ? []
       : section === "staged"
         ? ["unstage"]
-        : section === "changes"
-          ? ["discard", "stage"]
-          : [];
+        : section === "conflicts"
+          ? []
+          : ["discard", "stage"];
     return [
       <div
         key={`dir:${key}`}

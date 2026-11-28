@@ -63,7 +63,7 @@ function Column({
   show: SourceControlShow;
   /** 칸 폭(space token 식). */
   width: string;
-  /** Commits 섹션을 펼친 채 그린다. */
+  /** Commits와 Untracked 섹션을 펼친 채 그린다. */
   commits: boolean;
 }) {
   const deps = useMemo((): SourceControlPanelDeps => {
@@ -72,7 +72,8 @@ function Column({
     const checkout = show === "worktree" ? WORKTREE : FOLDER;
     store.update(checkoutKey(checkout), {
       view: show === "tree" ? "tree" : "flat",
-      folded: new Set(commits ? [] : ["commits"]),
+      // 좁은 칸은 패널의 기본 접힘(Commits, Untracked) 그대로, 넓은 칸은 다 펼친다.
+      folded: new Set(commits ? [] : ["commits", "untracked"]),
       draft: show === "dirty" ? "Split the weekly plan by category" : "",
     });
     return {

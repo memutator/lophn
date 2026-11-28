@@ -4,7 +4,12 @@ import type { CheckoutRef } from "../worktrees/source.ts";
 
 export type ChangesView = "flat" | "tree";
 
-export type SectionKey = "conflicts" | "staged" | "changes" | "commits";
+export type SectionKey =
+  | "conflicts"
+  | "staged"
+  | "changes"
+  | "untracked"
+  | "commits";
 
 export interface CheckoutPrefs {
   readonly draft: string;
@@ -17,8 +22,9 @@ export interface CheckoutPrefs {
 const DEFAULT_PREFS: CheckoutPrefs = {
   draft: "",
   view: "flat",
-  // Commits는 펼칠 때 읽는다(spec 5.1.5 기본 접힘).
-  folded: new Set<SectionKey>(["commits"]),
+  // Commits는 펼칠 때 읽는다(spec 5.1.5 기본 접힘). Untracked는 build 산출물 같은 큰 폴더가 file 하나씩 서므로
+  // 접어 두고 수만 보인다.
+  folded: new Set<SectionKey>(["commits", "untracked"]),
   closedDirs: new Set(),
 };
 

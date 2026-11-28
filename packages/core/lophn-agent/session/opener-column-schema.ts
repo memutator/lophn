@@ -25,7 +25,8 @@ begin
   select raise(abort, 'the opener of a session is fixed');
 end;`;
 
-// 있는 session은 지금 남은 표시로 채운다. 순서는 가장 확실한 표시부터다.
+// 있는 session은 지금 남은 표시로 채운다. 순서는 가장 확실한 표시부터이고, 표시가 없으면 첫 메시지를 보낸 쪽을 본다(옛 `call send`가 연 root는 agent가 보낸
+// 첫 call로, step을 싣고 간 program 메시지는 workflow로 알아본다). 그래도 없으면 사람이 연 root다.
 export const SESSION_OPENER_SCHEMA_STEP: SchemaStep = {
   id: "lophn-agent.sessions.opener",
   sql: `${ADD_COLUMN}
@@ -37,7 +38,15 @@ update sessions set opener = case
   when exists (select 1 from job_runs j where j.session = sessions.id) then 'job'
   when exists (select 1 from runs r where r.session = sessions.id) then 'run'
   when called_from_kind is not null then 'agent'
-  else 'person'
+  else coalesce((
+    select case
+      when m.from_kind = 'agent' then 'agent'
+      when m.from_kind = 'program' and m.step_instance is not null then 'workflow'
+      when m.from_kind = 'remote' then 'machine'
+      when m.from_kind = 'app' then 'app'
+    end
+    from messages m where m.session = sessions.id order by m.created_seq limit 1
+  ), 'person')
 end;${IMMUTABLE}`,
 };
 

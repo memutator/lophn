@@ -66,6 +66,7 @@ function target(
     agent,
     accepting,
     open: true,
+    workspace_archived: false,
     spawned_by: spawned_by as TargetSession["spawned_by"],
     opened_by_machine: null,
     // 사람이 연 root다(사람이 보이지 않는 부모). 형제는 같은 부모의 root다.
@@ -629,6 +630,30 @@ test("resume reopens a dead session you can reach and takes input again; an aliv
   assert.ok(!seat.ok && seat.error.code === "invalid_input");
   const missing = resume("ses_nowhere", "r6");
   assert.ok(!missing.ok && missing.error.code === "not_found");
+});
+
+// 열려 있지만 workspace가 보관돼 입력을 받지 못하는 session은 죽은 것이 아니다: message도 resume도 workspace를 이유로 거절한다.
+test("an open session whose workspace is archived is refused by message and resume for the workspace, not as dead or alive", () => {
+  const world = setup({
+    ...team(),
+    [RECEIVER]: {
+      ...target(RECEIVER, false, lophn, SENDER),
+      workspace_archived: true,
+    },
+  });
+  for (const resume of [false, true]) {
+    const refused = world.router.route(world.tx, {
+      ...base,
+      to: { session: RECEIVER },
+      dedup: `a-${resume}`,
+      ...(resume ? { resume: true } : {}),
+    });
+    assert.ok(!refused.ok && refused.error.code === "conflict");
+    assert.match(
+      refused.error.message,
+      /the workspace of session ses_receiver is archived/,
+    );
+  }
 });
 
 // 쥐고 있던 일을 영영 못 닫는 일이 없어야 한다: 자식을 기다리며 결과를 쥔 session의 뒤 turn이 끝나지 못하거나 core가 다시 켜지면

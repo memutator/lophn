@@ -120,6 +120,7 @@ export function createSessionDirectory(
         row.runs_on === null &&
         acceptsInput(row, workspaceArchived(workspaceOf(row))),
       open: row.lifecycle === "open",
+      workspace_archived: workspaceArchived(workspaceOf(row)),
       spawned_by: row.spawned_by as Id<"ses"> | null,
       virtual_parent: virtualParentOf(row),
       editor: editorOf(row),
@@ -194,6 +195,11 @@ export function createSessionDirectory(
           code: "conflict",
           message: `the workspace of session ${session} is archived; it cannot be resumed`,
         });
+      }
+      // 다시 열어도 팀 상한 안이어야 한다(자식을 끝내고 새로 열고 끝난 것을 되살리는 길로 상한을 넘지 못한다).
+      if (row.spawned_by !== null) {
+        const slot = spawnSlot(tx, row.spawned_by as Id<"ses">);
+        if (!slot.ok) return slot;
       }
       tx.sql.run(
         "update sessions set lifecycle = 'open', state_seq = ? where id = ?",

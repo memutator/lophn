@@ -32,6 +32,7 @@ function world() {
     agent: { agent: "lophn_home", workspace: null },
     accepting: true,
     open: true,
+    workspace_archived: false,
     spawned_by: null,
     opened_by_machine: null,
     virtual_parent: null,

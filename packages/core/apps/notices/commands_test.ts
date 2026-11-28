@@ -30,6 +30,7 @@ import {
 import { installRouterEnvironment } from "../../router/environment.ts";
 import type { TargetSession } from "../../router/ports.ts";
 import { afterCommit } from "../../storage/ledger/after-commit.ts";
+import { conversationTestSteps } from "../../lophn-agent/session/test-steps.ts";
 import { appsSchemaSteps } from "../registration/schema.ts";
 import {
   UPDATE_RECORD_CONTEXT,
@@ -643,6 +644,7 @@ test("updateRecordCommand atomically records app_sdk, flow_sdk, and platform dec
       ...sdkReviewSchemaSteps,
       WORKSPACE_LIFECYCLE_SCHEMA_STEP,
       FOLLOW_UP_SESSION_SCHEMA_STEP,
+      ...conversationTestSteps,
     ]) {
       db.exec(step.sql);
     }
@@ -663,6 +665,7 @@ test("updateRecordCommand atomically records app_sdk, flow_sdk, and platform dec
 
     const calls = new Map<string, AgentCallRow>();
     const routedTargets: unknown[] = [];
+    const parents = new Map<string, TargetSession["spawned_by"]>();
     let targetSeq = 1;
     const makeTarget = (): TargetSession => ({
       session:
@@ -671,6 +674,7 @@ test("updateRecordCommand atomically records app_sdk, flow_sdk, and platform dec
       agent: { agent: "lophn_home", workspace: null },
       accepting: true,
       open: true,
+      workspace_archived: false,
       spawned_by: null,
       opened_by_machine: null,
       virtual_parent: null,
@@ -684,7 +688,11 @@ test("updateRecordCommand atomically records app_sdk, flow_sdk, and platform dec
         callPolicy: () => DEFAULT_CALL_POLICY,
         announce: () => {},
         directory: {
-          find: (session) => ({ ...makeTarget(), session, spawned_by: null }),
+          find: (session) => ({
+            ...makeTarget(),
+            session,
+            spawned_by: parents.get(session) ?? null,
+          }),
           resolveAddress: (address) => {
             routedTargets.push(address);
             return refuse
@@ -700,8 +708,11 @@ test("updateRecordCommand atomically records app_sdk, flow_sdk, and platform dec
           setWorkflowOrigin: () => {},
           openMember: () =>
             err({ code: "forbidden", message: "not in this test" }),
-          open: (_tx, _agent, _opener, spawnedBy) =>
-            ok({ ...makeTarget(), spawned_by: spawnedBy }),
+          open: (_tx, _agent, _opener, spawnedBy) => {
+            const target = { ...makeTarget(), spawned_by: spawnedBy };
+            parents.set(target.session, spawnedBy);
+            return ok(target);
+          },
           accepts: () => null,
           app: () => null,
           projectOfIdentity: () => null,
@@ -865,10 +876,11 @@ test("updateRecordCommand atomically records app_sdk, flow_sdk, and platform dec
     { session: SESSION, turn: TURN, operations },
     {} as never,
   );
-  assert.ok(res.ok);
+  assert.ok(res.ok, JSON.stringify(res));
   assert.strictEqual(res.value.follow_ups.length, 4);
   assert.strictEqual(res.value.calls.length, 3);
-  assert.strictEqual(accepted.routedTargets.length, 3);
+  // 같은 project에 가는 둘째 handoff는 이번 호출에서 이미 연 자식에게 말해 이름을 새로 풀지 않는다(call은 셋, 연 자식은 둘).
+  assert.strictEqual(accepted.routedTargets.length, 2);
   assert.strictEqual(accepted.count("sdk_reviews"), 1);
   assert.strictEqual(accepted.count("flow_sdk_reviews"), 1);
   assert.strictEqual(accepted.count("platform_reviews"), 1);

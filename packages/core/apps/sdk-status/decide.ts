@@ -22,6 +22,7 @@ import {
   insertFollowUp,
   insertPlatformReview,
 } from "../../follow-ups/mod.ts";
+import { type HandoffWorkspace, handoffTargetOf } from "./handoff-child.ts";
 import {
   FAILURE_TEXTS,
   failureCode,
@@ -237,20 +238,31 @@ function routeHandoff(
       workspace: { app: string } | { project: string } | { home: true };
     };
     body: { type: "text"; text: string }[];
+    // 받는 workspace와 이번 호출에서 이미 연 자식(key는 `<kind>:<id>`). 부모가 이미 handoff로 연 열린 자식이 있으면 그 자식에게 말한다.
+    workspace: HandoffWorkspace | null;
+    opened: Map<string, string>;
   },
 ): Result<{ call: string | null; session: string | null }> {
   const environment = routerEnvironment();
   if (!environment.ok) return environment;
   const router = routerFor(tx);
   if (!router.ok) return router;
+  const target =
+    params.session !== null && params.workspace !== null
+      ? handoffTargetOf(
+          tx,
+          params.session,
+          params.workspace,
+          params.to,
+          params.opened,
+        )
+      : { to: params.to, spawn: true as const, unlimited: true as const };
   const routed =
     params.session !== null
       ? router.value.route(tx, {
           from: { kind: "agent", session: params.session },
-          to: params.to,
+          ...target,
           reply: "result",
-          spawn: true,
-          unlimited: true,
           body: params.body,
           refs: [],
           reply_to: null,
@@ -288,7 +300,21 @@ function routeHandoff(
       message: FAILURE_TEXTS.not_found,
     });
   }
-  if (params.session !== null && routed.value.session !== null) {
+  if (
+    params.workspace !== null &&
+    routed.value.session !== null &&
+    "spawn" in target
+  ) {
+    params.opened.set(
+      `${params.workspace.kind}:${params.workspace.id}`,
+      routed.value.session,
+    );
+  }
+  if (
+    params.session !== null &&
+    routed.value.session !== null &&
+    "spawn" in target
+  ) {
     tx.port(afterCommit).push(TEAM_SPAWNED_TOPIC, {
       parent: params.session,
       child: routed.value.session,
@@ -374,6 +400,7 @@ export const updateRecordCommand: CommandDefinition<
 
     // Phase 2: 모든 handoff를 라우팅한다(거절 시 review·follow-up을 쓰지 않고 즉시 실패).
     const opCalls = new Map<number, string | null>();
+    const openedHandoffs = new Map<string, string>();
     // 그 일을 맡아 열린 자식 session. follow-up 항목이 가리킨다(operation, 플랫폼은 handoff마다).
     const opSessions = new Map<string, string | null>();
     const calls: string[] = [];
@@ -400,6 +427,8 @@ export const updateRecordCommand: CommandDefinition<
             workspace: { app: appSlugs.get(op.app)! },
           },
           body: op.body!,
+          workspace: { kind: "app", id: op.app },
+          opened: openedHandoffs,
         });
         if (!routed.ok) return routed;
         opCalls.set(index, routed.value.call);
@@ -419,6 +448,8 @@ export const updateRecordCommand: CommandDefinition<
             workspace: { project: op.project },
           },
           body: op.body!,
+          workspace: { kind: "project", id: op.project },
+          opened: openedHandoffs,
         });
         if (!routed.ok) return routed;
         opCalls.set(index, routed.value.call);
@@ -435,6 +466,8 @@ export const updateRecordCommand: CommandDefinition<
               turn: null,
               to: { agent: WORKSPACE_LOPHN, workspace: { home: true } },
               body: handoff.body,
+              workspace: null,
+              opened: openedHandoffs,
             });
             if (!routed.ok) return routed;
             recordSession(routed.value.session);
@@ -456,6 +489,11 @@ export const updateRecordCommand: CommandDefinition<
             turn: input.turn,
             to,
             body: handoff.body,
+            workspace: {
+              kind: handoff.workspace.kind,
+              id: handoff.workspace.id,
+            },
+            opened: openedHandoffs,
           });
           if (!routed.ok) return routed;
           if (routed.value.call !== null) calls.push(routed.value.call);

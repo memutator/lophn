@@ -464,6 +464,143 @@ test("max_depth와 max_members를 넘는 spawn은 conflict이고 session이 남�
   assert.deepStrictEqual(count(), beforeFull);
 });
 
+// 권한 경계다: 자식을 끝내고 새로 열고 끝난 자식을 되살리는 길로 팀 상한을 넘지 못한다.
+test("끝난 자식을 되살려도 팀 상한을 넘지 못한다", () => {
+  const { sql, tx, spawn } = teamWorld();
+  const root = commandsOf().open.handle(
+    tx,
+    user,
+    { id: "ses_root", agent: REVIEWER, workspace: null } as never,
+    {} as never,
+  );
+  assert.ok(root.ok);
+  const directory = createSessionDirectory({ ...deps, sql: () => sql });
+  const children = Array.from({ length: 8 }, () => String(spawn("ses_root")));
+  assert.ok(children.every((id) => id.startsWith("ses_")));
+  sql.run("update sessions set lifecycle = 'archived' where id = ?", [
+    children[0],
+  ]);
+  // 빈 자리에 새 자식이 들어가 다시 가득 찼다.
+  assert.equal(typeof spawn("ses_root"), "string");
+  const full = directory.reopen(tx, children[0] as never);
+  assert.ok(!full.ok && full.error.code === "conflict");
+  assert.deepStrictEqual(
+    sql.get("select lifecycle from sessions where id = ?", [children[0]])?.[
+      "lifecycle"
+    ],
+    "archived",
+  );
+  // 자리가 나면 되살아난다.
+  sql.run("update sessions set lifecycle = 'archived' where id = ?", [
+    children[1],
+  ]);
+  assert.ok(directory.reopen(tx, children[0] as never).ok);
+});
+
+// root의 보이지 않는 부모는 열 때 적은 opener 하나로 정한다. 여는 길마다 맞는 값이 적혀야 형제가 잘못 생기지 않는다.
+test("session은 여는 길마다 맞는 opener로 열린다", () => {
+  const { sql, tx, spawn } = teamWorld();
+  const directory = createSessionDirectory({ ...deps, sql: () => sql });
+  const at = { agent: REVIEWER, workspace: null } as never;
+  const openerOf = (session: unknown) =>
+    sql.get("select opener from sessions where id = ?", [String(session)])?.[
+      "opener"
+    ];
+  const commands = commandsOf();
+  const person = commands.open.handle(
+    tx,
+    user,
+    { id: "ses_person", agent: REVIEWER, workspace: null } as never,
+    {} as never,
+  );
+  assert.ok(person.ok);
+  const run = commands.open.handle(
+    tx,
+    { ...user, principal: "machine:runs" },
+    { id: "ses_run", agent: REVIEWER, workspace: null } as never,
+    {} as never,
+  );
+  assert.ok(run.ok);
+  const app = commands.appOpen.handle(
+    tx,
+    {
+      ...user,
+      principal: "machine:app-runtime",
+      actor: "machine",
+    } as RequestContext,
+    {
+      id: "ses_app",
+      agent: REVIEWER,
+      workspace: null,
+      app: APP,
+    } as never,
+    {} as never,
+  );
+  assert.ok(app.ok, JSON.stringify(app));
+  const flow = directory.open(tx, at, { kind: "program" }, null, {
+    workflowOrigin: {
+      project: PROJECT as never,
+      workflow: "demo",
+      instance: "wfi_00000000000000000000000001" as never,
+      step: "a",
+    },
+  });
+  assert.ok(flow.ok);
+  const mail = directory.open(
+    tx,
+    at,
+    {
+      kind: "remote",
+      machine: "mch_0aaaaaaaaaaaaaaaaaaaaaaaaa" as never,
+      computer: "laptop",
+      agent: "lophn",
+      session: null,
+      name: "Lophn",
+    },
+    null,
+  );
+  assert.ok(mail.ok, JSON.stringify(mail));
+  const child = spawn("ses_person");
+  assert.equal(typeof child, "string");
+  assert.deepStrictEqual(
+    [
+      "ses_person",
+      "ses_run",
+      "ses_app",
+      flow.value.session,
+      mail.value.session,
+      child,
+    ].map(openerOf),
+    ["person", "run", "app", "workflow", "machine", "agent"],
+  );
+});
+
+// `/update` handoff만 팀 상한을 세지 않는다. 상한이 가득 차도 unlimited가 아닌 spawn은 conflict다.
+test("가득 찬 팀에도 unlimited로 연 자식만 들어간다", () => {
+  const { sql, tx, spawn } = teamWorld();
+  const root = commandsOf().open.handle(
+    tx,
+    user,
+    { id: "ses_root", agent: REVIEWER, workspace: null } as never,
+    {} as never,
+  );
+  assert.ok(root.ok);
+  for (let n = 0; n < 8; n += 1)
+    assert.equal(typeof spawn("ses_root"), "string");
+  const directory = createSessionDirectory({ ...deps, sql: () => sql });
+  const open = (options?: { unlimited: true }) =>
+    directory.open(
+      tx,
+      { agent: REVIEWER, workspace: null } as never,
+      { kind: "agent", session: "ses_root" as never },
+      "ses_root" as never,
+      options,
+    );
+  const refused = open();
+  assert.ok(!refused.ok && refused.error.code === "conflict");
+  assert.ok(open({ unlimited: true }).ok);
+});
+
 // workflow_origin은 step을 넘길 때마다 바뀌고, spawn 자식만 열 때 부모 것을 이어받는다(일반 call로 열린 session은 아니다).
 test("workflow_origin은 갱신되고 spawn 자식만 이어받으며 SessionStarted에 실린다", () => {
   const { sql, tx } = teamWorld();

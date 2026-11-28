@@ -58,6 +58,7 @@ function router() {
       agent: lophn,
       accepting: true,
       open: true,
+      workspace_archived: false,
       spawned_by: null,
       opened_by_machine: null,
       virtual_parent: null,
@@ -70,6 +71,7 @@ function router() {
       agent: lophn,
       accepting: true,
       open: true,
+      workspace_archived: false,
       // 팀원은 lead의 자식이다(결과가 돌아온다).
       spawned_by: LEAD as TargetSession["spawned_by"],
       opened_by_machine: null,

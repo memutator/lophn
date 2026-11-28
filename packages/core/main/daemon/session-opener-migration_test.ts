@@ -51,6 +51,37 @@ test("session opener는 옛 session의 남은 표시로 채워지고 그 뒤 바
     open("ses_mail", "opened_by_machine|'mch_x'");
     open("ses_job", "");
     open("ses_run", "");
+    // 표시가 없으면 첫 메시지를 보낸 쪽이 연 쪽이다.
+    let message = 0;
+    const first = (
+      session: string,
+      kind: string,
+      ref: string | null,
+      step = false,
+    ) => {
+      message += 1;
+      db.exec(
+        `insert into messages (id, session, from_kind, from_ref, step_instance, step_name, body, created_seq, created_at, state_seq)
+         values ('msg_${message}', '${session}', '${kind}', ${ref === null ? "null" : `'${ref}'`},
+           ${step ? "'wfi_1', 's'" : "null, null"}, '${"a".repeat(64)}', ${message}, 't', ${message})`,
+      );
+    };
+    for (const id of [
+      "ses_old_call",
+      "ses_old_step",
+      "ses_old_remote",
+      "ses_old_app",
+      "ses_old_program",
+      "ses_old_human",
+    ])
+      open(id, "");
+    first("ses_old_call", "agent", "ses_person");
+    first("ses_old_step", "program", null, true);
+    first("ses_old_remote", "remote", "{}");
+    first("ses_old_app", "app", "app_x");
+    first("ses_old_program", "program", null);
+    first("ses_old_human", "human", null);
+    first("ses_old_human", "agent", "ses_person");
     db.exec(`insert into job_runs (id, job, due_at, missed_count, state, session, created_at)
       values ('jrn_1', 'job_1', 't', 0, 'done', 'ses_job', 't')`);
     db.exec(`insert into runs (id, kind, target, session_opened, state, created_at, state_seq, session, finished_at)
@@ -74,6 +105,12 @@ test("session opener는 옛 session의 남은 표시로 채워지고 그 뒤 바
         ["ses_mail", "machine"],
         ["ses_job", "job"],
         ["ses_run", "run"],
+        ["ses_old_call", "agent"],
+        ["ses_old_step", "workflow"],
+        ["ses_old_remote", "machine"],
+        ["ses_old_app", "app"],
+        ["ses_old_program", "person"],
+        ["ses_old_human", "person"],
       ],
     );
     assert.throws(() =>

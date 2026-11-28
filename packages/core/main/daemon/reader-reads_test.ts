@@ -193,6 +193,25 @@ test("reader에서 project의 팀원은 session list에서 부모와 형제를 h
     [EDITOR, "parent"],
     [W2, "sibling"],
   ]);
+  // 앱이 연 root와 다른 컴퓨터의 mail이 연 root는 부모가 없어 사람이 연 root와 형제가 아니고 서로도 아니다.
+  const APP_ROOT = ses(210);
+  const MAIL_ROOT = ses(211);
+  for (const [id, opener, at] of [
+    [APP_ROOT, "app", 210],
+    [MAIL_ROOT, "machine", 211],
+  ] as const) {
+    db.prepare(
+      `insert into sessions (id, agent, opener, created_seq, state_seq)
+       values (?, 'lophn', ?, ?, ?)`,
+    ).run(id, opener, at, at);
+  }
+  assert.deepEqual(pairs(APP_ROOT), []);
+  assert.deepEqual(pairs(MAIL_ROOT), []);
+  assert.ok(
+    list(PARENT).sessions.every(
+      (one) => one.session !== APP_ROOT && one.session !== MAIL_ROOT,
+    ),
+  );
   const editorView = pairs(EDITOR);
   assert.deepEqual(
     editorView.filter(([id]) => id === W1 || id === W2),

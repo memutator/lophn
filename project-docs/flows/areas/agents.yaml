@@ -409,6 +409,10 @@ flows:
         code: conflict
         when: 닿는 session이 죽었다(보관됐거나 입력을 받지 않는다. message는 "resume it or spawn a new one"이라 알린다)
         observe: [response]
+      - id: workspace-archived
+        code: conflict
+        when: 닿는 session이 열려 있지만 workspace가 보관돼 입력을 받지 못한다("the workspace of session <id> is archived". 죽은 것이 아니라 resume이 아니라 workspace를 되살려야 한다)
+        observe: [response]
       - id: session-not-found
         code: not_found
         when: 받는 session이 없다, 또는 보낸 session을 Router가 찾지 못했다
@@ -450,8 +454,8 @@ flows:
     code: [packages/core/router/router.ts, packages/core/router/commands.ts, packages/core/lophn-agent/workspaces/directory.ts, packages/core/lophn-agent/session/reopen-schema.ts, packages/protocol/lophn-agent/a2a.ts]
     steps:
       - agent가 lophn resume으로 받는 session ID, 본문, dedup(tool call ID)을 보낸다. 자격 검사와 dedup은 message와 같다
-      - Router가 받는 session을 찾고(없으면 not_found) message와 같은 도달 규칙을 본다(닿지 않으면 forbidden, 자기 자신은 닿지 않는다). 다른 컴퓨터에서 도는 자식의 자리면 invalid_input이다. 이미 산 session이면 conflict("session <id> is alive; message it")다
-      - 죽은 session은 directory가 다시 연다(lifecycle을 open으로, 그 workspace가 보관됐으면 conflict). 보관이 한 일은 되돌리지 않는다. 받은 call은 receiver_ended로 닫힌 그대로이고 돌던 turn은 interrupted 그대로이며 되돌려 준 탭도 그대로다. 화면에는 `SessionStarted{revived가 true}`와 `StateChanged{sessions}`가 간다
+      - Router가 받는 session을 찾고(없으면 not_found) message와 같은 도달 규칙을 본다(닿지 않으면 forbidden, 자기 자신은 닿지 않는다). 다른 컴퓨터에서 도는 자식의 자리면 invalid_input이다. 입력을 받는 산 session이면 conflict("session <id> is alive; message it")다. 열린 채 workspace가 보관돼 입력을 받지 못하는 session은 산 것도 죽은 것도 아니라 conflict("the workspace of session <id> is archived")다
+      - 죽은 session은 directory가 다시 연다(lifecycle을 open으로, 그 workspace가 보관됐으면 conflict, spawned_by가 있으면 spawn과 같은 팀 상한과 깊이를 본다. 가득 차면 conflict라 끝난 자식을 되살려 상한을 넘지 못한다). 보관이 한 일은 되돌리지 않는다. 받은 call은 receiver_ended로 닫힌 그대로이고 돌던 turn은 interrupted 그대로이며 되돌려 준 탭도 그대로다. 화면에는 `SessionStarted{revived가 true}`와 `StateChanged{sessions}`가 간다
       - 그 뒤는 message와 같다. 명함 modality 검사, accepted 행과 queue 입력, 보낸 쪽이 받는 쪽의 부모면 reply result라 그 turn의 마지막 글이 돌아온다. 검사가 거절하면 tx가 되돌아가 다시 열림도 남지 않는다
     outcomes:
       - id: resumed
@@ -471,7 +475,11 @@ flows:
         observe: [response]
       - id: workspace-archived
         code: conflict
-        when: 받는 session의 workspace가 보관돼 있어 다시 열어도 입력을 받지 못한다
+        when: 받는 session의 workspace가 보관돼 있어 열린 채로든 다시 열어도 입력을 받지 못한다
+        observe: [response]
+      - id: team-full
+        code: conflict
+        when: 되살릴 session이 spawn으로 열린 자식인데 팀이 가득 찼다(root 아래 열린 자손이 max_members)
         observe: [response]
       - id: session-not-found
         code: not_found
@@ -900,7 +908,7 @@ flows:
       - agent가 lophn session list로 읽는다. 목록은 prompt에 넣지 않는다
       - "부른 session의 부모, 자식(보관된 것도), 같은 부모의 형제(보관된 것도)를 싣는다. root의 부모 자리는 session이 열릴 때 정해져 바뀌지 않는 opener로 가른다: 사람이 연 root끼리, 같은 workflow instance가 연 root끼리 형제이고 앱, machine, job, run, 다른 agent(자리)가 연 root는 형제가 없다. 일회성 workflow의 editor session은 그 instance의 root들의 부모이고 root는 editor의 자식이다. 손자와 사촌은 보이지 않는다. 보이는 session은 모두 message로 닿는다"
       - "root 형제가 많으면(사람이 연 root끼리) 가장 최근 것 30개만 싣고 나머지 수를 omitted_siblings로 돌려준다. 안 실린 형제에게도 message는 session id로 닿는다"
-      - 각 줄에 관계(parent, child, sibling)와 상태(working은 도는 turn이나 승인을 기다리는 turn, idle은 입력을 받고 쉼, dead는 보관됐거나 입력을 받지 못함)와 마지막 agent 메시지의 160자를 싣는다. 다른 컴퓨터에서 도는 자식(자리)은 computer에 그 컴퓨터 이름을, delivery에 spawn call의 배달 상태를 싣고 배달이 running이면 working이다. 이 기계의 session은 computer와 delivery가 null이다
+      - 각 줄에 관계(parent, child, sibling)와 상태(working은 도는 turn이나 승인을 기다리는 turn, idle은 입력을 받고 쉼, dead는 보관됐거나 입력을 받지 못함)와 마지막 agent 메시지의 160자를 싣는다. 다른 컴퓨터에서 도는 자식(자리)은 computer에 그 컴퓨터 이름을, delivery에 spawn call의 배달 상태를 싣고 배달이 running이면 working이다. 이 기계의 session에는 두 칸이 없다
       - GUI 탭의 자식 session은 core(terminal-agents wiring)가 그 탭의 ACP 상태(승인을 기다리면 working)와 제목으로 바꿔 내고, 묶인 탭이 없으면 idle이다(입력이 오면 core가 탭을 연다)
     outcomes:
       - id: ok

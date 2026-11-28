@@ -35,6 +35,7 @@ import { installRouterEnvironment } from "../../router/environment.ts";
 import type { TargetSession } from "../../router/ports.ts";
 import { createTargetAuthorizer } from "../../storage/ledger/target-authorization.ts";
 import { appsSchemaSteps } from "../registration/schema.ts";
+import { conversationTestSteps } from "../../lophn-agent/session/test-steps.ts";
 import { sdkReviewCommands } from "./commands.ts";
 import { loadLastReview } from "./review-store.ts";
 import { sdkReviewSchemaSteps } from "./schema.ts";
@@ -57,6 +58,7 @@ function world(refuse: boolean) {
     ...sdkReviewSchemaSteps,
     WORKSPACE_LIFECYCLE_SCHEMA_STEP,
     FOLLOW_UP_SESSION_SCHEMA_STEP,
+    ...conversationTestSteps,
   ]) {
     db.exec(step.sql);
   }
@@ -70,12 +72,14 @@ function world(refuse: boolean) {
     ).run(app, slug, slug);
   }
   const rows = new Map<string, AgentCallRow>();
+  const opened: string[] = [];
   const target: TargetSession = {
     session: id("ses", 2) as TargetSession["session"],
     transport: "lophn",
     agent: { agent: "lophn_app", workspace: null },
     accepting: true,
     open: true,
+    workspace_archived: false,
     spawned_by: null,
     opened_by_machine: null,
     virtual_parent: null,
@@ -88,7 +92,17 @@ function world(refuse: boolean) {
       callPolicy: () => DEFAULT_CALL_POLICY,
       announce: () => {},
       directory: {
-        find: (session) => ({ ...target, session, spawned_by: null }),
+        find: (session) => {
+          const row = db
+            .prepare("select spawned_by from sessions where id = ?")
+            .get(session);
+          return {
+            ...target,
+            session,
+            spawned_by: (row?.["spawned_by"] ??
+              null) as TargetSession["spawned_by"],
+          };
+        },
         // 거절은 call 정책(private)이나 없는 곳이 router 안에서 내는 오류와 같은 길로 돌아온다.
         resolveAddress: () =>
           refuse
@@ -104,8 +118,21 @@ function world(refuse: boolean) {
         openMember: () =>
           err({ code: "forbidden", message: "not in this test" }),
         // handoff는 호출한 home session의 자식으로 열린다.
-        open: (_tx, _agent, _opener, spawnedBy) =>
-          ok({ ...target, spawned_by: spawnedBy }),
+        open: (tx, _agent, _opener, spawnedBy) => {
+          const session = id("ses", 50 + opened.length);
+          opened.push(session);
+          // 열린 session 행이 있어야 다음 handoff가 그 자식을 알아본다.
+          tx.sql.run(
+            `insert into sessions (id, agent, workspace_kind, workspace_id, app, spawned_by, created_seq, state_seq)
+             values (?, 'lophn_app', 'app', ?, ?, ?, ?, ?)`,
+            [session, APP, APP, spawnedBy, opened.length, opened.length],
+          );
+          return ok({
+            ...target,
+            session: session as TargetSession["session"],
+            spawned_by: spawnedBy,
+          });
+        },
         accepts: () => null,
         app: () => null,
         projectOfIdentity: () => null,
@@ -167,7 +194,7 @@ function world(refuse: boolean) {
     }) as unknown as Tx;
   const count = (table: string) =>
     Number(db.prepare(`select count(*) as n from ${table}`).get()!["n"]);
-  return { sql, txFor, count };
+  return { sql, txFor, count, opened, rows };
 }
 
 const machine = {
@@ -253,6 +280,35 @@ test("an update whose handoff call is refused leaves no review and no feature", 
   assert.ok(last !== null);
   assert.strictEqual(last.features.length, 1);
   assert.strictEqual(last.features[0]?.id, id("sdf", 1));
+});
+
+// handoff는 두 번째부터 이미 연 자식에게 말한다: 같은 대화에서 결정을 반복해도 자식이 늘지 않고 결과는 같은 부모로 돌아온다.
+// 자식이 끝났으면 새로 연다(spawn은 팀 상한을 세지 않는 handoff 길이라 반복 호출이 상한을 우회하지 못해야 한다).
+test("a repeated update talks to the handoff child it already opened and spawns again only after that child is gone", () => {
+  const w = world(false);
+  const decide = (feature: number) =>
+    record.handle(
+      w.txFor(machine),
+      machine,
+      update(id("sdf", feature)),
+      {} as never,
+    );
+  assert.ok(decide(1).ok);
+  const second = decide(2);
+  assert.ok(second.ok, JSON.stringify(second));
+  assert.ok(decide(3).ok);
+  assert.deepStrictEqual(w.opened.length, 1);
+  const calls = [...w.rows.values()];
+  assert.deepStrictEqual(calls.length, 3);
+  assert.deepStrictEqual(
+    calls.map((call) => call.to.kind),
+    ["new_session", "open_session", "open_session"],
+  );
+  assert.ok(calls.every((call) => call.reply === "result"));
+  // 자식이 끝나면 새로 연다.
+  w.sql.run("update sessions set lifecycle = 'archived'", []);
+  assert.ok(decide(4).ok);
+  assert.deepStrictEqual(w.opened.length, 2);
 });
 
 // 앱 lophn은 자기 앱의 기능만 고친다. 다른 앱의 기능 결과를 쓰면 그 앱의 끝난 일이 바뀐다.

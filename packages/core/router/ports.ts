@@ -43,6 +43,8 @@ export type TargetSession = {
   accepting: boolean;
   // 행이 열려 있다(lifecycle open). 다른 컴퓨터에서 도는 팀원의 자리는 accepting이 늘 false라 팀원으로 살아 있는지를 이것으로 본다.
   open: boolean;
+  // 이 session의 workspace가 보관됐다. 열린 채 입력을 받지 않는 session은 죽은 것이 아니라 이 때문이다.
+  workspace_archived: boolean;
   // `spawn`으로 열린 session이면 연 session. 닿는 범위 규칙이 보낸 쪽과 받는 쪽의 관계를 이걸로 푼다.
   spawned_by: Id<"ses"> | null;
   // root(spawned_by 없음)의 보이지 않는 부모. 사람이 연 root는 사람, workflow engine이 연 root는 그 instance이고 같은 부모의 root끼리 형제다.

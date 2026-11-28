@@ -637,12 +637,22 @@ export function createRouter(deps: RouterDeps): Router {
         message: "a session on another computer cannot be resumed",
       });
     }
-    return target.open
+    if (target.workspace_archived && target.open) {
+      return workspaceArchivedRefusal(session);
+    }
+    return target.accepting
       ? err({
           code: "conflict",
           message: `session ${session} is alive; message it`,
         })
       : null;
+  }
+
+  function workspaceArchivedRefusal(session: string): Result<RouteResult> {
+    return err({
+      code: "conflict",
+      message: `the workspace of session ${session} is archived`,
+    });
   }
 
   // 보낼 session(message)을 닿는지, 살아 있는지 본다. 닿지 못하면 forbidden이 먼저라 남의 session이 살았는지 죽었는지는 알리지 않는다.
@@ -661,6 +671,9 @@ export function createRouter(deps: RouterDeps): Router {
     const refused = reachRefusal(sender, target);
     if (refused !== null) return refused;
     const alive = target.runs_on === null ? target.accepting : target.open;
+    if (!alive && target.open && target.workspace_archived) {
+      return workspaceArchivedRefusal(session);
+    }
     return alive
       ? null
       : err({

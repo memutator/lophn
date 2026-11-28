@@ -342,8 +342,10 @@ test("E2E agent 사이 spawn·message는 자식의 결과가 부모에게 저절
         assertNoMismatch(fake);
 
         // ledger: 부모는 자식의 call 하나를 답 없는 call로 받았고 가져가며 done이 됐다. 자식의 마지막 응답은 부모에게 가지 않았다.
+        // 앞 행이 받은 결과(reply_to가 있는 글)는 call 입력이 아니라 뺀다.
         const received = (await messagesOf(c, a)).filter(
-          (m) => m.call !== null && m.from.kind === "agent",
+          (m) =>
+            m.call !== null && m.from.kind === "agent" && m.reply_to === null,
         );
         assert.deepStrictEqual(received.length, 1);
         assert.deepStrictEqual(
@@ -551,7 +553,8 @@ test("E2E agent 사이 spawn·message는 자식의 결과가 부모에게 저절
         const { request } = await waitPermission(c, b);
         await waitTurnEnd(c, sender);
         await archive(c, sender);
-        await decide(c, b, request, "once");
+        // 자식의 허락 질문은 부모에게 간 ask라 부모가 닫히면 사람이 답하기 전에 거절로 닫힌다.
+        await assert.rejects(decide(c, b, request, "once"), /does not exist/);
         await waitTurnEnd(c, b);
         const call = await callOf(c, b);
         // 결과는 turn이 끝난 뒤 core가 보낸다. 늦게 닫히므로 닫힐 때까지 기다린다.

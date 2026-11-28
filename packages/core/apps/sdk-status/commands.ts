@@ -15,6 +15,7 @@ import {
   TEAM_SPAWNED_TOPIC,
 } from "../../router/mod.ts";
 import { afterCommit } from "../../storage/ledger/after-commit.ts";
+import { handoffTargetOf } from "./handoff-child.ts";
 import { appAccessDenied, authorizeApp, loadApp } from "../registration/mod.ts";
 import {
   insertFeature,
@@ -54,13 +55,17 @@ const recordReview: CommandDefinition<typeof appSdkReviewRecord> = {
       if (!environment.ok) return environment;
       const router = routerFor(tx);
       if (!router.ok) return router;
-      // 호출한 home session의 이름으로 spawn한다. 팀 상한과 명함 검사는 spawn과 같다.
+      // 호출한 home session의 이름으로 그 앱에 handoff한다. 이미 handoff로 연 열린 자식이 있으면 그 자식에게 말하고 없을 때만 spawn한다.
+      const target = handoffTargetOf(
+        tx,
+        input.session,
+        { kind: "app", id: input.app },
+        { agent: APP_LOPHN, workspace: { app: app.value.slug } },
+      );
       const routed = router.value.route(tx, {
         from: { kind: "agent", session: input.session },
-        to: { agent: APP_LOPHN, workspace: { app: app.value.slug } },
+        ...target,
         reply: "result",
-        spawn: true,
-        unlimited: true,
         body: input.body,
         refs: [],
         reply_to: null,
@@ -81,11 +86,13 @@ const recordReview: CommandDefinition<typeof appSdkReviewRecord> = {
       }
       call = routed.value.call;
       childSession = routed.value.session;
-      tx.port(afterCommit).push(TEAM_SPAWNED_TOPIC, {
-        parent: input.session,
-        child: routed.value.session,
-        relation: "stage",
-      });
+      if ("spawn" in target) {
+        tx.port(afterCommit).push(TEAM_SPAWNED_TOPIC, {
+          parent: input.session,
+          child: routed.value.session,
+          relation: "stage",
+        });
+      }
     } else if (input.features.length > 0) {
       return err({
         code: "invalid_input",

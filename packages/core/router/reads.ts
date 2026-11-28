@@ -74,8 +74,9 @@ const sessionListRead: ReadDefinition<typeof a2aSessionList> = {
             ? ("working" as const)
             : ("idle" as const),
         last_answer: described?.last_answer ?? null,
-        computer: remote?.computer ?? null,
-        delivery: remote?.state ?? null,
+        ...(remote === null
+          ? {}
+          : { computer: remote.computer, delivery: remote.state }),
       });
     }
     return ok({

@@ -189,9 +189,9 @@ export const a2aSessionList = defineRead({
           relation: z.enum(SESSION_RELATIONS),
           state: z.enum(SESSION_LIST_STATES),
           last_answer: z.string().nullable(),
-          // 다른 컴퓨터에 연 자식이면 그 컴퓨터(이름)와 spawn call의 배달 상태. 이 컴퓨터의 session은 null이다.
-          computer: z.string().nullable(),
-          delivery: z.enum(["pending", "held", "running"]).nullable(),
+          // 다른 컴퓨터에 연 자식(자리)만 그 컴퓨터(이름)와 spawn call의 배달 상태를 싣는다. 이 컴퓨터의 session에는 두 칸이 없다.
+          computer: z.string().optional(),
+          delivery: z.enum(["pending", "held", "running"]).optional(),
         }),
       ),
       // 사람이 연 root 형제는 가장 최근에 일한 30개까지만 싣는다. 싣지 않은 열린 root의 수다(ID를 알면 그 session에도 message할 수 있다).

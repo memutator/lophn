@@ -60,6 +60,8 @@ export type RouteInput = {
   spawn?: boolean;
   // 다른 컴퓨터에서 받은 call은 보낸 기계가 정한 call id를 그대로 쓴다.
   call?: string;
+  // 팀 상한(인원, 깊이)을 세지 않는다. 사람이 update 화면에서 고른 handoff spawn만 쓴다(앱이 열 개여도 한 결정이다).
+  unlimited?: boolean;
   // 새 session을 열 때 agent 정의의 skip을 따를지. 다른 컴퓨터에서 받은 call만 싣는다(받는 기계의 허락). 없으면 정의대로다.
   // 다른 컴퓨터의 `spawn --on`이 연 팀원: 그 기계가 지은 session id와 그 기계의 부모 session.
   member?: { id: Id<"ses">; parent: Id<"ses"> };
@@ -102,6 +104,8 @@ export function reachRelation(
   sender: TargetSession,
   receiver: TargetSession,
 ): "parent" | "child" | "sibling" | null {
+  // 자기 자신에게는 닿지 않는다(같은 부모의 root끼리 형제라도 자기는 형제가 아니다).
+  if (receiver.session === sender.session) return null;
   if (receiver.session === sender.spawned_by) return "parent";
   if (receiver.spawned_by === sender.session) return "child";
   if (sender.spawned_by !== null) {

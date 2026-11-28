@@ -249,7 +249,7 @@ function entryOf(item: AcpItem): ThreadEntry | null {
               call: detail.call,
               to: detail.to,
               task: detail.task,
-              reply: detail.reply === "result" ? "result" : "none",
+              reply: detail.reply,
               status:
                 detail.state === null
                   ? null

@@ -387,7 +387,7 @@ flows:
     steps:
       - agent가 lophn message로 받는 session ID, 본문(글과 image), dedup(tool call ID)을 보낸다. 답 방식은 고르지 않는다
       - 자격이 session에 묶였고 turn 표시가 있는지 본다(아니면 forbidden). 같은 보낸 session과 dedup의 call이 이미 있으면 그 상태를 돌려준다
-      - Router가 받는 session을 찾고(없으면 not_found) 보낸 session과의 관계를 본다. 부모, 자식, 형제만 닿는다. 사람이 연 root끼리, 같은 workflow instance가 연 root끼리는 형제이고 앱, job, 다른 컴퓨터의 mail이 연 root는 형제가 없다. 닿지 않으면 forbidden이고 그 session이 살았는지는 알리지 않는다
+      - Router가 받는 session을 찾고(없으면 not_found) 보낸 session과의 관계를 본다. 부모, 자식, 형제만 닿는다(자기 자신은 닿지 않는다). 사람이 연 root끼리, 같은 workflow instance가 연 root끼리는 형제이고 앱, job, 다른 컴퓨터의 mail이 연 root는 형제가 없다. 닿지 않으면 forbidden이고 그 session이 살았는지는 알리지 않는다
       - 닿는 session이 죽었으면(보관됐거나 입력을 받지 않는다) conflict다. 살았으면 받는 agent 명함의 입력 modality를 본다. 거르면 err라 tx가 되돌아가 행이 없다
       - 통과하면 agent_calls에 accepted 행을 쓰고 받는 session의 queue에 넣는다. 결과가 돌아오는지(reply result)는 보낸 쪽이 받는 쪽의 부모인지로 Router가 정한다. 자식에게 보낸 말은 그 turn의 마지막 글이 저절로 돌아오고(turn-result), 부모나 형제에게 보낸 말은 자동 답이 없다
       - 받는 session이 다른 컴퓨터에서 도는 자식의 자리(runs_on)면 queue 대신 그 컴퓨터로 가는 call mail과 행(to remote, delivery pending)을 쓴다. 글만 되고 64 KiB를 넘으면 invalid_input이다. 다른 컴퓨터가 연 자식이 이 컴퓨터에 없는 부모에게 보내는 말도 연 기계로 가는 call mail이다
@@ -1483,9 +1483,9 @@ flows:
       - TurnEnded(commit 뒤)가 오면 wiring이 그 turn을 읽는다. 어느 runtime(lophn, custom, harness)이든 같은 규칙이다
       - 끝 상태가 completed이고 그 session이 가져가 일하고 아직 결과를 돌려주지 않은 result call(보낸 쪽이 받는 쪽의 부모인 call)이 있는지 본다
       - 이 turn에서 자식에게 맡긴 result call이 아직 안 돌아왔으면(ask는 세지 않는다) 결과를 쥐고 보내지 않는다. 자식의 결과를 다 받은 뒤 첫 turn의 끝에 그 turn의 마지막 글을 보낸다
-      - 마지막 agent 메시지 글이 비지 않았으면 calls/auto-reply로 보낸다. 보낸 쪽은 받는 session의 부모다. 본문 redaction과 blob 준비는 쓰기 앞 처리기가 한다
+      - 마지막 agent 메시지 글을 calls/auto-reply로 보낸다(글이 비면 고정 글 "The session ended its turn without a final message."를 보낸다. lophn runtime에는 답 명령이 없어 열어 두면 부모가 영영 기다린다). 보낸 쪽은 받는 session의 부모다. 본문 redaction과 blob 준비는 쓰기 앞 처리기가 한다
       - 부모의 질문이나 승인(ask)을 받은 session이 lophn runtime이면 `ask answer`로 직접 답하고 이 wiring은 보내지 않는다. 다른 runtime이면 마지막 글이 질문의 답이고 승인은 거절이다
-      - 그 밖(멈춤, 실패, 빈 글, 가져간 일이 없음, 자식의 결과를 기다리는 중)은 보내지 않는다. 멈추거나 실패한 turn이 가져간 call은 turn 끝에서 receiver_ended로 닫힌다(turns area)
+      - 그 밖(멈춤, 실패, 가져간 일이 없음, 자식의 결과를 기다리는 중)은 보내지 않는다. 멈추거나 실패한 turn이 가져간 call은 turn 끝에서 receiver_ended로 닫힌다(turns area)
     outcomes:
       - id: replied
         observe: [ledger:agent_calls, event:MessageReceived]
@@ -1495,7 +1495,7 @@ flows:
         when: 이 session이 자식에게 맡긴 result call이 아직 돌아오지 않았다. call은 accepted로 남고 자식의 결과를 다 받은 뒤 첫 turn의 끝에 보낸다
       - id: not-sent
         observe: [ledger:agent_calls]
-        when: 위 조건 가운데 하나라도 맞지 않는다(멈춤, 실패, 가져간 일이 없음, 빈 글, lophn runtime이 ask를 받음). 멈춤·실패로 끝난 turn의 call은 turn 끝이 receiver_ended로 닫고, 빈 글로 끝난 call은 archive나 지움 때 receiver_ended로 닫힌다
+        when: 위 조건 가운데 하나라도 맞지 않는다(멈춤, 실패, 가져간 일이 없음, lophn runtime이 ask를 받음). 멈춤·실패로 끝난 turn의 call은 turn 끝이 receiver_ended로 닫는다
       - id: reply-failed
         observe: [ledger:agent_calls, log:turn-result]
         when: calls/auto-reply가 오류를 돌려줬다(redaction이 끝나지 않음 등). reply_failed log만 남고 call은 accepted로 남는다

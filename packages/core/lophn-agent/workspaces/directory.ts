@@ -216,7 +216,7 @@ export function createSessionDirectory(
             "a team member opened from another computer does not spawn; do the work yourself or ask your parent",
         });
       }
-      if (spawnedBy !== null) {
+      if (spawnedBy !== null && options?.unlimited !== true) {
         // writer Worker 안에서 설정 파일을 읽는다. 읽지 못하면 기본 상한이다.
         const slot = spawnSlot(tx, spawnedBy);
         if (!slot.ok) return slot;

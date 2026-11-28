@@ -96,7 +96,7 @@ const spawn = defineCommand({
   summary: "Open a new session of an agent under you and hand it work",
   description:
     "Open a new session of an agent as your child and give it the body as its first input; returns the session and call IDs. The child does the work itself and its final message of that turn comes back to you by itself as new input; do not poll and do not wait in a loop, end your turn. It can reach only its parent (you), its siblings and its own children, and it uses `ask` when it is unsure; the question goes to you (`lophn ask answer`). " +
-    'agent is the handle (see agent list). --workspace is a project or app name (or {"project": name} / {"app": name}); without it the child opens in your own workspace. ' +
+    'agent is the handle (see agent list). --workspace is a JSON object, {"project": name}, {"app": slug} or {"home": true}; without it the child opens in your own workspace. ' +
     "--as peer|stage says what it is to you: peer (default) is a worker splitting the same job as you, in your group; stage is a child that will coordinate more children or takes the next step, which starts its own group. " +
     "--worktree new|inherit|<wkt_id> sets its git worktree when it opens in a project (inherit by default). " +
     "body is text; repeat --image <path> to attach an image file (png, jpeg, gif or webp, under 180 KB) from a folder this session can read; the child gets the image itself and no read access to the file. " +

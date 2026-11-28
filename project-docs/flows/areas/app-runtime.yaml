@@ -1734,7 +1734,7 @@ flows:
         when: "입력 모양이 틀림, required SDK가 있는 앱의 leave, leave에 기능, 할 일이 없는 update(모든 SDK가 지금 판이고 기능이 없음), 그 앱의 메모가 아닌 근거 메모"
         observe: [response]
       - id: handoff-refused
-        when: "handoff가 거절되거나 열리지 못했다(팀 상한, 명함 검사, 받는 곳이 없거나 보관됨). 그 오류가 그대로 돌아가고 review와 feature도 남지 않는다"
+        when: "handoff가 거절되거나 열리지 못했다(명함 검사, 받는 곳이 없거나 보관됨). handoff spawn은 팀 상한을 세지 않는다(사람이 update 화면에서 고른 일이라 앱이 많아도 한 결정이다). 그 오류가 그대로 돌아가고 review와 feature도 남지 않는다"
         observe: [response]
       - id: status-read-failed
         when: "앱 목록이나 선언 읽기가 실패함"

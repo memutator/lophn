@@ -74,8 +74,12 @@ export type TurnResultPorts = {
   }): Promise<Result<void>>;
 };
 
+// 일을 받은 turn이 마지막 글 없이 끝났을 때 부모에게 가는 고정 글이다.
+export const EMPTY_RESULT_TEXT =
+  "The session ended its turn without a final message.";
+
 // 어느 runtime이든 같은 규칙이다: 부모가 준 일을 가져간 turn이 끝나면 마지막 응답이 결과로 간다. 그 turn에서 자식에게 맡긴 일이 아직 돌아오지
-// 않았으면 결과를 쥐고 있다가 자식의 결과를 다 받은 뒤 첫 turn의 끝에 보낸다(그 turn의 마지막 응답이 결과다). 답이 없는 turn(멈춤, 실패, 빈 글)은
+// 않았으면 결과를 쥐고 있다가 자식의 결과를 다 받은 뒤 첫 turn의 끝에 보낸다(그 turn의 마지막 응답이 결과다). 멈추거나 실패한 turn은
 // call을 그대로 둔다(멈춤과 실패는 router가 receiver_ended로 닫는다).
 // 질문·승인(ask)을 받은 부모는 lophn runtime이면 `ask answer`로 직접 답하고, 다른 runtime은 마지막 응답이 답이다(승인은 거절).
 export function createTurnResult(ports: TurnResultPorts) {
@@ -106,11 +110,12 @@ export function createTurnResult(ports: TurnResultPorts) {
     }
     if (pick === undefined) return ok(undefined);
     const text = await ports.answer(turn.value.session, event.turn);
-    if (!text.ok || text.value === null) return text.ok ? ok(undefined) : text;
+    if (!text.ok) return text;
+    // 마지막 응답이 비어도 결과는 돌아간다. lophn runtime에는 답 명령이 없어 열어 두면 부모가 영영 기다린다.
     return await ports.reply({
       session: turn.value.session,
       call: pick.call,
-      text: text.value,
+      text: text.value ?? EMPTY_RESULT_TEXT,
       unattended: turn.value.unattended,
     });
   };

@@ -22,8 +22,6 @@ function obj<S extends z.ZodRawShape>(strict: boolean, shape: S) {
 export const CALL_REPLIES = ["none", "result"] as const;
 export const callReplySchema = z.enum(CALL_REPLIES);
 export type CallReply = z.infer<typeof callReplySchema>;
-// 앱이 읽는 모양(SDK `@lophn/agent`의 type)이 아직 conversation을 담는다. 값은 none과 result만 나간다. SDK type을 좁히면 이 칸도 `callReplySchema`가 된다.
-export const callReplyWireSchema = z.enum([...CALL_REPLIES, "conversation"]);
 
 function fromSchemas(strict: boolean) {
   return z.discriminatedUnion("kind", [
@@ -288,7 +286,7 @@ export const agentCallRowSchema = z
     to: callTargetSchema,
     // 배달이 실패하면 null이다.
     receiver_session: idSchema("ses").nullable(),
-    reply: callReplyWireSchema,
+    reply: callReplySchema,
     state: callStateSchema,
     fail_reason: callFailReasonSchema.nullable(),
     dedup: z.string().min(1).nullable(),

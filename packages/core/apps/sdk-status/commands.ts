@@ -59,6 +59,7 @@ const recordReview: CommandDefinition<typeof appSdkReviewRecord> = {
         to: { agent: APP_LOPHN, workspace: { app: app.value.slug } },
         reply: "result",
         spawn: true,
+        unlimited: true,
         body: input.body,
         refs: [],
         reply_to: null,

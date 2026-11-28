@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ok } from "../../../../base/mod.ts";
-import { createTurnResult, type TurnResultPorts } from "./turn-result.ts";
+import {
+  createTurnResult,
+  EMPTY_RESULT_TEXT,
+  type TurnResultPorts,
+} from "./turn-result.ts";
 
 // 부모에게 결과가 정확히 한 번 돌아오는지가 깨지면 곤란하다. call 상태는 router가 가진 규칙(닫힌 call은 다시 보내지 않는다)을 대역으로 흉내 낸다.
 const SESSION = "ses_1";
@@ -57,20 +61,22 @@ test("the last message of a turn that took a parent's work goes back once, which
   assert.deepStrictEqual(sent, [{ call: "cal_1", text: "the answer" }]);
 });
 
-test("a turn that stopped, failed or ended empty returns nothing", async () => {
-  for (const options of [
-    { kind: "stopped", answer: "x" },
-    { kind: "failed", answer: "x" },
-    { kind: "completed", answer: null },
-  ]) {
-    const { sent, end } = setup({
-      taken: [{ call: "cal_1" }],
-      input: "cal_1",
-      answer: options.answer,
-    });
-    await end(options.kind);
-    assert.deepStrictEqual(sent, [], options.kind);
+test("a turn that stopped or failed returns nothing, and one that ended without a final message returns the fixed line", async () => {
+  for (const kind of ["stopped", "failed"]) {
+    const { sent, end } = setup({ taken: [{ call: "cal_1" }], input: "cal_1" });
+    await end(kind);
+    assert.deepStrictEqual(sent, [], kind);
   }
+  // lophn runtime에는 답 명령이 없어 열어 두면 부모가 영영 기다린다.
+  const empty = setup({
+    taken: [{ call: "cal_1" }],
+    input: "cal_1",
+    answer: null,
+  });
+  await empty.end();
+  assert.deepStrictEqual(empty.sent, [
+    { call: "cal_1", text: EMPTY_RESULT_TEXT },
+  ]);
 });
 
 test("while the session waits on its own children the result is held and goes at the first later turn end with none open", async () => {

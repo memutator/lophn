@@ -313,6 +313,7 @@ export function createRouter(deps: RouterDeps): Router {
       | "open"
       | "workflowOrigin"
       | "worktreeId"
+      | "unlimited"
     >,
   ): Result<Resolved> {
     const opened = directory.open(
@@ -333,6 +334,7 @@ export function createRouter(deps: RouterDeps): Router {
         ...(input.worktreeId === undefined
           ? {}
           : { worktreeId: input.worktreeId }),
+        ...(input.unlimited === true ? { unlimited: true } : {}),
       },
     );
     if (opened.ok) {

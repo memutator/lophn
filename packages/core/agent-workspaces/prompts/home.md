@@ -69,8 +69,8 @@ decisions of the plan.
   live watching of sessions, `preview`, remote terminals, remote explorer) vs
   **Arrives when online** (queues and holds via a Hub computer when offline:
   `lophn send <path...> --on <computer>` for files (to hand work that needs them,
-  use `message --on ... --attach <path>` instead), exported settings/workflows,
-  app data & phone changes, `spawn --on` / `message --on` mail, and
+  use `spawn --on ... --attach <path>` instead), exported settings/workflows,
+  app data & phone changes, `spawn --on` and `message` to a child there (mail), and
   `handoff write`). When a live read fails because the other computer is offline,
   queued sends still work. For `remote.addresses`, always verify each computer
   only lists its own reachable addresses.

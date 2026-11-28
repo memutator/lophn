@@ -27,7 +27,7 @@ import {
   avatarOutputSchema,
   modalitySchema,
 } from "./agent-values.ts";
-import { callReplyWireSchema } from "./calls.ts";
+import { callReplySchema } from "./calls.ts";
 import { modelChoiceOutputSchema } from "./models.ts";
 import { nonnegativeDecimalSchema } from "./resolved-model.ts";
 import { agentIdSchema, workspaceSchema } from "./workspaces.ts";
@@ -181,7 +181,7 @@ export const agentCardSchema = z.object({
     input: z.array(modalitySchema),
     output: z.array(modalitySchema),
   }),
-  replies: z.array(callReplyWireSchema),
+  replies: z.array(callReplySchema),
   diff: z.object({ plus: z.array(z.string()), minus: z.array(z.string()) }),
   notes: z.array(z.string()),
 });

@@ -7,7 +7,7 @@ import { atSchema } from "../base/values.ts";
 import {
   CALL_FAIL_REASONS,
   CALL_STATES,
-  callReplyWireSchema,
+  callReplySchema,
   MAIL_DELIVERIES,
 } from "../lophn-agent/calls.ts";
 import { contentBlockSchema } from "../lophn-agent/content-block.ts";
@@ -116,7 +116,7 @@ export const acpToolDetailSchema = z.discriminatedUnion("kind", [
     call: id.nullable(),
     to: z.string(),
     task: z.string(),
-    reply: callReplyWireSchema,
+    reply: callReplySchema,
     state: z.enum(CALL_STATES).nullable(),
     fail_reason: z.enum(CALL_FAIL_REASONS).nullable(),
     session: id.nullable(),

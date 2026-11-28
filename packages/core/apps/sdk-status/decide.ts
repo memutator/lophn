@@ -250,6 +250,7 @@ function routeHandoff(
           to: params.to,
           reply: "result",
           spawn: true,
+          unlimited: true,
           body: params.body,
           refs: [],
           reply_to: null,

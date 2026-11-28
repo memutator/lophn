@@ -119,7 +119,7 @@ lophn만 아는 것(어떤 session이 있고 무슨 상태인가)을 앱이 읽�
   - `sessions.list(filter?)` → `{ok, value: {sessions}}`. session 한 줄은 `{session, kind("lophn"|"harness"|"terminal"), agent, harness, workspace, title,
     state("running"|"waiting"|"idle"|"unknown"), waiting_for("approval"|"question"|null), last_active_at, spawned_by, cwd, folders, terminal, workflow}`이다.
     `terminal`은 터미널 탭의 coding agent일 때 `{harness, cli_session, tab, shell_pid}`다(`shell_pid`는 PTY shell이고 CLI 자신이 아니다).
-    `workflow`는 workflow step이 넘겼거나 그 세션이 `team spawn`으로 연 자식 세션일 때 `{project, workflow, instance, step}`이고 아니면 `null`이다.
+    `workflow`는 workflow step이 넘겼거나 그 세션이 `spawn`으로 연 자식 세션일 때 `{project, workflow, instance, step}`이고 아니면 `null`이다.
     탭이 GUI view(`claude gui`·`codex gui`)이면 `title`, `state`, `terminal.cli_session`은 GUI가 아는 값(제목, turn 단계)이며 `terminal` 세션으로 나타나므로 `workflow`는 `null`이다.
   - **process를 session에 잇는 법.** 환경 표지를 먼저 본다. lophn agent의 `shell.run`과 그 아래 process, headless harness CLI와 그 아래 process는
     `LOPHN_SESSION_ID=<session>`(`ses_…`)이고, 터미널 탭의 shell과 그 안에서 뜬 모든 process(TUI CLI)는 `LOPHN_SESSION_ID=term:<탭>`이다. 목록 한 줄의

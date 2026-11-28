@@ -503,6 +503,7 @@ test("an agent reaches its parent, children and siblings only; a result comes ba
     // 손자, 사촌(ses_c와 SENDER), 관계 없는 root
     ["ses_p", "ses_c"],
     ["ses_c", SENDER],
+    [SENDER, SENDER],
     [SENDER, "ses_c"],
     ["ses_c", "ses_p"],
     [SENDER, "ses_x"],
@@ -543,6 +544,9 @@ test("roots are siblings only under the same invisible parent: the person, or on
   assert.ok(!reaches("w1", "w3"));
   assert.ok(!reaches("a", "w1"));
   assert.ok(!reaches("app1", "app2"));
+  // 자기 자신에게는 보내지 못한다(형제 root여도).
+  assert.ok(!reaches("a", "a"));
+  assert.ok(!reaches("w1", "w1"));
   assert.ok(!reaches("a", "app1"));
 });
 

@@ -106,7 +106,7 @@ export type CallRow = {
   from: CallFrom;
   to: CallTarget;
   receiver_session: string | null;
-  reply: "none" | "result" | "conversation";
+  reply: "none" | "result";
   state: CallState;
   fail_reason: CallFailReason | null;
   /** 이 앱이 보낸 result call의 답 글. 아직 없거나 남이 보낸 call이면 null이다. */
@@ -137,8 +137,7 @@ export type AgentCard = {
     price: { input: string | null; output: string | null } | null;
   };
   modality: { input: string[]; output: string[] };
-  replies: ("none" | "result" | "conversation")[];
+  replies: ("none" | "result")[];
   diff: { plus: string[]; minus: string[] };
   notes: string[];
-  callable?: { home: boolean; here: boolean };
 };

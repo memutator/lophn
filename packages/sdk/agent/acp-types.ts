@@ -254,7 +254,7 @@ export type AcpToolDetail =
       call: string | null;
       to: string;
       task: string;
-      reply: "none" | "result" | "conversation";
+      reply: "none" | "result";
       state: "accepted" | "done" | "failed" | "cancelled" | null;
       fail_reason:
         | "not_found"
@@ -282,7 +282,7 @@ export type AcpToolDetail =
         | "human_message"
         | "parent_reply"
         | null;
-      /** `parent_reply`일 때 부모가 `call reply`로 한 답 글. */
+      /** `parent_reply`일 때 부모가 `ask answer`로 한 답 글. */
       reply?: string;
       lines: { header: string; answer: string | null }[];
     }

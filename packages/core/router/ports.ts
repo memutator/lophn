@@ -131,6 +131,8 @@ export interface SessionDirectory {
       workflowOrigin?: WorkflowOrigin;
       // project session이 묶일 git worktree id.
       worktreeId?: Id<"wkt"> | null;
+      // 팀 상한(인원, 깊이)을 세지 않는다.
+      unlimited?: boolean;
     },
   ): Result<TargetSession>;
   // 그 agent의 기본 session 열기 방식(agent 정의의 open 또는 내장 기본).

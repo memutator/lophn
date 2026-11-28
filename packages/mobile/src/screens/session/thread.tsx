@@ -523,9 +523,8 @@ function Subagent({ entry }: { entry: Extract<ThreadEntry, { kind: "subagent" }>
 }
 
 const CALL_TITLE = {
-  none: "conversation.title.call-handoff",
-  result: "conversation.title.call-asked",
-  conversation: "conversation.title.call-working-with",
+  none: "conversation.title.call-messaged",
+  result: "conversation.title.call-delegated",
 } as const;
 
 function Call({ entry }: { entry: Extract<ThreadEntry, { kind: "call" }> }) {

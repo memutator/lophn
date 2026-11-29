@@ -3,7 +3,7 @@
 provider 계정과 harness 계정을 지우거나 이름을 바꿀 때의 영향을 그래프에서 읽어 보이고 넘긴다: `impact.read`가 계정에 답하고 Settings의 두 Remove가 그 영향으로 확인 창을 띄우며, 계정을 가리키는 workflow 정의(이름 참조, `hand_off`)를 follow-up으로 agent에게 넘기고, 고정한 harness 계정이 지워진 session의 background turn을 다른 읽는 쪽과 같은 글로 멈춘다.
 
 - 단위: object-kinds (wave 3)
-- 선행: object-kinds-accounts, object-kinds-workflow, object-graph-archive, agent-memory-screen. 계정 kind와 session 고정 참조(accounts), workflow 정의 → 계정 참조(workflow), `wiring/harness.ts`(archive), i18n `agents.ts`의 key(memory-screen) 위에 서고, `cascade.ts`·`workspace-reader.ts`를 workflow 뒤에 이어 고친다.
+- 선행: object-kinds-accounts, object-kinds-workflow, agent-memory-screen. 계정 kind와 session 고정 참조(accounts), workflow 정의 → 계정 참조(workflow), i18n `agents.ts`의 key(memory-screen) 위에 서고, `cascade.ts`·`workspace-reader.ts`를 workflow 뒤에 이어 고친다.
 - 소유(이 task만 고친다):
   - `packages/protocol/lophn-agent/follow-ups.ts` (`impactTargetSchema`의 계정 갈래), `packages/protocol/base/follow-ups.ts` (`DECLARED_REF_KINDS`의 `workflow_account`)
   - `packages/protocol/lophn-agent/providers.ts`, `packages/protocol/coding-agent/harness-accounts.ts` (지우기 입력의 `clean_up`)

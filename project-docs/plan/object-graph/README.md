@@ -36,11 +36,12 @@ roadmap의 "정한 것"을 따른다. 이 계획에서 더 정한 것:
 
 - wave 1은 wave 0이 plan branch에 합쳐진 뒤 연다. 선언을 모으는 등록 file은 lead가 합친다.
 - wave 1 안의 차례: `object-kinds-session`, `object-kinds-job-artifact`, `agent-memory-entries`, `object-kinds-accounts`, `object-graph-process-state` 다섯이 같이 돌고, 그 뒤 `object-kinds-agent`, 그 뒤 `object-kinds-workflow`다(같은 file을 고친다).
-- wave 3 안의 차례: `object-accounts-impact` 다음에 `object-export-copies`다(같은 file을 고친다).
+- wave 3 안의 차례: `object-graph-holes`와 `object-accounts-impact`가 먼저이고, `object-export-closure`는 holes 뒤, `object-export-copies`는 둘 다의 뒤다(같은 file을 고친다).
 - `agent-memory-entries`와 `agent-memory-screen` 사이에 main에 올리지 않는다(그사이 화면이 지운 file을 가리킨다).
 - 뼈대를 쓰며 정한 것: `SessionEnded`는 이유 넷을 가진 runtime event로 남기고 "사라졌다"는 신호 하나는 지움에만 낸다. 끊긴 정리를 다시 하는 것은 process 안에서만 하고 기동 사이의 것은 고아 찾기가 걷는다. 고아 찾기는 기동 때 돈다(명령은 열지 않는다). workflow 정의에 id를 주는 migration은 이 계획에서 한다. 내보낼 때 기대는 것은 CLI와 workflow 내보내기 창에 보인다. wave 2와 3의 brief는 뼈대만 있고 그 wave를 열 때 살을 채운다.
 - `object-kinds-accounts`와 `object-export-copies`는 0.23.204(multi-account)의 code를 본다.
 - 살을 채우며 정한 것: 종류 선언에 `prepare`(참조보다 먼저 돈다. session이 turn을 끊는 자리)와 file 안의 참조 꼴을 둔다. file에 사는 종류(agent 정의, workflow, artifact)는 file을 읽는 길을 품은 factory로 선언한다. 미리 보기는 지움, 보관, 이름 바꿈 셋이다. workflow 이름을 바꾼 뒤 살아 있는 것(job 줄, desk, sidebar)은 id로 지금 이름을 읽고 기록(지난 instance, session origin)은 쓴 때의 이름을 보인다. job의 run은 job과 같이 지워지는 지금 동작을 둔다. memory 항목이 가리키는 object 하나에 정책 둘(그것만 가리키면 같이 지움, 다른 것도 가리키면 남김)을 참조 둘로 적는다. `object-kinds-workflow`는 쓰는 곳(CLI, 화면)까지 한 task다.
+- wave 2·3의 살을 채우며 정한 것(lead, 2026-11-29): archive는 다른 kind의 기록이 앱·project를 따라 쉬는 곳(job, session·agent workspace 검사)만 선언의 정책으로 옮기고, 앱 module이 자기 입력을 거절하는 곳은 그 kind의 규칙으로 둔다. `agent.memory` 항목으로 옮긴 뒤 Home `memory.md`는 없다. skill 배포 기록 가운데 workspace `extensions.json`과 agent 정의의 것은 지금처럼 commit 뒤 정리로 거둔다(tx 안에서 file을 걸러 쓰면 지우기가 실패할 때 보관된 앱의 배포가 사라진다). 내보낼 때 이 컴퓨터에 있는 agent·skill 의존은 같이 싣고 결과에 보인다. 빠진 선언을 잡는 check는 core를 불러야 해 test로 둔다.
 - wave 0의 세 task는 `assembly.ts`, `team-modules.ts`, 선언 등록 file(`object-declarations.ts`)을 직접 고친다(한 줄이라 겹치지 않는다). wave 1부터 그 file은 lead가 합친다.
 
 ## 다른 계획과

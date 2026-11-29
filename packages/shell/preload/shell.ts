@@ -27,7 +27,6 @@ import { createHarnessWidgetApi } from "./harness-widget-api.ts";
 import { createInstructionsApi } from "./instructions-api.ts";
 import { createLayoutApi } from "./layout-api.ts";
 import { createMachinesApi } from "./machines-api.ts";
-import { createMemoryApi } from "./memory-api.ts";
 import { createNoticeApi } from "./notice-api.ts";
 import { createSecretInputOpener } from "./secret-input-open.ts";
 import { createShellApi } from "./shell-api.ts";
@@ -177,8 +176,6 @@ if (role === "shell") {
     "lophnInstructions",
     createInstructionsApi(ipcRenderer),
   );
-  // [Memory]: memory 파일을 같은 편집기 길로 연다. 경로는 main에만 있다.
-  contextBridge.exposeInMainWorld("lophnMemory", createMemoryApi(ipcRenderer));
   // The machines this computer views. Main reads them from this computer's core (`machines/list`).
   contextBridge.exposeInMainWorld(
     "lophnMachines",

@@ -93,7 +93,7 @@ export const agentSettingsArea: Area = {
       id: "new-project-agents",
       title: "Agent settings · project Agents tab",
       description:
-        "project의 Agents 탭. 카드 머리는 누구(avatar, 이름, 역할 한 줄, lophn은 Built-in chip, 오른쪽 끝 ⋯ menu)이고 그 아래 세 줄이 Runs on(runtime, model · effort), Sees(범위, 기본이 아닌 browser profile, 할당 앱 수, MCP 수, custom이 고른 tool 수), Works how(지침 유무, skill 수, memory)다. 아래로 같이 쓰는 지침(LOPHN.md), workspace memory, project 층 model, skill과 MCP가 이어진다.",
+        "project의 Agents 탭. 카드 머리는 누구(avatar, 이름, 역할 한 줄, lophn은 Built-in chip, 오른쪽 끝 ⋯ menu)이고 그 아래 세 줄이 Runs on(runtime, model · effort), Sees(범위, 기본이 아닌 browser profile, 할당 앱 수, MCP 수, custom이 고른 tool 수), Works how(지침 유무, skill 수, memory)다. 아래로 같이 쓰는 지침(LOPHN.md), workspace memory(항목 목록), project 층 model, skill과 MCP가 이어진다.",
       render: () => <ProjectAgentsPage />,
     },
     {
@@ -135,7 +135,7 @@ export const agentSettingsArea: Area = {
       id: "agents-tab-app",
       title: "Agent settings · app Agents tab",
       description:
-        "앱에서 여는 Agents 탭이다. 지침은 앱 source 폴더의 AGENTS.md이고, memory와 model·skill·MCP 층은 그 앱의 것이다.",
+        "앱에서 여는 Agents 탭이다. 지침은 앱 source 폴더의 AGENTS.md이고, memory(항목 목록, 항목마다 [Edit]·[Delete], 아래 [Add]와 크기)와 model·skill·MCP 층은 그 앱의 것이다.",
       render: () => <AppAgentsPage />,
     },
     {
@@ -210,7 +210,7 @@ export const agentSettingsArea: Area = {
       id: "agent-settings-memory-tab",
       title: "Agent settings · Works how, memory",
       description:
-        "Works how 탭의 Memory 칸. 이 agent의 memory가 8 KiB 대비 크기와 함께 보이고 [Edit]으로 그 자리에서 고친다. lophn은 workspace memory를 쓴다는 한 줄이고 harness는 자기 memory를 쓴다는 한 줄이다.",
+        "Works how 탭의 Memory 칸. 이 agent의 memory가 항목 목록이고 항목마다 오른쪽 끝 [Edit]·[Delete]가 있으며([Delete]는 한 번 더 묻는다) 아래에 [Add]와 범위 합의 크기(8 KiB 대비)가 있다. lophn은 workspace memory를 쓴다는 한 줄이고 harness는 자기 memory를 쓴다는 한 줄이다.",
       render: () => <AgentMemoryTabPage />,
     },
     {

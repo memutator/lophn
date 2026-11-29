@@ -14,7 +14,12 @@ import type { ToolEffect } from "../../../../protocol/lophn-agent/tool-values.ts
 import { lophnIdOf } from "../../../../protocol/lophn-agent/workspaces.ts";
 import type { BrowserProfile } from "../../../../protocol/secrets/browser-vault.ts";
 import type { AgentDraft, CodingChoices, GrantApp } from "./source.ts";
-import type { DeployableSkill, McpRow, SkillRow } from "./views.ts";
+import type {
+  DeployableSkill,
+  McpRow,
+  MemoryEntryView,
+  SkillRow,
+} from "./views.ts";
 
 const id = (prefix: string, seed: string) =>
   `${prefix}_${seed.padStart(26, "0")}`;
@@ -72,18 +77,67 @@ export const HOME_LOPHN_MD = [
   "Apps live in the app list. Ask which project an idea belongs to before you start a new app.",
 ].join("\n");
 
-/** workspace memory와 agent memory의 처음 글. */
-export const PROJECT_MEMORY = [
-  "- Weekly report goes out on Friday. (you told me on Oct 18)",
-  "- Ask Eval analyst about run scores before you read the raw files.",
-].join("\n");
-export const HOME_MEMORY = [
-  "- You keep receipts in the Budget tracker app, not in a project.",
-  "- Ask Budget reviewer when an expense looks odd.",
-].join("\n");
-export const APP_MEMORY = "- Month closes on the 25th. (you told me on Nov 2)";
-export const AGENT_MEMORY =
-  "- Keep summaries under five lines. (you told me on Oct 30)";
+/** workspace memory와 agent memory의 처음 항목. */
+const memoryEntry = (
+  seed: string,
+  text: string,
+  writtenAt: string,
+  session: string | null = null,
+): MemoryEntryView => ({ id: id("mem", seed), text, writtenAt, session });
+export const PROJECT_MEMORY: readonly MemoryEntryView[] = [
+  memoryEntry(
+    "pm1",
+    "Weekly report goes out on Friday. (you told me on Oct 18)",
+    "2026-10-18T09:30:00Z",
+    id("ses", "pm1"),
+  ),
+  memoryEntry(
+    "pm2",
+    `Ask Eval analyst (${EVAL_ANALYST_ID}) about run scores before you read the raw files.`,
+    "2026-10-24T14:05:00Z",
+    id("ses", "pm2"),
+  ),
+  memoryEntry(
+    "pm3",
+    "The Budget tracker app (app_01h000000000000000000budget) owns every receipt.",
+    "2026-11-05T11:20:00Z",
+  ),
+];
+export const HOME_MEMORY: readonly MemoryEntryView[] = [
+  memoryEntry(
+    "hm1",
+    "You keep receipts in the Budget tracker app, not in a project.",
+    "2026-10-12T08:00:00Z",
+    id("ses", "hm1"),
+  ),
+  memoryEntry(
+    "hm2",
+    "Ask Budget reviewer when an expense looks odd.",
+    "2026-10-30T16:45:00Z",
+    id("ses", "hm2"),
+  ),
+];
+export const APP_MEMORY: readonly MemoryEntryView[] = [
+  memoryEntry(
+    "am1",
+    "Month closes on the 25th. (you told me on Nov 2)",
+    "2026-11-02T10:10:00Z",
+    id("ses", "am1"),
+  ),
+];
+export const AGENT_MEMORY: readonly MemoryEntryView[] = [
+  memoryEntry(
+    "gm1",
+    "Keep summaries under five lines. (you told me on Oct 30)",
+    "2026-10-30T13:00:00Z",
+    id("ses", "gm1"),
+  ),
+  memoryEntry(
+    "gm2",
+    "Quote the run id when you cite a score.",
+    "2026-11-08T09:15:00Z",
+  ),
+];
 
 export const GLOBAL_LOPHN_MD = [
   "# About me",

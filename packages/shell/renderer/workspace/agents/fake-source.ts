@@ -16,6 +16,7 @@ import {
   type UserModelRecord,
 } from "../../../../protocol/lophn-agent/models.ts";
 import type { SkillDeployment } from "../../../../protocol/lophn-agent/skill-settings.ts";
+import { MEMORY_MAX_BYTES } from "../../../../protocol/lophn-agent/tool-lists.ts";
 import {
   isLophn,
   lophnIdOf,
@@ -75,6 +76,8 @@ import type {
 import type {
   InstructionsFile,
   McpRow,
+  MemoryEntryView,
+  MemoryList,
   MemoryTarget,
   SkillRow,
   WorkspaceInstructionsView,
@@ -143,12 +146,14 @@ type FakeCall =
   | { method: "saveModelInfo"; item: UserModelItem; seq: string }
   | { method: "removeModelInfo"; key: UserModelKey; seq: string }
   | { method: "writeInstructions"; text: string; hash: string | null }
+  | { method: "addMemory"; target: MemoryTarget; text: string }
   | {
-      method: "writeMemory";
+      method: "updateMemory";
       target: MemoryTarget;
+      entry: string;
       text: string;
-      hash: string | null;
     }
+  | { method: "removeMemory"; target: MemoryTarget; entry: string }
   | { method: "harnessCatalog"; harness: GuiHarness; probe?: boolean }
   | { method: "refreshHarnessCatalog"; harness: GuiHarness };
 
@@ -346,7 +351,7 @@ export function createFakeAgentsSource(
     grants.set(key, grants.get(PROJECT_LOPHN_ID) ?? []);
   };
   let customListed = options.customListed ?? true;
-  // workspace마다 같은 층을 갖는다: 지침 파일(쓸 때마다 hash가 바뀌어 옛 hash로 쓰면 conflict다), model, 끈 skill, 끈 MCP server, memory.
+  // workspace마다 같은 층을 갖는다: 지침 파일(쓸 때마다 hash가 바뀌어 옛 hash로 쓰면 conflict다), model, 끈 skill, 끈 MCP server.
   // 지침이 null이면 파일이 놓일 곳이 없다(source 없는 앱).
   interface Layer {
     instructions: InstructionsFile | null;
@@ -354,7 +359,6 @@ export function createFakeAgentsSource(
     skillOff: Set<string>;
     mcpOff: Set<string>;
     deployed: SkillDeployment[];
-    memory: InstructionsFile;
   }
   const layers = new Map<string, Layer>();
   const layerOf = (workspace: string): Layer => {
@@ -398,24 +402,49 @@ export function createFakeAgentsSource(
               },
             ]
           : [],
-      memory: {
-        text: { home: HOME_MEMORY, project: PROJECT_MEMORY, app: APP_MEMORY }[
-          kind
-        ],
-        hash: nextHash(),
-      },
     };
     layers.set(workspace, made);
     return made;
   };
-  // 사람이 만든 agent의 memory. 처음에는 Eval analyst만 적어 둔 것이 있다.
-  const agentMemories = new Map<string, InstructionsFile>([
-    [EVAL_ANALYST_ID, { text: AGENT_MEMORY, hash: nextHash() }],
-  ]);
-  const agentMemoryOf = (key: string): InstructionsFile => {
-    const found = agentMemories.get(key) ?? { text: "", hash: null };
-    agentMemories.set(key, found);
-    return found;
+  // memory 항목. 범위(workspace, 사람이 만든 agent)마다 한 목록이다. 처음에는 Eval analyst만 적어 둔 것이 있다.
+  const memories = new Map<string, readonly MemoryEntryView[]>();
+  let memorySeq = 0;
+  const memoryKey = (target: MemoryTarget) =>
+    target.kind === "agent" ? target.agent : target.workspace;
+  const memoryEntriesOf = (target: MemoryTarget): readonly MemoryEntryView[] =>
+    memories.get(memoryKey(target)) ??
+    (target.kind === "agent"
+      ? target.agent === EVAL_ANALYST_ID
+        ? AGENT_MEMORY
+        : []
+      : { home: HOME_MEMORY, project: PROJECT_MEMORY, app: APP_MEMORY }[
+          kindOfWorkspace(target.workspace)
+        ]);
+  const memoryListOf = (target: MemoryTarget): MemoryList => ({
+    entries: memoryEntriesOf(target),
+    bytes: memoryEntriesOf(target).reduce(
+      (sum, entry) => sum + new TextEncoder().encode(entry.text).length,
+      0,
+    ),
+    limit: MEMORY_MAX_BYTES,
+  });
+  // 바꾼 목록이 한도를 넘으면 core처럼 거절한다.
+  const writeMemoryEntries = (
+    target: MemoryTarget,
+    entries: readonly MemoryEntryView[],
+  ): ReadResult<MemoryList> => {
+    const before = memories.get(memoryKey(target));
+    memories.set(memoryKey(target), entries);
+    const list = memoryListOf(target);
+    if (list.bytes > list.limit) {
+      if (before === undefined) memories.delete(memoryKey(target));
+      else memories.set(memoryKey(target), before);
+      return {
+        ok: false,
+        message: `memory would be ${list.bytes} bytes, over the ${list.limit} byte limit. Shorten or drop old notes first`,
+      };
+    }
+    return ok(list);
   };
   let shown: readonly ShownModel[] = options.shown ?? [];
   // 사람이 적은 custom provider model 정보. custom provider를 붙인 상태에서만 처음부터 하나가 있다.
@@ -757,7 +786,7 @@ export function createFakeAgentsSource(
         ),
       ),
       instructions: workspace === null ? null : instructionsOf(workspace),
-      memory: isLophn(key) ? null : agentMemoryOf(key),
+      memory: isLophn(key) ? null : memoryListOf({ kind: "agent", agent: key }),
     };
   };
 
@@ -826,7 +855,7 @@ export function createFakeAgentsSource(
           skills: skillsFor(workspace),
           deployed: layerOf(workspace).deployed,
           mcpServers: mcpFor(workspace),
-          memory: layerOf(workspace).memory,
+          memory: memoryListOf({ kind: "workspace", workspace }),
         }),
       );
     },
@@ -1185,31 +1214,55 @@ export function createFakeAgentsSource(
       return Promise.resolve(ok(layer.instructions));
     },
 
-    readMemory(target) {
+    listMemory(target) {
+      return Promise.resolve(ok(memoryListOf(target)));
+    },
+
+    addMemory(target, text) {
+      calls.push({ method: "addMemory", target, text });
+      const failed = takeChangeFailure();
+      if (failed !== null) return Promise.resolve(failed);
+      const entry: MemoryEntryView = {
+        id: `mem_${String(++memorySeq).padStart(26, "0")}`,
+        text,
+        writtenAt: new Date().toISOString(),
+        session: null,
+      };
       return Promise.resolve(
-        ok(
-          target.kind === "agent"
-            ? agentMemoryOf(target.agent)
-            : layerOf(target.workspace).memory,
+        writeMemoryEntries(target, [...memoryEntriesOf(target), entry]),
+      );
+    },
+
+    updateMemory(target, entry, text) {
+      calls.push({ method: "updateMemory", target, entry, text });
+      const failed = takeChangeFailure();
+      if (failed !== null) return Promise.resolve(failed);
+      const entries = memoryEntriesOf(target);
+      if (!entries.some((one) => one.id === entry)) {
+        return Promise.resolve({ ok: false, message: "not_found" });
+      }
+      return Promise.resolve(
+        writeMemoryEntries(
+          target,
+          entries.map((one) => (one.id === entry ? { ...one, text } : one)),
         ),
       );
     },
 
-    writeMemory(target, text, hash) {
-      calls.push({ method: "writeMemory", target, text, hash });
+    removeMemory(target, entry) {
+      calls.push({ method: "removeMemory", target, entry });
       const failed = takeChangeFailure();
       if (failed !== null) return Promise.resolve(failed);
-      const current =
-        target.kind === "agent"
-          ? agentMemoryOf(target.agent)
-          : layerOf(target.workspace).memory;
-      if (hash !== current.hash) {
-        return Promise.resolve({ ok: false, message: "conflict" });
+      const entries = memoryEntriesOf(target);
+      if (!entries.some((one) => one.id === entry)) {
+        return Promise.resolve({ ok: false, message: "not_found" });
       }
-      const next = { text, hash: nextHash() };
-      if (target.kind === "agent") agentMemories.set(target.agent, next);
-      else layerOf(target.workspace).memory = next;
-      return Promise.resolve(ok(next));
+      return Promise.resolve(
+        writeMemoryEntries(
+          target,
+          entries.filter((one) => one.id !== entry),
+        ),
+      );
     },
 
     harnessCatalog(harness, probe) {

@@ -75,7 +75,7 @@ export function AgentsPage(props: AgentsPageProps): ReactElement {
   latest.current = history;
   const place = here(history);
   const agent = agentOfPlace(place);
-  // agent 목록, 지침·memory 파일, model, skill, MCP와 그 로그인을 엮는 source 읽기라 route 하나로 끝나지 않는다.
+  // agent 목록, 지침 파일, memory 항목, model, skill, MCP와 그 로그인을 엮는 source 읽기라 route 하나로 끝나지 않는다.
   // 이름은 그 읽기가 닿는 것 모두다(Home 목록의 workspace 이름과 앱 source 연결은 projects·apps).
   const { loaded: overview, reload } = useFollowedRead(
     () => source.overview(workspace),
@@ -87,6 +87,7 @@ export function AgentsPage(props: AgentsPageProps): ReactElement {
       "secrets",
       "projects",
       "apps",
+      "memory_entries",
     ],
     workspace,
   );
@@ -308,9 +309,16 @@ export function AgentsPage(props: AgentsPageProps): ReactElement {
               source.writeInstructions(workspace, text, hash),
           }}
           memory={{
-            read: () => source.readMemory({ kind: "workspace", workspace }),
-            write: (text, hash) =>
-              source.writeMemory({ kind: "workspace", workspace }, text, hash),
+            add: (text) =>
+              source.addMemory({ kind: "workspace", workspace }, text),
+            update: (entry, text) =>
+              source.updateMemory(
+                { kind: "workspace", workspace },
+                entry,
+                text,
+              ),
+            remove: (entry) =>
+              source.removeMemory({ kind: "workspace", workspace }, entry),
           }}
           onWorkspaceModel={(choice: ModelChoice | null) =>
             change(() => source.setWorkspaceModel(workspace, choice))

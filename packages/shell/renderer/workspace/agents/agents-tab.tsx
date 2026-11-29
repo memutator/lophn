@@ -9,7 +9,6 @@ import { Menu, MenuIcon } from "@lophn/ui/overlay";
 import { Button, IconButton } from "@lophn/ui/primitives";
 import type { ReactElement, ReactNode } from "react";
 import type { ModelChoice } from "../../../../protocol/lophn-agent/models.ts";
-import { MEMORY_MAX_BYTES } from "../../../../protocol/lophn-agent/tool-lists.ts";
 import {
   isCodingBuiltin,
   isLophn,
@@ -26,6 +25,7 @@ import {
   type InstructionsPort,
 } from "./editor/instructions-editor.tsx";
 import { ModelField, type ModelFieldSource } from "./editor/model-field.tsx";
+import { MemoryEntries, type MemoryPort } from "./memory-entries.tsx";
 import { DeployedList, DeploySkillMenu } from "./editor/deployed-skills.tsx";
 import { McpList, SkillList } from "./editor/parts.tsx";
 import type { SkillDeployment } from "../../../../protocol/lophn-agent/skill-settings.ts";
@@ -50,8 +50,8 @@ interface AgentsTabProps {
   readonly onDuplicateAgent: (assignment: string) => void;
   /** Instructions의 지침 파일을 이 자리에서 고치는 길. */
   readonly instructions: InstructionsPort;
-  /** workspace memory를 이 자리에서 고치는 길. */
-  readonly memory: InstructionsPort;
+  /** workspace memory 항목을 이 자리에서 더하고 고치고 지우는 길. */
+  readonly memory: MemoryPort;
   readonly onWorkspaceModel: (choice: ModelChoice | null) => void;
   readonly onToggleSkill: (name: string, on: boolean) => void;
   readonly onAddSkill: () => void;
@@ -63,7 +63,7 @@ interface AgentsTabProps {
   readonly onAddServer: () => void;
 }
 
-/** 미리보기로 보이는 지침·memory 줄 수. */
+/** 미리보기로 보이는 지침 줄 수. */
 const PREVIEW_LINES = 3;
 
 function avatarLook(row: AgentListRow, imageSrc: ImageSrc): AvatarLook {
@@ -290,15 +290,13 @@ export function AgentsTab(props: AgentsTabProps): ReactElement {
       </Section>
 
       <Section name="memory" heading={t("agents.heading.memory")}>
-        <InstructionsEditor
+        <MemoryEntries
           head={t("agents.label.memory-head", {
             workspace: props.workspaceName,
           })}
-          file={overview.memory}
-          lines={PREVIEW_LINES}
+          list={overview.memory}
           empty={t("agents.empty.memory")}
           port={props.memory}
-          limit={MEMORY_MAX_BYTES}
         />
         <p className={styles.note}>
           {kind === "home"

@@ -1,4 +1,4 @@
-// skill·MCP server·instruction·memory·model 기본값을 읽는 부분. agent 설정 화면과 Agents 탭이 같이 쓴다. 전역 층은 settings 읽기와
+// skill·MCP server·instruction·model 기본값을 읽는 부분. agent 설정 화면과 Agents 탭이 같이 쓴다. 전역 층은 settings 읽기와
 // skills 읽기에서, workspace(Home, project, 앱) 층은 workspace 확장 설정에서 온다.
 import {
   type McpAuthFailure,
@@ -20,10 +20,6 @@ import type {
   InstructionsApi,
   InstructionsWorkspace,
 } from "../../../ipc/instructions.ts";
-import type {
-  MemoryApi,
-  MemoryTarget as MemoryOpen,
-} from "../../../ipc/memory.ts";
 import type { OAuthHandoffApi } from "../../../ipc/oauth-handoff.ts";
 import type { OpenExternalApi } from "../../../ipc/open-external.ts";
 import { windowOAuthHandoff } from "../../desktop/settings/core-call.ts";
@@ -38,7 +34,6 @@ import type {
   McpLayer,
   McpLogin,
   McpRow,
-  MemoryTarget,
   SkillRow,
 } from "./views.ts";
 
@@ -569,28 +564,13 @@ export function windowFiles(): Pick<FilesApi, "read" | "write"> | undefined {
     : undefined;
 }
 
-/** memory 파일의 경로를 알려 주는 main 통로(`lophnMemory`). */
-export function windowMemory(): MemoryApi | undefined {
-  const bridge = (globalThis as { lophnMemory?: MemoryApi }).lophnMemory;
-  return bridge && typeof bridge.open === "function" ? bridge : undefined;
-}
-
-/** 화면의 MemoryTarget을 main이 받는 꼴로 바꾼다. */
-export function memoryOpenOf(target: MemoryTarget): MemoryOpen {
-  if (target.kind === "agent") return { kind: "agent", agent: target.agent };
-  const kind = kindOfWorkspace(target.workspace);
-  return kind === "home"
-    ? { kind: "home" }
-    : { kind, workspace: target.workspace };
-}
-
 /** 지침 파일의 target을 main이 받는 꼴로 바꾼다. */
 export function instructionsTargetOf(workspace: string): InstructionsWorkspace {
   const kind = kindOfWorkspace(workspace);
   return kind === "home" ? { layer: "home" } : { layer: kind, workspace };
 }
 
-/** 파일 경로를 알려 주는 main 통로. 지침과 memory가 같은 길로 읽고 쓴다. */
+/** 파일 경로를 알려 주는 main 통로. */
 interface PathOpener<T> {
   open(input: { target: T }): Promise<EditorReply<{ readonly path: string }>>;
 }
@@ -605,8 +585,7 @@ async function pathOf<T>(
 }
 
 /**
- * 지침 파일(전역·Home·project의 LOPHN.md, 앱의 AGENTS.md)과 memory 파일의 글과 hash. 경로는 main(`instructions.open`,
- * `memory.open`)이 알려 주고 글은 shell main의 file read로 읽는다. 파일이 아직 없으면 빈 글과 null hash다(첫 저장이 만든다).
+ * 지침 파일(전역·Home·project의 LOPHN.md, 앱의 AGENTS.md)의 글과 hash. 경로는 main(`instructions.open`)이 알려 주고 글은 shell main의 file read로 읽는다. 파일이 아직 없으면 빈 글과 null hash다(첫 저장이 만든다).
  */
 export async function readInstructions<T = InstructionsWorkspace>(
   instructions: PathOpener<T> | undefined,

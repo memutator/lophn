@@ -39,10 +39,25 @@ export interface WorkspaceInstructionsView extends InstructionsFile {
   readonly editable: boolean;
 }
 
-/** 어느 memory인가: workspace memory(Home이면 "home", 아니면 project·앱 id)이거나 사람이 만든 agent의 memory. */
+/** 어느 memory인가: workspace memory(Home이면 "home"이고 global 범위다. 아니면 project·앱 id)이거나 사람이 만든 agent의 memory. */
 export type MemoryTarget =
   | { readonly kind: "workspace"; readonly workspace: string }
   | { readonly kind: "agent"; readonly agent: string };
+
+/** memory 항목 하나. 글 안의 id도 그대로 있다. session은 사람이 썼거나 옛 file에서 옮긴 항목이면 null이다. */
+export interface MemoryEntryView {
+  readonly id: string;
+  readonly text: string;
+  readonly writtenAt: string;
+  readonly session: string | null;
+}
+
+/** 한 범위의 memory 항목과 글 byte 합, 한도. */
+export interface MemoryList {
+  readonly entries: readonly MemoryEntryView[];
+  readonly bytes: number;
+  readonly limit: number;
+}
 
 /** 값과 그 값이 어느 층에서 왔는지. */
 export interface Sourced<T> {

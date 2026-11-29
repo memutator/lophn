@@ -154,7 +154,9 @@ export function OverviewTab(props: OverviewTabProps) {
         .map((row) => row.name);
   const instructions = firstLine(definition.body);
   const memoryLine =
-    detail.memory === null ? null : firstLine(detail.memory.text);
+    detail.memory === null
+      ? null
+      : firstLine(detail.memory.entries[0]?.text ?? "");
   // 앱은 이름으로 보인다. 앱이 없어졌으면 id로 보인다.
   const deployed = (definition.deployed_skills ?? []).map((one) => {
     const name =

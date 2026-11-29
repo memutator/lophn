@@ -38,6 +38,7 @@ import type {
   InstructionsFile,
   McpLogin,
   McpRow,
+  MemoryList,
   MemoryTarget,
   SkillRow,
   Sourced,
@@ -119,8 +120,8 @@ export interface AgentsOverview {
   readonly deployed: readonly SkillDeployment[];
   /** 이 workspace가 쓰는 MCP server(전역과 workspace 층). */
   readonly mcpServers: readonly McpRow[];
-  /** workspace memory. 파일이 없거나 읽을 수 없으면 빈 글이다. */
-  readonly memory: InstructionsFile;
+  /** workspace memory 항목. 읽을 수 없으면 빈 목록이다. */
+  readonly memory: MemoryList;
 }
 
 /**
@@ -210,9 +211,9 @@ export interface AgentDetail {
   /** workspace 지침. 놓인 곳이 없으면(Settings) null이다. */
   readonly instructions: WorkspaceInstructionsView | null;
   /**
-   * 이 agent의 memory. lophn은 따로 agent memory가 없어(workspace memory를 쓴다) null이고, 저장 전의 새 agent도 null이다.
+   * 이 agent의 memory 항목. lophn은 따로 agent memory가 없어(workspace memory를 쓴다) null이고, 저장 전의 새 agent도 null이다.
    */
-  readonly memory: InstructionsFile | null;
+  readonly memory: MemoryList | null;
 }
 
 /** provider가 이 model에 적용하는 한도(core의 providerModelLimits). context는 Codex처럼 provider가 정한 운영 window다. */
@@ -419,14 +420,22 @@ export interface AgentsSource {
     text: string,
     hash: string | null,
   ): Promise<ReadResult<InstructionsFile>>;
-  /** memory 파일을 다시 읽는다. 파일이 없으면 빈 글이다. */
-  readMemory(target: MemoryTarget): Promise<ReadResult<InstructionsFile>>;
-  /** memory 파일을 통째로 쓴다. hash 규칙은 writeInstructions와 같다. */
-  writeMemory(
+  /** memory 항목을 다시 읽는다. */
+  listMemory(target: MemoryTarget): Promise<ReadResult<MemoryList>>;
+  /** 항목 하나를 더한다. 쓴 뒤 다시 읽은 목록을 준다. 크기를 넘으면 message가 core의 글이다. 아래 둘도 같다. */
+  addMemory(
     target: MemoryTarget,
     text: string,
-    hash: string | null,
-  ): Promise<ReadResult<InstructionsFile>>;
+  ): Promise<ReadResult<MemoryList>>;
+  updateMemory(
+    target: MemoryTarget,
+    entry: string,
+    text: string,
+  ): Promise<ReadResult<MemoryList>>;
+  removeMemory(
+    target: MemoryTarget,
+    entry: string,
+  ): Promise<ReadResult<MemoryList>>;
   /** harness CLI의 model·축 목록을 읽는다. probe가 true면 cache가 없을 때 CLI를 한 번 띄워 묻는다. */
   harnessCatalog(
     harness: GuiHarness,

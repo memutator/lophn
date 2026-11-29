@@ -1,0 +1,112 @@
+/* memory 항목 목록: 머리 줄 아래에 항목이 줄로 쌓이고(글 | 쓴 때, 오른쪽 끝 [Edit]·[Delete]) 맨 아래가 [Add]와 크기다. */
+.memory {
+  display: flex;
+  flex-direction: column;
+  border: var(--border-width) solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-subtle);
+}
+
+.toastSlot {
+  position: sticky;
+  top: var(--space-3);
+  z-index: var(--z-toast);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  height: var(--space-0);
+  pointer-events: none;
+}
+
+.toastSlot > div {
+  width: 100%;
+  max-width: var(--page-form);
+  pointer-events: auto;
+}
+
+.head {
+  padding: var(--space-3) var(--space-4);
+  color: var(--color-text-secondary);
+  font-size: var(--type-small-size);
+}
+
+.empty {
+  margin: var(--space-0);
+  padding: var(--space-0) var(--space-4) var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--type-small-size);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  margin: var(--space-0);
+  padding: var(--space-0);
+  list-style: none;
+}
+
+.entry {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-top: var(--border-width) solid var(--color-border-subtle);
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.text {
+  margin: var(--space-0);
+  min-width: var(--space-0);
+  color: var(--color-text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.written {
+  color: var(--color-text-muted);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+
+.confirm {
+  margin: var(--space-0);
+  color: var(--status-critical-text);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+}
+
+.edit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.foot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-top: var(--border-width) solid var(--color-border-subtle);
+}
+
+.size {
+  margin: var(--space-0);
+  color: var(--color-text-muted);
+  font-size: var(--type-small-size);
+}

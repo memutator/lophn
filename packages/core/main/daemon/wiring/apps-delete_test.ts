@@ -455,7 +455,7 @@ test("app.delete의 clean_up=later와 clean_up=now(단일 그릇 직행 / 복수
         assert.strictEqual(item.state, "open");
         assert.strictEqual(item.source_ref, `app:${GONE}`);
         assert.ok(item.body.includes("LOPHN.md"));
-        assert.ok(item.body.includes("memory.md"));
+        assert.ok(item.body.includes("agent.memory"));
         assert.ok(item.body.includes("[Resume with updated code]"));
         assert.ok(item.body.includes(`lophn follow-up report ${item.id}`));
         assert.ok(item.body.includes("Sync gone"));

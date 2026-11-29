@@ -255,12 +255,11 @@ journeys:
       - {do: "model을 고른다. 전역 기본이 비어 있으면 같은 model이 전역 기본으로 들어간다", screen: agents-tab-home, flow: workspace-model-change:ok}
 
   - id: edit-workspace-memory
-    title: Agents 탭에서 workspace memory를 열어 고친다
+    title: Agents 탭에서 workspace memory 항목을 더하고 고친다
     actor: person
-    goal: agent들이 session마다 받는 workspace memory를 사람이 직접 읽고 고친다
+    goal: agent들이 session마다 받는 workspace memory를 사람이 직접 읽고 항목마다 고치고 지운다
     steps:
-      - {do: "Agents 탭의 memory 칸에서 memory 파일을 편집기로 연다. 파일이 없으면 빈 buffer다", screen: agents-tab-home, flow: editor-open:ready}
-      - {do: "글을 고치면 800ms 뒤 저장된다. 다음 session의 prompt부터 반영된다", flow: editor-save:saved}
+      - {do: "Agents 탭의 memory 칸에서 항목 목록을 읽고 [Add]로 새 항목을 더하거나 항목의 [Edit]으로 글을 고친다. 다음 session의 prompt부터 반영된다", screen: agents-tab-home, flow: memory-write:written}
 
   - id: manage-models
     title: Manage models에서 picker에 보일 model을 고르고 정보를 적는다

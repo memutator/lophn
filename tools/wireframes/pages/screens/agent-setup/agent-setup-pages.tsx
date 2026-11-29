@@ -189,7 +189,7 @@ export const AgentRuntimeTabPage = () => editor(EVAL_ANALYST_ID, [RUNS_TAB]);
 export const AgentInstructionsTabPage = () =>
   editor(EVAL_ANALYST_ID, [WORKS_TAB]);
 
-/** Works how 탭을 Memory 칸까지 내렸다. 이 agent의 memory(8 KiB 대비 크기와 [Edit]). */
+/** Works how 탭을 Memory 칸까지 내렸다. 이 agent의 memory(항목 목록, 항목마다 [Edit]·[Delete], 아래 [Add]와 크기). */
 export const AgentMemoryTabPage = () =>
   editor(EVAL_ANALYST_ID, [WORKS_TAB, scrollTo("[data-field=memory]", "end")]);
 

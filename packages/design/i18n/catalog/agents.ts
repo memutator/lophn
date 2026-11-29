@@ -39,7 +39,13 @@ export const agents = {
   "agents.notice.skills-workspace":
     "A switch turns a skill on or off for {kind, select, home {Home} app {this app} other {this project}}. Global skills can be turned off here too.",
   "agents.heading.memory": "Memory",
-  "agents.label.memory-head": "Memory \u00b7 memory.md of {workspace}",
+  "agents.label.memory-head": "Memory of {workspace}",
+  "agents.label.memory-written": "Written {at}",
+  "agents.action.memory-add": "Add",
+  "agents.action.memory-edit": "Edit",
+  "agents.action.memory-delete": "Delete",
+  "agents.confirm.memory-delete":
+    "Delete this note? It cannot be brought back.",
   "agents.label.memory-head-agent": "Memory of this agent",
   "agents.label.memory-size": "{size} of {max}",
   "agents.label.memory-size-over": "{size} of {max} \u2014 too long",

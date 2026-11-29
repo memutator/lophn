@@ -69,8 +69,9 @@ export type AgentEditorSource = Pick<
   | "enterMcpSecret"
   | "readInstructions"
   | "writeInstructions"
-  | "readMemory"
-  | "writeMemory"
+  | "addMemory"
+  | "updateMemory"
+  | "removeMemory"
   | "harnessCatalog"
   | "refreshHarnessCatalog"
   | "codingChoices"
@@ -727,16 +728,21 @@ export function AgentEditor(props: AgentEditorProps): ReactElement {
                 source.writeInstructions(workspace ?? "", text, hash),
             }}
             memoryPort={{
-              read: () =>
-                source.readMemory({
-                  kind: "agent",
-                  agent: detail.assignment ?? "",
-                }),
-              write: (text, hash) =>
-                source.writeMemory(
+              add: (text) =>
+                source.addMemory(
                   { kind: "agent", agent: detail.assignment ?? "" },
                   text,
-                  hash,
+                ),
+              update: (entry, text) =>
+                source.updateMemory(
+                  { kind: "agent", agent: detail.assignment ?? "" },
+                  entry,
+                  text,
+                ),
+              remove: (entry) =>
+                source.removeMemory(
+                  { kind: "agent", agent: detail.assignment ?? "" },
+                  entry,
                 ),
             }}
           />

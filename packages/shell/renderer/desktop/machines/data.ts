@@ -208,7 +208,7 @@ function otherMachineData(
   // 다른 기계의 project 등록 폴더 파일은 `project_files/*` + cache 통로로 읽고 쓴다.
   const remoteFiles = createRemoteFiles(machine, core);
   const baseWorkspace = coreWorkspaceSource(core);
-  // 이 컴퓨터의 창 통로(디스크 file, OS 폴더 고르기, 지침·memory file)는 이 묶음에 하나도 없다. 그 통로는 이 컴퓨터의 것을 열고
+  // 이 컴퓨터의 창 통로(디스크 file, OS 폴더 고르기, 지침 file)는 이 묶음에 하나도 없다. 그 통로는 이 컴퓨터의 것을 열고
   // 고치므로 다른 기계에서는 unavailable이다.
   const local = { instructions: undefined, files: undefined } as const;
   return {
@@ -230,7 +230,6 @@ function otherMachineData(
       },
       agentsSource: coreAgentsSource(core, {
         ...local,
-        memory: undefined,
         openSecret,
       }),
     },

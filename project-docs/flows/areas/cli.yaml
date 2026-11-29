@@ -537,6 +537,7 @@ links:
   - {entry: "cli:machine.environment", flow: machine-environment-read}
   - {entry: "cli:machine.forget", flow: machine-forget}
   - {entry: "cli:machine.computers", flow: machine-computers-read}
+  - {entry: "cli:memory.list", flow: memory-list}
   - {entry: "cli:app.sdk_status", flow: app-sdk-status-read}
   - {entry: "cli:artifact.delete", flow: artifacts-delete}
   - {entry: "cli:follow-up.list", flow: follow-up-list}

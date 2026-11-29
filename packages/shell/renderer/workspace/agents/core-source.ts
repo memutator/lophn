@@ -28,10 +28,17 @@ import {
 } from "../../../../protocol/lophn-agent/models.ts";
 import type { ProviderRecord } from "../../../../protocol/lophn-agent/provider-values.ts";
 import { refreshProviderModels } from "../../../../protocol/lophn-agent/providers.ts";
+import {
+  type MemoryEntry,
+  type MemoryScope,
+  memoryAdd,
+  memoryRemove,
+  memoryUpdate,
+} from "../../../../protocol/lophn-agent/memory.ts";
+import { MEMORY_MAX_BYTES } from "../../../../protocol/lophn-agent/tool-lists.ts";
 import { isLophn } from "../../../../protocol/lophn-agent/workspaces.ts";
 import type { FilesApi } from "../../../ipc/files.ts";
 import type { InstructionsApi } from "../../../ipc/instructions.ts";
-import type { MemoryApi } from "../../../ipc/memory.ts";
 import type { OpenExternalApi } from "../../../ipc/open-external.ts";
 import type { SecretInputOpenApi } from "../../../ipc/secret-input.ts";
 import type { CoreSource } from "../../desktop/connection/connection.ts";
@@ -49,7 +56,6 @@ import {
   cancelMcpSignIn,
   changeWorkspaceSettings,
   instructionsTargetOf,
-  memoryOpenOf,
   readAgentServerLogins,
   readGlobalModel,
   readInstructions,
@@ -60,7 +66,6 @@ import {
   signInMcpServer,
   windowFiles,
   windowInstructions,
-  windowMemory,
   workspaceOf,
   writeInstructions,
 } from "./core-extensions.ts";
@@ -84,7 +89,7 @@ import type {
   WorkspaceView,
 } from "./source.ts";
 import type {
-  InstructionsFile,
+  MemoryList,
   MemoryTarget,
   WorkspaceInstructionsView,
 } from "./views.ts";
@@ -106,9 +111,7 @@ const DEFAULT_AVATAR = {
 interface AgentsDeps {
   /** 지침 파일의 경로를 알려 주는 main 통로. 없으면 지침은 읽지도 쓰지도 못한다(unavailable). */
   instructions: InstructionsApi | undefined;
-  /** memory 파일의 경로를 알려 주는 main 통로. 없으면 memory는 읽지도 쓰지도 못한다(unavailable). */
-  memory: MemoryApi | undefined;
-  /** 지침·memory 파일을 읽고 쓰는 main file 통로. 없으면 읽지도 쓰지도 못한다(unavailable). */
+  /** 지침 파일을 읽고 쓰는 main file 통로. 없으면 읽지도 쓰지도 못한다(unavailable). */
   files: Pick<FilesApi, "read" | "write"> | undefined;
   /** command key의 무작위 부분. 테스트가 고정한다. */
   random: () => string;
@@ -118,6 +121,40 @@ interface AgentsDeps {
   openSecret: SecretInputOpenApi["open"] | undefined;
   /** OAuth 로그인의 authorize 주소를 OS browser로 여는 통로. */
   openLink: OpenExternalApi["openExternal"] | undefined;
+}
+
+type MemoryListed = {
+  entries: readonly MemoryEntry[];
+  bytes: number;
+  limit: number;
+};
+
+// "home" workspace의 memory가 global 범위다.
+function memoryScopeOf(target: MemoryTarget): MemoryScope {
+  if (target.kind === "agent") return { kind: "agent", agent: target.agent };
+  const kind = kindOfWorkspace(target.workspace);
+  return kind === "home"
+    ? { kind: "global" }
+    : {
+        kind: "workspace",
+        workspace: {
+          kind,
+          id: target.workspace,
+        } as Extract<MemoryScope, { kind: "workspace" }>["workspace"],
+      };
+}
+
+function memoryListOf(listed: MemoryListed): MemoryList {
+  return {
+    entries: listed.entries.map((entry) => ({
+      id: entry.id,
+      text: entry.text,
+      writtenAt: entry.written_at,
+      session: entry.session,
+    })),
+    bytes: listed.bytes,
+    limit: listed.limit,
+  };
 }
 
 function newAgentId(bytes: Uint8Array): string {
@@ -173,7 +210,6 @@ export function coreAgentsSource(
 ): AgentsSource {
   const instructions =
     "instructions" in deps ? deps.instructions : windowInstructions();
-  const memory = "memory" in deps ? deps.memory : windowMemory();
   const files = "files" in deps ? deps.files : windowFiles();
   const random = deps.random ?? (() => crypto.randomUUID());
   const bytes =
@@ -447,7 +483,7 @@ export function coreAgentsSource(
     // lophn은 따로 agent memory가 없다(workspace memory를 쓴다).
     const memory = isLophn(agent)
       ? null
-      : await readMemoryFile({ kind: "agent", agent });
+      : await readMemoryList({ kind: "agent", agent });
     const card = await cardOf(
       handleOf(agent, value.definition),
       workspace,
@@ -541,12 +577,34 @@ export function coreAgentsSource(
     };
   };
 
-  // memory는 파일이 없거나 읽지 못하면 빈 글이다. 화면은 읽지 못했다고 따로 알리지 않는다.
-  const readMemoryFile = async (
+  const listMemory = async (
     target: MemoryTarget,
-  ): Promise<InstructionsFile> => {
-    const read = await readInstructions(memory, files, memoryOpenOf(target));
-    return read.ok ? read.value : { text: "", hash: null };
+  ): Promise<ReadResult<MemoryList>> => {
+    const read = await link.read<MemoryListed>("memory", "list", {
+      scope: memoryScopeOf(target),
+    });
+    return read.ok ? { ok: true, value: memoryListOf(read.value) } : read;
+  };
+
+  // 읽지 못하면 빈 목록이다. 화면은 읽지 못했다고 따로 알리지 않는다.
+  const readMemoryList = async (target: MemoryTarget): Promise<MemoryList> => {
+    const read = await listMemory(target);
+    return read.ok
+      ? read.value
+      : { entries: [], bytes: 0, limit: MEMORY_MAX_BYTES };
+  };
+
+  // 쓰고 나면 다시 읽은 목록을 준다. 거절의 글(크기, 없는 id)은 core의 message를 그대로 보인다.
+  const afterWrite = async (
+    target: MemoryTarget,
+    done: { ok: true } | { ok: false; code: string; error: unknown },
+  ): Promise<ReadResult<MemoryList>> => {
+    if (done.ok) return listMemory(target);
+    const message = (done.error as { message?: string } | undefined)?.message;
+    return {
+      ok: false,
+      message: done.code === "invalid_input" && message ? message : done.code,
+    };
   };
 
   return {
@@ -614,7 +672,7 @@ export function coreAgentsSource(
         skills: skills.value,
         deployed: deployed.value,
         mcpServers: servers.value,
-        memory: await readMemoryFile({ kind: "workspace", workspace }),
+        memory: await readMemoryList({ kind: "workspace", workspace }),
       };
       return { ok: true, value: view };
     },
@@ -934,11 +992,34 @@ export function coreAgentsSource(
         hash,
       ),
 
-    readMemory: (target) =>
-      readInstructions(memory, files, memoryOpenOf(target)),
+    listMemory,
 
-    writeMemory: (target, text, hash) =>
-      writeInstructions(memory, files, memoryOpenOf(target), text, hash),
+    async addMemory(target, text) {
+      return afterWrite(
+        target,
+        await link.command(memoryAdd, {
+          input: { scope: memoryScopeOf(target), text },
+          compare: {},
+        }),
+      );
+    },
+
+    async updateMemory(target, entry, text) {
+      return afterWrite(
+        target,
+        await link.command(memoryUpdate, {
+          input: { entry, text },
+          compare: {},
+        }),
+      );
+    },
+
+    async removeMemory(target, entry) {
+      return afterWrite(
+        target,
+        await link.command(memoryRemove, { input: { entry }, compare: {} }),
+      );
+    },
 
     async harnessCatalog(harness, probe, workspace = null) {
       return (await link.read("harness_catalog", "read", {

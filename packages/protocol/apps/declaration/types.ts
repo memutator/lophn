@@ -413,6 +413,7 @@ export const RESERVED_APP_SLUGS: readonly string[] = [
   "lophn",
   "login",
   "machine",
+  "memory",
   "remote",
   "handoff",
   "follow-up",

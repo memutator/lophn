@@ -3,8 +3,8 @@
 // custom은 전역·workspace 지침과 global·workspace memory를 읽지 않는다. lophn은 따로 agent memory가 없다(workspace memory를 쓴다).
 import { t } from "@lophn/i18n";
 
-import { MEMORY_MAX_BYTES } from "../../../../../protocol/lophn-agent/tool-lists.ts";
 import { MEMORY_TOOL, runtimeLabel } from "../agent-glance.tsx";
+import { MemoryEntries, type MemoryPort } from "../memory-entries.tsx";
 import type { AgentDetail } from "../source.ts";
 import {
   type AgentFacts,
@@ -13,15 +13,9 @@ import {
   withField,
 } from "./editor-model.ts";
 import { Group, Issues } from "./form-kit.tsx";
-import {
-  InstructionsEditor,
-  type InstructionsPort,
-} from "./instructions-editor.tsx";
+import type { InstructionsPort } from "./instructions-editor.tsx";
 import { InstructionsBlock, SkillList } from "./parts.tsx";
 import styles from "./agent-editor.module.css";
-
-/** memory가 보기에서 보이는 줄 수. */
-const MEMORY_LINES = 4;
 
 function instructionsHead(detail: AgentDetail, workspaceName: string): string {
   const file = detail.instructions?.file ?? "LOPHN.md";
@@ -35,8 +29,8 @@ interface WorksTabProps extends FormProps {
   readonly facts: AgentFacts;
   /** workspace 지침을 그 자리에서 고치는 길. */
   readonly workspaceInstructions: InstructionsPort;
-  /** 이 agent의 memory를 그 자리에서 고치는 길. 저장 전 agent는 쓰지 않는다. */
-  readonly memoryPort: InstructionsPort;
+  /** 이 agent의 memory 항목을 그 자리에서 더하고 고치고 지우는 길. 저장 전 agent는 쓰지 않는다. */
+  readonly memoryPort: MemoryPort;
 }
 
 export function WorksTab(props: WorksTabProps) {
@@ -145,13 +139,11 @@ export function WorksTab(props: WorksTabProps) {
           </p>
         ) : (
           <>
-            <InstructionsEditor
+            <MemoryEntries
               head={t("agents.label.memory-head-agent")}
-              file={detail.memory}
-              lines={MEMORY_LINES}
+              list={detail.memory}
               empty={t("agents.empty.memory")}
               port={props.memoryPort}
-              limit={MEMORY_MAX_BYTES}
             />
             <p className={styles.note}>{t("agents.notice.memory-agent")}</p>
           </>

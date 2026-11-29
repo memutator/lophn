@@ -9,6 +9,7 @@ import { useEffect, useRef } from "react";
 import { isLophn } from "../../../../protocol/lophn-agent/workspaces.ts";
 import type { AgentTabSourceFactory } from "../../conversation/agent-tab-source.ts";
 import type { AgentViewHost } from "../../conversation/agent-view.tsx";
+import { slotWorkspaceOfKey } from "../../conversation/slot-session.ts";
 import { newSessionKey } from "../../conversation/agent-view-model.ts";
 import { desktopParts } from "../../conversation/desktop-parts-impl.tsx";
 import type { Draft } from "../../conversation/drafts.ts";
@@ -254,6 +255,7 @@ function viewHost(
     openConnections: slice.openConnections,
     openBrowser: (url) => openBrowserTab(host, url),
     desktop: desktopParts,
+    workspace: slotWorkspaceOfKey(workspaceOf(tab)),
   };
 }
 

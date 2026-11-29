@@ -37,6 +37,7 @@ import {
 } from "../../mock/fake-terminal.ts";
 import type { Area } from "../types.ts";
 import { HeadCard } from "./agent-tab/head-card.tsx";
+import { PluginFrameScene } from "./agent-tab/plugin-frame-scene.tsx";
 import { TerminalAgentBody } from "./bodies.tsx";
 
 const TURN = "trn-1";
@@ -1297,6 +1298,13 @@ export const harnessGuiArea: Area = {
           steps={[() => click("[data-status-footer]")]}
         />
       ),
+    },
+    {
+      id: "harness-gui-plugin-frame",
+      title: "Harness GUI · plugin frame",
+      description:
+        "대화 화면의 틀 넷은 list slot이라 plugin의 값과 component가 내장 항목 옆에 선다. 머리: component 단추 Deploy와 값 단추 Open PR이 Steps 앞(왼쪽)에. dock: 값 card(Weekly limit · 62% used)가 Waiting과 Queue 사이, 입력칸 가까이에. composer: 값 pill $0.42가 model 단추 앞에. 아래 줄: 값 항목 CI가 사용량 앞에. harness GUI와 lophn 대화가 같은 화면(`AgentView`)이라 같은 slot이 둘 다에 선다. session이 아직 없는 새 대화에는 내장 항목만 서고 plugin 항목은 첫 말을 보내 session이 생긴 뒤 선다.",
+      render: () => <PluginFrameScene />,
     },
     {
       id: "harness-gui-widget",

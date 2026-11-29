@@ -216,6 +216,8 @@
 .usage {
   display: flex;
   flex: 0 1 auto;
+  align-items: center;
+  gap: var(--space-3);
   min-width: var(--space-0);
   margin-inline-start: auto;
 }

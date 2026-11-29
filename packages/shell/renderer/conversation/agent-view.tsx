@@ -23,6 +23,7 @@ import type {
 import { EMPTY_ACP_CHILD_STATE } from "../../../protocol/acp/mod.ts";
 import type { RecoveryAction } from "../../../protocol/approvals/denial.ts";
 import type { PermissionRuleCategory } from "../../../protocol/approvals/permission-rules.ts";
+import type { SlotSession } from "../../../protocol/plugins/mod.ts";
 import {
   blocksSummary,
   type ContentBlock,
@@ -129,6 +130,7 @@ import { useThreadBookmarks } from "./thread-index/bookmarks.ts";
 import { ThreadIndexContext } from "./thread-index/context.ts";
 import { threadIndexOf } from "./thread-index/model.ts";
 import { createLayoutCache, layoutOf } from "./thread-layout.ts";
+import { ConversationSlotsProvider, slotSessionOf } from "./slot-session.ts";
 import { windowPathOf, windowReadImage } from "./window-paths.ts";
 
 /** Agent 화면이 자기 밖에 맡기는 일: 탭·파일·설정으로 가는 길. 없는 길은 그리로 가는 단추와 명령이 빠진다. */
@@ -153,6 +155,8 @@ export interface AgentViewHost {
   openBrowser?: (url: string) => void;
   /** desktop 창만 가진 조각(diagram, 앱 카드, 링크 열기, provider key 입력). 없으면 그 조각이 빠진다. */
   desktop?: DesktopParts;
+  /** 탭이 놓인 workspace. plugin에 주는 session 값(`SlotSession`)의 `workspace`다. 모르면 null이다. */
+  workspace?: SlotSession["workspace"];
 }
 
 interface AgentViewProps {
@@ -1287,6 +1291,29 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
   // surface 줄이 쥐는 값. 글 조각마다 바뀌지 않게 쥐고, 함수는 늘 같은 것이 최신을 부른다.
   const surfaceAct = useLatest(actSurface);
   const openUrl = useLatest((url: string) => host.openBrowser?.(url));
+  // plugin이 받는 session 값. 대화 줄이 memo라 값으로 한 번만 만든다.
+  const slotHarness = props.harness ?? harness;
+  const slotWorkspace = host.workspace ?? null;
+  const slotSession = useMemo(
+    () =>
+      slotSessionOf({
+        session,
+        harness: slotHarness,
+        workspace: slotWorkspace,
+        machine: scopeMachine,
+      }),
+    [
+      session,
+      slotHarness,
+      slotWorkspace?.kind,
+      slotWorkspace?.id,
+      scopeMachine,
+    ],
+  );
+  const slots = useMemo(
+    () => ({ session: slotSession, openUrl }),
+    [slotSession, openUrl],
+  );
   // 누른 단추의 판은 그 말이 대화에 오기 전에도 잠근다. 못 보냈으면 풀린다.
   const outgoingAction = draft.outgoing?.ui_action;
   const answering =
@@ -1998,7 +2025,9 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
   return (
     <DesktopPartsProvider value={host.desktop ?? null}>
       <ToolDetailsContext.Provider value={details}>
-        {view}
+        <ConversationSlotsProvider value={slots}>
+          {view}
+        </ConversationSlotsProvider>
       </ToolDetailsContext.Provider>
     </DesktopPartsProvider>
   );

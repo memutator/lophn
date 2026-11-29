@@ -1,5 +1,5 @@
 // Agent 탭의 composer. 입력칸 안 아래 줄에 [+], model 단추(option 축 effort·speed는 그 menu 안), mode 하나(묻기/skip 같은),
-// 동작 단추 하나(보내기 ↑, 도는 중이고 글이 없으면 멈추기 ■)가 있다. 입력칸 밖 아래 줄에는 project(또는 앱) 표시가 왼쪽에, 사용량(`usage`)이 오른쪽 끝에 있다. 입력칸 안 글 위에 뗄 수
+// 동작 단추 하나(보내기 ↑, 도는 중이고 글이 없으면 멈추기 ■)가 있다. 입력칸 밖 아래 줄에는 project(또는 앱) 표시가 왼쪽에, 사용량(`usage`)이 오른쪽 끝에 있다(plugin의 상태 항목이 그 옆에 선다). 입력칸 안 글 위에 뗄 수
 // 있는 첨부 줄이 있다. 첨부는 [+]로 고르거나 OS 파일·Explorer 파일을 끌어 놓거나 붙여 넣는다. 입력칸은 글을 따라 정한
 // 높이까지 자란다. agent를 고르는 칸은 없다(session 안에서 agent를 바꾸지 않는다). 보내기 방식을 고르는 menu도 없다.
 // 일하는 중 보낸 메시지는 다음 turn을 기다리고, 도는 turn에 올리는 일은 `QueuedMessages`의 [Send now]가 한다. `/`로
@@ -36,7 +36,10 @@ import {
   withAttachments,
 } from "../attachments.ts";
 import type { Draft } from "../drafts.ts";
+import { usePlaceItems } from "../../plugins/value-place.tsx";
+import { FRAME_BUILTIN } from "../frame-slots.ts";
 import { ModelPicker } from "../model-picker/model-picker.tsx";
+import { useSlotOpenUrl, useSlotSession } from "../slot-session.ts";
 import type { SlashEntryView } from "../slash-menu/types.ts";
 import { useModelPicker } from "../use-model-picker.ts";
 import { useSlashMenu } from "../use-slash-menu.tsx";
@@ -256,6 +259,54 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
   // 도는 중이고 보낼 글이 없으면 같은 단추가 [Stop]이다. 글을 쓰면 다시 보내기(다음 turn 줄)가 된다.
   const stopping =
     working && draft.text.trim().length === 0 && draft.attachments.length === 0;
+
+  // 아래 줄의 pill과 상태 줄은 slot `conversation.composer_pill`·`conversation.status_item`의 항목이다.
+  // 내장 항목은 그 안의 등록이고 plugin의 값과 component가 priority 순으로 옆에 선다.
+  const slotSession = useSlotSession();
+  const openUrl = useSlotOpenUrl();
+  const pills = usePlaceItems("composer_pill", {
+    session: slotSession,
+    builtins: {
+      [FRAME_BUILTIN.model]:
+        capabilities.model && props.meta !== null ? (
+          <ModelPicker {...picker.props} />
+        ) : null,
+      [FRAME_BUILTIN.account]:
+        props.account === undefined ||
+        picker.props.current.provider === "" ? null : (
+          <AccountChip
+            {...props.account}
+            provider={picker.props.current.provider}
+            session={props.session}
+            working={working}
+            onProblem={props.onProblem}
+          />
+        ),
+      [FRAME_BUILTIN.toggles]:
+        props.toggles === undefined ? null : (
+          <ToggleChips
+            toggles={props.toggles.items}
+            onToggle={props.toggles.onToggle}
+          />
+        ),
+      [FRAME_BUILTIN.mode]:
+        props.mode === undefined ? null : (
+          <ModeMenu
+            current={props.mode.current}
+            choices={props.mode.choices}
+            onChange={props.mode.onChange}
+            open={modeOpen}
+            onOpenChange={setModeOpen}
+          />
+        ),
+    },
+    onOpenUrl: openUrl,
+  });
+  const statusItems = usePlaceItems("status_item", {
+    session: slotSession,
+    builtins: { [FRAME_BUILTIN.usage]: props.usage },
+    onOpenUrl: openUrl,
+  });
 
   const attach = (added: readonly Attachment[], missed: number) => {
     if (shellMode) return;
@@ -599,34 +650,7 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
             />
             <span className={styles.spacer} />
             <div className={styles.actions} data-composer-actions="">
-              {capabilities.model && props.meta !== null ? (
-                <ModelPicker {...picker.props} />
-              ) : null}
-              {props.account === undefined ||
-              picker.props.current.provider === "" ? null : (
-                <AccountChip
-                  {...props.account}
-                  provider={picker.props.current.provider}
-                  session={props.session}
-                  working={working}
-                  onProblem={props.onProblem}
-                />
-              )}
-              {props.toggles === undefined ? null : (
-                <ToggleChips
-                  toggles={props.toggles.items}
-                  onToggle={props.toggles.onToggle}
-                />
-              )}
-              {props.mode === undefined ? null : (
-                <ModeMenu
-                  current={props.mode.current}
-                  choices={props.mode.choices}
-                  onChange={props.mode.onChange}
-                  open={modeOpen}
-                  onOpenChange={setModeOpen}
-                />
-              )}
+              {pills}
               <IconButton
                 icon={
                   stopping ? conversationIcons.stop : conversationIcons.send
@@ -646,8 +670,7 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
           </div>
         </div>
       </div>
-      {props.workspace === null &&
-      (props.usage === undefined || props.usage === null) ? null : (
+      {props.workspace === null && statusItems.length === 0 ? null : (
         <div className={styles.scope} data-composer-scope="">
           {props.workspace === null ? null : (
             <WorkspaceChip
@@ -656,8 +679,8 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
               locked={locked || working}
             />
           )}
-          {props.usage === undefined || props.usage === null ? null : (
-            <span className={styles.usage}>{props.usage}</span>
+          {statusItems.length === 0 ? null : (
+            <span className={styles.usage}>{statusItems}</span>
           )}
         </div>
       )}

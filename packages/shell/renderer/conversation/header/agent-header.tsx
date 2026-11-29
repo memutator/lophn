@@ -10,6 +10,7 @@ import {
   type ReactElement,
   type ReactNode,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -25,12 +26,15 @@ import type { ViewDetail } from "../activity/model.ts";
 import { SubagentMark } from "../activity/subagent-row.tsx";
 import type { AcpCapabilities } from "../../../../protocol/acp/mod.ts";
 import { newId } from "../../prefixed-id.ts";
+import { usePlaceItems } from "../../plugins/value-place.tsx";
 import type {
   AgentTabSource,
   SessionEntry,
   SourceResult,
   ThreadSubagent,
 } from "../agent-tab-source.ts";
+import { FRAME_BUILTIN } from "../frame-slots.ts";
+import { useSlotOpenUrl, useSlotSession } from "../slot-session.ts";
 import styles from "./agent-header.module.css";
 import { forkAndOpen } from "./fork.ts";
 import {
@@ -331,19 +335,11 @@ export function AgentHeader(props: AgentHeaderProps): ReactElement {
     </span>
   );
 
-  const status = (
-    <>
-      {problem ? (
-        <span className={styles.problem} role="alert">
-          {t("conversation.error.action-failed")}
-        </span>
-      ) : null}
-      {archived ? (
-        <span className={styles.archivedMark} data-archived-mark>
-          {t("conversation.label.archived")}
-        </span>
-      ) : null}
-      {session === null ? null : (
+  // 머리 단추는 slot `conversation.header_button`의 항목이다. 내장 Steps 단추는 그 안의 등록 하나다. 새 session에는 단계 줄이 없다.
+  const hasSession = session !== null;
+  const builtins = useMemo(
+    () => ({
+      [FRAME_BUILTIN.stepsDetail]: hasSession ? (
         <Menu
           items={DETAIL_ITEMS.map((item) => ({
             id: item.id,
@@ -371,7 +367,30 @@ export function AgentHeader(props: AgentHeaderProps): ReactElement {
             </Button>
           }
         />
-      )}
+      ) : null,
+    }),
+    [hasSession, props.detail],
+  );
+  // 이 hook들은 AgentView 안에서 부른다. card 머리로 올라가는 것은 그림뿐이다.
+  const buttons = usePlaceItems("header_button", {
+    session: useSlotSession(),
+    builtins,
+    onOpenUrl: useSlotOpenUrl(),
+  });
+
+  const status = (
+    <>
+      {problem ? (
+        <span className={styles.problem} role="alert">
+          {t("conversation.error.action-failed")}
+        </span>
+      ) : null}
+      {archived ? (
+        <span className={styles.archivedMark} data-archived-mark>
+          {t("conversation.label.archived")}
+        </span>
+      ) : null}
+      {buttons}
     </>
   );
 
@@ -435,7 +454,7 @@ export function AgentHeader(props: AgentHeaderProps): ReactElement {
       archived,
       props.sessions,
       Math.floor(props.now.getTime() / 60_000),
-      props.detail,
+      buttons,
       props.trailing,
       renaming,
       draft,

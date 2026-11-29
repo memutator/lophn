@@ -86,3 +86,4 @@ agent 정의 지우기를 그래프로 옮긴다: `agentRemnantsEraser`와 그 �
   - kind의 `erase`는 부른 쪽 actor에 기대지 않는다: `tx.call(agentDelete)`는 dispatch `admit()`을 다시 돌려 그래프의 core 안 자격(`machine:object-graph`)으로 닿으면 `forbidden`이다. 같은 함수를 직접 부른다.
   - agent 정의 file, image, memory file은 tx 안에서 지우면 뒤 참조의 실패로 tx가 되돌아가도 사라진다(이슈 `app-delete-fails-with-grants`의 impact). 이 kind의 file 지우기는 commit 뒤 정리(`ObjectCleanup`, kind `agent`)로 옮긴다. 지워지는 것은 그대로다.
   - `withEraseWindow`를 같은 표에 겹쳐 열지 않는다(insert-or-ignore 뒤 `finally`에서 지워 안쪽 창이 바깥 창을 먼저 닫는다).
+  - `objects.remove`(`wiring/object-graph.ts`)는 `lives: "file"`인 kind를 받는데 지금 그 kind는 agent뿐이다. 그 길로 앱의 lophn이나 `lophn_home`을 부르면 `agents/objects.ts`의 `erase`가 `isLophn(id)`로 정의 file을 지운다(`agent.delete` route가 막는 file). 보통 `agt_` agent는 `tx.call(agentDelete)`의 actor 검사로 `forbidden`이다. 앱에서 cascade로 닿을 때만 lophn을 지우고, 그래프의 core 안 자격이 agent 하나를 바로 지우는 길은 사람의 `agent.delete`와 같은 보호를 지킨다. flow `object-remove`의 문구(`core-platform.yaml`)는 fix `og-wave0-review`가 고친다.

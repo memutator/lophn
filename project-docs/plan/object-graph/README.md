@@ -38,6 +38,7 @@ roadmap의 "정한 것"을 따른다. 이 계획에서 더 정한 것:
 - wave 1 안의 차례: `object-kinds-session`, `object-kinds-job-artifact`, `agent-memory-entries`, `object-kinds-accounts`, `object-graph-process-state` 다섯이 같이 돌고, 그 뒤 `object-kinds-agent`, 그 뒤 `object-kinds-workflow`다(같은 file을 고친다).
 - wave 3 안의 차례: `object-graph-holes`와 `object-accounts-impact`가 먼저이고, `object-export-closure`는 holes 뒤, `object-export-copies`는 둘 다의 뒤다(같은 file을 고친다).
 - `agent-memory-entries`와 `agent-memory-screen` 사이에 main에 올리지 않는다(그사이 화면이 지운 file을 가리킨다).
+- task merge의 검사(사람, 2026-11-30): 기계 memory가 모자라 check:full이 세 번 끊긴 뒤, task마다의 merge는 그 task가 바꾼 것만 보는 빠른 check(`npm run check --base <plan HEAD>`) 한 번과 core 기동, renderer build로 한다. check:full 전체는 land에서만 돈다. worker도 check:full 대신 빠른 check를 돌리고, 화면을 고친 task만 wireframes smoke를 따로 돈다.
 - land는 둘이다(사람, 2026-11-29, planner가 전함): wave 2 뒤에 한 번(중간 land, `LOPHN_LAND_SKIP_E2E=1 land.sh object-graph`로 e2e 없이)과 계획 끝에 한 번(e2e까지). wave 0 뒤에는 올리지 않는다(`app-declaration`은 아직 열지 않았다). land를 기다리는 동안 다음 task worker는 띄우고 plan branch에 합치는 것만 land 뒤로 미룬다. 다른 계획의 land가 도는 동안은 worker를 셋까지 돌린다. rebase에서 `tests/e2e/oauth_test.ts`가 부딪히면 main의 것을 받는다.
 - 뼈대를 쓰며 정한 것: `SessionEnded`는 이유 넷을 가진 runtime event로 남기고 "사라졌다"는 신호 하나는 지움에만 낸다. 끊긴 정리를 다시 하는 것은 process 안에서만 하고 기동 사이의 것은 고아 찾기가 걷는다. 고아 찾기는 기동 때 돈다(명령은 열지 않는다). workflow 정의에 id를 주는 migration은 이 계획에서 한다. 내보낼 때 기대는 것은 CLI와 workflow 내보내기 창에 보인다. wave 2와 3의 brief는 뼈대만 있고 그 wave를 열 때 살을 채운다.
 - `object-kinds-accounts`와 `object-export-copies`는 0.23.204(multi-account)의 code를 본다.

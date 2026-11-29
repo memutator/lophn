@@ -2,9 +2,7 @@ import { z } from "zod";
 import { acpMessageItemSchema, acpToolItemSchema } from "../acp/items.ts";
 import { trayValueSchema } from "../apps/tray.ts";
 import { jsonObjectSchema } from "../base/json-values.ts";
-import type { Contribution } from "./declaration.ts";
-import type { ExportName, PluginId } from "./ids.ts";
-import type { PluginEntry } from "./routes.ts";
+import type { PluginId } from "./ids.ts";
 import { pluginSettingValuesSchema } from "./settings.ts";
 import { pluginValueSchema } from "./values.ts";
 
@@ -304,24 +302,6 @@ export const CONVERSATION_SLOTS = [
 ] as const satisfies readonly SlotName[];
 export const conversationSlotSchema = z.enum(CONVERSATION_SLOTS);
 export type ConversationSlot = z.infer<typeof conversationSlotSchema>;
-
-// registry가 지키는 것(구현은 `plugin-registry`).
-// - `resolve`는 꼴대로 선 등록을 순서대로 낸다. single·keyed·chain은 이긴 등록이 맨 앞이고 뒤는 넘어졌을 때의 그다음 등록이다.
-//   사람이 고르는 keyed slot(`shell.file_viewer`)은 그 key의 등록 모두(내장 포함, priority 순)를 낸다.
-export type SlotResolve = (
-  slot: SlotName,
-  options?: { key?: string; props?: unknown },
-) => SlotRegistration[];
-
-// ui 입구 module의 named export다. 이름은 기여의 `component`·`export`·`view`·`run.ui`가 가리킨다.
-export type PluginUiModule = Readonly<Record<ExportName, unknown>>;
-
-// 기여 종류마다 변환 함수를 loader에 올리고, loader가 그 결과로 `replacePlugin(plugin, registrations)`를 부른다.
-export type ContributionConverter = (
-  entry: PluginEntry,
-  contribution: Contribution,
-  ui: PluginUiModule,
-) => SlotRegistration[];
 
 // 창이 plugin ui 입구에 넘기는 global. 묶을 때 `react`·`react/jsx-runtime`을 이것을 읽는 shim으로 바꿔 끼운다:
 // plugin이 React를 따로 묶으면 hook이 shell tree에서 돌지 않는다.

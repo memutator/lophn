@@ -6,7 +6,7 @@ lead만 고친다. `tools/status.py plugin build`가 `tasks/*.md`에서 id, 단�
 |---|---|---|---|---|---|---|---|
 | `plugin-contract` | plugin | 1 | 없음 | merged | plugin/plugin-contract | 0640f7810 |  |
 | `plugin-body` | plugin | 2 | plugin-contract | running | plugin/plugin-body |  |  |
-| `plugin-registry` | plugin | 2 | plugin-contract | running | plugin/plugin-registry |  |  |
+| `plugin-registry` | plugin | 2 | plugin-contract | merged | plugin/plugin-registry | 3e8dc6350 |  |
 | `plugin-settings-list` | plugin | 2 | plugin-contract | running | plugin/plugin-settings-list |  |  |
 | `plugin-events` | plugin | 3 | plugin-body | todo |  |  |  |
 | `plugin-hook-points` | plugin-hook | 3 | plugin-body | todo |  |  |  |

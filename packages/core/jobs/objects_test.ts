@@ -7,6 +7,7 @@ import { createObjectRegistry } from "../object-graph/registry.ts";
 import { createObjectGraphTx } from "../object-graph/remove.ts";
 import { afterCommit } from "../storage/ledger/mod.ts";
 import { createSql } from "../storage/ledger/sqlite.ts";
+import { jobsReferencing } from "./commands.ts";
 import { JOB_OBJECTS } from "./objects.ts";
 import { jobsTestSteps } from "./test-steps.ts";
 
@@ -115,4 +116,66 @@ test("앱을 지우면 그 앱에 묶인 job(만든 workspace, trigger, tool_run
     removed.value.removed.filter((object) => object.kind === "job").length,
     5,
   );
+});
+
+// agent를 지우면 지워지는 job을 두 참조가 고른다. 틀리면 다른 agent의 job을 지우거나 follow-up에 실을 job을 빠뜨린다.
+test("agent를 가리키는 job 참조 둘은 그 agent가 만든 job과 그 agent를 부르는 agent_run job만 찾고, jobsReferencing이 그 job들의 제목과 요약을 겹침 없이 돌려준다", () => {
+  const db = new DatabaseSync(":memory:");
+  for (const step of jobsTestSteps) db.exec(step.sql);
+  const add = (id: string, creator: string, action: object, every = "1h") =>
+    db
+      .prepare(
+        `INSERT INTO jobs (id, title, creator_agent, every, action, missed_policy, enabled, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, 'run', 1, '2026-01-01', '2026-01-01')`,
+      )
+      .run(id, `title ${id}`, creator, every, JSON.stringify(action));
+  const run = (agent: string) => ({
+    kind: "agent_run",
+    agent,
+    agent_workspace: null,
+  });
+  // 찾을 것: 만든 것, 부르는 것, 둘에 다 걸리는 것.
+  add("job_made", "agt_x", { kind: "tool_run", app: "app_a", tool: "sync" });
+  add("job_called", "agt_y", run("agt_x"), "2d");
+  add("job_both", "agt_x", run("agt_x"));
+  // 못 찾을 것: 다른 agent가 만든 것, 다른 agent를 부르는 것, workflow_start가 agent 칸 값을 우연히 가진 것.
+  add("job_other_made", "agt_y", { kind: "tool_run", app: "app_a", tool: "x" });
+  add("job_other_called", "agt_y", run("agt_y"));
+  add("job_workflow", "agt_y", {
+    kind: "workflow_start",
+    project: "prj_a",
+    workflow: "agt_x",
+    agent: "agt_x",
+  });
+
+  const sql = createSql(db, () => true);
+  const references = JOB_OBJECTS.references!.filter(
+    (reference) => reference.to === "agent",
+  );
+  assert.deepEqual(
+    references.map((reference) =>
+      reference.find(sql, "agt_x").map((found) => found.id),
+    ),
+    [
+      ["job_both", "job_made"],
+      ["job_both", "job_called"],
+    ],
+  );
+  assert.deepEqual(jobsReferencing(sql, { kind: "agent", id: "agt_x" }), [
+    {
+      id: "job_both",
+      title: "title job_both",
+      summary: "every 1h -> agent agt_x",
+    },
+    {
+      id: "job_called",
+      title: "title job_called",
+      summary: "every 2d -> agent agt_x",
+    },
+    {
+      id: "job_made",
+      title: "title job_made",
+      summary: "every 1h -> tool app_a.sync",
+    },
+  ]);
 });

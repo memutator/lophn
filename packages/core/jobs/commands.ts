@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { err, ok, type Result } from "../../base/mod.ts";
-import { type Id, idSchema, parseActor } from "../../protocol/base/mod.ts";
+import {
+  type ErasedJobSpec,
+  type Id,
+  idSchema,
+  parseActor,
+} from "../../protocol/base/mod.ts";
 import { LISTENABLE_LOPHN_EVENTS } from "../../protocol/events/lophn.ts";
 import {
   JOB_TRIGGER_DEFAULT_INTERVAL,
@@ -15,15 +20,16 @@ import {
   jobTakeOver,
   jobUpdate,
 } from "../../protocol/jobs/mod.ts";
-import type {
-  AgentAtWorkspace,
-  Workspace,
-} from "../../protocol/lophn-agent/mod.ts";
+import type { AgentAtWorkspace } from "../../protocol/lophn-agent/mod.ts";
+import type { ObjectRef } from "../../protocol/objects/kinds.ts";
 import type {
   CommandDefinition,
   RequestContext,
   Tx,
 } from "../../protocol/server/mod.ts";
+import type { Query } from "../object-graph/declare.ts";
+import { objectGraph } from "../object-graph/ports.ts";
+import { JOB_OBJECTS } from "./objects.ts";
 import {
   enrichJobWithModes,
   hasModeEscalated,
@@ -250,142 +256,61 @@ function loadOwned(
   return ok(job);
 }
 
-export type ErasedJobSpec = {
-  id: Id<"job">;
-  title: string;
-  summary: string;
-};
-
-// 삭제된 job 명세를 인계 본문에 실을 한 줄 요약으로 만든다.
-function summarizeJobRow(row: Record<string, unknown>): string {
-  const every = row["every"] as string | null;
-  const at = row["at"] as string | null;
-  const rawTrigger = row["trigger"] as string | null;
-  const when =
-    every !== null
-      ? `every ${every}${at !== null ? ` at ${at}` : ""}`
-      : rawTrigger !== null
-        ? (() => {
-            const parsed = JSON.parse(rawTrigger) as {
-              source?: string;
-              event?: string;
-            };
-            return `on ${parsed.source ?? "unknown"}.${parsed.event ?? "unknown"}`;
-          })()
-        : "unscheduled";
-  const action = JSON.parse(String(row["action"])) as JobAction;
-  let what: string;
-  switch (action.kind) {
-    case "agent_run":
-      what = `agent_run(${action.agent}${
-        action.agent_workspace === null ? "" : ` @ ${action.agent_workspace.id}`
-      })`;
-      break;
-    case "tool_run":
-      what = `tool_run(${action.app}.${action.tool})`;
-      break;
-    case "workflow_start":
-      what = `workflow_start(${action.project}/${action.workflow})`;
-      break;
+// 지운 job의 한 줄 요약이다. follow-up 글에 실린다.
+function summarizeJob(row: Record<string, unknown>): string {
+  const every =
+    row["every"] === null || row["every"] === undefined
+      ? null
+      : String(row["every"]);
+  const at =
+    row["at"] === null || row["at"] === undefined ? null : String(row["at"]);
+  let cadence = "scheduled";
+  if (every !== null) {
+    cadence = at !== null ? `every ${every} at ${at}` : `every ${every}`;
+  } else if (typeof row["trigger"] === "string") {
+    const trigger = JSON.parse(row["trigger"]) as {
+      source?: string;
+      event?: string;
+    };
+    if (trigger.source && trigger.event) {
+      cadence = `on ${trigger.source}.${trigger.event}`;
+    }
   }
-  return `${when} -> ${what}`;
-}
-
-function eraseJobRows(
-  tx: Tx,
-  rows: Record<string, unknown>[],
-): ErasedJobSpec[] {
-  if (rows.length === 0) return [];
-  const erased: ErasedJobSpec[] = [];
-  for (const row of rows) {
-    const id = String(row["id"]) as Id<"job">;
-    erased.push({
-      id,
-      title: String(row["title"]),
-      summary: summarizeJobRow(row),
-    });
-    deleteJob(tx.sql, id);
+  const action = JSON.parse(String(row["action"])) as Record<string, unknown>;
+  let what = "action";
+  if (action["kind"] === "agent_run") {
+    what = `agent ${String(action["agent"] ?? "")}`;
+  } else if (action["kind"] === "tool_run") {
+    what = `tool ${String(action["app"] ?? "")}.${String(action["tool"] ?? "")}`;
+  } else if (action["kind"] === "workflow_start") {
+    what = `workflow ${String(action["project"] ?? "")}/${String(action["workflow"] ?? "")}`;
   }
-  jobsChanged(tx);
-  return erased;
+  return `${cadence} -> ${what}`;
 }
 
-// agent를 지우면 그 agent가 만든 job과 그 agent를 부르는 agent_run job을 같은 tx에서 지우고 명세를 돌려준다.
-// 전역 agent(workspace === null)는 어느 workspace의 job이든 지우고, 범위 agent는 해당 workspace 범위로 맞춘다.
-export function eraseJobsOfAgent(
-  tx: Tx,
-  agent: {
-    id: string;
-    handle: string;
-    workspace: Workspace | null;
-  },
-): ErasedJobSpec[] {
-  const rows =
-    agent.workspace === null
-      ? tx.sql.all(
-          `SELECT id, title, every, at, trigger, action FROM jobs
-           WHERE creator_agent = ?1
-              OR (json_extract(action, '$.kind') = 'agent_run'
-                  AND json_extract(action, '$.agent') IN (?1, ?2))
-           ORDER BY id`,
-          [agent.id, agent.handle],
-        )
-      : tx.sql.all(
-          `SELECT id, title, every, at, trigger, action FROM jobs
-           WHERE (creator_agent = ?1 AND creator_workspace = ?4)
-              OR (json_extract(action, '$.kind') = 'agent_run'
-                  AND json_extract(action, '$.agent') IN (?1, ?2)
-                  AND json_extract(action, '$.agent_workspace.kind') = ?3
-                  AND json_extract(action, '$.agent_workspace.id') = ?4)
-           ORDER BY id`,
-          [agent.id, agent.handle, agent.workspace.kind, agent.workspace.id],
-        );
-  return eraseJobRows(tx, rows);
-}
-
-// workflow를 지우면 그 workflow를 시작하는 workflow_start job과 job_runs를 같은 tx에서 지우고 명세를 돌려준다.
-export function eraseJobsOfWorkflow(
-  tx: Tx,
-  project: Id<"prj">,
-  workflow: string,
-): ErasedJobSpec[] {
-  const rows = tx.sql.all(
-    `SELECT id, title, every, at, trigger, action FROM jobs
-     WHERE json_extract(action, '$.kind') = 'workflow_start'
-       AND json_extract(action, '$.project') = ?1
-       AND json_extract(action, '$.workflow') = ?2
-     ORDER BY id`,
-    [project, workflow],
-  );
-  return eraseJobRows(tx, rows);
-}
-
-// workflow 이름을 바꾸면 같은 project에서 그 workflow를 시작하는 workflow_start job의 action.workflow를 함께 바꾼다.
-export function renameJobsOfWorkflow(
-  tx: Tx,
-  project: Id<"prj">,
-  from: string,
-  to: string,
-): number {
-  if (from === to) return 0;
-  const rows = tx.sql.all(
-    `SELECT id, action FROM jobs
-     WHERE json_extract(action, '$.kind') = 'workflow_start'
-       AND json_extract(action, '$.project') = ?1
-       AND json_extract(action, '$.workflow') = ?2
-     ORDER BY id`,
-    [project, from],
-  );
-  if (rows.length === 0) return 0;
-  for (const row of rows) {
-    const action = JSON.parse(String(row["action"])) as Record<string, unknown>;
-    tx.sql.run("UPDATE jobs SET action = ? WHERE id = ?", [
-      JSON.stringify({ ...action, workflow: to }),
-      String(row["id"]),
-    ]);
+// target을 가리키는 job(이 module의 참조 선언이 찾는 것)의 제목과 요약이다. 그래프의 결과는 `ObjectRef`뿐이고 commit 뒤에는 job
+// 행이 없어, follow-up에 실을 목록은 지우기 앞에 같은 선언으로 읽는다.
+export function jobsReferencing(q: Query, target: ObjectRef): ErasedJobSpec[] {
+  const ids = new Set<string>();
+  for (const reference of JOB_OBJECTS.references ?? []) {
+    if (reference.to !== target.kind) continue;
+    for (const found of reference.find(q, target.id)) ids.add(found.id);
   }
-  jobsChanged(tx);
-  return rows.length;
+  return [...ids].sort().flatMap((id) => {
+    const row = q.get(
+      "SELECT id, title, every, at, trigger, action FROM jobs WHERE id = ?",
+      [id],
+    );
+    return row === undefined
+      ? []
+      : [
+          {
+            id: id as Id<"job">,
+            title: String(row["title"]),
+            summary: summarizeJob(row),
+          },
+        ];
+  });
 }
 
 export function createJobCommands(): {
@@ -581,8 +506,10 @@ export function createJobCommands(): {
         if (!machine.ok) return machine;
         const owned = loadOwned(tx, ctx, input.job, machine.value);
         if (!owned.ok) return owned;
-        deleteJob(tx.sql, input.job);
-        jobsChanged(tx);
+        const removed = tx
+          .port(objectGraph)
+          .remove({ kind: "job", id: input.job });
+        if (!removed.ok) return removed;
         return ok({ job: input.job });
       },
     },

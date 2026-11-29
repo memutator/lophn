@@ -1207,15 +1207,15 @@ flows:
     entries: [route:jobs/delete]
     risk: [data-loss]
     boundary: [core-api, jobs]
-    code: [packages/core/jobs/commands.ts, packages/core/jobs/store.ts]
+    code: [packages/core/jobs/commands.ts, packages/core/jobs/objects.ts, packages/core/jobs/store.ts]
     steps:
       - "agent는 자기가 만든 job만 지운다. 사람은 Jobs 탭에서 모든 job을 지운다"
-      - "job 행과 그 job의 job run 기록을 같은 tx에서 지운다(FK 없이 command가 두 표를 지운다)"
+      - "자기 검사 뒤 object graph로 지운다. job kind의 지우기가 job run 기록과 job 행을 같은 tx에서 지운다(FK 없이 두 표를 지운다)"
       - "도는 run이나 instance는 끝까지 돈다. 지운 job이 남긴 run과 instance는 제목 없이 id만 보인다"
       - "StateChanged(jobs)를 낸다"
     outcomes:
       - id: deleted
-        observe: [ledger:jobs, ledger:job_runs, event:StateChanged, response, screen:jobs-tab-delete]
+        observe: [ledger:jobs, ledger:job_runs, event:StateChanged, event:ObjectRemoved, response, screen:jobs-tab-delete]
       - id: not_found
         code: not_found
         when: "job이 없거나 다른 agent가 만든 job"

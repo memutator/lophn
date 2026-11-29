@@ -6,6 +6,7 @@ import { join, sep } from "node:path";
 
 import { err, ok, type Result } from "../../../base/mod.ts";
 import { parseActor } from "../../../protocol/base/mod.ts";
+import type { ObjectRef } from "../../../protocol/objects/kinds.ts";
 import {
   ARTIFACT_ENTRIES_PATH,
   ARTIFACT_ENTRY,
@@ -26,6 +27,7 @@ import {
   type FileStreamHandler,
   type MemoryHandler,
 } from "../../server/mod.ts";
+import { artifactObjectId } from "./objects.ts";
 
 // shell main이 이 컴퓨터의 artifact를 여는 상한(ARTIFACT_MAX_BYTES)과 같다. 넘으면 not_found다.
 export const ARTIFACT_FILE_MAX_BYTES = 4 * 1024 * 1024;
@@ -229,7 +231,12 @@ function authorizeArtifactDelete(
   return ok(undefined);
 }
 
-export function artifactHandlers(dataRoot: string): {
+// `removed`는 폴더를 지운 뒤 그래프에서 artifact를 지운다(`objects.remove`). 실패해도 결과는 그대로다: 폴더는 이미 없고
+// artifact를 가리키는 ledger 참조는 모두 `keep`이라 그래프가 tx 안에서 바꾸는 것이 없다. 실패를 남기는 일은 부른 쪽의 몫이다.
+export function artifactHandlers(
+  dataRoot: string,
+  removed: (ref: ObjectRef) => Promise<Result<unknown>>,
+): {
   list: MemoryHandler;
   file: FileStreamHandler;
   remove: MemoryHandler;
@@ -266,6 +273,10 @@ export function artifactHandlers(dataRoot: string): {
       if (!allowed.ok) return allowed;
       const deleted = await deleteArtifactFolder(dataRoot, input.data);
       if (!deleted.ok) return deleted;
+      await removed({
+        kind: "artifact",
+        id: artifactObjectId(artifactWorkspaceOf(input.data), input.data.name),
+      });
       return ok({
         deleted: true as const,
         follow_ups: [],

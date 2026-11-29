@@ -52,12 +52,13 @@ import {
   loadSession,
   workspaceOf,
 } from "../../../lophn-agent/session/model.ts";
-import { loadProject, loadProjects } from "../../../projects/registry/store.ts";
-import { openConnection } from "../../../storage/ledger/mod.ts";
 import type {
   ObjectGraphMain,
   ObjectPreview,
 } from "../../../object-graph/ports.ts";
+import { artifactObjectId } from "../../../projects/artifacts/objects.ts";
+import { loadProject, loadProjects } from "../../../projects/registry/store.ts";
+import { openConnection } from "../../../storage/ledger/mod.ts";
 import { OBJECT_DECLARATIONS } from "../object-declarations.ts";
 import type { WiringFactory } from "./context.ts";
 import {
@@ -1393,7 +1394,19 @@ export async function scanImpact(
     return err({ code: "not_found", message: "artifact not found" });
   }
   const target_label = `${ownerName}/${target.name}`;
-  immediate.push(`Artifact folder artifacts/${target.name}`);
+  // 같이 지워지는 것은 object graph의 미리 보기가 같은 선언에서 낸다(`kept`인 annotation은 싣지 않는다).
+  const previewed = await deps.objects.preview(
+    deps.sql,
+    { kind: "artifact", id: artifactObjectId(target.workspace, target.name) },
+    "delete",
+  );
+  if (!previewed.ok) return previewed;
+  immediate.push(
+    `Artifact folder artifacts/${target.name}`,
+    ...previewed.value.groups
+      .filter((group) => group.outcome === "removed")
+      .map((group) => `${group.count} ${group.reference}`),
+  );
 
   const artifactPattern = new RegExp(
     `["'\`](?:[^"'\`]*\\/)?artifacts\\/${escapeRegExp(target.name)}(?:\\/[^"'\`]*)?["'\`]`,

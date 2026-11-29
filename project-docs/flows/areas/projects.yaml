@@ -1895,7 +1895,6 @@ flows:
       - ipc:shell:artifact-delete
     boundary: [shell]
     code:
-      - packages/shell/main/artifact/delete.ts
       - packages/shell/main/artifact/registry.ts
       - packages/shell/main/desktop/wiring/artifact.ts
       - packages/shell/renderer/workspace/sidebar/artifact-panel.tsx
@@ -1903,7 +1902,7 @@ flows:
     docs: [architecture/artifact.md]
     steps:
       - "줄의 휴지통을 누르면 확인 dialog가 artifact 제목과 rewind로 되살릴 수 없다는 글을 보인다. 지우기를 누르면 artifact-delete를 부른다"
-      - "main이 이름을 slug로 다시 검사하고, 대상 `<project>/artifacts/<name>`이 symlink가 아닌 폴더이고 realpath가 artifacts realpath 바로 안인지(접두사만 같은 형제는 밖) 본다"
+      - "main이 core `artifacts/delete`를 부르고 core가 이름을 slug로 다시 검사하고, 대상 `<project>/artifacts/<name>`이 symlink가 아닌 폴더이고 realpath가 artifacts realpath 바로 안인지(접두사만 같은 형제는 밖) 본다"
       - "폴더를 재귀로 지운다. 안의 symlink는 따라가지 않고 link만 지운다"
       - "그 폴더를 연 모든 창의 view를 버리고 removed event를 민다. 열린 탭은 폴더 없음 안내로 바뀐다"
       - "성공하면 목록을 다시 읽는다. 실패하면 dialog에 안내를 보이고 목록은 그대로다. not_found는 이미 없는 것이라 목록만 다시 읽는다"
@@ -2792,12 +2791,15 @@ flows:
     actor: person
     entries: [route:artifacts/delete]
     boundary: [projects, core-api]
-    code: [packages/core/projects/artifacts/mod.ts]
+    code:
+      - packages/core/projects/artifacts/mod.ts
+      - packages/core/projects/artifacts/objects.ts
+      - packages/core/main/daemon/wiring/projects.ts
     steps:
-      - 대상 폴더를 검증해 삭제하고 clean_up 지정에 따라 후속 정리를 인계한다
+      - 대상 폴더를 검증해 지운 뒤 `objects.remove`로 artifact를 object graph에서 지운다(annotation은 남는다, `ObjectRemoved`). clean_up 지정에 따라 후속 정리를 인계한다
     outcomes:
       - id: deleted
-        observe: [disk:artifact-folder, response]
+        observe: [disk:artifact-folder, event:ObjectRemoved, response]
       - id: not-found
         code: not_found
         when: artifact가 없다

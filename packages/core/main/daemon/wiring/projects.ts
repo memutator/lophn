@@ -279,7 +279,18 @@ export const projectsWiring: WiringFactory = () => {
           Array.from({ length: STARTUP_PARALLEL }, () => worker()),
         );
       };
-      const artifacts = artifactHandlers(ctx.root.path);
+      const artifacts = artifactHandlers(ctx.root.path, async (ref) => {
+        // 폴더는 이미 지웠다. 그래프가 실패해도 지우기는 성공으로 답하고 로그만 남긴다.
+        const removed = await ctx.objects.remove(ref);
+        if (!removed.ok) {
+          logger.warn({
+            component: "projects-artifacts",
+            event: "artifact_remove_failed",
+            message: `${ref.id}: ${removed.error.message}`,
+          });
+        }
+        return removed;
+      });
       const projectFiles = projectFilesMutationHandlers({
         snapshot: <T>(read: (sql: ReadSql, seq: string) => Result<T>) =>
           snapshot(ctx.ledgerPath, read),

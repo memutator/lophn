@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { ok } from "../../../base/mod.ts";
 import type { AuthenticatedContext } from "../../../protocol/server/mod.ts";
 import {
   ARTIFACT_FILE_MAX_BYTES,
@@ -100,7 +101,7 @@ test("artifacts/file은 artifact 폴더 밖(.., symlink, 형제 폴더)과 크�
   const made = await setup();
   if (made === null) return t.skip(NO_FILE_SYMLINK);
   try {
-    const handlers = artifactHandlers(made.dataRoot);
+    const handlers = artifactHandlers(made.dataRoot, async () => ok(null));
 
     // 정상 file(project·app)과 폴더 안 symlink는 읽힌다.
     const okHtml = await readArtifactFile(made.dataRoot, {
@@ -185,7 +186,11 @@ test("artifacts/delete는 project·app artifact 폴더를 지우고 symlink·권
   const made = await setup();
   if (made === null) return t.skip(NO_FILE_SYMLINK);
   try {
-    const handlers = artifactHandlers(made.dataRoot);
+    const graphRemoved: unknown[] = [];
+    const handlers = artifactHandlers(made.dataRoot, async (ref) => {
+      graphRemoved.push(ref);
+      return ok(null);
+    });
     const OTHER_PROJECT = `prj_0${"9".repeat(25)}`;
     const OTHER_APP = `app_0${"8".repeat(25)}`;
     const userCtx = { actor: "user", conditions: {} } as AuthenticatedContext;
@@ -267,6 +272,15 @@ test("artifacts/delete는 project·app artifact 폴더를 지우고 symlink·권
       handoff_session: null,
     });
     await assert.rejects(() => stat(made.good));
+    // 폴더 안 symlink는 link만 지워지고 가리키는 밖 file과 형제 폴더는 남는다.
+    assert.ok((await stat(join(made.outside, "secret.txt"))).isFile());
+    assert.ok(
+      (await stat(join(made.good, "..", "report-evil", "secret.txt"))).isFile(),
+    );
+    // 지운 artifact만 그래프에 알린다(거절된 요청은 알리지 않는다).
+    assert.deepEqual(graphRemoved, [
+      { kind: "artifact", id: `${PROJECT}/report` },
+    ]);
 
     // Home agent는 어느 workspace(app 포함)의 artifact든 지울 수 있다.
     const deletedApp = await handlers.remove(homeAgentCtx, {
@@ -282,6 +296,7 @@ test("artifacts/delete는 project·app artifact 폴더를 지우고 symlink·권
     await assert.rejects(() =>
       stat(join(made.dataRoot, "apps", APP, "artifacts", "dash")),
     );
+    assert.equal((graphRemoved[1] as { id: string }).id, `${APP}/dash`);
   } finally {
     await rm(made.base, { recursive: true });
   }

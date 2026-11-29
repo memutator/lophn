@@ -1,9 +1,11 @@
+import { ANNOTATION_OBJECTS } from "../../apps/annotations/objects.ts";
 import { APP_OBJECTS } from "../../apps/objects.ts";
 import { CONFIG_OBJECT_REFERENCES } from "../../config/object-references.ts";
 import { JOB_OBJECTS } from "../../jobs/objects.ts";
 import { agentObjects } from "../../lophn-agent/agents/objects.ts";
 import { SESSION_OBJECTS } from "../../lophn-agent/session/objects.ts";
 import type { ObjectDeclarations } from "../../object-graph/declare.ts";
+import { ARTIFACT_OBJECTS } from "../../projects/artifacts/objects.ts";
 import { ROUTER_OBJECTS } from "../../router/objects.ts";
 import { agentDirectory } from "./wiring/lophn-agent-team.ts";
 
@@ -21,5 +23,7 @@ export const OBJECT_DECLARATIONS: readonly ObjectDeclarations[] = [
   agentObjects({ directory: agentDirectory }),
   JOB_OBJECTS,
   APP_OBJECTS,
+  ANNOTATION_OBJECTS,
+  ARTIFACT_OBJECTS,
   CONFIG_OBJECT_REFERENCES,
 ];

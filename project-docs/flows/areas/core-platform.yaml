@@ -11,7 +11,7 @@ flows:
       - packages/core/object-graph/remove.ts
       - packages/core/object-graph/main.ts
     steps:
-      - "memory route(workflow, artifact를 지우는 쪽)가 권한을 본 뒤 core main이 core 안 machine 자격으로 부른다"
+      - "memory route(artifact를 지우는 쪽. workflow는 뒤에 옮긴다)가 권한을 본 뒤 core main이 core 안 machine 자격으로 부른다"
       - "kind가 file에 살고 lifecycle에 delete가 있어야 한다. object graph가 막는 참조를 먼저 걷고, prepare, 남의 참조, 자기 참조, erase 순으로 한 tx에서 지운다"
       - "commit 뒤 등록된 정리를 돌리고 지운 object마다 ObjectRemoved를 낸다"
     outcomes:
@@ -39,7 +39,8 @@ flows:
     crosses_process: false
     risk: [data-loss]
     unclear:
-      - "지금 OBJECT_DECLARATIONS가 비어 있어 이 route로 지울 수 있는 kind가 없다(선언을 내는 첫 사용자는 file kind를 옮기는 wave 1 task다). dependency-failed와 not-found는 test가 없다"
+      - "지금 이 route를 거치는 것은 artifact 하나다(artifacts/delete가 폴더를 지운 뒤 부른다). agent도 lives가 file이라 받지만 agent는 agent.delete command로 지운다(lophn을 막는 규칙은 object-kinds-agent가 이 route 앞에 둔다). workflow는 아직 선언이 없다"
+      - "not-found는 test가 없다"
 
   - id: platform-status-read
     title: "core의 준비 상태와 구성 요소 관측을 읽는다"

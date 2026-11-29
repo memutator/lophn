@@ -6,7 +6,10 @@ import { test } from "node:test";
 
 import { createIdSource, ok } from "../../../../base/mod.ts";
 import { appDelete } from "../../../../protocol/apps/mod.ts";
-import { TargetAuthorization } from "../../../../protocol/server/mod.ts";
+import {
+  TargetAuthorization,
+  type Tx,
+} from "../../../../protocol/server/mod.ts";
 import type { FollowUpItem, Id } from "../../../../protocol/base/mod.ts";
 import {
   sendMessage,
@@ -24,9 +27,12 @@ import { createObjectGraphMain } from "../../../object-graph/main.ts";
 import { OBJECTS_CHANGED_TOPIC } from "../../../object-graph/ports.ts";
 import { createObjectRegistry } from "../../../object-graph/registry.ts";
 import { createAppCommands } from "../../../apps/registration/commands.ts";
-import { objectGraph } from "../../../object-graph/ports.ts";
-import { createObjectGraphTx } from "../../../object-graph/remove.ts";
-import { afterCommit, openConnection } from "../../../storage/ledger/mod.ts";
+import {
+  afterCommit,
+  openConnection,
+  requestPrincipal,
+} from "../../../storage/ledger/mod.ts";
+import { createCommandDispatch } from "../../../storage/ledger/dispatch.ts";
 import { createSql } from "../../../storage/ledger/sqlite.ts";
 import { TEAMS, WIRINGS } from "../assembly.ts";
 import { OBJECT_DECLARATIONS } from "../object-declarations.ts";
@@ -43,7 +49,12 @@ const noObjects = {
   cleanup: () => {},
   preview: (_q: unknown, ref: { kind: string; id: string }, action: string) =>
     Promise.resolve(
-      ok({ action, target: { ...ref, label: ref.id }, groups: [] }),
+      ok({
+        action,
+        target: { ...ref, label: ref.id },
+        groups: [],
+        objects: [],
+      }),
     ),
 };
 
@@ -481,78 +492,428 @@ test("app.delete의 clean_up=later와 clean_up=now(단일 그릇 직행 / 복수
   }
 });
 
-// 앱 지우기는 실제 ledger와 같은 순서의 step 전체 위에서 돌아야 한다. 고른 step만 쓰면 뒤 step이 표를 다시 만들며 지우는 창 조건이
-// 빠진 trigger(`grants_no_delete`가 그랬다)를 놓친다. grant와 release, run이 딸린 job이 있는 앱을 진짜 선언으로 지운다.
-test("앱을 지우면 실제 ledger의 전체 step 위에서도 그 앱의 release, grant, job과 그 run이 지워진다", () => {
-  const assembled = assemble(TEAMS, {});
-  assert.ok(assembled.ok);
-  const wirings = WIRINGS.map((make) => make());
-  const db = new DatabaseSync(":memory:");
-  db.exec("PRAGMA foreign_keys = ON");
-  // migration 적용기가 만드는 표다. 어떤 step이 읽는다.
-  db.exec("create table schema_migrations (version integer primary key)");
-  for (const step of [
-    ...wirings.flatMap((wiring) => wiring.schemaSteps ?? []),
-    ...assembled.value.schemaSteps,
-    ...wirings.flatMap((wiring) => wiring.schemaStepsAfterTeams ?? []),
-  ]) {
-    db.exec(step.sql);
-  }
-  db.prepare(
-    `INSERT INTO apps (id, slug, name, description, run_enabled, revision, status)
-     VALUES (?, 'gone', 'gone', 'does things', 0, '1', 'archived')`,
-  ).run(GONE);
-  db.prepare(
-    `INSERT INTO releases (id, app, number, code_commit, bundle_hash, declaration_hash,
-       data_schema, data_changes, created_by, created_at, status, declaration, facts)
-     VALUES ('rel_gone', ?, 1, ?, ?, ?, 0, '[]', 'x', '2026-01-01', 'prepared', '{}', '{}')`,
-  ).run(GONE, "c".repeat(40), "b".repeat(64), "d".repeat(64));
-  db.prepare(
-    `INSERT INTO grants (id, app, kind, scope, status, created_at)
-     VALUES ('grt_gone', ?, 'net.fetch', 'x', 'active', '2026-01-01')`,
-  ).run(GONE);
-  db.prepare(
-    `INSERT INTO jobs (id, title, creator_agent, creator_workspace, every, action,
-       missed_policy, enabled, created_at, updated_at)
-     VALUES ('job_gone', 't', 'lophn_home', ?, '1h', '{"kind":"tool_run","app":"x","tool":"t"}',
-       'run', 1, '2026-01-01', '2026-01-01')`,
-  ).run(GONE);
-  db.prepare(
-    `INSERT INTO job_runs (id, job, due_at, missed_count, state, created_at)
-     VALUES ('jbr_gone', 'job_gone', '2026-01-01', 0, 'done', '2026-01-01')`,
-  ).run();
+// 앱 지우기는 실제 ledger와 같은 순서의 step 전체와 진짜 선언 위에서 돌아야 한다. 고른 step만 쓰면 뒤 step이 표를 다시 만들며 지우는 창 조건이
+// 빠진 trigger(`grants_no_delete`가 그랬다)를 놓치고, 가짜 선언은 선언이 지우는 범위(다른 앱의 것까지 지우는 조건, 지울 것을 빠뜨리는 조건)를
+// 못 본다. 앱 둘(지울 A와 남을 B)에 같은 것을 심고 A의 것만 사라지는지 본다. 설정과 폴더는 commit 뒤 정리까지 진짜로 돌린다.
+// 앱 범위 agent의 정의 file은 지금 agent.delete가 tx 안에서 지운다(그 지움이 commit 뒤 정리로 옮겨지면 이 단정을 그 정리에 맞춘다).
+const A = GONE;
+const B = KEPT;
+const AGENT: Record<string, string> = {
+  [A]: "agt_01hzzzzzzzzzzzzzzzzzzzzzzc",
+  [B]: "agt_01hzzzzzzzzzzzzzzzzzzzzzzd",
+};
+const PROJECT = "prj_01hzzzzzzzzzzzzzzzzzzzzzzp";
 
-  const registry = createObjectRegistry(OBJECT_DECLARATIONS);
-  assert.ok(registry.ok);
-  const ports = new Map<unknown, unknown>([
-    [TargetAuthorization, () => ok(undefined)],
-    [afterCommit, { push: () => {} }],
-  ]);
-  const tx = {
-    sql: createSql(db, () => true),
-    now: () => "2026-02-01T00:00:00.000Z",
-    emit: () => "1",
-    port: (key: unknown) =>
-      key === objectGraph
-        ? createObjectGraphTx(tx, registry.value)
-        : ports.get(key),
-  } as never;
-  const user = {
-    principal: "user",
-    actor: "user",
-    scope: { operations: [], targets: {} },
-    conditions: {},
-    credential_ref: "user",
-  };
-  const removed = (
-    createAppCommands().delete.handle as (...args: unknown[]) => {
-      ok: boolean;
-      error?: unknown;
+test("앱을 지우면 실제 ledger의 전체 step 위에서 그 앱의 기록, session, agent, job, memory, 설정, 폴더만 지워지고 다른 앱의 것은 그대로다", async () => {
+  const root = await mkdtemp(`${tmpdir()}/lophn-app-delete-full-`);
+  try {
+    const assembled = assemble(TEAMS, {});
+    assert.ok(assembled.ok);
+    const wirings = WIRINGS.map((make) => make());
+    const db = new DatabaseSync(`${root}/lophn.db`);
+    db.exec("PRAGMA foreign_keys = ON");
+    // migration 적용기가 만드는 표다. 어떤 step이 읽는다.
+    db.exec("create table schema_migrations (version integer primary key)");
+    for (const step of [
+      ...wirings.flatMap((wiring) => wiring.schemaSteps ?? []),
+      ...assembled.value.schemaSteps,
+      ...wirings.flatMap((wiring) => wiring.schemaStepsAfterTeams ?? []),
+    ]) {
+      db.exec(step.sql);
     }
-  )(tx, user, { app: GONE }, { base_revision: "1" });
-  assert.strictEqual(removed.ok, true, JSON.stringify(removed.error));
-  for (const table of ["apps", "releases", "grants", "jobs", "job_runs"]) {
-    const left = db.prepare(`SELECT count(*) AS n FROM ${table}`).get()!.n;
-    assert.strictEqual(left, 0, table);
+    await mkdir(`${root}/agents`, { recursive: true });
+    let seq = 0;
+    for (const app of [A, B]) {
+      const tag = app === A ? "a" : "b";
+      const agent = AGENT[app];
+      db.prepare(
+        `INSERT INTO apps (id, slug, name, description, run_enabled, revision, status)
+         VALUES (?, ?, ?, 'does things', 0, '1', 'archived')`,
+      ).run(app, `app-${tag}`, `app-${tag}`);
+      db.prepare(
+        `INSERT INTO releases (id, app, number, code_commit, bundle_hash, declaration_hash,
+           data_schema, data_changes, created_by, created_at, status, declaration, facts)
+         VALUES (?, ?, 1, ?, ?, ?, 0, '[]', 'x', '2026-01-01', 'prepared', '{}', '{}')`,
+      ).run(`rel_${tag}`, app, "c".repeat(40), "b".repeat(64), "d".repeat(64));
+      db.prepare(
+        `INSERT INTO grants (id, app, kind, scope, status, created_at)
+         VALUES (?, ?, 'net.fetch', 'x', 'active', '2026-01-01')`,
+      ).run(`grt_${tag}`, app);
+      db.prepare(
+        `INSERT INTO invocations (id, app, release, mode, operation, effect, status, summary)
+         VALUES (?, ?, ?, 'live', '{}', 'write', 'running', 's')`,
+      ).run(`inv_${tag}`, app, `rel_${tag}`);
+      db.prepare(
+        `INSERT INTO notices (id, source, app, kind, title, body, persistent, created_at)
+         VALUES (?, 'app', ?, 'app', 't', 'b', 1, '2026-01-01')`,
+      ).run(`ntc_${tag}`, app);
+      db.prepare(
+        `INSERT INTO sdk_reviews (id, app, session, decision, through, created_at)
+         VALUES (?, ?, 'ses_x', 'leave', '{}', '2026-01-01')`,
+      ).run(`sdr_${tag}`, app);
+      db.prepare(
+        `INSERT INTO follow_up_items (id, workspace_kind, workspace_id, origin, source_ref, title, body, state, created_at, updated_at, outcome)
+         VALUES (?, 'app', ?, 'app_sdk', 'n.md', 't', 'p', 'open', '2026-01-01', '2026-01-01', NULL)`,
+      ).run(`fup_${tag}`, app);
+      db.prepare(
+        `INSERT INTO packages (id, name, description, owner_app) VALUES (?, ?, 'd', ?)`,
+      ).run(`pkg_${tag}`, `@me/pkg-${tag}`, app);
+      // 앱이 보낸 call 행.
+      db.prepare(
+        `INSERT INTO agent_calls (call, "to", reply, state, created_at, state_at, from_app)
+         VALUES (?, 'lophn_home', 'none', 'done', 'x', 'x', ?)`,
+      ).run(`cal_${tag}`, `${app}|app-${tag}`);
+      // session: 앱 workspace, 그 앱 범위 agent의 다른 workspace, 앱이 다른 workspace에 연 것(남긴다).
+      const session = (id: string, columns: string, values: string[]) => {
+        seq += 1;
+        db.prepare(
+          `INSERT INTO sessions (id, ${columns}, created_seq, state_seq) VALUES (?, ${values.map(() => "?").join(", ")}, ${seq}, ${seq})`,
+        ).run(id, ...values);
+      };
+      session(`ses_${tag}_app`, "agent, app, workspace_kind, workspace_id", [
+        `lophn_${app}`,
+        app,
+        "app",
+        app,
+      ]);
+      session(
+        `ses_${tag}_agent`,
+        "agent, project, workspace_kind, workspace_id",
+        [agent, PROJECT, "project", PROJECT],
+      );
+      session(
+        `ses_${tag}_opened`,
+        "agent, project, workspace_kind, workspace_id, opened_by_app",
+        ["lophn_home", PROJECT, "project", PROJECT, app],
+      );
+      // 앱 범위 agent 정의 file과 그 agent의 job.
+      await writeFile(
+        `${root}/agents/${agent}.md`,
+        `---\nhandle: helper-${tag}\nname: Helper ${tag}\nworkspace:\n  kind: app\n  id: ${app}\n---\nhelp\n`,
+      );
+      // job: 조건 넷과 다른 컴퓨터의 앱 event로 도는 것(남긴다). 각각 run 하나.
+      const job = (
+        id: string,
+        workspace: string | null,
+        trigger: object | null,
+        action: object,
+      ) => {
+        db.prepare(
+          `INSERT INTO jobs (id, title, creator_agent, creator_workspace, every, trigger, action,
+             missed_policy, enabled, created_at, updated_at)
+           VALUES (?, ?, 'lophn_home', ?, ?, ?, ?, 'run', 1, 'x', 'x')`,
+        ).run(
+          id,
+          id,
+          workspace,
+          trigger === null ? "1h" : null,
+          trigger === null ? null : JSON.stringify(trigger),
+          JSON.stringify(action),
+        );
+        db.prepare(
+          `INSERT INTO job_runs (id, job, due_at, missed_count, state, created_at)
+           VALUES (?, ?, 'x', 0, 'done', 'x')`,
+        ).run(`jbr_${id}`, id);
+      };
+      const tool = { kind: "tool_run", app: "app_other", tool: "t" };
+      job(`job_${tag}_creator`, app, null, tool);
+      job(`job_${tag}_trigger`, null, { app, event: "e" }, tool);
+      job(`job_${tag}_tool`, null, null, { ...tool, app });
+      job(`job_${tag}_agent`, null, null, {
+        kind: "agent_run",
+        agent: "lophn_home",
+        agent_workspace: { kind: "app", id: app },
+      });
+      job(
+        `job_${tag}_remote`,
+        null,
+        { app, event: "e", source_machine: "mch_x" },
+        tool,
+      );
+      // memory 항목: 앱 workspace의 것, agent의 것, 그 앱만 가리키는 것(같이 지운다), 다른 것도 가리키는 것(남긴다).
+      const memory = (
+        id: string,
+        scope: string,
+        owner: string | null,
+        refs: [string, string][],
+      ) => {
+        db.prepare(
+          `INSERT INTO memory_entries (id, scope, owner, text, written_at, version, seq)
+           VALUES (?, ?, ?, 'note', 'x', 1, ?)`,
+        ).run(id, scope, owner, (seq += 1));
+        for (const [kind, object] of refs) {
+          db.prepare(
+            "INSERT INTO memory_entry_refs (entry, kind, object) VALUES (?, ?, ?)",
+          ).run(id, kind, object);
+        }
+      };
+      memory(`mem_${tag}_ws`, "workspace", app, []);
+      memory(`mem_${tag}_ag`, "agent", agent, []);
+      memory(`mem_${tag}_only`, "global", null, [["app", app]]);
+      memory(`mem_${tag}_shared`, "global", null, [
+        ["app", app],
+        ["project", PROJECT],
+      ]);
+      await mkdir(`${root}/apps/${app}`, { recursive: true });
+      await writeFile(`${root}/apps/${app}/data.txt`, tag);
+    }
+
+    const settings: Record<string, unknown> = {
+      "shell.quick_launch": {
+        order: [`pin:${A}:main`, `pin:${B}:main`],
+        apps: [
+          { app: A, surface: "main" },
+          { app: B, surface: "main" },
+        ],
+      },
+      "shell.app_launch": {
+        [`${A}:main`]: { open: "dock" },
+        [`${B}:main`]: { open: "dock" },
+      },
+      "shell.sidebar_panels_off": [
+        { app: A, screen: "s" },
+        { app: B, screen: "s" },
+      ],
+      "shell.tray_off": [
+        { app: A, screen: "s" },
+        { app: B, screen: "s" },
+      ],
+      "shell.tray_order": [
+        { app: A, screen: "s" },
+        { app: B, screen: "s" },
+      ],
+    };
+    const settingsUpdate = (
+      changes: readonly { key: string; value: unknown }[],
+    ) => {
+      for (const change of changes) settings[change.key] = change.value;
+      return ok({ rejected: [] });
+    };
+    const registry = createObjectRegistry(OBJECT_DECLARATIONS);
+    assert.ok(registry.ok);
+
+    // tx 안: 진짜 command 목록으로 tx.call을, 진짜 tx port 등록으로 port를 돌린다.
+    const names = assembled.value.commands.map((command) => command.route.name);
+    const user = {
+      principal: "user",
+      actor: "user",
+      scope: { operations: names, targets: {} },
+      conditions: {},
+      credential_ref: "user",
+    };
+    const dispatch = createCommandDispatch(
+      new Map(assembled.value.commands.map((c) => [c.route.name, c])),
+      user as never,
+      user as never,
+      appDelete.name,
+    );
+    const pending: { topic: string; data: unknown }[] = [];
+    const lookups = new Map<unknown, unknown>();
+    const extra = new Map<unknown, unknown>([
+      [TargetAuthorization, () => ok(undefined)],
+      [
+        afterCommit,
+        {
+          push: (topic: string, data: unknown) => pending.push({ topic, data }),
+        },
+      ],
+      [requestPrincipal, { principal: () => "user" }],
+    ]);
+    const tx: Tx = {
+      sql: createSql(db, () => true),
+      now: () => "2026-02-01T00:00:00.000Z",
+      emit: () => "1",
+      newId: (prefix: string) => `${prefix}_new`,
+      call: (route: never, input: never, compare: never) =>
+        dispatch.call(tx, route, input, compare) as never,
+      port: (key: unknown) => {
+        if (extra.has(key)) return extra.get(key);
+        if (!lookups.has(key)) {
+          const found = assembled.value.ports.find(
+            (registration) => registration.key === key,
+          );
+          assert.ok(
+            found,
+            `port is registered: ${(key as { name: string }).name}`,
+          );
+          lookups.set(key, found.create(tx));
+        }
+        return lookups.get(key);
+      },
+    } as never;
+    const removed = (
+      createAppCommands().delete.handle as (...args: unknown[]) => {
+        ok: boolean;
+        error?: unknown;
+      }
+    )(tx, user, { app: A }, { base_revision: "1" });
+    assert.strictEqual(removed.ok, true, JSON.stringify(removed.error));
+
+    // commit 뒤: 진짜 object graph main이 정리와 설정 참조를 돌린다(앱 폴더는 appsDeleteWiring이 등록한 정리다).
+    const graph = createObjectGraphMain({
+      registry: registry.value,
+      settings: () =>
+        ({ get: (s: { key: string }) => settings[s.key] }) as never,
+      settingsUpdate,
+      publish: () => {},
+      clock: { now: () => "2026-02-01T00:00:00.000Z", nowMs: () => 0 },
+      newKey: () => "k",
+      context: {} as never,
+      writer: () => {
+        throw new Error("not used");
+      },
+      log: (event, fields) => assert.fail(`${event} ${JSON.stringify(fields)}`),
+      schedule: () => () => {},
+    });
+    const built = await appsDeleteWiring().build!({
+      telemetry: { logger: { error: () => {} } },
+      root: { path: root },
+      ledgerPath: `${root}/lophn.db`,
+      bus: { publish: () => {} },
+      clock: { now: () => "2026-02-01T00:00:00.000Z" },
+      objects: graph.main,
+      appsControl: {
+        facts: { app: () => Promise.resolve(ok(null)) },
+        previews: { current: () => Promise.resolve(ok(null)) },
+        forget: () => {},
+      },
+      rewindFiles: { store: { removeSession: () => Promise.resolve() } },
+      settings: { get: (s: { key: string }) => settings[s.key] },
+      settingsUpdate,
+    } as unknown as WiringContext);
+    assert.ok(built.ok);
+    const done = await built.value.writer!(
+      graph.writer({
+        command: () =>
+          Promise.resolve(
+            ok({
+              result: {},
+              replayed: false,
+              first_seq: null,
+              last_seq: null,
+              after_commit: pending,
+            }),
+          ),
+      } as never),
+    ).command(
+      {} as never,
+      { command: appDelete.name, input: { app: A } } as never,
+    );
+    assert.ok(done.ok);
+
+    // A의 것은 사라지고 B의 것은 그대로다.
+    const n = (sql: string, ...params: string[]) =>
+      Number(db.prepare(sql).get(...params)?.["n"]);
+    // A: 앱 행과 딸린 것, 앱 workspace의 session, 앱 범위 agent와 그 agent의 session, 그 앱에 묶인 job 넷, memory 중 앱 workspace·agent·그 앱만 가리키는 것.
+    assert.strictEqual(n("SELECT count(*) AS n FROM apps WHERE id = ?", A), 0);
+    for (const table of [
+      "releases",
+      "grants",
+      "invocations",
+      "notices",
+      "sdk_reviews",
+      "follow_up_items",
+    ]) {
+      const column = table === "follow_up_items" ? "workspace_id" : "app";
+      assert.strictEqual(
+        n(`SELECT count(*) AS n FROM ${table} WHERE ${column} = ?`, A),
+        0,
+        `${table} of the deleted app`,
+      );
+      assert.strictEqual(
+        n(`SELECT count(*) AS n FROM ${table} WHERE ${column} = ?`, B),
+        1,
+        `${table} of the other app`,
+      );
+    }
+    assert.strictEqual(
+      n("SELECT count(*) AS n FROM agent_calls WHERE call = 'cal_a'"),
+      0,
+    );
+    assert.strictEqual(
+      n("SELECT count(*) AS n FROM agent_calls WHERE call = 'cal_b'"),
+      1,
+    );
+    assert.strictEqual(
+      n(
+        "SELECT count(*) AS n FROM sessions WHERE id IN ('ses_a_app', 'ses_a_agent')",
+      ),
+      0,
+    );
+    assert.strictEqual(
+      n(
+        "SELECT count(*) AS n FROM sessions WHERE id IN ('ses_b_app', 'ses_b_agent', 'ses_a_opened', 'ses_b_opened')",
+      ),
+      4,
+    );
+    assert.strictEqual(
+      n(
+        "SELECT count(*) AS n FROM jobs WHERE id IN ('job_a_creator','job_a_trigger','job_a_tool','job_a_agent')",
+      ),
+      0,
+    );
+    assert.strictEqual(
+      n(
+        "SELECT count(*) AS n FROM job_runs WHERE id LIKE 'jbr_job_a_%' AND job != 'job_a_remote'",
+      ),
+      0,
+    );
+    assert.strictEqual(
+      n(
+        "SELECT count(*) AS n FROM jobs WHERE id LIKE 'job_b_%' OR id = 'job_a_remote'",
+      ),
+      6,
+    );
+    assert.strictEqual(
+      n(
+        "SELECT count(*) AS n FROM job_runs WHERE job LIKE 'job_b_%' OR job = 'job_a_remote'",
+      ),
+      6,
+    );
+    assert.strictEqual(
+      n(
+        "SELECT count(*) AS n FROM memory_entries WHERE id IN ('mem_a_ws', 'mem_a_ag', 'mem_a_only')",
+      ),
+      0,
+    );
+    assert.strictEqual(
+      n(
+        "SELECT count(*) AS n FROM memory_entries WHERE id IN ('mem_a_shared', 'mem_b_ws', 'mem_b_ag', 'mem_b_only', 'mem_b_shared')",
+      ),
+      5,
+    );
+    // package는 남고 지운 앱이 주인이던 것만 주인이 빈다.
+    assert.deepStrictEqual(
+      db
+        .prepare("SELECT id, owner_app FROM packages ORDER BY id")
+        .all()
+        .map((row) => [row["id"], row["owner_app"]]),
+      [
+        ["pkg_a", null],
+        ["pkg_b", B],
+      ],
+    );
+    // file: A의 앱 폴더와 agent 정의는 사라지고 B의 것은 그대로다.
+    assert.strictEqual(await exists(`${root}/apps/${A}`), false);
+    assert.strictEqual(await exists(`${root}/apps/${B}/data.txt`), true);
+    assert.strictEqual(await exists(`${root}/agents/${AGENT[A]}.md`), false);
+    assert.strictEqual(await exists(`${root}/agents/${AGENT[B]}.md`), true);
+    // 설정: A를 가리키는 것만 빠진다.
+    assert.deepStrictEqual(settings["shell.quick_launch"], {
+      order: [`pin:${B}:main`],
+      apps: [{ app: B, surface: "main" }],
+    });
+    assert.deepStrictEqual(settings["shell.app_launch"], {
+      [`${B}:main`]: { open: "dock" },
+    });
+    for (const key of [
+      "shell.sidebar_panels_off",
+      "shell.tray_off",
+      "shell.tray_order",
+    ]) {
+      assert.deepStrictEqual(settings[key], [{ app: B, screen: "s" }], key);
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
   }
 });

@@ -49,6 +49,13 @@ export type ObjectPreview = {
     count: number;
     examples: { id: string; label: string }[]; // 5개까지
   }[];
+  // 같은 결과를 받는 object를 kind마다 한 번씩만 센 수다. 한 object가 참조 둘에 걸려도(조건 둘에 맞는 job, 앱과 agent로 닿는 session)
+  // 한 번이다. `groups`의 count는 참조마다라 합치면 겹쳐 센다. 설정과 정리처럼 object가 아닌 줄은 싣지 않는다.
+  objects: {
+    outcome: ObjectPreview["groups"][number]["outcome"];
+    kind: ObjectKind;
+    count: number;
+  }[];
 };
 
 // commit 뒤 정리(file, secret, 자식 process). writer Worker에 없는 것이라 main thread에서 등록한다.

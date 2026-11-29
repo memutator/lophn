@@ -227,54 +227,34 @@ export type WorkspaceReaderDeps = {
   secretNames?: () => Promise<readonly string[]> | readonly string[];
 };
 
-// 앱을 지울 때 같이 지우는 job의 id다. job을 앱에 묶는 선언(`from: job`, `to: app`)의 `find`를 합쳐 한 번씩만 센다. 지우는 것과
-// 지우기 확인 창과 인계 글의 "지운 job"이 같은 선언에서 나온다.
-export function appJobIds(sql: Query, app: string): string[] {
-  const ids = new Set<string>();
-  for (const declaration of OBJECT_DECLARATIONS) {
-    for (const reference of declaration.references ?? []) {
-      if (reference.from !== "job" || reference.to !== "app") continue;
-      for (const found of reference.find(sql, app)) ids.add(found.id);
-    }
-  }
-  return [...ids].sort();
-}
-
 const plural = (count: number, one: string, many = `${one}s`) =>
   `${count} ${count === 1 ? one : many}`;
 
-// 지우기 확인 창의 "같이 지워지는 것" 줄이다. kind가 있는 group은 kind마다 합치고(`release`는 "App data" 줄에 든다), 설정 참조 group은
-// 한 줄로 합친다. kind가 없는 ledger 행 group은 "App data"에 든다.
-function immediateOfApp(
-  sql: Query,
-  app: string,
-  preview: ObjectPreview,
-): string[] {
-  const sum = (kind: string) =>
-    preview.groups
-      .filter((group) => group.kind === kind)
-      .reduce((total, group) => total + group.count, 0);
+// 지우기 확인 창의 "같이 지워지는 것" 줄이다. 미리 보기가 kind마다 한 번씩만 센 object 수를 쓴다(`release`는 "App data" 줄에 든다).
+// 설정 참조 group은 한 줄로 합친다. kind가 없는 ledger 행 group은 "App data"에 든다.
+function immediateOfApp(preview: ObjectPreview): string[] {
+  const removed = new Map(
+    preview.objects
+      .filter((one) => one.outcome === "removed")
+      .map((one) => [one.kind, one.count]),
+  );
   const settingNames = new Set(
     OBJECT_DECLARATIONS.flatMap((declaration) =>
       (declaration.settings ?? []).map((one) => one.name),
     ),
   );
-  const lines = [`App data and ${plural(sum("release"), "release")}`];
-  const sessions = sum("session");
+  const lines = [
+    `App data and ${plural(removed.get("release") ?? 0, "release")}`,
+  ];
+  const sessions = removed.get("session") ?? 0;
   if (sessions > 0) lines.push(plural(sessions, "session"));
-  const agents = sum("agent");
-  if (agents > 0) {
-    lines.push(`${plural(agents, "app-scoped agent definition")}`);
-  }
-  const jobs = appJobIds(sql, app).length;
+  const agents = removed.get("agent") ?? 0;
+  if (agents > 0) lines.push(plural(agents, "app-scoped agent definition"));
+  const jobs = removed.get("job") ?? 0;
   if (jobs > 0) lines.push(plural(jobs, "job"));
-  for (const kind of new Set(
-    preview.groups.flatMap((group) =>
-      group.kind === null ? [] : [group.kind],
-    ),
-  )) {
+  for (const [kind, count] of removed) {
     if (["release", "session", "agent", "job"].includes(kind)) continue;
-    lines.push(plural(sum(kind), kind));
+    lines.push(plural(count, kind));
   }
   const settings = preview.groups
     .filter((group) => settingNames.has(group.reference))
@@ -956,7 +936,7 @@ export async function scanImpact(
       "delete",
     );
     if (!previewed.ok) return previewed;
-    immediate.push(...immediateOfApp(deps.sql, app.id, previewed.value));
+    immediate.push(...immediateOfApp(previewed.value));
     if (receivers.length > 0) {
       immediate.push(
         `${receivers.length} place${receivers.length === 1 ? "" : "s"} that receive${receivers.length === 1 ? "s" : ""} its skills (they lose them)`,

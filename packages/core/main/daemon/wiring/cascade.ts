@@ -38,6 +38,7 @@ import { workflowDelete } from "../../../../protocol/workflows/routes.ts";
 import type { ContractChangedInfo } from "../../../apps/releases/activation/orchestrator.ts";
 import type { Bus } from "../../../events/ports.ts";
 import { insertFollowUp } from "../../../follow-ups/mod.ts";
+import { jobsReferencing } from "../../../jobs/mod.ts";
 import {
   loadSession,
   workspaceOf,
@@ -48,7 +49,6 @@ import { openConnection, type Writer } from "../../../storage/ledger/mod.ts";
 import type { WiringFactory } from "./context.ts";
 import { createSkillDeployments } from "./skill-deploy.ts";
 import {
-  appJobIds,
   type ImpactReadResult,
   type Receivers,
   receiversOf,
@@ -522,19 +522,8 @@ function snapshotAppJobs(ledgerPath: string, appId: string): ErasedJobSpec[] {
   try {
     const { sql } = opened.value;
     if (!hasTable(sql, "jobs")) return [];
-    // 지우는 job과 같은 선언에서 나온다(`appJobIds`). 앱에 묶인 job 조건이 선언에만 있다.
-    const ids = appJobIds(sql, appId);
-    const rows = ids.flatMap((id) =>
-      sql.all(
-        "SELECT id, title, every, at, trigger, action FROM jobs WHERE id = ?",
-        [id],
-      ),
-    );
-    return rows.map((row) => ({
-      id: String(row["id"]) as Id<"job">,
-      title: String(row["title"]),
-      summary: summarizeJobRow(row),
-    }));
+    // 지우는 job과 같은 선언에서 나온다(`jobsReferencing`).
+    return jobsReferencing(sql, { kind: "app", id: appId });
   } catch {
     return [];
   } finally {

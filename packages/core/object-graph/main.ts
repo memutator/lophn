@@ -177,6 +177,12 @@ export function createObjectGraphMain(deps: ObjectGraphMainDeps): {
         if (cleanups.some((one) => one.name === entry.name)) {
           throw new Error(`object cleanup name is taken: ${entry.name}`);
         }
+        // 참조와 정리는 미리 보기의 `reference` key를 같이 쓴다.
+        if (registry.hasReferenceName(entry.name)) {
+          throw new Error(
+            `object cleanup name is a reference name: ${entry.name}`,
+          );
+        }
         if (registry.kind(entry.kind) === undefined) {
           throw new Error(`object cleanup kind is not declared: ${entry.kind}`);
         }

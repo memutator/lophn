@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { ok } from "../../base/mod.ts";
+import { err, ok } from "../../base/mod.ts";
 import type { Tx } from "../../protocol/server/mod.ts";
 import { createSql } from "../storage/ledger/sqlite.ts";
 import { afterCommit } from "../storage/ledger/mod.ts";
@@ -12,7 +12,7 @@ import { createObjectGraphTx } from "./remove.ts";
 
 // 지우기는 데이터를 잃는 일이라 순서(FK 자식, 남의 참조, 자기 행)와 범위(다른 대상의 행은 남긴다), 막힘(아무것도 안 지운다)을 본다.
 // 대상 app에 job(다른 module의 kind. 그 job의 run이 딸린다), 메모, 떼는 칸이 기댄다. 전부 FK로 걸려 있어 순서가 틀리면 지우기가 실패한다.
-function setup(options: { locked?: boolean } = {}) {
+function setup(options: { locked?: boolean; failing?: boolean } = {}) {
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON");
   db.exec(`
@@ -142,6 +142,27 @@ function setup(options: { locked?: boolean } = {}) {
             return ok(undefined);
           },
         },
+        ...(options.failing
+          ? [
+              // 자식(job)의 참조 하나가 실패한다. 앞의 job_runs는 이미 지워진 뒤다.
+              {
+                name: "test.failing.job",
+                from: null,
+                to: "job" as const,
+                by: "id" as const,
+                table: "none",
+                column: "job",
+                on_delete: "cascade" as const,
+                on_archive: "keep" as const,
+                find: () => [],
+                erase: () =>
+                  err({
+                    code: "unavailable" as const,
+                    message: "child failed",
+                  }),
+              },
+            ]
+          : []),
         {
           name: "test.locks.job",
           from: null,
@@ -159,6 +180,7 @@ function setup(options: { locked?: boolean } = {}) {
   const registry = createObjectRegistry(declarations);
   assert.ok(registry.ok);
   return {
+    db,
     graph: createObjectGraphTx(tx, registry.value),
     rows,
     pushed,
@@ -199,4 +221,22 @@ test("block 참조가 하나라도 있으면 remove는 conflict이고 어떤 행
   assert.deepEqual(rows("job_runs"), ["r1", "r2"]);
   assert.deepEqual(rows("pins", "app IS NULL"), []);
   assert.equal(pushed.length, 0);
+});
+
+// 그래프는 tx 안에서 돈다. 자식 object를 지우다 실패하면 오류를 그대로 돌려줘야 지우는 command가 실패하고 writer가 tx를 되돌린다.
+// 성공으로 알리거나 ObjectRemoved를 낼 사실을 남기면 반쯤 지운 채 커밋한다.
+test("자식 object의 erase가 실패하면 remove는 그 오류를 그대로 돌려주고 아무것도 알리지 않으며, tx를 되돌리면 어떤 행도 지워지지 않는다", () => {
+  const { db, graph, rows, pushed } = setup({ failing: true });
+  db.exec("BEGIN");
+  const removed = graph.remove({ kind: "app", id: "a1" });
+  assert.ok(!removed.ok);
+  assert.equal(removed.error.code, "unavailable");
+  assert.equal(removed.error.message, "child failed");
+  assert.equal(pushed.length, 0);
+  db.exec("ROLLBACK");
+  assert.deepEqual(rows("apps"), ["a1", "a2"]);
+  assert.deepEqual(rows("jobs"), ["j1", "j2"]);
+  assert.deepEqual(rows("job_runs"), ["r1", "r2"]);
+  assert.deepEqual(rows("notes"), ["n1", "n2"]);
+  assert.deepEqual(rows("pins", "app IS NULL"), []);
 });

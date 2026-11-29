@@ -1,6 +1,10 @@
 import { err, ok, type Result } from "../../base/mod.ts";
 import type { SettingsReader } from "../../protocol/config/mod.ts";
-import type { DeletePolicy, ObjectRef } from "../../protocol/objects/kinds.ts";
+import type {
+  DeletePolicy,
+  ObjectKind,
+  ObjectRef,
+} from "../../protocol/objects/kinds.ts";
 import type { Query } from "./declare.ts";
 import type { ObjectCleanup, ObjectPreview } from "./ports.ts";
 import type { ObjectRegistry, Reference } from "./registry.ts";
@@ -36,6 +40,8 @@ export async function previewObject(
     return err({ code: "not_found", message: `${ref.kind} not found` });
   }
   const groups = new Map<string, Group>();
+  // 결과와 kind마다 본 object id다(한 object를 한 번만 센다).
+  const distinct = new Map<string, Set<string>>();
   const add = (
     outcome: Outcome,
     reference: string,
@@ -44,6 +50,12 @@ export async function previewObject(
     count = examples.length,
   ) => {
     if (count === 0) return;
+    if (kind !== null) {
+      const key = `${outcome}\0${kind}`;
+      const seen = distinct.get(key) ?? new Set<string>();
+      for (const example of examples) seen.add(example.id);
+      distinct.set(key, seen);
+    }
     const group = groups.get(reference) ?? {
       outcome,
       reference,
@@ -160,5 +172,9 @@ export async function previewObject(
     action,
     target: { ...ref, label },
     groups: [...groups.values()],
+    objects: [...distinct].map(([key, ids]) => {
+      const [outcome, kind] = key.split("\0") as [Outcome, ObjectKind];
+      return { outcome, kind, count: ids.size };
+    }),
   });
 }

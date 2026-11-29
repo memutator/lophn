@@ -19,6 +19,8 @@ export type ObjectRegistry = {
   own(kind: ObjectKind): readonly Reference[];
   // `to`마다 선언 순서대로.
   settings(kind: ObjectKind): readonly SettingsReference[];
+  // 참조(ledger, file, 설정)의 이름이다. 정리 등록의 이름과 겹치면 미리 보기의 `reference` key가 섞인다.
+  hasReferenceName(name: string): boolean;
 };
 
 function bad(message: string): Result<never> {
@@ -43,6 +45,7 @@ export function createObjectRegistry(
     names.add(name);
     return ok(undefined);
   };
+  const cascaded: Reference[] = [];
   const others = new Map<ObjectKind, Reference[]>();
   const own = new Map<ObjectKind, Reference[]>();
   const settings = new Map<ObjectKind, SettingsReference[]>();
@@ -63,6 +66,9 @@ export function createObjectRegistry(
       if (!named.ok) return named;
       const problem = checkReference(reference, kinds);
       if (problem !== null) return bad(`${reference.name}: ${problem}`);
+      if (reference.on_delete === "cascade" && reference.from !== null) {
+        cascaded.push(reference);
+      }
       push(declared.has(reference.to) ? own : others, reference.to, reference);
     }
     for (const reference of one.settings ?? []) {
@@ -80,7 +86,17 @@ export function createObjectRegistry(
     }
   }
 
+  // 그래프가 지우는 kind(kind가 있는 cascade의 `from`)는 `erase`가 있어야 한다. 없으면 지웠다고 알리고 신호까지 내는데 행이 남는다.
+  for (const reference of cascaded) {
+    if (kinds.get(reference.from!)?.erase === undefined) {
+      return bad(
+        `${reference.name}: cascade로 지우는 kind ${reference.from}는 erase가 있어야 한다`,
+      );
+    }
+  }
+
   return ok({
+    hasReferenceName: (name) => names.has(name),
     kind: (kind) => kinds.get(kind),
     others: (kind) => others.get(kind) ?? [],
     own: (kind) => own.get(kind) ?? [],

@@ -512,7 +512,12 @@ test("workspace-reader scans declared vs mentioned impact, skips archived worksp
       ) =>
         Promise.resolve({
           ok: true as const,
-          value: { action, target: { ...ref, label: ref.id }, groups: [] },
+          value: {
+            action,
+            target: { ...ref, label: ref.id },
+            groups: [],
+            objects: [],
+          },
         }),
     };
     const appImpact = await scanImpact(

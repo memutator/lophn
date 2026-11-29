@@ -1030,9 +1030,17 @@ files:
     covers: [app-delete:deleted, job-delete:deleted]
     note: "agent를 가리키는 job 참조 둘은 그 agent가 만든 job과 부르는 agent_run job만 찾고 jobsReferencing이 제목과 요약을 겹침 없이 돌려준다. 앱을 지우면 그 앱에 묶인 job(만든 workspace, trigger, tool_run, agent_run의 agent workspace)과 run 기록만 지워지고 다른 앱의 job, 다른 컴퓨터 trigger의 job, 같은 id의 project workspace job은 남는다. 두 조건에 걸린 job은 한 번만 지운다"
 
+  - path: packages/core/object-graph/registry_test.ts
+    covers: []
+    note: "kind가 있는 cascade로 그래프가 지우는 kind는 erase가 있어야 하고(없으면 지웠다고 알리는데 행이 남는다), 정리의 이름은 참조의 이름과 겹치지 않는다. 기동 때 선언을 검사하는 규칙이다"
+
+  - path: packages/core/object-graph/preview_test.ts
+    covers: []
+    note: "미리 보기의 kind별 합계는 참조 둘에 걸린 object를 한 번만 센다(지우기 확인 창의 숫자)"
+
   - path: packages/core/object-graph/remove_test.ts
-    covers: [object-remove:removed, object-remove:blocked]
-    note: "object 하나를 지우면 남의 참조, 자기 참조, 자기 행 순서로 FK 자식까지 지우고 대상에 걸린 행만 지우며, 막는 참조가 있으면 아무것도 지우지 않고 conflict로 끝난다"
+    covers: [object-remove:removed, object-remove:blocked, object-remove:dependency-failed]
+    note: "object 하나를 지우면 남의 참조, 자기 참조, 자기 행 순서로 FK 자식까지 지우고 대상에 걸린 행만 지우며, 막는 참조가 있으면 아무것도 지우지 않고 conflict로 끝나고, 자식의 erase가 실패하면 그 오류를 그대로 돌려줘 tx가 되돌아간다"
 
   - path: packages/core/main/daemon/wiring/object-graph_test.ts
     covers: [object-remove:forbidden, object-remove:not-file-kind]

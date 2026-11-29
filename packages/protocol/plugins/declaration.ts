@@ -198,7 +198,8 @@ export type HarnessTerminal = AssertHarnessTerminal<
   z.output<typeof harnessTerminalSchema>
 >;
 
-// `gui`가 주고받는 것(adapter 메시지)은 `harness.ts`가 `plugin-harness-registry`의 자리로 남긴다.
+// `adapter: true`와 `acp.dialect: true`는 그 adapter와 방언이 backend process의 code라 backend가 있어야 한다(`checkDeclaration`).
+// `acp.dialect: false`는 backend 없이 선다(core가 표준 ACP로 띄운다). 주고받는 메시지는 `harness.ts`다.
 const harnessGuiSchema = z
   .union([
     z.strictObject({
@@ -469,6 +470,17 @@ export function checkDeclaration(
           contribution.kind === "subscription" ||
           contribution.kind === "hook";
         if (needsBackend && !hasBackend) {
+          issues.push({
+            path: at,
+            message: `${contribution.kind} needs backend`,
+          });
+        }
+        if (
+          contribution.kind === "harness" &&
+          contribution.gui !== null &&
+          ("adapter" in contribution.gui || contribution.gui.acp.dialect) &&
+          !hasBackend
+        ) {
           issues.push({
             path: at,
             message: `${contribution.kind} needs backend`,

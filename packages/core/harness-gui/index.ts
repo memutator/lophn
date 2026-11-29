@@ -1,6 +1,6 @@
 // harness-gui 입구. 터미널 탭의 `<harness> gui`(`onTab.gui`), 터미널 없는 background 실행(`terminal: null`),
 // GUI ↔ TUI toggle(`onTab.tui`)을 받아 harness의 adapter로 ACP session 하나를 연다.
-// 어느 process를 끄고 띄우는지는 adapter의 `handoff`가 정한다(`adapter.ts`의 toggle 흐름). 이 file이 그 순서를 지킨다.
+// 어느 process를 끄고 띄우는지는 adapter의 `handoff`가 정한다(`protocol/acp/gui-session.ts`의 `HarnessGuiAdapter` toggle 흐름). 이 file이 그 순서를 지킨다.
 import type { Clock } from "../../base/clock.ts";
 import type { IdSource } from "../../base/id.ts";
 import type {
@@ -16,7 +16,6 @@ import {
   type HarnessGuiAdapter,
   type HarnessGuiCarry,
   type HarnessGuiRun,
-  type HarnessRuntimeAdapter,
 } from "./adapter.ts";
 import { receivedSends } from "./received.ts";
 
@@ -25,7 +24,6 @@ export {
   type HarnessGuiAdapter,
   type HarnessGuiCarry,
   type HarnessGuiRun,
-  type HarnessRuntimeAdapter,
 };
 
 export type HarnessGuiDeps = {
@@ -82,19 +80,6 @@ export function startHarnessGui(ctx: HarnessGuiDeps): () => void {
     const carry = run?.carry?.();
     if (carry !== undefined) carried.set(key, carry);
   };
-
-  // env는 (spawn이 얹는 login shell) < 탭의 hook env < 요청 env(background 자격·session) < adapter가 바꾸는 칸 순서다.
-  // 탭의 hook env 덕에 GUI가 띄운 CLI의 hook도 같은 탭으로 와서 GUI turn 동안에도 탭의 상태 점이 맞는다.
-  const spawnFor =
-    (
-      terminal: AcpTerminal | null,
-      extraEnv?: Readonly<Record<string, string>>,
-    ): CliSpawn =>
-    (command, args, options) =>
-      ctx.spawn(command, args, {
-        ...options,
-        env: { ...terminal?.env, ...extraEnv, ...options?.env },
-      });
 
   function fail(
     session: AcpSessionHandle,
@@ -231,7 +216,10 @@ export function startHarnessGui(ctx: HarnessGuiDeps): () => void {
                 },
               }),
         }),
-        spawn: spawnFor(terminal, request.env),
+        // env는 (spawn이 얹는 login shell) < 탭의 hook env < 요청 env(background 자격·session) < adapter가 바꾸는 칸 순서다.
+        // 탭의 hook env 덕에 GUI가 띄운 CLI의 hook도 같은 탭으로 와서 GUI turn 동안에도 탭의 상태 점이 맞는다.
+        env: { ...terminal?.env, ...request.env },
+        spawn: ctx.spawn,
         clock: ctx.clock,
         ids: ctx.ids,
       });

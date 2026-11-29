@@ -21,6 +21,25 @@ const machine = (extra: object, contributes: object[]) => ({
   ...extra,
 });
 
+const harness = (gui: object) => ({
+  kind: "harness",
+  id: "h",
+  label: "H",
+  terminal: {
+    commands: ["h"],
+    process: {},
+    version_probe: null,
+    interrupt_keys: ["escape"],
+    skill_dir: null,
+    hook: null,
+    events: {},
+    stdout: {},
+    session: { id: ["session_id"], name: [], resume: null },
+  },
+  gui,
+  runtime: false,
+});
+
 test("checkDeclaration refuses code and hooks in an app plugin and contributions missing their backend or ui", () => {
   const cases: [string, "machine" | "app", unknown, boolean][] = [
     [
@@ -89,6 +108,24 @@ test("checkDeclaration refuses code and hooks in an app plugin and contributions
       "machine",
       machine({}, [{ kind: "subscription", id: "s", event: "TurnEnded" }]),
       false,
+    ],
+    [
+      "harness adapter without backend",
+      "machine",
+      machine({}, [harness({ adapter: true })]),
+      false,
+    ],
+    [
+      "harness acp dialect without backend",
+      "machine",
+      machine({}, [harness({ acp: { command: ["x"], dialect: true } })]),
+      false,
+    ],
+    [
+      "harness plain acp without backend",
+      "machine",
+      machine({}, [harness({ acp: { command: ["x"], dialect: false } })]),
+      true,
     ],
     [
       "component without ui",

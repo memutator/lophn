@@ -1475,11 +1475,12 @@ flows:
       - packages/core/harness-gui/index.ts
       - packages/core/main/daemon/wiring/harness.ts
       - packages/core/main/daemon/wiring/harness-runners.ts
+      - packages/core/harness-gui/messages/
     steps:
       - "spawner가 사람의 login shell env를 준비한 뒤 background 실행기가 onQueued와 1초 sweep으로 harness_gui=0 대기 session을 본다. TUI hold 중이거나 이미 돌거나 동시 상한(8)에 차면 건너뛴다"
       - "StartTurn으로 ledger turn을 열고 turn 자격을 per-run credential file에 쓴다. 빈 prompt, deny 규칙을 지킬 수 없는 adapter, cwd 없음(Home은 harness-home 빈 폴더, project·app은 첫 폴더)은 기록 뒤 configuration_unavailable로 닫는다"
       - "plugin hook을 묻는다(`session.opening`은 새 handle을 띄우기 앞, `turn.starting`은 turn마다 보내기 앞). 막으면 띄우지도 보내지도 않고 ledger turn에 까닭을 남기고 failed로 닫는다. 아니면 hook의 `env`(lophn이 넣는 env 아래)와 `args`를 launch에 싣고 붙일 글은 보내는 글 끝에 notice로 붙인다"
-      - "terminal: null로 상주 ACP adapter를 띄우고(resume/forkFrom/harness_config launch 전달), ACP send로 입력을 넣는다"
+      - "terminal: null로 상주 ACP adapter를 띄우고(resume/forkFrom/harness_config launch 전달), ACP send로 입력을 넣는다. core는 adapter를 메시지 계약(`harness.*`)으로 부르고 내장도 process 없이 같은 계약(`messages/`의 loopback)을 쓴다"
       - "agent 글(message_recorded)과 tool 결과(tool_ended)를 ledger에 기록하고 MessageRecorded를 낸다. CLI session id가 바뀌면 bind_session으로 적고, models를 받으면 HarnessCatalogManager에 passive warming한다"
       - "사람 탭이 없으므로 approval_opened와 question_asked는 자동으로 거절/미응답 처리하고 대화에 이유를 남긴다. 사람이 StopTurn으로 turn을 닫으면(TurnEnded) ACP stop을 보내고 finish를 중복 호출하지 않는다"
       - "turn이 끝나면 credential file을 지우고 자격을 끝낸다. 글이 있으면 completed, 없으면 no_answer, 실패는 model_error나 target_unavailable로 닫고 실패한 result call은 fail_call로 돌려준다. queue가 비면 15초 linger 뒤 handle을 닫는다"
@@ -1657,6 +1658,7 @@ flows:
       - packages/shell/renderer/terminal/terminal-gui.tsx
       - packages/core/terminal-agents/gui.ts
       - packages/core/harness-gui/index.ts
+      - packages/core/harness-gui/messages/
     steps:
       - "사람이 터미널에서 claude --gui, codex --gui, opencode --gui, omp --gui, agy --gui(추가 CLI flag·resume 인자 포함)를 친다. 셸 함수가 --gui를 뺀 나머지 인자를 lophn hook으로 보내고 hook이 resume과 args로 파싱해 보낸다"
       - "core가 key로 터미널을 찾는다. harness가 등록(`HarnessRegistry`)에서 GUI를 가졌고 터미널이 살아 있을 때만 extension의 onTab.gui를 부른다. 아니면 무시한다"
@@ -1664,6 +1666,7 @@ flows:
       - "TUI가 떠 있으면 adapter.exitTui로 끄고 5초 안에 foreground가 shell이 되기를 기다린다. 못 기다리면 실패"
       - "extension spawner가 사람의 login env를 읽기를 기다린 뒤(최대 5초) adapter.start로 CLI를 그 env와 탭 폴더에서 띄우고 ACP handle을 만든다. 시작하는 사이 탭이나 터미널이 닫혔으면 CLI를 세운다. adapter나 TUI 끄기가 던지면 internal 실패로 turn 오류를 보인다"
       - "탭을 가진 창에 GUI 열림을 push하고 1.5초 안에 ack가 와야 탭이 GUI view가 된다. 없으면 handle을 닫는다. core가 연 터미널은 core의 GUI handle(terminal-agents)이 받는다. 창의 ack는 없고 handle은 창과 상관없이 core에 있다"
+      - "core는 adapter를 메시지 계약(`harness.*`)으로 부른다. 내장 adapter도 process 없이 같은 계약(`messages/`의 loopback)을 쓰고, 그 run의 session id·TUI 명령·도는 일은 harness 쪽이 바뀔 때 미는 마지막 값을 core가 읽는다"
     outcomes:
       - id: opened
         observe: [screen:harness-gui-terminal-tab]
@@ -1853,11 +1856,13 @@ flows:
       - packages/protocol/coding-agent/relay.ts
       - packages/core/terminal-agents/gui.ts
       - packages/core/harness-gui/index.ts
+      - packages/core/harness-gui/messages/
     steps:
       - "탭의 단추와 ⋯ 메뉴의 Open as chat·Open in terminal은 그 터미널의 coding session(`coding_sessions/list`)이 있을 때 선다. 바꿀 수 없으면(switch.blocked) 단추가 disabled이고 이유가 tooltip이다"
       - "handoff가 shared(Codex, OpenCode)면 묻지 않는다. restart(Claude, omp, Antigravity)면 `coding_sessions/switch_plan`으로 멈출 일(도는 turn, task, 줄 선 메시지)을 읽어 modal(harness-gui-restart-modal)로 확인받는다"
       - "확인하면 `coding_sessions/switch{to, confirmed, key}`를 부른다(coding-session-switch). core가 CLI를 끄고 다른 쪽으로 다시 띄우거나 view만 바꾸고, 목록이 바뀌면 모든 창(과 폰)의 탭이 따라간다"
       - "GUI에서 TUI로 가며 줄에 남은 메시지의 글은 입력칸에 되돌려 놓는다(첨부는 잃는다)"
+      - "core는 adapter를 메시지 계약(`harness.*`)으로 부른다. 내장 adapter도 process 없이 같은 계약(`messages/`의 loopback)을 쓰고, 그 run의 session id·TUI 명령·도는 일은 harness 쪽이 바뀔 때 미는 마지막 값을 core가 읽는다"
     outcomes:
       - id: to-tui
         observe: [process:cli-tui, screen:project-terminal]
@@ -1891,12 +1896,14 @@ flows:
       - packages/core/terminal-agents/gui.ts
       - packages/core/harness-gui/adapter.ts
       - packages/core/harness-gui/a2ui-blocks.ts
+      - packages/core/harness-gui/messages/
     steps:
       - "GUI 화면에서 사람이 보낸 입력(ACP input)을 renderer가 그 coding session으로 `acp/send`에 준다"
       - "core가 그 session의 handle을 찾아 input으로 넘긴다. 없으면 거절이다. adapter가 입력을 CLI 호출로 옮기고 ACP update를 AcpUpdated로 돌려 화면이 그린다"
       - "GUI의 CLI session은 lophn ledger에 기록하지 않는다. 지난 대화는 CLI session 목록에서 읽는다"
       - "`send.ui_action`(surface의 단추)은 adapter가 쥔 책에서 마지막 판이고 아직 답하지 않았을 때만 받는다. 받으면 그 판을 답한 판으로 적고 화면에는 한 줄(content)과 ui_action 표시를, CLI에는 그 한 줄 뒤에 `<lophn-ui-action>` tag(본문은 A2UI `A2uiAction` JSON)를 붙인 글을 보낸다. 아니면 그 입력을 버리고 대화는 그대로다"
       - "`post_surface`(core가 CLI `lophn ui show|update`를 검사해 넘긴 판)는 판 번호가 책의 마지막 판 + 1이거나 1판(rewind 뒤 새 surface로 그 id의 책 항목을 바꾼다)이고 검사를 지나면 agent 줄의 surface로 낸다. 아니면 버린다"
+      - "core는 adapter를 메시지 계약(`harness.*`)으로 부른다. 내장 adapter도 process 없이 같은 계약(`messages/`의 loopback)을 쓰고, 그 run의 session id·TUI 명령·도는 일은 harness 쪽이 바뀔 때 미는 마지막 값을 core가 읽는다"
     outcomes:
       - id: sent
         observe: [process:cli-run, screen:harness-gui-terminal-tab]

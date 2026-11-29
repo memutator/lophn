@@ -55,7 +55,6 @@ import type {
   HarnessCatalogResult,
   HarnessLaunchConfig,
 } from "../../protocol/acp/mod.ts";
-import { GUI_HANDOFF } from "../../protocol/acp/mod.ts";
 import { EMPTY_ACP_STATE, reduceAcp } from "../../protocol/acp/reduce.ts";
 import type {
   AcpCapabilities,
@@ -4251,8 +4250,9 @@ function fetchCatalog(sdk: ClaudeSdk): ClaudeAdapter["fetchCatalog"] {
 
 export function createClaudeAdapter(sdk: ClaudeSdk): ClaudeAdapter {
   return {
-    handoff: GUI_HANDOFF.claude,
+    handoff: "restart",
     catalogScope: "global",
+    capabilities: { sessions: true, rewindPreview: true },
     start: start(sdk),
     exitTui,
     fetchCatalog: fetchCatalog(sdk),

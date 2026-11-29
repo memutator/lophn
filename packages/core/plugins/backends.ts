@@ -75,7 +75,8 @@ export type BackendStart = {
 // ensure: 이미 돌거나 `failed`이면 그대로 둔다. retry: `failed`였으면 다시 띄운다. restart: 늘 멈추고 다시 띄운다.
 export type StartMode = "ensure" | "retry" | "restart";
 
-type HookLike = Extract<CoreToBackendMessage, { call: string }>;
+// `harness.*`의 call 메시지는 `plugin-harness-load`가 이 자리에서 맞춘다.
+type HookLike = Extract<CoreToBackendMessage, { type: "hook" }>;
 type DistributiveOmit<T, K extends string> = T extends unknown
   ? Omit<T, K>
   : never;

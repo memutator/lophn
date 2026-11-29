@@ -28,7 +28,6 @@ import type {
   HarnessCatalogResult,
   HarnessLaunchConfig,
 } from "../../protocol/acp/mod.ts";
-import { GUI_HANDOFF } from "../../protocol/acp/mod.ts";
 import { EMPTY_ACP_STATE, reduceAcp } from "../../protocol/acp/reduce.ts";
 import type {
   AcpCommand,
@@ -3412,8 +3411,9 @@ async function fetchOmpCatalog(options: {
 
 export function createOmpAdapter(io: OmpIo): OmpAdapter {
   return {
-    handoff: GUI_HANDOFF.omp,
+    handoff: "restart",
     catalogScope: "global",
+    capabilities: { sessions: true },
     fetchCatalog: fetchOmpCatalog,
     start: start(io),
     // TUI의 omp를 SIGTERM으로 끈다. Ctrl+D는 입력창이 비었을 때만 끝나고 사람이 바꿀 수 있다. SIGTERM은 TUI가 Ctrl+D와

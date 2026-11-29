@@ -25,7 +25,6 @@ import type {
   HarnessCatalogResult,
   HarnessLaunchConfig,
 } from "../../protocol/acp/mod.ts";
-import { GUI_HANDOFF } from "../../protocol/acp/mod.ts";
 import { EMPTY_ACP_STATE, reduceAcp } from "../../protocol/acp/reduce.ts";
 import type {
   AcpCapabilities,
@@ -951,8 +950,9 @@ function fetchCatalog(io: CodexIo): CodexAdapter["fetchCatalog"] {
 
 export function createCodexAdapter(io: CodexIo): CodexAdapter {
   return {
-    handoff: GUI_HANDOFF.codex,
+    handoff: "shared",
     catalogScope: "global",
+    capabilities: { sessions: true },
     fetchCatalog: fetchCatalog(io),
 
     // TUI는 빈 composer에서 Ctrl+C로 바로 끝난다(`DOUBLE_PRESS_QUIT_SHORTCUT_ENABLED = false`, tui/src/chatwidget/interaction.rs

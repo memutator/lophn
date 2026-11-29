@@ -9,7 +9,6 @@ import type {
   HarnessCatalogResult,
   HarnessLaunchConfig,
 } from "../../protocol/acp/mod.ts";
-import { GUI_HANDOFF } from "../../protocol/acp/mod.ts";
 import {
   createAntigravityDialect,
   fetchAcpCatalog,
@@ -57,8 +56,9 @@ export function createAntigravityAdapter(
     });
 
   return {
-    handoff: GUI_HANDOFF.antigravity,
+    handoff: "restart",
     catalogScope: "global",
+    capabilities: { sessions: true },
     fetchCatalog(options) {
       return fetchAcpCatalog({
         dialect: makeDialect(),

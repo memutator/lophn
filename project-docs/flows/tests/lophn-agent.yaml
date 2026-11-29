@@ -84,6 +84,22 @@ files:
     covers: [instruction-read:ok]
     note: "project 층 지침은 session workspace가 가리키는 project의 LOPHN.md(없으면 CLAUDE.md)만 읽는다. Home·앱 층 읽기는 이 test가 보지 않는다"
 
+  - path: packages/core/lophn-agent/memory/commands_test.ts
+    covers: [tool-agent-memory:added, tool-agent-memory:updated, tool-agent-memory:removed, tool-agent-memory:forbidden, tool-agent-memory:missing-object, tool-agent-memory:over-limit, tool-agent-memory:bad-input, memory-write:written, memory-write:forbidden, memory-write:bad-input]
+    note: "agent는 자기 범위의 항목만 더하고 고치고 지운다: 사람이 만든 agent는 global·workspace memory와 다른 agent의 항목에, project lophn은 global과 다른 workspace의 항목에 닿지 못하고 범위 합이 8 KiB를 넘는 쓰기는 거절되며 항목은 그대로다"
+
+  - path: packages/core/lophn-agent/memory/import_test.ts
+    covers: [agent-memory-data-step:moved]
+    note: "옛 memory file 넷의 비지 않은 모든 줄이 같은 범위의 항목에 바뀌지 않은 글로 들어가고 싣는 글이 그 줄과 id마다의 지금 이름을 싣는다. file은 없어지고 다시 돌려도 항목이 겹치지 않는다"
+
+  - path: packages/core/lophn-agent/memory/objects_test.ts
+    covers: []
+    note: "앱을 지우면 그 앱만 가리키는 항목과 그 앱 workspace의 항목은 같이 지워지고 다른 것도 가리키는 항목은 남아 deleted로 실린다. 앱을 보관하면 그 앱만 가리키는 항목은 싣지 않는다"
+
+  - path: packages/core/lophn-agent/memory/rewind_test.ts
+    covers: [session-rewind-apply:applied]
+    note: "session을 rewind하면 그 session이 더한 항목은 없어지고 고친 항목은 쓰기 전 글로, 지운 항목은 같은 id로 돌아오며 그 뒤 사람이 고친 항목은 그대로다"
+
   - path: packages/core/lophn-agent/message-images_test.ts
     covers: [message-image-path:ok, message-image-path:forbidden, message-image-path:not_found, message-image-path:invalid_input, message-image-upload:invalid_input]
     note: "session은 자기 메시지가 참조하는 이미지만 풀고, 선언과 다른 형식이나 길이의 이미지는 blob으로 준비하지 않는다"

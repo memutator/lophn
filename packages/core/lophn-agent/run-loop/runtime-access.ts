@@ -26,6 +26,7 @@ import {
   issuerRequestTake,
   mcpToolsRequestDone,
   mcpToolsRequestTake,
+  memoryList,
   messageBody,
   messagesList,
   modelCallList,
@@ -138,6 +139,8 @@ export const RUNTIME_MACHINE_ROUTES = [
   appSkills,
   appGet,
   assignmentGet,
+  // session 첫 turn에 prompt로 싣는 memory 항목. 범위마다 읽는다.
+  memoryList,
   // 할당한 다른 기계의 앱의 command 목록. 이 route가 없으면 turn이 `configuration_unavailable`로 끝난다.
   machinesAppTools,
   // confirm 재검사의 프로세스 nonce. agent credential은 turn이 running일 때만 있다.

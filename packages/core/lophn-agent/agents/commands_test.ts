@@ -558,6 +558,8 @@ test("agent.delete는 P12 범위(Home은 전체, workspace agent는 자기 범�
             created_seq: "1",
             state_seq: "1",
           }),
+          // agent을 지울 때 그 agent 범위의 memory 항목도 지운다(이 시험은 항목이 없다).
+          all: () => [],
         },
         port: (key: unknown) => {
           if (key === agentRemnantsEraser) return eraser;

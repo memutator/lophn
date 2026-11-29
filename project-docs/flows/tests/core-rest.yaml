@@ -1,18 +1,12 @@
 group: core-rest
 files:
-  - path: packages/core/agent-workspaces/hooks_test.ts
-    covers:
-      - tool-agent-memory:appended
-      - tool-agent-memory:over-limit
-    note: "agent.memory는 부른 agent의 파일만 쓴다: 사람이 만든 agent는 agent memory, lophn은 자기 workspace memory만. 자리를 고르는 입력은 받지 않고 8 KiB를 넘는 쓰기는 거절하며 파일은 그대로다"
-
   - path: packages/core/diagnostics/record_test.ts
     covers: [log-line-write:written, log-line-write:filtered]
     note: "agent runtime child가 stderr로 낸 줄(JSON record와 crash 글)은 secret 패턴을 가린 뒤에만 core log file에 가고 시각·service·trace id는 그대로다. debug는 trace가 켜진 동안만 file에 간다"
 
   - path: packages/core/agent-workspaces/memory-names_test.ts
-    covers: [turn-loop:memory-names]
-    note: "memory의 id는 not_found만 deleted로 풀고 읽지 못한 id는 줄을 내지 않음(core는 fake)"
+    covers: [turn-loop:memory-names-inline]
+    note: "memory의 id는 not_found만 deleted로 풀고 읽지 못한 id에는 이름을 붙이지 않음(core는 fake)"
 
   - path: packages/core/agent-workspaces/tool-lists_test.ts
     covers: [tool-list-assembly:fixed]

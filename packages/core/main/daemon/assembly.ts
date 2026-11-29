@@ -21,6 +21,7 @@ import {
   createCoreRegistration as createAgentDeleteRegistration,
 } from "./wiring/agent-delete.ts";
 import { agentHandleWiring } from "./wiring/agent-handle.ts";
+import { agentMemoryWiring } from "./wiring/agent-memory.ts";
 import { alwaysOnWiring } from "./wiring/always-on.ts";
 import { annotationsWiring } from "./wiring/annotations.ts";
 import { appCallsWiring } from "./wiring/app-calls.ts";
@@ -275,6 +276,8 @@ export const WIRINGS: readonly WiringFactory[] = [
   projectCommandsWiring,
   // worktrees 표와 sessions.worktree_id step이 낸 step 목록의 맨 끝이다(schema-steps.lock.json). projectCommandsWiring 뒤다.
   worktreesWiring,
-  // ui_surfaces 표의 ledger step이 낸 step 목록의 맨 끝이다(schema-steps.lock.json). surface 쓰기 앞 처리기(redaction, 본문 준비)는 가장 바깥이다.
+  // ui_surfaces 표의 ledger step이 낸 step 목록의 맨 끝이다(schema-steps.lock.json). surface 쓰기 앞 처리기(redaction, 본문 준비)는 가장 바깥이다(뒤의 agentMemoryWiring은 쓰기 앞 처리기가 없다).
   uiSurfacesWiring,
+  // memory 항목 표의 ledger step이 낸 step 목록의 맨 끝이다(schema-steps.lock.json). 옛 memory file을 항목으로 옮기는 data step도 낸다.
+  agentMemoryWiring,
 ];

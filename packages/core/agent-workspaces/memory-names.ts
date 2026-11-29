@@ -1,24 +1,25 @@
 import { appGet } from "../../protocol/apps/apps.ts";
 import { agentList } from "../../protocol/lophn-agent/agent-definitions.ts";
 import { projectApi } from "../../protocol/projects/mod.ts";
+import type { MemoryNames } from "../lophn-agent/memory/inject.ts";
+import type { MemoryRef } from "../lophn-agent/memory/refs.ts";
 import { type CoreCall, readOf } from "../lophn-agent/run-loop/core-call.ts";
 
-// memory는 앱·project·agent를 이름과 id로 적는다. 이름과 slug는 바뀌거나 지운 뒤 다시 쓰이므로, 싣는 때 id마다 지금 이름을
-// 붙인다. agent는 이것을 보고 사람에게 지금 이름으로 말하고, call에 slug를 쓰고, 지운 것의 note를 지운다. memory file은
-// 고치지 않는다(agent.memory의 old_string 대조가 file 그대로의 글을 본다).
-const ID = /\b(?:app|prj|agt)_[0-9a-z]{26}\b/g;
+// memory 항목은 앱·project·agent를 이름과 id로 적는다. 이름과 slug는 바뀌거나 지운 뒤 다시 쓰이므로, 싣는 때 id마다 지금 이름을
+// 푼다(`memoryText`가 글 안의 id 옆에 붙인다). agent는 이것을 보고 사람에게 지금 이름으로 말하고, call에 slug를 쓰고, 지운 것의
+// note를 지운다. 항목의 글은 고치지 않는다.
 
 // prompt 안의 글이라 앞쪽만 푼다.
 const MAX_IDS = 40;
 
 export async function memoryNames(
   call: CoreCall,
-  texts: readonly string[],
-): Promise<string> {
-  const ids = [...new Set(texts.flatMap((text) => text.match(ID) ?? []))]
-    .sort()
+  refs: readonly MemoryRef[],
+): Promise<MemoryNames> {
+  const picked = [...new Map(refs.map((ref) => [ref.id, ref])).values()]
+    .sort((a, b) => (a.id < b.id ? -1 : 1))
     .slice(0, MAX_IDS);
-  if (ids.length === 0) return "";
+  const names = new Map<string, { line: string; archived: boolean } | null>();
   let agents: Map<string, { name: string; handle: string }> | null | undefined;
   const agentOf = async (id: string) => {
     if (agents === undefined) {
@@ -29,43 +30,50 @@ export async function memoryNames(
     }
     return agents === null ? undefined : (agents.get(id) ?? null);
   };
-  const lines: string[] = [];
-  for (const id of ids) {
-    const line = await lineOf(call, id, agentOf);
-    if (line !== undefined) lines.push(`- ${id}: ${line}`);
-  }
-  return lines.join("\n");
+  for (const ref of picked) names.set(ref.id, await nameOf(call, ref, agentOf));
+  return names;
 }
 
-// 읽지 못한 id(not_found 밖의 오류)는 줄을 내지 않는다. 지운 것으로 잘못 알리면 agent가 맞는 note를 지운다.
-async function lineOf(
+// 읽지 못한 id(not_found 밖의 오류)는 null이다. 지운 것으로 잘못 알리면 agent가 맞는 note를 지운다.
+async function nameOf(
   call: CoreCall,
-  id: string,
+  ref: MemoryRef,
   agentOf: (
     id: string,
   ) => Promise<{ name: string; handle: string } | null | undefined>,
-): Promise<string | undefined> {
-  if (id.startsWith("app_")) {
-    const read = await readOf(call, appGet, { app: id as never });
+): Promise<{ line: string; archived: boolean } | null> {
+  if (ref.kind === "app") {
+    const read = await readOf(call, appGet, { app: ref.id as never });
     if (!read.ok) return gone(read.error.code, "app");
     const app = read.value.app;
-    const archived = app.status === "archived" ? ", archived" : "";
-    return `app ${app.name}, slug ${app.slug}${archived}`;
+    return {
+      line: `app ${app.name}, slug ${app.slug}`,
+      archived: app.status === "archived",
+    };
   }
-  if (id.startsWith("prj_")) {
-    const read = await readOf(call, projectApi.get, { project: id as never });
+  if (ref.kind === "project") {
+    const read = await readOf(call, projectApi.get, {
+      project: ref.id as never,
+    });
     if (!read.ok) return gone(read.error.code, "project");
     const project = read.value.project;
-    const archived = project.status === "archived" ? ", archived" : "";
-    return `project ${project.title}, name ${project.name}${archived}`;
+    return {
+      line: `project ${project.title}, name ${project.name}`,
+      archived: project.status === "archived",
+    };
   }
-  const agent = await agentOf(id);
-  if (agent === undefined) return undefined;
+  const agent = await agentOf(ref.id);
+  if (agent === undefined) return null;
   return agent === null
-    ? "deleted agent"
-    : `agent ${agent.name}, handle ${agent.handle}`;
+    ? { line: "deleted agent", archived: false }
+    : { line: `agent ${agent.name}, handle ${agent.handle}`, archived: false };
 }
 
-function gone(code: string, what: string): string | undefined {
-  return code === "not_found" ? `deleted ${what}` : undefined;
+function gone(
+  code: string,
+  what: string,
+): { line: string; archived: boolean } | null {
+  return code === "not_found"
+    ? { line: `deleted ${what}`, archived: false }
+    : null;
 }

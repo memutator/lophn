@@ -510,5 +510,9 @@
   {
     "id": "apps.permissions.grants-erase-window",
     "sha256": "822b6d73f8f75bf38ef90e83dfe3c183e17ceb555e817cd2a85e265186974c0a"
+  },
+  {
+    "id": "lophn-agent.memory.entries",
+    "sha256": "c63f70aa3f50e4a1757bb2c53ba5aad6ef33ffdd06f658d5cb07308a1bb80759"
   }
 ]

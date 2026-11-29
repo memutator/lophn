@@ -1,7 +1,6 @@
 // workspace가 file tool에 여는 폴더를 rewind의 쓰기 폴더에 잇는 glue다. 규칙은 agent-workspaces의 workspace-folders가 갖고,
 // 여기는 project·앱·feature module의 lookups로 사실을 모아 넘긴다.
 import { homedir } from "node:os";
-import { dirname } from "node:path";
 import type { Sql } from "../../../protocol/server/mod.ts";
 import { artifactsFolder } from "../../../protocol/projects/mod.ts";
 import { workflowsFolder } from "../../../protocol/workflows/paths.ts";
@@ -12,7 +11,6 @@ import {
 } from "../../agent-workspaces/workspace/workspace-folders.ts";
 import {
   globalSkillsFolder,
-  memoryFileOf,
   workspaceDataFolder,
   workspaceDataSkillsFolder,
   workspaceDataToolsFolder,
@@ -129,31 +127,13 @@ export function workspaceReadScopeOf(
   return scopeOf(lookup, dataRoot, session, true);
 }
 
-// 그 session의 agent.memory가 쓰는 파일의 폴더다. file tool 범위(workspaceScope)에는 넣지 않는다: memory 파일은
-// memory tool과 rewind만 닿는다.
-function memoryFolderOf(
-  lookup: Lookup,
-  dataRoot: string,
-  session: string,
-): string[] {
-  const found = lookup.sql.get("select agent from sessions where id = ?", [
-    session,
-  ]);
-  if (found === undefined) return [];
-  const file = memoryFileOf(dataRoot, String(found["agent"]) as never);
-  return file === null ? [] : [dirname(file)];
-}
-
-// 그 session의 rewind 쓰기 폴더(절대 경로)다: file tool이 쓰는 폴더와 그 session의 memory 폴더.
+// 그 session의 rewind 쓰기 폴더(절대 경로)다: file tool이 쓰는 폴더.
 export function workspaceFoldersOf(
   lookup: Lookup,
   dataRoot: string,
   session: string,
 ): string[] {
-  const scope = scopeOf(lookup, dataRoot, session);
-  return scope === undefined
-    ? []
-    : [...scope.write, ...memoryFolderOf(lookup, dataRoot, session)];
+  return scopeOf(lookup, dataRoot, session)?.write.slice() ?? [];
 }
 
 // 그 session이 명령을 돌릴 기본 폴더(절대 경로)다. Home은 OS home 폴더, session이 없으면 undefined다.

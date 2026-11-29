@@ -1,0 +1,140 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { MEMORY_MAX_BYTES } from "../../../protocol/lophn-agent/tool-lists.ts";
+import { memoryCommands } from "./commands.ts";
+import { entriesOf } from "./store.ts";
+import {
+  AGT,
+  AGT_B,
+  APP,
+  PRJ,
+  seedSession,
+  setupLedger,
+} from "./test-ledger.ts";
+
+// agent의 memory 쓰기가 자기 범위를 넘으면 다른 workspace나 agent의 글을 잃거나 오염시킨다. 범위는 부른 session의 agent만이 정한다.
+test("agent는 자기 범위의 항목만 더하고 고치고 지우며 범위 합이 8 KiB를 넘는 쓰기는 거절된다", () => {
+  const { db, tx, ctxOf } = setupLedger();
+  db.exec(
+    `insert into projects (id) values ('${PRJ}'); insert into apps (id) values ('${APP}'); insert into agents (id) values ('${AGT}'), ('${AGT_B}');`,
+  );
+  const home = seedSession(db, 1, "lophn_home");
+  const project = seedSession(db, 2, `lophn_${PRJ}`);
+  const custom = seedSession(db, 3, AGT);
+  const otherCustom = seedSession(db, 4, AGT_B);
+  const coding = seedSession(db, 5, "coding_claude");
+  const as = (session: string) => ctxOf(`agent:${session}`);
+  const add = (session: string, call: string, text: string) =>
+    memoryCommands.add.handle(
+      tx,
+      as(session) as never,
+      {
+        text,
+        tool_call: call as never,
+      },
+      {} as never,
+    );
+
+  const global = add(home.session, home.tool_call, "the person works nights");
+  const workspace = add(project.session, project.tool_call, "ship on fridays");
+  const own = add(custom.session, custom.tool_call, "prefers short answers");
+  assert.ok(global.ok && workspace.ok && own.ok);
+  assert.deepEqual(global.ok && global.value.entry.scope, { kind: "global" });
+  assert.deepEqual(workspace.ok && workspace.value.entry.scope, {
+    kind: "workspace",
+    workspace: { kind: "project", id: PRJ },
+  });
+  assert.deepEqual(own.ok && own.value.entry.scope, {
+    kind: "agent",
+    agent: AGT,
+  });
+
+  const touch = (session: string, call: string, entry: string) => [
+    memoryCommands.update.handle(
+      tx,
+      as(session) as never,
+      {
+        entry: entry as never,
+        text: "changed",
+        tool_call: call as never,
+      },
+      {} as never,
+    ),
+    memoryCommands.remove.handle(
+      tx,
+      as(session) as never,
+      {
+        entry: entry as never,
+        tool_call: call as never,
+      },
+      {} as never,
+    ),
+  ];
+  const theirs = {
+    global: global.ok ? global.value.entry.id : "",
+    workspace: workspace.ok ? workspace.value.entry.id : "",
+    own: own.ok ? own.value.entry.id : "",
+  };
+  // 사람이 만든 agent는 global·workspace memory와 다른 agent의 항목에, project lophn은 global과 다른 workspace의 항목에 닿지 못한다.
+  const denied = [
+    ...touch(custom.session, custom.tool_call, theirs.global),
+    ...touch(custom.session, custom.tool_call, theirs.workspace),
+    ...touch(otherCustom.session, otherCustom.tool_call, theirs.own),
+    ...touch(project.session, project.tool_call, theirs.global),
+    ...touch(project.session, project.tool_call, theirs.own),
+    ...touch(home.session, home.tool_call, theirs.workspace),
+  ];
+  for (const result of denied) {
+    assert.ok(!result.ok && result.error.code === "forbidden");
+  }
+  // 자기 항목은 고치고 지운다. 도는 turn의 tool call이 아니거나 범위를 직접 고르면 거절된다.
+  const edited = touch(project.session, project.tool_call, theirs.workspace);
+  assert.ok(edited[0]!.ok && edited[1]!.ok);
+  const wrongCall = add(project.session, custom.tool_call, "x");
+  assert.ok(!wrongCall.ok && wrongCall.error.code === "invalid_input");
+  const chosen = memoryCommands.add.handle(
+    tx,
+    as(project.session) as never,
+    {
+      scope: { kind: "global" },
+      text: "x",
+      tool_call: project.tool_call as never,
+    },
+    {} as never,
+  );
+  assert.ok(!chosen.ok && chosen.error.code === "invalid_input");
+  const noMemory = add(coding.session, coding.tool_call, "x");
+  assert.ok(!noMemory.ok && noMemory.error.code === "forbidden");
+
+  // 8 KiB를 넘는 쓰기는 지금 크기와 함께 거절되고 항목은 그대로다.
+  const chunk = "a".repeat(MEMORY_MAX_BYTES - 40);
+  const filled = add(custom.session, custom.tool_call, chunk);
+  assert.ok(filled.ok);
+  const over = add(custom.session, custom.tool_call, "b".repeat(100));
+  assert.ok(!over.ok && over.error.code === "invalid_input");
+  assert.match(over.ok ? "" : over.error.message, /bytes now/);
+  const grown = memoryCommands.update.handle(
+    tx,
+    as(custom.session) as never,
+    {
+      entry: (filled.ok ? filled.value.entry.id : "") as never,
+      text: "a".repeat(MEMORY_MAX_BYTES + 1),
+      tool_call: custom.tool_call as never,
+    },
+    {} as never,
+  );
+  assert.ok(!grown.ok && grown.error.code === "invalid_input");
+  assert.equal(
+    entriesOf(tx.sql, { kind: "agent", agent: AGT as never })
+      .map((entry) => entry.text.length)
+      .join(),
+    `${"prefers short answers".length},${chunk.length}`,
+  );
+  // 글 안의 id는 있는 object여야 한다.
+  const missing = add(
+    custom.session,
+    custom.tool_call,
+    `see app_0cccccccccccccccccccccccccc`,
+  );
+  assert.ok(!missing.ok && missing.error.code === "invalid_input");
+});

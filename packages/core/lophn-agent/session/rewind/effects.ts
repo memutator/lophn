@@ -1,5 +1,6 @@
 import { ok, type Result } from "../../../../base/mod.ts";
 import type { Tx } from "../../../../protocol/server/mod.ts";
+import { restoreMemory } from "../../memory/rewind.ts";
 import { isFinishedSummaryCall } from "../mod.ts";
 import type { RewindEffects } from "./mod.ts";
 
@@ -24,6 +25,9 @@ export function createRewindEffects(deps: {
 
     // 숨기는 구간에서 기다리던 권한 요청과 질문을 취소한다. 취소하지 못하면 오류를 돌려 rewind 전체가
     // 되돌려진다.
+    // 그 session이 고친 memory 항목을 같은 tx에서 되돌린다(뒤에 다른 쪽이 고친 항목은 건너뛴다).
+    restoreMemory,
+
     cancelWaiting(tx, input) {
       const cancelled = deps.cancelPendingRequests(tx, input.session);
       return cancelled.ok ? ok(undefined) : cancelled;

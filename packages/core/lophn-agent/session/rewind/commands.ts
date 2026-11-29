@@ -65,6 +65,11 @@ export type RewindEffects = {
   ): boolean;
   // 이 session의 대기 중인 권한 요청과 질문을 취소한다.
   cancelWaiting(tx: Tx, input: { session: string }): Result<void>;
+  // restore_all이 그 session이 고른 시점 뒤에 고친 memory 항목을 쓰기 전 글로 되돌린다.
+  restoreMemory(
+    tx: Tx,
+    input: { session: string; checkpoint: string },
+  ): Result<void>;
 };
 
 type RevertDeps = PlanDeps & {
@@ -345,6 +350,13 @@ export function createSessionRewindCommands(deps: RevertDeps): {
     if (input.choice !== "summarize") {
       const cancelled = effects.cancelWaiting(tx, { session: input.session });
       if (!cancelled.ok) return cancelled;
+    }
+    if (input.choice === "restore_all") {
+      const restored = effects.restoreMemory(tx, {
+        session: input.session,
+        checkpoint: input.checkpoint,
+      });
+      if (!restored.ok) return restored;
     }
     const settled = settleItems(plan, input.files);
     return ok(apply(tx, { ...request, apps: input.apps.length }, settled));

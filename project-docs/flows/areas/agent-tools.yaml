@@ -486,64 +486,54 @@ flows:
       - "판을 만드는 core 읽기 셋(settings/list, projects/get·apps/get, apps/skills)은 실패를 빈 값으로 삼킨다. 전역 설정 읽기가 실패하면 등록 폴더 skill이 빠지고 끈 목록이 비어 끈 skill이 켜져 보일 수 있다. 이것이 의도인지 정해야 한다"
 
   - id: tool-agent-memory
-    title: "agent가 자기 memory 파일을 덧붙이거나 고친다"
+    title: "agent가 자기 memory에 항목을 더하거나 고치거나 지운다"
     actor: agent
     entries: [tool:agent.memory]
-    uses: [route:rewind/stage-file, route:rewind/record-write]
+    uses: [route:memory/add, route:memory/update, route:memory/remove]
     boundary: [agent-tools, agent-workspaces, agent-sessions]
     code:
       - packages/core/lophn-agent/tools/memory/edit.ts
       - packages/core/lophn-agent/tools/bundles/memory.ts
-      - packages/core/agent-workspaces/hooks.ts
-      - packages/core/agent-workspaces/workspace/data-folder.ts
+      - packages/core/lophn-agent/memory/commands.ts
     steps:
-      - "입력은 old_string(선택)과 new_string뿐이다. 파일 자리를 고르는 칸이 없다. 어느 파일인지는 부른 session의 agent id만이 정한다: lophn은 자기 workspace의 memory.md(Home `<data>/home`, project `<data>/projects/<prj>`, 앱 `<data>/apps/<app>`), 사람이 만든 agent는 `<data>/agent-memory/<agt>.md`다"
-      - "data root(LOPHN_HOME)가 절대 경로가 아니거나 agent id로 자리를 정할 수 없으면 unavailable이다"
-      - "파일을 읽는다. 없으면 빈 글이다. ENOENT가 아닌 읽기 오류는 invalid_input이다"
-      - "old_string이 없으면 new_string을 덧붙인다(앞 글이 줄바꿈으로 끝나지 않으면 줄바꿈을 먼저 넣는다). 있으면 정확히 한 번 나온 자리를 new_string으로 바꾼다(빈 new_string은 지운다)"
-      - "결과가 8 KiB(MEMORY_MAX_BYTES)를 넘으면 지금 크기를 알리며 거절하고 파일은 그대로다"
-      - "폴더를 만들고 file tool과 같은 aroundWrite(stage-file, record-write)로 임시 file에 쓴 뒤 rename한다. rewind가 되돌린다. 쓴 글은 지금 session의 prompt에는 보이지 않고 다음 session부터 보인다(memory는 session 첫 turn에 고정)"
+      - "입력은 action(add, update, remove)과 항목 id(entry), text뿐이다. 범위를 고르는 칸이 없다. add는 text만, update는 entry와 text, remove는 entry만 받고 모자라거나 남으면 invalid_input이다"
+      - "tool은 action에 맞는 memory route(add, update, remove)를 부르며 자기 tool call id를 싣는다. core가 부른 session의 agent로 범위를 정한다: Home lophn은 global, project·앱 lophn은 그 workspace, 사람이 만든 agent는 자기 agent다. 그 밖의 agent는 forbidden이다"
+      - "tool call이 그 session의 도는 turn의 것이 아니면 invalid_input이다. update·remove는 없는 항목이면 not_found, 다른 범위의 항목이면 forbidden이다"
+      - "글 안의 app·project·agent id마다 그 object가 지금 있어야 한다(없으면 invalid_input). 쓴 뒤 그 범위의 항목 글 byte 합이 8 KiB(MEMORY_MAX_BYTES)를 넘으면 지금 크기를 알리며 거절하고 아무것도 쓰지 않는다"
+      - "같은 transaction에서 항목과 가리키는 object 목록을 쓰고 그 session의 쓰기 이력(전 글, 후 글)을 한 줄 남긴다. remove는 object graph로 항목을 지운다. rewind(restore_all)가 이 이력으로 되돌린다. 쓴 글은 지금 session의 prompt에는 보이지 않고 다음 session부터 보인다(memory는 session 첫 turn에 고정)"
     outcomes:
-      - id: appended
-        observe: ["disk:<memory 파일>", "ledger:rewind_files", "response"]
-        when: "old_string 없이 new_string을 덧붙였다. rewind 기록이 실패했으면 ledger 행이 없다"
-      - id: replaced
-        observe: ["disk:<memory 파일>", "ledger:rewind_files", "response"]
-        when: "old_string 한 곳을 new_string으로 바꾸거나 지웠다"
-      - id: unavailable
-        code: unavailable
+      - id: added
+        observe: ["ledger:memory_entries", "ledger:memory_entry_changes", "response"]
+        when: "add가 새 항목을 만들었다. 응답에 항목 id, 범위의 글 byte 합과 한도가 든다"
+      - id: updated
+        observe: ["ledger:memory_entries", "ledger:memory_entry_changes", "response"]
+        when: "update가 entry의 글을 바꿨다"
+      - id: removed
+        observe: ["ledger:memory_entries", "ledger:memory_entry_changes", "response"]
+        when: "remove가 entry를 지웠다"
+      - id: forbidden
+        code: forbidden
         observe: ["response"]
-        when: "memory 자리를 정할 수 없다(data root가 절대 경로가 아님, agent id가 lophn도 agt도 아님)"
-      - id: cannot-access
+        when: "다른 범위의 항목이다, 세션을 모른다, memory가 없는 agent(내장 coding agent)다"
+      - id: not-found
+        code: not_found
+        observe: ["response"]
+        when: "update·remove의 entry가 없다"
+      - id: missing-object
         code: invalid_input
         observe: ["response"]
-        when: "기존 memory를 읽지 못했다(ENOENT가 아닌 오류)"
-      - id: bad-old-string
-        code: invalid_input
-        observe: ["response"]
-        when: "old_string이 비었거나 new_string과 같다"
-      - id: no-match
-        code: invalid_input
-        observe: ["response"]
-        when: "old_string이 memory에 없다"
-      - id: ambiguous
-        code: invalid_input
-        observe: ["response"]
-        when: "old_string이 여러 번 나온다(횟수를 알린다)"
+        when: "글 안의 app·project·agent id가 가리키는 object가 없다(`<id> does not exist`)"
       - id: over-limit
         code: invalid_input
         observe: ["response"]
-        when: "쓰면 8 KiB를 넘는다(결과 크기와 지금 크기를 알린다)"
-      - id: cannot-write
+        when: "쓰면 그 범위의 글 합이 8 KiB를 넘는다(결과 크기와 지금 크기를 알린다)"
+      - id: bad-input
         code: invalid_input
         observe: ["response"]
-        when: "쓰기가 실패했다(원인을 errno별 문장으로 알린다). 원본은 그대로다"
+        when: "action에 맞지 않는 칸 조합이다, 글이 비었다, tool call이 그 session의 도는 turn의 것이 아니다"
     crosses_process: false
-    risk: [data-loss, sandbox]
-    docs: [architecture/workspace-session.md]
-    unclear:
-      - "폴더 만들기(mkdir)와 realpath가 던지면 handler가 잡지 않는다. tool 실행기가 어느 code로 바꾸는지 확인하지 못했다"
-      - "사람이 편집기에서 연 memory(memory-open)와 agent.memory가 같은 파일을 동시에 쓰면 agent 쪽에는 hash 비교가 없어 사람의 저장이 덮일 수 있다(rewind는 agent 쓰기만 되돌린다)"
+    risk: [data-loss, permission]
+    docs: [architecture/agent-definition.md, architecture/workspace-session.md]
 
   - id: tool-ask
     title: "사람(또는 팀의 부모)에게 질문하고 답을 기다린다"
@@ -772,7 +762,7 @@ flows:
       - "workspaceScope가 종류별 read·write 목록과 base(상대 경로의 기준)를 정한다. 사람의 폴더(project 폴더, 앱 source와 더한 폴더)가 목록 앞에 오고 base는 그 첫 폴더다. 사람의 폴더가 없으면 base는 workspace data 폴더고 목록에는 들지 않는다"
       - "projects/get, apps/get, projects/list, apps/list, agents/list 중 하나라도 실패하면 범위를 정하지 않고 그 오류를 run-loop에 돌려준다"
       - "home이 다른 workspace가 부른 것이면 등록된 project 폴더는 읽기 범위에서 뺀다. 직접 연 home은 등록된 project 폴더를 읽기만 연다. 어느 home이든 자기 skills 폴더는 읽고 쓴다"
-      - "memory 파일(workspace의 memory.md, agent-memory/<agt>.md)은 어느 종류의 file tool 범위에도 넣지 않는다. memory tool(tool-agent-memory)만 쓴다. rewind의 쓰기 폴더에만 session의 memory 폴더가 더해진다(workspace-folders-glue)"
+      - "memory는 ledger의 항목이라 어느 종류의 file tool 범위에도 들지 않는다. memory tool(tool-agent-memory)만 쓴다"
       - "앱 data·release 사본과 agent 정의 폴더는 어느 종류에도 열지 않는다. tool-results 폴더는 withToolResults가 읽기 칸(results)에만 더한다"
     outcomes:
       - id: home
@@ -847,13 +837,13 @@ flows:
     steps:
       - "runtime이 turn을 시작할 때 credential open을 core에 청하면서 session의 종류를 싣는다. core가 그 종류의 workspaceOperations(종류, 내장 tool 정의)로 상한을 정해 발급한다"
       - "상한은 종류 목록 tool이 부르는 route, 그 종류 lophn 명령의 route, project와 앱 읽기 route, 공통 AGENT_BASE_OPERATIONS의 합집합이다"
-      - "목록에 file.write, file.edit, agent.memory 가운데 하나가 있으면 rewind의 stage-file과 record-write route를 더한다. agent.memory는 공통 목록이라 home도 이 route를 갖는다"
+      - "목록에 file.write나 file.edit가 있으면 rewind의 stage-file과 record-write route를 더한다. agent.memory의 memory route(add, update, remove)는 tool의 routes로 더한다"
       - "project와 app 종류는 annotations/get을 더한다. home에는 없다"
       - "core는 같은 상한으로 credential의 route 호출을 대조하고, 밖이면 forbidden이다. agentConditions가 app·project 조건을 credential에 고정한다"
     outcomes:
       - id: home
         observe: ["response"]
-        when: "home 종류다. file.write·file.edit·agent.memory가 있어 rewind route(stage-file, record-write)가 들고 annotation 읽기는 없다"
+        when: "home 종류다. file.write·file.edit가 있어 rewind route(stage-file, record-write)가 들고 annotation 읽기는 없다"
       - id: project
         observe: ["response"]
         when: "project 종류다. rewind route와 annotation 읽기가 든다"

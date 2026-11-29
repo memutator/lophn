@@ -21,7 +21,7 @@ export function agentTools(hooks: {
 }): readonly ToolDefinition[] {
   const all = [
     ...createFileTools(hooks.file),
-    ...createMemoryTools(hooks.file),
+    ...createMemoryTools(),
     ...SHELL_TOOLS,
     ...WEB_TOOLS,
     ...APPS_AGENT_TOOLS,

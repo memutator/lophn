@@ -14,8 +14,7 @@ const APP = "app_0aaaaaaaaaaaaaaaaaaaaaaaaa";
 const AGT = "agt_0aaaaaaaaaaaaaaaaaaaaaaaaa";
 
 // 다른 그릇의 폴더나 앱 source가 rewind 쓰기 폴더에 들어오면 남의 앱이나 project를 쓰게 된다.
-// memory 폴더는 rewind에만 열고 file tool 범위(workspaceScope)에는 열지 않으므로 이 목록에만 더해진다.
-test("project·app session의 rewind 쓰기 폴더는 자기 그릇의 폴더와 자기 memory 폴더뿐이다", () => {
+test("project·app session의 rewind 쓰기 폴더는 자기 그릇의 폴더뿐이다", () => {
   const db = new DatabaseSync(":memory:");
   db.exec(`
     create table sessions (id text, agent text, workspace_kind text, workspace_id text, worktree_id text);
@@ -44,23 +43,19 @@ test("project·app session의 rewind 쓰기 폴더는 자기 그릇의 폴더와
     `/data/projects/${PRJ}/skills`,
     `/data/projects/${PRJ}/tools`,
     `/data/projects/${PRJ}/artifacts`,
-    `/data/projects/${PRJ}`,
   ]);
-  // 사람이 만든 agent는 자기 agent memory 폴더만 더한다. workspace memory 폴더는 열리지 않는다.
   assert.deepStrictEqual(workspaceFoldersOf({ sql }, "/data", "ses_ae"), [
     "/src/a",
     "/shared/a",
     `/data/apps/${APP}/skills`,
     `/data/apps/${APP}/tools`,
     `/data/apps/${APP}/artifacts`,
-    "/data/agent-memory",
   ]);
-  // home은 자기 skills/, tools/, 전역 개인 skill 보관소와 Home memory 폴더만 쓴다
+  // home은 자기 skills/, tools/, 전역 개인 skill 보관소만 쓴다
   assert.deepStrictEqual(workspaceFoldersOf({ sql }, "/data", "ses_home"), [
     "/data/home/skills",
     "/data/home/tools",
     "/data/skills",
-    "/data/home",
   ]);
   assert.deepStrictEqual(
     workspaceFoldersOf({ sql }, "/data", "ses_missing"),

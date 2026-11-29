@@ -131,6 +131,8 @@ import {
   messageImagePrepareHandler,
   messageImageUploadHandler,
 } from "./message-images.ts";
+import { memoryCommands } from "./memory/commands.ts";
+import { memoryReads } from "./memory/reads.ts";
 import { CATALOG_AUTO_UPDATE_KEY } from "./models/catalog-refresh.ts";
 import {
   bundledSnapshot,
@@ -906,6 +908,9 @@ export function createLophnAgent(ports: LophnAgentPorts) {
       waitCommands.create,
       waitCommands.cancel,
       waitCommands.deliver,
+      memoryCommands.add,
+      memoryCommands.update,
+      memoryCommands.remove,
     ],
     reads: [
       reads.read,
@@ -941,6 +946,7 @@ export function createLophnAgent(ports: LophnAgentPorts) {
       revertReads.list,
       followUpReads.list,
       waitReads.list,
+      memoryReads.list,
       instructionsGetRoute(),
     ],
     // model.call 본문은 blob 참조만 남는다. tool call 입력·출력도 같은 종류다.
@@ -1060,6 +1066,7 @@ export function createLophnAgent(ports: LophnAgentPorts) {
         toolReads.read,
         traceReads.read,
         followUpReads.list,
+        memoryReads.list,
       ],
       ports: new Map<unknown, unknown>([
         [

@@ -21,6 +21,7 @@ import {
 import { INSTRUCTION_ROUTES } from "./instructions.ts";
 import { issuerRequestDone, issuerRequestTake } from "./issuer-requests.ts";
 import { MAIL_HOLD_ROUTES, MAIL_ROUTES } from "./mail.ts";
+import { MEMORY_ROUTES } from "./memory.ts";
 import {
   EXTENSION_ROUTES,
   mcpAuthBegin,
@@ -100,6 +101,7 @@ export const ROUTES = [
   ...FOLLOW_UP_ROUTES,
   ...WAIT_ROUTES,
   ...UI_SURFACE_ROUTES,
+  ...MEMORY_ROUTES,
   sendMessage,
   recordShellMessage,
   ...QUEUED_INPUT_ROUTES,

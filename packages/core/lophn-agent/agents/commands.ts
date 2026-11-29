@@ -19,6 +19,7 @@ import type {
   RequestContext,
   Tx,
 } from "../../../protocol/server/mod.ts";
+import { eraseAgentEntries } from "../memory/store.ts";
 import { loadSession, workspaceOf } from "../session/model.ts";
 import { staleImagePaths } from "./avatar-asset.ts";
 import {
@@ -34,7 +35,7 @@ import {
   agentRemnantsEraser,
 } from "./ports.ts";
 import { LOPHN_AVATAR } from "./resolve.ts";
-import { agentMemoryFile, agentSlotOf } from "./store.ts";
+import { agentSlotOf } from "./store.ts";
 import { checkAgent } from "./validate.ts";
 
 // 정의 저장과 삭제는 사람과 agent가 할 수 있다. lophn은 workspace마다 하나이고 handle·avatar는 고정이며 지울 수 없다(workspace를 지울 때만 정의 file이 지워진다).
@@ -387,14 +388,8 @@ export function createAgentCommands(deps: AgentDeps): {
         const removed = context.value.store.remove(loaded.slot);
         if (!removed.ok) return removed;
         removeStaleImages(deps, context.value, input.agent, undefined);
-        // memory는 정의에 딸린 사람의 글이다. 남기면 사람이 지운 줄 아는 글이 디스크에 남는다.
-        try {
-          deps.files.remove(
-            agentMemoryFile(context.value.store.root, input.agent),
-          );
-        } catch {
-          // 이름 없는 고아로 남을 뿐이다. id는 다시 쓰이지 않는다.
-        }
+        // memory는 정의에 딸린 사람의 글이다. 남기면 사람이 지운 줄 아는 글이 남는다.
+        eraseAgentEntries(tx.sql, input.agent);
         return ok({
           agent: input.agent,
           hash: loaded.file.hash,

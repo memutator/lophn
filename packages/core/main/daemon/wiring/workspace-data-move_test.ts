@@ -340,7 +340,11 @@ test("skill 옮기기 뒤 옛 checkpoint를 되돌리면 최종 이름의 새 �
       emit: () => 1,
     } as unknown as Tx;
     const commands = createSessionRewindCommands({
-      effects: { summaryOk: () => true, cancelWaiting: () => ok(undefined) },
+      effects: {
+        summaryOk: () => true,
+        cancelWaiting: () => ok(undefined),
+        restoreMemory: () => ok(undefined),
+      },
     });
     const done = commands.rewind.handle(
       tx,

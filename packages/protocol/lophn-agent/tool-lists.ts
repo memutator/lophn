@@ -18,7 +18,7 @@ export const COMMON_TOOLS = [
   "agent.memory",
 ] as const;
 
-// memory 파일 하나의 크기 상한(byte)이다. 넘치는 쓰기는 거절한다.
+// memory 범위 하나의 항목 글 합의 상한(byte)이다. 넘치는 쓰기는 거절한다.
 export const MEMORY_MAX_BYTES = 8192;
 
 // lophn agent의 shell 자식(shell.run, ACP terminal)에 core가 넣는 표시다. 그 shell에는 자격이 없어 CLI가 사람 자격으로 붙거나

@@ -1655,6 +1655,78 @@ flows:
     unclear:
       - data step 실행기(기동 거절, 적용 기록)는 core-platform area의 것이다. 여기서는 step 내용만 적었다
 
+  - id: memory-list
+    title: 범위 하나의 memory 항목을 싣는 순서로 읽는다
+    actor: system
+    entries: [route:memory/list]
+    boundary: [agents, agent-sessions, core-api]
+    code: [packages/core/lophn-agent/memory/reads.ts, packages/core/lophn-agent/memory/store.ts]
+    steps:
+      - "session 첫 turn에 runtime이 machine 자격으로 범위(global, workspace, agent)마다 읽고, 사람(Memory 화면)이 범위를 골라 읽는다"
+      - "범위의 항목(글, 쓴 때, 쓴 session, 가리키는 object 목록)을 seq 순으로, 글 byte 합과 한도(8 KiB)와 함께 준다"
+    outcomes:
+      - id: listed
+        observe: [response]
+        when: "범위의 항목과 byte 합, 한도를 돌려줬다. 항목이 없으면 빈 목록이다"
+    crosses_process: false
+    docs: [architecture/agent-definition.md]
+    declared_only: [invalid_input, forbidden, unavailable, internal]
+
+  - id: memory-write
+    title: memory 항목을 더하거나 고치거나 지운다
+    actor: agent
+    entries: [route:memory/add, route:memory/update, route:memory/remove]
+    boundary: [agents, agent-sessions, core-api]
+    code: [packages/core/lophn-agent/memory/commands.ts, packages/core/lophn-agent/memory/store.ts, packages/core/lophn-agent/memory/objects.ts]
+    steps:
+      - "agent는 agent.memory tool(tool-agent-memory)로, 사람은 범위를 골라 부른다. agent는 부른 session의 agent가 범위를 정하고 scope를 주면 invalid_input이다. 사람은 scope가 꼭 있어야 하고 그 범위의 주인 object(workspace, agent)가 있어야 하며 어느 범위든 쓴다"
+      - "update·remove는 없는 항목이면 not_found, agent가 다른 범위의 항목을 만지면 forbidden이다"
+      - "글 안의 app·project·agent id마다 그 object가 있어야 한다. 쓴 뒤 범위의 글 byte 합이 8 KiB를 넘으면 지금 크기와 함께 거절한다"
+      - "항목과 가리키는 object 목록(글에서 다시 만든다)을 쓴다. agent의 쓰기만 session·turn·tool call과 전·후 글을 이력으로 남긴다. remove는 object graph(`memory_entry` 지우기)로 항목과 ref 행을 지운다"
+    outcomes:
+      - id: written
+        observe: ["ledger:memory_entries", "ledger:memory_entry_refs", "ledger:memory_entry_changes", "response"]
+        when: "항목을 더하거나 고치거나 지웠다. 이력 줄은 agent의 쓰기에만 남는다"
+      - id: bad-input
+        code: invalid_input
+        observe: [response]
+        when: "글이 비었다, 글 안 id의 object가 없다, 쓰면 8 KiB를 넘는다, agent가 scope를 줬거나 tool_call이 없거나 그 session의 도는 turn의 것이 아니다, 사람이 scope를 주지 않았다"
+      - id: forbidden
+        code: forbidden
+        observe: [response]
+        when: "agent가 다른 범위의 항목을 만졌다, session을 모르거나 memory가 없는 agent다, 사람도 agent도 아니다"
+      - id: not-found
+        code: not_found
+        observe: [response]
+        when: "update·remove의 항목이 없거나 사람이 고른 범위의 주인 object가 없다"
+    crosses_process: false
+    risk: [data-loss, permission]
+    refs: [P2]
+    docs: [architecture/agent-definition.md]
+
+  - id: agent-memory-data-step
+    title: 옛 memory file(memory.md 셋과 agent-memory/*.md)을 항목으로 옮긴다(data step)
+    actor: system
+    entries: [system:agent-memory-data-step]
+    boundary: [agents, storage]
+    code: [packages/core/lophn-agent/memory/import.ts, packages/core/main/daemon/wiring/agent-memory.ts]
+    steps:
+      - "기동 때 data step agent-memory.files-to-entries가 `home/memory.md`(global), `projects/<prj>/memory.md`·`apps/<app>/memory.md`(workspace), `agent-memory/<agt>.md`(agent)를 읽는다"
+      - "빈 줄로 문단을 가르고, 문단 안의 맨 바깥 들여쓰기 목록 줄마다 그 뒤 이어진 줄까지를 한 항목으로 한다(목록 앞 줄들은 한 항목, 목록이 없는 문단은 한 항목). 줄의 글자는 바꾸지 않고 비지 않은 줄은 꼭 한 항목에 든다. 8 KiB를 넘는 file도 다 옮긴다"
+      - "범위 하나를 transaction 하나로 넣고 commit한 뒤 그 file을 지운다. 항목마다 글 안 id에서 ref 행을 만든다(있는지는 보지 않는다). 쓴 때는 file의 mtime이고 쓴 session은 없다. 이미 항목이 있는 범위는 넣지 않고 file만 지운다(넣은 뒤 file을 지우기 전에 멈췄다가 다시 돈 경우). 비게 된 agent-memory 폴더도 지운다"
+    outcomes:
+      - id: moved
+        observe: ["ledger:memory_entries", "disk:memory.md"]
+        when: "옛 file의 글이 항목으로 들어갔고 file이 없어졌다. file이 없으면 할 일이 없다"
+      - id: failed
+        code: unavailable
+        observe: [log:core]
+        when: "file을 읽거나 지우지 못했거나 항목을 넣지 못해 step이 실패했다(그 범위는 transaction이 되돌려져 file이 남는다)"
+    crosses_process: false
+    risk: [data-loss]
+    refs: [P2]
+    docs: [architecture/agent-definition.md]
+
   - id: handoff-write
     title: agent가 자기 session의 handoff note를 남긴다
     actor: agent

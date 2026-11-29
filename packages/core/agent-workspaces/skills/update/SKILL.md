@@ -90,7 +90,7 @@ that target.
 When a note's `## Instruction diff` shows that an older platform limitation or
 workaround is now obsolete:
 
-- **Agent-owned files (`memory.md` via `agent.memory`, agent-generated skills)**:
+- **Agent-owned files (your memory via `agent.memory`, agent-generated skills)**:
   edit them directly and report clearly what you removed or updated.
 - **Person-owned `LOPHN.md` (global, home, or project)**: NEVER edit it
   directly. Propose the exact lines to remove or update so the person can decide.
@@ -147,7 +147,7 @@ Tell the person in plain words:
   all have arrived, give the person the whole picture. If a result raises more
   work for a workspace you already handed to, `lophn message` that session
   rather than starting a new one.
-- What you directly cleaned up in `memory.md`, generated skills, or global
+- What you directly cleaned up in your memory, generated skills, or global
   custom agents (if any), and any proposed `LOPHN.md` edits left for them.
 - If a workflow migration affects a running instance that is `blocked` (Phase 4
   instances keep their start-time `code_snapshot`), note that they can continue

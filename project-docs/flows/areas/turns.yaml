@@ -94,7 +94,7 @@ flows:
     steps:
       - "걸음마다 먼저 멈춤을 본다. core가 turn 행을 이미 닫았으면 FinishTurn 없이 stopped로 끝난다"
       - "접수 입력(첫 입력과 steer)을 고르고 model 시도 수와 무진행 시간 한도, provider 연결을 본다"
-      - "prompt를 조립한다. system은 workspace 종류 지침, 지침 층(global, home | project | app, agent), memory(workspace memory, agent memory), skill 목록, workspace 정보 순이다. memory는 session 첫 turn에 읽어 고정해 그 session 안에서는 같은 bytes로 가고(Compact 뒤나 daemon 재기동 뒤에는 다시 읽는다) 세션 중에 쓴 memory는 다음 session부터 보인다. 읽지 못한 memory 파일은 빈 글로 보고 turn을 막지 않는다. 지난 model 요청 뒤 지침 층 글이 달라졌으면 instructions_changed notice를 대화 끝에 붙인다. 예산의 85%를 넘으면 turn 안 Compact나 오래된 tool 결과 줄이기로 낮추고, 그래도 input_over_budget이면 context_limit으로 끝낸다"
+      - "prompt를 조립한다. system은 workspace 종류 지침, 지침 층(global, home | project | app, agent), memory(global memory, workspace memory, agent memory), skill 목록, workspace 정보 순이다. memory는 session 첫 turn에 읽어 고정해 그 session 안에서는 같은 bytes로 가고(Compact 뒤나 daemon 재기동 뒤에는 다시 읽는다) 세션 중에 쓴 memory는 다음 session부터 보인다. memory는 ledger의 항목에서 만들고(항목마다 `[mem_…] 글`), 읽지 못한 범위는 빈 글로 보고 turn을 막지 않는다. 지난 model 요청 뒤 지침 층 글이 달라졌으면 instructions_changed notice를 대화 끝에 붙인다. 예산의 85%를 넘으면 turn 안 Compact나 오래된 tool 결과 줄이기로 낮추고, 그래도 input_over_budget이면 context_limit으로 끝낸다"
       - "model-call-run으로 model 호출 하나를 하고 글이 있는 완전한 응답이면 그 응답을 agent message로 남긴다. 길이 한도로 잘린 응답은 tool을 시작하지 않고 나눠 부르라고 알린 뒤 다시 간다. 글도 tool call도 없는 응답은 남기지 않고 한 번 되묻고, 연이어 또 비면 no_answer로 끝낸다"
       - "tool 응답이면 tool-call-batch로 묶음을 실행하고 결과를 이력에 붙인 뒤 checkpoint한다. 바로 이어진 같은 호출이 같은 실패로 여섯 번 이어지면 repeated_tool_failure로 끝낸다(세 번부터는 batch가 그 호출을 돌리지 않는다)"
       - "tool 없는 글 있는 답이면 미반영 steer를 확인하고 completed(answer_completed)로 FinishTurn한다. steer가 남았으면 끝내지 않고 다음 판단으로 간다"
@@ -106,9 +106,9 @@ flows:
       - id: memory-fixed
         observe: ["request:model"]
         when: "global memory(Home memory, 모든 workspace가 받는다. Home session은 한 번만), workspace memory, agent memory 가운데 비어 있지 않은 것이 system에 Memory block(자료 경계 안, 출처별, 이 순서)으로 실렸다. session 첫 turn에 읽은 글이 그 session의 뒤 turn에도 같은 bytes로 간다. Compact로 경계가 바뀌면 다시 읽는다. custom은 global·workspace memory를 받지 않고 자기 agent memory만 받는다"
-      - id: memory-names
+      - id: memory-names-inline
         observe: ["request:model"]
-        when: "memory 글에 앱·project·agent id가 있어 Memory block 끝에 id마다 지금 이름과 slug(또는 deleted) 줄이 붙었다. not_found만 deleted이고 읽지 못한 id는 줄이 없다"
+        when: "memory 항목의 글에 앱·project·agent id가 있어 그 id 바로 뒤에 `(now: app <name>, slug <slug>)` 같은 지금 이름(보관이면 `, archived`, 없으면 `deleted <kind>`)이 붙었다. not_found만 deleted이고 읽지 못한 id에는 아무것도 붙지 않는다. ref가 하나뿐이고 그 대상이 보관된 항목은 싣지 않는다"
       - id: completed
         observe: [ledger:turns, ledger:messages, event:MessageRecorded, event:TurnEnded]
         when: 완전한 답으로 끝났다(answer_completed)

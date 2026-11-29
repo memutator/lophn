@@ -81,7 +81,7 @@ import { contextBlock, useAgentSession } from "@lophn/agent";
   결과를 `lophn follow-up report <id> --state done|changed|skipped --outcome "<한 줄>"`로 낸다.
   공개 command·skill·event를 지우거나 바꾸는 release는 `lophn release prepare`의 `contract_changes`로
   실수 삭제만 먼저 확인하고, 의도한 변경이면 사전 합의 대기 없이 바로 activate한다(activate 직후 core가
-  영향 그릇의 follow-up과 handoff를 자동 연결한다). 옛 우회 메모 정리 시 `memory.md`와 생성 skill은
+  영향 그릇의 follow-up과 handoff를 자동 연결한다). 옛 우회 메모 정리 시 자기 memory(`agent.memory`)와 생성 skill은
   직접 고치고 보고하며, 사람 소유의 `LOPHN.md`는 제안만 한다.
 - `contextBlock({name, mimeType, text})` — 화면의 context(보고 있는 글, 고른 항목)를
   `resource` block으로 싼다. 같은 `name`이 한 메시지에서 구별되게 짓는다.

@@ -34,7 +34,7 @@ this file.
 3. Update `flow.ts` and `workflow.yaml` to match the notes (for example,
    omitting legacy `kind:`, wrapping primitives in `step(key, fn)` or explicit
    `key`, handling `SoftOutput`, and applying any `## Instruction diff` habits).
-   Clean up obsolete workarounds by ownership: edit `memory.md` (`agent.memory`)
+   Clean up obsolete workarounds by ownership: edit your memory (`agent.memory`)
    and generated project skills directly and report what changed; propose edits
    to `LOPHN.md` only (never edit `LOPHN.md` directly). Update project-scoped
    `runtime: custom` agents with `agent.update` if their instructions changed.
@@ -164,7 +164,7 @@ say so and skip it instead of forcing it. What the person decides about a
 feature's details (a threshold, a shortcut key) is a preference only you can
 keep: it goes in your Memory as above, not in the report.
 
-When cleaning up stale workarounds from earlier SDK versions: edit `memory.md`
+When cleaning up stale workarounds from earlier SDK versions: edit your memory
 (`agent.memory`) and generated app skills directly and report what changed;
 update app-scoped `runtime: custom` agents with `agent.update` if needed; for
 person-owned `LOPHN.md`, propose edits only and never edit it directly.

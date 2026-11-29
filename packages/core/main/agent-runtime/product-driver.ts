@@ -18,18 +18,21 @@ import {
   toolGateCheck,
 } from "../../../protocol/approvals/mod.ts";
 import { appGet } from "../../../protocol/apps/mod.ts";
+import { idSchema, type Id } from "../../../protocol/base/ids.ts";
 import { settingsList } from "../../../protocol/config/mod.ts";
 import { askWait } from "../../../protocol/lophn-agent/ask-tool.ts";
 import {
   type AgentId,
   type AgentWorkspace,
   instructionsGet,
+  type MemoryScope,
+  memoryList,
 } from "../../../protocol/lophn-agent/mod.ts";
 import { workspaceToolNames } from "../../../protocol/lophn-agent/tool-lists.ts";
 import { toolResultFolder } from "../../../protocol/lophn-agent/tool-results.ts";
 import { artifactsFolder, projectApi } from "../../../protocol/projects/mod.ts";
 import { workflowsFolder } from "../../../protocol/workflows/paths.ts";
-import { FILE_HOOKS, readMemoryTexts } from "../../agent-workspaces/hooks.ts";
+import { FILE_HOOKS } from "../../agent-workspaces/hooks.ts";
 import { memoryNames } from "../../agent-workspaces/memory-names.ts";
 import { workspacePrompt } from "../../agent-workspaces/prompts/prompts.ts";
 import { BUNDLED_SKILLS_ROOT } from "../../agent-workspaces/skills/root.ts";
@@ -58,6 +61,7 @@ import {
 } from "../../lophn-agent/extensions/skill-folders.ts";
 import { turnSkillReader } from "../../lophn-agent/extensions/skill-read.ts";
 import { instructionFilesOverCore } from "../../lophn-agent/instructions/mod.ts";
+import { memoryText } from "../../lophn-agent/memory/inject.ts";
 import { createModelResolver } from "../../lophn-agent/models/resolve.ts";
 import type { ProviderWatch } from "../../lophn-agent/providers/watch.ts";
 import { type CoreCall, readOf } from "../../lophn-agent/run-loop/core-call.ts";
@@ -273,13 +277,30 @@ export function productDriver(
           session,
         ),
       workspaceTools: workspaceToolNames,
+      // 항목은 표에서 읽고, 글 안의 id마다 지금 이름을 붙인다. 읽기가 실패한 범위는 빈 글이다: memory가 없다고 turn을 막지 않는다.
+      // Home session은 workspace memory가 global과 같아 빈 글로 둔다(한 번만 싣는다).
       memory: async (agent, workspace) => {
-        const texts = await readMemoryTexts(agent, workspace);
-        const names = await memoryNames(calls.machine, [
-          texts.workspace,
-          texts.agent,
-        ]);
-        return { ...texts, names };
+        const listed = async (scope: MemoryScope) => {
+          const read = await readOf(calls.machine, memoryList, { scope });
+          return read.ok ? read.value.entries : [];
+        };
+        const global = await listed({ kind: "global" });
+        const own =
+          workspace === null
+            ? []
+            : await listed({ kind: "workspace", workspace });
+        const mine = idSchema("agt").safeParse(agent).success
+          ? await listed({ kind: "agent", agent: agent as Id<"agt"> })
+          : [];
+        const names = await memoryNames(
+          calls.machine,
+          [...global, ...own, ...mine].flatMap((entry) => entry.refs),
+        );
+        return {
+          global: memoryText(global, names),
+          workspace: memoryText(own, names),
+          agent: memoryText(mine, names),
+        };
       },
       instructions: {
         // turn 없이는 읽지 않는다. 실제 읽기는 아래 instructionFilesFor가 turn마다 연다.

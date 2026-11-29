@@ -55,6 +55,7 @@ const ID_PREFIXES = {
   stg: "StagedSettings",
   wkt: "Worktree",
   wai: "Wait",
+  mem: "MemoryEntry",
 } as const;
 
 export type IdPrefix = keyof typeof ID_PREFIXES;

@@ -10,7 +10,7 @@ lead만 고친다. `tools/status.py object-graph build`가 `tasks/*.md`에서 id
 | `agent-memory-entries` | agent-memory | 1 | 없음 | merged | agent-memory/agent-memory-entries | aae1917d6 | SDK 판은 land rebase에서 1.24.0으로 |
 | `object-graph-process-state` | object-graph | 1 | 없음 | merged | object-graph/object-graph-process-state | d2172f0d7 |  |
 | `object-kinds-accounts` | object-kinds | 1 | 없음 | merged | object-kinds/object-kinds-accounts | ee4be0c0f | merge 때 module-catalog harness-accounts note 고침 |
-| `object-kinds-agent` | object-kinds | 1 | object-kinds-session, object-kinds-job-artifact, agent-memory-entries | running | object-kinds/object-kinds-agent |  |  |
+| `object-kinds-agent` | object-kinds | 1 | object-kinds-session, object-kinds-job-artifact, agent-memory-entries | merged | object-kinds/object-kinds-agent | 098ad794a |  |
 | `object-kinds-job-artifact` | object-kinds | 1 | 없음 | merged | object-kinds/object-kinds-job-artifact | 780f68ff2 | wave 0 land 뒤 merge |
 | `object-kinds-session` | object-kinds | 1 | 없음 | merged | object-kinds/object-kinds-session | 83729dec5 | smoke 미완(kit-input/data/overlay), merge 때 확인 |
 | `object-kinds-workflow` | object-kinds | 1 | object-kinds-agent | todo |  |  |  |

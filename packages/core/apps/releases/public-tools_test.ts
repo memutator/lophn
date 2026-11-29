@@ -503,8 +503,20 @@ test("workspace-reader scans declared vs mentioned impact, skips archived worksp
         },
       ],
     });
+    // 지울 때 같이 가는 것의 미리 보기는 object graph가 낸다. 이 test는 읽은 영향(declared·mentioned)만 본다.
+    const objects = {
+      preview: (
+        _q: unknown,
+        ref: { kind: "app" | "agent"; id: string },
+        action: "delete" | "archive" | "rename",
+      ) =>
+        Promise.resolve({
+          ok: true as const,
+          value: { action, target: { ...ref, label: ref.id }, groups: [] },
+        }),
+    };
     const appImpact = await scanImpact(
-      { sql, dataRoot: root, receivers },
+      { sql, dataRoot: root, receivers, objects },
       { kind: "app", app: APP_TARGET },
     );
     assert.ok(appImpact.ok);
@@ -531,6 +543,7 @@ test("workspace-reader scans declared vs mentioned impact, skips archived worksp
       {
         sql,
         dataRoot: root,
+        objects,
         secretNames: () => [`mcp.${AGT_REVIEWER}.github`],
       },
       { kind: "agent", agent: AGT_REVIEWER },

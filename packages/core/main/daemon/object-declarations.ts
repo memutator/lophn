@@ -1,7 +1,25 @@
+import { APP_OBJECTS } from "../../apps/objects.ts";
+import { CONFIG_OBJECT_REFERENCES } from "../../config/object-references.ts";
+import { JOB_OBJECTS } from "../../jobs/objects.ts";
+import { agentObjects } from "../../lophn-agent/agents/objects.ts";
+import { SESSION_OBJECTS } from "../../lophn-agent/session/objects.ts";
 import type { ObjectDeclarations } from "../../object-graph/declare.ts";
+import { ROUTER_OBJECTS } from "../../router/objects.ts";
+import { agentDirectory } from "./wiring/lophn-agent-team.ts";
 
 // object 사이의 참조와 수명 선언을 모으는 목록이다. 선언은 module마다의 `objects.ts`가 값으로 내고, object graph가 feature
 // module을 import하지 않도록 조립이 여기서 모아 넘긴다. writer Worker의 팀 등록 bundle과 main thread가 같은 목록을 읽는다.
 // 항목은 값이거나, module이 혼자 만들 수 없는 것(core main이 꽂는 조회)을 받는 factory의 부름이다
 // (예: `agentObjects({ directory: agentDirectory })`). file에 사는 kind는 늘 그 file을 읽는 것을 닫아 쥔 factory로 선언한다.
-export const OBJECT_DECLARATIONS: readonly ObjectDeclarations[] = [];
+//
+// 순서가 뜻을 가진다: 한 object를 지울 때 남의 참조(그 kind를 선언하지 않은 항목의 것)는 이 순서로 돈다. 앱 지우기는 지금처럼
+// session → 앱이 보낸 call → 앱 범위 agent → 앱에 묶인 job 순서이고, 그 다음 앱 자신의 참조(`APP_OBJECTS`)와 마지막에 앱 행이다.
+// 새 항목은 이 앞뒤를 지킨다.
+export const OBJECT_DECLARATIONS: readonly ObjectDeclarations[] = [
+  SESSION_OBJECTS,
+  ROUTER_OBJECTS,
+  agentObjects({ directory: agentDirectory }),
+  JOB_OBJECTS,
+  APP_OBJECTS,
+  CONFIG_OBJECT_REFERENCES,
+];

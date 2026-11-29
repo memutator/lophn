@@ -260,18 +260,18 @@ flows:
     uses: [session-delete:ok, agent-delete:deleted]
     pre: [app-archive:archived]
     boundary: [apps, app-runtime]
-    code: [packages/core/apps/registration/commands.ts, packages/core/apps/registration/delete.ts, packages/core/main/daemon/wiring/apps-delete.ts]
+    code: [packages/core/apps/registration/commands.ts, packages/core/apps/objects.ts, packages/core/object-graph/remove.ts, packages/core/main/daemon/wiring/apps-delete.ts]
     steps:
       - "쓰기 앞 처리기(apps-delete wiring)가 먼저 본다. 보관한 앱의 preview를 멈추려 하고, 보관한 앱의 살아 있는 supervisor 자식(멈추는 중 포함)이 있으면 지우지 않고 unavailable로 끝낸다. 이 판정은 사람 확인과 revision 검사보다 먼저다."
       - "그 다음 사람만 받는다. 앱이 보관 상태이고 base_revision이 맞아야 한다. 활성 앱이면 conflict다."
-      - "같은 transaction에서 그 앱이 보낸 call 행(agent_calls)과 그 앱 workspace의 session을 session.delete와 같은 규칙으로 지우고(그 session이 받은 열린 call의 실패 알림과 보낸 ask의 취소 알림 글은 명령 앞에서 session.delete처럼 준비해 열린 call이 지우기를 막지 않는다), 앱 범위 agent 정의와 다른 agent의 할당, job을 지운다. commit 뒤 그 앱의 skill 배포를 모든 자리(전역, harness, workspace, agent)에서 거둔다."
-      - "blob 참조, annotation batch와 annotation, notice를 지운 뒤 erase window 안에서 apps, releases, grants, invocations, app_rewinds, 활성화 요청·동의, 데이터 기록, 폴더·icon 표를 지운다."
-      - "commit 뒤 apps/<id> 폴더를 지우고(읽기 전용 폴더도), session의 tool-results와 되돌리기 저장소를 지우고, 설정에서 이 앱을 가리키는 것을 뺀다. 실패는 log만 남긴다."
-      - "남지 않는 event AppRemoved를 내 shell이 browser 저장소와 layout을 정리하게 한다. AppDeleted event는 남는다."
+      - "같은 transaction에서 object graph(objectGraph.remove)가 앱을 가리키는 선언을 남의 것부터 돈다: 그 앱 workspace의 session을 session.delete와 같은 규칙으로(그 session이 받은 열린 call의 실패 알림과 보낸 ask의 취소 알림 글은 명령 앞에서 session.delete처럼 준비해 열린 call이 지우기를 막지 않는다), 그 앱이 보낸 call 행(agent_calls), 앱 범위 agent 정의(agent.delete, 앱의 lophn은 정의 file째)와 다른 agent의 할당, 그 앱에 묶인 job(만든 workspace, trigger, tool_run, agent_run의 agent workspace)."
+      - "이어 앱의 참조를 선언 순서로 지운다: sync log, backup과 changeset의 blob 참조, annotation batch와 annotation, notice, 발행 기록, review와 앱 workspace follow-up, package 주인 떼기, 활성화 동의·요청, 데이터 기록, 표마다 연 erase window 안의 invocations, app_rewinds, grants, releases, 마지막에 폴더·icon 표와 apps 행."
+      - "commit 뒤 object graph가 등록된 정리를 돈다: 지운 session의 tool-results와 되돌리기 저장소, 이어 desired 상태, skill 배포 네 자리(전역, harness, workspace, agent), apps/<id> 폴더(읽기 전용 폴더도)와 안 쓰는 bundle file. 이어 설정 참조 다섯(quick launch, app launch, sidebar panel, tray 둘)에서 이 앱을 뺀다. replay된 결과에는 돌지 않는다. 실패는 log를 남기고 process 안에서 세 번까지 다시 한다."
+      - "남지 않는 event ObjectRemoved를 지운 object마다(kind app, 같이 지운 session·agent·job·release) 내고, folder와 shell은 kind app만 받아 browser 저장소, layout, 전역 float을 정리한다. AppDeleted event는 남는다."
       - "commit 뒤 lophn event `app.deleted`을 낸다. id와 종류만 싣고 듣는 쪽이 없으면 내지 않는다"
     outcomes:
       - id: deleted
-        observe: ["ledger:apps", "ledger:sessions", "ledger:annotation_batches", "ledger:annotations", "ledger:invocations", "ledger:releases", "ledger:grants", "ledger:app_rewinds", "ledger:app_folders", "ledger:activation_requests", "ledger:activation_consents", "event:AppDeleted", "event:AppRemoved", "disk:apps/<app>/", "disk:agents/<id>.md", "event:AppEventPublished"]
+        observe: ["ledger:apps", "ledger:sessions", "ledger:annotation_batches", "ledger:annotations", "ledger:invocations", "ledger:releases", "ledger:grants", "ledger:app_rewinds", "ledger:app_folders", "ledger:activation_requests", "ledger:activation_consents", "event:AppDeleted", "event:ObjectRemoved", "disk:apps/<app>/", "disk:agents/<id>.md", "event:AppEventPublished"]
       - id: not-archived
         code: conflict
         when: "status가 archived가 아님(only an archived app can be deleted)"
@@ -2693,7 +2693,7 @@ flows:
     boundary: [folder]
     code: [packages/core/main/daemon/wiring/folder.ts, packages/core/folder/export/mod.ts, packages/core/folder/import/mod.ts]
     steps:
-      - "AppRemoved event를 받아 export와 import의 forget을 부른다. 폴더의 file은 그대로 둔다"
+      - "ObjectRemoved event(kind app)를 받아 export와 import의 forget을 부른다. 폴더의 file은 그대로 둔다"
     outcomes:
       - id: forgotten
         observe: ["ledger:folder_streams", "ledger:folder_reads", "ledger:folder_held", "disk:folder-held/<app>"]

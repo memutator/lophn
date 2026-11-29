@@ -241,9 +241,14 @@ export function GlobalFloatsProvider({
   const events = useOptionalEventClient();
   useEffect(() => {
     if (!enabled || events === null) return;
-    return events.subscribe({ types: ["AppRemoved"] }, (message) => {
-      if (message.kind !== "event" || message.event.type !== "AppRemoved")
+    return events.subscribe({ types: ["ObjectRemoved"] }, (message) => {
+      if (
+        message.kind !== "event" ||
+        message.event.type !== "ObjectRemoved" ||
+        message.event.payload.kind !== "app"
+      ) {
         return;
+      }
       const removed = message.event.subject;
       const workspaces = store.get().workspaces;
       store.commit((desk) =>

@@ -1,6 +1,6 @@
 // 앱 view·frame·guest 붙이기와 view IPC, 외부 링크, view 오류, 앱 전용 창, 창 열기 intent.
 // 다른 기계의 앱 화면은 그 기계의 core가 view 표·화면 byte·grant를 내준다(`machines/call`). 그 기계의 `AppViewEvent`와
-// `AppRemoved`는 shell main의 구독자 `app-views`로 기계마다 걸어 받는다.
+// 앱을 지웠다는 `ObjectRemoved`(kind app)는 shell main의 구독자 `app-views`로 기계마다 걸어 받는다.
 import { app, session, shell } from "electron";
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -389,7 +389,7 @@ export function register(
   });
   // core에 다시 붙었다. core가 다시 떴으면 view 표가 비어 있으니 열린 view를 같은 요청으로 다시 연다.
   ctx.relay.ready.push(() => void appFrame.refresh());
-  // 앱이 영구히 지워지면 그 앱의 browser 저장소(cookie, localStorage, IndexedDB, cache)도 비운다. 보관한 앱이라 열린 view는 이미 없다.
+  // 앱이 영구히 지워지면(`ObjectRemoved`의 kind app) 그 앱의 browser 저장소(cookie, localStorage, IndexedDB, cache)도 비운다. 보관한 앱이라 열린 view는 이미 없다.
   const clearStorage = (removed: string, machine: string | null) =>
     void clearAppStorage(
       {
@@ -400,9 +400,15 @@ export function register(
       removed,
       machine,
     );
-  ctx.relay.conditions.push({ types: ["AppRemoved"] });
+  ctx.relay.conditions.push({ types: ["ObjectRemoved"] });
   ctx.relay.events.push((event) => {
-    if (event.type !== "AppRemoved" || event.subject === null) return;
+    if (
+      event.type !== "ObjectRemoved" ||
+      event.subject === null ||
+      event.payload.kind !== "app"
+    ) {
+      return;
+    }
     clearStorage(event.subject, null);
   });
   // 다른 기계마다 같은 둘을 건다. 그 기계가 지운 앱은 이 컴퓨터에 둔 그 기계 partition만 비운다. 그 기계에 다시 붙으면(link가 끊기면
@@ -413,7 +419,7 @@ export function register(
   const sendWatch = (machine: string) =>
     ctx.machines.watch(machine as Id<"mch">, APP_VIEWS_WATCHER, [
       {
-        types: ["AppViewEvent", "AppRemoved"],
+        types: ["AppViewEvent", "ObjectRemoved"],
       },
       ...(sessionsOn.get(machine) ?? [])
         .slice(-WATCHED_SESSIONS_MAX)
@@ -442,8 +448,9 @@ export function register(
     if (event.type === "AppViewEvent") {
       appFrame.viewEvent(event.payload as AppViewSignal, machine);
     } else if (
-      event.type === "AppRemoved" &&
-      typeof event.subject === "string"
+      event.type === "ObjectRemoved" &&
+      typeof event.subject === "string" &&
+      (event.payload as { kind?: unknown } | undefined)?.kind === "app"
     ) {
       clearStorage(event.subject, machine);
     }

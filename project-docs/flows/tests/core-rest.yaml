@@ -1028,6 +1028,10 @@ files:
     covers: [state-changed:published, state-changed:rolled-back]
     note: "tx.call로 돈 command의 changes도 commit 결과에 실리고, 되돌아간 tx의 changes는 다음 commit에 섞이지 않는다. collector와 tx.call dispatch를 직접 쓴다(Worker 없이)"
 
+  - path: packages/core/jobs/objects_test.ts
+    covers: [app-delete:deleted]
+    note: "앱을 지우면 그 앱에 묶인 job(만든 workspace, trigger, tool_run, agent_run의 agent workspace)과 run 기록만 지워지고 다른 앱의 job, 다른 컴퓨터 trigger의 job, 같은 id의 project workspace job은 남는다. 두 조건에 걸린 job은 한 번만 지운다"
+
   - path: packages/core/object-graph/remove_test.ts
     covers: [object-remove:removed, object-remove:blocked]
     note: "object 하나를 지우면 남의 참조, 자기 참조, 자기 행 순서로 FK 자식까지 지우고 대상에 걸린 행만 지우며, 막는 참조가 있으면 아무것도 지우지 않고 conflict로 끝난다"

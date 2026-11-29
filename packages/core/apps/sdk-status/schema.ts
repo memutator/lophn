@@ -1,7 +1,7 @@
 import type { SchemaStep } from "../../../protocol/server/mod.ts";
 
 // home의 SDK 업데이트 결정(review, 덧붙이기만 한다)과 그 결정에 달린 고른 기능(feature)이다. 앱은 지워질 수 있으므로 app에 FK를 두지 않고
-// 앱을 지울 때 `eraseApp`이 두 표를 지운다. 보관한 앱의 행은 남는다.
+// 앱을 지울 때 `apps/objects.ts`의 참조가 두 표를 지운다. 보관한 앱의 행은 남는다.
 // WIRINGS 맨 뒤 wiring(domains-retire)의 schemaStepsAfterTeams에서 잇는다(schema-steps.lock.json 끝).
 export const sdkReviewSchemaSteps: readonly SchemaStep[] = [
   {

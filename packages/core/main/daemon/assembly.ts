@@ -26,10 +26,7 @@ import { annotationsWiring } from "./wiring/annotations.ts";
 import { appCallsWiring } from "./wiring/app-calls.ts";
 import { approvalsWiring } from "./wiring/approvals.ts";
 import { appsWiring } from "./wiring/apps.ts";
-import {
-  appsDeleteWiring,
-  createCoreRegistration as createAppsDeleteRegistration,
-} from "./wiring/apps-delete.ts";
+import { appsDeleteWiring } from "./wiring/apps-delete.ts";
 import { createCoreRegistration as createUsageRegistration } from "./wiring/apps-usage.ts";
 import { artifactMoveWiring } from "./wiring/artifact-move.ts";
 import {
@@ -149,7 +146,6 @@ export const TEAMS = [
   // 걷어낸 share-requests의 옛 ledger step 자리다(빼면 기동을 거절한다).
   { createCoreRegistration: createShareRequestsRetiredRegistration },
   { createCoreRegistration: createAcpRegistration },
-  { createCoreRegistration: createAppsDeleteRegistration },
   { createCoreRegistration: createAgentDeleteRegistration },
   { createCoreRegistration: createAttentionRegistration },
   { createCoreRegistration: createRemoteRegistration },
@@ -218,7 +214,7 @@ export const WIRINGS: readonly WiringFactory[] = [
   appsWiring,
   // apps가 낸 eventDelivery에 `lophn` event를 낸다.
   lophnEventsWiring,
-  // 쓰기 앞 처리기는 앞이 안쪽이다. lophn-agent의 session 정리(rewind files)보다 안쪽이라 app.delete의 session 정리도 이 위에서 한다.
+  // app.delete의 지우기 앞 검사(쓰기 앞 처리기)와 앱의 commit 뒤 정리 등록(`ctx.objects.cleanup`)이다. tx 안 지우기는 object graph가 한다.
   appsDeleteWiring,
   agentDeleteWiring,
   workspaceReaderWiring,

@@ -2312,7 +2312,7 @@ export const folderWiring: WiringFactory = () => {
             {
               types: [
                 "AppSyncChanged",
-                "AppRemoved",
+                "ObjectRemoved",
                 "StateChanged",
                 "ActivationConsentClosed",
               ],
@@ -2322,8 +2322,11 @@ export const folderWiring: WiringFactory = () => {
             send(event) {
               if (event.type === "AppSyncChanged") {
                 scheduleExport(event.subject as Id<"app">);
-              } else if (event.type === "AppRemoved") {
-                void forget(event.subject as Id<"app">);
+              } else if (event.type === "ObjectRemoved") {
+                // 앱 말고 session·job 같은 object를 지운 신호도 온다. 앱만 잊는다.
+                if (event.payload.kind === "app") {
+                  void forget(event.subject as Id<"app">);
+                }
               } else if (event.type === "ActivationConsentClosed") {
                 const closed = event.payload as {
                   app: Id<"app">;

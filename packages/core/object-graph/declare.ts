@@ -47,7 +47,7 @@ export type LedgerReference = {
   ): Result<void>; // on_rename "follow"
 };
 
-// 설정은 main thread에만 있고 commit 뒤에 바꾼다(지금 `cleanSettings`와 같다). 그래서 `SettingsReader` 위 순수 함수로 따로 둔다.
+// 설정은 main thread에만 있고 commit 뒤에 바꾼다(앱 지우기가 하던 설정 정리와 같다). 그래서 `SettingsReader` 위 순수 함수로 따로 둔다.
 export type SettingsReference = {
   name: string;
   to: ObjectKind;

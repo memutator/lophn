@@ -785,9 +785,7 @@ export const REMOTE_ALLOWED_EVENTS = [
   "StateChanged",
   // 앱의 폰 화면
   "AppViewEvent",
-  // 앱이 지워졌다. 다른 컴퓨터의 창이 그 앱의 화면을 닫는다
-  "AppRemoved",
-  // object가 지워졌다. 다른 컴퓨터의 창이 그 object에 딸린 화면을 닫는다
+  // object가 지워졌다(kind가 app이면 다른 컴퓨터의 창이 그 앱의 화면을 닫는다)
   "ObjectRemoved",
   // 보는 터미널의 화면이 바뀌었다(seq와 작은 변화의 diff. diff가 없거나 맞지 않으면 폰이 `terminal_view/snapshot`을 다시 읽는다)
   "TerminalScreenChanged",

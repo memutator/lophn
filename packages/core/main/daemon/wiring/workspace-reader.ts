@@ -54,6 +54,11 @@ import {
 } from "../../../lophn-agent/session/model.ts";
 import { loadProject, loadProjects } from "../../../projects/registry/store.ts";
 import { openConnection } from "../../../storage/ledger/mod.ts";
+import type {
+  ObjectGraphMain,
+  ObjectPreview,
+} from "../../../object-graph/ports.ts";
+import { OBJECT_DECLARATIONS } from "../object-declarations.ts";
 import type { WiringFactory } from "./context.ts";
 import {
   createSkillDeployments,
@@ -220,6 +225,66 @@ export type WorkspaceReaderDeps = {
   receivers?: Receivers;
   secretNames?: () => Promise<readonly string[]> | readonly string[];
 };
+
+// 앱을 지울 때 같이 지우는 job의 id다. job을 앱에 묶는 선언(`from: job`, `to: app`)의 `find`를 합쳐 한 번씩만 센다. 지우는 것과
+// 지우기 확인 창과 인계 글의 "지운 job"이 같은 선언에서 나온다.
+export function appJobIds(sql: Query, app: string): string[] {
+  const ids = new Set<string>();
+  for (const declaration of OBJECT_DECLARATIONS) {
+    for (const reference of declaration.references ?? []) {
+      if (reference.from !== "job" || reference.to !== "app") continue;
+      for (const found of reference.find(sql, app)) ids.add(found.id);
+    }
+  }
+  return [...ids].sort();
+}
+
+const plural = (count: number, one: string, many = `${one}s`) =>
+  `${count} ${count === 1 ? one : many}`;
+
+// 지우기 확인 창의 "같이 지워지는 것" 줄이다. kind가 있는 group은 kind마다 합치고(`release`는 "App data" 줄에 든다), 설정 참조 group은
+// 한 줄로 합친다. kind가 없는 ledger 행 group은 "App data"에 든다.
+function immediateOfApp(
+  sql: Query,
+  app: string,
+  preview: ObjectPreview,
+): string[] {
+  const sum = (kind: string) =>
+    preview.groups
+      .filter((group) => group.kind === kind)
+      .reduce((total, group) => total + group.count, 0);
+  const settingNames = new Set(
+    OBJECT_DECLARATIONS.flatMap((declaration) =>
+      (declaration.settings ?? []).map((one) => one.name),
+    ),
+  );
+  const lines = [`App data and ${plural(sum("release"), "release")}`];
+  const sessions = sum("session");
+  if (sessions > 0) lines.push(plural(sessions, "session"));
+  const agents = sum("agent");
+  if (agents > 0) {
+    lines.push(`${plural(agents, "app-scoped agent definition")}`);
+  }
+  const jobs = appJobIds(sql, app).length;
+  if (jobs > 0) lines.push(plural(jobs, "job"));
+  for (const kind of new Set(
+    preview.groups.flatMap((group) =>
+      group.kind === null ? [] : [group.kind],
+    ),
+  )) {
+    if (["release", "session", "agent", "job"].includes(kind)) continue;
+    lines.push(plural(sum(kind), kind));
+  }
+  const settings = preview.groups
+    .filter((group) => settingNames.has(group.reference))
+    .reduce((total, group) => total + group.count, 0);
+  if (settings > 0) {
+    lines.push(
+      `${settings} settings ${settings === 1 ? "entry" : "entries"} that point to it`,
+    );
+  }
+  return lines;
+}
 
 export type ImpactReadResult = {
   target_label: string;
@@ -859,7 +924,7 @@ function matchesAgentScope(
 // 대상(app·agent·artifact·workflow)을 지우거나 고치기 전 즉각 정리 항목(immediate)과
 // lophn 인계 대상(declared: 정확 / mentioned: 후보)을 계산한다.
 export async function scanImpact(
-  deps: WorkspaceReaderDeps,
+  deps: WorkspaceReaderDeps & { objects: Pick<ObjectGraphMain, "preview"> },
   target: ImpactTarget,
 ): Promise<Result<ImpactReadResult>> {
   const snapshotResult = await readWorkspaceSnapshot(deps);
@@ -879,54 +944,18 @@ export async function scanImpact(
     const app = loaded.value;
     const target_label = `${app.name} (${app.slug})`;
 
-    const openSessions = hasTable(deps.sql, "sessions")
-      ? safeCount(
-          deps.sql,
-          "SELECT COUNT(*) AS n FROM sessions WHERE workspace_kind = 'app' AND workspace_id = ? AND lifecycle = 'open'",
-          [app.id],
-        )
-      : 0;
-    const releasesCount = hasTable(deps.sql, "releases")
-      ? safeCount(
-          deps.sql,
-          "SELECT COUNT(*) AS n FROM releases WHERE app = ?",
-          [app.id],
-        )
-      : 0;
-    const erasedJobs = snapshot.jobs.filter(
-      (j) =>
-        (j.creator_workspace?.kind === "app" &&
-          j.creator_workspace.id === app.id) ||
-        (j.action.kind === "tool_run" && j.action.app === app.id) ||
-        (j.trigger !== null &&
-          j.trigger.source_machine === undefined &&
-          j.trigger.app === app.id),
-    );
-    const scopedAgents = snapshot.agents.filter(
-      (a) => a.workspace?.kind === "app" && a.workspace.id === app.id,
-    );
     const receiverRead = await deps.receivers?.(app.id);
     const receivers = receiverPlaces(receiverRead?.found ?? []);
     const unreadable = receiverRead?.unreadable ?? 0;
 
-    immediate.push(
-      `App data and ${releasesCount} release${releasesCount === 1 ? "" : "s"}`,
+    // 지울 때 같이 가는 것은 object graph의 미리 보기가 같은 선언에서 낸다(지우는 것과 보이는 것이 어긋나지 않는다).
+    const previewed = await deps.objects.preview(
+      deps.sql,
+      { kind: "app", id: app.id },
+      "delete",
     );
-    if (openSessions > 0) {
-      immediate.push(
-        `${openSessions} open session${openSessions === 1 ? "" : "s"}`,
-      );
-    }
-    if (scopedAgents.length > 0) {
-      immediate.push(
-        `${scopedAgents.length} app-scoped agent definition${scopedAgents.length === 1 ? "" : "s"}`,
-      );
-    }
-    if (erasedJobs.length > 0) {
-      immediate.push(
-        `${erasedJobs.length} job${erasedJobs.length === 1 ? "" : "s"}`,
-      );
-    }
+    if (!previewed.ok) return previewed;
+    immediate.push(...immediateOfApp(deps.sql, app.id, previewed.value));
     if (receivers.length > 0) {
       immediate.push(
         `${receivers.length} place${receivers.length === 1 ? "" : "s"} that receive${receivers.length === 1 ? "s" : ""} its skills (they lose them)`,
@@ -1737,6 +1766,7 @@ export const workspaceReaderWiring: WiringFactory = () => ({
                 {
                   sql: opened.value.sql,
                   dataRoot: ctx.root.path,
+                  objects: ctx.objects,
                   receivers: receiversOf(ctx, (message) =>
                     ctx.telemetry.logger.warn({
                       component: "workspace-reader",

@@ -3,7 +3,6 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 
 import { ok } from "../../../base/mod.ts";
-import { appRemnantsEraser } from "../../../protocol/apps/mod.ts";
 import {
   type RequestContext,
   TargetAuthorization,
@@ -13,6 +12,9 @@ import {
   FOLLOW_UP_SESSION_SCHEMA_STEP,
   WORKSPACE_LIFECYCLE_SCHEMA_STEP,
 } from "../../follow-ups/mod.ts";
+import { objectGraph } from "../../object-graph/ports.ts";
+import { createObjectRegistry } from "../../object-graph/registry.ts";
+import { createObjectGraphTx } from "../../object-graph/remove.ts";
 import { afterCommit } from "../../storage/ledger/after-commit.ts";
 import { LEDGER_SCHEMA_STEPS } from "../../storage/ledger/schema.ts";
 import { annotationSchemaSteps } from "../annotations/schema.ts";
@@ -31,6 +33,8 @@ import { permissionsSchemaSteps } from "../permissions/schema.ts";
 import { releasesSchemaSteps } from "../releases/schema.ts";
 import { rewindSchemaSteps } from "../rewind/schema.ts";
 import { sdkReviewSchemaSteps } from "../sdk-status/schema.ts";
+import { SYNC_LOG_SCHEMA_STEPS } from "../sync/schema.ts";
+import { APP_OBJECTS } from "../objects.ts";
 import { createAppCommands } from "./commands.ts";
 import { appDeleteSchemaSteps, appsSchemaSteps } from "./schema.ts";
 
@@ -72,6 +76,7 @@ function open(status: "active" | "archived") {
     ...sdkReviewSchemaSteps,
     ...invocationEventCallerSchemaSteps,
     ...eventPublicationSchemaSteps,
+    ...SYNC_LOG_SCHEMA_STEPS,
     WORKSPACE_LIFECYCLE_SCHEMA_STEP,
     FOLLOW_UP_SESSION_SCHEMA_STEP,
   ]) {
@@ -137,18 +142,35 @@ function open(status: "active" | "archived") {
 
   let count = 0;
   const erased: string[] = [];
-  const ports = new Map<unknown, unknown>([
-    [TargetAuthorization, () => ok(undefined)],
-    [afterCommit, { push: () => {} }],
-    [
-      appRemnantsEraser,
+  // 다른 module(session, job, agent)의 자리를 대신하는 참조 하나다. 앱 행이 아직 있을 때 불려야 한다(앞의 것이 뒤의 행을 읽는다).
+  const OTHERS = {
+    references: [
       {
-        erase: (app: { id: string }) => {
-          erased.push(app.id);
-          return ok({ sessions: [] });
+        name: "test.others.app",
+        from: null,
+        to: "app" as const,
+        by: "id" as const,
+        table: "others",
+        column: "app",
+        on_delete: "cascade" as const,
+        on_archive: "keep" as const,
+        find: () => [],
+        erase: (_tx: Tx, app: string) => {
+          assert.ok(
+            db.prepare("SELECT 1 FROM apps WHERE id = ?").get(app),
+            "app row is still there",
+          );
+          erased.push(app);
+          return ok(undefined);
         },
       },
     ],
+  };
+  const registry = createObjectRegistry([OTHERS, APP_OBJECTS]);
+  assert.ok(registry.ok);
+  const ports = new Map<unknown, unknown>([
+    [TargetAuthorization, () => ok(undefined)],
+    [afterCommit, { push: () => {} }],
   ]);
   const tx = {
     sql: {
@@ -163,7 +185,10 @@ function open(status: "active" | "archived") {
     },
     now: () => "2026-02-01T00:00:00.000Z",
     emit: () => String(++count),
-    port: (key: unknown) => ports.get(key),
+    port: (key: unknown) =>
+      key === objectGraph
+        ? createObjectGraphTx(tx, registry.value)
+        : ports.get(key),
   } as unknown as Tx;
   const remove = createAppCommands().delete;
   return {

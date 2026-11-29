@@ -1505,7 +1505,7 @@ flows:
       - packages/shell/main/desktop/wiring/layout.ts
       - packages/shell/main/workspace/workspace-layout-store.ts
     steps:
-      - "core가 앱을 영구히 지우면 AppRemoved 이벤트가 main에 온다"
+      - "core가 앱을 영구히 지우면 ObjectRemoved 이벤트(kind app)가 main에 온다"
       - "main이 그 앱 workspace의 layout 파일을 지운다. 파일이 없으면 그대로 성공이다"
       - "전역 float 목록에서 그 앱의 float을 지운다. 열린 창의 전역 float 층도 그 float을 닫는다. 다른 기계 workspace의 같은 앱 id float과 layout 파일(`<app>-<mch>.json`)은 그 기계의 것이라 남는다"
     outcomes:

@@ -42,11 +42,13 @@ import {
   loadSession,
   workspaceOf,
 } from "../../../lophn-agent/session/model.ts";
+import type { ObjectGraphMain } from "../../../object-graph/ports.ts";
 import type { MemoryHandler } from "../../../server/mod.ts";
 import { openConnection, type Writer } from "../../../storage/ledger/mod.ts";
 import type { WiringFactory } from "./context.ts";
 import { createSkillDeployments } from "./skill-deploy.ts";
 import {
+  appJobIds,
   type ImpactReadResult,
   type Receivers,
   receiversOf,
@@ -92,6 +94,8 @@ export type CascadeDeps = {
   writer: () => Writer;
   secretNames?: () => readonly string[];
   receivers?: Receivers;
+  // 지우기 확인 창과 같은 미리 보기다. object graph가 낸다(`ctx.objects`는 늦게 생겨 부를 때 읽는다).
+  objects: () => Pick<ObjectGraphMain, "preview">;
 };
 
 export type CascadeResult = {
@@ -518,15 +522,13 @@ function snapshotAppJobs(ledgerPath: string, appId: string): ErasedJobSpec[] {
   try {
     const { sql } = opened.value;
     if (!hasTable(sql, "jobs")) return [];
-    const rows = sql.all(
-      `SELECT id, title, every, at, trigger, action FROM jobs
-       WHERE creator_workspace = ?1
-          OR (json_extract(action, '$.kind') = 'tool_run' AND json_extract(action, '$.app') = ?1)
-          OR (trigger IS NOT NULL
-              AND json_extract(trigger, '$.source_machine') IS NULL
-              AND json_extract(trigger, '$.app') = ?1)
-       ORDER BY id`,
-      [appId],
+    // 지우는 job과 같은 선언에서 나온다(`appJobIds`). 앱에 묶인 job 조건이 선언에만 있다.
+    const ids = appJobIds(sql, appId);
+    const rows = ids.flatMap((id) =>
+      sql.all(
+        "SELECT id, title, every, at, trigger, action FROM jobs WHERE id = ?",
+        [id],
+      ),
     );
     return rows.map((row) => ({
       id: String(row["id"]) as Id<"job">,
@@ -581,6 +583,7 @@ async function scanTargetImpact(
       {
         sql: opened.value.sql,
         dataRoot: deps.dataRoot,
+        objects: deps.objects(),
         ...(deps.secretNames ? { secretNames: deps.secretNames } : {}),
         ...(deps.receivers ? { receivers: deps.receivers } : {}),
       },
@@ -1009,6 +1012,7 @@ export const cascadeWiring: WiringFactory = () => {
         ids,
         bus: ctx.bus,
         writer: () => ctx.writer,
+        objects: () => ctx.objects,
         secretNames: () => {
           const names = ctx.peek.secretStore?.names();
           return names?.ok ? names.value : [];

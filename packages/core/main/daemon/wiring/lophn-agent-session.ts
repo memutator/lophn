@@ -7,7 +7,11 @@ import {
   messageBodyEnvironment,
   withMessageBody,
 } from "../../../lophn-agent/session/message-body.ts";
-import { createRewindStore } from "../../../lophn-agent/session/rewind/mod.ts";
+import {
+  createRewindStore,
+  eraseSessionStore,
+  eraseToolResults,
+} from "../../../lophn-agent/session/rewind/mod.ts";
 import {
   amendInstall,
   ledgerSnapshot,
@@ -129,6 +133,23 @@ export const lophnAgentRewindWiring: WiringFactory = () => {
         },
       };
       ctx.provide("rewindFiles", files);
+      // 지운 session의 넘친 tool 결과 폴더와 되돌리기 저장소다(앱을 지울 때 그 앱 workspace의 session도 이 길로 정리된다).
+      // 직접 부른 `session.delete`의 정리(`withRewindFiles`)는 그 길이 아직 그래프를 지나지 않아 따로 둔다.
+      ctx.objects.cleanup({
+        kind: "session",
+        name: "lophn-agent.session.files",
+        on: "removed",
+        async run(id) {
+          const stored = await eraseSessionStore(store, id);
+          const results = await eraseToolResults(ctx.root.path, id);
+          return stored && results
+            ? ok(undefined)
+            : err({
+                code: "unavailable",
+                message: `session files of ${id} were not erased`,
+              });
+        },
+      });
       // "Summarize from here"의 요약 요청 대기열이다. 사람이 요청하면 runtime이 가져가 요약 call을 한다.
       const summaries = createRewindSummaries({
         resolve: rewindSummaryTarget(files.snapshot),

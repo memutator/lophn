@@ -74,12 +74,6 @@ const appSyncChanged = defineTransientEvent("AppSyncChanged", {
   }),
 });
 
-// 앱을 영구히 지운 command(app.delete)가 commit된 뒤 낸다. 지운 앱을 가리키던 shell 쪽 자리(browser 저장소, layout, 전역 float)를 정리한다.
-const appRemoved = defineTransientEvent("AppRemoved", {
-  subject: idSchema("app"),
-  payload: z.strictObject({}),
-});
-
 // object를 지운 command가 commit된 뒤 지운 object마다 하나씩 낸다(cascade로 같이 지운 것 포함). subject는 object id이고
 // kind는 payload에 둔다(kind마다 id 꼴이 달라서). 듣는 쪽은 `payload.kind`로 거른다. 보관과 session 끝남은 이 신호가 아니다(`SessionEnded`).
 const objectRemoved = defineTransientEvent("ObjectRemoved", {
@@ -369,7 +363,6 @@ export const transientEventSchema = z.discriminatedUnion("type", [
     session: idSchema("ses"),
   }),
   transientEventEnvelopeSchema(appViewChanged),
-  transientEventEnvelopeSchema(appRemoved),
   transientEventEnvelopeSchema(objectRemoved),
   transientEventEnvelopeSchema(workflowRenamed),
   transientEventEnvelopeSchema(workflowRemoved),

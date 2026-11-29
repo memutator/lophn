@@ -10,12 +10,17 @@ import {
   sendMessage,
   workspaceSessionOpen,
 } from "../../../../protocol/lophn-agent/mod.ts";
+import { APP_OBJECTS } from "../../../apps/objects.ts";
+import { CONFIG_OBJECT_REFERENCES } from "../../../config/object-references.ts";
 import { quickLaunchSetting } from "../../../config/shell-settings.ts";
 import {
   FOLLOW_UP_SESSION_SCHEMA_STEP,
   listFollowUps,
   WORKSPACE_LIFECYCLE_SCHEMA_STEP,
 } from "../../../follow-ups/mod.ts";
+import { createObjectGraphMain } from "../../../object-graph/main.ts";
+import { OBJECTS_CHANGED_TOPIC } from "../../../object-graph/ports.ts";
+import { createObjectRegistry } from "../../../object-graph/registry.ts";
 import { openConnection } from "../../../storage/ledger/mod.ts";
 import { appsDeleteWiring } from "./apps-delete.ts";
 import { cascadeWiring } from "./cascade.ts";
@@ -23,6 +28,15 @@ import type { WiringContext } from "./context.ts";
 
 const GONE = "app_01hzzzzzzzzzzzzzzzzzzzzzza";
 const KEPT = "app_01hzzzzzzzzzzzzzzzzzzzzzzb";
+
+// 아무 일도 안 하는 object graph다. 지운 앱의 정리 등록이 필요 없는 test와 영향 읽기 test가 쓴다.
+const noObjects = {
+  cleanup: () => {},
+  preview: (_q: unknown, ref: { kind: string; id: string }, action: string) =>
+    Promise.resolve(
+      ok({ action, target: { ...ref, label: ref.id }, groups: [] }),
+    ),
+};
 
 const exists = (path: string) =>
   stat(path).then(
@@ -58,35 +72,75 @@ test("app.delete가 끝나면 그 앱의 폴더와 고정만 지워지고 다른
     settings["coding-agent.deployed_skills"] = [{ app: GONE, skill: "guide" }];
     const forgotten: string[] = [];
     const wiring = appsDeleteWiring();
+    const settingsReader = {
+      get: (setting: { key: string }) => settings[setting.key],
+    };
+    const registry = createObjectRegistry([
+      APP_OBJECTS,
+      CONFIG_OBJECT_REFERENCES,
+    ]);
+    assert.ok(registry.ok);
+    // 정리는 object graph가 commit 뒤에 돌린다(진짜 실행). wiring은 build에서 정리를 등록한다.
+    const settingsUpdate = (
+      changes: readonly { key: string; value: unknown }[],
+    ) => {
+      for (const change of changes) settings[change.key] = change.value;
+      return ok({ rejected: [] });
+    };
+    const graph = createObjectGraphMain({
+      registry: registry.value,
+      settings: () => settingsReader as never,
+      settingsUpdate,
+      publish: () => {},
+      clock: { now: () => "2026-02-01T00:00:00.000Z", nowMs: () => 0 },
+      newKey: () => "k",
+      context: {} as never,
+      writer: () => {
+        throw new Error("not used");
+      },
+      log: () => {},
+      schedule: () => () => {},
+    });
     const built = await wiring.build!({
       telemetry: { logger: { error: () => {} } },
       root: { path: root },
       bus: { publish: () => {} },
       clock: { now: () => "2026-02-01T00:00:00.000Z" },
+      objects: graph.main,
       appsControl: {
         facts: { app: () => Promise.resolve(ok(null)) },
         previews: { current: () => Promise.resolve(ok(null)) },
         forget: (app: string) => forgotten.push(app),
       },
       rewindFiles: { store: { removeSession: () => Promise.resolve() } },
-      settings: { get: (setting: { key: string }) => settings[setting.key] },
-      settingsUpdate: (
-        changes: { key: string; action: string; value: unknown }[],
-      ) => {
-        for (const change of changes) settings[change.key] = change.value;
-        return ok({ rejected: [] });
-      },
+      settings: settingsReader,
+      settingsUpdate,
     } as unknown as WiringContext);
     assert.ok(built.ok);
-    const writer = built.value.writer!({
-      command: () =>
-        Promise.resolve(
-          ok({
-            result: { id: GONE, slug: "gone", sessions: [] },
-            replayed: false,
-          }),
-        ),
-    } as never);
+    const writer = built.value.writer!(
+      graph.writer({
+        command: () =>
+          Promise.resolve(
+            ok({
+              result: { id: GONE, slug: "gone", sessions: [] },
+              replayed: false,
+              first_seq: null,
+              last_seq: null,
+              after_commit: [
+                {
+                  topic: OBJECTS_CHANGED_TOPIC,
+                  data: {
+                    removed: [{ kind: "app", id: GONE }],
+                    archived: [],
+                    restored: [],
+                    renamed: [],
+                  },
+                },
+              ],
+            }),
+          ),
+      } as never),
+    );
     const done = await writer.command(
       {} as never,
       {
@@ -128,6 +182,7 @@ test("supervisor가 이 앱의 process를 아직 갖고 있으면 app.delete는 
       root: { path: root },
       bus: { publish: () => {} },
       clock: { now: () => "2026-02-01T00:00:00.000Z" },
+      objects: noObjects,
       appsControl: {
         facts: { app: () => Promise.resolve(ok({ status: "archived" })) },
         previews: { current: () => Promise.resolve(ok(null)) },
@@ -320,6 +375,7 @@ test("app.delete의 clean_up=later와 clean_up=now(단일 그릇 직행 / 복수
         clock,
         random,
         bus: { publish: () => {} },
+        objects: noObjects,
         peek: {},
         telemetry: { logger: { warn: () => {}, error: () => {} } },
         writer: {

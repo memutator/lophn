@@ -10,7 +10,6 @@ import {
   appCreated,
   appDelete,
   appDeleted,
-  appRemnantsEraser,
   appRename,
   appRenamed,
   appSetIcon,
@@ -26,8 +25,8 @@ import type {
 } from "../../../protocol/server/mod.ts";
 import { checkIconUpload, parseActor } from "../../../protocol/base/mod.ts";
 import { RESERVED_APP_SLUGS } from "../../../protocol/apps/declaration/mod.ts";
+import { objectGraph } from "../../object-graph/ports.ts";
 import { clearAppNotices } from "../notices/commands.ts";
-import { eraseApp } from "./delete.ts";
 import { isFolderTakeIn } from "./folder-take-in.ts";
 import { isSameOrInside } from "../permissions/model.ts";
 import { type AppAccessTarget, authorizeApp, denied } from "./model.ts";
@@ -256,8 +255,9 @@ export function createAppCommands(): {
         });
       },
     },
-    // 보관한 앱만 지운다(보관 -> 지움 두 걸음). 다른 module의 기록(대화, job, 공유 요청, 할당)은 port가 같은 Tx에서 지우고,
-    // 파일과 shell 쪽은 commit 뒤 core/main이 지운다. 지운 앱의 event(AppCreated 등)는 immutable이라 남는다.
+    // 보관한 앱만 지운다(보관 -> 지움 두 걸음). 앱을 가리키는 기록(다른 module의 대화, job, 할당 포함)은 object graph가 선언대로 같은
+    // Tx에서 지우고(`apps/objects.ts`와 각 module의 `objects.ts`), 파일과 shell 쪽은 commit 뒤 정리가 지운다.
+    // 지운 앱의 event(AppCreated 등)는 immutable이라 남는다.
     delete: {
       route: appDelete,
       // 쓰던 앱은 대화·invocation·data 기록이 1000행을 쉽게 넘는다. 사람만 부르고 보관한 앱만 지운다.
@@ -285,18 +285,17 @@ export function createAppCommands(): {
         // 도는 process가 아직 있는지는 ledger 사실(AppStarted)이 아니라 살아 있는 supervisor를 보고 쓰기 앞 처리기가 판정한다
         // (core가 꺼질 때는 AppStopped를 남기지 않아 옛 사실이 남는다).
         // port가 없으면 tx.port가 internal로 거절한다. 다른 module의 기록을 남긴 채 앱만 지우지 않으려는 것이다.
-        const others = tx.port(appRemnantsEraser).erase({
-          id: current.value.id,
-          slug: current.value.slug,
-        });
-        if (!others.ok) return others;
-        const erased = eraseApp(tx, input.app);
-        if (!erased.ok) return erased;
+        const removed = tx
+          .port(objectGraph)
+          .remove({ kind: "app", id: current.value.id });
+        if (!removed.ok) return removed;
         tx.emit(appDeleted, input.app, { slug: current.value.slug });
         return ok({
           id: current.value.id,
           slug: current.value.slug,
-          sessions: others.value.sessions,
+          sessions: removed.value.removed
+            .filter((object) => object.kind === "session")
+            .map((object) => object.id),
         });
       },
     },

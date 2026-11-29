@@ -310,27 +310,6 @@ function eraseJobRows(
   return erased;
 }
 
-// 앱을 지우면 그 앱을 부르는 job(앱 tool, 앱 workspace의 agent 호출)과 그 앱 workspace가 만든 job을 지운다.
-// 도는 run은 끝까지 돈다(job 지우기와 같다).
-export function eraseJobsOfApp(tx: Tx, app: string): void {
-  const ids = tx.sql
-    .all(
-      `SELECT id FROM jobs
-       WHERE creator_workspace = ?1
-          OR (json_extract(trigger, '$.app') = ?1 AND json_extract(trigger, '$.source_machine') IS NULL)
-          OR (json_extract(action, '$.kind') = 'tool_run' AND json_extract(action, '$.app') = ?1)
-          OR (json_extract(action, '$.kind') = 'agent_run'
-              AND json_extract(action, '$.agent_workspace.kind') = 'app'
-              AND json_extract(action, '$.agent_workspace.id') = ?1)`,
-      [app],
-    )
-    .map((row) => String(row["id"]));
-  for (const id of ids) {
-    deleteJob(tx.sql, id);
-    jobsChanged(tx);
-  }
-}
-
 // agent를 지우면 그 agent가 만든 job과 그 agent를 부르는 agent_run job을 같은 tx에서 지우고 명세를 돌려준다.
 // 전역 agent(workspace === null)는 어느 workspace의 job이든 지우고, 범위 agent는 해당 workspace 범위로 맞춘다.
 export function eraseJobsOfAgent(

@@ -201,7 +201,7 @@ export function createObjectGraphMain(deps: ObjectGraphMainDeps): {
           action,
         ),
     },
-    // commit 뒤 topic을 받는 쓰기 앞 처리기다. 첫 시도는 응답 앞에 기다린다(지금 `cleanFiles`와 같다). replay에는 할 일이 없다.
+    // commit 뒤 topic을 받는 쓰기 앞 처리기다. 첫 시도는 응답 앞에 기다린다(앱 지우기가 하던 commit 뒤 정리와 같다). replay에는 할 일이 없다.
     writer(inner) {
       return {
         ...inner,

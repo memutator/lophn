@@ -122,7 +122,17 @@ test("device code 로그인을 core가 발급자 간격대로 기다려 잇고 s
     // 1. 상태: 시작한 뒤 waiting(사람에게 보일 code), 끝나면 connected
     assert.deepStrictEqual(
       [waiting.state, started.sign_in.user_code, settled],
-      ["waiting", "E2E-CODE", { state: "connected", provider }],
+      [
+        "waiting",
+        "E2E-CODE",
+        {
+          state: "connected",
+          provider,
+          outcome: "added",
+          credential: credentialOf(provider),
+          account: null,
+        },
+      ],
     );
     // 2. 발급자: device 시작 하나, poll 둘은 간격 이상 떨어짐
     const journal = issuer.journal();
@@ -183,7 +193,17 @@ test("PKCE 로그인이 고정 loopback callback으로 끝나고 code와 token�
     // 1. 상태와 발급자: waiting 뒤 connected, 정의의 고정 callback 주소로 돌아오고 code 교환에 verifier와 그 주소가 있음
     assert.deepStrictEqual(
       [waiting.state, settled],
-      ["waiting", { state: "connected", provider }],
+      [
+        "waiting",
+        {
+          state: "connected",
+          provider,
+          outcome: "added",
+          credential: credentialOf(provider),
+          // fake 발급자의 token에 신원이 없어 칸이 비어 있다.
+          account: { email: null, organization_name: null },
+        },
+      ],
     );
     assert.deepStrictEqual(
       redirect,
@@ -240,6 +260,8 @@ test("교환이 거절된 로그인은 failed이고 취소한 로그인은 liste
       state: "failed",
       provider: refused.provider,
       code: "forbidden",
+      reason: null,
+      account: null,
     });
 
     // 2. 취소: 상태가 cancelled이고 listener가 닫혀 있다.

@@ -1,0 +1,15 @@
+id: desk-switcher-workflow-refresh
+version: 0.23.201
+title: desk 단추 목록을 열 때 workflow 정의를 다시 읽어, 새로 만든 workflow가 보이게 한다
+modules: [packages/shell/renderer]
+change: |
+  전: title bar desk 단추의 Workflows 구역은 project를 열 때와 `StateChanged(projects)`·workflow 이름 바꾸기/지우기 event 때만 workflow 목록을 읽었다. agent가 workflow 폴더를 파일로 만들면 core가 아무 바뀜도 알리지 않아, 오른쪽 sidebar Workflows 탭(열 때 새로 읽음)에는 새 workflow가 보이는데 desk 단추 목록에는 창을 다시 열 때까지 보이지 않았다.
+  후: desk 단추 목록을 열 때마다 workflow 정의와 실행 중 instance를 다시 읽는다. 코드 주석이 말하던 "desk 단추를 열 때 부른다"가 실제로 이어지지 않았던 것을 잇는다.
+
+  옮기기: 없음.
+why: |
+  사람이 lophn agent에게 workflow 네 개(feature-small·feature-large·fix-small·fix-large)를 만들게 한 뒤, sidebar에는 보이는데 desk 단추에는 feature-cleanroom·ui-translate만 보였다.
+decisions:
+  - text: |
+      목록을 열 때 다시 읽는 것으로 고친다. 버린 길: core가 workflow 폴더를 지켜보고 `StateChanged(projects)`를 내기(sidebar와 desk 단추가 둘 다 열린 채 바로 따라오지만, project마다 파일 감시를 두는 일이 이 버그에 비해 크다). 열 때 읽으면 사람이 보는 순간에는 늘 맞다.
+    by: agent

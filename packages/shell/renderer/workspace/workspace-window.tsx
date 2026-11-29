@@ -4602,6 +4602,10 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
                     onNewDesk={newDesk}
                     onRename={renameDeskOrInstance}
                     onDelete={requestCloseDesk}
+                    onOpen={() => {
+                      readWorkflows();
+                      readRunningWorkflows();
+                    }}
                     renameAsk={deskRenameAsk}
                   />
                 )

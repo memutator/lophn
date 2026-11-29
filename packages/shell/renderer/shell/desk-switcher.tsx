@@ -69,6 +69,8 @@ export interface DeskSwitcherProps {
   /** 이름을 확정했다. 빈 이름은 부르지 않는다. */
   onRename: (key: string, label: string) => void;
   onDelete: (key: string) => void;
+  /** 목록을 열 때 부른다. workflow 폴더를 파일로 더하거나 고치면 core가 바뀜을 알리지 않으므로 여기서 다시 읽는다. */
+  onOpen?: () => void;
   /** 올라가면 목록을 열고 지금 desk를 이름 바꾸기 상태로 둔다(desk.rename). 부르는 쪽은 바꿀 수 있는 desk일 때만 올린다. */
   renameAsk?: number;
 }
@@ -80,6 +82,7 @@ export function DeskSwitcher({
   onNewDesk,
   onRename,
   onDelete,
+  onOpen,
   renameAsk,
 }: DeskSwitcherProps) {
   const [open, setOpen] = useState(false);
@@ -213,6 +216,7 @@ export function DeskSwitcher({
           open={open}
           onOpenChange={(next) => {
             setOpen(next);
+            if (next) onOpen?.();
             if (!next) setRenaming(null);
           }}
           // 이름을 바꾸는 중의 Escape는 입력만 취소한다.

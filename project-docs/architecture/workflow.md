@@ -37,7 +37,7 @@ workflow는 사람, agent, 앱 tool, 앱 event를 비결정적 함수처럼 조�
 ```
  사람: 화면(StartBox 폼, Run 화면, [Retry], [Resume], [Stop]) | CLI           user 자격
  agent: tool workflow.list | get | report | edit | check                      agent 자격
- job: scheduler가 core 안에서 시작 (주기 · 앱 event · session event)          machine 자격
+ job: scheduler가 core 안에서 시작 (주기 · 앱 event · lophn event)          machine 자격
  상위 workflow: workflow() primitive로 같은 project 안 sub-workflow 시작      core 안 자격
    │  route ListWorkflows | StartWorkflow | ReportWorkflow | EditWorkflow
    │        RetryWorkflowStep | ResumeWorkflow | StopWorkflow | CheckWorkflow
@@ -106,7 +106,7 @@ workflow는 사람, agent, 앱 tool, 앱 event를 비결정적 함수처럼 조�
   - **cancel**: `signal`(`AbortSignal`)이 취소되면 core가 해당 실행(turn 중단, 열린 tool/자식 workflow/원격 call 취소)을 멈추고 `{ ok: false, reason: "cancelled", message, session? }`를 돌려준다.
 - **`human()`**: 사람-agent 대화 step primitive다. `with` 참가자 세션에 `workflow_origin`과 `human_turn = true`로 입력을 넣고 checkpoint를 `started`로 남긴다. 사람이 그 세션에서 논의해 해당 agent가 `workflow.report`로 완료를 내면 checkpoint가 `completed`가 되고 `SoftOutput`을 돌려받는다. 사람 step은 stall 판정 대상에서 제외한다.
 - **`workflow()` (sub-workflow 호출)**: 같은 project 안의 다른 workflow를 비동기 함수처럼 호출한다. 자식 instance의 `started_by`는 `{ kind: "workflow", instance: <부모> }`이며, 자식이 `ended`되면 최종 `SoftOutput`(마지막 `report` 줄 우선, 없으면 마지막 완료 checkpoint의 `SoftOutput`)을, `stopped`되면 `{ ok: false, reason: "cancelled", message }`를 돌려받는다.
-- **`onEvent()`**: 실행 중인 flow가 앱 event 또는 lophn session event를 구독한다. `job`의 event 규칙과 동일하게 **비영속**이다(저장·재전송하지 않음). process가 살아 있는 동안 이 기계에서 도착하는 event에만 반응하며, 재시작 뒤 현재 상태가 필요한 값은 `tool()`로 다시 조회한다.
+- **`onEvent()`**: 실행 중인 flow가 앱 event 또는 lophn event(job·monitor와 같은 목록 `LISTENABLE_LOPHN_EVENTS`)를 구독한다. 목록 밖 이름은 `invalid_input`이다. `job`의 event 규칙과 동일하게 **비영속**이다(저장·재전송하지 않음). process가 살아 있는 동안 이 기계에서 도착하는 event에만 반응하며, 재시작 뒤 현재 상태가 필요한 값은 `tool()`로 다시 조회한다.
 - **`[Retry]`와 `[Resume]`의 분리**:
   - `RetryWorkflowStep` (`[Retry]`): **같은 session에 이어서 하라는 입력을 넣는 동작** 하나로 통일한다(YAML 축약형과 flow의 막힌 step 공통). 아직 세션이 열리기 전(`not_handed`)인 경우에만 넘기기를 다시 시도한다. 새 session으로 처음부터 다시 하는 것은 flow 코드나 agent의 일이다.
   - `ResumeWorkflow` (`[Resume]` / `[Resume with updated code]`): flow process가 처리되지 않은 예외·`interrupted`·코드 버그로 멈춘(`blocked`) `running` instance의 flow process를 다시 띄워 replay로 이어간다. 기본은 시작 시점 code snapshot을 쓰고, 사람이 명시적으로 `use_latest_code: true`를 고르면 현재 최신 flow code로 snapshot을 갱신하고 `code_updated` 줄을 남긴 뒤 완료된 checkpoint를 건너뛰며 이어간다.
@@ -186,7 +186,7 @@ workflow는 사람, agent, 앱 tool, 앱 event를 비결정적 함수처럼 조�
 
 ### `onEvent`와 `job` 정합성
 32. flow의 `onEvent({ source, event, workspace? }, handler)`는 비영속 메모리 구독이다. process가 꺼진 사이의 event는 저장·재전송하지 않으며 이 기계에서 발생한 event만 전달한다. 재시작 replay 시 handler가 변경했던 메모리 변수는 복원되지 않으므로, 현재 상태가 필요한 값은 `tool()`로 다시 조회한다.
-33. `onEvent`는 `job`과 공용 event 정책을 사용해 `mayReachWorkspace` 범위 검사(workflow의 project가 source 앱·session workspace에 닿을 수 있어야 함)와 고리 방지 규칙(자기 workflow instance 인과 사슬의 앱 event, 비사람·workflow·job이 연 session event 제외)을 적용한다.
+33. `onEvent`는 `job`과 공용 event 정책을 사용해 `mayReachWorkspace` 범위 검사(workflow의 project가 source 앱·session workspace에 닿을 수 있어야 함)와 고리 방지 규칙을 적용한다: 자기 workflow instance 인과 사슬의 앱 event, `workflow.*` 가운데 자기 instance의 것과 사람이 시작하지 않은 instance(`started_by`가 user가 아님)의 것, 비사람·workflow·job이 연 session의 event는 받지 않는다. 범위는 event의 scope(payload의 workspace)로 본다.
 
 ### 원격 참가자(`on: <컴퓨터>`), flow process, 쓰기 범위
 34. 다른 컴퓨터의 참가자(`on: <컴퓨터>`, agent 참가자만 가능하며 사람 참가자와 private project는 불가)는 `call` mail(`step: { instance, name }`)과 `reply` mail(`report: { next, session, ended? }`) 기반 규칙(`architecture/machine-a2a.md`)을 단일 engine의 `agent({ on })` 및 YAML step 넘기기에서 그대로 유지한다.
@@ -214,6 +214,7 @@ workflow는 사람, agent, 앱 tool, 앱 event를 비결정적 함수처럼 조�
 - **event**:
   - `StateChanged(workflow_instances)`: instance·줄·task·연결 세션의 주요 상태 전이 시 발행. Run 화면, `DeskSwitcher`, artifact view가 다시 읽는다.
   - `TurnEnded`(commit 뒤) 및 router의 outgoing `agent_calls` 정산 알림: 로컬 task stall 감지와 통합 `agent()` primitive가 구독한다.
+  - 밖에 내는 `lophn` event(알림뿐, 저장하지 않고 core가 듣고 일하지 않는다): `workflow.started`(instance를 만든 commit), `workflow.step_handed`(넘김마다, 받는 쪽이 agent인지 사람인지), `workflow.escalated`, `workflow.human_answered`(YAML 사람 task의 report, flow `human()` checkpoint의 처음 완료), `workflow.reported`, `workflow.ended`(running → ended는 completed, stopped가 아니던 것이 stopped가 되면 stopped). payload는 id와 종류와 `started_by`만 싣고 범위는 instance의 project다.
 - **저장 (ledger migration & blob)**:
   - `workflow_instances`: `inputs_json`, `code_snapshot`, `open_mode`, `title`, `participant_modes_json`(schema step `workflows.instances-participant-modes`), `one_off`·`overridden`·`flow_agent`(schema step `workflows.instances-oneoff-override`) 열 포함(기존 행은 기본값 0/null). `workflow_instance.code_snapshot` permanent blob field 등록(`workflow_snapshot` purpose). `StartWorkflow`에 선택 `title`을 넘기면 그 값을 그대로 저장하고 AI 제목 생성을 건너뛴다. 비워 시작하면 입력 첫 60자(또는 첫 문자열 input)로 초기 `title`을 적고, `agent-runtime`이 전역 기본 model(`model-default`)로 2~6단어 AI 제목을 생성해 `SetWorkflowInstanceAiTitle`로 반영한다(그 사이 사람이 `RenameWorkflowInstance`로 이름을 바꿨으면 덮어쓰지 않는다).
   - `workflow_lines`: `kind` 13종(`started`, `report`, `edit`, `handed`, `not_handed`, `ended`, `stopped`, `lophn_restarted`, `program_exited`, `step_stalled`, `retried`, `escalated`, `code_updated`), 고치기와 지우기를 막는 append-only trigger 유지.

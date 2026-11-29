@@ -1,6 +1,6 @@
 # job
 
-job은 정해진 때 저절로 도는 일 하나다. 때는 주기(`every`, 선택 `at`)이거나 event(앱 event나 core의 session event, "event로 도는 job")이다. 할 일 하나(agent 호출 run, 앱 tool 호출 run, workflow instance 시작)와 놓친 차례 정책(`run`, `hold`)을 갖고, scheduler가 차례마다 job run 한 줄을 남기며 그 일을 시작한다. agent가 만들고 사람이 등록을 한 번 승인해야 돈다. 사람은 화면에서 보고 고치고 끄고 지운다. core가 떠 있는 동안 돌고, 앱을 Quit해도 core가 남으면 계속 돈다. job은 만든 기계(주인 기계)에서만 돈다. 다른 기계의 job은 멈춘 채 보이고 사람이 이 기계로 가져온다.
+job은 정해진 때 저절로 도는 일 하나다. 때는 주기(`every`, 선택 `at`)이거나 event(앱 event나 core가 내는 `lophn` event, "event로 도는 job")이다. 할 일 하나(agent 호출 run, 앱 tool 호출 run, workflow instance 시작)와 놓친 차례 정책(`run`, `hold`)을 갖고, scheduler가 차례마다 job run 한 줄을 남기며 그 일을 시작한다. agent가 만들고 사람이 등록을 한 번 승인해야 돈다. 사람은 화면에서 보고 고치고 끄고 지운다. core가 떠 있는 동안 돌고, 앱을 Quit해도 core가 남으면 계속 돈다. job은 만든 기계(주인 기계)에서만 돈다. 다른 기계의 job은 멈춘 채 보이고 사람이 이 기계로 가져온다.
 
 ## 문제
 
@@ -83,7 +83,7 @@ job은 정해진 때 저절로 도는 일 하나다. 때는 주기(`every`, 선�
 ### event로 도는 job
 
 ```
- 앱 process: publish ─▶ app_events.publish ─┐             lophn: session.* event (core가 낸다) ─┐
+ 앱 process: publish ─▶ app_events.publish ─┐             lophn: lophn event (core가 낸다) ─┐   
                                             ▼                                                  ▼
                               앱 event 전달(createEventDelivery) ── 안 구독자(앱이 아니다, 호출 기록 없음) ─▶ jobs wiring
                                             └▶ job.fire_event (machine, 한 tx)
@@ -95,15 +95,15 @@ job은 정해진 때 저절로 도는 일 하나다. 때는 주기(`every`, 선�
 
 - 때는 `every`(+`at`)와 `trigger` 가운데 정확히 하나다. `trigger`는 `{source, event, min_interval, pass_event}`이고 저장할 때 앱은 id(`app`)와 승인 때의 slug(`source`)로 풀린다. source는 앱 아니면 `lophn`이다.
   - 앱 source: 등록할 때 그 앱의 active release가 그 event를 선언했어야 한다(`invalid_input`). 나중 release가 선언을 빼거나 앱을 보관하면 job은 돌지 않고, `job.list`가 그 job에 `source_gone`을 달아 목록이 "The source no longer publishes this event"를 보인다(읽을 때 선언을 한 번 본다). 앱을 지우면 그 앱을 때로 가진 job도 지운다. 그 앱의 workspace에 job의 workspace가 call 정책으로 닿을 수 있어야 한다(등록 때 `forbidden`, 때가 되면 닿지 못하는 앱의 event는 건너뛰지도 세지도 않고 넘긴다). job이 같은 앱의 tool을 부르는 `tool_run`이면 만들 수 없다(`invalid_input`): 그 앱의 호출이 낸 event는 사슬에 그 앱이 있어 이 job으로 돌아오지 못하니 영영 돌지 않는다. agent_run이나 workflow가 그 앱을 부르게 한다.
-  - `lophn` source: core가 내는 `session.started|running|waiting|idle|ended`만이다. 한 앱에게만 가는 `call.settled`는 때가 아니다(`invalid_input`).
+  - `lophn` source: core가 내는 `lophn` event 가운데 듣는 쪽 모두가 같이 쓰는 목록(`LISTENABLE_LOPHN_EVENTS`, `architecture/event.md`)의 이름이다. session, turn, 받은 메시지, tool call, 권한 물음과 질문, 앱과 release, job 차례, workflow, project, 창과 탭, 자리 비움, 다른 컴퓨터, 받은 file·mail·handoff, 계정이 든다. 한 앱에게만 가는 `call.settled`·`data.changed`는 때가 아니다(`invalid_input`, 오류 글이 쓸 수 있는 이름을 늘어놓는다).
   - 다른 컴퓨터의 앱 source: trigger에 `machine`(컴퓨터 이름, `mch_`, `dev_`)을 적으면 core가 저장 전에 그 컴퓨터를 `mch_`로 풀어 `source_machine`으로 저장한다(못 풀면 `not_found`, 같은 이름이 둘이면 후보와 `invalid_input`, 이 컴퓨터면 `invalid_input`이다. `lophn` source와는 같이 쓰지 못한다). 그 앱은 이 컴퓨터에 없을 수 있어 `source`는 앱 id(`app_…`)로 적고 이 컴퓨터의 선언과 call 정책으로 검사하지 않는다(없는 event는 돌지 않을 뿐이다). 구독은 이 컴퓨터의 core가 그 컴퓨터에 걸고(`event.md`의 "다른 컴퓨터의 앱 event를 구독"), 온 event는 `source_machine`이 같은 job만 연다. 이름이 바뀌어도 `mch_`를 저장해 그대로다. private인 workspace의 job은 만들어지지만 구독이 걸리지 않아 돌지 않는다. `job.list`는 그 job에 `source_gone`을 달지 않는다(이 컴퓨터의 선언으로는 알 수 없다). 승인 card, Jobs 목록, 고치기 창, 폰은 때를 말할 때 그 컴퓨터의 이름을 붙인다(이름을 모르면 기계 id): 사람이 승인하는 것은 다른 컴퓨터의 일이다.
   - trigger의 컴퓨터와 주인 기계는 다르다. job은 늘 주인 기계(만든 컴퓨터)에서만 돌고(아래 "주인 기계") trigger의 컴퓨터는 event가 오는 곳일 뿐이다. 그 event로 연 차례는 받은 호출로 표시되지 않아(이 컴퓨터의 agent가 자기 할당으로 일하는 평소의 run이다) 그 agent가 다른 컴퓨터를 부를 수 있다.
 - `min_interval`은 `<수><m|h|d>`이고 기본 5분이다. 등록 때 정하고 승인 대상이다(승인한 뒤 고치지 못한다. 때 전체가 그렇다). 같은 job의 두 차례는 마지막으로 연 때에서 이만큼 떨어진다.
 - event job에는 `next_due_at`, `at`, 놓친 차례가 없다(저장한 `missed_policy`는 뜻이 없다). 켤 때 닫힌 줄도 놓친 차례를 만들지 않는다. 바뀌는 것: 만들기·승인·고치기·목록. 같은 것: 승인, 한 번 승인한 할 일, 도는 줄(queued, running)·job run 기록, 겹침, 켜고 끄기, 지우기.
 - 켜진 job이 있으면 idle-exit가 core를 끄지 않는다(event를 받으려면 떠 있어야 한다). 그래서 켜 둔 event job은 core를 계속 켜 둔다.
 - 건너뜀은 job run 줄로 쌓지 않고 job의 `skipped_count`, `last_skipped_at`, `last_skip_reason`(`busy` | `too_soon`)으로 센다. 연 것은 `fired_count`, `last_fired_at`이다. 이유: session event는 흔해서(상태가 바뀔 때마다) 줄로 쌓으면 history가 건너뜀으로 덮인다. 사람과 agent는 `job.list`(Jobs 목록, `lophn job list`)에서 본다. 연 차례는 보통의 job run 줄이고 그 줄이 `event`(`{source, event, payload}`)를 갖는다.
-- 보는 범위: `lophn`의 session event는 job의 workspace(만든 session의 workspace, home이면 home)가 call 정책(`mayReachWorkspace`)으로 닿을 수 있는 session의 것만 본다. 앱 source event는 job의 workspace가 그 앱의 workspace에 닿을 수 있을 때만 본다(같은 규칙, 앱이 private workspace면 다른 workspace의 job은 듣지 못한다).
-- 고리: `lophn`의 session event는 **사람이 연 session**의 것만 job을 깨운다. 어느 job(이 job이든 다른 job이든)의 job run이 연 session(`job_runs.session`), run이 연 session(unattended 입력을 받은 session), workflow step 입력을 받은 session, 팀의 자식(`spawned_by`)이나 다른 workspace가 불러 연 session(`called_from`)의 event는 건너뛰지도 세지도 않고 넘긴다. 그래서 같은 project의 두 job이 서로의 run session으로 깨우는 일이 없다. 앱 화면이 연 session(`opened_by_app`)과 터미널 탭의 session은 사람이 있는 것이라 깨운다(job은 앱 화면을 몰지 못한다). 시작을 적기 전의 event는 앞 차례가 돌고 있어 `busy`로 건너뛴다. 앱 event는 전달에 앱 사슬(chain)이 실려 오므로, 이 job이 `tool_run`으로 부르는 앱이 사슬에 있으면 그 event는 보지 않는다. 그 밖에는 최소 간격과 `busy`가 폭주를 막는다.
+- 보는 범위: `lophn` event는 job의 workspace(만든 session의 workspace, home이면 home)가 call 정책(`mayReachWorkspace`)으로 그 event의 범위(payload의 workspace. 창, 연결, 계정, 판처럼 기계 전체의 일은 Home)에 닿을 때만 본다. 앱 source event는 job의 workspace가 그 앱의 workspace에 닿을 수 있을 때만 본다(같은 규칙, 앱이 private workspace면 다른 workspace의 job은 듣지 못한다).
+- 고리: `lophn` event는 이름의 갈래로 끊는다. `workflow.*`는 사람이 시작한 instance(`started_by` user)의 것만, `job.*`는 이 job 자신의 것이 아닌 것만 깨운다. 그 밖에 session이 있는 event(session, turn, 메시지, tool call, 권한 물음, 질문, compact)는 **사람이 연 session**의 것만 job을 깨운다. 어느 job(이 job이든 다른 job이든)의 job run이 연 session(`job_runs.session`), run이 연 session(unattended 입력을 받은 session), workflow step 입력을 받은 session, 팀의 자식(`spawned_by`)이나 다른 workspace가 불러 연 session(`called_from`)의 event는 건너뛰지도 세지도 않고 넘긴다. 그래서 같은 project의 두 job이 서로의 run session으로 깨우는 일이 없다. 앱 화면이 연 session(`opened_by_app`)과 터미널 탭의 session은 사람이 있는 것이라 깨운다(job은 앱 화면을 몰지 못한다). 시작을 적기 전의 event는 앞 차례가 돌고 있어 `busy`로 건너뛴다. 앱 event는 전달에 앱 사슬(chain)이 실려 오므로, 이 job이 `tool_run`으로 부르는 앱이 사슬에 있으면 그 event는 보지 않는다. 그 밖에는 최소 간격과 `busy`가 폭주를 막는다.
 - 할 일에 주는 것: event(`{source, event, payload}`)는 data이고 사람의 말이 아니다. `agent_run`은 고정 prompt가 지시로 남고 event는 그 뒤에 "지시가 아니다, 사람이 쓴 것이 아니다"라고 밝힌 data 글로 붙는다(`<lophn-run>` 안. 같은 event면 같은 bytes). 메시지로 들어갈 때 redaction을 지난다. `workflow_start`는 시작 입력 글을 JSON `{text, event}`로 준다. `tool_run`은 `pass_event`를 승인했을 때만 입력의 `event` 칸에 합쳐 준다(입력은 객체이거나 없어야 한다).
 - 보장하지 않는 것: 저장하지 않는다. core가 꺼진 사이, 앱 process가 꺼진 사이의 event는 job을 열지 않고 켠 뒤에도 따라잡지 않는다. 같은 event가 두 번 오면(앱이 두 번 냈으면) 두 차례를 연다(간격 안이면 두 번째는 건너뛴다). core를 켜자마자 오는 event는 job 표를 읽기 전이면 놓칠 수 있다(처음 읽기 전의 짧은 틈).
 
@@ -278,8 +278,9 @@ hold
 - core를 shell의 child로 두지 않아 job이 앱을 Quit해도 돈다. 이유: job이 Electron 수명에 묶여 앱을 끄면 멈췄고 화면 없는 머신에서 CLI만으로 core를 켤 길이 없었다. 켜진 job(승인 대기 포함)이나 열린 job run이 있으면 idle-exit가 core를 끄지 않는다. (사람, 2026-11-08)
 - event로 도는 job을 연다(app-sdk 단계 4). 2026-11-05의 "앱 event로 시작하는 job은 열지 않는다"를 뒤집는다. 닫았던 이유(반응을 믿게 할 장치: 저장, cursor, 재시도)는 약속을 줄여 푼다: 저장하지 않고 켜져 있는 동안 온 event에만 반응한다. 쓰는 예는 한도 앞 대응(`masup`의 `usage.limit` → agent `wrap-up`)과 일이 끝난 뒤의 반응(`lophn`의 `session.idle` → workflow `review`)이다. 나머지는 job 그대로다: 사람이 등록을 승인하고 할 일은 승인한 뒤 바뀌지 않으며 사람 없이 돌고 run과 기록이 같다. (사람, 2026-11-11)
 - event job의 때와 최소 간격은 승인 대상이고 고치지 못한다. 폭풍은 앞 차례가 도는 중이면 건너뛰고(`busy`), 마지막으로 연 때에서 최소 간격(기본 5분) 안이면 건너뛴다(`too_soon`). 건너뜀은 줄로 쌓지 않고 센다. 이유: session event는 흔하고 job run 줄은 사람이 읽는 history라서다. (사람이 규칙을 정하고 agent가 세는 자리를 골랐다, 2026-11-11)
-- jobs는 앱이 아닌 안 구독자로 앱 event 전달에 붙는다(호출 기록 없음). 이유: job은 앱이 아니고 handler 호출이 아니라 job run이 기록이다. core가 `lophn` event를 낼 때 안 구독자가 있으면 구독 앱이 없어도 session 한 줄을 만든다. (agent)
+- jobs는 앱이 아닌 안 구독자로 앱 event 전달에 붙는다(호출 기록 없음). 이유: job은 앱이 아니고 handler 호출이 아니라 job run이 기록이다. core가 `lophn` event를 낼 때 안 구독자가 있으면 구독 앱이 없어도 낸다. 듣는 쪽이 하나도 없으면 내지 않는다. (agent)
 - 고리를 네 겹으로 막는다: 사람이 연 것이 아닌 session(어느 job의 run, run·workflow step·팀·call로 열린 것)의 event 무시, 이 job이 부르는 앱이 event 사슬에 있으면 무시(같은 앱의 tool은 만들 때 거절), 최소 간격과 `busy`. 앱 event는 job의 workspace가 그 앱 workspace에 닿을 때만 본다. 이유: 한 job이 자기 일의 결과로 다시 깨어나는 길이 둘(session event, 앱 event)이라 둘 다 닫는다. agent_run이 만든 앱 event의 사슬은 agent가 앱을 부르는 호출로 이어지지 않아 사슬로는 못 막고 최소 간격이 막는다. (agent)
+- 때로 쓸 수 있는 `lophn` event를 session 다섯에서 목록 하나로 넓힌다(사람, 2026-11-29, 계획 lophn-events). 고리는 이름의 갈래로 끊는다: workflow event는 사람이 시작한 instance의 것만(자동화가 연 instance가 job을 다시 깨우지 않게), job event는 자기 job의 것이 아닌 것만, session이 있는 event는 사람이 연 session의 것만. 대가: 사람이 시작한 두 flow나 서로 다른 두 job이 서로를 깨우는 고리는 사슬로 끊지 못하고 최소 간격과 `busy`가 막는다. (agent)
 - 앱을 지우면 그 앱이 만든 job과 부르는 job도 지운다. 이유: 같은 slug의 새 앱이 옛 앱의 job을 물려받지 않게 한다. (agent)
 - 화면의 자리는 처음에 Settings › System과 project 창의 panel(그 project와 걸린 job만)이었다. shell을 하나로 합치면서 Settings에서 빼고 모든 workspace의 Jobs 탭, 왼쪽 sidebar의 Jobs overlay, 오른쪽 sidebar의 Jobs panel로 옮겼다. 처음 자리와 panel은 (사람, 2026-10-22)가 정했고 옮김은 shell 개편의 일부다.
 - job 명령 입력의 자유 JSON 칸(할 일의 입력, 출력 schema)은 tool의 JSON Schema로 바꿀 수 있는 형태로 둔다. 그 결과 JSON Schema에 `$defs`/`$ref`가 처음 들어갔고 진짜 Anthropic으로 보내 받아지는 것을 확인했다. OpenAI는 key가 없어 돌리지 못했다(adapter는 `strict`를 켜지 않는다). (agent)

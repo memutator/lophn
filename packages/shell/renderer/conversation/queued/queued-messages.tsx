@@ -135,6 +135,9 @@ export function QueuedMessages({
                 onChange={(event) => setText(event.currentTarget.value)}
                 onKeyDown={(event) => editKeyDown(event, item.id)}
               />
+            ) : item.uiAction !== undefined ? (
+              // surface의 단추를 누른 말은 줄에서 고치지 못한다.
+              <span className={styles.summary}>{item.summary}</span>
             ) : (
               <button
                 type="button"

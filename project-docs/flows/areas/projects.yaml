@@ -2103,6 +2103,25 @@ flows:
     crosses_process: false
     risk: [sandbox]
 
+  - id: surface-open-url
+    title: "대화 안 surface의 링크 단추가 그 주소를 browser 탭에 연다"
+    actor: person
+    entries: [ui:surface-open-url]
+    boundary: [shell]
+    code:
+      - packages/shell/renderer/conversation/message-list/surface-row.tsx
+      - packages/shell/renderer/conversation/agent-view.tsx
+      - packages/shell/renderer/workspace/kinds/browser.tsx
+    steps:
+      - "surface의 링크 단추는 http·https 주소만 `openUrl`로 부른다(core가 surface를 받을 때 그 밖의 주소를 이미 걸렀다)"
+      - "대화 화면(lophn agent 탭과 harness GUI 탭)이 그 탭의 host로 openBrowserTab을 불러 browser 탭을 연다. 주소를 열고 sandbox 검사는 browser-page-open이 한다"
+      - "host에 browser 탭을 여는 길이 없는 화면(gallery, 자식 대화)에서는 아무것도 하지 않는다"
+    outcomes:
+      - id: opened
+        observe: ["screen:agent-surface"]
+        when: "host가 browser 탭을 열 수 있다"
+    crosses_process: false
+
   - id: browser-chrome-command
     title: "browser 탭의 뒤로, 앞으로, 새로 고침을 한다"
     actor: person

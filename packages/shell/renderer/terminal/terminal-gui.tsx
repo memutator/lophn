@@ -58,6 +58,7 @@ import {
 } from "../icons/mod.ts";
 import { newId } from "../prefixed-id.ts";
 import { focusTabBody } from "../workspace/focus-tab.ts";
+import { openBrowserTab } from "../workspace/kinds/browser.tsx";
 import type { TabHost } from "../workspace/kinds/host.ts";
 import type { TabItem } from "../workspace/model.ts";
 import type { TerminalCore } from "./core.ts";
@@ -862,6 +863,7 @@ export function GuiSwitch({
       focusKey={active ? tab.key : null}
       {...(agentView === null ? {} : { drafts: agentView.drafts })}
       host={{
+        openBrowser: (url: string) => openBrowserTab(host, url),
         ...(agentView === null
           ? {}
           : {

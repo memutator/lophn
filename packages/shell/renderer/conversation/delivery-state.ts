@@ -2,7 +2,7 @@
 // 구별한다. 결과를 모르면 다시 보내기보다 접수 조회를 먼저 내놓는다. 다시 보낼 때는 같은
 // 메시지 id와 idempotency key를 써서 core가 한 번만 접수한다.
 import type { ContentBlock } from "../../../protocol/lophn-agent/content-block.ts";
-import type { Delivery } from "./agent-tab-source.ts";
+import type { Delivery, SendInput } from "./agent-tab-source.ts";
 
 export type { Delivery };
 
@@ -20,6 +20,8 @@ export interface Outgoing {
   /** 보낸 본문. 다시 보내도 같은 본문 값이다(올린 이미지도 같은 blob이다). */
   readonly content: readonly ContentBlock[];
   readonly delivery: Delivery;
+  /** surface의 단추를 누른 말이면 그 단추. 다시 보내도 같은 값이다. */
+  readonly ui_action?: NonNullable<SendInput["ui_action"]>;
   /** 보낼 때 turn이 돌고 있어 다음 turn 줄에 설 말이다. */
   readonly queued: boolean;
   readonly phase: DeliveryPhase;

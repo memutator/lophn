@@ -85,6 +85,12 @@ export interface LayoutCache {
     ToolCallView,
     { calls: readonly ToolCallView[]; entry: ThreadEntry }
   >;
+  /** 마지막 `(items, queued)` 짝과 그 surface 셈. 글 조각만 자랄 때는 같은 값을 줘서 줄이 다시 그려지지 않는다. */
+  surfaces: {
+    items: AcpChildState["items"];
+    queued: AcpChildState["queued"];
+    value: ThreadView["surfaces"];
+  } | null;
 }
 
 export function createLayoutCache(): LayoutCache {
@@ -92,6 +98,7 @@ export function createLayoutCache(): LayoutCache {
     entries: new WeakMap(),
     calls: new WeakMap(),
     groups: new WeakMap(),
+    surfaces: null,
   };
 }
 
@@ -433,6 +440,23 @@ export function layoutOf(
     tasks: state.tasks ?? [],
     children: state.children ?? {},
     draft: state.draft ?? null,
-    surfaces: surfaceStates(state.items, state.queued),
+    surfaces: surfacesOf(state, cache),
   };
+}
+
+function surfacesOf(
+  state: Pick<AcpChildState, "items" | "queued">,
+  cache: LayoutCache,
+): ThreadView["surfaces"] {
+  const known = cache.surfaces;
+  if (
+    known !== null &&
+    known.items === state.items &&
+    known.queued === state.queued
+  ) {
+    return known.value;
+  }
+  const value = surfaceStates(state.items, state.queued);
+  cache.surfaces = { items: state.items, queued: state.queued, value };
+  return value;
 }

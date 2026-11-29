@@ -3,6 +3,12 @@
 // 알린다. 그래서 장면 안에서 눌러 볼 수 있다. 시각과 id는 고정이다.
 
 import {
+  checkSurface,
+  KIT_CATALOG,
+  KIT_CATALOG_ID,
+  normalizeSurface,
+} from "../../../protocol/a2ui/mod.ts";
+import {
   type AcpCapabilities,
   type AcpChildState,
   type AcpCommand,
@@ -18,6 +24,7 @@ import {
   type AcpSender,
   type AcpSessionMeta,
   type AcpState,
+  type AcpSurface,
   type AcpTask,
   type AcpToggle,
   type AcpToolItem,
@@ -103,6 +110,8 @@ export const AGENT_TAB_SCENES = [
   "plan-approval",
   /** 승인 카드의 세 범위(한 번, 이 session, 항상)와 file 바꾸기 subject. */
   "approval-scopes",
+  /** agent가 올린 화면(A2UI): 답한 판(잠김), 판 1→2로 고친 화면(판 1은 접힌 기록, 판 2는 단추가 살아 있다). */
+  "surface",
 ] as const;
 export type AgentTabScene = (typeof AGENT_TAB_SCENES)[number];
 
@@ -1027,8 +1036,199 @@ const SHELL_BODIES: SceneData["toolBodies"] = {
   },
 };
 
+// ---- surface 장면의 판 ----
+
+type SurfaceComponent = Record<string, unknown> & { id: string };
+
+/** core와 같은 검사를 통과시켜 만든 판. catalog가 바뀌면 이 장면이 던진다. */
+function surfaceOf(
+  surface: string,
+  revision: number,
+  components: readonly SurfaceComponent[],
+  dataModel: Record<string, unknown> = {},
+): AcpSurface {
+  const checked = checkSurface(
+    [
+      {
+        version: "1.0",
+        createSurface: {
+          surfaceId: surface,
+          catalogId: KIT_CATALOG_ID,
+          components,
+          dataModel,
+        },
+      },
+    ],
+    { catalogs: [KIT_CATALOG] },
+  );
+  if (!checked.ok) throw new Error(checked.error.message);
+  return {
+    surface_id: surface,
+    revision,
+    messages: normalizeSurface(checked.value),
+  };
+}
+
+const surfaceText = (id: string, text: string): SurfaceComponent => ({
+  id,
+  component: "Text",
+  text,
+});
+
+const surfaceButton = (
+  id: string,
+  label: string,
+  event: string,
+  context: Record<string, unknown>,
+): SurfaceComponent[] => [
+  {
+    id,
+    component: "Button",
+    child: `${id}-label`,
+    variant: "primary",
+    action: { event: { name: event, context } },
+  },
+  surfaceText(`${id}-label`, label),
+];
+
+const ENV_OPTIONS = [
+  { label: "Dev", value: "dev" },
+  { label: "Staging", value: "stg" },
+  { label: "Production", value: "prod" },
+];
+
+const DEPLOY_TABLE: SurfaceComponent = {
+  id: "services",
+  component: "Table",
+  columns: [
+    { id: "name", header: "Service", kind: "text" },
+    { id: "changes", header: "Changes", kind: "number" },
+  ],
+  rows: [
+    { name: "web", changes: 12 },
+    { name: "api", changes: 5 },
+    { name: "worker", changes: 2 },
+  ],
+};
+
+// 답한 판: 사람 메시지가 이 판의 단추를 눌렀다.
+const DEPLOY_PLAN = surfaceOf(
+  "deploy",
+  1,
+  [
+    {
+      id: "root",
+      component: "Column",
+      children: ["lead", "services", "env", "go"],
+    },
+    surfaceText("lead", "Three services are ready to ship."),
+    DEPLOY_TABLE,
+    {
+      id: "env",
+      component: "ChoicePicker",
+      label: "Environment",
+      options: ENV_OPTIONS,
+      value: { "@path": "/env" },
+    },
+    ...surfaceButton("go", "Deploy", "deploy", { env: { "@path": "/env" } }),
+  ],
+  { env: ["stg"] },
+);
+
+// 고친 화면: 판 1은 접힌 기록이고 판 2가 마지막이다.
+const ENV_CHECK_1 = surfaceOf("env-check", 1, [
+  { id: "root", component: "Column", children: ["lead", "diff"] },
+  surfaceText("lead", "One variable differs between Dev and Staging."),
+  {
+    id: "diff",
+    component: "Table",
+    columns: [
+      { id: "key", header: "Variable", kind: "text" },
+      { id: "dev", header: "Dev", kind: "text" },
+      { id: "stg", header: "Staging", kind: "text" },
+    ],
+    rows: [{ key: "CACHE_TTL", dev: "60", stg: "600" }],
+  },
+]);
+
+const ENV_CHECK_2 = surfaceOf(
+  "env-check",
+  2,
+  [
+    {
+      id: "root",
+      component: "Column",
+      children: ["lead", "diff", "target", "sync"],
+    },
+    surfaceText("lead", "Two variables differ between Dev and Staging."),
+    {
+      id: "diff",
+      component: "Table",
+      columns: [
+        { id: "key", header: "Variable", kind: "text" },
+        { id: "dev", header: "Dev", kind: "text" },
+        { id: "stg", header: "Staging", kind: "text" },
+      ],
+      rows: [
+        { key: "CACHE_TTL", dev: "60", stg: "600" },
+        { key: "LOG_LEVEL", dev: "debug", stg: "info" },
+      ],
+    },
+    {
+      id: "target",
+      component: "ChoicePicker",
+      label: "Copy values to",
+      options: ENV_OPTIONS,
+      value: { "@path": "/target" },
+    },
+    ...surfaceButton("sync", "Sync", "sync", {
+      target: { "@path": "/target" },
+    }),
+  ],
+  { target: ["stg"] },
+);
+
 function sceneData(scene: AgentTabScene): SceneData {
   switch (scene) {
+    case "surface":
+      return {
+        agent: LOPHN,
+        title: "Deploy review",
+        state: numbered(
+          [
+            user(1, 41, "Check this week's deploy and the staging env."),
+            agent(2, 42, "Pick where the three services should go.", {
+              surfaces: [DEPLOY_PLAN],
+            }),
+            user(3, 43, "Deploy · env: stg", {
+              ui_action: {
+                surface: "deploy",
+                revision: 1,
+                component: "go",
+                action: "deploy",
+              },
+            }),
+            agent(
+              4,
+              44,
+              "Deploying to staging. Meanwhile I compared the envs.",
+              {
+                surfaces: [ENV_CHECK_1],
+              },
+            ),
+            agent(
+              5,
+              45,
+              "I found a second difference, so I updated the check.",
+              {
+                surfaces: [ENV_CHECK_2],
+              },
+            ),
+            turnEnd(46, 4_000, 0),
+          ],
+          { turn: turnOf("ended") },
+        ),
+      };
     case "report":
     case "skip":
       return {
@@ -2874,9 +3074,21 @@ export function createFakeAgentTabSource(
     },
     imageUrl: (_session, id) => Promise.resolve(images.get(id) ?? null),
 
-    send({ session, id, content, delivery }) {
+    send({ session, id, content, delivery, ui_action }) {
       const text = blocksText(content);
       const state = stateOf(session);
+      // 항목에는 단추의 값(context)이 없고 어느 단추인지만 남는다.
+      const answered =
+        ui_action === undefined
+          ? {}
+          : {
+              ui_action: {
+                surface: ui_action.surface,
+                revision: ui_action.revision,
+                component: ui_action.component,
+                action: ui_action.action,
+              },
+            };
       const running =
         state.turn?.phase === "working" || state.turn?.phase === "waiting";
       if (session && sessions.some((item) => item.id === session)) {
@@ -2889,7 +3101,12 @@ export function createFakeAgentTabSource(
       if (running && delivery === "next_turn") {
         return apply(session, {
           type: "message_queued",
-          queued: { id, at: startedAt, content: [...content] },
+          queued: {
+            id,
+            at: startedAt,
+            content: [...content],
+            ...answered,
+          },
         });
       }
       const turn = running ? state.turn!.id : nextId("trn");
@@ -2902,7 +3119,13 @@ export function createFakeAgentTabSource(
         {
           type: "message_added",
           item: {
-            ...user(0, 50, "", { id, delivery, turn, content: [...content] }),
+            ...user(0, 50, "", {
+              id,
+              delivery,
+              turn,
+              content: [...content],
+              ...answered,
+            }),
             seq: state.seq + 1,
             at: startedAt,
           },

@@ -1205,12 +1205,13 @@ flows:
     code:
       - packages/core/main/daemon/wiring/acp-send.ts
       - packages/core/main/daemon/wiring/acp.ts
+      - packages/shell/renderer/conversation/message-list/surface-row.tsx
     steps:
       - "입력 꼴을 schema로 검사하고 부른 사람의 자격을 그대로 넘긴다. core 안 machine 자격으로 대신 부르지 않는다."
       - "send는 messages/send, stop은 turns/stop, 묻기 답은 ask/answer, 승인은 turn_requests/decide, 줄 고치기 넷은 session_inputs, model·mode·이름·compact·fork·rewind는 각 route로 간다. send·retry·run_command는 본문 준비(I/O)를 거치므로 이 flow도 crosses_process다."
       - "run_shell은 shell-run flow가 맡고, 내장 명령 이름을 run_command로 보내면 거절한다(화면이 opens로 처리한다)."
       - "lophn agent에 없는 입력(stop_child, steer_child, stop_task, background_tool, stop_shell, set_toggle, set_goal, use_role, open_session)과 harness session의 send_queued는 unavailable로 막는다."
-      - "send 입력의 seen(화면이 아는 마지막 사람 메시지, null은 하나도 못 봄, 없으면 검사하지 않음)과 ui_action(surface의 단추를 누른 값)은 messages/send로 그대로 넘긴다. harness(coding agent) session의 send는 relay가 받아 seen을 보지 않고 ui_action도 검사하지 않고 handle에 넘긴다(그 adapter가 자기 장부로 정한다)."
+      - "send 입력의 seen(화면이 아는 마지막 사람 메시지, null은 하나도 못 봄, 없으면 검사하지 않음)과 ui_action(surface의 단추를 누른 값)은 messages/send로 그대로 넘긴다. 화면의 surface 단추는 `actionLine` 글과 `ui_action`을 실은 send를 보내고, 마지막 판이 아니거나 답한 판이거나 rewind가 숨긴 판은 화면이 잠근다(누른 판은 그 말이 대화에 오기 전에도 잠그고 못 보냈으면 푼다). harness(coding agent) session의 send는 relay가 받아 seen을 보지 않고 ui_action도 검사하지 않고 handle에 넘긴다(그 adapter가 자기 장부로 정한다)."
       - "post_surface는 core가 CLI의 surface를 검사한 뒤 handle에 넘기는 입력이다. 화면이 보낸 것은 lophn session이면 invalid_input, coding session이면 forbidden이다(검사를 건너뛴 surface를 막는다)."
       - "fork는 답에 새 session id를 싣는다. 나머지는 가는 route의 답을 그대로 준다."
     outcomes:

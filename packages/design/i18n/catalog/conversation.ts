@@ -718,4 +718,5 @@ export const conversation = {
   "conversation.label.surface-media-described":
     "{name} can't be played here: {description}",
   "conversation.label.surface-modal-title": "Details",
+  "conversation.label.surface-earlier": "Earlier version {revision}",
 } as const;

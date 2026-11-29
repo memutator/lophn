@@ -101,8 +101,13 @@ import {
 } from "./input-request-card/input-request-card.tsx";
 import type { ArtifactsSlice } from "./message-list/artifact-text.tsx";
 import { FillShellProvider, RunCodeProvider } from "./message-list/run-code.ts";
+import {
+  type SurfaceRows,
+  SurfaceRowsProvider,
+} from "./message-list/surface-row.tsx";
 import type { ThreadScrollHandle } from "./message-list/thread-scroll.tsx";
 import type { ThreadPosition } from "./message-list/virtual-rows.ts";
+import type { SurfaceAction } from "../surface/surface-view.tsx";
 import { PermissionsView } from "./permissions-view/permissions-view.tsx";
 import { QuestionCard } from "./question-card/question-card.tsx";
 import { RewindPanel } from "./session-rewind/rewind-panel.tsx";
@@ -143,6 +148,8 @@ export interface AgentViewHost {
   openSession?: (session: string) => void;
   /** 설정의 연결 자리로 간다. */
   openConnections?: () => void;
+  /** surface의 링크가 그 주소의 browser 탭을 연다. 없으면 링크는 아무것도 하지 않는다. */
+  openBrowser?: (url: string) => void;
   /** desktop 창만 가진 조각(diagram, 앱 카드, 링크 열기, provider key 입력). 없으면 그 조각이 빠진다. */
   desktop?: DesktopParts;
 }
@@ -208,6 +215,7 @@ type Problem =
   | "changed-elsewhere";
 
 const NO_ENTRIES: readonly ThreadEntry[] = [];
+const NO_SURFACES: SurfaceRows["surfaces"] = new Map();
 
 const PROBLEM_TEXT = {
   "open-failed": "conversation.error.open-failed",
@@ -769,6 +777,9 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
       key: outgoing.key,
       content: outgoing.content,
       delivery: outgoing.delivery,
+      ...(outgoing.ui_action === undefined
+        ? {}
+        : { ui_action: outgoing.ui_action }),
       // 새 session은 아직 아는 메시지가 없다.
       seen:
         target === session
@@ -798,6 +809,7 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
     content: ContentBlock[],
     target: string,
     delivery: Delivery,
+    uiAction?: Outgoing["ui_action"],
   ) => {
     const id = newId("msg", now());
     // 일하는 중에 보낸 말은 다음 turn을 기다린다(`next_turn`). 도는 turn에 넣는 `steer`는 agent command `agent.send-now`가 보낸다.
@@ -806,6 +818,7 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
       key: `session-messages-send-${id}`,
       content,
       delivery,
+      ...(uiAction === undefined ? {} : { ui_action: uiAction }),
       queued: delivery === "next_turn" && active !== null,
     });
     drafts.save(target, { outgoing });
@@ -858,6 +871,13 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
       content.push(uploaded.value.block);
     }
     await dispatch(content, target, delivery);
+  };
+
+  // surface의 단추. 입력칸의 글과 첨부는 건드리지 않고 같은 보내기 길로 간다. 글은 `actionLine`이 만든 한 줄(label)이다.
+  const actSurface = (action: SurfaceAction) => {
+    if (session === null || readOnly || composerLocked(draft.outgoing)) return;
+    const { label, ...uiAction } = action;
+    void dispatch(textBlocks(label), session, "next_turn", uiAction);
   };
 
   // composer의 shell mode(`!`). 명령은 모델 메시지가 아니라 `run_shell`로 간다.
@@ -1263,6 +1283,30 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
     },
   };
 
+  // surface 줄이 쥐는 값. 글 조각마다 바뀌지 않게 쥐고, 함수는 늘 같은 것이 최신을 부른다.
+  const surfaceAct = useLatest(actSurface);
+  const openUrl = useLatest((url: string) => host.openBrowser?.(url));
+  // 누른 단추의 판은 그 말이 대화에 오기 전에도 잠근다. 못 보냈으면 풀린다.
+  const outgoingAction = draft.outgoing?.ui_action;
+  const answering =
+    draft.outgoing?.phase !== "not_sent" ? outgoingAction : undefined;
+  const surfaceRows = useMemo<SurfaceRows>(
+    () => ({
+      surfaces: thread?.surfaces ?? NO_SURFACES,
+      act: surfaceAct,
+      imageUrl,
+      openUrl,
+      now,
+      readOnly,
+      pending: new Set(
+        answering === undefined
+          ? []
+          : [`${answering.surface}:${answering.revision}`],
+      ),
+    }),
+    [thread?.surfaces, surfaceAct, imageUrl, openUrl, now, readOnly, answering],
+  );
+
   // 대화 줄은 memo다. 글을 칠 때마다 새로 만들어지는 함수를 넘기면 그 memo가 깨지므로 늘 같은 함수가 최신 것을 부른다.
   const threadHandlers = {
     onScroll: useLatest((position: ThreadPosition | null) =>
@@ -1507,40 +1551,44 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
         <RunCodeProvider value={host.runCommand ?? null}>
           <FillShellProvider value={fillShell}>
             <ThreadIndexContext.Provider value={threadIndex}>
-              <AgentThread
-                key={key}
-                agent={agent}
-                entries={thread?.entries ?? NO_ENTRIES}
-                detail={draft.detail}
-                live={thread?.live ?? null}
-                outgoing={draft.outgoing}
-                scroll={scroller}
-                pendingShell={shells.filter((item) => item.session === session)}
-                working={working}
-                now={now}
-                imageUrl={imageUrl}
-                readOnly={readOnly}
-                can={{
-                  rewind: caps.rewind,
-                  fork: caps.fork,
-                  retry: caps.retry,
-                }}
-                source={source}
-                providerKey={providerKey}
-                initialScroll={draft.scroll}
-                renderAll={find.open}
-                rewindOpen={layer?.kind === "rewind" ? layer.message : null}
-                {...threadHandlers}
-                onStopShell={
-                  caps.shell && !caps.sessions
-                    ? threadHandlers.onStopShell
-                    : undefined
-                }
-                onOpenFile={host.openFile}
-                onOpenSession={host.openSession}
-                memberOpened={memberOpened}
-                artifacts={host.artifacts}
-              />
+              <SurfaceRowsProvider value={surfaceRows}>
+                <AgentThread
+                  key={key}
+                  agent={agent}
+                  entries={thread?.entries ?? NO_ENTRIES}
+                  detail={draft.detail}
+                  live={thread?.live ?? null}
+                  outgoing={draft.outgoing}
+                  scroll={scroller}
+                  pendingShell={shells.filter(
+                    (item) => item.session === session,
+                  )}
+                  working={working}
+                  now={now}
+                  imageUrl={imageUrl}
+                  readOnly={readOnly}
+                  can={{
+                    rewind: caps.rewind,
+                    fork: caps.fork,
+                    retry: caps.retry,
+                  }}
+                  source={source}
+                  providerKey={providerKey}
+                  initialScroll={draft.scroll}
+                  renderAll={find.open}
+                  rewindOpen={layer?.kind === "rewind" ? layer.message : null}
+                  {...threadHandlers}
+                  onStopShell={
+                    caps.shell && !caps.sessions
+                      ? threadHandlers.onStopShell
+                      : undefined
+                  }
+                  onOpenFile={host.openFile}
+                  onOpenSession={host.openSession}
+                  memberOpened={memberOpened}
+                  artifacts={host.artifacts}
+                />
+              </SurfaceRowsProvider>
             </ThreadIndexContext.Provider>
           </FillShellProvider>
         </RunCodeProvider>

@@ -165,3 +165,12 @@ export function ShellPendingScene() {
 export const MachineMenuScene = () => <Scene sub="new-machine-open" />;
 /** 같은 project가 여러 기계에 있는 새 탭의 chip. 이름 옆에 기계 꼬리표가 붙고 누르면 기계를 고른다. */
 export const MachineChipScene = () => <Scene sub="new-machine" />;
+/** agent가 올린 화면. 답한 판(deploy)은 단추가 잠겨 있고, 고친 화면(env-check)은 판 1이 접힌 기록이며 판 2의 단추가 살아 있다. */
+export const SurfaceScene = () => <Scene sub="surface" />;
+/** 살아 있는 판 2의 [Sync]를 누른 뒤: 사람 메시지가 단추 이름과 값을 담은 한 줄로 서고 그 판도 잠긴다. */
+export function SurfaceAnsweredScene() {
+  useDrive(async () => {
+    await click("[data-surface=env-check] button", /^Sync$/);
+  });
+  return <Scene sub="surface" />;
+}

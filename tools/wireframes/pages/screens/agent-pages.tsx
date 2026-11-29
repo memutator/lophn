@@ -56,6 +56,8 @@ import {
   StatusCostScene,
   StatusFromFooterScene,
   StatusScene,
+  SurfaceAnsweredScene,
+  SurfaceScene,
 } from "./agent-tab/scenes.tsx";
 import { ProjectApp, type ProjectAppProps } from "./project-app.tsx";
 import type { TabSpec } from "./project-window.tsx";
@@ -274,3 +276,7 @@ export const AgentWorkingMessages = WorkingMessagesScene;
 export const AgentFind = FindScene;
 /** session 검색의 메시지 글 결과. */
 export const AgentSessionSearch = SessionSearchScene;
+/** agent가 올린 화면: 답한 판은 잠기고, 고친 화면의 판 1은 접히고 판 2가 열려 있다. */
+export const AgentSurface = SurfaceScene;
+/** 판 2의 단추를 누른 뒤. 사람 메시지 한 줄이 서고 그 판도 잠긴다. */
+export const AgentSurfaceAnswered = SurfaceAnsweredScene;

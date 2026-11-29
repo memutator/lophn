@@ -1,5 +1,5 @@
-// Agent 화면 대화 줄 안의 본문. 메시지의 본문(ACP의 content block, reasoning, 앱 카드)을 글(agent는 markdown,
-// 사람은 plain)과 앱 카드, reasoning 줄로 보이고, 보내지 못했거나 결과를 모르는 사람 말 아래에 다음 행동을 둔다.
+// Agent 화면 대화 줄 안의 본문. 메시지의 본문(ACP의 content block, reasoning, 앱 카드, surface)을 글(agent는 markdown,
+// 사람은 plain)과 앱 카드, surface, reasoning 줄로 보이고, 보내지 못했거나 결과를 모르는 사람 말 아래에 다음 행동을 둔다.
 import type { ReactElement, ReactNode } from "react";
 import { memo } from "react";
 import { IconButton } from "@lophn/ui/primitives";
@@ -15,6 +15,7 @@ import { ArtifactText } from "./artifact-text.tsx";
 import { ChatMarkdown } from "./chat-markdown.tsx";
 import { MessageAttachments } from "./message-attachments.tsx";
 import { Reasoning } from "./reasoning.tsx";
+import { SurfaceRow } from "./surface-row.tsx";
 import styles from "./message-body.module.css";
 
 interface MessageBodyProps {
@@ -76,10 +77,11 @@ export const MessageBody = memo(function MessageBody({
             );
           case "image":
           case "resource_link":
-          // 그리는 것은 surface renderer와 harness widget이다. 지금은 아무것도 그리지 않는다.
-          case "ui_surface":
+          // harness widget은 아직 그리지 않는다.
           case "harness_widget":
             return null;
+          case "ui_surface":
+            return <SurfaceRow key={index} part={part} />;
           case "resource":
             return (
               <div key={index} className={styles.resource} data-resource="">

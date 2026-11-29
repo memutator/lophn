@@ -33,6 +33,8 @@ import {
   AgentSenderChips,
   AgentSessionArchived,
   AgentSessionSearch,
+  AgentSurface,
+  AgentSurfaceAnswered,
   AgentSessions,
   AgentSessionsEdit,
   AgentShellMode,
@@ -469,6 +471,20 @@ export const agentArea: Area = {
       description:
         "session switcher의 검색이 제목뿐 아니라 메시지 글에서도 찾은 모습이다. 결과는 session 묶음마다 한 줄 snippet으로 보이고, 누르면 그 session을 열고 찾기 줄에 그 query를 넣는다.",
       render: () => <AgentSessionSearch />,
+    },
+    {
+      id: "agent-surface",
+      title: "Agent · surface rows",
+      description:
+        "agent가 대화에 올린 화면이다. 답한 판(Deploy)은 단추와 입력칸이 잠겨 있고 그 아래에 단추를 누른 사람 메시지가 한 줄로 선다. 고친 화면(env-check)은 판 1이 한 줄로 접힌 기록(Earlier version 1)이고 누르면 그 자리에 잠긴 판이 펴진다. 마지막 판 2의 표와 선택지, [Sync]는 살아 있다.",
+      render: () => <AgentSurface />,
+    },
+    {
+      id: "agent-surface-answered",
+      title: "Agent · surface answered",
+      description:
+        "판 2의 [Sync]를 누른 뒤다. 사람 메시지가 단추 이름과 값을 담은 한 줄(Sync · target: stg)로 서고, 그 판의 단추와 입력칸이 잠긴다. 다시 눌러도 보내지 않는다.",
+      render: () => <AgentSurfaceAnswered />,
     },
   ],
 };

@@ -1865,6 +1865,7 @@ flows:
     code:
       - packages/shell/renderer/conversation/agent-tab-gui-source.ts
       - packages/shell/renderer/terminal/terminal-gui.tsx
+      - packages/shell/renderer/conversation/message-list/surface-row.tsx
       - packages/core/terminal-agents/gui.ts
       - packages/core/harness-gui/adapter.ts
       - packages/core/harness-gui/a2ui-blocks.ts

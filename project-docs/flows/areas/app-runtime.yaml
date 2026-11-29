@@ -3256,6 +3256,24 @@ flows:
     risk: [sandbox, data-loss]
     docs: [architecture/multi-computer.md, architecture/folder-sync.md]
 
+  - id: transfers-arrive
+    title: "다른 컴퓨터가 보낸 file이 이 컴퓨터 inbox에 다 내려오면 알리고 file.received를 낸다"
+    actor: system
+    entries: [system:transfers-arrive]
+    boundary: [folder, events]
+    code: [packages/core/folder/transfers.ts, packages/core/main/daemon/wiring/folder.ts]
+    steps:
+      - "이 컴퓨터로 온 transfer의 모든 file이 받는 자리에 있고 sha256·크기가 meta와 맞으면 inbox/<trf>/에 실행 비트 없이 내려놓고 delivered로 적는다. 이미 delivered면 ack만 한다"
+      - "delivered가 된 때 한 번 file.received(보낸 기계, transfer, file 수)를 Home 범위로 내고, files_received notice를 남기고, 그 첨부를 기다리던 session을 깨운다"
+    outcomes:
+      - id: delivered
+        observe: ["disk:inbox/<trf>/", "event:AppEventPublished", "event:NoticePosted"]
+      - id: waiting
+        when: "아직 오지 않았거나 맞지 않는 file이 있다. 다음 scan에 다시 본다"
+        observe: []
+    crosses_process: false
+    docs: [architecture/multi-computer.md, architecture/folder-sync.md]
+
   - id: settings-export-send
     title: "사람이 agent, skill, project command, permission rules, workflow를 다른 컴퓨터로 보내고 받은 쪽에서 검토해 적용한다"
     actor: person

@@ -308,6 +308,11 @@ async function buildSteps(
     name: "reads",
     commands: [["node", "tools/check-reads.ts"]],
   });
+  // route가 낸다고 적은 lophn event를 어느 route도 `emits`에 적지 않으면 듣는 쪽이 영영 받지 못한다. 빠르니 조건 없이 돈다.
+  checks.push({
+    name: "events",
+    commands: [["node", "tools/check-events.ts"]],
+  });
   // 내장 skill을 늘린 변경은 skill 폴더만 바뀌므로 조건 없이 돈다. 상한을 넘으면 reader가 읽지 못한다.
   checks.push({
     name: "skill size",

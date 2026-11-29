@@ -4464,7 +4464,7 @@ flows:
       - "그 harness의 active를 바꾼다. 이미 열린 session은 열 때 정한 계정 그대로다"
     outcomes:
       - id: ok
-        observe: [ledger:harness_accounts, response]
+        observe: [ledger:harness_accounts, response, "event:AppEventPublished"]
       - id: not_found
         code: not_found
         when: "계정이 없다"

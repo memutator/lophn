@@ -2,6 +2,10 @@ import {
   type CallPolicy,
   mayReachWorkspace,
 } from "../../protocol/lophn-agent/call-policy.ts";
+import {
+  type LophnEventName,
+  lophnEventScope,
+} from "../../protocol/events/lophn.ts";
 import type { Workspace } from "../../protocol/lophn-agent/workspaces.ts";
 
 export type EventWorkspace = { kind: "project" | "app"; id: string };
@@ -62,29 +66,53 @@ export function allowAppEvent(input: AppEventPolicyInput): boolean {
   return true;
 }
 
-export type SessionEventPolicyInput = {
+export type LophnEventPolicyInput = {
   // 구독자(job 또는 workflow의 project)의 workspace. Home이면 null이다.
   subscriberWorkspace: EventWorkspace | null;
-  // event를 낸 session 정보. session이 없는 core event(예: call.settled)는 null이다.
+  event: LophnEventName;
+  payload: unknown;
+  // payload의 session. session이 없는 event는 null이다.
   session: {
     id: string;
-    workspace: EventWorkspace | null;
     // 비사람·자동화(job, workflow, spawn, call, unattended run)로 열린 session임이 이미 확인됐는가.
     driven?: boolean;
   } | null;
   reaches: EventReachChecker;
   // session이 비사람·자동화로 열렸는지 추가로 확인한다(도달 검사 통과 뒤에만 부른다).
   isDrivenSession?: (sessionId: string) => boolean;
+  // 구독 중인 flow의 instance. 자기 workflow event는 받지 않는다.
+  excludedInstance?: string;
+  // 구독 중인 job. 자기 job event는 받지 않는다.
+  excludedJob?: string;
 };
 
-// lophn session event를 구독자(job·flow onEvent)에게 넘겨도 되는지 판정한다.
-// 사람이 연 session(터미널·앱 화면 포함)만 깨우고 자동화 session은 고리를 막으려 제외한다.
-export function allowSessionEvent(input: SessionEventPolicyInput): boolean {
-  if (input.session === null) return false;
-  if (!input.reaches(input.subscriberWorkspace, input.session.workspace)) {
+// lophn event를 구독자(job·flow onEvent)에게 넘겨도 되는지 판정한다. 보이는 범위는 event의 scope로 보고 고리는 이름의 갈래로 끊는다:
+// workflow event는 사람이 시작한 instance의 것만, job event는 자기 job의 것이 아닌 것만, 그 밖에 session이 있으면 사람이 연 session의 것만 넘긴다.
+// session 규칙을 먼저 걸지 않는 것은 job.run_started와 workflow.step_handed의 session이 늘 자동화가 연 것이라서다.
+export function allowLophnEvent(input: LophnEventPolicyInput): boolean {
+  if (
+    !input.reaches(
+      input.subscriberWorkspace,
+      lophnEventScope(input.event, input.payload),
+    )
+  ) {
     return false;
   }
-  if (input.session.driven === true) return false;
-  if (input.isDrivenSession?.(input.session.id) === true) return false;
+  const payload = input.payload as {
+    started_by?: string;
+    instance?: string;
+    job?: string;
+  };
+  if (input.event.startsWith("workflow.")) {
+    return (
+      payload.started_by === "user" &&
+      payload.instance !== input.excludedInstance
+    );
+  }
+  if (input.event.startsWith("job.")) return payload.job !== input.excludedJob;
+  if (input.session !== null) {
+    if (input.session.driven === true) return false;
+    if (input.isDrivenSession?.(input.session.id) === true) return false;
+  }
   return true;
 }

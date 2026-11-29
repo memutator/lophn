@@ -15,6 +15,7 @@ import {
   jobUpdate,
   missedPolicySchema,
 } from "../../protocol/jobs/mod.ts";
+import { LISTENABLE_LOPHN_EVENTS } from "../../protocol/events/lophn.ts";
 import { WORKSPACE_KINDS } from "../../protocol/lophn-agent/workspaces.ts";
 import { workflowInputValuesSchema } from "../../protocol/workflows/mod.ts";
 import { defineCommand } from "./types.ts";
@@ -22,7 +23,9 @@ import { defineCommand } from "./types.ts";
 const SCHEDULE_NOTE =
   "every uses m/h/d (minutes/hours/days); at is this computer's local HH:MM, only for d. After downtime, missed_policy run runs once; hold asks the person.";
 const TRIGGER_NOTE =
-  "Instead of every, trigger {source, event} runs the job when an event happens: source is an app (its slug, and the active release must declare the event) or lophn (session.started, session.running, session.waiting, session.idle, session.ended; session events are only for sessions this workspace may call). To run on an event of an app on another computer, add machine (the computer's name) and give source as that app's id (app_...); the other computer hands over only events the app declared, never from an app in a private workspace, and a job made in a private workspace never watches another computer. At most one run starts per min_interval (default 5m); an event that arrives while the previous run is still going, or too soon, is skipped and counted (see skipped_count in job list). The event is handed to the action as data: for agent_run it is attached to your prompt as a data block, for workflow_start the start text becomes JSON {text, event}, for tool_run it is added to the tool input as `event` only if you set trigger.pass_event. Events are not stored: nothing fires while lophn is off, and an event of another computer is lost while that computer is off or unreachable. A job started by an event does not fire again for the sessions it opens itself.";
+  "Instead of every, trigger {source, event} runs the job when an event happens: source is an app (its slug, and the active release must declare the event) or lophn (" +
+  LISTENABLE_LOPHN_EVENTS.join(", ") +
+  "; only events of workspaces this workspace may call, and what happens on the whole computer is Home's). To run on an event of an app on another computer, add machine (the computer's name) and give source as that app's id (app_...); the other computer hands over only events the app declared, never from an app in a private workspace, and a job made in a private workspace never watches another computer. At most one run starts per min_interval (default 5m); an event that arrives while the previous run is still going, or too soon, is skipped and counted (see skipped_count in job list). The event is handed to the action as data: for agent_run it is attached to your prompt as a data block, for workflow_start the start text becomes JSON {text, event}, for tool_run it is added to the tool input as `event` only if you set trigger.pass_event. Events are not stored: nothing fires while lophn is off, and an event of another computer is lost while that computer is off or unreachable. A job started by an event does not fire again for the sessions it opens itself, for its own job events, or for workflow instances a person did not start.";
 const ACTION_NOTE =
   "Runs unattended. agent_run opens a new session (agent/workspace use exact names; no workspace means home). tool_run calls one app tool. workflow_start names <project>/<workflow>; step is only for agent workflows, not flows; inputs (or --inputs) passes declared workflow input values as a JSON object.";
 const APPROVAL_NOTE =

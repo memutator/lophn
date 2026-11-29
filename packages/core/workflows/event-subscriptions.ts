@@ -1,15 +1,19 @@
 // flow `onEvent`의 비영속 메모리 구독 표다.
 // ledger에 저장하지 않고 core 재시작 사이 event를 쌓아 두지도 않는다(job의 event 규칙과 일관).
 import {
+  type LophnEventName,
+  lophnEventScope,
+} from "../../protocol/events/lophn.ts";
+import {
   allowAppEvent,
-  allowSessionEvent,
+  allowLophnEvent,
   type EventReachChecker,
   type EventWorkspace,
 } from "../events/mod.ts";
 
 export type FlowEventSource =
   | { kind: "app"; app: string }
-  | { kind: "session"; workspace?: EventWorkspace | string };
+  | { kind: "lophn"; workspace?: EventWorkspace | string };
 
 export type FlowEventDelivery = {
   subscriptionId: string;
@@ -43,14 +47,11 @@ export type FlowAppEventInput = {
   machine?: string;
 };
 
-export type FlowSessionEventInput = {
-  event: string;
+export type FlowLophnEventInput = {
+  event: LophnEventName;
   payload: unknown;
-  session: {
-    id: string;
-    workspace: EventWorkspace | null;
-    driven?: boolean;
-  } | null;
+  // payload의 session. session이 없는 event는 null이다.
+  session: { id: string; driven?: boolean } | null;
 };
 
 export type FlowEventRegistryDeps = {
@@ -68,10 +69,10 @@ export type FlowEventRegistry = {
   subscribe(input: FlowEventSubscribeInput): string;
   unsubscribe(subscriptionId: string): boolean;
   unsubscribeInstance(instance: string): number;
-  hasSessionSubscribers(): boolean;
+  hasLophnSubscribers(): boolean;
   hasAppSubscribers(app: string, event: string): boolean;
   dispatchAppEvent(ev: FlowAppEventInput): number;
-  dispatchSessionEvent(ev: FlowSessionEventInput): number;
+  dispatchLophnEvent(ev: FlowLophnEventInput): number;
   clear(): void;
 };
 
@@ -84,7 +85,7 @@ type SubscriptionEntry = {
   onEvent: (delivery: FlowEventDelivery) => void;
 };
 
-function matchesSessionWorkspace(
+function matchesWorkspace(
   filter: EventWorkspace | string | undefined,
   workspace: EventWorkspace | null,
 ): boolean {
@@ -167,9 +168,9 @@ export function createFlowEventRegistry(
       return count;
     },
 
-    hasSessionSubscribers() {
+    hasLophnSubscribers() {
       for (const entry of byId.values()) {
-        if (entry.source.kind === "session") return true;
+        if (entry.source.kind === "lophn") return true;
       }
       return false;
     },
@@ -218,9 +219,9 @@ export function createFlowEventRegistry(
       return delivered;
     },
 
-    dispatchSessionEvent(ev) {
+    dispatchLophnEvent(ev) {
       const candidates = [...byId.values()].filter(
-        (entry) => entry.source.kind === "session" && entry.event === ev.event,
+        (entry) => entry.source.kind === "lophn" && entry.event === ev.event,
       );
       if (candidates.length === 0) return 0;
 
@@ -236,22 +237,19 @@ export function createFlowEventRegistry(
               return drivenCache;
             };
 
+      const scope = lophnEventScope(ev.event, ev.payload);
       let delivered = 0;
       for (const entry of candidates) {
-        if (entry.source.kind !== "session") continue;
-        if (
-          !matchesSessionWorkspace(
-            entry.source.workspace,
-            ev.session?.workspace ?? null,
-          )
-        ) {
-          continue;
-        }
-        const allowed = allowSessionEvent({
+        if (entry.source.kind !== "lophn") continue;
+        if (!matchesWorkspace(entry.source.workspace, scope)) continue;
+        const allowed = allowLophnEvent({
           subscriberWorkspace: { kind: "project", id: entry.project },
+          event: ev.event,
+          payload: ev.payload,
           session: ev.session,
           reaches: deps.reaches,
           isDrivenSession,
+          excludedInstance: entry.instance,
         });
         if (!allowed) continue;
         if (

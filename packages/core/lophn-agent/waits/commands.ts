@@ -1,9 +1,9 @@
 import { err, ok, type Result } from "../../../base/mod.ts";
 import { parseActor } from "../../../protocol/base/actor.ts";
 import { type Id, idSchema } from "../../../protocol/base/ids.ts";
+import { LISTENABLE_LOPHN_EVENTS } from "../../../protocol/events/lophn.ts";
 import { textBlocks } from "../../../protocol/lophn-agent/content-block.ts";
 import { wrapUntrusted } from "../../../protocol/lophn-agent/input-tags.ts";
-import { SESSION_EVENTS } from "../../../protocol/lophn-agent/session-lifecycle.ts";
 import {
   WAIT_MAX_ACTIVE,
   WAIT_MAX_MS,
@@ -61,10 +61,12 @@ function resolveSpec(
             "lophn events are this computer's; leave --on out",
           );
         }
-        if (!(SESSION_EVENTS as readonly string[]).includes(input.event)) {
+        if (
+          !(LISTENABLE_LOPHN_EVENTS as readonly string[]).includes(input.event)
+        ) {
           return fail(
             "invalid_input",
-            `lophn events you can wait for: ${SESSION_EVENTS.join(", ")}`,
+            `lophn events you can wait for: ${LISTENABLE_LOPHN_EVENTS.join(", ")}`,
           );
         }
         const spec: WaitSpec = {

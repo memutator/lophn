@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { err, ok, type Result } from "../../base/mod.ts";
 import { idSchema } from "../../protocol/base/ids.ts";
+import { LISTENABLE_LOPHN_EVENTS } from "../../protocol/events/lophn.ts";
 import { TUI_REGEX_MAX } from "../../protocol/lophn-agent/terminal-use.ts";
 import {
   WAIT_MAX_ACTIVE,
@@ -132,7 +133,9 @@ const monitor = defineCommand({
   summary: "Wake this session once when something happens",
   description:
     "Wake this session once when one thing happens: " +
-    "--event <source>/<name> (an app's declared event, source = app id, slug or name; or a lophn session event such as lophn/session.ended; with --on <computer>, an app event on another computer, source = its app id), " +
+    "--event <source>/<name> (an app's declared event, source = app id, slug or name; or a lophn event: lophn/<one of " +
+    LISTENABLE_LOPHN_EVENTS.join(", ") +
+    ">; with --on <computer>, an app event on another computer, source = its app id), " +
     "--job <job id> (the next run of that job on this computer ends), " +
     "--terminal <tab id> (a terminal tab you opened with `lophn tab open --terminal`: its process exits, or with --match <regex> a line on its screen matches). " +
     "If nothing happens within --for (default and max 24h) you are woken once to say so. --note is shown back to you then. " +

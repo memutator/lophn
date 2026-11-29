@@ -1,6 +1,7 @@
 import { appendFile, mkdir } from "node:fs/promises";
 import { type Clock, err, ok, type Result } from "../../../base/mod.ts";
 import type { Id } from "../../../protocol/base/ids.ts";
+import { LISTENABLE_LOPHN_EVENTS } from "../../../protocol/events/lophn.ts";
 import type { JsonValue } from "../../../protocol/base/mod.ts";
 import type {
   AgentAddress,
@@ -486,8 +487,16 @@ export function createFlowHost(deps: FlowHostDeps): FlowHost {
     }
     let source: FlowEventSource;
     if (request.source === "lophn" || request.source === "session") {
+      if (
+        !(LISTENABLE_LOPHN_EVENTS as readonly string[]).includes(request.event)
+      ) {
+        return failure(
+          "invalid_input",
+          `lophn events a flow can use: ${LISTENABLE_LOPHN_EVENTS.join(", ")}`,
+        );
+      }
       source = {
-        kind: "session",
+        kind: "lophn",
         ...(request.workspace !== undefined
           ? { workspace: request.workspace }
           : {}),

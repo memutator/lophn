@@ -4,6 +4,10 @@
 import { createIdSource, err, ok, type Result } from "../../../../base/mod.ts";
 import type { Id } from "../../../../protocol/base/ids.ts";
 import {
+  isLophnEvent,
+  lophnEventScope,
+} from "../../../../protocol/events/lophn.ts";
+import {
   DEFAULT_CALL_POLICY,
   mayReachWorkspace,
 } from "../../../../protocol/lophn-agent/call-policy.ts";
@@ -334,17 +338,15 @@ export const waitsWiring: WiringFactory = () => {
               continue;
             }
             if (app === null) {
-              const line = event.payload as {
-                session?: string;
-                workspace?: Workspace | null;
-              } | null;
+              if (!isLophnEvent(event.event)) continue;
+              const line = event.payload as { session?: string } | null;
               // 자기 session의 일로는 깨우지 않는다(자기 turn이 자기를 깨우는 고리).
               if (line?.session === wait.session) continue;
               if (
                 !mayReachWorkspace(
                   policy(),
                   sessionWorkspace(wait.session) as never,
-                  (line?.workspace ?? null) as never,
+                  lophnEventScope(event.event, event.payload) as never,
                 )
               ) {
                 continue;

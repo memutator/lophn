@@ -2,12 +2,12 @@
 export { createBus, eventMatches, hidingSessions } from "./bus.ts";
 export {
   allowAppEvent,
-  allowSessionEvent,
+  allowLophnEvent,
   type AppEventPolicyInput,
   type EventReachChecker,
   type EventWorkspace,
+  type LophnEventPolicyInput,
   reachCheckerOf,
-  type SessionEventPolicyInput,
 } from "./event-policy.ts";
 export {
   createGatewayFrames,

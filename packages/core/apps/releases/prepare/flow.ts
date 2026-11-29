@@ -5,6 +5,11 @@
 import { rm } from "node:fs/promises";
 import { err, ok, type Result, sha256Hex } from "../../../../base/mod.ts";
 import { LUCIDE_ICON_PREFIX } from "../../../../protocol/apps/declaration/scope.ts";
+import { LOPHN_EVENT_SOURCE } from "../../../../protocol/apps/declaration/types.ts";
+import {
+  isLophnEvent,
+  LOPHN_EVENT_NAMES,
+} from "../../../../protocol/events/lophn.ts";
 import {
   type BundleManifest,
   RELEASE_PREPARATION_LIMIT_MS,
@@ -202,9 +207,12 @@ export async function prepareRelease(
     { path: "declaration.json", bytes: declarationBytes },
   ];
   // 선언한 icon 파일이 bundle에 없거나 `app.icon`의 상한보다 크면, lucide 이름이 없는 이름이면 보이지 않으므로 준비에서 알린다.
-  const { icon, skills } = JSON.parse(declaration.value.canonicalJson) as {
+  const { icon, skills, subscriptions } = JSON.parse(
+    declaration.value.canonicalJson,
+  ) as {
     icon?: string;
     skills?: { name: string }[];
+    subscriptions?: { source: string; event: string }[];
   };
   if (icon?.startsWith(LUCIDE_ICON_PREFIX)) {
     if (!LUCIDE_ICON_NAMES.has(icon.slice(LUCIDE_ICON_PREFIX.length))) {
@@ -222,6 +230,17 @@ export async function prepareRelease(
     if (found.bytes.byteLength > ICON_MAX_BYTES) {
       return fail(
         `The declared icon ${icon} is larger than ${ICON_MAX_BYTES / 1024} KiB.`,
+      );
+    }
+  }
+  // lophn 구독은 lophn이 내는 event의 이름이어야 한다. 선언 정본(value.ts)은 목록 file을 import하지 못해 여기서 본다.
+  for (const subscription of subscriptions ?? []) {
+    if (
+      subscription.source === LOPHN_EVENT_SOURCE &&
+      !isLophnEvent(subscription.event)
+    ) {
+      return fail(
+        `subscription ${subscription.source}/${subscription.event} is not an event lophn publishes: ${LOPHN_EVENT_NAMES.join(", ")}`,
       );
     }
   }

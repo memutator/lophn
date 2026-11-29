@@ -73,7 +73,7 @@ test("matching app and session events are delivered and unreachable workspaces a
 
   assert.equal(registry.hasAppSubscribers(APP_A, "usage.limit"), true);
   assert.equal(registry.hasAppSubscribers(APP_A, "other.event"), false);
-  assert.equal(registry.hasSessionSubscribers(), false);
+  assert.equal(registry.hasLophnSubscribers(), false);
 
   // Reachable app event goes to PRJ_A, blocked for private PRJ_PRIVATE.
   assert.equal(
@@ -123,25 +123,31 @@ test("matching app and session events are delivered and unreachable workspaces a
   const subSession = registry.subscribe({
     instance: WFI_1,
     project: PRJ_A,
-    source: { kind: "session" },
+    source: { kind: "lophn" },
     event: "session.idle",
     onEvent: (d) => sessionEvents.push(d),
   });
-  assert.equal(registry.hasSessionSubscribers(), true);
+  assert.equal(registry.hasLophnSubscribers(), true);
 
   assert.equal(
-    registry.dispatchSessionEvent({
+    registry.dispatchLophnEvent({
       event: "session.idle",
-      payload: { session: SES_HUMAN },
-      session: { id: SES_HUMAN, workspace: { kind: "project", id: PRJ_A } },
+      payload: {
+        session: SES_HUMAN,
+        workspace: { kind: "project", id: PRJ_A },
+      },
+      session: { id: SES_HUMAN },
     }),
     1,
   );
   assert.equal(
-    registry.dispatchSessionEvent({
+    registry.dispatchLophnEvent({
       event: "session.idle",
-      payload: { session: SES_HUMAN },
-      session: { id: SES_HUMAN, workspace: { kind: "project", id: PRJ_B } },
+      payload: {
+        session: SES_HUMAN,
+        workspace: { kind: "project", id: PRJ_B },
+      },
+      session: { id: SES_HUMAN },
     }),
     0,
   );
@@ -150,7 +156,10 @@ test("matching app and session events are delivered and unreachable workspaces a
       subscriptionId: subSession,
       source: "lophn",
       event: "session.idle",
-      payload: { session: SES_HUMAN },
+      payload: {
+        session: SES_HUMAN,
+        workspace: { kind: "project", id: PRJ_A },
+      },
     },
   ]);
 });
@@ -204,24 +213,27 @@ test("non-human, workflow, and job driven session events are excluded while huma
   registry.subscribe({
     instance: WFI_1,
     project: PRJ_A,
-    source: { kind: "session", workspace: PRJ_A },
+    source: { kind: "lophn", workspace: PRJ_A },
     event: "session.idle",
     onEvent: (d) => gotA.push(d),
   });
   registry.subscribe({
     instance: WFI_2,
     project: PRJ_A,
-    source: { kind: "session" },
+    source: { kind: "lophn" },
     event: "session.idle",
     onEvent: (d) => gotB.push(d),
   });
 
   // Driven by SQL policy (job/workflow/team/call session).
   assert.equal(
-    registry.dispatchSessionEvent({
+    registry.dispatchLophnEvent({
       event: "session.idle",
-      payload: { session: SES_DRIVEN },
-      session: { id: SES_DRIVEN, workspace: { kind: "project", id: PRJ_A } },
+      payload: {
+        session: SES_DRIVEN,
+        workspace: { kind: "project", id: PRJ_A },
+      },
+      session: { id: SES_DRIVEN },
     }),
     0,
   );
@@ -230,39 +242,83 @@ test("non-human, workflow, and job driven session events are excluded while huma
 
   // Marked driven directly on payload (e.g. workflow_origin or spawned_by).
   assert.equal(
-    registry.dispatchSessionEvent({
+    registry.dispatchLophnEvent({
       event: "session.idle",
-      payload: { session: SES_HUMAN },
-      session: {
-        id: SES_HUMAN,
+      payload: {
+        session: SES_HUMAN,
         workspace: { kind: "project", id: PRJ_A },
-        driven: true,
       },
-    }),
-    0,
-  );
-
-  // Non-session core event (e.g. call.settled with session === null).
-  assert.equal(
-    registry.dispatchSessionEvent({
-      event: "session.idle",
-      payload: { call: "cal_1" },
-      session: null,
+      session: { id: SES_HUMAN, driven: true },
     }),
     0,
   );
 
   // Human-opened session in PRJ_A passes to both subscribers.
   assert.equal(
-    registry.dispatchSessionEvent({
+    registry.dispatchLophnEvent({
       event: "session.idle",
-      payload: { session: SES_HUMAN },
-      session: { id: SES_HUMAN, workspace: { kind: "project", id: PRJ_A } },
+      payload: {
+        session: SES_HUMAN,
+        workspace: { kind: "project", id: PRJ_A },
+      },
+      session: { id: SES_HUMAN },
     }),
     2,
   );
   assert.equal(gotA.length, 1);
   assert.equal(gotB.length, 1);
+});
+
+test("a flow does not get workflow events of its own or of non-human instances, nor lophn events of workspaces it cannot reach", () => {
+  const registry = createFlowEventRegistry({
+    reaches: reachCheckerOf(() =>
+      policyWith({
+        workspaces: [
+          {
+            from: { kind: "project", id: PRJ_A },
+            to: { kind: "project", id: PRJ_B },
+            allow: false,
+          },
+        ],
+      }),
+    ),
+  });
+  const got: FlowEventDelivery[] = [];
+  for (const event of ["workflow.ended", "turn.ended"] as const) {
+    registry.subscribe({
+      instance: WFI_1,
+      project: PRJ_A,
+      source: { kind: "lophn" },
+      event,
+      onEvent: (d) => got.push(d),
+    });
+  }
+  const workflow = (instance: string, started_by: string) =>
+    registry.dispatchLophnEvent({
+      event: "workflow.ended",
+      payload: {
+        instance,
+        started_by,
+        workspace: { kind: "project", id: PRJ_A },
+      },
+      session: null,
+    });
+  assert.equal(workflow(WFI_1, "user"), 0);
+  assert.equal(workflow(WFI_2, "job"), 0);
+  assert.equal(workflow(WFI_2, "workflow"), 0);
+  assert.equal(workflow(WFI_2, "user"), 1);
+  assert.equal(
+    registry.dispatchLophnEvent({
+      event: "turn.ended",
+      payload: {
+        session: SES_HUMAN,
+        workspace: { kind: "project", id: PRJ_B },
+      },
+      session: { id: SES_HUMAN },
+    }),
+    0,
+  );
+  assert.equal(got.length, 1);
 });
 
 test("unsubscribe, unsubscribeInstance, and listener error isolation work cleanly", () => {
@@ -286,7 +342,7 @@ test("unsubscribe, unsubscribeInstance, and listener error isolation work cleanl
   const sub2 = registry.subscribe({
     instance: WFI_1,
     project: PRJ_A,
-    source: { kind: "session" },
+    source: { kind: "lophn" },
     event: "session.idle",
     onEvent: () => got.push("wfi1_session"),
   });
@@ -309,12 +365,12 @@ test("unsubscribe, unsubscribeInstance, and listener error isolation work cleanl
   // Unsubscribe single subscription.
   assert.equal(registry.unsubscribe(sub1), true);
   assert.equal(registry.unsubscribe(sub1), false);
-  assert.equal(registry.hasSessionSubscribers(), true);
+  assert.equal(registry.hasLophnSubscribers(), true);
 
   // Unsubscribe entire instance removes remaining subscriptions of WFI_1 only.
   assert.equal(registry.unsubscribeInstance(WFI_1), 1);
   assert.equal(registry.unsubscribeInstance(WFI_1), 0);
-  assert.equal(registry.hasSessionSubscribers(), false);
+  assert.equal(registry.hasLophnSubscribers(), false);
   assert.equal(registry.unsubscribe(sub2), false);
 
   // WFI_2 still receives events until unsubscribed.

@@ -12,7 +12,8 @@ import type {
   RequestContext,
   Tx,
 } from "../../protocol/server/mod.ts";
-import { allowAppEvent, allowSessionEvent } from "../events/mod.ts";
+import { isLophnEvent } from "../../protocol/events/lophn.ts";
+import { allowAppEvent, allowLophnEvent } from "../events/mod.ts";
 import {
   isJobModeEscalated,
   isJobTargetUnavailable,
@@ -60,20 +61,21 @@ function consider(
   event: JobEvent,
   input: {
     chain: readonly string[];
-    session: {
-      id: string;
-      workspace: { kind: "project" | "app"; id: string } | null;
-    } | null;
+    session: { id: string } | null;
   },
   now: string,
 ): "fired" | "skipped" | "ignored" {
   const trigger = job.trigger!;
   const policy = tx.port(jobEventPolicyPort);
   if (trigger.app === null) {
-    // lophn의 session event: 도달 범위와 비사람·자동화 session 제외 규칙을 flow onEvent와 함께 쓴다.
-    const allowed = allowSessionEvent({
+    // lophn event: 보이는 범위와 고리 규칙(사람이 연 session, 사람이 시작한 instance, 자기 job 아님)을 flow onEvent와 함께 쓴다.
+    if (!isLophnEvent(event.event)) return "ignored";
+    const allowed = allowLophnEvent({
       subscriberWorkspace: workspaceOf(job),
-      session: input.session,
+      event: event.event,
+      payload: event.payload,
+      session: input.session === null ? null : { id: input.session.id },
+      excludedJob: job.id,
       reaches: (from, to) => policy.reaches(from, to),
       isDrivenSession: (sessionId) =>
         tx.sql.get("SELECT 1 AS found FROM job_runs WHERE session = ?", [

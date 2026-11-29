@@ -143,6 +143,7 @@ function setup() {
     remote?: true;
     skipWorkspaces?: string[];
     session?: { id: string; workspace: { kind: "project"; id: string } | null };
+    payload?: Record<string, unknown>;
     chain?: string[];
   }) => {
     const done = events.fire.handle(
@@ -151,7 +152,14 @@ function setup() {
       {
         publisher: input.publisher,
         event: input.event,
-        payload: { percent: 91 },
+        // session event의 보이는 범위는 payload의 workspace로 본다.
+        payload: (input.payload ??
+          (input.session === undefined
+            ? { percent: 91 }
+            : {
+                session: input.session.id,
+                workspace: input.session.workspace,
+              })) as never,
         chain: (input.chain ?? []) as never,
         ...(input.machine === undefined
           ? {}
@@ -407,6 +415,64 @@ test("lophn의 session event는 사람이 연 session만 job을 깨운다: 어�
   }
 });
 
+test("lophn event는 닿지 못하는 workspace의 것, 자기 job의 것, 사람이 시작하지 않은 instance의 것, 사람이 열지 않은 session의 것으로는 job을 열지 않고 그 밖에는 연다", () => {
+  const { db, job, fire, advance } = setup();
+  try {
+    const trigger = (event: string) => ({
+      source: "lophn",
+      app: null,
+      event,
+      min_interval: "5m",
+      pass_event: false,
+    });
+    const ME = "job_01hzzzzzzzzzzzzzzzzzzzzzzm";
+    job(ME, trigger("job.run_ended"));
+    job("job_01hzzzzzzzzzzzzzzzzzzzzzzt", trigger("turn.ended"));
+    job("job_01hzzzzzzzzzzzzzzzzzzzzzzw", trigger("workflow.ended"));
+    const workspace = { kind: "project", id: PRJ_A };
+    const turn = (session: string, ws: object | null = workspace) => ({
+      publisher: "lophn",
+      event: "turn.ended",
+      payload: { session, turn: "trn_1", outcome: "completed", workspace: ws },
+      session: { id: session, workspace: null },
+    });
+    const workflow = (started_by: string) => ({
+      publisher: "lophn",
+      event: "workflow.ended",
+      payload: { instance: "wfi_1", started_by, workspace },
+    });
+    const jobEnded = (job: string) => ({
+      publisher: "lophn",
+      event: "job.run_ended",
+      payload: { job, job_run: "jbr_1", state: "done", workspace },
+    });
+    const none = { fired: 0, skipped: 0 };
+    const one = { fired: 1, skipped: 0 };
+    // 닿지 못하는 workspace, 사람이 열지 않은 session, 사람이 시작하지 않은 instance, 자기 job은 열지도 건너뛰지도 않는다.
+    assert.deepStrictEqual(
+      fire(
+        turn("ses_01hzzzzzzzzzzzzzzzzzzzzzzo", { kind: "project", id: PRJ_B }),
+      ),
+      none,
+    );
+    assert.deepStrictEqual(fire(turn(DRIVEN)), none);
+    for (const by of ["job", "workflow", "agent"]) {
+      assert.deepStrictEqual(fire(workflow(by)), none);
+    }
+    assert.deepStrictEqual(fire(jobEnded(ME)), none);
+    // 사람이 연 session, 사람이 시작한 instance, 다른 job의 event는 연다.
+    advance(10 * 60_000);
+    assert.deepStrictEqual(fire(turn("ses_01hzzzzzzzzzzzzzzzzzzzzzzo")), one);
+    assert.deepStrictEqual(fire(workflow("user")), one);
+    assert.deepStrictEqual(
+      fire(jobEnded("job_01hzzzzzzzzzzzzzzzzzzzzzzx")),
+      one,
+    );
+  } finally {
+    db.close();
+  }
+});
+
 test("앱 event는 job의 workspace가 그 앱 workspace에 닿을 때만 job을 깨우고, 같은 앱의 tool을 부르는 job은 만들 수 없다", () => {
   const { db, tx, job, fire, runs } = setup();
   try {
@@ -453,7 +519,7 @@ test("앱 event는 job의 workspace가 그 앱 workspace에 닿을 때만 job을
   }
 });
 
-test("event 때는 앱이 그 release에서 선언한 event나 lophn의 session event만 받고, 한 앱에만 가는 call.settled는 받지 못한다", () => {
+test("event 때는 앱이 그 release에서 선언한 event나 lophn이 내는 event의 이름만 받고, 한 앱에만 가는 call.settled와 없는 이름은 받지 못한다", () => {
   const { db, tx } = setup();
   try {
     const commands = createJobCommands();
@@ -483,10 +549,10 @@ test("event 때는 앱이 그 release에서 선언한 event나 lophn의 session 
       code(toolRun({ source: "lophn", event: "session.idle" })),
       "ok",
     );
-    assert.equal(
-      code(toolRun({ source: "lophn", event: "call.settled" })),
-      "invalid_input",
-    );
+    assert.equal(code(toolRun({ source: "lophn", event: "turn.ended" })), "ok");
+    for (const event of ["call.settled", "data.changed", "not.an.event"]) {
+      assert.equal(code(toolRun({ source: "lophn", event })), "invalid_input");
+    }
     // 다른 컴퓨터의 앱 event: 그 컴퓨터의 앱 id로 받고(slug는 그 컴퓨터에서만 풀린다) 이 기계의 선언은 보지 않으며, lophn event에는 쓰지 못한다.
     const remote = (trigger: object) => toolRun(trigger as never);
     const REMOTE_APP = "app_01hzzzzzzzzzzzzzzzzzzzzzzr";
@@ -934,7 +1000,10 @@ test("event trigger dispatch skips jobs whose target app or project is archived 
         {
           publisher: "lophn",
           event: "session.idle",
-          payload: {},
+          payload: {
+            session: "ses_01hzzzzzzzzzzzzzzzzzzzzzza",
+            workspace: null,
+          },
           chain: [],
           session: { id: "ses_01hzzzzzzzzzzzzzzzzzzzzzza", workspace: null },
         },

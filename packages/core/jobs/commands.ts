@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { err, ok, type Result } from "../../base/mod.ts";
 import { type Id, idSchema, parseActor } from "../../protocol/base/mod.ts";
+import { LISTENABLE_LOPHN_EVENTS } from "../../protocol/events/lophn.ts";
 import {
   JOB_TRIGGER_DEFAULT_INTERVAL,
   type JobAction,
@@ -18,7 +19,6 @@ import type {
   AgentAtWorkspace,
   Workspace,
 } from "../../protocol/lophn-agent/mod.ts";
-import { SESSION_EVENTS } from "../../protocol/lophn-agent/session-lifecycle.ts";
 import type {
   CommandDefinition,
   RequestContext,
@@ -111,7 +111,7 @@ function resolveAction(tx: Tx, input: JobActionInput): Result<JobAction> {
   }
 }
 
-// event 때를 푼다: 앱은 id로 풀고 그 active release가 선언한 event여야 하며, `lophn`은 core의 session event만이다(`call.settled`는 한 앱에게만
+// event 때를 푼다: 앱은 id로 풀고 그 active release가 선언한 event여야 하며, `lophn`은 `LISTENABLE_LOPHN_EVENTS`의 이름만이다(`call.settled`·`data.changed`는 한 앱에게만
 // 가는 event라 job의 때가 아니다). 앱 event의 선언이 나중 release에서 빠지면 job은 그냥 돌지 않는다.
 function resolveTrigger(
   tx: Tx,
@@ -147,10 +147,10 @@ function resolveTrigger(
         "lophn events are this computer's; leave machine out",
       );
     }
-    if (!(SESSION_EVENTS as readonly string[]).includes(input.event)) {
+    if (!(LISTENABLE_LOPHN_EVENTS as readonly string[]).includes(input.event)) {
       return fail(
         "invalid_input",
-        `lophn events a job can use: ${SESSION_EVENTS.join(", ")}`,
+        `lophn events a job can use: ${LISTENABLE_LOPHN_EVENTS.join(", ")}`,
       );
     }
     return ok({ ...base, source: "lophn", app: null });

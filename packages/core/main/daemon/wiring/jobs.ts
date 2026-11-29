@@ -12,6 +12,7 @@ import {
   jobRunOpen,
   jobRunStarted,
 } from "../../../../protocol/jobs/mod.ts";
+import { isLophnEvent } from "../../../../protocol/events/lophn.ts";
 import type { BusEvent } from "../../../../protocol/events/mod.ts";
 import {
   agentHandleKey,
@@ -497,11 +498,11 @@ export const jobsWiring: WiringFactory = () => {
         wantsSource: (source) =>
           source === "lophn" &&
           (triggers.some((one) => one.app === null) ||
-            registry.hasSessionSubscribers()),
+            registry.hasLophnSubscribers()),
         deliver(event) {
           const publisher =
             event.publisher === "lophn" ? null : event.publisher;
-          // lophn의 session event는 그 session과 workspace를 싣는다(보이는 범위와 비사람 session 걸러내기).
+          // session이 있는 lophn event는 그 session을 싣는다(비사람 session 걸러내기). workspace는 jobFireEvent 입력 모양이 아직 싣는 칸이다.
           const line = event.payload as {
             session?: string;
             workspace?: { kind: "project" | "app"; id: string } | null;
@@ -521,11 +522,13 @@ export const jobsWiring: WiringFactory = () => {
 
           // 비영속 flow onEvent 구독자 전달(job과 같은 도달·고리 규칙을 적용한다).
           if (publisher === null) {
-            registry.dispatchSessionEvent({
-              event: event.event,
-              payload: event.payload,
-              session,
-            });
+            if (isLophnEvent(event.event)) {
+              registry.dispatchLophnEvent({
+                event: event.event,
+                payload: event.payload,
+                session,
+              });
+            }
           } else if (registry.hasAppSubscribers(publisher, event.event)) {
             registry.dispatchAppEvent({
               app: publisher,

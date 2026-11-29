@@ -1,5 +1,5 @@
 id: desk-switcher-workflow-refresh
-version: 0.23.201
+version: 0.23.202
 title: desk 단추 목록을 열 때 workflow 정의를 다시 읽어, 새로 만든 workflow가 보이게 한다
 modules: [packages/shell/renderer]
 change: |

@@ -22,6 +22,7 @@ import {
   prepareRestore,
   revertSchemaSteps,
 } from "./mod.ts";
+import { isOldMemoryFile } from "./preview.ts";
 import { observeFiles } from "./prepare.ts";
 import { requestApps } from "./files.ts";
 import { conversationTestSteps } from "../test-steps.ts";
@@ -252,4 +253,33 @@ test("apps를 고르지 않으면 앱 rewind를 요청하지 않고, 고르면 �
   });
   assert.deepStrictEqual(asked, ["app_1:inv_2"]);
   assert.deepStrictEqual(recorded.length, 1);
+});
+
+// 옛 memory file의 기록을 되돌리면 죽은 file에 글을 쓰고, 사람의 project 폴더 file을 건너뛰면 사람의 글을 되돌리지 못한다.
+test("data root 아래 옛 memory file의 기록만 되돌리기에서 빠지고 사람의 폴더 아래 memory.md는 그대로 되돌린다", () => {
+  const data = "/data";
+  const old = [
+    { root: "/data/home", path: "memory.md" },
+    {
+      root: "/data/projects/prj_0aaaaaaaaaaaaaaaaaaaaaaaaa",
+      path: "memory.md",
+    },
+    { root: "/data/apps/app_0aaaaaaaaaaaaaaaaaaaaaaaaa", path: "memory.md" },
+    { root: "/data/agent-memory", path: "agt_0aaaaaaaaaaaaaaaaaaaaaaaaa.md" },
+  ];
+  const mine = [
+    { root: "/work/home", path: "memory.md" },
+    { root: "/data/home/project", path: "memory.md" },
+    { root: "/work/apps/app_0aaaaaaaaaaaaaaaaaaaaaaaaa", path: "memory.md" },
+    { root: "/data/home", path: "notes.md" },
+    { root: "/work/agent-memory", path: "a.md" },
+  ];
+  assert.deepEqual(
+    old.map((record) => isOldMemoryFile(data, record)),
+    [true, true, true, true],
+  );
+  assert.deepEqual(
+    mine.map((record) => isOldMemoryFile(data, record)),
+    [false, false, false, false, false],
+  );
 });

@@ -39,6 +39,7 @@ roadmap의 "정한 것"을 따른다. 이 계획에서 더 정한 것:
 - wave 3의 `plugin-places-session-row`는 계획 `a2ui`의 `a2ui-web-renderer`가 main에 올라간 뒤 연다(배지를 그 renderer로 그린다). 같은 file을 고치는 `plugin-places-sidebar-view`와 command의 자리를 정하는 `plugin-places-panels` 뒤다.
 - wave 4의 `plugin-conversation-*`는 계획 `a2ui`의 wave 4가 main에 올라간 뒤 연다. `plugin-conversation-frame`은 `plugin-places-session-row` 뒤다(값 자리의 부품을 같이 쓴다).
 - wave 5는 `plugin-harness-load` 다음에 `plugin-authoring`이 차례로 돈다.
+- `plugin-conversation-rows`는 `plugin-conversation-frame` 뒤다: plugin이 받는 session 값(`SlotSession`)은 frame이 소유한 `AgentView`에서만 만들 수 있어 frame이 `conversation/slot-session.ts`로 내놓고 rows가 읽는다. rows는 registry chain이 `item.role` 대신 ACP 항목의 `actor`를 보게 고친다.
 - (앞서 적은 것) 둘이 같은 file(대화 화면)을 고친다. 두 task는 소유를 폴더로 가른다(`message-list`·`activity`·`thread` / `header`·`dock`·`composer`·`status-view`).
 - wave 4의 `plugin-harness-registry`는 `a2ui-harness-blocks`가 main에 올라간 뒤 연다(adapter가 내는 조각이 계약에 든다).
 - `plugin-events`는 계획 `lophn-events`의 wave 1(이름 목록) 뒤에 연다.

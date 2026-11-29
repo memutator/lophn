@@ -642,6 +642,7 @@ const SURFACE: AcpSurface = {
         surfaceId: "demo",
         dataModel: {
           name: "Mina",
+          notes: "",
           qty: 0,
           agree: false,
           size: ["m"],
@@ -671,8 +672,9 @@ const SURFACE: AcpSurface = {
           { id: "modal-open", component: "Button", variant: "borderless", child: "modal-open-text", action: { event: { name: "never" } } },
           { id: "modal-open-text", component: "Text", text: "More about the cause" },
           { id: "modal-body", component: "Text", text: "The query recipe misses a second name for the same lookup." },
-          { id: "form", component: "Column", children: ["name", "qty", "agree", "size", "toppings", "volume", "when", "day", "at"] },
+          { id: "form", component: "Column", children: ["name", "notes", "qty", "agree", "size", "toppings", "volume", "when", "day", "at"] },
           { id: "name", component: "TextField", label: "Name", value: { "@path": "/name" }, placeholder: "Who is this for" },
+          { id: "notes", component: "TextField", label: "Notes", variant: "longText", value: { "@path": "/notes" }, placeholder: "Anything the agent should know" },
           { id: "qty", component: "TextField", label: "How many", variant: "number", value: { "@path": "/qty" }, "@checks": [{ condition: { "@call": "numeric", args: { value: { "@path": "/qty" }, min: 1 } }, message: "Enter 1 or more" }] },
           { id: "agree", component: "CheckBox", label: "Include the flaky set", value: { "@path": "/agree" } },
           { id: "size", component: "ChoicePicker", label: "Size", variant: "mutuallyExclusive", displayStyle: "chips", options: [{ label: "Small", value: "s" }, { label: "Medium", value: "m" }, { label: "Large", value: "l" }], value: { "@path": "/size" } },

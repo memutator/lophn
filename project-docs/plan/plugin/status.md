@@ -14,9 +14,9 @@ lead만 고친다. `tools/status.py plugin build`가 `tasks/*.md`에서 id, 단�
 | `plugin-places-panels` | plugin-places | 3 | plugin-registry, plugin-body | merged | plugin-places/plugin-places-panels | 4bf517c98 |  |
 | `plugin-places-session-row` | plugin-places | 3 | plugin-places-sidebar-view, plugin-places-panels | merged | plugin-places/plugin-places-session-row | 84eda0774 |  |
 | `plugin-places-sidebar-view` | plugin-places | 3 | plugin-registry | merged | plugin-places/plugin-places-sidebar-view | a2bfc8cde |  |
-| `plugin-conversation-frame` | plugin-conversation | 4 | plugin-registry, plugin-places-session-row | todo |  |  |  |
+| `plugin-conversation-frame` | plugin-conversation | 4 | plugin-registry, plugin-places-session-row | running | plugin-conversation/plugin-conversation-frame |  |  |
 | `plugin-conversation-rows` | plugin-conversation | 4 | plugin-registry, plugin-conversation-frame | todo |  |  |  |
-| `plugin-harness-registry` | plugin-harness | 4 | plugin-contract | todo |  |  |  |
+| `plugin-harness-registry` | plugin-harness | 4 | plugin-contract | running | plugin-harness/plugin-harness-registry |  |  |
 | `plugin-harness-registry-messages` | plugin-harness | 4 | plugin-harness-registry | todo |  |  |  |
 | `plugin-harness-registry-screens` | plugin-harness | 4 | plugin-harness-registry | todo |  |  |  |
 | `plugin-authoring` | plugin | 5 | plugin-harness-load | todo |  |  |  |

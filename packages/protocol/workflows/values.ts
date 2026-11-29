@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { accountRefSchema } from "../lophn-agent/agent-sessions.ts";
 import { idSchema } from "../base/ids.ts";
 import {
   SESSION_OPEN_MODES,
@@ -84,6 +85,10 @@ export const participantSchema = z.union([
     on: z.string().min(1).optional(),
     open: sessionOpenModeSchema.optional(),
     worktree: worktreePolicySchema.optional(),
+    // 이 step(participant)의 session이 쓸 provider 계정과 Claude Code·Codex 계정(id·이름·이메일). 계정 돌려쓰기 정책은 사람이
+    // workflow로 짠다. 없으면 그때의 active다.
+    credential: accountRefSchema.optional(),
+    harness_account: accountRefSchema.optional(),
   }),
   z.strictObject({ kind: z.literal("human") }),
 ]);

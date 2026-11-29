@@ -42,7 +42,12 @@ import { CORE_COMMANDS, type CoreCommand } from "./commands/core.ts";
 import { COMMANDS } from "./commands/mod.ts";
 import { ROSTER_CHANGING_COMMANDS } from "./commands/remote.ts";
 import { parseWorkspaceText } from "./commands/tab.ts";
-import type { Command, CommandCore, CommandResult } from "./commands/types.ts";
+import type {
+  Command,
+  CommandCore,
+  CommandResult,
+  CommandTerminal,
+} from "./commands/types.ts";
 import { agentCredential } from "./connection/client/token.ts";
 import { openConnection, stopCore } from "./connection/mod.ts";
 import { helpJson, helpText } from "./help.ts";
@@ -55,6 +60,7 @@ import {
   wordsOf,
 } from "./parser.ts";
 import { remoteCore } from "./remote-core.ts";
+import { processTerminal } from "./terminal.ts";
 
 // 시험이 끼우는 환경이다. 없으면 process의 것이다.
 type CliOptions = {
@@ -71,6 +77,7 @@ type CliOptions = {
   // core를 찾고 띄우는 IO. 없으면 node adapter를 쓴다.
   dial?: ControlDial;
   spawnDetached?: SpawnDetached;
+  terminal?: CommandTerminal;
 };
 
 function ambientEnv(): { get(name: string): string | undefined } {
@@ -381,6 +388,7 @@ export async function cliMain(
         ? parseWorkspaceText(env.get("LOPHN_WORKSPACE") ?? "")
         : undefined,
     cwd: process.cwd(),
+    terminal: options.terminal ?? processTerminal(env),
     clock: systemClock,
     signal: new AbortController().signal,
   });

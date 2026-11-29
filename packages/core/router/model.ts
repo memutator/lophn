@@ -72,6 +72,9 @@ export type RouteInput = {
   permissionMode?: PermissionMode;
   // 새 project session이 묶일 git worktree id(없으면 spawn inherit 규칙 또는 원본 폴더).
   worktreeId?: Id<"wkt"> | null;
+  // 새 session이 쓸 provider 계정과 harness 계정(지정 값). 없으면 그때의 active다.
+  credential?: string;
+  harnessAccount?: string;
 };
 
 export type RouteResult = {

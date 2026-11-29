@@ -1,0 +1,248 @@
+// Claude Code·Codex 추가 계정의 등록·지우기 처리기와 띄울 때의 계정 폴더다. 로그인은 그 CLI process를 띄우므로 ledger transaction
+// 밖(writer 앞 처리기·memory route)에서 돈다. 계정 폴더는 data root 안에만 만들고 사람의 기본 폴더(`~/.claude`·`~/.codex`)는 바꾸지 않는다.
+import { spawn } from "node:child_process";
+import { readFile, realpath } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import process from "node:process";
+import { createIdSource, err, ok, type Result } from "../../../../base/mod.ts";
+import {
+  type HarnessAccount,
+  type HarnessAccountHarness,
+  harnessAccountList,
+  harnessAccountSignIn,
+  harnessAccountSignInCancel,
+  harnessAccountSignInCode,
+  harnessAccountSignInState,
+} from "../../../../protocol/coding-agent/harness-accounts.ts";
+import { publishStateChanged } from "../../../../protocol/events/changes.ts";
+import type { AuthenticatedContext } from "../../../../protocol/server/mod.ts";
+import {
+  accountEnvOf,
+  folderInUse,
+  loginEnv,
+  readIdentity,
+  spawnLogin,
+} from "../../../harness-accounts/cli-login.ts";
+import {
+  accountFolder,
+  claudeKeychainServices,
+  codexOAuthBlocked,
+  discardCodexReauth,
+  prepareAccountFolder,
+  prepareCodexReauth,
+  promoteCodexAuth,
+  removeAccountFolder,
+  restoreClaudeCredentials,
+  snapshotClaudeCredentials,
+  syncAccountFolder,
+} from "../../../harness-accounts/layout.ts";
+import {
+  type AccountLayout,
+  withHarnessAccounts,
+} from "../../../harness-accounts/sign-in.ts";
+import {
+  accountHarnessOf,
+  activeHarnessAccount,
+  resolveHarnessAccountRef,
+} from "../../../harness-accounts/store.ts";
+import { ledgerSnapshot } from "../../../lophn-agent/session/rewind/files.ts";
+import type { MemoryHandler } from "../../../server/mod.ts";
+import type { HarnessAccountLaunch } from "../../../harness-accounts/launch.ts";
+import type { WiringFactory } from "./context.ts";
+
+// 사람의 기본 폴더다. 사람이 env로 다른 곳을 정했으면 그곳이다. 읽기만 한다.
+export function defaultHarnessFolder(harness: HarnessAccountHarness): string {
+  return harness === "claude-code"
+    ? (process.env["CLAUDE_CONFIG_DIR"] ?? join(homedir(), ".claude"))
+    : (process.env["CODEX_HOME"] ?? join(homedir(), ".codex"));
+}
+
+const key = (route: { resource: string; method: string }) =>
+  `${route.resource}/${route.method}`;
+
+export const harnessAccountsWiring: WiringFactory = () => {
+  let ending: (() => void) | undefined;
+  return {
+    name: "harness-accounts",
+    build(ctx) {
+      const ids = createIdSource({ clock: ctx.clock, random: ctx.random });
+      const dataRoot = ctx.root.path;
+      const platform = process.platform;
+      const folderOf = (harness: HarnessAccountHarness, id: string) =>
+        accountFolder(dataRoot, harness, id);
+      const input = (harness: HarnessAccountHarness, id: string) => ({
+        harness,
+        id,
+        folder: folderOf(harness, id),
+        defaultFolder: defaultHarnessFolder(harness),
+        home: homedir(),
+        now: ctx.clock.now(),
+        platform,
+      });
+      const snapshot = <T>(read: Parameters<typeof ledgerSnapshot<T>>[1]) =>
+        ledgerSnapshot(ctx.ledgerPath, read);
+
+      const terminals = new Map<
+        string,
+        { runtime: string; account: string | null }
+      >();
+      const launch: HarnessAccountLaunch = {
+        bindTerminal(terminal, runtime, account) {
+          terminals.set(terminal, { runtime, account });
+        },
+        terminalAccount: (terminal) => terminals.get(terminal) ?? null,
+        active(runtime) {
+          const found = snapshot((lookup) =>
+            activeHarnessAccount(lookup.sql, runtime),
+          );
+          return found.ok ? found.value : null;
+        },
+        resolve(runtime, ref) {
+          const found = snapshot((lookup) =>
+            resolveHarnessAccountRef(lookup.sql, runtime, ref),
+          );
+          return found.ok ? found.value : found;
+        },
+        envOf(runtime, account) {
+          const harness = accountHarnessOf(runtime);
+          if (harness === null || account === null) return {};
+          return accountEnvOf(harness, folderOf(harness, account));
+        },
+        async prepare(runtime, account) {
+          const harness = accountHarnessOf(runtime);
+          if (harness === null || account === null) return;
+          const done = await syncAccountFolder(input(harness, account));
+          if (!done.ok) {
+            ctx.telemetry.logger.warn({
+              component: "harness-accounts",
+              event: "sync_failed",
+              fields: { account, code: done.error.code },
+            });
+          }
+        },
+      };
+      ctx.provide("harnessAccounts", launch);
+
+      // 지운 계정의 macOS Keychain 항목도 지운다(Claude는 폴더 경로 hash로 항목을 나눈다). 없는 항목은 오류가 아니다.
+      const dropKeychain = async (folder: string) => {
+        if (platform !== "darwin") return;
+        const real = await realpath(folder).catch(() => folder);
+        for (const service of claudeKeychainServices(folder, homedir(), real)) {
+          await new Promise<void>((resolve) => {
+            const child = spawn(
+              "security",
+              ["delete-generic-password", "-s", service],
+              { stdio: "ignore" },
+            );
+            child.on("error", () => resolve());
+            child.on("exit", () => resolve());
+          });
+        }
+      };
+
+      const layout: AccountLayout = {
+        folderOf,
+        prepare: (harness, id) => prepareAccountFolder(input(harness, id)),
+        async remove(harness, id) {
+          const folder = folderOf(harness, id);
+          const removed = await removeAccountFolder({ folder, harness, id });
+          if (removed.ok && harness === "claude-code") {
+            await dropKeychain(folder);
+          }
+          return removed;
+        },
+        identity: (harness, folder) => readIdentity(harness, folder),
+        async reauth(harness, id) {
+          const folder = folderOf(harness, id);
+          if (harness === "codex") {
+            const staging = await prepareCodexReauth(folder);
+            if (!staging.ok) return staging;
+            return ok({
+              folder: staging.value,
+              commit: () => promoteCodexAuth(folder),
+              undo: async () => {
+                await discardCodexReauth(folder);
+              },
+            });
+          }
+          const saved = await snapshotClaudeCredentials(folder);
+          if (!saved.ok) return saved;
+          return ok({
+            folder,
+            commit: () => Promise.resolve(ok(undefined)),
+            undo: async () => {
+              await restoreClaudeCredentials(folder, saved.value);
+            },
+          });
+        },
+        async blocked(harness) {
+          if (harness !== "codex") return null;
+          const provider = await codexOAuthBlocked(defaultHarnessFolder(harness));
+          return provider === null
+            ? null
+            : `Codex is set to the "${provider}" model provider in its config.toml, which does not use a ChatGPT sign-in; another ChatGPT account would not be used.`;
+        },
+        loginEnv: (harness, folder) => loginEnv(harness, folder, platform),
+        readText: (path) => readFile(path, "utf8").catch(() => null),
+        inUse: (harness, id) =>
+          folderInUse(harness, folderOf(harness, id), platform),
+      };
+
+      const accounts = async (
+        who: AuthenticatedContext,
+      ): Promise<Result<HarnessAccount[]>> => {
+        const read = await ctx.runtime.readers.read(harnessAccountList, who, {});
+        return read.ok
+          ? ok((read.value as { accounts: HarnessAccount[] }).accounts)
+          : read;
+      };
+      let handler: ReturnType<typeof withHarnessAccounts> | undefined;
+      const unready = (): Result<never> =>
+        err({ code: "unavailable", message: "harness accounts are not ready" });
+      return ok({
+        writer: (inner) => {
+          handler = withHarnessAccounts(inner, {
+            layout,
+            spawn: spawnLogin,
+            accounts,
+            newId: () => ids.newId("hac"),
+            newKey: () => ids.newId("idk"),
+            changed: () =>
+              publishStateChanged(ctx.bus, ctx.clock.now(), [
+                { name: "harness_accounts", id: null },
+              ]),
+          });
+          ending = handler.endAll;
+          return handler;
+        },
+        memory: [
+          [
+            key(harnessAccountSignIn),
+            ((who, raw) =>
+              handler?.signIn(who, raw) ?? unready()) satisfies MemoryHandler,
+          ],
+          [
+            key(harnessAccountSignInState),
+            ((_who, raw) =>
+              handler?.signInState(raw) ?? unready()) satisfies MemoryHandler,
+          ],
+          [
+            key(harnessAccountSignInCode),
+            ((_who, raw) =>
+              handler?.signInCode(raw) ?? unready()) satisfies MemoryHandler,
+          ],
+          [
+            key(harnessAccountSignInCancel),
+            ((_who, raw) =>
+              handler?.signInCancel(raw) ?? unready()) satisfies MemoryHandler,
+          ],
+        ],
+      });
+    },
+    closeIntake() {
+      ending?.();
+      return Promise.resolve();
+    },
+  };
+};

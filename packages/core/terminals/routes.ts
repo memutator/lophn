@@ -68,6 +68,16 @@ export function createTerminalRoutes(deps: {
   ): void;
   // 터미널에 붙여 넣은 이미지를 저장할 임시 폴더.
   pasteImageDir?: string;
+  // Claude Code·Codex 탭이 쓸 계정을 푼다(없으면 그 harness의 active). 그 탭의 shell env와, 열린 뒤 그 탭에 묶을 계정이다.
+  harnessAccount?(input: {
+    harness: string;
+    account?: string;
+  }): Result<{ account: string | null; env: Record<string, string> }>;
+  bindHarnessAccount?(
+    terminal: string,
+    harness: string,
+    account: string | null,
+  ): void;
 }) {
   const { terminals } = deps;
   const leases = new Map<string, { terminal: string; expiresAt: number }>();
@@ -121,6 +131,7 @@ export function createTerminalRoutes(deps: {
         resume?: { harness: string; external_session: string };
         key?: string;
         tab?: { relation: TabRelation | null };
+        harness_account?: { harness: string; account?: string };
       },
     ) {
       const types = input.command !== undefined || input.resume !== undefined;
@@ -130,10 +141,24 @@ export function createTerminalRoutes(deps: {
         );
       }
       return once(opens, input.key, async () => {
-        const { key: _key, tab, ...open } = input;
-        const opened = await terminals.open(open);
+        const { key: _key, tab, harness_account: chosen, ...open } = input;
+        const account =
+          chosen === undefined || deps.harnessAccount === undefined
+            ? null
+            : deps.harnessAccount(chosen);
+        if (account !== null && !account.ok) return account;
+        const opened = await terminals.open(
+          account === null ? open : { ...open, env: account.value.env },
+        );
         if (!opened.ok) return opened;
         const terminal = opened.value.terminal_ref;
+        if (account !== null && chosen !== undefined) {
+          deps.bindHarnessAccount?.(
+            terminal,
+            chosen.harness,
+            account.value.account,
+          );
+        }
         if (tab !== undefined)
           deps.openTab(input.project, terminal, tab.relation);
         return ok({ terminal, runtime: opened.value });

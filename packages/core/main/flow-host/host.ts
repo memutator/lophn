@@ -620,6 +620,12 @@ export function createFlowHost(deps: FlowHostDeps): FlowHost {
                   ...(request.worktree !== undefined
                     ? { worktree: request.worktree }
                     : {}),
+                  ...(request.credential !== undefined
+                    ? { credential: request.credential }
+                    : {}),
+                  ...(request.harness_account !== undefined
+                    ? { harness_account: request.harness_account }
+                    : {}),
                   ...(request.on !== undefined ? { on: request.on } : {}),
                   signal: controller.signal,
                 });

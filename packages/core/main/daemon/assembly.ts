@@ -14,6 +14,7 @@ import { a2aListsWiring } from "./wiring/a2a-lists.ts";
 import { acpWiring } from "./wiring/acp.ts";
 import { createCoreRegistration as createAcpRegistration } from "./wiring/acp-registration.ts";
 import { createLedgerRegistration as createHarnessAccountsRegistration } from "../../harness-accounts/register.ts";
+import { harnessAccountsWiring } from "./wiring/harness-accounts.ts";
 import {
   agentDeleteWiring,
   createCoreRegistration as createAgentDeleteRegistration,
@@ -198,6 +199,8 @@ export const WIRINGS: readonly WiringFactory[] = [
   // workspace-rename이 layout을 판 10으로, global-floats-tabs가 전역 float을 판 2로 올린 뒤에 두 파일에서 Agent 탭을 걷어낸다.
   shellAgentTabsWiring,
   routerWiring,
+  // 쓰기 앞 처리기(계정 지우기)이고, 뒤의 터미널·harness wiring이 띄울 때 계정 폴더 env를 읽는다.
+  harnessAccountsWiring,
   appsWiring,
   // 쓰기 앞 처리기는 앞이 안쪽이다. lophn-agent의 session 정리(rewind files)보다 안쪽이라 app.delete의 session 정리도 이 위에서 한다.
   appsDeleteWiring,

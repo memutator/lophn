@@ -247,6 +247,9 @@ export function createConversationCommands(deps: ConversationDeps): {
           workspace: { kind: "project", id: input.project },
           worktreeId: input.worktree_id ?? null,
           tab: true,
+          ...(input.harness_account === undefined
+            ? {}
+            : { harnessAccount: input.harness_account }),
         });
         if (!started.ok) return started;
         if (input.external_session_id === null) {

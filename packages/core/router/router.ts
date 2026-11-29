@@ -317,6 +317,8 @@ export function createRouter(deps: RouterDeps): Router {
       | "workflowOrigin"
       | "worktreeId"
       | "unlimited"
+      | "credential"
+      | "harnessAccount"
     >,
   ): Result<Resolved> {
     const opened = directory.open(
@@ -337,6 +339,12 @@ export function createRouter(deps: RouterDeps): Router {
         ...(input.worktreeId === undefined
           ? {}
           : { worktreeId: input.worktreeId }),
+        ...(input.credential === undefined
+          ? {}
+          : { credential: input.credential }),
+        ...(input.harnessAccount === undefined
+          ? {}
+          : { harnessAccount: input.harnessAccount }),
         ...(input.unlimited === true ? { unlimited: true } : {}),
       },
     );

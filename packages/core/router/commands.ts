@@ -465,6 +465,12 @@ const spawnCommand: CommandDefinition<typeof a2aSpawn> = {
       ...(input.worktree !== undefined && input.worktree !== "inherit"
         ? { worktreeId: input.worktree as Id<"wkt"> }
         : {}),
+      ...(input.credential === undefined
+        ? {}
+        : { credential: input.credential }),
+      ...(input.harness_account === undefined
+        ? {}
+        : { harnessAccount: input.harness_account }),
     });
     if (!routed.ok) return routed;
     const { call, session, fail_reason } = routed.value;

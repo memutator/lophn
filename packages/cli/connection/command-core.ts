@@ -12,5 +12,7 @@ export function clientCore(client: CoreClient): CommandCore {
         idempotency_key: options.key,
         compare: options.compare ?? {},
       }) as never,
+    upload: (route, input, bytes) =>
+      client.upload(route, input, bytes) as never,
   };
 }

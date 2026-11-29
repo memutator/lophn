@@ -61,6 +61,8 @@ export type HarnessMembers = {
     worktree_id: string | null;
     cli_session: string;
     taken: ReadonlySet<string>;
+    // 그 GUI 탭. 탭이 쓰는 계정이 팀원 session의 계정이다.
+    terminal: string;
   }): Promise<Result<string>>;
   /** 지정한 custom harness agent의 새 GUI 탭 팀원 session을 연다(`external_session_id: null`). */
   openForAgent?(input: {
@@ -462,6 +464,7 @@ export function createGuiMembers(deps: {
           worktree_id: member.worktree,
           cli_session: cli,
           taken,
+          terminal: member.terminal,
         });
         if (!ensured.ok) {
           deps.log(`gui member: not opened: ${ensured.error.message}`);

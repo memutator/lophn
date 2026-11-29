@@ -409,11 +409,17 @@ export const harnessWiring: WiringFactory = () => {
           const id = ids.newId("ses");
           // SessionStarted가 화면으로 가기 전에 표시한다.
           memberOf.set(id, true);
+          const bound = ctx.peek.harnessAccounts?.terminalAccount(
+            input.terminal,
+          );
           const opened = await command(openHarnessMember.name, {
             id,
             harness: input.harness,
             project: input.project,
             external_session_id: input.cli_session,
+            ...(bound == null
+              ? {}
+              : { harness_account: bound.account ?? "default" }),
             ...(input.worktree_id === null
               ? {}
               : { worktree_id: input.worktree_id }),
@@ -627,8 +633,15 @@ export const harnessWiring: WiringFactory = () => {
           const found = harnessSession(session);
           if (!found.ok) return {};
           const row = found.value.row;
+          // session을 열 때 정한 Claude Code·Codex 계정의 폴더다. 사람의 기본 로그인이면 빈 env다.
+          const launch = ctx.peek.harnessAccounts;
+          let account: Record<string, string> = {};
+          if (launch !== undefined && row.harness !== null) {
+            await launch.prepare(row.harness, row.harness_account);
+            account = launch.envOf(row.harness, row.harness_account);
+          }
           if (row.workspace_kind !== "project" || row.worktree_id === null) {
-            return {};
+            return account;
           }
           const wt = ledgerSnapshot(ctx.ledgerPath, (lookup) =>
             lookup.sql.get(
@@ -636,12 +649,13 @@ export const harnessWiring: WiringFactory = () => {
               [row.worktree_id!, row.workspace_id!],
             ),
           );
-          if (!wt.ok || wt.value === undefined) return {};
+          if (!wt.ok || wt.value === undefined) return account;
           const branch =
             wt.value["branch"] === null || wt.value["branch"] === undefined
               ? null
               : String(wt.value["branch"]);
           return {
+            ...account,
             PROJECT_ROOT: String(wt.value["repo_root"]),
             WORKTREE_PATH: String(wt.value["path"]),
             WORKTREE_ID: String(wt.value["id"]),

@@ -89,6 +89,10 @@ export const a2aSpawn = defineCommand({
     worktree: z
       .union([z.literal("new"), z.literal("inherit"), idSchema("wkt")])
       .optional(),
+    // 자식 session이 쓸 provider 계정(id·이름·이메일). 사람이 짠 돌려쓰기 정책을 agent가 따른다. 없으면 그때의 active다.
+    credential: z.string().trim().min(1).max(200).optional(),
+    // Claude Code·Codex 자식이 쓸 그 harness 계정(`default`는 사람의 기본 로그인). 없으면 그 harness의 active다.
+    harness_account: z.string().trim().min(1).max(200).optional(),
     // 보낸 쪽 tool call ID. 같은 호출을 다시 보내도 session이 하나만 생긴다.
     dedup: z.string().min(1),
   }),

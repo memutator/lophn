@@ -123,6 +123,8 @@ export const flowAgentRequestSchema = z.strictObject({
   session: flowSessionChoiceSchema.optional(),
   open: sessionOpenModeSchema.optional(),
   worktree: worktreePolicySchema.optional(),
+  credential: z.string().trim().min(1).max(200).optional(),
+  harness_account: z.string().trim().min(1).max(200).optional(),
   step: z.string().min(1).optional(),
   on: z.string().min(1).optional(),
   cancel_id: z.string().min(1).optional(),

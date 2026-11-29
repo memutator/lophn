@@ -266,6 +266,10 @@ function handOff(
     ...(plan.worktree_id !== undefined
       ? { worktreeId: plan.worktree_id as Id<"wkt"> }
       : {}),
+    ...(plan.credential !== undefined ? { credential: plan.credential } : {}),
+    ...(plan.harness_account !== undefined
+      ? { harnessAccount: plan.harness_account }
+      : {}),
     // 사람 step(by: me / human())은 사람이 바로 대화·질문(ask)·승인에 답하는 자리이므로 attended turn으로 연다.
     unattended: !plan.human_turn,
   };

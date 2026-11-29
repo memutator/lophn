@@ -314,6 +314,8 @@ export type RunAgentCallRequest = {
   session?: SessionChoice | Id<"ses">;
   open?: SessionOpenMode;
   worktree?: WorktreePolicy;
+  credential?: string;
+  harness_account?: string;
   on?: string;
   signal?: AbortSignal;
 };
@@ -1717,6 +1719,10 @@ export function createWorkflowService(
           : {}),
         ...(resolvedWorktreeId !== undefined
           ? { worktreeId: resolvedWorktreeId }
+          : {}),
+        ...(req.credential !== undefined ? { credential: req.credential } : {}),
+        ...(req.harness_account !== undefined
+          ? { harnessAccount: req.harness_account }
           : {}),
         sameSession,
         origin: {

@@ -217,6 +217,8 @@ type TabDeps = {
     worktree_id?: string;
     command?: string;
     resume?: { harness: string; external_session: string };
+    // 그 탭이 띄울 Claude Code·Codex(그 harness의 active 계정 폴더로 띄운다).
+    harness?: string;
   }): Promise<Result<string>>;
   // `tab open --terminal`로 agent용 TUI 터미널을 연다. command가 있으면 exec로 실행하고 없으면 대화형 shell이다.
   openAgentTerminal?(input: {
@@ -650,6 +652,7 @@ export function createTabHandlers(deps: TabDeps) {
           ? {}
           : { worktree_id: from!.worktree_id }),
         command,
+        harness,
       });
       if (!terminal.ok) return terminal;
       const origin = workflowOriginOf(from!.workflow_origin);
@@ -1424,8 +1427,25 @@ export const hostQueueWiring: WiringFactory = () => {
             .filter((one) => one.discovery === "detected")
             .map((one) => one.harness_id),
         handoffs: fileHandoffs(ctx.root.path),
-        async openTerminal(input) {
-          const opened = await ctx.terminals.open(input);
+        async openTerminal({ harness, ...input }) {
+          const launch = ctx.peek.harnessAccounts;
+          const runtime = harness ?? input.resume?.harness;
+          const account =
+            launch === undefined || runtime === undefined
+              ? null
+              : launch.active(runtime);
+          if (account !== null && runtime !== undefined) {
+            await launch?.prepare(runtime, account);
+          }
+          const opened = await ctx.terminals.open({
+            ...input,
+            ...(account === null || runtime === undefined
+              ? {}
+              : { env: launch!.envOf(runtime, account) }),
+          });
+          if (opened.ok && runtime !== undefined && account !== null) {
+            launch?.bindTerminal(opened.value.terminal_ref, runtime, account);
+          }
           return opened.ok ? ok(opened.value.terminal_ref) : opened;
         },
         async openAgentTerminal(input) {

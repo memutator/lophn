@@ -8,6 +8,7 @@ import type {
   CommandRoute,
   MemoryRoute,
   ReadRoute,
+  UploadRoute,
 } from "../../protocol/base/route.ts";
 import type {
   Workspace,
@@ -27,6 +28,28 @@ export type CommandCore = {
     input: unknown,
     options: { key: string; compare?: unknown },
   ): Promise<Result<z.output<R["output"]>>>;
+  // upload route. 입력은 header로, bytes는 body로 간다. binary만 가진다: `lophn` tool은 secret 값을 나르지 않는다.
+  upload?<R extends UploadRoute>(
+    route: R,
+    input: unknown,
+    bytes: Uint8Array,
+  ): Promise<Result<z.output<R["output"]>>>;
+};
+
+// 사람의 터미널이다. 값을 묻고(API key, 붙여 넣는 주소) 기다리는 동안 안내를 쓴다. 안내는 stderr로 가서 `--json`의 stdout을 건드리지 않는다.
+export type CommandTerminal = {
+  // stdin이 TTY다. 아니면 `secret`은 실패하고 `line`은 바로 null이다.
+  interactive: boolean;
+  print(text: string): void;
+  // echo 없이 한 줄을 읽는다.
+  secret(prompt: string): Promise<Result<string>>;
+  // 한 줄을 읽는다. stdin이 닫혔거나 signal이 끊기면 null이다.
+  line(prompt: string, signal?: AbortSignal): Promise<string | null>;
+  // stdin을 끝까지 읽는다(`--api-key-stdin`).
+  stdin(): Promise<Uint8Array>;
+  env(name: string): string | undefined;
+  // Ctrl-C를 받으면 부른다. 돌려준 함수로 푼다. 걸려 있는 동안 Ctrl-C가 process를 바로 끝내지 않는다.
+  onInterrupt(handler: () => void): () => void;
 };
 
 export type CommandContext = {
@@ -43,6 +66,8 @@ export type CommandContext = {
   // lophn agent의 tool call 신원이다. core가 agent caller를 기록된 tool call과 대조하므로 명령이 앱 호출 같은 caller를 받는 route에 넘긴다.
   // binary에는 없다(사람은 run을 거친다).
   caller?: { session: string; turn: string; tool_call: string };
+  // binary만 채운다. `lophn` tool에는 없어서 사람에게 값을 묻는 명령은 거기서 invalid_input이다.
+  terminal?: CommandTerminal;
   clock: Clock;
   signal: AbortSignal;
 };

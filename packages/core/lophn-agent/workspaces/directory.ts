@@ -354,6 +354,12 @@ export function createSessionDirectory(
         ...(inheritedWorktreeId === undefined
           ? {}
           : { worktreeId: inheritedWorktreeId }),
+        ...(options?.credential === undefined
+          ? {}
+          : { credential: options.credential }),
+        ...(options?.harnessAccount === undefined
+          ? {}
+          : { harnessAccount: options.harnessAccount }),
       });
       return started.ok ? ok(targetOf(started.value)) : started;
     },

@@ -1130,6 +1130,12 @@ export const workflowsWiring: WiringFactory = () => {
             ...(input.worktreeId !== undefined
               ? { worktree_id: input.worktreeId }
               : {}),
+            ...(input.credential !== undefined
+              ? { credential: input.credential }
+              : {}),
+            ...(input.harnessAccount !== undefined
+              ? { harness_account: input.harnessAccount }
+              : {}),
             delivery: {
               to:
                 input.session === undefined

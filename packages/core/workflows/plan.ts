@@ -132,8 +132,14 @@ export function planHandoff(input: {
   const open = step.open ?? participant.open ?? (human ? "tab" : undefined);
   const worktree = step.worktree ?? participant.worktree;
   const permissionMode = step.permission_mode;
+  const credential = step.credential ?? participant.credential;
+  const harnessAccount = step.harness_account ?? participant.harness_account;
   const common = {
     ...base,
+    ...(credential !== undefined ? { credential } : {}),
+    ...(harnessAccount !== undefined
+      ? { harness_account: harnessAccount }
+      : {}),
     participant: assignee.role,
     assignee,
     human_turn: human,

@@ -63,6 +63,8 @@ export const handoffPlanSchema = z
     permission_mode: permissionModeSchema.optional(),
     worktree: worktreePolicySchema.optional(),
     worktree_id: idSchema("wkt").optional(),
+    credential: z.string().min(1).max(200).optional(),
+    harness_account: z.string().min(1).max(200).optional(),
     // 이 컴퓨터의 받는 곳(to)이거나, 다른 컴퓨터의 받는 곳(remote: 명단의 그 컴퓨터와 기계를 건너는 주소)이다.
     delivery: z
       .union([

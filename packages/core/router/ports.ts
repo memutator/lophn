@@ -135,6 +135,9 @@ export interface SessionDirectory {
       workflowOrigin?: WorkflowOrigin;
       // project session이 묶일 git worktree id.
       worktreeId?: Id<"wkt"> | null;
+      // 새 session이 쓸 provider 계정과 harness 계정(지정 값).
+      credential?: string;
+      harnessAccount?: string;
       // 팀 상한(인원, 깊이)을 세지 않는다.
       unlimited?: boolean;
     },

@@ -210,6 +210,22 @@ export const terminalsWiring: WiringFactory = () => {
           ctx.peek.deviceKind?.(principal) === "phone" ||
           (ctx.peek.terminalInputGrant?.(principal) ?? false),
         capability: (value) => ctx.peek.shellCapabilities?.has(value) ?? false,
+        harnessAccount(chosen) {
+          const launch = ctx.peek.harnessAccounts;
+          if (launch === undefined) return ok({ account: null, env: {} });
+          let account: string | null;
+          if (chosen.account === undefined) {
+            account = launch.active(chosen.harness);
+          } else {
+            const resolved = launch.resolve(chosen.harness, chosen.account);
+            if (!resolved.ok) return resolved;
+            account = resolved.value;
+          }
+          void launch.prepare(chosen.harness, account);
+          return ok({ account, env: launch.envOf(chosen.harness, account) });
+        },
+        bindHarnessAccount: (terminal, harness, account) =>
+          ctx.peek.harnessAccounts?.bindTerminal(terminal, harness, account),
         openTab(project, terminal, relation) {
           ctx.hostQueue.openTab({
             owner: "person",

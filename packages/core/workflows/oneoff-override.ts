@@ -410,6 +410,10 @@ export function serializeInstanceToYaml(input: {
           ...(s.join !== undefined ? { join: s.join } : {}),
           ...(s.open !== undefined ? { open: s.open } : {}),
           ...(s.worktree !== undefined ? { worktree: s.worktree } : {}),
+          ...(s.credential !== undefined ? { credential: s.credential } : {}),
+          ...(s.harness_account !== undefined
+            ? { harness_account: s.harness_account }
+            : {}),
         };
         steps[s.name] = stepObj;
       }

@@ -5,7 +5,16 @@
 import { request as httpRequest } from "node:http";
 import type { LophnError } from "../../../base/mod.ts";
 import { err, ok, type Result } from "../../../base/mod.ts";
+import {
+  errorBodySchema,
+  errorCodeForStatus,
+} from "../../../protocol/base/errors.ts";
 import type { CommandRoute, Route } from "../../../protocol/base/mod.ts";
+import {
+  routePath,
+  UPLOAD_INPUT_HEADER,
+  type UploadRoute,
+} from "../../../protocol/base/route.ts";
 import {
   createRpcClient,
   type RpcFetch,
@@ -14,10 +23,20 @@ import { commandsResult } from "../../../protocol/server/mod.ts";
 
 // Node의 기본 fetch(undici)는 headersTimeout이 5분(300s)이라 사람 승인·secret 입력을 기다리는
 // CLI core 호출이 5분 뒤 끊긴다. http:// loopback 호출은 `node:http`로 timeout 없이 기다린다.
-const nodeHttpRpcFetch: RpcFetch = (input, init) => {
+// upload body는 bytes다. RpcFetch의 body 칸은 글이지만 아래 구현과 node fetch는 bytes도 그대로 보낸다.
+type ByteFetch = (
+  input: string,
+  init: {
+    method: string;
+    headers: Record<string, string>;
+    body?: string | Uint8Array;
+  },
+) => ReturnType<RpcFetch>;
+
+const nodeHttpRpcFetch: ByteFetch = (input, init) => {
   const url = new URL(input);
   if (url.protocol !== "http:") {
-    return fetch(input, init).then(async (response) => ({
+    return fetch(input, init as RequestInit).then(async (response) => ({
       status: response.status,
       headers: response.headers,
       bytes: new Uint8Array(await response.arrayBuffer()),
@@ -99,6 +118,13 @@ export type CoreClient = {
   // read·memory route는 envelope 없이 입력을 그대로 보낸다. 쓰기가 아니므로
   // 응답을 잃어도 effect_unknown이 아니라 전송 실패(unavailable)다.
   read(route: Route, input: unknown): Promise<Result<unknown>>;
+  // upload route. 입력은 `x-lophn-input` header(base64url JSON), bytes는 octet-stream body다. 응답을 잃어도 다시 보내지 않는다:
+  // body가 secret이고 core가 같은 요청을 가려낼 key가 없다.
+  upload(
+    route: UploadRoute,
+    input: unknown,
+    bytes: Uint8Array,
+  ): Promise<Result<unknown>>;
 };
 
 // 쓰기 응답 유실 진단이다. 원래 key와 대상 read 안내를 details에 남긴다.
@@ -166,6 +192,57 @@ export function createCoreClient(options: CoreClientOptions): CoreClient {
         });
       }
       return rpcClient.call(route, input as never);
+    },
+    async upload(route, input, bytes) {
+      const checked = route.input.safeParse(input);
+      if (!checked.success) {
+        return err({ code: "invalid_input", message: "invalid input" });
+      }
+      let response: Awaited<ReturnType<RpcFetch>>;
+      try {
+        response = await (fetchImpl as ByteFetch)(
+          `${base}${routePath(route)}`,
+          {
+            method: "POST",
+            headers: {
+              authorization: `Bearer ${options.token}`,
+              "content-type": "application/octet-stream",
+              [UPLOAD_INPUT_HEADER]: Buffer.from(
+                JSON.stringify(checked.data),
+              ).toString("base64url"),
+            },
+            body: bytes,
+          },
+        );
+      } catch {
+        return err({
+          code: "unavailable",
+          message: "transport failed",
+          details: { reason: "transport_failed" },
+        });
+      }
+      let json: unknown;
+      try {
+        json = JSON.parse(new TextDecoder().decode(response.bytes));
+      } catch {
+        json = undefined;
+      }
+      if (response.status !== 200) {
+        const failed = errorBodySchema.safeParse(json);
+        return err(
+          failed.success
+            ? failed.data.error
+            : {
+                code: errorCodeForStatus(response.status) ?? "internal",
+                message: "request failed",
+              },
+        );
+      }
+      const output = route.output.safeParse(json);
+      if (!output.success) {
+        return err({ code: "internal", message: "unexpected response" });
+      }
+      return ok(output.data);
     },
   };
 }

@@ -5,6 +5,7 @@
 //   environment → assemble → schemaSteps·schemaStepsAfterTeams → migration → machine(machine.json) → dataSteps → restartOwners → operations
 //   → prepare → openRuntime → records → build → API → start → ready → afterReady
 // 종료 순서: closeIntake → server.stop → closeChildren → 감독 정지 → closeWork → runtime.close → stopped
+import type { HarnessAccountLaunch } from "../../../harness-accounts/launch.ts";
 import type { Clock, RandomSource, Result } from "../../../../base/mod.ts";
 import type { AcpTabHandlers } from "../../../../protocol/acp/mod.ts";
 import type { Frame, Id, Route } from "../../../../protocol/base/mod.ts";
@@ -338,6 +339,8 @@ type Late = {
   // harness wiring이 낸다. 터미널 GUI 탭의 팀원 session을 열고 그 queue와 turn을 다룬다(terminal-agents가 쓴다). `isMember`는 화면에
   // 내는 Bus가 팀원 session의 event를 거르는 데 쓴다.
   harnessMembers: HarnessMembers & { isMember(session: string): boolean };
+  // harness-accounts wiring이 낸다. lophn이 띄우는 Claude Code·Codex의 계정 폴더 env다.
+  harnessAccounts: HarnessAccountLaunch;
   // approvals가 낸다. 답 없는 질문의 기다림(메모리).
   questionWaits: ReturnType<typeof createQuestionWaits>;
   // session-snapshots가 낸다. agent runtime이 보낸 쓰는 중인 model 글과 도는 turn의 active를 받아 snapshot의
@@ -490,6 +493,7 @@ const LATE_KEYS: Record<keyof Late, true> = {
   phoneLink: true,
   harnessHold: true,
   harnessMembers: true,
+  harnessAccounts: true,
   questionWaits: true,
   liveTurns: true,
   writer: true,

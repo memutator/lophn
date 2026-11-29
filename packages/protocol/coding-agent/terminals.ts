@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { harnessAccountHarnessSchema } from "./harness-accounts.ts";
 import { idSchema } from "../base/ids.ts";
 import { defineMemory, defineRead } from "../base/route.ts";
 import { tabRelationSchema } from "../lophn-agent/host-queue.ts";
@@ -201,6 +202,14 @@ export const terminalsOpen = defineMemory({
       .optional(),
     key: z.string().min(1).max(200).optional(),
     tab: z.strictObject({ relation: tabRelationSchema.nullable() }).optional(),
+    // Claude Code·Codex 탭이면 그 탭이 쓸 계정(id·이름·이메일, `default`는 사람의 기본 로그인). 없으면 그 harness의 active다.
+    // 그 탭의 shell과 GUI가 띄우는 CLI만 그 계정 폴더를 쓴다.
+    harness_account: z
+      .strictObject({
+        harness: harnessAccountHarnessSchema,
+        account: z.string().trim().min(1).max(200).optional(),
+      })
+      .optional(),
   }),
   output: z.strictObject({
     terminal: terminalRefSchema,

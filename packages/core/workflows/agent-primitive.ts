@@ -84,6 +84,8 @@ export type AgentHandOffInput = {
   open?: SessionOpenMode;
   permissionMode?: PermissionMode;
   worktreeId?: Id<"wkt">;
+  credential?: string;
+  harnessAccount?: string;
 };
 
 export type AgentHandOffResult =
@@ -178,6 +180,9 @@ export type AgentPrimitiveRequest = {
   permissionMode?: PermissionMode;
   // 새 session에 묶일 worktree id(있으면 지정된 worktree에서 실행).
   worktreeId?: Id<"wkt">;
+  // 새 session이 쓸 provider 계정과 harness 계정(지정 값).
+  credential?: string;
+  harnessAccount?: string;
   // mode: "report"에서 stall이 났을 때 stalled Outcome으로 바로 끝낼지(true), report/cancel을 계속 기다릴지(false, 기본).
   stalledResolves?: boolean;
   signal?: AbortSignal;
@@ -728,6 +733,10 @@ export function runAgentPrimitive(
         ? { permissionMode: req.permissionMode }
         : {}),
       ...(req.worktreeId !== undefined ? { worktreeId: req.worktreeId } : {}),
+      ...(req.credential !== undefined ? { credential: req.credential } : {}),
+      ...(req.harnessAccount !== undefined
+        ? { harnessAccount: req.harnessAccount }
+        : {}),
     };
 
     void Promise.resolve()

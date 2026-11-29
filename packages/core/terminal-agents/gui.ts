@@ -90,6 +90,8 @@ export type TabGuiDeps = {
     credentialFile: string | null;
     launch?: HarnessLaunchConfig;
   } | null;
+  /** 그 탭이 쓰는 Claude Code·Codex 계정의 폴더 env(탭을 열 때 정했다). 사람의 기본 로그인이면 빈 env다. */
+  accountEnv?(terminalRef: string): Readonly<Record<string, string>>;
   log(message: string): void;
   /** handle이 열리거나 닫히거나, view나 그 session의 상태(title, turn phase)가 바뀌었다. coding session 목록과 통합 agent 상태를 다시 만든다. */
   changed?(terminalRef?: string): void;
@@ -279,6 +281,7 @@ export function createTabGui(deps: TabGuiDeps): TabGui {
       // hook 표지와 session 표지: GUI가 띄운 CLI는 탭의 shell 아래가 아니라 core 아래라 앱이 shell_pid로 찾을 수 없다.
       env: {
         ...deps.terminals.hookEnv(terminalRef),
+        ...deps.accountEnv?.(terminalRef),
         [SESSION_ENV_NAME]: terminalSessionId(terminalRef),
         ...(credential === null
           ? {}

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { accountRefSchema } from "../lophn-agent/agent-sessions.ts";
 import { idSchema } from "../base/ids.ts";
 import { atSchema, seqSchema } from "../base/values.ts";
 import {
@@ -86,6 +87,10 @@ export const instanceStepSchema = z.strictObject({
   open: sessionOpenModeSchema.optional(),
   worktree: worktreePolicySchema.optional(),
   permission_mode: permissionModeSchema.optional(),
+  // 이 step(participant)의 session이 쓸 provider 계정과 Claude Code·Codex 계정(id·이름·이메일). 계정 돌려쓰기 정책은 사람이
+  // workflow로 짠다. 없으면 그때의 active다.
+  credential: accountRefSchema.optional(),
+  harness_account: accountRefSchema.optional(),
 });
 export type InstanceStep = z.infer<typeof instanceStepSchema>;
 
@@ -146,6 +151,9 @@ export const taskAssigneeSchema = z.strictObject({
     on: z.string().min(1).optional(),
     open: sessionOpenModeSchema.optional(),
     worktree: worktreePolicySchema.optional(),
+    // 이 task의 session이 쓰는 계정(지정 값). Run 화면과 task 행이 보인다.
+    credential: accountRefSchema.optional(),
+    harness_account: accountRefSchema.optional(),
   }),
   human: z.boolean(),
   override: z.boolean(),

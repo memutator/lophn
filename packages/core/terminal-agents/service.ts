@@ -78,6 +78,8 @@ export type TerminalAgentsDeps = {
     cli_session: string | null;
   }): Promise<Result<string>>;
   // 그 GUI 탭 팀원의 agent 정의(session이 있으면 그 session의 agent, 없으면 내장 coding_<harness>)가 가진 launch 설정.
+  // 그 터미널 탭이 쓰는 Claude Code·Codex 계정의 폴더 env다.
+  accountEnv?(terminalRef: string): Readonly<Record<string, string>>;
   memberLaunch?(
     harness: GuiHarness,
     session?: string | null,
@@ -295,6 +297,7 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
         ...(launch === undefined ? {} : { launch }),
       };
     },
+    ...(deps.accountEnv === undefined ? {} : { accountEnv: deps.accountEnv }),
     log: deps.log,
     changed(ref) {
       if (ref !== undefined) syncTerminalAgent(ref);

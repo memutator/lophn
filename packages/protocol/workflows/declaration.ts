@@ -23,6 +23,8 @@ export const declarationParticipantSchema = z.union([
     on: z.string().min(1).optional(),
     open: sessionOpenModeSchema.optional(),
     worktree: worktreePolicySchema.optional(),
+    credential: z.string().trim().min(1).max(200).optional(),
+    harness_account: z.string().trim().min(1).max(200).optional(),
   }),
 ]);
 
@@ -40,6 +42,9 @@ export const declarationStepSchema = z.looseObject({
   join: stepJoinModeSchema.optional(),
   open: sessionOpenModeSchema.optional(),
   worktree: worktreePolicySchema.optional(),
+  // 이 step의 session이 쓸 provider 계정과 Claude Code·Codex 계정. participant의 것보다 앞선다.
+  credential: z.string().trim().min(1).max(200).optional(),
+  harness_account: z.string().trim().min(1).max(200).optional(),
 });
 
 // 통합 선언 schema다. `kind`는 제거하되 기존 YAML에 남아 있으면 보존·무시하고,

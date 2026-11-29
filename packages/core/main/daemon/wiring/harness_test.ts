@@ -240,6 +240,7 @@ test("a tab never takes a member another tab already holds", async () => {
       project: PROJECT,
       worktree_id: null,
       cli_session: "cli-p",
+      terminal: "term_1",
     };
     const free = await kit.members.ensure({ ...input, taken: new Set() });
     assert.ok(free.ok && free.value === PROJECT_MEMBER);
@@ -287,6 +288,7 @@ test("a tab in a worktree opens its member pinned to that worktree and never tak
       worktree_id: worktree,
       cli_session: "cli-p",
       taken: new Set(),
+      terminal: "term_1",
     });
     assert.ok(opened.ok && opened.value !== PROJECT_MEMBER);
     const sent = kit.inputs.find((one) => one.command === "OpenHarnessMember");

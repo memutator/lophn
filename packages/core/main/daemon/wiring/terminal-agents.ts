@@ -366,6 +366,13 @@ export const terminalAgentsWiring: WiringFactory = () => {
           Promise.resolve(
             err({ code: "unavailable", message: "core is still starting" }),
           ),
+        accountEnv: (ref) => {
+          const launch = ctx.peek.harnessAccounts;
+          const bound = launch?.terminalAccount(ref) ?? null;
+          return launch === undefined || bound === null
+            ? {}
+            : launch.envOf(bound.runtime, bound.account);
+        },
         memberLaunch: (harness, session) => {
           const config = ledgerSnapshot(ctx.ledgerPath, (lookup) => {
             const agentId =

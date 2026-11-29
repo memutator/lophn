@@ -10,6 +10,7 @@ import { BROWSER_COMMANDS } from "./browser.ts";
 import { PROJECT_COMMAND_CLI_COMMANDS } from "./command.ts";
 import { FOLLOW_UP_COMMANDS } from "./follow-up.ts";
 import { HANDOFF_COMMANDS } from "./handoff.ts";
+import { HARNESS_ACCOUNT_COMMANDS } from "./harness-account.ts";
 import { IMPACT_COMMANDS } from "./impact.ts";
 import { JOB_COMMANDS } from "./job.ts";
 import { LOGIN_COMMANDS } from "./login.ts";
@@ -17,6 +18,7 @@ import { MACHINE_COMMANDS } from "./machine.ts";
 import { PACKAGE_COMMANDS } from "./package.ts";
 import { PREVIEW_COMMANDS } from "./preview.ts";
 import { PROJECT_COMMANDS } from "./project.ts";
+import { PROVIDER_COMMANDS } from "./provider.ts";
 import { RELEASE_COMMANDS } from "./release.ts";
 import { REMOTE_COMMANDS } from "./remote.ts";
 import { RUN_COMMANDS } from "./run.ts";
@@ -50,6 +52,7 @@ export const COMMANDS: readonly Command[] = [
   ...ARTIFACT_COMMANDS,
   ...FOLLOW_UP_COMMANDS,
   ...HANDOFF_COMMANDS,
+  ...HARNESS_ACCOUNT_COMMANDS,
   ...IMPACT_COMMANDS,
   ...JOB_COMMANDS,
   ...LOGIN_COMMANDS,
@@ -60,6 +63,7 @@ export const COMMANDS: readonly Command[] = [
   ...PACKAGE_COMMANDS,
   ...PREVIEW_COMMANDS,
   ...PROJECT_COMMANDS,
+  ...PROVIDER_COMMANDS,
   ...RELEASE_COMMANDS,
   ...REMOTE_COMMANDS,
   ...RUN_COMMANDS,

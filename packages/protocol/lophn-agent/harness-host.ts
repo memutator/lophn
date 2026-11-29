@@ -55,6 +55,8 @@ export const openHarnessMember = defineCommand({
     external_session_id: z.string().min(1).max(256).nullable(),
     // worktree에서 연 탭이면 그 worktree. session에 고정되어 권한 범위·활성 turn 가드·팀 상속이 그 checkout을 본다.
     worktree_id: idSchema("wkt").optional(),
+    // 그 탭이 쓰는 Claude Code·Codex 계정(`default`는 사람의 기본 로그인). 없으면 그 harness의 active다.
+    harness_account: z.string().trim().min(1).max(200).optional(),
   }),
   output: z.strictObject({ id: idSchema("ses"), state_seq: seqSchema }),
   compare: z.strictObject({}),

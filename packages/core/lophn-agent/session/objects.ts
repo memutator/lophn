@@ -57,7 +57,7 @@ export const SESSION_OBJECTS: ObjectDeclarations = {
     {
       kind: "session",
       lives: "ledger",
-      // 되살림은 agent의 `resume`이 한다(`workspaces/directory.ts`). 그래프의 `restore`는 지나지 않는다.
+      // 되살림은 agent의 `resume`(`workspaces/directory.ts`의 `reopen`)이 하고 그래프의 `restore`를 부른다.
       lifecycle: ["archive", "restore", "delete"],
       label(q, id) {
         const session = loadSession({ sql: q }, id);

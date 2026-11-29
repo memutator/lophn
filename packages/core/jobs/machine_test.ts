@@ -3,6 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { ok } from "../../base/mod.ts";
 import type { Tx } from "../../protocol/server/mod.ts";
+import { objectGraphRead } from "../object-graph/ports.ts";
 import { createSql } from "../storage/ledger/sqlite.ts";
 import { createJobCommands } from "./commands.ts";
 import { createDueCommands } from "./due.ts";
@@ -36,6 +37,7 @@ function txOf(db: DatabaseSync, now: () => string): Tx {
   const ports = new Map<unknown, unknown>([
     [jobZonePort, { zone: () => "UTC" }],
     [jobMachinePort, { id: () => ok(THIS_MACHINE) }],
+    [objectGraphRead, { state: () => "active" }],
     [
       jobEventPolicyPort,
       {

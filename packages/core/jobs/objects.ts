@@ -33,11 +33,13 @@ function ofJob(
 }
 
 // 앱에 묶인 job은 앱과 같이 지우고, 보관한 앱에 묶인 job은 enabled를 건드리지 않고 `target_unavailable`로 건너뛴다(되살리면 재개).
-const ofApp = (name: string, column: string, where: string) =>
-  ofJob(name, "app", column, where, {
-    on_delete: "cascade",
-    on_archive: "pause",
-  });
+// `isJobTargetUnavailable`은 만든 workspace를 보지 않아 `creator_workspace`만 `keep`이다.
+const ofApp = (
+  name: string,
+  column: string,
+  where: string,
+  on_archive: LedgerReference["on_archive"] = "pause",
+) => ofJob(name, "app", column, where, { on_delete: "cascade", on_archive });
 
 // agent를 지우면 그 agent가 만든 job과 그 agent를 부르는 `agent_run` job이 같이 간다. `action.agent`는 만들 때 푼 agent id다.
 const ofAgent = (name: string, column: string, where: string) =>
@@ -84,6 +86,7 @@ export const JOB_OBJECTS: ObjectDeclarations = {
       "jobs.jobs.creator_workspace",
       "creator_workspace",
       "creator_workspace = ?1",
+      "keep",
     ),
     ofApp(
       "jobs.jobs.trigger.$.app",

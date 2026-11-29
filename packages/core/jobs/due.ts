@@ -15,15 +15,17 @@ import type {
 } from "../../protocol/server/mod.ts";
 import { lophnEvent } from "../storage/ledger/after-commit.ts";
 import {
+  type ObjectGraphRead,
+  objectGraphRead,
+} from "../object-graph/ports.ts";
+import {
   isJobModeEscalated,
   isJobTargetUnavailable,
-  type JobTargetAvailability,
   type JobWorkflowModes,
   jobHeld,
   jobMachinePort,
   jobsChanged,
   jobZonePort,
-  targetAvailabilityOf,
   workflowModesPortOf,
 } from "./ports.ts";
 import { jobRunFromRow } from "./rows.ts";
@@ -130,7 +132,7 @@ function turnFor(
   now: string,
   zone: string,
   me: string,
-  availability: JobTargetAvailability,
+  graph: ObjectGraphRead,
   modes: JobWorkflowModes,
 ): Result<void> {
   const loaded = loadJob(tx.sql, id, me);
@@ -152,10 +154,7 @@ function turnFor(
   const turns = came ? dueTurns(spec, job.next_due_at!, now) : null;
   // 보관된 앱·project의 job이나 승인 뒤 권한 단계가 full로 올라간 workflow_start job은
   // enabled를 건드리지 않고 실행 줄을 만들지 않으며 next_due_at만 다음 주기로 민다.
-  if (
-    isJobTargetUnavailable(job, availability) ||
-    isJobModeEscalated(job, modes)
-  ) {
+  if (isJobTargetUnavailable(job, graph) || isJobModeEscalated(job, modes)) {
     if (turns !== null) {
       setNextDue(tx.sql, id, turns.next);
       jobsChanged(tx);
@@ -302,7 +301,7 @@ export function createDueCommands(): {
             .map((row) => row.id as string),
           ...closed.keys(),
         ]);
-        const availability = targetAvailabilityOf(tx);
+        const graph = tx.port(objectGraphRead);
         const modes = workflowModesPortOf(tx);
         for (const id of [...ids].sort()) {
           const turn = turnFor(
@@ -313,7 +312,7 @@ export function createDueCommands(): {
             now,
             zone,
             me,
-            availability,
+            graph,
             modes,
           );
           if (!turn.ok) return turn;

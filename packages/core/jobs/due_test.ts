@@ -4,12 +4,12 @@ import { test } from "node:test";
 import { ok } from "../../base/mod.ts";
 import type { JobAction, MissedPolicy } from "../../protocol/jobs/mod.ts";
 import type { Tx } from "../../protocol/server/mod.ts";
+import { objectGraphRead } from "../object-graph/ports.ts";
 import { createSql } from "../storage/ledger/sqlite.ts";
 import { createDueCommands } from "./due.ts";
 import {
   jobEventPolicyPort,
   jobMachinePort,
-  jobTargetAvailabilityPort,
   jobTargetsPort,
   jobZonePort,
 } from "./ports.ts";
@@ -51,6 +51,7 @@ function setup() {
   const ports = new Map<unknown, unknown>([
     [jobZonePort, { zone: () => "UTC" }],
     [jobMachinePort, { id: () => ok(THIS_MACHINE) }],
+    [objectGraphRead, { state: () => "active" }],
   ]);
   const tx = {
     sql,
@@ -321,8 +322,8 @@ test("archived app or project jobs skip dynamically without mutating enabled, ex
     const sql = createSql(db, () => true);
     let now = T(0);
     let seq = 0;
-    let appActive = false;
-    let projectActive = false;
+    let appOpen = false;
+    let projectOpen = false;
     const ports = new Map<unknown, unknown>([
       [jobZonePort, { zone: () => "UTC" }],
       [jobMachinePort, { id: () => ok(THIS_MACHINE) }],
@@ -334,10 +335,12 @@ test("archived app or project jobs skip dynamically without mutating enabled, ex
       ],
       [jobTargetsPort, { workflowName: () => null }],
       [
-        jobTargetAvailabilityPort,
+        objectGraphRead,
         {
-          appActive: (id: string) => (id === APP ? appActive : true),
-          projectActive: (id: string) => (id === PRJ ? projectActive : true),
+          state: (ref: { id: string }) =>
+            (ref.id === APP && !appOpen) || (ref.id === PRJ && !projectOpen)
+              ? "archived"
+              : "active",
         },
       ],
     ]);
@@ -416,8 +419,8 @@ test("archived app or project jobs skip dynamically without mutating enabled, ex
     }
 
     // 앱·project 보관 해제: target_unavailable이 사라지고 activity는 true가 되며 T(4)에 정상적으로 1회만 돈다(missed_count: 0).
-    appActive = true;
-    projectActive = true;
+    appOpen = true;
+    projectOpen = true;
     const listedActive = reads.list.handle(tx as never, USER, {});
     assert.ok(listedActive.ok);
     assert.deepStrictEqual(

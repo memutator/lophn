@@ -8,6 +8,7 @@ import {
 } from "../../../protocol/lophn-agent/mod.ts";
 import { DEFAULT_TEAM_LIMITS } from "../../../protocol/lophn-agent/team.ts";
 import type { Sql, Tx } from "../../../protocol/server/mod.ts";
+import { objectGraph } from "../../object-graph/ports.ts";
 import { workflowOriginSchema } from "../../../protocol/workflows/values.ts";
 import { teamLimitsAt } from "../../config/setting-declarations.ts";
 import type {
@@ -50,11 +51,7 @@ export function createSessionDirectory(
   // 없는 workspace는 보관한 workspace와 같이 새 입력을 받지 못한다.
   function workspaceArchived(workspace: Workspace | null): boolean {
     if (workspace === null) return false;
-    const info =
-      workspace.kind === "project"
-        ? deps.projects.project(workspace.id as Id<"prj">)
-        : deps.apps.app(workspace.id as Id<"app">);
-    return info === null || info.archived;
+    return deps.graph.state(workspace) !== "active";
   }
 
   // 부모 밑에 자식 하나가 더 들어가도 팀이 상한 안인지. 설정 파일은 writer Worker 안에서 읽고, 읽지 못하면 기본 상한이다.
@@ -205,6 +202,10 @@ export function createSessionDirectory(
         "update sessions set lifecycle = 'open', state_seq = ? where id = ?",
         [nextSessionSeq(tx), session],
       );
+      const restored = tx
+        .port(objectGraph)
+        .restore({ kind: "session", id: session });
+      if (!restored.ok) return restored;
       // 화면이 보관으로 접어 둔 session을 다시 연다(`revived`).
       deps.publish({
         session,
@@ -279,7 +280,7 @@ export function createSessionDirectory(
           opener.kind === "app" ||
           opener.kind === "remote") &&
         agent.workspace?.kind === "app" &&
-        deps.apps.app(agent.workspace.id as Id<"app">)?.archived === true
+        deps.graph.state(agent.workspace) === "archived"
       ) {
         return err({ code: "not_found", message: "app not found" });
       }

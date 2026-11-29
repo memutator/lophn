@@ -13,13 +13,13 @@ import {
   createEventDelivery,
   receivedAppEvent,
 } from "../apps/events/publish.ts";
+import { objectGraphRead } from "../object-graph/ports.ts";
 import { createSql } from "../storage/ledger/sqlite.ts";
 import { createJobCommands } from "./commands.ts";
 import { createEventCommands } from "./events.ts";
 import {
   jobEventPolicyPort,
   jobMachinePort,
-  jobTargetAvailabilityPort,
   jobTargetsPort,
   jobZonePort,
 } from "./ports.ts";
@@ -48,6 +48,7 @@ function setup() {
   const ports = new Map<unknown, unknown>([
     [jobZonePort, { zone: () => "UTC" }],
     [jobMachinePort, { id: () => ok(THIS_MACHINE) }],
+    [objectGraphRead, { state: () => "active" }],
     [
       jobEventPolicyPort,
       {
@@ -856,8 +857,8 @@ test("event trigger dispatch skips jobs whose target app or project is archived 
     for (const step of jobsTestSteps) db.exec(step.sql);
     const sql = createSql(db, () => true);
     let seq = 0;
-    let appActive = false;
-    let projectActive = false;
+    let appOpen = false;
+    let projectOpen = false;
     const ports = new Map<unknown, unknown>([
       [jobZonePort, { zone: () => "UTC" }],
       [jobMachinePort, { id: () => ok(THIS_MACHINE) }],
@@ -872,10 +873,12 @@ test("event trigger dispatch skips jobs whose target app or project is archived 
       ],
       [jobTargetsPort, { workflowName: () => null }],
       [
-        jobTargetAvailabilityPort,
+        objectGraphRead,
         {
-          appActive: (id: string) => (id === APP ? appActive : true),
-          projectActive: (id: string) => (id === PRJ_A ? projectActive : true),
+          state: (ref: { id: string }) =>
+            (ref.id === APP && !appOpen) || (ref.id === PRJ_A && !projectOpen)
+              ? "archived"
+              : "active",
         },
       ],
     ]);
@@ -1037,8 +1040,8 @@ test("event trigger dispatch skips jobs whose target app or project is archived 
     }
 
     // 보관 해제하면 다음 event부터 즉시 다시 돈다.
-    appActive = true;
-    projectActive = true;
+    appOpen = true;
+    projectOpen = true;
     assert.deepStrictEqual(fireSession(), ok({ fired: 1, skipped: 0 }));
     assert.deepStrictEqual(fireLocalApp(), ok({ fired: 1, skipped: 0 }));
     assert.equal(sql.all("SELECT id FROM job_runs", []).length, 2);

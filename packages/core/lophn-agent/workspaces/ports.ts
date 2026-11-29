@@ -8,6 +8,7 @@ import type {
   PermissionMode,
 } from "../../../protocol/lophn-agent/mod.ts";
 import type { Tx } from "../../../protocol/server/mod.ts";
+import type { ObjectGraphRead } from "../../object-graph/ports.ts";
 import type { AgentDirectory } from "../agents/mod.ts";
 import type {
   AppDirectory,
@@ -27,6 +28,8 @@ export type WorkspaceNameRules = {
 export type WorkspaceDeps = {
   projects: Pick<ProjectDirectory, "project" | "projectByName">;
   apps: Pick<AppDirectory, "app" | "appByName">;
+  // project와 앱이 있는지, 보관됐는지는 object graph가 답한다.
+  graph: ObjectGraphRead;
   agents: AgentDirectory;
   names: WorkspaceNameRules;
   // 전역 기본 권한 단계(`approvals.default_mode`). 없으면 `workspace`다.

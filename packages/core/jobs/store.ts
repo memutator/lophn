@@ -14,7 +14,8 @@ import type {
   PermissionMode,
 } from "../../protocol/lophn-agent/mod.ts";
 import type { Sql } from "../../protocol/server/mod.ts";
-import { isJobTargetUnavailable, type JobTargetAvailability } from "./ports.ts";
+import type { ObjectGraphRead } from "../object-graph/ports.ts";
+import { isJobTargetUnavailable } from "./ports.ts";
 import { creatorColumns, jobFromRow, jobRunFromRow } from "./rows.ts";
 
 type Query = Pick<Sql, "get" | "all">;
@@ -318,9 +319,9 @@ export function loadOpenRuns(sql: Query): Result<JobRunRecord[]> {
 export function hasActivity(
   sql: Query,
   me: string,
-  availability?: JobTargetAvailability,
+  graph?: ObjectGraphRead,
 ): Result<boolean> {
-  if (availability === undefined) {
+  if (graph === undefined) {
     const row = sql.get(
       `SELECT EXISTS (SELECT 1 FROM jobs WHERE enabled = 1 AND machine = ?)
          OR EXISTS (SELECT 1 FROM job_runs WHERE ${OPEN_JOB_RUNS} AND ${OF_THIS_MACHINE}) AS busy`,
@@ -343,7 +344,7 @@ export function hasActivity(
       row["trigger"] === null || row["trigger"] === undefined
         ? null
         : (JSON.parse(String(row["trigger"])) as JobTrigger);
-    if (!isJobTargetUnavailable({ action, trigger }, availability)) {
+    if (!isJobTargetUnavailable({ action, trigger }, graph)) {
       return ok(true);
     }
   }

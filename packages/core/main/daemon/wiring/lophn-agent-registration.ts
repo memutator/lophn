@@ -13,6 +13,7 @@ import { installWorkspaceEnvironment } from "../../../lophn-agent/workspaces/mod
 import { projectInfoOf } from "../../../projects/registry/mod.ts";
 import type { ReaderRegistration } from "../../../storage/ledger/mod.ts";
 import { agentDirectory } from "./lophn-agent-team.ts";
+import { objectGraphReadOf } from "./object-graph.ts";
 
 // 열 수 있는지만 보므로 폴더가 있는지는 묻지 않는다.
 const ANY_FOLDER = { exists: () => true };
@@ -61,6 +62,7 @@ const environment = {
     return {
       projects,
       apps,
+      graph: objectGraphReadOf(sql),
       agents,
       names: createWorkspaceNameRules({ projects, apps, agents }),
       defaultMode() {

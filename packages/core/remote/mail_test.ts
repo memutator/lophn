@@ -204,6 +204,7 @@ const apps = {
 // 끝내기는 core와 같은 영향이다(도는 turn, 받은 call과 팀원은 Router가 닫는다).
 const directoryOf = (sql: Sql) =>
   createSessionDirectory({
+    graph: { state: (ref) => (ref.id === PROJECT ? "active" : "missing") },
     projects,
     apps,
     agents,

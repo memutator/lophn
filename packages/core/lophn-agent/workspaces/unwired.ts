@@ -8,6 +8,7 @@ export const UNWIRED_WORKSPACE_DEPS: WorkspaceDeps = {
     app: () => null,
     appByName: () => err({ code: "not_found", message: "app not found" }),
   },
+  graph: { state: () => "missing" },
   agents: { agent: () => null, agents: () => [], cardOf: () => null },
   names: {
     describe: (agent) => ({ handle: agent, name: agent }),

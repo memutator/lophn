@@ -12,6 +12,7 @@ import {
 } from "../../protocol/jobs/mod.ts";
 import type { AgentAtWorkspace } from "../../protocol/lophn-agent/mod.ts";
 import type { ReadDefinition, Sql } from "../../protocol/server/mod.ts";
+import { objectGraphRead } from "../object-graph/ports.ts";
 import {
   enrichJobWithModes,
   isJobTargetUnavailable,
@@ -20,7 +21,6 @@ import {
   jobEventPolicyPort,
   jobMachinePort,
   jobTargetsPort,
-  targetAvailabilityOf,
   withCurrentWorkflowName,
   workflowModesPortOf,
 } from "./ports.ts";
@@ -103,7 +103,7 @@ export function createJobReads(): {
         // event job의 앱이 지금 그 event를 내지 않으면 표시한다(읽을 때 선언을 한 번 본다).
         // 대상 앱·project가 보관됐거나 지워졌으면 enabled를 건드리지 않고 target_unavailable을 달아 보인다.
         const policy = snapshot.port(jobEventPolicyPort);
-        const availability = targetAvailabilityOf(snapshot);
+        const graph = snapshot.port(objectGraphRead);
         const workflowModes = workflowModesPortOf(snapshot);
         const targets = snapshot.port(jobTargetsPort);
         const page = loaded.value.slice(0, PAGE).map((rawJob) => {
@@ -116,7 +116,7 @@ export function createJobReads(): {
             job.trigger?.app != null &&
             job.trigger.source_machine === undefined &&
             !policy.declares(job.trigger.app as Id<"app">, job.trigger.event);
-          const targetUnavailable = isJobTargetUnavailable(job, availability);
+          const targetUnavailable = isJobTargetUnavailable(job, graph);
           if (!sourceGone && !targetUnavailable) return job;
           return {
             ...job,
@@ -248,7 +248,7 @@ export function createJobReads(): {
         const busy = hasActivity(
           snapshot.sql,
           machine.value,
-          targetAvailabilityOf(snapshot),
+          snapshot.port(objectGraphRead),
         );
         return busy.ok
           ? ok({

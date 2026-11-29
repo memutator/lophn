@@ -24,6 +24,7 @@ import { createConversationCommands } from "../session/commands.ts";
 import { revertSchemaSteps } from "../session/rewind/mod.ts";
 import { conversationTestSteps } from "../session/test-steps.ts";
 import { SESSION_REOPEN_SCHEMA_STEP } from "../session/reopen-schema.ts";
+import type { ObjectGraphRead } from "../../object-graph/ports.ts";
 import { createSessionDirectory } from "./directory.ts";
 import { acceptsInput } from "./model.ts";
 import type { OpenDeps } from "./ports.ts";
@@ -65,14 +66,26 @@ function store() {
     newId: (prefix: string) =>
       `${prefix}_${String(++counter).padStart(26, "0")}`,
     registerBlobRef: () => ok(undefined),
-    port: () => ({ archive: () => ok(undefined) }),
+    port: () => ({
+      archive: () => ok(undefined),
+      restore: () => ok(undefined),
+    }),
   } as unknown as Tx;
   return { db, sql, tx };
 }
 
 const archivedWorkspaces = new Set<string>();
+const graph: ObjectGraphRead = {
+  state: (ref) =>
+    ref.id === OTHER_APP
+      ? "missing"
+      : archivedWorkspaces.has(ref.id)
+        ? "archived"
+        : "active",
+};
 let reviewerMode: "full" | undefined;
 const deps: OpenDeps = {
+  graph,
   projects: {
     project: (id) => ({ id, archived: archivedWorkspaces.has(id) }) as never,
     projectByName: () => null,
@@ -733,7 +746,10 @@ test("a built-in coding agent called into a project opens as a GUI tab member; H
             : deps.agents.agent(id as never),
       },
     };
-    const directory = createSessionDirectory({ ...coding, sql: () => sql });
+    const directory = createSessionDirectory({
+      ...coding,
+      sql: () => sql,
+    });
     const call = (workspace: Workspace | null) =>
       directory.open(
         tx,

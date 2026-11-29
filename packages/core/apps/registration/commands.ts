@@ -435,5 +435,11 @@ function transition(
   const stored = replaceApp(tx, next);
   if (!stored.ok) return stored;
   if (move.to === "archived") clearAppNotices(tx, changed.id);
+  const ref = { kind: "app" as const, id: changed.id };
+  const graphed =
+    move.to === "archived"
+      ? tx.port(objectGraph).archive(ref)
+      : tx.port(objectGraph).restore(ref);
+  if (!graphed.ok) return graphed;
   return appView(next);
 }

@@ -12,6 +12,7 @@ import type {
   PermissionMode,
 } from "../../protocol/lophn-agent/mod.ts";
 import type { Tx } from "../../protocol/server/mod.ts";
+import type { ObjectGraphRead } from "../object-graph/ports.ts";
 import { afterCommit, lophnEvent } from "../storage/ledger/after-commit.ts";
 
 // 시각은 Clock으로 읽고 timer는 이 port로 받는다. 테스트는 가짜를 꽂는다.
@@ -44,65 +45,33 @@ export type JobTargets = {
 };
 export const jobTargetsPort = definePort<JobTargets>("jobs.targets");
 
-// job이 가리키는 앱·project가 active인지 본다(보관됐거나 지워졌으면 false).
-// jobs는 apps·projects 표를 직접 읽지 않으므로 조립(jobs-registration)이 꽂는다.
-export type JobTargetAvailability = {
-  appActive(id: Id<"app">): boolean;
-  projectActive(id: Id<"prj">): boolean;
-};
-export const jobTargetAvailabilityPort = definePort<JobTargetAvailability>(
-  "jobs.target_availability",
-);
-
-export const ALL_TARGETS_AVAILABLE: JobTargetAvailability = {
-  appActive: () => true,
-  projectActive: () => true,
-};
-
-// 격리된 단위 테스트가 이 port를 꽂지 않았으면 모두 active로 본다.
-export function targetAvailabilityOf(
-  holder: Pick<Tx, "port">,
-): JobTargetAvailability {
-  const port = holder.port(jobTargetAvailabilityPort) as
-    | Partial<JobTargetAvailability>
-    | undefined;
-  if (
-    typeof port?.appActive === "function" &&
-    typeof port?.projectActive === "function"
-  ) {
-    return port as JobTargetAvailability;
-  }
-  return ALL_TARGETS_AVAILABLE;
-}
-
-// job의 대상(action의 앱·project 또는 이 기계 앱의 event trigger)이 보관됐거나 지워졌으면 true다.
+// job의 대상(action의 앱·project 또는 이 기계 앱의 event trigger)이 보관됐거나 지워졌으면 true다(`missing`도 쉰다).
 // 다른 컴퓨터의 앱 event trigger(source_machine 있음)는 이 기계에 앱이 없을 수 있어 건너뛰지 않는다.
 export function isJobTargetUnavailable(
   job: Pick<JobRecord, "action" | "trigger">,
-  availability: JobTargetAvailability,
+  graph: ObjectGraphRead,
 ): boolean {
   const { action, trigger } = job;
+  const resting = (kind: "app" | "project", id: string) =>
+    graph.state({ kind, id }) !== "active";
   if (
     trigger != null &&
     trigger.app != null &&
     trigger.source_machine === undefined &&
-    !availability.appActive(trigger.app as Id<"app">)
+    resting("app", trigger.app)
   ) {
     return true;
   }
   switch (action.kind) {
     case "tool_run":
-      return !availability.appActive(action.app as Id<"app">);
+      return resting("app", action.app);
     case "agent_run":
       if (action.agent_workspace == null) return false;
-      return action.agent_workspace.kind === "app"
-        ? !availability.appActive(action.agent_workspace.id as Id<"app">)
-        : !availability.projectActive(action.agent_workspace.id as Id<"prj">);
+      return resting(action.agent_workspace.kind, action.agent_workspace.id);
     case "workflow_start":
       // id 없이 옮겨진 job(옮길 때 정의가 없던 것)은 돌지 않는다.
       return (
-        action.workflow_id === undefined ||
-        !availability.projectActive(action.project as Id<"prj">)
+        action.workflow_id === undefined || resting("project", action.project)
       );
   }
 }

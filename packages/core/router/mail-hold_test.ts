@@ -182,6 +182,7 @@ const directoryOf = (sql: Sql) =>
     names: createWorkspaceNameRules({ projects, apps, agents }),
     publish: () => {},
     sql: () => sql,
+    graph: { state: () => "missing" },
     // 시작하지 못한 spawn의 자리는 닫힌다(보관). 그 session이 받은 call은 Router가 닫는다.
     end: {
       ...UNWIRED_END_DEPS,

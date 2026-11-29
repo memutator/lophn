@@ -9,6 +9,7 @@ import { TargetAuthorization } from "../../../protocol/server/mod.ts";
 import type { RequestContext, Sql, Tx } from "../../../protocol/server/mod.ts";
 import { createProjectCommands } from "./commands.ts";
 import { PROJECT_IDENTITY_CONTEXT } from "./contexts.ts";
+import { objectGraph } from "../../object-graph/ports.ts";
 import { createFolderResolver } from "./folder-resolver.ts";
 import { folderResolverPort } from "./ports.ts";
 import { createProjectReads } from "./reads.ts";
@@ -48,6 +49,10 @@ function setup() {
   const ports = new Map<unknown, unknown>([
     [TargetAuthorization, () => ok(undefined)],
     [folderResolverPort, resolver],
+    [
+      objectGraph,
+      { archive: () => ok(undefined), restore: () => ok(undefined) },
+    ],
   ]);
   let born = 0;
   const tx = {

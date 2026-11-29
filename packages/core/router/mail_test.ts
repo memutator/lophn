@@ -196,6 +196,7 @@ async function machine(self: string, policy: CallPolicy = DEFAULT_CALL_POLICY) {
   // session을 끝내면(archive) 받은 열린 call을 이 Router가 닫는다(core의 session 끝내기와 같다).
   const directory = {
     ...createSessionDirectory({
+      graph: { state: (ref) => (ref.id === PROJECT ? "active" : "missing") },
       projects,
       apps,
       agents,
@@ -451,6 +452,7 @@ async function machine(self: string, policy: CallPolicy = DEFAULT_CALL_POLICY) {
   // 사람이나 이 기계의 agent가 여는 session.
   const openSession = (agent: string, workspace: Workspace | null = null) => {
     const opened = createSessionDirectory({
+      graph: { state: (ref) => (ref.id === PROJECT ? "active" : "missing") },
       projects,
       apps,
       agents,

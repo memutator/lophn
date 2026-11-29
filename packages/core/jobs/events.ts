@@ -14,13 +14,13 @@ import type {
 } from "../../protocol/server/mod.ts";
 import { isLophnEvent } from "../../protocol/events/lophn.ts";
 import { allowAppEvent, allowLophnEvent } from "../events/mod.ts";
+import { objectGraphRead } from "../object-graph/ports.ts";
 import {
   isJobModeEscalated,
   isJobTargetUnavailable,
   jobEventPolicyPort,
   jobMachinePort,
   jobsChanged,
-  targetAvailabilityOf,
   workflowModesPortOf,
 } from "./ports.ts";
 import { insertJobRun, loadJob, noteFired, noteSkipped } from "./store.ts";
@@ -165,7 +165,7 @@ export function createEventCommands(): {
                 input.machine ?? null,
               ],
         );
-        const availability = targetAvailabilityOf(tx);
+        const graph = tx.port(objectGraphRead);
         const modes = workflowModesPortOf(tx);
         let fired = 0;
         let skipped = 0;
@@ -176,7 +176,7 @@ export function createEventCommands(): {
           // 대상 앱·project가 보관됐거나 지워졌거나 승인 뒤 권한 단계가 full로 올라갔으면
           // enabled를 건드리지 않고 건너뛴다(job_runs 줄을 만들지 않는다).
           if (
-            isJobTargetUnavailable(job.value, availability) ||
+            isJobTargetUnavailable(job.value, graph) ||
             isJobModeEscalated(job.value, modes)
           ) {
             continue;

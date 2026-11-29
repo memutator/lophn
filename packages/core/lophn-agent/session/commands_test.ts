@@ -78,6 +78,7 @@ function setupDb(steps = conversationTestSteps) {
 
 function makeOpenDeps(defaultMode: PermissionMode = "workspace"): OpenDeps {
   return {
+    graph: { state: () => "missing" },
     projects: { project: () => null, projectByName: () => null },
     apps: {
       app: () => null,

@@ -7,7 +7,7 @@ import type {
   PermissionMode,
 } from "../../protocol/lophn-agent/mod.ts";
 import type { Tx } from "../../protocol/server/mod.ts";
-import { objectGraph } from "../object-graph/ports.ts";
+import { objectGraph, objectGraphRead } from "../object-graph/ports.ts";
 import { createObjectRegistry } from "../object-graph/registry.ts";
 import { createObjectGraphTx } from "../object-graph/remove.ts";
 import { createSql } from "../storage/ledger/sqlite.ts";
@@ -60,6 +60,7 @@ test("agent는 같은 agent가 같은 workspace에서 만든 job만 고치고 �
       ],
       [jobZonePort, { zone: () => "UTC" }],
       [jobMachinePort, { id: () => ok(THIS_MACHINE) }],
+      [objectGraphRead, { state: () => "active" }],
     ]);
     const tx = {
       sql,
@@ -166,6 +167,7 @@ test("workflow_start job persists and reads optional inputs", () => {
       ],
       [jobZonePort, { zone: () => "UTC" }],
       [jobMachinePort, { id: () => ok(THIS_MACHINE) }],
+      [objectGraphRead, { state: () => "active" }],
     ]);
     const tx = {
       sql,
@@ -268,6 +270,7 @@ test("workflow_start job snapshots approved_modes, pauses on escalation to full,
       ],
       [jobZonePort, { zone: () => "UTC" }],
       [jobMachinePort, { id: () => ok(THIS_MACHINE) }],
+      [objectGraphRead, { state: () => "active" }],
       [
         jobEventPolicyPort,
         {

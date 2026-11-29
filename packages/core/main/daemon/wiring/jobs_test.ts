@@ -15,6 +15,7 @@ import {
 } from "../../../jobs/ports.ts";
 import { createJobScheduler } from "../../../jobs/scheduler.ts";
 import { jobsTestSteps, THIS_MACHINE } from "../../../jobs/test-steps.ts";
+import { objectGraphRead } from "../../../object-graph/ports.ts";
 import { createSql } from "../../../storage/ledger/sqlite.ts";
 import type { CommandEnvelope, Writer } from "../../../storage/ledger/mod.ts";
 import { createJobStarter, withTriggerMachine } from "./jobs.ts";
@@ -121,6 +122,7 @@ test("workflow_start job persists inputs and forwards them to workflowService.st
       ],
       [jobZonePort, { zone: () => "UTC" }],
       [jobMachinePort, { id: () => ok(THIS_MACHINE) }],
+      [objectGraphRead, { state: () => "active" }],
     ]);
     const tx = {
       sql,

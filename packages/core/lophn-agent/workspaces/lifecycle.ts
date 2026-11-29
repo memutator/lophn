@@ -45,12 +45,13 @@ function workspaceUsable(
   deps: WorkspaceDeps,
   workspace: Workspace,
 ): Result<void> {
-  const info =
-    workspace.kind === "project"
-      ? deps.projects.project(workspace.id as Id<"prj">)
-      : deps.apps.app(workspace.id as Id<"app">);
-  if (info === null) return fail("conflict", "the workspace does not exist");
-  if (info.archived) return fail("conflict", "the workspace is archived");
+  const state = deps.graph.state(workspace);
+  if (state === "missing") {
+    return fail("conflict", "the workspace does not exist");
+  }
+  if (state === "archived") {
+    return fail("conflict", "the workspace is archived");
+  }
   return ok(undefined);
 }
 

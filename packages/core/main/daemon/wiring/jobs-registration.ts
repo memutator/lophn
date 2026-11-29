@@ -19,7 +19,7 @@ import {
   isHarnessRuntime,
   type PermissionMode,
 } from "../../../../protocol/lophn-agent/mod.ts";
-import type { Sql } from "../../../../protocol/server/mod.ts";
+import type { Sql, Tx } from "../../../../protocol/server/mod.ts";
 import {
   WORKFLOW_DECLARATION_FILE,
   WORKFLOW_FLOW_FILE,
@@ -29,20 +29,17 @@ import {
   defaultModeSetting,
   workflowModesSetting,
 } from "../../../approvals/mod.ts";
-import { appStatusOf } from "../../../apps/lookups.ts";
 import { loadActiveDeclaration } from "../../../apps/releases/store.ts";
 import { createFileSettingsReader } from "../../../config/mod.ts";
 import { callPolicyAt } from "../../../config/setting-declarations.ts";
 import type {
   JobEventPolicy,
-  JobTargetAvailability,
   JobTargets,
   JobWorkflowModes,
 } from "../../../jobs/ports.ts";
 import {
   jobEventPolicyPort,
   jobMachinePort,
-  jobTargetAvailabilityPort,
   jobTargetsPort,
   jobWorkflowModesPort,
   jobZonePort,
@@ -57,7 +54,7 @@ import {
   workspaceDepsOf,
 } from "../../../lophn-agent/workspaces/mod.ts";
 import { readMachineIdSync } from "../../../machine/mod.ts";
-import { projectStatusOf } from "../../../projects/lookups.ts";
+import { objectGraphRead } from "../../../object-graph/ports.ts";
 import {
   defineTxPort,
   type ReaderRegistration,
@@ -114,7 +111,11 @@ function targetsOf(sql: Query): JobTargets {
 }
 
 // event 때의 판정. writer Worker 안에서 설정 파일(call 정책)을 읽는다(Router와 같다).
-function eventPolicyOf(sql: Query): JobEventPolicy {
+function eventPolicyOf(holder: {
+  sql: Query;
+  port: Tx["port"];
+}): JobEventPolicy {
+  const sql = holder.sql;
   return {
     resolveSource(ref) {
       const found = workspaceDepsOf(sql).apps.appByName(ref);
@@ -124,7 +125,12 @@ function eventPolicyOf(sql: Query): JobEventPolicy {
     },
     declares(app, event) {
       // 보관한 앱은 event를 내지 못한다.
-      if (appStatusOf(sql, app) !== "active") return false;
+      if (
+        holder.port(objectGraphRead).state({ kind: "app", id: app }) !==
+        "active"
+      ) {
+        return false;
+      }
       const active = loadActiveDeclaration(sql, app);
       return (
         active.ok &&
@@ -181,13 +187,6 @@ function machineReader(): (sql: Query) => { id(): Result<Id<"mch">> } {
       return read;
     },
   });
-}
-
-function targetAvailabilityOf(sql: Query): JobTargetAvailability {
-  return {
-    appActive: (id) => appStatusOf(sql, id) === "active",
-    projectActive: (id) => projectStatusOf(sql, id) === "active",
-  };
 }
 
 function isBuiltinHarness(agent: string): boolean {
@@ -282,11 +281,8 @@ export function createCoreRegistration() {
     ports: [
       defineTxPort(jobMachinePort, (tx) => machineOf(tx.sql)),
       defineTxPort(jobTargetsPort, (tx) => targetsOf(tx.sql)),
-      defineTxPort(jobTargetAvailabilityPort, (tx) =>
-        targetAvailabilityOf(tx.sql),
-      ),
       defineTxPort(jobWorkflowModesPort, (tx) => workflowModesOf(tx.sql)),
-      defineTxPort(jobEventPolicyPort, (tx) => eventPolicyOf(tx.sql)),
+      defineTxPort(jobEventPolicyPort, (tx) => eventPolicyOf(tx)),
       defineTxPort(jobZonePort, () => ({
         zone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
       })),
@@ -302,17 +298,10 @@ export function createReaderRegistration(): ReaderRegistration {
       [jobMachinePort, snapshotPort((snapshot) => machineOf(snapshot.sql))],
       [jobTargetsPort, snapshotPort((snapshot) => targetsOf(snapshot.sql))],
       [
-        jobTargetAvailabilityPort,
-        snapshotPort((snapshot) => targetAvailabilityOf(snapshot.sql)),
-      ],
-      [
         jobWorkflowModesPort,
         snapshotPort((snapshot) => workflowModesOf(snapshot.sql)),
       ],
-      [
-        jobEventPolicyPort,
-        snapshotPort((snapshot) => eventPolicyOf(snapshot.sql)),
-      ],
+      [jobEventPolicyPort, snapshotPort((snapshot) => eventPolicyOf(snapshot))],
     ]),
   };
 }

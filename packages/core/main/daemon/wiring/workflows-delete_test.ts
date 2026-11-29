@@ -19,6 +19,7 @@ import {
 import { createJobReads } from "../../../jobs/reads.ts";
 import { jobsTestSteps, THIS_MACHINE } from "../../../jobs/test-steps.ts";
 import { SESSION_OBJECTS } from "../../../lophn-agent/session/objects.ts";
+import { objectGraphRead } from "../../../object-graph/ports.ts";
 import { createObjectRegistry } from "../../../object-graph/registry.ts";
 import { createObjectGraphTx } from "../../../object-graph/remove.ts";
 import { afterCommit } from "../../../storage/ledger/mod.ts";
@@ -104,6 +105,7 @@ test("workflow를 지우면 그 workflow의 job·run·SDK 검토 기록만 지�
       [jobTargetsPort, targets],
       [jobZonePort, { zone: () => "UTC" }],
       [jobMachinePort, { id: () => ok(THIS_MACHINE) }],
+      [objectGraphRead, { state: () => "active" }],
       [jobWorkflowModesPort, { workflowModesOf: () => ({}) }],
       [jobEventPolicyPort, { declares: () => true }],
       [afterCommit, { push: (...args: unknown[]) => pushed.push(args) }],

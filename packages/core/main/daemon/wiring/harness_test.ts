@@ -184,6 +184,7 @@ test("background session next/start works, and hold.open conflicts and kicks evi
     installWorkspaceEnvironment({
       deps: () => ({
         ...UNWIRED_WORKSPACE_DEPS,
+        graph: { state: () => "active" },
         projects: {
           project: (prj) => ({ id: prj, archived: false }) as never,
           projectByName: () => null,
@@ -319,6 +320,7 @@ test("only a GUI member is described for opening a tab, and forgetting a coding 
     installWorkspaceEnvironment({
       deps: () => ({
         ...UNWIRED_WORKSPACE_DEPS,
+        graph: { state: () => "active" },
         projects: {
           project: (prj) => ({ id: prj, archived: false }) as never,
           projectByName: () => null,

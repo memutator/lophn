@@ -11,7 +11,12 @@ import type {
   CommandDefinition,
 } from "../../../../protocol/server/mod.ts";
 import { createObjectGraphMain } from "../../../object-graph/main.ts";
-import { objectGraph, objectGraphRead } from "../../../object-graph/ports.ts";
+import type { Query } from "../../../object-graph/declare.ts";
+import {
+  objectGraph,
+  type ObjectGraphRead,
+  objectGraphRead,
+} from "../../../object-graph/ports.ts";
 import {
   createObjectRegistry,
   type ObjectRegistry,
@@ -77,6 +82,11 @@ export function createObjectRemoveCommand(
       return tx.port(objectGraph).remove(input);
     },
   };
+}
+
+// main thread의 읽기 연결(port holder가 없는 곳)이 같은 선언으로 상태를 읽는 길이다.
+export function objectGraphReadOf(sql: Query): ObjectGraphRead {
+  return createObjectGraphRead(sql, registryOrThrow());
 }
 
 export function createCoreRegistration() {

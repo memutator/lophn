@@ -14,6 +14,7 @@ import {
   parseActor,
   type PortKey,
 } from "../../../protocol/base/mod.ts";
+import { objectGraph } from "../../object-graph/ports.ts";
 import type { FolderResolver } from "../ports.ts";
 import { authorizeProject } from "./authorization.ts";
 import {
@@ -522,5 +523,11 @@ function transition(
   };
   const stored = replaceMetadata(tx, project);
   if (!stored.ok) return stored;
+  const ref = { kind: "project" as const, id: project.id };
+  const graphed =
+    action === "archive"
+      ? tx.port(objectGraph).archive(ref)
+      : tx.port(objectGraph).restore(ref);
+  if (!graphed.ok) return graphed;
   return ok(recordOf(project, resolver.value));
 }

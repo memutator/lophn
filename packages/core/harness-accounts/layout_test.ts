@@ -292,3 +292,42 @@ test("Codex 로그인 file은 계정 폴더에만 있고, 다시 로그인은 st
     await assert.rejects(lstat(folder), { code: "ENOENT" });
   });
 });
+
+test("Codex config.toml은 기본에서 바뀐 키만 받고, 기본에서 trust한 hook은 계정 경로로도 trust하며 기본 file은 그대로다", async () => {
+  await withRoots("codex", async ({ home, defaultFolder, folder, input }) => {
+    const source = join(defaultFolder, "config.toml");
+    const mine = join(folder, "config.toml");
+    const trust = (path: string, event: string) =>
+      `[hooks.state."${join(path, "hooks.json")}:${event}:0:0"]\ntrusted_hash = "sha256:${event}"\n`;
+    await writeFile(join(defaultFolder, "hooks.json"), "{}");
+    await writeFile(
+      source,
+      `model = "a"\n${trust(defaultFolder, "stop")}${trust("/elsewhere", "stop")}`,
+    );
+    assert.equal((await prepareAccountFolder(input)).ok, true);
+    const mineKey = (event: string) =>
+      `${join(folder, "hooks.json")}:${event}:0:0`;
+    const text = await readFile(mine, "utf8");
+    assert.ok((await lstat(mine)).isFile());
+    assert.ok(text.includes(mineKey("stop")));
+
+    // 계정 세션이 model을 바꿨고, 그 뒤 기본에서 hook 하나를 더 trust했다.
+    await writeFile(mine, text.replace('model = "a"', 'model = "b"'));
+    const changed = `model = "a"\n${trust(defaultFolder, "stop")}${trust(defaultFolder, "session_start")}`;
+    await writeFile(source, changed);
+    const before = await snapshot(home);
+    assert.equal((await syncAccountFolder(input)).ok, true);
+    const synced = await readFile(mine, "utf8");
+    assert.ok(synced.includes('model = "b"'));
+    assert.ok(synced.includes(mineKey("session_start")));
+    assert.deepEqual(await snapshot(home), before);
+
+    // 이전 배치의 기본 file로 가는 link는 link 너머를 쓰지 않고 계정 file로 바꾼다.
+    await rm(mine);
+    await symlink(source, mine);
+    assert.equal((await syncAccountFolder(input)).ok, true);
+    assert.ok((await lstat(mine)).isFile());
+    assert.ok((await readFile(mine, "utf8")).includes(mineKey("stop")));
+    assert.equal(await readFile(source, "utf8"), changed);
+  });
+});

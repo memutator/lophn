@@ -3,6 +3,7 @@ import {
   harnessAccountSignInCancel,
   harnessAccountSignInCode,
   harnessAccountSignInState,
+  harnessAccountSync,
 } from "../../protocol/coding-agent/harness-accounts.ts";
 import type { ReaderRegistration } from "../storage/ledger/mod.ts";
 import {
@@ -22,6 +23,7 @@ export function createLedgerRegistration() {
       harnessAccountSignInState,
       harnessAccountSignInCode,
       harnessAccountSignInCancel,
+      harnessAccountSync,
     ],
   };
 }

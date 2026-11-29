@@ -14,6 +14,7 @@ import {
   harnessAccountSignInCancel,
   harnessAccountSignInCode,
   harnessAccountSignInState,
+  harnessAccountSync,
 } from "../../../../protocol/coding-agent/harness-accounts.ts";
 import { publishStateChanged } from "../../../../protocol/events/changes.ts";
 import type { AuthenticatedContext } from "../../../../protocol/server/mod.ts";
@@ -44,6 +45,7 @@ import {
 import {
   accountHarnessOf,
   activeHarnessAccount,
+  listHarnessAccounts,
   resolveHarnessAccountRef,
 } from "../../../harness-accounts/store.ts";
 import { ledgerSnapshot } from "../../../lophn-agent/session/rewind/files.ts";
@@ -112,16 +114,23 @@ export const harnessAccountsWiring: WiringFactory = () => {
         async prepare(runtime, account) {
           const harness = accountHarnessOf(runtime);
           if (harness === null || account === null) return;
-          const done = await syncAccountFolder(input(harness, account));
-          if (!done.ok) {
-            ctx.telemetry.logger.warn({
-              component: "harness-accounts",
-              event: "sync_failed",
-              fields: { account, code: done.error.code },
-            });
-          }
+          await syncOne(harness, account);
         },
       };
+      async function syncOne(
+        harness: HarnessAccountHarness,
+        account: string,
+      ): Promise<boolean> {
+        const done = await syncAccountFolder(input(harness, account));
+        if (!done.ok) {
+          ctx.telemetry.logger.warn({
+            component: "harness-accounts",
+            event: "sync_failed",
+            fields: { account, code: done.error.code },
+          });
+        }
+        return done.ok;
+      }
       ctx.provide("harnessAccounts", launch);
 
       // 지운 계정의 macOS Keychain 항목도 지운다(Claude는 폴더 경로 hash로 항목을 나눈다). 없는 항목은 오류가 아니다.
@@ -237,6 +246,21 @@ export const harnessAccountsWiring: WiringFactory = () => {
             key(harnessAccountSignInCode),
             ((_who, raw) =>
               handler?.signInCode(raw) ?? unready()) satisfies MemoryHandler,
+          ],
+          [
+            key(harnessAccountSync),
+            (async (_who, raw) => {
+              const body = harnessAccountSync.input.parse(raw);
+              const listed = snapshot((lookup) =>
+                listHarnessAccounts(lookup.sql, body.harness),
+              );
+              if (!listed.ok) return listed;
+              let synced = 0;
+              for (const account of listed.value) {
+                if (await syncOne(account.harness, account.id)) synced++;
+              }
+              return ok({ synced });
+            }) satisfies MemoryHandler,
           ],
           [
             key(harnessAccountSignInCancel),

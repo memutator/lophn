@@ -10,6 +10,11 @@ import {
   harnessUninstallInputSchema,
 } from "../../protocol/coding-agent/mod.ts";
 import {
+  ACCOUNT_HARNESSES,
+  type HarnessAccountHarness,
+  harnessAccountSync,
+} from "../../protocol/coding-agent/harness-accounts.ts";
+import {
   CODING_DEPLOYED_SKILLS_SETTING_KEY,
   deployedSkillsSchema,
 } from "../../protocol/lophn-agent/skill-settings.ts";
@@ -20,9 +25,32 @@ import {
   runHarnessSyncSkills,
   runHarnessUninstall,
 } from "./harness-run.ts";
-import type { LocalCommand } from "./types.ts";
+import type { LocalCommand, LocalContext } from "./types.ts";
 
 const empty = z.strictObject({});
+
+// 기본 폴더를 고친 뒤 등록한 Claude Code·Codex 계정 폴더도 맞춘다. core가 꺼져 있으면 다음 기동이 맞춘다.
+async function syncAccountFolders(
+  ctx: LocalContext,
+  harness?: string,
+): Promise<void> {
+  if (
+    harness !== undefined &&
+    !(ACCOUNT_HARNESSES as readonly string[]).includes(harness)
+  ) {
+    return;
+  }
+  const connected = ctx.core();
+  if (!connected.ok) return;
+  await connected.value
+    .read(
+      harnessAccountSync,
+      harness === undefined
+        ? {}
+        : { harness: harness as HarnessAccountHarness },
+    )
+    .catch(() => undefined);
+}
 
 export const HARNESS_COMMANDS: readonly LocalCommand[] = [
   {
@@ -59,7 +87,11 @@ export const HARNESS_COMMANDS: readonly LocalCommand[] = [
         });
       }
       const done = await runHarnessInstall(checked.data, ctx.home, ctx.now());
-      return done.ok ? ok(done.value) : done;
+      if (!done.ok) return done;
+      if (checked.data.dry_run !== true) {
+        await syncAccountFolders(ctx, checked.data.harness);
+      }
+      return ok(done.value);
     },
   },
   {
@@ -111,11 +143,13 @@ export const HARNESS_COMMANDS: readonly LocalCommand[] = [
           ? { ok: true as const, value: { skills: [] } }
           : await core.read(appSkills, { apps: slugs });
       if (!read.ok) return read;
-      return await runHarnessSyncSkills(
+      const done = await runHarnessSyncSkills(
         { skills: read.value.skills, deployed },
         ctx.home,
         ctx.now(),
       );
+      if (done.ok) await syncAccountFolders(ctx);
+      return done;
     },
   },
   {
@@ -133,7 +167,9 @@ export const HARNESS_COMMANDS: readonly LocalCommand[] = [
           message: "harness input is not valid",
         });
       }
-      return await runHarnessUninstall(checked.data, ctx.home);
+      const done = await runHarnessUninstall(checked.data, ctx.home);
+      if (done.ok) await syncAccountFolders(ctx, checked.data.harness);
+      return done;
     },
   },
 ];

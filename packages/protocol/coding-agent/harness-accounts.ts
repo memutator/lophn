@@ -206,6 +206,18 @@ export const harnessAccountSignInCancel = defineMemory({
   errors: ["invalid_input", "unauthorized", "forbidden", "not_found"],
 });
 
+// 등록한 계정 폴더를 지금 기본 폴더에 맞춘다(link, 병합한 설정). `lophn harness install|uninstall|sync-skills`가 기본 폴더를
+// 고친 뒤 부른다. 띄우기 전에도 늘 맞추므로 core가 꺼져 있어 못 불러도 다음 기동에 맞는다.
+export const harnessAccountSync = defineMemory({
+  resource: "harness-accounts",
+  method: "sync",
+  name: "SyncHarnessAccountFolders",
+  input: z.strictObject({ harness: harnessAccountHarnessSchema.optional() }),
+  output: z.object({ synced: z.number().int().nonnegative() }),
+  actors: ["user", "machine"],
+  errors: ["invalid_input", "unauthorized", "forbidden", "unavailable"],
+});
+
 export const HARNESS_ACCOUNT_ROUTES = [
   harnessAccountList,
   useHarnessAccount,

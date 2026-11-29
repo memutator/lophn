@@ -3046,6 +3046,7 @@ flows:
     title: harness의 전역 설정에 lophn hook을 놓는다(dry_run이 아닐 때)
     actor: shell
     entries: [cli:harness.install]
+    uses: [route:harness-accounts/sync]
     when: "dry_run이 아닐 때. dry_run은 harness-hook-check와 terminal-hook-install이 쓴다"
     boundary: [coding-agent-cli, coding-agent]
     code:
@@ -3061,6 +3062,7 @@ flows:
       - "harness의 전역 설정에 lophn 항목만 넣는다. JSON, JSONC, TOML, YAML, plugin file 꼴에 따라 다르다. 사람의 나머지 byte는 그대로 둔다"
       - "Codex는 config.toml에 우리 hook의 trust hash를 hooks.json보다 먼저 쓴다. 설정 file은 임시 file에 쓴 뒤 rename하고(symlink는 가리키는 file을 고치고 mode를 지킨다), 읽은 뒤 쓰기 전에 file이 바뀌었으면 한 번 다시 읽는다"
       - "파싱되지 않거나 고칠 수 없으면, 또는 다시 읽고도 또 바뀌었으면 아무것도 쓰지 않고 failed다. muse에 다른 managed_hooks_path가 있으면 conflict다. 쓰기 자체가 던지면 unavailable이다"
+      - "Claude Code·Codex면 core에 붙을 수 있을 때 등록한 계정 폴더를 맞추게 한다(harness-accounts/sync). 못 붙으면 넘어간다"
     outcomes:
       - id: installed
         observe: ["disk:<harness 전역 설정 file>", response]
@@ -3093,7 +3095,7 @@ flows:
     title: harness의 전역 설정에서 lophn 항목만 지운다
     actor: shell
     entries: [cli:harness.uninstall]
-    uses: [route:coding_agents/list]
+    uses: [route:coding_agents/list, route:harness-accounts/sync]
     boundary: [coding-agent-cli, coding-agent]
     code:
       - packages/coding-agent/local/harness.ts
@@ -3104,6 +3106,7 @@ flows:
       - "lophn 항목만 알아본다(command가 lophn hook으로 시작, 표시 block, lophn 이름의 file). 사람이 더한 항목은 남긴다"
       - "글 형식은 놓기 전 byte로 돌아가고, 우리 것만 남은 event key와 file은 지운다. Codex는 우리 trust 기록을 지운다"
       - "그 harness의 skill 폴더에서 lophn이 쓴 공유 사본도 지운다"
+      - "Claude Code·Codex면 core에 붙을 수 있을 때 등록한 계정 폴더를 맞추게 한다(harness-accounts/sync). 못 붙으면 넘어간다"
       - "설정을 파싱할 수 없거나 사람 항목이 섞여 안전하게 못 고치면 아무것도 쓰지 않고 failed다. 읽은 뒤 쓰기 전에 file이 바뀌었으면 한 번 다시 읽고, 또 바뀌었으면 쓰지 않고 failed다. 설정은 임시 file에 쓴 뒤 rename한다"
     outcomes:
       - id: removed
@@ -3131,6 +3134,7 @@ flows:
     title: harness에 배포한 앱 skill과 lophn-agent skill의 사본을 harness skill 폴더에 맞춘다
     actor: shell
     entries: [cli:harness.sync_skills]
+    uses: [route:harness-accounts/sync]
     boundary: [coding-agent-cli, coding-agent]
     code:
       - packages/coding-agent/local/harness.ts
@@ -3143,6 +3147,7 @@ flows:
       - "hook이 놓인 harness의 skill 폴더에 배포에 이름이 적힌 public skill의 사본만 맞추고(배포를 거두면 우리가 쓴 사본이 지워진다), lophn-agent skill은 hook과 상관없이 늘 둔다"
       - "폴더 이름과 file 이름은 폴더 밖으로 못 나가는 것만 받는다. 표시 file(.lophn-shared)이 있는 폴더만 덮고 지우고, 사람 폴더는 건너뛴다(skipped)"
       - "core에 못 붙거나 core 읽기가 실패하거나 skill 폴더를 못 쓰면 unavailable이다"
+      - "맞춘 뒤 등록한 Claude Code·Codex 계정 폴더도 맞추게 한다(harness-accounts/sync)"
     outcomes:
       - id: synced
         observe: ["disk:<harness skill 폴더>", response]
@@ -4490,6 +4495,32 @@ flows:
     risk: [data-loss, sandbox]
     docs: [architecture/coding-agent.md, architecture/harness-gui.md]
     unclear: ["Windows에서는 도는 process를 찾지 않는다(폴더 잠금 오류만 profile_in_use)"]
+
+  - id: harness-account-sync
+    title: "등록한 Claude Code·Codex 계정 폴더를 지금 기본 폴더에 맞춘다"
+    actor: shell
+    entries: [route:harness-accounts/sync]
+    boundary: [harness-accounts]
+    code: [packages/core/harness-accounts/layout.ts, packages/core/main/daemon/wiring/harness-accounts.ts, packages/coding-agent/local/harness.ts]
+    steps:
+      - "lophn harness install·uninstall·sync-skills가 기본 폴더를 고친 뒤 부른다. harness를 주면 그 harness의 계정만이다"
+      - "등록한 계정마다 띄우기 전과 같은 동기화를 한다: 기본 폴더에 새로 생긴 것을 link하고, Claude settings.json과 Codex config.toml은 기본에서 바뀐 최상위 키만 덮는다. Codex는 기본에서 trust한 hook을 계정 폴더 hooks.json 경로의 key로도 적는다. 기본 폴더는 쓰지 않는다"
+      - "한 계정이 실패해도(소유 표시가 없다, 일시 오류) 나머지를 맞추고 그 계정은 log에 남긴다. 맞춘 수를 돌려준다"
+    outcomes:
+      - id: ok
+        observe: ["disk:<root>/harness-accounts/", response]
+      - id: invalid_input
+        code: invalid_input
+        when: "harness가 Claude Code·Codex가 아니다"
+        observe: [response]
+      - id: unavailable
+        code: unavailable
+        when: "ledger를 읽지 못했다"
+        observe: [response]
+    declared_only: [unauthorized, forbidden]
+    crosses_process: true
+    risk: [data-loss]
+    docs: [architecture/coding-agent.md]
 
   - id: harness-account-sign-in
     title: "Claude Code·Codex 계정을 더하거나 다시 로그인한다. core가 그 CLI의 로그인 명령을 계정 폴더로 띄운다"

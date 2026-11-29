@@ -21,7 +21,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
-import { parse as parseToml } from "smol-toml";
+import { parse as parseToml, stringify as stringifyToml } from "smol-toml";
 import {
   canonicalize,
   type ErrorCode,
@@ -420,10 +420,35 @@ async function mergeClaudeSettings(input: AccountFolderInput): Promise<void> {
   const mine = await readJsonObject(path);
   // 깨진 쪽이 있으면 그대로 둔다. 빈 것으로 읽으면 기본에서 지워진 것으로 보고 계정 설정을 지운다.
   if (source === null || mine === null) return;
-  const state = await readJsonObject(syncStatePath(input.folder));
-  const last = isObject(state?.["keys"]) ? state["keys"] : {};
-  const next: Json = {};
   const before = canonicalize(mine);
+  const last = await lastSync(input.folder);
+  const next = await mergeChangedKeys(source, mine, last);
+  if (canonicalize(mine) !== before) {
+    await writeAtomic(path, `${JSON.stringify(mine, null, 2)}\n`);
+  }
+  await saveSync(input.folder, last, next);
+}
+
+async function lastSync(folder: string): Promise<Json> {
+  const state = await readJsonObject(syncStatePath(folder));
+  return isObject(state?.["keys"]) ? state["keys"] : {};
+}
+
+async function saveSync(folder: string, last: Json, next: Json): Promise<void> {
+  if (canonicalize(next) === canonicalize(last)) return;
+  await writeAtomic(
+    syncStatePath(folder),
+    `${JSON.stringify({ version: 1, keys: next })}\n`,
+  );
+}
+
+// 지난 동기화 뒤 기본에서 바뀐 최상위 키만 계정 쪽(mine)에 덮거나 지운다. 다음 비교에 쓸 키별 hash를 돌려준다.
+async function mergeChangedKeys(
+  source: Json,
+  mine: Json,
+  last: Json,
+): Promise<Json> {
+  const next: Json = {};
   for (const key of new Set([...Object.keys(source), ...Object.keys(last)])) {
     const has = Object.hasOwn(source, key);
     if (has) next[key] = await fingerprint(source[key]);
@@ -431,15 +456,81 @@ async function mergeClaudeSettings(input: AccountFolderInput): Promise<void> {
     if (has) mine[key] = source[key];
     else delete mine[key];
   }
-  if (canonicalize(mine) !== before) {
-    await writeAtomic(path, `${JSON.stringify(mine, null, 2)}\n`);
+  return next;
+}
+
+// Codex는 hook trust 기록을 hooks.json의 경로 문자열(`$CODEX_HOME/hooks.json`)로 찾는다. 계정 폴더의 hooks.json은
+// 기본 것과 같은 file(link)이므로 기본에서 trust한 hook은 계정 경로의 key로도 trust한다.
+async function mirrorHookTrust(
+  input: AccountFolderInput,
+  source: Json,
+  mine: Json,
+): Promise<void> {
+  const hooks = source["hooks"];
+  const state = isObject(hooks) ? hooks["state"] : undefined;
+  if (!isObject(state)) return;
+  const real = (path: string) => realpath(path).catch(() => resolve(path));
+  const from = new Set([
+    resolve(input.defaultFolder, "hooks.json"),
+    join(await real(input.defaultFolder), "hooks.json"),
+  ]);
+  // Codex가 CODEX_HOME을 풀어 쓰는지와 상관없이 맞도록 두 경로 모두로 적는다.
+  const to = new Set([
+    join(resolve(input.folder), "hooks.json"),
+    join(await real(input.folder), "hooks.json"),
+  ]);
+  // 병합이 기본 것을 그대로 옮겨 왔을 수 있다. 기본 쪽 값을 고치지 않게 복사해 고친다.
+  const ownHooks = isObject(mine["hooks"]) ? { ...mine["hooks"] } : {};
+  const own = isObject(ownHooks["state"]) ? { ...ownHooks["state"] } : {};
+  let added = false;
+  for (const [key, value] of Object.entries(state)) {
+    // key는 `<경로>:<event>:<group>:<handler>`다. 경로에 `:`가 있을 수 있어(Windows) 뒤에서 자른다.
+    const parts = key.split(":");
+    if (parts.length < 4) continue;
+    if (!from.has(resolve(parts.slice(0, -3).join(":")))) continue;
+    for (const path of to) {
+      own[[path, ...parts.slice(-3)].join(":")] = value;
+      added = true;
+    }
   }
-  if (canonicalize(next) !== canonicalize(last)) {
-    await writeAtomic(
-      syncStatePath(input.folder),
-      `${JSON.stringify({ version: 1, keys: next })}\n`,
+  if (!added) return;
+  ownHooks["state"] = own;
+  mine["hooks"] = ownHooks;
+}
+
+// config.toml은 link하지 않는다: 계정 폴더의 hook trust key가 기본 file에 쓰이면 안 되고, Codex가 계정에서 쓴 것
+// (`/model` 등)이 기본에 쓰여도 안 된다. Claude settings.json처럼 기본에서 바뀐 최상위 키만 덮는다.
+async function mergeCodexConfig(input: AccountFolderInput): Promise<void> {
+  const path = join(input.folder, "config.toml");
+  let source: Json;
+  try {
+    const text = await missingAsNull(
+      readFile(join(input.defaultFolder, "config.toml"), "utf8"),
     );
+    source = text === null ? {} : parseToml(text);
+  } catch {
+    // 깨진 기본 config는 계정 것을 그대로 둔다. 깨진 것은 codex가 스스로 알린다.
+    return;
   }
+  const info = await missingAsNull(lstat(path));
+  // 처음이거나 기본 file로 가는 link(이전 배치)면 기본 내용에서 새로 만든다.
+  const fresh = info === null || info.isSymbolicLink();
+  let mine: Json = {};
+  if (!fresh) {
+    try {
+      mine = parseToml(await readFile(path, "utf8"));
+    } catch {
+      return;
+    }
+  }
+  const before = canonicalize(mine);
+  const last = fresh ? {} : await lastSync(input.folder);
+  const next = await mergeChangedKeys(source, mine, last);
+  await mirrorHookTrust(input, source, mine);
+  if (fresh || canonicalize(mine) !== before) {
+    await writeAtomic(path, stringifyToml(mine));
+  }
+  await saveSync(input.folder, fresh ? {} : last, next);
 }
 
 // `.claude.json`은 계정(oauthAccount 등)과 화면·MCP 설정이 한 file에 섞여 있다. 계정과 무관한 키만 기본에서 가져온다.
@@ -480,8 +571,8 @@ async function importClaudeState(input: AccountFolderInput): Promise<void> {
 }
 
 /**
- * 기본 `config.toml`이 OAuth 로그인을 쓰지 않는 `model_provider`를 골랐으면 그 이름, 아니면 null이다. `config.toml`은
- * 계정 폴더와 같이 쓰므로 이때 계정을 더해도 그 계정으로 돌지 않는다.
+ * 기본 `config.toml`이 OAuth 로그인을 쓰지 않는 `model_provider`를 골랐으면 그 이름, 아니면 null이다. 계정 폴더의
+ * `config.toml`은 기본에서 바뀐 키를 받으므로 이때 계정을 더해도 그 계정으로 돌지 않는다.
  */
 export async function codexOAuthBlocked(
   defaultFolder: string,
@@ -545,9 +636,10 @@ async function syncShared(input: AccountFolderInput): Promise<Result<void>> {
   }
   await linkShared(
     input,
-    (name) => !CODEX_PRIVATE.has(name),
+    (name) => !CODEX_PRIVATE.has(name) && name !== "config.toml",
     codexLockReplaceable,
   );
+  await mergeCodexConfig(input);
   return ok(undefined);
 }
 
@@ -649,7 +741,7 @@ export function prepareCodexReauth(folder: string): Promise<Result<string>> {
       await removeTree(staging);
     }
     await mkdir(staging, { mode: 0o700 });
-    // 계정 폴더의 config.toml은 기본 폴더로 가는 link다. 내용을 복사해 staging의 로그인이 기본 file에 닿지 않게 한다.
+    // staging의 로그인이 계정 설정(model provider 등)을 그대로 쓰게 한다.
     await missingAsNull(
       copyFile(join(folder, "config.toml"), join(staging, "config.toml")),
     );

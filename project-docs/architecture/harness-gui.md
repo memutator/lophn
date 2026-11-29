@@ -17,7 +17,7 @@ Claude Code, Codex, OpenCode, omp, Antigravity(`agy`)는 터미널 TUI로 쓴다
   - GUI 대화를 lophn ledger에 옮기지 않는다. CLI 자신의 session이다. project 탭의 팀원 session에는 turn의 경계와 받은 입력, 받은 result call에 답한 글만 남는다(사람이 친 글과 tool 내용은 남기지 않는다).
   - lophn project가 아닌 폴더에서도 돈다(친 그 폴더에서).
   - TUI 화면을 긁지 않는다. 각 CLI의 공식 GUI 경계를 쓴다.
-  - 사람의 CLI 설정 file을 바꾸지 않는다.
+  - 사람의 CLI 설정 file을 바꾸지 않는다. 사람의 기본 폴더(`~/.claude`·`~/.codex`)는 그대로이고, lophn이 바꾸는 것은 lophn data 안의 추가 계정 폴더(`architecture/coding-agent.md`의 "Claude Code·Codex 계정")뿐이다. 탭을 그 계정으로 열면 그 탭의 shell과 GUI가 띄우는 CLI만 `CLAUDE_CONFIG_DIR`·`CODEX_HOME`으로 그 폴더를 쓴다.
   - lophn 밖 터미널과 Home workspace의 터미널은 다루지 않는다.
   - Windows에서 toggle은 없다(TUI 끄기 signal이 없다).
 

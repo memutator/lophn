@@ -45,12 +45,19 @@ does not read it or call it wrong.
 - `agent`: for a folder with `flow.ts`, the agent whose received app skills
   decide which apps `tool` calls reach. It is an agent handle; when left out it
   is `lophn`.
-- `participants`: a map from a key you choose to `{ agent, workspace?, on?, open? }`
+- `participants`: a map from a key you choose to `{ agent, workspace?, on?, open?, credential?, harness_account? }`
   or `{ kind: human }`.
   - `agent` is the agent's handle. `workspace` is `{project: <name>}` or
     `{app: <slug>}`; when left out it is this instance's project, not home.
   - `open`: optional `"tab"` or `"background"` default for this participant's
     sessions in this workflow.
+  - `credential` (provider account) and `harness_account` (Claude Code or Codex
+    account): pin the account a new session of this participant uses, by id,
+    id prefix, label or email (`lophn provider list`, `lophn harness account
+    list`). A step's own `credential`/`harness_account` wins. Without them a new
+    session takes the account in use then and keeps it. Use these when the
+    person wants a workflow to spread work over several accounts; lophn never
+    switches accounts by itself.
   - `on: <computer>` hands that participant's steps to the agent on another
     computer of the person (a name or id from `lophn machine computers`). The
     project must exist there under the same cross-computer id; `workspace`
@@ -188,7 +195,7 @@ if (!draft.ok) {
 }
 ```
 
-`@lophn/flow` (v2.3.0) exports:
+`@lophn/flow` (v2.4.0) exports:
 
 - `input: string`: the start text.
 - `inputs: Readonly<Record<string, unknown>>`: frozen validated values from
@@ -199,14 +206,16 @@ if (!draft.ok) {
   `fn`. Sequential primitives inside `step` get deterministic sub-keys
   (`${key}/${kind}#${n}`, isolated across `Promise.all` via `AsyncLocalStorage`).
   Wrap each `Promise.all` branch in its own `step(key, ...)` or pass an explicit `key`.
-- `agent({ agent, prompt, input?, schema?, key?, mode?, session?, open?, step?, on?, signal? })`:
+- `agent({ agent, prompt, input?, schema?, key?, mode?, session?, open?, credential?, harness_account?, step?, on?, signal? })`:
   calls an agent and returns `Outcome<SoftOutput>`. `mode` is `"turn"` (default;
   waits for turn completion and open outgoing `agent_calls` to settle, returning
   `stalled` if calls settle with no follow-up turn) or `"report"` (waits for
   `workflow.report`). `session` is `"new"`, `"same"`, or a session id. `open`
   is `"tab"` (open a visible interactive tab in the workflow desk — GUI terminal
   tab for project harness agents, Agent tab for `lophn`/`custom`) or
-  `"background"` (run quietly without opening a tab). `signal` cancels the
+  `"background"` (run quietly without opening a tab). `credential` and
+  `harness_account` pin the new session's provider account and Claude Code or
+  Codex account (id, id prefix, label or email). `signal` cancels the
   running turn.
 - `human({ with, prompt, input?, step?, key?, session?, open?, signal? })`:
   starts a human-agent conversation (`human_turn`) and waits for `workflow.report`.

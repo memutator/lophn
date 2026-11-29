@@ -1,6 +1,6 @@
 # multi-credential: provider마다 여러 계정·키를 두고, lophn 세션마다 시작 전에 고른다
 
-상태: 로드맵 초안. 2026-11-24 사람이 방향을 냈고 조사(`feature-cleanroom` workflow, harness-lab `_report/multi-credential/`)를 바탕으로 planner가 정리했다. "(agent)"라고 적은 것은 planner의 기술 결정이다. 제품 결정은 "사람이 정할 것"에 남아 있다.
+상태: `multi-account-registration.md`로 합쳤다(2026-11-29). 세션별 선택·잠금·비활성 credential 실행 길은 그 로드맵의 "구현 범위" B로 만들었고, 아래 "사람이 정할 것"은 그 로드맵의 "정한 것"이 닫았다. 아래는 2026-11-24 초안 그대로다.
 배경 문서: `project-docs/architecture/{agent-definition,settings,workspace-session}.md`, `project-docs/products/roadmap/subscription-oauth.md`, `project-docs/products/change-log/0.23/multi-provider-credentials.yaml`.
 
 ## 사람의 말 (원문)

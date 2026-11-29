@@ -1,6 +1,6 @@
 # multi-account-registration: 두 번째 계정을 실수 없이 등록하고, 등록한 계정을 다루기
 
-상태: 설계 끝, 구현 대기. 2026-11-29 사람이 조사를 냈고(`feature-cleanroom` workflow, harness-lab `_report/multi-account-registration/`) planner가 정리했다. "(agent)"는 planner의 기술 결정이다. 제품 결정은 "정한 것"에 있고 열린 제품 질문은 없다.
+상태: 구현 중(feat/multi-account-registration). 2026-11-29 사람이 조사를 냈고(`feature-cleanroom` workflow, harness-lab `_report/multi-account-registration/`) planner가 정리했다. "(agent)"는 planner의 기술 결정이다. 제품 결정은 "정한 것"에 있고 열린 제품 질문은 없다.
 배경 문서: `project-docs/architecture/{agent-definition,coding-agent,harness-gui,settings}.md`, `project-docs/products/roadmap/{multi-credential,subscription-oauth}.md`, `project-docs/products/change-log/0.23/multi-provider-credentials.yaml`.
 
 ## 사람의 말 (원문)

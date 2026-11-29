@@ -139,3 +139,10 @@ session의 경계가 흐리면 사람이 대화에서 잃는 것이 생긴다. �
 - `shell.run`이 OS sandbox와 rewind를 거치지 않는다. home·project·app workspace의 tool 목록에 있고 `/bin/sh`를 범위 폴더(home은 OS home 폴더)에서 띄운다. 2026-11-25 개편으로 내장 읽기 명령 외에는 기본 `ask`와 상태 기계 shell 스캐너·래퍼 해제·정규화 floor로 가드하고 판정 엔진에 `IsolationBackend = "none"` 슬롯을 두었지만, OS sandbox는 아직 없어 한 번 허락한 명령 안에서 일어나는 일은 OS 경계로 막지 못하며 rewind 기록은 `file.write`·`file.edit` 쓰기만 남긴다(이슈 `shell-run-bypasses-file-scope`).
 - turn 끝 기록(FinishTurn)이 거절되면(예: 결과 blob이 한도 초과, ledger 오류) turn을 failed(`internal`)로 닫고 다음 turn이 시작된다. 그 닫는 기록마저 실패하면 core를 다시 켜 interrupted(`restarted`)로 닫을 때까지 turn이 running으로 남아 session이 멈춘 것으로 보인다.
 - session을 지워도 이미지 blob과 옛 이미지 파일은 지우지 않는다(알려진 빈틈).
+
+## session의 계정
+
+- lophn session은 provider마다 credential 하나로 고정된다(session 행의 `credentials` JSON `{<pvd>: {credential, source}}`, ledger step `lophn-agent.sessions.credentials`). 정하는 때와 잠금은 `architecture/agent-definition.md`의 "model 호출과 credential"이다. 첫 turn이나 받은 메시지가 있으면 `ChangeSessionCredential`은 `conflict`다.
+- Claude Code·Codex session은 열 때 그 harness의 계정이 정해진다(`harness_account`, null이면 사람의 기본 로그인). 지정 없으면 그때 그 harness의 active이고, GUI 탭 팀원은 그 탭을 열 때 고른 계정이며, fork는 물려받는다. 그 뒤 바뀌지 않고 resume도 같은 계정 폴더로 띄운다(`architecture/coding-agent.md`).
+- 계정 지정 값은 id, id 앞머리, 이름(label), 이메일이다(대소문자 무시). 둘 이상 맞으면 `invalid_input`(`ambiguous`)과 후보이고 고르지 않는다.
+

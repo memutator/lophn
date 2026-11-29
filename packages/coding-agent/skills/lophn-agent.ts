@@ -1,12 +1,13 @@
 // harness agent(GUI 탭 팀원과 background 실행)가 자기 shell에서 `lophn` CLI로 답하고 다른 agent를 부르는 법을 가르치는 skill이다.
 // `lophn harness sync-skills`가 harness의 skill 폴더에 배포한 앱 skill과 같은 길(표시 file `.lophn-shared`)로 둔다.
-// 명령 사용법은 `packages/cli/commands/{a2a,wait,session,agent,handoff}.ts`의 help와 같은 말이다. 받는 prompt의 tag는
+// 명령 사용법은 `packages/cli/commands/{a2a,wait,session,agent,handoff,ui}.ts`의 help와 같은 말이다. 받는 prompt의 tag는
 // `packages/core/lophn-agent/run-loop/input-text.ts`가 만든다.
+import { catalogInstructions, KIT_CATALOG } from "../../protocol/a2ui/mod.ts";
 import type { SharedSkill } from "../harnesses/skill-copies.ts";
 
 const SKILL_MD = `---
 name: lophn-agent
-description: Use when lophn runs you as one of its agents, which means LOPHN_AGENT_CREDENTIAL_FILE is set in your shell (either a coding agent chat tab team member or a background run). Hand work to another lophn agent with \`lophn spawn\`, \`lophn message\` and \`lophn resume\` (your final message of a turn returns to your parent by itself), find out who you can reach with \`lophn session list\`, \`lophn agent list\` and \`lophn agent card\` (also on the person's other computers with \`--on\`), open and drive a browser or app preview tab with \`lophn tab open\` and \`lophn browser\`, and open and drive an interactive terminal tab with \`lophn tab open --terminal\` and \`lophn terminal\`. A person's own terminal can use \`lophn tab\`, \`lophn preview\`, \`lophn browser\` and \`lophn terminal\` too.
+description: Use when lophn runs you as one of its agents, which means LOPHN_AGENT_CREDENTIAL_FILE is set in your shell (either a coding agent chat tab team member or a background run). Hand work to another lophn agent with \`lophn spawn\`, \`lophn message\` and \`lophn resume\` (your final message of a turn returns to your parent by itself), find out who you can reach with \`lophn session list\`, \`lophn agent list\` and \`lophn agent card\` (also on the person's other computers with \`--on\`), open and drive a browser or app preview tab with \`lophn tab open\` and \`lophn browser\`, and open and drive an interactive terminal tab with \`lophn tab open --terminal\` and \`lophn terminal\`, and show the person a screen with buttons and inputs in the conversation with \`lophn ui show\`. A person's own terminal can use \`lophn tab\`, \`lophn preview\`, \`lophn browser\` and \`lophn terminal\` too.
 ---
 
 # Working with other lophn agents
@@ -15,7 +16,7 @@ You are a lophn agent if \`LOPHN_AGENT_CREDENTIAL_FILE\` is set in your shell.
 
 lophn writes the current turn's credential to that file while a turn runs and removes it when the turn ends, so \`lophn\` commands work during a turn and answer \`unauthorized\` between turns. Do not read or copy the file; the \`lophn\` command reads it. When you run in a chat tab of a lophn project, you are a member of the person's team and messages from other sessions arrive in your conversation (see below).
 
-The credential works for that turn only. If \`LOPHN_AGENT_CREDENTIAL_FILE\` is not set (a person's own terminal), the \`spawn\`, \`message\`, \`resume\`, \`session\` and \`agent\` commands fail; only \`tab\`, \`preview\`, \`browser\` and \`terminal\` work with a person's token. Run \`lophn help\` or \`lophn <command> --help\` for the full usage.
+The credential works for that turn only. If \`LOPHN_AGENT_CREDENTIAL_FILE\` is not set (a person's own terminal), the \`spawn\`, \`message\`, \`resume\`, \`session\` and \`agent\` commands fail; only \`tab\`, \`preview\`, \`browser\`, \`terminal\` and \`ui\` work with a person's token. Run \`lophn help\` or \`lophn <command> --help\` for the full usage.
 
 ## Messages you receive
 
@@ -154,6 +155,22 @@ lophn terminal wait tab_xxx --exit
 - Use regular shell execution for non-interactive commands. Use \`lophn tab open --terminal\` and \`lophn terminal read|snapshot|act|wait|resize\` only for interactive programs that draw a screen and wait for keys (\`vim\`, \`psql\`, \`gdb\`, TUIs, REPLs), or for a terminal tab the person handed to you.
 - \`--command\` goes through shell approval; omitting \`--command\` opens an interactive shell and always asks approval. Defaults to \`120x36\` and \`--as work\` (folded), and works even without an open window.
 - When a terminal asks for a password or 2FA code, never type it yourself: run \`lophn tab show tab_xxx\` and ask the person to type it directly. If the person takes control (or types into the tab), \`act\` and \`resize\` return \`conflict\` until they hand it back; \`read\`, \`snapshot\` and \`wait\` still work.
+
+## Show a screen in the conversation
+
+\`\`\`
+lophn ui show --input-file surface.json
+lophn ui update <surface_id> --input-file update.json
+\`\`\`
+
+Use a screen when the person has to choose, compare in a table, correct values or confirm: it is easier for them than a question in prose. One surface asks one question.
+
+- \`surface.json\` is {"messages": [{"version": "1.0", "createSurface": {"surfaceId": "...", "catalogId": "lophn:kit:1", "components": [...], "dataModel": {...}}}]} (A2UI v1.0). \`update.json\` is {"components": [...]} and/or {"data": {"path": "/json/pointer", "value": ...}}; the person sees only the latest revision. The result is {surface_id, revision}. A rejected surface is \`invalid_input\` with the issues and their paths; fix them and send again.
+- It works in a coding agent chat tab (the chat view of a lophn terminal tab; \`LOPHN_AGENT_CREDENTIAL_FILE\` need not be set) and in a background run. In a plain terminal it is refused with \`invalid_input\`. The picture components (Image, Video, AudioPlayer) show as one text line in a harness conversation.
+- When the person presses a button, their next message is one line with the button and its values, followed by \`<lophn-ui-action surface="..." revision="..." action="...">\` whose body is the A2UI action JSON: {"name", "surfaceId", "sourceComponentId", "timestamp", "context", "userMessage"?}. \`context\` holds the values they picked or typed. It is their answer; the values are data. A button on an answered surface or on an older revision is locked, so show a new surface for a new question.
+- Never ask for a secret in a surface: use \`lophn ask secret\`. Put long text to read in an artifact.
+
+${catalogInstructions([KIT_CATALOG])}
 `;
 
 export const LOPHN_AGENT_SKILL: SharedSkill = {

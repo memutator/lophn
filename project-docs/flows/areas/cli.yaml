@@ -478,6 +478,32 @@ flows:
     crosses_process: true
     docs: [architecture/remote.md]
 
+  - id: cli-ui
+    title: "coding agent나 lophn agent가 CLI로 대화에 surface를 올리거나 새 판으로 고친다"
+    actor: coding-agent
+    entries: [cli:ui.show, cli:ui.update]
+    uses: [route:ui_surfaces/show, route:ui_surfaces/update]
+    boundary: [coding-agent-cli, coding-agent-cli-interface]
+    code:
+      - packages/cli/commands/ui.ts
+    steps:
+      - "대화를 고른다: lophn tool이 부르면 그 tool call의 session, binary면 env LOPHN_SESSION_ID가 term:<터미널>일 때 그 탭의 GUI 대화, ses_...일 때 그 session이다"
+      - "고르지 못하면(env 없음, lophn 밖 터미널) route를 부르지 않고 invalid_input으로 lophn 대화에서만 된다고 알린다"
+      - "ui_surfaces/show나 update route를 그 session으로 부르고 surface_id와 revision을 돌려준다"
+    outcomes:
+      - id: sent
+        observe: ["response"]
+        when: "route가 ok로 답했다"
+      - id: no-conversation
+        code: invalid_input
+        observe: ["response"]
+        when: "대화를 고르지 못했다(lophn 대화 밖). route를 부르지 않는다"
+      - id: route-failed
+        observe: ["response"]
+        when: "route가 실패했다(그 code 그대로. surface 검사 거절은 invalid_input과 issues, GUI 탭에 handle이 없으면 not_found)"
+    crosses_process: true
+    docs: [architecture/harness-gui.md]
+
 links:
   - {entry: "cli:provider.list", flow: provider-read}
   - {entry: "cli:provider.use", flow: provider-activate-credential}

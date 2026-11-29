@@ -10,6 +10,7 @@
 roadmap의 "정한 것"과 "기술 결정"을 따른다. 이 계획에서 더 정한 것:
 
 - renderer와 catalog는 대화 화면에 묶지 않는다: 해석기와 부품 짝은 대화 component 밖에 두고 catalog는 "어느 부품을 허락하나"를 인자로 받는다. 계획 `plugin`의 값만 내는 자리가 같은 renderer를 쓴다.
+- surface를 올리는 입구는 CLI `lophn ui show|update` 하나다(lead, a2ui-tools 중). lophn agent는 따로 된 tool 없이 `lophn` tool로 그 명령을 부른다(`lophn browser`와 같다). tool `ui.show`를 따로 두면 CLI 명령의 tool 이름과 부딪히고, 손으로 쓴 입력 schema가 `--input`보다 model에게 주는 것이 없었다.
 - 첫 판의 surface에는 kit 부품만 선다. 앱 부품 자리는 계약에 적어 두고 `app-declaration`이 채운다. 그때까지 `visual.show`와 `app_card`는 그대로 둔다.
 
 ## 순서

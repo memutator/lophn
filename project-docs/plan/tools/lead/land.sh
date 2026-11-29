@@ -32,7 +32,7 @@ heavy() {
   deps "$old" main || exit 1
   step "check:full"
   out=$(npm run check:full 2>&1) || { echo "$out" | tail -30; echo "STOP: full check failed"; exit 1; }
-  # LOPHN_LAND_SKIP_E2E=1: e2e를 돌리지 않는 계획(README가 정한다)이 쓴다.
+  # LOPHN_LAND_SKIP_E2E=1: 계획의 중간 land가 쓴다(orchestrate skill "merge"). 마지막 land는 e2e까지 돈다.
   e2e
   step "core 두 번 기동"
   BOOT=$(project-docs/plan/tools/lead/boot.sh 2>&1); [ "$(echo "$BOOT" | grep -c "exit 0")" = 2 ] || { echo "STOP: boot failed"; echo "$BOOT" | tail -6; exit 1; }

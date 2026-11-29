@@ -31,7 +31,7 @@ lead는 task를 골라 worker에게 맡기고, 결과를 review해 그 계획의
 2. 단위마다 소유 path만 고친다. 남의 file은 import만 한다. 남이 쓰는 export는 더하기만 하고, 안 쓰게 된 것은 보고하면 lead가 합친 뒤 지운다.
 3. 공용 등록 file은 lead가 합친다: `package.json`(workspaces), `packages/protocol/**/mod.ts`의 목록, core 조립 목록(`packages/core/main/daemon/wiring/`), gallery `tools/wireframes/pages/index.ts`. worker는 "등록할 것"을 보고에 적는다.
 4. 옛것과 새것이 잠시 같이 있어도 된다. 호환 장치(옛 이름 읽기, 옛 경로)는 만들지 않는다. 여러 영역이 쓰던 옛 계약은 마지막 cleanup이 지운다.
-5. main과 plan branch는 늘 빠른 check가 통과한다. main에는 land.sh(rebase, full check, e2e, core 기동, 판 정하기)를 거친 것만 올라간다.
+5. main과 plan branch는 늘 빠른 check가 통과한다. main에는 land.sh(rebase, full check, core 기동, 판 정하기. 계획의 마지막 land는 e2e까지)를 거친 것만 올라간다.
 6. wave는 앞 wave가 모두 merged일 때 연다. 동시에 도는 worker 수는 정하지 않는다. `status.py ready`가 낸 task는 다 띄워도 된다(core type check 하나가 약 2.6GB다. 기계가 버거우면 lead가 줄인다). full check는 동시에 2개까지다.
 7. 영역을 통째로 소유하는 cleanup 같은 task도 영역별 worktree로 나눠 병렬로 돌릴 수 있다. 충돌은 `mod.ts`, registry, i18n catalog(`packages/design/i18n/catalog/`)에 몰리니 catalog는 한 worker에게만 맡긴다.
 
@@ -112,6 +112,10 @@ worker에게 꼭 넣을 것(`prompt.py`에 들어 있다. 고치면 이 목록�
   - 사람의 data root 모양을 바꾸는 migration이 든 wave(그 wave 전부가 함께 올라야 root가 깨지지 않는다)
   - main에서 같은 file을 고치는 다른 계획이나 session이 있을 때
   - plan branch가 오래 열려 rebase가 커질 때
+  - 다른 계획이 이 wave의 것을 main에서 기다릴 때. 계획 사이의 선행은 적게 건다: 아직 열지 않은 계획을 위한 land는 하지 않는다.
+- 중간 land는 e2e 없이 돈다: `LOPHN_LAND_SKIP_E2E=1 land.sh <계획>`(`check:full`과 기동만, 5분 안쪽). e2e는 계획의 마지막 land가 돈다(사람, 2026-11-29). 네 계획을 같이 돌린 날 84분 동안 land 네 번이 모두 e2e에서 떨어져 main에 아무것도 못 올렸다: 둘은 `main-merge.sh`로 올라온 변경이 main에서 이미 깬 test였고 하나는 기계 과부하의 timeout이었다. land 하나가 18분씩 lock을 쥐어 뒤의 계획이 줄을 섰다.
+- land가 돌거나 lock을 기다리는 동안 멈추지 않는다. 다음 wave의 worker를 띄우고, plan branch에 합치는 것만 land가 끝난 뒤 한다(land는 lead worktree가 깨끗해야 하고 plan branch를 rebase한다).
+- 여러 계획이 같이 돌면 기계가 먼저 찬다(24 core에 load 70이면 e2e의 기한 있는 단계가 떨어진다). 다른 계획의 land가 e2e를 도는 동안은 계획마다 worker를 셋까지만 돌린다.
 - land를 미루면 e2e 실패가 늦게 드러난다. 그래서 protocol 이름, id 꼴, 문자열 값을 바꾸는 task의 brief "남지 않음" grep은 `tests/`까지 본다(e2e의 옛 기대값을 brief grep이 `packages tools`만 봐서 놓쳤다).
 - land하기 전에 이 계획이 `packages/`를 바꿨으면 `project-docs/products/change-log/<x.y>/<id>.yaml` 항목을 쓴다. `version`은 lead worktree의 `package.json` 판으로 쓴다(`package.json`은 고치지 않는다. PATCH는 land.sh가 올리고 이 항목의 판과 폴더를 맞춘다). `modules`는 계획 전체 diff에서 동작·계약이 바뀐 module-catalog path, `context-review`로 걸려 봤지만 고칠 것이 없던 registry ID는 `checked`, 결정은 `decisions`의 `by: person | agent`, 설치한 앱에서 사람이 해야 하거나 확인할 것이 있으면 `checklist`(해야 할 것은 `해야: `로 시작). 판은 새 항목을 더한 land에서만 오르니, 중간 land에는 항목을 넣지 않고 마지막 land에 넣는다. 고친 이슈는 `status: fixed`로 닫는다. 규칙은 `products/change-log/README.md`다.
 - land할 때는 status와 이슈를 commit한 뒤 `project-docs/plan/tools/lead/land.sh <계획>`으로 main에 올린다. 두 단계다. 무거운 단계(lock `.git/lophn-land.lock`으로 하나씩): lead worktree를 main 위로 rebase → `package-lock.json`이 바뀌었으면 `npm ci` → `check:full` → (`tests/e2e`에 test가 있으면) `npm run e2e:deps`, `npm run e2e` → core 두 번 기동. 다른 land가 돌면 "다른 land가 끝나기를 기다린다"를 찍고 기다린다. 쓰는 단계(main lock `.git/lophn-main.lock`, 짧다): 지금 main 위로 rebase → 무거운 단계 동안 main이 움직였으면 `npm ci`(필요할 때)와 `npm run check`만 다시 본다(e2e와 기동은 다시 돌지 않는다. 합친 상태의 e2e는 다음 land의 무거운 단계가 본다) → 판을 정해 "Release <판>" commit → main fast-forward. main lock을 쥔 동안 main에 쓰는 것이 없어 재시도 loop가 없다. `STOP: main ff failed`면 main checkout에 그 commit들과 겹치는 고친 file이 있는 것이다. main을 건드린 쪽(사람이나 다른 session)에게 알린다.

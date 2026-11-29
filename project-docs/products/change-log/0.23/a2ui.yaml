@@ -1,5 +1,5 @@
 id: a2ui
-version: 0.23.205
+version: 0.23.206
 title: agent가 대화 안에 A2UI surface를 짜서 보이고 사람이 그 화면으로 답한다(desktop, 폰, harness GUI)
 platform_note: ui-surfaces
 modules: [packages/protocol, packages/core/lophn-agent, packages/core/router, packages/core/storage, packages/core/main, packages/core/harness-gui, packages/core/agent-workspaces, packages/core/apps, packages/cli, packages/coding-agent, packages/design, packages/design/native, packages/sdk, packages/shell/main, packages/shell/ipc, packages/shell/preload, packages/shell/renderer, packages/mobile]

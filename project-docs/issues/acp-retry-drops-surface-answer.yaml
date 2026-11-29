@@ -3,10 +3,11 @@ title: 사람이 surface 단추로 답한 turn을 retry하면 답 값이 빠진�
 kind: bug
 status: open
 topic: a2ui
-modules: [packages/core/lophn-agent, packages/core/router]
+modules: [packages/core/lophn-agent, packages/core/router, packages/core/harness-gui]
 now: |
   사람이 대화의 surface 단추를 누르면 그 값은 사람 메시지의 `ui_action`으로 가고 agent에게는 `<lophn-ui-action>` tag의 data로 간다(계획 `a2ui`, task `a2ui-core`).
   그 turn이 실패해 ACP `retry`를 하면 retry는 입력의 text block만 다시 보낸다. 단추 이름과 값 요약 한 줄만 가고 구조화된 `lophn-ui-action` tag(묶인 값)는 빠지며 `answered_by`도 다시 채우지 않는다.
+  harness GUI 탭(task `a2ui-harness-blocks`)도 같다: 실패한 action 메시지를 retry하면 CLI에 한 줄만 다시 가고 `<lophn-ui-action>` tag와 답한 표시가 빠진다.
 impact: |
   provider 오류로 실패한 turn을 사람이 retry하면 agent는 사람이 surface에서 고르고 고친 값을 받지 못한다. 한 줄 요약만 보고 값을 짐작하거나 다시 묻는다.
 fix: |

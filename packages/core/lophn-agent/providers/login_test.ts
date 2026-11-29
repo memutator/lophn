@@ -110,6 +110,8 @@ async function fixedLogin(input: {
   answer(url: string, init: RequestInit): Response;
   // 이미 이어진 provider의 값. 있으면 Connect가 conflict로 끝난다.
   existing?: Record<string, string>;
+  // 이 이름에는 쓰지 못한다(secret 저장소 실패).
+  failPut?: (name: string) => boolean;
 }) {
   const secrets = new Map<string, string>(Object.entries(input.existing ?? {}));
   const connects: Record<string, unknown>[] = [];
@@ -190,6 +192,11 @@ async function fixedLogin(input: {
             ? ok(secrets.get(name)!)
             : err({ code: "not_found", message: "없다" }),
         put: (name, value) => {
+          if (input.failPut?.(name) === true) {
+            return Promise.resolve(
+              err({ code: "unavailable", message: "못 쓴다" }) as never,
+            );
+          }
           secrets.set(name, String(value));
           return Promise.resolve(ok({ names: [] }) as never);
         },
@@ -580,6 +587,34 @@ test("이미 이어진 id로 잇기가 conflict로 끝나면 그 provider의 key
   assert.deepStrictEqual(
     [refused.ok ? "ok" : refused.error.code, finished],
     ["conflict", ["conflict"]],
+  );
+});
+
+test("token을 임시 이름에 쓰지 못하면 provider를 잇지 않고 아무 값도 남기지 않는다", async () => {
+  const builtin = builtinProviderDefinition("openai");
+  assert.ok(builtin.ok && builtin.value.oauth?.product === "chatgpt");
+  const signed = await fixedLogin({
+    definition: {
+      ...builtin.value,
+      oauth: {
+        ...builtin.value.oauth,
+        authorization_endpoint: `${ISSUER}/authorize`,
+        token_endpoint: `${ISSUER}/token`,
+      },
+    },
+    endpoint: "https://chatgpt.com/backend-api/codex",
+    protocol: "openai-responses",
+    answer: () =>
+      Response.json({
+        access_token: accessWith("acct-new"),
+        refresh_token: "NEW-REFRESH",
+        expires_in: 3600,
+      }),
+    failPut: (name) => name.includes(".new.") && name.endsWith(".meta"),
+  });
+  assert.deepStrictEqual(
+    [signed.code, signed.connects.length, signed.secrets],
+    ["unavailable", 0, []],
   );
 });
 

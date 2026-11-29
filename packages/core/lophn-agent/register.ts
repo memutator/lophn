@@ -867,6 +867,8 @@ export function createLophnAgent(ports: LophnAgentPorts) {
       commands.connect,
       commands.addCredential,
       commands.activateCredential,
+      commands.renameCredential,
+      commands.reauthenticateCredential,
       commands.removeCredential,
       commands.disconnect,
       commands.refreshCredential,

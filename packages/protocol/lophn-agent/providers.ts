@@ -22,8 +22,11 @@ import {
   recordProviderAvailabilityInputSchema,
   recordProviderModelsInputSchema,
   refreshProviderCredentialInputSchema,
+  reauthenticateProviderCredentialInputSchema,
   refreshProviderModelsInputSchema,
   removeProviderCredentialInputSchema,
+  renameProviderCredentialInputSchema,
+  SIGN_IN_OUTCOMES,
   providerSignInCallbackInputSchema,
   providerSignInStateSchema,
   providerSignInInputSchema,
@@ -70,7 +73,8 @@ export const connectProvider = defineCommand({
   errors: [...userErrors],
 });
 
-// 이미 연결된 provider에 credential(API key 또는 OAuth 계정)을 더한다. 같은 OAuth 계정이면 갱신한다.
+// 이미 연결된 provider에 credential(API key 또는 OAuth 계정)을 더한다. 같은 OAuth 계정이 이미 있으면 conflict
+// (duplicate_account)다. 그 행이 회수·거절된 것이면 그 행을 갱신하고 outcome이 updated다.
 export const addProviderCredential = defineCommand({
   resource: "providers",
   method: "add-credential",
@@ -80,19 +84,48 @@ export const addProviderCredential = defineCommand({
   output: z.object({
     provider: providerRecordSchema,
     credential_id: idSchema("crd"),
+    outcome: z.enum(SIGN_IN_OUTCOMES),
   }),
   compare: providerRevisionCompareSchema,
   actors: ["user"],
   errors: [...userErrors, "not_found"],
 });
 
-// provider의 등록된 credential 중 하나를 활성(active)으로 전환한다.
+// provider의 등록된 credential 중 하나를 활성(active)으로 전환한다. 새 세션이 이 계정으로 고정된다. 이미 고정된 세션은
+// 그대로다. 계정 돌려쓰기 정책을 사람이 workflow·agent로 짜므로 agent도 부른다(등록·삭제는 사람만).
 export const activateProviderCredential = defineCommand({
   resource: "providers",
   method: "activate-credential",
   name: "ActivateProviderCredential",
   changes: ["providers", "models"],
   input: activateProviderCredentialInputSchema,
+  output: providerOutput,
+  compare: providerRevisionCompareSchema,
+  actors: ["user", "agent"],
+  errors: [...userErrors, "not_found"],
+});
+
+// credential의 이름만 바꾼다.
+export const renameProviderCredential = defineCommand({
+  resource: "providers",
+  method: "rename-credential",
+  name: "RenameProviderCredential",
+  changes: ["providers"],
+  input: renameProviderCredentialInputSchema,
+  output: providerOutput,
+  compare: providerRevisionCompareSchema,
+  actors: ["user"],
+  errors: [...userErrors, "not_found"],
+});
+
+// 다시 로그인한 OAuth 계정의 token 만료와 상태를 갱신한다. core의 로그인 처리기가 사람의 context로 부른다. 계정이 다르면
+// conflict(account_mismatch)이고 옛 token은 그대로 쓰인다.
+export const reauthenticateProviderCredential = defineCommand({
+  resource: "providers",
+  method: "reauthenticate-credential",
+  name: "ReauthenticateProviderCredential",
+  changes: ["providers", "models"],
+  input: reauthenticateProviderCredentialInputSchema,
   output: providerOutput,
   compare: providerRevisionCompareSchema,
   actors: ["user"],
@@ -296,7 +329,8 @@ export const providerSignInState = defineMemory({
   errors: ["invalid_input", "unauthorized", "forbidden", "not_found"],
 });
 
-// 다른 기기가 시작한 loopback 로그인(`callback_mode: remote_handoff`)의 callback을 건넨다. 받은 core가 state를 대조하고
+// 사람이 browser에서 돌아온 주소를 건넨다: 다른 기기가 시작한 loopback 로그인(`callback_mode: remote_handoff`), 또는 browser가
+// 이 기계의 loopback으로 돌아오지 못한 로컬 로그인(다른 browser 프로필에서 연 경우). 받은 core가 state를 대조하고
 // token 교환을 이 기계에서 한다. 기기가 시작한 로그인이 아니거나 이미 끝났으면 not_found·conflict, 주소가 이 시도의 것이
 // 아니면 invalid_input이다.
 export const providerSignInCallback = defineMemory({
@@ -313,6 +347,8 @@ export const providerSignInCallback = defineMemory({
 export const PROVIDER_ROUTES = [
   addProviderCredential,
   activateProviderCredential,
+  renameProviderCredential,
+  reauthenticateProviderCredential,
   removeProviderCredential,
   disconnectProvider,
   providerRead,

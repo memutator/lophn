@@ -168,7 +168,7 @@ export function createKeyConnect(deps: KeyConnectDeps) {
     provider: { id: string; revision: number },
     credentialId: string,
     value: string,
-    label?: string,
+    options: { label?: string | null; activate?: boolean } = {},
   ): Promise<Result<ProviderRecord>> {
     const staged = await stage(credentialId, value);
     if (!staged.ok) return staged;
@@ -181,8 +181,10 @@ export function createKeyConnect(deps: KeyConnectDeps) {
           auth_kind: "api_key",
           credential: { secret: staged.value },
           key_hint: maskApiKey(value),
-          ...(label === undefined ? {} : { label }),
-          activate: true,
+          ...(options.label === undefined || options.label === null
+            ? {}
+            : { label: options.label }),
+          activate: options.activate === true,
         },
         idempotency_key: deps.newKey(),
         compare: { revision: provider.revision },
@@ -413,7 +415,12 @@ export function createProviderConnect(deps: ProviderConnectDeps) {
         { id: existing.id, revision: existing.revision ?? 1 },
         credentialId,
         normalized.value,
-        rawTarget.label,
+        {
+          ...(rawTarget.label === undefined ? {} : { label: rawTarget.label }),
+          ...(rawTarget.activate === undefined
+            ? {}
+            : { activate: rawTarget.activate }),
+        },
       );
       return record.ok ? ok({ provider: record.value }) : record;
     }

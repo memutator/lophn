@@ -85,8 +85,10 @@ type Session<T> = {
       flow: "pkce_loopback";
       oauth: PkceOAuth;
       listener: CallbackListener;
-      // remote_handoff 로그인이면 listener가 이것이다. 다른 기기가 건넨 callback만 받는다.
-      handoff: HandoffListener | null;
+      // 사람이 붙여 넣은 callback 주소를 받는 자리다. 로컬 로그인은 loopback과 이것 중 먼저 온 것 하나를 받고,
+      // remote_handoff 로그인은 이것만 받는다(port를 쥐지 않는다).
+      handoff: HandoffListener;
+      remote: boolean;
       stop: AbortController;
       callback: Callback | null;
       state: string;
@@ -130,7 +132,8 @@ export function createProviderOAuth<T extends { endpoint: string }>(deps: {
     handoff?: boolean,
   ): Promise<Result<OAuthBegin>>;
   complete(provider: string, login: string): Promise<Result<OAuthStep<T>>>;
-  // handoff 로그인에 다른 기기가 건넨 callback을 넣는다. 교환은 다음 complete가 한다.
+  // 사람이 붙여 넣은 callback(다른 기기가 건넨 것, 또는 browser가 이 기계로 돌아오지 못한 로컬 로그인)을 넣는다.
+  // 교환은 다음 complete가 한다.
   deliver(provider: string, login: string, callbackUrl: string): Result<void>;
   cancel(provider: string, login: string): Promise<Result<void>>;
   endAll(): Promise<void>;
@@ -171,7 +174,8 @@ export function createProviderOAuth<T extends { endpoint: string }>(deps: {
     target: T,
     pending: {
       listener: CallbackListener;
-      handoff: HandoffListener | null;
+      handoff: HandoffListener;
+      remote: boolean;
       state: string;
       verifier: string;
       redirectUri: string;
@@ -192,6 +196,7 @@ export function createProviderOAuth<T extends { endpoint: string }>(deps: {
       oauth,
       listener: pending.listener,
       handoff: pending.handoff,
+      remote: pending.remote,
       stop,
       callback: null,
       state: pending.state,
@@ -199,16 +204,20 @@ export function createProviderOAuth<T extends { endpoint: string }>(deps: {
       redirectUri: pending.redirectUri,
     };
     sessions.set(login, session);
-    void pending.listener.receive(stop.signal).then((callback) => {
-      session.callback = callback;
-    });
+    const first = (callback: Callback) => {
+      if (session.callback === null) session.callback = callback;
+    };
+    void pending.listener.receive(stop.signal).then(first);
+    if (pending.listener !== pending.handoff) {
+      void pending.handoff.receive(stop.signal).then(first);
+    }
     return {
       login,
       flow: "pkce_loopback",
       interval_ms: CALLBACK_CHECK_MS,
       expires_at_ms: deadlineMs,
       sign_in: { url: pending.signIn, user_code: null },
-      callback_mode: pending.handoff === null ? "local" : "remote_handoff",
+      callback_mode: pending.remote ? "remote_handoff" : "local",
       redirect_uri: pending.redirectUri,
     };
   }
@@ -222,14 +231,12 @@ export function createProviderOAuth<T extends { endpoint: string }>(deps: {
   ): Promise<Result<OAuthBegin>> {
     const state = randomText(32);
     const options = listenerOptions(oauth.redirect_uri, state);
-    const held = handoff
-      ? createHandoffListener({
-          port: options.port ?? 0,
-          ...(options.path === undefined ? {} : { path: options.path }),
-          state,
-        })
-      : null;
-    const opened = held === null ? await deps.openListener(options) : ok(held);
+    const held = createHandoffListener({
+      port: options.port ?? 0,
+      ...(options.path === undefined ? {} : { path: options.path }),
+      state,
+    });
+    const opened = handoff ? ok(held) : await deps.openListener(options);
     if (!opened.ok) return opened;
     const verifier = randomText(32);
     const authorize = {
@@ -247,6 +254,7 @@ export function createProviderOAuth<T extends { endpoint: string }>(deps: {
       startPkce(provider, oauth, target, {
         listener: opened.value,
         handoff: held,
+        remote: handoff,
         state,
         verifier,
         redirectUri: oauth.redirect_uri,
@@ -515,8 +523,7 @@ export function createProviderOAuth<T extends { endpoint: string }>(deps: {
       if (
         session === undefined ||
         session.provider !== provider ||
-        session.flow !== "pkce_loopback" ||
-        session.handoff === null
+        session.flow !== "pkce_loopback"
       ) {
         return err({ code: "not_found", message: "login not found" });
       }

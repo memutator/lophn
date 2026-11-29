@@ -197,6 +197,8 @@ import {
 import {
   activateProviderCredential,
   addProviderCredential,
+  renameProviderCredential,
+  reauthenticateProviderCredential,
   connectProvider,
   disconnectProvider,
   loginCancel,
@@ -588,6 +590,8 @@ export const REMOTE_PERSON_ROUTES = [
   connectProvider,
   addProviderCredential,
   activateProviderCredential,
+  renameProviderCredential,
+  reauthenticateProviderCredential,
   removeProviderCredential,
   disconnectProvider,
   providerList,

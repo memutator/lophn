@@ -68,7 +68,7 @@ test("Connect는 provider.<crd_id>가 아닌 secret 이름을 거절하고 row�
   assert.deepStrictEqual(inserts.length, 2);
 });
 
-test("다중 credential 추가·활성 전환(endpoint 변경)·OAuth 계정 upsert·제거 승계와 마지막 1개 보호", () => {
+test("같은 이메일의 두 조직은 두 행이고, 같은 계정 추가는 duplicate_account, 다른 계정으로 다시 로그인은 account_mismatch다", () => {
   const db = new DatabaseSync(":memory:");
   for (const step of [
     ...providerSchemaSteps,
@@ -88,122 +88,97 @@ test("다중 credential 추가·활성 전환(endpoint 변경)·OAuth 계정 ups
     sql,
   } as unknown as Tx;
   const commands = createProviderCommands();
-  const openai = builtinProviderDefinition("openai");
-  assert.ok(openai.ok);
-
-  // 1) API key로 OpenAI 연결
+  const anthropic = builtinProviderDefinition("anthropic");
+  assert.ok(anthropic.ok);
+  const account = (organization: string) => ({
+    id: "acct-a",
+    email: "A@example.com",
+    organization_id: organization,
+    organization_name: organization,
+    project_id: null,
+  });
   const c1 = commands.connect.handle(
     tx,
     user,
     {
       id: ID,
-      name: "OpenAI",
-      definition: openai.value,
-      endpoint: "https://api.openai.com/v1",
-      protocol: "openai-responses",
-      auth_kind: "api_key",
+      name: "Anthropic",
+      definition: anthropic.value,
+      endpoint: "https://api.anthropic.com",
+      protocol: "anthropic-messages",
+      credential_id: CRD_1,
+      auth_kind: "oauth",
       credential: { secret: `provider.${CRD_1}` },
-      key_hint: "sk-…1111",
+      expires_at: "2026-11-21T01:00:00.000Z",
+      account: account("org-personal"),
     } as never,
     undefined as never,
   );
   assert.ok(c1.ok);
-  assert.equal(c1.value.provider.credential.key_hint, "sk-…1111");
-  assert.equal(c1.value.provider.credentials.length, 1);
-
-  // 마지막 남은 credential 제거는 conflict로 거절
-  const remLast = commands.removeCredential.handle(
-    tx,
-    user,
-    { provider: ID, credential: CRD_1 } as never,
-    { revision: c1.value.provider.revision },
+  const add = (id: string, org: string, revision: number) =>
+    commands.addCredential.handle(
+      tx,
+      user,
+      {
+        provider: ID,
+        credential_id: id,
+        auth_kind: "oauth",
+        credential: { secret: `provider.${id}` },
+        expires_at: "2026-11-21T02:00:00.000Z",
+        account: { ...account(org), email: "a@example.com" },
+      } as never,
+      { revision },
+    );
+  // 같은 이메일·계정의 다른 조직은 새 행이고, 기본으로 active를 바꾸지 않는다.
+  const second = add(CRD_2, "org-work", c1.value.provider.revision);
+  assert.ok(second.ok);
+  assert.equal(second.value.outcome, "added");
+  assert.equal(second.value.provider.credential.id, CRD_1);
+  assert.deepEqual(
+    second.value.provider.credentials.map((item) => item.id),
+    [CRD_1, CRD_2],
   );
-  assert.ok(!remLast.ok && remLast.error.code === "conflict");
-
-  // 2) ChatGPT OAuth 계정 추가 → active 전환 + endpoint가 Codex backend로 변경
-  const added = commands.addCredential.handle(
+  // 같은 계정·조직을 다시 넣으면 거절하고 행은 그대로다.
+  const again = add(CRD_3, "org-personal", second.value.provider.revision);
+  assert.ok(!again.ok);
+  assert.equal(again.error.code, "conflict");
+  assert.equal(
+    (again.error.details as { reason: string }).reason,
+    "duplicate_account",
+  );
+  // Use를 눌러도 순서는 등록 순이다.
+  const used = commands.activateCredential.handle(
+    tx,
+    { actor: "agent" } as RequestContext,
+    { provider: ID, credential: CRD_2 } as never,
+    { revision: second.value.provider.revision },
+  );
+  assert.ok(used.ok);
+  assert.equal(used.value.provider.credential.id, CRD_2);
+  assert.deepEqual(
+    used.value.provider.credentials.map((item) => item.id),
+    [CRD_1, CRD_2],
+  );
+  // CRD_1을 다른 조직 계정으로 다시 로그인하면 거절하고 그 행은 그대로다.
+  const before = loadProvider(sql, ID);
+  assert.ok(before.ok && before.value !== null);
+  const mismatch = commands.reauthenticateCredential.handle(
     tx,
     user,
     {
       provider: ID,
-      credential_id: CRD_2,
-      auth_kind: "oauth",
-      credential: { secret: `provider.${CRD_2}` },
-      expires_at: "2026-11-21T01:00:00.000Z",
-      account: {
-        id: "acct-a",
-        email: "a@example.com",
-        organization_id: null,
-        organization_name: "Team A",
-        project_id: null,
-      },
-      activate: true,
+      credential: CRD_1,
+      expires_at: "2026-11-21T03:00:00.000Z",
+      account: account("org-work"),
     } as never,
-    { revision: c1.value.provider.revision },
+    { revision: used.value.provider.revision },
   );
-  assert.ok(added.ok);
-  assert.equal(added.value.credential_id, CRD_2);
-  assert.equal(added.value.provider.credential.id, CRD_2);
+  assert.ok(!mismatch.ok);
   assert.equal(
-    added.value.provider.endpoint,
-    "https://chatgpt.com/backend-api/codex",
+    (mismatch.error.details as { reason: string }).reason,
+    "account_mismatch",
   );
-  assert.equal(added.value.provider.credentials.length, 2);
-
-  // 3) 같은 OAuth 계정(acct-a)으로 다시 로그인하면 새 row 대신 기존 CRD_2를 갱신(upsert)
-  const upserted = commands.addCredential.handle(
-    tx,
-    user,
-    {
-      provider: ID,
-      credential_id: CRD_3,
-      auth_kind: "oauth",
-      credential: { secret: `provider.${CRD_3}` },
-      expires_at: "2026-11-21T02:00:00.000Z",
-      account: {
-        id: "acct-a",
-        email: "a@example.com",
-        organization_id: null,
-        organization_name: "Team A Updated",
-        project_id: null,
-      },
-      activate: true,
-    } as never,
-    { revision: added.value.provider.revision },
-  );
-  assert.ok(upserted.ok);
-  assert.equal(upserted.value.credential_id, CRD_2);
-  assert.equal(upserted.value.provider.credentials.length, 2);
-  assert.equal(
-    upserted.value.provider.credential.account?.organization_name,
-    "Team A Updated",
-  );
-
-  // 4) API key(CRD_1)로 수동 전환 → endpoint가 api.openai.com/v1로 복귀
-  const switched = commands.activateCredential.handle(
-    tx,
-    user,
-    { provider: ID, credential: CRD_1 } as never,
-    { revision: upserted.value.provider.revision },
-  );
-  assert.ok(switched.ok);
-  assert.equal(switched.value.provider.credential.id, CRD_1);
-  assert.equal(switched.value.provider.endpoint, "https://api.openai.com/v1");
-
-  // 5) 활성(CRD_1) 제거 → 남은 CRD_2로 자동 승계 + endpoint Codex로 전환
-  const removed = commands.removeCredential.handle(
-    tx,
-    user,
-    { provider: ID, credential: CRD_1 } as never,
-    { revision: switched.value.provider.revision },
-  );
-  assert.ok(removed.ok);
-  assert.equal(removed.value.provider.credential.id, CRD_2);
-  assert.equal(
-    removed.value.provider.endpoint,
-    "https://chatgpt.com/backend-api/codex",
-  );
-  const reloaded = loadProvider(sql, ID);
-  assert.ok(reloaded.ok && reloaded.value !== null);
-  assert.equal(reloaded.value.credentials.length, 1);
+  const after = loadProvider(sql, ID);
+  assert.ok(after.ok);
+  assert.deepEqual(after.value, before.value);
 });

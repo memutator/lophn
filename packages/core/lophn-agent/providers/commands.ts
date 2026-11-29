@@ -5,14 +5,15 @@ import {
   connectProvider,
   disconnectProvider,
   loginCancel,
-  type ProviderAccount,
   type ProviderCredential,
   type ProviderRecord,
   recordProviderAvailability,
   recordProviderModels,
   refreshProviderCredential,
+  reauthenticateProviderCredential,
   refreshProviderModels,
   removeProviderCredential,
+  renameProviderCredential,
 } from "../../../protocol/lophn-agent/mod.ts";
 import type {
   CommandDefinition,
@@ -25,9 +26,9 @@ import {
   assertCredential,
   assertDefinition,
   assertRecord,
-  endpointForCredential,
   nextCredentialState,
   providerFromRow,
+  sameOAuthIdentity,
 } from "./model.ts";
 import { defaultCredentialId, providerSecretName } from "./oauth-secrets.ts";
 
@@ -42,7 +43,7 @@ function conflict(message: string): Result<never> {
   return err({ code: "conflict", message });
 }
 
-// Connect, Disconnect와 credential 추가·전환·삭제는 사람만 결정한다.
+// Connect, Disconnect와 credential 추가·이름·다시 로그인·삭제는 사람만 결정한다. 전환(activate)은 agent도 한다.
 function requireUser(ctx: RequestContext): Result<void> {
   return parseActor(ctx.actor)?.kind === "user"
     ? ok(undefined)
@@ -83,19 +84,11 @@ function findTargetCredential(
   return found === undefined ? notFound("credential not found") : ok(found);
 }
 
-// 같은 provider 안에서 같은 OAuth 계정인지 판정한다. id가 있으면 id로, 없으면 email(대소문자 무시)로 비교한다.
-function sameOAuthAccount(
-  existing: ProviderAccount | null,
-  incoming: ProviderAccount | null,
-): boolean {
-  if (existing === null || incoming === null) return false;
-  if (existing.id !== null && incoming.id !== null) {
-    return existing.id === incoming.id;
-  }
-  if (existing.email !== null && incoming.email !== null) {
-    return existing.email.toLowerCase() === incoming.email.toLowerCase();
-  }
-  return false;
+function bumpRevision(tx: Tx, provider: string, revision: number): void {
+  tx.sql.run(
+    "update providers set revision = ? where id = ? and revision = ?",
+    [revision + 1, provider, revision],
+  );
 }
 
 function insertCredential(
@@ -177,6 +170,10 @@ export function createProviderCommands(): {
   connect: CommandDefinition<typeof connectProvider>;
   addCredential: CommandDefinition<typeof addProviderCredential>;
   activateCredential: CommandDefinition<typeof activateProviderCredential>;
+  renameCredential: CommandDefinition<typeof renameProviderCredential>;
+  reauthenticateCredential: CommandDefinition<
+    typeof reauthenticateProviderCredential
+  >;
   removeCredential: CommandDefinition<typeof removeProviderCredential>;
   disconnect: CommandDefinition<typeof disconnectProvider>;
   refreshCredential: CommandDefinition<typeof refreshProviderCredential>;
@@ -285,7 +282,8 @@ export function createProviderCommands(): {
         return ok({ provider: record.value });
       },
     },
-    // AddCredential: 이미 연결된 provider에 새 credential을 추가한다. 같은 OAuth 계정이면 중복 대신 갱신한다.
+    // AddCredential: 이미 연결된 provider에 새 credential을 추가한다. 같은 OAuth 계정이 이미 쓰이고 있으면 거절한다
+    // (갱신은 행별 다시 로그인이다). 그 행이 회수·거절된 것이면 그 행을 되살린다. 행의 순서(logged_in_at)는 그대로다.
     addCredential: {
       route: addProviderCredential,
       handle(tx, ctx, input, compare) {
@@ -308,20 +306,33 @@ export function createProviderCommands(): {
             message: "remote provider requires a credential",
           });
         }
-        const activate = input.activate !== false;
+        const activate = input.activate === true;
         const incomingAccount = input.account ?? null;
         const matched =
           input.auth_kind === "oauth"
             ? current.value.credentials.find(
                 (item) =>
                   item.kind === "oauth" &&
-                  sameOAuthAccount(item.account, incomingAccount),
+                  sameOAuthIdentity(item.account, incomingAccount),
               )
             : undefined;
         let targetId: string;
-        let activeKind = current.value.credential.kind;
+        let outcome: "added" | "updated";
         if (matched !== undefined) {
+          if (matched.state !== "revoked" && matched.state !== "rejected") {
+            return err({
+              code: "conflict",
+              message: "this account is already added",
+              details: {
+                reason: "duplicate_account",
+                credential: matched.id,
+                email: matched.account?.email ?? null,
+                organization_name: matched.account?.organization_name ?? null,
+              },
+            });
+          }
           targetId = matched.id;
+          outcome = "updated";
           if (
             input.credential !== null &&
             input.credential.secret !== providerSecretName(matched.id) &&
@@ -343,8 +354,7 @@ export function createProviderCommands(): {
             unavailable_reason: null,
             until: null,
             expires_at: input.expires_at ?? null,
-            logged_in_at: tx.now(),
-            refreshed_at: null,
+            refreshed_at: tx.now(),
             account: incomingAccount,
           });
           if (!updated.ok) return updated;
@@ -355,9 +365,9 @@ export function createProviderCommands(): {
             );
           }
           updateCredential(tx, updated.value);
-          if (nextActive) activeKind = updated.value.kind;
         } else {
           targetId = input.credential_id;
+          outcome = "added";
           if (
             current.value.credentials.some(
               (item) => item.id === input.credential_id,
@@ -403,32 +413,106 @@ export function createProviderCommands(): {
             );
           }
           insertCredential(tx, input.provider, created.value);
-          if (activate) activeKind = created.value.kind;
         }
-        const nextEndpoint = endpointForCredential(
-          current.value.definition,
-          current.value.endpoint,
-          activeKind,
-        );
-        const revision = compare.revision + 1;
-        tx.sql.run(
-          "update providers set endpoint = ?, revision = ? where id = ? and revision = ?",
-          [nextEndpoint, revision, input.provider, compare.revision],
-        );
+        bumpRevision(tx, input.provider, compare.revision);
         const reloaded = requireProvider(tx, input.provider);
         if (!reloaded.ok) return reloaded;
         return ok({
           provider: reloaded.value,
           credential_id: targetId as ProviderCredential["id"],
+          outcome,
         });
+      },
+    },
+    // RenameCredential: 이름만 바꾼다. secret·token·상태·순서·세션은 그대로다.
+    renameCredential: {
+      route: renameProviderCredential,
+      handle(tx, ctx, input, compare) {
+        const person = requireUser(ctx);
+        if (!person.ok) return person;
+        const current = requireProvider(tx, input.provider);
+        if (!current.ok) return current;
+        const same = checkRevision(current.value, compare);
+        if (!same.ok) return same;
+        const target = current.value.credentials.find(
+          (item) => item.id === input.credential,
+        );
+        if (target === undefined) return notFound("credential not found");
+        tx.sql.run("update provider_credentials set label = ? where id = ?", [
+          input.label,
+          target.id,
+        ]);
+        bumpRevision(tx, input.provider, compare.revision);
+        const reloaded = requireProvider(tx, input.provider);
+        if (!reloaded.ok) return reloaded;
+        return ok({ provider: reloaded.value });
+      },
+    },
+    // ReauthenticateCredential: 그 행의 계정으로 다시 로그인했을 때만 만료·상태를 갱신한다. 다른 계정이면 아무것도
+    // 바꾸지 않고 conflict(account_mismatch)다. 이름과 순서는 그대로다.
+    reauthenticateCredential: {
+      route: reauthenticateProviderCredential,
+      handle(tx, ctx, input, compare) {
+        const person = requireUser(ctx);
+        if (!person.ok) return person;
+        const current = requireProvider(tx, input.provider);
+        if (!current.ok) return current;
+        const same = checkRevision(current.value, compare);
+        if (!same.ok) return same;
+        const target = current.value.credentials.find(
+          (item) => item.id === input.credential,
+        );
+        if (target === undefined) return notFound("credential not found");
+        if (target.kind !== "oauth") {
+          return err({
+            code: "invalid_input",
+            message: "only an OAuth account signs in again",
+          });
+        }
+        // 계정을 모르는 로그인(SuperGrok)은 이전에도 몰랐을 때만 같은 행으로 본다.
+        const matches =
+          target.account === null && input.account === null
+            ? true
+            : sameOAuthIdentity(target.account, input.account);
+        if (!matches) {
+          return err({
+            code: "conflict",
+            message: "signed in to a different account",
+            details: {
+              reason: "account_mismatch",
+              expected: {
+                email: target.account?.email ?? null,
+                organization_name: target.account?.organization_name ?? null,
+              },
+              actual: {
+                email: input.account?.email ?? null,
+                organization_name: input.account?.organization_name ?? null,
+              },
+            },
+          });
+        }
+        const updated = assertCredential({
+          ...target,
+          revision: target.revision + 1,
+          state: "available",
+          unavailable_reason: null,
+          until: null,
+          expires_at: input.expires_at,
+          refreshed_at: tx.now(),
+          account: input.account ?? target.account,
+        });
+        if (!updated.ok) return updated;
+        updateCredential(tx, updated.value);
+        bumpRevision(tx, input.provider, compare.revision);
+        const reloaded = requireProvider(tx, input.provider);
+        if (!reloaded.ok) return reloaded;
+        return ok({ provider: reloaded.value });
       },
     },
     // ActivateCredential: 등록된 credential 중 하나를 활성(active)으로 전환한다.
     activateCredential: {
       route: activateProviderCredential,
-      handle(tx, ctx, input, compare) {
-        const person = requireUser(ctx);
-        if (!person.ok) return person;
+      handle(tx, _ctx, input, compare) {
         const current = requireProvider(tx, input.provider);
         if (!current.ok) return current;
         const same = checkRevision(current.value, compare);
@@ -447,16 +531,7 @@ export function createProviderCommands(): {
         tx.sql.run("update provider_credentials set active = 1 where id = ?", [
           target.id,
         ]);
-        const nextEndpoint = endpointForCredential(
-          current.value.definition,
-          current.value.endpoint,
-          target.kind,
-        );
-        const revision = compare.revision + 1;
-        tx.sql.run(
-          "update providers set endpoint = ?, revision = ? where id = ? and revision = ?",
-          [nextEndpoint, revision, input.provider, compare.revision],
-        );
+        bumpRevision(tx, input.provider, compare.revision);
         const reloaded = requireProvider(tx, input.provider);
         if (!reloaded.ok) return reloaded;
         return ok({ provider: reloaded.value });
@@ -488,7 +563,6 @@ export function createProviderCommands(): {
         tx.sql.run("delete from provider_credentials where id = ?", [
           target.id,
         ]);
-        let activeKind = current.value.credential.kind;
         if (target.active) {
           const remaining = current.value.credentials
             .filter((item) => item.id !== target.id)
@@ -503,18 +577,8 @@ export function createProviderCommands(): {
             "update provider_credentials set active = 1 where id = ?",
             [successor.id],
           );
-          activeKind = successor.kind;
         }
-        const nextEndpoint = endpointForCredential(
-          current.value.definition,
-          current.value.endpoint,
-          activeKind,
-        );
-        const revision = compare.revision + 1;
-        tx.sql.run(
-          "update providers set endpoint = ?, revision = ? where id = ? and revision = ?",
-          [nextEndpoint, revision, input.provider, compare.revision],
-        );
+        bumpRevision(tx, input.provider, compare.revision);
         const reloaded = requireProvider(tx, input.provider);
         if (!reloaded.ok) return reloaded;
         return ok({

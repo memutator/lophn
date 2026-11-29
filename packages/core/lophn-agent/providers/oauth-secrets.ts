@@ -48,7 +48,15 @@ export function providerTokenNames(provider: string): {
   refresh: string;
   meta: string;
 } {
-  const access = providerSecretName(provider);
+  return tokenNamesAt(providerSecretName(provider));
+}
+
+// access 이름 옆의 refresh·meta 이름이다. 임시 이름(`provider.<crd>.new.<꼬리>`)에도 쓴다.
+export function tokenNamesAt(access: string): {
+  access: string;
+  refresh: string;
+  meta: string;
+} {
   return { access, refresh: `${access}.refresh`, meta: `${access}.meta` };
 }
 
@@ -66,7 +74,14 @@ export async function saveProviderTokens(
   provider: string,
   tokens: { access: string; refresh: string; meta: ProviderTokenMeta },
 ): Promise<Result<void>> {
-  const names = providerTokenNames(provider);
+  return await saveTokensAt(secrets, providerTokenNames(provider), tokens);
+}
+
+export async function saveTokensAt(
+  secrets: Secrets,
+  names: { access: string; refresh: string; meta: string },
+  tokens: { access: string; refresh: string; meta: ProviderTokenMeta },
+): Promise<Result<void>> {
   const writes: [string, string][] = [
     [names.refresh, tokens.refresh],
     [names.meta, JSON.stringify(tokens.meta)],
@@ -106,7 +121,13 @@ export async function removeProviderTokens(
   secrets: Secrets,
   provider: string,
 ): Promise<void> {
-  const names = providerTokenNames(provider);
+  await removeTokensAt(secrets, providerTokenNames(provider));
+}
+
+export async function removeTokensAt(
+  secrets: Secrets,
+  names: { access: string; refresh: string; meta: string },
+): Promise<void> {
   for (const name of [names.access, names.refresh, names.meta]) {
     await secrets.delete(name);
   }

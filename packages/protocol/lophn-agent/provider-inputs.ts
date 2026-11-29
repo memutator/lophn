@@ -21,6 +21,12 @@ import {
 const nonblankSchema = z.string().refine((value) => value.trim().length > 0, {
   message: "expected nonblank text",
 });
+// credential 이름. 앞뒤 공백을 떼고 64자까지다. 빈 값은 이름 없음(null)이다.
+export const credentialLabelSchema = z
+  .string()
+  .max(1000)
+  .transform((value) => (value.trim() === "" ? null : value.trim()))
+  .pipe(z.string().max(64).nullable());
 const positiveIntegerSchema = z
   .number()
   .int()
@@ -78,7 +84,7 @@ export const connectProviderInputSchema = z
     credential_id: idSchema("crd").optional(),
     auth_kind: providerAuthKindSchema,
     credential: z.strictObject({ secret: secretNameSchema }).nullable(),
-    label: nonblankSchema.nullable().optional(),
+    label: credentialLabelSchema.nullable().optional(),
     key_hint: nonblankSchema.nullable().optional(),
     expires_at: atSchema.optional(),
     // 구독 로그인이 확정한 계정이다. core의 로그인 처리기만 싣는다.
@@ -106,10 +112,11 @@ export const addProviderCredentialInputSchema = z
     credential_id: idSchema("crd"),
     auth_kind: providerAuthKindSchema,
     credential: z.strictObject({ secret: secretNameSchema }).nullable(),
-    label: nonblankSchema.nullable().optional(),
+    label: credentialLabelSchema.nullable().optional(),
     key_hint: nonblankSchema.nullable().optional(),
     expires_at: atSchema.optional(),
     account: providerAccountSchema.optional(),
+    // 둘째 이후 계정은 기본으로 지금 쓰는 계정을 바꾸지 않는다. true면 추가와 함께 active로 둔다.
     activate: z.boolean().optional(),
   })
   .refine(
@@ -128,6 +135,21 @@ export const addProviderCredentialInputSchema = z
 export const activateProviderCredentialInputSchema = z.strictObject({
   provider: idSchema("pvd"),
   credential: idSchema("crd"),
+});
+
+// 이름만 바꾼다. null이면 이름을 지운다. secret·상태·세션은 그대로다.
+export const renameProviderCredentialInputSchema = z.strictObject({
+  provider: idSchema("pvd"),
+  credential: idSchema("crd"),
+  label: credentialLabelSchema.nullable(),
+});
+
+// 다시 로그인한 token의 만료와 계정이다. 계정이 그 행의 계정과 다르면 conflict(account_mismatch)이고 행은 그대로다.
+export const reauthenticateProviderCredentialInputSchema = z.strictObject({
+  provider: idSchema("pvd"),
+  credential: idSchema("crd"),
+  expires_at: atSchema,
+  account: providerAccountSchema.nullable(),
 });
 
 export const removeProviderCredentialInputSchema = z.strictObject({
@@ -261,7 +283,8 @@ export const providerConnectTargetSchema = z.union([
   // 이미 연결된 provider에 API key credential을 하나 더 붙인다.
   z.strictObject({
     provider: idSchema("pvd"),
-    label: nonblankSchema.max(80).optional(),
+    label: credentialLabelSchema.optional(),
+    activate: z.boolean().optional(),
   }),
 ]);
 export type ProviderConnectTarget = z.infer<typeof providerConnectTargetSchema>;
@@ -270,10 +293,16 @@ export const connectLocalProviderInputSchema = z.strictObject({
   custom: customTargetSchema,
 });
 
-// 로그인 시작: 내장 정의 key, 이미 연결된 provider에 계정 추가, 또는 agent의 sign_in 요청.
+// 로그인 시작: 내장 정의 key, 이미 연결된 provider에 계정 추가(label·activate), 그 provider의 계정 하나 다시 로그인
+// (credential), 또는 agent의 sign_in 요청.
 export const providerSignInInputSchema = z.union([
   z.strictObject({ definition: z.string().min(1).max(64) }),
-  z.strictObject({ provider: idSchema("pvd") }),
+  z.strictObject({
+    provider: idSchema("pvd"),
+    label: credentialLabelSchema.optional(),
+    activate: z.boolean().optional(),
+  }),
+  z.strictObject({ provider: idSchema("pvd"), credential: idSchema("crd") }),
   z.strictObject({
     request: z.strictObject({
       session: idSchema("ses"),
@@ -281,6 +310,17 @@ export const providerSignInInputSchema = z.union([
     }),
   }),
 ]);
+
+export const SIGN_IN_OUTCOMES = ["added", "updated"] as const;
+export const SIGN_IN_FAILURE_REASONS = [
+  "duplicate_account",
+  "account_mismatch",
+] as const;
+// 화면이 "추가됨 / 갱신됨"과 함께 보이는 계정이다. 비밀이 아니다.
+const signInAccountSchema = z.object({
+  email: z.string().nullable(),
+  organization_name: z.string().nullable(),
+});
 
 // 로그인 하나의 상태다. 기다림은 core가 한다. 끝난 상태는 같은 정의로 새 로그인을 시작할 때까지 남는다.
 export const providerSignInStateSchema = z.discriminatedUnion("state", [
@@ -293,11 +333,21 @@ export const providerSignInStateSchema = z.discriminatedUnion("state", [
     callback_mode: providerSignInOutputSchema.shape.callback_mode,
     redirect_uri: providerSignInOutputSchema.shape.redirect_uri,
   }),
-  z.object({ state: z.literal("connected"), provider: idSchema("pvd") }),
+  // added는 새 행, updated는 기존 행(다시 로그인, 또는 회수·거절된 같은 계정)을 갱신했다. 화면은 계정을 함께 보인다.
+  z.object({
+    state: z.literal("connected"),
+    provider: idSchema("pvd"),
+    outcome: z.enum(SIGN_IN_OUTCOMES),
+    credential: idSchema("crd"),
+    account: signInAccountSchema.nullable(),
+  }),
+  // reason: 같은 계정이 이미 있다(duplicate_account), 다시 로그인한 계정이 다르다(account_mismatch). account는 그 계정이다.
   z.object({
     state: z.literal("failed"),
     provider: idSchema("pvd"),
     code: z.enum(ERROR_CODES),
+    reason: z.enum(SIGN_IN_FAILURE_REASONS).nullable(),
+    account: signInAccountSchema.nullable(),
   }),
   z.object({ state: z.literal("cancelled"), provider: idSchema("pvd") }),
 ]);

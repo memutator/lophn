@@ -18,6 +18,7 @@ import type { AuthenticatedContext } from "../../../protocol/server/mod.ts";
 import type { SecretStorePort } from "../../../protocol/secrets/secret-file.ts";
 import type { CommandSuccess, Writer } from "../../storage/ledger/mod.ts";
 import type { IssuerFetch } from "./issuer-http.ts";
+import { endpointForCredential } from "./model.ts";
 import { providerSecretName } from "./oauth-secrets.ts";
 import {
   customModelsEndpoint,
@@ -42,16 +43,34 @@ export function withProviderModelList(
   const unavailable = (message: string) =>
     err({ code: "unavailable" as const, message });
 
+  // credential마다 쓸 수 있는 model이 다르다(구독 계정의 허락 목록). 고르지 않으면 active의 목록이다.
   async function refresh(
     ctx: AuthenticatedContext,
     id: string,
+    credentialId?: string,
   ): Promise<Result<{ provider: ProviderRecord }>> {
     const read = await deps.readProvider(ctx, id);
     if (!read.ok) return read;
-    const provider = read.value;
-    if (provider === null) {
+    const found = read.value;
+    if (found === null) {
       return err({ code: "not_found", message: "provider not found" });
     }
+    const credential =
+      credentialId === undefined
+        ? found.credential
+        : found.credentials.find((item) => item.id === credentialId);
+    if (credential === undefined) {
+      return err({ code: "not_found", message: "credential not found" });
+    }
+    const provider = {
+      ...found,
+      credential,
+      endpoint: endpointForCredential(
+        found.definition,
+        found.endpoint,
+        credential.kind,
+      ),
+    };
     const target = {
       ...provider,
       kind: provider.credential.kind,
@@ -95,6 +114,7 @@ export function withProviderModelList(
       command: recordProviderModels.name,
       input: {
         provider: id,
+        credential: credential.id,
         models: roster.models,
         model_limits: roster.limits,
       },
@@ -136,21 +156,29 @@ export function withProviderModelList(
           envelope.command === addProviderCredential.name ||
           envelope.command === activateProviderCredential.name)
       ) {
-        const { provider } = done.value.result as { provider: ProviderRecord };
+        const result = done.value.result as {
+          provider: ProviderRecord;
+          credential_id?: string;
+        };
+        const provider = result.provider;
+        const credential =
+          provider.credentials.find(
+            (item) => item.id === result.credential_id,
+          ) ?? provider.credential;
         // 연결·추가·전환 결과를 기다리게 하지 않고 뒤에서 읽는다. 구독 로그인 직후는 login.ts가 읽는다.
         const needsRefresh =
           envelope.command === activateProviderCredential.name
-            ? provider.credential.reported_models === null
-            : provider.credential.kind !== "oauth";
+            ? credential.reported_models === null
+            : credential.kind !== "oauth";
         if (
           needsRefresh &&
           readsModels({
             ...provider,
-            kind: provider.credential.kind,
-            account: provider.credential.account,
+            kind: credential.kind,
+            account: credential.account,
           })
         ) {
-          void refresh(ctx, provider.id).catch(() => {});
+          void refresh(ctx, provider.id, credential.id).catch(() => {});
         }
       }
       return done;

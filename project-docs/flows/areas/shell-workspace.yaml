@@ -2692,6 +2692,34 @@ flows:
     crosses_process: true
     docs: [architecture/workspace-layout.md]
 
+  - id: sidebar-view-choose
+    title: "왼쪽 sidebar의 보기를 고른다"
+    actor: person
+    entries: [ui:sidebar-view-choose]
+    when: "plugin이 sidebar 보기를 더해 보기가 둘 이상일 때, 왼쪽 sidebar 머리의 보기 단추로 메뉴를 열어 보기를 고른다"
+    boundary: [shell]
+    code:
+      - packages/shell/renderer/shell/left-sidebar.tsx
+      - packages/shell/renderer/shell/sidebar-views.ts
+    steps:
+      - "보기 목록은 내장 보기(Workspaces)와 켜진 plugin의 sidebar_view다. 보기가 하나면 단추 없이 지금 머리 줄 그대로다"
+      - "고른 보기는 localStorage에 남아 다시 띄워도 모든 창이 같이 쓴다. plugin을 다 실은 뒤 고른 보기가 목록에 없으면 저장한 값을 내장으로 되돌린다"
+      - "plugin 보기는 workspace와 session 값(상태, Recent 여부, agent, harness, 시각)을 넘겨 받아 section(제목, workspace·session 항목)을 돌려준다. 줄(상태 점, 알림 표시, 이름 바꾸기, Stop, 끌기)은 lophn이 지금과 같게 그린다"
+      - "함수가 던지거나 결과가 schema나 입력 밖이면 그 결과만 내장으로 그리고 plugins/report로 올린다. 고른 것은 그대로 둔다"
+    uses: [route:plugins/report]
+    outcomes:
+      - id: chosen
+        when: "고른 보기로 sidebar가 선다"
+        observe: ["screen:shell-left-sidebar-view-plugin", "screen:shell-left-sidebar-view-menu"]
+      - id: fallback
+        when: "보기가 던지거나 결과가 틀려 내장으로 그린다. 고른 보기는 그대로다"
+        observe: ["disk:<data>/logs/plugins/<id>.failures.jsonl"]
+      - id: view-gone
+        when: "plugin을 다 실은 뒤 고른 보기가 목록에 없어 저장한 값이 내장으로 돌아간다"
+        observe: ["screen:shell-left-sidebar"]
+    crosses_process: false
+    docs: [architecture/workspace-layout.md]
+
   - id: sidebar-session-open
     title: "왼쪽 sidebar의 session, 터미널, workflow 줄과 session 줄 아래의 탭 줄을 연다"
     actor: person

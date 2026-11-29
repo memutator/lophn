@@ -24,6 +24,10 @@ import { ShapeThemeScene } from "./shell/shape-theme-scene.tsx";
 import { ShellScene } from "./shell/shell-scene.tsx";
 import { SidebarAppPanel } from "./shell/sidebar-app-panel.tsx";
 import { SidebarScene, sidebarSteps } from "./shell/sidebar-scene.tsx";
+import {
+  SidebarViewScene,
+  sidebarViewSteps,
+} from "./shell/sidebar-view-scene.tsx";
 import { TrayScene } from "./shell/tray-scene.tsx";
 import { WorkspacesScene, workspacesSteps } from "./shell/workspaces-scene.tsx";
 
@@ -505,6 +509,22 @@ export const shellArea: Area = {
       description:
         "왼쪽 sidebar. New session(▾로 lophn agent와 coding agent), Inbox, Jobs, Workspaces 아래 Home·project·앱과 workspace마다 열린 session. phroner의 Recent를 펼쳐 끝난 session과 저장한 터미널 session을 상대 시각으로 보인다. Recent는 지금 workspace에만 있고 10줄이 넘으면 아래 page 줄(‹ 1–10 of 13 ›)로 넘긴다. 지금 workspace는 이름만 진하다.",
       render: () => <ShellScene variant="project" recentOpen />,
+    },
+    {
+      id: "shell-left-sidebar-view-menu",
+      title: "Shell · Left sidebar · Choose a view",
+      description:
+        "plugin이 보기를 더하면 Workspaces 머리 줄의 글이 보기 이름과 펼침 아이콘을 단 단추가 되어 메뉴를 연다. 항목은 내장 보기(Workspaces)와 plugin의 보기(By state)이고 지금 보기에 체크가 붙는다. + 단추는 오른쪽 끝 그대로다. 보기가 하나뿐이면 이 단추 없이 지금 머리 줄 그대로다.",
+      render: () => (
+        <SidebarViewScene chosen="builtin" steps={sidebarViewSteps.menu} />
+      ),
+    },
+    {
+      id: "shell-left-sidebar-view-plugin",
+      title: "Shell · Left sidebar · Plugin view",
+      description:
+        "plugin 보기(By state)를 고른 모양. plugin은 session을 묶는 기준과 순서(Waiting, Working, Done)만 정하고 줄(상태 점, 이름 바꾸기, Stop, 끌기)은 lophn이 지금과 같게 그린다. workspace 줄은 이 보기가 뺐다. 보기가 던지거나 결과가 틀리면 내장 보기로 그린다.",
+      render: () => <SidebarViewScene chosen="plugin" />,
     },
     {
       id: "shell-left-sidebar-project",

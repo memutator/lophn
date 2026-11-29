@@ -36,6 +36,10 @@ export interface SidebarSession {
     | { readonly kind: "workflow" }
     | { readonly kind: "member" };
   readonly dot: SessionDot | null;
+  /** lophn session 줄의 lophn agent id. sidebar 보기 함수의 입력이다. */
+  readonly agentId?: string;
+  /** 터미널 줄의 coding agent harness. sidebar 보기 함수의 입력이다. */
+  readonly harness?: string;
   /** 줄에 hover하면 연필(Rename)과 x(Stop)가 뜬다. draft는 이름을 둘 session이 없어 x만 뜬다. */
   readonly actions: boolean;
   /** 마지막으로 움직인 때(epoch ms). Recent 줄의 상대 시각이다. 모르면 0. */
@@ -309,4 +313,21 @@ export interface SidebarWorkspace {
   readonly listed?: ListedProject;
   /** 여는 기계가 꺼져 있다. 줄은 흐리고 열리지 않는다. */
   readonly offline?: true;
+}
+
+/** plugin 보기의 결과를 푼 줄. workspace는 묶음 통째로, session은 줄 하나(팀 자식 없이)다. */
+export type ViewItem =
+  | { readonly kind: "workspace"; readonly workspace: SidebarWorkspace }
+  | {
+      readonly kind: "session";
+      readonly workspace: SidebarWorkspace;
+      readonly item: SidebarSession;
+      /** 그 workspace의 Recent 줄이다. */
+      readonly recent: boolean;
+    };
+
+export interface ViewSection {
+  /** null이면 머리 줄 없이 항목만 선다. */
+  readonly title: string | null;
+  readonly items: readonly ViewItem[];
 }

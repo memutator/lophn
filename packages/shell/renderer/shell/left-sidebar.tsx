@@ -20,11 +20,14 @@ import {
   type ReactNode,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import { AppTabIcon } from "../app-frame/app-icon.tsx";
 import { useKeyLabel } from "../commands/react.tsx";
+import { usePluginsLoaded } from "../plugins/loader.tsx";
+import { useSlot } from "../plugins/slot.tsx";
 import { WaitingLayer } from "../desktop/connection/waiting/waiting-layer.tsx";
 import { JobsLayer } from "../desktop/jobs/jobs-layer.tsx";
 import type { JobsSource } from "../desktop/jobs/source.ts";
@@ -65,6 +68,7 @@ import {
   type SidebarTab,
   type SidebarWorkspace,
   sessionKey,
+  type ViewSection,
   withChildren,
 } from "./left-sidebar-model.ts";
 import {
@@ -73,6 +77,12 @@ import {
   QuickLaunchRow,
 } from "./quick-launch.tsx";
 import { useRemembered } from "./sidebar-memory.tsx";
+import {
+  BUILTIN_VIEW_ID,
+  runSidebarView,
+  useSidebarView,
+  viewIdOf,
+} from "./sidebar-views.ts";
 
 export interface LeftSidebarProps {
   workspaces: readonly SidebarWorkspace[];
@@ -446,6 +456,26 @@ export function LeftSidebar({
       : t("machine-update.viewer.status-host", { name: nameOf(machine) ?? "" });
   };
   const handoffs = useHandoffs();
+  // 보기 목록(내장이 맨 앞)과 고른 보기. 고른 plugin 보기가 목록에서 사라지면 plugin을 다 실은 뒤에만 내장으로 되돌린다:
+  // 창이 막 떠 plugin이 아직 실리지 않은 동안 되돌리면 다시 띄울 때마다 고른 것을 잃는다.
+  const views = useSlot("shell.sidebar_view");
+  const pluginsLoaded = usePluginsLoaded();
+  const [viewId, setViewId] = useSidebarView();
+  const picked = views.find((view) => viewIdOf(view) === viewId);
+  useEffect(() => {
+    if (pluginsLoaded && picked === undefined && viewId !== BUILTIN_VIEW_ID) {
+      setViewId(BUILTIN_VIEW_ID);
+    }
+  }, [pluginsLoaded, picked, viewId, setViewId]);
+  // plugin 보기가 낸 section. 던지거나 결과가 틀리면 null이고 내장으로 그린다(고른 것은 그대로 둔다).
+  const pluginView = picked?.owner.kind === "plugin" ? picked : undefined;
+  const sections = useMemo((): ViewSection[] | null => {
+    if (pluginView === undefined) return null;
+    const result = runSidebarView(pluginView, workspaces);
+    return result.ok ? result.value : null;
+  }, [pluginView, workspaces]);
+  const shownView = sections === null ? undefined : pluginView;
+  const builtinView = views.find((view) => view.owner.kind === "builtin");
   const keyLabel = useKeyLabel();
   const newSessionKeys = keyLabel("new.agent");
   // 이름 칸이 열린 current 줄(`sessionKey`). 저장하지 않는다.
@@ -543,17 +573,19 @@ export function LeftSidebar({
     item.kind !== "member" &&
     item.offline !== true;
   // current 줄 하나와, 펼쳤으면 그 session의 탭 줄, 그 아래 팀 자식 줄(한 단계 들여쓴다).
+  // `alone`이면 팀 자식을 그리지 않는다(plugin 보기가 session 줄 하나를 고른 경우).
   const renderItem = (
     workspace: SidebarWorkspace,
     here: boolean,
     item: SidebarSession,
+    alone = false,
   ): ReactElement => {
     const itemKey = sessionKey(item);
     const actions =
       item.actions &&
       (onRenameSession !== undefined || onStopSession !== undefined);
     const tabs = item.tabs ?? [];
-    const children = item.children ?? [];
+    const children = alone ? [] : (item.children ?? []);
     const hasTabs = tabs.length > 0;
     const hasChildren = children.length > 0;
     const hasSubItems = hasTabs || hasChildren;
@@ -796,6 +828,27 @@ export function LeftSidebar({
       </>
     );
   };
+  const renderRecent = (
+    workspace: SidebarWorkspace,
+    here: boolean,
+    item: SidebarSession,
+  ): ReactElement => (
+    <SessionRow
+      key={sessionKey(item)}
+      item={item}
+      selected={here && sessionKey(item) === selected}
+      recent
+      machineName={nameOf(item.machine)}
+      branch={branchOf?.(workspace.ref, item) ?? null}
+      onClick={() => onSession(workspace, item)}
+      {...(canDrag(item) ? { onDragStart: dragFrom(workspace, item) } : {})}
+      onMenu={
+        onRemoveRecent === undefined || item.kind === "workflow"
+          ? undefined
+          : (at) => setMenu({ workspace, item, ...at })
+      }
+    />
+  );
   const renderWorkspace = (workspace: SidebarWorkspace) => {
     const key = workspaceKey(workspace.ref);
     const here = key === currentKey;
@@ -1097,27 +1150,7 @@ export function LeftSidebar({
             <span className={styles.rowMeta}>{workspace.recent.length}</span>
           </button>
         )}
-        {open
-          ? shown.map((item) => (
-              <SessionRow
-                key={sessionKey(item)}
-                item={item}
-                selected={here && sessionKey(item) === selected}
-                recent
-                machineName={nameOf(item.machine)}
-                branch={branchOf?.(workspace.ref, item) ?? null}
-                onClick={() => onSession(workspace, item)}
-                {...(canDrag(item)
-                  ? { onDragStart: dragFrom(workspace, item) }
-                  : {})}
-                onMenu={
-                  onRemoveRecent === undefined || item.kind === "workflow"
-                    ? undefined
-                    : (at) => setMenu({ workspace, item, ...at })
-                }
-              />
-            ))
-          : null}
+        {open ? shown.map((item) => renderRecent(workspace, here, item)) : null}
         {open && pageCount > 1 ? (
           <div className={styles.pager} data-recent-pager={key}>
             <IconButton
@@ -1220,7 +1253,36 @@ export function LeftSidebar({
       </div>
 
       <div className={styles.sectionHead}>
-        <span>{t("left-sidebar.heading.workspaces")}</span>
+        {views.length < 2 ? (
+          <span>{t("left-sidebar.heading.workspaces")}</span>
+        ) : (
+          <Menu
+            items={views.map((view) => ({
+              id: viewIdOf(view),
+              label: view.title ?? viewIdOf(view),
+              ...((shownView ?? builtinView) === view
+                ? { leading: <MenuIcon icon={shellIcons.current} /> }
+                : {}),
+            }))}
+            onSelect={setViewId}
+            trigger={
+              <button
+                type="button"
+                className={styles.viewButton}
+                aria-label={t("left-sidebar.button.choose-view")}
+                data-sidebar-view={
+                  shownView === undefined ? undefined : viewIdOf(shownView)
+                }
+              >
+                <span>
+                  {(shownView ?? builtinView)?.title ??
+                    t("left-sidebar.heading.workspaces")}
+                </span>
+                <Icon icon={shellIcons.expand} pixels={12} />
+              </button>
+            }
+          />
+        )}
         <span className={styles.grow} />
         {addItems.length === 0 ? null : (
           <Menu
@@ -1243,51 +1305,85 @@ export function LeftSidebar({
       </div>
 
       <OverlayScroll className={styles.workspaceList}>
-        {mine.map(renderWorkspace)}
-        {machineGroups.map(({ machine, rows }) => {
-          const open = machinesOpen.has(machine) || machine === current.machine;
-          const off = rows.every((row) => row.offline === true);
-          const running = rows.reduce(
-            (count, row) =>
-              count +
-              row.current.reduce(
-                (all, group) => all + group.items.flatMap(withChildren).length,
+        {sections !== null ? (
+          sections.map((section, at) => (
+            <Fragment key={at}>
+              {section.title === null ? null : (
+                <div className={styles.viewSectionHead} data-view-section="">
+                  {section.title}
+                </div>
+              )}
+              {section.items.map((one, index) => (
+                <Fragment key={index}>
+                  {one.kind === "workspace"
+                    ? renderWorkspace(one.workspace)
+                    : one.recent
+                      ? renderRecent(
+                          one.workspace,
+                          workspaceKey(one.workspace.ref) === currentKey,
+                          one.item,
+                        )
+                      : renderItem(
+                          one.workspace,
+                          workspaceKey(one.workspace.ref) === currentKey,
+                          one.item,
+                          true,
+                        )}
+                </Fragment>
+              ))}
+            </Fragment>
+          ))
+        ) : (
+          <>
+            {mine.map(renderWorkspace)}
+            {machineGroups.map(({ machine, rows }) => {
+              const open =
+                machinesOpen.has(machine) || machine === current.machine;
+              const off = rows.every((row) => row.offline === true);
+              const running = rows.reduce(
+                (count, row) =>
+                  count +
+                  row.current.reduce(
+                    (all, group) =>
+                      all + group.items.flatMap(withChildren).length,
+                    0,
+                  ),
                 0,
-              ),
-            0,
-          );
-          return (
-            <div
-              key={machine}
-              className={styles.machineGroup}
-              data-machine-group={machine}
-              data-offline={off || undefined}
-            >
-              <button
-                type="button"
-                className={styles.machineHead}
-                aria-expanded={open}
-                data-machine-toggle={machine}
-                onClick={() => toggleMachine(machine)}
-              >
-                <Icon
-                  icon={open ? shellIcons.expand : sidebarIcons.collapsed}
-                  pixels={12}
-                />
-                <Icon icon={sidebarIcons.machine} pixels={14} />
-                <span className={styles.rowLabel}>{nameOf(machine)}</span>
-                {off ? (
-                  <span className={styles.rowMeta} data-offline-label="">
-                    {offlineLabel(machine)}
-                  </span>
-                ) : !open && running > 0 ? (
-                  <span className={styles.rowMeta}>{running}</span>
-                ) : null}
-              </button>
-              {open ? rows.map(renderWorkspace) : null}
-            </div>
-          );
-        })}
+              );
+              return (
+                <div
+                  key={machine}
+                  className={styles.machineGroup}
+                  data-machine-group={machine}
+                  data-offline={off || undefined}
+                >
+                  <button
+                    type="button"
+                    className={styles.machineHead}
+                    aria-expanded={open}
+                    data-machine-toggle={machine}
+                    onClick={() => toggleMachine(machine)}
+                  >
+                    <Icon
+                      icon={open ? shellIcons.expand : sidebarIcons.collapsed}
+                      pixels={12}
+                    />
+                    <Icon icon={sidebarIcons.machine} pixels={14} />
+                    <span className={styles.rowLabel}>{nameOf(machine)}</span>
+                    {off ? (
+                      <span className={styles.rowMeta} data-offline-label="">
+                        {offlineLabel(machine)}
+                      </span>
+                    ) : !open && running > 0 ? (
+                      <span className={styles.rowMeta}>{running}</span>
+                    ) : null}
+                  </button>
+                  {open ? rows.map(renderWorkspace) : null}
+                </div>
+              );
+            })}
+          </>
+        )}
       </OverlayScroll>
 
       {quick === undefined && onSettings === undefined ? null : (

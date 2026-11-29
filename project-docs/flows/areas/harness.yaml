@@ -3731,7 +3731,7 @@ flows:
       - ipc:shell:harness-widget-open
       - ipc:shell:harness-widget-close
       - route:acp/widget_read
-    boundary: [shell-extension, shell]
+    boundary: [harness-host-core, shell]
     code:
       - packages/shell/main/harness-widget/view.ts
       - packages/shell/main/harness-widget/serve.ts

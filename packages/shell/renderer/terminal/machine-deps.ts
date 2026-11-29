@@ -1,11 +1,12 @@
 // 기계마다의 터미널 탭 통로. 범위의 묶음(`desktop/machines/data.ts`)이 이 함수로 짓는다.
-import type { TerminalApi, TerminalCall } from "../../ipc/terminal.ts";
+
 import type { Route } from "../../../protocol/base/route.ts";
 import {
   terminalsInput,
   terminalsPasteImage,
   terminalsRestart,
 } from "../../../protocol/coding-agent/terminals.ts";
+import type { TerminalApi, TerminalCall } from "../../ipc/terminal.ts";
 import type { CoreSource } from "../desktop/connection/connection.ts";
 import type { EventClient } from "../desktop/connection/events/client.ts";
 import type { MachineRef } from "../desktop/machines/scope.tsx";
@@ -110,7 +111,7 @@ export function machineTerminalDeps(
     const terminalCore = createTerminalCore(core, events);
     return windowTerminalDeps(
       terminalCore,
-      new TerminalStore(terminalCore, local),
+      new TerminalStore(terminalCore),
       local,
       createView,
     );
@@ -165,7 +166,7 @@ export function machineTerminalDeps(
   };
   return windowTerminalDeps(
     terminalCore,
-    new TerminalStore(terminalCore, null),
+    new TerminalStore(terminalCore),
     bridge,
     createView,
     {

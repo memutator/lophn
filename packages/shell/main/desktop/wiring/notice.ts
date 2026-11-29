@@ -219,12 +219,10 @@ export function createNoticeWiring(
         }
         const project = projectOf(target.terminal_ref);
         if (project === undefined) return;
-        for (const item of found === undefined ? [window] : live) {
-          item.webContents.send(TERMINAL_REVEAL_CHANNEL, {
-            terminal: target.terminal_ref,
-            project,
-          });
-        }
+        window.webContents.send(TERMINAL_REVEAL_CHANNEL, {
+          terminal: target.terminal_ref,
+          project,
+        });
       } else if (target.kind === "session") {
         window.webContents.send(NOTICE_REVEAL_CHANNEL, {
           session: target.session,

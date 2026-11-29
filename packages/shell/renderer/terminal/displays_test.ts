@@ -45,7 +45,7 @@ type Snapshot = TerminalReply<{
 }>;
 
 function setup() {
-  const store = new TerminalStore(null, null);
+  const store = new TerminalStore(null);
   const requests: {
     input: { terminal: string; after_seq: number };
     finish(value: Snapshot): void;

@@ -46,6 +46,17 @@ function isReveal(value: unknown): value is TerminalReveal {
 }
 
 export function createTerminalApi(transport: TerminalTransport): TerminalApi {
+  // 새 창에서는 Desktop이 구독하기 전에 알림의 reveal이 도착한다.
+  const revealListeners = new Set<(reveal: TerminalReveal) => void>();
+  let heldReveal: TerminalReveal | null = null;
+  transport.on(TERMINAL_REVEAL_CHANNEL, (_event, payload) => {
+    if (!isReveal(payload)) return;
+    if (revealListeners.size === 0) {
+      heldReveal = payload;
+      return;
+    }
+    for (const listener of revealListeners) listener(payload);
+  });
   async function invoke<T>(
     channel: string,
     input: unknown,
@@ -68,11 +79,15 @@ export function createTerminalApi(transport: TerminalTransport): TerminalApi {
     pasteImage: (input) => invoke(TERMINAL_PASTE_IMAGE_CHANNEL, input),
     trace: (input) => invoke(TERMINAL_TRACE_CHANNEL, input),
     onReveal(listener) {
-      const callback = (_event: unknown, payload: unknown) => {
-        if (isReveal(payload)) listener(payload);
+      revealListeners.add(listener);
+      if (heldReveal !== null) {
+        const reveal = heldReveal;
+        heldReveal = null;
+        listener(reveal);
+      }
+      return () => {
+        revealListeners.delete(listener);
       };
-      transport.on(TERMINAL_REVEAL_CHANNEL, callback);
-      return () => transport.removeListener(TERMINAL_REVEAL_CHANNEL, callback);
     },
   } satisfies TerminalApi);
 }

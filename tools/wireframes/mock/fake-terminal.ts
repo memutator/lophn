@@ -1,6 +1,11 @@
 // core 없는 일반 browser용 터미널 가짜. PTY 없이 터미널 탭이 열린 모양을 보이려고, 열면 running으로 답하고 정해 둔 출력을
 // 준다. 입력은 그대로 되돌려 보여 준다. core의 `terminals/*`·`coding_sessions/*` route와 터미널 event를 흉내 내고, 그 밖의
 // route는 page가 `handle`로 답한다(harness GUI의 ACP 길).
+
+import {
+  type GuiHarness,
+  isGuiHarness,
+} from "../../../packages/protocol/acp/mod.ts";
 import type { CodingSession } from "../../../packages/protocol/coding-agent/relay.ts";
 import type {
   TerminalAgent,
@@ -8,15 +13,11 @@ import type {
   TerminalRuntime,
 } from "../../../packages/protocol/coding-agent/terminals.ts";
 import type { BusEvent } from "../../../packages/protocol/events/mod.ts";
-import {
-  type GuiHarness,
-  isGuiHarness,
-} from "../../../packages/protocol/acp/mod.ts";
+import type { CoreReply } from "../../../packages/shell/ipc/core-api.ts";
 import type {
   TerminalApi,
   TerminalCall,
 } from "../../../packages/shell/ipc/terminal.ts";
-import type { CoreReply } from "../../../packages/shell/ipc/core-api.ts";
 import type { CoreSource } from "../../../packages/shell/renderer/desktop/connection/connection.ts";
 import {
   type EventClient,
@@ -284,7 +285,7 @@ export function fakeTerminalDeps(
 ): TerminalDeps {
   const core = fakeTerminalCore(options);
   const bridge = fakeTerminalBridge(core);
-  const store = new TerminalStore(core, bridge);
+  const store = new TerminalStore(core);
   return {
     core,
     bridge,

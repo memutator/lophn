@@ -970,12 +970,18 @@ flows:
     entries: [ui:notice-os-click]
     uses: [ipc:shell:notice-open]
     boundary: [shell]
-    code: [packages/shell/main/desktop/wiring/notice.ts]
+    code:
+      - packages/shell/main/desktop/wiring/notice.ts
+      - packages/shell/preload/terminal-api.ts
+      - packages/shell/renderer/desktop/main.tsx
+      - packages/shell/renderer/terminal/store.ts
+      - packages/shell/renderer/workspace/workspace-window.tsx
     steps:
-      - "toast를 누르면 renderer가 shell:notice-open으로 target을 보낸다. OS 알림을 누르면 main이 바로 reveal을 부른다"
+      - "toast나 Inbox의 Finished 줄을 누르면 renderer가 shell:notice-open으로 target을 보낸다. OS 알림을 누르면 main이 바로 reveal을 부른다"
       - "target의 탭을 가진 창을 고른다(없으면 마지막 focus 창, detached 창은 건너뜀)"
-      - "창을 복원하고 앞으로 가져온 뒤 renderer에 NOTICE_REVEAL(session·app·inbox)을 보낸다. terminal이면 TERMINAL_REVEAL을 보낸다"
-      - "창이 하나도 없으면 desktop 창을 새로 띄우고 그 page가 load를 마친 뒤 같은 reveal을 보낸다. notice preload는 화면이 구독할 때까지 그 reveal을 들고 있다"
+      - "창을 복원하고 앞으로 가져온 뒤 그 창 하나의 renderer에 NOTICE_REVEAL(session·app·inbox)을 보낸다. terminal이면 TERMINAL_REVEAL을 보낸다"
+      - "terminal store가 현재 layout의 탭을 실제로 골랐으면 이동하지 않는다(desk·float·detached 포함). store에만 있거나 같은 project라도 현재 layout에 없으면 그 project나 Home으로 이동해 탭을 연다. 같은 terminal을 다시 누르는 것도 새 요청이다"
+      - "창이 하나도 없으면 desktop 창을 새로 띄우고 그 page가 load를 마친 뒤 같은 reveal을 보낸다. notice·terminal preload는 화면이 구독할 때까지 마지막 reveal을 들고 있다"
     outcomes:
       - id: revealed
         when: "target이 inbox면 Inbox, app이면 앱 공간, session이면 그 대화를 연다. terminal 목표면 terminal 탭을 고른다. 창이 없었으면 새로 띄운 창에서 연다"
@@ -988,7 +994,6 @@ flows:
     unclear:
       - "app target의 observe는 screen:app-space가 맞지만 한 outcome에 target별 frame을 다 적지 못해 inbox 하나만 적었다"
       - "terminal 목표인데 project를 찾지 못하면 아무것도 보내지 않는다(terminal area 소관)"
-      - "새로 띄운 창에 보내는 terminal reveal은 terminal preload가 들고 있지 않아 화면이 구독하기 전에 오면 잃을 수 있다(코드 읽기로 본 것이다)"
 
   - id: notice-presence
     title: desktop이 보고 있는 것(창 focus, idle, 보이는 session·터미널)을 core에 알린다

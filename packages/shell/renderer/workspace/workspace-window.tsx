@@ -438,8 +438,8 @@ export interface WorkspaceWindowProps {
   onNewSessionAt?: (workspace: WorkspaceRef, start: NewSessionStart) => void;
   /** 왼쪽 sidebar 다른 workspace 줄의 설정 단추. 그 workspace로 가서 설정 탭을 연다. */
   onSettingsAt?: (workspace: WorkspaceRef) => void;
-  /** 처음 열 때 한 번 고를 터미널의 terminal_ref(다른 project의 터미널 알림). */
-  revealTerminal?: string;
+  /** 알림 요청마다 한 번 고를 터미널. 같은 terminal을 다시 눌러도 새 요청이다. */
+  revealTerminal?: { readonly terminal: string };
   /** 처음 열 때 한 번 열 파일. path는 디스크의 절대 경로다. */
   open?: { readonly path: string; readonly line?: number };
 }
@@ -2376,7 +2376,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     settings?: true;
     appScreen?: true;
     open?: object;
-    terminal?: string;
+    terminal?: WorkspaceWindowProps["revealTerminal"];
   }>({});
   useEffect(() => {
     if (readyWorkspace !== workspaceId) return;
@@ -2411,18 +2411,18 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     }
     const reveal = props.revealTerminal;
     if (
-      reveal !== undefined &&
+      reveal?.terminal !== undefined &&
       terminal !== undefined &&
       started.current.terminal !== reveal
     ) {
       started.current.terminal = reveal;
       const existing = findTerminalTabByRef(
         latestLayout.current,
-        reveal,
+        reveal.terminal,
         (key) => terminal.store.refOf(key),
       );
       if (existing !== undefined) revealTab(existing.key);
-      else openTerminalTab(host, { terminal: reveal });
+      else openTerminalTab(host, { terminal: reveal.terminal });
     }
     if (
       startLophn !== undefined &&
@@ -2588,11 +2588,11 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
   // 이 창의 탭 하나를 그 자리(desk, float, 뗀 창)에서 앞으로 낸다.
   const revealTab = (key: string) => {
     const found = findTab(latestLayout.current, key);
-    if (found === null) return;
+    if (found === null) return false;
     if (found.where === "detached") {
       switchDesk(found.desk);
       void props.detached?.focus({ key }).catch(() => {});
-      return;
+      return true;
     }
     commit(
       updateDesk(
@@ -2604,6 +2604,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
             : selectTab(item, key),
       ),
     );
+    return true;
   };
 
   // 알림을 누르면 그 터미널 탭을 고른다.

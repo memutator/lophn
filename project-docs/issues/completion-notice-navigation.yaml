@@ -1,0 +1,17 @@
+id: completion-notice-navigation
+title: 완료 알림을 눌러도 다른 workspace의 터미널 탭으로 이동하지 않는다
+kind: bug
+status: fixed
+topic: shell
+modules: [packages/shell/main, packages/shell/preload, packages/shell/renderer]
+now: |
+  Desktop이 기계 전체 terminal store의 has만 보고 이동을 생략했다. 현재 layout에는 탭이 없어
+  store의 select를 받아도 아무것도 고르지 못했다. 같은 project에서 탭이 없을 때도 이동하지 않았다.
+impact: |
+  Inbox Finished 줄과 toast의 View를 눌러도 완료된 coding agent를 볼 수 없다.
+fix: |
+  현재 layout의 selector가 탭을 골랐는지 돌려주고, 실패하면 해당 workspace로 이동해 연다.
+closed: |
+  selector 결과를 따라 이동하며 반복 클릭도 새 요청이다. 선택한 창 하나만 reveal을 받고,
+  새 창의 terminal preload는 화면 구독 전 reveal을 보관한다.
+guard: packages/shell/renderer/terminal/store_test.ts

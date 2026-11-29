@@ -8,7 +8,6 @@ import {
 } from "react";
 
 import { codingSessionsList } from "../../../protocol/coding-agent/relay.ts";
-import { HOME_TERMINAL_PROJECT } from "../../../protocol/coding-agent/terminals.ts";
 import { workspaceSessionRead } from "../../../protocol/lophn-agent/agent-sessions.ts";
 import type { LophnShellViewsApi } from "../../ipc/app-frame.ts";
 import type { LophnDetachedApi } from "../../ipc/detached.ts";
@@ -198,6 +197,11 @@ export function Desktop({
     return () => listening.dispose();
   }, [commands]);
   const [route, setRoute] = useState<Route>(initial);
+  const terminalReveal = useMemo(
+    () =>
+      route.terminal === undefined ? undefined : { terminal: route.terminal },
+    [route],
+  );
   // 지금 workspace의 기계 묶음. 다른 기계의 workspace(이 컴퓨터에 없는 project, Home · <이름>)는 그 기계의 통로로 그린다.
   const at = useMachineData(route.machine);
   // 같은 화면이어도 다시 열게 하는 횟수. Settings는 열 때 처음 상태로 선다.
@@ -330,22 +334,14 @@ export function Desktop({
       setRoute(openTerminalIn(project, terminalRef, machine));
     })();
   };
-  // 다른 project나 공간에 있을 때 터미널 알림을 누르면 그 터미널의 project로 가서 연다. 같은 project이거나
-  // cross-workspace workflow desk처럼 이 창에 이미 그 터미널 탭이 열려 있으면 창을 옮기지 않고 store가 탭을 고른다.
+  // store는 기계 전체의 탭을 안다. 현재 layout이 실제로 고른 경우에만 이동을 건너뛴다.
   const terminalBridge = terminal?.bridge;
   useEffect(
     () =>
-      terminalBridge?.onReveal(({ project, terminal: ref }) =>
-        setRoute((current) =>
-          terminal?.store.has(ref) ||
-          ((project === HOME_TERMINAL_PROJECT
-            ? current.space === "home"
-            : current.space === "project" && current.project === project) &&
-            current.machine === undefined)
-            ? current
-            : openTerminalIn(project, ref),
-        ),
-      ),
+      terminalBridge?.onReveal(({ project, terminal: ref }) => {
+        if (terminal?.store.reveal(ref)) return;
+        setRoute(openTerminalIn(project, ref));
+      }),
     [terminal, terminalBridge],
   );
   // 저장한 모드와 사람이 바꾼 단축키를 이 창에 적용한다. core가 준비되면 읽고, 설정이 바뀌면 다시 읽는다
@@ -429,7 +425,7 @@ export function Desktop({
         }
         onSettingsAt={(workspace) => setRoute(openWorkspaceSettings(workspace))}
         startSettings={route.startSettings}
-        revealTerminal={route.terminal}
+        revealTerminal={terminalReveal}
         open={route.open}
       />
     );
@@ -475,7 +471,7 @@ export function Desktop({
         }
         onSettingsAt={(workspace) => setRoute(openWorkspaceSettings(workspace))}
         startSettings={route.startSettings}
-        revealTerminal={route.terminal}
+        revealTerminal={terminalReveal}
       />
     );
   } else if (route.space === "detached") {

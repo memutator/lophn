@@ -9,7 +9,6 @@ import type {
   TerminalAgent,
   TerminalRuntime,
 } from "../../../protocol/coding-agent/terminals.ts";
-import type { TerminalApi } from "../../ipc/terminal.ts";
 import type { TerminalCore } from "./core.ts";
 import type { Phase } from "./model.ts";
 
@@ -70,7 +69,7 @@ export class TerminalStore {
   // 다른 workspace의 저장된 layout에서 읽은 탭의 터미널 참조. sidebar가 agent를 읽는 데만 쓰고 이 창의 탭으로 치지 않는다.
   readonly #elsewhere = new Map<string, string>();
   readonly #listeners = new Set<() => void>();
-  readonly #selectors = new Set<(key: string) => void>();
+  readonly #selectors = new Set<(key: string) => boolean>();
   readonly #runtimeListeners = new Set<(runtime: TerminalRuntime) => void>();
   // 터미널 안에서 도는 coding agent. 탭 key가 아니라 terminal_ref로 둔다. core의 event가 탭 항목보다
   // 먼저 올 수 있고, 탭을 옮겨도 터미널 참조는 같다.
@@ -85,10 +84,7 @@ export class TerminalStore {
   #unseen: ReadonlySet<string> = new Set();
   #version = 0;
 
-  constructor(
-    core: TerminalCore | null = null,
-    bridge: Pick<TerminalApi, "onReveal"> | null = null,
-  ) {
+  constructor(core: TerminalCore | null = null) {
     // store는 창과 함께 살아 해지하지 않는다. 다시 붙으면 목록으로 맞춘다(끊긴 사이의 runtime event는 오지 않는다).
     core?.subscribe((message) => {
       if (message.kind === "ready") {
@@ -133,7 +129,6 @@ export class TerminalStore {
         void readCoding();
       }
     });
-    bridge?.onReveal(({ terminal }) => this.reveal(terminal));
   }
 
   get(key: string): TerminalEntry | undefined {
@@ -291,15 +286,18 @@ export class TerminalStore {
     return undefined;
   }
 
-  /** OS 알림을 눌렀다. 이 창에 그 터미널 탭이 있으면 고르고, 없으면 무시한다. */
-  reveal(terminalRef: string): void {
+  /** 현재 layout에서 그 터미널 탭을 골랐으면 true. 다른 workspace의 탭만 알면 false다. */
+  reveal(terminalRef: string): boolean {
     const key = this.#keyOf(terminalRef);
-    if (key !== undefined) this.select(key);
+    return key !== undefined && this.select(key);
   }
 
   /** 작업대가 그 탭을 고르게 한다. sidebar의 터미널 session 줄이 쓴다. */
-  select(key: string): void {
-    for (const select of this.#selectors) select(key);
+  select(key: string): boolean {
+    for (const select of this.#selectors) {
+      if (select(key)) return true;
+    }
+    return false;
   }
 
   /** 사람이 터미널 열기를 눌렀다. 탭 화면이 그려지면 시작한다. */
@@ -348,7 +346,7 @@ export class TerminalStore {
   }
 
   /** 작업대가 탭을 고르는 길을 등록한다. 해지를 돌려준다. */
-  onSelect(listener: (key: string) => void): () => void {
+  onSelect(listener: (key: string) => boolean): () => void {
     this.#selectors.add(listener);
     return () => this.#selectors.delete(listener);
   }

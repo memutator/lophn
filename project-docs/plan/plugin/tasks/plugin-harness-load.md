@@ -83,6 +83,11 @@
 
 - 실제 process를 띄우는 test(AGENTS.md "속도"): `tests/support/plugins/fake-acp-harness/`를 고쳐 backend가 `host.harness.acp`로 붙게 한 것을 실제 backend host 자식 process로 띄우고, 실제 `node fake-acp.mjs`를 spawn해 GUI run 하나를 돌려 보는 test. 할 일 8은 process 경계(IPC JSON, env, 사본 import)를 보지 않는다. 묻기 전에는 만들지 않는다.
 
+- (lead가 더함) `plugin-harness-registry-messages`가 남긴 것:
+  - `packages/core/plugins/backends.ts`의 `HookLike`를 `{type: "hook"}`으로 좁혀 두었다. 이 task가 `ask`의 메시지를 `harness.*`의 call 메시지까지 넓히고 `harness.result`를 맞춘다.
+  - client(`core/harness-gui/messages/client.ts`)는 plugin이 돌려준 catalog·session 목록·rewind 결과를 검사하지 않는다. process 경계에서 `harness.ts`의 schema로 검사하고 틀리면 `contract`/`result_invalid`로 남긴다.
+  - start가 120초 기한을 넘기면 client는 포기하지만 harness 쪽에 알리지 않아 늦게 뜬 CLI가 남는다. 기한을 넘기면 `harness.stop`을 보낸다.
+
 ## 끝남
 
 - `npm run check`가 통과한다.

@@ -40,6 +40,8 @@ export type SurfaceViewProps = {
   catalog: Catalog;
   /** 답한 판이다. event 단추와 입력칸이 꺼진다. */
   locked: boolean;
+  /** 한 줄 자리(배지, 단추, pill)에 놓는다. 칸 폭을 채우지 않고 내용 폭이 된다. */
+  inline?: boolean;
   locale: string;
   timeZone: string;
   now: () => number;
@@ -185,7 +187,7 @@ export const SurfaceView = memo(function SurfaceView(props: SurfaceViewProps) {
   const { surface } = props;
   return (
     <div
-      className={styles.surface}
+      className={props.inline === true ? styles.inline : styles.surface}
       data-surface={surface.surface_id}
       data-revision={surface.revision}
     >

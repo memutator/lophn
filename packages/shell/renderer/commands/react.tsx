@@ -10,14 +10,16 @@ import {
 
 import {
   bindingLabel,
+  chordLabel,
   type KeyOverrides,
 } from "../../../protocol/shell/keybindings.ts";
 
 import type { CommandHandler, CommandOptions } from "./registry.ts";
-import type {
-  CommandPlace,
-  ContributedCommand,
-  WindowCommands,
+import {
+  type CommandPlace,
+  type ContributedCommand,
+  contributedChords,
+  type WindowCommands,
 } from "./window.ts";
 
 const CommandsContext = createContext<WindowCommands | null>(null);
@@ -95,11 +97,25 @@ export function useKeyLabel(): (bindingId: string) => string | null {
     commands?.subscribe ?? noSubscribe,
     () => commands?.overrides() ?? NO_OVERRIDES,
   );
+  // 기여 목록이 바뀌어도 다시 그려진다(같은 subscribe).
+  const contributed = useContributedCommands();
   return useMemo(
     () =>
       commands === null
         ? () => null
-        : (id: string) => bindingLabel(id, commands.platform, overrides),
-    [commands, overrides],
+        : (id: string) => {
+            const table = bindingLabel(id, commands.platform, overrides);
+            if (table !== null) return table;
+            // 표에 없는 id는 기여된 command다. 키가 실제로 듣는 chord(사람이 바꾼 것, 없으면 기본 key)의 첫 이름이다.
+            const command = contributed.find((one) => one.id === id);
+            const chord =
+              command === undefined
+                ? undefined
+                : contributedChords(command, commands.platform, overrides)[0];
+            return chord === undefined
+              ? null
+              : chordLabel(chord, commands.platform);
+          },
+    [commands, overrides, contributed],
   );
 }

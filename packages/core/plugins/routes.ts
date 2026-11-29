@@ -276,8 +276,15 @@ export function createPluginRoutes(deps: PluginRouteDeps): {
     if (!local.ok) return local;
     const input = pluginsReport.input.parse(raw);
     for (const one of input.failures) {
+      // 창은 contract 판을 모른다. plugin이 있으면 core가 가진 선언의 판으로 채운다(`contract_changed`는 record가 정한다).
+      const contract =
+        one.plugin === null ? null : host.entry(one.plugin)?.contract;
       deps.reports.failed(
-        await deps.failures.record({ ...one, window: input.window }),
+        await deps.failures.record({
+          ...one,
+          contract_version: one.contract_version ?? contract ?? null,
+          window: input.window,
+        }),
       );
     }
     for (const line of input.logs) {

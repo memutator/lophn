@@ -9,12 +9,13 @@ import type {
   SlotRegistration,
 } from "../../../../protocol/plugins/mod.ts";
 import { parsePluginKey } from "../../../../protocol/shell/keybindings.ts";
+import { stateLineOf } from "../../desktop/settings/plugins/model.ts";
 import { pluginIcon, pluginIconOf } from "../../icons/mod.ts";
 import type {
   ConverterContext,
   PluginRender,
 } from "../../plugins/converters.ts";
-import { usePluginsLoaded } from "../../plugins/loader.tsx";
+import { usePluginEntry, usePluginsLoaded } from "../../plugins/loader.tsx";
 import { SlotItem, useSlot } from "../../plugins/slot.tsx";
 import { windowSlots } from "../../plugins/window-slots.ts";
 import type { TabItem } from "../model.ts";
@@ -47,16 +48,28 @@ function PluginTabBody({
   host: TabHost;
 }) {
   const loaded = usePluginsLoaded();
+  const entry = usePluginEntry(parsePluginKey(name)?.plugin ?? "");
   const registration = useSlot("shell.tab_kind", { key: name }).find(
     (one) => one.owner.kind !== "builtin",
   );
   if (registration === undefined) {
     // 창을 띄운 직후에는 아직 싣지 않은 plugin을 꺼졌다고 보이지 않게 한다.
-    return loaded ? (
+    if (!loaded) return null;
+    // 믿지 않거나(untrusted) 바뀌었거나(changed) 읽지 못한(invalid) plugin은 Settings › Plugins와 같은 말로 이유를 보인다.
+    const line =
+      entry !== undefined &&
+      ["untrusted", "changed", "invalid"].includes(entry.state)
+        ? stateLineOf(entry)
+        : null;
+    return (
       <PaddedTab>
-        <p data-plugin-off="">{t("project-workspace.notice.plugin-off")}</p>
+        <p data-plugin-off="">
+          {line === null
+            ? t("project-workspace.notice.plugin-off")
+            : t(line.label)}
+        </p>
       </PaddedTab>
-    ) : null;
+    );
   }
   return (
     <SlotItem

@@ -65,9 +65,12 @@ const trust = defineCommand({
   input: z.strictObject({ plugin: pluginIdSchema }),
   positional: ["plugin"],
   effect: "write",
-  routes: [pluginsStatus, pluginsTrust],
+  routes: [pluginsReload, pluginsStatus, pluginsTrust],
   workspaces: [],
   run: async (input, ctx) => {
+    // core가 폴더를 지켜보지 않아 status의 hash가 낡았을 수 있다. 지금 폴더를 다시 읽게 한 뒤 그 hash를 승인한다.
+    const reread = await ctx.core.read(pluginsReload, input);
+    if (!reread.ok) return reread;
     const current = await ctx.core.read(pluginsStatus, input);
     if (!current.ok) return current;
     if (current.value.sha256 === null) {

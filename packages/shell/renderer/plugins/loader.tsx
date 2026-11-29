@@ -58,6 +58,8 @@ export function pluginExport(plugin: PluginId, name: string): unknown {
 let listRead = false;
 const loading = new Set<string>();
 const loadedListeners = new Set<() => void>();
+// 목록의 마지막 읽기에서 본 plugin마다의 entry. 믿지 않거나 바뀐 plugin은 등록이 없어 탭이 이유를 보인다.
+const entries = new Map<PluginId, PluginEntry>();
 
 const setListRead = (value: boolean) => {
   listRead = value;
@@ -76,6 +78,13 @@ function subscribeLoaded(listener: () => void): () => void {
   return () => {
     loadedListeners.delete(listener);
   };
+}
+
+/** 목록에서 본 그 plugin의 entry. 아직 읽지 않았거나 없는 plugin이면 undefined다. */
+export function usePluginEntry(plugin: string): PluginEntry | undefined {
+  return useSyncExternalStore(subscribeLoaded, () =>
+    entries.get(plugin as PluginId),
+  );
 }
 
 export function usePluginsLoaded(): boolean {
@@ -178,12 +187,14 @@ export function PluginLoader({
       setListRead(true);
       return;
     }
-    const entries = read.value.plugins;
+    const listed = read.value.plugins;
+    entries.clear();
+    for (const entry of listed) entries.set(entry.id, entry);
     setPluginSettings(
-      Object.fromEntries(entries.map((entry) => [entry.id, entry.settings])),
+      Object.fromEntries(listed.map((entry) => [entry.id, entry.settings])),
     );
     const wanted = new Map<PluginId, PluginEntry & { ui: { url: string } }>();
-    for (const entry of entries) {
+    for (const entry of listed) {
       if (entry.state === "on" && entry.ui !== null) {
         wanted.set(entry.id, { ...entry, ui: entry.ui });
       }

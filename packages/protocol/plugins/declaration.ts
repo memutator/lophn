@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { TraySize } from "../apps/declaration/types.ts";
 import { jsonObjectSchema } from "../base/json-values.ts";
 import type { HarnessAdapter } from "../coding-agent/harness-adapter.ts";
+import { isChordText } from "../shell/keybindings.ts";
 import {
   HOOK_ON_ERROR_DEFAULT,
   HOOK_ORDER_DEFAULT,
@@ -489,6 +490,17 @@ export function checkDeclaration(
           0
       ) {
         issues.push({ path: `${at}.match`, message: "match is empty" });
+      }
+      if (contribution.kind === "command" && contribution.key !== undefined) {
+        for (const platform of ["other", "mac"] as const) {
+          const chord = contribution.key[platform];
+          if (chord !== undefined && !isChordText(chord)) {
+            issues.push({
+              path: `${at}.key.${platform}`,
+              message: `"${chord}" is not a key chord (like Ctrl+Alt+KeyH)`,
+            });
+          }
+        }
       }
       if (contribution.kind === "component") {
         const form = SLOTS[contribution.slot].form;

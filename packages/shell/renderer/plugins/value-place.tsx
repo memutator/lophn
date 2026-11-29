@@ -177,6 +177,7 @@ function ValueItem({
       surface={surface.value}
       catalog={CATALOGS[value.place]}
       locked={false}
+      inline={value.place !== "dock_card"}
       locale={LOPHN_LOCALE}
       timeZone={TIME_ZONE}
       now={now}

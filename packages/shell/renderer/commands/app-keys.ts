@@ -18,7 +18,11 @@ import {
 import { useOptionalEventClient } from "../desktop/connection/events/hooks.tsx";
 import type { KeyEventLike } from "./keybinding-service.ts";
 import { useWindowCommands } from "./react.tsx";
-import type { ContributedCommand, WindowCommands } from "./window.ts";
+import {
+  type ContributedCommand,
+  contributedChords,
+  type WindowCommands,
+} from "./window.ts";
 
 /** 앱 key 하나의 command id. */
 export function appKeyCommand(app: string, name: string): string {
@@ -59,7 +63,7 @@ function ownKeys(
   for (const command of commands.contributions()) {
     if (!command.id.startsWith(prefix)) continue;
     keys[command.id.slice(prefix.length)] = [
-      ...(overrides[command.id] ?? command[commands.platform]),
+      ...contributedChords(command, commands.platform, overrides),
     ];
   }
   return keys;
@@ -80,7 +84,7 @@ function forwardChords(commands: WindowCommands): string[] {
     ...commands.contributions().map((command) => ({
       command: command.id,
       context: command.context,
-      chords: overrides[command.id] ?? command[commands.platform],
+      chords: contributedChords(command, commands.platform, overrides),
     })),
   ];
   const chords = new Set<string>();

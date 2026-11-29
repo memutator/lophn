@@ -107,6 +107,15 @@ export interface WindowCommands {
   };
 }
 
+/** 기여된 command가 지금 듣는 chord들: 사람이 바꾼 키가 있으면 그것이고 없으면 기여의 기본 key다. */
+export function contributedChords(
+  command: ContributedCommand,
+  platform: KeyPlatform,
+  overrides: KeyOverrides,
+): readonly string[] {
+  return overrides[command.id] ?? command[platform];
+}
+
 /** Settings에서 새 키를 받는 칸. 그 안의 키는 command로 보내지 않는다. */
 export const KEY_CAPTURE_ATTRIBUTE = "data-key-capture";
 

@@ -124,6 +124,20 @@ test("checkDeclaration refuses code and hooks in an app plugin and contributions
       false,
     ],
     [
+      "command key that is not a chord",
+      "machine",
+      machine({ ui: "ui.tsx" }, [
+        {
+          kind: "command",
+          id: "c",
+          title: "C",
+          run: { ui: "A" },
+          key: { other: "ctrl+alt+h" },
+        },
+      ]),
+      false,
+    ],
+    [
       "ui path outside the folder",
       "machine",
       machine({ ui: "../ui.tsx" }, [{ ...panel, body: { component: "A" } }]),

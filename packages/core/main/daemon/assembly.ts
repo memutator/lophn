@@ -13,6 +13,7 @@ import { createLedgerRegistration as createWorkflowsRegistration } from "../../w
 import { a2aListsWiring } from "./wiring/a2a-lists.ts";
 import { acpWiring } from "./wiring/acp.ts";
 import { createCoreRegistration as createAcpRegistration } from "./wiring/acp-registration.ts";
+import { createLedgerRegistration as createHarnessAccountsRegistration } from "../../harness-accounts/register.ts";
 import {
   agentDeleteWiring,
   createCoreRegistration as createAgentDeleteRegistration,
@@ -146,6 +147,7 @@ export const TEAMS = [
   { createCoreRegistration: createProjectCommandsRegistration },
   { createCoreRegistration: createWorktreesRegistration },
   { createCoreRegistration: createWaitsRegistration },
+  { createLedgerRegistration: createHarnessAccountsRegistration },
 ];
 
 // writer·reader Worker가 다시 import할 등록 묶음.

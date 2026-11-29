@@ -4,7 +4,7 @@ import type {
   HarnessAccountHarness,
 } from "../../protocol/coding-agent/harness-accounts.ts";
 import type { Sql } from "../../protocol/server/mod.ts";
-import { pickAccount } from "../lophn-agent/session/credential-pin.ts";
+import { pickAccount } from "../../protocol/lophn-agent/account-ref.ts";
 
 type Query = Pick<Sql, "all" | "get">;
 

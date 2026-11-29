@@ -771,14 +771,16 @@ function modelGroups(models: ModelInfo[]): AcpModelGroup[] {
   ];
 }
 
-// 설정 file 셋을 CLI와 같은 순서로 읽는다(뒤가 이긴다). 없거나 깨진 file은 건너뛴다.
+// 설정 file 셋을 CLI와 같은 순서로 읽는다(뒤가 이긴다). 없거나 깨진 file은 건너뛴다. lophn이 추가 계정으로 띄운 CLI는
+// 그 계정 폴더(`CLAUDE_CONFIG_DIR`)의 settings.json을 읽는다.
 async function settingsFiles(
   sdk: ClaudeSdk,
   cwd: string,
+  userDir: string = sdk.userDir,
 ): Promise<Record<string, unknown>[]> {
   const found: Record<string, unknown>[] = [];
   for (const path of [
-    join(sdk.userDir, "settings.json"),
+    join(userDir, "settings.json"),
     join(cwd, ".claude", "settings.json"),
     join(cwd, ".claude", "settings.local.json"),
   ]) {
@@ -1031,6 +1033,8 @@ function parseClaudeArgs(raw: readonly string[]) {
 
 // lophn 팀원·agent의 CLI가 `lophn`을 부르는 길이다.
 const LOPHN_BASH = "Bash(lophn *)";
+
+const CLAUDE_CONFIG_DIR_ENV = "CLAUDE_CONFIG_DIR";
 
 const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
   (sdk) =>
@@ -3137,7 +3141,13 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
 
     // CLI를 띄운 뒤라 여기서 던지면 CLI가 남는다.
     try {
-      defaults = settingsDefaults(await settingsFiles(sdk, cwd));
+      defaults = settingsDefaults(
+        await settingsFiles(
+          sdk,
+          cwd,
+          terminal?.env[CLAUDE_CONFIG_DIR_ENV] ?? sdk.userDir,
+        ),
+      );
       changed({
         title: null,
         cli_session: forkable ? null : cliSession,
@@ -4166,5 +4176,5 @@ export const claudeAdapter = createClaudeAdapter({
   listSessions,
   renameSession,
   readFile,
-  userDir: process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude"),
+  userDir: process.env[CLAUDE_CONFIG_DIR_ENV] ?? join(homedir(), ".claude"),
 });

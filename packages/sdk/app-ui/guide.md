@@ -166,7 +166,7 @@ import {
 | -------------------- | ------- |
 | `react`              | 19.3.0  |
 | `lucide-react`       | 1.51.0  |
-| `@lophn/declaration` | 6.2.0   |
+| `@lophn/declaration` | 6.3.0   |
 | `@lophn/ui`          | 1.3.0   |
 | `@lophn/i18n`        | 1.0.0   |
 

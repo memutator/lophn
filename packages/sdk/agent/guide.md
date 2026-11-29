@@ -97,7 +97,7 @@ import { contextBlock, useAgentSession } from "@lophn/agent";
   event가 오면 다시 읽는다. event는 앱이 선언의 `subscriptions`에 `{source: "lophn", event}`를 적었을 때만 온다(적지 않으면 `reload()`로 읽는다.
   선언한 구독은 화면만 쓸 때 process handler가 없어도 된다. process가 같은 event를 받으려면 `@lophn/cap-tool`의 `subscribe("lophn", event, handler)`로 handler를 건다).
   `filter`는 `{workspace?, state?, harness?, kind?}`다. `stop(session)`은 도는 turn을 멈추고 `end(session)`은 이 앱이 연 session을 끝낸다.
-- `SESSION_EVENTS` — 위 다섯 event 이름이다.
+- `SESSION_EVENTS` — 위 다섯 event 이름이다(session 안의 일은 이 목록에 없다: 아래 "상태가 바뀔 때").
 - `useAgents()` — 이 앱 workspace에서 부를 수 있는 agent들의 명함 `{state, reload}`다(`state.agents`).
 - `useAgentCalls(session)` — 보이는 session이 받은 call들(새것부터 최대 50) `{state, reload}`다. 이 앱이 보낸 call이 끝나면(`call.settled`) 다시 읽는다.
 - `calls` — 화면에서 `send({to, reply, text, key?})`·`read(call)`·`cancel(call, reason?)`·`list(session)`. `onCallSettled(listener)`는 이 앱이 보낸 call이 끝날 때 부른다.
@@ -131,6 +131,7 @@ lophn만 아는 것(어떤 session이 있고 무슨 상태인가)을 앱이 읽�
 - **상태가 바뀔 때**를 받으려면 선언의 `subscriptions`에 `{source: "lophn", event: "session.running"}`을 적고 앱 process에서
   `subscribe("lophn", "session.running", (info) => …)`(`@lophn/cap-tool`)를 건다. payload는 목록의 한 줄과 같다. event는 일이 일어난 뒤의 알림이고 한 번만 오며 저장되지 않는다.
   **켤 때 `sessions.list()`를 한 번 읽고** event로 고친다. timer로 목록을 계속 다시 읽지 않는다.
+  session 안의 일(turn 끝, 받은 메시지, tool call, 권한 물음, 질문, compact)도 같은 길로 받는다: 이름과 payload는 `@lophn/declaration` guide의 "lophn이 내는 event"를 읽는다. 사람 터미널 탭의 coding agent는 `session.*`만 낸다.
 - **시작 code의 첫 호출은 한 번 더 시도한다.** 프로세스를 먼저 띄우고 release를 active로 잇는 사이에 시작 code가 `publish`, `net`·`secret`·`notify`를 부르면
   `unavailable`이 온다(곧 된다는 뜻이다). `sessions.list`는 이 사이에도 읽힌다. `unavailable`을 영구 실패로 굳히지 말고 짧게 쉬었다 다시 시도한다.
 

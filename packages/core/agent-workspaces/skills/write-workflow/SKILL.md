@@ -195,7 +195,7 @@ if (!draft.ok) {
 }
 ```
 
-`@lophn/flow` (v2.4.0) exports:
+`@lophn/flow` (v2.5.0) exports:
 
 - `input: string`: the start text.
 - `inputs: Readonly<Record<string, unknown>>`: frozen validated values from
@@ -228,9 +228,15 @@ if (!draft.ok) {
 - `tool({ app, tool, input?, key?, signal? })`:
   calls a public app command with 2-phase checkpointing.
 - `onEvent({ source, event, workspace? }, handler)`:
-  non-persistent subscription to app events (`source: "<app>"`) or lophn session
-  events (`source: "lophn"`). Returns an unsubscribe disposer. Events missed
-  while stopped are not replayed; query current state with `tool()` after restart.
+  non-persistent subscription to app events (`source: "<app>"`) or lophn events
+  (`source: "lophn"`). Returns an unsubscribe disposer. Events missed while
+  stopped are not replayed; query current state with `tool()` after restart.
+  The lophn names are in the "lophn events" section of the `@lophn/declaration`
+  guide except `call.settled` and `data.changed`; any other name fails the
+  subscribe with `invalid_input`. Not received: workspaces the flow cannot reach, sessions the person did not open,
+  its own instance's `workflow.*`. Known limit: `workflow.*` events reach flows
+  and jobs only for instances the person started; others go to apps and waits
+  (`lophn monitor`) only.
 - `report({ step, text, refs?, data?, next? })`:
   records progress, explicit artifact paths (`refs`), optional structured `data`.
   `next: "end"` closes the instance as `ended`.

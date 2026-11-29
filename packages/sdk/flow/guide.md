@@ -5,7 +5,7 @@
 
 ## 목적
 
-workflow의 `flow.ts`가 사람, agent, sub-workflow, 앱 tool, 앱·session event와 닿는
+workflow의 `flow.ts`가 사람, agent, sub-workflow, 앱 tool, 앱·`lophn` event와 닿는
 통합 durable 실행 길이다. 모든 호출은 core를 거쳐 checkpoint·관측·redaction을 남긴다.
 
 ## 공개 API와 type
@@ -42,7 +42,7 @@ import {
 - `human({ with, prompt, input?, step?, key?, session?, open?, signal? })` — `Promise<Outcome<SoftOutput>>`. `with`(agent 주소 또는 handle) 세션에 `human_turn`으로 입력을 넣고 사람이 논의해 `workflow.report`로 완료할 때까지 기다린다. `open`을 생략하면 기본은 `"tab"`이다. core가 켜져 있는 동안 process를 유지하며 stall 판정에서 제외된다.
 - `workflow({ workflow, input?, inputs?, key?, signal? })` — `Promise<Outcome<SoftOutput>>`. 같은 project 안의 다른 workflow를 sub-workflow로 호출한다(다른 project는 `forbidden`, 순환·최대 깊이 5 초과는 `conflict`).
 - `tool<T = unknown>({ app, tool, input?, key?, signal? })` — `Promise<Outcome<T>>`. 앱 command를 부르고 2단계 checkpoint로 기록한다. 그 앱의 skill이 flow의 agent(`workflow.yaml`의 `agent`, 없으면 lophn)에게 그 workspace에서 어느 층(전역, 그 workspace, 그 agent)으로든 닿아 있고 꺼져 있지 않아야 하며(flow는 사람에게 물을 수 없다) public command만 부른다.
-- `onEvent({ source, event, workspace? }, handler)` — `() => void`. 실행 중 앱 event(앱 slug/id)나 session event(`source: "lophn"`)를 비영속 구독한다. 반환된 disposer를 부르면 구독을 해제한다.
+- `onEvent({ source, event, workspace? }, handler)` — `() => void`. 실행 중 앱 event(앱 slug/id)나 `lophn` event(`source: "lophn"`)를 비영속 구독한다. 반환된 disposer를 부르면 구독을 해제한다. `lophn` 이름은 `@lophn/declaration` guide의 "lophn이 내는 event" 가운데 `call.settled`와 `data.changed`를 뺀 것이고, 그 밖의 이름은 subscribe가 `invalid_input`으로 실패한다(flow log에 한 줄). 닿지 못하는 workspace의 일, 사람이 열지 않은 session의 일, 자기 instance의 `workflow.*` event는 받지 않는다. `workflow.*` event는 사람이 시작한 instance의 것만 온다: job, 상위 workflow, agent가 시작한 instance의 event는 앱과 기다림(`lophn monitor`)만 받는다.
 - `report({ step, text, refs?, data?, next? })` — `Promise<Outcome<void>>`. 진행과 명시적 산출물 경로(`refs`), 선택적 구조화 값(`data`)을 남긴다. `next: "end"`는 instance를 `ended`로 닫는다.
 - `escalate({ step, reason })` — `Promise<Outcome<void>>`. 사람의 판단이 필요함을 기록해 instance를 `needs_you`로 올린다.
 - `withFallback<T>(outcome, { fallbackAgent, context?, retry?, step?, key?, signal? })` — core 밖 SDK helper. `outcome.ok`면 그대로 돌려주고, 실패면 `fallbackAgent`를 불러 `retry | substitute | throw | escalate` 중 하나를 결정·실행한다.

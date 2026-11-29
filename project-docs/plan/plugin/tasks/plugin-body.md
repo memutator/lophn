@@ -101,7 +101,7 @@ core에 기계가 가진 plugin의 몸을 세운다: `<data root>/plugins/<id>/`
 
 - 바꾼 file
 - 통과한 check
-- 등록할 것(돌려 보려고 더한 줄은 그대로 적는다): `packages/core/main/daemon/assembly.ts`(`WIRINGS`에 plugins wiring. 설정을 읽으므로 config wiring 뒤, `eventDelivery`를 쓰는 `plugin-events`가 뒤에 붙으므로 apps wiring 뒤), `packages/core/main/daemon/wiring/context.ts`(Late key `pluginHost`, `pluginBackends`, `pluginFailures`, `pluginLogs`, `pluginValues`), `packages/core/main/daemon/wiring/setting-declarations.ts`(`pluginSettings`), `packages/cli/commands/mod.ts`(`PLUGIN_COMMANDS`, agent가 부를 workspace 종류), `packages/base/install/platform-entries.ts`(`pluginBackendHost`, `pluginUiBuild`. 건너 읽는 쪽이 `tools/package/bundle-platform.ts`다), `project-docs/module-catalog.yaml`(`packages/core/plugins`).
+- 등록할 것(돌려 보려고 더한 줄은 그대로 적는다): `packages/core/main/daemon/assembly.ts`(`WIRINGS`에 plugins wiring. 설정을 읽으므로 config wiring 뒤, `eventDelivery`를 쓰는 `plugin-events`가 뒤에 붙으므로 apps wiring 뒤), `packages/core/main/daemon/wiring/context.ts`(Late key `pluginHost`, `pluginBackends`, `pluginFailures`, `pluginLogs`, `pluginValues`), `packages/core/main/daemon/wiring/setting-declarations.ts`(`pluginSettings`), `packages/cli/commands/mod.ts`(`PLUGIN_COMMANDS`, agent가 부를 workspace 종류), `packages/base/install/platform-entries.ts`(`pluginBackendHost`, `pluginUiBuild`. 건너 읽는 쪽이 `tools/package/bundle-platform.ts`다), `project-docs/module-catalog.yaml`(`packages/core/plugins`). (lead가 더함) `tools/check-reads.ts`의 `PUBLISHED_OUTSIDE_ROUTES`와 그 위 주석에 `plugins`(폴더 rescan, backend 상태 바뀜처럼 route 밖에서 `StateChanged plugins`를 내는 곳을 적는다. route도 내므로 check는 걸리지 않지만 목록의 규칙이다). route 밖에서 새 이름을 내면 같이 적는다.
 - 안 쓰게 된 export(남이 쓰던 것은 지우지 않는다)
 - 정한 것: 위 "정한 것" 밖에 worker가 정한 것
 - 넘길 줄: 남의 file을 최소로 맞춘 곳

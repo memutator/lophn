@@ -12,6 +12,7 @@ import { eventsList } from "../../../protocol/events/mod.ts";
 import { askWait } from "../../../protocol/lophn-agent/ask-tool.ts";
 import { messageImagePath } from "../../../protocol/lophn-agent/message-images.ts";
 import {
+  agentList,
   agentRead,
   checkpointTurn,
   compactSession,
@@ -55,6 +56,7 @@ import {
   workspaceSessionCompactRequests,
   workspaceSessionRead,
 } from "../../../protocol/lophn-agent/mod.ts";
+import { projectApi } from "../../../protocol/projects/mod.ts";
 import {
   showSurface,
   updateSurface,
@@ -139,8 +141,10 @@ export const RUNTIME_MACHINE_ROUTES = [
   appSkills,
   appGet,
   assignmentGet,
-  // session 첫 turn에 prompt로 싣는 memory 항목. 범위마다 읽는다.
+  // session 첫 turn에 prompt로 싣는 memory 항목과, 항목 글 안 id의 지금 이름(app은 appGet, project, agent)을 읽는다.
   memoryList,
+  projectApi.get,
+  agentList,
   // 할당한 다른 기계의 앱의 command 목록. 이 route가 없으면 turn이 `configuration_unavailable`로 끝난다.
   machinesAppTools,
   // confirm 재검사의 프로세스 nonce. agent credential은 turn이 running일 때만 있다.

@@ -231,7 +231,8 @@ export const projectApi = {
     input: projectRefInputSchema,
     output: withReadCommon(z.object({ project: projectRecordSchema })),
     reads: [{ name: "projects", id: (input) => input.project }],
-    actors: readers,
+    // runtime이 memory 항목 글 안의 project id의 지금 이름을 machine 자격으로 읽는다.
+    actors: [...readers, "machine"],
     errors: [
       "invalid_input",
       "unauthorized",

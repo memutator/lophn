@@ -44,10 +44,12 @@ function allowed(
   return ok(project);
 }
 
-function requireReadActor(ctx: RequestContext): Result<void> {
+function requireReadActor(
+  ctx: RequestContext,
+  route: { actors: readonly string[] } = projectApi.list,
+): Result<void> {
   const kind = parseActor(ctx.actor)?.kind;
-  return kind !== undefined &&
-    (projectApi.list.actors as readonly string[]).includes(kind)
+  return kind !== undefined && route.actors.includes(kind)
     ? ok(undefined)
     : err({ code: "forbidden", message: "project read actor forbidden" });
 }
@@ -143,7 +145,7 @@ export function createProjectReads(deps: ProjectReadDeps): {
     get: {
       route: projectApi.get,
       handle(snapshot, ctx, input) {
-        const actor = requireReadActor(ctx);
+        const actor = requireReadActor(ctx, projectApi.get);
         if (!actor.ok) return actor;
         const project = loadProject(snapshot.sql, input.project);
         if (!project.ok) return project;

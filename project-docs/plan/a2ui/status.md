@@ -4,7 +4,7 @@ lead만 고친다. `tools/status.py a2ui build`가 `tasks/*.md`에서 id, 단위
 
 | id | 단위 | wave | 선행 | 상태 | branch | commit | 기록 |
 |---|---|---|---|---|---|---|---|
-| `a2ui-contract` | a2ui | 1 | 없음 | todo |  |  |  |
+| `a2ui-contract` | a2ui | 1 | 없음 | merged | a2ui/a2ui-contract | c282b47e2 |  |
 | `a2ui-core` | a2ui | 2 | a2ui-contract | todo |  |  |  |
 | `a2ui-tools` | a2ui | 2 | a2ui-contract | todo |  |  |  |
 | `a2ui-phone-kit` | a2ui-phone | 2 | a2ui-contract | todo |  |  |  |

@@ -134,7 +134,13 @@ export const pluginsTrust = defineMemory({
   output: z.object({ trusted: z.literal(true) }),
   changes: ["plugins"],
   actors: ["user"],
-  errors: ["invalid_input", "forbidden", "not_found", "conflict"],
+  errors: [
+    "invalid_input",
+    "forbidden",
+    "not_found",
+    "conflict",
+    "unavailable",
+  ],
 });
 
 export const pluginsUntrust = defineMemory({
@@ -145,7 +151,7 @@ export const pluginsUntrust = defineMemory({
   output: z.object({ trusted: z.literal(false) }),
   changes: ["plugins"],
   actors: ["user"],
-  errors: ["invalid_input", "forbidden", "not_found"],
+  errors: ["invalid_input", "forbidden", "not_found", "unavailable"],
 });
 
 // `"*"`는 기계가 가진 plugin 전부다. 결과는 바꾼 뒤의 `plugins.off`다.
@@ -160,7 +166,7 @@ export const pluginsSetEnabled = defineMemory({
   output: z.object({ plugins: z.array(pluginIdSchema) }),
   changes: ["plugins"],
   actors: userAgent,
-  errors: ["invalid_input", "not_found"],
+  errors: ["invalid_input", "not_found", "unavailable"],
 });
 
 export const pluginsReload = defineMemory({

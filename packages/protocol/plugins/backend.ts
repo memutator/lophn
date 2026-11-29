@@ -70,11 +70,13 @@ export const backendToCoreMessageSchema = z.discriminatedUnion("type", [
     target: valueTargetSchema,
     surface: z.unknown(),
   }),
-  // handler가 던졌다. `plugin`/`handler_threw`로 남는다.
+  // handler가 던졌다. `plugin`/`handler_threw`로 남는다. hook handler가 던졌으면 `call`이 그 `hook` 메시지의 call이고,
+  // core는 기다리던 그 call을 기한을 기다리지 않고 실패로 끝낸다.
   z.strictObject({
     type: z.literal("fail"),
     contribution: z.string().nullable(),
     message: z.string(),
+    call: z.string().optional(),
   }),
   ...HARNESS_BACKEND_TO_CORE,
 ]);

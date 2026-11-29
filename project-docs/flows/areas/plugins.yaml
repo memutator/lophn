@@ -74,8 +74,6 @@ flows:
         observe: [response]
     crosses_process: true
     risk: [permission]
-    unclear:
-      - "설정 저장 실패의 unavailable은 route의 errors에 선언되어 있지 않다(선언을 고칠 곳)"
     docs: [architecture/approval.md, architecture/extension.md]
 
   - id: plugin-enable
@@ -100,8 +98,6 @@ flows:
         when: "`plugins.off`를 쓰지 못함(설정 저장 실패)"
         observe: [response]
     crosses_process: true
-    unclear:
-      - "설정 저장 실패의 unavailable은 route의 errors에 선언되어 있지 않다(선언을 고칠 곳)"
     docs: [architecture/extension.md]
 
   - id: plugin-reload

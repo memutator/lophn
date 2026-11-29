@@ -67,11 +67,17 @@ async function main(folder: string, entry: string): Promise<void> {
   const guarded = async (
     contribution: string | null,
     run: () => unknown,
+    call?: string,
   ): Promise<{ done: true; value: unknown } | { done: false }> => {
     try {
       return { done: true, value: await run() };
     } catch (thrown) {
-      send({ type: "fail", contribution, message: text(thrown) });
+      send({
+        type: "fail",
+        contribution,
+        message: text(thrown),
+        ...(call === undefined ? {} : { call }),
+      });
       return { done: false };
     }
   };
@@ -108,13 +114,16 @@ async function main(folder: string, entry: string): Promise<void> {
         );
         break;
       case "hook":
-        void guarded(message.hook, () =>
-          built?.handlers.hook?.({
-            hook: message.hook,
-            point: message.point,
-            input: message.input,
-            deadline_ms: message.deadline_ms,
-          }),
+        void guarded(
+          message.hook,
+          () =>
+            built?.handlers.hook?.({
+              hook: message.hook,
+              point: message.point,
+              input: message.input,
+              deadline_ms: message.deadline_ms,
+            }),
+          message.call,
         ).then((result) => {
           if (result.done) {
             send({

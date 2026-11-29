@@ -80,7 +80,7 @@ type DistributiveOmit<T, K extends string> = T extends unknown
   ? Omit<T, K>
   : never;
 export type AskMessage = DistributiveOmit<HookLike, "call">;
-export type AskReason = "not_running" | "timeout" | "exited";
+export type AskReason = "not_running" | "timeout" | "exited" | "handler_threw";
 
 export type PluginBackends = {
   start(
@@ -294,14 +294,29 @@ export function createPluginBackends(deps: {
         }
         break;
       }
-      case "fail":
+      case "fail": {
         void deps.failures.record({
           plugin: entry.plugin,
           contribution: message.contribution,
           code: "handler_threw",
           message: message.message,
         });
+        // 던진 것이 hook이면 기다리던 call을 기한 전에 끝낸다. 실패는 위에서 한 번만 적었다.
+        const ask =
+          message.call === undefined ? undefined : entry.asks.get(message.call);
+        if (ask !== undefined && message.call !== undefined) {
+          deps.timers.clear(ask.timer);
+          entry.asks.delete(message.call);
+          ask.resolve(
+            err({
+              code: "unavailable",
+              message: "plugin hook handler threw",
+              details: { reason: "handler_threw" satisfies AskReason },
+            }),
+          );
+        }
         break;
+      }
     }
     for (const handler of handlers.get(entry.plugin)?.get(message.type) ?? []) {
       (handler as (m: BackendToCoreMessage) => void)(message);

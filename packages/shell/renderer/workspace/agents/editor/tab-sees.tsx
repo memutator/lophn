@@ -20,6 +20,7 @@ import { workspaceOfLophn } from "../../../../../protocol/lophn-agent/workspaces
 import { useBrowserProfiles } from "../../../browser/profiles.tsx";
 import { actionIcons } from "../../../icons/mod.ts";
 import { scopeLabel } from "../agent-card.tsx";
+import { useHarnesses } from "../../../parts/harnesses/use-harnesses.tsx";
 import { runtimeLabel } from "../agent-glance.tsx";
 import { secretsOf } from "../mcp-secrets.ts";
 import type { AgentDraft } from "../source.ts";
@@ -87,6 +88,7 @@ interface SeesTabProps extends FormProps {
 }
 
 export function SeesTab(props: SeesTabProps) {
+  const harnesses = useHarnesses();
   const { detail, definition, facts, onChange } = props;
   const { fresh, lophn, custom, harness, runtime } = facts;
   const [addServer, setAddServer] = useState(false);
@@ -119,7 +121,7 @@ export function SeesTab(props: SeesTabProps) {
     .map((entry) => entry.server_name);
   const own = ownServers(definition, detail.agentMcpLogins);
   const ownNote = t("agents.notice.own-tools", {
-    runtime: runtimeLabel(runtime),
+    runtime: runtimeLabel(runtime, harnesses),
   });
 
   return (

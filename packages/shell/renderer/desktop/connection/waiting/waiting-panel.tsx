@@ -11,10 +11,8 @@ import type { FollowUpOrigin } from "../../../../../protocol/base/follow-ups.ts"
 import type { NoticeTarget } from "../../../../ipc/notice.ts";
 import { actionIcons } from "../../../icons/mod.ts";
 import { Avatar } from "../../../parts/avatar/avatar.tsx";
-import {
-  harnessVendorOf,
-  VendorIcon,
-} from "../../../parts/vendor-icon/vendor-icon.tsx";
+import { HarnessIcon } from "../../../parts/harnesses/harness-icon.tsx";
+import { useHarnesses } from "../../../parts/harnesses/use-harnesses.tsx";
 import { ActivationCard } from "./cards/activation-card.tsx";
 import type { OnDecide } from "./cards/decision.tsx";
 import { JobApprovalCard } from "./cards/job-approval-card.tsx";
@@ -26,7 +24,7 @@ import {
 } from "./cards/permission-card.tsx";
 import { QuestionCard } from "./cards/question-card.tsx";
 import { decideWaiting, dismissNotice, type SettledState } from "./decide.ts";
-import type { FinishedRow } from "./finished.ts";
+import { type FinishedRow, targetMachine } from "./finished.ts";
 import { HistoryView } from "./history-view.tsx";
 import type { Inbox, InboxEntry, InboxFollowUp, InboxNotice } from "./inbox.ts";
 import { cardOf } from "./model.ts";
@@ -124,6 +122,19 @@ function SettledList({ rows }: { rows: readonly SettledRow[] }) {
 }
 
 /** 알림(휘발): turn이 끝난 탭과 앱·program이 한 휘발 알림. 답할 것이 아니라 지우면 끝이다. */
+/** 끝난 터미널 줄의 harness 아이콘. 그 줄이 있는 컴퓨터의 harness 목록으로 plugin harness의 아이콘도 그린다. */
+function FinishedHarnessIcon({
+  harness,
+  machine,
+}: {
+  harness: string;
+  machine: string | null;
+}) {
+  return (
+    <HarnessIcon harness={harness} list={useHarnesses(machine)} size={16} />
+  );
+}
+
 function NotificationList({
   finished,
   notices,
@@ -142,10 +153,6 @@ function NotificationList({
   return (
     <div className={styles.rows} data-notifications="">
       {finished.map((row) => {
-        const vendor =
-          row.face.kind === "vendor"
-            ? harnessVendorOf(row.face.harness)
-            : undefined;
         return (
           <div
             key={row.id}
@@ -159,8 +166,11 @@ function NotificationList({
                 <span className={styles.face}>
                   {row.face.kind === "avatar" ? (
                     <Avatar look={row.face.avatar} size="sm" />
-                  ) : vendor === undefined ? null : (
-                    <VendorIcon vendor={vendor} />
+                  ) : (
+                    <FinishedHarnessIcon
+                      harness={row.face.harness}
+                      machine={targetMachine(row.target)}
+                    />
                   )}
                 </span>
                 <span className={styles.whoText}>

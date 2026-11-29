@@ -1,8 +1,10 @@
 // mock 모드의 core 연결과 event 연결. core는 provider 읽기와 Project settings의 명령·worktree 설정 읽기만 대신 답하고(그 밖의 호출은 unavailable이다),
 // event 연결은 대기 항목을 채운 fake Gateway이고 Settings와 앱 상세가 읽는 route에도 답한다.
+import { codingAgentsList } from "../../../../protocol/coding-agent/coding-agents.ts";
+import { FAKE_HARNESSES } from "../../parts/harnesses/testdata/fake-harnesses.ts";
 import type { fakeDetail } from "../../app-frame/app-detail/testdata/fake-source.ts";
 import type { ConnectionState, CoreSource } from "../connection/connection.ts";
-import { answering } from "../connection/events/fake-source.ts";
+import { answering, fakeAnswer } from "../connection/events/fake-source.ts";
 import { createFakeWaiting } from "../connection/waiting/fake-source.ts";
 import type { FakeSettingsScreen } from "../settings/testdata/fake-screen.ts";
 
@@ -91,7 +93,11 @@ export function mockEvents(
   const waiting = createFakeWaiting();
   settings.core.attach(waiting);
   return answering(
-    [...settings.core.answers, ...detail.answers],
+    [
+      ...settings.core.answers,
+      ...detail.answers,
+      fakeAnswer(codingAgentsList, { harnesses: [...FAKE_HARNESSES] }),
+    ],
     detail.onChanged,
   )(waiting);
 }

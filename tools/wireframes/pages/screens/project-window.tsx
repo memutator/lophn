@@ -28,6 +28,7 @@ import type { SessionDot } from "../../../../packages/shell/renderer/parts/agent
 import type { AvatarLook } from "../../../../packages/shell/renderer/parts/avatar/avatar.tsx";
 import { Avatar } from "../../../../packages/shell/renderer/parts/avatar/avatar.tsx";
 import { VendorIcon } from "../../../../packages/shell/renderer/parts/vendor-icon/vendor-icon.tsx";
+import { FAKE_HARNESSES } from "../../../../packages/shell/renderer/parts/harnesses/testdata/fake-harnesses.ts";
 import { agentChoices } from "../../../../packages/shell/renderer/shell/agent-sections.tsx";
 import { LeftSidebar } from "../../../../packages/shell/renderer/shell/left-sidebar.tsx";
 import type {
@@ -224,7 +225,12 @@ const AGENTS: readonly SidebarAgent[] = AGENT_ROWS.map((row) => ({
   waiting: false,
 }));
 
-const WIRE_CHOICES = agentChoices(AGENTS, ["claude", "codex", "opencode"]);
+const WIRE_CHOICES = agentChoices(
+  AGENTS,
+  ["claude", "codex", "opencode"],
+  [],
+  FAKE_HARNESSES,
+);
 
 // 열린 탭이 있는 session(Current). 나머지는 Recent에만 오른다.
 const OPEN = new Set(["weekly", "harness"]);

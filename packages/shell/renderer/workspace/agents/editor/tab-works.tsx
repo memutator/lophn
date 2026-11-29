@@ -3,6 +3,7 @@
 // custom은 전역·workspace 지침과 global·workspace memory를 읽지 않는다. lophn은 따로 agent memory가 없다(workspace memory를 쓴다).
 import { t } from "@lophn/i18n";
 
+import { useHarnesses } from "../../../parts/harnesses/use-harnesses.tsx";
 import { MEMORY_TOOL, runtimeLabel } from "../agent-glance.tsx";
 import { MemoryEntries, type MemoryPort } from "../memory-entries.tsx";
 import type { AgentDetail } from "../source.ts";
@@ -34,11 +35,12 @@ interface WorksTabProps extends FormProps {
 }
 
 export function WorksTab(props: WorksTabProps) {
+  const harnesses = useHarnesses();
   const { detail, definition, facts, onChange } = props;
   const { custom, harness, lophn, runtime } = facts;
   const set = (key: Parameters<typeof withField>[1], value: unknown) =>
     onChange(withField(definition, key, value));
-  const own = { runtime: runtimeLabel(runtime) };
+  const own = { runtime: runtimeLabel(runtime, harnesses) };
 
   const skillsOff = definition.skills_off ?? [];
   // 정의의 skills_off는 이 agent가 끈 이름이다. 끄지 않은 skill은 보이는 대로 받는다.

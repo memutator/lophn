@@ -6,13 +6,20 @@ import { Icon } from "@lophn/ui/primitives";
 import type { AgentRuntime } from "../../../../protocol/lophn-agent/agent-values.ts";
 import { shellIcons } from "../../icons/mod.ts";
 import { Avatar, type AvatarLook } from "../avatar/avatar.tsx";
+import { HarnessIcon } from "../harnesses/harness-icon.tsx";
+import { useHarnesses } from "../harnesses/use-harnesses.tsx";
 import { type Vendor, VendorIcon } from "../vendor-icon/vendor-icon.tsx";
 
 export type AgentSessionKind = "lophn" | "coding";
 
 export type AgentFace =
   | { readonly kind: "lophn"; readonly avatar: AvatarLook }
-  | { readonly kind: "coding"; readonly vendor: Vendor | undefined };
+  | {
+      readonly kind: "coding";
+      readonly vendor: Vendor | undefined;
+      /** vendor 아이콘이 없는 harness(plugin)의 아이콘을 그 컴퓨터의 harness 목록에서 찾는 id. */
+      readonly harness?: string;
+    };
 
 /** 새 session을 열 수 있는 agent 하나: lophn에 정의된 agent(프로필)이거나 즐겨찾기 coding agent CLI다. */
 export type AgentChoice =
@@ -43,10 +50,20 @@ export function AgentFaceIcon({
   face: AgentFace;
   vendorSize?: 14 | 16;
 }) {
+  const list = useHarnesses();
   if (face.kind === "lophn") return <Avatar look={face.avatar} size="sm" />;
-  return face.vendor === undefined ? (
-    <Icon icon={shellIcons.terminal} pixels={14} />
-  ) : (
-    <VendorIcon vendor={face.vendor} size={vendorSize} />
-  );
+  const terminal = <Icon icon={shellIcons.terminal} pixels={14} />;
+  if (face.vendor === undefined) {
+    return face.harness === undefined ? (
+      terminal
+    ) : (
+      <HarnessIcon
+        harness={face.harness}
+        list={list}
+        size={vendorSize}
+        fallback={terminal}
+      />
+    );
+  }
+  return <VendorIcon vendor={face.vendor} size={vendorSize} />;
 }

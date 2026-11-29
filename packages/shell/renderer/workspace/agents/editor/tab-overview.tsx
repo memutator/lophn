@@ -11,6 +11,7 @@ import { workspaceOfLophn } from "../../../../../protocol/lophn-agent/workspaces
 import { ProfileMark } from "../../../browser/browser-chrome.tsx";
 import { useBrowserProfiles } from "../../../browser/profiles.tsx";
 import { actionIcons } from "../../../icons/mod.ts";
+import { useHarnesses } from "../../../parts/harnesses/use-harnesses.tsx";
 import { Avatar, type AvatarLook } from "../../../parts/avatar/avatar.tsx";
 import { modalityLabel, scopeLabel } from "../agent-card.tsx";
 import glance from "../agent-glance.module.css";
@@ -106,11 +107,14 @@ const Muted = ({ children }: { children: ReactNode }) => (
 );
 
 export function OverviewTab(props: OverviewTabProps) {
+  const harnesses = useHarnesses();
   const { detail, definition, facts, models, onEdit } = props;
   const { fresh, lophn, custom, harness } = facts;
   const own = (
     <Muted>
-      {t("agents.label.value-own", { runtime: runtimeLabel(facts.runtime) })}
+      {t("agents.label.value-own", {
+        runtime: runtimeLabel(facts.runtime, harnesses),
+      })}
     </Muted>
   );
   const none = <Muted>{t("agents.label.value-none")}</Muted>;

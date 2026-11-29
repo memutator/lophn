@@ -22,4 +22,5 @@ export const codingFace = (
 ): Extract<AgentFace, { kind: "coding" }> => ({
   kind: "coding",
   vendor: harnessVendorOf(harness),
+  harness,
 });

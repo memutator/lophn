@@ -13,6 +13,7 @@ import { type IssuerFetch, objectOf, positive, text } from "./issuer-http.ts";
 import { chatGptRefreshRequest } from "./oauth-chatgpt.ts";
 import { claudeRefreshRequest } from "./oauth-claude.ts";
 import { antigravityRefreshRequest } from "./oauth-antigravity.ts";
+import { endpointForCredential } from "./model.ts";
 import { loadProviderTokens, providerTokenNames } from "./oauth-secrets.ts";
 import {
   readProviderModels,
@@ -141,6 +142,11 @@ export function createProviderRefresher(deps: {
   ): void {
     const source = {
       ...provider,
+      endpoint: endpointForCredential(
+        provider.definition,
+        provider.endpoint,
+        credential.kind,
+      ),
       kind: credential.kind,
       account: credential.account,
     };

@@ -6,7 +6,7 @@
 // - 지우기: 그 계정으로 도는 CLI가 있으면 profile_in_use, 아니면 폴더(공유 link는 하나씩 unlink) → 레지스트리 순이다.
 // 등록·다시 로그인·지우기는 한 줄로 돈다. 새 로그인 요청이 오면 기다리던 로그인을 먼저 취소한다.
 
-import { err, ok, type Result } from "../../base/mod.ts";
+import { err, ok, type ErrorCode, type Result } from "../../base/mod.ts";
 import {
   type HarnessAccount,
   type HarnessAccountHarness,
@@ -132,7 +132,7 @@ export function withHarnessAccounts(
 
   function fail(
     entry: Login,
-    code: string,
+    code: ErrorCode,
     message: string,
     reason: "duplicate_account" | "account_mismatch" | null = null,
   ): void {
@@ -176,9 +176,12 @@ export function withHarnessAccounts(
         deps.changed();
       }
     };
+    // 가짜 BROWSER가 링크 파일을 쓰는 로그인이면 stdout의 링크는 코드 붙여넣기용이라 쓰지 않는다. 그 화면에는 코드 칸이 없다.
     proc.onOutput((text) => {
       show(
-        URL_PATTERN.exec(text)?.[0] ?? null,
+        prepared.urlFile === null
+          ? (URL_PATTERN.exec(text)?.[0] ?? null)
+          : null,
         entry.harness === "codex"
           ? (DEVICE_CODE.exec(text)?.[0] ?? null)
           : null,

@@ -65,7 +65,7 @@ does not read it or call it wrong.
     goes when it comes back; a step that arrives late waits for the person
     there. A `human` participant has no `on`, and a private project does not
     hand steps to another computer.
-- `steps`: a map from a step name to `{ by, with?, prompt, in?, out?, next?, open? }`.
+- `steps`: a map from a step name to `{ by, with?, prompt, in?, out?, next?, open?, worktree?, credential?, harness_account? }`.
   Required (non-empty) when there is no `flow.ts` (YAML shorthand); optional
   when `flow.ts` is present (for display and `report` step names).
   - `by`: the participant key that does the step.
@@ -215,7 +215,8 @@ if (!draft.ok) {
   tab for project harness agents, Agent tab for `lophn`/`custom`) or
   `"background"` (run quietly without opening a tab). `credential` and
   `harness_account` pin the new session's provider account and Claude Code or
-  Codex account (id, id prefix, label or email). `signal` cancels the
+  Codex account (id, id prefix, label or email); without them the declared
+  `step`'s and then the participant's apply. `signal` cancels the
   running turn.
 - `human({ with, prompt, input?, step?, key?, session?, open?, signal? })`:
   starts a human-agent conversation (`human_turn`) and waits for `workflow.report`.

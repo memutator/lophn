@@ -16,6 +16,7 @@ import {
 } from "../models/user-entry.ts";
 import { BYTES_PER_TOKEN, IMAGE_TOKENS } from "../prompt-assembly/mod.ts";
 import { loadProvider } from "../providers/store.ts";
+import { pinsOf } from "./credential-pin.ts";
 import type { AgentSessionRow } from "./model.ts";
 
 // `/status`의 창 점유. omp(session-stats.ts getContextBreakdown)와 같은 셈이다: 마지막 판단 call이 provider에게서
@@ -161,13 +162,24 @@ function tailTokens(sql: Sql, session: string, anchor: Anchor): number {
 function contextLimit(
   sql: Sql,
   deps: ContextDeps,
+  session: AgentSessionRow,
   model: ModelChoice,
   anchor: Anchor,
 ): number {
   const loaded = loadProvider(sql, model.provider);
   if (!loaded.ok || loaded.value === null)
     return anchor.model.limits.context_limit;
-  const provider = loaded.value;
+  const loadedProvider = loaded.value;
+  // 한도는 credential마다 다르다(ChatGPT 구독과 API key). 이 session이 고정한 credential이 먼저다.
+  const pinned = pinsOf(session.credentials)[model.provider]?.credential;
+  const provider = {
+    definition: loadedProvider.definition,
+    credential:
+      pinned === undefined
+        ? loadedProvider.credential
+        : (loadedProvider.credentials.find((item) => item.id === pinned) ??
+          loadedProvider.credential),
+  };
   const definition = provider.definition.key;
   const base = deps
     .catalog(sql)
@@ -199,6 +211,6 @@ export function contextUsage(
   if (base === null || stale(sql, session, anchor)) return null;
   return {
     tokens: base + tailTokens(sql, session.id, anchor),
-    limit: contextLimit(sql, deps, model, anchor),
+    limit: contextLimit(sql, deps, session, model, anchor),
   };
 }

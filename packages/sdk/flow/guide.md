@@ -36,7 +36,7 @@ import {
   - `session`: `"new"`(기본), `"same"`, 또는 session id.
   - `open`: `"tab"`(보이는 탭으로 열어 사람이 진행을 지켜보거나 승인·개입할 수 있게 함; project의 harness agent는 GUI 터미널 탭, lophn/custom은 workflow desk의 Agent 탭) 또는 `"background"`(탭을 자동으로 열지 않고 뒤에서 실행). 생략하면 agent 정의의 `open` 설정과 기본 규칙(내장 coding agent는 `tab`, 그 밖은 `background`)을 따른다.
   - `worktree`: `"new"`(project에 새 git worktree를 만들어 그 session에 고정; 브랜치 이름은 instance 제목 slug 기반 `wt/<slug>-<4hex>`) 또는 `"inherit"`(앞 step session의 worktree를 그대로 물려받음). 생략하면 원본 폴더에서 연다. instance가 끝나거나 멈춰도 worktree는 자동으로 지우지 않는다.
-  - `credential`·`harness_account`: 새 session이 쓸 provider 계정과 Claude Code·Codex 계정(id, id 앞머리, 이름, 이메일). 생략하면 그때 쓰는 계정이고, session은 처음 정한 계정을 끝까지 쓴다. 계정을 돌려쓰는 정책은 flow가 짠다(lophn은 계정을 스스로 바꾸지 않는다).
+  - `credential`·`harness_account`: 새 session이 쓸 provider 계정과 Claude Code·Codex 계정(id, id 앞머리, 이름, 이메일). 생략하면 `step`으로 선언한 step의 것, 그다음 참가자의 것이고, 그것도 없으면 그때 쓰는 계정이다. session은 처음 정한 계정을 끝까지 쓴다. 계정을 돌려쓰는 정책은 flow가 짠다(lophn은 계정을 스스로 바꾸지 않는다).
   - `on`: 다른 컴퓨터의 이름 또는 id.
   - `signal`: `AbortSignal`. 취소되면 core가 turn을 멈추고 `cancelled`를 돌려준다.
 - `human({ with, prompt, input?, step?, key?, session?, open?, signal? })` — `Promise<Outcome<SoftOutput>>`. `with`(agent 주소 또는 handle) 세션에 `human_turn`으로 입력을 넣고 사람이 논의해 `workflow.report`로 완료할 때까지 기다린다. `open`을 생략하면 기본은 `"tab"`이다. core가 켜져 있는 동안 process를 유지하며 stall 판정에서 제외된다.

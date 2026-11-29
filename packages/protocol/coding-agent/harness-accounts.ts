@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ERROR_CODES } from "../../base/mod.ts";
 import { idSchema } from "../base/ids.ts";
 import { withReadCommon } from "../base/envelope.ts";
 import { defineCommand, defineMemory, defineRead } from "../base/route.ts";
@@ -157,7 +158,7 @@ export const harnessSignInStateSchema = z.discriminatedUnion("state", [
   z.object({
     state: z.literal("failed"),
     harness: harnessAccountHarnessSchema,
-    code: z.string(),
+    code: z.enum(ERROR_CODES),
     message: z.string(),
     reason: z.enum(["duplicate_account", "account_mismatch"]).nullable(),
   }),

@@ -5,6 +5,7 @@ import type {
   WorkflowCheckpoint,
   WorkflowCheckpointKind,
   WorkflowCheckpointState,
+  TaskAssignee,
   WorkflowOutcomeError,
   WorkflowTask,
 } from "../../protocol/workflows/mod.ts";
@@ -23,6 +24,7 @@ export type UpsertCheckpointRowInput = {
   handle_ref?: string | null;
   output?: unknown;
   error?: WorkflowOutcomeError | null;
+  assignee?: TaskAssignee;
   at: string;
 };
 
@@ -40,7 +42,7 @@ export function upsertCheckpointRow(
       key: input.key,
       kind: input.kind,
       step: null,
-      assignee: null,
+      assignee: input.assignee ?? null,
       after: [],
       wait: "all",
       state: "started",

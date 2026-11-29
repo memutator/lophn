@@ -127,6 +127,20 @@ function roleOf(
   return { role: def.by, human: false };
 }
 
+// step에 적은 계정이 참가자의 것보다 먼저다. task에 적는 participant가 그 계정을 갖는다.
+function withStepAccount(
+  participant: TaskAssignee["participant"],
+  def: InstanceStep,
+): TaskAssignee["participant"] {
+  const credential = def.credential ?? participant.credential;
+  const harnessAccount = def.harness_account ?? participant.harness_account;
+  return {
+    ...participant,
+    ...(credential !== undefined ? { credential } : {}),
+    ...(harnessAccount !== undefined ? { harness_account: harnessAccount } : {}),
+  };
+}
+
 export function chooseAssignee(input: {
   instance: Pick<WorkflowInstance, "participants">;
   tasks: readonly WorkflowTask[];
@@ -148,7 +162,7 @@ export function chooseAssignee(input: {
     return ok({
       assignee: {
         role: role.role,
-        participant: named ?? { agent: input.by },
+        participant: withStepAccount(named ?? { agent: input.by }, input.def),
         human: role.human,
         override: true,
       },
@@ -161,7 +175,10 @@ export function chooseAssignee(input: {
     return ok({
       assignee: {
         role: role.role,
-        participant: inherited.assignee.participant,
+        participant: withStepAccount(
+          inherited.assignee.participant,
+          input.def,
+        ),
         human: role.human,
         override: true,
       },
@@ -188,7 +205,7 @@ export function chooseAssignee(input: {
   return ok({
     assignee: {
       role: role.role,
-      participant: current,
+      participant: withStepAccount(current, input.def),
       human: role.human,
       override: false,
     },

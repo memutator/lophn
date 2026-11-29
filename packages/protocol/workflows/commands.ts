@@ -277,6 +277,8 @@ export const workflowCheckpointUpsert = defineCommand({
     handle_ref: z.string().nullable().optional(),
     output: z.unknown().nullable().optional(),
     error: workflowOutcomeErrorSchema.nullable().optional(),
+    // flow의 agent() 호출을 맡은 쪽과 그 계정이다. 처음 쓸 때만 task에 적는다.
+    assignee: taskAssigneeSchema.optional(),
   }),
   output: z.object({
     checkpoint: workflowCheckpointSchema,

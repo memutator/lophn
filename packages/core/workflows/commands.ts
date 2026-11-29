@@ -1018,6 +1018,7 @@ export function createWorkflowCommands(
             : {}),
           ...(input.output !== undefined ? { output: input.output } : {}),
           ...(input.error !== undefined ? { error: input.error } : {}),
+          ...(input.assignee !== undefined ? { assignee: input.assignee } : {}),
           at: tx.now(),
         });
         return upserted.ok ? ok({ checkpoint: upserted.value }) : upserted;

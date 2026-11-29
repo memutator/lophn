@@ -235,7 +235,7 @@ export function createModelResolver(deps: ModelResolverDeps) {
         ? base
         : withDefaultLimits(userEntryOf(record, base));
     const effective = providerModelLimits(
-      provider,
+      { definition: provider.definition, credential },
       selection.model_name,
       overridden,
       record?.info,

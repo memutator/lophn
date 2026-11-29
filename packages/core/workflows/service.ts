@@ -1501,12 +1501,43 @@ export function createWorkflowService(
       }
     }
 
+    const declaredStep = state.instance.steps.find((s) => s.name === req.step);
+    const declared =
+      req.participant !== undefined
+        ? state.instance.participants[req.participant]
+        : undefined;
+    const declaredAgent =
+      declared !== undefined && !("kind" in declared) ? declared : undefined;
+    // 계정은 호출에 적은 것, 선언의 step, 참가자 순이다. task 행에 적어 Run 화면이 보인다.
+    const credential =
+      req.credential ?? declaredStep?.credential ?? declaredAgent?.credential;
+    const harnessAccount =
+      req.harness_account ??
+      declaredStep?.harness_account ??
+      declaredAgent?.harness_account;
+
     await upsertCheckpoint({
       instance: req.instance,
       key: req.key,
       kind: "agent",
       state: "started",
       handle_ref: null,
+      ...(credential !== undefined || harnessAccount !== undefined
+        ? {
+            assignee: {
+              role: req.participant ?? targetAgent.agent,
+              participant: {
+                agent: targetAgent.agent,
+                ...(credential !== undefined ? { credential } : {}),
+                ...(harnessAccount !== undefined
+                  ? { harness_account: harnessAccount }
+                  : {}),
+              },
+              human: false,
+              override: false,
+            },
+          }
+        : {}),
     });
 
     const { controller, release } = trackController(req.instance, req.signal);
@@ -1553,22 +1584,14 @@ export function createWorkflowService(
         : {}),
     };
 
-    const declaredStep = state.instance.steps.find((s) => s.name === req.step);
     const declaredStepOpen = declaredStep?.open;
     const effectiveOpen: SessionOpenMode | undefined =
       state.instance.open_mode ??
       declaredStepOpen ??
       req.open ??
       participantOpen;
-    const participantWorktree =
-      req.participant !== undefined
-        ? (() => {
-            const p = state.instance.participants[req.participant];
-            return p !== undefined && !("kind" in p) ? p.worktree : undefined;
-          })()
-        : undefined;
     const effectiveWorktreePolicy: WorktreePolicy | undefined =
-      req.worktree ?? declaredStep?.worktree ?? participantWorktree;
+      req.worktree ?? declaredStep?.worktree ?? declaredAgent?.worktree;
     let resolvedWorktreeId: Id<"wkt"> | undefined;
     if (
       targetOn === undefined &&
@@ -1720,10 +1743,8 @@ export function createWorkflowService(
         ...(resolvedWorktreeId !== undefined
           ? { worktreeId: resolvedWorktreeId }
           : {}),
-        ...(req.credential !== undefined ? { credential: req.credential } : {}),
-        ...(req.harness_account !== undefined
-          ? { harnessAccount: req.harness_account }
-          : {}),
+        ...(credential !== undefined ? { credential } : {}),
+        ...(harnessAccount !== undefined ? { harnessAccount } : {}),
         sameSession,
         origin: {
           project: state.instance.project as Id<"prj">,

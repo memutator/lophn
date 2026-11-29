@@ -1,0 +1,22 @@
+// plugin의 core 등록. core가 memory route를 가져가고 handler는 wiring이 route 이름으로 붙인다.
+import {
+  pluginsAction,
+  pluginsReload,
+  pluginsReport,
+  pluginsSetEnabled,
+  pluginsTrust,
+  pluginsUntrust,
+} from "../../protocol/plugins/mod.ts";
+
+export function createCoreRegistration() {
+  return {
+    memoryRoutes: [
+      pluginsTrust,
+      pluginsUntrust,
+      pluginsSetEnabled,
+      pluginsReload,
+      pluginsAction,
+      pluginsReport,
+    ],
+  };
+}

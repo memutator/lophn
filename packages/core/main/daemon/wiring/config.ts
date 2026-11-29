@@ -19,6 +19,7 @@ import {
   shellSettingFolders,
   shellSettings,
 } from "../../../config/mod.ts";
+import { pluginSettingFolders } from "../../../plugins/settings.ts";
 import type { WiringFactory } from "./context.ts";
 
 const key = (route: { resource: string; method: string }) =>
@@ -40,7 +41,7 @@ export const configWiring: WiringFactory = () => {
       try {
         registry = createSettingsRegistry(
           [...shellSettings, ...ctx.settingDeclarations],
-          shellSettingFolders,
+          [...shellSettingFolders, ...pluginSettingFolders],
         );
       } catch (error) {
         return err({

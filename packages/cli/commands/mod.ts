@@ -16,6 +16,7 @@ import { JOB_COMMANDS } from "./job.ts";
 import { LOGIN_COMMANDS } from "./login.ts";
 import { MACHINE_COMMANDS } from "./machine.ts";
 import { PACKAGE_COMMANDS } from "./package.ts";
+import { PLUGIN_COMMANDS } from "./plugin.ts";
 import { PREVIEW_COMMANDS } from "./preview.ts";
 import { PROJECT_COMMANDS } from "./project.ts";
 import { PROVIDER_COMMANDS } from "./provider.ts";
@@ -60,6 +61,7 @@ export const COMMANDS: readonly Command[] = [
   ...MACHINE_COMMANDS,
   ...ASK_COMMANDS,
   ...APP_COMMANDS,
+  ...PLUGIN_COMMANDS,
   ...BROWSER_COMMANDS,
   ...PACKAGE_COMMANDS,
   ...PREVIEW_COMMANDS,

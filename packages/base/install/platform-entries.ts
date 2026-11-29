@@ -87,6 +87,14 @@ export const PLATFORM_ENTRIES = {
     dist: "dist/phone-backend.mjs",
     source: "packages/core/apps/releases/phone-backend/main.ts",
   },
+  pluginBackendHost: {
+    dist: "dist/plugin-backend-host.mjs",
+    source: "packages/core/plugins/backend-host.ts",
+  },
+  pluginUiBuild: {
+    dist: "dist/plugin-ui-build.mjs",
+    source: "packages/core/plugins/ui-build.ts",
+  },
   agentNodeFs: {
     dist: "dist/agent-node-fs.mjs",
     source: "packages/core/lophn-agent/agents/adapters/node-fs.ts",

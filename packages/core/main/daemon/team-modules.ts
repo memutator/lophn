@@ -10,6 +10,7 @@ import * as hostQueue from "../../host-queue/register.ts";
 import * as jobs from "../../jobs/register.ts";
 import * as rewindReader from "../../lophn-agent/session/rewind/reader.ts";
 import * as uiSurfaces from "../../lophn-agent/surfaces/register.ts";
+import * as plugins from "../../plugins/registration.ts";
 import * as projects from "../../projects/register.ts";
 import * as runs from "../../runs/register.ts";
 import * as workflows from "../../workflows/register.ts";
@@ -58,4 +59,5 @@ export const BUNDLED_TEAM_MODULES: readonly unknown[] = [
   harnessAccounts,
   uiSurfaces,
   objectGraph,
+  plugins,
 ];

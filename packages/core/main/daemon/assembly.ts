@@ -9,6 +9,7 @@ import { createCoreRegistration as createHostQueueRegistration } from "../../hos
 import { platformEntryUrl } from "../../install-and-update/mod.ts";
 import { createLedgerRegistration as createJobsRegistration } from "../../jobs/register.ts";
 import { createCoreRegistration as createUiSurfacesRegistration } from "../../lophn-agent/surfaces/register.ts";
+import { createCoreRegistration as createPluginsRegistration } from "../../plugins/registration.ts";
 import { createLedgerRegistration } from "../../projects/register.ts";
 import { createLedgerRegistration as createRunsRegistration } from "../../runs/register.ts";
 import { createLedgerRegistration as createWorkflowsRegistration } from "../../workflows/register.ts";
@@ -74,6 +75,7 @@ import { lophnSplitWiring } from "./wiring/lophn-split.ts";
 import { machineWiring } from "./wiring/machine.ts";
 import { mailWiring } from "./wiring/mail.ts";
 import { noticesWiring } from "./wiring/notices.ts";
+import { pluginsWiring } from "./wiring/plugins.ts";
 import {
   createCoreRegistration as createProjectCloneRegistration,
   projectCloneWiring,
@@ -153,6 +155,7 @@ export const TEAMS = [
   { createLedgerRegistration: createHarnessAccountsRegistration },
   { createCoreRegistration: createUiSurfacesRegistration },
   { createCoreRegistration: createObjectGraphRegistration },
+  { createCoreRegistration: createPluginsRegistration },
 ];
 
 // writer·reader Worker가 다시 import할 등록 묶음.
@@ -213,6 +216,8 @@ export const WIRINGS: readonly WiringFactory[] = [
   lophnEventsWiring,
   // app.delete의 지우기 앞 검사(쓰기 앞 처리기)와 앱의 commit 뒤 정리 등록(`ctx.objects.cleanup`)이다. tx 안 지우기는 object graph가 한다.
   appsDeleteWiring,
+  // 설정을 읽으므로 config 뒤, event 전달(apps)을 쓰는 plugin-events가 뒤에 붙으므로 apps 뒤다.
+  pluginsWiring,
   agentDeleteWiring,
   workspaceReaderWiring,
   updatesWiring,

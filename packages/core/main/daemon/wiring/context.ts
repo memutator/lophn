@@ -103,6 +103,14 @@ import type {
   TerminalAgents,
 } from "../../../terminal-agents/mod.ts";
 import type { TerminalView } from "../../../terminal-view/mod.ts";
+import type {
+  PluginBackends,
+  PluginFailures,
+  PluginHost,
+  PluginLogs,
+  PluginReports,
+  PluginValues,
+} from "../../../plugins/mod.ts";
 import type { PersonEnv, Terminals } from "../../../terminals/ports.ts";
 import type { createWorkflowService } from "../../../workflows/mod.ts";
 import type { FlowEventRegistry } from "../../../workflows/event-subscriptions.ts";
@@ -432,6 +440,14 @@ type Late = {
   worktrees: WorktreeService;
   // object-graph wiring이 build에서 낸다. 정리(cleanup)와 owned 표는 다른 wiring이 build에서 등록한다.
   objects: ObjectGraphMain;
+  // plugins가 낸다. 기계가 가진 plugin의 목록(켜진 것과 검사를 지난 기여), backend process, 실패·log file, 값의 메모리 표,
+  // 창이 보고한 등록(`plugins/slots`가 읽는다).
+  pluginHost: PluginHost;
+  pluginBackends: PluginBackends;
+  pluginFailures: PluginFailures;
+  pluginLogs: PluginLogs;
+  pluginValues: PluginValues;
+  pluginReports: PluginReports;
 };
 
 const LATE_KEYS: Record<keyof Late, true> = {
@@ -539,6 +555,12 @@ const LATE_KEYS: Record<keyof Late, true> = {
   projectCommandRuntime: true,
   worktrees: true,
   objects: true,
+  pluginHost: true,
+  pluginBackends: true,
+  pluginFailures: true,
+  pluginLogs: true,
+  pluginValues: true,
+  pluginReports: true,
 };
 
 export type WiringContext = {

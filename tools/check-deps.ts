@@ -126,7 +126,14 @@ function coreModule(path: string): string | undefined {
     ? parts[2]
     : undefined;
 }
+// 바닥이 feature module을 import하는 이름 있는 예외다.
+// plugin의 ui 묶기 자식 entry는 앱 화면 build와 같은 `stagingGuard`(폴더 밖 file을 묶지 않는 esbuild plugin)를 쓴다.
+// 그 guard는 apps 안의 file이라 바닥으로 옮기기 전까지 이 한 줄이다.
+const CORE_LAYER_EXCEPTIONS = new Set([
+  "packages/core/plugins/ui-build.ts\0packages/core/apps/releases/ui-build/staging-guard.ts",
+]);
 function coreLayerViolation(file: string, target: string): string | undefined {
+  if (CORE_LAYER_EXCEPTIONS.has(`${file}\0${target}`)) return;
   const from = coreModule(file);
   const to = coreModule(target);
   if (!from || !to || from === to) return;

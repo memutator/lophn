@@ -147,6 +147,10 @@ modules:
     boundary: harness-host-core
     notes: core 안 단일 상주 harness 런타임 어댑터(Claude Code, Codex, OpenCode, omp, Antigravity). 터미널 `<harness> --gui`(`tab` 모드), 터미널 없는 `background` 모드, `fetchCatalog` model discovery와 `launch` 번들 번역을 담당한다. core/main의 wiring/harness-runners.ts가 띄운다. agent-embed.ts는 Antigravity의 `<agent-embed>`를 widget 항목으로 바꾸고(순수 함수) 그 core 쪽 읽기(`acp/widget_read`)는 core/main의 wiring/acp-widgets.ts다. a2ui-blocks.ts는 다섯 adapter가 같이 쓰는 surface 규칙(답 글의 `<a2ui>` 블록을 core와 같은 검사로 surface로, `post_surface`와 단추 입력을 책으로)이다. IO가 없다.
 
+  - path: packages/core/plugins
+    boundary: plugin-host
+    notes: 기계가 가진 plugin의 발견·hash·상태(host), ui 묶기(`ui-build.ts`가 자식 entry, esbuild는 daemon에 싣지 않는다), backend 자식 process(`backend-host.ts`가 자식 entry), 값의 메모리 표, 실패·log file, `plugins/*` route의 처리기다. 다른 module의 표를 SQL로 읽지 않는다. 설정 값은 wiring이 끼운 port로 읽는다. `ui-build.ts`가 apps의 `staging-guard.ts`를 쓰는 것은 tools/check-deps.ts의 이름 있는 예외다.
+
   - path: packages/core/projects
     boundary: projects
 

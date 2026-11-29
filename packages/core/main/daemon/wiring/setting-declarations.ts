@@ -17,6 +17,7 @@ import {
   sharedFolderSetting,
 } from "../../../folder/destinations.ts";
 import { lophnAgentSettings } from "../../../lophn-agent/register.ts";
+import { pluginSettings } from "../../../plugins/settings.ts";
 import { projectsFolderSetting } from "../../../projects/clone/mod.ts";
 import { projectsWorktreesFolderSetting } from "../../../projects/worktrees/mod.ts";
 import { appearanceThemesStep } from "./appearance-themes.ts";
@@ -53,6 +54,7 @@ export const settingDeclarationsWiring: WiringFactory = () => ({
     ctx.provide("settingDeclarations", [
       ...lophnAgentSettings,
       ...approvalSettings,
+      ...pluginSettings,
       codingDeployedSkillsSetting,
       callPolicySetting,
       teamSetting,

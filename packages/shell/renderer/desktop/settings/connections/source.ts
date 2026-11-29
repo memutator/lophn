@@ -8,6 +8,7 @@ import type { HarnessId as HarnessName } from "../../../../../protocol/coding-ag
 import type { SkillDeployment } from "../../../../../protocol/lophn-agent/skill-settings.ts";
 import type { DeployableList } from "../../../workspace/agents/views.ts";
 import type { EventClient } from "../../connection/events/client.ts";
+import type { SignInAccount } from "../sign-in.ts";
 import type { SourceResult } from "../source.ts";
 import type {
   HarnessAccount,
@@ -50,6 +51,8 @@ export type HarnessSignInResult =
       readonly reason?: "duplicate_account" | "account_mismatch" | null;
       /** core가 적은 까닭(중복·불일치면 그 계정이 들어 있다). */
       readonly message?: string;
+      /** 중복이면 이미 있는 계정, 불일치면 로그인한 계정이다. */
+      readonly account?: SignInAccount | null;
     };
 
 /** 계정을 더하거나(harness) 계정 하나를 다시 로그인한다(account). */

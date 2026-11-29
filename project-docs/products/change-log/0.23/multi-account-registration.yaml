@@ -31,5 +31,5 @@ decisions:
       session 고정은 session 행의 JSON 칸 하나로 두고 StartTurn이 그 turn이 쓴 credential을 같은 transaction에서 잡는다. provider마다 고정하므로 다른 provider의 model로 갔다 돌아와도 처음 고정이 남는다.
     by: agent
   - text: >-
-      CLI `provider disconnect`는 사람 확인 handle이 shell capability에만 나와 core가 거절한다. CLI의 `--on`은 다른 컴퓨터가 터미널 요청에 사람 route를 열지 않아(그 터미널의 coding agent도 같은 token) 되지 않는다. 둘 다 이번에 core 규칙을 넓히지 않았다.
+      CLI `provider disconnect`는 사람 확인 handle이 shell capability에만 나와 core가 거절한다. 계정 목록과 쓸 계정 바꾸기(`provider list|use`, `harness account list|use`)는 secret이 없어 모든 기기 route로 두어 `--on`과 다른 컴퓨터의 화면이 읽고 바꾼다. 등록·다시 로그인·이름·지우기·끊기는 사람 route라 `--on`으로는 되지 않는다(다른 컴퓨터가 터미널 요청에 사람 route를 열지 않는다. 그 터미널의 coding agent도 같은 token이다). 이번에 core 규칙을 넓히지 않았다.
     by: agent

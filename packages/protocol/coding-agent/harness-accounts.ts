@@ -161,6 +161,13 @@ export const harnessSignInStateSchema = z.discriminatedUnion("state", [
     code: z.enum(ERROR_CODES),
     message: z.string(),
     reason: z.enum(["duplicate_account", "account_mismatch"]).nullable(),
+    // 중복이면 이미 있는 계정, 불일치면 로그인한 계정이다. 다른 까닭이면 null이다.
+    account: z
+      .object({
+        email: z.string().nullable(),
+        organization_name: z.string().nullable(),
+      })
+      .nullable(),
   }),
   z.object({
     state: z.literal("cancelled"),

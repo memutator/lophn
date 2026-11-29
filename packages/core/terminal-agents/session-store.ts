@@ -1,5 +1,5 @@
 // <data root>/terminal-agents/sessions/<project>.json은 core만 쓴다. lophn 터미널에서 hook이나 GUI가 session id를 알려 준
-// coding agent session의 identity(harness·id·folder·cwd·첫 prompt·harness가 붙인 이름·시각)만 남기고
+// coding agent session의 identity(harness·id·folder·cwd·첫 prompt·harness가 붙인 이름·시각·시작한 계정)만 남기고
 // 실행 상태는 저장하지 않는다. 쓰기는 temp file 뒤 rename인 원자 교체다(폴더 0700, file 0600).
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
@@ -21,7 +21,11 @@ async function writeFileAtomic(file: string, content: string): Promise<void> {
 
 const MAX_SESSIONS = 50;
 
-type Stored = Omit<TerminalAgentSession, "resumable">;
+// harness_account는 그 session을 시작한 Claude Code·Codex 계정이다(null은 기본 로그인). 다시 열 때 같은 계정 폴더로 띄우려고
+// core 안에만 둔다. 화면에는 내지 않는다.
+type Stored = Omit<TerminalAgentSession, "resumable"> & {
+  harness_account: string | null;
+};
 
 export type SessionNote = {
   project: string;
@@ -32,11 +36,19 @@ export type SessionNote = {
   title: string | null;
   /** hook이나 ACP가 알려 준 harness의 session 이름. 없으면 null이다. */
   name: string | null;
+  /** 그 터미널이 띄운 계정. 처음 저장할 때만 남고 바뀌지 않는다. */
+  harness_account: string | null;
 };
 
 export interface AgentSessionStore {
   /** 그 project의 저장한 session. 새것부터다. 없거나 손상이면 비어 있다. */
   list(project: string): Promise<TerminalAgentSession[]>;
+  /** 저장한 session을 시작한 계정(null은 기본 로그인). 저장한 적 없으면 undefined다. */
+  accountOf(input: {
+    project: string;
+    harness: string;
+    external_session: string;
+  }): Promise<string | null | undefined>;
   /** (harness, external_session)으로 upsert하고 바뀐 목록을 돌려준다. */
   note(note: SessionNote): Promise<TerminalAgentSession[]>;
   /**
@@ -51,8 +63,8 @@ export interface AgentSessionStore {
   }): Promise<TerminalAgentSession[]>;
 }
 
-// name·pinned는 뒤에 생긴 칸이라 없는 옛 record도 받아 기본값(null·false)을 채운다.
-type StoredBase = Omit<Stored, "name" | "pinned">;
+// name·pinned·harness_account는 뒤에 생긴 칸이라 없는 옛 record도 받아 기본값(null·false·null)을 채운다.
+type StoredBase = Omit<Stored, "name" | "pinned" | "harness_account">;
 
 function isStoredBase(value: unknown): value is StoredBase {
   if (typeof value !== "object" || value === null) return false;
@@ -76,6 +88,8 @@ function stored(value: unknown): Stored | null {
     ...value,
     name: typeof item.name === "string" ? item.name : null,
     pinned: item.pinned === true,
+    harness_account:
+      typeof item.harness_account === "string" ? item.harness_account : null,
   };
 }
 
@@ -106,7 +120,7 @@ export function createAgentSessionStore(options: {
   }
 
   const view = (sessions: Stored[]): TerminalAgentSession[] =>
-    sessions.map((item) => ({
+    sessions.map(({ harness_account: _account, ...item }) => ({
       ...item,
       resumable: options.resumable(item.harness),
     }));
@@ -120,6 +134,14 @@ export function createAgentSessionStore(options: {
   return {
     async list(project) {
       return view(await read(project));
+    },
+    async accountOf(input) {
+      const found = (await read(input.project)).find(
+        (item) =>
+          item.harness === input.harness &&
+          item.external_session === input.external_session,
+      );
+      return found?.harness_account;
     },
     note(note) {
       const run = async (): Promise<TerminalAgentSession[]> => {
@@ -145,6 +167,9 @@ export function createAgentSessionStore(options: {
           pinned: old?.pinned ?? false,
           started_at: old?.started_at ?? at,
           last_at: at,
+          // 시작할 때 정한 계정이 그 session의 계정이다. 다른 터미널에서 이어도 바꾸지 않는다.
+          harness_account:
+            old === undefined ? note.harness_account : old.harness_account,
         };
         const rest = sessions.filter((item) => item !== old);
         const list = [next, ...rest]

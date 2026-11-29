@@ -56,6 +56,8 @@ type CliIo = {
   readCredential?: ReadCredentialFile;
   // turn 자격 file을 기다리는 한도. core는 turn이 열린 바로 뒤에 file을 쓰므로 turn 첫 명령이 그보다 먼저 올 수 있다.
   credentialWaitMs?: number;
+  // `running`이면 사람 명령도 이미 떠 있는 core에만 붙고 띄우지 않는다(`harness install`의 계정 폴더 맞추기).
+  start?: "ensure" | "running";
 };
 
 const CREDENTIAL_WAIT_MS = 2_000;
@@ -175,11 +177,11 @@ async function joinAsAgent(
   });
 }
 
-// 명시 주소가 있으면 그 core에 붙기만 하고 띄우지 않는다. 자격은 같은 core의 connect로 받는다.
+// 명시 주소가 있거나 띄우지 말라고 했으면 서 있는 core에 붙기만 한다. 자격은 같은 core의 connect로 받는다.
 async function joinAtAddress(
   request: CliIo,
   io: Io,
-  explicit: DaemonAddress,
+  explicit: DaemonAddress | undefined,
 ): Promise<Result<CliConnection, LophnError>> {
   const joined = await joinRunning(io, explicit);
   if (!joined.ok) return joined;
@@ -257,7 +259,7 @@ export async function openConnection(
     }
     return joinAsAgent(request, io.value, agent.token, explicit.value);
   }
-  if (explicit.value !== undefined) {
+  if (explicit.value !== undefined || request.start === "running") {
     return joinAtAddress(request, io.value, explicit.value);
   }
   return ensureAndJoin(request, io.value);

@@ -97,13 +97,21 @@ function cellOf(
   return { name: task.key, who: { kind: "program" }, with: null };
 }
 
-// 시작한 task는 그때 적은 맡은 쪽의 계정이 정본이다. 아직 시작하지 않은 task는 선언의 step, 그다음 참가자의 것이다.
+// 시작한 task는 그때 적은 맡은 쪽의 계정이 정본이다. flow step은 자기 대신 하위 primitive(`review/agent#1`)에 맡은 쪽을 적으므로
+// 그것을 본다. 아직 시작하지 않은 task는 선언의 step(flow는 key가 step 이름), 그다음 참가자의 것이다.
 function accountOf(detail: Detail, task: WorkflowTaskView): TaskAccount | null {
   const { participants, steps } = detail.instance;
-  const def = steps.find((step) => step.name === task.step);
+  const def = steps.find((step) => step.name === (task.step ?? task.key));
   const by = def === undefined ? undefined : participants[def.by];
+  const children =
+    task.assignee === null
+      ? detail.tasks
+          .filter((t) => t.key.startsWith(`${task.key}/`))
+          .map((t) => t.assignee?.participant)
+      : [];
   const sources = [
     task.assignee?.participant,
+    ...children,
     ...(task.assignee === null
       ? [def, by !== undefined && "agent" in by ? by : undefined]
       : []),

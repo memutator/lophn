@@ -224,6 +224,13 @@ export function coreCodingConnectionsSource(
                   code: state.code,
                   reason: state.reason,
                   message: state.message,
+                  account:
+                    state.account === null
+                      ? null
+                      : {
+                          email: state.account.email,
+                          organizationName: state.account.organization_name,
+                        },
                 });
               } else finish({ ok: false, code: "cancelled" });
             },

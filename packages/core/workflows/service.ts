@@ -1501,13 +1501,22 @@ export function createWorkflowService(
       }
     }
 
-    const declaredStep = state.instance.steps.find((s) => s.name === req.step);
+    // flow의 `step(key, () => agent(...))`은 step을 적지 않으면 key가 `review/agent#1`이다. 그 앞머리가 선언한 step 이름이다.
+    const declaredStep =
+      state.instance.steps.find((s) => s.name === req.step) ??
+      state.instance.steps.find((s) => s.name === req.key.split("/")[0]);
+    // 참가자는 호출에 적은 것, 없으면 선언한 step을 맡은 참가자다. 맡은 참가자는 그 agent를 부를 때만 계정을 물려준다.
+    const participantKey = req.participant ?? declaredStep?.by;
     const declared =
-      req.participant !== undefined
-        ? state.instance.participants[req.participant]
+      participantKey !== undefined
+        ? state.instance.participants[participantKey]
         : undefined;
     const declaredAgent =
-      declared !== undefined && !("kind" in declared) ? declared : undefined;
+      declared !== undefined &&
+      !("kind" in declared) &&
+      (req.participant !== undefined || declared.agent === targetAgent.agent)
+        ? declared
+        : undefined;
     // 계정은 호출에 적은 것, 선언의 step, 참가자 순이다. task 행에 적어 Run 화면이 보인다.
     const credential =
       req.credential ?? declaredStep?.credential ?? declaredAgent?.credential;

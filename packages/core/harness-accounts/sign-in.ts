@@ -135,6 +135,10 @@ export function withHarnessAccounts(
     code: ErrorCode,
     message: string,
     reason: "duplicate_account" | "account_mismatch" | null = null,
+    account: {
+      email: string | null;
+      organization_name: string | null;
+    } | null = null,
   ): void {
     if (entry.cancelled) return;
     entry.state = {
@@ -143,6 +147,7 @@ export function withHarnessAccounts(
       code,
       message,
       reason,
+      account,
     };
     deps.changed();
   }
@@ -269,6 +274,13 @@ export function withHarnessAccounts(
           "conflict",
           `This account is already added (${details.email ?? identity.email}${org}). To add another account, open the link in a private window.`,
           "duplicate_account",
+          {
+            email: details.email ?? identity.email,
+            organization_name:
+              details.organization_name === undefined
+                ? identity.organization_name
+                : details.organization_name,
+          },
         );
       }
       return fail(entry, recorded.error.code, recorded.error.message);
@@ -308,6 +320,10 @@ export function withHarnessAccounts(
         "conflict",
         `Signed in to a different account (${identity.email}${org}); the old sign-in is unchanged.`,
         "account_mismatch",
+        {
+          email: identity.email,
+          organization_name: identity.organization_name,
+        },
       );
     }
     const committed = await ready.value.commit();

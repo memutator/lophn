@@ -1278,6 +1278,7 @@ test("savedSessions filters historical antigravity subagents and live agy GUI ho
       external_session: "parent-main",
       title: "Fix bugs",
       name: "UI/UX and Bug Fixes",
+      harness_account: null,
     });
     await store.note({
       project: prj,
@@ -1287,6 +1288,7 @@ test("savedSessions filters historical antigravity subagents and live agy GUI ho
       external_session: "old-subagent-1",
       title: null,
       name: null,
+      harness_account: null,
     });
     await store.note({
       project: prj,
@@ -1296,6 +1298,7 @@ test("savedSessions filters historical antigravity subagents and live agy GUI ho
       external_session: "claude-main",
       title: "Claude prompt",
       name: "Claude prompt",
+      harness_account: null,
     });
 
     const knownSubagents = new Set(["old-subagent-1", "live-subagent-db"]);

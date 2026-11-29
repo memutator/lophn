@@ -8,7 +8,7 @@ import { createAgentSessionStore, sessionsFolder } from "./session-store.ts";
 
 const PRJ = "prj_00000000000000000000000000";
 
-function note(id: string, title: string | null, name: string | null = null) {
+function shown(id: string, title: string | null, name: string | null = null) {
   return {
     project: PRJ,
     folder_ref: `${PRJ}_0`,
@@ -19,6 +19,13 @@ function note(id: string, title: string | null, name: string | null = null) {
     name,
   };
 }
+
+const note = (
+  id: string,
+  title: string | null,
+  name: string | null = null,
+  harness_account: string | null = null,
+) => ({ ...shown(id, title, name), harness_account });
 
 test("같은 session은 started_at과 처음 받은 title을 지키고, 50개를 넘으면 오래된 것부터 버리며, 손상 파일은 빈 목록이다", async () => {
   const root = await mkdtemp(join(tmpdir(), "lophn-agent-sessions-"));
@@ -38,7 +45,7 @@ test("같은 session은 started_at과 처음 받은 title을 지키고, 50개를
     const list = await store.note(note("a", "second prompt"));
     assert.deepEqual(list, [
       {
-        ...note("a", "first prompt"),
+        ...shown("a", "first prompt"),
         started_at: 1000,
         last_at: 3000,
         pinned: false,
@@ -126,6 +133,35 @@ test("null·빈 문자열·harness 기본 라벨은 기존 title·name을 덮지
     });
     assert.equal(protectedList[0]?.title, "first prompt");
     assert.equal(protectedList[0]?.name, "Summary Title");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("session을 시작한 계정은 처음 저장한 것이 남고 다른 터미널에서 이어도 바뀌지 않으며, 그 칸이 없는 옛 기록은 기본 로그인이다", async () => {
+  const root = await mkdtemp(join(tmpdir(), "lophn-agent-account-"));
+  try {
+    const store = createAgentSessionStore({
+      dataRoot: root,
+      now: () => 1000,
+      resumable: () => true,
+    });
+    const at = { project: PRJ, harness: "claude", external_session: "a" };
+    assert.equal(await store.accountOf(at), undefined);
+    await store.note(note("a", null, null, "hac_work"));
+    await store.note(note("a", "later", null, null));
+    assert.equal(await store.accountOf(at), "hac_work");
+
+    const dir = sessionsFolder(root);
+    await writeFile(
+      join(dir, `${PRJ}.json`),
+      JSON.stringify({
+        sessions: [
+          { ...shown("a", null), pinned: false, started_at: 1, last_at: 1 },
+        ],
+      }),
+    );
+    assert.equal(await store.accountOf(at), null);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

@@ -6,7 +6,17 @@ import {
   acpSnapshot,
   acpToolBodyRead,
 } from "../acp/routes.ts";
-import { HARNESS_ACCOUNT_ROUTES } from "../coding-agent/harness-accounts.ts";
+import {
+  harnessAccountList,
+  harnessAccountSignIn,
+  harnessAccountSignInCancel,
+  harnessAccountSignInCode,
+  harnessAccountSignInState,
+  recordHarnessAccount,
+  removeHarnessAccount,
+  renameHarnessAccount,
+  useHarnessAccount,
+} from "../coding-agent/harness-accounts.ts";
 import { alwaysOnSet, alwaysOnStatus } from "../always-on/mod.ts";
 import { assignmentGet } from "../approvals/assignment.ts";
 import {
@@ -399,6 +409,11 @@ export const REMOTE_ALLOWED_ROUTES = [
   askAnswer,
   agentRead,
   providerRead,
+  // 계정 목록과 쓸 계정 바꾸기는 secret이 없다. 다른 컴퓨터의 화면과 `--on`이 읽고 바꾼다(등록·이름·지우기는 REMOTE_PERSON_ROUTES)
+  providerList,
+  activateProviderCredential,
+  harnessAccountList,
+  useHarnessAccount,
   assignmentGet,
   turnRead,
   turnList,
@@ -585,8 +600,14 @@ export const REMOTE_PERSON_ROUTES = [
   codingAgentsHookStatus,
   codingAgentsInstallHooks,
   codingAgentsUninstallHooks,
-  // Claude Code·Codex 계정(다른 컴퓨터의 Settings › Coding agents). 로그인은 그 컴퓨터의 CLI가 device code·붙여 넣는 code로 끝낸다
-  ...HARNESS_ACCOUNT_ROUTES,
+  // Claude Code·Codex 계정 등록·이름·지우기(다른 컴퓨터의 Settings › Coding agents). 로그인은 그 컴퓨터의 CLI가 device code·붙여 넣는 code로 끝낸다
+  renameHarnessAccount,
+  recordHarnessAccount,
+  removeHarnessAccount,
+  harnessAccountSignIn,
+  harnessAccountSignInState,
+  harnessAccountSignInCode,
+  harnessAccountSignInCancel,
   // secret: 값은 upload body로 오고 secret 저장소에만 간다
   secretPut,
   secretDelete,
@@ -594,12 +615,10 @@ export const REMOTE_PERSON_ROUTES = [
   // provider: 연결과 끊기, 로그인. 안에서 부른 사람의 자격으로 `providers/connect`와 `provider-credentials/record-models`를 writer에 보낸다
   connectProvider,
   addProviderCredential,
-  activateProviderCredential,
   renameProviderCredential,
   reauthenticateProviderCredential,
   removeProviderCredential,
   disconnectProvider,
-  providerList,
   providerDefinitions,
   refreshProviderModels,
   recordProviderModels,

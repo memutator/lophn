@@ -9,8 +9,8 @@ import {
   harnessStatusInputSchema,
   harnessUninstallInputSchema,
 } from "../../protocol/coding-agent/mod.ts";
+import type { HarnessId } from "../../protocol/coding-agent/harness-id.ts";
 import {
-  ACCOUNT_HARNESSES,
   type HarnessAccountHarness,
   harnessAccountSync,
 } from "../../protocol/coding-agent/harness-accounts.ts";
@@ -29,26 +29,26 @@ import type { LocalCommand, LocalContext } from "./types.ts";
 
 const empty = z.strictObject({});
 
-// 기본 폴더를 고친 뒤 등록한 Claude Code·Codex 계정 폴더도 맞춘다. core가 꺼져 있으면 다음 기동이 맞춘다.
+// 기본 폴더를 고친 뒤 등록한 Claude Code·Codex 계정 폴더도 맞춘다. core가 꺼져 있으면 띄우지 않고 건너뛴다: 다음 기동이 맞춘다.
+// install·uninstall의 harness는 HarnessId(`claude`)이고 계정 표는 `claude-code`로 적는다.
 async function syncAccountFolders(
   ctx: LocalContext,
-  harness?: string,
+  start: "ensure" | "running",
+  harness?: HarnessId,
 ): Promise<void> {
-  if (
-    harness !== undefined &&
-    !(ACCOUNT_HARNESSES as readonly string[]).includes(harness)
-  ) {
-    return;
-  }
-  const connected = ctx.core();
+  const account: HarnessAccountHarness | null | undefined =
+    harness === undefined
+      ? undefined
+      : harness === "claude"
+        ? "claude-code"
+        : harness === "codex"
+          ? "codex"
+          : null;
+  if (account === null) return;
+  const connected = ctx.core(start);
   if (!connected.ok) return;
   await connected.value
-    .read(
-      harnessAccountSync,
-      harness === undefined
-        ? {}
-        : { harness: harness as HarnessAccountHarness },
-    )
+    .read(harnessAccountSync, account === undefined ? {} : { harness: account })
     .catch(() => undefined);
 }
 
@@ -89,7 +89,7 @@ export const HARNESS_COMMANDS: readonly LocalCommand[] = [
       const done = await runHarnessInstall(checked.data, ctx.home, ctx.now());
       if (!done.ok) return done;
       if (checked.data.dry_run !== true) {
-        await syncAccountFolders(ctx, checked.data.harness);
+        await syncAccountFolders(ctx, "running", checked.data.harness);
       }
       return ok(done.value);
     },
@@ -148,7 +148,7 @@ export const HARNESS_COMMANDS: readonly LocalCommand[] = [
         ctx.home,
         ctx.now(),
       );
-      if (done.ok) await syncAccountFolders(ctx);
+      if (done.ok) await syncAccountFolders(ctx, "ensure");
       return done;
     },
   },
@@ -168,7 +168,8 @@ export const HARNESS_COMMANDS: readonly LocalCommand[] = [
         });
       }
       const done = await runHarnessUninstall(checked.data, ctx.home);
-      if (done.ok) await syncAccountFolders(ctx, checked.data.harness);
+      if (done.ok)
+        await syncAccountFolders(ctx, "running", checked.data.harness);
       return done;
     },
   },

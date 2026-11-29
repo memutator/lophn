@@ -78,6 +78,12 @@ export function createTerminalRoutes(deps: {
     harness: string,
     account: string | null,
   ): void;
+  // 저장한 coding session을 시작한 계정(null은 기본 로그인, 저장한 적 없으면 undefined). resume은 이 계정으로 띄운다.
+  savedAccount?(input: {
+    project: string;
+    harness: string;
+    external_session: string;
+  }): Promise<string | null | undefined>;
 }) {
   const { terminals } = deps;
   const leases = new Map<string, { terminal: string; expiresAt: number }>();
@@ -141,12 +147,32 @@ export function createTerminalRoutes(deps: {
         );
       }
       return once(opens, input.key, async () => {
-        const { key: _key, tab, harness_account: chosen, ...open } = input;
+        const { key: _key, tab, harness_account: picked, ...open } = input;
+        let chosen = picked;
+        // 시작할 때 정한 계정이 그 session의 계정이다. 다시 열 때도 그 폴더로 띄운다(지운 계정이면 not_found).
+        if (chosen === undefined && open.resume !== undefined) {
+          const saved = await deps.savedAccount?.({
+            project: open.project,
+            harness: open.resume.harness,
+            external_session: open.resume.external_session,
+          });
+          if (typeof saved === "string") {
+            chosen = { harness: open.resume.harness, account: saved };
+          }
+        }
         const account =
           chosen === undefined || deps.harnessAccount === undefined
             ? null
             : await deps.harnessAccount(chosen);
-        if (account !== null && !account.ok) return account;
+        if (account !== null && !account.ok) {
+          return picked === undefined && account.error.code === "not_found"
+            ? err({
+                code: "not_found",
+                message:
+                  "The account this session started with was removed. Add it again in Settings › Coding agents to continue this session.",
+              })
+            : account;
+        }
         const opened = await terminals.open(
           account === null ? open : { ...open, env: account.value.env },
         );

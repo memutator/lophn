@@ -18,6 +18,7 @@ import {
 } from "../../../parts/vendor-icon/vendor-icon.tsx";
 import { useCoreRead } from "../../connection/core-read.ts";
 import { useOptionalEventClient } from "../../connection/events/hooks.tsx";
+import { accountText } from "../providers/connect-dialog.tsx";
 import rows from "../providers/provider-list.module.css";
 import { RowAction, RowMenu } from "../row-actions.tsx";
 import { SignInWait } from "../sign-in-wait.tsx";
@@ -360,7 +361,10 @@ function AccountRow({
 
 function failureText(failed: Extract<HarnessSignInResult, { ok: false }>) {
   if (failed.reason === "duplicate_account") {
-    return t("settings.error.sign-in-duplicate-unknown");
+    const account = accountText(failed.account ?? null, " · ");
+    return account === null
+      ? t("settings.error.sign-in-duplicate-unknown")
+      : t("settings.error.sign-in-duplicate", { account });
   }
   if (failed.reason === "account_mismatch") {
     return t("settings.error.sign-in-mismatch");

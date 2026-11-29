@@ -258,6 +258,7 @@ export const harnessWiring: WiringFactory = () => {
           return ok({
             harness: HARNESS_ADAPTER_OF_RUNTIME[row.harness],
             external_session: row.harness_session,
+            harness_account: row.harness_account,
           });
         },
       });

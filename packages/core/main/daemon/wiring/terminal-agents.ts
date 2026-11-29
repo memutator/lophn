@@ -366,6 +366,8 @@ export const terminalAgentsWiring: WiringFactory = () => {
           Promise.resolve(
             err({ code: "unavailable", message: "core is still starting" }),
           ),
+        terminalAccount: (ref) =>
+          ctx.peek.harnessAccounts?.terminalAccount(ref)?.account ?? null,
         accountEnv: (ref) => {
           const launch = ctx.peek.harnessAccounts;
           const bound = launch?.terminalAccount(ref) ?? null;

@@ -1,8 +1,8 @@
 // lophn binary의 실행 entry다. 조립만 하고 업무 규칙을 두지 않는다. node 전용이라 core는 이 file을 import하지 않는다.
 // 명령 표(`commands/`)의 명령은 core를 부르는 자격을 control connect로 받고, 없으면 ensure로 core를 띄운다.
 // harness가 띄운 shell이면 env의 turn 자격(agent credential)으로만 부르고 user 자격으로 바꾸지 않는다.
-// `packages/coding-agent`의 local 명령 가운데 `harness sync-skills`만 같은 길로 core를 읽고,
-// `hook`과 그 밖의 `harness *`는 core를 부르지 않는다.
+// `packages/coding-agent`의 local 명령 가운데 `harness sync-skills`만 같은 길로 core를 읽는다(띄운다).
+// `harness install`·`uninstall`은 이미 떠 있는 core에만 붙어 계정 폴더를 맞추고, `hook`과 그 밖의 `harness *`는 core를 부르지 않는다.
 import { Buffer } from "node:buffer";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -284,6 +284,23 @@ export async function cliMain(
       return connected.value.read(route, input);
     },
   };
+  // `harness install`·`uninstall` 뒤 계정 폴더 맞추기다. 꺼진 core를 띄우지 않는다.
+  const runningCore: LocalCore = {
+    read: async (route, input) => {
+      const opened = await openConnection({
+        env,
+        dataRoot,
+        platform,
+        platformRoot,
+        productVersion: productPackage.version,
+        start: "running",
+        ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
+        ...(options.dial === undefined ? {} : { dial: options.dial }),
+      });
+      if (!opened.ok) return opened;
+      return opened.value.core.read(route, input);
+    },
+  };
   // `--on`이면 명령의 core 호출이 그 기계의 `machines/call`로 간다. core는 capability 없는 이 호출을 사람의 터미널(`terminal`)로 본다.
   // lophn 터미널 탭 안의 coding agent가 `--on`을 쳐도 같다. 거절하지 않는다: 받는 기계의 허락(기기별 터미널 입력)이 막는다.
   const target = (connected: CommandCore): CommandCore =>
@@ -367,7 +384,7 @@ export async function cliMain(
             now: () => new Date().toISOString(),
             stdin: options.stdin ?? readProcessStdin,
             ...(extraArgs === undefined ? {} : { extraArgs }),
-            core: () => ok(localCore),
+            core: (start) => ok(start === "running" ? runningCore : localCore),
           });
     if (!ran.ok) return await fail(ran.error);
     await output().result(ran.value);

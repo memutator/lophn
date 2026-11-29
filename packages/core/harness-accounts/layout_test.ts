@@ -302,7 +302,8 @@ test("Codex config.toml은 기본에서 바뀐 키만 받고, 기본에서 trust
     await writeFile(join(defaultFolder, "hooks.json"), "{}");
     await writeFile(
       source,
-      `model = "a"\n${trust(defaultFolder, "stop")}${trust("/elsewhere", "stop")}`,
+      // TOML 날짜 값도 깨지지 않고 옮겨진다.
+      `model = "a"\nnoted = 1979-05-27T07:32:00Z\n${trust(defaultFolder, "stop")}${trust("/elsewhere", "stop")}`,
     );
     assert.equal((await prepareAccountFolder(input)).ok, true);
     const mineKey = (event: string) =>
@@ -310,10 +311,11 @@ test("Codex config.toml은 기본에서 바뀐 키만 받고, 기본에서 trust
     const text = await readFile(mine, "utf8");
     assert.ok((await lstat(mine)).isFile());
     assert.ok(text.includes(mineKey("stop")));
+    assert.ok(text.includes("noted = 1979-05-27T07:32:00"));
 
     // 계정 세션이 model을 바꿨고, 그 뒤 기본에서 hook 하나를 더 trust했다.
     await writeFile(mine, text.replace('model = "a"', 'model = "b"'));
-    const changed = `model = "a"\n${trust(defaultFolder, "stop")}${trust(defaultFolder, "session_start")}`;
+    const changed = `model = "a"\nnoted = 1979-05-27T07:32:00Z\n${trust(defaultFolder, "stop")}${trust(defaultFolder, "session_start")}`;
     await writeFile(source, changed);
     const before = await snapshot(home);
     assert.equal((await syncAccountFolder(input)).ok, true);

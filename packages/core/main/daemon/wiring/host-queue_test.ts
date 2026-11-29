@@ -157,7 +157,10 @@ function setup(
     artifactExists: (workspace, name) =>
       Promise.resolve(workspace.id === id("prj", 1) && name === "report"),
     deviceNames: () => ["Pixel"],
-    harnessHold: { open: () => ok({ harness: "x", external_session: "y" }) },
+    harnessHold: {
+      open: () =>
+        ok({ harness: "x", external_session: "y", harness_account: null }),
+    },
     // pi는 즐겨찾기지만 TUI 첫 prompt 인자가 없다. codex는 즐겨찾기지만 이 컴퓨터에서 감지되지 않았다. cursor는 감지됐지만 즐겨찾기가 아니다.
     codingAgents: () => ({
       favorites: favorites ?? ["claude", "pi", "codex"],
@@ -1283,7 +1286,12 @@ test("workflow_origin이 있는 session의 coding 탭 열기는 실행 project�
       artifactExists: async () => false,
       deviceNames: () => [],
       harnessHold: {
-        open: () => ok({ harness: "claude", external_session: "x" }),
+        open: () =>
+          ok({
+            harness: "claude",
+            external_session: "x",
+            harness_account: null,
+          }),
       },
       codingAgents: () => ({ favorites: ["claude"], commands: {} }),
       codingDetected: async () => ["claude"],
@@ -1411,7 +1419,10 @@ test("hostQueueWiring은 reported_closed에서 agentOpened 터미널만 close하
     primaryDeviceName: async () => ok(null),
     artifactExists: async () => false,
     deviceNames: () => [],
-    harnessHold: { open: () => ok({ harness: "x", external_session: "y" }) },
+    harnessHold: {
+      open: () =>
+        ok({ harness: "x", external_session: "y", harness_account: null }),
+    },
     codingAgents: () => ({ favorites: [], commands: {} }),
     codingDetected: async () => [],
     handoffs: fileHandoffs("/nonexistent"),

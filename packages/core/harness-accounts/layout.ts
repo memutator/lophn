@@ -442,6 +442,18 @@ async function saveSync(folder: string, last: Json, next: Json): Promise<void> {
   );
 }
 
+// TOML의 날짜·시각 값은 Date(TomlDate)로 읽힌다. canonical JSON은 plain object만 받으므로 비교할 때만 표시를 단 글로 바꾼다.
+function plainToml(value: unknown): unknown {
+  if (value instanceof Date) return { "toml-date": value.toISOString() };
+  if (Array.isArray(value)) return value.map(plainToml);
+  if (isObject(value)) {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, plainToml(item)]),
+    );
+  }
+  return value;
+}
+
 // 지난 동기화 뒤 기본에서 바뀐 최상위 키만 계정 쪽(mine)에 덮거나 지운다. 다음 비교에 쓸 키별 hash를 돌려준다.
 async function mergeChangedKeys(
   source: Json,
@@ -451,7 +463,7 @@ async function mergeChangedKeys(
   const next: Json = {};
   for (const key of new Set([...Object.keys(source), ...Object.keys(last)])) {
     const has = Object.hasOwn(source, key);
-    if (has) next[key] = await fingerprint(source[key]);
+    if (has) next[key] = await fingerprint(plainToml(source[key]));
     if (next[key] === last[key]) continue;
     if (has) mine[key] = source[key];
     else delete mine[key];
@@ -523,11 +535,11 @@ async function mergeCodexConfig(input: AccountFolderInput): Promise<void> {
       return;
     }
   }
-  const before = canonicalize(mine);
+  const before = canonicalize(plainToml(mine));
   const last = fresh ? {} : await lastSync(input.folder);
   const next = await mergeChangedKeys(source, mine, last);
   await mirrorHookTrust(input, source, mine);
-  if (fresh || canonicalize(mine) !== before) {
+  if (fresh || canonicalize(plainToml(mine)) !== before) {
     await writeAtomic(path, stringifyToml(mine));
   }
   await saveSync(input.folder, fresh ? {} : last, next);

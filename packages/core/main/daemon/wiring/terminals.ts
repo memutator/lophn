@@ -227,6 +227,8 @@ export const terminalsWiring: WiringFactory = () => {
         },
         bindHarnessAccount: (terminal, harness, account) =>
           ctx.peek.harnessAccounts?.bindTerminal(terminal, harness, account),
+        savedAccount: async (input) =>
+          await ctx.peek.terminalAgents?.savedAccount(input),
         openTab(project, terminal, relation) {
           ctx.hostQueue.openTab({
             owner: "person",

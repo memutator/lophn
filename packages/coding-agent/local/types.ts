@@ -5,7 +5,7 @@ import type { z } from "zod";
 import type { LophnError, Result } from "../../base/mod.ts";
 import type { MemoryRoute, ReadRoute } from "../../protocol/base/route.ts";
 
-// user token으로 core를 읽는 길이다(`harness sync-skills`). 자격이 없으면 오류다. binary가 끼운다.
+// user token으로 core를 읽는 길이다(`harness sync-skills`, install·uninstall 뒤 계정 폴더 맞추기). 자격이 없으면 오류다. binary가 끼운다.
 export type LocalCore = {
   read<R extends ReadRoute | MemoryRoute>(
     route: R,
@@ -23,7 +23,8 @@ export type LocalContext = {
   stdin(): Promise<string>;
   /** `lophn hook <harness> lophn-gui -- <args...>`처럼 `--` 뒤에 그대로 넘겨진 인자들. */
   extraArgs?: readonly string[];
-  core(): Result<LocalCore>;
+  /** `running`이면 이미 떠 있는 core에만 붙고 꺼져 있으면 띄우지 않는다(실패로 돌아온다). 기본은 띄운다. */
+  core(start?: "ensure" | "running"): Result<LocalCore>;
 };
 
 export type LocalCommand = {

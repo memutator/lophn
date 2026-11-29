@@ -275,11 +275,16 @@ function stepOf(state: HarnessSignInState): SignInStep {
     case "failed":
       return {
         done: true,
-        result: failedResult(state.reason, null, state.message, {
-          harness: state.harness,
-          code: state.code,
-          reason: state.reason,
-        }),
+        result: failedResult(
+          state.reason,
+          accountText(state.account, "dot"),
+          state.message,
+          {
+            harness: state.harness,
+            code: state.code,
+            reason: state.reason,
+          },
+        ),
       };
     case "cancelled":
       return { done: true, result: cancelledResult() };

@@ -7,6 +7,7 @@ import {
   useState,
 } from "react";
 
+import { type IdSource, systemClock } from "../../../base/mod.ts";
 import { codingSessionsList } from "../../../protocol/coding-agent/relay.ts";
 import { workspaceSessionRead } from "../../../protocol/lophn-agent/agent-sessions.ts";
 import type { LophnShellViewsApi } from "../../ipc/app-frame.ts";
@@ -18,6 +19,9 @@ import { WorkspaceViewsProvider } from "../app-frame/workspace-views.tsx";
 import { AppKeyContributions } from "../commands/app-keys.ts";
 import { CommandsProvider } from "../commands/react.tsx";
 import { createWindowCommands } from "../commands/window.ts";
+import { PluginLoader } from "../plugins/loader.tsx";
+import { windowSlots } from "../plugins/registry.ts";
+import { SlotRegistryProvider } from "../plugins/slot.tsx";
 import { type WorkspaceRef, workspaceKey } from "../shell/desk-model.ts";
 import { GlobalFloatLayer } from "../shell/global-floats/global-float-layer.tsx";
 import { GlobalFloatsProvider } from "../shell/global-floats/global-floats.tsx";
@@ -151,6 +155,10 @@ function DefaultToastHandler({
   return null;
 }
 
+const windowIds: IdSource = {
+  newId: (prefix) => `${prefix}_${crypto.randomUUID()}`,
+};
+
 const on = (machine: string | undefined) =>
   machine === undefined ? {} : { machine };
 
@@ -197,6 +205,8 @@ export function Desktop({
     return () => listening.dispose();
   }, [commands]);
   const [route, setRoute] = useState<Route>(initial);
+  // plugin 보고가 어느 창의 것인지 가리는 id. 창 하나에 하나다.
+  const [windowId] = useState(() => windowIds.newId("win"));
   const terminalReveal = useMemo(
     () =>
       route.terminal === undefined ? undefined : { terminal: route.terminal },
@@ -622,14 +632,24 @@ export function Desktop({
     </SidebarMemoryProvider>
   );
   // model picker 같은 곳에서도 provider 연결 화면을 열 수 있게 화면 전체를 감싼다.
-  return settingsPanels?.providers && settingsPanels.agents ? (
-    <ConnectProviderHost
-      providers={settingsPanels.providers}
-      agents={settingsPanels.agents}
-    >
-      {tree}
-    </ConnectProviderHost>
-  ) : (
-    tree
+  const connected =
+    settingsPanels?.providers && settingsPanels.agents ? (
+      <ConnectProviderHost
+        providers={settingsPanels.providers}
+        agents={settingsPanels.agents}
+      >
+        {tree}
+      </ConnectProviderHost>
+    ) : (
+      tree
+    );
+  // 이 컴퓨터의 plugin ui는 창마다 한 번 싣는다. 앱 전용 창은 shell 자리가 없어 싣지 않는다.
+  return (
+    <SlotRegistryProvider registry={windowSlots}>
+      {route.space === "app-window" ? null : (
+        <PluginLoader core={source} window={windowId} clock={systemClock} />
+      )}
+      {connected}
+    </SlotRegistryProvider>
   );
 }

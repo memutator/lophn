@@ -461,7 +461,18 @@ export function register(
         { role: "windowMenu" },
       ]),
     );
-    const serve = createShellHandler({ distDir: ctx.rendererDist() });
+    const serve = createShellHandler({
+      distDir: ctx.rendererDist(),
+      pluginBundle: async (input) => {
+        const reply = await ctx.coreInternal(
+          "read",
+          "plugins",
+          "bundle",
+          input,
+        );
+        return reply.ok ? (reply.value as { text: string }).text : null;
+      },
+    });
     protocol.handle("lophn-shell", (request) =>
       serve(request).then(
         (res) =>

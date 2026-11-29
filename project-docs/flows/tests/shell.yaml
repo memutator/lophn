@@ -497,3 +497,13 @@ files:
   - path: packages/shell/main/app-frame/app-protocol_test.ts
     covers: [app-file-view-serve:served, app-file-view-serve:not-found]
     note: "_files는 그 view가 묶인 앱 대상으로만 읽고(주소로 앱을 고르지 못하고 다른 앱 view는 404), 적힌 type이 html·script·css·xml·svg여도 octet-stream으로 나간다"
+
+  - path: packages/shell/renderer/plugins/registry_test.ts
+    covers:
+      - plugin-ui-load:fallback
+    note: "넘어진 plugin 등록은 resolve에서 빠지고 다음 등록이 서며 다시 실으면 다시 선다. 더하는 자리의 plugin은 내장 뒤에 서고 내장의 key는 받지 않는다. 받는 값·결과가 틀리거나 던지면 갈래대로 남는다"
+
+  - path: packages/shell/main/desktop/shell-protocol_test.ts
+    covers:
+      - plugin-ui-load:bundle-refused
+    note: "plugin 주소는 꼴이 맞을 때만 core가 준 글을 내주고 틀린 주소나 core의 거절은 404이며 dist의 file도 내주지 않는다"

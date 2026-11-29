@@ -3,6 +3,7 @@
 import { lstat, readFile, realpath } from "node:fs/promises";
 import { extname, isAbsolute, resolve, sep } from "node:path";
 
+import { pluginIdSchema } from "../../../protocol/plugins/ids.ts";
 import { SHELL_SCHEME } from "./security.ts";
 
 const SHELL_CSP = [
@@ -103,10 +104,42 @@ function empty(status: number): ShellResponse {
   };
 }
 
+const SHA256_HEX = /^[0-9a-f]{64}$/;
+const PLUGIN_FILE_TYPE: Record<string, string> = {
+  "ui.js": "text/javascript; charset=utf-8",
+  "ui.css": "text/css; charset=utf-8",
+};
+
+interface PluginBundleInput {
+  plugin: string;
+  sha256: string;
+  file: "ui.js" | "ui.css";
+}
+
 interface ShellHandlerOptions {
   /** renderer build 출력 폴더. 이 폴더 밖은 어떤 경로로도 내주지 않는다. */
   distDir: string;
   fs?: FileSystem;
+  /** 켜진 plugin의 묶은 ui 글. core가 hash를 본 뒤 내준다. 없거나 null이면 404다. */
+  pluginBundle?(input: PluginBundleInput): Promise<string | null>;
+}
+
+// `/plugins/<id>/<sha256>/<file>` 꼴만 받는다. 디코드하지 않으므로 `..`·`%2e`·`\`는 꼴에서 걸린다.
+function pluginBundleInput(pathname: string): PluginBundleInput | null {
+  const parts = pathname.split("/");
+  if (parts.length !== 5) return null;
+  const [, , plugin, sha256, file] = parts;
+  if (
+    plugin === undefined ||
+    sha256 === undefined ||
+    file === undefined ||
+    !pluginIdSchema.safeParse(plugin).success ||
+    !SHA256_HEX.test(sha256) ||
+    PLUGIN_FILE_TYPE[file] === undefined
+  ) {
+    return null;
+  }
+  return { plugin, sha256, file: file as PluginBundleInput["file"] };
 }
 
 export function createShellHandler(
@@ -127,6 +160,20 @@ export function createShellHandler(
     }
     // host는 화면 이름이다. lophn-shell://desktop/index.html → desktop/index.html.
     if (url.host === "") return empty(404);
+    // plugin 주소는 dist를 보지 않는다. 글은 core가 주고 이 주소를 세우는 일만 한다.
+    if (url.host === "desktop" && url.pathname.startsWith("/plugins/")) {
+      const input = pluginBundleInput(url.pathname);
+      if (input === null || options.pluginBundle === undefined) {
+        return empty(404);
+      }
+      const text = await options.pluginBundle(input).catch(() => null);
+      if (text === null) return empty(404);
+      return {
+        status: 200,
+        headers: headers(PLUGIN_FILE_TYPE[input.file] as string),
+        body: request.method === "HEAD" ? null : new TextEncoder().encode(text),
+      };
+    }
     const file = safeJoin(distDir, `/${url.host}${url.pathname}`);
     if (file === null || file === distDir) return empty(404);
     try {

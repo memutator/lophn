@@ -24,12 +24,9 @@ test("widget_read reads only listed html files inside the conversation's own fol
   writeFileSync(join(mine, "big.html"), Buffer.alloc(4 * 1024 * 1024 + 1));
   symlinkSync(secret, join(mine, "link.html"));
   symlinkSync(other, join(mine, "dir"));
-  const listed = [
-    "ok.html",
-    "big.html",
-    "link.html",
-    "dir/theirs.html",
-  ].map((name) => ({ path: join(mine, name), title: null }));
+  const listed = ["ok.html", "big.html", "link.html", "dir/theirs.html"].map(
+    (name) => ({ path: join(mine, name), title: null }),
+  );
   listed.push({ path: join(other, "theirs.html"), title: null });
   listed.push({ path: secret, title: null });
   const state = {

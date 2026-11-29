@@ -1,0 +1,21 @@
+id: plugin-backend-import-after-hash
+title: 승인한 뒤 backend를 띄우는 사이에 file이 바뀌면 승인하지 않은 plugin code가 돈다
+kind: bug
+status: open
+topic: extension
+modules: [packages/core/plugins]
+now: |
+  core는 plugin 폴더의 hash를 `plugins.trust`의 승인한 hash와 견준 뒤 backend 자식 process를 띄운다
+  (`packages/core/plugins/lifecycle.ts`가 `entry.sha256`으로 `backends.start`를 부른다). 자식의
+  `packages/core/plugins/backend-host.ts`는 폴더 안 입구 file을 그대로 `import()`하고 hash를 다시 보지 않는다.
+  견준 뒤와 import 사이에 agent가 폴더의 file을 고치면 고친 code가 돈다. ui 묶음은 묶기 앞뒤 hash를 견주어 막는다(`bundle.ts`).
+impact: |
+  hash 승인은 agent가 쓴 plugin code가 사람이 보지 않은 채 core 옆 process에서 도는 것을 막는 경계다.
+  agent가 plugin을 고치는 중에 core가 backend를 다시 띄우면(설정 바뀜, 죽은 뒤 다시 띄움, reload) 승인하지 않은 code가
+  사람의 env와 file 권한으로 돈다.
+fix: |
+  - (추천, 중간) 승인한 hash의 폴더 내용을 data root 안의 hash 이름 사본으로 복사하고 자식은 그 사본에서 import한다.
+    복사한 내용의 hash를 다시 견주므로 틈이 없다. 사본은 hash가 바뀌거나 plugin을 지울 때 지운다.
+  - (작음) 자식이 `ready`에 import한 file들의 hash를 실어 보내고 core가 견주어 다르면 멈춘다. import한 뒤라 한 번은 돈다.
+decided: |
+  막는다(agent): 승인 경계는 agent가 만든 code의 실수를 막는 장치라 AGENTS.md "속도"에서 남기는 쪽이다. 사본에서 import하는 안으로 한다.

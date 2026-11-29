@@ -28,6 +28,7 @@ import {
 
 export type ProviderModelListDeps = {
   http: IssuerFetch;
+  codexVersion?: string;
   secrets: Pick<SecretStorePort, "get">;
   readProvider(
     ctx: AuthenticatedContext,
@@ -100,7 +101,12 @@ export function withProviderModelList(
       if (!key.ok) return unavailable("the provider key is missing");
       access = key.value;
     }
-    const roster = await readProviderModels(deps.http, target, access);
+    const roster = await readProviderModels(
+      deps.http,
+      target,
+      access,
+      deps.codexVersion,
+    );
     if (roster === null) {
       return unavailable("could not read the model list");
     }

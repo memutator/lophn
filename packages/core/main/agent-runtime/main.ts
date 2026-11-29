@@ -31,6 +31,11 @@ import {
   type CatalogRefresherHandle,
   startCatalogRefresher,
 } from "../../lophn-agent/models/catalog-refresh.ts";
+import {
+  CODEX_CLIENT_FLOOR,
+  CODEX_CLIENT_VERSION_KEY,
+  codexClientVersion,
+} from "../../lophn-agent/providers/codex-version.ts";
 import type { SecretAttachLike } from "../../lophn-agent/providers/mod.ts";
 import type { BlobPort } from "../../lophn-agent/run-loop/blobs.ts";
 import { type CoreCall, readOf } from "../../lophn-agent/run-loop/core-call.ts";
@@ -531,7 +536,13 @@ if (import.meta.main) {
   const traced = tracedFetch(fetch, telemetry.tracer);
   const started = await startAgentRuntime({
     tracer: telemetry.tracer,
-    driver: productDriver({ fetch: traced, tracer: telemetry.tracer }),
+    driver: productDriver({
+      fetch: traced,
+      tracer: telemetry.tracer,
+      codexVersion:
+        codexClientVersion(process.env[CODEX_CLIENT_VERSION_KEY]) ??
+        CODEX_CLIENT_FLOOR,
+    }),
     catalogFetch: traced,
     pump: true,
   });

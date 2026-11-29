@@ -41,7 +41,7 @@ function cursorOf(afterId: string): string {
   return btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""));
 }
 
-export function createProviderReads(): {
+export function createProviderReads(codexVersion?: string): {
   read: ReadDefinition<typeof providerRead>;
   list: ReadDefinition<typeof providerList>;
 } {
@@ -49,7 +49,7 @@ export function createProviderReads(): {
     read: {
       route: providerRead,
       handle(snapshot, _ctx, input) {
-        const loaded = loadProvider(snapshot.sql, input.provider);
+        const loaded = loadProvider(snapshot.sql, input.provider, codexVersion);
         if (!loaded.ok) return loaded;
         if (loaded.value === null) return notFound();
         return ok({
@@ -62,7 +62,7 @@ export function createProviderReads(): {
     list: {
       route: providerList,
       handle(snapshot, _ctx, input) {
-        const loaded = listProviders(snapshot.sql);
+        const loaded = listProviders(snapshot.sql, codexVersion);
         if (!loaded.ok) return loaded;
         const after = cursorAfter(input.cursor);
         if (!after.ok) return after;

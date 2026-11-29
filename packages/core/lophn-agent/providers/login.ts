@@ -119,6 +119,7 @@ function failureOf(error: { details?: unknown }): {
 }
 
 export type ProviderLoginDeps = {
+  codexVersion?: string;
   http: IssuerFetch;
   openListener(options?: CallbackOptions): Promise<Result<CallbackListener>>;
   secrets: Pick<SecretStorePort, "get" | "put" | "delete">;
@@ -440,7 +441,7 @@ export function withProviderLogin(
   ): void {
     const source = { ...target, kind: "oauth", account: tokens.account };
     if (!readsModels(source)) return;
-    void readProviderModels(deps.http, source, tokens.access)
+    void readProviderModels(deps.http, source, tokens.access, deps.codexVersion)
       .then((roster) =>
         roster === null
           ? undefined

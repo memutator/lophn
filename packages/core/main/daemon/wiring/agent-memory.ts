@@ -10,6 +10,7 @@ import { FLOW_SDK_REVIEWS_WORKFLOW_ID_SCHEMA_STEP } from "../../../follow-ups/mo
 import { OBJECT_REMOVALS_SCHEMA_STEP } from "../../../object-graph/schema.ts";
 import { importMemoryFiles } from "../../../lophn-agent/memory/import.ts";
 import { MEMORY_SCHEMA_STEP } from "../../../lophn-agent/memory/schema.ts";
+import { providerCodexModelVersionSchemaSteps } from "../../../lophn-agent/providers/schema.ts";
 import { openHarnessSchemaSteps } from "../../../lophn-agent/session/open-harness-schema.ts";
 import { openConnection } from "../../../storage/ledger/mod.ts";
 import type { DataStep, DataStepDeps } from "../../../storage/migration/mod.ts";
@@ -47,6 +48,7 @@ export const agentMemoryWiring: WiringFactory = () => ({
     ...openHarnessSchemaSteps,
     OBJECT_REMOVALS_SCHEMA_STEP,
     DECLARATION_ONE_SCREEN_STEP,
+    ...providerCodexModelVersionSchemaSteps,
   ],
   dataSteps: [memoryFilesToEntriesStep],
 });

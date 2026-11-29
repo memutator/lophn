@@ -263,6 +263,7 @@ export const lophnAgentRuntimeWiring: WiringFactory = () => {
         },
         secrets: ctx.secretStore,
         http: ctx.issuerRequests.fetch,
+        codexVersion: ctx.codexClient.version,
         record: (provider, result, credentialId) =>
           ctx.writer.command(PROVIDER_REFRESH_CONTEXT, {
             command: refreshProviderCredential.name,
@@ -382,8 +383,11 @@ export const lophnAgentRuntimeWiring: WiringFactory = () => {
             if (started.ok) started.value.stop();
             return;
           }
-          if (started.ok) agentRuntime = started.value;
-          else {
+          if (started.ok) {
+            agentRuntime = started.value;
+            void ctx.codexClient.refreshForNextStart(ctx.issuerRequests.fetch);
+            void refresher.refreshMissingCodexModels().catch(() => {});
+          } else {
             ctx.telemetry.logger.error({
               component: "agent-runtime",
               event: "start_failed",

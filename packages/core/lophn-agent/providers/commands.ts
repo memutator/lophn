@@ -55,13 +55,17 @@ function requireUser(ctx: RequestContext): Result<void> {
       });
 }
 
-function requireProvider(tx: Tx, id: string): Result<ProviderRecord> {
+function findProvider(
+  tx: Tx,
+  id: string,
+  codexVersion: string | undefined,
+): Result<ProviderRecord> {
   const row = tx.sql.get(
     "select id, name, definition_key, definition, endpoint, protocol, revision from providers where id = ?",
     [id],
   );
   if (row === undefined) return notFound();
-  const loaded = providerFromRow(tx.sql, row as never);
+  const loaded = providerFromRow(tx.sql, row as never, codexVersion);
   if (!loaded.ok) return loaded;
   if (loaded.value === null) return notFound();
   return ok(loaded.value);
@@ -179,7 +183,7 @@ function replaceModelBlocks(
   }
 }
 
-export function createProviderCommands(): {
+export function createProviderCommands(codexVersion?: string): {
   connect: CommandDefinition<typeof connectProvider>;
   addCredential: CommandDefinition<typeof addProviderCredential>;
   activateCredential: CommandDefinition<typeof activateProviderCredential>;
@@ -195,6 +199,8 @@ export function createProviderCommands(): {
   refreshModels: CommandDefinition<typeof refreshProviderModels>;
   cancelLogin: CommandDefinition<typeof loginCancel>;
 } {
+  const requireProvider = (tx: Tx, id: string) =>
+    findProvider(tx, id, codexVersion);
   return {
     // 목록 읽기는 network를 쓰므로 writer queue 앞의 처리기가 돌린다. 이 등록은 경로만 열어 둔다.
     refreshModels: {
@@ -719,10 +725,14 @@ export function createProviderCommands(): {
         if (!checked.ok) return checked;
         const revision = compare.revision + 1;
         tx.sql.run(
-          "update provider_credentials set reported_models = ?, reported_model_limits = ? where id = ?",
+          "update provider_credentials set reported_models = ?, reported_model_limits = ?, reported_models_client_version = ? where id = ?",
           [
             JSON.stringify(models),
             limitEntries.length === 0 ? null : JSON.stringify(limits),
+            target.value.kind === "oauth" &&
+            current.value.definition.oauth?.product === "chatgpt"
+              ? (codexVersion ?? null)
+              : null,
             target.value.id,
           ],
         );

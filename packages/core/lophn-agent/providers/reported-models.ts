@@ -10,6 +10,7 @@ import {
   OPENCODE_GO_CLIENT,
   OPENCODE_GO_DEFINITION,
 } from "./adapters/opencode-go.ts";
+import { CODEX_CLIENT_FLOOR } from "./codex-version.ts";
 import { builtinProviderDefinition } from "./definitions.ts";
 import type { IssuerFetch } from "./issuer-http.ts";
 import { readAntigravityModels } from "./oauth-antigravity.ts";
@@ -271,6 +272,7 @@ export async function readProviderModels(
   http: IssuerFetch,
   target: ListTarget,
   access: string | null,
+  codexVersion = CODEX_CLIENT_FLOOR,
 ): Promise<ReportedModelRoster | null> {
   const custom = customModelsEndpoint(target);
   if (custom !== null) return await readReportedRoster(http, custom, access);
@@ -289,9 +291,9 @@ export async function readProviderModels(
   if (product === "chatgpt") {
     return await readReportedRoster(
       http,
-      codexModelsUrl(target.endpoint),
+      codexModelsUrl(target.endpoint, codexVersion),
       access,
-      codexModelsHeaders(target.account),
+      codexModelsHeaders(target.account, codexVersion),
     );
   }
   const models = await readBuiltinModels(http, target, access);

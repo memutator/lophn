@@ -47,6 +47,7 @@ import { revertSchemaSteps } from "./rewind/mod.ts";
 import { conversationTestSteps } from "./test-steps.ts";
 import { workflowOriginSchemaSteps } from "./workflow-origin-schema.ts";
 import {
+  providerCodexModelVersionSchemaSteps,
   providerMultiCredentialsSchemaSteps,
   providerReportedModelLimitsSchemaSteps,
   providerSchemaSteps,
@@ -399,6 +400,7 @@ test("session은 지정한 계정(이름·이메일·id 앞머리)으로 열리�
     ...providerSchemaSteps,
     ...providerReportedModelLimitsSchemaSteps,
     ...providerMultiCredentialsSchemaSteps,
+    ...providerCodexModelVersionSchemaSteps,
   ]);
   sql.run(
     "insert into providers values ('pvd_1', 'Anthropic', 'anthropic', '{}', 'https://api.anthropic.com', 'anthropic-messages', 1)",

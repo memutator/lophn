@@ -93,6 +93,7 @@ export async function openRuntime(input: {
   seed: number;
   modules: readonly string[];
   assembled: Assembled;
+  workerEnv?: NodeJS.ProcessEnv;
   source: StatusSource;
   // writer가 닫는 중이 아닌데 죽으면 한 번 부른다.
   onDead(cause: WriterDeadCause): void;
@@ -115,6 +116,7 @@ export async function openRuntime(input: {
       seed: input.seed,
     },
     input.onDead,
+    input.workerEnv,
   );
   // 격리됐다 다시 뜬 reader는 알려진 secret 값을 모른다. secret store가 현재 값을 다시 넣는다.
   const respawnHooks: (() => Promise<unknown>)[] = [];
@@ -123,6 +125,7 @@ export async function openRuntime(input: {
     await readerModulesOf(input.modules),
     {
       logger: input.logger,
+      ...(input.workerEnv === undefined ? {} : { env: input.workerEnv }),
       onRespawn: () => Promise.all(respawnHooks.map((hook) => hook())),
     },
   );
@@ -191,6 +194,7 @@ function openProductWriter(
     seed: number;
   },
   onDead: (cause: WriterDeadCause) => void,
+  env?: NodeJS.ProcessEnv,
 ): {
   writer: Writer;
   confirmation(body: {
@@ -204,6 +208,7 @@ function openProductWriter(
 } {
   const worker = new Worker(platformEntryUrl(import.meta.url, "writerWorker"), {
     workerData: { path, ...extra },
+    env,
   });
   let nextId = 1;
   const pending = new Map<

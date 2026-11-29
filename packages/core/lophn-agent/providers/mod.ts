@@ -1,4 +1,5 @@
 export {
+  providerCodexModelVersionSchemaSteps,
   providerMultiCredentialsSchemaSteps,
   providerOpencodeGoGeminiSchemaSteps,
   providerReportedModelLimitsSchemaSteps,

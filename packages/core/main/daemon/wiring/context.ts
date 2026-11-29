@@ -61,6 +61,7 @@ import type { DataRoot } from "../../../install-and-update/mod.ts";
 import type { GuiSurfaces } from "../../../lophn-agent/surfaces/ports.ts";
 import type { createMcpAuthControl } from "../../../lophn-agent/extensions/mcp-auth-control.ts";
 import type { createIssuerRequests } from "../../../lophn-agent/issuer-requests.ts";
+import type { chooseCodexClientVersion } from "../../../lophn-agent/providers/codex-version.ts";
 import type { LiveTurns } from "../../../lophn-agent/run-loop/live-turns.ts";
 import type { Queue } from "../../../lophn-agent/run-loop/queue.ts";
 import type { BodyPrepare } from "../../../lophn-agent/session/message-body.ts";
@@ -271,6 +272,7 @@ type Late = {
   mcpAuthControl: McpAuthControl;
   // OAuth 발급자 요청 대기열이다. provider 로그인 wiring이 내고 MCP OAuth와 provider 갱신이 같이 쓴다.
   issuerRequests: IssuerRequests;
+  codexClient: ReturnType<typeof chooseCodexClientVersion>;
   // provider 로그인 wiring이 낸다. 이을 provider id(끊은 정의는 같은 id)다. agent의 provider 요청이 쓴다.
   providerFreshId: (
     who: AuthenticatedContext,
@@ -484,6 +486,7 @@ const LATE_KEYS: Record<keyof Late, true> = {
   guiSurfaces: true,
   mcpAuthControl: true,
   issuerRequests: true,
+  codexClient: true,
   providerFreshId: true,
   server: true,
   uploads: true,

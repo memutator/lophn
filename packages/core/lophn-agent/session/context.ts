@@ -45,6 +45,7 @@ export type Anchor = {
 };
 
 export type ContextDeps = {
+  codexVersion?: string;
   // 저장 검사·catalog 읽기와 같은 바탕(derived catalog, 없으면 동봉 snapshot)이다.
   catalog(sql: Sql): readonly CatalogEntry[];
 };
@@ -166,7 +167,7 @@ function contextLimit(
   model: ModelChoice,
   anchor: Anchor,
 ): number {
-  const loaded = loadProvider(sql, model.provider);
+  const loaded = loadProvider(sql, model.provider, deps.codexVersion);
   if (!loaded.ok || loaded.value === null)
     return anchor.model.limits.context_limit;
   const loadedProvider = loaded.value;

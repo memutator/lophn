@@ -19,6 +19,7 @@ import { builtinProviderDefinition } from "./definitions.ts";
 import { providerSecretsCleanup } from "./login.ts";
 import { PROVIDER_ACCOUNT_DECLARATIONS } from "./objects.ts";
 import {
+  providerCodexModelVersionSchemaSteps,
   providerMultiCredentialsSchemaSteps,
   providerReportedModelLimitsSchemaSteps,
   providerSchemaSteps,
@@ -90,6 +91,7 @@ test("같은 이메일의 두 조직은 두 행이고, 같은 계정 추가는 d
     ...providerSchemaSteps,
     ...providerReportedModelLimitsSchemaSteps,
     ...providerMultiCredentialsSchemaSteps,
+    ...providerCodexModelVersionSchemaSteps,
   ]) {
     db.exec(step.sql);
   }

@@ -15,17 +15,21 @@ const COLUMNS =
 export function loadProvider(
   sql: Query,
   id: string,
+  codexVersion?: string,
 ): Result<ProviderRecord | null> {
   const row = sql.get(`select ${COLUMNS} from providers where id = ?`, [id]);
   if (row === undefined) return ok(null);
-  return providerFromRow(sql, row);
+  return providerFromRow(sql, row, codexVersion);
 }
 
-export function listProviders(sql: Query): Result<ProviderRecord[]> {
+export function listProviders(
+  sql: Query,
+  codexVersion?: string,
+): Result<ProviderRecord[]> {
   const rows = sql.all(`select ${COLUMNS} from providers order by id`, []);
   const providers: ProviderRecord[] = [];
   for (const row of rows) {
-    const loaded = providerFromRow(sql, row);
+    const loaded = providerFromRow(sql, row, codexVersion);
     if (!loaded.ok) return loaded;
     if (loaded.value === null) return invalidStored();
     providers.push(loaded.value);

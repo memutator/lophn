@@ -90,6 +90,7 @@ export function createProviderRefresher(deps: {
   listProviders?: () => Promise<Result<readonly ProviderRecord[]>>;
   secrets: Pick<SecretStorePort, "get" | "put" | "delete">;
   http: IssuerFetch;
+  codexVersion?: string;
   // RefreshProviderCredential을 그 provider의 revision으로 부른다.
   record(
     provider: ProviderRecord,
@@ -112,6 +113,7 @@ export function createProviderRefresher(deps: {
   ): Promise<Result<void> | undefined>;
   // 뒤에서 도는 목록 읽기가 끝나기를 기다린다(test와 정지용).
   idle(): Promise<void>;
+  refreshMissingCodexModels(): Promise<void>;
 } {
   const flights = new Map<string, Promise<Result<void>>>();
   const reads = new Map<string, Promise<void>>();
@@ -157,10 +159,23 @@ export function createProviderRefresher(deps: {
         credential.secret_ref?.name ?? providerTokenNames(credential.id).access;
       const access = deps.secrets.get(secretName);
       if (!access.ok) return;
-      const roster = await readProviderModels(deps.http, source, access.value);
+      const roster = await readProviderModels(
+        deps.http,
+        source,
+        access.value,
+        deps.codexVersion,
+      );
       if (roster === null) return;
       const latest = await deps.readProvider(provider.id);
       if (!latest.ok || latest.value === null) return;
+      const updated = latest.value.credentials.find(
+        (item) => item.id === credential.id,
+      );
+      if (
+        updated === undefined ||
+        updated.logged_in_at !== credential.logged_in_at
+      )
+        return;
       await deps.recordModels(latest.value, roster, credential.id);
     })()
       .catch(() => {})
@@ -322,6 +337,22 @@ export function createProviderRefresher(deps: {
   }
 
   return {
+    async refreshMissingCodexModels() {
+      const listed = await deps.listProviders?.();
+      if (!listed?.ok) return;
+      for (const provider of listed.value) {
+        const credential = provider.credential;
+        if (
+          provider.definition.oauth?.product === "chatgpt" &&
+          credential.kind === "oauth" &&
+          credential.state === "available" &&
+          credential.reported_models === null &&
+          Date.parse(credential.expires_at ?? "") > deps.nowMs()
+        ) {
+          readModelsWhenStale(provider, credential);
+        }
+      }
+    },
     async idle() {
       await Promise.all([...reads.values()]);
     },

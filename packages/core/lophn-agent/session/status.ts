@@ -58,7 +58,11 @@ export function sessionStatusReadDefinition(
 
       let provider = null;
       if (model !== null) {
-        const loaded = loadProvider(snapshot.sql, model.provider);
+        const loaded = loadProvider(
+          snapshot.sql,
+          model.provider,
+          deps.codexVersion,
+        );
         if (!loaded.ok) return loaded;
         const record = loaded.value;
         // session이 이 provider에 고정한 계정이 먼저다. 없으면 다음 turn이 고정할 지금의 active다.

@@ -239,12 +239,10 @@ export const lophnAgentSettings = [
 
 // provider·credential ledger. 값은 `secrets.json`에만 있고 이곳에는 이름만 남는다.
 // model 기본값과 model call 기록·사용량 읽기. 시작·마침·보완은 machine 전용이다.
-const commands = createProviderCommands();
 // 수정 입력의 처음 반영은 ModelCall 시작과 같은 transaction이다.
 const usage = createUsageCommands({
   applyMessages: takeSteering,
 });
-const reads = createProviderReads();
 const usageReads = createUsageReads();
 
 // provider 기록의 provider 정의 key다(providers 표 definition_key). 기록이 없으면 undefined로
@@ -326,11 +324,6 @@ const conversationCommands = createConversationCommands({
   end: SESSION_END_DEPS,
 });
 const conversationReads = createConversationReads();
-// 창 한도는 저장 검사와 같은 catalog 바탕에서 읽는다.
-const sessionStatusRead = sessionStatusReadDefinition({
-  catalog: (sql) =>
-    catalogBase({ readDerived, snapshot: bundledSnapshot }, sql).catalog,
-});
 
 // session 되돌리기. file tool의 쓰기 기록(RecordRewindFile), Rewind, 설치 정정
 // (AmendRevertInstall), 앱 rewind 요청 결과(RecordRewindApps)를 올린다. checkpoint는 메시지를 접수하는 Tx가,
@@ -710,6 +703,7 @@ export function createLedgerRegistration(
 // 다른 module의 표와 workspace 층의 값은 이 port로 받는다. core/main의 팀 file(wiring/lophn-agent-team.ts)이 꽂는다.
 // 값은 모두 Worker 안에서 팀 file을 import할 때 만들어진다.
 export type LophnAgentPorts = {
+  codexVersion?: string;
   lookups: WorkspaceLookups;
   // 설정 층 규칙(project 층의 자리)과 내장 skill 폴더다. workspace 층의 값이다.
   projectLayer: ProjectLayer;
@@ -718,6 +712,16 @@ export type LophnAgentPorts = {
 
 // port에 묶인 command·read 정의와 reader 등록, 정의를 여는 길을 만든다.
 export function createLophnAgent(ports: LophnAgentPorts) {
+  const commands = createProviderCommands(ports.codexVersion);
+  const reads = createProviderReads(ports.codexVersion);
+  // 창 한도는 저장 검사와 같은 catalog 바탕에서 읽는다.
+  const sessionStatusRead = sessionStatusReadDefinition({
+    ...(ports.codexVersion === undefined
+      ? {}
+      : { codexVersion: ports.codexVersion }),
+    catalog: (sql) =>
+      catalogBase({ readDerived, snapshot: bundledSnapshot }, sql).catalog,
+  });
   const modelCommands = createModelCommands((tx) =>
     modelCommandDeps(ports.lookups, tx),
   );

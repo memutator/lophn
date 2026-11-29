@@ -17,11 +17,19 @@ import {
 import { createAgentDirectory } from "../../../lophn-agent/agents/directory.ts";
 import { PROJECT_LAYER } from "../../../agent-workspaces/workspace/project-layer.ts";
 import { BUNDLED_SKILLS_ROOT } from "../../../agent-workspaces/skills/root.ts";
+import {
+  CODEX_CLIENT_FLOOR,
+  CODEX_CLIENT_VERSION_KEY,
+  codexClientVersion,
+} from "../../../lophn-agent/providers/codex-version.ts";
 import { createLophnAgent } from "../../../lophn-agent/register.ts";
 
 export { createLedgerRegistration } from "../../../lophn-agent/register.ts";
 
 const agent = createLophnAgent({
+  codexVersion:
+    codexClientVersion(process.env[CODEX_CLIENT_VERSION_KEY]) ??
+    CODEX_CLIENT_FLOOR,
   lookups: {
     projectExists,
     projectIds,

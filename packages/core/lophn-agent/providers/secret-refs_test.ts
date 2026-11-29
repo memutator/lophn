@@ -12,6 +12,7 @@ import { createFileSecretAttach } from "../../secrets/mod.ts";
 import { runtimeServerOfLayer } from "../extensions/mod.ts";
 import { createSecretDestinations } from "../secret-destinations.ts";
 import {
+  providerCodexModelVersionSchemaSteps,
   providerMultiCredentialsSchemaSteps,
   providerReportedModelLimitsSchemaSteps,
   providerSchemaSteps,
@@ -26,6 +27,7 @@ function setup() {
   for (const step of providerSchemaSteps) db.exec(step.sql);
   for (const step of providerReportedModelLimitsSchemaSteps) db.exec(step.sql);
   for (const step of providerMultiCredentialsSchemaSteps) db.exec(step.sql);
+  for (const step of providerCodexModelVersionSchemaSteps) db.exec(step.sql);
   const provider = (id: string, endpoint: string) =>
     db
       .prepare(

@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { entitlementAllows } from "../../../protocol/lophn-agent/mod.ts";
+import { codexShape } from "./adapters/codex.ts";
+import {
+  CODEX_CLIENT_FLOOR,
+  chooseCodexClientVersion,
+} from "./codex-version.ts";
 import { builtinProviderDefinition } from "./definitions.ts";
 import {
   parseReportedRoster,
@@ -151,4 +156,55 @@ test("OpenCode Go 목록은 부를 수 있는 wire의 model만 남기고 gateway
       }),
     },
   ]);
+});
+
+test("Codex npm 판은 다음 기동에 적용되고 잘못된 응답은 cache를 덮지 않는다", async () => {
+  let cache = "invalid JSON";
+  let now = 1000;
+  const deps = {
+    clock: { nowMs: () => now },
+    readCache: () => cache,
+    writeCache: async (text: string) => {
+      cache = text;
+    },
+    refreshEnabled: true,
+  };
+  const first = chooseCodexClientVersion(deps);
+  assert.equal(first.version, CODEX_CLIENT_FLOOR);
+  const nextVersion = "0.190.0";
+  await first.refreshForNextStart(async (url, init) => {
+    assert.equal(url, "https://registry.npmjs.org/@openai/codex/latest");
+    assert.equal(new Headers(init.headers).has("authorization"), false);
+    return Response.json({ version: nextVersion });
+  });
+  assert.equal(first.version, CODEX_CLIENT_FLOOR);
+  const next = chooseCodexClientVersion(deps);
+  assert.equal(next.version, nextVersion);
+  let requests = 0;
+  const invalid = async () => {
+    requests += 1;
+    return Response.json({ version: "0.191.0-beta.1" });
+  };
+  await next.refreshForNextStart(invalid);
+  assert.equal(requests, 0);
+  now += 6 * 60 * 60_000;
+  const stale = chooseCodexClientVersion(deps);
+  await stale.refreshForNextStart(invalid);
+  assert.equal(chooseCodexClientVersion(deps).version, nextVersion);
+  assert.equal(requests, 1);
+  const pinned = chooseCodexClientVersion({ ...deps, override: "0.159.0" });
+  assert.equal(pinned.version, "0.159.0");
+  await pinned.refreshForNextStart(invalid);
+  assert.equal(requests, 1);
+
+  const call = codexShape({
+    provider: "p",
+    account: null,
+    clientVersion: next.version,
+  })({
+    endpoint: "https://chatgpt.com/backend-api/codex",
+    session: null,
+    body: { model: "gpt-6.2-sol" },
+  });
+  assert.equal(new Headers(call.headers).get("version"), nextVersion);
 });

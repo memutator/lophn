@@ -130,6 +130,7 @@ type ModelResolverDeps = {
   fetch?: typeof fetch;
   nowMs?: () => number;
   idle?: IdleDeps;
+  codexVersion?: string;
   // Claude Code client profile이 싣는 OS·CPU 값이다. 없으면 이 프로세스의 것이다.
   host?: ClaudeHost;
 };
@@ -352,6 +353,9 @@ export function createModelResolver(deps: ModelResolverDeps) {
         : codex
           ? {
               shape: codexShape({
+                ...(deps.codexVersion === undefined
+                  ? {}
+                  : { clientVersion: deps.codexVersion }),
                 provider: provider.id,
                 account: credential.account,
               }),

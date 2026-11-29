@@ -208,3 +208,10 @@ create index provider_credential_model_blocks_until
   on provider_credential_model_blocks (until);`,
   },
 ];
+
+export const providerCodexModelVersionSchemaSteps: readonly SchemaStep[] = [
+  {
+    id: "lophn-agent.provider-codex-model-version",
+    sql: "alter table provider_credentials add column reported_models_client_version text;",
+  },
+];

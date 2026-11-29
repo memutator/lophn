@@ -65,6 +65,7 @@ type IsolationCause =
 
 type ReaderPoolOptions = {
   logger: Logger;
+  env?: NodeJS.ProcessEnv;
   backoffMs?: readonly number[];
   // 다시 띄운 reader가 healthy가 된 뒤 부른다. 새 reader는 알려진 secret 값을 모르는 채(ready 아님)
   // 시작하므로 소유자가 현재 값을 다시 넣는다(secret store sync). 그동안 그 reader는 fail-closed다.
@@ -286,6 +287,7 @@ export async function createReaderPool(
   function newWorker(): Worker {
     return new Worker(platformEntryUrl(import.meta.url, "readerWorker"), {
       workerData: { path, modules },
+      env: options.env,
     });
   }
 

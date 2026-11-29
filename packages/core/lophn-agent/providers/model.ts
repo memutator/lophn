@@ -25,10 +25,13 @@ type Query = {
 function credentialsFromRow(
   sql: Query,
   provider: string,
+  chatgpt: boolean,
+  codexVersion: string | undefined,
 ): Result<ProviderCredential[]> {
   const rows = sql.all(
     `select id, active, kind, secret_name, label, key_hint, revision, state, unavailable_reason,
-            until, expires_at, logged_in_at, refreshed_at, reported_models, reported_model_limits, account
+            until, expires_at, logged_in_at, refreshed_at, reported_models, reported_model_limits,
+            reported_models_client_version, account
        from provider_credentials
       where provider = ?
       order by logged_in_at asc, id asc`,
@@ -44,11 +47,16 @@ function credentialsFromRow(
     let reportedModels: unknown = null;
     let reportedModelLimits: unknown = null;
     let account: unknown = null;
+    const currentRoster =
+      !chatgpt ||
+      row["kind"] !== "oauth" ||
+      codexVersion === undefined ||
+      row["reported_models_client_version"] === codexVersion;
     try {
-      if (row["reported_models"] !== null) {
+      if (currentRoster && row["reported_models"] !== null) {
         reportedModels = JSON.parse(String(row["reported_models"]));
       }
-      if (row["reported_model_limits"] !== null) {
+      if (currentRoster && row["reported_model_limits"] !== null) {
         reportedModelLimits = JSON.parse(String(row["reported_model_limits"]));
       }
       if (row["account"] !== null) account = JSON.parse(String(row["account"]));
@@ -210,6 +218,7 @@ export function assertRecord(value: ProviderRecord): Result<ProviderRecord> {
 export function providerFromRow(
   sql: Query,
   row: SqlRow,
+  codexVersion?: string,
 ): Result<ProviderRecord | null> {
   if (row["id"] === undefined) return ok(null);
   let definition: unknown;
@@ -222,7 +231,12 @@ export function providerFromRow(
   if (!parsedDefinition.success) return invalidStored();
   const protocolParsed = providerProtocolSchema.safeParse(row["protocol"]);
   if (!protocolParsed.success) return invalidStored();
-  const credentials = credentialsFromRow(sql, String(row["id"]));
+  const credentials = credentialsFromRow(
+    sql,
+    String(row["id"]),
+    parsedDefinition.data.oauth?.product === "chatgpt",
+    codexVersion,
+  );
   if (!credentials.ok) return credentials;
   const active = credentials.value.find((item) => item.active);
   // 활성 credential 없는 provider는 저장될 수 없다.

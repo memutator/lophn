@@ -185,7 +185,11 @@ function workspaceFiles(): WorkspaceFiles {
 // 선택 검증, 등록 skill 폴더)을 만든다. 아래는 조립이 채울 자리다: ToolContext의 바깥 연결(`toolPorts`). 지금은
 // 닫힌 연결이 들어 있다. agent event는 감독 pipe로 core Bus에 간다(`calls.events`).
 export function productDriver(
-  options: { fetch?: typeof fetch; tracer?: Tracer } = {},
+  options: {
+    fetch?: typeof fetch;
+    tracer?: Tracer;
+    codexVersion?: string;
+  } = {},
 ) {
   return (
     calls: CoreCalls,
@@ -197,6 +201,9 @@ export function productDriver(
   } => {
     const ids = createIdSource({ clock: systemClock, random: cryptoRandom });
     const resolveModel = createModelResolver({
+      ...(options.codexVersion === undefined
+        ? {}
+        : { codexVersion: options.codexVersion }),
       machine: calls.machine,
       ...(calls.secrets === undefined ? {} : { attach: calls.secrets }),
       catalog: async () => {

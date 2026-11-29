@@ -8,17 +8,17 @@
 // header 값은 2026-10 조사 snapshot의 Codex client profile이고 OpenAI가 제3자에게 공개 보장한 API가 아니다.
 
 import type { ProviderAccount } from "../../../../protocol/lophn-agent/mod.ts";
+import { CODEX_CLIENT_FLOOR } from "../codex-version.ts";
 import { CODEX_ORIGINATOR } from "../oauth-chatgpt.ts";
 import { joinEndpoint, type ShapedCall } from "./compat.ts";
 import { stableUuid } from "./stable-id.ts";
 
-// backend가 model 목록과 응답을 이 판으로 거른다. 낮으면 새 model이 목록에서 빠진다.
-export const CODEX_CLIENT_VERSION = "0.159.0";
 const RESPONSES_PATH = "/responses";
 
 export function codexShape(options: {
   // 연결한 provider ID다. session이 없을 때의 cache 열쇠다.
   provider: string;
+  clientVersion?: string;
   account: ProviderAccount | null;
 }): (input: {
   endpoint: string;
@@ -47,7 +47,7 @@ export function codexShape(options: {
         accept: "text/event-stream",
         "OpenAI-Beta": "responses=experimental",
         originator: CODEX_ORIGINATOR,
-        version: CODEX_CLIENT_VERSION,
+        version: options.clientVersion ?? CODEX_CLIENT_FLOOR,
         session_id: conversation,
         conversation_id: conversation,
         "session-id": conversation,
@@ -60,20 +60,24 @@ export function codexShape(options: {
 }
 
 // Codex backend의 model 목록 주소다. 응답은 `models[]`이고 이름은 `slug`다.
-export function codexModelsUrl(endpoint: string): string {
+export function codexModelsUrl(
+  endpoint: string,
+  clientVersion = CODEX_CLIENT_FLOOR,
+): string {
   const url = new URL(joinEndpoint(endpoint, "/models"));
-  url.searchParams.set("client_version", CODEX_CLIENT_VERSION);
+  url.searchParams.set("client_version", clientVersion);
   return url.toString();
 }
 
 export function codexModelsHeaders(
   account: ProviderAccount | null,
+  clientVersion = CODEX_CLIENT_FLOOR,
 ): Record<string, string> {
   return {
     accept: "application/json",
     "OpenAI-Beta": "responses=experimental",
     originator: CODEX_ORIGINATOR,
-    version: CODEX_CLIENT_VERSION,
+    version: clientVersion,
     ...(account?.id == null ? {} : { "chatgpt-account-id": account.id }),
   };
 }

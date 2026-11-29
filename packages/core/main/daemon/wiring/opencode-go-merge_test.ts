@@ -6,6 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { modelSchemaSteps } from "../../../lophn-agent/models/mod.ts";
 import {
+  providerCodexModelVersionSchemaSteps,
   providerMultiCredentialsSchemaSteps,
   providerReportedModelLimitsSchemaSteps,
   providerSchemaSteps,
@@ -44,6 +45,7 @@ async function setup(root: string) {
     ...providerSchemaSteps,
     ...providerReportedModelLimitsSchemaSteps,
     ...providerMultiCredentialsSchemaSteps,
+    ...providerCodexModelVersionSchemaSteps,
     ...modelSchemaSteps,
   ]) {
     db.exec(step.sql);

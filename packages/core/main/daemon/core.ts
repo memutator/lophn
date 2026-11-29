@@ -26,6 +26,7 @@ import {
   checkRestart,
   ensureLedgerId,
 } from "../../storage/migration/mod.ts";
+import { CODEX_CLIENT_VERSION_KEY } from "../../lophn-agent/providers/codex-version.ts";
 import { ensureMachine, readOsMachineId } from "../../machine/mod.ts";
 import {
   acquireInstanceLock,
@@ -308,6 +309,14 @@ async function open(
     ledgerPath,
     clock,
     seed: seedOf(random),
+    ...(ctx.peek.codexClient?.version === undefined
+      ? {}
+      : {
+          workerEnv: {
+            ...process.env,
+            [CODEX_CLIENT_VERSION_KEY]: ctx.peek.codexClient?.version,
+          },
+        }),
     modules: options.teamModules,
     assembled: assembled.value,
     source: ctx.statusSource,

@@ -13,6 +13,7 @@ import { createProviderRefresher } from "./oauth-refresh.ts";
 import { PROVIDER_ACCOUNT_DECLARATIONS } from "./objects.ts";
 import { loadProvider } from "./store.ts";
 import {
+  providerCodexModelVersionSchemaSteps,
   providerMultiCredentialsSchemaSteps,
   providerReportedModelLimitsSchemaSteps,
   providerSchemaSteps,
@@ -22,7 +23,8 @@ import { OBJECT_REMOVALS_SCHEMA_STEP } from "../../object-graph/schema.ts";
 const ID = "pvd_00000000000000000000000001";
 const ACCESS = "provider.crd_00000000000000000000000001";
 const ENDPOINT = "https://chatgpt.com/backend-api/codex";
-const MODELS_URL = `${ENDPOINT}/models?client_version=0.159.0`;
+const CODEX_VERSION = "0.173.0";
+const MODELS_URL = `${ENDPOINT}/models?client_version=${CODEX_VERSION}`;
 const NOW = Date.parse("2026-10-17T00:00:00.000Z");
 const at = (ms: number) => new Date(ms).toISOString();
 
@@ -33,6 +35,7 @@ function setup(expiresAtMs: number, product: "chatgpt" | "claude" = "chatgpt") {
   for (const step of providerSchemaSteps) db.exec(step.sql);
   for (const step of providerReportedModelLimitsSchemaSteps) db.exec(step.sql);
   for (const step of providerMultiCredentialsSchemaSteps) db.exec(step.sql);
+  for (const step of providerCodexModelVersionSchemaSteps) db.exec(step.sql);
   const sql: Sql = {
     run: (query, params) => db.prepare(query).run(...params),
     get: (query, params) => db.prepare(query).get(...params) as never,
@@ -50,7 +53,7 @@ function setup(expiresAtMs: number, product: "chatgpt" | "claude" = "chatgpt") {
           ? { push: () => {} }
           : undefined,
   } as unknown as Tx;
-  const commands = createProviderCommands();
+  const commands = createProviderCommands(CODEX_VERSION);
   const definition = builtinProviderDefinition(
     product === "chatgpt" ? "openai" : "anthropic",
   );
@@ -80,8 +83,8 @@ function setup(expiresAtMs: number, product: "chatgpt" | "claude" = "chatgpt") {
   ]);
   // broken이면 저장이 모두 실패한다.
   const store = { broken: false };
-  const read = () => {
-    const found = loadProvider(sql, ID);
+  const read = (version = CODEX_VERSION) => {
+    const found = loadProvider(sql, ID, version);
     assert.ok(found.ok && found.value !== null);
     return found.value;
   };
@@ -92,7 +95,10 @@ function setup(expiresAtMs: number, product: "chatgpt" | "claude" = "chatgpt") {
     models?: () => Response,
   ) =>
     createProviderRefresher({
-      readProvider: (provider) => Promise.resolve(loadProvider(sql, provider)),
+      codexVersion: CODEX_VERSION,
+      readProvider: (provider) =>
+        Promise.resolve(loadProvider(sql, provider, CODEX_VERSION)),
+      listProviders: () => Promise.resolve(ok([read()])),
       secrets: {
         get: (name) =>
           secrets.has(name)
@@ -277,10 +283,17 @@ test("갱신하면 계정 model 목록과 Codex가 밝힌 한도가 저장되고
       output_limit: null,
     },
   };
-  const t = setup(NOW + 60_000);
+  const t = setup(NOW + 60 * 60_000);
   const first = t.refresher(token(), listed);
-  assert.deepStrictEqual(await first.prepareToken(use), ok(undefined));
+  await first.refreshMissingCodexModels();
   await first.idle();
+  assert.equal(
+    new Headers(t.sent[0]?.init.headers).get("version"),
+    CODEX_VERSION,
+  );
+  const nextVersion = t.read("0.174.0").credential;
+  assert.equal(nextVersion.reported_models, null);
+  assert.equal(nextVersion.reported_model_limits, undefined);
   assert.deepStrictEqual(t.read().credential.reported_models, kept);
   assert.deepStrictEqual(t.read().credential.reported_model_limits, keptLimits);
 

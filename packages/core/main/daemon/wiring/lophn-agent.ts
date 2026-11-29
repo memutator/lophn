@@ -1,5 +1,8 @@
 // lophn-agent의 정의 쪽(provider login, agent profile). 쓰기 앞 처리기가 두 곳이라
 // wiring이 둘이다(assembly.ts의 순서가 접는 순서다).
+import { readFileSync } from "node:fs";
+import { mkdir, rename, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { z } from "zod";
 import { createIdSource, err, ok, type Result } from "../../../../base/mod.ts";
 import { publishStateChanged } from "../../../../protocol/events/changes.ts";
@@ -27,6 +30,10 @@ import type { AuthenticatedContext } from "../../../../protocol/server/mod.ts";
 import { openCallbackListener } from "../../../lophn-agent/extensions/mcp-auth-control.ts";
 import { createGlobalInstructionsHandlers } from "../../../lophn-agent/instructions/global.ts";
 import { createIssuerRequests } from "../../../lophn-agent/issuer-requests.ts";
+import {
+  CODEX_CLIENT_VERSION_KEY,
+  chooseCodexClientVersion,
+} from "../../../lophn-agent/providers/codex-version.ts";
 import {
   builtinTarget,
   type ConnectTarget,
@@ -144,7 +151,26 @@ export const lophnAgentProviderLoginWiring: WiringFactory = () => {
   return {
     name: "lophn-agent-provider-login",
     dataSteps: [opencodeGoMergeStep, providerCredentialsSecretsStep],
+    prepare(ctx) {
+      const directory = join(ctx.root.path, "cache");
+      const path = join(directory, "codex-client-version.json");
+      const override = process.env[CODEX_CLIENT_VERSION_KEY];
+      const codex = chooseCodexClientVersion({
+        ...(override === undefined ? {} : { override }),
+        clock: ctx.clock,
+        readCache: () => readFileSync(path, "utf8"),
+        async writeCache(text) {
+          await mkdir(directory, { recursive: true });
+          const temp = path + ".tmp";
+          await writeFile(temp, text);
+          await rename(temp, path);
+        },
+        refreshEnabled: process.env[TEST_PROVIDER_TARGETS] === undefined,
+      });
+      ctx.provide("codexClient", codex);
+    },
     async build(ctx) {
+      const codexVersion = ctx.codexClient.version;
       // 연결 중에 core가 죽어 남은 임시 key(`provider.<id>.new.<꼬리>`)를 치운다. API가 열리기 전이라 진행 중인 연결의 것을
       // 지우지 않는다(secrets wiring이 먼저 저장소를 연다). 못 지운 이름은 log에 남기고 기동은 잇는다.
       const names = ctx.secretStore.names();
@@ -228,6 +254,7 @@ export const lophnAgentProviderLoginWiring: WiringFactory = () => {
         writer: (inner) => {
           login = withProviderLogin(inner, {
             http: requests.fetch,
+            codexVersion,
             openListener: openCallbackListener,
             secrets: ctx.secretStore,
             newKey: () => ids.newId("idk"),
@@ -250,6 +277,7 @@ export const lophnAgentProviderLoginWiring: WiringFactory = () => {
           // custom provider의 model 목록 읽기. login 바깥에 있어 ChatGPT 연결은 거치지 않는다.
           return withProviderModelList(login, {
             http: requests.fetch,
+            codexVersion,
             secrets: ctx.secretStore,
             readProvider,
             newKey: () => ids.newId("idk"),

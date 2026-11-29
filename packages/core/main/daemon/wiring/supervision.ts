@@ -5,6 +5,8 @@ import type { KindLaunchSpec } from "../../../../protocol/supervision/mod.ts";
 import { APPS_SUPERVISOR_KIND } from "../../../apps/control.ts";
 import { npmConfigEnvironment } from "../../../apps/releases/prepare/environment.ts";
 import { platformEntry } from "../../../install-and-update/mod.ts";
+import { CODEX_CLIENT_VERSION_KEY } from "../../../lophn-agent/providers/codex-version.ts";
+import { AGENT_RUNTIME_KIND } from "../../../lophn-agent/run-loop/runtime.ts";
 import { createSupervisor } from "../../../supervision/responsiveness/mod.ts";
 import { windowsEnvironment } from "../../../supervision/security/child-env.ts";
 import type { IoListener, Supervisor, WiringFactory } from "./context.ts";
@@ -22,6 +24,10 @@ export const supervisionWiring: WiringFactory = () => ({
         clock: ctx.clock,
         env: (kind) => ({
           LOPHN_WORKER_KIND: kind,
+          ...(kind === AGENT_RUNTIME_KIND &&
+          ctx.peek.codexClient?.version !== undefined
+            ? { [CODEX_CLIENT_VERSION_KEY]: ctx.peek.codexClient?.version }
+            : {}),
           LOPHN_HOME: ctx.root.path,
           NODE_COMPILE_CACHE: compileCache,
           // child가 자기 설정과 도구(git 등)를 찾는 데 필요한 둘과 telemetry 설정만 준다. 그 밖 환경은 복사하지 않는다.

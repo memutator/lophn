@@ -119,6 +119,10 @@ elements:
             kind: component
             description: runtime이 harness(claude-code, codex, opencode, omp, antigravity)인 agent의 session·queue·turn 기록·harness session id와 daemon-level HarnessCatalogManager(model catalog discovery·cache)를 core가 다루는 쪽. 실행은 단일 상주 ACP adapter(`tab` 모드·`background` 모드)로 한다.
 
+          - id: harness-accounts
+            kind: component
+            description: lophn이 띄우는 Claude Code·Codex의 추가 계정. 레지스트리(ledger `harness_accounts`), data root 안 계정 폴더(로그인·실행 상태만 따로, skill·설정·대화 기록은 사람의 기본 폴더와 link·병합), 그 CLI의 로그인 명령을 띄워 하는 등록·다시 로그인·지우기, 띄울 때의 `CLAUDE_CONFIG_DIR`·`CODEX_HOME`. secret은 갖지 않고 사람의 기본 폴더는 바꾸지 않는다.
+
       - id: events
         kind: component
         description: commit 뒤 agent event와 남지 않는 event(`StateChanged`의 `carry_files` 같은 바뀜 신호 포함)를 화면과 연결된 컴퓨터에 내는 Bus와 Gateway.

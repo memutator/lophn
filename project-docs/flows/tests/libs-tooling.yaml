@@ -299,3 +299,8 @@ files:
   - path: tools/records_test.ts
     covers: []
     note: change-log의 platform_note 규칙(0.23.155 cutoff, 역량 표면 module prefix, slug 형식, manifest 대조)과 platform-notes.json·note header 검증을 보는 도구 test
+
+  - path: packages/cli/commands/provider_test.ts
+    covers: [provider-activate-credential:not_found]
+    note: "<cred>가 둘 이상에 맞으면 고르지 않고 invalid_input(ambiguous)과 후보를 보이고, API key는 argv로 받지 않으며 어떤 출력(--json 포함)에도 key·token 값이 없다"
+

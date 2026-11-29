@@ -123,6 +123,10 @@ modules:
     boundary: core
     notes: 사람과 agent의 터미널. PTY host(host/, core가 자식으로 띄운다; `@xterm/headless` 기반 TUI 모드 추적·붙은 창 없을 때 DA/DSR/OSC 10·11 질의 회신·모델용 평문/반전 구간 snapshot 포함), 순수 입력 인코더(`input-encoder.ts`, type·paste·press·SGR mouse), 그 감독, 터미널 service(열기 순서, 출력 lease, 사람 입력 hook, route handler), 사람의 login env와 `lophn` 경로. 다른 module을 import하지 않고 base와 protocol만 쓴다. 다른 쪽은 ports.ts의 `Terminals`·`PersonEnv`로 닿고 core/main의 wiring/terminals.ts가 끼운다.
 
+  - path: packages/core/harness-accounts
+    boundary: harness-accounts
+    notes: Claude Code·Codex 계정 레지스트리(schema·commands·store), 계정 폴더 layout(`layout.ts`, 소유 표시·link·settings 3-way 병합·Codex staging·Keychain 이름), 로그인 명령 부품(`cli-login.ts`)과 등록·다시 로그인·지우기 처리기(`sign-in.ts`). base와 protocol만 쓴다. core/main의 wiring/harness-accounts.ts가 writer 앞 처리기·memory route와 띄울 때의 env(`HarnessAccountLaunch`)를 낸다.
+
   - path: packages/core/harness-gui
     boundary: harness-host-core
     notes: core 안 단일 상주 harness 런타임 어댑터(Claude Code, Codex, OpenCode, omp, Antigravity). 터미널 `<harness> --gui`(`tab` 모드), 터미널 없는 `background` 모드, `fetchCatalog` model discovery와 `launch` 번들 번역을 담당한다. core/main의 wiring/harness-runners.ts가 띄운다.

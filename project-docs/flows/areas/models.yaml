@@ -989,11 +989,19 @@ flows:
       - "사람이 아니면 forbidden이다(requireUser)"
       - "provider가 없으면 not_found, revision이 다르면 conflict다"
       - "정의의 auth_kinds에 없는 방식이거나 원격 주소에 none이면 invalid_input이다"
-      - "같은 OAuth 계정(account.id 또는 email 일치)이 이미 있으면 중복 생성하지 않고 기존 credential을 갱신한다. 없으면 새 credential을 추가한다"
-      - "activate가 false가 아니면 새·갱신 credential을 active로 만들고 필요 시 provider endpoint를 맞춘다"
+      - "같은 OAuth 계정을 (계정, 조직) 두 축으로 판정한다(sameOAuthIdentity: 조직이 다르면 다른 계정, id가 같아도 이메일이 다르면 다른 계정, 옛 행에만 조직이 없으면 올리기). 같은 계정이 쓸 수 있는 상태(available·usage_wait)로 있으면 conflict(duplicate_account, 그 계정의 이메일·조직)이고 행은 그대로다"
+      - "같은 계정이 revoked·rejected면 그 행을 되살린다(outcome updated). 이름과 순서(logged_in_at)는 그대로다. 아니면 새 행을 더한다(outcome added)"
+      - "activate가 true일 때만 그 행을 active로 만든다(기본은 그대로). providers.endpoint는 바꾸지 않는다: endpoint는 credential kind로 정한다"
     outcomes:
       - id: added
         observe: ["ledger:providers", "ledger:provider_credentials", "response"]
+      - id: updated
+        when: "같은 OAuth 계정의 revoked·rejected 행을 되살렸다"
+        observe: ["ledger:provider_credentials", "response"]
+      - id: duplicate-account
+        code: conflict
+        when: "같은 OAuth 계정이 쓸 수 있는 상태로 이미 있다(details.reason duplicate_account)"
+        observe: ["response"]
       - id: not_found
         code: not_found
         when: "provider가 없다"
@@ -1017,15 +1025,15 @@ flows:
     unclear: []
 
   - id: provider-activate-credential
-    title: "provider의 등록된 credential 중 하나를 활성(active)으로 전환한다"
+    title: "provider의 등록된 credential 중 하나를 활성(active)으로 전환한다. 새 session이 이 계정으로 고정된다"
     actor: person
     entries: [route:providers/activate-credential]
     boundary: [models]
     code: [packages/core/lophn-agent/providers/commands.ts, packages/core/lophn-agent/providers/model.ts]
     steps:
-      - "사람이 아니면 forbidden이다(requireUser)"
+      - "사람과 agent가 부른다(사람이 짠 계정 돌려쓰기 정책을 agent·workflow가 따른다). 그 밖의 actor는 dispatch가 forbidden이다"
       - "provider 또는 credential이 없으면 not_found, revision이 다르면 conflict다"
-      - "대상 credential을 active=1로, 기존 active를 0으로 바꾸고 필요 시 provider endpoint를 맞춘다"
+      - "대상 credential을 active=1로, 기존 active를 0으로 바꾼다. 목록 순서와 endpoint는 그대로다. 이미 고정된 session은 그 계정 그대로다"
     outcomes:
       - id: activated
         observe: ["ledger:providers", "ledger:provider_credentials", "response"]
@@ -1039,12 +1047,82 @@ flows:
         observe: ["response"]
       - id: forbidden
         code: forbidden
-        when: "사람이 아닌 actor가 불렀다"
+        when: "사람·agent가 아닌 actor가 불렀다(dispatch)"
         observe: ["response"]
     crosses_process: false
     risk: []
     refs: []
-    docs: []
+    docs: [architecture/agent-definition.md]
+    unclear: []
+
+  - id: provider-rename-credential
+    title: "credential의 이름(label)만 바꾼다"
+    actor: person
+    entries: [route:providers/rename-credential]
+    boundary: [models]
+    code: [packages/core/lophn-agent/providers/commands.ts]
+    steps:
+      - "사람이 아니면 forbidden이다(requireUser)"
+      - "provider 또는 credential이 없으면 not_found, revision이 다르면 conflict다"
+      - "label만 바꾼다(앞뒤 공백을 떼고 64자, 빈 값은 이름 없음). secret·상태·순서·session은 그대로다"
+    outcomes:
+      - id: renamed
+        observe: ["ledger:provider_credentials", "response"]
+      - id: not_found
+        code: not_found
+        when: "provider 또는 credential이 없다"
+        observe: ["response"]
+      - id: conflict
+        code: conflict
+        when: "revision이 바뀌었다"
+        observe: ["response"]
+      - id: forbidden
+        code: forbidden
+        when: "사람이 아닌 actor가 불렀다"
+        observe: ["response"]
+    crosses_process: false
+    refs: []
+    docs: [architecture/agent-definition.md]
+    unclear: []
+
+  - id: provider-reauthenticate-credential
+    title: "다시 로그인한 OAuth 계정이 그 행의 계정일 때만 만료와 상태를 갱신한다"
+    actor: system
+    entries: [route:providers/reauthenticate-credential]
+    boundary: [models]
+    code: [packages/core/lophn-agent/providers/commands.ts, packages/core/lophn-agent/providers/model.ts]
+    steps:
+      - "로그인 처리기(provider-login-finish)가 로그인을 시작한 사람의 context로 부른다. 사람이 아니면 forbidden이다"
+      - "provider 또는 credential이 없으면 not_found, revision이 다르면 conflict다. OAuth 행이 아니면 invalid_input이다"
+      - "새 token의 계정이 그 행과 sameOAuthIdentity가 아니면 conflict(account_mismatch, expected·actual)이고 행은 그대로다"
+      - "같으면 만료·refreshed_at·state available을 쓰고 label과 logged_in_at은 그대로 둔다"
+    outcomes:
+      - id: reauthenticated
+        observe: ["ledger:provider_credentials", "response"]
+      - id: account-mismatch
+        code: conflict
+        when: "다른 계정으로 로그인했다"
+        observe: ["response"]
+      - id: conflict
+        code: conflict
+        when: "revision이 바뀌었다"
+        observe: ["response"]
+      - id: not_found
+        code: not_found
+        when: "provider 또는 credential이 없다"
+        observe: ["response"]
+      - id: invalid_input
+        code: invalid_input
+        when: "OAuth credential이 아니다"
+        observe: ["response"]
+      - id: forbidden
+        code: forbidden
+        when: "사람이 아닌 actor가 불렀다"
+        observe: ["response"]
+    crosses_process: false
+    risk: [secret]
+    refs: []
+    docs: [architecture/agent-definition.md]
     unclear: []
 
   - id: provider-remove-credential
@@ -1057,7 +1135,7 @@ flows:
       - "사람이 아니면 forbidden이다(requireUser)"
       - "provider 또는 credential이 없으면 not_found, revision이 다르면 conflict다"
       - "credential이 하나뿐이면 conflict다(DisconnectProvider로 끊어야 한다)"
-      - "대상 credential과 model block을 지우고, active였다면 남은 것 중 가장 최근 항목을 active로 승계하며 endpoint를 맞춘다"
+      - "대상 credential과 model block을 지우고, active였다면 남은 것 중 가장 최근 항목을 active로 승계한다. 그 credential에 고정된 session의 다음 turn은 다른 계정으로 넘어가지 않고 멈춘다"
       - "쓰기 앞 처리기가 commit 뒤 해당 credential의 secret 값을 지운다"
     outcomes:
       - id: removed
@@ -1407,11 +1485,11 @@ flows:
     boundary: [models]
     code: [packages/core/lophn-agent/providers/login.ts, packages/core/lophn-agent/providers/connect-key.ts, packages/core/lophn-agent/providers/oauth.ts, packages/core/lophn-agent/providers/oauth-chatgpt.ts, packages/core/lophn-agent/providers/oauth-claude.ts, packages/core/lophn-agent/providers/oauth-antigravity.ts]
     steps:
+      - "{provider, label?, activate?}면 연결된 provider에 계정 추가, {provider, credential}이면 그 OAuth 행 다시 로그인이다. 모르는 provider·credential은 not_found, OAuth가 아닌 행은 invalid_input이다"
       - "대상을 정한다: 정의 key면 그 정의와 주소(ChatGPT는 inference endpoint)다. 모르는 key는 not_found, OAuth가 없는 정의는 invalid_input이다. agent의 요청이면 열린 sign_in 요청의 target.login(core가 요청 때 정한 id와 대상)을 그대로 쓴다. 열려 있지 않으면 not_found, provider sign_in 요청이 아니면 invalid_input이다"
       - "부른 사람의 자격으로 providers/list를 읽어 그 정의가 이미 이어져 있으면 conflict다. 정의 key면 provider-connect-key와 같은 표로 id를 고른다"
-      - "부른 쪽이 기기(principal `device:`)이고 정의의 flow가 loopback이면 port를 열지 않고 PKCE·state와 redirect_uri만 만들어 callback_mode를 remote_handoff로 돌려준다. 기기가 사람이 돌아온 주소를 providers/sign-in-callback으로 건네면 이 기계에서 교환·저장한다"
-      - "같은 정의의 앞 로그인을 치운다: 끝난 상태는 지우고 기다리던 것은 cancelled로 닫는다"
-      - "PKCE 제품(ChatGPT, Claude, Antigravity)은 정의된 고정 callback port에 loopback listener를 먼저 열고 S256 challenge와 state로 주소를 만든다. 다른 프로그램이 그 port를 쓰면 conflict다. 다른 이유로 열지 못하면 unavailable이다"
+      - "부른 쪽이 기기(principal `device:`)이고 정의의 flow가 loopback이면 port를 열지 않고 PKCE·state와 redirect_uri만 만들어 callback_mode를 remote_handoff로 돌려준다. 로컬 로그인도 사람이 돌아온 주소를 붙여 넣으면(다른 browser 프로필에서 연 경우) providers/sign-in-callback으로 받는다. 먼저 온 하나만 쓴다"
+      - "같은 정의의 앞 로그인을 치운다(끝난 상태는 지우고 기다리던 것은 cancelled로 닫는다). PKCE 제품(ChatGPT, Claude, Antigravity)은 정의된 고정 callback port에 loopback listener를 먼저 열고 S256 challenge와 state로 주소를 만든다. 다른 프로그램이 그 port를 쓰면 conflict다. 다른 이유로 열지 못하면 unavailable이다"
       - "device code 제품(SuperGrok)은 발급자의 device 주소를 발급자 요청 대기열로 불러 user code와 확인 주소를 받는다. 응답이 모자라거나 8초 안에 답이 없거나 device code가 없으면 unavailable이다"
       - "로그인 세션(state, verifier, device code)은 메모리에만 두고 상태를 waiting으로 둔 뒤 StateChanged{providers, <provider>}를 낸다. core가 뒤에서 기다리기 시작한다(provider-login-finish)"
     outcomes:
@@ -1447,15 +1525,16 @@ flows:
     title: "core가 구독 로그인을 기다려 token을 저장하고 provider를 잇고, 화면은 그 상태를 읽는다"
     actor: person
     entries: [route:providers/sign-in-state, route:providers/sign-in-callback]
-    uses: [route:providers/connect, route:provider-credentials/record-models, route:issuer-requests/take, route:issuer-requests/done]
+    uses: [route:providers/connect, route:providers/add-credential, route:providers/reauthenticate-credential, route:providers/remove-credential, route:provider-credentials/record-models, route:issuer-requests/take, route:issuer-requests/done]
     boundary: [models, secrets]
     code: [packages/core/lophn-agent/providers/login.ts, packages/core/lophn-agent/providers/oauth.ts, packages/core/lophn-agent/providers/oauth-secrets.ts, packages/core/lophn-agent/providers/oauth-chatgpt.ts, packages/core/lophn-agent/providers/oauth-claude.ts, packages/core/lophn-agent/providers/oauth-antigravity.ts, packages/shell/renderer/desktop/settings/sign-in.ts]
     steps:
       - "core가 정의의 간격마다 세션을 한 번 본다. 발급자에 닿지 못한(unavailable) 것은 연달아 3번까지 다시 보고, 한 번 놓친 뒤 세션이 없으면(not_found) unavailable로 끝낸다. 기한(expires_at)이 지나면 not_found로 끝낸다"
       - "PKCE는 callback이 없으면 다시 기다린다. 있으면 세션을 끝낸다. 발급자가 error로 거절했거나 state가 이 시도의 것이 아니면 forbidden이다. device는 authorization_pending이나 slow_down이면 다시 기다리고 expired_token이면 not_found, 그 밖의 거절이나 token이 모자라면 forbidden이다"
       - "token 교환(PKCE): 발급자가 200이 아니면 forbidden이다. Antigravity는 refresh가 없거나 control plane이 401이면 unauthorized, 403이면 forbidden, project를 정하지 못하면 unavailable이다. ChatGPT는 계정 id가 없으면 forbidden이다"
-      - "기기(principal `device:`)가 시작한 로그인은 잇기 직전에 그 기기의 터미널 입력 허락을 다시 보고, 꺼졌으면 받은 token을 버리고 forbidden으로 끝낸다. ConnectProvider를 로그인을 시작한 사람의 context로 writer에 부른다. 같은 id가 있으면 conflict다(token은 저장하지 않았다). 연결된 뒤에 token 세 이름을 secrets.json에 쓴다. 못 쓰면 store-failed다. 연결되면 계정 model 목록을 뒤에서 읽어 record-models로 저장한다(실패는 삼킨다)"
-      - "끝나면 상태를 connected나 failed(code)로 바꾸고 StateChanged{providers, <provider>}를 낸다. agent의 sign_in 요청으로 시작했으면 그 요청을 signed_in이나 그 오류로 core가 끝낸다"
+      - "기기(principal `device:`)가 시작한 로그인은 잇기 직전에 그 기기의 터미널 입력 허락을 다시 보고, 꺼졌으면 받은 token을 버리고 forbidden으로 끝낸다"
+      - "token 셋을 임시 이름(`provider.<crd>.new.<꼬리>`)에 먼저 쓴다. 못 쓰면 ledger를 건드리지 않고 store-failed다. 그 뒤 ConnectProvider(첫 연결)·AddProviderCredential(계정 추가)·ReauthenticateProviderCredential(다시 로그인)을 시작한 사람의 context로 부른다. 같은 id면 conflict, 같은 계정이면 duplicate_account, 다른 계정으로 다시 로그인했으면 account_mismatch다(옛 token 그대로). 성공하면 정식 이름으로 옮기고(못 옮기면 바꾼 이름을 옛 값으로 되돌리고 새로 더한 행을 지운다) 임시 이름은 늘 지운다. 연결되면 계정 model 목록을 뒤에서 읽어 record-models로 저장한다(실패는 삼킨다)"
+      - "끝나면 상태를 connected(outcome added·updated, 계정 이메일·조직)나 failed(code, reason)로 바꾸고 StateChanged{providers, <provider>}를 낸다. agent의 sign_in 요청으로 시작했으면 그 요청을 signed_in이나 그 오류로 core가 끝낸다"
       - "화면(desktop Settings, card, 폰)은 providers/sign-in-state를 StateChanged로 다시 읽어 따라간다. 모르는 login은 not_found다. 끝난 상태는 core가 사는 동안, 같은 정의로 새 로그인을 시작할 때까지 남는다"
     outcomes:
       - id: pending
@@ -1477,7 +1556,13 @@ flows:
         when: "state failed, code unavailable: 발급자에 연달아 3번 닿지 못했다. 한 번 놓친 뒤 세션이 없다. Antigravity project를 정하지 못했다"
         observe: ["event:StateChanged", "response"]
       - id: store-failed
-        when: "state failed, code unavailable: 연결 뒤 token을 secrets.json에 쓰지 못했다(provider는 token 없이 남는다)"
+        when: "state failed, code unavailable: token을 secrets.json에 쓰지 못했다. 임시 이름에 못 썼으면 ledger를 건드리지 않았고, 정식 이름으로 못 옮겼으면 새로 더한 행을 지웠다(첫 연결 행은 Disconnect가 사람 확인이라 남는다)"
+        observe: ["event:StateChanged", "response"]
+      - id: duplicate-account
+        when: "state failed, code conflict, reason duplicate_account: 같은 계정이 이미 있다. 그 계정의 이메일·조직을 싣는다"
+        observe: ["event:StateChanged", "response"]
+      - id: account-mismatch
+        when: "state failed, code conflict, reason account_mismatch: 다시 로그인한 계정이 그 행의 계정이 아니다. 옛 token이 그대로 쓰인다"
         observe: ["event:StateChanged", "response"]
       - id: conflict
         when: "state failed, code conflict: 같은 id의 provider가 이미 있다. 새 token은 저장하지 않았다"

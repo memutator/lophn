@@ -479,6 +479,19 @@ flows:
     docs: [architecture/remote.md]
 
 links:
+  - {entry: "cli:provider.list", flow: provider-read}
+  - {entry: "cli:provider.use", flow: provider-activate-credential}
+  - {entry: "cli:provider.rename", flow: provider-rename-credential}
+  - {entry: "cli:provider.remove", flow: provider-remove-credential}
+  - {entry: "cli:provider.disconnect", flow: provider-disconnect}
+  - {entry: "cli:provider.add", flow: provider-add-credential}
+  - {entry: "cli:provider.reauth", flow: provider-login-start}
+  - {entry: "cli:harness.account.list", flow: harness-account-list}
+  - {entry: "cli:harness.account.use", flow: harness-account-use}
+  - {entry: "cli:harness.account.rename", flow: harness-account-rename}
+  - {entry: "cli:harness.account.remove", flow: harness-account-remove}
+  - {entry: "cli:harness.account.add", flow: harness-account-sign-in}
+  - {entry: "cli:harness.account.reauth", flow: harness-account-sign-in}
   - {entry: "cli:agent.models", flow: agent-models-list}
   - {entry: "cli:agent.list", flow: agent-cards-list}
   - {entry: "cli:agent.card", flow: agent-card-read}

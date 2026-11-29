@@ -250,32 +250,14 @@ export const worktreesWiring: WiringFactory = () => {
               ]) as { identity: string } | undefined
             )?.identity ?? null,
         );
-        void ctx.eventDelivery
-          .publish({
-            publisher: "lophn",
-            release: null,
-            source: "lophn",
-            event: WORKTREE_CHANGED_EVENT,
-            payload: {
-              projectId: project,
-              projectIdentity: identity.ok ? identity.value : null,
-              worktreeId: worktree,
-              reason,
-              at: ctx.clock.now(),
-            },
-            chain: [],
-            parent: null,
-            audience: () => true,
-          })
-          .then((published) => {
-            if (!published.ok) {
-              ctx.telemetry.logger.warn({
-                component: "worktrees",
-                event: "worktree_changed_publish_failed",
-                fields: { message: published.error.message },
-              });
-            }
-          });
+        // 보이는 범위는 port가 payload의 project로 정한다.
+        ctx.lophnEvents.publish(WORKTREE_CHANGED_EVENT, {
+          projectId: project,
+          projectIdentity: identity.ok ? identity.value : null,
+          worktreeId: worktree,
+          reason,
+          at: ctx.clock.now(),
+        });
       };
       const appChanged = (project: Id<"prj">, worktree?: Id<"wkt">) => {
         if (worktree === undefined) {

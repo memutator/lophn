@@ -14,6 +14,7 @@ import {
   type NewTaskRow,
   type NotHandedReason,
   type Participant,
+  type StartedBy,
   type WorkflowEdit,
   type WorkflowInstance,
   type WorkflowState,
@@ -24,6 +25,7 @@ import {
   workflowInstanceSetAiTitle,
 } from "../../protocol/workflows/mod.ts";
 import { FAILURE_TEXTS, type Router, routerFor } from "../router/mod.ts";
+import { lophnEvent } from "../storage/ledger/after-commit.ts";
 import {
   WORKFLOW_SNAPSHOT_BLOB_FIELD_NAME,
   WORKFLOW_SNAPSHOT_BLOB_OWNER_KIND,
@@ -135,12 +137,26 @@ type Scope = {
   // 다른 컴퓨터로 넘기는 mail의 이름과 보내는 workspace.
   workflow: string;
   project: string;
+  // `lophn` event의 started_by다. 듣는 쪽이 자기가 시작한 instance의 event를 걸러낸다.
+  startedBy: StartedBy["kind"];
   at: string;
   participantModes?: Record<string, PermissionMode>;
   // YAML task 행을 고친다(flow의 task는 checkpoint 쓰기가 고친다).
   tracksTasks: boolean;
   draft: Draft;
 };
+
+function workflowEventBase(
+  scope: Pick<Scope, "instance" | "workflow" | "project" | "startedBy">,
+) {
+  return {
+    instance: scope.instance as Id<"wfi">,
+    workflow: scope.workflow,
+    project: scope.project as Id<"prj">,
+    started_by: scope.startedBy,
+    workspace: { kind: "project" as const, id: scope.project as Id<"prj"> },
+  };
+}
 
 const addLine = (scope: Scope, line: NewLine) =>
   appendLine(scope.tx.sql, scope.instance, scope.at, line);
@@ -308,6 +324,12 @@ function handed(
       at: scope.at,
     });
   }
+  lophnEvent(scope.tx, "workflow.step_handed", {
+    ...workflowEventBase(scope),
+    step: plan.step,
+    to: plan.human_turn ? "human" : "agent",
+    session: receiver,
+  });
   // ended는 넘긴 뒤에만 running으로 돌아온다. 못 넘긴 고치기가 아무도 일하지 않는 running을 만들지 않는다.
   if (scope.draft.state === "ended") {
     scope.draft.state = "running";
@@ -467,9 +489,21 @@ export function createWorkflowCommands(
   rename: CommandDefinition<typeof workflowInstanceRename>;
   setAiTitle: CommandDefinition<typeof workflowInstanceSetAiTitle>;
 } {
-  function finish(tx: Tx, scope: Scope): Result<WorkflowInstance> {
+  // before는 이 command가 시작할 때의 저장 상태다. running에서 ended가 되거나 stopped가 아니던 것이 stopped가 되면 끝을 낸다.
+  function finish(
+    tx: Tx,
+    scope: Scope,
+    before: WorkflowState,
+  ): Result<WorkflowInstance> {
     const updated = updateInstance(tx.sql, scope.instance, scope.draft);
     if (!updated.ok) return updated;
+    const after = scope.draft.state;
+    if (after !== before && (after === "ended" || after === "stopped")) {
+      lophnEvent(tx, "workflow.ended", {
+        ...workflowEventBase(scope),
+        outcome: after === "ended" ? "completed" : "stopped",
+      });
+    }
     const loaded = loadInstance(tx.sql, scope.instance);
     if (!loaded.ok) return loaded;
     const instance = loaded.value!;
@@ -533,6 +567,7 @@ export function createWorkflowCommands(
           instance: input.id,
           workflow: input.workflow,
           project: input.project,
+          startedBy: input.started_by.kind,
           at,
           ...(input.participant_modes !== undefined
             ? { participantModes: input.participant_modes }
@@ -568,7 +603,7 @@ export function createWorkflowCommands(
           if (!one.ok) return one;
           handedFirst = one.value;
         }
-        const instance = finish(tx, scope);
+        const instance = finish(tx, scope, "running");
         return instance.ok
           ? ok({ instance: instance.value, handed: handedFirst })
           : instance;
@@ -595,6 +630,7 @@ export function createWorkflowCommands(
           instance: input.instance,
           workflow: current.workflow,
           project: current.project,
+          startedBy: current.started_by.kind,
           at: tx.now(),
           ...(current.participant_modes !== undefined
             ? { participantModes: current.participant_modes }
@@ -671,6 +707,14 @@ export function createWorkflowCommands(
               break;
             }
             if (scope.tracksTasks) {
+              const answered = loadTask(tx.sql, input.instance, change.task);
+              if (!answered.ok) return answered;
+              if (answered.value?.assignee?.human === true) {
+                lophnEvent(tx, "workflow.human_answered", {
+                  ...workflowEventBase(scope),
+                  step: change.step,
+                });
+              }
               updateTask(tx.sql, input.instance, change.task, {
                 state: "completed",
                 output: {
@@ -991,7 +1035,7 @@ export function createWorkflowCommands(
           }
         }
         endWhenClosed(scope);
-        const instance = finish(tx, scope);
+        const instance = finish(tx, scope, current.state);
         return instance.ok
           ? ok({ instance: instance.value, line, handed: handedAll })
           : instance;
@@ -1008,6 +1052,8 @@ export function createWorkflowCommands(
         if (loaded.value === null) {
           return fail("not_found", "workflow instance not found");
         }
+        const before = loadTask(tx.sql, input.instance, input.key);
+        if (!before.ok) return before;
         const upserted = upsertCheckpointRow(tx.sql, {
           instance: input.instance,
           key: input.key,
@@ -1021,7 +1067,24 @@ export function createWorkflowCommands(
           ...(input.assignee !== undefined ? { assignee: input.assignee } : {}),
           at: tx.now(),
         });
-        return upserted.ok ? ok({ checkpoint: upserted.value }) : upserted;
+        if (!upserted.ok) return upserted;
+        // 사람 checkpoint(flow의 human())가 처음 completed가 된 때가 사람의 답이다.
+        if (
+          input.kind === "human" &&
+          input.state === "completed" &&
+          before.value?.state !== "completed"
+        ) {
+          lophnEvent(tx, "workflow.human_answered", {
+            ...workflowEventBase({
+              instance: loaded.value.id,
+              workflow: loaded.value.workflow,
+              project: loaded.value.project,
+              startedBy: loaded.value.started_by.kind,
+            }),
+            step: before.value?.step ?? null,
+          });
+        }
+        return ok({ checkpoint: upserted.value });
       },
     },
     rename: {

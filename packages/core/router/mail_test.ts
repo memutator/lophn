@@ -170,6 +170,8 @@ async function machine(self: string, policy: CallPolicy = DEFAULT_CALL_POLICY) {
   const tx = {
     sql,
     now: () => "2026-11-21T00:00:00.000Z",
+    // workflow command가 commit 뒤 낼 `lophn` event를 싣는 port다. 이 test는 보지 않는다.
+    port: () => ({ push: () => {} }),
     // mail은 id 모양을 schema로 검사한다.
     newId: (prefix: string) =>
       `${prefix}_0${String(index * 1_000_000 + ++counter).padStart(25, "0")}`,

@@ -98,6 +98,18 @@ export const workflowInstanceCreate = defineCommand({
   method: "create",
   name: "CreateWorkflowInstance",
   changes: [{ name: "workflow_instances", id: (input) => input.id }],
+  emits: [
+    {
+      event: "workflow.started",
+      payload: (_input, output) => ({
+        instance: output.instance.id,
+        workflow: output.instance.workflow,
+        project: output.instance.project,
+        started_by: output.instance.started_by.kind,
+        workspace: { kind: "project", id: output.instance.project },
+      }),
+    },
+  ],
   input: z.strictObject({
     id: idSchema("wfi"),
     project: idSchema("prj"),
@@ -222,6 +234,37 @@ export const workflowInstanceApply = defineCommand({
   method: "apply",
   name: "ApplyWorkflowChange",
   changes: [{ name: "workflow_instances", id: (input) => input.instance }],
+  // 멈춘 instance에 늦게 온 report도 줄이 남으므로 낸다. 넘기기·끝·사람의 답은 handler가 낸다.
+  emits: [
+    {
+      event: "workflow.reported",
+      payload: (input, output) =>
+        input.change.kind === "report"
+          ? {
+              instance: output.instance.id,
+              workflow: output.instance.workflow,
+              project: output.instance.project,
+              step: input.change.step,
+              started_by: output.instance.started_by.kind,
+              workspace: { kind: "project", id: output.instance.project },
+            }
+          : null,
+    },
+    {
+      event: "workflow.escalated",
+      payload: (input, output) =>
+        input.change.kind === "escalated"
+          ? {
+              instance: output.instance.id,
+              workflow: output.instance.workflow,
+              project: output.instance.project,
+              step: input.change.step,
+              started_by: output.instance.started_by.kind,
+              workspace: { kind: "project", id: output.instance.project },
+            }
+          : null,
+    },
+  ],
   input: z.strictObject({
     instance: idSchema("wfi"),
     change: changeSchema,

@@ -13,6 +13,7 @@ import type {
   RequestContext,
   Tx,
 } from "../../protocol/server/mod.ts";
+import { lophnEvent } from "../storage/ledger/after-commit.ts";
 import {
   isJobModeEscalated,
   isJobTargetUnavailable,
@@ -202,7 +203,12 @@ function turnFor(
         reason: null,
         created_at: now,
       });
-      jobHeld(tx, { job: id, run: created, job_title: job.title });
+      jobHeld(tx, {
+        job: job.id,
+        run: created,
+        job_title: job.title,
+        workspace: job.creator.workspace,
+      });
       jobsChanged(tx);
     } else {
       replaceJobRun(tx.sql, held.id as string, {
@@ -345,6 +351,21 @@ export function createDueCommands(): {
           session: input.session,
           started_at: tx.now(),
         });
+        // 결과(`{job_run}`)에 action과 job의 workspace가 없어 route emits가 아니라 여기서 낸다.
+        const machine = tx.port(jobMachinePort).id();
+        if (!machine.ok) return machine;
+        const job = loadJob(tx.sql, current.value.job, machine.value);
+        if (!job.ok) return job;
+        if (job.value !== null) {
+          lophnEvent(tx, "job.run_started", {
+            job: job.value.id,
+            job_run: input.job_run,
+            action: job.value.action.kind,
+            session: input.session,
+            instance: input.instance,
+            workspace: job.value.creator.workspace,
+          });
+        }
         jobsChanged(tx);
         return reload(tx, input.job_run);
       },
@@ -371,6 +392,18 @@ export function createDueCommands(): {
           ended_at: tx.now(),
           reason: input.reason,
         });
+        const machine = tx.port(jobMachinePort).id();
+        if (!machine.ok) return machine;
+        const job = loadJob(tx.sql, current.value.job, machine.value);
+        if (!job.ok) return job;
+        if (job.value !== null) {
+          lophnEvent(tx, "job.run_ended", {
+            job: job.value.id,
+            job_run: input.job_run,
+            state: input.state,
+            workspace: job.value.creator.workspace,
+          });
+        }
         jobsChanged(tx);
         return reload(tx, input.job_run);
       },

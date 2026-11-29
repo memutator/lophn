@@ -269,11 +269,38 @@ export const projectCommandsList = defineRead({
   errors,
 });
 
+// `project_command.changed`의 payload. command는 명령 id다(실행 줄이 아니다).
+function changed(
+  project: string,
+  command: string | null,
+  change:
+    | "added"
+    | "updated"
+    | "removed"
+    | "reordered"
+    | "imported"
+    | "settings",
+) {
+  return {
+    project,
+    command,
+    change,
+    workspace: { kind: "project" as const, id: project },
+  };
+}
+
 export const projectCommandsAdd = defineMemory({
   resource: "project_commands",
   method: "add",
   name: "ProjectCommandsAdd",
   changes: [{ name: "project_commands", id: (input) => input.project }],
+  emits: [
+    {
+      event: "project_command.changed",
+      payload: (input, output) =>
+        changed(input.project, output.command.id, "added"),
+    },
+  ],
   input: z.strictObject({
     project: idSchema("prj"),
     command: projectCommandInputSchema,
@@ -289,6 +316,12 @@ export const projectCommandsUpdate = defineMemory({
   method: "update",
   name: "ProjectCommandsUpdate",
   changes: [{ name: "project_commands", id: (input) => input.project }],
+  emits: [
+    {
+      event: "project_command.changed",
+      payload: (input) => changed(input.project, input.id, "updated"),
+    },
+  ],
   input: z.strictObject({
     project: idSchema("prj"),
     id: projectCommandIdSchema,
@@ -305,6 +338,13 @@ export const projectCommandsRemove = defineMemory({
   method: "remove",
   name: "ProjectCommandsRemove",
   changes: [{ name: "project_commands", id: (input) => input.project }],
+  emits: [
+    {
+      event: "project_command.changed",
+      payload: (input, output) =>
+        output.removed ? changed(input.project, input.id, "removed") : null,
+    },
+  ],
   input: z.strictObject({
     project: idSchema("prj"),
     id: projectCommandIdSchema,
@@ -320,6 +360,12 @@ export const projectCommandsReorder = defineMemory({
   method: "reorder",
   name: "ProjectCommandsReorder",
   changes: [{ name: "project_commands", id: (input) => input.project }],
+  emits: [
+    {
+      event: "project_command.changed",
+      payload: (input) => changed(input.project, null, "reordered"),
+    },
+  ],
   input: z.strictObject({
     project: idSchema("prj"),
     ids: z.array(projectCommandIdSchema).max(PROJECT_COMMANDS_MAX),
@@ -335,6 +381,15 @@ export const projectCommandsImport = defineMemory({
   method: "import",
   name: "ProjectCommandsImport",
   changes: [{ name: "project_commands", id: (input) => input.project }],
+  emits: [
+    {
+      event: "project_command.changed",
+      payload: (input, output) =>
+        output.added.length > 0
+          ? changed(input.project, null, "imported")
+          : null,
+    },
+  ],
   input: z.strictObject({
     project: idSchema("prj"),
     commands: z
@@ -356,6 +411,12 @@ export const projectCommandsSetSettings = defineMemory({
   method: "set_settings",
   name: "ProjectCommandsSetSettings",
   changes: [{ name: "project_commands", id: (input) => input.project }],
+  emits: [
+    {
+      event: "project_command.changed",
+      payload: (input) => changed(input.project, null, "settings"),
+    },
+  ],
   input: z.strictObject({
     project: idSchema("prj"),
     settings: projectCommandSettingsSchema,

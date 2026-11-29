@@ -97,15 +97,16 @@ flows:
       - "handoff가 있으면 시작 step의 첫 task(key는 step 이름, 맡은 쪽 assignee 포함)를 workflow_tasks에 쓰고 넘긴다"
       - "Router에 step 메시지를 넣으면 handed 줄(task key 포함)과 task started, 못 넣으면 not_handed 줄과 task failed를 쓴다. 다른 컴퓨터의 참가자(on)면 step call mail을 outbox에 넣고 보낸 쪽 program인 call 행을 쓴 뒤 receiver 없이 remote(machine, computer, call)를 실은 handed 줄을 쓴다"
       - "Router가 err를 주면 tx 전체가 되돌아가 줄도 행도 남지 않는다"
+      - "commit 뒤 lophn event `workflow.started`를 낸다. 첫 task를 넘겼으면 `workflow.step_handed`도 낸다(못 넘긴 not_handed는 내지 않는다). id와 종류만 싣고 듣는 쪽이 없으면 내지 않는다"
     outcomes:
       - id: handed
-        observe: [ledger:workflow_instances, ledger:workflow_lines, event:StateChanged, response]
+        observe: [ledger:workflow_instances, ledger:workflow_lines, event:StateChanged, response, event:AppEventPublished]
       - id: not-handed
         when: "handoff가 있으나 담당을 못 풀거나(on이 명단의 다른 컴퓨터로 풀리지 않으면 unknown_computer, private project에서 다른 컴퓨터로 넘기려 하면 unresolved) Router가 실패로 돌려줌(not_handed 줄)"
-        observe: [ledger:workflow_instances, ledger:workflow_lines, event:StateChanged, response]
+        observe: [ledger:workflow_instances, ledger:workflow_lines, event:StateChanged, response, event:AppEventPublished]
       - id: recorded
         when: "flow kind(handoff가 null). 넘기지 않는 started만 남는다"
-        observe: [ledger:workflow_instances, ledger:workflow_lines, event:StateChanged, response]
+        observe: [ledger:workflow_instances, ledger:workflow_lines, event:StateChanged, response, event:AppEventPublished]
       - id: conflict
         code: conflict
         when: "instance id가 이미 있음"
@@ -342,9 +343,10 @@ flows:
     steps:
       - "machine 자격만 받는다. 대상 instance가 없으면 not_found"
       - "(instance, key) task 행을 처음이면 더하고(step·맡은 쪽 없음) 상태·handle_ref·output·error를 고친 뒤 StateChanged(workflow_instances)를 낸다"
+      - "사람 checkpoint(kind human)가 전에 completed가 아니다가 completed가 되면 commit 뒤 lophn event `workflow.human_answered`를 낸다. id와 종류만 싣고 듣는 쪽이 없으면 내지 않는다"
     outcomes:
       - id: upserted
-        observe: [ledger:workflow_tasks, event:StateChanged, response]
+        observe: [ledger:workflow_tasks, event:StateChanged, response, event:AppEventPublished]
       - id: not_found
         code: not_found
         when: "instance가 없음"
@@ -499,16 +501,17 @@ flows:
       - "handoffs마다 Router에 넣고 handed(task started)나 not_handed(task failed) 줄을 남긴다. Router가 err를 주면 tx 전체를 되돌린다"
       - "YAML instance는 열린 task가 하나도 없으면 ended로 닫는다(어떤 change가 그렇게 했는지는 보지 않는다)"
       - "commit 뒤 StateChanged(workflow_instances)를 한 번 낸다"
+      - "commit 뒤 lophn event를 낸다: report 줄이면 `workflow.reported`, escalated 줄이면 `workflow.escalated`, 넘긴 handoff마다 `workflow.step_handed`, YAML task를 사람이 맡은 것(assignee.human)이면 그 report가 completed로 바꿀 때 `workflow.human_answered`, 상태가 running에서 ended로 가면 `workflow.ended`(completed), stopped가 아니던 것이 stopped가 되면 `workflow.ended`(stopped). 같은 상태에 머물면 `workflow.ended`는 내지 않는다. id와 종류만 싣고 듣는 쪽이 없으면 내지 않는다"
     outcomes:
       - id: applied
         when: "줄과 상태만 쓰고 넘기지 않음"
-        observe: [ledger:workflow_instances, ledger:workflow_lines, event:StateChanged, response]
+        observe: [ledger:workflow_instances, ledger:workflow_lines, event:StateChanged, response, event:AppEventPublished]
       - id: handed
         when: "넘김 성공"
-        observe: [ledger:workflow_instances, ledger:workflow_lines, event:StateChanged, response]
+        observe: [ledger:workflow_instances, ledger:workflow_lines, event:StateChanged, response, event:AppEventPublished]
       - id: not-handed
         when: "넘기려 했지만 담당을 풀지 못함"
-        observe: [ledger:workflow_instances, ledger:workflow_lines, event:StateChanged, response]
+        observe: [ledger:workflow_instances, ledger:workflow_lines, event:StateChanged, response, event:AppEventPublished]
       - id: conflict
         code: conflict
         when: "state_seq가 바뀌었거나 stopped인데 edit·stop을 요청함"
@@ -1440,6 +1443,7 @@ flows:
       - "놓친 차례(startup이거나 10분 넘게 늦은 차례)가 run 정책이면 queued로 한 번만 돌리고, hold 정책이면 held 줄(card)을 남긴다. held에 또 온 차례는 같은 줄에 접는다"
       - "제때 온 차례가 돌게 되면 기다리던 held 줄은 skipped(superseded)로 닫는다"
       - "시작할 queued 줄을 claimed_at과 함께 한 번만 넘기고, 다음 차례 시각을 돌려준다"
+      - "새 held 줄을 만들 때만 commit 뒤 lophn event `job.run_held`를 낸다(held 줄에 접을 때는 내지 않는다). id와 종류만 싣고 듣는 쪽이 없으면 내지 않는다"
     outcomes:
       - id: queued
         when: "차례가 queued 줄이 됨. 놓친 차례면 missed_count가 찬다"
@@ -1449,7 +1453,7 @@ flows:
         observe: [ledger:job_runs, event:StateChanged, response]
       - id: held
         when: "놓친 차례 + hold 정책. 대기 목록에 card가 뜸"
-        observe: [ledger:job_runs, event:StateChanged, response]
+        observe: [ledger:job_runs, event:StateChanged, response, event:AppEventPublished]
       - id: held-again
         when: "이미 held 줄이 있어 같은 줄에 접음"
         observe: [ledger:job_runs, event:StateChanged, response]
@@ -1578,9 +1582,10 @@ flows:
     steps:
       - "machine 자격만 받는다. job run이 없으면 not_found, queued가 아니면 conflict"
       - "running으로 바꾸고 run, instance, session id와 started_at을 적는다"
+      - "commit 뒤 lophn event `job.run_started`를 낸다. id와 종류만 싣고 듣는 쪽이 없으면 내지 않는다"
     outcomes:
       - id: running
-        observe: [ledger:job_runs, event:StateChanged, response]
+        observe: [ledger:job_runs, event:StateChanged, response, event:AppEventPublished]
       - id: conflict
         code: conflict
         when: "job run이 queued가 아님"
@@ -1609,13 +1614,14 @@ flows:
     steps:
       - "machine 자격만 받는다. job run이 없으면 not_found, queued나 running이 아니면 conflict"
       - "입력의 state로 닫고 ended_at을 적는다. reason은 호출한 쪽이 준 값을 그대로 적는다(시작 실패의 `<code>: <message>`)"
+      - "commit 뒤 lophn event `job.run_ended`를 낸다. id와 종류만 싣고 듣는 쪽이 없으면 내지 않는다"
     outcomes:
       - id: done
-        observe: [ledger:job_runs, event:StateChanged, response]
+        observe: [ledger:job_runs, event:StateChanged, response, event:AppEventPublished]
       - id: failed
-        observe: [ledger:job_runs, event:StateChanged, response]
+        observe: [ledger:job_runs, event:StateChanged, response, event:AppEventPublished]
       - id: cancelled
-        observe: [ledger:job_runs, event:StateChanged, response]
+        observe: [ledger:job_runs, event:StateChanged, response, event:AppEventPublished]
       - id: conflict
         code: conflict
         when: "job run이 이미 닫힘"

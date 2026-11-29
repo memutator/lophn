@@ -46,6 +46,10 @@ export type ProjectCommandRuntimeDeps = {
   clock: Clock;
   ids: IdSource;
   onRunChanged(project: Id<"prj">, run: ProjectCommandRun): void;
+  /** 터미널을 연 직후 한 번 부른다(열지 못한 실행은 부르지 않는다). `lophn` event `project_command.started`가 쓴다. */
+  onRunStarted?(project: Id<"prj">, run: ProjectCommandRun): void;
+  /** 끝 상태(succeeded·failed·stopped·timed_out)가 된 직후 한 번 부른다. */
+  onRunEnded?(project: Id<"prj">, run: ProjectCommandRun): void;
   /** `auto_open_preview`가 켜진 명령의 URL이 준비됐을 때 내장 browser 탭을 연다. */
   openPreview?(project: Id<"prj">, url: string): void;
   /** agent에게 로그를 넘길 때 알려진 비밀값을 마스킹한다. */
@@ -214,6 +218,7 @@ export function createProjectCommandRuntime(deps: ProjectCommandRuntimeDeps) {
       byTerminal.delete(state.run.terminal_id);
     }
     emit(state);
+    deps.onRunEnded?.(state.project, { ...state.run });
     const waiters = state.waiters.splice(0);
     for (const resolve of waiters) resolve({ ...state.run });
   }
@@ -470,6 +475,7 @@ export function createProjectCommandRuntime(deps: ProjectCommandRuntimeDeps) {
         terminal_id: runtime.terminal_ref,
         pid: runtime.shell_pid ?? null,
       };
+      deps.onRunStarted?.(project, { ...state.run });
       settle(state, runtime.exit_code, runtime.exit_signal ?? null);
       return ok(state);
     }
@@ -481,6 +487,7 @@ export function createProjectCommandRuntime(deps: ProjectCommandRuntimeDeps) {
       pid: runtime.shell_pid ?? null,
     };
     emit(state);
+    deps.onRunStarted?.(project, { ...state.run });
 
     const effectiveTimeout =
       timeoutOverrideMs ??

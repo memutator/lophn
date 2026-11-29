@@ -1387,7 +1387,7 @@ flows:
       - "sender가 살아 있는 앱 view의 main frame이 아니면 forbidden이다(app-ipc)"
       - "project 인자(prj_ id, pri_ identity 또는 project 이름)를 푼 뒤 사람 자격으로 worktrees.list를 읽는다"
       - "파일시스템 경로(path·repo_root·git_common_dir)를 뺀 읽기 전용 AppWorktree 목록만 돌려준다"
-      - "core가 worktree 목록·상태 바뀜을 앱 event (lophn, worktree.changed)로 낸다(status는 150ms 묶음, 만들기·지우기·브랜치는 바로). 선언의 subscriptions에 적은 앱만 app:event로 받고 useWorktrees가 다시 읽는다"
+      - "core가 worktree 목록·상태 바뀜을 앱 event (lophn, worktree.changed)로 낸다(status는 150ms 묶음, 만들기·지우기·브랜치는 바로). 그 project에 call 정책으로 닿는 앱만 app:event로 받고 useWorktrees가 다시 읽는다"
     outcomes:
       - id: listed
         observe: [response]

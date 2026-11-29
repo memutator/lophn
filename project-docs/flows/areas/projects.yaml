@@ -21,10 +21,10 @@ flows:
       - "같은 id나 같은 name(slug)의 project가 있으면 conflict로 거절한다"
       - "기계를 넘는 id를 정한다: clone(machine:projects-clone)은 다른 기계에서 들고 온 identity를 쓰고, 아니면 tx.newId로 새 pri_를 낸다. user가 identity를 주면 invalid_input이다. 이 기계의 다른 project(보관 포함)가 그 id를 지금이나 옛 identity로 가지면 conflict(details.reason identity_in_use)다"
       - "projects와 project_folders에 revision 1로 넣고(repo·remote는 null), 폴더마다 디스크 존재 여부(found)를 붙여 record를 돌려준다"
-      - "commit되고 replay가 아니면 core가 첫 폴더의 git 여부와 remote를 읽어 project.record_identity로 적는다(project-identity-record). 읽기가 실패해도 log 한 줄이고 응답은 그대로다"
+      - "commit되고 replay가 아니면 core가 첫 폴더의 git 여부와 remote를 읽어 project.record_identity로 적는다(project-identity-record). 읽기가 실패해도 log 한 줄이고 응답은 그대로다. 같은 commit 뒤 lophn event `project.created`도 낸다(project.add·project.clone은 이 command를 불러 한 번만 난다). id와 종류만 싣고 듣는 쪽이 없으면 내지 않는다"
     outcomes:
       - id: ok
-        observe: ["ledger:projects", "ledger:project_folders", "response"]
+        observe: ["ledger:projects", "ledger:project_folders", "response", event:AppEventPublished]
       - id: id-conflict
         code: conflict
         when: "같은 id의 project가 이미 있다"
@@ -253,9 +253,10 @@ flows:
       - "TargetAuthorization으로 status만 바뀐 후보를 판정한다"
       - "base_revision과 현재 status(active)를 맞춘다"
       - "projects의 status를 archived로 쓰고 revision을 올린다. 폴더의 파일은 건드리지 않는다"
+      - "commit 뒤 lophn event `project.archived`를 낸다. id와 종류만 싣고 듣는 쪽이 없으면 내지 않는다"
     outcomes:
       - id: archived
-        observe: ["ledger:projects", "response"]
+        observe: ["ledger:projects", "response", event:AppEventPublished]
       - id: not-found
         code: not_found
         when: "project id가 없다"
@@ -2890,9 +2891,10 @@ flows:
       - "agent가 agents·ask_before_run 칸을 넣거나 reorder·import를 부르면 forbidden으로 거절한다"
       - "agent의 add·update·remove는 project의 approve_agent_writes가 켜져 있으면 tool_gate/check에 project_command_definition으로 사람 승인을 거치고, 대기 중 정의가 바뀌면 conflict로 쓰지 않는다"
       - "project_commands/store로 ledger를 갱신하고 ProjectCommandsChanged를 발행한다"
+      - "성공하면 lophn event `project_command.changed`를 낸다(add·update·reorder 그대로, remove는 지웠을 때만, import는 더한 것이 있을 때만). command는 명령 id다. id와 종류만 싣고 듣는 쪽이 없으면 내지 않는다"
     outcomes:
       - id: ok
-        observe: [ledger:project_commands, event:ProjectCommandsChanged, response]
+        observe: [ledger:project_commands, event:ProjectCommandsChanged, response, event:AppEventPublished]
       - id: invalid-input
         code: invalid_input
         when: "입력이 schema·상한(50개)에 어긋난다"
@@ -2929,9 +2931,10 @@ flows:
     steps:
       - "사람 자격만 허용하고 agent 호출은 forbidden으로 거절한다"
       - "project_commands/store로 project_command_settings를 저장하고 ProjectCommandsChanged를 발행한다"
+      - "성공하면 lophn event `project_command.changed`(change settings)를 낸다. id와 종류만 싣고 듣는 쪽이 없으면 내지 않는다"
     outcomes:
       - id: ok
-        observe: [ledger:project_command_settings, event:ProjectCommandsChanged, response]
+        observe: [ledger:project_command_settings, event:ProjectCommandsChanged, response, event:AppEventPublished]
       - id: invalid-input
         code: invalid_input
         when: "입력이 schema에 맞지 않다"
@@ -2966,9 +2969,10 @@ flows:
       - "agent 호출은 허용 agent 목록을 검사하고, ask_before_run이 켜진 명령은 tool_gate/check에 project_command로 승인을 거친다"
       - "실행 직전 folderOfCwd로 기준 등록 폴더 아래 realpath를 검사하고(symlink 탈출 시 invalid_input), 이미 돌고 있으면 conflict를 낸다"
       - "전용 PTY를 열어 상태 변화를 ProjectCommandRunChanged로 발행하고, wait: true인 action은 종료까지 기다려 redaction된 출력 꼬리를 함께 돌려준다"
+      - "runtime이 전용 PTY를 연 직후 lophn event `project_command.started`를, 끝 상태(succeeded·failed·stopped·timed_out)가 되면 `project_command.ended`를 낸다(wait: true여도 route 끝을 기다리지 않는다). PTY를 열지 못한 실행은 둘 다 내지 않는다. id와 종류만 싣고 듣는 쪽이 없으면 내지 않는다"
     outcomes:
       - id: started
-        observe: [event:ProjectCommandRunChanged, response]
+        observe: [event:ProjectCommandRunChanged, response, event:AppEventPublished]
       - id: invalid-input
         code: invalid_input
         when: "입력 오류이거나 cwd가 등록 폴더 밖·symlink 탈출이다"
@@ -3004,9 +3008,10 @@ flows:
     steps:
       - "원격 기기 호출은 터미널 입력 허락을 확인하고, agent 호출은 허용된 명령만 멈춘다"
       - "명령별 직렬 큐에서 전용 PTY 프로세스 그룹에 SIGTERM → 3초 → SIGKILL(Windows taskkill /T /F)을 보내 stopped 상태로 전이한다. dismiss: true면 끝난·실패 실행 상태와 터미널 참조까지 정리하고 idle로 발행한다"
+      - "멈춘 실행이 끝 상태(stopped)가 되면 lophn event `project_command.ended`를 낸다(dismiss의 idle은 끝이 아니다). id와 종류만 싣고 듣는 쪽이 없으면 내지 않는다"
     outcomes:
       - id: stopped
-        observe: [event:ProjectCommandRunChanged, response]
+        observe: [event:ProjectCommandRunChanged, response, event:AppEventPublished]
       - id: invalid-input
         code: invalid_input
         when: "command와 all이 모두 없거나 입력이 틀리다"
@@ -3039,9 +3044,10 @@ flows:
     steps:
       - "원격 기기 허락과 agent 권한·실행 전 승인(ask_before_run)을 확인한다"
       - "명령별 직렬 큐에서 실행 중이면 멈춘 뒤 같은 terminal_ref(generation + 1)로 다시 시작한다"
+      - "runtime이 전용 PTY를 연 직후 lophn event `project_command.started`를, 끝 상태가 되면 `project_command.ended`를 낸다(멈춘 앞 실행의 끝도 난다). PTY를 열지 못한 실행은 둘 다 내지 않는다. id와 종류만 싣고 듣는 쪽이 없으면 내지 않는다"
     outcomes:
       - id: restarted
-        observe: [event:ProjectCommandRunChanged, response]
+        observe: [event:ProjectCommandRunChanged, response, event:AppEventPublished]
       - id: invalid-input
         code: invalid_input
         when: "입력 오류이거나 cwd realpath가 등록 폴더 밖이다"

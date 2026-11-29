@@ -108,6 +108,16 @@ export const projectApi = {
     method: "create",
     name: "project.create",
     changes: [{ name: "projects", id: (_input, output) => output.id }],
+    // project.add·project.clone은 core 안에서 이 command를 불러서 따로 달지 않는다.
+    emits: [
+      {
+        event: "project.created",
+        payload: (_input, output) => ({
+          project: output.id,
+          workspace: { kind: "project", id: output.id },
+        }),
+      },
+    ],
     input: projectRegisterInputSchema,
     output: projectRecordSchema,
     compare: z.strictObject({}),
@@ -141,6 +151,15 @@ export const projectApi = {
     method: "archive",
     name: "project.archive",
     changes: [{ name: "projects", id: (_input, output) => output.id }],
+    emits: [
+      {
+        event: "project.archived",
+        payload: (_input, output) => ({
+          project: output.id,
+          workspace: { kind: "project", id: output.id },
+        }),
+      },
+    ],
     input: projectRefInputSchema,
     output: projectRecordSchema,
     compare: projectBaseRevisionSchema,

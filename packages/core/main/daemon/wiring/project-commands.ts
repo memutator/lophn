@@ -185,6 +185,31 @@ export const projectCommandsWiring: WiringFactory = () => {
             payload: { project, run },
           } as BusEvent);
         },
+        onRunStarted(project, run) {
+          ctx.lophnEvents.publish("project_command.started", {
+            project,
+            command: run.command_id,
+            run: run.run_id,
+            worktree: run.worktree_id ?? null,
+            workspace: { kind: "project", id: project },
+          });
+        },
+        onRunEnded(project, run) {
+          // settle이 끝 상태로만 부른다.
+          ctx.lophnEvents.publish("project_command.ended", {
+            project,
+            command: run.command_id,
+            run: run.run_id,
+            status: run.status as
+              | "succeeded"
+              | "failed"
+              | "stopped"
+              | "timed_out",
+            exit_code: run.exit_code,
+            ended_by: run.ended_by,
+            workspace: { kind: "project", id: project },
+          });
+        },
         openPreview(project, url) {
           ctx.hostQueue.openTab({
             owner: "person",

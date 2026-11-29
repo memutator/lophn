@@ -12,7 +12,7 @@ import type {
   PermissionMode,
 } from "../../protocol/lophn-agent/mod.ts";
 import type { Tx } from "../../protocol/server/mod.ts";
-import { afterCommit } from "../storage/ledger/after-commit.ts";
+import { afterCommit, lophnEvent } from "../storage/ledger/after-commit.ts";
 
 // 시각은 Clock으로 읽고 timer는 이 port로 받는다. 테스트는 가짜를 꽂는다.
 export type JobTimers = {
@@ -212,17 +212,29 @@ export function jobsChanged(tx: Tx): void {
 }
 
 // 놓친 차례가 새 held 줄로 commit된 뒤 낼 `JobHeld`를 싣는 topic이다. wiring이 Bus로 낸다.
-// 이미 있는 held 줄이 갱신될 때는 싣지 않는다(사람은 이미 알고 있다).
+// 이미 있는 held 줄이 갱신될 때는 싣지 않는다(사람은 이미 알고 있다). `lophn` event `job.run_held`도 같은 때에 낸다.
+// workspace는 job을 만든 workspace(home이면 null)이고 `JobHeld` payload에는 싣지 않는다.
 export const JOB_HELD_TOPIC = "job_held";
 export function jobHeld(
   tx: Pick<Tx, "port" | "now">,
-  held: { job: string; run: string; job_title: string },
+  held: {
+    job: string;
+    run: string;
+    job_title: string;
+    workspace: JobRecord["creator"]["workspace"];
+  },
 ): void {
+  const { workspace, ...payload } = held;
   tx.port(afterCommit).push(JOB_HELD_TOPIC, {
     type: "JobHeld",
     subject: held.job,
     at: tx.now(),
-    payload: held,
+    payload,
+  });
+  lophnEvent(tx, "job.run_held", {
+    job: held.job,
+    job_run: held.run,
+    workspace,
   });
 }
 

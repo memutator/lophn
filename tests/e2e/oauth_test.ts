@@ -260,6 +260,8 @@ test("교환이 거절된 로그인은 failed이고 취소한 로그인은 liste
       state: "failed",
       provider: refused.provider,
       code: "forbidden",
+      reason: null,
+      account: null,
     });
 
     // 2. 취소: 상태가 cancelled이고 listener가 닫혀 있다.

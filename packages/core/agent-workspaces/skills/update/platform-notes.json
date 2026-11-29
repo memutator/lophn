@@ -4,5 +4,6 @@
   "coding-agent-harness-profiles",
   "skill-deployment",
   "workflow-tasks",
-  "multi-account"
+  "multi-account",
+  "ui-surfaces"
 ]

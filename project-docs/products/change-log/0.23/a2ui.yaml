@@ -1,0 +1,39 @@
+id: a2ui
+version: 0.23.205
+title: agent가 대화 안에 A2UI surface를 짜서 보이고 사람이 그 화면으로 답한다(desktop, 폰, harness GUI)
+platform_note: ui-surfaces
+modules: [packages/protocol, packages/core/lophn-agent, packages/core/router, packages/core/storage, packages/core/main, packages/core/harness-gui, packages/core/agent-workspaces, packages/core/apps, packages/cli, packages/coding-agent, packages/design, packages/design/native, packages/sdk, packages/shell/main, packages/shell/ipc, packages/shell/preload, packages/shell/renderer, packages/mobile]
+change: |
+  - 계약: `packages/protocol/a2ui`에 A2UI v1.0 wire schema(zod 4), 해석기(평평한 목록 → tree, `@path`, 기본 함수), kit catalog(기본 부품 18개 + Table, BarChart, LineChart, StatusMark, Diff), 검사기를 둔다. message part `ui_surface {surface_id, revision, messages}`, ACP 항목의 `surfaces`·`ui_action`, send 입력 `ui_action`, coding 입력 `post_surface`, route `ui_surfaces/show`·`ui_surfaces/update`.
+  - core: surface를 판마다 ledger 표 `ui_surfaces`(schema step `lophn-agent.ui-surfaces.tables`)와 `ui_surface` part로 저장한다. catalog 밖 부품, 맞지 않는 속성, 끊긴 id와 순환, 바깥 그림 URL, http(s)가 아닌 `openUrl`, 가린 TextField, 65,536 byte 초과는 `invalid_input`이고 issue path가 그 칸을 가리킨다. 단추 action은 사람 메시지(`ui_action`)로 받고 agent에게 `<lophn-ui-action>` tag의 data로 간다. 옛 판, 이미 답한 판, rewind가 숨긴 판의 action은 `conflict`다. surface 글과 action 값은 저장 전에 redaction한다.
+  - 입구: CLI `lophn ui show|update` 하나다. lophn agent는 `lophn` tool로 부른다. workspace prompt에 catalog 설명이, harness skill `lophn-agent`에 사용법이 실린다. 예약 slug에 `ui`를 더했다.
+  - 화면: desktop 대화(`packages/shell/renderer/surface`, `SurfaceRow`)와 폰 대화(`packages/mobile/src/surface`)가 각자의 kit으로 그린다. 마지막 판만 펴고 옛 판은 접는다. 답한 판, 보내는 중, 보관한 session은 잠근다. renderer는 대화 component 밖에 있고 허락할 catalog를 인자로 받는다.
+  - harness GUI: 다섯 harness의 답 글 `<a2ui>` 블록을 같은 검사로 surface로 바꾸고(통과 못 하면 글로 둔다), port `guiSurfaces`로 GUI 탭에 surface를 올린다. agy의 `<agent-embed>`는 widget 줄로 그린다: core route `acp/widget_read`가 그 agy 대화의 artifact 폴더 안 일반 file만 읽고, 봉한 view(scheme `lophn-widget`)가 그 file과 품은 Tailwind(`@tailwindcss/browser` 4.3.5) 하나에만 답한다. [Open]은 artifact 탭으로 연다.
+  - kit: 폰 kit에 Table(markdown 표도 같이 쓴다, 열 폭을 머리와 행이 같이 쓴다), BarChart·LineChart(desktop 치수 계산 공유, `react-native-svg`), Slider, DateTimeInput, Image를 더했다. desktop chart의 `onRetry`·`empty`를 선택으로 했다.
+  - SDK: `@lophn/agent` 1.23.0, `@lophn/ui` 1.3.0, `@lophn/app-ui` 2.28.2, `@lophn/ui-native` 0.5.1, `@lophn/app-ui-native` 1.12.4.
+why: |
+  사람에게 오는 interface가 채팅 글에 갇히지 않게 한다(PRODUCT.md 4절 축 2). "후보를 표로 견주고 하나 골라 줘", "값을 확인하고 고쳐 보내 줘" 같은 일이 긴 글과 글 답으로 오갔다. agent가 그때그때 kit 부품으로 화면을 조립하고 사람이 고른 값이 그대로 agent에게 돌아간다(roadmap `a2ui.md`).
+decisions:
+  - text: "A2UI v1.0 틀을 그대로 쓰고 부품만 lophn catalog로 한다. 버린 길: lophn만의 protocol(얻는 것 없이 A2UI를 말하는 바깥 agent와 skill을 잃는다)."
+    by: person
+  - text: "renderer는 직접 짓는다. 버린 길: 공식 `@a2ui/react`(zod 3, Lit, signals를 끌고 오고 lophn kit이 아니라 자기 부품을 그린다)."
+    by: agent
+  - text: "surface를 올리는 입구는 CLI `lophn ui show|update` 하나다. 버린 길: lophn agent용 tool `ui.show`를 따로(CLI 명령의 tool 이름과 부딪히고, 손으로 쓴 입력 schema가 `--input`보다 model에게 주는 것이 없었다)."
+    by: agent
+  - text: "폰에서도 그리고 표와 chart도 폰 kit으로 그린다. 앱 부품은 폰에서 안내 글이다."
+    by: person
+  - text: "chart 오류 상태에서 retry를 선택으로 했다(kit 1.3.0). 버린 길: renderer에 kit의 chart 검사 규칙 사본을 둔다(일부만 베껴 어긋난다)."
+    by: agent
+  - text: "agy 대화 폴더 판정 규칙을 protocol 한 곳에 두고 core와 shell이 같이 쓴다. 버린 길: 양쪽에 사본(review에서 symlink home과 `..`에서 어긋났다)."
+    by: agent
+  - text: "중간 land(wave 2)는 e2e 없이 올리고 마지막 land는 e2e까지 돈다."
+    by: person
+follow_up: |
+  - 앱 부품 자리(`lophn:app:<app>` catalog)와 `visual.show`·`app_card`를 surface로 옮기는 일은 계획 `app-declaration`이 한다.
+  - 계획 `plugin`이 같은 renderer와 catalog로 값만 내는 자리(session 줄 배지 등)를 그린다.
+  - 열린 이슈 `acp-retry-drops-surface-answer`: surface 답 turn을 retry하면 값 tag가 빠진다.
+checklist:
+  - "해야: 폰 앱을 새 build로 깐다(대화의 surface 줄과 표 열 맞춤이 폰 build에 있다)"
+  - lophn agent 대화에서 "후보 셋을 표로 보이고 하나 골라 달라"고 해 surface가 뜨고, 단추를 누르면 답 한 줄이 가고 그 판이 잠기는지 본다
+  - coding agent GUI 탭에서 `lophn ui show --input '<json>'`로 올린 surface가 뜨는지 본다
+  - 프로젝트 터미널 탭의 `agy gui`에서 작은 chart widget을 부탁해 대화 안에 450px 안으로 뜨는지, [Open]이 artifact 탭을 여는지, light·dark를 바꾸면 색이 따라가는지 본다

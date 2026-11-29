@@ -184,6 +184,10 @@ modules:
     boundary: always-on
     notes: always-on.json의 유일한 주인. OS 등록과 keep-awake는 port다. `os/`가 구현하고(OS 명령, child, file, hash는 deps로 받는다) core 입구(`packages/core/main/daemon/main.ts`)가 설치 layout일 때만 꽂는다. 다른 module은 wiring context의 `alwaysOn`으로만 읽는다.
 
+  - path: packages/core/harness-registry
+    boundary: core
+    notes: 터미널이 알아보고 hook을 심고 신호를 읽는 harness의 한 목록이다. 내장 다섯과 켜진(on) 기계 plugin의 `harness` 기여를 같이 싣고, 받지 못한 선언은 plugin 실패(`contract`/`declaration_invalid`, place `harness:<id>`)로 남긴다. plugin GUI adapter는 `attachGui`로 붙는다. base, protocol, core/plugins, core/harness-gui(type)만 쓴다.
+
   - path: packages/protocol/plugins
     boundary: plugin-host
     notes: plugin 계약(plugin-contract, 판 `PLUGIN_CONTRACT_VERSION`). 선언의 꼴과 `checkDeclaration`, slot 표와 받는 값, 값 자리, hook 지점, backend process 메시지, 실패·log 줄, 설정 key, route `plugins/*`. 구현을 두지 않는다.

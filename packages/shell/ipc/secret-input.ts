@@ -74,9 +74,10 @@ const providerTarget = z.union([
       provider: z.string().regex(/^pvd_[0-7][0-9a-hjkmnp-tv-z]{25}$/),
       label: z
         .string()
-        .max(80)
+        .max(64)
         .refine((v) => v.trim().length > 0)
         .optional(),
+      activate: z.boolean().optional(),
     })
     .strict(),
 ]);

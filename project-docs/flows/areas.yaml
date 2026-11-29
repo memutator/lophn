@@ -328,6 +328,7 @@ areas:
       - packages/protocol/remote/
       - packages/protocol/machine/
       - packages/protocol/always-on/
+      - packages/protocol/objects/
       - packages/core/server/
       - packages/core/remote/
     owns:
@@ -340,6 +341,7 @@ areas:
       - 기계 신분(machine.json), 복제 판정, 컴퓨터 이름
       - 늘 켜 둠 표시(always-on.json)와 OS 로그인 시작 등록·keep-awake 맞추기
       - child process 감독과 crash 진단
+      - object graph: object 사이의 참조와 수명(지움, 보관, 이름 바꿈)의 선언과 실행, ObjectRemoved
       - health, readiness, log, telemetry, 자원 snapshot
       - 설치와 update
     read:

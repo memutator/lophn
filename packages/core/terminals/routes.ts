@@ -72,7 +72,7 @@ export function createTerminalRoutes(deps: {
   harnessAccount?(input: {
     harness: string;
     account?: string;
-  }): Result<{ account: string | null; env: Record<string, string> }>;
+  }): Promise<Result<{ account: string | null; env: Record<string, string> }>>;
   bindHarnessAccount?(
     terminal: string,
     harness: string,
@@ -145,7 +145,7 @@ export function createTerminalRoutes(deps: {
         const account =
           chosen === undefined || deps.harnessAccount === undefined
             ? null
-            : deps.harnessAccount(chosen);
+            : await deps.harnessAccount(chosen);
         if (account !== null && !account.ok) return account;
         const opened = await terminals.open(
           account === null ? open : { ...open, env: account.value.env },

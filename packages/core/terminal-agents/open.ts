@@ -23,21 +23,27 @@ export type CodingOpenTab = {
 export type CodingOpenDeps = {
   // harness-gui handler가 준비돼 있다. 기동 중이거나 없으면 `<harness> gui`를 쳐도 GUI가 서지 않는다.
   guiOn(): boolean;
-  // project에 새 터미널을 열고 command를 친다(탭도 연다). tab을 주면 탭은 그 workspace·desk에 놓는다. 연 터미널 참조다.
-  open(
-    project: string,
-    command: string,
-    tab?: CodingOpenTab,
-    worktreeId?: string | null,
-  ): Promise<Result<string>>;
+  // project에 새 터미널을 열고 command를 친다(탭도 연다). tab을 주면 탭은 그 workspace·desk에 놓는다. 그 터미널(shell과 GUI가
+  // 띄우는 CLI)은 harness_account 계정으로 뜬다(null은 기본 로그인). 연 터미널 참조다.
+  open(input: {
+    project: string;
+    command: string;
+    harness: GuiHarness;
+    harness_account: string | null;
+    tab?: CodingOpenTab;
+    worktree_id?: string | null;
+  }): Promise<Result<string>>;
   // ledger session. harness는 harness agent session이면 그 adapter id(`claude`), 아니면 null이다. 없으면 undefined.
   session(session: string):
     | {
         project: string | null;
         harness: string | null;
         cli_session: string | null;
+        harness_account: string | null;
       }
     | undefined;
+  // 그 harness의 지금 active 계정(null은 기본 로그인). 새 session의 탭이 쓴다.
+  activeAccount(harness: GuiHarness): string | null;
   // 지금 터미널의 coding agent(`CodingSessions.list`).
   listed(): readonly { harness: string; cli_session: string | null }[];
   // TUI hold를 건다(`HarnessHold.open`). TUI로 열려 있거나 headless turn이 돌면 conflict다. 통과하면 여는 동안 headless turn이 시작하지 않는다.
@@ -52,7 +58,7 @@ export type CodingOpenDeps = {
     harness: GuiHarness;
     agent: string;
     worktree_id: string | null;
-  }): Promise<Result<string>>;
+  }): Promise<Result<{ session: string; harness_account: string | null }>>;
   // 연 터미널이 GUI로 설 때 그 팀원 session에 묶이도록 미리 등록한다.
   bindTerminal?(terminal: string, session: string, project: string): void;
 };
@@ -78,7 +84,11 @@ export function createCodingOpen(deps: CodingOpenDeps) {
     project: string;
     harness: string;
     resume: { session: string };
-  }): Result<{ session: string; cli_session: string }> {
+  }): Result<{
+    session: string;
+    cli_session: string;
+    harness_account: string | null;
+  }> {
     const row = deps.session(input.resume.session);
     if (row === undefined || row.project !== input.project) {
       return err({
@@ -118,7 +128,11 @@ export function createCodingOpen(deps: CodingOpenDeps) {
     }
     const held = deps.hold(input.resume.session);
     return held.ok
-      ? ok({ session: input.resume.session, cli_session: cli })
+      ? ok({
+          session: input.resume.session,
+          cli_session: cli,
+          harness_account: row.harness_account,
+        })
       : held;
   }
 
@@ -147,7 +161,7 @@ export function createCodingOpen(deps: CodingOpenDeps) {
         message: "Cannot specify both an agent profile and resume.",
       });
     }
-    let memberSession: string | undefined;
+    let member: { session: string; harness_account: string | null } | undefined;
     if (input.agent !== undefined) {
       if (!input.project.startsWith("prj_")) {
         return err({
@@ -170,9 +184,11 @@ export function createCodingOpen(deps: CodingOpenDeps) {
         worktree_id: input.worktree_id ?? null,
       });
       if (!created.ok) return created;
-      memberSession = created.value;
+      member = created.value;
     }
-    let resume: { session: string; cli_session: string } | undefined;
+    let resume:
+      | { session: string; cli_session: string; harness_account: string | null }
+      | undefined;
     if (input.resume !== undefined) {
       const found = resumable({ ...input, resume: input.resume });
       if (!found.ok) return found;
@@ -183,15 +199,22 @@ export function createCodingOpen(deps: CodingOpenDeps) {
       deps.codingCommand?.(input.harness),
       resume?.cli_session ?? null,
     );
-    const opened = await deps.open(
-      input.project,
+    // 이어 여는 session과 agent 프로필의 새 session은 그 session이 고정한 계정이다. 그 밖은 지금의 active다.
+    const opened = await deps.open({
+      project: input.project,
       command,
-      undefined,
-      input.worktree_id ?? null,
-    );
+      harness: input.harness,
+      harness_account:
+        member !== undefined
+          ? member.harness_account
+          : resume !== undefined
+            ? resume.harness_account
+            : deps.activeAccount(input.harness),
+      worktree_id: input.worktree_id ?? null,
+    });
     if (!opened.ok) return opened;
-    if (memberSession !== undefined) {
-      deps.bindTerminal?.(opened.value, memberSession, input.project);
+    if (member !== undefined) {
+      deps.bindTerminal?.(opened.value, member.session, input.project);
     }
     if (resume !== undefined) deps.held(opened.value, resume.session);
     return ok({ session: guiSessionId(opened.value) });
@@ -206,6 +229,7 @@ export function createCodingOpen(deps: CodingOpenDeps) {
       cli_session: string | null;
       workflow_origin?: WorkflowOrigin | null;
       worktree_id?: string | null;
+      harness_account: string | null;
     }): Promise<Result<string>> {
       if (!isGuiHarness(input.harness)) {
         return err({ code: "invalid_input", message: "not a GUI harness" });
@@ -245,16 +269,18 @@ export function createCodingOpen(deps: CodingOpenDeps) {
               desk: { workflow: origin.workflow, instance: origin.instance },
               group: `${origin.instance}:${origin.step}`,
             };
-      return await deps.open(
-        input.project,
-        guiCommand(
+      return await deps.open({
+        project: input.project,
+        command: guiCommand(
           HARNESS_ADAPTERS[input.harness].commands[0]!,
           deps.codingCommand?.(input.harness),
           cli,
         ),
-        tab,
-        input.worktree_id ?? null,
-      );
+        harness: input.harness,
+        harness_account: input.harness_account,
+        ...(tab === undefined ? {} : { tab }),
+        worktree_id: input.worktree_id ?? null,
+      });
     },
     // 같은 key는 한 번만 연다(보내는 중이거나 성공한 것의 답을 준다. 실패한 key는 잊어 다시 열 수 있다).
     open(input: {

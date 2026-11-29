@@ -19,19 +19,34 @@ function setup(
   listed: { harness: string; cli_session: string | null }[],
   guiOn = true,
   commands: Record<string, string> = {},
+  accounts: { pinned: string | null; active: string | null } = {
+    pinned: null,
+    active: null,
+  },
 ) {
   const calls: unknown[] = [];
   const holds: string[] = [];
   const deps: CodingOpenDeps = {
     guiOn: () => guiOn,
-    open(project, command, tab) {
-      calls.push({ project, command, ...(tab === undefined ? {} : { tab }) });
+    open({ project, command, tab, harness_account }) {
+      calls.push({
+        project,
+        command,
+        ...(tab === undefined ? {} : { tab }),
+        ...(harness_account === null ? {} : { account: harness_account }),
+      });
       return Promise.resolve(ok(TERMINAL) as Result<string>);
     },
     session: (session) =>
       session === LEDGER
-        ? { project: PROJECT, harness: "claude", cli_session: "cli-1" }
+        ? {
+            project: PROJECT,
+            harness: "claude",
+            cli_session: "cli-1",
+            harness_account: accounts.pinned,
+          }
         : undefined,
+    activeAccount: () => accounts.active,
     listed: () => listed,
     hold(session) {
       holds.push(session);
@@ -151,6 +166,7 @@ test("a member's tab opens in its project resuming its CLI session, fresh when i
         project: PROJECT,
         harness: "claude",
         cli_session: "cli-1",
+        harness_account: null,
       })
     ).ok,
   );
@@ -160,6 +176,7 @@ test("a member's tab opens in its project resuming its CLI session, fresh when i
         project: PROJECT,
         harness: "codex",
         cli_session: null,
+        harness_account: null,
       })
     ).ok,
   );
@@ -174,6 +191,7 @@ test("a member's tab opens in its project resuming its CLI session, fresh when i
     project: PROJECT,
     harness: "claude",
     cli_session: "cli-1",
+    harness_account: null,
   });
   assert.ok(!twice.ok && twice.error.code === "conflict");
   assert.deepEqual(busy.calls, []);
@@ -187,6 +205,7 @@ test("a member's CLI session id that is not plain id characters is never typed i
       project: PROJECT,
       harness: "claude",
       cli_session: cli,
+      harness_account: null,
     });
     assert.ok(!opened.ok && opened.error.code === "invalid_input", cli);
   }
@@ -206,6 +225,7 @@ test("a member with workflow_origin keeps PTY in exec project and targets the wo
     project: PROJECT,
     harness: "claude",
     cli_session: null,
+    harness_account: null,
     workflow_origin: origin,
   });
   assert.ok(opened.ok);
@@ -230,17 +250,22 @@ test("coding_sessions/open with a custom harness agent creates its member sessio
   const calls: unknown[] = [];
   const opener = createCodingOpen({
     guiOn: () => true,
-    open(project, command) {
-      calls.push({ project, command });
+    open({ project, command, harness_account }) {
+      calls.push({
+        project,
+        command,
+        ...(harness_account === null ? {} : { account: harness_account }),
+      });
       return Promise.resolve(ok(TERMINAL) as Result<string>);
     },
     session: () => undefined,
+    activeAccount: () => null,
     listed: () => [],
     hold: () => ok({}),
     held: () => {},
     openAgentSession: async (input) => {
       created.push(input);
-      return ok(MEMBER_SES);
+      return ok({ session: MEMBER_SES, harness_account: null });
     },
     bindTerminal: (terminal, session, project) => {
       bound.push({ terminal, session, project });
@@ -292,4 +317,38 @@ test("coding_sessions/open with a custom harness agent creates its member sessio
     key: "k-agent-resume",
   });
   assert.ok(!withResume.ok && withResume.error.code === "invalid_input");
+});
+
+// 계정을 고정한 session이 다른 계정(사람의 기본 로그인 포함)으로 뜨면 회사 계정 대화가 개인 계정으로 샌다.
+test("a resumed session and a member tab open with the account the session pinned; a fresh open uses the active account", async () => {
+  const kit = setup([], true, {}, { pinned: "hac_work", active: "hac_now" });
+  assert.ok(
+    (
+      await kit.opener.open({
+        project: PROJECT,
+        harness: "claude",
+        resume: { session: LEDGER },
+        key: "k-resume",
+      })
+    ).ok,
+  );
+  assert.ok(
+    (
+      await kit.opener.open({ project: PROJECT, harness: "claude", key: "k-new" })
+    ).ok,
+  );
+  assert.ok(
+    (
+      await kit.opener.member({
+        project: PROJECT,
+        harness: "codex",
+        cli_session: null,
+        harness_account: "hac_team",
+      })
+    ).ok,
+  );
+  assert.deepEqual(
+    kit.calls.map((call) => (call as { account?: string }).account ?? null),
+    ["hac_work", "hac_now", "hac_team"],
+  );
 });

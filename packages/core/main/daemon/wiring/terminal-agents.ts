@@ -707,14 +707,29 @@ export const terminalAgentsWiring: WiringFactory = () => {
 
       const opener = createCodingOpen({
         guiOn: () => ctx.harnessGuiTabs() !== null,
-        async open(project, command, tab, worktreeId) {
+        async open({
+          project,
+          command,
+          harness,
+          harness_account,
+          tab,
+          worktree_id,
+        }) {
+          // 계정 폴더의 link·병합 설정이 맞은 뒤에 CLI가 뜬다. 탭의 shell과 GUI가 띄우는 CLI가 같은 계정을 쓴다.
+          const launch = ctx.peek.harnessAccounts;
+          const runtime = RUNTIME_OF_GUI[harness];
+          await launch?.prepare(runtime, harness_account);
           const opened = await ctx.terminals.open({
             project: project as TerminalProject,
             command,
-            ...(worktreeId ? { worktree_id: worktreeId } : {}),
+            ...(worktree_id ? { worktree_id } : {}),
+            ...(launch === undefined
+              ? {}
+              : { env: launch.envOf(runtime, harness_account) }),
           });
           if (!opened.ok) return opened;
           const terminal = opened.value.terminal_ref;
+          launch?.bindTerminal(terminal, runtime, harness_account);
           const targetProject = tab?.workspace ?? project;
           queue.openTab({
             owner: "person",
@@ -749,8 +764,11 @@ export const terminalAgentsWiring: WiringFactory = () => {
                 ? null
                 : HARNESS_ADAPTER_OF_RUNTIME[row.harness],
             cli_session: row.harness_session,
+            harness_account: row.harness_account,
           };
         },
+        activeAccount: (harness) =>
+          ctx.peek.harnessAccounts?.active(RUNTIME_OF_GUI[harness]) ?? null,
         listed: () => coding.list(),
         hold: (session) => ctx.harnessHold.open(session as Id<"ses">),
         held: (terminal, session) =>

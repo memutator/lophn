@@ -124,7 +124,10 @@ function setup() {
       takenSeen.push([...input.taken]);
       return ok(SESSION);
     },
-    describe: (session) => rows.get(session) ?? null,
+    describe: (session) => {
+      const row = rows.get(session);
+      return row === undefined ? null : { harness_account: null, ...row };
+    },
     forget: async () => ok(0),
     holding: () => holding,
     failQueued: async (session) => {
@@ -198,7 +201,7 @@ function setup() {
         if (at >= 0) timers.splice(at, 1);
       };
     },
-    openTerminal: async (input) => {
+    openTerminal: async ({ harness_account: _account, ...input }) => {
       opens.push(input);
       return opensFail
         ? err({ code: "conflict", message: "busy" })

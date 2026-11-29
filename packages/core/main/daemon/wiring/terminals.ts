@@ -210,7 +210,7 @@ export const terminalsWiring: WiringFactory = () => {
           ctx.peek.deviceKind?.(principal) === "phone" ||
           (ctx.peek.terminalInputGrant?.(principal) ?? false),
         capability: (value) => ctx.peek.shellCapabilities?.has(value) ?? false,
-        harnessAccount(chosen) {
+        async harnessAccount(chosen) {
           const launch = ctx.peek.harnessAccounts;
           if (launch === undefined) return ok({ account: null, env: {} });
           let account: string | null;
@@ -221,7 +221,8 @@ export const terminalsWiring: WiringFactory = () => {
             if (!resolved.ok) return resolved;
             account = resolved.value;
           }
-          void launch.prepare(chosen.harness, account);
+          // 계정 폴더의 link·병합 설정이 맞은 뒤에 CLI가 뜬다.
+          await launch.prepare(chosen.harness, account);
           return ok({ account, env: launch.envOf(chosen.harness, account) });
         },
         bindHarnessAccount: (terminal, harness, account) =>

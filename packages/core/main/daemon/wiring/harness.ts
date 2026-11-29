@@ -441,8 +441,18 @@ export const harnessWiring: WiringFactory = () => {
               ? {}
               : { worktree_id: input.worktree_id }),
           });
-          if (!opened.ok) memberOf.delete(id);
-          return opened.ok ? ok(id) : opened;
+          if (!opened.ok) {
+            memberOf.delete(id);
+            return opened;
+          }
+          // 새 session은 연 때의 active 계정을 고정했다. 탭도 그 계정으로 뜬다.
+          // 못 읽으면 기본 로그인으로 띄우지 않고 멈춘다.
+          const pinned = harnessSession(id);
+          if (!pinned.ok) return pinned;
+          return ok({
+            session: id,
+            harness_account: pinned.value.row.harness_account,
+          });
         },
         async bind(session, cliSession) {
           const done = await command(bindHarnessSession.name, {
@@ -575,6 +585,7 @@ export const harnessWiring: WiringFactory = () => {
             team: row.spawned_by !== null,
             workflow_origin,
             worktree_id: row.worktree_id,
+            harness_account: row.harness_account,
           };
         },
         background(session) {

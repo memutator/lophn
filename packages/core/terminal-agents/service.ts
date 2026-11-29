@@ -76,6 +76,9 @@ export type TerminalAgentsDeps = {
     project: string;
     harness: GuiHarness;
     cli_session: string | null;
+    workflow_origin?: WorkflowOrigin | null;
+    worktree_id?: string | null;
+    harness_account: string | null;
   }): Promise<Result<string>>;
   // 그 GUI 탭 팀원의 agent 정의(session이 있으면 그 session의 agent, 없으면 내장 coding_<harness>)가 가진 launch 설정.
   // 그 터미널 탭이 쓰는 Claude Code·Codex 계정의 폴더 env다.

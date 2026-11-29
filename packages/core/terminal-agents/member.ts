@@ -70,7 +70,7 @@ export type HarnessMembers = {
     project: string;
     agent: string;
     worktree_id: string | null;
-  }): Promise<Result<string>>;
+  }): Promise<Result<{ session: string; harness_account: string | null }>>;
   /** 묶인 탭이나 background의 CLI session id가 바뀌었다. */
   bind(session: string, cliSession: string): Promise<Result<void>>;
   /** 그 팀원 queue의 맨 앞(꺼내지 않는다). 없거나 그 session이 입력을 받지 않으면 null. */
@@ -102,6 +102,8 @@ export type HarnessMembers = {
     team: boolean;
     workflow_origin?: WorkflowOrigin | null;
     worktree_id?: string | null;
+    // 그 session이 고정한 Claude Code·Codex 계정(null은 기본 로그인). 탭은 이 계정으로 뜬다.
+    harness_account: string | null;
   } | null;
   /** 열린 background harness session(`harness_gui = 0`)의 정보. 탭 팀원이거나 닫혔으면 null. */
   background?(session: string): BackgroundSessionInfo | null;
@@ -261,6 +263,7 @@ export function createGuiMembers(deps: {
     cli_session: string | null;
     workflow_origin?: WorkflowOrigin | null;
     worktree_id?: string | null;
+    harness_account: string | null;
   }): Promise<Result<string>>;
   /** core가 연 터미널을 닫는다. */
   closeTerminal(terminalRef: string): void;
@@ -339,6 +342,7 @@ export function createGuiMembers(deps: {
         ? {}
         : { workflow_origin: info.workflow_origin }),
       ...(info.worktree_id == null ? {} : { worktree_id: info.worktree_id }),
+      harness_account: info.harness_account,
     });
     opening.delete(session);
     if (!opened.ok) {

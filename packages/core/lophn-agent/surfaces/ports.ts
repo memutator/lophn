@@ -14,17 +14,3 @@ export type GuiSurfaces = {
   /** 검사를 거친 판을 handle에 `post_surface`로 넘긴다. */
   post(session: string, surface: AcpSurface): Promise<Result<void>>;
 };
-
-// a2ui-harness-blocks가 handle에 잇기 전의 기본값이다.
-export const NO_GUI_SURFACES: GuiSurfaces = {
-  latest: () => undefined,
-  allowed: () => false,
-  post: () =>
-    Promise.resolve({
-      ok: false as const,
-      error: {
-        code: "unavailable" as const,
-        message: "coding agent chat tabs do not take surfaces yet",
-      },
-    }),
-};

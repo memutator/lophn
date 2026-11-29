@@ -141,13 +141,21 @@ export function takeBlocks(
   return { text: rest.replace(/\n{3,}/g, "\n\n").trim(), surfaces };
 }
 
-/** `post_surface`의 판이 책과 이어지고(처음 보는 id의 1판이거나 마지막 판 + 1) 검사를 지나면 책에 적고 돌려준다. */
+/**
+ * `post_surface`의 판이 검사를 지나면 책에 적고 돌려준다. 마지막 판 + 1이면 이어진 판이고, 1판이면 새 surface로 그 id의
+ * 책 항목을 바꾼다(rewind가 옛 판을 숨기면 core는 그 id를 1판으로 다시 받는다. 올릴 수 있는지는 core가 정했다).
+ */
 export function takePosted(
   surface: AcpSurface,
   book: SurfaceBook,
 ): AcpSurface | null {
   const last = book.latest.get(surface.surface_id);
-  if (surface.revision !== (last?.revision ?? 0) + 1) return null;
+  if (
+    surface.revision !== 1 &&
+    surface.revision !== (last?.revision ?? 0) + 1
+  ) {
+    return null;
+  }
   const checked = checkSurface(surface.messages, { catalogs });
   if (!checked.ok || checked.value.surfaceId !== surface.surface_id) {
     return null;

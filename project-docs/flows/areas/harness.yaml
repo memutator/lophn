@@ -1873,7 +1873,7 @@ flows:
       - "core가 그 session의 handle을 찾아 input으로 넘긴다. 없으면 거절이다. adapter가 입력을 CLI 호출로 옮기고 ACP update를 AcpUpdated로 돌려 화면이 그린다"
       - "GUI의 CLI session은 lophn ledger에 기록하지 않는다. 지난 대화는 CLI session 목록에서 읽는다"
       - "`send.ui_action`(surface의 단추)은 adapter가 쥔 책에서 마지막 판이고 아직 답하지 않았을 때만 받는다. 받으면 그 판을 답한 판으로 적고 화면에는 한 줄(content)과 ui_action 표시를, CLI에는 그 한 줄 뒤에 `<lophn-ui-action>` tag(본문은 A2UI `A2uiAction` JSON)를 붙인 글을 보낸다. 아니면 그 입력을 버리고 대화는 그대로다"
-      - "`post_surface`(core가 CLI `lophn ui show|update`를 검사해 넘긴 판)는 판 번호가 책과 이어지고 검사를 지나면 agent 줄의 surface로 낸다. 이어지지 않으면 버린다"
+      - "`post_surface`(core가 CLI `lophn ui show|update`를 검사해 넘긴 판)는 판 번호가 책의 마지막 판 + 1이거나 1판(rewind 뒤 새 surface로 그 id의 책 항목을 바꾼다)이고 검사를 지나면 agent 줄의 surface로 낸다. 아니면 버린다"
     outcomes:
       - id: sent
         observe: [process:cli-run, screen:harness-gui-terminal-tab]

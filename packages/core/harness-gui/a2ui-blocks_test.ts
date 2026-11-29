@@ -5,6 +5,7 @@ import {
   readAction,
   takeAction,
   takeBlocks,
+  takePosted,
 } from "./a2ui-blocks.ts";
 
 // harness 대화는 ledger에 없다. 답 글의 블록이 검사를 거쳐 surface가 되고, 판 번호와 "답했나"는 책이 쥔다. 사람 화면에
@@ -100,4 +101,20 @@ test("마지막 판이 아니거나 이미 답한 판의 action은 버려지고 
   assert.equal(read?.text, "Pick · a: 1");
   assert.deepStrictEqual(read?.ui_action, taken?.ui_action);
   assert.ok(again.answered.has("s1:2"));
+});
+
+test("post_surface는 이어진 판이나 1판(rewind 뒤 새 surface)만 받고 1판은 책의 옛 항목을 바꾼다", () => {
+  const book = createSurfaceBook();
+  const surface = (revision: number, text: string) => ({
+    surface_id: "s1",
+    revision,
+    messages: [JSON.parse(create("s1", text))],
+  });
+  assert.equal(takePosted(surface(2, "a"), book), null);
+  assert.equal(takePosted(surface(1, "a"), book)?.revision, 1);
+  assert.equal(takePosted(surface(2, "b"), book)?.revision, 2);
+  assert.equal(takePosted(surface(5, "c"), book), null);
+  // 옛 판을 숨긴 rewind 뒤 core가 같은 id를 1판으로 올린다. 책이 새 판에서 이어진다.
+  assert.equal(takePosted(surface(1, "d"), book)?.revision, 1);
+  assert.equal(takePosted(surface(2, "e"), book)?.revision, 2);
 });

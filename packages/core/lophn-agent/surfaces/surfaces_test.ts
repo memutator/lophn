@@ -24,7 +24,7 @@ import { createMessageCommands } from "../session/message-commands.ts";
 import { revertSchemaSteps } from "../session/rewind/mod.ts";
 import { conversationTestSteps } from "../session/test-steps.ts";
 import { createSurfaceCommands } from "./commands.ts";
-import { NO_GUI_SURFACES } from "./ports.ts";
+import type { GuiSurfaces } from "./ports.ts";
 import { prepareSurface } from "./prepare.ts";
 
 // 사용자 data(대화 기록의 판과 답), 사람이 agent의 대화에 agent 답을 꾸며 넣는 길, 알려진 secret의 저장을 지킨다.
@@ -117,6 +117,16 @@ function ledger() {
     db.exec(done.ok ? "release command" : "rollback to command");
     return done;
   };
+  // 이 test는 ledger session만 본다: GUI 탭 길은 handle이 없는 것으로 둔다.
+  const noGui: GuiSurfaces = {
+    latest: () => undefined,
+    allowed: () => false,
+    post: () =>
+      Promise.resolve({
+        ok: false as const,
+        error: { code: "unavailable" as const, message: "no GUI tab" },
+      }),
+  };
   const known = createKnownSecretRegistry();
   known.register([KNOWN_SECRET]);
   const deps = {
@@ -127,7 +137,7 @@ function ledger() {
       match: (text: string) => known.match(text),
       prefixFrom: (text: string) => known.prefixFrom(text),
     }),
-    gui: NO_GUI_SURFACES,
+    gui: noGui,
   };
   const surfaces = createSurfaceCommands();
   const messages = createMessageCommands({

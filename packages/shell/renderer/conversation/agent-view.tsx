@@ -319,6 +319,8 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
     readonly model: string;
     readonly options: Record<string, string>;
   } | null>(null);
+  // 새 session에서 고른 provider 계정. session을 만들 때 그 계정으로 고정해 연다.
+  const [pendingAccount, setPendingAccount] = useState<string | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   // 도는 turn이 있는 session을 보관하려다 거절됐을 때, 멈추고 보관할지 묻는 dialog의 대상 session id.
   const [archiveConfirm, setArchiveConfirm] = useState<string | null>(null);
@@ -732,6 +734,7 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
     const opened = await source.openSession({
       id,
       ...(props.worktree === undefined ? {} : { worktree: props.worktree }),
+      ...(pendingAccount === null ? {} : { credential: pendingAccount }),
     });
     if (!opened.ok) {
       setProblem("open-failed");
@@ -748,6 +751,7 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
       });
       setPendingModel(null);
     }
+    setPendingAccount(null);
     drafts.save(id, {
       text: draft.text,
       selection: draft.selection,
@@ -1875,6 +1879,22 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
             onStop={() => void stop()}
             onCommand={runSlash}
             onProblem={fail}
+            account={
+              source.accounts === undefined
+                ? undefined
+                : {
+                    source: source.accounts,
+                    // 아직 읽지 못한 대화는 시작한 것으로 본다: 계정은 첫 말 전까지만 정한다.
+                    started:
+                      session !== null &&
+                      (thread === null ||
+                        messages.length > 0 ||
+                        thread.queued.length > 0 ||
+                        active !== null),
+                    pending: pendingAccount,
+                    onPending: setPendingAccount,
+                  }
+            }
             usage={
               status === null ? null : (
                 <StatusFooter

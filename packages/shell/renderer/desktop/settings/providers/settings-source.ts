@@ -3,7 +3,7 @@
 // secret 값은 없다: API key는 보호 창이 받고, 구독 로그인의 token은 core가 받아 저장한다.
 // 연결된 provider는 기존 settings의 ProviderRow를 그대로 쓴다.
 import type { CustomProtocol } from "../../../../../protocol/lophn-agent/custom-provider.ts";
-import type { SignInProgress } from "../sign-in.ts";
+import type { ConnectOutcome, SignInProgress } from "../sign-in.ts";
 import type {
   AuthWay,
   CredentialReason,
@@ -16,7 +16,11 @@ import type {
 
 export { CUSTOM_PROTOCOLS } from "../../../../../protocol/lophn-agent/custom-provider.ts";
 export type { CustomProtocol } from "../../../../../protocol/lophn-agent/custom-provider.ts";
-export type { SignInProgress } from "../sign-in.ts";
+export type {
+  ConnectOutcome,
+  SignInDone,
+  SignInProgress,
+} from "../sign-in.ts";
 export type {
   AuthWay,
   CredentialReason,
@@ -61,6 +65,14 @@ export interface CustomProviderInput {
   readonly withKey: boolean;
 }
 
+/** credential을 더할 때 사람이 고른 것. */
+export interface AddCredentialOptions {
+  /** 이름. 없으면 null이다. */
+  readonly label: string | null;
+  /** 더하면서 바로 쓰는 계정으로 둔다. */
+  readonly activate: boolean;
+}
+
 /** 화면의 provider 목록과 Add a provider 목록은 `providers/list`·`providers/definitions`를 useCoreRead로 읽는다. */
 export interface ProviderSettingsSource {
   /** 연결된(등록된) provider. 연결이 끝난 뒤 새 provider를 찾는 흐름(connect-host)이 한 번 읽는다. */
@@ -73,20 +85,37 @@ export interface ProviderSettingsSource {
   /**
    * 고른 방식으로 연결한다. key는 보호 창이 받는다. 공식 로그인은 OS browser를 열고 사람이 마칠 때까지
    * 기다린다. 그만두면 code "cancelled", 기한이 지나면 "not_found", 계정이 거절되면 "forbidden"이다.
+   * 공식 로그인이 끝나면 확정된 계정이 값으로 온다(key는 보호 창이 끝내므로 null이다).
    */
   connect(
     definition: string,
     way: Exclude<AuthWay, "none">,
     progress?: SignInProgress,
-  ): Promise<WindowOutcome>;
+  ): Promise<ConnectOutcome>;
   /**
-   * 이미 연결된 provider에 credential(OAuth 계정 또는 API key)을 하나 더 추가한다.
+   * 이미 연결된 provider에 credential(OAuth 계정 또는 API key)을 하나 더 추가한다. 지금 쓰는 계정은 `activate`일 때만 바뀐다.
+   * 같은 계정이 이미 있으면 code "conflict"에 reason "duplicate_account"와 그 계정이 온다.
    */
   addCredential(
     provider: string,
     way: Exclude<AuthWay, "none">,
+    options: AddCredentialOptions,
     progress?: SignInProgress,
-  ): Promise<WindowOutcome>;
+  ): Promise<ConnectOutcome>;
+  /**
+   * OAuth 계정 하나를 다시 로그인한다. 다른 계정으로 로그인하면 reason "account_mismatch"이고 옛 로그인은 그대로다.
+   */
+  reauthenticateCredential(
+    provider: string,
+    credential: string,
+    progress?: SignInProgress,
+  ): Promise<ConnectOutcome>;
+  /** credential의 이름을 바꾼다. null이면 이름을 지운다. */
+  renameCredential(
+    provider: string,
+    credential: string,
+    label: string | null,
+  ): Promise<SourceResult<null>>;
   /**
    * 등록된 credential 중 하나를 활성(active)으로 전환한다.
    */

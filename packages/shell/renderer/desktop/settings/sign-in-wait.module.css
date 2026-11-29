@@ -1,0 +1,78 @@
+/* 로그인을 기다리는 동안의 본문: 안내, device code, 주소 복사, 돌아온 값 붙여 넣기. */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.lead {
+  margin: var(--space-0);
+  color: var(--color-text-secondary);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+}
+
+/* device code는 사람이 그대로 옮겨 적도록 크게 보인다. */
+.codeRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.code {
+  flex: 1;
+  margin: var(--space-0);
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+  color: var(--color-text-primary);
+  font-family: var(--font-mono);
+  font-size: var(--type-title-size);
+  line-height: var(--type-title-line);
+  text-align: center;
+  user-select: all;
+}
+
+.link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.fold {
+  display: flex;
+  flex-direction: column;
+}
+
+.foldHead {
+  color: var(--color-text-secondary);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+  cursor: pointer;
+}
+
+.foldHead:focus-visible {
+  outline: var(--border-focus-width) solid var(--color-focus);
+  outline-offset: var(--border-focus-offset);
+}
+
+.fold[open] > .foldHead {
+  margin-bottom: var(--space-3);
+}
+
+.paste {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.pasteRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.pasteRow > :first-child {
+  flex: 1;
+  min-width: var(--space-0);
+}

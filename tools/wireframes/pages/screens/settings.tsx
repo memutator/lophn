@@ -15,12 +15,15 @@ import { SettingsMachineScene } from "./shell/settings-machine-scene.tsx";
 import {
   SettingsAgentsInstructionsPage,
   SettingsAgentsPage,
+  SettingsCodingAccountWaitPage,
   SettingsConnectCustomPage,
   SettingsConnectPage,
   SettingsDefaultModelPromptPage,
   SettingsProvidersConnectedEmptyPage,
   SettingsProvidersConnectedFoundPage,
+  SettingsProvidersAddAccountPage,
   SettingsProvidersPage,
+  SettingsProvidersSignInWaitPage,
   SettingsToolsOAuthFormPage,
   SettingsToolsPage,
 } from "./agent-setup/agent-setup-pages.tsx";
@@ -214,8 +217,22 @@ export const settingsArea: Area = {
       id: "new-settings-providers",
       title: "Settings · Providers",
       description:
-        "provider마다 연결 하나다. 연결된 것은 끊고 나머지는 [+ Connect]로 연결한다. 위 안내 문구가 model은 model picker와 Settings › Agents에서 고른다고 알려 준다. 어느 model을 picker에 보일지는 여기가 아니라 Manage models 창에서 정한다. 왼쪽 sidebar 맨 위에 [Back]이 있다.",
+        "연결된 provider 아래에 등록한 계정과 key가 등록한 순서로 놓인다(OpenAI는 계정 둘). 줄의 제목은 이름(Label)이고 없으면 이메일(조직)이나 key 힌트다. 이름이 있으면 둘째 줄에 이메일(조직)을 함께 보인다. 지금 쓰는 줄에 Active가 붙고, 쓸 수 없는 줄은 아래에 까닭(사용량 대기는 풀리는 때)을 말한다. 줄 오른쪽 끝에 [Use]와 … menu(Rename, Re-authenticate, Remove)가 있다. 나머지 provider는 [+ Connect]로 연결한다. 어느 model을 picker에 보일지는 Manage models 창에서 정한다.",
       render: () => <SettingsProvidersPage />,
+    },
+    {
+      id: "settings-providers-add-account",
+      title: "Settings · Providers, add account or key",
+      description:
+        'provider 줄의 [Add account or key]를 누른 창이다. 이름(Label, 64자까지, 비워도 된다)과 "Use now"(기본 꺼짐: 둘째 이후 계정은 지금 쓰는 계정을 바꾸지 않는다) 아래에 로그인 방법이 있다.',
+      render: () => <SettingsProvidersAddAccountPage />,
+    },
+    {
+      id: "settings-providers-sign-in-wait",
+      title: "Settings · Providers, waiting for sign-in",
+      description:
+        "둘째 구독 계정의 로그인을 기다리는 창이다. [Copy sign-in link]와 다른 계정은 시크릿 창이나 다른 browser 프로필에서 열라는 안내, 계정 로그인이 이 컴퓨터에만 남고 lophn이 계정을 저절로 바꾸지 않는다는 한 줄이 있다. browser가 돌아오지 못했을 때 쓰는 돌아온 주소 붙여 넣기는 접혀 있다가 누르면 펴진다(그림은 편 모습).",
+      render: () => <SettingsProvidersSignInWaitPage />,
     },
     {
       id: "new-settings-providers-connected-found",
@@ -284,8 +301,15 @@ export const settingsArea: Area = {
       id: "new-settings-coding",
       title: "Settings · Coding agents",
       description:
-        "제품마다 vendor 아이콘과 실행 파일, version, turn 끝 신호 있음과 없음, 전역 hook 상태를 보인다. 검색 칸은 표 위에 띄워 둔다. hook이 놓이지 않은 제품에는 [Install hooks], 놓인 제품에는 [Uninstall hooks]가 있다. [Detect again]이 있다. 연결 만들기와 회수는 없다.",
+        "제품마다 vendor 아이콘과 실행 파일, version, turn 끝 신호 있음과 없음, 전역 hook 상태를 보인다. 검색 칸은 표 위에 띄워 둔다. hook이 놓이지 않은 제품에는 [Install hooks], 놓인 제품에는 [Uninstall hooks]가 있다. [Detect again]이 있다. 표 아래 Accounts 묶음에 Claude Code와 Codex마다 System default(사람의 기본 로그인, 지울 수 없다)와 등록한 계정이 등록한 순서로 놓이고, 지금 쓰는 줄에 Active, 나머지 줄에 [Use], 등록한 계정에는 … menu(Rename, Re-authenticate, Remove)가 있다. 제품 줄 오른쪽 끝의 +가 [Add account]다.",
       render: () => <SettingsCoding />,
+    },
+    {
+      id: "settings-coding-add-account-wait",
+      title: "Settings · Coding agents, waiting for account sign-in",
+      description:
+        'Claude Code 계정을 더하는 로그인을 기다리는 창이다. 이름(Label)과 "Use now"를 받은 뒤 Providers와 같은 기다림 화면을 보인다: [Copy sign-in link], 다른 계정 안내, 계정이 어디에 남는지 한 줄. 다른 기기에서 시작한 로그인은 여기에 device code나 받은 code를 붙여 넣는 칸이 선다.',
+      render: () => <SettingsCodingAccountWaitPage />,
     },
     {
       id: "new-settings-shell-rules",

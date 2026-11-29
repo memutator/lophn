@@ -51,6 +51,7 @@ import {
   createFaceCache,
   deleteSessionOf,
   openSession,
+  sessionAccounts,
   readFace,
   readPermissions,
   readSessions,
@@ -143,10 +144,15 @@ function createSource(
       signIn === undefined ? undefined : (input) => signIn(core, env, input),
     cancelCall: (call) => cancelCallOf(env, call),
 
-    async openSession({ id, worktree }): Promise<SourceResult<void>> {
-      const opened = await openSession(env, id, worktree);
+    async openSession({
+      id,
+      worktree,
+      credential,
+    }): Promise<SourceResult<void>> {
+      const opened = await openSession(env, id, worktree, credential);
       return opened.ok ? { ok: true, value: undefined } : opened;
     },
+    accounts: sessionAccounts(env),
     stopSession: (session) => stopSessionOf(env, session),
     archiveSession: (session, options) =>
       archiveSessionOf(env, session, options),

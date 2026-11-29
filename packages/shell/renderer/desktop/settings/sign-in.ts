@@ -2,6 +2,8 @@
 // sign_in card가 같이 쓴다(MCP OAuth는 workspace/agents/core-extensions.ts의 signInMcpServer가 같은 자리 역할이다).
 // token은 이 파일을 지나지 않는다: core가 발급자에게 받아 저장한다. 구독 provider는 발급자를 기다리는 것도 core라
 // 여기서는 주소를 열고 상태(`providers/sign-in-state`)를 `StateChanged`로 다시 읽어 따라간다.
+// 이 컴퓨터의 로그인도 주소 복사와 돌아온 주소 붙여 넣기를 준다: 다른 계정은 다른 browser 프로필에서 열어야 하고 거기서는
+// loopback으로 돌아오지 못할 수 있다.
 // 다른 컴퓨터의 loopback 로그인(`callback_mode: remote_handoff`)이면 shell main의 임시 loopback listener를 먼저 열어
 // 자동 전달을 시도하고, port가 바쁘거나 다른 browser에서 로그인한 경우를 위해 사람이 주소를 붙여 넣는 길도 함께 준다.
 import type { z } from "zod";
@@ -28,16 +30,61 @@ export interface SignInHandoff {
   submitCallback(callbackUrl: string): Promise<SourceResult<null>>;
 }
 
+/** 기다림 화면이 보일 것. device code 로그인이면 userCode, 원격 loopback 로그인이면 handoff가 온다. */
+export interface SignInStarted {
+  readonly userCode: string | null;
+  /** 공식 로그인 주소. 사람이 복사해 다른 browser나 프로필에서 열어 다른 계정으로 로그인한다. */
+  readonly url?: string;
+  readonly handoff?: SignInHandoff | null;
+  /** browser가 이 컴퓨터로 돌아오지 못했을 때 돌아온 주소를 건넨다. 돌아올 주소가 없는 device code 로그인이면 null이다. */
+  readonly submitCallback?:
+    | ((callbackUrl: string) => Promise<SourceResult<null>>)
+    | null;
+}
+
 /** 구독 로그인의 진행. 흐름이 browser를 연 뒤 started를 한 번 부르고, signal이 끊기면 로그인을 그만둔다. */
 export interface SignInProgress {
   readonly signal: AbortSignal;
-  /** device code 로그인이면 userCode, 원격 loopback 로그인이면 handoff가 온다. */
-  started(info: {
-    readonly userCode: string | null;
-    readonly handoff?: SignInHandoff | null;
-  }): void;
+  started(info: SignInStarted): void;
   /** 로그인 상태를 따라갈 창의 event 연결. Settings가 싣는다(card는 따로 넘긴다). */
   readonly events?: EventClient | null;
+}
+
+/** 로그인이 확정한 계정. 화면이 "추가됨 / 갱신됨"과 함께 보인다. */
+export interface SignInAccount {
+  readonly email: string | null;
+  readonly organizationName: string | null;
+}
+
+/** 끝난 로그인. added는 새 계정이고 updated는 있던 계정의 로그인을 갱신했다. */
+export interface SignInDone {
+  readonly outcome: "added" | "updated";
+  readonly account: SignInAccount | null;
+}
+
+/** 실패의 reason: 같은 계정이 이미 있다(duplicate_account), 다시 로그인한 계정이 다르다(account_mismatch). */
+export interface SignInFailure {
+  readonly ok: false;
+  readonly code: string;
+  readonly reason?: "duplicate_account" | "account_mismatch" | null;
+  readonly account?: SignInAccount | null;
+}
+
+export type SignInResult =
+  | { readonly ok: true; readonly value: SignInDone }
+  | SignInFailure;
+
+/** 연결 하나의 결과. key로 이으면 보호 창이 끝내므로 확정된 계정이 없다(null). */
+export type ConnectOutcome =
+  | { readonly ok: true; readonly value: SignInDone | null }
+  | SignInFailure;
+
+function accountOf(
+  account: { email: string | null; organization_name: string | null } | null,
+): SignInAccount | null {
+  return account === null
+    ? null
+    : { email: account.email, organizationName: account.organization_name };
 }
 
 type OpenLink = OpenExternalApi["openExternal"] | undefined;
@@ -75,7 +122,7 @@ export async function followProviderSignIn(
   input: z.input<typeof providerSignIn.input>,
   progress: SignInProgress | undefined,
   handoffApi: OAuthHandoff = windowOAuthHandoff(),
-): Promise<SourceResult<null>> {
+): Promise<SignInResult> {
   if (events === null) return UNAVAILABLE;
   const core = events.core;
   const begun = await call<z.output<typeof providerSignIn.output>>(
@@ -152,15 +199,17 @@ export async function followProviderSignIn(
 
   progress?.started({
     userCode: begun.value.sign_in.user_code,
+    url: begun.value.sign_in.url,
     handoff: isHandoff
       ? { autoListening, submitCallback: deliverCallback }
       : null,
+    submitCallback: begun.value.flow === "device_code" ? null : deliverCallback,
   });
   const signal = progress?.signal;
-  const outcome = await new Promise<SourceResult<null> | "stop">((resolve) => {
+  const outcome = await new Promise<SignInResult | "stop">((resolve) => {
     let done = false;
     let follow: { stop(): void } | null = null;
-    const finish = (result: SourceResult<null> | "stop") => {
+    const finish = (result: SignInResult | "stop") => {
       if (done) return;
       done = true;
       follow?.stop();
@@ -179,9 +228,21 @@ export async function followProviderSignIn(
         // 상태를 읽지 못하면 따라갈 수 없다. 기다리는 로그인은 닫는다.
         if (loaded.state === "failed") return finish("stop");
         const state = loaded.value;
-        if (state.state === "connected") finish({ ok: true, value: null });
-        else if (state.state === "failed") {
-          finish({ ok: false, code: state.code });
+        if (state.state === "connected") {
+          finish({
+            ok: true,
+            value: {
+              outcome: state.outcome,
+              account: accountOf(state.account),
+            },
+          });
+        } else if (state.state === "failed") {
+          finish({
+            ok: false,
+            code: state.code,
+            reason: state.reason,
+            account: accountOf(state.account),
+          });
         } else if (state.state === "cancelled") {
           finish({ ok: false, code: "cancelled" });
         }

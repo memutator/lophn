@@ -488,6 +488,46 @@ export const SettingsConnectPage = () => (
   </Driven>
 );
 
+/** 연결된 OpenAI에 [Add account or key]를 누른 창: 이름(Label)과 "Use now" 아래에 로그인 방법이 있다. */
+export const SettingsProvidersAddAccountPage = () => (
+  <SettingsFrame
+    pane="providers"
+    steps={[
+      () => press(`[data-provider="${OPENAI}"] [data-action="add-credential"]`),
+      () => type("[data-credential-label]", "Side project"),
+    ]}
+  />
+);
+
+/** 둘째 ChatGPT 계정의 로그인을 기다리는 창: 주소 복사, 다른 계정 안내, 계정이 어디에 남는지 한 줄, 접힌 돌아온 주소 붙여 넣기. */
+export const SettingsProvidersSignInWaitPage = () => (
+  <SettingsFrame
+    pane="providers"
+    signInWaits
+    steps={[
+      () => press(`[data-provider="${OPENAI}"] [data-action="add-credential"]`),
+      () => click("[data-method=oauth]"),
+      () => click("[data-sign-in-paste] summary"),
+    ]}
+  />
+);
+
+/** Settings › Coding agents에서 Claude Code 계정을 더하는 로그인을 기다리는 창. */
+export const SettingsCodingAccountWaitPage = () => (
+  <SettingsFrame
+    pane="coding"
+    signInWaits
+    steps={[
+      () =>
+        press(
+          '[data-harness-account-group="claude"] [data-action="add-account"]',
+        ),
+      () => type("[data-account-label]", "Side project"),
+      () => click("[data-action=account-sign-in]"),
+    ]}
+  />
+);
+
 // Add a provider의 Custom provider를 골라 form을 채우고 [Connect]를 누른다. agents fake가 같은 id의 custom provider(Local server)를 안다.
 const CONNECT_CUSTOM: readonly Step[] = [
   () => press(`[data-available="custom"] [data-action="connect"]`),

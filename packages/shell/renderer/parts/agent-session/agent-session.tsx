@@ -28,6 +28,11 @@ export type AgentChoice =
       readonly id: string;
       readonly name: string;
       readonly face: AgentFace;
+      /** 그 harness에 계정이 둘 이상일 때만: 이 줄이 여는 탭이 쓸 계정(`ref`는 계정 id나 사람의 기본 로그인 `default`). */
+      readonly account?: {
+        readonly harness: "claude-code" | "codex";
+        readonly ref: string;
+      };
     };
 
 // vendor를 모르는 coding agent는 터미널 아이콘이다. 탭 줄은 글자가 작아 vendor 아이콘도 14px이다.

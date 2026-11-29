@@ -199,6 +199,7 @@ export const workflow = {
   "workflow.label.badge-overridden": "Overridden",
   "workflow.heading.one-off-runs": "One-off runs",
   "workflow.label.state-blocked": "Blocked",
+  "workflow.label.task-account": "account {account}",
   "workflow.label.task-after": "after {tasks}",
   "workflow.label.task-cancelled": "Cancelled",
   "workflow.label.task-input": "Given when added",

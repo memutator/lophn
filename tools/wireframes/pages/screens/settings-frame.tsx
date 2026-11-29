@@ -83,6 +83,8 @@ interface SettingsFrameProps {
   /** Extensions 항목에 가짜 `extensions/*` 답과 `extensions.<id>.enabled` 선언을 끼운다. */
   /** custom provider를 붙일 수 있게 한다. found는 연결 뒤 목록을 찾고, empty는 /models가 없어 목록이 비어 있다. */
   readonly customList?: "found" | "empty";
+  /** 구독 로그인과 coding agent 계정 로그인이 끝나지 않고 기다림 화면에 머문다. */
+  readonly signInWaits?: boolean;
   /** mount 뒤에 차례로 하는 동작. */
   readonly steps?: readonly Step[];
 }
@@ -97,6 +99,7 @@ export function SettingsFrame({
   noDefaultModel = false,
   browser,
   customList,
+  signInWaits,
   keyboard,
   remote,
   sync,
@@ -114,6 +117,7 @@ export function SettingsFrame({
       browser,
       keyboard,
       customList,
+      signInWaits,
     });
     return {
       ...made,

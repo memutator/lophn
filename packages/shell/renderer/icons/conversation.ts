@@ -9,6 +9,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  CircleUserRound,
   Clock,
   Code,
   Coins,
@@ -64,6 +65,8 @@ export const conversationIcons = {
   collapsed: ChevronRight,
   search: Search,
   current: Check,
+  // 이 session이 쓰는 provider 계정.
+  account: CircleUserRound,
   copy: Copy,
   copied: Check,
   attach: Plus,

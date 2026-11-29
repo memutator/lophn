@@ -15,6 +15,7 @@ import {
   type Who,
   whoOf,
 } from "./model.ts";
+import type { TaskAccount } from "./account-text.ts";
 import { type TaskRow, taskRows } from "./rules.ts";
 
 type Detail = WorkflowInstanceDetailView;
@@ -26,6 +27,8 @@ type Line<K extends WorkflowLineView["kind"]> = Extract<
 export interface TaskEntry extends TaskRow<WorkflowTaskView, WorkflowLineView> {
   /** 그때 맡은 쪽(사람 task면 사람과 같이 일한 agent). 아직 맡은 쪽이 없으면 정의의 참가자다. */
   readonly cell: StepCell;
+  /** 이 task의 session이 쓰도록 지정한 계정. 지정하지 않았으면(그때 쓰는 계정을 따른다) null이다. */
+  readonly account: TaskAccount | null;
   /** 이 task를 받은 이 컴퓨터의 session. */
   readonly session: string | null;
   /** 이 task의 session과 그 session이 띄운 팀원. */
@@ -92,6 +95,28 @@ function cellOf(
   if (def !== undefined)
     return { ...stepCell(participants, def), name: task.key };
   return { name: task.key, who: { kind: "program" }, with: null };
+}
+
+// 시작한 task는 그때 적은 맡은 쪽의 계정이 정본이다. 아직 시작하지 않은 task는 선언의 step, 그다음 참가자의 것이다.
+function accountOf(detail: Detail, task: WorkflowTaskView): TaskAccount | null {
+  const { participants, steps } = detail.instance;
+  const def = steps.find((step) => step.name === task.step);
+  const by = def === undefined ? undefined : participants[def.by];
+  const sources = [
+    task.assignee?.participant,
+    ...(task.assignee === null
+      ? [def, by !== undefined && "agent" in by ? by : undefined]
+      : []),
+  ];
+  for (const source of sources) {
+    if (source?.harness_account !== undefined) {
+      return { kind: "harness", ref: source.harness_account };
+    }
+    if (source?.credential !== undefined) {
+      return { kind: "provider", ref: source.credential };
+    }
+  }
+  return null;
 }
 
 // session은 그 session을 맡은 가장 나중 task에 붙는다. 팀원(spawned_by)은 부모를 따른다. 편집용 lophn session은 빼고 어디에도 붙지 않으면 rest다.
@@ -202,6 +227,7 @@ export function taskEntries(detail: Detail): {
     return {
       ...row,
       cell: cellOf(detail, task, agent),
+      account: accountOf(detail, task),
       session,
       sessions: byTask.get(task.key) ?? [],
       refs: [...refs],

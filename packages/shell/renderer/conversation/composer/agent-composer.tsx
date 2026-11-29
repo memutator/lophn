@@ -49,6 +49,7 @@ import {
   previousEntry,
 } from "./history.ts";
 import { HistorySearch } from "./history-search.tsx";
+import { AccountChip, type ComposerAccount } from "./account-chip.tsx";
 import { ModeMenu, ToggleChips } from "./session-controls.tsx";
 import { runComposerCommand } from "./slash-actions.ts";
 
@@ -134,6 +135,8 @@ interface AgentComposerProps {
     readonly items: readonly AcpToggle[];
     readonly onToggle: (id: string, on: boolean) => void;
   };
+  /** 이 session의 provider 계정. 주면 model 단추 옆에 계정 chip을 그린다(계정이 둘 이상인 provider의 model일 때만 보인다). */
+  account?: ComposerAccount;
   /** model picker의 Roles 절에서 role을 골랐다. 이 session만 그 role의 model로 바꾼다. */
   onUseRole: (role: string) => Promise<boolean>;
   onDraft: (
@@ -599,6 +602,16 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
               {capabilities.model && props.meta !== null ? (
                 <ModelPicker {...picker.props} />
               ) : null}
+              {props.account === undefined ||
+              picker.props.current.provider === "" ? null : (
+                <AccountChip
+                  {...props.account}
+                  provider={picker.props.current.provider}
+                  session={props.session}
+                  working={working}
+                  onProblem={props.onProblem}
+                />
+              )}
               {props.toggles === undefined ? null : (
                 <ToggleChips
                   toggles={props.toggles.items}

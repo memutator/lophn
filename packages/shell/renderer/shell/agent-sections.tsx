@@ -10,6 +10,12 @@ import { HARNESS_ADAPTERS } from "../../../protocol/coding-agent/harness-adapter
 import type { HarnessId } from "../../../protocol/coding-agent/harness-id.ts";
 import { isCodingBuiltin } from "../../../protocol/lophn-agent/workspaces.ts";
 import {
+  ACCOUNT_HARNESS,
+  accountTitle,
+  type HarnessAccount,
+  SYSTEM_DEFAULT_ACCOUNT,
+} from "../desktop/settings/connections/harness-accounts.ts";
+import {
   type AgentChoice,
   AgentFaceIcon,
 } from "../parts/agent-session/agent-session.tsx";
@@ -45,12 +51,49 @@ export function codingCommand(
 }
 
 /**
+ * coding agent 하나의 줄. 그 harness에 등록한 계정이 있으면(사람의 기본 로그인과 합쳐 둘 이상) 계정마다 한 줄이고
+ * 이름 뒤에 계정이 붙는다: 새 탭을 여는 자리에서 계정을 고른다. 없으면 한 줄이고 계정을 말하지 않는다.
+ */
+function codingChoices(
+  id: HarnessId,
+  accounts: readonly HarnessAccount[],
+): AgentChoice[] {
+  const base = {
+    kind: "coding" as const,
+    id,
+    face: codingFace(id),
+  };
+  const label = HARNESS_ADAPTERS[id].label;
+  const harness = ACCOUNT_HARNESS[id];
+  const mine = accounts.filter((account) => account.harness === harness);
+  if (harness === undefined || mine.length === 0) {
+    return [{ ...base, name: label }];
+  }
+  const named = (account: string) =>
+    t("left-sidebar.label.coding-account", { harness: label, account });
+  return [
+    {
+      ...base,
+      name: named(t("settings.label.coding-account-default")),
+      account: { harness, ref: SYSTEM_DEFAULT_ACCOUNT },
+    },
+    ...mine.map((account) => ({
+      ...base,
+      name: named(accountTitle(account)),
+      account: { harness, ref: account.id },
+    })),
+  ];
+}
+
+/**
  * 고를 수 있는 agent: 정의된 agent(기본 lophn + custom agent 프로필, runtime 무관) 먼저, 그 뒤에 즐겨찾기 coding agent CLI.
  * 내장 coding agent(`coding_<harness>`)는 lophn이 부르는 coding agent 주소라 뺀다. 사람은 아래 Coding agents 줄로 같은 CLI를 연다.
+ * `accounts`는 그 기계에 등록한 Claude Code·Codex 계정이다.
  */
 export function agentChoices(
   agents: readonly SidebarAgent[],
   favorites: readonly HarnessId[],
+  accounts: readonly HarnessAccount[] = [],
 ): AgentChoice[] {
   return [
     ...agents
@@ -62,12 +105,7 @@ export function agentChoices(
         ...(agent.runtime === undefined ? {} : { runtime: agent.runtime }),
         face: { kind: "lophn" as const, avatar: agent.avatar },
       })),
-    ...favorites.map((id) => ({
-      kind: "coding" as const,
-      id,
-      name: HARNESS_ADAPTERS[id].label,
-      face: codingFace(id),
-    })),
+    ...favorites.flatMap((id) => codingChoices(id, accounts)),
   ];
 }
 
@@ -81,7 +119,10 @@ export function agentSections(
     choices
       .filter((choice) => choice.kind === kind)
       .map((choice) => ({
-        id: `${choice.kind}:${choice.id}`,
+        id:
+          choice.kind === "coding" && choice.account !== undefined
+            ? `${choice.kind}:${choice.id}:${choice.account.ref}`
+            : `${choice.kind}:${choice.id}`,
         label: choice.name,
         leading: <AgentFaceIcon face={choice.face} />,
         onSelect: () => onChoose(choice),

@@ -158,6 +158,7 @@ export const workspaceSettings = {
   "settings.button.add-rule": "Add rule",
   "settings.button.add-call-rule": "Add",
   "settings.button.choose-in-agents": "Choose in Agents",
+  "settings.button.coding-add-account": "Add account",
   "settings.button.coding-favorite": "Add to favorites",
   "settings.button.coding-unfavorite": "Remove from favorites",
   "settings.button.connect-with": "Connect {name}",
@@ -206,10 +207,18 @@ export const workspaceSettings = {
   "settings.empty.shell-rules": "No rules here yet.",
   "settings.empty.call-private": "No private workspaces.",
   "settings.empty.call-rules": "No rules. Every call is allowed.",
+  "settings.error.coding-account":
+    "Couldn't update that account. Nothing changed. Try again.",
+  "settings.error.coding-account-in-use":
+    "A session is running with this account. Close it and try again.",
   "settings.error.coding-deploy":
     "Couldn't change the deployed skills. Try again.",
   "settings.error.coding-detect":
     "Couldn't check again. The earlier results are still shown.",
+  "settings.error.coding-sign-in":
+    "Couldn't sign in. Nothing changed. Try again.",
+  "settings.error.coding-sign-in-code":
+    "That code didn't work. Copy the code from the sign-in page and try again.",
   "settings.error.coding-hooks-install":
     "The hooks weren't installed. Nothing changed. Try again.",
   "settings.error.coding-hooks-uninstall":
@@ -317,6 +326,11 @@ export const workspaceSettings = {
   "settings.intro.shell-rules":
     "Permission rules apply across shell commands, file paths, app tools, MCP tools, and local tools. Built-in floor rules always block; within your rules, Deny beats Ask and Ask beats Allow. In a pattern, * matches any text.",
   "settings.label.machine-picker": "Settings of",
+  "settings.notice.coding-sign-in-code":
+    "Sign in to {product} on the page that opened, then paste the code it shows you below.",
+  "settings.status.coding-sign-in-starting": "Starting the sign-in…",
+  "settings.title.coding-add-account": "Add {name} account",
+  "settings.title.coding-rename-account": "Rename account",
   "settings.notice.this-computer-only":
     "The other settings belong to this computer.",
   "settings.label.accent": "Accent",
@@ -507,6 +521,9 @@ export const workspaceSettings = {
   "settings.label.code-font": "Code font",
   "settings.label.code-font-jetbrains": "JetBrains Mono (built in)",
   "settings.label.code-font-system": "System monospace",
+  "settings.label.coding-account-default": "System default",
+  "settings.label.coding-accounts": "Accounts",
+  "settings.label.coding-accounts-target": "your coding agent accounts",
   "settings.label.coding-check-failed": "Couldn't check",
   "settings.label.coding-col-command": "Command",
   "settings.label.coding-col-executable": "Executable",
@@ -520,6 +537,7 @@ export const workspaceSettings = {
   "settings.label.coding-hooks-missing": "Not installed",
   "settings.label.coding-not-checked": "Not checked",
   "settings.label.coding-not-found": "Not found",
+  "settings.label.coding-sign-in-code": "Sign-in code",
   "settings.label.coding-signal-no": "No signal",
   "settings.label.coding-signal-yes": "Has signal",
   "settings.label.coding-deployed-skills": "App skills for coding agents",
@@ -715,6 +733,10 @@ export const workspaceSettings = {
     "Calls reach across workspaces unless you make a workspace private or add a refuse rule here. A workspace pair refuses or allows calls between two workspaces and beats private.",
   "settings.note.call-private":
     "A private project or app takes no calls from other workspaces and sends none to them, home included. Calls inside it still work.",
+  "settings.note.coding-account-default":
+    "Your own sign-in on this computer. lophn doesn't change it.",
+  "settings.note.coding-accounts":
+    "Accounts for the Claude Code and Codex sessions lophn starts. New sessions use the active account. Your own terminal isn't affected.",
   "settings.note.coding-detect-note":
     "These are the results from the last check. lophn only checks again when you ask.",
   "settings.note.coding-favorites":

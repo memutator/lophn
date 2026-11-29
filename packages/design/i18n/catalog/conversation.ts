@@ -201,6 +201,12 @@ export const conversation = {
   "conversation.label.dock-todo": "Todo",
   "conversation.label.dock-todo-count": "{done}/{total}",
   "conversation.label.dock-waiting": "Waiting · {count}",
+  "conversation.label.account": "Account",
+  "conversation.label.account-default": "Default account",
+  "conversation.label.account-default-now": "Now {account}",
+  "conversation.label.account-removed": "Removed account",
+  "conversation.notice.account-fixed":
+    "The account is fixed once the session starts. Start a new session to use another account.",
   "conversation.label.wait-until": "until {time}",
   "conversation.label.duration-hours": "{hours, number}h",
   "conversation.label.duration-hours-minutes":

@@ -23,7 +23,8 @@ const PARTICIPANTS = {
   planner: { agent: "lophn" },
   researcher: { agent: "antigravity", workspace: { project: "harness-lab" } },
   builder: { agent: "builder-neon" },
-  reviewer: { agent: "reviewer" },
+  // reviewer의 session은 이름 붙인 provider 계정으로 고정해 돈다(Run 화면의 계정 표시).
+  reviewer: { agent: "reviewer", credential: "Work" },
 } as const;
 
 const step = (

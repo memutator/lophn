@@ -12,9 +12,12 @@ import type {
 import { fakeAnswer } from "../../../connection/events/fake-source.ts";
 import { type FakeCore, fakeCore } from "../../testdata/fake-core.ts";
 import type {
+  AddCredentialOptions,
+  ConnectOutcome,
   CustomProviderInput,
   ProviderRow,
   ProviderSettingsSource,
+  SignInProgress,
   SourceResult,
 } from "../settings-source.ts";
 import type { AuthWay } from "../../source.ts";
@@ -54,6 +57,7 @@ function connection(
         active: true,
         state: "available",
         reason: null,
+        until: null,
         label: null,
         keyHint: way === "api_key" ? "sk-…1234" : null,
         account:
@@ -70,10 +74,37 @@ function connection(
   };
 }
 
-/** OpenAI: ChatGPT 로그인. Anthropic과 xAI: API key. */
+/** OpenAI의 둘째 계정: 이름을 붙인 회사 계정이고 지금 쓰는 계정이 아니다. */
+export const OPENAI_WORK_CREDENTIAL = "crd_01h455vb4pex5v6nkc6gd5fd1w";
+
+function withWorkAccount(row: ProviderRow): ProviderRow {
+  return {
+    ...row,
+    credentials: [
+      ...row.credentials,
+      {
+        id: OPENAI_WORK_CREDENTIAL,
+        way: "oauth",
+        active: false,
+        state: "usage_wait",
+        reason: "quota",
+        until: "2026-11-30T09:00:00.000Z",
+        label: "Work",
+        keyHint: null,
+        account: {
+          email: "user@acme.example",
+          organizationName: "Acme",
+          projectId: null,
+        },
+      },
+    ],
+  };
+}
+
+/** OpenAI: ChatGPT 로그인 둘(개인, 이름 붙인 회사 계정). Anthropic과 xAI: API key. */
 const CONNECTED: readonly ProviderRow[] = [
   connection(ANTHROPIC, "Anthropic", "anthropic", "api_key"),
-  connection(OPENAI, "OpenAI", "openai", "oauth"),
+  withWorkAccount(connection(OPENAI, "OpenAI", "openai", "oauth")),
   connection(XAI, "xAI", "xai", "api_key"),
 ];
 
@@ -106,7 +137,14 @@ function definition(
 type ProviderCall =
   | readonly ["disconnect", string]
   | readonly ["connect", string, Exclude<AuthWay, "none">]
-  | readonly ["add-credential", string, Exclude<AuthWay, "none">]
+  | readonly [
+      "add-credential",
+      string,
+      Exclude<AuthWay, "none">,
+      AddCredentialOptions,
+    ]
+  | readonly ["reauth-credential", string, string]
+  | readonly ["rename-credential", string, string, string | null]
   | readonly ["activate-credential", string, string]
   | readonly ["remove-credential", string, string]
   | readonly ["custom", CustomProviderInput];
@@ -140,6 +178,7 @@ function recordOf(row: ProviderRow): ProviderRecord {
     kind: cred.way,
     state: cred.state,
     unavailable_reason: cred.reason,
+    until: cred.until,
     label: cred.label,
     key_hint: cred.keyHint,
     account:
@@ -203,6 +242,27 @@ export function fakeProviders(options: FakeProvidersOptions = {}) {
     connected = [...connected, row];
     core.changed("providers", "models");
   };
+  /** 기다림을 고정한다: 주소와 붙여 넣기 칸을 보이고 그만둘 때까지 끝나지 않는다. */
+  const wait = (
+    waits: { userCode: string | null },
+    progress: SignInProgress,
+  ): Promise<ConnectOutcome> => {
+    progress.started({
+      ...waits,
+      url: "https://auth.example.com/authorize?state=fake",
+      submitCallback:
+        waits.userCode === null
+          ? () => Promise.resolve({ ok: false, code: "invalid_input" })
+          : null,
+    });
+    return new Promise((resolve) =>
+      progress.signal.addEventListener(
+        "abort",
+        () => resolve({ ok: false, code: "cancelled" }),
+        { once: true },
+      ),
+    );
+  };
 
   const source: ProviderSettingsSource = {
     connected() {
@@ -220,14 +280,7 @@ export function fakeProviders(options: FakeProvidersOptions = {}) {
       calls.push(["connect", key, way]);
       const waits = options.signInWaits;
       if (way === "oauth" && waits !== undefined && progress !== undefined) {
-        progress.started(waits);
-        return new Promise((resolve) =>
-          progress.signal.addEventListener(
-            "abort",
-            () => resolve({ ok: false, code: "cancelled" }),
-            { once: true },
-          ),
-        );
+        return wait(waits, progress);
       }
       const failed = fail("connect");
       if (failed) return Promise.resolve(failed);
@@ -241,52 +294,109 @@ export function fakeProviders(options: FakeProvidersOptions = {}) {
       }
       return Promise.resolve(ok(null));
     },
-    addCredential(providerId, way, progress) {
-      calls.push(["add-credential", providerId, way]);
+    addCredential(providerId, way, added, progress) {
+      calls.push(["add-credential", providerId, way, added]);
       const waits = options.signInWaits;
       if (way === "oauth" && waits !== undefined && progress !== undefined) {
-        progress.started(waits);
-        return new Promise((resolve) =>
-          progress.signal.addEventListener(
-            "abort",
-            () => resolve({ ok: false, code: "cancelled" }),
-            { once: true },
-          ),
-        );
+        return wait(waits, progress);
       }
       const failed = fail("connect");
       if (failed) return Promise.resolve(failed);
+      const email = `user${created + 1}@example.com`;
       connected = connected.map((row) => {
         if (row.id !== providerId) return row;
         const newId = `crd_fake_${++created}`;
         const nextCred = {
           id: newId,
           way,
-          active: true,
+          active: added.activate,
           state: "available" as const,
           reason: null,
-          label: null,
+          until: null,
+          label: added.label,
           keyHint: way === "api_key" ? "sk-…9999" : null,
           account:
             way === "oauth"
-              ? {
-                  email: `user${created}@example.com`,
-                  organizationName: null,
-                  projectId: null,
-                }
+              ? { email, organizationName: null, projectId: null }
               : null,
         };
+        // 등록한 순서라 끝에 붙는다. "Use now"일 때만 지금 쓰는 계정이 바뀐다.
         return {
           ...row,
-          way,
+          way: added.activate ? way : row.way,
           credentials: [
+            ...row.credentials.map((c) =>
+              added.activate ? { ...c, active: false } : c,
+            ),
             nextCred,
-            ...row.credentials.map((c) => ({ ...c, active: false })),
           ],
           revision: row.revision + 1,
         };
       });
       core.changed("providers", "models");
+      return Promise.resolve(
+        ok(
+          way === "oauth"
+            ? {
+                outcome: "added" as const,
+                account: { email, organizationName: null },
+              }
+            : null,
+        ),
+      );
+    },
+    reauthenticateCredential(providerId, credentialId, progress) {
+      calls.push(["reauth-credential", providerId, credentialId]);
+      const waits = options.signInWaits;
+      if (waits !== undefined && progress !== undefined) {
+        return wait(waits, progress);
+      }
+      const failed = fail("connect");
+      if (failed) return Promise.resolve(failed);
+      const cred = connected
+        .find((row) => row.id === providerId)
+        ?.credentials.find((item) => item.id === credentialId);
+      connected = connected.map((row) =>
+        row.id !== providerId
+          ? row
+          : {
+              ...row,
+              credentials: row.credentials.map((item) =>
+                item.id === credentialId
+                  ? { ...item, state: "available", reason: null, until: null }
+                  : item,
+              ),
+              revision: row.revision + 1,
+            },
+      );
+      core.changed("providers", "models");
+      return Promise.resolve(
+        ok({
+          outcome: "updated" as const,
+          account:
+            cred?.account == null
+              ? null
+              : {
+                  email: cred.account.email,
+                  organizationName: cred.account.organizationName,
+                },
+        }),
+      );
+    },
+    renameCredential(providerId, credentialId, label) {
+      calls.push(["rename-credential", providerId, credentialId, label]);
+      connected = connected.map((row) =>
+        row.id !== providerId
+          ? row
+          : {
+              ...row,
+              credentials: row.credentials.map((item) =>
+                item.id === credentialId ? { ...item, label } : item,
+              ),
+              revision: row.revision + 1,
+            },
+      );
+      core.changed("providers");
       return Promise.resolve(ok(null));
     },
     activateCredential(providerId, credentialId) {

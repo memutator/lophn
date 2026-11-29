@@ -7,7 +7,7 @@ import type {
 } from "../../../protocol/acp/mod.ts";
 
 const ANTHROPIC = "pvd_01arz3ndektsv4rrffq69g5fa1";
-const OPENAI = "pvd_01arz3ndektsv4rrffq69g5fa2";
+export const OPENAI = "pvd_01arz3ndektsv4rrffq69g5fa2";
 const XAI = "pvd_01arz3ndektsv4rrffq69g5fa3";
 export const CUSTOM_PROVIDER = "pvd_01arz3ndektsv4rrffq69g5fa4";
 

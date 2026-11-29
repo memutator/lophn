@@ -47,6 +47,8 @@ export interface FakeSettingsScreenOptions {
   readonly keyboard?: StoredKeybindings;
   /** custom provider를 붙일 수 있게 한다. found는 연결 뒤 목록을 찾고, empty는 /models가 없어 목록이 비어 있다. */
   readonly customList?: "found" | "empty";
+  /** 구독 로그인과 coding agent 계정 로그인이 끝나지 않고 기다림 화면에 머문다. */
+  readonly signInWaits?: boolean;
 }
 
 export interface FakeSettingsScreen {
@@ -79,6 +81,9 @@ export function fakeSettingsScreen(
     providers: fakeProviders({
       core,
       preset: options.providers,
+      ...(options.signInWaits === true
+        ? { signInWaits: { userCode: null } }
+        : {}),
       customId: options.customList === undefined ? undefined : CUSTOM_PROVIDER,
     }).source,
     agents: fakeAgents({
@@ -96,7 +101,12 @@ export function fakeSettingsScreen(
     diagnostics: fakeDiagnostics().source,
     shellRules: fakeShellRules({ core, value: SAMPLE_SHELL_RULES }).source,
     appearance: fakeAppearance({ core, values: options.appearance }).source,
-    coding: fakeConnections({ core }).source,
+    coding: fakeConnections({
+      core,
+      ...(options.signInWaits === true
+        ? { signInWaits: { flow: "browser" as const, userCode: null } }
+        : {}),
+    }).source,
     browser: fakeBrowserSettings({ core, ...options.browser }).source,
     keyboard: fakeKeyboard({ core, value: options.keyboard }).source,
     remote: fakeRemote().source,

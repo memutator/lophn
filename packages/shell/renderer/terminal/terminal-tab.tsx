@@ -284,7 +284,8 @@ export function TerminalTab({
       }
       if (!store.beginOpen(tabKey)) return;
       // 다시 열기·실행 명령은 처음 한 번만 보낸다. 다시 시작이 같은 명령을 또 치지 않게 비운다.
-      const { resume, command, cwd, worktree } = store.get(tabKey) ?? {};
+      const { resume, command, cwd, worktree, harnessAccount } =
+        store.get(tabKey) ?? {};
       store.update(tabKey, {
         requested: true,
         folderRef: folder,
@@ -301,6 +302,9 @@ export function TerminalTab({
           ...(worktree === undefined ? {} : { worktree_id: worktree }),
           ...(resume === undefined ? {} : { resume }),
           ...(command === undefined ? {} : { command }),
+          ...(harnessAccount === undefined
+            ? {}
+            : { harness_account: harnessAccount }),
         });
         if (reply.ok) begin(reply.value.runtime);
         else store.update(tabKey, { phase: phaseOfRefusal(reply.reason) });

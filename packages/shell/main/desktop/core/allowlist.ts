@@ -27,8 +27,10 @@ import { SHELL_ROUTES } from "./routes.ts";
 // - Settings › Coding agents의 다시 감지·hook 놓기·지우기와 hook 설치 물음의 답(`coding_agents/*`)
 // - Agent Profile 편집기의 harness model catalog 다시 묻기(`harness_catalog/refresh`). 읽기는 read route라 아래에서 자동으로 열린다.
 // - 사람이 browser 탭을 이 기계의 session에 넘기기와 창이 core에 다시 붙을 때 넘긴 탭을 다시 알리기(`tabs/hand`)
-// - key 없이 이 기계의 주소로 provider 잇기, 구독 로그인 시작과 상태 읽기(`providers/connect-local`·`sign-in`·`sign-in-state`. Settings › Providers와
+// - key 없이 이 기계의 주소로 provider 잇기, 구독 로그인 시작과 상태 읽기, 돌아온 주소 건네기(`providers/connect-local`·`sign-in`·`sign-in-state`·`sign-in-callback`. Settings › Providers와
 //   agent의 sign_in card). key로 잇기(`providers/connect-key`)는 upload라 main의 secret 입력 창만 부른다.
+// - Claude Code·Codex 계정 로그인의 시작·상태 읽기·code 건네기·취소(`harness-accounts/sign-in*`. Settings › Coding agents의 계정 묶음).
+//   목록·Use·Rename·Remove는 read와 command라 아래에서 자동으로 열린다.
 // - 다른 컴퓨터에서 늦게 온 mail의 보류 목록 읽기와 결정(`mail/holds`·`mail/decide_hold`. 대기 목록의 Mail from other computers)
 // - worktree 만들기·이름 바꾸기·지우기·설정(`worktrees/*`)과 소스 컨트롤 쓰기·AI 커밋 메시지(`source_control/*`. 오른쪽 sidebar의 Source Control)
 // - 다른 컴퓨터에서 남긴 handoff note 읽기(`handoff/list`. sidebar의 project 줄 아래)
@@ -131,6 +133,10 @@ const RENDERER_MEMORY_ROUTES: readonly string[] = [
   "memory:providers/sign-in",
   "memory:providers/sign-in-state",
   "memory:providers/sign-in-callback",
+  "memory:harness-accounts/sign-in",
+  "memory:harness-accounts/sign-in-state",
+  "memory:harness-accounts/sign-in-code",
+  "memory:harness-accounts/sign-in-cancel",
   "memory:terminals/paste_image",
   "memory:project_files/write_bytes",
   "memory:project_files/copy",

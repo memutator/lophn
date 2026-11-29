@@ -1,10 +1,11 @@
 import { type ReactNode, useState } from "react";
 import { Button } from "@lophn/ui/primitives";
 import { ErrorState, Loading, Skeleton } from "@lophn/ui/feedback";
-import { Dialog } from "@lophn/ui/overlay";
-import { t } from "@lophn/i18n";
+import { Field, Input } from "@lophn/ui/input";
+import { Dialog, MenuIcon, type MenuItem, Toast } from "@lophn/ui/overlay";
+import { formatDate, LOPHN_LOCALE, t } from "@lophn/i18n";
 import { actionIcons } from "../../../icons/mod.ts";
-import { RowAction } from "../row-actions.tsx";
+import { RowAction, RowMenu } from "../row-actions.tsx";
 
 import {
   type ManageModelsApi,
@@ -19,7 +20,12 @@ import {
 import { useScopeMachineItem } from "../../machines/context.tsx";
 import { wayLabel, waysOf } from "../model.ts";
 import { AvailableList, useAvailable } from "./available-list.tsx";
-import { ConnectDialog } from "./connect-dialog.tsx";
+import {
+  accountText,
+  ConnectDialog,
+  CREDENTIAL_LABEL_MAX,
+  ReauthDialog,
+} from "./connect-dialog.tsx";
 import { type ListedModels, useAfterConnect } from "./connect-host.tsx";
 import { providerOf } from "./core-source.ts";
 import { ProviderName } from "./provider-name.tsx";
@@ -28,7 +34,9 @@ import type {
   ProviderDefinitionRow,
   ProviderRow,
   ProviderSettingsSource,
+  SignInDone,
 } from "./settings-source.ts";
+import settingsStyles from "../settings.module.css";
 import styles from "./provider-list.module.css";
 
 interface ProviderListProps {
@@ -37,8 +45,11 @@ interface ProviderListProps {
 
 // Settings › Providers. provider는 연결과 인증만 다룬다: model 고르기·기본값 칸이 없다.
 // 위는 연결된 provider 목록으로, 각 provider 아래에 등록된 credential(OAuth 계정·API key)이 나열된다.
-// 각 줄에는 방식·이메일/키 마스킹 힌트·Active 표시가 있고, 비활성 줄은 [Use], 2개 이상이면 [Remove]가 붙는다.
+// 줄은 등록한 순서이고 Use를 눌러도 자리가 바뀌지 않는다. 각 줄의 제목은 이름(Label)이고 없으면 이메일(조직)·키 마스킹 힌트다.
+// 이름이 있으면 둘째 줄에 이메일(조직)이나 키 힌트를 늘 함께 보인다. 방식·Active 표시가 붙고, 쓸 수 없는 상태는 아래 한 줄이다.
+// 비활성 줄은 [Use], … menu에 [Rename], OAuth 줄의 [Re-authenticate], 2개 이상이면 [Remove]가 있다.
 // provider마다 [+ Add account or key]로 연결을 끊지 않고 계정·키를 추가할 수 있고, [Disconnect]는 확인 창을 거쳐 전체를 끊는다.
+// 구독 로그인이 끝나면 위쪽 toast가 "Added / Updated"와 그 계정을 말한다.
 export function ProviderList({ source }: ProviderListProps): ReactNode {
   // 다른 창이나 core가 이은·끊은 provider도 바로 보인다. 다시 읽다 실패해도 보이던 목록은 그대로다.
   const { loaded: connected, reload: reloadConnected } = useFollowedRead(
@@ -59,7 +70,19 @@ export function ProviderList({ source }: ProviderListProps): ReactNode {
   const [adding, setAdding] = useState<{
     providerId: string;
     definition: ProviderDefinitionRow;
+    secondAccount: boolean;
   } | null>(null);
+  const [reauth, setReauth] = useState<{
+    providerId: string;
+    credentialId: string;
+    definition: ProviderDefinitionRow;
+  } | null>(null);
+  const [renaming, setRenaming] = useState<{
+    providerId: string;
+    credential: CredentialRow;
+  } | null>(null);
+  // 끝난 구독 로그인. 위쪽 toast가 계정과 함께 말한다.
+  const [signedIn, setSignedIn] = useState<SignInDone | null>(null);
   const [leaving, setLeaving] = useState<ProviderRow | null>(null);
   const [busyCredential, setBusyCredential] = useState<string | null>(null);
   const afterConnect = useAfterConnect();
@@ -101,24 +124,49 @@ export function ProviderList({ source }: ProviderListProps): ReactNode {
     if (!done.ok) setFailed("credential");
   }
 
+  async function renameCredential(label: string): Promise<void> {
+    if (renaming === null) return;
+    const { providerId, credential } = renaming;
+    setRenaming(null);
+    setFailed(null);
+    const next = label.trim() === "" ? null : label.trim();
+    if (next === credential.label) return;
+    const done = await source.renameCredential(providerId, credential.id, next);
+    if (!done.ok) setFailed("credential");
+  }
+
+  const definitionOf = (row: ProviderRow): ProviderDefinitionRow => ({
+    key: row.definition,
+    name: row.name,
+    hint: null,
+    ways: waysOf(row.ways),
+    signIn: row.signIn,
+    custom: false,
+  });
+
   function startAddCredential(row: ProviderRow): void {
-    const ways = waysOf(row.ways);
-    if (ways.length === 0) return;
+    if (waysOf(row.ways).length === 0) return;
+    setSignedIn(null);
     setAdding({
       providerId: row.id,
-      definition: {
-        key: row.definition,
-        name: row.name,
-        hint: null,
-        ways,
-        signIn: row.signIn,
-        custom: false,
-      },
+      definition: definitionOf(row),
+      secondAccount: row.credentials.some((cred) => cred.way === "oauth"),
     });
   }
 
   return (
     <div className={styles.page}>
+      {signedIn === null ? null : (
+        <div
+          className={settingsStyles.toastSlot}
+          data-sign-in-result={signedIn.outcome}
+        >
+          <Toast
+            title={signedInText(signedIn)}
+            onClose={() => setSignedIn(null)}
+          />
+        </div>
+      )}
       <h1 className={styles.title}>{t("settings.label.tab-providers")}</h1>
       <p className={styles.lead}>{t("settings.notice.provider-lead")}</p>
       <section>
@@ -156,6 +204,17 @@ export function ProviderList({ source }: ProviderListProps): ReactNode {
                       onRemoveCredential={(credentialId) =>
                         void removeCredential(row.id, credentialId)
                       }
+                      onRenameCredential={(credential) =>
+                        setRenaming({ providerId: row.id, credential })
+                      }
+                      onReauthCredential={(credentialId) => {
+                        setSignedIn(null);
+                        setReauth({
+                          providerId: row.id,
+                          credentialId,
+                          definition: definitionOf(row),
+                        });
+                      }}
                       onDisconnect={() => setLeaving(row)}
                     />
                   ),
@@ -188,11 +247,13 @@ export function ProviderList({ source }: ProviderListProps): ReactNode {
         source={source}
         definition={adding?.definition ?? target}
         addingProviderId={adding?.providerId ?? null}
+        secondAccount={adding?.secondAccount ?? false}
         onClose={() => {
           setAdding(null);
           setTarget(null);
         }}
-        onConnected={() => {
+        onConnected={(done) => {
+          setSignedIn(done);
           if (adding !== null) return;
           afterConnect(
             connected.state === "ready"
@@ -202,6 +263,20 @@ export function ProviderList({ source }: ProviderListProps): ReactNode {
           );
         }}
       />
+      <ReauthDialog
+        source={source}
+        target={reauth}
+        onClose={() => setReauth(null)}
+        onDone={setSignedIn}
+      />
+      {renaming === null ? null : (
+        <RenameDialog
+          key={renaming.credential.id}
+          label={renaming.credential.label}
+          onClose={() => setRenaming(null)}
+          onSave={(label) => void renameCredential(label)}
+        />
+      )}
       <Dialog
         open={leaving !== null}
         onOpenChange={(open) => {
@@ -244,6 +319,8 @@ function ConnectedItem({
   onAddCredential,
   onUseCredential,
   onRemoveCredential,
+  onRenameCredential,
+  onReauthCredential,
   onDisconnect,
 }: {
   row: ProviderRow;
@@ -253,6 +330,8 @@ function ConnectedItem({
   onAddCredential: () => void;
   onUseCredential: (credentialId: string) => void;
   onRemoveCredential: (credentialId: string) => void;
+  onRenameCredential: (credential: CredentialRow) => void;
+  onReauthCredential: (credentialId: string) => void;
   onDisconnect: () => void;
 }): ReactNode {
   const machine = useScopeMachineItem();
@@ -284,7 +363,38 @@ function ConnectedItem({
       <ul className={styles.credentials} data-credentials="">
         {row.credentials.map((cred) => {
           const status = statusOf(cred);
-          const detail = credentialDetail(cred);
+          const way = credentialWayLabel(row, cred, machine?.name);
+          const identity = credentialIdentity(cred);
+          const actions: MenuItem[] = [
+            {
+              id: "rename",
+              label: t("settings.button.rename"),
+              leading: <MenuIcon icon={actionIcons.edit} />,
+              data: { "data-action": "rename-credential" },
+            },
+            ...(cred.way === "oauth"
+              ? [
+                  {
+                    id: "reauth",
+                    label: t("settings.button.reauthenticate"),
+                    leading: <MenuIcon icon={actionIcons.refresh} />,
+                    data: { "data-action": "reauth-credential" },
+                  } satisfies MenuItem,
+                ]
+              : []),
+            ...(canRemove
+              ? [
+                  {
+                    id: "remove",
+                    label: t("settings.button.remove"),
+                    leading: <MenuIcon icon={actionIcons.remove} />,
+                    data: { "data-action": "remove-credential" },
+                    disabled: busyCredential !== null,
+                    separatorBefore: true,
+                  } satisfies MenuItem,
+                ]
+              : []),
+          ];
           return (
             <li
               key={cred.id}
@@ -293,31 +403,40 @@ function ConnectedItem({
               data-active={cred.active ? "true" : "false"}
             >
               <span className={styles.credentialInfo}>
-                <span className={styles.badge} data-login-methods="">
-                  {credentialWayLabel(row, cred, machine?.name)}
+                <span className={styles.credentialName}>
+                  <span
+                    className={styles.credentialTitle}
+                    data-credential-title=""
+                  >
+                    {cred.label ?? identity ?? credentialFallback(cred, way)}
+                  </span>
+                  <span className={styles.badge} data-login-methods="">
+                    {way}
+                  </span>
+                  {cred.active ? (
+                    <span
+                      className={styles.activeBadge}
+                      data-credential-active=""
+                    >
+                      {t("settings.label.active")}
+                    </span>
+                  ) : null}
                 </span>
-                {detail === null ? null : (
+                {cred.label === null || identity === null ? null : (
                   <span
                     className={styles.credentialDetail}
                     data-credential-detail=""
                   >
-                    {detail}
+                    {identity}
                   </span>
                 )}
-                {cred.active ? (
-                  <span
-                    className={styles.activeBadge}
-                    data-credential-active=""
-                  >
-                    {t("settings.label.active")}
-                  </span>
-                ) : null}
               </span>
               <span className={styles.credentialActions}>
                 {!cred.active ? (
                   <Button
                     size="sm"
                     variant="ghost"
+                    icon={actionIcons.confirm}
                     disabled={busyCredential !== null}
                     data-action="use-credential"
                     onClick={() => onUseCredential(cred.id)}
@@ -325,17 +444,16 @@ function ConnectedItem({
                     {t("settings.button.use")}
                   </Button>
                 ) : null}
-                {canRemove ? (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={busyCredential !== null}
-                    data-action="remove-credential"
-                    onClick={() => onRemoveCredential(cred.id)}
-                  >
-                    {t("settings.button.remove")}
-                  </Button>
-                ) : null}
+                <RowMenu
+                  label={t("settings.label.credential-actions")}
+                  items={actions}
+                  data-action="credential-menu"
+                  onSelect={(id) => {
+                    if (id === "rename") onRenameCredential(cred);
+                    if (id === "reauth") onReauthCredential(cred.id);
+                    if (id === "remove") onRemoveCredential(cred.id);
+                  }}
+                />
               </span>
               {status === null ? null : (
                 <p className={styles.status} data-status={status.kind}>
@@ -408,37 +526,118 @@ function credentialWayLabel(
   return wayLabel(cred.way, machine);
 }
 
-/** credential의 식별 정보(OAuth 이메일·조직, API key 마스킹 힌트·라벨). */
-function credentialDetail(cred: CredentialRow): string | null {
-  const parts: string[] = [];
-  if (cred.label !== null) parts.push(cred.label);
-  if (cred.way === "oauth" && cred.account !== null) {
-    if (cred.account.email !== null) parts.push(cred.account.email);
-    if (cred.account.organizationName !== null) {
-      parts.push(`(${cred.account.organizationName})`);
-    }
-  } else if (cred.way === "api_key" && cred.keyHint !== null) {
-    parts.push(cred.keyHint);
+/** credential을 가리키는 값: OAuth는 이메일(조직), API key는 마스킹 힌트. 없으면 null이다. */
+function credentialIdentity(cred: CredentialRow): string | null {
+  if (cred.way === "oauth") return accountText(cred.account);
+  return cred.way === "api_key" ? cred.keyHint : null;
+}
+
+/** 이름도 가리킬 값도 없는 줄의 제목. */
+function credentialFallback(cred: CredentialRow, way: string): string {
+  if (cred.way === "oauth") return t("settings.label.oauth-account");
+  return cred.way === "api_key" ? t("settings.label.way-api-key") : way;
+}
+
+function signedInText(done: SignInDone): string {
+  const account = accountText(done.account);
+  if (account === null) {
+    return t(
+      done.outcome === "added"
+        ? "settings.notice.account-added-unknown"
+        : "settings.notice.account-updated-unknown",
+    );
   }
-  return parts.length === 0 ? null : parts.join(" · ");
+  return t(
+    done.outcome === "added"
+      ? "settings.notice.account-added"
+      : "settings.notice.account-updated",
+    { account },
+  );
 }
 
 /**
- * 쓸 수 없을 때만 그 상태와 다음 행동 한 줄을 말한다. 사용량 대기는 기다리라고, 요금제 제한은 요금제를
- * 확인하라고, 인증 문제는 다시 연결하라고 한다.
+ * 쓸 수 없을 때만 그 상태와 다음 행동 한 줄을 말한다. 사용량 대기는 풀리는 때를, 요금제 제한은 요금제를
+ * 확인하라고, 회수·거절된 로그인은 그 줄을 다시 로그인하라고 한다(key는 지우고 다시 더한다).
  */
 function statusOf(
-  cred: Pick<CredentialRow, "state" | "reason">,
+  cred: Pick<CredentialRow, "state" | "reason" | "until" | "way">,
 ): { kind: string; text: string } | null {
   if (cred.state === "available") return null;
   if (cred.state === "usage_wait") {
-    return { kind: "usage-limit", text: t("settings.status.usage-limit") };
+    return {
+      kind: "usage-limit",
+      text:
+        cred.until === null
+          ? t("settings.status.usage-limit")
+          : t("settings.status.usage-limit-until", {
+              until: formatDate(new Date(cred.until), LOPHN_LOCALE, {
+                month: "short",
+                day: "numeric",
+                hour: "numeric",
+                minute: "2-digit",
+              }),
+            }),
+    };
   }
   if (cred.reason === "plan_access") {
     return { kind: "plan-access", text: t("settings.status.plan-access") };
   }
-  return {
-    kind: "sign-in-problem",
-    text: t("settings.status.sign-in-problem"),
-  };
+  if (cred.way !== "oauth") {
+    return { kind: "rejected", text: t("settings.status.key-rejected") };
+  }
+  return cred.state === "revoked"
+    ? { kind: "revoked", text: t("settings.status.sign-in-revoked") }
+    : { kind: "rejected", text: t("settings.status.sign-in-rejected") };
+}
+
+/** 이름 바꾸기. 비우고 저장하면 이름을 지운다. */
+function RenameDialog({
+  label,
+  onClose,
+  onSave,
+}: {
+  label: string | null;
+  onClose: () => void;
+  onSave: (label: string) => void;
+}): ReactNode {
+  const [value, setValue] = useState(label ?? "");
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      title={t("settings.title.rename-credential")}
+      actions={
+        <>
+          <Button onClick={onClose}>{t("settings.button.cancel")}</Button>
+          <Button
+            variant="primary"
+            icon={actionIcons.save}
+            data-action="save-credential-label"
+            onClick={() => onSave(value)}
+          >
+            {t("settings.button.save")}
+          </Button>
+        </>
+      }
+    >
+      <Field
+        label={t("settings.label.credential-label")}
+        help={t("settings.notice.credential-label-help")}
+      >
+        <Input
+          value={value}
+          maxLength={CREDENTIAL_LABEL_MAX}
+          autoComplete="off"
+          autoFocus
+          data-credential-label=""
+          onChange={(event) => setValue(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") onSave(value);
+          }}
+        />
+      </Field>
+    </Dialog>
+  );
 }

@@ -21,6 +21,7 @@ import {
   activateProviderCredential,
   disconnectProvider,
   removeProviderCredential,
+  renameProviderCredential,
 } from "../../../../../protocol/lophn-agent/providers.ts";
 import {
   oauthFlowOf,
@@ -50,9 +51,7 @@ import type {
   ProviderDefinitionRow,
   ProviderRow,
   ProviderSettingsSource,
-  SignInProgress,
   SourceResult,
-  WindowOutcome,
 } from "./settings-source.ts";
 
 export interface ProviderCredentialValue {
@@ -61,6 +60,7 @@ export interface ProviderCredentialValue {
   kind: AuthWay;
   state: CredentialState;
   unavailable_reason: CredentialReason | null;
+  until?: string | null;
   label?: string | null;
   key_hint?: string | null;
   account?: {
@@ -108,6 +108,7 @@ function credentialRowOf(value: ProviderCredentialValue): CredentialRow {
     active: value.active,
     state: value.state,
     reason: value.unavailable_reason,
+    until: value.until ?? null,
     label: value.label ?? null,
     keyHint: value.key_hint ?? null,
     account:
@@ -254,6 +255,15 @@ export function coreProviderSettingsSource(
   const random = deps.random ?? (() => crypto.randomUUID().slice(0, 8));
   const machine = deps.machine ?? false;
 
+  async function readProvider(
+    provider: string,
+  ): Promise<SourceResult<{ name: string; revision: number }>> {
+    const read = await call<{
+      provider: { name: string; revision: number };
+    }>(core, "read", "providers", "read", { provider });
+    return read.ok ? { ok: true, value: read.value.provider } : read;
+  }
+
   function listDefinitions(): Promise<
     SourceResult<{ definitions: BuiltinDefinition[] }>
   > {
@@ -321,60 +331,70 @@ export function coreProviderSettingsSource(
       return entered.ok ? { ok: true, value: null } : entered;
     },
 
-    async addCredential(provider, way, progress) {
+    async addCredential(provider, way, options, progress) {
       if (way === "oauth") {
         return await followProviderSignIn(
           progress?.events ?? null,
           openLink,
-          { provider },
+          {
+            provider,
+            ...(options.label === null ? {} : { label: options.label }),
+            activate: options.activate,
+          },
           progress,
         );
       }
-      const read = await call<{ provider: { name: string } }>(
-        core,
-        "read",
-        "providers",
-        "read",
-        { provider },
-      );
+      const read = await readProvider(provider);
       if (!read.ok) return read;
       const entered = await enterSecret(openSecret, {
-        provider: { provider },
-        subject: read.value.provider.name,
+        provider: {
+          provider,
+          ...(options.label === null ? {} : { label: options.label }),
+          ...(options.activate ? { activate: true } : {}),
+        },
+        subject: read.value.name,
       });
       return entered.ok ? { ok: true, value: null } : entered;
     },
 
-    async activateCredential(provider, credential) {
-      const read = await call<{ provider: { revision: number } }>(
-        core,
-        "read",
-        "providers",
-        "read",
-        { provider },
+    async reauthenticateCredential(provider, credential, progress) {
+      return await followProviderSignIn(
+        progress?.events ?? null,
+        openLink,
+        { provider, credential },
+        progress,
       );
+    },
+
+    async renameCredential(provider, credential, label) {
+      const read = await readProvider(provider);
+      if (!read.ok) return read;
+      const sent = await command(core, renameProviderCredential, {
+        input: { provider, credential, label },
+        key: `provider-rename-cred-${random()}`,
+        compare: { revision: read.value.revision },
+      });
+      return sent.ok ? { ok: true, value: null } : sent;
+    },
+
+    async activateCredential(provider, credential) {
+      const read = await readProvider(provider);
       if (!read.ok) return read;
       const sent = await command(core, activateProviderCredential, {
         input: { provider, credential },
         key: `provider-activate-${random()}`,
-        compare: { revision: read.value.provider.revision },
+        compare: { revision: read.value.revision },
       });
       return sent.ok ? { ok: true, value: null } : sent;
     },
 
     async removeCredential(provider, credential) {
-      const read = await call<{ provider: { revision: number } }>(
-        core,
-        "read",
-        "providers",
-        "read",
-        { provider },
-      );
+      const read = await readProvider(provider);
       if (!read.ok) return read;
       const sent = await command(core, removeProviderCredential, {
         input: { provider, credential },
         key: `provider-remove-cred-${random()}`,
-        compare: { revision: read.value.provider.revision },
+        compare: { revision: read.value.revision },
       });
       return sent.ok ? { ok: true, value: null } : sent;
     },

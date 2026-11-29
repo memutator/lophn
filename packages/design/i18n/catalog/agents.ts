@@ -443,11 +443,17 @@ export const agents = {
   "settings.button.add-credential": "Add account or key",
   "settings.button.add-server": "Add server",
   "settings.button.add-skill": "Add skill",
+  "settings.button.copy-code": "Copy code",
+  "settings.button.copy-sign-in-link": "Copy sign-in link",
   "settings.button.disconnect": "Disconnect",
   "settings.button.edit": "Edit",
+  "settings.button.reauthenticate": "Re-authenticate",
   "settings.button.remove": "Remove",
+  "settings.button.rename": "Rename",
   "settings.button.save": "Save",
+  "settings.button.sign-in-link-copied": "Link copied",
   "settings.button.skip": "Skip",
+  "settings.button.try-again": "Try again",
   "settings.button.use": "Use",
   "settings.error.connect-failed":
     "Couldn't connect. Nothing changed. Try again.",
@@ -457,8 +463,14 @@ export const agents = {
     "Use lowercase letters, numbers, hyphens or underscores.",
   "settings.error.custom-name": "Enter a display name.",
   "settings.error.custom-url": "Use https, or http only for this computer.",
+  "settings.error.sign-in-duplicate":
+    "Already added: {account}. To add another account, open the link in a private window.",
+  "settings.error.sign-in-duplicate-unknown":
+    "This account is already added. To add another account, open the link in a private window.",
   "settings.error.sign-in-expired":
     "The sign-in took too long. Nothing changed. Try again.",
+  "settings.error.sign-in-mismatch":
+    "Signed in to a different account. The old sign-in is unchanged.",
   "settings.error.sign-in-refused":
     "This account can't be used here. Nothing changed. Try another account or an API key.",
   "settings.extensions.server-added":
@@ -476,6 +488,8 @@ export const agents = {
   "settings.label.api-anthropic-messages": "Anthropic Messages",
   "settings.label.api-openai-chat-completions": "Chat Completions",
   "settings.label.api-openai-responses": "Responses",
+  "settings.label.credential-actions": "Account actions",
+  "settings.label.credential-label": "Label",
   "settings.label.custom-api": "API",
   "settings.label.custom-id": "Provider ID",
   "settings.label.custom-name": "Display name",
@@ -487,6 +501,7 @@ export const agents = {
   "settings.label.login-oauth": "{product} OAuth",
   "settings.label.method-opens-browser": "Opens your browser",
   "settings.label.method-sign-in": "Sign in with {product}",
+  "settings.label.oauth-account": "OAuth account",
   "settings.label.off": "Off",
   "settings.label.on-computer": "Runs on this computer",
   "settings.label.over-web": "Connects over the web",
@@ -508,10 +523,21 @@ export const agents = {
     "http://localhost:.../callback?code=...&state=...",
   "settings.label.sign-in-callback-url": "Redirected URL",
   "settings.label.sign-in-how": "How do you want to sign in to {name}?",
+  "settings.label.sign-in-paste-toggle":
+    "Browser didn't come back? Paste the redirect URL",
   "settings.label.status-connected": "Connected",
   "settings.label.status-needs-sign-in": "Needs sign-in",
+  "settings.label.use-now": "Use now",
+  "settings.notice.account-added": "Added: {account}",
+  "settings.notice.account-added-unknown": "Account added",
+  "settings.notice.account-updated": "Updated: {account}",
+  "settings.notice.account-updated-unknown": "Sign-in updated",
+  "settings.notice.accounts-local":
+    "Account sign-ins are stored only on this computer, and lophn never switches accounts by itself.",
   "settings.notice.choose-default-model":
     "Agents use this model unless a project or an agent picks another. You can change it later in Settings → Agents.",
+  "settings.notice.credential-label-help":
+    "Optional, up to 64 characters. Leave it empty for no label.",
   "settings.notice.custom-id-help":
     "Lowercase letters, numbers, hyphens or underscores.",
   "settings.notice.custom-lead":
@@ -525,6 +551,8 @@ export const agents = {
     "Finish signing in to {product} in your browser.",
   "settings.notice.sign-in-code":
     "Enter this code on the page that opened in your browser.",
+  "settings.notice.sign-in-other-account":
+    "To sign in with another account, open the link in a private window or another browser profile.",
   "settings.notice.sign-in-handoff-auto":
     "Finish signing in to {product} in your browser. lophn will catch the redirect automatically, or paste the redirected URL below.",
   "settings.notice.sign-in-handoff-paste":
@@ -553,13 +581,22 @@ export const agents = {
     "Separate with spaces or commas. Leave empty to ask for no scopes.",
   "settings.status.plan-access":
     "Your plan doesn't allow this. Check that your plan includes it.",
-  "settings.status.sign-in-problem":
-    "There's a sign-in problem. Disconnect, then connect again.",
+  "settings.status.key-rejected":
+    "This key was rejected. Remove it and add a working key.",
+  "settings.status.sign-in-rejected":
+    "This sign-in was rejected. Re-authenticate this account.",
+  "settings.status.sign-in-revoked":
+    "This sign-in was revoked. Re-authenticate this account.",
+  "settings.status.sign-in-starting": "Opening your browser…",
   "settings.status.sign-in-waiting": "Waiting for you to finish signing in.",
   "settings.status.usage-limit":
     "Usage limit reached. Wait for the limit to reset.",
+  "settings.status.usage-limit-until":
+    "Usage limit reached. It resets {until}.",
   "settings.title.choose-default-model": "Choose a default model",
   "settings.title.add-credential": "Add account or key to {name}",
+  "settings.title.reauthenticate": "Re-authenticate {name}",
+  "settings.title.rename-credential": "Rename account or key",
   "settings.title.connect-provider": "Connect {name}",
   "settings.title.custom-provider": "Custom provider",
 } as const;

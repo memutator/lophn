@@ -27,6 +27,7 @@ export const leftSidebar = {
   "left-sidebar.label.age":
     "{unit, select, now {now} minute {{value}m} hour {{value}h} other {{value}d}}",
   "left-sidebar.heading.coding-agents": "Coding agents",
+  "left-sidebar.label.coding-account": "{harness} · {account}",
   "left-sidebar.heading.commands": "Commands",
   "left-sidebar.heading.agents": "Agents",
   "left-sidebar.heading.workspaces": "Workspaces",

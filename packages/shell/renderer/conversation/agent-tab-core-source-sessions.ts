@@ -19,11 +19,13 @@ import { settingsList, settingsUpdate } from "../../../protocol/config/file.ts";
 import { sessionSnapshotsList } from "../../../protocol/events/snapshot.ts";
 import { agentRead } from "../../../protocol/lophn-agent/agent-definitions.ts";
 import {
+  changeSessionCredential,
   type WorkspaceSession,
   workspaceSessionList,
   workspaceSessionOpen,
   workspaceSessionRead,
 } from "../../../protocol/lophn-agent/agent-sessions.ts";
+import { providerRead } from "../../../protocol/lophn-agent/providers.ts";
 import {
   archiveSession,
   deleteSession,
@@ -44,6 +46,8 @@ import {
 import type {
   AgentFace,
   PermissionsView,
+  ProviderAccountView,
+  SessionAccounts,
   SessionEntry,
   SessionStatus,
   SourceResult,
@@ -303,6 +307,7 @@ export async function openSession(
   env: Env,
   id: string,
   worktree?: string,
+  credential?: string,
 ): Promise<SourceResult<{ state_seq: string }>> {
   const opened = await env.command(workspaceSessionOpen, {
     input: {
@@ -310,11 +315,64 @@ export async function openSession(
       agent: env.agent,
       workspace: env.workspace,
       ...(worktree === undefined ? {} : { worktree_id: worktree }),
+      ...(credential === undefined ? {} : { credential }),
     },
     compare: {},
     key: `sessions-open-${id}`,
   });
   return opened.ok ? { ok: true, value: opened.value } : opened;
+}
+
+/** 계정을 가리키는 값: OAuth는 이메일(조직), API key는 마스킹 힌트. */
+function identityOf(credential: {
+  key_hint: string | null;
+  account: { email: string | null; organization_name: string | null } | null;
+}): string | null {
+  const email = credential.account?.email ?? null;
+  const organization = credential.account?.organization_name ?? null;
+  if (email !== null) {
+    return organization === null ? email : `${email} (${organization})`;
+  }
+  return organization ?? credential.key_hint;
+}
+
+/** session의 provider 계정 통로. 목록은 `providers/read`, 고정한 계정은 session 기록이다. */
+export function sessionAccounts(env: Env): SessionAccounts {
+  return {
+    async list(provider) {
+      const read = await env.read(providerRead, { provider });
+      if (!read.ok) return read;
+      return {
+        ok: true,
+        value: read.value.provider.credentials.map(
+          (credential): ProviderAccountView => {
+            const identity = identityOf(credential);
+            return {
+              id: credential.id,
+              title: credential.label ?? identity ?? credential.id,
+              detail: credential.label === null ? null : identity,
+              active: credential.active,
+            };
+          },
+        ),
+      };
+    },
+    async pinned(session) {
+      const record = await readSession(env, session);
+      return record.ok ? { ok: true, value: record.value.credentials } : record;
+    },
+    async change(session, credential) {
+      const record = await readSession(env, session);
+      if (!record.ok) return record;
+      return dropValue(
+        await env.command(changeSessionCredential, {
+          input: { session, credential },
+          compare: { state_seq: record.value.state_seq },
+          key: `sessions-credential-${session}-${record.value.state_seq}`,
+        }),
+      );
+    },
+  };
 }
 
 export async function archiveSessionOf(

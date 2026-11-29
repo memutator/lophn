@@ -765,10 +765,17 @@ export interface AgentTabSource {
   // session
   /** 첫 말을 보내기 전에 만든다. */
   /** worktree를 주면 그 worktree에 묶인 session이다(core가 열 때 고정한다). */
+  /** credential을 주면 그 provider 계정으로 고정해 연다(새 session의 계정 chip에서 고른 것). */
   openSession(input: {
     id: string;
     worktree?: string;
+    credential?: string;
   }): Promise<SourceResult<void>>;
+  /**
+   * 이 session이 쓰는 provider 계정. lophn session의 source만 갖는다(harness GUI에는 계정 chip이 없다).
+   * 계정은 첫 말 전까지만 정하고 그 뒤에는 바뀌지 않는다: prompt cache가 계정마다 따로다.
+   */
+  readonly accounts?: SessionAccounts;
   /** 그 session에서 도는 turn을 멈춘다. 도는 turn이 없으면 할 일이 없어 ok다. */
   stopSession(session: string): Promise<SourceResult<void>>;
   /**
@@ -798,6 +805,28 @@ export interface AgentTabSource {
    * snapshot이 상태를 갈아 끼울 때 알리고, 메모리 fake도 쓴다.
    */
   changed?(listener: () => void): () => void;
+}
+
+/** provider에 등록된 계정 하나. secret은 없다. */
+export interface ProviderAccountView {
+  readonly id: string;
+  /** 이름(Label). 없으면 이메일(조직)이나 key 힌트다. */
+  readonly title: string;
+  /** 이름이 있을 때 함께 보이는 이메일(조직)이나 key 힌트. */
+  readonly detail: string | null;
+  /** 그 provider에서 지금 쓰는 계정(새 session의 기본)이다. */
+  readonly active: boolean;
+}
+
+export interface SessionAccounts {
+  /** provider에 등록된 계정, 등록한 순서. */
+  list(provider: string): Promise<SourceResult<readonly ProviderAccountView[]>>;
+  /** session이 provider마다 고정한 계정. 아직 고정하지 않은 provider는 없다. */
+  pinned(
+    session: string,
+  ): Promise<SourceResult<readonly { provider: string; credential: string }[]>>;
+  /** 아직 시작하지 않은 session의 계정을 정한다. 시작했으면 conflict다. */
+  change(session: string, credential: string): Promise<SourceResult<void>>;
 }
 
 /**

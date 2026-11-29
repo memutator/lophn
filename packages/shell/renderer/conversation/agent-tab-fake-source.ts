@@ -49,6 +49,7 @@ import {
   CUSTOM_GROUP,
   DEFAULT_OPTIONS,
   effortLowToMax,
+  OPENAI,
   SONNET,
 } from "./agent-tab-fake-models.ts";
 import type {
@@ -2246,6 +2247,11 @@ export function createFakeAgentTabSource(
     options.now === undefined ? at(50) : new Date(options.now()).toISOString();
   const data = sceneData(options.scene ?? "report");
   const envelopes = new Map(Object.entries(data.envelopes ?? {}));
+  /** session이 고정한 provider 계정. */
+  const pinnedAccounts = new Map<
+    string,
+    readonly { provider: string; credential: string }[]
+  >();
   /** 새 session이 처음 갖는 session 기능. */
   const freshMeta = (
     title: string | null,
@@ -2992,7 +2998,43 @@ export function createFakeAgentTabSource(
       });
     },
 
-    openSession({ id }) {
+    // OpenAI에만 계정이 둘이라 그 model을 고르면 계정 chip이 보인다.
+    accounts: {
+      list: (provider) =>
+        Promise.resolve({
+          ok: true,
+          value:
+            provider === OPENAI
+              ? [
+                  {
+                    id: "crd_fake_personal",
+                    title: "user@example.com",
+                    detail: null,
+                    active: true,
+                  },
+                  {
+                    id: "crd_fake_work",
+                    title: "Work",
+                    detail: "user@acme.example (Acme)",
+                    active: false,
+                  },
+                ]
+              : [],
+        }),
+      pinned: (session) =>
+        Promise.resolve({
+          ok: true,
+          value: [...(pinnedAccounts.get(session) ?? [])],
+        }),
+      change(session, credential) {
+        pinnedAccounts.set(session, [{ provider: OPENAI, credential }]);
+        return DONE;
+      },
+    },
+    openSession({ id, credential }) {
+      if (credential !== undefined) {
+        pinnedAccounts.set(id, [{ provider: OPENAI, credential }]);
+      }
       sessions = [
         ...sessions,
         {

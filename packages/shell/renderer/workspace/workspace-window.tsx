@@ -13,10 +13,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
-import {
-  HARNESS_ADAPTER_OF_RUNTIME,
-  HARNESS_ADAPTERS,
-} from "../../../protocol/coding-agent/harness-adapter.ts";
+import { HARNESS_ADAPTER_OF_RUNTIME } from "../../../protocol/coding-agent/harness-adapter.ts";
 import type { HarnessId } from "../../../protocol/coding-agent/harness-id.ts";
 import { HOME_TERMINAL_PROJECT } from "../../../protocol/coding-agent/terminals.ts";
 import {
@@ -101,10 +98,10 @@ import {
   type AgentChoice,
   AgentFaceIcon,
 } from "../parts/agent-session/agent-session.tsx";
-import { codingFace } from "../parts/agent-session/coding.ts";
 import { OwnerProvider, ownerLookup } from "../parts/agent-session/owner.tsx";
 import { dotLabel } from "../parts/tab-state-dot/tab-state-dot.tsx";
 import { agentChoices, codingCommand } from "../shell/agent-sections.tsx";
+import { useHarnessAccounts } from "../desktop/settings/connections/harness-accounts.ts";
 import {
   type CardPane,
   ContentCard,
@@ -1604,12 +1601,27 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     }
     const command = codingCommand(codingPrefs.commands, choice.id as HarnessId);
     if (command !== undefined) {
-      openTerminalTab(host, { command, docked: true, ...at });
+      openTerminalTab(host, {
+        command,
+        docked: true,
+        ...at,
+        ...(choice.account === undefined
+          ? {}
+          : {
+              harnessAccount: {
+                harness: choice.account.harness,
+                account: choice.account.ref,
+              },
+            }),
+      });
     }
   };
+  // 이 workspace의 기계에 등록한 Claude Code·Codex 계정. 있으면 새 coding agent 탭 목록이 계정마다 한 줄이다.
+  const harnessAccounts = useHarnessAccounts();
   const agentChoiceList = agentChoices(
     sidebarAgents.agents,
     terminal === undefined ? [] : codingPrefs.favorites,
+    harnessAccounts,
   );
 
   // 이 창에 그 session의 Agent 탭이 이미 있으면 고른다. 다른 workspace에서 옮겨 온 탭은 이 workspace의 agent 목록에 없는
@@ -4473,7 +4485,9 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
 
   // 빠른 실행 단추 줄. 작업 표시줄이 켜져 있으면 작업 표시줄 왼쪽 끝에, 꺼져 있으면 왼쪽 sidebar 맨 아래에 그린다.
   // Terminal hover 목록은 즐겨찾기 coding agent와 이 project의 명령이다.
-  const quickCoding = terminal === undefined ? [] : codingPrefs.favorites;
+  const quickCoding = agentChoiceList.filter(
+    (choice) => choice.kind === "coding",
+  );
   const quickLaunch: QuickLaunch = {
     order: shownQuickOrder(quickNow),
     pins: quickPins,
@@ -4481,16 +4495,14 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
       ? {}
       : {
           onTerminal: () => openTerminalTab(host),
-          terminalItems: quickCoding.map((id) => ({
-            id,
-            label: HARNESS_ADAPTERS[id].label,
-            leading: <AgentFaceIcon face={codingFace(id)} />,
-            onSelect: () => {
-              const command = codingCommand(codingPrefs.commands, id);
-              if (command !== undefined) {
-                openTerminalTab(host, { command, docked: true });
-              }
-            },
+          terminalItems: quickCoding.map((choice) => ({
+            id:
+              choice.account === undefined
+                ? choice.id
+                : `${choice.id}:${choice.account.ref}`,
+            label: choice.name,
+            leading: <AgentFaceIcon face={choice.face} />,
+            onSelect: () => startChoice(choice),
           })),
           ...(projectId === null
             ? {}

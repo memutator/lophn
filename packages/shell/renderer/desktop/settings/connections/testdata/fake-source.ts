@@ -1,8 +1,15 @@
 // Coding agents 화면의 가짜 통로. main을 부르지 않고 부른 것을 기록한다. 배포 목록은 가짜 core의 설정에 둔다.
+// 계정 목록은 가짜 core의 `harness-accounts/list` 답이라 바꾸면 화면이 다시 읽는다.
+import { harnessAccountList } from "../../../../../../protocol/coding-agent/harness-accounts.ts";
 import { CODING_DEPLOYED_SKILLS_SETTING_KEY } from "../../../../../../protocol/lophn-agent/skill-settings.ts";
 import type { SkillDeployment } from "../../../../../../protocol/lophn-agent/skill-settings.ts";
 import { DEPLOYABLE } from "../../../../workspace/agents/fake-data.ts";
+import { fakeAnswer } from "../../../connection/events/fake-source.ts";
 import { type FakeCore, fakeCore } from "../../testdata/fake-core.ts";
+import type {
+  HarnessAccount,
+  HarnessAccountHarness,
+} from "../harness-accounts.ts";
 import type {
   CodingConnectionsSource,
   HarnessHookView,
@@ -81,7 +88,40 @@ const HOOKS: readonly HarnessHookView[] = [
   { harness_id: "hermes", status: "unsupported", files: [] },
 ];
 
+/** 화면 확인용 계정: Claude Code에 이름 붙인 회사 계정(지금 쓰는 계정)과 개인 계정, Codex는 사람의 기본 로그인만. */
+const ACCOUNTS: readonly HarnessAccount[] = [
+  {
+    id: "hac_01h455vb4pex5v6nkc6gd5fd21",
+    harness: "claude-code",
+    label: "Work",
+    email: "user@acme.example",
+    organization_id: "org_acme",
+    organization_name: "Acme",
+    active: true,
+    created_at: "2026-11-20T09:00:00.000Z",
+    revision: 1,
+  },
+  {
+    id: "hac_01h455vb4pex5v6nkc6gd5fd22",
+    harness: "claude-code",
+    label: null,
+    email: "user@example.com",
+    organization_id: null,
+    organization_name: null,
+    active: false,
+    created_at: "2026-11-21T09:00:00.000Z",
+    revision: 1,
+  },
+];
+
 interface FakeConnectionsOptions {
+  /** 등록한 Claude Code·Codex 계정. 없으면 대표 계정 둘이다. */
+  accounts?: readonly HarnessAccount[];
+  /** 계정 로그인을 시작하면 이 모양으로 기다림을 보이고 그만둘 때까지 끝나지 않는다(gallery가 기다림 화면을 고정한다). */
+  signInWaits?: {
+    flow: "browser" | "code" | "device";
+    userCode: string | null;
+  };
   deployed?: readonly SkillDeployment[];
   hooks?: SourceResult<readonly HarnessHookView[]>;
   harnesses?: SourceResult<readonly HarnessSettingsView[]>;
@@ -100,6 +140,7 @@ interface FakeConnections {
     installed: HarnessName[];
     uninstalled: HarnessName[];
     deployed: (readonly SkillDeployment[])[];
+    accounts: (readonly unknown[])[];
   };
 }
 
@@ -113,8 +154,31 @@ export function fakeConnections(
     installed: [],
     uninstalled: [],
     deployed: [],
+    accounts: [],
   };
   const core = options.core ?? fakeCore();
+  let accounts = [...(options.accounts ?? ACCOUNTS)];
+  let created = 0;
+  core.answers.push(
+    fakeAnswer(harnessAccountList, (input) => ({
+      as_of_seq: "0",
+      next_cursor: null,
+      accounts: accounts.filter(
+        (account) =>
+          input.harness === undefined || account.harness === input.harness,
+      ),
+    })),
+  );
+  const setAccounts = (next: HarnessAccount[]) => {
+    accounts = next;
+    core.changed("harness_accounts");
+  };
+  const activate = (harness: HarnessAccountHarness, id: string | null) =>
+    accounts.map((account) =>
+      account.harness === harness
+        ? { ...account, active: account.id === id }
+        : account,
+    );
   core.set(CODING_DEPLOYED_SKILLS_SETTING_KEY, [
     ...(options.deployed ??
       DEPLOYABLE.slice(0, 1).map(({ app, skill }) => ({ app, skill }))),
@@ -148,6 +212,72 @@ export function fakeConnections(
       core.set(CODING_DEPLOYED_SKILLS_SETTING_KEY, [...next]);
       core.changed("settings");
       return Promise.resolve({ ok: true, value: null });
+    },
+    useAccount(harness, account) {
+      calls.accounts.push(["use", harness, account]);
+      setAccounts(activate(harness, account));
+      return Promise.resolve({ ok: true, value: null });
+    },
+    renameAccount(account, label) {
+      calls.accounts.push(["rename", account, label]);
+      setAccounts(
+        accounts.map((item) =>
+          item.id === account ? { ...item, label } : item,
+        ),
+      );
+      return Promise.resolve({ ok: true, value: null });
+    },
+    removeAccount(account) {
+      calls.accounts.push(["remove", account]);
+      setAccounts(accounts.filter((item) => item.id !== account));
+      return Promise.resolve({ ok: true, value: null });
+    },
+    signInAccount(target, progress) {
+      calls.accounts.push(["sign-in", target]);
+      const waits = options.signInWaits;
+      if (waits !== undefined) {
+        progress.waiting({
+          ...waits,
+          url: "https://auth.example.com/authorize?state=fake",
+          submitCode: () =>
+            Promise.resolve({ ok: false, code: "invalid_input" }),
+        });
+        return new Promise((resolve) =>
+          progress.signal.addEventListener(
+            "abort",
+            () => resolve({ ok: false, code: "cancelled" }),
+            { once: true },
+          ),
+        );
+      }
+      if ("account" in target) {
+        const found = accounts.find((item) => item.id === target.account);
+        return Promise.resolve(
+          found === undefined
+            ? { ok: false, code: "not_found" }
+            : { ok: true, value: { outcome: "updated", account: found } },
+        );
+      }
+      created += 1;
+      const account: HarnessAccount = {
+        id: `hac_fake_${created}` as HarnessAccount["id"],
+        harness: target.harness,
+        label: target.label,
+        email: `user${created}@example.com`,
+        organization_id: null,
+        organization_name: null,
+        active: target.activate,
+        created_at: new Date().toISOString(),
+        revision: 1,
+      };
+      setAccounts([
+        ...(target.activate ? activate(target.harness, null) : accounts),
+        account,
+      ]);
+      return Promise.resolve({
+        ok: true,
+        value: { outcome: "added", account },
+      });
     },
     installHooks(id) {
       calls.installed.push(id);

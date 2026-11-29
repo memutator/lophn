@@ -15,6 +15,12 @@ import type { Phase } from "./model.ts";
 /** 저장한 coding agent session을 다시 연다. id는 hook이 준 그대로이고 core가 harness의 resume 명령으로 바꿔 친다. */
 export type TerminalResume = { harness: string; external_session: string };
 
+/** 그 탭의 Claude Code·Codex가 쓸 계정. account가 없으면 그 harness에서 지금 쓰는 계정이다. */
+export type TerminalHarnessAccount = {
+  harness: "claude-code" | "codex";
+  account?: string;
+};
+
 export interface TerminalEntry {
   /** 사람이 이 탭에서 터미널을 열었다. 아직 시작 전일 수 있다. */
   readonly requested: boolean;
@@ -30,6 +36,8 @@ export interface TerminalEntry {
   readonly cwd?: string;
   /** 이 탭이 묶인 worktree(`wkt_…`). core가 그 worktree 경로에서 shell을 연다. 다시 열 때도 같은 worktree다. */
   readonly worktree?: string;
+  /** 새 coding agent 탭을 열 때 고른 계정. 그 탭의 shell과 GUI가 띄우는 CLI만 그 계정으로 돈다. 다시 열 때도 같은 계정이다. */
+  readonly harnessAccount?: TerminalHarnessAccount;
   /**
    * snapshot을 PTY 치수로 다시 쓴 횟수. 쓴 뒤 view는 PTY 치수라, 탭이 이 값을 보고 칸에 다시 맞춘다(치수가 다르면 PTY도).
    */
@@ -309,6 +317,7 @@ export class TerminalStore {
       command?: string;
       cwd?: string;
       worktree?: string;
+      harnessAccount?: TerminalHarnessAccount;
     } = {},
   ): void {
     this.#entries.set(key, {
@@ -321,6 +330,9 @@ export class TerminalStore {
       ...(once.command === undefined ? {} : { command: once.command }),
       ...(once.cwd === undefined ? {} : { cwd: once.cwd }),
       ...(once.worktree === undefined ? {} : { worktree: once.worktree }),
+      ...(once.harnessAccount === undefined
+        ? {}
+        : { harnessAccount: once.harnessAccount }),
     });
     this.#changed();
   }

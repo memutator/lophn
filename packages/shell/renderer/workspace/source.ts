@@ -190,7 +190,13 @@ export interface WorkflowTaskView {
   /** 시작할 때 푼 맡은 쪽. role은 채운 참가자 자리, participant.agent는 그때의 agent다. */
   readonly assignee: {
     readonly role: string;
-    readonly participant: { readonly agent: string; readonly on?: string };
+    readonly participant: {
+      readonly agent: string;
+      readonly on?: string;
+      /** 이 task의 session이 쓰는 계정(지정한 값). */
+      readonly credential?: string;
+      readonly harness_account?: string;
+    };
     readonly human: boolean;
     /** task를 더할 때 고른 agent(또는 그 갈래에서 이어받은 것). */
     readonly override: boolean;
@@ -359,6 +365,9 @@ export interface WorkflowInstanceView {
             | { readonly app: string };
           /** 그 agent가 도는 다른 컴퓨터(명단의 이름이나 id). 없으면 이 컴퓨터다. */
           readonly on?: string;
+          /** 이 참가자의 session이 쓸 provider 계정과 Claude Code·Codex 계정(id·이름·이메일). 없으면 그때 쓰는 계정이다. */
+          readonly credential?: string;
+          readonly harness_account?: string;
         }
       | { readonly kind: "human" }
     >
@@ -374,6 +383,9 @@ export interface WorkflowInstanceView {
     readonly parallel?: boolean;
     readonly needs?: readonly string[];
     readonly join?: "all" | "any";
+    /** 이 step의 session이 쓸 계정. 참가자의 것보다 앞선다. */
+    readonly credential?: string;
+    readonly harness_account?: string;
   }[];
   readonly editor_session?: string | null;
   readonly started_by: WorkflowStartedBy;

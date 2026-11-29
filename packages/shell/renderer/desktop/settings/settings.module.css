@@ -472,3 +472,10 @@
 .fontWeight {
   flex: none;
 }
+
+/* dialog 안에 세로로 쌓는 입력 묶음. */
+.dialogForm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}

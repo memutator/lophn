@@ -33,6 +33,7 @@ import {
   type TaskShown,
   whenOf,
 } from "./model.ts";
+import { type TaskAccount, useAccountText } from "./account-text.ts";
 import { NowCard } from "./now-card.tsx";
 import { Rail, RailStage, type RailTone } from "./rail.tsx";
 import styles from "./run-view.module.css";
@@ -60,6 +61,8 @@ interface Shared {
   readonly onOpenFile: ((path: string) => void) | null;
   readonly onRetry: ((task?: string) => void) | null;
   readonly onResume: ((useLatestCode: boolean) => void) | null;
+  /** task가 지정한 계정을 화면 글(이름이나 이메일)로 바꾼다. */
+  readonly accountText: (account: TaskAccount) => string;
 }
 
 const SHOWN_TONE: Record<TaskShown, RailTone> = {
@@ -269,6 +272,16 @@ function TaskCard({ entry, shared }: { entry: TaskEntry; shared: Shared }) {
             {waits}
           </span>
         )}
+        {entry.account === null ? null : (
+          <span
+            className={styles.stepBadge}
+            data-task-account={entry.account.kind}
+          >
+            {t("workflow.label.task-account", {
+              account: shared.accountText(entry.account),
+            })}
+          </span>
+        )}
       </span>
       <span className={styles.stepStatus}>
         {statusText(entry)}
@@ -471,8 +484,10 @@ export function RunView({
   canOpenSession: ((session: string) => boolean) | undefined;
 }) {
   const { instance } = detail;
+  const accountText = useAccountText();
   const shared: Shared = {
     detail,
+    accountText,
     faceOf,
     dotOf,
     // 열지 못하는 session의 단추는 눌러도 아무 일이 없으므로 그리지 않는다.

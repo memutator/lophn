@@ -1,5 +1,5 @@
 // Settings › Coding agents. 제품마다 즐겨찾기(맨 왼쪽), 실행 파일, version, turn 끝 신호, hook, 실행 명령어를 보인다. 연결 만들기·범위·
-// 이름·회수와 doctor 단계는 없다. 감지는 사람이 [Detect again]을 누를 때만 다시 한다. 즐겨찾기와 명령어는 이 기계의 설정(`shell.coding_agents`)이다.
+// 이름·회수와 doctor 단계는 없다. 표 아래에 Claude Code·Codex의 계정 묶음(accounts-section.tsx)이 있다. 감지는 사람이 [Detect again]을 누를 때만 다시 한다. 즐겨찾기와 명령어는 이 기계의 설정(`shell.coding_agents`)이다.
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import {
   harnessVendorOf,
@@ -23,6 +23,7 @@ import type { DeployableList } from "../../../workspace/agents/views.ts";
 import { settingsList } from "../../../../../protocol/config/file.ts";
 import { useCoreRead } from "../../connection/core-read.ts";
 import { effectiveOf } from "../declared.ts";
+import { HarnessAccountsSection } from "./accounts-section.tsx";
 import { useCodingPrefs } from "./prefs-store.tsx";
 import styles from "../settings.module.css";
 import {
@@ -281,6 +282,7 @@ export function CodingConnectionsPanel({
         <p className={`${styles.lineHelp} ${styles.tableNote}`}>
           {t("settings.note.coding-favorites")}
         </p>
+        <HarnessAccountsSection source={source} harnesses={harnesses} />
         <section className={styles.groupBlock} data-deployed-apps="">
           <h2 className={styles.groupTitle}>
             {t("settings.label.coding-deployed-skills")}

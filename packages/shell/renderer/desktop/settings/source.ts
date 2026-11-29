@@ -28,6 +28,8 @@ export interface CredentialRow {
   readonly active: boolean;
   readonly state: CredentialState;
   readonly reason: CredentialReason | null;
+  /** 사용량 대기(`usage_wait`)가 풀리는 시각. 그 밖에는 null이다. */
+  readonly until: string | null;
   readonly label: string | null;
   readonly keyHint: string | null;
   readonly account: {
@@ -58,7 +60,7 @@ export interface ProviderRow {
     readonly product: string;
     readonly deviceCode: boolean;
   } | null;
-  /** 이 provider에 등록된 모든 credential(활성 먼저). */
+  /** 이 provider에 등록된 모든 credential. 등록한 순서이고 Use를 눌러도 자리가 바뀌지 않는다. */
   readonly credentials: readonly CredentialRow[];
   /** 보호 입력이 비교하는 기준. 화면은 보내지 않는다. */
   readonly revision: number;

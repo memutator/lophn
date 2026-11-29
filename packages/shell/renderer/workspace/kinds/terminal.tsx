@@ -22,6 +22,7 @@ import {
 } from "../../terminal/model.ts";
 import {
   isGuiAgent,
+  type TerminalHarnessAccount,
   type TerminalResume,
   type TerminalStore,
 } from "../../terminal/store.ts";
@@ -119,6 +120,8 @@ export function openTerminal(
     machine?: string;
     /** 이 worktree(`wkt_…`)에서 연다. cwd는 core가 그 worktree 경로로 정한다. */
     worktree?: string;
+    /** 새 coding agent 탭이 쓸 Claude Code·Codex 계정. 없으면 그 harness에서 지금 쓰는 계정이다. */
+    harnessAccount?: TerminalHarnessAccount;
     /** 저장한 session을 다시 열 때 미리 채워 두는 이름(사람이 고정한 이름이나 기억한 session 제목). */
     seed?: {
       readonly harness: string;
@@ -156,6 +159,9 @@ export function openTerminal(
       ...(options.command === undefined ? {} : { command: options.command }),
       ...(cwd === undefined ? {} : { cwd }),
       ...(options.worktree === undefined ? {} : { worktree: options.worktree }),
+      ...(options.harnessAccount === undefined
+        ? {}
+        : { harnessAccount: options.harnessAccount }),
     });
   }
   const tab: TabItem = {

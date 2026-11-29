@@ -2,6 +2,7 @@
 // 준다(`acp/widget_read`). 위치·높이는 renderer 몫이다.
 
 import { randomUUID } from "node:crypto";
+import { realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { app, type WebContents } from "electron";
 import {
@@ -19,6 +20,7 @@ import {
 } from "../../../ipc/harness-widget.ts";
 import { electronArtifactSession } from "../../artifact/electron-session.ts";
 import { createActivation } from "../../browser/activation.ts";
+import { isAgyFolder } from "../../harness-widget/agy-folder.ts";
 import { electronWidgetViews } from "../../harness-widget/electron.ts";
 import {
   createWidgetServer,
@@ -86,6 +88,7 @@ export function register(
         ? {
             ok: true as const,
             bytes: new Uint8Array(Buffer.from(base64, "base64")),
+            file: "",
           }
         : { ok: false as const, code: "unavailable" as const };
     }
@@ -108,7 +111,12 @@ export function register(
             : ("unavailable" as const),
       };
     }
-    return { ok: true as const, bytes: reply.value };
+    // [Open]은 core가 본 file이 아니라 이 컴퓨터가 realpath로 푼 file을 연다. 그 값도 agy 대화 폴더 안이어야 한다.
+    const file = await realpath(input.path).catch(() => null);
+    if (file === null || !isAgyFolder(file)) {
+      return { ok: false as const, code: "not_found" as const };
+    }
+    return { ok: true as const, bytes: reply.value, file };
   };
 
   // ---- 테마 ----

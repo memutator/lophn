@@ -70,7 +70,7 @@ interface WidgetViewsDeps {
   read(
     input: HarnessWidgetOpen,
   ): Promise<
-    | { ok: true; bytes: Uint8Array }
+    | { ok: true; bytes: Uint8Array; file: string }
     | { ok: false; code: "not_found" | "unavailable" }
   >;
   /** 봉한 session을 한 번 세운다. 못 세우면 던진다. */
@@ -154,7 +154,11 @@ export function createWidgetViews(deps: WidgetViewsDeps): WidgetViews {
       entries.set(entry.view_session, entry);
       return {
         ok: true,
-        value: { view_session: entry.view_session, src: entry.src },
+        value: {
+          view_session: entry.view_session,
+          src: entry.src,
+          file: read.file,
+        },
       };
     },
 

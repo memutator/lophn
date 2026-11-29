@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import { brainFolder, takeEmbeds } from "./agent-embed.ts";
 
-const folder = brainFolder("/home/u", "conv-1");
+const folder = brainFolder("/home/u", "conv-1") ?? "";
 
 test("agent-embed becomes a widget only inside the conversation folder", () => {
   const inside = `file://${folder}/widget.html`;

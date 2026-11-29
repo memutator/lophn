@@ -1,3 +1,4 @@
+import { HARNESS_CATALOG_ROUTES } from "./acp/harness-catalog.ts";
 import {
   acpDraft,
   acpImageRead,
@@ -5,14 +6,28 @@ import {
   acpSend,
   acpSnapshot,
   acpToolBodyRead,
+  acpWidgetRead,
 } from "./acp/routes.ts";
+import { ALWAYS_ON_ROUTES } from "./always-on/mod.ts";
 import { CODING_AGENT_ROUTES } from "./coding-agent/coding-agents.ts";
-import { HARNESS_CATALOG_ROUTES } from "./acp/harness-catalog.ts";
 import { CODING_RELAY_ROUTES } from "./coding-agent/relay.ts";
 import { TERMINAL_VIEW_ROUTES } from "./coding-agent/terminal-view.ts";
 import { TERMINAL_ROUTES } from "./coding-agent/terminals.ts";
+import { SETTINGS_FILE_ROUTES } from "./config/file.ts";
+import {
+  DIAGNOSTIC_ROUTES,
+  DIAGNOSTIC_STATUS_ROUTES,
+} from "./diagnostics/diagnostics.ts";
 import { eventsList } from "./events/events.ts";
 import { sessionSnapshotsList } from "./events/snapshot.ts";
+import { FOLDER_ROUTES } from "./folder/mod.ts";
+import { A2A_LIST_ROUTES } from "./lophn-agent/a2a.ts";
+import { PAGE_VIEW_ROUTES } from "./lophn-agent/page-view.ts";
+import { MACHINE_ROUTES } from "./machine/mod.ts";
+import { CARRY_ROUTES, carryStatus } from "./remote/carry.ts";
+import { BROWSER_VAULT_ROUTES } from "./secrets/browser-vault.ts";
+import { LOGIN_ROUTES } from "./secrets/logins.ts";
+import { SECRET_FILE_ROUTES } from "./secrets/secret-file.ts";
 import {
   commandsResult,
   identityCurrent,
@@ -20,18 +35,6 @@ import {
   platformStatus,
 } from "./server/routes.ts";
 import { BLOB_ROUTES } from "./storage/blob.ts";
-import { DIAGNOSTIC_ROUTES } from "./diagnostics/diagnostics.ts";
-import { SETTINGS_FILE_ROUTES } from "./config/file.ts";
-import { SECRET_FILE_ROUTES } from "./secrets/secret-file.ts";
-import { LOGIN_ROUTES } from "./secrets/logins.ts";
-import { BROWSER_VAULT_ROUTES } from "./secrets/browser-vault.ts";
-import { DIAGNOSTIC_STATUS_ROUTES } from "./diagnostics/diagnostics.ts";
-import { MACHINE_ROUTES } from "./machine/mod.ts";
-import { A2A_LIST_ROUTES } from "./lophn-agent/a2a.ts";
-import { ALWAYS_ON_ROUTES } from "./always-on/mod.ts";
-import { FOLDER_ROUTES } from "./folder/mod.ts";
-import { CARRY_ROUTES, carryStatus } from "./remote/carry.ts";
-import { PAGE_VIEW_ROUTES } from "./lophn-agent/page-view.ts";
 
 // 지금 있는 route. 다른 파일의 route 배열(BLOB_ROUTES 등)도 여기로 모은다.
 // approvals의 route는 core 등록(`core/approvals/registration.ts`)이 낸다. 여기 두면 겹친다.
@@ -48,6 +51,7 @@ export const ROUTES = [
   acpToolBodyRead,
   acpImageUpload,
   acpImageRead,
+  acpWidgetRead,
   ...CODING_RELAY_ROUTES,
   ...CODING_AGENT_ROUTES,
   ...HARNESS_CATALOG_ROUTES,

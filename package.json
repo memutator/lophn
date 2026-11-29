@@ -43,6 +43,7 @@
     "zod": "4.6.5"
   },
   "devDependencies": {
+    "@tailwindcss/browser": "4.3.5",
     "@types/node": "24.19.1"
   },
   "overrides": {

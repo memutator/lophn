@@ -21,10 +21,19 @@ test("the widget view answers its own widget.html and the pinned Tailwind URL on
   assert.equal(own.status, 200);
   assert.equal(await own.text(), "<p>mine</p>");
   const csp = own.headers.get("content-security-policy") ?? "";
-  assert.match(csp, /connect-src 'none'/);
-  assert.match(
+  // 쓰는 directive 전부다. default-src가 none이라 frame·object·worker·media는 모두 막히고, script는 Tailwind 한 URL만 바깥이다.
+  assert.equal(
     csp,
-    new RegExp(`script-src 'self' 'unsafe-inline' ${TAILWIND_URL}`),
+    [
+      "default-src 'none'",
+      `script-src 'self' 'unsafe-inline' ${TAILWIND_URL}`,
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: blob:",
+      "font-src 'self' data:",
+      "connect-src 'none'",
+      "form-action 'none'",
+      "base-uri 'none'",
+    ].join("; "),
   );
   assert.equal(
     (await get(`${WIDGET_SCHEME}://w-mine/widget.html`, "HEAD")).status,

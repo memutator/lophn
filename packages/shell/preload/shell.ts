@@ -1,10 +1,9 @@
 import { contextBridge, ipcRenderer, webUtils } from "electron";
-
-import { DECISION_HANDLE_CHANNEL } from "../ipc/confirmation-channels.ts";
 import type {
   DecisionHandleReply,
   DecisionHandleRequest,
 } from "../ipc/confirmation.ts";
+import { DECISION_HANDLE_CHANNEL } from "../ipc/confirmation-channels.ts";
 import {
   OAUTH_HANDOFF_CHANNEL,
   type OAuthHandoffReply,
@@ -14,24 +13,25 @@ import {
   OPEN_EXTERNAL_CHANNEL,
   type OpenExternalReply,
 } from "../ipc/open-external.ts";
-import { createCoreApi } from "./core-api.ts";
-import { createAppWindowsApi } from "./app-window-api.ts";
-import { createDetachedApi } from "./detached-api.ts";
-import { createFilesApi } from "./files-api.ts";
-import { createFolderApi } from "./folder-api.ts";
-import { createSecretInputOpener } from "./secret-input-open.ts";
 import { createAnnotateApi } from "./annotate-api.ts";
-import { createInstructionsApi } from "./instructions-api.ts";
-import { createMemoryApi } from "./memory-api.ts";
-import { createGlobalFloatsApi } from "./global-floats-api.ts";
-import { createLayoutApi } from "./layout-api.ts";
-import { createMachinesApi } from "./machines-api.ts";
-import { createShellApi } from "./shell-api.ts";
-import { createIntentApi, createShortcutApi } from "./shortcut-api.ts";
+import { createAppWindowsApi } from "./app-window-api.ts";
 import { createAppearanceApi } from "./appearance-api.ts";
 import { createArtifactApi } from "./artifact-api.ts";
 import { createBrowserApi } from "./browser-api.ts";
+import { createCoreApi } from "./core-api.ts";
+import { createDetachedApi } from "./detached-api.ts";
+import { createFilesApi } from "./files-api.ts";
+import { createFolderApi } from "./folder-api.ts";
+import { createGlobalFloatsApi } from "./global-floats-api.ts";
+import { createHarnessWidgetApi } from "./harness-widget-api.ts";
+import { createInstructionsApi } from "./instructions-api.ts";
+import { createLayoutApi } from "./layout-api.ts";
+import { createMachinesApi } from "./machines-api.ts";
+import { createMemoryApi } from "./memory-api.ts";
 import { createNoticeApi } from "./notice-api.ts";
+import { createSecretInputOpener } from "./secret-input-open.ts";
+import { createShellApi } from "./shell-api.ts";
+import { createIntentApi, createShortcutApi } from "./shortcut-api.ts";
 import { createSurfaceApi } from "./surface-api.ts";
 import { createTerminalApi } from "./terminal-api.ts";
 import { createThreadBookmarksApi } from "./thread-bookmarks-api.ts";
@@ -166,6 +166,11 @@ if (role === "shell") {
   contextBridge.exposeInMainWorld(
     "lophnArtifact",
     createArtifactApi(ipcRenderer),
+  );
+  // agy 대화 안 widget 줄. 열기·닫기 요청만 보내고 view는 main이 만든다.
+  contextBridge.exposeInMainWorld(
+    "lophnHarnessWidget",
+    createHarnessWidgetApi(ipcRenderer),
   );
   // [Instructions]: 지침 파일을 같은 편집기로 연다. 경로는 main에만 있다.
   contextBridge.exposeInMainWorld(

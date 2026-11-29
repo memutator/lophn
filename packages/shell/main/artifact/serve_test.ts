@@ -1,7 +1,7 @@
 // artifact partition이 agy의 Tailwind URL을 다루는 규칙: 고정한 URL 하나에만 품은 file로 답하고, 그 URL은 agy 대화 폴더 안의
 // file source 응답의 CSP에만 든다. 깨지면 모든 artifact가 바깥 script를 부를 수 있거나, 다른 `https` 요청이 답을 받는다.
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -66,4 +66,37 @@ test("only an agy conversation folder's file source gets the Tailwind URL in its
   ]) {
     assert.equal((await get(url)).status, 404, url);
   }
+});
+
+test("only a root inside brain/<conversation> counts as an agy folder, even when $HOME is a symlink", async () => {
+  const home = "/tmp/x";
+  const brain = `${home}/.gemini/antigravity-cli/brain`;
+  for (const [root, expected] of [
+    [`${brain}/c`, true],
+    [`${brain}/c/sub`, true],
+    [`${home}/.gemini/antigravity-cli/brain-evil/c`, false],
+    [brain, false],
+    [`${brain}/`, false],
+    [`${home}/other${brain}/c`, false],
+    [`${brain}/c/../../..`, false],
+    [`${brain}/..`, false],
+    [`${brain}/./c`, false],
+  ] as const) {
+    assert.equal(isAgyFolder(root, home), expected, root);
+  }
+
+  // /home -> /var/home 같은 symlink home: file source의 root는 realpath라 brain도 realpath로 풀어 맞춘다.
+  const real = await mkdtemp(join(tmpdir(), "lophn-agy-real-"));
+  const link = join(await mkdtemp(join(tmpdir(), "lophn-agy-link-")), "home");
+  await symlink(real, link);
+  await mkdir(join(real, ".gemini", "antigravity-cli", "brain", "c"), {
+    recursive: true,
+  });
+  assert.equal(
+    isAgyFolder(
+      join(await realpath(link), ".gemini/antigravity-cli/brain/c"),
+      link,
+    ),
+    true,
+  );
 });

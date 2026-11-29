@@ -5,18 +5,8 @@ import {
   acpSend,
   acpSnapshot,
   acpToolBodyRead,
+  acpWidgetRead,
 } from "../acp/routes.ts";
-import {
-  harnessAccountList,
-  harnessAccountSignIn,
-  harnessAccountSignInCancel,
-  harnessAccountSignInCode,
-  harnessAccountSignInState,
-  recordHarnessAccount,
-  removeHarnessAccount,
-  renameHarnessAccount,
-  useHarnessAccount,
-} from "../coding-agent/harness-accounts.ts";
 import { alwaysOnSet, alwaysOnStatus } from "../always-on/mod.ts";
 import { assignmentGet } from "../approvals/assignment.ts";
 import {
@@ -44,16 +34,6 @@ import {
   appSyncSnapshot,
   appSyncSnapshotFile,
 } from "../apps/app-sync.ts";
-import {
-  settingsExportApply,
-  settingsExportDismiss,
-  settingsExportSend,
-  settingsExportStaged,
-  transfersClear,
-  transfersList,
-  transfersSend,
-  transfersStatus,
-} from "../folder/mod.ts";
 import { appGet, appList } from "../apps/apps.ts";
 import { appInvocation, appInvocations } from "../apps/calls/invocation.ts";
 import { appRemoteCall } from "../apps/calls/remote.ts";
@@ -94,6 +74,17 @@ import {
   codingAgentsUninstallHooks,
 } from "../coding-agent/coding-agents.ts";
 import {
+  harnessAccountList,
+  harnessAccountSignIn,
+  harnessAccountSignInCancel,
+  harnessAccountSignInCode,
+  harnessAccountSignInState,
+  recordHarnessAccount,
+  removeHarnessAccount,
+  renameHarnessAccount,
+  useHarnessAccount,
+} from "../coding-agent/harness-accounts.ts";
+import {
   codingSessionsCliSessions,
   codingSessionsForget,
   codingSessionsList,
@@ -123,6 +114,16 @@ import { diagnosticsStatus } from "../diagnostics/diagnostics.ts";
 import type { BusEvent } from "../events/bus.ts";
 import { sessionSnapshotsList } from "../events/snapshot.ts";
 import {
+  settingsExportApply,
+  settingsExportDismiss,
+  settingsExportSend,
+  settingsExportStaged,
+  transfersClear,
+  transfersList,
+  transfersSend,
+  transfersStatus,
+} from "../folder/mod.ts";
+import {
   jobApprove,
   jobDecideHold,
   jobHolds,
@@ -143,6 +144,7 @@ import {
   agentRead,
 } from "../lophn-agent/agent-definitions.ts";
 import {
+  changeSessionCredential,
   workspaceSessionList,
   workspaceSessionOpen,
   workspaceSessionRead,
@@ -208,8 +210,6 @@ import {
 import {
   activateProviderCredential,
   addProviderCredential,
-  renameProviderCredential,
-  reauthenticateProviderCredential,
   connectProvider,
   disconnectProvider,
   loginCancel,
@@ -221,9 +221,11 @@ import {
   providerSignIn,
   providerSignInCallback,
   providerSignInState,
+  reauthenticateProviderCredential,
   recordProviderModels,
   refreshProviderModels,
   removeProviderCredential,
+  renameProviderCredential,
 } from "../lophn-agent/providers.ts";
 import { receivedMessageRead } from "../lophn-agent/received-messages.ts";
 import {
@@ -237,7 +239,6 @@ import {
   sessionRewind,
   sessionRewindPreview,
 } from "../lophn-agent/session-rewinds.ts";
-import { changeSessionCredential } from "../lophn-agent/agent-sessions.ts";
 import {
   archiveSession,
   changeSessionMode,
@@ -261,6 +262,17 @@ import {
   projectCommandsRun,
   projectCommandsStop,
 } from "../projects/project-commands.ts";
+import {
+  projectFilesCopy,
+  projectFilesCreate,
+  projectFilesList,
+  projectFilesRead,
+  projectFilesRemove,
+  projectFilesRename,
+  projectFilesWrite,
+  projectFilesWriteBytes,
+} from "../projects/project-files.ts";
+import { projectSearch } from "../projects/project-search.ts";
 import {
   sourceControlAbort,
   sourceControlBranchCreate,
@@ -297,17 +309,6 @@ import {
   worktreesSettingsGet,
   worktreesSettingsSet,
 } from "../projects/worktrees.ts";
-import {
-  projectFilesCopy,
-  projectFilesCreate,
-  projectFilesList,
-  projectFilesRead,
-  projectFilesRemove,
-  projectFilesRename,
-  projectFilesWrite,
-  projectFilesWriteBytes,
-} from "../projects/project-files.ts";
-import { projectSearch } from "../projects/project-search.ts";
 import { runList, runRead } from "../runs/runs.ts";
 import { browserVaultExchange } from "../secrets/browser-vault.ts";
 import {
@@ -405,6 +406,7 @@ export const REMOTE_ALLOWED_ROUTES = [
   acpToolBodyRead,
   acpImageUpload,
   acpImageRead,
+  acpWidgetRead,
   askRead,
   askAnswer,
   agentRead,

@@ -34,6 +34,8 @@ export const harnessWidgetStateSchema = z
     view_session: z.string().min(1).refine(noControl),
     // renderer가 <webview src>에 그대로 넣는 주소다.
     src: z.string(),
+    // [Open]이 artifact 탭으로 열 file(agy 대화 폴더 안으로 푼 realpath). 다른 컴퓨터의 widget이면 빈 글이다.
+    file: z.string(),
   })
   .strict();
 

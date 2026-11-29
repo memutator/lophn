@@ -180,8 +180,16 @@ function DesktopRow(props: {
         <Button
           size="sm"
           variant="ghost"
-          disabled={onOpenFile === undefined || machine !== null}
-          onClick={() => onOpenFile?.(part.path)}
+          disabled={
+            onOpenFile === undefined ||
+            machine !== null ||
+            state === null ||
+            state.file === ""
+          }
+          onClick={() => {
+            // 열린 view의 file만 연다: core가 목록·폴더·일반 file을 본 widget이고 main이 realpath로 푼 path다.
+            if (state !== null && state.file !== "") onOpenFile?.(state.file);
+          }}
         >
           {t("conversation.button.open-widget")}
         </Button>

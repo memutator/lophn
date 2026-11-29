@@ -15,6 +15,7 @@ import { createLedgerRegistration as createWorkflowsRegistration } from "../../w
 import { a2aListsWiring } from "./wiring/a2a-lists.ts";
 import { acpWiring } from "./wiring/acp.ts";
 import { createCoreRegistration as createAcpRegistration } from "./wiring/acp-registration.ts";
+import { acpWidgetsWiring } from "./wiring/acp-widgets.ts";
 import {
   agentDeleteWiring,
   createCoreRegistration as createAgentDeleteRegistration,
@@ -73,6 +74,7 @@ import {
   createLedgerRegistration as createLophnAgentRegistration,
   lophnAgentDefinitions,
 } from "./wiring/lophn-agent-team.ts";
+import { lophnEventsWiring } from "./wiring/lophn-events.ts";
 import { lophnSplitWiring } from "./wiring/lophn-split.ts";
 import { machineWiring } from "./wiring/machine.ts";
 import { mailWiring } from "./wiring/mail.ts";
@@ -103,7 +105,6 @@ import { settingDeclarationsWiring } from "./wiring/setting-declarations.ts";
 import { createCoreRegistration as createShareRequestsRetiredRegistration } from "./wiring/share-requests-retired.ts";
 import { shellAgentTabsWiring } from "./wiring/shell-agent-tabs.ts";
 import { createSkillsOffWiring } from "./wiring/skills-off.ts";
-import { lophnEventsWiring } from "./wiring/lophn-events.ts";
 import { stateChangesWiring } from "./wiring/state-changes.ts";
 import { storageWiring } from "./wiring/storage.ts";
 import { supervisionWiring } from "./wiring/supervision.ts";
@@ -232,6 +233,7 @@ export const WIRINGS: readonly WiringFactory[] = [
   harnessRunnersWiring,
   // 터미널과 harness-runners 뒤다: 터미널마다 hook env를 꽂고 harness-gui가 연 handle을 쥔다.
   terminalAgentsWiring,
+  acpWidgetsWiring,
   workflowsWiring,
   flowsWiring,
   jobsWiring,

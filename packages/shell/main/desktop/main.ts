@@ -2,33 +2,33 @@
 // 한 file이 자기 값을 등록한다. 순서는 core 연결 → browser 탭 → artifact 탭 → 앱 view → 나머지, 창 열기는 맨 끝이다.
 // core만 띄우는 intent(`--core`)는 이 조립 전에 ensure만 하고 끝난다. page host(`--page-host`)도 이 조립을 거치지 않는다(page-host/main.ts).
 import { app } from "electron";
-
-import * as appearance from "./wiring/appearance.ts";
+import { startPageHost } from "../page-host/main.ts";
+import { loginPathOf } from "./core/login-path.ts";
+import { openShellCoreControl, productVersionOf } from "./core/supervise.ts";
+import { resolveLaunchMode } from "./launch-mode.ts";
+import { readOpenIntent } from "./open-intent.ts";
+import { browserDataPath, resolveDataRoot } from "./paths.ts";
+import { acquireSingleInstance } from "./single-instance.ts";
 import * as annotate from "./wiring/annotate.ts";
 import * as appCalls from "./wiring/app-calls.ts";
 import * as appViews from "./wiring/app-views.ts";
+import * as appearance from "./wiring/appearance.ts";
 import * as artifact from "./wiring/artifact.ts";
 import * as bookmarks from "./wiring/bookmarks.ts";
-import * as threadBookmarks from "./wiring/thread-bookmarks.ts";
 import * as browser from "./wiring/browser.ts";
-import * as secretInput from "./wiring/secret-input.ts";
 import { createShellContext } from "./wiring/context.ts";
 import * as core from "./wiring/core.ts";
 import * as crash from "./wiring/crash.ts";
 import * as desktop from "./wiring/desktop.ts";
 import * as detached from "./wiring/detached.ts";
 import * as editor from "./wiring/editor.ts";
+import * as harnessWidget from "./wiring/harness-widget.ts";
 import * as layout from "./wiring/layout.ts";
 import * as machines from "./wiring/machines.ts";
+import * as secretInput from "./wiring/secret-input.ts";
 import * as surface from "./wiring/surface.ts";
 import * as terminal from "./wiring/terminal.ts";
-import { loginPathOf } from "./core/login-path.ts";
-import { openShellCoreControl, productVersionOf } from "./core/supervise.ts";
-import { resolveLaunchMode } from "./launch-mode.ts";
-import { browserDataPath, resolveDataRoot } from "./paths.ts";
-import { readOpenIntent } from "./open-intent.ts";
-import { acquireSingleInstance } from "./single-instance.ts";
-import { startPageHost } from "../page-host/main.ts";
+import * as threadBookmarks from "./wiring/thread-bookmarks.ts";
 
 // shell이 띄우는 core가 이 env를 물려받으므로 어느 것보다 먼저 둔다.
 const loginPath = loginPathOf(process.platform, process.env);
@@ -103,6 +103,7 @@ function startDesktop(): void {
   const bookmarkStore = add(bookmarks.register(ctx));
   const browserViews = add(browser.register(ctx, bookmarkStore));
   const artifacts = add(artifact.register(ctx, browserViews));
+  add(harnessWidget.register(ctx, browserViews));
   const views = add(appViews.register(ctx, browserViews, artifacts));
   const calls = add(appCalls.register(ctx, views));
   add(annotate.register(ctx, views, artifacts));

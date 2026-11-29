@@ -1,5 +1,5 @@
 id: multi-account-registration
-version: 0.23.202
+version: 0.23.204
 title: 두 번째 계정을 실수 없이 등록하고, session마다 계정을 고정하고, lophn이 띄우는 Claude Code·Codex도 계정을 나눈다
 modules: [packages/protocol, packages/core/lophn-agent, packages/core/harness-accounts, packages/core/harness-gui, packages/core/terminal-agents, packages/core/terminals, packages/core/router, packages/core/runs, packages/core/workflows, packages/core/main, packages/cli, packages/sdk, packages/core/agent-workspaces, packages/shell/renderer]
 platform_note: multi-account

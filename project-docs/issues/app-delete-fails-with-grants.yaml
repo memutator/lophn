@@ -1,0 +1,18 @@
+id: app-delete-fails-with-grants
+title: grant를 받은 적 있는 앱은 지우기가 늘 abort된다
+kind: bug
+status: open
+topic: app-call
+modules: [packages/core/apps]
+now: |
+  앱 지우기는 표 `erase_windows`에 표 이름을 넣은 동안만 `grants`의 DELETE를 통과시킨다. 그 조건은 schema step
+  `apps.delete.erase-windows`(`packages/core/apps/registration/schema.ts`)가 trigger `grants_no_delete`에 건다.
+  그런데 뒤에 오는 step `apps.permissions.phone_kind`(`packages/core/apps/permissions/schema.ts`)가 `grants`를
+  다시 만들면서 `grants_no_delete`를 창 조건 없이 되살린다. 그래서 창을 열어도 `grants are revoked, not deleted`로
+  abort되고 tx가 통째로 되돌아간다. `delete_test.ts`는 `PERMISSIONS_PHONE_KIND_STEPS`를 싣지 않은 ledger를 열어 보지 못했다.
+impact: |
+  권한(fs, net, secret, notify, phone, app.call) grant 행이 하나라도 있는 앱은 보관한 뒤 지울 수 없다. 사람은
+  지우기 확인 뒤 오류만 보고, 그 앱의 기록과 폴더가 남는다.
+fix: |
+  - (작음, 추천) 새 schema step으로 `grants_no_delete`를 창 조건과 함께 다시 만들고, 지우기 test를 production의 schema step
+    목록 전체로 연다. 다음에 표를 다시 만드는 step이 조건을 잃으면 그 test가 잡는다.

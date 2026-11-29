@@ -84,6 +84,10 @@
 6. 고아 찾기는 정리를 한 번만 부르고 다시 하기에 올리지 않는다: 다음 기동이 다시 걷는다. `ObjectRemoved`는 내지 않는다.
 7. MCP secret(`mcp.<agt>.*`)과 provider secret은 고아 찾기에 넣지 않는다: 남아도 쓰는 곳이 없고 사람이 보지 않는다. 앱 폴더와 tool 결과 폴더는 disk를 차지한다.
 
+lead가 더함(wave 0 app-delete 보고에서):
+- 앱 지우기의 commit 뒤 정리가 기동 사이에 끊기면 다시 하지 않는다. 옛 code는 replay된 `app.delete`가 정리를 다시 돌려 우연히 다시 하기가 됐고, 그래프는 replay를 건너뛴다. 고아 찾기가 앱 폴더와 tool 결과 폴더를 걷는 것이 이 자리를 메운다.
+- `apps/objects.ts`의 annotation 정리가 아무 앱의 빈 `annotation_batches` 행을 모두 지운다(`NOT EXISTS` 전역 DELETE, 옛 `deleteAnnotations` 그대로). 빈 batch가 사람이 쓰고 있는 것인지 보고, 그렇다면 지운 앱의 batch만 지우게 좁힌다.
+
 ## 끝남
 
 - `npm run check`가 통과한다. `node tools/flows.ts check`도.

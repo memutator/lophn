@@ -11,6 +11,13 @@ import type { ModelChoice } from "../../../../protocol/lophn-agent/models.ts";
 import { isLophn } from "../../../../protocol/lophn-agent/workspaces.ts";
 import { ProfileMark } from "../../browser/browser-chrome.tsx";
 import { useBrowserProfiles } from "../../browser/profiles.tsx";
+import { HarnessIcon } from "../../parts/harnesses/harness-icon.tsx";
+import {
+  type HarnessList,
+  harnessOfRuntime,
+  runtimeName,
+} from "../../parts/harnesses/harnesses.ts";
+import { useHarnesses } from "../../parts/harnesses/use-harnesses.tsx";
 import { VendorIcon, vendorOf } from "../../parts/vendor-icon/vendor-icon.tsx";
 import { scopeLabel } from "./agent-card.tsx";
 import styles from "./agent-glance.module.css";
@@ -20,7 +27,12 @@ import type { AgentListRow, ModelsView } from "./source.ts";
 /** custom이 memory를 쓰려면 이 tool을 골라야 한다(`architecture/agent-definition.md`의 memory). */
 export const MEMORY_TOOL = "agent.memory";
 
-export const runtimeLabel = (runtime: AgentRuntime): string =>
+/** 그 기계의 harness 목록에 있는 runtime(plugin harness 포함)은 그 이름이고, lophn·custom은 정해진 이름이다. */
+export const runtimeLabel = (
+  runtime: AgentRuntime,
+  list: HarnessList = null,
+): string =>
+  runtimeName(list, runtime) ??
   t(`agents.label.runtime-${runtime}` as "agents.label.runtime-lophn");
 
 /** runtime 이름. harness는 그 제품의 vendor 아이콘을 앞에 붙인다. */
@@ -29,11 +41,17 @@ export function RuntimeName({
 }: {
   runtime: AgentRuntime;
 }): ReactElement {
-  const vendor = isHarnessRuntime(runtime) ? vendorOf(runtime) : undefined;
+  const list = useHarnesses();
   return (
     <span className={styles.withIcon} data-runtime={runtime}>
-      {vendor === undefined ? null : <VendorIcon vendor={vendor} size={14} />}
-      {runtimeLabel(runtime)}
+      {isHarnessRuntime(runtime) ? (
+        <HarnessIcon
+          harness={harnessOfRuntime(list, runtime)}
+          list={list}
+          size={14}
+        />
+      ) : null}
+      {runtimeLabel(runtime, list)}
     </span>
   );
 }

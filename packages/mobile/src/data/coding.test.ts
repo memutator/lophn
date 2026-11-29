@@ -20,7 +20,7 @@ test("a coding conversation coalesces live AcpUpdated bursts per frame and notif
   });
   const source = codingOf(createEventClient(fake)).source({
     session: SESSION,
-    coding: { harness: "claude", project: PROJECT, cwd: "/work/phroner" },
+    coding: { harness: "claude", label: "Claude Code", project: PROJECT, cwd: "/work/phroner" },
   });
   let notifications = 0;
   let resolveFrame: (() => void) | null = null;
@@ -94,7 +94,7 @@ test("StateChanged snapshot reload drops stale pending live updates before apply
   });
   const source = codingOf(createEventClient(fake)).source({
     session: SESSION,
-    coding: { harness: "claude", project: PROJECT, cwd: "/work/phroner" },
+    coding: { harness: "claude", label: "Claude Code", project: PROJECT, cwd: "/work/phroner" },
   });
   let resolveReload: (() => void) | null = null;
   const stop = source.changed!(() => {

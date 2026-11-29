@@ -4,7 +4,7 @@
 import { basename, join } from "node:path";
 import { clipboard, shell } from "electron";
 
-import { HARNESS_ADAPTERS } from "../../../../protocol/coding-agent/harness-adapter.ts";
+import { codingAgentsList } from "../../../../protocol/coding-agent/coding-agents.ts";
 import { DIAGNOSTICS_TRACE_SETTING_KEY } from "../../../../protocol/diagnostics/trace.ts";
 import {
   TERMINAL_COPY_CHANNEL,
@@ -106,6 +106,19 @@ export function register(
     () => [...runtimes.keys()],
   );
 
+  // harness의 보이는 이름: 이 컴퓨터 core의 `coding_agents/list`(켜진 plugin harness 포함). 신호마다 읽고 못 읽으면 id 그대로다.
+  const harnessLabelOf = async (harness: string): Promise<string> => {
+    const reply = await ctx.coreInternal("read", "coding_agents", "list", {});
+    const parsed = reply.ok
+      ? codingAgentsList.output.safeParse(reply.value)
+      : null;
+    return (
+      (parsed?.success
+        ? parsed.data.harnesses.find((one) => one.harness_id === harness)?.label
+        : undefined) ?? harness
+    );
+  };
+
   ctx.relay.conditions.push({
     types: ["TerminalRuntimeChanged", "TerminalAgentSignaled"],
   });
@@ -123,20 +136,17 @@ export function register(
     }
     if (event.type !== "TerminalAgentSignaled") return;
     const signal = event.payload;
-    const label =
-      signal.harness in HARNESS_ADAPTERS
-        ? HARNESS_ADAPTERS[signal.harness as keyof typeof HARNESS_ADAPTERS]
-            .label
-        : signal.harness;
     const folder = basename(runtimes.get(signal.terminal)?.cwd_at_start ?? "");
-    notice.show({
-      kind: signal.kind === "waiting" ? "permission" : signal.kind,
-      agent: signal.name ?? label,
-      workspace: folder === "" ? undefined : folder,
-      body: excerpt(signal.body),
-      lead: { kind: "harness", harness: signal.harness },
-      target: { kind: "terminal", terminal_ref: signal.terminal },
-    });
+    void (async () => {
+      notice.show({
+        kind: signal.kind === "waiting" ? "permission" : signal.kind,
+        agent: signal.name ?? (await harnessLabelOf(signal.harness)),
+        workspace: folder === "" ? undefined : folder,
+        body: excerpt(signal.body),
+        lead: { kind: "harness", harness: signal.harness },
+        target: { kind: "terminal", terminal_ref: signal.terminal },
+      });
+    })();
   });
 
   // 터미널 진단 기록. 간헐적인 mouse·화면 문제는 재현이 어려워, Settings › Diagnostics의 trace를 켰을 때만 남긴다.

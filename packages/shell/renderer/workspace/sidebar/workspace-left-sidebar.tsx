@@ -11,8 +11,6 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { HARNESS_ADAPTERS } from "../../../../protocol/coding-agent/harness-adapter.ts";
-import type { HarnessId } from "../../../../protocol/coding-agent/harness-id.ts";
 import { HOME_TERMINAL_PROJECT } from "../../../../protocol/coding-agent/terminals.ts";
 import { LOPHN_AGENT_NAME } from "../../../../protocol/lophn-agent/agent-values.ts";
 import type { HandoffNote } from "../../../../protocol/lophn-agent/handoff.ts";
@@ -56,9 +54,14 @@ import {
 import { pluginIcon } from "../../icons/mod.ts";
 import { type AgentChoice } from "../../parts/agent-session/agent-session.tsx";
 import { codingDot } from "../../parts/agent-session/coding.ts";
+import {
+  harnessCommand,
+  harnessLabel,
+} from "../../parts/harnesses/harnesses.ts";
+import { useHarnesses } from "../../parts/harnesses/use-harnesses.tsx";
 import { usePluginValues, ValuePlace } from "../../plugins/value-place.tsx";
 import { newId } from "../../prefixed-id.ts";
-import { agentChoices, codingCommand } from "../../shell/agent-sections.tsx";
+import { agentChoices } from "../../shell/agent-sections.tsx";
 import {
   allTabs,
   closeTab,
@@ -433,7 +436,9 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
   // terminal store가 안다(창이 보는 workspace가 다른 기계의 것이어도 이 컴퓨터의 store다: 창의 store를 쓰면 다른 기계의 workspace를
   // 연 동안 이 컴퓨터의 도는 coding agent가 모두 빠졌다). 다른 기계의 터미널은 그 기계의 목록(`lists.terminals`)이 주고, 이 창에 그
   // 탭이 있으면 그 탭의 줄이다(`attached`).
-  const store = dataOf(null).terminal?.store;
+  const terminalDeps = dataOf(null).terminal;
+  const store = terminalDeps?.store;
+  const hereHarnesses = useHarnesses(null);
   const thisComputer = machines?.get().thisComputer?.id ?? null;
   const workspaceOfKey = useMemo(
     () => new Map(workspaceRefs.map((ref) => [workspaceKey(ref), ref])),
@@ -471,6 +476,7 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
             tabs.flatMap((tab): PanelTerminal[] => {
               const agent = store?.agentOf(tab.key);
               if (
+                terminalDeps === undefined ||
                 store === undefined ||
                 agent === undefined ||
                 !isLiveAgent(agent) ||
@@ -483,8 +489,8 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
                 {
                   key: tab.key,
                   harness: agent.harness,
-                  label: agent.harness,
-                  title: terminalTabTitle(tab, store),
+                  label: harnessLabel(hereHarnesses, agent.harness),
+                  title: terminalTabTitle(tab, terminalDeps),
                   dot: codingDot(agent),
                   at: 0,
                   live: { tabKey: tab.key },
@@ -498,6 +504,8 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
     [
       elsewhere.terminals,
       store,
+      terminalDeps,
+      hereHarnesses,
       workspaceOfKey,
       storeVersion,
       workspaceKey(current),
@@ -590,15 +598,22 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
   // 즐겨찾기 coding agent(Settings › Coding agents). 지금 workspace는 지금 기계의 값, 다른 이 컴퓨터 project는 이 컴퓨터의 값을 쓴다.
   const { coding } = useCodingPrefs();
   const { coding: hereCoding } = useCodingPrefsStore(here.codingPrefs);
-  const commandOf = (id: HarnessId) => codingCommand(coding.commands, id);
+  const harnesses = useHarnesses();
+  const commandOf = (id: string) =>
+    harnessCommand(harnesses, coding.commands, id);
   const favorites = props.canTerminal ? coding.favorites : [];
-  const runCoding = (id: HarnessId) => {
+  const runCoding = (id: string) => {
     const command = commandOf(id);
     if (command !== undefined) props.onNewCoding(command);
   };
   // 지금 workspace의 기계에 등록한 Claude Code·Codex 계정. 다른 workspace의 목록은 계정을 고르지 않고 그 기계에서 지금 쓰는 계정으로 연다.
   const harnessAccounts = useHarnessAccounts();
-  const choices = agentChoices(props.agents, favorites, harnessAccounts);
+  const choices = agentChoices(
+    props.agents,
+    favorites,
+    harnessAccounts,
+    harnesses,
+  );
   // 다른 workspace의 agent 목록은 읽지 않았다. 어느 workspace에나 있는 그 workspace의 lophn(사람이 바꾼 이름, 못 읽었으면 기본 이름)과 즐겨찾기 coding agent(터미널은 project만)를 보인다.
   const choicesAt = (ref: WorkspaceRef): readonly AgentChoice[] =>
     workspaceKey(ref) === workspaceKey(current)
@@ -621,6 +636,8 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
           ref.kind === "project" && ref.machine === undefined
             ? hereCoding.favorites
             : [],
+          [],
+          hereHarnesses,
         );
   const [registering, setRegistering] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -828,7 +845,7 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
     const person = name.trim() || null;
     const terminal = dataOf(ref.machine ?? null).terminal;
     void editTabAt(ref, isTerminal(key), (row) =>
-      terminalNamed(row, person, terminal?.store),
+      terminalNamed(row, person, terminal),
     );
     const project = terminalProjectOfRef(ref);
     if (terminal !== undefined && project !== null) {
@@ -1189,9 +1206,10 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
           }
           const command =
             choice.kind === "coding"
-              ? codingCommand(
+              ? harnessCommand(
+                  ref.machine === undefined ? hereHarnesses : harnesses,
                   (ref.machine === undefined ? hereCoding : coding).commands,
-                  choice.id as HarnessId,
+                  choice.id,
                 )
               : undefined;
           if (choice.kind === "coding" && command === undefined) return;

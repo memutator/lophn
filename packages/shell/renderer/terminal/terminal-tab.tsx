@@ -12,7 +12,6 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { isGuiHarness } from "../../../protocol/acp/mod.ts";
 import type { TerminalRuntime } from "../../../protocol/coding-agent/terminals.ts";
 import { terminalSessionId } from "../../../protocol/lophn-agent/session-tag.ts";
 import { STAY } from "../app-frame/annotate/use-view-toast.ts";
@@ -159,9 +158,7 @@ export function TerminalTab({
   // 없으면 disabled에 core가 준 이유를 달아 누른 뒤에 실패하지 않게 한다. 무엇이 멈추는지는 core에 물어 modal로 보인다.
   const coding = store.codingOf(tabKey);
   const guiHarness =
-    coding !== undefined && isGuiHarness(coding.harness)
-      ? coding.harness
-      : null;
+    coding !== undefined && coding.handoff !== null ? coding.harness : null;
   const unavailable = blockedReason(coding?.switch?.blocked ?? null);
   const toggle = useGuiToggle({
     core: deps.core,

@@ -19,7 +19,6 @@ import {
   codingSessionsSwitchPlan,
   type SwitchStops,
 } from "../../../protocol/coding-agent/relay.ts";
-import { isGuiHarness } from "../../../protocol/acp/mod.ts";
 import { textBlocks } from "../../../protocol/lophn-agent/content-block.ts";
 import { lophnIdOf } from "../../../protocol/lophn-agent/workspaces.ts";
 import { guiAgentTabSource } from "../../../shell/renderer/conversation/agent-tab-gui-source.ts";
@@ -46,6 +45,8 @@ export interface CodingTarget {
   readonly session: string;
   readonly coding: {
     readonly harness: string;
+    /** The harness's name on the computer (its `coding_agents/list`). */
+    readonly label: string;
     readonly project: string;
     readonly cwd: string | null;
   };
@@ -198,18 +199,10 @@ function codingSource(
   env: Env,
   { session, coding }: CodingTarget,
 ): AgentTabSource {
-  if (!isGuiHarness(coding.harness)) {
-    return new Proxy({} as AgentTabSource, {
-      get: (_target, key) =>
-        key === "changed" || key === "draft"
-          ? undefined
-          : () => Promise.resolve({ ok: false, code: "not_found" }),
-    });
-  }
   const feed = codingFeed(client, env, session);
   const images = codingImages(client.core, session);
   const gui = guiAgentTabSource({
-    info: { harness: coding.harness, cwd: coding.cwd ?? "" },
+    info: { harness: coding.harness, label: coding.label, cwd: coding.cwd ?? "" },
     feed,
     input: async (input) => (await env.read(acpSend, input)).ok,
     toolBody: (toolCall, part) => env.read(acpToolBodyRead, { session, tool_call: toolCall, part }),

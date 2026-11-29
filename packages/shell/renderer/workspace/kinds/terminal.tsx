@@ -2,14 +2,18 @@
 // 살고 앱을 다시 켜면 layout에서 복원하지 않는다.
 
 import { t } from "@lophn/i18n";
+import { Icon } from "@lophn/ui/primitives";
 import type { ReactNode } from "react";
-import { HARNESS_ADAPTERS } from "../../../../protocol/coding-agent/harness-adapter.ts";
-import type { HarnessId } from "../../../../protocol/coding-agent/harness-id.ts";
 import { HOME_TERMINAL_PROJECT } from "../../../../protocol/coding-agent/terminals.ts";
 import { workspaceIcons } from "../../icons/mod.ts";
 import type { SessionDot } from "../../parts/agent-session/activity.ts";
-import { AgentFaceIcon } from "../../parts/agent-session/agent-session.tsx";
-import { codingDot, codingFace } from "../../parts/agent-session/coding.ts";
+import { codingDot } from "../../parts/agent-session/coding.ts";
+import { HarnessIcon } from "../../parts/harnesses/harness-icon.tsx";
+import { harnessLabel } from "../../parts/harnesses/harnesses.ts";
+import {
+  harnessListOf,
+  useHarnessList,
+} from "../../parts/harnesses/use-harnesses.tsx";
 import {
   closeTerminalTab,
   type TerminalDeps,
@@ -298,19 +302,15 @@ function rememberedOf(tab: TabItem): RememberedName | null {
     : null;
 }
 
-function harnessLabel(harness: string): string {
-  return harness in HARNESS_ADAPTERS
-    ? HARNESS_ADAPTERS[harness as HarnessId].label
-    : harness;
-}
-
 // 탭 하나의 이름 계산. 입력은 탭 field(사람 이름, GUI 제목, 기억한 이름)와 창의 terminal store(core가 알린 agent·coding session)뿐이라
 // 탭을 그리지 않아도, 다른 workspace의 저장된 탭이어도 같은 답이 나온다. 규칙은 `terminalName`이다.
 function namingOf(
   tab: TabItem,
-  store: TerminalStore | undefined,
+  deps: TerminalDeps | undefined,
   person: string | null = personOf(tab),
 ) {
+  const store = deps?.store;
+  const list = harnessListOf(deps?.core?.events ?? null);
   const agent = store?.agentOf(tab.key);
   const coding = store?.codingOf(tab.key);
   const harness = agent?.harness ?? coding?.harness ?? null;
@@ -327,7 +327,7 @@ function namingOf(
             // hook만 있고 foreground가 아니면(GUI가 띄운 CLI) 터미널 제목은 shell prompt의 경로다.
             screenTitle:
               agent?.foreground === true ? (agent.screen_title ?? null) : null,
-            label: coding?.agent_name ?? harnessLabel(harness),
+            label: coding?.agent_name ?? harnessLabel(list, harness),
             gui: isGuiAgent(agent) || coding?.view === "gui",
           },
     remembered: rememberedOf(tab),
@@ -336,8 +336,8 @@ function namingOf(
 }
 
 /** 탭에 지금 보일 이름. 이 창의 탭과 다른 workspace의 저장된 layout에서 읽은 탭이 같이 쓴다. */
-export function terminalTabTitle(tab: TabItem, store: TerminalStore): string {
-  return namingOf(tab, store).title;
+export function terminalTabTitle(tab: TabItem, deps: TerminalDeps): string {
+  return namingOf(tab, deps).title;
 }
 
 /**
@@ -346,10 +346,10 @@ export function terminalTabTitle(tab: TabItem, store: TerminalStore): string {
  */
 export function syncTerminalTab(
   tab: TabItem,
-  store: TerminalStore,
+  deps: TerminalDeps,
   patchTab: TabHost["patchTab"],
 ): void {
-  const { title, remembered } = namingOf(tab, store);
+  const { title, remembered } = namingOf(tab, deps);
   const before = rememberedOf(tab);
   const sameMemory =
     remembered?.title === before?.title &&
@@ -386,13 +386,13 @@ export function syncTerminalTab(
 export function terminalNamed(
   tab: TabItem,
   person: string | null,
-  store: TerminalStore | undefined,
+  deps: TerminalDeps | undefined,
 ): TabItem {
   const { name: _, ...rest } = tab.fields ?? {};
   return {
     ...tab,
     fields: person === null ? rest : { ...rest, name: person },
-    title: namingOf(tab, store, person).title,
+    title: namingOf(tab, deps, person).title,
   };
 }
 
@@ -424,13 +424,28 @@ export function pinAgentSessionName(
 
 // 사람이 plain 터미널에서 직접 띄운 coding agent나 GUI session도 core가 알려 주면 그 제품 아이콘을 쓴다. 모르는 제품은 kind 아이콘이다.
 function agentTabIcon(tab: TabItem, host: TabHost): ReactNode | null {
-  const store = terminalOf(tab, host)?.store;
+  const deps = terminalOf(tab, host);
+  const store = deps?.store;
   const harness =
     store?.agentOf(tab.key)?.harness ?? store?.codingOf(tab.key)?.harness;
   if (harness === undefined) return null;
-  const face = codingFace(harness);
-  return face.vendor === undefined ? null : (
-    <AgentFaceIcon face={face} vendorSize={14} />
+  return <AgentTabIcon harness={harness} client={deps?.core?.events ?? null} />;
+}
+
+function AgentTabIcon({
+  harness,
+  client,
+}: {
+  harness: string;
+  client: Parameters<typeof useHarnessList>[0];
+}) {
+  return (
+    <HarnessIcon
+      harness={harness}
+      list={useHarnessList(client)}
+      size={14}
+      fallback={<Icon icon={workspaceIcons.terminal} pixels={14} />}
+    />
   );
 }
 
@@ -497,7 +512,7 @@ export const terminalKind: TabKindDef = {
     const person = name?.trim() || null;
     const terminal = terminalOf(tab, host);
     host.patchTab(tab.key, (current) =>
-      terminalNamed(current, person, terminal?.store),
+      terminalNamed(current, person, terminal),
     );
     const project = terminalProjectFor(tab, host);
     if (terminal !== undefined && project !== null) {
@@ -550,9 +565,7 @@ export const terminalKind: TabKindDef = {
             ? undefined
             : () => takeBack(tab, (key, patch) => host.patchTab(key, patch))
         }
-        onAgentChange={() =>
-          syncTerminalTab(tab, terminal.store, host.patchTab)
-        }
+        onAgentChange={() => syncTerminalTab(tab, terminal, host.patchTab)}
         onStarted={(info) =>
           host.patchTab(tab.key, (current) => startedPatch(current, info))
         }

@@ -22,6 +22,7 @@ export function targetOf(session: CodingSession): CodingTarget {
     session: session.session,
     coding: {
       harness: session.harness,
+      label: session.label,
       project: session.project,
       cwd: session.cwd,
     },

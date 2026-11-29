@@ -5,8 +5,6 @@
 
 import { t } from "@lophn/i18n";
 import { useEffect, useMemo, useState } from "react";
-import { HARNESS_ADAPTERS } from "../../../../../protocol/coding-agent/harness-adapter.ts";
-import type { HarnessId } from "../../../../../protocol/coding-agent/harness-id.ts";
 import { agentRead } from "../../../../../protocol/lophn-agent/agent-definitions.ts";
 import { workspaceSessionRead } from "../../../../../protocol/lophn-agent/agent-sessions.ts";
 import { terminalSessionId } from "../../../../../protocol/lophn-agent/session-tag.ts";
@@ -17,6 +15,11 @@ import {
 import type { NoticeTarget } from "../../../../ipc/notice.ts";
 import type { AvatarFace } from "../../../../ipc/overlay.ts";
 import type { CoreSource } from "../connection.ts";
+import {
+  harnessLabel,
+  type HarnessList,
+} from "../../../parts/harnesses/harnesses.ts";
+import { useHarnessLists } from "../../../parts/harnesses/use-harnesses.tsx";
 import { followRead, readRoute, readsOf } from "../core-read.ts";
 import type { SessionEntry } from "../events/sessions-store.ts";
 import { type FinishedTerminal, inboxKey } from "../events/waiting-store.ts";
@@ -48,6 +51,8 @@ export function finishedRows(
   terminals: readonly FinishedTerminal[],
   sessions: readonly SessionEntry[],
   who: ReadonlyMap<string, SessionWho>,
+  /** 그 기계의 harness 목록. 터미널 줄의 제품 이름을 정한다. */
+  harnesses: HarnessList,
   /** 이 컴퓨터가 아닌 기계의 줄이면 그 기계와 이름. */
   on?: { readonly machine: string; readonly name: string },
 ): FinishedRow[] {
@@ -61,10 +66,7 @@ export function finishedRows(
     ...tag,
     face: { kind: "vendor", harness: terminal.harness },
     label: terminal.title,
-    title:
-      terminal.harness in HARNESS_ADAPTERS
-        ? HARNESS_ADAPTERS[terminal.harness as HarnessId].label
-        : terminal.harness,
+    title: harnessLabel(harnesses, terminal.harness),
   }));
   for (const entry of sessions) {
     // 못 본 끝이 없는 session은 줄이 없다.
@@ -180,20 +182,22 @@ export function useFinished(
   override?: readonly FinishedRow[],
 ): readonly FinishedRow[] {
   const who = useSessionWho(inbox.sources);
+  const lists = useHarnessLists(inbox.sources.map((source) => source.client));
   return useMemo(
     () =>
       override ??
-      inbox.sources.flatMap((source) =>
+      inbox.sources.flatMap((source, at) =>
         finishedRows(
           source.waiting.finished,
           source.sessions,
           who.get(inboxKey(source.machine, "")) ?? NO_SESSION_WHO,
+          lists[at] ?? null,
           source.machine === null
             ? undefined
             : { machine: source.machine, name: source.name ?? "" },
         ),
       ),
-    [override, inbox.sources, who],
+    [override, inbox.sources, who, lists],
   );
 }
 

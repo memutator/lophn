@@ -9,7 +9,6 @@ import type {
   AcpState,
   GuiHarness,
 } from "../../../protocol/acp/mod.ts";
-import { HARNESS_ADAPTERS } from "../../../protocol/coding-agent/harness-adapter.ts";
 import { lophnIdOf } from "../../../protocol/lophn-agent/workspaces.ts";
 import { harnessVendorOf } from "../parts/vendor-icon/vendors.ts";
 import type {
@@ -23,6 +22,8 @@ interface GuiSourceDeps {
   /** 탭이 그리는 session의 머리 값. custom harness agent 프로필이면 `agentName`이 보이는 이름이다. */
   readonly info: {
     readonly harness: GuiHarness;
+    /** harness의 보이는 이름(그 컴퓨터의 `coding_agents/list`). 아직 모르면 id다. */
+    readonly label: string;
     readonly cwd: string;
     readonly agentName?: string;
   };
@@ -55,7 +56,7 @@ const none = () => Promise.resolve(UNAVAILABLE);
 export function guiAgentTabSource(deps: GuiSourceDeps): AgentTabSource {
   const { info, feed } = deps;
   const session = feed.session;
-  const label = info.agentName ?? HARNESS_ADAPTERS[info.harness].label;
+  const label = info.agentName ?? info.label;
   const vendor = harnessVendorOf(info.harness);
   // harness GUI는 lophn session이 아니라 agent id를 쓰는 곳이 없다. 자리표시로 Home lophn을 둔다(자리가 project라 어떤 lophn session과도 겹치지 않는다).
   const face: AgentFace = {

@@ -23,11 +23,9 @@ import {
   acpToolBodyRead,
   EMPTY_ACP_STATE,
   type GuiHarness,
-  isGuiHarness,
   reduceAcp,
 } from "../../../protocol/acp/mod.ts";
 import type { Route } from "../../../protocol/base/route.ts";
-import { HARNESS_ADAPTERS } from "../../../protocol/coding-agent/harness-adapter.ts";
 import {
   type CodingSession,
   codingSessionsCliSessions,
@@ -56,7 +54,13 @@ import {
   conversationIcons,
   workspaceIcons,
 } from "../icons/mod.ts";
+import { harnessLabel } from "../parts/harnesses/harnesses.ts";
+import {
+  HarnessListProvider,
+  useHarnessList,
+} from "../parts/harnesses/use-harnesses.tsx";
 import { newId } from "../prefixed-id.ts";
+import { slotWorkspaceOfKey } from "../conversation/slot-session.ts";
 import { focusTabBody } from "../workspace/focus-tab.ts";
 import { openBrowserTab } from "../workspace/kinds/browser.tsx";
 import type { TabHost } from "../workspace/kinds/host.ts";
@@ -111,7 +115,7 @@ function imageType(path: string): string {
 /** 탭이 그리는 GUI. core의 coding session이 GUI view일 때만 있다. */
 function guiOf(store: TerminalStore, key: string): CodingSession | null {
   const coding = store.codingOf(key);
-  return coding?.view === "gui" && isGuiHarness(coding.harness) ? coding : null;
+  return coding?.view === "gui" && coding.handoff !== null ? coding : null;
 }
 
 /** GUI view가 알린 ACP session 제목. GUI를 그리는 동안만 있다(저장본에 남은 옛 값은 무시한다). */
@@ -412,7 +416,10 @@ export function useGuiToggle(options: ToggleOptions): {
   const [stops, setStops] = useState<GuiStops | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const label = HARNESS_ADAPTERS[harness].label;
+  const label = harnessLabel(
+    useHarnessList(options.core?.events ?? null),
+    harness,
+  );
   const latest = useRef(options);
   latest.current = options;
   const ready = options.core !== null && options.session !== null;
@@ -615,12 +622,15 @@ export function TerminalGui({
   }, [core, feed]);
   const cwd = coding.cwd ?? "";
   const agentName = coding.agent_name;
+  const list = useHarnessList(core.events);
+  const label = harnessLabel(list, harness);
   const source = useMemo(() => {
     if (!loaded) return null;
     const api = core.events.core;
     return guiAgentTabSource({
       info: {
         harness,
+        label,
         cwd,
         ...(agentName === undefined ? {} : { agentName }),
       },
@@ -688,7 +698,7 @@ export function TerminalGui({
         }
       },
     });
-  }, [core, feed, loaded, harness, cwd, agentName, session]);
+  }, [core, feed, loaded, harness, label, cwd, agentName, session]);
   // 고른 탭만 mount되므로 탭을 고르거나 TUI에서 GUI로 바꿀 때마다 새로 붙고, 입력칸은 snapshot을 읽은 뒤에야 생긴다.
   // 탭을 고른 다음 frame의 focus는 빈 본문을 보므로 화면이 그려진 이때 옮긴다.
   const shown = source !== null;
@@ -746,37 +756,39 @@ export function TerminalGui({
         ) : null
       ) : (
         <EventsProvider client={feed.client}>
-          {/* key context `agentView`은 이 바깥 칸이고, AgentView 안의 `agentView:<harness>`가 CLI key를 먼저 든다. 칸은 상자를 만들지 않는다. */}
-          <div data-key-context="agentView" style={{ display: "contents" }}>
-            <AgentView
-              source={source}
-              harness={harness}
-              drafts={drafts ?? own}
-              session={feed.session}
-              onSessionChange={NOWHERE}
-              host={{
-                openPermissions: NOWHERE,
-                openAgentSettings: NOWHERE,
-                openForked: NOWHERE,
-                desktop: desktopParts,
-                ...host,
-              }}
-              now={now}
-              trailing={toggle.button}
-              extraMenu={{
-                items: [
-                  {
-                    id: OPEN_TERMINAL_ID,
-                    label: t("terminal.menu.open-terminal"),
-                    leading: <MenuIcon icon={workspaceIcons.terminal} />,
+          <HarnessListProvider list={list}>
+            {/* key context `agentView`은 이 바깥 칸이고, AgentView 안의 `agentView:<harness>`가 CLI key를 먼저 든다. 칸은 상자를 만들지 않는다. */}
+            <div data-key-context="agentView" style={{ display: "contents" }}>
+              <AgentView
+                source={source}
+                harness={harness}
+                drafts={drafts ?? own}
+                session={feed.session}
+                onSessionChange={NOWHERE}
+                host={{
+                  openPermissions: NOWHERE,
+                  openAgentSettings: NOWHERE,
+                  openForked: NOWHERE,
+                  desktop: desktopParts,
+                  ...host,
+                }}
+                now={now}
+                trailing={toggle.button}
+                extraMenu={{
+                  items: [
+                    {
+                      id: OPEN_TERMINAL_ID,
+                      label: t("terminal.menu.open-terminal"),
+                      leading: <MenuIcon icon={workspaceIcons.terminal} />,
+                    },
+                  ],
+                  onSelect: (id) => {
+                    if (id === OPEN_TERMINAL_ID) toggle.start();
                   },
-                ],
-                onSelect: (id) => {
-                  if (id === OPEN_TERMINAL_ID) toggle.start();
-                },
-              }}
-            />
-          </div>
+                }}
+              />
+            </div>
+          </HarnessListProvider>
         </EventsProvider>
       )}
       {toggle.overlays}
@@ -863,6 +875,7 @@ export function GuiSwitch({
       focusKey={active ? tab.key : null}
       {...(agentView === null ? {} : { drafts: agentView.drafts })}
       host={{
+        workspace: slotWorkspaceOfKey(gui.project),
         openBrowser: (url: string) => openBrowserTab(host, url),
         ...(agentView === null
           ? {}

@@ -2,7 +2,7 @@
 // 각 컴퓨터에 설치된 CLI와 내장 coding agent 목록(`shownCodingIds`)에 묶이므로 빠른 실행(`QuickPrefs`)과 따로
 // 기계 범위(`MachineScope`)마다 읽고 쓴다.
 import type { HarnessId } from "../../../../../protocol/coding-agent/harness-id.ts";
-import { HARNESS_IDS } from "../../../../../protocol/coding-agent/harness-id.ts";
+import { harnessIdSchema } from "../../../../../protocol/coding-agent/harness-id.ts";
 import type { CoreSource } from "../../connection/connection.ts";
 import { chooseSetting, readEffective } from "../declared.ts";
 import type { SourceResult } from "../source.ts";
@@ -13,7 +13,7 @@ export const CODING_AGENTS_SETTING_KEY = "shell.coding_agents";
 export interface CodingPrefs {
   /** 빠른 실행 Terminal hover, workspace +의 hover 목록, 내장 coding agent 목록의 harness id. 고른 순서다. */
   readonly favorites: readonly HarnessId[];
-  /** 사람이 바꾼 실행 명령어. 없으면 adapter의 첫 명령어다. */
+  /** 사람이 바꾼 실행 명령어. 없으면 그 harness의 첫 명령어다. */
   readonly commands: Readonly<Partial<Record<HarnessId, string>>>;
 }
 
@@ -27,14 +27,14 @@ export const DEFAULT_CODING_PREFS: CodingPrefs = {
   commands: {},
 };
 
+// id 꼴이면 받는다: plugin harness를 잠깐 꺼도 사람이 고른 즐겨찾기와 명령은 남는다. 목록에 없는 id는 화면이 보이지 않게만 둔다.
 const isHarness = (value: unknown): value is HarnessId =>
-  typeof value === "string" &&
-  (HARNESS_IDS as readonly string[]).includes(value);
+  harnessIdSchema.safeParse(value).success;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-// core가 이미 모양을 검사했다. 여기서는 shell이 모르는 harness id와 빈 명령만 버린다.
+// core가 이미 모양을 검사했다. 여기서는 id 꼴이 아닌 것과 빈 명령만 버린다.
 export function codingFromValue(value: unknown): CodingPrefs {
   if (!isRecord(value)) return DEFAULT_CODING_PREFS;
   const favorites = Array.isArray(value.favorites)

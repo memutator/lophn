@@ -17,6 +17,7 @@ import { ManageModelsContext } from "../../../conversation/model-picker/manage-c
 import { ModelPickerField } from "../../../conversation/model-picker/model-picker.tsx";
 import type { ModelPickerProps } from "../../../conversation/model-picker/types.ts";
 import { actionIcons } from "../../../icons/mod.ts";
+import { useHarnesses } from "../../../parts/harnesses/use-harnesses.tsx";
 import { runtimeLabel } from "../agent-glance.tsx";
 import {
   formatHarnessOptions,
@@ -243,7 +244,7 @@ export function HarnessModelField({
     });
   };
 
-  const name = runtimeLabel(runtime);
+  const name = runtimeLabel(runtime, useHarnesses());
   const catalog = view?.catalog ?? null;
   const defaultId = catalog?.defaults.model ?? null;
   const defaultModelName =

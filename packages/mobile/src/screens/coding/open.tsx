@@ -44,7 +44,7 @@ export function useOpenCoding(replace: boolean) {
     const place: PlaceOf<"session"> = {
       name: "session",
       session: opened.value.session,
-      coding: { harness, project, cwd: null },
+      coding: { harness, label, project, cwd: null },
     };
     if (replace) navigation.dispatch(StackActions.replace("session", paramsOf(place)));
     else nav.open(place);

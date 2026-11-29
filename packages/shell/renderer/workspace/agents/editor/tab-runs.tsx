@@ -5,22 +5,20 @@ import { SegmentedControl } from "@lophn/ui/input";
 import { Menu, MenuIcon } from "@lophn/ui/overlay";
 import { Button } from "@lophn/ui/primitives";
 
-import type { GuiHarness } from "../../../../../protocol/coding-agent/gui-harness.ts";
-import { harnessOfRuntime as harnessOfBuiltinRuntime } from "../../../../../protocol/coding-agent/harness-adapter.ts";
-import type { HarnessId } from "../../../../../protocol/coding-agent/harness-id.ts";
 import {
-  HARNESS_RUNTIMES,
   type HarnessRuntime,
   isHarnessRuntime,
 } from "../../../../../protocol/lophn-agent/agent-values.ts";
-import { CODING_BUILTINS } from "../../../../../protocol/lophn-agent/workspaces.ts";
 import { useFollowedRead } from "../../../desktop/connection/core-read.ts";
 import { DEFAULT_CODING_PREFS } from "../../../desktop/settings/connections/prefs.ts";
 import { commonIcons } from "../../../icons/mod.ts";
+import { HarnessIcon } from "../../../parts/harnesses/harness-icon.tsx";
 import {
-  VendorIcon,
-  vendorOf,
-} from "../../../parts/vendor-icon/vendor-icon.tsx";
+  type HarnessList,
+  harnessOfRuntime,
+  runtimeChoices,
+} from "../../../parts/harnesses/harnesses.ts";
+import { useHarnesses } from "../../../parts/harnesses/use-harnesses.tsx";
 import { runtimeLabel } from "../agent-glance.tsx";
 import type {
   AgentDraft,
@@ -56,15 +54,6 @@ interface RunsTabProps extends FormProps {
   readonly source: RunsTabSource;
 }
 
-const RUNTIME_OF_HARNESS: Readonly<Partial<Record<HarnessId, HarnessRuntime>>> =
-  Object.fromEntries(
-    CODING_BUILTINS.map((builtin) => [builtin.harness, builtin.runtime]),
-  );
-
-function harnessOfRuntime(runtime: HarnessRuntime): GuiHarness {
-  return harnessOfBuiltinRuntime(runtime);
-}
-
 /**
  * 기본 runtime 선택지: 즐겨찾기한 지원 harness(즐겨찾기 순) + 지금 저장된 runtime이 즐겨찾기 밖이어도 보존한다.
  * 나머지 지원 harness는 감지된 것을 먼저 두고 보조 menu에 넣는다.
@@ -72,24 +61,26 @@ function harnessOfRuntime(runtime: HarnessRuntime): GuiHarness {
 function partitionHarnesses(
   choices: CodingChoices,
   current: AgentFacts["runtime"],
+  list: HarnessList,
 ): {
   readonly primary: readonly HarnessRuntime[];
   readonly more: readonly HarnessRuntime[];
 } {
+  const options = runtimeChoices(list);
   const primary: HarnessRuntime[] = [];
   for (const harness of choices.favorites) {
-    const rt = RUNTIME_OF_HARNESS[harness];
+    const rt = options.find((one) => one.harness === harness)?.runtime;
     if (rt !== undefined && !primary.includes(rt)) primary.push(rt);
   }
   if (isHarnessRuntime(current) && !primary.includes(current)) {
     primary.push(current);
   }
-  const rest = HARNESS_RUNTIMES.filter((rt) => !primary.includes(rt));
+  const rest = options.filter((one) => !primary.includes(one.runtime));
   const detectedSet = new Set(choices.detected);
   const more = [
-    ...rest.filter((rt) => detectedSet.has(harnessOfBuiltinRuntime(rt))),
-    ...rest.filter((rt) => !detectedSet.has(harnessOfBuiltinRuntime(rt))),
-  ];
+    ...rest.filter((one) => detectedSet.has(one.harness)),
+    ...rest.filter((one) => !detectedSet.has(one.harness)),
+  ].map((one) => one.runtime);
   return { primary, more };
 }
 
@@ -111,14 +102,15 @@ export function RunsTab(props: RunsTabProps) {
   ).loaded;
   const choices =
     choicesRead.state === "ready" ? choicesRead.value : DEFAULT_CHOICES;
-  const { primary, more } = partitionHarnesses(choices, runtime);
+  const list = useHarnesses();
+  const { primary, more } = partitionHarnesses(choices, runtime, list);
 
   const runtimeOptions = [
     { value: "lophn", label: t("agents.label.runtime-lophn") },
     { value: "custom", label: t("agents.label.runtime-custom") },
     ...primary.map((one) => ({
       value: one,
-      label: runtimeLabel(one),
+      label: runtimeLabel(one, list),
     })),
   ].map((one) => ({ ...one, disabled: coding }));
 
@@ -181,23 +173,20 @@ export function RunsTab(props: RunsTabProps) {
                     {t("agents.button.more-harnesses")}
                   </Button>
                 }
-                items={more.map((one) => {
-                  const vendor = vendorOf(one);
-                  return {
-                    id: one,
-                    label: runtimeLabel(one),
-                    data: { "data-more-runtime": one },
-                    ...(vendor === undefined
-                      ? {}
-                      : {
-                          leading: (
-                            <MenuIcon>
-                              <VendorIcon vendor={vendor} size={14} />
-                            </MenuIcon>
-                          ),
-                        }),
-                  };
-                })}
+                items={more.map((one) => ({
+                  id: one,
+                  label: runtimeLabel(one, list),
+                  data: { "data-more-runtime": one },
+                  leading: (
+                    <MenuIcon>
+                      <HarnessIcon
+                        harness={harnessOfRuntime(list, one)}
+                        list={list}
+                        size={14}
+                      />
+                    </MenuIcon>
+                  ),
+                }))}
                 onSelect={(id) => setRuntime(id)}
               />
               <span className={styles.note}>
@@ -218,7 +207,7 @@ export function RunsTab(props: RunsTabProps) {
         <>
           <HarnessModelField
             runtime={runtime}
-            harness={harnessOfRuntime(runtime)}
+            harness={harnessOfRuntime(list, runtime)}
             workspace={workspace}
             source={props.source}
             value={definition.harness_config}

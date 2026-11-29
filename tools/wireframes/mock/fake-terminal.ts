@@ -2,10 +2,7 @@
 // 준다. 입력은 그대로 되돌려 보여 준다. core의 `terminals/*`·`coding_sessions/*` route와 터미널 event를 흉내 내고, 그 밖의
 // route는 page가 `handle`로 답한다(harness GUI의 ACP 길).
 
-import {
-  type GuiHarness,
-  isGuiHarness,
-} from "../../../packages/protocol/acp/mod.ts";
+import type { GuiHarness } from "../../../packages/protocol/acp/mod.ts";
 import type { CodingSession } from "../../../packages/protocol/coding-agent/relay.ts";
 import type {
   TerminalAgent,
@@ -24,6 +21,8 @@ import {
   type EventMessage,
   matchesCondition,
 } from "../../../packages/shell/renderer/desktop/connection/events/client.ts";
+import { guiOf } from "../../../packages/shell/renderer/parts/harnesses/harnesses.ts";
+import { FAKE_HARNESSES } from "../../../packages/shell/renderer/parts/harnesses/testdata/fake-harnesses.ts";
 import type { TerminalCore } from "../../../packages/shell/renderer/terminal/core.ts";
 import type { TerminalDeps } from "../../../packages/shell/renderer/terminal/deps.ts";
 import { TerminalDisplays } from "../../../packages/shell/renderer/terminal/displays.ts";
@@ -138,20 +137,24 @@ export function fakeTerminalCore(
     options.view !== undefined
       ? (options.harness ?? "claude")
       : (agent?.harness ?? null);
+  // GUI가 서는지는 가짜 목록(`coding_agents/list`)의 `gui`다.
+  const gui = harness === null ? null : guiOf(FAKE_HARNESSES, harness);
   const coding: CodingSession | null =
-    harness === null || !isGuiHarness(harness)
+    harness === null || gui === null
       ? null
       : {
           session: SESSION,
           terminal: REF,
           harness,
-          label: harness,
+          label:
+            FAKE_HARNESSES.find((one) => one.harness_id === harness)?.label ??
+            harness,
           project: PROJECT,
           cwd: "/home/mina/Documents/grocery",
           title: agent?.title ?? null,
           state: agent?.state ?? "idle",
           view: options.view ?? "tui",
-          handoff: "restart",
+          handoff: gui.handoff,
           cli_session: agent?.session ?? null,
           last_active_at: null,
           switch:
@@ -186,6 +189,8 @@ export function fakeTerminalCore(
       case "terminals/saved_sessions":
       case "terminals/rename_saved":
         return { sessions: [] };
+      case "coding_agents/list":
+        return { harnesses: FAKE_HARNESSES };
       case "coding_sessions/list":
         return { sessions: coding === null ? [] : [coding] };
       case "coding_sessions/switch_plan":

@@ -1858,7 +1858,7 @@ flows:
       - packages/core/harness-gui/index.ts
       - packages/core/harness-gui/messages/
     steps:
-      - "탭의 단추와 ⋯ 메뉴의 Open as chat·Open in terminal은 그 터미널의 coding session(`coding_sessions/list`)이 있을 때 선다. 바꿀 수 없으면(switch.blocked) 단추가 disabled이고 이유가 tooltip이다"
+      - "탭의 단추와 ⋯ 메뉴의 Open as chat·Open in terminal은 그 터미널의 coding session(`coding_sessions/list`)에 `handoff`가 있을 때 선다(GUI가 되는 harness. plugin harness 포함). 이름은 그 컴퓨터의 `coding_agents/list`다. 바꿀 수 없으면(switch.blocked) 단추가 disabled이고 이유가 tooltip이다"
       - "handoff가 shared(Codex, OpenCode)면 묻지 않는다. restart(Claude, omp, Antigravity)면 `coding_sessions/switch_plan`으로 멈출 일(도는 turn, task, 줄 선 메시지)을 읽어 modal(harness-gui-restart-modal)로 확인받는다"
       - "확인하면 `coding_sessions/switch{to, confirmed, key}`를 부른다(coding-session-switch). core가 CLI를 끄고 다른 쪽으로 다시 띄우거나 view만 바꾸고, 목록이 바뀌면 모든 창(과 폰)의 탭이 따라간다"
       - "GUI에서 TUI로 가며 줄에 남은 메시지의 글은 입력칸에 되돌려 놓는다(첨부는 잃는다)"
@@ -2921,10 +2921,12 @@ flows:
       - packages/core/terminal-agents/hook-install.ts
       - packages/core/harness-registry/registry.ts
       - packages/core/main/daemon/wiring/terminal-agents.ts
+      - packages/shell/renderer/parts/harnesses/use-harnesses.tsx
     steps:
       - "list는 처음 한 번만 core가 사람의 env로 lophn harness detect를 부르고 이후는 성공한 마지막 결과다. 실패하면 모든 harness가 unknown이다. 켜진 plugin의 harness가 새로 서면 다시 감지한다"
       - "내장과 켜진 plugin의 harness가 같은 목록에 선다: plugin harness는 `plugin.<plugin>.<id>`, owner(`plugin`, sha256)·icon(data URL)·commands·gui·runtime 칸을 그 컴퓨터의 선언에서 받는다. 승인 안 됨·바뀜·꺼짐·틀린 plugin의 harness는 서지 않는다. plugin 목록이 바뀌면 `StateChanged plugins`가 나가 화면이 다시 읽는다"
       - "hook_status는 lophn harness status를 dry run으로 불러 harness마다 installed·missing·unsupported·failed를 준다. 아무것도 쓰지 않는다"
+      - "창(과 폰)은 harness의 이름·명령·아이콘·GUI 여부·agent의 runtime 목록을 이 목록에서 읽는다: 그 컴퓨터마다 한 번 읽어 두고 `StateChanged plugins`에서 다시 읽는다. 다른 컴퓨터의 session은 그 컴퓨터의 목록에서 이름과 아이콘을 받는다. 못 읽었거나 목록에 없는 id는 이름이 id이고 명령은 없다. 사람의 즐겨찾기·명령에 든 id가 목록에 없으면(plugin을 잠깐 끔) 지우지 않고 보이지 않게만 둔다. shell main의 알림 제목은 신호마다 그 컴퓨터의 목록에서 제품 이름을 읽는다"
     outcomes:
       - id: ok
         observe: [response]

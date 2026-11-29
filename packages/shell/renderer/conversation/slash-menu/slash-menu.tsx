@@ -15,8 +15,6 @@ import { iconPixels } from "@lophn/ui/shared";
 import { t } from "@lophn/i18n";
 
 import type { AcpCommandOpens } from "../../../../protocol/acp/mod.ts";
-import { HARNESS_ADAPTERS } from "../../../../protocol/coding-agent/harness-adapter.ts";
-import type { HarnessId } from "../../../../protocol/coding-agent/harness-id.ts";
 import {
   commonIcons,
   conversationIcons,
@@ -24,10 +22,9 @@ import {
   homeIcons,
   settingsIcons,
 } from "../../icons/mod.ts";
-import {
-  harnessVendorOf,
-  VendorIcon,
-} from "../../parts/vendor-icon/vendor-icon.tsx";
+import { HarnessIcon } from "../../parts/harnesses/harness-icon.tsx";
+import { harnessLabel } from "../../parts/harnesses/harnesses.ts";
+import { useHarnesses } from "../../parts/harnesses/use-harnesses.tsx";
 import { slashRows } from "../agent-view-model.ts";
 import styles from "./slash-menu.module.css";
 import type {
@@ -93,23 +90,25 @@ const SOURCE_ICONS: Readonly<
   custom_project: conversationIcons.customProject,
 };
 
-function harnessLabel(harness: string | null): string {
-  return harness !== null && harness in HARNESS_ADAPTERS
-    ? HARNESS_ADAPTERS[harness as HarnessId].label
-    : (harness ?? "");
-}
-
-function HarnessIcon({ harness }: { harness: string | null }): ReactNode {
-  const vendor = harness === null ? undefined : harnessVendorOf(harness);
-  return vendor === undefined ? (
+function SlashHarnessIcon({ harness }: { harness: string | null }): ReactNode {
+  const list = useHarnesses();
+  const fallback = (
     <Icon icon={settingsIcons.tools} pixels={iconPixels("small")} />
+  );
+  return harness === null ? (
+    fallback
   ) : (
-    <VendorIcon vendor={vendor} size={iconPixels("small")} />
+    <HarnessIcon
+      harness={harness}
+      list={list}
+      size={iconPixels("small")}
+      fallback={fallback}
+    />
   );
 }
 
 function iconOf(entry: SlashEntryView, harness: string | null): ReactNode {
-  if (entry.source === "harness") return <HarnessIcon harness={harness} />;
+  if (entry.source === "harness") return <SlashHarnessIcon harness={harness} />;
   const icon =
     entry.source === "app"
       ? entry.opens === null
@@ -135,10 +134,8 @@ const BADGES = {
   custom_project: "conversation.label.slash-badge-project",
 } as const;
 
-function badgeOf(entry: SlashEntryView, harness: string | null): string {
-  return entry.source === "harness"
-    ? harnessLabel(harness)
-    : t(BADGES[entry.source]);
+function badgeOf(entry: SlashEntryView, label: string): string {
+  return entry.source === "harness" ? label : t(BADGES[entry.source]);
 }
 
 // 글자가 단어 머리에서 맞는 곳을 굵게 한다. 거르기가 단어 머리 기준이라 같은 기준으로 맞춘다.
@@ -185,6 +182,7 @@ function Row({
   onPick: (entry: SlashEntryView) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const label = harnessLabel(useHarnesses(), harness ?? "");
   // 화살표로 10줄 밖을 골라도 보이게 따라간다.
   useEffect(() => {
     if (selected) ref.current?.scrollIntoView({ block: "nearest" });
@@ -217,7 +215,7 @@ function Row({
       </span>
       {badge ? (
         <span className={styles.badge} data-slash-badge="">
-          {badgeOf(entry, harness)}
+          {badgeOf(entry, label)}
         </span>
       ) : null}
     </div>
@@ -231,12 +229,13 @@ function GroupHead({
   group: SlashGroupView;
   harness: string | null;
 }) {
+  const list = useHarnesses();
   return (
     <div className={styles.groupHead} data-slash-group-head={group.key}>
       {group.key === "harness" ? (
         <>
-          <HarnessIcon harness={harness} />
-          {harnessLabel(harness)}
+          <SlashHarnessIcon harness={harness} />
+          {harnessLabel(list, harness ?? "")}
         </>
       ) : (
         t(GROUP_TITLES[group.key as Exclude<SlashGroupKey, "harness">])

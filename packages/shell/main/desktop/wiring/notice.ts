@@ -11,7 +11,7 @@ import {
   noticesOpen,
 } from "../../../../protocol/apps/notice.ts";
 import type { Id } from "../../../../protocol/base/ids.ts";
-import { HARNESS_ADAPTERS } from "../../../../protocol/coding-agent/harness-adapter.ts";
+import { codingAgentsList } from "../../../../protocol/coding-agent/coding-agents.ts";
 import { sessionSnapshotsList } from "../../../../protocol/events/mod.ts";
 import { agentRead } from "../../../../protocol/lophn-agent/agent-definitions.ts";
 import { workspaceSessionRead } from "../../../../protocol/lophn-agent/agent-sessions.ts";
@@ -330,6 +330,19 @@ export function createNoticeWiring(
     return parsed.success ? parsed.data : null;
   }
 
+  // harness의 보이는 이름: 그 기계의 `coding_agents/list`다(켜진 plugin harness 포함). 신호마다 읽는다: 신호는 드물고 목록은 plugin이
+  // 켜지고 꺼질 때 바뀐다. 읽지 못하면 id 그대로다.
+  async function harnessLabelOf(
+    machine: Id<"mch"> | null,
+    harness: string,
+  ): Promise<string> {
+    const list = await read(machine, "read", codingAgentsList, {});
+    return (
+      list?.harnesses.find((one) => one.harness_id === harness)?.label ??
+      harness
+    );
+  }
+
   // 누구의 어느 session인지. agent 이름·avatar는 사람이 바꿀 수 있고 session 이름도 바뀌어서 알릴 때마다 읽는다.
   async function who(
     machine: Id<"mch"> | null,
@@ -593,23 +606,20 @@ export function createNoticeWiring(
         body?: string;
         terminal: string;
       };
-      show({
-        machine,
-        kind: signal.kind === "waiting" ? "permission" : signal.kind,
-        agent:
-          signal.name ??
-          (signal.harness in HARNESS_ADAPTERS
-            ? HARNESS_ADAPTERS[signal.harness as keyof typeof HARNESS_ADAPTERS]
-                .label
-            : signal.harness),
-        body: excerpt(signal.body),
-        lead: { kind: "harness", harness: signal.harness },
-        target: {
-          kind: "terminal",
-          terminal_ref: signal.terminal,
+      void (async () => {
+        show({
           machine,
-        },
-      });
+          kind: signal.kind === "waiting" ? "permission" : signal.kind,
+          agent: signal.name ?? (await harnessLabelOf(machine, signal.harness)),
+          body: excerpt(signal.body),
+          lead: { kind: "harness", harness: signal.harness },
+          target: {
+            kind: "terminal",
+            terminal_ref: signal.terminal,
+            machine,
+          },
+        });
+      })();
     } else {
       void sessionsOf(machine).event(event);
     }

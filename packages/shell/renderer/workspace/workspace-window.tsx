@@ -13,8 +13,6 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
-import { harnessOfRuntime } from "../../../protocol/coding-agent/harness-adapter.ts";
-import type { HarnessId } from "../../../protocol/coding-agent/harness-id.ts";
 import { HOME_TERMINAL_PROJECT } from "../../../protocol/coding-agent/terminals.ts";
 import {
   type AgentRuntime,
@@ -100,9 +98,14 @@ import {
   AgentFaceIcon,
 } from "../parts/agent-session/agent-session.tsx";
 import { OwnerProvider, ownerLookup } from "../parts/agent-session/owner.tsx";
+import {
+  harnessCommand,
+  harnessOfRuntime,
+} from "../parts/harnesses/harnesses.ts";
+import { useHarnesses } from "../parts/harnesses/use-harnesses.tsx";
 import { dotLabel } from "../parts/tab-state-dot/tab-state-dot.tsx";
 import { useSlot } from "../plugins/slot.tsx";
-import { agentChoices, codingCommand } from "../shell/agent-sections.tsx";
+import { agentChoices } from "../shell/agent-sections.tsx";
 import {
   type CardPane,
   ContentCard,
@@ -617,6 +620,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
   ).read;
   const { prefs: quickPrefs, set: setQuickPrefs } = useQuickPrefs();
   const { coding: codingPrefs } = useCodingPrefs();
+  const harnesses = useHarnesses();
   // 모든 workspace에 사는 전역 float. 앱 panel 화면을 desk float과 서로 옮기고, QuickLaunch가 있는 것을 펼친다.
   const globalFloats = useGlobalFloats();
   // 이 workspace에서 나온 터미널 중 전역 float이 된 것의 key. 문자열로 접어 float이 움직여도 다시 돌지 않게 한다.
@@ -1612,7 +1616,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
       projectId !== null &&
       terminal?.core?.openCoding !== undefined
     ) {
-      const harness = harnessOfRuntime(target.runtime);
+      const harness = harnessOfRuntime(harnesses, target.runtime);
       void terminal.core
         .openCoding({
           project: projectId,
@@ -1693,7 +1697,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
       );
       return;
     }
-    const command = codingCommand(codingPrefs.commands, choice.id as HarnessId);
+    const command = harnessCommand(harnesses, codingPrefs.commands, choice.id);
     if (command !== undefined) {
       openTerminalTab(host, {
         command,
@@ -1716,6 +1720,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     sidebarAgents.agents,
     terminal === undefined ? [] : codingPrefs.favorites,
     harnessAccounts,
+    harnesses,
   );
 
   // 이 창에 그 session의 Agent 탭이 이미 있으면 고른다. 다른 workspace에서 옮겨 온 탭은 이 workspace의 agent 목록에 없는
@@ -3716,7 +3721,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
       // 아직 그리지 않은 탭도 layout의 터미널 참조로 agent·알림 고르기를 안다.
       const ref = terminalRefOf(tab);
       if (ref !== null) terminal.store.remember(tab.key, ref);
-      syncTerminalTab(tab, terminal.store, host.patchTab);
+      syncTerminalTab(tab, terminal, host.patchTab);
       // 저장된 layout만 보는 다른 workspace의 sidebar가 coding agent 터미널을 알아보게 harness를 탭에 남긴다.
       const agent = terminal.store.agentOf(tab.key);
       if (isLiveAgent(agent) && harnessOf(tab) !== agent.harness) {

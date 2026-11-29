@@ -6,8 +6,6 @@ import { MenuIcon, type MenuItem } from "@lophn/ui/overlay";
 import { Kbd } from "@lophn/ui/primitives";
 import type { ReactNode } from "react";
 
-import { HARNESS_ADAPTERS } from "../../../protocol/coding-agent/harness-adapter.ts";
-import type { HarnessId } from "../../../protocol/coding-agent/harness-id.ts";
 import { isCodingBuiltin } from "../../../protocol/lophn-agent/workspaces.ts";
 import {
   ACCOUNT_HARNESS,
@@ -20,6 +18,10 @@ import {
   AgentFaceIcon,
 } from "../parts/agent-session/agent-session.tsx";
 import { codingFace } from "../parts/agent-session/coding.ts";
+import {
+  type HarnessList,
+  harnessLabel,
+} from "../parts/harnesses/harnesses.ts";
 import type { SidebarAgent } from "../workspace/sidebar/sidebar-agent.ts";
 import type { QuickHoverItem } from "./quick-launch.tsx";
 
@@ -42,20 +44,13 @@ export function Keyed({ label, keys }: { label: string; keys: string }) {
   );
 }
 
-/** 설정한 명령어가 없으면 harness의 첫 명령어다. */
-export function codingCommand(
-  commands: Readonly<Partial<Record<HarnessId, string>>>,
-  id: HarnessId,
-): string | undefined {
-  return commands[id] ?? HARNESS_ADAPTERS[id].commands[0];
-}
-
 /**
  * coding agent 하나의 줄. 그 harness에 등록한 계정이 있으면(사람의 기본 로그인과 합쳐 둘 이상) 계정마다 한 줄이고
  * 이름 뒤에 계정이 붙는다: 새 탭을 여는 자리에서 계정을 고른다. 없으면 한 줄이고 계정을 말하지 않는다.
  */
 function codingChoices(
-  id: HarnessId,
+  id: string,
+  list: HarnessList,
   accounts: readonly HarnessAccount[],
 ): AgentChoice[] {
   const base = {
@@ -63,7 +58,7 @@ function codingChoices(
     id,
     face: codingFace(id),
   };
-  const label = HARNESS_ADAPTERS[id].label;
+  const label = harnessLabel(list, id);
   const harness = ACCOUNT_HARNESS[id];
   const mine = accounts.filter((account) => account.harness === harness);
   if (harness === undefined || mine.length === 0) {
@@ -88,12 +83,14 @@ function codingChoices(
 /**
  * 고를 수 있는 agent: 정의된 agent(기본 lophn + custom agent 프로필, runtime 무관) 먼저, 그 뒤에 즐겨찾기 coding agent CLI.
  * 내장 coding agent(`coding_<harness>`)는 lophn이 부르는 coding agent 주소라 뺀다. 사람은 아래 Coding agents 줄로 같은 CLI를 연다.
- * `accounts`는 그 기계에 등록한 Claude Code·Codex 계정이다.
+ * `accounts`는 그 기계에 등록한 Claude Code·Codex 계정이다. `list`는 그 기계의 harness 목록이다: 읽었으면 목록에 없는 즐겨찾기는
+ * 지우지 않고 보이지 않게만 둔다(plugin을 잠깐 끈 동안 고른 것을 잃지 않는다). 아직 못 읽었으면 모두 id 이름으로 보인다.
  */
 export function agentChoices(
   agents: readonly SidebarAgent[],
-  favorites: readonly HarnessId[],
+  favorites: readonly string[],
   accounts: readonly HarnessAccount[] = [],
+  list: HarnessList = null,
 ): AgentChoice[] {
   return [
     ...agents
@@ -105,7 +102,11 @@ export function agentChoices(
         ...(agent.runtime === undefined ? {} : { runtime: agent.runtime }),
         face: { kind: "lophn" as const, avatar: agent.avatar },
       })),
-    ...favorites.flatMap((id) => codingChoices(id, accounts)),
+    ...favorites
+      .filter(
+        (id) => list === null || list.some((one) => one.harness_id === id),
+      )
+      .flatMap((id) => codingChoices(id, list, accounts)),
   ];
 }
 

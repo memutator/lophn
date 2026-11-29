@@ -3,14 +3,14 @@
 // live 줄의 제목과 상태 점은 탭 줄과 같은 값이다(부르는 쪽이 `tabs`로 넣는다).
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 
-import { HARNESS_ADAPTERS } from "../../../../protocol/coding-agent/harness-adapter.ts";
-import type { HarnessId } from "../../../../protocol/coding-agent/harness-id.ts";
 import {
   type TerminalAgentSession,
   terminalsSavedSessions,
 } from "../../../../protocol/coding-agent/terminals.ts";
 import { followCoreRead } from "../../desktop/connection/core-read.ts";
 import type { SessionDot } from "../../parts/agent-session/activity.ts";
+import { harnessLabel } from "../../parts/harnesses/harnesses.ts";
+import { useHarnessList } from "../../parts/harnesses/use-harnesses.tsx";
 import { useRemembered } from "../../shell/sidebar-memory.tsx";
 import type { TerminalDeps } from "../../terminal/deps.ts";
 import { isLiveAgent } from "../../terminal/store.ts";
@@ -25,12 +25,6 @@ export interface TerminalTabView {
 
 const NO_SAVED: readonly TerminalAgentSession[] = [];
 
-function harnessLabel(harness: string): string {
-  return harness in HARNESS_ADAPTERS
-    ? HARNESS_ADAPTERS[harness as HarnessId].label
-    : harness;
-}
-
 export function usePanelTerminals(
   deps: TerminalDeps | undefined,
   /** project 또는 Home(`home`). 앱이면 null이고 저장한 session이 없다. */
@@ -41,6 +35,7 @@ export function usePanelTerminals(
 ): readonly PanelTerminal[] {
   const store = deps?.store;
   const core = deps?.core ?? null;
+  const harnesses = useHarnessList(core?.events ?? null);
   const version = useSyncExternalStore(
     (listener) => store?.subscribe(listener) ?? (() => {}),
     () => store?.version() ?? 0,
@@ -92,7 +87,7 @@ export function usePanelTerminals(
             ? {}
             : { terminalRef }),
           harness: agent.harness,
-          label: harnessLabel(agent.harness),
+          label: harnessLabel(harnesses, agent.harness),
           title: tab.title,
           dot: tab.dot,
           at:
@@ -110,8 +105,11 @@ export function usePanelTerminals(
             {
               key: `${item.harness}:${item.external_session}`,
               harness: item.harness,
-              label: harnessLabel(item.harness),
-              title: item.name ?? item.title ?? harnessLabel(item.harness),
+              label: harnessLabel(harnesses, item.harness),
+              title:
+                item.name ??
+                item.title ??
+                harnessLabel(harnesses, item.harness),
               dot: null,
               at: item.last_at,
               live: null,
@@ -125,5 +123,5 @@ export function usePanelTerminals(
           ],
     );
     return [...live, ...rest];
-  }, [store, version, saved, tabs]);
+  }, [store, version, saved, tabs, harnesses]);
 }

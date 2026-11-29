@@ -23,7 +23,6 @@ import { Check, Monitor } from "lucide-react-native";
 import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
 import type { AcpCommand, AcpSessionMeta } from "../../../../protocol/acp/mod.ts";
-import { HARNESS_ADAPTERS } from "../../../../protocol/coding-agent/harness-adapter.ts";
 import type { GuiHarness } from "../../../../protocol/acp/mod.ts";
 import { HOME_TERMINAL_PROJECT } from "../../../../protocol/coding-agent/terminals.ts";
 import { textBlocks } from "../../../../protocol/lophn-agent/content-block.ts";
@@ -43,7 +42,7 @@ import {
   type WorkspaceView,
 } from "../../data/mod.ts";
 import { Face, LOPHN, useUnreachable, WorkspaceMark } from "../../parts/mod.ts";
-import { CodingAgentGroup, harnessAvatar, problemText } from "../coding/index.tsx";
+import { CodingAgentGroup, harnessAvatar, problemText, useCodingAgents } from "../coding/index.tsx";
 import { attachedAbove, useAttachments } from "./attach.tsx";
 import { AttachSheet, CommandsSheet, FilesSheet, ModelSheet } from "./sheets.tsx";
 
@@ -89,6 +88,7 @@ export function NewSessionScreen({ place }: { place: PlaceOf<"new-session"> }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const coding = useCodingActions();
+  const codingAgents = useCodingAgents();
   // The coding session a first message opened when sending to it then failed: trying again sends into it rather than
   // opening a second terminal.
   const [codingOpened, setCodingOpened] = useState<{ project: string; harness: string; session: string } | null>(null);
@@ -138,7 +138,7 @@ export function NewSessionScreen({ place }: { place: PlaceOf<"new-session"> }) {
   const who =
     harness === null
       ? lophn
-      : { name: HARNESS_ADAPTERS[harness].label, avatar: harnessAvatar(harness, HARNESS_ADAPTERS[harness].label) };
+      : { name: codingAgents.labelOf(harness), avatar: harnessAvatar(harness, codingAgents.labelOf(harness)) };
 
   const caps = capabilitiesOf(meta);
   // The agent's commands that make sense before a session exists (the desktop drops the ones that need a session).
@@ -152,7 +152,7 @@ export function NewSessionScreen({ place }: { place: PlaceOf<"new-session"> }) {
   // words stay in the composer.
   const startCoding = async (text: string): Promise<string | null> => {
     if (harness === null || project === null) return null;
-    const label = HARNESS_ADAPTERS[harness].label;
+    const label = codingAgents.labelOf(harness);
     let opened = codingOpened?.project === project && codingOpened.harness === harness ? codingOpened.session : null;
     if (opened === null) {
       const open = await coding.open({ project, harness });
@@ -164,7 +164,7 @@ export function NewSessionScreen({ place }: { place: PlaceOf<"new-session"> }) {
     const sent = await coding.send(opened, { id: message, key: `session-messages-send-${message}`, text });
     if (!sent.ok) return t("mobile.coding.error.send-failed", { harness: label, computer });
     navigation.dispatch(
-      StackActions.replace("session", paramsOf({ name: "session", session: opened, coding: { harness, project, cwd: null } })),
+      StackActions.replace("session", paramsOf({ name: "session", session: opened, coding: { harness, label, project, cwd: null } })),
     );
     return null;
   };

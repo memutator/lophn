@@ -1,16 +1,12 @@
 // Settings › Coding agents. 제품마다 즐겨찾기(맨 왼쪽), 실행 파일, version, turn 끝 신호, hook, 실행 명령어를 보인다. 연결 만들기·범위·
 // 이름·회수와 doctor 단계는 없다. 표 아래에 Claude Code·Codex의 계정 묶음(accounts-section.tsx)이 있다. 감지는 사람이 [Detect again]을 누를 때만 다시 한다. 즐겨찾기와 명령어는 이 기계의 설정(`shell.coding_agents`)이다.
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
-import {
-  harnessVendorOf,
-  VendorIcon,
-} from "../../../parts/vendor-icon/vendor-icon.tsx";
+import { HarnessIcon } from "../../../parts/harnesses/harness-icon.tsx";
 import { Button, IconToggle } from "@lophn/ui/primitives";
 import { FieldContext, Input, SearchFilter } from "@lophn/ui/input";
 import { ErrorState, Loading, Skeleton, StatusMark } from "@lophn/ui/feedback";
 import { t } from "@lophn/i18n";
 
-import { HARNESS_ADAPTERS } from "../../../../../protocol/coding-agent/harness-adapter.ts";
 import type { HarnessId } from "../../../../../protocol/coding-agent/harness-id.ts";
 import { actionIcons, browserIcons } from "../../../icons/mod.ts";
 import {
@@ -21,7 +17,7 @@ import {
 import { DeployedSkills } from "../../../workspace/agents/editor/deployed-skills.tsx";
 import type { DeployableList } from "../../../workspace/agents/views.ts";
 import { settingsList } from "../../../../../protocol/config/file.ts";
-import { useCoreRead } from "../../connection/core-read.ts";
+import { useCoreRead, useStateChanged } from "../../connection/core-read.ts";
 import { effectiveOf } from "../declared.ts";
 import { HarnessAccountsSection } from "./accounts-section.tsx";
 import { useCodingPrefs } from "./prefs-store.tsx";
@@ -57,19 +53,12 @@ type Loaded =
 
 type HookAction = "install" | "uninstall";
 
-/** 제품 이름 앞에 vendor 아이콘을 붙인다. 아이콘은 이름이 아니라 harness id로 고른다. */
-function ProductName({
-  harness,
-  label,
-}: {
-  harness: HarnessName;
-  label: string;
-}) {
-  const vendor = harnessVendorOf(harness);
+/** 제품 이름 앞에 아이콘을 붙인다. 내장은 vendor 아이콘이고 plugin harness는 선언한 아이콘이다. 아이콘은 이름이 아니라 harness id로 고른다. */
+function ProductName({ harness }: { harness: HarnessSettingsView }) {
   return (
     <span className={styles.productName}>
-      {vendor === undefined ? null : <VendorIcon vendor={vendor} />}
-      {label}
+      <HarnessIcon harness={harness.harness_id} list={[harness]} />
+      {harness.label}
     </span>
   );
 }
@@ -137,6 +126,8 @@ export function CodingConnectionsPanel({
   }, [source]);
   // 감지 결과와 hook 상태는 core가 아니라 main IPC라 변경 알림이 없다. 열 때 읽고 사람이 바꾼 뒤 다시 읽는다.
   useEffect(load, [load]);
+  // plugin을 켜고 끄면 목록의 줄이 바뀐다.
+  useStateChanged(["plugins"], load);
 
   async function detectAgain(): Promise<void> {
     setDetecting(true);
@@ -339,7 +330,7 @@ function HarnessRow({
         />
       </td>
       <td>
-        <ProductName harness={harness.harness_id} label={harness.label} />
+        <ProductName harness={harness} />
       </td>
       <td>
         <div className={styles.cell}>
@@ -434,8 +425,7 @@ function CommandCell({
 }) {
   const id = useId();
   const [draft, setDraft] = useState<string | null>(null);
-  const fallback =
-    HARNESS_ADAPTERS[harness.harness_id as HarnessId]?.commands[0] ?? "";
+  const fallback = harness.commands[0] ?? "";
   const commit = () => {
     if (draft !== null && draft.trim() !== (command ?? "")) onCommand(draft);
     setDraft(null);

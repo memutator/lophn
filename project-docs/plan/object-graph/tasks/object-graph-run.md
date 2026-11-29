@@ -9,6 +9,7 @@
   - `packages/protocol/objects/owned.ts` (`createOwnedTables` 구현)
   - `packages/core/main/daemon/assembly.ts` (`TEAMS`의 object graph 등록 줄과 `WIRINGS`의 `objectGraphWiring` 줄. `stateChangesWiring` 바로 뒤), `packages/core/main/daemon/team-modules.ts` (object graph wiring file 한 줄)
   - `packages/core/main/daemon/wiring/object-graph.ts` (새 file. tx port 등록 `createCoreRegistration`, `objects.remove` handler, main thread wiring: `ctx.objects`를 채우고 `OBJECTS_CHANGED_TOPIC`을 받아 설정 참조·정리·owned 표·신호를 돌린다)
+- 추가 소유(lead가 더함. wave 0은 한 줄이라 등록 줄을 이 task가 handler와 같이 고친다): `packages/protocol/events/transient.ts`의 `ObjectRemoved` 정의와 union 줄, `packages/protocol/remote/allowlist.ts`의 `"ObjectRemoved"`, `packages/protocol/registry.ts`의 `OBJECT_ROUTES` 줄, `project-docs/flows/areas/core-platform.yaml`의 flow `object-remove`(lead가 handler 없이 먼저 썼다. `code`, `removed`의 `event:ObjectRemoved`, `unclear`, test `covers`를 실제에 맞춘다).
 - 읽을 것:
   - architecture: `project-docs/architecture/layers.md`(port·wiring, 지키는 것 2·8), `event.md`(남지 않는 event와 Bus), `app-call.md` "보관한 앱과 지우기"
   - 제품 결정: `project-docs/products/roadmap/object-graph.md` "모양" 2(지우기와 보관, 미리 보기, 신호 하나, process 안에 든 상태), 정한 것 3·5

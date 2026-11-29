@@ -7,6 +7,7 @@ import { WORKFLOW_OPEN_MODE_SCHEMA_STEP } from "./open-mode-schema.ts";
 import { WORKFLOW_PARALLEL_EDITOR_SCHEMA_STEP } from "./parallel-editor-schema.ts";
 import { WORKFLOW_PARTICIPANT_MODES_SCHEMA_STEP } from "./participant-modes-schema.ts";
 import { workflowsNoHarnessKindSteps, workflowsSchemaSteps } from "./schema.ts";
+import { WORKFLOW_ID_SCHEMA_STEP } from "./store.ts";
 import { WORKFLOW_TASKS_SCHEMA_STEP } from "./tasks-schema.ts";
 import { WORKFLOW_TITLE_SCHEMA_STEP } from "./title-schema.ts";
 
@@ -26,6 +27,7 @@ export function applyWorkflowSchema(
     WORKFLOW_PARTICIPANT_MODES_SCHEMA_STEP,
     WORKFLOW_ONEOFF_OVERRIDE_SCHEMA_STEP,
     WORKFLOW_PARALLEL_EDITOR_SCHEMA_STEP,
+    WORKFLOW_ID_SCHEMA_STEP,
   ]) {
     db.exec(step.sql);
   }

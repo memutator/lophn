@@ -100,6 +100,14 @@ export const FOLLOW_UP_SESSION_SCHEMA_STEP: SchemaStep = {
   sql: "ALTER TABLE follow_up_items ADD COLUMN session TEXT;",
 };
 
+// flow SDK 검토 기록이 가리키는 workflow 정의 id다(`workflow.yaml`의 id). 정의가 없던 옛 행은 NULL이다.
+// WIRINGS 맨 뒤 wiring의 schemaStepsAfterTeams 끝에서 잇는다(schema-steps.lock.json).
+export const FLOW_SDK_REVIEWS_WORKFLOW_ID_SCHEMA_STEP: SchemaStep = {
+  id: "follow-ups.flow-sdk-reviews-workflow-id",
+  sql: `ALTER TABLE flow_sdk_reviews ADD COLUMN workflow_id TEXT;
+CREATE INDEX flow_sdk_reviews_workflow_id ON flow_sdk_reviews(workflow_id, created_at, id);`,
+};
+
 export interface FollowUpPorts {
   sessionWorkspace(
     session: string,

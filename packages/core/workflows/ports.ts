@@ -24,6 +24,7 @@ import type {
 // workflows 폴더의 하위 폴더 하나. declaration은 workflow.yaml의 글(없으면 null)이다.
 export type DefinitionFile = {
   name: string;
+  id?: string | null; // workflow.yaml의 id. 그 file이 없거나 읽히지 않으면 null
   declaration: string | null;
   flow: boolean; // flow.ts가 있다
   artifacts: { static: boolean; instance: boolean };
@@ -33,6 +34,22 @@ export type DefinitionFile = {
 export type FlowSdkInfo = {
   current: string;
   supported_from: string;
+};
+
+// 정의 file이 가진 id를 푸는 동기 reader다. writer·reader Worker 안의 선언(`workflowObjects`)과 tx port가 쓴다.
+// 구현은 조립(wiring/workflows-files.ts)이 끼운다.
+export type WorkflowDirectory = {
+  // (project id, 이름)의 정의 id. 정의 file이 없거나 id가 없으면 null.
+  idOf(project: string, name: string): string | null;
+  // id의 정의 자리. 없으면 null.
+  where(id: string): { project: string; name: string } | null;
+  // id를 가진 정의 전부(declaration은 workflow.yaml의 글). file 안의 값을 찾는 선언이 쓴다.
+  definitions(): readonly {
+    id: string;
+    project: string;
+    name: string;
+    declaration: string;
+  }[];
 };
 
 // 구현은 wf-decl-reader가 끼운다.

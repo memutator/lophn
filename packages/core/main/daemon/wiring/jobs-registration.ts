@@ -210,6 +210,7 @@ function workflowModesOf(sql: Query): JobWorkflowModes {
       }
       const parsed = parseDeclaration({
         name: workflow,
+        id: null,
         declaration,
         flow: existsSync(join(folder, WORKFLOW_FLOW_FILE)),
         artifacts: { static: false, instance: false },

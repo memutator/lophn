@@ -127,6 +127,9 @@ import {
   createWorkflowFiles,
   updateWorkspaceLayoutForWorkflowDelete,
   updateWorkspaceLayoutForWorkflowRename,
+  workflowDefinitionIdsStep,
+  workflowLayoutIdsStep,
+  workflowLedgerIdsStep,
 } from "./workflows-files.ts";
 
 // workflow service가 상태를 읽고 쓰고 turn을 멈추는 core 안 machine 자격이다. step 메시지 본문 blob은 command를 부른
@@ -430,6 +433,12 @@ export const workflowsWiring: WiringFactory = () => {
   return {
     name: "workflows",
     schemaStepsAfterTeams: workflowsNoHarnessKindSteps,
+    // 정의에 id를 주고 이름으로 가리키던 ledger 행과 창 배치를 그 id로 옮긴다. 이 순서다(앞 step의 id를 뒤 step이 읽는다).
+    dataSteps: [
+      workflowDefinitionIdsStep,
+      workflowLedgerIdsStep,
+      workflowLayoutIdsStep,
+    ],
     records: () => [WORKFLOWS_CONTEXT],
     build(ctx) {
       const ids = createIdSource({ clock: ctx.clock, random: ctx.random });
@@ -1023,7 +1032,7 @@ export const workflowsWiring: WiringFactory = () => {
       };
 
       const built = createWorkflowService({
-        files: createWorkflowFiles(ctx.root.path),
+        files: createWorkflowFiles(ctx.root.path, ids),
         projects,
         agents,
         turns,

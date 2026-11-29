@@ -792,7 +792,7 @@ flows:
     title: "ledger 밖 data root 파일의 data step을 한 번씩 적용한다"
     actor: system
     entries: [system:data-steps-apply]
-    uses: [system:settings-call-policy-private, system:settings-call-policy-no-agents, system:settings-places-default-on, system:settings-coding-gui-flag, system:apps-sealed-marker, system:artifacts-container, system:domains-place-data, system:domains-retire, system:lophn-split-per-workspace, system:settings-call-policy-workspaces, system:shell-workspace-layouts, system:workflows-participant-workspace, system:shell-global-floats-tabs, system:shell-agent-tabs-unsaved, system:remote-host-key-machine, system:projects-born-identity, system:shell-viewer-roster, system:shell-viewer-drop]
+    uses: [system:settings-call-policy-private, system:settings-call-policy-no-agents, system:settings-places-default-on, system:settings-coding-gui-flag, system:apps-sealed-marker, system:artifacts-container, system:domains-place-data, system:domains-retire, system:lophn-split-per-workspace, system:settings-call-policy-workspaces, system:shell-workspace-layouts, system:workflows-participant-workspace, system:workflows-definition-ids, system:shell-global-floats-tabs, system:shell-agent-tabs-unsaved, system:remote-host-key-machine, system:projects-born-identity, system:shell-viewer-roster, system:shell-viewer-drop]
     boundary: [core]
     code: [packages/core/storage/migration/data-steps.ts, packages/core/main/daemon/core.ts, packages/core/main/daemon/wiring/context.ts]
     steps:
@@ -1868,6 +1868,31 @@ flows:
     risk: [data-loss]
     unclear:
       - "flow.ts는 정규식으로 바꾼다(AST가 아니다). 주석이나 문자열 안의 같은 모양도 바뀔 수 있다"
+
+  - id: workflows-definition-ids
+    title: "workflow 정의에 id를 주고 이름으로 가리키던 ledger 행과 창 배치를 그 id로 옮긴다(data step 셋)"
+    actor: system
+    entries: [system:workflows-definition-ids]
+    boundary: [workflows]
+    code: [packages/core/main/daemon/wiring/workflows-files.ts]
+    steps:
+      - "workflows.definition-ids: projects 아래 workflows/<name>/workflow.yaml마다 id가 없으면 맨 위에 새 wfl_ id를 적는다(주석과 다른 칸은 그대로, temp에 쓰고 rename). 같은 id가 두 폴더에 있으면 수정 시각이 이른 쪽이 지키고 나머지는 새 id를 받는다. symlink인 file은 쓰지 않는다"
+      - "workflows.ledger-workflow-ids: workflow_instances(일회성 제외), flow_sdk_reviews, jobs의 workflow_start action에 (project, 이름)으로 찾은 정의의 id를 채운다. 맞는 정의가 없는 행(지운 workflow, 일회성)은 id 없이 둔다"
+      - "workflows.layout-workflow-ids: shell/workspaces/<prj>.json의 workflow desk의 key·workflow 칸과 workflow 탭·workflow artifact 탭의 key·workflow 칸을 id로 바꾼다. instance desk는 그대로다"
+    outcomes:
+      - id: moved
+        observe: ["disk:workflows/<name>/workflow.yaml 맨 위에 id", "ledger:workflow_instances.workflow_id", "ledger:flow_sdk_reviews.workflow_id", "ledger:jobs action의 workflow_id", "disk:shell/workspaces/<prj>.json의 workflow key가 id"]
+        when: "id가 없는 정의나 이름으로 가리키는 행·desk·탭을 하나 이상 옮겼다"
+      - id: skipped
+        observe: ["disk:변화 없음"]
+        when: "id가 모두 있고 이름으로 가리키는 것이 없다"
+      - id: failed
+        code: unavailable
+        observe: ["process:stdout start_failed other"]
+        when: "정의 file이나 layout을 읽고 쓰다 던졌거나 lophn.db를 열지 못했다. ledger는 한 번에 쓴다(되돌린다)"
+    crosses_process: false
+    risk: [data-loss]
+    docs: [architecture/workflow.md]
 
   - id: shell-global-floats-tabs
     title: "전역 float 파일을 판 1에서 탭 모양 판 2로 옮긴다(data step)"

@@ -55,6 +55,14 @@ import {
 } from "./store.ts";
 import { applyWorkflowSchema } from "./test-ledger.ts";
 
+// 정의에 id를 줄 때마다 다른 id를 준다.
+function testIds(): { newId(prefix: string): string } {
+  let n = 0;
+  return {
+    newId: (prefix) => `${prefix}_01h${String((n += 1)).padStart(23, "0")}`,
+  };
+}
+
 const FLOW = "wfi_01hzzzzzzzzzzzzzzzzzzzzzza";
 const AGENT = "wfi_01hzzzzzzzzzzzzzzzzzzzzzzb";
 const PRJ = "prj_01hzzzzzzzzzzzzzzzzzzzzzza";
@@ -1247,7 +1255,7 @@ test("ExportWorkflow and ImportWorkflow round-trip workflow folders, skip symlin
     const importedEvents: string[] = [];
     const makeSvc = (root: string) =>
       createWorkflowService({
-        files: createWorkflowFiles(root),
+        files: createWorkflowFiles(root, testIds()),
         projects: {
           resolve: () =>
             Promise.resolve(ok({ id: PRJ as Id<"prj">, name: "demo" })),
@@ -1400,7 +1408,7 @@ test("SetWorkflowDefaults preserves YAML comments and anchors, validates inputs/
     const declPath = join(wfDir, "workflow.yaml");
     await writeFile(declPath, initialYaml, "utf8");
 
-    const files = createWorkflowFiles(root);
+    const files = createWorkflowFiles(root, testIds());
     const db = new DatabaseSync(":memory:");
     try {
       applyWorkflowSchema(db);
@@ -1894,7 +1902,7 @@ test("one-off workflows, per-instance start overrides, live edits/override-code,
     let idSeq = 0;
 
     const svc = createWorkflowService({
-      files: createWorkflowFiles(root),
+      files: createWorkflowFiles(root, testIds()),
       projects: {
         resolve: (ref) =>
           ref === "demo" || ref === PRJ
@@ -2184,7 +2192,10 @@ test("one-off workflows, per-instance start overrides, live edits/override-code,
     assert.equal(overriddenYaml.value.instance.overridden, true);
     assert.ok(routed.at(-1)?.body.includes("overridden prompt"));
     assert.equal(
-      await readFile(join(baseYamlDir, "workflow.yaml"), "utf8"),
+      (await readFile(join(baseYamlDir, "workflow.yaml"), "utf8")).replace(
+        /^id: wfl_\S+\n/,
+        "",
+      ),
       baseYamlText,
     );
 

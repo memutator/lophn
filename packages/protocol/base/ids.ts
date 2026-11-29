@@ -34,6 +34,7 @@ const ID_PREFIXES = {
   att: "Attachment",
   run: "Run",
   wfi: "WorkflowInstance",
+  wfl: "Workflow",
   job: "Job",
   jbr: "JobRun",
   ntc: "Notice",

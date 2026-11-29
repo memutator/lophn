@@ -6,7 +6,7 @@ import {
   type PermissionMode,
   type Workspace,
 } from "../../protocol/lophn-agent/mod.ts";
-import type { Sql } from "../../protocol/server/mod.ts";
+import type { SchemaStep, Sql } from "../../protocol/server/mod.ts";
 import type {
   InstanceStep,
   Participant,
@@ -31,6 +31,14 @@ import {
 
 type Query = Pick<Sql, "get" | "all">;
 type Write = Pick<Sql, "get" | "run">;
+
+// instance가 어느 정의에서 시작했는지 가리키는 정의 id다(`workflow.yaml`의 id). 일회성 instance와 정의가 없던 옛 행은 NULL이다.
+// 이름 칸(`workflow`)은 시작한 때의 이름으로 남는다. WIRINGS 맨 뒤 wiring의 schemaStepsAfterTeams 끝에서 잇는다(schema-steps.lock.json).
+export const WORKFLOW_ID_SCHEMA_STEP: SchemaStep = {
+  id: "workflows.instances-workflow-id",
+  sql: `ALTER TABLE workflow_instances ADD COLUMN workflow_id TEXT;
+CREATE INDEX workflow_instances_workflow_id ON workflow_instances(workflow_id, id);`,
+};
 
 // running instance의 derived_status를 움직이는 줄 kind들. edit·started·code_updated는 진행/막힘 판정을 지우지 않는다.
 export const STATUS_LINE_KINDS = [

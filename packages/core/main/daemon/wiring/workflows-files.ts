@@ -1,5 +1,13 @@
 import { randomBytes } from "node:crypto";
 import {
+  lstatSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import {
   lstat,
   mkdir,
   readdir,
@@ -11,7 +19,15 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { dirname, posix, resolve, sep } from "node:path";
-import { err, errorCode, ok, type Result } from "../../../../base/mod.ts";
+import { isMap, parse, parseDocument } from "yaml";
+import {
+  err,
+  errorCode,
+  type IdSource,
+  ok,
+  type Result,
+} from "../../../../base/mod.ts";
+import { idSchema } from "../../../../protocol/base/mod.ts";
 import {
   FLOW_SDK_VERSION,
   WORKFLOW_ARTIFACT_ENTRY,
@@ -27,9 +43,14 @@ import {
 } from "../../../../protocol/workflows/mod.ts";
 import { compareVersion } from "../../../workflows/declaration.ts";
 import { platformUrl } from "../../../install-and-update/mod.ts";
+import type { DataStep } from "../../../storage/migration/mod.ts";
+import { openConnection } from "../../../storage/ledger/mod.ts";
+import { dataRootOf } from "../../../lophn-agent/agents/store.ts";
+import type { Query } from "../../../object-graph/declare.ts";
 import type {
   DefinitionFile,
   FlowSdkInfo,
+  WorkflowDirectory,
   WorkflowFiles,
 } from "../../../workflows/ports.ts";
 
@@ -514,6 +535,112 @@ async function rewriteWorkspaceLayout(
   }
 }
 
+/** 옛 layout의 workflow 이름 key·칸을 정의 id로 바꾼다(`workflows.layout-workflow-ids`). 맞는 정의가 없는 항목과 instance desk는 그대로다. */
+export function workflowIdsInLayoutText(
+  text: string,
+  idOf: (name: string) => string | null,
+): string | null {
+  let layout: unknown;
+  try {
+    layout = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!isRecord(layout) || !isRecord(layout["desks"])) return null;
+  const oldDesks = layout["desks"];
+  const nextDesks: Record<string, unknown> = {};
+  let changed = false;
+
+  for (const [deskKey, rawDesk] of Object.entries(oldDesks)) {
+    let nextKey = deskKey;
+    const desk = isRecord(rawDesk) ? { ...rawDesk } : rawDesk;
+    if (
+      isRecord(desk) &&
+      deskKey !== "_default" &&
+      desk["workflow_instance"] === undefined
+    ) {
+      const name =
+        typeof desk["workflow"] === "string" ? desk["workflow"] : deskKey;
+      const id = idOf(name);
+      if (id !== null) {
+        desk["workflow"] = id;
+        changed = true;
+        if (deskKey === name && !Object.hasOwn(oldDesks, id)) nextKey = id;
+        if (layout["active_desk"] === deskKey) layout["active_desk"] = nextKey;
+      }
+    }
+    nextDesks[nextKey] = desk;
+  }
+
+  for (const desk of Object.values(nextDesks)) {
+    if (!isRecord(desk)) continue;
+    const keyMap = new Map<string, string>();
+    const rewriteTab = (tab: unknown): unknown => {
+      if (
+        !isRecord(tab) ||
+        typeof tab["workflow"] !== "string" ||
+        (tab["kind"] !== "workflow" && tab["kind"] !== "artifact")
+      ) {
+        return tab;
+      }
+      const name = tab["workflow"];
+      const id = idOf(name);
+      if (id === null) return tab;
+      const next: Record<string, unknown> = { ...tab, workflow: id };
+      const oldKey = typeof tab["key"] === "string" ? tab["key"] : null;
+      const newKey =
+        oldKey === null
+          ? null
+          : tab["kind"] === "workflow"
+            ? oldKey.replace(`workflow:${name}`, `workflow:${id}`)
+            : oldKey.replace(`:${name}:`, `:${id}:`);
+      if (oldKey !== null && newKey !== null && newKey !== oldKey) {
+        next["key"] = newKey;
+        keyMap.set(oldKey, newKey);
+      }
+      changed = true;
+      return next;
+    };
+    if (Array.isArray(desk["tabs"])) {
+      desk["tabs"] = desk["tabs"].map(rewriteTab);
+    }
+    for (const list of ["floats", "detached"]) {
+      const items = desk[list];
+      if (Array.isArray(items)) {
+        desk[list] = items.map((item) =>
+          isRecord(item) ? { ...item, tab: rewriteTab(item["tab"]) } : item,
+        );
+      }
+    }
+    if (keyMap.size > 0) {
+      if (
+        typeof desk["selected_tab"] === "string" &&
+        keyMap.has(desk["selected_tab"])
+      ) {
+        desk["selected_tab"] = keyMap.get(desk["selected_tab"]);
+      }
+      if (Array.isArray(desk["groups"])) {
+        desk["groups"] = desk["groups"].map((group) => {
+          if (!isRecord(group)) return group;
+          const focus =
+            typeof group["focus"] === "string"
+              ? (keyMap.get(group["focus"]) ?? group["focus"])
+              : group["focus"];
+          return {
+            ...group,
+            focus,
+            layout: remapNodeKeys(group["layout"], keyMap),
+          };
+        });
+      }
+    }
+  }
+
+  if (!changed) return null;
+  layout["desks"] = nextDesks;
+  return JSON.stringify(layout);
+}
+
 export function updateWorkspaceLayoutForWorkflowRename(
   dataRoot: string,
   project: string,
@@ -554,8 +681,214 @@ function isSafeExportPath(rel: string): boolean {
   );
 }
 
+// ---------- 정의의 id (`workflow.yaml` 맨 위 칸 `id`) ----------
+
+const workflowIdSchema = idSchema("wfl");
+
+// 읽은 글에서 id만 꺼낸다. 다른 칸이 틀려도 id는 읽힌다.
+export function workflowIdOf(text: string | null): string | null {
+  if (text === null) return null;
+  let value: unknown;
+  try {
+    value = parse(text, { schema: "core" });
+  } catch {
+    return null;
+  }
+  const id = isRecord(value) ? value["id"] : undefined;
+  return workflowIdSchema.safeParse(id).success ? (id as string) : null;
+}
+
+// id를 맨 위 칸으로 적은 글이다. 없던 id는 글 앞에 줄 하나를 붙여 주석과 다른 칸·순서를 그대로 둔다(agent와 사람이 손으로 쓰는 file이다).
+// YAML이 map이 아니면 null이다.
+export function withWorkflowId(text: string, id: string): string | null {
+  const doc = parseDocument(text, { schema: "core" });
+  if (doc.errors.length > 0 || !isMap(doc.contents)) return null;
+  if (doc.contents.has("id")) {
+    const replaced = text.replace(/^id:[^\n]*$/m, `id: ${id}`);
+    if (workflowIdOf(replaced) === id) return replaced;
+    doc.set("id", id);
+    return doc.toString({ lineWidth: 0 });
+  }
+  if (doc.contents.flow === true) {
+    doc.contents.items.unshift(doc.createPair("id", id));
+    return doc.toString({ lineWidth: 0 });
+  }
+  const head = /^---[^\n]*\n/.exec(text)?.[0] ?? "";
+  return `${head}id: ${id}\n${text.slice(head.length)}`;
+}
+
+export type WorkflowIdSlot = {
+  key: string;
+  id: string | null;
+  mtimeMs: number;
+};
+
+// 새 id가 필요한 slot의 key다: id가 없는 것과, 같은 id를 둔 것 가운데 지키는 쪽이 아닌 것. 지키는 쪽은 수정 시각이 이른 쪽이고(폴더를 복사하면
+// 복사본이 늘 늦다) 같으면 key가 앞선 쪽이다.
+export function slotsNeedingId(slots: readonly WorkflowIdSlot[]): string[] {
+  const keeper = new Map<string, WorkflowIdSlot>();
+  for (const slot of slots) {
+    if (slot.id === null) continue;
+    const held = keeper.get(slot.id);
+    if (
+      held === undefined ||
+      slot.mtimeMs < held.mtimeMs ||
+      (slot.mtimeMs === held.mtimeMs && slot.key < held.key)
+    ) {
+      keeper.set(slot.id, slot);
+    }
+  }
+  return slots
+    .filter((slot) => slot.id === null || keeper.get(slot.id) !== slot)
+    .map((slot) => slot.key);
+}
+
+type ScannedDefinition = {
+  project: string;
+  name: string;
+  id: string | null;
+  mtimeMs: number;
+  text: string;
+  // symlink인 workflow.yaml은 읽기만 한다: rename으로 덮으면 링크가 끊기고 링크가 가리키는 file은 바뀌지 않는다.
+  writable: boolean;
+};
+
+const keyOf = (found: { project: string; name: string }) =>
+  `${found.project}/${found.name}`;
+
+function directoriesIn(path: string): string[] {
+  try {
+    return readdirSync(path, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name);
+  } catch {
+    return [];
+  }
+}
+
+// 모든 project의 `workflow.yaml`이다. 동기로 읽는 까닭: writer·reader Worker 안의 선언(`workflowObjects`)과 tx port도 이 길을 쓴다.
+function scanDefinitions(dataRoot: string): ScannedDefinition[] {
+  const found: ScannedDefinition[] = [];
+  for (const project of directoriesIn(`${dataRoot}/projects`)) {
+    if (!idSchema("prj").safeParse(project).success) continue;
+    for (const name of directoriesIn(workflowsFolder(dataRoot, project))) {
+      if (!workflowNameSchema.safeParse(name).success) continue;
+      const path = `${workflowFolder(dataRoot, project, name)}/${WORKFLOW_DECLARATION_FILE}`;
+      try {
+        const text = readFileSync(path, "utf8");
+        found.push({
+          project,
+          name,
+          id: workflowIdOf(text),
+          mtimeMs: statSync(path).mtimeMs,
+          text,
+          writable: !lstatSync(path).isSymbolicLink(),
+        });
+      } catch {
+        // workflow.yaml이 없는 폴더는 id를 줄 정의가 아니다.
+      }
+    }
+  }
+  return found;
+}
+
+// temp에 쓰고 rename한다. 고치는 file은 원래 mode를 지킨다.
+function replaceFileSync(path: string, text: string): void {
+  const mode = statSync(path).mode & 0o777;
+  const temp = `${path}.tmp-${randomBytes(6).toString("hex")}`;
+  writeFileSync(temp, text, { mode });
+  renameSync(temp, path);
+}
+
+// id 없는 정의와 다른 정의와 id가 겹친 복사본에 새 id를 적는다. project를 주면 그 project의 정의만 고친다(겹침은 모든 project에서 본다).
+export function assignWorkflowIds(
+  dataRoot: string,
+  ids: IdSource,
+  project?: string,
+): void {
+  const all = scanDefinitions(dataRoot);
+  const needed = new Set(
+    slotsNeedingId(
+      all.map((one) => ({ key: keyOf(one), id: one.id, mtimeMs: one.mtimeMs })),
+    ),
+  );
+  for (const one of all) {
+    if (!needed.has(keyOf(one))) continue;
+    if (project !== undefined && one.project !== project) continue;
+    if (!one.writable) continue;
+    const next = withWorkflowId(one.text, ids.newId("wfl"));
+    if (next === null) continue;
+    replaceFileSync(
+      `${workflowFolder(dataRoot, one.project, one.name)}/${WORKFLOW_DECLARATION_FILE}`,
+      next,
+    );
+  }
+}
+
+const EMPTY_DIRECTORY: WorkflowDirectory = {
+  idOf: () => null,
+  where: () => null,
+  definitions: () => [],
+};
+
+// 정의 file이 가진 id를 푼다. 같은 id가 둘이면 수정 시각이 이른 쪽이 그 id다(복사본은 다음 목록 읽기가 새 id를 준다).
+export function createWorkflowDirectory(dataRoot: string): WorkflowDirectory {
+  return {
+    idOf(project, name) {
+      if (!workflowNameSchema.safeParse(name).success) return null;
+      try {
+        return workflowIdOf(
+          readFileSync(
+            `${workflowFolder(dataRoot, project, name)}/${WORKFLOW_DECLARATION_FILE}`,
+            "utf8",
+          ),
+        );
+      } catch {
+        return null;
+      }
+    },
+    where(id) {
+      const same = scanDefinitions(dataRoot).filter((one) => one.id === id);
+      const losers = slotsNeedingId(same.map(slotOf));
+      const keeper = same.find((one) => !losers.includes(keyOf(one)));
+      return keeper === undefined
+        ? null
+        : { project: keeper.project, name: keeper.name };
+    },
+    definitions() {
+      return scanDefinitions(dataRoot).flatMap((one) =>
+        one.id === null
+          ? []
+          : [
+              {
+                id: one.id,
+                project: one.project,
+                name: one.name,
+                declaration: one.text,
+              },
+            ],
+      );
+    },
+  };
+}
+
+const slotOf = (one: ScannedDefinition): WorkflowIdSlot => ({
+  key: keyOf(one),
+  id: one.id,
+  mtimeMs: one.mtimeMs,
+});
+
+// ledger를 여는 쪽(선언의 `label`·`find`, tx port)이 쓴다. data root는 ledger file이 있는 폴더다.
+export function workflowDirectoryOf(sql: Query): WorkflowDirectory {
+  const root = dataRootOf(sql, undefined);
+  return root.ok ? createWorkflowDirectory(root.value) : EMPTY_DIRECTORY;
+}
+
 // symlink 폴더는 isDirectory()가 거짓이라 data root 밖을 가리키는 폴더가 빠진다.
-export function createWorkflowFiles(dataRoot: string): WorkflowFiles {
+export function createWorkflowFiles(
+  dataRoot: string,
+  ids: IdSource,
+): WorkflowFiles {
   async function verifyInsideWorkflowsRoot(
     project: string,
     dir: string,
@@ -610,8 +943,24 @@ export function createWorkflowFiles(dataRoot: string): WorkflowFiles {
         }
       }
       names.sort();
+      // 정의는 agent가 file tool로 쓰므로 만들 때 program이 끼지 못한다. 읽을 때 id 없는 정의에 id를 준다.
+      try {
+        assignWorkflowIds(dataRoot, ids, project);
+      } catch {
+        return err({
+          code: "unavailable",
+          message: "workflow ids could not be written",
+        });
+      }
       const files: DefinitionFile[] = [];
       for (const name of names) {
+        const declaration = await readDeclaration(
+          `${workflowFolder(
+            dataRoot,
+            project,
+            name,
+          )}/${WORKFLOW_DECLARATION_FILE}`,
+        );
         const entry = (view: "static" | "instance") =>
           isFile(
             `${workflowArtifactFolder(
@@ -623,13 +972,8 @@ export function createWorkflowFiles(dataRoot: string): WorkflowFiles {
           );
         files.push({
           name,
-          declaration: await readDeclaration(
-            `${workflowFolder(
-              dataRoot,
-              project,
-              name,
-            )}/${WORKFLOW_DECLARATION_FILE}`,
-          ),
+          id: workflowIdOf(declaration),
+          declaration,
           flow: await isFile(
             `${workflowFolder(dataRoot, project, name)}/${WORKFLOW_FLOW_FILE}`,
           ),
@@ -910,6 +1254,21 @@ export function createWorkflowFiles(dataRoot: string): WorkflowFiles {
         if (!verified.ok) return verified;
       }
 
+      // 묶음의 id는 버린다(받는 쪽은 새 정의다). 덮어쓰면 그 폴더의 id를 지킨다.
+      const declared = decoded.find(
+        (item) => item.rel === WORKFLOW_DECLARATION_FILE,
+      )!;
+      const keptId = exists
+        ? workflowIdOf(
+            await readDeclaration(`${targetDir}/${WORKFLOW_DECLARATION_FILE}`),
+          )
+        : null;
+      const withId = withWorkflowId(
+        declared.bytes.toString("utf8"),
+        keptId ?? ids.newId("wfl"),
+      );
+      if (withId !== null) declared.bytes = Buffer.from(withId, "utf8");
+
       const token = randomBytes(6).toString("hex");
       const stageDir = `${parentDir}/.lophn-import-${token}`;
       const backupDir = `${parentDir}/.lophn-replace-${token}`;
@@ -1003,3 +1362,107 @@ export function createWorkflowFiles(dataRoot: string): WorkflowFiles {
     },
   };
 }
+
+// ---------- 이름으로 가리키던 것을 정의 id로 옮기는 data step ----------
+// 세 step은 이 순서로 돈다(schema step 뒤). 모두 되풀이해도 같은 결과다: 이미 id가 있는 것은 건너뛴다.
+
+export const workflowDefinitionIdsStep: DataStep = {
+  id: "workflows.definition-ids",
+  run(root, { ids }) {
+    try {
+      assignWorkflowIds(root, ids);
+      return Promise.resolve(ok(undefined));
+    } catch {
+      return Promise.resolve(
+        err({
+          code: "unavailable",
+          message: "workflow definitions could not be given ids",
+        }),
+      );
+    }
+  },
+};
+
+// 맞는 정의가 없는 행(지운 workflow의 instance, 일회성)은 id 없이 둔다.
+export const workflowLedgerIdsStep: DataStep = {
+  id: "workflows.ledger-workflow-ids",
+  run(root) {
+    const opened = openConnection(`${root}/lophn.db`);
+    if (!opened.ok) return Promise.resolve(opened);
+    const directory = createWorkflowDirectory(root);
+    try {
+      opened.value.exec("BEGIN IMMEDIATE");
+      const { sql } = opened.value;
+      // (project, 이름) 쌍마다 정의를 찾아 그 id를 채운다.
+      const fill = (pairs: string, update: string) => {
+        for (const row of sql.all(pairs, [])) {
+          const project = String(row["project"]);
+          const workflow = String(row["workflow"]);
+          const id = directory.idOf(project, workflow);
+          if (id !== null) sql.run(update, [id, project, workflow]);
+        }
+      };
+      fill(
+        "SELECT DISTINCT project, workflow FROM workflow_instances WHERE one_off = 0 AND workflow_id IS NULL",
+        "UPDATE workflow_instances SET workflow_id = ? WHERE project = ? AND workflow = ? AND one_off = 0 AND workflow_id IS NULL",
+      );
+      fill(
+        "SELECT DISTINCT project, workflow FROM flow_sdk_reviews WHERE workflow_id IS NULL",
+        "UPDATE flow_sdk_reviews SET workflow_id = ? WHERE project = ? AND workflow = ? AND workflow_id IS NULL",
+      );
+      fill(
+        `SELECT DISTINCT action ->> '$.project' AS project, action ->> '$.workflow' AS workflow FROM jobs
+         WHERE action ->> '$.kind' = 'workflow_start' AND action ->> '$.workflow_id' IS NULL`,
+        `UPDATE jobs SET action = json_set(action, '$.workflow_id', ?1)
+         WHERE action ->> '$.kind' = 'workflow_start' AND action ->> '$.project' = ?2
+           AND action ->> '$.workflow' = ?3 AND action ->> '$.workflow_id' IS NULL`,
+      );
+      opened.value.exec("COMMIT");
+      return Promise.resolve(ok(undefined));
+    } catch {
+      try {
+        if (opened.value.inTransaction()) opened.value.exec("ROLLBACK");
+      } catch {
+        // ignore rollback error
+      }
+      return Promise.resolve(
+        err({
+          code: "unavailable",
+          message: "workflow ids could not be written to the ledger",
+        }),
+      );
+    } finally {
+      opened.value.close();
+    }
+  },
+};
+
+export const workflowLayoutIdsStep: DataStep = {
+  id: "workflows.layout-workflow-ids",
+  run(root) {
+    const directory = createWorkflowDirectory(root);
+    const folder = `${root}/shell/workspaces`;
+    try {
+      for (const file of readdirSync(folder)) {
+        const match = /^(prj_[^.]+)\.json$/.exec(file);
+        if (match === null) continue;
+        const project = match[1]!;
+        const path = `${folder}/${file}`;
+        const next = workflowIdsInLayoutText(
+          readFileSync(path, "utf8"),
+          (name) => directory.idOf(project, name),
+        );
+        if (next !== null) replaceFileSync(path, next);
+      }
+      return Promise.resolve(ok(undefined));
+    } catch (thrown) {
+      if (errorCode(thrown) === "ENOENT") return Promise.resolve(ok(undefined));
+      return Promise.resolve(
+        err({
+          code: "unavailable",
+          message: "workflow ids could not be written to the layout files",
+        }),
+      );
+    }
+  },
+};

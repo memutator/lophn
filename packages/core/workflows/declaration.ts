@@ -206,7 +206,13 @@ export function entryOf(
   file: DefinitionFile,
   flowSdkInfo: FlowSdkInfo = DEFAULT_FLOW_SDK_INFO,
 ): WorkflowEntry {
-  const base = { key, project, name: file.name, artifacts: file.artifacts };
+  const base = {
+    id: (file.id ?? null) as WorkflowEntry["id"],
+    key,
+    project,
+    name: file.name,
+    artifacts: file.artifacts,
+  };
   const parsed = parseDeclaration(file);
   if (!parsed.ok) {
     return {

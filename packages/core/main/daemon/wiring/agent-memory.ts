@@ -3,10 +3,12 @@
 // 전에 돈다). 표를 만드는 step이 낸 step 목록의 맨 끝에 붙어야 해서(schema-steps.lock.json) WIRINGS 맨 뒤에 둔다.
 import process from "node:process";
 import { err, type Result } from "../../../../base/mod.ts";
+import { FLOW_SDK_REVIEWS_WORKFLOW_ID_SCHEMA_STEP } from "../../../follow-ups/mod.ts";
 import { importMemoryFiles } from "../../../lophn-agent/memory/import.ts";
 import { MEMORY_SCHEMA_STEP } from "../../../lophn-agent/memory/schema.ts";
 import { openConnection } from "../../../storage/ledger/mod.ts";
 import type { DataStep, DataStepDeps } from "../../../storage/migration/mod.ts";
+import { WORKFLOW_ID_SCHEMA_STEP } from "../../../workflows/store.ts";
 import type { WiringFactory } from "./context.ts";
 
 export const memoryFilesToEntriesStep: DataStep = {
@@ -28,6 +30,11 @@ export const memoryFilesToEntriesStep: DataStep = {
 
 export const agentMemoryWiring: WiringFactory = () => ({
   name: "agent-memory",
-  schemaStepsAfterTeams: [MEMORY_SCHEMA_STEP],
+  // 뒤의 두 step은 workflow 정의에 id를 주는 일(workflows 소유)의 ledger 쪽이다. 같은 이유로 맨 끝에 붙는다.
+  schemaStepsAfterTeams: [
+    MEMORY_SCHEMA_STEP,
+    WORKFLOW_ID_SCHEMA_STEP,
+    FLOW_SDK_REVIEWS_WORKFLOW_ID_SCHEMA_STEP,
+  ],
   dataSteps: [memoryFilesToEntriesStep],
 });

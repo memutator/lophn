@@ -541,6 +541,10 @@ files:
     covers: [data-steps-apply:applied, lophn-split-per-workspace:split]
     note: "옛 lophn id를 workspace별 값으로 나누는 data step. lophn-split-per-workspace:split"
 
+  - path: packages/core/main/daemon/wiring/workflows-files_test.ts
+    covers: [data-steps-apply:applied, workflows-definition-ids:moved]
+    note: "id 없는 정의는 주석을 두고 맨 위에 id를 받고 겹친 id는 늦은 쪽만 새로 받는다. 이름으로 가리키던 instance·SDK 검토 기록·job·desk·탭은 같은 정의의 id가 되고 정의 없는 행은 그대로이며 두 번 돌려도 같다"
+
   - path: packages/core/main/daemon/wiring/appearance-themes_test.ts
     covers: [data-steps-apply:applied, settings-appearance-themes:moved]
     note: 옛 theme·background·accent 설정을 새 key로 옮기기

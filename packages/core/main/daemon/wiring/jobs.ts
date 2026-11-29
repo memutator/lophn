@@ -620,6 +620,7 @@ export const jobsWiring: WiringFactory = () => {
           }
           const parsed = parseDeclaration({
             name: workflow,
+            id: null,
             declaration,
             flow,
             artifacts: { static: false, instance: false },

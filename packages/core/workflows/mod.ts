@@ -100,6 +100,7 @@ export {
   loadTasks,
   runningInstances,
   sessionTasksOf,
+  WORKFLOW_ID_SCHEMA_STEP,
 } from "./store.ts";
 export {
   ancestorsOf,

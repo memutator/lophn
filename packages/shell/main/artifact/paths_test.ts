@@ -55,6 +55,8 @@ async function setup() {
     readRemote: () => Promise.resolve(null),
     readInstance: () => Promise.resolve(null),
     kit: () => Promise.resolve(null),
+    tailwind: () => Promise.resolve(null),
+    agyFolder: () => false,
     maxBytes: 90,
   });
   const get = (path: string) =>
@@ -196,6 +198,8 @@ test("다른 컴퓨터의 artifact도 같은 봉한 scheme·CSP·상한·path �
       Promise.resolve(
         name === "kit.js" ? new TextEncoder().encode("/*kit*/") : null,
       ),
+    tailwind: () => Promise.resolve(null),
+    agyFolder: () => false,
     maxBytes: 90,
   });
   const get = (path: string) =>

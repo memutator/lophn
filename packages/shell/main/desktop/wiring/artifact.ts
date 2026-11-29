@@ -32,6 +32,8 @@ import { sealArtifactSession } from "../../artifact/session.ts";
 import { nodeArtifactFs, resolveSource } from "../../artifact/source.ts";
 import { watchFolder } from "../../artifact/watch.ts";
 import { createActivation } from "../../browser/activation.ts";
+import { isAgyFolder } from "../../harness-widget/agy-folder.ts";
+import { tailwindFile } from "../../harness-widget/tailwind.ts";
 import type { BrowserWiring } from "./browser.ts";
 import { changedIds, type Registered, type ShellContext } from "./context.ts";
 
@@ -124,6 +126,8 @@ export function register(
     readRemote: remoteArtifacts.read,
     readInstance,
     kit,
+    tailwind: tailwindFile(ctx.rendererDist),
+    agyFolder: isAgyFolder,
     maxBytes: ARTIFACT_MAX_BYTES,
   });
   // userData(desktop.ts)를 잡은 뒤 첫 view에서 한 번만 봉한다. 못 봉하면 view를 만들지 않고, 다음

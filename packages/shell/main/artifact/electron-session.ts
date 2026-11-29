@@ -5,8 +5,10 @@ import { session as electronSession } from "electron";
 
 import { ARTIFACT_PARTITION, type ArtifactSessionHandle } from "./session.ts";
 
-export function electronArtifactSession(): ArtifactSessionHandle {
-  const session = electronSession.fromPartition(ARTIFACT_PARTITION);
+export function electronArtifactSession(
+  partition: string = ARTIFACT_PARTITION,
+): ArtifactSessionHandle {
+  const session = electronSession.fromPartition(partition);
   return {
     denyPermissions() {
       session.setPermissionRequestHandler((_contents, _permission, done) =>
@@ -53,7 +55,10 @@ export function electronArtifactSession(): ArtifactSessionHandle {
         server.close();
       }
     },
-    handleProtocol: (scheme, handler) =>
-      session.protocol.handle(scheme, handler),
+    // `https`도 같은 handler가 받는다. handler가 고정한 Tailwind URL 하나 말고는 모두 거절하므로 바깥으로 나가는 것은 없다.
+    handleProtocol: (scheme, handler) => {
+      session.protocol.handle(scheme, handler);
+      session.protocol.handle("https", handler);
+    },
   };
 }

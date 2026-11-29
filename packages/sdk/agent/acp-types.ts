@@ -770,6 +770,7 @@ export type AcpChildUpdate =
         reasoning: AcpReasoning | null;
         cards: AcpCard[];
         surfaces?: AcpSurface[];
+        widgets?: { path: string; title: string | null }[];
       } | null;
     }
   | { type: "tool_started"; item: AcpToolItem }

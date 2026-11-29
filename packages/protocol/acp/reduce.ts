@@ -348,6 +348,10 @@ function reduceChild(
         update.body.surfaces.length === 0
           ? {}
           : { surfaces: update.body.surfaces }),
+        ...(update.body?.widgets === undefined ||
+        update.body.widgets.length === 0
+          ? {}
+          : { widgets: update.body.widgets }),
         complete: update.body !== null,
         origin: null,
       });

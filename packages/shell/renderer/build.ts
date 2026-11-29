@@ -1,10 +1,12 @@
 // 화면은 <name>/<name>.js(esm)로, artifact kit은 <script>로 불러서 artifact-kit/entry.js(iife)로 나간다.
 // 화면과 highlight worker는 dynamic import(mermaid, 문법 grammar)를 chunk로 내려고 splitting한다.
 // bare specifier와 package export는 node_modules의 package.json이 푼다.
-import * as esbuild from "esbuild";
+
 import { copyFile, mkdir, readFile, rm } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import * as esbuild from "esbuild";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const screens = ["desktop", "overlay", "secret-input"];
@@ -100,6 +102,13 @@ async function build(outdir = join(here, "dist")): Promise<void> {
       plugins: [assetPlugin(entry.inlineFonts)],
     });
   }
+  // agy widget이 부르는 Tailwind URL 하나에 답할 품은 file. 판은 root package.json이 고정한 `@tailwindcss/browser`이고
+  // run 중에는 아무것도 받지 않는다(`main/harness-widget/tailwind.ts`가 이 자리에서 읽는다).
+  await mkdir(join(outdir, "harness-widget"), { recursive: true });
+  await copyFile(
+    createRequire(import.meta.url).resolve("@tailwindcss/browser"),
+    join(outdir, "harness-widget", "tailwindcss.min.js"),
+  );
   // 첫 창은 lophn-shell://desktop/index.html로 연다. 문구가 없는 정적 html이다.
   for (const name of screens) {
     await mkdir(join(outdir, name), { recursive: true });

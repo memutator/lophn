@@ -34,6 +34,7 @@ import { useSessions } from "../desktop/connection/events/hooks.tsx";
 import { useScopeMachine } from "../desktop/machines/scope.tsx";
 import { actionIcons } from "../icons/mod.ts";
 import { newId } from "../prefixed-id.ts";
+import type { SurfaceAction } from "../surface/surface-view.tsx";
 import { ToolDetailsContext } from "./activity/tool-line.tsx";
 import { type FocusRoutes, useFocusRoutes } from "./agent-keys.ts";
 import {
@@ -100,6 +101,7 @@ import {
   openInputRequestWindow,
 } from "./input-request-card/input-request-card.tsx";
 import type { ArtifactsSlice } from "./message-list/artifact-text.tsx";
+import { HarnessWidgetSessionProvider } from "./message-list/harness-widget.tsx";
 import { FillShellProvider, RunCodeProvider } from "./message-list/run-code.ts";
 import {
   type SurfaceRows,
@@ -107,7 +109,6 @@ import {
 } from "./message-list/surface-row.tsx";
 import type { ThreadScrollHandle } from "./message-list/thread-scroll.tsx";
 import type { ThreadPosition } from "./message-list/virtual-rows.ts";
-import type { SurfaceAction } from "../surface/surface-view.tsx";
 import { PermissionsView } from "./permissions-view/permissions-view.tsx";
 import { QuestionCard } from "./question-card/question-card.tsx";
 import { RewindPanel } from "./session-rewind/rewind-panel.tsx";
@@ -1552,42 +1553,44 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
           <FillShellProvider value={fillShell}>
             <ThreadIndexContext.Provider value={threadIndex}>
               <SurfaceRowsProvider value={surfaceRows}>
-                <AgentThread
-                  key={key}
-                  agent={agent}
-                  entries={thread?.entries ?? NO_ENTRIES}
-                  detail={draft.detail}
-                  live={thread?.live ?? null}
-                  outgoing={draft.outgoing}
-                  scroll={scroller}
-                  pendingShell={shells.filter(
-                    (item) => item.session === session,
-                  )}
-                  working={working}
-                  now={now}
-                  imageUrl={imageUrl}
-                  readOnly={readOnly}
-                  can={{
-                    rewind: caps.rewind,
-                    fork: caps.fork,
-                    retry: caps.retry,
-                  }}
-                  source={source}
-                  providerKey={providerKey}
-                  initialScroll={draft.scroll}
-                  renderAll={find.open}
-                  rewindOpen={layer?.kind === "rewind" ? layer.message : null}
-                  {...threadHandlers}
-                  onStopShell={
-                    caps.shell && !caps.sessions
-                      ? threadHandlers.onStopShell
-                      : undefined
-                  }
-                  onOpenFile={host.openFile}
-                  onOpenSession={host.openSession}
-                  memberOpened={memberOpened}
-                  artifacts={host.artifacts}
-                />
+                <HarnessWidgetSessionProvider value={session}>
+                  <AgentThread
+                    key={key}
+                    agent={agent}
+                    entries={thread?.entries ?? NO_ENTRIES}
+                    detail={draft.detail}
+                    live={thread?.live ?? null}
+                    outgoing={draft.outgoing}
+                    scroll={scroller}
+                    pendingShell={shells.filter(
+                      (item) => item.session === session,
+                    )}
+                    working={working}
+                    now={now}
+                    imageUrl={imageUrl}
+                    readOnly={readOnly}
+                    can={{
+                      rewind: caps.rewind,
+                      fork: caps.fork,
+                      retry: caps.retry,
+                    }}
+                    source={source}
+                    providerKey={providerKey}
+                    initialScroll={draft.scroll}
+                    renderAll={find.open}
+                    rewindOpen={layer?.kind === "rewind" ? layer.message : null}
+                    {...threadHandlers}
+                    onStopShell={
+                      caps.shell && !caps.sessions
+                        ? threadHandlers.onStopShell
+                        : undefined
+                    }
+                    onOpenFile={host.openFile}
+                    onOpenSession={host.openSession}
+                    memberOpened={memberOpened}
+                    artifacts={host.artifacts}
+                  />
+                </HarnessWidgetSessionProvider>
               </SurfaceRowsProvider>
             </ThreadIndexContext.Provider>
           </FillShellProvider>

@@ -483,6 +483,11 @@ links:
   - {entry: "ipc:shell:artifact-state", flow: artifact-open}
   - {entry: "ipc:shell:artifact-reload", flow: artifact-guest-health}
   - {entry: "ipc:shell:artifact-event", flow: artifact-navigation}
+  # agy widget 줄
+  - {entry: "ipc:shell:harness-widget-open", flow: harness-widget-open}
+  - {entry: "ipc:shell:harness-widget-close", flow: harness-widget-open}
+  - {entry: "ipc:shell:harness-widget-event", flow: artifact-navigation}
+  - {entry: "ipc:harness-widget:size", flow: harness-widget-open}
   # browser 탭
   - {entry: "ipc:shell:browser-navigate", flow: browser-page-open}
   - {entry: "ipc:shell:browser-state", flow: browser-page-open}

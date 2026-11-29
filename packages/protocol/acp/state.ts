@@ -24,6 +24,7 @@ import {
   acpToolDetailSchema,
   acpToolItemSchema,
   acpToolStateSchema,
+  acpWidgetSchema,
 } from "./items.ts";
 import { acpSessionMetaSchema } from "./session.ts";
 
@@ -250,6 +251,7 @@ export const acpChildUpdateSchema = z.discriminatedUnion("type", [
         reasoning: acpReasoningSchema.nullable(),
         cards: z.array(acpCardSchema),
         surfaces: z.array(acpSurfaceSchema).optional(),
+        widgets: z.array(acpWidgetSchema).optional(),
       })
       .nullable(),
   }),

@@ -3681,9 +3681,11 @@ flows:
       - packages/core/terminal-agents/coding-sessions.ts
       - packages/shell/renderer/terminal/terminal-gui.tsx
       - packages/core/harness-gui/a2ui-blocks.ts
+      - packages/core/harness-gui/agent-embed.ts
     steps:
       - "adapter가 handle에 update를 publish하면 core가 상태를 접어 두고 20ms 안에 온 것을 모아 AcpUpdated로 낸다. handle이 열리거나 닫히면 StateChanged{coding_sessions}로 화면이 snapshot을 다시 읽게 한다"
       - "저장되는 agent 글(`message_recorded`, 지난 대화 읽기 포함)의 `<a2ui>` 블록(code fence 밖)은 core와 같은 `checkSurface`를 지나면 surface가 되어 글에서 빠지고, 못 지나면 글에 그대로 남는다. 흐르는 글(`writing_streamed`)은 거르지 않는다"
+      - "agy 답 글의 `<agent-embed src=\"file:///…\">`는 그 agy 대화의 artifact 폴더(`~/.gemini/antigravity-cli/brain/<대화>/`) 안 `.html`이면 message의 `widgets`가 되어 글에서 빠지고, 그 밖 경로(폴더 밖, `..`, 다른 대화)는 글에 그대로 남는다"
       - "snapshot과 갱신에서 tool 본문(입력·출력)을 빼고 제품 redactor를 지난다. 본문은 줄을 펼칠 때 `acp/tool_body`로 읽는다"
       - "화면은 붙을 때 `acp/snapshot`을 읽고 그 뒤 갱신을 접는다(harness-gui-tab-attach)"
     outcomes:
@@ -3702,8 +3704,61 @@ flows:
       - id: block-kept
         when: "블록이 검사를 못 지났다(깨진 JSON, 규칙 위반, 이미 있는 id의 create). 글에 그대로 남는다"
         observe: [screen:harness-gui-terminal-tab]
+      - id: embed-widget
+        when: "agy 답 글의 `<agent-embed>`가 그 대화의 artifact 폴더 안 `.html`이다. `widgets`가 되고 tag는 글에서 빠진다"
+        observe: [screen:harness-gui-terminal-tab]
+      - id: embed-kept
+        when: "`<agent-embed>`의 src가 그 폴더 밖이거나 `.html`이 아니거나 file URL이 아니다. 글에 그대로 남는다"
+        observe: [screen:harness-gui-terminal-tab]
     crosses_process: true
     docs: [architecture/harness-gui.md]
+
+  - id: harness-widget-open
+    title: "agy 대화 안 widget 줄이 그 html file을 봉한 view로 열어 대화 안에 보인다"
+    actor: person
+    entries: [ui:harness-widget-open]
+    uses:
+      - ipc:shell:harness-widget-open
+      - ipc:shell:harness-widget-close
+      - route:acp/widget_read
+    boundary: [shell-extension, shell]
+    code:
+      - packages/shell/main/harness-widget/view.ts
+      - packages/shell/main/harness-widget/serve.ts
+      - packages/shell/main/harness-widget/session.ts
+      - packages/shell/main/harness-widget/theme.ts
+      - packages/shell/main/desktop/wiring/harness-widget.ts
+      - packages/shell/renderer/conversation/message-list/harness-widget.tsx
+    docs: [architecture/artifact.md, architecture/harness-gui.md]
+    steps:
+      - "답 항목의 `widgets`마다 대화 줄이 제목(없으면 file 이름)과 [Open], 아래 guest 자리를 그린다. desktop 창이 아니면 한 줄 글이다. 폰은 한 줄이다"
+      - "줄이 서면 `shell:harness-widget-open`을 부른다. main이 caller를 보고 그 컴퓨터의 core에서 `acp/widget_read`로 bytes를 받아 host(path sha256 앞 24자)에 등록하고 `lophn-widget://<host>/widget.html` src를 돌려준다"
+      - "처음 열 때 widget partition을 artifact와 같은 방법으로 봉한다(권한 거절, download 취소, 죽은 proxy). 이 partition은 자기 widget.html과 고정한 Tailwind URL 하나(품은 file)에만 답하고 나머지는 거절한다"
+      - "guest가 붙으면 token 정의와 지금 appearance, agy 변수 짝을 넣고 `themechange`를 보낸다. appearance가 바뀌면 CSS를 바꾼 뒤 다시 보낸다"
+      - "높이는 guest가 알린 내용 높이와 상한(줄이 놓인 칸 폭 960px 이상이면 800px, 아니면 450px) 가운데 작은 것이다. 더 길면 줄 안에서 scroll한다"
+      - "[Open]은 그 file을 artifact 탭의 file source로 연다(이 컴퓨터의 project 탭일 때). 사용자가 누른 http/https link는 browser 탭으로 연다"
+      - "줄이 사라지면 `shell:harness-widget-close`로 view를 버린다"
+    outcomes:
+      - id: opened
+        observe: ["response", "screen:harness-gui-widget"]
+      - id: forbidden
+        code: forbidden
+        when: "보낸 창이 등록된 desktop 창 본문 main frame이 아니다(IPC guard)"
+        observe: ["response"]
+      - id: invalid-input
+        code: invalid_input
+        when: "입력이 schema와 다르다(session·path·machine), 또는 close의 view가 열려 있지 않다"
+        observe: ["response"]
+      - id: not-found
+        code: not_found
+        when: "core가 그 widget을 주지 않는다(목록에 없는 path, 그 폴더 밖, file이 없다)"
+        observe: ["response"]
+      - id: unavailable
+        code: unavailable
+        when: "core나 그 컴퓨터에 닿지 못했거나 partition 봉하기가 실패했다"
+        observe: ["response"]
+    crosses_process: true
+    risk: [sandbox]
 
   - id: harness-gui-tab-current
     title: 저장본에서 다시 만들어진 탭이 그 터미널의 살아 있는 GUI를 되찾는다

@@ -1858,7 +1858,7 @@ flows:
       - "대화의 artifact link, sidebar Artifacts 목록이 openArtifact를 부른다. 파일 열기의 .html은 file source로 연다"
       - "main이 source를 root 폴더와 입구 index.html로 풀고 realpath가 artifacts 폴더 안인지 본다"
       - "처음 열 때 artifact partition을 봉한다(권한 거절, download 취소, 죽은 proxy, scheme handler)"
-      - "root마다 host(sha256 앞 24자)를 정하고 lophn-artifact:// src로 guest를 붙일 준비를 한다"
+      - "root마다 host(sha256 앞 24자)를 정하고 lophn-artifact:// src로 guest를 붙일 준비를 한다. agy 대화 폴더(`~/.gemini/antigravity-cli/brain/<대화>/`)의 file source는 품은 Tailwind(고정한 URL 하나)와 agy 테마 변수 짝으로 그린다: 그 응답의 CSP만 script-src에 그 URL을 더하고 html에 변수 짝을 넣는다. 다른 artifact의 CSP와 바깥 URL 거절은 그대로다"
       - "폴더를 watch 목록에 넣고, 같은 창의 같은 source는 기존 view 상태를 돌려준다"
       - "view 상태(view_session·source·title·health)를 artifact-state로 창에 민다"
       - "폴더가 없으면 view를 만들지 않고 탭이 안내와 [Try again]을 그린다. Try again은 artifact-reload로 새 화면 세대를 연다"

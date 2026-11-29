@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { idSchema } from "../base/ids.ts";
 import {
   defineCommand,
   defineFile,
@@ -6,7 +7,6 @@ import {
   defineRead,
   defineUpload,
 } from "../base/route.ts";
-import { idSchema } from "../base/ids.ts";
 import { atSchema } from "../base/values.ts";
 import {
   MESSAGE_IMAGE_MAX_BYTES,
@@ -153,6 +153,21 @@ export const acpImageRead = defineFile({
     path: z.string().min(1).max(4096),
   }),
   contentType: "application/octet-stream",
+  actors: ["user"],
+  errors: [...codingErrors],
+});
+
+// agy 대화가 답에 낸 widget(`widgets`의 `.html`)을 읽는다. 그 대화의 artifact 폴더 안 일반 file이고 4 MiB 이하일 때만 준다.
+// 그 밖(목록에 없는 path, 폴더 밖, symlink, 다른 대화)은 모두 not_found다.
+export const acpWidgetRead = defineFile({
+  resource: "acp",
+  method: "widget_read",
+  name: "ReadAcpWidget",
+  input: z.strictObject({
+    session: idSchema("ses"),
+    path: z.string().min(1).max(4096),
+  }),
+  contentType: "text/html",
   actors: ["user"],
   errors: [...codingErrors],
 });

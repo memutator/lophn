@@ -472,6 +472,16 @@ function Body({ parts }: { parts: readonly BodyPart[] }) {
           </Line>,
         );
         break;
+      case "harness_widget":
+        // An agy widget is a web page: the phone has no web view, so it is one line and the page is opened on a computer.
+        nodes.push(
+          <Line key={at} icon={LayoutGrid}>
+            {t("mobile.session.label.widget", {
+              title: part.title ?? part.path.split(/[\\/]/).filter(Boolean).at(-1) ?? part.path,
+            })}
+          </Line>,
+        );
+        break;
       default:
         break;
     }

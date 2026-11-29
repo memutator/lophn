@@ -1180,6 +1180,45 @@ flows:
     risk: [data-loss]
     docs: [architecture/harness-gui.md, architecture/remote.md]
 
+  - id: acp-widget-read
+    title: "agy 대화가 답에 낸 widget(html) file을 그 대화의 artifact 폴더에서 읽는다"
+    actor: person
+    entries: [route:acp/widget_read]
+    boundary: [acp, core]
+    code:
+      - packages/core/main/daemon/wiring/acp-widgets.ts
+      - packages/core/harness-gui/agent-embed.ts
+    steps:
+      - "그 session의 GUI handle 상태(redaction을 거친 snapshot)에서 agy conversation id(`cli_session`)와 message의 `widgets`를 읽는다"
+      - "요청한 path가 그 `widgets` 가운데 하나이고 `<home>/.gemini/antigravity-cli/brain/<conversation>/` 안의 `.html`이며 `..` 마디가 없을 때만 realpath를 본다. realpath도 그 폴더 안이어야 한다"
+      - "symlink를 따르지 않고 열어 일반 file이고 4 MiB 이하일 때만 `text/html` bytes로 낸다"
+    outcomes:
+      - id: read
+        observe: [response]
+      - id: not_found
+        code: not_found
+        when: "handle(그 대화)가 없거나, 목록에 없는 path, 그 폴더 밖(`..`, 다른 대화, symlink), 일반 file이 아니거나, 4 MiB를 넘는다"
+        observe: [response]
+      - id: unavailable
+        code: unavailable
+        when: "알려진 secret을 아직 다 모른다(snapshot redaction이 준비되지 않았다)"
+        observe: [response]
+      - id: forbidden
+        code: forbidden
+        when: "이 route의 actor가 아니거나 credential scope에 operation이 없다(dispatch)"
+        observe: [response]
+      - id: invalid_input
+        code: invalid_input
+        when: "입력 schema가 맞지 않는다"
+        observe: [response]
+      - id: unauthorized
+        code: unauthorized
+        when: "credential이 없거나 틀리다(dispatch)"
+        observe: [response]
+    crosses_process: false
+    risk: [sandbox]
+    docs: [architecture/harness-gui.md]
+
   - id: acp-send
     title: "화면의 대화 조작 하나(ACP 입력)를 지금 있는 route로 넘긴다"
     actor: person

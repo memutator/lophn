@@ -72,6 +72,16 @@ files:
       - artifact-serve:method-refused
     note: "봉한 scheme이 이 컴퓨터 root와 다른 컴퓨터 remote 대상 모두에서 밖을 가리키는 path, symlink, 일반 file이 아닌 것, 상한을 넘는 file을 404로 거절하고 GET·HEAD 외를 405로 거절한다. 다른 컴퓨터 view는 local watch와 annotate를 열지 않는다"
 
+  - path: packages/shell/main/artifact/serve_test.ts
+    covers:
+      - artifact-serve:served
+      - artifact-serve:not-found
+    note: "artifact partition의 `https`는 고정한 Tailwind URL 하나에만 품은 file로 답하고 다른 URL(질의 붙인 것 포함)은 404다. agy 대화 폴더의 file source 응답만 CSP script-src에 그 URL과 html의 테마 변수 짝을 받고, 다른 artifact의 CSP와 내용은 그대로다"
+
+  - path: packages/shell/main/harness-widget/serve_test.ts
+    covers: [harness-widget-open:opened]
+    note: "widget view의 partition은 등록된 host의 widget.html과 고정한 Tailwind URL 하나에만 답하고, 다른 host·path·scheme과 다른 `https` 요청은 404, GET·HEAD 외는 405다(순수 handler)"
+
   - path: packages/shell/main/artifact/source_test.ts
     covers:
       - artifact-open:opened

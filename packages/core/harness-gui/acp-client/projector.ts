@@ -7,6 +7,8 @@
 // - subagent/swarm dock cards + tasks_changed + reactive wakeup settlement timers
 // - read-only child work polling + incremental child_update projection
 
+import { homedir } from "node:os";
+
 import type { Clock } from "../../../base/clock.ts";
 import type { IdSource } from "../../../base/id.ts";
 import { redactCredentials } from "../../../base/telemetry/log.ts";
@@ -33,13 +35,14 @@ import {
   createSurfaceBook,
   keepActions,
   readAction,
+  type SurfaceBook,
   takeAction,
   takeBlocks,
   takePosted,
   textBlocks,
-  type SurfaceBook,
   type UiActionRef,
 } from "../a2ui-blocks.ts";
+import { brainFolder, takeEmbeds } from "../agent-embed.ts";
 import { resendQueue, swapQueued } from "../queue.ts";
 import { classifyReceived, type ReceivedText } from "../received.ts";
 import type {
@@ -257,6 +260,8 @@ export type ProjectorDeps = {
   isProcessExited(): boolean;
   stderrTail(): string;
   switchSession(targetSessionId: string): Promise<void>;
+  /** agy의 home. agy가 artifact를 쓰는 폴더(`agent-embed.ts`)를 찾는 데 쓴다. 없으면 이 process의 home이다. */
+  home?: string;
 };
 
 export type AcpSessionProjector = {
@@ -663,6 +668,11 @@ export function createAcpSessionProjector(
     if (current.text === "" && current.thought === "") return;
     turnWork = true;
     const taken = takeBlocks(current.text, book);
+    // agy만 `<agent-embed>`를 쓴다. 다른 harness의 글은 그대로 둔다.
+    const embedded =
+      dialect.id === "antigravity" && sessionId !== ""
+        ? takeEmbeds(taken.text, brainFolder(deps.home ?? homedir(), sessionId))
+        : { text: taken.text, widgets: [] };
     emit({
       type: "message_recorded",
       turn: ensureTurn(),
@@ -671,13 +681,14 @@ export function createAcpSessionProjector(
       seq: ++seq,
       at: now(),
       body: {
-        content: textBlocks(taken.text),
+        content: textBlocks(embedded.text),
         reasoning:
           current.thought === ""
             ? null
             : { text: current.thought, duration_ms: null },
         cards: [],
         ...(taken.surfaces.length === 0 ? {} : { surfaces: taken.surfaces }),
+        ...(embedded.widgets.length === 0 ? {} : { widgets: embedded.widgets }),
       },
     });
   }

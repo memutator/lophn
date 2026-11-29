@@ -2,24 +2,42 @@
 import { constants } from "node:fs";
 import { open } from "node:fs/promises";
 import { extname } from "node:path";
-
+import { TAILWIND_TYPE, TAILWIND_URL } from "../harness-widget/tailwind.ts";
+import { agyThemePairsCss } from "../harness-widget/theme.ts";
 import { ENTRIES_PATH, listDataEntries } from "./entries.ts";
 import { resolveInsideRoot } from "./paths.ts";
 import type { RemoteArtifact } from "./source.ts";
 
 // rea DEFAULT_CSP에서 connect-src만 'self'다. template이 자기 data/를 fetch해야 갈아끼우기와 series가 된다.
-const CSP = [
-  "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
-  "font-src 'self' data:",
-  "connect-src 'self'",
-  "object-src 'none'",
-  "frame-src 'self'",
-  "form-action 'none'",
-  "base-uri 'self'",
-].join("; ");
+const cspWith = (scriptSrc: string) =>
+  [
+    "default-src 'self'",
+    scriptSrc,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    "connect-src 'self'",
+    "object-src 'none'",
+    "frame-src 'self'",
+    "form-action 'none'",
+    "base-uri 'self'",
+  ].join("; ");
+const CSP = cspWith("script-src 'self' 'unsafe-inline'");
+// agy 대화 폴더의 file source만 agy의 generative UI skill이 쓰는 Tailwind URL 하나를 더 받는다. 다른 artifact의 CSP는 그대로다.
+const AGY_CSP = cspWith(`script-src 'self' 'unsafe-inline' ${TAILWIND_URL}`);
+
+// agy 테마 변수 짝(`harness-widget/theme.ts`)을 문서의 head 첫머리에 넣는다. 짝은 var()라 appearance가 바뀌어도 따라간다.
+// doctype보다 앞에 넣으면 quirks mode가 되므로 head, html, doctype 뒤 순서로 자리를 찾는다.
+function withAgyTheme(html: string): string {
+  const style = `<style data-lophn-agy-theme>${agyThemePairsCss()}</style>`;
+  const at =
+    /<head(?:\s[^>]*)?>/i.exec(html) ??
+    /<html(?:\s[^>]*)?>/i.exec(html) ??
+    /<!doctype[^>]*>/i.exec(html);
+  if (at === null) return style + html;
+  const end = at.index + at[0].length;
+  return html.slice(0, end) + style + html.slice(end);
+}
 
 const INSTANCE_PATH = "data/_instance.json";
 // 가상 kit file. 요청 path가 아니라 이 고정 이름 둘만 dist에서 읽는다.
@@ -56,6 +74,10 @@ export function createArtifactServer(deps: {
   readRemote(target: RemoteArtifact, path: string): Promise<Uint8Array | null>;
   readInstance(instance: string): Promise<string | null>;
   kit(name: "kit.js" | "kit.css"): Promise<Uint8Array<ArrayBuffer> | null>;
+  /** 품은 Tailwind file. 없으면 null이다. */
+  tailwind(): Promise<Uint8Array<ArrayBuffer> | null>;
+  /** 이 root(realpath)가 agy 대화의 artifact 폴더 안인가. */
+  agyFolder(root: string): boolean;
   maxBytes: number;
 }): (request: Request) => Promise<Response> {
   const headers = (type: string, policy: string) => ({
@@ -75,6 +97,16 @@ export function createArtifactServer(deps: {
       return new Response(null, { status: 405 });
     }
     const url = new URL(request.url);
+    // 이 partition의 `https`는 바깥으로 나가지 않는다. 고정한 Tailwind URL 하나만 품은 file로 답하고 나머지는 거절한다.
+    if (url.protocol === "https:") {
+      if (url.href !== TAILWIND_URL) return notFound();
+      const body = await deps.tailwind();
+      if (body === null) return notFound();
+      return new Response(request.method === "HEAD" ? null : body, {
+        status: 200,
+        headers: headers(TAILWIND_TYPE, "default-src 'none'"),
+      });
+    }
     const remote = deps.remoteOf(url.hostname);
     const root = deps.rootOf(url.hostname);
     if (root === undefined && remote === undefined) return notFound();
@@ -148,6 +180,7 @@ export function createArtifactServer(deps: {
       );
     }
 
+    const agy = deps.agyFolder(root);
     const resolved = await resolveInsideRoot(root, path);
     if (resolved === null) return notFound();
     let file;
@@ -162,14 +195,18 @@ export function createArtifactServer(deps: {
     try {
       const stat = await file.stat();
       if (!stat.isFile() || stat.size > deps.maxBytes) return notFound();
-      const body = head ? null : new Uint8Array(await file.readFile());
+      const type =
+        CONTENT_TYPES[extname(resolved.absolute).toLowerCase()] ??
+        "application/octet-stream";
+      let body = head ? null : new Uint8Array(await file.readFile());
+      if (agy && body !== null && type.startsWith("text/html")) {
+        body = new TextEncoder().encode(
+          withAgyTheme(new TextDecoder().decode(body)),
+        );
+      }
       return new Response(body, {
         status: 200,
-        headers: headers(
-          CONTENT_TYPES[extname(resolved.absolute).toLowerCase()] ??
-            "application/octet-stream",
-          CSP,
-        ),
+        headers: headers(type, agy ? AGY_CSP : CSP),
       });
     } finally {
       await file.close();

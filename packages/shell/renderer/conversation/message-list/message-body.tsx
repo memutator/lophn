@@ -1,22 +1,23 @@
 // Agent 화면 대화 줄 안의 본문. 메시지의 본문(ACP의 content block, reasoning, 앱 카드, surface)을 글(agent는 markdown,
 // 사람은 plain)과 앱 카드, surface, reasoning 줄로 보이고, 보내지 못했거나 결과를 모르는 사람 말 아래에 다음 행동을 둔다.
+
+import { t } from "@lophn/i18n";
+import { Tooltip } from "@lophn/ui/overlay";
+import { IconButton } from "@lophn/ui/primitives";
 import type { ReactElement, ReactNode } from "react";
 import { memo } from "react";
-import { IconButton } from "@lophn/ui/primitives";
-import { Tooltip } from "@lophn/ui/overlay";
 import { conversationIcons } from "../../icons/mod.ts";
-import { t } from "@lophn/i18n";
-
-import type { DeliveryAction } from "../delivery-state.ts";
 import type { BodyPart } from "../agent-tab-source.ts";
+import type { DeliveryAction } from "../delivery-state.ts";
 import { useDesktopParts } from "../desktop-parts.ts";
 import type { ArtifactsSlice } from "./artifact-text.tsx";
 import { ArtifactText } from "./artifact-text.tsx";
 import { ChatMarkdown } from "./chat-markdown.tsx";
+import { HarnessWidgetRow } from "./harness-widget.tsx";
 import { MessageAttachments } from "./message-attachments.tsx";
+import styles from "./message-body.module.css";
 import { Reasoning } from "./reasoning.tsx";
 import { SurfaceRow } from "./surface-row.tsx";
-import styles from "./message-body.module.css";
 
 interface MessageBodyProps {
   message: string;
@@ -77,9 +78,15 @@ export const MessageBody = memo(function MessageBody({
             );
           case "image":
           case "resource_link":
-          // harness widget은 아직 그리지 않는다.
-          case "harness_widget":
             return null;
+          case "harness_widget":
+            return (
+              <HarnessWidgetRow
+                key={index}
+                part={part}
+                onOpenFile={onOpenFile}
+              />
+            );
           case "ui_surface":
             return <SurfaceRow key={index} part={part} />;
           case "resource":

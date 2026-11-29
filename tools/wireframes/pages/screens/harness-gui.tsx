@@ -17,9 +17,8 @@ import type { BusEvent } from "../../../../packages/protocol/events/mod.ts";
 import type { ThreadBookmarksApi } from "../../../../packages/shell/ipc/thread-bookmarks.ts";
 import { CommandsProvider } from "../../../../packages/shell/renderer/commands/react.tsx";
 import { createWindowCommands } from "../../../../packages/shell/renderer/commands/window.ts";
-import { TerminalGui } from "../../../../packages/shell/renderer/terminal/terminal-gui.tsx";
-import { TerminalAgentBody } from "./bodies.tsx";
 import { fakeHarnessMeta } from "../../../../packages/shell/renderer/conversation/agent-tab-fake-source.ts";
+import { TerminalGui } from "../../../../packages/shell/renderer/terminal/terminal-gui.tsx";
 import {
   click,
   find,
@@ -30,13 +29,14 @@ import {
   useDrive,
   wait,
 } from "../../mock/drive.ts";
-import type { Area } from "../types.ts";
-import { HeadCard } from "./agent-tab/head-card.tsx";
 import {
   FAKE_CODING_SESSION,
   type FakeTerminalCore,
   fakeTerminalCore,
 } from "../../mock/fake-terminal.ts";
+import type { Area } from "../types.ts";
+import { HeadCard } from "./agent-tab/head-card.tsx";
+import { TerminalAgentBody } from "./bodies.tsx";
 
 const TURN = "trn-1";
 const at = (second: number) =>
@@ -952,6 +952,32 @@ async function scrollThreadTo(share: number): Promise<void> {
   await wait(400);
 }
 
+// agy 답이 낸 widget(`<agent-embed>`) 둘: 제목이 없어 file 이름을 쓰는 것과, 두 번째 답에 든 것. gallery에는 `<webview>`가 없어 guest 자리만 비어 있다.
+const WIDGET_FOLDER = "/home/u/.gemini/antigravity-cli/brain/3c1a9f0e";
+const WIDGETS: readonly AcpUpdate[] = [
+  {
+    type: "message_added",
+    item: {
+      kind: "message",
+      id: "msg-widget",
+      seq: 40,
+      at: at(30),
+      actor: "agent",
+      sender: null,
+      call: null,
+      reply_to: null,
+      delivery: "next_turn",
+      turn: TURN,
+      origin: null,
+      content: text("Here is the upload retry timeline."),
+      reasoning: null,
+      cards: [],
+      widgets: [{ path: `${WIDGET_FOLDER}/retry-timeline.html`, title: null }],
+      complete: true,
+    },
+  },
+];
+
 // 숨겼다가 되살린 구간. 항목이 제자리로 돌아와 숨긴 구간 줄이 남지 않는다.
 const REWOUND: readonly AcpUpdate[] = [
   {
@@ -1269,6 +1295,13 @@ export const harnessGuiArea: Area = {
           steps={[() => click("[data-status-footer]")]}
         />
       ),
+    },
+    {
+      id: "harness-gui-widget",
+      title: "Harness GUI · agy widget",
+      description:
+        "agy가 답에 낸 `<agent-embed>`의 html file을 대화 안에 보이는 줄이다. 제목(없으면 file 이름)과 오른쪽 끝의 [Open], 아래 봉한 view가 놓이는 자리다. 높이는 widget이 알린 내용 높이와 상한(넓은 칸 800px, 좁은 칸 450px) 가운데 작은 것이고 더 길면 줄 안에서 scroll한다. [Open]은 그 file을 artifact 탭으로 연다. gallery에는 <webview>가 없어 view 자리만 비어 있다.",
+      render: () => <TerminalTabGui approval={null} extra={WIDGETS} />,
     },
     {
       id: "harness-gui-hidden-restored",

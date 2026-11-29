@@ -719,4 +719,6 @@ export const conversation = {
     "{name} can't be played here: {description}",
   "conversation.label.surface-modal-title": "Details",
   "conversation.label.surface-earlier": "Earlier version {revision}",
+  "conversation.button.open-widget": "Open",
+  "conversation.label.widget-unavailable": "{title} can't be shown here.",
 } as const;

@@ -1,7 +1,7 @@
 # Screens in the conversation
 
 Breaking: no
-Areas: agent, conversation
+Areas: agent, project
 
 An agent can now show a small screen (an A2UI v1.0 surface) inside the
 conversation instead of a long text answer, and the person answers on that

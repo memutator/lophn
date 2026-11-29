@@ -2488,6 +2488,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     globalTabs: globalFloats.floats.map((item) => item.tab),
     patchGlobal: globalFloats.patch,
     setGiven: (key, on) => webviews.setGiven(key, on),
+    tabs: allTabs(layout).map(({ key, kind }) => ({ key, kind })),
   });
 
   // 넘긴 browser 탭의 page는 agent가 연 page처럼 workspace를 떠나도 살고 agent page 상한에 센다(app-frame/webview-host.tsx).

@@ -9,7 +9,7 @@ const ULID = "[0-7][0-9a-hjkmnp-tv-z]{25}";
 const id = (prefix: string) =>
   z.string().regex(new RegExp(`^${prefix}_${ULID}$`));
 
-/** 창이 보이는 workspace. 보이는 workspace가 없어지면(Settings 등) null이다. */
+/** 창이 보이는 workspace와 그 탭 목록. 보이는 workspace가 없어지면(Settings 등) null이다. */
 export const surfaceWorkspaceSchema = z
   .object({
     workspace: z
@@ -19,6 +19,18 @@ export const surfaceWorkspaceSchema = z
         z.object({ kind: z.literal("app"), id: id("app") }).strict(),
       ])
       .nullable(),
+    // 그 workspace layout의 탭 목록. main이 앞 목록과 비교해 탭의 열림·닫힘을 core에 알린다(layout key는 file 경로가 들 수 있어 main이 탭마다 id를 준다).
+    tabs: z
+      .array(
+        z
+          .object({
+            key: z.string().min(1).max(4096),
+            kind: z.string().min(1).max(64),
+          })
+          .strict(),
+      )
+      .max(256)
+      .optional(),
   })
   .strict();
 

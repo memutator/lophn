@@ -140,6 +140,8 @@ type Args = {
   patchGlobal: (key: string, patch: Partial<TabItem>) => void;
   /** 이 workspace page 그릇에 그 탭이 준 탭(연 session이 아닌 session이 듦)인지 단다(`WebviewHost.setGiven`). */
   setGiven: (key: string, on: boolean) => void;
+  /** 이 workspace layout의 모든 탭. main이 앞 목록과 비교해 탭의 열림·닫힘을 core에 알린다. */
+  tabs: readonly { key: string; kind: string }[];
 };
 
 export function useSurfaceRequests(args: Args): void {
@@ -154,6 +156,13 @@ export function useSurfaceRequests(args: Args): void {
     void surface.workspace({ workspace });
     return () => void surface.workspace({ workspace: null });
   }, [surface, ready, workspaceId]);
+
+  // 탭 목록이 바뀔 때마다 main에 알린다. 보이는 workspace를 떼는 일은 위 effect가 한다.
+  const tabsKey = JSON.stringify(args.tabs);
+  useEffect(() => {
+    if (surface === null || !ready) return;
+    void surface.workspace({ workspace, tabs: [...latest.current.tabs] });
+  }, [surface, ready, workspaceId, tabsKey]);
 
   useEffect(() => {
     if (surface === null || !ready) return;

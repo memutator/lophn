@@ -6,6 +6,7 @@
 // agent가 다루는 탭의 take control 상태(사람이 가져왔는가)를 이 메모리가 든다. core는 모른다.
 // preview 탭이 기기를 고르면 창이 emulate로 알리고, 같은 debugger를 driver와 나눠 그 view에 건다(browser/agent/emulation.ts).
 // 사람이 다른 기기에서 보는 host browser 탭의 frame과 입력과 멀리서 잡기는 `page_*` 연결 요청으로 받는다(browser/agent/stream.ts).
+import type { BrowserWindow } from "electron";
 import {
   SURFACE_ACK_CHANNEL,
   SURFACE_CONTROL_CHANNEL,
@@ -71,6 +72,8 @@ type TabRequest = SurfaceRequest["request"];
 
 const sameWorkspace = (a: Workspace, b: Workspace) =>
   a.kind === b.kind && (a.kind === "home" || a.id === (b as typeof a).id);
+const workspaceKeyOf = (workspace: Workspace) =>
+  workspace.kind === "home" ? "home" : `${workspace.kind}:${workspace.id}`;
 
 export function register(
   ctx: ShellContext,
@@ -91,6 +94,14 @@ export function register(
   >();
   // page가 만들어졌다고(bind) 알리기를 기다리는 browser 탭 열기. 탭 id로 찾는다.
   const opening = new Map<string, string>();
+  // core에 `viewed`로 마지막에 보낸 workspace의 key.
+  let lastViewed: string | null = null;
+  // 창(webContents id)이 보는 workspace의 탭 목록(layout key → core에 알린 탭 id와 종류). 탭 id는 이 process가 사는 동안 올리는 수다.
+  const tabsOf = new Map<
+    number,
+    { workspace: string; tabs: Map<string, { id: string; kind: string }> }
+  >();
+  let tabSerial = 0;
 
   // 그 탭을 가진 창의 renderer에 take control 상태를 민다.
   const pushControl = (tab: string, state: ControlState) => {
@@ -178,10 +189,13 @@ export function register(
       }
     });
     window.on("show", each(stream.wake));
+    window.on("focus", () => syncViewed(window));
   });
 
   ctx.windowHooks.closed.push(({ contentsId }) => {
     shown.delete(contentsId);
+    // 창이 닫혀도 layout에 남는 탭은 닫힌 것이 아니라 closed를 보내지 않는다(창의 닫힘은 `window.closed`가 알린다).
+    tabsOf.delete(contentsId);
     for (const [tab, at] of bound) {
       if (at.window !== contentsId) continue;
       bound.delete(tab);
@@ -210,9 +224,23 @@ export function register(
       if (!checkCaller(registry, event).ok) return;
       const parsed = checkInput(surfaceWorkspaceSchema, input);
       if (!parsed.ok) return;
-      if (parsed.value.workspace === null) shown.delete(event.sender.id);
-      else shown.set(event.sender.id, parsed.value.workspace);
+      const { workspace, tabs } = parsed.value;
+      if (workspace === null) {
+        shown.delete(event.sender.id);
+        tabsOf.delete(event.sender.id);
+      } else {
+        shown.set(event.sender.id, workspace);
+        if (tabs !== undefined) syncTabs(event.sender.id, workspace, tabs);
+      }
       syncVisible();
+      syncViewed(
+        [...ctx.windows].find(
+          (window) =>
+            !window.isDestroyed() &&
+            window.webContents.id === event.sender.id &&
+            window.isFocused(),
+        ),
+      );
     },
   );
   ctx.ipc.handle(SURFACE_ACK_CHANNEL, (event: IpcEvent, input: unknown) => {
@@ -414,6 +442,79 @@ export function register(
       result: "done",
       ...(output === undefined ? {} : { output }),
     });
+
+  // focus를 가진 창이 보는 workspace가 마지막으로 보낸 것과 다르면 core에 알린다(같은 workspace를 보는 다른 창으로 focus가 옮겨도 같으면
+  // 보내지 않는다. 창이 바뀐 것은 `window.focused`가 알린다). 알리지 않은 창(detached, 사람 없이 연 창)은 건너뛴다.
+  // 보내지 못했으면(연결이 닫혀 있다) 기준을 바꾸지 않아 다음 focus가 다시 시도한다.
+  function syncViewed(window: BrowserWindow | undefined): void {
+    if (
+      stopped ||
+      window === undefined ||
+      window.isDestroyed() ||
+      !ctx.hostLink.announced(ctx.windowRef(window))
+    ) {
+      return;
+    }
+    const at = shown.get(window.webContents.id);
+    if (at === undefined || workspaceKeyOf(at) === lastViewed) return;
+    if (
+      ctx.hostLink.send({
+        type: "viewed",
+        window: ctx.windowRef(window),
+        workspace: at,
+      })
+    ) {
+      lastViewed = workspaceKeyOf(at);
+    }
+  }
+
+  // renderer가 보낸 탭 목록을 그 창의 앞 목록과 비교해 생긴 탭은 opened, 빠진 탭은 closed로 알린다. 창의 첫 목록과 workspace를 바꾼 뒤의
+  // 첫 목록은 기준이다(layout에서 되살린 탭과 다른 workspace에서 돌아온 탭은 열린 것이 아니다). 알리지 않은 창은 보지 않는다.
+  function syncTabs(
+    contentsId: number,
+    workspace: Workspace,
+    tabs: readonly { key: string; kind: string }[],
+  ): void {
+    const window = [...ctx.windows].find(
+      (item) => !item.isDestroyed() && item.webContents.id === contentsId,
+    );
+    if (window === undefined) return;
+    const ref = ctx.windowRef(window);
+    if (!ctx.hostLink.announced(ref)) return;
+    const key = workspaceKeyOf(workspace);
+    const before = tabsOf.get(contentsId);
+    const now = new Map<string, { id: string; kind: string }>();
+    const baseline = before === undefined || before.workspace !== key;
+    for (const { key: tabKey, kind } of tabs) {
+      const known = baseline ? undefined : before.tabs.get(tabKey);
+      const tab = known ?? { id: `wtab-${++tabSerial}`, kind };
+      now.set(tabKey, tab);
+      if (!baseline && known === undefined) {
+        ctx.hostLink.send({
+          type: "tab",
+          window: ref,
+          workspace,
+          tab: tab.id,
+          kind,
+          change: "opened",
+        });
+      }
+    }
+    if (!baseline) {
+      for (const [tabKey, tab] of before.tabs) {
+        if (now.has(tabKey)) continue;
+        ctx.hostLink.send({
+          type: "tab",
+          window: ref,
+          workspace,
+          tab: tab.id,
+          kind: tab.kind,
+          change: "closed",
+        });
+      }
+    }
+    tabsOf.set(contentsId, { workspace: key, tabs: now });
+  }
 
   // 보이는 workspace를 바뀔 때만 보낸다. 같은 값이면 연결이 보내지 않는다.
   function syncVisible(): void {

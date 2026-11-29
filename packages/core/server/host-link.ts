@@ -1,6 +1,6 @@
 // shell main(host)과 core의 양방향 연결 `/host-link`다. frame은 `protocol/host-link/frames.ts`.
 // 연결이 `hello`로 열리면 host queue가 요청을 `request` frame으로 바로 밀고, `visible`·`response`·`report`는 queue로 간다.
-// 그 밖의 frame(page frame과 상태)은 다른 wiring이 `onFrame`으로 받는다. 연결은 한 번에 하나이고 새 연결이 옛 연결을 닫는다.
+// 그 밖의 frame(page frame과 상태, 창 알림)은 다른 wiring이 `onFrame`으로 받는다. 연결은 한 번에 하나이고 새 연결이 옛 연결을 닫는다.
 import type { Buffer } from "node:buffer";
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";

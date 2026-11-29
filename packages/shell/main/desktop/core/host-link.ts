@@ -1,6 +1,8 @@
 // shell main(host)이 core의 `/host-link`에 붙는 연결이다(`ctx.hostLink`). frame은 `protocol/host-link/frames.ts`.
 // 열리면 `hello`부터 보내고, core가 민 `request`를 종류마다 단 처리기로 돌려 `response`로 답한다. 끊기면 1초에서 30초까지
 // 두 배씩 늘려 다시 붙는다. core가 다시 떠 주소와 token이 바뀌면 `refresh`가 새 값으로 바로 붙는다.
+// 창의 열림은 창마다 한 번만 core에 보낸다(`told`): 연결이 닫혀 있는 사이 열린 창은 첫 `hello` 바로 뒤에 보내고, core만 다시 떠 다시 붙을 때는
+// 이미 보낸 창을 다시 보내지 않는다. 사람의 첫 쓰임(창이 열리면 그날 일정을 보고하는 job)이 기대는 규칙이다. focus·보는 workspace·탭은 닫혀 있으면 버린다.
 // 끊긴 연결로 받은 요청의 답은 버린다: core가 그 결과 요청을 이미 `unavailable`로 끝냈고 탭 요청은 다시 민다.
 // test가 돌도록 Electron을 import하지 않는다.
 import {
@@ -54,6 +56,12 @@ export type HostLink = {
   connected(): boolean;
   /** 보이는 것이 바뀌었을 수 있다. 바뀌었으면 `visible`을 보내고, 다음 `hello`도 이 값을 싣는다. */
   visible(next: HostVisible): void;
+  /** 사람이 연 창이 열렸다. core가 그 창을 알게 하고(연결이 닫혀 있으면 다음 `hello` 뒤) 이 창을 `announced`로 센다. */
+  windowOpened(window: string): void;
+  /** 창이 닫혔다. core가 모르는 창이면 아무것도 보내지 않는다. */
+  windowClosed(window: string): void;
+  /** 이 창의 열림을 core에 보냈거나 보낼 것이다. 알리지 않은 창은 focus·보는 workspace·탭도 알리지 않는다. */
+  announced(window: string): boolean;
 };
 
 export type HostLinkService = HostLink & {
@@ -93,6 +101,11 @@ export function createHostLink(deps: {
   let delay = BACKOFF_MIN_MS;
   let cancelRetry: (() => void) | undefined;
   let stopped = false;
+  // 열림을 core에 보낸 창. 비우지 않는다.
+  const told = new Set<string>();
+  // 연결이 닫혀 있는 사이 열려 다음 `hello` 뒤 보낼 창과, 보낸 뒤 닫혀 닫힘을 보낼 창.
+  const pendingOpen = new Set<string>();
+  const pendingClosed = new Set<string>();
 
   function write(frame: HostFrame): boolean {
     if (!open || socket === undefined) return false;
@@ -193,6 +206,15 @@ export function createHostLink(deps: {
       open = true;
       delay = BACKOFF_MIN_MS;
       write({ type: "hello", version: 1, ...shown });
+      for (const window of pendingOpen) {
+        write({ type: "window", window, change: "opened" });
+        told.add(window);
+      }
+      for (const window of pendingClosed) {
+        write({ type: "window", window, change: "closed" });
+      }
+      pendingOpen.clear();
+      pendingClosed.clear();
       for (const handler of openHandlers) {
         try {
           handler();
@@ -225,6 +247,20 @@ export function createHostLink(deps: {
       openHandlers.push(handler);
     },
     connected: () => open,
+    windowOpened(window) {
+      if (write({ type: "window", window, change: "opened" })) {
+        told.add(window);
+      } else pendingOpen.add(window);
+    },
+    windowClosed(window) {
+      // core가 모르는 창이다.
+      if (pendingOpen.delete(window)) return;
+      if (!told.delete(window)) return;
+      if (!write({ type: "window", window, change: "closed" })) {
+        pendingClosed.add(window);
+      }
+    },
+    announced: (window) => told.has(window) || pendingOpen.has(window),
     visible(next) {
       if (JSON.stringify(next) === JSON.stringify(shown)) return;
       shown = next;

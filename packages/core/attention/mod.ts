@@ -4,7 +4,7 @@ import type { Clock } from "../../base/mod.ts";
 import type { BusEvent } from "../../protocol/events/mod.ts";
 import { decide } from "./decide.ts";
 import type { CodingSessionLookup, PushPorts, SessionLookup } from "./ports.ts";
-import { createPresence } from "./presence.ts";
+import { createPresence, type PresenceChange } from "./presence.ts";
 import {
   acpTurnEndKind,
   causeOf,
@@ -38,8 +38,14 @@ export function createAttention(deps: {
   deviceKind(principal: string): "phone" | "computer" | null;
   // `unseen`이 서거나 꺼졌다.
   unseenChanged(session: string): void;
+  // 앞에 있는 host가 하나도 없게 되었거나 다시 생겼다.
+  presenceChanged?(change: PresenceChange): void;
 }) {
-  const presence = createPresence(deps.clock, deps.deviceKind);
+  const presence = createPresence(
+    deps.clock,
+    deps.deviceKind,
+    deps.presenceChanged,
+  );
   const unseen = createUnseen({
     clock: deps.clock,
     presence: presence.table,
@@ -109,6 +115,7 @@ export function createAttention(deps: {
       push = ports;
     },
     forgetReporter: presence.forget,
+    checkPresence: presence.check,
     event(event: BusEvent): Promise<void> {
       if (
         event.type === "AcpUpdated" &&

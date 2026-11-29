@@ -11,8 +11,9 @@ import { pageFrameSchema } from "../lophn-agent/page-view.ts";
 import { REMOTE_FRAME_MAX_BYTES } from "../remote/channel.ts";
 
 // shell main(host)과 core 사이의 양방향 연결이다. core의 loopback listener에서 Gateway 옆에 열린다.
-// page를 드는 쪽(창, page host)이 있어야 하는 일(탭 열기·닫기·보이기, browser 호출, 멀리서 보는 page의 frame과 입력)만 다룬다:
-// core가 host에 시킬 일(`HostRequest`)을 `request` frame으로 밀고, host는 보이는 workspace와 답과 탭 상태와 page frame을 올린다.
+// page를 드는 쪽(창, page host)이 있어야 하는 일(탭 열기·닫기·보이기, browser 호출, 멀리서 보는 page의 frame과 입력)과
+// 창이 아는 일의 알림(창, 보는 workspace, 탭)만 다룬다:
+// core가 host에 시킬 일(`HostRequest`)을 `request` frame으로 밀고, host는 보이는 workspace와 답과 탭 상태와 page frame과 창 알림을 올린다.
 // 터미널과 coding session은 core가 갖고 화면은 route로 붙는다.
 // host는 desktop 앱의 shell main이거나 display가 없는 기계에서 core가 띄운 page host다.
 // 연결은 한 번에 하나이고 새 연결이 오면 옛 연결을 닫는다. 끊기면 host가 다시 붙어 `hello`부터 보낸다.
@@ -75,6 +76,31 @@ const pageStateFrameSchema = z.strictObject({
   held: z.boolean(),
 });
 
+// shell main이 정한 창 id(`ctx.windowRef`: `window-<BrowserWindow.id>`). shell process가 사는 동안만 하나다.
+const windowRefSchema = z.string().regex(/^window-[1-9][0-9]{0,9}$/);
+// 사람이 연 창이 열렸다·닫혔다·focus를 받았다. detached 탭 창과 core의 요청으로 사람 없이 연 창은 보내지 않는다. page host는 창이 없어 보내지 않는다.
+// 열림은 shell main이 창마다 한 번만 보낸다(core가 다시 떠 다시 붙어도 다시 보내지 않는다).
+const windowFrameSchema = z.strictObject({
+  type: z.literal("window"),
+  window: windowRefSchema,
+  change: z.enum(["opened", "closed", "focused"]),
+});
+// focus를 가진 창이 보는 workspace가 바뀌었다(그 창이 workspace를 바꿨거나, 다른 workspace를 보는 창이 focus를 받았다).
+const viewedFrameSchema = z.strictObject({
+  type: z.literal("viewed"),
+  window: windowRefSchema,
+  workspace: hostWorkspaceSchema,
+});
+// 창이 보는 workspace의 layout에 탭이 생겼다·빠졌다. tab은 layout key가 아니라 shell main이 탭마다 준 id다(key에 file 경로가 든다).
+const tabFrameSchema = z.strictObject({
+  type: z.literal("tab"),
+  window: windowRefSchema,
+  workspace: hostWorkspaceSchema,
+  tab: z.string().regex(/^wtab-[1-9][0-9]{0,9}$/),
+  kind: z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,63}$/),
+  change: z.enum(["opened", "closed"]),
+});
+
 export const hostFrameSchema = z.discriminatedUnion("type", [
   helloFrameSchema,
   visibleFrameSchema,
@@ -82,6 +108,9 @@ export const hostFrameSchema = z.discriminatedUnion("type", [
   reportFrameSchema,
   pageFrameFrameSchema,
   pageStateFrameSchema,
+  windowFrameSchema,
+  viewedFrameSchema,
+  tabFrameSchema,
 ]);
 export type HostFrame = z.infer<typeof hostFrameSchema>;
 export type HostFrameType = HostFrame["type"];

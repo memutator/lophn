@@ -28,6 +28,7 @@ export function createCoreRegistration() {
 export const attentionWiring: WiringFactory = () => {
   let connection: LedgerConnection | undefined;
   let unsubscribe: (() => void) | undefined;
+  let presenceTimer: ReturnType<typeof setInterval> | undefined;
   return {
     name: "attention",
     build(ctx) {
@@ -85,8 +86,18 @@ export const attentionWiring: WiringFactory = () => {
           publishStateChanged(ctx.bus, ctx.clock.now(), [
             { name: "unseen", id: session },
           ]),
+        presenceChanged: (change) =>
+          change.present
+            ? ctx.lophnEvents.publish("presence.back", {
+                host: change.host,
+                workspace: null,
+              })
+            : ctx.lophnEvents.publish("presence.away", { workspace: null }),
       });
       ctx.provide("attention", attention);
+      // 시간만 지나 앞에 없게 되는 것(보고 TTL)은 보고가 없어 tick으로 본다.
+      presenceTimer = setInterval(() => attention.checkPresence(), 10_000);
+      presenceTimer.unref();
 
       unsubscribe = ctx.bus.subscribe(
         [
@@ -135,6 +146,8 @@ export const attentionWiring: WiringFactory = () => {
       return ok({ memory });
     },
     closeIntake() {
+      clearInterval(presenceTimer);
+      presenceTimer = undefined;
       unsubscribe?.();
       unsubscribe = undefined;
     },

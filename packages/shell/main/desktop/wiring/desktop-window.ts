@@ -210,20 +210,36 @@ export function openDesktopWindow(
         );
         windows.add(window);
         created = window;
+        const ref = ctx.windowRef(window);
+        // 사람이 연 일반 창과 앱 전용 창만 core에 알린다. detached 탭 창은 탭 하나의 자리이고, inactive 창은 core의 요청으로
+        // 사람 없이 연 것(agent의 browser page 창, 폰이 연 터미널 창)이라 `window.opened`로 돌면 안 된다. 알리지 않은 창은
+        // 나중에 사람이 써도 끝까지 알리지 않는다. `ctx.detached`는 이 함수가 돌아온 뒤에 채워져 여기서는 `start`로 본다.
+        const announced =
+          (start === undefined || start.detached === false) &&
+          options.inactive !== true;
+        if (announced) ctx.hostLink.windowOpened(ref);
+        // `announced`를 본 뒤여야 surface의 hook이 이 창을 알린 창으로 센다.
         for (const reaction of ctx.windowHooks.created) reaction(window);
         if (start === undefined) {
           rememberWorkspace(ctx, window, workspace, options.inactive === true);
         }
         const contentsId = window.webContents.id;
-        const ref = ctx.windowRef(window);
         window.on("closed", () => {
           for (const reaction of ctx.windowHooks.closed) {
             reaction({ ref, contentsId });
           }
+          if (announced) ctx.hostLink.windowClosed(ref);
         });
         window.on("focus", () => {
           windows.delete(window);
           windows.add(window);
+          if (announced) {
+            ctx.hostLink.send({
+              type: "window",
+              window: ref,
+              change: "focused",
+            });
+          }
         });
         window.on("closed", () => windows.delete(window));
         return wrap(window);

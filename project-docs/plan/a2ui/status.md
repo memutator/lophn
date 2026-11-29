@@ -12,4 +12,4 @@ lead만 고친다. `tools/status.py a2ui build`가 `tasks/*.md`에서 id, 단위
 | `a2ui-harness-blocks` | a2ui-harness | 3 | a2ui-core | merged | a2ui-harness/a2ui-harness-blocks | e7e756448 |  |
 | `a2ui-phone-conversation` | a2ui-phone | 3 | a2ui-phone-kit, a2ui-core | merged | a2ui-phone/a2ui-phone-conversation | 3b353cc4c |  |
 | `a2ui-web-conversation` | a2ui-web | 3 | a2ui-web-renderer, a2ui-core | merged | a2ui-web/a2ui-web-conversation | 02618aa99 |  |
-| `a2ui-harness-widget` | a2ui-harness | 4 | a2ui-harness-blocks, a2ui-web-conversation, a2ui-phone-conversation | todo |  |  |  |
+| `a2ui-harness-widget` | a2ui-harness | 4 | a2ui-harness-blocks, a2ui-web-conversation, a2ui-phone-conversation | running | a2ui-harness/a2ui-harness-widget |  |  |

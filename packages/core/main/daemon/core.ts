@@ -459,6 +459,16 @@ async function open(
     builts.push(built.value);
   }
   for (const built of builts) built.reads?.(runtime.reads);
+  // wiring이 단 read handler는 route 목록(protocol registry나 팀 registration)에도 있어야 HTTP로 닿는다.
+  // 없으면 늘 not_found인데 unit test와 기동은 통과했다(plugin의 read 여섯).
+  const strayReads = readHandlerWithoutRoute(allRoutes, runtime.reads);
+  if (strayReads.length > 0) {
+    await runtime.close();
+    return err({
+      code: "internal",
+      message: `read handler에 route가 없다: ${strayReads.join(", ")}`,
+    });
+  }
   const merged = <T>(
     pick: (built: Built) => Iterable<readonly [string, T]> | undefined,
   ) => new Map(builts.flatMap((built) => [...(pick(built) ?? [])]));
@@ -722,6 +732,18 @@ function seedOf(random: RandomSource): number {
   const bytes = new Uint8Array(4);
   random.fill(bytes);
   return bytes[0] | (bytes[1] << 8) | (bytes[2] << 16) | (bytes[3] << 24);
+}
+
+function readHandlerWithoutRoute(
+  routes: readonly Route[],
+  handlers: ReadonlyMap<string, unknown>,
+): string[] {
+  const registered = new Set(
+    routes
+      .filter((route) => route.kind === "read")
+      .map((route) => `${route.resource}/${route.method}`),
+  );
+  return [...handlers.keys()].filter((key) => !registered.has(key));
 }
 
 function memoryRouteMismatch(

@@ -24,6 +24,14 @@ import { FOLDER_ROUTES } from "./folder/mod.ts";
 import { A2A_LIST_ROUTES } from "./lophn-agent/a2a.ts";
 import { PAGE_VIEW_ROUTES } from "./lophn-agent/page-view.ts";
 import { MACHINE_ROUTES } from "./machine/mod.ts";
+import {
+  pluginsBundle,
+  pluginsFailures,
+  pluginsList,
+  pluginsLogs,
+  pluginsStatus,
+  pluginsValues,
+} from "./plugins/routes.ts";
 import { CARRY_ROUTES, carryStatus } from "./remote/carry.ts";
 import { BROWSER_VAULT_ROUTES } from "./secrets/browser-vault.ts";
 import { LOGIN_ROUTES } from "./secrets/logins.ts";
@@ -39,6 +47,13 @@ import { BLOB_ROUTES } from "./storage/blob.ts";
 // 지금 있는 route. 다른 파일의 route 배열(BLOB_ROUTES 등)도 여기로 모은다.
 // approvals의 route는 core 등록(`core/approvals/registration.ts`)이 낸다. 여기 두면 겹친다.
 export const ROUTES = [
+  // plugin의 read는 core wiring이 메모리에서 답한다. memory route는 `core/plugins/registration.ts`가 낸다.
+  pluginsList,
+  pluginsStatus,
+  pluginsFailures,
+  pluginsLogs,
+  pluginsValues,
+  pluginsBundle,
   platformStatus,
   platformHealth,
   identityCurrent,

@@ -37,6 +37,7 @@ import { createSql } from "../../../storage/ledger/sqlite.ts";
 import { TEAMS, WIRINGS } from "../assembly.ts";
 import { OBJECT_DECLARATIONS } from "../object-declarations.ts";
 import { assemble } from "../registration.ts";
+import { agentDeleteWiring } from "./agent-delete.ts";
 import { appsDeleteWiring } from "./apps-delete.ts";
 import { cascadeWiring } from "./cascade.ts";
 import type { WiringContext } from "./context.ts";
@@ -495,7 +496,7 @@ test("app.delete의 clean_up=later와 clean_up=now(단일 그릇 직행 / 복수
 // 앱 지우기는 실제 ledger와 같은 순서의 step 전체와 진짜 선언 위에서 돌아야 한다. 고른 step만 쓰면 뒤 step이 표를 다시 만들며 지우는 창 조건이
 // 빠진 trigger(`grants_no_delete`가 그랬다)를 놓치고, 가짜 선언은 선언이 지우는 범위(다른 앱의 것까지 지우는 조건, 지울 것을 빠뜨리는 조건)를
 // 못 본다. 앱 둘(지울 A와 남을 B)에 같은 것을 심고 A의 것만 사라지는지 본다. 설정과 폴더는 commit 뒤 정리까지 진짜로 돌린다.
-// 앱 범위 agent의 정의 file은 지금 agent.delete가 tx 안에서 지운다(그 지움이 commit 뒤 정리로 옮겨지면 이 단정을 그 정리에 맞춘다).
+// 앱 범위 agent의 정의 file은 tx 안이 아니라 commit 뒤 정리(`agents.files`)가 지운다.
 const A = GONE;
 const B = KEPT;
 const AGENT: Record<string, string> = {
@@ -590,6 +591,11 @@ test("앱을 지우면 실제 ledger의 전체 step 위에서 그 앱의 기록,
       await writeFile(
         `${root}/agents/${agent}.md`,
         `---\nhandle: helper-${tag}\nname: Helper ${tag}\nworkspace:\n  kind: app\n  id: ${app}\n---\nhelp\n`,
+      );
+      // 앱의 lophn 정의 file도 앱과 같이 지워진다.
+      await writeFile(
+        `${root}/agents/lophn_${app}.md`,
+        `---\nname: Lophn ${tag}\n---\n`,
       );
       // job: 조건 넷과 다른 컴퓨터의 앱 event로 도는 것(남긴다). 각각 run 하나.
       const job = (
@@ -782,6 +788,16 @@ test("앱을 지우면 실제 ledger의 전체 step 위에서 그 앱의 기록,
       settingsUpdate,
     } as unknown as WiringContext);
     assert.ok(built.ok);
+    // agent의 정의 file과 secret은 agent kind의 commit 뒤 정리가 지운다.
+    const agentCleanup = await agentDeleteWiring().build!({
+      root: { path: root },
+      secretStore: {
+        names: () => ok([]),
+        delete: () => Promise.resolve(ok({})),
+      },
+      objects: graph.main,
+    } as unknown as WiringContext);
+    assert.ok(agentCleanup.ok);
     const done = await built.value.writer!(
       graph.writer({
         command: () =>
@@ -898,6 +914,8 @@ test("앱을 지우면 실제 ledger의 전체 step 위에서 그 앱의 기록,
     assert.strictEqual(await exists(`${root}/apps/${B}/data.txt`), true);
     assert.strictEqual(await exists(`${root}/agents/${AGENT[A]}.md`), false);
     assert.strictEqual(await exists(`${root}/agents/${AGENT[B]}.md`), true);
+    assert.strictEqual(await exists(`${root}/agents/lophn_${A}.md`), false);
+    assert.strictEqual(await exists(`${root}/agents/lophn_${B}.md`), true);
     // 설정: A를 가리키는 것만 빠진다.
     assert.deepStrictEqual(settings["shell.quick_launch"], {
       order: [`pin:${B}:main`],

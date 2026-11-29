@@ -26,6 +26,7 @@ import {
 import type { TabHost } from "../../workspace/kinds/host.ts";
 import { tabKindOf } from "../../workspace/kinds/registry.ts";
 import type { TabItem } from "../../workspace/model.ts";
+import { agentOf, sessionOf } from "../../workspace/agent/tab-fields.ts";
 import { reportClosed } from "../../workspace/hand.ts";
 import {
   closeFloat,
@@ -236,26 +237,37 @@ export function GlobalFloatsProvider({
     };
   }, [enabled, store]);
 
-  // 앱이 영구히 지워지면 그 앱의 전역 float을 닫는다(없는 앱의 화면은 열려 있어도 쓸모가 없다). 이 이벤트는 이 컴퓨터의 core가
-  // 보낸 것이라 다른 기계의 같은 앱 id는 그 기계의 것으로 남긴다.
+  // 앱이 영구히 지워지면 그 앱의 전역 float을 닫는다(없는 앱의 화면은 열려 있어도 쓸모가 없다). 지운 session의 Agent 탭도 닫는다
+  // (agent를 지우면 session마다 신호가 오므로 session이 없는 탭만 agent로 닫는다. workspace-window와 같은 규칙이다).
+  // 이 이벤트는 이 컴퓨터의 core가 보낸 것이라 다른 기계의 같은 id는 그 기계의 것으로 남긴다.
   const events = useOptionalEventClient();
   useEffect(() => {
     if (!enabled || events === null) return;
     return events.subscribe({ types: ["ObjectRemoved"] }, (message) => {
-      if (
-        message.kind !== "event" ||
-        message.event.type !== "ObjectRemoved" ||
-        message.event.payload.kind !== "app"
-      ) {
+      if (message.kind !== "event" || message.event.type !== "ObjectRemoved") {
         return;
       }
       const removed = message.event.subject;
+      const kind = message.event.payload.kind;
+      if (kind !== "app" && kind !== "session" && kind !== "agent") return;
       const workspaces = store.get().workspaces;
       store.commit((desk) =>
         desk.floats
           .filter((item) => {
             const from = workspaces[item.tab.key];
+            if (item.tab.kind === "agent") {
+              return (
+                item.tab.machine === undefined &&
+                from?.machine === undefined &&
+                (kind === "session"
+                  ? sessionOf(item.tab) === removed
+                  : kind === "agent" &&
+                    sessionOf(item.tab) === null &&
+                    agentOf(item.tab) === removed)
+              );
+            }
             return (
+              kind === "app" &&
               from?.machine === undefined &&
               (((item.tab.kind === "app_panel" ||
                 item.tab.kind === "app_screen") &&

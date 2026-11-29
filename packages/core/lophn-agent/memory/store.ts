@@ -196,15 +196,6 @@ export function eraseEntry(db: Db, id: string): Result<void> {
   return ok(undefined);
 }
 
-export function eraseAgentEntries(db: Db, agent: string): void {
-  for (const row of db.all(
-    "select id from memory_entries where scope = 'agent' and owner = ?",
-    [agent],
-  )) {
-    eraseEntry(db, String(row["id"]));
-  }
-}
-
 // session을 지우면 그 session의 이력 줄도 간다.
 export function eraseSessionChanges(db: Db, session: string): Result<void> {
   db.run("delete from memory_entry_changes where session = ?", [session]);

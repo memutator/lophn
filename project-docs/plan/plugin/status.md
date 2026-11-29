@@ -11,7 +11,7 @@ lead만 고친다. `tools/status.py plugin build`가 `tasks/*.md`에서 id, 단�
 | `plugin-events` | plugin | 3 | plugin-body | merged | plugin/plugin-events | d42759512 |  |
 | `plugin-hook-points` | plugin-hook | 3 | plugin-body | merged | plugin-hook/plugin-hook-points | 4892a9474 |  |
 | `plugin-places-files` | plugin-places | 3 | plugin-registry | merged | plugin-places/plugin-places-files | f0b89cee3 |  |
-| `plugin-places-panels` | plugin-places | 3 | plugin-registry, plugin-body | running | plugin-places/plugin-places-panels |  |  |
+| `plugin-places-panels` | plugin-places | 3 | plugin-registry, plugin-body | merged | plugin-places/plugin-places-panels | 4bf517c98 |  |
 | `plugin-places-session-row` | plugin-places | 3 | plugin-places-sidebar-view, plugin-places-panels | todo |  |  |  |
 | `plugin-places-sidebar-view` | plugin-places | 3 | plugin-registry | merged | plugin-places/plugin-places-sidebar-view | a2bfc8cde |  |
 | `plugin-conversation-frame` | plugin-conversation | 4 | plugin-registry, plugin-places-session-row | todo |  |  |  |

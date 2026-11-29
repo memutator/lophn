@@ -11,4 +11,4 @@ lead만 고친다. `tools/status.py lophn-events build`가 `tasks/*.md`에서 id
 | `lophn-events-outside` | lophn-events | 2 | lophn-events-names | merged | lophn-events/lophn-events-outside | 2aa140e1d |  |
 | `lophn-events-window` | lophn-events | 2 | lophn-events-names | merged | lophn-events/lophn-events-window | 32083694f |  |
 | `lophn-events-work` | lophn-events | 2 | lophn-events-names | merged | lophn-events/lophn-events-work | ad7ce46db | land 뒤 merge |
-| `lophn-events-guide` | lophn-events | 3 | lophn-events-conversation, lophn-events-apps, lophn-events-work, lophn-events-window, lophn-events-outside, lophn-events-listeners | todo |  |  |  |
+| `lophn-events-guide` | lophn-events | 3 | lophn-events-conversation, lophn-events-apps, lophn-events-work, lophn-events-window, lophn-events-outside, lophn-events-listeners | running | lophn-events/lophn-events-guide |  |  |

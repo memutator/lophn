@@ -1,0 +1,194 @@
+/* A2UI surface의 바깥 칸. 놓인 칸의 폭에 맞춰 Row가 접힌다(@container surface). */
+.surface {
+  box-sizing: border-box;
+  min-width: var(--space-0);
+  width: 100%;
+  container-type: inline-size;
+  container-name: surface;
+  color: var(--color-text-primary);
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+}
+
+.flex {
+  display: flex;
+  min-width: var(--space-0);
+  gap: var(--space-4);
+}
+
+.row {
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+
+.column {
+  flex-direction: column;
+}
+
+.horizontal {
+  flex-direction: row;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+}
+
+/* 좁은 칸에서는 줄이 세로로 선다. */
+@container surface (max-width: 480px) {
+  .row {
+    flex-direction: column;
+    flex-wrap: nowrap;
+  }
+}
+
+.cell {
+  min-width: var(--space-0);
+}
+
+/* 표·chart·diff는 폭을 재서 그리므로 넘길 칸이 없으면 접힌다. */
+.wide {
+  flex-grow: 1;
+  flex-basis: var(--layout-container-panel);
+}
+
+.tabPanel {
+  padding-top: var(--space-4);
+}
+
+.divider {
+  flex: none;
+  align-self: stretch;
+  margin: var(--space-0);
+  border: none;
+}
+
+.dividerHorizontal {
+  border-top: var(--border-width) solid var(--color-border-base);
+}
+
+.dividerVertical {
+  border-inline-start: var(--border-width) solid var(--color-border-base);
+}
+
+.text {
+  display: block;
+  margin: var(--space-0);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.caption {
+  color: var(--color-text-secondary);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+}
+
+/* 단추 안 글은 단추의 색과 글꼴을 따른다. */
+.buttonLabel .text {
+  color: inherit;
+  font: inherit;
+}
+
+.image {
+  display: block;
+  max-width: 100%;
+  border-radius: var(--radius-sm);
+}
+
+.image[data-variant="icon"] {
+  width: var(--space-8);
+  height: var(--space-8);
+}
+
+.image[data-variant="avatar"] {
+  width: var(--space-10);
+  height: var(--space-10);
+  border-radius: var(--radius-full);
+}
+
+.image[data-variant="smallFeature"] {
+  width: var(--space-12);
+  height: var(--space-12);
+}
+
+.image[data-variant="mediumFeature"] {
+  width: calc(var(--space-12) * 2);
+  height: calc(var(--space-12) * 2);
+}
+
+.image[data-variant="largeFeature"] {
+  width: calc(var(--space-12) * 4);
+  height: calc(var(--space-12) * 4);
+}
+
+.image[data-variant="header"] {
+  width: 100%;
+  height: calc(var(--space-12) * 3);
+}
+
+.image[data-fit="contain"] {
+  object-fit: contain;
+}
+
+.image[data-fit="cover"] {
+  object-fit: cover;
+}
+
+.image[data-fit="fill"] {
+  object-fit: fill;
+}
+
+.image[data-fit="none"] {
+  object-fit: none;
+}
+
+.image[data-fit="scaleDown"] {
+  object-fit: scale-down;
+}
+
+.glyph {
+  flex: none;
+  color: inherit;
+}
+
+.note {
+  margin: var(--space-0);
+  color: var(--color-text-muted);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.slider {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.range {
+  flex: 1;
+  min-width: var(--space-0);
+  accent-color: var(--color-ink-background);
+}
+
+.range:focus-visible {
+  outline: var(--border-focus-width) solid var(--color-focus);
+  outline-offset: var(--border-focus-offset);
+}
+
+.output {
+  flex: none;
+  min-width: var(--space-8);
+  color: var(--color-text-secondary);
+  font-variant-numeric: var(--font-numeric);
+  text-align: end;
+}
+
+.dateTime {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}

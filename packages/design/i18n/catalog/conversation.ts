@@ -709,4 +709,13 @@ export const conversation = {
   "conversation.button.permissions-trust": "Trust",
   "conversation.empty.permissions-denials": "Nothing blocked in this session.",
   "conversation.button.permissions-open-rules": "Edit rules",
+  "conversation.label.surface-unreadable": "This surface can't be shown.",
+  "conversation.label.surface-component-unavailable":
+    "{name} can't be drawn here.",
+  "conversation.label.surface-app-component": "App component {name}",
+  "conversation.label.surface-no-image": "Image unavailable",
+  "conversation.label.surface-media": "{name} can't be played here.",
+  "conversation.label.surface-media-described":
+    "{name} can't be played here: {description}",
+  "conversation.label.surface-modal-title": "Details",
 } as const;

@@ -775,7 +775,8 @@ function TableView({
 }
 
 const noop = () => {};
-// surface의 chart는 다시 불러올 것이 없다. 그릴 수 없는 data는 chart가 "그릴 수 없다" 상태로 보인다.
+// surface의 chart는 다시 불러올 것이 없다. kit의 상태 화면(빈 상태, "Try again")은 쓰지 않는다: 그릴 수 없는 data는
+// 아래 `drawable`이 먼저 걸러 한 줄 글로 둔다.
 const CHART_STATE = {
   onRetry: noop,
   empty: {
@@ -783,6 +784,33 @@ const CHART_STATE = {
     action: { label: t("common.button.retry"), onSelect: noop },
   },
 };
+
+/** kit chart가 거절하는 모양(빈 축, 길이가 다른 계열, 겹치는 범주·key)을 그리기 전에 거른다. */
+function drawable(
+  axis: readonly (string | Date)[],
+  series: readonly { key: string; values: readonly (number | null)[] }[],
+): boolean {
+  const ascending = axis.every((one, at) =>
+    one instanceof Date
+      ? Number.isFinite(one.getTime()) &&
+        (at === 0 || one.getTime() > (axis[at - 1] as Date).getTime())
+      : true,
+  );
+  return (
+    axis.length > 0 &&
+    series.length > 0 &&
+    ascending &&
+    new Set(axis.map(String)).size === axis.length &&
+    new Set(series.map((one) => one.key)).size === series.length &&
+    series.every(
+      (one) =>
+        one.values.length === axis.length &&
+        one.values.every((value) => value === null || Number.isFinite(value)),
+    )
+  );
+}
+
+const ChartUnreadable = () => <Note>{t("common.chart.unreadable")}</Note>;
 
 function seriesOf(
   series: KitProps<"BarChart">["series"],
@@ -807,13 +835,16 @@ function BarChartView({
   node: SurfaceNode;
   scope: Scope;
 }) {
+  const categories = listOf(
+    scope.value(props.categories as DynamicValue, node),
+  ).map(textOf);
+  const series = seriesOf(props.series, node, scope);
+  if (!drawable(categories, series)) return <ChartUnreadable />;
   return (
     <BarChart
       {...CHART_STATE}
-      categories={listOf(
-        scope.value(props.categories as DynamicValue, node),
-      ).map(textOf)}
-      series={seriesOf(props.series, node, scope)}
+      categories={categories}
+      series={series}
       xLabel={props.xLabel}
       locale={scope.locale}
       timeZone={scope.timeZone}
@@ -831,13 +862,16 @@ function LineChartView({
   node: SurfaceNode;
   scope: Scope;
 }) {
+  const x = listOf(scope.value(props.x as DynamicValue, node)).map(
+    (value) => new Date(textOf(value)),
+  );
+  const series = seriesOf(props.series, node, scope);
+  if (!drawable(x, series)) return <ChartUnreadable />;
   return (
     <LineChart
       {...CHART_STATE}
-      x={listOf(scope.value(props.x as DynamicValue, node)).map(
-        (value) => new Date(textOf(value)),
-      )}
-      series={seriesOf(props.series, node, scope)}
+      x={x}
+      series={series}
       xLabel={props.xLabel}
       locale={scope.locale}
       timeZone={scope.timeZone}

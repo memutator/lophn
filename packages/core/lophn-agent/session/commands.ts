@@ -13,7 +13,6 @@ import {
   failHarnessMemberCall,
   type failSessionCompact,
   type forkSession,
-  MESSAGE_BODY_OWNER_KIND,
   openHarnessMember,
   type recordMessage,
   type recordShellMessage,
@@ -30,6 +29,7 @@ import type {
   RequestContext,
   Tx,
 } from "../../../protocol/server/mod.ts";
+import { objectGraph } from "../../object-graph/ports.ts";
 import { defaultIfUnset, showChosen } from "../models/store.ts";
 import { endSession, startSession } from "../workspaces/lifecycle.ts";
 import type { EndDeps, OpenDeps } from "../workspaces/ports.ts";
@@ -54,7 +54,6 @@ import {
   type SessionRow,
   workspaceOf,
 } from "./model.ts";
-import { deleteSessionReverts } from "./rewind/mod.ts";
 import { createSessionEnd } from "./session-end.ts";
 import { checkSessionModel } from "./session-model.ts";
 import {
@@ -70,17 +69,8 @@ import { renameSessionTitle } from "./session-title.ts";
 type ConversationDeps = {
   // 사람 메시지를 같은 Tx에서 Router로 queue에 넣는다. 조립이 Router와 session 목록을 건다.
   send: SendMessageDeps;
-  // 세션을 지울 때 같은 Tx에서 그 세션의 turn 기록을 지운다. 기록을 가진 concern마다
-  // 자기 몫을 지우고 조립이 그것들을 잇는다. 메시지는 이 함수를 부르기 전에 지워져 있다.
-  deleteSessionRecords: (tx: Tx, session: string) => Result<void>;
   // model 선택 저장 검사가 보는 catalog. 화면이 읽는 catalog와 같은 바탕이다.
   catalog: (tx: Tx) => readonly CatalogEntry[];
-  // 메시지 본문의 blob 영구 참조를 지운다(platform/blob-store). 소유 행인 메시지보다 먼저 부른다.
-  eraseBlobRefs: (
-    tx: Tx,
-    ownerKind: string,
-    ownerKeys: readonly string[],
-  ) => Result<void>;
   // session을 열 때 agent 정의와 workspace를 확인하고 SessionStarted를 낸다. 그 tx의 sql로 읽는다.
   open: (tx: Tx) => OpenDeps;
   // archive와 지움이 묶는 영향.
@@ -385,6 +375,10 @@ export function createConversationCommands(deps: ConversationDeps): {
         );
         const ended = endSession(tx, deps.end, row, "archived");
         if (!ended.ok) return ended;
+        const archived = tx
+          .port(objectGraph)
+          .archive({ kind: "session", id: row.id });
+        if (!archived.ok) return archived;
         return ok({
           id: row.id,
           archived: true as const,
@@ -406,27 +400,11 @@ export function createConversationCommands(deps: ConversationDeps): {
         if (session.state_seq !== compare.state_seq) {
           return reject("conflict", "session changed");
         }
-        // 도는 turn은 interrupted로 닫고 진행한다. 닫은 뒤에야 기록을 지운다.
-        const ended = endSession(tx, deps.end, session, "deleted");
-        if (!ended.ok) return ended;
-        const bodies = deps.eraseBlobRefs(
-          tx,
-          MESSAGE_BODY_OWNER_KIND,
-          tx.sql
-            .all("select id from messages where session = ?", [session.id])
-            .map((row) => String(row["id"])),
-        );
-        if (!bodies.ok) return bodies;
-        // checkpoint와 되돌리기 기록이 메시지를 가리키므로 메시지보다 먼저 지운다.
-        const rewound = deleteSessionReverts(tx, session.id);
-        if (!rewound.ok) return rewound;
-        tx.sql.run("delete from messages where session = ?", [session.id]);
-        const erased = deps.deleteSessionRecords(tx, session.id);
-        if (!erased.ok) return erased;
-        tx.sql.run("delete from session_compact_requests where session = ?", [
-          session.id,
-        ]);
-        tx.sql.run("delete from sessions where id = ?", [session.id]);
+        // 끝내기부터 session 행까지는 그래프가 한 순서로 지운다. 도는 turn은 interrupted로 닫고 진행한다.
+        const removed = tx
+          .port(objectGraph)
+          .remove({ kind: "session", id: session.id });
+        if (!removed.ok) return removed;
         return ok({ id: session.id, deleted_at: tx.now() });
       },
     },

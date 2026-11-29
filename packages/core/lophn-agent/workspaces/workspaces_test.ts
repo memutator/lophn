@@ -65,6 +65,7 @@ function store() {
     newId: (prefix: string) =>
       `${prefix}_${String(++counter).padStart(26, "0")}`,
     registerBlobRef: () => ok(undefined),
+    port: () => ({ archive: () => ok(undefined) }),
   } as unknown as Tx;
   return { db, sql, tx };
 }
@@ -146,9 +147,7 @@ function commandsOf() {
       router: { route: () => ok({ session: null }) },
       directory: { find: () => null, app: () => null },
     },
-    deleteSessionRecords: () => ok(undefined),
     catalog: () => [],
-    eraseBlobRefs: () => ok(undefined),
     open: () => deps,
     end: UNWIRED_END_DEPS,
   });

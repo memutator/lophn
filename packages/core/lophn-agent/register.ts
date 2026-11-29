@@ -69,7 +69,6 @@ import {
 import { platformEntry, platformEntryUrl } from "../install-and-update/mod.ts";
 import {
   callSignals,
-  deleteAppCallsReceivedBy,
   failReceivedCall,
   messageApp,
   messageDirectory,
@@ -153,7 +152,6 @@ import {
 import {
   createTurnCommands,
   createTurnReads,
-  deleteSessionTurns,
   interruptTurnsCommand,
   publishAfterCommit,
   turnBodyFields,
@@ -190,7 +188,6 @@ import { WEB_TOOLS } from "./tools/bundles/web.ts";
 import {
   createToolCommands,
   createToolReads,
-  deleteSessionToolCalls,
   type ToolDefinition,
   toolCallBodyFields,
   toolCallListRead,
@@ -200,7 +197,6 @@ import type { FileHooks } from "./tools/ports.ts";
 import {
   createUsageCommands,
   createUsageReads,
-  deleteSessionModelCalls,
   modelCallBodyFields,
   usageSchemaSteps,
 } from "./usage/mod.ts";
@@ -308,24 +304,6 @@ const turnCommands = createTurnCommands({
 });
 const turnReads = createTurnReads();
 
-// DeleteSession이 같은 Tx에서 지우는 그 세션의 turn 기록이다. turn을 가리키는 표마다
-// 소유 concern이 지움을 내고 여기에 가리키는 쪽부터 놓는다: tool call, model 호출, 마지막으로 turn. 본문 참조는 소유 행보다
-// 먼저 지워야 소유 ID를 찾는다. 문서·release·앱 변경은 이 목록에 없어 그대로 남는다.
-function deleteSessionRecords(tx: Tx, session: string): Result<void> {
-  const steps: (() => Result<void>)[] = [
-    () => deleteSessionToolCalls(tx, session, eraseBlobRefs),
-    () => deleteSessionModelCalls(tx, session, eraseBlobRefs),
-    () => deleteSessionTurns(tx, session, eraseBlobRefs),
-    // 앱이 받은 답 글은 받은 session의 기록과 함께 간다.
-    () => deleteAppCallsReceivedBy(tx, session),
-  ];
-  for (const step of steps) {
-    const erased = step();
-    if (!erased.ok) return erased;
-  }
-  return ok(undefined);
-}
-
 // 세션과 메시지. 사람 입력 접수는 담당 turn 접수와 한
 // transaction이므로 run-loop의 StartTurn handler를 같은 Tx에서 부른다. StartTurn은
 // machine 전용 기록이라 이 접수에 한해 machine 자격으로 바꿔 넘기고, 입력은 항상
@@ -337,9 +315,7 @@ const conversationCommands = createConversationCommands({
     directory: { find: messageDirectory.find, app: messageApp },
     publish: publishAfterCommit,
   },
-  deleteSessionRecords,
   catalog: checkCatalog,
-  eraseBlobRefs,
   // project와 앱, agent 정의는 wiring이 놓는다(workspaces/environment.ts). 놓기 전에는 새 session을 열지 못한다.
   // SessionStarted는 commit 뒤에 Bus로 간다.
   open: openDepsOf,

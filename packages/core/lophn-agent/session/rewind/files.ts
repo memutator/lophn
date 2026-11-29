@@ -6,7 +6,6 @@
 import { err, ok, type Result } from "../../../../base/mod.ts";
 import {
   amendRevertInstall,
-  deleteSession,
   type PreparedFile,
   recordRewindApps,
   recordRewindFile,
@@ -17,8 +16,6 @@ import type { AuthenticatedContext } from "../../../../protocol/server/mod.ts";
 import { parseActor } from "../../../../protocol/base/mod.ts";
 import {
   assertCheckpointVisible,
-  eraseSessionStore,
-  eraseToolResults,
   type FileRef,
   installRestore,
   observationOf,
@@ -97,8 +94,6 @@ export type RewindFilesDeps = {
   // ledger를 짧게 읽는다. 파일을 읽는 동안 열어 두지 않는다.
   snapshot<T>(read: (lookup: Lookup) => T): Result<T>;
   store: RewindStore;
-  // delete한 session의 tool-results 폴더를 지우는 데 쓴다.
-  dataRoot: string;
   apps: RewindAppPorts;
 };
 
@@ -349,28 +344,9 @@ export function withRewindFiles(writer: Writer, deps: RewindFilesDeps): Writer {
     return sent;
   }
 
-  // session을 지우면 그 session의 저장소 디렉터리와 tool-results 폴더를 commit 뒤에 지운다. 지우지 못해도 command의
-  // 결과는 그대로이고 시작 때와 주기의 쓸기(sweep)가 다시 쓸어낸다.
-  async function erasedAfter(
-    envelope: CommandEnvelope,
-    sent: Promise<Result<CommandSuccess>>,
-  ): Promise<Result<CommandSuccess>> {
-    const result = await sent;
-    const session = (envelope.input as { session?: unknown } | undefined)
-      ?.session;
-    if (result.ok && typeof session === "string") {
-      await eraseSessionStore(deps.store, session);
-      await eraseToolResults(deps.dataRoot, session);
-    }
-    return result;
-  }
-
   return {
     ...writer,
     command(ctx, envelope) {
-      if (envelope.command === deleteSession.name) {
-        return erasedAfter(envelope, writer.command(ctx, envelope));
-      }
       if (
         parseActor(ctx.actor)?.kind === "user" &&
         envelope.command === sessionRewind.name

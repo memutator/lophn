@@ -2,9 +2,26 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { ok } from "../../../base/mod.ts";
-import type { PermissionMode } from "../../../protocol/lophn-agent/mod.ts";
+import {
+  MESSAGE_BODY_OWNER_KIND,
+  type PermissionMode,
+} from "../../../protocol/lophn-agent/mod.ts";
 import type { RequestContext, Sql, Tx } from "../../../protocol/server/mod.ts";
+import { objectGraph } from "../../object-graph/ports.ts";
+import { createObjectRegistry } from "../../object-graph/registry.ts";
+import { createObjectGraphTx } from "../../object-graph/remove.ts";
+import { installRouterEnvironment } from "../../router/environment.ts";
+import { ROUTER_OBJECTS } from "../../router/objects.ts";
+import { appSenderSchemaSteps } from "../../router/app-sender-schema.ts";
+import {
+  createCallStore,
+  remoteSenderCallsSchemaSteps,
+  ROUTER_SCHEMA_STEPS,
+} from "../../router/mod.ts";
+import { LEDGER_SCHEMA_STEPS } from "../../storage/ledger/schema.ts";
 import { turnSchemaSteps } from "../run-loop/schema.ts";
+import { toolsSchemaSteps } from "../tools/model.ts";
+import { usageSchemaSteps } from "../usage/model.ts";
 import { startSession } from "../workspaces/lifecycle.ts";
 import type { OpenDeps } from "../workspaces/ports.ts";
 import {
@@ -12,6 +29,7 @@ import {
   UNWIRED_WORKSPACE_DEPS,
 } from "../workspaces/unwired.ts";
 import { createConversationCommands } from "./commands.ts";
+import { SESSION_OBJECTS } from "./objects.ts";
 import { guiMemberSchemaSteps } from "./gui-member-schema.ts";
 import { conversationSchemaSteps } from "./model.ts";
 import {
@@ -464,3 +482,163 @@ test("session은 지정한 계정(이름·이메일·id 앞머리)으로 열리�
   assert.ok(!locked.ok);
   assert.equal(locked.error.code, "conflict");
 });
+
+// session을 지우면 사람 앞에서 그 session의 기록이 모두 사라져야 하고, 같은 agent의 다른 session은 건드리지 않아야 한다. 지우는 순서는 FK와
+// 삭제 trigger가 틀리면 실패로 잡고, 사람 자격의 `session.delete`와 core 안(app·agent 지우기)의 그래프 호출이 같은 순서를 탄다.
+const GRAPH_STEPS = [
+  // 사건 표, blob 참조 표, 지우는 창만 쓴다(나머지 공통 표는 이 test에 필요 없다).
+  ...LEDGER_SCHEMA_STEPS.filter((step) =>
+    ["common-tables", "erase-windows", "blob-refs"].includes(step.id),
+  ),
+  ...conversationTestSteps,
+  ...turnSchemaSteps,
+  ...toolsSchemaSteps,
+  ...usageSchemaSteps,
+  ...revertSchemaSteps,
+  ...ROUTER_SCHEMA_STEPS,
+  ...appSenderSchemaSteps,
+  ...remoteSenderCallsSchemaSteps,
+];
+
+function seedSession(sql: Sql, id: string) {
+  const at = "2026-11-25T00:00:00.000Z";
+  const hash = "a".repeat(64);
+  const message = `msg_${id}`;
+  const turn = `trn_${id}`;
+  const modelCall = `mcl_${id}`;
+  sql.run(
+    `insert into messages (id, session, from_kind, body, created_seq, created_at, state_seq)
+     values (?1, ?2, 'human', ?3, ?4, ?5, ?4)`,
+    [message, id, hash, id === "ses_a" ? 901 : 902, at],
+  );
+  sql.run("insert into blob_refs values (?, ?, 'body', ?, 1, 1)", [
+    MESSAGE_BODY_OWNER_KIND,
+    message,
+    hash,
+  ]);
+  sql.run(
+    `insert into turns (id, session, input_message, state, basis, started_at, limits, mode, finished_at,
+       outcome_kind, outcome_reason, result, state_seq)
+     values (?, ?, ?, 'finished', '{}', ?, '{}', 'attended', ?, 'completed', 'done', '{}', 1)`,
+    [turn, id, message, at, at],
+  );
+  sql.run(
+    `insert into model_calls (id, turn, session, model_use, agent_hash, purpose, attempt_kind, attempt_order,
+       provider, model_name, protocol, call_model, input, context_basis, state, state_seq, started_seq,
+       started_at, usage, cost)
+     values (?, ?, ?, 'judgment', ?, 'judgment', 'initial', 1, 'p', 'm', 'anthropic-messages', '{}', 'i', 'b',
+       'started', 0, 0, ?, '{}', '{}')`,
+    [modelCall, turn, id, hash, at],
+  );
+  // compact의 요약 호출은 turn이 아니라 session을 가리킨다.
+  sql.run(
+    `insert into model_calls (id, turn, session, model_use, agent_hash, purpose, attempt_kind, attempt_order,
+       provider, model_name, protocol, call_model, input, context_basis, state, state_seq, started_seq,
+       started_at, usage, cost)
+     values (?, null, ?, 'organizing', null, 'conversation_compression', 'initial', 1, 'p', 'm',
+       'anthropic-messages', '{}', 'i', 'b', 'started', 0, 0, ?, '{}', '{}')`,
+    [`${modelCall}_compact`, id, at],
+  );
+  sql.run(
+    `insert into tool_calls (id, turn, model_call, response_key, response_order, tool, definition_revision,
+       effect, confirm, input, attempt, state, state_seq)
+     values (?, ?, ?, 'k', 0, 't', 'r', 'read', 0, '{}', 0, 'requested', 0)`,
+    [`tcl_${id}`, turn, modelCall],
+  );
+  sql.run("insert into checkpoints (message, session) values (?, ?)", [
+    message,
+    id,
+  ]);
+  sql.run(
+    `insert into reverts (id, session, choice, checkpoint, boundary_seq, outcome, preview_hash, result_seq)
+     values (?, ?, 'messages_only', ?, 1, 'applied', ?, 1)`,
+    [`rvt_${id}`, id, message, hash],
+  );
+  sql.run(
+    "insert into session_compact_requests (session, state) values (?, 'requested')",
+    [id],
+  );
+  sql.run(
+    `insert into agent_calls (call, from_app, "to", receiver_session, reply, state, created_at, state_at, result)
+     values (?, 'app_1|slug', 'x', ?, 'result', 'done', ?, ?, 'answer')`,
+    [`cal_${id}`, id, at, at],
+  );
+}
+
+// 그 session의 기록 행 수. 표마다 한 칸이다.
+function recordsOf(sql: Sql, id: string): Record<string, number> {
+  const queries: Record<string, string> = {
+    sessions: "sessions where id = ?1",
+    messages: "messages where session = ?1",
+    blob_refs: "blob_refs where owner_key = 'msg_' || ?1",
+    turns: "turns where session = ?1",
+    model_calls: "model_calls where session = ?1",
+    tool_calls: "tool_calls where turn = 'trn_' || ?1",
+    checkpoints: "checkpoints where session = ?1",
+    reverts: "reverts where session = ?1",
+    compact_requests: "session_compact_requests where session = ?1",
+    agent_calls: "agent_calls where receiver_session = ?1",
+  };
+  return Object.fromEntries(
+    Object.entries(queries).map(([name, from]) => [
+      name,
+      Number(sql.get(`select count(*) as n from ${from}`, [id])?.["n"]),
+    ]),
+  );
+}
+
+for (const by of ["사람의 session.delete", "그래프의 remove"] as const) {
+  test(`session 하나를 지우면 그 session의 기록과 행만 사라진다: ${by}`, () => {
+    const registry = createObjectRegistry([SESSION_OBJECTS, ROUTER_OBJECTS]);
+    assert.ok(registry.ok);
+    const { sql, tx } = setupDb(GRAPH_STEPS);
+    (tx as unknown as { port: unknown }).port = (key: unknown) =>
+      key === objectGraph
+        ? createObjectGraphTx(tx, registry.value)
+        : { push: () => {} };
+    // 끝내기가 받은 열린 call을 닫는 Router는 세운 쪽이 끼운다. 열린 call이 없으니 비어 있는 store면 된다.
+    installRouterEnvironment({
+      deps: () =>
+        ({
+          directory: { find: () => null, membersUnder: () => [] },
+          store: createCallStore(),
+        }) as never,
+      unattendedTurn: () => false,
+    });
+    const openDeps = makeOpenDeps();
+    for (const id of ["ses_a", "ses_b"]) {
+      assert.ok(
+        startSession(tx, openDeps, { id, agent: PLAIN_AGENT, workspace: null })
+          .ok,
+      );
+      seedSession(sql, id);
+    }
+    const untouched = recordsOf(sql, "ses_b");
+    assert.ok(Object.values(recordsOf(sql, "ses_a")).every((n) => n > 0));
+
+    const deleted =
+      by === "그래프의 remove"
+        ? tx.port(objectGraph).remove({ kind: "session", id: "ses_a" })
+        : createConversationCommands({
+            send: {} as never,
+            open: () => openDeps,
+            end: UNWIRED_END_DEPS,
+            catalog: () => [],
+          }).delete.handle(
+            tx,
+            { actor: "user", principal: "user:local" } as RequestContext,
+            { session: "ses_a" } as never,
+            {
+              state_seq: String(
+                sql.get(
+                  "select state_seq from sessions where id = 'ses_a'",
+                  [],
+                )?.["state_seq"],
+              ),
+            } as never,
+          );
+    assert.ok(deleted.ok, JSON.stringify(deleted));
+    assert.ok(Object.values(recordsOf(sql, "ses_a")).every((n) => n === 0));
+    assert.deepStrictEqual(recordsOf(sql, "ses_b"), untouched);
+  });
+}

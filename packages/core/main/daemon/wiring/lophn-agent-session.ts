@@ -98,7 +98,6 @@ export const lophnAgentRewindWiring: WiringFactory = () => {
       const files: RewindFilesDeps = {
         snapshot,
         store,
-        dataRoot: ctx.root.path,
         apps: {
           // 고른 시점 뒤 이 session의 앱 write는 invocation 기록에서 읽는다.
           writes: {
@@ -133,8 +132,7 @@ export const lophnAgentRewindWiring: WiringFactory = () => {
         },
       };
       ctx.provide("rewindFiles", files);
-      // 지운 session의 넘친 tool 결과 폴더와 되돌리기 저장소다(앱을 지울 때 그 앱 workspace의 session도 이 길로 정리된다).
-      // 직접 부른 `session.delete`의 정리(`withRewindFiles`)는 그 길이 아직 그래프를 지나지 않아 따로 둔다.
+      // 지운 session의 넘친 tool 결과 폴더와 되돌리기 저장소다. `session.delete`도 app·agent 지우기도 그래프를 지나므로 이 한 곳에서 돈다.
       ctx.objects.cleanup({
         kind: "session",
         name: "lophn-agent.session.files",

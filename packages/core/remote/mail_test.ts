@@ -54,6 +54,7 @@ import {
   redactBlocks,
 } from "../lophn-agent/session/message-body.ts";
 import { messageBodyFields } from "../lophn-agent/session/model.ts";
+import { SESSION_OBJECTS } from "../lophn-agent/session/objects.ts";
 import { createSessionEnd } from "../lophn-agent/session/session-end.ts";
 import { SESSION_END_DEPS } from "../lophn-agent/workspaces/environment.ts";
 import {
@@ -79,6 +80,10 @@ import { CredentialRegistry } from "../server/identity/mod.ts";
 import { type MemoryHandler, RouteRegistry } from "../server/mod.ts";
 import { createBlobRegistrar } from "../storage/blobs/register.ts";
 import { applyMigrations } from "../storage/migration/mod.ts";
+import { objectGraph } from "../object-graph/ports.ts";
+import { createObjectRegistry } from "../object-graph/registry.ts";
+import { createObjectGraphTx } from "../object-graph/remove.ts";
+import { ROUTER_OBJECTS } from "../router/objects.ts";
 import { createAdmission } from "../supervision/responsiveness/mod.ts";
 import {
   createDeviceCredentials,
@@ -228,6 +233,11 @@ const preparedKey = (k: { hash: string; principal: string; purpose: string }) =>
 
 let machines = 0;
 
+// session을 지우는 순서는 선언이 갖는다(session 선언과 router의 참조 하나).
+const REGISTRY = createObjectRegistry([SESSION_OBJECTS, ROUTER_OBJECTS]);
+if (!REGISTRY.ok) throw new Error(REGISTRY.error.message);
+const sessionGraph = REGISTRY.value;
+
 // 한 기계: 빈 ledger, 실제 Router 명령·store·directory·받은 입력 기록, 본문 준비(router wiring의 층)와 준비된 blob만 받는 기록.
 async function machine(self: Id<"mch">) {
   const index = ++machines;
@@ -254,7 +264,10 @@ async function machine(self: Id<"mch">) {
     now: () => "2026-11-21T00:00:00.000Z",
     newId: (prefix: string) =>
       `${prefix}_0${String(index * 1_000_000 + ++counter).padStart(25, "0")}`,
-    port: () => ({ push: () => {}, principal: () => MAIL_PRINCIPAL }),
+    port: (key: unknown) =>
+      key === objectGraph
+        ? createObjectGraphTx(tx, sessionGraph)
+        : { push: () => {}, principal: () => MAIL_PRINCIPAL },
     registerBlobRef: (reference: never) => register(sql, reference),
   } as unknown as Tx;
   const policy: { value: CallPolicy } = { value: DEFAULT_CALL_POLICY };
@@ -986,9 +999,7 @@ test("앱 지우기가 지우는 session에 받은 열린 call과 보낸 열린 
   const before = toLead();
   const remove = createConversationCommands({
     send: {} as never,
-    deleteSessionRecords: () => ok(undefined),
     catalog: () => [],
-    eraseBlobRefs: () => ok(undefined),
     open: () => ({}) as never,
     end: SESSION_END_DEPS,
   }).delete;

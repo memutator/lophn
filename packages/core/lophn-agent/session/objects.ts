@@ -1,16 +1,64 @@
 import { ok } from "../../../base/mod.ts";
-import { deleteSession } from "../../../protocol/lophn-agent/mod.ts";
-import type { ObjectDeclarations } from "../../object-graph/declare.ts";
+import { MESSAGE_BODY_OWNER_KIND } from "../../../protocol/lophn-agent/mod.ts";
+import type {
+  LedgerReference,
+  ObjectDeclarations,
+  Query,
+} from "../../object-graph/declare.ts";
+import { eraseBlobRefs } from "../../storage/blobs/erase.ts";
+import { deleteSessionTurns } from "../run-loop/erase.ts";
+import { deleteSessionToolCalls } from "../tools/erase.ts";
+import { deleteSessionModelCalls } from "../usage/erase.ts";
+import { SESSION_END_DEPS } from "../workspaces/environment.ts";
+import { endSession } from "../workspaces/lifecycle.ts";
 import { appWorkspaceSessions, loadSession } from "./model.ts";
+import { deleteSessionReverts } from "./rewind/erase.ts";
 
-// session 하나를 지우는 순서와 규칙은 `session.delete` 그대로다(도는 turn 닫기, blob 참조, 되돌리기 기록). 앱을 지울 때도 그 command를
-// 같은 tx에서 불러 한 길만 둔다. session을 끝내는 일과 표를 `prepare`와 참조로 나누는 것은 `object-kinds-session`이 한다.
+// session 하나를 지우는 순서는 이 선언 하나다(`session.delete`도 app·agent 지우기도 같은 길을 탄다). 순서는 `prepare`(끝내기) →
+// 남의 참조(앱이 받은 답 글 행, router 선언) → 아래 자기 참조의 배열 순서 → `erase`(session 행)다. 도는 turn을 닫고 받은 열린 call을
+// 닫는 일은 기록이 가기 전에 해야 해서 `prepare`에 둔다.
+
+// session의 행 하나를 key(id)와 함께 찾는다.
+const rowsOf =
+  (sql: string) =>
+  (q: Query, target: string): { id: string; label: string }[] =>
+    q.all(sql, [target]).map((row) => ({
+      id: String(row["key"]),
+      label: String(row["key"]),
+    }));
+
+// 행을 지우는 자기 참조다. 이름은 "<module>.<표>.<칸>"이다.
+function owned(
+  name: string,
+  table: string,
+  column: string,
+  find: LedgerReference["find"],
+  erase: NonNullable<LedgerReference["erase"]>,
+): LedgerReference {
+  return {
+    name,
+    from: null,
+    to: "session",
+    by: "id",
+    table,
+    column,
+    on_delete: "cascade",
+    on_archive: "keep",
+    find,
+    erase,
+  };
+}
+
+// session이 있는 turn의 id를 거쳐 찾는 표(tool call)와 turn에도 session에도 걸리는 표(model call: compact의 요약 호출은 turn이 없다).
+const TURNS_OF = "select id from turns where session = ?1";
+
 export const SESSION_OBJECTS: ObjectDeclarations = {
   kinds: [
     {
       kind: "session",
       lives: "ledger",
-      lifecycle: ["archive", "delete", "rename"],
+      // 되살림은 agent의 `resume`이 한다(`workspaces/directory.ts`). 그래프의 `restore`는 지나지 않는다.
+      lifecycle: ["archive", "restore", "delete"],
       label(q, id) {
         const session = loadSession({ sql: q }, id);
         return session === undefined ? null : (session.title ?? session.id);
@@ -20,19 +68,92 @@ export const SESSION_OBJECTS: ObjectDeclarations = {
         if (session === undefined) return null;
         return session.lifecycle === "open" ? "active" : "archived";
       },
-      erase(tx, id) {
+      prepare(tx, id) {
         const session = loadSession(tx, id);
         if (session === undefined) return ok(undefined);
-        const deleted = tx.call(
-          deleteSession,
-          { session: id },
-          { state_seq: session.state_seq },
-        );
-        return deleted.ok ? ok(undefined) : deleted;
+        return endSession(tx, SESSION_END_DEPS, session, "deleted");
+      },
+      erase(tx, id) {
+        tx.sql.run("delete from sessions where id = ?", [id]);
+        return ok(undefined);
       },
     },
   ],
   references: [
+    // 아래 여섯 개의 순서가 지우는 순서다. 되돌리기 기록과 checkpoint가 메시지를 가리키므로 메시지보다 먼저, 메시지 본문 blob 참조는
+    // 메시지 행보다 먼저, tool call과 model call은 turn보다 먼저다.
+    owned(
+      "lophn-agent.reverts.session",
+      "reverts",
+      "session",
+      rowsOf("select id as key from reverts where session = ?1"),
+      // reverts·checkpoints와 그 자식 표(rewind_apps, revert_items, rewind_files)를 자식부터 한 번에 지운다.
+      (tx, target) => deleteSessionReverts(tx, target),
+    ),
+    // 위가 이미 지워 지울 행이 없다. 칸을 선언해 두려고 둔다.
+    owned(
+      "lophn-agent.checkpoints.session",
+      "checkpoints",
+      "session",
+      rowsOf("select message as key from checkpoints where session = ?"),
+      (tx, target) => deleteSessionReverts(tx, target),
+    ),
+    owned(
+      "lophn-agent.messages.session",
+      "messages",
+      "session",
+      rowsOf("select id as key from messages where session = ?"),
+      (tx, target) => {
+        const bodies = eraseBlobRefs(
+          tx,
+          MESSAGE_BODY_OWNER_KIND,
+          tx.sql
+            .all("select id from messages where session = ?", [target])
+            .map((row) => String(row["id"])),
+        );
+        if (!bodies.ok) return bodies;
+        tx.sql.run("delete from messages where session = ?", [target]);
+        return ok(undefined);
+      },
+    ),
+    owned(
+      "lophn-agent.tool_calls.turn",
+      "tool_calls",
+      "turn",
+      rowsOf(`select id as key from tool_calls where turn in (${TURNS_OF})`),
+      (tx, target) => deleteSessionToolCalls(tx, target, eraseBlobRefs),
+    ),
+    owned(
+      "lophn-agent.model_calls.session",
+      "model_calls",
+      "session",
+      rowsOf(
+        `select id as key from model_calls
+         where turn in (${TURNS_OF}) or (turn is null and session = ?1)`,
+      ),
+      (tx, target) => deleteSessionModelCalls(tx, target, eraseBlobRefs),
+    ),
+    owned(
+      "lophn-agent.turns.session",
+      "turns",
+      "session",
+      rowsOf("select id as key from turns where session = ?"),
+      (tx, target) => deleteSessionTurns(tx, target, eraseBlobRefs),
+    ),
+    owned(
+      "lophn-agent.session_compact_requests.session",
+      "session_compact_requests",
+      "session",
+      rowsOf(
+        "select request_seq as key from session_compact_requests where session = ?",
+      ),
+      (tx, target) => {
+        tx.sql.run("delete from session_compact_requests where session = ?", [
+          target,
+        ]);
+        return ok(undefined);
+      },
+    ),
     {
       name: "lophn-agent.sessions.app",
       from: "session",
@@ -48,6 +169,65 @@ export const SESSION_OBJECTS: ObjectDeclarations = {
           id: session.id,
           label: session.title ?? session.id,
         })),
+    },
+    {
+      name: "lophn-agent.sessions.agent",
+      from: "session",
+      to: "agent",
+      by: "id",
+      table: "sessions",
+      column: "agent",
+      on_delete: "cascade",
+      on_archive: "keep",
+      // 보관한 session도 지운다.
+      find: (q, target) =>
+        q
+          .all(
+            "select id, title from sessions where agent = ? order by created_seq",
+            [target],
+          )
+          .map((row) => ({
+            id: String(row["id"]),
+            label: String(row["title"] ?? row["id"]),
+          })),
+    },
+    // 부모가 지워져 끊긴 사슬은 남은 가장 위가 root다(`workspaces/lifecycle.ts`의 `checkSpawnSlot`).
+    {
+      name: "lophn-agent.sessions.spawned_by",
+      from: "session",
+      to: "session",
+      by: "id",
+      table: "sessions",
+      column: "spawned_by",
+      on_delete: "keep",
+      on_archive: "keep",
+      find: (q, target) =>
+        q
+          .all("select id, title from sessions where spawned_by = ?", [target])
+          .map((row) => ({
+            id: String(row["id"]),
+            label: String(row["title"] ?? row["id"]),
+          })),
+    },
+    // fork 사본은 출처를 지워도 남는다.
+    {
+      name: "lophn-agent.sessions.forked_from_session",
+      from: "session",
+      to: "session",
+      by: "id",
+      table: "sessions",
+      column: "forked_from_session",
+      on_delete: "keep",
+      on_archive: "keep",
+      find: (q, target) =>
+        q
+          .all("select id, title from sessions where forked_from_session = ?", [
+            target,
+          ])
+          .map((row) => ({
+            id: String(row["id"]),
+            label: String(row["title"] ?? row["id"]),
+          })),
     },
   ],
 };

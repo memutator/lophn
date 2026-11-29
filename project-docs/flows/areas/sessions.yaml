@@ -171,6 +171,7 @@ flows:
       - "state_seq가 낡았으면 conflict다. 도는 turn이 있는데 stop_turn이 true가 아니면 conflict(details.reason turn_running)로 거절한다. 아니면 lifecycle을 archived로 바꾼다."
       - "같은 tx에서 도는 turn을 interrupted(session_ended)로 닫고, 받은 열린 call은 receiver_ended로 닫는다. 닫은 call의 보낸 쪽이 살아 있는 agent session이면 그 queue에 reply_to가 그 call인 program 알림 하나를 같은 tx로 넣는다(ask call이면 알림 대신 main thread에 알린다). 그 session이 보낸 열린 ask call은 취소한다(기다리던 짝은 거절로 풀리고, 다른 컴퓨터의 부모에게 보낸 것이면 cancel mail을 낸다). 그 session 밑에 다른 컴퓨터에 연 팀원의 열린 자리도 같이 archive처럼 닫는다."
       - "commit 뒤 queue를 비우고 SessionEnded(reason archived)를 낸다. 기다리던 turn request와 질문은 같은 tx가 아니라 이 event를 듣는 approvals wiring이 cancelled(session_closed)로 푼다(끝내기 effect의 cancelPendingRequests는 no-op이다). 도던 turn의 agent runtime child에는 Bus의 TurnEnded를 보고 turn_stop이 가서 model 요청을 끊는다."
+      - "끝내기 뒤 object graph의 보관(archive)을 부른다. session의 보관에 걸린 정리 등록은 없어 보이는 동작은 같다."
       - "archive한 session은 기록을 그대로 두고 읽기는 된다. 되살리는 길은 없다. 다른 컴퓨터에서 도는 팀원의 자리(runs_on, session read에 없어 state_seq는 session snapshot이 싣는다)면 그 자리로 보낸 열린 call을 닫고, 그 팀원이 이 기계로 보낸 열린 call(부모에게 온 ask 포함)을 취소하고, 그 컴퓨터로 cancel(end) mail을 낸다. 그 컴퓨터에 닿지 않아도 자리는 닫힌다. 다른 컴퓨터가 연 팀원 session이면 연 기계에 state(ended) mail을 낸다."
     outcomes:
       - id: ok
@@ -208,15 +209,16 @@ flows:
     code:
       - packages/core/lophn-agent/session/commands.ts
       - packages/core/lophn-agent/session/rewind/mod.ts
+      - packages/core/lophn-agent/session/objects.ts
     steps:
       - "부르기 전 앞 단계가 알림 글(receiver_ended)을 blob으로 준비한다. 준비하지 못하면 여기서 unavailable이다."
       - "사람이 아니면 forbidden이다(requireUser). session이 없으면 not_found다. state_seq가 낡았으면 conflict다."
       - "archive와 같은 묶음으로 도는 turn을 interrupted로 닫고 받은 call을 receiver_ended로 닫는다. 기다리던 request와 질문은 commit 뒤 SessionEnded를 듣는 approvals wiring이 푼다. 닫은 call의 보낸 쪽이 살아 있는 agent session이면 알림 하나를 넣는다(archive와 같다). 끝내기 effect가 충돌을 돌려주면 그대로 돌려주고 기록을 지우지 않는다."
-      - "메시지 본문의 blob 영구 참조를 지우고, 되돌리기 기록과 checkpoint를 지운 뒤 메시지와 turn·model call 기록과 session 행을 지운다. 앱이 보낸 call이 이 session에 남긴 답 글 행(agent_calls)도 같이 지운다. queue 비우기와 SessionEnded(reason deleted)는 commit 뒤에 한다."
+      - "자기 검사 뒤 object graph로 지운다. session kind의 지우기는 끝내기 → 앱이 남긴 답 글 행(agent_calls) → 되돌리기 기록과 checkpoint → 본문 blob 참조와 메시지 → tool call·model call·turn → compact 요청 → session 행 순이고, 앱·agent 지우기가 같은 지우기를 탄다. queue 비우기와 SessionEnded(reason deleted)는 commit 뒤에 한다. 지운 session마다 ObjectRemoved(kind session)를 내고 등록된 정리가 tool-results 폴더와 되돌리기 저장소를 지운다."
       - "되돌릴 수 없다. 지운 내용은 응답에 싣지 않고 지운 시각만 돌려준다."
     outcomes:
       - id: ok
-        observe: [ledger:sessions, ledger:messages, ledger:blob_refs, ledger:checkpoints, ledger:turns, event:SessionEnded, response]
+        observe: [ledger:sessions, ledger:messages, ledger:blob_refs, ledger:checkpoints, ledger:turns, event:SessionEnded, event:ObjectRemoved, disk:tool-results/<session>, response]
         when: "session과 기록을 지웠다. 받은 열린 call의 알림이 간 경우는 ok-sender-notified다"
       - id: ok-sender-notified
         observe: [ledger:agent_calls, ledger:messages, response]

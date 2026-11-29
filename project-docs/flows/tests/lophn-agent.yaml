@@ -241,8 +241,8 @@ files:
     note: "도는 turn이 있는 session은 그 turn 자신만 Compact를 열고 확정한다. 다른 turn이나 turn 없는 요청은 conflict다"
 
   - path: packages/core/lophn-agent/session/commands_test.ts
-    covers: [session-change-mode:ok, session-change-mode:forbidden, session-open:ok, session-open:invalid_input, session-fork:ok, ledger-migrate:applied, session-change-credential:ok, session-change-credential:conflict]
-    note: "sessions/change-mode의 로컬 자유 변경·원격 device 하향 전용(상향 forbidden), startSession의 defaultMode·팀 자식 parentMode 상한·비허락 mail 상한, fork 미상속, sessionPermissionModeSchemaSteps migration과 turns trigger 보존"
+    covers: [session-change-mode:ok, session-change-mode:forbidden, session-open:ok, session-open:invalid_input, session-fork:ok, ledger-migrate:applied, session-change-credential:ok, session-change-credential:conflict, session-delete:ok]
+    note: "session 하나를 지우면 그 session의 기록과 행만 사라지고(사람의 session.delete와 그래프 remove가 같은 결과), sessions/change-mode의 로컬 자유 변경·원격 device 하향 전용(상향 forbidden), startSession의 defaultMode·팀 자식 parentMode 상한·비허락 mail 상한, fork 미상속, sessionPermissionModeSchemaSteps migration과 turns trigger 보존"
 
   - path: packages/core/lophn-agent/waits/commands_test.ts
     covers: [wait-create:created, wait-create:too-many, wait-create:bad-spec, wait-create:not-agent, wait-cancel:cancelled, wait-cancel:person-cancel-wakes, wait-cancel:not-found, wait-cancel:already-ended, wait-deliver:woken, wait-deliver:ended-quietly, wait-deliver:already-ended]
@@ -278,7 +278,7 @@ files:
 
   - path: packages/core/lophn-agent/session/rewind/rewind_test.ts
     covers: [session-rewind-preview:ok, session-rewind-apply:applied, revert-apps-record:recorded, rewind-records-erase:erased]
-    note: "rewind는 고른 시점 뒤 file tool로 바꾼 파일만 되돌리고 shell이 바꾼 파일은 둔다. 앱 rewind 요청은 고른 앱에만 가고 그 결과를 기록한다. session을 지우면 그 session의 tool-results 폴더만 지운다"
+    note: "rewind는 고른 시점 뒤 file tool로 바꾼 파일만 되돌리고 shell이 바꾼 파일은 둔다. 앱 rewind 요청은 고른 앱에만 가고 그 결과를 기록한다"
 
   - path: packages/core/lophn-agent/session/session-model_test.ts
     covers: [session-change-model:ok]

@@ -194,7 +194,11 @@ test("도는 turn이 있는 session은 stop_turn 없이 archive하면 conflict(t
     publish: (_tx, event) => ended.push(event.type),
   };
   const commands = createConversationCommands({ end } as never);
-  const tx = { sql, now: () => "2026-11-19T00:00:01.000Z" } as unknown as Tx;
+  const tx = {
+    sql,
+    now: () => "2026-11-19T00:00:01.000Z",
+    port: () => ({ archive: () => ok(undefined) }),
+  } as unknown as Tx;
   const user = { actor: "user" } as RequestContext;
 
   // 도는 turn이 있으면 확인 없이 보관할 수 없다.

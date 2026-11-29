@@ -1,5 +1,5 @@
 id: completion-notice-navigation
-version: 0.23.202
+version: 0.23.203
 title: Inbox와 toast의 완료 알림이 해당 터미널 탭으로 이동한다
 modules: [packages/shell/main, packages/shell/preload, packages/shell/renderer]
 change: |

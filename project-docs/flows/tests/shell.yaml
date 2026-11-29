@@ -381,6 +381,12 @@ files:
     covers: []
     note: "붙여넣은 그림의 저장 이름이 MIME 확장자를 따르고, 문서 폴더를 구한다"
 
+  - path: packages/shell/renderer/editor/viewers/plugin-file_test.ts
+    covers:
+      - file-viewer-choose:write-conflict
+      - file-viewer-choose:read-only
+    note: "plugin viewer가 받는 file의 쓰기는 마지막으로 읽은 hash를 base로 보내 디스크가 그 뒤에 바뀌었으면 conflict이고 디스크는 그대로다. 읽기 전용 file에는 쓰는 길이 없다"
+
   - path: packages/shell/renderer/editor/save-state_test.ts
     covers:
       - editor-save:saved

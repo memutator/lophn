@@ -1,13 +1,26 @@
-// 파일 탭 본문. 탭 key는 파일 경로이고 확장자로 viewer를 고른다: md는 live preview 편집기, JSON·
-// YAML·코드 같은 text는 CodeMirror 편집기, 이미지와 pdf는 보기만 한다. 파일은 shell main이
-// 디스크에서 직접 읽고 쓴다(project 밖 파일도 같다).
+// 파일 탭 본문. 탭 key는 파일 경로이고 viewer는 slot `shell.file_viewer`의 등록이다: 내장은 md의 live preview 편집기,
+// JSON·YAML·코드 같은 text의 CodeMirror 편집기, 보기만 하는 이미지와 pdf이고, plugin이 같은 확장자에 더할 수 있다.
+// 여럿이면 탭 머리에서 사람이 고르고(설정 `shell.file_viewers`가 확장자마다 기억한다) 고르기 전에는 내장이 연다.
+// 파일은 shell main이 디스크에서 직접 읽고 쓴다(project 밖 파일도, plugin viewer도 같다).
+import { useMemo } from "react";
+import { t } from "@lophn/i18n";
 
-import { fileKindOf } from "./model.ts";
+import type { SlotRegistration } from "../../../protocol/plugins/mod.ts";
+import { useSlot } from "../plugins/slot.tsx";
 import { MediaFileView } from "./media-file-view.tsx";
 import type { ReadingWidthStore } from "./reading-width.ts";
 import type { EditorSessions } from "./sessions.ts";
 import { TextFileView } from "./text-file-view.tsx";
 import type { InfoTabId } from "./info-panel/info-panel.tsx";
+import { ViewerChoiceScope, type ViewerChoiceValue } from "./view-bar.tsx";
+import { PluginFileView } from "./viewers/plugin-file-view.tsx";
+import {
+  type BuiltinViewerName,
+  viewerCandidates,
+  viewerIdOf,
+  viewerKeyOf,
+} from "./viewers/registry.ts";
+import type { ViewerChoiceStore } from "./viewers/viewer-choice.ts";
 
 /** 탭 tooltip에 쓰는 파일 정보. */
 interface DocumentTabMeta {
@@ -51,13 +64,66 @@ export interface DocumentViewProps extends EditorDeps {
     scroll_offset: number;
   }) => void;
   now?: () => number;
+  /** 사람이 고른 viewer의 기억(`useViewerChoice`). 없으면 내장이 연다. */
+  viewerChoice?: ViewerChoiceStore;
+}
+
+function titleOf(registration: SlotRegistration): string {
+  return registration.owner.kind === "builtin"
+    ? t(`document.label.viewer-${registration.render as BuiltinViewerName}`)
+    : (registration.title ?? registration.contribution);
 }
 
 export function DocumentView(props: DocumentViewProps) {
-  const kind = fileKindOf(props.path);
-  return kind === "image" || kind === "pdf" ? (
-    <MediaFileView {...props} />
-  ) : (
-    <TextFileView {...props} />
+  const { path, sessions, viewerChoice } = props;
+  const key = viewerKeyOf(path);
+  const candidates = viewerCandidates(
+    path,
+    useSlot("shell.file_viewer", { key }),
   );
+  // 기억한 viewer가 지금 후보에 없으면(plugin을 껐다, 던졌다) 내장이 열고 기억은 지우지 않는다.
+  const remembered = viewerChoice?.chosen[key];
+  const chosen =
+    candidates.find((one) => viewerIdOf(one) === remembered) ?? candidates[0];
+  const chosenId = chosen === undefined ? "" : viewerIdOf(chosen);
+  const infos = candidates.map((one) => ({
+    id: viewerIdOf(one),
+    title: titleOf(one),
+    source: one.owner.kind,
+  }));
+  // 머리 줄이 값이 바뀔 때마다 다시 그려지므로 내용이 같으면 같은 값을 준다.
+  const signature = JSON.stringify([infos, chosenId]);
+  const value = useMemo<ViewerChoiceValue | null>(
+    () =>
+      infos.length < 2
+        ? null
+        : {
+            candidates: infos,
+            chosen: chosenId,
+            // 탭을 닫을 때처럼 마지막 고침을 보내고, 사람이 남기기를 고르면 바꾸지 않는다.
+            onChoose: (id) => {
+              if (id === chosenId) return;
+              void sessions.leave(path).then((left) => {
+                if (left) viewerChoice?.choose(key, id);
+              });
+            },
+          },
+    [signature, sessions, path, key, viewerChoice],
+  );
+  const view =
+    chosen === undefined || chosen.owner.kind === "builtin" ? (
+      chosen?.render === "image" || chosen?.render === "pdf" ? (
+        <MediaFileView {...props} />
+      ) : (
+        <TextFileView {...props} />
+      )
+    ) : (
+      <PluginFileView
+        registration={chosen}
+        path={path}
+        readOnly={props.readOnly ?? false}
+        sessions={sessions}
+      />
+    );
+  return <ViewerChoiceScope value={value}>{view}</ViewerChoiceScope>;
 }

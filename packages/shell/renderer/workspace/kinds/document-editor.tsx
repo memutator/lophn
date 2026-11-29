@@ -1,5 +1,5 @@
 // document_editor 탭 kind. 파일 하나를 연다. 탭 key는 파일 경로이고 project 안팎 어느 파일이든
-// 같다. 확장자로 viewer를 고른다(md, text, 이미지, pdf).
+// 같다. viewer는 등록이다(내장 md, text, 이미지, pdf와 plugin의 것). 여럿이면 탭에서 고르고 확장자마다 기억한다.
 import { useEffect, useState } from "react";
 import { FileIcon } from "@lophn/ui/primitives";
 
@@ -8,6 +8,7 @@ import { useMachineGrant } from "../../desktop/machines/context.tsx";
 import { transferEditor } from "../../editor/transfer.ts";
 import { DocumentView, type EditorDeps } from "../../editor/document-view.tsx";
 import { fileKindOf, fileNameOf, isInsideFolders } from "../../editor/model.ts";
+import { useViewerChoice } from "../../editor/viewers/viewer-choice.ts";
 import type { TabItem } from "../model.ts";
 import type { WorkspaceSource } from "../source.ts";
 import type { TabHost } from "./host.ts";
@@ -109,6 +110,8 @@ function FileTab({ tab, host }: { tab: TabItem; host: TabHost }) {
   const readOnly = remote && grant === "denied";
   const editor = editorOf(tab, host);
   const folders = useProjectFolders(sourceOf(tab, host), host.projectId);
+  // 고른 viewer는 이 컴퓨터의 설정이라 다른 기계의 file 탭도 이 컴퓨터의 것을 쓴다.
+  const viewerChoice = useViewerChoice(host.machineData(null).core);
   if (!editor) return null;
   return (
     <DocumentView
@@ -117,6 +120,7 @@ function FileTab({ tab, host }: { tab: TabItem; host: TabHost }) {
       sessions={editor.sessions}
       readingWidth={editor.readingWidth}
       readOnly={readOnly}
+      viewerChoice={viewerChoice}
       outside={folders !== null && !isInsideFolders(tab.key, folders)}
       line={lineOf(tab)}
       lineNonce={typeof tab.fields?.nonce === "number" ? tab.fields.nonce : 0}

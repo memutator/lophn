@@ -3,24 +3,39 @@ import { parseOutline } from "../../../protocol/projects/outline-markdown.ts";
 
 export type FileKind = "markdown" | "text" | "image" | "pdf" | "html";
 
-const MARKDOWN = /\.(md|markdown)$/i;
-const IMAGE = /\.(png|jpe?g|gif|webp|svg)$/i;
-const PDF = /\.pdf$/i;
-const HTML = /\.html?$/i;
-
-/** 확장자로 viewer를 고른다. md가 아니고 이미지·pdf·html도 아니면 text 편집기다(html은 artifact 탭이 열고 소스는 text 편집기다). */
-export function fileKindOf(path: string): FileKind {
-  if (MARKDOWN.test(path)) return "markdown";
-  if (IMAGE.test(path)) return "image";
-  if (PDF.test(path)) return "pdf";
-  if (HTML.test(path)) return "html";
-  return "text";
-}
+/** text 말고 종류가 확장자로 정해지는 file. 내장 viewer 등록(`editor/viewers/registry.ts`)과 `fileKindOf`가 같은 표를 쓴다. */
+export const FILE_KIND_EXTENSIONS = {
+  markdown: ["md", "markdown"],
+  image: ["png", "jpg", "jpeg", "gif", "webp", "svg"],
+  pdf: ["pdf"],
+  html: ["html", "htm"],
+} as const satisfies Record<Exclude<FileKind, "text">, readonly string[]>;
 
 /** 경로의 마지막 이름. */
 export function fileNameOf(path: string): string {
   const parts = path.split(/[\\/]/).filter((part) => part !== "");
   return parts.at(-1) ?? path;
+}
+
+/** 점 없는 소문자 확장자. 없으면(`Dockerfile`, `.gitignore`) null이다. */
+export function extensionOf(path: string): string | null {
+  const name = fileNameOf(path);
+  const dot = name.lastIndexOf(".");
+  return dot <= 0 || dot === name.length - 1
+    ? null
+    : name.slice(dot + 1).toLowerCase();
+}
+
+/** 확장자로 file 종류를 정한다. md가 아니고 이미지·pdf·html도 아니면 text다(html은 artifact 탭이 열고 소스는 text 편집기다). */
+export function fileKindOf(path: string): FileKind {
+  const extension = extensionOf(path);
+  if (extension === null) return "text";
+  for (const [kind, extensions] of Object.entries(FILE_KIND_EXTENSIONS)) {
+    if ((extensions as readonly string[]).includes(extension)) {
+      return kind as FileKind;
+    }
+  }
+  return "text";
 }
 
 /** 지침 파일. 없으면 빈 buffer로 열고 첫 저장이 만든다. */

@@ -33,6 +33,7 @@ export const project = {
   "document.button.replace-all": "Replace all",
   "document.button.uncheck-task": "Uncheck task",
   "document.button.use-disk": "Use disk version",
+  "document.button.viewer": "Viewer",
   "document.dialog.delete-body": "This removes the file from disk.",
   "document.dialog.unsaved-many":
     "Some documents have changes that aren't saved to their files yet. Your text stays here if you keep editing.",
@@ -65,6 +66,11 @@ export const project = {
   "document.label.saved": "Saved",
   "document.label.this-document": "this file",
   "document.label.view-only": "View only",
+  "document.label.viewer-builtin": "Built-in",
+  "document.label.viewer-image": "Image",
+  "document.label.viewer-markdown": "Markdown",
+  "document.label.viewer-pdf": "PDF",
+  "document.label.viewer-text": "Text",
   "document.notice.conflict": "Choose which version to keep.",
   "document.notice.info-outside": "This file is outside the project folder.",
   "document.notice.reloaded":

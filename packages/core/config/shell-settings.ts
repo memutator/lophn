@@ -282,6 +282,20 @@ const diffViewSetting = declareSetting({
     "How Source Control diff tabs show changes: one column (`inline`) or old and new side by side (`side-by-side`).",
 });
 
+// 같은 file을 여는 viewer가 여럿일 때 사람이 고른 것. 고른 viewer가 지금 없으면(plugin을 껐다) 값은 두고 내장이 연다.
+const fileViewersSetting = declareSetting({
+  key: "shell.file_viewers",
+  type: z
+    .record(z.string().min(1).max(200), z.string().min(1).max(200))
+    .refine((value) => Object.keys(value).length <= 200),
+  default: {},
+  description:
+    "Which viewer opens a file when more than one can. { <key>: <viewer id> }: the key is the lowercase extension without the dot (`md`), " +
+    "or the whole file name when it has no extension (`Dockerfile`). The viewer id is `builtin:markdown`, `builtin:text`, `builtin:image`, `builtin:pdf`, " +
+    "`plugin.<plugin>.<id>` or `app.<app>.<id>`. A key left out opens in the built-in viewer, and so does one whose viewer is not installed or turned on. " +
+    "A value replaces the whole setting, so read it first and send back every key.",
+});
+
 const densitySetting = declareSetting({
   key: "shell.density",
   type: oneOf(DENSITIES),
@@ -638,6 +652,7 @@ export const shellSettings = [
   textSizeSetting,
   readingWidthSetting,
   diffViewSetting,
+  fileViewersSetting,
   densitySetting,
   webLinksSetting,
   localLinksSetting,

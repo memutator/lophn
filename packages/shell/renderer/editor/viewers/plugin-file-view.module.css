@@ -1,0 +1,17 @@
+/* plugin viewer 탭. 바탕은 탭 본문과 같다. */
+.tab {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: var(--space-0);
+  background: var(--color-surface-base);
+}
+
+.body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: var(--space-0);
+  overflow: auto;
+}

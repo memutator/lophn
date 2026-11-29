@@ -103,6 +103,10 @@ import {
   NewTabMenu,
   TabKinds,
 } from "./project-pages.tsx";
+import {
+  ViewerChoiceMenu,
+  ViewerPlugin,
+} from "./project-files/viewer-choice.tsx";
 
 // WorkflowPanel은 workflow 변경 event를 듣는다. Workspace 밖에서 세우는 page는 provider를 직접 둔다.
 function WithEvents({ children }: { children: React.ReactNode }) {
@@ -866,6 +870,20 @@ export const projectWorkspaceArea: Area = {
       description:
         "이미지와 pdf viewer다. 보기만 하고, 크기 같은 정보는 card 머리 줄에 있으며 바탕이 본문과 같다.",
       render: () => <MediaFiles />,
+    },
+    {
+      id: "new-viewer-choice",
+      title: "Document · choose a viewer",
+      description:
+        "같은 file을 여는 viewer가 둘 이상일 때만 머리 줄 맨 앞에 지금 viewer 이름 단추가 선다. 누르면 후보가 보이고 고른 것에 표시가 붙으며 내장 viewer는 늘 후보에 있고 Built-in이 적힌다. plugin viewer가 없는 사람에게는 이 단추가 없다.",
+      render: () => <ViewerChoiceMenu />,
+    },
+    {
+      id: "new-viewer-plugin",
+      title: "Document · plugin viewer",
+      description:
+        "고른 plugin viewer가 본문을 그린다. 머리 줄에는 viewer 고르기만 있고 Info, Delete, 저장 상태는 없다. 확장자마다 고른 것을 기억하고 plugin이 넘어지면 이 탭은 내장 viewer로 돌아온다.",
+      render: () => <ViewerPlugin />,
     },
     {
       id: "new-file-reloaded",

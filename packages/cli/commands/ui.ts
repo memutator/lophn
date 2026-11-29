@@ -1,4 +1,4 @@
-// `lophn ui show|update`: coding agent(harness)가 대화에 surface를 올린다. lophn agent는 같은 명령을 tool `ui.show_surface`·`ui.update_surface`로 쓴다.
+// `lophn ui show|update`: coding agent(harness)가 대화에 surface를 올린다. lophn agent는 `lophn` tool로 같은 명령을 부른다(`args: ["ui","show","--input","<json>"]`).
 // 검사와 저장은 core route가 한다. 이 file은 어느 대화에 올릴지만 고른다.
 import { z } from "zod";
 import { err, ok, type LophnError, type Result } from "../../base/mod.ts";
@@ -30,14 +30,14 @@ function sessionOf(ctx: CommandContext): Result<string, LophnError> {
 }
 
 const SHARED =
-  " Works in a lophn conversation: in a coding agent chat tab (its GUI) and in a background coding agent run, without LOPHN_AGENT_CREDENTIAL_FILE; a plain terminal is refused with invalid_input. A lophn agent uses its ui.show_surface and ui.update_surface tools instead. The person's button press arrives as your next user message (a line with the button and its values, then <lophn-ui-action>); a button on an old revision or an already answered surface is locked. The components are listed in the lophn-agent skill. Never ask for secrets in a surface (lophn ask secret).";
+  " Works in a lophn conversation: in a coding agent chat tab (its GUI) and in a background coding agent run, without LOPHN_AGENT_CREDENTIAL_FILE; a plain terminal is refused with invalid_input. A lophn agent runs it through the lophn tool with --input (--input-file does not work there: the tool reads no files). The person's button press arrives as your next user message (a line with the button and its values, then <lophn-ui-action>); a button on an old revision or an already answered surface is locked. The components are listed in the lophn-agent skill (a lophn agent has them in its instructions). Never ask for secrets in a surface (lophn ask secret).";
 
 const show = defineCommand({
   name: "ui.show",
   summary:
     "Show a screen (a surface) with buttons and inputs in the conversation",
   description:
-    'Show an A2UI v1.0 surface in the conversation: a choice, a table, values to correct, a confirm button. Give the input as JSON with --input-file <path> or --input: {"messages":[{"version":"1.0","createSurface":{"surfaceId":"pick","catalogId":"lophn:kit:1","components":[{"id":"root","component":"Text","text":"Hello"}]}}]}. surfaceId must be new in this conversation; later messages of the same surfaceId update it. Result: {surface_id, revision}. invalid_input lists the issues with their paths.' +
+    `Show an A2UI v1.0 surface in the conversation: a choice, a table, values to correct, a confirm button. Give the input as JSON with --input '<json>' (a binary can also use --input-file <path>): {"messages":[{"version":"1.0","createSurface":{"surfaceId":"pick","catalogId":"lophn:kit:1","components":[{"id":"root","component":"Text","text":"Hello"}]}}]}. surfaceId must be new in this conversation; later messages of the same surfaceId update it. Result: {surface_id, revision}. invalid_input lists the issues with their paths.` +
     SHARED,
   input: z.strictObject({
     messages: z.array(a2uiMessageSchema).min(1),
@@ -66,7 +66,7 @@ const update = defineCommand({
   name: "ui.update",
   summary: "Send a new revision of a surface you showed",
   description:
-    'Send a new revision of a surface: components (replace or add by id) and/or data ({"path": "/json/pointer", "value": ...}; null deletes the key; without path it replaces the whole data model). Use --input-file <path> or --input for the JSON: lophn ui update pick --input \'{"data":{"path":"/choice","value":"b"}}\'. The person\'s screen shows only the latest revision. Result: {surface_id, revision}.' +
+    `Send a new revision of a surface: components (replace or add by id) and/or data ({"path": "/json/pointer", "value": ...}; null deletes the key; without path it replaces the whole data model). Give the JSON with --input (a binary can also use --input-file <path>): lophn ui update pick --input '{"data":{"path":"/choice","value":"b"}}'. The person's screen shows only the latest revision. Result: {surface_id, revision}.` +
     SHARED,
   input: z.strictObject({
     surface_id: updateSurface.input.shape.surface_id,

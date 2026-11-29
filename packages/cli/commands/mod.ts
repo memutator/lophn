@@ -29,6 +29,7 @@ import { SKILL_COMMANDS } from "./skill.ts";
 import { TAB_COMMANDS } from "./tab.ts";
 import { TERMINAL_COMMANDS } from "./terminal.ts";
 import type { Command } from "./types.ts";
+import { UI_COMMANDS } from "./ui.ts";
 import { UPDATE_COMMANDS } from "./update.ts";
 import { WAIT_COMMANDS } from "./wait.ts";
 import { WORKFLOW_COMMANDS } from "./workflow.ts";
@@ -73,6 +74,7 @@ export const COMMANDS: readonly Command[] = [
   ...SKILL_COMMANDS,
   ...TAB_COMMANDS,
   ...TERMINAL_COMMANDS,
+  ...UI_COMMANDS,
   ...UPDATE_COMMANDS,
   ...WORKFLOW_COMMANDS,
   ...WORKTREE_COMMANDS,

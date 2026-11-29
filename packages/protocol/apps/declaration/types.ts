@@ -394,6 +394,7 @@ export const RESERVED_APP_SLUGS: readonly string[] = [
   "kind",
   "settings",
   "visual",
+  "ui",
   "workflow",
   "job",
   "mcp",

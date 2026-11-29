@@ -48,6 +48,16 @@ import {
 } from "../../protocol/coding-agent/credential-env.ts";
 import type { ContentBlock } from "../../protocol/lophn-agent/content-block.ts";
 import type { HarnessGuiAdapter, HarnessGuiRun } from "./adapter.ts";
+import {
+  createSurfaceBook,
+  keepActions,
+  readActionBlocks,
+  takeAction,
+  takeBlocks,
+  takePosted,
+  textBlocks,
+  type UiActionRef,
+} from "./a2ui-blocks.ts";
 import { resendQueue, swapQueued } from "./queue.ts";
 import { classifyBlocks, type ReceivedText } from "./received.ts";
 
@@ -1207,6 +1217,15 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
       const approvals = new Map<string, ApprovalWait>();
       const asks = new Map<string, AskWait>();
       const queue: { id: string; at: string; content: ContentBlock[] }[] = [];
+      // surface의 마지막 판과 답한 판. handle 상태를 읽지 못해 adapter가 낸 것과 받은 action으로만 고친다.
+      let book = createSurfaceBook();
+      // 단추로 보낸 메시지(id)가 CLI에 보낼 글과 항목 표시. 항목에는 한 줄(`content`)만 보인다.
+      const actions = new Map<
+        string,
+        { cli: ContentBlock[]; ref: UiActionRef }
+      >();
+      const wired = (id: string, content: ContentBlock[]) =>
+        actions.get(id)?.cli ?? content;
       // retry가 다시 보낼 사람 메시지. turn마다 첫 메시지다.
       const userOf = new Map<string, ContentBlock[]>();
       // ACP turn → app-server turn. rewind·fork가 어느 turn인지 안다.
@@ -1396,6 +1415,13 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
         // 다른 agent가 넣은 글이다. 사람 메시지가 아니라 rewind 글도 bookmark(origin)도 아니다.
         received: ReceivedText | null = null,
       ) {
+        // 지난 대화와 다른 client가 보낸 단추 메시지는 글 끝의 tag를 떼어 표시로 되돌린다.
+        const acted =
+          received === null && !actions.has(id)
+            ? readActionBlocks(content, book)
+            : null;
+        if (acted !== null) content = acted.content;
+        const ui_action = acted?.ui_action ?? actions.get(id)?.ref;
         const owner = delivery === "steer" ? lane.turn : ensureTurn(lane);
         if (received === null && owner !== null && !lane.hasUser) {
           lane.hasUser = true;
@@ -1421,6 +1447,7 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
                 : [{ type: "text", text: received.text }],
             reasoning: null,
             cards: [],
+            ...(ui_action === undefined ? {} : { ui_action }),
             complete: true,
           },
         });
@@ -1768,6 +1795,9 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
       // origin은 그 CLI 자신의 message id다. message_recorded에는 칸이 없어 따로 낸다.
       function record(lane: Lane, text: string, origin: string) {
         const message = ids.newId("msg");
+        // subagent의 글은 사람에게 보이는 답이 아니다.
+        const taken =
+          lane === root ? takeBlocks(text, book) : { text, surfaces: [] };
         emit(lane, {
           type: "message_recorded",
           turn: ensureTurn(lane),
@@ -1776,12 +1806,15 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
           seq: ++lane.seq,
           at: now(),
           body: {
-            content: [{ type: "text", text }],
+            content: textBlocks(taken.text),
             reasoning:
               lane.reasoning === ""
                 ? null
                 : { text: lane.reasoning, duration_ms: null },
             cards: [],
+            ...(taken.surfaces.length === 0
+              ? {}
+              : { surfaces: taken.surfaces }),
           },
         });
         emit(lane, { type: "origin_set", message, origin });
@@ -2254,7 +2287,7 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
           delivery: "next_turn",
           turn: id,
         });
-        begin(next.id, inputOf(next.content));
+        begin(next.id, inputOf(wired(next.id, next.content)));
       }
 
       function endTurn(
@@ -2331,7 +2364,7 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
 
       function sendNow(id: string, content: ContentBlock[]) {
         addUser(root, id, content, "next_turn", id);
-        if (dead === null) begin(id, inputOf(content));
+        if (dead === null) begin(id, inputOf(wired(id, content)));
         else endTurn(root, "failed", dead);
       }
 
@@ -2348,7 +2381,7 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
             threadId,
             expectedTurnId: root.codexTurn,
             clientUserMessageId: id,
-            input: inputOf(content),
+            input: inputOf(wired(id, content)),
           });
         } catch {
           refused();
@@ -2360,7 +2393,11 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
       function enqueue(id: string, content: ContentBlock[]) {
         const queued = { id, at: now(), content };
         queue.push(queued);
-        publish({ type: "message_queued", queued });
+        const ui_action = actions.get(id)?.ref;
+        publish({
+          type: "message_queued",
+          queued: ui_action === undefined ? queued : { ...queued, ui_action },
+        });
       }
 
       // --- subagent 조작: 자식 thread의 도는 turn을 멈추거나 방향을 준다. 도는 turn이 없으면 새 turn이다.
@@ -3152,6 +3189,8 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
           closeApproval(wait, "cancelled", undefined, false);
         useThread(opened);
         queue.length = 0;
+        book = createSurfaceBook();
+        actions.clear();
         userOf.clear();
         wireOf.clear();
         sent.clear();
@@ -3443,12 +3482,25 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
       function handle(message: AcpInput) {
         switch (message.type) {
           case "send": {
+            if (message.ui_action !== undefined) {
+              const taken = takeAction(
+                { content: message.content, ui_action: message.ui_action },
+                book,
+                now(),
+              );
+              if (taken === null) return;
+              actions.set(message.id, {
+                cli: [{ type: "text", text: taken.cliText }],
+                ref: taken.ui_action,
+              });
+            }
             // 보낸 말이 async 질문의 답을 대신한다(Claude의 human_message와 같다).
             for (const [call, wait] of [...asks])
               if (wait.rpc === null) closeQuestion(call, "cancelled");
             const first = message.content[0];
             // TUI처럼 친 글이 `!`로 시작해 와도 model로 보내지 않는다.
             if (
+              !actions.has(message.id) &&
               first?.type === "text" &&
               first.text.startsWith("!") &&
               first.text.trim().length > 1
@@ -3507,6 +3559,33 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
               },
               () => {},
             );
+            return;
+          }
+          case "post_surface": {
+            // core가 CLI `lophn ui show|update`를 검사해 넘긴 판이다. 판이 책과 이어지지 않으면 버린다.
+            const surface = takePosted(message.surface, book);
+            if (surface === null) return;
+            emit(root, {
+              type: "message_added",
+              item: {
+                kind: "message",
+                id: ids.newId("msg"),
+                seq: ++root.seq,
+                at: now(),
+                actor: "agent",
+                sender: null,
+                call: null,
+                reply_to: null,
+                delivery: "next_turn",
+                turn: root.turn,
+                origin: null,
+                content: [],
+                reasoning: null,
+                cards: [],
+                surfaces: [surface],
+                complete: true,
+              },
+            });
             return;
           }
           case "stop":
@@ -3575,7 +3654,7 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
           }
           case "edit_queued": {
             const queued = queue.find((one) => one.id === message.message);
-            if (queued === undefined) return;
+            if (queued === undefined || actions.has(queued.id)) return;
             queued.content = message.content;
             resendQueue(queue, publish, now());
             return;
@@ -3583,7 +3662,11 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
           case "move_queued": {
             if (swapQueued(queue, message.message, message.direction) === null)
               return;
-            resendQueue(queue, publish, now());
+            resendQueue(
+              queue,
+              keepActions(publish, (id) => actions.get(id)?.ref),
+              now(),
+            );
             return;
           }
           case "set_model":

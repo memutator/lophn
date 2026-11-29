@@ -45,6 +45,15 @@ import {
 } from "../../protocol/coding-agent/credential-env.ts";
 import type { ContentBlock } from "../../protocol/lophn-agent/content-block.ts";
 import type { HarnessGuiAdapter } from "./adapter.ts";
+import {
+  createSurfaceBook,
+  readActionBlocks,
+  takeAction,
+  takeBlocks,
+  takePosted,
+  textBlocks,
+  type UiActionRef,
+} from "./a2ui-blocks.ts";
 import { swapQueued } from "./queue.ts";
 import { classifyReceived } from "./received.ts";
 
@@ -874,6 +883,13 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
     const acpOf = new Map<string, string>();
     const serverOf = new Map<string, string>();
     const own = new Map<string, ContentBlock[]>();
+    // surface의 마지막 판과 답한 판. handle 상태를 읽지 못해 adapter가 낸 것과 받은 action으로만 고친다.
+    let book = createSurfaceBook();
+    // 단추로 보낸 메시지(id)가 CLI에 보낼 글과 항목 표시. 항목에는 한 줄(`content`)만 보인다.
+    const actions = new Map<
+      string,
+      { cli: ContentBlock[]; ref: UiActionRef }
+    >();
     // 다른 client(TUI, lophn)가 넣은 lophn call·reply 따위. 줄의 항목에는 보낸 쪽이 없어 줄에 세우지 않고 넘겨질 때 받은 메시지로 그린다.
     const foreign = new Map<string, Json>();
     const deliveryOf = new Map<string, "steer" | "queue">();
@@ -969,10 +985,15 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
       return lane.turn;
     }
 
+    // subagent의 글은 사람에게 보이는 답이 아니라 `<a2ui>` 블록을 surface로 바꾸지 않는다.
+    const takeText = (lane: Lane, text: string) =>
+      lane === main ? takeBlocks(text, book) : { text, surfaces: [] };
+
     function flushWriting(lane: Lane) {
       const writing = lane.writing;
       if (writing === null || (writing.text === "" && writing.reasoning === ""))
         return;
+      const taken = takeText(lane, writing.text);
       lane.emit({
         type: "message_recorded",
         turn: startTurn(lane),
@@ -981,13 +1002,13 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
         seq: ++lane.seq,
         at: now(),
         body: {
-          content:
-            writing.text === "" ? [] : [{ type: "text", text: writing.text }],
+          content: textBlocks(taken.text),
           reasoning:
             writing.reasoning === ""
               ? null
               : { text: writing.reasoning, duration_ms: null },
           cards: [],
+          ...(taken.surfaces.length === 0 ? {} : { surfaces: taken.surfaces }),
         },
       });
       lane.writing = null;
@@ -1515,6 +1536,7 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
       // server 명령(`/review`)은 template이 펼쳐진 글로 온다. 우리가 보낸 명령은 친 글을 보인다.
       const typed = pendingCommand;
       pendingCommand = null;
+      const ui_action = actions.get(acp)?.ref;
       emit({
         type: "message_queued",
         queued: {
@@ -1525,6 +1547,7 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
             (typed !== null && acp === inbox
               ? [{ type: "text", text: typed }]
               : contentOf(payload.text, payload.files)),
+          ...(ui_action === undefined ? {} : { ui_action }),
         },
       });
     }
@@ -2220,6 +2243,7 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
 
     function recordText(lane: Lane, text: string, reasoning: string) {
       if (text === "" && reasoning === "") return;
+      const taken = takeText(lane, text);
       lane.emit({
         type: "message_recorded",
         turn: startTurn(lane),
@@ -2228,10 +2252,11 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
         seq: ++lane.seq,
         at: now(),
         body: {
-          content: text === "" ? [] : [{ type: "text", text }],
+          content: textBlocks(taken.text),
           reasoning:
             reasoning === "" ? null : { text: reasoning, duration_ms: null },
           cards: [],
+          ...(taken.surfaces.length === 0 ? {} : { surfaces: taken.surfaces }),
         },
       });
     }
@@ -2245,10 +2270,13 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
       replay: boolean,
     ) {
       const received = classifyReceived(str(payload.text));
-      const content =
+      const read =
         received === null
           ? contentOf(payload.text, payload.files)
           : [{ type: "text" as const, text: received.text }];
+      // 지난 대화와 다른 client가 보낸 단추 메시지는 글 끝의 tag를 떼어 표시로 되돌린다.
+      const acted = received === null ? readActionBlocks(read, book) : null;
+      const content = acted?.content ?? read;
       const steered = lane.turnHasUser;
       const turnId = startTurn(lane);
       lane.turnHasUser = true;
@@ -2271,6 +2299,7 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
           content,
           reasoning: null,
           cards: [],
+          ...(acted === null ? {} : { ui_action: acted.ui_action }),
           complete: true,
         },
       });
@@ -2430,8 +2459,9 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
       content: ContentBlock[],
       delivery: "steer" | "queue",
     ) {
-      const { text, files } = promptOf(content);
-      if (text.startsWith("!")) return runShell(text.slice(1));
+      const { text, files } = promptOf(actions.get(id)?.cli ?? content);
+      if (!actions.has(id) && text.startsWith("!"))
+        return runShell(text.slice(1));
       // 되돌린 구간은 다음 보내기 전에 확정한다(TUI·데스크톱과 같다).
       if (reverted) {
         await api.revertCommit(sessionId);
@@ -2498,7 +2528,10 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
       forms.clear();
       reverted = false;
       hiddenId = null;
-      if (hide !== undefined) hideFrom(hide, "messages_only", 0);
+      if (hide !== undefined) {
+        hideFrom(hide, "messages_only", 0);
+        book = createSurfaceBook();
+      }
       const created = await api.get(id);
       publishMeta({ cli_session: id, title: str(created.title) || null });
       // 새 session의 사람 메시지는 옛 id와 달라서, 순서대로 짝지어 rewind·fork가 맞는 id를 쓰게 한다.
@@ -2550,6 +2583,8 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
       deliveryOf.clear();
       userOf.clear();
       replayChildren = [];
+      book = createSurfaceBook();
+      actions.clear();
       lastTodos = null;
       pendingCommand = null;
       rewindFiles = false;
@@ -2777,7 +2812,19 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
         return;
       }
       switch (input.type) {
-        case "send":
+        case "send": {
+          if (input.ui_action !== undefined) {
+            const taken = takeAction(
+              { content: input.content, ui_action: input.ui_action },
+              book,
+              now(),
+            );
+            if (taken === null) return;
+            actions.set(input.id, {
+              cli: [{ type: "text", text: taken.cliText }],
+              ref: taken.ui_action,
+            });
+          }
           await attempt("Send", () =>
             sendPrompt(
               input.id,
@@ -2786,6 +2833,34 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
             ),
           );
           return;
+        }
+        case "post_surface": {
+          // core가 CLI `lophn ui show|update`를 검사해 넘긴 판이다. 판이 책과 이어지지 않으면 버린다.
+          const surface = takePosted(input.surface, book);
+          if (surface === null) return;
+          emit({
+            type: "message_added",
+            item: {
+              kind: "message",
+              id: ids.newId("msg"),
+              seq: ++main.seq,
+              at: now(),
+              actor: "agent",
+              sender: null,
+              call: null,
+              reply_to: null,
+              delivery: "next_turn",
+              turn: main.turn,
+              origin: null,
+              content: [],
+              reasoning: null,
+              cards: [],
+              surfaces: [surface],
+              complete: true,
+            },
+          });
+          return;
+        }
         case "retry": {
           const content = userOf.get(input.turn);
           if (content !== undefined)
@@ -2818,6 +2893,7 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
           return;
         }
         case "edit_queued": {
+          if (actions.has(input.message)) return;
           const order = mirror.queued.map((one) =>
             one.id === input.message ? { ...one, content: input.content } : one,
           );

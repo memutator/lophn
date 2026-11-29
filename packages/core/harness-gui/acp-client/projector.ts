@@ -29,6 +29,17 @@ import type {
 } from "../../../protocol/acp/state.ts";
 import type { AcpApprovalSubject } from "../../../protocol/approvals/gate-call.ts";
 import type { ContentBlock } from "../../../protocol/lophn-agent/content-block.ts";
+import {
+  createSurfaceBook,
+  keepActions,
+  readAction,
+  takeAction,
+  takeBlocks,
+  takePosted,
+  textBlocks,
+  type SurfaceBook,
+  type UiActionRef,
+} from "../a2ui-blocks.ts";
 import { resendQueue, swapQueued } from "../queue.ts";
 import { classifyReceived, type ReceivedText } from "../received.ts";
 import type {
@@ -328,6 +339,12 @@ export function createAcpSessionProjector(
   const turnText = new Map<string, string>();
   const tasks = new Map<string, AcpTask>();
   let queue: QueuedEntry[] = [];
+  // surface의 마지막 판과 답한 판. handle 상태를 읽지 못해 projector가 낸 것과 받은 action으로만 고친다.
+  // collect replay는 새 책으로 다시 채우고, 끝내지 못하면 옛 책으로 돌아간다.
+  let book = createSurfaceBook();
+  let savedBook: SurfaceBook | null = null;
+  // 단추로 보낸 메시지(id)가 CLI에 보낼 글과 항목 표시. 항목에는 한 줄(`content`)만 보인다.
+  const actions = new Map<string, { cliText: string; ref: UiActionRef }>();
   let dialogs: Dialog[] = [];
   let openDialog: Dialog | null = null;
 
@@ -583,9 +600,14 @@ export function createAcpSessionProjector(
   function addMessage(
     id: string,
     content: ContentBlock[],
-    extra?: { received?: ReceivedText; delivery?: "next_turn" | "steer" },
+    extra?: {
+      received?: ReceivedText;
+      delivery?: "next_turn" | "steer";
+      ui_action?: UiActionRef;
+    },
   ): string {
     const mine = ensureTurn();
+    const ui_action = extra?.ui_action ?? actions.get(id)?.ref;
     emit({
       type: "message_added",
       item: {
@@ -603,6 +625,7 @@ export function createAcpSessionProjector(
         content,
         reasoning: null,
         cards: [],
+        ...(ui_action === undefined ? {} : { ui_action }),
         complete: true,
       },
     });
@@ -620,7 +643,12 @@ export function createAcpSessionProjector(
         received,
       });
     } else {
-      addMessage(ids.newId("msg"), [{ type: "text", text }]);
+      const acted = readAction(text, book);
+      addMessage(
+        ids.newId("msg"),
+        [{ type: "text", text: acted?.text ?? text }],
+        acted === null ? undefined : { ui_action: acted.ui_action },
+      );
     }
   }
 
@@ -634,6 +662,7 @@ export function createAcpSessionProjector(
     }
     if (current.text === "" && current.thought === "") return;
     turnWork = true;
+    const taken = takeBlocks(current.text, book);
     emit({
       type: "message_recorded",
       turn: ensureTurn(),
@@ -642,13 +671,13 @@ export function createAcpSessionProjector(
       seq: ++seq,
       at: now(),
       body: {
-        content:
-          current.text === "" ? [] : [{ type: "text", text: current.text }],
+        content: textBlocks(taken.text),
         reasoning:
           current.thought === ""
             ? null
             : { text: current.thought, duration_ms: null },
         cards: [],
+        ...(taken.surfaces.length === 0 ? {} : { surfaces: taken.surfaces }),
       },
     });
   }
@@ -1944,7 +1973,10 @@ export function createAcpSessionProjector(
       endTurn("failed", { code: "unavailable", message: dead });
       return;
     }
-    dispatchPrompt(await blocksOf(one.content, text), {});
+    dispatchPrompt(
+      await blocksOf(one.content, actions.get(one.id)?.cliText ?? text),
+      {},
+    );
   }
 
   async function beginMaintenanceTurn(
@@ -1983,9 +2015,10 @@ export function createAcpSessionProjector(
     } else {
       addMessage(one.id, one.content, { delivery: "steer" });
     }
-    dispatchPrompt(await blocksOf(one.content, one.text), {
-      steer: { id: one.id, content: one.content, text: one.text },
-    });
+    dispatchPrompt(
+      await blocksOf(one.content, actions.get(one.id)?.cliText ?? one.text),
+      { steer: { id: one.id, content: one.content, text: one.text } },
+    );
   }
 
   function flushQueue(): void {
@@ -2017,9 +2050,15 @@ export function createAcpSessionProjector(
 
   function enqueueEntry(entry: QueuedEntry): void {
     queue.push(entry);
+    const ui_action = actions.get(entry.id)?.ref;
     emit({
       type: "message_queued",
-      queued: { id: entry.id, at: now(), content: entry.content },
+      queued: {
+        id: entry.id,
+        at: now(),
+        content: entry.content,
+        ...(ui_action === undefined ? {} : { ui_action }),
+      },
     });
   }
 
@@ -2084,8 +2123,17 @@ export function createAcpSessionProjector(
   async function onSend(
     message: Extract<AcpInput, { type: "send" }>,
   ): Promise<void> {
+    if (message.ui_action !== undefined) {
+      const taken = takeAction(
+        { content: message.content, ui_action: message.ui_action },
+        book,
+        now(),
+      );
+      if (taken === null) return;
+      actions.set(message.id, { cliText: taken.cliText, ref: taken.ui_action });
+    }
     const text = textOf(message.content);
-    const slash = SLASH.exec(text.trim());
+    const slash = actions.has(message.id) ? null : SLASH.exec(text.trim());
     if (slash?.[1] !== undefined) {
       return handleSlash(slash[1], slash[2]?.trim() ?? "", {
         id: message.id,
@@ -2314,6 +2362,8 @@ export function createAcpSessionProjector(
       if (mode === "collect") {
         collecting = true;
         collectBuffer = [];
+        savedBook = book;
+        book = createSurfaceBook();
       }
     },
     onSessionOpened({ sessionId: nextId, data, mode, method }) {
@@ -2343,6 +2393,7 @@ export function createAcpSessionProjector(
         const replayed = collectBuffer;
         collectBuffer = [];
         collecting = false;
+        savedBook = null;
         metaReady = true;
 
         const batch: AcpUpdate[] = [];
@@ -2363,6 +2414,8 @@ export function createAcpSessionProjector(
       }
     },
     abortReplay() {
+      if (savedBook !== null) book = savedBook;
+      savedBook = null;
       collecting = false;
       collectBuffer = [];
       replayUserText = null;
@@ -2457,7 +2510,7 @@ export function createAcpSessionProjector(
         }
         case "edit_queued": {
           const one = queue.find((it) => it.id === message.message);
-          if (one === undefined) return;
+          if (one === undefined || actions.has(one.id)) return;
           one.content = message.content;
           one.text = textOf(message.content);
           resendQueue(queue, emit, now());
@@ -2467,7 +2520,38 @@ export function createAcpSessionProjector(
           if (swapQueued(queue, message.message, message.direction) === null) {
             return;
           }
-          resendQueue(queue, emit, now());
+          resendQueue(
+            queue,
+            keepActions(emit, (id) => actions.get(id)?.ref),
+            now(),
+          );
+          return;
+        }
+        case "post_surface": {
+          // core가 CLI `lophn ui show|update`를 검사해 넘긴 판이다. 판이 책과 이어지지 않으면 버린다.
+          const surface = takePosted(message.surface, book);
+          if (surface === null) return;
+          emit({
+            type: "message_added",
+            item: {
+              kind: "message",
+              id: ids.newId("msg"),
+              seq: ++seq,
+              at: now(),
+              actor: "agent",
+              sender: null,
+              call: null,
+              reply_to: null,
+              delivery: "next_turn",
+              turn,
+              origin: null,
+              content: [],
+              reasoning: null,
+              cards: [],
+              surfaces: [surface],
+              complete: true,
+            },
+          });
           return;
         }
         case "set_model":
@@ -2549,6 +2633,8 @@ export function createAcpSessionProjector(
       tasks.clear();
       childLanes.clear();
       queue = [];
+      book = createSurfaceBook();
+      actions.clear();
       dialogs = [];
       openDialog = null;
       warnings = [];

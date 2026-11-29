@@ -80,6 +80,15 @@ import {
 import { SESSION_AUTO_TITLE_MAX } from "../../protocol/lophn-agent/sessions.ts";
 import type { HarnessGuiAdapter } from "./adapter.ts";
 import { replayImages } from "./images.ts";
+import {
+  createSurfaceBook,
+  readAction,
+  takeAction,
+  takeBlocks,
+  takePosted,
+  textBlocks,
+  type UiActionRef,
+} from "./a2ui-blocks.ts";
 import { swapQueued } from "./queue.ts";
 import {
   classifyReceived,
@@ -905,9 +914,17 @@ type Queued = {
   at: string;
   content: ContentBlock[];
   priority: "now" | "next" | "later";
+  /** 단추를 눌러 보낸 메시지: CLI에는 `content` 대신 `cli`(한 줄 뒤에 action tag)를 보낸다. */
+  cli?: ContentBlock[];
+  ui_action?: UiActionRef;
 };
-// ACP 줄 항목은 strict라 adapter만 쓰는 priority를 떼고 낸다.
-const shown = ({ id, at, content }: Queued) => ({ id, at, content });
+// ACP 줄 항목은 strict라 adapter만 쓰는 priority와 cli를 떼고 낸다.
+const shown = ({ id, at, content, ui_action }: Queued) => ({
+  id,
+  at,
+  content,
+  ...(ui_action === undefined ? {} : { ui_action }),
+});
 /** query 하나. rewind·fork가 query를 바꾸면 옛 것의 메시지는 버린다. */
 type Live = {
   q: Cancelable;
@@ -1115,6 +1132,8 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
     // `/goal`처럼 사람에게 보이지 않는 명령의 uuid. 그 result는 turn을 닫지 않는다.
     const silent = new Set<string>();
     // ACP 메시지 id → SDK uuid(사람 메시지와 assistant 메시지). rewind·fork·retry가 쓴다.
+    // surface의 마지막 판과 답한 판. handle 상태를 읽지 못해 adapter가 낸 것과 받은 action으로만 고친다.
+    let book = createSurfaceBook();
     const uuidOfMessage = new Map<string, string>();
     const contentOfMessage = new Map<string, ContentBlock[]>();
     const userOfTurn = new Map<string, string>();
@@ -1477,6 +1496,7 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
       content: ContentBlock[],
       at: string,
       uuid: string,
+      ui_action?: UiActionRef,
     ) {
       const turnId = ensureTurn(lane);
       if (uuid !== "") lane.seen.add(uuid);
@@ -1502,6 +1522,7 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
           content,
           reasoning: null,
           cards: [],
+          ...(ui_action === undefined ? {} : { ui_action }),
           complete: true,
         },
       });
@@ -2041,6 +2062,11 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
           const id = ids.newId("msg");
           if (lane === root && message.uuid !== undefined)
             uuidOfMessage.set(id, message.uuid);
+          // subagent의 글은 사람에게 보이는 답이 아니다.
+          const taken =
+            lane === root
+              ? takeBlocks(block.text, book)
+              : { text: block.text, surfaces: [] };
           lane.emit({
             type: "message_recorded",
             turn: ensureTurn(lane),
@@ -2049,12 +2075,15 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
             seq: ++lane.seq,
             at: now(),
             body: {
-              content: [{ type: "text", text: block.text }],
+              content: textBlocks(taken.text),
               reasoning:
                 lane.reasoning === ""
                   ? null
                   : { text: lane.reasoning, duration_ms: null },
               cards: [],
+              ...(taken.surfaces.length === 0
+                ? {}
+                : { surfaces: taken.surfaces }),
             },
           });
           lane.reasoning = "";
@@ -2883,7 +2912,11 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
               }),
             );
             const notes = images.length - pictures.length;
-            const shown = [text, ...Array(notes).fill(IMAGE_NOTE)]
+            const acted = readAction(text, book);
+            const shown = [
+              acted?.text ?? text,
+              ...Array(notes).fill(IMAGE_NOTE),
+            ]
               .filter((one) => one !== "")
               .join("\n");
             addUser(
@@ -2897,6 +2930,7 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
               ],
               now(),
               message.uuid,
+              acted?.ui_action,
             );
           }
           totals.turns += 1;
@@ -3331,13 +3365,14 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
       id: string,
       content: ContentBlock[],
       delivery: "next_turn" | "steer" = "next_turn",
+      action?: { cli: ContentBlock[]; ref: UiActionRef },
     ) {
       const uuid = uuidOf(ids);
-      const body = await contentOf(sdk, content);
+      const body = await contentOf(sdk, action?.cli ?? content);
       if (dead !== null) {
         // CLI가 끝난 뒤 첫 메시지: 같은 session id로 query를 다시 연다. 못 열면 `failure`가 이 turn을 실패로 닫는다.
         const old = retire();
-        addUser(root, id, content, now(), uuid);
+        addUser(root, id, content, now(), uuid, action?.ref);
         await revive(old);
         empty = false;
         live.input.push(userMessage(uuid, body));
@@ -3345,12 +3380,20 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
       }
       empty = false;
       if (root.turn === null) {
-        addUser(root, id, content, now(), uuid);
+        addUser(root, id, content, now(), uuid, action?.ref);
         live.input.push(userMessage(uuid, body));
         return;
       }
       const priority = delivery === "steer" ? "next" : "later";
-      const wait: Queued = { id, at: now(), content, priority };
+      const wait: Queued = {
+        id,
+        at: now(),
+        content,
+        priority,
+        ...(action === undefined
+          ? {}
+          : { cli: action.cli, ui_action: action.ref }),
+      };
       queued.set(uuid, wait);
       publish({ type: "message_queued", queued: shown(wait) });
       live.input.push(userMessage(uuid, body, priority));
@@ -3422,7 +3465,11 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
         queued.set(uuid, one);
         publish({ type: "message_queued", queued: shown(one) });
         live.input.push(
-          userMessage(uuid, await contentOf(sdk, one.content), one.priority),
+          userMessage(
+            uuid,
+            await contentOf(sdk, one.cli ?? one.content),
+            one.priority,
+          ),
         );
       }
     }
@@ -3733,6 +3780,7 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
       const old = retire();
       const first = mirror.items[0];
       if (first !== undefined) hideFrom(first.id, "messages_only", 0);
+      book = createSurfaceBook();
       await reopen(old, { sessionId: uuidOf(ids) });
       resetStats();
     }
@@ -3743,6 +3791,7 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
       const keep = await saved(target);
       const old = retire();
       publish({ type: "session_reset" });
+      book = createSurfaceBook();
       uuidOfMessage.clear();
       contentOfMessage.clear();
       userOfTurn.clear();
@@ -3783,10 +3832,50 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
     async function handle(message: AcpInput) {
       switch (message.type) {
         case "send": {
+          if (message.ui_action !== undefined) {
+            const taken = takeAction(
+              { content: message.content, ui_action: message.ui_action },
+              book,
+              now(),
+            );
+            if (taken === null) return;
+            await sendText(message.id, message.content, message.delivery, {
+              cli: [{ type: "text", text: taken.cliText }],
+              ref: taken.ui_action,
+            });
+            return;
+          }
           const command = shellOf(message.content);
           if (command === null)
             await sendText(message.id, message.content, message.delivery);
           else if (command !== "") runShell(command);
+          return;
+        }
+        case "post_surface": {
+          // core가 CLI `lophn ui show|update`를 검사해 넘긴 판이다. 판이 책과 이어지지 않으면 버린다.
+          const surface = takePosted(message.surface, book);
+          if (surface === null) return;
+          root.emit({
+            type: "message_added",
+            item: {
+              kind: "message",
+              id: ids.newId("msg"),
+              seq: ++root.seq,
+              at: now(),
+              actor: "agent",
+              sender: null,
+              call: null,
+              reply_to: null,
+              delivery: "next_turn",
+              turn: root.turn,
+              origin: null,
+              content: [],
+              reasoning: null,
+              cards: [],
+              surfaces: [surface],
+              complete: true,
+            },
+          });
           return;
         }
         case "run_shell":
@@ -3845,7 +3934,11 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
           queued.set(fresh, { ...one, priority: "now" });
           if (root.turn !== null) stopping = true;
           live.input.push(
-            userMessage(fresh, await contentOf(sdk, one.content), "now"),
+            userMessage(
+              fresh,
+              await contentOf(sdk, one.cli ?? one.content),
+              "now",
+            ),
           );
           // desktop처럼 도는 tool을 모두 background로 보낸다. interrupt가 아니라 이 길로 tool이 살아남는다.
           for (const [useId, call] of detachable()) detach(useId, call);
@@ -3863,7 +3956,7 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
         }
         case "edit_queued": {
           const next = queuedList().map((one) =>
-            one.id === message.message
+            one.id === message.message && one.cli === undefined
               ? { ...one, content: message.content }
               : one,
           );

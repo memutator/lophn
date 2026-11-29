@@ -2739,7 +2739,7 @@ flows:
       - "writer 앞 단계가 session이 ledger에 있는지 본다. ledger session은 그 session 자신의 agent만 올린다(사람과 남의 agent는 forbidden). 입력의 글 값을 지금의 redaction으로 바꾸고(끝내지 못하면 unavailable) checkSurface로 검사하며(실패는 invalid_input의 details.issues, 그림은 그 session의 메시지가 참조하는 이미지만) 저장될 본문 bytes를 blob으로 준비한다(준비 실패는 unavailable)."
       - "writer command가 같은 tx에서 session이 없으면 not_found, 도는 turn이 없으면 conflict, 같은 surface_id가 이미 있거나 rewind가 숨겼으면 conflict로 거절한다. 같은 값에서 같은 bytes를 다시 만들어 agent 메시지(ui_surface part, revision 1)와 판 표 행을 쓴다. 준비한 뒤 판이 바뀌어 bytes가 달라지면 conflict다."
       - "commit 뒤 MessageRecorded를 낸다. 화면이 turn 끝을 기다리지 않고 surface를 받는다."
-      - "harness GUI 탭 session(ledger에 없다)은 port로 그 탭의 handle을 본다. handle이 없으면 not_found, 올릴 수 없는 쪽(남의 session의 agent, 그 탭의 팀원이 아님)이면 forbidden이다. 같은 검사 뒤 판을 handle에 넘기고 답의 message는 null이다."
+      - "harness GUI 탭 session(ledger에 없다)은 port `guiSurfaces`로 그 탭의 handle을 본다(wiring/ui-surfaces.ts). `latest`는 handle 상태의 그 surface 마지막 판이고 접기의 base다. handle이 없으면 not_found, `allowed`가 false(남의 session의 agent, 그 탭의 팀원이 아님)면 forbidden이다. 같은 검사 뒤 판을 handle에 `post_surface`로 넘기고 답의 message는 null이다. 판이 adapter의 책과 이어지지 않으면 adapter가 버린다."
     outcomes:
       - id: shown
         observe: [ledger:messages, ledger:ui_surfaces, event:MessageRecorded, response]
@@ -2773,7 +2773,7 @@ flows:
         observe: [response]
       - id: unavailable
         code: unavailable
-        when: "알려진 secret을 다 몰라 redaction이 끝나지 않았다, blob 준비 경로가 없거나 준비가 실패했다, 또는 GUI 길의 port가 아직 handle에 이어지지 않았다(기본값)"
+        when: "알려진 secret을 다 몰라 redaction이 끝나지 않았다, blob 준비 경로가 없거나 준비가 실패했다, 또는 GUI 탭 길이 아직 서지 않았다(terminal agents가 없다)"
         observe: [response]
     crosses_process: true
     risk: [secret, permission]
@@ -2826,7 +2826,7 @@ flows:
         observe: [response]
       - id: unavailable
         code: unavailable
-        when: "redaction이 끝나지 않았거나 blob 준비가 실패했거나 GUI 길의 port가 handle에 이어지지 않았다"
+        when: "redaction이 끝나지 않았거나 blob 준비가 실패했거나 GUI 탭 길이 아직 서지 않았다"
         observe: [response]
     crosses_process: true
     risk: [data-loss, secret, permission]

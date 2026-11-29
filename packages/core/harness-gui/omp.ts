@@ -55,6 +55,16 @@ import {
 } from "../../protocol/lophn-agent/content-block.ts";
 import type { HarnessGuiAdapter, HarnessGuiRun } from "./adapter.ts";
 import { replayImages } from "./images.ts";
+import {
+  createSurfaceBook,
+  keepActions,
+  readAction,
+  takeAction,
+  takeBlocks,
+  takePosted,
+  textBlocks,
+  type UiActionRef,
+} from "./a2ui-blocks.ts";
 import { resendQueue, swapQueued } from "./queue.ts";
 import { classifyReceived, type ReceivedText } from "./received.ts";
 
@@ -444,8 +454,10 @@ type Call = {
 type Queued = {
   id: string;
   content: ContentBlock[];
+  /** omp에 보낸 글. 단추로 보낸 메시지는 `content`(한 줄) 뒤에 action tag가 붙은 글이다. */
   text: string;
   kind: "steer" | "followUp";
+  ui_action?: UiActionRef;
 };
 // 사람 응답을 기다리는 omp 창 하나. 한 번에 하나만 카드로 연다(composer 위 자리가 하나다).
 type Dialog =
@@ -520,6 +532,8 @@ type Hooks = {
   preset?(name: string): Partial<Call> | undefined;
   /** tool 줄이 열렸다(`task` tool 줄에 subagent를 붙이려고 기억한다). */
   started?(self: Thread, ompId: string, call: Call): void;
+  /** 답 글의 `<a2ui>` 블록을 surface로 바꾼다. 사람에게 보이는 답인 대화(부모)만 둔다. */
+  takeText?(text: string): ReturnType<typeof takeBlocks>;
 };
 
 /**
@@ -575,6 +589,7 @@ function thread(
       actor?: "user" | "received";
       received?: ReceivedText;
       delivery?: "next_turn" | "steer";
+      ui_action?: UiActionRef;
     },
   ): string {
     const mine = ensureTurn();
@@ -599,6 +614,9 @@ function thread(
         content,
         reasoning: null,
         cards: [],
+        ...(extra.ui_action === undefined
+          ? {}
+          : { ui_action: extra.ui_action }),
         complete: true,
       },
     });
@@ -609,6 +627,7 @@ function thread(
     const text = joined(msg.content, "text");
     const thinking = joined(msg.content, "thinking");
     if (text === "" && thinking === "") return;
+    const taken = hooks.takeText?.(text) ?? { text, surfaces: [] };
     emit({
       type: "message_recorded",
       turn: ensureTurn(),
@@ -617,10 +636,11 @@ function thread(
       seq: ++seq,
       at: now(),
       body: {
-        content: text === "" ? [] : [{ type: "text", text }],
+        content: textBlocks(taken.text),
         reasoning:
           thinking === "" ? null : { text: thinking, duration_ms: null },
         cards: [],
+        ...(taken.surfaces.length === 0 ? {} : { surfaces: taken.surfaces }),
       },
     });
   }
@@ -1158,8 +1178,11 @@ const start: (io: OmpIo) => Start =
     const registerLine = (self: Thread, ompId: string, call: Call) => {
       if (call.name === "task") taskLines.set(ompId, { thread: self, call });
     };
+    // surface의 마지막 판과 답한 판. handle 상태를 읽지 못해 adapter가 낸 것과 받은 action으로만 고친다.
+    let book = createSurfaceBook();
     const main: Thread = thread(publish, ids, clock, cwd, {
       user: onUserMessage,
+      takeText: (text) => takeBlocks(text, book),
       ending() {
         dialogs = [];
         if (open !== null) {
@@ -1212,10 +1235,17 @@ const start: (io: OmpIo) => Start =
       );
     }
 
-    function addUser(id: string, content: ContentBlock[]) {
+    function addUser(
+      id: string,
+      content: ContentBlock[],
+      ui_action?: UiActionRef,
+    ) {
       const origin = `user:${userIds.length}`;
       userIds.push(id);
-      const mine = main.message(id, content, { origin });
+      const mine = main.message(id, content, {
+        origin,
+        ...(ui_action === undefined ? {} : { ui_action }),
+      });
       turnText.set(mine, textOf(content));
     }
 
@@ -2334,16 +2364,21 @@ const start: (io: OmpIo) => Start =
             return;
           }
           const links = pictures.get(msg) ?? [];
+          const acted = readAction(text, book);
           const shown = [
-            text,
+            acted?.text ?? text,
             ...Array(picturesOf(msg).length - links.length).fill(IMAGE_NOTE),
           ]
             .filter((one) => one !== "")
             .join("\n");
-          addUser(ids.newId("msg"), [
-            ...links,
-            ...(shown === "" ? [] : [{ type: "text" as const, text: shown }]),
-          ]);
+          addUser(
+            ids.newId("msg"),
+            [
+              ...links,
+              ...(shown === "" ? [] : [{ type: "text" as const, text: shown }]),
+            ],
+            acted?.ui_action,
+          );
         });
         cursor = page.data.nextCursor;
         if (cursor === undefined) return;
@@ -2645,6 +2680,7 @@ const start: (io: OmpIo) => Start =
       tasks = [];
       todoJson = "";
       hadModelTurn = false;
+      book = createSurfaceBook();
       publish({ type: "session_reset" });
       await refresh();
       await replayHistory();
@@ -2858,12 +2894,29 @@ const start: (io: OmpIo) => Start =
     async function handle(message: AcpInput) {
       switch (message.type) {
         case "send": {
-          const text = textOf(message.content);
-          if (text.startsWith("!") && text.slice(1).trim() !== "") {
+          // 단추로 보낸 메시지는 한 줄(`content`)이 보이고 omp에는 그 뒤에 action tag가 붙은 글이 간다.
+          let ui_action: UiActionRef | undefined;
+          let text = textOf(message.content);
+          if (message.ui_action !== undefined) {
+            const taken = takeAction(
+              { content: message.content, ui_action: message.ui_action },
+              book,
+              now(),
+            );
+            if (taken === null) return;
+            ui_action = taken.ui_action;
+            text = taken.cliText;
+          }
+          if (
+            ui_action === undefined &&
+            text.startsWith("!") &&
+            text.slice(1).trim() !== ""
+          ) {
             await bashCommand(text.slice(1).trim());
             return;
           }
-          const slash = SLASH.exec(text.trim());
+          const slash =
+            ui_action === undefined ? SLASH.exec(text.trim()) : null;
           if (slash?.[1] !== undefined && isCommand(slash[1])) {
             await runCommand(slash[1], slash[2]?.trim() ?? "");
             return;
@@ -2875,11 +2928,17 @@ const start: (io: OmpIo) => Start =
               content: message.content,
               text,
               kind: message.delivery === "steer" ? "steer" : "followUp",
+              ...(ui_action === undefined ? {} : { ui_action }),
             };
             queue.push(one);
             publish({
               type: "message_queued",
-              queued: { id: one.id, at: now(), content: one.content },
+              queued: {
+                id: one.id,
+                at: now(),
+                content: one.content,
+                ...(ui_action === undefined ? {} : { ui_action }),
+              },
             });
             const reply =
               one.kind === "steer"
@@ -2896,9 +2955,36 @@ const start: (io: OmpIo) => Start =
             }
             return;
           }
-          addUser(message.id, message.content);
+          addUser(message.id, message.content, ui_action);
           pendingEcho.push(text);
           await prompt(text, extra);
+          return;
+        }
+        case "post_surface": {
+          // core가 CLI `lophn ui show|update`를 검사해 넘긴 판이다. 판이 책과 이어지지 않으면 버린다.
+          const surface = takePosted(message.surface, book);
+          if (surface === null) return;
+          publish({
+            type: "message_added",
+            item: {
+              kind: "message",
+              id: ids.newId("msg"),
+              seq: main.nextSeq(),
+              at: now(),
+              actor: "agent",
+              sender: null,
+              call: null,
+              reply_to: null,
+              delivery: "next_turn",
+              turn: main.turn,
+              origin: null,
+              content: [],
+              reasoning: null,
+              cards: [],
+              surfaces: [surface],
+              complete: true,
+            },
+          });
           return;
         }
         case "run_shell": {
@@ -2957,7 +3043,7 @@ const start: (io: OmpIo) => Start =
         case "edit_queued": {
           const index = queue.findIndex((one) => one.id === message.message);
           const one = queue[index];
-          if (one === undefined) return;
+          if (one === undefined || one.ui_action !== undefined) return;
           // 줄 끝으로 간다(지우고 다시 넣는다).
           await requeue(index);
           queue.splice(index, 1);
@@ -2972,7 +3058,14 @@ const start: (io: OmpIo) => Start =
           const from = swapQueued(queue, message.message, message.direction);
           if (from === null) return;
           await requeue(from);
-          resendQueue(queue, publish, now());
+          resendQueue(
+            queue,
+            keepActions(
+              publish,
+              (id) => queue.find((one) => one.id === id)?.ui_action,
+            ),
+            now(),
+          );
           return;
         }
         case "set_model": {

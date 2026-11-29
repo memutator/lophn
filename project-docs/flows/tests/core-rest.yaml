@@ -1221,6 +1221,17 @@ files:
       - harness-gui-user-message:received
     note: "tag의 from=app:<slug>는 앱 sender이고 agent 이름이 아니다"
 
+  - path: packages/core/harness-gui/a2ui-blocks_test.ts
+    covers:
+      - harness-gui-publish:block-surface
+      - harness-gui-publish:block-kept
+      - harness-gui-input:action-dropped
+    note: "순수 함수를 표로 본다: 검사를 못 지난 `<a2ui>` 블록(깨진 JSON, root 없음, 이미 있는 id의 create, code fence 안)은 surface가 되지 않고 글에 그대로 남고 책을 바꾸지 않는다. 지난 블록은 글에서 빠지고 마지막 판에 접혀 이어진 판 번호가 된다(JSONL도). 마지막 판이 아니거나 이미 답한 판의 action은 버려지고 마지막 판의 첫 action만 받아 그 판을 답한 판으로 적으며, CLI 글의 tag를 지난 대화에서 한 줄과 표시로 되돌린다"
+
+  - path: packages/core/main/daemon/wiring/ui-surfaces_test.ts
+    covers: [ui-surface-show:forbidden, ui-surface-update:forbidden]
+    note: "GUI 탭 session의 `guiSurfaces.allowed`는 사람과 그 탭에 묶인 팀원 session에만 true이고 다른 agent session, 팀원이 묶이지 않은 탭, terminal agents가 없을 때는 false다(가짜 terminal agents)"
+
   - path: packages/core/harness-gui/claude_test.ts
     covers:
       - harness-gui-toggle:to-tui

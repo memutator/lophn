@@ -1867,16 +1867,22 @@ flows:
       - packages/shell/renderer/terminal/terminal-gui.tsx
       - packages/core/terminal-agents/gui.ts
       - packages/core/harness-gui/adapter.ts
+      - packages/core/harness-gui/a2ui-blocks.ts
     steps:
       - "GUI 화면에서 사람이 보낸 입력(ACP input)을 renderer가 그 coding session으로 `acp/send`에 준다"
       - "core가 그 session의 handle을 찾아 input으로 넘긴다. 없으면 거절이다. adapter가 입력을 CLI 호출로 옮기고 ACP update를 AcpUpdated로 돌려 화면이 그린다"
       - "GUI의 CLI session은 lophn ledger에 기록하지 않는다. 지난 대화는 CLI session 목록에서 읽는다"
+      - "`send.ui_action`(surface의 단추)은 adapter가 쥔 책에서 마지막 판이고 아직 답하지 않았을 때만 받는다. 받으면 그 판을 답한 판으로 적고 화면에는 한 줄(content)과 ui_action 표시를, CLI에는 그 한 줄 뒤에 `<lophn-ui-action>` tag(본문은 A2UI `A2uiAction` JSON)를 붙인 글을 보낸다. 아니면 그 입력을 버리고 대화는 그대로다"
+      - "`post_surface`(core가 CLI `lophn ui show|update`를 검사해 넘긴 판)는 판 번호가 책과 이어지고 검사를 지나면 agent 줄의 surface로 낸다. 이어지지 않으면 버린다"
     outcomes:
       - id: sent
         observe: [process:cli-run, screen:harness-gui-terminal-tab]
       - id: refused
         when: "handle이 없거나 입력이 맞지 않다"
         observe: [response]
+      - id: action-dropped
+        when: "`send.ui_action`이 책의 마지막 판이 아니거나 이미 답한 판이다. CLI 글도 항목도 없다"
+        observe: []
     crosses_process: true
     docs: [architecture/harness-gui.md]
 
@@ -3673,8 +3679,10 @@ flows:
       - packages/core/terminal-agents/gui.ts
       - packages/core/terminal-agents/coding-sessions.ts
       - packages/shell/renderer/terminal/terminal-gui.tsx
+      - packages/core/harness-gui/a2ui-blocks.ts
     steps:
       - "adapter가 handle에 update를 publish하면 core가 상태를 접어 두고 20ms 안에 온 것을 모아 AcpUpdated로 낸다. handle이 열리거나 닫히면 StateChanged{coding_sessions}로 화면이 snapshot을 다시 읽게 한다"
+      - "저장되는 agent 글(`message_recorded`, 지난 대화 읽기 포함)의 `<a2ui>` 블록(code fence 밖)은 core와 같은 `checkSurface`를 지나면 surface가 되어 글에서 빠지고, 못 지나면 글에 그대로 남는다. 흐르는 글(`writing_streamed`)은 거르지 않는다"
       - "snapshot과 갱신에서 tool 본문(입력·출력)을 빼고 제품 redactor를 지난다. 본문은 줄을 펼칠 때 `acp/tool_body`로 읽는다"
       - "화면은 붙을 때 `acp/snapshot`을 읽고 그 뒤 갱신을 접는다(harness-gui-tab-attach)"
     outcomes:
@@ -3687,6 +3695,12 @@ flows:
       - id: dropped
         when: "알려진 secret을 아직 다 모른다. 내지 않는다"
         observe: []
+      - id: block-surface
+        when: "답 글의 `<a2ui>` 블록이 검사를 지났다. 이어진 판 번호의 surface가 되고 블록은 글에서 빠진다"
+        observe: [screen:harness-gui-terminal-tab]
+      - id: block-kept
+        when: "블록이 검사를 못 지났다(깨진 JSON, 규칙 위반, 이미 있는 id의 create). 글에 그대로 남는다"
+        observe: [screen:harness-gui-terminal-tab]
     crosses_process: true
     docs: [architecture/harness-gui.md]
 

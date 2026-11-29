@@ -1,17 +1,19 @@
 // agent가 대화에 올리는 surface(`ShowSurface`·`UpdateSurface`)의 쓰기 앞 길과 판 표.
 // ledger session은 값을 redaction해 blob으로 준비한 뒤 writer command가 판 하나를 쓰고, harness GUI 탭 session은
 // 검사한 판을 port `guiSurfaces`로 handle에 넘긴다.
-import { ok } from "../../../../base/mod.ts";
+import { err, ok, type Clock, type Result } from "../../../../base/mod.ts";
+import {
+  type AcpInput,
+  type AcpState,
+  surfaceStates,
+} from "../../../../protocol/acp/mod.ts";
 import {
   showSurface,
   updateSurface,
 } from "../../../../protocol/lophn-agent/ui-surfaces.ts";
 import { ledgerSnapshot } from "../../../lophn-agent/session/rewind/files.ts";
 import { prepareSurface } from "../../../lophn-agent/surfaces/prepare.ts";
-import {
-  type GuiSurfaces,
-  NO_GUI_SURFACES,
-} from "../../../lophn-agent/surfaces/ports.ts";
+import type { GuiSurfaces } from "../../../lophn-agent/surfaces/ports.ts";
 import { UI_SURFACES_SCHEMA_STEP } from "../../../lophn-agent/surfaces/schema.ts";
 import type { WiringFactory } from "./context.ts";
 
@@ -20,12 +22,68 @@ const SURFACE_COMMANDS: readonly string[] = [
   updateSurface.name,
 ];
 
+// GUI 탭 session id(`ses_<ULID>`)의 터미널(`trm_<ULID>`).
+const terminalOf = (session: string) => `trm_${session.slice(4)}`;
+
+/** `ctx.terminalAgents`에서 쓰는 쪽만이다. */
+export type GuiSurfaceAgents = {
+  coding: {
+    snapshot(session: string): Result<AcpState> | undefined;
+    send(input: AcpInput): Result<unknown>;
+  };
+  members: { sessionOf(terminal: string): string | null };
+};
+
+/** GUI 탭 session의 surface를 그 탭 handle에 잇는다. handle 상태는 redaction을 거친 snapshot으로 읽는다. */
+export function createGuiSurfaces(
+  agents: () => GuiSurfaceAgents | undefined,
+  clock: Clock,
+): GuiSurfaces {
+  return {
+    latest(session, surfaceId) {
+      const snapshot = agents()?.coding.snapshot(session);
+      if (snapshot === undefined || !snapshot.ok) return undefined;
+      const { items, queued } = snapshot.value;
+      const last = surfaceStates(items, queued).get(surfaceId)?.latest;
+      const item = items.find(
+        (one) => one.kind === "message" && one.id === last?.item,
+      );
+      return (
+        (item?.kind === "message" ? item.surfaces : undefined)?.find(
+          (one) =>
+            one.surface_id === surfaceId && one.revision === last?.revision,
+        ) ?? null
+      );
+    },
+    // 사람은 늘, agent는 그 탭에 묶인 팀원 session일 때만이다.
+    allowed(session, caller) {
+      if (caller.kind === "user") return true;
+      return agents()?.members.sessionOf(terminalOf(session)) === caller.id;
+    },
+    async post(session, surface) {
+      const found = agents();
+      if (found === undefined) {
+        return err({
+          code: "unavailable",
+          message: "coding agent chat tabs are not ready yet",
+        });
+      }
+      const sent = found.coding.send({
+        type: "post_surface",
+        session,
+        key: `${surface.surface_id}:${surface.revision}:${clock.nowMs()}`,
+        surface,
+      });
+      return sent.ok ? ok(undefined) : sent;
+    },
+  };
+}
+
 export const uiSurfacesWiring: WiringFactory = () => ({
   name: "ui-surfaces",
   schemaStepsAfterTeams: [UI_SURFACES_SCHEMA_STEP],
   build(ctx) {
-    // a2ui-harness-blocks가 handle에 잇는 구현으로 바꾼다.
-    const gui: GuiSurfaces = NO_GUI_SURFACES;
+    const gui = createGuiSurfaces(() => ctx.peek.terminalAgents, ctx.clock);
     ctx.provide("guiSurfaces", gui);
     return ok({
       writer: (inner) => ({

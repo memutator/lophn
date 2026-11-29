@@ -102,6 +102,7 @@ import { settingDeclarationsWiring } from "./wiring/setting-declarations.ts";
 import { createCoreRegistration as createShareRequestsRetiredRegistration } from "./wiring/share-requests-retired.ts";
 import { shellAgentTabsWiring } from "./wiring/shell-agent-tabs.ts";
 import { createSkillsOffWiring } from "./wiring/skills-off.ts";
+import { lophnEventsWiring } from "./wiring/lophn-events.ts";
 import { stateChangesWiring } from "./wiring/state-changes.ts";
 import { storageWiring } from "./wiring/storage.ts";
 import { supervisionWiring } from "./wiring/supervision.ts";
@@ -202,6 +203,8 @@ export const WIRINGS: readonly WiringFactory[] = [
   // 쓰기 앞 처리기(계정 지우기)이고, 뒤의 터미널·harness wiring이 띄울 때 계정 폴더 env를 읽는다.
   harnessAccountsWiring,
   appsWiring,
+  // apps가 낸 eventDelivery에 `lophn` event를 낸다.
+  lophnEventsWiring,
   // 쓰기 앞 처리기는 앞이 안쪽이다. lophn-agent의 session 정리(rewind files)보다 안쪽이라 app.delete의 session 정리도 이 위에서 한다.
   appsDeleteWiring,
   agentDeleteWiring,

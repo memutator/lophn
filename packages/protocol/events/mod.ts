@@ -4,5 +4,6 @@ export * from "./bus.ts";
 export * from "./changes.ts";
 export * from "./events.ts";
 export * from "./gateway.ts";
+export * from "./lophn.ts";
 export * from "./snapshot.ts";
 export * from "./transient.ts";

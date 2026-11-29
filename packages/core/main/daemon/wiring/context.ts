@@ -13,6 +13,7 @@ import type {
   SettingDeclaration,
   SettingsReader,
 } from "../../../../protocol/config/mod.ts";
+import type { LophnEvents } from "../../../../protocol/events/lophn.ts";
 import type { SharedProject } from "../../../../protocol/folder/mod.ts";
 import type { ManifestBody } from "../../../../protocol/remote/carry.ts";
 import type { RosterStatement } from "../../../../protocol/remote/roster.ts";
@@ -300,6 +301,8 @@ type Late = {
   appViews: AppViews;
   // apps가 낸다. 앱 event(와 core가 낼 event `lophn`)를 구독 앱에 넘긴다.
   eventDelivery: EventDelivery;
+  // `lophn-events` wiring가 낸다. route 밖에서 `lophn` event를 내는 곳이 쓴다.
+  lophnEvents: LophnEvents;
   invocationLedger: InvocationLedger;
   appRewind: AppRewind;
   // annotations가 받는 것. Router(workspaces-sessions)가 annotationDelivery를 채운다. 없으면 보내기는 unavailable이다.
@@ -475,6 +478,7 @@ const LATE_KEYS: Record<keyof Late, true> = {
   appCallPath: true,
   appViews: true,
   eventDelivery: true,
+  lophnEvents: true,
   invocationLedger: true,
   appRewind: true,
   annotationDelivery: true,

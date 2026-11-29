@@ -514,6 +514,11 @@ async function open(
         ctx.bus,
         (session) => ctx.peek.harnessMembers?.isMember(session) ?? false,
       ),
+      // wiring `lophn-events`가 늦게 올리므로 부를 때 읽는다.
+      lophnEvents: {
+        publish: (event, payload) =>
+          ctx.peek.lophnEvents?.publish(event, payload),
+      },
       gateway: ctx.gateway,
       shellCapabilities: capabilities,
       hostLink: ctx.hostLink,

@@ -10,6 +10,7 @@ import type {
 } from "../../../protocol/server/mod.ts";
 import {
   createAfterCommitCollector,
+  LOPHN_EVENT_TOPIC,
   STATE_CHANGED_TOPIC,
 } from "./after-commit.ts";
 import { createCommandDispatch } from "./dispatch.ts";
@@ -23,6 +24,17 @@ const inner = probe({
   method: "inner",
   name: "Inner",
   changes: [{ name: "agents", id: (input) => input.agent }],
+  emits: [
+    {
+      event: "app.created",
+      payload: () => ({
+        app: "app_01j00000000000000000000000",
+        workspace: null,
+      }),
+    },
+    // null이면 이번에는 내지 않는다.
+    { event: "app.deleted", payload: () => null },
+  ],
   input: z.strictObject({ agent: z.string() }),
   output: z.object({}),
   actors: ["user"],
@@ -98,6 +110,18 @@ test("다른 command 안에서 돈 command의 선언도 commit 결과에 실린�
       { topic: STATE_CHANGED_TOPIC, data: [{ name: "apps", id: null }] },
     ],
   );
+  assert.deepEqual(
+    done.value.after_commit?.filter((a) => a.topic === LOPHN_EVENT_TOPIC),
+    [
+      {
+        topic: LOPHN_EVENT_TOPIC,
+        data: {
+          event: "app.created",
+          payload: { app: "app_01j00000000000000000000000", workspace: null },
+        },
+      },
+    ],
+  );
 });
 
 test("되돌아간 tx의 선언은 다음 commit에도 실리지 않는다", async () => {
@@ -105,5 +129,6 @@ test("되돌아간 tx의 선언은 다음 commit에도 실리지 않는다", asy
   assert.equal(failed.ok, false);
   const next = await run(false);
   assert.ok(next.ok);
-  assert.equal(next.value.after_commit?.length, 2);
+  // 되돌아간 tx의 `emits`가 남으면 없던 일로 event job이 돌아 agent를 부른다.
+  assert.equal(next.value.after_commit?.length, 3);
 });

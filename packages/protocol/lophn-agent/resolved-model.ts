@@ -72,8 +72,8 @@ function disjointRates(value: {
   return sorted.every(
     (rate, index) =>
       index === 0 ||
-      (sorted[index - 1].context_through !== null &&
-        sorted[index - 1].context_through! < (rate.context_from ?? 0)),
+      (sorted[index - 1]!.context_through !== null &&
+        sorted[index - 1]!.context_through! < (rate.context_from ?? 0)),
   );
 }
 const priceBasisFields = {

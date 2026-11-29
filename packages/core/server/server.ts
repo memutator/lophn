@@ -76,6 +76,8 @@ export type ApiServerOptions = {
   confirmation?: ConfirmationBridge | RouteConfirmation;
   // Gateway WebSocket이 구독하는 Bus. 없으면 Gateway는 unavailable이다.
   bus?: Bus;
+  // memory·upload route의 `emits`를 내는 길.
+  lophnEvents?: DispatchDeps["lophnEvents"];
   // Gateway client 하나에 Bus 밖 frame을 보내는 목록. 연결마다 올린다.
   gateway?: GatewayFrames;
   // Gateway handshake가 보인 shell capability. 그 연결의 종료가 그 shell의 종료다.
@@ -128,6 +130,7 @@ export async function startApiServer(
     uploads: options.uploads,
     confirmation: options.confirmation,
     bus: options.bus,
+    lophnEvents: options.lophnEvents,
     bodyLimit: options.bodyLimit,
     bodyTimeoutMs: BODY_TIMEOUT_MS,
     jsonMaxBytes: RPC_JSON_MAX_BYTES,

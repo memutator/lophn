@@ -278,9 +278,12 @@ const LEAVING_FILES = new Set(["packages/protocol/server/registration.ts"]);
 // workspaces.ts → harness-adapter.ts뿐이고 둘 다 terminals.ts에 닿지 않아 실행 순환이 아니다(관계 목록을 한 곳에 두려고 복사하지 않는다).
 // phone/drive.ts가 view id 규칙(appViewIdSchema)을 views.ts에서 받는다. apps/phone-request.ts가 phone의 PhoneKind type만 import하고
 // views.ts는 phone을 import하지 않아 실행 순환이 아니다(id 규칙을 한 곳에 두려고 복사하지 않는다).
+// route 정의의 `emits` 칸이 events/lophn.ts의 `RouteEmit` type만 쓴다(`import type`). lophn.ts는 event마다 payload schema를 쓰려고 lophn-agent·apps를
+// import하지만 route.ts는 값으로 import하지 않아 실행 순환이 아니다. 목록과 `RouteEmit`을 한 file에 두려고 나누지 않는다.
 const PROTOCOL_CYCLE_EXCEPTIONS = new Set([
   "packages/protocol/phone/drive.ts\0../apps/views.ts",
   "packages/protocol/base/route.ts\0../events/changes.ts",
+  "packages/protocol/base/route.ts\0../events/lophn.ts",
   "packages/protocol/apps/annotation.ts\0../lophn-agent/workspaces.ts",
   "packages/protocol/coding-agent/terminals.ts\0../lophn-agent/host-queue.ts",
 ]);

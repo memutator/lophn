@@ -137,7 +137,7 @@ function optionAxisShape(
   // effort 값은 약한 값에서 강한 값 순서로 일곱 이름 안에서만 고르고, 표시 이름은 고정이다.
   const ranks = names.map((name) => EFFORT_VALUES.indexOf(name as never));
   if (ranks.some((rank) => rank < 0)) issue("unknown effort value");
-  if (ranks.some((rank, index) => index > 0 && rank <= ranks[index - 1])) {
+  if (ranks.some((rank, index) => index > 0 && rank <= ranks[index - 1]!)) {
     issue("effort values are not ordered from weak to strong");
   }
   for (const entry of axis.values) {

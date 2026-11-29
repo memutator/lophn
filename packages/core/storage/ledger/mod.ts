@@ -21,6 +21,8 @@ export {
   afterCommit,
   type CommitAction,
   createAfterCommitCollector,
+  LOPHN_EVENT_TOPIC,
+  lophnEvent,
   requestPrincipal,
   STATE_CHANGED_TOPIC,
   withAfterCommit,

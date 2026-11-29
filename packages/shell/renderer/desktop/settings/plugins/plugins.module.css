@@ -23,9 +23,7 @@
 
 .head {
   display: grid;
-  grid-template-columns:
-    minmax(var(--space-0), 1fr) calc(var(--control-sm-height) * 2)
-    max-content;
+  grid-template-columns: minmax(var(--space-0), 1fr) max-content max-content;
   align-items: center;
   gap: var(--space-4);
 }

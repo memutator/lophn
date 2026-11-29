@@ -4,14 +4,14 @@ import { t } from "@lophn/i18n";
 import { StatusMark } from "@lophn/ui/feedback";
 import { Switch } from "@lophn/ui/input";
 import { MenuIcon, type MenuItem } from "@lophn/ui/overlay";
-import { Icon } from "@lophn/ui/primitives";
+import { Button, Icon } from "@lophn/ui/primitives";
 import { iconPixels } from "@lophn/ui/shared";
 import { type ReactNode } from "react";
 
 import type { PluginEntry } from "../../../../../protocol/plugins/routes.ts";
 import type { PluginSettingValue } from "../../../../../protocol/plugins/settings.ts";
 import { actionIcons, shellIcons, sidebarIcons } from "../../../icons/mod.ts";
-import { RowAction, RowActions, RowMenu } from "../row-actions.tsx";
+import { RowActions, RowMenu } from "../row-actions.tsx";
 import styles from "./plugins.module.css";
 import { canTrust, canUntrust, formFieldsOf, stateLineOf } from "./model.ts";
 import { SettingForm } from "./setting-form.tsx";
@@ -97,12 +97,14 @@ export function PluginRow({
         )}
         <RowActions>
           {canTrust(entry) && entry.sha256 !== null ? (
-            <RowAction
+            <Button
+              size="sm"
               icon={actionIcons.approve}
-              label={t("settings.plugins.trust")}
               data-action="trust-plugin"
               onClick={onTrust}
-            />
+            >
+              {t("settings.plugins.trust")}
+            </Button>
           ) : null}
           {canUntrust(entry) ? (
             <RowMenu

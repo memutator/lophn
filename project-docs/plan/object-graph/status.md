@@ -13,7 +13,7 @@ lead만 고친다. `tools/status.py object-graph build`가 `tasks/*.md`에서 id
 | `object-kinds-agent` | object-kinds | 1 | object-kinds-session, object-kinds-job-artifact, agent-memory-entries | merged | object-kinds/object-kinds-agent | 098ad794a |  |
 | `object-kinds-job-artifact` | object-kinds | 1 | 없음 | merged | object-kinds/object-kinds-job-artifact | 780f68ff2 | wave 0 land 뒤 merge |
 | `object-kinds-session` | object-kinds | 1 | 없음 | merged | object-kinds/object-kinds-session | 83729dec5 | smoke 미완(kit-input/data/overlay), merge 때 확인 |
-| `object-kinds-workflow` | object-kinds | 1 | object-kinds-agent | running | object-kinds/object-kinds-workflow |  |  |
+| `object-kinds-workflow` | object-kinds | 1 | object-kinds-agent | merged | object-kinds/object-kinds-workflow | d045a7c3a |  |
 | `agent-memory-screen` | agent-memory | 2 | agent-memory-entries | todo |  |  |  |
 | `object-graph-archive` | object-graph | 2 | 없음 | todo |  |  |  |
 | `object-export-closure` | object-export | 3 | object-graph-holes | todo |  |  |  |

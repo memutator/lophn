@@ -106,6 +106,33 @@ test("열리면 지금 보이는 것을 실은 hello부터 보내고, 끊기면 
   assert.deepEqual(opens, [1, 1]);
 });
 
+test("창의 opened는 다시 붙어도 한 번만 가고, 첫 hello 전에 닫힌 창은 opened도 closed도 보내지 않는다", () => {
+  const { link, sockets, waits } = setup();
+  link.refresh();
+  // 연결이 열리기 전에 창 둘이 열렸고 하나는 hello 전에 닫혔다.
+  link.windowOpened("window-1");
+  link.windowOpened("window-2");
+  link.windowClosed("window-2");
+  assert.equal(link.announced("window-1"), true);
+  assert.equal(link.announced("window-2"), false);
+  const first = sockets.opened[0]!;
+  first.open();
+  assert.deepEqual(
+    first.sent.filter((frame) => (frame as { type: string }).type === "window"),
+    [{ type: "window", window: "window-1", change: "opened" }],
+  );
+
+  // core만 다시 떠 다시 붙는다. 이미 보낸 창은 다시 보내지 않는다.
+  first.close();
+  waits.shift()!.run();
+  const second = sockets.opened[1]!;
+  second.open();
+  assert.deepEqual(
+    second.sent.map((frame) => (frame as { type: string }).type),
+    ["hello"],
+  );
+});
+
 test("request는 그 종류의 처리기를 거쳐 response로 가고, 처리기가 없는 종류와 끊긴 뒤의 답은 그렇게 다뤄진다", async () => {
   const { link, sockets, waits } = setup();
   let finish: (() => void) | undefined;

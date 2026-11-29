@@ -812,7 +812,7 @@ test("workflow를 지우면 removeWorkflowDesk가 정의 id의 desk와 열린 wo
   assertValid(removed.desks[MAIN_DESK]!, ["keep"]);
 });
 
-test("workflow instance desk keeps its own key/title when its workflow is removed and formats title/workflow in sidebar desks", () => {
+test("workflow를 지우면 그 workflow의 instance desk도 걷히고 sidebar desk 이름은 title/workflow로 만든다", () => {
   const wfi = "wfi_01hzzzzzzzzzzzzzzzzzzzzzza";
   let layout = addDesk(
     defaultWorkspaceLayout(),
@@ -833,9 +833,10 @@ test("workflow instance desk keeps its own key/title when its workflow is remove
   assert.equal(deskSidebarLabel(layout.desks[MAIN_DESK]!), "Main");
   assert.equal(deskSidebarLabel(layout.desks[wfi]!), "Fix auth timeout/old-wf");
 
-  // 정의가 지워져도 그 정의로 돈 instance의 desk와 run 탭은 남는다(instance는 정의가 아니라 id가 key다).
-  assert.equal(
-    removeWorkflowDesk(layout, "wfl_01hzzzzzzzzzzzzzzzzzzzzzza"),
-    layout,
-  );
+  // 정의를 지우면 그 workflow의 instance desk와 run 탭도 걷는다(instance는 시작한 때의 이름으로 가리킨다).
+  const gone = "wfl_01hzzzzzzzzzzzzzzzzzzzzzza";
+  assert.equal(removeWorkflowDesk(layout, gone), layout);
+  const removed = removeWorkflowDesk(layout, gone, "old-wf");
+  assert.equal(removed.active, MAIN_DESK);
+  assert.equal(removed.desks[wfi], undefined);
 });

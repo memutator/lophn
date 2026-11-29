@@ -45,6 +45,7 @@ import { compareVersion } from "../../../workflows/declaration.ts";
 import { platformUrl } from "../../../install-and-update/mod.ts";
 import type { DataStep } from "../../../storage/migration/mod.ts";
 import { openConnection } from "../../../storage/ledger/mod.ts";
+import { projectNameOf } from "../../../projects/lookups.ts";
 import { dataRootOf } from "../../../lophn-agent/agents/store.ts";
 import type { Query } from "../../../object-graph/declare.ts";
 import type {
@@ -260,10 +261,13 @@ function glueGroupTabs(tabs: unknown[], groups: unknown[]): unknown[] {
   });
 }
 
-/** workflow 삭제 시 `<prj>.json`에서 그 정의 id의 desk와 `workflow:<id>` 탭·group 참조를 깨끗이 지운다. */
+/**
+ * workflow 삭제 시 `<prj>.json`에서 그 정의의 desk와 탭·group 참조를 깨끗이 지운다. `workflow`는 정의 id와 지울 때의 이름이다:
+ * 정의 desk·탭은 id로, 그 workflow의 instance desk·탭은 시작한 때의 이름으로 가리킨다(지금까지처럼 같이 지운다).
+ */
 export function removeWorkflowFromLayoutText(
   text: string,
-  workflow: string,
+  workflow: ReadonlySet<string>,
 ): string | null {
   let layout: unknown;
   try {
@@ -279,8 +283,10 @@ export function removeWorkflowFromLayoutText(
   for (const [deskKey, desk] of Object.entries(oldDesks)) {
     const isTargetDesk =
       deskKey !== "_default" &&
-      (deskKey === workflow ||
-        (isRecord(desk) && desk["workflow"] === workflow));
+      (workflow.has(deskKey) ||
+        (isRecord(desk) &&
+          typeof desk["workflow"] === "string" &&
+          workflow.has(desk["workflow"])));
     if (isTargetDesk) {
       changed = true;
       continue;
@@ -300,8 +306,8 @@ export function removeWorkflowFromLayoutText(
 
   const isTargetTab = (tab: unknown): boolean =>
     isRecord(tab) &&
-    ((tab["kind"] === "workflow" && tab["workflow"] === workflow) ||
-      (tab["kind"] === "artifact" && tab["workflow"] === workflow));
+    ((tab["kind"] === "workflow" && workflow.has(String(tab["workflow"]))) ||
+      (tab["kind"] === "artifact" && workflow.has(String(tab["workflow"]))));
 
   for (const desk of Object.values(nextDesks)) {
     if (
@@ -474,19 +480,21 @@ export function workflowIdsInLayoutText(
 }
 
 // 지운 workflow의 desk와 탭을 모든 창 배치 file(`<data>/shell/workspaces/*.json`)에서 걷는다. 되풀이해도 같은 결과다.
+// `at`은 지우는 정의의 자리다(폴더가 아직 있을 때만 안다). 있으면 그 project의 배치에서 그 이름의 instance desk·탭도 걷는다.
 export async function removeWorkflowFromLayouts(
   dataRoot: string,
   workflow: string,
+  at: { project: string; name: string } | null,
 ): Promise<Result<void>> {
   const folder = `${dataRoot}/shell/workspaces`;
   try {
     for (const file of (await readdir(folder)).filter((name) =>
-      name.endsWith(".json"),
+      at === null ? name.endsWith(".json") : name === `${at.project}.json`,
     )) {
       const path = `${folder}/${file}`;
       const next = removeWorkflowFromLayoutText(
         await readFile(path, "utf8"),
-        workflow,
+        new Set(at === null ? [workflow] : [workflow, at.name]),
       );
       if (next === null) continue;
       const mode = await stat(path).then((found) => found.mode & 0o777);
@@ -728,10 +736,9 @@ const slotOf = (one: ScannedDefinition): WorkflowIdSlot => ({
 export function workflowDirectoryOf(sql: Query): WorkflowDirectory {
   const root = dataRootOf(sql, undefined);
   if (!root.ok) return EMPTY_DIRECTORY;
-  return createWorkflowDirectory(root.value, (project) => {
-    const row = sql.get("select name from projects where id = ?", [project]);
-    return row === undefined ? null : String(row["name"]);
-  });
+  return createWorkflowDirectory(root.value, (project) =>
+    projectNameOf(sql, project),
+  );
 }
 
 // symlink 폴더는 isDirectory()가 거짓이라 data root 밖을 가리키는 폴더가 빠진다.

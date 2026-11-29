@@ -114,6 +114,8 @@ export function layoutDesks(layout: WorkspaceLayout): LayoutDesks {
       at.set(`workflow-instance:${desk.workflowInstance}`, desk.key);
     } else if (desk.workflow !== undefined) {
       at.set(`workflow:${desk.workflow}`, desk.key);
+      // origin은 시작한 때의 이름으로 가리킨다. 정의 desk의 이름 칸은 지금 이름이라 같은 이름이면 그 desk다.
+      at.set(`workflow-name:${desk.label}`, desk.key);
     }
     const places: { tab: TabItem; place: OwnedTab["place"] }[] = [
       ...desk.tabs.map((tab) => ({ tab, place: "tab" as const })),
@@ -531,7 +533,7 @@ export function sidebarWorkspaces(input: WorkspacesInput): SidebarWorkspace[] {
         : [];
     const items = [...waiting, ...(current.get(key) ?? []).sort(stable)];
     const desks = input.desks.get(key);
-    // 탭이 없는 줄(host 요청을 잃었거나 사람이 안 보고 닫은 것)은 workflow_origin의 instance desk에, 아니면 Main desk에 둔다.
+    // 탭이 없는 줄(host 요청을 잃었거나 사람이 안 보고 닫은 것)은 workflow_origin의 instance desk(없으면 그 이름의 workflow 정의 desk)에, 아니면 Main desk에 둔다.
     const main = desks?.list.find((desk) => desk.key === MAIN_DESK);
     const deskOf = (item: SidebarSession) => {
       const placed =
@@ -553,6 +555,8 @@ export function sidebarWorkspaces(input: WorkspacesInput): SidebarWorkspace[] {
             `workflow-instance:${origin.instance}`,
           );
           if (instDesk !== undefined) return instDesk;
+          const wfDesk = desks?.at.get(`workflow-name:${origin.workflow}`);
+          if (wfDesk !== undefined) return wfDesk;
         }
       }
       return main?.key ?? null;

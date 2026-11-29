@@ -596,6 +596,8 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
   const [workflowList, setWorkflowList] = useState<ReadResult<
     readonly WorkflowEntryView[]
   > | null>(null);
+  const workflowListRef = useRef(workflowList);
+  workflowListRef.current = workflowList;
   // title bar DeskSwitcher가 workflow instance desk별 진행 상태와 제목을 보일 때 쓰는 실행 중 instance 목록.
   const [runningWorkflows, setRunningWorkflows] = useState<
     readonly WorkflowInstanceSummaryView[]
@@ -1139,7 +1141,13 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
         return;
       }
       const current = latestLayout.current;
-      const next = removeWorkflowDesk(current, event.subject);
+      const name =
+        workflowListRef.current?.ok === true
+          ? workflowListRef.current.value.find(
+              (entry) => entry.id === event.subject,
+            )?.name
+          : undefined;
+      const next = removeWorkflowDesk(current, event.subject, name);
       if (next !== current) {
         const stillDetached = new Set(
           Object.values(next.desks).flatMap((item) =>

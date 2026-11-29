@@ -3,9 +3,15 @@ import { APP_OBJECTS } from "../../apps/objects.ts";
 import { CONFIG_OBJECT_REFERENCES } from "../../config/object-references.ts";
 import { FLOW_SDK_REVIEW_OBJECTS } from "../../follow-ups/objects.ts";
 import { JOB_OBJECTS } from "../../jobs/objects.ts";
-import { HARNESS_ACCOUNT_DECLARATIONS } from "../../harness-accounts/objects.ts";
+import {
+  HARNESS_ACCOUNT_DECLARATIONS,
+  harnessAccountNamesOf,
+} from "../../harness-accounts/objects.ts";
 import { agentObjects } from "../../lophn-agent/agents/objects.ts";
-import { PROVIDER_ACCOUNT_DECLARATIONS } from "../../lophn-agent/providers/objects.ts";
+import {
+  credentialNamesOf,
+  PROVIDER_ACCOUNT_DECLARATIONS,
+} from "../../lophn-agent/providers/objects.ts";
 import { SESSION_ACCOUNT_REFERENCES } from "../../lophn-agent/session/credential-pin.ts";
 import { MEMORY_DECLARATIONS } from "../../lophn-agent/memory/objects.ts";
 import { SESSION_OBJECTS } from "../../lophn-agent/session/objects.ts";
@@ -30,7 +36,13 @@ export const OBJECT_DECLARATIONS: readonly ObjectDeclarations[] = [
   ROUTER_OBJECTS,
   agentObjects({ directory: agentDirectory }),
   JOB_OBJECTS,
-  workflowObjects({ directory: workflowDirectoryOf }),
+  workflowObjects({
+    directory: workflowDirectoryOf,
+    accounts: {
+      provider: credentialNamesOf,
+      harness: harnessAccountNamesOf,
+    },
+  }),
   FLOW_SDK_REVIEW_OBJECTS,
   APP_OBJECTS,
   ANNOTATION_OBJECTS,

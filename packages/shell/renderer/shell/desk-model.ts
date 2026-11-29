@@ -1755,26 +1755,28 @@ export function removeDesk(
 
 /**
  * workflow가 지워진 뒤(`ObjectRemoved`) 그 정의 id의 desk와 어느 desk에든 열려 있던 workflow·workflow artifact 탭을
- * 깨끗이 걷어낸다. 보던 desk가 지워지면 Main으로 돌아간다. instance desk는 정의가 아니라 instance가 key라 남는다.
+ * 깨끗이 걷어낸다. 보던 desk가 지워지면 Main으로 돌아간다. `name`은 지워진 정의의 지금 이름이다(목록에 있으면):
+ * 그 workflow의 instance desk와 탭은 시작한 때의 이름으로 가리키므로 같이 걷는다.
  */
 export function removeWorkflowDesk(
   layout: WorkspaceLayout,
   workflow: string,
+  name?: string,
 ): WorkspaceLayout {
   if (workflow === MAIN_DESK) return layout;
+  const refs = new Set(name === undefined ? [workflow] : [workflow, name]);
   const isTargetTab = (tab: TabItem) =>
-    (tab.kind === "workflow" &&
-      tab.fields?.instance === undefined &&
-      tab.fields?.workflow === workflow) ||
-    (tab.kind === "artifact" && tab.fields?.workflow === workflow);
+    (tab.kind === "workflow" || tab.kind === "artifact") &&
+    typeof tab.fields?.workflow === "string" &&
+    refs.has(tab.fields.workflow);
 
   let changed = false;
   const desks: Record<string, Desk> = {};
   for (const [deskKey, desk] of Object.entries(layout.desks)) {
     const isTargetDesk =
       deskKey !== MAIN_DESK &&
-      desk.workflowInstance === undefined &&
-      (deskKey === workflow || desk.workflow === workflow);
+      (refs.has(deskKey) ||
+        (desk.workflow !== undefined && refs.has(desk.workflow)));
     if (isTargetDesk) {
       changed = true;
       continue;

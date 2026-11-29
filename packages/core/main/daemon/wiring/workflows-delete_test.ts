@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -29,6 +29,7 @@ import { createJobStarter } from "./jobs.ts";
 import {
   createWorkflowDirectory,
   createWorkflowFiles,
+  removeWorkflowFromLayouts,
 } from "./workflows-files.ts";
 
 const id = (prefix: string, n: number) =>
@@ -142,7 +143,10 @@ test("workflow를 지우면 그 workflow의 job·run·SDK 검토 기록만 지�
     const registry = createObjectRegistry([
       SESSION_OBJECTS,
       JOB_OBJECTS,
-      workflowObjects({ directory: () => directory }),
+      workflowObjects({
+        directory: () => directory,
+        accounts: { provider: () => null, harness: () => null },
+      }),
       FLOW_SDK_REVIEW_OBJECTS,
     ]);
     assert.ok(registry.ok);
@@ -170,6 +174,40 @@ test("workflow를 지우면 그 workflow의 job·run·SDK 검토 기록만 지�
         .prepare(`SELECT id FROM ${table} ORDER BY id`)
         .all()
         .map((row) => row["id"]);
+
+    // 창 배치: 정의 desk와 그 workflow의 instance desk(시작한 때의 이름)는 같이 걷히고 다른 workflow의 것은 남는다.
+    const desk = (workflow: string, extra: object = {}) => ({
+      label: workflow,
+      workflow,
+      tabs: [],
+      selected_tab: null,
+      groups: [],
+      floats: [],
+      detached: [],
+      ...extra,
+    });
+    await mkdir(join(root, "shell", "workspaces"), { recursive: true });
+    const layoutPath = join(root, "shell", "workspaces", `${PRJ_A}.json`);
+    await writeFile(
+      layoutPath,
+      JSON.stringify({
+        active_desk: "_default",
+        desks: {
+          _default: desk("Main", { workflow: undefined }),
+          [sharedA]: desk(sharedA),
+          [id("wfi", 1)]: desk("shared", { workflow_instance: id("wfi", 1) }),
+          [id("wfi", 2)]: desk("other", { workflow_instance: id("wfi", 2) }),
+        },
+      }),
+    );
+    assert.ok(
+      (await removeWorkflowFromLayouts(root, sharedA, directory.where(sharedA)))
+        .ok,
+    );
+    assert.deepEqual(
+      Object.keys(JSON.parse(await readFile(layoutPath, "utf8")).desks),
+      ["_default", id("wfi", 2)],
+    );
 
     const deleted = await service.remove(
       { project: PRJ_A as never, name: "shared" },

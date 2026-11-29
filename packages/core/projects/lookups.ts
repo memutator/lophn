@@ -62,6 +62,12 @@ export function activeProjectFolderPaths(sql: ReadSql): string[] {
     .map((row) => String(row["path"]));
 }
 
+// project의 이름. 없으면 null이다.
+export function projectNameOf(sql: ReadSql, id: string): string | null {
+  const row = sql.get("select name from projects where id = ?", [id]);
+  return row === undefined ? null : String(row["name"]);
+}
+
 // project의 보관 여부. 없으면 null이다.
 export function projectStatusOf(
   sql: ReadSql,

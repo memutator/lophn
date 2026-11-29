@@ -77,6 +77,16 @@ component는 분류 폴더 하나 안에 있고(tsx, module CSS, 보조 file), �
 - GraphDiagram의 node는 `status`(label, tone)와 짧은 `note`를 받는다. tone은 token `status`의 key이고 아이콘에만 색을 쓴다. component는 상태 값의 뜻을 모른다. 뜻은 그리는 쪽(workflow artifact, domain)이 정한다.
 - 되돌아가는 edge(도착 층이 출발 층보다 앞)는 node 줄 위 여백으로 돌려 그린다. 되돌아가는 edge마다 여백에 줄 하나(16px)를 더하고, 출발 node 위에서 나가 그 줄을 지나 도착 node 위로 들어간다. 한 층 되돌아가는 edge도 같은 규칙이다. 출발이나 도착 node 위에 같은 층의 다른 node가 있으면 그 끝은 옆 면에서 층 사이 틈으로 돈다. label은 위 가로 구간 가운데다. 이렇게 하지 않으면 사이 node 뒤로 지나서 첫 step으로 돌아가는지 사이 step으로 가는지 화면으로 가르지 못한다(eval loop의 끝 step → 첫 step).
 
+### surface catalog와 부품 짝
+
+agent가 대화 안에 짜는 화면(surface, `ui-surface.md`)은 kit 부품으로 그려진다. 어느 부품을 쓸 수 있나는 kit catalog(`lophn:kit:1`)가 말한다: A2UI 기본 부품 18개(Row, Column, List, Card, Tabs, Modal, Divider, Text, Image, Icon, Video, AudioPlayer, Button, TextField, CheckBox, ChoicePicker, Slider, DateTimeInput)의 이름과 속성을 그대로 받고, kit에 이미 있는 부품 다섯(Table, BarChart, LineChart, StatusMark, Diff)을 더한다. 부품이 늘수록 agent의 prompt에 싣는 설명이 길어져서 이 다섯으로 시작했다.
+
+- catalog 정의(속성 schema, 자식, agent에게 줄 설명)와 해석기는 protocol에 있고 desktop과 폰이 같이 쓴다. 부품 짝은 기기마다 따로다: desktop은 `@lophn/ui`(input, layout, navigation, overlay, data, feedback, reading 분류의 부품)로, 폰은 `@lophn/ui-native`로 그린다. catalog 설명의 "언제 쓰나"는 kit 분류 목록의 그 줄을 옮긴 것이다(kit이 정본이다).
+- 폰은 desktop에 없던 부품을 폰 kit에 더했다: 표(폰 markdown이 이미 그리던 표 view를 부품으로 꺼냄. 칸이 폭을 나눠 쓰다가 최소 폭에 닿으면 옆으로 민다), 막대·선 chart(desktop chart의 DOM을 모르는 치수 계산을 같이 쓰고 그리기만 SVG), 탭, slider, 날짜·시각 입력, 그림. 상태 표시와 diff는 폰 kit의 상태 부품과 코드 줄 부품으로 그린다.
+- chart의 "그릴 수 없는 data" 상태에는 다시 시도 단추가 선택이다. 호스트가 다시 불러올 것을 줄 때만 단추가 선다(surface의 chart는 다시 불러올 것이 없어 단추가 없다).
+- 폰 kit에 없는 부품은 글 한 줄로 바꿔 보이고 surface 전체를 버리지 않는다. Video와 AudioPlayer는 두 기기 모두 첫 판에 재생하지 않고 한 줄이다.
+- renderer는 대화 화면과 분리되어 있다. 같은 renderer를 대화 밖 자리(계획 `plugin`)가 쓰도록 허락할 부품을 인자로 받는다.
+
 ### 앱 SDK 판과 지원 하한
 
 - SDK(`@lophn/ui`, `@lophn/app-ui`, `@lophn/declaration`, `@lophn/agent` 등)는 앱이 정확한 판으로 고정한다. 제품 판은 root 하나이고 SDK 판은 package마다 따로다.
@@ -112,7 +122,8 @@ component는 분류 폴더 하나 안에 있고(tsx, module CSS, 보조 file), �
 11. 앱을 고치는 agent는 `package.read @lophn/ui` 한 번으로 모든 분류의 이름과 "언제 쓰나" 줄을 받는다. props 정의가 예산 때문에 밀려도 분류가 사라지지 않는다.
 12. SDK 판을 올리면 메모를 같이 쓴다. 지금 판과 하한의 메모, 하한이 판보다 높지 않은 것, 메모 사슬이 check에서 맞아야 한다.
 13. 앱마다 SDK 알림 줄을 두지 않는다. 앱 없는 program 줄 하나가 숲의 입구다.
-14. artifact kit의 전역은 하나(`LophnKit`)이고 앱이 `@lophn/ui/<분류>`로 받는 분류 8개를 그대로 싣는다(`LophnKit.ui.<분류>`). token은 artifact 문서에 appearance가 이미 넣은 것을 쓴다. 판은 repo의 lock이 잠근 그대로이고 artifact는 판을 고정하지 않는다: lophn이 kit을 바꾸면 이미 쓴 artifact도 따라 바뀐다.
+14. surface catalog의 부품 이름과 속성은 A2UI 기본 부품 18개와 같고, 그 밖의 부품은 kit에 이미 있는 것만 더한다. 부품을 더하거나 속성을 바꾸면 desktop과 폰의 부품 짝이 같은 변경에서 따라간다(타입이 맞아야 빌드가 된다).
+15. artifact kit의 전역은 하나(`LophnKit`)이고 앱이 `@lophn/ui/<분류>`로 받는 분류 8개를 그대로 싣는다(`LophnKit.ui.<분류>`). token은 artifact 문서에 appearance가 이미 넣은 것을 쓴다. 판은 repo의 lock이 잠근 그대로이고 artifact는 판을 고정하지 않는다: lophn이 kit을 바꾸면 이미 쓴 artifact도 따라 바뀐다.
 
 ## 경계와 계약
 
@@ -213,6 +224,9 @@ check `sdk notes` step은 지금 판과 하한의 메모, 하한이 판보다 �
 - component 추가나 선택 prop 추가는 `@lophn/ui` 판을 올리지 않는다. 이 판에 component를 더해 온 관행을 따른다. (agent)
 - 폰 kit은 `@lophn/ui`에 합치지 않고 SDK part `@lophn/ui-native`로 따로 낸다. 이유: 두 kit은 runtime(DOM과 React Native)과 peer가 다르다. 한 part에 담으면 모든 앱이 폰 의존을 설치하고 desktop 앱의 설치 사본에 React Native source가 섞인다. 기본 앱 template은 폰 의존을 갖지 않고 agent가 폰 화면을 더할 때 의존을 더한다. (agent)
 - 폰 화면 앱은 kit과 peer를 `devDependencies`에 두고 준비가 build 뒤 prune한다. 이유와 버린 안(core가 web 쪽 package를 자기 의존으로 갖는 안)은 `phone-screen.md`. (agent)
+
+- surface 부품 짝은 desktop과 폰이 따로 가진다. 이유: 폰은 webview 없이 React Native로 그려 desktop 화면을 그대로 띄우지 못한다. 같은 JSON을 기기마다 자기 부품으로 그리는 것이 A2UI의 꼴이다. 버린 안: 폰에서 표와 chart를 글로 바꿔 보이기(사람이 폰에서도 보이게 하자고 함). (사람, agent, 2026-11-29)
+- surface 렌더러는 `@a2ui/react`를 쓰지 않고 직접 짓는다. 이유: 그 SDK는 zod 3, Lit, signals를 끌고 오고 lophn kit이 아니라 자기 부품을 그린다. kit이 정본이라는 이 문서의 규칙을 지키려고 kit 부품 짝을 우리가 둔다. (agent, 2026-11-29)
 
 ## 열린 것
 

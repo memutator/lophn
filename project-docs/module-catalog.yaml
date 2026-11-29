@@ -19,6 +19,10 @@ modules:
     boundary: protocol
     notes: 구현을 두지 않는다. machine/requester.ts는 컴퓨터끼리 부르는 call의 요청한 쪽(`screen`·`terminal`·`agent`·`app`)과 컴퓨터 이름 풀기이고, remote/grants.ts는 받는 컴퓨터가 터미널 입력 허락을 읽고 쓰는 machine route, apps/calls/remote.ts는 다른 컴퓨터의 앱 command 입구와 caller `remote`의 계약이다. remote/carry.ts는 기계 사이로 옮기는 file(서명한 manifest와 목록 사슬, 명단 file, event file, route `carry/*`)의 계약이고 폰도 읽어 Node 내장이 없다(폴더 계약과 remote 계약이 서로를 import하지 않게 remote에 둔다). phone/은 core와 폰이 주고받는 `request`·`response` frame, kind 표(`PHONE_KINDS`), `unavailable`의 이유를 고정한다. 의존 없는 순수 함수를 shell과 core가 같이 써야 할 때만 예외다(shell은 core를 import할 수 없고 protocol은 된다). acp/의 reduceAcp와 events/acp-project.ts의 acpUpdatesOf가 그 예다.
 
+  - path: packages/protocol/a2ui
+    boundary: ui-surface
+    notes: A2UI v1.0 wire schema(zod 4), 해석기(평평한 목록을 tree로, `@path`·함수, `@checks`, action, 접기), kit catalog와 agent 지침 글, 검사(`checkSurface`와 오류 issue path), 단추 한 줄(`actionLine`). 순수 함수이고 desktop·폰·core·harness adapter가 같이 쓴다. 시각·locale·시간대는 인자다.
+
   - path: packages/protocol/apps/sync
     boundary: app-sync
     notes: sync core다. 컴퓨터의 app runtime과 폰 host가 같은 module을 쓴다. 폰 앱이 Metro로 이 폴더를 바로 읽고 앱 process의 entrypoint도 상대 path로 읽어서 zod와 `node:` module을 import하지 않는다(Node driver와 test만 예외). 숨은 표 `lophn_sync_*`의 칸 이름은 폰 native module(`packages/mobile/modules/lophn-app-db`)이 C++에서 쓰므로 바꾸면 그쪽도 바꾼다.
@@ -103,6 +107,10 @@ modules:
     boundary: lophn-agent
     notes: runtime이 harness인 agent의 session은 run-loop가 돌리지 않는다. session/harness.ts(입력 transport, 외부 session id)와 wiring/harness.ts(queue, turn·기록 port)가 core 쪽이고 실행은 단일 상주 어댑터(`packages/core/harness-gui`, `packages/core/terminal-agents/member.ts`·`background.ts`)가 한다(boundary harness-host-core).
 
+  - path: packages/core/lophn-agent/surfaces
+    boundary: agent-surfaces
+    notes: agent가 대화에 올리는 화면(surface)의 판 표 `ui_surfaces`(schema step)와 writer command(`ShowSurface`·`UpdateSurface`), 사람 단추 답(`ui_action`) 검사, 입력 글 redaction, fork의 판 복사. 준비(redaction, 검사, blob 증거)는 core/main의 wiring/ui-surfaces.ts가 writer 앞에 끼우고 harness GUI 탭 surface는 port `guiSurfaces`로 handle에 넘긴다. 같은 module의 session/·run-loop/가 사람 메시지와 model 입력(`<lophn-ui-action>`)에서 이 module을 쓴다.
+
   - path: packages/core/main
     boundary: core
     notes: process entry(daemon, agent-runtime, worker, app-supervisor)와 조립만 한다. 업무 규칙을 두지 않고 module이 main을 import하지 않는다. daemon은 module마다 wiring/<module>.ts가 끼우고 assembly.ts의 목록이 순서를 정한다. wiring file은 필요하면 서로 import하고, 둘 이상이 쓰는 값은 wiring/context.ts로 나눈다. flow-host/는 flow process를 띄우는 host와 workflow.check다(runs와 apps를 같이 알아야 해서 module이 아니라 여기 있다).
@@ -129,7 +137,7 @@ modules:
 
   - path: packages/core/harness-gui
     boundary: harness-host-core
-    notes: core 안 단일 상주 harness 런타임 어댑터(Claude Code, Codex, OpenCode, omp, Antigravity). 터미널 `<harness> --gui`(`tab` 모드), 터미널 없는 `background` 모드, `fetchCatalog` model discovery와 `launch` 번들 번역을 담당한다. core/main의 wiring/harness-runners.ts가 띄운다.
+    notes: core 안 단일 상주 harness 런타임 어댑터(Claude Code, Codex, OpenCode, omp, Antigravity). 터미널 `<harness> --gui`(`tab` 모드), 터미널 없는 `background` 모드, `fetchCatalog` model discovery와 `launch` 번들 번역을 담당한다. core/main의 wiring/harness-runners.ts가 띄운다. a2ui-blocks.ts는 다섯 adapter가 같이 쓰는 surface 규칙(답 글의 `<a2ui>` 블록을 core와 같은 검사로 surface로, `post_surface`와 단추 입력을 책으로)이다. IO가 없다.
 
   - path: packages/core/projects
     boundary: projects
@@ -198,6 +206,10 @@ modules:
     boundary: shell
     notes: desktop/machines/는 창 하나가 짝지은 모든 컴퓨터를 보이는 층이다(기계 목록 source, 화면이 "어느 컴퓨터"를 고르는 범위 `MachineScope`, 탭마다의 범위 `TabScope`, 이 컴퓨터에서만 열리는 kind의 한 줄). desktop/settings/sync/는 Settings › Sync(폴더, 컴퓨터, 앱의 지금 길)다.
 
+  - path: packages/shell/renderer/surface
+    boundary: shell
+    notes: desktop의 surface renderer(해석 결과를 `@lophn/ui` 부품으로 그린다). 대화 component를 import하지 않고 허락할 catalog, 시각, locale, 그림 주소 읽기, action 처리를 인자로 받아 대화 밖 자리가 좁혀 쓴다. 대화 줄은 conversation/message-list/surface-row.tsx가 이것을 호출한다.
+
   - path: packages/shell/preload
     boundary: shell
 
@@ -207,6 +219,10 @@ modules:
   - path: packages/mobile
     boundary: mobile
     notes: root npm workspace 밖의 Expo project다(자기 package.json과 lock). `npm run check` 밖이라 `cd packages/mobile; npm run typecheck; npm test`로 본다. Metro가 packages/ 아래 protocol, design(kit과 i18n), desktop renderer의 순수 `.ts`를 source로 읽는다. check의 deps는 이 폴더를 보지 않는다. modules/lophn-widgets는 폰의 홈 화면 native 층(Kotlin Expo module 하나. 위젯 그리기·놓기·새로 하기, 앱 아이콘 pin·disable·enable)이다. widgets/, shortcuts/, open/, link/는 위젯 store, 아이콘, open target, 컴퓨터의 `request`에 답하는 handler다. src/apps/files/는 guest마다의 앱 file 자리(받아 두기, 컴퓨터에 올리기, 내려받아 확인하기, 그릴 주소)를 React Native 없이 두고(`node --test`) `src/apps/local/uploads.ts`가 폰에서 도는 sync 앱의 올릴 file 목록이다. patches/의 patch는 guest의 이미지가 `file:`을 그 guest의 자리 folder 안에서만 그리게 하는 prop 하나(`imageFolder`)도 더한다. modules/lophn-drive는 guest의 Android view tree를 읽고 누르는 Kotlin Expo module이다(그 view가 이 폰이 연 preview인지는 `src/apps/drive`가 먼저 본다). `guest/`는 사용자 앱의 폰 화면을 돌리는 guest runtime의 base bundle(폰 앱 build가 Hermes bytecode로 컴파일해 APK에 싣는다)이고 `patches/`의 patch가 `@callstack/react-native-sandbox`를 고친다(`npm ci`의 postinstall이 적용한다). `src/apps/carry/`는 폰이 컴퓨터 사이에서 `computers`의 file을 읽지 않고 나르는 규칙(받아 두기, 넘기기, 지우기, 모바일 데이터의 크기 선택)을 React Native 없이 두고(`carry.test.ts`가 `node --test`로 돈다), `src/apps/local/`이 폰에서 도는 앱의 설치, sync, release 바뀜, 지우기 규칙을 React Native 없이 두고(`node --test`로 돈다) `src/data/local-apps.ts`와 `local-stores.ts`가 그것을 화면에 잇는다.
+
+  - path: packages/mobile/src/surface
+    boundary: mobile
+    notes: 폰의 surface renderer(같은 해석기를 쓰고 부품 짝만 폰 kit `@lophn/ui-native`다). 대화 줄은 src/screens/session/thread.tsx가 호출한다. `packages/mobile`의 `npm run typecheck`가 본다.
 
   - path: packages/mobile/modules/lophn-app-db
     boundary: mobile

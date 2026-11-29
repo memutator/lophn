@@ -54,6 +54,8 @@ release bundle: screens/<key>/ { phone.js, phone.json(manifest), index.html + pr
 - **drive(폰 화면 다루기).** 컴퓨터의 phone 탭(`browser-tab.md`)이 폰 link로 `drive.*`를 물으면(`remote.md`) 폰 앱의 drive controller가 그 view가 이 폰이 그 컴퓨터를 위해 연 preview view인지 보고 native module `lophn-drive`(Kotlin, Android)를 부른다. module은 view id로 guest의 sandbox view를 찾아 그 Android view tree를 걸어 node(role, name, value, flag)를 내고, `View.draw`로 guest만 찍고, guest 표면(직계 자식)에 touch를 넣고, 칸의 InputConnection으로 글을 친다. 누르기 전에 node를 native로 화면 안에 들이고, 들이지 못하면 누르지 않는다. 글을 친 뒤 soft keyboard를 내린다. 요청마다 부른 agent 이름(`by`)과 시각을 남겨 preview 화면 위 줄 아래에 "<agent> is driving this screen"과 [Take control] 줄을 60초 보이고, 사람이 가져가면 "You have control"과 [Hand back]이 선다. 두 줄은 guest 위에 덮지 않고 layout 안의 한 줄이다(guest 위의 view는 그 자리의 손 입력을 host로 돌린다).
 - **desktop preview.** `lophn tab open --preview <app> --screen <key> [--device <name>]`이 preview의 release 선언에서 그 화면을 연다. 폰 화면이면 `phone` 자리로, 기준 폰의 크기·DPR·OS로 에뮬레이션한 틀에 연다(기기가 없고 `--device`도 없으면 `conflict`). 화면은 build가 만든 react-native-web 진입이고 `lophnApp`은 desktop 앱 view와 같은 preload가 주며 core가 preview의 operation을 preview bundle의 선언으로 판정해 부른다. 화면 고르기와 기기 고르기가 탭의 안내 줄에 있고, 사람이 [Preview]로 연 탭도 화면을 고른다(폰 화면만 있는 앱은 첫 폰 화면을 기준 폰으로 연다). preview build는 kit의 글꼴(Pretendard, JetBrains Mono)을 화면 폴더에 싣는다. react-native-web은 폰이 아니라서 입력, soft keyboard, scroll, safe area가 다를 수 있다. `react-native-keyboard-controller`와 `expo-clipboard`는 preview에서만 web 대체다. 마지막 확인은 사람이 폰에서 한다. 폰 화면 자리의 view는 `lophnApp.phone`도 받아 폰의 stand-in과 같은 값을 IPC 없이 준다. 쓸 수 있는 기능의 목록은 core가 `app_views/open`의 답으로 준 것이고(shell main이 view 주소의 query로 건넨다) 그 밖의 기능은 폰의 preview처럼 `forbidden`이다. 허락이 바뀌어 core가 다시 묶으면(`rebound`) shell main이 목록의 변화를 보고 화면을 새 주소로 다시 연다.
 
+- **폰 대화 안의 surface 줄.** 이 문서의 guest(사용자 앱의 폰 화면)와 다른 것이다: 폰 앱 본체의 대화 화면이 agent가 대화에 올린 화면(`ui-surface.md`)을 폰 kit으로 그린다. 같은 surface JSON을 desktop과 같은 해석기로 풀고 부품 짝만 폰 kit(`ui-kit.md`의 "surface catalog와 부품 짝")이다. 줄은 마지막 판을 그리고 옛 판은 접힌 한 줄(누르면 잠긴 판)이다. 마지막 판이 아니거나 이미 답했거나 컴퓨터에 닿지 못하거나 읽기 전용(subagent 자식 대화, rewind가 숨긴 구간)이면 단추와 입력칸이 꺼진다. 단추를 누르면 "단추 이름 · 값 요약" 한 줄이 내 메시지로 가고 `ui_action`이 같이 가며 입력칸의 글과 첨부는 건드리지 않는다. 같은 대화의 보내기 칸이 하나라 메시지를 보내는 중에는 단추가 꺼지고, 누른 판은 접수되어 대화에 올 때까지 꺼져 있다. 못 보냈으면(보내기가 닿지 않음) 글을 입력칸에 되돌리지 않고 단추가 다시 켜진다. 다시 보내기는 같은 `ui_action`을 실어 보낸다. 링크 단추(`openUrl`)는 http·https만 OS browser로 연다. 쳐 둔 값은 대화 줄이 화면 밖으로 나가면 잃는다.
+
 ## 지키는 것
 
 1. view의 신원은 host가 붙인 view id와 요청 credential의 principal뿐이다. 화면 page와 guest가 낸 앱·release·view·caller 값은 신원이 아니고 core도 host도 쓰지 않는다.
@@ -75,6 +77,7 @@ release bundle: screens/<key>/ { phone.js, phone.json(manifest), index.html + pr
 17. 폰 기능은 폰 앱이 앞에 있을 때만 답한다. 화면 길도 같다: background에서 guest의 timer가 폰을 읽을 수 없고, 폰을 깨우지 않는다. 요청이 시작할 때만 본다(그 요청이 연 OS 대화나 공유 sheet는 요청을 끊지 않는다).
 18. preview의 폰 기능은 폰의 실제 data에 닿지 않고, preview 선언에 없는 기능은 live처럼 거절한다.
 19. 한 번 `running`이 된 앱 화면의 guest는 연결, 앱 목록 읽기, view 다시 열기 때문에 내려가지 않는다. 내려가는 이유는 "폰의 앱 화면"의 목록뿐이다. 컴퓨터가 닿지 않는 동안 컴퓨터가 필요한 호출은 멈추지 않고 `unavailable`로 답하며, 그 한 줄은 guest를 덮지 않는다.
+20. 폰 대화의 surface 줄은 단추를 누른 판을 접수될 때까지 잠그고, 보내는 중인 메시지가 있으면 누르지 못하게 한다. 보내지 못한 단추 메시지는 사람이 쓴 글이 아니므로 입력칸을 덮지 않는다.
 
 ## 경계와 계약
 
@@ -88,6 +91,7 @@ release bundle: screens/<key>/ { phone.js, phone.json(manifest), index.html + pr
 
 ## 결정
 
+- 폰의 surface 줄은 desktop 대화 화면(`AgentView`)을 쓰지 않고 폰 kit의 부품 짝으로 그린다. 이유: 같은 해석기와 같은 core 검사를 쓰되 폰은 webview 없이 React Native로 그리므로 부품만 따로 둔다. 쳐 둔 값을 줄이 가상화로 잃는 것은 desktop과 같다. (agent, 2026-11-29)
 - 폰 화면은 폰 UI kit으로 쓴 React Native이고 desktop 화면과 다른 source다. 한 화면이 반응하지 않는다. 폰 앱은 앱마다 native build 없이 그 bundle을 받아 돈다. 이유: scroll, keyboard, gesture가 폰다워야 하고 web 화면을 WebView에 넣은 길은 폰답지 않았다(`remote.md`). 앱 하나가 두 화면을 갖고 operation과 data는 하나다. (사람, 2026-11-15)
 - `phone`은 `places`에 혼자 선다. 이유: source가 DOM이 아니라 RN이라 desktop 자리와 한 key에 두 program을 두지 않는다. (agent)
 - view binding은 core가 쥐고 신원은 host가 붙인다. 이유: desktop과 폰이 같은 로직을 두 벌 들지 않게 하고, page가 낸 값을 신원으로 믿지 않게 한다. 버린 안: host마다 binding을 들기(shell main의 옛 로직을 폰에 다시 쓰는 것). (agent)

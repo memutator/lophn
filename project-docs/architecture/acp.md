@@ -37,10 +37,12 @@ ACP(App Context Protocol)는 agent 쪽이 내놓는 대화(메시지와 content 
 
 `AcpItem`은 대화의 줄 하나이고 `seq`(session 안의 순번, 1부터)로 순서를 정한다. 종류는 다섯이다.
 
-- `message`: actor(user, agent, received), sender, call, reply_to, delivery, turn, `content`(content block 배열), `reasoning`, `cards`, `complete`, `origin`.
+- `message`: actor(user, agent, received), sender, call, reply_to, delivery, turn, `content`(content block 배열), `reasoning`, `cards`, `surfaces`, `ui_action`, `complete`, `origin`.
   - `received`는 다른 쪽(다른 agent나 program)이 보낸 메시지이고 sender로 가른다. 다른 컴퓨터의 agent가 보낸 것은 sender가 agent(agent id 없음)이고 이름이 "<name> on <computer>"다(live와 이력이 같은 글).
   - `via`(선택 `{app, name}`)는 앱 화면이 보낸 사람 메시지의 이름표다. 이름표일 뿐 보낸 쪽(sender)이 아니다: 메시지는 사람의 것(`actor: user`, `from` human)이고 model이 받는 글, 허락, attended, checkpoint·rewind·steer·queue edit은 그대로다. name은 보낼 때의 앱 slug다. snapshot과 갱신, 줄 선 메시지(`queued`)에 모두 있다. 채팅 탭·CLI·run·job이 보낸 메시지에는 없다.
   - `cards`는 `visual.show`가 올린 앱 카드 `{app, view, params?}`이고 content block이 아니라 message의 따로 칸이다. `params`는 그 카드 화면의 선언 schema로 검사해 실은 인자이고, 옛 message에는 없다.
+  - `surfaces`는 agent(와 harness GUI)가 올린 화면(A2UI)의 한 판 `{surface_id, revision, messages}`의 목록이고 `ui_surface` part와 같은 모양이다. 판마다 메시지 하나이고 `messages`는 그 판의 surface 전체를 담은 `createSurface` 하나다. 없으면 없는 것이다. 화면은 surface마다 마지막 판과 답한 판을 항목에서 셈한다(desktop과 폰이 같은 함수. 줄에 선 메시지의 답과 rewind가 숨긴 구간 안 판도 센다). 모양과 규칙은 [ui-surface.md](ui-surface.md).
+  - `ui_action`(선택)은 사람이 surface의 단추를 눌러 보낸 메시지의 표시 `{surface, revision, component, action}`이다. 글(`content`)은 화면이 만든 한 줄이고 묶인 값(`context`)은 항목에도 갱신에도 싣지 않는다(model에게만 간다). snapshot과 갱신, 줄 선 메시지(`queued`)에 모두 있다.
   - `origin`은 그 CLI 자신의 message id다. 같은 CLI session을 다시 열어도 같아서 thread bookmark의 key가 된다. lophn은 null이고 늦게 알면 `origin_set`으로 채운다.
   - `complete`가 false면 `content`는 흘러나온 글(최종 본문의 앞부분)이거나 비어 있다. 최종 본문은 snapshot을 다시 읽어야 안다.
   - harness가 쓴 tool 줄(`harness_tool` part)은 전용 항목이 생기기 전까지 `[상태] 이름: 요약` 글 block 하나다.
@@ -145,15 +147,19 @@ secret
 session 조작: `set_model`, `set_mode`, `run_command`, `rewind`, `fork`, `compact`, `rename`, `stop_child`, `steer_child`, `stop_task`, `background_tool`(도는 root tool을 background로, capability `background`), `set_toggle`, `set_goal`, `use_role`, `open_session`, `refresh_usage`(구독 사용 한도·사용량 다시 읽기), `run_shell`, `stop_shell`.
 session 조작은 모두 `key`를 싣는다(`stop_shell`은 `item`).
 
+`send`는 선택 `ui_action {surface, revision, component, action, context}`를 싣는다: surface의 단추를 눌러 보낸 메시지다. 글은 화면이 만든 한 줄이고 core가 본문에 `ui_action` part를 덧붙인다. 같은 transaction에서 그 판이 받을 수 있는지 본다: 없는 surface는 `not_found`, 마지막 판이 아니거나 다른 메시지가 이미 답했거나 rewind가 숨긴 surface는 `conflict`이고 아무것도 쓰지 않는다(같은 메시지의 재전송은 받는다). 받으면 그 판을 이 메시지가 답한 것으로 적는다. model에게는 글 뒤에 `<lophn-ui-action>` tag가 붙고 묶인 값이 그 본문이다.
+
+입력 `post_surface {session, key, surface}`는 화면이 보내는 것이 아니다. core가 CLI `lophn ui show|update`의 검사한 판을 harness GUI handle에 넘기는 입력이다. 화면이 `AcpSend`로 보내면 coding session은 `forbidden`, lophn session은 `invalid_input`이다.
+
 `send`는 `seen`을 싣는다: 그 화면이 아는 마지막 사람 메시지의 id이고 null은 하나도 못 봤다는 뜻이다(새 session의 첫 말). 한 session에 여러 기기(이 컴퓨터의 창, 폰, 이 session의 컴퓨터를 보는 다른 컴퓨터의 창)가 쓸 수 있어서다. core는 메시지를 넣는 같은 transaction에서 `seen` 뒤에 사람 메시지가 있는지 보고, 있으면 아무것도 넣지 않고 `conflict`(`details.reason: "changed_elsewhere"`)로 끝낸다. 합치지 않는다. 사람 메시지는 사람이 보낸 message이고 `!` 명령 기록과 rewind가 숨긴 메시지는 세지 않는다. 모르는 `seen`은 `invalid_input`이다. `seen`이 없으면 검사하지 않는다(화면이 없는 보내는 쪽: CLI, run, call). 이미 받은 id를 다시 보내면 검사보다 앞서 앞의 결과를 돌려준다. 화면은 `seen`을 대화와 다음 turn 줄의 마지막 사람 메시지, 아니면 받았지만 아직 대화에 오지 않은 자기 메시지에서 고른다. 대화의 첫 snapshot을 받기 전에는 아는 것이 없어 `seen`을 싣지 않는다(검사 없이 들어간다. 읽기 전의 보내기가 거짓 `changed_elsewhere`로 막히지 않는다). 거절이면 거절이면 쓴 글과 첨부를 입력칸에 두고 "This conversation changed on another device. Read the new messages, then send again." 한 줄을 보이며 대화를 다시 읽는다(`agent-chat.md`의 전달 상태). coding agent(harness) session의 보내기와 coding relay는 이 검사를 하지 않는다.
 
 lophn core는 입력을 지금 route로 나눈다.
 
 | 입력 | 가는 route | 더 하는 일 |
 |---|---|---|
-| `send` | `SendMessage` (`refs: []`) | `key`가 idempotency key |
+| `send` | `SendMessage` (`refs: []`) | `key`가 idempotency key. `ui_action`이 있으면 같이 싣는다 |
 | `stop` | `StopTurn` | 부른 사람의 자격으로 `ReadTurn`을 읽어 `state_seq`를 compare에 싣는다. `key`가 `request_key`이자 idempotency key |
-| `retry` | `SendMessage` | 실패한 turn의 입력 메시지를 `next_turn`으로 다시 보낸다. 새 메시지 id는 turn마다 한 번 정해 기억하고 key는 turn으로 정해져(`retry-turn-<turn>`) 다시 눌러도 한 번만 접수된다 |
+| `retry` | `SendMessage` | 실패한 turn의 입력 메시지를 `next_turn`으로 다시 보낸다(글만 다시 가서 surface 답의 묶인 값은 빠진다. 이슈 `acp-retry-drops-surface-answer`). 새 메시지 id는 turn마다 한 번 정해 기억하고 key는 turn으로 정해져(`retry-turn-<turn>`) 다시 눌러도 한 번만 접수된다 |
 | `answer` | `AnswerAskQuestions` | |
 | `decide` | `DecideTurnRequest` | `session` 범위와 `mode`(plan 승인)는 lophn에 없어 `invalid_input` |
 | `send_queued`, `remove_queued`, `edit_queued`, `move_queued` | `SteerQueuedNow`, `RemoveQueued`, `EditQueued`, `MoveQueued` | core가 돌리는 harness session은 도는 turn에 steer를 올리지 못해(입력이 다음 turn으로 간다) `send_queued`가 `unavailable`이다 |
@@ -236,6 +242,8 @@ third-party CLI GUI(extension `harness-gui`, [harness-gui.md](harness-gui.md))�
 - projection은 순수 함수이고 event에 없는 것(순번, tool 종류, 질문, 보낸 agent, 승인 결정)은 core가 context로 준다. 이유: `AgentEvent`를 쓰는 곳이 많아 event를 바꾸지 않으려 했고, 찾기만 하므로 IO가 없다. (agent)
 - reducer와 projection을 protocol에 둔다. 이유: core(snapshot 확인)와 화면(상태 접기)과 앱 SDK와 third-party GUI가 같은 접기를 써야 같은 상태가 나온다. projection은 `AgentEvent`를 읽고 events가 `AcpUpdated`를 위해 acp를 읽으므로 protocol 최상위 순환을 피하려고 projection을 events 쪽에 둔다. 의존 없는 순수 함수를 shell과 core가 같이 써야 하는 경우의 예외다(module-catalog). (agent)
 - 저장된 agent message의 본문을 갱신에 실어 turn이 끝날 때 다시 읽지 않는다. (agent)
+- `ui_surface` part는 message 항목의 `surfaces`로, 사람 메시지의 `ui_action` part는 항목의 `ui_action` 표시로 낸다. 낼 때 surface의 글 값을 지금의 redaction으로 한 번 더 거르고 묶인 값은 싣지 않는다. 이유: 화면에 나가는 대화는 모두 redaction을 거쳐야 하고 값은 model로만 가면 된다. (agent)
+- `post_surface`는 handle에만 가는 입력이다. 이유: 화면이 보낸 surface는 core의 검사를 건너뛴다. 검사한 판만 handle에 닿게 core 한 곳만 이 입력을 만든다. (agent)
 - `app_card` part는 message 항목의 `cards`로 낸다. harness의 `harness_tool` part는 글 block 하나다. (agent)
 - 대화 조작의 입구는 `AcpSend` 하나다. 이유: 화면이 route 여러 개와 입력 모양을 알면 third-party GUI가 같은 대화를 하려 할 때 그 지식을 다시 짜야 한다. 일은 지금 route가 하게 두어 권한과 멱등을 새로 만들지 않았다. (agent)
 - `AcpSend`는 core 안 machine 자격으로 대신 부르지 않는다. 이유: 대신 부르면 `SendMessage`나 `StopTurn` 권한이 없는 호출자도 `AcpSend`로는 할 수 있게 되어 새 권한 경계가 생긴다. (agent)

@@ -119,6 +119,10 @@ elements:
             kind: component
             description: runtime이 harness(claude-code, codex, opencode, omp, antigravity)인 agent의 session·queue·turn 기록·harness session id와 daemon-level HarnessCatalogManager(model catalog discovery·cache)를 core가 다루는 쪽. 실행은 단일 상주 ACP adapter(`tab` 모드·`background` 모드)로 한다.
 
+          - id: agent-surfaces
+            kind: component
+            description: agent가 대화에 올리는 화면(A2UI surface)의 판 표(`ui_surfaces`)와 쓰기 길. 검사(catalog, id, 그림, url, 크기)와 redaction을 지난 판을 `ui_surface` part로 저장하고, 사람이 단추로 답한 메시지(`ui_action`)를 낡은 판·답한 판·rewind가 숨긴 판에서 거절하며, harness GUI 탭의 surface는 port `guiSurfaces`로 그 탭 handle에 넘긴다.
+
           - id: harness-accounts
             kind: component
             description: lophn이 띄우는 Claude Code·Codex의 추가 계정. 레지스트리(ledger `harness_accounts`), data root 안 계정 폴더(로그인·실행 상태만 따로, skill·설정·대화 기록은 사람의 기본 폴더와 link·병합), 그 CLI의 로그인 명령을 띄워 하는 등록·다시 로그인·지우기, 띄울 때의 `CLAUDE_CONFIG_DIR`·`CODEX_HOME`. secret은 갖지 않고 사람의 기본 폴더는 바꾸지 않는다.
@@ -319,6 +323,19 @@ interfaces:
       - events
     used_by:
       - shell
+
+  - id: ui-surface
+    kind: interface
+    description: agent가 대화 안에 올리는 화면(surface)의 공개 계약. A2UI v1.0 wire schema와 해석기, kit catalog(`lophn:kit:1`), 검사, message part `ui_surface`·`ui_action`, route `ShowSurface`·`UpdateSurface`와 CLI `lophn ui`, input tag `lophn-ui-action`. 화면(desktop, 폰)은 허락할 catalog를 인자로 받아 같은 해석기로 그린다.
+    interface_type: protocol
+    defined_by: protocol
+    provided_by:
+      - agent-surfaces
+      - harness-host-core
+    used_by:
+      - shell
+      - mobile
+      - coding-agent-cli
 
   - id: child-supervision-protocol
     kind: interface

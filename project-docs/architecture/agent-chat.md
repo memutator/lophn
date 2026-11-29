@@ -109,13 +109,14 @@ secret
 35. 대화는 가상화한다. 화면에서 600px 안의 줄과 끝 줄 셋(흐르는 꼬리, 보내는 말, Working)만 그리고 나머지는 높이만큼의 빈 칸이다. 높이는 줄 key마다 재서 기억하고 안 잰 줄은 잰 줄의 평균으로 둔다. 끝에 있으면 끝을 따라가고, 위로 올려 읽는 중에는 화면 맨 위 줄을 기준으로 높이가 바뀐 만큼 scroll 위치를 맞춰 읽던 자리가 움직이지 않는다. 읽던 자리는 draft store의 `scroll`(`{row, offset}`)로 남는다. 찾기 막대가 열린 동안은 모든 줄을 그린다. 화면 밖으로 나간 줄의 안 상태(펼친 tool 본문 등)는 남지 않는다. 사람이 보내면 따라가기를 켜고 맨 아래로 간다("최신으로"와 같은 길).
 36. key scroll은 command `agent.scroll-page-up`·`agent.scroll-page-down`·`agent.scroll-top`·`agent.scroll-bottom`(context `agentView`, 기본 PageUp·PageDown·Ctrl+Home·Ctrl+End)이고 입력칸에 focus가 있어도 대화가 scroll한다. 층(자식 대화·권한)이나 rewind dialog가 열려 있으면 그쪽이 key를 받는다. 위로 가면 따라가기가 꺼지고 아래로 맨 아래 여유에 닿으면 켜진다.
 37. 글 조각은 store가 약 40ms로 묶어 알리고, 흐르는 글은 끝난 덩어리(memo)와 꼬리로 나눠 그린다. 흐르는 꼬리는 덜 쓴 표·제목·목록 표시·link를 감추고 parse 결과를 cache한다. 자라는 code block은 새 줄만 칠하고 끝난 결과를 cache한다. 긴 대화 비용은 측정했다(200 turn 대화의 main thread 바쁜 시간 78.8초→7.2초(CPU 4배 느리게), 15초 streaming 50ms 넘는 frame 42→0).
+38. agent가 올린 화면(surface, [ui-surface.md](ui-surface.md))의 그림은 message 이미지 blob만 그리고 바깥 주소는 core 검사가 막는다(16과 같은 이유). surface의 링크 단추는 http·https만 browser 탭(폰은 OS browser)으로 연다. chat markdown이 link를 그리는 규칙(17)은 그대로다. surface 줄은 대화 줄의 한 종류이고 마지막 판만 쓸 수 있다.
 
 ## 경계와 계약
 
 - 감독 pipe(child → core): `model_output {session, turn, model_call, kind, text}`는 redaction 전 날 글이다. `redact_request`·`redact_response`에는 붙잡는 자리를 싣지 않는다.
 - event: `ModelOutputStreamed {offset, text}`(core가 redaction 뒤 낸다), `MessageRecorded`, `ToolCallStarted`(제목 포함), `TurnResumed {turn, active_ms}`, `TurnEnded.active_ms`. 쓰는 중인 글은 저장하지 않는다.
 - route: `AcpSnapshot`(`writing`, `turn.elapsed`, `session` 포함), transient event `AcpUpdated`(`writing_streamed`와 `offset`, `message_recorded`, `tool_*`, `notice_added`, `command_output` 등), `AcpSend {type, ...}`(`send`, `stop`, `retry`, `answer`, `decide`, 다음 turn 줄 고치기 넷, `set_model`, `run_command`, `run_shell`, `open_session`, `steer_child`, `stop_child` 등. 목록은 [acp.md](acp.md)), `ListToolCalls`(redaction을 거친 tool 제목, `tool` filter).
-- message part: `{kind: "reasoning", text, duration_ms}`. 한 응답의 part 순서는 reasoning, text.
+- message part: `{kind: "reasoning", text, duration_ms}`. 한 응답의 part 순서는 reasoning, text. surface는 따로 part `ui_surface`이고 항목의 `surfaces`로 나간다([acp.md](acp.md)).
 - tool 제목은 `{category, title}`이고 한 줄 120자다. 저장하지 않는다.
 - 설정: `lophn-agent.run.active_ms`는 없다. 일한 시간은 "Worked for"에 쓰려고만 센다.
 - command(단축키): `agent.scroll-page-up`·`agent.scroll-page-down`·`agent.scroll-top`·`agent.scroll-bottom`, context `agentView`.

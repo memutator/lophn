@@ -3,7 +3,7 @@
 // thread follows the newest text, what waits on the person docks above the composer, and the composer's words follow the
 // state (Reply…, Queue a message…, Reply instead…). A coding session on the computer runs the same chat over
 // the coding source, or stands in its terminal (screens/coding); a headless coding agent's session is only read here.
-import { t } from "@lophn/i18n";
+import { LOPHN_LOCALE, t } from "@lophn/i18n";
 import {
   Chip,
   Composer,
@@ -26,6 +26,7 @@ import { codingBuiltinOf } from "../../../../protocol/lophn-agent/workspaces.ts"
 import { duration, useSecondTick } from "../../../../shell/renderer/conversation/activity/elapsed.ts";
 import type { ToolCallView } from "../../../../shell/renderer/conversation/activity/model.ts";
 import type {
+  AgentTabSource,
   PermissionsView,
   QueuedView,
   ThreadSubagent,
@@ -34,7 +35,6 @@ import { capabilitiesOf, clockOf, messagesOf, slashEntriesOf, textOfParts } from
 import { runComposerCommand } from "../../../../shell/renderer/conversation/composer/slash-actions.ts";
 import {
   afterReply,
-  type Outgoing,
   seenOf,
   startSend,
   waitsInQueue,
@@ -87,7 +87,17 @@ import {
   StepsSheet,
   ThoughtSheet,
 } from "./sheets.tsx";
-import { Row, rowsOf, type ThreadActions, ThreadContext, type ThreadRow } from "./thread.tsx";
+import {
+  Row,
+  rowsOf,
+  type SentMessage,
+  type SurfaceAction,
+  type SurfaceActions,
+  SurfaceContext,
+  type ThreadActions,
+  ThreadContext,
+  type ThreadRow,
+} from "./thread.tsx";
 
 type SheetState =
   | { readonly kind: "steps"; readonly calls: readonly ToolCallView[]; readonly output: string | null }
@@ -137,6 +147,29 @@ function rowOf(
     if (row !== undefined) return { row, workspace, desk: null };
   }
   return null;
+}
+
+/**
+ * The address of each message image a surface draws. A hash not read yet is null and its read starts; when it is read the
+ * screen draws again with the address.
+ */
+function useSurfaceImages(source: AgentTabSource, session: string): (sha256: string) => string | null {
+  const [urls, setUrls] = useState<ReadonlyMap<string, string>>(new Map());
+  const asked = useRef(new Set<string>());
+  return useCallback(
+    (sha256) => {
+      const known = urls.get(sha256);
+      if (known !== undefined) return known;
+      if (!asked.current.has(sha256)) {
+        asked.current.add(sha256);
+        void source.imageUrl(session, sha256).then((url) => {
+          if (url !== null) setUrls((current) => new Map(current).set(sha256, url));
+        });
+      }
+      return null;
+    },
+    [urls, source, session],
+  );
 }
 
 /** The working line under the last turn: what the agent waits for, or how long it has worked. */
@@ -275,7 +308,7 @@ function ChatScreen({
       sessionDraft.update((current) => ({ attachments: fn(current.attachments) })),
     [sessionDraft],
   );
-  const [outgoing, setOutgoing] = useState<Outgoing | null>(null);
+  const [outgoing, setOutgoing] = useState<SentMessage | null>(null);
   const [changed, setChanged] = useState(false);
   // A typed `/…` that ran nothing: an unknown name, or a command done on the computer. Typing clears it.
   const [slashNote, setSlashNote] = useState<string | null>(null);
@@ -296,7 +329,7 @@ function ChatScreen({
   // ---- sending
 
   const deliver = useCallback(
-    async (message: Outgoing) => {
+    async (message: SentMessage) => {
       setOutgoing(message);
       const reply = await source.send({
         session,
@@ -304,18 +337,23 @@ function ChatScreen({
         key: message.key,
         content: message.content,
         delivery: message.delivery,
+        ...(message.uiAction === undefined ? {} : { ui_action: message.uiAction }),
         seen: seenOf(
           thread === null ? null : messagesOf(thread),
           thread?.queued ?? [],
           outgoing?.phase === "accepted" ? outgoing.id : null,
         ),
       });
-      const next = afterReply(message, reply.ok ? { ok: true } : { ok: false, code: reply.code });
+      const next: SentMessage = {
+        ...afterReply(message, reply.ok ? { ok: true } : { ok: false, code: reply.code }),
+        ...(message.uiAction === undefined ? {} : { uiAction: message.uiAction }),
+      };
       // Another device wrote first: no bubble, the words go back in the box and the conversation is read again.
       setOutgoing(next.phase === "changed_elsewhere" ? null : next);
       setChanged(next.phase === "changed_elsewhere");
-      // Not taken: the words go back in the box to send again.
-      if (next.phase === "not_sent" || next.phase === "changed_elsewhere") {
+      // Not taken: the words go back in the box to send again. A press on a surface is not what the person typed:
+      // it would cover their draft, and the surface unlocks to be pressed again.
+      if ((next.phase === "not_sent" || next.phase === "changed_elsewhere") && message.uiAction === undefined) {
         setDraft(textOfOutgoing(next));
         if (sentWith.current?.id === message.id) restore(sentWith.current.items);
       }
@@ -430,6 +468,24 @@ function ChatScreen({
       }),
     );
   };
+
+  // A press on a surface goes as a message of mine (its one line) with the action beside it; the draft stays as it is.
+  const sendAction = useCallback(
+    ({ label, ...uiAction }: SurfaceAction) => {
+      const id = newId("msg");
+      void deliver({
+        ...startSend({
+          id,
+          key: `session-messages-send-${id}`,
+          content: textBlocks(label),
+          delivery: "next_turn",
+          queued: active !== null,
+        }),
+        uiAction,
+      });
+    },
+    [deliver, active],
+  );
 
   const openPermissions = async () => {
     setSheet({ kind: "permissions", view: null });
@@ -583,6 +639,30 @@ function ChatScreen({
   const query = canCommand && attachments.items.length === 0 ? slashQuery(draft) : null;
   const typed = query === null ? null : slashEntriesOf(commands, query, true);
   const unreachable = useUnreachable();
+  const imageUrl = useSurfaceImages(source, session);
+  const pressing =
+    (outgoing?.phase === "sending" || outgoing?.phase === "accepted") && outgoing.uiAction !== undefined
+      ? outgoing.uiAction
+      : null;
+  const pressingSurface = pressing?.surface;
+  const pressingRevision = pressing?.revision;
+  const surfaceStates = thread?.surfaces;
+  const surfaces = useMemo<SurfaceActions>(
+    () => ({
+      states: surfaceStates ?? new Map(),
+      locked: readOnly || unreachable !== null,
+      sendAction,
+      sending:
+        pressingSurface === undefined || pressingRevision === undefined
+          ? null
+          : { surface: pressingSurface, revision: pressingRevision },
+      imageUrl,
+      locale: LOPHN_LOCALE,
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    }),
+    [surfaceStates, readOnly, unreachable, sendAction, pressingSurface, pressingRevision, imageUrl],
+  );
+
   const placeholder =
     unreachable ??
     (asked !== null
@@ -700,16 +780,18 @@ function ChatScreen({
             {t("conversation.empty.no-messages")}
           </Text>
         )}
-        <MessageList
-          items={rows}
-          keyOf={(row) => row.id}
-          renderItem={(row) => <Row row={row} />}
-          tail={
-            working && !readOnly ? (
-              <WorkingLine waiting={waiting} clock={clockOf(active)} />
-            ) : undefined
-          }
-        />
+        <SurfaceContext value={surfaces}>
+          <MessageList
+            items={rows}
+            keyOf={(row) => row.id}
+            renderItem={(row) => <Row row={row} />}
+            tail={
+              working && !readOnly ? (
+                <WorkingLine waiting={waiting} clock={clockOf(active)} />
+              ) : undefined
+            }
+          />
+        </SurfaceContext>
       </Screen>
 
       <StepsSheet
@@ -828,6 +910,6 @@ function ChatScreen({
   );
 }
 
-function textOfOutgoing(outgoing: Outgoing): string {
+function textOfOutgoing(outgoing: SentMessage): string {
   return outgoing.content.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n");
 }

@@ -35,8 +35,8 @@ import {
   Undo2,
 } from "lucide-react-native";
 import { createContext, memo, type ReactNode, useContext, useEffect, useState } from "react";
-import { Pressable, View } from "react-native";
-import type { AcpWriting } from "../../../../protocol/acp/mod.ts";
+import { Linking, Pressable, View } from "react-native";
+import type { AcpSurface, AcpWriting } from "../../../../protocol/acp/mod.ts";
 import type { PermissionDenial } from "../../../../protocol/approvals/denial.ts";
 import type { ToolCallView } from "../../../../shell/renderer/conversation/activity/model.ts";
 import type {
@@ -46,6 +46,7 @@ import type {
   QueuedView,
   ThreadEntry,
   ThreadMessage,
+  ThreadView,
 } from "../../../../shell/renderer/conversation/agent-tab-source.ts";
 import { messageTime, textOfParts } from "../../../../shell/renderer/conversation/agent-view-model.ts";
 import { targetOf } from "../../../../shell/renderer/conversation/approval-card/subject-text.ts";
@@ -56,6 +57,8 @@ import { failedText } from "../../../../shell/renderer/conversation/thread/turn-
 import { useNav } from "../../app/nav.ts";
 import { useInbox, useNames } from "../../data/mod.ts";
 import { Face, type Look } from "../../parts/mod.ts";
+import { KIT_CATALOG } from "../../../../protocol/a2ui/mod.ts";
+import { SurfaceView, type SurfaceViewProps } from "../../surface/surface-view.tsx";
 import { duration, elapsedText, useSecondTick } from "../../../../shell/renderer/conversation/activity/elapsed.ts";
 import { Line } from "./parts.tsx";
 import { approvalTargetOf, permissionDenialDisplay } from "./permissions-model.ts";
@@ -89,7 +92,7 @@ export type ThreadRow =
     }
   /** An entry outside any agent turn: a turn that ended before the agent said anything, a notice outside a turn, my shell command, a rewound range. */
   | { readonly kind: "entry"; readonly id: string; readonly entry: MobileThreadEntry }
-  | { readonly kind: "outgoing"; readonly id: string; readonly outgoing: Outgoing }
+  | { readonly kind: "outgoing"; readonly id: string; readonly outgoing: SentMessage }
   | { readonly kind: "queued"; readonly id: string; readonly queued: QueuedView };
 
 /** Entries in order to rows. `nested` is a rewound range: read only, without edit cards (those edits went back). */
@@ -162,7 +165,7 @@ export interface ThreadActions {
   /** A subagent line whose child conversation is known: opens it read only. */
   openChild(entry: Extract<ThreadEntry, { kind: "subagent" }>): void;
   openQueued(queued: QueuedView): void;
-  resend(outgoing: Outgoing): void;
+  resend(outgoing: SentMessage): void;
   readonly canFork: boolean;
   readonly canRewind: boolean;
   onFork(message: string): void;
@@ -170,6 +173,42 @@ export interface ThreadActions {
 }
 
 export const ThreadContext = createContext<ThreadActions | null>(null);
+
+export type SurfaceAction = Parameters<SurfaceViewProps["onAction"]>[0];
+
+/** A message on its way out. A press on a surface carries its action, so a resend sends the same one. */
+export type SentMessage = Outgoing & {
+  readonly uiAction?: Omit<SurfaceAction, "label">;
+};
+
+/**
+ * What a surface line reads, apart from `ThreadActions`: that value changing redraws every row's readers, and the
+ * conversation is memo per row so a long one does not redraw while text streams. The default is the locked one (no
+ * sending), which is what a subagent sheet and a rewound range get.
+ */
+export interface SurfaceActions {
+  readonly states: ThreadView["surfaces"];
+  /** The whole conversation cannot take an action: read only, or the computer is away. */
+  readonly locked: boolean;
+  sendAction(action: SurfaceAction): void;
+  /** The surface revision whose action is on its way to the core. */
+  readonly sending: { readonly surface: string; readonly revision: number } | null;
+  imageUrl(sha256: string): string | null;
+  readonly locale: string;
+  readonly timeZone: string;
+}
+
+const SURFACES_LOCKED: SurfaceActions = {
+  states: new Map(),
+  locked: true,
+  sendAction: () => {},
+  sending: null,
+  imageUrl: () => null,
+  locale: "en",
+  timeZone: "UTC",
+};
+
+export const SurfaceContext = createContext<SurfaceActions>(SURFACES_LOCKED);
 
 function useActions(): ThreadActions {
   const found = useContext(ThreadContext);
@@ -335,7 +374,7 @@ function ReceivedMessage({ message }: { message: ThreadMessage }) {
   );
 }
 
-function OutgoingMessage({ outgoing }: { outgoing: Outgoing }) {
+function OutgoingMessage({ outgoing }: { outgoing: SentMessage }) {
   const { resend } = useActions();
   const parts = partsOfContent(outgoing.content);
   const text = textOfParts(parts);
@@ -421,6 +460,9 @@ function Body({ parts }: { parts: readonly BodyPart[] }) {
       case "text":
         if (part.text !== "") nodes.push(<Markdown key={at} variant="chat" source={part.text} />);
         break;
+      case "ui_surface":
+        nodes.push(<SurfaceRow key={at} surface={part.surface} />);
+        break;
       case "app_card":
         nodes.push(
           <Line key={at} icon={LayoutGrid}>
@@ -439,6 +481,67 @@ function Body({ parts }: { parts: readonly BodyPart[] }) {
       {nodes}
       <Attached parts={parts} />
     </>
+  );
+}
+
+const now = () => Date.now();
+
+// Only http(s) leaves the app: a surface's link is the agent's text.
+const openUrl = (url: string) => {
+  if (/^https?:\/\//i.test(url)) void Linking.openURL(url);
+};
+
+/** A surface the agent put in the conversation: the last revision is drawn, an earlier one is a folded line. */
+function SurfaceRow({ surface }: { surface: AcpSurface }) {
+  const ctx = useContext(SurfaceContext);
+  const status = ctx.states.get(surface.surface_id);
+  if (status !== undefined && status.latest.revision !== surface.revision) {
+    return <EarlierSurface surface={surface} ctx={ctx} />;
+  }
+  const answering = ctx.sending?.surface === surface.surface_id && ctx.sending.revision === surface.revision;
+  return (
+    <SurfaceDrawn
+      surface={surface}
+      ctx={ctx}
+      locked={ctx.locked || status?.answered.has(surface.revision) === true || answering}
+    />
+  );
+}
+
+function SurfaceDrawn({ surface, ctx, locked }: { surface: AcpSurface; ctx: SurfaceActions; locked: boolean }) {
+  return (
+    <SurfaceView
+      surface={surface}
+      catalog={KIT_CATALOG}
+      locked={locked}
+      locale={ctx.locale}
+      timeZone={ctx.timeZone}
+      now={now}
+      imageUrl={ctx.imageUrl}
+      onAction={ctx.sendAction}
+      onOpenUrl={openUrl}
+    />
+  );
+}
+
+/** An earlier revision: one line, and opened it is still locked (the desktop's folded record). */
+function EarlierSurface({ surface, ctx }: { surface: AcpSurface; ctx: SurfaceActions }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <View style={{ gap: 8 }}>
+      <Line
+        icon={LayoutGrid}
+        end={
+          <Text variant="caption" tone="muted">
+            {t(open ? "conversation.button.hidden-hide" : "conversation.button.hidden-show")}
+          </Text>
+        }
+        onPress={() => setOpen(!open)}
+      >
+        {t("mobile.session.label.surface-earlier")}
+      </Line>
+      {open && <SurfaceDrawn surface={surface} ctx={ctx} locked />}
+    </View>
   );
 }
 
@@ -837,11 +940,13 @@ function Hidden({ entry }: { entry: Extract<ThreadEntry, { kind: "hidden" }> }) 
         {t("conversation.label.rewind-hidden", { count: entry.count })}
       </Line>
       {open && (
-        <View style={{ gap: 18, opacity: 0.6 }}>
-          {rowsOf(entry.entries, null, true).map((row) => (
-            <Row key={row.id} row={row} />
-          ))}
-        </View>
+        <SurfaceContext value={SURFACES_LOCKED}>
+          <View style={{ gap: 18, opacity: 0.6 }}>
+            {rowsOf(entry.entries, null, true).map((row) => (
+              <Row key={row.id} row={row} />
+            ))}
+          </View>
+        </SurfaceContext>
       )}
     </View>
   );

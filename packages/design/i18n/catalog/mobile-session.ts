@@ -21,6 +21,7 @@ export const mobileSession = {
     "{folder} · +{added, number} −{removed, number}",
   "mobile.session.label.stopped-after-at": "Stopped after {duration} · {time}",
   "mobile.session.label.subagent": "{agent} · {description}",
+  "mobile.session.label.surface-earlier": "Earlier version of a screen",
   "mobile.session.label.where": "{agent} · {workspace}",
   "mobile.session.label.where-desk": "{agent} · {workspace} · {desk}",
   "mobile.session.label.worked-for-at": "Worked for {duration} · {time}",

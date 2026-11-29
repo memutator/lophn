@@ -1,11 +1,10 @@
 // 같은 file을 여는 viewer가 여럿일 때의 고르기. 문서 탭(renderer의 `DocumentView`)이 서고, 가짜 plugin "Slides"가 `shell.file_viewer`의
 // md에 등록돼 있다. 고르기(`ViewerChoice`)와 plugin viewer 틀(`PluginFileView`)은 renderer의 것이다.
-import { useState } from "react";
+import { useEffect } from "react";
 
 import { openProject } from "../../../../../packages/shell/renderer/desktop/router.ts";
 import type { PluginRender } from "../../../../../packages/shell/renderer/plugins/converters.ts";
-import { createSlotRegistry } from "../../../../../packages/shell/renderer/plugins/registry.ts";
-import { SlotRegistryProvider } from "../../../../../packages/shell/renderer/plugins/slot.tsx";
+import { windowSlots } from "../../../../../packages/shell/renderer/plugins/registry.ts";
 import { click, press, useDrive } from "../../../mock/drive.ts";
 import {
   MockDesktop,
@@ -57,9 +56,9 @@ function SlidesBody({ path }: { path: string }) {
   );
 }
 
-function fakeRegistry() {
-  const registry = createSlotRegistry({ report: () => {} });
-  registry.register({
+// Desktop이 창의 registry(`windowSlots`)를 provider로 세우므로 가짜 plugin도 거기에 올린다. gallery의 page는 창 하나씩이다.
+function registerSlides() {
+  return windowSlots.register({
     slot: "shell.file_viewer",
     owner: { kind: "plugin", plugin: "slides", sha256: "0".repeat(64) },
     contribution: "deck",
@@ -74,20 +73,15 @@ function fakeRegistry() {
       value: SlidesBody,
     } satisfies PluginRender,
   });
-  return registry;
 }
 
 function ViewerPage({ pickPlugin }: { pickPlugin: boolean }) {
-  const [registry] = useState(fakeRegistry);
+  useEffect(() => registerSlides().dispose, []);
   useDrive(async () => {
     await press("[data-viewer-choice]");
     if (pickPlugin) await click('[role="menuitem"]', "Slides");
   });
-  return (
-    <SlotRegistryProvider registry={registry}>
-      <MockDesktop route={openProject(PROJECT_GROCERY)} panes={PANES} />
-    </SlotRegistryProvider>
-  );
+  return <MockDesktop route={openProject(PROJECT_GROCERY)} panes={PANES} />;
 }
 
 /** md 문서 탭 · 고르기 menu. 후보가 둘(내장 Markdown과 plugin Slides)이라 머리 줄 맨 앞에 지금 viewer 이름 단추가 서고 내장에 Built-in 표시가 붙는다. */

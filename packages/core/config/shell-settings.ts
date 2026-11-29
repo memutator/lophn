@@ -290,8 +290,8 @@ const fileViewersSetting = declareSetting({
     .refine((value) => Object.keys(value).length <= 200),
   default: {},
   description:
-    "Which viewer opens a file when more than one can. { <key>: <viewer id> }: the key is the lowercase extension without the dot (`md`), " +
-    "or the whole file name when it has no extension (`Dockerfile`). The viewer id is `builtin:markdown`, `builtin:text`, `builtin:image`, `builtin:pdf`, " +
+    "Which viewer opens a file when more than one can. { <key>: <viewer id> }: the key is a whole file name (`package.json`, `Dockerfile`) or a lowercase extension without the dot (`md`); " +
+    "the file name is looked up first. The viewer id is `builtin:markdown`, `builtin:text`, `builtin:image`, `builtin:pdf`, " +
     "`plugin.<plugin>.<id>` or `app.<app>.<id>`. A key left out opens in the built-in viewer, and so does one whose viewer is not installed or turned on. " +
     "A value replaces the whole setting, so read it first and send back every key.",
 });

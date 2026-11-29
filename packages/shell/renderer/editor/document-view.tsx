@@ -18,7 +18,7 @@ import {
   type BuiltinViewerName,
   viewerCandidates,
   viewerIdOf,
-  viewerKeyOf,
+  viewerKeysOf,
 } from "./viewers/registry.ts";
 import type { ViewerChoiceStore } from "./viewers/viewer-choice.ts";
 
@@ -76,39 +76,59 @@ function titleOf(registration: SlotRegistration): string {
 
 export function DocumentView(props: DocumentViewProps) {
   const { path, sessions, viewerChoice } = props;
-  const key = viewerKeyOf(path);
-  const candidates = viewerCandidates(
-    path,
-    useSlot("shell.file_viewer", { key }),
-  );
-  // 기억한 viewer가 지금 후보에 없으면(plugin을 껐다, 던졌다) 내장이 열고 기억은 지우지 않는다.
-  const remembered = viewerChoice?.chosen[key];
-  const chosen =
-    candidates.find((one) => viewerIdOf(one) === remembered) ?? candidates[0];
+  const keys = viewerKeysOf(path);
+  // 전체 이름과 확장자 두 key의 등록을 모은다(key가 하나뿐이면 같은 것을 두 번 읽어 `Set`이 거른다).
+  const named = useSlot("shell.file_viewer", { key: keys[0] });
+  const byExtension = useSlot("shell.file_viewer", { key: keys.at(-1) });
+  const candidates = viewerCandidates(path, [...named, ...byExtension]);
+  // 앞 key의 기억이 먼저다. 기억한 viewer가 후보에 없으면(plugin을 껐다, 던졌다) 다음 key, 그래도 없으면 내장이 열고 기억은 지우지 않는다.
+  let chosen = candidates[0];
+  let matchedKey: string | null = null;
+  for (const key of keys) {
+    const found = candidates.find(
+      (one) => viewerIdOf(one) === viewerChoice?.chosen[key],
+    );
+    if (found !== undefined) {
+      chosen = found;
+      matchedKey = key;
+      break;
+    }
+  }
   const chosenId = chosen === undefined ? "" : viewerIdOf(chosen);
   const infos = candidates.map((one) => ({
     id: viewerIdOf(one),
     title: titleOf(one),
     source: one.owner.kind,
+    // 고른 것을 기억하는 key. plugin은 맞은 key이고 내장은 지금 기억이 서 있는 key(없으면 확장자)다.
+    key: one.key,
   }));
   // 머리 줄이 값이 바뀔 때마다 다시 그려지므로 내용이 같으면 같은 값을 준다.
-  const signature = JSON.stringify([infos, chosenId]);
+  const signature = JSON.stringify([infos, chosenId, matchedKey]);
   const value = useMemo<ViewerChoiceValue | null>(
     () =>
       infos.length < 2
         ? null
         : {
-            candidates: infos,
+            candidates: infos.map(({ id, title, source }) => ({
+              id,
+              title,
+              source,
+            })),
             chosen: chosenId,
             // 탭을 닫을 때처럼 마지막 고침을 보내고, 사람이 남기기를 고르면 바꾸지 않는다.
             onChoose: (id) => {
               if (id === chosenId) return;
+              const target = infos.find((one) => one.id === id);
+              const key =
+                target?.source === "builtin"
+                  ? (matchedKey ?? keys.at(-1) ?? path)
+                  : (target?.key ?? keys.at(-1) ?? path);
               void sessions.leave(path).then((left) => {
                 if (left) viewerChoice?.choose(key, id);
               });
             },
           },
-    [signature, sessions, path, key, viewerChoice],
+    [signature, sessions, path, viewerChoice],
   );
   const view =
     chosen === undefined || chosen.owner.kind === "builtin" ? (

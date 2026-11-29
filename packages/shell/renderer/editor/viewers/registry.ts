@@ -33,9 +33,11 @@ export const BUILTIN_FILE_VIEWERS: readonly SlotRegistration[] =
     ),
   );
 
-/** 고른 viewer를 기억하는 key: 점 없는 소문자 확장자, 확장자가 없으면 file 이름. */
-export function viewerKeyOf(path: string): string {
-  return extensionOf(path) ?? fileNameOf(path);
+/** plugin 등록과 기억이 서는 key. 전체 이름(`package.json`, `Dockerfile`)이 먼저이고 점 없는 소문자 확장자(`json`)가 뒤다. */
+export function viewerKeysOf(path: string): string[] {
+  const name = fileNameOf(path);
+  const extension = extensionOf(path);
+  return extension === null ? [name] : [name, extension];
 }
 
 /** 설정 `shell.file_viewers`에 적는 id. 내장은 `builtin:<이름>`, 나머지는 command id·탭 kind 이름과 같은 꼴이다. */
@@ -50,18 +52,18 @@ export function viewerIdOf(registration: SlotRegistration): string {
   return registration.contribution;
 }
 
-/** 그 file을 여는 후보. 맞는 내장 하나가 맨 앞이고, 뒤는 slot에서 받은 plugin·앱 등록이다. */
+/** 그 file을 여는 후보. 맞는 내장 하나가 맨 앞이고(확장자의 것, 없으면 text), 뒤는 slot에서 받은 plugin·앱 등록이다(같은 등록은 한 번). */
 export function viewerCandidates(
   path: string,
   registrations: readonly SlotRegistration[],
 ): SlotRegistration[] {
-  const key = viewerKeyOf(path);
+  const extension = extensionOf(path);
   const builtin =
-    BUILTIN_FILE_VIEWERS.find((one) => one.key === key) ??
+    BUILTIN_FILE_VIEWERS.find((one) => one.key === extension) ??
     BUILTIN_FILE_VIEWERS.find((one) => one.key === "*");
   return [
     ...(builtin === undefined ? [] : [builtin]),
-    ...registrations.filter((one) => one.owner.kind !== "builtin"),
+    ...new Set(registrations.filter((one) => one.owner.kind !== "builtin")),
   ];
 }
 

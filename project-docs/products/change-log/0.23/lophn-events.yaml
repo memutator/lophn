@@ -1,5 +1,5 @@
 id: lophn-events
-version: 0.23.206
+version: 0.23.207
 title: 밖에서 들을 수 있는 lophn event를 넓히고 앱, job, monitor, flow가 같은 목록을 쓴다
 platform_note: lophn-events
 modules: [packages/protocol, packages/core/storage, packages/core/server, packages/core/main, packages/core/events, packages/core/jobs, packages/core/workflows, packages/core/lophn-agent, packages/core/apps, packages/core/projects, packages/core/attention, packages/core/remote, packages/core/agent-workspaces, packages/cli, packages/shell/main, packages/shell/ipc, packages/shell/renderer, packages/sdk]

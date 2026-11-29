@@ -131,6 +131,10 @@ elements:
         kind: component
         description: commit 뒤 agent event와 남지 않는 event(`StateChanged`의 `carry_files` 같은 바뀜 신호 포함)를 화면과 연결된 컴퓨터에 내는 Bus와 Gateway.
 
+      - id: object-graph
+        kind: component
+        description: object 사이의 참조와 수명 선언(종류, 참조와 정책, commit 뒤 정리)을 받아 지우기·보관·이름 바꾸기를 한 tx에서 돌리고, commit 뒤 정리와 process 안 표, 신호 `ObjectRemoved`, 지우기 미리 보기를 낸다. 선언은 module마다의 `objects.ts`가 내고 core main이 모은다.
+
       - id: router
         kind: component
         description: 사람 메시지, agent call, program의 반응(reaction)을 받는 session에 넣는 단 하나의 입구. 다른 컴퓨터와 주고받는 call은 mail로 돈다(보낸 call 행과 같은 tx의 outbox, 받은 mail을 id마다 한 번 적용하는 기록, 늦게 온 mail의 대기 줄과 결정, 만료 쓸기).

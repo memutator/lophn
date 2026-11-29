@@ -67,6 +67,7 @@ import type { BodyPrepare } from "../../../lophn-agent/session/message-body.ts";
 import type { RewindFilesDeps } from "../../../lophn-agent/session/rewind/files.ts";
 import type { createQuestionWaits } from "../../../lophn-agent/tools/questions/mod.ts";
 import type { MachineIdentity } from "../../../machine/mod.ts";
+import type { ObjectGraphMain } from "../../../object-graph/ports.ts";
 import type { ProjectCommandRuntime } from "../../../projects/commands/mod.ts";
 import type { WorktreeService } from "../../../projects/worktrees/mod.ts";
 import type { MailInbox } from "../../../remote/mail-entry.ts";
@@ -429,6 +430,8 @@ type Late = {
   mailInbox: MailInbox;
   projectCommandRuntime: ProjectCommandRuntime;
   worktrees: WorktreeService;
+  // object-graph wiring이 build에서 낸다. 정리(cleanup)와 owned 표는 다른 wiring이 build에서 등록한다.
+  objects: ObjectGraphMain;
 };
 
 const LATE_KEYS: Record<keyof Late, true> = {
@@ -535,6 +538,7 @@ const LATE_KEYS: Record<keyof Late, true> = {
   mailInbox: true,
   projectCommandRuntime: true,
   worktrees: true,
+  objects: true,
 };
 
 export type WiringContext = {

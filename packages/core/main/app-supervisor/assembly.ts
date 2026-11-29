@@ -330,6 +330,11 @@ export function assembleSupervisor(io: SupervisorIo): Assembly {
   };
   // 앱 id를 key로 드는 표는 core가 지운 앱을 알리는 `apps.forget`으로 비운다.
   const tables = createOwnedTables();
+  // 살아 있는 자식이 쥔 socket key(`<app>`, `preview:<app>`). 자리는 자식이 끝나거나 띄우지 못했을 때, 앱을 잊을 때 돌려준다.
+  const alive = new Set<string>();
+  function freeSockets(key: string): void {
+    if (!alive.has(key)) io.releaseSockets(key);
+  }
   const memories = tables.table<MemoryObserver>("app", {
     drop: (_, memory) => memory.stop(),
   });
@@ -745,7 +750,10 @@ export function assembleSupervisor(io: SupervisorIo): Assembly {
         credential,
         socketPath: request.sockets.brokerSocket,
       });
-      if (!opened.ok) throw new Error(opened.error.message);
+      if (!opened.ok) {
+        freeSockets(request.app);
+        throw new Error(opened.error.message);
+      }
       let spawned: Awaited<ReturnType<SupervisorIo["spawn"]>>;
       try {
         spawned = await io.spawn({
@@ -756,9 +764,14 @@ export function assembleSupervisor(io: SupervisorIo): Assembly {
       } catch (thrown) {
         // 자식이 뜨지 못했으면 열어 둔 socket과 점유를 바로 거둔다.
         await broker.closed(nonce);
+        freeSockets(request.app);
         throw thrown;
       }
-      void spawned.exited.then(() => io.releaseSockets(request.app));
+      alive.add(request.app);
+      void spawned.exited.then(() => {
+        alive.delete(request.app);
+        io.releaseSockets(request.app);
+      });
       const stderr = tee(spawned.stderr, nonce);
       const file = logFileOf(request.app);
       if (file) {
@@ -881,7 +894,11 @@ export function assembleSupervisor(io: SupervisorIo): Assembly {
         socketPath: request.sockets.brokerSocket,
         services: previewServicesFor(scope),
       });
-      if (!opened.ok) throw new Error(opened.error.message);
+      const key = `preview:${request.app}`;
+      if (!opened.ok) {
+        freeSockets(key);
+        throw new Error(opened.error.message);
+      }
       let spawned: Awaited<ReturnType<SupervisorIo["spawn"]>>;
       try {
         spawned = await io.spawn({
@@ -891,11 +908,14 @@ export function assembleSupervisor(io: SupervisorIo): Assembly {
         });
       } catch (thrown) {
         await previewBroker.closed(request.nonce);
+        freeSockets(key);
         throw thrown;
       }
+      alive.add(key);
       void spawned.exited.then(() => {
         void previewBroker.closed(request.nonce);
-        io.releaseSockets(`preview:${request.app}`);
+        alive.delete(key);
+        io.releaseSockets(key);
       });
       // preview 출력은 app log file에 남기지 않는다.
       discard(spawned.stdout);
@@ -985,6 +1005,9 @@ export function assembleSupervisor(io: SupervisorIo): Assembly {
     [SUPERVISOR_OPS.forget]: (payload) => {
       const input = parse(observeInputSchema, payload);
       tables.removed({ kind: "app", id: input.app });
+      // 앱을 다시 띄우지 않으니 띄우다 실패해 남은 자리가 없게 한다. 살아 있는 자식의 자리는 그 자식이 끝날 때 돌아온다.
+      freeSockets(input.app);
+      freeSockets(`preview:${input.app}`);
       return Promise.resolve({ forgotten: true });
     },
     [SUPERVISOR_OPS.appendLog]: (payload) => {

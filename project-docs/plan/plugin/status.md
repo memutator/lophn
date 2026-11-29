@@ -5,9 +5,9 @@ lead만 고친다. `tools/status.py plugin build`가 `tasks/*.md`에서 id, 단�
 | id | 단위 | wave | 선행 | 상태 | branch | commit | 기록 |
 |---|---|---|---|---|---|---|---|
 | `plugin-contract` | plugin | 1 | 없음 | merged | plugin/plugin-contract | 0640f7810 |  |
-| `plugin-body` | plugin | 2 | plugin-contract | todo |  |  |  |
-| `plugin-registry` | plugin | 2 | plugin-contract | todo |  |  |  |
-| `plugin-settings-list` | plugin | 2 | plugin-contract | todo |  |  |  |
+| `plugin-body` | plugin | 2 | plugin-contract | running | plugin/plugin-body |  |  |
+| `plugin-registry` | plugin | 2 | plugin-contract | running | plugin/plugin-registry |  |  |
+| `plugin-settings-list` | plugin | 2 | plugin-contract | running | plugin/plugin-settings-list |  |  |
 | `plugin-events` | plugin | 3 | plugin-body | todo |  |  |  |
 | `plugin-hook-points` | plugin-hook | 3 | plugin-body | todo |  |  |  |
 | `plugin-places-files` | plugin-places | 3 | plugin-registry | todo |  |  |  |

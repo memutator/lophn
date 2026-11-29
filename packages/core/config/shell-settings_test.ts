@@ -48,7 +48,7 @@ test("shell 설정은 뜻이 틀린 값을 거절한다: 없는 theme, 모드가
       ["shell.themes.bare", { colors: {} }, /give `mode`/],
       ["shell.themes.child", { extends: "nope" }, /does not exist/],
       ["shell.themes.tokyo-night", { mode: "dark" }, /built-in theme/],
-      ["shell.themes.odd", { mode: "sepia" }, /shape is wrong/],
+      ["shell.themes.odd", { mode: "sepia" }, /file is wrong/],
       [
         "shell.keybindings",
         { other: { "tab.nope": ["Ctrl+KeyT"] } },

@@ -1,8 +1,10 @@
-// 색 theme. theme 하나는 한 모드(light 또는 dark)의 색 token 전부다. 사람은 light용과 dark용을 따로 고르고,
-// accent는 그 위에 hex 하나로 덮는다(accentColors가 나머지 ink·focus·selection 색을 만든다).
-// 내장 theme은 여기 있고, 사람·agent가 쓴 theme file(`<data root>/themes/<id>.json`)은 loadThemes가 읽는다.
-// theme file 모양: { "name"?, "mode"?: "light"|"dark", "extends"?: <theme id>, "colors": { "<token 경로>": "<hex>" } }.
-// 빠진 색은 extends의 theme, 없으면 같은 모드의 기본 theme에서 온다. mode는 extends가 있으면 그것을 따른다.
+// theme. theme 하나는 한 모드(light 또는 dark)의 색 token 전부와 모양(모서리, card의 투명도와 blur, 그림자와 glow,
+// 창 바탕)이다. 사람은 light용과 dark용을 따로 고르고, accent는 그 위에 hex 하나로 덮는다(accentColors가 나머지
+// ink·focus·selection 색을 만든다). 내장 theme은 여기 있고, 사람·agent가 쓴 theme file(`<data root>/themes/<id>.json`)은
+// loadThemes가 읽는다. theme file 모양: { "name"?, "mode"?: "light"|"dark", "extends"?: <theme id>,
+// "colors"?: { "<token 경로>": "<hex>" }, "shape"?: ThemeShape }. 빠진 색과 모양 칸은 extends의 theme, 없으면 같은
+// 모드의 기본 theme에서 온다. mode는 extends가 있으면 그것을 따른다. 간격과 크기는 열지 않는다(앱 화면을 깨뜨린다).
+// 모양 값은 범위가 정해진 수, hex, themes 폴더 안의 그림 file 이름뿐이다. 이것이 CSS injection 경계다.
 import {
   contrast,
   isHexColor,
@@ -21,7 +23,40 @@ export type ThemeColors = Readonly<Record<string, string>>;
 export type ThemeProblem =
   | { readonly kind: "unknown_path"; readonly path: string }
   | { readonly kind: "bad_value"; readonly path: string }
+  /** `shape`의 칸이 모르는 이름이거나 범위 밖이라 버렸다. */
+  | { readonly kind: "bad_shape"; readonly field: string }
   | ContrastProblem;
+
+/** 모양의 범위. 밖이면 그 칸을 버린다. */
+export const SHAPE_LIMITS = {
+  radius: { min: 0, max: 1.5 },
+  opacity: { min: 0.4, max: 1 },
+  blur: { min: 0, max: 40 },
+  glow: { min: 0, max: 32 },
+  angle: { min: 0, max: 360 },
+  gradient: { min: 2, max: 4 },
+} as const;
+
+/** theme의 모양. 칸이 없으면 기본(효과 없음)이다. */
+export interface ThemeShape {
+  /** 모서리 배율. radius xs~xl에 곱한다(full은 그대로). 0이면 각진 모서리다. */
+  readonly radius?: number;
+  /** content card(와 고른 탭)의 불투명도. */
+  readonly opacity?: number;
+  /** card 뒤를 흐리는 반경(px). */
+  readonly blur?: number;
+  /** 떠 있는 표면(menu, popover, dialog) 그림자의 색. */
+  readonly shadow?: string;
+  /** card와 떠 있는 표면의 바깥 빛: 이 색의 1px 테두리와 size px 번짐. size 0이면 얇은 테두리만이다. */
+  readonly glow?: { readonly color: string; readonly size: number };
+  /** 창 바탕. image는 themes 폴더 안의 그림 file이고 gradient 위에 깔린다. */
+  readonly wallpaper?: {
+    readonly image?: string;
+    readonly gradient?: readonly string[];
+    /** gradient 방향(deg). 기본 180(위에서 아래). */
+    readonly angle?: number;
+  };
+}
 
 export interface ContrastProblem {
   readonly kind: "contrast";
@@ -38,6 +73,7 @@ export interface ColorTheme {
   readonly builtIn: boolean;
   /** THEME_PATHS 전부. */
   readonly colors: ThemeColors;
+  readonly shape: ThemeShape;
   /** theme file의 문제. 문제가 있어도 theme은 쓸 수 있다(틀린 값은 상속 값). 내장 theme은 비어 있다. */
   readonly problems: readonly ThemeProblem[];
 }
@@ -215,6 +251,7 @@ interface ThemeSource {
   readonly name: string;
   readonly mode: Mode;
   readonly colors: ThemeColors;
+  readonly shape?: ThemeShape;
 }
 
 const pick = (pairs: Record<string, Themed>, mode: Mode): ThemeColors =>
@@ -429,6 +466,55 @@ const tokyoNightDay: ThemeColors = {
   "floating.hover": "#d6d8e2",
 };
 
+// Glass: 옅은 gradient 바탕 위로 card가 반투명하게 뜨고 뒤가 흐려진다. 색은 Warm light 그대로다.
+const glassShape: ThemeShape = {
+  radius: 1.25,
+  opacity: 0.72,
+  blur: 24,
+  shadow: "#1a1a1826",
+  glow: { color: "#ffffffb3", size: 0 },
+  wallpaper: { gradient: ["#f6d5e9", "#d7defa", "#cdeee6"], angle: 135 },
+};
+
+// Neon: 각진 모서리, cyan 빛, 보라 밤 gradient 바탕. 글자·comment는 대비 4.5:1에 맞췄다.
+const neonColors: ThemeColors = {
+  ...tokyoNight,
+  "color.surface.floor": "#0b0716",
+  "color.surface.base": "#120b24",
+  "color.surface.subtle": "#1a1030",
+  "color.surface.muted": "#24173f",
+  "color.surface.shell": "#0b0716",
+  "color.border.subtle": "#24173f",
+  "color.border.base": "#34225a",
+  "color.border.strong": "#5a3d8f",
+  "color.text.primary": "#eae6ff",
+  "color.text.secondary": "#c9c0ef",
+  "color.text.muted": "#a497d6",
+  "color.text.disabled": "#5d4f8a",
+  "color.ink.background": "#00e5ff",
+  "color.ink.text": "#0b0716",
+  "color.ink.hover": "#5cefff",
+  "color.ink.soft": "#2c2257",
+  "color.link": "#5cefff",
+  "color.focus": "#ff2bd6",
+  "color.selection": "#2a1d52",
+  "tabStrip.bar": "#0b0716",
+  "tabStrip.hover": "#1a1030",
+  "floating.surface": "#1a1030",
+  "floating.hover": "#24173f",
+  "code.foreground": "#eae6ff",
+  "code.token.comment": "#9a8fd0",
+};
+
+const neonShape: ThemeShape = {
+  radius: 0,
+  opacity: 0.86,
+  blur: 12,
+  shadow: "#000000b3",
+  glow: { color: "#00e5ff66", size: 14 },
+  wallpaper: { gradient: ["#1b0b3a", "#0b0716", "#2a0838"], angle: 160 },
+};
+
 const SOURCES: readonly ThemeSource[] = [
   { id: "warm-light", name: "Warm", mode: "light", colors: {} },
   {
@@ -449,6 +535,13 @@ const SOURCES: readonly ThemeSource[] = [
     mode: "light",
     colors: tokyoNightDay,
   },
+  {
+    id: "glass",
+    name: "Glass",
+    mode: "light",
+    colors: {},
+    shape: glassShape,
+  },
   { id: "warm-dark", name: "Warm", mode: "dark", colors: {} },
   {
     id: "neutral-dark",
@@ -458,6 +551,13 @@ const SOURCES: readonly ThemeSource[] = [
   },
   { id: "cool-dark", name: "Cool", mode: "dark", colors: pick(cool, "dark") },
   { id: "tokyo-night", name: "Tokyo Night", mode: "dark", colors: tokyoNight },
+  {
+    id: "neon",
+    name: "Neon",
+    mode: "dark",
+    colors: neonColors,
+    shape: neonShape,
+  },
 ];
 
 export const BUILT_IN_THEMES: readonly ColorTheme[] = SOURCES.map((source) => ({
@@ -466,6 +566,7 @@ export const BUILT_IN_THEMES: readonly ColorTheme[] = SOURCES.map((source) => ({
   mode: source.mode,
   builtIn: true,
   colors: { ...DEFAULT_COLORS[source.mode], ...source.colors },
+  shape: source.shape ?? {},
   problems: [],
 }));
 
@@ -489,7 +590,104 @@ interface ParsedFile {
   readonly mode?: Mode;
   readonly extends?: string;
   readonly colors: Record<string, string>;
+  readonly shape: ThemeShape;
   readonly problems: ThemeProblem[];
+}
+
+// themes 폴더 안의 그림 file 이름. 경로 구분자가 없어 폴더 밖을 가리킬 수 없다.
+const IMAGE_FILE =
+  /^[A-Za-z0-9_][A-Za-z0-9_ .-]{0,63}\.(?:png|jpe?g|webp|gif)$/i;
+
+/** 창 바탕 그림으로 받는 file 이름인가. */
+export function isImageFile(value: unknown): value is string {
+  return typeof value === "string" && IMAGE_FILE.test(value);
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** 범위 안의 유한한 수인가. CSS에 들어가는 수는 모두 이것을 지난다. */
+export function inRange(
+  value: unknown,
+  limit: { readonly min: number; readonly max: number },
+): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isFinite(value) &&
+    value >= limit.min &&
+    value <= limit.max
+  );
+}
+
+// 칸마다 따로 본다. 틀린 칸만 버리고 문제로 남긴다.
+function parseShape(raw: Record<string, unknown>, problems: ThemeProblem[]) {
+  const shape: {
+    -readonly [K in keyof ThemeShape]: ThemeShape[K];
+  } = {};
+  const bad = (field: string) => problems.push({ kind: "bad_shape", field });
+  for (const [field, value] of Object.entries(raw)) {
+    switch (field) {
+      case "radius":
+      case "opacity":
+      case "blur":
+        if (inRange(value, SHAPE_LIMITS[field])) shape[field] = value;
+        else bad(field);
+        break;
+      case "shadow":
+        if (isHexColor(value)) shape.shadow = value;
+        else bad(field);
+        break;
+      case "glow":
+        if (
+          isObject(value) &&
+          isHexColor(value.color) &&
+          inRange(value.size ?? 0, SHAPE_LIMITS.glow) &&
+          Object.keys(value).every((key) => key === "color" || key === "size")
+        ) {
+          shape.glow = {
+            color: value.color,
+            size: (value.size as number) ?? 0,
+          };
+        } else bad(field);
+        break;
+      case "wallpaper": {
+        const gradient = isObject(value) ? value.gradient : undefined;
+        const okGradient =
+          gradient === undefined ||
+          (Array.isArray(gradient) &&
+            gradient.length >= SHAPE_LIMITS.gradient.min &&
+            gradient.length <= SHAPE_LIMITS.gradient.max &&
+            gradient.every(isHexColor));
+        if (
+          isObject(value) &&
+          (value.image !== undefined || gradient !== undefined) &&
+          (value.image === undefined || isImageFile(value.image)) &&
+          okGradient &&
+          (value.angle === undefined ||
+            inRange(value.angle, SHAPE_LIMITS.angle)) &&
+          Object.keys(value).every((key) =>
+            ["image", "gradient", "angle"].includes(key),
+          )
+        ) {
+          shape.wallpaper = {
+            ...(value.image === undefined
+              ? {}
+              : { image: value.image as string }),
+            ...(gradient === undefined
+              ? {}
+              : { gradient: [...(gradient as string[])] }),
+            ...(value.angle === undefined
+              ? {}
+              : { angle: value.angle as number }),
+          };
+        } else bad(field);
+        break;
+      }
+      default:
+        bad(field);
+    }
+  }
+  return shape;
 }
 
 function parseFile(file: ThemeFile): ParsedFile | BrokenReason {
@@ -503,7 +701,7 @@ function parseFile(file: ThemeFile): ParsedFile | BrokenReason {
     return "bad_shape";
   }
   const record = raw as Record<string, unknown>;
-  const { name, mode, colors } = record;
+  const { name, mode, colors, shape } = record;
   const parent = record.extends;
   if (
     (name !== undefined &&
@@ -512,8 +710,8 @@ function parseFile(file: ThemeFile): ParsedFile | BrokenReason {
         name.length > NAME_MAX)) ||
     (mode !== undefined && mode !== "light" && mode !== "dark") ||
     (parent !== undefined && !isThemeId(parent)) ||
-    (colors !== undefined &&
-      (typeof colors !== "object" || colors === null || Array.isArray(colors)))
+    (colors !== undefined && !isObject(colors)) ||
+    (shape !== undefined && !isObject(shape))
   ) {
     return "bad_shape";
   }
@@ -532,6 +730,7 @@ function parseFile(file: ThemeFile): ParsedFile | BrokenReason {
     ...(mode === undefined ? {} : { mode }),
     ...(parent === undefined ? {} : { extends: parent }),
     colors: kept,
+    shape: shape === undefined ? {} : parseShape(shape, problems),
     problems,
   };
 }
@@ -571,7 +770,7 @@ export function loadThemes(files: readonly ThemeFile[]): Themes {
       result =
         file.mode === undefined
           ? "no_mode"
-          : themeOf(file, file.mode, DEFAULT_COLORS[file.mode]);
+          : themeOf(file, file.mode, DEFAULT_COLORS[file.mode], {});
     } else if (seen.includes(file.extends)) {
       result = "extends_cycle";
     } else {
@@ -586,7 +785,12 @@ export function loadThemes(files: readonly ThemeFile[]): Themes {
           ? parent === "extends_cycle"
             ? parent
             : "unknown_extends"
-          : themeOf(file, file.mode ?? parent.mode, parent.colors);
+          : themeOf(
+              file,
+              file.mode ?? parent.mode,
+              parent.colors,
+              parent.shape,
+            );
     }
     resolved.set(id, result);
     return result;
@@ -605,6 +809,7 @@ function themeOf(
   file: ParsedFile,
   mode: Mode,
   inherited: ThemeColors,
+  inheritedShape: ThemeShape,
 ): ColorTheme {
   const colors = { ...inherited, ...file.colors };
   return {
@@ -613,6 +818,7 @@ function themeOf(
     mode,
     builtIn: false,
     colors,
+    shape: { ...inheritedShape, ...file.shape },
     problems: [...file.problems, ...contrastProblems(colors)],
   };
 }

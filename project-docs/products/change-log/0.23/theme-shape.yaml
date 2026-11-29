@@ -1,0 +1,32 @@
+id: theme-shape
+version: 0.23.204
+title: theme이 색 밖의 모양(모서리, 반투명 card와 blur, glow, 창 바탕)도 바꾼다
+modules: [packages/design, packages/shell/renderer, packages/shell/main, packages/core/config, packages/core/agent-workspaces]
+platform_note: none
+change: |
+  전: theme file(`<data root>/themes/<id>.json`)이 덮는 것은 색 token의 hex 값뿐이었다. 모서리, 그림자의 색조, 표면의 투명도, 창 바탕은 바뀌지 않았다.
+  후: theme file에 `shape` 칸이 있다. `radius`(0~1.5, radius xs~xl 배율), `opacity`(0.4~1, 창 위 card와 고른 tab), `blur`(0~40px, card 뒤를 흐림), `shadow`(hex, 떠 있는 표면 그림자 색), `glow`({color, size 0~32}, card와 떠 있는 표면을 두르는 1px 선과 번짐), `wallpaper`({image?: themes 폴더 안 png·jpg·webp·gif 8 MB까지, gradient?: hex 2~4개, angle?}, 창 바탕). 빠진 칸은 `extends`에서 받는다. 모르는 칸과 범위 밖 값은 그 칸만 버리고 문제(`bad_shape`)로 알린다: Settings의 theme 줄 아래, `lophn settings set shell.themes.<id>`의 notes.
+  내장 theme Glass(light)와 Neon(dark)을 더했다. Settings › Appearance의 theme 줄은 모양까지 바꾸는 theme을 고르면 그렇다고 적는다.
+  design token: `surface.opacity`, `surface.backdrop`, `surface.card`, `shadow.card`, `window.wallpaper`를 더했다. 기본 값은 효과가 없어 지금 모양은 그대로다. content card, Settings card, Home 대기 card, 고른 tab이 `surface.card`를 쓰고, shell 틀이 `window.wallpaper`를 깐다.
+  main: 창 바탕 그림은 themes 폴더에서 읽어 data URL로 만들고 shell 문서의 CSS에만 넣는다. 앱 화면과 artifact는 그림 없는 CSS를 받는다.
+  고침: light theme만 기본이 아닌 것을 고르면 그 색이 dark 모드에서도 이겼다(Cool light + Warm dark에서 dark 바탕에 어두운 글자). 덮어쓰는 CSS가 한 모드에서라도 바뀐 변수를 두 블록에 다 쓴다.
+why: |
+  사람이 plugin roadmap에서 lophn을 glassmorphism이나 cyberpunk 모양으로 바꿀 수 있는지 물었고, theme을 색 밖으로 넓히되 preset으로 저장하고 되돌릴 수 있게 하라고 정했다.
+decisions:
+  - text: |-
+      theme을 색 밖으로 넓힌다. 간격과 크기는 열지 않는다. plugin은 CSS를 넣지 못한다. preset으로 저장하고 되돌리는 것은 theme file과 theme 고르기 그대로다.
+    by: person
+  - text: |-
+      모양 값은 token 경로가 아니라 `shape`의 이름 칸이고 범위 정한 수와 hex만 받는다. CSS는 lophn이 만든다. 버린 길: `shadow.*` 같은 token 값을 경로로 열기(CSS 문자열이라 형식으로 injection을 막을 수 없다).
+    by: agent
+  - text: |-
+      반투명은 창 위 card(`surface.card`)에만 건다. 버린 길: `surface.base`에 alpha(card 안 sticky 머리와 덮는 칸이 비쳐 글이 겹친다).
+    by: agent
+  - text: |-
+      창 바탕 그림은 main이 data URL로 읽어 shell 문서에만 넣는다. 버린 길: themes 폴더를 내주는 새 protocol(경계가 하나 는다).
+    by: agent
+  - text: |-
+      SDK 판(`@lophn/ui`)을 올리지 않았다. 앱이 쓰거나 옮길 API가 없다. 새 token은 shell 틀이 쓰고, 앱 화면은 지금처럼 main이 넣는 CSS로 모서리와 그림자를 받는다.
+    by: agent
+checklist:
+  - "보기: Settings › Appearance에서 Light theme을 Glass, Dark theme을 Neon으로 골라 창 바탕, 반투명 card, 모서리, glow가 바뀌고 Warm을 다시 고르면 원래대로인지 본다"

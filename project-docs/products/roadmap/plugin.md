@@ -306,6 +306,7 @@ lophn을 같은 표에 놓으면: 격리된 그릇에서 도는 앱(Happy·T3·O
   - 넓힌다(사람, 2026-11-29). 2026-11-10의 "override는 색 token 전부"를 고친다. 그때 색 밖 token을 버린 까닭은 "간격·크기가 앱 화면을 깨뜨린다"였다. 그래서 간격과 크기 token은 지금도 열지 않고, 여는 것은 layout을 바꾸지 않는 모양 token뿐이다(agent). CSS injection 경계는 지금처럼 값의 형식으로 지킨다: 색은 hex, 새 token은 범위가 정해진 수와 `themes/` 안의 그림 file(agent).
   - 저장하고 돌아오기는 지금 장치 그대로다. theme 하나가 `<data root>/themes/<id>.json` file 하나이고 Settings › Appearance에서 모드마다 고른다. 유리 theme을 file로 두고 기본 theme을 다시 고르면 원래대로다. agent도 같은 file을 쓰고, 저장하면 바로 화면이 바뀐다(`architecture/appearance.md` 목표).
   - 창 뒤로 바탕화면이 비치는 진짜 유리는 OS와 창의 일이다(Electron의 투명 창). 창 안에서 바탕 그림 위로 표면이 흐려지는 유리는 CSS만으로 된다.
+  - 구현했다(2026-11-29, change-log `theme-shape`). theme file의 `shape`(모서리 배율, card의 투명도와 blur, 그림자 색과 glow, 창 바탕 그림·gradient)이고, 내장 Glass(light)와 Neon(dark)을 같이 실었다. 설계는 `architecture/appearance.md` "모양".
 - **harness**(기계가 가진 plugin): 아래 5.
 
 ### 4. slot: 내장 화면도 같은 길로 선다

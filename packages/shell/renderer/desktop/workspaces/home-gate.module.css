@@ -10,6 +10,9 @@
   flex: 1;
   min-width: var(--space-0);
   overflow-y: auto;
-  background: var(--color-surface-base);
+  /* 창 위의 card라 content card와 같이 theme의 모양(투명도, blur, glow)을 받는다. */
+  background: var(--surface-card);
+  backdrop-filter: var(--surface-backdrop);
   border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
 }

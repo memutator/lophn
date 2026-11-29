@@ -168,7 +168,13 @@ export const vars = {
       offset: "var(--border-focus-offset)",
     },
   },
+  surface: {
+    opacity: "var(--surface-opacity)",
+    backdrop: "var(--surface-backdrop)",
+    card: "var(--surface-card)",
+  },
   shadow: {
+    card: "var(--shadow-card)",
     popover: "var(--shadow-popover)",
     dialog: "var(--shadow-dialog)",
   },
@@ -378,6 +384,7 @@ export const vars = {
     control: "var(--window-control)",
     closeHover: "var(--window-close-hover)",
     closeText: "var(--window-close-text)",
+    wallpaper: "var(--window-wallpaper)",
   },
   fileIcon: {
     text: "var(--file-icon-text)",

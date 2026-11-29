@@ -12,7 +12,11 @@
   font-family: var(--font-sans);
   font-size: var(--type-body-size);
   line-height: var(--type-body-line);
-  background: var(--color-surface-shell);
+  /* theme의 창 바탕(그림, gradient)이 shell 색 위에 깔린다. 기본은 none이다. */
+  background-color: var(--color-surface-shell);
+  background-image: var(--window-wallpaper);
+  background-position: center;
+  background-size: cover;
 }
 
 .shell *,

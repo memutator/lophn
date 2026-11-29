@@ -310,7 +310,13 @@
         "offset": "2px"
       }
     },
+    "surface": {
+      "opacity": "1",
+      "backdrop": "none",
+      "card": "color-mix(in srgb, var(--color-surface-base) calc(var(--surface-opacity) * 100%), transparent)"
+    },
     "shadow": {
+      "card": "none",
       "popover": {
         "light": "0 4px 16px rgba(26,26,24,0.08), 0 0 0 1px rgba(26,26,24,0.06)",
         "dark": "0 4px 16px rgba(0,0,0,0.32), 0 0 0 1px #2c2c2a"
@@ -624,7 +630,8 @@
       "closeText": {
         "light": "#ffffff",
         "dark": "#ffffff"
-      }
+      },
+      "wallpaper": "none"
     },
     "fileIcon": {
       "text": {

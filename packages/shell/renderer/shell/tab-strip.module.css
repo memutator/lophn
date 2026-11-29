@@ -91,9 +91,13 @@
   max-width: calc(var(--space-12) * 3 + var(--space-4));
 }
 
+/* 고른 tab은 card와 한 몸이라 card와 같은 바탕이다(theme이 card를 반투명하게 해도 같다). card 위에 서서 theme의 glow가
+   card를 두르는 선이 tab과 card 사이를 가르지 않는다. */
 .tab[data-active] {
+  z-index: var(--z-sticky);
   color: var(--color-text-primary);
-  background: var(--color-surface-base);
+  background: var(--surface-card);
+  backdrop-filter: var(--surface-backdrop);
 }
 
 /* 끌어 놓을 자리. */
@@ -263,7 +267,7 @@
   background: radial-gradient(
     circle at 0 0,
     transparent var(--radius-md),
-    var(--color-surface-base) calc(var(--radius-md) + var(--border-width))
+    var(--surface-card) calc(var(--radius-md) + var(--border-width))
   );
 }
 
@@ -271,7 +275,7 @@
   background: radial-gradient(
     circle at 100% 0,
     transparent var(--radius-md),
-    var(--color-surface-base) calc(var(--radius-md) + var(--border-width))
+    var(--surface-card) calc(var(--radius-md) + var(--border-width))
   );
 }
 

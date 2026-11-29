@@ -1,6 +1,6 @@
 # appearance
 
-사람이 고른 모드(light, dark, system), 모드별 색 theme, accent 색, 글꼴, 글자 크기, 밀도가 lophn의 모든 문서에 같이 닿게 하는 메커니즘이다. 문서는 desktop 창, overlay, 보호 입력 창, 사용자 앱 화면과 artifact 화면이다. 앱 화면과 artifact 화면은 shell 창의 `<webview>` guest다. 사람은 Settings › Appearance에서 theme, accent 색, preset, 설치된 글꼴을 고르고, 고른 값은 열린 문서와 이후 열리는 문서에 같은 모양으로 적용된다. token과 component의 자리는 `ui-kit.md`다.
+사람이 고른 모드(light, dark, system), 모드별 theme(색과 모양), accent 색, 글꼴, 글자 크기, 밀도가 lophn의 모든 문서에 같이 닿게 하는 메커니즘이다. 문서는 desktop 창, overlay, 보호 입력 창, 사용자 앱 화면과 artifact 화면이다. 앱 화면과 artifact 화면은 shell 창의 `<webview>` guest다. 사람은 Settings › Appearance에서 theme, accent 색, preset, 설치된 글꼴을 고르고, 고른 값은 열린 문서와 이후 열리는 문서에 같은 모양으로 적용된다. token과 component의 자리는 `ui-kit.md`다.
 
 ## 문제
 
@@ -9,8 +9,8 @@ lophn은 사람이 오래 읽고 쓰는 앱이라 색과 글꼴을 자기 취향
 ## 목표와 비목표
 
 - 목표: 사람이 고른 appearance가 shell 화면, overlay, 보호 입력 창, 앱 화면, artifact 화면에 같은 token 변수로 닿는다. token 변수만 쓴 앱은 따로 고치지 않아도 따라 바뀐다. 색 역할이 화면마다 같다. 대비를 지킨다.
-- 목표: 사람과 agent가 theme file 하나로 색 theme(Tokyo Night 같은 것)을 더하고, 저장하면 바로 화면이 바뀐다.
-- 비목표: 사용자가 CSS나 색이 아닌 token 값을 넣는 길(theme file이 덮는 것은 색 token뿐이다). VS Code theme 바로 가져오기. 앱이 자기 theme을 내는 것. hex 색이나 글꼴 이름을 직접 쓴 앱 CSS를 검사하거나 고치는 일. shadow의 색조 바꾸기(popover·dialog 그림자는 background preset과 상관없이 같다). 이미 만든 xterm 터미널의 글꼴 즉시 갱신.
+- 목표: 사람과 agent가 theme file 하나로 theme(Tokyo Night 같은 색, glass나 neon 같은 모양)을 더하고, 저장하면 바로 화면이 바뀐다. theme file이 preset이다: 남겨 두고 다른 theme을 고르면 원래 모양으로 돌아온다.
+- 비목표: 사용자가 CSS를 넣는 길. 간격·크기 token을 theme으로 바꾸기(앱 화면을 깨뜨린다). plugin이 shell 창에 CSS를 넣는 길(class 이름은 판마다 바뀌고 앱 화면에 닿지 않는다). 창 뒤 바탕화면이 비치는 OS 투명 창. VS Code theme 바로 가져오기. 앱이 자기 theme을 내는 것. hex 색이나 글꼴 이름을 직접 쓴 앱 CSS를 검사하거나 고치는 일. 이미 만든 xterm 터미널의 글꼴 즉시 갱신.
 
 ## 모델
 
@@ -26,9 +26,10 @@ Settings › Appearance, lophn settings set, agent
 main (core 설정의 사본: shell.* 값과 shell.themes 항목)
   1. 값을 다시 검사한다 (목록 밖 값이면 지금 모양을 둔다)
   2. nativeTheme.themeSource = mode
-  3. 모드마다 고른 theme에 accent를 덮은 색과 글꼴·크기·밀도 중 기본이 아닌 것만 token을 덮어쓰는 CSS로 만든다
+  3. 모드마다 고른 theme에 accent를 덮은 색, theme의 모양, 글꼴·크기·밀도 중 기본이 아닌 것만 token을 덮어쓰는 CSS로 만든다
+     (창 바탕 그림은 themes 폴더에서 읽어 data URL로 넣은 shell 문서용 CSS와 그림 없는 CSS 둘)
   4. lophn 문서(lophn-shell://, lophn-app://, lophn-artifact://. <webview> guest 포함)의
-     webContents마다 insertCSS한다
+     webContents마다 insertCSS한다. 그림이 든 CSS는 lophn-shell:// 문서에만 넣는다
        - 값이 바뀌면 옛 CSS를 지우고 새 CSS를 넣는다
        - 문서를 새로 읽을 때마다(dom-ready) 지금 CSS를 다시 넣는다
        - artifact 문서에는 token 정의가 없어 token 정의 전체와 scroll 막대 규칙을 appearance CSS 앞에 붙인다
@@ -36,20 +37,38 @@ main (core 설정의 사본: shell.* 값과 shell.themes 항목)
 
 - 값을 main에 보내는 통로는 없다. desktop 창이 직접 쓰는 것은 자기 문서의 `data-theme`(모드)뿐이고, 같은 설정 event로 맞춘다. 나머지는 desktop 창도 앱 화면 guest와 같은 길(main의 insertCSS)로 받는다.
 - 첫 창을 열기 전(core가 아직 붙기 전, "lophn is getting ready." 화면)에는 main이 `<data root>/settings.json`과 `<data root>/themes/`를 같은 검사 규칙으로 한 번 읽어 `nativeTheme.themeSource`, 창 `backgroundColor`, 초기 CSS를 미리 맞춘다. core가 붙어 설정 사본을 읽으면 그때부터는 core 설정 사본이 정본으로 이어받는다.
-- CSS는 insertCSS로 들어가 앱 화면 guest의 CSP를 지난다. 그래서 CSS 문자열에 들어가는 값은 preset 상수, 허용 목록의 굵기, 검사한 Custom 글꼴 이름뿐이다.
+- CSS는 insertCSS로 들어가 앱 화면 guest의 CSP를 지난다. 그래서 CSS 문자열에 들어가는 값은 preset 상수, 허용 목록의 굵기, 검사한 Custom 글꼴 이름, hex 색, theme 모양의 범위 안 수, 그림 data URL뿐이다(지키는 것 3).
 - 덮어쓰는 CSS를 만드는 규칙은 순수 함수 하나이고 main, gallery, test가 같은 규칙을 쓴다. core도 설정을 받을 때 같은 규칙으로 theme과 글꼴 이름을 본다.
 - theme file이 바뀌면 설정이 바뀐 것이다. main이 CSS를 다시 만들고 Settings가 목록을 다시 받는다.
 
 ### theme
 
-theme 하나는 한 모드(light 또는 dark)의 색 token 전부다. 덮는 것은 hex 값을 가진 색 token 모두다: `color.*`(surface, border, text, ink, link, focus, selection, danger), `status.*`, `chart.*`, `diff.*`, `code.*`(syntax), `terminal.*`(ANSI 16), `tabStrip.*`, `floating.surface·hover`. file icon 색(식별 색), 창 닫기 단추(OS 모양), 그림자와 backdrop(hex가 아니다)은 덮지 않는다.
+theme 하나는 한 모드(light 또는 dark)의 색 token 전부와 모양(아래 "모양")이다. 덮는 것은 hex 값을 가진 색 token 모두다: `color.*`(surface, border, text, ink, link, focus, selection, danger), `status.*`, `chart.*`, `diff.*`, `code.*`(syntax), `terminal.*`(ANSI 16), `tabStrip.*`, `floating.surface·hover`. file icon 색(식별 색), 창 닫기 단추(OS 모양), 그림자와 backdrop(hex가 아니다)은 덮지 않는다.
 
 - 사람은 light용 theme과 dark용 theme을 따로 고른다. 모드는 둘 중 무엇을 쓸지 정한다. dark 판만 있는 theme도 그대로 들어온다.
-- 내장 theme: Warm(기본, token 정의의 값), Neutral, Cool은 light·dark 판이 하나씩 있고, Tokyo Night(dark)와 Tokyo Night Day(light)가 있다. id는 `warm-light`, `warm-dark`, `neutral-*`, `cool-*`, `tokyo-night`, `tokyo-night-day`다.
-- theme file: `<data root>/themes/<id>.json`. core의 설정 묶음 `shell.themes`의 항목이다(`settings.md`). core가 folder를 만들고 읽고 지켜보며, 사람이 file을 두거나 `lophn settings set shell.themes.<id>`로 쓴다. id는 file 이름이고 소문자·숫자·`-`(1~64자)다. 모양은 `{ "name"?, "mode"?: "light"|"dark", "extends"?: <theme id>, "colors": { "<token 경로>": "<hex>" } }`이고 경로는 `color.surface.base`, `code.token.keyword`, `chart.series.0`처럼 token 정의의 점 경로다. 빠진 색은 `extends`의 theme(내장이나 다른 file)에서, 없으면 같은 모드의 기본 theme에서 채운다. mode는 `extends`가 있으면 그 theme을 따른다.
+- 내장 theme: Warm(기본, token 정의의 값), Neutral, Cool은 light·dark 판이 하나씩 있고, Tokyo Night(dark)와 Tokyo Night Day(light)가 있다. 모양까지 바꾸는 Glass(light: Warm 색, 옅은 gradient 바탕 위 반투명 card와 blur, 둥근 모서리, 흰 얇은 테두리)와 Neon(dark: 보라 밤 색, 각진 모서리, cyan glow, gradient 바탕)이 있다. id는 `warm-light`, `warm-dark`, `neutral-*`, `cool-*`, `tokyo-night`, `tokyo-night-day`, `glass`, `neon`이다.
+- theme file: `<data root>/themes/<id>.json`. core의 설정 묶음 `shell.themes`의 항목이다(`settings.md`). core가 folder를 만들고 읽고 지켜보며, 사람이 file을 두거나 `lophn settings set shell.themes.<id>`로 쓴다. id는 file 이름이고 소문자·숫자·`-`(1~64자)다. 모양은 `{ "name"?, "mode"?: "light"|"dark", "extends"?: <theme id>, "colors"?: { "<token 경로>": "<hex>" }, "shape"?: { … } }`이고 경로는 `color.surface.base`, `code.token.keyword`, `chart.series.0`처럼 token 정의의 점 경로다. 빠진 색과 `shape` 칸은 `extends`의 theme(내장이나 다른 file)에서, 없으면 같은 모드의 기본 theme에서 채운다. mode는 `extends`가 있으면 그 theme을 따른다.
 - 쓸 수 없는 file(이름 규칙 위반, 256 KB 초과, JSON 아님, 모양 틀림, mode도 extends도 없음, 없는 extends, extends 고리, 내장 id와 같은 이름)은 목록에 오르지 않고 Settings의 Themes folder 줄 아래에 이유와 함께 보인다. 명령으로 쓰는 theme이 이 가운데 하나면 core가 이유와 함께 거절한다.
-- 모르는 경로와 hex가 아닌 값은 그 색만 버리고 상속 값을 쓴다. 대비가 모자란 짝(지키는 것 8)도 막지 않는다. 셋 다 그 theme을 고른 줄 아래에 문제로 보이고, 명령으로 쓴 쪽에는 답의 notes로 돌아간다.
+- 모르는 경로와 hex가 아닌 값은 그 색만 버리고 상속 값을 쓴다. `shape`의 모르는 칸과 범위 밖 값도 그 칸만 버린다. 대비가 모자란 짝(지키는 것 8)도 막지 않는다. 셋 다 그 theme을 고른 줄 아래에 문제로 보이고, 명령으로 쓴 쪽에는 답의 notes로 돌아간다.
 - 고른 id가 목록에 없거나(file을 지웠다) 모드가 다르면 그 모드의 기본 theme을 쓰고, Settings는 그 id에 not found를 붙여 보인다. 설정을 바꿀 때는 core가 없는 id와 모드가 다른 id를 거절한다.
+
+### 모양
+
+theme의 `shape`가 색 밖의 모양을 바꾼다. layout을 바꾸지 않는 값만 연다: 간격, 크기, 테두리 굵기는 열지 않는다. 칸마다 값은 범위가 정해진 수, hex, themes 폴더 안의 그림 file 이름이다.
+
+| 칸 | 값 | 바뀌는 것 |
+|---|---|---|
+| `radius` | 0~1.5 | `radius.xs`~`xl`에 곱한다(`full`은 그대로). 0이면 각진 모서리 |
+| `opacity` | 0.4~1 | 창 위 card(content card, Settings card, Home 대기 card)와 고른 tab의 불투명도(`surface.opacity`, `surface.card`) |
+| `blur` | 0~40 | card와 고른 tab 뒤를 흐리는 반경 px(`surface.backdrop`) |
+| `shadow` | hex | 떠 있는 표면(menu, popover, dialog) 그림자의 색(`shadow.popover`, `shadow.dialog`). 테두리 선은 `color.border.subtle`이 된다 |
+| `glow` | `{ color: hex, size: 0~32 }` | card와 떠 있는 표면을 이 색의 1px 선과 size px 번짐이 두른다(`shadow.card`와 그림자 뒤). size 0이면 얇은 테두리뿐이다 |
+| `wallpaper` | `{ image?: file, gradient?: hex 2~4개, angle?: 0~360 }` | 창 바탕(`window.wallpaper`). shell 틀이 `surface.shell` 색 위에 cover로 깐다. 그림이 gradient 위다 |
+
+- `surface.card`는 `surface.base`를 `surface.opacity`만큼 섞은 색이다. opacity가 1이면 `surface.base` 그대로라 기본 모양은 바뀌지 않는다. card 안의 줄과 칸은 `surface.base` 그대로 불투명하다.
+- 그림 file은 `<data root>/themes/` 안의 png, jpg, webp, gif(8 MB까지)다. 이름에 경로 구분자가 없다. main이 읽어 data URL로 만들고 shell 문서에만 넣는다(shell CSP는 data: 그림을 받는다). 앱 화면과 artifact는 창 바탕을 그리지 않아 받지 않는다.
+- 모양 token도 앱 화면과 artifact에 닿는다: 모서리와 그림자는 같이 바뀐다. 앱 화면 바탕은 투명해지지 않는다.
+- 한 모드에서만 바뀐 변수(색이든 모양이든)는 덮어쓰는 CSS의 두 블록에 다 쓴다. light 블록이 우선순위가 높아 dark 모드에서도 이기기 때문이다(지키는 것 12).
 
 ### accent
 
@@ -77,7 +96,7 @@ preset은 token과 같은 경로 모양이라 CSS 변수 이름이 token과 같�
 
 - `touch`는 폰 remote 화면의 밀도다: control 높이 44px 이상(sm 44, md 48, lg 52), menu·tree 행 44px, palette 항목 48px, 본문 16px(그보다 작으면 폰 browser가 입력 칸 focus 때 화면을 키운다). remote 화면이 늘 이 값으로 그린다. Settings의 밀도 고르기에는 없고 설정 schema는 `DENSITIES`를 읽어 받기는 한다.
 - `color.surface.shell`은 창 바탕(sidebar·title bar 뒤)이고 content card는 `surface.base`다.
-- 모서리 `radius`는 xs 6, sm 8, md 10, lg 14, xl 20, full 9999px이고 preset이나 theme으로 바뀌지 않는다. Dialog·Sheet·Palette는 xl, 떠 있는 표면(FloatPanel·Menu·Popover·Toast)은 lg, Tooltip·입력·Button은 md, SegmentedControl은 full이다.
+- 모서리 `radius`는 xs 6, sm 8, md 10, lg 14, xl 20, full 9999px이다. preset으로는 바뀌지 않고 theme의 `shape.radius`가 xs~xl에 배율을 곱한다. Dialog·Sheet·Palette는 xl, 떠 있는 표면(FloatPanel·Menu·Popover·Toast)은 lg, Tooltip·입력·Button은 md, SegmentedControl은 full이다.
 - accent를 따르는 것: 고른 tab의 강조선(`TabStrip`의 focus 칸, design `Tabs`의 밑줄), primary Button·Switch·badge, focus ring, 고른 행의 selection 바탕.
 - 글꼴 stack: custom은 `"<이름>", "Pretendard Variable", system-ui, sans-serif`처럼 기본 stack으로 이어진다. 이름의 글꼴이 설치돼 있지 않아도 깨지지 않는다. reading의 custom은 `font.reading`의 기본 stack으로 이어진다.
 - 글꼴 고르기: 화면은 이름을 직접 받지 않는다. 글꼴 줄은 design `SearchSelect`(목록 위 검색 칸)에 preset과 설치된 글꼴을 두고, 설치된 글꼴을 고르면 `*_custom`에 family 이름을 쓰고 줄 값을 `custom`으로 한다. 옆 Select가 그 글꼴에 있는 굵기를 고르고, 글꼴을 바꿔 지금 굵기가 없으면 가장 가까운 굵기로 옮긴다. 앱에 실은 Pretendard·JetBrains Mono는 400~600, OS stack(system, serif)과 목록에 없는 이름은 400·700으로 고정한 목록이다.
@@ -107,20 +126,22 @@ html[data-theme="dark"] { dark 값 }
 
 1. 모든 lophn 문서(desktop 창, overlay, 보호 입력 창, 앱 화면, artifact 화면)가 같은 appearance를 받는다. 값이 바뀌면 지금 열린 문서가 바뀌고, 이후 열리는 문서와 새로 읽은 문서(dom-ready)에도 지금 CSS가 들어간다. lophn 것이 아닌 문서(devtools 등)에는 넣지 않는다.
 2. main은 core 설정의 사본에서만 값을 읽고, CSS를 만들기 전에 다시 검사한다. 고르는 값이 목록 밖이면 아무것도 바꾸지 않고 지금 모양을 둔다. 값을 받는 IPC는 없다.
-3. CSS 문자열에 들어가는 값은 preset 상수, 허용 목록의 굵기, 검사한 Custom 글꼴 이름, hex 형식(`#rgb`, `#rrggbb`, `#rrggbbaa`)의 색뿐이다. theme file의 색은 읽을 때 검사하고 CSS를 쓰는 자리에서 다시 검사한다. accent는 `#rrggbb`만 받는다. theme id는 소문자·숫자·`-`라 CSS에 들어가지 않고 목록을 찾는 데만 쓴다. Custom 글꼴 이름은 글자·숫자(Unicode, 한글 포함)·공백·`-`·`_`로 1~64자만 받는다. 따옴표, 괄호, 세미콜론, 중괄호, 역슬래시, 줄바꿈이 들어올 수 없어 CSS 문자열 밖으로 나갈 수 없다. core는 설정을 받을 때 이 규칙으로 거절하고, main은 어긴 이름만 버려 기본 글꼴로 둔다(손으로 고친 file의 값). 이것이 앱 화면 guest에 들어가는 CSS의 injection을 막는 경계다.
+3. CSS 문자열에 들어가는 값은 preset 상수, 허용 목록의 굵기, 검사한 Custom 글꼴 이름, hex 형식(`#rgb`, `#rrggbb`, `#rrggbbaa`)의 색, theme 모양의 범위 안 유한한 수, base64 그림 data URL(`data:image/<png|jpeg|webp|gif>;base64,…`)뿐이다. 모양 값도 읽을 때와 CSS를 쓰는 자리에서 두 번 검사한다. 그림 file 이름은 경로 구분자가 없는 이름만 받아 themes 폴더 밖을 읽지 않는다. theme file의 색은 읽을 때 검사하고 CSS를 쓰는 자리에서 다시 검사한다. accent는 `#rrggbb`만 받는다. theme id는 소문자·숫자·`-`라 CSS에 들어가지 않고 목록을 찾는 데만 쓴다. Custom 글꼴 이름은 글자·숫자(Unicode, 한글 포함)·공백·`-`·`_`로 1~64자만 받는다. 따옴표, 괄호, 세미콜론, 중괄호, 역슬래시, 줄바꿈이 들어올 수 없어 CSS 문자열 밖으로 나갈 수 없다. core는 설정을 받을 때 이 규칙으로 거절하고, main은 어긴 이름만 버려 기본 글꼴로 둔다(손으로 고친 file의 값). 이것이 앱 화면 guest에 들어가는 CSS의 injection을 막는 경계다.
 4. 기본이 아닌 선택만 token을 덮어쓴다. 모두 기본이면 덮어쓰는 CSS는 비어 있다. 단 artifact 문서에는 token 정의가 없으므로 CSS가 비어도 token 정의를 넣는다. scroll 막대도 OS 기본이 아니라 lophn 모양이어야 해서 `design/base.css`의 막대 규칙 사본을 같이 넣는다(body 배경·글꼴 file은 넣지 않는다. page의 것과 부딪친다).
 5. 덮어쓰는 CSS는 문서 안 stylesheet의 순서와 상관없이 token 정의를 이긴다.
 6. 색 역할이 같다. "주 행동·고른 것·켜진 것·지금 것"의 표시(primary 단추, 강조선, marker, 고른 option 바탕)는 `color.ink.background`다. `color.focus`는 키보드 focus ring, 글 넣는 칸의 focus 테두리, 끌기와 drop 신호(탭 줄 resizer, 칸 divider, drop 자리)에만 쓴다. `color.text.*`는 글자에만 쓰고 표시 색으로 쓰지 않는다. 기본 Ink는 focus·selection·`ink.soft`까지 무채색이라 화면에 accent 색이 하나뿐이다.
 7. 되돌릴 수 없는 일을 실제로 하는 단추(지우기 확인, Rewind, 연결 끊기, 값 지우기, Workflow Stop)만 `color.danger`(채운 빨강, 흰 글자)다. accent에 묶지 않는다. Deny·Skip은 secondary다. link(`color.link`)는 accent에 묶지 않는다. link는 "누르는 것"을 알리는 뜻이라 accent가 Ink(검정)일 때도 파랑으로 남는다.
 8. 내장 theme과 accent 색으로 만든 색은 대비를 지킨다. 바탕은 surface 다섯과 탭 줄·떠 있는 표면이다. primary·secondary·muted 글자와 모든 바탕 4.5:1, focus와 모든 바탕 3:1, selection·ink.soft 위 primary 글자 4.5:1, ink·danger 단추 글자와 바탕(hover 포함) 4.5:1, code 글자·token과 code block 바탕(subtle)·카드 바탕 4.5:1, status 글자와 카드 바탕 4.5:1, link와 카드 바탕 4.5:1(WCAG 상대 휘도). theme file은 사람이 적은 값을 그대로 쓰고, 모자란 짝을 Settings에 문제로 보인다.
 9. 굵기는 그 글꼴의 본문 굵기만 바꾼다. 강조·제목 굵기(medium, semibold)는 그대로 더 굵다.
-10. 사람이 고르는 것은 preset, 설치된 글꼴 이름, theme(내장이나 theme file), accent 색이다. theme file로 덮을 수 있는 것은 색 token의 hex 값뿐이고, CSS나 색이 아닌 token 값을 넣는 길은 없다.
+10. 사람이 고르는 것은 preset, 설치된 글꼴 이름, theme(내장이나 theme file), accent 색이다. theme file로 덮을 수 있는 것은 색 token의 hex 값과 `shape`의 칸(위 "모양")뿐이고, CSS나 간격·크기 token 값을 넣는 길은 없다.
 11. 설치되지 않은 글꼴 이름이 저장돼 있어도 깨지지 않는다. 기본 stack으로 이어지고, 화면은 Not installed와 기본 글꼴을 쓴다는 안내를 보인다.
+12. 한 모드의 theme만 바꿔도 다른 모드의 값은 그 모드의 theme 그대로다. 덮어쓰는 CSS는 한 모드에서라도 바뀐 변수를 두 블록에 다 쓴다.
+13. theme의 모양은 layout을 바꾸지 않는다: 간격, 크기, 테두리 굵기가 그대로다. 모양 칸이 없으면 기본 모양이다(`surface.card`는 `surface.base`, 그림자와 모서리는 token 값).
 
 ## 경계와 계약
 
 - IPC channel `shell:themes-folder`(`lophnAppearance.openThemesFolder`): main이 themes 폴더를 OS 파일 관리자로 연다. desktop 창 본문만 부른다. appearance 값과 theme 목록을 나르는 IPC는 없다. 둘 다 core 설정에서 읽는다(route `settings/list`, event `settings` 변경(`StateChanged`)).
-- theme file: `<data root>/themes/<id>.json`(위 "theme"). 설정 묶음 `shell.themes`의 항목이고 core가 폴더를 만들고 지켜본다. boundary-catalog의 `shell`, `design-api`, `config`에 걸친다.
+- theme file: `<data root>/themes/<id>.json`(위 "theme"). 설정 묶음 `shell.themes`의 항목이고 core가 폴더를 만들고 지켜본다. 창 바탕 그림 file도 같은 폴더에 둔다. boundary-catalog의 `shell`, `design-api`, `config`에 걸친다.
 - 설정 key(core 선언 설정): `shell.mode`, `shell.light_theme`, `shell.dark_theme`, `shell.accent`, `shell.font`, `shell.font_custom`, `shell.font_weight`, `shell.code_font`, `shell.code_font_custom`, `shell.code_font_weight`, `shell.reading_font`, `shell.reading_font_custom`, `shell.reading_font_weight`, `shell.text_size`, `shell.density`, `shell.reading_width`(CSS가 아님). 모두 기본 값이 있고 없으면 기본으로 읽힌다. `*_custom`은 core가 길이(64)와 글꼴 이름 규칙을 검사한다. theme id는 core가 있는 theme인지와 그 모드의 것인지를 보고, accent는 `theme`이나 `#rrggbb`만 받는다.
 - 문서 scheme: `lophn-shell://`, `lophn-app://`, `lophn-artifact://`만 CSS를 받는다. `lophn-app://`만 `data-lophn-locale`을 받는다.
 - token 변수: preset이 덮는 변수는 위 표의 token이 이름이다. 앱은 `@lophn/ui/tokens.css`로 같은 변수를 쓴다.
@@ -128,6 +149,13 @@ html[data-theme="dark"] { dark 값 }
 - 오류 code는 따로 두지 않는다. 틀린 값의 거절은 `settings/update`의 것이다(`settings.md`).
 
 ## 결정
+
+- theme을 색 밖으로 넓힌다: 모서리 배율, card의 투명도와 blur, 그림자 색과 glow, 창 바탕(그림, gradient). 2026-11-10의 "override는 색 token 전부"를 고친다. 간격과 크기는 여전히 열지 않는다(그때 색 밖 token을 버린 까닭이 "간격·크기가 앱 화면을 깨뜨린다"였다). preset으로 저장하고 되돌리는 것은 theme file과 theme 고르기 그대로다. plugin이 CSS를 넣는 길은 두지 않는다. 버린 안: 모양 preset을 theme과 따로 고르는 설정 줄(theme 하나가 한 모양이 아니게 되어 사람이 어디서 무엇이 바뀌는지 알기 어렵다). (사람: 넓힌다·preset으로 되돌린다·CSS는 넣지 못한다·간격과 크기는 열지 않는다, 2026-11-29 / agent: 칸과 범위)
+- 모양 값은 theme file의 `shape` 칸이다. 칸은 모양 이름이고 token 경로가 아니다. 이유: `shadow.popover` 같은 token 값은 CSS 문자열이라 경로로 열면 injection 경계를 형식으로 지킬 수 없다. 칸마다 수와 hex만 받고 CSS는 lophn이 만든다. (agent, 2026-11-29)
+- 반투명은 창 위 card(`surface.card`)에만 건다. `surface.base`를 반투명하게 하지 않는다. 이유: `surface.base`는 card 안의 sticky 머리, 덮는 칸, 입력 칸 바탕이라 비치면 글이 겹친다. 버린 안: `surface.*` 전부에 alpha(겹친 표면마다 투명도가 쌓인다). (agent, 2026-11-29)
+- 창 바탕 그림은 main이 data URL로 읽어 shell 문서에만 넣는다. 이유: shell CSP는 data: 그림만 받고, 그림이 커서 앱 화면과 artifact 문서마다 넣을 까닭이 없다. 버린 안: 새 protocol로 themes 폴더를 내주기(경계가 하나 는다). (agent, 2026-11-29)
+- 내장 Glass와 Neon을 둔다. 이유: 모양을 바꾸는 theme을 사람이 file 없이 바로 골라 보고, agent가 `extends`로 고쳐 쓴다. (agent, 2026-11-29)
+- 한 모드의 theme만 바꿔도 덮어쓰는 CSS가 두 블록에 그 변수를 다 쓴다. 이유: light 블록(`html:root`)이 token 정의의 dark 규칙보다 우선순위가 높아, light theme만 바꾸면 dark 모드에 light 글자 색이 섰다(Cool light + Warm dark에서 dark 바탕에 어두운 글자). (agent, 2026-11-29)
 
 - 사람이 고르는 shell theme과 token override를 한다. 그동안 `ui-kit.md`가 비목표로 두었던 것을 이번에 하기로 정했다. 단 고르는 것은 preset과 설치된 글꼴 이름뿐이고 임의 token이나 CSS를 넣는 길은 없다. (사람, 0.2.0)
 - 기본 Ink에서는 focus도 무채색이다. 이유: primary 단추는 검정·흰색인데 focus·selection·고른 표시가 파랑이라 화면에 accent가 둘로 보였고 사람이 accent가 blue인 줄 알았다. 버린 안: focus만 파랑으로 남기기. (사람, 0.13.0)
@@ -149,9 +177,13 @@ html[data-theme="dark"] { dark 값 }
 
 ## 열린 것
 
+- 창 바탕 그림 file만 바꾸고 theme file은 그대로면 다시 읽지 않는다. core는 `.json`만 지켜본다. theme file을 다시 저장하거나 theme을 다시 고르면 바뀐다.
+- overlay(팔레트, dialog)는 다른 문서라 glow와 그림자 색은 받지만 그 뒤를 흐리지 못한다. 떠 있는 표면은 불투명하다.
+- 앱 화면은 `<webview>` guest라 card가 반투명해도 앱 바탕(앱이 그린 `surface.base`)은 불투명하다.
+
 - 다른 desktop 창의 `data-theme`은 즉시 바뀌지 않는다. CSS 값은 모든 창에 바로 가지만 `data-theme`은 그 창이 설정을 다시 읽을 때 맞춘다.
 - 이미 만든 xterm 터미널의 글꼴과 굵기는 새로 열어야 바뀐다.
-- shadow의 색조는 background preset과 상관없이 같다.
+- theme이 `shape.shadow`를 적지 않으면 shadow의 색조는 theme과 상관없이 같다.
 - 언어를 고르는 설정은 없다. 앱 화면에 적는 `data-lophn-locale`은 en 상수다.
 - 앱이 hex 색이나 글꼴 이름을 직접 쓰면 appearance가 닿지 않는다. 검사하지 않는다.
 - 색은 background·accent preset 두 축이 아니라 모드별 theme 하나와 accent 색 하나로 고른다. theme은 syntax·터미널·diff·status 색까지 덮는다. 이유: 축이 둘이면 Tokyo Night 같은 theme이 어디까지 덮는지 사람이 알 수 없고, syntax와 터미널이 고정이면 그 theme처럼 보이지 않는다. 옛 warm·neutral·cool은 내장 theme이 되었고 설정은 data step으로 옮겼다. (사람: 모드별 theme, 2026-11-10 / agent: 축 합치기)

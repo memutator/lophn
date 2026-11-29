@@ -20,6 +20,7 @@ import {
   ProjectIdentityScene,
 } from "./shell/project-identity-scene.tsx";
 import { ProjectLinkScene } from "./shell/project-link-scene.tsx";
+import { ShapeThemeScene } from "./shell/shape-theme-scene.tsx";
 import { ShellScene } from "./shell/shell-scene.tsx";
 import { SidebarAppPanel } from "./shell/sidebar-app-panel.tsx";
 import { SidebarScene, sidebarSteps } from "./shell/sidebar-scene.tsx";
@@ -38,6 +39,13 @@ export const shellArea: Area = {
       description:
         "project workspace의 Main desk. title bar에 sidebar 접기, desk 단추, 곡선으로 card와 이어지는 tab 줄, panel icon tab, 창 단추가 있다. 가운데는 둥근 card 하나이고 맨 아래에 작업 표시줄(float chip)이 있다. agent가 연 탭(Fix gaze interpolation, Sprint board)은 kind 아이콘 옆에 주인 avatar가 붙고 tooltip이 주인 이름을 말한다. 기본이 아닌 browser profile(Work)로 연 탭(Sprint board)은 그 옆에 profile 색 점이 붙는다. agent가 연 접힌 float은 작업 표시줄에서 주인마다 chip 하나(avatar, 이름, 개수)로 묶인다.",
       render: () => <ShellScene variant="project" owners />,
+    },
+    {
+      id: "shell-shape-theme",
+      title: "Shell · Shape themes (Glass, Neon)",
+      description:
+        "theme이 색 밖의 모양까지 바꾼 상태다. Light는 내장 Glass(옅은 gradient 창 바탕 위로 card와 고른 tab이 반투명하게 뜨고 뒤가 흐려진다, 둥근 모서리, 흰 얇은 테두리), Dark는 내장 Neon(각진 모서리, cyan glow, 보라 밤 gradient 바탕)이다. 간격과 크기는 그대로다. 위쪽에서 Light·Dark를 바꿔 본다.",
+      render: () => <ShapeThemeScene />,
     },
     {
       id: "shell-split",

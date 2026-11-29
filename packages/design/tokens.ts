@@ -143,7 +143,16 @@ export const tokens = {
     full: "9999px",
   },
   border: { width: "1px", focus: { width: "2px", offset: "2px" } },
+  // theme의 모양 값(appearance.md "모양"). 기본은 아무 효과가 없다. card는 창 위 content card와 고른 탭의 바탕이고,
+  // opacity가 1이면 color.surface.base 그대로다. backdrop은 card 뒤를 흐리는 backdrop-filter다.
+  surface: {
+    opacity: "1",
+    backdrop: "none",
+    card: "color-mix(in srgb, var(--color-surface-base) calc(var(--surface-opacity) * 100%), transparent)",
+  },
   shadow: {
+    // content card의 바깥 빛(theme의 glow).
+    card: "none",
     popover: {
       light: "0 4px 16px rgba(26,26,24,0.08), 0 0 0 1px rgba(26,26,24,0.06)",
       dark: "0 4px 16px rgba(0,0,0,0.32), 0 0 0 1px #2c2c2a",
@@ -297,6 +306,8 @@ export const tokens = {
     control: "46px",
     closeHover: { light: "#c42b1c", dark: "#c42b1c" },
     closeText: { light: "#ffffff", dark: "#ffffff" },
+    // 창 바탕 그림(theme의 wallpaper). surface.shell 색 위에 깔린다.
+    wallpaper: "none",
   },
   // 파일 아이콘 색. light는 Catppuccin Latte, dark는 Macchiato다.
   fileIcon: {

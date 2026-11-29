@@ -2,6 +2,7 @@
 // (ctx.settings)에서 읽는다. 사본이 바뀌면 다시 검사해서 nativeTheme.themeSource를 맞추고(overlay·보호 입력 창·앱 view의
 // prefers-color-scheme), token을 덮어쓰는 CSS를 lophn 문서(shell 화면, overlay, 보호 입력 창, 앱 view)의 webContents에
 // insertCSS한다. 값이 바뀌면 옛 CSS를 지우고 새로 넣고, 문서를 새로 읽으면(dom-ready) 지금 CSS를 다시 넣는다.
+// theme의 창 바탕 그림은 data URL로 크므로 창 바탕을 그리는 shell 문서의 CSS에만 싣는다.
 // 그래서 Settings 화면이 바꾸든 `lophn settings set`이나 agent가 바꾸든 같은 길로 적용된다.
 // 앱 view 문서에는 lophn 화면의 언어도 `<html data-lophn-locale>`로 적는다. `@lophn/app-ui`가 그 언어로 자기 문구를 고른다.
 import { join } from "node:path";
@@ -32,11 +33,13 @@ import {
   readInitialAppearance,
   shellBackgroundColor,
 } from "../core/initial-appearance.ts";
+import { wallpaperImages } from "../core/wallpaper-images.ts";
 import { checkCaller } from "../ipc-guard.ts";
 import type { Registered, ShellContext } from "./context.ts";
 
 // devtools 같은 lophn 것이 아닌 문서에는 넣지 않는다.
 const LOPHN_DOCUMENT = /^lophn-(?:shell|app|artifact):\/\//;
+const SHELL_DOCUMENT = /^lophn-shell:\/\//;
 // `@lophn/app-ui`의 locale.ts가 읽는 속성. 값은 고정 상수라 script에 그대로 넣어도 된다.
 const STAMP_LOCALE = `document.documentElement.setAttribute("data-lophn-locale", ${JSON.stringify(LOPHN_LOCALE)})`;
 
@@ -48,6 +51,8 @@ export function register(ctx: ShellContext): Registered {
   let currentAppearance: Appearance = initial.appearance;
   let currentThemes: readonly ColorTheme[] = initial.themes;
   let css = initial.css;
+  let shellCss = initial.shellCss;
+  const images = wallpaperImages(join(ctx.dataRoot, "themes"));
   nativeTheme.themeSource = currentAppearance.mode;
   ctx.appearanceBackground = () =>
     shellBackgroundColor(
@@ -71,9 +76,12 @@ export function register(ctx: ShellContext): Registered {
         await contents.removeInsertedCSS(old).catch(() => {});
       }
       // artifact 문서에는 base token이 없어 css가 빈 글이어도 넣는다.
-      const text = contents.getURL().startsWith(`${ARTIFACT_SCHEME}://`)
+      const url = contents.getURL();
+      const text = url.startsWith(`${ARTIFACT_SCHEME}://`)
         ? artifactDocumentCss(css)
-        : css;
+        : SHELL_DOCUMENT.test(url)
+          ? shellCss
+          : css;
       if (text === "" || contents.isDestroyed()) return;
       const key = await contents.insertCSS(text).catch(() => undefined);
       if (key !== undefined) inserted.set(contents, key);
@@ -114,8 +122,10 @@ export function register(ctx: ShellContext): Registered {
     );
     currentThemes = themes.list;
     const next = appearanceCss(appearance, themes.list);
-    if (next === css) return;
+    const nextShell = appearanceCss(appearance, themes.list, images);
+    if (next === css && nextShell === shellCss) return;
     css = next;
+    shellCss = nextShell;
     for (const contents of allContents.getAllWebContents()) {
       apply(contents, false);
     }

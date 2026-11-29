@@ -105,6 +105,10 @@
   --border-width: 1px;
   --border-focus-width: 2px;
   --border-focus-offset: 2px;
+  --surface-opacity: 1;
+  --surface-backdrop: none;
+  --surface-card: color-mix(in srgb, var(--color-surface-base) calc(var(--surface-opacity) * 100%), transparent);
+  --shadow-card: none;
   --shadow-popover: 0 4px 16px rgba(26,26,24,0.08), 0 0 0 1px rgba(26,26,24,0.06);
   --shadow-dialog: 0 16px 48px rgba(26,26,24,0.16), 0 0 0 1px rgba(26,26,24,0.06);
   --motion-duration-short: 120ms;
@@ -232,6 +236,7 @@
   --window-control: 46px;
   --window-close-hover: #c42b1c;
   --window-close-text: #ffffff;
+  --window-wallpaper: none;
   --file-icon-text: #4c4f69;
   --file-icon-blue: #1e66f5;
   --file-icon-yellow: #df8e1d;

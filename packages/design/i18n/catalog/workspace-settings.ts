@@ -117,21 +117,26 @@ export const workspaceSettings = {
   "jobs.note.run-skipped-superseded": "Replaced by the turn that came on time.",
   "settings.appearance.accent-help":
     "The color of main buttons, focus rings, and selections. lophn adjusts the shade so text stays readable.",
-  "settings.appearance.dark-theme-help": "The colors lophn uses in dark mode.",
+  "settings.appearance.dark-theme-help":
+    "The colors and look lophn uses in dark mode.",
   "settings.appearance.light-theme-help":
-    "The colors lophn uses in light mode.",
+    "The colors and look lophn uses in light mode.",
   "settings.appearance.mode-help": "Light, dark, or follow the system setting.",
   "settings.appearance.theme-broken":
     "themes/{id}.json can't be used: {reason}",
   "settings.appearance.theme-missing":
     "{name} isn't in your themes folder, so lophn uses its default theme.",
   "settings.appearance.theme-more": "And {count} more.",
+  "settings.appearance.theme-problem-bad-shape":
+    "shape.{field} isn't a known setting or is out of range, so it's ignored.",
   "settings.appearance.theme-problem-bad-value":
     "{path} isn't a hex color like #1a1b26, so it keeps the inherited color.",
   "settings.appearance.theme-problem-contrast":
     "{foreground} on {background} has {ratio}:1 contrast; readable text needs {minimum}:1.",
   "settings.appearance.theme-problem-unknown-path":
     "{path} isn't a color lophn knows, so it's ignored.",
+  "settings.appearance.theme-shape":
+    "This theme also changes corners, surfaces, and the window background. Pick another theme to go back.",
   "settings.appearance.themes-folder-help":
     "Add a theme as a JSON file. lophn picks up changes as soon as you save.",
   "settings.appearance.code-font-help":
@@ -493,7 +498,7 @@ export const workspaceSettings = {
   "settings.reason.theme-bad_id":
     "the file name can only use lowercase letters, digits, and -.",
   "settings.reason.theme-bad_shape":
-    "it needs an object with name, mode, extends, and colors.",
+    "it needs an object with name, mode, extends, colors, and shape.",
   "settings.reason.theme-extends_cycle":
     "its extends chain loops back to itself.",
   "settings.reason.theme-id_taken": "a built-in theme already uses this name.",

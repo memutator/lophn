@@ -36,6 +36,7 @@ import {
   APPEARANCE_ROWS,
   applyAppearance,
   chooseFont,
+  chosenTheme,
   fontChoiceOf,
   fontChoices,
   missingFontOf,
@@ -397,6 +398,10 @@ function problemText(problem: ThemeProblem): string {
       return t("settings.appearance.theme-problem-bad-value", {
         path: problem.path,
       });
+    case "bad_shape":
+      return t("settings.appearance.theme-problem-bad-shape", {
+        field: problem.field,
+      });
     case "contrast":
       return t("settings.appearance.theme-problem-contrast", {
         foreground: problem.foreground,
@@ -426,6 +431,8 @@ function ThemeControl({
     (choice) => choice.missing && choice.value === values[row.id],
   );
   const problems = themeProblemsOf(row, values, themes);
+  const shaped =
+    Object.keys(chosenTheme(row, values, themes)?.shape ?? {}).length > 0;
   return (
     <>
       {provide(
@@ -442,6 +449,11 @@ function ThemeControl({
           onValueChange={onChoose}
         />,
       )}
+      {shaped ? (
+        <p className={styles.lineHelp} data-theme-shape="">
+          {t("settings.appearance.theme-shape")}
+        </p>
+      ) : null}
       {missing === undefined ? null : (
         <p className={styles.lineHelp} data-theme-missing="">
           {t("settings.appearance.theme-missing", { name: missing.name })}

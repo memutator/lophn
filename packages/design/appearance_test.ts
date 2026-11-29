@@ -127,6 +127,108 @@ test("theme file의 값은 hex 색만 CSS에 들어간다", () => {
   }
 });
 
+// theme의 모양 값도 모든 문서의 CSS가 된다. 범위 안의 수, hex, base64 그림 data URL 말고는 들어가지 않는다. main은
+// parser를 거치지 않은 값도 CSS를 쓰는 자리에서 다시 본다.
+test("theme의 모양 값은 범위 안의 수, hex, 그림 data URL만 CSS에 들어간다", () => {
+  const evil = '"); } body { display: none } /*';
+  const { list } = loadThemes([
+    {
+      id: "evil-shape",
+      text: JSON.stringify({
+        mode: "dark",
+        shape: {
+          radius: "0; } body { display: none",
+          opacity: 0.1,
+          blur: 1e9,
+          shadow: evil,
+          glow: { color: "#00e5ff", size: "12px)" },
+          wallpaper: { image: "../secret.png", gradient: ["#000000", evil] },
+          css: "body { display: none }",
+        },
+      }),
+    },
+    {
+      id: "good-shape",
+      text: JSON.stringify({
+        mode: "light",
+        shape: {
+          radius: 0.5,
+          glow: { color: "#ffffff80", size: 4 },
+          wallpaper: { image: "bg.png", gradient: ["#112233", "#445566"] },
+        },
+      }),
+    },
+  ]);
+  const evilTheme = list.find((theme) => theme.id === "evil-shape")!;
+  assert.deepStrictEqual(
+    evilTheme.problems.map(
+      (problem) => problem.kind === "bad_shape" && problem.field,
+    ),
+    ["radius", "opacity", "blur", "shadow", "glow", "wallpaper", "css"],
+  );
+  const raw = {
+    ...BUILT_IN_THEMES.find((theme) => theme.id === "warm-light")!,
+    id: "raw",
+    builtIn: false,
+    // parser를 지나지 않은 값(main이 받은 사본이 낡았거나 손으로 만든 theme).
+    shape: {
+      radius: Number.NaN,
+      blur: 12,
+      shadow: evil,
+      glow: { color: evil, size: 4 },
+      wallpaper: { image: "x.png", gradient: [evil, "#000000"] },
+    },
+  };
+  const images = (file: string) =>
+    file === "bg.png" ? "data:image/png;base64,iVBORw0KGgo=" : evil;
+  for (const appearance of [
+    {
+      ...APPEARANCE_DEFAULTS,
+      dark_theme: "evil-shape",
+      light_theme: "good-shape",
+    },
+    { ...APPEARANCE_DEFAULTS, light_theme: "raw" },
+  ]) {
+    const css = appearanceCss(appearance, [...list, raw], images);
+    assert.ok(!css.includes("display: none"), css);
+    assert.ok(!css.includes("secret"), css);
+    for (const line of css.split("\n")) {
+      const declaration = line.trim();
+      if (!declaration.startsWith("--")) continue;
+      assert.match(
+        declaration,
+        /^--[a-z0-9-]+: (?:[^;{}"\\]|"data:image\/[a-z]+;base64,[A-Za-z0-9+/=]+")+;$/,
+        line,
+      );
+    }
+  }
+  const good = appearanceCss(
+    { ...APPEARANCE_DEFAULTS, light_theme: "good-shape" },
+    list,
+    images,
+  );
+  assert.ok(good.includes("--radius-md: 5px;"), good);
+  assert.ok(
+    good.includes(
+      '--window-wallpaper: url("data:image/png;base64,iVBORw0KGgo="), linear-gradient(180deg, #112233, #445566);',
+    ),
+    good,
+  );
+});
+
+// override는 token 정의보다 선택자 우선순위가 높아 light 블록의 값이 dark 모드에서도 이긴다. 한 모드만 바꾼 theme의
+// 값(색과 모양)이 다른 모드로 새면 dark 바탕에 light 글자가 선다.
+test("한 모드에서만 바꾼 theme 값은 다른 모드로 새지 않는다", () => {
+  const darkOf = (light_theme: string) => {
+    const css = appearanceCss({ ...APPEARANCE_DEFAULTS, light_theme });
+    return css.slice(css.indexOf('html[data-theme="dark"]'));
+  };
+  assert.ok(darkOf("cool-light").includes("--color-text-primary: #f3f3f0;"));
+  assert.ok(darkOf("glass").includes("--radius-lg: 14px;"));
+  assert.ok(darkOf("glass").includes("--window-wallpaper: none;"));
+  assert.equal(appearanceCss(APPEARANCE_DEFAULTS), "");
+});
+
 // accent를 아무 색이나 받는 대신 대비는 lophn이 지킨다고 약속했다. 내장 theme도 같은 기준을 지킨다.
 test("내장 theme과 고른 accent로 만든 색은 대비 기준을 지킨다", () => {
   const seeds = [

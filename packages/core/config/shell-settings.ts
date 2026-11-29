@@ -19,6 +19,7 @@ import {
   BUILT_IN_THEMES,
   type BrokenReason,
   loadThemes,
+  SHAPE_LIMITS,
   type Mode,
   THEME_PATHS,
   type ThemeProblem,
@@ -73,7 +74,7 @@ const BROKEN_THEME: Readonly<Record<BrokenReason, string>> = {
   too_large: "the theme is larger than 256 KB",
   not_json: "the theme is not JSON",
   bad_shape:
-    "the shape is wrong: name is nonblank text up to 64, mode is light or dark, extends is a theme id, colors is an object",
+    "the file is wrong: name is nonblank text up to 64, mode is light or dark, extends is a theme id, colors and shape are objects",
   no_mode: "give `mode` (light or dark) or `extends` (a theme id)",
   unknown_extends: "`extends` names a theme that does not exist",
   extends_cycle: "`extends` loops back to this theme",
@@ -86,6 +87,8 @@ function problemText(problem: ThemeProblem): string {
       return `colors.${problem.path} is not a color token and was ignored`;
     case "bad_value":
       return `colors.${problem.path} is not a hex color and was ignored`;
+    case "bad_shape":
+      return `shape.${problem.field} is unknown or out of range and was ignored`;
     case "contrast":
       return `low contrast: ${problem.foreground} on ${problem.background} is ${problem.ratio.toFixed(2)}:1, needs ${problem.minimum}:1`;
   }
@@ -98,10 +101,16 @@ export const themesSetting = declareSettingFolder({
   folder: "themes",
   type: z.record(z.string(), z.json()),
   description:
-    "Color themes the person or an agent added. One entry is one theme for one mode: " +
-    '{ "name"?: text, "mode"?: "light" | "dark", "extends"?: <theme id>, "colors": { "<color token>": "<hex>" } }. ' +
-    "Give mode or extends (mode then follows the parent). Colors left out come from the parent, else from the default theme of that mode, so a few lines are a full theme. " +
-    "Hex is #rgb, #rrggbb or #rrggbbaa. Setting an entry answers with notes for ignored colors and low contrast pairs; fix them and set it again. " +
+    "Themes the person or an agent added. One entry is one theme for one mode: " +
+    '{ "name"?: text, "mode"?: "light" | "dark", "extends"?: <theme id>, "colors"?: { "<color token>": "<hex>" }, "shape"?: { ... } }. ' +
+    "Give mode or extends (mode then follows the parent). Colors and shape fields left out come from the parent, else from the default theme of that mode, so a few lines are a full theme. " +
+    "Hex is #rgb, #rrggbb or #rrggbbaa. " +
+    `shape changes the look beyond colors (spacing and sizes stay): radius ${SHAPE_LIMITS.radius.min}-${SHAPE_LIMITS.radius.max} (corner scale, 0 is square), ` +
+    `opacity ${SHAPE_LIMITS.opacity.min}-${SHAPE_LIMITS.opacity.max} (content card and active tab), blur ${SHAPE_LIMITS.blur.min}-${SHAPE_LIMITS.blur.max} (px, blurs what is behind the card), ` +
+    `shadow <hex> (menu and dialog shadow color), glow { color: <hex>, size: ${SHAPE_LIMITS.glow.min}-${SHAPE_LIMITS.glow.max} } (1px edge and glow around the card, menus and dialogs; size 0 is a thin edge), ` +
+    `wallpaper { image?: <png, jpg, webp or gif file in the themes folder, up to 8 MB>, gradient?: [${SHAPE_LIMITS.gradient.min} to ${SHAPE_LIMITS.gradient.max} hex], angle?: 0-360 } (window background; the image sits over the gradient). ` +
+    "Setting an entry answers with notes for ignored colors, ignored shape fields and low contrast pairs; fix them and set it again. " +
+    "To go back, set shell.light_theme or shell.dark_theme to a built-in theme; the file stays. " +
     "To use a theme set shell.light_theme or shell.dark_theme to its id. " +
     `Built-in theme ids (usable in extends, not as an entry id): ${BUILT_IN_THEMES.map((theme) => `${theme.id} (${theme.mode})`).join(", ")}. ` +
     `Color tokens: ${THEME_PATHS.join(", ")}.`,

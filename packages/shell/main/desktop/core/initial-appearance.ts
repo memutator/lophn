@@ -1,6 +1,6 @@
 // 첫 창이 열리기 전에 `<data root>/settings.json`과 `<data root>/themes/*.json`에서
 // 마지막으로 저장된 appearance를 한 번 읽는다. core가 아직 준비되지 않은 동안("lophn is getting ready.")에도
-// 창 바탕색(`backgroundColor`), `nativeTheme.themeSource`, 덮어쓰는 CSS가 사람의 마지막 설정을 따르게 한다.
+// 창 바탕색(`backgroundColor`), `nativeTheme.themeSource`, 덮어쓰는 CSS(창 바탕 그림 포함)가 사람의 마지막 설정을 따르게 한다.
 // core가 붙어 `settings/list`를 받으면 그 사본이 정본으로 이어받는다.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -17,6 +17,7 @@ import {
   isThemeId,
   loadThemes,
 } from "../../../../design/themes.ts";
+import { wallpaperImages } from "./wallpaper-images.ts";
 
 // core의 theme file 상한(`settings.md`, 256 KiB)과 같다.
 const MAX_THEME_FILE_BYTES = 256 * 1024;
@@ -24,7 +25,10 @@ const MAX_THEME_FILE_BYTES = 256 * 1024;
 export interface InitialAppearance {
   readonly appearance: Appearance;
   readonly themes: readonly ColorTheme[];
+  /** 앱 화면과 artifact에 넣는 CSS. 창 바탕 그림이 없다. */
   readonly css: string;
+  /** shell 문서에 넣는 CSS. 창 바탕 그림이 있다. */
+  readonly shellCss: string;
 }
 
 /**
@@ -103,6 +107,11 @@ export function readInitialAppearance(dataRoot: string): InitialAppearance {
     appearance,
     themes,
     css: appearanceCss(appearance, themes),
+    shellCss: appearanceCss(
+      appearance,
+      themes,
+      wallpaperImages(join(dataRoot, "themes")),
+    ),
   };
 }
 

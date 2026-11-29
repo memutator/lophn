@@ -33,6 +33,7 @@ import {
   SettingsAppearanceFontSearch,
   SettingsAppearancePresets,
   SettingsAppearancePresetsDark,
+  SettingsAppearanceShapeThemes,
   SettingsAppearanceThemeFile,
   SettingsBack,
   SettingsBrowser,
@@ -205,6 +206,13 @@ export const settingsArea: Area = {
       description:
         "같은 값을 Dark로 본 상태다. dark theme이 Tokyo Night라 syntax·터미널 색까지 Tokyo Night다.",
       render: () => <SettingsAppearancePresetsDark />,
+    },
+    {
+      id: "new-settings-appearance-shape-themes",
+      title: "Settings · Appearance, shape themes",
+      description:
+        "light theme으로 Glass, dark theme으로 Neon을 고르고 Dark로 본 상태다. 둘은 색뿐 아니라 모서리, card의 투명도와 blur, glow, 창 바탕도 바꾸는 내장 theme이고 theme 줄 아래에 그렇다고 적힌다. 기본 theme(Warm)을 다시 고르면 원래 모양이다. 사람이나 agent가 theme file의 shape로 같은 것을 만든다.",
+      render: () => <SettingsAppearanceShapeThemes />,
     },
     {
       id: "new-settings-appearance-theme-file",

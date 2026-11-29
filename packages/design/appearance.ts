@@ -1,7 +1,8 @@
 // 사람이 고른 appearance를 token을 덮어쓰는 CSS로 만든다. 순수 함수라서 main(모든 문서에 insertCSS),
 // gallery, test가 같은 규칙을 쓴다. 값 검사도 여기 있다: Custom 글꼴 이름은 CSS 문자열 안에 들어가므로
 // 글자·숫자·공백·`-`·`_`만 받는다. 그 밖의 글자는 따옴표·괄호·세미콜론을 열 수 없는 것만 남기려는 경계다.
-// 색 값은 hex 형식만 CSS에 쓴다(theme file에서 온 값도 같다).
+// 색 값은 hex 형식만 CSS에 쓴다(theme file에서 온 값도 같다). theme의 모양 값은 범위 안의 수와 hex, 창 바탕 그림은
+// main이 읽어 넘긴 base64 data URL만 쓴다.
 import { isHex6, isHexColor } from "./color.ts";
 import { flatten, tokenVar } from "./flatten.ts";
 import {
@@ -15,11 +16,16 @@ import {
   type ColorTheme,
   DEFAULT_COLORS,
   DEFAULT_THEMES,
+  inRange,
+  isImageFile,
   isThemeId,
   type Mode,
   pickTheme,
+  SHAPE_LIMITS,
   THEME_PATHS,
+  type ThemeShape,
 } from "./themes.ts";
+import { tokens } from "./tokens.ts";
 
 export const MODES = ["light", "dark", "system"] as const;
 /** accent 값이 이것이면 theme에 적힌 accent를 쓴다. 아니면 `#rrggbb`다. */
@@ -209,17 +215,25 @@ function fontOverride(a: Appearance): TokenOverride {
   };
 }
 
+function modeTheme(
+  a: Appearance,
+  mode: Mode,
+  themes: readonly ColorTheme[],
+): ColorTheme {
+  return pickTheme(
+    themes,
+    mode === "light" ? a.light_theme : a.dark_theme,
+    mode,
+  );
+}
+
 /** 한 모드의 색: 고른 theme에 accent를 덮은 것. */
 export function modeColors(
   a: Appearance,
   mode: Mode,
   themes: readonly ColorTheme[] = BUILT_IN_THEMES,
 ): Record<string, string> {
-  const theme = pickTheme(
-    themes,
-    mode === "light" ? a.light_theme : a.dark_theme,
-    mode,
-  );
+  const theme = modeTheme(a, mode, themes);
   return {
     ...theme.colors,
     ...(a.accent === ACCENT_FROM_THEME
@@ -228,23 +242,117 @@ export function modeColors(
   };
 }
 
-// 기본과 다른 hex 색만 남긴다. hex가 아닌 값은 어디서 왔든 CSS에 쓰지 않는다.
-function colorLines(colors: Record<string, string>, mode: Mode): string[] {
-  return THEME_PATHS.filter(
-    (path) =>
-      colors[path] !== DEFAULT_COLORS[mode][path] && isHexColor(colors[path]),
-  ).map((path) => `  ${tokenVar(path.split("."))}: ${colors[path]};`);
+/** 창 바탕 그림 file 이름 → CSS에 넣을 data URL. 없거나 읽지 못하면 undefined다. main만 file을 읽는다. */
+export type WallpaperImages = (file: string) => string | undefined;
+
+// base64 글자만이라 따옴표나 괄호를 열 수 없다.
+const DATA_URL =
+  /^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/;
+
+/** 창 바탕 그림으로 CSS에 넣는 값인가. */
+export function isWallpaperDataUrl(value: unknown): value is string {
+  return typeof value === "string" && DATA_URL.test(value);
+}
+
+const RADIUS_STEPS = ["xs", "sm", "md", "lg", "xl"] as const;
+const px = (value: string) => Number.parseFloat(value);
+
+// 바탕 층: 그림이 위, gradient가 아래다. 둘 다 없으면 none.
+function wallpaperValue(
+  wallpaper: ThemeShape["wallpaper"],
+  images: WallpaperImages | undefined,
+): string {
+  const layers: string[] = [];
+  const image =
+    wallpaper?.image !== undefined && isImageFile(wallpaper.image)
+      ? images?.(wallpaper.image)
+      : undefined;
+  if (isWallpaperDataUrl(image)) layers.push(`url("${image}")`);
+  const gradient = wallpaper?.gradient;
+  if (
+    gradient !== undefined &&
+    gradient.length >= SHAPE_LIMITS.gradient.min &&
+    gradient.length <= SHAPE_LIMITS.gradient.max &&
+    gradient.every(isHexColor)
+  ) {
+    const angle = inRange(wallpaper?.angle, SHAPE_LIMITS.angle)
+      ? wallpaper.angle
+      : 180;
+    layers.push(`linear-gradient(${angle}deg, ${gradient.join(", ")})`);
+  }
+  return layers.length === 0 ? tokens.window.wallpaper : layers.join(", ");
+}
+
+// 한 모드의 모양 변수 전부. 칸이 없거나 범위 밖이면 token의 기본 값이다.
+function shapeVars(
+  shape: ThemeShape,
+  mode: Mode,
+  images: WallpaperImages | undefined,
+): Record<string, string> {
+  const vars: Record<string, string> = {};
+  for (const step of RADIUS_STEPS) {
+    vars[`--radius-${step}`] = inRange(shape.radius, SHAPE_LIMITS.radius)
+      ? `${Math.round(px(tokens.radius[step]) * shape.radius)}px`
+      : tokens.radius[step];
+  }
+  vars["--surface-opacity"] = inRange(shape.opacity, SHAPE_LIMITS.opacity)
+    ? String(shape.opacity)
+    : tokens.surface.opacity;
+  vars["--surface-backdrop"] =
+    inRange(shape.blur, SHAPE_LIMITS.blur) && shape.blur > 0
+      ? `blur(${shape.blur}px)`
+      : tokens.surface.backdrop;
+  const glow =
+    shape.glow !== undefined &&
+    isHexColor(shape.glow.color) &&
+    inRange(shape.glow.size, SHAPE_LIMITS.glow)
+      ? shape.glow.size > 0
+        ? `0 0 0 1px ${shape.glow.color}, 0 0 ${shape.glow.size}px ${shape.glow.color}`
+        : `0 0 0 1px ${shape.glow.color}`
+      : undefined;
+  vars["--shadow-card"] = glow ?? tokens.shadow.card;
+  const tint = isHexColor(shape.shadow) ? shape.shadow : undefined;
+  const drops = { popover: "0 4px 16px", dialog: "0 16px 48px" } as const;
+  for (const kind of ["popover", "dialog"] as const) {
+    const base =
+      tint === undefined
+        ? tokens.shadow[kind][mode]
+        : `${drops[kind]} ${tint}, 0 0 0 1px var(--color-border-subtle)`;
+    vars[`--shadow-${kind}`] = glow === undefined ? base : `${base}, ${glow}`;
+  }
+  vars["--window-wallpaper"] = wallpaperValue(shape.wallpaper, images);
+  return vars;
+}
+
+// 한 모드에서 theme이 정하는 변수(색과 모양). hex가 아닌 색은 어디서 왔든 쓰지 않고 기본 색을 둔다.
+function modeVars(
+  colors: Record<string, string>,
+  shape: ThemeShape,
+  mode: Mode,
+  images: WallpaperImages | undefined,
+): Record<string, string> {
+  const vars: Record<string, string> = {};
+  for (const path of THEME_PATHS) {
+    const color = colors[path];
+    vars[tokenVar(path.split("."))] = isHexColor(color)
+      ? color
+      : DEFAULT_COLORS[mode][path]!;
+  }
+  return { ...vars, ...shapeVars(shape, mode, images) };
 }
 
 /**
- * 기본이 아닌 선택만 token을 덮어쓰는 CSS. 모두 기본이면 빈 문자열이다. light 블록은 light theme 색과
- * 글꼴·크기·밀도, dark 블록은 dark theme 색이다. `themes`는 고를 수 있는 theme(내장과 theme file)이다.
+ * 기본이 아닌 선택만 token을 덮어쓰는 CSS. 모두 기본이면 빈 문자열이다. light 블록은 light theme의 색·모양과
+ * 글꼴·크기·밀도, dark 블록은 dark theme의 색·모양이다. `themes`는 고를 수 있는 theme(내장과 theme file)이고,
+ * `images`는 창 바탕 그림을 data URL로 준다(없으면 그림 없이 gradient만).
  * tokens.css와 같은 구조(기본 → data-theme=dark → OS가 dark이고 data-theme≠light)이고, 그 규칙보다
- * 선택자 우선순위가 한 칸 높아 문서 안 stylesheet 순서와 상관없이 이긴다.
+ * 선택자 우선순위가 한 칸 높아 문서 안 stylesheet 순서와 상관없이 이긴다. 그래서 light 블록의 값은 dark에서도
+ * 이긴다: 한 모드에서라도 바뀐 변수는 두 블록에 다 쓴다.
  */
 export function appearanceCss(
   a: Appearance,
   themes: readonly ColorTheme[] = BUILT_IN_THEMES,
+  images?: WallpaperImages,
 ): string {
   const parts: TokenOverride[] = [
     appearancePresets.textSize[a.text_size],
@@ -255,21 +363,39 @@ export function appearanceCss(
   for (const part of parts) {
     for (const token of flatten(part)) merged.set(token.name, token.light);
   }
+  const light = modeVars(
+    modeColors(a, "light", themes),
+    modeTheme(a, "light", themes).shape,
+    "light",
+    images,
+  );
+  const dark = modeVars(
+    modeColors(a, "dark", themes),
+    modeTheme(a, "dark", themes).shape,
+    "dark",
+    images,
+  );
+  const lightDefault = modeVars(DEFAULT_COLORS.light, {}, "light", undefined);
+  const darkDefault = modeVars(DEFAULT_COLORS.dark, {}, "dark", undefined);
+  const changed = Object.keys(light).filter(
+    (name) =>
+      light[name] !== lightDefault[name] || dark[name] !== darkDefault[name],
+  );
   const base = [
-    ...colorLines(modeColors(a, "light", themes), "light"),
+    ...changed.map((name) => `  ${name}: ${light[name]};`),
     ...[...merged].map(([name, value]) => `  ${name}: ${value};`),
   ];
-  const dark = colorLines(modeColors(a, "dark", themes), "dark");
+  const darkLines = changed.map((name) => `  ${name}: ${dark[name]};`);
   return [
     ...(base.length ? ["html:root {", ...base, "}"] : []),
-    ...(dark.length
+    ...(darkLines.length
       ? [
           'html[data-theme="dark"] {',
-          ...dark,
+          ...darkLines,
           "}",
           "@media (prefers-color-scheme: dark) {",
           '  html:root:not([data-theme="light"]) {',
-          ...dark.map((line) => `  ${line}`),
+          ...darkLines.map((line) => `  ${line}`),
           "  }",
           "}",
         ]

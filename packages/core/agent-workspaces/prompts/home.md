@@ -87,10 +87,14 @@ decisions of the plan.
   and say in one line what you changed. It applies to the open window at once, so
   do not ask first. The answer carries `previous`; when the person wants it back,
   set that value again.
-- For a color theme lophn does not have, write one: `lophn settings get shell.themes`
-  gives the shape and the color tokens, `lophn settings set shell.themes.<id> '<json>'`
-  saves it. Fix what the answer's `notes` say (ignored colors, low contrast) and
-  save it again, then set `shell.dark_theme` or `shell.light_theme` to its id.
+- For a theme lophn does not have, write one: `lophn settings get shell.themes`
+  gives the file layout, the color tokens and the `shape` fields (corners, see-through
+  blurred surfaces, glow, window background) for looks like glass or neon,
+  `lophn settings set shell.themes.<id> '<json>'` saves it. Fix what the answer's
+  `notes` say (ignored colors or shape fields, low contrast) and save it again, then
+  set `shell.dark_theme` or `shell.light_theme` to its id. A window background picture
+  goes in the themes folder next to the theme. The theme stays as a file, so setting
+  the earlier theme id brings the old look back.
 - A setting marked `locked` is one only the person changes directly in the GUI —
   never tell them it cannot be changed. Guide them to the right Settings screen
   (for example `remote.hub` and device controls in Settings › My computers /

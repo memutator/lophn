@@ -79,11 +79,14 @@ test("넘어진 plugin 등록은 resolve에서 빠지고 다음 등록이 서며
     names(registry.resolve("conversation.tool_row", { key: "bash" })),
     ["mine", "builtin:row"],
   );
-  assert.deepEqual(names(chain({ item: { role: "agent" } })), [
+  assert.deepEqual(names(chain({ item: { actor: "agent" } })), [
     "mine",
     "builtin:text",
   ]);
-  assert.deepEqual(names(chain({ item: { role: "user" } })), ["builtin:text"]);
+  assert.deepEqual(names(chain({ item: { actor: "user" } })), ["builtin:text"]);
+  assert.deepEqual(names(chain({ item: { actor: "received" } })), [
+    "builtin:text",
+  ]);
 
   registry.fail(mine, { code: "render_threw", message: "boom" });
   assert.deepEqual(
@@ -102,7 +105,9 @@ test("넘어진 plugin 등록은 resolve에서 빠지고 다음 등록이 서며
     names(registry.resolve("conversation.tool_row", { key: "bash" })),
     ["mine", "builtin:row"],
   );
-  assert.deepEqual(names(chain({ item: { role: "agent" } })), ["builtin:text"]);
+  assert.deepEqual(names(chain({ item: { actor: "agent" } })), [
+    "builtin:text",
+  ]);
 
   // 내장이 던지면 host로 올리되 등록은 빼지 않는다.
   const row = registry.resolve("conversation.tool_row", { key: "bash" })[1];

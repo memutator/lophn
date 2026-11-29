@@ -2,11 +2,13 @@ import type {
   AcpCard,
   AcpChildState,
   AcpInput,
+  AcpMessageItem,
   AcpPlan,
   AcpSessionMeta,
   AcpState,
   AcpSurface,
   AcpTask,
+  AcpToolItem,
   AcpWriting,
 } from "../../../protocol/acp/mod.ts";
 import type { surfaceStates } from "../../../protocol/acp/surfaces.ts";
@@ -348,6 +350,8 @@ export interface ThreadMessage extends EntryBase {
   readonly origin: string | null;
   /** 본문: reasoning, 글·이미지·링크 block, 앱 카드 차례다. */
   readonly parts: readonly BodyPart[];
+  /** 이 줄을 만든 ACP 항목. 대화 줄 slot이 plugin에 그대로 준다. */
+  readonly item: AcpMessageItem;
 }
 
 interface EditView {
@@ -380,23 +384,27 @@ export interface ThreadSubagent extends EntryBase {
   readonly last: string | null;
   readonly startedAt: string;
   readonly durationMs: number | null;
+  readonly item: AcpToolItem;
 }
 
 /** 되돌아가는 편집을 undo하는 기능은 없다. 되돌리려면 rewind다. */
 interface ThreadEdit extends EntryBase {
   readonly kind: "edit";
   readonly edit: EditView;
+  readonly item: AcpToolItem;
 }
 
 interface ThreadCall extends EntryBase {
   readonly kind: "call";
   readonly call: CallView;
+  readonly item: AcpToolItem;
 }
 
 /** `release.activate`가 사람의 동의를 기다린다고 답한 호출. 동의 대기는 대기 목록의 같은 release 줄이다. */
 interface ThreadReleaseConsent extends EntryBase {
   readonly kind: "release-consent";
   readonly release: string;
+  readonly item: AcpToolItem;
 }
 
 /** 답을 기다리는 묶음은 `pending.questions`이고, 이 줄은 풀린 묶음의 접힌 요약이다. */
@@ -407,6 +415,7 @@ interface ThreadQuestions extends EntryBase {
   readonly lines: readonly AnsweredLine[];
   /** `parent_reply`일 때 부모의 답 글. */
   readonly reply?: string;
+  readonly item: AcpToolItem;
 }
 
 interface ThreadApprovalResult extends EntryBase {
@@ -457,6 +466,8 @@ export interface ThreadShell extends EntryBase {
   readonly state: ToolCallState;
   /** item에 실린 출력. 상태에는 tool 본문이 실리지 않아(lophn, harness 모두) 보통 null이고 `toolCallBody(id, "output")`으로 읽는다. */
   readonly output: string | null;
+  /** 폰이 이 줄을 `ToolCallView`로 세울 때 쓴다. 사람 쪽 줄이라 slot에는 서지 않는다. */
+  readonly item: AcpToolItem;
 }
 
 /** 슬래시 명령이 낸 글. `turn`이 null이면 turn 밖이라 "Worked for"가 붙지 않는다. */

@@ -11,12 +11,15 @@ import {
   type ReactNode,
   type Ref,
   useMemo,
+  useSyncExternalStore,
 } from "react";
-import type { AcpWriting } from "../../../protocol/acp/mod.ts";
+import type { AcpToolItem, AcpWriting } from "../../../protocol/acp/mod.ts";
 import type { RecoveryAction } from "../../../protocol/approvals/denial.ts";
+import type { SlotSession } from "../../../protocol/plugins/mod.ts";
 import { runToastAction } from "../desktop/connection/toasts/toast-actions.ts";
+import { useSlotRegistry } from "../plugins/slot.tsx";
 import { EditCard } from "./activity/file-edit-card.tsx";
-import type { ViewDetail } from "./activity/model.ts";
+import type { ToolCallView, ViewDetail } from "./activity/model.ts";
 import { SubagentRow } from "./activity/subagent-row.tsx";
 import { ToolLine } from "./activity/tool-line.tsx";
 import { WorkedFor } from "./activity/worked-for.tsx";
@@ -54,6 +57,8 @@ import {
 import type { ArtifactsSlice } from "./message-list/artifact-text.tsx";
 import { LiveMessage } from "./message-list/live-message.tsx";
 import { MessageBody, UserBody } from "./message-list/message-body.tsx";
+import { messageRowProps, toolRowProps } from "./message-list/row-props.ts";
+import { RowSlot } from "./message-list/row-slot.tsx";
 import {
   ThreadScroll,
   type ThreadScrollHandle,
@@ -71,6 +76,7 @@ import type { ProviderKeyFix } from "./thread/provider-key.ts";
 import { ReceivedMessage } from "./thread/received-message.tsx";
 import { ReleaseConsent } from "./thread/release-consent.tsx";
 import { ShellRun } from "./thread/shell-run.tsx";
+import { useSlotSession } from "./slot-session.ts";
 import { partsOfContent } from "./thread-layout.ts";
 
 interface AgentThreadProps {
@@ -194,11 +200,31 @@ function AgentThreadView(props: AgentThreadProps): ReactElement {
     live: live !== null,
     replies,
   });
+  const session = useSlotSession();
+  const registry = useSlotRegistry();
+  // plugin을 다시 싣거나 등록이 넘어지면 tool 묶음에서 뗄 call이 달라지므로 줄을 다시 고른다.
+  const slotsVersion = useSyncExternalStore(
+    registry.subscribe,
+    registry.version,
+  );
   // 확정된 줄은 live 글이 자라는 동안 다시 만들지 않는다(같은 element는 React가 건너뛴다).
   const settled = useMemo(
-    () => itemsOf(shownEntries(entries, props.detail), props, entries, false),
+    () =>
+      itemsOf(shownEntries(entries, props.detail), props, entries, false, {
+        session,
+        // plugin 등록이 내장 앞에 서는 tool이다. 그 call은 묶음에서 빠져 혼자 slot 줄이 된다.
+        pluginTool: (tool) => {
+          const first = registry.resolve("conversation.tool_row", {
+            key: tool,
+          })[0];
+          return first !== undefined && first.owner.kind !== "builtin";
+        },
+      }),
     // props의 함수와 객체는 부르는 쪽이 바꾸지 않는 한 같다. can은 값으로 센다.
     [
+      session,
+      registry,
+      slotsVersion,
       entries,
       props.detail,
       props.agent,
@@ -386,6 +412,12 @@ function turnOf(
   );
 }
 
+/** 줄을 slot에 세우는 데 쓰는 것. */
+interface RowContext {
+  readonly session: SlotSession | null;
+  readonly pluginTool: (tool: string) => boolean;
+}
+
 interface Items {
   readonly nodes: ReactElement[];
   /** 마지막에 열려 있는 agent 묶음. 쓰는 중인 글이 여기 붙으므로 닫지 않고 돌려준다. */
@@ -403,6 +435,7 @@ function itemsOf(
   props: AgentThreadProps,
   all: readonly ThreadEntry[],
   nested: boolean,
+  rows: RowContext,
 ): Items {
   const out: ReactElement[] = [];
   // 묶음은 닫혀 있을 때 group이 null이다. closure가 열고 닫으므로 상자에 담아 읽는다(TS는 closure의 대입을
@@ -437,47 +470,83 @@ function itemsOf(
         if (entry.actor === "agent") {
           add(
             entry,
-            <Said key={entry.id} id={entry.id}>
-              <MessageBody
-                message={entry.id}
-                parts={entry.parts}
-                artifacts={props.artifacts}
-                reasoning={props.detail !== "messages"}
-              />
-            </Said>,
+            <RowSlot
+              key={entry.id}
+              name="conversation.message"
+              props={messageRowProps(entry.item, rows.session)}
+              builtin={
+                <Said id={entry.id}>
+                  {bodyRow(
+                    entry,
+                    rows,
+                    <MessageBody
+                      message={entry.id}
+                      parts={entry.parts}
+                      artifacts={props.artifacts}
+                      reasoning={props.detail !== "messages"}
+                    />,
+                  )}
+                </Said>
+              }
+            />,
             entry,
           );
         } else {
           flush();
           out.push(
             entry.actor === "user"
-              ? userMessage(entry, props, nested)
-              : receivedMessage(entry, props, all),
+              ? userMessage(entry, props, nested, rows)
+              : receivedMessage(entry, props, all, rows),
           );
           after = entry.id;
         }
         break;
-      case "tools":
-        add(
-          entry,
+      case "tools": {
+        // plugin 등록이 앞서는 tool의 call은 묶음에서 빠져 혼자 slot 줄이 된다. 앞뒤의 call은 지금처럼 묶인다.
+        const line = (calls: readonly ToolCallView[]) => (
           <ToolLine
-            key={entry.id}
-            calls={entry.calls}
+            key={calls[0]!.id}
+            calls={calls}
             detail={props.detail === "everything" ? "expanded" : "collapsed"}
             now={props.now}
             readBody={props.source.toolCallBody}
-          />,
+          />
         );
+        let run: ToolCallView[] = [];
+        const flushRun = () => {
+          if (run.length > 0) add(entry, line(run));
+          run = [];
+        };
+        for (const call of entry.calls) {
+          if (rows.session !== null && rows.pluginTool(call.tool)) {
+            flushRun();
+            add(
+              entry,
+              <RowSlot
+                key={call.id}
+                name="conversation.tool_row"
+                slotKey={call.tool}
+                props={toolRowProps(call.item, rows.session)}
+                builtin={line([call])}
+              />,
+            );
+          } else run.push(call);
+        }
+        flushRun();
         break;
+      }
       case "subagent":
         add(
           entry,
-          <SubagentRow
-            key={entry.id}
-            entry={entry}
-            now={props.now}
-            onOpen={props.onOpenChild}
-          />,
+          toolRow(
+            entry,
+            rows,
+            <SubagentRow
+              entry={entry}
+              now={props.now}
+              onOpen={props.onOpenChild}
+            />,
+          ),
         );
         break;
       case "edit":
@@ -485,51 +554,63 @@ function itemsOf(
         if (!nested) {
           add(
             entry,
-            <EditCard
-              key={entry.id}
-              path={entry.edit.path}
-              added={entry.edit.added}
-              removed={entry.edit.removed}
-              state={entry.edit.toolState}
-              call={entry.edit.id}
-              readInput={props.source.toolCallBody}
-              // 카드에 보이는 path는 cwd 상대라 열 때는 절대 경로인 document를 쓴다.
-              onOpen={() => props.onOpenFile?.(entry.edit.document)}
-            />,
+            toolRow(
+              entry,
+              rows,
+              <EditCard
+                path={entry.edit.path}
+                added={entry.edit.added}
+                removed={entry.edit.removed}
+                state={entry.edit.toolState}
+                call={entry.edit.id}
+                readInput={props.source.toolCallBody}
+                // 카드에 보이는 path는 cwd 상대라 열 때는 절대 경로인 document를 쓴다.
+                onOpen={() => props.onOpenFile?.(entry.edit.document)}
+              />,
+            ),
           );
         }
         break;
       case "call":
         add(
           entry,
-          <CallBlock
-            key={entry.id}
-            call={entry.call}
-            source={props.source}
-            onOpenSession={
-              props.onOpenSession === undefined
-                ? undefined
-                : (session, machine) =>
-                    // 다른 컴퓨터가 받은 session은 그 컴퓨터의 session으로 연다.
-                    machine === null
-                      ? props.onOpenSession?.(session)
-                      : runToastAction({ kind: "session", session, machine })
-            }
-          />,
+          toolRow(
+            entry,
+            rows,
+            <CallBlock
+              call={entry.call}
+              source={props.source}
+              onOpenSession={
+                props.onOpenSession === undefined
+                  ? undefined
+                  : (session, machine) =>
+                      // 다른 컴퓨터가 받은 session은 그 컴퓨터의 session으로 연다.
+                      machine === null
+                        ? props.onOpenSession?.(session)
+                        : runToastAction({ kind: "session", session, machine })
+              }
+            />,
+          ),
         );
         break;
       case "release-consent":
-        add(entry, <ReleaseConsent key={entry.id} release={entry.release} />);
+        add(
+          entry,
+          toolRow(entry, rows, <ReleaseConsent release={entry.release} />),
+        );
         break;
       case "questions":
         add(
           entry,
-          <QuestionSummary
-            key={entry.id}
-            outcome={entry.outcome}
-            lines={entry.lines}
-            reply={entry.reply}
-          />,
+          toolRow(
+            entry,
+            rows,
+            <QuestionSummary
+              outcome={entry.outcome}
+              lines={entry.lines}
+              reply={entry.reply}
+            />,
+          ),
         );
         break;
       case "approval-result":
@@ -634,7 +715,9 @@ function itemsOf(
             restored={entry.restored}
             left={entry.left}
           >
-            <div className={turns.turns}>{nestedItems(entry, props, all)}</div>
+            <div className={turns.turns}>
+              {nestedItems(entry, props, all, rows)}
+            </div>
           </HiddenRange>,
         );
         after = entry.id;
@@ -648,25 +731,62 @@ function nestedItems(
   entry: Extract<ThreadEntry, { kind: "hidden" }>,
   props: AgentThreadProps,
   all: readonly ThreadEntry[],
+  rows: RowContext,
 ): ReactElement[] {
   const { nodes, tail } = itemsOf(
     shownEntries(entry.entries, props.detail),
     props,
     all,
     true,
+    rows,
   );
   return tail === null ? nodes : [...nodes, turnOf(tail, props, true)];
+}
+
+/** 메시지 본문 하나를 `conversation.message_body` wrap에 세운다. */
+function bodyRow(
+  message: ThreadMessage,
+  rows: RowContext,
+  body: ReactNode,
+): ReactElement {
+  return (
+    <RowSlot
+      name="conversation.message_body"
+      props={messageRowProps(message.item, rows.session)}
+      builtin={body}
+    />
+  );
+}
+
+/** tool에서 온 줄 하나를 `conversation.tool_row`(key는 그 tool의 정본 이름)에 세운다. */
+function toolRow(
+  entry: {
+    readonly id: string;
+    readonly item: AcpToolItem;
+  },
+  rows: RowContext,
+  builtin: ReactNode,
+): ReactElement {
+  return (
+    <RowSlot
+      key={entry.id}
+      name="conversation.tool_row"
+      slotKey={entry.item.tool}
+      props={toolRowProps(entry.item, rows.session)}
+      builtin={builtin}
+    />
+  );
 }
 
 function userMessage(
   message: ThreadMessage,
   props: AgentThreadProps,
   nested: boolean,
+  rows: RowContext,
 ): ReactElement {
   const actions = !nested && !props.readOnly && props.can.rewind;
-  return (
+  const row = (
     <UserMessage
-      key={message.id}
       id={message.id}
       steer={message.delivery === "steer"}
       {...(message.via === undefined ? {} : { via: message.via })}
@@ -679,17 +799,29 @@ function userMessage(
           }
         : {})}
     >
-      <UserBody
-        message={message.id}
-        parts={message.parts}
-        artifacts={props.artifacts}
-        imageUrl={props.imageUrl}
-        onOpenFile={props.onOpenFile}
-        action="none"
-        onCheck={props.onCheck}
-        onResend={props.onResend}
-      />
+      {bodyRow(
+        message,
+        rows,
+        <UserBody
+          message={message.id}
+          parts={message.parts}
+          artifacts={props.artifacts}
+          imageUrl={props.imageUrl}
+          onOpenFile={props.onOpenFile}
+          action="none"
+          onCheck={props.onCheck}
+          onResend={props.onResend}
+        />,
+      )}
     </UserMessage>
+  );
+  return (
+    <RowSlot
+      key={message.id}
+      name="conversation.message"
+      props={messageRowProps(message.item, rows.session)}
+      builtin={row}
+    />
   );
 }
 
@@ -706,26 +838,45 @@ function receivedMessage(
   message: ThreadMessage,
   props: AgentThreadProps,
   all: readonly ThreadEntry[],
+  rows: RowContext,
 ): ReactElement {
-  const body = (
+  const body = bodyRow(
+    message,
+    rows,
     <MessageBody
       message={message.id}
       parts={message.parts}
       artifacts={props.artifacts}
       imageUrl={props.imageUrl}
+    />,
+  );
+  const row = receivedRow(message, props, all, body);
+  return (
+    <RowSlot
+      key={message.id}
+      name="conversation.message"
+      props={messageRowProps(message.item, rows.session)}
+      builtin={row}
     />
   );
+}
+
+function receivedRow(
+  message: ThreadMessage,
+  props: AgentThreadProps,
+  all: readonly ThreadEntry[],
+  body: ReactNode,
+): ReactElement {
   // 보낸 쪽을 모르는 받은 메시지는 없다. 있어도 본문은 잃지 않게 chip 없이 놓는다.
   if (message.sender === null) {
     return (
-      <div key={message.id} data-message={message.id} data-actor="received">
+      <div data-message={message.id} data-actor="received">
         {body}
       </div>
     );
   }
   return (
     <ReceivedMessage
-      key={message.id}
       message={message.id}
       sender={message.sender}
       member={

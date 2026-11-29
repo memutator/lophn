@@ -915,6 +915,7 @@ function Shell({ entry }: { entry: Extract<ThreadEntry, { kind: "shell" }> }) {
     state: entry.state,
     startedAt: null,
     durationMs: null,
+    item: entry.item,
   };
   return (
     <View style={{ alignItems: "flex-end" }}>

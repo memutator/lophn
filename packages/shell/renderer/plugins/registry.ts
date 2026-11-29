@@ -218,9 +218,10 @@ export function createSlotRegistry(options: {
                 .sort(byPlace);
         chosen = [...exact, ...any];
       } else if (definition.form === "chain") {
+        // 메시지의 `actor`다. `received`는 `when.role`의 값(user·agent)과 어느 것도 맞지 않는다.
         const role = (
-          resolveOptions.props as { item?: { role?: unknown } } | undefined
-        )?.item?.role;
+          resolveOptions.props as { item?: { actor?: unknown } } | undefined
+        )?.item?.actor;
         chosen = live
           .filter((entry) => {
             const roles = entry.registration.when?.role;

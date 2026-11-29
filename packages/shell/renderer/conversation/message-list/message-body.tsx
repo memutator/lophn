@@ -10,6 +10,7 @@ import { conversationIcons } from "../../icons/mod.ts";
 import type { BodyPart } from "../agent-tab-source.ts";
 import type { DeliveryAction } from "../delivery-state.ts";
 import { useDesktopParts } from "../desktop-parts.ts";
+import { useSlotSession } from "../slot-session.ts";
 import type { ArtifactsSlice } from "./artifact-text.tsx";
 import { ArtifactText } from "./artifact-text.tsx";
 import { ChatMarkdown } from "./chat-markdown.tsx";
@@ -17,6 +18,8 @@ import { HarnessWidgetRow } from "./harness-widget.tsx";
 import { MessageAttachments } from "./message-attachments.tsx";
 import styles from "./message-body.module.css";
 import { Reasoning } from "./reasoning.tsx";
+import { surfaceRowItem } from "./row-props.ts";
+import { RowSlot } from "./row-slot.tsx";
 import { SurfaceRow } from "./surface-row.tsx";
 
 interface MessageBodyProps {
@@ -45,6 +48,7 @@ export const MessageBody = memo(function MessageBody({
   reasoning,
 }: MessageBodyProps): ReactElement {
   const desktop = useDesktopParts();
+  const session = useSlotSession();
   // 이미지와 링크는 한 줄로 모아 글 위에 보이고, 앱 카드는 본문 순서 그대로 글 사이 자리에 그린다.
   const images = parts.flatMap((part) =>
     part.kind === "image" ? [part.blob] : [],
@@ -81,14 +85,26 @@ export const MessageBody = memo(function MessageBody({
             return null;
           case "harness_widget":
             return (
-              <HarnessWidgetRow
+              <RowSlot
                 key={index}
-                part={part}
-                onOpenFile={onOpenFile}
+                name="conversation.surface_row"
+                slotKey={part.kind}
+                props={{ item: surfaceRowItem(message, part), session }}
+                builtin={
+                  <HarnessWidgetRow part={part} onOpenFile={onOpenFile} />
+                }
               />
             );
           case "ui_surface":
-            return <SurfaceRow key={index} part={part} />;
+            return (
+              <RowSlot
+                key={index}
+                name="conversation.surface_row"
+                slotKey={part.kind}
+                props={{ item: surfaceRowItem(message, part), session }}
+                builtin={<SurfaceRow part={part} />}
+              />
+            );
           case "resource":
             return (
               <div key={index} className={styles.resource} data-resource="">

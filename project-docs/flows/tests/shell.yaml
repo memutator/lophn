@@ -518,6 +518,11 @@ files:
       - plugin-ui-load:loaded
     note: "대화 화면이 plugin에 주는 session 값(lophn·harness, Home·project·app·workspace 없음, 이 컴퓨터·다른 기계)은 틀 slot 넷의 받는 값 schema를 지난다. 한 칸이라도 틀리면 그 slot의 모든 plugin 항목이 host/props_invalid로 빠진다"
 
+  - path: packages/shell/renderer/conversation/message-list/row-props_test.ts
+    covers:
+      - plugin-ui-load:loaded
+    note: "대화 줄 slot(메시지, 본문, tool 줄, surface 줄)에 넘기는 값은 ACP 항목 그대로이고 그 slot의 받는 값 schema를 지난다(lophn·harness 장면, 받은 메시지, 숨긴 구간 안, surface와 widget). 한 칸이라도 틀리면 그 slot의 모든 plugin 줄이 host/props_invalid로 빠진다"
+
   - path: packages/shell/main/desktop/shell-protocol_test.ts
     covers:
       - plugin-ui-load:bundle-refused

@@ -1,4 +1,5 @@
 import type { Area } from "../types.ts";
+import { PluginRowsScene } from "./agent-tab/plugin-rows-scene.tsx";
 import {
   AgentApproval,
   AgentApprovalDeny,
@@ -87,6 +88,20 @@ export const agentArea: Area = {
       description:
         "큐의 줄을 눌러 그 자리에서 글을 고치는 모습이다. Enter로 저장하고 Esc로 취소하며, 조합 중인 글자는 저장하지 않는다. 고치는 동안에는 [Save]와 [Cancel]이 오른쪽 끝에 있다.",
       render: () => <AgentQueuedEdit />,
+    },
+    {
+      id: "new-agent-plugin-rows",
+      title: "Agent · plugin rows",
+      description:
+        '대화 줄은 slot이라 plugin이 내장 줄을 바꾼다. tool 줄: plugin이 file.read 줄을 "Reviewed by plugin" 머리를 단 테두리 안에 그린다. 안의 줄은 내장 줄(`next`)이고, plugin이 앞선 tool call은 묶음에서 빠져 혼자 줄이 되며 앞뒤의 call은 그대로 묶인다. 본문: agent의 말 위에 "Checked by plugin" 꼬리표가 붙고 본문은 그대로다. 사람의 말은 바뀌지 않는다. 이 plugin 등록이 넘어지면(render 오류나 틀린 값) 그 줄은 내장 줄로 돌아가 묶음과 본문이 지금 모양이 된다. session이 아직 없는 새 대화에는 내장 줄만 선다.',
+      render: () => <PluginRowsScene scene="report" />,
+    },
+    {
+      id: "new-agent-plugin-surface-row",
+      title: "Agent · plugin surface row",
+      description:
+        'agent가 올린 화면(A2UI) 줄도 slot이다. plugin이 key ui_surface 줄을 "Surface from plugin" 머리를 단 틀 안에 그리고 안에서 내장 surface 줄(`next`)을 그린다. 판 1은 접힌 기록, 판 2는 단추가 살아 있는 것도 그대로다. harness_widget 줄은 plugin 등록이 없어 내장 줄이다. plugin 등록이 넘어지면 내장 줄로 돌아간다.',
+      render: () => <PluginRowsScene scene="surface" />,
     },
     {
       id: "new-agent-sender-chips",

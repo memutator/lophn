@@ -1,5 +1,6 @@
 // ACP의 tool 항목에서 그리는 활동 줄·카드의 화면 값. 기록에 없는
 // 줄은 그리지 않는다.
+import type { AcpToolItem } from "../../../../protocol/acp/mod.ts";
 import type { ToolCallCategory } from "../../../../protocol/lophn-agent/tool-values.ts";
 
 /** 보기 상세 select의 값: Messages·Compact(기본)·Everything. */
@@ -20,6 +21,8 @@ export interface ToolCallView {
   readonly state: ToolCallState;
   readonly startedAt: string | null;
   readonly durationMs: number | null;
+  /** 이 call의 ACP 항목. tool 줄 slot이 plugin에 그대로 준다. */
+  readonly item: AcpToolItem;
 }
 
 export type ToolCallState = "running" | "ok" | "error" | "denied" | "cancelled";

@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { acpMessageItemSchema, acpToolItemSchema } from "../acp/items.ts";
+import {
+  acpMessageItemSchema,
+  acpSurfaceSchema,
+  acpToolItemSchema,
+  acpWidgetSchema,
+} from "../acp/items.ts";
 import { trayValueSchema } from "../apps/tray.ts";
 import { jsonObjectSchema } from "../base/json-values.ts";
 import type { PluginId } from "./ids.ts";
@@ -28,7 +33,8 @@ export type SlotRegistration = {
   priority: number;
   // keyed.
   key?: string;
-  // chain.
+  // chain. `role`은 메시지 줄(`conversation.message`)의 `item.actor`와 맞춘다. 다른 쪽이 보낸 메시지(`actor`가 `received`)는
+  // role을 거르는 등록에 서지 않는다.
   when?: { role?: ("user" | "agent")[] };
   // component 또는 값 자리 spec.
   render: unknown;
@@ -76,6 +82,23 @@ const workspaceInfoSchema = z.strictObject({
   id: z.string(),
   machine: z.string(),
 });
+
+// `conversation.surface_row`의 key. 메시지 본문이 따로 그리는 화면 줄 둘이다: agent·harness가 올린 A2UI 화면과 agy의 `<agent-embed>` widget.
+// `message`는 그 화면이 든 message id다.
+export const SURFACE_ROW_KINDS = ["ui_surface", "harness_widget"] as const;
+export const surfaceRowItemSchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("ui_surface"),
+    message: z.string(),
+    surface: acpSurfaceSchema,
+  }),
+  z.strictObject({
+    kind: z.literal("harness_widget"),
+    message: z.string(),
+    widget: acpWidgetSchema,
+  }),
+]);
+export type SurfaceRowItem = z.infer<typeof surfaceRowItemSchema>;
 
 const sessionProps = z.strictObject({
   session: slotSessionSchema,
@@ -253,8 +276,8 @@ export const SLOTS = {
     place: "change",
     owners: ["machine"],
     props: z.strictObject({
-      // key와 `item`의 schema는 a2ui가 land된 뒤 `plugin-conversation-rows`가 채운다.
-      item: z.unknown(),
+      // key는 `SURFACE_ROW_KINDS`(내장은 `*`)다.
+      item: surfaceRowItemSchema,
       session: slotSessionSchema,
       next: componentSchema,
       settings: settingsSchema,

@@ -113,6 +113,7 @@ function callViewOf(item: AcpToolItem, cache: LayoutCache): ToolCallView {
       state: item.state,
       startedAt: item.at,
       durationMs: item.duration_ms,
+      item,
     };
     cache.calls.set(item, view);
   }
@@ -141,6 +142,7 @@ function messageEntry(item: AcpMessageItem): ThreadMessage | null {
     turn: item.turn,
     origin: item.origin,
     parts,
+    item,
   };
 }
 
@@ -240,6 +242,7 @@ function entryOf(item: AcpItem): ThreadEntry | null {
           command: item.body?.input ?? item.title,
           state: item.state,
           output: item.body?.output ?? null,
+          item,
         };
       }
       const { detail } = item;
@@ -257,6 +260,7 @@ function entryOf(item: AcpItem): ThreadEntry | null {
               removed: detail.removed,
               toolState: item.state,
             },
+            item,
           };
         case "call":
           return {
@@ -279,6 +283,7 @@ function entryOf(item: AcpItem): ThreadEntry | null {
               toolState: item.state,
               session: detail.session,
             },
+            item,
           };
         case "question":
           // 풀리지 않은 묶음은 `pending.question`의 카드가 보인다.
@@ -292,6 +297,7 @@ function entryOf(item: AcpItem): ThreadEntry | null {
                 outcome: detail.outcome ?? "cancelled",
                 lines: detail.lines,
                 reply: detail.reply,
+                item,
               };
         case "consent":
           return {
@@ -299,6 +305,7 @@ function entryOf(item: AcpItem): ThreadEntry | null {
             id: item.id,
             at: item.at,
             release: detail.release,
+            item,
           };
         case "subagent":
           return {
@@ -314,6 +321,7 @@ function entryOf(item: AcpItem): ThreadEntry | null {
             last: detail.last,
             startedAt: item.at,
             durationMs: item.duration_ms,
+            item,
           };
         case "generic":
           return null;

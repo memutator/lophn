@@ -646,11 +646,13 @@ function ChatScreen({
       : null;
   const pressingSurface = pressing?.surface;
   const pressingRevision = pressing?.revision;
+  const messageSending = outgoing?.phase === "sending";
   const surfaceStates = thread?.surfaces;
   const surfaces = useMemo<SurfaceActions>(
     () => ({
       states: surfaceStates ?? new Map(),
-      locked: readOnly || unreachable !== null,
+      // A press while a message is still going would take its place in the one `outgoing` slot.
+      locked: readOnly || unreachable !== null || messageSending,
       sendAction,
       sending:
         pressingSurface === undefined || pressingRevision === undefined
@@ -660,7 +662,7 @@ function ChatScreen({
       locale: LOPHN_LOCALE,
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     }),
-    [surfaceStates, readOnly, unreachable, sendAction, pressingSurface, pressingRevision, imageUrl],
+    [surfaceStates, readOnly, unreachable, messageSending, sendAction, pressingSurface, pressingRevision, imageUrl],
   );
 
   const placeholder =

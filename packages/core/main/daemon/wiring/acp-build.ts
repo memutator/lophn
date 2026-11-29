@@ -770,10 +770,12 @@ function noticeOf(
 ): AcpNoticeItem["notice"] | null {
   if (turn.state !== "finished" || turn.outcome === null) return null;
   if (turn.outcome.kind === "failed") {
+    // 까닭이 남은 실패(고정한 계정을 쓸 수 없음)는 그 글을 그대로 보인다. 화면은 모르는 code의 글을 그대로 쓴다.
+    const detail = turn.failure_detail ?? null;
     return {
       type: "error",
-      code: turn.outcome.reason,
-      message: turn.outcome.reason.replaceAll("_", " "),
+      code: detail === null ? turn.outcome.reason : "credential_unusable",
+      message: detail ?? turn.outcome.reason.replaceAll("_", " "),
       ...(evidence === undefined ? {} : { evidence }),
     };
   }
@@ -1333,7 +1335,8 @@ export async function readSessionRecord(
 /** 화면의 model 묶음과 지금 값. 묶음·정렬은 picker 규칙(켠 model과 지금 model)을 그대로 쓴다. */
 export async function readModelPart(
   env: AcpEnv,
-  record: Pick<SessionRecord, "agent" | "workspace" | "model_selection">,
+  record: Pick<SessionRecord, "agent" | "workspace" | "model_selection"> &
+    Partial<Pick<SessionRecord, "credentials">>,
 ): Promise<Pick<AcpSessionMeta, "models" | "model">> {
   const [providers, entries, shown, agent] = await Promise.all([
     pages(
@@ -1368,7 +1371,15 @@ export async function readModelPart(
     selectableModels({
       definition: provider.definition.key,
       catalog,
-      reported: provider.credential.reported_models,
+      // session이 고정한 계정이 있으면 그 계정이 쓸 수 있는 model이다.
+      reported: (
+        provider.credentials.find(
+          (item) =>
+            item.id ===
+            record.credentials?.find((pin) => pin.provider === provider.id)
+              ?.credential,
+        ) ?? provider.credential
+      ).reported_models,
     }).map((one) => {
       selectable.set(acpModelId(provider.id, one.model_name), one);
       return { provider: provider.id, model_name: one.model_name };

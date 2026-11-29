@@ -94,6 +94,19 @@ export function turnRecordOf(row: TurnRow): TurnRecord {
         } as TurnRecord["outcome"])
       : null,
     result: row.result,
+    failure_detail: failureDetailOf(row.result_facts),
     state_seq: row.state_seq,
   } as TurnRecord;
+}
+
+function failureDetailOf(facts: string | null): string | null {
+  if (facts === null) return null;
+  try {
+    const value = JSON.parse(facts) as { failure_detail?: unknown };
+    return typeof value.failure_detail === "string"
+      ? value.failure_detail
+      : null;
+  } catch {
+    return null;
+  }
 }

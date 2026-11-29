@@ -1,12 +1,17 @@
 import process from "node:process";
 import { err, formatAt, ok, type Result } from "../../../base/mod.ts";
 import {
+  credentialDisplayName,
+  endpointForCredential,
+} from "../providers/model.ts";
+import {
   type CallModel,
   type CatalogEntry,
   entitlementAllows,
   type ModelChoice,
   providerRead,
   providerModelLimits,
+  type ProviderCredential,
   type ProviderRecord,
   userModelInfoRead,
 } from "../../../protocol/lophn-agent/mod.ts";
@@ -54,8 +59,8 @@ import {
 // 어느 층의 선택인지는
 // agents가 정했고 여기서는 받은 선택만 본다. 고른 option 값은 default를
 // 채운 뒤 호출 형식의 표로 요청 body 조각·header·보낼 model 이름이 되고, catalog에 없는 값이면 요청을
-// 보내지 않고 실패한다. provider에는 credential이 하나라 고르지 않는다: 연결이 없거나(Disconnect 포함)
-// 그 credential을 쓸 수 없으면 turn은 시작하지 않고 다른 provider·model로 넘어가지 않는다. 닿는 protocol은
+// 보내지 않고 실패한다. credential은 session이 그 provider에 고정한 것, 없으면 지금의 active다. 연결이 없거나
+// (Disconnect 포함) 그 credential을 쓸 수 없으면 turn은 시작하지 않고 다른 credential·provider·model로 넘어가지 않는다. 닿는 protocol은
 // Anthropic Messages·OpenAI Responses·OpenAI Chat Completions다.
 // 인증 없는 loopback provider는 붙일 값이 없고, API key와 구독 OAuth access token은 core가 감독 pipe로
 // 건네는 값을 인증 transport가 전송 직전에만 붙인다. OAuth token은 core가 건네기 직전에 만료가 가까우면
@@ -87,6 +92,35 @@ function unlistedEntry(
   };
 }
 
+// 고른 credential을 쓸 수 없는 사유. 화면과 agent가 무엇을 기다려야 하는지 알게 한다.
+function unusable(credential: ProviderCredential, model: string) {
+  const name = credentialDisplayName(credential);
+  const block = credential.model_blocks.find(
+    (entry) => entry.model_name === model,
+  );
+  const reason =
+    credential.state === "available" && block !== undefined
+      ? "model_blocked"
+      : credential.state;
+  const until =
+    credential.state === "usage_wait"
+      ? credential.until
+      : (block?.until ?? null);
+  const message =
+    reason === "usage_wait"
+      ? `the account ${name} is waiting for its usage limit until ${until}`
+      : reason === "revoked"
+        ? `the account ${name} was signed out; sign in again`
+        : reason === "rejected"
+          ? `the account ${name} was rejected by the provider`
+          : `the account ${name} cannot use ${model} now`;
+  return {
+    code: "unavailable" as const,
+    message,
+    details: { reason, credential: credential.id, until },
+  };
+}
+
 type ModelResolverDeps = {
   machine: CoreCall;
   // API key의 값을 전송 직전에 붙이는 port. 없으면 값이 있는 credential은 쓸 수 없다.
@@ -108,6 +142,8 @@ export function createModelResolver(deps: ModelResolverDeps) {
     model: ModelChoice;
     // 판단이 아니라 정리(제목·요약·압축)에 쓰는 model이면 organizing이다. 검증 규칙은 같다.
     purpose?: "judgment" | "organizing";
+    // session이 provider마다 고정한 credential. 그 provider의 고정이 있으면 그것만 쓰고, 없으면 지금의 active다.
+    credentials?: readonly { provider: string; credential: string }[];
   }): Promise<Result<ModelBinding>> {
     const selection = input.model;
     const read = await readOf(deps.machine, providerRead, {
@@ -121,19 +157,39 @@ export function createModelResolver(deps: ModelResolverDeps) {
     }
     const provider: ProviderRecord = read.value.provider;
     const at = nowMs();
-    const credential = provider.credential;
+    // 고정한 credential을 못 쓰면 다른 credential로 넘어가지 않고 사유를 담아 멈춘다(회사 계정 대화가 개인 유료 키로 새지 않게).
+    const pin = input.credentials?.find(
+      (item) => item.provider === selection.provider,
+    );
+    const credential =
+      pin === undefined
+        ? provider.credential
+        : provider.credentials.find((item) => item.id === pin.credential);
+    if (credential === undefined) {
+      return err({
+        code: "unavailable",
+        message:
+          "the account this session uses was removed; start a new session",
+        details: { reason: "credential_removed" },
+      });
+    }
     if (
       !credentialUsable(credential, {
         modelName: selection.model_name,
         nowMs: at,
       })
     ) {
-      return err({ code: "unavailable", message: "no usable credential" });
+      return err(unusable(credential, selection.model_name));
     }
+    const endpoint = endpointForCredential(
+      provider.definition,
+      provider.endpoint,
+      credential.kind,
+    );
     // 값이 있는 credential의 전송: 값은 전송 직전에만 붙는다.
     let transport: AuthTransport = { send: fetching };
     if (credential.kind !== "none") {
-      const destination = secretDestinationOf(provider.endpoint);
+      const destination = secretDestinationOf(endpoint);
       if (
         credential.secret_ref === null ||
         deps.attach === undefined ||
@@ -380,7 +436,11 @@ export function createModelResolver(deps: ModelResolverDeps) {
     return ok({
       call,
       inputMedia: limits.input_media,
-      endpoint: provider.endpoint,
+      endpoint,
+      credential:
+        credential.kind === "none"
+          ? null
+          : { provider: provider.id, credential: credential.id },
       usageRevision: limits.price_basis?.revision ?? "unknown",
       pack,
       invoke,
@@ -391,9 +451,13 @@ export function createModelResolver(deps: ModelResolverDeps) {
           provider: selection.provider,
         });
         if (!again.ok) return false;
-        const current = again.value.provider.credential;
+        // 전역 active가 바뀌어도 이 turn은 이 credential로 잇는다. 지워졌거나 회수됐거나 다시 이었으면 멈춘다.
+        const current = again.value.provider.credentials.find(
+          (item) => item.id === credential.id,
+        );
         return (
-          current.id === credential.id &&
+          current !== undefined &&
+          current.state !== "revoked" &&
           current.kind === credential.kind &&
           current.secret_ref?.name === credential.secret_ref?.name &&
           current.logged_in_at === credential.logged_in_at

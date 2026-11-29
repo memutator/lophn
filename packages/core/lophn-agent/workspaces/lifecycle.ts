@@ -23,6 +23,15 @@ import {
 } from "../session/model.ts";
 import type { SessionOpener } from "../session/opener-column-schema.ts";
 import type { EndDeps, OpenDeps, WorkspaceDeps } from "./ports.ts";
+import {
+  pinsText,
+  resolveCredentialRef,
+} from "../session/credential-pin.ts";
+import {
+  activeHarnessAccount,
+  loadHarnessAccount,
+  resolveHarnessAccountRef,
+} from "../../harness-accounts/store.ts";
 
 // session을 열고 끝내는 규칙. command(`OpenSession`, `ArchiveSession`, `DeleteSession`)와 Router의
 // SessionDirectory가 같이 쓴다.
@@ -119,11 +128,18 @@ export function startSession(
     workflowOrigin?: WorkflowOrigin | null;
     // worktree에 묶어 여는 project session. 열 때 고정되며 removing·removed·missing이면 conflict다.
     worktreeId?: string | null;
-    // fork는 출처의 제목, model 선택, 출처 표시를 이어받는다. permission_mode는 가져가지 않고 정의·전역 기본값으로 시작한다.
+    // 이 session이 쓸 provider 계정(지정 값: id, id 앞머리, 이름, 이메일). lophn session만 받는다.
+    credential?: string;
+    // Claude Code·Codex session이 쓸 그 harness 계정(지정 값, `default`는 사람의 기본 로그인). 없으면 그 harness의 active다.
+    harnessAccount?: string;
+    // fork는 출처의 제목, model 선택, 출처 표시, 고정한 계정을 이어받는다(같은 계정이어야 prompt cache가 산다).
+    // permission_mode는 가져가지 않고 정의·전역 기본값으로 시작한다.
     inherit?: {
       title: string | null;
       model_selection: string | null;
       forked_from: { session: string; through_seq: bigint } | null;
+      credentials?: string | null;
+      harness_account?: string | null;
     };
   },
 ): Result<AgentSessionRow> {
@@ -184,6 +200,54 @@ export function startSession(
       permissionMode = minPermissionMode(parentMode, permissionMode);
     }
   }
+  let credentials = input.inherit?.credentials ?? null;
+  if (input.credential !== undefined) {
+    if (harness !== null) {
+      return fail(
+        "invalid_input",
+        "a coding agent session uses a harness account, not a provider credential",
+      );
+    }
+    const pinned = resolveCredentialRef(tx.sql, input.credential);
+    if (!pinned.ok) return pinned;
+    credentials = pinsText({
+      [pinned.value.provider]: {
+        credential: pinned.value.credential,
+        source: "explicit",
+      },
+    });
+  }
+  // harness session은 열 때 계정이 정해진다. 지정 없으면 그 harness의 active(없으면 사람의 기본 로그인)다.
+  let harnessAccount: string | null = null;
+  if (harness !== null) {
+    let chosen: string | null;
+    if (input.harnessAccount !== undefined) {
+      const resolved = resolveHarnessAccountRef(
+        tx.sql,
+        harness,
+        input.harnessAccount,
+      );
+      if (!resolved.ok) return resolved;
+      chosen = resolved.value;
+    } else {
+      chosen =
+        input.inherit?.harness_account !== undefined
+          ? input.inherit.harness_account
+          : activeHarnessAccount(tx.sql, harness);
+    }
+    if (chosen !== null) {
+      const account = loadHarnessAccount(tx.sql, chosen);
+      if (account === undefined || account.harness !== harness) {
+        return fail("not_found", "harness account not found");
+      }
+    }
+    harnessAccount = chosen;
+  } else if (input.harnessAccount !== undefined) {
+    return fail(
+      "invalid_input",
+      "only a Claude Code or Codex session uses a harness account",
+    );
+  }
   const seq = nextSessionSeq(tx);
   const kind = workspace?.kind ?? null;
   const id = workspace?.id ?? null;
@@ -194,9 +258,9 @@ export function startSession(
     `insert into sessions (id, agent, project, app, workspace_kind,
        workspace_id, title, lifecycle, forked_from_session, forked_from_through_seq,
        model_selection, permission_mode, harness, harness_gui, called_from_kind, called_from_id, spawned_by, opened_by_app, opened_by_machine,
-       opener, workflow_origin, worktree_id, created_seq, state_seq)
+       opener, workflow_origin, worktree_id, credentials, harness_account, created_seq, state_seq)
      values (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-       ?, coalesce(?, (select workflow_origin from sessions where id = ?)), ?, ?, ?)`,
+       ?, coalesce(?, (select workflow_origin from sessions where id = ?)), ?, ?, ?, ?, ?)`,
     [
       input.id,
       input.agent,
@@ -221,6 +285,8 @@ export function startSession(
       // spawn 자식은 부모의 workflow_origin을 열 때 이어받는다. fork와 일반 call은 spawnedBy가 없어 null이다.
       input.spawnedBy ?? null,
       worktreeId,
+      credentials,
+      harnessAccount,
       seq,
       seq,
     ],

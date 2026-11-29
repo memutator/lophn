@@ -11,6 +11,8 @@ import {
 } from "./remote-sender-schema.ts";
 import { SESSION_OPENER_TEST_STEP } from "./opener-column-schema.ts";
 import { workflowOriginSchemaSteps } from "./workflow-origin-schema.ts";
+import { SESSION_CREDENTIALS_SCHEMA_STEP } from "./credential-pin.ts";
+import { HARNESS_ACCOUNTS_SCHEMA_STEP } from "../../harness-accounts/schema.ts";
 
 // 대화 표(session·message)를 직접 만드는 test가 같이 쓰는 step 목록이다. session 표의 뒤 step(`opened_by_app`, `harness_gui`)까지 들어 있어 새 열이 생겨도
 // test마다 목록을 고치지 않는다.
@@ -42,4 +44,6 @@ begin
   select raise(abort, 'session worktree_id is immutable');
 end;`,
   },
+  HARNESS_ACCOUNTS_SCHEMA_STEP,
+  SESSION_CREDENTIALS_SCHEMA_STEP,
 ];

@@ -314,3 +314,90 @@ test("OpenCode Go provider 하나가 model마다 catalog의 wire로 gateway 요�
     }
   }
 });
+
+// session이 고정한 계정이 아닌 계정으로 요청이 나가면 회사 대화가 개인 유료 키로 새고 prompt cache가 깨진다.
+test("session이 고정한 credential만 쓰고, 그 credential을 못 쓰면 active로 넘어가지 않고 사유와 함께 멈춘다", async () => {
+  const openai = builtinProviderDefinition("openai");
+  assert.ok(openai.ok);
+  const key = (id: string, active: boolean, wait: boolean) => ({
+    id,
+    active,
+    kind: "api_key" as const,
+    secret_ref: { name: `provider.${id}` } as never,
+    label: id.endsWith("2") ? "work" : null,
+    key_hint: "sk-…1111",
+    revision: 1,
+    state: wait ? ("usage_wait" as const) : ("available" as const),
+    unavailable_reason: wait ? ("quota" as const) : null,
+    until: wait ? "2999-01-01T00:00:00.000Z" : null,
+    expires_at: null,
+    logged_in_at: "2026-01-01T00:00:00.000Z",
+    refreshed_at: null,
+    model_blocks: [],
+    reported_models: null,
+    account: null,
+  });
+  const ACTIVE = "crd_00000000000000000000000001";
+  const PINNED = "crd_00000000000000000000000002";
+  const resolveWith = (pinnedWaits: boolean) => {
+    const credentials = [key(ACTIVE, true, false), key(PINNED, false, pinnedWaits)];
+    const provider = {
+      id: "pvd_00000000000000000000000000",
+      name: "OpenAI",
+      definition: openai.value,
+      endpoint: "https://api.openai.com/v1",
+      protocol: "openai-responses",
+      credential: credentials[0],
+      credentials,
+      revision: 1,
+    } as unknown as ProviderRecord;
+    return createModelResolver({
+      machine: (path) =>
+        Promise.resolve(
+          path === routePath(providerRead)
+            ? ok({ provider, as_of_seq: "0", next_cursor: null })
+            : path === routePath(userModelInfoRead)
+              ? ok({ seq: "0", items: [], as_of_seq: "0", next_cursor: null })
+              : err({ code: "not_found", message: path }),
+        ),
+      attach: {} as never,
+      catalog: () => Promise.resolve(ok(bundledSnapshot.entries)),
+    });
+  };
+  const pin = (credential: string) => [
+    { provider: "pvd_00000000000000000000000000", credential },
+  ];
+
+  const used = await resolveWith(false)({
+    model: choice("gpt-5"),
+    credentials: pin(PINNED),
+  });
+  assert.ok(used.ok, used.ok ? "" : used.error.message);
+  assert.deepStrictEqual(used.value.credential?.credential, PINNED);
+  assert.ok(await used.value.available());
+
+  const unpinned = await resolveWith(false)({ model: choice("gpt-5") });
+  assert.ok(unpinned.ok);
+  assert.deepStrictEqual(unpinned.value.credential?.credential, ACTIVE);
+
+  const waiting = await resolveWith(true)({
+    model: choice("gpt-5"),
+    credentials: pin(PINNED),
+  });
+  assert.ok(!waiting.ok);
+  assert.deepStrictEqual(
+    [waiting.error.code, (waiting.error.details as { reason: string }).reason],
+    ["unavailable", "usage_wait"],
+  );
+  assert.match(waiting.error.message, /work .*2999-01-01/);
+
+  const removed = await resolveWith(false)({
+    model: choice("gpt-5"),
+    credentials: pin("crd_00000000000000000000000009"),
+  });
+  assert.ok(!removed.ok);
+  assert.deepStrictEqual(
+    (removed.error.details as { reason: string }).reason,
+    "credential_removed",
+  );
+});

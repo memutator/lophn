@@ -60,6 +60,8 @@ function makeLink(allowedOps: readonly string[]) {
             spawned_by: null,
             opened_by_app: null,
             harness: null,
+            credentials: [],
+            harness_account: null,
             state_seq: "1",
           },
           ...common,

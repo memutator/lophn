@@ -1,5 +1,6 @@
 import { err, ok, type Result } from "../../../base/mod.ts";
 import type { SessionOpener } from "./opener-column-schema.ts";
+import { sessionCredentialsOf } from "./credential-pin.ts";
 import {
   type CallFrom,
   type CallRef,
@@ -299,6 +300,10 @@ export type AgentSessionRow = {
   workflow_origin: string | null;
   // worktree에 묶인 project session이면 그 worktree id(`wkt_`). 열 때 정해 바뀌지 않는다.
   worktree_id: string | null;
+  // provider마다 고정한 credential(JSON, credential-pin.ts). 첫 turn 전까지만 정한다.
+  credentials: string | null;
+  // Claude Code·Codex session의 그 harness 계정(`hac_`). null이면 사람의 기본 로그인이다. 열 때 정해 바뀌지 않는다.
+  harness_account: string | null;
   created_seq: string;
   state_seq: string;
 };
@@ -308,7 +313,7 @@ export type SessionRow = AgentSessionRow;
 export const SESSION_COLUMNS = `id, agent, project, app, workspace_kind,
   workspace_id, title, lifecycle, forked_from_session, forked_from_through_seq,
   model_selection, compaction_through_seq,
-  compaction_summary_call, permission_mode, harness, harness_session, harness_gui, called_from_kind, called_from_id, spawned_by, opened_by_app, opened_by_machine, runs_on, opener, workflow_origin, worktree_id, created_seq, state_seq`;
+  compaction_summary_call, permission_mode, harness, harness_session, harness_gui, called_from_kind, called_from_id, spawned_by, opened_by_app, opened_by_machine, runs_on, opener, workflow_origin, worktree_id, credentials, harness_account, created_seq, state_seq`;
 
 export function sessionRowOf(row: SqlRow): AgentSessionRow {
   return {
@@ -343,6 +348,8 @@ export function sessionRowOf(row: SqlRow): AgentSessionRow {
     opener: (text(row["opener"]) ?? "person") as SessionOpener,
     workflow_origin: text(row["workflow_origin"]),
     worktree_id: text(row["worktree_id"]),
+    credentials: text(row["credentials"]),
+    harness_account: text(row["harness_account"]),
     created_seq: String(row["created_seq"]),
     state_seq: String(row["state_seq"]),
   };
@@ -473,6 +480,8 @@ export function workspaceSessionOf(row: AgentSessionRow): WorkspaceSession {
     opened_by_app: row.opened_by_app as WorkspaceSession["opened_by_app"],
     harness: row.harness,
     worktree_id: row.worktree_id as WorkspaceSession["worktree_id"],
+    credentials: sessionCredentialsOf(row.credentials),
+    harness_account: row.harness_account as WorkspaceSession["harness_account"],
     state_seq: row.state_seq,
   } as WorkspaceSession;
 }

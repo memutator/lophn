@@ -902,6 +902,7 @@ export function createLophnAgent(ports: LophnAgentPorts) {
       conversationCommands.archive,
       conversationCommands.delete,
       conversationCommands.changeModel,
+      conversationCommands.changeCredential,
       conversationCommands.changeMode,
       conversationCommands.fork,
       conversationCommands.requestCompact,

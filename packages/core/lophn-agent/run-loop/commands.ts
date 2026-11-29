@@ -1,3 +1,4 @@
+import { pinsOf, pinsText } from "../session/credential-pin.ts";
 import { createHash } from "node:crypto";
 import { canonicalize, err, ok, type Result } from "../../../base/mod.ts";
 import type { Id } from "../../../protocol/base/ids.ts";
@@ -235,6 +236,34 @@ export function createTurnCommands(deps: TurnCommandDeps = {}): {
         ) {
           return reject("conflict", "the session already has a running turn");
         }
+        // 지정 없이 시작한 session은 첫 turn이 쓴 credential(그때의 active)로 고정한다. 그 뒤 active가 바뀌어도 그대로다.
+        if (input.credential !== undefined) {
+          const row = tx.sql.get(
+            "select credentials from sessions where id = ?",
+            [input.session],
+          );
+          const pins = pinsOf(
+            row?.["credentials"] === null || row === undefined
+              ? null
+              : String(row["credentials"]),
+          );
+          const pinned = pins[input.credential.provider];
+          if (pinned === undefined) {
+            pins[input.credential.provider] = {
+              credential: input.credential.credential,
+              source: "default_snapshot",
+            };
+            tx.sql.run("update sessions set credentials = ? where id = ?", [
+              pinsText(pins),
+              input.session,
+            ]);
+          } else if (pinned.credential !== input.credential.credential) {
+            return reject(
+              "conflict",
+              "the session is pinned to another credential",
+            );
+          }
+        }
         const startedAt = tx.now();
         const seq = ledgerHead(tx);
         if (input.basis_size !== undefined) {
@@ -412,7 +441,16 @@ export function createTurnCommands(deps: TurnCommandDeps = {}): {
         if (outcome.kind === "interrupted") {
           return reject("invalid_input", "interrupts go through StopTurn");
         }
-        const done = finishRow(tx, row, outcome, input.result, null, null);
+        const done = finishRow(
+          tx,
+          row,
+          outcome,
+          input.result,
+          input.failure_detail === undefined
+            ? null
+            : JSON.stringify({ failure_detail: input.failure_detail }),
+          null,
+        );
         if (!done.ok) return done;
         const abandoned = abandonTurnCall(tx, deps.calls, row, outcome, true);
         if (!abandoned.ok) return abandoned;

@@ -23,6 +23,7 @@ const ID_PREFIXES = {
   tcl: "ToolCall",
   pvd: "Provider",
   crd: "ProviderCredential",
+  hac: "HarnessAccount",
   agt: "Agent",
   trn: "Turn",
   cal: "Call",

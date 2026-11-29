@@ -145,6 +145,8 @@ export type BeginTurnInput = {
   resolvedSize?: number;
   limits: TurnLimits;
   mode: TurnMode;
+  // 이 turn의 model 호출이 쓰는 provider credential. StartTurn이 session에 고정한다.
+  credential?: { provider: string; credential: string };
 };
 
 type BeginTurnDeps = {

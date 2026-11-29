@@ -26,6 +26,11 @@ import {
 import { revertSchemaSteps } from "./rewind/mod.ts";
 import { conversationTestSteps } from "./test-steps.ts";
 import { workflowOriginSchemaSteps } from "./workflow-origin-schema.ts";
+import {
+  providerMultiCredentialsSchemaSteps,
+  providerReportedModelLimitsSchemaSteps,
+  providerSchemaSteps,
+} from "../providers/schema.ts";
 
 const FULL_AGENT = "agt_00000000000000000000000001" as const;
 const PLAIN_AGENT = "agt_00000000000000000000000002" as const;
@@ -358,4 +363,86 @@ test("sessionPermissionModeSchemaSteps는 sessions·turns를 옮기고 turns 불
     () => db.exec("update turns set state = 'running' where id = 'trn_fin'"),
     /never reopened/,
   );
+});
+
+// 계정 지정이 틀리면 다른 계정으로 대화가 나가고, 시작한 session의 계정이 바뀌면 prompt cache가 깨진다.
+test("session은 지정한 계정(이름·이메일·id 앞머리)으로 열리고, 겹치는 이름은 거절하며, 메시지를 받은 뒤에는 계정이 바뀌지 않는다", () => {
+  const { sql, tx } = setupDb([
+    ...conversationTestSteps,
+    ...turnSchemaSteps,
+    ...providerSchemaSteps,
+    ...providerReportedModelLimitsSchemaSteps,
+    ...providerMultiCredentialsSchemaSteps,
+  ]);
+  sql.run(
+    "insert into providers values ('pvd_1', 'Anthropic', 'anthropic', '{}', 'https://api.anthropic.com', 'anthropic-messages', 1)",
+    [],
+  );
+  const credential = (id: string, active: number, label: string, email: string) =>
+    sql.run(
+      `insert into provider_credentials (id, provider, active, kind, secret_name, label, revision, state, logged_in_at, account)
+       values (?, 'pvd_1', ?, 'oauth', ?, ?, 1, 'available', ?, ?)`,
+      [id, active, `provider.${id}`, label, `2026-01-0${id.slice(-1)}`, JSON.stringify({ email })],
+    );
+  credential("crd_a1", 1, "home", "me@example.com");
+  credential("crd_b2", 0, "work", "me@work.example");
+  credential("crd_b3", 0, "Work", "other@work.example");
+  const openDeps = makeOpenDeps();
+
+  const byEmail = startSession(tx, openDeps, {
+    id: "ses_email",
+    agent: PLAIN_AGENT,
+    workspace: null,
+    credential: "ME@WORK.EXAMPLE",
+  });
+  assert.ok(byEmail.ok);
+  assert.deepStrictEqual(JSON.parse(byEmail.value.credentials ?? "null"), {
+    pvd_1: { credential: "crd_b2", source: "explicit" },
+  });
+  const ambiguous = startSession(tx, openDeps, {
+    id: "ses_amb",
+    agent: PLAIN_AGENT,
+    workspace: null,
+    credential: "work",
+  });
+  assert.ok(!ambiguous.ok);
+  assert.deepStrictEqual(
+    [ambiguous.error.code, (ambiguous.error.details as { reason: string }).reason],
+    ["invalid_input", "ambiguous"],
+  );
+  assert.equal(sql.get("select id from sessions where id = 'ses_amb'", []), undefined);
+
+  // 받은 메시지가 없으면 바꿀 수 있고, 있으면 conflict다.
+  const commands = createConversationCommands({
+    open: () => openDeps,
+    end: () => UNWIRED_END_DEPS,
+    catalog: () => [],
+  } as never);
+  const user = { actor: "user", principal: "user:local" } as RequestContext;
+  const fresh = startSession(tx, openDeps, {
+    id: "ses_fresh",
+    agent: PLAIN_AGENT,
+    workspace: null,
+  });
+  assert.ok(fresh.ok);
+  const changed = commands.changeCredential.handle(
+    tx,
+    user,
+    { session: "ses_fresh", credential: "crd_b3" } as never,
+    { state_seq: fresh.value.state_seq } as never,
+  );
+  assert.ok(changed.ok);
+  sql.run(
+    `insert into messages (id, session, from_kind, body, created_seq, created_at, state_seq)
+     values ('msg_1', 'ses_fresh', 'human', ?, 900, '2026-01-01', 900)`,
+    ["0".repeat(64)],
+  );
+  const locked = commands.changeCredential.handle(
+    tx,
+    user,
+    { session: "ses_fresh", credential: "home" } as never,
+    { state_seq: changed.value.state_seq } as never,
+  );
+  assert.ok(!locked.ok);
+  assert.equal(locked.error.code, "conflict");
 });

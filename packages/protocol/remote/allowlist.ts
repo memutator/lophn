@@ -226,6 +226,7 @@ import {
   sessionRewind,
   sessionRewindPreview,
 } from "../lophn-agent/session-rewinds.ts";
+import { changeSessionCredential } from "../lophn-agent/agent-sessions.ts";
 import {
   archiveSession,
   changeSessionMode,
@@ -413,6 +414,7 @@ export const REMOTE_ALLOWED_ROUTES = [
   editQueued,
   moveQueued,
   changeSessionModel,
+  changeSessionCredential,
   changeSessionMode,
   sessionPermissionsRead,
   sessionGrantRevoke,

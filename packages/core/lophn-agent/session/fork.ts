@@ -113,6 +113,9 @@ export function createForkCommand(
           title: source.title,
           model_selection: source.model_selection,
           forked_from: { session: source.id, through_seq: through },
+          // 같은 계정이어야 이어받은 맥락의 prompt cache가 산다.
+          credentials: source.credentials,
+          harness_account: source.harness_account,
         },
       });
       if (!started.ok) return started;

@@ -34,6 +34,11 @@ const startTurnInputSchema = z
     resolved_size: blobSizeSchema.optional(),
     limits: turnLimitsSchema,
     mode: turnModeSchema,
+    // 이 turn이 쓴 provider credential. session에 그 provider의 고정이 없으면 이것으로 고정한다(첫 turn 때의 active).
+    // 이미 다른 credential로 고정돼 있으면 conflict다.
+    credential: z
+      .strictObject({ provider: idSchema("pvd"), credential: idSchema("crd") })
+      .optional(),
   })
   .refine(
     (value) =>
@@ -56,6 +61,8 @@ const finishTurnInputSchema = z.strictObject({
   result: sha256Schema,
   // 준비한 result blob의 크기. 있으면 command가 영구 참조를 등록한다.
   result_size: blobSizeSchema.optional(),
+  // 시작하지 못한 turn이 사람에게 보일 까닭(예: 고정한 계정이 한도를 기다린다). secret이 아닌 한 줄이다.
+  failure_detail: z.string().min(1).max(500).optional(),
 });
 
 // 사람이 멈추는 것만 있다. 켤 때와 session 끝남은 command 없이 core가 interrupted로 닫는다. child가 사라지는

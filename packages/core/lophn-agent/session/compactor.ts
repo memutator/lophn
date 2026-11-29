@@ -123,6 +123,7 @@ type CompactorDeps = {
   blobs: BlobPort;
   redact: RedactText;
   resolveModel(input: {
+    credentials?: readonly { provider: string; credential: string }[];
     model: ModelChoice;
     purpose: "organizing";
   }): Promise<Result<ModelBinding>>;
@@ -530,9 +531,14 @@ ${IN_TURN_NOTE}`,
     });
     const choice = await summaryChoice(request);
     if (choice === null) return failed("model_unavailable");
+    // 요약도 session이 고정한 계정으로 보낸다(같은 계정의 prompt cache를 읽는다).
+    const session = await readOf(machine, workspaceSessionRead, {
+      session: request.session,
+    });
     const resolved = await deps.resolveModel({
       model: choice,
       purpose: "organizing",
+      ...(session.ok ? { credentials: session.value.session.credentials } : {}),
     });
     if (!resolved.ok) return failed("model_unavailable");
     const binding = resolved.value;

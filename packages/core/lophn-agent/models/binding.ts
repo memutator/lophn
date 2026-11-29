@@ -47,6 +47,8 @@ export type ModelBinding = {
   invoke: InvokeModelCall;
   // provider가 켜져 있고 쓸 수 있는지.
   available(): Promise<boolean>;
+  // 이 호출이 쓰는 credential. session의 고정이 없으면 StartTurn이 이것으로 고정한다. 인증 없는 연결은 null이다.
+  credential: { provider: string; credential: string } | null;
 };
 
 // 이미지 입력이 없는 model에는 이미지를 보내지 않고 글 한 줄로 바꾼다.

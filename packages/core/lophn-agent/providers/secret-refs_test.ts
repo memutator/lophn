@@ -114,13 +114,12 @@ test("attach는 허락한 provider endpoint origin이 아닌 목적지에 값을
     return { result, reads, sent };
   };
 
-  // (a) endpoint와 다른 origin, (b) 모르는 이름, (c) revoked, (d) loopback이 아닌 http, (e) 비활성 credential
+  // (a) endpoint와 다른 origin, (b) 모르는 이름, (c) revoked, (d) loopback이 아닌 http
   const denied = [
     ["a", "provider.p1", "https://evil.example.com"],
     ["b", "provider.nope", "https://api.example.com"],
     ["c", "provider.p2", "https://revoked.example.com"],
     ["d", "provider.p3", "http://api.lan.example.com"],
-    ["e", "provider.p1_inactive", "https://api.example.com"],
   ] as const;
   for (const [label, name, origin] of denied) {
     const destination =
@@ -139,9 +138,14 @@ test("attach는 허락한 provider endpoint origin이 아닌 목적지에 값을
     );
   }
 
-  // (e) endpoint origin과 같은 목적지만 값이 간다.
+  // endpoint origin과 같은 목적지만 값이 간다. session이 고정한 비활성 credential도 같다.
   const good = await run("provider.p1", https("https://api.example.com"));
   assert.deepStrictEqual([good.result.ok, good.sent], [true, [VALUE]]);
+  const inactive = await run(
+    "provider.p1_inactive",
+    https("https://api.example.com"),
+  );
+  assert.deepStrictEqual([inactive.result.ok, inactive.sent], [true, [VALUE]]);
 });
 
 test("secret 값은 자기 이름 공간의 목적지로만 간다", async () => {

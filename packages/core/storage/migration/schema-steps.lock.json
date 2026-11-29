@@ -494,5 +494,13 @@
   {
     "id": "lophn-agent.session-waits",
     "sha256": "156d2c735b1e9131034bbab1f6dd78dab45bc349c5c6d85264bfa59aa50109ba"
+  },
+  {
+    "id": "harness-accounts.tables",
+    "sha256": "88158146ee23e146d80aa671a4eb0b268b9967be61e7480e0eaa1e31131b9c5c"
+  },
+  {
+    "id": "lophn-agent.sessions.credentials",
+    "sha256": "fee6d4d063378c0b894d455864d0b40f1280e1715687a38686ace01d615f9255"
   }
 ]

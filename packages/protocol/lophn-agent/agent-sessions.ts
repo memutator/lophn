@@ -39,6 +39,26 @@ const readErrors = [
   "unavailable",
 ] as const;
 
+// session이 provider마다 고정한 credential이다. 지정해 열었으면 explicit, 첫 turn 때의 active를 잡았으면 default_snapshot이다.
+// 한 번 정하면 바뀌지 않는다: prompt cache가 계정마다 따로라 도중에 바꾸면 지난 맥락 전부를 다시 비싸게 보낸다.
+export const SESSION_CREDENTIAL_SOURCES = [
+  "explicit",
+  "default_snapshot",
+] as const;
+export const sessionCredentialSchema = z.object({
+  provider: idSchema("pvd"),
+  credential: idSchema("crd"),
+  source: z.enum(SESSION_CREDENTIAL_SOURCES),
+});
+export type SessionCredential = z.infer<typeof sessionCredentialSchema>;
+
+// 계정을 가리키는 값: id(`crd_`·`hac_`), id 앞머리, 이름(label), 이메일. 둘 이상 맞으면 invalid_input(ambiguous)이다.
+export const accountRefSchema = z
+  .string()
+  .max(200)
+  .transform((value) => value.trim())
+  .pipe(z.string().min(1));
+
 const workspaceSessionObject = z.object({
   id: idSchema("ses"),
   agent: agentIdSchema,
@@ -62,6 +82,10 @@ const workspaceSessionObject = z.object({
   harness: z.enum(HARNESS_RUNTIMES).nullable(),
   // worktree에 묶인 project session이면 그 worktree id. 열 때 정해 바뀌지 않는다.
   worktree_id: idSchema("wkt").nullable().optional(),
+  // lophn session이 provider마다 고정한 credential. 첫 turn 전까지만 정할 수 있다.
+  credentials: z.array(sessionCredentialSchema),
+  // Claude Code·Codex session이 쓰는 그 harness의 계정. null이면 사람의 기본 로그인이다. 열 때 정해 바뀌지 않는다.
+  harness_account: idSchema("hac").nullable(),
   state_seq: seqSchema,
 });
 
@@ -100,6 +124,10 @@ export const workspaceSessionOpen = defineCommand({
     workspace: workspaceSchema.nullable(),
     title: sessionTitleSchema.optional(),
     worktree_id: idSchema("wkt").optional(),
+    // 이 session이 쓸 provider 계정. 그 provider의 model을 쓰는 동안 이 계정으로 고정된다.
+    credential: accountRefSchema.optional(),
+    // Claude Code·Codex agent의 session이 쓸 그 harness 계정. 없으면 그 harness의 active다.
+    harness_account: accountRefSchema.optional(),
   }),
   output: z.object({
     id: idSchema("ses"),
@@ -109,6 +137,27 @@ export const workspaceSessionOpen = defineCommand({
     state_seq: seqSchema,
   }),
   compare: z.strictObject({}),
+  actors: ["user"],
+  errors: [...commandErrors],
+});
+
+// 열렸지만 아직 turn도 받은 메시지도 없는 lophn session의 provider 계정을 정한다. 시작한 session은 conflict, harness session은
+// invalid_input이다.
+export const changeSessionCredential = defineCommand({
+  resource: "sessions",
+  method: "change-credential",
+  name: "ChangeSessionCredential",
+  changes: [{ name: "sessions", id: (_input, output) => output.id }],
+  input: z.strictObject({
+    session: idSchema("ses"),
+    credential: accountRefSchema,
+  }),
+  output: z.object({
+    id: idSchema("ses"),
+    credentials: z.array(sessionCredentialSchema),
+    state_seq: seqSchema,
+  }),
+  compare: z.strictObject({ state_seq: seqSchema }),
   actors: ["user"],
   errors: [...commandErrors],
 });
@@ -190,6 +239,7 @@ export const workspaceSessionCompactRequests = defineRead({
 export const WORKSPACE_SESSION_ROUTES = [
   workspaceSessionOpen,
   workspaceSessionAppOpen,
+  changeSessionCredential,
   workspaceSessionRead,
   workspaceSessionList,
   workspaceSessionCompactRequests,

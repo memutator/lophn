@@ -210,6 +210,7 @@ type PreparerDeps = {
   resolveModel(input: {
     model: ModelChoice;
     purpose?: "judgment" | "organizing";
+    credentials?: readonly { provider: string; credential: string }[];
   }): Promise<Result<ModelBinding>>;
   toolkit: Toolkit;
   // ToolContext의 바깥 연결. 끼우지 않으면 tool 호출은 닫힌 채 실패한다.
@@ -581,7 +582,10 @@ export function createTurnPreparer(deps: PreparerDeps): TurnPreparer {
       (tool) => agent.runtime !== "custom" || agent.picks.includes(tool.name),
     );
 
-    const model = await deps.resolveModel({ model: agent.model });
+    const model = await deps.resolveModel({
+      model: agent.model,
+      credentials: session.credentials,
+    });
     if (!model.ok) return model;
 
     const kind = workspaceKindOf(session.workspace);
@@ -991,6 +995,9 @@ export function createTurnPreparer(deps: PreparerDeps): TurnPreparer {
         outcome: { kind: "failed", reason: why.reason },
         result: result.value.hash,
         result_size: result.value.size,
+        ...(why.why === "credential_unusable" && why.detail !== undefined
+          ? { failure_detail: why.detail.slice(0, 500) }
+          : {}),
       },
       { state_seq: started.value.state_seq },
       `${turn}:finish:${why.why}`,
@@ -1111,13 +1118,22 @@ export function createTurnPreparer(deps: PreparerDeps): TurnPreparer {
       deployed,
     );
     if (!found.ok) {
-      // model을 쓸 수 없으면 그 turn만 시작하지 않는다. 다른 일은 그대로다.
+      // model을 쓸 수 없으면 그 turn만 시작하지 않는다. 다른 일은 그대로다. 고정한 계정을 쓸 수 없으면 그 사유를 남긴다.
+      const credentialReason = (
+        found.error.details as { reason?: unknown } | undefined
+      )?.reason;
       return found.error.code === "unavailable" ||
         found.error.code === "not_found" ||
         found.error.code === "invalid_input"
         ? await closeUnstarted(
             start,
-            { reason: "configuration_unavailable", why: "model_unusable" },
+            typeof credentialReason === "string"
+              ? {
+                  reason: "configuration_unavailable",
+                  why: "credential_unusable",
+                  detail: found.error.message,
+                }
+              : { reason: "configuration_unavailable", why: "model_unusable" },
             limits.value,
             mode,
           )
@@ -1222,6 +1238,9 @@ export function createTurnPreparer(deps: PreparerDeps): TurnPreparer {
       resolvedSize: stored.value.size,
       limits: limits.value,
       mode,
+      ...(m.model.credential === null
+        ? {}
+        : { credential: m.model.credential }),
     };
     return ok({
       kind: "ready",
@@ -1250,6 +1269,9 @@ export function createTurnPreparer(deps: PreparerDeps): TurnPreparer {
                   }),
               limits: input.limits,
               mode: input.mode,
+              ...(input.credential === undefined
+                ? {}
+                : { credential: input.credential }),
             },
             {},
             `${input.turn}:start`,

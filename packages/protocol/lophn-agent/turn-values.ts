@@ -181,6 +181,8 @@ export const turnRecordSchema = z
     finished_at: atSchema.nullable(),
     outcome: turnOutcomeOutputSchema.nullable(),
     result: sha256Schema.nullable(),
+    // 실패한 turn의 까닭 한 줄(FinishTurn의 failure_detail). 없으면 null이다.
+    failure_detail: z.string().nullable().optional(),
     state_seq: seqSchema,
   })
   .refine(

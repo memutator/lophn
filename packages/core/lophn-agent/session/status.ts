@@ -1,3 +1,5 @@
+import { credentialDisplayName } from "../providers/model.ts";
+import { pinsOf } from "./credential-pin.ts";
 import { err, ok } from "../../../base/mod.ts";
 import {
   type CallCost,
@@ -59,14 +61,22 @@ export function sessionStatusReadDefinition(
         const loaded = loadProvider(snapshot.sql, model.provider);
         if (!loaded.ok) return loaded;
         const record = loaded.value;
-        if (record !== null && record.credential !== null) {
+        // session이 이 provider에 고정한 계정이 먼저다. 없으면 다음 turn이 고정할 지금의 active다.
+        const pinned = pinsOf(row.credentials)[model.provider]?.credential;
+        const credential =
+          record === null
+            ? undefined
+            : pinned === undefined
+              ? record.credential
+              : record.credentials.find((item) => item.id === pinned);
+        if (record !== null && credential !== undefined) {
           provider = {
             name: record.name,
             definition: record.definition.key,
-            account: record.credential.account?.email ?? null,
-            state: record.credential.state,
-            reason: record.credential.unavailable_reason,
-            until: record.credential.until,
+            account: credentialDisplayName(credential),
+            state: credential.state,
+            reason: credential.unavailable_reason,
+            until: credential.until,
           };
         }
       }

@@ -70,6 +70,8 @@ import { FOLLOW_UP_SESSION_SCHEMA_STEP } from "../../../follow-ups/mod.ts";
 import { SESSION_OPENER_SCHEMA_STEP } from "../../../lophn-agent/session/opener-column-schema.ts";
 import { SESSION_REOPEN_SCHEMA_STEP } from "../../../lophn-agent/session/reopen-schema.ts";
 import { SESSION_WAITS_SCHEMA_STEP } from "../../../lophn-agent/waits/mod.ts";
+import { SESSION_CREDENTIALS_SCHEMA_STEP } from "../../../lophn-agent/session/credential-pin.ts";
+import { HARNESS_ACCOUNTS_SCHEMA_STEP } from "../../../harness-accounts/schema.ts";
 import { loadProjectCommands } from "../../../projects/commands/mod.ts";
 import {
   activeProjectFolderPaths,
@@ -163,6 +165,8 @@ export const worktreesWiring: WiringFactory = () => {
       FOLLOW_UP_SESSION_SCHEMA_STEP,
       SESSION_OPENER_SCHEMA_STEP,
       SESSION_WAITS_SCHEMA_STEP,
+      HARNESS_ACCOUNTS_SCHEMA_STEP,
+      SESSION_CREDENTIALS_SCHEMA_STEP,
     ],
     operations: () => [
       {

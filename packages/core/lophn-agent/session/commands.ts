@@ -6,6 +6,7 @@ import {
   type bindHarnessSession,
   CODING_BUILTINS,
   changeSessionMode,
+  changeSessionCredential,
   changeSessionModel,
   type compactSession,
   deleteSession,
@@ -56,6 +57,12 @@ import {
 import { deleteSessionReverts } from "./rewind/mod.ts";
 import { createSessionEnd } from "./session-end.ts";
 import { checkSessionModel } from "./session-model.ts";
+import {
+  pinsOf,
+  pinsText,
+  resolveCredentialRef,
+  sessionCredentialsOf,
+} from "./credential-pin.ts";
 import { renameSessionTitle } from "./session-title.ts";
 
 // 세션 command. 등록 순서와 transaction 규칙은 message-commands.ts와 같다.
@@ -102,6 +109,7 @@ export function createConversationCommands(deps: ConversationDeps): {
   archive: CommandDefinition<typeof archiveSession>;
   delete: CommandDefinition<typeof deleteSession>;
   changeModel: CommandDefinition<typeof changeSessionModel>;
+  changeCredential: CommandDefinition<typeof changeSessionCredential>;
   changeMode: CommandDefinition<typeof changeSessionMode>;
   fork: CommandDefinition<typeof forkSession>;
   requestCompact: CommandDefinition<typeof requestSessionCompact>;
@@ -146,6 +154,12 @@ export function createConversationCommands(deps: ConversationDeps): {
           agent: input.agent,
           workspace: input.workspace,
           worktreeId: input.worktree_id ?? null,
+          ...(input.credential === undefined
+            ? {}
+            : { credential: input.credential }),
+          ...(input.harness_account === undefined
+            ? {}
+            : { harnessAccount: input.harness_account }),
           // 사람의 화면이 아니라 run(`lophn agent run`, job의 run)이 연 session은 부모가 없어 형제도 없다.
           ...(ctx.principal === "machine:runs"
             ? { opener: "run" as const }
@@ -457,6 +471,65 @@ export function createConversationCommands(deps: ConversationDeps): {
         return ok({
           id: session.id,
           model_selection: input.model,
+          state_seq: String(seq),
+        });
+      },
+    },
+    // 시작 전의 lophn session이 쓸 provider 계정을 정한다. 첫 turn이나 받은 메시지가 있으면 잠겨 있다.
+    changeCredential: {
+      route: changeSessionCredential,
+      handle(
+        tx,
+        ctx,
+        input: Input<typeof changeSessionCredential>,
+        compare,
+      ) {
+        const user = requireUser(ctx);
+        if (!user.ok) return user;
+        const session = loadLocalSession(tx, input.session);
+        if (session === undefined) return sessionNotFound();
+        if (session.harness !== null) {
+          return reject(
+            "invalid_input",
+            "a coding agent session uses a harness account",
+          );
+        }
+        if (session.lifecycle !== "open") {
+          return reject("conflict", "the session is archived");
+        }
+        const started =
+          tx.sql.get("select 1 as found from turns where session = ? limit 1", [
+            session.id,
+          ]) !== undefined ||
+          tx.sql.get(
+            "select 1 as found from messages where session = ? limit 1",
+            [session.id],
+          ) !== undefined;
+        if (started) {
+          return reject(
+            "conflict",
+            "the session has started; its account does not change",
+          );
+        }
+        const pinned = resolveCredentialRef(tx.sql, input.credential);
+        if (!pinned.ok) return pinned;
+        if (session.state_seq !== compare.state_seq) {
+          return reject("conflict", "session changed");
+        }
+        const pins = pinsOf(session.credentials);
+        pins[pinned.value.provider] = {
+          credential: pinned.value.credential,
+          source: "explicit",
+        };
+        const text = pinsText(pins);
+        const seq = nextSessionSeq(tx);
+        tx.sql.run(
+          "update sessions set credentials = ?, state_seq = ? where id = ?",
+          [text, seq, session.id],
+        );
+        return ok({
+          id: session.id as never,
+          credentials: sessionCredentialsOf(text),
           state_seq: String(seq),
         });
       },

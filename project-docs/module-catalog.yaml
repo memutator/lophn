@@ -180,6 +180,10 @@ modules:
     boundary: always-on
     notes: always-on.json의 유일한 주인. OS 등록과 keep-awake는 port다. `os/`가 구현하고(OS 명령, child, file, hash는 deps로 받는다) core 입구(`packages/core/main/daemon/main.ts`)가 설치 layout일 때만 꽂는다. 다른 module은 wiring context의 `alwaysOn`으로만 읽는다.
 
+  - path: packages/protocol/plugins
+    boundary: plugin-host
+    notes: plugin 계약(plugin-contract, 판 `PLUGIN_CONTRACT_VERSION`). 선언의 꼴과 `checkDeclaration`, slot 표와 받는 값, 값 자리, hook 지점, backend process 메시지, 실패·log 줄, 설정 key, route `plugins/*`. 구현을 두지 않는다.
+
   - path: packages/protocol/always-on
     boundary: always-on
     notes: route `always_on/status`·`always_on/set`과 `AlwaysOnStatus`. 구현을 두지 않는다.

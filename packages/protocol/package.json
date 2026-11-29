@@ -16,6 +16,7 @@
     "./events": "./events/mod.ts",
     "./install-and-update": "./install-and-update/mod.ts",
     "./lophn-agent": "./lophn-agent/mod.ts",
+    "./plugins": "./plugins/mod.ts",
     "./problems": "./problems/mod.ts",
     "./problems/sdk-report": "./problems/sdk-report.ts",
     "./problems/sdk-problem": "./problems/sdk-problem.ts",

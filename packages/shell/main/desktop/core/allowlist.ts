@@ -66,6 +66,12 @@ const RENDERER_MEMORY_ROUTES: readonly string[] = [
   "memory:input_request/read",
   "memory:input_request/cancel",
   "memory:input_request/done",
+  // plugin: 창의 실패·log 보고, Settings의 믿음과 켜고 끄기, 값 자리 단추. `plugins/bundle`은 shell main이 읽는다.
+  "memory:plugins/report",
+  "memory:plugins/trust",
+  "memory:plugins/untrust",
+  "memory:plugins/set_enabled",
+  "memory:plugins/action",
   "memory:instructions/read_global",
   "memory:instructions/write_global",
   "memory:diagnostics/status",

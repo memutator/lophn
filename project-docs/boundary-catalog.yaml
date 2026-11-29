@@ -183,9 +183,9 @@ elements:
         kind: component
         description: 폴더(destination, 기계마다의 설정 `folder.destinations`)로 sync 앱(선언 `sync_to`)의 data stream(changes·snapshot file), release, source(증분 git bundle), 앱·기계 기록을 내보내고 읽어 들이기. 이름 붙인 폴더는 바깥 도구가 옮기고, 미리 있는 갈 곳 `computers`("내 컴퓨터들", data root 안)의 file은 lophn이 고른 길(컴퓨터 사이 연결, 폰, 사람이 정한 같이 보는 폴더 `folder.shared`의 거울)로 옮긴다. 기계마다 자기 하위 폴더에만 쓰고(`computers`에서 다른 기계의 하위 폴더는 받는 자리가 그 기계가 서명한 목록에 맞는 file만 쓴다), 낸 기계가 서명하는 file 목록(manifest)과 앱 목록, 명단 file, 기계를 건너는 event file, 다른 컴퓨터로 가는 mail file과 받은 id file, handoff note file을 쓰고 받는다. 읽은 file은 전부 검사한 뒤 한 transaction으로 적용하거나 다른 release면 held로 복사했다가 이 기계가 그 release가 되면 출처마다 번호 순서로 적용한다(held 한도 포함). 흔적 정리의 settled·horizon, 다른 기계의 앱을 들이는 take-in, 기계 사이 폴더 꼴 판 범위, 읽기 명령 `machine.environment`와 뒤 계획이 칸을 꽂는 section 자리, Settings › Sync가 읽는 지금 길 `carry/status`를 포함한다.
 
-      - id: extension-host
+      - id: plugin-host
         kind: component
-        description: core 안에서 extension 폴더의 manifest를 읽고, 설정 `extensions.<id>.enabled`가 켜진 것만 load해 activate하는 registry와 extension이 쓰는 CLI spawner(사람의 login env), ACP handle, tool 호출. 설치 표시 file로 extension이 쓴 file만 지운다.
+        description: core 안에서 기계가 가진 plugin 폴더(`<data root>/plugins/<id>/`)를 찾아 선언을 검사하고, 사람이 승인한 hash와 켜고 끄기(`plugins.trust`, `plugins.off`)를 보아 켜지고 믿은 것만 싣는 쪽. backend 자식 process(내부 env를 뺀다), 값 자리의 값, 실패·log 기록, hook 묻기, event 전달, 창에 묶은 ui 내주기.
 
       - id: diagnostics
         kind: component
@@ -199,9 +199,9 @@ elements:
       - base
       - design
 
-  - id: shell-extension
+  - id: plugin
     kind: extension
-    description: 본체와 따로 설치하는 기능 묶음 하나(폴더, manifest, 따로 빌드한 진입점). ctx로만 lophn에 닿는다.
+    description: lophn에 꽂는 것의 선언 하나. 기계가 가진 plugin은 data root의 폴더(`plugin.json`, 선택 ui·backend 입구)이고 component는 shell 창 안에서, backend는 core가 띄우는 자식 process에서 돈다. 앱이 가진 plugin은 앱 선언의 plugin 칸이고 그 앱의 화면·값·command만 가리킨다.
     depends_on:
       - protocol
       - base
@@ -477,12 +477,12 @@ interfaces:
       - external-coding-agent
       - person
 
-  - id: extension-api
+  - id: plugin-contract
     kind: interface
-    description: extension 하나의 계약. manifest(id, 이름, 설명, 판, 진입점, 들어 있는 것, contributes)와 activate(ctx)·deactivate, ctx(core, settings, spawn, acp, clock, ids, files, dataFolder, commands, tools). 판은 제품 판과 같아야 켠다.
+    description: plugin 하나의 계약(판 `PLUGIN_CONTRACT_VERSION`). 선언의 꼴(기여의 종류와 칸, 주인마다 실을 수 있는 것), slot과 slot마다 받는 값, 값만 내는 자리, hook 지점, backend process 메시지, 실패 한 줄(`contract | plugin | host`), route `plugins/*`. MAJOR가 같고 plugin이 적은 판이 지금 판보다 높지 않아야 싣는다.
     interface_type: spi
     defined_by: protocol
     provided_by:
-      - extension-host
+      - plugin-host
     used_by:
-      - shell-extension
+      - plugin

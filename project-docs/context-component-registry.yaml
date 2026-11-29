@@ -342,11 +342,11 @@ components:
   - id: architecture-extension
     kind: doc
     roles: [planner, lead]
-    description: "본체와 따로 켜는 기능 묶음의 설계: manifest 선언, shell main 안에서 `ctx`로만 닿는 경계, 설정으로 켜고 끄고 지우기. 계약은 extension-api."
+    description: "본체와 따로 켜는 기능 묶음의 설계: manifest 선언, shell main 안에서 `ctx`로만 닿는 경계, 설정으로 켜고 끄고 지우기. 계약은 plugin-contract(계획 plugin이 끝날 때 이 문서를 plugin 문서로 다시 쓴다)."
     path: project-docs/architecture/extension.md
     change_reasons:
       paths: [packages/core/lophn-agent/tools/local-tools.ts, packages/core/lophn-agent/tools/local-tool-runner.ts]
-      note: shell 전체가 아니라 이 경로가 바뀔 때만 본다(extension-host는 module이 따로 없어 boundary로 걸면 shell 변경마다 걸린다).
+      note: shell 전체가 아니라 이 경로가 바뀔 때만 본다(local tool은 module이 따로 없어 boundary로 걸면 core 변경마다 걸린다).
 
   - id: architecture-harness-gui
     kind: doc

@@ -1632,7 +1632,7 @@ flows:
     actor: person
     uses: [cli:hook]
     when: "hook event가 lophn-gui일 때"
-    boundary: [shell-extension, shell]
+    boundary: [harness-host-core, shell]
     code:
       - packages/core/terminal-agents/gui.ts
       - packages/core/harness-gui/index.ts
@@ -1826,7 +1826,7 @@ flows:
     title: 터미널 탭 머리의 toggle로 GUI와 TUI를 오간다
     actor: person
     uses: [route:coding_sessions/switch, route:coding_sessions/switch_plan]
-    boundary: [shell-extension, shell]
+    boundary: [harness-host-core, shell]
     code:
       - packages/shell/renderer/terminal/terminal-gui.tsx
       - packages/protocol/coding-agent/relay.ts
@@ -1862,7 +1862,7 @@ flows:
     title: GUI 채팅 화면에서 보낸 입력을 CLI에 넘긴다
     actor: person
     uses: [route:acp/send]
-    boundary: [shell-extension, shell, acp]
+    boundary: [harness-host-core, shell, acp]
     code:
       - packages/shell/renderer/conversation/agent-tab-gui-source.ts
       - packages/shell/renderer/terminal/terminal-gui.tsx
@@ -1949,7 +1949,7 @@ flows:
     title: 사람이 확인한 뒤 coding session의 터미널을 chat과 TUI 사이에서 바꾼다
     actor: person
     entries: [route:coding_sessions/switch]
-    boundary: [core, extension-host]
+    boundary: [core, harness-host-core]
     code:
       - packages/core/terminal-agents/coding-sessions.ts
       - packages/core/terminal-agents/gui.ts
@@ -3650,7 +3650,7 @@ flows:
     title: 창이 GUI 탭의 대화에 붙거나 떼어진다
     actor: person
     uses: [route:acp/snapshot]
-    boundary: [shell-extension, shell]
+    boundary: [harness-host-core, shell]
     code:
       - packages/shell/renderer/terminal/terminal-gui.tsx
       - packages/core/terminal-agents/coding-sessions.ts
@@ -3676,7 +3676,7 @@ flows:
     title: "adapter가 낸 ACP update를 core가 모아 AcpUpdated로 낸다"
     actor: system
     entries: [system:harness-gui-publish]
-    boundary: [shell-extension, acp]
+    boundary: [harness-host-core, acp]
     code:
       - packages/core/terminal-agents/gui.ts
       - packages/core/terminal-agents/coding-sessions.ts
@@ -3765,7 +3765,7 @@ flows:
     title: 저장본에서 다시 만들어진 탭이 그 터미널의 살아 있는 GUI를 되찾는다
     actor: person
     uses: [route:coding_sessions/list]
-    boundary: [shell-extension, shell]
+    boundary: [harness-host-core, shell]
     code:
       - packages/shell/renderer/terminal/store.ts
       - packages/core/terminal-agents/coding-sessions.ts
@@ -3786,7 +3786,7 @@ flows:
     title: "그 탭의 CLI가 이 폴더에서 가진 지난 session 목록을 최근 순으로 준다"
     actor: person
     uses: [route:coding_sessions/cli_sessions]
-    boundary: [shell-extension, shell]
+    boundary: [harness-host-core, shell]
     code:
       - packages/core/terminal-agents/gui.ts
       - packages/core/harness-gui/claude.ts
@@ -3809,7 +3809,7 @@ flows:
     title: "사람이 붙인 이미지를 탭의 임시 폴더에 쓰고 그 절대 경로를 받는다"
     actor: person
     uses: [route:acp/image_upload]
-    boundary: [shell-extension, shell]
+    boundary: [harness-host-core, shell]
     code:
       - packages/core/terminal-agents/gui.ts
       - packages/core/main/daemon/wiring/terminal-agents.ts
@@ -3831,7 +3831,7 @@ flows:
     title: "tool 줄을 펼칠 때 그 tool 하나의 입력이나 출력을 handle에서 읽는다"
     actor: person
     uses: [route:acp/tool_body]
-    boundary: [shell-extension, acp]
+    boundary: [harness-host-core, acp]
     code:
       - packages/core/terminal-agents/gui.ts
       - packages/core/main/daemon/wiring/terminal-agents.ts
@@ -3853,7 +3853,7 @@ flows:
     title: "대화에 실린 그림 file 링크를 탭의 임시 폴더에서 읽어 그림으로 보이고, 누르면 크게 본다"
     actor: person
     uses: [route:acp/image_read]
-    boundary: [shell-extension, shell]
+    boundary: [harness-host-core, shell]
     code:
       - packages/core/terminal-agents/gui.ts
       - packages/core/main/daemon/wiring/terminal-agents.ts
@@ -3877,7 +3877,7 @@ flows:
     title: "사람 메시지로 되돌리기 전에 되돌아갈 file 목록을 adapter가 dry-run으로 보인다"
     actor: person
     uses: [route:coding_sessions/rewind_preview]
-    boundary: [shell-extension, shell]
+    boundary: [harness-host-core, shell]
     code:
       - packages/core/terminal-agents/gui.ts
       - packages/core/harness-gui/index.ts
@@ -3905,7 +3905,7 @@ flows:
     actor: system
     entries: [system:harness-gui-approval]
     uses: [route:acp/send]
-    boundary: [shell-extension, acp]
+    boundary: [harness-host-core, acp]
     code:
       - packages/core/harness-gui/claude.ts
       - packages/core/harness-gui/codex.ts
@@ -3954,7 +3954,7 @@ flows:
     actor: system
     entries: [system:harness-gui-question]
     uses: [route:acp/send]
-    boundary: [shell-extension, acp]
+    boundary: [harness-host-core, acp]
     code:
       - packages/core/harness-gui/claude.ts
       - packages/core/harness-gui/codex.ts
@@ -3982,7 +3982,7 @@ flows:
     title: "사람이 고른 권한 mode를 CLI에 바꾼다"
     actor: person
     uses: [route:acp/send]
-    boundary: [shell-extension, acp]
+    boundary: [harness-host-core, acp]
     code:
       - packages/core/harness-gui/claude.ts
       - packages/core/harness-gui/codex.ts
@@ -4020,7 +4020,7 @@ flows:
     title: "codex GUI가 thread를 여는 때 사람의 approval 설정에 맞춰 policy를 붙인다"
     actor: shell
     uses: [harness-gui-open:opened, harness-gui-toggle:to-gui]
-    boundary: [shell-extension]
+    boundary: [harness-host-core]
     code:
       - packages/core/harness-gui/codex.ts
     when: "codex adapter만 있다. claude, omp, opencode에는 이 규칙이 없다"
@@ -4043,7 +4043,7 @@ flows:
     title: "사람이 지금 도는 도구를 background로 보낸다"
     actor: person
     uses: [route:acp/send]
-    boundary: [shell-extension, acp]
+    boundary: [harness-host-core, acp]
     code:
       - packages/core/harness-gui/claude.ts
       - packages/core/harness-gui/opencode.ts
@@ -4072,7 +4072,7 @@ flows:
     title: "사람이 하위 agent나 task를 멈추거나 그 agent에 말을 더한다"
     actor: person
     uses: [route:acp/send]
-    boundary: [shell-extension, acp]
+    boundary: [harness-host-core, acp]
     code:
       - packages/core/harness-gui/claude.ts
       - packages/core/harness-gui/codex.ts
@@ -4104,7 +4104,7 @@ flows:
     title: "CLI가 띄운 하위 agent를 도구 줄 아래 lane으로 짝짓고 background task로 올린다"
     actor: system
     entries: [system:harness-gui-subagent]
-    boundary: [shell-extension, acp]
+    boundary: [harness-host-core, acp]
     code:
       - packages/core/harness-gui/claude.ts
       - packages/core/harness-gui/codex.ts
@@ -4132,7 +4132,7 @@ flows:
     title: "CLI의 todo나 계획 항목을 plan 목록으로 그린다"
     actor: system
     entries: [system:harness-gui-plan]
-    boundary: [shell-extension, acp]
+    boundary: [harness-host-core, acp]
     code:
       - packages/core/harness-gui/claude.ts
       - packages/core/harness-gui/codex.ts
@@ -4157,7 +4157,7 @@ flows:
     title: "omp의 model role을 설정 file에서 읽어 고르고, 전역 slow 설정은 건드리지 않는다"
     actor: person
     uses: [route:acp/send]
-    boundary: [shell-extension, acp]
+    boundary: [harness-host-core, acp]
     code:
       - packages/core/harness-gui/omp.ts
     when: "omp adapter만 있다. claude, codex, opencode에는 role 기능이 없어 use_role을 처리하지 않는다"
@@ -4188,7 +4188,7 @@ flows:
     title: "사용 한도가 70%를 넘으면 창마다 단계가 바뀔 때 한 번 알린다"
     actor: system
     entries: [system:harness-gui-usage]
-    boundary: [shell-extension, acp]
+    boundary: [harness-host-core, acp]
     code:
       - packages/core/harness-gui/claude.ts
     steps:
@@ -4209,7 +4209,7 @@ flows:
     title: "사람이 친 슬래시 명령을 CLI에 보내고 그 출력을 명령 출력 줄로 그린다"
     actor: person
     uses: [route:acp/send]
-    boundary: [shell-extension, acp]
+    boundary: [harness-host-core, acp]
     code:
       - packages/core/harness-gui/claude.ts
       - packages/core/harness-gui/codex.ts
@@ -4243,7 +4243,7 @@ flows:
     title: "opencode의 undo, redo, new를 server의 revert와 session 생성으로 옮긴다"
     actor: person
     uses: [route:acp/send]
-    boundary: [shell-extension, acp]
+    boundary: [harness-host-core, acp]
     code:
       - packages/core/harness-gui/opencode.ts
     when: "opencode adapter만 있다. claude, codex, omp에는 undo와 redo 입력이 없다"
@@ -4280,7 +4280,7 @@ flows:
     title: "사람이 친 ! 글을 모델에 보내지 않고 사람 쪽 shell 줄 하나로 돌린다"
     actor: person
     uses: [route:acp/send]
-    boundary: [shell-extension, acp]
+    boundary: [harness-host-core, acp]
     code:
       - packages/core/harness-gui/claude.ts
       - packages/core/harness-gui/codex.ts
@@ -4315,7 +4315,7 @@ flows:
     title: "다른 client(TUI 등)가 보낸 사람 글을 창에 사람 메시지로 그린다"
     actor: system
     entries: [system:harness-gui-user-message]
-    boundary: [shell-extension, acp]
+    boundary: [harness-host-core, acp]
     code:
       - packages/core/harness-gui/index.ts
       - packages/core/harness-gui/codex.ts
@@ -4350,7 +4350,7 @@ flows:
     title: "opencode GUI의 탭 전용 server 비밀번호를 spawn env와 0600 file에만 둔다"
     actor: shell
     uses: [harness-gui-open:opened]
-    boundary: [shell-extension]
+    boundary: [harness-host-core]
     code:
       - packages/core/harness-gui/opencode.ts
     when: "opencode adapter만 있다. 탭 전용 server를 띄울 때다"
@@ -4376,7 +4376,7 @@ flows:
     title: "GUI가 띄우는 CLI의 env에서 상위 session 표지는 빼고 provider key와 탭의 hook env는 남긴다"
     actor: shell
     uses: [harness-gui-open:opened, harness-gui-toggle:to-gui]
-    boundary: [shell-extension, shell]
+    boundary: [harness-host-core, shell]
     code:
       - packages/core/terminal-agents/gui.ts
       - packages/core/main/daemon/wiring/terminal-agents.ts

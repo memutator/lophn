@@ -4,7 +4,7 @@ lead만 고친다. `tools/status.py object-graph build`가 `tasks/*.md`에서 id
 
 | id | 단위 | wave | 선행 | 상태 | branch | commit | 기록 |
 |---|---|---|---|---|---|---|---|
-| `object-graph-app-delete` | object-graph | 0 | object-graph-run | todo |  |  |  |
+| `object-graph-app-delete` | object-graph | 0 | object-graph-run | running | object-graph/object-graph-app-delete |  |  |
 | `object-graph-declare` | object-graph | 0 | 없음 | merged | object-graph/object-graph-declare | fb3c24b39 |  |
 | `object-graph-run` | object-graph | 0 | object-graph-declare | merged | object-graph/object-graph-run | ea67c5442 |  |
 | `agent-memory-entries` | agent-memory | 1 | 없음 | todo |  |  |  |

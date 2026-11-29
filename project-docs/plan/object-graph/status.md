@@ -8,7 +8,7 @@ lead만 고친다. `tools/status.py object-graph build`가 `tasks/*.md`에서 id
 | `object-graph-declare` | object-graph | 0 | 없음 | merged | object-graph/object-graph-declare | fb3c24b39 |  |
 | `object-graph-run` | object-graph | 0 | object-graph-declare | merged | object-graph/object-graph-run | ea67c5442 |  |
 | `agent-memory-entries` | agent-memory | 1 | 없음 | review | agent-memory/agent-memory-entries | 82b60ebbd | SDK 판은 land rebase에서 1.24.0으로 |
-| `object-graph-process-state` | object-graph | 1 | 없음 | review | object-graph/object-graph-process-state | 27e70d3e4 |  |
+| `object-graph-process-state` | object-graph | 1 | 없음 | merged | object-graph/object-graph-process-state | d2172f0d7 |  |
 | `object-kinds-accounts` | object-kinds | 1 | 없음 | merged | object-kinds/object-kinds-accounts | ee4be0c0f | merge 때 module-catalog harness-accounts note 고침 |
 | `object-kinds-agent` | object-kinds | 1 | object-kinds-session, object-kinds-job-artifact, agent-memory-entries | todo |  |  |  |
 | `object-kinds-job-artifact` | object-kinds | 1 | 없음 | merged | object-kinds/object-kinds-job-artifact | 780f68ff2 | wave 0 land 뒤 merge |

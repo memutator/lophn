@@ -1,12 +1,15 @@
 import { createIdSource, err, ok, type Result } from "../../../../base/mod.ts";
 import { publishStateChanged } from "../../../../protocol/events/changes.ts";
+import { DEFAULT_CALL_POLICY } from "../../../../protocol/lophn-agent/call-policy.ts";
 import {
   PLUGIN_SETTINGS_FOLDER,
   PLUGIN_SETTINGS_KEY,
   PLUGINS_OFF_KEY,
   PLUGINS_TRUST_KEY,
 } from "../../../../protocol/plugins/mod.ts";
+import { callPolicySetting } from "../../../config/setting-declarations.ts";
 import { nodeLaunchBackend } from "../../../plugins/backend-launch.ts";
+import { createPluginEvents } from "../../../plugins/events/mod.ts";
 import {
   createPluginBackends,
   createPluginBundles,
@@ -38,6 +41,7 @@ const timers = {
 export const pluginsWiring: WiringFactory = () => {
   let stopWatching: (() => void) | undefined;
   let stopBackends: (() => Promise<void>) | undefined;
+  let stopEvents: (() => void) | undefined;
   // build가 채운다.
   let startUp: (() => Promise<void>) | undefined;
   return {
@@ -163,6 +167,15 @@ export const pluginsWiring: WiringFactory = () => {
         lifecycle.reconcile().catch((thrown) => log("reconcile", thrown));
       });
       stopBackends = () => backends.stopAll();
+      stopEvents = createPluginEvents({
+        host: pluginHost,
+        backends,
+        failures,
+        delivery: ctx.eventDelivery,
+        policy: () =>
+          ctx.settings.get(callPolicySetting) ?? DEFAULT_CALL_POLICY,
+        clock: ctx.clock,
+      }).stop;
 
       // 폴더는 지켜보지 않는다. 설정 `plugins.*`가 바뀔 때만 다시 읽는다(trust·off는 전부, 설정 값은 그 plugin만).
       stopWatching = ctx.bus.subscribe([{ types: ["StateChanged"] }], {
@@ -246,6 +259,7 @@ export const pluginsWiring: WiringFactory = () => {
     },
     closeIntake() {
       stopWatching?.();
+      stopEvents?.();
     },
     async closeChildren() {
       await stopBackends?.();

@@ -24,6 +24,7 @@ import {
 } from "../../../../protocol/lophn-agent/page-view.ts";
 import { PHONE_TAB_TEXT } from "../../../../protocol/phone/drive.ts";
 import type { AuthenticatedContext } from "../../../../protocol/server/mod.ts";
+import { createOwnedTables } from "../../../../protocol/objects/owned.ts";
 import { createAppViews } from "../../../apps/views/mod.ts";
 import {
   createHostQueue,
@@ -662,30 +663,33 @@ test("phone 탭 열기: 도는 preview가 없으면 conflict, 폰이 그 preview
 // 고르는 것이 틀리면 agent의 누르기가 엉뚱한 화면이나 진짜 data에 닿는다.
 test("요청은 그 앱의 preview view를 연 기기에만 가고, live view나 기기가 아닌 owner의 view는 고르지 않으며, preview view가 없으면 폰에 묻지 않고 unavailable이다", async () => {
   const REL = id("rel", 1);
-  const views = createAppViews({
-    appStatus: () => ok("active" as const),
-    deviceKind: (owner) => (owner.startsWith("device:") ? "phone" : null),
-    log: () => {},
-    live: () => Promise.resolve(ok({ release: REL, process_nonce: "live" })),
-    preview: () =>
-      Promise.resolve(
+  const views = createAppViews(
+    {
+      appStatus: () => ok("active" as const),
+      deviceKind: (owner) => (owner.startsWith("device:") ? "phone" : null),
+      log: () => {},
+      live: () => Promise.resolve(ok({ release: REL, process_nonce: "live" })),
+      preview: () =>
+        Promise.resolve(
+          ok({
+            release: null,
+            bundle_hash: "3".repeat(64),
+            process_nonce: "pre",
+          }),
+        ),
+      release: () =>
         ok({
-          release: null,
-          bundle_hash: "3".repeat(64),
-          process_nonce: "pre",
+          bundle_hash: "1".repeat(64),
+          screens: [{ key: "home", places: ["phone", "tab"] }],
+          subscriptions: [],
         }),
-      ),
-    release: () =>
-      ok({
-        bundle_hash: "1".repeat(64),
-        screens: [{ key: "home", places: ["phone", "tab"] }],
-        subscriptions: [],
-      }),
-    phoneCapabilities: () => Promise.resolve(ok([])),
-    lookup: {} as never,
-    path: {} as never,
-    publish: () => {},
-  });
+      phoneCapabilities: () => Promise.resolve(ok([])),
+      lookup: {} as never,
+      path: {} as never,
+      publish: () => {},
+    },
+    createOwnedTables().table,
+  );
   const view = (mode: "live" | "preview", app: string, n: number) => ({
     view: `view-${n}`.padEnd(8, "0"),
     mode,

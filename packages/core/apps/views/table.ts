@@ -19,6 +19,7 @@ import type {
   AppViewsOpenInput,
   AppViewsOpenOutput,
 } from "../../../protocol/apps/views.ts";
+import type { ObjectGraphMain } from "../../object-graph/ports.ts";
 import type { AppViewsPorts, ReleaseView } from "./ports.ts";
 
 /** owner마다 열어 둘 수 있는 view 수. 넘으면 가장 오래 쓰지 않은 view를 내보낸다. */
@@ -88,8 +89,32 @@ function lostOf(failure: BindFailure): LostReason {
   }
 }
 
-export function createViewTable(ports: AppViewsPorts) {
+export function createViewTable(
+  ports: AppViewsPorts,
+  owned: ObjectGraphMain["owned"],
+) {
   const entries = new Map<string, ViewEntry>();
+  // 앱 id → 그 앱 view의 entries key. 앱을 지우면 그 앱의 view가 표에서 빠진다.
+  const keysOfApp = owned<Set<string>>("app", {
+    drop: (_, keys) => {
+      for (const key of keys) entries.delete(key);
+    },
+  });
+
+  function add(key: string, entry: ViewEntry): void {
+    entries.set(key, entry);
+    const keys = keysOfApp.get(entry.args.app) ?? new Set<string>();
+    keys.add(key);
+    keysOfApp.set(entry.args.app, keys);
+  }
+
+  function remove(key: string): boolean {
+    const entry = entries.get(key);
+    if (entry === undefined) return false;
+    entries.delete(key);
+    keysOfApp.get(entry.args.app)?.delete(key);
+    return true;
+  }
   let tick = 0;
 
   function touch(entry: ViewEntry): void {
@@ -292,7 +317,7 @@ export function createViewTable(ports: AppViewsPorts) {
       if (oldest === undefined || entry.used < oldest.used) oldest = entry;
     }
     if (count < VIEWS_PER_OWNER || oldest === undefined) return;
-    entries.delete(keyOf(owner, oldest.view));
+    remove(keyOf(owner, oldest.view));
     lose(oldest, "evicted");
   }
 
@@ -346,7 +371,7 @@ export function createViewTable(ports: AppViewsPorts) {
       };
       apply(entry, bound.value);
       touch(entry);
-      entries.set(key, entry);
+      add(key, entry);
       return ok(outputOf(entry));
     },
 
@@ -356,13 +381,13 @@ export function createViewTable(ports: AppViewsPorts) {
     },
 
     close(owner: string, view: string): boolean {
-      return entries.delete(keyOf(owner, view));
+      return remove(keyOf(owner, view));
     },
 
     /** host가 owner의 연결을 잃었다. 그 owner의 view를 모두 지운다. 받을 곳이 없으니 event는 내지 않는다. */
     closeOwner(owner: string): void {
       for (const [key, entry] of entries) {
-        if (entry.owner === owner) entries.delete(key);
+        if (entry.owner === owner) remove(key);
       }
     },
 

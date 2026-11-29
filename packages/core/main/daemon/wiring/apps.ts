@@ -281,6 +281,7 @@ export const appsWiring: WiringFactory = () => {
         }
       };
       const appsControl = createAppsControl({
+        owned: ctx.objects.owned,
         clock: ctx.clock,
         ledgerPath: ctx.ledgerPath,
         readers: runtime.readers,
@@ -506,71 +507,83 @@ export const appsWiring: WiringFactory = () => {
         log: sync,
       });
       // 앱 화면의 view 표(`app_views/*`). 메모리에만 있다. 앱 event와 다시 묶음은 `AppViewEvent`로 owner의 Gateway에 간다.
-      views = createAppViews({
-        // remote wiring이 뒤에 채우는 `deviceKind`는 부를 때 읽는다.
-        deviceKind: (owner) => ctx.deviceKind(owner),
-        appStatus(app) {
-          const loaded = loadApp(link.sql, app);
-          if (!loaded.ok) return loaded;
-          if (loaded.value === null) return ok(null);
-          return ok(loaded.value.status === "archived" ? "archived" : "active");
-        },
-        async live(app) {
-          const observed = await appsControl.client.observe(app);
-          if (!observed.ok) return observed;
-          const value = observed.value;
-          return ok(
-            value !== null &&
-              value.mode === "live" &&
-              value.ready &&
-              value.release !== null &&
-              value.process_nonce !== ""
-              ? {
-                  release: value.release as Id<"rel">,
-                  process_nonce: value.process_nonce,
-                }
-              : null,
-          );
-        },
-        preview: (app) => readyPreview(appsControl, app),
-        release(app, release) {
-          const loaded = loadActiveDeclaration(link.sql, app, release);
-          if (!loaded.ok) return loaded;
-          if (loaded.value === null) return ok(null);
-          return ok({
-            bundle_hash: loaded.value.release.bundle_hash,
-            screens: loaded.value.declaration.screens,
-            subscriptions: loaded.value.declaration.subscriptions ?? [],
-          });
-        },
-        async phoneCapabilities(app, target) {
-          if (target.mode === "preview") {
-            const declared = await appsControl.previews.declared(
-              app,
-              target.process_nonce,
-            );
-            if (!declared.ok) return declared;
-            return ok([...(declared.value?.phone_capabilities ?? [])]);
-          }
-          const loaded = loadActiveDeclaration(link.sql, app, target.release);
-          if (!loaded.ok) return loaded;
-          if (loaded.value === null) return ok([]);
-          return usablePhoneCapabilities(link.sql, app, loaded.value.facts);
-        },
-        lookup: appToolLookupOf(link.sql, appsControl.previews),
-        path,
-        log: appLogWriter({
-          request: (op, payload) => appsControl.channel.request(op, payload),
-        }),
-        publish(app, payload) {
-          ctx.peek.bus?.publish({
-            type: "AppViewEvent",
-            subject: app,
-            at: ctx.clock.now(),
-            payload,
-          } as BusEvent);
-        },
+      // 지운 앱의 supervisor 표(log handle, memory 관측)를 비운다. core의 앱별 표는 owned 표라 저절로 빠진다.
+      ctx.objects.cleanup({
+        kind: "app",
+        name: "apps.supervisor-state",
+        on: "removed",
+        run: (id) => appsControl.dropInSupervisor(id),
       });
+      views = createAppViews(
+        {
+          // remote wiring이 뒤에 채우는 `deviceKind`는 부를 때 읽는다.
+          deviceKind: (owner) => ctx.deviceKind(owner),
+          appStatus(app) {
+            const loaded = loadApp(link.sql, app);
+            if (!loaded.ok) return loaded;
+            if (loaded.value === null) return ok(null);
+            return ok(
+              loaded.value.status === "archived" ? "archived" : "active",
+            );
+          },
+          async live(app) {
+            const observed = await appsControl.client.observe(app);
+            if (!observed.ok) return observed;
+            const value = observed.value;
+            return ok(
+              value !== null &&
+                value.mode === "live" &&
+                value.ready &&
+                value.release !== null &&
+                value.process_nonce !== ""
+                ? {
+                    release: value.release as Id<"rel">,
+                    process_nonce: value.process_nonce,
+                  }
+                : null,
+            );
+          },
+          preview: (app) => readyPreview(appsControl, app),
+          release(app, release) {
+            const loaded = loadActiveDeclaration(link.sql, app, release);
+            if (!loaded.ok) return loaded;
+            if (loaded.value === null) return ok(null);
+            return ok({
+              bundle_hash: loaded.value.release.bundle_hash,
+              screens: loaded.value.declaration.screens,
+              subscriptions: loaded.value.declaration.subscriptions ?? [],
+            });
+          },
+          async phoneCapabilities(app, target) {
+            if (target.mode === "preview") {
+              const declared = await appsControl.previews.declared(
+                app,
+                target.process_nonce,
+              );
+              if (!declared.ok) return declared;
+              return ok([...(declared.value?.phone_capabilities ?? [])]);
+            }
+            const loaded = loadActiveDeclaration(link.sql, app, target.release);
+            if (!loaded.ok) return loaded;
+            if (loaded.value === null) return ok([]);
+            return usablePhoneCapabilities(link.sql, app, loaded.value.facts);
+          },
+          lookup: appToolLookupOf(link.sql, appsControl.previews),
+          path,
+          log: appLogWriter({
+            request: (op, payload) => appsControl.channel.request(op, payload),
+          }),
+          publish(app, payload) {
+            ctx.peek.bus?.publish({
+              type: "AppViewEvent",
+              subject: app,
+              at: ctx.clock.now(),
+              payload,
+            } as BusEvent);
+          },
+        },
+        ctx.objects.owned,
+      );
       ctx.provide("appViews", views);
       const snapshotStore = createSnapshots({
         dataRoot: ctx.root.path,

@@ -53,6 +53,7 @@ import type {
 import { openConnection } from "../../../storage/ledger/mod.ts";
 import { BACKUP_BLOB_PURPOSE } from "../../data/blobs.ts";
 import { loadApps } from "../../registration/mod.ts";
+import type { ObjectGraphMain } from "../../../object-graph/ports.ts";
 import type { ConnectFacts } from "../../runtime/connect.ts";
 import type { DesiredApp } from "../../runtime/supervisor/mod.ts";
 import type { SupervisorClient } from "../../runtime/supervisor-link.ts";
@@ -85,6 +86,8 @@ type Envelope = {
 };
 
 type ActivationDeps = {
+  // 앱 id를 key로 드는 owned 표를 만든다(앱을 지우면 그 앱의 기억이 빠진다).
+  owned: ObjectGraphMain["owned"];
   clock: Clock;
   ids: IdSource;
   ledgerPath: string;
@@ -180,9 +183,10 @@ export function createActivationDriver(deps: ActivationDeps): ActivationDriver {
   });
   let late: ActivationLate | undefined;
   // record_backup이 싣는 보호 blob 준비 결과. 준비한 시도 안에서만 쓴다.
-  const preparedBackups = new Map<string, PreparedBlob>();
+  // 앱 id → 그 앱의 `${release}:${attempt}` → blob.
+  const preparedBackups = deps.owned<Map<string, PreparedBlob>>("app");
   // 운영 desired를 마지막으로 알린 근거. 같으면 다시 만들지 않는다.
-  const lastKeys = new Map<string, string>();
+  const lastKeys = deps.owned<string>("app");
   function withLedger<T>(read: (sql: Sql) => T): Result<T> {
     const opened = openConnection(deps.ledgerPath);
     if (!opened.ok) return unavailable("ledger is unavailable");
@@ -554,10 +558,13 @@ export function createActivationDriver(deps: ActivationDeps): ActivationDriver {
         if (prepared.value.hash !== done.value.backup_hash) {
           return unavailable("preserved backup differs from the backup file");
         }
-        preparedBackups.set(
+        const blobs =
+          preparedBackups.get(attempt.app) ?? new Map<string, PreparedBlob>();
+        blobs.set(
           `${attempt.release}:${attempt.attempt}`,
           prepared.value as PreparedBlob,
         );
+        preparedBackups.set(attempt.app, blobs);
         return ok({
           result: done.value.result,
           backup_hash: prepared.value.hash,
@@ -588,7 +595,11 @@ export function createActivationDriver(deps: ActivationDeps): ActivationDriver {
     core: {
       release: (id) => Promise.resolve(currentRelease(id)),
       async recordBackup(input) {
-        const blob = preparedBackups.get(`${input.release}:${input.attempt}`);
+        const key = `${input.release}:${input.attempt}`;
+        let blob: PreparedBlob | undefined;
+        for (const blobs of preparedBackups.values()) {
+          blob = blobs.get(key) ?? blob;
+        }
         if (blob === undefined) return unavailable("no preserved backup");
         return await send(
           activationRecordBackup.name,

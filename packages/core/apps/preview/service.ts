@@ -15,6 +15,7 @@ import type {
   previewsStopOutputSchema,
 } from "../../../protocol/apps/mod.ts";
 import type { AuthenticatedContext } from "../../../protocol/server/mod.ts";
+import type { ObjectGraphMain } from "../../object-graph/ports.ts";
 import {
   type CommandDeclaration,
   requiredHandlerNames,
@@ -85,6 +86,8 @@ type PreviewServiceDeps = {
   // 없으면 시작은 unavailable이다(준비된 bundle을 열 방법이 없다).
   bundles?: PreviewBundles;
   releases?: PreviewReleases;
+  // 앱 id를 key로 드는 owned 표를 만든다(앱을 지우면 그 앱의 preview 자리가 빠진다).
+  owned: ObjectGraphMain["owned"];
   // 그 앱의 preview가 생기거나 없어졌다. 화면이 previews.get을 다시 읽게 app_runtime 변경을 낸다.
   changed: (app: string) => void;
   // check가 ready를 보는 간격 사이에 기다린다. 기본은 setTimeout이다.
@@ -186,10 +189,11 @@ export function unattachedPreviewService(): PreviewService {
 
 export function createPreviewService(deps: PreviewServiceDeps): PreviewService {
   // 이 service가 시작한 살아 있는 preview. 앱마다 하나다.
-  const live = new Map<
-    string,
-    { nonce: string; declared: PreviewDeclared; bundle_hash: string }
-  >();
+  const live = deps.owned<{
+    nonce: string;
+    declared: PreviewDeclared;
+    bundle_hash: string;
+  }>("app");
 
   async function gate(
     ctx: AuthenticatedContext,

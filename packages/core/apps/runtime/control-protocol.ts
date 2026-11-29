@@ -27,6 +27,8 @@ export const SUPERVISOR_OPS = {
   restart: "apps.restart",
   // 그 앱의 broker 연결을 새 요청부터 막는다. 이미 한 전송은 취소하지 않는다.
   block: "apps.block",
+  // 지운 앱의 supervisor 표(log handle, memory 관측)를 비운다.
+  forget: "apps.forget",
   // 앱 log file에 줄 하나를 쓴다. 쓰는 쪽은 supervisor 하나다.
   appendLog: "apps.append_log",
   // core가 앱 process에 보내는 호출 하나와 뒤집은 changeset 적용. supervisor는 그 process의

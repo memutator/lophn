@@ -10,14 +10,18 @@ import type { MemoryHandler } from "../../server/mod.ts";
 import { callView } from "./call.ts";
 import { deliverAppEvent, type PublishedAppEvent } from "./events.ts";
 import type { AppViewsPorts } from "./ports.ts";
+import type { ObjectGraphMain } from "../../object-graph/ports.ts";
 import { createViewTable } from "./table.ts";
 
 export type { AppViewsPorts, ReleaseView } from "./ports.ts";
 export type { PublishedAppEvent } from "./events.ts";
 export { VIEWS_PER_OWNER } from "./table.ts";
 
-export function createAppViews(ports: AppViewsPorts) {
-  const table = createViewTable(ports);
+export function createAppViews(
+  ports: AppViewsPorts,
+  owned: ObjectGraphMain["owned"],
+) {
+  const table = createViewTable(ports, owned);
   return {
     open: (owner: string, input: AppViewsOpenInput) => table.open(owner, input),
     async call(

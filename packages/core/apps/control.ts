@@ -13,6 +13,7 @@ import {
   ok,
   type Result,
 } from "../../base/mod.ts";
+import type { ObjectGraphMain } from "../object-graph/ports.ts";
 import { platformEntry } from "../install-and-update/mod.ts";
 import { bundleFileStore } from "../../protocol/apps/app-storage.ts";
 import { appTools } from "../../protocol/apps/declaration/read.ts";
@@ -109,6 +110,7 @@ import {
   withAppLogFile,
   withRuntimeObservation,
 } from "./runtime/reads.ts";
+import { SUPERVISOR_OPS } from "./runtime/control-protocol.ts";
 import type { DesiredApp } from "./runtime/supervisor/mod.ts";
 import {
   createAppProcessLink,
@@ -254,6 +256,8 @@ export function appsOperationPolicies(): OperationPolicy[] {
 }
 
 type AppsControlDeps = {
+  // 앱 id를 key로 드는 owned 표를 만든다. 원하는 상태와 preview·activation의 표가 쓴다.
+  owned: ObjectGraphMain["owned"];
   clock: Clock;
   ledgerPath: string;
   readers: {
@@ -363,8 +367,8 @@ type AppsControl = {
   // 원하는 앱 상태를 supervisor에 알린다. 마지막 상태를 기억해 supervisor가 다시 떠도
   // 같은 상태로 맞춘다(releases 조립이 활성 release를 보고 부른다).
   reconcile(desired: DesiredApp): Promise<Result<void>>;
-  // 지운 앱의 마지막 원하는 상태를 잊는다(sweep이 다시 알리지 않게).
-  forget(app: string): void;
+  // 지운 앱의 supervisor 표(log handle, memory 관측)를 비운다. 감독 pipe가 묶여 있지 않으면 할 일이 없다(다시 뜬 supervisor는 표가 비어 있다).
+  dropInSupervisor(app: string): Promise<Result<void>>;
   // activation 진행·운영 DesiredApp 맞춤. 조립이 없으면 null이다.
   readonly activation: ActivationDriver | null;
   // supervisor 감독 callback의 message. credential 요청과 진단을 처리한다.
@@ -413,7 +417,8 @@ export function createAppsControl(deps: AppsControlDeps): AppsControl {
   const channel = createSupervisorChannel();
   const client = createSupervisorClient(channel);
   const link = createAppProcessLink(channel);
-  const desired = new Map<string, DesiredApp>();
+  // 지운 앱의 마지막 원하는 상태는 owned 표라 저절로 빠진다(sweep이 다시 알리지 않는다).
+  const desired = deps.owned<DesiredApp>("app");
   let issuer: AppCredentialIssuer | undefined;
 
   const facts: ConnectFacts = {
@@ -488,6 +493,7 @@ export function createAppsControl(deps: AppsControlDeps): AppsControl {
 
   const previewService: PreviewService | undefined = deps.previews
     ? createPreviewService({
+        owned: deps.owned,
         clock: deps.clock,
         nonce: deps.previews.nonce ?? (() => crypto.randomUUID()),
         changed: deps.previews.changed,
@@ -858,6 +864,7 @@ export function createAppsControl(deps: AppsControlDeps): AppsControl {
     deps.activation === undefined
       ? null
       : createActivationDriver({
+          owned: deps.owned,
           clock: deps.clock,
           ids:
             deps.ids ??
@@ -953,8 +960,10 @@ export function createAppsControl(deps: AppsControlDeps): AppsControl {
     previews: previewService ?? unattachedPreviewService(),
     facts,
     reconcile: reconcileApp,
-    forget(app) {
-      desired.delete(app);
+    async dropInSupervisor(app) {
+      if (!channel.bound) return ok(undefined);
+      const answered = await channel.request(SUPERVISOR_OPS.forget, { app });
+      return answered.ok ? ok(undefined) : answered;
     },
     activation,
     onSupervisorMessage(message) {

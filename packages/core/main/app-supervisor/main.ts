@@ -57,17 +57,19 @@ function writeFrame(bytes: Uint8Array): Promise<void> {
 
 const port: { value: number } = { value: 0 };
 
-// 앱마다 고정 자리의 socket이다. 같은 앱은 다시 떠도 같은 경로를 쓰므로 이전 자식이 남긴 파일을
+// 자리를 쥔 앱마다 고정 자리의 socket이다. 자리를 쥔 동안 같은 앱은 같은 경로를 쓰므로 이전 자식이 남긴 파일을
 // 새 자식 전에 그 경로에서 지우면 되고, socket 경로가 OS의 한도 안에 든다.
-// 이전 자식이 남긴 socket 파일은 종료 확인 뒤에 지운다.
+// 자리는 자식 process가 끝난 것을 확인한 뒤에 돌려주고(`releaseSockets`), 이전 자식이 남긴 socket 파일은 다음에 그 번호를 받는 자식이 띄우기 전에 지운다.
 const slots = new Map<string, number>();
 // socket 폴더는 data root마다 나뉘므로 core와 같은 LOPHN_HOME이 있어야 한다.
 const dataRoot = process.env.LOPHN_HOME;
-// 앱의 broker·control socket 자리. 자리는 앱마다 한 번 정하고 계속 쓴다. 파일은 건드리지 않는다.
+// 앱의 broker·control socket 자리. 쥔 자리가 있으면 그것을, 없으면 비어 있는 가장 작은 번호를 준다. 파일은 건드리지 않는다.
 function workspaceOf(app: string): { broker: string; control: string } {
   let slot = slots.get(app);
   if (slot === undefined) {
-    slot = slots.size;
+    const taken = new Set(slots.values());
+    slot = 0;
+    while (taken.has(slot)) slot += 1;
     if (slot >= SOCKET_SLOTS) throw new Error("no free app socket slot");
     slots.set(app, slot);
   }
@@ -152,6 +154,7 @@ const assembled = assembleSupervisor({
     windows: windowsEnvironment(),
   },
   socketPaths: socketPathsOf,
+  releaseSockets: (key) => void slots.delete(key),
   nonce: () => crypto.randomUUID(),
   wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   spawn: (launch) => spawnApp(launch),

@@ -9,6 +9,7 @@ import {
   type Result,
 } from "../../../base/mod.ts";
 import { createKnownSecretRegistry } from "../../../base/redaction/mod.ts";
+import { createOwnedTables } from "../../../protocol/objects/mod.ts";
 import {
   appCallTool,
   processApplyRequestSchema,
@@ -141,6 +142,8 @@ type SupervisorIo = {
   ids: IdSource;
   environment: AppEnvironment;
   socketPaths: (app: string) => { broker: string; control: string };
+  // 그 key(`<app>` 또는 `preview:<app>`)의 자식 process가 끝난 것을 확인한 뒤 socket 자리를 돌려준다.
+  releaseSockets: (key: string) => void;
   nonce: () => string;
   wait: (ms: number) => Promise<void>;
   spawn: (launch: AppLaunch) => Promise<Spawned>;
@@ -325,14 +328,18 @@ export function assembleSupervisor(io: SupervisorIo): Assembly {
     credential: "",
     apiPort: 0,
   };
-  const memories = new Map<string, MemoryObserver>();
+  // 앱 id를 key로 드는 표는 core가 지운 앱을 알리는 `apps.forget`으로 비운다.
+  const tables = createOwnedTables();
+  const memories = tables.table<MemoryObserver>("app", {
+    drop: (_, memory) => memory.stop(),
+  });
   // 자식 nonce별 app credential과 stderr 꼬리. 자식이 끝나면 지운다.
   const credentials = new Map<string, string>();
   // nonce별 bundle hash. 예외 stack을 그 release의 봉인된 bundle 사본으로 풀 때 쓴다.
   const bundleHashes = new Map<string, string>();
   const tails = new Map<string, string>();
   const waiting = new Map<string, (credential: string) => void>();
-  const logFiles = new Map<string, AppLogFile>();
+  const logFiles = tables.table<AppLogFile>("app");
   // log file은 disk에 남으므로 credential pattern 말고 supervisor가 core에서 받은 secret 값도 지운다.
   const knownSecrets = createKnownSecretRegistry();
   const redact = lineRedactor(knownSecrets);
@@ -751,6 +758,7 @@ export function assembleSupervisor(io: SupervisorIo): Assembly {
         await broker.closed(nonce);
         throw thrown;
       }
+      void spawned.exited.then(() => io.releaseSockets(request.app));
       const stderr = tee(spawned.stderr, nonce);
       const file = logFileOf(request.app);
       if (file) {
@@ -885,7 +893,10 @@ export function assembleSupervisor(io: SupervisorIo): Assembly {
         await previewBroker.closed(request.nonce);
         throw thrown;
       }
-      void spawned.exited.then(() => previewBroker.closed(request.nonce));
+      void spawned.exited.then(() => {
+        void previewBroker.closed(request.nonce);
+        io.releaseSockets(`preview:${request.app}`);
+      });
       // preview 출력은 app log file에 남기지 않는다.
       discard(spawned.stdout);
       discard(spawned.stderr);
@@ -970,6 +981,11 @@ export function assembleSupervisor(io: SupervisorIo): Assembly {
     [SUPERVISOR_OPS.block]: (payload) => {
       const input = parse(blockInputSchema, payload);
       return Promise.resolve({ blocked: broker.blockApp(input.app) });
+    },
+    [SUPERVISOR_OPS.forget]: (payload) => {
+      const input = parse(observeInputSchema, payload);
+      tables.removed({ kind: "app", id: input.app });
+      return Promise.resolve({ forgotten: true });
     },
     [SUPERVISOR_OPS.appendLog]: (payload) => {
       const input = parse(appendLogInputSchema, payload);

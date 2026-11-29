@@ -79,7 +79,6 @@ test("app.delete가 끝나면 그 앱의 폴더와 고정만 지워지고 다른
       { app: KEPT, skill: "guide" },
     ];
     settings["coding-agent.deployed_skills"] = [{ app: GONE, skill: "guide" }];
-    const forgotten: string[] = [];
     const wiring = appsDeleteWiring();
     const settingsReader = {
       get: (setting: { key: string }) => settings[setting.key],
@@ -119,7 +118,6 @@ test("app.delete가 끝나면 그 앱의 폴더와 고정만 지워지고 다른
       appsControl: {
         facts: { app: () => Promise.resolve(ok(null)) },
         previews: { current: () => Promise.resolve(ok(null)) },
-        forget: (app: string) => forgotten.push(app),
       },
       rewindFiles: { store: { removeSession: () => Promise.resolve() } },
       settings: settingsReader,
@@ -165,7 +163,6 @@ test("app.delete가 끝나면 그 앱의 폴더와 고정만 지워지고 다른
       true,
     );
     assert.strictEqual(await exists(`${root}/secrets.json`), true);
-    assert.deepStrictEqual(forgotten, [GONE]);
     assert.deepStrictEqual(settings["lophn-agent.extensions.deployed_skills"], [
       { app: KEPT, skill: "guide" },
     ]);
@@ -199,7 +196,6 @@ test("supervisor가 이 앱의 process를 아직 갖고 있으면 app.delete는 
           observe: () =>
             Promise.resolve(ok({ process_nonce: "n1", app: GONE })),
         },
-        forget: () => {},
       },
     } as unknown as WiringContext);
     assert.ok(built.ok);

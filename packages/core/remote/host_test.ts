@@ -97,6 +97,7 @@ import {
 } from "../../protocol/remote/mod.ts";
 import type { Tx } from "../../protocol/server/mod.ts";
 import { workflowEdit } from "../../protocol/workflows/routes.ts";
+import { createOwnedTables } from "../../protocol/objects/owned.ts";
 import { appViewHandlers, createAppViews } from "../apps/views/mod.ts";
 import { devicesSetting } from "../config/shell-settings.ts";
 import { createBus } from "../events/mod.ts";
@@ -359,45 +360,48 @@ function setup(real?: {
     };
   const admission = createAdmission();
   const bus = createBus();
-  const views = createAppViews({
-    appStatus: () => ok("active"),
-    deviceKind: (owner) => (owner.startsWith("device:") ? "phone" : null),
-    log: () => {},
-    live: async () => ok({ release: viewRelease, process_nonce: "live" }),
-    preview: async () => ok(null),
-    release: () =>
-      ok({
-        bundle_hash: "a".repeat(64),
-        screens: [{ key: "main", places: ["phone"] }],
-        subscriptions: [{ source: "ops", event: "limit" }],
-      }),
-    phoneCapabilities: () => Promise.resolve(ok([])),
-    lookup: {
-      find: (_app, release, _kind, name) =>
-        ok(
-          name === "save"
-            ? { release: release as never, effect: "write", public: false }
-            : null,
-        ),
-      findPreview: async () => ok(null),
-    },
-    path: {
-      call: async () => {
-        reached.push("app operation");
-        return ok({
-          invocation: null,
-          outcome: { status: "succeeded" as const, result: { done: true } },
-        });
+  const views = createAppViews(
+    {
+      appStatus: () => ok("active"),
+      deviceKind: (owner) => (owner.startsWith("device:") ? "phone" : null),
+      log: () => {},
+      live: async () => ok({ release: viewRelease, process_nonce: "live" }),
+      preview: async () => ok(null),
+      release: () =>
+        ok({
+          bundle_hash: "a".repeat(64),
+          screens: [{ key: "main", places: ["phone"] }],
+          subscriptions: [{ source: "ops", event: "limit" }],
+        }),
+      phoneCapabilities: () => Promise.resolve(ok([])),
+      lookup: {
+        find: (_app, release, _kind, name) =>
+          ok(
+            name === "save"
+              ? { release: release as never, effect: "write", public: false }
+              : null,
+          ),
+        findPreview: async () => ok(null),
       },
+      path: {
+        call: async () => {
+          reached.push("app operation");
+          return ok({
+            invocation: null,
+            outcome: { status: "succeeded" as const, result: { done: true } },
+          });
+        },
+      },
+      publish: (app, payload) =>
+        bus.publish({
+          type: "AppViewEvent",
+          subject: app,
+          at: clock.now(),
+          payload,
+        }),
     },
-    publish: (app, payload) =>
-      bus.publish({
-        type: "AppViewEvent",
-        subject: app,
-        at: clock.now(),
-        payload,
-      }),
-  });
+    createOwnedTables().table,
+  );
   const timers = new Map<number, { run: () => void; ms: number }>();
   let nextTimer = 0;
   // 명단을 찾은 뒤 답을 돌려주기 전에 부른다. 그 사이 기기를 빼는 test가 건다.

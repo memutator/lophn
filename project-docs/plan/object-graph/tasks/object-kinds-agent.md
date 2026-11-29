@@ -77,3 +77,7 @@ agent 정의 지우기를 그래프로 옮긴다: `agentRemnantsEraser`와 그 �
 - 계약 바꾸기 요청
 - **무겁게 짠 것**: `무엇 / 왜 / 줄인다면 / 어디`. 없으면 "없음"
 - **알려진 미완 동작**: 창이 닫혀 있던 동안 지운 session의 Agent 탭은 저장되지 않으므로 남지 않지만, global float(`shell/global-floats`)에 띄운 Agent 탭은 이 task 소유 밖이라 닫히지 않으면 적는다. 다른 컴퓨터의 창이 이 컴퓨터의 `ObjectRemoved`를 받는지(remote allowlist, lead 등록) 확인한 결과. 그 밖에 없으면 "없음"
+
+## lead가 더함
+
+- `object-kinds-job-artifact`가 `jobs/commands.ts`의 `eraseJobsOfAgent`를 지우고 job → agent 참조 둘(`jobs.jobs.creator_agent`, `jobs.jobs.action.$.agent`, cascade)과 `jobsReferencing(q, target)`(`jobs/mod.ts`)을 냈다. `wiring/agent-delete.ts`에 남은 자기 `eraseJobsOfAgent`와 `summarizeJob`은 그래프와 `jobsReferencing`으로 바꿔 지운다.

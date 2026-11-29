@@ -125,3 +125,7 @@ workflow 정의에 바뀌지 않는 id를 주고, workflow를 이름으로 가�
 - 계약 바꾸기 요청
 - **무겁게 짠 것**: `무엇 / 왜 / 줄인다면 / 어디`. 없으면 "없음"
 - **알려진 미완 동작**: 기록(지난 instance, session origin)과 그것을 id로 풀지 않는 곳은 이름 바꿈 뒤 옛 이름이다(정한 것대로). `approvals.workflow_modes`는 이름을 바꾸면 맞지 않는다(지금과 같다). 그 밖에 없으면 "없음"
+
+## lead가 더함
+
+- `wiring/cascade.ts`의 자기 `summarizeJobRow`(`snapshotAppJobs`, `snapshotWorkflowJobs`가 쓴다)를 `jobsReferencing(q, target)`(`jobs/mod.ts`, `object-kinds-job-artifact`가 냈다)로 바꾼다. `jobsReferencing`은 `JOB_OBJECTS`의 참조만 읽으므로 먼저 job → workflow 참조를 `jobs/objects.ts`에 선언한다.

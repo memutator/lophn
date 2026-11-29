@@ -11,7 +11,7 @@ lead만 고친다. `tools/status.py object-graph build`가 `tasks/*.md`에서 id
 | `object-graph-process-state` | object-graph | 1 | 없음 | running | object-graph/object-graph-process-state |  |  |
 | `object-kinds-accounts` | object-kinds | 1 | 없음 | running | object-kinds/object-kinds-accounts |  |  |
 | `object-kinds-agent` | object-kinds | 1 | object-kinds-session, object-kinds-job-artifact, agent-memory-entries | todo |  |  |  |
-| `object-kinds-job-artifact` | object-kinds | 1 | 없음 | running | object-kinds/object-kinds-job-artifact |  |  |
+| `object-kinds-job-artifact` | object-kinds | 1 | 없음 | review | object-kinds/object-kinds-job-artifact | bf3610e05 | wave 0 land 뒤 merge |
 | `object-kinds-session` | object-kinds | 1 | 없음 | running | object-kinds/object-kinds-session |  |  |
 | `object-kinds-workflow` | object-kinds | 1 | object-kinds-agent | todo |  |  |  |
 | `agent-memory-screen` | agent-memory | 2 | agent-memory-entries | todo |  |  |  |

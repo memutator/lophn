@@ -31,7 +31,7 @@ flows:
       - "메모리 표의 값을 `place`로 거른다. 값은 저장하지 않는다."
     outcomes:
       - id: ok
-        observe: [response]
+        observe: [response, "screen:shell-left-sidebar-session-badge"]
       - id: forbidden
         code: forbidden
         when: "사람 자격이 아니거나 기기 principal(`device:*`)"

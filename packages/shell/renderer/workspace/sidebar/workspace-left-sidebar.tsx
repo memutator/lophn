@@ -2,7 +2,7 @@
 // 터미널 coding agent session, 사람 차례인 workflow desk(project만). 등록·생성·잇기 dialog도 여기서 연다.
 // 줄과 session은 창의 목록(`useMachineLists`)이 기계마다 읽은 것이다. 이 창이 보는 workspace가 다른 기계의 것이어도 줄은 같다.
 import { t } from "@lophn/i18n";
-import { Toast } from "@lophn/ui/overlay";
+import { MenuIcon, type MenuItem, Toast } from "@lophn/ui/overlay";
 import {
   type ReactNode,
   useCallback,
@@ -23,6 +23,11 @@ import type { AppsSource } from "../../apps/source.ts";
 import { takeInText } from "../../apps/take-in-note.ts";
 import { useBrowserOverlay } from "../../browser/browser-api.tsx";
 import { commandCall } from "../../command-call.ts";
+import {
+  useCommandsAt,
+  useKeyLabel,
+  useWindowCommands,
+} from "../../commands/react.tsx";
 import type { AgentTabSourceFactory } from "../../conversation/agent-tab-source.ts";
 import { useFollowedRead } from "../../desktop/connection/core-read.ts";
 import { runToastAction } from "../../desktop/connection/toasts/toast-actions.ts";
@@ -30,6 +35,7 @@ import type { JobsSource } from "../../desktop/jobs/source.ts";
 import { useMachines } from "../../desktop/machines/context.tsx";
 import { LocalMachineScope } from "../../desktop/machines/scope.tsx";
 import type { NewSessionStart } from "../../desktop/router.ts";
+import { useHarnessAccounts } from "../../desktop/settings/connections/harness-accounts.ts";
 import {
   useCodingPrefs,
   useCodingPrefsStore,
@@ -47,11 +53,12 @@ import {
   RegisterDialog,
   type RegisterTarget,
 } from "../../desktop/workspaces/register-dialog.tsx";
+import { pluginIcon } from "../../icons/mod.ts";
 import { type AgentChoice } from "../../parts/agent-session/agent-session.tsx";
 import { codingDot } from "../../parts/agent-session/coding.ts";
+import { usePluginValues, ValuePlace } from "../../plugins/value-place.tsx";
 import { newId } from "../../prefixed-id.ts";
 import { agentChoices, codingCommand } from "../../shell/agent-sections.tsx";
-import { useHarnessAccounts } from "../../desktop/settings/connections/harness-accounts.ts";
 import {
   allTabs,
   closeTab,
@@ -122,6 +129,13 @@ import type { PanelTerminal } from "./panel-types.ts";
 import type { SidebarAgent } from "./sidebar-agent.ts";
 
 const NO_WORKFLOWS: readonly SidebarWaitingWorkflow[] = [];
+
+// plugin 배지와 menu 항목이 서는 줄. draft와 workflow 줄은 session이 아직 없거나 session이 아니다.
+const PLUGIN_ROW_KINDS: ReadonlySet<string> = new Set([
+  "session",
+  "terminal",
+  "member",
+]);
 
 /** 이 project에서 사람 차례를 기다리는 workflow instance 목록(Home은 없다). instance가 바뀔 때마다 다시 읽는다. */
 function useHumanTurnWorkflows(
@@ -281,6 +295,12 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
   const projects = props.projects === undefined ? undefined : here.projects;
   const apps = props.apps === undefined ? undefined : here.apps;
   const sidebarCommands = useSidebarCommandsIndex(lists);
+  // session 줄의 plugin 배지와 menu 항목. 배지 값은 이 컴퓨터의 core에서 한 번 읽어 줄마다 나눈다
+  // (기계가 가진 plugin은 그 기계의 것이고, 줄마다 읽으면 줄 수만큼 read가 생긴다).
+  const badges = usePluginValues("session_badge", undefined, { machine: null });
+  const keyLabel = useKeyLabel();
+  const rowCommands = useCommandsAt("session_row");
+  const windowCommands = useWindowCommands();
   const commandsActionsFor = (ref: WorkspaceRef): ProjectCommandActions => {
     if (
       props.projectCommandActions !== undefined &&
@@ -1212,6 +1232,39 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
         machineUpdates={lists.updates}
         workspaceMenu={bringItems}
         onWorkspaceMenu={bring}
+        badgeOf={(_workspace, item) =>
+          PLUGIN_ROW_KINDS.has(item.kind) ? (
+            <ValuePlace
+              place="session_badge"
+              target={{ session: item.ref }}
+              values={badges}
+              machine={null}
+            />
+          ) : undefined
+        }
+        sessionMenu={(_workspace, item): readonly MenuItem[] =>
+          item.offline === true || !PLUGIN_ROW_KINDS.has(item.kind)
+            ? []
+            : rowCommands.map((command) => {
+                const shortcut = keyLabel(command.id);
+                return {
+                  id: command.id,
+                  label: command.title,
+                  leading: <MenuIcon icon={pluginIcon} />,
+                  ...(shortcut === null ? {} : { shortcut }),
+                };
+              })
+        }
+        onSessionMenu={(workspace, item, id) =>
+          // 실패는 command의 실행 길이 남긴다. `SessionRef`의 machine은 줄이 자기 기계를 들고 다니는 규칙과 같고 이 컴퓨터는 빈 글이다.
+          void windowCommands?.registry.execute(id, {
+            session: {
+              kind: item.kind,
+              ref: item.ref,
+              machine: item.machine ?? workspace.ref.machine ?? "",
+            },
+          })
+        }
         renderNote={(workspace) => {
           const key = workspaceKey(workspace.ref);
           const clone = clones.get(key);

@@ -26,8 +26,6 @@ import {
 } from "react";
 import { AppTabIcon } from "../app-frame/app-icon.tsx";
 import { useKeyLabel } from "../commands/react.tsx";
-import { usePluginsLoaded } from "../plugins/loader.tsx";
-import { useSlot } from "../plugins/slot.tsx";
 import { WaitingLayer } from "../desktop/connection/waiting/waiting-layer.tsx";
 import { JobsLayer } from "../desktop/jobs/jobs-layer.tsx";
 import type { JobsSource } from "../desktop/jobs/source.ts";
@@ -49,7 +47,10 @@ import {
   type AgentChoice,
   AgentFaceIcon,
 } from "../parts/agent-session/agent-session.tsx";
+import { OverlayScroll } from "../parts/overlay-scroll/overlay-scroll.tsx";
 import { TabStateDot } from "../parts/tab-state-dot/tab-state-dot.tsx";
+import { usePluginsLoaded } from "../plugins/loader.tsx";
+import { useSlot } from "../plugins/slot.tsx";
 import { HandSessionsContext } from "../workspace/hand.ts";
 import { tabKindOf } from "../workspace/kinds/registry.ts";
 import { HandoffRow } from "../workspace/sidebar/handoff-row.tsx";
@@ -59,7 +60,6 @@ import {
 } from "../workspace/worktrees/branch-tag.tsx";
 import { agentSections, Keyed } from "./agent-sections.tsx";
 import { type WorkspaceRef, workspaceKey } from "./desk-model.ts";
-import { OverlayScroll } from "../parts/overlay-scroll/overlay-scroll.tsx";
 import styles from "./left-sidebar.module.css";
 import {
   type SidebarCommand,
@@ -83,6 +83,8 @@ import {
   useSidebarView,
   viewIdOf,
 } from "./sidebar-views.ts";
+
+const REMOVE_RECENT = "remove";
 
 export interface LeftSidebarProps {
   workspaces: readonly SidebarWorkspace[];
@@ -143,6 +145,18 @@ export interface LeftSidebarProps {
   /** workspace 줄의 오른쪽 클릭 menu 항목. 비면 menu가 없다. */
   workspaceMenu?: (workspace: SidebarWorkspace) => readonly MenuItem[];
   onWorkspaceMenu?: (workspace: SidebarWorkspace, id: string) => void;
+  /** session 줄 끝의 plugin 배지(값). 값이 없으면 null을 그려 줄의 모양이 그대로다. */
+  badgeOf?: (workspace: SidebarWorkspace, item: SidebarSession) => ReactNode;
+  /** session 줄의 오른쪽 클릭 menu에서 내장 항목(Recent의 Remove) 아래에 붙는 항목. 둘 다 비면 menu를 열지 않는다. */
+  sessionMenu?: (
+    workspace: SidebarWorkspace,
+    item: SidebarSession,
+  ) => readonly MenuItem[];
+  onSessionMenu?: (
+    workspace: SidebarWorkspace,
+    item: SidebarSession,
+    id: string,
+  ) => void;
   /** workspace 줄 아래 한 줄(menu에서 시작한 clone의 진행과 결과). */
   renderNote?: (workspace: SidebarWorkspace) => ReactNode;
   /** project 줄의 + hover 목록 아래에 붙이는 Commands 공용 목록. */
@@ -324,6 +338,7 @@ function SessionRow({
   recent,
   onClick,
   onMenu,
+  badge,
   dot = true,
   machineName,
   branch,
@@ -334,7 +349,10 @@ function SessionRow({
   selected: boolean;
   recent: boolean;
   onClick: () => void;
-  onMenu?: (at: { x: number; y: number }) => void;
+  /** menu를 열었으면 true다. 열 항목이 없으면 false라 기본 동작을 막지 않는다. */
+  onMenu?: (at: { x: number; y: number }) => boolean;
+  /** 줄 끝 고정 열(age, 상태 점, Stop) 앞의 plugin 배지. 그릴 것이 없으면 칸이 사라진다. */
+  badge?: ReactNode;
   /** false면 줄 끝 점을 그리지 않는다. 점은 줄 밖의 Stop 단추가 대신 보인다. */
   dot?: boolean;
   machineName?: string;
@@ -364,9 +382,9 @@ function SessionRow({
       aria-current={selected || undefined}
       onClick={onClick}
       onContextMenu={(event) => {
-        if (onMenu === undefined) return;
-        event.preventDefault();
-        onMenu({ x: event.clientX, y: event.clientY });
+        if (onMenu?.({ x: event.clientX, y: event.clientY }) === true) {
+          event.preventDefault();
+        }
       }}
     >
       <span className={styles.rowIcon}>
@@ -389,6 +407,11 @@ function SessionRow({
       {member === null ? null : (
         <span className={styles.memberState} data-member-note="">
           {member.text}
+        </span>
+      )}
+      {badge === undefined ? null : (
+        <span className={styles.sessionBadge} data-session-badge="">
+          {badge}
         </span>
       )}
       {recent && item.at > 0 ? (
@@ -438,6 +461,9 @@ export function LeftSidebar({
   machineUpdates,
   workspaceMenu,
   onWorkspaceMenu,
+  badgeOf,
+  sessionMenu,
+  onSessionMenu,
   renderNote,
   commandsPopover,
   checkoutPicker,
@@ -530,6 +556,7 @@ export function LeftSidebar({
   const [menu, setMenu] = useState<{
     readonly workspace: SidebarWorkspace;
     readonly item: SidebarSession;
+    readonly items: readonly MenuItem[];
     readonly x: number;
     readonly y: number;
   } | null>(null);
@@ -538,6 +565,35 @@ export function LeftSidebar({
     readonly workspace: SidebarWorkspace;
     readonly item: SidebarSession;
   } | null>(null);
+
+  // 줄의 오른쪽 클릭 menu: 내장 항목(Recent의 Remove) 다음 구분선 아래에 plugin command. 항목이 없으면 열지 않는다.
+  const openSessionMenu = (
+    workspace: SidebarWorkspace,
+    item: SidebarSession,
+    recent: boolean,
+    at: { x: number; y: number },
+  ): boolean => {
+    const own: MenuItem[] =
+      recent && onRemoveRecent !== undefined && item.kind !== "workflow"
+        ? [
+            {
+              id: REMOVE_RECENT,
+              label: t("left-sidebar.button.remove-recent"),
+              leading: <MenuIcon icon={shellIcons.close} />,
+            },
+          ]
+        : [];
+    const added = sessionMenu?.(workspace, item) ?? [];
+    const items = [
+      ...own,
+      ...added.map((one, index) =>
+        index === 0 && own.length > 0 ? { ...one, separatorBefore: true } : one,
+      ),
+    ];
+    if (items.length === 0) return false;
+    setMenu({ workspace, item, items, ...at });
+    return true;
+  };
 
   const addItems: MenuItem[] = [
     ...(onRegisterProject === undefined
@@ -607,7 +663,9 @@ export function LeftSidebar({
         }
         machineName={nameOf(item.machine)}
         branch={branchOf?.(workspace.ref, item) ?? null}
+        badge={badgeOf?.(workspace, item)}
         onClick={() => onSession(workspace, item)}
+        onMenu={(at) => openSessionMenu(workspace, item, false, at)}
         {...(canDrag(item) ? { onDragStart: dragFrom(workspace, item) } : {})}
         {...(item.kind === "session" && handSessions?.has(item.ref) === true
           ? { dropSession: item.ref }
@@ -840,13 +898,10 @@ export function LeftSidebar({
       recent
       machineName={nameOf(item.machine)}
       branch={branchOf?.(workspace.ref, item) ?? null}
+      badge={badgeOf?.(workspace, item)}
       onClick={() => onSession(workspace, item)}
       {...(canDrag(item) ? { onDragStart: dragFrom(workspace, item) } : {})}
-      onMenu={
-        onRemoveRecent === undefined || item.kind === "workflow"
-          ? undefined
-          : (at) => setMenu({ workspace, item, ...at })
-      }
+      onMenu={(at) => openSessionMenu(workspace, item, true, at)}
     />
   );
   const renderWorkspace = (workspace: SidebarWorkspace) => {
@@ -1434,15 +1489,11 @@ export function LeftSidebar({
               style={{ left: menu.x, top: menu.y }}
             />
           }
-          items={[
-            {
-              id: "remove",
-              label: t("left-sidebar.button.remove-recent"),
-              leading: <MenuIcon icon={shellIcons.close} />,
-            },
-          ]}
-          onSelect={() => {
-            onRemoveRecent?.(menu.workspace, menu.item);
+          items={[...menu.items]}
+          onSelect={(id) => {
+            if (id === REMOVE_RECENT)
+              onRemoveRecent?.(menu.workspace, menu.item);
+            else onSessionMenu?.(menu.workspace, menu.item, id);
             setMenu(null);
           }}
         />

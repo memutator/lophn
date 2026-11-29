@@ -20,6 +20,10 @@ import {
   ProjectIdentityScene,
 } from "./shell/project-identity-scene.tsx";
 import { ProjectLinkScene } from "./shell/project-link-scene.tsx";
+import {
+  SessionRowScene,
+  sessionRowSteps,
+} from "./shell/session-row-scene.tsx";
 import { ShapeThemeScene } from "./shell/shape-theme-scene.tsx";
 import { ShellScene } from "./shell/shell-scene.tsx";
 import { SidebarAppPanel } from "./shell/sidebar-app-panel.tsx";
@@ -525,6 +529,20 @@ export const shellArea: Area = {
       description:
         "plugin 보기(By state)를 고른 모양. plugin은 session을 묶는 기준과 순서(Waiting, Working, Done)만 정하고 줄(상태 점, 이름 바꾸기, Stop, 끌기)은 lophn이 지금과 같게 그린다. workspace 줄은 이 보기가 뺐다. 보기가 던지거나 결과가 틀리면 내장 보기로 그린다.",
       render: () => <SidebarViewScene chosen="plugin" />,
+    },
+    {
+      id: "shell-left-sidebar-session-badge",
+      title: "Shell · Left sidebar · Session badge",
+      description:
+        "plugin이 session 줄 끝에 다는 작은 표시. 한 줄에 두 plugin의 값(PR #12 글과 CI 상태 표시), 한 줄에 글 하나($0.42), 값 없는 줄(나머지)은 모양이 그대로다. 배지는 줄 끝 고정 열(상태 점, Stop) 바로 앞이고 최대 폭을 넘으면 잘린다. 줄의 상태 점과 알림 표시는 lophn의 것 그대로다. 값은 글, 아이콘, 상태 표시만 그릴 수 있다.",
+      render: () => <SessionRowScene />,
+    },
+    {
+      id: "shell-left-sidebar-session-menu",
+      title: "Shell · Left sidebar · Session row menu",
+      description:
+        "session 줄을 오른쪽 클릭하면 열리는 menu. Recent 줄이면 내장 항목(Remove from Recent)이 위에 서고 구분선 아래에 plugin command가 선다(plugin 아이콘, 단축키). 항목을 누르면 그 줄의 session을 command에 넘긴다. 내장 항목도 plugin 항목도 없는 줄은 menu를 열지 않는다.",
+      render: () => <SessionRowScene steps={sessionRowSteps.menu} />,
     },
     {
       id: "shell-left-sidebar-project",

@@ -2831,7 +2831,7 @@ flows:
     title: "Recent 줄을 목록에서 뺀다"
     actor: person
     entries: [ui:sidebar-recent-hide]
-    when: "왼쪽 sidebar Recent 줄의 x"
+    when: "Recent 줄의 오른쪽 클릭 menu의 Remove from Recent"
     boundary: [shell]
     code:
       - packages/shell/renderer/workspace/sidebar/hidden-recent.ts
@@ -2840,6 +2840,27 @@ flows:
       - "그 session이 움직이면 다시 나온다"
     outcomes:
       - id: hidden
+        observe: ["screen:shell-left-sidebar"]
+    crosses_process: false
+    docs: [architecture/workspace-layout.md]
+
+  - id: sidebar-session-menu
+    title: "session 줄의 오른쪽 클릭 menu에서 command를 부른다"
+    actor: person
+    entries: [ui:sidebar-session-menu]
+    when: "왼쪽 sidebar session 줄의 오른쪽 클릭(꺼진 기계의 줄과 draft·workflow 줄은 뺀다)"
+    boundary: [shell]
+    code:
+      - packages/shell/renderer/shell/left-sidebar.tsx
+      - packages/shell/renderer/workspace/sidebar/workspace-left-sidebar.tsx
+    steps:
+      - "항목은 내장(Recent 줄의 Remove from Recent)과 `where: session_row`인 command다. 내장 항목 아래에 구분선을 긋고 command가 선다"
+      - "항목을 누르면 그 줄의 `{kind, ref, machine}`을 인자로 command를 부른다"
+      - "항목이 없으면 menu를 열지 않고 기본 동작도 막지 않는다"
+    outcomes:
+      - id: ran
+        observe: ["screen:shell-left-sidebar-session-menu"]
+      - id: no-menu
         observe: ["screen:shell-left-sidebar"]
     crosses_process: false
     docs: [architecture/workspace-layout.md]

@@ -11,6 +11,10 @@ import { callPolicySetting } from "../../../config/setting-declarations.ts";
 import { nodeLaunchBackend } from "../../../plugins/backend-launch.ts";
 import { createPluginEvents } from "../../../plugins/events/mod.ts";
 import {
+  createHookHandler,
+  createPluginHooks,
+} from "../../../plugins/hooks/mod.ts";
+import {
   createPluginBackends,
   createPluginBundles,
   createPluginFailures,
@@ -219,6 +223,13 @@ export const pluginsWiring: WiringFactory = () => {
       ctx.provide("pluginLogs", logs);
       ctx.provide("pluginValues", values);
       ctx.provide("pluginReports", reports);
+      const hooks = createPluginHooks({
+        host: pluginHost,
+        backends,
+        failures,
+        logs,
+      });
+      ctx.provide("pluginHooks", hooks);
       startUp = async () => {
         await pluginHost.rescan();
         for (const entry of pluginHost.entries()) await failures.seed(entry.id);
@@ -246,7 +257,7 @@ export const pluginsWiring: WiringFactory = () => {
         attached: () => ctx.peek.hostLink?.attached() ?? false,
       });
       return ok({
-        memory: routes.memory,
+        memory: [...routes.memory, ["plugins/hook", createHookHandler(hooks)]],
         reads: (reads) => {
           for (const [route, handler] of routes.reads)
             reads.set(route, handler);

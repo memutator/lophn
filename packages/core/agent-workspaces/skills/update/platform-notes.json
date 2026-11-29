@@ -5,5 +5,6 @@
   "skill-deployment",
   "workflow-tasks",
   "multi-account",
-  "ui-surfaces"
+  "ui-surfaces",
+  "lophn-events"
 ]

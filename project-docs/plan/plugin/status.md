@@ -10,7 +10,7 @@ lead만 고친다. `tools/status.py plugin build`가 `tasks/*.md`에서 id, 단�
 | `plugin-settings-list` | plugin | 2 | plugin-contract | merged | plugin/plugin-settings-list | d966c7a57 |  |
 | `plugin-events` | plugin | 3 | plugin-body | merged | plugin/plugin-events | d42759512 |  |
 | `plugin-hook-points` | plugin-hook | 3 | plugin-body | running | plugin-hook/plugin-hook-points |  |  |
-| `plugin-places-files` | plugin-places | 3 | plugin-registry | running | plugin-places/plugin-places-files |  |  |
+| `plugin-places-files` | plugin-places | 3 | plugin-registry | merged | plugin-places/plugin-places-files | f0b89cee3 |  |
 | `plugin-places-panels` | plugin-places | 3 | plugin-registry, plugin-body | todo |  |  |  |
 | `plugin-places-session-row` | plugin-places | 3 | plugin-places-sidebar-view, plugin-places-panels | todo |  |  |  |
 | `plugin-places-sidebar-view` | plugin-places | 3 | plugin-registry | merged | plugin-places/plugin-places-sidebar-view | a2bfc8cde |  |
@@ -20,4 +20,4 @@ lead만 고친다. `tools/status.py plugin build`가 `tasks/*.md`에서 id, 단�
 | `plugin-harness-registry-messages` | plugin-harness | 4 | plugin-harness-registry | todo |  |  |  |
 | `plugin-harness-registry-screens` | plugin-harness | 4 | plugin-harness-registry | todo |  |  |  |
 | `plugin-authoring` | plugin | 5 | plugin-harness-load | todo |  |  |  |
-| `plugin-harness-load` | plugin-harness | 5 | plugin-harness-registry, plugin-body | todo |  |  |  |
+| `plugin-harness-load` | plugin-harness | 5 | plugin-harness-registry, plugin-harness-registry-messages, plugin-body | todo |  |  |  |

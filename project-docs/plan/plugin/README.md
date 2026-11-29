@@ -30,7 +30,9 @@ roadmap의 "정한 것"을 따른다. 이 계획에서 더 정한 것:
 | 3 | `plugin-events` | 기계가 가진 plugin의 backend가 `lophn` event를 듣는 길 |
 | 4 | `plugin-conversation-rows` | 대화 화면 재조립: 메시지 줄, tool 줄, surface 줄을 key로 고르는 slot으로 |
 | 4 | `plugin-conversation-frame` | 대화 화면 재조립: 머리 단추, 입력창 위 card, composer pill, 상태 줄 |
-| 4 | `plugin-harness-registry` | 닫힌 enum(터미널 표, GUI adapter, runtime)을 등록으로, GUI adapter 계약을 메시지로 적어 내장 다섯을 그 위에 |
+| 4 | `plugin-harness-registry` | 닫힌 enum(터미널 표, GUI adapter, runtime)을 등록으로: protocol id를 열고 core의 harness registry, core·coding-agent·CLI hook이 그것을 읽게 |
+| 4 | `plugin-harness-registry-messages` | GUI adapter 계약을 메시지(`harness.ts`)로 적고 내장 다섯을 core 안 loopback으로 그 위에 |
+| 4 | `plugin-harness-registry-screens` | renderer, shell main, 폰, gallery가 내장 표 대신 `coding_agents/list`를 읽게 |
 | 5 | `plugin-harness-load` | plugin process가 adapter 계약을 채우는 길, ACP helper, 가짜 ACP harness plugin으로 확인 |
 | 5 | `plugin-authoring` | agent가 slot을 읽는 길, plugin을 쓰는 내장 skill, 계약이 바뀔 때의 옮기는 메모 check |
 
@@ -57,6 +59,7 @@ roadmap의 "정한 것"을 따른다. 이 계획에서 더 정한 것:
 - 뼈대를 쓰며 정한 것: 계약 1판에서 plugin backend는 lophn route를 부르지 못한다. harness agent의 tool 앞 hook은 열지 않는다. `session.opening`의 결과는 그 session 동안 고정한다. 설정 값 선언은 기계가 가진 plugin만이다. 고른 sidebar 보기는 sidebar 열림과 같은 길(`localStorage`, 창이 같이 쓰고 다시 띄워도 남는다)로 기억한다. 화면 task(설정의 plugin 목록, 보기 dropdown, 배지)는 wireframe이 없어 gallery page를 먼저 그린다.
 - 살을 채우며 정한 것: lophn agent의 run loop는 다른 process라 hook을 route(`plugins/hook`, runtime만 부른다)로 묻는다. plugin을 끈 것이 다른 상태보다 앞선다(꺼져 있으면 아무것도 싣지 않는다). panel과 탭의 icon은 lophn이 가진 이름 목록에서 고르고, harness의 icon만 plugin 폴더의 SVG를 `<img>`로 그린다. 기여를 등록으로 바꾸는 것은 registry의 loader가 종류마다 converter로 한다. 승인한 hash와 backend를 읽는 사이의 틈은 알려진 한계다.
 - `wiring/plugins.ts`에는 `plugin-hook-points`와 `plugin-events`가 한 줄씩 더한다. merge 때 둘 다 남긴다.
-- `plugin-harness-registry`는 쓰는 곳이 60군데쯤이라 살을 채울 때 나눌 수 있다. wave 4와 5의 brief는 뼈대만 있고, 그 wave를 열 때 살을 채운다.
+- `plugin-harness-registry`는 셋으로 나눴다(닫힌 이름 16개가 102 file 511줄에 쓰인다). 닫힌 type은 이름을 두고 string id가 되어 type만 쓰는 곳 40여 file은 고치지 않는다. `-messages`와 `-screens`는 `plugin-harness-registry` 뒤이고 서로 기대지 않는다. `plugin-harness-load`는 `-messages` 뒤다. wave 5와 harness brief는 살을 채웠다. conversation 두 brief는 `a2ui` wave 4가 main에 올라간 뒤 채운다.
+- 살을 채우며 정한 것(harness·authoring): plugin harness id는 `plugin.<plugin>.<기여 id>`이고 켜진 plugin만 등록한다. harness icon은 `coding_agents/list`에 SVG data URL로 실어 `<img>`로만 그린다(다른 컴퓨터의 session도 data로 icon을 받는다, roadmap 모양 6. 계약 brief의 `lophn-shell://` 주소 안을 버렸다). backend는 승인한 내용의 사본(`<data root>/plugin-copies/<id>/<sha256>/`)에서 돈다(이슈 `plugin-backend-import-after-hash`). Home의 agent가 `<data root>/plugins/`에 쓸 수 있다(plugin을 쓰는 것은 agent이고 승인 전에는 아무것도 돌지 않는다). plugin을 고칠 때마다 hash가 바뀌어 사람이 다시 승인한다(roadmap 모양 2, skill이 이것을 알린다). 계약 바뀜은 `protocol/plugins/contract.lock.json`(판과 schema hash)과 `plugin-<x.y.z>.md` 메모를 sdk notes check가 본다.
 - wave 4를 열기 전에 `a2ui`가 main에 올라갔는지 본다. 안 올라갔으면 wave 4의 다른 task만 연다.
 - 끝났을 때: `architecture/extension.md`를 plugin 문서로 다시 쓰고 `event.md`(hook 비목표), `harness-gui.md`(계약과 등록), `agent-chat.md`(slot)를 고친다. `PRODUCT.md` 2절의 "extension이라는 개념을 두지 않는다"는 사람이 고치는 문서라 제안만 한다. `sdk-note`(내장 skill이 는다). change-log 항목.

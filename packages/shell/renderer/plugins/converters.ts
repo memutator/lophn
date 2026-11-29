@@ -6,6 +6,7 @@ import type {
   PluginId,
   SlotRegistration,
 } from "../../../protocol/plugins/mod.ts";
+import { fileViewerConverter } from "../editor/viewers/registry.ts";
 import { sidebarViewRegistrations } from "../shell/sidebar-views.ts";
 
 export interface ConverterContext {
@@ -51,4 +52,5 @@ export const CONVERTERS: { [K in Contribution["kind"]]?: Converter<K> } = {
     },
   ],
   sidebar_view: sidebarViewRegistrations,
+  file_viewer: fileViewerConverter,
 };

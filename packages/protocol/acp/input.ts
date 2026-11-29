@@ -3,6 +3,8 @@ import { turnRequestChoiceSchema } from "../approvals/turn-request.ts";
 import { askAnswer } from "../lophn-agent/ask-tool.ts";
 import { contentBlocksSchema } from "../lophn-agent/content-block.ts";
 import { inputDeliverySchema } from "../lophn-agent/inputs.ts";
+import { uiActionInputSchema } from "../lophn-agent/message-content.ts";
+import { acpSurfaceSchema } from "./items.ts";
 import { idSchema } from "../base/ids.ts";
 
 // 화면이 ACP로 보내는 것. 대화 조작과 session 조작(model, mode, 명령, rewind, fork, compact, 이름)이다.
@@ -32,6 +34,18 @@ export const acpInputSchema = z.discriminatedUnion("type", [
     via_app: idSchema("app").optional(),
     /** 이 화면이 아는 마지막 사람 메시지(null은 하나도 못 봄). 그 뒤에 다른 기기의 사람 메시지가 있으면 거절된다. 없으면 검사하지 않는다. */
     seen: message.nullable().optional(),
+    /** surface의 단추를 누른 메시지면 그 단추와 묶인 값. 글(content)은 화면이 만든 한 줄이다. */
+    ui_action: uiActionInputSchema.optional(),
+  }),
+  /**
+   * core가 CLI `lophn ui show|update`를 GUI(harness) 탭 handle에 넘긴다. 화면이 보내는 입력이 아니다: lophn
+   * session의 `AcpSend`와 앱 bridge가 받으면 `invalid_input`이다.
+   */
+  z.strictObject({
+    type: z.literal("post_surface"),
+    session,
+    key: z.string().min(1),
+    surface: acpSurfaceSchema,
   }),
   /** 도는 turn을 멈춘다. */
   z.strictObject({

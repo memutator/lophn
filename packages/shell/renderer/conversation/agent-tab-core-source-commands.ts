@@ -30,6 +30,7 @@ export function sendContent(
       content: [...input.content],
       delivery: input.delivery,
       seen: input.seen,
+      ...(input.ui_action === undefined ? {} : { ui_action: input.ui_action }),
     })
     .then(dropValue);
 }

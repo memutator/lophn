@@ -10,6 +10,7 @@ import type {
   AcpState,
   AcpToolItem,
 } from "../../../protocol/acp/mod.ts";
+import { surfaceStates } from "../../../protocol/acp/surfaces.ts";
 import {
   blocksSummary,
   blocksText,
@@ -58,6 +59,16 @@ function partsOf(item: AcpMessageItem): BodyPart[] {
         app: card.app,
         view: card.view,
         ...(card.params === undefined ? {} : { params: card.params }),
+      }),
+    ),
+    ...(item.surfaces ?? []).map(
+      (surface): BodyPart => ({ kind: "ui_surface", surface }),
+    ),
+    ...(item.widgets ?? []).map(
+      (widget): BodyPart => ({
+        kind: "harness_widget",
+        path: widget.path,
+        title: widget.title,
       }),
     ),
   ];
@@ -386,6 +397,14 @@ export function layoutOf(
       text: blocksText(queued.content),
       summary: blocksSummary(queued.content),
       ...(queued.via === undefined ? {} : { via: queued.via.name }),
+      ...(queued.ui_action === undefined
+        ? {}
+        : {
+            uiAction: {
+              surface: queued.ui_action.surface,
+              revision: queued.ui_action.revision,
+            },
+          }),
     })),
     pending: {
       approval: pending.approval,
@@ -414,5 +433,6 @@ export function layoutOf(
     tasks: state.tasks ?? [],
     children: state.children ?? {},
     draft: state.draft ?? null,
+    surfaces: surfaceStates(state.items, state.queued),
   };
 }

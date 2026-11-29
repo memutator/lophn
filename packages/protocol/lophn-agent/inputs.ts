@@ -2,7 +2,10 @@ import { z } from "zod";
 import { defineCommand, defineMemory } from "../base/route.ts";
 import { idSchema } from "../base/ids.ts";
 import { durationMsSchema, seqSchema } from "../base/values.ts";
-import { userContentBlocksSchema } from "./message-content.ts";
+import {
+  uiActionInputSchema,
+  userContentBlocksSchema,
+} from "./message-content.ts";
 import {
   callFailReasonSchema,
   callFromOutputSchema,
@@ -30,6 +33,8 @@ const sendMessageInputSchema = z.strictObject({
   via_app: idSchema("app").optional(),
   // 보내는 화면이 아는 마지막 사람 메시지. 그 뒤에 다른 사람 메시지가 있으면 conflict(changed_elsewhere)로 끝나고 아무것도 넣지 않는다. null은 하나도 못 봤다는 뜻이다. 없으면 검사하지 않는다(화면이 없는 보내는 쪽).
   seen: idSchema("msg").nullable().optional(),
+  // surface의 단추를 누른 메시지면 그 단추와 묶인 값. 글(content)은 화면이 `actionLine`으로 만든 한 줄이다. core가 `ui_action` part로 남기고 model에는 `lophn-ui-action` tag로 간다.
+  ui_action: uiActionInputSchema.optional(),
 });
 
 export const sendMessage = defineCommand({

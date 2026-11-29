@@ -10,6 +10,7 @@ import { atSchema } from "../base/values.ts";
 import { askInputSchema } from "../lophn-agent/ask-tool.ts";
 import { contentBlockSchema } from "../lophn-agent/content-block.ts";
 import { inputDeliverySchema } from "../lophn-agent/inputs.ts";
+import { uiActionRefSchema } from "../lophn-agent/message-content.ts";
 import {
   acpApprovalItemSchema,
   acpCardSchema,
@@ -18,6 +19,7 @@ import {
   acpMessageItemSchema,
   acpNoticeItemSchema,
   acpReasoningSchema,
+  acpSurfaceSchema,
   acpToolBodySchema,
   acpToolDetailSchema,
   acpToolItemSchema,
@@ -49,6 +51,8 @@ export const acpQueuedSchema = z.strictObject({
   content: z.array(contentBlockSchema),
   /** 앱 화면이 보낸 사람 메시지의 표시다(이름표일 뿐 보낸 쪽이 아니다: 메시지는 사람의 것이고 model이 받는 글은 같다). name은 보낼 때의 앱 slug다. */
   via: z.strictObject({ app: idSchema("app"), name: z.string() }).optional(),
+  /** surface의 단추를 누른 메시지의 표시. 줄 안에서는 고치지 못한다. */
+  ui_action: uiActionRefSchema.optional(),
 });
 export type AcpQueued = z.infer<typeof acpQueuedSchema>;
 
@@ -245,6 +249,7 @@ export const acpChildUpdateSchema = z.discriminatedUnion("type", [
         content: z.array(contentBlockSchema),
         reasoning: acpReasoningSchema.nullable(),
         cards: z.array(acpCardSchema),
+        surfaces: z.array(acpSurfaceSchema).optional(),
       })
       .nullable(),
   }),

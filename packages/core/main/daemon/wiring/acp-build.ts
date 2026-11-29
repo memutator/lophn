@@ -1916,7 +1916,7 @@ export async function acpUpdatesFor(
       cap.questions === null ? null : redactDeep(env, cap.questions),
     agentOf: (from) => agents.get(from) ?? null,
     agentName: (agent) => names.get(agent) ?? null,
-    body: () => body,
+    body: () => (body === null ? null : { ...body, surfaces: [] }),
     decision: () => decision,
   });
 }

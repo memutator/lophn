@@ -76,6 +76,9 @@ export const MessageBody = memo(function MessageBody({
             );
           case "image":
           case "resource_link":
+          // 그리는 것은 surface renderer와 harness widget이다. 지금은 아무것도 그리지 않는다.
+          case "ui_surface":
+          case "harness_widget":
             return null;
           case "resource":
             return (

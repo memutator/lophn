@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { a2uiMessageSchema, surfaceIdSchema } from "../a2ui/wire.ts";
 import { permissionDenialSchema } from "../approvals/denial.ts";
 import { acpApprovalSubjectSchema } from "../approvals/gate-call.ts";
 import { idSchema } from "../base/ids.ts";
@@ -12,6 +13,10 @@ import {
 } from "../lophn-agent/calls.ts";
 import { contentBlockSchema } from "../lophn-agent/content-block.ts";
 import { inputDeliverySchema } from "../lophn-agent/inputs.ts";
+import {
+  surfaceRevisionSchema,
+  uiActionRefSchema,
+} from "../lophn-agent/message-content.ts";
 import { previewItemFields } from "../lophn-agent/session-rewinds.ts";
 import { TOOL_CALL_CATEGORIES } from "../lophn-agent/tool-values.ts";
 import { agentIdSchema } from "../lophn-agent/workspaces.ts";
@@ -65,6 +70,21 @@ export const acpCardSchema = z.strictObject({
 });
 export type AcpCard = z.infer<typeof acpCardSchema>;
 
+/** agent가 대화에 올린 화면(A2UI)의 한 판. `ui_surface` part와 같은 모양이고 `messages`는 surface 전체다. */
+export const acpSurfaceSchema = z.strictObject({
+  surface_id: surfaceIdSchema,
+  revision: surfaceRevisionSchema,
+  messages: z.array(a2uiMessageSchema),
+});
+export type AcpSurface = z.infer<typeof acpSurfaceSchema>;
+
+/** agy가 답 글에 넣은 `<agent-embed>` 위젯 하나(그 대화의 artifact 폴더 안 file). */
+export const acpWidgetSchema = z.strictObject({
+  path: z.string().min(1),
+  title: z.string().nullable(),
+});
+export type AcpWidget = z.infer<typeof acpWidgetSchema>;
+
 /**
  * 메시지 하나. `complete`가 false면 `content`는 흘러나온 글(최종 본문의 앞부분)이거나 비어 있고, 최종 본문은
  * snapshot을 다시 읽어야 안다(stream이 최종 본문을 싣지 않는다).
@@ -93,6 +113,11 @@ export const acpMessageItemSchema = z.strictObject({
   content: z.array(contentBlockSchema),
   reasoning: acpReasoningSchema.nullable(),
   cards: z.array(acpCardSchema),
+  /** agent·harness 답의 화면. 없으면 없는 것이다. */
+  surfaces: z.array(acpSurfaceSchema).optional(),
+  /** surface의 단추를 누른 사람 메시지의 표시다. 글은 화면이 만든 한 줄이고 묶인 값은 model로만 간다. */
+  ui_action: uiActionRefSchema.optional(),
+  widgets: z.array(acpWidgetSchema).optional(),
   complete: z.boolean(),
 });
 export type AcpMessageItem = z.infer<typeof acpMessageItemSchema>;

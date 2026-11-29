@@ -12,6 +12,7 @@ export const INPUT_TAGS = {
   annotation: "lophn-annotation",
   untrusted: "lophn-untrusted",
   shell: "lophn-shell",
+  ui_action: "lophn-ui-action",
 } as const;
 export type InputTagKind = keyof typeof INPUT_TAGS;
 
@@ -34,6 +35,7 @@ export const INPUT_TAG_ATTRIBUTES = {
   ],
   untrusted: ["source"],
   shell: ["command", "exit_code"],
+  ui_action: ["surface", "revision", "action"],
   steer: [],
 } as const;
 

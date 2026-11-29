@@ -155,6 +155,7 @@ test("갱신은 두 번 접어도 같고 항목은 순번 순서이며 순번이
       content: [{ type: "text", text: "Hi there" }],
       reasoning: null,
       cards: [],
+      surfaces: [],
     }),
     decision: () => ({ choice: "once", reason: null }),
   };

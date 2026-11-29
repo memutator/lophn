@@ -185,6 +185,9 @@ function reduceChild(
           actor: "user",
           sender: null,
           ...(queued.via === undefined ? {} : { via: queued.via }),
+          ...(queued.ui_action === undefined
+            ? {}
+            : { ui_action: queued.ui_action }),
           call: null,
           reply_to: null,
           delivery: update.delivery,
@@ -341,6 +344,10 @@ function reduceChild(
               ? null
               : { text: writing.reasoning, duration_ms: null },
         cards: update.body?.cards ?? [],
+        ...(update.body?.surfaces === undefined ||
+        update.body.surfaces.length === 0
+          ? {}
+          : { surfaces: update.body.surfaces }),
         complete: update.body !== null,
         origin: null,
       });

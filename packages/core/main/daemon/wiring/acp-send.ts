@@ -578,6 +578,9 @@ export function createAcpSend(deps: AcpSendDeps) {
       case "use_role":
       case "open_session":
         return unavailable();
+      // GUI(harness) 탭 handle에만 넘기는 입력이다. lophn session은 받지 않는다.
+      case "post_surface":
+        return invalid();
     }
   };
 }

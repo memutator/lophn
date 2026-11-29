@@ -5,6 +5,7 @@ import { idSchema } from "../base/ids.ts";
 import { atSchema, durationMsSchema } from "../base/values.ts";
 import { callFromOutputSchema } from "../lophn-agent/calls.ts";
 import { contentBlockSchema } from "../lophn-agent/content-block.ts";
+import { uiActionRefSchema } from "../lophn-agent/message-content.ts";
 import { toolCallDisplaySchema } from "../lophn-agent/tool-values.ts";
 import { turnOutcomeOutputSchema } from "../lophn-agent/turn-values.ts";
 import {
@@ -77,6 +78,8 @@ const messageReceived = defineAgentEvent(
       .strictObject({ app: idSchema("app"), slug: z.string().min(1) })
       .nullable()
       .optional(),
+    // surface의 단추를 누른 사람 메시지의 표시. 묶인 값은 싣지 않는다(model로만 간다).
+    ui_action: uiActionRefSchema.optional(),
   }),
 );
 

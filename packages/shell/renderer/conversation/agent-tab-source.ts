@@ -5,9 +5,12 @@ import type {
   AcpPlan,
   AcpSessionMeta,
   AcpState,
+  AcpSurface,
   AcpTask,
   AcpWriting,
 } from "../../../protocol/acp/mod.ts";
+import type { surfaceStates } from "../../../protocol/acp/surfaces.ts";
+import type { JsonObject } from "../../../protocol/base/json-values.ts";
 import type { PermissionDenial } from "../../../protocol/approvals/denial.ts";
 import type { AcpApprovalSubject } from "../../../protocol/approvals/gate-call.ts";
 import type { PermissionRuleCategory } from "../../../protocol/approvals/permission-rules.ts";
@@ -119,6 +122,14 @@ export type BodyPart =
       readonly app: string;
       readonly view: string;
       readonly params?: AcpCard["params"];
+    }
+  /** agent가 대화에 올린 화면(A2UI)의 한 판. 그리는 것은 대화 화면의 surface renderer다. */
+  | { readonly kind: "ui_surface"; readonly surface: AcpSurface }
+  /** agy가 답 글에 넣은 `<agent-embed>` 위젯. `path`는 그 대화의 artifact 폴더 안 file이다. */
+  | {
+      readonly kind: "harness_widget";
+      readonly path: string;
+      readonly title: string | null;
     }
   /** agent 답 앞의 reasoning 요약. 글은 redaction을 거쳤고 없으면 ""다. 복사 글과 model 이력에는 들지 않는다. */
   | {
@@ -538,6 +549,8 @@ export interface QueuedView {
   readonly summary: string;
   /** 앱 화면이 보낸 메시지면 그 앱 이름(slug). 이름표일 뿐이다. */
   readonly via?: string;
+  /** surface의 단추를 누른 메시지면 그 단추. 화면이 고치기 단추를 끈다(줄에서 고치지 못한다). */
+  readonly uiAction?: { readonly surface: string; readonly revision: number };
 }
 
 /** 사람이 답할 것. 둘 다 composer 위에 놓인다. */
@@ -564,6 +577,8 @@ export interface ThreadView {
   readonly children: Readonly<Record<string, AcpChildState>>;
   /** composer에 한 번 채울 글(`key`가 새 값일 때). */
   readonly draft: AcpState["draft"];
+  /** surface마다 마지막 판과 답한 판. 화면이 마지막 판만 펴고 답한 판의 단추를 잠근다. */
+  readonly surfaces: ReturnType<typeof surfaceStates>;
 }
 
 // ---- model, 명령, 권한 ----
@@ -643,6 +658,14 @@ export interface SendInput {
    * 못 읽었다는 뜻이고 core가 검사하지 않는다.
    */
   readonly seen: string | null | undefined;
+  /** surface의 단추를 누른 메시지면 그 단추와 묶인 값. `content`는 화면이 `actionLine`으로 만든 한 줄이다. */
+  readonly ui_action?: {
+    readonly surface: string;
+    readonly revision: number;
+    readonly component: string;
+    readonly action: string;
+    readonly context: JsonObject;
+  };
 }
 
 export interface AgentTabSource {

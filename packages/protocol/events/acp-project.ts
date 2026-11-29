@@ -2,6 +2,7 @@ import {
   ACP_TOOL_BODY_LIMIT,
   type AcpCard,
   type AcpReasoning,
+  type AcpSurface,
   type AcpToolDetail,
   type AcpToolItem,
   acpRemoteSenderName,
@@ -44,6 +45,7 @@ export interface AcpContext {
     readonly content: ContentBlock[];
     readonly reasoning: AcpReasoning | null;
     readonly cards: AcpCard[];
+    readonly surfaces: AcpSurface[];
   } | null;
   /** 승인 결정 때 사람이 고른 범위와 거절 이유. 모르면 null. */
   decision(request: string): {
@@ -104,11 +106,14 @@ export function acpUpdatesOf(
 ): AcpUpdate[] {
   switch (event.type) {
     case "MessageReceived": {
-      const { message, body, from, call, reply_to, steer, via } = event.payload;
-      const label =
-        via === null || via === undefined
+      const { message, body, from, call, reply_to, steer, via, ui_action } =
+        event.payload;
+      const label = {
+        ...(via === null || via === undefined
           ? {}
-          : { via: { app: via.app, name: via.slug } };
+          : { via: { app: via.app, name: via.slug } }),
+        ...(ui_action === undefined ? {} : { ui_action }),
+      };
       const seq = context.seq(message);
       if (seq === null) {
         // 사람이 도는 중에 다음 turn으로 보낸 말이다.

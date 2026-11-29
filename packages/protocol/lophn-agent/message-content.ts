@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { canonicalize } from "../../base/mod.ts";
+import { a2uiMessageSchema, surfaceIdSchema } from "../a2ui/wire.ts";
 import { idSchema } from "../base/ids.ts";
 import { jsonObjectSchema } from "../base/json-values.ts";
 import { durationMsSchema, sha256Schema } from "../base/values.ts";
@@ -28,6 +29,38 @@ const appCardFields = {
 };
 const appCardPartInputSchema = z.strictObject(appCardFields);
 const appCardPartSchema = z.object(appCardFields);
+
+// surface의 판 번호. 1부터 오르고 판마다 혼자 그려진다.
+export const surfaceRevisionSchema = z.number().int().positive();
+
+// agent가 대화에 짠 화면이다(A2UI). `messages`는 surface 전체를 담은 `createSurface` 하나다(`normalizeSurface`).
+// 쓰는 길은 `ShowSurface`·`UpdateSurface` 하나라 입력 schema에는 없다.
+const uiSurfacePartFields = {
+  kind: z.literal("ui_surface"),
+  surface_id: surfaceIdSchema,
+  revision: surfaceRevisionSchema,
+  messages: z.array(a2uiMessageSchema),
+};
+
+// 사람이 surface의 단추를 눌러 core가 사람 메시지에 덧붙이는 part다. 보이는 글은 화면이 만든 한 줄(`actionLine`)이다.
+// 사람 입력 block에는 없다.
+export const uiActionRefSchema = z.strictObject({
+  surface: surfaceIdSchema,
+  revision: surfaceRevisionSchema,
+  component: z.string().min(1),
+  action: z.string().min(1),
+});
+export const uiActionInputSchema = uiActionRefSchema.extend({
+  context: jsonObjectSchema,
+});
+const uiActionPartFields = {
+  kind: z.literal("ui_action"),
+  surface_id: surfaceIdSchema,
+  revision: surfaceRevisionSchema,
+  component: z.string().min(1),
+  action: z.string().min(1),
+  context: jsonObjectSchema,
+};
 
 // third-party harness가 쓴 tool 한 줄이다. lophn이 실행한 것이 아니라 gate·rewind의 tool call chain에 없고 이 part로만 남는다.
 const harnessToolFields = {
@@ -100,6 +133,8 @@ const messagePartSchema = z.discriminatedUnion("kind", [
   appCardPartSchema,
   z.object(harnessToolFields),
   z.object(shellPartFields),
+  z.object(uiSurfacePartFields),
+  z.object(uiActionPartFields),
   z.object({
     kind: z.literal("reasoning"),
     text: z.string(),
@@ -189,7 +224,7 @@ export function contentOfShell(part: Omit<ShellPart, "kind">) {
   };
 }
 
-// 저장된 본문에서 block으로 돌린다. 카드와 reasoning은 block이 아니라 빠진다.
+// 저장된 본문에서 block으로 돌린다. 카드, reasoning, surface, action은 block이 아니라 빠진다(history는 글만 읽는다).
 export function blocksOfContent(
   content: z.infer<typeof messageContentSchema>,
 ): ContentBlock[] {

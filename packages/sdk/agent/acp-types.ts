@@ -217,6 +217,89 @@ export type AcpCard = {
   params?: { [key: string]: JsonValue };
 };
 
+// A2UI v1.0 메시지의 사본이다(protocol/a2ui/wire.ts). agent가 대화에 올린 화면(surface)이고 모르는 칸은 무시해도 된다.
+type A2uiDataBinding = { "@path": string };
+type A2uiFunctionCall = {
+  "@call": string;
+  catalogId?: string;
+  args?: { [name: string]: A2uiDynamicValue };
+};
+type A2uiDynamicValue =
+  | string
+  | number
+  | boolean
+  | A2uiDynamicValue[]
+  | { [key: string]: A2uiDynamicValue }
+  | A2uiDataBinding
+  | A2uiFunctionCall;
+type A2uiDynamicString = string | A2uiDataBinding | A2uiFunctionCall;
+type A2uiDynamicBoolean = boolean | A2uiDataBinding | A2uiFunctionCall;
+type A2uiExtensions = { extensions?: { [key: string]: unknown } };
+
+export type A2uiComponent = {
+  [key: string]: unknown;
+  id: string;
+  component: string;
+  "@catalogId"?: string;
+  "@accessibility"?: {
+    label?: A2uiDynamicString;
+    description?: A2uiDynamicString;
+    live?: "off" | "polite" | "assertive";
+    hidden?: A2uiDynamicBoolean;
+  };
+  "@metadata"?: A2uiExtensions;
+  "@checks"?: {
+    condition: A2uiDataBinding | A2uiFunctionCall;
+    message?: string;
+  }[];
+  weight?: number;
+};
+
+export type A2uiMessage =
+  | {
+      version: "1.0";
+      createSurface: {
+        surfaceId: string;
+        catalogId?: string;
+        sendDataModel?: boolean;
+        components?: A2uiComponent[];
+        dataModel?: { [key: string]: JsonValue };
+        metadata?: A2uiExtensions;
+      };
+    }
+  | {
+      version: "1.0";
+      updateComponents: { surfaceId: string; components: A2uiComponent[] };
+    }
+  | {
+      version: "1.0";
+      updateDataModel: { surfaceId: string; path?: string; value: JsonValue };
+    }
+  | { version: "1.0"; deleteSurface: { surfaceId: string } }
+  | {
+      version: "1.0";
+      callRendererFunction: {
+        surfaceId?: string;
+        functionCallId: string;
+        callFunction: A2uiFunctionCall;
+      };
+    }
+  | {
+      version: "1.0";
+      agentFunctionResponse: {
+        functionCallId: string;
+        value?: JsonValue;
+        error?: { code: string; message: string };
+      };
+    };
+
+/** agent가 대화에 올린 화면의 한 판. `messages`는 surface 전체를 담은 `createSurface` 하나다. */
+export type AcpSurface = {
+  surface_id: string;
+  revision: number;
+  messages: A2uiMessage[];
+};
+
 export type AcpMessageItem = {
   id: string;
   seq: number;
@@ -238,6 +321,17 @@ export type AcpMessageItem = {
   content: ContentBlock[];
   reasoning: AcpReasoning | null;
   cards: AcpCard[];
+  /** agent·harness 답의 화면. 없으면 없는 것이다. */
+  surfaces?: AcpSurface[];
+  /** surface의 단추를 누른 사람 메시지의 표시다. 글은 화면이 만든 한 줄이다. */
+  ui_action?: {
+    surface: string;
+    revision: number;
+    component: string;
+    action: string;
+  };
+  /** agy가 답 글에 넣은 위젯(그 대화의 artifact 폴더 안 file). */
+  widgets?: { path: string; title: string | null }[];
   complete: boolean;
 };
 
@@ -410,6 +504,13 @@ export type AcpQueued = {
   content: ContentBlock[];
   /** 앱 화면이 보낸 사람 메시지의 표시(이름표일 뿐 보낸 쪽이 아니다). */
   via?: { app: string; name: string };
+  /** surface의 단추를 누른 메시지의 표시. */
+  ui_action?: {
+    surface: string;
+    revision: number;
+    component: string;
+    action: string;
+  };
 };
 
 export type AcpApproval = {
@@ -668,6 +769,7 @@ export type AcpChildUpdate =
         content: ContentBlock[];
         reasoning: AcpReasoning | null;
         cards: AcpCard[];
+        surfaces?: AcpSurface[];
       } | null;
     }
   | { type: "tool_started"; item: AcpToolItem }
@@ -731,6 +833,14 @@ export type AcpInput =
       key: string;
       content: ContentBlock[];
       delivery: InputDelivery;
+      /** surface의 단추를 누른 메시지면 그 단추와 묶인 값. 글(content)은 화면이 만든 한 줄이다. */
+      ui_action?: {
+        surface: string;
+        revision: number;
+        component: string;
+        action: string;
+        context: { [key: string]: JsonValue };
+      };
     }
   | { type: "stop"; session: string; turn: string; key: string }
   | {

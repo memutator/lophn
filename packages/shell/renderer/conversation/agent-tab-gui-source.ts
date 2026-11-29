@@ -128,6 +128,9 @@ export function guiAgentTabSource(deps: GuiSourceDeps): AgentTabSource {
         key: input.key,
         content: [...input.content],
         delivery: input.delivery,
+        ...(input.ui_action === undefined
+          ? {}
+          : { ui_action: input.ui_action }),
       }),
     sendQueuedNow: (message) => send({ type: "send_queued", session, message }),
     removeQueued: (message) =>

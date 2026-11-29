@@ -1,5 +1,5 @@
 id: theme-shape
-version: 0.23.204
+version: 0.23.205
 title: theme이 색 밖의 모양(모서리, 반투명 card와 blur, glow, 창 바탕)도 바꾼다
 modules: [packages/design, packages/shell/renderer, packages/shell/main, packages/core/config, packages/core/agent-workspaces]
 platform_note: none

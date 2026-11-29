@@ -49,7 +49,7 @@ hook 셋을 단다: session을 열기 앞(`session.opening`: 띄우는 env·인�
 2. `packages/core/plugins/hooks/run.ts`: `runHooks(deps)(point, input, options?: {toolInput?: z.ZodType})`(계약 "hook", roadmap 모양 9, 정한 것).
    - `PluginHost.list()`에서 `on`인 plugin의 `hook` 기여 가운데 그 `point`인 것을 `order`, plugin id, 선언 순으로 줄 세운다.
    - 하나씩 `PluginBackends.ask(plugin, {type: "hook", call, hook, point, input: 지금 입력, deadline_ms: timeout_ms}, timeout_ms)`로 묻는다. 답은 `HOOK_OUTPUT[point]`로 칸마다 검사하고 틀린 칸만 버린다(`contract`/`result_invalid`).
-   - 실패: `reason: "timeout"`은 `contract`/`timeout`, `not_running`·`exited`는 `plugin`/`process_exited`. 둘 다 그 hook의 `on_error`대로 한다: `pass`는 건너뛰고 `deny`는 "plugin <id>가 답하지 않았다"로 막는다.
+   - 실패: `reason: "timeout"`은 `contract`/`timeout`, `not_running`·`exited`는 `plugin`/`process_exited`. 둘 다 그 hook의 `on_error`대로 한다: `pass`는 건너뛰고 `deny`는 "plugin <id>가 답하지 않았다"로 막는다. (lead가 더함) `ask`는 hook handler가 던지면 기한을 기다리지 않고 `unavailable`(`details.reason: "handler_threw"`)로 바로 끝나고, 그 실패는 `PluginBackends`가 이미 `plugin`/`handler_threw`로 한 번 남겼다. 이 갈래는 다시 기록하지 않고 `on_error`대로만 한다.
    - `deny`가 오면 거기서 멈추고 `output.deny = "plugin <id>가 막았다: <까닭>"`이다. 뒤 hook은 묻지 않는다.
    - 고침: `session.opening`은 `env`에서 `isLockedEnv` 이름을 그 칸만 버리고(`contract`/`result_invalid`) 남은 이름을 합치며, `args`는 뒤에 붙이고, `system_append`는 이어 붙인다. 다음 hook은 고친 `args`·`env_keys`를 받는다. `turn.starting`의 `append`는 이어 붙인다. `tool.before`의 `input`은 `options.toolInput`로 검사해 맞을 때만 바꾸고 다음 hook은 바뀐 입력을 받는다. 이어 붙인 글이 `HOOK_TEXT_MAX_BYTES`를 넘으면 넘게 한 hook의 글을 버리고 `result_invalid`다.
    - 정한 것의 log 한 줄과 실패 한 줄(place `hook:<point>`)을 남긴다. `applied`를 돌려준다.

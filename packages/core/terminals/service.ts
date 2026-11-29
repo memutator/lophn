@@ -4,7 +4,10 @@ import { dirname } from "node:path";
 
 import { type ErrorCode, err, ok, type Result } from "../../base/mod.ts";
 import { prependPath } from "../../base/os/mod.ts";
-import { HARNESS_ADAPTERS } from "../../protocol/coding-agent/mod.ts";
+import {
+  adapterOf,
+  type HarnessAdapter,
+} from "../../protocol/coding-agent/mod.ts";
 import type { TerminalLine } from "../../protocol/coding-agent/terminal-view.ts";
 import {
   HOME_TERMINAL_PROJECT,
@@ -82,11 +85,14 @@ export function buildResumeCommand(
     external_session: string;
   },
   savedCommand?: string,
+  // 켜진 plugin harness의 터미널 칸. 내장 표 밖 id는 여기서 찾는다.
+  plugin?: HarnessAdapter,
 ): string | null {
-  if (!Object.hasOwn(HARNESS_ADAPTERS, resume.harness)) return null;
-  const adapter =
-    HARNESS_ADAPTERS[resume.harness as keyof typeof HARNESS_ADAPTERS];
-  if (adapter.session.resume === null) return null;
+  const adapter = adapterOf(
+    resume.harness,
+    plugin === undefined ? [] : [plugin],
+  );
+  if (adapter === undefined || adapter.session.resume === null) return null;
   const custom = savedCommand?.trim() ?? "";
   const base =
     custom !== "" && !/[\r\n]/.test(custom) ? custom : adapter.commands[0];
@@ -132,6 +138,8 @@ export function createTerminals(deps: {
   platform: NodeJS.Platform;
   // 사람이 Settings › Coding agents에 저장한 실행 명령어(flag 포함). resume 시 기본 명령어 대신 쓴다.
   codingCommand?(harness: string): string | undefined;
+  // 켜진 plugin harness의 터미널 칸(core의 `HarnessRegistry`). resume 규칙을 거기서 읽는다.
+  pluginAdapterOf?(harness: string): HarnessAdapter | undefined;
   // host가 스스로 끝났다(code, signal, stderr 마지막 4 KiB).
   hostExited(exit: HostExit): void;
 }): Terminals {
@@ -426,6 +434,7 @@ export function createTerminals(deps: {
           : buildResumeCommand(
               input.resume,
               deps.codingCommand?.(input.resume.harness),
+              deps.pluginAdapterOf?.(input.resume.harness),
             );
       if (line !== null || input.command !== undefined) {
         // 터미널은 이미 열렸다. 친 줄이 거절돼도 열기를 실패로 만들지 않고 다시 치지 않는다.

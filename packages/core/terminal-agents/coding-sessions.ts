@@ -8,13 +8,11 @@ import {
   ok,
   type Result,
 } from "../../base/mod.ts";
-import { GUI_HANDOFF, isGuiHarness } from "../../protocol/acp/gui-session.ts";
 import {
   type AcpInput,
   type AcpState,
   withoutToolBodies,
 } from "../../protocol/acp/mod.ts";
-import { HARNESS_ADAPTERS } from "../../protocol/coding-agent/harness-adapter.ts";
 import type {
   CodingSession,
   SwitchStops,
@@ -28,6 +26,7 @@ import {
 import type { TerminalSessionReport } from "../../protocol/lophn-agent/session-lifecycle.ts";
 import { guiSessionId } from "../../protocol/lophn-agent/session-tag.ts";
 import type { WorkflowOrigin } from "../../protocol/workflows/origin.ts";
+import type { HarnessRegistry } from "../harness-registry/mod.ts";
 import { attachBatched, type TabGui } from "./gui.ts";
 
 // session마다 기억하는 입력 key 수. 폰은 다시 붙은 뒤 같은 key로 다시 보내고 adapter는 key를 거르지 않는다.
@@ -46,6 +45,7 @@ type SwitchPlan = {
 };
 
 export type CodingSessionsDeps = {
+  registry: Pick<HarnessRegistry, "entry">;
   clock: Clock;
   terminals: { list(): readonly TerminalRuntime[] };
   gui: TabGui;
@@ -81,15 +81,13 @@ function lastActiveOf(state: AcpState): string | null {
   return last;
 }
 
-const labelOf = (harness: string) =>
-  (HARNESS_ADAPTERS as Record<string, { label: string } | undefined>)[harness]
-    ?.label ?? harness;
-
 // coding session id(`ses_<ULID>`)의 터미널(`trm_<ULID>`)이다.
 const terminalOf = (session: string) => `trm_${session.slice(4)}`;
 
 export function createCodingSessions(deps: CodingSessionsDeps) {
   const { gui } = deps;
+  const labelOf = (harness: string) =>
+    deps.registry.entry(harness)?.label ?? harness;
   const inputKeys = new Map<string, Set<string>>();
   const switches = new Map<string, Promise<Result<{ ok: true }>>>();
   const listeners = new Set<() => void>();
@@ -137,8 +135,8 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
           // handle이 있으면 그 adapter의 것, 없으면 foreground TUI를 GUI로 넘길 때의 것이다.
           handoff:
             tab?.handoff ??
-            ((unifiedGui || foreground) && isGuiHarness(harness)
-              ? GUI_HANDOFF[harness]
+            (unifiedGui || foreground
+              ? (deps.registry.entry(harness)?.gui?.handoff ?? null)
               : null),
           foreground,
         },

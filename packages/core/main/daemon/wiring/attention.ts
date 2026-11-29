@@ -8,7 +8,7 @@ import {
   unseenList,
 } from "../../../../protocol/attention/mod.ts";
 import { publishStateChanged } from "../../../../protocol/events/changes.ts";
-import { HARNESS_ADAPTER_OF_RUNTIME } from "../../../../protocol/coding-agent/harness-adapter.ts";
+import { harnessOfRuntime } from "../../../../protocol/coding-agent/harness-adapter.ts";
 import { createAttention, type SessionLookup } from "../../../attention/mod.ts";
 import { workspaceDepsOf } from "../../../lophn-agent/workspaces/mod.ts";
 import { loadSession } from "../../../lophn-agent/session/model.ts";
@@ -47,12 +47,7 @@ export const attentionWiring: WiringFactory = () => {
         return {
           title: row.title,
           agent: names.describe(row.agent as never).name,
-          harness:
-            runtime === null
-              ? null
-              : ((HARNESS_ADAPTER_OF_RUNTIME as Record<string, string>)[
-                  runtime
-                ] ?? runtime),
+          harness: runtime === null ? null : harnessOfRuntime(runtime),
           opened_by_app: row.opened_by_app !== null,
         };
       };

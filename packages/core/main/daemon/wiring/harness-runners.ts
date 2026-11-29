@@ -12,10 +12,7 @@ import {
   appFolderPaths,
   appSourcePath,
 } from "../../../apps/lookups.ts";
-import {
-  HARNESS_GUI_ADAPTERS,
-  startHarnessGui,
-} from "../../../harness-gui/index.ts";
+import { startHarnessGui } from "../../../harness-gui/index.ts";
 import { dropExtensionsStep } from "../../../lophn-agent/agents/drop-extensions-step.ts";
 import { ledgerSnapshot } from "../../../lophn-agent/session/rewind/files.ts";
 import {
@@ -32,6 +29,13 @@ import type { WiringFactory } from "./context.ts";
 
 const key = (route: { resource: string; method: string }) =>
   `${route.resource}/${route.method}`;
+
+// model catalog는 GUI adapter가 읽는다. 등록에 GUI가 없는 harness(GUI가 없거나 plugin이 꺼짐)는 읽을 곳이 없다.
+const noGui = (harness: string) =>
+  err({
+    code: "invalid_input" as const,
+    message: `harness ${harness} has no GUI`,
+  });
 
 function resolveCatalogCwd(
   ledgerPath: string,
@@ -81,7 +85,11 @@ export const harnessRunnersWiring: WiringFactory = () => {
         (handle) => ctx.terminalAgents.opened(handle),
         (handle) => ctx.terminalAgents.background.opened(handle),
       );
+      // 등록은 terminal-agents wiring이 뒤에 만든다. 부를 때 읽는다.
+      const adapterOf = (harness: string) =>
+        ctx.peek.harnessRegistry?.entry(harness)?.gui ?? null;
       stopGui = startHarnessGui({
+        adapterOf,
         acp: acp.acp,
         spawn: activeSpawner.spawn,
         clock: ctx.clock,
@@ -92,10 +100,12 @@ export const harnessRunnersWiring: WiringFactory = () => {
       const activeCatalog = createHarnessCatalog({
         dataRoot: ctx.root.path,
         clock: ctx.clock,
-        scopeOf: (harness) => HARNESS_GUI_ADAPTERS[harness].catalogScope,
+        scopeOf: (harness) => adapterOf(harness)?.catalogScope ?? "global",
         fetchCatalog: async (harness, options) => {
+          const adapter = adapterOf(harness);
+          if (adapter === null) return noGui(harness);
           await activeSpawner.ready();
-          return HARNESS_GUI_ADAPTERS[harness].fetchCatalog({
+          return adapter.fetchCatalog({
             ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
             spawn: activeSpawner.spawn,
             signal: options.signal,
@@ -123,6 +133,7 @@ export const harnessRunnersWiring: WiringFactory = () => {
             key(harnessCatalogRefresh),
             async (_who, input) => {
               const body = harnessCatalogRefresh.input.parse(input);
+              if (adapterOf(body.harness) === null) return noGui(body.harness);
               const cwd = resolveCatalogCwd(ctx.ledgerPath, body.workspace);
               if (!cwd.ok) return cwd;
               const view = await activeCatalog.refresh({
@@ -136,6 +147,7 @@ export const harnessRunnersWiring: WiringFactory = () => {
         reads: (reads) => {
           reads.set(key(harnessCatalogRead), async (_who, input) => {
             const body = harnessCatalogRead.input.parse(input);
+            if (adapterOf(body.harness) === null) return noGui(body.harness);
             const cwd = resolveCatalogCwd(ctx.ledgerPath, body.workspace);
             if (!cwd.ok) return cwd;
             const view = await activeCatalog.read({

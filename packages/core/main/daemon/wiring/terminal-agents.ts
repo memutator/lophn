@@ -9,6 +9,7 @@ import {
   existsSync,
   mkdirSync,
   readdirSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -18,7 +19,6 @@ import { dirname, join } from "node:path";
 import process from "node:process";
 import { promisify } from "node:util";
 import { createIdSource, err, ok, type Result } from "../../../../base/mod.ts";
-import { isGuiHarness } from "../../../../protocol/acp/gui-session.ts";
 import {
   acpImageRead,
   acpImageUpload,
@@ -33,8 +33,8 @@ import {
   codingAgentsUninstallHooks,
 } from "../../../../protocol/coding-agent/coding-agents.ts";
 import {
-  HARNESS_ADAPTER_OF_RUNTIME,
-  HARNESS_ADAPTERS,
+  harnessOfRuntime,
+  runtimeOfHarness,
 } from "../../../../protocol/coding-agent/harness-adapter.ts";
 import type { HarnessId } from "../../../../protocol/coding-agent/harnesses.ts";
 import {
@@ -69,6 +69,7 @@ import type { Output } from "../../../../protocol/server/mod.ts";
 import { workflowOriginSchema } from "../../../../protocol/workflows/origin.ts";
 import { codingAgentsSetting, shellSettings } from "../../../config/mod.ts";
 import { HARNESS_GUI_ADAPTERS } from "../../../harness-gui/index.ts";
+import { createHarnessRegistry } from "../../../harness-registry/mod.ts";
 import { platformRootFrom } from "../../../install-and-update/mod.ts";
 import {
   loadSession,
@@ -78,7 +79,6 @@ import { ledgerSnapshot } from "../../../lophn-agent/session/rewind/files.ts";
 import { workspaceDepsOf } from "../../../lophn-agent/workspaces/mod.ts";
 import { bytesFileStream } from "../../../server/mod.ts";
 import type { KnownSecretMatch } from "../../../storage/ledger/mod.ts";
-import { RUNTIME_OF_GUI } from "../../../terminal-agents/member.ts";
 import {
   type CliRun,
   type CodingOpen,
@@ -315,7 +315,16 @@ export const terminalAgentsWiring: WiringFactory = () => {
         "antigravity-cli",
         "conversation_summaries.db",
       );
+      // 터미널이 알아보고 hook을 놓고 신호를 읽는 harness의 목록이다(내장과 켜진 plugin의 것). plugin wiring이 뒤에 서므로 처음 쓸 때 읽는다.
+      const registry = createHarnessRegistry({
+        builtinGui: HARNESS_GUI_ADAPTERS,
+        plugins: () => ctx.peek.pluginHost ?? null,
+        failures: () => ctx.peek.pluginFailures ?? null,
+        readFile: (path) => readFileSync(path),
+      });
+      ctx.provide("harnessRegistry", registry);
       service = createTerminalAgents({
+        registry,
         terminals: ctx.terminals,
         clock: ctx.clock,
         after(ms, runLater) {
@@ -331,8 +340,7 @@ export const terminalAgentsWiring: WiringFactory = () => {
           dataRoot: ctx.root.path,
           now: () => ctx.clock.nowMs(),
           resumable: (harness) =>
-            harness in HARNESS_ADAPTERS &&
-            HARNESS_ADAPTERS[harness as HarnessId].session.resume !== null,
+            registry.entry(harness)?.terminal.session.resume != null,
         }),
         // GUI 탭이 사람이 붙인 그림을 쓰는 임시 폴더. 터미널을 닫아도 OS가 임시 폴더를 비운다.
         images: {
@@ -445,14 +453,12 @@ export const terminalAgentsWiring: WiringFactory = () => {
                 },
                 ...(timeout_ms === undefined ? {} : { timeout_ms }),
               })(args);
-      const harnesses = createHarnessSettings(cli());
+      const harnesses = createHarnessSettings(cli(), registry);
       ctx.provide("codingDetection", harnesses);
       const skillSync = createSkillSync({ runCli: cli(), log });
 
       const labelOf = (harness: string) =>
-        harness in HARNESS_ADAPTERS
-          ? HARNESS_ADAPTERS[harness as HarnessId].label
-          : harness;
+        registry.entry(harness)?.label ?? harness;
       const winHookCommand = (path: string): string | undefined => {
         const normalized = path.replaceAll("\\", "/");
         return /^[A-Za-z]:\/[\w./-]+$/.test(normalized) &&
@@ -461,6 +467,7 @@ export const terminalAgentsWiring: WiringFactory = () => {
           : undefined;
       };
       const installer = createHookInstaller({
+        registry,
         runCli: cli(15_000),
         // hook command는 harness 설정 file의 shell 문자열이 된다. POSIX 설치본은 PATH의 `lophn`이고 개발 실행은 launcher 절대 경로다.
         // Windows는 설치본이 사용자 PATH에 없으므로 공백 없는 절대 경로(`C:/…/lophn.cmd`)를 써서 lophn 밖·Git Bash·cmd·PowerShell
@@ -473,9 +480,7 @@ export const terminalAgentsWiring: WiringFactory = () => {
               : installedLayout(PLATFORM_ROOT, existsSync)
                 ? undefined
                 : cliPath,
-        hasHook: (harness) =>
-          harness in HARNESS_ADAPTERS &&
-          HARNESS_ADAPTERS[harness as HarnessId].hook !== null,
+        hasHook: (harness) => registry.entry(harness)?.terminal.hook != null,
         optOut: createFileHookOptOut(
           join(ctx.root.path, "terminal-agents", "hooks-opt-out.json"),
         ),
@@ -713,6 +718,7 @@ export const terminalAgentsWiring: WiringFactory = () => {
         random: ctx.random,
       });
       const opener = createCodingOpen({
+        registry: ctx.harnessRegistry,
         guiOn: () => ctx.harnessGuiTabs() !== null,
         hooks: () => ctx.peek.pluginHooks ?? null,
         async open({
@@ -726,7 +732,7 @@ export const terminalAgentsWiring: WiringFactory = () => {
         }) {
           // 계정 폴더의 link·병합 설정이 맞은 뒤에 CLI가 뜬다. 탭의 shell과 GUI가 띄우는 CLI가 같은 계정을 쓴다.
           const launch = ctx.peek.harnessAccounts;
-          const runtime = RUNTIME_OF_GUI[harness];
+          const runtime = runtimeOfHarness(harness);
           await launch?.prepare(runtime, harness_account);
           const opened = await ctx.terminals.open({
             project: project as TerminalProject,
@@ -772,15 +778,13 @@ export const terminalAgentsWiring: WiringFactory = () => {
                   ? where.id
                   : null,
             harness:
-              row.harness === null
-                ? null
-                : HARNESS_ADAPTER_OF_RUNTIME[row.harness],
+              row.harness === null ? null : harnessOfRuntime(row.harness),
             cli_session: row.harness_session,
             harness_account: row.harness_account,
           };
         },
         activeAccount: (harness) =>
-          ctx.peek.harnessAccounts?.active(RUNTIME_OF_GUI[harness]) ?? null,
+          ctx.peek.harnessAccounts?.active(runtimeOfHarness(harness)) ?? null,
         listed: () => coding.list(),
         hold: (session) => ctx.harnessHold.open(session as Id<"ses">),
         held: (terminal, session) =>
@@ -804,7 +808,7 @@ export const terminalAgentsWiring: WiringFactory = () => {
           }
           return await members.openForAgent({
             project,
-            harness: RUNTIME_OF_GUI[harness],
+            harness: runtimeOfHarness(harness),
             agent,
             worktree_id,
             ...(session === undefined ? {} : { session }),
@@ -860,7 +864,10 @@ export const terminalAgentsWiring: WiringFactory = () => {
             async (who, input) => {
               const body = codingSessionsForget.input.parse(input);
               const members = ctx.peek.harnessMembers;
-              if (!isGuiHarness(body.harness) || members === undefined) {
+              if (
+                ctx.harnessRegistry.entry(body.harness)?.gui == null ||
+                members === undefined
+              ) {
                 return err({
                   code: "invalid_input",
                   message: "not a chat coding agent",
@@ -868,7 +875,7 @@ export const terminalAgentsWiring: WiringFactory = () => {
               }
               const archived = await members.forget(who, {
                 project: body.project,
-                harness: RUNTIME_OF_GUI[body.harness],
+                harness: runtimeOfHarness(body.harness),
                 cli_session: body.cli_session,
               });
               return archived.ok ? ok({ archived: archived.value }) : archived;

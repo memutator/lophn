@@ -12,7 +12,6 @@ import {
   type AcpTerminal,
   type GuiHarness,
   type HarnessLaunchConfig,
-  isGuiHarness,
 } from "../../protocol/acp/gui-session.ts";
 import {
   type AcpInput,
@@ -23,11 +22,13 @@ import {
   withoutToolBodies,
 } from "../../protocol/acp/mod.ts";
 import { AGENT_CREDENTIAL_FILE_ENV } from "../../protocol/coding-agent/credential-env.ts";
+import { parseGuiLaunchArgs } from "../../protocol/coding-agent/harness-process.ts";
 import { terminalGuiPayloadSchema } from "../../protocol/coding-agent/terminal-hook.ts";
 import {
   SESSION_ENV_NAME,
   terminalSessionId,
 } from "../../protocol/lophn-agent/session-tag.ts";
+import type { HarnessRegistry } from "../harness-registry/mod.ts";
 import type { AcpHandle } from "./acp.ts";
 import { cleanAgentTitle } from "./agent-state.ts";
 import type { RoutedHook } from "./ingress.ts";
@@ -48,6 +49,8 @@ export type ToggleReply =
     };
 
 export type TabGuiDeps = {
+  /** 이 탭이 GUI로 열 수 있는 harness(등록에 GUI가 있는 것). */
+  registry: Pick<HarnessRegistry, "entry">;
   /** harness-gui가 건 handlers. 아직 준비되지 않았으면 null이다. */
   handlers(): AcpTabHandlers | null;
   ids: { request(): string };
@@ -213,6 +216,7 @@ function imageKind(bytes: Uint8Array): "png" | "jpeg" | "gif" | "webp" | null {
 const IMAGE_FILE = /\.(png|jpe?g|gif|webp)$/i;
 
 export function createTabGui(deps: TabGuiDeps): TabGui {
+  const hasGui = (harness: string) => deps.registry.entry(harness)?.gui != null;
   const imageDir = (terminalRef: string) => join(deps.images.root, terminalRef);
 
   // CLI는 file 경로로 그림을 읽는다. 이름은 받은 글이라 경로로 쓸 수 있는 글자만 남기고 앞에 유일한 id를 붙인다.
@@ -366,20 +370,28 @@ export function createTabGui(deps: TabGuiDeps): TabGui {
     async request(hook) {
       const runtime = deps.terminals.runtime(hook.terminal_ref);
       const payload = terminalGuiPayloadSchema.safeParse(hook.payload);
-      if (
-        runtime === undefined ||
-        !isGuiHarness(hook.harness) ||
-        !payload.success
-      ) {
+      if (runtime === undefined || !hasGui(hook.harness) || !payload.success) {
         return null;
+      }
+      let { resume, args } = payload.data;
+      // `lophn hook`은 plugin harness의 표를 몰라 인자를 풀지 않고 넘긴다. 등록의 `session.resume`으로 푼다.
+      const entry = deps.registry.entry(hook.harness);
+      if (entry?.owner.kind === "plugin" && resume === undefined && args) {
+        const parsed = parseGuiLaunchArgs(hook.harness, args, entry.terminal);
+        if (!parsed.ok) {
+          deps.log(`gui: ${parsed.message}`);
+          return null;
+        }
+        resume = parsed.resume;
+        args = parsed.args;
       }
       return open(
         hook.terminal_ref,
         hook.harness,
         payload.data.cwd,
-        payload.data.resume,
+        resume,
         false,
-        payload.data.args,
+        args,
       );
     },
 
@@ -452,11 +464,7 @@ export function createTabGui(deps: TabGuiDeps): TabGui {
         }
         const tui = deps.terminals.tui(terminalRef);
         const runtime = deps.terminals.runtime(terminalRef);
-        if (
-          tui === null ||
-          runtime === undefined ||
-          !isGuiHarness(tui.harness)
-        ) {
+        if (tui === null || runtime === undefined || !hasGui(tui.harness)) {
           return {
             ok: false,
             reason: "not_running",

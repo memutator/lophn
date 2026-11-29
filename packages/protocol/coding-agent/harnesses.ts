@@ -1,8 +1,13 @@
 import { z } from "zod";
 import { atSchema } from "../base/values.ts";
-import { HARNESS_IDS, type HarnessId, harnessIdSchema } from "./harness-id.ts";
+import {
+  HARNESS_IDS,
+  type HarnessId,
+  harnessIdSchema,
+  pluginHarnessIdSchema,
+} from "./harness-id.ts";
 
-export { HARNESS_IDS, type HarnessId, harnessIdSchema };
+export { HARNESS_IDS, type HarnessId, harnessIdSchema, pluginHarnessIdSchema };
 
 // PATH와 정한 bounded fallback만 읽는다. home 전체 순회는 없다.
 const DISCOVERY_RESULTS = [

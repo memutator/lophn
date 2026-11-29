@@ -17,6 +17,10 @@ import type {
   HarnessLaunchConfig,
 } from "../../protocol/acp/mod.ts";
 import type { AcpApprovalSubject } from "../../protocol/approvals/gate-call.ts";
+import {
+  harnessOfRuntime,
+  runtimeOfHarness,
+} from "../../protocol/coding-agent/harness-adapter.ts";
 import type {
   HarnessRecordPart,
   HarnessRuntime,
@@ -181,18 +185,6 @@ export type HarnessMembers = {
     ) => void,
   ): () => void;
 };
-
-export const RUNTIME_OF_GUI: Readonly<Record<GuiHarness, HarnessRuntime>> = {
-  claude: "claude-code",
-  codex: "codex",
-  opencode: "opencode",
-  omp: "omp",
-  antigravity: "antigravity",
-};
-
-export const GUI_OF_RUNTIME = Object.fromEntries(
-  Object.entries(RUNTIME_OF_GUI).map(([gui, runtime]) => [runtime, gui]),
-) as Readonly<Record<HarnessRuntime, GuiHarness>>;
 
 // core가 연 탭의 CLI가 GUI로 서기를 기다리는 한도. 넘으면 그 팀원을 열지 못한 것으로 보고 기다리던 call을 실패로 돌려준다.
 export const OPEN_WAIT_MS = 60_000;
@@ -362,7 +354,7 @@ export function createGuiMembers(deps: {
       {
         session,
         runtime: info.harness,
-        harness: GUI_OF_RUNTIME[info.harness],
+        harness: harnessOfRuntime(info.harness),
         agent: info.agent,
         workspace: { kind: "project", id: info.project },
         cwd: null,
@@ -380,7 +372,7 @@ export function createGuiMembers(deps: {
     }
     const opened = await deps.openTerminal({
       project: info.project,
-      harness: GUI_OF_RUNTIME[info.harness],
+      harness: harnessOfRuntime(info.harness),
       cli_session: info.cli_session,
       ...(info.workflow_origin == null
         ? {}
@@ -511,7 +503,7 @@ export function createGuiMembers(deps: {
           ...[...pending.values()].map((one) => one.session),
         ]);
         const ensured = await members.ensure({
-          harness: RUNTIME_OF_GUI[member.harness],
+          harness: runtimeOfHarness(member.harness),
           project: member.project,
           worktree_id: member.worktree,
           cli_session: cli,
@@ -556,7 +548,7 @@ export function createGuiMembers(deps: {
         const starting = await deps.hooks?.()?.turnStarting({
           session: member.session,
           turn: started.value.turn,
-          runtime: RUNTIME_OF_GUI[member.harness],
+          runtime: runtimeOfHarness(member.harness),
           sender: { kind: input.from },
           text: input.prompt,
         });

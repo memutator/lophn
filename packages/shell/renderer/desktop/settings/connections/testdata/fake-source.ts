@@ -54,6 +54,12 @@ function harness(
   return {
     harness_id: id,
     label: LABELS[id],
+    owner: { kind: "builtin" },
+    icon_svg: null,
+    commands: [id],
+    session_prompt: null,
+    gui: null,
+    runtime: null,
     discovery: "detected",
     version: found ? "1.2.3" : null,
     version_result: found ? "verified" : "unknown",

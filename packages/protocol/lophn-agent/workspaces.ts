@@ -1,8 +1,9 @@
 import { z } from "zod";
 import { idSchema } from "../base/ids.ts";
 import {
-  HARNESS_ADAPTER_OF_RUNTIME,
   HARNESS_ADAPTERS,
+  HARNESS_RUNTIMES,
+  harnessOfRuntime,
 } from "../coding-agent/harness-adapter.ts";
 import type { HarnessId } from "../coding-agent/harness-id.ts";
 
@@ -31,24 +32,25 @@ const lophnWorkspaceIdSchema = z
   );
 
 // 즐겨찾기 coding agent는 정의 file 없이 부르는 전역 내장 agent다: id `coding_<harness id>`, handle은 harness id, name은 adapter label.
-// harness runtime이 있는 harness(`HARNESS_ADAPTER_OF_RUNTIME`의 역)만 된다. GUI 탭의 팀원 session도 이 agent다.
+// 내장 harness runtime이 있는 harness(`HARNESS_RUNTIMES`의 id)만 된다. GUI 탭의 팀원 session도 이 agent다. plugin harness의 agent는
+// 사람이 정의 file로 만든다(id에 점이 들 수 없다).
 export type CodingBuiltin = {
   id: `coding_${string}`;
   harness: HarnessId;
-  runtime: keyof typeof HARNESS_ADAPTER_OF_RUNTIME;
+  runtime: (typeof HARNESS_RUNTIMES)[number];
   label: string;
 };
-export const CODING_BUILTINS: readonly CodingBuiltin[] = (
-  Object.entries(HARNESS_ADAPTER_OF_RUNTIME) as [
-    CodingBuiltin["runtime"],
-    HarnessId,
-  ][]
-).map(([runtime, harness]) => ({
-  id: `coding_${harness}`,
-  harness,
-  runtime,
-  label: HARNESS_ADAPTERS[harness].label,
-}));
+export const CODING_BUILTINS: readonly CodingBuiltin[] = HARNESS_RUNTIMES.map(
+  (runtime) => {
+    const harness = harnessOfRuntime(runtime);
+    return {
+      id: `coding_${harness}`,
+      harness,
+      runtime,
+      label: HARNESS_ADAPTERS[harness]!.label,
+    };
+  },
+);
 
 export function codingBuiltinOf(id: string): CodingBuiltin | null {
   return CODING_BUILTINS.find((builtin) => builtin.id === id) ?? null;

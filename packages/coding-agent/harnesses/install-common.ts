@@ -42,10 +42,15 @@ export function joinHome(home: string, rel: string): string {
 export function ownedCommand(harness: HarnessId, command: unknown): boolean {
   return (
     typeof command === "string" &&
-    new RegExp(`^(?:lophn|(?:\\/|[A-Za-z]:[\\\\/])\\S+) hook ${harness} `).test(
-      command,
-    )
+    new RegExp(
+      `^(?:lophn|(?:\\/|[A-Za-z]:[\\\\/])\\S+) hook ${regexOf(harness)} `,
+    ).test(command)
   );
+}
+
+// plugin harness id의 `.`가 아무 글자와도 맞지 않게 한다.
+function regexOf(harness: HarnessId): string {
+  return harness.replaceAll(".", "\\.");
 }
 
 // 놓인 file 본문에서 hook command의 앞부분(`lophn`이나 절대 경로)을 읽는다. dry_run은 이것으로 기대 본문을 만들어
@@ -55,7 +60,9 @@ export function placedCommand(
   text: string | null,
 ): string | undefined {
   return text?.match(
-    new RegExp(`"(lophn|(?:\\/|[A-Za-z]:\\/)[^"\\\\\\n]*) hook ${harness} `),
+    new RegExp(
+      `"(lophn|(?:\\/|[A-Za-z]:\\/)[^"\\\\\\n]*) hook ${regexOf(harness)} `,
+    ),
   )?.[1];
 }
 

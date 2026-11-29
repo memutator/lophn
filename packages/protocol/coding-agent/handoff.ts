@@ -1,12 +1,11 @@
-import { HARNESS_ADAPTERS } from "./harness-adapter.ts";
-import type { HarnessId } from "./harness-id.ts";
+import type { HarnessAdapter } from "./harness-adapter.ts";
 
 /** 사람이 바꾼 실행 명령어가 없으면 harness의 첫 명령어다. */
 export function codingCommand(
-  commands: Readonly<Partial<Record<HarnessId, string>>>,
-  id: HarnessId,
+  commands: Readonly<Record<string, string>>,
+  adapter: HarnessAdapter,
 ): string | undefined {
-  return commands[id] ?? HARNESS_ADAPTERS[id].commands[0];
+  return commands[adapter.id] ?? adapter.commands[0];
 }
 
 const HANDOFF_SENTENCE =
@@ -19,12 +18,12 @@ const HANDOFF_SENTENCE =
  * 홑 backslash는 Windows 경로라 허용한다(큰따옴표 안에서 PowerShell은 글자 그대로이고 POSIX shell은 바로 뒤가 위 글자일 때만 특별하다).
  */
 export function handoffCommand(
-  commands: Readonly<Partial<Record<HarnessId, string>>>,
-  id: HarnessId,
+  commands: Readonly<Record<string, string>>,
+  adapter: HarnessAdapter,
   file: string,
 ): string | null {
-  const command = codingCommand(commands, id);
-  const prompt = HARNESS_ADAPTERS[id]?.session.prompt;
+  const command = codingCommand(commands, adapter);
+  const prompt = adapter.session.prompt;
   if (command === undefined || prompt === undefined) return null;
   if (/["$`\n\r]|\\\\/.test(file)) return null;
   const quoted = `"${HANDOFF_SENTENCE.replace("{file}", file)}"`;

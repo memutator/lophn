@@ -8,6 +8,7 @@ import {
   createHookInstaller,
   type HookInstallResultNotice,
 } from "./hook-install.ts";
+import { testHarnessRegistry } from "../harness-registry/testing.ts";
 
 test("ensureOnce installs missing hooks automatically without asking and reports result", async () => {
   const calls: string[][] = [];
@@ -15,6 +16,7 @@ test("ensureOnce installs missing hooks automatically without asking and reports
   let changed = 0;
 
   const installer = createHookInstaller({
+    registry: testHarnessRegistry(),
     hasHook: () => true,
     onResult: (r) => results.push(r),
     changed: () => {
@@ -70,6 +72,7 @@ test("uninstall persists opt-out so future runs skip auto-install until manual i
     };
 
     const first = createHookInstaller({
+      registry: testHarnessRegistry(),
       hasHook: () => true,
       optOut: createFileHookOptOut(file),
       runCli,
@@ -80,6 +83,7 @@ test("uninstall persists opt-out so future runs skip auto-install until manual i
     // Simulate a new core process loading the persisted opt-out file.
     calls.length = 0;
     const second = createHookInstaller({
+      registry: testHarnessRegistry(),
       hasHook: () => true,
       optOut: createFileHookOptOut(file),
       runCli,

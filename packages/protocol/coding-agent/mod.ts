@@ -1,10 +1,13 @@
 export {
+  adapterOf,
   canDeliverMessages,
   HARNESS_ADAPTERS,
   type HarnessAdapter,
   type HarnessHook,
+  harnessOfRuntime,
   hookStdout,
   hookStdoutRows,
+  runtimeOfHarness,
 } from "./harness-adapter.ts";
 export * from "./coding-agents.ts";
 export { codingCommand, handoffCommand } from "./handoff.ts";
@@ -24,6 +27,7 @@ export {
   type HarnessVersion,
   harnessDetectionSchema,
   harnessIdSchema,
+  pluginHarnessIdSchema,
 } from "./harnesses.ts";
 export {
   AGENT_CREDENTIAL_FILE_ENV,

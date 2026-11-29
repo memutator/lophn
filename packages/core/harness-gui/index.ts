@@ -29,6 +29,8 @@ export {
 };
 
 export type HarnessGuiDeps = {
+  // 그 harness의 GUI adapter다(core의 `HarnessRegistry`). 없으면 null이다.
+  adapterOf(harness: string): HarnessGuiAdapter | null;
   acp: ExtensionAcp;
   spawn: CliSpawn;
   clock: Clock;
@@ -153,14 +155,21 @@ export function startHarnessGui(ctx: HarnessGuiDeps): () => void {
     if (key === undefined || cwd === undefined) {
       throw new Error("background harness request needs key and cwd");
     }
-    const adapter = HARNESS_GUI_ADAPTERS[harness];
+    const adapter = ctx.adapterOf(harness);
     const session = ctx.acp.open({
       terminal,
       ...(request.key === undefined ? {} : { key: request.key }),
       harness,
       title: harness,
-      handoff: adapter.handoff,
+      handoff: adapter?.handoff ?? "restart",
     });
+    // plugin을 끈 사이처럼 GUI가 서지 않은 harness다. handle은 열어 두고 까닭을 끝난 turn으로 보인다.
+    if (adapter === null) {
+      return fail(session, {
+        code: "unavailable",
+        message: `harness ${harness} has no GUI`,
+      });
+    }
     const tab: Tab = {
       terminal,
       adapter,

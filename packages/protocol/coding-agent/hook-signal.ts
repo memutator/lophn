@@ -1,6 +1,6 @@
 // harness hook 신호를 agent event로 바꾸기 전의 중간값이다. 순수 함수이고 화면 출력이나 transcript는
 // 읽지 않는다. 상태 계산은 core가 한다.
-import { HARNESS_ADAPTERS } from "./harness-adapter.ts";
+import type { HarnessAdapter } from "./harness-adapter.ts";
 import type { HarnessId } from "./harness-id.ts";
 import { promptTitleLine } from "./prompt-title.ts";
 
@@ -153,16 +153,16 @@ function textAt(
 }
 
 export function hookSignalOf(
-  harness: HarnessId,
+  adapter: HarnessAdapter,
   event: string,
   payload: unknown,
 ): HookSignal | null {
-  const base = HARNESS_ADAPTERS[harness].events[event];
+  const base = adapter.events[event];
   if (base === undefined || !isRecord(payload)) return null;
-  const signal = signalOf(harness, base, event, payload);
+  const signal = signalOf(adapter, base, event, payload);
   if (signal === null) return null;
   // /clear나 resume으로 session이 바뀌는 것은 어느 event에서든 알 수 있어 모든 신호에서 읽는다. 이름도 같다.
-  const { id, name } = HARNESS_ADAPTERS[harness].session;
+  const { id, name } = adapter.session;
   const external_session = textAt(id, payload);
   const sessionName = textAt(name, payload);
   return {
@@ -173,11 +173,12 @@ export function hookSignalOf(
 }
 
 function signalOf(
-  harness: HarnessId,
+  adapter: HarnessAdapter,
   base: SignalType,
   event: string,
   payload: Record<string, unknown>,
 ): HookSignal | null {
+  const harness = adapter.id;
   switch (harness) {
     case "opencode":
     case "kilo":
@@ -190,7 +191,7 @@ function signalOf(
     case "amp":
       return ampSignal(base, event, payload);
     default:
-      return commandHookSignal(harness, base, event, payload);
+      return commandHookSignal(adapter, base, event, payload);
   }
 }
 
@@ -323,11 +324,12 @@ function agentIdOf(payload: Record<string, unknown>): string | undefined {
 
 // payload는 hook이 stdin으로 준 JSON이다.
 function commandHookSignal(
-  harness: HarnessId,
+  adapter: HarnessAdapter,
   type: SignalType,
   event: string,
   payload: Record<string, unknown>,
 ): HookSignal | null {
+  const harness = adapter.id;
   if (type === "ChildStarted" || type === "ChildEnded") {
     const child = agentIdOf(payload);
     return child === undefined ? null : { type, child };
@@ -338,7 +340,7 @@ function commandHookSignal(
     const child = agentIdOf(payload);
     if (
       child !== undefined &&
-      Object.values(HARNESS_ADAPTERS[harness].events).includes("ChildEnded")
+      Object.values(adapter.events).includes("ChildEnded")
     ) {
       return { type: "ChildStarted", child };
     }

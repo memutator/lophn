@@ -16,6 +16,7 @@ import { dispatchHttp } from "../../../server/dispatch.ts";
 import { createCodingSessions } from "../../../terminal-agents/coding-sessions.ts";
 import type { TabGui } from "../../../terminal-agents/gui.ts";
 import { codingRedactor } from "./terminal-agents.ts";
+import { testHarnessRegistry } from "../../../harness-registry/testing.ts";
 
 const TERMINAL = "trm_01hzx3k4m5n6p7q8r9s0t1v2w3";
 const SESSION = "ses_01hzx3k4m5n6p7q8r9s0t1v2w3";
@@ -109,6 +110,7 @@ function setup(view: "gui" | "tui", ready = true) {
       : {}),
   } as TerminalRuntime;
   const coding = createCodingSessions({
+    registry: testHarnessRegistry(),
     clock,
     terminals: { list: () => [runtime] },
     gui,

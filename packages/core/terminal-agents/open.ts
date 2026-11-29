@@ -2,10 +2,10 @@
 // `<harness> gui [--resume <id>]`를 친다. 창이 없어도 열린다(그 project를 보이는 창이 있으면 탭으로 보인다). 되살리기는 ledger의
 // harness agent session에 한한다(그 CLI session id를 ledger가 안다). 한 CLI session에 process 둘을 띄우지 않는다.
 import { err, ok, type Result } from "../../base/mod.ts";
-import { type GuiHarness, isGuiHarness } from "../../protocol/acp/mod.ts";
-import { HARNESS_ADAPTERS } from "../../protocol/coding-agent/mod.ts";
+import type { GuiHarness } from "../../protocol/acp/mod.ts";
 import { guiSessionId } from "../../protocol/lophn-agent/session-tag.ts";
 import type { WorkflowOrigin } from "../../protocol/workflows/values.ts";
+import type { HarnessRegistry } from "../harness-registry/mod.ts";
 import { isTypableArg } from "../plugins/hooks/mod.ts";
 import type { PluginHooks } from "../plugins/hooks/mod.ts";
 
@@ -23,6 +23,8 @@ export type CodingOpenTab = {
 };
 
 export type CodingOpenDeps = {
+  // GUI가 있는 harness만 chat으로 연다.
+  registry: Pick<HarnessRegistry, "entry" | "list">;
   // harness-gui handler가 준비돼 있다. 기동 중이거나 없으면 `<harness> gui`를 쳐도 GUI가 서지 않는다.
   guiOn(): boolean;
   // project에 새 터미널을 열고 command를 친다(탭도 연다). tab을 주면 탭은 그 workspace·desk에 놓는다. 그 터미널(shell과 GUI가
@@ -90,6 +92,12 @@ export function guiCommand(
 }
 
 export function createCodingOpen(deps: CodingOpenDeps) {
+  const guiIds = () =>
+    deps.registry
+      .list()
+      .filter((one) => one.gui !== null)
+      .map((one) => one.id)
+      .join(", ");
   const opens = new Map<string, Promise<Result<{ session: string }>>>();
 
   // 되살릴 ledger session을 거르고 hold를 건다. 보낼 resume이다.
@@ -156,10 +164,11 @@ export function createCodingOpen(deps: CodingOpenDeps) {
     resume?: { session: string };
     worktree_id?: string;
   }): Promise<Result<{ session: string }>> {
-    if (!isGuiHarness(input.harness)) {
+    const entry = deps.registry.entry(input.harness);
+    if (entry?.gui == null) {
       return err({
         code: "invalid_input",
-        message: `${input.harness} cannot open as chat; use one of: claude, codex, opencode, omp, antigravity.`,
+        message: `${input.harness} cannot open as chat; use one of: ${guiIds()}.`,
       });
     }
     if (!deps.guiOn()) {
@@ -246,7 +255,7 @@ export function createCodingOpen(deps: CodingOpenDeps) {
       resume = found.value;
     }
     const command = guiCommand(
-      HARNESS_ADAPTERS[input.harness].commands[0]!,
+      entry.terminal.commands[0]!,
       deps.codingCommand?.(input.harness),
       resume?.cli_session ?? null,
       hooked?.output.args,
@@ -287,7 +296,8 @@ export function createCodingOpen(deps: CodingOpenDeps) {
       env?: Readonly<Record<string, string>>;
       args?: readonly string[];
     }): Promise<Result<string>> {
-      if (!isGuiHarness(input.harness)) {
+      const entry = deps.registry.entry(input.harness);
+      if (entry?.gui == null) {
         return err({ code: "invalid_input", message: "not a GUI harness" });
       }
       if (!deps.guiOn()) {
@@ -328,7 +338,7 @@ export function createCodingOpen(deps: CodingOpenDeps) {
       return await deps.open({
         project: input.project,
         command: guiCommand(
-          HARNESS_ADAPTERS[input.harness].commands[0]!,
+          entry.terminal.commands[0]!,
           deps.codingCommand?.(input.harness),
           cli,
           input.args,

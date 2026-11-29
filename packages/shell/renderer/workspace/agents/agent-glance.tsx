@@ -21,7 +21,7 @@ import type { AgentListRow, ModelsView } from "./source.ts";
 export const MEMORY_TOOL = "agent.memory";
 
 export const runtimeLabel = (runtime: AgentRuntime): string =>
-  t(`agents.label.runtime-${runtime}`);
+  t(`agents.label.runtime-${runtime}` as "agents.label.runtime-lophn");
 
 /** runtime 이름. harness는 그 제품의 vendor 아이콘을 앞에 붙인다. */
 export function RuntimeName({

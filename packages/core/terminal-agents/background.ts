@@ -13,13 +13,13 @@ import type {
 } from "../../protocol/acp/mod.ts";
 import type { AcpApprovalSubject } from "../../protocol/approvals/gate-call.ts";
 import { AGENT_CREDENTIAL_FILE_ENV } from "../../protocol/coding-agent/credential-env.ts";
+import { harnessOfRuntime } from "../../protocol/coding-agent/harness-adapter.ts";
 import type { HarnessRecordPart } from "../../protocol/lophn-agent/mod.ts";
 import { SESSION_ENV_NAME } from "../../protocol/lophn-agent/session-tag.ts";
 import type { PluginHooks } from "../plugins/hooks/mod.ts";
 import type { AcpHandle } from "./acp.ts";
 import type { CredentialFiles } from "./credential-file.ts";
 import {
-  GUI_OF_RUNTIME,
   type HarnessMembers,
   lastAgentText,
   type MemberInput,
@@ -614,7 +614,7 @@ export function createBackgroundMembers(deps: BackgroundMembersDeps) {
       }
       const { turn: ledgerTurn, token } = begun.value;
 
-      const guiHarness = GUI_OF_RUNTIME[info.harness];
+      const guiHarness = harnessOfRuntime(info.harness);
       if (input.prompt.trim() === "") {
         await failBeforeSend(
           members,

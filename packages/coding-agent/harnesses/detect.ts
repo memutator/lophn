@@ -8,7 +8,6 @@ import {
   type HarnessAdapter,
   type HarnessCandidate,
   type HarnessDetection,
-  type HarnessId,
   type HarnessProbeResult,
   type HarnessVersion,
 } from "../../protocol/coding-agent/mod.ts";
@@ -80,6 +79,8 @@ type DetectInput = {
   // version probe를 돌릴지다. `harness refresh`만 돈다.
   probe: boolean;
   now: string;
+  // 켜진 plugin harness의 터미널 칸이다(core가 넘긴다). 내장 뒤에 이어 감지한다.
+  adapters?: readonly HarnessAdapter[];
 };
 
 type Found = {
@@ -224,8 +225,11 @@ export async function detectHarnesses(
     return err({ code: "invalid_input", message: "시각이 맞지 않다" });
   }
   const list: HarnessDetection[] = [];
-  for (const id of Object.keys(HARNESS_ADAPTERS) as HarnessId[]) {
-    list.push(await detectOne(HARNESS_ADAPTERS[id], ports, input));
+  for (const adapter of [
+    ...Object.values(HARNESS_ADAPTERS),
+    ...(input.adapters ?? []),
+  ]) {
+    list.push(await detectOne(adapter, ports, input));
   }
   return ok(list);
 }

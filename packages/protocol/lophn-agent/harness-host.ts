@@ -2,13 +2,11 @@ import { z } from "zod";
 import { idSchema } from "../base/ids.ts";
 import { defineCommand } from "../base/route.ts";
 import { seqSchema } from "../base/values.ts";
-import { HARNESS_RUNTIMES } from "./agent-values.ts";
+import { harnessRuntimeSchema } from "./agent-values.ts";
 import { agentIdSchema } from "./workspaces.ts";
 
 // core 안 harness 실행(터미널 GUI 탭과 background 실행)이 ledger를 고치는 machine command와 기록 모양이다.
 // 모든 route는 runtime이 harness인 session이 아니면 `forbidden`이다.
-
-const harnessRuntimeSchema = z.enum(HARNESS_RUNTIMES);
 
 // 도는 turn에서 harness가 낸 메시지를 ledger에 남기는 조각 모양이다. 글과 harness가 쓴 tool(`harness_tool`)만 받는다.
 export const recordPartSchema = z.discriminatedUnion("kind", [

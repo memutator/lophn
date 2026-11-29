@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { defineMemory, defineRead } from "../base/route.ts";
+import { sha256Schema } from "../base/values.ts";
 import { harnessIdSchema } from "./harness-id.ts";
 
 // Settings › Coding agents와 전역 hook 자동 설치다. core가 사람의 env로 harness를 찾고 전역 hook을 놓는다. token·경로 설정·credential은
@@ -15,10 +16,34 @@ export const harnessDiscoverySchema = z.enum([
 ]);
 export type HarnessDiscovery = z.infer<typeof harnessDiscoverySchema>;
 
-// Settings가 제품마다 보이는 값.
+// Settings가 제품마다 보이는 값. 내장과 켜진 plugin의 harness(`plugin.<plugin>.<id>`)가 한 목록이다. 창·폰·다른 컴퓨터가 이름과 icon을
+// 그 컴퓨터의 선언에서 받는다.
 export const harnessSettingsViewSchema = z.strictObject({
   harness_id: harnessIdSchema,
   label: z.string(),
+  owner: z.discriminatedUnion("kind", [
+    z.strictObject({ kind: z.literal("builtin") }),
+    z.strictObject({
+      kind: z.literal("plugin"),
+      plugin: z.string().min(1),
+      sha256: sha256Schema,
+    }),
+  ]),
+  // plugin의 icon을 `<img>`가 그리는 data URL로 담았다. 내장은 null이다(창의 vendor icon).
+  icon_svg: z.string().nullable(),
+  // 실행 파일 이름. 첫 것이 터미널에 치는 기본 명령이다.
+  commands: z.array(z.string()),
+  // 첫 prompt를 주고 TUI를 띄우는 인자(handoff). null이면 handoff 대상이 아니다.
+  session_prompt: z.array(z.string()).nullable(),
+  // GUI(chat)가 있으면 TUI를 넘기는 길과 model catalog의 범위다.
+  gui: z
+    .strictObject({
+      handoff: z.enum(["restart", "shared"]),
+      catalog_scope: z.enum(["global", "workspace"]),
+    })
+    .nullable(),
+  // agent 정의의 runtime 이름. runtime이 없는 harness는 null이다.
+  runtime: z.string().nullable(),
   discovery: harnessDiscoverySchema,
   version: z.string().nullable(),
   version_result: z.enum(["verified", "unknown", "error"]),
@@ -70,6 +95,7 @@ export const codingAgentsList = defineRead({
   name: "CodingAgentsList",
   input: z.strictObject({}),
   output: z.strictObject({ harnesses: z.array(harnessSettingsViewSchema) }),
+  reads: ["plugins"],
   actors: ["user"],
   errors,
 });
@@ -80,6 +106,7 @@ export const codingAgentsRefresh = defineMemory({
   method: "refresh",
   name: "CodingAgentsRefresh",
   changes: [],
+  reads: ["plugins"],
   input: z.strictObject({}),
   output: z.strictObject({ harnesses: z.array(harnessSettingsViewSchema) }),
   actors: ["user"],

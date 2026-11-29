@@ -35,6 +35,7 @@ import { createHookIngress } from "./ingress.ts";
 import { createTerminalAgents } from "./service.ts";
 import { createAgentSessionStore } from "./session-store.ts";
 import { cliEnv } from "./spawner.ts";
+import { testHarnessRegistry } from "../harness-registry/testing.ts";
 
 const NO_IMAGES: TabGuiDeps["images"] = {
   root: "/tmp/lophn-gui",
@@ -51,6 +52,7 @@ function setup(
   const requests: AcpTabRequest[] = [];
   const openedRefs: string[] = [];
   const gui = createTabGui({
+    registry: testHarnessRegistry(),
     handlers: () => ({
       gui(request) {
         requests.push(request);
@@ -297,6 +299,7 @@ test("GUI 전환은 창 없이 GUI로 남고, TUI를 끄지 못하면 handle을 
   let started = false;
   const handles: { handle: TabHandle; closed: () => boolean }[] = [];
   const gui = createTabGui({
+    registry: testHarnessRegistry(),
     handlers: () => ({
       // extension의 길: handle을 열고, foreground TUI를 끈 뒤에야 adapter를 시작한다. 실패는 handle의 실패한 turn이다.
       gui(request) {
@@ -610,6 +613,7 @@ test("coding_sessions/switch rejects with conflict when stops changed since swit
     }) as TerminalRuntime;
 
   const coding = createCodingSessions({
+    registry: testHarnessRegistry(),
     clock: manualClock(0),
     terminals: { list: () => [runtime()] },
     gui: {
@@ -764,6 +768,7 @@ test("GUI ACP session title updates persist to AgentSessionStore without overwri
       stop: async () => {},
     };
     const agents = createTerminalAgents({
+      registry: testHarnessRegistry(),
       terminals,
       clock: manualClock(1000),
       after: () => () => {},
@@ -846,6 +851,7 @@ test("gui.toggle passes launch args from TUI to AcpTabRequest and seeds resuming
   const resumed: { ref: string; harness: string; session: string }[] = [];
   let opened: ReturnType<typeof liveHandle> | null = null;
   const gui = createTabGui({
+    registry: testHarnessRegistry(),
     handlers: () => ({
       gui(request) {
         requests.push(request);
@@ -921,6 +927,7 @@ test("createCodingSessions.list includes Home (project: home) terminals and filt
   } as TerminalRuntime;
 
   const coding = createCodingSessions({
+    registry: testHarnessRegistry(),
     clock: manualClock(0),
     terminals: { list: () => [rt] },
     gui: {
@@ -1027,6 +1034,7 @@ test("AcpSessionHandle.commit folds updates silently and fires snapshot once, dr
 
   const changedRefs: (string | undefined)[] = [];
   const gui = createTabGui({
+    registry: testHarnessRegistry(),
     handlers: () => null,
     ids: { request: () => "req_1" },
     terminals: {
@@ -1157,6 +1165,7 @@ test("unified terminal-agent state: agy --gui registers with source: gui without
       stop: async () => {},
     };
     const agents = createTerminalAgents({
+      registry: testHarnessRegistry(),
       terminals,
       clock: manualClock(2000),
       after: () => () => {},
@@ -1334,6 +1343,7 @@ test("savedSessions filters historical antigravity subagents and live agy GUI ho
       stop: async () => {},
     };
     const agents = createTerminalAgents({
+      registry: testHarnessRegistry(),
       terminals,
       clock: {
         now: () => "2026-11-26T00:00:00.000Z",
@@ -1426,6 +1436,7 @@ test("coding.send rejects stale decide with conflict and forwards matching decid
   };
   const handle = fakeHandle(terminalRef, () => state);
   const coding = createCodingSessions({
+    registry: testHarnessRegistry(),
     clock: manualClock(0),
     terminals: { list: () => [] },
     gui: {

@@ -7,6 +7,7 @@ export {
 export { createConversationCommands } from "./commands.ts";
 export { isFinishedSummaryCall } from "./compact.ts";
 export { guiMemberSchemaSteps } from "./gui-member-schema.ts";
+export { openHarnessSchemaSteps } from "./open-harness-schema.ts";
 export {
   createHarnessCommands,
   createHarnessInputTransport,

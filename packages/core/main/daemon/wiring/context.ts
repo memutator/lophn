@@ -96,6 +96,7 @@ import type {
 import type { KnownSecretMatch, Writer } from "../../../storage/ledger/mod.ts";
 import type { DataStep, RestartOwner } from "../../../storage/migration/mod.ts";
 import type { createSupervisor } from "../../../supervision/responsiveness/mod.ts";
+import type { HarnessRegistry } from "../../../harness-registry/mod.ts";
 import type { HarnessMembers } from "../../../terminal-agents/member.ts";
 import type {
   HarnessCatalogManager,
@@ -357,6 +358,8 @@ type Late = {
   harnessMembers: HarnessMembers & { isMember(session: string): boolean };
   // harness-accounts wiring이 낸다. lophn이 띄우는 Claude Code·Codex의 계정 폴더 env다.
   harnessAccounts: HarnessAccountLaunch;
+  // terminal-agents가 prepare에서 낸다. 터미널 탭이 알아보고 hook을 놓고 신호를 읽는 harness의 목록(내장과 켜진 plugin의 것).
+  harnessRegistry: HarnessRegistry;
   // approvals가 낸다. 답 없는 질문의 기다림(메모리).
   questionWaits: ReturnType<typeof createQuestionWaits>;
   // session-snapshots가 낸다. agent runtime이 보낸 쓰는 중인 model 글과 도는 turn의 active를 받아 snapshot의
@@ -524,6 +527,7 @@ const LATE_KEYS: Record<keyof Late, true> = {
   harnessHold: true,
   harnessMembers: true,
   harnessAccounts: true,
+  harnessRegistry: true,
   questionWaits: true,
   liveTurns: true,
   writer: true,

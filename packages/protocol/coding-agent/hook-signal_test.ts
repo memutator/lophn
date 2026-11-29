@@ -577,14 +577,18 @@ const CASES: [string, HarnessId, string, unknown, HookSignal | null][] = [
 
 test("harness별 hook 신호 판정", () => {
   for (const [name, harness, event, payload, want] of CASES) {
-    assert.deepStrictEqual(hookSignalOf(harness, event, payload), want, name);
+    assert.deepStrictEqual(
+      hookSignalOf(HARNESS_ADAPTERS[harness], event, payload),
+      want,
+      name,
+    );
   }
 });
 
 // workflow step·`lophn spawn`으로 연 session의 첫 줄은 봉투 tag라, 그대로 쓰면 AI 제목이 오기 전(첫 turn 내내) sidebar가
 // `<lophn-step instance="wfi_…"`로 보였다.
 test("lophn 봉투로 싼 prompt의 제목 줄은 봉투 tag가 아니라 본문 첫 줄이다", () => {
-  const signal = hookSignalOf("claude", "UserPromptSubmit", {
+  const signal = hookSignalOf(HARNESS_ADAPTERS.claude, "UserPromptSubmit", {
     prompt:
       '<lophn-step instance="wfi_01m8g5s918g1eg6nfgmd3z3gh8" step="implement">\nYou implement a lophn feature yourself, end to end.\n</lophn-step>',
   });
@@ -632,7 +636,7 @@ test("harness 항목의 hook·events·session이 서로 맞는다", () => {
 
 test("sessionOfProcess extracts resumed CLI session ids across flag styles and rejects invalid values", () => {
   assert.equal(
-    sessionOfProcess("antigravity", [
+    sessionOfProcess(HARNESS_ADAPTERS.antigravity, [
       "agy",
       "--dangerously-skip-permissions",
       "--conversation",
@@ -641,11 +645,14 @@ test("sessionOfProcess extracts resumed CLI session ids across flag styles and r
     "26e8bf45-50c5-4e72-b332-855cf6cff86e",
   );
   assert.equal(
-    sessionOfProcess("antigravity", ["agy", "--conversation=conv_1"]),
+    sessionOfProcess(HARNESS_ADAPTERS.antigravity, [
+      "agy",
+      "--conversation=conv_1",
+    ]),
     "conv_1",
   );
   assert.equal(
-    sessionOfProcess("antigravity", [
+    sessionOfProcess(HARNESS_ADAPTERS.antigravity, [
       "node",
       "/usr/local/bin/agy",
       "--conversation",
@@ -654,28 +661,49 @@ test("sessionOfProcess extracts resumed CLI session ids across flag styles and r
     "conv-2",
   );
   assert.equal(
-    sessionOfProcess("claude", ["claude", "--resume=ses-1"]),
+    sessionOfProcess(HARNESS_ADAPTERS.claude, ["claude", "--resume=ses-1"]),
     "ses-1",
   );
   assert.equal(
-    sessionOfProcess("codex", ["codex", "resume", "thr_1"]),
+    sessionOfProcess(HARNESS_ADAPTERS.codex, ["codex", "resume", "thr_1"]),
     "thr_1",
   );
-  assert.equal(sessionOfProcess("codex", ["codex", "resume", "--last"]), null);
   assert.equal(
-    sessionOfProcess("kiro", ["kiro-cli", "chat", "--resume-id", "k-1"]),
+    sessionOfProcess(HARNESS_ADAPTERS.codex, ["codex", "resume", "--last"]),
+    null,
+  );
+  assert.equal(
+    sessionOfProcess(HARNESS_ADAPTERS.kiro, [
+      "kiro-cli",
+      "chat",
+      "--resume-id",
+      "k-1",
+    ]),
     "k-1",
   );
   assert.equal(
-    sessionOfProcess("antigravity", ["agy", "--conversation", "../etc"]),
+    sessionOfProcess(HARNESS_ADAPTERS.antigravity, [
+      "agy",
+      "--conversation",
+      "../etc",
+    ]),
     null,
   );
   assert.equal(
-    sessionOfProcess("antigravity", ["agy", "--conversation", "--model"]),
+    sessionOfProcess(HARNESS_ADAPTERS.antigravity, [
+      "agy",
+      "--conversation",
+      "--model",
+    ]),
     null,
   );
   assert.equal(
-    sessionOfProcess("antigravity", ["agy", "--", "--conversation", "conv-3"]),
+    sessionOfProcess(HARNESS_ADAPTERS.antigravity, [
+      "agy",
+      "--",
+      "--conversation",
+      "conv-3",
+    ]),
     null,
   );
 });

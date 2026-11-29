@@ -9,8 +9,6 @@ import type {
   HarnessLaunchConfig,
 } from "../../protocol/acp/gui-session.ts";
 import {
-  HARNESS_ADAPTERS,
-  type HarnessId,
   harnessOfProcess,
   hookSignalOf,
   launchArgsOfProcess,
@@ -25,6 +23,7 @@ import { publishStateChanged } from "../../protocol/events/changes.ts";
 import { terminalSessionId } from "../../protocol/lophn-agent/session-tag.ts";
 import type { WorkflowOrigin } from "../../protocol/workflows/origin.ts";
 import type { PluginHooks } from "../plugins/hooks/mod.ts";
+import type { HarnessRegistry } from "../harness-registry/mod.ts";
 import type { Terminals } from "../terminals/ports.ts";
 import {
   cleanAgentTitle,
@@ -42,11 +41,10 @@ import { createTitleScanner } from "./osc-title.ts";
 import type { AgentSessionStore } from "./session-store.ts";
 import { createAgentTracker } from "./tracker.ts";
 
-const adapterOf = (harness: string) =>
-  harness in HARNESS_ADAPTERS ? HARNESS_ADAPTERS[harness as HarnessId] : null;
-
 export type TerminalAgentsDeps = {
   terminals: Terminals;
+  // 터미널 탭이 알아보고 신호를 읽는 harness(내장과 켜진 plugin의 것)다.
+  registry: Pick<HarnessRegistry, "list" | "entry">;
   clock: Clock;
   after(ms: number, run: () => void): () => void;
   every?(ms: number, run: () => void): () => void;
@@ -125,6 +123,8 @@ export type TerminalAgentsDeps = {
 
 export function createTerminalAgents(deps: TerminalAgentsDeps) {
   const { terminals } = deps;
+  const adapterOf = (harness: string) =>
+    deps.registry.entry(harness)?.terminal ?? null;
   const now = () => deps.clock.nowMs();
   const project = (ref: string) => terminals.runtime(ref)?.project;
   const changedSaved = (id: string) =>
@@ -154,20 +154,26 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
   }
 
   const tracker = createAgentTracker({
-    harnessOfProcess,
-    sessionOfProcess: (harness, argv) =>
-      harness in HARNESS_ADAPTERS
-        ? sessionOfProcess(harness as HarnessId, argv)
-        : null,
-    launchArgsOfProcess: (harness, argv) =>
-      harness in HARNESS_ADAPTERS
-        ? launchArgsOfProcess(harness as HarnessId, argv)
-        : [],
+    harnessOfProcess: (argv) =>
+      harnessOfProcess(
+        argv,
+        deps.registry.list().map((one) => one.terminal),
+      ),
+    sessionOfProcess: (harness, argv) => {
+      const adapter = adapterOf(harness);
+      return adapter === null ? null : sessionOfProcess(adapter, argv);
+    },
+    launchArgsOfProcess: (harness, argv) => {
+      const adapter = adapterOf(harness);
+      return adapter === null
+        ? []
+        : launchArgsOfProcess(harness, argv, adapter);
+    },
     interruptKeys: (harness) => adapterOf(harness)?.interrupt_keys ?? [],
-    signalOf: (harness, event, payload) =>
-      harness in HARNESS_ADAPTERS
-        ? hookSignalOf(harness as HarnessId, event, payload)
-        : null,
+    signalOf: (harness, event, payload) => {
+      const adapter = adapterOf(harness);
+      return adapter === null ? null : hookSignalOf(adapter, event, payload);
+    },
     runtimeOf: (ref) => terminals.runtime(ref) ?? undefined,
     publish: (runtime) => syncTerminalAgent(runtime.terminal_ref),
     now,
@@ -276,6 +282,7 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
   };
 
   const gui = createTabGui({
+    registry: deps.registry,
     handlers: deps.handlers,
     ids: deps.ids,
     terminals: {
@@ -364,6 +371,7 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
   });
 
   const coding = createCodingSessions({
+    registry: deps.registry,
     clock: deps.clock,
     terminals,
     gui,

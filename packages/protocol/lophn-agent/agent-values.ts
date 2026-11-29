@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { toolKeySchema } from "../apps/channel-values.ts";
 import { idSchema } from "../base/ids.ts";
+import { harnessIdSchema } from "../coding-agent/harness-id.ts";
 import { avatarOutputSchema, avatarSchema } from "./agent-avatar.ts";
 import { mcpServerSchema } from "./mcp-settings.ts";
 import {
@@ -131,30 +132,26 @@ const mcpServersSchema = z
     { message: "mcp server names must be unique" },
   );
 
-// runtime: 없으면 lophn이다. custom은 정의 본문과 `tools`, `skills`가 고른 것만 싣는다. harness 값은 third-party harness의
-// CLI가 도는 agent다(run-loop는 돌리지 않는다). 다섯 모두 터미널 GUI 탭(harness-gui)이 팀원 session으로 돌리고,
+// runtime: 없으면 lophn이다. custom은 정의 본문과 `tools`, `skills`가 고른 것만 싣는다. 그 밖의 이름은 third-party harness의
+// CLI가 도는 agent다(run-loop는 돌리지 않는다). 이름은 harness id의 꼴이고(`claude-code`, plugin은 `plugin.<plugin>.<id>`),
+// 그 runtime이 지금 쓸 수 있는지는 session을 열 때 core의 `HarnessRegistry.byRuntime`이 정한다: 그래서 plugin을 끈 동안에도
+// 정의 file은 읽힌다. `HARNESS_RUNTIMES`는 내장 다섯이다. 다섯 모두 터미널 GUI 탭(harness-gui)이 팀원 session으로 돌리고,
 // 앞 셋은 extension host의 `harness` extension이 headless로도 돌린다.
-export const HARNESS_RUNTIMES = [
-  "claude-code",
-  "codex",
-  "opencode",
-  "omp",
-  "antigravity",
-] as const;
-export type HarnessRuntime = (typeof HARNESS_RUNTIMES)[number];
-export const AGENT_RUNTIMES = ["lophn", "custom", ...HARNESS_RUNTIMES] as const;
-export const agentRuntimeSchema = z.enum(AGENT_RUNTIMES);
-export type AgentRuntime = z.infer<typeof agentRuntimeSchema>;
+export { HARNESS_RUNTIMES } from "../coding-agent/harness-adapter.ts";
+export const harnessRuntimeSchema = harnessIdSchema;
+export type HarnessRuntime = string;
+export const agentRuntimeSchema = harnessRuntimeSchema;
+export type AgentRuntime = string;
 
 export function isHarnessRuntime(
-  runtime: AgentRuntime | undefined,
+  runtime: string | undefined,
 ): runtime is HarnessRuntime {
-  return (HARNESS_RUNTIMES as readonly string[]).includes(runtime ?? "");
-}
-
-// 편집기가 runtime 고르기에 내는 값.
-export function selectableRuntimes(): readonly AgentRuntime[] {
-  return ["lophn", "custom", ...HARNESS_RUNTIMES];
+  return (
+    runtime !== undefined &&
+    runtime !== "" &&
+    runtime !== "lophn" &&
+    runtime !== "custom"
+  );
 }
 
 // harness runtime agent가 CLI를 띄울 때 넘기는 값. `model`은 그 harness catalog의 model id, `options`는 model 축(effort 등)의 값이다.

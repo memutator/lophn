@@ -1,5 +1,5 @@
 // terminal의 foreground process argv로 어느 harness가 도는지 고른다. 순수 함수다. 화면 글자는 읽지 않는다.
-import { HARNESS_ADAPTERS } from "./harness-adapter.ts";
+import { HARNESS_ADAPTERS, type HarnessAdapter } from "./harness-adapter.ts";
 import type { HarnessId } from "./harness-id.ts";
 
 const INTERPRETER = /^(node(js)?|bun|deno|python[\d.]*)$/;
@@ -28,10 +28,9 @@ function argsStart(argv: readonly string[]): number {
 }
 
 function matches(
-  id: HarnessId,
+  adapter: HarnessAdapter,
   hit: { name?: string; script?: string; code?: string },
 ): boolean {
-  const adapter = HARNESS_ADAPTERS[id];
   const rule = adapter.process;
   const { name, script, code } = hit;
   if (name !== undefined) {
@@ -52,7 +51,11 @@ function matches(
   );
 }
 
-export function harnessOfProcess(argv: readonly string[]): HarnessId | null {
+// `adapters`는 알아볼 harness다. core는 켜진 plugin의 것까지 넘기고, 안 넘기면 내장만이다.
+export function harnessOfProcess(
+  argv: readonly string[],
+  adapters: readonly HarnessAdapter[] = Object.values(HARNESS_ADAPTERS),
+): HarnessId | null {
   const first = argv[0];
   if (first === undefined) return null;
   const exe = execName(first);
@@ -72,8 +75,8 @@ export function harnessOfProcess(argv: readonly string[]): HarnessId | null {
   } else {
     hit.name = exe;
   }
-  for (const id of Object.keys(HARNESS_ADAPTERS) as HarnessId[]) {
-    if (matches(id, hit)) return id;
+  for (const adapter of adapters) {
+    if (matches(adapter, hit)) return adapter.id;
   }
   return null;
 }
@@ -83,10 +86,10 @@ export function harnessOfProcess(argv: readonly string[]): HarnessId | null {
  * `--flag <id>`와 `--flag=<id>` 모두 읽고, 값이 flag처럼 보이거나 경로 조각이면 버린다.
  */
 export function sessionOfProcess(
-  harness: HarnessId,
+  adapter: HarnessAdapter,
   argv: readonly string[],
 ): string | null {
-  const resume = HARNESS_ADAPTERS[harness].session.resume;
+  const resume = adapter.session.resume;
   if (resume === null) return null;
   const idx = resume.findIndex((part) => part.includes("{id}"));
   if (idx < 0) return null;
@@ -152,18 +155,36 @@ function validSessionId(raw: string | undefined): string | null {
     : null;
 }
 
+// plugin harness의 resume 인자(`["--session", "{id}"]`, `["--session={id}"]`)가 쓰는 flag다.
+function resumeFlagsOf(adapter: HarnessAdapter | undefined): string[] | null {
+  const resume = adapter?.session.resume;
+  const idx = resume?.findIndex((part) => part.includes("{id}")) ?? -1;
+  if (resume === undefined || resume === null || idx < 0) return null;
+  const part = resume[idx]!;
+  const flag =
+    part === "{id}"
+      ? resume[idx - 1]
+      : part.endsWith("={id}")
+        ? part.slice(0, -"={id}".length)
+        : undefined;
+  return flag?.startsWith("-") ? [flag] : null;
+}
+
 /**
  * `<harness> --gui ...` 또는 foreground TUI argv에서 resume session id와 나머지 CLI flag들을 나눈다.
+ * 내장 harness가 아니면 `adapter`(등록의 터미널 칸)의 resume 인자가 쓰는 flag로 가른다.
  * `--` 앞의 `--gui`와 wrapper 자동 flag(`--no-daemon`, `--standalone`), resume 인자는 떼고 나머지는 순서대로 남긴다.
  * resume flag의 값이 비었거나 session id 규칙에 맞지 않으면 실패한다.
  */
 export function parseGuiLaunchArgs(
   harness: HarnessId,
   rawArgs: readonly string[],
+  adapter?: HarnessAdapter,
 ):
   | { ok: true; resume?: string; args: string[] }
   | { ok: false; message: string } {
-  const valueFlags = GUI_RESUME_VALUE_FLAGS[harness] ?? ["--resume"];
+  const valueFlags = GUI_RESUME_VALUE_FLAGS[harness] ??
+    resumeFlagsOf(adapter) ?? ["--resume"];
   const wrapper = WRAPPER_FLAGS[harness] ?? [];
   const args: string[] = [];
   let resume: string | undefined;
@@ -241,9 +262,10 @@ export function parseGuiLaunchArgs(
 export function launchArgsOfProcess(
   harness: HarnessId,
   argv: readonly string[],
+  adapter?: HarnessAdapter,
 ): string[] {
   const slice = argv.slice(argsStart(argv));
-  const parsed = parseGuiLaunchArgs(harness, slice);
+  const parsed = parseGuiLaunchArgs(harness, slice, adapter);
   if (parsed.ok) return parsed.args;
   const wrapper = WRAPPER_FLAGS[harness] ?? [];
   return slice.filter((token) => token !== "--gui" && !wrapper.includes(token));

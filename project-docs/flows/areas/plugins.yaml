@@ -285,6 +285,29 @@ flows:
     crosses_process: true
     risk: [permission]
     docs: [products/roadmap/plugin.md, architecture/approval.md]
+  - id: plugin-harness-terminal
+    title: 켜진 plugin의 harness가 내장과 같은 등록에 서서 터미널 탭의 감지, hook 설치와 신호, Settings 목록에 쓰인다
+    actor: system
+    entries: [system:plugin-harness-terminal]
+    uses: [route:coding_agents/list]
+    boundary: [plugin-host, coding-agent-harness-api]
+    code: [packages/core/harness-registry/registry.ts, packages/core/harness-registry/paths.ts, packages/core/main/daemon/wiring/terminal-agents.ts, packages/core/terminal-agents/coding-connection.ts, packages/core/terminal-agents/hook-install.ts]
+    steps:
+      - "plugin 목록이 바뀌면(`PluginHost.subscribe`) 등록을 다시 짓는다. 켜진(`on`) 기계 plugin의 `harness` 기여만 `plugin.<plugin>.<기여 id>`로 서고, 승인 안 됨·바뀜·꺼짐·틀린 plugin의 것은 서지 않는다: hook 설치는 사람의 harness 설정 file을 쓰는 일이라 승인한 선언만 쓴다."
+      - "hook·skill·settings·allowlist 자리가 절대 경로이거나 `..` 마디를 가지면(home 밖) 그 harness는 서지 않고 그 plugin의 실패에 `contract`/`declaration_invalid`(place `harness:<기여 id>`) 한 줄을 남긴다. toml_block·yaml_hooks·script_dir·plugin_file hook 형식은 내장 harness 하나에 맞춘 설치 code라 plugin harness가 쓰면 같은 식으로 서지 않는다."
+      - "`stdout`이 비어 있지 않으면 같은 실패 한 줄을 남기고 harness는 선다(stdout은 쓰지 않는다). icon은 plugin 폴더 안 svg를 32 KiB까지 data URL로 싣고 넘거나 못 읽으면 icon 없이 같은 실패 한 줄을 남긴다. 같은 plugin·hash·기여·글의 실패는 한 번만 적는다."
+      - "선 harness는 터미널 foreground 알아보기, hook 신호 읽기, 감지(`lophn harness detect`의 `adapters` 입력), hook 설치·제거, `coding_agents/list`의 줄에 내장과 같은 길로 쓰인다. 계정 칸은 없다."
+    outcomes:
+      - id: registered
+        when: "켜진 plugin의 harness가 자리 검사를 지나 등록에 섰다"
+        observe: [response, "event:StateChanged"]
+      - id: refused
+        when: "plugin이 꺼졌거나 승인이 아니거나, hook·skill 자리가 home 밖이거나, hook 형식을 plugin harness가 쓸 수 없다. 등록에 서지 않고 실패 한 줄이 남는다"
+        observe: ["log:plugins"]
+    crosses_process: false
+    risk: [permission, sandbox]
+    docs: [architecture/terminal-agent.md, architecture/extension.md, products/roadmap/plugin.md]
+
 links: []
 ignore:
   - {entry: "route:plugins/slots", reason: "handler는 `plugin-authoring`이 단다"}

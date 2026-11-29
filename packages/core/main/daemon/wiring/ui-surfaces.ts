@@ -11,6 +11,7 @@ import {
   showSurface,
   updateSurface,
 } from "../../../../protocol/lophn-agent/ui-surfaces.ts";
+import { openHarnessSchemaSteps } from "../../../lophn-agent/session/open-harness-schema.ts";
 import { ledgerSnapshot } from "../../../lophn-agent/session/rewind/files.ts";
 import { prepareSurface } from "../../../lophn-agent/surfaces/prepare.ts";
 import type { GuiSurfaces } from "../../../lophn-agent/surfaces/ports.ts";
@@ -81,7 +82,8 @@ export function createGuiSurfaces(
 
 export const uiSurfacesWiring: WiringFactory = () => ({
   name: "ui-surfaces",
-  schemaStepsAfterTeams: [UI_SURFACES_SCHEMA_STEP],
+  // `lophn-agent.sessions.open-harness`는 목록 맨 뒤 wiring의 맨 끝에 붙는 step이다(schema-steps.lock.json).
+  schemaStepsAfterTeams: [UI_SURFACES_SCHEMA_STEP, ...openHarnessSchemaSteps],
   build(ctx) {
     const gui = createGuiSurfaces(() => ctx.peek.terminalAgents, ctx.clock);
     ctx.provide("guiSurfaces", gui);

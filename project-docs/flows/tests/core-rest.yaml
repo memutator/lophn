@@ -934,6 +934,10 @@ files:
     covers: [harness-background-turn:completed, harness-tui-open:conflict, gui-member-call:bound, gui-member-call:turn-credential, coding-session-forget:archived, coding-session-forget:forbidden]
     note: "harness wiring을 임시 ledger로 세운다. background session의 next·start와 TUI hold 충돌·유휴 background handle evict, 다른 탭이 쥔 팀원을 잇지 않음, 팀원 turn 자격의 session·project 범위, 사람만 coding session을 보관함을 본다"
 
+  - path: packages/core/harness-registry/registry_test.ts
+    covers: [plugin-harness-terminal:registered, plugin-harness-terminal:refused]
+    note: "켜진 plugin의 harness만 plugin.<plugin>.<id>로 서고 승인 안 됨·바뀜·꺼짐·틀린 plugin의 것은 목록·entry에 없다. home 밖(절대 경로, ..) 자리나 plugin harness가 쓸 수 없는 hook 형식은 서지 않고 실패 한 줄이 남으며 같은 실패는 한 번만 남는다. runtime은 GUI가 붙은 harness만 가진다"
+
   - path: packages/core/terminal-agents/harness-catalog_test.ts
     covers: [harness-catalog-read:ok, harness-catalog-refresh:ok]
     note: "HarnessCatalogManager 단위 테스트. probe 없는 lazy read, passive observe와 disk cache 복원·stale 판정, 동시 probe/refresh dedup, 20초 deadline abort 시 기존 cached catalog 보존, workspace(opencode) vs global scope 분리를 본다"

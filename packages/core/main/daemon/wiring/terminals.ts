@@ -186,6 +186,10 @@ export const terminalsWiring: WiringFactory = () => {
         platform: process.platform,
         codingCommand: (harness) =>
           ctx.peek.settings?.get(codingAgentsSetting)?.commands?.[harness],
+        pluginAdapterOf: (harness) => {
+          const entry = ctx.peek.harnessRegistry?.entry(harness);
+          return entry?.owner.kind === "plugin" ? entry.terminal : undefined;
+        },
         hostExited(exit) {
           ctx.telemetry.logger.warn({
             component: "terminals",

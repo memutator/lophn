@@ -8,6 +8,7 @@ import {
 import { HOME_TERMINAL_PROJECT } from "../../protocol/coding-agent/terminals.ts";
 import type { WorkflowOrigin } from "../../protocol/workflows/values.ts";
 import { type CodingOpenDeps, createCodingOpen } from "./open.ts";
+import { testHarnessRegistry } from "../harness-registry/testing.ts";
 
 const PROJECT = `prj_${"0".repeat(26)}`;
 const WORKFLOW_PROJECT = `prj_${"9".repeat(26)}`;
@@ -27,6 +28,7 @@ function setup(
   const calls: unknown[] = [];
   const holds: string[] = [];
   const deps: CodingOpenDeps = {
+    registry: testHarnessRegistry(),
     guiOn: () => guiOn,
     open({ project, command, tab, harness_account }) {
       calls.push({
@@ -249,6 +251,7 @@ test("coding_sessions/open with a custom harness agent creates its member sessio
   const bound: unknown[] = [];
   const calls: unknown[] = [];
   const opener = createCodingOpen({
+    registry: testHarnessRegistry(),
     guiOn: () => true,
     open({ project, command, harness_account }) {
       calls.push({

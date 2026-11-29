@@ -23,7 +23,7 @@ import {
   appSessionsStatus,
   appSessionsStop,
 } from "../../../../protocol/lophn-agent/session-lifecycle.ts";
-import { HARNESS_ADAPTER_OF_RUNTIME } from "../../../../protocol/coding-agent/harness-adapter.ts";
+import { harnessOfRuntime } from "../../../../protocol/coding-agent/harness-adapter.ts";
 import { sessionStatusRead } from "../../../../protocol/lophn-agent/session-status.ts";
 import { stopTurn } from "../../../../protocol/lophn-agent/turns.ts";
 import type { AuthenticatedContext } from "../../../../protocol/server/mod.ts";
@@ -110,9 +110,7 @@ export const sessionLifecycleWiring: WiringFactory = () => {
             runtime: workspace.agents.agent(agent as never)?.runtime ?? "lophn",
           };
         },
-        harnessId: (runtime) =>
-          (HARNESS_ADAPTER_OF_RUNTIME as Record<string, string>)[runtime] ??
-          runtime,
+        harnessId: harnessOfRuntime,
         waits: (session) => ({
           approval: ctx.approvals.turnRequests(session).length > 0,
           question: ctx.questionWaits.list(session).length > 0,

@@ -11,7 +11,6 @@ import { appTools } from "../../../../protocol/apps/declaration/read.ts";
 import type { Id } from "../../../../protocol/base/ids.ts";
 import { handoffCommand } from "../../../../protocol/coding-agent/handoff.ts";
 import { HARNESS_ADAPTERS } from "../../../../protocol/coding-agent/harness-adapter.ts";
-import type { HarnessId } from "../../../../protocol/coding-agent/harnesses.ts";
 import {
   HOME_TERMINAL_PROJECT,
   type TerminalProject,
@@ -637,7 +636,7 @@ export function createTabHandlers(deps: TabDeps) {
       // 터미널에 치는 글은 사람의 실행 명령어와 lophn이 정한 handoff 문장, file 경로뿐이다.
       const command = handoffCommand(
         agents.commands,
-        harness as HarnessId,
+        HARNESS_ADAPTERS[harness],
         file,
       );
       if (command === null) {

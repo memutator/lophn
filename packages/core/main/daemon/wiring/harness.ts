@@ -9,7 +9,7 @@ import {
   sha256Hex,
 } from "../../../../base/mod.ts";
 import type { Id } from "../../../../protocol/base/ids.ts";
-import { HARNESS_ADAPTER_OF_RUNTIME } from "../../../../protocol/coding-agent/harness-adapter.ts";
+import { harnessOfRuntime } from "../../../../protocol/coding-agent/harness-adapter.ts";
 import { harnessHomeName } from "../../../../protocol/coding-agent/harness-home.ts";
 import {
   type AgentId,
@@ -256,7 +256,7 @@ export const harnessWiring: WiringFactory = () => {
           }
           hold.reserve(session);
           return ok({
-            harness: HARNESS_ADAPTER_OF_RUNTIME[row.harness],
+            harness: harnessOfRuntime(row.harness),
             external_session: row.harness_session,
             harness_account: row.harness_account,
           });

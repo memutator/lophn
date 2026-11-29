@@ -1,14 +1,8 @@
 // `lophn harness`: 이 컴퓨터의 harness를 감지하고 harness의 전역 설정에 hook을 놓거나 지우고 지운 skill의 옛 사본을 지운다.
 // core를 부르지 않는 local 명령이라 token이 없어도 돈다(Settings와 shell main이 exec로 부른다).
-import { z } from "zod";
 import { err, ok } from "../../base/mod.ts";
 import { appSkills } from "../../protocol/apps/declaration/read.ts";
 import { settingsList } from "../../protocol/config/mod.ts";
-import {
-  harnessInstallInputSchema,
-  harnessStatusInputSchema,
-  harnessUninstallInputSchema,
-} from "../../protocol/coding-agent/mod.ts";
 import type { HarnessId } from "../../protocol/coding-agent/harness-id.ts";
 import {
   type HarnessAccountHarness,
@@ -19,6 +13,12 @@ import {
   deployedSkillsSchema,
 } from "../../protocol/lophn-agent/skill-settings.ts";
 import {
+  harnessDetectInputSchema,
+  harnessInstallInputSchema,
+  harnessStatusInputSchema,
+  harnessUninstallInputSchema,
+} from "./harness-input.ts";
+import {
   runHarnessDetect,
   runHarnessInstall,
   runHarnessStatus,
@@ -26,8 +26,6 @@ import {
   runHarnessUninstall,
 } from "./harness-run.ts";
 import type { LocalCommand, LocalContext } from "./types.ts";
-
-const empty = z.strictObject({});
 
 // 기본 폴더를 고친 뒤 등록한 Claude Code·Codex 계정 폴더도 맞춘다. core가 꺼져 있으면 띄우지 않고 건너뛴다: 다음 기동이 맞춘다.
 // install·uninstall의 harness는 HarnessId(`claude`)이고 계정 표는 `claude-code`로 적는다.
@@ -52,24 +50,39 @@ async function syncAccountFolders(
     .catch(() => undefined);
 }
 
+async function detect(
+  mode: "detect" | "refresh",
+  input: Record<string, unknown>,
+  ctx: LocalContext,
+) {
+  const checked = harnessDetectInputSchema.safeParse(input);
+  if (!checked.success) {
+    return err({
+      code: "invalid_input",
+      message: "adapters input is not valid",
+    } as const);
+  }
+  return runHarnessDetect(mode, ctx, checked.data.adapters);
+}
+
 export const HARNESS_COMMANDS: readonly LocalCommand[] = [
   {
     name: "harness.detect",
     summary: "Find harness executables on this computer",
     description:
       "Looks for each supported harness executable without running it. Nothing is saved.",
-    input: empty,
+    input: harnessDetectInputSchema,
     effect: "read",
-    run: (_input, ctx) => runHarnessDetect("detect", ctx),
+    run: (input, ctx) => detect("detect", input, ctx),
   },
   {
     name: "harness.refresh",
     summary: "Find harnesses and check their versions",
     description:
       "Like detect, and also runs each harness once to read its version. Nothing is saved.",
-    input: empty,
+    input: harnessDetectInputSchema,
     effect: "read",
-    run: (_input, ctx) => runHarnessDetect("refresh", ctx),
+    run: (input, ctx) => detect("refresh", input, ctx),
   },
   {
     name: "harness.install",
@@ -119,9 +132,16 @@ export const HARNESS_COMMANDS: readonly LocalCommand[] = [
       "Reads the app skills deployed to coding agents (lophn skill deploy --to harness) and copies those public skills into the skill folder of every harness whose lophn hook is installed. " +
       "Also copies the lophn-agent skill (how a harness agent replies to calls) into every harness skill folder, hook or not. " +
       "Only folders lophn wrote (they hold a .lophn-shared file) are overwritten or removed; a folder of yours with the same name is skipped. Needs lophn running.",
-    input: empty,
+    input: harnessDetectInputSchema,
     effect: "write",
-    run: async (_input, ctx) => {
+    run: async (input, ctx) => {
+      const checked = harnessDetectInputSchema.safeParse(input);
+      if (!checked.success) {
+        return err({
+          code: "invalid_input",
+          message: "adapters input is not valid",
+        });
+      }
       const connected = ctx.core();
       if (!connected.ok) return connected;
       const core = connected.value;
@@ -144,7 +164,11 @@ export const HARNESS_COMMANDS: readonly LocalCommand[] = [
           : await core.read(appSkills, { apps: slugs });
       if (!read.ok) return read;
       const done = await runHarnessSyncSkills(
-        { skills: read.value.skills, deployed },
+        {
+          skills: read.value.skills,
+          deployed,
+          adapters: checked.data.adapters,
+        },
         ctx.home,
         ctx.now(),
       );

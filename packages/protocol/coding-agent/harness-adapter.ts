@@ -1,6 +1,6 @@
 // harness adapter의 순수 값이다. harness 하나의 통합 규칙(실행 파일 이름, probe, skill·hook 위치, hook event → 신호,
-// hook stdout, session id 위치, resume 인자)을 `HARNESS_ADAPTERS[id]` 한 곳에 둔다. IO는 없다.
-// 감지·설치·실행·신호 해석은 이 표를 읽는 쪽이 한다.
+// hook stdout, session id 위치, resume 인자)을 row 하나에 둔다. `HARNESS_ADAPTERS`는 내장 표이고, core는 켜진 plugin의
+// harness를 더한 `HarnessRegistry`의 row를 감지·설치·신호 해석에 넘긴다. IO는 없다.
 
 import type { HarnessId } from "./harness-id.ts";
 import type { HookSignal } from "./hook-signal.ts";
@@ -121,16 +121,44 @@ export type HarnessAdapter = {
   };
 };
 
-// agent runtime → `HARNESS_ADAPTERS`의 id. harness agent를 그 CLI로 직접 열 때(TUI)와 GUI 탭의 팀원 session에 쓴다.
-export const HARNESS_ADAPTER_OF_RUNTIME = {
+// 내장 agent runtime 다섯이다. harness agent를 그 CLI로 직접 열 때(TUI)와 GUI 탭의 팀원 session에 쓴다.
+// plugin harness는 runtime과 id가 같아 아래 표에 없다.
+export const HARNESS_RUNTIMES = [
+  "claude-code",
+  "codex",
+  "opencode",
+  "omp",
+  "antigravity",
+] as const;
+const BUILTIN_HARNESS_OF_RUNTIME: Readonly<Record<string, string>> = {
   "claude-code": "claude",
   codex: "codex",
   opencode: "opencode",
   omp: "omp",
   antigravity: "antigravity",
-} as const satisfies Readonly<Record<string, HarnessId>>;
+};
+const BUILTIN_RUNTIME_OF_HARNESS: Readonly<Record<string, string>> =
+  Object.fromEntries(
+    Object.entries(BUILTIN_HARNESS_OF_RUNTIME).map(([runtime, id]) => [
+      id,
+      runtime,
+    ]),
+  );
 
-export const HARNESS_ADAPTERS: Readonly<Record<HarnessId, HarnessAdapter>> = {
+// agent 정의의 runtime 이름에서 터미널 harness id를 구한다. 내장 표에 없으면 그대로다(plugin harness).
+export function harnessOfRuntime(runtime: string): HarnessId {
+  return Object.hasOwn(BUILTIN_HARNESS_OF_RUNTIME, runtime)
+    ? (BUILTIN_HARNESS_OF_RUNTIME[runtime] as string)
+    : runtime;
+}
+
+export function runtimeOfHarness(id: HarnessId): string {
+  return Object.hasOwn(BUILTIN_RUNTIME_OF_HARNESS, id)
+    ? (BUILTIN_RUNTIME_OF_HARNESS[id] as string)
+    : id;
+}
+
+export const HARNESS_ADAPTERS: Readonly<Record<string, HarnessAdapter>> = {
   claude: {
     id: "claude",
     label: "Claude Code",
@@ -824,16 +852,29 @@ export const HARNESS_ADAPTERS: Readonly<Record<HarnessId, HarnessAdapter>> = {
   },
 };
 
-// turn 끝을 알리는 hook event가 있어야 메시지를 넣는다. pi는 `agent_end` 뒤에 retry·compaction·이어하기가
-// 남을 수 있어 끝이 확정되는 `agent_settled`를 쓴다.
-export function canDeliverMessages(id: HarnessId): boolean {
-  return Object.values(HARNESS_ADAPTERS[id].events).includes("TurnEnded");
+// 내장 표 밖 id는 core가 넘긴 plugin harness의 row(`extra`)에서 찾는다. CLI process는 plugin 폴더를 읽지 않는다.
+export function adapterOf(
+  id: HarnessId,
+  extra: readonly HarnessAdapter[] = [],
+): HarnessAdapter | undefined {
+  return Object.hasOwn(HARNESS_ADAPTERS, id)
+    ? HARNESS_ADAPTERS[id]
+    : extra.find((one) => one.id === id);
 }
 
-// hook이 stdout에 써야 하는 것이다. 없는 harness·event는 아무것도 쓰지 않는다.
+// turn 끝을 알리는 hook event가 있어야 메시지를 넣는다. pi는 `agent_end` 뒤에 retry·compaction·이어하기가
+// 남을 수 있어 끝이 확정되는 `agent_settled`를 쓴다.
+export function canDeliverMessages(adapter: HarnessAdapter): boolean {
+  return Object.values(adapter.events).includes("TurnEnded");
+}
+
+// hook이 stdout에 써야 하는 것이다. 없는 harness·event는 아무것도 쓰지 않는다. `lophn hook`은 core를 부르지 않는 CLI process라
+// plugin 표를 몰라 내장 표만 본다.
 export function hookStdout(harness: string, event: string): string | null {
-  if (!Object.hasOwn(HARNESS_ADAPTERS, harness)) return null;
-  const stdout = HARNESS_ADAPTERS[harness as HarnessId].stdout;
+  const stdout = Object.hasOwn(HARNESS_ADAPTERS, harness)
+    ? HARNESS_ADAPTERS[harness]?.stdout
+    : undefined;
+  if (stdout === undefined) return null;
   if (Object.hasOwn(stdout, event)) return stdout[event] ?? null;
   return Object.hasOwn(stdout, "*") ? (stdout["*"] ?? null) : null;
 }

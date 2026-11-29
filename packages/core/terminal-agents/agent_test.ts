@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 
+import { HARNESS_ADAPTERS } from "../../protocol/coding-agent/harness-adapter.ts";
 import { hookSignalOf } from "../../protocol/coding-agent/hook-signal.ts";
 import type { TerminalRuntime } from "../../protocol/coding-agent/terminals.ts";
 import {
@@ -791,8 +792,8 @@ test("antigravity real protojson toolCall.name, parentConversationId, and DB fal
   const tracker = createAgentTracker({
     harnessOfProcess: (argv) => (argv[0] === "agy" ? "antigravity" : null),
     interruptKeys: () => ["escape", "ctrl-c"],
-    signalOf: (harness, event, payload) =>
-      hookSignalOf(harness as "antigravity", event, payload),
+    signalOf: (_harness, event, payload) =>
+      hookSignalOf(HARNESS_ADAPTERS.antigravity, event, payload),
     runtimeOf: () => runtime,
     publish: (rt) => {
       latest = rt;
@@ -852,8 +853,8 @@ test("antigravity real protojson toolCall.name, parentConversationId, and DB fal
   const tracker2 = createAgentTracker({
     harnessOfProcess: () => null,
     interruptKeys: () => ["escape", "ctrl-c"],
-    signalOf: (harness, event, payload) =>
-      hookSignalOf(harness as "antigravity", event, payload),
+    signalOf: (_harness, event, payload) =>
+      hookSignalOf(HARNESS_ADAPTERS.antigravity, event, payload),
     runtimeOf: () => runtime2,
     publish: () => {},
     notify: () => {},

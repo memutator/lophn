@@ -272,6 +272,10 @@ files:
     covers: [harness-bind-session:bound, harness-bind-session:forbidden, harness-member-open:forbidden, harness-member-fail-call:forbidden]
     note: "harness session id는 harness runtime의 session에만 붙고, 일반 session이나 사람 자격은 forbidden이며, 열 때 정한 harness는 바뀌지 않는다"
 
+  - path: packages/core/lophn-agent/session/open-harness-schema_test.ts
+    covers: []
+    note: "schema step lophn-agent.sessions.open-harness: harness check를 넓히려 sessions를 다시 지어도 행·trigger·FK가 그대로이고 plugin runtime 이름이 harness로 들어간다. 빈 글은 거절되고 열 때 정한 harness는 바뀌지 않는다"
+
   - path: packages/core/lophn-agent/session/history_test.ts
     covers: [turn-body-read:ok]
     note: "prompt 이력 조립(core 읽기를 stub). 저장된 turn 이력은 뒤 요청에 그대로 한 번 들고 답 메시지를 따로 들지 않는다. 나머지 케이스는 조립 규칙 검사"

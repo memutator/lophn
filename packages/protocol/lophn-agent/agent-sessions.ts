@@ -3,7 +3,7 @@ import { withReadCommon } from "../base/envelope.ts";
 import { idSchema } from "../base/ids.ts";
 import { defineCommand, defineRead } from "../base/route.ts";
 import { readCursorSchema, seqSchema } from "../base/values.ts";
-import { HARNESS_RUNTIMES } from "./agent-values.ts";
+import { harnessRuntimeSchema } from "./agent-values.ts";
 import { modelChoiceOutputSchema } from "./models.ts";
 import {
   compactionOutputSchema,
@@ -79,7 +79,7 @@ const workspaceSessionObject = z.object({
   // 앱이 열었으면 그 앱. 앱은 자기가 연 session만 끝낼 수 있다. 앱 화면이 연 session은 turn 끝 알림을 거른다. 열 때 정해 바뀌지 않는다.
   opened_by_app: idSchema("app").nullable(),
   // runtime이 harness인 agent의 session이면 그 harness. 열 때 정해 바뀌지 않는다.
-  harness: z.enum(HARNESS_RUNTIMES).nullable(),
+  harness: harnessRuntimeSchema.nullable(),
   // worktree에 묶인 project session이면 그 worktree id. 열 때 정해 바뀌지 않는다.
   worktree_id: idSchema("wkt").nullable().optional(),
   // lophn session이 provider마다 고정한 credential. 첫 turn 전까지만 정할 수 있다.

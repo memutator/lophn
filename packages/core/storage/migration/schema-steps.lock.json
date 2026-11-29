@@ -526,5 +526,9 @@
   {
     "id": "workflows.definitions",
     "sha256": "f4467fabc10591ad84fde85de9cdc3da7368b1cb0a8c6e9c48d1013c78ee4e44"
+  },
+  {
+    "id": "lophn-agent.sessions.open-harness",
+    "sha256": "45b6b6b415b8071da94626c7dbabcfd1d031b0e5460314a42e5a60f5645527e9"
   }
 ]

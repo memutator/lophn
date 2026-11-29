@@ -13,7 +13,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
-import { HARNESS_ADAPTER_OF_RUNTIME } from "../../../protocol/coding-agent/harness-adapter.ts";
+import { harnessOfRuntime } from "../../../protocol/coding-agent/harness-adapter.ts";
 import type { HarnessId } from "../../../protocol/coding-agent/harness-id.ts";
 import { HOME_TERMINAL_PROJECT } from "../../../protocol/coding-agent/terminals.ts";
 import {
@@ -1612,7 +1612,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
       projectId !== null &&
       terminal?.core?.openCoding !== undefined
     ) {
-      const harness = HARNESS_ADAPTER_OF_RUNTIME[target.runtime];
+      const harness = harnessOfRuntime(target.runtime);
       void terminal.core
         .openCoding({
           project: projectId,

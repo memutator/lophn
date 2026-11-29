@@ -8,7 +8,7 @@ import { z } from "zod";
 import type { LophnError } from "../../base/mod.ts";
 import { err, ok, type Result } from "../../base/mod.ts";
 import {
-  type HarnessId,
+  HARNESS_ADAPTERS,
   HOOK_EVENT_MAX_CHARS,
   HOOK_PAYLOAD_MAX_BYTES,
   HOOK_STDIN_MAX_BYTES,
@@ -122,14 +122,19 @@ async function runHook(
     ctx.extraArgs !== undefined &&
     ctx.extraArgs.length > 0
   ) {
-    const parsedArgs = parseGuiLaunchArgs(
-      input.harness as HarnessId,
-      ctx.extraArgs,
-    );
-    if (!parsedArgs.ok) {
-      return err({ code: "invalid_input", message: parsedArgs.message });
+    // plugin harness의 표는 이 process에 없다. 인자는 풀지 않고 넘기고 core가 등록의 `session.resume`으로 푼다.
+    if (!Object.hasOwn(HARNESS_ADAPTERS, String(input.harness))) {
+      guiExtra = { args: [...ctx.extraArgs] };
+    } else {
+      const parsedArgs = parseGuiLaunchArgs(
+        String(input.harness),
+        ctx.extraArgs,
+      );
+      if (!parsedArgs.ok) {
+        return err({ code: "invalid_input", message: parsedArgs.message });
+      }
+      guiExtra = parsedArgs;
     }
-    guiExtra = parsedArgs;
   }
   try {
     let parsed: unknown = {};

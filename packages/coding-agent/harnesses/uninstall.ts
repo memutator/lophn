@@ -3,8 +3,9 @@
 // 고칠 file을 모두 계산한 뒤 하나라도 못 만들면 아무것도 쓰지 않고 `failed`다.
 import { err, type LophnError, ok, type Result } from "../../base/mod.ts";
 import {
-  HARNESS_ADAPTERS,
+  adapterOf,
   type HARNESS_UNINSTALL_OUTCOMES,
+  type HarnessAdapter,
   type HarnessHook,
   type HarnessId,
   TERMINAL_HOOK_ENV,
@@ -230,6 +231,7 @@ function allowlistWithout(text: string): string | null {
 async function uninstallHook(
   ports: InstallPorts,
   input: { harness: HarnessId; home: string },
+  adapter: HarnessAdapter,
   spec: HarnessHook,
 ): Promise<UninstallStep> {
   const { harness, home } = input;
@@ -317,7 +319,7 @@ async function uninstallHook(
       const owned = win ? CLINE_WIN_OWNED : CLINE_OWNED;
       const step = await changeFiles(
         ports,
-        Object.keys(HARNESS_ADAPTERS[harness].events).map((event) => ({
+        Object.keys(adapter.events).map((event) => ({
           path: joinHome(home, `${spec.path}/${win ? `${event}.ps1` : event}`),
           // 사람이 같은 이름으로 쓴 script는 남긴다.
           make: (text: string) => (owned.test(text) ? REMOVE : text),
@@ -338,14 +340,27 @@ async function uninstallHook(
 
 export async function uninstallGlobal(
   ports: InstallPorts,
-  input: { harness: HarnessId; home: string },
+  input: {
+    harness: HarnessId;
+    home: string;
+    // 켜진 plugin harness의 터미널 칸(core가 넘긴다). 내장 표 밖 id는 여기서 찾는다.
+    adapters?: readonly HarnessAdapter[];
+  },
 ): Promise<Result<{ hook: UninstallOutcome; files: string[] }, LophnError>> {
-  const spec = HARNESS_ADAPTERS[input.harness].hook;
+  const adapter = adapterOf(input.harness, input.adapters);
+  if (adapter === undefined) {
+    return err({
+      code: "invalid_input",
+      message: `unknown harness ${input.harness}`,
+    });
+  }
+  const spec = adapter.hook;
   if (spec === null) return ok({ hook: "not_supported", files: [] });
   try {
     const step = await uninstallHook(
       ports,
       { harness: input.harness, home: trimHome(input.home) },
+      adapter,
       spec,
     );
     return ok({ hook: step.outcome, files: step.files });

@@ -5,11 +5,9 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { HarnessHookView } from "../../protocol/coding-agent/coding-agents.ts";
+import type { HarnessId } from "../../protocol/coding-agent/harnesses.ts";
+import type { HarnessRegistry } from "../harness-registry/mod.ts";
 import type { CliRun } from "./coding-connection.ts";
-import {
-  HARNESS_IDS,
-  type HarnessId,
-} from "../../protocol/coding-agent/harnesses.ts";
 
 type Outcome =
   | "installed"
@@ -77,6 +75,8 @@ export type HookInstallResultNotice = {
 };
 
 export type HookInstallerDeps = {
+  // 놓을 수 있는 harness. 내장 표 밖(켜진 plugin)의 터미널 칸은 CLI에 넘긴다.
+  registry: Pick<HarnessRegistry, "list" | "entry">;
   /** `lophn` CLI. 설치 경로를 모르면 null이고 아무것도 놓지 않는다. */
   runCli: CliRun | null;
   /** 개발 실행의 hook command(절대 경로). packaged는 없고 PATH의 `lophn`이다. */
@@ -119,9 +119,25 @@ export function createHookInstaller(deps: HookInstallerDeps): HookInstaller {
   const registering = new Map<string, Promise<void>>();
   const attempted = new Set<string>();
 
+  // CLI process는 plugin 폴더를 읽지 않으므로 core가 등록의 터미널 칸을 넘긴다.
+  const pluginAdapters = (only?: string) =>
+    deps.registry
+      .list()
+      .filter(
+        (entry) =>
+          entry.owner.kind === "plugin" &&
+          (only === undefined || entry.id === only),
+      )
+      .map((entry) => entry.terminal);
+  const adaptersInput = (only?: string) => {
+    const adapters = pluginAdapters(only);
+    return adapters.length === 0 ? {} : { adapters };
+  };
+
   function runInstall(harness: string, dryRun: boolean) {
     const input = {
       harness,
+      ...adaptersInput(harness),
       ...(dryRun ? { dry_run: true } : {}),
       ...(deps.hookCommand === undefined ? {} : { command: deps.hookCommand }),
     };
@@ -258,9 +274,12 @@ export function createHookInstaller(deps: HookInstallerDeps): HookInstaller {
           "harness",
           "status",
           "--input",
-          JSON.stringify(
-            deps.hookCommand === undefined ? {} : { command: deps.hookCommand },
-          ),
+          JSON.stringify({
+            ...(deps.hookCommand === undefined
+              ? {}
+              : { command: deps.hookCommand }),
+            ...adaptersInput(),
+          }),
         ]);
         if (ran.ok && Array.isArray(ran.data)) {
           for (const item of ran.data) {
@@ -275,7 +294,7 @@ export function createHookInstaller(deps: HookInstallerDeps): HookInstaller {
         failed = true;
       }
     }
-    return HARNESS_IDS.map((id) => {
+    return deps.registry.list().map(({ id }) => {
       if (deps.runCli === null || !deps.hasHook(id)) {
         return viewOf(id, "not_supported", []);
       }
@@ -298,7 +317,7 @@ export function createHookInstaller(deps: HookInstallerDeps): HookInstaller {
         "harness",
         "uninstall",
         "--input",
-        JSON.stringify({ harness }),
+        JSON.stringify({ harness, ...adaptersInput(harness) }),
       ]);
       const done = ran.ok
         ? (ran.data as { hook?: unknown; files?: unknown } | null)

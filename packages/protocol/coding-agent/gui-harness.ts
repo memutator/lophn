@@ -1,7 +1,7 @@
 // 터미널 탭의 `<harness> gui` 대상 harness와 handoff·목록·rewind 미리보기 모양이다.
 // import가 없어 coding-agent와 acp 모두 순환 없이 쓴다.
 
-/** 탭의 `<harness> gui`가 받는 harness. 이 목록은 여기 하나다. */
+/** 탭의 `<harness> gui`가 받는 내장 harness 다섯이다. core는 `HarnessRegistry`를 쓴다(창·폰·adapter가 끊을 때까지 둔다). */
 export const GUI_HARNESSES = [
   "claude",
   "codex",
@@ -9,7 +9,8 @@ export const GUI_HARNESSES = [
   "omp",
   "antigravity",
 ] as const;
-export type GuiHarness = (typeof GUI_HARNESSES)[number];
+// `HarnessId`와 같은 문자열 id다(이 file은 import가 없다).
+export type GuiHarness = string;
 
 export function isGuiHarness(value: unknown): value is GuiHarness {
   return (GUI_HARNESSES as readonly unknown[]).includes(value);
@@ -19,7 +20,7 @@ export function isGuiHarness(value: unknown): value is GuiHarness {
  * TUI를 GUI로 넘기는 길. restart는 한쪽 process를 끄고 같은 session으로 다른 쪽을 띄우고, shared는 TUI와 GUI가 한 server에 같이
  * 붙는다. harness-gui adapter 표와 handle이 없는 터미널의 handoff(`coding_sessions/list`의 `handoff`)가 같이 이것을 쓴다.
  */
-export const GUI_HANDOFF: Readonly<Record<GuiHarness, "restart" | "shared">> = {
+export const GUI_HANDOFF: Readonly<Record<string, "restart" | "shared">> = {
   claude: "restart",
   omp: "restart",
   antigravity: "restart",

@@ -22,10 +22,11 @@ import {
   type Result,
 } from "../../base/mod.ts";
 import {
-  HARNESS_ADAPTERS,
+  adapterOf,
+  HARNESS_IDS,
+  type HarnessAdapter,
   type HarnessDetection,
   type HarnessId,
-  HARNESS_IDS,
 } from "../../protocol/coding-agent/mod.ts";
 import {
   detectHarnesses,
@@ -44,6 +45,7 @@ import type { LocalContext } from "./types.ts";
 export function runHarnessDetect(
   mode: "detect" | "refresh",
   local: LocalContext,
+  adapters?: readonly HarnessAdapter[],
 ): Promise<Result<HarnessDetection[], LophnError>> {
   const probeEnv: Record<string, string> = {};
   // Windows의 .cmd shim은 cmd.exe와 node를 찾는 데 이 값들이 필요하다.
@@ -72,7 +74,7 @@ export function runHarnessDetect(
       platform: process.platform,
       env: local.env,
     },
-    { probe: mode === "refresh", now: local.now() },
+    { probe: mode === "refresh", now: local.now(), adapters },
   );
 }
 
@@ -143,7 +145,12 @@ type InstallView = { skill: string; hook: string; files: string[] };
 
 // harness의 전역 위치에 hook 설정을 놓고 지운 skill의 옛 사본을 지운다. `dry_run`이면 쓰지도 지우지도 않고 할 일이 있는지만 본다.
 export async function runHarnessInstall(
-  input: { harness: HarnessId; dry_run?: boolean; command?: string },
+  input: {
+    harness: HarnessId;
+    dry_run?: boolean;
+    command?: string;
+    adapters?: readonly HarnessAdapter[];
+  },
   home: string,
   now: string,
 ): Promise<Result<InstallView, LophnError>> {
@@ -153,42 +160,51 @@ export async function runHarnessInstall(
     dryRun: input.dry_run === true,
     command: input.command,
     now,
+    adapters: input.adapters,
   });
   return done.ok ? ok(done.value) : err(done.error);
 }
 
 // 모든 harness의 `install --dry_run`이다. 한 harness가 실패해도 나머지를 보이고 그 harness는 `failed`다.
 export async function runHarnessStatus(
-  input: { command?: string },
+  input: { command?: string; adapters?: readonly HarnessAdapter[] },
   home: string,
   now: string,
 ): Promise<Result<(InstallView & { harness: HarnessId })[], LophnError>> {
   const rows = await Promise.all(
-    HARNESS_IDS.map(async (harness) => {
-      const done = await runHarnessInstall(
-        { harness, dry_run: true, command: input.command },
-        home,
-        now,
-      );
-      return done.ok
-        ? { harness, ...done.value }
-        : { harness, skill: "failed", hook: "failed", files: [] };
-    }),
+    [...HARNESS_IDS, ...(input.adapters ?? []).map((one) => one.id)].map(
+      async (harness) => {
+        const done = await runHarnessInstall(
+          {
+            harness,
+            dry_run: true,
+            command: input.command,
+            adapters: input.adapters,
+          },
+          home,
+          now,
+        );
+        return done.ok
+          ? { harness, ...done.value }
+          : { harness, skill: "failed", hook: "failed", files: [] };
+      },
+    ),
   );
   return ok(rows);
 }
 
 export async function runHarnessUninstall(
-  input: { harness: HarnessId },
+  input: { harness: HarnessId; adapters?: readonly HarnessAdapter[] },
   home: string,
 ): Promise<Result<{ hook: string; files: string[] }, LophnError>> {
   const done = await uninstallGlobal(nodePorts, {
     harness: input.harness,
     home,
+    adapters: input.adapters,
   });
   if (!done.ok) return err(done.error);
   // lophn이 쓴 공유 skill 사본도 같이 지운다. 같은 폴더를 쓰는 다른 harness의 hook이 남았으면 다음 sync-skills가 다시 둔다.
-  const skillDir = HARNESS_ADAPTERS[input.harness].skill_dir;
+  const skillDir = adapterOf(input.harness, input.adapters)?.skill_dir ?? null;
   if (skillDir === null) return ok(done.value);
   const sep = home.includes("\\") || /^[A-Za-z]:[\\/]/.test(home) ? "\\" : "/";
   const dir = `${home.replace(/[\\/]+$/, "")}${sep}${skillDir.replaceAll("/", sep)}`;
@@ -217,17 +233,22 @@ export async function runHarnessSyncSkills(
     // `app`은 앱 id다. 배포 기록이 가리키는 앱이다.
     skills: (SharedSkill & { app: string })[];
     deployed: readonly { app: string; skill: string }[];
+    adapters?: readonly HarnessAdapter[];
   },
   home: string,
   now: string,
 ): Promise<Result<SkillSyncRow[], LophnError>> {
   const sep = home.includes("\\") || /^[A-Za-z]:[\\/]/.test(home) ? "\\" : "/";
   const root = home.replace(/[\\/]+$/, "");
-  const status = await runHarnessStatus({}, root, now);
+  const status = await runHarnessStatus(
+    { adapters: input.adapters },
+    root,
+    now,
+  );
   if (!status.ok) return status;
   const byDir = new Map<string, { id: HarnessId; hook: string }[]>();
   for (const row of status.value) {
-    const skillDir = HARNESS_ADAPTERS[row.harness].skill_dir;
+    const skillDir = adapterOf(row.harness, input.adapters)?.skill_dir ?? null;
     if (skillDir === null) continue;
     byDir.set(skillDir, [
       ...(byDir.get(skillDir) ?? []),

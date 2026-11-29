@@ -30,6 +30,11 @@ const replyLabel = (reply: AgentCardView["replies"][number]): string =>
  * agent의 범위 표시: 전역이거나 `<name> · project`·`<name> · app`이다. name은 그 workspace의 이름이다.
  * Home lophn은 범위가 없는 정의라 workspace가 null이어서 `home`으로 전역과 가른다.
  */
+// runtime 이름은 문자열이다(plugin harness도 있다). 문구는 내장만 가져서 모르는 이름은 화면이 정할 때까지 이 문구 key를 쓴다.
+function runtimeLabelOf(runtime: AgentRuntime) {
+  return `agents.label.runtime-${runtime}` as "agents.label.runtime-lophn";
+}
+
 export const scopeLabel = (
   workspace: AgentWorkspace | null | undefined,
   name: string,
@@ -69,7 +74,7 @@ export function CardFacts({
       </li>
       <li data-card-runtime="">
         {t("agents.label.card-runtime", {
-          runtime: t(`agents.label.runtime-${card.runtime}`),
+          runtime: t(runtimeLabelOf(card.runtime)),
         })}
       </li>
       {card.model === undefined ? null : (
@@ -77,9 +82,7 @@ export function CardFacts({
           {card.model.price === null
             ? t("agents.label.card-model-line", {
                 provider: isHarnessRuntime(card.model.provider as AgentRuntime)
-                  ? t(
-                      `agents.label.runtime-${card.model.provider as AgentRuntime}`,
-                    )
+                  ? t(runtimeLabelOf(card.model.provider))
                   : card.model.provider,
                 model:
                   formatHarnessModel({

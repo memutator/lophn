@@ -11,12 +11,12 @@ import type { Clock } from "../../base/clock.ts";
 import { errorCode } from "../../base/errors.ts";
 import type { Result } from "../../base/result.ts";
 import {
-  GUI_HARNESSES,
   type GuiHarness,
   type HarnessCatalogResult,
 } from "../../protocol/acp/gui-session.ts";
 import type { HarnessCatalogView } from "../../protocol/acp/harness-catalog.ts";
 import { acpModelGroupSchema } from "../../protocol/acp/session.ts";
+import { harnessIdSchema } from "../../protocol/coding-agent/harness-id.ts";
 
 export const DEFAULT_CATALOG_TIMEOUT_MS = 20_000;
 export const DEFAULT_CATALOG_STALE_AFTER_MS = 6 * 60 * 60 * 1000;
@@ -75,7 +75,7 @@ const storedCatalogSchema = z.strictObject({
 });
 
 const storedEntrySchema = z.strictObject({
-  harness: z.enum(GUI_HARNESSES),
+  harness: harnessIdSchema,
   scope: z.string().min(1),
   catalog: storedCatalogSchema,
   fetched_at: z.string().min(1),

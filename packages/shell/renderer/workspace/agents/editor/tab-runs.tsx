@@ -6,7 +6,7 @@ import { Menu, MenuIcon } from "@lophn/ui/overlay";
 import { Button } from "@lophn/ui/primitives";
 
 import type { GuiHarness } from "../../../../../protocol/coding-agent/gui-harness.ts";
-import { HARNESS_ADAPTER_OF_RUNTIME } from "../../../../../protocol/coding-agent/harness-adapter.ts";
+import { harnessOfRuntime as harnessOfBuiltinRuntime } from "../../../../../protocol/coding-agent/harness-adapter.ts";
 import type { HarnessId } from "../../../../../protocol/coding-agent/harness-id.ts";
 import {
   HARNESS_RUNTIMES,
@@ -62,7 +62,7 @@ const RUNTIME_OF_HARNESS: Readonly<Partial<Record<HarnessId, HarnessRuntime>>> =
   );
 
 function harnessOfRuntime(runtime: HarnessRuntime): GuiHarness {
-  return HARNESS_ADAPTER_OF_RUNTIME[runtime];
+  return harnessOfBuiltinRuntime(runtime);
 }
 
 /**
@@ -87,8 +87,8 @@ function partitionHarnesses(
   const rest = HARNESS_RUNTIMES.filter((rt) => !primary.includes(rt));
   const detectedSet = new Set(choices.detected);
   const more = [
-    ...rest.filter((rt) => detectedSet.has(HARNESS_ADAPTER_OF_RUNTIME[rt])),
-    ...rest.filter((rt) => !detectedSet.has(HARNESS_ADAPTER_OF_RUNTIME[rt])),
+    ...rest.filter((rt) => detectedSet.has(harnessOfBuiltinRuntime(rt))),
+    ...rest.filter((rt) => !detectedSet.has(harnessOfBuiltinRuntime(rt))),
   ];
   return { primary, more };
 }

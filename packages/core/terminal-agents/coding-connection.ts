@@ -6,17 +6,13 @@
 import { execFile } from "node:child_process";
 
 import { cmdShimCommand } from "../../base/os/mod.ts";
+import type { HarnessSettingsView } from "../../protocol/coding-agent/coding-agents.ts";
+import { canDeliverMessages } from "../../protocol/coding-agent/harness-adapter.ts";
 import {
-  canDeliverMessages,
-  HARNESS_ADAPTERS,
-} from "../../protocol/coding-agent/harness-adapter.ts";
-import {
-  HARNESS_IDS,
   type HarnessDetection,
-  type HarnessId,
   harnessDetectionSchema,
 } from "../../protocol/coding-agent/harnesses.ts";
-import type { HarnessSettingsView } from "../../protocol/coding-agent/coding-agents.ts";
+import type { HarnessEntry, HarnessRegistry } from "../harness-registry/mod.ts";
 
 type ExecFile = (
   file: string,
@@ -99,15 +95,29 @@ export type HarnessSettings = {
   refresh(): Promise<HarnessSettingsView[]>;
 };
 
-const factsOf = (id: HarnessId) => ({
-  label: HARNESS_ADAPTERS[id].label,
-  can_deliver_messages: canDeliverMessages(id),
+const factsOf = (entry: HarnessEntry) => ({
+  harness_id: entry.id,
+  label: entry.label,
+  owner: entry.owner,
+  icon_svg: entry.icon_svg,
+  commands: [...entry.terminal.commands],
+  session_prompt: entry.terminal.session.prompt
+    ? [...entry.terminal.session.prompt]
+    : null,
+  gui:
+    entry.gui === null
+      ? null
+      : { handoff: entry.gui.handoff, catalog_scope: entry.gui.catalogScope },
+  runtime: entry.runtime,
+  can_deliver_messages: canDeliverMessages(entry.terminal),
 });
 
-function viewOf(detection: HarnessDetection): HarnessSettingsView {
+function viewOf(
+  entry: HarnessEntry,
+  detection: HarnessDetection,
+): HarnessSettingsView {
   return {
-    harness_id: detection.harness_id,
-    ...factsOf(detection.harness_id),
+    ...factsOf(entry),
     discovery: detection.discovery,
     version: detection.version.value,
     version_result: detection.version.result,
@@ -117,10 +127,9 @@ function viewOf(detection: HarnessDetection): HarnessSettingsView {
 }
 
 // CLI가 실패했거나 이 제품 항목이 없을 때.
-function unknownView(id: HarnessId): HarnessSettingsView {
+function unknownView(entry: HarnessEntry): HarnessSettingsView {
   return {
-    harness_id: id,
-    ...factsOf(id),
+    ...factsOf(entry),
     discovery: "unknown",
     version: null,
     version_result: "unknown",
@@ -128,28 +137,54 @@ function unknownView(id: HarnessId): HarnessSettingsView {
 }
 
 /** `cli`는 `lophn` child다. 설치 경로를 모르면 null이다. */
-export function createHarnessSettings(cli: CliRun | null): HarnessSettings {
-  // 감지가 성공한 마지막 결과. 실패 결과는 쥐지 않아서 다음 읽기가 다시 감지한다.
-  let last: HarnessSettingsView[] | null = null;
+export function createHarnessSettings(
+  cli: CliRun | null,
+  registry: Pick<HarnessRegistry, "list">,
+): HarnessSettings {
+  // 감지가 성공한 마지막 결과(id별)와 그때 감지한 harness들. 실패 결과는 쥐지 않아서 다음 읽기가 다시 감지한다.
+  let last: Map<string, HarnessDetection> | null = null;
+  let covered = new Set<string>();
+
+  // 이름·icon·gui 칸은 지금의 등록에서 읽는다. 감지 전 harness는 `unknown`으로 보인다.
+  const viewsOf = () =>
+    registry.list().map((entry) => {
+      const found = last?.get(entry.id);
+      return found === undefined ? unknownView(entry) : viewOf(entry, found);
+    });
 
   async function take(mode: "detect" | "refresh") {
-    const ran = cli === null ? null : await cli(["harness", mode]);
+    const entries = registry.list();
+    // 내장 표 밖 harness의 터미널 칸은 core가 넘긴다(CLI는 plugin 폴더를 읽지 않는다).
+    const adapters = entries
+      .filter((entry) => entry.owner.kind === "plugin")
+      .map((entry) => entry.terminal);
+    const ran =
+      cli === null
+        ? null
+        : await cli(
+            adapters.length === 0
+              ? ["harness", mode]
+              : ["harness", mode, "--input", JSON.stringify({ adapters })],
+          );
     if (ran === null || !ran.ok || !Array.isArray(ran.data)) {
-      return HARNESS_IDS.map(unknownView);
+      return viewsOf();
     }
-    const detections = ran.data.flatMap((item) => {
-      const parsed = harnessDetectionSchema.safeParse(item);
-      return parsed.success ? [parsed.data] : [];
-    });
-    last = HARNESS_IDS.map((id) => {
-      const found = detections.find((item) => item.harness_id === id);
-      return found === undefined ? unknownView(id) : viewOf(found);
-    });
-    return last;
+    last = new Map(
+      ran.data.flatMap((item) => {
+        const parsed = harnessDetectionSchema.safeParse(item);
+        return parsed.success ? [[parsed.data.harness_id, parsed.data]] : [];
+      }),
+    );
+    covered = new Set(entries.map((entry) => entry.id));
+    return viewsOf();
   }
 
   return {
-    read: async () => last ?? (await take("detect")),
+    // 마지막 감지 뒤에 켜진 plugin harness가 있으면 다시 감지한다.
+    read: async () =>
+      last === null || registry.list().some((entry) => !covered.has(entry.id))
+        ? await take("detect")
+        : viewsOf(),
     refresh: () => take("refresh"),
   };
 }

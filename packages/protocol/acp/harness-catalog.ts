@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { defineMemory, defineRead } from "../base/route.ts";
 import { agentWorkspaceSchema } from "../lophn-agent/agent-values.ts";
-import { GUI_HARNESSES } from "../coding-agent/gui-harness.ts";
+import { harnessIdSchema } from "../coding-agent/harness-id.ts";
 import { acpModelGroupSchema } from "./session.ts";
 
 // harness CLI가 알려 주는 model 목록(catalog)이다. 값에 workspace(lophn-agent)와 model 묶음(acp)이 모두 걸려 coding-agent에 둘 수 없고 acp에 둔다.
@@ -10,7 +10,8 @@ import { acpModelGroupSchema } from "./session.ts";
 // `refresh`는 늘 CLI를 다시 띄운다. `workspace`는 CLI를 띄울 cwd를 고른다(없으면 Home).
 // 조회 실패는 오류가 아니라 값(`status: "error"`)이다: 편집기가 이미 저장한 선택을 지키고 경고만 보인다.
 
-const harnessSchema = z.enum(GUI_HARNESSES);
+// GUI가 없는 id는 처리기가 `invalid_input`으로 거절한다.
+const harnessSchema = harnessIdSchema;
 const workspaceField = agentWorkspaceSchema.nullable().optional();
 
 const catalogSchema = z.strictObject({

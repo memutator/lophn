@@ -165,6 +165,9 @@ function SurfaceBody(props: SurfaceViewProps) {
         <NodeView node={node} ctx={ctx} />
       </Guard>
     ),
+    has: (name) =>
+      Object.hasOwn(catalog.components, name) &&
+      catalog.components[name]?.kind === "kit",
     value: (value, node) =>
       resolveValue(value, { data, item: node.item, locale, timeZone }),
   };

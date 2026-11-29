@@ -37,16 +37,27 @@
     flex-direction: column;
     flex-wrap: nowrap;
   }
+
+  /* 세로로 서면 flex-basis가 높이가 된다. */
+  .row > .wide {
+    flex-basis: auto;
+  }
 }
 
 .cell {
   min-width: var(--space-0);
 }
 
-/* 표·chart·diff는 폭을 재서 그리므로 넘길 칸이 없으면 접힌다. */
-.wide {
+/* 표·chart·diff는 폭을 재서 그리므로 넘길 칸이 없으면 접힌다. Row에서만 폭이다: Column에서는 flex-basis가 높이가 된다. */
+.row > .wide {
   flex-grow: 1;
   flex-basis: var(--layout-container-panel);
+}
+
+/* 세로 Divider는 칸 전체 높이의 선이다. 칸이 줄 높이를 채워야 안의 선이 늘어난다. */
+.stretch {
+  display: flex;
+  align-self: stretch;
 }
 
 .tabPanel {

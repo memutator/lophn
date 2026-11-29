@@ -70,6 +70,8 @@ export type Scope = {
   onOpenUrl(url: string): void;
   /** 자식 부품 하나를 그린다. */
   render(node: SurfaceNode): ReactNode;
+  /** catalog가 그릴 줄 아는 부품인가. */
+  has(name: string): boolean;
   value(value: DynamicValue | undefined, node: SurfaceNode): JsonValue;
 };
 
@@ -186,10 +188,14 @@ function Flex({
     >
       {node.children.map((child) => {
         const weight = child.component.weight;
+        const name = child.component.component;
+        // 그리지 못하는 부품은 한 줄 글이라 폭을 넘기지 않는다.
+        const wide = WIDE.has(name) && scope.has(name);
+        const line = name === "Divider" && child.component.axis === "vertical";
         return (
           <div
             key={child.key}
-            className={`${styles.cell} ${WIDE.has(child.component.component) ? styles.wide : ""}`}
+            className={`${styles.cell} ${wide ? styles.wide : ""} ${line ? styles.stretch : ""}`}
             style={weight === undefined ? undefined : { flexGrow: weight }}
           >
             {scope.render(child)}

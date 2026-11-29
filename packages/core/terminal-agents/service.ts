@@ -24,6 +24,7 @@ import type { BusEvent } from "../../protocol/events/bus.ts";
 import { publishStateChanged } from "../../protocol/events/changes.ts";
 import { terminalSessionId } from "../../protocol/lophn-agent/session-tag.ts";
 import type { WorkflowOrigin } from "../../protocol/workflows/origin.ts";
+import type { PluginHooks } from "../plugins/hooks/mod.ts";
 import type { Terminals } from "../terminals/ports.ts";
 import {
   cleanAgentTitle,
@@ -71,6 +72,8 @@ export type TerminalAgentsDeps = {
   credentials?: CredentialFiles | null;
   // GUI 탭의 팀원 session(harness wiring). 아직 없으면 null이고 탭은 팀원이 되지 않는다.
   members?(): HarnessMembers | null;
+  // plugin hook. 아직 서지 않았거나 plugin이 없으면 null이다.
+  hooks?(): PluginHooks | null;
   // 묶인 탭이 없는 팀원에게 입력이 왔다. 그 project에 터미널을 열어 GUI로 띄운다(wiring의 `CodingOpen.member`). 연 터미널 참조다.
   openMemberTab?(input: {
     project: string;
@@ -79,6 +82,9 @@ export type TerminalAgentsDeps = {
     workflow_origin?: WorkflowOrigin | null;
     worktree_id?: string | null;
     harness_account: string | null;
+    // plugin hook(`session.opening`)이 더한 env와 인자.
+    env?: Readonly<Record<string, string>>;
+    args?: readonly string[];
   }): Promise<Result<string>>;
   // 그 GUI 탭 팀원의 agent 정의(session이 있으면 그 session의 agent, 없으면 내장 coding_<harness>)가 가진 launch 설정.
   // 그 터미널 탭이 쓰는 Claude Code·Codex 계정의 폴더 env다.
@@ -317,6 +323,7 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
     members: () => deps.members?.() ?? null,
     files: deps.credentials ?? null,
     after: deps.after,
+    ...(deps.hooks === undefined ? {} : { hooks: deps.hooks }),
     openTerminal: (input) =>
       deps.openMemberTab?.(input) ??
       Promise.resolve(
@@ -344,6 +351,7 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
     files: deps.credentials ?? null,
     handlers: deps.handlers,
     after: deps.after,
+    ...(deps.hooks === undefined ? {} : { hooks: deps.hooks }),
     every:
       deps.every ??
       ((ms, runLater) => {

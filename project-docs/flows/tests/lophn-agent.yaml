@@ -189,8 +189,8 @@ files:
     note: "provider와 MCP secret 값은 자기 이름 공간의 허락한 origin으로만 가고(session이 고정한 비활성 credential도 그 endpoint로만), 다른 목적지·모르는 이름·revoked·loopback 아닌 http는 값을 읽지도 않고 거절한다"
 
   - path: packages/core/lophn-agent/run-loop/core-ports_test.ts
-    covers: [tool-call-batch:uncertain, tool-call-batch:success, tool-call-batch:unrecorded-run, tool-call-batch:not-executed, tool-call-finish:finished, model-call-run:start-rejected]
-    note: "StartModelCall 실패 때 model을 부르지 않고 steer를 queue에 둔다(model-call-run:start-rejected). tool 결과 blob 저장이 실패해도 행은 uncertain으로 finished가 되고, finish가 거절한 결과는 압축해 다시 기록한다. 요청 행을 쓰지 못한 호출은 읽기 tool만 돌고(unrecorded-run) 쓰기 tool은 돌지 않고 not_executed로 닫힌다"
+    covers: [tool-call-batch:uncertain, tool-call-batch:success, tool-call-batch:unrecorded-run, tool-call-batch:not-executed, tool-call-batch:plugin-denied, tool-call-finish:finished, model-call-run:start-rejected]
+    note: "StartModelCall 실패 때 model을 부르지 않고 steer를 queue에 둔다(model-call-run:start-rejected). tool 결과 blob 저장이 실패해도 행은 uncertain으로 finished가 되고, finish가 거절한 결과는 압축해 다시 기록한다. 요청 행을 쓰지 못한 호출은 읽기 tool만 돌고(unrecorded-run) 쓰기 tool은 돌지 않고 not_executed로 닫힌다. plugin hook이 막은 호출은 handler와 Gate 없이 not_executed(denied)로 닫히고, 고친 입력은 기록과 Gate와 handler가 모두 쓴다(plugin-denied)"
 
   - path: packages/core/lophn-agent/run-loop/agent-credentials_test.ts
     covers: [tool-operations-ceiling:home]

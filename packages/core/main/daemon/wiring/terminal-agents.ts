@@ -361,6 +361,7 @@ export const terminalAgentsWiring: WiringFactory = () => {
                 },
               }),
         members: () => ctx.peek.harnessMembers ?? null,
+        hooks: () => ctx.peek.pluginHooks ?? null,
         openMemberTab: (input) =>
           openMember?.(input) ??
           Promise.resolve(
@@ -709,6 +710,7 @@ export const terminalAgentsWiring: WiringFactory = () => {
 
       const opener = createCodingOpen({
         guiOn: () => ctx.harnessGuiTabs() !== null,
+        hooks: () => ctx.peek.pluginHooks ?? null,
         async open({
           project,
           command,
@@ -716,6 +718,7 @@ export const terminalAgentsWiring: WiringFactory = () => {
           harness_account,
           tab,
           worktree_id,
+          env,
         }) {
           // 계정 폴더의 link·병합 설정이 맞은 뒤에 CLI가 뜬다. 탭의 shell과 GUI가 띄우는 CLI가 같은 계정을 쓴다.
           const launch = ctx.peek.harnessAccounts;
@@ -725,9 +728,12 @@ export const terminalAgentsWiring: WiringFactory = () => {
             project: project as TerminalProject,
             command,
             ...(worktree_id ? { worktree_id } : {}),
-            ...(launch === undefined
+            // plugin hook의 env가 아래다: 계정 env가 늘 이긴다.
+            ...(launch === undefined && env === undefined
               ? {}
-              : { env: launch.envOf(runtime, harness_account) }),
+              : {
+                  env: { ...env, ...launch?.envOf(runtime, harness_account) },
+                }),
           });
           if (!opened.ok) return opened;
           const terminal = opened.value.terminal_ref;

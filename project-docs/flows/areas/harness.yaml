@@ -208,6 +208,7 @@ flows:
       - "project 터미널의 GUI handle이 CLI session id를 알리면 같은 project·harness·CLI session의 열린 팀원 session을 잇거나(resume한 새 탭) harness-member-open으로 연다. id가 바뀌면 bind_session으로 적는다. 묶음은 core 메모리이고 터미널이 끝나면 푼다"
       - "팀원 session으로 온 call·reply·알림은 harness queue에 선다. 탭의 turn이 쉬고 줄 선 메시지도 turn을 기다리는 사람·받은 메시지도 없을 때만 하나를 꺼내 StartTurn을 쓰고 ACP send로 넣는다. ledger turn을 연 뒤에도 쉬는지 다시 본다. ledger turn은 그 입력이 첫 사람·받은 메시지인 ACP turn에만 묶고 그때 그 turn의 자격을 credential file에 쓴다(그 turn 중 사람의 steer는 그대로 call의 turn이다). 사람 메시지가 연 turn이 그 입력을 가져갔으면(줄에서 묶였다) 그 turn의 글은 답이 아니고 ledger에 아무것도 남기지 않는다. 30초(사람 turn이 도는 동안은 다시 잰다) 안에 turn이 열리지 않으면 adapter 줄에서 빼고 닫는다. restart 탭이 TUI를 보이는 동안은 handle이 없어 기다린다"
       - "묶인 탭이 없는 팀원에게 입력이 오면(탭이 닫혔는데 queue에 남은 것 포함) core가 그 project에 터미널을 열어 `<cli> --gui --resume <CLI session>`(없으면 `--resume` 없이 새로)을 치고 그 터미널의 GUI가 서면 그 팀원으로 묶는다. session에 `workflow_origin`이 있으면 PTY는 실행 project에 두되 `tab_open`은 원 workflow의 workspace·workflow desk(`desk`)·묶음 key(`group: <instance>:<step>`)로 보낸다(원 workflow desk가 아직 없으면 shell이 만든다. PTY의 GUI 기동은 창이 그 workspace를 보는지와 무관하므로 `OPEN_WAIT_MS`가 창 대기에 걸리지 않는다). core가 연 터미널은 project마다 8개까지이고, 그 call을 받은 turn이 끝나고 queue가 비면 닫는다(spawn으로 연 자식과 사람이 쓴 탭은 둔다). 상한에 찼거나 열지 못하거나 60초 안에 GUI가 서지 않거나 GUI 전에 터미널이 끝나면 기다리던 call을 실패로 돌려준다. 늦은 터미널은 끝날 때까지 그 팀원의 것이라 둘째 탭을 열지 않는다. 묶인 탭이 TUI를 보이는 동안은 새로 열지 않고 기다린다"
+      - "탭을 여는 앞에 plugin hook(`session.opening`)을 묻는다. 막으면 탭을 열지 않고 기다리던 call을 실패로 돌려준다. 아니면 hook의 `env`(계정 env 아래)와 `args`(글자 규칙을 지난 것만)를 연 터미널에 싣는다. 입력을 꺼내 ledger turn을 연 뒤 `turn.starting`을 묻는다. 막으면 그 turn에 까닭을 남기고 failed로 닫고 call을 실패로 돌려준다. 아니면 붙일 글을 보내는 글 끝에 notice로 붙인다. 사람이 탭에서 친 글에는 묻지 않는다"
       - "사람이 탭에서 친 turn은 ledger turn 없이 그 turn의 자격만 내 credential file에 쓴다. 사람이 친 글은 ledger에 옮기지 않는다"
       - "turn이 끝나면 credential file을 지우고 자격을 끝낸다. 넣은 입력이 call이고 completed면 그 turn의 마지막 agent 글을 messages/record로 남기고 turns/finish로 닫는다. 답은 turn-result가 보낸다"
       - "팀원 session은 화면의 session 목록·snapshot·event와 앱의 session 목록에 서지 않고 Agent 탭으로도 열리지 않는다(터미널 탭이 자리다). agent의 session list에는 탭의 상태와 제목으로 서고, 묶인 탭이 없으면 idle이다"
@@ -233,6 +234,9 @@ flows:
       - id: fails-back
         observe: [ledger:agent_calls, event:MessageReceived]
         when: "result call을 가져간 turn이 답 글 없이 끝났거나 사람 메시지가 연 turn이 가져갔다(멈춤, 실패, 탭·handle 닫힘이나 restart 탭의 TUI 전환, 한도 안에 turn이 열리지 않음, 빈 글), 또는 탭을 열 수 없었다(project 상한, 열기 실패, GUI가 서지 않음). ledger turn은 failed로 닫고 harness/fail_call이 call을 receiver_ended로 닫아 보낸 쪽에 알린다"
+      - id: plugin-denied
+        observe: [ledger:turns, ledger:messages, ledger:agent_calls]
+        when: "plugin hook이 막았다. `session.opening`이면 탭을 열지 않고 기다리던 call을 실패로 돌려주고, `turn.starting`이면 ledger turn에 `plugin <id>가 막았다: <까닭>`을 남기고 failed로 닫고 call을 receiver_ended로 돌려준다"
       - id: waits
         observe: [ledger:agent_calls]
         when: "탭의 turn이 돌거나 줄이 있거나, restart 탭이 TUI를 보이거나, 탭이 닫혔다. 입력은 queue에 남는다"
@@ -1466,6 +1470,7 @@ flows:
     steps:
       - "spawner가 사람의 login shell env를 준비한 뒤 background 실행기가 onQueued와 1초 sweep으로 harness_gui=0 대기 session을 본다. TUI hold 중이거나 이미 돌거나 동시 상한(8)에 차면 건너뛴다"
       - "StartTurn으로 ledger turn을 열고 turn 자격을 per-run credential file에 쓴다. 빈 prompt, deny 규칙을 지킬 수 없는 adapter, cwd 없음(Home은 harness-home 빈 폴더, project·app은 첫 폴더)은 기록 뒤 configuration_unavailable로 닫는다"
+      - "plugin hook을 묻는다(`session.opening`은 새 handle을 띄우기 앞, `turn.starting`은 turn마다 보내기 앞). 막으면 띄우지도 보내지도 않고 ledger turn에 까닭을 남기고 failed로 닫는다. 아니면 hook의 `env`(lophn이 넣는 env 아래)와 `args`를 launch에 싣고 붙일 글은 보내는 글 끝에 notice로 붙인다"
       - "terminal: null로 상주 ACP adapter를 띄우고(resume/forkFrom/harness_config launch 전달), ACP send로 입력을 넣는다"
       - "agent 글(message_recorded)과 tool 결과(tool_ended)를 ledger에 기록하고 MessageRecorded를 낸다. CLI session id가 바뀌면 bind_session으로 적고, models를 받으면 HarnessCatalogManager에 passive warming한다"
       - "사람 탭이 없으므로 approval_opened와 question_asked는 자동으로 거절/미응답 처리하고 대화에 이유를 남긴다. 사람이 StopTurn으로 turn을 닫으면(TurnEnded) ACP stop을 보내고 finish를 중복 호출하지 않는다"
@@ -1485,6 +1490,9 @@ flows:
       - id: no-answer
         when: "agent 글 없이 끝났다"
         observe: [ledger:turns, event:TurnEnded]
+      - id: plugin-denied
+        when: "plugin hook(`session.opening`이나 `turn.starting`)이 막았다. adapter를 띄우지도 입력을 보내지도 않고 ledger turn에 막은 까닭을 남기고 failed로 닫는다"
+        observe: [ledger:messages, ledger:turns, event:TurnEnded]
       - id: stopped-by-core
         when: "사람의 StopTurn으로 ledger turn이 먼저 닫혔다. ACP stop을 보내고 finish를 다시 부르지 않는다"
         observe: [ledger:turns]
@@ -2007,6 +2015,7 @@ flows:
       - "harness가 GUI가 되는 coding agent(claude, codex, opencode, omp)가 아니면 invalid_input이다"
       - "GUI handler가 아직 준비되지 않았으면 터미널을 열지 않고 unavailable이다"
       - "resume이면 ledger session이 없거나 그 project의 것이 아니면 not_found, harness agent session이 아니거나 harness가 다르거나 CLI session id가 없으면 invalid_input, 목록에 같은 CLI session이 있으면 conflict다. 그 뒤 TUI hold를 건다: TUI로 열려 있거나 background turn·handle이 살아 있으면 conflict다"
+      - "resume이거나 agent 프로필이면 터미널을 열기 앞에 plugin hook(`session.opening`)을 묻는다(hold를 걸기 앞이다). 막으면 forbidden이다. 새로 여는 chat 탭에는 묻지 않는다(ledger session이 GUI가 선 뒤에 생긴다). hook의 `env`는 계정 env 아래로, `args`는 글자 규칙을 지난 것만 치는 줄 뒤에 붙는다"
       - "core가 그 project에 새 터미널을 열고 사람이 치는 것과 같은 `<harness> gui`(resume이면 --resume <cli_session>)를 친다. 터미널의 shell 함수가 hook socket으로 GUI를 청하면 harness-gui-open이 이어 받는다. tab_open(target terminal {terminal_ref})을 넣어 그 project를 보이는 창이 있으면 탭으로 보인다"
       - "연 터미널의 session(ses_<터미널 ULID>)으로 답한다. resume이면 그 터미널이 끝날 때까지 그 ledger session을 쥔다(harness-tui-hold)"
     outcomes:
@@ -2021,7 +2030,7 @@ flows:
         observe: [response]
       - id: forbidden
         code: forbidden
-        when: "사람 자격(actor user)이 아니다(dispatch)"
+        when: "사람 자격(actor user)이 아니다(dispatch), 또는 plugin hook(`session.opening`)이 막았다"
         observe: [response]
       - id: not_found
         code: not_found

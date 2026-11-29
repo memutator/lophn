@@ -9,6 +9,7 @@ import {
   TURN_BLOB_PURPOSES,
   turnRead,
 } from "../../../protocol/lophn-agent/mod.ts";
+import { pluginsHook } from "../../../protocol/plugins/mod.ts";
 import { defineTool } from "../tools/define.ts";
 import { createCorePorts } from "./core-ports.ts";
 
@@ -76,6 +77,9 @@ async function attemptProbe(options: {
   effect?: "read" | "write";
   failRequest?: boolean;
   rejectFinish?: (input: Record<string, unknown>) => boolean;
+  // `plugins/hook`의 답(`output`). 없으면 core가 그 route를 모르는 것과 같다.
+  hook?: Record<string, unknown>;
+  callInput?: Record<string, unknown>;
 }) {
   const finishes: { input: Record<string, unknown>; accepted: boolean }[] = [];
   const turnRecord = {
@@ -98,8 +102,14 @@ async function attemptProbe(options: {
     next_cursor: null,
   };
   let ran = 0;
+  const handled: unknown[] = [];
+  const gated: unknown[] = [];
+  const recordedInputs: unknown[] = [];
   const machine = (path: string, body: unknown) => {
     const input = (body as { input: Record<string, unknown> }).input;
+    if (path === routePath(pluginsHook) && options.hook !== undefined) {
+      return Promise.resolve(ok({ output: options.hook, applied: [] }));
+    }
     if (options.failRequest === true && path === routePath(recordToolRequest)) {
       return Promise.resolve(
         err({ code: "unavailable", message: "disk full" }),
@@ -128,10 +138,13 @@ async function attemptProbe(options: {
     name: "probe.read",
     description: "probe",
     effect: options.effect ?? "read",
-    input: z.strictObject({}),
+    input: z.strictObject({ path: z.string().optional() }),
     routes: [],
-    handler: () => {
+    gate: (input: unknown) =>
+      ({ kind: "shell", command: JSON.stringify(input) }) as never,
+    handler: (input: unknown) => {
       ran += 1;
+      handled.push(input);
       return Promise.resolve(ok(options.result as never));
     },
   });
@@ -144,13 +157,17 @@ async function attemptProbe(options: {
     ids: { newId: (prefix: string) => `${prefix}_00000000000000000000000001` },
     machine,
     blobs: {
-      prepare: (purpose: string, bytes: Uint8Array) =>
-        options.failOutputBlob === true &&
-        purpose === TURN_BLOB_PURPOSES.tool_call_output
+      prepare: (purpose: string, bytes: Uint8Array) => {
+        if (purpose === TURN_BLOB_PURPOSES.tool_call_input) {
+          recordedInputs.push(JSON.parse(new TextDecoder().decode(bytes)));
+        }
+        return options.failOutputBlob === true &&
+          purpose === TURN_BLOB_PURPOSES.tool_call_output
           ? Promise.resolve(err({ code: "unavailable", message: "busy" }))
           : Promise.resolve(
               ok({ hash: "h".repeat(64), size_bytes: bytes.length }),
-            ),
+            );
+      },
     },
     redact: (text: string) => text,
     model: {},
@@ -159,7 +176,12 @@ async function attemptProbe(options: {
       context: () =>
         ({
           listed: [probe],
-          gate: { check: () => Promise.resolve(ok({ kind: "run" })) },
+          gate: {
+            check: (asked: unknown) => {
+              gated.push(asked);
+              return Promise.resolve(ok({ kind: "run" }));
+            },
+          },
           questions: { ask: () => Promise.resolve(ok([])) },
         }) as never,
     },
@@ -171,14 +193,14 @@ async function attemptProbe(options: {
       key: "call_1",
       order: 0,
       name: "probe_read",
-      input: {},
+      input: options.callInput ?? {},
       attempt: 0,
       retry_of: null,
     },
     new AbortController().signal,
     { begin() {}, end() {} },
   );
-  return { done, finishes, ran: () => ran };
+  return { done, finishes, ran: () => ran, handled, gated, recordedInputs };
 }
 
 const success = (extra: Record<string, unknown> = {}) => ({
@@ -265,4 +287,36 @@ test("a write tool call whose request cannot be recorded does not run but a read
   const read = await attemptProbe({ result: success(), failRequest: true });
   assert.equal(read.ran(), 1);
   assert.equal(read.done.status, "success");
+});
+
+// plugin hook는 더 막을 수만 있다. 막은 call은 handler도 Gate도 거치지 않고 not_executed로 닫히고, 고친 입력은 기록과 Gate와 실행이 모두 그
+// 입력을 쓴다(hook이 허락해도 Gate는 그대로 묻는다).
+test("a tool call a plugin hook denies does not run and one it changes reaches the gate and the handler with the changed input", async () => {
+  const denied = await attemptProbe({
+    result: success(),
+    effect: "write",
+    hook: { deny: "plugin p가 막았다: no" },
+  });
+  assert.equal(denied.ran(), 0);
+  assert.equal(denied.gated.length, 0);
+  assert.equal(denied.done.status, "not_executed");
+  assert.equal(denied.done.code, "denied");
+  assert.equal(denied.finishes.length, 1);
+  assert.deepEqual(denied.finishes[0].input["outcome"], {
+    kind: "not_executed",
+    code: "denied",
+  });
+
+  const changed = await attemptProbe({
+    result: success(),
+    effect: "write",
+    callInput: { path: "a" },
+    hook: { input: { path: "b" } },
+  });
+  assert.equal(changed.done.status, "success");
+  assert.deepEqual(changed.handled, [{ path: "b" }]);
+  assert.deepEqual(changed.recordedInputs, [{ path: "b" }]);
+  // hook 뒤에도 Gate가 그 입력으로 묻는다.
+  assert.equal(changed.gated.length, 1);
+  assert.match(JSON.stringify(changed.gated[0]), /\\"path\\":\\"b\\"/);
 });

@@ -12,7 +12,7 @@ flows:
       - "500ms 주기 pump가 provider 해지 알림을 훑고(poll) queue에서 맨 앞 session의 입력을 고른다. 도는 session은 건너뛴다"
       - "그 session이 이전 대화가 커져 Compact가 정해졌으면(compactBefore) 기다리지 않고 compact-summary를 연 뒤 다음 주기로 간다. 한 session의 Compact가 연속 3번 실패하면 그 session은 더 정하지 않는다(메모리에만 둔다)"
       - "prepare가 session 열림, agent 정의, 설정 한도, 지침 층, workspace 정보, model 해석(resolveModel), 쓸 tool 목록(extension 포함)을 읽고 resolved agent를 turn 기준에 고정한다. 바로 앞 turn이 restarted로 끝났고 그 turn에 uncertain tool call이 있으면 어느 호출이 돌았는지 모른다는 [machine] 알림을 대화 끝에 붙인다(읽지 못하면 알리지 않는다). 읽기나 쓰기가 실패하면 Err로 돌아가 입력은 queue에 남는다"
-      - "정의 오류, model 없음, harness runtime, 지침 층 차단이면 StartTurn과 FinishTurn(failed)을 보내 그 turn만 닫는다. 입력은 소비된다"
+      - "정의 오류, model 없음, harness runtime, 지침 층 차단이면 StartTurn과 FinishTurn(failed)을 보내 그 turn만 닫는다. 입력은 소비된다. 그다음 plugin hook을 묻는다(`plugins/hook`: session마다 한 번 `session.opening`, turn마다 `turn.starting`). 막으면 StartTurn과 FinishTurn(failed configuration_unavailable, `failure_detail`에 막은 까닭)으로 그 turn만 닫는다. 아니면 `system_append`는 workspace 종류 지침(custom은 `custom.system`) 끝에, `append`는 `<lophn-notice kind=\"plugin\">` 하나로 대화 끝에 붙인다. route가 없거나 실패하면 hook이 없는 것과 같다"
       - "ready면 StartTurn을 보낸다. 거절되면 입력은 queue에 남는다. 확정되면 agent credential을 받고, 못 받으면 closeStarted(credential)로 failed(configuration_unavailable)로 닫는다"
       - "StartTurn 뒤 queue에서 입력을 꺼낸다. 이미 없으면(사람이 지움) input_gone으로 닫는다. 있으면 session을 도는 중으로 두고 turn-loop에 넘긴다. loop가 finish_failed로 끝나면 driver가 closeStarted(finish_failed)로 failed(internal)로 닫는다. closeStarted는 turn 읽기, 결과 저장, FinishTurn이 unavailable·internal·conflict로 실패하면 1초부터 60초까지 늘려 약 15분 동안 다시 해 보고(그 사이 session은 도는 중이다), 그래도 못 닫으면 core 재시작의 복구가 닫는다"
       - "pump 예외는 log:diagnostics에 남기고 다음 주기에 다시 본다"
@@ -29,6 +29,9 @@ flows:
       - id: closed-configuration-unavailable
         observe: [ledger:turns, event:TurnStarted, event:TurnEnded]
         when: "agent 정의가 틀렸다(agent_invalid), 지침 층이 막혔다(읽기 실패, 형식 틀림, 너무 큼, redaction 미완), 쓸 model을 못 골랐다(model_unusable: resolveModel이 unavailable(연결 없음, credential을 쓸 수 없음, 값 있는 credential을 보낼 수 없음, 계정에 project 없음), not_found(구독 OAuth 계정의 허락 목록 밖 이름), invalid_input(option 값이나 한계를 정할 수 없음) 가운데 하나를 돌려줬다. 직접 적은 이름은 구독 허락 목록 안이면 catalog 밖이어도 기본 한계로 받아 여기로 오지 않는다), credential을 받지 못했다(credential), StartTurn 뒤 입력이 queue에서 사라졌다(input_gone). 모두 failed configuration_unavailable이다"
+      - id: closed-plugin-denied
+        observe: [ledger:turns, event:TurnStarted, event:TurnEnded]
+        when: "plugin hook(`session.opening`이나 `turn.starting`)이 막았다. failed configuration_unavailable이고 `failure_detail`에 `plugin <id>가 막았다: <까닭>`이 실린다. 입력은 소비된다"
       - id: start-rejected
         observe: [response]
         when: "StartTurn이 거절됐다(입력 taken, session busy, 한도 불일치 등). turn은 열리지 않고 입력은 queue에 남아 다음 주기에 다시 고른다"
@@ -955,7 +958,7 @@ flows:
     steps:
       - "model 응답의 tool 호출을 요청 순서대로 풀고 lophn 명령이면 그 명령의 호출로 풀어 실행 대상을 정한다. 모든 호출이 read이면 병렬로, 아니면 하나씩 한다. 결과는 언제나 요청 순서다"
       - "시작 직전마다 멈춤, 한도, provider 회수, 새 입력을 다시 본다. 막히면 not_executed로 닫는다. 바로 앞부터 같은 호출이 같은 이유로 세 번 실패했으면 그 호출도 돌리지 않고 방법을 바꾸라는 답으로 not_executed(repeated_call)로 닫는다. 없는 tool은 고를 수 있는 tool 이름(정렬, 300자까지)을 알리는 failure로, JSON 객체가 아닌 인자도 failure로 닫는다(기록 행 없음)"
-      - "요청 행을 쓰고 결정과 시작을 남긴 뒤 handler를 돌린다. 요청 행 쓰기가 실패하면 읽기 tool만 기록 없이 실행하고 write나 external은 돌리지 않고 not_executed로 닫는다. 결정이나 시작 기록이 실패하면 handler를 돌리지 않고 불명확으로 닫는다"
+      - "요청 행을 쓰고 결정과 시작을 남긴 뒤 handler를 돌린다. 요청 행 쓰기가 실패하면 읽기 tool만 기록 없이 실행하고 write나 external은 돌리지 않고 not_executed로 닫는다. 결정이나 시작 기록이 실패하면 handler를 돌리지 않고 불명확으로 닫는다. 요청 행을 쓰기 앞에 정의가 있는 tool은 plugin hook(`plugins/hook`의 `tool.before`)을 묻는다. 고친 입력이 기록·화면·Gate·실행에 모두 간다. 막으면 요청 행을 쓰고 `ToolCallStarted`를 낸 뒤 handler와 Gate를 거치지 않고 not_executed(denied)로 닫고 `ToolCallEnded`(denied)를 낸다. hook이 허락해도 Gate는 그대로 돈다"
       - "read tool이 일시 실패(unavailable, internal, uncertain)면 1초(±10%) 뒤 한 번 다시 부른다. write와 external은 다시 부르지 않는다"
       - "write나 external이 실패하거나 불명확이면 뒤 호출은 earlier_call_failed로 미실행 처리한다"
       - "중단 뒤 grace 안에 답이 없으면 abort_unconfirmed로 불명확 처리하고 늦은 결과는 기록을 나중에 보완한다"
@@ -976,6 +979,9 @@ flows:
       - id: not-executed
         observe: [response]
         when: 시작 전에 멈춤, 새 입력, 한도, 회수, 앞 호출 실패, 같은 호출의 같은 실패 세 번 뒤 반복(repeated_call), 요청 행을 쓰지 못한 write·external(unrecorded)로 막혔다
+      - id: plugin-denied
+        observe: [ledger:tool_calls, event:ToolCallEnded, response]
+        when: "plugin hook(`tool.before`)이 막았다. 요청 행을 남기고 handler와 Gate 없이 not_executed(denied)로 닫는다. agent는 `plugin <id>가 막았다: <까닭>`을 받는다"
       - id: uncertain
         observe: [ledger:tool_calls, event:ToolCallEnded, response]
         when: "중단 뒤 답이 없었거나, handler가 던졌거나, 결과를 저장하지 못했거나 결과 기록을 남기지 못해 불명확으로 닫았다, 결정이나 시작 기록이 실패해 handler를 돌리지 않고 닫았다"

@@ -299,6 +299,7 @@ test("a call to a GUI tab member becomes one turn of that tab and its last agent
       return {
         message: head.message,
         kind: head.kind,
+        from: head.from.kind,
         call: head.call,
         reply: head.reply,
         prompt,

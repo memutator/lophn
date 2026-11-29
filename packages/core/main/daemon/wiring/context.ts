@@ -111,6 +111,7 @@ import type {
   PluginReports,
   PluginValues,
 } from "../../../plugins/mod.ts";
+import type { PluginHooks } from "../../../plugins/hooks/mod.ts";
 import type { PersonEnv, Terminals } from "../../../terminals/ports.ts";
 import type { createWorkflowService } from "../../../workflows/mod.ts";
 import type { FlowEventRegistry } from "../../../workflows/event-subscriptions.ts";
@@ -448,6 +449,8 @@ type Late = {
   pluginLogs: PluginLogs;
   pluginValues: PluginValues;
   pluginReports: PluginReports;
+  // 세 지점(`session.opening`, `turn.starting`, `tool.before`)의 hook이다. harness 탭·background와 열기가 부른다.
+  pluginHooks: PluginHooks;
 };
 
 const LATE_KEYS: Record<keyof Late, true> = {
@@ -561,6 +564,7 @@ const LATE_KEYS: Record<keyof Late, true> = {
   pluginLogs: true,
   pluginValues: true,
   pluginReports: true,
+  pluginHooks: true,
 };
 
 export type WiringContext = {

@@ -126,7 +126,13 @@ function setup() {
     },
     describe: (session) => {
       const row = rows.get(session);
-      return row === undefined ? null : { harness_account: null, ...row };
+      return row === undefined
+        ? null
+        : {
+            harness_account: null,
+            agent: "agt_00000000000000000000000001",
+            ...row,
+          };
     },
     forget: async () => ok(0),
     holding: () => holding,
@@ -293,6 +299,7 @@ function setup() {
     queueOf(session).push({
       message: id("msg", n),
       kind: "call",
+      from: "agent",
       call: id("cal", n),
       reply: "result",
       prompt: `<lophn-call from="lead" call="${id("cal", n)}" reply="result">\nask\n</lophn-call>`,

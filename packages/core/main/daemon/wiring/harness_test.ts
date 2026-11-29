@@ -332,6 +332,7 @@ test("only a GUI member is described for opening a tab, and forgetting a coding 
     assert.deepEqual(kit.members.describe(PROJECT_MEMBER), {
       project: PROJECT,
       harness: "claude-code",
+      agent: "coding_claude",
       cli_session: "cli-p",
       team: false,
       workflow_origin: null,
@@ -356,6 +357,7 @@ test("only a GUI member is described for opening a tab, and forgetting a coding 
     assert.deepEqual(kit.members.describe(PROJECT_MEMBER), {
       project: PROJECT,
       harness: "claude-code",
+      agent: "coding_claude",
       cli_session: "cli-p",
       team: false,
       workflow_origin: origin,

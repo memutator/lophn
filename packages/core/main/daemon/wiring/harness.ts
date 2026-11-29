@@ -482,6 +482,7 @@ export const harnessWiring: WiringFactory = () => {
             : {
                 message: taken.head.message as string,
                 kind: taken.head.kind,
+                from: taken.head.from.kind,
                 call: taken.head.call,
                 reply: taken.head.reply,
                 prompt: taken.prompt,
@@ -584,6 +585,7 @@ export const harnessWiring: WiringFactory = () => {
           return {
             project: row.workspace_id,
             harness: row.harness,
+            agent: row.agent,
             cli_session: row.harness_session,
             team: row.spawned_by !== null,
             workflow_origin,
@@ -608,6 +610,7 @@ export const harnessWiring: WiringFactory = () => {
             cli_session: row.harness_session,
             fork_from: found.value.fork,
             held: hold.held(id),
+            workspace: workspaceOf(row),
           };
         },
         waiting: () => queue.waiting(),

@@ -15,6 +15,7 @@ import type { AcpApprovalSubject } from "../../protocol/approvals/gate-call.ts";
 import { AGENT_CREDENTIAL_FILE_ENV } from "../../protocol/coding-agent/credential-env.ts";
 import type { HarnessRecordPart } from "../../protocol/lophn-agent/mod.ts";
 import { SESSION_ENV_NAME } from "../../protocol/lophn-agent/session-tag.ts";
+import type { PluginHooks } from "../plugins/hooks/mod.ts";
 import type { AcpHandle } from "./acp.ts";
 import type { CredentialFiles } from "./credential-file.ts";
 import {
@@ -23,6 +24,7 @@ import {
   lastAgentText,
   type MemberInput,
   type MemberTurnEnd,
+  withPluginNotice,
 } from "./member.ts";
 
 export const BACKGROUND_IDLE_MS = 15_000;
@@ -34,6 +36,8 @@ export type BackgroundMembersDeps = {
   members(): HarnessMembers | null;
   files: CredentialFiles | null;
   handlers(): AcpTabHandlers | null;
+  // plugin hook(`session.opening`, `turn.starting`). 없거나 아직 서지 않았으면 null이다.
+  hooks?(): PluginHooks | null;
   after(ms: number, run: () => void): () => void;
   every(ms: number, run: () => void): () => void;
   onCatalog?(
@@ -688,6 +692,61 @@ export function createBackgroundMembers(deps: BackgroundMembersDeps) {
         runner = undefined;
       }
 
+      // plugin hook: handle을 띄우기 앞(열기: env·인자)과 turn을 보내기 앞(붙일 글, 막기). 막으면 띄우지도 보내지도 않는다.
+      // 막는 것만 하고 승인은 건드리지 않는다(background라 승인은 아래 `approve`가 판정한다).
+      const hooks = deps.hooks?.() ?? null;
+      let opening: Awaited<ReturnType<PluginHooks["sessionOpening"]>> | null =
+        null;
+      if (hooks !== null && runner === undefined) {
+        opening = await hooks.sessionOpening({
+          session,
+          runtime: info.harness,
+          harness: guiHarness,
+          agent: info.agent,
+          workspace: info.workspace,
+          cwd,
+          args: [],
+          env_keys: [
+            ...Object.keys(extraEnv),
+            AGENT_CREDENTIAL_FILE_ENV,
+            SESSION_ENV_NAME,
+          ],
+        });
+        if (opening.output.deny !== undefined) {
+          await failBeforeSend(
+            members,
+            session,
+            ledgerTurn,
+            input,
+            "failed",
+            opening.output.deny,
+          );
+          return;
+        }
+      }
+      let appended: string | undefined;
+      if (hooks !== null) {
+        const starting = await hooks.turnStarting({
+          session,
+          turn: ledgerTurn,
+          runtime: info.harness,
+          sender: { kind: input.from },
+          text: input.prompt,
+        });
+        if (starting.output.deny !== undefined) {
+          await failBeforeSend(
+            members,
+            session,
+            ledgerTurn,
+            input,
+            "failed",
+            starting.output.deny,
+          );
+          return;
+        }
+        appended = starting.output.append;
+      }
+
       if (runner === undefined) {
         runner = {
           session,
@@ -714,11 +773,16 @@ export function createBackgroundMembers(deps: BackgroundMembersDeps) {
             key: bgKey(session),
             cwd,
             harness: guiHarness,
+            // hook의 env가 맨 아래다: lophn이 넣는 이름(계정, worktree, 자격)이 늘 이긴다.
             env: {
+              ...opening?.output.env,
               ...extraEnv,
               [AGENT_CREDENTIAL_FILE_ENV]: deps.files.pathOf(session),
               [SESSION_ENV_NAME]: session,
             },
+            ...(opening?.output.args === undefined
+              ? {}
+              : { args: opening.output.args }),
             ...(info.cli_session !== null
               ? { resume: info.cli_session }
               : info.fork_from !== null
@@ -804,7 +868,9 @@ export function createBackgroundMembers(deps: BackgroundMembersDeps) {
         session,
         id: input.message,
         key: `lophn:${input.message}`,
-        content: [{ type: "text", text: input.prompt }],
+        content: [
+          { type: "text", text: withPluginNotice(input.prompt, appended) },
+        ],
         delivery: "next_turn",
       });
     } finally {

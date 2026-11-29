@@ -65,6 +65,7 @@ import {
   sourceControlMessageRequestDone,
   sourceControlMessageRequestTake,
 } from "../../../protocol/projects/source-control.ts";
+import { pluginsHook } from "../../../protocol/plugins/mod.ts";
 import { machinesAppTools } from "../../../protocol/remote/mod.ts";
 import {
   workflowInstanceSetAiTitle,
@@ -158,6 +159,8 @@ export const RUNTIME_MACHINE_ROUTES = [
   // agent가 `lophn ui show|update`로 대화에 surface를 올린다.
   showSurface,
   updateSurface,
+  // plugin hook(`session.opening`, `turn.starting`, `tool.before`)을 core 안의 runner에 묻는다. loop는 runtime 자식 process라 직접 부르지 못한다.
+  pluginsHook,
 ] as const;
 
 // machine credential이 가져야 하는 operation 이름이다.

@@ -95,6 +95,7 @@ function setup(options?: {
     cli_session: null,
     fork_from: null,
     held: options?.held ?? false,
+    workspace: null,
   };
 
   const members: HarnessMembers = {
@@ -214,6 +215,7 @@ function setup(options?: {
     queueOf(SESSION).push({
       message: id("msg", n),
       kind: "message",
+      from: "person",
       call: null,
       reply: null,
       prompt,

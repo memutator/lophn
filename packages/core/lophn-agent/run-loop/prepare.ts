@@ -11,6 +11,8 @@ import {
 import type { Tracer } from "../../../base/telemetry/mod.ts";
 import type { Id } from "../../../protocol/base/ids.ts";
 import { settingsList } from "../../../protocol/config/mod.ts";
+import { blocksText } from "../../../protocol/lophn-agent/content-block.ts";
+import type { NoticeKind } from "../../../protocol/lophn-agent/input-tags.ts";
 import {
   type AgentId,
   type AgentWorkspace,
@@ -84,6 +86,7 @@ import {
 import { type BlobPort, type RedactText, storeValue } from "./blobs.ts";
 import { type CoreCall, commandOf, readOf } from "./core-call.ts";
 import {
+  askHook,
   createCorePorts,
   type ToolSetup,
   type TurnSeat,
@@ -485,7 +488,11 @@ async function cutOffNotice(
       ];
 }
 
-function noticeText(body: string): string {
+function joinText(base: string, more: string): string {
+  return more === "" ? base : base === "" ? more : `${base}\n\n${more}`;
+}
+
+function noticeText(body: string, kind: NoticeKind = "tools_changed"): string {
   return partsText(
     inputParts({
       kind: "notice",
@@ -499,7 +506,7 @@ function noticeText(body: string): string {
       reply: null,
       outcome: null,
       event: null,
-      notice: "tools_changed",
+      notice: kind,
       step: null,
     }),
   );
@@ -626,6 +633,7 @@ export function createTurnPreparer(deps: PreparerDeps): TurnPreparer {
     inputs: TurnInputs,
     instructions: TurnPromptInput["instructions"],
     mode: TurnMode,
+    pluginText: { system: string; append: string },
   ) {
     const { seat, model, agent: resolved, external, session, deployed } = m;
     const toolkit = deps.toolkit;
@@ -830,11 +838,14 @@ export function createTurnPreparer(deps: PreparerDeps): TurnPreparer {
         ...(cutOffChecked.has(seat.session)
           ? []
           : await cutOffNotice(machine, seat.session)),
+        ...(pluginText.append === ""
+          ? []
+          : [noticeText(pluginText.append, "plugin")]),
       ];
       cutOffChecked.add(seat.session);
       return ok({
         prompt: {
-          workspace_kind_prompt: prompt.value,
+          workspace_kind_prompt: joinText(prompt.value, pluginText.system),
           // 정본 이름이다. model에는 wire 이름으로 간다.
           tools: fixed.definitions.map((tool) => ({
             name: tool.name,
@@ -853,7 +864,9 @@ export function createTurnPreparer(deps: PreparerDeps): TurnPreparer {
           ),
           ...(resolved.runtime === "custom"
             ? {
-                custom: { system: instructions.agent },
+                custom: {
+                  system: joinText(instructions.agent, pluginText.system),
+                },
               }
             : {}),
           workspace: workspaceInfo,
@@ -951,8 +964,8 @@ export function createTurnPreparer(deps: PreparerDeps): TurnPreparer {
     why: { reason: CannotStart["reason"]; why: string; detail?: string },
     limits: TurnLimits,
     mode: TurnMode,
+    turn: string,
   ): Promise<Result<Preparation>> {
-    const turn = ids.newId("trn");
     const basis = await storeValue(
       deps.blobs,
       deps.instructions.redact,
@@ -995,7 +1008,9 @@ export function createTurnPreparer(deps: PreparerDeps): TurnPreparer {
         outcome: { kind: "failed", reason: why.reason },
         result: result.value.hash,
         result_size: result.value.size,
-        ...(why.why === "credential_unusable" && why.detail !== undefined
+        ...((why.why === "credential_unusable" ||
+          why.why === "plugin_denied") &&
+        why.detail !== undefined
           ? { failure_detail: why.detail.slice(0, 500) }
           : {}),
       },
@@ -1020,6 +1035,8 @@ export function createTurnPreparer(deps: PreparerDeps): TurnPreparer {
     const session = read.value.session;
     const kind = workspaceKindOf(session.workspace);
     const mode = turnModeOf(start.input);
+    // 시작하지 못해 닫는 turn도 같은 id를 쓴다.
+    const turn = ids.newId("trn");
     if (session.lifecycle !== "open") {
       return err({ code: "conflict", message: "the session is not open" });
     }
@@ -1065,7 +1082,7 @@ export function createTurnPreparer(deps: PreparerDeps): TurnPreparer {
     });
     if (!made.ok) return made;
     if (made.value.kind === "cannot_start") {
-      return await closeUnstarted(start, made.value, limits.value, mode);
+      return await closeUnstarted(start, made.value, limits.value, mode, turn);
     }
     const agent = made.value.agent;
     // harness runtime의 session은 core 안 extension host의 `harness` extension이 돌린다. 이 입력이 run-loop에 닿았으면 turn을 시작하지 않고 닫는다.
@@ -1075,6 +1092,7 @@ export function createTurnPreparer(deps: PreparerDeps): TurnPreparer {
         { reason: "target_unavailable", why: "harness_runtime" },
         limits.value,
         mode,
+        turn,
       );
     }
 
@@ -1104,11 +1122,57 @@ export function createTurnPreparer(deps: PreparerDeps): TurnPreparer {
         },
         limits.value,
         mode,
+        turn,
       );
     }
     const texts = instructionTexts(instructions.layers);
 
-    const turn = ids.newId("trn");
+    // plugin hook: session마다 한 번 묻는 열기 앞(system prompt에 붙일 글), 그다음 turn 앞(붙일 글, 막기).
+    // 막으면 turn은 시작하지 않고 그 까닭으로 닫는다. hook은 더 막을 수만 있어 권한 규칙과 승인은 그대로다.
+    const opening = await askHook(machine, {
+      point: "session.opening",
+      input: {
+        session: start.session,
+        runtime: agent.runtime,
+        harness: null,
+        agent: session.agent,
+        workspace: session.workspace,
+        cwd: null,
+        args: [],
+        env_keys: [],
+      },
+    });
+    const starting =
+      opening.deny !== undefined
+        ? opening
+        : await askHook(machine, {
+            point: "turn.starting",
+            input: {
+              session: start.session,
+              turn,
+              runtime: agent.runtime,
+              sender: { kind: start.input.from.kind },
+              text: blocksText(start.input.body),
+            },
+          });
+    if (starting.deny !== undefined) {
+      return await closeUnstarted(
+        start,
+        {
+          reason: "configuration_unavailable",
+          why: "plugin_denied",
+          detail: starting.deny,
+        },
+        limits.value,
+        mode,
+        turn,
+      );
+    }
+    const pluginText = {
+      system: opening.system_append ?? "",
+      append: starting.append ?? "",
+    };
+
     const found = await material(
       start,
       session,
@@ -1136,6 +1200,7 @@ export function createTurnPreparer(deps: PreparerDeps): TurnPreparer {
               : { reason: "configuration_unavailable", why: "model_unusable" },
             limits.value,
             mode,
+            turn,
           )
         : found;
     }
@@ -1299,6 +1364,7 @@ export function createTurnPreparer(deps: PreparerDeps): TurnPreparer {
             inputs,
             texts,
             mode,
+            pluginText,
           );
           return {
             provider: m.model.call.provider,

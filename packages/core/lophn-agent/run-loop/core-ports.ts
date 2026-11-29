@@ -1,3 +1,4 @@
+import { z } from "zod";
 import {
   type Clock,
   err,
@@ -7,6 +8,7 @@ import {
 } from "../../../base/mod.ts";
 import type { Span, Tracer } from "../../../base/telemetry/mod.ts";
 import type { Id } from "../../../protocol/base/ids.ts";
+import type { JsonObject } from "../../../protocol/base/json-values.ts";
 import {
   type AgentRuntime,
   type CallCost,
@@ -27,6 +29,7 @@ import {
   workspaceSessionRead,
 } from "../../../protocol/lophn-agent/mod.ts";
 import { toWireToolName } from "../../../protocol/lophn-agent/tool-catalog.ts";
+import { pluginsHook } from "../../../protocol/plugins/mod.ts";
 import type { ModelBinding } from "../models/binding.ts";
 import {
   parseSessionTitle,
@@ -80,6 +83,36 @@ import {
 // turn의 agent 자격(`ToolContext.core`)이다. turn 행이 정본이다: 이 모듈은 상태를 따로 들고 있지 않고
 // id·순번·마지막 model call만 기억한다. model call과 tool call의 사용 기록은 route를 best-effort로
 // 부른다(기록을 못 해도 turn은 간다). 다만 tool 호출은 요청을 기록하지 못하면 읽기만 돈다.
+
+// plugin hook의 답이다(`plugins/hook`의 `output`). 지점마다 쓰는 칸이 다르다.
+export type HookAnswer = {
+  deny?: string;
+  env?: Record<string, string>;
+  args?: string[];
+  system_append?: string;
+  append?: string;
+  input?: unknown;
+};
+
+// hook을 core에 묻는다. 답이 없으면(core가 route를 아직 모름) hook이 없는 것과 같이 지나간다. 막힘과 `on_error`는 core 안에서 정해
+// 온다. loop는 이 답의 `deny`가 있으면 그 일을 하지 않을 뿐 권한 규칙과 승인은 건드리지 않는다.
+export async function askHook(
+  machine: CoreCall,
+  body: z.input<typeof pluginsHook.input>,
+): Promise<HookAnswer> {
+  const reply = await readOf(machine, pluginsHook, body);
+  return reply.ok ? (reply.value.output as HookAnswer) : {};
+}
+
+// hook이 고친 입력을 검사하도록 core에 넘기는 그 tool의 입력 JSON Schema다.
+function inputJsonSchema(definition: ToolDefinition) {
+  try {
+    return (definition.inputSchema ??
+      z.toJSONSchema(definition.input)) as JsonObject;
+  } catch {
+    return undefined;
+  }
+}
 
 export type TurnSeat = {
   turn: string;
@@ -664,7 +697,25 @@ export function createCorePorts(deps: CorePortsDeps): TurnPorts {
   ): Promise<ToolDone> {
     const definition = definitionOf(call.name);
     const id = ids.newId("tcl") as Id<"tcl">;
-    const recorded = await record(call, id, definition);
+    // plugin hook이 입력을 고치거나 막는다. 고친 입력이 기록·화면·Gate·실행에 모두 간다(사람이 승인하는 것이 실제로 도는 입력이다).
+    // 허락은 없다: Gate는 아래 executeToolCall 안에서 그대로 돈다.
+    const hooked =
+      definition === undefined
+        ? {}
+        : await askHook(machine, {
+            point: "tool.before",
+            input: {
+              session: seat.session,
+              turn: seat.turn,
+              tool_call: id,
+              tool: definition.name,
+              input: call.input,
+            },
+            tool_input_schema: inputJsonSchema(definition),
+          });
+    const asked: ToolCallRequest =
+      hooked.input === undefined ? call : { ...call, input: hooked.input };
+    const recorded = await record(asked, id, definition);
     // 기록 없이 쓰기가 돌면 rewind 기록도 남지 않는다. 돌지 않은 것은 확정 사실이라 not_executed다.
     if (
       !recorded.ok &&
@@ -681,7 +732,7 @@ export function createCorePorts(deps: CorePortsDeps): TurnPorts {
     const display = await toolCallDisplay(
       definition,
       definition?.name ?? call.name,
-      call.input,
+      asked.input,
       deps.redact,
     );
     publish("ToolCallStarted", {
@@ -690,6 +741,29 @@ export function createCorePorts(deps: CorePortsDeps): TurnPorts {
       display,
     });
     const startedMs = clock.nowMs();
+
+    // 막힌 call은 요청 행을 남긴 채 handler와 Gate를 거치지 않고 not_executed로 닫는다(대화의 tool 줄이 늘 닫힌다).
+    if (hooked.deny !== undefined) {
+      const closed = done(id, "not_executed", "denied", hooked.deny);
+      if (recorded.ok) {
+        await commandOf(
+          machine,
+          finishToolCall,
+          {
+            tool_call: id,
+            outcome: { kind: "not_executed", code: "denied" },
+            output: null,
+            result: closed.result,
+            finished_at: clock.now(),
+            duration_ms: Math.max(0, clock.nowMs() - startedMs),
+          },
+          { state_seq: "0" },
+          `${id}:finish`,
+        );
+      }
+      publish("ToolCallEnded", { tool_call: id, outcome: "denied" });
+      return closed;
+    }
 
     // 각 command의 compare는 앞 command가 올린 state_seq다(요청 0, decide 1, start 2). command 출력에는
     // state_seq가 없어 성공한 만큼 센다. enter가 중간에 실패해도 닫기가 행의 현재 값을 알도록 enter가 올린다.
@@ -745,7 +819,7 @@ export function createCorePorts(deps: CorePortsDeps): TurnPorts {
       executed = await executeToolCall(
         { ...ctx, listed },
         call.name,
-        call.input,
+        asked.input,
       );
     } catch {
       return await giveUp("the tool call threw");

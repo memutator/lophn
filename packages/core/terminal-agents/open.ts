@@ -6,6 +6,8 @@ import { type GuiHarness, isGuiHarness } from "../../protocol/acp/mod.ts";
 import { HARNESS_ADAPTERS } from "../../protocol/coding-agent/mod.ts";
 import { guiSessionId } from "../../protocol/lophn-agent/session-tag.ts";
 import type { WorkflowOrigin } from "../../protocol/workflows/values.ts";
+import { isTypableArg } from "../plugins/hooks/mod.ts";
+import type { PluginHooks } from "../plugins/hooks/mod.ts";
 
 // 다시 보낸 open을 알아보는 key 수(전체).
 const OPEN_KEYS_MAX = 200;
@@ -32,7 +34,11 @@ export type CodingOpenDeps = {
     harness_account: string | null;
     tab?: CodingOpenTab;
     worktree_id?: string | null;
+    // plugin hook(`session.opening`)이 더한 env. 계정 env보다 아래다.
+    env?: Readonly<Record<string, string>>;
   }): Promise<Result<string>>;
+  // plugin hook. 없거나 아직 서지 않았으면 null이다.
+  hooks?(): PluginHooks | null;
   // ledger session. harness는 harness agent session이면 그 adapter id(`claude`), 아니면 null이다. 없으면 undefined.
   session(session: string):
     | {
@@ -65,15 +71,18 @@ export type CodingOpenDeps = {
 
 // 터미널에 치는 줄. 사람이 Settings › Coding agents에 저장한 명령(flag 포함)이 있으면 그것에 `--gui`를 더하고, 이을 CLI session이
 // 있으면 `--resume <id>`를 붙인다.
+// `args`는 plugin hook이 더한 인자다. 치는 줄에 붙으므로 shell 따옴표가 필요 없는 글자뿐인 것만 싣는다(그 밖은 버린다).
 export function guiCommand(
   binary: string,
   custom: string | undefined,
   cliSession: string | null,
+  args: readonly string[] = [],
 ): string {
   const saved = custom?.trim() ?? "";
   const base = saved !== "" && !/[\r\n]/.test(saved) ? saved : binary;
   const hasGui = base.split(/\s+/).includes("--gui");
-  return `${base}${hasGui ? "" : " --gui"}${cliSession === null ? "" : ` --resume ${cliSession}`}`;
+  const extra = args.filter(isTypableArg).map((arg) => ` ${arg}`);
+  return `${base}${hasGui ? "" : " --gui"}${cliSession === null ? "" : ` --resume ${cliSession}`}${extra.join("")}`;
 }
 
 export function createCodingOpen(deps: CodingOpenDeps) {
@@ -162,6 +171,35 @@ export function createCodingOpen(deps: CodingOpenDeps) {
       });
     }
     let member: { session: string; harness_account: string | null } | undefined;
+    // plugin hook(`session.opening`): 이어 여는 session은 hold를 걸기 앞에서, agent 프로필의 session은 만든 뒤에 묻는다. 새로 여는 chat 탭은
+    // ledger session이 GUI가 선 뒤에 생겨 묻지 않는다(사람이 터미널에서 `<harness> gui`를 친 것과 같다).
+    const hooks = deps.hooks?.() ?? null;
+    let hooked: Awaited<ReturnType<PluginHooks["sessionOpening"]>> | null =
+      null;
+    const ask = (session: string) =>
+      hooks === null
+        ? Promise.resolve(null)
+        : hooks.sessionOpening(
+            {
+              session,
+              runtime: "coding_agent",
+              harness: input.harness,
+              agent: input.agent ?? null,
+              workspace: input.project.startsWith("prj_")
+                ? { kind: "project", id: input.project }
+                : null,
+              cwd: null,
+              args: [],
+              env_keys: [],
+            },
+            { typed: true },
+          );
+    if (input.resume !== undefined) {
+      hooked = await ask(input.resume.session);
+      if (hooked?.output.deny !== undefined) {
+        return err({ code: "forbidden", message: hooked.output.deny });
+      }
+    }
     if (input.agent !== undefined) {
       if (!input.project.startsWith("prj_")) {
         return err({
@@ -185,6 +223,10 @@ export function createCodingOpen(deps: CodingOpenDeps) {
       });
       if (!created.ok) return created;
       member = created.value;
+      hooked = await ask(member.session);
+      if (hooked?.output.deny !== undefined) {
+        return err({ code: "forbidden", message: hooked.output.deny });
+      }
     }
     let resume:
       | { session: string; cli_session: string; harness_account: string | null }
@@ -198,6 +240,7 @@ export function createCodingOpen(deps: CodingOpenDeps) {
       HARNESS_ADAPTERS[input.harness].commands[0]!,
       deps.codingCommand?.(input.harness),
       resume?.cli_session ?? null,
+      hooked?.output.args,
     );
     // 이어 여는 session과 agent 프로필의 새 session은 그 session이 고정한 계정이다. 그 밖은 지금의 active다.
     const opened = await deps.open({
@@ -211,6 +254,7 @@ export function createCodingOpen(deps: CodingOpenDeps) {
             ? resume.harness_account
             : deps.activeAccount(input.harness),
       worktree_id: input.worktree_id ?? null,
+      ...(hooked?.output.env === undefined ? {} : { env: hooked.output.env }),
     });
     if (!opened.ok) return opened;
     if (member !== undefined) {
@@ -230,6 +274,9 @@ export function createCodingOpen(deps: CodingOpenDeps) {
       workflow_origin?: WorkflowOrigin | null;
       worktree_id?: string | null;
       harness_account: string | null;
+      // plugin hook(`session.opening`)이 더한 env와 인자.
+      env?: Readonly<Record<string, string>>;
+      args?: readonly string[];
     }): Promise<Result<string>> {
       if (!isGuiHarness(input.harness)) {
         return err({ code: "invalid_input", message: "not a GUI harness" });
@@ -275,11 +322,13 @@ export function createCodingOpen(deps: CodingOpenDeps) {
           HARNESS_ADAPTERS[input.harness].commands[0]!,
           deps.codingCommand?.(input.harness),
           cli,
+          input.args,
         ),
         harness: input.harness,
         harness_account: input.harness_account,
         ...(tab === undefined ? {} : { tab }),
         worktree_id: input.worktree_id ?? null,
+        ...(input.env === undefined ? {} : { env: input.env }),
       });
     },
     // 같은 key는 한 번만 연다(보내는 중이거나 성공한 것의 답을 준다. 실패한 key는 잊어 다시 열 수 있다).

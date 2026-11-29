@@ -21,9 +21,11 @@ import type {
   HarnessRecordPart,
   HarnessRuntime,
 } from "../../protocol/lophn-agent/mod.ts";
+import { renderTag } from "../../protocol/lophn-agent/input-tags.ts";
 import { guiSessionId } from "../../protocol/lophn-agent/session-tag.ts";
 import type { AuthenticatedContext } from "../../protocol/server/mod.ts";
 import type { WorkflowOrigin } from "../../protocol/workflows/values.ts";
+import type { PluginHooks } from "../plugins/hooks/mod.ts";
 import type { CredentialFiles } from "./credential-file.ts";
 import type { TabHandle } from "./gui.ts";
 
@@ -31,6 +33,8 @@ import type { TabHandle } from "./gui.ts";
 export type MemberInput = {
   message: string;
   kind: "message" | "call" | "reply" | "reaction" | "notice" | "step";
+  // 보낸 쪽의 종류(queue 입력의 `from.kind`). plugin hook의 `sender`다.
+  from: string;
   // call 입력이면 그 call과 답 방식.
   call: string | null;
   reply: "none" | "result" | null;
@@ -50,7 +54,16 @@ export type BackgroundSessionInfo = {
   cli_session: string | null;
   fork_from: string | null;
   held: boolean;
+  // null은 Home이다.
+  workspace: { kind: "project" | "app"; id: string } | null;
 };
+
+/** 보내는 글 끝에 plugin hook이 붙이는 글을 notice로 붙인다. */
+export function withPluginNotice(prompt: string, append: string | undefined) {
+  return append === undefined
+    ? prompt
+    : `${prompt}\n${renderTag("notice", { kind: "plugin" }, append)}`;
+}
 
 /** harness wiring이 낸다. ledger와 harness queue에 닿는 쪽이다. */
 export type HarnessMembers = {
@@ -98,6 +111,7 @@ export type HarnessMembers = {
   describe(session: string): {
     project: string;
     harness: HarnessRuntime;
+    agent: string;
     cli_session: string | null;
     team: boolean;
     workflow_origin?: WorkflowOrigin | null;
@@ -195,6 +209,8 @@ type Turn = {
   // 넣은 입력의 ledger turn과 입력. 사람이 친 turn은 null이다.
   ledger: string | null;
   input: MemberInput | null;
+  // plugin hook(`turn.starting`)이 보내는 글 끝에 붙이라고 한 글.
+  append?: string;
   // 낸 자격(turn id와 token). 아직 못 냈으면 null.
   credential: { turn: string; token: string } | null;
   // 이 입력을 가져간 ACP turn. 아직 모르면 null.
@@ -264,9 +280,14 @@ export function createGuiMembers(deps: {
     workflow_origin?: WorkflowOrigin | null;
     worktree_id?: string | null;
     harness_account: string | null;
+    // plugin hook(`session.opening`)이 더한 env와 인자.
+    env?: Readonly<Record<string, string>>;
+    args?: readonly string[];
   }): Promise<Result<string>>;
   /** core가 연 터미널을 닫는다. */
   closeTerminal(terminalRef: string): void;
+  /** plugin hook(`session.opening`, `turn.starting`). 없거나 아직 서지 않았으면 null이다. */
+  hooks?(): PluginHooks | null;
   /** 터미널과 팀원 session의 묶임이 바뀌어 coding_sessions 목록을 다시 알릴 때 부른다. */
   onChanged?(): void;
   log(message: string): void;
@@ -334,6 +355,27 @@ export function createGuiMembers(deps: {
       return;
     }
     opening.set(session, info.project);
+    // plugin hook(`session.opening`): 막으면 탭을 열지 않고 기다리던 call을 실패로 돌려준다.
+    const hooked = await deps.hooks?.()?.sessionOpening(
+      {
+        session,
+        runtime: info.harness,
+        harness: GUI_OF_RUNTIME[info.harness],
+        agent: info.agent,
+        workspace: { kind: "project", id: info.project },
+        cwd: null,
+        args: [],
+        env_keys: [],
+      },
+      { typed: true },
+    );
+    if (hooked?.output.deny !== undefined) {
+      opening.delete(session);
+      deps.log(`gui member: tab not opened: ${hooked.output.deny}`);
+      await members.failQueued(session);
+      drainOpens(info.project);
+      return;
+    }
     const opened = await deps.openTerminal({
       project: info.project,
       harness: GUI_OF_RUNTIME[info.harness],
@@ -343,6 +385,10 @@ export function createGuiMembers(deps: {
         : { workflow_origin: info.workflow_origin }),
       ...(info.worktree_id == null ? {} : { worktree_id: info.worktree_id }),
       harness_account: info.harness_account,
+      ...(hooked?.output.env === undefined ? {} : { env: hooked.output.env }),
+      ...(hooked?.output.args === undefined
+        ? {}
+        : { args: hooked.output.args }),
     });
     opening.delete(session);
     if (!opened.ok) {
@@ -494,6 +540,7 @@ export function createGuiMembers(deps: {
     }
     if (!idle(member)) return;
     member.delivering = true;
+    let denied = false;
     try {
       if (member.ready === null) {
         const input = await members.next(member.session);
@@ -503,6 +550,40 @@ export function createGuiMembers(deps: {
           deps.log(`gui member: turn not started: ${started.error.message}`);
           return;
         }
+        // plugin hook(`turn.starting`): 막으면 그 ledger turn에 까닭을 남기고 닫는다. 붙일 글은 보내는 글 끝에 간다.
+        const starting = await deps.hooks?.()?.turnStarting({
+          session: member.session,
+          turn: started.value.turn,
+          runtime: RUNTIME_OF_GUI[member.harness],
+          sender: { kind: input.from },
+          text: input.prompt,
+        });
+        if (starting?.output.deny !== undefined) {
+          denied = true;
+          const session = member.session;
+          const kept = await members.record(session, started.value.turn, {
+            kind: "text",
+            text: starting.output.deny,
+          });
+          if (!kept.ok) {
+            deps.log(`gui member: denial not kept: ${kept.error.message}`);
+          }
+          members.end(started.value.turn);
+          const finished = await members.finish(started.value.turn, "failed");
+          if (!finished.ok) {
+            deps.log(
+              `gui member: turn not finished: ${finished.error.message}`,
+            );
+          }
+          if (
+            input.kind === "call" &&
+            input.reply === "result" &&
+            input.call !== null
+          ) {
+            await members.failCall(session, input.call);
+          }
+          return;
+        }
         member.ready = {
           ledger: started.value.turn,
           input,
@@ -510,6 +591,9 @@ export function createGuiMembers(deps: {
           acp: null,
           foreign: false,
           cancel: null,
+          ...(starting?.output.append === undefined
+            ? {}
+            : { append: starting.output.append }),
         };
       }
       const handle = member.handle;
@@ -523,12 +607,19 @@ export function createGuiMembers(deps: {
         session: guiSessionId(member.terminal),
         id: turn.input.message,
         key: `lophn:${turn.input.message}`,
-        content: [{ type: "text", text: turn.input.prompt }],
+        content: [
+          {
+            type: "text",
+            text: withPluginNotice(turn.input.prompt, turn.append),
+          },
+        ],
         delivery: "next_turn",
       });
       bindInjected(member, handle.state());
     } finally {
       member.delivering = false;
+      // 막은 입력은 queue에서 나갔다. 다음 입력이 있으면 이어 받는다.
+      if (denied) void deliver(member);
     }
   }
 

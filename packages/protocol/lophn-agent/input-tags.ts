@@ -49,6 +49,7 @@ const NOTICE_KINDS = [
   "files_arrived",
   "wait_ended",
   "date",
+  "plugin",
 ] as const;
 export type NoticeKind = (typeof NOTICE_KINDS)[number];
 

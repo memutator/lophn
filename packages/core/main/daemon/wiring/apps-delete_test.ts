@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { chmod, mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 
 import { createIdSource, ok } from "../../../../base/mod.ts";
 import { appDelete } from "../../../../protocol/apps/mod.ts";
+import { TargetAuthorization } from "../../../../protocol/server/mod.ts";
 import type { FollowUpItem, Id } from "../../../../protocol/base/mod.ts";
 import {
   sendMessage,
@@ -21,7 +23,14 @@ import {
 import { createObjectGraphMain } from "../../../object-graph/main.ts";
 import { OBJECTS_CHANGED_TOPIC } from "../../../object-graph/ports.ts";
 import { createObjectRegistry } from "../../../object-graph/registry.ts";
-import { openConnection } from "../../../storage/ledger/mod.ts";
+import { createAppCommands } from "../../../apps/registration/commands.ts";
+import { objectGraph } from "../../../object-graph/ports.ts";
+import { createObjectGraphTx } from "../../../object-graph/remove.ts";
+import { afterCommit, openConnection } from "../../../storage/ledger/mod.ts";
+import { createSql } from "../../../storage/ledger/sqlite.ts";
+import { TEAMS, WIRINGS } from "../assembly.ts";
+import { OBJECT_DECLARATIONS } from "../object-declarations.ts";
+import { assemble } from "../registration.ts";
 import { appsDeleteWiring } from "./apps-delete.ts";
 import { cascadeWiring } from "./cascade.ts";
 import type { WiringContext } from "./context.ts";
@@ -473,5 +482,81 @@ test("app.delete의 clean_up=later와 clean_up=now(단일 그릇 직행 / 복수
     } finally {
       await rm(root, { recursive: true, force: true });
     }
+  }
+});
+
+// 앱 지우기는 실제 ledger와 같은 순서의 step 전체 위에서 돌아야 한다. 고른 step만 쓰면 뒤 step이 표를 다시 만들며 지우는 창 조건이
+// 빠진 trigger(`grants_no_delete`가 그랬다)를 놓친다. grant와 release, run이 딸린 job이 있는 앱을 진짜 선언으로 지운다.
+test("앱을 지우면 실제 ledger의 전체 step 위에서도 그 앱의 release, grant, job과 그 run이 지워진다", () => {
+  const assembled = assemble(TEAMS, {});
+  assert.ok(assembled.ok);
+  const wirings = WIRINGS.map((make) => make());
+  const db = new DatabaseSync(":memory:");
+  db.exec("PRAGMA foreign_keys = ON");
+  // migration 적용기가 만드는 표다. 어떤 step이 읽는다.
+  db.exec("create table schema_migrations (version integer primary key)");
+  for (const step of [
+    ...wirings.flatMap((wiring) => wiring.schemaSteps ?? []),
+    ...assembled.value.schemaSteps,
+    ...wirings.flatMap((wiring) => wiring.schemaStepsAfterTeams ?? []),
+  ]) {
+    db.exec(step.sql);
+  }
+  db.prepare(
+    `INSERT INTO apps (id, slug, name, description, run_enabled, revision, status)
+     VALUES (?, 'gone', 'gone', 'does things', 0, '1', 'archived')`,
+  ).run(GONE);
+  db.prepare(
+    `INSERT INTO releases (id, app, number, code_commit, bundle_hash, declaration_hash,
+       data_schema, data_changes, created_by, created_at, status, declaration, facts)
+     VALUES ('rel_gone', ?, 1, ?, ?, ?, 0, '[]', 'x', '2026-01-01', 'prepared', '{}', '{}')`,
+  ).run(GONE, "c".repeat(40), "b".repeat(64), "d".repeat(64));
+  db.prepare(
+    `INSERT INTO grants (id, app, kind, scope, status, created_at)
+     VALUES ('grt_gone', ?, 'net.fetch', 'x', 'active', '2026-01-01')`,
+  ).run(GONE);
+  db.prepare(
+    `INSERT INTO jobs (id, title, creator_agent, creator_workspace, every, action,
+       missed_policy, enabled, created_at, updated_at)
+     VALUES ('job_gone', 't', 'lophn_home', ?, '1h', '{"kind":"tool_run","app":"x","tool":"t"}',
+       'run', 1, '2026-01-01', '2026-01-01')`,
+  ).run(GONE);
+  db.prepare(
+    `INSERT INTO job_runs (id, job, due_at, missed_count, state, created_at)
+     VALUES ('jbr_gone', 'job_gone', '2026-01-01', 0, 'done', '2026-01-01')`,
+  ).run();
+
+  const registry = createObjectRegistry(OBJECT_DECLARATIONS);
+  assert.ok(registry.ok);
+  const ports = new Map<unknown, unknown>([
+    [TargetAuthorization, () => ok(undefined)],
+    [afterCommit, { push: () => {} }],
+  ]);
+  const tx = {
+    sql: createSql(db, () => true),
+    now: () => "2026-02-01T00:00:00.000Z",
+    emit: () => "1",
+    port: (key: unknown) =>
+      key === objectGraph
+        ? createObjectGraphTx(tx, registry.value)
+        : ports.get(key),
+  } as never;
+  const user = {
+    principal: "user",
+    actor: "user",
+    scope: { operations: [], targets: {} },
+    conditions: {},
+    credential_ref: "user",
+  };
+  const removed = (
+    createAppCommands().delete.handle as (...args: unknown[]) => {
+      ok: boolean;
+      error?: unknown;
+    }
+  )(tx, user, { app: GONE }, { base_revision: "1" });
+  assert.strictEqual(removed.ok, true, JSON.stringify(removed.error));
+  for (const table of ["apps", "releases", "grants", "jobs", "job_runs"]) {
+    const left = db.prepare(`SELECT count(*) AS n FROM ${table}`).get()!.n;
+    assert.strictEqual(left, 0, table);
   }
 });

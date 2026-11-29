@@ -107,3 +107,16 @@ export const PERMISSIONS_PHONE_KIND_STEPS: readonly SchemaStep[] = [
   `,
   },
 ];
+
+// `apps.delete.erase-windows`가 grants의 delete trigger에 지우는 창 조건을 달았는데, 그 뒤 `apps.permissions.phone_kind`가 표를 다시
+// 만들며 조건 없는 trigger를 되살렸다. 그래서 grant가 하나라도 있는 앱은 지워지지 않았다. 창 조건을 다시 단다.
+// 낸 step 목록의 끝에 붙어야 해서 WIRINGS 맨 뒤 wiring의 schemaStepsAfterTeams 끝에서 잇는다(schema-steps.lock.json).
+export const GRANTS_ERASE_WINDOW_STEP: SchemaStep = {
+  id: "apps.permissions.grants-erase-window",
+  sql: `
+    DROP TRIGGER grants_no_delete;
+    CREATE TRIGGER grants_no_delete BEFORE DELETE ON grants
+    WHEN NOT EXISTS (SELECT 1 FROM erase_windows WHERE table_name = 'grants')
+    BEGIN SELECT RAISE(ABORT, 'grants are revoked, not deleted'); END;
+  `,
+};

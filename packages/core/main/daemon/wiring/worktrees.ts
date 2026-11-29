@@ -7,6 +7,7 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
+import { GRANTS_ERASE_WINDOW_STEP } from "../../../apps/permissions/schema.ts";
 import { createIdSource, err, ok, type Result } from "../../../../base/mod.ts";
 import {
   type ToolGateResult,
@@ -167,6 +168,7 @@ export const worktreesWiring: WiringFactory = () => {
       SESSION_WAITS_SCHEMA_STEP,
       HARNESS_ACCOUNTS_SCHEMA_STEP,
       SESSION_CREDENTIALS_SCHEMA_STEP,
+      GRANTS_ERASE_WINDOW_STEP,
     ],
     operations: () => [
       {

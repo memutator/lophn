@@ -506,5 +506,9 @@
   {
     "id": "lophn-agent.ui-surfaces.tables",
     "sha256": "17316d495ef6e2094eaf8a3eb5dc98f4dc7cd1d943290fddcefb0eaca044ba48"
+  },
+  {
+    "id": "apps.permissions.grants-erase-window",
+    "sha256": "822b6d73f8f75bf38ef90e83dfe3c183e17ceb555e817cd2a85e265186974c0a"
   }
 ]

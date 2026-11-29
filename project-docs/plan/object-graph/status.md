@@ -7,11 +7,11 @@ lead만 고친다. `tools/status.py object-graph build`가 `tasks/*.md`에서 id
 | `object-graph-app-delete` | object-graph | 0 | object-graph-run | merged | object-graph/object-graph-app-delete | dba6bfcd9 |  |
 | `object-graph-declare` | object-graph | 0 | 없음 | merged | object-graph/object-graph-declare | fb3c24b39 |  |
 | `object-graph-run` | object-graph | 0 | object-graph-declare | merged | object-graph/object-graph-run | ea67c5442 |  |
-| `agent-memory-entries` | agent-memory | 1 | 없음 | running | agent-memory/agent-memory-entries |  |  |
+| `agent-memory-entries` | agent-memory | 1 | 없음 | review | agent-memory/agent-memory-entries | 82b60ebbd | SDK 판은 land rebase에서 1.24.0으로 |
 | `object-graph-process-state` | object-graph | 1 | 없음 | review | object-graph/object-graph-process-state | 27e70d3e4 |  |
 | `object-kinds-accounts` | object-kinds | 1 | 없음 | review | object-kinds/object-kinds-accounts | 2157fc552 | merge 때 module-catalog harness-accounts note 고침 |
 | `object-kinds-agent` | object-kinds | 1 | object-kinds-session, object-kinds-job-artifact, agent-memory-entries | todo |  |  |  |
-| `object-kinds-job-artifact` | object-kinds | 1 | 없음 | review | object-kinds/object-kinds-job-artifact | bf3610e05 | wave 0 land 뒤 merge |
+| `object-kinds-job-artifact` | object-kinds | 1 | 없음 | merged | object-kinds/object-kinds-job-artifact | 780f68ff2 | wave 0 land 뒤 merge |
 | `object-kinds-session` | object-kinds | 1 | 없음 | review | object-kinds/object-kinds-session | 8bc385543 | smoke 미완(kit-input/data/overlay), merge 때 확인 |
 | `object-kinds-workflow` | object-kinds | 1 | object-kinds-agent | todo |  |  |  |
 | `agent-memory-screen` | agent-memory | 2 | agent-memory-entries | todo |  |  |  |

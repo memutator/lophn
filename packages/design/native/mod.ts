@@ -91,7 +91,7 @@ export { Stat, type StatProps } from "./feedback/display.tsx";
 // ── input ──
 // A label over one control, with a hint under it.
 export { Field, type FieldProps } from "./input/input.tsx";
-// A one-line text box; soft for search.
+// A text box, one line by default (`multiline` for a note); soft for search.
 export { Input, type InputProps } from "./input/input.tsx";
 // Turns one setting on or off right away.
 export { Switch, type SwitchProps } from "./input/choice.tsx";

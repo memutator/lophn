@@ -642,7 +642,7 @@ const SURFACE: AcpSurface = {
         surfaceId: "demo",
         dataModel: {
           name: "Mina",
-          qty: "0",
+          qty: 0,
           agree: false,
           size: ["m"],
           toppings: ["salt"],

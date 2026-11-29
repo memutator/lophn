@@ -62,7 +62,7 @@ import { Screen, Row, Text, Button } from "@lophn/ui-native";
 
 ### input
 - `Field`: A label over one control, with a hint under it.
-- `Input`: A one-line text box; soft for search.
+- `Input`: A text box, one line by default (`multiline` for a note); soft for search.
 - `Switch`: Turns one setting on or off right away.
 - `Radio`: The mark of a pick-one choice inside a pressable row.
 - `Checkbox`: The mark of a pick-many choice inside a pressable row.

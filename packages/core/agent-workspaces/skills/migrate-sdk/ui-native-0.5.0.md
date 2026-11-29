@@ -9,6 +9,7 @@ Adds `Table`, `BarChart`, `LineChart`, `Slider`, `DateTimeInput` and `Image` to 
 - `BarChart` / `LineChart`: bars (side by side or stacked) and lines from the same props as the desktop `@lophn/ui/data` charts; both have a Show table switch with the same values as text.
 - `Slider`: pick a number in a range by dragging a handle.
 - `DateTimeInput`: a date (`"YYYY-MM-DD"`), a time (`"HH:mm"`) or both (`"YYYY-MM-DDTHH:mm"`) in a sheet. Pass the current time as `now`; the kit does not read the clock.
+- `Input` gains `multiline` for a note (a taller box that grows with the text).
 - `Image`: one picture from a `data:` URI or an address `useAppFile` gave, at a size named by its role; with `uri={null}` it shows the description in the same box.
 
 ```tsx
@@ -51,7 +52,7 @@ Change the same version in `lophn.ts` (`sdk_dependencies`). Nothing is required 
 
 ## Instruction diff
 
-`@lophn/ui-native`'s `guide.md` now lists `Image`, `Slider`, `DateTimeInput` and a new `data` group (`Table`, `BarChart`, `LineChart`), names `d3-scale` in the dependency table, says `Image` draws `data:` URIs and addresses from `useAppFile`, and pins `0.5.0`. Before drawing a table, chart, slider, date input or picture yourself, use these.
+`@lophn/ui-native`'s `guide.md` now lists `Image`, `Slider`, `DateTimeInput` and a new `data` group (`Table`, `BarChart`, `LineChart`), says `Input` takes `multiline`, names `d3-scale` in the dependency table, says `Image` draws `data:` URIs and addresses from `useAppFile`, and pins `0.5.0`. Before drawing a table, chart, slider, date input or picture yourself, use these.
 
 ```diff
 # @lophn/ui-native guide.md
@@ -59,6 +60,11 @@ Change the same version in `lophn.ts` (`sdk_dependencies`). Nothing is required 
  - `Button`: A labelled action: primary, secondary, ghost or danger, in sm, md or lg.
 +- `Image`: One picture at a size named by its role (icon, avatar, feature, header); with no picture it shows its description in the same box.
  
+@@ -63,3 +64,3 @@ import { Screen, Row, Text, Button } from "@lophn/ui-native";
+ - `Field`: A label over one control, with a hint under it.
+-- `Input`: A one-line text box; soft for search.
++- `Input`: A text box, one line by default (`multiline` for a note); soft for search.
+ - `Switch`: Turns one setting on or off right away.
 @@ -73,2 +74,9 @@ import { Screen, Row, Text, Button } from "@lophn/ui-native";
  - `MachineSelector`: Picks a computer (or all machines) to scope a view: a sheet trigger by default, or horizontal pills.
 +- `Slider`: Picks a number in a range by dragging a handle; the value is written beside it.

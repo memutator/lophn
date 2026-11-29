@@ -27,6 +27,8 @@ export interface InputProps {
   focus?: boolean;
   autoFocus?: boolean;
   secure?: boolean;
+  /** Several lines: a note, a message. Three lines tall at least, and it grows. */
+  multiline?: boolean;
   keyboardType?: TextInputProps["keyboardType"];
   onSubmit?: () => void;
 }
@@ -41,6 +43,7 @@ export function Input({
   focus,
   autoFocus,
   secure,
+  multiline,
   keyboardType,
   onSubmit,
 }: InputProps) {
@@ -56,10 +59,11 @@ export function Input({
     <View
       style={{
         flexDirection: "row",
-        alignItems: "center",
+        alignItems: multiline ? "flex-start" : "center",
         gap: 8,
-        minHeight: compact ? 42 : 50,
+        minHeight: multiline ? 98 : compact ? 42 : 50,
         paddingHorizontal: 14,
+        paddingVertical: multiline ? 12 : 0,
         borderWidth: 1,
         borderColor: edge,
         borderRadius: 12,
@@ -77,6 +81,8 @@ export function Input({
         placeholderTextColor={theme.color.text.muted}
         autoFocus={autoFocus}
         secureTextEntry={secure}
+        multiline={multiline}
+        textAlignVertical={multiline ? "top" : undefined}
         keyboardType={keyboardType}
         onSubmitEditing={onSubmit}
         onFocus={() => setFocused(true)}

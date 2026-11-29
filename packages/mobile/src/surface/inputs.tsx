@@ -68,17 +68,35 @@ export function TextFieldNode({
   ctx: DrawContext;
 }) {
   const [value, set] = useBinding(props.value, node, ctx);
+  const number = props.variant === "number";
+  const [typed, setTyped] = useState("");
+  const parse = (text: string) => {
+    const parsed = text.trim() === "" ? Number.NaN : Number(text);
+    return Number.isFinite(parsed) ? parsed : null;
+  };
+  // A number field holds a JSON number (null when empty or not a number). The box keeps what was typed while it still
+  // reads as the stored number, so "1." and "-" are not erased on the way.
+  const shown =
+    number && parse(typed) === value
+      ? typed
+      : value === null
+        ? ""
+        : String(value);
   return (
     <Labelled label={textOf(props.label, node, ctx)} node={node} ctx={ctx}>
       <Input
-        value={value === null ? "" : String(value)}
-        onChangeText={set}
+        value={shown}
+        onChangeText={(text) => {
+          setTyped(text);
+          set(number ? parse(text) : text);
+        }}
         placeholder={
           props.placeholder === undefined
             ? undefined
             : textOf(props.placeholder, node, ctx)
         }
-        keyboardType={props.variant === "number" ? "numeric" : undefined}
+        multiline={props.variant === "longText"}
+        keyboardType={number ? "numeric" : undefined}
       />
     </Labelled>
   );

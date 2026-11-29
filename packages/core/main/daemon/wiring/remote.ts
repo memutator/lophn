@@ -979,6 +979,11 @@ export function remoteWiring(
         fileStreams: ctx.fileStreams,
         uploads: ctx.uploads,
         bus: ctx.bus,
+        // wiring `lophn-events`가 늦게 올리므로 부를 때 읽는다.
+        lophnEvents: {
+          publish: (event, payload) =>
+            ctx.peek.lophnEvents?.publish(event, payload),
+        },
         admission,
         onThrown: (thrown) => logError(ctx, "handler_threw", thrown),
         granted: (principal) => ctx.terminalInputGrant(principal),

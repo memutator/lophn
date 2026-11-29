@@ -146,6 +146,7 @@ type RemoteCallDeps = Pick<
   | "uploads"
   | "onThrown"
   | "bus"
+  | "lophnEvents"
 > & {
   registry: CredentialRegistry;
   routes: RouteRegistry;
@@ -197,6 +198,7 @@ export function createRemoteCall(deps: RemoteCallDeps): RemoteCall {
     onThrown: deps.onThrown,
     // 폰에서 한 일(memory·upload route)도 desktop 화면이 StateChanged로 다시 읽게 한다. HTTP API와 같다.
     bus: deps.bus,
+    lophnEvents: deps.lophnEvents,
   };
   return async (credential, call) => {
     const path = `/${call.resource}/${call.method}`;

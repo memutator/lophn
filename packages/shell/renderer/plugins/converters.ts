@@ -11,6 +11,7 @@ import { fileViewerConverter } from "../editor/viewers/registry.ts";
 import { sidebarViewRegistrations } from "../shell/sidebar-views.ts";
 import { tabKindConverter } from "../workspace/kinds/plugin-kind.tsx";
 import { sidebarPanelConverter } from "../workspace/sidebar/plugin-panel.tsx";
+import { valueConverter } from "./value-place.tsx";
 
 export interface ConverterContext {
   plugin: PluginId;
@@ -59,4 +60,5 @@ export const CONVERTERS: { [K in Contribution["kind"]]?: Converter<K> } = {
   sidebar_panel: sidebarPanelConverter,
   tab_kind: tabKindConverter,
   command: commandConverter,
+  value: valueConverter,
 };

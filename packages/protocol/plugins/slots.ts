@@ -41,7 +41,8 @@ const workspaceKindSchema = z.enum(["project", "home", "app"]);
 export const sessionRefSchema = z.strictObject({
   kind: z.string(),
   ref: z.string(),
-  machine: z.string(),
+  // null은 이 컴퓨터다(`SlotSession.machine`과 같다).
+  machine: z.string().nullable(),
 });
 // 왼쪽 sidebar 줄의 `sessionKey`(`<kind>:<ref>`)와 같은 것을 이루는 칸이다.
 export type SessionRef = z.infer<typeof sessionRefSchema>;

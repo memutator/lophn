@@ -1256,12 +1256,12 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
               })
         }
         onSessionMenu={(workspace, item, id) =>
-          // 실패는 command의 실행 길이 남긴다. `SessionRef`의 machine은 줄이 자기 기계를 들고 다니는 규칙과 같고 이 컴퓨터는 빈 글이다.
+          // 실패는 command의 실행 길이 남긴다. `SessionRef`의 machine은 줄이 자기 기계를 들고 다니는 규칙과 같고 이 컴퓨터는 null이다.
           void windowCommands?.registry.execute(id, {
             session: {
               kind: item.kind,
               ref: item.ref,
-              machine: item.machine ?? workspace.ref.machine ?? "",
+              machine: item.machine ?? workspace.ref.machine ?? null,
             },
           })
         }

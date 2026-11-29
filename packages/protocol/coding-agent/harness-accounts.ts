@@ -63,7 +63,10 @@ export const useHarnessAccount = defineCommand({
     harness: harnessAccountHarnessSchema,
     account: accountRef.nullable(),
   }),
-  output: z.object({ harness: harnessAccountHarnessSchema, active: idSchema("hac").nullable() }),
+  output: z.object({
+    harness: harnessAccountHarnessSchema,
+    active: idSchema("hac").nullable(),
+  }),
   actors: ["user", "agent"],
   errors: [...userErrors],
 });
@@ -158,7 +161,10 @@ export const harnessSignInStateSchema = z.discriminatedUnion("state", [
     message: z.string(),
     reason: z.enum(["duplicate_account", "account_mismatch"]).nullable(),
   }),
-  z.object({ state: z.literal("cancelled"), harness: harnessAccountHarnessSchema }),
+  z.object({
+    state: z.literal("cancelled"),
+    harness: harnessAccountHarnessSchema,
+  }),
 ]);
 export type HarnessSignInState = z.infer<typeof harnessSignInStateSchema>;
 

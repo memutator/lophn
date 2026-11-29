@@ -1,7 +1,8 @@
 id: multi-account-registration
 version: 0.23.202
 title: 두 번째 계정을 실수 없이 등록하고, session마다 계정을 고정하고, lophn이 띄우는 Claude Code·Codex도 계정을 나눈다
-modules: [packages/protocol, packages/core/lophn-agent, packages/core/harness-accounts, packages/core/harness-gui, packages/core/terminal-agents, packages/core/terminals, packages/core/router, packages/core/runs, packages/core/workflows, packages/core/main, packages/cli, packages/sdk/flow, packages/shell/renderer]
+modules: [packages/protocol, packages/core/lophn-agent, packages/core/harness-accounts, packages/core/harness-gui, packages/core/terminal-agents, packages/core/terminals, packages/core/router, packages/core/runs, packages/core/workflows, packages/core/main, packages/cli, packages/sdk, packages/core/agent-workspaces, packages/shell/renderer]
+platform_note: multi-account
 change: |
   - provider 등록: 같은 계정 판정을 (계정, 조직) 두 축으로 바꿨다(`sameOAuthIdentity`). 같은 계정을 다시 더하면 `conflict`(`duplicate_account`)이고, 그 행이 회수·거절됐으면 되살린다(`outcome: updated`). 구독 token도 임시 이름에 먼저 쓰고 ledger commit 뒤 정식 이름으로 옮긴다. `RenameProviderCredential`, `ReauthenticateProviderCredential`(다른 계정이면 `account_mismatch`, 옛 token 그대로)을 더했다. 둘째 이후 계정은 `activate`(기본 false)가 아니면 active를 바꾸지 않는다. 목록은 등록 순이고 active 전환으로 순서가 바뀌지 않는다. 로컬 로그인도 돌아온 주소를 붙여 넣을 수 있다. `ActivateProviderCredential`은 agent도 부른다.
   - session 고정: session 행에 `credentials`(provider마다 credential, explicit·default_snapshot)와 `harness_account` 칸을 더했다(ledger step `lophn-agent.sessions.credentials`). 지정 없이 시작한 session은 첫 turn이 쓴 active로 StartTurn이 고정한다. `ChangeSessionCredential`은 시작 전에만 된다. runtime의 model 해석·턴 중 재검증·secret 목적지·model 목록·`/status`·compact가 전역 active 대신 session의 credential을 쓰고, endpoint는 credential kind로 정한다. 고정한 credential을 못 쓰면 다른 credential로 넘어가지 않고 사유를 turn 실패 글(`failure_detail`)로 남긴다. fork는 고정을 물려받는다.

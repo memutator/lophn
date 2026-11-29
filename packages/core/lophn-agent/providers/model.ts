@@ -171,10 +171,17 @@ export function credentialDisplayName(credential: ProviderCredential): string {
         : `${account.email} (${account.organization_name})`;
   const detail = who ?? credential.key_hint;
   if (credential.label !== null) {
-    return detail === null ? credential.label : `${credential.label} (${detail})`;
+    return detail === null
+      ? credential.label
+      : `${credential.label} (${detail})`;
   }
   return (
-    detail ?? (credential.kind === "oauth" ? "OAuth account" : credential.kind === "api_key" ? "API key" : "No key")
+    detail ??
+    (credential.kind === "oauth"
+      ? "OAuth account"
+      : credential.kind === "api_key"
+        ? "API key"
+        : "No key")
   );
 }
 

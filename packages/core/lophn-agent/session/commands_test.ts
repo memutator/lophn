@@ -378,11 +378,23 @@ test("session은 지정한 계정(이름·이메일·id 앞머리)으로 열리�
     "insert into providers values ('pvd_1', 'Anthropic', 'anthropic', '{}', 'https://api.anthropic.com', 'anthropic-messages', 1)",
     [],
   );
-  const credential = (id: string, active: number, label: string, email: string) =>
+  const credential = (
+    id: string,
+    active: number,
+    label: string,
+    email: string,
+  ) =>
     sql.run(
       `insert into provider_credentials (id, provider, active, kind, secret_name, label, revision, state, logged_in_at, account)
        values (?, 'pvd_1', ?, 'oauth', ?, ?, 1, 'available', ?, ?)`,
-      [id, active, `provider.${id}`, label, `2026-01-0${id.slice(-1)}`, JSON.stringify({ email })],
+      [
+        id,
+        active,
+        `provider.${id}`,
+        label,
+        `2026-01-0${id.slice(-1)}`,
+        JSON.stringify({ email }),
+      ],
     );
   credential("crd_a1", 1, "home", "me@example.com");
   credential("crd_b2", 0, "work", "me@work.example");
@@ -407,10 +419,16 @@ test("session은 지정한 계정(이름·이메일·id 앞머리)으로 열리�
   });
   assert.ok(!ambiguous.ok);
   assert.deepStrictEqual(
-    [ambiguous.error.code, (ambiguous.error.details as { reason: string }).reason],
+    [
+      ambiguous.error.code,
+      (ambiguous.error.details as { reason: string }).reason,
+    ],
     ["invalid_input", "ambiguous"],
   );
-  assert.equal(sql.get("select id from sessions where id = 'ses_amb'", []), undefined);
+  assert.equal(
+    sql.get("select id from sessions where id = 'ses_amb'", []),
+    undefined,
+  );
 
   // 받은 메시지가 없으면 바꿀 수 있고, 있으면 conflict다.
   const commands = createConversationCommands({

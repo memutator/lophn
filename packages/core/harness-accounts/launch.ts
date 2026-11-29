@@ -13,5 +13,7 @@ export type HarnessAccountLaunch = {
   prepare(runtime: string, account: string | null): Promise<void>;
   // 터미널 탭 하나가 쓰는 계정이다(그 탭의 shell과 GUI가 띄우는 CLI, 그 탭의 팀원 session). 탭을 열 때 정한다. core 메모리에만 있다.
   bindTerminal(terminal: string, runtime: string, account: string | null): void;
-  terminalAccount(terminal: string): { runtime: string; account: string | null } | null;
+  terminalAccount(
+    terminal: string,
+  ): { runtime: string; account: string | null } | null;
 };

@@ -23,10 +23,7 @@ import {
 } from "../session/model.ts";
 import type { SessionOpener } from "../session/opener-column-schema.ts";
 import type { EndDeps, OpenDeps, WorkspaceDeps } from "./ports.ts";
-import {
-  pinsText,
-  resolveCredentialRef,
-} from "../session/credential-pin.ts";
+import { pinsText, resolveCredentialRef } from "../session/credential-pin.ts";
 import {
   activeHarnessAccount,
   loadHarnessAccount,

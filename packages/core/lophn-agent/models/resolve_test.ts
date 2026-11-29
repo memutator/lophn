@@ -340,7 +340,10 @@ test("session이 고정한 credential만 쓰고, 그 credential을 못 쓰면 ac
   const ACTIVE = "crd_00000000000000000000000001";
   const PINNED = "crd_00000000000000000000000002";
   const resolveWith = (pinnedWaits: boolean) => {
-    const credentials = [key(ACTIVE, true, false), key(PINNED, false, pinnedWaits)];
+    const credentials = [
+      key(ACTIVE, true, false),
+      key(PINNED, false, pinnedWaits),
+    ];
     const provider = {
       id: "pvd_00000000000000000000000000",
       name: "OpenAI",

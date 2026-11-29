@@ -237,7 +237,8 @@ export function withProviderLogin(
     purpose: LoginPurpose,
   ): Promise<
     Result<
-      { state: "pending"; interval_ms: number } | ({ state: "connected" } & Connected)
+      | { state: "pending"; interval_ms: number }
+      | ({ state: "connected" } & Connected)
     >
   > {
     const step = await login.complete(provider, id);
@@ -283,7 +284,14 @@ export function withProviderLogin(
         }
         return promoted;
       }
-      readModelsLater(ctx, provider, target, tokens, connected.credential, record);
+      readModelsLater(
+        ctx,
+        provider,
+        target,
+        tokens,
+        connected.credential,
+        record,
+      );
       return ok({ state: "connected", ...connected });
     } finally {
       await removeTokensAt(deps.secrets, tokenNamesAt(staged.value));

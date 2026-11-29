@@ -9,7 +9,9 @@ import { pickAccount } from "../../protocol/lophn-agent/account-ref.ts";
 type Query = Pick<Sql, "all" | "get">;
 
 // 계정을 둘 수 있는 harness다. OpenCode·omp·Antigravity는 사람의 기본 로그인 하나만 쓴다.
-export function accountHarnessOf(runtime: string): HarnessAccountHarness | null {
+export function accountHarnessOf(
+  runtime: string,
+): HarnessAccountHarness | null {
   return runtime === "claude-code" || runtime === "codex" ? runtime : null;
 }
 

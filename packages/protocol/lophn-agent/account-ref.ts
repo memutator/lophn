@@ -42,4 +42,3 @@ export function pickAccount<T extends AccountCandidate>(
     },
   });
 }
-

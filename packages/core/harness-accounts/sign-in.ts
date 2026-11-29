@@ -168,7 +168,10 @@ export function withHarnessAccounts(
         url: entry.state.url ?? url,
         user_code: entry.state.user_code ?? code,
       };
-      if (next.url !== entry.state.url || next.user_code !== entry.state.user_code) {
+      if (
+        next.url !== entry.state.url ||
+        next.user_code !== entry.state.user_code
+      ) {
         entry.state = next;
         deps.changed();
       }
@@ -176,7 +179,9 @@ export function withHarnessAccounts(
     proc.onOutput((text) => {
       show(
         URL_PATTERN.exec(text)?.[0] ?? null,
-        entry.harness === "codex" ? (DEVICE_CODE.exec(text)?.[0] ?? null) : null,
+        entry.harness === "codex"
+          ? (DEVICE_CODE.exec(text)?.[0] ?? null)
+          : null,
       );
     });
     let done = false;
@@ -184,7 +189,11 @@ export function withHarnessAccounts(
       done = true;
     });
     // 가짜 BROWSER가 링크를 파일에 쓴다. CLI가 끝날 때까지 본다.
-    while (!done && prepared.urlFile !== null && entry.state.state === "waiting") {
+    while (
+      !done &&
+      prepared.urlFile !== null &&
+      entry.state.state === "waiting"
+    ) {
       const text = await deps.layout.readText(prepared.urlFile);
       const url = text === null ? null : (URL_PATTERN.exec(text)?.[0] ?? null);
       if (url !== null) {
@@ -351,8 +360,7 @@ export function withHarnessAccounts(
       state: {
         state: "waiting",
         harness,
-        flow:
-          headless ? (harness === "codex" ? "device" : "code") : "browser",
+        flow: headless ? (harness === "codex" ? "device" : "code") : "browser",
         url: null,
         user_code: null,
       },

@@ -72,8 +72,7 @@ export async function readIdentity(
     ? (openai["organizations"] as Record<string, unknown>[])
     : [];
   const named =
-    organizations.find((one) => one["is_default"] === true) ??
-    organizations[0];
+    organizations.find((one) => one["is_default"] === true) ?? organizations[0];
   return {
     email,
     organization_id: workspace,

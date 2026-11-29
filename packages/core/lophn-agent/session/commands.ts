@@ -481,12 +481,7 @@ export function createConversationCommands(deps: ConversationDeps): {
     // 시작 전의 lophn session이 쓸 provider 계정을 정한다. 첫 turn이나 받은 메시지가 있으면 잠겨 있다.
     changeCredential: {
       route: changeSessionCredential,
-      handle(
-        tx,
-        ctx,
-        input: Input<typeof changeSessionCredential>,
-        compare,
-      ) {
+      handle(tx, ctx, input: Input<typeof changeSessionCredential>, compare) {
         const user = requireUser(ctx);
         if (!user.ok) return user;
         const session = loadLocalSession(tx, input.session);

@@ -178,7 +178,9 @@ export const harnessAccountsWiring: WiringFactory = () => {
         },
         async blocked(harness) {
           if (harness !== "codex") return null;
-          const provider = await codexOAuthBlocked(defaultHarnessFolder(harness));
+          const provider = await codexOAuthBlocked(
+            defaultHarnessFolder(harness),
+          );
           return provider === null
             ? null
             : `Codex is set to the "${provider}" model provider in its config.toml, which does not use a ChatGPT sign-in; another ChatGPT account would not be used.`;
@@ -192,7 +194,11 @@ export const harnessAccountsWiring: WiringFactory = () => {
       const accounts = async (
         who: AuthenticatedContext,
       ): Promise<Result<HarnessAccount[]>> => {
-        const read = await ctx.runtime.readers.read(harnessAccountList, who, {});
+        const read = await ctx.runtime.readers.read(
+          harnessAccountList,
+          who,
+          {},
+        );
         return read.ok
           ? ok((read.value as { accounts: HarnessAccount[] }).accounts)
           : read;

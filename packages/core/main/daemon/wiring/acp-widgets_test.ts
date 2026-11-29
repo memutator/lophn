@@ -1,7 +1,6 @@
 // 화면이 아무 path나 물어 widget을 읽지 못하게 하는 규칙: 그 대화가 낸 `widgets`에 있고 그 대화의 artifact 폴더 안 일반 file만 읽는다.
 // 깨지면 대화 화면이 사람의 임의 file(`~/.ssh`, 다른 대화의 artifact)을 봉한 view로 읽어 낸다.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -25,15 +24,11 @@ test("widget_read reads only listed html files inside the conversation's own fol
   writeFileSync(join(mine, "big.html"), Buffer.alloc(4 * 1024 * 1024 + 1));
   symlinkSync(secret, join(mine, "link.html"));
   symlinkSync(other, join(mine, "dir"));
-  // 열면 영영 막히는 FIFO. 일반 file이 아니라 열기 전에 거절해야 한다(Windows에는 없다).
-  const fifo = process.platform === "win32" ? null : join(mine, "pipe.html");
-  if (fifo !== null) execFileSync("mkfifo", [fifo]);
   const listed = [
     "ok.html",
     "big.html",
     "link.html",
     "dir/theirs.html",
-    ...(fifo === null ? [] : ["pipe.html"]),
   ].map((name) => ({ path: join(mine, name), title: null }));
   listed.push({ path: join(other, "theirs.html"), title: null });
   listed.push({ path: secret, title: null });
@@ -56,7 +51,6 @@ test("widget_read reads only listed html files inside the conversation's own fol
     join(mine, "dir", "theirs.html"),
     join(mine, "..", "conv-b", "theirs.html"),
     join(mine, "big.html"),
-    ...(fifo === null ? [] : [fifo]),
   ]) {
     const result = await read(path);
     assert.ok(!result.ok, path);

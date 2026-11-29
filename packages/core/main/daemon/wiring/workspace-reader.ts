@@ -224,11 +224,39 @@ export type WorkspaceReaderDeps = {
   dataRoot: string;
   // 그 앱(id)의 skill을 받는 바깥 자리(`createSkillDeployments(ctx).receivers`). 없으면 받는 자리가 없는 것으로 본다.
   receivers?: Receivers;
-  secretNames?: () => Promise<readonly string[]> | readonly string[];
 };
 
 const plural = (count: number, one: string, many = `${one}s`) =>
   `${count} ${count === 1 ? one : many}`;
+
+// agent를 지울 때 같이 지우는 것의 줄이다. 미리 보기가 kind마다 한 번씩만 센 object 수를 쓴다. session 안의 기록 표(kind 없는 group)는
+// 줄로 싣지 않는다. commit 뒤 정리의 미리 보기(MCP secret)는 그대로 싣는다.
+function immediateOfAgent(preview: ObjectPreview): string[] {
+  const removed = new Map(
+    preview.objects
+      .filter((one) => one.outcome === "removed")
+      .map((one) => [one.kind, one.count]),
+  );
+  const lines: string[] = [];
+  const sessions = removed.get("session") ?? 0;
+  if (sessions > 0) lines.push(plural(sessions, "session"));
+  const jobs = removed.get("job") ?? 0;
+  if (jobs > 0) lines.push(plural(jobs, "job"));
+  const entries = removed.get("memory_entry") ?? 0;
+  if (entries > 0)
+    lines.push(plural(entries, "memory entry", "memory entries"));
+  for (const group of preview.groups) {
+    const cleanup = group.examples[0];
+    if (
+      group.outcome === "removed" &&
+      group.kind === null &&
+      cleanup?.id === group.reference
+    ) {
+      lines.push(plural(group.count, cleanup.label));
+    }
+  }
+  return lines;
+}
 
 // 지우기 확인 창의 "같이 지워지는 것" 줄이다. 미리 보기가 kind마다 한 번씩만 센 object 수를 쓴다(`release`는 "App data" 줄에 든다).
 // 설정 참조 group은 한 줄로 합친다. kind가 없는 ledger 행 group은 "App data"에 든다.
@@ -1079,41 +1107,17 @@ export async function scanImpact(
       : null;
     const target_label = `${name} (@${handle})`;
 
-    const openSessions = hasTable(deps.sql, "sessions")
-      ? safeCount(
-          deps.sql,
-          "SELECT COUNT(*) AS n FROM sessions WHERE agent = ? AND lifecycle = 'open'",
-          [target.agent],
-        )
-      : 0;
-    const agentJobs = snapshot.jobs.filter(
-      (j) =>
-        j.creator_agent === target.agent ||
-        (j.action.kind === "agent_run" && j.action.agent === target.agent),
+    // 같이 지워지는 것은 object graph의 미리 보기가 같은 선언에서 낸다(session은 보관한 것까지 센다).
+    const previewed = await deps.objects.preview(
+      deps.sql,
+      { kind: "agent", id: target.agent },
+      "delete",
     );
-    const secretList = deps.secretNames ? await deps.secretNames() : [];
-    const mcpSecrets = secretList.filter(
-      (key) =>
-        key.startsWith(`mcp.${target.agent}.`) ||
-        key.startsWith(`mcp-oauth.${target.agent}.`),
+    if (!previewed.ok) return previewed;
+    immediate.push(
+      `Agent definition and memory (@${handle})`,
+      ...immediateOfAgent(previewed.value),
     );
-
-    immediate.push(`Agent definition and memory (@${handle})`);
-    if (openSessions > 0) {
-      immediate.push(
-        `${openSessions} open session${openSessions === 1 ? "" : "s"}`,
-      );
-    }
-    if (agentJobs.length > 0) {
-      immediate.push(
-        `${agentJobs.length} job${agentJobs.length === 1 ? "" : "s"}`,
-      );
-    }
-    if (mcpSecrets.length > 0) {
-      immediate.push(
-        `${mcpSecrets.length} MCP secret${mcpSecrets.length === 1 ? "" : "s"}`,
-      );
-    }
 
     for (const job of snapshot.jobs) {
       if (
@@ -1767,10 +1771,6 @@ export const workspaceReaderWiring: WiringFactory = () => ({
                       fields: { message },
                     }),
                   ),
-                  secretNames: () => {
-                    const names = ctx.secretStore.names();
-                    return names.ok ? names.value : [];
-                  },
                 },
                 parsed.data,
               );

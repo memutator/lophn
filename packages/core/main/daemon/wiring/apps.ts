@@ -882,10 +882,6 @@ export const appsWiring: WiringFactory = () => {
                 bus: ctx.bus,
                 writer: () => ctx.writer,
                 objects: () => ctx.objects,
-                secretNames: () => {
-                  const names = ctx.peek.secretStore?.names();
-                  return names?.ok ? names.value : [];
-                },
               },
               info,
             );

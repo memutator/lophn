@@ -16,10 +16,7 @@ import { a2aListsWiring } from "./wiring/a2a-lists.ts";
 import { acpWiring } from "./wiring/acp.ts";
 import { createCoreRegistration as createAcpRegistration } from "./wiring/acp-registration.ts";
 import { acpWidgetsWiring } from "./wiring/acp-widgets.ts";
-import {
-  agentDeleteWiring,
-  createCoreRegistration as createAgentDeleteRegistration,
-} from "./wiring/agent-delete.ts";
+import { agentDeleteWiring } from "./wiring/agent-delete.ts";
 import { agentHandleWiring } from "./wiring/agent-handle.ts";
 import { agentMemoryWiring } from "./wiring/agent-memory.ts";
 import { alwaysOnWiring } from "./wiring/always-on.ts";
@@ -147,7 +144,6 @@ export const TEAMS = [
   // 걷어낸 share-requests의 옛 ledger step 자리다(빼면 기동을 거절한다).
   { createCoreRegistration: createShareRequestsRetiredRegistration },
   { createCoreRegistration: createAcpRegistration },
-  { createCoreRegistration: createAgentDeleteRegistration },
   { createCoreRegistration: createAttentionRegistration },
   { createCoreRegistration: createRemoteRegistration },
   { createCoreRegistration: createProjectCloneRegistration },

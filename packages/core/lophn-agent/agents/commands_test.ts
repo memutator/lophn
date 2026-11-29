@@ -5,27 +5,42 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { ok } from "../../../base/mod.ts";
-import { agentDelete } from "../../../protocol/lophn-agent/agent-definitions.ts";
 import {
   type AgentId,
   LOPHN_HOME_ID,
+  MESSAGE_BODY_OWNER_KIND,
 } from "../../../protocol/lophn-agent/mod.ts";
-import type { RequestContext, Tx } from "../../../protocol/server/mod.ts";
-import { jobsSchemaSteps } from "../../jobs/schema.ts";
-import {
-  AGENT_DELETED_CLEANUP_TOPIC,
-  agentDeleteWiring,
-  eraseAgentRemnants,
-} from "../../main/daemon/wiring/agent-delete.ts";
+import type { RequestContext, Sql, Tx } from "../../../protocol/server/mod.ts";
+import { JOB_OBJECTS } from "../../jobs/objects.ts";
+import { jobsTestSteps } from "../../jobs/test-steps.ts";
+import { agentDeleteWiring } from "../../main/daemon/wiring/agent-delete.ts";
 import type { WiringContext } from "../../main/daemon/wiring/context.ts";
-import { createSql } from "../../storage/ledger/sqlite.ts";
+import { objectGraph, type ObjectCleanup } from "../../object-graph/ports.ts";
+import { createObjectRegistry } from "../../object-graph/registry.ts";
+import { createObjectGraphTx } from "../../object-graph/remove.ts";
+import { installRouterEnvironment } from "../../router/environment.ts";
+import { appSenderSchemaSteps } from "../../router/app-sender-schema.ts";
+import { ROUTER_OBJECTS } from "../../router/objects.ts";
+import {
+  createCallStore,
+  remoteSenderCallsSchemaSteps,
+  ROUTER_SCHEMA_STEPS,
+} from "../../router/mod.ts";
+import { LEDGER_SCHEMA_STEPS } from "../../storage/ledger/schema.ts";
+import { MEMORY_DECLARATIONS } from "../memory/objects.ts";
+import { MEMORY_SCHEMA_STEP } from "../memory/schema.ts";
+import { turnSchemaSteps } from "../run-loop/schema.ts";
+import { SESSION_OBJECTS } from "../session/objects.ts";
+import { revertSchemaSteps } from "../session/rewind/mod.ts";
+import { conversationTestSteps } from "../session/test-steps.ts";
+import { toolsSchemaSteps } from "../tools/model.ts";
+import { usageSchemaSteps } from "../usage/model.ts";
 import { createNodeAgentFiles } from "./adapters/node-fs.ts";
 import { createAgentCommands } from "./commands.ts";
-import {
-  type AgentLookups,
-  type AgentRemnantsEraser,
-  agentRemnantsEraser,
-} from "./ports.ts";
+import { createAgentDirectory } from "./directory.ts";
+import { openAgentContext } from "./inspect.ts";
+import { agentObjects } from "./objects.ts";
+import type { AgentLookups } from "./ports.ts";
 import { agentSlotOf, createAgentStore } from "./store.ts";
 
 const AGENT = "agt_00000000000000000000000001";
@@ -475,289 +490,332 @@ test("agent 자격은 정의의 browser_profile을 넣거나 바꾸지 못하고
   }
 });
 
-test("agent.delete는 P12 범위(Home은 전체, workspace agent는 자기 범위만)를 지키고 agentRemnantsEraser 결과를 반환한다", async () => {
-  const root = await mkdtemp(join(tmpdir(), "lophn-agent-delete-p12-"));
-  try {
-    const files = createNodeAgentFiles();
-    const store = createAgentStore(files, root);
-    const PRJ_A = "prj_00000000000000000000000001";
-    const PRJ_B = "prj_00000000000000000000000002";
-    const AGT_GLOBAL = "agt_00000000000000000000000011" as AgentId;
-    const AGT_PRJ_A = "agt_00000000000000000000000012" as AgentId;
-    const AGT_PRJ_B = "agt_00000000000000000000000013" as AgentId;
-    const commands = createAgentCommands({
-      files,
-      lookups: () => ({ ...lookups, workspaceExists: () => true }),
-      dataRoot: root,
-    });
-    const createdGlobal = commands.create.handle(
-      tx,
-      user,
-      {
-        id: AGT_GLOBAL,
-        definition: { handle: "global-bot", name: "Global", body: "g" },
+// agent를 지우면 사람 앞에서 그 agent의 session(보관한 것 포함)과 기록, 그 agent가 만들었거나 부르는 job, memory, 정의 file이 사라져야 하고
+// 다른 agent의 것은 남아야 한다. 범위 밖 workspace의 agent 자격은 아무것도 지우지 못한다(권한 경계). 입력(`agent.delete`)부터 그래프를 거쳐
+// session kind의 erase까지 이어 보고, 정의 file은 commit 뒤 정리 등록으로 지운다.
+const GRAPH_STEPS = [
+  ...LEDGER_SCHEMA_STEPS.filter((step) =>
+    ["common-tables", "erase-windows", "blob-refs"].includes(step.id),
+  ),
+  ...conversationTestSteps,
+  ...turnSchemaSteps,
+  ...toolsSchemaSteps,
+  ...usageSchemaSteps,
+  ...revertSchemaSteps,
+  ...ROUTER_SCHEMA_STEPS,
+  ...appSenderSchemaSteps,
+  ...remoteSenderCallsSchemaSteps,
+  ...jobsTestSteps,
+  MEMORY_SCHEMA_STEP,
+];
+
+const PRJ_A = "prj_00000000000000000000000001";
+const PRJ_B = "prj_00000000000000000000000002";
+const AGT_GLOBAL = "agt_00000000000000000000000011" as AgentId;
+const AGT_A = "agt_00000000000000000000000012" as AgentId;
+const AGT_B = "agt_00000000000000000000000013" as AgentId;
+const CALLER = "ses_00000000000000000000000099";
+const AGT_KEEP = "agt_00000000000000000000000014" as AgentId;
+const AT = "2026-11-23T00:00:00.000Z";
+
+async function agentCleanups(root: string, secrets = new Set<string>()) {
+  const cleanups: ObjectCleanup[] = [];
+  const built = await agentDeleteWiring().build!({
+    root: { path: root },
+    secretStore: {
+      names: () => ok([...secrets]),
+      delete: async (name: string) => {
+        secrets.delete(name);
+        return ok({ name, configured: false });
       },
-      {} as never,
-    );
-    const createdA = commands.create.handle(
-      tx,
-      user,
-      {
-        id: AGT_PRJ_A,
-        definition: {
-          handle: "prj-a-bot",
-          name: "PrjA",
-          body: "a",
-          workspace: { kind: "project", id: PRJ_A },
-        },
-      } as never,
-      {} as never,
-    );
-    const createdB = commands.create.handle(
-      tx,
-      user,
-      {
-        id: AGT_PRJ_B,
-        definition: {
-          handle: "prj-b-bot",
-          name: "PrjB",
-          body: "b",
-          workspace: { kind: "project", id: PRJ_B },
-        },
-      } as never,
-      {} as never,
-    );
-    assert.ok(createdGlobal.ok && createdA.ok && createdB.ok);
+    },
+    objects: { cleanup: (entry: ObjectCleanup) => cleanups.push(entry) },
+  } as unknown as WiringContext);
+  assert.ok(built.ok);
+  return (name: string) => cleanups.find((entry) => entry.name === name)!;
+}
 
-    const erasedCalls: string[] = [];
-    const eraser: AgentRemnantsEraser = {
-      erase(target) {
-        erasedCalls.push(target.id);
-        return ok({
-          sessions: ["ses_00000000000000000000000099"],
-          erased_jobs: [
-            {
-              id: "job_00000000000000000000000001",
-              title: "Daily check",
-              summary: "every 1d -> agent " + target.id,
-            },
-          ],
-        });
-      },
-    };
-    const makeTx = (wsKind: string | null, wsId: string | null) =>
-      ({
-        sql: {
-          get: () => ({
-            id: "ses_00000000000000000000000001",
-            agent: LOPHN_HOME_ID,
-            workspace_kind: wsKind,
-            workspace_id: wsId,
-            lifecycle: "open",
-            permission_mode: "workspace",
-            created_seq: "1",
-            state_seq: "1",
-          }),
-          // agent을 지울 때 그 agent 범위의 memory 항목도 지운다(이 시험은 항목이 없다).
-          all: () => [],
-        },
-        port: (key: unknown) => {
-          if (key === agentRemnantsEraser) return eraser;
-          throw new Error("unregistered");
-        },
-      }) as unknown as Tx;
-
-    // Project A agent cannot delete global agent or Project B agent -> forbidden.
-    const denyGlobal = commands.delete.handle(
-      makeTx("project", PRJ_A),
-      agent,
-      { agent: AGT_GLOBAL },
-      { hash: createdGlobal.value.hash },
-    );
-    assert.ok(!denyGlobal.ok);
-    assert.equal(denyGlobal.error.code, "forbidden");
-
-    const denyOtherPrj = commands.delete.handle(
-      makeTx("project", PRJ_A),
-      agent,
-      { agent: AGT_PRJ_B },
-      { hash: createdB.value.hash },
-    );
-    assert.ok(!denyOtherPrj.ok);
-    assert.equal(denyOtherPrj.error.code, "forbidden");
-
-    // Project A agent CAN delete Project A agent and gets erased_jobs from port.
-    const okOwnPrj = commands.delete.handle(
-      makeTx("project", PRJ_A),
-      agent,
-      { agent: AGT_PRJ_A },
-      { hash: createdA.value.hash },
-    );
-    assert.ok(okOwnPrj.ok);
-    assert.deepEqual(erasedCalls, [AGT_PRJ_A]);
-    assert.equal(okOwnPrj.value.erased_jobs?.length, 1);
-    assert.deepEqual(okOwnPrj.value.follow_ups, []);
-    assert.equal(okOwnPrj.value.handoff_session, null);
-
-    // Home agent CAN delete global agent AND Project B agent.
-    const okHomeGlobal = commands.delete.handle(
-      makeTx(null, null),
-      agent,
-      { agent: AGT_GLOBAL },
-      { hash: createdGlobal.value.hash },
-    );
-    const okHomePrjB = commands.delete.handle(
-      makeTx(null, null),
-      agent,
-      { agent: AGT_PRJ_B },
-      { hash: createdB.value.hash },
-    );
-    assert.ok(okHomeGlobal.ok && okHomePrjB.ok);
-    assert.deepEqual(erasedCalls, [AGT_PRJ_A, AGT_GLOBAL, AGT_PRJ_B]);
-    const remaining = store.agentIds();
-    assert.ok(remaining.ok && remaining.value.length === 0);
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test("agent-delete wiring은 agent의 job·MCP secret·session 디스크 흔적을 결정적으로 지운다", async () => {
-  const root = await mkdtemp(join(tmpdir(), "lophn-agent-delete-wiring-"));
+async function graphFixture() {
+  const root = await mkdtemp(join(tmpdir(), "lophn-agent-delete-"));
+  const files = createNodeAgentFiles();
+  const store = createAgentStore(files, root);
+  const deps = {
+    files,
+    lookups: () => ({ ...lookups, workspaceExists: () => true }),
+    dataRoot: root,
+  };
+  const commands = createAgentCommands(deps);
   const db = new DatabaseSync(":memory:");
-  try {
-    for (const step of jobsSchemaSteps) db.exec(step.sql);
-    db.exec("ALTER TABLE jobs ADD COLUMN trigger TEXT;");
-    const sql = createSql(db, () => true);
-
-    const GONE = "agt_00000000000000000000000021" as AgentId;
-    const KEPT = "agt_00000000000000000000000022" as AgentId;
-    const SES_GONE = "ses_00000000000000000000000021";
-    const AT = "2026-11-23T00:00:00.000Z";
-
-    // Seed jobs: one created by GONE, one targeting GONE, one unrelated for KEPT.
-    const seedJob = (
-      id: string,
-      title: string,
-      creator: string,
-      action: Record<string, unknown>,
-    ) => {
-      sql.run(
-        `INSERT INTO jobs (id, title, creator_agent, creator_workspace, every, at, trigger, action, missed_policy, enabled, created_at, updated_at)
-         VALUES (?, ?, ?, NULL, '1h', NULL, NULL, ?, 'run', 1, ?, ?)`,
-        [id, title, creator, JSON.stringify(action), AT, AT],
-      );
-      sql.run(
-        `INSERT INTO job_runs (id, job, due_at, missed_count, state, created_at)
-         VALUES (?, ?, ?, 0, 'done', ?)`,
-        [`jbr_${id.slice(4)}`, id, AT, AT],
-      );
-    };
-    seedJob("job_00000000000000000000000001", "Created by gone", GONE, {
-      kind: "agent_run",
-      agent: KEPT,
-      agent_workspace: null,
-      prompt: "hi",
-    });
-    seedJob("job_00000000000000000000000002", "Targets gone", KEPT, {
-      kind: "agent_run",
-      agent: GONE,
-      agent_workspace: null,
-      prompt: "run",
-    });
-    seedJob("job_00000000000000000000000003", "Unrelated", KEPT, {
-      kind: "agent_run",
-      agent: KEPT,
-      agent_workspace: null,
-      prompt: "keep",
-    });
-
-    const pushedActions: { topic: string; data: unknown }[] = [];
-    const fakeTx = {
-      sql,
-      port: () => ({
-        push: (topic: string, data: unknown) => {
-          pushedActions.push({ topic, data });
+  for (const step of GRAPH_STEPS) db.exec(step.sql);
+  const sql: Sql = {
+    run: (query, params = []) => db.prepare(query).run(...params),
+    get: (query, params = []) => db.prepare(query).get(...params) as never,
+    all: (query, params = []) => db.prepare(query).all(...params) as never,
+  };
+  const registry = createObjectRegistry([
+    SESSION_OBJECTS,
+    ROUTER_OBJECTS,
+    agentObjects({
+      directory: createAgentDirectory((q) => openAgentContext(deps, q)),
+    }),
+    JOB_OBJECTS,
+    MEMORY_DECLARATIONS,
+  ]);
+  assert.ok(registry.ok);
+  const tx = { sql, now: () => AT } as unknown as Tx;
+  (tx as unknown as { port: unknown }).port = (key: unknown) =>
+    key === objectGraph
+      ? createObjectGraphTx(tx, registry.value)
+      : { push: () => {} };
+  installRouterEnvironment({
+    deps: () =>
+      ({
+        directory: { find: () => null, membersUnder: () => [] },
+        store: createCallStore(),
+      }) as never,
+    unattendedTurn: () => false,
+  });
+  const hashes = new Map<string, string>();
+  for (const [id, workspace] of [
+    [AGT_GLOBAL, undefined],
+    [AGT_A, { kind: "project", id: PRJ_A }],
+    [AGT_B, { kind: "project", id: PRJ_B }],
+  ] as const) {
+    const made = commands.create.handle(
+      tx,
+      {} as RequestContext,
+      {
+        id,
+        definition: {
+          handle: `bot-${id.slice(-2)}`,
+          name: id,
+          body: "x",
+          workspace,
         },
-      }),
-    } as unknown as Tx;
-
-    const erased = eraseAgentRemnants(fakeTx, {
-      id: GONE,
-      handle: "gone-bot",
-      workspace: null,
-    });
-    assert.ok(erased.ok);
-    assert.deepEqual(
-      erased.value.erased_jobs.map((j) => j.id),
-      ["job_00000000000000000000000001", "job_00000000000000000000000002"],
-    );
-    const leftJobs = sql.all("SELECT id FROM jobs ORDER BY id", []);
-    assert.deepEqual(
-      leftJobs.map((r) => String(r["id"])),
-      ["job_00000000000000000000000003"],
-    );
-    const leftRuns = sql.all("SELECT job FROM job_runs ORDER BY job", []);
-    assert.deepEqual(
-      leftRuns.map((r) => String(r["job"])),
-      ["job_00000000000000000000000003"],
-    );
-
-    // Prepare tool-results folder, and secrets for after-commit wiring check.
-    const toolDir = join(root, "tool-results", SES_GONE);
-    await mkdir(toolDir, { recursive: true });
-    await writeFile(join(toolDir, "out.txt"), "data");
-    const removedRewind: string[] = [];
-    const secrets = new Set([
-      `mcp.${GONE}.github.token`,
-      `mcp-oauth.${GONE}.notion.access`,
-      `mcp.${KEPT}.github.token`,
-      "mcp.global.docs.token",
-    ]);
-    const built = await agentDeleteWiring().build!({
-      telemetry: { logger: { error: () => {} } },
-      root: { path: root },
-      rewindFiles: {
-        store: {
-          removeSession: async (ses: string) => {
-            removedRewind.push(ses);
-          },
-        },
-      },
-      secretStore: {
-        names: () => ok([...secrets]),
-        delete: async (name: string) => {
-          secrets.delete(name);
-          return ok({ name, configured: false });
-        },
-      },
-    } as unknown as WiringContext);
-    assert.ok(built.ok);
-    const writer = built.value.writer!({
-      command: async () =>
-        ok({
-          result: { agent: GONE, hash: "0".repeat(64) },
-          replayed: false,
-          after_commit: [
-            {
-              topic: AGENT_DELETED_CLEANUP_TOPIC,
-              data: { agent: GONE, sessions: [SES_GONE] },
-            },
-          ],
-        }),
-    } as never);
-    const done = await writer.command(
+      } as never,
       {} as never,
-      { command: agentDelete.name, input: { agent: GONE } } as never,
     );
-    assert.ok(done.ok);
-    assert.deepEqual(removedRewind, [SES_GONE]);
-    await assert.rejects(() => stat(toolDir));
-    assert.deepEqual([...secrets].sort(), [
-      `mcp.${KEPT}.github.token`,
-      "mcp.global.docs.token",
-    ]);
-  } finally {
-    db.close();
-    await rm(root, { recursive: true, force: true });
+    assert.ok(made.ok);
+    hashes.set(id, made.value.hash);
   }
+  let seq = 0;
+  const seed = {
+    session(
+      id: string,
+      agent: string,
+      lifecycle: "open" | "archived",
+      project?: string,
+    ) {
+      seq += 1;
+      sql.run(
+        `insert into sessions (id, agent, project, workspace_kind, workspace_id, lifecycle, created_seq, state_seq)
+         values (?1, ?2, ?3, ?4, ?3, ?5, ?6, ?6)`,
+        [
+          id,
+          agent,
+          project ?? null,
+          project ? "project" : null,
+          lifecycle,
+          seq,
+        ],
+      );
+      // 기록 한 줄: 메시지와 그 본문 blob 참조가 session과 같이 가야 한다.
+      const hash = "a".repeat(64);
+      sql.run(
+        `insert into messages (id, session, from_kind, body, created_seq, created_at, state_seq)
+         values (?1, ?2, 'human', ?3, ?4, ?5, ?4)`,
+        [`msg_${id}`, id, hash, 1000 + seq, AT],
+      );
+      sql.run("insert into blob_refs values (?, ?, 'body', ?, 1, 1)", [
+        MESSAGE_BODY_OWNER_KIND,
+        `msg_${id}`,
+        hash,
+      ]);
+    },
+    job(id: string, creator: string, runs: string) {
+      sql.run(
+        `insert into jobs (id, title, creator_agent, creator_workspace, every, at, trigger, action, missed_policy, enabled, created_at, updated_at)
+         values (?1, ?1, ?2, null, '1h', null, null, ?3, 'run', 1, ?4, ?4)`,
+        [
+          id,
+          creator,
+          JSON.stringify({
+            kind: "agent_run",
+            agent: runs,
+            agent_workspace: null,
+            prompt: "hi",
+          }),
+          AT,
+        ],
+      );
+      sql.run(
+        "insert into job_runs (id, job, due_at, missed_count, state, created_at) values (?, ?, ?, 0, 'done', ?)",
+        [`jbr_${id}`, id, AT, AT],
+      );
+    },
+    memory(id: string, agent: string) {
+      sql.run(
+        `insert into memory_entries (id, scope, owner, text, written_at, version, seq)
+         values (?, 'agent', ?, 'note', ?, 1, 1)`,
+        [id, agent, AT],
+      );
+    },
+  };
+  const rowsOf = () =>
+    Object.fromEntries(
+      Object.entries({
+        sessions: "select id from sessions",
+        messages: "select id from messages",
+        blob_refs: "select owner_key as id from blob_refs",
+        jobs: "select id from jobs",
+        job_runs: "select id from job_runs",
+        memory: "select id from memory_entries",
+      }).map(([name, query]) => [
+        name,
+        sql.all(`${query} order by id`, []).map((row) => String(row["id"])),
+      ]),
+    );
+  return { root, store, commands, tx, hashes, seed, rowsOf };
+}
+
+// 이름의 `_<tag>`가 그 agent의 것이다(G: 전역, A: project A, B: project B).
+const TAGS = [
+  ["G", AGT_GLOBAL],
+  ["A", AGT_A],
+  ["B", AGT_B],
+] as const;
+type Tag = (typeof TAGS)[number][0];
+
+type Case = {
+  name: string;
+  // 부르는 쪽: 사람이거나, 그 session의 workspace에서 부르는 agent(null은 Home).
+  caller: "user" | { project: string | null };
+  target: Tag;
+  deleted: boolean;
+};
+
+const CASES: Case[] = [
+  {
+    name: "사람은 어느 범위의 agent든 지운다",
+    caller: "user",
+    target: "A",
+    deleted: true,
+  },
+  {
+    name: "Home agent는 project 범위의 agent를 지운다",
+    caller: { project: null },
+    target: "B",
+    deleted: true,
+  },
+  {
+    name: "project agent는 자기 범위의 agent를 지운다",
+    caller: { project: PRJ_A },
+    target: "A",
+    deleted: true,
+  },
+  {
+    name: "project agent는 전역 agent를 못 지운다",
+    caller: { project: PRJ_A },
+    target: "G",
+    deleted: false,
+  },
+  {
+    name: "project agent는 다른 project의 agent를 못 지운다",
+    caller: { project: PRJ_A },
+    target: "B",
+    deleted: false,
+  },
+];
+
+for (const row of CASES) {
+  test(`agent.delete: ${row.name}`, async () => {
+    const f = await graphFixture();
+    try {
+      // agent마다 열린 session과 보관한 session, 그 agent가 만든 job, 그 agent를 부르는 job, memory 항목을 둔다.
+      for (const [tag, agent] of TAGS) {
+        f.seed.session(`ses_${tag}_open`, agent, "open");
+        f.seed.session(`ses_${tag}_old`, agent, "archived");
+        f.seed.job(`job_${tag}_made`, agent, AGT_KEEP);
+        f.seed.job(`job_${tag}_call`, AGT_KEEP, agent);
+        f.seed.memory(`mem_${tag}`, agent);
+      }
+      // 부르는 agent의 session. 그 session의 workspace가 범위다.
+      f.seed.session(
+        CALLER,
+        AGT_KEEP,
+        "open",
+        row.caller === "user" ? undefined : (row.caller.project ?? undefined),
+      );
+      const before = f.rowsOf();
+      const target = TAGS.find(([tag]) => tag === row.target)![1];
+      const done = f.commands.delete.handle(
+        f.tx,
+        (row.caller === "user"
+          ? { actor: "user" }
+          : { actor: `agent:${CALLER}` }) as RequestContext,
+        { agent: target },
+        { hash: f.hashes.get(target)! },
+      );
+      const after = f.rowsOf();
+      if (!row.deleted) {
+        assert.ok(!done.ok);
+        assert.equal(done.error.code, "forbidden");
+        assert.deepStrictEqual(after, before);
+        return;
+      }
+      assert.ok(done.ok, JSON.stringify(done));
+      const mine = new RegExp(`_${row.target}(_|$)`);
+      const kept = (rows: string[]) => rows.filter((id) => !mine.test(id));
+      assert.deepStrictEqual(after, {
+        sessions: kept(before.sessions),
+        messages: kept(before.messages),
+        blob_refs: kept(before.blob_refs),
+        jobs: kept(before.jobs),
+        job_runs: kept(before.job_runs),
+        memory: kept(before.memory),
+      });
+      // 정의 file은 commit 뒤 정리가 지운다. 지운 agent의 것만 간다.
+      const cleanup = (await agentCleanups(f.root))("agents.files");
+      assert.equal(cleanup.kind, "agent");
+      assert.ok((await cleanup.run(target)).ok);
+      const left = f.store.agentIds();
+      assert.ok(left.ok);
+      assert.deepStrictEqual(
+        left.value,
+        TAGS.map(([, id]) => id)
+          .filter((id) => id !== target)
+          .sort(),
+      );
+    } finally {
+      await rm(f.root, { recursive: true, force: true });
+    }
+  });
+}
+
+// MCP secret은 지운 agent의 것만 가야 하고, 되풀이해도 같아야 한다(실패하면 그래프가 다시 한다). `provider.*`와 다른 agent의 secret이 지워지면 못 쓴다.
+test("agent를 지운 뒤의 정리는 mcp.<agent>.·mcp-oauth.<agent>. secret만 지우고 두 번 돌아도 같다", async () => {
+  const secrets = new Set([
+    `mcp.${AGT_A}.github.token`,
+    `mcp-oauth.${AGT_A}.notion.access`,
+    `mcp.${AGT_B}.github.token`,
+    "mcp.global.docs.token",
+    "provider.anthropic.key",
+  ]);
+  const secretsCleanup = (await agentCleanups("/unused", secrets))(
+    "agents.mcp-secrets",
+  );
+  assert.deepStrictEqual(await secretsCleanup.preview!(AGT_A), {
+    label: "MCP secret",
+    count: 2,
+  });
+  const rest = [
+    `mcp.${AGT_B}.github.token`,
+    "mcp.global.docs.token",
+    "provider.anthropic.key",
+  ].sort();
+  for (let again = 0; again < 2; again++) {
+    assert.ok((await secretsCleanup.run(AGT_A)).ok);
+    assert.deepStrictEqual([...secrets].sort(), rest);
+  }
+  assert.equal(await secretsCleanup.preview!(AGT_A), null);
 });

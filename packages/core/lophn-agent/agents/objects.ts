@@ -1,23 +1,12 @@
 import { ok } from "../../../base/mod.ts";
-import {
-  type AgentId,
-  agentDelete,
-  isLophn,
-} from "../../../protocol/lophn-agent/mod.ts";
-import { platformEntryUrl } from "../../install-and-update/mod.ts";
+import type { AgentId } from "../../../protocol/lophn-agent/mod.ts";
 import type { ObjectDeclarations, Query } from "../../object-graph/declare.ts";
 import type { AgentDirectory } from "./directory.ts";
-import type { AgentFileSystem } from "./ports.ts";
-import { agentSlotOf, createAgentStore, dataRootOf } from "./store.ts";
-
-// 동기 file API는 core 프로세스의 module graph에 정적으로 두지 않는다. adapter는 URL로 연다.
-const NODE_AGENT_FILES = platformEntryUrl(import.meta.url, "agentNodeFs").href;
-const { createNodeAgentFiles } = (await import(NODE_AGENT_FILES)) as {
-  createNodeAgentFiles(): AgentFileSystem;
-};
 
 // agent는 정의 file(`<data>/agents/<agt>.md`)에 산다. 앱·workspace 조회는 core main이 꽂는 directory다(layers: 이 module은
-// 앱 module을 모른다). 지움은 `agent.delete` 그대로다: 그 안에서 그 agent의 session·job·memory·이미지가 같이 간다.
+// 앱 module을 모른다). file은 tx 안에서 지우면 뒤 참조의 실패로 tx가 되돌아가도 사라지므로 이 kind의 `erase`는 비어 있다:
+// 정의 file과 옛 avatar 이미지, MCP secret은 commit 뒤 정리(`wiring/agent-delete.ts`)가 지운다. session·job·memory는 그 kind를
+// 가리키는 선언이 같은 tx에서 지운다. 사람의 `agent.delete`는 lophn과 내장 coding agent를 자기 검사에서 막는다.
 export function agentObjects(deps: {
   directory: (sql: Query) => AgentDirectory;
 }): ObjectDeclarations {
@@ -27,24 +16,12 @@ export function agentObjects(deps: {
         kind: "agent",
         lives: "file",
         lifecycle: ["delete", "rename"],
-        label: (q, id) => deps.directory(q).agent(id as AgentId)?.name ?? null,
-        erase(tx, id) {
-          const root = dataRootOf(tx.sql, undefined);
-          if (!root.ok) return root;
-          const store = createAgentStore(createNodeAgentFiles(), root.value);
-          const slot = agentSlotOf(root.value, id);
-          const file = store.read(slot);
-          if (!file.ok) return file;
-          if (file.value === null) return ok(undefined);
-          // 앱의 lophn은 `agentDelete`가 막으므로 앱과 함께 정의 file을 직접 지운다.
-          if (isLophn(id)) return store.remove(slot);
-          const removed = tx.call(
-            agentDelete,
-            { agent: id as AgentId },
-            { hash: file.value.hash },
-          );
-          return removed.ok ? ok(undefined) : removed;
+        label(q, id) {
+          const info = deps.directory(q).agent(id as AgentId);
+          return info === null ? null : `${info.name} (@${info.handle})`;
         },
+        // cascade로 지워지는 kind는 `erase`가 있어야 하지만 tx 안에서 할 일이 없다(file은 commit 뒤 정리가 지운다).
+        erase: () => ok(undefined),
       },
     ],
     files: [

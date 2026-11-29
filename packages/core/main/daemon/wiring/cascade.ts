@@ -92,7 +92,6 @@ export type CascadeDeps = {
   ids: IdSource;
   bus: Pick<Bus, "publish">;
   writer: () => Writer;
-  secretNames?: () => readonly string[];
   receivers?: Receivers;
   // 지우기 확인 창과 같은 미리 보기다. object graph가 낸다(`ctx.objects`는 늦게 생겨 부를 때 읽는다).
   objects: () => Pick<ObjectGraphMain, "preview">;
@@ -531,6 +530,22 @@ function snapshotAppJobs(ledgerPath: string, appId: string): ErasedJobSpec[] {
   }
 }
 
+// target(agent)을 가리켜 같이 지워질 job의 제목과 요약이다. 지우는 job과 같은 선언에서 나온다(`jobsReferencing`).
+function snapshotJobsReferencing(
+  ledgerPath: string,
+  target: Id<"agt">,
+): ErasedJobSpec[] {
+  const opened = openConnection(ledgerPath);
+  if (!opened.ok) return [];
+  try {
+    return jobsReferencing(opened.value.sql, { kind: "agent", id: target });
+  } catch {
+    return [];
+  } finally {
+    opened.value.close();
+  }
+}
+
 function snapshotWorkflowJobs(
   ledgerPath: string,
   project: string,
@@ -573,7 +588,6 @@ async function scanTargetImpact(
         sql: opened.value.sql,
         dataRoot: deps.dataRoot,
         objects: deps.objects(),
-        ...(deps.secretNames ? { secretNames: deps.secretNames } : {}),
         ...(deps.receivers ? { receivers: deps.receivers } : {}),
       },
       target,
@@ -956,17 +970,19 @@ export function createDeleteCascadeWriter(
           agentId === null ? null : { kind: "agent", agent: agentId };
         const scanned =
           target === null ? null : await scanTargetImpact(deps, target);
+        // 지워질 job은 지우기 앞에 읽는다: commit 뒤에는 job 행이 없고 그래프의 결과는 id뿐이다.
+        const erasedJobs =
+          agentId === null
+            ? []
+            : snapshotJobsReferencing(deps.ledgerPath, agentId);
         const done = await inner.command(auth, envelope);
         if (!done.ok || done.value.replayed || target === null) return done;
-        const orig = done.value.result as {
-          erased_jobs?: ErasedJobSpec[];
-        };
         const cascaded = await runDeleteCascade(deps, {
           target,
           scanned,
           requestedCleanUp: input?.clean_up,
           actor: auth.actor,
-          erasedJobs: orig.erased_jobs ?? [],
+          erasedJobs,
         });
         if (!cascaded.ok) {
           onError?.("agent_cascade_failed", cascaded.error.message);
@@ -976,6 +992,7 @@ export function createDeleteCascadeWriter(
           ...done.value,
           result: {
             ...(done.value.result as Record<string, unknown>),
+            ...(erasedJobs.length > 0 ? { erased_jobs: erasedJobs } : {}),
             follow_ups: cascaded.value.follow_ups,
             handoff_session: cascaded.value.handoff_session,
           },
@@ -1002,10 +1019,6 @@ export const cascadeWiring: WiringFactory = () => {
         bus: ctx.bus,
         writer: () => ctx.writer,
         objects: () => ctx.objects,
-        secretNames: () => {
-          const names = ctx.peek.secretStore?.names();
-          return names?.ok ? names.value : [];
-        },
         receivers: receiversOf(ctx, (message) =>
           ctx.telemetry.logger.warn({
             component: "cascade",

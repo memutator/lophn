@@ -132,15 +132,15 @@ flows:
     actor: person
     entries: [route:agents/delete]
     boundary: [agents, core-api]
-    code: [packages/core/lophn-agent/agents/commands.ts]
+    code: [packages/core/lophn-agent/agents/commands.ts, packages/core/lophn-agent/agents/objects.ts, packages/core/main/daemon/wiring/agent-delete.ts, packages/shell/renderer/workspace/workspace-window.tsx]
     steps:
       - Agents 화면이 agents/delete를 hash와 함께 보낸다
       - lophn이면 거절한다. lophn은 지울 수 없고 workspace를 지울 때만 정의 file이 지워진다
       - hash가 file과 다르면 conflict로 거절한다
-      - 정의 file을 지우고 옛 avatar 이미지를 지운다. app.delete가 같은 tx에서 그 앱 범위 agent를 부를 수 있다(dispatchable)
+      - 검사 뒤 object graph로 agent를 지운다. 그 agent의 session(보관 포함)은 session.delete와 같은 순서로, 그 agent가 만들었거나 부르는 job과 job run, 그 agent만 가리키는 memory 항목을 같은 tx에서 지운다. commit 뒤 정리 등록이 정의 file과 옛 avatar 이미지, MCP secret(`mcp.<agt>.*`, `mcp-oauth.<agt>.*`)을 지우고 지운 object마다 `ObjectRemoved`를 낸다. 열린 창은 그 session의 Agent 탭을 닫는다
     outcomes:
       - id: deleted
-        observe: [disk:agents/<id>.md, disk:agents/<id>/avatar.<ext>]
+        observe: [disk:agents/<id>.md, disk:agents/<id>/avatar.<ext>, "ledger:sessions", "ledger:jobs", "ledger:job_runs", "event:ObjectRemoved"]
       - id: lophn-cannot-delete
         code: forbidden
         when: agent가 lophn이나 내장 coding agent다
@@ -161,6 +161,8 @@ flows:
     risk: [data-loss]
     refs: [H11, P1]
     docs: [architecture/agent-definition.md]
+    unclear:
+      - 탭이 닫힌 창은 맞는 frame이 없어 observe에 싣지 않았다
 
   - id: agent-card-read
     title: agent가 부를 상대의 명함을 읽는다

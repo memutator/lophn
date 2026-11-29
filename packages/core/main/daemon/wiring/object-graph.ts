@@ -1,6 +1,10 @@
 // object graph의 조립. tx 안 실행(`objectGraph` tx port)과 `objects.remove` command는 writer Worker가 싣고(team 등록),
 // commit 뒤 정리·process 안 표·설정 참조·신호는 main thread가 `ctx.objects`로 돈다. 선언은 `object-declarations.ts`가 모은다.
 import { err, ok } from "../../../../base/mod.ts";
+import {
+  codingBuiltinOf,
+  isLophn,
+} from "../../../../protocol/lophn-agent/mod.ts";
 import { objectRemove } from "../../../../protocol/objects/mod.ts";
 import type {
   AuthenticatedContext,
@@ -58,6 +62,16 @@ export function createObjectRemoveCommand(
         return err({
           code: "invalid_input",
           message: `${input.kind} is not removed through objects.remove`,
+        });
+      }
+      // lophn과 내장 coding agent는 사람의 `agent.delete`도 막는다. 정의 file은 앱을 지울 때 cascade로만 같이 지워진다.
+      if (
+        input.kind === "agent" &&
+        (isLophn(input.id) || codingBuiltinOf(input.id) !== null)
+      ) {
+        return err({
+          code: "forbidden",
+          message: "lophn and built-in coding agents cannot be removed",
         });
       }
       return tx.port(objectGraph).remove(input);

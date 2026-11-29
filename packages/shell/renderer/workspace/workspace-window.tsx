@@ -1235,6 +1235,37 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     } else updateAt(found.desk, (item) => closeTab(item, key));
   };
 
+  // 지운 session의 Agent 탭을 닫는다(휴지통으로 보낸 파일의 탭을 닫는 것과 같은 길이다). Agent 탭은 layout file에 저장되지 않아
+  // 창이 열려 있는 동안 이 구독이 닫는다. agent를 지우면 그 agent의 session마다 같은 신호가 오므로 session이 없는 새 탭만 agent로 닫는다.
+  const removeTabRef = useRef(removeTab);
+  removeTabRef.current = removeTab;
+  useEffect(
+    () =>
+      data.events.subscribe({ types: ["ObjectRemoved"] }, (message) => {
+        if (
+          message.kind !== "event" ||
+          message.event.type !== "ObjectRemoved"
+        ) {
+          return;
+        }
+        const { subject, payload } = message.event;
+        for (const tab of allTabs(latestLayout.current)) {
+          if (tab.kind !== "agent") continue;
+          const session = sessionOf(tab);
+          if (
+            payload.kind === "session"
+              ? session === subject
+              : payload.kind === "agent" &&
+                session === null &&
+                agentOf(tab) === subject
+          ) {
+            removeTabRef.current(tab.key);
+          }
+        }
+      }),
+    [data.events],
+  );
+
   // 없는 workflow(정의 또는 instance) desk를 만든다. instance id(`wfi_...`)면 running 목록이나 hint에서 workflow 이름과 제목을 채운다.
   const addWorkflowOrInstanceDesk = (
     all: WorkspaceLayout,

@@ -545,12 +545,7 @@ test("workspace-reader scans declared vs mentioned impact, skips archived worksp
     );
 
     const agentImpact = await scanImpact(
-      {
-        sql,
-        dataRoot: root,
-        objects,
-        secretNames: () => [`mcp.${AGT_REVIEWER}.github`],
-      },
+      { sql, dataRoot: root, objects },
       { kind: "agent", agent: AGT_REVIEWER },
     );
     assert.ok(agentImpact.ok);
@@ -562,9 +557,6 @@ test("workspace-reader scans declared vs mentioned impact, skips archived worksp
         "workflow_input",
         "workflow_participant",
       ],
-    );
-    assert.ok(
-      agentImpact.value.immediate.some((line) => line.includes("MCP secret")),
     );
 
     const contractImpact = await scanReleaseContractUsers(

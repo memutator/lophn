@@ -1,5 +1,5 @@
 import { canonicalize, err, ok, type Result } from "../../../base/mod.ts";
-import { type ErasedJobSpec, parseActor } from "../../../protocol/base/mod.ts";
+import { parseActor } from "../../../protocol/base/mod.ts";
 import {
   type AgentAvatar,
   type AgentId,
@@ -19,7 +19,7 @@ import type {
   RequestContext,
   Tx,
 } from "../../../protocol/server/mod.ts";
-import { eraseAgentEntries } from "../memory/store.ts";
+import { objectGraph } from "../../object-graph/ports.ts";
 import { loadSession, workspaceOf } from "../session/model.ts";
 import { staleImagePaths } from "./avatar-asset.ts";
 import {
@@ -29,11 +29,7 @@ import {
   openAgentContext,
   workspaceOfAgent,
 } from "./inspect.ts";
-import {
-  type AgentDeps,
-  type AgentRemnantsEraser,
-  agentRemnantsEraser,
-} from "./ports.ts";
+import type { AgentDeps } from "./ports.ts";
 import { LOPHN_AVATAR } from "./resolve.ts";
 import { agentSlotOf } from "./store.ts";
 import { checkAgent } from "./validate.ts";
@@ -91,15 +87,6 @@ function callerWorkspace(tx: Tx, ctx: RequestContext) {
   return session === undefined
     ? undefined
     : (workspaceOf(session) ?? undefined);
-}
-
-function remnantsEraserOf(tx: Tx): AgentRemnantsEraser | undefined {
-  if (typeof tx.port !== "function") return undefined;
-  try {
-    return tx.port(agentRemnantsEraser);
-  } catch {
-    return undefined;
-  }
 }
 
 type DeleteScope =
@@ -330,8 +317,6 @@ export function createAgentCommands(deps: AgentDeps): {
       route: agentDelete,
       // 대화와 job 기록을 같은 Tx에서 함께 지우므로 긴 대화가 있는 agent는 1000행을 넘을 수 있다.
       unboundedRows: true,
-      // app.delete가 같은 Tx에서 그 앱에 범위가 있는 agent 정의를 지운다.
-      dispatchable: true,
       handle(
         tx: Tx,
         ctx: RequestContext,
@@ -374,26 +359,14 @@ export function createAgentCommands(deps: AgentDeps): {
         if (compare.hash !== loaded.file.hash) {
           return conflict("agent file");
         }
-        let erasedJobs: ErasedJobSpec[] = [];
-        const eraser = remnantsEraserOf(tx);
-        if (eraser !== undefined) {
-          const erased = eraser.erase({
-            id: input.agent,
-            handle: handleOf(loaded),
-            workspace: targetWorkspace,
-          });
-          if (!erased.ok) return erased;
-          erasedJobs = erased.value.erased_jobs;
-        }
-        const removed = context.value.store.remove(loaded.slot);
+        // 그 agent의 session·job·memory는 그래프의 참조가 같은 tx에서 지운다. 정의 file과 이미지, MCP secret은 commit 뒤 정리가 지운다.
+        const removed = tx
+          .port(objectGraph)
+          .remove({ kind: "agent", id: input.agent });
         if (!removed.ok) return removed;
-        removeStaleImages(deps, context.value, input.agent, undefined);
-        // memory는 정의에 딸린 사람의 글이다. 남기면 사람이 지운 줄 아는 글이 남는다.
-        eraseAgentEntries(tx.sql, input.agent);
         return ok({
           agent: input.agent,
           hash: loaded.file.hash,
-          erased_jobs: erasedJobs,
           follow_ups: [],
           handoff_session: null,
         });

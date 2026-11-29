@@ -6,7 +6,7 @@ import { lstat, open, readdir, realpath, stat } from "node:fs/promises";
 import { basename, dirname, extname, isAbsolute, join, sep } from "node:path";
 
 import { err, ok, type Result } from "../../../base/result.ts";
-import { artifactNameSchema, workflowNameSchema } from "../../ipc/artifact.ts";
+import { artifactNameSchema, workflowIdSchema } from "../../ipc/artifact.ts";
 import {
   ARTIFACT_ENTRY,
   type ArtifactWorkspace,
@@ -15,6 +15,7 @@ import {
 } from "../../../protocol/projects/artifact.ts";
 import {
   WORKFLOW_ARTIFACT_ENTRY,
+  WORKFLOW_DECLARATION_FILE,
   workflowArtifactFolder,
   workflowsFolder,
 } from "../../../protocol/workflows/paths.ts";
@@ -105,6 +106,32 @@ export async function resolveSource(
   }
 }
 
+// 정의 id가 적힌 workflow 폴더의 지금 이름이다. 이름을 바꿔도 id는 workflow.yaml에 남아 따라간다.
+async function folderOfWorkflow(
+  dataRoot: string,
+  project: string,
+  workflow: string,
+  fs: ArtifactFs,
+): Promise<string | null> {
+  const wanted = new RegExp(`^id:\\s*["']?${workflow}\\b`, "m");
+  for (const name of await fs.readdir(workflowsFolder(dataRoot, project))) {
+    try {
+      const head = await fs.readHead(
+        join(
+          workflowsFolder(dataRoot, project),
+          name,
+          WORKFLOW_DECLARATION_FILE,
+        ),
+        4096,
+      );
+      if (wanted.test(head)) return name;
+    } catch {
+      // workflow.yaml이 없는 폴더는 건너뛴다.
+    }
+  }
+  return null;
+}
+
 async function resolveWorkflow(
   dataRoot: string,
   source: Extract<ArtifactSource, { kind: "workflow" }>,
@@ -112,14 +139,16 @@ async function resolveWorkflow(
 ): Promise<Result<ResolvedSource>> {
   const { project, workflow, view, instance } = source;
   if (
-    !workflowNameSchema.safeParse(workflow).success ||
+    !workflowIdSchema.safeParse(workflow).success ||
     (view === "instance") !== (instance !== undefined)
   ) {
     return err({ code: "invalid_input", message: "invalid workflow source" });
   }
   try {
+    const name = await folderOfWorkflow(dataRoot, project, workflow, fs);
+    if (name === null) return notFound();
     const root = await fs.realpath(
-      workflowArtifactFolder(dataRoot, project, workflow, view),
+      workflowArtifactFolder(dataRoot, project, name, view),
     );
     // AI가 쓴 root가 그 project의 workflows 밖(사람의 다른 폴더)을 가리키면 닫는다.
     const folder = await fs.realpath(workflowsFolder(dataRoot, project));
@@ -130,7 +159,7 @@ async function resolveWorkflow(
       root,
       entry: WORKFLOW_ARTIFACT_ENTRY,
       file,
-      name: workflow,
+      name,
       scope: instance ?? null,
     });
   } catch {

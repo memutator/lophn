@@ -169,6 +169,7 @@ const preparedHandoffSchema = z.discriminatedUnion("kind", [
     kind: z.literal("flow_sdk"),
     project: idSchema("prj"),
     workflow: workflowSlugSchema,
+    workflow_id: idSchema("wfl"), // 검토 기록은 정의 id로 찾는다. workflow는 그때의 이름이다
     decision: sdkDecisionSchema,
     through: z.string().min(1),
     items: z.array(

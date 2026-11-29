@@ -98,6 +98,7 @@ export const FAKE_CALLABLE_AGENTS: readonly CallableAgentOptionView[] = [
 
 export const FAKE_WORKFLOWS: readonly WorkflowEntryView[] = [
   {
+    id: "wfl_fakeevalloop",
     key: "phroner/eval-loop",
     project: PROJECT,
     name: "eval-loop",
@@ -115,6 +116,7 @@ export const FAKE_WORKFLOWS: readonly WorkflowEntryView[] = [
     artifacts: { static: true, instance: true },
   },
   {
+    id: "wfl_fakepaperreview",
     key: "phroner/paper-review",
     project: PROJECT,
     name: "paper-review",
@@ -127,6 +129,7 @@ export const FAKE_WORKFLOWS: readonly WorkflowEntryView[] = [
     artifacts: { static: false, instance: false },
   },
   {
+    id: "wfl_fakebrokendraft",
     key: "phroner/broken-draft",
     project: PROJECT,
     name: "broken-draft",
@@ -142,6 +145,7 @@ export const FAKE_WORKFLOWS: readonly WorkflowEntryView[] = [
     artifacts: { static: false, instance: false },
   },
   {
+    id: "wfl_fakenightlyflow",
     key: "phroner/nightly-flow",
     project: PROJECT,
     name: "nightly-flow",
@@ -159,6 +163,7 @@ export const FAKE_WORKFLOWS: readonly WorkflowEntryView[] = [
     artifacts: { static: false, instance: false },
   },
   {
+    id: "wfl_fakemissingflow",
     key: "phroner/missing-flow",
     project: PROJECT,
     name: "missing-flow",
@@ -174,6 +179,7 @@ export const FAKE_WORKFLOWS: readonly WorkflowEntryView[] = [
     artifacts: { static: false, instance: false },
   },
   {
+    id: "wfl_fakeexperimentsuite",
     key: "phroner/experiment-suite",
     project: PROJECT,
     name: "experiment-suite",
@@ -270,6 +276,7 @@ export const FAKE_WORKFLOWS: readonly WorkflowEntryView[] = [
     artifacts: { static: false, instance: true },
   },
   {
+    id: "wfl_fakebadinputs",
     key: "phroner/bad-inputs",
     project: PROJECT,
     name: "bad-inputs",
@@ -1443,6 +1450,7 @@ function summaryOf(
     id: instance.id,
     project: instance.project,
     workflow: instance.workflow,
+    workflow_id: instance.workflow_id ?? null,
     ...(instance.title === undefined ? {} : { title: instance.title }),
     state: instance.state,
     open_tasks: detail.tasks.flatMap((task) =>
@@ -1649,8 +1657,12 @@ export function fakeWorkspaceSource(
         value: instances
           .filter(
             (detail) =>
-              (filter.workflow === undefined ||
-                detail.instance.workflow === filter.workflow) &&
+              (filter.workflow_id === undefined ||
+                workflowEntries.some(
+                  (item) =>
+                    item.id === filter.workflow_id &&
+                    item.name === detail.instance.workflow,
+                )) &&
               (filter.state === undefined ||
                 detail.instance.state === filter.state),
           )

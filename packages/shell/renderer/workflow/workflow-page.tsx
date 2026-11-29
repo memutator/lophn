@@ -42,12 +42,13 @@ import styles from "./workflow-page.module.css";
 export interface WorkflowPageProps {
   /** prj id. */
   project: string;
-  /** workflow 이름(slug). */
+  /** 정의 id. 일회성이나 지운 workflow의 instance 탭은 기록된 이름이다. */
   workflow: string;
   /** 탭이 고른 run. 없으면 workflow 화면이다. */
   instance: string | null;
   source: WorkspaceSource;
-  onInstance: (instance: string | null) => void;
+  /** definition은 run 화면에서 workflow 화면으로 돌아갈 때의 정의 id다(instance 탭은 이름만 알아서 여기서 받는다). */
+  onInstance: (instance: string | null, definition?: string) => void;
   /** 새 run이 시작됐을 때 그 instance 전용 desk로 이동한다. 없으면 `onInstance`로 연다. */
   onStarted?: (started: {
     readonly instance: string;
@@ -55,7 +56,12 @@ export interface WorkflowPageProps {
   }) => void;
   /** 실행 중인 run 줄을 눌렀을 때 그 instance 전용 desk로 이동한다. 없으면 `onInstance`로 연다. */
   onOpenActiveInstance?: (item: WorkflowInstanceSummaryView) => void;
-  onOpenArtifact: (view: "static" | "instance", instance?: string) => void;
+  /** definition은 artifact가 든 정의(id와 지금 이름)다. artifact는 정의 id로 가리킨다. */
+  onOpenArtifact: (
+    view: "static" | "instance",
+    instance: string | undefined,
+    definition: { readonly id: string; readonly name: string },
+  ) => void;
   /** step을 받은 session의 대화를 연다. null이면 단추를 그리지 않는다. */
   onOpenSession:
     | ((session: string, node?: WorkflowSessionNodeView) => void)
@@ -134,7 +140,7 @@ export function WorkflowPage(props: WorkflowPageProps): ReactElement {
                     size="sm"
                     variant="ghost"
                     icon={commonIcons.back}
-                    onClick={() => onInstance(null)}
+                    onClick={() => onInstance(null, entry?.id ?? undefined)}
                   >
                     {t("workflow.button.all-runs")}
                   </Button>
@@ -149,7 +155,7 @@ export function WorkflowPage(props: WorkflowPageProps): ReactElement {
               faceOf={faceOf}
               dotOf={props.dotOf}
               workspaceNameOf={(project) => projectNames.get(project)}
-              onBack={() => onInstance(null)}
+              onBack={() => onInstance(null, entry?.id ?? undefined)}
               onStop={state.stop}
               onRetry={state.retry}
               onResume={state.resume}
@@ -166,7 +172,11 @@ export function WorkflowPage(props: WorkflowPageProps): ReactElement {
               }
               onSelectInstance={(next) => onInstance(next)}
               onOpenArtifact={() =>
-                props.onOpenArtifact("instance", detail.instance.id)
+                entry?.id != null &&
+                props.onOpenArtifact("instance", detail.instance.id, {
+                  id: entry.id,
+                  name: entry.name,
+                })
               }
               onOpenSession={
                 props.onOpenSession === null
@@ -228,7 +238,13 @@ export function WorkflowPage(props: WorkflowPageProps): ReactElement {
         <Head
           entry={entry}
           running={instances === null ? 0 : runningCount(instances)}
-          onOpenArtifact={() => props.onOpenArtifact("static")}
+          onOpenArtifact={() =>
+            entry.id !== null &&
+            props.onOpenArtifact("static", undefined, {
+              id: entry.id,
+              name: entry.name,
+            })
+          }
           onRefresh={state.refresh}
         />
         {entry.problem === null ? null : (

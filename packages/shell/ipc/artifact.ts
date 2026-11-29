@@ -18,6 +18,8 @@ export const artifactNameSchema = z
   .regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/);
 // workflow 이름(폴더 이름). protocol workflowNameSchema의 사본이다.
 export const workflowNameSchema = artifactNameSchema;
+// workflow 정의 id(`workflow.yaml`의 id). 이름은 바뀌므로 artifact 대상은 id로 가리키고 main이 폴더를 푼다.
+export const workflowIdSchema = z.string().regex(new RegExp(`^wfl_${ULID}$`));
 const noControl = (value: string) => !/\p{Cc}/u.test(value);
 const viewSession = z.string().min(1).refine(noControl);
 
@@ -59,7 +61,7 @@ export const artifactSourceSchema = z.union([
     .object({
       kind: z.literal("workflow"),
       project: projectId,
-      workflow: workflowNameSchema,
+      workflow: workflowIdSchema,
       view: z.enum(["static", "instance"]),
       instance: workflowInstanceId.optional(),
     })

@@ -17,7 +17,11 @@ import type { TabHost } from "./host.ts";
 import type { TabKindDef } from "./kind.ts";
 import { openTerminal, terminalRefOf } from "./terminal.tsx";
 
-/** 탭 값 하나. instance가 없으면 workflow 정의 탭(`workflow:<name>`), 있으면 instance 전용 탭(`workflow-instance:<id>`)이다. */
+/**
+ * 탭 값 하나. instance가 없으면 workflow 정의 탭(`workflow:<정의 id>`), 있으면 instance 전용 탭(`workflow-instance:<id>`)이다.
+ * `name` 칸은 정의 탭에서는 정의 id(이름은 바뀌므로 key가 아니다)이고 instance 탭에서는 시작한 때의 이름(기록)이다.
+ * 정의 탭의 제목은 `title`로 넘기는 지금 이름이다(창이 목록을 읽을 때 따라 바꾼다).
+ */
 export function workflowTab(
   name: string,
   instance?: string,
@@ -207,9 +211,9 @@ function WorkflowTabBody({
                 instanceTitle(item),
               )
       }
-      onInstance={(next) => {
+      onInstance={(next, definition) => {
         if (isInstanceTab) {
-          if (next === null) openWorkflow(host, workflow);
+          if (next === null) openWorkflow(host, definition ?? workflow);
           else openWorkflowInstance(host, workflow, next);
           return;
         }
@@ -217,10 +221,11 @@ function WorkflowTabBody({
           fields: next === null ? { workflow } : { workflow, instance: next },
         }));
       }}
-      onOpenArtifact={(view, picked) =>
+      onOpenArtifact={(view, picked, definition) =>
         openWorkflowArtifact(host, {
           project,
-          workflow,
+          workflow: definition.id,
+          name: definition.name,
           view,
           instance: picked,
         })

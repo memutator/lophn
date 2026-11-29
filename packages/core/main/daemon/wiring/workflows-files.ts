@@ -260,155 +260,10 @@ function glueGroupTabs(tabs: unknown[], groups: unknown[]): unknown[] {
   });
 }
 
-/** workflow 이름 변경 시 `<prj>.json`의 desk key·label·workflow 칸과 `workflow:<from>` 탭 참조를 새 이름으로 바꾼다. */
-export function renameWorkflowInLayoutText(
-  text: string,
-  from: string,
-  to: string,
-): string | null {
-  let layout: unknown;
-  try {
-    layout = JSON.parse(text);
-  } catch {
-    return null;
-  }
-  if (!isRecord(layout) || !isRecord(layout["desks"])) return null;
-  const oldDesks = layout["desks"];
-  const nextDesks: Record<string, unknown> = {};
-  let changed = false;
-
-  for (const [deskKey, rawDesk] of Object.entries(oldDesks)) {
-    let nextKey = deskKey;
-    const desk = isRecord(rawDesk) ? { ...rawDesk } : rawDesk;
-    if (isRecord(desk) && (deskKey === from || desk["workflow"] === from)) {
-      if (deskKey === from && !Object.hasOwn(oldDesks, to)) {
-        nextKey = to;
-        changed = true;
-      }
-      if (desk["workflow"] === from) {
-        desk["workflow"] = to;
-        changed = true;
-      }
-      if (desk["label"] === from) {
-        desk["label"] = to;
-        changed = true;
-      }
-      if (layout["active_desk"] === deskKey && nextKey !== deskKey) {
-        layout["active_desk"] = nextKey;
-        changed = true;
-      }
-    }
-    nextDesks[nextKey] = desk;
-  }
-
-  for (const desk of Object.values(nextDesks)) {
-    if (!isRecord(desk)) continue;
-    const existingKeys = new Set<string>();
-    const collectKey = (tab: unknown) => {
-      if (isRecord(tab) && typeof tab["key"] === "string") {
-        existingKeys.add(tab["key"]);
-      }
-    };
-    if (Array.isArray(desk["tabs"])) desk["tabs"].forEach(collectKey);
-    if (Array.isArray(desk["floats"])) {
-      for (const item of desk["floats"]) {
-        if (isRecord(item)) collectKey(item["tab"]);
-      }
-    }
-    if (Array.isArray(desk["detached"])) {
-      for (const item of desk["detached"]) {
-        if (isRecord(item)) collectKey(item["tab"]);
-      }
-    }
-
-    const keyMap = new Map<string, string>();
-    const rewriteTab = (tab: unknown): unknown => {
-      if (!isRecord(tab)) return tab;
-      if (tab["kind"] === "workflow" && tab["workflow"] === from) {
-        const next: Record<string, unknown> = { ...tab, workflow: to };
-        const oldKey = typeof tab["key"] === "string" ? tab["key"] : null;
-        const targetKey =
-          oldKey === `workflow:${from}` ? `workflow:${to}` : oldKey;
-        if (
-          oldKey !== null &&
-          targetKey !== null &&
-          targetKey !== oldKey &&
-          !existingKeys.has(targetKey)
-        ) {
-          next["key"] = targetKey;
-          keyMap.set(oldKey, targetKey);
-          existingKeys.add(targetKey);
-        }
-        changed = true;
-        return next;
-      }
-      if (tab["kind"] === "artifact" && tab["workflow"] === from) {
-        const next: Record<string, unknown> = { ...tab, workflow: to };
-        const oldKey = typeof tab["key"] === "string" ? tab["key"] : null;
-        const targetKey =
-          oldKey !== null ? oldKey.replace(`:${from}:`, `:${to}:`) : null;
-        if (
-          oldKey !== null &&
-          targetKey !== null &&
-          targetKey !== oldKey &&
-          !existingKeys.has(targetKey)
-        ) {
-          next["key"] = targetKey;
-          keyMap.set(oldKey, targetKey);
-          existingKeys.add(targetKey);
-        }
-        changed = true;
-        return next;
-      }
-      return tab;
-    };
-
-    if (Array.isArray(desk["tabs"])) {
-      desk["tabs"] = desk["tabs"].map(rewriteTab);
-    }
-    if (Array.isArray(desk["floats"])) {
-      desk["floats"] = desk["floats"].map((item) =>
-        isRecord(item) ? { ...item, tab: rewriteTab(item["tab"]) } : item,
-      );
-    }
-    if (Array.isArray(desk["detached"])) {
-      desk["detached"] = desk["detached"].map((item) =>
-        isRecord(item) ? { ...item, tab: rewriteTab(item["tab"]) } : item,
-      );
-    }
-    if (keyMap.size > 0) {
-      if (
-        typeof desk["selected_tab"] === "string" &&
-        keyMap.has(desk["selected_tab"])
-      ) {
-        desk["selected_tab"] = keyMap.get(desk["selected_tab"]);
-      }
-      if (Array.isArray(desk["groups"])) {
-        desk["groups"] = desk["groups"].map((group) => {
-          if (!isRecord(group)) return group;
-          const focus =
-            typeof group["focus"] === "string"
-              ? (keyMap.get(group["focus"]) ?? group["focus"])
-              : group["focus"];
-          return {
-            ...group,
-            focus,
-            layout: remapNodeKeys(group["layout"], keyMap),
-          };
-        });
-      }
-    }
-  }
-
-  if (!changed) return null;
-  layout["desks"] = nextDesks;
-  return JSON.stringify(layout);
-}
-
-/** workflow 삭제 시 `<prj>.json`에서 해당 workflow desk와 `workflow:<name>` 탭·group 참조를 깨끗이 지운다. */
+/** workflow 삭제 시 `<prj>.json`에서 그 정의 id의 desk와 `workflow:<id>` 탭·group 참조를 깨끗이 지운다. */
 export function removeWorkflowFromLayoutText(
   text: string,
-  name: string,
+  workflow: string,
 ): string | null {
   let layout: unknown;
   try {
@@ -424,7 +279,8 @@ export function removeWorkflowFromLayoutText(
   for (const [deskKey, desk] of Object.entries(oldDesks)) {
     const isTargetDesk =
       deskKey !== "_default" &&
-      (deskKey === name || (isRecord(desk) && desk["workflow"] === name));
+      (deskKey === workflow ||
+        (isRecord(desk) && desk["workflow"] === workflow));
     if (isTargetDesk) {
       changed = true;
       continue;
@@ -444,8 +300,8 @@ export function removeWorkflowFromLayoutText(
 
   const isTargetTab = (tab: unknown): boolean =>
     isRecord(tab) &&
-    ((tab["kind"] === "workflow" && tab["workflow"] === name) ||
-      (tab["kind"] === "artifact" && tab["workflow"] === name));
+    ((tab["kind"] === "workflow" && tab["workflow"] === workflow) ||
+      (tab["kind"] === "artifact" && tab["workflow"] === workflow));
 
   for (const desk of Object.values(nextDesks)) {
     if (
@@ -509,30 +365,6 @@ export function removeWorkflowFromLayoutText(
   if (!changed) return null;
   layout["desks"] = nextDesks;
   return JSON.stringify(layout);
-}
-
-async function rewriteWorkspaceLayout(
-  dataRoot: string,
-  project: string,
-  convert: (text: string) => string | null,
-): Promise<void> {
-  const path = `${dataRoot}/shell/workspaces/${project}.json`;
-  let text: string;
-  try {
-    text = await readFile(path, "utf8");
-  } catch (thrown) {
-    if (errorCode(thrown) === "ENOENT") return;
-    return;
-  }
-  const next = convert(text);
-  if (next === null) return;
-  try {
-    const mode = await stat(path).then((found) => found.mode & 0o777);
-    await writeFile(`${path}.tmp`, next, { mode });
-    await rename(`${path}.tmp`, path);
-  } catch {
-    // 창 layout 갱신 실패가 workflow 변경 자체를 되돌리지 않는다.
-  }
 }
 
 /** 옛 layout의 workflow 이름 key·칸을 정의 id로 바꾼다(`workflows.layout-workflow-ids`). 맞는 정의가 없는 항목과 instance desk는 그대로다. */
@@ -641,25 +473,34 @@ export function workflowIdsInLayoutText(
   return JSON.stringify(layout);
 }
 
-export function updateWorkspaceLayoutForWorkflowRename(
+// 지운 workflow의 desk와 탭을 모든 창 배치 file(`<data>/shell/workspaces/*.json`)에서 걷는다. 되풀이해도 같은 결과다.
+export async function removeWorkflowFromLayouts(
   dataRoot: string,
-  project: string,
-  from: string,
-  to: string,
-): Promise<void> {
-  return rewriteWorkspaceLayout(dataRoot, project, (text) =>
-    renameWorkflowInLayoutText(text, from, to),
-  );
-}
-
-export function updateWorkspaceLayoutForWorkflowDelete(
-  dataRoot: string,
-  project: string,
-  name: string,
-): Promise<void> {
-  return rewriteWorkspaceLayout(dataRoot, project, (text) =>
-    removeWorkflowFromLayoutText(text, name),
-  );
+  workflow: string,
+): Promise<Result<void>> {
+  const folder = `${dataRoot}/shell/workspaces`;
+  try {
+    for (const file of (await readdir(folder)).filter((name) =>
+      name.endsWith(".json"),
+    )) {
+      const path = `${folder}/${file}`;
+      const next = removeWorkflowFromLayoutText(
+        await readFile(path, "utf8"),
+        workflow,
+      );
+      if (next === null) continue;
+      const mode = await stat(path).then((found) => found.mode & 0o777);
+      await writeFile(`${path}.tmp`, next, { mode });
+      await rename(`${path}.tmp`, path);
+    }
+    return ok(undefined);
+  } catch (thrown) {
+    if (errorCode(thrown) === "ENOENT") return ok(undefined);
+    return err({
+      code: "unavailable",
+      message: "workspace layouts could not be updated",
+    });
+  }
 }
 
 const EXPORT_EXCLUDED_DIRS = new Set(["node_modules", ".git"]);
@@ -828,12 +669,17 @@ export function assignWorkflowIds(
 const EMPTY_DIRECTORY: WorkflowDirectory = {
   idOf: () => null,
   where: () => null,
+  projectName: () => null,
   definitions: () => [],
 };
 
 // 정의 file이 가진 id를 푼다. 같은 id가 둘이면 수정 시각이 이른 쪽이 그 id다(복사본은 다음 목록 읽기가 새 id를 준다).
-export function createWorkflowDirectory(dataRoot: string): WorkflowDirectory {
+export function createWorkflowDirectory(
+  dataRoot: string,
+  projectName: (project: string) => string | null = () => null,
+): WorkflowDirectory {
   return {
+    projectName,
     idOf(project, name) {
       if (!workflowNameSchema.safeParse(name).success) return null;
       try {
@@ -881,7 +727,11 @@ const slotOf = (one: ScannedDefinition): WorkflowIdSlot => ({
 // ledger를 여는 쪽(선언의 `label`·`find`, tx port)이 쓴다. data root는 ledger file이 있는 폴더다.
 export function workflowDirectoryOf(sql: Query): WorkflowDirectory {
   const root = dataRootOf(sql, undefined);
-  return root.ok ? createWorkflowDirectory(root.value) : EMPTY_DIRECTORY;
+  if (!root.ok) return EMPTY_DIRECTORY;
+  return createWorkflowDirectory(root.value, (project) => {
+    const row = sql.get("select name from projects where id = ?", [project]);
+    return row === undefined ? null : String(row["name"]);
+  });
 }
 
 // symlink 폴더는 isDirectory()가 거짓이라 data root 밖을 가리키는 폴더가 빠진다.

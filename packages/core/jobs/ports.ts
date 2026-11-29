@@ -32,6 +32,10 @@ export const jobMachinePort = definePort<{ id(): Result<Id<"mch">> }>(
 // job을 만들 때 이름을 푸는 port. 구현은 조립(core/main)이 꽂는다.
 export type JobTargets = {
   creatorOf(session: Id<"ses">): AgentAtWorkspace | undefined;
+  // 정의가 없으면 not_found. 반환은 정의 id(`workflow.yaml`의 id)다.
+  resolveWorkflow(project: Id<"prj">, name: string): Result<Id<"wfl">>;
+  // 정의 id의 지금 이름. 정의가 없으면 null.
+  workflowName(workflow: Id<"wfl">): string | null;
   // 못 풀면 not_found.
   resolveAgent(address: AgentAddress): Result<AgentAtWorkspace>;
   // 없으면 not_found.
@@ -95,16 +99,22 @@ export function isJobTargetUnavailable(
         ? !availability.appActive(action.agent_workspace.id as Id<"app">)
         : !availability.projectActive(action.agent_workspace.id as Id<"prj">);
     case "workflow_start":
-      return !availability.projectActive(action.project as Id<"prj">);
+      // id 없이 옮겨진 job(옮길 때 정의가 없던 것)은 돌지 않는다.
+      return (
+        action.workflow_id === undefined ||
+        !availability.projectActive(action.project as Id<"prj">)
+      );
   }
 }
 
 // workflow_start job의 현재 participant별 권한 단계(기억된 설정·기본값 해석)를 읽는 port.
 // 구현은 조립(jobs-registration)이 settings(`approvals.workflow_modes`)와 workflow 선언으로 꽂는다.
 export type JobWorkflowModes = {
+  // workflow는 job에 적힌 이름(기록)이고 workflowId가 있으면 그 정의의 지금 이름으로 묻는다.
   workflowModesOf(
     project: Id<"prj">,
     workflow: string,
+    workflowId?: string,
   ): Record<string, PermissionMode>;
 };
 export const jobWorkflowModesPort = definePort<JobWorkflowModes>(
@@ -153,8 +163,26 @@ export function isJobModeEscalated(
   const current = modes.workflowModesOf(
     job.action.project as Id<"prj">,
     job.action.workflow,
+    job.action.workflow_id,
   );
   return hasModeEscalated(job.participant_modes ?? null, current);
+}
+
+// 읽는 쪽에 보이는 이름이다: workflow_start job은 정의 id의 지금 이름을 보인다(job에 적힌 이름은 만든 때의 것). 정의가 없으면 적힌 이름 그대로다.
+export function withCurrentWorkflowName(
+  job: JobRecord,
+  targets: Pick<JobTargets, "workflowName">,
+): JobRecord {
+  if (
+    job.action.kind !== "workflow_start" ||
+    job.action.workflow_id === undefined
+  ) {
+    return job;
+  }
+  const name = targets.workflowName(job.action.workflow_id as Id<"wfl">);
+  return name === null
+    ? job
+    : { ...job, action: { ...job.action, workflow: name } };
 }
 
 export function enrichJobWithModes(
@@ -166,6 +194,7 @@ export function enrichJobWithModes(
   const currentModes = modes.workflowModesOf(
     job.action.project as Id<"prj">,
     job.action.workflow,
+    job.action.workflow_id,
   );
   const escalated =
     job.approved_at !== null && hasModeEscalated(approvedModes, currentModes);
@@ -290,6 +319,7 @@ export type JobSchedulerDeps = {
   workflowModesOf?(
     project: string,
     workflow: string,
+    workflowId?: string,
   ): Promise<Record<string, PermissionMode>> | Record<string, PermissionMode>;
 };
 

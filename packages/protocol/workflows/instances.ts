@@ -98,7 +98,9 @@ export const workflowInstanceSchema = z
   .object({
     id: idSchema("wfi"),
     project: idSchema("prj"),
-    workflow: workflowNameSchema,
+    workflow: workflowNameSchema, // 시작한 때의 이름(기록). 지금 이름은 workflow_id로 푼다
+    // 정의에서 시작했으면 그 정의의 id. 일회성 instance와 id가 없던 때 시작한 instance는 null이다.
+    workflow_id: idSchema("wfl").nullable().optional(),
     title: z.string().nullable().optional(),
     input: z.string(),
     inputs: workflowInputValuesSchema.optional(),
@@ -472,6 +474,7 @@ export type WorkflowCheckpoint = z.infer<typeof workflowCheckpointSchema>;
 export const workflowChildSummarySchema = z.object({
   instance: idSchema("wfi"),
   workflow: workflowNameSchema,
+  workflow_id: idSchema("wfl").nullable().optional(),
   title: z.string().nullable().optional(),
   state: workflowStateSchema,
   derived_status: derivedStatusSchema,
@@ -552,6 +555,7 @@ export const workflowInstanceSummarySchema = z.object({
   id: idSchema("wfi"),
   project: idSchema("prj"),
   workflow: workflowNameSchema,
+  workflow_id: idSchema("wfl").nullable().optional(),
   title: z.string().nullable().optional(),
   state: workflowStateSchema,
   // 지금 열린 task(pending·started·failed·interrupted). 읽을 때 task 행에서 계산한다.

@@ -117,7 +117,7 @@ test("이미 확인된 조건으로 새로 붙는 구독자는 다른 watch의 r
   assert.equal(firstReady, 1);
 
   // 다른 조건의 watch가 나갔지만 아직 ready가 안 온(또는 유실된) 상태.
-  const stopB = client.subscribe({ types: ["WorkflowRenamed"] }, () => {});
+  const stopB = client.subscribe({ types: ["ObjectRemoved"] }, () => {});
   await settle();
   assert.equal(watches, 2);
 

@@ -63,7 +63,11 @@ import {
 } from "../../../workflows/declaration.ts";
 import { createProductRedactor, type WiringFactory } from "./context.ts";
 import { prepareBodies } from "./router.ts";
-import { readInstalledFlowSdkInfo } from "./workflows-files.ts";
+import {
+  assignWorkflowIds,
+  createWorkflowDirectory,
+  readInstalledFlowSdkInfo,
+} from "./workflows-files.ts";
 import { readWorkspaceSnapshot } from "./workspace-reader.ts";
 
 type Query = Pick<Sql, "get" | "all">;
@@ -215,14 +219,17 @@ export async function readUpdateStatus(
   if (!snapshotResult.ok) return snapshotResult;
 
   const hasFlowReviews = hasTable(deps.sql, "flow_sdk_reviews");
+  const directory = createWorkflowDirectory(deps.dataRoot);
   const workflows: WorkflowFlowSdkStatus[] = [];
   for (const wf of snapshotResult.value.workflows) {
     if (!wf.has_flow) continue;
     const flowSdk = wf.flow_sdk ?? DEFAULT_MISSING_FLOW_SDK;
     const level = flowSdkStatusOf(flowSdk, flowInfo);
-    const review = hasFlowReviews
-      ? loadLastFlowSdkReview(deps.sql, wf.project, wf.name)
-      : null;
+    const workflowId = directory.idOf(wf.project, wf.name);
+    const review =
+      hasFlowReviews && workflowId !== null
+        ? loadLastFlowSdkReview(deps.sql, wf.project, workflowId)
+        : null;
     const relevantNoteVersion =
       level === "current"
         ? undefined
@@ -538,6 +545,18 @@ export function updateDecideHandler(deps: UpdateDecideDeps) {
         if (wf === undefined) {
           return err({ code: "not_found", message: "workflow not found" });
         }
+        // 정의는 agent가 쓰므로 목록을 한 번도 읽지 않았으면 id가 없을 수 있다.
+        const directory = createWorkflowDirectory(deps.dataRoot);
+        if (directory.idOf(decision.project, decision.workflow) === null) {
+          assignWorkflowIds(deps.dataRoot, deps.ids, decision.project);
+        }
+        const workflowId = directory.idOf(decision.project, decision.workflow);
+        if (workflowId === null) {
+          return err({
+            code: "conflict",
+            message: "workflow.yaml has no readable id",
+          });
+        }
         const items: PreparedItem[] = (decision.items ?? []).map((item) => ({
           ...item,
           id: deps.ids.newId("fup"),
@@ -571,6 +590,7 @@ export function updateDecideHandler(deps: UpdateDecideDeps) {
             kind: "flow_sdk",
             project: decision.project,
             workflow: decision.workflow,
+            workflow_id: workflowId,
             decision: "update",
             through: wf.current,
             items,
@@ -581,6 +601,7 @@ export function updateDecideHandler(deps: UpdateDecideDeps) {
             kind: "flow_sdk",
             project: decision.project,
             workflow: decision.workflow,
+            workflow_id: workflowId,
             decision: "leave",
             through: wf.current,
             items,

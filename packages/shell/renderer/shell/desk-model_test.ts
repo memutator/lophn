@@ -38,7 +38,6 @@ import {
   reattachTab,
   removeDesk,
   removeWorkflowDesk,
-  renameWorkflowDesk,
   restoreFloat,
   selectTab,
   setRatio,
@@ -784,72 +783,7 @@ test("leaf 하나의 bundle group: 묶기·접기·쌓기·빼기, 하나만 남
   assertValid(plainStacked, ["x", "y", "z"]);
 });
 
-test("WorkflowRenamed 시 renameWorkflowDesk가 desk와 workflow 탭·group을 원자적으로 옮겨 Main 합병을 막는다", () => {
-  const wfTab: TabItem = {
-    key: "workflow:old-wf",
-    kind: "workflow",
-    title: "old-wf",
-    fields: { workflow: "old-wf", instance: "wfi_1" },
-  };
-  const artTab: TabItem = {
-    key: "artifact-workflow:prj_1:old-wf:static",
-    kind: "artifact",
-    title: "old-wf",
-    fields: { project: "prj_1", workflow: "old-wf", view: "static" },
-  };
-  const noteTab = tab("doc:notes");
-
-  let layout = addDesk(defaultWorkspaceLayout(), "old-wf", "old-wf", "old-wf");
-  layout = { ...layout, active: "old-wf" };
-  layout = updateDesk(layout, "old-wf", (desk) => {
-    let next = openTab(desk, wfTab);
-    next = openTab(next, noteTab);
-    next = splitTab(next, wfTab.key, noteTab.key, "right");
-    next = openTab(next, artTab);
-    next = floatTab(next, artTab.key, RECT);
-    next = selectTab(next, wfTab.key);
-    return next;
-  });
-
-  const renamed = renameWorkflowDesk(layout, "old-wf", "new-wf");
-  assert.equal(renamed.active, "new-wf");
-  assert.equal(renamed.desks["old-wf"], undefined);
-  assert.ok(renamed.desks["new-wf"]);
-  assert.equal(renamed.desks["new-wf"]!.workflow, "new-wf");
-  assert.equal(renamed.desks["new-wf"]!.label, "new-wf");
-  assert.equal(renamed.desks["new-wf"]!.selected, "workflow:new-wf");
-  assert.deepEqual(
-    renamed.desks["new-wf"]!.tabs.map((item) => item.key),
-    ["workflow:new-wf", "doc:notes"],
-  );
-  assert.deepEqual(renamed.desks["new-wf"]!.tabs[0]!.fields, {
-    workflow: "new-wf",
-    instance: "wfi_1",
-  });
-  assert.equal(
-    renamed.desks["new-wf"]!.floats[0]!.tab.key,
-    "artifact-workflow:prj_1:new-wf:static",
-  );
-  assert.equal(
-    renamed.desks["new-wf"]!.floats[0]!.tab.fields?.workflow,
-    "new-wf",
-  );
-  assertValid(renamed.desks["new-wf"]!, [
-    "workflow:new-wf",
-    "doc:notes",
-    "artifact-workflow:prj_1:new-wf:static",
-  ]);
-
-  // 이후 workflow 목록을 ["new-wf"]로 읽고 mergeVanished 규칙을 돌려도 desk가 Main으로 합쳐지지 않는다.
-  const liveNames = ["new-wf"];
-  const vanished = Object.values(renamed.desks).filter(
-    (item) => item.workflow !== undefined && !liveNames.includes(item.workflow),
-  );
-  assert.deepEqual(vanished, []);
-  assert.equal(renamed.desks[MAIN_DESK]!.tabs.length, 0);
-});
-
-test("WorkflowRemoved 시 removeWorkflowDesk가 workflow desk와 열린 workflow 탭을 깨끗이 지운다", () => {
+test("workflow를 지우면 removeWorkflowDesk가 정의 id의 desk와 열린 workflow 탭을 깨끗이 지운다", () => {
   const wfTab: TabItem = {
     key: "workflow:drop-wf",
     kind: "workflow",
@@ -878,7 +812,7 @@ test("WorkflowRemoved 시 removeWorkflowDesk가 workflow desk와 열린 workflow
   assertValid(removed.desks[MAIN_DESK]!, ["keep"]);
 });
 
-test("workflow instance desk keeps its own key/title on workflow rename and formats title/workflow in sidebar desks", () => {
+test("workflow instance desk keeps its own key/title when its workflow is removed and formats title/workflow in sidebar desks", () => {
   const wfi = "wfi_01hzzzzzzzzzzzzzzzzzzzzzza";
   let layout = addDesk(
     defaultWorkspaceLayout(),
@@ -899,18 +833,9 @@ test("workflow instance desk keeps its own key/title on workflow rename and form
   assert.equal(deskSidebarLabel(layout.desks[MAIN_DESK]!), "Main");
   assert.equal(deskSidebarLabel(layout.desks[wfi]!), "Fix auth timeout/old-wf");
 
-  const renamed = renameWorkflowDesk(layout, "old-wf", "new-wf");
-  assert.equal(renamed.active, wfi);
-  assert.equal(renamed.desks[wfi]?.label, "Fix auth timeout");
-  assert.equal(renamed.desks[wfi]?.workflow, "new-wf");
-  assert.equal(renamed.desks[wfi]?.workflowInstance, wfi);
-  assert.equal(renamed.desks[wfi]?.tabs[0]?.fields?.workflow, "new-wf");
+  // 정의가 지워져도 그 정의로 돈 instance의 desk와 run 탭은 남는다(instance는 정의가 아니라 id가 key다).
   assert.equal(
-    deskSidebarLabel(renamed.desks[wfi]!),
-    "Fix auth timeout/new-wf",
+    removeWorkflowDesk(layout, "wfl_01hzzzzzzzzzzzzzzzzzzzzzza"),
+    layout,
   );
-
-  const removed = removeWorkflowDesk(renamed, "new-wf");
-  assert.equal(removed.active, MAIN_DESK);
-  assert.equal(removed.desks[wfi], undefined);
 });

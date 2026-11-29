@@ -105,10 +105,13 @@ function resolveAction(tx: Tx, input: JobActionInput): Result<JobAction> {
       ];
       const project = targets.resolveProject(projectName);
       if (!project.ok) return project;
+      const definition = targets.resolveWorkflow(project.value, workflow);
+      if (!definition.ok) return definition;
       return ok({
         kind: "workflow_start",
         project: project.value,
         workflow,
+        workflow_id: definition.value,
         text: input.text,
         ...(input.step === undefined ? {} : { step: input.step }),
         ...(input.inputs === undefined ? {} : { inputs: input.inputs }),
@@ -453,6 +456,7 @@ export function createJobCommands(): {
             ? modesPort.workflowModesOf(
                 job.action.project as Id<"prj">,
                 job.action.workflow,
+                job.action.workflow_id,
               )
             : {};
         const escalated =

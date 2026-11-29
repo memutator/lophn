@@ -540,6 +540,7 @@ export const updateRecordCommand: CommandDefinition<
         insertFlowSdkReview(tx, {
           project: op.project,
           workflow: op.workflow,
+          workflow_id: op.workflow_id,
           session: input.session,
           decision: op.decision,
           through: op.through,

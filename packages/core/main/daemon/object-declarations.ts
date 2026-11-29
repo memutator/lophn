@@ -1,6 +1,7 @@
 import { ANNOTATION_OBJECTS } from "../../apps/annotations/objects.ts";
 import { APP_OBJECTS } from "../../apps/objects.ts";
 import { CONFIG_OBJECT_REFERENCES } from "../../config/object-references.ts";
+import { FLOW_SDK_REVIEW_OBJECTS } from "../../follow-ups/objects.ts";
 import { JOB_OBJECTS } from "../../jobs/objects.ts";
 import { HARNESS_ACCOUNT_DECLARATIONS } from "../../harness-accounts/objects.ts";
 import { agentObjects } from "../../lophn-agent/agents/objects.ts";
@@ -12,7 +13,9 @@ import type { ObjectDeclarations } from "../../object-graph/declare.ts";
 import { ARTIFACT_OBJECTS } from "../../projects/artifacts/objects.ts";
 import { PROJECT_OBJECTS } from "../../projects/objects.ts";
 import { ROUTER_OBJECTS } from "../../router/objects.ts";
+import { workflowObjects } from "../../workflows/objects.ts";
 import { agentDirectory } from "./wiring/lophn-agent-team.ts";
+import { workflowDirectoryOf } from "./wiring/workflows-files.ts";
 
 // object 사이의 참조와 수명 선언을 모으는 목록이다. 선언은 module마다의 `objects.ts`가 값으로 내고, object graph가 feature
 // module을 import하지 않도록 조립이 여기서 모아 넘긴다. writer Worker의 팀 등록 bundle과 main thread가 같은 목록을 읽는다.
@@ -27,6 +30,8 @@ export const OBJECT_DECLARATIONS: readonly ObjectDeclarations[] = [
   ROUTER_OBJECTS,
   agentObjects({ directory: agentDirectory }),
   JOB_OBJECTS,
+  workflowObjects({ directory: workflowDirectoryOf }),
+  FLOW_SDK_REVIEW_OBJECTS,
   APP_OBJECTS,
   ANNOTATION_OBJECTS,
   PROJECT_OBJECTS,

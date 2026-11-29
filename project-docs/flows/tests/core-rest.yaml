@@ -1143,11 +1143,6 @@ files:
   - path: packages/core/workflows/service_test.ts
     covers:
       - workflow-restart:flow-closed
-      - workflow-rename:renamed
-      - workflow-rename:conflict
-      - workflow-rename:not-found
-      - workflow-delete:deleted
-      - workflow-delete:not-found
       - workflow-run:started
       - workflow-run:invalid-input
       - workflow-run:forbidden
@@ -1155,7 +1150,16 @@ files:
       - workflow-override-code:conflict
       - workflow-save:saved
       - workflow-save:conflict
-    note: "켤 때 running flow instance를 닫고 다시 띄우지 않는다. agent instance는 건드리지 않는다. flow_sdk 상태 판정·차단, WorkflowRename·WorkflowDelete, 일회성/override workflow 실행(type-check 선행·승인 게이트·원본 불변), flow instance code override, edit set_participant, workflow save 승격(permission_mode 제외)을 함께 본다"
+    note: "켤 때 running flow instance를 닫고 다시 띄우지 않는다. agent instance는 건드리지 않는다. flow_sdk 상태 판정·차단, 일회성/override workflow 실행(type-check 선행·승인 게이트·원본 불변), flow instance code override, edit set_participant, workflow save 승격(permission_mode 제외)을 함께 본다"
+
+  - path: packages/core/main/daemon/wiring/workflows-delete_test.ts
+    covers:
+      - workflow-rename:renamed
+      - workflow-rename:conflict
+      - workflow-rename:not-found
+      - workflow-delete:deleted
+      - workflow-delete:not-found
+    note: "정의 폴더와 job·instance·SDK 검토 기록·session을 가진 ledger로 workflows/delete와 workflows/rename을 graph까지 돌린다. 지운 workflow를 시작하는 job과 job run·SDK 검토 기록만 지워지고 다른 project의 같은 이름 workflow의 job과 instance·session은 남으며, 이름을 바꾼 workflow의 job은 바뀐 이름으로 읽히고 바뀐 폴더로 시작된다"
 
   - path: packages/core/main/daemon/app-sender-migration_test.ts
     covers:

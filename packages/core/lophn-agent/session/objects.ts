@@ -191,6 +191,29 @@ export const SESSION_OBJECTS: ObjectDeclarations = {
             label: String(row["title"] ?? row["id"]),
           })),
     },
+    // workflow를 지워도 그 workflow의 instance가 연 session은 남는다(지난 일의 기록). origin은 instance(id)로 workflow를 가리킨다.
+    {
+      name: "lophn-agent.sessions.workflow_origin.$.instance",
+      from: "session",
+      to: "workflow",
+      by: "id",
+      table: "sessions",
+      column: "workflow_origin.$.instance",
+      on_delete: "keep",
+      on_archive: "keep",
+      find: (q, target) =>
+        q
+          .all(
+            `select id, title from sessions
+             where json_extract(workflow_origin, '$.instance') in
+               (select id from workflow_instances where workflow_id = ?)`,
+            [target],
+          )
+          .map((row) => ({
+            id: String(row["id"]),
+            label: String(row["title"] ?? row["id"]),
+          })),
+    },
     // 부모가 지워져 끊긴 사슬은 남은 가장 위가 root다(`workspaces/lifecycle.ts`의 `checkSpawnSlot`).
     {
       name: "lophn-agent.sessions.spawned_by",

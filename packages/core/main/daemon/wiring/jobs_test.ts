@@ -116,6 +116,7 @@ test("workflow_start job persists inputs and forwards them to workflowService.st
               ? { agent: "lophn_home", workspace: null }
               : undefined,
           resolveProject: () => ok(PRJ),
+          resolveWorkflow: () => ok("wfl_01hzzzzzzzzzzzzzzzzzzzzzza" as never),
         },
       ],
       [jobZonePort, { zone: () => "UTC" }],
@@ -199,6 +200,7 @@ test("workflow_start job persists inputs and forwards them to workflowService.st
       },
       instanceState: () => Promise.reject(new Error("unused")),
       isClosing: () => false,
+      workflowName: () => "release",
     });
 
     const scheduler = createJobScheduler({

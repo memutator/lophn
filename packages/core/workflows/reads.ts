@@ -381,6 +381,7 @@ export function createWorkflowReads(deps: WorkflowReadDeps = {}): {
           children.push({
             instance: child.id,
             workflow: child.workflow,
+            workflow_id: child.workflow_id ?? null,
             title: child.title ?? null,
             state: child.state,
             derived_status: deriveSummaryStatus(
@@ -429,7 +430,9 @@ export function createWorkflowReads(deps: WorkflowReadDeps = {}): {
       handle(snapshot, _ctx, input) {
         const loaded = listInstances(snapshot.sql, {
           project: input.project,
-          ...(input.workflow === undefined ? {} : { workflow: input.workflow }),
+          ...(input.workflow_id === undefined
+            ? {}
+            : { workflow_id: input.workflow_id }),
           ...(input.state === undefined ? {} : { state: input.state }),
           ...(input.one_off === undefined ? {} : { one_off: input.one_off }),
           ...(input.cursor === undefined ? {} : { after: input.cursor }),
@@ -452,6 +455,7 @@ export function createWorkflowReads(deps: WorkflowReadDeps = {}): {
             id: instance.id,
             project: instance.project,
             workflow: instance.workflow,
+            workflow_id: instance.workflow_id ?? null,
             title: instance.title ?? null,
             state: instance.state,
             open_tasks: openTasksOf(tasks.value),

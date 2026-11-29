@@ -87,6 +87,7 @@ export function insertInstance(
     id: Id<"wfi">;
     project: Id<"prj">;
     workflow: string;
+    workflow_id?: string;
     title?: string | null;
     input: string;
     inputs?: Record<string, unknown>;
@@ -127,6 +128,10 @@ export function insertInstance(
     instance.created_at,
     nextStateSeq(sql),
   ];
+  if (instance.workflow_id !== undefined) {
+    cols.push("workflow_id");
+    values.push(instance.workflow_id);
+  }
   if (
     instance.title !== undefined &&
     instance.title !== null &&
@@ -518,7 +523,7 @@ export function listInstances(
   sql: Query,
   filter: {
     project: string;
-    workflow?: string;
+    workflow_id?: string;
     state?: WorkflowState;
     one_off?: boolean;
     after?: string;
@@ -527,9 +532,9 @@ export function listInstances(
 ): Result<WorkflowInstance[]> {
   const where = ["project = ?"];
   const params: (string | number)[] = [filter.project];
-  if (filter.workflow !== undefined) {
-    where.push("workflow = ?");
-    params.push(filter.workflow);
+  if (filter.workflow_id !== undefined) {
+    where.push("workflow_id = ?");
+    params.push(filter.workflow_id);
   }
   if (filter.state !== undefined) {
     where.push("state = ?");

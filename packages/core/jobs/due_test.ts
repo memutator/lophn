@@ -10,6 +10,7 @@ import {
   jobEventPolicyPort,
   jobMachinePort,
   jobTargetAvailabilityPort,
+  jobTargetsPort,
   jobZonePort,
 } from "./ports.ts";
 import { createJobReads } from "./reads.ts";
@@ -36,6 +37,7 @@ const WORKFLOW: JobAction = {
   kind: "workflow_start",
   project: PRJ as never,
   workflow: "flow",
+  workflow_id: "wfl_01hzzzzzzzzzzzzzzzzzzzzzza" as never,
   text: "go",
 };
 
@@ -330,6 +332,7 @@ test("archived app or project jobs skip dynamically without mutating enabled, ex
           declares: () => true,
         },
       ],
+      [jobTargetsPort, { workflowName: () => null }],
       [
         jobTargetAvailabilityPort,
         {

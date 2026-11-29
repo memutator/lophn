@@ -60,6 +60,7 @@ import { artifactObjectId } from "../../../projects/artifacts/objects.ts";
 import { loadProject, loadProjects } from "../../../projects/registry/store.ts";
 import { openConnection } from "../../../storage/ledger/mod.ts";
 import { OBJECT_DECLARATIONS } from "../object-declarations.ts";
+import { createWorkflowDirectory } from "./workflows-files.ts";
 import type { WiringFactory } from "./context.ts";
 import {
   createSkillDeployments,
@@ -258,6 +259,25 @@ function immediateOfAgent(preview: ObjectPreview): string[] {
       cleanup?.id === group.reference
     ) {
       lines.push(plural(group.count, cleanup.label));
+    }
+  }
+  return lines;
+}
+
+// workflow를 지울 때 같이 지우는 것의 줄이다: 그 workflow를 시작하는 job과 flow SDK 검토 기록(kind 없는 ledger 행 group).
+function immediateOfWorkflow(preview: ObjectPreview): string[] {
+  const lines: string[] = [];
+  const jobs =
+    preview.objects.find(
+      (one) => one.outcome === "removed" && one.kind === "job",
+    )?.count ?? 0;
+  if (jobs > 0) lines.push(plural(jobs, "job"));
+  for (const group of preview.groups) {
+    if (
+      group.outcome === "removed" &&
+      group.reference === "follow-ups.flow_sdk_reviews.workflow_id"
+    ) {
+      lines.push(plural(group.count, "flow SDK review"));
     }
   }
   return lines;
@@ -1282,19 +1302,35 @@ export async function scanImpact(
     }
     const target_label = `${project.value.name}/${target.name}`;
 
-    const runningInstances = hasTable(deps.sql, "workflow_instances")
-      ? safeCount(
-          deps.sql,
-          "SELECT COUNT(*) AS n FROM workflow_instances WHERE project = ? AND workflow = ? AND state = 'running'",
-          [target.project, target.name],
-        )
-      : 0;
+    // 가리키는 쪽(instance, job, SDK 검토 기록)은 정의 id로 찾는다. id가 없는 폴더는 가리키는 쪽이 없다.
+    const workflowId = createWorkflowDirectory(deps.dataRoot).idOf(
+      target.project,
+      target.name,
+    );
+    const runningInstances =
+      workflowId !== null && hasTable(deps.sql, "workflow_instances")
+        ? safeCount(
+            deps.sql,
+            "SELECT COUNT(*) AS n FROM workflow_instances WHERE workflow_id = ? AND state = 'running'",
+            [workflowId],
+          )
+        : 0;
     const wfJobs = snapshot.jobs.filter(
       (j) =>
         j.action.kind === "workflow_start" &&
-        j.action.project === target.project &&
-        j.action.workflow === target.name,
+        workflowId !== null &&
+        j.action.workflow_id === workflowId,
     );
+    // 같이 지워지는 것은 object graph의 미리 보기가 같은 선언에서 낸다.
+    const previewed =
+      workflowId === null
+        ? null
+        : await deps.objects.preview(
+            deps.sql,
+            { kind: "workflow", id: workflowId },
+            "delete",
+          );
+    if (previewed !== null && !previewed.ok) return previewed;
 
     immediate.push(`Workflow folder workflows/${target.name} and desk layout`);
     if (runningInstances > 0) {
@@ -1302,8 +1338,8 @@ export async function scanImpact(
         `${runningInstances} running workflow instance${runningInstances === 1 ? "" : "s"}`,
       );
     }
-    if (wfJobs.length > 0) {
-      immediate.push(`${wfJobs.length} job${wfJobs.length === 1 ? "" : "s"}`);
+    if (previewed !== null) {
+      immediate.push(...immediateOfWorkflow(previewed.value));
     }
 
     for (const job of wfJobs) {

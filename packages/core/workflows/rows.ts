@@ -55,6 +55,10 @@ export function instanceFromRow(
     id: row.id,
     project: row.project,
     workflow: row.workflow,
+    workflow_id:
+      typeof row.workflow_id === "string" && row.workflow_id.length > 0
+        ? row.workflow_id
+        : null,
     title,
     input: row.input,
     ...(inputs !== undefined ? { inputs } : {}),

@@ -55,7 +55,7 @@ export interface SidebarCtx {
     readonly explorer: Omit<ExplorerPanelProps, "project" | "source">;
     readonly onOpenArtifact: (name: string) => void;
     /** Workflows 줄을 누르면 그 workflow의 탭을 연다. */
-    readonly onOpenWorkflow: (workflow: string) => void;
+    readonly onOpenWorkflow: (workflow: string, name: string) => void;
     /** 일회성 workflow 실행 줄을 누르면 그 instance 전용 desk/탭을 연다. */
     readonly onOpenWorkflowInstance?: (item: {
       readonly id: string;

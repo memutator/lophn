@@ -74,9 +74,13 @@ test("workflow artifact는 그 project의 workflows/ 밖으로 root를 풀지 �
   const { root } = await setup();
   try {
     const A = "prj_a";
+    const FLOW = "wfl_01jz0000000000000000000001";
+    const OTHER = "wfl_01jz0000000000000000000002";
     const workflows = join(root, "projects", A, "workflows");
     const folder = join(workflows, "flow", "artifacts");
+    // artifact 대상은 정의 id이고 폴더는 workflow.yaml의 id로 푼다.
     await mkdir(join(folder, "instance"), { recursive: true });
+    await writeFile(join(workflows, "flow", "workflow.yaml"), `id: ${FLOW}\n`);
     await writeFile(join(folder, "instance", "index.html"), "<html></html>");
     const outside = join(root, "outside");
     await mkdir(outside);
@@ -95,6 +99,10 @@ test("workflow artifact는 그 project의 workflows/ 밖으로 root를 풀지 �
     await mkdir(other, { recursive: true });
     await writeFile(join(other, "index.html"), "<html></html>");
     await mkdir(join(workflows, "other", "artifacts"), { recursive: true });
+    await writeFile(
+      join(workflows, "other", "workflow.yaml"),
+      `id: ${OTHER}\n`,
+    );
     await symlink(
       other,
       join(workflows, "other", "artifacts", "static"),
@@ -113,17 +121,13 @@ test("workflow artifact는 그 project의 workflows/ 밖으로 root를 풀지 �
       );
     const bad = await open("../x", "static");
     assert.equal(!bad.ok && bad.error.code, "invalid_input");
-    const missing = await open("flow", "instance");
+    const missing = await open(FLOW, "instance");
     assert.equal(!missing.ok && missing.error.code, "invalid_input");
-    const escaped = await open("flow", "static");
+    const escaped = await open(FLOW, "static");
     assert.equal(!escaped.ok && escaped.error.code, "not_found");
-    const borrowed = await open("other", "static");
+    const borrowed = await open(OTHER, "static");
     assert.equal(!borrowed.ok && borrowed.error.code, "not_found");
-    const good = await open(
-      "flow",
-      "instance",
-      "wfi_01jz0000000000000000000000",
-    );
+    const good = await open(FLOW, "instance", "wfi_01jz0000000000000000000000");
     assert.ok(good.ok && good.value.entry === "index.html");
     assert.equal(good.value.scope, "wfi_01jz0000000000000000000000");
   } finally {

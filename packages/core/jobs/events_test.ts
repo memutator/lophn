@@ -69,6 +69,7 @@ function setup() {
     [
       jobTargetsPort,
       {
+        workflowName: () => null,
         creatorOf: (session: string) =>
           session === PRIVATE_SESSION
             ? {
@@ -869,6 +870,7 @@ test("event trigger dispatch skips jobs whose target app or project is archived 
           drivenSession: () => false,
         },
       ],
+      [jobTargetsPort, { workflowName: () => null }],
       [
         jobTargetAvailabilityPort,
         {
@@ -895,6 +897,7 @@ test("event trigger dispatch skips jobs whose target app or project is archived 
             kind: "workflow_start";
             project: string;
             workflow: string;
+            workflow_id: string;
             text: string;
           }
         | {
@@ -939,6 +942,7 @@ test("event trigger dispatch skips jobs whose target app or project is archived 
         kind: "workflow_start",
         project: PRJ_A,
         workflow: "review",
+        workflow_id: "wfl_01hzzzzzzzzzzzzzzzzzzzzzza",
         text: "go",
       },
     );

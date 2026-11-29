@@ -22,6 +22,7 @@ import type {
   Tx,
 } from "../../../protocol/server/mod.ts";
 import {
+  FLOW_SDK_REVIEWS_WORKFLOW_ID_SCHEMA_STEP,
   FOLLOW_UP_SESSION_SCHEMA_STEP,
   loadLastFlowSdkReview,
   loadLastPlatformReview,
@@ -405,6 +406,7 @@ test("observeVersion tracks platform_notes_changed and seeds platform_reviews on
       ...sdkReviewSchemaSteps,
       WORKSPACE_LIFECYCLE_SCHEMA_STEP,
       FOLLOW_UP_SESSION_SCHEMA_STEP,
+      FLOW_SDK_REVIEWS_WORKFLOW_ID_SCHEMA_STEP,
     ]) {
       s.db.exec(step.sql);
     }
@@ -644,6 +646,7 @@ test("updateRecordCommand atomically records app_sdk, flow_sdk, and platform dec
       ...sdkReviewSchemaSteps,
       WORKSPACE_LIFECYCLE_SCHEMA_STEP,
       FOLLOW_UP_SESSION_SCHEMA_STEP,
+      FLOW_SDK_REVIEWS_WORKFLOW_ID_SCHEMA_STEP,
       ...conversationTestSteps,
     ]) {
       db.exec(step.sql);
@@ -805,6 +808,7 @@ test("updateRecordCommand atomically records app_sdk, flow_sdk, and platform dec
       kind: "flow_sdk" as const,
       project: PROJECT,
       workflow: "nightly-sync",
+      workflow_id: "wfl_01hzzzzzzzzzzzzzzzzzzzzzza",
       decision: "update" as const,
       through: "2.0.0",
       items: [
@@ -901,7 +905,11 @@ test("updateRecordCommand atomically records app_sdk, flow_sdk, and platform dec
     ],
   );
   assert.strictEqual(
-    loadLastFlowSdkReview(accepted.sql, PROJECT, "nightly-sync")?.through,
+    loadLastFlowSdkReview(
+      accepted.sql,
+      PROJECT,
+      "wfl_01hzzzzzzzzzzzzzzzzzzzzzza",
+    )?.through,
     "2.0.0",
   );
   assert.strictEqual(

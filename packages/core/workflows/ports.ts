@@ -43,6 +43,8 @@ export type WorkflowDirectory = {
   idOf(project: string, name: string): string | null;
   // id의 정의 자리. 없으면 null.
   where(id: string): { project: string; name: string } | null;
+  // project의 이름(사람이 보는 `<project 이름>/<name>`의 앞). 모르면 null.
+  projectName(project: string): string | null;
   // id를 가진 정의 전부(declaration은 workflow.yaml의 글). file 안의 값을 찾는 선언이 쓴다.
   definitions(): readonly {
     id: string;
@@ -73,33 +75,6 @@ export type WorkflowFiles = {
     name: string,
     declaration: string,
   ): Promise<Result<void>>;
-};
-
-// workflow 이름 변경·삭제 시 ledger(workflow_instances·flow_sdk_reviews·jobs), 창 layout, event 반영 port.
-export type WorkflowLifecycle = {
-  renameLedger(
-    project: Id<"prj">,
-    from: string,
-    to: string,
-  ): Promise<Result<{ updated_jobs: number }>>;
-  deleteLedger(
-    project: Id<"prj">,
-    name: string,
-  ): Promise<Result<{ erased_jobs: number }>>;
-  updateLayoutOnRename?(
-    project: Id<"prj">,
-    from: string,
-    to: string,
-  ): Promise<void>;
-  updateLayoutOnDelete?(project: Id<"prj">, name: string): Promise<void>;
-  publishRenamed?(
-    project: Id<"prj">,
-    from: string,
-    to: string,
-    updatedJobs: number,
-  ): void;
-  publishRemoved?(project: Id<"prj">, name: string, erasedJobs: number): void;
-  publishImported?(project: Id<"prj">, name: string): void;
 };
 
 export type WorkflowProjects = {

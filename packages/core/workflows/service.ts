@@ -101,7 +101,6 @@ import type {
   WorkflowFiles,
   WorkflowFlowChecker,
   WorkflowFlows,
-  WorkflowLifecycle,
   WorkflowPermissionModes,
   WorkflowProjects,
   WorkflowRemote,
@@ -111,6 +110,7 @@ import type {
   WorkflowTurns,
   WorkflowWorktrees,
 } from "./ports.ts";
+import type { ObjectGraphMain } from "../object-graph/ports.ts";
 import { deriveWorkflowStatus } from "./reads.ts";
 import { remoteTurnEndedText } from "./remote.ts";
 import { mergeWorkflowFiles } from "./snapshot.ts";
@@ -344,7 +344,8 @@ export function createWorkflowService(
     remote: WorkflowRemote;
     snapshots?: WorkflowSnapshots;
     flowChecker?: WorkflowFlowChecker;
-    lifecycle?: WorkflowLifecycle;
+    // workflow 지우기가 부르는 그래프다(`ObjectGraphMain.remove`). 없으면 지우는 길이 폴더만 지운다.
+    objects?: Pick<ObjectGraphMain, "remove">;
     worktrees?: WorkflowWorktrees;
     agentPorts?: AgentPrimitivePorts;
     onTitleNeeded?: (request: WorkflowTitleRequest) => void;
@@ -363,7 +364,7 @@ export function createWorkflowService(
     remote,
     snapshots,
     flowChecker,
-    lifecycle,
+    objects,
     worktrees,
     rememberedModesOf,
     agentDefaultModeOf,
@@ -1207,6 +1208,7 @@ export function createWorkflowService(
         id,
         project: project.value.id,
         workflow: name,
+        ...(file.id != null ? { workflow_id: file.id } : {}),
         ...(initialTitle !== null ? { title: initialTitle } : {}),
         input: input.text,
         ...(validatedInputs !== undefined ? { inputs: validatedInputs } : {}),
@@ -1300,6 +1302,7 @@ export function createWorkflowService(
       id,
       project: project.value.id,
       workflow: name,
+      ...(file.id != null ? { workflow_id: file.id } : {}),
       ...(initialTitle !== null ? { title: initialTitle } : {}),
       input: input.text,
       ...(validatedInputs !== undefined ? { inputs: validatedInputs } : {}),
@@ -2567,37 +2570,11 @@ export function createWorkflowService(
         input.to,
       );
       if (!renamed.ok) return renamed;
-      let updatedJobs = 0;
-      if (lifecycle !== undefined) {
-        const ledger = await lifecycle.renameLedger(
-          project.value.id,
-          input.from,
-          input.to,
-        );
-        if (!ledger.ok) {
-          await files
-            .rename(project.value.id, input.to, input.from)
-            .catch(() => {});
-          return ledger;
-        }
-        updatedJobs = ledger.value.updated_jobs;
-        await lifecycle.updateLayoutOnRename?.(
-          project.value.id,
-          input.from,
-          input.to,
-        );
-        lifecycle.publishRenamed?.(
-          project.value.id,
-          input.from,
-          input.to,
-          updatedJobs,
-        );
-      }
+      // 가리키는 쪽(job, instance, SDK 검토 기록, 창 배치)은 바뀌지 않는 정의 id를 쓰므로 고칠 것이 없다.
       return ok({
         project: project.value.id,
         from: input.from,
         to: input.to,
-        updated_jobs: updatedJobs,
       });
     },
 
@@ -2613,16 +2590,24 @@ export function createWorkflowService(
       if (!project.ok) return project;
       const listed = await files.list(project.value.id);
       if (!listed.ok) return listed;
-      if (!listed.value.some((f) => f.name === input.name)) {
+      const definition = listed.value.find((f) => f.name === input.name);
+      if (definition === undefined) {
         return fail("not_found", "workflow not found");
       }
       if (typeof files.remove !== "function") {
         return fail("unavailable", "workflow delete is not configured");
       }
+      // 정의 id가 없는 폴더(workflow.yaml이 없거나 읽히지 않는다)는 가리키는 쪽이 없다. 폴더만 지운다.
+      const workflowId = definition.id ?? null;
       const running = await store.running();
       if (!running.ok) return running;
       for (const inst of running.value) {
-        if (inst.project === project.value.id && inst.workflow === input.name) {
+        if (
+          inst.project === project.value.id &&
+          (workflowId === null
+            ? inst.workflow === input.name && inst.workflow_id == null
+            : inst.workflow_id === workflowId)
+        ) {
           const stopped = await stopRecursive(
             inst.id as Id<"wfi">,
             { kind: "user" },
@@ -2633,19 +2618,20 @@ export function createWorkflowService(
           }
         }
       }
+      // 그 workflow를 시작하는 job과 SDK 검토 기록은 그래프가 같은 tx에서 지우고 창 배치는 commit 뒤 정리가 지운다. 폴더는 그 뒤에 지운다.
       let erasedJobs = 0;
-      if (lifecycle !== undefined) {
-        const ledger = await lifecycle.deleteLedger(
-          project.value.id,
-          input.name,
-        );
-        if (!ledger.ok) return ledger;
-        erasedJobs = ledger.value.erased_jobs;
+      if (workflowId !== null && objects !== undefined) {
+        const graph = await objects.remove({
+          kind: "workflow",
+          id: workflowId,
+        });
+        if (!graph.ok) return graph;
+        erasedJobs = graph.value.removed.filter(
+          (one) => one.kind === "job",
+        ).length;
       }
       const removed = await files.remove(project.value.id, input.name);
       if (!removed.ok) return removed;
-      await lifecycle?.updateLayoutOnDelete?.(project.value.id, input.name);
-      lifecycle?.publishRemoved?.(project.value.id, input.name, erasedJobs);
       return ok({
         project: project.value.id,
         name: input.name,
@@ -2687,7 +2673,6 @@ export function createWorkflowService(
         { overwrite: input.overwrite === true },
       );
       if (!imported.ok) return imported;
-      lifecycle?.publishImported?.(project.value.id, input.name);
       return ok({
         project: project.value.id,
         name: input.name,
@@ -3324,6 +3309,7 @@ export function createWorkflowService(
           id,
           project: project.value.id,
           workflow: name,
+          ...(file.id != null ? { workflow_id: file.id } : {}),
           ...(initialTitle !== null ? { title: initialTitle } : {}),
           input: input.text,
           ...(validatedInputs !== undefined ? { inputs: validatedInputs } : {}),
@@ -3417,6 +3403,7 @@ export function createWorkflowService(
         id,
         project: project.value.id,
         workflow: name,
+        ...(file.id != null ? { workflow_id: file.id } : {}),
         ...(initialTitle !== null ? { title: initialTitle } : {}),
         input: input.text,
         ...(validatedInputs !== undefined ? { inputs: validatedInputs } : {}),
@@ -3722,7 +3709,6 @@ export function createWorkflowService(
         { overwrite: input.overwrite === true },
       );
       if (!written.ok) return written;
-      lifecycle?.publishImported?.(instance.project as Id<"prj">, input.name);
       return ok({
         project: instance.project as Id<"prj">,
         name: input.name,

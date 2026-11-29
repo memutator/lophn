@@ -43,11 +43,13 @@ import {
   loadSession,
   workspaceOf,
 } from "../../../lophn-agent/session/model.ts";
+import type { ObjectRef } from "../../../../protocol/objects/kinds.ts";
 import type { ObjectGraphMain } from "../../../object-graph/ports.ts";
 import type { MemoryHandler } from "../../../server/mod.ts";
 import { openConnection, type Writer } from "../../../storage/ledger/mod.ts";
 import type { WiringFactory } from "./context.ts";
 import { createSkillDeployments } from "./skill-deploy.ts";
+import { createWorkflowDirectory } from "./workflows-files.ts";
 import {
   type ImpactReadResult,
   type Receivers,
@@ -474,47 +476,6 @@ function persistFollowUps(
   }
 }
 
-function summarizeJobRow(row: Record<string, unknown>): string {
-  const every =
-    row["every"] === null || row["every"] === undefined
-      ? null
-      : String(row["every"]);
-  const at =
-    row["at"] === null || row["at"] === undefined ? null : String(row["at"]);
-  let cadence = "scheduled";
-  if (every !== null) {
-    cadence = at !== null ? `every ${every} at ${at}` : `every ${every}`;
-  } else if (typeof row["trigger"] === "string") {
-    try {
-      const trigger = JSON.parse(row["trigger"]) as {
-        source?: string;
-        event?: string;
-      };
-      if (trigger.source && trigger.event) {
-        cadence = `on ${trigger.source}.${trigger.event}`;
-      }
-    } catch {
-      // keep fallback
-    }
-  }
-  let actionDesc = "action";
-  if (typeof row["action"] === "string") {
-    try {
-      const action = JSON.parse(row["action"]) as Record<string, unknown>;
-      if (action["kind"] === "agent_run") {
-        actionDesc = `agent ${String(action["agent"] ?? "")}`;
-      } else if (action["kind"] === "tool_run") {
-        actionDesc = `tool ${String(action["app"] ?? "")}.${String(action["tool"] ?? "")}`;
-      } else if (action["kind"] === "workflow_start") {
-        actionDesc = `workflow ${String(action["project"] ?? "")}/${String(action["workflow"] ?? "")}`;
-      }
-    } catch {
-      // keep fallback
-    }
-  }
-  return `${cadence} -> ${actionDesc}`;
-}
-
 function snapshotAppJobs(ledgerPath: string, appId: string): ErasedJobSpec[] {
   const opened = openConnection(ledgerPath);
   if (!opened.ok) return [];
@@ -530,45 +491,15 @@ function snapshotAppJobs(ledgerPath: string, appId: string): ErasedJobSpec[] {
   }
 }
 
-// target(agent)을 가리켜 같이 지워질 job의 제목과 요약이다. 지우는 job과 같은 선언에서 나온다(`jobsReferencing`).
+// target(agent, workflow)을 가리켜 같이 지워질 job의 제목과 요약이다. 지우는 job과 같은 선언에서 나온다(`jobsReferencing`).
 function snapshotJobsReferencing(
   ledgerPath: string,
-  target: Id<"agt">,
+  target: ObjectRef,
 ): ErasedJobSpec[] {
   const opened = openConnection(ledgerPath);
   if (!opened.ok) return [];
   try {
-    return jobsReferencing(opened.value.sql, { kind: "agent", id: target });
-  } catch {
-    return [];
-  } finally {
-    opened.value.close();
-  }
-}
-
-function snapshotWorkflowJobs(
-  ledgerPath: string,
-  project: string,
-  name: string,
-): ErasedJobSpec[] {
-  const opened = openConnection(ledgerPath);
-  if (!opened.ok) return [];
-  try {
-    const { sql } = opened.value;
-    if (!hasTable(sql, "jobs")) return [];
-    const rows = sql.all(
-      `SELECT id, title, every, at, trigger, action FROM jobs
-       WHERE json_extract(action, '$.kind') = 'workflow_start'
-         AND json_extract(action, '$.project') = ?1
-         AND json_extract(action, '$.workflow') = ?2
-       ORDER BY id`,
-      [project, name],
-    );
-    return rows.map((row) => ({
-      id: String(row["id"]) as Id<"job">,
-      title: String(row["title"]),
-      summary: summarizeJobRow(row),
-    }));
+    return jobsReferencing(opened.value.sql, target);
   } catch {
     return [];
   } finally {
@@ -888,10 +819,21 @@ export function wrapCascadeMemoryHandlers(
           : null;
       const scanned =
         target === null ? null : await scanTargetImpact(deps, target);
-      const erasedJobs =
+      // 지워질 job은 지우기 앞에 읽는다: commit 뒤에는 job 행이 없다.
+      const workflowId =
         parsed.success && projectId !== null
-          ? snapshotWorkflowJobs(deps.ledgerPath, projectId, parsed.data.name)
-          : [];
+          ? createWorkflowDirectory(deps.dataRoot).idOf(
+              projectId,
+              parsed.data.name,
+            )
+          : null;
+      const erasedJobs =
+        workflowId === null
+          ? []
+          : snapshotJobsReferencing(deps.ledgerPath, {
+              kind: "workflow",
+              id: workflowId,
+            });
       const done = await origWorkflowDelete(who, rawInput, credential);
       if (!done.ok || target === null || !parsed.success) return done;
       const cascaded = await runDeleteCascade(deps, {
@@ -974,7 +916,10 @@ export function createDeleteCascadeWriter(
         const erasedJobs =
           agentId === null
             ? []
-            : snapshotJobsReferencing(deps.ledgerPath, agentId);
+            : snapshotJobsReferencing(deps.ledgerPath, {
+                kind: "agent",
+                id: agentId,
+              });
         const done = await inner.command(auth, envelope);
         if (!done.ok || done.value.replayed || target === null) return done;
         const cascaded = await runDeleteCascade(deps, {

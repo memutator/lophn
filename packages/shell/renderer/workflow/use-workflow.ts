@@ -15,6 +15,7 @@ import {
 } from "../../../protocol/lophn-agent/turn-values.ts";
 import { CODING_BUILTINS } from "../../../protocol/lophn-agent/workspaces.ts";
 import { useFollowedRead } from "../desktop/connection/core-read.ts";
+import { isWorkflowId } from "./model.ts";
 import type {
   CallableAgentOptionView,
   WorkflowEntryView,
@@ -112,10 +113,10 @@ export function useWorkflow({
   source: WorkspaceSource;
   /** prj id. */
   project: string;
-  /** workflow 이름(slug). */
+  /** 정의 id(definition 탭). 일회성이나 지운 workflow의 instance 탭은 기록된 이름이다. */
   workflow: string;
   instance: string | null;
-  onInstance: (instance: string | null) => void;
+  onInstance: (instance: string | null, definition?: string) => void;
   onStarted?: (started: {
     readonly instance: string;
     readonly title: string | null;
@@ -158,7 +159,12 @@ export function useWorkflow({
         haveDefinitions.current = true;
         setDefinitions({
           state: "ready",
-          entry: result.value.find((item) => item.name === workflow) ?? null,
+          entry:
+            result.value.find((item) =>
+              isWorkflowId(workflow)
+                ? item.id === workflow
+                : item.name === workflow,
+            ) ?? null,
           callableAgents: result.callableAgents ?? [],
         });
       } else if (haveDefinitions.current) {
@@ -174,7 +180,11 @@ export function useWorkflow({
 
   // instance 이름은 project·workflow를 싣지 않아 어느 instance가 바뀌어도 목록을 다시 읽는다.
   const instancesRead = useFollowedRead(
-    () => source.workflowInstances({ project, workflow }),
+    // 이름뿐인 workflow(일회성, 지운 workflow의 instance 탭)는 정의가 없어 읽을 목록이 없다.
+    () =>
+      isWorkflowId(workflow)
+        ? source.workflowInstances({ project, workflow_id: workflow })
+        : Promise.resolve({ ok: true as const, value: [] }),
     ["workflow_instances"],
     `${project}\0${workflow}`,
   );
@@ -202,6 +212,8 @@ export function useWorkflow({
   };
 
   const entry = definitions.state === "ready" ? definitions.entry : null;
+  // 알림에 보이는 이름이다: 정의의 지금 이름, 없으면 탭이 가진 값.
+  const label = entry?.name ?? workflow;
   const callableAgents =
     definitions.state === "ready" ? definitions.callableAgents : [];
 
@@ -373,7 +385,7 @@ export function useWorkflow({
       });
       if (!result.ok) {
         setNotice({
-          title: t("workflow.title.start-failed", { workflow }),
+          title: t("workflow.title.start-failed", { workflow: label }),
           body:
             result.message === "invalid_input"
               ? t("workflow.error.start-invalid-inputs")
@@ -398,7 +410,7 @@ export function useWorkflow({
       void source.stopWorkflow(instance).then((result) => {
         if (!result.ok) {
           setNotice({
-            title: t("workflow.title.stop-failed", { workflow }),
+            title: t("workflow.title.stop-failed", { workflow: label }),
             body: t("workflow.error.stop-failed"),
           });
         }
@@ -410,7 +422,7 @@ export function useWorkflow({
       void source.retryWorkflowTask(instance, step).then((result) => {
         if (!result.ok) {
           setNotice({
-            title: t("workflow.title.retry-failed", { workflow }),
+            title: t("workflow.title.retry-failed", { workflow: label }),
             body: t("workflow.error.retry-failed"),
           });
         }
@@ -422,7 +434,7 @@ export function useWorkflow({
       void source.resumeWorkflow(instance, { useLatestCode }).then((result) => {
         if (!result.ok) {
           setNotice({
-            title: t("workflow.title.resume-failed", { workflow }),
+            title: t("workflow.title.resume-failed", { workflow: label }),
             body: t("workflow.error.resume-failed"),
           });
         }
@@ -444,12 +456,12 @@ export function useWorkflow({
       if (openWorkflowEditor === undefined || onOpenEditor == null) return;
       void openWorkflowEditor({
         project,
-        workflow,
+        workflow: label,
         ...(targetInstance === undefined ? {} : { instance: targetInstance }),
       }).then((result) => {
         if (!result.ok) {
           setNotice({
-            title: t("workflow.title.open-editor-failed", { workflow }),
+            title: t("workflow.title.open-editor-failed", { workflow: label }),
             body: t("workflow.error.open-editor-failed"),
           });
           return;
@@ -476,7 +488,9 @@ export function useWorkflow({
             );
             if (!saved.ok) {
               setNotice({
-                title: t("workflow.title.save-default-failed", { workflow }),
+                title: t("workflow.title.save-default-failed", {
+                  workflow: label,
+                }),
                 body: t("workflow.error.remember-modes-failed"),
               });
               return false;
@@ -496,7 +510,9 @@ export function useWorkflow({
             );
             if (!saved.ok) {
               setNotice({
-                title: t("workflow.title.save-default-failed", { workflow }),
+                title: t("workflow.title.save-default-failed", {
+                  workflow: label,
+                }),
                 body: t("workflow.error.remember-modes-failed"),
               });
               return false;
@@ -522,7 +538,9 @@ export function useWorkflow({
             });
             if (!result.ok) {
               setNotice({
-                title: t("workflow.title.save-default-failed", { workflow }),
+                title: t("workflow.title.save-default-failed", {
+                  workflow: label,
+                }),
                 body: t("workflow.error.save-default-failed"),
               });
               return false;

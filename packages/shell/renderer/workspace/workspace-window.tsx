@@ -156,7 +156,6 @@ import {
   removeDesk,
   removeWorkflowDesk,
   renameDesk,
-  renameWorkflowDesk,
   restoreFloat,
   selectTab,
   setActiveDesk,
@@ -1042,13 +1041,14 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     commit(next, true, true);
   };
   // 사라진 workflow 정의의 desk만 Main으로 합친다. 일회성 등 instance 전용 desk는 폴더가 없으므로 건드리지 않는다.
-  const mergeVanished = (liveNames: readonly string[]) =>
+  // `liveRefs`는 목록 항목의 정의 id다(workflow.yaml이 없는 폴더는 이름).
+  const mergeVanished = (liveRefs: readonly string[]) =>
     mergeDesks(
       Object.values(latestLayout.current.desks).filter(
         (item) =>
           item.workflow !== undefined &&
           item.workflowInstance === undefined &&
-          !liveNames.includes(item.workflow),
+          !liveRefs.includes(item.workflow),
       ),
     );
 
@@ -1062,7 +1062,9 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     void source.workflows(mine).then((result) => {
       if (shownProject.current !== mine) return;
       setWorkflowList(result);
-      if (result.ok) mergeVanished(result.value.map((entry) => entry.name));
+      if (result.ok) {
+        mergeVanished(result.value.map((entry) => entry.id ?? entry.name));
+      }
     });
   };
   const readRunningWorkflows = useCallback(() => {
@@ -1126,52 +1128,89 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     if (changed) commitRef.current(next, true, true);
   }, [runningWorkflows]);
 
-  // workflow 이름 변경·삭제 event는 workflow 목록을 다시 읽기 전에 layout desk를 원자적으로 맞춰
-  // rename된 workflow desk가 `mergeVanished`로 Main에 합쳐지지 않게 한다.
+  // workflow를 지우면(`ObjectRemoved`) 그 정의 id를 가진 desk와 탭을 걷어 낸다. 이름을 바꾸면 desk·탭의 key가 정의 id라 그대로이고
+  // 이름은 `StateChanged{projects}` 뒤 목록을 다시 읽어 바뀐다(아래 effect).
   useEffect(() => {
     if (projectId === null) return;
-    return data.events.subscribe(
-      { types: ["WorkflowRenamed", "WorkflowRemoved"] },
-      (message) => {
-        if (message.kind !== "event") return;
-        const { event } = message;
-        if (event.type === "WorkflowRenamed" && event.subject === projectId) {
-          const next = renameWorkflowDesk(
-            latestLayout.current,
-            event.payload.from,
-            event.payload.to,
-          );
-          if (next !== latestLayout.current) {
-            commitRef.current(next, true, true);
-          }
-          readWorkflowsRef.current();
-          return;
-        }
-        if (event.type === "WorkflowRemoved" && event.subject === projectId) {
-          const current = latestLayout.current;
-          const next = removeWorkflowDesk(current, event.payload.name);
-          if (next !== current) {
-            const stillDetached = new Set(
-              Object.values(next.desks).flatMap((item) =>
-                item.detached.map((entry) => entry.tab.key),
-              ),
-            );
-            for (const item of Object.values(current.desks)) {
-              for (const entry of item.detached) {
-                if (!stillDetached.has(entry.tab.key)) {
-                  void props.detached
-                    ?.close({ key: entry.tab.key })
-                    .catch(() => {});
-                }
-              }
+    return data.events.subscribe({ types: ["ObjectRemoved"] }, (message) => {
+      if (message.kind !== "event") return;
+      const { event } = message;
+      if (event.type !== "ObjectRemoved" || event.payload.kind !== "workflow") {
+        return;
+      }
+      const current = latestLayout.current;
+      const next = removeWorkflowDesk(current, event.subject);
+      if (next !== current) {
+        const stillDetached = new Set(
+          Object.values(next.desks).flatMap((item) =>
+            item.detached.map((entry) => entry.tab.key),
+          ),
+        );
+        for (const item of Object.values(current.desks)) {
+          for (const entry of item.detached) {
+            if (!stillDetached.has(entry.tab.key)) {
+              void props.detached
+                ?.close({ key: entry.tab.key })
+                .catch(() => {});
             }
-            commitRef.current(next, true, true);
           }
-          readWorkflowsRef.current();
         }
-      },
-    );
+        commitRef.current(next, true, true);
+      }
+      readWorkflowsRef.current();
+    });
   }, [data.events, projectId, props.detached]);
+
+  // 정의 desk와 정의 탭의 이름은 목록의 지금 이름이다: key는 정의 id라 이름을 바꿔도 그대로이고 이름 칸만 맞춘다.
+  useEffect(() => {
+    if (workflowList?.ok !== true) return;
+    const nameOf = new Map(
+      workflowList.value.flatMap((entry) =>
+        entry.id === null ? [] : [[entry.id, entry.name] as const],
+      ),
+    );
+    let next = latestLayout.current;
+    for (const desk of Object.values(next.desks)) {
+      const name =
+        desk.workflowInstance === undefined && desk.workflow !== undefined
+          ? nameOf.get(desk.workflow)
+          : undefined;
+      if (name !== undefined && desk.label !== name) {
+        next = updateDesk(next, desk.key, (d) => ({ ...d, label: name }));
+      }
+    }
+    const retitle = (tab: TabItem): TabItem => {
+      const ref = tab.fields?.workflow;
+      const name = typeof ref === "string" ? nameOf.get(ref) : undefined;
+      if (name === undefined || tab.title === name) return tab;
+      // 정의 탭은 늘 지금 이름이다. artifact 탭은 page가 제목을 주기 전의 id 제목만 바꾼다.
+      return (tab.kind === "workflow" && tab.fields?.instance === undefined) ||
+        (tab.kind === "artifact" && tab.title === ref)
+        ? { ...tab, title: name }
+        : tab;
+    };
+    next = {
+      ...next,
+      desks: Object.fromEntries(
+        Object.entries(next.desks).map(([key, desk]) => {
+          const tabs = desk.tabs.map(retitle);
+          return [
+            key,
+            tabs.some((tab, at) => tab !== desk.tabs[at])
+              ? { ...desk, tabs }
+              : desk,
+          ];
+        }),
+      ),
+    };
+    if (
+      Object.entries(next.desks).some(
+        ([key, desk]) => desk !== latestLayout.current.desks[key],
+      )
+    ) {
+      commitRef.current(next, true, true);
+    }
+  }, [workflowList]);
 
   // 파일을 고치면(저장 상태가 바뀌면) 그 preview 탭을 고정한다. 저장 안 된 탭이 preview로 사라지지 않게
   // 하는 첫 번째 장치이고, 두 번째는 openTab이 저장 안 된 preview 탭을 바꿔 쓰지 않는 것이다.
@@ -1284,7 +1323,8 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
         key;
       return addDesk(all, key, label, workflowName, key);
     }
-    return addDesk(all, key, key, key);
+    // 정의 desk의 key는 정의 id다. 이름 칸은 탭 제목(지금 이름)에서 오고 목록을 읽으면 맞춰진다.
+    return addDesk(all, key, hint?.label ?? key, key);
   };
 
   // 탭을 desk 끝에 붙이고 고른다. 같은 key가 어느 desk에 있으면 새로 붙이지 않고 그 desk로 건너가 고른다
@@ -4125,9 +4165,9 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
   const workflowClassOptions: DeskOption[] = [];
   if (workflowList?.ok === true) {
     for (const entry of workflowList.value) {
-      definitionNames.add(entry.name);
+      definitionNames.add(entry.id ?? entry.name);
       workflowClassOptions.push({
-        key: entry.name,
+        key: entry.id ?? entry.name,
         label: entry.name,
         section: "workflows",
         workflow: true,
@@ -4189,7 +4229,13 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
       return;
     }
     if (Object.hasOwn(latestLayout.current.desks, key)) switchDesk(key);
-    else openWorkflow(host, key);
+    else {
+      const entry =
+        workflowList?.ok === true
+          ? workflowList.value.find((item) => (item.id ?? item.name) === key)
+          : undefined;
+      openWorkflow(host, key, undefined, entry?.name);
+    }
   };
   const renameDeskOrInstance = (key: string, label: string) => {
     const trimmed = label.trim();
@@ -4257,7 +4303,8 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
             view: loaded.project,
             source,
             onOpenArtifact: (name) => openArtifact(host, name),
-            onOpenWorkflow: (workflow) => openWorkflow(host, workflow),
+            onOpenWorkflow: (workflow, name) =>
+              openWorkflow(host, workflow, undefined, name),
             onOpenWorkflowInstance: (item) =>
               openWorkflowInstance(
                 host,

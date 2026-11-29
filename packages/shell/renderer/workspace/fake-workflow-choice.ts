@@ -49,6 +49,7 @@ const STEPS = [
 ] as const;
 
 export const FAKE_CHOICE_WORKFLOW: WorkflowEntryView = {
+  id: "wfl_fakefeaturebuild",
   key: "phroner/feature-build",
   project: PROJECT,
   name: "feature-build",

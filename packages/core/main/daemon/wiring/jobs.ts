@@ -69,6 +69,10 @@ import {
   type FlowEventRegistry,
 } from "../../../workflows/event-subscriptions.ts";
 import type { WiringContext, WiringFactory } from "./context.ts";
+import {
+  assignWorkflowIds,
+  createWorkflowDirectory,
+} from "./workflows-files.ts";
 
 // scheduler가 차례를 가져가고 줄을 닫고 workflow instance 상태를 읽는 core 안 machine 자격이다.
 // 기동 때 ledger에 기록한다.
@@ -99,6 +103,21 @@ const WAIT_MS = 60_000;
 
 // 다른 컴퓨터의 event를 때로 건 `jobs/create`의 `trigger.machine`을 저장 전에 `mch_`로 푼다. 명단은 main thread에만 있어 tx 안에서는 풀 수 없다.
 // 못 풀면 `not_found`, 이름이 겹치면 후보와 `invalid_input`이고(resolveMachine), 이 컴퓨터를 가리키면 `invalid_input`이다(그 칸을 빼면 된다).
+// 정의는 agent가 file tool로 쓰므로 목록을 한 번도 읽지 않았으면 id가 없다. workflow_start job을 만들기 앞서 id를 준다(tx 안에서는 file을 쓰지 않는다).
+export function withWorkflowIds(inner: Writer, give: () => void): Writer {
+  return {
+    ...inner,
+    command(ctx, envelope) {
+      const action =
+        envelope.command === jobCreate.name
+          ? (envelope.input as { action?: { kind?: unknown } }).action
+          : undefined;
+      if (action?.kind === "workflow_start") give();
+      return inner.command(ctx, envelope);
+    },
+  };
+}
+
 export function withTriggerMachine(
   inner: Writer,
   resolve: (ref: string) => Result<MachineCandidate> | undefined,
@@ -144,15 +163,25 @@ export function createJobStarter(deps: {
   runService: Pick<WiringContext["runService"], "start" | "wait">;
   instanceState: JobStarter["instanceState"];
   isClosing: () => boolean;
+  // 정의 id의 지금 이름. 정의가 없으면 null이다.
+  workflowName(workflow: string): string | null;
 }): JobStarter {
   return {
     async start(job, jobRun) {
       const action = job.action;
       if (action.kind === "workflow_start") {
+        // job은 정의 id로 가리키고 이름은 시작할 때 푼다(이름을 바꿔도 job은 바뀐 폴더로 시작한다).
+        const name =
+          action.workflow_id === undefined
+            ? null
+            : deps.workflowName(action.workflow_id);
+        if (name === null) {
+          return err({ code: "not_found", message: "workflow not found" });
+        }
         // event job은 시작 입력 글을 JSON으로 준다: 고정한 글과 event(data).
         const started = await deps.workflowService.start(
           {
-            workflow: `${action.project}/${action.workflow}`,
+            workflow: `${action.project}/${name}`,
             text:
               jobRun.event === null
                 ? action.text
@@ -439,6 +468,8 @@ export const jobsWiring: WiringFactory = () => {
           return done.ok ? ok(done.value.instance.state) : done;
         },
         isClosing: () => closing,
+        workflowName: (workflow) =>
+          createWorkflowDirectory(ctx.root.path).where(workflow)?.name ?? null,
       });
 
       // event를 때로 가진 승인한 켜진 job이 있는 (앱 id 또는 null=lophn, event). event 전달이 job에 관심이 있는지 거르는 표다.
@@ -589,7 +620,12 @@ export const jobsWiring: WiringFactory = () => {
         store,
         starter,
         logger: ctx.telemetry.logger,
-        async workflowModesOf(project, workflow) {
+        async workflowModesOf(project, recorded, workflowId) {
+          const workflow =
+            (workflowId === undefined
+              ? null
+              : createWorkflowDirectory(ctx.root.path).where(workflowId)
+                  ?.name) ?? recorded;
           const remembered =
             ctx.settings.get(workflowModesSetting)?.[`${project}/${workflow}`];
           const globalDefault =
@@ -663,8 +699,17 @@ export const jobsWiring: WiringFactory = () => {
         // 화면에 알리는 것은 job command의 `changes`(`jobs`)다.
         writer: (inner) =>
           withAfterCommit(
-            withTriggerMachine(inner, (ref) =>
-              ctx.peek.machineLinks?.resolve(ref),
+            withWorkflowIds(
+              withTriggerMachine(inner, (ref) =>
+                ctx.peek.machineLinks?.resolve(ref),
+              ),
+              () => {
+                try {
+                  assignWorkflowIds(ctx.root.path, ids);
+                } catch {
+                  // id를 못 적으면 job을 만들 때 정의를 찾지 못해 not_found로 끝난다.
+                }
+              },
             ),
             (actions) => {
               for (const action of actions) {

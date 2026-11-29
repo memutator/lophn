@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import {
   artifactNameSchema,
+  workflowIdSchema,
   workflowNameSchema,
 } from "../../../ipc/artifact.ts";
 import { defineTabKind } from "./kind.ts";
@@ -34,7 +35,7 @@ const layout = z
       .optional(),
     name: artifactNameSchema.optional(),
     path: z.string().min(1).max(4096).optional(),
-    workflow: workflowNameSchema.optional(),
+    workflow: workflowIdSchema.or(workflowNameSchema).optional(),
     view: z.enum(["static", "instance"]).optional(),
     instance: z
       .string()

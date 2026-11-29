@@ -516,7 +516,7 @@ const rename = defineCommand({
   name: "workflow.rename",
   summary: "Rename a workflow in a project",
   description:
-    "Rename a workflow folder and update its ledger instances, flow_sdk reviews, workflow_start jobs, and desk layout. Omit --project when running in that project workspace.",
+    "Rename a workflow folder. Jobs, instances, flow SDK reviews and desks refer to the workflow by a stable id, so nothing else changes; past instances keep the name they were started under. Omit --project when running in that project workspace.",
   input: z.strictObject({
     from: workflowNameSchema,
     to: workflowNameSchema,
@@ -539,7 +539,7 @@ const rename = defineCommand({
     });
     if (!done.ok) return done;
     return ok({
-      summary: `renamed workflow ${done.value.from} -> ${done.value.to} (${done.value.updated_jobs} jobs updated)`,
+      summary: `renamed workflow ${done.value.from} -> ${done.value.to}`,
       content: done.value,
     });
   },

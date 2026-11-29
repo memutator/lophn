@@ -68,6 +68,10 @@ import {
   participantsOf,
   stepsOf,
 } from "../../../workflows/declaration.ts";
+import {
+  createWorkflowDirectory,
+  workflowDirectoryOf,
+} from "./workflows-files.ts";
 
 type Query = Pick<Sql, "get" | "all">;
 
@@ -96,6 +100,15 @@ function targetsOf(sql: Query): JobTargets {
       return found === null
         ? err({ code: "not_found", message: "project not found" })
         : ok(found.id);
+    },
+    resolveWorkflow(project, name) {
+      const id = workflowDirectoryOf(sql).idOf(project, name);
+      return id === null
+        ? err({ code: "not_found", message: "workflow not found" })
+        : ok(id as Id<"wfl">);
+    },
+    workflowName(workflow) {
+      return workflowDirectoryOf(sql).where(workflow)?.name ?? null;
     },
   };
 }
@@ -187,9 +200,15 @@ function isBuiltinHarness(agent: string): boolean {
 
 function workflowModesOf(sql: Query): JobWorkflowModes {
   return {
-    workflowModesOf(project, workflow) {
+    workflowModesOf(project, recorded, workflowId) {
       const root = dataRootOf(sql, undefined);
       if (!root.ok) return {};
+      // 이름을 바꿔도 job은 정의 id로 가리키므로 지금 이름으로 묻는다.
+      const workflow =
+        (workflowId === undefined
+          ? null
+          : createWorkflowDirectory(root.value).where(workflowId)?.name) ??
+        recorded;
       const reader = createFileSettingsReader(root.value);
       const remembered =
         reader.get(workflowModesSetting)?.[`${project}/${workflow}`];

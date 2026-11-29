@@ -20,6 +20,7 @@ import {
   type Tx,
 } from "../../../protocol/server/mod.ts";
 import {
+  FLOW_SDK_REVIEWS_WORKFLOW_ID_SCHEMA_STEP,
   FOLLOW_UP_SESSION_SCHEMA_STEP,
   followUpCommands,
   followUpPorts,
@@ -45,6 +46,7 @@ const id = (prefix: string, n: number) =>
 const APP = id("app", 1);
 const OTHER = id("app", 2);
 const PROJECT = id("prj", 1);
+const WORKFLOW = id("wfl", 1);
 const SESSION = id("ses", 1);
 const HOME_SESSION = id("ses", 10);
 const PROJECT_SESSION = id("ses", 11);
@@ -58,6 +60,7 @@ function world(refuse: boolean) {
     ...sdkReviewSchemaSteps,
     WORKSPACE_LIFECYCLE_SCHEMA_STEP,
     FOLLOW_UP_SESSION_SCHEMA_STEP,
+    FLOW_SDK_REVIEWS_WORKFLOW_ID_SCHEMA_STEP,
     ...conversationTestSteps,
   ]) {
     db.exec(step.sql);
@@ -402,6 +405,7 @@ test("follow_up.list and follow_up.report enforce P12 workspace scoping and revi
     ...sdkReviewSchemaSteps,
     WORKSPACE_LIFECYCLE_SCHEMA_STEP,
     FOLLOW_UP_SESSION_SCHEMA_STEP,
+    FLOW_SDK_REVIEWS_WORKFLOW_ID_SCHEMA_STEP,
   ]) {
     db.exec(step.sql);
   }
@@ -541,10 +545,11 @@ test("follow_up.list and follow_up.report enforce P12 workspace scoping and revi
   assert.strictEqual(homeReport.value.item.state, "done");
 
   // flow_sdk_reviews & platform_reviews round-trip
-  assert.strictEqual(loadLastFlowSdkReview(sql, PROJECT, "daily"), null);
+  assert.strictEqual(loadLastFlowSdkReview(sql, PROJECT, WORKFLOW), null);
   insertFlowSdkReview(tx, {
     project: PROJECT,
     workflow: "daily",
+    workflow_id: WORKFLOW,
     session: HOME_SESSION,
     decision: "leave",
     through: "1.0.0",
@@ -554,15 +559,16 @@ test("follow_up.list and follow_up.report enforce P12 workspace scoping and revi
   const flowReviewId = insertFlowSdkReview(tx, {
     project: PROJECT,
     workflow: "daily",
+    workflow_id: WORKFLOW,
     session: HOME_SESSION,
     decision: "update",
     through: "2.0.0",
     call: id("cal", 1),
   });
-  assert.deepStrictEqual(loadLastFlowSdkReview(sql, PROJECT, "daily"), {
+  assert.deepStrictEqual(loadLastFlowSdkReview(sql, PROJECT, WORKFLOW), {
     id: flowReviewId,
     project: PROJECT,
-    workflow: "daily",
+    workflow_id: WORKFLOW,
     decision: "update",
     through: "2.0.0",
     at: "2026-11-20T02:00:00.000Z",

@@ -68,12 +68,13 @@ export function openArtifactFile(
   );
 }
 
-/** project의 workflow artifact를 탭으로 연다. 탭 이름은 page의 title을 따른다(없으면 workflow). */
+/** project의 workflow artifact를 탭으로 연다. 대상은 정의 id이고 탭 이름은 page의 title을 따른다(없으면 `name`, 정의의 지금 이름). */
 export function openWorkflowArtifact(
   host: TabHost,
   open: {
     project: string;
     workflow: string;
+    name: string;
     view: "static" | "instance";
     instance?: string;
   },
@@ -85,7 +86,7 @@ export function openWorkflowArtifact(
       instance === undefined ? "" : `:${instance}`
     }`,
     kind: "artifact",
-    title: workflow,
+    title: open.name,
     fields:
       instance === undefined
         ? { project, workflow, view }

@@ -114,6 +114,7 @@ export const workflowInstanceCreate = defineCommand({
     id: idSchema("wfi"),
     project: idSchema("prj"),
     workflow: workflowNameSchema,
+    workflow_id: idSchema("wfl").nullable().optional(), // 정의에서 시작한 instance만. 일회성은 없다
     title: z.string().nullable().optional(),
     input: z.string(),
     inputs: workflowInputValuesSchema.optional(),

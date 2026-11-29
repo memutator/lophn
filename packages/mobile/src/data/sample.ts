@@ -235,6 +235,7 @@ const STEPS = [
 
 const DEFINITIONS: readonly WorkflowEntry[] = [
   {
+    id: "wfl_01hzzzzzzzzzzzzzzzzzzzzzza",
     key: "phroner/eval-loop",
     project: PROJECT,
     name: "eval-loop",
@@ -247,6 +248,7 @@ const DEFINITIONS: readonly WorkflowEntry[] = [
     artifacts: { static: false, instance: false },
   },
   {
+    id: "wfl_01hzzzzzzzzzzzzzzzzzzzzzzb",
     key: "phroner/weekly-review",
     project: PROJECT,
     name: "weekly-review",

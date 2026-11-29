@@ -46,6 +46,13 @@ const ofAgent = (name: string, column: string, where: string) =>
     on_archive: "keep",
   });
 
+// workflow를 지우면 그 workflow를 시작하는 job이 같이 간다(job run도 `deleteJob`이 같이 지운다). `workflow_id`가 없는 job은 이 참조에 걸리지 않는다.
+const ofWorkflow = (name: string, column: string, where: string) =>
+  ofJob(name, "workflow", column, where, {
+    on_delete: "cascade",
+    on_archive: "keep",
+  });
+
 // project는 지울 수 없어 `keep`이다. 보관하면 쉬는 것은 `isJobTargetUnavailable`이 보는 action의 project뿐이다.
 const ofProject = (
   name: string,
@@ -106,6 +113,11 @@ export const JOB_OBJECTS: ObjectDeclarations = {
       "action.$.project",
       "json_extract(action, '$.kind') = 'workflow_start' AND json_extract(action, '$.project') = ?1",
       "pause",
+    ),
+    ofWorkflow(
+      "jobs.jobs.action.$.workflow_id",
+      "action.$.workflow_id",
+      "json_extract(action, '$.kind') = 'workflow_start' AND json_extract(action, '$.workflow_id') = ?1",
     ),
     ofProject(
       "jobs.jobs.action.$.agent_workspace.project",

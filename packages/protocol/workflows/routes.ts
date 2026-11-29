@@ -223,7 +223,7 @@ export const workflowInstanceList = defineRead({
   name: "ListWorkflowInstances",
   input: z.strictObject({
     project: idSchema("prj"),
-    workflow: workflowNameSchema.optional(),
+    workflow_id: idSchema("wfl").optional(),
     state: workflowStateSchema.optional(),
     one_off: z.boolean().optional(),
     cursor: readCursorSchema.optional(),
@@ -253,7 +253,8 @@ export const workflowRename = defineMemory({
   resource: "workflows",
   method: "rename",
   name: "RenameWorkflow",
-  changes: ["projects", "jobs", "workflow_instances"],
+  // 폴더 이름만 바뀐다. job 목록은 정의 id의 지금 이름을 다시 읽는다.
+  changes: ["projects", "jobs"],
   input: z.strictObject({
     project: idSchema("prj").optional(),
     from: workflowNameSchema,
@@ -263,7 +264,6 @@ export const workflowRename = defineMemory({
     project: idSchema("prj"),
     from: workflowNameSchema,
     to: workflowNameSchema,
-    updated_jobs: z.number().int().nonnegative(),
   }),
   actors: ["user", "agent"],
   errors: [...readErrors, "conflict"],

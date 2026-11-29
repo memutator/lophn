@@ -28,6 +28,7 @@ import { loadJob, loadJobRuns } from "./store.ts";
 import { jobsTestSteps, THIS_MACHINE } from "./test-steps.ts";
 
 const APP = "app_01hzzzzzzzzzzzzzzzzzzzzzza";
+const WFL = "wfl_01hzzzzzzzzzzzzzzzzzzzzzza" as never;
 const PRJ = "prj_01hzzzzzzzzzzzzzzzzzzzzzza";
 const LOPHN_1 = "ses_01hzzzzzzzzzzzzzzzzzzzzzza";
 const LOPHN_2 = "ses_01hzzzzzzzzzzzzzzzzzzzzzzb";
@@ -53,6 +54,7 @@ test("agent는 같은 agent가 같은 workspace에서 만든 job만 고치고 �
         jobTargetsPort,
         {
           creatorOf: (session: string) => agents[session],
+          workflowName: () => "deploy",
           resolveApp: () => ok(APP),
         },
       ],
@@ -157,7 +159,9 @@ test("workflow_start job persists and reads optional inputs", () => {
         jobTargetsPort,
         {
           creatorOf: (session: string) => agents[session],
+          workflowName: () => "deploy",
           resolveProject: () => ok(PRJ),
+          resolveWorkflow: () => ok(WFL),
         },
       ],
       [jobZonePort, { zone: () => "UTC" }],
@@ -197,6 +201,7 @@ test("workflow_start job persists and reads optional inputs", () => {
       kind: "workflow_start",
       project: PRJ,
       workflow: "deploy",
+      workflow_id: WFL,
       text: "Run nightly deploy",
       step: "prepare",
       inputs: { env: "staging", dry_run: true, tags: ["a", "b"] },
@@ -224,6 +229,7 @@ test("workflow_start job persists and reads optional inputs", () => {
       kind: "workflow_start",
       project: PRJ,
       workflow: "deploy",
+      workflow_id: WFL,
       text: "Run plain",
     });
   } finally {
@@ -255,7 +261,9 @@ test("workflow_start job snapshots approved_modes, pauses on escalation to full,
         jobTargetsPort,
         {
           creatorOf: (session: string) => agents[session],
+          workflowName: () => "deploy",
           resolveProject: () => ok(PRJ),
+          resolveWorkflow: () => ok(WFL),
         },
       ],
       [jobZonePort, { zone: () => "UTC" }],

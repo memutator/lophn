@@ -417,6 +417,7 @@ export function coreWorkspaceSource(core: CoreSource): WorkspaceSource {
       return {
         ok: true,
         value: list.workflows.map((entry) => ({
+          id: entry.id,
           key: entry.key,
           project: entry.project,
           name: entry.name,
@@ -459,6 +460,7 @@ export function coreWorkspaceSource(core: CoreSource): WorkspaceSource {
             id: entry.id,
             project: entry.project,
             workflow: entry.workflow,
+            workflow_id: entry.workflow_id ?? null,
             ...(entry.title === undefined ? {} : { title: entry.title }),
             state: entry.state,
             open_tasks: entry.open_tasks,
@@ -802,6 +804,7 @@ export function coreWorkspaceSource(core: CoreSource): WorkspaceSource {
         ok: true,
         value: {
           entry: {
+            id: raw.id,
             key: raw.key,
             project: raw.project,
             name: raw.name,

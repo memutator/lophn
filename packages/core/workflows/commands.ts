@@ -537,6 +537,9 @@ export function createWorkflowCommands(
           id: input.id as Id<"wfi">,
           project: input.project as Id<"prj">,
           workflow: input.workflow,
+          ...(input.workflow_id != null
+            ? { workflow_id: input.workflow_id }
+            : {}),
           ...(input.title !== undefined ? { title: input.title } : {}),
           input: input.input,
           ...(input.inputs !== undefined ? { inputs: input.inputs } : {}),

@@ -106,7 +106,7 @@ export function clampSplitRatio(ratio: number): number {
 export interface Desk {
   readonly key: string;
   readonly label: string;
-  /** workflow desk면 workflow 이름. 사람이 만든 desk에는 없다. */
+  /** 정의 desk면 정의 id(id가 없는 폴더는 이름), instance desk면 시작한 때의 이름(기록). 사람이 만든 desk에는 없다. */
   readonly workflow?: string;
   /** workflow instance 전용 desk면 그 instance id(`wfi_...`). 없으면 workflow 정의 desk거나 일반 desk다. */
   readonly workflowInstance?: string;
@@ -1754,123 +1754,27 @@ export function removeDesk(
 }
 
 /**
- * workflow 이름이 바뀐 뒤(`WorkflowRenamed`) 그 workflow desk와 열린 workflow 탭·artifact 탭의 key·field를
- * 원자적으로 옮긴다. `mergeVanished`보다 먼저 불러 rename된 desk가 Main으로 합쳐지지 않게 한다.
- */
-export function renameWorkflowDesk(
-  layout: WorkspaceLayout,
-  from: string,
-  to: string,
-): WorkspaceLayout {
-  if (from === to || from === MAIN_DESK || to === MAIN_DESK) return layout;
-
-  const remapTab = (tab: TabItem): TabItem => {
-    if (tab.kind === "workflow" && tab.fields?.workflow === from) {
-      return {
-        ...tab,
-        key: tab.key === `workflow:${from}` ? `workflow:${to}` : tab.key,
-        title: tab.title === from ? to : tab.title,
-        fields: { ...tab.fields, workflow: to },
-      };
-    }
-    if (tab.kind === "artifact" && tab.fields?.workflow === from) {
-      const project =
-        typeof tab.fields.project === "string" ? tab.fields.project : null;
-      const prefix =
-        project === null ? null : `artifact-workflow:${project}:${from}:`;
-      const nextKey =
-        prefix !== null && tab.key.startsWith(prefix)
-          ? `artifact-workflow:${project}:${to}:${tab.key.slice(prefix.length)}`
-          : tab.key;
-      return {
-        ...tab,
-        key: nextKey,
-        title: tab.title === from ? to : tab.title,
-        fields: { ...tab.fields, workflow: to },
-      };
-    }
-    return tab;
-  };
-
-  const remapDesk = (desk: Desk): Desk => {
-    const keyMap = new Map<string, string>();
-    let deskChanged = false;
-    const mapOne = (tab: TabItem): TabItem => {
-      const next = remapTab(tab);
-      if (next !== tab) {
-        deskChanged = true;
-        if (next.key !== tab.key) keyMap.set(tab.key, next.key);
-      }
-      return next;
-    };
-    const tabs = desk.tabs.map(mapOne);
-    const floats = desk.floats.map((item) => {
-      const next = mapOne(item.tab);
-      return next === item.tab ? item : { ...item, tab: next };
-    });
-    const detached = desk.detached.map((item) => {
-      const next = mapOne(item.tab);
-      return next === item.tab ? item : { ...item, tab: next };
-    });
-    if (!deskChanged) return desk;
-    const renameKey = (key: string) => keyMap.get(key) ?? key;
-    const selected = desk.selected === null ? null : renameKey(desk.selected);
-    const groups =
-      keyMap.size === 0
-        ? desk.groups
-        : desk.groups.map((group) => renameInGroup(group, renameKey));
-    return settle({ ...desk, tabs, selected, groups, floats, detached });
-  };
-
-  let changed = false;
-  const desks: Record<string, Desk> = {};
-  const hasTargetKey = Object.hasOwn(layout.desks, to);
-
-  for (const [deskKey, rawDesk] of Object.entries(layout.desks)) {
-    const remapped = remapDesk(rawDesk);
-    if (remapped !== rawDesk) changed = true;
-    const isTarget = deskKey === from || remapped.workflow === from;
-    if (isTarget && deskKey !== MAIN_DESK) {
-      const nextKey = deskKey === from && !hasTargetKey ? to : deskKey;
-      const nextLabel = remapped.label === from ? to : remapped.label;
-      desks[nextKey] = {
-        ...remapped,
-        key: nextKey,
-        label: nextLabel,
-        workflow: to,
-      };
-      changed = true;
-    } else {
-      desks[deskKey] = remapped;
-    }
-  }
-
-  if (!changed) return layout;
-  const active =
-    layout.active === from && !hasTargetKey && Object.hasOwn(desks, to)
-      ? to
-      : layout.active;
-  return { ...layout, active, desks };
-}
-
-/**
- * workflow가 지워진 뒤(`WorkflowRemoved`) 그 workflow desk와 어느 desk에든 열려 있던 workflow·workflow artifact 탭을
- * 깨끗이 걷어낸다. 보던 desk가 지워지면 Main으로 돌아간다.
+ * workflow가 지워진 뒤(`ObjectRemoved`) 그 정의 id의 desk와 어느 desk에든 열려 있던 workflow·workflow artifact 탭을
+ * 깨끗이 걷어낸다. 보던 desk가 지워지면 Main으로 돌아간다. instance desk는 정의가 아니라 instance가 key라 남는다.
  */
 export function removeWorkflowDesk(
   layout: WorkspaceLayout,
-  name: string,
+  workflow: string,
 ): WorkspaceLayout {
-  if (name === MAIN_DESK) return layout;
+  if (workflow === MAIN_DESK) return layout;
   const isTargetTab = (tab: TabItem) =>
-    (tab.kind === "workflow" && tab.fields?.workflow === name) ||
-    (tab.kind === "artifact" && tab.fields?.workflow === name);
+    (tab.kind === "workflow" &&
+      tab.fields?.instance === undefined &&
+      tab.fields?.workflow === workflow) ||
+    (tab.kind === "artifact" && tab.fields?.workflow === workflow);
 
   let changed = false;
   const desks: Record<string, Desk> = {};
   for (const [deskKey, desk] of Object.entries(layout.desks)) {
     const isTargetDesk =
-      deskKey !== MAIN_DESK && (deskKey === name || desk.workflow === name);
+      deskKey !== MAIN_DESK &&
+      desk.workflowInstance === undefined &&
+      (deskKey === workflow || desk.workflow === workflow);
     if (isTargetDesk) {
       changed = true;
       continue;

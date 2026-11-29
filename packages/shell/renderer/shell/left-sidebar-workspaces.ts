@@ -92,7 +92,7 @@ export type KnownSessions = ReadonlyMap<
 export type RemoteTerminal = CodingSession & { readonly machine: string };
 
 /**
- * workspace layout의 desk와, 줄이 가리키는 것(탭 key, Agent 탭의 session id, `workflow:<이름>`)이 있는 desk의 key.
+ * workspace layout의 desk와, 줄이 가리키는 것(탭 key, Agent 탭의 session id, `workflow:<정의 id>`)이 있는 desk의 key.
  * `owned`는 session id → 그 session이 주인인 탭(그 session의 대화 탭은 빼고)이다.
  */
 export interface LayoutDesks {
@@ -531,7 +531,7 @@ export function sidebarWorkspaces(input: WorkspacesInput): SidebarWorkspace[] {
         : [];
     const items = [...waiting, ...(current.get(key) ?? []).sort(stable)];
     const desks = input.desks.get(key);
-    // 탭이 없는 줄(host 요청을 잃었거나 사람이 안 보고 닫은 것)은 workflow_origin의 instance desk(없으면 workflow desk)에, 아니면 Main desk에 둔다.
+    // 탭이 없는 줄(host 요청을 잃었거나 사람이 안 보고 닫은 것)은 workflow_origin의 instance desk에, 아니면 Main desk에 둔다.
     const main = desks?.list.find((desk) => desk.key === MAIN_DESK);
     const deskOf = (item: SidebarSession) => {
       const placed =
@@ -553,8 +553,6 @@ export function sidebarWorkspaces(input: WorkspacesInput): SidebarWorkspace[] {
             `workflow-instance:${origin.instance}`,
           );
           if (instDesk !== undefined) return instDesk;
-          const wfDesk = desks?.at.get(`workflow:${origin.workflow}`);
-          if (wfDesk !== undefined) return wfDesk;
         }
       }
       return main?.key ?? null;

@@ -20,11 +20,7 @@ import type { Id } from "../../protocol/base/mod.ts";
 import { DEFAULT_CALL_POLICY } from "../../protocol/lophn-agent/call-policy.ts";
 import { blocksText } from "../../protocol/lophn-agent/mod.ts";
 import type { Tx } from "../../protocol/server/mod.ts";
-import {
-  createWorkflowFiles,
-  removeWorkflowFromLayoutText,
-  renameWorkflowInLayoutText,
-} from "../main/daemon/wiring/workflows-files.ts";
+import { createWorkflowFiles } from "../main/daemon/wiring/workflows-files.ts";
 import { createRouter, type Router } from "../router/mod.ts";
 import type { RoutedInput } from "../router/ports.ts";
 import { createSql } from "../storage/ledger/sqlite.ts";
@@ -943,294 +939,6 @@ test("flow_sdk status blocks missing/old flow_sdk (< supported_from) in list and
   }
 });
 
-test("WorkflowRename and WorkflowDelete enforce existence/conflicts, stop running instances, update ledger/layout, and emit events", async () => {
-  const h = makeHarness();
-  try {
-    // Seed a running instance of "old-wf" so WorkflowDelete must stop it.
-    const created = h.commands.create.handle(
-      h.tx,
-      h.ctx,
-      {
-        id: AGENT,
-        project: PRJ,
-        workflow: "old-wf",
-        input: "go",
-        participants: { worker: { agent: "lophn" } },
-        steps: [
-          {
-            name: "work",
-            by: "worker",
-            with: null,
-            prompt: "do work",
-            in: "",
-            out: "",
-            next: ["end"],
-          },
-        ],
-        started_by: { kind: "user" },
-        handoff: null,
-      },
-      {},
-    );
-    assert.ok(created.ok);
-
-    let wfNames = ["old-wf", "existing-wf"];
-    const events: unknown[] = [];
-    const layoutCalls: unknown[] = [];
-    const stoppedFlows: string[] = [];
-
-    const service = createWorkflowService({
-      files: {
-        list: () =>
-          Promise.resolve(
-            ok(
-              wfNames.map((name) => ({
-                name,
-                declaration: 'flow_sdk: "2.0.0"\nagent: lophn\n',
-                flow: true,
-                artifacts: { static: false, instance: false },
-              })),
-            ),
-          ),
-        rename: async (_prj, from, to) => {
-          wfNames = wfNames.map((n) => (n === from ? to : n));
-          return ok(undefined);
-        },
-        remove: async (_prj, name) => {
-          wfNames = wfNames.filter((n) => n !== name);
-          return ok(undefined);
-        },
-      },
-      projects: {
-        resolve: () =>
-          Promise.resolve(ok({ id: PRJ as Id<"prj">, name: "demo" })),
-        nameOf: () => Promise.resolve(ok("demo")),
-      },
-      turns: {
-        stopSession: () => Promise.resolve(ok(undefined)),
-        stepTurn: () => Promise.resolve(ok(null)),
-        openOutgoingCalls: () => Promise.resolve(ok(0)),
-      },
-      remote: {
-        computer: () => err({ code: "not_found", message: "none" }),
-        workspace: () => err({ code: "not_found", message: "none" }),
-        isPrivate: () => false,
-        receivedStep: () => Promise.resolve(ok(null)),
-        report: () => Promise.resolve(ok(undefined)),
-        handOf: () => ok(null),
-      },
-      flows: {
-        launch: () => Promise.resolve(ok(undefined)),
-        stop: (id) => {
-          stoppedFlows.push(id);
-          return Promise.resolve(ok(undefined));
-        },
-      },
-      store: {
-        create: (input) =>
-          Promise.resolve(h.commands.create.handle(h.tx, h.ctx, input, {})),
-        apply: (input, compare) =>
-          Promise.resolve(h.commands.apply.handle(h.tx, h.ctx, input, compare)),
-        read: (id) => {
-          const instance = loadInstance(h.sql, id);
-          const lines = loadLines(h.sql, id, { after: 0, limit: null });
-          const reports = lastReports(h.sql, id);
-          assert.ok(
-            instance.ok && instance.value !== null && lines.ok && reports.ok,
-          );
-          return Promise.resolve(
-            ok({
-              instance: instance.value,
-              lines: lines.value,
-              last_reports: reports.value,
-              tasks: tasksOf(h.sql, id),
-              remote_steps: [],
-              as_of_seq: "1",
-              next_cursor: null,
-            }),
-          );
-        },
-        running: () => Promise.resolve(runningInstances(h.sql)),
-      },
-      lifecycle: {
-        renameLedger: async (project, from, to) => {
-          h.sql.run(
-            "UPDATE workflow_instances SET workflow = ? WHERE project = ? AND workflow = ?",
-            [to, project, from],
-          );
-          return ok({ updated_jobs: 2 });
-        },
-        deleteLedger: async () => ok({ erased_jobs: 3 }),
-        updateLayoutOnRename: async (_p, from, to) => {
-          layoutCalls.push(["rename", from, to]);
-        },
-        updateLayoutOnDelete: async (_p, name) => {
-          layoutCalls.push(["delete", name]);
-        },
-        publishRenamed: (_p, from, to) => {
-          events.push(["WorkflowRenamed", from, to]);
-        },
-        publishRemoved: (_p, name) => {
-          events.push(["WorkflowRemoved", name]);
-        },
-      },
-      ids: createIdSource({
-        clock: { now: () => AT } as never,
-        random: {} as never,
-      }),
-      logger,
-    });
-
-    // Rename missing -> not_found; rename to existing -> conflict.
-    const missingRename = await service.rename(
-      { project: PRJ as Id<"prj">, from: "ghost", to: "new-wf" },
-      null,
-    );
-    assert.ok(!missingRename.ok);
-    assert.equal(missingRename.error.code, "not_found");
-
-    const conflictRename = await service.rename(
-      { project: PRJ as Id<"prj">, from: "old-wf", to: "existing-wf" },
-      null,
-    );
-    assert.ok(!conflictRename.ok);
-    assert.equal(conflictRename.error.code, "conflict");
-
-    // Rename succeeds, updates workflow_instances and emits WorkflowRenamed.
-    const renamed = await service.rename(
-      { project: PRJ as Id<"prj">, from: "old-wf", to: "renamed-wf" },
-      null,
-    );
-    assert.ok(renamed.ok);
-    assert.deepEqual(renamed.value, {
-      project: PRJ,
-      from: "old-wf",
-      to: "renamed-wf",
-      updated_jobs: 2,
-    });
-    const instAfterRename = loadInstance(h.sql, AGENT);
-    assert.ok(
-      instAfterRename.ok && instAfterRename.value?.workflow === "renamed-wf",
-    );
-
-    // Delete missing -> not_found.
-    const missingDelete = await service.remove(
-      { project: PRJ as Id<"prj">, name: "ghost" },
-      null,
-    );
-    assert.ok(!missingDelete.ok);
-    assert.equal(missingDelete.error.code, "not_found");
-
-    // Delete stops running instance of renamed-wf, erases jobs, removes folder, updates layout, emits WorkflowRemoved.
-    const deleted = await service.remove(
-      { project: PRJ as Id<"prj">, name: "renamed-wf" },
-      null,
-    );
-    assert.ok(deleted.ok);
-    assert.deepEqual(deleted.value, {
-      project: PRJ,
-      name: "renamed-wf",
-      erased_jobs: 3,
-      follow_ups: [],
-      handoff_session: null,
-    });
-    const instAfterDelete = loadInstance(h.sql, AGENT);
-    assert.ok(instAfterDelete.ok && instAfterDelete.value?.state === "stopped");
-    assert.deepEqual(stoppedFlows, [AGENT]);
-    assert.deepEqual(layoutCalls, [
-      ["rename", "old-wf", "renamed-wf"],
-      ["delete", "renamed-wf"],
-    ]);
-    assert.deepEqual(events, [
-      ["WorkflowRenamed", "old-wf", "renamed-wf"],
-      ["WorkflowRemoved", "renamed-wf"],
-    ]);
-  } finally {
-    h.db.close();
-  }
-});
-
-test("workspace layout JSON helpers rename and remove workflow desks and tabs cleanly without merging into _default", () => {
-  const initial = JSON.stringify({
-    schema_version: 13,
-    active_desk: "old-wf",
-    desks: {
-      _default: {
-        label: "Main",
-        tabs: [
-          { kind: "workflow", key: "workflow:old-wf", workflow: "old-wf" },
-          { kind: "terminal", key: "host:t1", terminal: "t1" },
-        ],
-        selected_tab: "workflow:old-wf",
-        groups: [
-          {
-            layout: {
-              dir: "row",
-              ratio: 0.5,
-              a: { tab: "workflow:old-wf" },
-              b: { tab: "host:t1" },
-            },
-            focus: "workflow:old-wf",
-          },
-        ],
-        floats: [],
-        detached: [],
-      },
-      "old-wf": {
-        label: "old-wf",
-        workflow: "old-wf",
-        tabs: [
-          { kind: "workflow", key: "workflow:old-wf", workflow: "old-wf" },
-          {
-            kind: "artifact",
-            key: `artifact-workflow:${PRJ}:old-wf:static`,
-            project: PRJ,
-            workflow: "old-wf",
-            view: "static",
-          },
-        ],
-        selected_tab: "workflow:old-wf",
-        groups: [],
-        floats: [],
-        detached: [],
-      },
-    },
-  });
-
-  const renamedText = renameWorkflowInLayoutText(initial, "old-wf", "new-wf");
-  assert.ok(renamedText !== null);
-  const renamed = JSON.parse(renamedText);
-  assert.equal(renamed.active_desk, "new-wf");
-  assert.equal("old-wf" in renamed.desks, false);
-  assert.equal(renamed.desks["new-wf"].workflow, "new-wf");
-  assert.equal(renamed.desks["new-wf"].label, "new-wf");
-  assert.equal(renamed.desks["new-wf"].selected_tab, "workflow:new-wf");
-  assert.equal(renamed.desks["new-wf"].tabs[0].key, "workflow:new-wf");
-  assert.equal(renamed.desks["new-wf"].tabs[0].workflow, "new-wf");
-  assert.equal(
-    renamed.desks["new-wf"].tabs[1].key,
-    `artifact-workflow:${PRJ}:new-wf:static`,
-  );
-  assert.equal(renamed.desks._default.selected_tab, "workflow:new-wf");
-  assert.equal(renamed.desks._default.groups[0].focus, "workflow:new-wf");
-  assert.equal(
-    renamed.desks._default.groups[0].layout.a.tab,
-    "workflow:new-wf",
-  );
-
-  const removedText = removeWorkflowFromLayoutText(renamedText, "new-wf");
-  assert.ok(removedText !== null);
-  const removed = JSON.parse(removedText);
-  assert.equal(removed.active_desk, "_default");
-  assert.equal("new-wf" in removed.desks, false);
-  assert.deepEqual(
-    removed.desks._default.tabs.map((t: { key: string }) => t.key),
-    ["host:t1"],
-  );
-  assert.equal(removed.desks._default.selected_tab, "host:t1");
-  assert.deepEqual(removed.desks._default.groups, []);
-});
-
 test("ExportWorkflow and ImportWorkflow round-trip workflow folders, skip symlinks/node_modules, enforce conflict/overwrite, and reject path traversal", async () => {
   const rootA = await mkdtemp(join(tmpdir(), "lophn-wf-export-a-"));
   const rootB = await mkdtemp(join(tmpdir(), "lophn-wf-export-b-"));
@@ -1252,7 +960,6 @@ test("ExportWorkflow and ImportWorkflow round-trip workflow folders, skip symlin
     await writeFile(join(outside, "secret.txt"), "do-not-export");
     await symlink(join(outside, "secret.txt"), join(srcDir, "leak.txt"));
 
-    const importedEvents: string[] = [];
     const makeSvc = (root: string) =>
       createWorkflowService({
         files: createWorkflowFiles(root, testIds()),
@@ -1265,12 +972,6 @@ test("ExportWorkflow and ImportWorkflow round-trip workflow folders, skip symlin
         store: {} as never,
         flows: {} as never,
         remote: {} as never,
-        lifecycle: {
-          renameLedger: () => Promise.resolve(ok({ updated_jobs: 0 })),
-          deleteLedger: () => Promise.resolve(ok({ erased_jobs: 0 })),
-          publishImported: (project, name) =>
-            importedEvents.push(`${project}:${name}`),
-        },
         ids: {
           newId: (prefix: string) =>
             `${prefix}_01hzzzzzzzzzzzzzzzzzzzzzze` as never,
@@ -1298,7 +999,6 @@ test("ExportWorkflow and ImportWorkflow round-trip workflow folders, skip symlin
     });
     assert.ok(firstImport.ok);
     assert.equal(firstImport.value.files_written, 3);
-    assert.deepEqual(importedEvents, [`${PRJ}:ship-it`]);
     assert.equal(
       await readFile(
         join(

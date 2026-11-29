@@ -260,7 +260,8 @@ export function insertFlowSdkReview(
   tx: Pick<Tx, "sql" | "newId" | "now">,
   input: {
     project: string;
-    workflow: string;
+    workflow: string; // 검토한 때의 이름(기록)
+    workflow_id: string;
     session: string | null;
     decision: SdkDecision;
     through: string;
@@ -269,12 +270,13 @@ export function insertFlowSdkReview(
 ): string {
   const id = tx.newId("sdr");
   tx.sql.run(
-    `INSERT INTO flow_sdk_reviews (id, project, workflow, session, decision, through, call, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO flow_sdk_reviews (id, project, workflow, workflow_id, session, decision, through, call, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       id,
       input.project,
       input.workflow,
+      input.workflow_id,
       input.session,
       input.decision,
       input.through,
@@ -288,11 +290,11 @@ export function insertFlowSdkReview(
 export function loadLastFlowSdkReview(
   sql: Query,
   project: string,
-  workflow: string,
+  workflowId: string,
 ): {
   id: string;
   project: string;
-  workflow: string;
+  workflow_id: string;
   decision: SdkDecision;
   through: string;
   at: string;
@@ -300,15 +302,15 @@ export function loadLastFlowSdkReview(
   const row = sql.get(
     `SELECT id, decision, through, created_at
      FROM flow_sdk_reviews
-     WHERE project = ? AND workflow = ?
+     WHERE project = ? AND workflow_id = ?
      ORDER BY created_at DESC, id DESC LIMIT 1`,
-    [project, workflow],
+    [project, workflowId],
   );
   if (row === undefined) return null;
   return {
     id: String(row["id"]),
     project,
-    workflow,
+    workflow_id: workflowId,
     decision: String(row["decision"]) as SdkDecision,
     through: String(row["through"]),
     at: String(row["created_at"]),

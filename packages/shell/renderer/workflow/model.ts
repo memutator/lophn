@@ -99,6 +99,9 @@ export const runTitle = (input: string): string =>
     .map((line) => line.trim())
     .find((line) => line !== "") ?? "";
 
+/** 정의 id(`wfl_...`)인가. workflow 탭·desk의 `workflow` 칸은 정의 id이거나(일회성·지운 workflow의 instance는) 기록된 이름이다. */
+export const isWorkflowId = (ref: string): boolean => ref.startsWith("wfl_");
+
 /** instance가 표시할 이름. 저장된 자체 title → 시작 입력 첫 줄 → workflow 이름 순이다. */
 export function instanceTitle(item: {
   readonly title?: string | null;

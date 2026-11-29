@@ -66,9 +66,10 @@ export function WorkflowPanel({
 }: {
   project: string;
   source: WorkspaceSource;
-  /** 보이는 desk가 이 workflow의 것이면 그 이름. 그 줄을 고른 상태로 그린다. */
+  /** 보이는 desk가 이 workflow의 것이면 그 정의 id(id가 없는 폴더는 이름). 그 줄을 고른 상태로 그린다. */
   active?: string;
-  onOpen: (workflow: string) => void;
+  /** workflow는 정의 id(id가 없는 폴더는 이름)로 열고, 탭 제목은 지금 이름이다. */
+  onOpen: (workflow: string, name: string) => void;
   /** 일회성 workflow 실행 줄을 누르면 그 instance 전용 desk/탭을 연다. */
   onOpenInstance?: (item: WorkflowInstanceSummaryView) => void;
   /** workflow는 project의 agent가 쓴다. 그 대화를 여는 길이고, 없으면 단추를 그리지 않는다. */
@@ -102,14 +103,15 @@ export function WorkflowPanel({
         source.workflowInstances({ project, one_off: true }),
       ]);
       if (!list.ok) return list;
-      /** workflow 이름별로 도는 run 수와 그 가운데 사람 차례인 수. */
+      /** 정의 id별로 도는 run 수와 그 가운데 사람 차례인 수. */
       const running: Record<string, number> = {};
       const needsYou: Record<string, number> = {};
       for (const item of instances.ok ? instances.value : []) {
         if (item.one_off === true) continue;
-        running[item.workflow] = (running[item.workflow] ?? 0) + 1;
+        const ref = item.workflow_id ?? item.workflow;
+        running[ref] = (running[ref] ?? 0) + 1;
         if (item.open_tasks.some((task) => task.human_turn)) {
-          needsYou[item.workflow] = (needsYou[item.workflow] ?? 0) + 1;
+          needsYou[ref] = (needsYou[ref] ?? 0) + 1;
         }
       }
       const oneOffRuns = oneOff.ok ? oneOff.value.slice(0, 10) : [];
@@ -284,8 +286,9 @@ export function WorkflowPanel({
     <>
       <PanelRows label={t("workflow.heading.list")}>
         {entries.map((entry) => {
-          const count = running[entry.name] ?? 0;
-          const waiting = needsYou[entry.name] ?? 0;
+          const ref = entry.id ?? entry.name;
+          const count = running[ref] ?? 0;
+          const waiting = needsYou[ref] ?? 0;
           const menuItems = [
             ...(canExport
               ? [
@@ -353,7 +356,7 @@ export function WorkflowPanel({
             ) : undefined;
           const row = (
             <PanelRow
-              key={entry.name}
+              key={ref}
               data-workflow={entry.name}
               leading={
                 <TileIcon
@@ -366,15 +369,15 @@ export function WorkflowPanel({
               title={entry.name}
               meta={metaOf(entry, count, waiting)}
               metaTone={entry.invalid ? "critical" : undefined}
-              active={entry.name === active}
+              active={ref === active}
               trailing={trailing}
-              onClick={() => onOpen(entry.name)}
+              onClick={() => onOpen(ref, entry.name)}
             />
           );
           return entry.problem === null ? (
             row
           ) : (
-            <Tooltip key={entry.name} content={entry.problem.message}>
+            <Tooltip key={ref} content={entry.problem.message}>
               <div>{row}</div>
             </Tooltip>
           );

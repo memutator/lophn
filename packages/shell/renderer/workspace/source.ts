@@ -68,11 +68,13 @@ export interface CallableAgentOptionView {
 
 /** `workflows` 목록의 한 줄. 틀린 선언도 `invalid`로 남겨 자리를 잃지 않게 한다. workflow-shell의 desk selector도 읽는다. */
 export interface WorkflowEntryView {
+  /** 정의의 id(`wfl_...`). desk와 탭의 key다. 이름을 바꿔도 그대로다. workflow.yaml이 없거나 읽히지 않는 폴더는 null이다. */
+  readonly id: string | null;
   /** 보이는 이름 `<project 이름>/<name>`. 시작 입력으로도 쓴다. */
   readonly key: string;
   /** prj id. */
   readonly project: string;
-  /** workflow 이름(slug). project 안에서 자리와 탭의 key다. */
+  /** workflow의 지금 이름(slug). */
   readonly name: string;
   readonly invalid: boolean;
   /** false면 시작하지 못한다(invalid 또는 flow.ts가 없다). */
@@ -128,7 +130,8 @@ export interface WorkflowEntryView {
 /** `workflow_instances/list`의 거르기 칸. */
 export interface WorkflowInstanceFilter {
   readonly project: string;
-  readonly workflow?: string;
+  /** 정의 id. */
+  readonly workflow_id?: string;
   readonly state?: WorkflowState;
   readonly one_off?: boolean;
 }
@@ -350,6 +353,7 @@ export interface WorkflowInstanceView {
   readonly id: string;
   readonly project: string;
   readonly workflow: string;
+  readonly workflow_id?: string | null;
   readonly title?: string | null;
   readonly input: string;
   readonly inputs?: Readonly<Record<string, unknown>>;
@@ -400,7 +404,10 @@ export interface WorkflowInstanceView {
 export interface WorkflowInstanceSummaryView {
   readonly id: string;
   readonly project: string;
+  /** 시작한 때의 정의 이름(기록). */
   readonly workflow: string;
+  /** 정의에서 시작했으면 그 id. 일회성이나 id가 없던 때의 instance는 null이다. */
+  readonly workflow_id?: string | null;
   readonly title?: string | null;
   readonly state: WorkflowState;
   /** 지금 열린 task(기다림·돎·막힘). */

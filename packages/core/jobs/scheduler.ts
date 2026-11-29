@@ -114,6 +114,7 @@ export function createJobScheduler(deps: JobSchedulerDeps): JobScheduler {
         const currentModes = await deps.workflowModesOf(
           job.action.project,
           job.action.workflow,
+          job.action.workflow_id,
         );
         escalated = hasModeEscalated(
           job.participant_modes ?? null,

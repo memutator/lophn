@@ -17,7 +17,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import process from "node:process";
 import { promisify } from "node:util";
-import { err, ok, type Result } from "../../../../base/mod.ts";
+import { createIdSource, err, ok, type Result } from "../../../../base/mod.ts";
 import { isGuiHarness } from "../../../../protocol/acp/gui-session.ts";
 import {
   acpImageRead,
@@ -708,6 +708,10 @@ export const terminalAgentsWiring: WiringFactory = () => {
         }),
       );
 
+      const sessionIds = createIdSource({
+        clock: ctx.clock,
+        random: ctx.random,
+      });
       const opener = createCodingOpen({
         guiOn: () => ctx.harnessGuiTabs() !== null,
         hooks: () => ctx.peek.pluginHooks ?? null,
@@ -783,7 +787,14 @@ export const terminalAgentsWiring: WiringFactory = () => {
           agents.holds.hold(terminal, session, "gui"),
         codingCommand: (harness) =>
           ctx.settings.get(codingAgentsSetting)?.commands?.[harness],
-        openAgentSession: async ({ project, harness, agent, worktree_id }) => {
+        newSession: () => sessionIds.newId("ses"),
+        openAgentSession: async ({
+          project,
+          harness,
+          agent,
+          worktree_id,
+          session,
+        }) => {
           const members = ctx.peek.harnessMembers;
           if (members?.openForAgent === undefined) {
             return err({
@@ -796,6 +807,7 @@ export const terminalAgentsWiring: WiringFactory = () => {
             harness: RUNTIME_OF_GUI[harness],
             agent,
             worktree_id,
+            ...(session === undefined ? {} : { session }),
           });
         },
         bindTerminal: (terminal, session, project) =>

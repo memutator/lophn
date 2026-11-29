@@ -64,7 +64,11 @@ export type CodingOpenDeps = {
     harness: GuiHarness;
     agent: string;
     worktree_id: string | null;
+    // 미리 정한 session id(plugin hook이 session을 만들기 앞에 묻는다).
+    session?: string;
   }): Promise<Result<{ session: string; harness_account: string | null }>>;
+  // 새 session id를 미리 정한다(agent 프로필의 session을 만들기 앞에 hook을 묻는다).
+  newSession?(): string;
   // 연 터미널이 GUI로 설 때 그 팀원 session에 묶이도록 미리 등록한다.
   bindTerminal?(terminal: string, session: string, project: string): void;
 };
@@ -214,19 +218,24 @@ export function createCodingOpen(deps: CodingOpenDeps) {
           message: "Agent profile sessions are not ready yet.",
         });
       }
+      // plugin hook은 session을 만들기 앞에 묻는다(막혔을 때 빈 session이 남지 않는다). 그래서 id를 먼저 정해 session 열기에 넘긴다.
+      const planned = deps.newSession?.();
+      if (planned !== undefined) {
+        hooked = await ask(planned);
+        if (hooked?.output.deny !== undefined) {
+          return err({ code: "forbidden", message: hooked.output.deny });
+        }
+      }
       // session 열기가 worktree를 검사한다(ready가 아니면 conflict). 터미널보다 먼저 열어도 거절된 worktree에 session이 남지 않는다.
       const created = await deps.openAgentSession({
         project: input.project,
         harness: input.harness,
         agent: input.agent,
         worktree_id: input.worktree_id ?? null,
+        ...(planned === undefined ? {} : { session: planned }),
       });
       if (!created.ok) return created;
       member = created.value;
-      hooked = await ask(member.session);
-      if (hooked?.output.deny !== undefined) {
-        return err({ code: "forbidden", message: hooked.output.deny });
-      }
     }
     let resume:
       | { session: string; cli_session: string; harness_account: string | null }

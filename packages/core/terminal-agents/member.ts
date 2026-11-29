@@ -83,6 +83,8 @@ export type HarnessMembers = {
     project: string;
     agent: string;
     worktree_id: string | null;
+    /** 미리 정한 session id. 없으면 새로 짓는다. */
+    session?: string;
   }): Promise<Result<{ session: string; harness_account: string | null }>>;
   /** 묶인 탭이나 background의 CLI session id가 바뀌었다. */
   bind(session: string, cliSession: string): Promise<Result<void>>;

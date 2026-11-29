@@ -430,7 +430,7 @@ export const harnessWiring: WiringFactory = () => {
           return opened.ok ? ok(id) : opened;
         },
         async openForAgent(input) {
-          const id = ids.newId("ses");
+          const id = (input.session ?? ids.newId("ses")) as Id<"ses">;
           // SessionStarted가 화면으로 가기 전에 팀원 표시를 먼저 둔다.
           memberOf.set(id, true);
           // 지금의 active 계정을 고정해 열고 탭도 그 계정으로 띄운다. 사이에 active가 바뀌어도 둘이 어긋나지 않는다.

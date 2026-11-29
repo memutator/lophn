@@ -137,7 +137,7 @@ modules:
 
   - path: packages/core/harness-gui
     boundary: harness-host-core
-    notes: core 안 단일 상주 harness 런타임 어댑터(Claude Code, Codex, OpenCode, omp, Antigravity). 터미널 `<harness> --gui`(`tab` 모드), 터미널 없는 `background` 모드, `fetchCatalog` model discovery와 `launch` 번들 번역을 담당한다. core/main의 wiring/harness-runners.ts가 띄운다. a2ui-blocks.ts는 다섯 adapter가 같이 쓰는 surface 규칙(답 글의 `<a2ui>` 블록을 core와 같은 검사로 surface로, `post_surface`와 단추 입력을 책으로)이다. IO가 없다.
+    notes: core 안 단일 상주 harness 런타임 어댑터(Claude Code, Codex, OpenCode, omp, Antigravity). 터미널 `<harness> --gui`(`tab` 모드), 터미널 없는 `background` 모드, `fetchCatalog` model discovery와 `launch` 번들 번역을 담당한다. core/main의 wiring/harness-runners.ts가 띄운다. agent-embed.ts는 Antigravity의 `<agent-embed>`를 widget 항목으로 바꾸고(순수 함수) 그 core 쪽 읽기(`acp/widget_read`)는 core/main의 wiring/acp-widgets.ts다. a2ui-blocks.ts는 다섯 adapter가 같이 쓰는 surface 규칙(답 글의 `<a2ui>` 블록을 core와 같은 검사로 surface로, `post_surface`와 단추 입력을 책으로)이다. IO가 없다.
 
   - path: packages/core/projects
     boundary: projects
@@ -209,6 +209,10 @@ modules:
   - path: packages/shell/renderer/surface
     boundary: shell
     notes: desktop의 surface renderer(해석 결과를 `@lophn/ui` 부품으로 그린다). 대화 component를 import하지 않고 허락할 catalog, 시각, locale, 그림 주소 읽기, action 처리를 인자로 받아 대화 밖 자리가 좁혀 쓴다. 대화 줄은 conversation/message-list/surface-row.tsx가 이것을 호출한다.
+
+  - path: packages/shell/main/harness-widget
+    boundary: shell
+    notes: agy 대화 안 widget(`<agent-embed>`)의 봉한 view. scheme `lophn-widget`과 따로 봉한 partition(artifact 봉하기를 재사용하고 이 partition만 `https`를 받아 고정한 Tailwind URL 하나로 답한다), 품은 `@tailwindcss/browser` file, agy 테마 변수 짝과 `themechange`, view 목록과 IPC, `<webview>` 붙이기와 탐색 규칙. widget file은 core의 `acp/widget_read`가 준 bytes이고 이 module은 폴더를 보지 않는다. [Open]이 연 agy 폴더의 file artifact(artifact/ 쪽)가 같은 Tailwind URL과 변수 짝을 받는 판정(`agy-folder.ts`)도 여기 규칙을 쓴다. 폴더 규칙은 protocol의 acp/agy-folder.ts 한 곳이다.
 
   - path: packages/shell/preload
     boundary: shell

@@ -17,6 +17,7 @@ agent가 대화 안에 화면(surface)을 짜서 보이고, 사람이 그 화면
 - 비목표: 바깥 A2UI agent·MCP server와 직접 잇기(A2A extension, AG-UI transport). 저장 모양만 맞춰 둔다.
 - 비목표: A2UI의 `callAgentFunction`·`callRendererFunction`. turn을 거치지 않는 길은 승인과 기록 경로가 새로 필요해 첫 판에 두지 않는다.
 - 비목표: 질문 카드(`ask`)와 승인을 surface로 바꾸기. 비밀은 surface로 묻지 않고 `ask secret`으로 묻는다.
+- 비목표: agy의 `<agent-embed>` widget. A2UI surface가 아니라 agent가 쓴 HTML이고 보기만 한다(`harness-gui.md`).
 - 비목표: 앱 부품(사람의 앱이 내놓는 부품). 계약에 자리(catalog id `lophn:app:<app>`)만 있고 계획 `app-declaration`이 채운다. 그때까지 `visual.show`와 `app_card`는 그대로다.
 
 ## 모델
@@ -59,12 +60,12 @@ agent ─ lophn ui show|update (CLI. lophn agent는 lophn tool로) ─▶ route 
 1. **core가 모든 surface를 검사한다.** `show`와 `update`는 사람 화면에 가기 전에 아래 검사를 모두 지나야 한다. 못 지나면 `invalid_input`이고 아무것도 쓰지 않는다. 오류는 문제 칸의 path(`messages[0].createSurface.components[2].text` 같은 것)를 적은 issue 목록(20개까지)을 싣어 agent가 고쳐 다시 보낸다. 화면(desktop, 폰)은 검사를 믿고 다시 하지 않는다. harness GUI의 `<a2ui>` 블록도 같은 검사다.
 2. **검사하는 것.** (a) 메시지가 A2UI v1.0 모양(첫 메시지는 `createSurface`, 같은 `surfaceId`)이고 `deleteSurface`, `callRendererFunction`, `agentFunctionResponse`가 없다. (b) 부품이 그 catalog에 있고 속성이 그 부품의 schema에 맞는다. (c) 함수 호출이 catalog의 함수이고 인자 이름과 필수 인자가 맞다. (d) `root`가 있고 모든 자식 id가 있는 부품을 가리키며 순환과 부모 둘이 없다. (e) Image·Video·AudioPlayer의 주소가 `lophn-image:<sha256>`이고 그 그림이 이 session에서 읽힌다(바깥 URL은 거절한다. harness GUI 탭은 읽히는지는 보지 않는다). (f) `openUrl`의 주소가 http·https다. (g) 정규 JSON으로 65,536 bytes 이하다.
 3. **surface는 코드도 바깥 network도 낳지 않는다.** 부품은 선언된 JSON이고 kit이 그린다. 바깥 그림은 주소가 `lophn-image:` 밖이면 검사가 거절하고, 해석기는 검사를 지나온 주소라도 `openUrl`이 http·https가 아니면 action을 만들지 않는다. 화면이 부르는 함수는 catalog의 열네 개뿐이고 turn 없이 부르는 것은 `openUrl` 하나다.
-4. **action은 사람 메시지이고 agent에게는 data다.** 단추는 ACP `send`의 `ui_action`으로만 agent에게 간다. 묶인 값(`context`)은 model에게만 `<lophn-ui-action>` tag의 본문으로 가고 ACP 항목에는 실리지 않는다(항목에는 `surface`, `revision`, `component`, `action`만). tag는 core가 붙인다.
+4. **action은 사람 메시지이고 agent에게는 data다.** 단추는 ACP `send`의 `ui_action`으로만 agent에게 간다. 묶인 값(`context`)은 저장 전에 redaction을 거쳐 사람 메시지 본문의 `ui_action` part에 남고, model에게 `<lophn-ui-action>` tag의 본문으로 가며, ACP 항목에는 실리지 않는다(항목에는 `surface`, `revision`, `component`, `action`만). tag는 core가 붙인다.
 5. **낡은 판, 답한 판, 숨긴 판은 action을 거절한다.** 없는 surface는 `not_found`. 마지막 판이 아니거나, 이미 다른 메시지가 답했거나, rewind가 그 surface의 어느 판이든 숨겼으면 `conflict`이고 아무것도 쓰지 않는다. 같은 메시지의 재전송은 거절하지 않는다(멱등). 검사와 "답했다" 표시와 메시지 쓰기는 한 transaction이다.
 6. **판 번호와 갱신은 core 한 곳에서 지킨다.** 새 `surface_id`가 이미 있으면 `conflict`, 없는 surface의 `update`는 `not_found`, 도는 turn이 없으면 `conflict`다. 검사한 본문과 저장하는 본문의 bytes가 같아야 하므로 준비한 뒤 마지막 판이 바뀌었으면 `conflict`다. rewind가 숨긴 surface는 그 id로 더 올리지 못한다(agent는 새 `surface_id`로 보인다).
 7. **올릴 수 있는 쪽이 정해져 있다.** lophn session에는 그 session 자신의 agent만 올린다(사람은 agent의 대화에 agent 답을 꾸며 넣지 못한다. `forbidden`). harness GUI 탭에는 사람과 그 탭에 묶인 팀원만 올린다. 그 밖은 `forbidden`이고 탭이 열려 있지 않은 session은 `not_found`다.
 8. **`post_surface`는 core만 보낸다.** 화면이 `acp/send`로 보낸 `post_surface`는 coding session에서는 `forbidden`, lophn session에서는 `invalid_input`이다. 검사를 건너뛴 surface가 handle에 닿는 길이 없다.
-9. **surface의 글과 action의 값은 redaction을 거친다.** 입력의 글 값(속성 값, data model의 값)은 저장 전에 지금의 redaction을 거치고 끝내지 못하면 `unavailable`이다. 구조를 가리키는 글(부품 id·이름, catalog id, `@path`·`@call`, template의 자식 id, 그림 주소)은 거치지 않는다: 바꾸면 surface가 깨진다. 저장된 판을 ACP로 낼 때 한 번 더 거친다. action의 `context`는 ACP 항목에 실리지 않고 model로만 간다.
+9. **surface의 글과 action의 값은 redaction을 거친다.** 입력의 글 값(속성 값, data model의 값)은 저장 전에 지금의 redaction을 거치고 끝내지 못하면 `unavailable`이다. 구조를 가리키는 글(부품 id·이름, catalog id, `@path`·`@call`, template의 자식 id, 그림 주소)은 거치지 않는다: 바꾸면 surface가 깨진다. 저장된 판을 ACP로 낼 때 한 번 더 거친다. action의 `context`(사람이 칸에 친 값)도 보낼 때 같은 redaction을 거쳐 저장 본문과 model 입력 모두 가려진 값이다. 끝내지 못하면 `unavailable`이고 본문이 커서 상한(메시지 본문)을 넘으면 `invalid_input`이다. ACP 항목에는 싣지 않는다.
 10. **rewind와 fork는 surface를 따른다.** rewind가 숨긴 구간 안에 판이 있는 surface는 마지막 판까지 모두 잠기고 core도 더 받지 않는다. 숨긴 사람 메시지의 답은 답으로 세지 않는다. fork는 복사한 메시지의 판과 답을 새 session의 같은 판으로 옮기고 숨겨 복사하지 않은 판은 옮기지 않는다.
 11. **줄에 선 답 메시지는 글만 고치지 못한다.** 단추를 누른 메시지는 한 줄과 묶인 값이 한 쌍이라 `edit_queued`가 `conflict`다. 빼기는 되고 그러면 그 판에 다시 답할 수 있다.
 12. **renderer는 대화에 묶이지 않는다.** 해석기와 부품 짝은 대화 component를 import하지 않고, 허락 catalog와 시각·locale·시간대·그림 주소 읽기·action 처리는 인자다. 전역 mutable 상태가 없다. 같은 surface는 desktop과 폰에서 같은 뜻으로 해석된다(해석기가 하나다).

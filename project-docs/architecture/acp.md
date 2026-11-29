@@ -43,6 +43,7 @@ ACP(App Context Protocol)는 agent 쪽이 내놓는 대화(메시지와 content 
   - `cards`는 `visual.show`가 올린 앱 카드 `{app, view, params?}`이고 content block이 아니라 message의 따로 칸이다. `params`는 그 카드 화면의 선언 schema로 검사해 실은 인자이고, 옛 message에는 없다.
   - `surfaces`는 agent(와 harness GUI)가 올린 화면(A2UI)의 한 판 `{surface_id, revision, messages}`의 목록이고 `ui_surface` part와 같은 모양이다. 판마다 메시지 하나이고 `messages`는 그 판의 surface 전체를 담은 `createSurface` 하나다. 없으면 없는 것이다. 화면은 surface마다 마지막 판과 답한 판을 항목에서 셈한다(desktop과 폰이 같은 함수. 줄에 선 메시지의 답과 rewind가 숨긴 구간 안 판도 센다). 모양과 규칙은 [ui-surface.md](ui-surface.md).
   - `ui_action`(선택)은 사람이 surface의 단추를 눌러 보낸 메시지의 표시 `{surface, revision, component, action}`이다. 글(`content`)은 화면이 만든 한 줄이고 묶인 값(`context`)은 항목에도 갱신에도 싣지 않는다(model에게만 간다). snapshot과 갱신, 줄 선 메시지(`queued`)에 모두 있다.
+  - `widgets`(선택)는 agy가 답 글에 넣은 `<agent-embed>`가 가리키는 widget file의 목록 `{path, title}`이다(harness GUI의 Antigravity만). `path`는 그 agy 대화의 artifact 폴더 안 `.html`의 절대 경로이고 `title`은 null일 수 있다. 갱신 `message_recorded`의 본문(`body.widgets`)에도 실리고 reducer가 항목에 접는다. 글에서 그 tag는 빠진다. 화면은 path만 알고 file 내용은 `acp/widget_read`로 읽는다(`harness-gui.md`).
   - `origin`은 그 CLI 자신의 message id다. 같은 CLI session을 다시 열어도 같아서 thread bookmark의 key가 된다. lophn은 null이고 늦게 알면 `origin_set`으로 채운다.
   - `complete`가 false면 `content`는 흘러나온 글(최종 본문의 앞부분)이거나 비어 있다. 최종 본문은 snapshot을 다시 읽어야 안다.
   - harness가 쓴 tool 줄(`harness_tool` part)은 전용 항목이 생기기 전까지 `[상태] 이름: 요약` 글 block 하나다.
@@ -134,6 +135,7 @@ secret
 
 ### route와 event
 
+- `acp/widget_read {session, path}`(file stream `text/html`, actor user). `harness-gui.md`의 agy widget이 읽는다. 목록에 없는 path, 폴더 밖, 일반 file이 아님, 상한 초과, handle 없음은 모두 `not_found`다.
 - `AcpSnapshot {session}` → `AcpState`(read, actor user).
 - `AcpDraft {agent, workspace}` → session meta(read). 첫 메시지 전 새 session 화면용이고 title·usage·`cli_session`은 null이다. 그 agent와 workspace로 session을 열면 받을 meta를 session 없이 읽는다. 명령 목록(`ListCommands`)도 `{session}` 대신 `{agent, workspace}`로 받는다. harness session은 늘 session이 있어 draft를 쓰지 않는다.
 - `AcpUpdated`(transient event, payload `{session, update}`). envelope에도 `session`이 있어 화면은 `{types: ["AcpUpdated"], session}`으로 걸고 Gateway가 session으로 거른다. 남지 않는 event다. 화면은 ready 때 snapshot을 다시 읽으므로 그때 쌓인 갱신은 버린다.
@@ -147,7 +149,7 @@ secret
 session 조작: `set_model`, `set_mode`, `run_command`, `rewind`, `fork`, `compact`, `rename`, `stop_child`, `steer_child`, `stop_task`, `background_tool`(도는 root tool을 background로, capability `background`), `set_toggle`, `set_goal`, `use_role`, `open_session`, `refresh_usage`(구독 사용 한도·사용량 다시 읽기), `run_shell`, `stop_shell`.
 session 조작은 모두 `key`를 싣는다(`stop_shell`은 `item`).
 
-`send`는 선택 `ui_action {surface, revision, component, action, context}`를 싣는다: surface의 단추를 눌러 보낸 메시지다. 글은 화면이 만든 한 줄이고 core가 본문에 `ui_action` part를 덧붙인다. 같은 transaction에서 그 판이 받을 수 있는지 본다: 없는 surface는 `not_found`, 마지막 판이 아니거나 다른 메시지가 이미 답했거나 rewind가 숨긴 surface는 `conflict`이고 아무것도 쓰지 않는다(같은 메시지의 재전송은 받는다). 받으면 그 판을 이 메시지가 답한 것으로 적는다. model에게는 글 뒤에 `<lophn-ui-action>` tag가 붙고 묶인 값이 그 본문이다.
+`send`는 선택 `ui_action {surface, revision, component, action, context}`를 싣는다: surface의 단추를 눌러 보낸 메시지다. 글은 화면이 만든 한 줄이고 core가 `context`를 redaction한 뒤 본문에 `ui_action` part를 덧붙인다. 같은 transaction에서 그 판이 받을 수 있는지 본다: 없는 surface는 `not_found`, 마지막 판이 아니거나 다른 메시지가 이미 답했거나 rewind가 숨긴 surface는 `conflict`이고 아무것도 쓰지 않는다(같은 메시지의 재전송은 받는다). 받으면 그 판을 이 메시지가 답한 것으로 적는다. model에게는 글 뒤에 `<lophn-ui-action>` tag가 붙고 묶인 값이 그 본문이다.
 
 입력 `post_surface {session, key, surface}`는 화면이 보내는 것이 아니다. core가 CLI `lophn ui show|update`의 검사한 판을 harness GUI handle에 넘기는 입력이다. 화면이 `AcpSend`로 보내면 coding session은 `forbidden`, lophn session은 `invalid_input`이다.
 
@@ -244,6 +246,7 @@ third-party CLI GUI(extension `harness-gui`, [harness-gui.md](harness-gui.md))�
 - 저장된 agent message의 본문을 갱신에 실어 turn이 끝날 때 다시 읽지 않는다. (agent)
 - `ui_surface` part는 message 항목의 `surfaces`로, 사람 메시지의 `ui_action` part는 항목의 `ui_action` 표시로 낸다. 낼 때 surface의 글 값을 지금의 redaction으로 한 번 더 거르고 묶인 값은 싣지 않는다. 이유: 화면에 나가는 대화는 모두 redaction을 거쳐야 하고 값은 model로만 가면 된다. (agent)
 - `post_surface`는 handle에만 가는 입력이다. 이유: 화면이 보낸 surface는 core의 검사를 건너뛴다. 검사한 판만 handle에 닿게 core 한 곳만 이 입력을 만든다. (agent)
+- `acp/widget_read {session, path}`(file stream, `text/html`)는 harness GUI handle이 낸 `widgets`에 든 path만 읽는다. 이유: 화면이 아무 path나 물어 컴퓨터의 file을 읽으면 안 된다. 열거 목록, 일반 file, realpath가 그 agy 대화 폴더 안, 4 MiB 이하를 모두 만족해야 하고 아니면 `not_found`다. (agent)
 - `app_card` part는 message 항목의 `cards`로 낸다. harness의 `harness_tool` part는 글 block 하나다. (agent)
 - 대화 조작의 입구는 `AcpSend` 하나다. 이유: 화면이 route 여러 개와 입력 모양을 알면 third-party GUI가 같은 대화를 하려 할 때 그 지식을 다시 짜야 한다. 일은 지금 route가 하게 두어 권한과 멱등을 새로 만들지 않았다. (agent)
 - `AcpSend`는 core 안 machine 자격으로 대신 부르지 않는다. 이유: 대신 부르면 `SendMessage`나 `StopTurn` 권한이 없는 호출자도 `AcpSend`로는 할 수 있게 되어 새 권한 경계가 생긴다. (agent)

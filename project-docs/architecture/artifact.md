@@ -66,6 +66,7 @@ agent의 결과가 사람에게 가는 길이 대화 글, 파일, 앱 화면뿐�
 6. **root마다 host가 다르다.** 같은 root는 늘 같은 host라 localStorage가 이어지고 다른 artifact는 다른 origin이다. workflow의 instance view는 root에 instance id를 더해 instance마다 host가 다르다. `data/_instance.json`이 어느 instance인지는 page가 정하지 못하고 등록 때 main이 정한 값으로만 정해진다.
 7. **응답 CSP는 `connect-src 'self'`다.** script와 style은 `'self'`와 inline, img와 font는 `'self'`와 data(img는 blob도), `object-src 'none'`, `form-action 'none'`이다. template이 자기 `data/`를 fetch해야 갈아끼우기와 series가 된다. 밖으로는 죽은 proxy(`http://255.255.255.255:9`)가 막는다. Chromium은 loopback을 proxy에서 빼므로 loopback도 proxy를 거치게 한다. 봉할 때 main이 127.0.0.1에 잠깐 띄운 server를 그 session으로 쳐서 닿으면 proxy가 안 먹은 것이라 그 session을 쓰지 않는다(`unavailable`이고 다음 요청이 다시 시도한다). 그 server를 못 띄우면 검증하지 못한 것이라 봉하지 못한 것으로 본다. 아무도 없는 주소를 치는 probe는 proxy와 상관없이 실패해 아무것도 확인하지 못한다.
 8. **가상 file이 셋이고 모두 디스크의 같은 이름을 이긴다.** CSP는 그대로다.
+8a. **agy 대화 폴더의 file source만 예외를 받는다.** root(realpath)가 `<home>/.gemini/antigravity-cli/brain/<대화>/…` 안이면(규칙은 ACP와 같은 한 곳, `harness-gui.md`의 agy widget) 그 file의 응답 CSP는 `script-src`에 agy의 generative UI skill이 쓰는 Tailwind URL 하나(`https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js`)를 더 받고, html 응답의 head 첫머리에 agy 테마 변수(`--background`, `--foreground`, `--primary`, `--chart-1`…`6` 등)를 lophn token에 짝지은 `<style data-lophn-agy-theme>`가 들어간다. 다른 artifact의 CSP와 문서는 그대로다. 그 Tailwind URL 요청은 바깥으로 나가지 않고 lophn이 판을 고정해 품은 `@tailwindcss/browser` 4.3.5 file로 답한다. 이 partition의 `https`는 그 URL 하나 말고 모두 404다.
    - `data/_entries.json`: 모든 view에 있다. `data/` 바로 아래 일반 file만 `{name, size, modified}`로 이름 순에 싣는다. 하위 폴더와 symlink는 건너뛰고(밖으로 가는 symlink의 이름과 크기가 새지 않게), `data/` 자체가 밖으로 가는 symlink면 빈 목록이다.
    - `_lophn/kit.js`, `_lophn/kit.css`: 모든 view에 있다. renderer build가 판을 잠가 낸 kit이고 없으면 404다(`architecture/ui-kit.md` "artifact에 닿는 길").
    - `data/_instance.json`: workflow의 instance view(scope가 있는 host)에만 있다. instance를 cursor 끝까지 읽은 `{instance, last_reports, lines}`이고, 못 읽거나 4 MiB를 넘으면 503 `{"error": "unavailable"}`이다. scope가 없으면 디스크 file로 넘어간다.
@@ -122,6 +123,8 @@ agent의 결과가 사람에게 가는 길이 대화 글, 파일, 앱 화면뿐�
 
 ## 열린 것
 
+- artifact partition의 `https:` handler는 고정한 Tailwind URL을 어느 artifact origin의 요청에도 답한다. agy 폴더 밖 artifact가 이 URL을 쓰지 못하게 막는 것은 그 artifact의 CSP(`script-src`에 URL이 없다)이고 handler가 origin을 가리지 않는다. 다른 `https` 요청은 모두 404이고 바깥 network는 죽은 proxy가 막는다. 좁히려면 handler가 요청한 origin이 agy 폴더 root인지 보면 된다(얻는 것이 작아 두었다).
+- agy 폴더의 file을 [Open]으로 연 artifact 탭은 `themechange`를 받지 않는다. 테마 변수는 문서를 읽을 때 한 번 들어가고 appearance가 바뀌어도 변수 값은 `var()`라 따라가지만, `themechange`를 듣는 widget 코드(다시 그리는 chart)는 탭을 다시 열 때까지 옛 색을 쥔다. 대화 안 widget view는 보낸다.
 - 앱의 artifact는 화면에서 지우지 못한다(앱 sidebar 목록이 없다).
 - 인터넷 page(browser 탭)의 annotation은 하지 않는다. transport와 받는 쪽이 정해진 뒤 따로 roadmap을 쓴다.
 - artifact 탭의 page는 workspace를 떠나면 놓인다. 머리 줄 통로는 생겼지만 살려 두기 신호는 열지 않았다.

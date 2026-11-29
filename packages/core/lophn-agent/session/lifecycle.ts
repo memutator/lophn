@@ -1,8 +1,11 @@
 // session lifecycle: 앱이 보는 session의 목록, 상태 event, 멈추기. session의 상태는 `state.ts` 한 곳이 정한다.
 // 목록은 lophn·harness runtime의 session(ledger의 sessions 표)과 core가 아는 터미널 coding agent(메모리)를 한 모양
 // (`SessionInfo`)으로 합친다. event는 agent event(turn·요청·질문·session 시작과 끝)가 올 때 상태를 다시 파생해 바뀌었으면 낸다.
+// 같은 agent event에서 대화 event(turn·받은 메시지·tool call·권한 물음·질문·compact, `conversation-events.ts`)도 낸다.
 // 앱이 보는 것은 그 앱 workspace에 사는 agent가 call로 닿을 수 있는 workspace의 session뿐이다(`mayReachWorkspace`).
 import { err, ok, type Result } from "../../../base/mod.ts";
+import type { AgentEvent } from "../../../protocol/events/agent.ts";
+import type { LophnEventName } from "../../../protocol/events/lophn.ts";
 import {
   type CallPolicy,
   mayReachWorkspace,
@@ -19,13 +22,12 @@ import {
 } from "../../../protocol/lophn-agent/session-tag.ts";
 import type { Workspace } from "../../../protocol/lophn-agent/workspaces.ts";
 import type { Sql } from "../../../protocol/server/mod.ts";
+import {
+  CONVERSATION_AGENT_EVENTS,
+  conversationEventOf,
+} from "./conversation-events.ts";
 import { SESSION_COLUMNS, sessionRowOf } from "./model.ts";
 import { sessionStateOf } from "./state.ts";
-
-type AgentEventLike = {
-  type: string;
-  session?: string;
-};
 
 // 상태를 다시 파생할 agent event. turn·요청·질문이 상태를 움직이고 시작·끝이 session의 있음을 움직인다.
 export const LIFECYCLE_AGENT_EVENTS = [
@@ -64,6 +66,8 @@ export type LifecycleDeps = {
   ): void;
   // lophn의 event를 구독하겠다고 선언한 앱이 있나. 없으면 session 한 줄을 만들지도 않는다.
   anySubscriber(): boolean;
+  // 대화 event(turn, 받은 메시지, tool call, 권한 물음, 질문, compact)를 낸다. 보이는 범위와 schema 검사는 port가 한다.
+  publishLophn(event: LophnEventName, payload: unknown): void;
   // 터미널 탭의 끊기 key를 보낸다. key가 없는 harness는 unavailable이다.
   interruptTerminal(tab: string): Promise<Result<void>>;
   // 도는 turn을 멈춘다(StopTurn).
@@ -79,12 +83,12 @@ export type LifecycleDeps = {
 const LAST_ACTIVE = `(select max(coalesce(t.finished_at, t.started_at)) from turns t
   where t.session = sessions.id) as last_active_at`;
 
-function workspaceOfRow(
-  row: ReturnType<typeof sessionRowOf>,
-): Workspace | null {
-  return row.workspace_kind === null || row.workspace_id === null
-    ? null
-    : ({ kind: row.workspace_kind, id: row.workspace_id } as Workspace);
+function workspaceOfRow(row: Record<string, unknown>): Workspace | null {
+  const kind = row["workspace_kind"];
+  const id = row["workspace_id"];
+  return typeof kind === "string" && typeof id === "string"
+    ? ({ kind, id } as Workspace)
+    : null;
 }
 
 function workflowOfRow(raw: string | null): SessionInfo["workflow"] {
@@ -101,6 +105,11 @@ export function createSessionLifecycle(deps: LifecycleDeps) {
   const terminals = new Map<string, TerminalSessionReport>();
   // 마지막으로 낸 상태. event를 상태가 바뀔 때만 내려고 쥔다. 처음 보는 session의 앞 상태는 idle이다.
   const known = new Map<string, SessionInfo>();
+  // ToolCallEnded에는 tool 이름이 없어 ToolCallStarted에서 쥔다. TurnEnded·SessionEnded에서 남은 것을 지운다.
+  const toolCalls = new Map<
+    string,
+    { tool: string; session: string; turn: string }
+  >();
 
   function infoOfRow(raw: Record<string, unknown>): SessionInfo {
     const row = sessionRowOf(raw as never);
@@ -114,7 +123,7 @@ export function createSessionLifecycle(deps: LifecycleDeps) {
       agent: described,
       // 터미널 coding agent와 같은 harness id(`claude`)로 쓴다(runtime 이름 `claude-code`가 아니다).
       harness: row.harness === null ? null : deps.harnessId(row.harness),
-      workspace: workspaceOfRow(row),
+      workspace: workspaceOfRow(raw),
       title: row.title,
       state: derived.state,
       waiting_for: derived.waiting_for,
@@ -218,6 +227,37 @@ export function createSessionLifecycle(deps: LifecycleDeps) {
     return info !== null && visibleTo(app, info) ? info : null;
   }
 
+  function publishConversation(event: AgentEvent): void {
+    // session 행이 없으면(터미널 탭의 coding agent, GUI 탭의 팀원, 다른 컴퓨터의 자리) 대화 event가 없다.
+    const raw = deps.sql.get(
+      "select workspace_kind, workspace_id from sessions where id = ? and harness_gui = 0 and runs_on is null",
+      [event.session],
+    );
+    if (raw === undefined) return;
+    let tool: string | null = null;
+    if (event.type === "ToolCallStarted") {
+      toolCalls.set(event.payload.tool_call, {
+        tool: event.payload.tool,
+        session: event.session,
+        turn: event.payload.turn,
+      });
+    } else if (event.type === "ToolCallEnded") {
+      tool = toolCalls.get(event.payload.tool_call)?.tool ?? null;
+      toolCalls.delete(event.payload.tool_call);
+      if (tool === null) {
+        const stored = deps.sql.get(
+          "select tool from tool_calls where id = ?",
+          [event.payload.tool_call],
+        );
+        tool = stored === undefined ? null : String(stored["tool"]);
+      }
+    }
+    const conversation = conversationEventOf(event, workspaceOfRow(raw), tool);
+    if (conversation !== null) {
+      deps.publishLophn(conversation.event, conversation.payload);
+    }
+  }
+
   return {
     list(app: string, filter: SessionFilter): SessionInfo[] {
       return allOpen().filter(
@@ -226,12 +266,28 @@ export function createSessionLifecycle(deps: LifecycleDeps) {
     },
     find,
 
-    // agent event 하나. 상태가 바뀌었으면 session.<state>를 낸다.
-    onAgentEvent(event: AgentEventLike): void {
+    // agent event 하나. 대화 event를 내고, 상태가 바뀌었으면 session.<state>를 낸다.
+    onAgentEvent(event: AgentEvent): void {
       const session = event.session;
-      if (session === undefined) return;
+      if (event.type === "TurnEnded") {
+        for (const [call, held] of toolCalls) {
+          if (held.turn === event.payload.turn) toolCalls.delete(call);
+        }
+      } else if (event.type === "SessionEnded") {
+        for (const [call, held] of toolCalls) {
+          if (held.session === session) toolCalls.delete(call);
+        }
+      }
       if (!deps.anySubscriber()) {
         known.delete(session);
+        return;
+      }
+      if (
+        (CONVERSATION_AGENT_EVENTS as readonly string[]).includes(event.type)
+      ) {
+        publishConversation(event);
+      }
+      if (!(LIFECYCLE_AGENT_EVENTS as readonly string[]).includes(event.type)) {
         return;
       }
       if (event.type === "SessionStarted") {

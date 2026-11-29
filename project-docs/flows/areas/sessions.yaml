@@ -2193,6 +2193,30 @@ flows:
     crosses_process: true
     docs: [architecture/workspace-session.md, architecture/event.md]
 
+  - id: conversation-events-publish
+    title: "core가 lophn·harness session의 대화(turn, 받은 메시지, tool call, 권한 물음, 질문, compact)를 lophn event로 낸다"
+    actor: system
+    entries: [system:conversation-event]
+    uses: [route:app_events/publish]
+    boundary: [agent-sessions, events]
+    code: [packages/core/lophn-agent/session/lifecycle.ts, packages/core/lophn-agent/session/conversation-events.ts, packages/core/main/daemon/wiring/session-lifecycle.ts, packages/core/apps/events/publish.ts]
+    steps:
+      - "Bus의 agent event 열한 가지(TurnStarted·TurnEnded, MessageReceived, ToolCallStarted·Ended, TurnRequestOpened·Closed, QuestionAsked·Resolved, CompactStarted·Ended)를 받으면, 듣는 쪽이 있을 때만 그 session의 workspace를 session 행에서 읽는다(GUI 탭의 팀원, 다른 컴퓨터의 자리, 행이 없는 터미널 coding agent는 내지 않는다)"
+      - "turn.*, message.received, tool_call.*, permission.*, question.*, compact.*로 옮겨 id와 종류만 싣는다(본문, tool 입력과 display, 요청 패턴과 까닭, turn 오류는 싣지 않는다). ToolCallEnded의 tool은 ToolCallStarted에서 쥔 이름, 없으면 tool_calls 표에서 읽고 둘 다 없으면 내지 않는다"
+      - "ctx.lophnEvents로 낸다: 보이는 범위(workspace로 닿는 구독자), schema 검사, 듣는 쪽이 없을 때 건너뛰기는 그 port가 한다"
+    outcomes:
+      - id: published
+        when: "구독한 앱이 있고 session 행이 있다. 보이는 켜진 구독 앱마다 호출이 남는다"
+        observe: ["ledger:invocations", "ledger:app_event_publications", "event:AppEventPublished"]
+      - id: skipped
+        when: "터미널 탭의 coding agent, GUI 탭의 팀원, 다른 컴퓨터의 자리, tool 이름을 모르는 ToolCallEnded, 듣는 쪽 없음"
+        observe: []
+      - id: invisible
+        when: "구독한 앱이 그 session의 workspace에 닿을 수 없다(private workspace). 그 앱에는 호출도 화면 event도 가지 않는다"
+        observe: ["ledger:app_event_publications"]
+    crosses_process: true
+    docs: [architecture/event.md, architecture/workspace-session.md]
+
   - id: app-sessions-list
     title: "앱이 볼 수 있는 열린 session의 목록을 읽는다"
     actor: app

@@ -49,6 +49,7 @@ function setup() {
     emit: (name, info, audience) =>
       emitted.push({ name, info, sees: audience(ME) }),
     anySubscriber: () => true,
+    publishLophn: () => {},
     interruptTerminal: async (tab) => {
       interrupted.push(tab);
       return ok(undefined);
@@ -151,7 +152,10 @@ test("SessionInfo.workflow는 workflow_origin을 투영하고 일반·터미널 
   }
 
   emitted.length = 0;
-  lifecycle.onAgentEvent({ type: "SessionStarted", session: sesWf });
+  lifecycle.onAgentEvent({
+    type: "SessionStarted",
+    session: sesWf,
+  } as never);
   assert.equal(emitted.length, 1);
   assert.deepStrictEqual(emitted[0]?.info.workflow, origin);
 });

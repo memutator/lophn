@@ -4,6 +4,7 @@
 // (`ctx.terminalAgents`의 coding session 목록과 같다).
 import { createIdSource, err, ok, type Result } from "../../../../base/mod.ts";
 import type { Id } from "../../../../protocol/base/ids.ts";
+import type { AgentEvent } from "../../../../protocol/events/agent.ts";
 import type { Workspace } from "../../../../protocol/lophn-agent/workspaces.ts";
 import {
   archiveSession,
@@ -28,6 +29,7 @@ import { stopTurn } from "../../../../protocol/lophn-agent/turns.ts";
 import type { AuthenticatedContext } from "../../../../protocol/server/mod.ts";
 import { callPolicySetting } from "../../../config/setting-declarations.ts";
 import { workspaceDepsOf } from "../../../lophn-agent/workspaces/mod.ts";
+import { CONVERSATION_AGENT_EVENTS } from "../../../lophn-agent/session/conversation-events.ts";
 import {
   createSessionLifecycle,
   LIFECYCLE_AGENT_EVENTS,
@@ -141,6 +143,9 @@ export const sessionLifecycleWiring: WiringFactory = () => {
             });
         },
         anySubscriber: () => ctx.eventDelivery.hasSubscribers("lophn"),
+        // ctx.lophnEvents는 늦게 생기는 칸이라 부를 때 읽는다.
+        publishLophn: (event, payload) =>
+          ctx.lophnEvents.publish(event, payload as never),
         interruptTerminal: (tab) => ctx.terminalAgents.interrupt(tab),
         async stopTurn(turn, stateSeq) {
           const done = await ctx.writer.command(LIFECYCLE_CONTEXT, {
@@ -169,15 +174,20 @@ export const sessionLifecycleWiring: WiringFactory = () => {
       });
 
       unsubscribe = ctx.bus.subscribe(
-        [{ types: [...LIFECYCLE_AGENT_EVENTS] }],
+        [
+          {
+            types: [
+              ...new Set([
+                ...LIFECYCLE_AGENT_EVENTS,
+                ...CONVERSATION_AGENT_EVENTS,
+              ]),
+            ],
+          },
+        ],
         {
           send: (event) => {
             // 같은 event를 받는 다른 구독자(대기 요청·질문의 메모리)가 먼저 갱신되도록 다음 microtask에 본다.
-            queueMicrotask(() =>
-              lifecycle.onAgentEvent(
-                event as { type: string; session?: string },
-              ),
-            );
+            queueMicrotask(() => lifecycle.onAgentEvent(event as AgentEvent));
           },
           close() {},
         },

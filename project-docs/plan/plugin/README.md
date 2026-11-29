@@ -44,7 +44,7 @@ roadmap의 "정한 것"을 따른다. 이 계획에서 더 정한 것:
 ## 다른 계획과
 
 - `plugin-contract`는 어느 계획에도 기대지 않는다. `plugin-body`의 "앱이 사라지면" 쪽은 없다(앱이 가진 plugin은 `app-declaration`).
-- `app-declaration`은 wave 1(선언의 꼴)과 `plugin-places-panels`(panel과 command의 registry) 뒤에 선다. 그래서 wave 1과 wave 3이 끝날 때 main에 올린다.
+- `app-declaration`은 wave 1(선언의 꼴)과 `plugin-places-panels`(panel과 command의 registry) 뒤에 선다. 그 계획은 아직 열지 않았으므로 중간 land는 하지 않는다(사람, 2026-11-29, planner가 전함). land는 다른 계획이 이 계획의 것을 기다릴 때나 계획 끝에 한다. 중간 land를 꼭 해야 하면 `LOPHN_LAND_SKIP_E2E=1 land.sh plugin`(e2e 없이)으로 하고 마지막 land만 e2e까지 돈다. 다른 계획의 land가 도는 동안 worker는 셋까지만 돌린다.
 - `object-graph`와 같은 file을 고치는 곳: `workspace-window.tsx`, `shell/left-sidebar*.ts(x)`, `shell/main/workspace/kinds/`, `run-loop/prepare.ts`, `wiring/harness.ts`, `terminal-agents/`. `lophn-events-window`도 `workspace-window.tsx`를 고친다. `status.py ready`가 도는 task와 겹치면 내지 않는다.
 
 ## 사람이 정할 것

@@ -105,6 +105,7 @@ import { settingDeclarationsWiring } from "./wiring/setting-declarations.ts";
 import { createCoreRegistration as createShareRequestsRetiredRegistration } from "./wiring/share-requests-retired.ts";
 import { shellAgentTabsWiring } from "./wiring/shell-agent-tabs.ts";
 import { createSkillsOffWiring } from "./wiring/skills-off.ts";
+import { windowEventsWiring } from "./wiring/window-events.ts";
 import { stateChangesWiring } from "./wiring/state-changes.ts";
 import { storageWiring } from "./wiring/storage.ts";
 import { supervisionWiring } from "./wiring/supervision.ts";
@@ -225,6 +226,8 @@ export const WIRINGS: readonly WiringFactory[] = [
   turnResultWiring,
   harnessWiring,
   hostQueueWiring,
+  // host queue와 lophn-events 뒤다: host link의 창 알림을 lophn event로 낸다.
+  windowEventsWiring,
   // host queue 뒤다: 탭을 넣는다. idle이 도는 터미널을 일로 본다.
   terminalsWiring,
   // approvals·secrets와 host queue 뒤다: 대기열과 알려진 값, 탭 표를 쓴다.

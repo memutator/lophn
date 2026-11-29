@@ -626,7 +626,7 @@ flows:
       - "flow host가 준 start 줄(instance, 입력, 선언적 inputs, 저장된 checkpoints)을 port로 잡는다. flow process 밖에서 import하면 mod.ts가 Error를 던진다"
       - "step(key, fn)은 필수 고유 key로 checkpoint 범위를 열고, 이미 completed인 key는 fn을 다시 돌리지 않고 저장된 출력을 바로 돌려준다. AsyncLocalStorage로 병렬 분기의 순번(${key}/${kind}#${n})을 격리한다"
       - "agent, human, workflow, tool은 step(key, fn) 안이거나 명시적 key가 있어야 한다. 둘 다 없으면 즉시 Error를 던진다. AbortSignal이 취소되면 cancel_id와 함께 cancel frame을 보낸다"
-      - "onEvent는 subscribe frame을 보내고 subscription_id로 도착하는 비영속 event frame을 handler에 넘긴다. disposer는 unsubscribe frame을 보낸다"
+      - "onEvent는 subscribe frame을 보내고(core는 lophn event 가운데 들을 수 있는 이름만 받고 아니면 invalid_input으로 답한다) subscription_id로 도착하는 비영속 event frame을 handler에 넘긴다. disposer는 unsubscribe frame을 보낸다"
       - "withFallback은 실패한 Outcome을 fallbackAgent에게 넘겨 retry, substitute, throw, escalate 중 하나를 결정·실행하는 core 밖 SDK helper다"
       - "요청은 JSON 한 줄로 stdout에 쓴다. JSON이 아니거나 1 MiB를 넘으면 core에 보내지 않고 invalid_input 답을 준다. core가 stdin을 닫으면 process를 1로 끝낸다"
     outcomes:

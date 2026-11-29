@@ -1803,7 +1803,7 @@ flows:
       - agent가 lophn wake --in이나 lophn monitor --event|--job|--terminal로 기다림 하나를 건다
       - "--on이 있으면 쓰기 앞 처리기가 그 컴퓨터를 mch_로 푼다(명단은 main thread에만 있다). 이 컴퓨터를 가리키면 거절한다"
       - core가 부른 session이 입력을 받는지, 걸린 기다림이 셋보다 적은지 본다
-      - 종류마다 대상을 푼다. 앱 event는 앱을 풀고 그 session의 workspace가 그 앱에 닿는지(job이 event를 듣는 규칙) 본다. lophn event는 session event 이름만 받는다. job은 이 컴퓨터의 job이어야 한다. 터미널의 --match는 regex여야 한다
+      - 종류마다 대상을 푼다. 앱 event는 앱을 풀고 그 session의 workspace가 그 앱에 닿는지(job이 event를 듣는 규칙) 본다. lophn event는 들을 수 있는 이름(LISTENABLE_LOPHN_EVENTS)만 받는다(오류 글이 목록을 늘어놓는다). job은 이 컴퓨터의 job이어야 한다. 터미널의 --match는 regex여야 한다
       - timer는 --in 뒤가 깨울 시각이고, 그 밖은 --for(없으면 24시간) 뒤에 풀린다. session_waits에 active로 남는다
     outcomes:
       - id: created
@@ -1819,7 +1819,7 @@ flows:
         observe: [response]
       - id: bad-spec
         code: invalid_input
-        when: timer에 --in이 없다, lophn event가 session event가 아니거나 --on과 같이 왔다, --on과 함께 앱 id가 아닌 source가 왔다, 컴퓨터를 mch_로 풀지 못했다, --match가 regex가 아니다, --on이 이 컴퓨터다
+        when: timer에 --in이 없다, lophn event가 들을 수 있는 이름이 아니거나 --on과 같이 왔다, --on과 함께 앱 id가 아닌 source가 왔다, 컴퓨터를 mch_로 풀지 못했다, --match가 regex가 아니다, --on이 이 컴퓨터다
         observe: [response]
       - id: target-not-found
         code: not_found

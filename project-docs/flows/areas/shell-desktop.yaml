@@ -925,3 +925,29 @@ flows:
     risk: [secret]
     unclear:
       - "protocol 주석은 요약만 주는 첫 read가 tab_page를 생략한다고 하지만 core 코드는 page 0을 항상 싣는다. 코드 확인이 필요하다"
+  - id: window-events
+    title: "창의 열림·닫힘·focus, focus를 가진 창이 보는 workspace, 탭의 열림·닫힘을 shell main이 /host-link로 알리고 core가 lophn event로 낸다"
+    actor: system
+    entries: [system:window-events]
+    uses: [host-link:open]
+    boundary: [shell, host-queue-interface, events]
+    code: [packages/shell/main/desktop/core/host-link.ts, packages/shell/main/desktop/wiring/desktop-window.ts, packages/shell/main/desktop/wiring/surface.ts, packages/protocol/host-link/frames.ts, packages/core/main/daemon/wiring/window-events.ts]
+    steps:
+      - "사람이 연 일반 창과 앱 전용 창이 열리면 shell main이 window frame(opened)을 보낸다. detached 탭 창과 core의 요청으로 사람 없이 연 창(agent의 browser page 창, 폰이 연 터미널 창)은 열림·닫힘·focus·viewed·tab을 모두 보내지 않는다. 연결이 닫혀 있으면 들고 있다가 다음 hello 바로 뒤에 보낸다. 이미 보낸 창은 core가 다시 떠 shell이 다시 붙어도 다시 보내지 않는다. 보내기 전에 닫힌 창은 열림도 닫힘도 보내지 않는다"
+      - "창이 닫히면 closed, focus를 받으면 focused를 보낸다. focus를 가진 창이 보는 workspace가 마지막으로 보낸 것과 다르면 viewed를 보낸다"
+      - "renderer가 보이는 workspace와 함께 그 layout의 탭 목록(key, kind)을 보내면 그 창의 앞 목록과 비교해 생긴 탭은 tab opened, 빠진 탭은 tab closed로 보낸다. 창의 첫 목록과 workspace를 바꾼 뒤의 첫 목록은 기준이고 보내지 않는다. 탭 id는 main이 준 wtab-<n>이고 layout key가 아니다"
+      - "focus, viewed, tab은 연결이 닫혀 있으면 버린다"
+      - "core의 window-events wiring이 frame을 받아 window.opened|closed|focused, workspace.viewed, tab.opened|closed를 발행자 lophn으로 낸다. workspace의 Home은 null이다. 보이는 범위는 workspace가 call 정책으로 닿는 구독자다(창 event는 Home)"
+    outcomes:
+      - id: published
+        when: "연결이 열려 있고 듣는 쪽이 있다"
+        observe: ["event:AppEventPublished", "ledger:app_event_publications"]
+      - id: held
+        when: "창이 열린 때 연결이 닫혀 있었다. 다음 hello 뒤 한 번 간다"
+        observe: []
+      - id: dropped
+        when: "focus, viewed, tab을 보낼 때 연결이 닫혀 있었다"
+        observe: []
+    crosses_process: true
+    docs: [architecture/platform.md, architecture/workspace-layout.md, architecture/event.md]
+

@@ -15,6 +15,7 @@ import {
 import { terminalScreenDiffSchema } from "../coding-agent/terminal-view.ts";
 import { traceIdSchema } from "../apps/calls/caller.ts";
 import { APP_CALL_DEPTH_LIMIT } from "../apps/channel-values.ts";
+import { objectRemovedPayloadSchema } from "../objects/kinds.ts";
 import { appIdSchema } from "../projects/values.ts";
 import { projectCommandRunSchema } from "../projects/project-commands.ts";
 import { worktreeGitStatusSchema } from "../projects/worktrees.ts";
@@ -77,6 +78,13 @@ const appSyncChanged = defineTransientEvent("AppSyncChanged", {
 const appRemoved = defineTransientEvent("AppRemoved", {
   subject: idSchema("app"),
   payload: z.strictObject({}),
+});
+
+// object를 지운 command가 commit된 뒤 지운 object마다 하나씩 낸다(cascade로 같이 지운 것 포함). subject는 object id이고
+// kind는 payload에 둔다(kind마다 id 꼴이 달라서). 듣는 쪽은 `payload.kind`로 거른다. 보관과 session 끝남은 이 신호가 아니다(`SessionEnded`).
+const objectRemoved = defineTransientEvent("ObjectRemoved", {
+  subject: z.string().min(1),
+  payload: objectRemovedPayloadSchema,
 });
 
 // project의 workflow 폴더 이름을 바꾼 뒤 낸다. 열린 project 창이 desk key를 따라 바꾸어 Main으로 합쳐지지 않게 한다.
@@ -362,6 +370,7 @@ export const transientEventSchema = z.discriminatedUnion("type", [
   }),
   transientEventEnvelopeSchema(appViewChanged),
   transientEventEnvelopeSchema(appRemoved),
+  transientEventEnvelopeSchema(objectRemoved),
   transientEventEnvelopeSchema(workflowRenamed),
   transientEventEnvelopeSchema(workflowRemoved),
   transientEventEnvelopeSchema(appSyncChanged),

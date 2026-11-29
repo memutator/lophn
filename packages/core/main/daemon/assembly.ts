@@ -106,6 +106,10 @@ import { createCoreRegistration as createShareRequestsRetiredRegistration } from
 import { shellAgentTabsWiring } from "./wiring/shell-agent-tabs.ts";
 import { createSkillsOffWiring } from "./wiring/skills-off.ts";
 import { windowEventsWiring } from "./wiring/window-events.ts";
+import {
+  createCoreRegistration as createObjectGraphRegistration,
+  objectGraphWiring,
+} from "./wiring/object-graph.ts";
 import { stateChangesWiring } from "./wiring/state-changes.ts";
 import { storageWiring } from "./wiring/storage.ts";
 import { supervisionWiring } from "./wiring/supervision.ts";
@@ -155,6 +159,7 @@ export const TEAMS = [
   { createCoreRegistration: createWaitsRegistration },
   { createLedgerRegistration: createHarnessAccountsRegistration },
   { createCoreRegistration: createUiSurfacesRegistration },
+  { createCoreRegistration: createObjectGraphRegistration },
 ];
 
 // writer·reader Worker가 다시 import할 등록 묶음.
@@ -185,6 +190,9 @@ export const WIRINGS: readonly WiringFactory[] = [
   secretsWiring,
   eventsWiring,
   stateChangesWiring,
+  // build에서 `ctx.objects`를 낸다. 정리와 owned 표를 build에서 등록하는 wiring(approvals, router, harness-accounts, apps-delete 등)보다
+  // 앞이고, 쓰기 앞 처리기로는 지우기 처리기들보다 안쪽이다(바깥 처리기가 응답을 받기 전에 정리가 끝난다).
+  objectGraphWiring,
   projectsWiring,
   projectCloneWiring,
   lophnAgentSessionWiring,

@@ -1,4 +1,4 @@
-import type { ObjectKind, ObjectRef } from "./kinds.ts";
+import { type ObjectKind, type ObjectRef, objectKindSchema } from "./kinds.ts";
 
 export type OwnedTable<V> = {
   get(id: string): V | undefined;
@@ -22,7 +22,49 @@ export type OwnedTables = {
 };
 
 export function createOwnedTables(): OwnedTables {
-  throw new Error(
-    "createOwnedTables is implemented by the object graph runtime",
-  );
+  const tables = new Map<
+    ObjectKind,
+    { map: Map<string, unknown>; drop?: (id: string, value: never) => void }[]
+  >();
+  return {
+    table<V>(
+      kind: ObjectKind,
+      options?: { drop?(id: string, value: V): void },
+    ): OwnedTable<V> {
+      const checked = objectKindSchema.parse(kind);
+      const map = new Map<string, V>();
+      const list = tables.get(checked) ?? [];
+      list.push({
+        map: map as Map<string, unknown>,
+        ...(options?.drop === undefined
+          ? {}
+          : { drop: options.drop as (id: string, value: never) => void }),
+      });
+      tables.set(checked, list);
+      return {
+        get: (id) => map.get(id),
+        set: (id, value) => void map.set(id, value),
+        has: (id) => map.has(id),
+        delete: (id) => map.delete(id),
+        keys: () => map.keys(),
+        values: () => map.values(),
+        get size() {
+          return map.size;
+        },
+      };
+    },
+    removed(ref) {
+      for (const { map, drop } of tables.get(ref.kind) ?? []) {
+        if (!map.has(ref.id)) continue;
+        const value = map.get(ref.id) as never;
+        map.delete(ref.id);
+        // drop 하나가 던져도 나머지 표는 돈다. protocol에는 logger가 없어 삼킨다.
+        try {
+          drop?.(ref.id, value);
+        } catch {
+          // 이 표의 정리만 건너뛴다.
+        }
+      }
+    },
+  };
 }

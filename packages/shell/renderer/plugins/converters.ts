@@ -6,6 +6,7 @@ import type {
   PluginId,
   SlotRegistration,
 } from "../../../protocol/plugins/mod.ts";
+import { sidebarViewRegistrations } from "../shell/sidebar-views.ts";
 
 export interface ConverterContext {
   plugin: PluginId;
@@ -49,4 +50,5 @@ export const CONVERTERS: { [K in Contribution["kind"]]?: Converter<K> } = {
       } satisfies PluginRender,
     },
   ],
+  sidebar_view: sidebarViewRegistrations,
 };

@@ -55,6 +55,10 @@ import {
   workspaceSessionRead,
 } from "../../../protocol/lophn-agent/mod.ts";
 import {
+  showSurface,
+  updateSurface,
+} from "../../../protocol/lophn-agent/ui-surfaces.ts";
+import {
   sourceControlMessageRequestDone,
   sourceControlMessageRequestTake,
 } from "../../../protocol/projects/source-control.ts";
@@ -144,6 +148,9 @@ export const RUNTIME_MACHINE_ROUTES = [
   // Source Control의 AI 커밋 메시지 요청을 가져가 기본 model로 짓고 돌려준다.
   sourceControlMessageRequestTake,
   sourceControlMessageRequestDone,
+  // agent가 `lophn ui show|update`로 대화에 surface를 올린다.
+  showSurface,
+  updateSurface,
 ] as const;
 
 // machine credential이 가져야 하는 operation 이름이다.

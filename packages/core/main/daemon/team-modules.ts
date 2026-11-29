@@ -3,12 +3,13 @@
 // 설치 묶음에서는 이 파일 하나가 `dist/team-modules.mjs`로 묶여 Worker마다 25개 .ts 트리를 다시 열지 않는다.
 
 import * as approvals from "../../approvals/registration.ts";
-import * as harnessAccounts from "../../harness-accounts/register.ts";
 import * as annotations from "../../apps/annotations/register.ts";
 import * as apps from "../../apps/register.ts";
+import * as harnessAccounts from "../../harness-accounts/register.ts";
 import * as hostQueue from "../../host-queue/register.ts";
 import * as jobs from "../../jobs/register.ts";
 import * as rewindReader from "../../lophn-agent/session/rewind/reader.ts";
+import * as uiSurfaces from "../../lophn-agent/surfaces/register.ts";
 import * as projects from "../../projects/register.ts";
 import * as runs from "../../runs/register.ts";
 import * as workflows from "../../workflows/register.ts";
@@ -58,4 +59,5 @@ export const BUNDLED_TEAM_MODULES: readonly unknown[] = [
   worktrees,
   waitsRegistration,
   harnessAccounts,
+  uiSurfaces,
 ];

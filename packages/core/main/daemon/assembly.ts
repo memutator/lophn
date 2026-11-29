@@ -3,18 +3,18 @@
 import { createCoreRegistration as createApprovalsRegistration } from "../../approvals/registration.ts";
 import { createCoreRegistration as createAnnotationsRegistration } from "../../apps/annotations/register.ts";
 import { createLedgerRegistration as createAppsRegistration } from "../../apps/register.ts";
+import { createLedgerRegistration as createHarnessAccountsRegistration } from "../../harness-accounts/register.ts";
 import { createCoreRegistration as createHostQueueRegistration } from "../../host-queue/register.ts";
 // 최상위 팀마다 등록 파일 하나.
 import { platformEntryUrl } from "../../install-and-update/mod.ts";
 import { createLedgerRegistration as createJobsRegistration } from "../../jobs/register.ts";
+import { createCoreRegistration as createUiSurfacesRegistration } from "../../lophn-agent/surfaces/register.ts";
 import { createLedgerRegistration } from "../../projects/register.ts";
 import { createLedgerRegistration as createRunsRegistration } from "../../runs/register.ts";
 import { createLedgerRegistration as createWorkflowsRegistration } from "../../workflows/register.ts";
 import { a2aListsWiring } from "./wiring/a2a-lists.ts";
 import { acpWiring } from "./wiring/acp.ts";
 import { createCoreRegistration as createAcpRegistration } from "./wiring/acp-registration.ts";
-import { createLedgerRegistration as createHarnessAccountsRegistration } from "../../harness-accounts/register.ts";
-import { harnessAccountsWiring } from "./wiring/harness-accounts.ts";
 import {
   agentDeleteWiring,
   createCoreRegistration as createAgentDeleteRegistration,
@@ -51,6 +51,7 @@ import { folderWiring } from "./wiring/folder.ts";
 import { globalFloatsTabsWiring } from "./wiring/global-floats-tabs.ts";
 import { handoffWiring } from "./wiring/handoff.ts";
 import { harnessWiring } from "./wiring/harness.ts";
+import { harnessAccountsWiring } from "./wiring/harness-accounts.ts";
 import { harnessRunnersWiring } from "./wiring/harness-runners.ts";
 import { hostQueueWiring } from "./wiring/host-queue.ts";
 import { idleWiring } from "./wiring/idle.ts";
@@ -110,6 +111,7 @@ import { terminalAgentsWiring } from "./wiring/terminal-agents.ts";
 import { terminalViewWiring } from "./wiring/terminal-view.ts";
 import { terminalsWiring } from "./wiring/terminals.ts";
 import { turnResultWiring } from "./wiring/turn-result.ts";
+import { uiSurfacesWiring } from "./wiring/ui-surfaces.ts";
 import { updatesWiring } from "./wiring/updates.ts";
 import { waitsWiring } from "./wiring/waits.ts";
 import { createCoreRegistration as createWaitsRegistration } from "./wiring/waits-registration.ts";
@@ -150,6 +152,7 @@ export const TEAMS = [
   { createCoreRegistration: createWorktreesRegistration },
   { createCoreRegistration: createWaitsRegistration },
   { createLedgerRegistration: createHarnessAccountsRegistration },
+  { createCoreRegistration: createUiSurfacesRegistration },
 ];
 
 // writer·reader Worker가 다시 import할 등록 묶음.
@@ -263,4 +266,6 @@ export const WIRINGS: readonly WiringFactory[] = [
   projectCommandsWiring,
   // worktrees 표와 sessions.worktree_id step이 낸 step 목록의 맨 끝이다(schema-steps.lock.json). projectCommandsWiring 뒤다.
   worktreesWiring,
+  // ui_surfaces 표의 ledger step이 낸 step 목록의 맨 끝이다(schema-steps.lock.json). surface 쓰기 앞 처리기(redaction, 본문 준비)는 가장 바깥이다.
+  uiSurfacesWiring,
 ];

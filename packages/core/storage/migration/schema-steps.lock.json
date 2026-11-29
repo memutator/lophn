@@ -502,5 +502,9 @@
   {
     "id": "lophn-agent.sessions.credentials",
     "sha256": "fee6d4d063378c0b894d455864d0b40f1280e1715687a38686ace01d615f9255"
+  },
+  {
+    "id": "lophn-agent.ui-surfaces.tables",
+    "sha256": "17316d495ef6e2094eaf8a3eb5dc98f4dc7cd1d943290fddcefb0eaca044ba48"
   }
 ]

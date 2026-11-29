@@ -180,6 +180,19 @@ const RECORD_COLUMNS = `f.tool_call as tool_call, f.root as root, f.path as path
    f.before_sha256 as before_sha256, f.before_blob as before_blob, f.after_exists as after_exists,
    f.after_sha256 as after_sha256, f.moved_from as moved_from, f.reverted_by as reverted_by`;
 
+// 이 판 전에 agent.memory가 쓴 file 기록이다(`<data>/home|projects/<prj>|apps/<app>/memory.md`, `<data>/agent-memory/<id>.md`).
+// memory는 이제 ledger의 항목이라 그 file들은 옮겨져 없다. 옛 session을 restore_all로 되돌려도 죽은 file에 옛 글을 다시 쓰지 않도록
+// 판정에서 뺀다. 항목은 memory 이력(`restoreMemory`)이 되돌린다.
+function isOldMemoryFile(record: { root: string; path: string }): boolean {
+  const root = record.root.replace(/[\\/]+$/, "");
+  if (record.path === "memory.md") {
+    return /[\\/](?:home|(?:projects|apps)[\\/](?:prj|app)_[0-9a-z]+)$/.test(
+      root,
+    );
+  }
+  return /[\\/]agent-memory$/.test(root) && /^[^\\/]+\.md$/.test(record.path);
+}
+
 // 고른 시점 뒤에 이 session의 turn이 외부에 낸 효과다. 앱 tool의 효과는 앱 rewind의 계획이 보이므로
 // 여기서 세지 않는다.
 function externalFacts(
@@ -241,6 +254,7 @@ function gather(lookup: Lookup, target: RewindTarget): Result<Gathered> {
           [target.session, Number(boundary)],
         )
         .map(recordOf)
+        .filter((record) => !isOldMemoryFile(record))
     : [];
   const facts =
     target.choice === "summarize"

@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -118,6 +126,46 @@ test("옛 memory file 넷의 비지 않은 모든 줄이 같은 범위의 항목
       before,
     );
     await assert.rejects(stat(join(root, "home/memory.md")));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+// 옮기지 못하는 file 하나가 시작을 막거나 글을 잃게 하면 안 된다. 바이트는 그대로 남고 나머지 file은 옮겨진다.
+test("UTF-8이 아닌 memory file과 agt_가 아닌 id의 file은 바이트 그대로 남고 step은 성공하며 나머지는 옮겨진다", async () => {
+  const root = await mkdtemp(join(tmpdir(), "lophn-memory-import-bad-"));
+  try {
+    const bad = Buffer.from([0x61, 0xff, 0xfe, 0x62]);
+    await mkdir(join(root, "home"), { recursive: true });
+    await mkdir(join(root, "agent-memory"), { recursive: true });
+    await writeFile(join(root, "home/memory.md"), bad);
+    await writeFile(join(root, "agent-memory/coding_claude.md"), "- note");
+    await writeFile(join(root, `agent-memory/${AGT}.md`), "- likes tables");
+    const db = new DatabaseSync(":memory:");
+    db.exec(MEMORY_SCHEMA_STEP.sql);
+    const conn = {
+      sql: createSql(db, () => true),
+      exec: (s: string) => db.exec(s),
+    };
+    const logged: string[] = [];
+    const result = await importMemoryFiles(
+      root,
+      conn,
+      { newId: (prefix) => `${prefix}_${"0".repeat(26)}` },
+      (event) => logged.push(event),
+    );
+    assert.ok(result.ok);
+    assert.deepEqual(entriesOf(conn.sql, { kind: "global" }).length, 0);
+    assert.equal(
+      entriesOf(conn.sql, { kind: "agent", agent: AGT } as never).length,
+      1,
+    );
+    assert.deepEqual(
+      await readFile(join(root, "home/memory.md.unmigrated")),
+      bad,
+    );
+    await readFile(join(root, "agent-memory/coding_claude.md"), "utf8");
+    assert.deepEqual(logged.sort(), ["memory_file_kept", "memory_file_left"]);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

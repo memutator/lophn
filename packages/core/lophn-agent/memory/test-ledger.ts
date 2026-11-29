@@ -8,6 +8,7 @@ import { createObjectGraphTx } from "../../object-graph/remove.ts";
 import { createObjectGraphRead } from "../../object-graph/state.ts";
 import { afterCommit } from "../../storage/ledger/mod.ts";
 import { createSql } from "../../storage/ledger/sqlite.ts";
+import { agentObjects } from "../agents/objects.ts";
 import { MEMORY_DECLARATIONS } from "./objects.ts";
 import { MEMORY_SCHEMA_STEP } from "./schema.ts";
 
@@ -17,9 +18,10 @@ export const PRJ = "prj_0aaaaaaaaaaaaaaaaaaaaaaaaa";
 export const AGT = "agt_0aaaaaaaaaaaaaaaaaaaaaaaaa";
 export const AGT_B = "agt_0bbbbbbbbbbbbbbbbbbbbbbbbb";
 
-// 실제 memory schema step 그대로인 표와, memory가 기대는 다른 표의 최소 모양이다. app·project·agent는 있는지와 보관됐는지만 묻는 가짜
-// kind 하나씩이다(그 kind의 지우기 규칙은 이 module의 몫이 아니다).
-export function setupLedger() {
+// 실제 memory schema step 그대로인 표와, memory가 기대는 다른 표의 최소 모양이다. project·agent kind는 실제 선언(실제 `OBJECT_DECLARATIONS`에서 받은 것,
+// `agentObjects`)이고 agent 조회만 가짜 표로 꽂는다. app kind는 지우기가 수십 표를 건드려 있는지와 보관됐는지만 묻는 가짜 선언이다
+// (실제 `OBJECT_DECLARATIONS`에 app·project·agent가 다 있는지는 objects_test가 따로 본다).
+export function setupLedger(declared: readonly ObjectDeclarations[]) {
   const db = new DatabaseSync(":memory:");
   db.exec("pragma foreign_keys = on");
   db.exec(`
@@ -28,38 +30,56 @@ export function setupLedger() {
     create table tool_calls (id text primary key, turn text);
     create table messages (id text primary key, created_seq integer);
     create table apps (id text primary key, status text not null default 'active');
-    create table projects (id text primary key, status text not null default 'active');
+    create table projects (id text primary key, title text not null default 'p', status text not null default 'active');
     create table agents (id text primary key);
   `);
   db.exec(MEMORY_SCHEMA_STEP.sql);
   const sql = createSql(db, () => true);
-  const fakeKind = (kind: "app" | "project" | "agent", table: string) => ({
-    kind,
-    lives: "ledger" as const,
-    lifecycle: ["delete", "archive"] as const,
-    label: (q: Pick<typeof sql, "get">, id: string) =>
-      q.get(`select id from ${table} where id = ?`, [id]) === undefined
-        ? null
-        : id,
-    status: (q: Pick<typeof sql, "get">, id: string) =>
-      table === "agents" ||
-      q.get(`select status from ${table} where id = ?`, [id])?.["status"] ===
-        "active"
-        ? ("active" as const)
-        : ("archived" as const),
-    erase(tx: Tx, id: string) {
-      tx.sql.run(`delete from ${table} where id = ?`, [id]);
-      return ok(undefined);
-    },
-  });
-  const fakes: ObjectDeclarations = {
+  const fakeApp: ObjectDeclarations = {
     kinds: [
-      fakeKind("app", "apps"),
-      fakeKind("project", "projects"),
-      fakeKind("agent", "agents"),
+      {
+        kind: "app",
+        lives: "ledger",
+        lifecycle: ["delete", "archive"],
+        label: (q, id) =>
+          q.get("select id from apps where id = ?", [id]) === undefined
+            ? null
+            : id,
+        status: (q, id) =>
+          q.get("select status from apps where id = ?", [id])?.["status"] ===
+          "active"
+            ? "active"
+            : "archived",
+        erase(tx: Tx, id: string) {
+          tx.sql.run("delete from apps where id = ?", [id]);
+          return ok(undefined);
+        },
+      },
     ],
   };
-  const registry = createObjectRegistry([fakes, MEMORY_DECLARATIONS]);
+  // project kind는 실제 선언 목록의 것을 쓴다: 목록에 빠지면 이 시험이 실패한다.
+  const projectDeclarations = declared.find((one) =>
+    one.kinds?.some((kind) => kind.kind === "project"),
+  );
+  if (projectDeclarations === undefined) {
+    throw new Error("project kind is not declared in the declared list");
+  }
+  const agents = agentObjects({
+    directory: (q) =>
+      ({
+        agents: () => [],
+        agent: (id: string) =>
+          q.get("select id from agents where id = ?", [id]) === undefined
+            ? null
+            : { name: id },
+      }) as never,
+  });
+  const registry = createObjectRegistry([
+    fakeApp,
+    projectDeclarations,
+    agents,
+    MEMORY_DECLARATIONS,
+  ]);
   if (!registry.ok) throw new Error(registry.error.message);
   let counter = 0;
   const tx = {

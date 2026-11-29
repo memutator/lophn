@@ -10,6 +10,7 @@ import { MEMORY_DECLARATIONS } from "../../lophn-agent/memory/objects.ts";
 import { SESSION_OBJECTS } from "../../lophn-agent/session/objects.ts";
 import type { ObjectDeclarations } from "../../object-graph/declare.ts";
 import { ARTIFACT_OBJECTS } from "../../projects/artifacts/objects.ts";
+import { PROJECT_OBJECTS } from "../../projects/objects.ts";
 import { ROUTER_OBJECTS } from "../../router/objects.ts";
 import { agentDirectory } from "./wiring/lophn-agent-team.ts";
 
@@ -28,6 +29,7 @@ export const OBJECT_DECLARATIONS: readonly ObjectDeclarations[] = [
   JOB_OBJECTS,
   APP_OBJECTS,
   ANNOTATION_OBJECTS,
+  PROJECT_OBJECTS,
   ARTIFACT_OBJECTS,
   PROVIDER_ACCOUNT_DECLARATIONS,
   HARNESS_ACCOUNT_DECLARATIONS,

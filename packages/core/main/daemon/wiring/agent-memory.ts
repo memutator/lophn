@@ -1,6 +1,7 @@
 // agent memory를 file 셋(`home/memory.md`와 workspace의 `memory.md`, `agent-memory/<agt>.md`)에서 ledger의 항목 표로 옮기는
 // wiring이다. 표는 ledger step이고, 옛 file은 data step이 항목으로 옮긴 뒤 지운다(data step은 migration 뒤, runtime이 열리기
 // 전에 돈다). 표를 만드는 step이 낸 step 목록의 맨 끝에 붙어야 해서(schema-steps.lock.json) WIRINGS 맨 뒤에 둔다.
+import process from "node:process";
 import { err, type Result } from "../../../../base/mod.ts";
 import { importMemoryFiles } from "../../../lophn-agent/memory/import.ts";
 import { MEMORY_SCHEMA_STEP } from "../../../lophn-agent/memory/schema.ts";
@@ -14,7 +15,11 @@ export const memoryFilesToEntriesStep: DataStep = {
     const opened = openConnection(`${root}/lophn.db`);
     if (!opened.ok) return err(opened.error);
     try {
-      return await importMemoryFiles(root, opened.value, ids);
+      return await importMemoryFiles(root, opened.value, ids, (event, fields) =>
+        process.stderr.write(
+          `${JSON.stringify({ level: "warn", component: "agent-memory", event, fields })}\n`,
+        ),
+      );
     } finally {
       opened.value.close();
     }

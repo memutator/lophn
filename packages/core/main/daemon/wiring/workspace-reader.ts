@@ -229,6 +229,11 @@ export type WorkspaceReaderDeps = {
 const plural = (count: number, one: string, many = `${one}s`) =>
   `${count} ${count === 1 ? one : many}`;
 
+// kind 이름이 사람이 읽는 말이 아닌 것만 따로 둔다(나머지는 kind 이름에 s를 붙인 그대로다).
+const KIND_WORDS: Record<string, [one: string, many: string]> = {
+  memory_entry: ["memory entry", "memory entries"],
+};
+
 // agent를 지울 때 같이 지우는 것의 줄이다. 미리 보기가 kind마다 한 번씩만 센 object 수를 쓴다. session 안의 기록 표(kind 없는 group)는
 // 줄로 싣지 않는다. commit 뒤 정리의 미리 보기(MCP secret)는 그대로 싣는다.
 function immediateOfAgent(preview: ObjectPreview): string[] {
@@ -282,7 +287,7 @@ function immediateOfApp(preview: ObjectPreview): string[] {
   if (jobs > 0) lines.push(plural(jobs, "job"));
   for (const [kind, count] of removed) {
     if (["release", "session", "agent", "job"].includes(kind)) continue;
-    lines.push(plural(count, kind));
+    lines.push(plural(count, ...(KIND_WORDS[kind] ?? [kind])));
   }
   const settings = preview.groups
     .filter((group) => settingNames.has(group.reference))

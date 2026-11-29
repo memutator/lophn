@@ -3,7 +3,7 @@
 
 import { t } from "@lophn/i18n";
 import { Menu, MenuIcon, type MenuItem } from "@lophn/ui/overlay";
-import { FileIcon, IconButton } from "@lophn/ui/primitives";
+import { FileIcon, IconButton, type IconProps } from "@lophn/ui/primitives";
 import { type ReactNode, useRef, useState } from "react";
 import { ProfileMark } from "../browser/browser-chrome.tsx";
 import { useBrowserProfiles } from "../browser/profiles.tsx";
@@ -50,6 +50,12 @@ interface NewTabMenuProps {
   onAppScreen?: () => void;
   /** 연결된 다른 기계마다 "Pages on <기계>" 항목이 선다. 그 기계의 browser page 목록 탭을 연다. */
   onPages?: (machine: string) => void;
+  /** plugin이 더한 탭 kind. 있으면 "Plugins" 묶음이 menu 끝에 선다. */
+  pluginTabs?: readonly {
+    readonly label: string;
+    readonly icon: IconProps["icon"];
+    readonly onSelect: () => void;
+  }[];
   /** project에 worktree가 있으면 Agent·Terminal을 어느 체크아웃에서 열지 고르는 머리 묶음. 없으면 지금과 같다. */
   checkouts?: CheckoutPickerModel;
 }
@@ -192,6 +198,21 @@ export function NewTabMenu(props: NewTabMenuProps) {
       ...(panelItems.length > 0 ? { selectable: true, items: panelItems } : {}),
     });
   }
+  (props.pluginTabs ?? []).forEach((tab, index) => {
+    const id = `plugin-tab:${index}`;
+    actions.set(id, tab.onSelect);
+    root.push({
+      id,
+      label: tab.label,
+      leading: lead(tab.icon),
+      ...(index === 0
+        ? {
+            separatorBefore: true,
+            heading: t("project-workspace.label.menu-plugins"),
+          }
+        : {}),
+    });
+  });
   // 문서 항목이 없으면 대상 묶음 다음 첫 항목 위에 구분선을 긋는다.
   if (checkouts !== undefined && props.onDocument === undefined) {
     const first = root.findIndex(

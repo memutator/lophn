@@ -1,19 +1,32 @@
 // 창 하나의 command registry와 keybinding service를 만들고 작업대 단축키 표를 묶는다. entry가 창마다
 // 하나 만들고 Desktop이 document에 건다. React 밖에서도 같은 값을 쓴다.
+// 기여한 command(project command, 앱 key, plugin command)의 목록은 slot `shell.command`의 등록이다. 표의 내장 command는
+// registry로 옮기지 않는다(main이 먼저 받는 키를 같은 표로 정한다).
+import { t } from "@lophn/i18n";
+
 import {
-  HARNESS_KEYBINDINGS,
-  KEYBINDINGS,
+  type Contribution,
+  SLOTS,
+  type SlotOwner,
+  type SlotRegistration,
+} from "../../../protocol/plugins/mod.ts";
+import {
   type Binding,
   type Chord,
+  HARNESS_KEYBINDINGS,
+  KEYBINDINGS,
   type KeyOverrides,
   type KeyPlatform,
-  type Stroke,
   parseBindingId,
   parseChord,
+  type Stroke,
   sameStroke,
   shellOwns,
   tableBinding,
 } from "../../../protocol/shell/keybindings.ts";
+import { runPluginFunction } from "../plugins/call.ts";
+import type { ConverterContext, PluginRender } from "../plugins/converters.ts";
+import type { SlotRegistry } from "../plugins/registry.ts";
 import {
   createKeybindingService,
   type KeybindingInput,
@@ -25,7 +38,10 @@ import {
   type Disposable,
 } from "./registry.ts";
 
-/** extension·앱이 낸 command 하나. Settings › Keyboard가 이 metadata로 동적 id의 줄을 만든다. */
+/** command가 보이는 자리. `window`는 창의 key·팔레트, `session_row`는 왼쪽 sidebar session 줄의 menu다. */
+export type CommandPlace = "window" | "session_row";
+
+/** extension·앱·plugin이 낸 command 하나. Settings › Keyboard가 이 metadata로 동적 id의 줄을 만든다. */
 export interface ContributedCommand {
   readonly id: string;
   /** Settings에 보이는 이름. manifest·선언에서 온 평문이라 i18n key가 아니다. */
@@ -37,6 +53,8 @@ export interface ContributedCommand {
   readonly context?: string;
   /** 어디서 왔는가(예: `Extension: harness-gui`). Settings 줄의 설명이 된다. */
   readonly source: string;
+  /** 보이는 자리. 없으면 `["window"]`다. */
+  readonly where?: readonly CommandPlace[];
 }
 
 /**
@@ -66,11 +84,13 @@ export interface WindowCommands {
   subscribe(listener: () => void): () => void;
   /** 지금 기여된 command들. 목록은 바뀔 때마다 새 배열이다. */
   contributions(): readonly ContributedCommand[];
+  /** 그 자리에 보이는 command. session 줄 menu는 `session_row`로 읽고 `execute(id, {session})`으로 부른다. */
+  contributionsAt(where: CommandPlace): readonly ContributedCommand[];
   /**
-   * command 하나를 기여한다. 기본 key를 registered layer에 묶고 metadata를 남긴다. 반환한 Disposable을
-   * 풀면 둘 다 사라진다(extension을 끄거나 앱을 지운 것).
+   * command 하나를 slot `shell.command`에 기여한다. 기본 key를 registered layer에 묶고 metadata를 남긴다. 반환한 Disposable을
+   * 풀면 둘 다 사라진다(extension을 끄거나 앱을 지운 것). owner는 기본이 내장이고 앱이 낸 것은 앱이다.
    */
-  contribute(command: ContributedCommand): Disposable;
+  contribute(command: ContributedCommand, owner?: SlotOwner): Disposable;
   /** 내장 command에 key를 건다. 반환한 Disposable을 풀면 사라진다. */
   bind(entry: KeymapEntry): Disposable;
   /** 지금 건 keymap. 목록은 바뀔 때마다 새 배열이다. */
@@ -213,10 +233,65 @@ function userBindings(
   );
 }
 
+/** plugin의 `command` 기여가 등록으로 오를 때의 key이자 command id다. */
+const pluginCommandId = (plugin: string, id: string) =>
+  `plugin.${plugin}.${id}`;
+
+/** 기계가 가진 plugin의 `command` 기여 하나가 등록 하나다. `where`가 무엇이든 하나다(자리는 `contributionsAt`이 거른다). */
+export function commandConverter(
+  contribution: Extract<Contribution, { kind: "command" }>,
+  ctx: ConverterContext,
+): SlotRegistration[] {
+  return [
+    {
+      slot: "shell.command",
+      owner: { kind: "plugin", plugin: ctx.plugin, sha256: ctx.sha256 },
+      contribution: contribution.id,
+      title: contribution.title,
+      priority: 100,
+      key: pluginCommandId(ctx.plugin, contribution.id),
+      render: {
+        plugin: ctx.plugin,
+        name: ctx.name,
+        sha256: ctx.sha256,
+        contribution,
+        value: ctx.exportOf(contribution.run.ui),
+      } satisfies PluginRender,
+    },
+  ];
+}
+
+/** 등록 하나가 낸 command의 metadata. 내장·앱은 기여한 값 그대로이고 plugin은 기여에서 만든다. */
+function commandOf(registration: SlotRegistration): ContributedCommand {
+  if (registration.owner.kind !== "plugin") {
+    return registration.render as ContributedCommand;
+  }
+  const render = registration.render as PluginRender;
+  const declared = render.contribution as Extract<
+    Contribution,
+    { kind: "command" }
+  >;
+  return {
+    id: registration.key as string,
+    title: declared.title,
+    other: declared.key === undefined ? [] : [declared.key.other],
+    mac:
+      declared.key === undefined
+        ? []
+        : [declared.key.mac ?? declared.key.other],
+    ...(declared.context === undefined ? {} : { context: declared.context }),
+    where: declared.where,
+    source: t("shell.label.plugin-command-source", { name: render.name }),
+  };
+}
+
 export function createWindowCommands(deps: {
   platform: KeyPlatform;
   log: (message: string, error: unknown) => void;
+  /** 창의 slot registry. 이 file이 `windowSlots`를 import하지 않는 것은 그것이 화면(.tsx)을 끌어와 test가 읽지 못해서다. */
+  slots: SlotRegistry;
 }): WindowCommands {
+  const { slots } = deps;
   const registry = createCommandRegistry({ log: deps.log });
   const keybindings = createKeybindingService({
     registry,
@@ -266,9 +341,12 @@ export function createWindowCommands(deps: {
   }
 
   let current: KeyOverrides = {};
-  let contributed: readonly {
+  // slot `shell.command`의 지금 등록마다 하나: 묶은 key와, plugin command면 handler.
+  let live: readonly {
+    readonly registration: SlotRegistration;
     readonly command: ContributedCommand;
     readonly binding: Disposable;
+    readonly handler: Disposable | null;
   }[] = [];
   let snapshot: readonly ContributedCommand[] = [];
   let bound: readonly {
@@ -332,7 +410,53 @@ export function createWindowCommands(deps: {
   }
   keymapSnapshot = bound.map((one) => one.entry);
 
+  // 등록이 바뀔 때마다 목록과 묶은 key, plugin command의 handler를 맞춘다. 넘어진 plugin command는 등록에서 빠져 같이 풀린다.
+  const sync = () => {
+    const next = slots.resolve("shell.command").map((registration) => {
+      const kept = live.find((one) => one.registration === registration);
+      if (kept !== undefined) return kept;
+      const command = commandOf(registration);
+      const binding = keybindings.register({
+        command: command.id,
+        ...(command.context === undefined ? {} : { context: command.context }),
+        other: command.other,
+        mac: command.mac,
+      });
+      const handler =
+        registration.owner.kind === "plugin"
+          ? registry.register(command.id, (arg) => {
+              // 실패는 runPluginFunction이 registry에 올린다(그 등록이 빠진다).
+              runPluginFunction({
+                registry: slots,
+                registration,
+                input: arg ?? {},
+                inputSchema: SLOTS["shell.command"].props,
+              });
+            })
+          : null;
+      return { registration, command, binding, handler };
+    });
+    if (
+      next.length === live.length &&
+      next.every((one, index) => one === live[index])
+    ) {
+      return;
+    }
+    for (const one of live) {
+      if (next.includes(one)) continue;
+      one.binding.dispose();
+      one.handler?.dispose();
+    }
+    live = next;
+    snapshot = live.map((one) => one.command);
+    // 사람이 단 키가 이 command의 context로 다시 묶이게 한다(기여가 늦게 와도).
+    refresh();
+    notify();
+  };
+  slots.subscribe(sync);
+
   refresh();
+  sync();
   return {
     registry,
     keybindings,
@@ -340,31 +464,21 @@ export function createWindowCommands(deps: {
     focus,
     overrides: () => current,
     contributions: () => snapshot,
-    contribute(command) {
-      const binding = keybindings.register({
-        command: command.id,
-        ...(command.context === undefined ? {} : { context: command.context }),
-        other: command.other,
-        mac: command.mac,
+    contributionsAt: (where) =>
+      snapshot.filter((command) =>
+        (command.where ?? ["window"]).includes(where),
+      ),
+    contribute(command, owner = { kind: "builtin" }) {
+      return slots.register({
+        slot: "shell.command",
+        owner,
+        contribution:
+          owner.kind === "builtin" ? `builtin:${command.id}` : command.id,
+        priority: 0,
+        key: command.id,
+        title: command.title,
+        render: command,
       });
-      const entry = { command, binding };
-      contributed = [...contributed, entry];
-      snapshot = contributed.map((item) => item.command);
-      // 사람이 단 키가 이 command의 context로 다시 묶이게 한다(기여가 늦게 와도).
-      refresh();
-      notify();
-      let disposed = false;
-      return {
-        dispose() {
-          if (disposed) return;
-          disposed = true;
-          binding.dispose();
-          contributed = contributed.filter((item) => item !== entry);
-          snapshot = contributed.map((item) => item.command);
-          refresh();
-          notify();
-        },
-      };
     },
     bind(entry) {
       const binding = keybindings.register({

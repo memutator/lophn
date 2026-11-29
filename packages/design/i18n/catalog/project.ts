@@ -247,11 +247,13 @@ export const project = {
   "project-workspace.label.kind-document-editor": "Document editor",
   "project-workspace.label.kind-inbox": "Inbox",
   "project-workspace.label.kind-jobs": "Jobs",
+  "project-workspace.label.kind-plugin": "Plugin",
   "project-workspace.label.kind-project-settings": "Project settings",
   "project-workspace.label.kind-terminal": "Terminal",
   "project-workspace.label.menu-agent": "Agent",
   "project-workspace.label.menu-app-panel": "App panel",
   "project-workspace.label.menu-document": "Document",
+  "project-workspace.label.menu-plugins": "Plugins",
   "project-workspace.label.menu-search": "Search",
   "project-workspace.label.menu-terminal": "Terminal",
   "project-workspace.label.remove-folder": "Remove {name} from this project",
@@ -276,6 +278,7 @@ export const project = {
     "{count, plural, one {Pasted # item} other {Pasted # items}}.",
   "project-workspace.notice.explorer-remove-folder":
     "“{name}” is removed from this project. The folder and its files stay on your disk.",
+  "project-workspace.notice.plugin-off": "This plugin is off.",
   "project-workspace.title.explorer-delete": "Delete {name}?",
   "project-workspace.title.explorer-move": "Move {name}?",
   "project-workspace.title.explorer-remove-folder":

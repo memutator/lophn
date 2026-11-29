@@ -14,7 +14,11 @@ import {
 } from "../../../protocol/shell/keybindings.ts";
 
 import type { CommandHandler, CommandOptions } from "./registry.ts";
-import type { ContributedCommand, WindowCommands } from "./window.ts";
+import type {
+  CommandPlace,
+  ContributedCommand,
+  WindowCommands,
+} from "./window.ts";
 
 const CommandsContext = createContext<WindowCommands | null>(null);
 
@@ -64,6 +68,20 @@ export function useContributedCommands(): readonly ContributedCommand[] {
   return useSyncExternalStore(
     commands?.subscribe ?? noSubscribe,
     () => commands?.contributions() ?? NO_CONTRIBUTIONS,
+  );
+}
+
+/** 그 자리에 보이는 command. plugin command가 켜지고 꺼지면 다시 그려진다. */
+export function useCommandsAt(
+  where: CommandPlace,
+): readonly ContributedCommand[] {
+  const commands = useContext(CommandsContext);
+  // 목록은 바뀔 때만 새 배열이라 자리로 거른 배열도 그때만 다시 만든다.
+  const all = useContributedCommands();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `all`이 바뀔 때 `contributionsAt`이 다시 읽는다.
+  return useMemo(
+    () => commands?.contributionsAt(where) ?? NO_CONTRIBUTIONS,
+    [commands, all, where],
   );
 }
 

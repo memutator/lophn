@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import type { KeyPlatform } from "../../../protocol/shell/keybindings.ts";
 import { shellOwns } from "../../../protocol/shell/keybindings.ts";
+import { createSlotRegistry } from "../plugins/registry.ts";
 import {
   createKeybindingService,
   type KeyEventLike,
@@ -394,7 +395,11 @@ test("사람이 바꾼 key는 기여·표의 기본 key를 모든 context에서 
 });
 
 test("focus 표의 동작은 마지막으로 focus를 받은 화면이 맡고, 그 화면의 when이 막으면 없는 것과 같다", () => {
-  const commands = createWindowCommands({ platform: "other", log: () => {} });
+  const commands = createWindowCommands({
+    platform: "other",
+    log: () => {},
+    slots: createSlotRegistry({ report: () => {} }),
+  });
   let ready = false;
   let ran = 0;
   const held = commands.focus.set(

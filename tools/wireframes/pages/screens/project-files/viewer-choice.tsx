@@ -4,7 +4,7 @@ import { useEffect } from "react";
 
 import { openProject } from "../../../../../packages/shell/renderer/desktop/router.ts";
 import type { PluginRender } from "../../../../../packages/shell/renderer/plugins/converters.ts";
-import { windowSlots } from "../../../../../packages/shell/renderer/plugins/registry.ts";
+import { windowSlots } from "../../../../../packages/shell/renderer/plugins/window-slots.ts";
 import { click, press, useDrive } from "../../../mock/drive.ts";
 import {
   MockDesktop,

@@ -17,6 +17,7 @@ flows:
       - "main의 before-input-event가 표에서 main이 먼저 받는 줄(tab 이동·닫기·다시 열기, new.browser, palette·Home, desk.next·prev·nth, app.panel:* 등)을 맞추면 삼키고 창 renderer에 binding id를 shell:shortcut으로 보낸다. browser page(context browser)는 그 줄만 본다"
       - "그 밖의 키는 renderer의 document keydown capture가 받는다. 안쪽 context부터 사람 > 등록 > 표 순서로 맞춘다. context가 owns한 chord(터미널의 Linux·Windows Ctrl+글자 등)는 바깥 binding에 가지 않는다"
       - "맞은 binding의 command를 registry가 지금 부를 수 있을 때(canRun)만 실행하고 키를 삼킨다. 눌러 둔 반복은 부르지 않고 삼키기만 한다"
+      - "기여한 command(project command, 앱 key, plugin command)는 slot `shell.command`의 등록에서 오고, plugin command는 인자를 검사한 뒤 plugin export를 부른다. 던지면 그 등록을 빼고 실패를 올린다"
       - "두 타의 머리면 1.5초(SEQUENCE_WAIT_MS) 기다린다. 둘째 타가 맞으면 실행하고, 다른 키면 머리를 버리고 그 키를 새로 맞추며, 시간이 다 되면 첫 타의 홑 binding을 부른다"
       - "조합 중이거나 새 키를 받는 칸(data-key-capture) 안이거나 맞는 binding이 없으면 키를 넘겨 focus가 있는 page나 입력칸이 받는다"
     outcomes:
@@ -25,6 +26,9 @@ flows:
       - id: passed-on
         when: "맞는 binding이 없거나, 맞아도 command를 지금 부를 수 없거나, context가 owns한 chord이거나, 조합 중이거나 새 키 칸이다"
         observe: ["process:키가 focus가 있는 page나 입력칸으로 간다"]
+      - id: plugin-failed
+        when: "plugin command의 handler가 던지거나 받는 값이 틀렸다. 그 command는 목록에서 빠지고 키는 삼킨다"
+        observe: ["disk:<data root>/logs/plugins/<id>.failures.jsonl"]
     crosses_process: true
     docs: [architecture/keybindings.md]
 
@@ -43,6 +47,7 @@ flows:
     steps:
       - "새 키를 받는 칸이 누른 chord를 checkChord로 본다. 두 타면 타마다 본다. modifier 없는 키(F1~F12 빼고)와 RESERVED(전역 팔레트 키, 글자 편집 Ctrl·Cmd 키, OS 키)는 거절하고 이유를 보인다"
       - "다른 줄이 쓰는 chord(taken)는 거절하지 않고 바꾸기를 준다. 사람이 고르면 그 chord를 가진 다른 줄에서 빼고 한 번에 저장한다"
+      - "저장하는 binding id는 표의 줄, `app.panel:*`, 동적 id(`ext.<id>.<name>`, `app.<app>.<name>`, `plugin.<plugin>.<id>`, `project-command.<id>.<action>`)다. 지금 없는 동적 id도 그대로 저장한다"
       - "통과하면 WindowCommands.setOverrides로 이 창의 binding을 먼저 바꾼다"
       - "shell.keybindings 값을 settings-update로 쓴다. 쓰기가 거절되거나 실패하면 이전 값으로 되돌리고 저장되지 않았다고 보인다"
     outcomes:

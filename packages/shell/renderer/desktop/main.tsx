@@ -20,8 +20,8 @@ import { AppKeyContributions } from "../commands/app-keys.ts";
 import { CommandsProvider } from "../commands/react.tsx";
 import { createWindowCommands } from "../commands/window.ts";
 import { PluginLoader } from "../plugins/loader.tsx";
-import { windowSlots } from "../plugins/registry.ts";
 import { SlotRegistryProvider } from "../plugins/slot.tsx";
+import { windowSlots } from "../plugins/window-slots.ts";
 import { type WorkspaceRef, workspaceKey } from "../shell/desk-model.ts";
 import { GlobalFloatLayer } from "../shell/global-floats/global-float-layer.tsx";
 import { GlobalFloatsProvider } from "../shell/global-floats/global-floats.tsx";
@@ -197,6 +197,7 @@ export function Desktop({
       createWindowCommands({
         platform: keyPlatform,
         log: (message, error) => console.error(message, error),
+        slots: windowSlots,
       }),
     [keyPlatform],
   );

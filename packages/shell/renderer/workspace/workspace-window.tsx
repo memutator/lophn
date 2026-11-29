@@ -88,6 +88,7 @@ import {
   workspaceScope,
 } from "../desktop/palette/workspace-scope.ts";
 import type { NewSessionStart } from "../desktop/router.ts";
+import { useHarnessAccounts } from "../desktop/settings/connections/harness-accounts.ts";
 import { useCodingPrefs } from "../desktop/settings/connections/prefs-store.tsx";
 import type { SettingsPane } from "../desktop/settings/model.ts";
 import { launchKey } from "../desktop/settings/quick-launch/source.ts";
@@ -100,8 +101,8 @@ import {
 } from "../parts/agent-session/agent-session.tsx";
 import { OwnerProvider, ownerLookup } from "../parts/agent-session/owner.tsx";
 import { dotLabel } from "../parts/tab-state-dot/tab-state-dot.tsx";
+import { useSlot } from "../plugins/slot.tsx";
 import { agentChoices, codingCommand } from "../shell/agent-sections.tsx";
-import { useHarnessAccounts } from "../desktop/settings/connections/harness-accounts.ts";
 import {
   type CardPane,
   ContentCard,
@@ -260,8 +261,9 @@ import { openGitDiff } from "./kinds/git-diff.tsx";
 import type { TabHost } from "./kinds/host.ts";
 import { openInbox } from "./kinds/inbox.tsx";
 import { openJobs } from "./kinds/jobs.tsx";
-import { isThisComputerOnly } from "./kinds/kind.ts";
+import { isThisComputerOnly, slotWorkspaceOf } from "./kinds/kind.ts";
 import { openPages } from "./kinds/page-view.tsx";
+import { pluginTabItems } from "./kinds/plugin-kind.tsx";
 import { openProjectSettings } from "./kinds/project-settings.tsx";
 import { tabKindOf } from "./kinds/registry.ts";
 import { openSearchShortcut } from "./kinds/search.tsx";
@@ -551,6 +553,8 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
   const data = useMachineData();
   const machinesView = useMachinesView();
   const thisComputer = machinesView?.thisComputer?.id ?? null;
+  // plugin이 panel·탭 kind·command를 더하거나 빼면 panel 목록, 탭 줄 이름, + menu를 다시 그린다(registry 하나의 구독이 셋을 덮는다).
+  const tabKinds = useSlot("shell.tab_kind");
   const machineLists = useMachineLists();
   // 이 project의 worktree. Explorer 가지, Source Control 대상, + 메뉴 고르기, 탭 꼬리표가 같은 목록을 본다.
   const projectWorktrees = useProjectWorktrees(
@@ -4313,6 +4317,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
   const sidebarKind: SidebarKind = isHome ? "home" : isApp ? "app" : "project";
   const sidebarCtx: SidebarCtx = {
     kind: sidebarKind,
+    workspace: slotWorkspaceOf(workspace, machine),
     here: data.here,
     ...(props.jobs === undefined ? {} : { jobs: props.jobs }),
     onOpenJobs: () => openJobs(host),
@@ -4810,6 +4815,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
                         ? { onAppScreen: () => openAppScreen(host) }
                         : {})}
                       onPages={(machine) => openPages(host, machine)}
+                      pluginTabs={pluginTabItems(tabKinds, openTab)}
                       {...(host.appScreens
                         ? {
                             onAppPanel: () => openAppPanel(host),

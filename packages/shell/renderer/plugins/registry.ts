@@ -2,8 +2,8 @@
 // 내장과 plugin이 같은 registry에 등록하고 꼴(`SLOTS[slot].form`)이 누가 서는지 정한다. `resolve`는 서는 순서대로 낸다:
 // 앞의 것이 서고 뒤의 것은 앞이 넘어졌을 때의 그다음이다. 넘어진 plugin 등록은 `fail`이 표시해 `resolve`에서 빠지고,
 // 그 plugin을 다시 실으면(`replacePlugin`) 표시가 지워진다.
-// 창 하나에 registry 하나인 module 값 `windowSlots`는 창 하나가 renderer realm 하나라서다(AGENTS.md "전역 mutable 상태" 예외).
-// 탭 kind 표처럼 React 밖에서 읽는 곳이 있어서 hook이 아닌 module 값으로 둔다. test와 gallery는 `createSlotRegistry()`로 따로 만든다.
+// 창 하나에 registry 하나인 module 값 `windowSlots`는 `window-slots.ts`에 있다. 내장 등록 목록이 .tsx 화면을 import하므로
+// 이 file(node test가 읽는다)이 그 목록을 끌어오지 않게 나눴다.
 import {
   type FailureCode,
   type FailureInput,
@@ -14,8 +14,6 @@ import {
   type SlotRegistration,
 } from "../../../protocol/plugins/mod.ts";
 import type { Disposable } from "../commands/registry.ts";
-import { BUILTIN_REGISTRATIONS } from "./builtins.ts";
-import { reportFailure } from "./report.ts";
 
 // 사람이 고르는 keyed slot. 같은 key에 여럿이 서므로 내장 key를 가리는 거절이 없다.
 const PICKED_SLOTS: ReadonlySet<SlotName> = new Set(["shell.file_viewer"]);
@@ -44,6 +42,7 @@ export interface SlotRegistry {
     plugin: PluginId,
     registrations: readonly SlotRegistration[],
   ): void;
+  /** keyed slot에 `key`를 안 주면 모든 key의 등록을 서는 순서로 낸다. */
   resolve(slot: SlotName, options?: ResolveOptions): SlotRegistration[];
   /** plugin 등록이면 넘어진 표시를 달아 `resolve`에서 뺀다. 내장은 표시하지 않는다. 어느 쪽이든 report로 올린다. */
   fail(registration: SlotRegistration, failure: RegistryFailure): void;
@@ -203,7 +202,10 @@ export function createSlotRegistry(options: {
       );
       const definition = SLOTS[slot];
       let chosen: Entry[];
-      if (definition.form === "keyed") {
+      if (definition.form === "keyed" && resolveOptions.key === undefined) {
+        // key를 안 주면 그 slot의 모든 등록이다(command 목록처럼 key마다가 아니라 전체를 읽는 쪽).
+        chosen = live.sort(byPlace);
+      } else if (definition.form === "keyed") {
         const key = resolveOptions.key;
         const exact = live
           .filter((entry) => entry.registration.key === key)
@@ -273,8 +275,3 @@ export function createSlotRegistry(options: {
     version: () => version,
   };
 }
-
-export const windowSlots: SlotRegistry = createSlotRegistry({
-  report: reportFailure,
-  builtins: () => BUILTIN_REGISTRATIONS,
-});

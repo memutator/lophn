@@ -4,12 +4,12 @@
 import { useEffect, useMemo, useState } from "react";
 
 import type { AppKeyDeclaration } from "../../../protocol/apps/declaration/mod.ts";
-import type { AppKeysPayload } from "../../ipc/app-keys.ts";
 import {
   parseChord,
   resolveBindings,
   type Stroke,
 } from "../../../protocol/shell/keybindings.ts";
+import type { AppKeysPayload } from "../../ipc/app-keys.ts";
 import {
   type AppScreens,
   type ScreensRead,
@@ -177,7 +177,11 @@ export function AppKeyContributions(): null {
     if (commands === null || read === null || !read.ok) return;
     const contributed = read.value.flatMap((app) =>
       (app.keys ?? []).map((key) =>
-        commands.contribute(contributionOf(app, key)),
+        commands.contribute(contributionOf(app, key), {
+          kind: "app",
+          app: app.app,
+          release: app.release,
+        }),
       ),
     );
     return () => {

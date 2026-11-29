@@ -86,6 +86,7 @@ export const shell = {
   "shell.label.owner-tab": "Opened by {name}",
   "shell.label.owner-unknown": "Agent",
   "shell.label.pane-position": "{at}/{count}",
+  "shell.label.plugin-command-source": "Plugin: {name}",
   "shell.label.split-resize": "Resize split",
   "shell.label.taskbar": "Taskbar",
   "shell.label.tray": "Tray",

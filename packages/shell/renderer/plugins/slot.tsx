@@ -24,12 +24,14 @@ import {
 } from "../../../protocol/plugins/mod.ts";
 import { checkProps, takesSettings } from "./call.ts";
 import type { PluginRender } from "./converters.ts";
-import { type SlotRegistry, windowSlots } from "./registry.ts";
+import type { SlotRegistry } from "./registry.ts";
 import { usePluginSettings } from "./settings.ts";
+import { windowSlots } from "./window-slots.ts";
 
 export { usePluginSettings };
 
-const SlotRegistryContext = createContext<SlotRegistry>(windowSlots);
+// 기본값을 module을 읽을 때 정하지 않는다: 탭 kind 화면들이 이 file을 import하고 window-slots.ts가 그 화면들을 import한다.
+const SlotRegistryContext = createContext<SlotRegistry | null>(null);
 
 export function SlotRegistryProvider({
   registry = windowSlots,
@@ -46,7 +48,7 @@ export function SlotRegistryProvider({
 }
 
 export function useSlotRegistry(): SlotRegistry {
-  return useContext(SlotRegistryContext);
+  return useContext(SlotRegistryContext) ?? windowSlots;
 }
 
 /** 꼴대로 선 등록들. 등록이 바뀌면 다시 읽는다. */

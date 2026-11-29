@@ -1,4 +1,4 @@
-// 창이 잡은 실패와 plugin의 console을 core(`plugins/report`)에 올린다. 창 하나에 queue 하나인 module 값이다(registry.ts의 `windowSlots`와 같은 까닭).
+// 창이 잡은 실패와 plugin의 console을 core(`plugins/report`)에 올린다. 창 하나에 queue 하나인 module 값이다(window-slots.ts의 `windowSlots`와 같은 까닭).
 // 1초마다, 50줄이 모이면, `pagehide`에 묶어 보낸다. 보내지 못한 묶음은 버린다(창의 메모리에 쌓지 않는다).
 // 같은 실패는 창 하나에서 (plugin sha256, contribution, code)마다 한 번만 올린다. 같은 값으로 다시 그릴 때 실패가 쌓이지 않게 한다.
 import type { Clock } from "../../../base/mod.ts";

@@ -1,4 +1,4 @@
-// 오른쪽 sidebar의 panel 목록. 내장 panel과 (사람이 끄지 않은) 앱 sidebar 화면이 같은 모양(SidebarPanel)으로 한 목록에 선다.
+// 오른쪽 sidebar의 panel 목록. 내장 panel, (사람이 끄지 않은) 앱 sidebar 화면, plugin panel이 같은 모양(SidebarPanel)으로 한 목록에 선다.
 // title bar의 panel icon tab과 sidebar 본문은 "지금 workspace 종류로 거른 목록"만 본다.
 
 import { t } from "@lophn/i18n";
@@ -19,30 +19,26 @@ import {
   type MachineRef,
 } from "../../desktop/machines/scope.tsx";
 import type { SidebarPanelPick } from "../../desktop/settings/quick-launch/source.ts";
-import { shellIcons, sourceControlIcons } from "../../icons/mod.ts";
-import { PanelEmpty } from "../../shell/panel-rows.tsx";
+import { shellIcons } from "../../icons/mod.ts";
+import { windowSlots } from "../../plugins/window-slots.ts";
 import { PanelActions, RightSidebar } from "../../shell/right-sidebar.tsx";
-import {
-  WorkspacesPanel,
-  type WorkspacesPanelProps,
-} from "../../shell/workspaces-panel.tsx";
+import type { WorkspacesPanelProps } from "../../shell/workspaces-panel.tsx";
+import type { SlotWorkspace } from "../kinds/kind.ts";
 import type { ProjectView, WorkspaceSource } from "../source.ts";
-import {
-  SourceControlPanel,
-  type SourceControlPanelDeps,
-} from "../source-control/panel.tsx";
-import { ArtifactPanel } from "./artifact-panel.tsx";
-import { JobPanel } from "./job-panel.tsx";
+import type { SourceControlPanelDeps } from "../source-control/panel.tsx";
+import type { BuiltinPanelDef } from "./builtin-panels.tsx";
 import type { PanelSession } from "./panel-types.ts";
-import { ExplorerPanel, type ExplorerPanelProps } from "./project-sidebar.tsx";
-import { RunList, type RunRow } from "./run-list.tsx";
-import { WorkflowPanel } from "./workflow-panel.tsx";
+import { pluginPanel } from "./plugin-panel.tsx";
+import type { ExplorerPanelProps } from "./project-sidebar.tsx";
+import type { RunRow } from "./run-list.tsx";
 
 export type SidebarKind = "project" | "home" | "app";
 
 /** panel이 그릴 때 쓰는 것. workspace 종류마다 있는 칸이 다르고, 없는 종류의 panel은 목록에서 걸러져 읽히지 않는다. */
 export interface SidebarCtx {
   readonly kind: SidebarKind;
+  /** plugin panel이 받는 workspace. */
+  readonly workspace: SlotWorkspace;
   /** 이 컴퓨터의 shell host가 닿는 workspace다(file panel). 안 주면 닿는다. */
   readonly here?: boolean;
   /** Jobs panel의 통로. 없으면 Jobs panel을 두지 않는다. */
@@ -91,156 +87,6 @@ export interface SidebarPanel {
   /** 조건이 있는 panel(Jobs). 없으면 kinds에 들면 늘 있다. */
   readonly available?: (ctx: SidebarCtx) => boolean;
   readonly render: (ctx: SidebarCtx) => ReactNode;
-}
-
-function builtinPanels(): readonly SidebarPanel[] {
-  return [
-    {
-      key: "explorer",
-      label: t("project-workspace.label.sidebar-tab-explorer"),
-      icon: shellIcons.folder,
-      kinds: ["project"],
-      render: ({ here, project }) =>
-        project === null ? null : (
-          <ExplorerPanel
-            project={project.view}
-            source={project.source}
-            here={here !== false}
-            {...project.explorer}
-          />
-        ),
-    },
-    {
-      key: "source-control",
-      label: t("source-control.label.sidebar-tab"),
-      icon: sourceControlIcons.branch,
-      kinds: ["project"],
-      available: (ctx) =>
-        ctx.project?.view != null && ctx.project.sourceControl !== undefined,
-      render: ({ project }) =>
-        project?.view == null || project.sourceControl === undefined ? null : (
-          <SourceControlPanel
-            key={project.view.id}
-            project={project.view.id}
-            folders={project.view.folders.map((folder) => folder.path)}
-            deps={project.sourceControl}
-          />
-        ),
-    },
-    {
-      key: "artifact",
-      label: t("project-workspace.label.sidebar-tab-artifact"),
-      icon: shellIcons.artifact,
-      kinds: ["project", "app"],
-      available: (ctx) =>
-        ctx.kind === "project"
-          ? ctx.project?.view != null
-          : ctx.app?.id !== undefined && ctx.app?.onOpenArtifact !== undefined,
-      render: ({ kind, project, app }) => {
-        if (kind === "app") {
-          if (app?.id === undefined || app.onOpenArtifact === undefined) {
-            return null;
-          }
-          return (
-            <RightSidebar
-              title={t("project-workspace.label.sidebar-tab-artifact")}
-              panel="artifact"
-            >
-              <ArtifactPanel
-                workspace={{ kind: "app", id: app.id }}
-                onOpen={app.onOpenArtifact}
-              />
-            </RightSidebar>
-          );
-        }
-        return project?.view == null ? null : (
-          <RightSidebar
-            title={t("project-workspace.label.sidebar-tab-artifact")}
-            panel="artifact"
-          >
-            <ArtifactPanel
-              workspace={{ kind: "project", id: project.view.id }}
-              onOpen={project.onOpenArtifact}
-            />
-          </RightSidebar>
-        );
-      },
-    },
-    {
-      key: "workflow",
-      label: t("workflow.label.sidebar-tab"),
-      icon: shellIcons.workflow,
-      kinds: ["project"],
-      render: ({ project }) =>
-        project?.view == null ? null : (
-          <RightSidebar
-            title={t("workflow.label.sidebar-tab")}
-            panel="workflow"
-          >
-            <WorkflowPanel
-              key={project.view.id}
-              project={project.view.id}
-              source={project.source}
-              active={project.activeWorkflow}
-              onOpen={project.onOpenWorkflow}
-              onOpenInstance={project.onOpenWorkflowInstance}
-              onNew={project.onNewWorkflow}
-            />
-          </RightSidebar>
-        ),
-    },
-    {
-      key: "workspaces",
-      label: t("shell.heading.workspaces"),
-      icon: shellIcons.app,
-      kinds: ["home"],
-      render: ({ home }) =>
-        home === null ? null : <WorkspacesPanel {...home} />,
-    },
-    {
-      key: "jobs",
-      label: t("jobs.label.sidebar-tab"),
-      icon: shellIcons.jobs,
-      kinds: ["project", "home"],
-      available: (ctx) => ctx.jobs !== undefined,
-      render: ({ kind, project, jobs, onOpenJobs }) => {
-        // project는 그 project에 걸린 job만, Home은 모든 job이다.
-        const id = kind === "project" ? (project?.view?.id ?? null) : null;
-        if (jobs === undefined || (kind === "project" && id === null)) {
-          return null;
-        }
-        return (
-          <RightSidebar title={t("jobs.label.sidebar-tab")} panel="jobs">
-            <JobPanel
-              key={id ?? "all"}
-              project={id}
-              source={jobs}
-              onOpenJobs={onOpenJobs}
-            />
-          </RightSidebar>
-        );
-      },
-    },
-    {
-      // Logs는 이 앱의 run 기록(tool run과 이 앱 workspace에서 돈 agent run)이다. 앱 상세는 App details 탭이다.
-      key: "logs",
-      label: t("app-space.heading.panel-logs"),
-      icon: shellIcons.logs,
-      kinds: ["app"],
-      render: ({ app }) =>
-        app === null ? null : (
-          <RightSidebar title={t("app-space.heading.panel-logs")} panel="logs">
-            {app.runs.length === 0 ? (
-              <div data-runs-empty="">
-                <PanelEmpty>{t("run-list.empty.none")}</PanelEmpty>
-              </div>
-            ) : (
-              <RunList runs={app.runs} onSession={app.onRunSession} />
-            )}
-          </RightSidebar>
-        ),
-    },
-  ];
 }
 
 export const appPanelKey = (app: string, screen: string) =>
@@ -327,13 +173,26 @@ function appPanels(
   );
 }
 
-/** 지금 workspace 종류의 panel 목록. 내장 panel 다음에 앱 sidebar panel이 선다. */
+/**
+ * 지금 workspace 종류의 panel 목록. 내장 panel(slot `shell.sidebar_panel`의 내장 등록, 서는 순서가 지금 순서다), 앱 sidebar panel,
+ * plugin panel 순서다.
+ */
 export function sidebarPanelsFor(
   ctx: SidebarCtx,
   off: readonly SidebarPanelPick[],
   screens: ScreensRead | null,
 ): readonly SidebarPanel[] {
-  return [...builtinPanels(), ...appPanels(off, screens)].filter(
+  const registrations = windowSlots.resolve("shell.sidebar_panel");
+  const builtin = registrations
+    .filter((one) => one.owner.kind === "builtin")
+    .map((one): SidebarPanel => {
+      const def = one.render as BuiltinPanelDef;
+      return { ...def, label: t(def.labelKey) };
+    });
+  const plugins = registrations
+    .filter((one) => one.owner.kind !== "builtin")
+    .map(pluginPanel);
+  return [...builtin, ...appPanels(off, screens), ...plugins].filter(
     (panel) =>
       panel.kinds.includes(ctx.kind) && (panel.available?.(ctx) ?? true),
   );

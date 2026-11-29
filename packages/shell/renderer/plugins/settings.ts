@@ -1,5 +1,5 @@
 // plugin의 설정 값(`PluginEntry.settings`). loader가 `plugins/list`를 읽을 때마다 채우고, 설정만 바뀌면 등록은 두고 이 값만 바뀐다.
-// 창 하나에 하나인 module 값이다(registry.ts의 `windowSlots`와 같은 까닭).
+// 창 하나에 하나인 module 값이다(window-slots.ts의 `windowSlots`와 같은 까닭).
 import { useSyncExternalStore } from "react";
 
 import type {

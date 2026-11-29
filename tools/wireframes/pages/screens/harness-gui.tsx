@@ -18,6 +18,7 @@ import type { ThreadBookmarksApi } from "../../../../packages/shell/ipc/thread-b
 import { CommandsProvider } from "../../../../packages/shell/renderer/commands/react.tsx";
 import { createWindowCommands } from "../../../../packages/shell/renderer/commands/window.ts";
 import { fakeHarnessMeta } from "../../../../packages/shell/renderer/conversation/agent-tab-fake-source.ts";
+import { windowSlots } from "../../../../packages/shell/renderer/plugins/window-slots.ts";
 import { TerminalGui } from "../../../../packages/shell/renderer/terminal/terminal-gui.tsx";
 import {
   click,
@@ -53,6 +54,7 @@ function GalleryKeys({ children }: { children: ReactNode }) {
       createWindowCommands({
         platform: "other",
         log: (message, error) => console.error(message, error),
+        slots: windowSlots,
       }),
     [],
   );

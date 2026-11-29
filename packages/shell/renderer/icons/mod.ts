@@ -21,6 +21,7 @@ export { editorIcons } from "./editor.ts";
 export { homeIcons } from "./home.ts";
 export { modalityIcons, modelIcons } from "./model.ts";
 export { paletteIcons } from "./palette.ts";
+export { pluginIcon, pluginIconOf } from "./plugin.ts";
 export {
   projectCommandActionIcons,
   projectCommandIcon,

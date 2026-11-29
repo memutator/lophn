@@ -3,7 +3,7 @@
 // main이 맞춘 binding은 id 글자(`tab.close`, `desk.nth:3`, `app.panel:<app>:<surface>`) 그대로 renderer로
 // 가서 parseBindingId로 command와 arg가 된다. 표의 command 이름이 renderer command registry의 id다.
 // `app.panel:*`은 표에 줄이 없고 사람이 단 키(overrides)에서만 생긴다(resolveBindings가 표 뒤에 붙인다).
-// extension(`ext.<id>.<name>`)·앱(`app.<id>.<name>`)의 command id는 지금 표에 없어도 사람이 단 키를 버리지
+// extension(`ext.<id>.<name>`)·앱(`app.<id>.<name>`)·plugin(`plugin.<plugin>.<id>`)의 command id는 지금 표에 없어도 사람이 단 키를 버리지
 // 않는다(parseKeyOverrides). 지금 등록되지 않은 id도 그대로 저장하고, 그 command를 부를 수 없으면 키만 지나간다.
 // 이 파일은 shell의 main·preload·renderer와 core(설정 `shell.keybindings`의 검사)가 함께 부르므로 import가 없다.
 //
@@ -112,11 +112,12 @@ export type Command =
   | "agents.forward"
   | "app.panel";
 
-/** 표의 command id. 내장은 Command, extension·앱은 `ext.<id>.<name>`·`app.<id>.<name>`, project command는 `project-command.<id>.<action>`이다. */
+/** 표의 command id. 내장은 Command, extension·앱·plugin은 `ext.<id>.<name>`·`app.<id>.<name>`·`plugin.<plugin>.<id>`, project command는 `project-command.<id>.<action>`이다. */
 export type BindingCommand =
   | Command
   | `ext.${string}`
   | `app.${string}`
+  | `plugin.${string}`
   | `project-command.${string}`;
 
 /** Settings가 묶는 단위. 표의 줄마다 하나다. */
@@ -1004,6 +1005,24 @@ const PROJECT_COMMAND_ID =
 const DYNAMIC_ID =
   /^(?:(?:ext|app)\.[^:\s.]{1,64}\.[^:\s]{1,80}|project-command\.[a-z0-9][a-z0-9_-]{0,63}\.(?:run|stop|restart))$/;
 
+/**
+ * plugin이 더한 command id·탭 kind 이름·sidebar panel key(`plugin.<plugin>.<id>`). 칸 규칙은 `protocol/plugins/ids.ts`의
+ * `PLUGIN_ID`·`CONTRIBUTION_ID`와 같다(이 파일은 import가 없어 글자를 다시 적는다).
+ */
+export const PLUGIN_KEY =
+  /^plugin\.([a-z][a-z0-9-]{0,63})\.([a-z][a-z0-9-]{0,63})$/;
+
+/** `plugin.<plugin>.<id>`를 plugin과 기여 id로 가른다. 그 꼴이 아니면 null이다. */
+export function parsePluginKey(
+  text: unknown,
+): { plugin: string; id: string } | null {
+  const match = typeof text === "string" ? PLUGIN_KEY.exec(text) : null;
+  return match === null ? null : { plugin: match[1]!, id: match[2]! };
+}
+
+const isDynamic = (id: string): boolean =>
+  DYNAMIC_ID.test(id) || PLUGIN_KEY.test(id);
+
 export function appPanelBindingId(app: string, surface: string): string {
   return `${APP_PANEL}:${app}:${surface}`;
 }
@@ -1019,9 +1038,9 @@ export function isProjectCommandKeyId(id: string): boolean {
   return PROJECT_COMMAND_ID.test(id);
 }
 
-/** 지금 표에 없는 id 가운데 extension·앱·project command가 내는 모양인가. 사람이 단 키를 "없는 command" 줄로 남길 때 쓴다. */
+/** 지금 표에 없는 id 가운데 extension·앱·plugin·project command가 내는 모양인가. 사람이 단 키를 "없는 command" 줄로 남길 때 쓴다. */
 export function isDynamicBindingId(id: string): boolean {
-  return DYNAMIC_ID.test(id);
+  return isDynamic(id);
 }
 
 /** 앱이 선언한 key의 command id(`app.<app id>.<name>`). 그 key는 앱 page 안에서 듣는다. */
@@ -1040,7 +1059,7 @@ export function tableBinding(id: string): Binding | undefined {
 
 /**
  * binding id를 command와 arg로. 표에 있는 id, `app.panel:<app>:<surface>`(arg는 `<app>:<surface>`),
- * extension·앱의 동적 id(command가 id 그대로)만 받는다. 모양만 보고 지금 등록됐는지는 보지 않는다.
+ * extension·앱·plugin의 동적 id(command가 id 그대로)만 받는다. 모양만 보고 지금 등록됐는지는 보지 않는다.
  */
 export function parseBindingId(
   id: string,
@@ -1055,7 +1074,7 @@ export function parseBindingId(
   const match = APP_PANEL_ID.exec(id);
   if (match !== null)
     return { command: APP_PANEL, arg: `${match[1]}:${match[2]}` };
-  return DYNAMIC_ID.test(id) ? { command: id as BindingCommand } : null;
+  return isDynamic(id) ? { command: id as BindingCommand } : null;
 }
 
 const NAMED_KEYS =

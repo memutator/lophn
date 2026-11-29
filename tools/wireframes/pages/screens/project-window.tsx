@@ -823,6 +823,7 @@ export function PageProjectPanel(props: SidebarProps & { tab: SidebarTab }) {
   );
   const ctx: SidebarCtx = {
     kind: "project",
+    workspace: { kind: "project", id: PROJECT.id, machine: "" },
     jobs,
     onOpenJobs: () => {},
     project: {

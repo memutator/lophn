@@ -2217,6 +2217,29 @@ flows:
     crosses_process: false
     docs: [architecture/terminal-agent.md, architecture/workspace-layout.md]
 
+  - id: plugin-tab-open
+    title: "plugin이 더한 탭 kind를 연다"
+    actor: person
+    entries: [ui:plugin-tab-open]
+    when: "탭 줄 끝 + menu의 Plugins 줄"
+    boundary: [shell]
+    code:
+      - packages/shell/renderer/workspace/kinds/plugin-kind.tsx
+      - packages/shell/renderer/workspace/add-tab-menu.tsx
+    steps:
+      - "Plugins 줄은 slot shell.tab_kind의 plugin 등록마다 하나다. kind마다 탭은 하나라 이미 열려 있으면 그 탭을 고른다"
+      - "탭은 kind 이름(`plugin.<plugin>.<id>`)과 args(null)로 desk 끝에 붙고 commit이 layout을 저장한다. layout 파일의 plugin 탭은 그 plugin이 꺼졌거나 없어도 지워지지 않는다"
+      - "본문은 그 kind의 등록이 그린다. 등록이 없거나 그리다 던져 빠지면(plugins/report로 올린다) \"plugin이 꺼져 있다\" 한 줄이 선다. plugin을 다 싣기 전에는 빈 본문이다"
+    uses: [ipc:shell:workspace-layout-save, route:plugins/report]
+    outcomes:
+      - id: tab-opened
+        observe: ["disk:<data>/shell/workspaces/<workspace>.json"]
+      - id: plugin-off
+        when: "그 kind의 등록이 없다(plugin이 꺼졌거나 없거나 그리다 던졌다). 탭은 남고 한 줄이 선다"
+        observe: ["disk:<data>/logs/plugins/<id>.failures.jsonl (던졌을 때)"]
+    crosses_process: false
+    docs: [architecture/workspace-layout.md]
+
   # ---- 앱 panel, 빠른 실행 ----
   - id: app-panel-open
     title: "앱 panel 화면 하나를 연다"

@@ -280,6 +280,10 @@ files:
       - window-state-restore:default
     note: "창 자리를 쓰고 다시 읽는다(POSIX 600 권한). 없거나 망가진 파일은 null이라 기본 창으로 연다"
 
+  - path: packages/shell/main/workspace/kinds/plugin_test.ts
+    covers: [plugin-tab-open:tab-opened]
+    note: "plugin 탭은 그 plugin이 꺼졌거나 없어도 main이 layout file을 읽을 때 빠지지 않는다. plugin 이름 꼴이 아니거나 args가 JSON object가 아닌 탭은 받지 않는다"
+
   - path: packages/shell/main/workspace/workspace-layout_test.ts
     covers:
       - layout-restore:fresh-absent

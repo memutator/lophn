@@ -6,8 +6,11 @@ import type {
   PluginId,
   SlotRegistration,
 } from "../../../protocol/plugins/mod.ts";
+import { commandConverter } from "../commands/window.ts";
 import { fileViewerConverter } from "../editor/viewers/registry.ts";
 import { sidebarViewRegistrations } from "../shell/sidebar-views.ts";
+import { tabKindConverter } from "../workspace/kinds/plugin-kind.tsx";
+import { sidebarPanelConverter } from "../workspace/sidebar/plugin-panel.tsx";
 
 export interface ConverterContext {
   plugin: PluginId;
@@ -53,4 +56,7 @@ export const CONVERTERS: { [K in Contribution["kind"]]?: Converter<K> } = {
   ],
   sidebar_view: sidebarViewRegistrations,
   file_viewer: fileViewerConverter,
+  sidebar_panel: sidebarPanelConverter,
+  tab_kind: tabKindConverter,
+  command: commandConverter,
 };

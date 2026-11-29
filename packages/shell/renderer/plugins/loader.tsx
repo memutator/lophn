@@ -45,7 +45,7 @@ import { useSlotRegistry } from "./slot.tsx";
   jsxRuntime,
 } satisfies PluginUiHost;
 
-// 실은 module. `pluginExport`가 읽는다. 창 하나에 하나인 module 값이다(registry.ts의 `windowSlots`와 같은 까닭).
+// 실은 module. `pluginExport`가 읽는다. 창 하나에 하나인 module 값이다(window-slots.ts의 `windowSlots`와 같은 까닭).
 const modules = new Map<PluginId, Record<string, unknown>>();
 
 /** 실은 plugin의 ui module의 named export. 실리지 않았거나 없으면 undefined다. */

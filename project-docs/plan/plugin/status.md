@@ -8,12 +8,12 @@ lead만 고친다. `tools/status.py plugin build`가 `tasks/*.md`에서 id, 단�
 | `plugin-body` | plugin | 2 | plugin-contract | merged | plugin/plugin-body | 97b9cb160 |  |
 | `plugin-registry` | plugin | 2 | plugin-contract | merged | plugin/plugin-registry | 3e8dc6350 |  |
 | `plugin-settings-list` | plugin | 2 | plugin-contract | merged | plugin/plugin-settings-list | d966c7a57 |  |
-| `plugin-events` | plugin | 3 | plugin-body | todo |  |  |  |
-| `plugin-hook-points` | plugin-hook | 3 | plugin-body | todo |  |  |  |
-| `plugin-places-files` | plugin-places | 3 | plugin-registry | todo |  |  |  |
+| `plugin-events` | plugin | 3 | plugin-body | running | plugin/plugin-events |  |  |
+| `plugin-hook-points` | plugin-hook | 3 | plugin-body | running | plugin-hook/plugin-hook-points |  |  |
+| `plugin-places-files` | plugin-places | 3 | plugin-registry | running | plugin-places/plugin-places-files |  |  |
 | `plugin-places-panels` | plugin-places | 3 | plugin-registry, plugin-body | todo |  |  |  |
 | `plugin-places-session-row` | plugin-places | 3 | plugin-places-sidebar-view, plugin-places-panels | todo |  |  |  |
-| `plugin-places-sidebar-view` | plugin-places | 3 | plugin-registry | todo |  |  |  |
+| `plugin-places-sidebar-view` | plugin-places | 3 | plugin-registry | running | plugin-places/plugin-places-sidebar-view |  |  |
 | `plugin-conversation-frame` | plugin-conversation | 4 | plugin-registry, plugin-places-session-row | todo |  |  |  |
 | `plugin-conversation-rows` | plugin-conversation | 4 | plugin-registry | todo |  |  |  |
 | `plugin-harness-registry` | plugin-harness | 4 | plugin-contract | todo |  |  |  |

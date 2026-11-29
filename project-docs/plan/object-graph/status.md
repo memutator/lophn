@@ -17,6 +17,6 @@ lead만 고친다. `tools/status.py object-graph build`가 `tasks/*.md`에서 id
 | `agent-memory-screen` | agent-memory | 2 | agent-memory-entries | todo |  |  |  |
 | `object-graph-archive` | object-graph | 2 | 없음 | todo |  |  |  |
 | `object-export-closure` | object-export | 3 | object-graph-holes | todo |  |  |  |
-| `object-export-copies` | object-export | 3 | object-accounts-impact | todo |  |  |  |
+| `object-export-copies` | object-export | 3 | object-accounts-impact, object-graph-holes | todo |  |  |  |
 | `object-graph-holes` | object-graph | 3 | 없음 | todo |  |  |  |
 | `object-accounts-impact` | object-kinds | 3 | object-kinds-accounts, object-kinds-workflow, agent-memory-screen | todo |  |  |  |

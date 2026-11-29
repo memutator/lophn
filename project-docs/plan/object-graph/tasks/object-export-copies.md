@@ -3,7 +3,7 @@
 skill 배포 기록 네 자리(전역 설정, harness 설정, workspace의 `extensions.json`, agent 정의)를 "원본의 사본"이라는 참조로 모아, 원본(앱과 그 공개 skill)을 지우거나 보관할 때의 뒷정리가 다른 cascade와 같은 길을 타게 한다. 사본을 받는 곳(lophn agent의 층, harness의 기본 폴더와 계정 폴더마다)을 한 군데에 선언하고, 계정 폴더를 지우면 그 사본이 폴더와 함께 사라지는 것을 그 선언으로 적는다.
 
 - 단위: object-export (wave 3)
-- 선행: object-accounts-impact. 둘 다 `wiring/workspace-reader.ts`를 고친다.
+- 선행: object-accounts-impact, object-graph-holes. accounts-impact와 `wiring/workspace-reader.ts`를, holes와 `wiring/apps-delete.ts`·`wiring/setting-declarations.ts`를 같이 고친다.
 - 소유(이 task만 고친다):
   - `packages/core/main/daemon/wiring/{skill-deploy.ts,skill-deploy_test.ts}` (`strip`을 file 자리 둘의 정리로 좁힌다)
   - `packages/core/main/daemon/wiring/apps-delete.ts` (wave 0이 등록한 정리 `apps.skill-deployments`를 file 자리 둘과 `preview`로 바꾼다)

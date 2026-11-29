@@ -1,0 +1,21 @@
+# 상태
+
+lead만 고친다. `tools/status.py plugin build`가 `tasks/*.md`에서 id, 단위, wave, 선행을 다시 읽어 표를 만들고, 상태, branch, commit, 기록 칸은 그대로 둔다.
+
+| id | 단위 | wave | 선행 | 상태 | branch | commit | 기록 |
+|---|---|---|---|---|---|---|---|
+| `plugin-contract` | plugin | 1 | 없음 | todo |  |  |  |
+| `plugin-body` | plugin | 2 | plugin-contract | todo |  |  |  |
+| `plugin-registry` | plugin | 2 | plugin-contract | todo |  |  |  |
+| `plugin-settings-list` | plugin | 2 | plugin-contract | todo |  |  |  |
+| `plugin-events` | plugin | 3 | plugin-body | todo |  |  |  |
+| `plugin-hook-points` | plugin-hook | 3 | plugin-body | todo |  |  |  |
+| `plugin-places-files` | plugin-places | 3 | plugin-registry | todo |  |  |  |
+| `plugin-places-panels` | plugin-places | 3 | plugin-registry, plugin-body | todo |  |  |  |
+| `plugin-places-session-row` | plugin-places | 3 | plugin-places-sidebar-view, plugin-places-panels | todo |  |  |  |
+| `plugin-places-sidebar-view` | plugin-places | 3 | plugin-registry | todo |  |  |  |
+| `plugin-conversation-frame` | plugin-conversation | 4 | plugin-registry, plugin-places-session-row | todo |  |  |  |
+| `plugin-conversation-rows` | plugin-conversation | 4 | plugin-registry | todo |  |  |  |
+| `plugin-harness-registry` | plugin-harness | 4 | plugin-contract | todo |  |  |  |
+| `plugin-authoring` | plugin | 5 | plugin-harness-load | todo |  |  |  |
+| `plugin-harness-load` | plugin-harness | 5 | plugin-harness-registry, plugin-body | todo |  |  |  |

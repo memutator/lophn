@@ -1,0 +1,22 @@
+# 상태
+
+lead만 고친다. `tools/status.py object-graph build`가 `tasks/*.md`에서 id, 단위, wave, 선행을 다시 읽어 표를 만들고, 상태, branch, commit, 기록 칸은 그대로 둔다.
+
+| id | 단위 | wave | 선행 | 상태 | branch | commit | 기록 |
+|---|---|---|---|---|---|---|---|
+| `object-graph-app-delete` | object-graph | 0 | object-graph-run | todo |  |  |  |
+| `object-graph-declare` | object-graph | 0 | 없음 | todo |  |  |  |
+| `object-graph-run` | object-graph | 0 | object-graph-declare | todo |  |  |  |
+| `agent-memory-entries` | agent-memory | 1 | 없음 | todo |  |  |  |
+| `object-graph-process-state` | object-graph | 1 | 없음 | todo |  |  |  |
+| `object-kinds-accounts` | object-kinds | 1 | 없음 | todo |  |  |  |
+| `object-kinds-agent` | object-kinds | 1 | object-kinds-session, object-kinds-job-artifact, agent-memory-entries | todo |  |  |  |
+| `object-kinds-job-artifact` | object-kinds | 1 | 없음 | todo |  |  |  |
+| `object-kinds-session` | object-kinds | 1 | 없음 | todo |  |  |  |
+| `object-kinds-workflow` | object-kinds | 1 | object-kinds-agent | todo |  |  |  |
+| `agent-memory-screen` | agent-memory | 2 | agent-memory-entries | todo |  |  |  |
+| `object-graph-archive` | object-graph | 2 | 없음 | todo |  |  |  |
+| `object-export-closure` | object-export | 3 | 없음 | todo |  |  |  |
+| `object-export-copies` | object-export | 3 | object-accounts-impact | todo |  |  |  |
+| `object-graph-holes` | object-graph | 3 | 없음 | todo |  |  |  |
+| `object-accounts-impact` | object-kinds | 3 | object-kinds-accounts, object-kinds-workflow, object-graph-archive, agent-memory-screen | todo |  |  |  |

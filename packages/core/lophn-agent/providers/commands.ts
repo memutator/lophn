@@ -22,6 +22,7 @@ import type {
   Tx,
 } from "../../../protocol/server/mod.ts";
 import { parseActor } from "../../../protocol/base/mod.ts";
+import { objectGraph } from "../../object-graph/ports.ts";
 import {
   assertCredential,
   assertDefinition,
@@ -31,6 +32,7 @@ import {
   sameOAuthIdentity,
 } from "./model.ts";
 import { defaultCredentialId, providerSecretName } from "./oauth-secrets.ts";
+import { credentialName } from "./objects.ts";
 
 // 등록 순서: 입력 검사 → CAS 비교 → 쓰기 → event. 짧은 transaction 하나.
 // provider 아래에 여러 credential(다계정 OAuth + 다중 API key)을 두고 그중 활성(active) 1개를 쓴다.
@@ -453,6 +455,17 @@ export function createProviderCommands(): {
           input.label,
           target.id,
         ]);
+        const from = credentialName(target);
+        const to = credentialName({ ...target, label: input.label });
+        if (from !== to) {
+          const renamed = tx
+            .port(objectGraph)
+            .rename(
+              { kind: "provider_account", id: target.id },
+              { from: from ?? target.id, to: to ?? target.id },
+            );
+          if (!renamed.ok) return renamed;
+        }
         bumpRevision(tx, input.provider, compare.revision);
         const reloaded = requireProvider(tx, input.provider);
         if (!reloaded.ok) return reloaded;
@@ -570,13 +583,10 @@ export function createProviderCommands(): {
             "cannot remove the last credential; disconnect the provider instead",
           );
         }
-        tx.sql.run(
-          "delete from provider_credential_model_blocks where credential = ?",
-          [target.id],
-        );
-        tx.sql.run("delete from provider_credentials where id = ?", [
-          target.id,
-        ]);
+        const removed = tx
+          .port(objectGraph)
+          .remove({ kind: "provider_account", id: target.id });
+        if (!removed.ok) return removed;
         if (target.active) {
           const remaining = current.value.credentials
             .filter((item) => item.id !== target.id)
@@ -611,14 +621,12 @@ export function createProviderCommands(): {
         if (!current.ok) return current;
         const same = checkRevision(current.value, compare);
         if (!same.ok) return same;
-        tx.sql.run(
-          `delete from provider_credential_model_blocks
-            where credential in (select id from provider_credentials where provider = ?)`,
-          [input.provider],
-        );
-        tx.sql.run("delete from provider_credentials where provider = ?", [
-          input.provider,
-        ]);
+        for (const credential of current.value.credentials) {
+          const removed = tx
+            .port(objectGraph)
+            .remove({ kind: "provider_account", id: credential.id });
+          if (!removed.ok) return removed;
+        }
         tx.sql.run("delete from providers where id = ?", [input.provider]);
         return ok({ provider: input.provider });
       },

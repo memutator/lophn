@@ -2,7 +2,10 @@ import { ANNOTATION_OBJECTS } from "../../apps/annotations/objects.ts";
 import { APP_OBJECTS } from "../../apps/objects.ts";
 import { CONFIG_OBJECT_REFERENCES } from "../../config/object-references.ts";
 import { JOB_OBJECTS } from "../../jobs/objects.ts";
+import { HARNESS_ACCOUNT_DECLARATIONS } from "../../harness-accounts/objects.ts";
 import { agentObjects } from "../../lophn-agent/agents/objects.ts";
+import { PROVIDER_ACCOUNT_DECLARATIONS } from "../../lophn-agent/providers/objects.ts";
+import { SESSION_ACCOUNT_REFERENCES } from "../../lophn-agent/session/credential-pin.ts";
 import { SESSION_OBJECTS } from "../../lophn-agent/session/objects.ts";
 import type { ObjectDeclarations } from "../../object-graph/declare.ts";
 import { ARTIFACT_OBJECTS } from "../../projects/artifacts/objects.ts";
@@ -25,5 +28,8 @@ export const OBJECT_DECLARATIONS: readonly ObjectDeclarations[] = [
   APP_OBJECTS,
   ANNOTATION_OBJECTS,
   ARTIFACT_OBJECTS,
+  PROVIDER_ACCOUNT_DECLARATIONS,
+  HARNESS_ACCOUNT_DECLARATIONS,
+  SESSION_ACCOUNT_REFERENCES,
   CONFIG_OBJECT_REFERENCES,
 ];

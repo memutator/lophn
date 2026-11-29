@@ -34,7 +34,10 @@ import {
   createProviderConnect,
   TEST_PROVIDER_TARGETS,
 } from "../../../lophn-agent/providers/connect-key.ts";
-import { withProviderLogin } from "../../../lophn-agent/providers/login.ts";
+import {
+  providerSecretsCleanup,
+  withProviderLogin,
+} from "../../../lophn-agent/providers/login.ts";
 import { withProviderModelList } from "../../../lophn-agent/providers/model-list.ts";
 import { isStagedSecretName } from "../../../lophn-agent/providers/oauth-secrets.ts";
 import {
@@ -204,6 +207,7 @@ export const lophnAgentProviderLoginWiring: WiringFactory = () => {
       });
       // agent의 provider 요청도 같은 id를 받는다: 끊은 정의를 다시 이으면 같은 id다.
       ctx.provide("providerFreshId", connect.freshId);
+      ctx.objects.cleanup(providerSecretsCleanup(ctx.secretStore));
       let login: ReturnType<typeof withProviderLogin> | undefined;
       const readProvider = async (
         who: AuthenticatedContext,

@@ -1,9 +1,23 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DatabaseSync } from "node:sqlite";
-import type { RequestContext, Sql, Tx } from "../../../protocol/server/mod.ts";
+import { err, ok } from "../../../base/mod.ts";
+import {
+  type AuthenticatedContext,
+  type RequestContext,
+  type Sql,
+  type Tx,
+} from "../../../protocol/server/mod.ts";
+import { createObjectGraphMain } from "../../object-graph/main.ts";
+import { objectGraph } from "../../object-graph/ports.ts";
+import { createObjectRegistry } from "../../object-graph/registry.ts";
+import { createObjectGraphTx } from "../../object-graph/remove.ts";
+import { afterCommit } from "../../storage/ledger/after-commit.ts";
+import { SESSION_ACCOUNT_REFERENCES } from "../session/credential-pin.ts";
 import { createProviderCommands } from "./commands.ts";
 import { builtinProviderDefinition } from "./definitions.ts";
+import { providerSecretsCleanup } from "./login.ts";
+import { PROVIDER_ACCOUNT_DECLARATIONS } from "./objects.ts";
 import {
   providerMultiCredentialsSchemaSteps,
   providerReportedModelLimitsSchemaSteps,
@@ -181,4 +195,159 @@ test("같은 이메일의 두 조직은 두 행이고, 같은 계정 추가는 d
   const after = loadProvider(sql, ID);
   assert.ok(after.ok);
   assert.deepEqual(after.value, before.value);
+});
+
+// 입력(command)부터 그래프 실행과 commit 뒤 정리까지 이어 본다. 지운 credential의 secret 셋만 지워지고, 그 credential을 고정한 session 행은
+// 남아 다음 turn이 다른 계정으로 넘어가지 않는다(읽는 쪽이 멈춘다).
+test("credential을 지우면 그 credential의 secret 셋만 지워지고 고정한 session 행은 남는다", async () => {
+  const db = new DatabaseSync(":memory:");
+  for (const step of [
+    ...providerSchemaSteps,
+    ...providerReportedModelLimitsSchemaSteps,
+    ...providerMultiCredentialsSchemaSteps,
+  ]) {
+    db.exec(step.sql);
+  }
+  db.exec(
+    "create table sessions (id text primary key, title text, credentials text)",
+  );
+  const sql: Sql = {
+    run: (query, params) => db.prepare(query).run(...params),
+    get: (query, params) => db.prepare(query).get(...params) as never,
+    all: (query, params) => db.prepare(query).all(...params) as never,
+  };
+  const registry = createObjectRegistry([
+    PROVIDER_ACCOUNT_DECLARATIONS,
+    SESSION_ACCOUNT_REFERENCES,
+  ]);
+  assert.ok(registry.ok);
+  const pushed: { topic: string; data: unknown }[] = [];
+  const tx = {
+    now: () => "2026-11-21T00:00:00.000Z",
+    sql,
+    port: (key: unknown) =>
+      key === objectGraph
+        ? createObjectGraphTx(tx, registry.value)
+        : key === afterCommit
+          ? {
+              push: (topic: string, data: unknown) =>
+                pushed.push({ topic, data }),
+            }
+          : undefined,
+  } as unknown as Tx;
+  const commands = createProviderCommands();
+  const definition = builtinProviderDefinition("anthropic");
+  assert.ok(definition.ok);
+  const connected = commands.connect.handle(
+    tx,
+    user,
+    {
+      id: ID,
+      name: "Anthropic",
+      definition: definition.value,
+      endpoint: "https://api.anthropic.com",
+      protocol: "anthropic-messages",
+      credential_id: CRD_1,
+      auth_kind: "api_key",
+      credential: { secret: `provider.${CRD_1}` },
+    } as never,
+    undefined as never,
+  );
+  assert.ok(connected.ok);
+  const added = commands.addCredential.handle(
+    tx,
+    user,
+    {
+      provider: ID,
+      credential_id: CRD_2,
+      auth_kind: "api_key",
+      credential: { secret: `provider.${CRD_2}` },
+    } as never,
+    { revision: connected.value.provider.revision },
+  );
+  assert.ok(added.ok);
+  db.prepare(
+    "insert into sessions (id, title, credentials) values ('ses_1', 'work', ?)",
+  ).run(JSON.stringify({ [ID]: { credential: CRD_2, source: "explicit" } }));
+  assert.deepStrictEqual(
+    registry.value.others("provider_account").map((one) => one.name),
+    ["lophn-agent.sessions.credentials"],
+  );
+  assert.deepStrictEqual(
+    SESSION_ACCOUNT_REFERENCES.references![0]!.find(sql, CRD_2),
+    [{ id: "ses_1", label: "work" }],
+  );
+
+  const secrets = new Map<string, string>();
+  for (const crd of [CRD_1, CRD_2]) {
+    for (const suffix of ["", ".refresh", ".meta"]) {
+      secrets.set(`provider.${crd}${suffix}`, "x");
+    }
+  }
+  const graph = createObjectGraphMain({
+    registry: registry.value,
+    settings: () => ({ get: () => undefined }) as never,
+    settingsUpdate: () => ok({ rejected: [] }),
+    publish: () => {},
+    clock: { now: () => "2026-11-21T00:00:00.000Z", nowMs: () => 0 },
+    newKey: () => "k",
+    context: {} as never,
+    writer: () => {
+      throw new Error("not used");
+    },
+    log: () => {},
+    schedule: () => () => {},
+  });
+  graph.main.cleanup(
+    providerSecretsCleanup({
+      get: (name) =>
+        secrets.has(name)
+          ? ok(secrets.get(name)!)
+          : err({ code: "not_found", message: "no secret" }),
+      put: async () => ok({} as never),
+      delete: async (name) => {
+        secrets.delete(name);
+        return ok({} as never);
+      },
+    }),
+  );
+  const writer = graph.writer({
+    command: async () => {
+      pushed.length = 0;
+      const removed = commands.removeCredential.handle(
+        tx,
+        user,
+        { provider: ID, credential: CRD_2 },
+        { revision: added.value.provider.revision },
+      );
+      return removed.ok
+        ? ok({
+            result: removed.value,
+            replayed: false,
+            first_seq: null,
+            last_seq: null,
+            after_commit: [...pushed],
+          })
+        : removed;
+    },
+  } as never);
+  const done = await writer.command({} as AuthenticatedContext, {} as never);
+  assert.ok(done.ok);
+
+  assert.deepStrictEqual(
+    db
+      .prepare("select id from provider_credentials")
+      .all()
+      .map((r) => r["id"]),
+    [CRD_1],
+  );
+  assert.deepStrictEqual([...secrets.keys()].sort(), [
+    `provider.${CRD_1}`,
+    `provider.${CRD_1}.meta`,
+    `provider.${CRD_1}.refresh`,
+  ]);
+  assert.strictEqual(
+    db.prepare("select count(*) as n from sessions").get()!["n"],
+    1,
+  );
 });

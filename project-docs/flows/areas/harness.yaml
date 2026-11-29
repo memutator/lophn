@@ -4485,6 +4485,7 @@ flows:
     steps:
       - "사람이 아니면 forbidden이다"
       - "지정 값을 하나로 풀고(없으면 not_found, 둘 이상이면 invalid_input) label만 바꾼다"
+      - "표시 이름(label, 없으면 이메일)이 바뀌면 object graph의 이름 바꿈을 지난다(이름으로 가리키는 참조의 정책을 탄다)"
     outcomes:
       - id: ok
         observe: [ledger:harness_accounts, response]
@@ -4533,12 +4534,12 @@ flows:
     entries: [route:harness-accounts/remove]
     uses: [route:harness-accounts/use]
     boundary: [harness-accounts]
-    code: [packages/core/harness-accounts/sign-in.ts, packages/core/harness-accounts/layout.ts, packages/core/harness-accounts/cli-login.ts, packages/core/harness-accounts/commands.ts, packages/core/main/daemon/wiring/harness-accounts.ts]
+    code: [packages/core/harness-accounts/sign-in.ts, packages/core/harness-accounts/layout.ts, packages/core/harness-accounts/cli-login.ts, packages/core/harness-accounts/commands.ts, packages/core/harness-accounts/objects.ts, packages/core/main/daemon/wiring/harness-accounts.ts]
     steps:
       - "writer 앞 처리기가 등록·다시 로그인과 한 줄로 돌린다. 지정 값을 푼다(없으면 not_found, 둘 이상이면 invalid_input)"
       - "그 계정 폴더를 설정 폴더로 쓰는 process가 돌면 conflict(profile_in_use)이고 레지스트리는 그대로다"
       - "active면 먼저 사람의 기본 로그인으로 내린다. 소유 표시가 맞을 때만 폴더를 지운다: link·junction은 하나씩 unlink하고 나머지를 지운다. 소유를 알 수 없으면(일시 오류) unavailable, 남의 폴더면 forbidden이다. macOS면 그 폴더의 Keychain 항목도 지운다"
-      - "그 뒤 레지스트리 행을 지운다(사람이 아니면 forbidden)"
+      - "그 뒤 command가 object graph로 레지스트리 행을 지운다(사람이 아니면 forbidden). 그 계정을 고정한 session 행은 남는다. commit 뒤 정리 harness-accounts.folder가 폴더와 Keychain을 다시 확인한다(이미 지웠으면 아무것도 하지 않는다)"
     outcomes:
       - id: ok
         observe: [ledger:harness_accounts, "disk:<root>/harness-accounts/", response]

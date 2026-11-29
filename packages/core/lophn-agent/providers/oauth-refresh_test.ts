@@ -3,9 +3,14 @@ import { test } from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import { err, ok } from "../../../base/mod.ts";
 import type { RequestContext, Sql, Tx } from "../../../protocol/server/mod.ts";
+import { objectGraph } from "../../object-graph/ports.ts";
+import { createObjectRegistry } from "../../object-graph/registry.ts";
+import { createObjectGraphTx } from "../../object-graph/remove.ts";
+import { afterCommit } from "../../storage/ledger/after-commit.ts";
 import { createProviderCommands } from "./commands.ts";
 import { builtinProviderDefinition } from "./definitions.ts";
 import { createProviderRefresher } from "./oauth-refresh.ts";
+import { PROVIDER_ACCOUNT_DECLARATIONS } from "./objects.ts";
 import { loadProvider } from "./store.ts";
 import {
   providerMultiCredentialsSchemaSteps,
@@ -31,7 +36,18 @@ function setup(expiresAtMs: number, product: "chatgpt" | "claude" = "chatgpt") {
     get: (query, params) => db.prepare(query).get(...params) as never,
     all: (query, params) => db.prepare(query).all(...params) as never,
   };
-  const tx = { now: () => at(NOW), sql } as unknown as Tx;
+  const registry = createObjectRegistry([PROVIDER_ACCOUNT_DECLARATIONS]);
+  assert.ok(registry.ok);
+  const tx = {
+    now: () => at(NOW),
+    sql,
+    port: (key: unknown) =>
+      key === objectGraph
+        ? createObjectGraphTx(tx, registry.value)
+        : key === afterCommit
+          ? { push: () => {} }
+          : undefined,
+  } as unknown as Tx;
   const commands = createProviderCommands();
   const definition = builtinProviderDefinition(
     product === "chatgpt" ? "openai" : "anthropic",

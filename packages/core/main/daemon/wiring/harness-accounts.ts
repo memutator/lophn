@@ -1,7 +1,7 @@
 // Claude Code·Codex 추가 계정의 등록·지우기 처리기와 띄울 때의 계정 폴더다. 로그인은 그 CLI process를 띄우므로 ledger transaction
 // 밖(writer 앞 처리기·memory route)에서 돈다. 계정 폴더는 data root 안에만 만들고 사람의 기본 폴더(`~/.claude`·`~/.codex`)는 바꾸지 않는다.
 import { spawn } from "node:child_process";
-import { readFile, realpath } from "node:fs/promises";
+import { lstat, readFile, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
@@ -199,6 +199,34 @@ export const harnessAccountsWiring: WiringFactory = () => {
         inUse: (harness, id) =>
           folderInUse(harness, folderOf(harness, id), platform),
       };
+
+      // 계정 폴더와 Keychain을 지운다. writer 앞 처리기(`sign-in.ts` remove)가 폴더를 행보다 먼저 지우고, 같은 일을 commit 뒤 정리로도
+      // 등록해 선언에 보이게 한다(두 번째는 이미 없는 폴더라 아무것도 하지 않는다). 행이 지워진 뒤라 harness를 모르므로 두 자리 모두 본다:
+      // 소유 표시가 다른 폴더는 `removeAccountFolder`가 손대지 않는다.
+      const HARNESSES: HarnessAccountHarness[] = ["claude-code", "codex"];
+      const removeAccountFiles = async (id: string): Promise<Result<void>> => {
+        for (const harness of HARNESSES) {
+          const removed = await layout.remove(harness, id);
+          if (!removed.ok) return removed;
+        }
+        return ok(undefined);
+      };
+      ctx.objects.cleanup({
+        kind: "harness_account",
+        name: "harness-accounts.folder",
+        on: "removed",
+        run: removeAccountFiles,
+        async preview(id) {
+          for (const harness of HARNESSES) {
+            const found = await lstat(folderOf(harness, id)).then(
+              () => true,
+              () => false,
+            );
+            if (found) return { label: "account folder", count: 1 };
+          }
+          return null;
+        },
+      });
 
       const accounts = async (
         who: AuthenticatedContext,

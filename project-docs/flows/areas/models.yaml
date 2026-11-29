@@ -1066,6 +1066,7 @@ flows:
       - "사람이 아니면 forbidden이다(requireUser)"
       - "provider 또는 credential이 없으면 not_found, revision이 다르면 conflict다"
       - "label만 바꾼다(앞뒤 공백을 떼고 64자, 빈 값은 이름 없음). secret·상태·순서·session은 그대로다"
+      - "표시 이름(label, 없으면 이메일, 없으면 key hint)이 바뀌면 object graph의 이름 바꿈을 지난다(이름으로 가리키는 참조의 정책을 탄다)"
     outcomes:
       - id: renamed
         observe: ["ledger:provider_credentials", "response"]
@@ -1132,13 +1133,13 @@ flows:
     actor: person
     entries: [route:providers/remove-credential]
     boundary: [models]
-    code: [packages/core/lophn-agent/providers/commands.ts, packages/core/lophn-agent/providers/login.ts]
+    code: [packages/core/lophn-agent/providers/commands.ts, packages/core/lophn-agent/providers/objects.ts, packages/core/lophn-agent/providers/login.ts]
     steps:
       - "사람이 아니면 forbidden이다(requireUser)"
       - "provider 또는 credential이 없으면 not_found, revision이 다르면 conflict다"
       - "credential이 하나뿐이면 conflict다(DisconnectProvider로 끊어야 한다)"
-      - "대상 credential과 model block을 지우고, active였다면 남은 것 중 가장 최근 항목을 active로 승계한다. 그 credential에 고정된 session의 다음 turn은 다른 계정으로 넘어가지 않고 멈춘다"
-      - "쓰기 앞 처리기가 commit 뒤 해당 credential의 secret 값을 지운다"
+      - "대상 credential과 model block을 object graph로 지우고(그 credential을 고정한 session은 남는다), active였다면 남은 것 중 가장 최근 항목을 active로 승계한다. 그 credential에 고정된 session의 다음 turn은 다른 계정으로 넘어가지 않고 멈춘다"
+      - "commit 뒤 정리 lophn-agent.provider_secrets가 해당 credential의 secret 값을 지운다(같은 요청의 replay에는 돌지 않는다)"
     outcomes:
       - id: removed
         observe: ["ledger:providers", "ledger:provider_credentials", "ledger:provider_credential_model_blocks", "disk:<root>/secrets.json", "response"]
@@ -1170,8 +1171,8 @@ flows:
       - "사람이 아니면 forbidden이다(requireUser)"
       - "사람이 확인 창에서 승인한 확인 증거를 executor가 검사한다. 증거가 없거나 맞지 않으면 forbidden이다. 확인 장치를 쓸 수 없으면 unavailable이다"
       - "provider가 없으면 not_found다. revision이 요청과 같은지 본다. 다르면 conflict다"
-      - "credential model block, credential, provider 줄을 지운다. model 선택(model_choices)과 사용자 정의 model 정보는 남긴다"
-      - "secret 값(provider.<id>, .refresh, .meta)은 이 route가 지우지 않는다. renderer가 성공한 뒤 secrets/delete를 best-effort로 부른다(secret-delete 흐름)"
+      - "credential마다 object graph로 지우고(model block 포함) provider 줄을 지운다. model 선택(model_choices)과 사용자 정의 model 정보는 남긴다"
+      - "secret 값(provider.<id>, .refresh, .meta)은 commit 뒤 정리 lophn-agent.provider_secrets가 credential마다 지운다. renderer가 성공한 뒤 secrets/delete를 best-effort로 부르는 길(secret-delete 흐름)은 그대로 남는다"
     outcomes:
       - id: disconnected
         observe: ["ledger:providers", "ledger:provider_credentials", "ledger:provider_credential_model_blocks", "response"]

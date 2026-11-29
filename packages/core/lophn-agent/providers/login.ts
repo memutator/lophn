@@ -9,7 +9,7 @@
 //
 // 같은 까닭으로 Connect·Disconnect의 secret 값도 여기서 다룬다. `provider.<id>`는 연결된 provider의 값 자리라서
 // 연결이 성공하기 전에는 쓰지 않는다: 같은 id가 이미 이어져 있으면 Connect는 conflict로 끝나는데 그때 값이 이미
-// 덮였으면 쓰던 provider의 key·token이 바뀐다. Disconnect는 commit 뒤 그 provider의 값을 지운다.
+// 덮였으면 쓰던 provider의 key·token이 바뀐다. credential 지우기와 Disconnect의 값은 그래프의 commit 뒤 정리(`providerSecretsCleanup`)가 지운다.
 
 import { err, ok, type Result } from "../../../base/mod.ts";
 import type { RandomSource } from "../../../base/mod.ts";
@@ -32,7 +32,6 @@ import {
   reauthenticateProviderCredential,
   recordProviderModels,
   removeProviderCredential,
-  removeProviderCredentialInputSchema,
   providerSignInCallbackInputSchema,
   providerSignInOutputSchema,
 } from "../../../protocol/lophn-agent/mod.ts";
@@ -53,6 +52,7 @@ import {
   tokenNamesAt,
 } from "./oauth-secrets.ts";
 import type { CommandSuccess, Writer } from "../../storage/ledger/mod.ts";
+import type { ObjectCleanup } from "../../object-graph/ports.ts";
 import {
   providerTargetOf,
   type ConnectTarget,
@@ -156,6 +156,29 @@ export type ProviderLoginDeps = {
   ) => Promise<Result<ProviderRecord | null>>;
   rememberId?: (key: string, id: string) => void;
 };
+
+// provider 계정(credential)을 지운 뒤(commit 뒤) 그 secret 값 셋을 지운다. 되풀이해도 같고, 같은 요청을 다시 보내는 replay에는
+// 그래프가 정리를 돌리지 않으므로 그 사이 다시 이은 값을 지우지 않는다.
+export function providerSecretsCleanup(
+  secrets: Pick<SecretStorePort, "get" | "put" | "delete">,
+): ObjectCleanup {
+  return {
+    kind: "provider_account",
+    name: "lophn-agent.provider_secrets",
+    on: "removed",
+    async run(id) {
+      await removeProviderTokens(secrets, id);
+      return ok(undefined);
+    },
+    preview(id) {
+      return Promise.resolve(
+        secrets.get(providerSecretName(id)).ok
+          ? { label: "saved sign-in or key", count: 1 }
+          : null,
+      );
+    },
+  };
+}
 
 // writer queue 앞의 처리기. 로그인 취소와 Connect·Disconnect만 가로채고 나머지 command와 Writer 동작은 그대로다.
 // signIn·signInState는 `providers/sign-in`·`sign-in-state` handler다. endAll은 core가 멈출 때 기다림과 열린 listener를 닫는다.
@@ -783,20 +806,6 @@ export function withProviderLogin(
     return added;
   }
 
-  async function removeCredential(
-    ctx: Parameters<Writer["command"]>[0],
-    envelope: Parameters<Writer["command"]>[1],
-  ): Promise<Result<CommandSuccess>> {
-    const parsed = removeProviderCredentialInputSchema.safeParse(
-      envelope.input,
-    );
-    const done = await writer.command(ctx, envelope);
-    if (done.ok && !done.value.replayed && parsed.success) {
-      await removeProviderTokens(deps.secrets, parsed.data.credential);
-    }
-    return done;
-  }
-
   async function disconnect(
     ctx: Parameters<Writer["command"]>[0],
     envelope: Parameters<Writer["command"]>[1],
@@ -810,10 +819,8 @@ export function withProviderLogin(
     // 다시 보낸 같은 요청(replayed)은 그 사이 다시 이은 provider의 값을 지우지 않게 건너뛴다.
     if (done.ok && !done.value.replayed && parsed.success) {
       if (existing !== null && existing.ok && existing.value !== null) {
+        // credential마다의 secret은 그래프의 commit 뒤 정리(`providerSecretsCleanup`)가 지운다.
         deps.rememberId?.(existing.value.definition.key, existing.value.id);
-        for (const cred of existing.value.credentials) {
-          await removeProviderTokens(deps.secrets, cred.id);
-        }
       } else {
         await removeProviderTokens(deps.secrets, parsed.data.provider);
       }
@@ -850,9 +857,6 @@ export function withProviderLogin(
       }
       if (envelope.command === addProviderCredential.name) {
         return await addCredential(ctx, envelope);
-      }
-      if (envelope.command === removeProviderCredential.name) {
-        return await removeCredential(ctx, envelope);
       }
       if (envelope.command === disconnectProvider.name) {
         return await disconnect(ctx, envelope);

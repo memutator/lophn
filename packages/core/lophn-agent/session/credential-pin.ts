@@ -5,6 +5,11 @@ import type {
   WorkspaceSession,
 } from "../../../protocol/lophn-agent/mod.ts";
 import type { SchemaStep, Sql } from "../../../protocol/server/mod.ts";
+import type {
+  LedgerReference,
+  ObjectDeclarations,
+  Query,
+} from "../../object-graph/declare.ts";
 
 // session이 provider마다 고정한 credential과 harness 계정 칸이다. credentials는 `{ "<pvd>": { credential, source } }` JSON이다.
 // 고정은 첫 turn 전까지만 정할 수 있고, 지정 없이 시작한 session은 첫 turn이 쓴 active를 StartTurn이 같은 transaction에서 잡는다.
@@ -86,3 +91,55 @@ export function resolveCredentialRef(
     ? ok({ provider: picked.value.provider, credential: picked.value.id })
     : picked;
 }
+
+// 계정을 지워도 고정한 session은 남는다(`keep`): 다른 계정으로 조용히 넘어가지 않고 읽는 쪽이 멈춘다. lophn session은 다음 turn의
+// 모델 고르기(`models/resolve.ts`)가 `credential_removed`로, 저장된 harness session은 다시 열 때(`terminals/routes.ts`)
+// `not_found`로 멈춘다. tx 안에서는 아무것도 쓰지 않는다.
+function pinnedTo(
+  name: string,
+  to: LedgerReference["to"],
+  column: string,
+  find: LedgerReference["find"],
+): LedgerReference {
+  return {
+    name,
+    from: "session",
+    to,
+    by: "id",
+    table: "sessions",
+    column,
+    on_delete: "keep",
+    on_archive: "keep",
+    find,
+  };
+}
+
+const sessionsWhere = (q: Query, where: string, target: string) =>
+  q
+    .all(`select id, title from sessions where ${where} order by id`, [target])
+    .map((row) => ({
+      id: String(row["id"]),
+      label: String(row["title"] ?? row["id"]),
+    }));
+
+export const SESSION_ACCOUNT_REFERENCES: ObjectDeclarations = {
+  references: [
+    pinnedTo(
+      "lophn-agent.sessions.credentials",
+      "provider_account",
+      "credentials.$.*.credential",
+      (q, target) =>
+        sessionsWhere(
+          q,
+          "exists (select 1 from json_each(sessions.credentials) where json_extract(value, '$.credential') = ?1)",
+          target,
+        ),
+    ),
+    pinnedTo(
+      "lophn-agent.sessions.harness_account",
+      "harness_account",
+      "harness_account",
+      (q, target) => sessionsWhere(q, "harness_account = ?1", target),
+    ),
+  ],
+};

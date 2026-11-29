@@ -1405,6 +1405,6 @@ files:
     note: "계정 폴더는 사람의 기본 폴더와 어느 쪽으로도 겹치지 않고, 지우기는 link를 따라 기본 폴더로 들어가지 않으며, 소유 표시가 없으면 거절하고, settings.json 3-way 병합이 계정 쪽에서 바꾼 키를 지킨다"
 
   - path: packages/core/harness-accounts/sign-in_test.ts
-    covers: [harness-account-sign-in:duplicate-account, harness-account-sign-in:account-mismatch]
-    note: "같은 계정 추가는 새 폴더를 지우고 duplicate_account, 다른 계정으로 다시 로그인하면 옛 로그인을 되돌리고 account_mismatch다(layout·CLI는 fake)"
+    covers: [harness-account-sign-in:duplicate-account, harness-account-sign-in:account-mismatch, harness-account-remove:ok]
+    note: "같은 계정 추가는 새 폴더를 지우고 duplicate_account, 다른 계정으로 다시 로그인하면 옛 로그인을 되돌리고 account_mismatch다(layout·CLI는 fake). active 계정을 지우면(진짜 layout·graph·SQLite) 그 계정의 행과 폴더만 없어지고 기본 폴더와 다른 계정 폴더는 byte 그대로이며 고정한 session 행은 남고 active는 기본 로그인이다"
 

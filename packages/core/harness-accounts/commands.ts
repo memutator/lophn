@@ -15,6 +15,8 @@ import type {
   Tx,
 } from "../../protocol/server/mod.ts";
 import { pickAccount } from "../../protocol/lophn-agent/account-ref.ts";
+import { objectGraph } from "../object-graph/ports.ts";
+import { harnessAccountName } from "./objects.ts";
 import { listHarnessAccounts, loadHarnessAccount } from "./store.ts";
 
 // 등록·이름·지우기는 사람만 한다. 쓸 계정 바꾸기(use)는 workflow·agent의 돌려쓰기 정책을 위해 agent도 한다.
@@ -92,6 +94,17 @@ export function createHarnessAccountCommands(): {
           "update harness_accounts set label = ?, revision = revision + 1 where id = ?",
           [input.label, found.value.id],
         );
+        const from = harnessAccountName(found.value);
+        const to = harnessAccountName({ ...found.value, label: input.label });
+        if (from !== to) {
+          const renamed = tx
+            .port(objectGraph)
+            .rename(
+              { kind: "harness_account", id: found.value.id },
+              { from, to },
+            );
+          if (!renamed.ok) return renamed;
+        }
         return ok({ account: loadHarnessAccount(tx.sql, found.value.id)! });
       },
     },
@@ -142,8 +155,8 @@ export function createHarnessAccountCommands(): {
         return ok({ account: loadHarnessAccount(tx.sql, input.id)! });
       },
     },
-    // 계정 폴더는 writer 앞 처리기가 먼저 지운다. 여기서는 레지스트리만 지운다. 그 계정으로 연 session은 다음에 띄울 때
-    // 계정이 없다는 오류로 멈춘다(사람의 기본 로그인으로 조용히 넘어가지 않는다).
+    // 계정 폴더는 writer 앞 처리기가 먼저 지운다. 여기서는 그래프로 레지스트리 행만 지운다. 그 계정으로 연 session은 남고(`keep`) 다음에
+    // 띄울 때 계정이 없다는 오류로 멈춘다(사람의 기본 로그인으로 조용히 넘어가지 않는다).
     remove: {
       route: removeHarnessAccount,
       handle(tx, ctx, input) {
@@ -151,9 +164,10 @@ export function createHarnessAccountCommands(): {
         if (!person.ok) return person;
         const found = pick(tx, input.account);
         if (!found.ok) return found;
-        tx.sql.run("delete from harness_accounts where id = ?", [
-          found.value.id,
-        ]);
+        const removed = tx
+          .port(objectGraph)
+          .remove({ kind: "harness_account", id: found.value.id });
+        if (!removed.ok) return removed;
         return ok({ removed: found.value.id });
       },
     },

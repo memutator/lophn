@@ -71,6 +71,7 @@ import type {
   HarnessMembers,
   MemberTurnEnd,
 } from "../../../terminal-agents/member.ts";
+import { accountHarnessOf } from "../../../harness-accounts/store.ts";
 import type { WiringFactory } from "./context.ts";
 import {
   createHarnessCredentials,
@@ -431,12 +432,20 @@ export const harnessWiring: WiringFactory = () => {
           const id = ids.newId("ses");
           // SessionStarted가 화면으로 가기 전에 팀원 표시를 먼저 둔다.
           memberOf.set(id, true);
+          // 지금의 active 계정을 고정해 열고 탭도 그 계정으로 띄운다. 사이에 active가 바뀌어도 둘이 어긋나지 않는다.
+          const account =
+            accountHarnessOf(input.harness) === null
+              ? null
+              : (ctx.peek.harnessAccounts?.active(input.harness) ?? null);
           const opened = await command(openHarnessMember.name, {
             id,
             harness: input.harness,
             project: input.project,
             agent: input.agent,
             external_session_id: null,
+            ...(accountHarnessOf(input.harness) === null
+              ? {}
+              : { harness_account: account ?? "default" }),
             ...(input.worktree_id === null
               ? {}
               : { worktree_id: input.worktree_id }),
@@ -445,14 +454,7 @@ export const harnessWiring: WiringFactory = () => {
             memberOf.delete(id);
             return opened;
           }
-          // 새 session은 연 때의 active 계정을 고정했다. 탭도 그 계정으로 뜬다.
-          // 못 읽으면 기본 로그인으로 띄우지 않고 멈춘다.
-          const pinned = harnessSession(id);
-          if (!pinned.ok) return pinned;
-          return ok({
-            session: id,
-            harness_account: pinned.value.row.harness_account,
-          });
+          return ok({ session: id, harness_account: account });
         },
         async bind(session, cliSession) {
           const done = await command(bindHarnessSession.name, {

@@ -334,7 +334,11 @@ test("a resumed session and a member tab open with the account the session pinne
   );
   assert.ok(
     (
-      await kit.opener.open({ project: PROJECT, harness: "claude", key: "k-new" })
+      await kit.opener.open({
+        project: PROJECT,
+        harness: "claude",
+        key: "k-new",
+      })
     ).ok,
   );
   assert.ok(

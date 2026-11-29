@@ -333,6 +333,7 @@ test("only a GUI member is described for opening a tab, and forgetting a coding 
       cli_session: "cli-p",
       team: false,
       workflow_origin: null,
+      harness_account: null,
       worktree_id: null,
     });
     const origin = {
@@ -357,6 +358,7 @@ test("only a GUI member is described for opening a tab, and forgetting a coding 
       team: false,
       workflow_origin: origin,
       worktree_id: null,
+      harness_account: null,
     });
     const agent = {
       ...PERSON,

@@ -137,7 +137,9 @@ function withStepAccount(
   return {
     ...participant,
     ...(credential !== undefined ? { credential } : {}),
-    ...(harnessAccount !== undefined ? { harness_account: harnessAccount } : {}),
+    ...(harnessAccount !== undefined
+      ? { harness_account: harnessAccount }
+      : {}),
   };
 }
 
@@ -175,10 +177,7 @@ export function chooseAssignee(input: {
     return ok({
       assignee: {
         role: role.role,
-        participant: withStepAccount(
-          inherited.assignee.participant,
-          input.def,
-        ),
+        participant: withStepAccount(inherited.assignee.participant, input.def),
         human: role.human,
         override: true,
       },

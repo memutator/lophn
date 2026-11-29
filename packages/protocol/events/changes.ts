@@ -42,6 +42,8 @@ export const CHANGE_NAMES = [
   "session_waits",
   "harness_accounts",
   "memory_entries",
+  "plugins",
+  "plugin_values",
 ] as const;
 
 export type ChangeName = (typeof CHANGE_NAMES)[number];

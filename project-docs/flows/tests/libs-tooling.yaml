@@ -308,3 +308,7 @@ files:
     covers: [provider-activate-credential:not_found]
     note: "<cred>가 둘 이상에 맞으면 고르지 않고 invalid_input(ambiguous)과 후보를 보이고, API key는 argv로 받지 않으며 어떤 출력(--json 포함)에도 key·token 값이 없다"
 
+
+  - path: packages/protocol/plugins/declaration_test.ts
+    covers: []
+    note: 앱이 가진 plugin 선언에 component·hook·setting·탭 kind·component body가 실리거나 backend 없는 hook·구독, ui 없는 component가 오면 issue를 내고, 계약 판은 MAJOR가 같고 지금보다 높지 않을 때만 맞는지 보는 test(덮을 outcome이 아직 없다)

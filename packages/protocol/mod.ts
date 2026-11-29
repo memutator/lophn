@@ -20,6 +20,7 @@ import { ROUTES as documentsRoutes } from "./projects/mod.ts";
 import { ROUTES as runsRoutes } from "./runs/mod.ts";
 import { ROUTES as workflowsRoutes } from "./workflows/mod.ts";
 import { ROUTES as jobsRoutes } from "./jobs/mod.ts";
+import { ROUTES as pluginsRoutes } from "./plugins/mod.ts";
 import { ROUTES as platformRoutes } from "./registry.ts";
 import { ROUTES as shellRoutes } from "./shell/mod.ts";
 
@@ -34,4 +35,5 @@ export const ALL_ROUTES = [
   ...appsRoutes,
   ...lophnAgentRoutes,
   ...attentionRoutes,
+  ...pluginsRoutes,
 ];

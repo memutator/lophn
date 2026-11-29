@@ -445,6 +445,23 @@ areas:
       - architecture/ui-kit.md
       - packages/sdk/
 
+  - id: plugins
+    title: plugin
+    entries:
+      - packages/protocol/plugins/
+      - packages/core/plugins/
+    owns:
+      - 기계가 가진 plugin의 발견·hash 승인·켜고 끄기
+      - plugin backend process의 띄우기·다시 띄우기·멈추기
+      - plugin의 실패·log 기록
+      - plugin hook 묻기
+      - plugin event 전달
+    read:
+      - architecture/extension.md
+      - architecture/event.md
+      - products/roadmap/plugin.md
+      - packages/protocol/plugins/
+
 test_groups:
   - id: e2e
     paths: [tests/e2e/, tests/harness/, tests/live/]

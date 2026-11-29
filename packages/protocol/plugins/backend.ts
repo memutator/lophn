@@ -1,0 +1,120 @@
+import { z } from "zod";
+import { jsonValueSchema } from "../base/json-values.ts";
+import { atSchema } from "../base/values.ts";
+import { HARNESS_BACKEND_TO_CORE, HARNESS_CORE_TO_BACKEND } from "./harness.ts";
+import { hookPointSchema } from "./hooks.ts";
+import { contributionIdSchema, type PluginId, pluginIdSchema } from "./ids.ts";
+import {
+  type PluginSettingValues,
+  pluginSettingValuesSchema,
+} from "./settings.ts";
+import { valueActionSchema, valueTargetSchema } from "./values.ts";
+
+// backend process: core가 Node 자식 process로 띄운다(`fork`의 IPC, JSON 메시지). stdout·stderr의 줄은 그 plugin의 log가 된다.
+// 그래서 log 함수를 따로 두지 않는다. env는 로컬 tool과 같이 `BACKEND_DROPPED_ENV`를 뺀다.
+// backend가 core에 닿는 길은 아래 메시지뿐이다(이 판은 plugin 자격을 두지 않는다).
+
+export const BACKEND_DROPPED_ENV = /^(LOPHN_|ELECTRON_|NODE_CHANNEL_FD$)/;
+
+export const coreToBackendMessageSchema = z.discriminatedUnion("type", [
+  z.strictObject({
+    type: z.literal("start"),
+    plugin: pluginIdSchema,
+    contract: z.string(),
+    lophn_version: z.string(),
+    settings: pluginSettingValuesSchema,
+  }),
+  z.strictObject({
+    type: z.literal("settings"),
+    values: pluginSettingValuesSchema,
+  }),
+  z.strictObject({
+    type: z.literal("event"),
+    // 구독 기여 id다.
+    subscription: contributionIdSchema,
+    name: z.string(),
+    payload: jsonValueSchema,
+    at: atSchema,
+  }),
+  z.strictObject({
+    type: z.literal("hook"),
+    call: z.string(),
+    // hook 기여 id다.
+    hook: contributionIdSchema,
+    point: hookPointSchema,
+    input: z.unknown(),
+    deadline_ms: z.number().int().min(1),
+  }),
+  z.strictObject({
+    type: z.literal("action"),
+    contribution: contributionIdSchema,
+    target: valueTargetSchema,
+    action: valueActionSchema,
+  }),
+  z.strictObject({ type: z.literal("stop") }),
+  ...HARNESS_CORE_TO_BACKEND,
+]);
+export type CoreToBackendMessage = z.infer<typeof coreToBackendMessageSchema>;
+
+export const backendToCoreMessageSchema = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("ready") }),
+  z.strictObject({
+    type: z.literal("hook_result"),
+    call: z.string(),
+    result: z.unknown(),
+  }),
+  // surface가 null이면 그 값을 지운다.
+  z.strictObject({
+    type: z.literal("set_value"),
+    contribution: contributionIdSchema,
+    target: valueTargetSchema,
+    surface: z.unknown(),
+  }),
+  // handler가 던졌다. `plugin`/`handler_threw`로 남는다.
+  z.strictObject({
+    type: z.literal("fail"),
+    contribution: z.string().nullable(),
+    message: z.string(),
+  }),
+  ...HARNESS_BACKEND_TO_CORE,
+]);
+export type BackendToCoreMessage = z.infer<typeof backendToCoreMessageSchema>;
+
+type Of<T extends { type: string }, K extends T["type"]> = Omit<
+  Extract<T, { type: K }>,
+  "type"
+>;
+
+// host의 칸은 메시지와 하나씩이다.
+export type PluginBackendHandlers = {
+  settings: (values: PluginSettingValues) => void;
+  event: (message: Of<CoreToBackendMessage, "event">) => void;
+  // 돌려준 값이 `hook_result`의 `result`가 된다.
+  hook: (
+    message: Omit<Of<CoreToBackendMessage, "hook">, "call">,
+  ) => unknown | Promise<unknown>;
+  action: (message: Of<CoreToBackendMessage, "action">) => void | Promise<void>;
+};
+
+export type PluginBackendHost = {
+  readonly plugin: PluginId;
+  readonly contract: string;
+  readonly lophnVersion: string;
+  // 지금 값이다. `settings` 메시지가 오면 바뀐다.
+  readonly settings: PluginSettingValues;
+  on<K extends keyof PluginBackendHandlers>(
+    event: K,
+    handler: PluginBackendHandlers[K],
+  ): void;
+  setValue(
+    contribution: string,
+    target: { session: string } | null,
+    surface: unknown,
+  ): void;
+};
+
+// backend 입구 module의 `export default`다.
+export type PluginBackendModule = {
+  activate(host: PluginBackendHost): void | Promise<void>;
+  deactivate?(): void | Promise<void>;
+};

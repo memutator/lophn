@@ -1,0 +1,18 @@
+area: plugins
+flows: []
+links: []
+ignore:
+  - {entry: "route:plugins/list", reason: "handler는 `plugin-body`가 단다"}
+  - {entry: "route:plugins/status", reason: "handler는 `plugin-body`가 단다"}
+  - {entry: "route:plugins/trust", reason: "handler는 `plugin-body`가 단다"}
+  - {entry: "route:plugins/untrust", reason: "handler는 `plugin-body`가 단다"}
+  - {entry: "route:plugins/set_enabled", reason: "handler는 `plugin-body`가 단다"}
+  - {entry: "route:plugins/reload", reason: "handler는 `plugin-body`가 단다"}
+  - {entry: "route:plugins/failures", reason: "handler는 `plugin-body`가 단다"}
+  - {entry: "route:plugins/logs", reason: "handler는 `plugin-body`가 단다"}
+  - {entry: "route:plugins/slots", reason: "handler는 `plugin-authoring`이 단다"}
+  - {entry: "route:plugins/values", reason: "handler는 `plugin-body`가 단다"}
+  - {entry: "route:plugins/action", reason: "handler는 `plugin-body`가 단다"}
+  - {entry: "route:plugins/bundle", reason: "handler는 `plugin-body`가 단다"}
+  - {entry: "route:plugins/report", reason: "handler는 `plugin-body`가 단다"}
+  - {entry: "route:plugins/hook", reason: "handler는 `plugin-hook-points`가 단다"}

@@ -34,6 +34,8 @@
 
 - 어느 계획에도 기대지 않는다. `object-graph`와 `packages/protocol/events/`의 목록 file이 겹친다(등록만).
 - 기계가 가진 plugin이 듣는 길은 계획 `plugin`이 이 목록 위에 단다(`plugin-events`가 wave 1을 기다린다. wave 1이 끝나면 main에 올린다).
+- land(사람, 2026-11-29, planner가 전함): 중간 land(wave 1)는 e2e 없이(`LOPHN_LAND_SKIP_E2E=1`) 올리고 land를 기다리며 wave를 멈추지 않는다. 계획의 마지막 land는 e2e까지 돈다. 다른 계획의 land가 도는 동안 worker는 셋까지다.
+- wave 2의 `conversation`·`listeners`·`outside`는 `object-graph`의 running task(`object-kinds-session`, `object-kinds-job-artifact`, `object-kinds-accounts`)와 소유가 겹친다. 이 계획이 먼저 올라가므로 겹쳐도 띄운다.
 - `object-graph`와 같은 file을 고치는 곳이 열 군데쯤 있다(그 계획 README의 목록). 이 계획이 작아 먼저 올라가고 그쪽이 rebase한다.
 - `@lophn/agent`의 판을 세 task가 올린다(`a2ui-contract`, `agent-memory-entries`, `lophn-events-guide`. 지금 1.22.0). 먼저 main에 올라간 쪽이 1.23.0이고, 뒤에 올리는 쪽은 land 앞에 다음 판으로 고친다(메모 file 이름, pin, lock).
 

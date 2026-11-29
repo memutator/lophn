@@ -102,27 +102,46 @@ const AGENT: VendorRule = {
   },
 };
 
-// @lophn/ui-native: 폰 kit이 packages/design 쪽에서 가져오는 것은 token 표(theme.tsx)·type과 markdown 모델이다. 모델은 DOM이 없는
-// 같은 parse이고(desktop `@lophn/ui`도 쓴다) cache.ts·parse.ts가 다시 가져오는 text.ts·url.ts까지 닫힌 집합이다.
-// `@lezer/markdown`은 사본의 peer로 앱이 깐다.
-const MARKDOWN_MODEL = ["model", "stream", "parse", "cache", "text", "url"];
+// @lophn/ui-native: 폰 kit이 packages/design 쪽에서 가져오는 것은 token 표(theme.tsx)·type, markdown 모델, chart 계산, 달력 계산이다.
+// markdown 모델은 DOM이 없는 같은 parse이고(desktop `@lophn/ui`도 쓴다) cache.ts·parse.ts가 다시 가져오는 text.ts·url.ts까지 닫힌 집합이다.
+// chart 계산(치수, 색 slot, 입력 검사, 숫자·날짜 글)도 DOM이 없는 desktop의 같은 file이고 bins.ts는 preflight.ts의 type import 때문에 든다.
+// 달력 계산(month.ts)은 range.ts의 날짜 helper를 다시 가져온다. `@lezer/markdown`은 사본의 peer로 앱이 깔고 `d3-scale`은 사본의 의존이다.
+// design/components/ 안의 위치. 같은 위치의 vendor/design/components/…로 담는다.
+const MODEL_FILES = [
+  ...["model", "stream", "parse", "cache", "text", "url"].map(
+    (file) => `reading/markdown/${file}.ts`,
+  ),
+  ...[
+    "geometry",
+    "bar-layout",
+    "palette",
+    "types",
+    "format",
+    "preflight",
+    "validate",
+    "bins",
+  ].map((file) => `data/chart/${file}.ts`),
+  "input/calendar/month.ts",
+  "input/filter/range.ts",
+];
 const UI_NATIVE: VendorRule = {
   files: {
     "design/tokens.ts": "vendor/design/tokens.ts",
     ...Object.fromEntries(
-      MARKDOWN_MODEL.map((file) => [
-        `design/components/reading/markdown/${file}.ts`,
-        `vendor/design/components/reading/markdown/${file}.ts`,
+      MODEL_FILES.map((file) => [
+        `design/components/${file}`,
+        `vendor/design/components/${file}`,
       ]),
     ),
   },
+  // 폰 kit file이 쓰는 specifier만 바꾼다. 담은 file끼리는 같은 상대 위치라 그대로 닿는다.
   rewrite: {
     "../tokens.ts": "vendor/design/tokens.ts",
     "../../tokens.ts": "vendor/design/tokens.ts",
     ...Object.fromEntries(
-      ["model", "stream", "parse", "cache"].map((file) => [
-        `../../components/reading/markdown/${file}.ts`,
-        `vendor/design/components/reading/markdown/${file}.ts`,
+      MODEL_FILES.map((file) => [
+        `../../components/${file}`,
+        `vendor/design/components/${file}`,
       ]),
     ),
   },

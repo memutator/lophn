@@ -81,8 +81,26 @@ async function tinyPackages(dir: string) {
   );
   await put("design/native/mod.ts", "export {};\n");
   await put("design/tokens.ts", "export {};\n");
-  for (const file of ["model", "stream", "parse", "cache", "text", "url"]) {
-    await put(`design/components/reading/markdown/${file}.ts`, "export {};\n");
+  const chart = [
+    "geometry",
+    "bar-layout",
+    "palette",
+    "types",
+    "format",
+    "preflight",
+    "validate",
+    "bins",
+  ].map((file) => `data/chart/${file}.ts`);
+  const markdown = ["model", "stream", "parse", "cache", "text", "url"].map(
+    (file) => `reading/markdown/${file}.ts`,
+  );
+  for (const file of [
+    ...markdown,
+    ...chart,
+    "input/calendar/month.ts",
+    "input/filter/range.ts",
+  ]) {
+    await put(`design/components/${file}`, "export {};\n");
   }
 }
 

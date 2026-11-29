@@ -3,7 +3,6 @@ import { Fragment, type ReactNode, useMemo } from "react";
 import {
   Linking,
   Text as NativeText,
-  ScrollView,
   type TextStyle,
   View,
 } from "react-native";
@@ -15,6 +14,7 @@ import type {
 } from "../../components/reading/markdown/model.ts";
 import { parseMarkdown } from "../../components/reading/markdown/parse.ts";
 import { presentStreamingTail } from "../../components/reading/markdown/stream.ts";
+import { Table } from "../data/table.tsx";
 import { scaleText, type Theme, useTheme } from "../theme.tsx";
 import { CodeBlock } from "./code-block.tsx";
 import { MathBlock, MermaidBlock } from "./diagram-blocks.tsx";
@@ -244,46 +244,17 @@ function blocks(look: Look, nodes: readonly Block[], tight = false): ReactNode {
           fontSize: 13,
         });
         break;
-      // Native has no table layout. Cells share the width and scroll sideways once they reach their minimum.
       default:
         body = (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            <View style={{ minWidth: "100%" }}>
-              {[node.header, ...node.rows].map((row, at) => (
-                <View
-                  key={at}
-                  style={{
-                    flexDirection: "row",
-                    borderBottomWidth: 1,
-                    borderBottomColor: theme.color.border.subtle,
-                  }}
-                >
-                  {row.map((cell, column) => (
-                    <View
-                      key={column}
-                      style={{
-                        flex: 1,
-                        minWidth: 96,
-                        paddingVertical: 8,
-                        paddingHorizontal: 10,
-                      }}
-                    >
-                      {paragraph(look, cell, {
-                        fontSize: 14,
-                        lineHeight: 20,
-                        fontWeight: at === 0 ? "500" : "400",
-                        color:
-                          at === 0
-                            ? theme.color.text.secondary
-                            : theme.color.text.primary,
-                        textAlign: node.align[column],
-                      })}
-                    </View>
-                  ))}
-                </View>
-              ))}
-            </View>
-          </ScrollView>
+          <Table
+            columns={node.header.map((cell, column) => ({
+              header: inlines(look, cell),
+              align: node.align[column],
+            }))}
+            rows={node.rows.map((row) =>
+              row.map((cell) => inlines(look, cell)),
+            )}
+          />
         );
     }
     return (

@@ -32,6 +32,9 @@
       "expo-clipboard": [
         "./node_modules/expo-clipboard"
       ],
+      "d3-scale": [
+        "./node_modules/@types/d3-scale"
+      ],
       "@lezer/markdown": [
         "./node_modules/@lezer/markdown"
       ],

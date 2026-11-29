@@ -32,6 +32,13 @@ export {
   type ButtonSize,
   type ButtonVariant,
 } from "./primitives/button.tsx";
+// One picture at a size named by its role (icon, avatar, feature, header); with no picture it shows its description in the same box.
+export {
+  Image,
+  type ImageFit,
+  type ImageProps,
+  type ImageVariant,
+} from "./primitives/image.tsx";
 
 // ── frame ──
 // One screen: safe area, a top bar, a body, and a footer that rides up on the keyboard.
@@ -112,6 +119,21 @@ export {
   MachineSelector,
   type MachineSelectorProps,
 } from "./input/machine-selector.tsx";
+// Picks a number in a range by dragging a handle; the value is written beside it.
+export { Slider, type SliderProps } from "./input/slider.tsx";
+// Takes a date, a time or both ("YYYY-MM-DD", "HH:mm", "YYYY-MM-DDTHH:mm") from a month and a list of times in a sheet; the app passes `now`.
+export {
+  DateTimeInput,
+  type DateTimeInputProps,
+} from "./input/date-time-input.tsx";
+
+// ── data ──
+// Rows and columns of short text to compare several things; a Markdown table is drawn by it too. Not for a long text (Markdown).
+export { Table, type TableProps } from "./data/table.tsx";
+// Compares values across categories as bars side by side or stacked; for change over time use LineChart. Has a Show table switch.
+export { BarChart, type BarChartProps } from "./data/chart.tsx";
+// Shows how values change over time as lines; for comparing categories use BarChart. Has a Show table switch.
+export { LineChart, type LineChartProps } from "./data/chart.tsx";
 
 // ── overlay ──
 // Anything that rises from the bottom: a menu, a picker, a short form. Closes by dragging down.

@@ -6,6 +6,7 @@ import {
   AskCard,
   AskTitle,
   Badge,
+  BarChart,
   Band,
   Banner,
   Button,
@@ -15,6 +16,7 @@ import {
   CodeBlock,
   Composer,
   ComputerPicker,
+  DateTimeInput,
   DiffLine,
   Divider,
   Dot,
@@ -28,8 +30,10 @@ import {
   Group,
   Icon,
   IconButton,
+  Image,
   Input,
   Label,
+  LineChart,
   ListCard,
   type MachineOption,
   MachineSelector,
@@ -52,9 +56,11 @@ import {
   SidebarFoot,
   SidebarHead,
   SidebarLabel,
+  Slider,
   Stat,
   StatusMark,
   Switch,
+  Table,
   Tabs,
   Tag,
   Text,
@@ -93,9 +99,14 @@ import {
 } from "lucide-react-native";
 import { type ReactNode, useState } from "react";
 import { View } from "react-native";
+import type { AcpSurface } from "../../../protocol/acp/mod.ts";
+import { KIT_CATALOG } from "../../../protocol/a2ui/mod.ts";
+import { SurfaceView } from "../surface/surface-view.tsx";
 import { Character, Face } from "./face.tsx";
 
 const noop = () => {};
+// The gallery's own clock: the kit takes `now` instead of reading one.
+const NOW = new Date(2026, 10, 29, 9, 30);
 
 function Page({
   title,
@@ -227,6 +238,21 @@ export function FramePage({ onBack }: { onBack: () => void }) {
 
 // ── display ──────────────────────────────────────────
 
+// A 16x12 gradient, as a `data:` picture.
+const PICTURE = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAMCAIAAADkharWAAAAPklEQVR42s3LMREAQQgEwZPzcpCzAUqIVgYSUICez0YDVZ32+7QINaSClXgXgxfhhlywEyfDLGIamoIncTD8pTtB0EGWsNUAAAAASUVORK5CYII=";
+
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri"];
+const ORDERS = [
+  { key: "web", label: "Web", values: [12, 18, 9, 22, 15] },
+  { key: "store", label: "Store", values: [8, 5, 14, 6, 11] },
+  { key: "phone", label: "Phone", values: [3, null, 4, 7, 2] },
+];
+const WEEK = [1, 2, 3, 4, 5, 6, 7].map((day) => new Date(Date.UTC(2026, 10, day, 12)));
+const TREND = [
+  { key: "a", label: "Orders", values: [4, 6, 5, 9, 11, 10, 14] },
+  { key: "b", label: "Returns", values: [1, null, 2, null, 3, null, 1] },
+];
+
 export function DisplayPage({ onBack }: { onBack: () => void }) {
   return (
     <Page title="Display" onBack={onBack}>
@@ -289,6 +315,45 @@ export function DisplayPage({ onBack }: { onBack: () => void }) {
           <Stat label="Revenue today" value="4,210" unit="USD" />
         </Line>
       </Pad>
+      <Label>Table</Label>
+      <Pad>
+        <Table
+          columns={[
+            { header: "Finding" },
+            { header: "Scenarios", align: "right" },
+            { header: "Cause" },
+            { header: "Owner" },
+            { header: "Status", align: "center" },
+          ]}
+          rows={[
+            ["F-011", "6", "query-recipe gap", "mina", "Open"],
+            ["F-012", "3", "same lookup, a second name", "joon", "Fixed"],
+            ["F-014", "12", "flaky set", "mina", "Open"],
+          ]}
+        />
+      </Pad>
+      <Label>BarChart · grouped</Label>
+      <Pad>
+        <BarChart categories={DAYS} series={ORDERS} xLabel="Day" />
+      </Pad>
+      <Label>BarChart · stacked</Label>
+      <Pad>
+        <BarChart categories={DAYS} series={ORDERS} xLabel="Day" stacked />
+      </Pad>
+      <Label>LineChart · with gaps</Label>
+      <Pad>
+        <LineChart x={WEEK} series={TREND} xLabel="Day" />
+      </Pad>
+      <Label>Image</Label>
+      <Pad>
+        <Line gap={16}>
+          <Image uri={PICTURE} description="Receipt" variant="icon" />
+          <Image uri={PICTURE} description="Mina" variant="avatar" />
+          <Image uri={null} description="Mina" variant="avatar" />
+        </Line>
+        <Image uri={PICTURE} description="Receipt" variant="mediumFeature" fit="cover" />
+        <Image uri={null} description="A receipt that is not loaded yet" variant="largeFeature" />
+      </Pad>
       <View style={{ height: 24 }} />
     </Page>
   );
@@ -307,6 +372,10 @@ export function ControlsPage({ onBack }: { onBack: () => void }) {
   const [pick, setPick] = useState(0);
   const [machine, setMachine] = useState<string | null>("mch_studio");
   const [machineFilter, setMachineFilter] = useState<string | null>(null);
+  const [volume, setVolume] = useState(4);
+  const [day, setDay] = useState("2026-11-29");
+  const [time, setTime] = useState("");
+  const [when, setWhen] = useState("2026-12-03T14:30");
   const sampleMachines: readonly MachineOption[] = [
     { id: "mch_studio", name: "Studio", status: "online", current: true, detail: "Direct" },
     { id: "mch_server", name: "Home server", status: "online", detail: "Relay" },
@@ -417,6 +486,27 @@ export function ControlsPage({ onBack }: { onBack: () => void }) {
             phroner
           </Pill>
         </Line>
+      </Pad>
+      <Label>Slider</Label>
+      <Pad>
+        <Field label="Volume">
+          <Slider value={volume} min={0} max={10} step={1} onValueChange={setVolume} />
+        </Field>
+        <Field label="Disabled">
+          <Slider value={30} min={0} max={100} disabled onValueChange={noop} />
+        </Field>
+      </Pad>
+      <Label>DateTimeInput</Label>
+      <Pad>
+        <Field label="Day">
+          <DateTimeInput value={day} mode="date" now={NOW} min="2026-11-10" max="2026-12-20" onValueChange={setDay} />
+        </Field>
+        <Field label="Time">
+          <DateTimeInput value={time} mode="time" now={NOW} step={30} onValueChange={setTime} />
+        </Field>
+        <Field label="Day and time">
+          <DateTimeInput value={when} mode="datetime" now={NOW} onValueChange={setWhen} />
+        </Field>
       </Pad>
       <Label>Radio in rows</Label>
       <Pad gap={6}>
@@ -539,6 +629,101 @@ const DIFF: [string, string, "add" | "del" | undefined][] = [
 const READING =
   "# Weekly report\n\nThe regression share fell to **0.4%** this week. See `eval/findings`.\n\n## Regressions\n\n| Finding | Scenarios | Cause |\n|---|---|---|\n| F-011 | 6 | query-recipe gap |\n| F-012 | 3 | same lookup |\n\n## Next week\n\n1. Rerun exp-011 with the name fix\n2. Move the flaky set\n\n```ts\nconst share = regressed / scenarios;\n```";
 
+// A made-up surface that uses every component of the catalog once: an app's component, a Video, and the `locked` copy
+// below it is the same surface after the person answered.
+const SHA = "a".repeat(64);
+const SURFACE: AcpSurface = {
+  surface_id: "demo",
+  revision: 1,
+  messages: [
+    {
+      version: "1.0",
+      createSurface: {
+        surfaceId: "demo",
+        dataModel: {
+          name: "Mina",
+          qty: "0",
+          agree: false,
+          size: ["m"],
+          toppings: ["salt"],
+          volume: 4,
+          when: "",
+          day: "2026-12-03",
+          at: "09:30",
+          items: [{ name: "Reread the findings" }, { name: "Move the flaky set" }],
+        },
+        components: [
+          { id: "root", component: "Column", children: ["head", "line", "card", "tabs", "modal", "form", "list", "table", "bar", "line-chart", "diff", "media", "app", "buttons"] },
+          { id: "head", component: "Row", align: "center", children: ["head-icon", "head-text", "head-status"] },
+          { id: "head-icon", component: "Icon", name: "info" },
+          { id: "head-text", component: "Text", text: "Weekly report" },
+          { id: "head-status", component: "StatusMark", tone: "good", label: "On track" },
+          { id: "line", component: "Divider" },
+          { id: "card", component: "Card", child: "card-body" },
+          { id: "card-body", component: "Column", children: ["card-note", "card-image", "card-missing"] },
+          { id: "card-note", component: "Text", variant: "caption", text: "Attached to the first message" },
+          { id: "card-image", component: "Image", url: `lophn-image:${SHA}`, description: "Receipt", fit: "cover", variant: "mediumFeature" },
+          { id: "card-missing", component: "Image", url: `lophn-image:${"b".repeat(64)}`, description: "A picture that cannot be read", variant: "smallFeature" },
+          { id: "tabs", component: "Tabs", tabs: [{ title: "Summary", child: "tab-one" }, { title: "Details", child: "tab-two" }] },
+          { id: "tab-one", component: "Text", text: "Regressions fell to 0.4% this week." },
+          { id: "tab-two", component: "Text", variant: "caption", text: "11 of 2,400 scenarios." },
+          { id: "modal", component: "Modal", trigger: "modal-open", content: "modal-body" },
+          { id: "modal-open", component: "Button", variant: "borderless", child: "modal-open-text", action: { event: { name: "never" } } },
+          { id: "modal-open-text", component: "Text", text: "More about the cause" },
+          { id: "modal-body", component: "Text", text: "The query recipe misses a second name for the same lookup." },
+          { id: "form", component: "Column", children: ["name", "qty", "agree", "size", "toppings", "volume", "when", "day", "at"] },
+          { id: "name", component: "TextField", label: "Name", value: { "@path": "/name" }, placeholder: "Who is this for" },
+          { id: "qty", component: "TextField", label: "How many", variant: "number", value: { "@path": "/qty" }, "@checks": [{ condition: { "@call": "numeric", args: { value: { "@path": "/qty" }, min: 1 } }, message: "Enter 1 or more" }] },
+          { id: "agree", component: "CheckBox", label: "Include the flaky set", value: { "@path": "/agree" } },
+          { id: "size", component: "ChoicePicker", label: "Size", variant: "mutuallyExclusive", displayStyle: "chips", options: [{ label: "Small", value: "s" }, { label: "Medium", value: "m" }, { label: "Large", value: "l" }], value: { "@path": "/size" } },
+          { id: "toppings", component: "ChoicePicker", label: "Reports", filterable: true, options: [{ label: "Weekly", value: "salt" }, { label: "Regressions", value: "reg" }, { label: "Scenario runs", value: "runs" }], value: { "@path": "/toppings" } },
+          { id: "volume", component: "Slider", label: "Detail", min: 0, max: 10, steps: 10, value: { "@path": "/volume" } },
+          { id: "when", component: "DateTimeInput", label: "Send at", enableDate: true, enableTime: true, value: { "@path": "/when" } },
+          { id: "day", component: "DateTimeInput", label: "Day", value: { "@path": "/day" } },
+          { id: "at", component: "DateTimeInput", label: "Time", enableTime: true, value: { "@path": "/at" } },
+          { id: "list", component: "List", children: { path: "/items", componentId: "item" } },
+          { id: "item", component: "Row", align: "center", children: ["item-icon", "item-text"] },
+          { id: "item-icon", component: "Icon", name: "check" },
+          { id: "item-text", component: "Text", text: { "@path": "name" } },
+          { id: "table", component: "Table", columns: [{ id: "finding", header: "Finding", kind: "text" }, { id: "n", header: "Scenarios", kind: "number" }, { id: "cost", header: "Cost", kind: "number", unit: "USD" }, { id: "due", header: "Due", kind: "time" }], rows: [{ finding: "F-011", n: 6, cost: 1204.5, due: "2026-12-01T09:00:00Z" }, { finding: "F-012", n: 3, cost: 80, due: "2026-12-04T09:00:00Z" }] },
+          { id: "bar", component: "BarChart", categories: ["Mon", "Tue", "Wed"], series: [{ key: "a", label: "Web", values: [12, 18, 9] }, { key: "b", label: "Store", values: [8, 5, 14] }], xLabel: "Day" },
+          { id: "line-chart", component: "LineChart", x: ["2026-11-01T00:00:00Z", "2026-11-02T00:00:00Z", "2026-11-03T00:00:00Z"], series: [{ key: "a", label: "Orders", values: [4, null, 9] }], xLabel: "Day" },
+          { id: "diff", component: "Diff", before: "Regression share: 0.9%\nOwner: mina\nOpen", after: "Regression share: 0.4%\nOwner: mina\nFixed\nNext week: rerun", maxLines: 3 },
+          { id: "media", component: "Row", children: ["video", "audio"] },
+          { id: "video", component: "Video", url: `lophn-image:${SHA}` },
+          { id: "audio", component: "AudioPlayer", url: `lophn-image:${SHA}`, description: "Standup recording" },
+          { id: "app", component: "OrderMap", "@catalogId": "lophn:app:app_orders" },
+          { id: "buttons", component: "Row", children: ["later", "send"] },
+          { id: "later", component: "Button", child: "later-text", action: { event: { name: "later" } } },
+          { id: "later-text", component: "Text", text: "Later" },
+          { id: "send", component: "Button", variant: "primary", child: "send-text", action: { event: { name: "send", context: { name: { "@path": "/name" }, size: { "@path": "/size" } } } } },
+          { id: "send-text", component: "Text", text: "Send" },
+        ],
+      },
+    },
+  ],
+};
+
+function SurfaceSample({ locked }: { locked: boolean }) {
+  const [last, setLast] = useState("");
+  return (
+    <View style={{ paddingHorizontal: 20, gap: 8 }}>
+      <SurfaceView
+        surface={SURFACE}
+        catalog={KIT_CATALOG}
+        locked={locked}
+        locale="en"
+        timeZone="UTC"
+        now={() => NOW.getTime()}
+        imageUrl={(sha) => (sha === SHA ? PICTURE : null)}
+        onAction={(action) => setLast(action.label)}
+        onOpenUrl={setLast}
+      />
+      {last !== "" && <Text variant="small" tone="muted">{last}</Text>}
+    </View>
+  );
+}
+
 export function ConversationPage({ onBack }: { onBack: () => void }) {
   const [a, setA] = useState("");
   const [b, setB] = useState("Add the exp-008 numbers too");
@@ -579,6 +764,10 @@ export function ConversationPage({ onBack }: { onBack: () => void }) {
       <View style={{ paddingHorizontal: 20 }}>
         <Markdown source={READING} />
       </View>
+      <Label>SurfaceView</Label>
+      <SurfaceSample locked={false} />
+      <Label>SurfaceView · answered</Label>
+      <SurfaceSample locked />
       <Label>Waiting cards</Label>
       <View style={{ gap: 12 }}>
         <ApprovalCard

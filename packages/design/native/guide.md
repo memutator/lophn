@@ -34,6 +34,7 @@ import { Screen, Row, Text, Button } from "@lophn/ui-native";
 - `Icon`: A Lucide icon at the phone's 1.6 stroke.
 - `IconButton`: An action shown as an icon alone in a 44 round target: top bar buttons, search, +.
 - `Button`: A labelled action: primary, secondary, ghost or danger, in sm, md or lg.
+- `Image`: One picture at a size named by its role (icon, avatar, feature, header); with no picture it shows its description in the same box.
 
 ### frame
 - `Screen`: One screen: safe area, a top bar, a body, and a footer that rides up on the keyboard.
@@ -71,6 +72,13 @@ import { Screen, Row, Text, Button } from "@lophn/ui-native";
 - `Chip`: A quiet pick in the composer's bottom row (model, workspace) that opens a sheet.
 - `Pill`: An outlined pick with a chevron: the computer in the top bar, the workspace of a new session.
 - `MachineSelector`: Picks a computer (or all machines) to scope a view: a sheet trigger by default, or horizontal pills.
+- `Slider`: Picks a number in a range by dragging a handle; the value is written beside it.
+- `DateTimeInput`: Takes a date, a time or both ("YYYY-MM-DD", "HH:mm", "YYYY-MM-DDTHH:mm") from a month and a list of times in a sheet; the app passes `now`.
+
+### data
+- `Table`: Rows and columns of short text to compare several things; a Markdown table is drawn by it too. Not for a long text (Markdown).
+- `BarChart`: Compares values across categories as bars side by side or stacked; for change over time use LineChart. Has a Show table switch.
+- `LineChart`: Shows how values change over time as lines; for comparing categories use BarChart. Has a Show table switch.
 
 ### overlay
 - `Sheet`: Anything that rises from the bottom: a menu, a picker, a short form. Closes by dragging down.
@@ -135,6 +143,7 @@ release 준비가 거절한다.
 | `lucide-react-native`             | 1.73.0  |
 | `@lezer/markdown`                 | 1.7.2   |
 | `@lophn/i18n`                     | 1.0.0 (이 package가 의존으로 가져온다) |
+| `d3-scale`                        | 4.0.2 (이 package가 의존으로 가져온다) |
 
 `react-native-web`(0.21.2)과 `react-dom`(19.3.0)은 이 package의 peer는 아니지만 desktop preview
 build가 쓴다. 폰 화면이 있는 앱의 `devDependencies`에 같이 둔다.
@@ -145,7 +154,7 @@ build가 쓴다. 폰 화면이 있는 앱의 `devDependencies`에 같이 둔다.
 
 ```json
 "devDependencies": {
-  "@lophn/ui-native": "file:.lophn/sdk/ui-native/0.4.0",
+  "@lophn/ui-native": "file:.lophn/sdk/ui-native/0.5.0",
   "@types/react": "19.3.0",
   "expo-clipboard": "58.0.4",
   "lucide-react-native": "1.73.0",
@@ -158,7 +167,7 @@ build가 쓴다. 폰 화면이 있는 앱의 `devDependencies`에 같이 둔다.
 }
 ```
 
-앱 `lophn.ts`의 `sdk_dependencies`에도 같은 판을 적는다: `{ name: "@lophn/ui-native", version: "0.4.0" }`.
+앱 `lophn.ts`의 `sdk_dependencies`에도 같은 판을 적는다: `{ name: "@lophn/ui-native", version: "0.5.0" }`.
 두 곳의 판은 같아야 한다. operation을 부르는 `@lophn/app-ui-native`도 같은 방식으로 둔다(그 guide).
 `@lophn/ui-native`의 peer 판은 위 표가 정확한 판이다. 판을 올리면 표와 같이 바뀐다.
 
@@ -186,8 +195,8 @@ build가 쓴다. 폰 화면이 있는 앱의 `devDependencies`에 같이 둔다.
   이 목록의 sub-path(`react-native/…`)도 거절한다.
 - **network가 없다.** `fetch`, WebSocket에 기대지 않는다. 화면은 data를 bridge(`@lophn/app-ui-native`의
   operation 호출과 event)로만 받는다.
-- **이미지는 kit의 icon(`Icon`에 `lucide-react-native`의 icon)과 `data:` URI뿐이다.** 원격 URL의 `Image`는
-  뜨지 않는다.
+- **이미지는 kit의 icon(`Icon`에 `lucide-react-native`의 icon)과 `data:` URI, `useAppFile`이 준 주소뿐이다.**
+  kit의 `Image`가 `data:` URI와 `useAppFile`이 준 주소를 그린다. 원격 URL의 `Image`는 뜨지 않는다.
 
 ## 사용
 

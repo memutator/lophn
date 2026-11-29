@@ -32,6 +32,7 @@ import {
 } from "../agent/tab-fields.ts";
 import type { TabItem } from "../model.ts";
 import { openAgents } from "./agents.tsx";
+import { openBrowserTab } from "./browser.tsx";
 import type { AgentViewSlice, TabHost } from "./host.ts";
 import type { TabKindDef } from "./kind.ts";
 import { openPage } from "./page-view.tsx";
@@ -251,6 +252,7 @@ function viewHost(
         ...(machine === null ? {} : { machine }),
       }),
     openConnections: slice.openConnections,
+    openBrowser: (url) => openBrowserTab(host, url),
     desktop: desktopParts,
   };
 }

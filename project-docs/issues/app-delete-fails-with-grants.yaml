@@ -13,6 +13,8 @@ now: |
 impact: |
   권한(fs, net, secret, notify, phone, app.call) grant 행이 하나라도 있는 앱은 보관한 뒤 지울 수 없다. 사람은
   지우기 확인 뒤 오류만 보고, 그 앱의 기록과 폴더가 남는다.
+  게다가 앱 범위 agent 정의 file, 그 image와 memory file(앱의 lophn 포함)은 tx 안에서 지워 rollback되지 않는다.
+  그래서 지우기를 시도할 때마다 그 agent들의 정의와 memory는 잃고 앱은 남는다.
 fix: |
   - (작음, 추천) 새 schema step으로 `grants_no_delete`를 창 조건과 함께 다시 만들고, 지우기 test를 production의 schema step
     목록 전체로 연다. 다음에 표를 다시 만드는 step이 조건을 잃으면 그 test가 잡는다.

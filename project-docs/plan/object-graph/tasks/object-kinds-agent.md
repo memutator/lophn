@@ -81,3 +81,8 @@ agent 정의 지우기를 그래프로 옮긴다: `agentRemnantsEraser`와 그 �
 ## lead가 더함
 
 - `object-kinds-job-artifact`가 `jobs/commands.ts`의 `eraseJobsOfAgent`를 지우고 job → agent 참조 둘(`jobs.jobs.creator_agent`, `jobs.jobs.action.$.agent`, cascade)과 `jobsReferencing(q, target)`(`jobs/mod.ts`)을 냈다. `wiring/agent-delete.ts`에 남은 자기 `eraseJobsOfAgent`와 `summarizeJob`은 그래프와 `jobsReferencing`으로 바꿔 지운다.
+- wave 0 독립 review에서(lead가 더함):
+  - `agentDelete` 안의 cascade(session, job, memory, image, secret)를 그래프의 참조로 꺼낸다. 그 전에는 `blockedBy`와 미리 보기가 그것을 못 보고 `removed`·`ObjectRemoved`에서 빠진다.
+  - kind의 `erase`는 부른 쪽 actor에 기대지 않는다: `tx.call(agentDelete)`는 dispatch `admit()`을 다시 돌려 그래프의 core 안 자격(`machine:object-graph`)으로 닿으면 `forbidden`이다. 같은 함수를 직접 부른다.
+  - agent 정의 file, image, memory file은 tx 안에서 지우면 뒤 참조의 실패로 tx가 되돌아가도 사라진다(이슈 `app-delete-fails-with-grants`의 impact). 이 kind의 file 지우기는 commit 뒤 정리(`ObjectCleanup`, kind `agent`)로 옮긴다. 지워지는 것은 그대로다.
+  - `withEraseWindow`를 같은 표에 겹쳐 열지 않는다(insert-or-ignore 뒤 `finally`에서 지워 안쪽 창이 바깥 창을 먼저 닫는다).

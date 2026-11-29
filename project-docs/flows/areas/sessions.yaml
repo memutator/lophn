@@ -2712,6 +2712,43 @@ flows:
     crosses_process: false
     docs: [architecture/event.md]
 
+  # ---- UI surface (계획 a2ui: 계약만 있고 handler는 a2ui-core가 짓는다) ----
+  - id: ui-surface-show
+    title: "agent가 대화에 A2UI surface를 올린다"
+    actor: agent
+    entries: [route:ui_surfaces/show]
+    boundary: [agent-sessions]
+    code:
+      - packages/protocol/lophn-agent/ui-surfaces.ts
+      - packages/protocol/a2ui/check.ts
+    steps:
+      - "계약만 있다. core handler는 아직 없다"
+    outcomes:
+      - id: no-handler
+        when: "core handler가 아직 없어 거절된다"
+        observe: [response]
+    crosses_process: false
+    unclear: ["handler가 아직 없다. a2ui-core가 step과 outcome을 쓴다"]
+    declared_only: [invalid_input, not_found, conflict, forbidden, unauthorized, unavailable]
+
+  - id: ui-surface-update
+    title: "agent가 대화의 surface를 새 판으로 고친다"
+    actor: agent
+    entries: [route:ui_surfaces/update]
+    boundary: [agent-sessions]
+    code:
+      - packages/protocol/lophn-agent/ui-surfaces.ts
+      - packages/protocol/a2ui/check.ts
+    steps:
+      - "계약만 있다. core handler는 아직 없다"
+    outcomes:
+      - id: no-handler
+        when: "core handler가 아직 없어 거절된다"
+        observe: [response]
+    crosses_process: false
+    unclear: ["handler가 아직 없다. a2ui-core가 step과 outcome을 쓴다"]
+    declared_only: [invalid_input, not_found, conflict, forbidden, unauthorized, unavailable]
+
 ignore:
   - {entry: "route:events/list", reason: "core에 handler가 없다(reads에 등록이 없어 부르면 read unavailable). ROUTES와 agent runtime 허용 목록에만 있다. 옛 ledger event 읽기 잔재로 보이니 지울지 사람이 정한다"}
   - {entry: "route:messages/list", reason: "handler가 없다. registry.ts가 ROUTES에서 뺐고 agent runtime 허용 목록에만 있다. 옛 읽기 잔재"}

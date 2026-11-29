@@ -28,6 +28,7 @@ areas:
       - packages/protocol/lophn-agent/session-lifecycle.ts
       - packages/protocol/lophn-agent/app-calls.ts
       - packages/protocol/lophn-agent/commands.ts
+      - packages/protocol/lophn-agent/ui-surfaces.ts
       - packages/protocol/attention/
     owns:
       - session 열기, 닫기, archive, 이름

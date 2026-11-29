@@ -49,6 +49,7 @@ export * from "./tool-values.ts";
 export * from "./traces.ts";
 export * from "./turn-blobs.ts";
 export * from "./turn-reads.ts";
+export * from "./ui-surfaces.ts";
 export * from "./turn-values.ts";
 export * from "./turns.ts";
 export * from "./waits.ts";

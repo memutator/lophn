@@ -18,13 +18,14 @@ flows:
       - "commit 뒤 source-folder writer가 apps/<id>/source에 template을 깔고 commit한 뒤, machine 자격으로 connect_source를 부른다. machine 자격의 등록(take-in)은 template을 깔지 않는다."
       - "폴더가 이미 있으면 commit이 있을 때만 그대로 쓰고, commit이 없으면 덮지 않고 거절한다. 깔 때 scaffold는 이미 있는 파일을 덮지 않고 빠진 파일만 채운다."
       - "깔기나 잇기가 실패해도 create는 ok다. 앱은 source_path null로 남고 core log에 source_folder_unprepared가 남는다."
+      - "commit 뒤 lophn event `app.created`을 낸다. id와 종류만 싣고 듣는 쪽이 없으면 내지 않는다"
     outcomes:
       - id: linked
         when: "source를 새로 깔아 이었거나, 이미 commit된 폴더가 있어 그대로 이었다"
-        observe: ["ledger:apps", "event:AppCreated", "disk:apps/<app>/source"]
+        observe: ["ledger:apps", "event:AppCreated", "disk:apps/<app>/source", "event:AppEventPublished"]
       - id: unlinked
         when: "source 깔기나 잇기가 실패함(create는 이미 commit됨). commit 없이 남은 폴더가 있어 덮지 않고 거절한 것도 여기다"
-        observe: ["ledger:apps", "event:AppCreated", "log:core"]
+        observe: ["ledger:apps", "event:AppCreated", "log:core", "event:AppEventPublished"]
       - id: forbidden
         code: forbidden
         when: "사람도 agent도 폴더 take-in 자격도 아님(requireCreator), agent가 whole scope가 아닌 요청(앱 범위 조건을 가짐), 사람도 take-in 자격도 아닌데 id를 정함 또는 take-in 자격이 id 없이 부름, 앱 범위 판정(authorizeApp)이 거절함"
@@ -197,9 +198,10 @@ flows:
       - "그 앱의 notice를 지운다(clearAppNotices)."
       - "돌고 있는 자식은 다음 supervisor reconcile이 user_stop으로 멈춘다(app-supervisor-reconcile의 stopped). 이 command는 멈춤을 기다리지 않는다."
       - "agent에게 그 앱은 없는 앱이 된다(authorizeApp의 archived 필터)."
+      - "commit 뒤 lophn event `app.archived`을 낸다. id와 종류만 싣고 듣는 쪽이 없으면 내지 않는다"
     outcomes:
       - id: archived
-        observe: ["ledger:apps", "event:AppArchived", "ledger:notices"]
+        observe: ["ledger:apps", "event:AppArchived", "ledger:notices", "event:AppEventPublished"]
       - id: forbidden
         code: forbidden
         when: "사람이 아님(agent, app, machine)"
@@ -266,9 +268,10 @@ flows:
       - "blob 참조, annotation batch와 annotation, notice를 지운 뒤 erase window 안에서 apps, releases, grants, invocations, app_rewinds, 활성화 요청·동의, 데이터 기록, 폴더·icon 표를 지운다."
       - "commit 뒤 apps/<id> 폴더를 지우고(읽기 전용 폴더도), session의 tool-results와 되돌리기 저장소를 지우고, 설정에서 이 앱을 가리키는 것을 뺀다. 실패는 log만 남긴다."
       - "남지 않는 event AppRemoved를 내 shell이 browser 저장소와 layout을 정리하게 한다. AppDeleted event는 남는다."
+      - "commit 뒤 lophn event `app.deleted`을 낸다. id와 종류만 싣고 듣는 쪽이 없으면 내지 않는다"
     outcomes:
       - id: deleted
-        observe: ["ledger:apps", "ledger:sessions", "ledger:annotation_batches", "ledger:annotations", "ledger:invocations", "ledger:releases", "ledger:grants", "ledger:app_rewinds", "ledger:app_folders", "ledger:activation_requests", "ledger:activation_consents", "event:AppDeleted", "event:AppRemoved", "disk:apps/<app>/", "disk:agents/<id>.md"]
+        observe: ["ledger:apps", "ledger:sessions", "ledger:annotation_batches", "ledger:annotations", "ledger:invocations", "ledger:releases", "ledger:grants", "ledger:app_rewinds", "ledger:app_folders", "ledger:activation_requests", "ledger:activation_consents", "event:AppDeleted", "event:AppRemoved", "disk:apps/<app>/", "disk:agents/<id>.md", "event:AppEventPublished"]
       - id: not-archived
         code: conflict
         when: "status가 archived가 아님(only an archived app can be deleted)"
@@ -496,10 +499,11 @@ flows:
       - "같은 release와 자식 nonce의 AppStarted가 이미 있으면 event를 다시 쓰지 않는다."
       - "새 관측이면 AppStarted(release, process_nonce, data_schema)를 쓴다."
       - "시작 때 DB가 바뀌었으면(start_changeset) withStartInvocation이 start invocation을 쓰고 changeset을 붙인다. 이전 시작 release가 같으면 restart, 다르면 activation이다."
+      - "commit 뒤 lophn event `app.started`을 낸다. id와 종류만 싣고 듣는 쪽이 없으면 내지 않는다 (재전송은 내지 않는다)"
     outcomes:
       - id: started
         when: "새 관측. DB가 바뀐 시작이면 start invocation도 남긴다"
-        observe: ["event:AppStarted", "ledger:invocations"]
+        observe: ["event:AppStarted", "ledger:invocations", "event:AppEventPublished"]
       - id: replayed
         when: "같은 release와 nonce의 AppStarted가 이미 있음(재전송)"
         observe: [response]
@@ -533,10 +537,11 @@ flows:
       - "supervisor가 자식의 OS 종료를 확인한 뒤 machine 자격으로 record_stopped를 부른다. core가 꺼질 때는 남기지 않는다."
       - "같은 release와 nonce의 AppStopped가 없으면 쓴다."
       - "관측 없이 상태를 계산해 돌려준다."
+      - "commit 뒤 lophn event `app.stopped`을 낸다. id와 종류만 싣고 듣는 쪽이 없으면 내지 않는다 (재전송은 내지 않는다)"
     outcomes:
       - id: stopped
         when: "같은 release와 nonce의 AppStopped가 없음(새 관측)"
-        observe: ["event:AppStopped"]
+        observe: ["event:AppStopped", "event:AppEventPublished"]
       - id: replayed
         when: "같은 release와 nonce의 AppStopped가 이미 있음"
         observe: [response]
@@ -567,13 +572,14 @@ flows:
       - "마지막 근거(release와 reason)와 같으면 event를 다시 쓰지 않는다."
       - "새 근거면 AppUnavailable을 쓰고, 앱마다 현재 상태 한 줄인 program notice(app_unavailable)를 같은 transaction에 남긴다."
       - "근거가 crash_loop이면 commit 뒤 남지 않는 event AppRestartHalted를 내 shell이 사람에게 자동 재시작이 멈췄음을 알린다."
+      - "commit 뒤 lophn event `app.unavailable`을 낸다. id와 종류만 싣고 듣는 쪽이 없으면 내지 않는다 (마지막 근거와 같은 재전송은 내지 않는다)"
     outcomes:
       - id: recorded
         when: "crash_loop이 아닌 새 근거(unexpected_exit, start_failed 등)"
-        observe: ["event:AppUnavailable", "ledger:notices"]
+        observe: ["event:AppUnavailable", "ledger:notices", "event:AppEventPublished"]
       - id: halted
         when: "새 근거가 crash_loop"
-        observe: ["event:AppUnavailable", "event:AppRestartHalted", "ledger:notices"]
+        observe: ["event:AppUnavailable", "event:AppRestartHalted", "ledger:notices", "event:AppEventPublished"]
       - id: same-reason
         when: "마지막 근거와 같음"
         observe: [response]
@@ -1167,10 +1173,10 @@ flows:
       - "계획을 다시 계산하고 changeset을 가져와 최신부터 뒤집는다(base). changeset이 없는 항목은 조용히 건너뛴다. 계획이 바뀌었거나 뒤집지 못하면 cancelled다."
       - "뒤집은 changeset 전부를 한 요청으로 app process가 한 transaction에 적용한다. 충돌이나 process 문제면 통째로 취소한다. 보내지 못하면 cancelled(app_unavailable)다. 보낸 뒤 답을 잃으면(relay의 sent) 앱 DB가 되돌려졌는지 모르므로 unknown(app_unavailable)으로 끝내고 보낸 목록을 남긴다. reverted_by와 sync log 줄은 남기지 않고 앱 화면에 다시 읽으라고 알린다."
       - "적용되면 invocation에 reverted_by를 붙이고 rewind를 applied로 끝낸다. 붙이지 못하면 mark-reverted-failed다(app data는 이미 되돌아가 있다)."
-      - "어느 길로 끝나도 접수를 다시 연다(finally). 응답은 ok로 rewind 행을 주고, status는 applied, cancelled, unknown 가운데 하나다."
+      - "어느 길로 끝나도 접수를 다시 연다(finally). 응답은 ok로 rewind 행을 주고, status는 applied, cancelled, unknown 가운데 하나다. commit 뒤 lophn event `app.rewound`을 낸다. id와 종류만 싣고 듣는 쪽이 없으면 내지 않는다 (status가 applied일 때만. cancelled와 unknown은 내지 않는다)"
     outcomes:
       - id: applied
-        observe: ["ledger:app_rewinds", "ledger:invocations", "disk:apps/<app>/data", "event:AppViewChanged", response]
+        observe: ["ledger:app_rewinds", "ledger:invocations", "disk:apps/<app>/data", "event:AppViewChanged", response, "event:AppEventPublished"]
       - id: cancelled-running
         when: "도는 호출이 유예(60초) 안에 끝나지 않음. 응답은 ok이고 status가 cancelled다(reason code conflict)"
         observe: ["ledger:app_rewinds", response]

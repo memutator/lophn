@@ -140,6 +140,17 @@ export const releasePrepare = defineCommand({
   method: "prepare",
   name: "release.prepare",
   changes: [{ name: "releases", id: (input) => input.app }],
+  emits: [
+    {
+      event: "release.prepared",
+      payload: (input, output) => ({
+        app: input.app,
+        release: output.status === "prepared" ? output.release.id : null,
+        ok: output.status === "prepared",
+        workspace: { kind: "app", id: input.app },
+      }),
+    },
+  ],
   input: z.strictObject({ app: appIdSchema }),
   output: releasePrepareOutputSchema,
   actors: ["agent"],

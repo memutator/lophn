@@ -94,6 +94,19 @@ export const appRewind = defineMemory({
   method: "rewind",
   name: "app.rewind",
   changes: [{ name: "app_activity", id: (input) => input.app }],
+  emits: [
+    {
+      event: "app.rewound",
+      payload: (_input, output) =>
+        output.status === "applied"
+          ? {
+              app: output.app,
+              rewind: output.id,
+              workspace: { kind: "app", id: output.app },
+            }
+          : null,
+    },
+  ],
   input: z.strictObject(rewindTargetFields),
   output: rewindSchema,
   actors: ["user"],

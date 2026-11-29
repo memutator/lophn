@@ -111,6 +111,15 @@ export const appCreate = defineCommand({
   method: "create",
   name: "app.create",
   changes: [{ name: "apps", id: (_input, output) => output.id }],
+  emits: [
+    {
+      event: "app.created",
+      payload: (_input, output) => ({
+        app: output.id,
+        workspace: { kind: "app", id: output.id },
+      }),
+    },
+  ],
   input: appCreateInputSchema,
   output: appSchema,
   compare: z.strictObject({}),
@@ -136,6 +145,15 @@ export const appArchive = defineCommand({
   changes: [
     { name: "apps", id: (_input, output) => output.id },
     { name: "app_runtime", id: (_input, output) => output.id },
+  ],
+  emits: [
+    {
+      event: "app.archived",
+      payload: (_input, output) => ({
+        app: output.id,
+        workspace: { kind: "app", id: output.id },
+      }),
+    },
   ],
   input: appInputSchema,
   output: appSchema,
@@ -169,6 +187,15 @@ export const appDelete = defineCommand({
     "agents",
     "jobs",
     "follow_ups",
+  ],
+  emits: [
+    {
+      event: "app.deleted",
+      payload: (_input, output) => ({
+        app: output.id,
+        workspace: { kind: "app", id: output.id },
+      }),
+    },
   ],
   input: z.strictObject({
     app: appIdSchema,

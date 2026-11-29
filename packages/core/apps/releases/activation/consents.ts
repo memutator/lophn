@@ -3,7 +3,10 @@
 // core가 꺼질 때 허락을 잃는다.
 import type { ActivationConsent } from "../../../../protocol/apps/mod.ts";
 import type { Sql, Tx } from "../../../../protocol/server/mod.ts";
-import { afterCommit } from "../../../storage/ledger/after-commit.ts";
+import {
+  afterCommit,
+  lophnEvent,
+} from "../../../storage/ledger/after-commit.ts";
 
 // 남지 않는 동의 event를 commit 뒤 Bus로 내는 topic. apps wiring의 writer가 받는다.
 export const ACTIVATION_CONSENT_TOPIC = "activation_consent";
@@ -32,6 +35,22 @@ export function pushConsentEvent(
     at: tx.now(),
     payload,
   });
+  // 새 줄, 허락·거절, 더 새 release를 시작하며 닫는 대기 줄마다의 cancelled가 모두 이 함수를 지난다.
+  const workspace = { kind: "app", id: event.app } as const;
+  if (event.type === "ActivationConsentRequested") {
+    lophnEvent(tx, "activation.consent_requested", {
+      app: event.app,
+      release: event.release,
+      workspace,
+    });
+  } else {
+    lophnEvent(tx, "activation.consent_closed", {
+      app: event.app,
+      release: event.release,
+      outcome: event.outcome,
+      workspace,
+    });
+  }
 }
 
 type Query = Pick<Sql, "get" | "all">;

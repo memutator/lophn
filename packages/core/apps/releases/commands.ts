@@ -29,6 +29,7 @@ import type {
   Tx,
 } from "../../../protocol/server/mod.ts";
 import { routerFor } from "../../router/mod.ts";
+import { lophnEvent } from "../../storage/ledger/after-commit.ts";
 import {
   type AttemptGate,
   createDataRecordStore,
@@ -335,6 +336,11 @@ export function createReleaseCommands(): {
               },
         );
         if (!noted.ok) return noted;
+        lophnEvent(tx, "release.activated", {
+          app: release.app,
+          release: release.id,
+          workspace: { kind: "app", id: release.app },
+        });
         return ok({
           status: "active" as const,
           previous_release: activation.previous_release,
@@ -397,6 +403,11 @@ export function createReleaseCommands(): {
           },
         });
         if (!noted.ok) return noted;
+        lophnEvent(tx, "release.activation_failed", {
+          app: release.app,
+          release: release.id,
+          workspace: { kind: "app", id: release.app },
+        });
         return ok({ status: "failed" as const });
       },
     },

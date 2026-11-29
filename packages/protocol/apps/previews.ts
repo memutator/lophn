@@ -107,6 +107,22 @@ export const appRecordPreview = defineMemory({
   method: "record_preview",
   name: "app.record_preview",
   changes: [{ name: "app_runtime", id: (input) => input.app }],
+  emits: [
+    {
+      event: "preview.started",
+      payload: (input, output) =>
+        output.recorded && input.state === "ready"
+          ? { app: input.app, workspace: { kind: "app", id: input.app } }
+          : null,
+    },
+    {
+      event: "preview.ended",
+      payload: (input, output) =>
+        output.recorded && input.state === "exited"
+          ? { app: input.app, workspace: { kind: "app", id: input.app } }
+          : null,
+    },
+  ],
   input: z.strictObject({
     app: appIdSchema,
     process_nonce: processNonceSchema,

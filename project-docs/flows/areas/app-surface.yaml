@@ -13,10 +13,11 @@ flows:
       - "같은 (app, key) 줄이 있으면 내용·시각을 바꾸고 안 읽음으로 되돌린다(id 유지). 없으면 새 줄을 쓴다"
       - "휘발 50개, 영구 200개를 넘으면 오래된 것부터 지우고 NoticeClosed를 낸다"
       - "commit 뒤 NoticePosted를 Bus로 낸다(shell main이 toast나 OS 알림으로 띄운다)"
+      - "commit 뒤 lophn event `notice.posted`을 낸다. id와 종류만 싣고 듣는 쪽이 없으면 내지 않는다 (같은 key 줄을 덮어써도 낸다)"
     outcomes:
       - id: posted
         when: "새 줄이거나 같은 key 줄을 바꾼 것(영구 여부와 무관)"
-        observe: [ledger:notices, event:NoticePosted, event:NoticeClosed, response]
+        observe: [ledger:notices, event:NoticePosted, event:NoticeClosed, response, "event:AppEventPublished"]
       - id: not-found
         code: not_found
         when: "자격의 앱이 등록부에 없다"
@@ -55,9 +56,10 @@ flows:
       - "app이 있으면 등록부에서 찾는다. 없으면 not_found"
       - "program-text.ts의 template과 매개변수로 글을 만들어 영구 줄로 쓴다(같은 key면 대신한다)"
       - "commit 뒤 NoticePosted를 낸다. program 줄은 지우지 못한다(trigger)"
+      - "commit 뒤 lophn event `notice.posted`을 낸다. id와 종류만 싣고 듣는 쪽이 없으면 내지 않는다 (workspace는 notice의 앱, 없으면 project, 없으면 Home이다)"
     outcomes:
       - id: recorded
-        observe: [ledger:notices, event:NoticePosted, response]
+        observe: [ledger:notices, event:NoticePosted, response, "event:AppEventPublished"]
       - id: app-mismatch
         code: invalid_input
         when: "kind와 app의 짝이 맞지 않는다"
@@ -95,10 +97,11 @@ flows:
       - "판이 다르면 같은 tx에서 marker를 새 판으로 적고 lophn_updated 줄을 쓴다. 새 data root(fresh)면 줄 없이 marker만 적는다"
       - "SDK 목록이 다르면 sdk_versions를 새로 적고 sdks_changed를 돌려준다(줄은 남기지 않는다. SDK 감지는 다른 area)"
       - "productStartListeners를 부른다. listener가 던져도 기동은 이어진다"
+      - "commit 뒤 lophn event `lophn.updated`을 낸다. id와 종류만 싣고 듣는 쪽이 없으면 내지 않는다 (판이 바뀌었을 때만)"
     outcomes:
       - id: changed
         when: "판이 바뀌었다. marker가 있고 옛 판과 다르거나, marker가 없는 옛 data root이고 fresh가 아니다(from은 옛 판, 모르면 unknown)"
-        observe: [ledger:core_meta, ledger:notices, event:NoticePosted, response]
+        observe: [ledger:core_meta, ledger:notices, event:NoticePosted, response, "event:AppEventPublished"]
       - id: unchanged
         when: "같은 판이거나 새 data root다. sdks_changed가 true일 수 있다"
         observe: [ledger:core_meta, response]

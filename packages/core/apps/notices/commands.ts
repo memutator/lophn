@@ -20,7 +20,7 @@ import {
 } from "../../follow-ups/mod.ts";
 import { textBlocks } from "../../../protocol/lophn-agent/content-block.ts";
 import { messageRouter } from "../../router/environment.ts";
-import { afterCommit } from "../../storage/ledger/after-commit.ts";
+import { afterCommit, lophnEvent } from "../../storage/ledger/after-commit.ts";
 import { loadApp } from "../registration/store.ts";
 import { programNoticeText } from "./program-text.ts";
 import { loadNotice } from "./store.ts";
@@ -39,8 +39,22 @@ function push(tx: Pushing, app: string | null, type: string, payload: unknown) {
   });
 }
 
-const pushPosted = (tx: Pushing, notice: Notice) =>
+// 앱의 알림(`notices.post`)과 program 기록(`recordProgramNotice`)이 모두 지나는 한 곳이다.
+// 앱을 가리키는 program 기록이 private 앱일 때 Home 범위로 새지 않게 workspace는 앱, 없으면 project, 없으면 Home이다.
+function pushPosted(tx: Pushing, notice: Notice): void {
   push(tx, notice.app, "NoticePosted", notice);
+  lophnEvent(tx, "notice.posted", {
+    notice: notice.id,
+    app: notice.app,
+    kind: notice.kind,
+    workspace:
+      notice.app !== null
+        ? { kind: "app", id: notice.app }
+        : notice.project !== null
+          ? { kind: "project", id: notice.project }
+          : null,
+  });
+}
 const pushClosed = (tx: Pushing, app: string | null, id: string) =>
   push(tx, app, "NoticeClosed", { id });
 const pushRead = (tx: Pushing, app: string | null, id: string, at: string) =>

@@ -223,6 +223,15 @@ export const noticesObserveVersion = defineCommand({
   method: "observe_version",
   name: "notices.observe_version",
   changes: ["notices"],
+  emits: [
+    {
+      event: "lophn.updated",
+      payload: (input, output) =>
+        output.changed
+          ? { from: output.from, to: input.version, workspace: null }
+          : null,
+    },
+  ],
   input: z.strictObject({
     version: short,
     fresh: z.boolean(),

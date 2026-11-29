@@ -23,7 +23,7 @@ import {
   replaceApp,
 } from "../registration/mod.ts";
 import { recordProgramNotice } from "../notices/mod.ts";
-import { afterCommit } from "../../storage/ledger/after-commit.ts";
+import { afterCommit, lophnEvent } from "../../storage/ledger/after-commit.ts";
 import { projection } from "./model.ts";
 import { CRASH_LIMIT } from "./supervisor/restart-policy.ts";
 
@@ -210,6 +210,12 @@ export function createRuntimeCommands(): {
             process_nonce: nonce,
             data_schema: input.attestation.data_schema,
           });
+          lophnEvent(tx, "app.started", {
+            app: input.app,
+            release,
+            mode: "live",
+            workspace: { kind: "app", id: input.app },
+          });
         }
         // 방금 받은 attestation이 live 연결을 확인했다는 증거다(connection_ok).
         return recordResult(tx, input.app, (app) =>
@@ -241,6 +247,12 @@ export function createRuntimeCommands(): {
             release: input.release,
             process_nonce: input.process_nonce,
           });
+          lophnEvent(tx, "app.stopped", {
+            app: input.app,
+            release: input.release,
+            mode: "live",
+            workspace: { kind: "app", id: input.app },
+          });
         }
         // 종료를 확인했으므로 live 자식은 없다. 관측 없이 계산한다.
         return recordResult(tx, input.app, () => null);
@@ -256,6 +268,12 @@ export function createRuntimeCommands(): {
           tx.emit(appUnavailable, input.app, {
             release: input.release,
             reason: input.reason,
+          });
+          lophnEvent(tx, "app.unavailable", {
+            app: input.app,
+            release: input.release,
+            reason: input.reason.code,
+            workspace: { kind: "app", id: input.app },
           });
           // 앱마다 현재 상태 한 줄이다(멈춤이 되풀이돼도 Inbox를 채우지 않는다).
           const noted = recordProgramNotice(tx, {

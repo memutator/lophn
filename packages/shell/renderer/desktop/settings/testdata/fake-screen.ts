@@ -12,6 +12,7 @@ import { fakeConnections } from "../connections/testdata/fake-source.ts";
 import { fakeDiagnostics } from "../diagnostics/testdata/fake-source.ts";
 import type { StoredKeybindings } from "../keyboard/source.ts";
 import { fakeKeyboard } from "../keyboard/testdata/fake-source.ts";
+import { fakePluginAnswers } from "../plugins/testdata/fake-answers.ts";
 import { fakeProviders } from "../providers/testdata/fake-providers.ts";
 import { fakeRemote } from "../remote/testdata/fake-source.ts";
 import { fakeSync } from "../sync/testdata/fake-source.ts";
@@ -62,6 +63,7 @@ export function fakeSettingsScreen(
   options: FakeSettingsScreenOptions = {},
 ): FakeSettingsScreen {
   const core = fakeCore();
+  core.answers.push(...fakePluginAnswers(core));
   const settings = fakeSettings({
     core,
     declared: [

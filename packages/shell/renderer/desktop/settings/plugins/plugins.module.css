@@ -1,0 +1,93 @@
+/* Settings › Plugins. 줄은 카드 하나 안에 쌓고, 오른쪽 끝 고정 열에 Switch, 그 왼쪽에 행동 자리가 있다. 설정 form은 줄 아래로 펴진다. */
+.page {
+  font-family: var(--font-sans);
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  margin: var(--space-0);
+  padding: var(--space-0) var(--space-5);
+  list-style: none;
+  border: var(--border-width) solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.item {
+  padding: var(--space-4) var(--space-0);
+}
+
+.item + .item {
+  border-top: var(--border-width) solid var(--color-border-subtle);
+}
+
+.head {
+  display: grid;
+  grid-template-columns:
+    minmax(var(--space-0), 1fr) calc(var(--control-sm-height) * 2)
+    max-content;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+/* 설정을 선언한 줄은 줄 왼쪽 전체가 form을 펴는 단추다. */
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: var(--space-0);
+  margin: var(--space-0);
+  padding: var(--space-0);
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+button.main {
+  cursor: pointer;
+}
+
+button.main:focus-visible {
+  outline: var(--border-width) solid var(--color-focus);
+  outline-offset: var(--space-1);
+  border-radius: var(--radius-xs);
+}
+
+.nameRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: var(--font-weight-medium);
+}
+
+.description {
+  color: var(--color-text-muted);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+}
+
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+}
+
+.reason {
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.form {
+  margin: var(--space-3) var(--space-0) var(--space-0);
+  padding: var(--space-0) var(--space-0) var(--space-0) var(--space-7);
+  list-style: none;
+}
+
+.form > li:first-child {
+  border-top: var(--border-width) solid var(--color-border-subtle);
+}

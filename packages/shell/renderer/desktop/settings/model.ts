@@ -20,6 +20,7 @@ export type SettingsPane =
   | "tools"
   | "coding"
   | "shell-rules"
+  | "plugins"
   | "diagnostics";
 
 interface SettingsPaneEntry {
@@ -110,6 +111,11 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
     id: "system",
     label: "settings.label.group-system",
     panes: [
+      {
+        id: "plugins",
+        label: "settings.label.tab-plugins",
+        icon: settingsIcons.plugins,
+      },
       {
         id: "diagnostics",
         label: "settings.label.tab-diagnostics",

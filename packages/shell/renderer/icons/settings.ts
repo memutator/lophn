@@ -1,5 +1,6 @@
 import {
   Activity,
+  Blocks,
   Bot,
   FolderSync,
   Globe,
@@ -32,6 +33,7 @@ export const settingsIcons = {
   coding: SquareTerminal,
   shellRules: ShieldCheck,
   diagnostics: Activity,
+  plugins: Blocks,
   // Browser의 저장한 login 줄 menu: 비밀번호·TOTP 넣기.
   secret: KeyRound,
 };

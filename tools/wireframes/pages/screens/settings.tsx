@@ -11,6 +11,7 @@ import {
 } from "../../../../packages/shell/renderer/workspace/agents/fake-data.ts";
 import { click, find, press } from "../../mock/drive.ts";
 import { SettingsFrame } from "./settings-frame.tsx";
+import { SettingsPlugins, SettingsPluginsForm } from "./settings-plugins.tsx";
 import { SettingsMachineScene } from "./shell/settings-machine-scene.tsx";
 import {
   SettingsAgentsInstructionsPage,
@@ -332,6 +333,20 @@ export const settingsArea: Area = {
       description:
         "Global 절의 더하기 줄에 pattern `npm publish *`를 치고 action을 Ask로 고른 상태다. pattern이 비면 [Add rule]이 꺼진다. 새 규칙은 절의 끝에 붙어 그 절에서 가장 나중에 맞는다.",
       render: () => <SettingsShellRulesAdd />,
+    },
+    {
+      id: "settings-plugins",
+      title: "Settings · Plugins",
+      description:
+        "System 묶음의 Plugins 항목이다. 이 컴퓨터가 가진 plugin마다 줄 하나가 있고 오른쪽 끝 고정 열에 켜고 끄는 Switch가 있다. 이름 아래에 상태 한 줄(켜짐, 넘어져 내장으로 돌아감, 꺼짐, 믿지 않음, 내용이 바뀜, 검사에 걸려 서지 못함과 그 이유)이 있고, 믿지 않음과 내용이 바뀜일 때 Switch 왼쪽에 [Trust]가 있다. 승인한 hash가 있으면 … menu의 [Untrust]로 거둔다. 설정을 선언한 plugin은 줄에 펴는 화살표가 있다.",
+      render: () => <SettingsPlugins />,
+    },
+    {
+      id: "settings-plugins-form",
+      title: "Settings · Plugins · settings form",
+      description:
+        "설정을 선언한 plugin의 줄을 눌러 form을 편 상태다. 줄마다 이름과 설명이 왼쪽, 값 control이 오른쪽 끝 고정 열이다(글, 숫자 범위, 켜고 끔, 고르기가 하나씩). 바꾼 값 하나만 plugin의 설정에 얹어 저장하고, 선언에 맞지 않는 값은 쓰지 않고 줄에 이유를 보인다.",
+      render: () => <SettingsPluginsForm />,
     },
     {
       id: "settings-browser",

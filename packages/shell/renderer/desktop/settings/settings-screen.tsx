@@ -19,6 +19,7 @@ import { GeneralPanel } from "./general/general-panel.tsx";
 import { KeyboardPanel } from "./keyboard/keyboard-panel.tsx";
 import type { KeyboardSource } from "./keyboard/source.ts";
 import type { SettingsPane } from "./model.ts";
+import { PluginsPanel } from "./plugins/plugins-panel.tsx";
 import { ProviderList } from "./providers/provider-list.tsx";
 import { QuickLaunchPanel } from "./quick-launch/quick-launch-panel.tsx";
 import type { ProviderSettingsSource } from "./providers/settings-source.ts";
@@ -173,6 +174,12 @@ export function SettingsScreen({
         return coding && <CodingConnectionsPanel source={coding} />;
       case "shell-rules":
         return shellRules && <ShellRulesPanel source={shellRules} />;
+      case "plugins":
+        return (
+          <div className={styles.panel}>
+            <PluginsPanel />
+          </div>
+        );
       case "diagnostics":
         return diagnostics && <DiagnosticsPanel source={diagnostics} />;
     }

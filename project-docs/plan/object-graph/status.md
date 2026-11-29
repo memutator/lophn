@@ -7,12 +7,12 @@ lead만 고친다. `tools/status.py object-graph build`가 `tasks/*.md`에서 id
 | `object-graph-app-delete` | object-graph | 0 | object-graph-run | merged | object-graph/object-graph-app-delete | dba6bfcd9 |  |
 | `object-graph-declare` | object-graph | 0 | 없음 | merged | object-graph/object-graph-declare | fb3c24b39 |  |
 | `object-graph-run` | object-graph | 0 | object-graph-declare | merged | object-graph/object-graph-run | ea67c5442 |  |
-| `agent-memory-entries` | agent-memory | 1 | 없음 | todo |  |  |  |
-| `object-graph-process-state` | object-graph | 1 | 없음 | todo |  |  |  |
-| `object-kinds-accounts` | object-kinds | 1 | 없음 | todo |  |  |  |
+| `agent-memory-entries` | agent-memory | 1 | 없음 | running | agent-memory/agent-memory-entries |  |  |
+| `object-graph-process-state` | object-graph | 1 | 없음 | running | object-graph/object-graph-process-state |  |  |
+| `object-kinds-accounts` | object-kinds | 1 | 없음 | running | object-kinds/object-kinds-accounts |  |  |
 | `object-kinds-agent` | object-kinds | 1 | object-kinds-session, object-kinds-job-artifact, agent-memory-entries | todo |  |  |  |
-| `object-kinds-job-artifact` | object-kinds | 1 | 없음 | todo |  |  |  |
-| `object-kinds-session` | object-kinds | 1 | 없음 | todo |  |  |  |
+| `object-kinds-job-artifact` | object-kinds | 1 | 없음 | running | object-kinds/object-kinds-job-artifact |  |  |
+| `object-kinds-session` | object-kinds | 1 | 없음 | running | object-kinds/object-kinds-session |  |  |
 | `object-kinds-workflow` | object-kinds | 1 | object-kinds-agent | todo |  |  |  |
 | `agent-memory-screen` | agent-memory | 2 | agent-memory-entries | todo |  |  |  |
 | `object-graph-archive` | object-graph | 2 | 없음 | todo |  |  |  |

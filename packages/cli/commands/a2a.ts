@@ -100,6 +100,7 @@ const spawn = defineCommand({
     'agent is the handle (see agent list). --workspace is a JSON object, {"project": name}, {"app": slug} or {"home": true}; without it the child opens in your own workspace. ' +
     "--as peer|stage says what it is to you: peer (default) is a worker splitting the same job as you, in your group; stage is a child that will coordinate more children or takes the next step, which starts its own group. " +
     "--worktree new|inherit|<wkt_id> sets its git worktree when it opens in a project (inherit by default). " +
+    "--credential <id|label|email> picks the provider account the child uses and --account <id|label|email|default> the Claude Code or Codex account (without them, the account in use now); the child keeps that account for its whole life. See `lophn provider list` and `lophn harness account list`. " +
     "body is text; repeat --image <path> to attach an image file (png, jpeg, gif or webp, under 180 KB) from a folder this session can read; the child gets the image itself and no read access to the file. " +
     "The team is limited in size and depth (conflict when full): do the work yourself or ask your parent. " +
     "To hand work to a coding agent the person will continue in a terminal, use `lophn tab open --coding <harness> --handoff <text>`. " +
@@ -109,6 +110,8 @@ const spawn = defineCommand({
     workspace: workspaceNameSchema.optional(),
     as: z.enum(["peer", "stage"]).optional(),
     worktree: z.union([z.enum(["new", "inherit"]), idSchema("wkt")]).optional(),
+    credential: z.string().min(1).optional(),
+    account: z.string().min(1).optional(),
     ...bodyFields,
     attach: z.array(z.string().min(1)).max(32).default([]),
     on: z.string().min(1).optional(),
@@ -118,13 +121,19 @@ const spawn = defineCommand({
   routes: [a2aSpawn, a2aSpawnRemote, messageImagePrepare, transfersSend],
   workspaces: WORKSPACE_KINDS,
   run: async (input, ctx) => {
-    const { on, attach, as: relation, ...rest } = input;
+    const { on, attach, as: relation, account, ...rest } = input;
     if (on !== undefined) {
       if (input.image.length > 0) {
         return fail("invalid_input", "only text goes to another computer");
       }
       if (input.worktree !== undefined) {
         return fail("invalid_input", "--worktree is not supported with --on");
+      }
+      if (input.credential !== undefined || account !== undefined) {
+        return fail(
+          "invalid_input",
+          "--credential and --account are not supported with --on; accounts are per computer",
+        );
       }
       const attachments =
         attach.length > 0 ? await uploadAttachments(on, attach, ctx) : null;
@@ -159,6 +168,7 @@ const spawn = defineCommand({
       {
         ...local,
         ...(relation === undefined ? {} : { relation }),
+        ...(account === undefined ? {} : { harness_account: account }),
         body: body.value,
         dedup: ctx.key,
       },

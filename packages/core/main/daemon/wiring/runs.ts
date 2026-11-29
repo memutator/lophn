@@ -156,7 +156,11 @@ export const runsWiring: WiringFactory = () => {
         async open(
           agent: AgentAtWorkspace,
           session: Id<"ses">,
-          options?: { remote?: boolean },
+          options?: {
+            remote?: boolean;
+            credential?: string;
+            harnessAccount?: string;
+          },
         ) {
           if (options?.remote === true) {
             ctx.peek.markRemoteSession?.(session);
@@ -165,6 +169,12 @@ export const runsWiring: WiringFactory = () => {
             id: session,
             agent: agent.agent,
             workspace: agent.workspace,
+            ...(options?.credential === undefined
+              ? {}
+              : { credential: options.credential }),
+            ...(options?.harnessAccount === undefined
+              ? {}
+              : { harness_account: options.harnessAccount }),
           });
           return opened.ok ? ok(undefined) : opened;
         },

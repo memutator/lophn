@@ -43,7 +43,11 @@ export type RunAgents = {
   open(
     agent: AgentAtWorkspace,
     session: Id<"ses">,
-    options?: { remote?: boolean },
+    options?: {
+      remote?: boolean;
+      credential?: string;
+      harnessAccount?: string;
+    },
   ): Promise<Result<void>>;
   // run이 새로 연 session을 사람이 볼 Agent 탭으로 요청한다. 요청이 늦거나 잃어도 run에는 영향이 없다.
   showTab(agent: AgentAtWorkspace, session: Id<"ses">): void;

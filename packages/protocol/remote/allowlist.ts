@@ -6,6 +6,7 @@ import {
   acpSnapshot,
   acpToolBodyRead,
 } from "../acp/routes.ts";
+import { HARNESS_ACCOUNT_ROUTES } from "../coding-agent/harness-accounts.ts";
 import { alwaysOnSet, alwaysOnStatus } from "../always-on/mod.ts";
 import { assignmentGet } from "../approvals/assignment.ts";
 import {
@@ -584,6 +585,8 @@ export const REMOTE_PERSON_ROUTES = [
   codingAgentsHookStatus,
   codingAgentsInstallHooks,
   codingAgentsUninstallHooks,
+  // Claude Code·Codex 계정(다른 컴퓨터의 Settings › Coding agents). 로그인은 그 컴퓨터의 CLI가 device code·붙여 넣는 code로 끝낸다
+  ...HARNESS_ACCOUNT_ROUTES,
   // secret: 값은 upload body로 오고 secret 저장소에만 간다
   secretPut,
   secretDelete,

@@ -104,6 +104,20 @@ const agentRunInput = z.strictObject({
       "name or id of the app to use as the workspace; not with --project",
     ),
   session: idSchema("ses").optional(),
+  credential: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      "provider account for the new session: credential id, id prefix, label or email",
+    ),
+  account: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      "Claude Code or Codex account for the new session: id, label or email (default = your own login)",
+    ),
   schema: z.string().min(1).optional().describe("output JSON Schema text"),
   async: z.boolean().optional().describe("return the run id without waiting"),
   data: jsonValueSchema
@@ -160,6 +174,12 @@ const agentRun = defineCommand({
     const base = {
       kind: "agent",
       prompt: input.prompt,
+      ...(input.credential === undefined
+        ? {}
+        : { credential: input.credential }),
+      ...(input.account === undefined
+        ? {}
+        : { harness_account: input.account }),
       ...(input.data === undefined ? {} : { input: input.data }),
       ...(input.session === undefined ? {} : { session: input.session }),
       ...(schema === undefined ? {} : { schema }),

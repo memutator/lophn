@@ -128,6 +128,9 @@ const startRunInputSchema = z.discriminatedUnion("kind", [
     prompt: z.string().min(1),
     input: jsonValueSchema.optional(), // agent에게 보이는 입력 JSON
     schema: outputSchemaSchema.optional(), // 출력 JSON Schema 객체
+    // 새로 여는 session이 쓸 provider 계정과 Claude Code·Codex 계정(id·이름·이메일). 이어 쓰는 session에는 줄 수 없다.
+    credential: z.string().trim().min(1).max(200).optional(),
+    harness_account: z.string().trim().min(1).max(200).optional(),
   }),
   z.strictObject({
     kind: z.literal("tool"),

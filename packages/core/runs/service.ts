@@ -172,6 +172,13 @@ export function createRunService(deps: {
       if ((input.agent === undefined) === (input.session === undefined)) {
         return invalid("give exactly one of agent and session");
       }
+      // 시작한 session의 계정은 바뀌지 않는다.
+      if (
+        input.session !== undefined &&
+        (input.credential !== undefined || input.harness_account !== undefined)
+      ) {
+        return invalid("an account is chosen only for a new session");
+      }
     }
     if (input.schema !== undefined) {
       try {
@@ -217,8 +224,22 @@ export function createRunService(deps: {
     if (!created.ok) return created;
 
     const remote = origin !== undefined && "job" in origin && origin.remote;
+    const accounts =
+      input.kind === "agent"
+        ? {
+            ...(input.credential === undefined
+              ? {}
+              : { credential: input.credential }),
+            ...(input.harness_account === undefined
+              ? {}
+              : { harnessAccount: input.harness_account }),
+          }
+        : {};
     const sent = opened
-      ? await agents.open(agent, session, remote ? { remote: true } : undefined)
+      ? await agents.open(agent, session, {
+          ...(remote ? { remote: true } : {}),
+          ...accounts,
+        })
       : ok(undefined);
     // run마다 새 session을 열어 탭이 쌓이는 것은 뜻이다. 사람이 닫으면 Recent로 간다. `--session`으로 이어 쓴 session은 원래 자리다.
     if (opened && sent.ok) agents.showTab(agent, session);

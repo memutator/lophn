@@ -1,0 +1,22 @@
+id: wiring-read-without-route
+title: wiring이 메모리에서 답하는 read를 route 목록에 올리지 않아 HTTP로 늘 not_found였다
+kind: mistake
+status: fixed
+topic: mistakes
+modules: [packages/core/plugins, packages/protocol]
+now: |
+  plugin의 read 여섯(`plugins/list|status|failures|logs|values|bundle`)은 `packages/core/main/daemon/wiring/plugins.ts`가
+  `reads.set`으로 handler를 달았지만 `packages/protocol/registry.ts`의 `ROUTES`에 없어 HTTP registry에 경로가 없었다.
+  Settings › Plugins, CLI 읽기, `lophn plugin trust`가 모두 실패했다. unit test는 handler를 바로 불러 통과했고 core 기동도 통과했다.
+impact: |
+  계획의 바닥(기계가 가진 plugin 목록과 승인)이 실제 앱에서 하나도 돌지 않았는데 merge와 check를 다 지났다. 실제 앱 확인에서야 드러났다.
+fix: |
+  route를 registry에 올리고, 기동 때 wiring의 read handler와 route 목록을 대조한다(memory route 대조와 같은 꼴).
+cause: |
+  memory route는 팀 registration에, 메모리에서 답하는 read는 protocol registry에 올린다는 규칙이 어디에도 적혀 있지 않았고
+  brief의 "등록할 것"에도 없었다. 기동 검사는 memory route만 handler와 대조했다.
+prevent: |
+  check로 막는다: `packages/core/main/daemon/core.ts`의 `readHandlerWithoutRoute`가 route 없는 read handler가 있으면 기동을 멈춘다.
+closed: |
+  `packages/protocol/registry.ts`의 `ROUTES`에 여섯을 올렸고 기동 검사를 더했다.
+guard: core 기동의 `read handler에 route가 없다` 검사(`lead/boot.sh`, merge.sh와 land.sh가 돌린다)

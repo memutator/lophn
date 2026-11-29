@@ -66,3 +66,8 @@
 - 계약 바꾸기 요청
 - **무겁게 짠 것**: `무엇 / 왜 / 줄인다면 / 어디`. 없으면 "없음"
 - **알려진 미완 동작**: 없으면 "없음"
+
+## lead가 더함 (wave 1 독립 review에서)
+
+- 선언되지 않은 kind는 `objectGraphRead`가 `missing`으로 본다. `project` kind는 fix `og-wave1-memory`가 `packages/core/projects/objects.ts`에 선언한다(보관과 되살림만). 보관이 쉬게 하는 참조가 가리키는 kind는 모두 선언돼 있어야 한다.
+- memory의 `only` 참조는 `on_archive: "pause"`이고 `memory/inject.ts`가 이름이 보관됨이면 싣지 않는 것으로 그것을 한다. job과 session도 쉰다. session `archive`는 이미 topic을 내지만 `archived` 정리는 아직 하나도 등록되지 않았다.

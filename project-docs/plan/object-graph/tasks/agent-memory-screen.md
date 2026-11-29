@@ -104,3 +104,8 @@ Agents 탭의 memory 칸을 글 상자에서 항목 목록(항목마다 고치�
 - 계약 바꾸기 요청: agent도 `lophn memory list`를 써야 하면 `memoryList`의 actors에 `agent`를 더해 달라는 요청(이 task는 바꾸지 않는다)
 - **무겁게 짠 것**: `무엇 / 왜 / 줄인다면 / 어디`. 없으면 "없음"
 - **알려진 미완 동작**: 없으면 "없음"
+
+## lead가 더함 (wave 1 독립 review에서)
+
+- shell의 `[Memory]` IPC(`shell/main/editor/memory.ts`)와 handoff 글(`wiring/cascade.ts` ~75, `wiring/updates.ts` ~88)이 아직 `memory.md` file을 말한다. 항목으로 옮긴다.
+- 옮겨 온 항목에 지금은 없는 object의 id가 있으면 사람이 그 항목을 고칠 때 거절된다(`update`가 글 안의 id가 있는지 본다). 화면이 그 까닭(어느 id가 없다)을 보인다.

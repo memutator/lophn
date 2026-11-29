@@ -114,3 +114,4 @@ lead가 더함(wave 0 app-delete 보고에서):
 - **알려진 미완 동작**: 앱이 지워진 뒤 slug로 적힌 `sync.app_policies` key는 남는다(정한 것 2). 그 밖에 없으면 "없음"
 
 - lead가 더함(`object-kinds-agent` 보고에서): agent 정의 file, image, MCP secret은 이제 commit 뒤 정리(`agents.files`, `agents.mcp-secrets`)가 지운다. `agents.files`가 세 번 다시 해도 실패하면 ledger의 session·job·memory는 이미 없고 정의 file만 남아, 그 agent가 file에서 다시 목록에 선다. agent는 file이 곧 object라 ledger와 대조하는 고아 찾기로 잡을 수 없다. 고아 찾기에 "지운 agent의 file"을 알아볼 표시(예: 지운 agent id를 ledger에 남겨 대조)가 필요한지 정하고, 필요하면 가장 작은 꼴로 한다.
+- lead가 더함(wave 1 독립 review에서): 기동 사이에 끊기거나 replay로 건너뛴 commit 뒤 정리를 고아 찾기가 걷는다: agent 정의 file, 앱 폴더, harness 계정 폴더, provider secret, session file. 그리고 주인 object가 없는 memory 항목(옮겨 온 고아), 남은 `agent-memory/*.md`와 `*.unmigrated`(옮기지 못한 file은 사람에게 보인다).

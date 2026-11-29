@@ -6,9 +6,9 @@ lead만 고친다. `tools/status.py lophn-events build`가 `tasks/*.md`에서 id
 |---|---|---|---|---|---|---|---|
 | `lophn-events-names` | lophn-events | 1 | 없음 | merged | lophn-events/lophn-events-names | bc5c96b7a | main land 대기 |
 | `lophn-events-apps` | lophn-events | 2 | lophn-events-names | running | lophn-events/lophn-events-apps |  |  |
-| `lophn-events-conversation` | lophn-events | 2 | lophn-events-names | todo |  |  |  |
+| `lophn-events-conversation` | lophn-events | 2 | lophn-events-names | running | lophn-events/lophn-events-conversation |  |  |
 | `lophn-events-listeners` | lophn-events | 2 | lophn-events-names | todo |  |  |  |
 | `lophn-events-outside` | lophn-events | 2 | lophn-events-names | todo |  |  |  |
 | `lophn-events-window` | lophn-events | 2 | lophn-events-names | running | lophn-events/lophn-events-window |  |  |
-| `lophn-events-work` | lophn-events | 2 | lophn-events-names | running | lophn-events/lophn-events-work |  |  |
+| `lophn-events-work` | lophn-events | 2 | lophn-events-names | review | lophn-events/lophn-events-work | 43e2e439c | land 뒤 merge |
 | `lophn-events-guide` | lophn-events | 3 | lophn-events-conversation, lophn-events-apps, lophn-events-work, lophn-events-window, lophn-events-outside, lophn-events-listeners | todo |  |  |  |

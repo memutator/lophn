@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { ok } from "../../../../base/mod.ts";
+import { CODING_BUILTINS } from "../../../../protocol/lophn-agent/mod.ts";
 import type {
   AuthenticatedContext,
   RequestContext,
@@ -23,6 +24,7 @@ function setup() {
   db.exec(`
     CREATE TABLE files (id TEXT PRIMARY KEY);
     CREATE TABLE apps (id TEXT PRIMARY KEY);
+    CREATE TABLE agents (id TEXT PRIMARY KEY);
     INSERT INTO files VALUES ('f1');
     INSERT INTO apps VALUES ('a1');
   `);
@@ -41,6 +43,16 @@ function setup() {
           label: (q, id) => exists("files", id),
           erase(tx, id) {
             tx.sql.run("DELETE FROM files WHERE id = ?", [id]);
+            return ok(undefined);
+          },
+        },
+        {
+          kind: "agent",
+          lives: "file",
+          lifecycle: ["delete"],
+          label: (q, id) => exists("agents", id),
+          erase(tx, id) {
+            tx.sql.run("DELETE FROM agents WHERE id = ?", [id]);
             return ok(undefined);
           },
         },
@@ -68,10 +80,12 @@ function setup() {
   const command = createObjectRemoveCommand(registry.value);
   const run = (
     ctx: AuthenticatedContext,
-    kind: "workflow" | "app",
+    kind: "workflow" | "app" | "agent",
     id: string,
   ) => command.handle(tx, ctx as RequestContext, { kind, id }, {});
-  return { run, exists };
+  const addAgent = (id: string) =>
+    sql.run("INSERT INTO agents VALUES (?)", [id]);
+  return { run, exists, addAgent };
 }
 
 test("objects.remove는 object graph의 core 안 자격만 받고 그 밖의 자격과 file에 살지 않는 kind는 아무것도 지우지 않는다", () => {
@@ -105,4 +119,29 @@ test("objects.remove는 object graph의 core 안 자격만 받고 그 밖의 자
   assert.deepEqual(removed.value.removed, [{ kind: "workflow", id: "f1" }]);
   assert.equal(exists("files", "f1"), null);
   assert.equal(exists("apps", "a1"), "a1");
+});
+
+// lophn(workspace마다 하나)과 내장 coding agent는 사람의 agent.delete도 막는다. 이 길이 그 막음을 우회하면 정의 file이 지워진다.
+test("objects.remove는 lophn과 내장 coding agent의 정의를 지우지 않고 사람이 만든 agent는 지운다", () => {
+  const { run, exists, addAgent } = setup();
+  const protectedIds = [
+    "lophn_home",
+    "lophn_app_01hzzzzzzzzzzzzzzzzzzzzzza",
+    CODING_BUILTINS[0]!.id,
+  ];
+  for (const id of protectedIds) addAgent(id);
+  addAgent("agt_01hzzzzzzzzzzzzzzzzzzzzzzc");
+  for (const id of protectedIds) {
+    const refused = run(OBJECT_GRAPH_CONTEXT, "agent", id);
+    assert.ok(!refused.ok, id);
+    assert.equal(refused.error.code, "forbidden");
+    assert.equal(exists("agents", id), id);
+  }
+  const removed = run(
+    OBJECT_GRAPH_CONTEXT,
+    "agent",
+    "agt_01hzzzzzzzzzzzzzzzzzzzzzzc",
+  );
+  assert.ok(removed.ok);
+  assert.equal(exists("agents", "agt_01hzzzzzzzzzzzzzzzzzzzzzzc"), null);
 });

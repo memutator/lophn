@@ -31,6 +31,7 @@ import { assembleSupervisor } from "./assembly.ts";
 import { unixControlTransport } from "./control-http.ts";
 import { createChildDataRunner } from "./data-runner.ts";
 import { createChildPreparationRunner } from "./release-runner.ts";
+import { createSocketSlots } from "./socket-slots.ts";
 import { spawnApp } from "./spawn.ts";
 
 // 'data'로 받아 core가 살아 있는 동안 frame이 온다(pipe.ts의 paused mode 우회).
@@ -60,19 +61,12 @@ const port: { value: number } = { value: 0 };
 // 자리를 쥔 앱마다 고정 자리의 socket이다. 자리를 쥔 동안 같은 앱은 같은 경로를 쓰므로 이전 자식이 남긴 파일을
 // 새 자식 전에 그 경로에서 지우면 되고, socket 경로가 OS의 한도 안에 든다.
 // 자리는 자식 process가 끝난 것을 확인한 뒤에 돌려주고(`releaseSockets`), 이전 자식이 남긴 socket 파일은 다음에 그 번호를 받는 자식이 띄우기 전에 지운다.
-const slots = new Map<string, number>();
+const slots = createSocketSlots(SOCKET_SLOTS);
 // socket 폴더는 data root마다 나뉘므로 core와 같은 LOPHN_HOME이 있어야 한다.
 const dataRoot = process.env.LOPHN_HOME;
 // 앱의 broker·control socket 자리. 쥔 자리가 있으면 그것을, 없으면 비어 있는 가장 작은 번호를 준다. 파일은 건드리지 않는다.
 function workspaceOf(app: string): { broker: string; control: string } {
-  let slot = slots.get(app);
-  if (slot === undefined) {
-    const taken = new Set(slots.values());
-    slot = 0;
-    while (taken.has(slot)) slot += 1;
-    if (slot >= SOCKET_SLOTS) throw new Error("no free app socket slot");
-    slots.set(app, slot);
-  }
+  const slot = slots.take(app);
   if (dataRoot === undefined) throw new Error("LOPHN_HOME is not set");
   const created = createSocketDirectory({
     dataRoot,
@@ -154,7 +148,7 @@ const assembled = assembleSupervisor({
     windows: windowsEnvironment(),
   },
   socketPaths: socketPathsOf,
-  releaseSockets: (key) => void slots.delete(key),
+  releaseSockets: (key) => slots.release(key),
   nonce: () => crypto.randomUUID(),
   wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   spawn: (launch) => spawnApp(launch),

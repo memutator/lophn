@@ -19,6 +19,8 @@ import {
   ROUTER_SCHEMA_STEPS,
 } from "../../router/mod.ts";
 import { LEDGER_SCHEMA_STEPS } from "../../storage/ledger/schema.ts";
+import { MEMORY_DECLARATIONS } from "../memory/objects.ts";
+import { MEMORY_SCHEMA_STEP } from "../memory/schema.ts";
 import { turnSchemaSteps } from "../run-loop/schema.ts";
 import { toolsSchemaSteps } from "../tools/model.ts";
 import { usageSchemaSteps } from "../usage/model.ts";
@@ -642,3 +644,153 @@ for (const by of ["사람의 session.delete", "그래프의 remove"] as const) {
     assert.deepStrictEqual(recordsOf(sql, "ses_b"), untouched);
   });
 }
+
+// 지우기 전용 준비다: 그래프(session과 router 선언, 필요하면 memory 선언)로 돌리고 commit 뒤에 낼 것을 모은다.
+function graphWorld(extra: { memory?: boolean } = {}) {
+  const registry = createObjectRegistry([
+    SESSION_OBJECTS,
+    ROUTER_OBJECTS,
+    ...(extra.memory ? [MEMORY_DECLARATIONS] : []),
+  ]);
+  assert.ok(registry.ok);
+  const { db, sql, tx } = setupDb([
+    ...GRAPH_STEPS,
+    ...(extra.memory ? [MEMORY_SCHEMA_STEP] : []),
+  ]);
+  const pushed: { topic: string; data: unknown }[] = [];
+  (tx as unknown as { port: unknown }).port = (key: unknown) =>
+    key === objectGraph
+      ? createObjectGraphTx(tx, registry.value)
+      : {
+          push: (topic: string, data: unknown) => pushed.push({ topic, data }),
+        };
+  installRouterEnvironment({
+    deps: () =>
+      ({
+        directory: { find: () => null, membersUnder: () => [] },
+        store: createCallStore(),
+        announce: () => {},
+      }) as never,
+    unattendedTurn: () => false,
+  });
+  const openDeps = makeOpenDeps();
+  const open = (id: string) =>
+    assert.ok(
+      startSession(tx, openDeps, { id, agent: PLAIN_AGENT, workspace: null })
+        .ok,
+    );
+  return { db, sql, tx, pushed, open };
+}
+
+// 부모를 지워도 그 session이 낳은 자식과 fork 사본은 남는다(fork 사본은 출처를 지워도 남고, 부모가 지워져 끊긴 사슬은 남은 가장 위가 root다).
+// 지우는 session의 도는 turn은 먼저 닫혀야 하고(안 닫으면 지우는 trigger가 막는다) 그 session이 받은 열린 call은 실패로 닫혀야 한다.
+test("session을 지우면 도는 turn과 받은 열린 call을 먼저 끝내고, 그 session이 부모나 fork 출처인 session은 지우지 않는다", () => {
+  const { sql, tx, pushed, open } = graphWorld();
+  // call 행은 id 모양이 맞아야 읽힌다.
+  const A = `ses_0${"a".repeat(25)}`;
+  const SENDER = `ses_0${"b".repeat(25)}`;
+  const CALL = `cal_0${"c".repeat(25)}`;
+  for (const id of [A, SENDER]) open(id);
+  // 이 두 칸은 session을 만들 때만 적힌다(trigger가 바꾸지 못하게 한다).
+  sql.run(
+    `insert into sessions (id, agent, spawned_by, created_seq, state_seq) values ('ses_child', ?, '${A}', 910, 910)`,
+    [PLAIN_AGENT],
+  );
+  sql.run(
+    `insert into sessions (id, agent, forked_from_session, forked_from_through_seq, created_seq, state_seq)
+     values ('ses_fork', ?, '${A}', 1, 911, 911)`,
+    [PLAIN_AGENT],
+  );
+  const at = "2026-11-25T00:00:00.000Z";
+  sql.run(
+    `insert into messages (id, session, from_kind, body, created_seq, created_at, state_seq)
+     values ('msg_run', '${A}', 'human', ?, 905, ?, 905)`,
+    ["a".repeat(64), at],
+  );
+  sql.run(
+    `insert into turns (id, session, input_message, state, basis, started_at, limits, mode, state_seq)
+     values ('trn_run', '${A}', 'msg_run', 'running', '{}', ?, '{}', 'attended', 1)`,
+    [at],
+  );
+  sql.run(
+    `insert into agent_calls (call, from_session, "to", receiver_session, reply, state, created_at, state_at)
+     values ('${CALL}', '${SENDER}', ?, '${A}', 'result', 'accepted', ?, ?)`,
+    [JSON.stringify({ kind: "open_session", session: A }), at, at],
+  );
+
+  const removed = tx.port(objectGraph).remove({ kind: "session", id: A });
+  assert.ok(removed.ok, JSON.stringify(removed));
+  assert.deepStrictEqual(removed.value.removed, [{ kind: "session", id: A }]);
+  assert.equal(
+    sql.get("select 1 as n from sessions where id = ?", [A]),
+    undefined,
+  );
+  // 자식과 fork 사본은 그대로고 출처 칸도 그대로다.
+  assert.deepStrictEqual(
+    sql
+      .all(
+        "select id, spawned_by, forked_from_session from sessions where id in ('ses_child', 'ses_fork') order by id",
+        [],
+      )
+      .map((row) => ({ ...row })),
+    [
+      { id: "ses_child", spawned_by: A, forked_from_session: null },
+      { id: "ses_fork", spawned_by: null, forked_from_session: A },
+    ],
+  );
+  // 받은 열린 call은 실패로 닫혔다. 도는 turn을 닫은 사실(TurnEnded)은 commit 뒤에 나간다.
+  assert.deepStrictEqual(
+    {
+      ...sql.get("select state, fail_reason from agent_calls where call = ?", [
+        CALL,
+      ]),
+    },
+    { state: "failed", fail_reason: "receiver_ended" },
+  );
+  assert.ok(
+    pushed.some(
+      (one) =>
+        (one.data as { type?: string; payload?: { turn?: string } }).type ===
+          "TurnEnded" &&
+        (one.data as { payload?: { turn?: string } }).payload?.turn ===
+          "trn_run",
+    ),
+  );
+});
+
+// session을 지우면 그 session이 쓴 memory 이력(rewind가 읽는 줄)도 같이 가고, 다른 session의 이력과 항목은 남는다.
+test("session을 지우면 그 session의 memory 이력 줄만 지우고 다른 session의 줄과 항목은 남긴다", () => {
+  const { sql, tx, open } = graphWorld({ memory: true });
+  for (const id of ["ses_a", "ses_b"]) open(id);
+  for (const [entry, session] of [
+    ["mem_1", "ses_a"],
+    ["mem_2", "ses_a"],
+    ["mem_3", "ses_b"],
+  ] as const) {
+    sql.run(
+      `insert into memory_entries (id, scope, owner, text, written_at, session, version, seq)
+       values (?, 'global', null, 'note', 'x', ?, 1, 1)`,
+      [entry, session],
+    );
+    sql.run(
+      `insert into memory_entry_changes (entry, version, session, turn, tool_call, checkpoint, scope, owner, seq)
+       values (?, 1, ?, 't', 'c', 'k', 'global', null, 1)`,
+      [entry, session],
+    );
+  }
+  const removed = tx.port(objectGraph).remove({ kind: "session", id: "ses_a" });
+  assert.ok(removed.ok, JSON.stringify(removed));
+  assert.deepStrictEqual(
+    sql
+      .all("select entry, session from memory_entry_changes order by entry", [])
+      .map((row) => [row["entry"], row["session"]]),
+    [["mem_3", "ses_b"]],
+  );
+  // 항목은 session을 지워도 남는다(지금과 같다).
+  assert.deepStrictEqual(
+    sql
+      .all("select id from memory_entries order by id", [])
+      .map((row) => row["id"]),
+    ["mem_1", "mem_2", "mem_3"],
+  );
+});

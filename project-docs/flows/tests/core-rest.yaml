@@ -1030,6 +1030,10 @@ files:
     covers: [app-delete:deleted, job-delete:deleted]
     note: "agent를 가리키는 job 참조 둘은 그 agent가 만든 job과 부르는 agent_run job만 찾고 jobsReferencing이 제목과 요약을 겹침 없이 돌려준다. 앱을 지우면 그 앱에 묶인 job(만든 workspace, trigger, tool_run, agent_run의 agent workspace)과 run 기록만 지워지고 다른 앱의 job, 다른 컴퓨터 trigger의 job, 같은 id의 project workspace job은 남는다. 두 조건에 걸린 job은 한 번만 지운다"
 
+  - path: packages/core/main/app-supervisor/socket-slots_test.ts
+    covers: []
+    note: "앱 자식의 socket 자리 번호: 비어 있는 가장 작은 번호, 쥔 동안 같은 key는 같은 번호이고 두 key가 겹치지 않음, 돌려준 번호 재사용, 한도(64)에서 멈춤. 앱을 잊을 때 살아 있는 자식의 자리는 건드리지 않고 그 자식이 끝나면 돌려줌. process를 띄우지 않는 순수 상태"
+
   - path: packages/core/object-graph/registry_test.ts
     covers: []
     note: "kind가 있는 cascade로 그래프가 지우는 kind는 erase가 있어야 하고(없으면 지웠다고 알리는데 행이 남는다), 정리의 이름은 참조의 이름과 겹치지 않는다. 기동 때 선언을 검사하는 규칙이다"

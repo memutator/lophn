@@ -269,6 +269,12 @@ test("credential을 지우면 그 credential의 secret 셋만 지워지고 고�
   db.prepare(
     "insert into sessions (id, title, credentials) values ('ses_1', 'work', ?)",
   ).run(JSON.stringify({ [ID]: { credential: CRD_2, source: "explicit" } }));
+  // 계정마다 막힌 model 줄이 있다. 지운 계정의 줄만 가야 한다(FK가 있어 지우는 순서도 틀리면 실패한다).
+  for (const crd of [CRD_1, CRD_2]) {
+    db.prepare(
+      "insert into provider_credential_model_blocks (credential, model_name, reason) values (?, 'm', 'retired')",
+    ).run(crd);
+  }
   assert.deepStrictEqual(
     registry.value.others("provider_account").map((one) => one.name),
     ["lophn-agent.sessions.credentials"],
@@ -339,6 +345,13 @@ test("credential을 지우면 그 credential의 secret 셋만 지워지고 고�
       .prepare("select id from provider_credentials")
       .all()
       .map((r) => r["id"]),
+    [CRD_1],
+  );
+  assert.deepStrictEqual(
+    db
+      .prepare("select credential from provider_credential_model_blocks")
+      .all()
+      .map((r) => r["credential"]),
     [CRD_1],
   );
   assert.deepStrictEqual([...secrets.keys()].sort(), [

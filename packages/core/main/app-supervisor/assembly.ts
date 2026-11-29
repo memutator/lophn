@@ -1,6 +1,7 @@
 // 앱 supervisor 조립. packages의 supervisor·관측 모듈에 실제 I/O(core 호출, 앱 control
 // socket, OS spawn)를 끼운다. I/O는 주입받아서 같은 조립을 실제 자식 프로세스 시험에서도
 // 쓴다. 업무 규칙은 packages에 있고 여기는 연결만 한다(AGENTS.md: apps/* entry).
+import { createSocketKeeper } from "./socket-slots.ts";
 import {
   type Clock,
   err,
@@ -331,10 +332,8 @@ export function assembleSupervisor(io: SupervisorIo): Assembly {
   // 앱 id를 key로 드는 표는 core가 지운 앱을 알리는 `apps.forget`으로 비운다.
   const tables = createOwnedTables();
   // 살아 있는 자식이 쥔 socket key(`<app>`, `preview:<app>`). 자리는 자식이 끝나거나 띄우지 못했을 때, 앱을 잊을 때 돌려준다.
-  const alive = new Set<string>();
-  function freeSockets(key: string): void {
-    if (!alive.has(key)) io.releaseSockets(key);
-  }
+  const sockets = createSocketKeeper(io.releaseSockets);
+  const freeSockets = sockets.free;
   const memories = tables.table<MemoryObserver>("app", {
     drop: (_, memory) => memory.stop(),
   });
@@ -729,6 +728,8 @@ export function assembleSupervisor(io: SupervisorIo): Assembly {
     core,
     environment: io.environment,
     socketPaths: io.socketPaths,
+    // 자격을 못 받아 띄우지 못한 시작은 `socketPaths`가 준 자리를 바로 돌려준다.
+    releaseSockets: freeSockets,
     nonce: io.nonce,
     machine: io.machine,
     credential: requestCredential,
@@ -767,10 +768,9 @@ export function assembleSupervisor(io: SupervisorIo): Assembly {
         freeSockets(request.app);
         throw thrown;
       }
-      alive.add(request.app);
+      sockets.started(request.app);
       void spawned.exited.then(() => {
-        alive.delete(request.app);
-        io.releaseSockets(request.app);
+        sockets.exited(request.app);
       });
       const stderr = tee(spawned.stderr, nonce);
       const file = logFileOf(request.app);
@@ -911,11 +911,10 @@ export function assembleSupervisor(io: SupervisorIo): Assembly {
         freeSockets(key);
         throw thrown;
       }
-      alive.add(key);
+      sockets.started(key);
       void spawned.exited.then(() => {
         void previewBroker.closed(request.nonce);
-        alive.delete(key);
-        io.releaseSockets(key);
+        sockets.exited(key);
       });
       // preview 출력은 app log file에 남기지 않는다.
       discard(spawned.stdout);

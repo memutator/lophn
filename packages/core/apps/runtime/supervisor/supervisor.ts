@@ -71,6 +71,8 @@ export type SupervisorDeps = {
   environment: AppEnvironment;
   // 앱마다 정해진 자리의 두 socket이다. 같은 앱은 같은 자리를 쓴다(이전 자식 종료 확인 뒤에만 다시 쓴다).
   socketPaths: (app: string) => { broker: string; control: string };
+  // `socketPaths`로 쥔 자리를 시작이 자식을 띄우기 전에 실패했을 때 돌려준다. 살아 있는 자식이 쥔 자리는 돌려주는 쪽이 건드리지 않는다.
+  releaseSockets?: (app: string) => void;
   nonce: () => string;
   // 이 기계의 id. 앱 process 시작 줄에 실린다.
   machine: string;
@@ -375,6 +377,7 @@ export function createSupervisor(deps: SupervisorDeps): Supervisor {
     try {
       credential = await deps.credential({ desired, nonce });
     } catch {
+      deps.releaseSockets?.(desired.app);
       await record(runtime, {
         method: "record_unavailable",
         app: desired.app,

@@ -222,7 +222,7 @@ files:
 
   - path: packages/core/apps/runtime/supervisor/supervisor_test.ts
     covers: [app-supervisor-reconcile:started]
-    note: "crash loop로 멈춘 앱에 reconcile이 다시 오면(사람이 Run을 켬) 종료 기록을 비우고 새 자식을 띄워 멈춤 이유가 사라짐. fake spawn·clock으로 자식 process 없이 supervisor만 봄"
+    note: "crash loop로 멈춘 앱에 reconcile이 다시 오면(사람이 Run을 켬) 종료 기록을 비우고 새 자식을 띄워 멈춤 이유가 사라짐. app credential을 못 받아 띄우지 못한 시작은 쥔 socket 자리를 돌려줌. fake spawn·clock으로 자식 process 없이 supervisor만 봄"
 
   - path: packages/core/apps/runtime/supervisor-link_test.ts
     covers: []

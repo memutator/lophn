@@ -73,3 +73,36 @@ test("스스로 끝나는 앱은 crash loop로 멈추고, 사람이 다시 켜�
   assert.equal(supervisor.observation(DESIRED.app)?.reason, undefined);
   await supervisor.stop();
 });
+
+// `socketPaths`가 자리를 쥔 뒤 자격을 못 받아 자식을 띄우지 못한 시작은 그 자리를 돌려줘야 한다(안 돌려주면 앱이 시작을 되풀이할수록 번호를 쥔 채 남는다).
+test("app credential을 못 받아 띄우지 못한 시작은 쥔 socket 자리를 돌려준다", async () => {
+  const released: string[] = [];
+  let spawned = 0;
+  const records: string[] = [];
+  const supervisor = createSupervisor({
+    clock: manualClock(1_000_000),
+    core: {
+      record: (request: { method: string }) => {
+        records.push(request.method);
+        return Promise.resolve(ok({ state: "x" }));
+      },
+    } as never,
+    environment: {},
+    socketPaths: () => ({ broker: "b", control: "c" }),
+    releaseSockets: (app) => released.push(app),
+    nonce: () => "nonce",
+    machine: "mch_00000000000000000000000000",
+    credential: () => Promise.reject(new Error("refused")),
+    wait: () => Promise.resolve(),
+    probe: () => ({ ok: false, reason: "unused" }),
+    spawn: () => {
+      spawned += 1;
+      return Promise.reject(new Error("unused"));
+    },
+  });
+  await supervisor.reconcile(DESIRED);
+  assert.equal(spawned, 0);
+  assert.deepEqual(released, [DESIRED.app]);
+  assert.ok(records.includes("record_unavailable"));
+  await supervisor.stop();
+});

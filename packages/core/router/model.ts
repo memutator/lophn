@@ -18,7 +18,7 @@ import type { InputDelivery } from "../../protocol/lophn-agent/inputs.ts";
 import type { PermissionMode } from "../../protocol/lophn-agent/turn-values.ts";
 import type { AgentAddress } from "../../protocol/lophn-agent/workspaces.ts";
 import type { WorkflowOrigin } from "../../protocol/workflows/values.ts";
-import type { RoutedInput, TargetSession } from "./ports.ts";
+import type { RoutedInput, TargetSession, UiActionInput } from "./ports.ts";
 
 // 순수 함수만 둔다. 받는 곳 해석 순서, 실패 이유를 오류로 바꾸는 규칙, 실패 알림 글.
 
@@ -54,6 +54,8 @@ export type RouteInput = {
   unattended?: boolean;
   // 앱 화면이 보낸 사람 메시지의 이름표(MessageReceived가 싣는다).
   via?: { app: Id<"app">; slug: string } | null;
+  // surface의 단추를 누른 사람 메시지면 그 단추와 묶인 값. model은 본문 글 뒤에 `lophn-ui-action` tag로 받는다.
+  ui_action?: UiActionInput | null;
   // 팀 자식의 질문·승인이 부모에게 가는 call이면 그 종류. 답은 보낸 session의 queue로 가지 않고 topic으로 main thread에 간다.
   ask?: CallAskKind | null;
   // `spawn`이면 true: 받는 곳의 새 session은 보낸 session의 자식(spawned_by)으로 열리고 workspace를 빼면 보낸 session의 workspace다.

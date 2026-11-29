@@ -882,6 +882,10 @@ export const routerWiring: WiringFactory = () => {
           const { content } = body.value as {
             content: Parameters<typeof blocksOfContent>[0];
           };
+          // 단추를 누른 메시지의 묶인 값은 본문의 `ui_action` part에서 다시 채운다.
+          const action = content.parts.find(
+            (part) => part.kind === "ui_action",
+          );
           apply([
             {
               topic: QUEUE_PUT_TOPIC,
@@ -892,6 +896,17 @@ export const routerWiring: WiringFactory = () => {
                   from: { kind: "human" },
                   call: null,
                   reply_to: null,
+                  ...(action === undefined
+                    ? {}
+                    : {
+                        ui_action: {
+                          surface: action.surface_id,
+                          revision: action.revision,
+                          component: action.component,
+                          action: action.action,
+                          context: action.context,
+                        },
+                      }),
                   body: blocksOfContent(content),
                   refs: pending.refs,
                   delivery: "next_turn",

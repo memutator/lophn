@@ -58,6 +58,7 @@ import type {
 } from "../../../folder/ports.ts";
 import type { HarnessHold, HostQueue } from "../../../host-queue/mod.ts";
 import type { DataRoot } from "../../../install-and-update/mod.ts";
+import type { GuiSurfaces } from "../../../lophn-agent/surfaces/ports.ts";
 import type { createMcpAuthControl } from "../../../lophn-agent/extensions/mcp-auth-control.ts";
 import type { createIssuerRequests } from "../../../lophn-agent/issuer-requests.ts";
 import type { LiveTurns } from "../../../lophn-agent/run-loop/live-turns.ts";
@@ -254,6 +255,8 @@ type Late = {
   prepareRelay: (call: BlobPrepareCall) => Promise<Result<PreparedRelayResult>>;
   appsControl: AppsControl;
   rewindFiles: RewindFilesDeps;
+  // ui-surfaces가 낸다. harness GUI 탭 session의 surface가 지나는 길.
+  guiSurfaces: GuiSurfaces;
   mcpAuthControl: McpAuthControl;
   // OAuth 발급자 요청 대기열이다. provider 로그인 wiring이 내고 MCP OAuth와 provider 갱신이 같이 쓴다.
   issuerRequests: IssuerRequests;
@@ -453,6 +456,7 @@ const LATE_KEYS: Record<keyof Late, true> = {
   prepareRelay: true,
   appsControl: true,
   rewindFiles: true,
+  guiSurfaces: true,
   mcpAuthControl: true,
   issuerRequests: true,
   providerFreshId: true,

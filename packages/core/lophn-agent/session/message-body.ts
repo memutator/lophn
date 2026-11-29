@@ -19,13 +19,18 @@ import {
   machineMessageContentInputSchema,
   MESSAGE_CONTENT_MAX_BYTES,
   MESSAGE_CONTENT_PURPOSE,
+  MESSAGE_TEXT_CONTENT_MAX_BYTES,
   receiveMessage,
   recordMessage,
   recordShellMessage,
   sendMessage,
   serializeMessageContent,
+  uiActionInputSchema,
   userContentBlocksSchema,
 } from "../../../protocol/lophn-agent/mod.ts";
+import type { JsonObject } from "../../../protocol/base/json-values.ts";
+import type { UiActionInput } from "../../router/ports.ts";
+import { actionContent } from "../surfaces/content.ts";
 import type { AuthenticatedContext } from "../../../protocol/server/mod.ts";
 import { parseActor } from "../../../protocol/base/mod.ts";
 import {
@@ -59,7 +64,7 @@ const SOURCE = {
 };
 
 // 문자열 값만 redaction한다(키·구조는 그대로). 안전화를 끝내지 못하면 null이다.
-function redactValue(
+export function redactValue(
   redactText: TextRedactor,
   value: unknown,
 ): { value: unknown } | null {
@@ -131,6 +136,14 @@ export function redactBlocks(
     }
   }
   return out;
+}
+
+// 글 하나를 redaction하는 함수. 안전화를 끝내지 못하면 null이다.
+export function bodyTextRedactor(
+  known: KnownSecretMatch | undefined,
+): (text: string) => string | null {
+  const redact = createProductRedactor(known);
+  return (text) => redact(SOURCE, "text/plain", text);
 }
 
 export function rejected(
@@ -241,9 +254,10 @@ export function createMessageBodyPreparer(deps: {
     if (!blocksCommand && envelope.command !== recordMessage.name) {
       return ok(envelope);
     }
-    const record = envelope.input as { content?: unknown };
+    const record = envelope.input as { content?: unknown; ui_action?: unknown };
     const redact = createProductRedactor(deps.known?.());
     let content: unknown;
+    let action: UiActionInput | undefined;
     let bytes: Uint8Array;
     if (blocksCommand) {
       const shaped = contentBlocksSchema.safeParse(record.content);
@@ -260,7 +274,32 @@ export function createMessageBodyPreparer(deps: {
         return rejected("invalid_input", "message content is not valid");
       }
       content = checked.data;
-      bytes = serializeMessageContent(contentOfBlocks(checked.data));
+      // 단추를 누른 메시지: 묶인 값(사람이 칸에 친 글)도 같이 redaction해 글 뒤 `ui_action` part로 저장한다.
+      if (
+        envelope.command === sendMessage.name &&
+        record.ui_action !== undefined
+      ) {
+        const shaped = uiActionInputSchema.safeParse(record.ui_action);
+        if (!shaped.success) {
+          return rejected("invalid_input", "message action is not valid");
+        }
+        const context = redactValue(redact, shaped.data.context);
+        if (context === null) {
+          return rejected("unavailable", "message redaction did not finish");
+        }
+        action = { ...shaped.data, context: context.value as JsonObject };
+      }
+      const stored =
+        action === undefined
+          ? contentOfBlocks(checked.data)
+          : actionContent(checked.data, action);
+      bytes = serializeMessageContent(stored);
+      if (
+        action !== undefined &&
+        bytes.length > MESSAGE_TEXT_CONTENT_MAX_BYTES
+      ) {
+        return rejected("invalid_input", "message content is too large");
+      }
     } else {
       const kind = parseActor(ctx.actor)?.kind;
       // agent는 글과 카드, machine은 글과 reasoning이다(MessageContent).
@@ -298,7 +337,14 @@ export function createMessageBodyPreparer(deps: {
       "message body",
     );
     if (!prepared.ok) return prepared;
-    return ok({ ...envelope, input: { ...record, content } });
+    return ok({
+      ...envelope,
+      input: {
+        ...record,
+        content,
+        ...(action === undefined ? {} : { ui_action: action }),
+      },
+    });
   };
 }
 

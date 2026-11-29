@@ -1,3 +1,4 @@
+import type { z } from "zod";
 import type { Result } from "../../base/mod.ts";
 import type { Id } from "../../protocol/base/ids.ts";
 import type {
@@ -21,6 +22,7 @@ import type {
   RoutedInputKind,
 } from "../../protocol/lophn-agent/inputs.ts";
 import type { Mail } from "../../protocol/lophn-agent/mail.ts";
+import type { uiActionInputSchema } from "../../protocol/lophn-agent/message-content.ts";
 import type { PermissionMode } from "../../protocol/lophn-agent/turn-values.ts";
 import type {
   AgentAddress,
@@ -72,6 +74,9 @@ export type VirtualParent =
   | { kind: "workflow"; instance: string };
 
 // 한 번 배달할 입력. 종류마다 tag를 고르는 것은 받는 쪽이 한다.
+// surface의 단추를 누른 사람 메시지가 싣는 단추와 묶인 값.
+export type UiActionInput = z.infer<typeof uiActionInputSchema>;
+
 export type RoutedInput = {
   kind: RoutedInputKind;
   from: CallFrom;
@@ -99,6 +104,8 @@ export type RoutedInput = {
   step: { instance: Id<"wfi">; step: string } | null;
   // 앱 화면이 보낸 사람 메시지의 이름표. 보낸 쪽(from)과 model이 받는 글은 바꾸지 않는다.
   via?: { app: Id<"app">; slug: string } | null;
+  // surface의 단추를 누른 사람 메시지면 그 단추와 묶인 값. model은 본문 글 뒤에 `lophn-ui-action` tag로 받는다.
+  ui_action?: UiActionInput | null;
   // 사람 메시지, reaction, coding agent 입력은 false. step은 workflow가 실은 표시(true). agent의 call과 답은 보낸 turn이 실은 표시.
   // 늦은 실패와 취소 알림은 그 call의 표시.
   unattended: boolean;

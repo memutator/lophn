@@ -187,6 +187,17 @@ export function createQueueApplier(deps: {
             reply_to: input.reply_to,
             steer,
             via: input.via ?? null,
+            // 묶인 값(context)은 model로만 간다. 화면에는 단추의 표시만 보낸다.
+            ...(input.ui_action == null
+              ? {}
+              : {
+                  ui_action: {
+                    surface: input.ui_action.surface,
+                    revision: input.ui_action.revision,
+                    component: input.ui_action.component,
+                    action: input.ui_action.action,
+                  },
+                }),
           },
         } as AgentEvent);
       } else if (action.topic === QUEUE_CLEAR_TOPIC) {

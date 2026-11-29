@@ -11,7 +11,11 @@ import {
   textBlocks,
 } from "../../../protocol/lophn-agent/mod.ts";
 import type { RoutedInput } from "../../router/ports.ts";
-import { type HistoryPart, shellInput } from "../prompt-assembly/mod.ts";
+import {
+  type HistoryPart,
+  shellInput,
+  uiActionInput,
+} from "../prompt-assembly/mod.ts";
 import { type CoreCall, readOf } from "./core-call.ts";
 
 // Router 입력을 model에 user role로 넣는 본문이다. 출처는 tag로 밝히고 tag의 뜻은 lophn 지침이 가진다.
@@ -148,7 +152,13 @@ export type InputPart = { kind: "text"; text: string } | ImagePart;
 export function inputParts(input: TextInput): InputPart[] {
   switch (input.kind) {
     case "message": {
-      const { lines, images } = bodyOf(input.body);
+      const body = bodyOf(input.body);
+      const { images } = body;
+      // 단추를 누른 메시지는 글 한 줄 뒤에 묶인 값이 tag로 붙는다.
+      const lines =
+        input.ui_action == null
+          ? body.lines
+          : `${body.lines === "" ? "" : `${body.lines}\n`}${uiActionInput(input.ui_action)}`;
       if (input.delivery !== "steer") {
         return assemble({ head: lines, images, tail: "" });
       }
@@ -267,6 +277,8 @@ export function receivedParts(
     | "step"
   >,
   body: ContentBlock[],
+  // 사람 메시지 본문의 `ui_action` part(단추를 누른 메시지).
+  uiAction?: RoutedInput["ui_action"],
 ): InputPart[] {
   const { from } = message;
   const base = {
@@ -283,7 +295,13 @@ export function receivedParts(
     notice: null,
     step: message.step as RoutedInput["step"],
   } as const;
-  if (from.kind === "human") return inputParts({ ...base, kind: "message" });
+  if (from.kind === "human") {
+    return inputParts({
+      ...base,
+      kind: "message",
+      ui_action: uiAction ?? null,
+    });
+  }
   if (from.kind === "program") {
     if (message.step !== null) return inputParts({ ...base, kind: "step" });
     if (message.reply_to === null) {

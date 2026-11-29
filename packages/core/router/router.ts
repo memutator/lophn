@@ -475,6 +475,7 @@ export function createRouter(deps: RouterDeps): Router {
       notice: input.notice ?? null,
       step: input.step ?? null,
       via: input.via ?? null,
+      ui_action: input.ui_action ?? null,
       unattended: input.unattended === true,
     };
   }

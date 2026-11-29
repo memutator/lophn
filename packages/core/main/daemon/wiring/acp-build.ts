@@ -2,6 +2,8 @@
 // 항목을 만들고, 갱신 쪽(`acp.ts`)도 같은 함수로 본문·tool 칸을 채운다. 그래서 같은 기록에서 같은 상태가 나온다.
 // 밖으로 나가는 글은 모두 `env.redact`를 거친다: 저장된 본문도 지금의 redaction을 한 번 더 거친다.
 import { ok, type Result } from "../../../../base/mod.ts";
+import { KIT_CATALOG, KIT_CATALOG_ID } from "../../../../protocol/a2ui/mod.ts";
+import { redactMessages } from "../../../lophn-agent/surfaces/content.ts";
 import {
   ACP_CAPABILITIES,
   type AcpApprovalItem,
@@ -19,6 +21,7 @@ import {
   type AcpReasoning,
   type AcpSessionMeta,
   type AcpState,
+  type AcpSurface,
   type AcpToolDetail,
   type AcpToolItem,
   type AcpUpdate,
@@ -184,6 +187,10 @@ export type MessageBody = {
   content: ContentBlock[];
   reasoning: AcpReasoning | null;
   cards: AcpCard[];
+  /** agent가 올린 surface의 판(저장 전에 redaction을 거친 값을 지금의 redaction으로 한 번 더 거친다). */
+  surfaces: AcpSurface[];
+  /** 사람이 surface의 단추를 눌러 보낸 메시지의 표시. 묶인 값은 싣지 않는다. */
+  uiAction: AcpMessageItem["ui_action"] | null;
   /** 사람이 `!`로 돌린 명령의 기록이면 그 본문. 저장 전에 redaction을 거친 값이다. */
   shell: ShellPart | null;
   /** background harness가 tool 완료로 남긴 단일 `harness_tool` 기록이면 그 값. ACP `tool` 항목으로 투영한다. */
@@ -251,6 +258,8 @@ export async function readMessageBody(
   if (!parsed.success) return null;
   const content: ContentBlock[] = [];
   const cards: AcpCard[] = [];
+  const surfaces: AcpSurface[] = [];
+  let uiAction: MessageBody["uiAction"] = null;
   const harnessTools: HarnessToolPart[] = [];
   let reasoning: AcpReasoning | null = null;
   let shell: ShellPart | null = null;
@@ -265,6 +274,25 @@ export async function readMessageBody(
           view: part.view,
           ...(part.params === undefined ? {} : { params: part.params }),
         });
+        break;
+      case "ui_surface":
+        surfaces.push({
+          surface_id: part.surface_id,
+          revision: part.revision,
+          // env.redact는 늘 글을 돌려준다(끝내지 못하는 redaction이 아니다).
+          messages:
+            redactMessages(env.redact, part.messages, KIT_CATALOG_ID, [
+              KIT_CATALOG,
+            ]) ?? [],
+        });
+        break;
+      case "ui_action":
+        uiAction = {
+          surface: part.surface_id,
+          revision: part.revision,
+          component: part.component,
+          action: part.action,
+        };
         break;
       case "reasoning":
         reasoning = {
@@ -293,12 +321,15 @@ export async function readMessageBody(
     content.length === 0 &&
     reasoning === null &&
     cards.length === 0 &&
+    surfaces.length === 0 &&
     shell === null
   ) {
     return {
       content,
       reasoning,
       cards,
+      surfaces,
+      uiAction,
       shell,
       harnessTool: harnessTools[0]!,
     };
@@ -311,7 +342,15 @@ export async function readMessageBody(
       ),
     });
   }
-  return { content, reasoning, cards, shell, harnessTool: null };
+  return {
+    content,
+    reasoning,
+    cards,
+    surfaces,
+    uiAction,
+    shell,
+    harnessTool: null,
+  };
 }
 
 export async function agentOfSession(
@@ -809,6 +848,12 @@ function viaLabel(
     : { via: { app: via.app, name: via.slug } };
 }
 
+function uiActionLabel(
+  action: MessageBody["uiAction"] | undefined,
+): { ui_action: NonNullable<MessageBody["uiAction"]> } | Record<string, never> {
+  return action == null ? {} : { ui_action: action };
+}
+
 function senderOf(
   from: ReceivedMessage["from"],
   agent: AgentId | null,
@@ -905,6 +950,7 @@ export async function buildAcpState(
       at: message.created_at,
       content: bodyOf.get(message.id)?.content ?? [],
       ...viaLabel(message.via),
+      ...uiActionLabel(bodyOf.get(message.id)?.uiAction),
     });
   }
   for (const message of messages.value) {
@@ -986,6 +1032,7 @@ export async function buildAcpState(
           message.from.kind === "human" ? "user" : own ? "agent" : "received",
         sender: own ? null : senderOf(message.from, sender.agent, sender.name),
         ...viaLabel(message.via),
+        ...uiActionLabel(body?.uiAction),
         call: message.call,
         reply_to: message.reply_to,
         delivery:
@@ -995,6 +1042,9 @@ export async function buildAcpState(
         content: body?.content ?? [],
         reasoning: body?.reasoning ?? null,
         cards: body?.cards ?? [],
+        ...((body?.surfaces.length ?? 0) === 0
+          ? {}
+          : { surfaces: body!.surfaces }),
         complete: body !== null,
       }),
     });
@@ -1737,7 +1787,10 @@ export async function acpUpdatesFor(
   const message = (id: string, turn: string | null, at: string) =>
     alloc.push({ id, kind: "message", turn, at, data: null });
   let projected: AgentEvent = event;
-  let body: Omit<MessageBody, "shell" | "harnessTool"> | null = null;
+  let body: Pick<
+    MessageBody,
+    "content" | "reasoning" | "cards" | "surfaces"
+  > | null = null;
   let harnessTool: HarnessToolPart | null = null;
   let detail = null as Awaited<ReturnType<typeof readToolDetail>>;
   let decision: Awaited<NonNullable<AcpCaptured["decision"]>> = null;
@@ -1798,6 +1851,7 @@ export async function acpUpdatesFor(
                   content: read.content,
                   reasoning: read.reasoning,
                   cards: read.cards,
+                  surfaces: read.surfaces,
                 };
         }
       }
@@ -1916,7 +1970,7 @@ export async function acpUpdatesFor(
       cap.questions === null ? null : redactDeep(env, cap.questions),
     agentOf: (from) => agents.get(from) ?? null,
     agentName: (agent) => names.get(agent) ?? null,
-    body: () => (body === null ? null : { ...body, surfaces: [] }),
+    body: () => body,
     decision: () => decision,
   });
 }

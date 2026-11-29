@@ -367,6 +367,10 @@ files:
   - path: packages/core/lophn-agent/workspaces/workspaces_test.ts
     covers: [session-archive:ok, resume:resumed, resume:workspace-archived, session-open:ok, session-open:conflict, session-open:not_found, session-fork:ok, spawn:agent-not-found, spawn:spawned, spawn:team-full, spawn:team-too-deep, session-end:ended, session-end:not-descendant, gui-member-call:bound]
     note: "보관한 workspace의 session은 입력을 받지 않고, agent가 보관된 앱 workspace를 열면 not_found이며 사람은 conflict다. fork는 이력만 복사하고, 열린 session의 agent와 workspace는 바뀌지 않는다. team의 깊이와 폭 상한, 자손만 끝내는 규칙, 보관한 session을 다시 열고(workspace가 보관됐으면 conflict) 다시 입력을 받는다"
+  - path: packages/core/lophn-agent/surfaces/surfaces_test.ts
+    covers: [session-send:action-unknown, session-send:action-stale, ui-surface-show:forbidden, ui-surface-show:shown, ui-surface-update:updated, ui-surface-update:stale]
+    note: "사람 action은 마지막 판의 첫 답만 받아 같은 tx에서 answered_by를 채우고, 없는 surface는 not_found, 옛 판·이미 답한 판·rewind가 숨긴 surface는 conflict이며 messages 행이 생기지 않고 answered_by가 바뀌지 않는다(답한 메시지를 줄에서 빼면 다시 답한다). 사람과 남의 agent가 ledger session에 올리면 forbidden이고 아무 행도 없다. 같은 판에서 시작한 두 update는 하나만 새 판이 된다. 알려진 secret은 surface 글·data model 값·action context 어디서도 저장되는 본문 bytes에 없다"
+
   - path: packages/core/lophn-agent/tools/local-tools_test.ts
     covers: []
     note: "로컬 tool 발견·(realpath, sha256) 해시·fail-closed 신뢰 검증(신뢰 전 inspect 미실행, 변경 감지)"

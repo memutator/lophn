@@ -355,7 +355,20 @@ export async function readSessionConversation(
       return;
     }
     // 받은 turn의 입력과 같은 part 함수로 싼다. 이미지가 있으면 같은 bytes를 붙여 part를 그대로 둔다.
-    const parts = receivedParts(entry.received, blocks);
+    const action = body.content.parts.find((part) => part.kind === "ui_action");
+    const parts = receivedParts(
+      entry.received,
+      blocks,
+      action === undefined
+        ? null
+        : {
+            surface: action.surface_id,
+            revision: action.revision,
+            component: action.component,
+            action: action.action,
+            context: action.context,
+          },
+    );
     const text = partsText(parts);
     if (text.trim() === "" && entry.received.from.kind === "human") return;
     const withImage = parts.some((part) => part.kind === "image");

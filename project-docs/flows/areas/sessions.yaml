@@ -257,9 +257,10 @@ flows:
       - "출처 session이 없거나 다른 컴퓨터에서 도는 팀원의 자리면 not_found다. through_seq가 출처의 확정 메시지가 아니면 invalid_input이다."
       - "같은 agent와 workspace로 새 session을 열되 제목과 model 선택은 잇고, skip과 compaction과 대기 request·열린 call·rewind 기록은 가져가지 않는다. 열 수 없으면(agent 정의 없음, workspace 없음·보관, harness 꺼짐) 그 오류를 돌려준다."
       - "rewind가 숨긴 구간을 뺀 메시지를 복사하고 본문과 이미지 blob 참조를 복사본마다 새로 건다. 참조가 원본과 맞지 않으면 거절한다."
+      - "복사한 메시지의 surface 판(ui_surfaces)을 새 session에 옮긴다. 복사하지 않은(숨긴) 판은 옮기지 않고, 답(answered_by)은 그 메시지가 복사됐을 때만 옮긴다."
     outcomes:
       - id: ok
-        observe: [ledger:sessions, ledger:messages, ledger:blob_refs, response]
+        observe: [ledger:sessions, ledger:messages, ledger:blob_refs, ledger:ui_surfaces, response]
         when: "새 session과 복사본을 만들었다(response의 copied_messages 수), 또는 같은 id·같은 출처·같은 지점의 재전송이라 처음 결과다"
       - id: forbidden
         code: forbidden
@@ -602,12 +603,12 @@ flows:
       - "session이 받을 수 있는지 본다. 없으면 not_found다. archive됐거나 workspace가 보관됐으면 conflict다."
       - "사람이 아니면 forbidden이다(writeHuman의 requireUser). 같은 id를 같은 내용으로 다시 보내면 저장과 배달 없이 같은 결과를 돌려준다. 같은 id에 다른 내용이면 conflict다. 처음 접수하는 메시지에 seen(화면이 아는 마지막 사람 메시지, null은 하나도 못 봄, 없으면 검사하지 않음: CLI·run·relay)이 있으면 같은 tx 안에서 그 session의 사람 메시지(`!` 기록과 rewind가 숨긴 것은 뺀다) 가운데 seen 뒤의 것이 있는지 본다. 있으면 아무것도 넣지 않고 conflict(details.reason changed_elsewhere)다. seen이 이 session의 메시지가 아니면 invalid_input이다."
       - "도는 turn이 있고 delivery가 steer면 steer로, 아니면 next_turn으로 정한다."
+      - "ui_action이 있으면(surface의 단추를 누른 메시지) 그 surface의 마지막 판을 본다. surface가 없으면 not_found, 낡은 판이거나 이미 답한 판이거나 rewind가 숨긴 surface면 conflict이고 아무것도 쓰지 않는다(답한 메시지가 이 메시지 자신이면 재전송이다). 받으면 본문에 글 뒤 ui_action part를 두고 그 판의 answered_by를 같은 tx에서 채운다. 묶인 값은 앞 단계가 redaction한다."
       - "메시지 행과 본문 blob 참조를 같은 tx에 쓴다. next_turn이면 checkpoint를 만들고, 첫 사람 요청이면 자동 제목을 정한다(steer는 둘 다 하지 않는다)."
-      - "Router(from human)로 queue에 넣는다. next_turn은 줄에 쌓이고, steer는 steering 목록에 들어간다. 이 tx 안에서 실패하면 쓴 메시지도 함께 되돌아간다."
-      - "commit 뒤 MessageReceived를 낸다(steer 여부 포함)."
+      - "Router(from human)로 queue에 넣는다. next_turn은 줄에 쌓이고, steer는 steering 목록에 들어간다. 이 tx 안에서 실패하면 쓴 메시지도 함께 되돌아간다. commit 뒤 MessageReceived를 낸다(steer 여부 포함, ui_action이면 단추의 표시)."
     outcomes:
       - id: ok
-        observe: [ledger:messages, ledger:checkpoints, ledger:sessions, event:MessageReceived, response]
+        observe: [ledger:messages, ledger:checkpoints, ledger:sessions, ledger:ui_surfaces, event:MessageReceived, response]
         when: "next_turn으로 접수했다(도는 turn이 있으면 queue에 쌓여 ACP의 queued로 보인다), 또는 같은 id·같은 내용의 재전송이라 이전 결과다"
       - id: forbidden
         code: forbidden
@@ -625,10 +626,18 @@ flows:
         code: not_found
         when: "session이 없다, 또는 router가 받는 길을 찾지 못했다"
         observe: [response]
+      - id: action-unknown
+        code: not_found
+        when: "ui_action이 가리키는 surface가 그 session에 없다. 아무것도 쓰지 않는다"
+        observe: [response, ledger:messages]
       - id: conflict
         code: conflict
         when: "session이 archive됐거나 workspace가 보관됐다(새 입력을 받지 않는다), 같은 id가 다른 내용으로 쓰였다, 또는 router가 닫힌 session으로 거절했다"
         observe: [response]
+      - id: action-stale
+        code: conflict
+        when: "ui_action의 판이 마지막 판이 아니거나, 이미 답한 판이거나(답한 메시지가 남아 있고 rewind가 숨기지 않았다), rewind가 그 surface를 숨겼다. 메시지가 생기지 않고 answered_by가 바뀌지 않는다"
+        observe: [response, ledger:messages, ledger:ui_surfaces]
       - id: changed-elsewhere
         code: conflict
         when: "seen 뒤에 다른 사람 메시지가 있다(다른 기기가 먼저 보냈다). 메시지·turn·queue가 하나도 생기지 않고 details.reason이 changed_elsewhere다"
@@ -927,7 +936,7 @@ flows:
     steps:
       - "사람이 아니면 forbidden이다(humanOnly)."
       - "부르기 전 앞 단계가 새 글을 검사하고 redaction해 blob으로 준비한다. 검사에 걸리거나 준비가 안 되면 여기서 끝난다(invalid_input, unavailable)."
-      - "기록의 본문을 먼저 바꾼다(queued-edit-record). 이미 turn이 가져갔으면 거기서 conflict다."
+      - "기록의 본문을 먼저 바꾼다(queued-edit-record). 이미 turn이 가져갔거나 surface의 답(ui_surfaces.answered_by)인 메시지면 거기서 conflict다(글이 화면이 만든 한 줄과 묶인 값의 쌍이다)."
       - "바뀐 본문(redaction을 거친 값)으로 queue의 본문도 바꾼다."
     outcomes:
       - id: ok
@@ -939,7 +948,7 @@ flows:
         observe: [response]
       - id: conflict
         code: conflict
-        when: "turn이 이미 가져갔거나 steer·명령 기록이다"
+        when: "turn이 이미 가져갔거나 steer·명령 기록이거나 surface의 단추를 누른 답(ui_action)이다"
         observe: [response]
       - id: not_found
         code: not_found
@@ -982,7 +991,7 @@ flows:
         observe: [response]
       - id: conflict
         code: conflict
-        when: "turn이 이미 가져갔거나 steer·명령 기록이다"
+        when: "turn이 이미 가져갔거나 steer·명령 기록이거나 surface의 단추를 누른 답(ui_surfaces.answered_by)이다"
         observe: [response]
       - id: invalid_input
         code: invalid_input
@@ -1201,7 +1210,8 @@ flows:
       - "send는 messages/send, stop은 turns/stop, 묻기 답은 ask/answer, 승인은 turn_requests/decide, 줄 고치기 넷은 session_inputs, model·mode·이름·compact·fork·rewind는 각 route로 간다. send·retry·run_command는 본문 준비(I/O)를 거치므로 이 flow도 crosses_process다."
       - "run_shell은 shell-run flow가 맡고, 내장 명령 이름을 run_command로 보내면 거절한다(화면이 opens로 처리한다)."
       - "lophn agent에 없는 입력(stop_child, steer_child, stop_task, background_tool, stop_shell, set_toggle, set_goal, use_role, open_session)과 harness session의 send_queued는 unavailable로 막는다."
-      - "send 입력의 seen(화면이 아는 마지막 사람 메시지, null은 하나도 못 봄, 없으면 검사하지 않음)은 messages/send로 그대로 넘긴다. harness(coding agent) session의 send는 relay가 받아 seen을 보지 않는다."
+      - "send 입력의 seen(화면이 아는 마지막 사람 메시지, null은 하나도 못 봄, 없으면 검사하지 않음)과 ui_action(surface의 단추를 누른 값)은 messages/send로 그대로 넘긴다. harness(coding agent) session의 send는 relay가 받아 seen을 보지 않고 ui_action도 검사하지 않고 handle에 넘긴다(그 adapter가 자기 장부로 정한다)."
+      - "post_surface는 core가 CLI의 surface를 검사한 뒤 handle에 넘기는 입력이다. 화면이 보낸 것은 lophn session이면 invalid_input, coding session이면 forbidden이다(검사를 건너뛴 surface를 막는다)."
       - "fork는 답에 새 session id를 싣는다. 나머지는 가는 route의 답을 그대로 준다."
     outcomes:
       - id: ok
@@ -1209,7 +1219,7 @@ flows:
         when: "가는 route가 성공했다(fork는 새 session id를 싣는다)"
       - id: invalid_input
         code: invalid_input
-        when: "입력 schema가 틀렸다, 내장 명령을 run_command로 보냈다, model id에 provider가 없다, mode가 4단계(read_only·ask·workspace·full) 밖이다, 제목이 비었다, decide가 허용되지 않은 선택지를 싣는다, retry할 본문이 비었다, 또는 가는 route가 입력을 거절했다"
+        when: "입력 schema가 틀렸다, lophn session에 post_surface를 보냈다, 내장 명령을 run_command로 보냈다, model id에 provider가 없다, mode가 4단계(read_only·ask·workspace·full) 밖이다, 제목이 비었다, decide가 허용되지 않은 선택지를 싣는다, retry할 본문이 비었다, 또는 가는 route가 입력을 거절했다"
         observe: [response]
       - id: unavailable
         code: unavailable
@@ -1217,15 +1227,15 @@ flows:
         observe: [response]
       - id: forbidden
         code: forbidden
-        when: "가는 route가 부른 사람의 자격을 거절했다"
+        when: "가는 route가 부른 사람의 자격을 거절했다, 또는 coding session에 화면이 post_surface를 보냈다"
         observe: [response]
       - id: not_found
         code: not_found
-        when: "가는 route가 session이나 대상을 못 찾았다"
+        when: "가는 route가 session이나 대상을 못 찾았다(send의 ui_action이 가리키는 surface가 없는 것 포함)"
         observe: [response]
       - id: conflict
         code: conflict
-        when: "가는 route가 충돌을 돌려줬다(도는 turn이 없어 steer가 안 됨, 이미 가져간 메시지, rewind blocked)"
+        when: "가는 route가 충돌을 돌려줬다(도는 turn이 없어 steer가 안 됨, 이미 가져간 메시지, rewind blocked, send의 ui_action이 낡은 판이거나 이미 답한 판이거나 rewind가 숨긴 surface)"
         observe: [response]
       - id: changed-elsewhere
         code: conflict
@@ -2712,24 +2722,64 @@ flows:
     crosses_process: false
     docs: [architecture/event.md]
 
-  # ---- UI surface (계획 a2ui: 계약만 있고 handler는 a2ui-core가 짓는다) ----
+  # ---- UI surface (계획 a2ui) ----
   - id: ui-surface-show
     title: "agent가 대화에 A2UI surface를 올린다"
     actor: agent
     entries: [route:ui_surfaces/show]
     boundary: [agent-sessions]
     code:
-      - packages/protocol/lophn-agent/ui-surfaces.ts
+      - packages/core/main/daemon/wiring/ui-surfaces.ts
+      - packages/core/lophn-agent/surfaces/prepare.ts
+      - packages/core/lophn-agent/surfaces/commands.ts
+      - packages/core/lophn-agent/surfaces/content.ts
+      - packages/core/lophn-agent/surfaces/store.ts
       - packages/protocol/a2ui/check.ts
     steps:
-      - "계약만 있다. core handler는 아직 없다"
+      - "writer 앞 단계가 session이 ledger에 있는지 본다. ledger session은 그 session 자신의 agent만 올린다(사람과 남의 agent는 forbidden). 입력의 글 값을 지금의 redaction으로 바꾸고(끝내지 못하면 unavailable) checkSurface로 검사하며(실패는 invalid_input의 details.issues, 그림은 그 session의 메시지가 참조하는 이미지만) 저장될 본문 bytes를 blob으로 준비한다(준비 실패는 unavailable)."
+      - "writer command가 같은 tx에서 session이 없으면 not_found, 도는 turn이 없으면 conflict, 같은 surface_id가 이미 있거나 rewind가 숨겼으면 conflict로 거절한다. 같은 값에서 같은 bytes를 다시 만들어 agent 메시지(ui_surface part, revision 1)와 판 표 행을 쓴다. 준비한 뒤 판이 바뀌어 bytes가 달라지면 conflict다."
+      - "commit 뒤 MessageRecorded를 낸다. 화면이 turn 끝을 기다리지 않고 surface를 받는다."
+      - "harness GUI 탭 session(ledger에 없다)은 port로 그 탭의 handle을 본다. handle이 없으면 not_found, 올릴 수 없는 쪽(남의 session의 agent, 그 탭의 팀원이 아님)이면 forbidden이다. 같은 검사 뒤 판을 handle에 넘기고 답의 message는 null이다."
     outcomes:
-      - id: no-handler
-        when: "core handler가 아직 없어 거절된다"
+      - id: shown
+        observe: [ledger:messages, ledger:ui_surfaces, event:MessageRecorded, response]
+        when: "ledger session에 revision 1을 올렸다"
+      - id: posted
         observe: [response]
-    crosses_process: false
-    unclear: ["handler가 아직 없다. a2ui-core가 step과 outcome을 쓴다"]
-    declared_only: [invalid_input, not_found, conflict, forbidden, unauthorized, unavailable]
+        when: "GUI 탭 session의 handle에 판을 넘겼다. 응답의 message가 null이다"
+      - id: invalid
+        code: invalid_input
+        when: "surface가 검사에 걸렸다(details.issues가 들어온 메시지의 칸을 가리킨다)"
+        observe: [response]
+      - id: exists
+        code: conflict
+        when: "그 session에 같은 surface_id가 이미 있다"
+        observe: [response]
+      - id: stale
+        code: conflict
+        when: "rewind가 그 surface_id의 판을 숨겼다, 또는 준비한 뒤 판이 바뀌었다"
+        observe: [response]
+      - id: no-turn
+        code: conflict
+        when: "그 session에 도는 turn이 없다(답은 turn 안의 agent 메시지다)"
+        observe: [response]
+      - id: missing
+        code: not_found
+        when: "session이 없다, 또는 GUI 탭 handle이 없다(그 대화가 coding agent chat 탭에 열려 있지 않다)"
+        observe: [response]
+      - id: forbidden
+        code: forbidden
+        when: "사람(user actor)이 ledger session을 가리켰다, agent가 자기 session이 아닌 ledger session을 가리켰다, 또는 GUI 탭 session에 그 탭의 팀원이 아닌 agent가 올렸다. 아무 행도 생기지 않는다"
+        observe: [response]
+      - id: unavailable
+        code: unavailable
+        when: "알려진 secret을 다 몰라 redaction이 끝나지 않았다, blob 준비 경로가 없거나 준비가 실패했다, 또는 GUI 길의 port가 아직 handle에 이어지지 않았다(기본값)"
+        observe: [response]
+    crosses_process: true
+    risk: [secret, permission]
+    docs: [architecture/acp.md, architecture/agent-chat.md]
+    unclear: []
+    declared_only: [unauthorized]
 
   - id: ui-surface-update
     title: "agent가 대화의 surface를 새 판으로 고친다"
@@ -2737,17 +2787,52 @@ flows:
     entries: [route:ui_surfaces/update]
     boundary: [agent-sessions]
     code:
-      - packages/protocol/lophn-agent/ui-surfaces.ts
+      - packages/core/main/daemon/wiring/ui-surfaces.ts
+      - packages/core/lophn-agent/surfaces/prepare.ts
+      - packages/core/lophn-agent/surfaces/commands.ts
+      - packages/core/lophn-agent/surfaces/content.ts
+      - packages/core/lophn-agent/surfaces/store.ts
       - packages/protocol/a2ui/check.ts
     steps:
-      - "계약만 있다. core handler는 아직 없다"
+      - "ui-surface-show와 같은 앞 단계(actor, redaction, 검사, 준비)를 지난다. 마지막 판(판 표 또는 GUI handle)에 components와 data를 접어 새 판을 만든다."
+      - "writer command가 같은 tx에서 session이 없으면 not_found, 도는 turn이 없으면 conflict, surface가 없으면 not_found, rewind가 숨겼으면 conflict로 거절한다. 마지막 판 + 1의 판으로 agent 메시지와 판 표 행을 쓴다. 두 update가 같은 판에서 시작하면 하나만 들어가고 다른 하나는 본문 bytes가 달라 conflict다."
+      - "commit 뒤 MessageRecorded를 낸다. GUI 탭 session은 판을 handle에 넘기고 message는 null이다."
     outcomes:
-      - id: no-handler
-        when: "core handler가 아직 없어 거절된다"
+      - id: updated
+        observe: [ledger:messages, ledger:ui_surfaces, event:MessageRecorded, response]
+        when: "ledger session에 새 판을 올렸다"
+      - id: posted
         observe: [response]
-    crosses_process: false
-    unclear: ["handler가 아직 없다. a2ui-core가 step과 outcome을 쓴다"]
-    declared_only: [invalid_input, not_found, conflict, forbidden, unauthorized, unavailable]
+        when: "GUI 탭 session의 handle에 새 판을 넘겼다. 응답의 message가 null이다"
+      - id: invalid
+        code: invalid_input
+        when: "접은 surface가 검사에 걸렸다"
+        observe: [response]
+      - id: missing
+        code: not_found
+        when: "session이 없다, surface가 없다, 또는 GUI 탭 handle이 없다"
+        observe: [response]
+      - id: stale
+        code: conflict
+        when: "rewind가 그 surface의 판을 숨겼다, 또는 같은 판에서 시작한 다른 update가 먼저 들어가 준비한 본문과 달라졌다. 새 판이 생기지 않는다"
+        observe: [response]
+      - id: no-turn
+        code: conflict
+        when: "그 session에 도는 turn이 없다"
+        observe: [response]
+      - id: forbidden
+        code: forbidden
+        when: "사람(user actor)이 ledger session을 가리켰다, agent가 자기 session이 아닌 ledger session을 가리켰다, 또는 GUI 탭 session에 그 탭의 팀원이 아닌 agent가 올렸다"
+        observe: [response]
+      - id: unavailable
+        code: unavailable
+        when: "redaction이 끝나지 않았거나 blob 준비가 실패했거나 GUI 길의 port가 handle에 이어지지 않았다"
+        observe: [response]
+    crosses_process: true
+    risk: [data-loss, secret, permission]
+    docs: [architecture/acp.md, architecture/agent-chat.md]
+    unclear: []
+    declared_only: [unauthorized]
 
 ignore:
   - {entry: "route:events/list", reason: "core에 handler가 없다(reads에 등록이 없어 부르면 read unavailable). ROUTES와 agent runtime 허용 목록에만 있다. 옛 ledger event 읽기 잔재로 보이니 지울지 사람이 정한다"}

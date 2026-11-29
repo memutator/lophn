@@ -76,6 +76,13 @@ export function checkCodingInputScope(
   input: AcpInput,
   granted: (principal: string) => boolean,
 ): Result<void> {
+  // `post_surface`는 core가 CLI의 surface를 검사한 뒤 handle에 넘기는 입력이다. 화면이 보낸 것은 검사를 건너뛴 surface다.
+  if (input.type === "post_surface") {
+    return err({
+      code: "forbidden",
+      message: "a surface is posted only through lophn ui",
+    });
+  }
   if (!isDevicePrincipal(who)) return ok(undefined);
   if (
     input.type === "run_shell" ||
@@ -323,6 +330,9 @@ export function createAcpSend(deps: AcpSendDeps) {
               ? {}
               : { via_app: input.via_app }),
             ...(input.seen === undefined ? {} : { seen: input.seen }),
+            ...(input.ui_action === undefined
+              ? {}
+              : { ui_action: input.ui_action }),
           },
           input.key,
           {},
@@ -578,7 +588,7 @@ export function createAcpSend(deps: AcpSendDeps) {
       case "use_role":
       case "open_session":
         return unavailable();
-      // GUI(harness) 탭 handle에만 넘기는 입력이다. lophn session은 받지 않는다.
+      // GUI(harness) 탭 handle에만 넘기는 입력이다. lophn session은 받지 않는다(coding session의 것은 `checkCodingInputScope`가 막는다).
       case "post_surface":
         return invalid();
     }

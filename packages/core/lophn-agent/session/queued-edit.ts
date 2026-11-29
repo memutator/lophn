@@ -12,6 +12,7 @@ import { parseActor } from "../../../protocol/base/mod.ts";
 import type { CommandDefinition } from "../../../protocol/server/mod.ts";
 import { withEraseWindow } from "../../storage/ledger/mod.ts";
 import { imageBlobsOf, imageRefsOf } from "./message-images.ts";
+import { answeredBy } from "../surfaces/store.ts";
 
 // 아직 turn이 가져가지 않은 사람 메시지의 본문을 고친다. queue는 메모리라 부르는 쪽(wiring)이
 // 이 command를 먼저 부르고 성공하면 queue의 본문도 바꾼다. core 안 machine만 쓴다.
@@ -42,6 +43,13 @@ export function editQueuedCommand(): CommandDefinition<
         return err({
           code: "conflict",
           message: "the turn already took this message",
+        });
+      }
+      // 단추를 누른 메시지는 글이 화면이 만든 한 줄과 묶인 값이 한 쌍이라 글만 고치지 못한다(`!` 기록처럼). 빼기는 된다.
+      if (answeredBy(tx.sql, input.message)) {
+        return err({
+          code: "conflict",
+          message: "a surface answer cannot be edited",
         });
       }
       const registered = new Set(imageRefsOf(tx.sql, input.message));

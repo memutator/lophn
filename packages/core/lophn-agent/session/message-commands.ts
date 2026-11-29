@@ -29,12 +29,15 @@ import type {
 } from "../../../protocol/server/mod.ts";
 import type { Id } from "../../../protocol/base/ids.ts";
 import { parseActor } from "../../../protocol/base/mod.ts";
-import type { SessionDirectory } from "../../router/ports.ts";
+import type { SessionDirectory, UiActionInput } from "../../router/ports.ts";
 import type { PermanentBlobReference } from "../../../protocol/storage/mod.ts";
 import type { AgentEvent } from "../../../protocol/events/mod.ts";
 import { createCheckpoint, hiddenRanges, inHiddenRange } from "./rewind/mod.ts";
 import { reject, requireUser, sessionNotFound } from "./guards.ts";
 import { registerImageRefs } from "./message-images.ts";
+import { checkUiAction } from "../surfaces/action.ts";
+import { actionContent } from "../surfaces/content.ts";
+import { markAnswered } from "../surfaces/store.ts";
 import { loadSession } from "./model.ts";
 import { titleOnReceive } from "./session-title.ts";
 
@@ -63,6 +66,7 @@ type MessageRouter = {
       delivery: InputDelivery;
       message: Id<"msg">;
       unattended?: boolean;
+      ui_action?: UiActionInput;
     },
   ): Result<{ session: string | null }>;
 };
@@ -79,7 +83,7 @@ export type SendMessageDeps = {
   publish?: (tx: Tx, event: AgentEvent) => void;
 };
 
-type BodyBlob = {
+export type BodyBlob = {
   hash: string;
   evidence: {
     preparation: string;
@@ -92,7 +96,7 @@ type BodyBlob = {
 
 // 본문 값의 blob 증거. 준비한 쪽(core)과 같은 정규 직렬화를 쓰므로 같은 값은 항상
 // 같은 hash다. 재전송의 지문도 값으로 정해져 준비 참조의 수명과 상관없다.
-function bodyBlob(principal: string, content: unknown): BodyBlob {
+export function bodyBlob(principal: string, content: unknown): BodyBlob {
   const bytes = serializeMessageContent(content);
   const hash = createHash("sha256").update(bytes).digest("hex");
   return {
@@ -161,6 +165,8 @@ type HumanMessage = {
   shell?: ReturnType<typeof contentOfShell>;
   // 보내는 화면이 아는 마지막 사람 메시지. 없으면 검사하지 않는다.
   seen?: string | null;
+  // surface의 단추를 누른 메시지면 그 단추와 묶인 값. 본문이 글 뒤에 `ui_action` part를 가진다.
+  ui_action?: UiActionInput;
 };
 
 // 보내는 화면이 못 본 사람 메시지가 그 뒤에 있으면 거절한다(다른 기기가 먼저 보냈다). 합치지 않는다: 화면이
@@ -212,7 +218,10 @@ function writeHuman(
   const text = blocksSummary(input.content);
   const body = bodyBlob(
     ctx.principal,
-    input.shell ?? contentOfBlocks(input.content),
+    input.shell ??
+      (input.ui_action === undefined
+        ? contentOfBlocks(input.content)
+        : actionContent(input.content, input.ui_action)),
   );
   if (existingBody !== undefined && existingBody.hash !== body.hash) {
     return reject("invalid_input", "the stored body is not this content");
@@ -338,6 +347,15 @@ function sendWith(
     if (app === null) return reject("not_found", "app not found");
     via = { app: input.via_app as Id<"app">, slug: app.slug };
   }
+  if (input.ui_action !== undefined) {
+    const accepted = checkUiAction(
+      tx.sql,
+      input.session,
+      input.ui_action,
+      input.id,
+    );
+    if (!accepted.ok) return accepted;
+  }
   const written = writeHuman(
     tx,
     ctx,
@@ -353,6 +371,15 @@ function sendWith(
   if (written.value.replayed) {
     return ok({ message: input.id, state_seq: written.value.state_seq });
   }
+  if (input.ui_action !== undefined) {
+    markAnswered(
+      tx.sql,
+      input.session,
+      input.ui_action.surface,
+      input.ui_action.revision,
+      input.id,
+    );
+  }
   const routed = deps.router.route(tx, {
     from: { kind: "human" },
     to: { session: input.session as Id<"ses"> },
@@ -366,6 +393,7 @@ function sendWith(
     message: input.id as Id<"msg">,
     unattended,
     via,
+    ...(input.ui_action === undefined ? {} : { ui_action: input.ui_action }),
   });
   if (!routed.ok) return routed;
   return ok({ message: input.id, state_seq: written.value.state_seq });
@@ -536,6 +564,18 @@ function recordAgent(
     return reject("conflict", "the turn is finished");
   }
   if (loadSession(tx, input.session) === undefined) return sessionNotFound();
+  const written = insertAgentMessage(tx, { ...input, body });
+  return written.ok
+    ? ok({ message: input.id, state_seq: written.value })
+    : written;
+}
+
+// agent 답을 session 기록에 쓴다(보낸 쪽은 그 session 자신). 답 글(`recordAgent`)과 surface 올리기가 같은 열을 쓴다.
+// 반환은 접수 순서다.
+export function insertAgentMessage(
+  tx: Tx,
+  input: { id: string; session: string; turn: string; body: BodyBlob },
+): Result<string> {
   const seq = nextCreatedSeq(tx);
   tx.sql.run(
     `insert into messages (id, session, from_kind, from_ref, call, reply_to,
@@ -546,15 +586,14 @@ function recordAgent(
       input.session,
       input.session,
       input.turn,
-      body.hash,
+      input.body.hash,
       seq,
       tx.now(),
       seq,
     ],
   );
-  const registered = registerBody(tx, input.id, String(seq), body);
-  if (!registered.ok) return registered;
-  return ok({ message: input.id, state_seq: String(seq) });
+  const registered = registerBody(tx, input.id, String(seq), input.body);
+  return registered.ok ? ok(String(seq)) : registered;
 }
 
 export function createMessageCommands(deps: SendMessageDeps): {

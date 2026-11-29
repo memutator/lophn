@@ -11,6 +11,7 @@ import type {
   Tx,
 } from "../../../protocol/server/mod.ts";
 import { startSession } from "../workspaces/lifecycle.ts";
+import { copySurfacesForFork } from "../surfaces/store.ts";
 import type { OpenDeps } from "../workspaces/ports.ts";
 import { hiddenRanges, inHiddenRange } from "./rewind/mod.ts";
 import { reject, requireUser } from "./guards.ts";
@@ -119,8 +120,10 @@ export function createForkCommand(
         },
       });
       if (!started.ok) return started;
+      const copies = new Map<string, string>();
       for (const original of originals) {
         const copy = tx.newId("msg");
+        copies.set(original.id, copy);
         const seq = nextMessageSeq(tx);
         tx.sql.run(
           `insert into messages (id, session, from_kind, from_ref, call,
@@ -192,6 +195,8 @@ export function createForkCommand(
           if (!copied.ok) return copied;
         }
       }
+      // 복사한 메시지의 surface 판만 옮긴다. 판 번호와 답은 복사본 안에서 이어진다.
+      copySurfacesForFork(tx.sql, source.id, input.id, copies);
       return ok({
         id: input.id,
         state: "open" as const,

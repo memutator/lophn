@@ -1,7 +1,9 @@
+import { canonicalize } from "../../../base/mod.ts";
 import {
   type NoticeKind,
   renderTag,
 } from "../../../protocol/lophn-agent/input-tags.ts";
+import type { JsonObject } from "../../../protocol/base/json-values.ts";
 
 // Router 입력을 user role로 넣을 때 출처를 밝히는 tag를 만든다. 순수 함수다.
 // 고정 문장은 영어로 두고, 붙일 때는 tag 밖에 program이 쓴 줄로만 붙인다(reaction은 tag만 쓴다).
@@ -43,5 +45,24 @@ export function shellInput(shell: {
       ...(shell.exit_code === null ? {} : { exit_code: shell.exit_code }),
     },
     lines.join("\n"),
+  );
+}
+
+// 사람이 surface의 단추를 눌러 보낸 값이다. 값은 그 surface의 data model에서 온 사람의 입력이고 tag가 출처를 밝힌다.
+// 같은 값은 항상 같은 bytes다(prompt cache): context는 정규 JSON이다.
+export function uiActionInput(action: {
+  surface: string;
+  revision: number;
+  action: string;
+  context: JsonObject;
+}): string {
+  return renderTag(
+    "ui_action",
+    {
+      surface: action.surface,
+      revision: action.revision,
+      action: action.action,
+    },
+    canonicalize(action.context),
   );
 }

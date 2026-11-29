@@ -11,6 +11,7 @@ change: |
   - 고리: job과 flow는 `workflow.*`를 사람이 시작한 instance의 것만(자기 instance는 늘 빼고), `job.*`를 자기 job의 것이 아닌 것만, 그 밖에 session이 있는 event는 사람이 연 session의 것만 받는다(`allowLophnEvent`). 보이는 범위는 event의 workspace에 call 정책으로 닿는 구독자다. `worktree.changed`는 전에 모든 앱에 갔고 이제 그 project에 닿는 앱에만 간다.
   - release 준비가 선언의 `lophn/<event>` 구독이 목록에 없으면 실패한다(failed-build).
   - `RefreshProviderCredential`·`ReauthenticateProviderCredential`·`RecordProviderAvailability`의 결과에 `state_changed`가 더해졌다.
+  - SDK: `@lophn/declaration` 6.3.0(guide에 "lophn이 내는 event" 절, 이름과 payload 전부), `@lophn/agent` 1.24.0, `@lophn/flow` 2.5.0(`onEvent`가 받는 이름과 고리), `@lophn/app-ui` 2.28.3, `@lophn/app-ui-native` 1.12.5(declaration pin). `lophn.supported_from`은 그대로다. 내장 skill `write-workflow`와 `migrate-sdk` 메모 다섯이 바뀌었다.
 why: |
   사람이 "지금 너무 좁다"고 했다(2026-11-29). 앱은 8개, job과 monitor는 session event 5개만 받아 "창이 열리면 Home에서 일정을 보고한다" 같은 반응을 만들 수 없었다. event는 저장도 재시도도 없어 여는 값이 작고, 하나씩 열면 빠질 때마다 본체 판을 올려야 한다(`roadmap/plugin.md` 정한 것 13).
 decisions:

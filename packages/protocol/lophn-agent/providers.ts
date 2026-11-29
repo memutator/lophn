@@ -61,6 +61,46 @@ const readActors = ["user", "agent", "machine"] as const;
 
 const providerOutput = z.object({ provider: providerRecordSchema });
 
+// 상태를 고치는 셋의 결과. state_changed는 credential의 state나 unavailable_reason이 앞과 달라졌는지다.
+const stateOutput = z.object({
+  provider: providerRecordSchema,
+  state_changed: z.boolean(),
+});
+type StateOutput = z.infer<typeof stateOutput>;
+
+// credential 하나의 지금 상태. 못 찾으면 null(내지 않는다).
+function accountState(
+  provider: string,
+  credential: string | undefined,
+  output: StateOutput["provider"],
+) {
+  const found = output.credentials.find(
+    (item) => item.id === (credential ?? output.credential.id),
+  );
+  if (found === undefined) return null;
+  return {
+    provider,
+    credential: found.id,
+    state: found.state,
+    reason: found.unavailable_reason,
+    until: found.until,
+    workspace: null,
+  };
+}
+
+const emitStateChanged = [
+  {
+    event: "account.state_changed",
+    payload: (
+      input: { provider: string; credential?: string },
+      output: StateOutput,
+    ) =>
+      output.state_changed
+        ? accountState(input.provider, input.credential, output.provider)
+        : null,
+  },
+] as const;
+
 // 새 Connect. credential은 secret 이름 참조다.
 export const connectProvider = defineCommand({
   resource: "providers",
@@ -81,6 +121,16 @@ export const addProviderCredential = defineCommand({
   name: "AddProviderCredential",
   changes: ["providers", "models"],
   input: addProviderCredentialInputSchema,
+  // 회수·거절된 행을 다시 로그인해 갱신한 것(updated)만 상태 바뀜이다. 새 credential은 아니다.
+  emits: [
+    {
+      event: "account.state_changed",
+      payload: (input, output) =>
+        output.outcome === "updated"
+          ? accountState(input.provider, output.credential_id, output.provider)
+          : null,
+    },
+  ],
   output: z.object({
     provider: providerRecordSchema,
     credential_id: idSchema("crd"),
@@ -98,6 +148,18 @@ export const activateProviderCredential = defineCommand({
   method: "activate-credential",
   name: "ActivateProviderCredential",
   changes: ["providers", "models"],
+  emits: [
+    {
+      event: "account.activated",
+      payload: (input) => ({
+        kind: "provider",
+        provider: input.provider,
+        harness: null,
+        account: input.credential,
+        workspace: null,
+      }),
+    },
+  ],
   input: activateProviderCredentialInputSchema,
   output: providerOutput,
   compare: providerRevisionCompareSchema,
@@ -125,8 +187,9 @@ export const reauthenticateProviderCredential = defineCommand({
   method: "reauthenticate-credential",
   name: "ReauthenticateProviderCredential",
   changes: ["providers", "models"],
+  emits: emitStateChanged,
   input: reauthenticateProviderCredentialInputSchema,
-  output: providerOutput,
+  output: stateOutput,
   compare: providerRevisionCompareSchema,
   actors: ["user"],
   errors: [...userErrors, "not_found"],
@@ -181,8 +244,9 @@ export const refreshProviderCredential = defineCommand({
   method: "refresh-result",
   name: "RefreshProviderCredential",
   changes: ["providers"],
+  emits: emitStateChanged,
   input: refreshProviderCredentialInputSchema,
-  output: providerOutput,
+  output: stateOutput,
   compare: providerRevisionCompareSchema,
   actors: ["machine"],
   errors: [...machineErrors, "not_found"],
@@ -193,8 +257,9 @@ export const recordProviderAvailability = defineCommand({
   method: "record-availability",
   name: "RecordProviderAvailability",
   changes: ["providers"],
+  emits: emitStateChanged,
   input: recordProviderAvailabilityInputSchema,
-  output: providerOutput,
+  output: stateOutput,
   compare: providerRevisionCompareSchema,
   actors: ["machine"],
   errors: [...machineErrors, "not_found"],

@@ -1592,6 +1592,7 @@ async function linkedComputer(
       },
     } as never,
     onPeerReady: () => undefined,
+    onPeerLost: () => undefined,
     onPeerCarry: () => undefined,
     onPeerVault: () => undefined,
     onPeerEvent: (_machine, event) => void peerEvents.push(event),
@@ -1888,6 +1889,7 @@ test("첫 ready 직전에 watch가 겹쳐도 다음 창 watch의 ready가 그 wa
         { types: ["AppEventPublished"] },
       ]);
     },
+    onPeerLost: () => undefined,
     onPeerCarry: () => undefined,
     onPeerVault: () => undefined,
     onPeerEvent: () => undefined,
@@ -2111,6 +2113,7 @@ test("hubRelayUrls와 serverHello·links는 Hub 여부와 정렬된 relay 목록
     publish: () => undefined,
     logger: { error() {}, warn() {}, info() {} } as never,
     onPeerReady: () => undefined,
+    onPeerLost: () => undefined,
     onPeerCarry: () => undefined,
     onPeerVault: () => undefined,
     onPeerEvent: () => undefined,

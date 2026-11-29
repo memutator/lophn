@@ -1310,7 +1310,16 @@ export function remoteWiring(
         onPeerReady: (machine) => {
           carry.ready(machine);
           vaultSync.ready(machine);
+          ctx.lophnEvents.publish("machine.connected", {
+            machine,
+            workspace: null,
+          });
         },
+        onPeerLost: (machine) =>
+          ctx.lophnEvents.publish("machine.disconnected", {
+            machine,
+            workspace: null,
+          }),
         onPeerCarry: (machine) => carry.peerChanged(machine),
         onPeerVault: (machine) => vaultSync.peerChanged(machine),
         // 그 컴퓨터가 보낸 앱 event는 core의 구독자(job, 앱 선언)에게 이 기계의 event로 낸다.

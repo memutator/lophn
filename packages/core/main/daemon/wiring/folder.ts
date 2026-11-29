@@ -189,6 +189,18 @@ import {
 import { loadProjectCommands } from "../../../projects/commands/store.ts";
 import { loadProject, loadProjects } from "../../../projects/registry/mod.ts";
 import { projectHoldingIdentity } from "../../../projects/registry/store.ts";
+import { decodeRecord } from "../../../../protocol/folder/records.ts";
+import { CLOCK_AHEAD_MAX_MS } from "../../../../protocol/folder/limits.ts";
+import {
+  HANDOFF_MAX_AGE_MS,
+  handoffFileSchema,
+} from "../../../../protocol/lophn-agent/handoff.ts";
+import {
+  NOTE_FILE_MAX_BYTES,
+  noteFilePath,
+  noteFileSession,
+} from "../../../../protocol/remote/carry.ts";
+import { createFolderReader } from "../../../folder/fs.ts";
 import {
   callsMailRefuse,
   callsMailSent,
@@ -414,6 +426,40 @@ export const folderWiring: WiringFactory = () => {
         publishStateChanged(ctx.bus, ctx.clock.now(), [
           { name: "carry_files", id: null },
         ]);
+      // 다른 기계의 handoff note file이 받는 자리에 들어왔다. 읽어 보고 path와 내용이 같고 나이 범위 안일 때만 알린다
+      // (틀린 file은 `handoff/list`가 읽을 때 log한다).
+      const handoffArrived = async (path: string) => {
+        const parts = path.split("/");
+        const session = parts.length === 4 ? noteFileSession(parts[3]!) : null;
+        const origin = parts[1] as Id<"mch">;
+        if (session === null || parts[2] !== "notes" || origin === me()) return;
+        if (noteFilePath(origin, session) !== path) return;
+        const read = await createFolderReader(computersRoot).read(
+          path,
+          NOTE_FILE_MAX_BYTES,
+        );
+        const file = read.ok
+          ? decodeRecord(handoffFileSchema, read.value, NOTE_FILE_MAX_BYTES)
+          : null;
+        if (!file?.ok) return;
+        const note = file.value;
+        if (note.machine !== origin || note.session !== session) return;
+        const at = Date.parse(note.written_at);
+        const now = ctx.clock.nowMs();
+        if (at > now + CLOCK_AHEAD_MAX_MS || now - at > HANDOFF_MAX_AGE_MS) {
+          return;
+        }
+        // private인 project도 싣는다: 보이는 범위가 가린다.
+        const project = projectHoldingIdentity(sql, note.identity);
+        ctx.lophnEvents.publish("handoff.received", {
+          machine: origin,
+          handoff: session,
+          workspace:
+            project === null
+              ? null
+              : { kind: "project", id: project as Id<"prj"> },
+        });
+      };
       // 명단(remote)은 이 wiring 뒤에 만들어진다. 부를 때 읽는다.
       const replica = createReplica({
         dataRoot,
@@ -431,6 +477,7 @@ export const folderWiring: WiringFactory = () => {
           if (path === undefined || isMailCarryPath(path)) {
             kickMail();
           }
+          if (path !== undefined) void handoffArrived(path);
         },
       });
       ctx.provide("folderReplica", replica);
@@ -1746,6 +1793,12 @@ export const folderWiring: WiringFactory = () => {
         log,
         arrived(record, waiting) {
           if (record.files.length === 0 || record.inbox_dir === null) return;
+          ctx.lophnEvents.publish("file.received", {
+            machine: record.from_machine,
+            transfer: record.id,
+            files: record.files.length,
+            workspace: null,
+          });
           const inboxDir = record.inbox_dir;
           void ctx
             .noticeRecorder({

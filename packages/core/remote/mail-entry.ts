@@ -33,6 +33,7 @@ import {
   callsMailRefuse,
   callsMailSend,
   heldMails,
+  mailSeen,
   remoteReach,
   remoteStepBody,
   remoteWorkspaceOf,
@@ -77,6 +78,13 @@ export type MailEntryDeps = {
   // 받는 session 기록에 쓰일 본문을 이 자격(core 안 machine)으로 미리 blob으로 준비한다.
   prepare(bodies: readonly (readonly ContentBlock[])[]): Promise<Result<void>>;
   now(): string;
+  // 처음 받은 call·reply mail이 받을 곳을 얻었다(running, held, reply 적용, step report). 같은 mail이 다시 오면 부르지 않는다.
+  received(event: {
+    machine: Id<"mch">;
+    mail: Id<"mal">;
+    kind: "call" | "reply";
+    session: Id<"ses"> | null;
+  }): void;
   // 이 컴퓨터가 다른 컴퓨터로 넘긴 workflow step의 report(reply mail)를 workflows에 넘긴다. 그 call로 넘긴 step이 없으면 null이고
   // 보통 길(`calls/mail-apply`)로 간다. 본 기록과 report 줄과 다음 넘기기가 한 command다.
   stepReport(
@@ -282,9 +290,25 @@ async function applyFrom(
     return forbidden("this mail is not from that computer to this one");
   }
   const origin = { machine: computer.machine, computer: computer.name };
+  // 다시 온 mail은 지난 결과를 그대로 돌려받아 결과로는 가를 수 없어 적용 앞에서 본다.
+  const fresh = !mailSeen(
+    deps.sql,
+    computer.machine as Id<"mch">,
+    mail.id as Id<"mal">,
+  );
+  const received = (session: Id<"ses"> | null) => {
+    if (!fresh || (mail.kind !== "call" && mail.kind !== "reply")) return;
+    deps.received({
+      machine: computer.machine as Id<"mch">,
+      mail: mail.id as Id<"mal">,
+      kind: mail.kind,
+      session,
+    });
+  };
   if (mail.kind === "reply" && mail.report !== undefined) {
     const reported = await deps.stepReport(mail, origin);
     if (reported.ok && reported.value !== null) {
+      received(null);
       return ok({ delivery: null, reason: null, session: null });
     }
     if (!reported.ok) return await refuse(deps, mail, origin, reported);
@@ -301,6 +325,8 @@ async function applyFrom(
   });
   if (!applied.ok) return await refuse(deps, resolvedMail, origin, applied);
   const result = applied.value as MailApplied;
+  if (result.delivery !== "failed")
+    received(result.session as Id<"ses"> | null);
   waitForAttachments(deps.sql, mail, result.session as Id<"ses"> | null);
   return ok(result);
 }

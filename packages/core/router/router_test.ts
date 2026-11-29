@@ -1312,6 +1312,7 @@ test("receiving a2a/agents and a2a/mail resolve app slugs and offline a2a listin
     }),
     prepare: async () => ok(undefined),
     now: () => "2026-11-26T00:00:00.000Z",
+    received: () => undefined,
     stepReport: async () => ok(null),
   } satisfies MailEntryDeps);
 

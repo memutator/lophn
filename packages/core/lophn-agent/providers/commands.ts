@@ -84,6 +84,17 @@ function findTargetCredential(
   return found === undefined ? notFound("credential not found") : ok(found);
 }
 
+// 상태가 바뀌었다는 것은 state나 unavailable_reason이 달라진 것이다. usage_wait의 until이나 model block만 바뀐 것은 아니다.
+function stateChanged(
+  before: ProviderCredential,
+  after: ProviderCredential,
+): boolean {
+  return (
+    before.state !== after.state ||
+    before.unavailable_reason !== after.unavailable_reason
+  );
+}
+
 function bumpRevision(tx: Tx, provider: string, revision: number): void {
   tx.sql.run(
     "update providers set revision = ? where id = ? and revision = ?",
@@ -506,7 +517,10 @@ export function createProviderCommands(): {
         bumpRevision(tx, input.provider, compare.revision);
         const reloaded = requireProvider(tx, input.provider);
         if (!reloaded.ok) return reloaded;
-        return ok({ provider: reloaded.value });
+        return ok({
+          provider: reloaded.value,
+          state_changed: stateChanged(target, updated.value),
+        });
       },
     },
     // ActivateCredential: 등록된 credential 중 하나를 활성(active)으로 전환한다.
@@ -661,7 +675,10 @@ export function createProviderCommands(): {
         );
         const reloaded = requireProvider(tx, input.provider);
         if (!reloaded.ok) return reloaded;
-        return ok({ provider: reloaded.value });
+        return ok({
+          provider: reloaded.value,
+          state_changed: stateChanged(existing, checked.value),
+        });
       },
     },
     // provider가 알려 준 model 목록만 바꾼다. credential.revision은 올리지 않는다: 그 판은 model 호출 기록이 가리키는 데
@@ -757,7 +774,10 @@ export function createProviderCommands(): {
         );
         const reloaded = requireProvider(tx, input.provider);
         if (!reloaded.ok) return reloaded;
-        return ok({ provider: reloaded.value });
+        return ok({
+          provider: reloaded.value,
+          state_changed: stateChanged(existing, checked.value),
+        });
       },
     },
   };

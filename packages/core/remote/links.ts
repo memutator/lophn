@@ -185,6 +185,8 @@ export type LinksDeps = {
   logger: Logger;
   // 그 컴퓨터와의 link가 붙었다(붙을 때마다).
   onPeerReady(machine: Id<"mch">): void;
+  // 그 컴퓨터와의 link가 끊겼다. 붙어 있던 때만.
+  onPeerLost(machine: Id<"mch">): void;
   // 그 컴퓨터가 든 옮기는 file이 바뀌었다(그 컴퓨터의 `StateChanged{carry_files}`).
   onPeerCarry(machine: Id<"mch">): void;
   // 그 컴퓨터의 browser profile이나 저장 login이 바뀌었다(`StateChanged{browser_profiles|logins}`).
@@ -295,6 +297,25 @@ export function createLinks(deps: LinksDeps) {
       });
       deps.onPeerReady(link.body.machine as Id<"mch">);
     }
+    if (was.status === "connected" && state.status !== "connected") {
+      deps.onPeerLost(link.body.machine as Id<"mch">);
+    }
+  }
+
+  // 표에서 빠지는 link를 닫는다. 붙어 있었으면 여기서 끊김을 알리고, 닫은 뒤 connection이 내는 상태가 다시 알리지 않게
+  // shown을 붙지 않은 것으로 바꾼다.
+  function closeLink(link: Link) {
+    if (
+      (JSON.parse(link.shown) as { status: LinkStatus }).status === "connected"
+    ) {
+      link.shown = canonicalize({
+        status: "offline",
+        update: null,
+        path: null,
+      });
+      deps.onPeerLost(link.body.machine as Id<"mch">);
+    }
+    link.connection.close();
   }
 
   // 붙을 때 내미는 이 컴퓨터 key의 statement: 초대 서명 statement(아직 받아들여지지 않았을 때 그 컴퓨터가 확인한다) 먼저,
@@ -633,7 +654,7 @@ export function createLinks(deps: LinksDeps) {
     const link = links.get(id);
     if (link === undefined) return;
     links.delete(id);
-    link.connection.close();
+    closeLink(link);
     changed(id);
   }
 
@@ -677,7 +698,7 @@ export function createLinks(deps: LinksDeps) {
       }
       if (link !== undefined) {
         links.delete(id);
-        link.connection.close();
+        closeLink(link);
       }
       open(body, endpoint, self.hostKey);
     }

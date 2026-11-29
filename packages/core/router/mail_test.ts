@@ -366,6 +366,8 @@ async function machine(self: string, policy: CallPolicy = DEFAULT_CALL_POLICY) {
       })),
     self: () => self as Id<"mch">,
     granted: () => false,
+    sql,
+    received: () => undefined,
     stepReport: (
       mail: Extract<Mail, { kind: "reply" }>,
       origin: { machine: string; computer: string },

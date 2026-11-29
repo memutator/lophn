@@ -14,10 +14,14 @@ import {
   mailDecideHold,
   mailHolds,
 } from "../../../../protocol/lophn-agent/mail.ts";
+import type { Workspace } from "../../../../protocol/lophn-agent/workspaces.ts";
 import type { AuthenticatedContext } from "../../../../protocol/server/mod.ts";
 import { callPolicySetting } from "../../../config/setting-declarations.ts";
 import { redactBlocks } from "../../../lophn-agent/session/message-body.ts";
-import { memberMachines } from "../../../lophn-agent/session/model.ts";
+import {
+  loadSession,
+  memberMachines,
+} from "../../../lophn-agent/session/model.ts";
 import { projectNameByIdentity } from "../../../projects/lookups.ts";
 import { requesterOf } from "../../../remote/call.ts";
 import { createMailDrain, type MailDrain } from "../../../remote/mail-drain.ts";
@@ -125,6 +129,23 @@ export const mailWiring: WiringFactory = () => {
           return await prepareBodies(relay, MAIL_CONTEXT, bodies);
         },
         now: () => ctx.clock.now(),
+        // workspace는 받은 session의 것이다(session이 없으면 null, Home도 null).
+        received(event) {
+          const row =
+            event.session === null
+              ? undefined
+              : loadSession({ sql }, event.session);
+          ctx.lophnEvents.publish("mail.received", {
+            ...event,
+            workspace:
+              row?.workspace_kind != null && row.workspace_id !== null
+                ? ({
+                    kind: row.workspace_kind,
+                    id: row.workspace_id,
+                  } as Workspace)
+                : null,
+          });
+        },
         // workflows wiring이 놓는다(부를 때 읽는다).
         stepReport: (mail, origin) =>
           ctx.workflowService.remoteReport(mail, origin),

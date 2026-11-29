@@ -60,6 +60,19 @@ export const useHarnessAccount = defineCommand({
   method: "use",
   name: "UseHarnessAccount",
   changes: ["harness_accounts"],
+  // 같은 계정을 다시 골라도 낸다. account는 결과의 active(null은 사람의 기본 로그인)다.
+  emits: [
+    {
+      event: "account.activated",
+      payload: (_input, output) => ({
+        kind: "harness",
+        provider: null,
+        harness: output.harness,
+        account: output.active,
+        workspace: null,
+      }),
+    },
+  ],
   input: z.strictObject({
     harness: harnessAccountHarnessSchema,
     account: accountRef.nullable(),

@@ -9,7 +9,7 @@ lead만 고친다. `tools/status.py a2ui build`가 `tasks/*.md`에서 id, 단위
 | `a2ui-tools` | a2ui | 2 | a2ui-contract | merged | a2ui/a2ui-tools | a77109dd0 |  |
 | `a2ui-phone-kit` | a2ui-phone | 2 | a2ui-contract | merged | a2ui-phone/a2ui-phone-kit | 2a03a430a |  |
 | `a2ui-web-renderer` | a2ui-web | 2 | a2ui-contract | merged | a2ui-web/a2ui-web-renderer | a332821e0 |  |
-| `a2ui-harness-blocks` | a2ui-harness | 3 | a2ui-core | todo |  |  |  |
-| `a2ui-phone-conversation` | a2ui-phone | 3 | a2ui-phone-kit, a2ui-core | todo |  |  |  |
-| `a2ui-web-conversation` | a2ui-web | 3 | a2ui-web-renderer, a2ui-core | todo |  |  |  |
+| `a2ui-harness-blocks` | a2ui-harness | 3 | a2ui-core | running | a2ui-harness/a2ui-harness-blocks |  |  |
+| `a2ui-phone-conversation` | a2ui-phone | 3 | a2ui-phone-kit, a2ui-core | running | a2ui-phone/a2ui-phone-conversation |  |  |
+| `a2ui-web-conversation` | a2ui-web | 3 | a2ui-web-renderer, a2ui-core | running | a2ui-web/a2ui-web-conversation |  |  |
 | `a2ui-harness-widget` | a2ui-harness | 4 | a2ui-harness-blocks, a2ui-web-conversation, a2ui-phone-conversation | todo |  |  |  |

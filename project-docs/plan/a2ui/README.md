@@ -45,6 +45,6 @@ roadmap의 "정한 것"과 "기술 결정"을 따른다. 이 계획에서 더 �
 ## lead가 할 일
 
 - merge 때마다 `project-docs/flows/`(tool, CLI, ACP 입력).
-- wave 2와 wave 4가 끝날 때마다 `land.sh`로 main에 올린다(다른 계획이 기다린다).
+- wave 2와 wave 4가 끝날 때마다 `land.sh`로 main에 올린다(다른 계획이 기다린다). 중간 land(wave 2)는 e2e 없이 `LOPHN_LAND_SKIP_E2E=1 project-docs/plan/tools/lead/land.sh a2ui`로 올리고, 계획의 마지막 land(wave 4)는 e2e까지 돈다(사람, 2026-11-29, planner가 전함: land 네 번이 main에서 이미 깨진 OAuth test와 과부하 timeout으로 떨어졌다). 이 env는 lead session에서 사람이 직접 허락한다. land를 기다리는 동안 다음 wave worker는 띄우고, plan branch에 합치는 것만 land 뒤에 한다. 다른 계획의 land가 도는 동안 worker는 셋까지다. `tests/e2e/oauth_test.ts`가 rebase에서 충돌하면 main의 것을 받는다.
 - 뼈대를 쓰며 정한 것: `lophn ui`를 harness가 부를 때의 신원은 `lophn browser`가 하는 대로 따른다. Video·AudioPlayer는 첫 판에 한 줄 대신 보이기다. action 메시지는 줄에 선 동안 고치지 못한다. rewind로 가려진 surface는 더 고치거나 답할 수 없다. surface 줄은 wireframe이 없어 renderer task가 gallery page를 먼저 그린다.
 - 끝났을 때: `architecture/`에 surface 문서를 새로 쓰고 `acp.md`, `ui-kit.md`(kit catalog), `phone-screen.md`, `harness-gui.md`를 고친다. `sdk-note`(agent 지침이 바뀐다). change-log 항목.

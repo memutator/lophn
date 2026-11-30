@@ -7,7 +7,7 @@ import {
   createPluginRig,
   flushAll,
 } from "../../../tests/support/plugins/rig.ts";
-import { manualClock, ok } from "../../base/mod.ts";
+import { err, manualClock, ok } from "../../base/mod.ts";
 import {
   ATTACHMENT_RESOLVE_MS,
   ATTACHMENT_SEARCH_MS,
@@ -81,6 +81,8 @@ async function prepare() {
   const timers = { set: () => 0, clear: () => undefined };
   const routes = createPluginRoutes({
     host: rig.host,
+    callApp: () =>
+      Promise.resolve(err({ code: "unavailable", message: "no app" })),
     backends: rig.backends,
     failures: rig.failures,
     logs: {

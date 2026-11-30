@@ -266,11 +266,11 @@ export interface WorkspaceLeftSidebarProps {
   /** 창이 다른 workspace의 layout에 탭을 옮겨 쓸 때마다 는다. 그 layout을 다시 읽는다. */
   layoutsMoved?: number;
   /** 이 창의 session 탭(없으면 지어서)을 그 workspace로 옮긴다. */
-  onMoveSession?: (session: string, to: WorkspaceRef) => void;
-  /** 이 창의 탭을 그 workspace로 옮긴다. */
-  onMoveTab?: (key: string, to: WorkspaceRef) => void;
-  /** 다른 workspace에서 옮겨 온 탭을 이 창에 연다. */
-  onPutTab?: (tab: TabItem) => void;
+  onMoveSession?: (session: string, to: WorkspaceRef, desk?: string) => void;
+  /** 이 창의 탭을 그 workspace로 옮긴다. desk를 주면 그 desk에 둔다(같은 workspace의 다른 desk도 된다). */
+  onMoveTab?: (key: string, to: WorkspaceRef, desk?: string) => void;
+  /** 다른 workspace에서 옮겨 온 탭을 이 창에 연다. desk를 주면 그 desk에 둔다. */
+  onPutTab?: (tab: TabItem, desk?: string) => void;
   /** 이 창의 모든 탭(지금 layout). 끈 줄의 탭을 찾는다. */
   hereTabs?: () => readonly TabItem[];
   /** sidebar가 줄의 탭을 찾고 옮기는 길을 여기에 둔다. 창이 끌어 놓기에서 부른다. */
@@ -283,8 +283,12 @@ export interface SidebarRowDrops {
   take(
     row: NonNullable<TabDragItem["row"]>,
   ): Promise<{ readonly key: string } | { readonly tab: TabItem } | null>;
-  /** 줄의 탭을 그 workspace로 옮긴다. */
-  moveTo(row: NonNullable<TabDragItem["row"]>, to: WorkspaceRef): Promise<void>;
+  /** 줄의 탭을 그 workspace로 옮긴다. desk를 주면 그 desk에 둔다(같은 workspace의 다른 desk도 된다). */
+  moveTo(
+    row: NonNullable<TabDragItem["row"]>,
+    to: WorkspaceRef,
+    desk?: string,
+  ): Promise<void>;
 }
 
 export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
@@ -1140,13 +1144,25 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
     if (workspace !== undefined && item !== undefined) open(workspace, item);
     return null;
   };
-  const moveTo: SidebarRowDrops["moveTo"] = async (row, to) => {
+  const moveTo: SidebarRowDrops["moveTo"] = async (row, to, desk) => {
     const from = row.workspace;
-    if (workspaceKey(from) === workspaceKey(to)) return;
+    const same = workspaceKey(from) === workspaceKey(to);
+    if (same && desk === undefined) return;
     if (workspaceKey(from) === hereKey) {
       const found = props.hereTabs?.().find(matches(row));
-      if (found !== undefined) props.onMoveTab?.(found.key, to);
-      else if (row.kind === "session") props.onMoveSession?.(row.ref, to);
+      if (found !== undefined) props.onMoveTab?.(found.key, to, desk);
+      else if (row.kind === "session") {
+        props.onMoveSession?.(row.ref, to, desk);
+      }
+      return;
+    }
+    if (same) {
+      // 다른 workspace 안에서 desk만 바꾼다.
+      const found = (await readTabs(from)).find(matches(row));
+      const tab = found ?? freshTab(row);
+      if (tab !== null && (await putTab(layoutOf(to), to, tab, desk))) {
+        elsewhere.reload();
+      }
       return;
     }
     const found = (await readTabs(from)).find(matches(row));
@@ -1158,8 +1174,8 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
           ? null
           : retarget(fresh, { kind: "home" }, to);
     if (tab === null) return;
-    if (workspaceKey(to) === hereKey) props.onPutTab?.(tab);
-    else if (!(await putTab(layoutOf(to), to, tab))) return;
+    if (workspaceKey(to) === hereKey) props.onPutTab?.(tab, desk);
+    else if (!(await putTab(layoutOf(to), to, tab, desk))) return;
     if (found !== undefined) {
       await editTabAt(from, (one) => one.key === found.key, "close");
     } else elsewhere.reload();

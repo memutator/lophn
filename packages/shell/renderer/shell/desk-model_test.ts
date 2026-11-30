@@ -35,6 +35,7 @@ import {
   openFloatTab,
   openTab,
   openTabInLayout,
+  placeTabInDesk,
   type PaneZone,
   paneStackOf,
   reattachTab,
@@ -1030,4 +1031,20 @@ test("dropping a tab or another float onto a float panel stacks it there without
   );
   // 이미 그 패널에 있으면 그대로다.
   assert.equal(dropIntoFloat(desk, "p", "t1"), desk);
+});
+
+test("placing a tab on another desk moves it there without switching the shown desk", () => {
+  let layout = addDesk(defaultWorkspaceLayout(), "review", "Review");
+  layout = updateDesk(layout, MAIN_DESK, (desk) =>
+    openTab(openTab(desk, tab("a")), tab("b")),
+  );
+  layout = { ...layout, active: MAIN_DESK };
+  layout = placeTabInDesk(layout, tab("b"), "review");
+  assert.equal(layout.active, MAIN_DESK);
+  assertValid(layout.desks[MAIN_DESK]!, ["a"]);
+  assertValid(layout.desks.review!, ["b"]);
+  assert.equal(layout.desks.review!.selected, "b");
+  // 처음 보는 탭은 그 desk에 새로 열린다.
+  layout = placeTabInDesk(layout, tab("c"), "review");
+  assertValid(layout.desks.review!, ["b", "c"]);
 });

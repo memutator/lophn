@@ -600,12 +600,16 @@ export function ShellScene({
           ? undefined
           : { title: mockOf(found).title, icon: tabIcon(mockOf(found)) };
       }}
-      // session 줄과 주인 chip에 놓아 넘기는 것은 이 장면에서 다루지 않는다.
+      // session 줄과 주인 chip에 놓아 넘기기, desk 머리 줄로 옮기기는 이 장면에서 다루지 않는다.
       state={(item, hit) =>
-        hit.kind === "session" ? "none" : tabDropState(desk, item, hit)
+        hit.kind === "session" || hit.kind === "desk"
+          ? "none"
+          : tabDropState(desk, item, hit)
       }
       onDrop={(item, hit) => {
-        if (hit.kind !== "session") patch((d) => applyTabDrop(d, item, hit));
+        if (hit.kind !== "session" && hit.kind !== "desk") {
+          patch((d) => applyTabDrop(d, item, hit));
+        }
       }}
     >
       <ShellFrame

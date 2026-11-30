@@ -153,6 +153,7 @@ import {
   openTab as openTabInDesk,
   paneStackOf,
   pinFloat,
+  placeTabInDesk,
   pinTab,
   reattachTab,
   removeDesk,
@@ -1753,10 +1754,19 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
   // 탭을 다른 workspace로 옮긴다(탭 자리만, `move-tab.ts`). kind를 가리지 않는다. 그 workspace의 layout에 먼저 쓰고 된 뒤에만
   // 이 창에서 뺀다. 터미널 탭은 아직 layout에 터미널 참조를 적지 않았을 수 있어 store의 것을 실어 간다(PTY는 core에 남는다).
   const [layoutsMoved, setLayoutsMoved] = useState(0);
-  const moveTabTo = async (key: string, to: WorkspaceRef) => {
+  const moveTabTo = async (key: string, to: WorkspaceRef, desk?: string) => {
     const found = allTabs(latestLayout.current).find(
       (item) => item.key === key,
     );
+    // 이 workspace의 다른 desk(sidebar의 desk 머리 줄에 놓기)면 layout 안에서 옮긴다.
+    if (
+      desk !== undefined &&
+      found !== undefined &&
+      workspaceKey(to) === workspaceKey(workspace)
+    ) {
+      commit(placeTabInDesk(latestLayout.current, found, desk));
+      return;
+    }
     const ref = found?.kind === "terminal" ? terminal?.store.refOf(key) : null;
     const tab =
       found !== undefined && ref != null && terminalRefOf(found) === null
@@ -1766,16 +1776,16 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
       tab === undefined ? null : movedTab(tab, workspace, to, thisComputer);
     if (moved === null) return;
     const layoutThere = machineData(to.machine ?? null).workspace.layout;
-    if (!(await putTab(layoutThere, to, moved))) return;
+    if (!(await putTab(layoutThere, to, moved, desk))) return;
     removeTab(key);
     setLayoutsMoved((count) => count + 1);
   };
-  const moveSessionTo = (session: string, to: WorkspaceRef) => {
+  const moveSessionTo = (session: string, to: WorkspaceRef, desk?: string) => {
     const tab = allTabs(latestLayout.current).find(
       (item) => item.kind === "agent" && sessionOf(item) === session,
     );
     if (tab !== undefined) {
-      void moveTabTo(tab.key, to);
+      void moveTabTo(tab.key, to, desk);
       return;
     }
     // 탭 없이 도는 session은 탭을 지어 그 workspace에 둔다.
@@ -1788,12 +1798,17 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
       machine: machine ?? null,
       title: sessionTitles.known.get(session)?.title ?? "",
     });
+    if (desk !== undefined && workspaceKey(to) === workspaceKey(workspace)) {
+      commit(placeTabInDesk(latestLayout.current, fresh, desk));
+      return;
+    }
     const moved = movedTab(fresh, workspace, to, thisComputer);
     if (moved === null) return;
     void putTab(
       machineData(to.machine ?? null).workspace.layout,
       to,
       moved,
+      desk,
     ).then((ok) => ok && setLayoutsMoved((count) => count + 1));
   };
   // workspace key → 줄. 끈 것을 sidebar의 workspace 줄에 놓을 때 찾는다.
@@ -1802,6 +1817,22 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
   // sidebar 줄의 탭을 찾고 옮기는 길. sidebar가 등록한다(다른 workspace의 layout과 모든 기계의 session을 sidebar가 안다).
   const rowDrops = useRef<SidebarRowDrops | null>(null);
   const dropState = (item: TabDragItem, hit: DragHit): TabDropState => {
+    // sidebar의 desk 머리 줄. 줄이면 그 desk로, 탭이면 지금 desk가 아닌 desk(다른 workspace면 옮길 수 있는 탭)로 옮긴다.
+    if (hit.kind === "desk") {
+      const to = rowRefOf(hit.workspace);
+      if (to === undefined) return "none";
+      if (item.row !== undefined)
+        return item.row.kind === "workflow" ? "none" : "ok";
+      if (item.whole) return "none";
+      const tab = deskTabs(desk).find((one) => one.key === item.key);
+      if (tab === undefined) return "none";
+      if (workspaceKey(to) === workspaceKey(workspace)) {
+        return hit.desk === latestLayout.current.active ? "none" : "ok";
+      }
+      return movedTab(tab, workspace, to, thisComputer) === null
+        ? "none"
+        : "ok";
+    }
     // session 줄이나 주인 chip에 놓으면 그 session에 넘긴다. 탭 줄의 넘길 수 있는 browser 탭만이다.
     if (hit.kind === "session") {
       const tab = desk.tabs.find((one) => one.key === item.key);
@@ -1831,6 +1862,14 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
   const drop = async (item: TabDragItem, hit: DragHit) => {
     if (hit.kind === "session") {
       handTo(item.key, hit.target);
+      return;
+    }
+    if (hit.kind === "desk") {
+      const to = rowRefOf(hit.workspace);
+      if (to === undefined) return;
+      if (item.row === undefined) await moveTabTo(item.key, to, hit.desk);
+      else await rowDrops.current?.moveTo(item.row, to, hit.desk);
+      setLayoutsMoved((count) => count + 1);
       return;
     }
     const row = item.row;
@@ -4898,10 +4937,14 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
                     : { onTerminalAt: props.onTerminalAt })}
                   layoutsMoved={layoutsMoved}
                   onMoveSession={moveSessionTo}
-                  onMoveTab={(key, to) => void moveTabTo(key, to)}
+                  onMoveTab={(key, to, desk) => void moveTabTo(key, to, desk)}
                   rowDrops={rowDrops}
                   hereTabs={() => allTabs(latestLayout.current)}
-                  onPutTab={(tab) => openTab(tab)}
+                  onPutTab={(tab, desk) =>
+                    desk === undefined
+                      ? openTab(tab)
+                      : commit(placeTabInDesk(latestLayout.current, tab, desk))
+                  }
                   onOpenHere={(session, agent) => {
                     if (openSessionTab(session)) return;
                     const row = sidebarAgents.agents.find(

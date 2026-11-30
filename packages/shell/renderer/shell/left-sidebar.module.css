@@ -372,6 +372,14 @@ button.deskHead {
   cursor: pointer;
 }
 
+/* 끄는 session·탭을 놓을 desk 머리 줄. */
+.deskHead[data-drop-over] {
+  color: var(--color-text-primary);
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 var(--border-width) var(--color-focus);
+  background: var(--color-surface-muted);
+}
+
 button.deskHead:hover {
   color: var(--color-text-primary);
   background: var(--color-surface-muted);

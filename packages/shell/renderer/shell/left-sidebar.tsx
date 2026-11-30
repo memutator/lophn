@@ -1040,11 +1040,23 @@ export function LeftSidebar({
           : handoffRows(handoffs, projectId)}
         {workspace.current.map((group) => {
           const desk = group.desk;
+          // 끄는 탭·session을 놓으면 그 desk로 옮긴다.
+          const deskDrop =
+            desk === null || workspace.offline
+              ? {}
+              : {
+                  "data-drop-desk": desk.key,
+                  "data-drop-desk-workspace": workspaceKey(workspace.ref),
+                };
           const head =
             workspace.current.length < 2 || desk === null ? null : onDesk ===
               undefined ? (
               <Tooltip content={desk.label} placement="beside">
-                <div className={styles.deskHead} data-sidebar-desk={desk.key}>
+                <div
+                  className={styles.deskHead}
+                  data-sidebar-desk={desk.key}
+                  {...deskDrop}
+                >
                   {desk.label}
                 </div>
               </Tooltip>
@@ -1054,6 +1066,7 @@ export function LeftSidebar({
                   type="button"
                   className={styles.deskHead}
                   data-sidebar-desk={desk.key}
+                  {...deskDrop}
                   onClick={() => onDesk(workspace, desk.key)}
                 >
                   {desk.label}

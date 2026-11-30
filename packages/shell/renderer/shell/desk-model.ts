@@ -2139,6 +2139,32 @@ export function openTabInLayout(
   );
 }
 
+/**
+ * tab을 layout의 desk 하나에 둔다(sidebar의 desk 머리 줄에 놓기). layout에 이미 있으면(탭 줄·float) 그 자리에서 빼 온다. 그 desk에서
+ * 고른 탭이 되지만 보이는 desk(`active`)는 바꾸지 않는다. 그 desk가 없으면 `openTabInLayout`과 같다. detached는 옮기지 않는다.
+ */
+export function placeTabInDesk(
+  layout: WorkspaceLayout,
+  tab: TabItem,
+  deskKey: string,
+): WorkspaceLayout {
+  if (layout.desks[deskKey] === undefined) return openTabInLayout(layout, tab);
+  const found = findTab(layout, tab.key);
+  if (found?.where === "detached") return layout;
+  if (found?.desk === deskKey && found.where === "tab") return layout;
+  const left =
+    found === null
+      ? layout
+      : updateDesk(layout, found.desk, (desk) =>
+          found.where === "float"
+            ? closeFloat(desk, tab.key)
+            : dropTab(desk, tab.key),
+        );
+  return updateDesk(left, deskKey, (desk) =>
+    openTab(desk, { ...tab, preview: false }),
+  );
+}
+
 /** desk 하나의 모든 tab(tabs, floats, detached 차례). */
 export function deskTabs(desk: Desk): TabItem[] {
   return [

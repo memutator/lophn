@@ -3,7 +3,8 @@
 // 칸 위의 놓을 구역 미리보기, 줄이 쓰는 자리 비우기(TabStrip이 drag 값으로 그린다). 알약과 미리보기는 portal이라 webview
 // 그릇보다 위에 선다. 어디에 놓으면 무엇이 되는지는 provider 밖(desk model의 tabDropState·applyTabDrop)이 정한다. sidebar의
 // workspace 줄(`data-drop-workspace`)에 놓으면 탭을 그 workspace로 옮기고, session 줄과 주인 chip(`data-drop-session`)에 놓으면
-// 탭을 그 session에 넘기며, 떠 있는 패널(`data-float-key`)에 놓으면 그 패널의 탭으로 넣는다.
+// 탭을 그 session에 넘기며, desk 머리 줄(`data-drop-desk`)에 놓으면 그 desk로 옮기고, 떠 있는 패널(`data-float-key`)에 놓으면 그 패널의
+// 탭으로 넣는다.
 import {
   createContext,
   type PointerEvent as ReactPointerEvent,
@@ -47,7 +48,13 @@ export interface Rect {
 /** 놓을 자리. desk model의 자리에 더해 session(값은 session id)이 있다: 놓으면 탭을 그 session에 넘긴다. */
 export type DragHit =
   | TabDropHit
-  | { readonly kind: "session"; readonly target: string };
+  | { readonly kind: "session"; readonly target: string }
+  /** sidebar의 desk 머리 줄. 탭을 그 workspace(`workspaceKey`)의 그 desk로 옮긴다. */
+  | {
+      readonly kind: "desk";
+      readonly workspace: string;
+      readonly desk: string;
+    };
 
 export interface TabDragSpec {
   /** 알약에 보일 이름과 아이콘. */
@@ -232,6 +239,20 @@ export function TabDragProvider({
         return {
           hit: { kind: "float", target: panel.dataset.floatKey! } as const,
           ...(box == null ? {} : { box: rectOf(box) }),
+        };
+      }
+      // 왼쪽 sidebar의 desk 머리 줄이면 탭을 그 desk로 옮긴다.
+      const deskRow = doc
+        .elementFromPoint(x, y)
+        ?.closest<HTMLElement>("[data-drop-desk]");
+      if (deskRow != null) {
+        return {
+          hit: {
+            kind: "desk",
+            workspace: deskRow.dataset.dropDeskWorkspace!,
+            desk: deskRow.dataset.dropDesk!,
+          } as const,
+          row: deskRow,
         };
       }
       // 왼쪽 sidebar의 workspace 줄이면 탭을 그 workspace로 옮긴다.

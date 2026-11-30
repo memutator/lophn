@@ -6,6 +6,7 @@ import {
   allTabs,
   defaultWorkspaceLayout,
   openTabInLayout,
+  placeTabInDesk,
   workspaceKey,
   type WorkspaceRef,
 } from "../../shell/desk-model.ts";
@@ -64,11 +65,17 @@ export async function putTab(
   layout: LayoutSource,
   to: WorkspaceRef,
   tab: TabItem,
+  desk?: string,
 ): Promise<boolean> {
   const read = await layout.readWorkspaceLayout(to);
   if (!read.ok) return false;
   const base = read.layout ?? defaultWorkspaceLayout();
-  const next = openTabInLayout(base, placedIn(allTabs(base), tab));
+  const placed = placedIn(allTabs(base), tab);
+  // desk를 주면(sidebar의 desk 머리 줄에 놓기) 그 desk에 둔다.
+  const next =
+    desk === undefined
+      ? openTabInLayout(base, placed)
+      : placeTabInDesk(base, placed, desk);
   return (await layout.saveWorkspaceLayout(to, next)).ok;
 }
 

@@ -78,6 +78,7 @@ import { lophnEventsWiring } from "./wiring/lophn-events.ts";
 import { lophnSplitWiring } from "./wiring/lophn-split.ts";
 import { machineWiring } from "./wiring/machine.ts";
 import { mailWiring } from "./wiring/mail.ts";
+import { mentionsWiring } from "./wiring/mentions.ts";
 import { noticesWiring } from "./wiring/notices.ts";
 import { pluginsWiring } from "./wiring/plugins.ts";
 import {
@@ -251,6 +252,8 @@ export const WIRINGS: readonly WiringFactory[] = [
   harnessRunnersWiring,
   // 터미널과 harness-runners 뒤다: 터미널마다 hook env를 꽂고 harness-gui가 연 handle을 쥔다.
   terminalAgentsWiring,
+  // terminalAgentsWiring 뒤다: harness 탭의 cwd와 mentionItems를 쓴다.
+  mentionsWiring,
   acpWidgetsWiring,
   workflowsWiring,
   flowsWiring,

@@ -1,3 +1,4 @@
+import { mentionsSearch } from "../acp/mentions.ts";
 import {
   acpDraft,
   acpImageRead,
@@ -401,6 +402,7 @@ export const REMOTE_ALLOWED_ROUTES = [
   // 대화
   acpSnapshot,
   acpDraft,
+  mentionsSearch,
   acpSend,
   // coding session: 펼친 tool 줄의 본문, 붙이는 그림과 대화의 그림
   acpToolBodyRead,

@@ -1,4 +1,5 @@
 import { HARNESS_CATALOG_ROUTES } from "./acp/harness-catalog.ts";
+import { mentionsSearch } from "./acp/mentions.ts";
 import {
   acpDraft,
   acpImageRead,
@@ -64,6 +65,7 @@ export const ROUTES = [
   sessionSnapshotsList,
   acpSnapshot,
   acpDraft,
+  mentionsSearch,
   acpSend,
   acpToolBodyRead,
   acpImageUpload,

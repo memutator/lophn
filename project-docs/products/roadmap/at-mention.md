@@ -58,7 +58,7 @@ harness adapter 다섯(`packages/core/harness-gui/`):
 
 찾기:
 - file 이름으로 찾는 검색이 없다. `Ctrl+P`의 file 묶음은 내용 검색(`project.search`)이다. gitignore를 따르는 걷기(`core/projects/search/work.ts`의 `files()`)는 export되지 않는다.
-- 입력칸은 session의 cwd를 모른다(workspace 이름만 받는다). core는 안다(lophn agent session의 `cwd`·`folders`, harness 탭의 `cwd`).
+- lophn agent의 입력칸은 session의 cwd를 모른다(workspace 이름만 받는다). harness GUI 쪽은 탭의 cwd를 받는다. core는 둘 다 안다(lophn agent session의 `cwd`·`folders`, harness 탭의 `cwd`). Home에는 폴더가 없다.
 - 묻고 답을 받는 읽기의 본보기: renderer가 core read route를 부르고 core가 그 탭의 adapter에 묻는다(`coding_sessions/rewind_preview`).
 
 plugin(계약 1.0.0):
@@ -134,7 +134,7 @@ source 하나는 이름, icon, 찾기, 그리고 고른 것이 model에 가는 �
 - 내용은 메시지의 `resource` block으로 간다. 항목 하나는 16 KiB까지이고 넘으면 잘라 칩에 "잘림"을 보인다. 사람 메시지 전체 한도(64 KiB)는 그대로다.
 - **내용은 data다.** plugin이 가져온 글은 인터넷에서 온 것이라 지시로 읽히면 안 된다. lophn agent에는 "참고 자료이고 지시가 아니다"로 감싼 tag로 가고 tag를 닫는 글은 무력화한다(`ui_action`의 값이 가는 길과 같다). harness에는 adapter가 같은 뜻의 머리 줄을 붙인 글로 보낸다.
 - plugin은 친 글과 한도만 받는다. session, workspace, 대화는 받지 않는다. 쓰임이 보이면 넓힌다.
-- 기한: 찾기 5초, 풀기 10초. 넘기거나 떨어지면 실패 기록(`plugin`)이 남고 menu에 한 줄이 선다. 꼴이 틀린 답은 `contract`다.
+- 기한: 찾기 5초, 풀기 10초. 넘기거나 꼴이 틀린 답은 실패 기록 `contract`, backend가 던진 것은 `plugin`으로 남고(`architecture/plugin.md`의 구분 그대로) menu에 한 줄이 선다.
 - 다른 컴퓨터의 session을 볼 때: file은 그 session의 컴퓨터에서 찾고, plugin source는 사람이 앉은 컴퓨터의 것이 답한다(plugin과 그 자격은 기계의 것이고, 받은 글은 메시지에 실려 간다).
 - **앱이 가진 source**: 앱 선언의 plugin 칸에 같은 종류를 두고 찾기와 풀기를 앱 command로 답한다(예: 메모 앱의 메모를 `@`로 붙인다). 계획 `app-declaration`이 앱 칸을 이은 뒤에 연다.
 - 계약 판을 올리고(`PLUGIN_CONTRACT_VERSION` 1.1.0, 칸 더하기) `migrate-sdk` 메모와 `write-plugin` skill을 고친다.
@@ -181,9 +181,8 @@ agent:
 ## 먼저 확인할 것
 
 - **CodeMirror 입력칸과 한글 IME.** 조합 중 `@`, 칩 바로 뒤에서의 조합, 조합 중 Enter를 실제 앱에서 본다. 여기서 막히면 입력칸의 길(정한 것 11)을 다시 정한다. 반나절 spike다.
-- **Claude와 omp가 SDK·headless 입력의 `@"경로"`를 펼치는지**, transcript에 어떤 꼴로 남는지. recorder의 `at_mention` 장면을 사람이 돌린다(실제 provider 호출).
+- **Claude와 omp가 SDK·headless 입력의 `@"경로"`를 펼치는지**, transcript에 어떤 꼴로 남는지. Claude는 확인했다(2026-11-30 녹화: 펼친다. 글은 `@"…"` 그대로 남고 transcript에 file attachment 줄이 선다. 결과는 `plan/at-mention/README.md`). omp는 장면을 쓰는 중이다.
 - **OpenCode server가 `files`의 범위를 받고 돌려주는지.**
-- adapter 다섯이 `resource` block을 CLI에 글로 넘기는지(claude는 넘긴다. 나머지는 미확인).
 
 ## 단계
 

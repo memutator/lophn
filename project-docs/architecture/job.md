@@ -62,7 +62,7 @@ job은 정해진 때 저절로 도는 일 하나다. 때는 주기(`every`, 선�
   - `agent_run`: 부를 agent(`{agent, workspace?}`, agent 이름이고 workspace가 없으면 home)와 prompt, 선택 입력 JSON과 출력 schema.
   - `tool_run`: 앱(id, slug, 이름)과 tool 이름, 선택 입력 JSON.
   - `workflow_start`: `<project 이름>/<name>`, 시작 입력 글, 선택 step. `kind: agent`와 `kind: flow`를 다 시작한다. step은 agent workflow의 시작 자리이고 flow에 주면 차례에 `invalid_input`으로 실패한다.
-- 이름은 만들 때(또는 `action`을 바꿀 때) core가 풀어 id로 저장한다(agent는 agent id와 workspace, 앱과 project는 id). 앱의 tool 이름과 workflow file은 차례에 부를 때 본다. 못 풀면 만들지 못하고(`not_found`), 차례에 못 찾으면 그 job run이 실패로 남는다.
+- 이름은 만들 때(또는 `action`을 바꿀 때) core가 풀어 id로 저장한다(agent는 agent id와 workspace, 앱과 project는 id, workflow는 project id와 정의 id `workflow_id`. 만들 때의 workflow 이름은 기록으로 남고 읽을 때 지금 이름으로 보인다). 앱의 tool 이름과 workflow file은 차례에 부를 때 본다. 그 workflow를 지우면 그 job도 run 기록과 함께 지워진다(`architecture/workflow.md`). 못 풀면 만들지 못하고(`not_found`), 차례에 못 찾으면 그 job run이 실패로 남는다.
 - `title`은 1~80자이고 목록, card, run 줄과 instance 줄에 보일 이름이다.
 - 놓친 차례 정책은 `run`(켜지면 바로 한 번 돈다)과 `hold`(사람에게 묻는다) 둘이다.
 - 켜고 끄기(`enabled`)가 있다. 꺼진 job은 `next_due_at`이 null이고 돌지 않는다. 만들 때 `enabled`는 기본 true다.
@@ -143,7 +143,7 @@ job은 정해진 때 저절로 도는 일 하나다. 때는 주기(`every`, 선�
 11. [Approve]는 `approved_at`을 적고(`workflow_start` job이면 현재 해석된 participant별 권한 단계를 `jobs.approved_modes_json`에 함께 스냅샷한다), 켜져 있으면 그 순간부터 센 첫 차례를 `next_due_at`에 잡는다. 기다린 동안은 놓친 것으로 치지 않는다. [Reject]는 job을 지운다.
 12. scheduler는 승인한 job만 본다. 차례를 뽑는 질의와 차례를 만드는 쪽이 둘 다 거른다. 승인 전 job의 `held` 줄도 [Start now]가 `conflict`다. 위험 test가 있다(권한 경계).
 12a. **`workflow_start` job의 권한 단계 표시와 상향 일시정지(`mode_escalated`)**:
-    - `job.pending`·`job.list`는 `workflow_start` job에 현재 해석된 `participant_modes`(기억된 `approvals.workflow_modes` → agent 정의 `permission_mode` → 전역 기본 `approvals.default_mode`)를 붙여 승인 카드가 쓰일 권한 단계를 보이게 한다.
+    - `job.pending`·`job.list`는 `workflow_start` job에 현재 해석된 `participant_modes`(기억된 `approvals.workflow_modes`의 그 job `workflow_id` 줄 → agent 정의 `permission_mode` → 전역 기본 `approvals.default_mode`)를 붙여 승인 카드가 쓰일 권한 단계를 보이게 한다.
     - 승인 시점의 participant 단계 스냅샷(`jobs.approved_modes_json`, schema step `jobs.approved-modes`)과 현재 기억된 workflow 단계를 비교해, 승인 당시 `full`이 아니었던 participant가 나중 `full`로 올라갔으면 해당 job은 `approval_paused_reason: "mode_escalated"` 상태가 되어 자동 일시정지한다.
     - 일시정지된 job은 `job.claim_due`·`job.fire_event`·scheduler 실행에서 건너뛰고 `job.pending` 대기 목록에 다시 나타나 사람이 새 `full` 단계를 보고 다시 승인(`job.approve`)하기 전까지 돌지 않는다("승인 뒤 할 일의 권한이 몰래 넓어지지 않는다").
 13. 승인 칸이 생기기 전의 job은 migration이 승인 대기로 옮겼다.
@@ -291,7 +291,7 @@ hold
 - 다른 기계 job의 화면 글은 "Belongs to another computer"이고 이름은 선택 함수가 알 때만 보인다. 이유: 기계 기록을 다른 기계에 알리는 일은 이 계획 밖(폴더 sync)이라 그쪽에 기대지 않는다. (agent)
 - event job의 trigger는 다른 컴퓨터의 앱 event를 적을 수 있고, 그 job은 여전히 주인 기계에서만 돈다. 이유: 내 PC의 job이 VM의 monitoring 앱 event로 돌아야 하는데 job을 기계 사이에 옮기거나 두 기계에서 돌리면 같은 바깥 효과가 두 번 난다(위 "주인 기계"). 그러므로 trigger의 컴퓨터(event가 오는 곳)와 주인 기계(차례를 여는 곳)는 다른 개념이다. 컴퓨터는 만들 때 `mch_`로 풀어 저장해 이름 바꾸기에 흔들리지 않는다. 버린 안: 컴퓨터를 이름으로 저장하기(승인한 때와 다른 컴퓨터를 따라갈 수 있다). (사람 "구독하는 주체가 있을 거 아니야", agent)
 - 다른 컴퓨터의 event job도 한 번 승인하면 돈다. 승인 card는 어느 컴퓨터의 event인지 말한다. 이유: 같은 `app_…` id가 이 컴퓨터에도 있을 수 있어 컴퓨터를 말하지 않으면 사람이 이 컴퓨터의 앱 event로 읽고 승인한다. (agent, 독립 review의 지적)
-- **`workflow_start` job 승인 카드의 participant 단계 표시와 `full` 상향 시 자동 일시정지(`mode_escalated`)**: workflow의 기억된 권한 단계(`approvals.workflow_modes`)가 승인 시점에는 `workspace` 이하였는데 나중에 `full`로 올라가면, 사람이 승인하지 않은 무인 자율 범위로 job이 돌게 된다. 승인 시점의 단계를 `jobs.approved_modes_json`에 스냅샷해 두고, 어느 participant든 `full`로 올라가면 job을 자동 일시정지(`approval_paused_reason: "mode_escalated"`)해 대기 목록에서 재승인을 받게 한다("승인 뒤 할 일은 바뀌지 않는다" 원칙의 연장). (사람 2026-11-25 방향, 기술 결정 agent)
+- **`workflow_start` job 승인 카드의 participant 단계 표시와 `full` 상향 시 자동 일시정지(`mode_escalated`)**: workflow의 기억된 권한 단계(`approvals.workflow_modes`, key는 workflow 정의 id)가 승인 시점에는 `workspace` 이하였는데 나중에 `full`로 올라가면, 사람이 승인하지 않은 무인 자율 범위로 job이 돌게 된다. 승인 시점의 단계를 `jobs.approved_modes_json`에 스냅샷해 두고, 어느 participant든 `full`로 올라가면 job을 자동 일시정지(`approval_paused_reason: "mode_escalated"`)해 대기 목록에서 재승인을 받게 한다("승인 뒤 할 일은 바뀌지 않는다" 원칙의 연장). (사람 2026-11-25 방향, 기술 결정 agent)
 
 ## 열린 것
 

@@ -1,7 +1,7 @@
 id: orphan-sweep-deleted-by-absence
 title: 기동 때 고아 찾기가 ledger에 행이 없는 것을 지운 것으로 보아 새 ledger에서 앱 폴더를 모두 지울 뻔했다
 kind: mistake
-status: open
+status: fixed
 topic: planning
 modules: [packages/core/object-graph, packages/core/main]
 now: |
@@ -22,3 +22,8 @@ prevent: |
   - 사람의 file·secret·설정을 지우는 task의 brief 위험 test에 "ledger가 새것이거나 비었을 때 아무것도 지우지 않는다"를 넣는다.
 fix: |
   - (중간, 추천) 지울 때 같은 tx에 `object_removals` 기록을 남기고 기동 때는 그 기록의 정리만 다시 한다(task 안에서 고친다).
+closed: |
+  plan branch에 merge하기 전에 task 안에서 고쳤다. 지우기 tx가 지운 object마다 `object_removals`에 한 줄을 쓰고,
+  commit 뒤 정리와 설정 줄 정리가 다 되면 그 줄을 지운다. 기동 뒤에는 남은 줄의 정리만 다시 하고, 같은 id로 다시 생긴 object의 줄은
+  정리 없이 버린다. 폴더·secret·설정을 훑는 고아 찾기는 지웠다. architecture 문서 `object-graph.md`의 지키는 것 1이 이 규칙이다.
+guard: object-declarations_test.ts("새 ledger로 기동 뒤 정리를 돌려도 앱 폴더, tool 결과, 계정 폴더, secret, 설정은 그대로다"), orphans_test.ts("일지가 비면 새 ledger에 폴더가 있어도 아무것도 지우지 않고 …")

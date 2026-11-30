@@ -1,7 +1,7 @@
 id: app-socket-slot-never-released
 title: 지운 앱의 socket 자리를 돌려주지 않아 core 한 번 뜬 동안 64번째 앱부터 뜨지 못한다
 kind: bug
-status: open
+status: fixed
 topic: app-call
 modules: [packages/core/main, packages/core/apps]
 now: |
@@ -20,3 +20,9 @@ fix: |
     process가 끝난 뒤에만 돌려주면 그대로 지켜진다.
   - (큼) object가 사라질 때 딸린 메모리 상태를 한 곳에서 치우는 장치에 얹는다(`products/roadmap/object-graph.md` 단계 3).
     그 일이 먼저 되면 이 이슈는 그 안에서 닫힌다.
+closed: |
+  app supervisor가 socket 자리를 비어 있는 가장 작은 번호로 주고, 돌려준다: 자식 process가 끝난 것을 확인한 뒤,
+  core가 지운 앱을 forget할 때(지운 앱의 commit 뒤 정리), 띄우기 앞에서 실패했을 때(자격 요청 실패 등). 살아 있는 자식이 쥔
+  자리는 돌려주지 않아 같은 앱이 다시 뜰 때 같은 경로를 쓴다는 규칙은 그대로다. 앱마다의 process 안 표는 object graph의 owned 표가 되어
+  앱을 지우면 key가 빠진다(`architecture/object-graph.md`).
+guard: socket-slots_test.ts("자리는 비어 있는 가장 작은 번호를 주고 … 한도에서 멈춘다", "자리를 돌려주는 쪽은 살아 있는 자식이 쥔 key를 건드리지 않고 그 자식이 끝나면 돌려준다")

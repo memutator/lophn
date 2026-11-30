@@ -110,7 +110,7 @@ design에서 (2026-11-25):
 
 15. **workflow 단계 미리 정하기는 사람 자격의 저장소에 둔다.** workflow 파일(`workflow.yaml`, `flow.ts`)은 agent가 `EditWorkflow`·file tool로 쓰므로 거기에 단계를 두면 agent가 자기 단계를 올린다(불변식 "agent는 자기 권한을 넓히지 못한다", `workflow.md` 비목표 "unattended approval 규칙 변경"). 그래서:
     - StartBox 폼이 `lophn`·`custom` participant마다 단계를 보이고(기본은 그 agent 정의의 기본 단계, 없으면 전역 기본) 사람이 바꾼다. `StartWorkflow`(user만)에 `participant_modes`를 싣고 instance에 남긴다. 그 instance의 그 participant session은 그 단계로 연다.
-    - 폼의 "이 workflow 기본으로 기억"은 core 소유 설정(`approvals.workflow_modes`, key: project + workflow 이름 + participant)에 쓴다. 이 설정은 사람만 쓴다.
+    - 폼의 "이 workflow 기본으로 기억"은 core 소유 설정(`approvals.workflow_modes`, key: project + workflow 이름 + participant. 2026-11-30부터 key는 workflow 정의 id + participant다: `architecture/workflow.md`)에 쓴다. 이 설정은 사람만 쓴다.
     - job이 시작하는 instance는 그 기억된 단계를 쓰고, job 승인 카드가 쓰일 단계를 보인다. job 등록 승인이 그 단계의 허락이다. 승인 뒤 기억된 단계가 ④로 올라가면 그 job은 다시 승인을 받을 때까지 멈춘다("승인 뒤 할 일은 바뀌지 않는다", `job.md`).
     - sub-workflow는 부모 instance의 participant 단계보다 넓어지지 않는다(`min`).
     - harness(coding agent) participant는 이번 범위가 아니다(그쪽 권한은 harness 자신의 것, `roadmap/approval.md`).

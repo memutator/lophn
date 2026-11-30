@@ -224,6 +224,16 @@ components:
       boundaries: [events, storage, router, event-stream]
       paths: [packages/core/apps/events/, packages/core/remote/subscriptions.ts]
 
+  - id: architecture-object-graph
+    kind: doc
+    roles: [planner, lead]
+    description: "object 사이의 참조와 수명 설계: 종류와 참조 선언, 지울 때·보관할 때·이름 바꿀 때의 닫힌 정책, tx 안 걷는 순서, commit 뒤 정리와 다시 하기, 지운 일지와 기동 뒤 정리, `ObjectRemoved`, owned process 표, 미리 보기, 빠진 선언을 잡는 test."
+    path: project-docs/architecture/object-graph.md
+    change_reasons:
+      boundaries: [object-graph]
+      paths: [packages/core/main/daemon/object-declarations.ts, packages/core/main/daemon/wiring/object-graph.ts, packages/protocol/objects/]
+      note: 새 kind나 다른 module의 id를 담는 칸이 생길 때.
+
   - id: architecture-approval
     kind: doc
     roles: [planner, lead]

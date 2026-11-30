@@ -1,7 +1,7 @@
 id: deleted-agent-leaves-open-sessions-broken
 title: lophn agent를 삭제해도 기존에 열린 session 탭과 알림 기록이 남아 관련 기능이 먹통이 된다
 kind: bug
-status: open
+status: fixed
 topic: agent-definition
 modules:
   - packages/core/main
@@ -15,3 +15,10 @@ impact: |
 fix: |
   1. (추천, 중간) `SessionEnded { reason: "deleted" }`를 받는 shell(`workspace-window.tsx` 및 layout 정리)이 해당 session의 열린/저장된 `agent` 탭을 닫고, 알림 기록(`notices`) 및 이동 액션(`notice-action.ts`)에서 이미 삭제된 agent·session을 정리하거나 안전하게 안내한다. 잃는 것: 삭제된 agent의 과거 알림에서 대화로 바로 점프할 수는 없다.
   2. (작음) 열린 탭과 알림 진입 시 `not_found`를 받아 빈 상태 안내·닫기 버튼만 표시한다. 잃는 것: 삭제 직후 열린 탭과 죽은 알림 줄이 화면에 계속 남아 사람이 직접 치워야 한다.
+closed: |
+  agent 지우기가 object graph를 지나 그 agent의 session마다 `ObjectRemoved`(kind `session`)를 낸다(agent 자신은 kind `agent`).
+  workspace 창과 전역 float이 이 신호로 지운 session의 Agent 탭과 session 없는 그 agent의 새 탭을 닫는다. Agent 탭은 layout file에
+  저장되지 않아 다른 workspace의 저장된 layout에는 남는 탭이 없다.
+  "알림 기록에 지운 agent·session 참조가 남아 먹통"은 code와 맞지 않았다: 영구 알림 줄의 단추는 Home lophn의 새 대화를 열거나
+  받은 file 폴더를 열 뿐 session이나 agent로 가지 않는다. follow-up 항목을 열 때는 그 session이 아직 열려 있는지 읽고, 아니면 새 대화를 연다.
+guard: 없음(화면의 구독이라 test가 없다)

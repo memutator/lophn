@@ -8,7 +8,7 @@ import { parseBindingId } from "../../protocol/shell/keybindings.ts";
 export const WINDOW_SHORTCUT_CHANNEL = "shell:shortcut";
 
 /**
- * channel로 오는 binding id(`tab.close`, `desk.nth:3`, `palette.open`, `app.panel:<app>:<surface>`).
+ * channel로 오는 binding id(`tab.close`, `desk.nth:3`, `palette.open`, `app.panel:<app>`).
  * 표가 아는 모양만 받는다.
  */
 export type WindowShortcut = string;

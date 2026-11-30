@@ -22,9 +22,9 @@ import {
   pageViewInput,
   pageViewOpen,
 } from "../../../../protocol/lophn-agent/page-view.ts";
+import { createOwnedTables } from "../../../../protocol/objects/owned.ts";
 import { PHONE_TAB_TEXT } from "../../../../protocol/phone/drive.ts";
 import type { AuthenticatedContext } from "../../../../protocol/server/mod.ts";
-import { createOwnedTables } from "../../../../protocol/objects/owned.ts";
 import { createAppViews } from "../../../apps/views/mod.ts";
 import {
   createHostQueue,
@@ -145,14 +145,10 @@ function setup(
         : ({ runs_on: null, ...rows[session] } as AgentSessionRow),
     app: (app) => Promise.resolve(ok(app === APP ? {} : null)),
     preview: () =>
-      Promise.resolve(ok(running ? { release: id("rel", 1) } : null)),
-    screens: () =>
       Promise.resolve(
-        ok([
-          { key: "home", places: ["tab"] },
-          { key: "pocket", places: ["phone"] },
-        ]),
+        ok(running ? { release: null, bundle_hash: "a".repeat(64) } : null),
       ),
+    screens: () => Promise.resolve(ok([{ key: "pocket" }])),
     primaryDeviceName: () => Promise.resolve(ok(primary)),
     // project 1에만 `report`가 있다.
     artifactExists: (workspace, name) =>
@@ -249,7 +245,7 @@ test("--screen은 자기 앱 preview만 열고, 폰 화면은 기준 폰도 --de
   assert.equal(code(await bare.open(agent(2), screen("pocket"))), "not_found");
   assert.equal(code(await bare.open(agent(1), screen("nope"))), "not_found");
   assert.equal(code(await bare.open(agent(1), screen("pocket"))), "conflict");
-  assert.equal(code(await bare.open(agent(1), screen("home"))), "ok");
+  assert.equal(code(await bare.open(agent(1), screen("home"))), "not_found");
   assert.equal(code(await bare.open(person, screen("pocket", "Pixel"))), "ok");
 
   const paired = setup(true, "/nonexistent", undefined, "Pixel");
@@ -675,12 +671,20 @@ test("요청은 그 앱의 preview view를 연 기기에만 가고, live view나
             release: null,
             bundle_hash: "3".repeat(64),
             process_nonce: "pre",
+            declaration: {
+              bundle_hash: "3".repeat(64),
+              screen: { path: "/screens/main/index.html" },
+              screens: [],
+              phone_screens: [{ key: "home" }],
+              subscriptions: [],
+            },
           }),
         ),
       release: () =>
         ok({
           bundle_hash: "1".repeat(64),
-          screens: [{ key: "home", places: ["phone", "tab"] }],
+          screens: [],
+          phone_screens: [{ key: "home" }],
           subscriptions: [],
         }),
       phoneCapabilities: () => Promise.resolve(ok([])),

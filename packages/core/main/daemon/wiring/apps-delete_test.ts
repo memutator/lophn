@@ -6,17 +6,17 @@ import { test } from "node:test";
 
 import { createIdSource, ok } from "../../../../base/mod.ts";
 import { appDelete } from "../../../../protocol/apps/mod.ts";
-import {
-  TargetAuthorization,
-  type Tx,
-} from "../../../../protocol/server/mod.ts";
 import type { FollowUpItem, Id } from "../../../../protocol/base/mod.ts";
 import {
   sendMessage,
   workspaceSessionOpen,
 } from "../../../../protocol/lophn-agent/mod.ts";
+import {
+  TargetAuthorization,
+  type Tx,
+} from "../../../../protocol/server/mod.ts";
 import { APP_OBJECTS } from "../../../apps/objects.ts";
-import { SKILL_DEPLOYMENT_SETTINGS } from "../../../lophn-agent/extensions/objects.ts";
+import { createAppCommands } from "../../../apps/registration/commands.ts";
 import { CONFIG_OBJECT_REFERENCES } from "../../../config/object-references.ts";
 import { quickLaunchSetting } from "../../../config/shell-settings.ts";
 import {
@@ -24,16 +24,16 @@ import {
   listFollowUps,
   WORKSPACE_LIFECYCLE_SCHEMA_STEP,
 } from "../../../follow-ups/mod.ts";
+import { SKILL_DEPLOYMENT_SETTINGS } from "../../../lophn-agent/extensions/objects.ts";
 import { createObjectGraphMain } from "../../../object-graph/main.ts";
 import { OBJECTS_CHANGED_TOPIC } from "../../../object-graph/ports.ts";
 import { createObjectRegistry } from "../../../object-graph/registry.ts";
-import { createAppCommands } from "../../../apps/registration/commands.ts";
+import { createCommandDispatch } from "../../../storage/ledger/dispatch.ts";
 import {
   afterCommit,
   openConnection,
   requestPrincipal,
 } from "../../../storage/ledger/mod.ts";
-import { createCommandDispatch } from "../../../storage/ledger/dispatch.ts";
 import { createSql } from "../../../storage/ledger/sqlite.ts";
 import { TEAMS, WIRINGS } from "../assembly.ts";
 import { OBJECT_DECLARATIONS } from "../object-declarations.ts";
@@ -79,11 +79,8 @@ test("app.delete가 끝나면 그 앱의 폴더와 고정만 지워지고 다른
 
     const settings: Record<string, unknown> = {
       [quickLaunchSetting.key]: {
-        order: [`pin:${GONE}:main`, `pin:${KEPT}:main`],
-        apps: [
-          { app: GONE, surface: "main" },
-          { app: KEPT, surface: "main" },
-        ],
+        order: [`pin:${GONE}`, `pin:${KEPT}`],
+        apps: [{ app: GONE }, { app: KEPT }],
       },
     };
     // 배포 기록은 앱 id로 앱을 가리킨다. 지운 앱의 것만 거두어진다.
@@ -183,8 +180,8 @@ test("app.delete가 끝나면 그 앱의 폴더와 고정만 지워지고 다른
     ]);
     assert.deepStrictEqual(settings["coding-agent.deployed_skills"], []);
     assert.deepStrictEqual(settings[quickLaunchSetting.key], {
-      order: [`pin:${KEPT}:main`],
-      apps: [{ app: KEPT, surface: "main" }],
+      order: [`pin:${KEPT}`],
+      apps: [{ app: KEPT }],
     });
   } finally {
     await chmod(`${root}/apps/${GONE}/bundles/h`, 0o755).catch(() => {});
@@ -669,15 +666,12 @@ test("앱을 지우면 실제 ledger의 전체 step 위에서 그 앱의 기록,
 
     const settings: Record<string, unknown> = {
       "shell.quick_launch": {
-        order: [`pin:${A}:main`, `pin:${B}:main`],
-        apps: [
-          { app: A, surface: "main" },
-          { app: B, surface: "main" },
-        ],
+        order: [`pin:${A}`, `pin:${B}`],
+        apps: [{ app: A }, { app: B }],
       },
       "shell.app_launch": {
-        [`${A}:main`]: { open: "dock" },
-        [`${B}:main`]: { open: "dock" },
+        [`${A}`]: { open: "dock" },
+        [`${B}`]: { open: "dock" },
       },
       "shell.sidebar_panels_off": [
         { app: A, screen: "s" },
@@ -922,11 +916,11 @@ test("앱을 지우면 실제 ledger의 전체 step 위에서 그 앱의 기록,
     assert.strictEqual(await exists(`${root}/agents/lophn_${B}.md`), true);
     // 설정: A를 가리키는 것만 빠진다.
     assert.deepStrictEqual(settings["shell.quick_launch"], {
-      order: [`pin:${B}:main`],
-      apps: [{ app: B, surface: "main" }],
+      order: [`pin:${B}`],
+      apps: [{ app: B }],
     });
     assert.deepStrictEqual(settings["shell.app_launch"], {
-      [`${B}:main`]: { open: "dock" },
+      [`${B}`]: { open: "dock" },
     });
     for (const key of [
       "shell.sidebar_panels_off",

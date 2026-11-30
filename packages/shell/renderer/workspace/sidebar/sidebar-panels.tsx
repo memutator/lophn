@@ -121,7 +121,6 @@ function AppSidebarBody(props: {
           app={props.app}
           mode="live"
           release={props.release}
-          screen={props.screen}
           place="sidebar"
           workspace={workspace}
           label={props.label}

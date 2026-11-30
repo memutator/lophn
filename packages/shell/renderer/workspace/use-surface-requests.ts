@@ -264,7 +264,7 @@ export function useSurfaceRequests(args: Args): void {
             fields: {
               ...current.fields,
               ...(device === null ? {} : { device, device_at: Date.now() }),
-              ...(screen === null ? {} : { screen }),
+              screen,
             },
           }));
           done();

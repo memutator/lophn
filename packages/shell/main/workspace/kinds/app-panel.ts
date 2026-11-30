@@ -9,7 +9,6 @@ const layout = z.strictObject({
   key: tabKey,
   title: z.string().min(1).max(200).optional(),
   app: appId,
-  surface: z.string().min(1).max(128),
 });
 
 type AppPanelLayout = z.infer<typeof layout>;

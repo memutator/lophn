@@ -10,11 +10,10 @@ const APP = "app_00000000000000000000000000";
 const PRJ = "prj_00000000000000000000000000";
 const MACHINE = "mch_00000000000000000000000000";
 const HOME = { kind: "home" } as const;
-const panel = (screen: string) => ({
+const panel = () => ({
   kind: "app_panel",
-  key: `global:${APP}:${screen}`,
+  key: `global:${APP}`,
   app: APP,
-  surface: screen,
 });
 const RECT = { x: 10, y: 20, width: 400, height: 300 };
 
@@ -32,7 +31,7 @@ test("쓴 전역 float 목록이 그대로 읽히고, 틀린 파일이나 다른
     const store = createGlobalFloatsStore(root);
     assert.deepEqual(await store.read(), []);
     const floats = [
-      { workspace: HOME, tab: panel("main"), rect: RECT, minimized: false },
+      { workspace: HOME, tab: panel(), rect: RECT, minimized: false },
       {
         workspace: { kind: "project", id: PRJ, machine: MACHINE },
         tab: {
@@ -92,7 +91,7 @@ test("쓴 전역 float 목록이 그대로 읽히고, 틀린 파일이나 다른
     await writeFile(
       file,
       JSON.stringify({
-        schema_version: 4,
+        schema_version: 5,
         floats: [unknown, legacyTerminal, floats[1]],
       }),
     );

@@ -5,22 +5,21 @@ import { useEffect, useMemo, useState } from "react";
 import type { LophnShellViewsApi } from "../../ipc/app-frame.ts";
 import { TopBar } from "../desktop/top-bar/top-bar.tsx";
 import { useAppViews } from "./app-views.tsx";
+import styles from "./app-window.module.css";
 import { EmbeddedView } from "./embedded-view.tsx";
 import {
   createWebviewHost,
   WebviewHostProvider,
   WebviewLayer,
 } from "./webview-host.tsx";
-import styles from "./app-window.module.css";
 
 interface AppWindowProps {
   app: string;
   release: string;
-  screen: string;
   views: LophnShellViewsApi;
 }
 
-export function AppWindow({ app, release, screen, views }: AppWindowProps) {
+export function AppWindow({ app, release, views }: AppWindowProps) {
   const deps = useAppViews();
   const [name, setName] = useState(app);
   useEffect(() => {
@@ -50,7 +49,6 @@ export function AppWindow({ app, release, screen, views }: AppWindowProps) {
             app={app}
             mode="live"
             release={release}
-            screen={screen}
             place="tab"
             workspace={{ kind: "app", id: app, folders: [] }}
             label={name}

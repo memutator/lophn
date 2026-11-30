@@ -7,13 +7,11 @@ export const BUILTIN_QUICK = ["terminal", "browser", "app", "search"] as const;
 
 export interface QuickPin {
   readonly app: string;
-  readonly surface: string;
 }
 
-export const pinId = (pin: QuickPin): string => `pin:${pin.app}:${pin.surface}`;
+export const pinId = (pin: QuickPin): string => `pin:${pin.app}`;
 
-const sameQuickPin = (a: QuickPin, b: QuickPin) =>
-  a.app === b.app && a.surface === b.surface;
+const sameQuickPin = (a: QuickPin, b: QuickPin) => a.app === b.app;
 
 export const isPinned = (quick: WorkspaceQuick | undefined, pin: QuickPin) =>
   quick?.apps.some((item) => sameQuickPin(item, pin)) ?? false;
@@ -72,7 +70,7 @@ export function setPinned(
   const apps = (quick?.apps ?? []).filter((item) => !sameQuickPin(item, pin));
   // main schema의 상한과 같다.
   if (on && apps.length >= PINS_MAX) return quick ?? { order: [], apps: [] };
-  if (on) apps.push({ app: pin.app, surface: pin.surface });
+  if (on) apps.push({ app: pin.app });
   // 고정을 풀면 그 단추의 꺼짐 표시도 버린다.
   const hidden = (quick?.hidden ?? []).filter((id) => on || id !== pinId(pin));
   return {

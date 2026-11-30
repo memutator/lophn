@@ -17,8 +17,6 @@ import styles from "./quick-launch.module.css";
 export interface QuickPinButton {
   id: string;
   app: string;
-  /** 단추가 여는 앱 panel 화면. 사람이 단 단축키(`appPanelBindingId`)를 찾는 데 쓴다. */
-  surface: string;
   label: string;
   onOpen: () => void;
 }
@@ -56,7 +54,7 @@ export interface QuickLaunch {
 function QuickPin({ pin }: { pin: QuickPinButton }) {
   // 앱이 선언한 icon이 없으면 기본 앱 panel 아이콘이다. 빠른 실행 고정은 이 컴퓨터의 앱이다.
   const icon = useAppIcon(pin.app, null);
-  const keys = useKeyLabel()(appPanelBindingId(pin.app, pin.surface));
+  const keys = useKeyLabel()(appPanelBindingId(pin.app));
   return (
     <Tooltip
       content={

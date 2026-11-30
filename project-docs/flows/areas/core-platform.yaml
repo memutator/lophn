@@ -820,7 +820,7 @@ flows:
     title: "ledger 밖 data root 파일의 data step을 한 번씩 적용한다"
     actor: system
     entries: [system:data-steps-apply]
-    uses: [system:settings-call-policy-private, system:settings-call-policy-no-agents, system:settings-places-default-on, system:settings-coding-gui-flag, system:apps-sealed-marker, system:artifacts-container, system:domains-place-data, system:domains-retire, system:lophn-split-per-workspace, system:settings-call-policy-workspaces, system:shell-workspace-layouts, system:workflows-participant-workspace, system:workflows-definition-ids, system:shell-global-floats-tabs, system:shell-agent-tabs-unsaved, system:remote-host-key-machine, system:projects-born-identity, system:shell-viewer-roster, system:shell-viewer-drop]
+    uses: [system:settings-call-policy-private, system:settings-call-policy-no-agents, system:settings-places-default-on, system:settings-coding-gui-flag, system:apps-sealed-marker, system:artifacts-container, system:domains-place-data, system:domains-retire, system:lophn-split-per-workspace, system:settings-call-policy-workspaces, system:shell-workspace-layouts, system:workflows-participant-workspace, system:workflows-definition-ids, system:shell-global-floats-tabs, system:shell-agent-tabs-unsaved, system:shell-app-panel-one-screen, system:remote-host-key-machine, system:projects-born-identity, system:shell-viewer-roster, system:shell-viewer-drop]
     boundary: [core]
     code: [packages/core/storage/migration/data-steps.ts, packages/core/main/daemon/core.ts, packages/core/main/daemon/wiring/context.ts]
     steps:
@@ -1967,6 +1967,30 @@ flows:
         code: unavailable
         observe: ["process:stdout start_failed other"]
         when: "읽기나 쓰기가 실패했다"
+    crosses_process: false
+    risk: [data-loss]
+
+  - id: shell-app-panel-one-screen
+    title: 저장된 앱 panel의 화면 key를 앱 id로 옮긴다
+    actor: system
+    entries: [system:shell-app-panel-one-screen]
+    boundary: [shell, config]
+    code: [packages/core/main/daemon/wiring/app-screen-steps.ts]
+    steps:
+      - "작업대 layout의 앱 panel 탭에서 surface를 빼고 quick launch를 앱 단위로 옮긴다. 판 14는 15로 올리고 commands가 남은 판 13은 판을 유지한다"
+      - "전역 float 판 4와 설정의 quick launch, app launch, keybindings를 앱 단위로 옮긴다. 겹치면 첫 값을 남긴다. 전역 float은 기계와 앱으로 구분해 판 5를 쓴다"
+      - "다른 kind와 설정, 옮길 수 없는 항목을 보존한다. 바꿀 것이 없는 파일이나 읽을 수 없는 JSON을 그대로 둔다"
+    outcomes:
+      - id: migrated
+        when: "layout, 전역 float 또는 설정을 앱 하나 단위로 옮겼다"
+        observe: ["disk:layout, global-floats.json, settings.json"]
+      - id: skipped
+        when: "옮길 것이 없거나 변환 대상 파일이 아니다"
+        observe: ["disk:변화 없음"]
+      - id: failed
+        code: unavailable
+        when: "파일 읽기나 쓰기가 실패했다"
+        observe: ["process:stdout start_failed other"]
     crosses_process: false
     risk: [data-loss]
 

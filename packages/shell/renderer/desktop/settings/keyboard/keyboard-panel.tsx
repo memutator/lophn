@@ -1,6 +1,12 @@
 // Settings › Keyboard. 작업대 단축키를 command마다 한 줄로 보이고 바꾼다. 줄은 이름 아래 작은 설명이 있고, 위의
 // 검색 칸이 이름·설명·키로 줄을 거른다. 키 칸을 누르면 그 줄이 새 키를 받고, 받은 키는 바로 저장해 창의
 // keybinding service와 main에 덮는다. 번호 줄(n번째 탭, split의 n번째 쪽)은 modifier 하나를 받아 모든 번호에 붙인다.
+
+import { t } from "@lophn/i18n";
+import { ErrorState, Loading, Skeleton } from "@lophn/ui/feedback";
+import { SearchFilter } from "@lophn/ui/input";
+import { Tooltip } from "@lophn/ui/overlay";
+import { Button, IconButton, Kbd } from "@lophn/ui/primitives";
 import {
   type KeyboardEvent,
   useEffect,
@@ -9,49 +15,44 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { Tooltip } from "@lophn/ui/overlay";
-import { Button, IconButton, Kbd } from "@lophn/ui/primitives";
-import { ErrorState, Loading, Skeleton } from "@lophn/ui/feedback";
-import { SearchFilter } from "@lophn/ui/input";
-import { t } from "@lophn/i18n";
-
+import { settingsList } from "../../../../../protocol/config/file.ts";
 import {
   APP_PANEL,
+  bindingId,
   checkChord,
   chordLabel,
   chordOfInput,
   findConflicts,
   type KeyPlatform,
   modifierLabel,
-  bindingId,
 } from "../../../../../protocol/shell/keybindings.ts";
-import {
-  KEY_CAPTURE_ATTRIBUTE,
-  type KeymapEntry,
-} from "../../../commands/window.ts";
 import { SEQUENCE_WAIT_MS } from "../../../commands/keybinding-service.ts";
 import {
   useContributedCommands,
   useWindowCommands,
 } from "../../../commands/react.tsx";
+import {
+  KEY_CAPTURE_ATTRIBUTE,
+  type KeymapEntry,
+} from "../../../commands/window.ts";
 import { actionIcons, settingsIcons } from "../../../icons/mod.ts";
 import { panelChoices } from "../../../workspace/app-panel-tab.tsx";
 import { useAppPanelApps } from "../../../workspace/project-settings/quick-launch-editor.tsx";
-import { settingsList } from "../../../../../protocol/config/file.ts";
 import { useCoreRead } from "../../connection/core-read.ts";
 import { effectiveOf } from "../declared.ts";
 import styles from "../settings.module.css";
+import { KEYBINDINGS_KEY, storedOf } from "./core-source.ts";
 import {
   appRows,
   conflictClearKeys,
   contextName,
   contributedBindings,
-  keymapBindings,
   contributedDefaults,
   contributedRows,
   filterRows,
-  type KeyRow,
   type KeymapLine,
+  type KeyRow,
+  keymapBindings,
   keyRows,
   modifierOfInput,
   nameOfIds,
@@ -64,7 +65,6 @@ import {
   withKeys,
   withoutPlatform,
 } from "./model.ts";
-import { KEYBINDINGS_KEY, storedOf } from "./core-source.ts";
 import type { KeyboardSource, StoredKeybindings } from "./source.ts";
 
 const NO_KEYMAP: readonly KeymapEntry[] = [];
@@ -184,7 +184,15 @@ export function KeyboardPanel({ source }: { source: KeyboardSource }) {
     ...contributedRows(contributions, platform, overrides),
     ...(appsLoading
       ? []
-      : appRows(appsFailed ? null : panelChoices(apps), overrides)),
+      : appRows(
+          appsFailed
+            ? null
+            : panelChoices(apps).map(({ app, title }) => ({
+                app,
+                label: title,
+              })),
+          overrides,
+        )),
   ];
   const names = nameOfIds(rows);
   const conflictList = findConflicts(

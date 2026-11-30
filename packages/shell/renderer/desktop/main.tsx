@@ -526,20 +526,10 @@ export function Desktop({
         startLophn={route.newSession}
       />
     );
-  } else if (
-    route.space === "app-window" &&
-    route.app &&
-    route.release &&
-    route.screen
-  ) {
+  } else if (route.space === "app-window" && route.app && route.release) {
     // 앱 전용 창은 앱 화면 하나만 그린다. core 연결을 기다리지 않는다.
     space = views ? (
-      <AppWindow
-        app={route.app}
-        release={route.release}
-        screen={route.screen}
-        views={views}
-      />
+      <AppWindow app={route.app} release={route.release} views={views} />
     ) : null;
   } else if (route.space === "settings" && catalog) {
     globalFloats = true;

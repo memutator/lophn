@@ -6,7 +6,15 @@
 // operation은 `app:call-operation`(app-call.ts)이 이 view의 id로만 부른다.
 // 다른 기계의 앱 화면(live만)은 그 기계의 core가 view 표·화면 byte·grant를 내준다(`machines/call`). 그 view의 partition과
 // host label에 기계가 들어 이 컴퓨터와 다른 기계의 같은 앱이 저장소와 origin을 나누지 않는다(session-policy.ts).
+
+import type { AnnotateViewPort } from "../../ipc/annotation.ts";
 import { APP_EVENT_CHANNEL } from "../../ipc/app-events.ts";
+import {
+  type AppConnector,
+  type CoreCaller,
+  failure,
+  type Outcome,
+} from "./app-connection.ts";
 import {
   appEntryUrl,
   createFileReader,
@@ -14,20 +22,13 @@ import {
   type ScreenTarget,
   type Upstream,
 } from "./app-protocol.ts";
-import {
-  type AppConnector,
-  type CoreCaller,
-  failure,
-  type Outcome,
-} from "./app-connection.ts";
-import type { ViewDiagnostics, ViewEvent } from "./diagnostics.ts";
 import { bindView, type OpenRequest } from "./binding.ts";
 import { nextHealth, reopenable, type ViewHealth } from "./crash.ts";
+import type { ViewDiagnostics, ViewEvent } from "./diagnostics.ts";
 import { navigationAllowed } from "./network-policy.ts";
-import type { AnnotateViewPort } from "../../ipc/annotation.ts";
 import {
-  appHostLabel,
   type AppSessionHandle,
+  appHostLabel,
   createAppSessions,
 } from "./session-policy.ts";
 import {
@@ -38,8 +39,8 @@ import {
   type BoundView,
   boundViewOf,
   type CardDisplay,
-  checkOpen,
   type ConnectionState,
+  checkOpen,
   type GuestContents,
   sameConnection,
   stateOf as state,
@@ -417,7 +418,7 @@ export function createAppFrame(deps: AppFrameDeps) {
         mode: input.mode,
         app: input.app,
         release: input.release,
-        screen: input.screen,
+        ...(input.screen === undefined ? {} : { screen: input.screen }),
         place: input.place,
         ...(input.params === undefined ? {} : { params: input.params }),
         ...(input.workspace === undefined

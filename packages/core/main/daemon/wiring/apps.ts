@@ -177,6 +177,7 @@ import {
   type AppViews,
   appViewHandlers,
   createAppViews,
+  readPreviewViewDeclaration,
 } from "../../../apps/views/mod.ts";
 import { createWidgets } from "../../../apps/widgets/mod.ts";
 import { openWriteLink, type WriteLink } from "../../../apps/write-link.ts";
@@ -543,13 +544,35 @@ export const appsWiring: WiringFactory = () => {
                 : null,
             );
           },
-          preview: (app) => readyPreview(appsControl, app),
+          async preview(app) {
+            const ready = await readyPreview(appsControl, app);
+            if (!ready.ok || ready.value === null) return ready;
+            const parsed = await readPreviewViewDeclaration(
+              ctx.root.path,
+              app,
+              ready.value.bundle_hash,
+            );
+            if (!parsed.ok) return parsed;
+            const declaration = parsed.value;
+            return ok({
+              ...ready.value,
+              declaration: {
+                bundle_hash: ready.value.bundle_hash,
+                screen: declaration.screen,
+                screens: declaration.screens,
+                phone_screens: declaration.phone_screens ?? [],
+                subscriptions: [],
+              },
+            });
+          },
           release(app, release) {
             const loaded = loadActiveDeclaration(link.sql, app, release);
             if (!loaded.ok) return loaded;
             if (loaded.value === null) return ok(null);
             return ok({
               bundle_hash: loaded.value.release.bundle_hash,
+              screen: loaded.value.declaration.screen,
+              phone_screens: loaded.value.declaration.phone_screens ?? [],
               screens: loaded.value.declaration.screens,
               subscriptions: loaded.value.declaration.subscriptions ?? [],
             });

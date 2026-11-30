@@ -604,6 +604,10 @@ files:
       - shell-global-floats-tabs:moved
     note: "판 1 전역 float 파일을 앱 panel 탭 판 2로 옮기는 data step. rect, 접힘, 고정을 잃지 않고 다시 돌아도 같다"
 
+  - path: packages/core/main/daemon/wiring/app-screen-steps_test.ts
+    covers: [shell-app-panel-one-screen:migrated, shell-app-panel-one-screen:skipped]
+    note: "layout 판 14와 13, 전역 float, 세 설정을 옮기고 기계와 앱별 첫 유효 값과 다른 값 보존, 변환 못 하는 파일, 다시 돌렸을 때 같은 byte를 본다"
+
   - path: packages/core/main/daemon/wiring/shell-agent-tabs_test.ts
     covers:
       - shell-agent-tabs-unsaved:stripped

@@ -4,6 +4,9 @@
 //
 // view를 여는 일은 main이 한다(openApp). main이 만든 src가 바뀌면(열기, crash 뒤 다시 열기) 그릇이 같은
 // 자리에서 element를 새로 만든다. view_session은 main이 미는 state로 갱신된다.
+
+import { t } from "@lophn/i18n";
+import { ErrorState, Loading, Skeleton } from "@lophn/ui/feedback";
 import {
   createContext,
   type ReactNode,
@@ -12,8 +15,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { t } from "@lophn/i18n";
-import { ErrorState, Loading, Skeleton } from "@lophn/ui/feedback";
 
 import type {
   AppFrameViewState,
@@ -22,13 +23,13 @@ import type {
 } from "../../ipc/app-frame.ts";
 import { useReportViewVisible } from "../conversation/report-visible.ts";
 import { type ShellHead, useAppTabHead } from "./app-tab-head.tsx";
+import styles from "./embedded-view.module.css";
 import { createViewKeeps, type ViewKeeps } from "./view-keeps.ts";
 import {
   useViewLayer,
   useWebviewHost,
   useWebviewSlot,
 } from "./webview-host.tsx";
-import styles from "./embedded-view.module.css";
 
 const ViewKeepsContext = createContext<ViewKeeps | null>(null);
 
@@ -41,31 +42,35 @@ export { createViewKeeps };
 
 type Phase = "opening" | "ready" | "failed";
 
-type EmbeddedViewProps = AppViewOpen & {
-  /** shell preload의 view 통로. */
-  views: LophnShellViewsApi;
-  /** 오류 문구에 쓰는 사람 말 이름. */
-  label: string;
-  /** false면 view를 남긴 채 숨긴다(다른 탭·다른 공간). */
-  shown?: boolean;
-  onState?(state: AppFrameViewState): void;
-  /**
-   * 탭 key처럼 mount가 바뀌어도 같은 view를 이어 쓸 이름. 주면 unmount할 때 view를 닫지 않고
-   * 숨겨 보관하며, 닫는 일은 보관소의 주인이 한다. ViewKeepsProvider가 없으면 무시된다.
-   */
-  keepKey?: string;
-  /**
-   * 열기 실패를 그 자리 안내로 바꾼다. code는 main이 준 거절 code다. null이면 기본 오류와
-   * 다시 열기를 둔다.
-   */
-  renderFailure?(code: string, retry: () => void): ReactNode | null;
-  /** 열기가 거절됐다. code는 main이 준 거절 code다. */
-  onFailed?(code: string): void;
-  /** 앱이 올린 탭 머리 줄을 이 자리가 선 card 칸의 머리 줄에 그린다. 탭 하나를 차지하는 화면만 준다. */
-  tabHead?: boolean;
-  /** tabHead일 때 shell이 머리 줄에 더하는 것(app-tab-head.tsx의 ShellHead). */
-  shellHead?: ShellHead;
-};
+type EmbeddedViewProps = AppViewOpen &
+  (
+    | { place: "phone" | "card"; screen: string }
+    | { place: Exclude<AppViewOpen["place"], "phone" | "card">; screen?: never }
+  ) & {
+    /** shell preload의 view 통로. */
+    views: LophnShellViewsApi;
+    /** 오류 문구에 쓰는 사람 말 이름. */
+    label: string;
+    /** false면 view를 남긴 채 숨긴다(다른 탭·다른 공간). */
+    shown?: boolean;
+    onState?(state: AppFrameViewState): void;
+    /**
+     * 탭 key처럼 mount가 바뀌어도 같은 view를 이어 쓸 이름. 주면 unmount할 때 view를 닫지 않고
+     * 숨겨 보관하며, 닫는 일은 보관소의 주인이 한다. ViewKeepsProvider가 없으면 무시된다.
+     */
+    keepKey?: string;
+    /**
+     * 열기 실패를 그 자리 안내로 바꾼다. code는 main이 준 거절 code다. null이면 기본 오류와
+     * 다시 열기를 둔다.
+     */
+    renderFailure?(code: string, retry: () => void): ReactNode | null;
+    /** 열기가 거절됐다. code는 main이 준 거절 code다. */
+    onFailed?(code: string): void;
+    /** 앱이 올린 탭 머리 줄을 이 자리가 선 card 칸의 머리 줄에 그린다. 탭 하나를 차지하는 화면만 준다. */
+    tabHead?: boolean;
+    /** tabHead일 때 shell이 머리 줄에 더하는 것(app-tab-head.tsx의 ShellHead). */
+    shellHead?: ShellHead;
+  };
 
 export function EmbeddedView(props: EmbeddedViewProps) {
   const { views, app, screen, place, label, onState } = props;
@@ -118,7 +123,7 @@ export function EmbeddedView(props: EmbeddedViewProps) {
     const input: AppViewOpen = {
       app,
       ...target,
-      screen,
+      ...(screen === undefined ? {} : { screen }),
       place,
       ...(paramsJson === "" ? {} : { params: JSON.parse(paramsJson) }),
       ...(workspaceJson === "" ? {} : { workspace: JSON.parse(workspaceJson) }),
@@ -130,7 +135,7 @@ export function EmbeddedView(props: EmbeddedViewProps) {
       app,
       target.mode,
       target.release,
-      screen,
+      ...(screen === undefined ? [] : [screen]),
       place,
       paramsJson,
       workspaceJson,

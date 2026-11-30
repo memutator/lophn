@@ -173,15 +173,14 @@ export const annotationSendInputSchema = z
     (value) =>
       value.annotations.every((item) =>
         value.target.kind === "app"
-          ? (item.release !== null || item.preview_bundle !== null) &&
-            item.view.screen !== null
+          ? item.release !== null || item.preview_bundle !== null
           : item.release === null &&
             item.preview_bundle === null &&
             item.view.screen === null,
       ),
     {
       message:
-        "app annotations carry a release or a preview bundle and a screen, others do not",
+        "app annotations carry a release or a preview bundle; other annotations have neither and no screen",
     },
   );
 const annotationSendOutputSchema = z.object({

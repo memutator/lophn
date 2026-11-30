@@ -19,7 +19,7 @@ export interface OpenRequest {
   mode: ViewMode;
   app: string;
   release: string | null;
-  screen: string;
+  screen?: string;
   place: Place;
   params?: Record<string, unknown>;
   workspace?: PlaceWorkspace;
@@ -27,6 +27,7 @@ export interface OpenRequest {
 
 interface OpenOutput {
   release: string | null;
+  screen: string;
   bundle_hash: string;
   process_nonce: string;
   phone_capabilities: string[];
@@ -40,6 +41,7 @@ function mapped(error: { code: string; message: string }): Outcome<never> {
     case "invalid_input":
     case "forbidden":
     case "conflict":
+    case "unavailable":
       return failure(error.code, error.message);
     default:
       return failure("unavailable", "app is not available");
@@ -64,7 +66,7 @@ export async function bindView(
         app: request.app,
         mode: request.mode,
         release: opened.release,
-        screen: request.screen,
+        screen: opened.screen,
         place: request.place,
         ...(opened.params === null ? {} : { params: opened.params }),
         ...(request.workspace === undefined

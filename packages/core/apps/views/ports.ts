@@ -1,6 +1,8 @@
 import type { Result } from "../../../base/mod.ts";
 import type {
+  AppScreenDeclaration,
   InputSchema,
+  PhoneScreenDeclaration,
   SubscriptionDeclaration,
 } from "../../../protocol/apps/declaration/mod.ts";
 import type { AppViewEventPayload } from "../../../protocol/apps/views.ts";
@@ -11,6 +13,8 @@ import type { AppToolCallPath, AppToolLookup } from "../ports.ts";
 /** 그 release의 고정 선언 가운데 view 표가 쓰는 것. */
 export interface ReleaseView {
   bundle_hash: string;
+  screen?: AppScreenDeclaration;
+  phone_screens: readonly Pick<PhoneScreenDeclaration, "key" | "params">[];
   screens: readonly {
     key: string;
     places: readonly string[];
@@ -34,6 +38,7 @@ export interface AppViewsPorts {
       release: string | null;
       bundle_hash: string;
       process_nonce: string;
+      declaration: ReleaseView;
     } | null>
   >;
   /** 그 앱의 release 선언. 없는 release·다른 앱의 release는 null. */

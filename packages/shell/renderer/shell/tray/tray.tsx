@@ -4,6 +4,10 @@
 // 열린 popup은 창의 TrayMemory에 있고 Desktop이 workspace 밖에 놓은 TrayPopupLayer가 그린다. workspace를 옮겨 Tray 단추 줄이 새로 서도
 // pin한 popup은 다시 mount되지 않는다(앱 화면도 다시 load되지 않는다). pin하지 않은 popup은 단추 줄이 내려갈 때 닫힌다.
 // popup은 자기 <webview> 그릇을 가진다: 닫으면 화면도 닫히고 다시 열면 새로 load된다.
+
+import { t } from "@lophn/i18n";
+import { Tooltip } from "@lophn/ui/overlay";
+import { IconToggle } from "@lophn/ui/primitives";
 import {
   type ReactNode,
   useCallback,
@@ -13,12 +17,15 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { t } from "@lophn/i18n";
-import { Tooltip } from "@lophn/ui/overlay";
-import { IconToggle } from "@lophn/ui/primitives";
 
 import type { TrayTone, TrayValue } from "../../../../protocol/apps/tray.ts";
 import { AppTabIcon } from "../../app-frame/app-icon.tsx";
+import { useNotRunningFailure } from "../../app-frame/app-not-running.tsx";
+import {
+  HeadControls,
+  HeadSlotScope,
+  useHeadSlot,
+} from "../../app-frame/app-tab-head.tsx";
 import {
   type AppScreens,
   appScreenLabel,
@@ -26,12 +33,6 @@ import {
   useAppViews,
   useAppWorkspace,
 } from "../../app-frame/app-views.tsx";
-import {
-  HeadControls,
-  HeadSlotScope,
-  useHeadSlot,
-} from "../../app-frame/app-tab-head.tsx";
-import { useNotRunningFailure } from "../../app-frame/app-not-running.tsx";
 import { EmbeddedView } from "../../app-frame/embedded-view.tsx";
 import {
   createWebviewHost,
@@ -39,11 +40,11 @@ import {
   WebviewLayer,
   webviewSupported,
 } from "../../app-frame/webview-host.tsx";
-import { shellIcons } from "../../icons/mod.ts";
 import {
   byTrayOrder,
   type SidebarPanelPick,
 } from "../../desktop/settings/quick-launch/source.ts";
+import { shellIcons } from "../../icons/mod.ts";
 import {
   type PopupContent,
   type PopupPlace,
@@ -129,7 +130,6 @@ function PopupBody({
       app={item.app}
       mode="live"
       release={item.release}
-      screen={item.screen}
       place="tray"
       workspace={workspace}
       label={item.label}

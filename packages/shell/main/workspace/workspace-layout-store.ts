@@ -23,7 +23,7 @@ import {
 export type WorkspaceLayoutStoreDeps = Partial<StoreDeps> & {
   /**
    * 판 13 layout의 `commands`를 core(`project_commands/import`)로 옮긴다.
-   * 성공(true)하면 판 14로 저장해 `commands`를 지우고, 실패(false)하면 판 13 파일을 유지해 다음에 다시 시도한다.
+   * 성공(true)하면 판 15로 저장해 `commands`를 지우고, 실패(false)하면 판 13 파일을 유지해 다음에 다시 시도한다.
    */
   migrateCommands?: (
     project: string,

@@ -1,20 +1,21 @@
 // 앱 화면의 view binding(`app_views/*`)과 `AppViewEvent`. shell main과 폰 host가 같은 표를 쓴다.
 import { err, ok, type Result } from "../../../base/mod.ts";
 import {
+  type AppViewsOpenInput,
   appViewsCall,
   appViewsClose,
   appViewsOpen,
-  type AppViewsOpenInput,
 } from "../../../protocol/apps/views.ts";
+import type { ObjectGraphMain } from "../../object-graph/ports.ts";
 import type { MemoryHandler } from "../../server/mod.ts";
 import { callView } from "./call.ts";
 import { deliverAppEvent, type PublishedAppEvent } from "./events.ts";
 import type { AppViewsPorts } from "./ports.ts";
-import type { ObjectGraphMain } from "../../object-graph/ports.ts";
 import { createViewTable } from "./table.ts";
 
-export type { AppViewsPorts, ReleaseView } from "./ports.ts";
+export { readPreviewViewDeclaration } from "./preview-declaration.ts";
 export type { PublishedAppEvent } from "./events.ts";
+export type { AppViewsPorts, ReleaseView } from "./ports.ts";
 export { VIEWS_PER_OWNER } from "./table.ts";
 
 export function createAppViews(
@@ -50,12 +51,13 @@ export function createAppViews(
             entry.args.mode === "preview" &&
             entry.args.app === app &&
             entry.lost === null &&
+            entry.args.place === "phone" &&
             ports.deviceKind(entry.owner) === "phone",
         )
         .map((entry) => ({
           owner: entry.owner,
           view: entry.view,
-          screen: entry.args.screen,
+          screen: entry.screen,
           used: entry.used,
         }));
     },

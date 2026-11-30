@@ -39,10 +39,7 @@ import {
 import type { AppDetailSource } from "../app-frame/app-detail/source.ts";
 import { AppTabIcon } from "../app-frame/app-icon.tsx";
 import { useAppRuns } from "../app-frame/app-runs.ts";
-import {
-  AppWorkspaceProvider,
-  appScreenLabel,
-} from "../app-frame/app-views.tsx";
+import { AppWorkspaceProvider } from "../app-frame/app-views.tsx";
 import { ViewKeepsProvider } from "../app-frame/embedded-view.tsx";
 import { localTabMachine } from "../app-frame/machine-app-source.ts";
 import {
@@ -638,24 +635,18 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
   );
   // 앱 panel 화면 탭의 여는 자리와 마지막 float 자리. 앱을 아직 고르지 않은 탭과 다른 kind는 없다.
   const launchOf = (tab: TabItem | undefined) =>
-    tab?.kind === "app_panel" &&
-    tab.app !== undefined &&
-    tab.screen !== undefined
-      ? quickPrefs.launch[launchKey(tab.app, tab.screen)]
+    tab?.kind === "app_panel" && tab.app !== undefined
+      ? quickPrefs.launch[launchKey(tab.app)]
       : undefined;
   // 사람이 앱 panel float을 옮기거나 크기를 바꾸면 그 화면의 다음 float 자리로 기억한다. 여는 자리(dock·float)는 그대로다.
   const rememberFloatRect = (key: string, rect: FloatRect) => {
     const tab = activeDesk(latestLayout.current).floats.find(
       (item) => item.tab.key === key,
     )?.tab;
-    if (
-      tab?.kind !== "app_panel" ||
-      tab.app === undefined ||
-      tab.screen === undefined
-    ) {
+    if (tab?.kind !== "app_panel" || tab.app === undefined) {
       return;
     }
-    const id = launchKey(tab.app, tab.screen);
+    const id = launchKey(tab.app);
     setQuickPrefs("launch", {
       ...quickPrefs.launch,
       [id]: { open: quickPrefs.launch[id]?.open ?? "dock", rect },
@@ -3183,7 +3174,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     if (moved) update((d) => closeFloat(d, key));
   };
   // 전역 float을 이 desk의 float으로 옮긴다. 이 창의 desk에 더 둘 수 없으면 false다. 앱 panel만 key를 새로 짓는다
-  // (전역 key는 앱·화면으로 정해져 있다). 받는 쪽 `receive`는 이 desk의 TabHost로 부른다.
+  // (전역 key는 기계·앱으로 정해져 있다). 받는 쪽 `receive`는 이 desk의 TabHost로 부른다.
   const globalToFloat = (
     float: GlobalFloatView,
     transfer: TabTransfer,
@@ -3490,28 +3481,12 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
         openJobs(hostRef.current);
         return;
       case APP_PANEL: {
-        // arg는 "<app>:<surface>"이고 app id에 ':'가 없다.
-        const split = typeof arg === "string" ? arg.indexOf(":") : -1;
-        if (
-          typeof arg !== "string" ||
-          split < 0 ||
-          !hostRef.current.appScreens
-        ) {
-          return;
-        }
-        const pin = { app: arg.slice(0, split), surface: arg.slice(split + 1) };
+        if (typeof arg !== "string" || !hostRef.current.appScreens) return;
+        const pin = { app: arg };
         const app = panelApps?.ok
           ? panelApps.value.find((item) => item.app === pin.app)
           : undefined;
-        // 앱이나 화면이 없어졌으면(목록을 읽은 뒤) 빠른 실행 pin처럼 열지 않는다.
-        if (
-          panelApps?.ok &&
-          !app?.screens.some(
-            (item) => item.key === pin.surface && item.places.includes("panel"),
-          )
-        ) {
-          return;
-        }
+        if (panelApps?.ok && !app?.hasDesktopScreen) return;
         launchAppPanel(
           pin,
           app?.name ?? t("project-workspace.label.kind-app-panel"),
@@ -4517,12 +4492,9 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
   );
 
   // 앱 panel 화면을 연다. 새 탭이면 그 화면의 여는 자리(Settings › Quick launch)와 마지막 float 자리를 따른다.
-  const launchAppPanel = (
-    pin: { app: string; surface: string },
-    title: string,
-  ) => {
-    // 같은 화면이 전역 float면 desk에 새로 열지 않고 그것을 펼쳐 맨 위로 올린다.
-    const global = globalFloats.find(pin.app, pin.surface);
+  const launchAppPanel = (pin: { app: string }, title: string) => {
+    // 이 컴퓨터의 앱이 전역 float면 desk에 새로 열지 않고 그것을 펼쳐 맨 위로 올린다.
+    const global = globalFloats.find(pin.app, null);
     if (global !== undefined) {
       globalFloats.expand(global.key);
       return;
@@ -4531,7 +4503,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
       host,
       pin,
       title,
-      quickPrefs.launch[launchKey(pin.app, pin.surface)],
+      quickPrefs.launch[launchKey(pin.app)],
       localTabMachine(host),
     );
   };
@@ -4553,14 +4525,10 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
       : []),
     ...(host.appScreens && panelApps?.ok
       ? panelChoices(panelApps.value).map((choice) => ({
-          id: launchKey(choice.app, choice.screen),
-          label: choice.label,
+          id: launchKey(choice.app),
+          label: choice.title,
           leading: <AppTabIcon app={choice.app} machine={null} />,
-          onSelect: () =>
-            launchAppPanel(
-              { app: choice.app, surface: choice.screen },
-              choice.title,
-            ),
+          onSelect: () => launchAppPanel({ app: choice.app }, choice.title),
         }))
       : []),
   ];
@@ -4582,20 +4550,13 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
         const app = panelApps?.ok
           ? panelApps.value.find((item) => item.app === pin.app)
           : undefined;
-        const screen = app?.screens.find(
-          (item) => item.key === pin.surface && item.places.includes("panel"),
-        );
-        if (panelApps?.ok && screen === undefined) return [];
+        if (panelApps?.ok && !app?.hasDesktopScreen) return [];
         const title = app?.name ?? t("project-workspace.label.kind-app-panel");
         return [
           {
             id: pinId(pin),
             app: pin.app,
-            surface: pin.surface,
-            label:
-              app !== undefined && screen !== undefined
-                ? appScreenLabel(app.name, screen.label)
-                : title,
+            label: title,
             onOpen: () => launchAppPanel(pin, title),
           },
         ];

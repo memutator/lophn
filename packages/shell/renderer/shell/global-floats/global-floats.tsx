@@ -16,19 +16,22 @@ import {
 } from "react";
 
 import type { TabTransfer } from "../../../ipc/detached.ts";
+import { screensSourceOf } from "../../app-frame/machine-app-source.ts";
 import { useAppViews } from "../../app-frame/app-views.tsx";
-import { useOptionalEventClient } from "../../desktop/connection/events/hooks.tsx";
-import { useMachineHub } from "../../desktop/machines/scope.tsx";
 import { createViewKeeps, type ViewKeeps } from "../../app-frame/view-keeps.ts";
 import {
   createWebviewHost,
   type WebviewHost,
 } from "../../app-frame/webview-host.tsx";
+import { useOptionalEventClient } from "../../desktop/connection/events/hooks.tsx";
+import { useMachinesView } from "../../desktop/machines/context.tsx";
+import { useMachineHub } from "../../desktop/machines/scope.tsx";
+import { agentOf, sessionOf } from "../../workspace/agent/tab-fields.ts";
+import { reportClosed } from "../../workspace/hand.ts";
 import type { TabHost } from "../../workspace/kinds/host.ts";
 import { tabKindOf } from "../../workspace/kinds/registry.ts";
 import type { TabItem } from "../../workspace/model.ts";
-import { agentOf, sessionOf } from "../../workspace/agent/tab-fields.ts";
-import { reportClosed } from "../../workspace/hand.ts";
+import { tabMachineOf } from "../../workspace/sidebar/move-tab.ts";
 import {
   closeFloat,
   type Desk,
@@ -52,7 +55,7 @@ import {
 } from "./store.ts";
 
 export interface GlobalFloatView {
-  /** chip과 패널이 쓰는 key. 앱 panel은 `global:<app>:<screen>`이고 다른 kind는 탭 key 그대로다. */
+  /** 앱 panel의 key는 기계와 앱으로 정해진다. 다른 kind는 탭 key 그대로다. */
   readonly key: string;
   readonly tab: TabItem;
   /** 탭이 나온 workspace. 본문은 이 workspace의 통로로 그린다. */
@@ -95,10 +98,10 @@ export interface GlobalFloatsApi {
   readonly desk: Desk;
   /** 마지막 저장이 거절됐다(store가 기한 뒤 다시 쓴다). */
   readonly saveFailed: boolean;
-  /** 앱 panel 화면의 전역 float. */
-  find(app: string, screen: string): GlobalFloatView | undefined;
+  /** 그 기계의 앱 panel 전역 float. 생략하면 이 컴퓨터다. */
+  find(app: string, machine?: string | null): GlobalFloatView | undefined;
   /**
-   * 탭을 전역 float로 만든다. 앱 panel은 같은 화면이 이미 있으면 바꿔 맨 위에 두고, 다른 kind는 같은 key가 있으면 그것을
+   * 탭을 전역 float로 만든다. 앱 panel은 같은 기계의 앱이 이미 있으면 바꿔 맨 위에 두고, 다른 kind는 같은 key가 있으면 그것을
    * 바꾼다. 못 만들면(상한) false다. `transfer`는 본문이 처음 그리기 전에 한 번 `receive`로 받는다.
    */
   add(float: {
@@ -195,6 +198,7 @@ export function GlobalFloatsProvider({
   children: ReactNode;
 }) {
   const appViews = useAppViews();
+  const thisComputer = useMachinesView()?.thisComputer?.id ?? null;
   const [store] = useState(() => createGlobalFloatsStore(bridge, keep));
   const state = useSyncExternalStore(store.subscribe, store.get);
   const targetRef = useRef<DeskTarget | null>(null);
@@ -269,28 +273,33 @@ export function GlobalFloatsProvider({
             }
             return (
               kind === "app" &&
-              from?.machine === undefined &&
               (((item.tab.kind === "app_panel" ||
                 item.tab.kind === "app_screen") &&
-                item.tab.machine === undefined &&
+                tabMachineOf(item.tab, from?.machine ?? null, thisComputer) ===
+                  null &&
                 item.tab.app === removed) ||
-                (from?.kind === "app" && from.id === removed))
+                (from?.machine === undefined &&
+                  from?.kind === "app" &&
+                  from.id === removed))
             );
           })
           .reduce((next, item) => closeFloat(next, item.tab.key), desk),
       );
     });
-  }, [enabled, events, store]);
+  }, [enabled, events, store, thisComputer]);
 
   // 다른 컴퓨터의 앱을 지우면(그 컴퓨터가 보낸 `ObjectRemoved`) 그 컴퓨터의 앱 float을 닫는다. 위 구독은 이 컴퓨터의 core 것이라
   // 기계마다 따로 건다. float이 가리키는 기계만 건다.
   const hub = useMachineHub();
   const floatMachines = state.desk.floats
-    .map(
-      (item) =>
-        item.tab.machine ?? store.get().workspaces[item.tab.key]?.machine,
+    .map((item) =>
+      tabMachineOf(
+        item.tab,
+        state.workspaces[item.tab.key]?.machine ?? null,
+        thisComputer,
+      ),
     )
-    .filter((machine): machine is string => machine !== undefined)
+    .filter((machine): machine is string => machine !== null)
     .filter((machine, at, all) => all.indexOf(machine) === at)
     .sort()
     .join(",");
@@ -320,11 +329,17 @@ export function GlobalFloatsProvider({
               .filter((item) => {
                 const from = workspaces[item.tab.key];
                 return (
-                  (item.tab.machine ?? from?.machine) === machine &&
-                  (((item.tab.kind === "app_panel" ||
+                  ((item.tab.kind === "app_panel" ||
                     item.tab.kind === "app_screen") &&
+                    tabMachineOf(
+                      item.tab,
+                      from?.machine ?? null,
+                      thisComputer,
+                    ) === machine &&
                     item.tab.app === removed) ||
-                    (from?.kind === "app" && from.id === removed))
+                  (from?.machine === machine &&
+                    from.kind === "app" &&
+                    from.id === removed)
                 );
               })
               .reduce((next, item) => closeFloat(next, item.tab.key), desk),
@@ -335,20 +350,32 @@ export function GlobalFloatsProvider({
     return () => {
       for (const off of offs) off();
     };
-  }, [enabled, hub, floatMachines, store]);
+  }, [enabled, hub, floatMachines, store, thisComputer]);
 
   // 앱 이름은 저장하지 않고 앱 목록에서 한 번 읽는다.
   const asked = useRef(new Set<string>());
   useEffect(() => {
     for (const item of state.desk.floats) {
       const app = item.tab.kind === "app_panel" ? item.tab.app : undefined;
-      if (app === undefined || asked.current.has(app)) continue;
-      asked.current.add(app);
-      void appViews?.app(app).then((read) => {
-        if (read.ok) store.setName(app, read.value.name);
+      if (app === undefined) continue;
+      const key = item.tab.key;
+      const machine = tabMachineOf(
+        item.tab,
+        state.workspaces[key]?.machine ?? null,
+        thisComputer,
+      );
+      if (asked.current.has(key)) continue;
+      const source =
+        machine === null
+          ? appViews
+          : screensSourceOf(hub, null, null, machine).appViews;
+      if (source == null) continue;
+      asked.current.add(key);
+      void source.app(app).then((read) => {
+        if (read.ok) store.setName(key, read.value.name);
       });
     }
-  }, [state.desk, appViews, store]);
+  }, [state.desk, state.workspaces, appViews, hub, store, thisComputer]);
 
   // 목록에서 사라진 float의 view를 닫는다. 자식의 cleanup이 view를 보관소에 넣은 뒤에 도는 effect다.
   const liveKeys = useRef(new Set<string>());
@@ -377,7 +404,7 @@ export function GlobalFloatsProvider({
         workspace: state.workspaces[item.tab.key] ?? { kind: "home" },
         title:
           item.tab.kind === "app_panel" && item.tab.app !== undefined
-            ? (state.names[item.tab.app] ??
+            ? (state.names[item.tab.key] ??
               t("project-workspace.label.kind-app-panel"))
             : item.tab.title,
         rect: item.rect,
@@ -385,6 +412,17 @@ export function GlobalFloatsProvider({
         pinned: item.pinned,
       }),
     );
+    const find = (app: string, machine: string | null = null) =>
+      floats.find(
+        (item) =>
+          item.tab.kind === "app_panel" &&
+          item.tab.app === app &&
+          tabMachineOf(
+            item.tab,
+            item.workspace.machine ?? null,
+            thisComputer,
+          ) === machine,
+      );
     const act = (
       change: Parameters<typeof store.commit>[0],
       attach?: Parameters<typeof store.commit>[1],
@@ -404,32 +442,29 @@ export function GlobalFloatsProvider({
       floats,
       desk: state.desk,
       saveFailed: state.saveFailed,
-      find: (app, screen) =>
-        floats.find(
-          (item) =>
-            item.tab.kind === "app_panel" &&
-            item.tab.app === app &&
-            item.tab.screen === screen,
-        ),
+      find,
       add(input) {
         const panel =
-          input.tab.kind === "app_panel" &&
-          input.tab.app !== undefined &&
-          input.tab.screen !== undefined
-            ? { app: input.tab.app, screen: input.tab.screen }
+          input.tab.kind === "app_panel" && input.tab.app !== undefined
+            ? input.tab.app
             : null;
-        const key =
-          panel === null ? input.tab.key : globalKey(panel.app, panel.screen);
+        const machine = tabMachineOf(
+          input.tab,
+          input.workspace.machine ?? null,
+          thisComputer,
+        );
+        const key = panel === null ? input.tab.key : globalKey(panel, machine);
+        const prior = panel === null ? key : (find(panel, machine)?.key ?? key);
         const tab: TabItem = { ...input.tab, key };
         if (panel !== null && input.title !== undefined) {
-          store.setName(panel.app, input.title);
+          store.setName(key, input.title);
         }
         if (input.transfer !== undefined) {
           transfers.current.set(key, input.transfer);
         }
         const next = store.commit(
           (desk) => {
-            let moved = openFloatTab(closeFloat(desk, key), tab, input.rect);
+            let moved = openFloatTab(closeFloat(desk, prior), tab, input.rect);
             if (input.pinned) moved = pinFloat(moved, key, true);
             return input.minimized ? minimizeFloat(moved, key) : moved;
           },
@@ -509,7 +544,7 @@ export function GlobalFloatsProvider({
         }
       },
     };
-  }, [state, store, deskWorkspace, registerDesk, registerHost]);
+  }, [state, store, thisComputer, deskWorkspace, registerDesk, registerHost]);
 
   const host = useMemo(() => ({ webviews, keeps }), [webviews, keeps]);
   return (

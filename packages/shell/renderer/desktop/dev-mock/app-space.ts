@@ -1,11 +1,12 @@
 // mock 모드의 앱 공간 통로. 운영 패널(app-detail)은 화면 테스트의 가짜 통로이고, 앱
 // 화면은 main의 view 대신 창의 <webview> 그릇이 그린다. mock 창에는 앱 page가 없으므로 state의 src는
 // about:blank이고, webviewTag가 없는 환경에서는 그릇이 빈 자리(div)를 그린다.
-import { fakeDetail } from "../../app-frame/app-detail/testdata/fake-source.ts";
+
 import type {
   AppFrameViewState,
   LophnShellViewsApi,
 } from "../../../ipc/app-frame.ts";
+import { fakeDetail } from "../../app-frame/app-detail/testdata/fake-source.ts";
 import type { AppViewsDeps } from "../../app-frame/app-views.tsx";
 import { APP_BUDGET, APP_PLANNER } from "./ids.ts";
 
@@ -28,7 +29,7 @@ export function mockViews(): LophnShellViewsApi {
         app: input.app,
         release: input.release ?? null,
         mode: input.mode,
-        screen: input.screen,
+        screen: input.screen ?? "home",
         place: input.place,
         src: "about:blank",
         connectionState: "running" as const,
@@ -82,6 +83,7 @@ export function mockAppViews(views: LophnShellViewsApi): AppViewsDeps {
           app,
           name,
           release: "rel_01h455vb4pex5v6nkc6gd5fd01",
+          hasDesktopScreen: true,
           screens: [
             {
               key: "home",

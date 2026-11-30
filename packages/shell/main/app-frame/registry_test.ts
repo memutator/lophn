@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { createMachineUpstream, VIEW_HEADER } from "./app-protocol.ts";
+import type { AppSessionHandle } from "./session-policy.ts";
 import { createAppCall } from "./app-call.ts";
 import type { CoreCaller } from "./app-connection.ts";
 import type { ViewHealthSignal } from "./crash.ts";
@@ -17,7 +19,6 @@ const OPEN = {
   app: APP,
   mode: "live",
   release: RELEASE,
-  screen: "panel",
   place: "tab",
 } as const;
 
@@ -32,6 +33,10 @@ function fakeCore() {
   const calls: { method: string; body: Record<string, unknown> }[] = [];
   const state = { running: RELEASE };
   const call: CoreCaller = async (_kind, resource, method, body) => {
+    if (resource === "apps" && method === "screen_file") {
+      calls.push({ method, body: body as Record<string, unknown> });
+      return { ok: true, value: { content_type: "text/html", base64: "" } };
+    }
     assert.equal(resource, "app_views");
     const input = body as Record<string, unknown>;
     calls.push({ method, body: input });
@@ -56,6 +61,8 @@ function fakeCore() {
         release: state.running,
         bundle_hash: state.running === RELEASE ? HASH : "b".repeat(64),
         process_nonce: "nonce",
+        phone_capabilities: [],
+        screen: state.running === RELEASE ? "panel" : "next",
         params: params === undefined ? null : { ...params, page: 1 },
       },
     };
@@ -66,6 +73,15 @@ function fakeCore() {
 // fake 창·guest. guest id는 실제 Electron처럼 그 webContents id를 그대로 쓴다. 기계마다 따로 fake core가 선다(null은 이 컴퓨터).
 function createFrame() {
   let contentsId = 0;
+  let tokenId = 0;
+  const guestProtocols = new Map<
+    string,
+    Parameters<AppSessionHandle["handleProtocol"]>[1]
+  >();
+  const guestHeaders = new Map<
+    string,
+    Parameters<AppSessionHandle["onBeforeSendHeaders"]>[0]
+  >();
   const health = new Map<number, (signal: ViewHealthSignal) => void>();
   const destroyed = new Map<number, () => void>();
   const cores = new Map<string | null, ReturnType<typeof fakeCore>>();
@@ -86,7 +102,9 @@ function createFrame() {
           return { ok: true as const, value: [] };
         },
       },
-      upstream: async () => ({ status: 200, headers: {}, body: null }),
+      upstream: createMachineUpstream((input) =>
+        coreOf(machine).call("file", "apps", "screen_file", input),
+      ),
     }),
     self: () => SELF,
     views: {
@@ -104,12 +122,16 @@ function createFrame() {
         } satisfies AppViewContents;
       },
     },
-    sessionHandle: () => ({
+    sessionHandle: (partition) => ({
       denyPermissions() {},
       onDownload() {},
       onBeforeRequest() {},
-      onBeforeSendHeaders() {},
-      handleProtocol() {},
+      onBeforeSendHeaders(listener) {
+        guestHeaders.set(partition, listener);
+      },
+      handleProtocol(_scheme, handler) {
+        guestProtocols.set(partition, handler);
+      },
       async clearCache() {},
     }),
     platformPorts: () => [],
@@ -120,7 +142,7 @@ function createFrame() {
     }),
     ids: {
       viewSession: () => `view-${++contentsId}`,
-      token: () => `token-${contentsId}`,
+      token: () => `token-${++tokenId}`,
     },
     clock: { nowMs: () => 0 },
   });
@@ -132,6 +154,27 @@ function createFrame() {
     core: core.state,
     callsOf: (machine: string | null) => coreOf(machine).calls,
     callerOf: (machine: string | null) => coreOf(machine).call,
+    stateOfCore: (machine: string) => coreOf(machine).state,
+    serveGuest(partition: string, src: string, webContentsId: number) {
+      return new Promise<Response>((resolve) => {
+        guestHeaders.get(partition)!(
+          {
+            url: src,
+            resourceType: "mainFrame",
+            webContentsId,
+            requestHeaders: {},
+          },
+          ({ requestHeaders }) => {
+            assert.ok(requestHeaders[VIEW_HEADER]);
+            resolve(
+              guestProtocols.get(partition)!(
+                new Request(src, { headers: requestHeaders }),
+              ),
+            );
+          },
+        );
+      });
+    },
   };
 }
 
@@ -273,7 +316,7 @@ test("core가 view를 잃은 뒤 앱이 새 release를 돌리면, card가 아닌
   const tab = await frame.open(WINDOW, OPEN);
   const card = await frame.open(
     WINDOW,
-    { ...OPEN, place: "card" },
+    { ...OPEN, place: "card", screen: "panel" },
     { message: "msg", block: "block" },
   );
   if (!tab.ok || !card.ok) return assert.fail("views did not open");
@@ -284,6 +327,8 @@ test("core가 view를 잃은 뒤 앱이 새 release를 돌리면, card가 아닌
 
   const tabState = frame.state(tab.value.view_session);
   assert.equal(tabState?.release, NEWER);
+  assert.equal(tabState?.screen, "next");
+  assert.match(new URL(tabState!.src).pathname, /^\/next\//);
   assert.equal(tabState?.connectionState, "running");
   assert.notEqual(tabState?.src, tab.value.src);
   const cardState = frame.state(card.value.view_session);
@@ -293,7 +338,7 @@ test("core가 view를 잃은 뒤 앱이 새 release를 돌리면, card가 아닌
 
 // 같은 앱 id라도 기계가 다르면 저장소(partition)와 origin(host label)을 같이 쓰지 않고, 앱 호출은 view가 묶인 기계로만 간다.
 test("같은 앱을 이 컴퓨터·기계 A·기계 B에서 열면 partition과 origin이 셋 다 다르고, A의 view가 부른 호출은 A로만 간다", async () => {
-  const { frame, callsOf, callerOf } = createFrame();
+  const { frame, callsOf, callerOf, stateOfCore, serveGuest } = createFrame();
   const here = await frame.open(WINDOW, OPEN);
   // 이 컴퓨터의 id를 적은 열기는 이 컴퓨터의 것이다.
   const self = await frame.open(WINDOW, { ...OPEN, machine: SELF });
@@ -339,4 +384,31 @@ test("같은 앱을 이 컴퓨터·기계 A·기계 B에서 열면 partition과 
     method: "call",
     body: { view: a.value.view_session, operation: "list_orders", input: {} },
   });
+
+  stateOfCore(MACHINE_A).running = NEWER;
+  frame.viewEvent({ view: a.value.view_session, kind: "lost" }, MACHINE_A);
+  await frame.refresh();
+  const rebound = frame.state(a.value.view_session);
+  assert.equal(rebound?.screen, "next");
+  const guest = frame.acceptGuest(WINDOW, rebound!.src);
+  assert.ok(guest);
+  frame.bindGuest(guest, { id: 105 });
+  assert.equal(
+    (await serveGuest(guest.partition, rebound!.src, 105)).status,
+    200,
+  );
+  assert.deepEqual(callsOf(MACHINE_A).at(-1), {
+    method: "screen_file",
+    body: {
+      target: { mode: "live", app: APP, release: NEWER },
+      screen: "next",
+      path: "index.html",
+    },
+  });
+  for (const machine of [null, MACHINE_B]) {
+    assert.equal(
+      callsOf(machine).some((call) => call.method === "screen_file"),
+      false,
+    );
+  }
 });

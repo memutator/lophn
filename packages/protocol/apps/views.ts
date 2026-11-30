@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { defineMemory } from "../base/route.ts";
 import { jsonObjectSchema } from "../base/json-values.ts";
+import { defineMemory } from "../base/route.ts";
 import {
   appIdSchema,
   jsonValueSchema,
@@ -46,19 +46,28 @@ export const appViewWorkspaceSchema = z.union([
   }),
 ]);
 
-export const appViewsOpenInputSchema = z.strictObject({
-  view: appViewIdSchema,
-  mode: z.enum(["live", "preview"]),
-  app: appIdSchema,
-  // live에서 값은 처음 열 때의 전제다: 그 release가 돌고 있어야 한다(아니면 conflict). card가 아닌 live view는 그 뒤 도는
-  // release를 따르고, 이미 연 view를 다시 열 때는 이 값을 보지 않는다. null이면 지금 도는 release에 묶는다. card와 preview는
-  // 다시 열 때도 처음 값과 같아야 한다. preview에서 null이면 어떤 preview든 받는다.
-  release: releaseIdSchema.nullable(),
-  screen: nonBlank,
-  place: nonBlank,
-  params: jsonObjectSchema.optional(),
-  workspace: appViewWorkspaceSchema.optional(),
-});
+export const appViewsOpenInputSchema = z
+  .strictObject({
+    view: appViewIdSchema,
+    mode: z.enum(["live", "preview"]),
+    app: appIdSchema,
+    // live에서 값은 처음 열 때의 전제다: 그 release가 돌고 있어야 한다(아니면 conflict). card가 아닌 live view는 그 뒤 도는
+    // release를 따르고, 이미 연 view를 다시 열 때는 이 값을 보지 않는다. null이면 지금 도는 release에 묶는다. card와 preview는
+    // 다시 열 때도 처음 값과 같아야 한다. preview에서 null이면 어떤 preview든 받는다.
+    release: releaseIdSchema.nullable(),
+    screen: nonBlank.optional(),
+    place: nonBlank,
+    params: jsonObjectSchema.optional(),
+    workspace: appViewWorkspaceSchema.optional(),
+  })
+  .refine(
+    ({ place, screen }) =>
+      (place === "phone" || place === "card") === (screen !== undefined),
+    {
+      path: ["screen"],
+      message: "screen is required for phone and card views only",
+    },
+  );
 export type AppViewsOpenInput = z.infer<typeof appViewsOpenInputSchema>;
 
 export const appViewsOpenOutputSchema = z.strictObject({
@@ -66,6 +75,7 @@ export const appViewsOpenOutputSchema = z.strictObject({
   release: releaseIdSchema.nullable(),
   bundle_hash: sha256Schema,
   process_nonce: processNonceSchema,
+  screen: z.string().min(1),
   // 화면 선언의 params schema를 통과한(정규화한) 값. 주지 않았으면 null이다.
   params: jsonObjectSchema.nullable(),
   // 이 view가 폰에서 쓸 수 있는 기능(`apps/phone_screens`의 `phone_capabilities`와 같은 뜻: live view는 선언 ∩ active grant,

@@ -101,7 +101,13 @@ export function fakeApps(options: FakeAppsOptions = {}) {
       calls.push(["entry", app, release]);
       return Promise.resolve(
         options.screen
-          ? { ok: true, value: { key: screen ?? options.screen, place: "tab" } }
+          ? {
+              ok: true,
+              value:
+                screen === undefined
+                  ? { place: "tab" }
+                  : { place: "phone", key: screen },
+            }
           : { ok: false, code: "not_found" },
       );
     },

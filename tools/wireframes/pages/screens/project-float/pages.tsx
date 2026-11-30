@@ -3,8 +3,8 @@
 import type { ReactNode } from "react";
 
 import { BrowserProfilesProvider } from "../../../../../packages/shell/renderer/browser/profiles.tsx";
-import { openProject } from "../../../../../packages/shell/renderer/desktop/router.ts";
 import { APP_BUDGET } from "../../../../../packages/shell/renderer/desktop/dev-mock/ids.ts";
+import { openProject } from "../../../../../packages/shell/renderer/desktop/router.ts";
 import { OwnerProvider } from "../../../../../packages/shell/renderer/parts/agent-session/owner.tsx";
 import {
   type FloatSpec,
@@ -78,7 +78,6 @@ const BUDGET = {
   kind: "app_panel",
   title: "Grocery budget",
   app: APP_BUDGET,
-  screen: "home",
 } as const;
 const README = {
   key: "/home/mina/Documents/grocery/README.md",

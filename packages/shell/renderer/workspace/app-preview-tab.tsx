@@ -1,8 +1,13 @@
-// app_preview 탭. 그 앱에서 지금 돌고 있는 preview를 앱 view(mode preview)로 보인다. 화면은 안내 줄에서 사람이 고르거나 agent가
-// `--screen`으로 고른 것, 없으면 앱의 첫 `tab` 화면이다. 폰 화면은 `phone` 자리로 열고 기기가 없으면 기준 폰을 고른다. 앱마다 탭 하나이고 지금 preview를 따라간다:
+// app_preview 탭. 그 앱에서 지금 돌고 있는 preview를 앱 view(mode preview)로 보인다. 화면은 안내 줄에서 고른다. agent가
+// `--screen`을 주면 그 폰 화면이고, 생략하면 데스크톱 화면이다. 폰 화면은 `phone` 자리로 열고 기기가 없으면 기준 폰을 고른다. 앱마다 탭 하나이고 지금 preview를 따라간다:
 // `previews.get`을 읽고 preview가 뜨고 ready가 되고 끝날 때(app_runtime 변경) 다시 읽어, process가 바뀌면 view를 새로 열고
 // 없어지면 "돌고 있는 preview 없음"을 보인다.
 // Annotate는 앱 화면 탭과 같은 길(use-tab-annotate.tsx)이고, 보낸 annotation은 release 대신 preview의 bundle hash를 싣는다.
+
+import { t } from "@lophn/i18n";
+import { FieldContext, Select } from "@lophn/ui/input";
+import { Toast } from "@lophn/ui/overlay";
+import { Button } from "@lophn/ui/primitives";
 import {
   createContext,
   useContext,
@@ -11,31 +16,27 @@ import {
   useMemo,
   useState,
 } from "react";
-import { Button } from "@lophn/ui/primitives";
-import { FieldContext, Select } from "@lophn/ui/input";
-import { Toast } from "@lophn/ui/overlay";
-import { t } from "@lophn/i18n";
-
+import { appPhoneScreens } from "../../../protocol/apps/phone.ts";
+import { appTools } from "../../../protocol/apps/declaration/read.ts";
+import { previewsGet } from "../../../protocol/apps/previews.ts";
+import { devicesList } from "../../../protocol/remote/routes.ts";
+import type { AppFrameViewState } from "../../ipc/app-frame.ts";
 import { STAY } from "../app-frame/annotate/use-view-toast.ts";
 import { useAppViews, useAppWorkspace } from "../app-frame/app-views.tsx";
 import { EmbeddedView } from "../app-frame/embedded-view.tsx";
 import { useWebviewHost } from "../app-frame/webview-host.tsx";
 import type { AppRow, AppsSource, OpenScreen } from "../apps/source.ts";
+import { AgentControlBar } from "../browser/browser-chrome.tsx";
 import {
   type CoreSource,
   thisComputerCoreSource,
 } from "../desktop/connection/connection.ts";
-import type { AppFrameViewState } from "../../ipc/app-frame.ts";
-import { appTools } from "../../../protocol/apps/declaration/read.ts";
-import { previewsGet } from "../../../protocol/apps/previews.ts";
-import { devicesList } from "../../../protocol/remote/routes.ts";
 import { useCoreRead } from "../desktop/connection/core-read.ts";
+import styles from "./app-preview-tab.module.css";
 import type { AgentViewSlice } from "./kinds/host.ts";
-import { AgentControlBar } from "../browser/browser-chrome.tsx";
 import { hostTabOf } from "./model.ts";
 import { surfaceApi, useAgentControl } from "./use-surface-requests.ts";
 import { useTabAnnotate } from "./use-tab-annotate.tsx";
-import styles from "./app-preview-tab.module.css";
 
 const DEVICES_KEY = "shell.devices";
 // Select의 값은 비어 있을 수 없어 Desktop에 이 값을 준다.
@@ -147,7 +148,7 @@ interface AppPreviewTabProps {
   initialDevice: string | null;
   /** 이미 열린 탭에 agent가 `--device`를 줄 때마다 달라지는 값. 0이면 준 적이 없다. */
   deviceAt: number;
-  /** agent가 `--screen`으로 고른 화면 key. null이면 앱의 첫 `tab` 화면이다. */
+  /** agent가 `--screen`으로 고른 폰 화면 key. null이면 데스크톱 화면이다. */
   screen: string | null;
   /** 탭의 주인 session. agent가 다루는 동안 안내 줄이 그 agent의 이름을 말한다. */
   owner: string | undefined;
@@ -212,28 +213,35 @@ function DevicePicker(props: {
   );
 }
 
-/** 그 release가 preview로 여는 화면(`tab`·`phone` 자리). 못 읽었으면 빈 목록이다. */
+/** 그 release에서 고를 수 있는 데스크톱 화면과 폰 화면. */
 function usePreviewScreens(
   app: string,
   release: string | null,
-): readonly { key: string; label: string; tab: boolean; phone: boolean }[] {
+  nonce: string | undefined,
+): readonly { key: string | null; label: string }[] {
   const read = useCoreRead(appTools, {
     app,
     ...(release === null ? {} : { release }),
   }).loaded;
+  const phone = useCoreRead(appPhoneScreens, {}).loaded;
+  if (release === null) {
+    if (phone.state !== "ready" || nonce === undefined) return [];
+    const preview = phone.value.previews.find(
+      (item) => item.app === app && item.process_nonce === nonce,
+    );
+    if (preview === undefined) return [];
+    return [
+      { key: null, label: preview.app_name },
+      ...preview.screens.map(({ screen, label }) => ({ key: screen, label })),
+    ];
+  }
   if (read.state !== "ready" || read.value.release !== release) return [];
-  return read.value.screens.flatMap((screen) =>
-    screen.places.includes("phone") || screen.places.includes("tab")
-      ? [
-          {
-            key: screen.key,
-            label: screen.label,
-            tab: screen.places.includes("tab"),
-            phone: screen.places.includes("phone"),
-          },
-        ]
-      : [],
-  );
+  return [
+    ...(read.value.screen === undefined
+      ? []
+      : [{ key: null, label: read.value.name }]),
+    ...(read.value.phone_screens ?? []),
+  ];
 }
 
 /** 기준 폰(짝지은 기기 가운데 primary)의 `shell.devices` 항목 이름. agent의 `--screen`과 같은 규칙이다. */
@@ -281,12 +289,12 @@ export function AppPreviewTab(props: AppPreviewTabProps) {
     };
   }, [source, app]);
 
-  // 화면은 그 release의 선언에서 읽는다. release 없는 preview는 어느 화면을 열지 알 수 없다.
+  // release 없는 preview는 core가 봉인한 bundle에서 데스크톱 화면을 찾는다.
   const release = preview?.release ?? null;
-  const screens = usePreviewScreens(app, release);
-  // 기본은 첫 `tab` 화면이다. 폰 화면만 가진 앱은 그것이 없어 빈 탭이 되므로 첫 폰 화면을 연다.
+  const screens = usePreviewScreens(app, release, preview?.nonce);
+  // 폰 화면만 가진 release는 첫 폰 화면을 연다.
   const phoneOnly =
-    screens.length > 0 && !screens.some((item) => item.tab)
+    screens.length > 0 && !screens.some((item) => item.key === null)
       ? screens[0]!.key
       : null;
   useEffect(() => {
@@ -294,7 +302,19 @@ export function AppPreviewTab(props: AppPreviewTabProps) {
   }, [screen, phoneOnly]);
   useEffect(() => {
     setEntry({ state: "loading" });
-    if (source === undefined || release === null) return;
+    if (release === null) {
+      if (preview?.nonce !== undefined) {
+        setEntry({
+          state: "ready",
+          screen:
+            screen === null
+              ? { place: "tab" }
+              : { place: "phone", key: screen },
+        });
+      }
+      return;
+    }
+    if (source === undefined) return;
     let live = true;
     void source
       .screenToOpen(app, release, screen ?? undefined)
@@ -394,8 +414,9 @@ export function AppPreviewTab(props: AppPreviewTabProps) {
         app={app}
         mode="preview"
         release={preview.release}
-        screen={entry.screen.key}
-        place={entry.screen.place}
+        {...(entry.screen.place === "phone"
+          ? { place: "phone" as const, screen: entry.screen.key }
+          : { place: "tab" as const })}
         workspace={workspace}
         label={row?.name ?? ""}
         shown={shown}
@@ -418,16 +439,14 @@ export function AppPreviewTab(props: AppPreviewTabProps) {
           <NoticePicker
             label={t("app-space.label.preview-screen")}
             options={screens.map((item) => ({
-              value: item.key,
-              label: item.phone
-                ? t("app-space.option.screen-phone", { screen: item.label })
-                : item.label,
+              value: item.key ?? DESKTOP,
+              label:
+                item.key !== null
+                  ? t("app-space.option.screen-phone", { screen: item.label })
+                  : item.label,
             }))}
-            value={
-              screen ??
-              (entry.state === "ready" ? entry.screen.key : screens[0]!.key)
-            }
-            onChange={setScreen}
+            value={screen ?? DESKTOP}
+            onChange={(key) => setScreen(key === DESKTOP ? null : key)}
             data={{ "data-preview-screen": "" }}
           />
         )}

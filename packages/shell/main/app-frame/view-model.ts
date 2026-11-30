@@ -16,7 +16,7 @@ interface AppFrameOpen {
   app: string;
   mode: ViewMode;
   release: string | null;
-  screen: string;
+  screen?: string;
   place: Place;
   params?: ConnectTarget["params"];
   workspace?: PlaceWorkspace;
@@ -133,7 +133,13 @@ const OPEN_KEYS: Record<string, true> = {
   workspace: true,
 };
 // 없어도 되는 칸. 나머지는 모두 있어야 한다.
-const OPTIONAL_KEYS = ["machine", "card", "params", "workspace"] as const;
+const OPTIONAL_KEYS = [
+  "machine",
+  "card",
+  "screen",
+  "params",
+  "workspace",
+] as const;
 const REQUIRED_KEY_COUNT = Object.keys(OPEN_KEYS).length - OPTIONAL_KEYS.length;
 
 function plainObject(value: unknown): value is Record<string, unknown> {
@@ -183,7 +189,9 @@ export function checkOpen(value: unknown): AppFrameOpen | undefined {
       (typeof input.release === "string" && RELEASE_ID.test(input.release))
     ) ||
     (input.mode === "live" && input.release === null) ||
-    !SAFE_TEXT(input.screen) ||
+    (input.place === "card" || input.place === "phone"
+      ? !SAFE_TEXT(input.screen)
+      : input.screen !== undefined) ||
     !PLACES.includes(input.place as string) ||
     (input.params !== undefined && !plainObject(input.params)) ||
     (input.workspace !== undefined && !checkWorkspace(input.workspace))
@@ -214,6 +222,7 @@ function sameHosts(a: readonly FetchHost[], b: readonly FetchHost[]): boolean {
 export function sameConnection(entry: Bound, next: Bound): boolean {
   return (
     entry.partition === next.partition &&
+    entry.target.screen === next.target.screen &&
     entry.binding.release === next.binding.release &&
     entry.binding.bundleHash === next.binding.bundleHash &&
     entry.binding.processNonce === next.binding.processNonce &&

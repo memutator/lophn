@@ -13,7 +13,7 @@ test("isWindowShortcut은 팔레트·Home·표의 binding id·동적 id·app.pan
     "agent.send",
     "ext.harness-gui.rewind",
     "app.app_x.save",
-    appPanelBindingId("app_x", "main"),
+    appPanelBindingId("app_x"),
   ]) {
     assert.deepStrictEqual(isWindowShortcut(ok), true, ok);
   }
@@ -21,7 +21,7 @@ test("isWindowShortcut은 팔레트·Home·표의 binding id·동적 id·app.pan
     "desk.nth:10",
     "tab.bogus",
     "app.panel",
-    "app.panel:a",
+    "app.panel:",
     "ext.bad",
     3,
     null,

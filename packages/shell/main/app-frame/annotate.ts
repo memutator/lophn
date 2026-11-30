@@ -15,25 +15,25 @@ import {
   ANNOTATE_REMOVE_CHANNEL,
   ANNOTATE_SEND_CHANNEL,
   type AnnotateErrorCode,
+  type AnnotateReply,
+  type AnnotateSendResult,
+  type AnnotateState,
+  type AnnotateViewPort,
   annotateModeRequestSchema,
   annotatePageCaptureReadySchema,
   annotatePageItemsSchema,
   annotateRemoveRequestSchema,
-  type AnnotateReply,
   annotateSendRequestSchema,
-  type AnnotateSendResult,
-  type AnnotateState,
-  type AnnotateViewPort,
   type PickedItem,
 } from "../../ipc/annotation.ts";
 import {
   type CallerContents,
+  type ContentsRegistry,
   checkCaller,
   checkInput,
-  type ContentsRegistry,
   type IpcEvent,
 } from "../desktop/ipc-guard.ts";
-import { createCapturer, type CropAndFit } from "./capture.ts";
+import { type CropAndFit, createCapturer } from "./capture.ts";
 
 type CoreResult =
   | { ok: true; value: unknown }
@@ -275,7 +275,7 @@ export function createAnnotate(deps: AnnotateDeps) {
             element: picked.element,
             rect: picked.rect,
             view: {
-              screen: port.target.kind === "app" ? port.target.screen : null,
+              screen: null,
               path: picked.path,
             },
             release,

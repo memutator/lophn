@@ -134,7 +134,7 @@ function setup(
   return { annotate, shellEvent, pageEvent, strangerEvent, sentCalls };
 }
 
-test("앱 view가 아닌 sender가 보낸 고르기 IPC는 무시되고, 앱·release·screen은 sender view에서 정한 값으로만 core에 간다", async () => {
+test("앱 view가 아닌 sender가 보낸 고르기 IPC는 무시되고, 앱과 release는 sender view에서 정하고 데스크톱 annotation은 screen key 없이 core에 간다", async () => {
   const { annotate, shellEvent, pageEvent, strangerEvent, sentCalls } = setup();
   annotate.items(strangerEvent, { items: [item(1, "stranger")] });
   const empty = await annotate.send(shellEvent, {
@@ -166,7 +166,7 @@ test("앱 view가 아닌 sender가 보낸 고르기 IPC는 무시되고, 앱·re
   );
   assert.equal(body.annotations[0]?.release, RELEASE);
   assert.deepEqual(body.annotations[0]?.view, {
-    screen: "orders",
+    screen: null,
     path: "/orders",
   });
 });

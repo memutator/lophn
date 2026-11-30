@@ -2,7 +2,7 @@
 // 탭 값은 workspace layout 파일의 탭과 같다(kind registry가 검증하고 공통 칸 `machine`을 가진다). 파일이 없거나 틀리면 빈 목록이다.
 // 판 1(앱 panel만, `{app, screen, ...}`)은 core의 data step `shell.global-floats-tabs`가 판 2로 옮기고, 판 2는 `shell.layout-machines`가
 // 판 3으로, 판 3은 `shell.layout-owners`가 판 4로 올린다(판 3은 workspace와 탭에 `machine`을, 판 4는 탭에 `owner`·`handed_tab`을
-// 더했을 뿐이라 값은 그대로다).
+// 더했을 뿐이다). `shell.app-panel-one-screen`이 앱 panel을 앱 하나 단위로 옮기고 판 5를 쓴다.
 import { join } from "node:path";
 import { z } from "zod";
 
@@ -15,7 +15,7 @@ import {
 import { idOf } from "./kinds/values.ts";
 import { layoutTabSchema, windowBounds } from "./schema.ts";
 
-export const GLOBAL_FLOATS_SCHEMA_VERSION = 4;
+export const GLOBAL_FLOATS_SCHEMA_VERSION = 5;
 export const GLOBAL_FLOATS_MAX = 20;
 
 // workspace가 다른 기계의 것이면 그 기계(`mch_`). 없으면 이 컴퓨터의 workspace다.
@@ -115,11 +115,16 @@ export function createGlobalFloatsStore(
       const floats = await store.read();
       // 탭의 기계는 탭의 `machine`, 없으면 workspace의 기계다.
       const gone = (item: GlobalFloat) =>
-        item.workspace.machine === undefined &&
-        ((item.workspace.kind === "app" && item.workspace.id === app) ||
-          ((item.tab.kind === "app_panel" || item.tab.kind === "app_screen") &&
-            item.tab.machine === undefined &&
-            item.tab.app === app));
+        (item.workspace.machine === undefined &&
+          item.workspace.kind === "app" &&
+          item.workspace.id === app) ||
+        (item.tab.kind === "app_panel" &&
+          item.tab.app === app &&
+          item.tab.key === `global:${app}`) ||
+        (item.workspace.machine === undefined &&
+          item.tab.kind === "app_screen" &&
+          item.tab.machine === undefined &&
+          item.tab.app === app);
       if (!floats.some(gone)) return { ok: true, value: null };
       return store.write(floats.filter((item) => !gone(item)));
     },

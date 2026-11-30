@@ -9,9 +9,8 @@ export interface TabItem {
   readonly title: string;
   /** terminal 탭의 시작 폴더 참조. 사람이 다시 시작할 때 쓴다. */
   readonly folder?: string;
-  /** 앱 패널 탭의 앱과 panel 크기를 선언한 화면. 고르기 전에는 없다. */
+  /** 앱 패널 탭에서 열 앱. 고르기 전에는 없다. */
   readonly app?: string;
-  readonly screen?: string;
   /** 위 필드에 없는 kind의 layout 값. 이 값이 무엇인지는 그 kind의 선언이 안다. */
   readonly fields?: Readonly<Record<string, unknown>>;
   /** 문서 탭의 읽던 위치. 저장할 때 section key와 scroll offset만 남긴다. */

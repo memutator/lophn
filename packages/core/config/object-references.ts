@@ -1,8 +1,9 @@
+import { DEFAULT_CALL_POLICY } from "../../protocol/lophn-agent/call-policy.ts";
+import { appPanelBindingId } from "../../protocol/shell/keybindings.ts";
 import type {
   ObjectDeclarations,
   SettingsReference,
 } from "../object-graph/declare.ts";
-import { DEFAULT_CALL_POLICY } from "../../protocol/lophn-agent/call-policy.ts";
 import { callPolicySetting } from "./setting-declarations.ts";
 import {
   appLaunchSetting,
@@ -16,8 +17,8 @@ import {
 
 // 사람이 쓰는 설정에서 앱을 가리키는 것이다. 없는 앱은 shell이 그릴 때 건너뛰지만, 같은 slug의 새 앱이 배포나 고정을
 // 물려받지 않게 앱을 지울 때 같이 지운다. 설정은 main thread에만 있어 `SettingsReference`로 commit 뒤에 바꾼다.
-const pinOf = (app: string) => `pin:${app}:`;
-const appPanelPrefix = (app: string) => `app.panel:${app}:`;
+const pinOf = (app: string) => `pin:${app}`;
+
 const isApp = (workspace: { kind: string; id?: string }, app: string) =>
   workspace.kind === "app" && workspace.id === app;
 
@@ -67,8 +68,8 @@ export const CONFIG_OBJECT_REFERENCES: ObjectDeclarations = {
         if (quick === undefined) return 0;
         return (
           quick.apps.filter((pin) => pin.app === app).length +
-          quick.order.filter((id) => id.startsWith(pinOf(app))).length +
-          (quick.hidden ?? []).filter((id) => id.startsWith(pinOf(app))).length
+          quick.order.filter((id) => id === pinOf(app)).length +
+          (quick.hidden ?? []).filter((id) => id === pinOf(app)).length
         );
       },
       remove(settings, app) {
@@ -79,8 +80,8 @@ export const CONFIG_OBJECT_REFERENCES: ObjectDeclarations = {
         const pinned = pinOf(app);
         if (
           !quick.apps.some((pin) => pin.app === app) &&
-          !quick.order.some((id) => id.startsWith(pinned)) &&
-          !(quick.hidden ?? []).some((id) => id.startsWith(pinned))
+          !quick.order.some((id) => id === pinned) &&
+          !(quick.hidden ?? []).some((id) => id === pinned)
         ) {
           return [];
         }
@@ -90,12 +91,12 @@ export const CONFIG_OBJECT_REFERENCES: ObjectDeclarations = {
             action: "set",
             value: {
               ...quick,
-              order: quick.order.filter((id) => !id.startsWith(pinned)),
+              order: quick.order.filter((id) => id !== pinned),
               apps: quick.apps.filter((pin) => pin.app !== app),
               ...(quick.hidden === undefined
                 ? {}
                 : {
-                    hidden: quick.hidden.filter((id) => !id.startsWith(pinned)),
+                    hidden: quick.hidden.filter((id) => id !== pinned),
                   }),
             },
           },
@@ -104,14 +105,12 @@ export const CONFIG_OBJECT_REFERENCES: ObjectDeclarations = {
     }),
     ofApp("config.shell.app_launch", appLaunchSetting, {
       find: (settings, app) =>
-        Object.keys(settings.get(appLaunchSetting) ?? {}).filter((key) =>
-          key.startsWith(`${app}:`),
+        Object.keys(settings.get(appLaunchSetting) ?? {}).filter(
+          (key) => key === app,
         ).length,
       remove(settings, app) {
         const launch = settings.get(appLaunchSetting) ?? {};
-        const launched = Object.keys(launch).filter((key) =>
-          key.startsWith(`${app}:`),
-        );
+        const launched = Object.keys(launch).filter((key) => key === app);
         return launched.length === 0
           ? []
           : [
@@ -130,26 +129,24 @@ export const CONFIG_OBJECT_REFERENCES: ObjectDeclarations = {
     screenList("config.shell.sidebar_panels_off", sidebarPanelsOffSetting),
     screenList("config.shell.tray_off", trayOffSetting),
     screenList("config.shell.tray_order", trayOrderSetting),
-    // 앱 panel 단축키의 key는 `app.panel:<앱 id>:<surface>`다(`protocol/shell/keybindings.ts`).
+    // 앱 panel 단축키의 key는 `app.panel:<앱 id>`다(`protocol/shell/keybindings.ts`).
     ofApp("config.shell.keybindings.app_panel", keybindingsSetting, {
       find(settings, app) {
         const value = settings.get(keybindingsSetting) ?? {};
         return [
           ...Object.keys(value.mac ?? {}),
           ...Object.keys(value.other ?? {}),
-        ].filter((key) => key.startsWith(appPanelPrefix(app))).length;
+        ].filter((key) => key === appPanelBindingId(app)).length;
       },
       remove(settings, app) {
         const value = settings.get(keybindingsSetting) ?? {};
-        const prefix = appPanelPrefix(app);
+        const binding = appPanelBindingId(app);
         const without = (table: Record<string, string[]> | undefined) =>
           Object.fromEntries(
-            Object.entries(table ?? {}).filter(
-              ([key]) => !key.startsWith(prefix),
-            ),
+            Object.entries(table ?? {}).filter(([key]) => key !== binding),
           );
         const changed = [value.mac, value.other].some((table) =>
-          Object.keys(table ?? {}).some((key) => key.startsWith(prefix)),
+          Object.keys(table ?? {}).some((key) => key === binding),
         );
         if (!changed) return [];
         return [

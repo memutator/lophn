@@ -67,7 +67,7 @@ const placeWorkspaceSchema = z.union([
 const openBase = {
   machine: machineId.optional(),
   app: appId,
-  screen: screenKey,
+  screen: screenKey.optional(),
   place,
   // 그 화면 선언의 params schema로 main이 다시 검사한다.
   params: z.record(z.string(), z.json()).optional(),
@@ -93,7 +93,15 @@ export const appViewOpenSchema = z
       })
       .strict(),
   ])
-  .refine((value) => (value.place === "card") === (value.card !== undefined));
+  .refine((value) => (value.place === "card") === (value.card !== undefined))
+  .refine(
+    ({ place, screen }) =>
+      (place === "phone" || place === "card") === (screen !== undefined),
+    {
+      path: ["screen"],
+      message: "screen is required for phone and card views only",
+    },
+  );
 
 export const viewBoundsRequestSchema = z
   .object({

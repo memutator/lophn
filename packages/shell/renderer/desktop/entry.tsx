@@ -204,20 +204,12 @@ const root = hub.get(null);
 // 창마다 하나인 대화 메모리. 공간을 오가도 작성 중 말이 남는다.
 const conversation = { drafts: new DraftStore() };
 
-// main이 띄우는 앱 전용 창의 hash. `#app-window=<app>/<release>/<screen>`이고 각 부분은
-// encodeURIComponent된 값이다.
+// main이 띄우는 앱 전용 창의 hash는 `#app-window=<app>/<release>`다.
 function appWindowRoute(value: string): Route | undefined {
   const parts = value.split("/");
-  if (parts.length !== 3) return undefined;
-  const [app, release, screen] = parts.map((part) => decodeURIComponent(part));
-  return app === undefined ||
-    release === undefined ||
-    screen === undefined ||
-    app === "" ||
-    release === "" ||
-    screen === ""
-    ? undefined
-    : openAppWindow(app, release, screen);
+  if (parts.length !== 2) return undefined;
+  const [app, release] = parts.map((part) => decodeURIComponent(part));
+  return app && release ? openAppWindow(app, release) : undefined;
 }
 
 // 개발 확인용 시작 화면. `#settings`면 Settings부터 연다.

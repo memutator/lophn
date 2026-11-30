@@ -16,15 +16,16 @@ import {
   TEXT_SIZES,
 } from "../../design/appearance.ts";
 import {
-  BUILT_IN_THEMES,
   type BrokenReason,
+  BUILT_IN_THEMES,
   loadThemes,
-  SHAPE_LIMITS,
   type Mode,
+  SHAPE_LIMITS,
   THEME_PATHS,
   type ThemeProblem,
   type Themes,
 } from "../../design/themes.ts";
+import { idSchema } from "../../protocol/base/ids.ts";
 import {
   declareSetting,
   declareSettingFolder,
@@ -32,7 +33,6 @@ import {
   type SettingIssue,
   type SettingsView,
 } from "../../protocol/config/mod.ts";
-import { idSchema } from "../../protocol/base/ids.ts";
 import {
   remoteAddressesSchema,
   remoteDeviceSchema,
@@ -347,7 +347,7 @@ const searchEngineCustomSetting = declareSetting({
 });
 
 // 사람이 바꾼 작업대 단축키. OS마다 따로다(macOS는 Cmd, 다른 OS는 Ctrl). key 상한 160은
-// 사람이 단 앱 단축키 id(`app.panel:<app>:<surface>`)가 들어가는 길이, 항목 수 256은 표(약 90줄)에 앱 단축키가 더해지는 수다.
+// 사람이 단 앱 단축키 id(`app.panel:<app>`)가 들어가는 길이, 항목 수 256은 표(약 90줄)에 앱 단축키가 더해지는 수다.
 // binding id와 chord 글자는 shell과 같은 규칙(parseBindingId, isChordText)으로 본다. shell은 읽을 때 모르는 것을 버린다.
 const overrides = z
   .record(z.string().max(160), z.array(z.string().max(64)).max(4))
@@ -394,7 +394,6 @@ export const quickLaunchSetting = declareSetting({
       .array(
         z.object({
           app: z.string().min(1).max(64),
-          surface: z.string().min(1).max(128),
         }),
       )
       .max(20),
@@ -403,10 +402,10 @@ export const quickLaunchSetting = declareSetting({
   }),
   default: { order: [], apps: [] },
   description:
-    "The quick launch buttons of the left sidebar, for workspaces that have no own list: `order` is the button ids in order, `apps` the app screens added as buttons, `hidden` the ids turned off. Unknown ids and removed apps are skipped.",
+    "The quick launch buttons of the left sidebar, for workspaces that have no own list: `order` is the button ids in order, `apps` the apps added as buttons, `hidden` the ids turned off. Unknown ids and removed apps are skipped.",
 });
 
-// 앱 panel 화면(`<app>:<surface>`)마다 여는 자리와 마지막 float 자리·크기(stage 기준 CSS px).
+// 앱 panel(`<app>`)마다 여는 자리와 마지막 float 자리·크기(stage 기준 CSS px).
 const floatRect = z.object({
   x: z.number().int(),
   y: z.number().int(),
@@ -417,13 +416,13 @@ export const appLaunchSetting = declareSetting({
   key: "shell.app_launch",
   type: z
     .record(
-      z.string().min(1).max(200),
+      z.string().regex(/^[^:\s]{1,64}$/),
       z.object({ open: z.enum(["dock", "float"]), rect: floatRect.optional() }),
     )
     .refine((value) => Object.keys(value).length <= 200),
   default: {},
   description:
-    "Per app panel screen (`<app>:<surface>`): whether it opens docked or as a float, and the last float position and size. lophn writes this when the person moves a float.",
+    "Per app panel (`<app>`): whether it opens docked or as a float, and the last float position and size. lophn writes this when the person moves a float.",
 });
 
 // coding agent 즐겨찾기(빠른 실행 Terminal hover와 workspace +의 hover 목록에 나온다)와 사람이 바꾼 실행 명령어.

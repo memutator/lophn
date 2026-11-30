@@ -375,7 +375,8 @@ function setup(
       release: () =>
         ok({
           bundle_hash: "a".repeat(64),
-          screens: [{ key: "main", places: ["phone"] }],
+          phone_screens: [{ key: "main" }],
+          screens: [],
           subscriptions: [{ source: "ops", event: "limit" }],
         }),
       phoneCapabilities: () => Promise.resolve(ok([])),

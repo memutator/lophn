@@ -254,12 +254,12 @@ export const SettingsKeyboardApps = () => (
     pane="keyboard"
     keyboard={{
       other: {
-        [appPanelBindingId(APP_BUDGET, "home")]: ["Ctrl+Alt+KeyG"],
-        [appPanelBindingId("app_gone", "main")]: ["Ctrl+Alt+KeyH"],
+        [appPanelBindingId(APP_BUDGET)]: ["Ctrl+Alt+KeyG"],
+        [appPanelBindingId("app_gone")]: ["Ctrl+Alt+KeyH"],
       },
       mac: {
-        [appPanelBindingId(APP_BUDGET, "home")]: ["Cmd+Alt+KeyG"],
-        [appPanelBindingId("app_gone", "main")]: ["Cmd+Alt+KeyH"],
+        [appPanelBindingId(APP_BUDGET)]: ["Cmd+Alt+KeyG"],
+        [appPanelBindingId("app_gone")]: ["Cmd+Alt+KeyH"],
       },
     }}
     steps={[

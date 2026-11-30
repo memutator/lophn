@@ -2,7 +2,6 @@
 // core-source.ts만 안다. 모양은 protocol(apps.list·get·archive·unarchive)에서 이
 // 화면이 쓰는 field만 옮긴 것이다.
 import type { CleanUpMode } from "../../../protocol/base/follow-ups.ts";
-import type { AppViewOpen } from "../../ipc/app-frame.ts";
 import type { SourceResult } from "../source-result.ts";
 import type { AvailableApp, TakeInOutcome } from "./take-in.ts";
 
@@ -34,10 +33,9 @@ export interface PublishedPackage {
 }
 
 /** 앱 view로 여는 화면 하나와 그 자리. */
-export interface OpenScreen {
-  readonly key: string;
-  readonly place: AppViewOpen["place"];
-}
+export type OpenScreen =
+  | { readonly place: "tab"; readonly key?: never }
+  | { readonly place: "phone"; readonly key: string };
 
 export interface AppsSource {
   /** 다른 컴퓨터가 내놓았고 이 컴퓨터에 아직 없는 앱(`machine/environment`의 `available`). */
@@ -61,10 +59,7 @@ export interface AppsSource {
   publishedPackages(
     app: AppRow,
   ): Promise<SourceResult<readonly PublishedPackage[]>>;
-  /**
-   * 그 version에서 여는 화면. screen이 없으면 선언에 `tab` 자리로 적힌 첫 화면이다. 있으면 그 화면이고 자리는 그 `places`에서
-   * `phone`, `tab`, 첫 자리 순으로 고른다. 선언에 없으면 `not_found`(영구)이고, 선언을 읽지 못한 것은 그 읽기의 오류 code다.
-   */
+  /** 폰 화면 key를 주면 그 화면, 생략하면 그 release의 데스크톱 화면을 연다. */
   screenToOpen(
     app: string,
     release: string,

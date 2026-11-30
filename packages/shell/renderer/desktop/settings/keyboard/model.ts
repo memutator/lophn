@@ -753,7 +753,7 @@ export function takeKeys(
  * 저장된 `app.panel:*` 가운데 choices에 없는 것은 "없는 앱" 줄이다. 키가 없는 화면도 줄이 있어 키를 달 수 있다.
  */
 export function appRows(
-  choices: readonly { app: string; screen: string; label: string }[] | null,
+  choices: readonly { app: string; label: string }[] | null,
   overrides: KeyOverrides,
 ): readonly KeyRow[] {
   const row = (id: string, name: string, missing: boolean): KeyRow => ({
@@ -769,7 +769,7 @@ export function appRows(
     missing,
   });
   const listed = (choices ?? []).map((choice) => ({
-    id: appPanelBindingId(choice.app, choice.screen),
+    id: appPanelBindingId(choice.app),
     label: choice.label,
   }));
   const known = new Set(listed.map((one) => one.id));
@@ -780,9 +780,9 @@ export function appRows(
       row(
         id,
         choices === null
-          ? String(parsed.arg).replace(":", " · ")
+          ? String(parsed.arg)
           : t("settings.label.key-missing-app", {
-              name: String(parsed.arg).replace(":", " · "),
+              name: String(parsed.arg),
             }),
         choices !== null,
       ),

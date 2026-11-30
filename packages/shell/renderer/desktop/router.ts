@@ -27,9 +27,8 @@ export interface Route {
   readonly detached?: string;
   /** app 공간의 앱 id. 다른 공간은 없다. */
   readonly app?: string;
-  /** app-window 공간이 그릴 앱 화면의 판·화면. 다른 공간은 없다. */
+  /** app-window 공간이 그릴 앱 화면의 판. 다른 공간은 없다. */
   readonly release?: string;
-  readonly screen?: string;
   /** settings 공간에서 처음 보일 항목. 없으면 General이다. */
   readonly settingsPane?: SettingsPane;
   /** home·project·app 공간에서 열어 시작할 session. */
@@ -188,12 +187,8 @@ export function openNewApp(app: string): Route {
 }
 
 /** 앱 전용 창(앱 화면 하나만 그리는 OS 창)으로 시작한다. main이 이 hash로 창을 연다. */
-export function openAppWindow(
-  app: string,
-  release: string,
-  screen: string,
-): Route {
-  return { space: "app-window", app, release, screen };
+export function openAppWindow(app: string, release: string): Route {
+  return { space: "app-window", app, release };
 }
 
 /** detached 창(탭 하나만 그리는 OS 창)으로 시작한다. */

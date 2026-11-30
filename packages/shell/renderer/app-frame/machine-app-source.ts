@@ -87,19 +87,18 @@ export function localTabMachine(host: {
 }
 
 /**
- * 이미 열린 app_panel 탭 가운데 같은 (기계, 앱, 화면)을 가리키는 탭을 찾는다.
+ * 이미 열린 app_panel 탭 가운데 같은 (기계, 앱)을 가리키는 탭을 찾는다.
  * 원격 workspace에 원격 앱 탭과 이 컴퓨터의 빠른 실행 고정 탭이 같은 앱 id로 공존해도 서로 섞지 않는다.
  */
 export function findMatchingAppPanelTab<
   T extends {
     readonly kind: string;
     readonly app?: string;
-    readonly screen?: string;
     readonly machine?: string;
   },
 >(
   tabs: readonly T[],
-  pin: { readonly app: string; readonly surface: string },
+  pin: { readonly app: string },
   machine: string | undefined,
   workspaceMachine: MachineRef,
   thisComputer: string | null,
@@ -113,7 +112,6 @@ export function findMatchingAppPanelTab<
     (tab) =>
       tab.kind === "app_panel" &&
       tab.app === pin.app &&
-      tab.screen === pin.surface &&
       resolve(tab.machine) === target,
   );
 }

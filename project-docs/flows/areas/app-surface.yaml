@@ -544,7 +544,7 @@ flows:
         observe: [ledger:annotation_batches, ledger:annotations, ledger:annotation_refs, event:MessageReceived, response]
       - id: invalid-input
         code: invalid_input
-        when: "입력 검사에 걸렸다(n 순서, agent를 app이 아닌 target에 줌, release 또는 preview_bundle과 screen의 짝, schema 밖 값)"
+        when: "입력 검사에 걸렸다(n 순서, agent를 app이 아닌 target에 줌, 앱의 release 또는 preview_bundle, 앱 밖 screen 금지, schema 밖 값)"
         observe: [response]
       - id: forbidden
         code: forbidden
@@ -1083,7 +1083,7 @@ flows:
         observe: [response]
       - id: unavailable
         code: unavailable
-        when: "core가 unavailable·not_found를 돌려줬다(release 없는 preview에 params를 줬다, preview나 앱 process가 돌지 않는다, 앱이 없거나 보관했다), grant host를 읽지 못했다, 기계를 적었는데 이 컴퓨터의 id를 아직 모른다, 다른 기계에 닿지 못한다, 그 밖의 core 실패(core가 준비되지 않은 것 포함)"
+        when: "core가 unavailable·not_found를 돌려줬다(preview 선언이 없거나 screen.path가 화면 폴더를 가리키지 않는다, preview나 앱 process가 돌지 않는다, 앱이 없거나 보관했다), grant host를 읽지 못했다, 기계를 적었는데 이 컴퓨터의 id를 아직 모른다, 다른 기계에 닿지 못한다, 그 밖의 core 실패(core가 준비되지 않은 것 포함)"
         observe: [response]
     crosses_process: true
     risk: [sandbox]
@@ -1449,13 +1449,13 @@ flows:
       - "owner는 요청 credential의 principal이다(shell main과 CLI는 user, 기기는 device:<id>). 표의 key는 (owner, view)이고 view id는 host가 만든다"
       - "앱이 없으면 not_found, 보관했으면 unavailable이다. live는 지금 ready인 live process에, preview는 지금 ready인 preview process에 묶는다. 없으면 unavailable이다"
       - "release를 주면 그 process의 release와 같아야 한다(아니면 conflict). live에서 null이면 지금 도는 release를 따른다"
-      - "선언을 읽을 수 있으면(live, release 있는 preview) 화면이 선언에 있고 자리가 그 화면의 places에 들어야 한다. params는 그 화면의 params schema로 검사해 정규화한다. release 없는 preview는 화면 검사를 건너뛰고 params를 받지 않는다"
+      - "desktop 자리는 선언의 screen 하나를 열고 phone과 card만 화면 key를 받는다. live는 release 선언, preview는 봉인한 preview 선언을 읽으며 params는 고른 화면의 schema로 검사한다"
       - "같은 (owner, view)를 같은 인자로 다시 보내면 새로 열지 않고 지금 process로 다시 묶어 돌려준다(card는 묶인 release가 지금과 다르면 conflict). 인자가 다르면 conflict다. card가 아닌 live view의 release는 열 때의 전제라 다시 열기에서 견주지 않는다(다른 release나 null도 지금 binding)"
       - "place가 phone인 view는 그 view가 폰에서 쓸 수 있는 기능 목록(phone_capabilities)도 받는다: live는 release 선언 ∩ active grant, preview는 그 preview 선언이 phone.use로 선언한 기능(apps/phone_screens와 같은 계산). 다른 자리는 빈 목록이다. 다시 묶을 때(rebound)도 새로 계산한다"
       - "owner마다 64개까지다. 새 view가 넘치면 가장 오래 쓰지 않은 view를 표에서 내보내고 AppViewEvent(lost, evicted)를 낸다"
     outcomes:
       - id: opened
-        when: "새 view를 묶었다. release, bundle hash, process nonce, 정규화한 params, 폰 기능 목록을 돌려준다"
+        when: "새 view를 묶었다. release, bundle hash, process nonce, 화면 폴더, 정규화한 params, 폰 기능 목록을 돌려준다"
         observe: [response]
       - id: resumed
         when: "같은 인자의 다시 열기. 지금 binding을 다시 읽어 돌려준다(묶음을 잃었던 view도 되살아난다)"
@@ -1469,7 +1469,7 @@ flows:
         observe: [response]
       - id: unavailable
         code: unavailable
-        when: "앱을 보관했다, ready인 live·preview process가 없다, 도는 release의 선언을 읽지 못했다, 또는 release 없는 preview에 params를 줬다"
+        when: "앱을 보관했다, ready인 live·preview process가 없다, 도는 release나 preview의 선언을 읽지 못했다, 또는 데스크톱 screen.path가 /screens/<dir>/index.html 꼴이 아니다"
         observe: [response]
       - id: conflict
         code: conflict
@@ -1477,7 +1477,7 @@ flows:
         observe: [response]
       - id: invalid-input
         code: invalid_input
-        when: "화면이 선언에 없다, 자리가 그 화면의 places에 없다, params가 화면의 schema에 맞지 않거나 schema 없는 화면에 값을 줬다, 또는 입력 모양이 틀렸다"
+        when: "데스크톱 자리에 screen key를 줬거나 선언에 데스크톱 화면이 없다, phone·card의 key가 없거나 그 자리에 맞지 않는다, params가 화면의 schema에 맞지 않거나 schema 없는 화면에 값을 줬다, 또는 입력 모양이 틀렸다"
         observe: [response]
       - id: forbidden
         code: forbidden

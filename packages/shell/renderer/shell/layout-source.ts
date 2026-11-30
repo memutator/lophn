@@ -405,9 +405,7 @@ function quickFromStored(value: unknown): WorkspaceQuick | undefined {
   return {
     order: quick.order.filter((id): id is string => typeof id === "string"),
     apps: quick.apps.flatMap((item: Stored | null) =>
-      typeof item?.app === "string" && typeof item.surface === "string"
-        ? [{ app: item.app, surface: item.surface }]
-        : [],
+      typeof item?.app === "string" ? [{ app: item.app }] : [],
     ),
     ...(Array.isArray(quick.hidden)
       ? {

@@ -31,12 +31,12 @@ import {
   devMock,
 } from "../../../packages/shell/renderer/desktop/dev-mock/mod.ts";
 import type { JobsSource } from "../../../packages/shell/renderer/desktop/jobs/source.ts";
-import { Desktop } from "../../../packages/shell/renderer/desktop/main.tsx";
 import { createMachineHub } from "../../../packages/shell/renderer/desktop/machines/data.ts";
 import {
   MachineHubProvider,
   MachineScope,
 } from "../../../packages/shell/renderer/desktop/machines/scope.tsx";
+import { Desktop } from "../../../packages/shell/renderer/desktop/main.tsx";
 import {
   HOME,
   openDetached,
@@ -72,9 +72,8 @@ interface TabSpec {
     | "agent";
   readonly title: string;
   readonly folder?: string;
-  /** app_panel 탭이 여는 앱과 그 화면 key. */
+  /** app_panel 탭이 여는 앱. */
   readonly app?: string;
-  readonly screen?: string;
   /** browser 탭이 처음 여는 주소. 빈 글이면 빈 주소 칸이다. */
   readonly url?: string;
   /** artifact 탭이 여는 대상. name은 fake project의 artifact, path는 사람의 폴더에 있는 .html이다. */
@@ -250,7 +249,6 @@ function storedKind(tab: TabSpec) {
       kind: tab.kind,
       key: tab.key,
       app: tab.app,
-      surface: tab.screen,
     };
   }
   if (

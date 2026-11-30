@@ -275,7 +275,7 @@ test("parseKeyOverrides는 지금 등록되지 않은 ext·app id와 두 타 cho
     "app.app_x.save": ["Ctrl+KeyS"],
     "ext.bad": ["Ctrl+KeyJ"],
     "ext.:name": ["Ctrl+KeyJ"],
-    "app.panel:no-surface": ["Ctrl+Alt+KeyK"],
+    "app.panel:": ["Ctrl+Alt+KeyK"],
     "app.panel:a b:main": ["Ctrl+Alt+KeyK"],
   });
   assert.deepStrictEqual(overrides, {
@@ -296,17 +296,17 @@ test("parseKeyOverrides는 지금 등록되지 않은 ext·app id와 두 타 cho
 });
 
 test("parseKeyOverrides는 모양이 맞는 app.panel id만 남기고 resolveBindings가 그 binding을 표 뒤에 붙인다", () => {
-  const id = appPanelBindingId("app_x", "main");
+  const id = appPanelBindingId("app_x");
   const overrides = parseKeyOverrides({
     [id]: ["Ctrl+Alt+KeyJ"],
-    "app.panel:no-surface": ["Ctrl+Alt+KeyK"],
+    "app.panel:": ["Ctrl+Alt+KeyK"],
     "app.panel:a b:main": ["Ctrl+Alt+KeyK"],
     "app.panel:a:b:c": ["Ctrl+Alt+KeyK"],
   });
   assert.deepStrictEqual(overrides, { [id]: ["Ctrl+Alt+KeyJ"] });
   assert.deepStrictEqual(parseBindingId(id), {
     command: "app.panel",
-    arg: "app_x:main",
+    arg: "app_x",
   });
   const resolved = resolveBindings("other", overrides);
   const last = resolved.at(-1)!;
@@ -322,7 +322,7 @@ test("parseKeyOverrides는 모양이 맞는 app.panel id만 남기고 resolveBin
     [
       KEYBINDINGS.length + 1,
       "app.panel",
-      "app_x:main",
+      "app_x",
       "app",
       ["Ctrl+Alt+KeyJ"],
       [],

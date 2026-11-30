@@ -39,7 +39,7 @@ test("옛 layouts/ 파일이 있어도 읽지 않고 workspace 파일이 없으�
   });
 });
 
-test("판 14 파일에서 공통 칸(machine, owner, handed_tab)이 없는 탭은 없이, 있는 탭은 그 칸과 함께 쓴 대로 읽힌다", async () => {
+test("판 15 파일에서 공통 칸(machine, owner, handed_tab)이 없는 탭은 없이, 있는 탭은 그 칸과 함께 쓴 대로 읽힌다", async () => {
   await withRoot(async (root) => {
     const store = createWorkspaceLayoutStore(root);
     const layout = {
@@ -85,7 +85,7 @@ test("판 14 파일에서 공통 칸(machine, owner, handed_tab)이 없는 탭�
     });
     assert.deepEqual(await store.read("home"), {
       ok: true,
-      value: { ok: true, layout: { schema_version: 14, ...layout } },
+      value: { ok: true, layout: { schema_version: 15, ...layout } },
     });
     // 꼴이 틀린 공통 칸은 저장하지 않는다.
     for (const field of ["machine", "owner", "handed_tab"]) {
@@ -148,14 +148,14 @@ test("터미널 탭은 저장하지 않고, 옛 파일에 남아 있어도 읽�
     await mkdir(join(root, "shell", "workspaces"), { recursive: true });
     await writeFile(
       join(root, "shell", "workspaces", "home.json"),
-      JSON.stringify({ schema_version: 14, ...withTerminal }),
+      JSON.stringify({ schema_version: 15, ...withTerminal }),
     );
     assert.deepEqual(await store.read("home"), {
       ok: true,
       value: {
         ok: true,
         layout: {
-          schema_version: 14,
+          schema_version: 15,
           active_desk: "_default",
           desks: {
             _default: {
@@ -302,7 +302,7 @@ test("칸의 stack은 쓴 대로 읽히고, 보이던 tab의 kind가 빠져도 �
     });
     assert.deepEqual(await store.read("home"), {
       ok: true,
-      value: { ok: true, layout: { schema_version: 14, ...stacked } },
+      value: { ok: true, layout: { schema_version: 15, ...stacked } },
     });
 
     // 숨은 tab이 group 밖에 떨어져 있으면 저장하지 않는다.
@@ -318,7 +318,7 @@ test("칸의 stack은 쓴 대로 읽히고, 보이던 tab의 kind가 빠져도 �
     await writeFile(
       join(root, "shell", "workspaces", "home.json"),
       JSON.stringify({
-        schema_version: 14,
+        schema_version: 15,
         ...desk(
           [tab("/t.md"), gone, tab("/x.md"), tab("/a.md"), tab("/b.md")],
           { tab: "/c.md", stack: ["/a.md", "/b.md", "/c.md"] },
@@ -416,8 +416,8 @@ test("quick 필드가 없는 파일도 읽히고, quick이 있는 파일은 쓴 
     );
 
     const quick = {
-      order: ["search", "terminal", "pin:app_x:main"],
-      apps: [{ app: "app_x", surface: "main" }],
+      order: ["search", "terminal", "pin:app_x"],
+      apps: [{ app: "app_x" }],
       hidden: ["search"],
     };
     const { schema_version: _, ...rest } = old.value.layout;
@@ -431,7 +431,7 @@ test("quick 필드가 없는 파일도 읽히고, quick이 있는 파일은 쓴 
 
     const bad = await store.write(PROJECT, {
       ...rest,
-      quick: { order: [], apps: [{ app: "app_x" }] },
+      quick: { order: [], apps: [{}] },
     });
     assert.ok(!bad.ok && bad.error.code === "invalid_input");
   });
@@ -467,12 +467,12 @@ test("browser 탭의 keep_alive는 쓴 대로 읽히고 없는 옛 탭도 읽힌
     });
     assert.deepEqual(await store.read("home"), {
       ok: true,
-      value: { ok: true, layout: { schema_version: 14, ...layout } },
+      value: { ok: true, layout: { schema_version: 15, ...layout } },
     });
   });
 });
 
-test("판 13 layout의 commands는 core 가져오기가 성공하면 판 14로 옮겨 지우고, 실패하면 판 13을 유지해 다음에 다시 시도한다", async () => {
+test("판 13 layout의 commands는 core 가져오기가 성공하면 판 15로 옮겨 지우고, 실패하면 판 13을 유지해 다음에 다시 시도한다", async () => {
   await withRoot(async (root) => {
     const dir = join(root, "shell", "workspaces");
     await mkdir(dir, { recursive: true });
@@ -508,7 +508,7 @@ test("판 13 layout의 commands는 core 가져오기가 성공하면 판 14로 �
     });
     const first = await store.read(PROJECT);
     assert.ok(first.ok && first.value?.ok);
-    assert.equal(first.value.layout.schema_version, 14);
+    assert.equal(first.value.layout.schema_version, 15);
     const onDiskFailed = JSON.parse(await readFile(filePath, "utf8"));
     assert.equal(onDiskFailed.schema_version, 13);
     assert.deepEqual(onDiskFailed.commands, commands);
@@ -522,16 +522,16 @@ test("판 13 layout의 commands는 core 가져오기가 성공하면 판 14로 �
     assert.equal(afterWriteFailed.schema_version, 13);
     assert.deepEqual(afterWriteFailed.commands, commands);
 
-    // 2. 다음 시도에서 성공하면 core로 옮기고 판 14로 저장해 commands를 지운다.
+    // 2. 다음 시도에서 성공하면 core로 옮기고 판 15로 저장해 commands를 지운다.
     shouldSucceed = true;
     const second = await store.read(PROJECT);
     assert.ok(second.ok && second.value?.ok);
     assert.deepEqual(imported, [{ project: PROJECT, count: 1 }]);
     const onDiskMigrated = JSON.parse(await readFile(filePath, "utf8"));
-    assert.equal(onDiskMigrated.schema_version, 14);
+    assert.equal(onDiskMigrated.schema_version, 15);
     assert.equal("commands" in onDiskMigrated, false);
 
-    // 3. 판 14 write는 commands 필드를 거절한다.
+    // 3. 판 15 write는 commands 필드를 거절한다.
     const rejected = await store.write(PROJECT, { ...base, commands });
     assert.ok(!rejected.ok && rejected.error.code === "invalid_input");
   });
@@ -566,7 +566,7 @@ test("leaf 하나의 bundle group은 label·group_id·collapsed와 함께 쓴 �
     });
     assert.deepEqual(await store.read("home"), {
       ok: true,
-      value: { ok: true, layout: { schema_version: 14, ...layout(bundle) } },
+      value: { ok: true, layout: { schema_version: 15, ...layout(bundle) } },
     });
     const single = await store.write(
       "home",
@@ -578,7 +578,7 @@ test("leaf 하나의 bundle group은 label·group_id·collapsed와 함께 쓴 �
     await writeFile(
       join(root, "shell", "workspaces", "home.json"),
       JSON.stringify({
-        schema_version: 14,
+        schema_version: 15,
         active_desk: "_default",
         desks: {
           _default: {

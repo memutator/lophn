@@ -1,4 +1,6 @@
+import { readPreviewViewDeclaration } from "../../../apps/views/mod.ts";
 import { lstat } from "node:fs/promises";
+import type { z } from "zod";
 import { createIdSource, err, ok, type Result } from "../../../../base/mod.ts";
 import { describeThrown } from "../../../../base/telemetry/mod.ts";
 import type {
@@ -179,19 +181,21 @@ function sameProjectDeskOf(
     : {};
 }
 
+type RunningPreview = { release: string | null; bundle_hash: string };
+
 type TabDeps = {
   queue: HostQueueService;
   sessionRow(session: string): AgentSessionRow | undefined;
   // 앱이 있는지. 없으면 null.
   app(app: string): Promise<Result<unknown | null>>;
   // 그 앱에서 지금 돌고 있는 preview와 그 release. 없으면 null.
-  preview(app: string): Promise<Result<{ release: string | null } | null>>;
-  // 그 release 선언의 화면(`apps/tools`의 읽기). 부른 쪽의 자격으로 읽는다.
+  preview(app: string): Promise<Result<RunningPreview | null>>;
+  // 그 preview의 폰 화면. release가 없으면 봉인한 preview bundle의 선언을 읽는다.
   screens(
     who: AuthenticatedContext,
     app: string,
-    release: string,
-  ): Promise<Result<readonly { key: string; places: readonly string[] }[]>>;
+    preview: RunningPreview,
+  ): Promise<Result<readonly { key: string }[]>>;
   // 기준 폰에 대응하는 `shell.devices` 항목(`device`가 그 기기 id)의 이름. 기준 폰이나 그 항목이 없으면 null.
   primaryDeviceName(): Promise<Result<string | null>>;
   // 그 workspace에 입구 `index.html`이 일반 file인 artifact가 있는가.
@@ -312,9 +316,7 @@ export function createTabHandlers(deps: TabDeps) {
       ? err({ code: "not_found", message: "app not found" })
       : ok(undefined);
   };
-  const running = async (
-    app: string,
-  ): Promise<Result<{ release: string | null }>> => {
+  const running = async (app: string): Promise<Result<RunningPreview>> => {
     const current = await deps.preview(app);
     if (!current.ok) return current;
     return current.value === null
@@ -374,20 +376,18 @@ export function createTabHandlers(deps: TabDeps) {
       const current = await running(app);
       if (!current.ok) return current;
       if (screen !== null) {
-        const { release } = current.value;
-        const screens =
-          release === null ? ok([]) : await deps.screens(who, app, release);
+        const screens = await deps.screens(who, app, current.value);
         if (!screens.ok) return screens;
         const found = screens.value.find((each) => each.key === screen);
         if (found === undefined) {
           const keys = screens.value.map((each) => each.key);
           return err({
             code: "not_found",
-            message: `no screen named ${screen}; this preview has: ${keys.join(", ") || "(none)"}`,
+            message: `no phone screen named ${screen}; this preview has: ${keys.join(", ") || "(none)"}`,
           });
         }
         // 폰 화면을 넓은 틀에 그려 잘못 믿게 하지 않는다. 기기 id는 내보내지 않고 이름만 쓴다.
-        if (found.places.includes("phone") && device === null) {
+        if (device === null) {
           const primary = await deps.primaryDeviceName();
           if (!primary.ok) return primary;
           if (primary.value === null) {
@@ -1375,24 +1375,36 @@ export const hostQueueWiring: WiringFactory = () => {
         preview: async (app) => {
           const current = await ctx.appsControl.previews.current(app);
           if (!current.ok) return current;
-          if (current.value === null) return ok(null);
+          if (current.value === null || !current.value.ready) return ok(null);
           // preview service는 release를 쥐지 않는다. release는 그 process의 관측이 싣는다.
           const observed = await ctx.appsControl.client.previewObserve(
             app,
             current.value.process_nonce,
           );
           if (!observed.ok) return observed;
-          return ok({ release: observed.value?.release ?? null });
+          if (observed.value === null || !observed.value.ready) return ok(null);
+          return ok({
+            release: observed.value.release,
+            bundle_hash: current.value.bundle_hash,
+          });
         },
-        screens: async (who, app, release) => {
+        screens: async (who, app, { release, bundle_hash }) => {
+          if (release === null) {
+            const read = await readPreviewViewDeclaration(
+              ctx.root.path,
+              app,
+              bundle_hash,
+            );
+            return read.ok ? ok(read.value.phone_screens ?? []) : read;
+          }
           const read = await ctx.runtime.readers.read(appTools, who, {
             app,
             release,
           });
           if (!read.ok) return read;
           return ok(
-            (read.value as { screens: { key: string; places: string[] }[] })
-              .screens,
+            (read.value as z.output<typeof appTools.output>).phone_screens ??
+              [],
           );
         },
         primaryDeviceName: async () => {

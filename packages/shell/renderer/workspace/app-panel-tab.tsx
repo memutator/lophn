@@ -1,43 +1,35 @@
-// 프로젝트 작업대의 앱 패널 탭. 선언이 panel
-// panel을 선언한 화면만 탭에 열고, 전체 화면만 선언한 앱은 앱 공간으로 열기를 안내한다. 탭의
+// 프로젝트 작업대의 앱 패널 탭. 탭의
 // 앱 view는 앱 공간과 같은 앱·판·mode 신원과 격리로 main이 열고(place만 panel), 크롬은 이 탭의
 // shell renderer가 그린다. 탭이 안 보이거나 다시 mount돼도 view는 남겨 숨기고, 탭이
 // layout에서 사라지면 폐기한다.
-import { useEffect, useState } from "react";
-import { Button } from "@lophn/ui/primitives";
+
+import { t } from "@lophn/i18n";
 import { List, ListItem } from "@lophn/ui/data";
 import { EmptyState, ErrorState, Loading, Skeleton } from "@lophn/ui/feedback";
-import { actionIcons, workspaceIcons } from "../icons/mod.ts";
-import { t } from "@lophn/i18n";
-
+import { Button } from "@lophn/ui/primitives";
+import { useEffect, useState } from "react";
 import type { AppFrameViewState } from "../../ipc/app-frame.ts";
 import { AppTabIcon } from "../app-frame/app-icon.tsx";
+import { useNotRunningFailure } from "../app-frame/app-not-running.tsx";
 import {
   type AppRead,
   type AppScreens,
-  appScreenLabel,
   type ScreensRead,
   useAppViews,
   useAppWorkspace,
 } from "../app-frame/app-views.tsx";
-import { screensSourceOf } from "../app-frame/machine-app-source.ts";
-import { useNotRunningFailure } from "../app-frame/app-not-running.tsx";
 import { EmbeddedView } from "../app-frame/embedded-view.tsx";
+import { screensSourceOf } from "../app-frame/machine-app-source.ts";
+import { ViewChrome } from "../app-frame/view-chrome.tsx";
 import { useOptionalEventClient } from "../desktop/connection/events/hooks.tsx";
 import { type MachineRef, useMachineHub } from "../desktop/machines/scope.tsx";
-import { ViewChrome } from "../app-frame/view-chrome.tsx";
+import { actionIcons, workspaceIcons } from "../icons/mod.ts";
 import styles from "./app-panel-tab.module.css";
 
 /** 탭에 고른 앱 화면. 제목은 사람이 지은 앱 이름이다. */
 export interface PanelChoice {
   readonly app: string;
-  readonly screen: string;
   readonly title: string;
-}
-
-/** 패널을 선언한 화면만 고를 수 있다. 하나도 없으면 앱 공간으로 열기를 안내한다. */
-export function panelScreens(app: AppScreens): AppScreens["screens"] {
-  return app.screens.filter((screen) => screen.places.includes("panel"));
 }
 
 /**
@@ -101,34 +93,24 @@ export function useScreensRead(
   };
 }
 
-/** 고를 수 있는 (앱, panel 화면) 목록. label은 "앱 · 화면"(같으면 앱 이름만)이다. picker가 쓴다. */
+/** 데스크톱 화면이 있어 패널로 열 수 있는 앱. */
 export function panelChoices(
   apps: readonly AppScreens[],
-): readonly (PanelChoice & { readonly label: string })[] {
-  return apps.flatMap((app) =>
-    panelScreens(app).map((screen) => ({
-      app: app.app,
-      screen: screen.key,
-      title: app.name,
-      label: appScreenLabel(app.name, screen.label),
-    })),
-  );
+): readonly PanelChoice[] {
+  return apps
+    .filter((app) => app.hasDesktopScreen)
+    .map((app) => ({ app: app.app, title: app.name }));
 }
 
 interface AppPanelPickerProps {
   onChoose: (choice: PanelChoice) => void;
-  /** 앱 공간 열기. 없으면 안내 글만 둔다. */
-  onOpenAppSpace?: (app: string) => void;
   onClose: () => void;
 }
 
 /** 앱을 아직 고르지 않은 앱 패널 탭의 본문. 앱 화면 없이 shell이 다 그린다. */
-export function AppPanelPicker({
-  onChoose,
-  onOpenAppSpace,
-  onClose,
-}: AppPanelPickerProps) {
+export function AppPanelPicker({ onChoose, onClose }: AppPanelPickerProps) {
   const { read, retry } = useScreensRead();
+  const choices = read?.ok ? panelChoices(read.value) : [];
 
   let body;
   if (read !== null && !read.ok) {
@@ -138,11 +120,11 @@ export function AppPanelPicker({
         onRetry={retry}
       />
     );
-  } else if (read !== null && read.value.length === 0) {
+  } else if (read !== null && choices.length === 0) {
     body = (
       <EmptyState
         icon={workspaceIcons.appPanel}
-        message={t("app-panel.empty.no-apps")}
+        message={t("project-settings.notice.no-app-panels")}
         action={{ label: t("common.button.close"), onSelect: onClose }}
       />
     );
@@ -150,48 +132,14 @@ export function AppPanelPicker({
     body = (
       <Loading loading={read === null} placeholder={<Skeleton lines={4} />}>
         <List>
-          {(read?.ok ? read.value : []).flatMap((app) => {
-            const screens = panelScreens(app);
-            if (screens.length === 0) {
-              return [
-                <li
-                  key={app.app}
-                  className={styles.spaceOnly}
-                  data-app-space-only={app.app}
-                >
-                  <span className={styles.spaceLead}>
-                    <AppTabIcon app={app.app} />
-                    <span className={styles.note}>
-                      {t("app-panel.notice.app-space-only", { app: app.name })}
-                    </span>
-                  </span>
-                  {onOpenAppSpace === undefined ? null : (
-                    <Button
-                      size="sm"
-                      trailingIcon={actionIcons.open}
-                      onClick={() => onOpenAppSpace(app.app)}
-                    >
-                      {t("app-panel.button.open-app-space")}
-                    </Button>
-                  )}
-                </li>,
-              ];
-            }
-            return panelChoices([app]).map((choice) => (
-              <ListItem
-                key={`${choice.app}:${choice.screen}`}
-                leading={<AppTabIcon app={choice.app} />}
-                title={choice.label}
-                onSelect={() =>
-                  onChoose({
-                    app: choice.app,
-                    screen: choice.screen,
-                    title: choice.title,
-                  })
-                }
-              />
-            ));
-          })}
+          {choices.map((choice) => (
+            <ListItem
+              key={choice.app}
+              leading={<AppTabIcon app={choice.app} />}
+              title={choice.title}
+              onSelect={() => onChoose(choice)}
+            />
+          ))}
         </List>
       </Loading>
     );
@@ -206,7 +154,6 @@ export function AppPanelPicker({
 
 interface AppPanelTabProps {
   app: string;
-  screen: string;
   /** 칸에 보이는 고른 탭인지. false면 view를 남긴 채 숨긴다. */
   shown: boolean;
   /** Float·Dock·접기로 다시 mount해도 view를 이어 쓰는 이름(탭 key). */
@@ -219,7 +166,6 @@ type Facts = AppRead | null;
 /** 고른 앱 화면 하나를 panel 자리로 연 탭 본문. */
 export function AppPanelTab({
   app,
-  screen,
   shown,
   keepKey,
   onOpenAppSpace,
@@ -288,7 +234,7 @@ export function AppPanelTab({
     state?.connectionState === "stopped" ||
     state?.connectionState === "unavailable";
   return (
-    <div className={styles.panel} data-app-panel={app} data-screen={screen}>
+    <div className={styles.panel} data-app-panel={app}>
       {troubled ? (
         <ViewChrome
           name={facts.value.name}
@@ -307,7 +253,6 @@ export function AppPanelTab({
           app={app}
           mode="live"
           release={release}
-          screen={screen}
           place="panel"
           workspace={workspace}
           label={facts.value.name}
@@ -319,9 +264,9 @@ export function AppPanelTab({
           }}
           tabHead
           renderFailure={(code, reopen) =>
-            // 패널을 선언하지 않은 화면은 줄여 열지 않고 앱 공간으로 안내한다.
+            // 데스크톱 화면을 열 수 없으면 앱 공간으로 안내한다.
             code === "invalid_input" || code === "forbidden"
-              ? notice(t("app-panel.notice.not-panel"), true)
+              ? notice(t("app-space.empty.screen-not-ready"), true)
               : notRunning.renderFailure(code, reopen)
           }
         />

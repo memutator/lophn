@@ -76,10 +76,9 @@ export function QuickOrderList({
   apps: readonly AppScreens[];
 }) {
   const order = quickOrder(quick);
-  const labelOf = (app: string, surface: string) =>
-    panelChoices(apps).find(
-      (choice) => choice.app === app && choice.screen === surface,
-    )?.label ?? t("project-workspace.label.kind-app-panel");
+  const labelOf = (app: string) =>
+    panelChoices(apps).find((choice) => choice.app === app)?.title ??
+    t("project-workspace.label.kind-app-panel");
   return (
     <ul className={styles.rows} data-quick-rows="">
       {order.map((id, index) => {
@@ -89,7 +88,7 @@ export function QuickOrderList({
         const label =
           builtin !== null
             ? t(BUILTIN_LABEL[builtin])
-            : labelOf(pin?.app ?? "", pin?.surface ?? "");
+            : labelOf(pin?.app ?? "");
         const hidden = isQuickHidden(quick, id);
         return (
           <li
@@ -185,15 +184,15 @@ export function AppPanelList({
   return (
     <ul className={styles.rows} data-app-panel-rows="">
       {choices.map((choice) => {
-        const pin = { app: choice.app, surface: choice.screen };
+        const pin = { app: choice.app };
         const on = isPinned(quick, pin);
-        const key = launchKey(choice.app, choice.screen);
+        const key = launchKey(choice.app);
         const now = launch?.[key];
         return (
           <li key={key} className={styles.row} data-app-panel-row={choice.app}>
             <span className={styles.rowName}>
               <AppTabIcon app={choice.app} machine={null} />
-              <span className={styles.rowLabel}>{choice.label}</span>
+              <span className={styles.rowLabel}>{choice.title}</span>
             </span>
             {launch === undefined || onLaunch === undefined ? null : (
               <SegmentedControl

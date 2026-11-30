@@ -1,3 +1,5 @@
+import type { z } from "zod";
+import type { appTools } from "../../../protocol/apps/declaration/read.ts";
 // AppsSource를 main의 core 통로로 만든다. 응답은 main의 contract client가 route output
 // schema로 이미 검사했다. 아래 모양은 그 schema에서 이 화면이 읽는 field만 옮긴 것이다.
 
@@ -11,7 +13,7 @@ import {
 import type { CoreCall } from "../../ipc/core.ts";
 import { commandBody } from "../command-call.ts";
 import type { CoreSource } from "../desktop/connection/connection.ts";
-import type { AppRow, AppsSource, OpenScreen, SourceResult } from "./source.ts";
+import type { AppRow, AppsSource, SourceResult } from "./source.ts";
 import { readAvailable, takeInApp } from "./take-in.ts";
 
 interface AppValue {
@@ -218,35 +220,26 @@ export function coreAppsSource(core: CoreSource): AppsSource {
       return { ok: true, value: result };
     },
 
-    // 여는 화면은 선언 read(`/apps/tools`)가 준다. 고르지 않으면 그 release의 선언에 `tab` 자리로 적힌 첫 화면이다
-    // (main의 앱 전용 창 `createEntryScreen`과 같은 규칙). 선언에 그 화면이 없으면 `not_found`고(영구), 읽지 못한 것은
-    // 읽기의 오류 code 그대로다(일시일 수 있다).
     async screenToOpen(app, release, screen) {
-      const result = await call<{
-        release: string;
-        screens: { key: string; places: OpenScreen["place"][] }[];
-      }>(core, "read", "tools", { app, release });
+      const result = await call<z.output<typeof appTools.output>>(
+        core,
+        "read",
+        "tools",
+        { app, release },
+      );
       if (!result.ok) return result;
-      const screens =
-        result.value.release === release ? result.value.screens : [];
-      if (screen === undefined) {
-        const entry = screens.find((each) => each.places.includes("tab"));
-        return entry === undefined
-          ? { ok: false, code: "not_found" }
-          : { ok: true, value: { key: entry.key, place: "tab" } };
+      if (result.value.release === release) {
+        if (screen === undefined && result.value.screen !== undefined) {
+          return { ok: true, value: { place: "tab" } };
+        }
+        if (
+          screen !== undefined &&
+          result.value.phone_screens?.some(({ key }) => key === screen)
+        ) {
+          return { ok: true, value: { key: screen, place: "phone" } };
+        }
       }
-      const found = screens.find((each) => each.key === screen);
-      const place =
-        found === undefined
-          ? undefined
-          : found.places.includes("phone")
-            ? "phone"
-            : found.places.includes("tab")
-              ? "tab"
-              : found.places[0];
-      return found === undefined || place === undefined
-        ? { ok: false, code: "not_found" }
-        : { ok: true, value: { key: found.key, place } };
+      return { ok: false, code: "not_found" };
     },
   };
 }

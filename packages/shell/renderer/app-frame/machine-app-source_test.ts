@@ -229,7 +229,7 @@ describe("findMatchingAppPanelTab", () => {
     assert.equal(
       findMatchingAppPanelTab(
         [remoteTab],
-        { app: "app_01", surface: "main" },
+        { app: "app_01" },
         "mch_self",
         "mch_remote",
         "mch_self",
@@ -242,7 +242,7 @@ describe("findMatchingAppPanelTab", () => {
     assert.equal(
       findMatchingAppPanelTab(
         [remoteTab, localTab],
-        { app: "app_01", surface: "main" },
+        { app: "app_01" },
         "mch_self",
         "mch_remote",
         "mch_self",
@@ -255,7 +255,7 @@ describe("findMatchingAppPanelTab", () => {
     assert.equal(
       findMatchingAppPanelTab(
         [remoteTab],
-        { app: "app_01", surface: "main" },
+        { app: "app_01" },
         undefined,
         null,
         "mch_self",

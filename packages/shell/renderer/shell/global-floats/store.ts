@@ -9,8 +9,8 @@ import {
   type Desk,
   emptyDesk,
   type FloatRect,
-  type WorkspaceRef,
   type TabItem,
+  type WorkspaceRef,
 } from "../desk-model.ts";
 import { tabFromStored, tabToStored } from "../layout-source.ts";
 
@@ -37,16 +37,16 @@ export function fakeGlobalFloatsBridge(
   };
 }
 
-/** 같은 앱·화면은 전역 float 하나다. desk의 tab key 규칙(`[A-Za-z0-9._:-]`)에 맞는다. 다른 kind의 float은 탭 key 그대로다. */
-export const globalKey = (app: string, screen: string) =>
-  `global:${app}:${screen}`;
+/** 같은 기계의 앱은 전역 float 하나다. */
+export const globalKey = (app: string, machine: string | null) =>
+  machine === null ? `global:${app}` : `global:${machine}:${app}`;
 
 export interface GlobalFloatsState {
   /** floats만 쓴다. 아래에서 위 순서다. */
   readonly desk: Desk;
   /** float key → 탭이 나온 workspace. desk에 없는 key는 두지 않는다. */
   readonly workspaces: Readonly<Record<string, WorkspaceRef>>;
-  /** 앱 id → 사람이 지은 이름. 저장하지 않고 읽어 온다. */
+  /** float key → 사람이 지은 앱 이름. 저장하지 않고 읽어 온다. */
   readonly names: Readonly<Record<string, string>>;
   /** 마지막 저장이 거절됐다. 다음 저장이 되면 풀린다. */
   readonly saveFailed: boolean;
@@ -202,9 +202,9 @@ export function createGlobalFloatsStore(
       }
       return next;
     },
-    setName(app: string, name: string) {
-      if (state.names[app] === name) return;
-      set({ ...state, names: { ...state.names, [app]: name } });
+    setName(key: string, name: string) {
+      if (state.names[key] === name) return;
+      set({ ...state, names: { ...state.names, [key]: name } });
     },
     /** 파일을 읽는다. 처음에는 기다린 바뀜을 얹고, 다시 읽을 때는 쓸 것이 남았으면 읽은 값을 버린다. */
     async load() {

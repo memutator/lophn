@@ -8,17 +8,14 @@ import {
   ok,
   type Result,
 } from "../../../base/mod.ts";
+import type { SubscriptionDeclaration } from "../../../protocol/apps/declaration/mod.ts";
 import { validateInput } from "../../../protocol/apps/declaration/mod.ts";
-import type {
-  InputSchema,
-  SubscriptionDeclaration,
-} from "../../../protocol/apps/declaration/mod.ts";
-import type { JsonObject } from "../../../protocol/base/json-values.ts";
 import type {
   AppViewEventPayload,
   AppViewsOpenInput,
   AppViewsOpenOutput,
 } from "../../../protocol/apps/views.ts";
+import type { JsonObject } from "../../../protocol/base/json-values.ts";
 import type { ObjectGraphMain } from "../../object-graph/ports.ts";
 import type { AppViewsPorts, ReleaseView } from "./ports.ts";
 
@@ -43,6 +40,7 @@ export interface ViewEntry {
   /** 처음 받은 인자 그대로. 같은 (owner, view)의 다시 열기는 이것과 같아야 한다(card가 아닌 live view의 release는 빼고 본다). */
   args: ViewArgs;
   binding: ViewBinding;
+  screen: string;
   /** 선언의 params schema를 통과한 값. 주지 않았으면 null. */
   params: JsonObject | null;
   /** 묶인 release가 선언한 구독. preview view는 비어 있다(앱 event를 받지 않는다). */
@@ -59,7 +57,7 @@ type BindFailure =
   | { reason: "missing" | "archived" | "stopped" | "conflict"; message: string }
   | { reason: "error"; error: LophnError };
 
-type Bound = { binding: ViewBinding; declaration: ReleaseView | null };
+type Bound = { binding: ViewBinding; declaration: ReleaseView };
 
 function keyOf(owner: string, view: string): string {
   return `${owner}\u0000${view}`;
@@ -133,8 +131,7 @@ export function createViewTable(
   }
 
   /**
-   * 앱의 지금 process에 묶는다. `want`가 있으면 그 release여야 한다(아니면 conflict). live는 도는 release의 선언을,
-   * preview는 release가 있을 때만 그 선언을 같이 읽는다.
+   * 앱의 지금 process와 그 선언에 묶는다. `want`가 있으면 그 release여야 한다.
    */
   async function resolve(
     args: ViewArgs,
@@ -166,12 +163,6 @@ export function createViewTable(
         process_nonce: found.value.process_nonce,
       });
       if (!phone.ok) return fail({ reason: "error", error: phone.error });
-      let declaration: ReleaseView | null = null;
-      if (found.value.release !== null) {
-        const read = ports.release(args.app, found.value.release);
-        if (!read.ok) return fail({ reason: "error", error: read.error });
-        declaration = read.value;
-      }
       return {
         ok: true,
         value: {
@@ -181,7 +172,7 @@ export function createViewTable(
             process_nonce: found.value.process_nonce,
             phone_capabilities: phone.value,
           },
-          declaration,
+          declaration: found.value.declaration,
         },
       };
     }
@@ -220,45 +211,60 @@ export function createViewTable(
     };
   }
 
-  // 화면은 선언에 있어야 하고 자리는 그 화면의 places에 들어야 한다. params는 그 화면의 schema로 검사해 정규화한다.
-  // release 없는 preview는 읽을 선언이 없어 화면·자리 검사를 건너뛰고 params는 받지 않는다.
   function checkScreen(
     args: ViewArgs,
-    declaration: ReleaseView | null,
-  ): Result<JsonObject | null> {
-    if (declaration === null) {
-      return args.params === undefined
-        ? ok(null)
-        : err({
-            code: "unavailable",
-            message: "the screen declaration is unknown",
-          });
-    }
-    const screen = declaration.screens.find((item) => item.key === args.screen);
-    if (screen === undefined) {
-      return err({
-        code: "invalid_input",
-        message: "the app has no such screen",
-      });
-    }
-    if (!screen.places.includes(args.place)) {
+    declaration: ReleaseView,
+  ): Result<Pick<ViewEntry, "screen" | "params">> {
+    if (
+      !["tab", "panel", "sidebar", "tray", "phone", "card"].includes(args.place)
+    ) {
       return err({
         code: "invalid_input",
         message: "the screen does not open in this place",
       });
     }
-    if (args.params === undefined) return ok(null);
-    const checked = validateInput(
-      (screen.params ?? null) as InputSchema | null,
-      args.params,
-    );
+    const keyed = args.place === "phone" || args.place === "card";
+    if (keyed !== (args.screen !== undefined)) {
+      return err({
+        code: "invalid_input",
+        message: "screen is required for phone and card views only",
+      });
+    }
+    const screen =
+      args.place === "phone"
+        ? declaration.phone_screens.find((item) => item.key === args.screen)
+        : args.place === "card"
+          ? declaration.screens.find(
+              (item) =>
+                item.key === args.screen && item.places.includes("card"),
+            )
+          : declaration.screen;
+    if (screen === undefined) {
+      return err({
+        code: "invalid_input",
+        message: keyed
+          ? "the app has no such screen for this place"
+          : "the app has no desktop screen",
+      });
+    }
+    const folder =
+      args.screen ??
+      /^\/screens\/([^/]+)\/index\.html$/.exec(declaration.screen!.path)?.[1];
+    if (folder === undefined) {
+      return err({
+        code: "unavailable",
+        message: "release the app again with path /screens/<dir>/index.html",
+      });
+    }
+    if (args.params === undefined) return ok({ screen: folder, params: null });
+    const checked = validateInput(screen.params ?? null, args.params);
     if (!checked.ok) {
       return err({
         code: "invalid_input",
         message: "params do not match the screen",
       });
     }
-    return ok((checked.value ?? {}) as JsonObject);
+    return ok({ screen: folder, params: (checked.value ?? {}) as JsonObject });
   }
 
   // card view는 묶인 release에 고정된다. 다른 view는 지금 도는 release(preview는 지금 preview)를 따른다.
@@ -292,6 +298,7 @@ export function createViewTable(
       release: entry.binding.release,
       bundle_hash: entry.binding.bundle_hash,
       process_nonce: entry.binding.process_nonce,
+      screen: entry.screen,
       params: entry.params,
       phone_capabilities: entry.binding.phone_capabilities,
     };
@@ -342,14 +349,17 @@ export function createViewTable(
         if (entries.get(key) !== existing) {
           return err({ code: "conflict", message: "the view changed" });
         }
+        const screen = checkScreen(args, bound.value.declaration);
+        if (!screen.ok) return screen;
+        Object.assign(existing, screen.value);
         apply(existing, bound.value);
         touch(existing);
         return ok(outputOf(existing));
       }
       const bound = await resolve(args, args.release);
       if (!bound.ok) return err(errorOf(bound.failure));
-      const params = checkScreen(args, bound.value.declaration);
-      if (!params.ok) return params;
+      const screen = checkScreen(args, bound.value.declaration);
+      if (!screen.ok) return screen;
       const raced = entries.get(key);
       if (raced !== undefined && identityOf(raced.args) !== identityOf(args)) {
         return err({
@@ -363,7 +373,7 @@ export function createViewTable(
         view,
         args,
         binding: bound.value.binding,
-        params: params.value,
+        ...screen.value,
         subscriptions: [],
         lost: null,
         rejected: new Set(),
@@ -410,6 +420,9 @@ export function createViewTable(
           const bound = await resolve(entry.args, pinnedRelease(entry));
           if (entries.get(keyOf(entry.owner, entry.view)) !== entry) return;
           if (!bound.ok) return lose(entry, lostOf(bound.failure));
+          const screen = checkScreen(entry.args, bound.value.declaration);
+          if (!screen.ok) return lose(entry, "app_stopped");
+          Object.assign(entry, screen.value);
           apply(entry, bound.value);
           ports.publish(app, {
             owner: entry.owner,

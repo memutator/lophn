@@ -40,12 +40,12 @@ export function openAppPanel(
 }
 
 /**
- * 앱 panel 화면 하나를 연다(빠른 실행의 고정 단추와 App hover 목록). 같은 기계·앱·화면 탭이 있으면 그 탭을 그 자리에서
+ * 앱 panel 화면 하나를 연다(빠른 실행의 고정 단추와 App hover 목록). 같은 기계·앱의 탭이 있으면 그 탭을 그 자리에서
  * 보이고, 없으면 그 화면의 여는 자리(`launch`)대로 새 탭을 연다: float면 마지막 float 자리, 없으면 stage 가운데다.
  */
 export function openPinnedAppPanel(
   host: TabHost,
-  pin: { app: string; surface: string },
+  pin: { app: string },
   title: string,
   launch?: AppLaunch,
   machine?: string,
@@ -62,7 +62,6 @@ export function openPinnedAppPanel(
     kind: "app_panel" as const,
     title,
     app: pin.app,
-    screen: pin.surface,
     ...(machine === undefined ? {} : { machine }),
   };
   if (open === undefined && launch?.open === "float") {
@@ -84,29 +83,19 @@ export const appPanelKind: TabKindDef = {
     </AppViewsProvider>
   ),
   fromStored(stored, { key }) {
-    const { app, surface, title } = stored;
-    if (
-      typeof app !== "string" ||
-      !APP_ID.test(app) ||
-      typeof surface !== "string" ||
-      surface.length < 1
-    )
-      return null;
+    const { app, title } = stored;
+    if (typeof app !== "string" || !APP_ID.test(app)) return null;
     return {
       key,
       kind: "app_panel",
       title: typeof title === "string" ? title : "",
       app,
-      screen: surface,
     };
   },
   toStored(tab) {
     if (
       tab.app === undefined ||
       !APP_ID.test(tab.app) ||
-      tab.screen === undefined ||
-      tab.screen.length < 1 ||
-      tab.screen.length > 128 ||
       !TAB_KEY.test(tab.key)
     )
       return null;
@@ -115,10 +104,9 @@ export const appPanelKind: TabKindDef = {
       key: tab.key,
       ...(tab.title.length > 0 ? { title: tab.title.slice(0, 200) } : {}),
       app: tab.app,
-      surface: tab.screen,
     };
   },
-  hasAppView: (tab) => tab.app !== undefined && tab.screen !== undefined,
+  hasAppView: (tab) => tab.app !== undefined,
   // 앱 패널은 고르지 않아도 칸에 남아 view를 숨긴 채 둔다. 닫으면 빠져 view가 폐기된다.
   keep(tab, shown, host) {
     // 앱 공간은 탭의 기계의 것이다. 다른 기계 workspace에 둔 이 컴퓨터 탭의 id는 이 컴퓨터(undefined)로 정규화한다.
@@ -128,26 +116,23 @@ export const appPanelKind: TabKindDef = {
       host.props.onOpenApp === undefined
         ? undefined
         : (app: string) => host.props.onOpenApp?.(app, machine);
-    if (tab.app === undefined || tab.screen === undefined) {
+    if (tab.app === undefined) {
       return (
         <AppPanelPicker
           onChoose={(choice) =>
             host.patchTab(tab.key, {
               app: choice.app,
-              screen: choice.screen,
               title: choice.title,
             })
           }
-          onOpenAppSpace={onOpenApp}
           onClose={() => host.removeTab(tab.key)}
         />
       );
     }
-    const { app, screen } = tab;
+    const { app } = tab;
     return (
       <AppPanelTab
         app={app}
-        screen={screen}
         shown={shown}
         keepKey={tab.key}
         onOpenAppSpace={onOpenApp}

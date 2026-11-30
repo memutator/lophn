@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ok } from "../../../base/mod.ts";
+import type { ToolCallInput } from "../../../protocol/apps/calls/mod.ts";
 import {
   type AppViewEventPayload,
-  appViewsLogError,
   type AppViewsOpenInput,
+  appViewsLogError,
+  appViewsOpenInputSchema,
 } from "../../../protocol/apps/views.ts";
-import type { ToolCallInput } from "../../../protocol/apps/calls/mod.ts";
-import { appViewErrorLogHandler } from "../runtime/view-errors.ts";
 import { createOwnedTables } from "../../../protocol/objects/owned.ts";
+import { appViewErrorLogHandler } from "../runtime/view-errors.ts";
 import { type AppViewsPorts, createAppViews, VIEWS_PER_OWNER } from "./mod.ts";
 
 const APP = "app_00000000000000000000000001";
@@ -100,6 +101,13 @@ function fakeWorld() {
                 release: state.preview.release,
                 bundle_hash: HASH_P,
                 process_nonce: state.preview.process_nonce,
+                declaration: {
+                  bundle_hash: HASH_P,
+                  screen: { path: "/screens/preview_main/index.html" },
+                  phone_screens: [{ key: "mobile" }],
+                  screens: [],
+                  subscriptions: [],
+                },
               }
             : null,
         ),
@@ -109,20 +117,17 @@ function fakeWorld() {
       if (found === undefined || found.app !== app) return ok(null);
       return ok({
         bundle_hash: found.bundle_hash,
-        screens: [
-          { key: "main", places: ["tab", "card"] },
-          { key: "mobile", places: ["phone"] },
-          {
-            key: "detail",
-            places: ["panel"],
-            params: {
-              type: "object",
-              properties: { status: { type: "string" } },
-              required: ["status"],
-              additionalProperties: false,
-            },
+        screen: {
+          path: `/screens/${release === REL_2 ? "new_main" : "main"}/index.html`,
+          params: {
+            type: "object",
+            properties: { status: { type: "string" } },
+            required: ["status"],
+            additionalProperties: false,
           },
-        ],
+        },
+        phone_screens: [{ key: "mobile" }],
+        screens: [{ key: "main", places: ["card"] }],
         subscriptions: found.subscriptions,
       });
     },
@@ -183,7 +188,6 @@ function liveOpen(view: string, more: Partial<AppViewsOpenInput> = {}) {
     mode: "live" as const,
     app: APP,
     release: null,
-    screen: "main",
     place: "tab",
     ...more,
   };
@@ -238,7 +242,6 @@ test("view의 operation 호출은 묶인 release가 선언한 operation만 bindi
         mode: "preview",
         app: APP,
         release: null,
-        screen: "anything",
         place: "tab",
       })
     ).ok,
@@ -307,13 +310,15 @@ test("앱 event는 구독을 선언했고 audience에 든 live view에만 가고
   const world = fakeWorld();
   const views = createAppViews(world.ports, createOwnedTables().table);
   await views.open("user", liveOpen("view-tab"));
-  await views.open("user", liveOpen("view-card", { place: "card" }));
+  await views.open(
+    "user",
+    liveOpen("view-card", { place: "card", screen: "main" }),
+  );
   await views.open("user", {
     view: "view-preview",
     mode: "preview",
     app: APP,
     release: null,
-    screen: "main",
     place: "tab",
   });
   await views.open("user", liveOpen("view-other", { app: OTHER_APP }));
@@ -421,9 +426,13 @@ test("앱 event는 구독을 선언했고 audience에 든 live view에만 가고
 
 test("params가 그 화면 선언의 schema에 맞지 않거나 자리가 선언에 없으면 열기가 거절된다", async () => {
   const views = createAppViews(fakeWorld().ports, createOwnedTables().table);
+  assert.equal(
+    appViewsOpenInputSchema.safeParse(liveOpen("view-0000", { screen: "main" }))
+      .success,
+    false,
+  );
   const detail = (view: string, params?: Record<string, unknown>) =>
     liveOpen(view, {
-      screen: "detail",
       place: "panel",
       ...(params === undefined ? {} : { params: params as never }),
     });
@@ -445,6 +454,7 @@ test("params가 그 화면 선언의 schema에 맞지 않거나 자리가 선언
       release: REL_1,
       bundle_hash: HASH_1,
       process_nonce: `live-${REL_1}`,
+      screen: "main",
       params: { status: "open" },
       phone_capabilities: [],
     }),
@@ -463,7 +473,11 @@ test("card가 아닌 live view의 다시 열기는 다른 release나 null이어�
     (
       await views.open(
         "user",
-        liveOpen("view-card", { release: REL_1, place: "card" }),
+        liveOpen("view-card", {
+          release: REL_1,
+          place: "card",
+          screen: "main",
+        }),
       )
     ).ok,
     true,
@@ -474,6 +488,7 @@ test("card가 아닌 live view의 다시 열기는 다른 release나 null이어�
     release: REL_2,
     bundle_hash: HASH_2,
     process_nonce: `live-${REL_2}`,
+    screen: "new_main",
     params: null,
     phone_capabilities: [],
   });
@@ -486,13 +501,13 @@ test("card가 아닌 live view의 다시 열기는 다른 release나 null이어�
   // 신원(화면)이 다르면 여전히 conflict다.
   const other = await views.open(
     "user",
-    liveOpen("view-tab", { screen: "detail", place: "panel" }),
+    liveOpen("view-tab", { place: "panel" }),
   );
   assert.equal(!other.ok && other.error.code, "conflict");
   for (const release of [REL_1, null]) {
     const card = await views.open(
       "user",
-      liveOpen("view-card", { release, place: "card" }),
+      liveOpen("view-card", { release, place: "card", screen: "main" }),
     );
     assert.equal(!card.ok && card.error.code, "conflict");
   }

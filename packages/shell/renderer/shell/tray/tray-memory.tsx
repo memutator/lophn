@@ -16,7 +16,6 @@ export interface TrayPopupItem {
   readonly key: string;
   readonly app: string;
   readonly release: string;
-  readonly screen: string;
   readonly title: string;
   readonly label: string;
   readonly size?: PopupSize;

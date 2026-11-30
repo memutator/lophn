@@ -1,4 +1,4 @@
-// workspace(Home, project, app) layout 파일의 값. 파일 하나가 workspace 하나이고 desk 여럿을 가진다. 판 13이다(판 10은 core의
+// workspace(Home, project, app) layout 파일의 값. 파일 하나가 workspace 하나이고 desk 여럿을 가진다. 판 15다(판 10은 core의
 // data step `shell.layout-machines`가 11로, 판 11은 `shell.layout-owners`가 12로, 판 12는 `shell.layout-groups`가 13으로 판만
 // 올린다: 판 11은 탭 공통 칸 `machine`을, 판 12는 공통 칸 `owner`·`handed_tab`을, 판 13은 group의 선택 칸 `group_id`·`label`·
 // `collapsed`와 leaf 하나짜리 bundle group을 더했을 뿐이라 옛 값은 그대로다). 다른 판은 읽지 않는다.
@@ -17,7 +17,7 @@ import {
   windowBounds,
 } from "./schema.ts";
 
-export const WORKSPACE_SCHEMA_VERSION = 14;
+export const WORKSPACE_SCHEMA_VERSION = 15;
 export const LEGACY_COMMAND_LAYOUT_VERSION = 13;
 
 // 파일 이름이 되는 key라 폴더 밖으로 나갈 수 있는 글자(`.`, `/`, `\`)는 아예 받지 않는다.
@@ -181,14 +181,13 @@ const quickSchema = z.strictObject({
     .array(
       z.strictObject({
         app: z.string().min(1).max(64),
-        surface: z.string().min(1).max(128),
       }),
     )
     .max(20),
   hidden: z.array(z.string().min(1).max(200)).max(64).optional(),
 });
 
-// 판 13 layout의 옛 project 명령. shell main이 읽을 때 core(`project_commands/import`)로 옮기고 판 14에서 지운다.
+// 판 13 layout의 옛 project 명령. shell main이 읽을 때 core(`project_commands/import`)로 옮기고 판 15에서 지운다.
 const legacyCommandSchema = z.strictObject({
   id: z.string().min(1).max(64),
   label: z.string().min(1).max(60),
@@ -245,7 +244,7 @@ export type WorkspaceLayoutResult =
   | { ok: true; layout: WorkspaceLayoutValue }
   | { ok: false; reason: "unsupported_schema" | "corrupt" };
 
-/** 판 13 layout을 검증하고 판 14 layout과 옮길 옛 명령 목록으로 나눈다. 모양이 틀리면 null이다. */
+/** 판 13 layout을 검증하고 판 15 layout과 옮길 옛 명령 목록으로 나눈다. 모양이 틀리면 null이다. */
 export function parseLegacyV13Layout(value: unknown): {
   layout: WorkspaceLayoutValue;
   commands: LegacyQuickCommand[];

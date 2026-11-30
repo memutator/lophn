@@ -1,6 +1,6 @@
-// 앱 전용 창. 빈 native 창이 아니라 shell 문서(`#app-window=<app>/<release>/<screen>`) 하나를 연다.
+// 앱 전용 창. 빈 native 창이 아니라 shell 문서(`#app-window=<app>/<release>`) 하나를 연다.
 // renderer가 그 문서의 route에서 app view를 `<webview>`로 스스로 열고 창 본문에 채운다. main은
-// 현재 앱 기록(`apps/get`)에서 채택된 release를 읽고 그 release의 전용 창 screen을 live로 정해
+// 현재 앱 기록(`apps/get`)에서 채택된 release를 읽고
 // 주소에 실어 준다. 앱 하나에 전용 창은 하나이고 다시 요청하면 그 창을 앞으로 가져온다.
 import {
   type CallResult,
@@ -18,8 +18,6 @@ interface AppWindowSurface {
 interface AppWindowDeps {
   /** 그 앱의 현재 기록. `apps/get {app}`이다. */
   readApp(app: string): Promise<CallResult>;
-  /** 그 release에서 전용 창에 여는 screen. 선언에 full 크기로 적힌 첫 screen이다. */
-  entryScreen(app: string, release: string): Promise<Outcome<string>>;
   /** 제목이 붙은 desktop 창을 연다. 창을 연 쪽이 `ctx.appWindows`에 표시한다. */
   open(input: { hash: string; title: string }): AppWindowSurface | undefined;
 }
@@ -64,12 +62,10 @@ export function createAppWindows(deps: AppWindowDeps): AppWindows {
       return failure("unavailable", "app is not available");
     }
     const { name, release } = current.app;
-    const screen = await deps.entryScreen(app, release);
-    if (!screen.ok) return screen;
     const surface = deps.open({
       hash: `#app-window=${encodeURIComponent(app)}/${encodeURIComponent(
         release,
-      )}/${encodeURIComponent(screen.value)}`,
+      )}`,
       title: windowTitle(name),
     });
     if (surface === undefined) {

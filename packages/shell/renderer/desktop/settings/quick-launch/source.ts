@@ -49,8 +49,7 @@ export const DEFAULT_QUICK_PREFS: QuickPrefs = {
   trayOrder: [],
 };
 
-export const launchKey = (app: string, surface: string): string =>
-  `${app}:${surface}`;
+export const launchKey = (app: string): string => app;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -63,10 +62,8 @@ export function quickFromValue(value: unknown): WorkspaceQuick {
     : [];
   const apps = Array.isArray(value.apps)
     ? value.apps.flatMap((item: unknown) =>
-        isRecord(item) &&
-        typeof item.app === "string" &&
-        typeof item.surface === "string"
-          ? [{ app: item.app, surface: item.surface }]
+        isRecord(item) && typeof item.app === "string"
+          ? [{ app: item.app }]
           : [],
       )
     : [];

@@ -1,22 +1,24 @@
 // 앱 view·frame·guest 붙이기와 view IPC, 외부 링크, view 오류, 앱 전용 창, 창 열기 intent.
 // 다른 기계의 앱 화면은 그 기계의 core가 view 표·화면 byte·grant를 내준다(`machines/call`). 그 기계의 `AppViewEvent`와
 // 앱을 지웠다는 `ObjectRemoved`(kind app)는 shell main의 구독자 `app-views`로 기계마다 걸어 받는다.
-import { app, session, shell } from "electron";
+
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { app, session, shell } from "electron";
 
 import { appLogViewError } from "../../../../protocol/apps/mod.ts";
 import type { Id } from "../../../../protocol/base/ids.ts";
-import type { CoreReply } from "../../../ipc/core-api.ts";
 import {
-  VIEW_STATE_CHANNEL,
   type AppViewOpen,
+  VIEW_STATE_CHANNEL,
 } from "../../../ipc/app-frame.ts";
+import type { CoreReply } from "../../../ipc/core-api.ts";
+import type { Outcome } from "../../app-frame/app-connection.ts";
 import {
-  createAppConnector,
   type CoreCaller,
+  createAppConnector,
   type MachineCaller,
 } from "../../app-frame/app-connection.ts";
 import {
@@ -24,11 +26,9 @@ import {
   createMachineUpstream,
 } from "../../app-frame/app-protocol.ts";
 import { clearAppStorage } from "../../app-frame/app-storage.ts";
-import { createEntryScreen } from "../../app-frame/declaration-source.ts";
 import { createViewDiagnostics } from "../../app-frame/diagnostics.ts";
 import { electronAppViews } from "../../app-frame/electron-app-frame.ts";
 import { createExternalLinks } from "../../app-frame/external-link.ts";
-import type { Outcome } from "../../app-frame/app-connection.ts";
 import {
   type AppViewSignal,
   createAppFrame,
@@ -40,21 +40,21 @@ import {
   registerViewIpc,
   removeViewIpc,
 } from "../../app-frame/view-ipc.ts";
+import { createAppWindows } from "../app-window.ts";
 import {
   createAppWindowIpc,
   registerAppWindowIpc,
   removeAppWindowIpc,
 } from "../app-window-ipc.ts";
-import { createAppWindows } from "../app-window.ts";
-import { nodeExecutableProbe } from "../os-entry/exec-path.ts";
 import { reveal } from "../headless.ts";
+import type { OpenIntent } from "../open-intent.ts";
 import {
   type EntryFiles,
   installOsEntry,
   type OsEntryEnv,
   removeOsEntry,
 } from "../os-entry/entry.ts";
-import type { OpenIntent } from "../open-intent.ts";
+import { nodeExecutableProbe } from "../os-entry/exec-path.ts";
 import type { ArtifactWiring } from "./artifact.ts";
 import type { BrowserWiring } from "./browser.ts";
 import type { Registered, ShellContext } from "./context.ts";
@@ -293,10 +293,7 @@ export function register(
     log,
   });
 
-  // 앱 전용 창. shell 문서 하나를 열고 그 renderer가 app view를 `<webview>`로 연다. 전용 창의
-  // screen은 core의 `apps/tools` read로 읽은 선언이 정한다(`full` 크기를 선언한 첫 screen).
-  // 읽지 못하거나 그런 screen이 없으면 unavailable이고, 그때 `--open-app`은 기본 창을 앞으로
-  // 가져온다.
+  // 앱 전용 창의 renderer가 core가 정한 데스크톱 화면을 연다.
   const appWindows = createAppWindows({
     readApp: (app) => {
       const session = core.session();
@@ -307,9 +304,6 @@ export function register(
             error: { code: "unavailable", message: "core is not ready" },
           });
     },
-    entryScreen: createEntryScreen((app, release) =>
-      coreInternal("read", "apps", "tools", { app, release }),
-    ),
     open: ({ hash, title }) => {
       const window = openDesktopWindow(ctx, { hash, title, detached: false });
       if (window === undefined) return undefined;

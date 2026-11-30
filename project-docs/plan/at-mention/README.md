@@ -30,6 +30,8 @@ roadmap의 "정한 것"을 따른다. 이 계획에서 더 정한 것:
 
 ### 뼈대를 쓰며 정한 것
 
+- 폰은 언급을 칩으로 그리지 않고 이름을 글 그대로 보인다(범위 자리의 글이 곧 이름이다). 내용 첨부는 글 위의 첨부 줄에 선다. 칩을 그리려면 폰 kit의 말풍선이 글 말고 다른 것을 받게 고쳐 kit 판을 올려야 해서 쓰임이 보일 때 연다. (planner)
+
 - Home 대화에는 file 후보가 없다(Home에는 폴더가 없다). menu에 그 까닭을 한 줄로 보이고 `+`의 file 고르기는 그대로 된다. (planner)
 - 입력칸 task는 `ui-design` skill대로 wireframe(menu, 칩, `+` menu)을 먼저 그린다. (planner)
 
@@ -84,6 +86,9 @@ roadmap의 "정한 것"을 따른다. 이 계획에서 더 정한 것:
 - **OpenCode server는 `files[].mention`을 받고 돌려준다.** `POST /api/session/:id/prompt`에 `text`(글 속 `@src/alpha.ts`)와 `files: [{uri: file://…, name, mention: {start, end, text}}]`를 보내면 server가 file을 읽어 model에 주고(답이 맞게 나왔다), `GET …/message`가 사람 메시지의 `files`를 `{data(base64), mime, source: {type: "uri", uri}, name, mention: {start, end, text}}`로 돌려준다. `start`·`end`는 글의 문자열 index다. 그래서 OpenCode adapter는 범위를 `mention`으로 그대로 보내고 다시 열 때 그대로 되찾는다. `GET /api/fs/find`(file 이름 찾기)도 있으나 쓰지 않는다(roadmap 정한 것 5).
 - 장면은 branch `chore/mention-recorder-scenarios`(commit `6bc0cc74a`, worktree `.claude/worktrees/agent-a9c79a46e7ee7a279`)에 있다: 두 recorder의 `at_mention`과 낡은 사용법 주석 고침. `mention-adapters`가 그 commit을 가져다 쓴다. 녹화 원본은 `/tmp/claude-1000/rec-mention{,-omp,-opencode}/at_mention.jsonl`이고 repo에 넣지 않았다(Claude 것에는 사람의 email이 있다). fixture는 필요한 줄만 추려 싣는다.
 - Codex는 지금 보내는 `mention` item을 그대로 둔다(따로 녹화하지 않았다).
+- **Claude는 SDK 입력의 `@agent-<이름>`으로 subagent를 부른다.** `@agent-reviewer Review src/alpha.ts.`와 `@"reviewer (agent)" Review src/alpha.ts.` 둘 다 transcript에 `attachment {type: "agent_mention", agentType: "reviewer"}`가 서고 CLI가 그 subagent로 `Agent` tool을 불렀다. 사람 글은 그대로 남는다. 그래서 Claude adapter는 agent 언급을 `@agent-<이름>`으로 보내고, 다시 열 때 글의 그 꼴에서 범위를 되찾는다. `supportedAgents()`가 후보를 준다(project의 `.claude/agents/` 포함).
+- **OpenCode server는 `agents[].mention`을 받고 돌려준다.** `agents: [{name, mention: {start, end, text}}]`를 보내면 사람 메시지의 `agents`가 범위와 함께 그대로 돌아온다. 언급은 model에게 그 agent를 쓰라고 알릴 뿐이고 session의 agent는 바뀌지 않는다(답은 session의 agent가 했다). 후보는 `GET /api/agent`의 숨기지 않은 agent다.
+- agent 장면(`at_mention_agent`)은 같은 branch의 commit `d465510a4`에 있다. 녹화 원본은 `/tmp/claude-1000/rec-agent{,-opencode}/at_mention_agent.jsonl`이다.
 
 ## lead가 할 일
 

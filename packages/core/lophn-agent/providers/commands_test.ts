@@ -210,6 +210,7 @@ test("credential을 지우면 그 credential의 secret 셋만 지워지고 고�
     ...providerSchemaSteps,
     ...providerReportedModelLimitsSchemaSteps,
     ...providerMultiCredentialsSchemaSteps,
+    ...providerCodexModelVersionSchemaSteps,
   ]) {
     db.exec(step.sql);
   }

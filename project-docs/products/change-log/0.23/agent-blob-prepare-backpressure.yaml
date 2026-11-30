@@ -1,5 +1,5 @@
 id: agent-blob-prepare-backpressure
-version: 0.23.214
+version: 0.23.215
 title: blob 저장이 겹쳐도 agent turn이 계속 실행된다
 modules: [packages/core/main, packages/core/storage, packages/core/supervision, packages/protocol]
 platform_note: none

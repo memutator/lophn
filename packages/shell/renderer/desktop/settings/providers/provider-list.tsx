@@ -19,6 +19,7 @@ import {
   CascadeDeleteActions,
   CascadeImpactDetails,
   useImpact,
+  useOpenHandoffSession,
 } from "../../../shell/cascade-delete-confirm.tsx";
 import {
   readRoute,
@@ -345,11 +346,15 @@ export function RemoveAccountDialog({
   target: ImpactTarget;
   remove: (
     cleanUp: CleanUpMode,
-  ) => Promise<{ ok: true } | { ok: false; code: string }>;
+  ) => Promise<
+    | { ok: true; value: { handoffSession: string | null } | null }
+    | { ok: false; code: string }
+  >;
   failureText: (code: string) => string;
   onClose: () => void;
 }): ReactNode {
   const { report, loading } = useImpact(target);
+  const openHandoff = useOpenHandoffSession();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
@@ -359,6 +364,7 @@ export function RemoveAccountDialog({
     const done = await remove(cleanUp);
     if (done.ok) {
       onClose();
+      openHandoff(done.value?.handoffSession);
       return;
     }
     setBusy(false);

@@ -244,7 +244,7 @@ export const settingsArea: Area = {
       id: "settings-providers-remove-account",
       title: "Settings · Providers, remove an account",
       description:
-        "OpenAI의 Work 계정 줄 … menu에서 Remove를 눌러 확인 창이 열렸다. 창은 그 계정의 영향을 읽어(`impact.read`) 지워지는 것(저장된 로그인·key, 고정한 session은 남고 다음 turn에서 멈춘다)과 그 계정을 이름으로 가리키는 workflow를 보인다. workflow가 1곳 이상이면 [Delete & clean up now]가 기본이고 [Delete only]가 보조다(후속 정리를 나중에 agent가 맡는다). 없으면 [Remove] 하나다. gallery의 fake core는 이 답을 주지 않아 그림은 영향이 없는 모양이다.",
+        "OpenAI의 Work 계정 줄 … menu에서 Remove를 눌러 확인 창이 열렸다. 창은 그 계정의 영향을 읽어(`impact.read`) 지워지는 것(저장된 로그인·key, 고정한 session은 남고 다음 turn에서 멈춘다)과 그 계정을 이름으로 가리키는 workflow를 보인다. 그림은 workflow 하나가 그 계정을 이름으로 가리키는 모양이라 [Delete & clean up now]가 기본이고 [Delete only]가 보조다(후속 정리를 나중에 agent가 맡는다). 가리키는 workflow가 없으면 [Remove] 하나다.",
       render: () => (
         <SettingsFrame
           pane="providers"

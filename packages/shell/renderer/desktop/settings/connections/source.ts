@@ -9,6 +9,7 @@ import type { HarnessId as HarnessName } from "../../../../../protocol/coding-ag
 import type { SkillDeployment } from "../../../../../protocol/lophn-agent/skill-settings.ts";
 import type { DeployableList } from "../../../workspace/agents/views.ts";
 import type { EventClient } from "../../connection/events/client.ts";
+import type { RemovedAccount } from "../providers/settings-source.ts";
 import type { SignInAccount } from "../sign-in.ts";
 import type { SourceResult } from "../source.ts";
 import type {
@@ -96,7 +97,7 @@ export interface CodingConnectionsSource {
   removeAccount(
     account: string,
     cleanUp: CleanUpMode,
-  ): Promise<SourceResult<null>>;
+  ): Promise<SourceResult<RemovedAccount | null>>;
   /**
    * 계정 로그인을 끝까지 돌린다. core가 그 CLI의 로그인 명령을 계정 폴더로 띄우고, 여기서는 주소를 열고 상태를 따라간다.
    * signal이 끊기면 로그인을 그만두고 code "cancelled"다.

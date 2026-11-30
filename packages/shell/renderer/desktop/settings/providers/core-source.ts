@@ -396,7 +396,12 @@ export function coreProviderSettingsSource(
         key: `provider-remove-cred-${random()}`,
         compare: { revision: read.value.revision },
       });
-      return sent.ok ? { ok: true, value: null } : sent;
+      return sent.ok
+        ? {
+            ok: true,
+            value: { handoffSession: sent.value.handoff_session ?? null },
+          }
+        : sent;
     },
 
     async registerCustom(input: CustomProviderInput) {

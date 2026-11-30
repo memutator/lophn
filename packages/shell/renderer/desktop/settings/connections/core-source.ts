@@ -64,6 +64,16 @@ async function send<R extends CommandRoute>(
   input: z.input<R["input"]>,
   key: string,
 ): Promise<SourceResult<null>> {
+  const sent = await sendWithResult(core, route, input, key);
+  return sent.ok ? { ok: true, value: null } : sent;
+}
+
+async function sendWithResult<R extends CommandRoute>(
+  core: CoreSource,
+  route: R,
+  input: z.input<R["input"]>,
+  key: string,
+): Promise<SourceResult<z.output<R["output"]>>> {
   try {
     const reply = await core.call({
       kind: "command",
@@ -71,7 +81,8 @@ async function send<R extends CommandRoute>(
       method: route.method,
       body: commandBody(route, { input, compare: {} as never, key }),
     });
-    if (reply.ok) return { ok: true, value: null };
+    if (reply.ok)
+      return { ok: true, value: reply.value as z.output<R["output"]> };
     const reason = reply.error?.details?.["reason"];
     return {
       ok: false,
@@ -144,13 +155,20 @@ export function coreCodingConnectionsSource(
         `harness-account-rename-${random()}`,
       ),
 
-    removeAccount: (account, cleanUp) =>
-      send(
+    async removeAccount(account, cleanUp) {
+      const sent = await sendWithResult(
         core,
         removeHarnessAccount,
         { account, clean_up: cleanUp },
         `harness-account-remove-${random()}`,
-      ),
+      );
+      return sent.ok
+        ? {
+            ok: true,
+            value: { handoffSession: sent.value.handoff_session ?? null },
+          }
+        : sent;
+    },
 
     async signInAccount(target, progress) {
       const { events, signal } = progress;

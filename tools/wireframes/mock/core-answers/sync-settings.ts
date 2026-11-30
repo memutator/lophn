@@ -1,5 +1,6 @@
 // Settings 화면들이 useCoreRead로 읽는 route의 gallery 답. 항목마다의 가짜 통로가 가짜 core 하나를 나눠 쓰고,
 // `source`를 EventsProvider의 event client로 쓰면 쓰기가 같은 답을 바꾸고 StateChanged로 화면을 다시 읽게 한다.
+import { withImpact } from "./impact.ts";
 import {
   createFakeSource,
   type FakeSource,
@@ -28,5 +29,9 @@ export function settingsCore(options: SettingsCoreOptions = {}): SettingsCore {
     answers: core.answers,
   });
   core.attach(source);
-  return { source, settings, panels };
+  return {
+    source: { ...source, call: withImpact(source).call },
+    settings,
+    panels,
+  };
 }

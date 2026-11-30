@@ -15,6 +15,11 @@ import type {
   WindowOutcome,
 } from "../source.ts";
 
+/** 계정을 지운 응답. clean_up now였으면 후속 정리를 받은 session이 든다. */
+export interface RemovedAccount {
+  readonly handoffSession: string | null;
+}
+
 export { CUSTOM_PROTOCOLS } from "../../../../../protocol/lophn-agent/custom-provider.ts";
 export type { CustomProtocol } from "../../../../../protocol/lophn-agent/custom-provider.ts";
 export type {
@@ -131,7 +136,7 @@ export interface ProviderSettingsSource {
     provider: string,
     credential: string,
     cleanUp: CleanUpMode,
-  ): Promise<SourceResult<null>>;
+  ): Promise<SourceResult<RemovedAccount | null>>;
   /**
    * Custom provider를 연결한다. withKey면 key용 보호 창이 열려 거기서 연결을 끝내고, 아니면 이 컴퓨터의
    * 주소에 인증 없이 바로 연결한다.

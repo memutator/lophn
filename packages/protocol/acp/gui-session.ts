@@ -107,6 +107,7 @@ export type TuiCommand = TuiLaunch | { reason: string };
 /** 실행은 core가 전환을 확정한 뒤 한다. Adapter는 TUI 실행 값만 돌려준다. */
 export type AcpLaunchTerminal = AcpTerminal & {
   launch(command: TuiLaunch, sessionId: string | null): Promise<Result<void>>;
+  managedTui(): { stop(): Promise<Result<void>> } | null;
 };
 
 /**
@@ -147,7 +148,7 @@ export type HarnessGuiRun = {
 // - restart (claude, omp, antigravity): CLI가 session을 한 번에 한 쪽만 쥔다.
 //   GUI → TUI: `run.running()`이 turn이나 task를 말하면 modal → `await run.stop()`(process가 끝날 때까지)
 //     → 최신 `run.tuiCommand()`로 launcher를 부른다.
-//   TUI → GUI: `terminal.state()`가 running·waiting이면 modal → `await adapter.exitTui(terminal)`
+//   TUI → GUI: launcher가 띄운 TUI는 launcher에 종료를 요청한다. 직접 띄운 TUI는 adapter.exitTui(terminal) 뒤 foreground 종료를 기다린다.
 //     → `start({terminal, resume: terminal.sessionId()})`.
 // - shared (codex, opencode): `start`가 탭 전용 server와 GUI를 띄우고 TUI는 그 server에 붙는 client다.
 //   GUI → TUI: `terminal.state()`가 `shell`(PTY에 TUI client가 없다)일 때만 launcher를 부르고,

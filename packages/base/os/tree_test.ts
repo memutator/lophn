@@ -79,3 +79,30 @@ test("Windows attached cleanup uses taskkill rather than looking up POSIX PIDs",
   );
   assert.deepEqual(ran.calls, [["run", "taskkill", "/PID", "42", "/T", "/F"]]);
 });
+
+test("attached tree cleanup follows reparented children without signaling a reused pid", async () => {
+  const killed: [number, NodeJS.Signals | 0][] = [];
+  const remembered = new Map<number, string>();
+  let listing = "21 20 start-a\n22 21 start-b\n23 22 start-c";
+  const deps: TreeDeps & {
+    list(): Promise<string>;
+    remembered: Map<number, string>;
+  } = {
+    kill(pid, signal) {
+      killed.push([pid, signal]);
+    },
+    run: async () => ({ code: 0 }),
+    list: async () => listing,
+    remembered,
+  };
+  assert.equal(await signalAttachedTree(21, "SIGTERM", "linux", deps), "ok");
+  listing = "21 99 new-process\n22 1 start-b\n24 22 start-d";
+  assert.equal(await signalAttachedTree(21, "SIGKILL", "linux", deps), "ok");
+  assert.deepEqual(killed, [
+    [23, "SIGTERM"],
+    [22, "SIGTERM"],
+    [21, "SIGTERM"],
+    [24, "SIGKILL"],
+    [22, "SIGKILL"],
+  ]);
+});

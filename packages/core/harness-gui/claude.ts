@@ -50,7 +50,6 @@ import {
 import type {
   AcpCliSession,
   AcpRewindPreview,
-  AcpTerminal,
   CliProcess,
   HarnessCatalogResult,
   HarnessLaunchConfig,
@@ -89,6 +88,7 @@ import {
   type UiActionRef,
 } from "./a2ui-blocks.ts";
 import type { HarnessGuiAdapter } from "./adapter.ts";
+import { exitTuiWithCtrlC } from "./direct-tui.ts";
 import { replayImages } from "./images.ts";
 import {
   cliText,
@@ -4246,39 +4246,6 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
     };
   };
 
-// Ctrl+D를 두 번 눌러 종료한다. End는 Ctrl+D가 draft 중간의 글자를 지우는 것을 줄인다.
-function exitTui(terminal: AcpTerminal): Promise<Result<void>> {
-  if (terminal.state() === "shell")
-    return Promise.resolve({ ok: true, value: undefined });
-  return new Promise((resolve) => {
-    const again = setTimeout(() => {
-      if (terminal.state() !== "shell") terminal.type("\x04");
-    }, 300);
-    const deadline = setTimeout(
-      () =>
-        finish({
-          ok: false,
-          error: {
-            code: "unavailable",
-            message:
-              "Claude Code did not exit. Finish or save any input in the terminal and try again.",
-          },
-        }),
-      4500,
-    );
-    const off = terminal.onForegroundExit(() =>
-      finish({ ok: true, value: undefined }),
-    );
-    function finish(result: Result<void>) {
-      clearTimeout(again);
-      clearTimeout(deadline);
-      off();
-      resolve(result);
-    }
-    terminal.type("\x1b[F\x04");
-  });
-}
-
 // 모델 목록은 SDK query를 열어 읽는다. 메시지를 하나도 보내지 않아 CLI가 session file을 만들지 않고(persistSession: false도 건다),
 // 읽고 나면 query를 닫아 process를 정리한다.
 function fetchCatalog(sdk: ClaudeSdk): ClaudeAdapter["fetchCatalog"] {
@@ -4373,7 +4340,7 @@ export function createClaudeAdapter(sdk: ClaudeSdk): ClaudeAdapter {
     catalogScope: "global",
     capabilities: { sessions: true, rewindPreview: true, mentionItems: true },
     start: start(sdk),
-    exitTui,
+    exitTui: (terminal) => exitTuiWithCtrlC(terminal, "Claude Code"),
     fetchCatalog: fetchCatalog(sdk),
   };
 }

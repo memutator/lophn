@@ -123,10 +123,26 @@ export function startHarnessGui(ctx: HarnessGuiDeps): () => void {
     });
   }
 
-  async function stopTui(adapter: HarnessGuiAdapter, terminal: AcpTerminal) {
+  async function stopTui(
+    adapter: HarnessGuiAdapter,
+    terminal: AcpLaunchTerminal,
+  ) {
     return within(
       EXIT_WAIT_MS,
       (async () => {
+        const managed = terminal.managedTui();
+        if (managed !== null) {
+          const stopped = await managed.stop();
+          if (!stopped.ok) return stopped.error;
+          return terminal.state() === "shell"
+            ? null
+            : {
+                code: "conflict",
+                message:
+                  "A different coding agent is running in this terminal.",
+              };
+        }
+        if (terminal.state() === "shell") return null;
         const ended = await adapter.exitTui(terminal);
         if (!ended.ok) return ended.error;
         return (await exited(terminal)) ? null : EXIT_TIMEOUT;
@@ -146,7 +162,7 @@ export function startHarnessGui(ctx: HarnessGuiDeps): () => void {
     if (
       tab.clientSession === null ||
       tab.clientSession === id ||
-      terminal.state() === "shell"
+      terminal.managedTui() === null
     )
       return;
     tab.transition = true;
@@ -211,7 +227,7 @@ export function startHarnessGui(ctx: HarnessGuiDeps): () => void {
     try {
       // TUI가 foreground에 있으면(TUI → GUI) 먼저 끈다. 한 session을 두 process가 같이 쓰지 않는다.
       // tracker가 TUI를 떠나면 session id를 잊으므로 `resume`은 요청이 이미 들고 있다.
-      if (terminal !== null && terminal.state() !== "shell") {
+      if (terminal !== null) {
         const error = await stopTui(adapter, terminal);
         if (error !== null) return fail(session, error);
       }
@@ -285,20 +301,22 @@ export function startHarnessGui(ctx: HarnessGuiDeps): () => void {
 
     tab.transition = true;
     try {
-      if (terminal.state() !== "shell") {
-        if (restart)
+      if (terminal.managedTui() !== null) {
+        if (restart || tab.clientSession === null) {
           throw new Error(
             "A coding agent is already running in this terminal.",
           );
-        if (tab.clientSession === null)
-          throw new Error(
-            "A different coding agent is running in this terminal.",
-          );
+        }
         if (tab.clientSession === run.sessionId()) return;
         const error = await stopTui(tab.adapter, terminal);
         if (error !== null) throw new Error(error.message);
         if (tab.closed) return;
         command = run.tuiCommand();
+      }
+      if (terminal.state() !== "shell") {
+        throw new Error(
+          "A different coding agent is running in this terminal.",
+        );
       }
       if (restart) {
         keepCarry(terminalId, run);

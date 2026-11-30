@@ -492,7 +492,7 @@ test("toggle은 한 session에 두 process를 같이 띄우지 않는다", async
   });
   await flush();
   assert.equal(ended, false);
-  assert.deepEqual(keys, ["\x1b[F\x04"]);
+  assert.deepEqual(keys, ["\x03"]);
   foreground = "shell";
   left?.();
   assert.equal((await exiting).ok, true);

@@ -22,7 +22,7 @@ tuiCommand() {
 }
 ```
 
-Use your CLI's quit key or command with `terminal.type(...)` in `exitTui`. For example, use `terminal.type("\x04")` if your CLI quits with Ctrl+D. The host waits for the foreground process to end before launching another one. For a backend that sends wire messages directly, put the launch value or reason in `harness.run.tui_command` and use `harness.terminal_type` to send the exit input.
+Use a documented quit input with `terminal.type(...)` in `exitTui` for a directly launched TUI. Choose input that leaves the shell open if it arrives after the TUI exits. For example, use `terminal.type("\x03")` if your CLI quits with Ctrl+C. Ctrl+D can close the shell. The host confirms foreground exit before launching the next process and manages its own launcher children separately. For a backend that sends wire messages directly, put the launch value or reason in `harness.run.tui_command` and use `harness.terminal_type` to send the exit input.
 
 After migrating the harness code, set `"contract": "3.0.0"` in `plugin.json`. Plugins with a standard ACP declaration and plugins without harness code can update the version directly. Reload the plugin and ask the person to approve its updated folder in Settings › Plugins.
 
@@ -44,7 +44,7 @@ Use these authoring instructions when updating the plugin.
 @@ -99 +99,4 @@ host.harness.register("my-cli", {
 -  async exitTui(terminal) { return { ok: true, value: undefined }; },
 +  async exitTui(terminal) {
-+    terminal.type("\x04"); // Use the CLI's documented quit key.
++    terminal.type("\x03"); // This example CLI quits with Ctrl+C.
 +    return { ok: true, value: undefined };
 +  },
 @@ -103,2 +106,4 @@ host.harness.register("my-cli", {
@@ -53,5 +53,5 @@ Use these authoring instructions when updating the plugin.
 +- `start` returns a run: `stop()` (resolve when the process ended), `tuiCommand()` (the launch values `{ command, args, env?, cwd? }` or an explanation `{ reason }`), `sessionId()` (the CLI's own id or null), `running()` (`{ turn, tasks }`), and optionally `carry()`, `sessions()` (the CLI's earlier sessions, newest first: `{ id, title, updated_at }`), `rewindPreview(messageId)` (`{ files: [{ path, change: "create" | "update" | "delete" }] }`).
 +- `spawn(command, args, { cwd, env })` gives a process with `write`, `end`, `kill`, `onStdout`, `onStderr`, `onExit`, and an optional `startError` promise that resolves only if the CLI fails to start (`not_found` for missing commands, `unavailable` for execution failures). `terminal` (when present) has `id`, `cwd`, `state()`, `sessionId()`, `type(text)`, `onForegroundExit(listener)`, `writeImage({ name, data })`. Results use `{ ok: true, value }` or `{ ok: false, error: { code, message } }` with lophn's error codes (`invalid_input`, `not_found`, `forbidden`, `unauthorized`, `conflict`, `unavailable`, `internal`).
 +- Return TUI arguments as separate strings and pass connection credentials in `env`. The launcher adds `env` only to its child and inherits the shell's cwd if `cwd` is omitted. Keep `tuiCommand()` free of side effects. lophn reads it during updates and before and after `stop()`.
-+- Implement `exitTui` with the CLI's own quit input via `terminal.type(text)`. lophn checks that foreground has exited before starting a second process on the session.
++- Implement `exitTui` for directly launched TUIs. Use a documented quit input that also leaves the shell open if it arrives after the TUI exits. Ctrl+D can close the shell. lophn waits for foreground exit before launching the next process and manages its own launcher children separately.
 ````

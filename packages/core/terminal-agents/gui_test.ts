@@ -75,6 +75,7 @@ function setup(
       tui: () => null,
       type: () => Promise.resolve(),
       launch: async () => ok(undefined),
+      managedTui: () => null,
       onForegroundExit: () => () => {},
     },
     images: options.images ?? NO_IMAGES,
@@ -346,6 +347,7 @@ test("GUI 전환은 창 없이 GUI로 남고, TUI를 끄지 못하면 handle을 
         return Promise.resolve();
       },
       launch: async () => ok(undefined),
+      managedTui: () => null,
       onForegroundExit: () => () => {},
     },
     images: NO_IMAGES,
@@ -890,6 +892,7 @@ test("gui.toggle passes launch args from TUI to AcpTabRequest and keeps the reop
       }),
       type: async () => {},
       launch: async () => ok(undefined),
+      managedTui: () => null,
       onForegroundExit: () => () => {},
     },
     images: NO_IMAGES,
@@ -1049,6 +1052,7 @@ test("AcpSessionHandle.commit folds updates silently and fires snapshot once, dr
       tui: () => null,
       type: async () => {},
       launch: async () => ok(undefined),
+      managedTui: () => null,
       onForegroundExit: () => () => {},
     },
     images: NO_IMAGES,
@@ -1515,7 +1519,7 @@ test("TUI launch is bound to one terminal generation and keeps env out of PTY in
   let generation = 1;
   const typed: string[] = [];
   const events: string[] = [];
-  let disconnected = () => {};
+  let exited = () => {};
   const command = {
     command: "cli",
     args: ["resume", "conv-1"],
@@ -1538,32 +1542,57 @@ test("TUI launch is bound to one terminal generation and keeps env out of PTY in
       );
       events.push("started");
     },
-    ended: () => events.push("exited"),
+    ended: () => events.push("foreground-cleared"),
   });
   const peer: TuiLauncher = {
     async start(value) {
       assert.deepEqual(value, command);
       return ok(undefined);
     },
-    onClose(listener: () => void) {
-      disconnected = listener;
+    requestStop() {
+      events.push("stop");
     },
+    onExit(listener: () => void) {
+      exited = listener;
+    },
+    onClose() {},
     close() {
       events.push("closed");
     },
   };
   const pending = launches.launch("trm_a", "claude", command, "conv-1");
-  assert.deepEqual(typed, [`__lophn_tui ${KEY_A}\r`]);
+  assert.deepEqual(typed, [` __lophn_tui ${KEY_A}\r`]);
   assert.equal(launches.accept("trm_b", KEY_A, peer), false);
   assert.equal(launches.accept("trm_a", KEY_B, peer), false);
   assert.equal(launches.accept("trm_a", KEY_A, peer), true);
   assert.equal(launches.accept("trm_a", KEY_A, peer), false);
   assert.deepEqual(await pending, ok(undefined));
-  assert.equal(launches.ownsForeground("trm_a"), true);
   assert.deepEqual(events, ["started"]);
-  disconnected();
-  assert.equal(launches.ownsForeground("trm_a"), false);
-  assert.deepEqual(events, ["started", "closed", "exited"]);
+  const argv = ["node", "cli.js", "hook", "tui", KEY_A];
+  assert.equal(launches.foreground("trm_a", argv), true);
+  assert.equal(launches.foreground("trm_a", null), false);
+  assert.ok(launches.managed("trm_a"));
+  assert.equal(launches.foreground("trm_a", ["vim"]), false);
+  assert.equal(launches.foreground("trm_a", argv), true);
+  assert.deepEqual(events, ["started", "started"]);
+
+  const managed = launches.managed("trm_a")!;
+  const stopping = managed.stop();
+  assert.equal(managed.stop(), stopping);
+  assert.deepEqual(events, ["started", "started", "stop"]);
+  assert.equal(typed.length, 1);
+  const competing = await launches.launch("trm_a", "claude", command, "conv-1");
+  assert.equal(competing.ok, false);
+  exited();
+  assert.deepEqual(await stopping, ok(undefined));
+  assert.equal(launches.managed("trm_a"), null);
+  assert.deepEqual(events, [
+    "started",
+    "started",
+    "stop",
+    "closed",
+    "foreground-cleared",
+  ]);
 
   const stale = launches.launch("trm_a", "claude", command, "conv-1");
   generation += 1;

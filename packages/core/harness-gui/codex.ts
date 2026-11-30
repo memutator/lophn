@@ -9,7 +9,6 @@ import { basename } from "node:path";
 import { pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 import { WebSocket } from "ws";
-import type { Result } from "../../base/result.ts";
 import { redactCredentials } from "../../base/telemetry/log.ts";
 import type { AcpInput } from "../../protocol/acp/input.ts";
 import {
@@ -20,7 +19,6 @@ import {
   type AcpToolItem,
 } from "../../protocol/acp/items.ts";
 import type {
-  AcpTerminal,
   CliProcess,
   HarnessCatalogResult,
   HarnessLaunchConfig,
@@ -58,6 +56,7 @@ import {
   type UiActionRef,
 } from "./a2ui-blocks.ts";
 import type { HarnessGuiAdapter, HarnessGuiRun } from "./adapter.ts";
+import { exitTuiWithCtrlC } from "./direct-tui.ts";
 import {
   cliText,
   type FoundMention,
@@ -227,7 +226,6 @@ const OPT_OUT = [
 
 // 늦은 JSON-RPC 오류 code. 이 창이 옮기지 못하는 server 요청에 쓴다.
 const UNSUPPORTED = -32000;
-const OK = (): Result<void> => ({ ok: true, value: undefined });
 
 type Item = {
   type: string;
@@ -1199,32 +1197,7 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
     capabilities: { sessions: true, mentionItems: true },
     fetchCatalog,
 
-    // Ctrl+Alt+D reaches Codex's empty-composer quit guard without matching
-    // the editor's plain Ctrl+D forward-delete binding.
-    exitTui(terminal: AcpTerminal) {
-      if (terminal.state() === "shell") return Promise.resolve(OK());
-      return new Promise<Result<void>>((resolve) => {
-        const timer = setTimeout(
-          () =>
-            finish({
-              ok: false,
-              error: {
-                code: "unavailable",
-                message:
-                  "Codex did not exit. Finish or save any input in the terminal and try again.",
-              },
-            }),
-          4500,
-        );
-        const off = terminal.onForegroundExit(() => finish(OK()));
-        function finish(result: Result<void>) {
-          clearTimeout(timer);
-          off();
-          resolve(result);
-        }
-        terminal.type("\x1b\x04");
-      });
-    },
+    exitTui: (terminal) => exitTuiWithCtrlC(terminal, "Codex"),
 
     async start({
       terminal,

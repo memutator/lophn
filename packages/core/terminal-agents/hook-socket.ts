@@ -87,11 +87,14 @@ export async function listenHooks(options: {
 }
 
 function launcherPeer(connection: Socket): TuiLauncher {
+  const exited = new Set<() => void>();
   return {
     start(command) {
       return new Promise<Result<void>>((resolve) => {
         connection.setEncoding("utf8");
         let received = "";
+        let starting = true;
+        let started = false;
         const failed = (): Result<never> =>
           err({
             code: "unavailable",
@@ -100,35 +103,49 @@ function launcherPeer(connection: Socket): TuiLauncher {
           });
         const gone = () => resolve(failed());
         connection.once("close", gone);
-        connection.on("data", function read(chunk: string) {
+        connection.on("data", (chunk: string) => {
           received += chunk;
           if (received.length > 4096) {
             connection.destroy();
             return;
           }
-          const end = received.indexOf("\n");
-          if (end === -1) return;
-          connection.off("data", read);
-          connection.off("close", gone);
-          connection.setTimeout(0);
-          try {
-            const parsed = terminalTuiStartedSchema.safeParse(
-              JSON.parse(received.slice(0, end)),
-            );
-            resolve(
-              parsed.success
-                ? parsed.data.ok
-                  ? ok(undefined)
-                  : err(parsed.data.error)
-                : failed(),
-            );
-          } catch {
-            resolve(failed());
+          let end = received.indexOf("\n");
+          while (end !== -1) {
+            const line = received.slice(0, end);
+            received = received.slice(end + 1);
+            if (starting) {
+              starting = false;
+              connection.off("close", gone);
+              connection.setTimeout(0);
+              try {
+                const parsed = terminalTuiStartedSchema.safeParse(
+                  JSON.parse(line),
+                );
+                started = parsed.success && parsed.data.ok;
+                resolve(
+                  parsed.success
+                    ? parsed.data.ok
+                      ? ok(undefined)
+                      : err(parsed.data.error)
+                    : failed(),
+                );
+              } catch {
+                resolve(failed());
+              }
+            } else if (started && line === "exit") {
+              for (const listener of exited) listener();
+              return;
+            }
+            end = received.indexOf("\n");
           }
         });
         connection.write(`${JSON.stringify(command)}\n`);
       });
     },
+    requestStop: () => {
+      if (connection.writable) connection.write("stop\n");
+    },
+    onExit: (listener) => void exited.add(listener),
     onClose: (listener) => void connection.once("close", listener),
     close: () => void connection.destroy(),
   };

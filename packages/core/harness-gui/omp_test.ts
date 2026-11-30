@@ -422,7 +422,7 @@ test("a toggle never has two processes on one session", async () => {
     .exitTui(terminal)
     .then(() => void (exited = true));
   await flush();
-  assert.deepEqual(keys, ["\x1b[F\x04"]);
+  assert.deepEqual(keys, ["\x03"]);
   assert.equal(exited, false);
   leave();
   await closing;

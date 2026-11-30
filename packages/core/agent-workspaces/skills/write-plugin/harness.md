@@ -97,7 +97,7 @@ host.harness.register("my-cli", {
     return { ok: true, value: { stop, tuiCommand, sessionId, running } };
   },
   async exitTui(terminal) {
-    terminal.type("\x04"); // Use the CLI's documented quit key.
+    terminal.type("\x03"); // This example CLI quits with Ctrl+C.
     return { ok: true, value: undefined };
   },
 });
@@ -106,7 +106,7 @@ host.harness.register("my-cli", {
 - `start` returns a run: `stop()` (resolve when the process ended), `tuiCommand()` (the launch values `{ command, args, env?, cwd? }` or an explanation `{ reason }`), `sessionId()` (the CLI's own id or null), `running()` (`{ turn, tasks }`), and optionally `carry()`, `sessions()` (the CLI's earlier sessions, newest first: `{ id, title, updated_at }`), `rewindPreview(messageId)` (`{ files: [{ path, change: "create" | "update" | "delete" }] }`).
 - `spawn(command, args, { cwd, env })` gives a process with `write`, `end`, `kill`, `onStdout`, `onStderr`, `onExit`, and an optional `startError` promise that resolves only if the CLI fails to start (`not_found` for missing commands, `unavailable` for execution failures). `terminal` (when present) has `id`, `cwd`, `state()`, `sessionId()`, `type(text)`, `onForegroundExit(listener)`, `writeImage({ name, data })`. Results use `{ ok: true, value }` or `{ ok: false, error: { code, message } }` with lophn's error codes (`invalid_input`, `not_found`, `forbidden`, `unauthorized`, `conflict`, `unavailable`, `internal`).
 - Return TUI arguments as separate strings and pass connection credentials in `env`. The launcher adds `env` only to its child and inherits the shell's cwd if `cwd` is omitted. Keep `tuiCommand()` free of side effects. lophn reads it during updates and before and after `stop()`.
-- Implement `exitTui` with the CLI's own quit input via `terminal.type(text)`. lophn checks that foreground has exited before starting a second process on the session.
+- Implement `exitTui` for directly launched TUIs. Use a documented quit input that also leaves the shell open if it arrives after the TUI exits. Ctrl+D can close the shell. lophn waits for foreground exit before launching the next process and manages its own launcher children separately.
 - The chat is driven through ACP update objects (message chunks, tool started and ended, approvals and questions opened and closed, session changes, plan, tasks) and input objects (`send`, `stop`, `retry`, `answer`, approval decisions). Those shapes are the same as the ones lophn's own chat uses and are large; they are part of the contract. Use depth 4 only for a CLI that cannot speak ACP, and say so to the person.
 
 ## Trying it

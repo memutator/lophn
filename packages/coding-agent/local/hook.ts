@@ -132,6 +132,7 @@ async function runTuiHook(
   try {
     const command = await new Promise<unknown>((resolve) => {
       let received = "";
+      let waiting = true;
       socket.once("close", () => resolve(undefined));
       socket.once("connect", () =>
         socket.write(
@@ -139,33 +140,48 @@ async function runTuiHook(
         ),
       );
       socket.setEncoding("utf8");
-      socket.on("data", function read(chunk: string) {
+      socket.on("data", (chunk: string) => {
         received += chunk;
         if (received.length > HOOK_PAYLOAD_MAX_BYTES) {
           socket.destroy();
           return;
         }
-        const end = received.indexOf("\n");
-        if (end === -1) return;
-        socket.off("data", read);
-        socket.setTimeout(0);
-        try {
-          resolve(JSON.parse(received.slice(0, end)));
-        } catch {
-          resolve(undefined);
+        let end = received.indexOf("\n");
+        while (end !== -1) {
+          const line = received.slice(0, end);
+          received = received.slice(end + 1);
+          if (waiting) {
+            waiting = false;
+            socket.setTimeout(0);
+            try {
+              resolve(JSON.parse(line));
+            } catch {
+              resolve(undefined);
+            }
+          } else if (line === "stop") {
+            disconnected.abort();
+          }
+          end = received.indexOf("\n");
         }
       });
     });
     const parsed = terminalTuiCommandSchema.safeParse(command);
     if (!parsed.success) return failed();
     let status: Result<void> = failed();
-    await ctx.launchTui(parsed.data, disconnected.signal, (result) => {
-      status = result;
-      socket.write(`${JSON.stringify(result.ok ? { ok: true } : result)}\n`);
-    });
+    try {
+      await ctx.launchTui(parsed.data, disconnected.signal, (result) => {
+        status = result;
+        socket.write(`${JSON.stringify(result.ok ? { ok: true } : result)}\n`);
+      });
+    } catch {
+      return err({
+        code: "unavailable",
+        message: "The TUI process tree did not confirm shutdown.",
+      });
+    }
     await new Promise<void>((resolve) => {
       if (socket.destroyed) resolve();
-      else socket.end(resolve);
+      else socket.end(status.ok ? "exit\n" : "", resolve);
     });
     return status;
   } finally {

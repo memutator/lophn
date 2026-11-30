@@ -28,15 +28,16 @@
 1. **셸에는 lophn 함수 한 줄만 친다.** GUI→TUI 전환 때 core가 치는 글은 시작 층 함수 호출 한 줄(예: `__lophn_tui <일회용 id>`)뿐이다.
    - 그 함수는 `lophn hook`으로 탭의 hook socket(Windows는 named pipe, 이미 있음)에서 실행 파일·인자·env를 값으로 받는다. 그리고 CLI를 자기 자식으로 띄워 터미널 입출력을 넘긴다.
    - 함수는 `--gui` 함수가 이미 있는 셸(bash·zsh·fish·PowerShell 7·5.1, 지키는 것 10)에 같이 둔다.
-   - 얻는 것: 셸 문법 분기가 없어진다. 비밀값이 화면·history·셸 env·명령 인자 어디에도 남지 않는다. 사람이 셸에서 export한 env는 그대로 이어받는다. TUI를 끝내면 그 셸 prompt로 돌아온다. launcher가 진짜 CLI pid를 쥐므로 끝났는지를 OS와 상관없이 정확히 안다.
-   - 잃는 것: history에 실제 CLI 명령 대신 짧은 lophn 줄이 남는다.
+   - 얻는 것: 셸 문법 분기가 없어진다. 비밀값이 화면·history·셸 env·명령 인자 어디에도 남지 않는다. 사람이 셸에서 export한 env는 그대로 이어받는다. TUI를 끝내면 그 셸 prompt로 돌아온다. launcher가 CLI 자식을 관리하고 시작·종료를 core에 알린다.
+   - 잃는 것: history의 앞 공백 제외 옵션이 꺼져 있으면 실제 CLI 명령 대신 짧은 lophn 줄이 남는다.
    - 근거: 문자열을 셸 문법별로 만드는 길은 셸이 늘 때마다 모든 adapter와 plugin에 분기가 생긴다. PTY에 직접 띄우는 길은 사람이 셸에서 바꾼 env를 잃고, TUI가 끝난 뒤 셸로 돌아오지 못한다.
 2. **adapter와 plugin 계약은 TUI 명령을 값으로 낸다.** 내장 adapter의 `tuiCommand`와 plugin 계약의 `tui_command`를 문자열에서 `{command, args, env}` 또는 "지금 열 수 없는 이유"로 바꾼다. 이유가 오면 core는 전환을 막고 그 이유를 보인다(예: Codex 대화가 아직 없으면 resume할 수 없다. 지금은 터미널에 `printf`로 이유를 찍는다, 이슈 `codex-tui-command-publish-recursion`). `tuiCommand`는 값만 돌려주고 publish·commit하지 않는다. shared run은 publish마다 이 값을 읽기 때문이다. env에 든 비밀값(OpenCode password, Codex 연결 token)은 launcher에게만 가고 PTY에 치는 글에는 실리지 않는다. 이것은 plugin 계약의 모양을 바꾸므로 AGENTS.md와 `sdk-note` skill대로 `PLUGIN_CONTRACT_VERSION`, `contract.lock.json`, `plugin-<x.y.z>.md` 메모를 같은 변경에서 고친다.
-3. **TUI를 끌 때는 signal이 아니라 그 CLI 자신의 종료 입력을 쓴다.**
-   - Antigravity는 Ctrl+C를 쓴다. Codex는 빈 composer에서 Ctrl+Alt+D로 끝나며 기본 forward-delete를 피한다. OpenCode·Claude·omp는 기본 Ctrl+D 종료 입력을 쓴다.
-   - 끝났는지는 lophn launcher가 띄운 TUI면 launcher가 알린다. 사람이 직접 친 TUI는 기존 foreground 감지로 안다(Windows는 shell 아래 process tree).
-   - 이렇게 하면 PTY host `signal`이 필요 없어지고 Windows의 `unsupported_os` 막음을 푼다. 이슈 `windows-hook-cmd-tui-toggle`은 이것으로 닫는다.
-   - 근거: "그 CLI가 하는 대로"(사람, 2026-11-25, `acp-harness-gui`). 끝나지 않으면 지금처럼 TUI를 띄우지 않고 전환 실패로 알린다(지키는 것 14).
+3. **launcher가 시작한 TUI는 hook socket으로 종료한다.**
+   - core가 열린 연결로 종료를 요청한다. launcher는 POSIX에서 자식 tree에 SIGTERM을 보내고 유예 뒤 남은 process를 끈다. Windows에서는 tree를 종료한다. 새 process는 launcher가 종료를 확인한 뒤에만 시작한다. shared에서는 이 요청이 TUI client에만 닿는다.
+   - 사람이 직접 친 TUI를 처음 넘길 때는 adapter의 종료 입력을 쓰고 foreground에서 떠나기를 기다린다. 셸 prompt에 뒤늦게 닿아도 셸을 종료하지 않는 키를 쓰고 실제 CLI의 빈 입력, 초안, 진행 중 turn에서 확인한다.
+   - PTY foreground가 셸로 돌아오면 TUI 표시를 내린다. Ctrl+Z로 멈춘 launcher의 자식은 기존 launch에 묶여 있어 중복 실행되지 않는다. 종료 요청을 읽을 수 있도록 필요하면 `fg`로 다시 올린다.
+   - 앞 process의 종료를 확인하지 못하면 전환 실패로 알린다. 이 경계로 `windows-hook-cmd-tui-toggle`을 닫는다.
+
 4. **CLI 실행 규칙은 한 곳에 두고 plugin도 같은 코드를 쓴다.**
    - 실행 파일 찾기(PATHEXT), npm `.cmd` shim 풀기, 인자 전달, process tree째 끄기를 core의 순수 규칙 하나에 둔다(`platform.md` 목표).
    - shim은 `cmd.exe`를 거치지 않고, shim이 가리키는 실제 실행 파일(node script)을 찾아 직접 띄운다. `cmd.exe` 인자 quoting 문제와 "launcher만 죽는" 문제가 같이 없어진다.
@@ -56,12 +57,12 @@
 
 ## 단계
 
-### 1. launcher와 키 입력 끄기 (정한 것 1·2·3)
+### 1. launcher와 종료 확인 (정한 것 1·2·3)
 
 - 시작 층 함수, `lophn hook`의 TUI 모드, 값으로 된 TUI 명령, 내장 adapter와 plugin 계약을 같이 바꾼다.
-- Claude·omp의 끄기를 키 입력으로 옮기고 Windows 막음을 푼다.
+- launcher가 연 TUI에는 hook socket으로 종료를 요청한다. 직접 연 TUI는 adapter 입력으로 종료를 요청한다. Windows 전환 차단을 푼다.
 - restart harness(Claude, omp, Antigravity, `restart` plugin)는 세 OS에서 같은 길로 전환한다. Windows의 OpenCode는 password를 env로 받은 TUI가 공유 server에 붙는다.
-- 여기서 셸 문법 분기와 Windows toggle 막음이 같이 사라진다.
+- 여기서 셸의 시작 층이 받은 일회용 ID로 실행한다. 키 입력이 남아 뒤늦게 셸을 닫는 경우를 막는다.
 
 ### 2. 실행 규칙 하나 (정한 것 4·5)
 
@@ -94,5 +95,20 @@ Windows PC가 필요한 것은 마지막 실기 확인뿐이다. 정한 것 1·3
 ## 구현 확인
 
 - Linux의 Codex 0.172.0에서 실제 app-server·TUI와 로컬 가짜 provider로 확인했다. 무작위 loopback port로 열렸고 token이 없거나 틀리면 거절했다. `--remote-auth-token-env`로 같은 turn을 이어 받아 전환 전후에 들어온 승인 요청을 보았고, 원래 GUI connection에서 승인을 거절하면 TUI에도 turn 종료가 보였다. TUI가 끝난 뒤 GUI connection은 남았다.
-- Linux bash PTY에서 hook socket으로 시작한 가짜 TUI가 terminal I/O와 셸 env를 이어받고, 종료한 뒤 셸로 돌아오는 것을 확인했다. 탭 key·generation·일회용 ID 검사와 npm shim·PATHEXT 규칙은 unit test로 확인했다. Claude·omp의 기본 종료 입력과 OpenCode 종료 입력은 CLI 자료와 adapter test에서 확인했다.
+- Linux bash PTY에서 hook socket으로 시작한 가짜 TUI가 terminal I/O와 셸 env를 이어받고, 종료한 뒤 셸로 돌아오는 것을 확인했다. 탭 key·generation·일회용 ID 검사와 npm shim·PATHEXT 규칙은 unit test로 확인했다.
 - Windows 설치본, ConPTY, PowerShell 7·5.1, 실제 계정으로 여는 내장 harness 및 표준 ACP plugin 확인은 [Windows checklist](../../../WINDOWS-CHECKLIST.md)에 남겼다. macOS와 fish 실기는 미확인이다.
+
+### 직접 실행한 TUI의 종료 입력 확인
+
+Linux PTY에서 CLI를 직접 띄운 뒤 확인했다. 진행 중 turn은 로컬 가짜 provider로 만들었다.
+
+| CLI | 종료 입력 | 빈 입력 | 미전송 초안 | 진행 중 turn |
+|---|---|---|---|---|
+| Claude Code 2.1.332 | Ctrl+C 최대 세 번 | 종료 | 초안을 지우고 종료. 전송 없음 | turn 중단 뒤 종료 |
+| omp 18.8.7 | Ctrl+C 최대 세 번 | 종료 | 초안을 지우고 종료. 전송 없음 | turn 중단 뒤 종료 |
+| OpenCode 2.1.4 | Ctrl+X, q | 종료 | 초안이 남고 TUI가 열린 채 전환 실패 | turn 중단 뒤 종료 |
+| Codex 0.172.0 | Ctrl+C 최대 세 번 | 종료 | 초안을 지우고 종료. 전송 없음 | turn 중단 뒤 종료 |
+
+- launcher가 소유한 Codex shared TUI에 SIGTERM을 보냈을 때 app-server와 원래 GUI 연결은 살아 있었고 실행 중이던 같은 turn이 완료됐다. 승인이 대기 중일 때도 원래 GUI 연결에서 그 요청에 답할 수 있었다.
+- Linux bash PTY에서 Ctrl+Z 뒤 foreground가 셸로 보이고 launcher 소유권이 남는 것을 확인했다. 종료 요청을 건 뒤 `fg`로 재개하면 CLI가 SIGTERM을 받고, 종료에 응답하지 않는 자식도 정리됐다. 셸 prompt와 history의 `ignorespace` 설정이 유지됐다.
+- 새로 연 중첩 bash와 tmux에는 launcher 함수가 없어서 전환 요청이 5초 뒤 실패하고 기존 foreground가 유지됐다. nix develop과 poetry shell은 실기 미확인이다.

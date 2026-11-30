@@ -79,6 +79,9 @@ export type TabGuiDeps = {
       command: TuiLaunch,
       session: string | null,
     ): Promise<Result<void>>;
+    managedTui(
+      terminalRef: string,
+    ): ReturnType<AcpLaunchTerminal["managedTui"]>;
     onForegroundExit(terminalRef: string, listener: () => void): () => void;
   };
   /**
@@ -312,6 +315,7 @@ export function createTabGui(deps: TabGuiDeps): TabGui {
       },
       launch: (command, session) =>
         deps.terminals.launch(terminalRef, harness, command, session),
+      managedTui: () => deps.terminals.managedTui(terminalRef),
       onForegroundExit: (listener) =>
         deps.terminals.onForegroundExit(terminalRef, listener),
       writeImage: (image) => writeImage(terminalRef, image),

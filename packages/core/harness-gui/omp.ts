@@ -64,6 +64,7 @@ import {
   type UiActionRef,
 } from "./a2ui-blocks.ts";
 import type { HarnessGuiAdapter, HarnessGuiRun } from "./adapter.ts";
+import { exitTuiWithCtrlC } from "./direct-tui.ts";
 import { replayImages } from "./images.ts";
 import {
   cliText,
@@ -3525,34 +3526,7 @@ export function createOmpAdapter(io: OmpIo): OmpAdapter {
     capabilities: { sessions: true },
     fetchCatalog: fetchOmpCatalog,
     start: start(io),
-    // 기본 Ctrl+D는 omp의 정상 종료 경로다. 여러 번 누르면 종료 확인이나 draft에 영향을 줄 수 있다.
-    exitTui(terminal) {
-      if (terminal.state() === "shell")
-        return Promise.resolve({ ok: true, value: undefined });
-      return new Promise((resolve) => {
-        const deadline = setTimeout(
-          () =>
-            finish({
-              ok: false,
-              error: {
-                code: "unavailable",
-                message:
-                  "omp did not exit. Finish or save any input in the terminal and try again.",
-              },
-            }),
-          4500,
-        );
-        const off = terminal.onForegroundExit(() =>
-          finish({ ok: true, value: undefined }),
-        );
-        function finish(result: Result<void>) {
-          clearTimeout(deadline);
-          off();
-          resolve(result);
-        }
-        terminal.type("\x1b[F\x04");
-      });
-    },
+    exitTui: (terminal) => exitTuiWithCtrlC(terminal, "omp"),
   };
 }
 

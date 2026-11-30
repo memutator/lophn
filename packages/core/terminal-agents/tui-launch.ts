@@ -3,6 +3,8 @@ import type { GuiHarness, TuiLaunch } from "../../protocol/acp/gui-session.ts";
 
 export type TuiLauncher = {
   start(command: TuiLaunch): Promise<Result<void>>;
+  requestStop(): void;
+  onExit(listener: () => void): void;
   onClose(listener: () => void): void;
   close(): void;
 };
@@ -17,6 +19,10 @@ type Launch = {
   generation: number;
   peer?: TuiLauncher;
   started: boolean;
+  foreground: boolean;
+  process: string | null;
+  announce(): void;
+  requestStop(): Promise<Result<void>>;
   finish(result: Result<void>): void;
   accept(peer: TuiLauncher): void;
 };
@@ -36,6 +42,11 @@ export function createTuiLaunches(deps: {
   ended(ref: string): void;
 }) {
   const launches = new Map<string, Launch>();
+  const lost = {
+    code: "unavailable",
+    message:
+      "The TUI launcher disconnected before confirming that the coding agent exited.",
+  } as const;
   return {
     async launch(
       ref: string,
@@ -53,34 +64,55 @@ export function createTuiLaunches(deps: {
         });
       const id = deps.newId();
       return await new Promise<Result<void>>((resolve) => {
+        const exit = Promise.withResolvers<Result<void>>();
+        let stopRequested = false;
         const launch: Launch = {
           id,
           generation,
           started: false,
+          foreground: false,
+          process: null,
+          announce() {
+            launch.foreground = true;
+            deps.started(
+              ref,
+              harness,
+              [command.command, ...command.args],
+              session,
+              command.cwd,
+            );
+          },
+          requestStop() {
+            if (!stopRequested && launch.peer !== undefined) {
+              stopRequested = true;
+              launch.peer.requestStop();
+            }
+            return exit.promise;
+          },
           finish(result) {
             if (launches.get(ref) !== launch) return;
             launches.delete(ref);
             cancel();
             launch.peer?.close();
-            if (launch.started) deps.ended(ref);
+            if (launch.foreground) deps.ended(ref);
+            exit.resolve(result);
             resolve(result);
           },
           accept(peer) {
             launch.peer = peer;
             cancel();
-            peer.onClose(() => launch.finish(err(NO_LAUNCHER)));
+            peer.onExit(() => launch.finish(ok(undefined)));
+            peer.onClose(() => {
+              // Keep a known child reserved until the terminal closes. A broken socket does not prove it exited.
+              if (launch.started) exit.resolve(err(lost));
+              else launch.finish(err(NO_LAUNCHER));
+            });
             void peer.start(command).then(
               (started) => {
                 if (launches.get(ref) !== launch) return;
                 if (!started.ok) return launch.finish(started);
                 launch.started = true;
-                deps.started(
-                  ref,
-                  harness,
-                  [command.command, ...command.args],
-                  session,
-                  command.cwd,
-                );
+                launch.announce();
                 resolve(ok(undefined));
               },
               () => launch.finish(err(NO_LAUNCHER)),
@@ -89,7 +121,7 @@ export function createTuiLaunches(deps: {
         };
         launches.set(ref, launch);
         const cancel = deps.after(5_000, () => launch.finish(err(NO_LAUNCHER)));
-        void deps.type(ref, `__lophn_tui ${id}\r`, generation).then(
+        void deps.type(ref, ` __lophn_tui ${id}\r`, generation).then(
           (sent) => {
             if (!sent.ok && !launch.peer) launch.finish(sent);
           },
@@ -108,8 +140,31 @@ export function createTuiLaunches(deps: {
       launch.accept(peer);
       return true;
     },
-    ownsForeground(ref: string): boolean {
-      return launches.get(ref)?.peer !== undefined;
+    managed(ref: string): { stop(): Promise<Result<void>> } | null {
+      const launch = launches.get(ref);
+      return launch?.peer === undefined ? null : { stop: launch.requestStop };
+    },
+    foreground(ref: string, argv: readonly string[] | null): boolean {
+      const launch = launches.get(ref);
+      if (launch?.peer === undefined) return false;
+      if (argv === null) {
+        launch.foreground = false;
+        return false;
+      }
+      // Linux gives the launcher argv and nonce. macOS supplies a name, and
+      // Windows the detected CLI argv, so retain the first observed process.
+      const process = argv.join("\0");
+      if (
+        argv.includes(launch.id) ||
+        launch.process === process ||
+        (launch.process === null && (launch.foreground || !launch.started))
+      ) {
+        launch.process = process;
+        if (launch.started && !launch.foreground) launch.announce();
+        return true;
+      }
+      launch.foreground = false;
+      return false;
     },
     terminalChanged(ref: string) {
       const launch = launches.get(ref);

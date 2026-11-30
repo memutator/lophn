@@ -3469,10 +3469,10 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
     capabilities: { sessions: true, mentionItems: true },
     fetchCatalog,
     start,
-    // Ctrl+D is the default app.exit binding with an empty composer. Ctrl+E first moves to the end of the line
-    // because Ctrl+D can also delete forward. Typing a slash command and Enter could submit an existing draft.
+    // The default leader+q binding leaves a nonempty composer intact. It contains no
+    // Enter or EOF byte if the foreground changes before the input arrives.
     exitTui(terminal) {
-      terminal.type("\x05\x04");
+      if (terminal.state() !== "shell") terminal.type("\x18q");
       return Promise.resolve({ ok: true, value: undefined });
     },
   };

@@ -46,7 +46,8 @@ Claude Code, Codex, OpenCode, omp, Antigravity(`agy`)는 터미널 TUI로 쓴다
 **toggle.**
 - GUI→TUI: adapter가 실행 파일·인자·env 값을 내고 지금 이어 갈 수 없으면 이유를 낸다. restart는 앞 CLI가 끝난 뒤 TUI를 시작하고 launcher가 시작을 확인하면 GUI handle을 닫는다. shared는 TUI client가 없을 때만 시작한다.
 - bash·zsh·fish·PowerShell 7·5.1의 `__lophn_tui` 함수가 한 번 쓸 ID를 받아 `lophn hook`으로 그 탭과 터미널 generation에 묶인 명령을 받는다. launcher는 대화형 shell의 cwd와 env를 이어받고 adapter가 준 값은 CLI 자식에게만 얹는다. CLI는 같은 터미널 입출력을 쓰고 끝나면 shell prompt로 돌아온다.
-- TUI→GUI: restart는 TUI를 끄고 새 handle과 resume으로 연다. shared는 view만 바뀐다.
+- TUI→GUI: restart는 TUI를 끄고 새 handle과 resume으로 연다. shared는 view만 바뀐다. shared 대화의 session이 바뀌어 TUI를 다시 붙일 때는 launcher로 이전 client만 끝낸다.
+- 시작 층을 읽지 않은 중첩 셸에는 `__lophn_tui`가 없을 수 있다. 이때 5초 뒤 실행 실패가 나고 restart harness는 같은 대화를 GUI로 다시 연다. 중첩 bash와 tmux에서 전환 요청이 시간 초과되고 기존 foreground가 유지되는 것을 확인했다. nix develop과 poetry shell은 실기 미확인이다.
 - run의 model·effort·mode는 터미널마다 메모리에 들고 있다가 같은 터미널의 다음 run(resume, TUI→GUI, `<harness> gui`를 다시 칠 때)에 넘긴다. TUI에서 바꾼 값은 읽지 못하고 core를 다시 켜면 잃는다.
 
 **화면.** 탭의 GUI view는 lophn 채팅 화면이다. core route로 붙는다: `acp/snapshot`으로 접은 상태 하나를 읽고 이어서 `AcpUpdated`를 받아(core가 handle마다 20ms 모아 낸다) 접은 상태로 그린다. GUI source는 adapter의 capability·명령 표·model 축·mode를 그대로 내고 화면은 없는 기능의 칸을 숨긴다.
@@ -100,12 +101,12 @@ call·reply·알림 ─ Router(transport harness) ─ harness queue ─ 탭이 �
 
 **adapter 다섯의 모양.**
 
-| harness | 붙는 경계 | handoff | TUI 끄기 |
+| harness | 붙는 경계 | handoff | 직접 연 TUI 끄기 |
 |---|---|---|---|
-| Claude Code | Agent SDK(streaming input, 사람 PATH의 `claude`) | restart | PTY에 Ctrl+D 두 번 |
-| Codex | `codex app-server`(탭 전용 인증 loopback WebSocket) | shared | PTY에 Ctrl+Alt+D, 빈 composer에서만 종료 |
-| OpenCode | `opencode serve`(탭 전용, HTTP·SSE, 판 2.1.4 녹화) | shared | PTY에 Ctrl+E와 Ctrl+D |
-| omp | `omp --mode rpc-ui`(RPC, 18.8.7 기준) | restart | PTY에 Ctrl+D 한 번 |
+| Claude Code | Agent SDK(streaming input, 사람 PATH의 `claude`) | restart | PTY에 Ctrl+C로 최대 세 번 |
+| Codex | `codex app-server`(탭 전용 인증 loopback WebSocket) | shared | 직접 연 TUI에 Ctrl+C를 최대 세 번. 초안 삭제와 turn 중단이 일어날 수 있다 |
+| OpenCode | `opencode serve`(탭 전용, HTTP·SSE, 판 2.1.4 녹화) | shared | 직접 연 TUI에 Ctrl+X 이어서 Q. 빈 composer에서 종료 |
+| omp | `omp --mode rpc-ui`(RPC, 18.8.7 기준) | restart | PTY에 Ctrl+C로 최대 세 번 |
 | Antigravity | `agy acp`(ACP stdio JSON-RPC, 1.5.9 녹화) | restart | PTY에 Ctrl+C를 400ms 간격으로 최대 넷 |
 
 adapter마다 다른 설계는 이렇다. CLI 호출 이름은 reference에 있다.
@@ -136,7 +137,7 @@ adapter마다 다른 설계는 이렇다. CLI 호출 이름은 reference에 있�
 - **omp**
   - 승인 mode는 넘기지 않아 사람 설정이 없으면 yolo라 승인 카드가 뜨지 않는다. 승인 mode를 바꾸면 omp를 그 mode로 다시 띄운다. plan mode(RPC 없음)와 파일 rewind는 없다.
   - role은 사람의 `modelRoles`를 읽기만 하고 session 안의 `/switch @role`만 보낸다(설정은 쓰지 않는다).
-  - 두 process가 한 session을 쓰면 omp가 새 id의 다른 file로 옮겨 대화가 갈라지므로, TUI는 Ctrl+D로 끄고 foreground가 끝난 뒤에만 GUI를 시작한다.
+  - 두 process가 한 session을 쓰면 omp가 새 id의 다른 file로 옮겨 대화가 갈라지므로, 앞 TUI의 종료를 확인한 뒤에만 GUI를 시작한다.
   - 없는 경로로 session을 바꾸면 omp가 오류 없이 새 빈 session을 연다. 바꾼 뒤 id를 확인하고 틀리면 앞 session으로 돌아가 warning을 낸다.
   - GUI에서 시작한 대화는 omp가 model turn을 저장한 뒤 TUI로 넘길 수 있다. 저장되기 전에는 GUI를 유지하고 전환이 안 되는 이유를 보인다.
   - 다시 열 때 사람 메시지의 그림은 Claude와 같이 탭의 임시 폴더에 다시 써서 link로 싣는다.
@@ -164,7 +165,7 @@ adapter마다 다른 설계는 이렇다. CLI 호출 이름은 reference에 있�
 2. **handle 하나는 터미널 탭 하나다.** `id`(`win_…`)는 lophn session id가 아니다. `close()`는 탭과 harness-gui가 같이 쓰는 한 길이고 두 번 불러도 `onClose`는 한 번이다.
 3. **handle은 접은 ACP 상태 하나만 쥔다.** 갱신과 글 조각은 쌓지 않는다. adapter는 화면이 붙기를 기다리지 않고 바로 publish한다. 붙는 쪽(core)은 snapshot을 먼저 받고 이어서 갱신을 받는다(늦게 붙어도 같은 상태). 갱신은 handle마다 20ms 동안 모아 한 번에 낸다.
 4. **탭의 view는 core가 메모리에 들고 저장하지 않는다.** 저장본에서 다시 만들어진 탭(다른 workspace에 갔다 옴, 창 다시 load, 앱을 다시 켬)은 `coding_sessions/list`에서 그 터미널의 view를 읽어 되찾는다. 탭을 다른 창으로 옮겨도 handle은 core에 있어 그대로다. core가 끝나면 PTY, CLI process, handle이 모두 끝나 남지 않는다.
-5. **core는 CLI의 종료 입력을 보내고 종료를 확인한다.** launcher가 띄운 CLI는 launcher가 연결을 닫을 때 끝난 것으로 읽는다. 사람이 직접 띄운 CLI는 foreground를 본다. Windows는 shell 아래 process tree를 본다. 5초 안에 끝나지 않으면 전환을 실패로 알린다. PTY와 shell history에 남는 launcher 인자는 일회용 ID 하나다. launch env는 child process에만 전달한다.
+5. **launcher가 시작한 TUI의 종료는 hook socket에서 확인한다.** core가 launcher에 종료를 요청하면 launcher는 POSIX에서 SIGTERM과 유예 뒤 tree kill, Windows에서는 tree kill을 한다. child와 필요한 정리가 끝난 뒤 받은 종료 확인으로만 전환을 진행한다. PTY foreground가 셸이면 TUI 표시를 내리고, Ctrl+Z로 멈춘 자식이 남아 있으면 기존 launch를 유지한다. 숨은 TUI를 종료할 수 없으면 `fg`로 다시 올려 처리한다. 사람이 직접 실행한 TUI에는 adapter가 종료 입력을 보내고 PTY foreground 변화를 기다린다. 기본 Ctrl+C는 CLI의 초안을 지우거나 진행 중 turn을 중단할 수 있다. 5초 안에 종료를 확인하지 못하면 전환을 실패로 알린다. launcher 호출은 앞에 공백을 붙여 history의 공백 제외 옵션을 따른다. launch env는 child process에만 전달한다.
 6. **한 CLI session을 두 process가 동시에 쓰지 않는다.** restart handoff는 앞 process가 끝난 뒤에만 다음을 띄운다. 탭에 TUI가 보이면 adapter의 `start`는 `conflict`다.
 7. **adapter는 harness마다 하나이고 `Result`로 시작한다.** `start`가 실패하면 GUI view는 그대로 두고 오류를 실패한 turn으로 보인다. `start`나 그 앞의 TUI 끄기가 던져도(예상하지 못한 오류) handle을 빈 GUI로 두지 않고 `internal` 실패(credential을 가린 글)로 같게 보인다. 사람이 TUI로 넘기거나 탭을 닫는다.
 8. **adapter와는 `harness.*` 메시지로만 닿는다.** 내장 다섯도 core 안 loopback으로 plugin harness와 같은 메시지의 두 끝을 지난다. CLI는 harness 쪽이 spawn으로 띄우고 사람의 설정과 login을 그대로 쓴다. 묻는 메시지마다 기한이 있고 넘기면 `unavailable`이다. harness-gui는 core 기동 때 함께 켜져 탭 요청 handler(`onTab`)를 건다. 아직 준비되지 않았으면(기동 중 등) `failed` / `unavailable`로 답한다.

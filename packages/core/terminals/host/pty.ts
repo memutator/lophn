@@ -3,6 +3,7 @@
 
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { basename } from "node:path";
 
 import { type ProcessGroup, posixGroup, win32Group } from "./child-group.ts";
 import { foregroundOf } from "./foreground.ts";
@@ -73,7 +74,10 @@ export function nodePtyAdapter(load: () => NodePty = defaultLoad): PtyAdapter {
           foregroundOf({
             pid: raw.pid,
             platform: process.platform,
-            processName: () => raw.process,
+            processName: () => {
+              const name = raw.process;
+              return name === basename(options.file) ? "" : name;
+            },
             readFile: (path) => readFileSync(path, "utf8"),
           }),
       });

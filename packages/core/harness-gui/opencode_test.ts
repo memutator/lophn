@@ -388,7 +388,7 @@ test("OpenCode TUI 종료 입력은 기존 draft를 submit하지 않는다", asy
   };
   const result = await adapter.exitTui(terminal);
   assert.equal(result.ok, true);
-  assert.deepEqual(keys, ["\x05\x04"]);
+  assert.deepEqual(keys, ["\x18q"]);
 });
 
 const userIds = (state: AcpState) =>

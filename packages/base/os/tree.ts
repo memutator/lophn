@@ -40,25 +40,30 @@ export async function signalTree(
   }
 }
 
-// Foreground TUI는 shell과 process group을 공유한다. 양수 PID만 골라 신호를 보낸다.
+// Foreground 그룹에는 launcher도 있어 CLI와 그 자손의 PID만 고른다.
 export async function signalAttachedTree(
   pid: number,
   signal: "SIGTERM" | "SIGKILL",
   platform: OsPlatform,
-  deps: TreeDeps & { list(): Promise<string> },
+  deps: TreeDeps & {
+    list(): Promise<string>;
+    remembered?: Map<number, string>;
+  },
 ): Promise<TreeResult> {
   if (!Number.isInteger(pid) || pid <= 1) return "failed";
   if (platform === "win32") return signalTree(pid, signal, platform, deps);
   const children = new Map<number, number[]>();
+  const identities = new Map<number, string>();
   let failed = false;
   try {
     const listing = await deps.list();
     for (const line of listing.split("\n")) {
-      const match = /^\s*(\d+)\s+(\d+)\s*$/.exec(line);
+      const match = /^\s*(\d+)\s+(\d+)(?:\s+(.*?))?\s*$/.exec(line);
       if (match === null) continue;
       const child = Number(match[1]);
       const parent = Number(match[2]);
       if (child <= 1 || child === parent) continue;
+      identities.set(child, match[3] ?? "");
       const siblings = children.get(parent) ?? [];
       siblings.push(child);
       children.set(parent, siblings);
@@ -66,9 +71,19 @@ export async function signalAttachedTree(
   } catch {
     failed = true;
   }
-  const tree = new Set([pid]);
+  const tree = new Set<number>();
+  if (deps.remembered?.size) {
+    // SIGTERM can let a parent exit before its children. Keep their original process identities.
+    for (const [child, identity] of deps.remembered) {
+      if (identities.get(child) === identity) tree.add(child);
+    }
+  } else {
+    tree.add(pid);
+  }
   for (const parent of tree) {
     for (const child of children.get(parent) ?? []) tree.add(child);
+    const identity = identities.get(parent);
+    if (identity !== undefined) deps.remembered?.set(parent, identity);
   }
   let signaled = false;
   for (const child of [...tree].reverse()) {

@@ -312,6 +312,7 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
         written(await terminals.write(ref, text, { human: false }));
       },
       launch: launches.launch,
+      managedTui: launches.managed,
       onForegroundExit: (ref, listener) =>
         tracker.onForegroundExit(ref, listener),
     },
@@ -603,7 +604,7 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
         terminals.runtime(change.terminal_ref)?.generation !== change.generation
       )
         return;
-      if (!launches.ownsForeground(change.terminal_ref)) {
+      if (!launches.foreground(change.terminal_ref, change.argv)) {
         tracker.foreground(change.terminal_ref, change.argv);
       }
     }),

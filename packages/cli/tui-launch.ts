@@ -2,6 +2,7 @@ import { execFile, spawn } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
 import { win32 } from "node:path";
 import process from "node:process";
+import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { err, ok, type Result } from "../base/mod.ts";
 import {
@@ -14,10 +15,10 @@ import type { TuiLaunch } from "../protocol/acp/gui-session.ts";
 
 export async function launchTui(
   launch: TuiLaunch,
-  disconnected: AbortSignal,
+  stopRequested: AbortSignal,
   started: (result: Result<void>) => void,
 ): Promise<void> {
-  if (disconnected.aborted) return;
+  if (stopRequested.aborted) return;
   const cwd = launch.cwd ?? process.cwd();
   // The launcher uses Electron's embedded Node. The harness does not need this setting.
   const env = mergeCliEnv(process.platform, process.env, launch.env);
@@ -53,6 +54,12 @@ export async function launchTui(
     );
   };
 
+  const exec = promisify(execFile);
+  const tty =
+    process.platform !== "win32" && process.stdin.isTTY
+      ? await ttyMode()
+      : null;
+  if (stopRequested.aborted) return;
   let child: ReturnType<typeof spawn>;
   try {
     child = spawn(command.command, command.args, {
@@ -75,31 +82,40 @@ export async function launchTui(
     )
       return;
     cleanup ??= (async () => {
-      const tree = await signalAttachedTree(pid, "SIGKILL", process.platform, {
+      const deps = {
         ...nodeTreeDeps(spawn),
         list: async () =>
           (
-            await promisify(execFile)("ps", ["-A", "-o", "pid=,ppid="], {
-              timeout: 2_000,
+            await exec("ps", ["-A", "-o", "pid=,ppid=,lstart="], {
+              timeout: 750,
             })
           ).stdout,
-      });
-      if (
-        tree === "failed" &&
-        child.exitCode === null &&
-        child.signalCode === null
-      ) {
+        remembered: new Map<number, string>(),
+      };
+      if (process.platform !== "win32") {
+        await signalAttachedTree(pid, "SIGTERM", process.platform, deps);
+        await delay(750);
+      }
+      const tree = await signalAttachedTree(
+        pid,
+        "SIGKILL",
+        process.platform,
+        deps,
+      );
+      if (tree === "failed") {
         child.kill("SIGKILL");
+        throw new Error("The TUI process tree did not confirm shutdown.");
       }
     })();
+    void cleanup.catch(() => {});
   };
   // The child shares the shell's foreground group. A cooked Ctrl+C can also reach Node.
   const ignoreInterrupt = () => {};
   process.on("SIGINT", ignoreInterrupt);
   process.on("SIGHUP", kill);
   process.on("SIGTERM", kill);
-  disconnected.addEventListener("abort", kill, { once: true });
-  if (disconnected.aborted) kill();
+  stopRequested.addEventListener("abort", kill, { once: true });
+  if (stopRequested.aborted) kill();
   try {
     await new Promise<void>((resolve) => {
       child.once("spawn", () => started(ok(undefined)));
@@ -110,8 +126,17 @@ export async function launchTui(
     process.off("SIGINT", ignoreInterrupt);
     process.off("SIGHUP", kill);
     process.off("SIGTERM", kill);
-    disconnected.removeEventListener("abort", kill);
-    await cleanup;
+    stopRequested.removeEventListener("abort", kill);
+    if (cleanup !== undefined) {
+      try {
+        await cleanup;
+      } finally {
+        if (tty !== null) await stty([tty]);
+        if (process.stdout.isTTY) {
+          process.stdout.write("\x1b[?1049l\x1b[?25h");
+        }
+      }
+    }
   }
 }
 
@@ -121,4 +146,23 @@ function isDirectory(path: string): boolean {
   } catch {
     return false;
   }
+}
+
+async function ttyMode(): Promise<string | null> {
+  return (await stty(["-g"]))?.trim() || null;
+}
+
+function stty(args: string[]): Promise<string | null> {
+  return new Promise((resolve) => {
+    const proc = spawn("stty", args, {
+      stdio: ["inherit", "pipe", "ignore"],
+      timeout: 500,
+    });
+    let output = "";
+    proc.stdout.setEncoding("utf8").on("data", (text: string) => {
+      output += text;
+    });
+    proc.once("error", () => resolve(null));
+    proc.once("close", (code) => resolve(code === 0 ? output : null));
+  });
 }

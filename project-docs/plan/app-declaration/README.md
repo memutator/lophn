@@ -64,7 +64,11 @@
 - 부품 view는 지금 release를 따른다(카드처럼 판에 고정하지 않는다): 옛 `app_card`도 "그 앱의 지금 release"의 부품으로 그린다는 결정과 같은 길이다.
 - 앱 file 화면은 앱 화면을 자리 `panel`에 `path` 인자로 연다: 탭 안의 앱 화면이 `panel`이고 새 자리를 만들 까닭이 없다. file은 앱이 자기 `fs.read` grant로 읽는다.
 - `plugins/list`의 앱 entry id는 앱 id다: 기계 plugin id에는 `_`가 없어 겹치지 않고, 앱 slug는 이름을 바꾸면 바뀐다.
-- 앱 칸은 의존 없는 선언 검사기가 본다(`@lophn/declaration`에 zod를 들이지 못한다). 이름 목록(기여 id 꼴, icon 이름, 값 자리)은 의존 없는 곳에 하나 두고 plugin 계약이 import한다. plugin 계약 판은 오르지 않는다.
+- 앱 칸은 의존 없는 선언 검사기가 본다(`@lophn/declaration`에 zod를 들이지 못한다). 이름 목록(기여 id 꼴, icon 이름, 값 자리)은 의존 없는 곳에 하나 두고 plugin 계약이 import한다. plugin 계약의 hash는 wave 3까지 바뀌지 않는다.
+- ACP의 `cards` 칸은 마지막 task가 지운다: wave 3의 부품 task는 카드를 내는 곳과 그리는 길만 지우고 칸은 빈 채로 둔다. 대화 메시지의 slot이 그 schema를 props로 받아 칸을 빼면 plugin 계약의 hash가 바뀌므로, `@lophn/agent`와 plugin 계약의 판을 마지막 task가 같이 올린다(wave 3의 두 task가 계약 잠금 file을 같이 고치지 않게).
+- harness의 답 글 `<a2ui>` 블록은 kit 부품만 받는다. 앱 부품은 `lophn ui show|update`로만 harness session에 선다: adapter는 run을 시작할 때 그 session의 앱 catalog를 모르고, 상태에 따라 달라지는 규칙보다 하나로 정한 규칙이 agent에게 설명하기 쉽다. (planner)
+- 앱 부품의 props는 글자 그대로의 값만 받는다(data 묶기 없음): 검사가 앱이 실제로 받는 값을 본다. 묶기는 쓰임이 보일 때 연다. (planner)
+- 앱의 값(배지, pill)은 앱 process가 멈춰도 남고 보관·지움·release 바뀜에 지운다(tray 값과 같다). (planner)
 - 앱 command의 단축키는 지금 `keys`의 규칙(modifier가 있는 홑 타나 F키)이다: 앱 page가 맞추는 key라 글 입력을 삼키면 안 된다.
 - 앱 값은 `@lophn/cap-notify`의 `setValue`·`clearValue`이고 권한은 `notify.send`다: tray 값·widget과 같은 길과 같은 권한이다.
 - data step은 task마다 자기 wiring file에 둔다(`shell.app-panel-one-screen`, `shell.app-places-contribution`, `shell.keybindings-no-ext`). agent 정의의 `visual.show` 빼기(`agents.tools-no-visual`)는 선례대로 `agent-handle`의 `dataSteps`에 둔다. ledger step은 줄이기 task 하나뿐이다.
@@ -79,4 +83,6 @@
 - merge 때마다 `project-docs/flows/`.
 - data step wiring 셋(`app-screen-steps`, `app-plugin-steps`, `keybindings-ext-step`)을 merge할 때 `packages/core/main/daemon/assembly.ts`의 `WIRINGS`에 등록한다(shell file을 옮기는 step 묶음 뒤).
 - 계획 중간에 land하지 않는다("뼈대를 쓰며 정한 것").
+- wave 1과 2는 한 worker가 이어서 한다(선언의 새 모양을 아는 채로 읽는 곳을 옮긴다). wave 3의 둘만 나란히 돈다. 계획 중간에는 main에 올리지 않고 끝에 한 번 e2e까지 돌려 올린다.
+- 사람의 data를 옮기는 step(ledger step 하나, data step 넷)은 `.dev-data`로만 돌려 본다. 올라간 뒤 사람의 앱은 다시 release할 때까지 멈추고, 계약 1.x로 쓴 기계 plugin은 계약 판을 올리고 다시 승인할 때까지 꺼진다. change-log의 `checklist`에 둘 다 "해야:"로 적는다.
 - 끝났을 때: `architecture/app-call.md`(앱 화면), `workspace-layout.md`(자리. layout 판은 지금 문서의 13이 아니라 코드의 14에서 15로 간다), `acp.md`(card 항목), `package.md`(선언 판), `ui-surface.md`와 `plugin.md`의 "열린 것"(이 계획이 채운다고 적힌 줄). change-log 항목. `schema-steps.lock.json`.

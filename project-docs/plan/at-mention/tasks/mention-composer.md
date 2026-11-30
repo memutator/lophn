@@ -6,6 +6,7 @@
 - 선행: `mention-contract`. 한글 IME spike(README "정한 것", planner가 띄운다)가 통과했어야 한다. 막혔으면 이 brief를 다시 쓴다.
 - 소유(이 task만 고친다):
   - `packages/shell/renderer/conversation/composer/`
+  - `packages/shell/renderer/commands/keybinding-service.ts` (keyCode 229를 입력기의 key로 보고 넘긴다. README "한글 IME 확인 결과" 5)
   - `packages/shell/renderer/conversation/{attachments,drafts,window-paths,slash-rule}.ts`
   - `packages/shell/renderer/conversation/use-slash-menu.tsx`
   - `packages/shell/renderer/conversation/{delivery-state,delivery-state_test}.ts`
@@ -44,7 +45,7 @@
 
 ## 할 일
 
-1. 계획 README의 "사람이 할 것"(한글 IME spike)에 사람이 적은 결과를 읽는다. 결과가 없거나 막힌 꼴(조합 중 `@`, 칩 앞뒤의 조합, 조합 중 Enter 가운데 하나라도)을 적었으면 코드를 고치지 않고 멈춰 보고한다. 근거: README "정한 것"(막히면 입력칸 task를 다시 쓴다), 선행 줄.
+1. 계획 README의 "한글 IME 확인 결과"를 읽는다(2026-11-30: 셋 다 통과, 지킬 것 여섯). 그 여섯은 이 task의 "지키는 것"이다: 아래 걸음에서 `@` 판정, menu, Enter, key service를 지을 때 그대로 지키고, 6번(새 대화의 첫 보내기에서 입력칸이 다시 mount되며 focus를 잃는 것, 이슈 `composer-loses-focus-on-first-send`)은 `agent-view.tsx`의 보내기 길을 고치는 걸음에서 같이 고쳐 이슈를 닫는다. 본보기는 spike branch `spike/composer-codemirror`의 `composer/cm-input.tsx`와 `commands/keybinding-service.ts`, 다시 돌릴 수 있는 확인은 그 worktree의 `spike/ime-check/`다. 근거: README "한글 IME 확인 결과".
 2. draft 모양을 바꾼다. `conversation/drafts.ts`의 `Draft`에 `mentions: readonly DraftMention[]`를 더하고 `DraftMention = Mention & { readonly content?: MentionContent }`를 이 file에 둔다(`Mention`은 `content-block.ts`, `MentionContent`는 `conversation/mentions/source.ts`에서 import, 사본을 두지 않는다). `EMPTY_DRAFT`와 `DraftStore.accepted`가 `mentions: []`로 비운다. `conversation/attachments.ts`의 `Attachment`에서 `file` 갈래를 지워 그림만 남기고, `attachmentsOf`는 그림이 아닌 OS file을 `{path}` 목록으로 따로 돌려주며(칩이 된다), `withAttachments`는 그림만 본다. `fileBlock`은 지운다(쓰는 곳은 `agent-view.tsx`뿐이다). `pathOfUri`는 그대로 둔다. 근거: 계약 "내놓는 것"의 `Draft`, README "붙인 file도 글 속 칩이 된다", "`Attachment`의 `file` 갈래가 없어진다".
 3. 칩 범위를 쥐는 CodeMirror 상태를 DOM 없이 짓는다(새 file `composer/mention-field.ts`). `@codemirror/state`만 쓰는 `StateField<readonly DraftMention[]>`이고, 바뀜마다 `tr.changes.mapPos`로 범위를 옮기고 옮긴 범위의 글이 `name`과 다르게 된 언급(칩 안을 덮어쓴 붙여넣기 등)은 뺀다. 칩을 넣는 `StateEffect`, 글과 범위로 state를 만드는 함수(draft 되살리기), state에서 `{text, mentions}`를 읽는 함수를 낸다. 그림(`Decoration.replace` widget, `EditorView.decorations`, `EditorView.atomicRanges`)은 view 쪽 extension이 이 field에서 만든다. 근거: roadmap 정한 것 11(칩은 한 덩어리로 지워지는 widget), spike `cm-input.tsx`의 `chipField`(그림과 범위를 한 field에 둬 draft에 범위가 남지 않았다), write-test "순수 함수부터".
 4. 보낼 block을 짓는 순수 함수를 둔다(새 file `composer/mention-draft.ts`의 `blocksOfDraft(text, mentions)`): 글 block 하나(`mentions`는 `fitMentions`를 지난 것만, 없으면 칸 없음), 그 뒤 내용 언급(`content`가 있는 것)의 `uri`마다 `resource` block 하나(`{type: "resource", uri, mimeType: "text/plain", text: content.text}`, 같은 `uri`는 한 번). 그림 block은 보낼 때 올려 글 block과 `resource` 사이에 끼운다(9). 위험 test를 이 함수와 3의 field로 쓴다(새 file `composer/mention-draft_test.ts`, 아래 "끝남"). 근거: 계약 "내놓는 것"의 "보낼 block", "내용 첨부"의 `uri` 짝 규칙.

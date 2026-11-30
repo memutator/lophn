@@ -1,0 +1,16 @@
+id: composer-loses-focus-on-first-send
+title: 새 대화의 첫 메시지를 보내면 입력칸이 focus를 잃어 바로 친 글자가 사라진다
+kind: bug
+status: open
+topic: agent-chat
+modules: [packages/shell/renderer]
+now: |
+  `packages/shell/renderer/conversation/agent-view.tsx`가 `AgentComposer`에 `key={key}`를 준다. 새 대화는 첫 메시지를 보낼 때
+  session id를 받아 그 key가 바뀌고, 입력칸이 다시 mount되면서 focus가 문서 body로 빠진다. 보낸 직후 이어서 치는 글자는
+  어느 입력칸에도 들어가지 않는다. 화면 없이 띄운 실제 앱(`dev:mock`)에서 textarea인 지금 build와 CodeMirror로 바꾼 spike
+  둘 다에서 같았다.
+impact: |
+  사람이 새 대화에서 첫 말을 보내고 곧바로 다음 말을 치면 앞 글자들이 사라진다. 입력칸을 다시 눌러야 쳐진다.
+fix: |
+  - (작음, 추천) session id를 받아도 입력칸을 다시 mount하지 않는다(초안을 새 key로 옮긴다). 그게 어렵면 다시 mount한 뒤
+    focus를 되돌린다. 계획 `at-mention`의 입력칸 task가 같은 file을 고치며 같이 한다.

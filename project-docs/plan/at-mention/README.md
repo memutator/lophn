@@ -72,9 +72,22 @@ roadmap의 "정한 것"을 따른다. 이 계획에서 더 정한 것:
 
 없다.
 
-## 사람이 할 것
+## 한글 IME 확인 결과 (2026-11-30, planner가 worker로 돌렸다)
 
-- spike branch(`spike/composer-codemirror`, worktree `.claude/worktrees/agent-a26957ff9af774a77`)를 `npm run dev`로 띄워 한글로 쳐 본다(조합 중 `@`, 칩 앞뒤에서 조합, 조합 중 Enter).
+spike(`spike/composer-codemirror`, 마지막 commit `f87925995`)를 화면 없이 띄우고 Chromium의 조합 입력 통로(CDP `Input.imeSetComposition`, `Input.insertText`, keyCode 229의 key)로 한글을 넣어 보았다. 고친 뒤 기준으로 **칩 앞뒤의 조합, 조합 중 `@`, 조합 중 Enter 모두 통과했다.** 글자가 겹치거나 사라지거나 caret이 칩 안으로 들어가는 일이 없었다. 입력칸을 CodeMirror로 바꾸는 길 그대로 간다.
+
+고치기 전에 떨어진 것이 여섯이고, 입력칸 task는 아래를 지킨다(spike의 `cm-input.tsx`와 `keybinding-service.ts`가 본보기다. 그대로 옮기지는 않는다).
+
+1. `@` 판정은 caret 앞의 마지막 칩 끝부터만 본다. 칩의 글에도 이름이 들어 있어, 그대로 보면 고른 직후나 칩 옆 조합을 취소한 뒤 menu가 다시 열린다.
+2. `@`는 한글 바로 뒤에서도 연다("안@"). 막는 것은 ASCII 글자·숫자 바로 뒤뿐이다(email `a@b`). (planner)
+3. 조합 중에는 menu를 새로 열지도, 열린 menu를 닫지도 않는다. 거르기는 조합이 끝난 뒤에 한다(조합 중의 글 `ㅎ`, `호`는 이름과 맞지 않아 음절마다 깜박인다). 조합 중에는 Enter·Tab·↑↓로 고르지 않는다.
+4. 조합 중에 오는 keyCode 13의 Enter는 `contentDOM`의 원본 keydown listener에서 막는다. CodeMirror는 조합 중의 key를 keymap에 넘기지 않아, 막지 않으면 줄바꿈이 둘 들어간다.
+5. 창의 key service는 `isComposing`뿐 아니라 `keyCode === 229`도 입력기의 key로 보고 넘긴다. 조합 없이 온 229의 Enter가 보내기로 샜다.
+6. 새 대화의 첫 보내기 때 입력칸이 다시 mount되며 focus를 잃는다(이슈 `composer-loses-focus-on-first-send`. textarea인 지금도 그렇다). 입력칸 task가 같이 고친다.
+
+한계: 이것은 Chromium 수준의 확인이다. 실제 입력기(ibus, fcitx, macOS)는 Enter가 229로 오는지 13으로 오는지와 commit의 앞뒤가 플랫폼마다 달라, 알려진 순서 둘을 흉내 냈을 뿐이다. 후보창의 자리, 조합 중 click, 재변환은 보지 못했다. 입력칸 task가 끝난 뒤 실제 입력기로 한 번 쳐 보는 것은 끝남 기준에 그대로 둔다.
+
+다시 돌리기: 그 worktree에서 `spike/ime-check/launch.sh` 뒤 `node spike/ime-check/run.mjs`.
 
 ## 녹화로 확인한 것 (2026-11-30, 사람의 허락 아래 planner가 돌렸다)
 

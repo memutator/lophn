@@ -26,6 +26,8 @@ import { A2A_LIST_ROUTES } from "./lophn-agent/a2a.ts";
 import { PAGE_VIEW_ROUTES } from "./lophn-agent/page-view.ts";
 import { MACHINE_ROUTES } from "./machine/mod.ts";
 import {
+  pluginsAttachmentResolve,
+  pluginsAttachmentSearch,
   pluginsBundle,
   pluginsFailures,
   pluginsList,
@@ -57,6 +59,8 @@ export const ROUTES = [
   pluginsSlots,
   pluginsValues,
   pluginsBundle,
+  pluginsAttachmentSearch,
+  pluginsAttachmentResolve,
   platformStatus,
   platformHealth,
   identityCurrent,

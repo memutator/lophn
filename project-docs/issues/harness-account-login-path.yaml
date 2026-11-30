@@ -1,0 +1,14 @@
+id: harness-account-login-path
+title: 사용자 PATH에 설치한 Codex와 Claude Code로 계정을 추가할 수 없다
+kind: bug
+status: fixed
+topic: coding-agent
+modules: [packages/core/harness-accounts, packages/core/main]
+now: |
+  `packages/core/harness-accounts/cli-login.ts`의 `spawnLogin`이 core process의 PATH에서 CLI를 찾았다.
+  systemd 서비스로 띄운 core의 PATH에 nvm 경로가 없으면 로그인 명령을 시작하는 즉시 실패했다.
+impact: |
+  일반 coding agent 탭을 열 수 있는 환경에서도 Add account나 Re-authenticate에서 로그인을 시작할 수 없었다.
+closed: |
+  로그인 명령에 사용자 login shell env를 넘기고 계정 폴더와 BROWSER 설정을 적용한다.
+guard: 없음

@@ -159,6 +159,7 @@ export function withHarnessAccounts(
     headless: boolean,
   ): Promise<Identity | null> {
     const prepared = await deps.layout.loginEnv(entry.harness, folder);
+    if (entry.cancelled) return null;
     const spawned = deps.spawn(entry.harness, prepared.env, headless);
     if (!spawned.ok) {
       fail(entry, spawned.error.code, spawned.error.message);

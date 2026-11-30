@@ -52,6 +52,7 @@ import {
 import { ledgerSnapshot } from "../../../lophn-agent/session/rewind/files.ts";
 import type { MemoryHandler } from "../../../server/mod.ts";
 import type { HarnessAccountLaunch } from "../../../harness-accounts/launch.ts";
+import { cliEnv } from "../../../terminal-agents/spawner.ts";
 import type { WiringFactory } from "./context.ts";
 
 // 사람의 기본 폴더다. 사람이 env로 다른 곳을 정했으면 그곳이다. 읽기만 한다.
@@ -207,7 +208,17 @@ export const harnessAccountsWiring: WiringFactory = () => {
             ? null
             : `Codex is set to the "${provider}" model provider in its config.toml, which does not use a ChatGPT sign-in; another ChatGPT account would not be used.`;
         },
-        loginEnv: (harness, folder) => loginEnv(harness, folder, platform),
+        async loginEnv(harness, folder) {
+          const prepared = await loginEnv(harness, folder, platform);
+          return {
+            ...prepared,
+            env: cliEnv({
+              base: await ctx.personEnv.env(),
+              dataRoot,
+              given: prepared.env,
+            }),
+          };
+        },
         readText: (path) => readFile(path, "utf8").catch(() => null),
         inUse: (harness, id) =>
           folderInUse(harness, folderOf(harness, id), platform),

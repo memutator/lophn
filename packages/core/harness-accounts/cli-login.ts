@@ -126,7 +126,7 @@ export function spawnLogin(
   let child: ReturnType<typeof spawn>;
   try {
     child = spawn(command, args, {
-      env: { ...process.env, ...env },
+      env,
       stdio: ["pipe", "pipe", "pipe"],
     });
   } catch {

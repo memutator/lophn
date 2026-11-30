@@ -12,7 +12,7 @@ roadmap의 "정한 것"을 따른다. 이 계획에서 더 정한 것:
 - 계약은 한 번에 고정한다: `text.mentions`, 후보를 묻는 읽기와 capability, CLI 항목을 묻는 harness 메시지, plugin의 첨부 source 기여와 backend의 찾기·풀기 메시지를 wave 1의 한 task가 낸다. `text.mentions`가 ACP 메시지 schema에 들어 plugin 계약의 hash가 바뀌므로 계약 판을 한 번만 올린다.
 - 붙인 file도 글 속 칩이 된다(`+`, 끌어다 놓기). 그림은 지금처럼 글 위 줄에 선다(글 속에 설 이름이 없다).
 - 한글 IME 확인은 계획 밖 spike로 먼저 한다(planner가 띄운다). 막히면 입력칸 task를 다시 쓴다.
-- adapter가 file 언급을 CLI의 `@` 꼴로 보내는 것은 녹화로 확인한 CLI만 한다. 확인 전의 CLI는 지금 보내는 꼴(경로 글)을 두고 범위만 칩으로 그린다.
+- adapter가 file 언급을 CLI의 `@` 꼴로 보내는 것은 녹화로 확인한 CLI만 한다. 2026-11-30에 Claude(`@"경로"`), omp(`@경로`), OpenCode(`files`의 `mention`)를 확인했다(아래 "녹화로 확인한 것"). Codex는 `mention` item, agy와 plugin harness는 경로 글 그대로다.
 
 ## 순서
 
@@ -80,7 +80,10 @@ roadmap의 "정한 것"을 따른다. 이 계획에서 더 정한 것:
 - Claude의 `file_suggestions` 요청은 답한다(`{suggestions: [{path}], cwd}`). 빈 query에는 맨 위 폴더의 것을 `.git/`과 gitignore된 file까지 내고, `alp`·`src/`·`doc`에는 빈 목록을 냈다. file 후보를 lophn이 찾기로 한 것(roadmap 정한 것 5)과 맞는다.
 - `supportedAgents()`는 `{name, description, model?}` 목록을 낸다(project의 `.claude/agents/`에 둔 agent 포함). `mcpServerStatus()`는 MCP server가 없으면 빈 목록이다.
 - 녹화 file(`/tmp/claude-1000/rec-mention/at_mention.jsonl`)에는 사람의 email과 system prompt가 들어 있다. fixture로 쓸 때는 필요한 줄만 추려 싣는다.
-- omp와 OpenCode는 녹화 장면이 없어 branch `chore/mention-recorder-scenarios`에 장면을 쓰는 중이다. 결과는 이 절에 더한다.
+- **omp는 RPC 입력 글의 `@경로`를 펼친다.** `@src/alpha.ts`를 글에 넣어 `prompt`로 보내면 사람 메시지 바로 뒤에 role이 `fileMention`인 메시지(`{files: [{path, content, lineCount}]}`)가 따로 서고(event `message_end`, `agent_end`의 목록, session file 모두) 답이 맞게 나왔다. 폴더 `@src/`는 목록을 넣는다. 사람 글은 `@…` 그대로 남는다. 공백이 든 경로는 `@"a b"`로 쓴다(omp source의 정규식). 그래서 omp adapter는 file 언급을 `@경로`로 보내고, 새로 오는 `fileMention` 메시지를 대화 줄로 그리지 않게 받아야 하며, 다시 열 때 글의 `@` 꼴과 뒤따르는 `fileMention`의 `path`로 범위를 되찾는다. omp의 RPC에는 file 후보를 묻는 명령이 없다.
+- **OpenCode server는 `files[].mention`을 받고 돌려준다.** `POST /api/session/:id/prompt`에 `text`(글 속 `@src/alpha.ts`)와 `files: [{uri: file://…, name, mention: {start, end, text}}]`를 보내면 server가 file을 읽어 model에 주고(답이 맞게 나왔다), `GET …/message`가 사람 메시지의 `files`를 `{data(base64), mime, source: {type: "uri", uri}, name, mention: {start, end, text}}`로 돌려준다. `start`·`end`는 글의 문자열 index다. 그래서 OpenCode adapter는 범위를 `mention`으로 그대로 보내고 다시 열 때 그대로 되찾는다. `GET /api/fs/find`(file 이름 찾기)도 있으나 쓰지 않는다(roadmap 정한 것 5).
+- 장면은 branch `chore/mention-recorder-scenarios`(commit `6bc0cc74a`, worktree `.claude/worktrees/agent-a9c79a46e7ee7a279`)에 있다: 두 recorder의 `at_mention`과 낡은 사용법 주석 고침. `mention-adapters`가 그 commit을 가져다 쓴다. 녹화 원본은 `/tmp/claude-1000/rec-mention{,-omp,-opencode}/at_mention.jsonl`이고 repo에 넣지 않았다(Claude 것에는 사람의 email이 있다). fixture는 필요한 줄만 추려 싣는다.
+- Codex는 지금 보내는 `mention` item을 그대로 둔다(따로 녹화하지 않았다).
 
 ## lead가 할 일
 

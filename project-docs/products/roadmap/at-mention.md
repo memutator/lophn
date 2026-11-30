@@ -181,8 +181,7 @@ agent:
 ## 먼저 확인할 것
 
 - **CodeMirror 입력칸과 한글 IME.** 조합 중 `@`, 칩 바로 뒤에서의 조합, 조합 중 Enter를 실제 앱에서 본다. 여기서 막히면 입력칸의 길(정한 것 11)을 다시 정한다. 반나절 spike다.
-- **Claude와 omp가 SDK·headless 입력의 `@"경로"`를 펼치는지**, transcript에 어떤 꼴로 남는지. Claude는 확인했다(2026-11-30 녹화: 펼친다. 글은 `@"…"` 그대로 남고 transcript에 file attachment 줄이 선다. 결과는 `plan/at-mention/README.md`). omp는 장면을 쓰는 중이다.
-- **OpenCode server가 `files`의 범위를 받고 돌려주는지.**
+- (확인함, 2026-11-30 녹화) Claude는 SDK 입력의 `@"경로"`를, omp는 RPC 입력의 `@경로`를 펼치고 글은 그대로 남긴다. OpenCode server는 `files`의 `mention` 범위를 받고 다시 돌려준다. 자세한 꼴은 `plan/at-mention/README.md`의 "녹화로 확인한 것".
 
 ## 단계
 

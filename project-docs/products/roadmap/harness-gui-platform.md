@@ -31,7 +31,7 @@
    - 얻는 것: 셸 문법 분기가 없어진다. 비밀값이 화면·history·셸 env·명령 인자 어디에도 남지 않는다. 사람이 셸에서 export한 env는 그대로 이어받는다. TUI를 끝내면 그 셸 prompt로 돌아온다. launcher가 진짜 CLI pid를 쥐므로 끝났는지를 OS와 상관없이 정확히 안다.
    - 잃는 것: history에 실제 CLI 명령 대신 짧은 lophn 줄이 남는다.
    - 근거: 문자열을 셸 문법별로 만드는 길은 셸이 늘 때마다 모든 adapter와 plugin에 분기가 생긴다. PTY에 직접 띄우는 길은 사람이 셸에서 바꾼 env를 잃고, TUI가 끝난 뒤 셸로 돌아오지 못한다.
-2. **adapter와 plugin 계약은 TUI 명령을 값으로 낸다.** 내장 adapter의 `tuiCommand`와 plugin 계약의 `tui_command`를 문자열에서 `{command, args, env}`로 바꾼다. env에 든 비밀값(OpenCode password, Codex 연결 token)은 launcher에게만 가고 PTY에 치는 글에는 실리지 않는다. 이것은 plugin 계약의 모양을 바꾸므로 AGENTS.md와 `sdk-note` skill대로 `PLUGIN_CONTRACT_VERSION`, `contract.lock.json`, `plugin-<x.y.z>.md` 메모를 같은 변경에서 고친다.
+2. **adapter와 plugin 계약은 TUI 명령을 값으로 낸다.** 내장 adapter의 `tuiCommand`와 plugin 계약의 `tui_command`를 문자열에서 `{command, args, env}` 또는 "지금 열 수 없는 이유"로 바꾼다. 이유가 오면 core는 전환을 막고 그 이유를 보인다(예: Codex 대화가 아직 없으면 resume할 수 없다. 지금은 터미널에 `printf`로 이유를 찍는다, 이슈 `codex-tui-command-publish-recursion`). `tuiCommand`는 값만 돌려주고 publish·commit하지 않는다. shared run은 publish마다 이 값을 읽기 때문이다. env에 든 비밀값(OpenCode password, Codex 연결 token)은 launcher에게만 가고 PTY에 치는 글에는 실리지 않는다. 이것은 plugin 계약의 모양을 바꾸므로 AGENTS.md와 `sdk-note` skill대로 `PLUGIN_CONTRACT_VERSION`, `contract.lock.json`, `plugin-<x.y.z>.md` 메모를 같은 변경에서 고친다.
 3. **TUI를 끌 때는 signal이 아니라 그 CLI 자신의 종료 입력을 쓴다.**
    - Codex(Ctrl+C), Antigravity(Ctrl+C), OpenCode(`/exit`)는 이미 PTY에 키를 쳐서 끈다. Claude(SIGINT)와 omp(SIGTERM)도 키 입력으로 옮긴다. 어떤 키를 쓸지는 녹화로 정한다.
    - 끝났는지는 lophn launcher가 띄운 TUI면 launcher가 알린다. 사람이 직접 친 TUI는 기존 foreground 감지로 안다(Windows는 shell 아래 process tree).

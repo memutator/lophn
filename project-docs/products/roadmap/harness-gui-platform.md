@@ -1,47 +1,86 @@
-# Windows에서 coding agent 채팅과 TUI 전환
+# harness GUI 실행 경계: 세 OS에서 채팅을 열고 같은 탭에서 TUI와 오간다
 
-2026-11-30 로드맵. 구현 계획은 아직 열지 않았다. Windows에서 Claude Code, Codex, OpenCode, omp, Antigravity와 GUI를 제공하는 외부 플러그인을 다룬다. Linux와 macOS에서도 같은 실행 경계를 쓴다. [기존 harness GUI 설계](../../architecture/harness-gui.md) · [플러그인 계약](../../architecture/plugin.md#harness-붙이기)
+상태: 로드맵. 2026-11-30 조사로 썼고 2026-12-01 planner가 방향을 다시 잡았다. 구현 계획은 아직 열지 않았다. 사람이 정할 것이 하나 남았다("정할 것").
+대상: 내장 다섯(Claude Code, Codex, OpenCode, omp, Antigravity)과 GUI를 선언한 plugin harness. Windows에서 막힌 것이 출발점이지만, 고치는 곳은 세 OS가 같이 쓰는 실행 경계다.
+배경 문서: [harness-gui.md](../../architecture/harness-gui.md)(지키는 것 5·6·9·10·14, toggle) · [platform.md](../../architecture/platform.md)(child tree 끄기) · [plugin.md](../../architecture/plugin.md#harness-붙이기)
 
 ## 왜
 
-사용자는 Windows에서도 설치하고 로그인한 CLI를 lophn 채팅으로 열고, 같은 탭에서 그 CLI의 TUI로 돌아가고 싶다. 새 채팅을 여는 일과 실행 중인 TUI를 넘겨받는 일에는 서로 다른 실패 원인이 있다.
+사람은 Windows에서도 설치하고 로그인한 CLI를 lophn 채팅으로 열고, 같은 탭에서 그 CLI의 TUI로 돌아가고 싶어 한다. 막히는 곳은 세 군데다.
 
-- **프로세스 시작**. 내장 adapter와 플러그인 backend가 각각 CLI를 spawn한다. npm 설치의 `codex.cmd`는 PowerShell에서 실행되지만, 이 PC에서 adapter와 같은 bare spawn은 `ENOENT`, `.cmd` 직접 spawn은 `EINVAL`이었다. 다른 harness도 launcher 형태에 따라 같은 문제를 만날 수 있다. [내장 spawner](../../../packages/core/terminal-agents/spawner.ts#L57) · [플러그인 spawner](../../../packages/core/plugins/harness/spawn.ts#L9)
-- **TUI 전환**. Windows foreground 감지는 이미 있다. 전환 요청은 Windows 전체를 막고, PTY의 foreground signal은 Linux만 지원한다. adapter는 재개 명령을 문자열로 만들어 PTY에 치는데, OpenCode의 `$(cat …)`처럼 PowerShell에서 그대로 실행할 수 없는 문법이 들어 있다. [Windows 전환 이슈](../../issues/windows-hook-cmd-tui-toggle.yaml) · [TUI 전환](../../../packages/core/harness-gui/index.ts#L242) · [OpenCode 재개 명령](../../../packages/core/harness-gui/opencode.ts#L3386)
-- **Codex 연결**. 모델 조회, background 실행, 채팅 탭이 Unix socket을 사용한다. 앞의 두 경로는 lophn만 연결하며, 탭은 TUI도 같은 app-server에 연결한다. Windows에서 Codex 바이너리를 직접 띄운 검증에서도 app-server가 임시 Unix socket 폴더를 거절했다. lophn이 소유하는 hook·browser bridge의 Windows named pipe는 앞선 platform IPC 작업에서 이미 다뤘다. [Codex adapter](../../../packages/core/harness-gui/codex.ts#L1002) · [platform IPC 로드맵](platform-ipc.md)
+- **CLI를 띄우지 못한다.** 내장 adapter와 plugin backend가 각자 CLI를 spawn한다. npm으로 설치한 `codex.cmd`는 PowerShell에서는 실행되지만, 이 PC에서 adapter처럼 bare spawn하면 `ENOENT`, `.cmd`를 직접 spawn하면 `EINVAL`이었다. 다른 harness도 launcher 형태에 따라 같은 문제를 만날 수 있다. [내장 spawner](../../../packages/core/terminal-agents/spawner.ts#L57) · [plugin spawner](../../../packages/core/plugins/harness/spawn.ts#L9)
+- **TUI로 전환하지 못한다.** Windows foreground 감지(shell pid 아래 process tree)는 이미 있다. 하지만 PTY host의 `signal`은 Linux만 되고, 그래서 전환 요청이 Windows 전체에서 `unsupported_os`로 막힌다. [이슈](../../issues/windows-hook-cmd-tui-toggle.yaml) · [TUI 전환](../../../packages/core/harness-gui/index.ts#L242)
+- **Codex 연결이 Unix socket에 묶여 있다.** 모델 조회, 탭 없는 실행, 채팅 탭이 모두 `codex app-server --listen unix://…`를 쓴다. 앞의 둘은 lophn만 붙고, 탭은 TUI도 같은 app-server에 붙는다(`--remote`). Windows에서 Codex 바이너리를 직접 띄운 검증에서는 app-server가 임시 socket 폴더를 거절했다. 폴더 권한 검사 때문인지 Unix socket 자체 때문인지는 확인하지 않았다. [Codex adapter](../../../packages/core/harness-gui/codex.ts#L1002)
 
-## 비교와 추천
+세 문제 가운데 둘의 뿌리는 Windows가 아니라 **TUI 전환 방식**에 있다. 지금 core는 GUI→TUI 전환 때 PTY에 셸 명령 문자열을 쳐 넣고, TUI→GUI 전환 때는 foreground에 signal을 보낸 뒤 foreground가 바뀌는 것을 본다(`harness-gui.md` 지키는 것 5). 이 방식에서 다음 문제가 나온다.
 
-- **Paseo**는 daemon과 플러그인 SDK가 Windows CLI 실행 규칙을 공유한다. 표준 ACP는 공통 helper에 붙이고 SDK나 자체 프로토콜이 있는 agent는 직접 adapter를 둔다. 세션별 실행 환경과 여러 종류의 CLI를 유지하는 lophn에 이 구조가 잘 맞는다. [Windows 실행 코드](https://github.com/getpaseo/paseo/blob/8f696db2f26a3382db7709e601d2fc07c83d6fa9/packages/plugin/src/server/process-internal/windows-command.ts#L4-L36) · [provider 플러그인](https://paseo.sh/docs/plugins/providers)
-- **T3 Code**는 ACP Registry에서 agent를 설치할 수 있고, 일부 내장 provider는 바이너리와 로그인까지 관리한다. Codex app-server를 provider 인스턴스 안에서 여러 thread가 공유해 기동 비용을 나눈다. lophn에 같은 공유 범위를 도입하려면 탭별 계정·cwd·agent 자격의 일부를 thread 단위로 옮겨야 한다. 이 비용은 실제 기동 시간이나 메모리가 병목으로 확인될 때 다시 비교한다. [ACP Registry](https://github.com/pingdotgg/t3code/blob/main/docs/user/providers-acp.md) · [관리형 Antigravity](https://github.com/pingdotgg/t3code/blob/main/docs/user/providers-antigravity.md) · [Codex 공유 실행](https://github.com/pingdotgg/t3code/blob/b2e3df65165713c8fca2e86ce4845adc103030ff/apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts#L1907-L1911) · [lophn 세션별 환경](../../../packages/core/terminal-agents/background.ts#L785)
+1. **명령 문자열이 셸 문법에 묶인다.** OpenCode는 `OPENCODE_PASSWORD="$(cat '…')" opencode …`를, Codex는 `--cd "$PWD"`를 친다. 둘 다 bash 문법이다([OpenCode](../../../packages/core/harness-gui/opencode.ts#L3386)). fish에서 GUI `!`가 이미 실패한다는 것도 같은 문제다(`harness-gui.md` 팀원 절). 셸이 하나 늘 때마다 adapter마다 분기가 는다. plugin 계약의 `tui_command`도 문자열이다.
+2. **비밀값을 안전하게 넘기기 어렵다.** PowerShell에서 `$env:X=…; cmd`로 넘기면 그 셸 env에 남아, 뒤에 치는 명령마다 OpenCode password가 따라간다.
+3. **"끝났다"는 판단이 틀릴 수 있다.** signal은 Linux에서만 보낼 수 있다. plugin spawner는 Windows에서 `child.kill()`만 한다([spawn.ts](../../../packages/core/plugins/harness/spawn.ts#L53)). 그래서 `.cmd` launcher로 띄운 CLI는 `cmd.exe`만 죽고 진짜 CLI(node)는 살아 있을 수 있다. 이것을 "끝났다"로 읽고 TUI를 띄우면 한 CLI session을 두 process가 쓰게 된다(지키는 것 6 위반).
 
-추천은 **CLI 실행과 TUI 전환의 공통 경계를 고치고, 각 CLI의 공식 연결 방식과 세션 소유권을 유지하는 것**이다. 화면은 lophn ACP를 쓰고, 내장 harness와 플러그인은 같은 등록과 adapter 계약을 쓴다. 사용자가 이미 쓰는 설정·로그인·CLI 세션에 이어 붙는다.
+## 다른 제품은
+
+- **Paseo**: daemon과 plugin SDK가 Windows CLI 실행 규칙을 같이 쓴다. 표준 ACP agent는 공통 helper에 붙이고, SDK나 자체 protocol이 있는 agent는 직접 adapter를 둔다. lophn의 "core spawner + plugin backend" 모양과 맞는다. [Windows 실행 코드](https://github.com/getpaseo/paseo/blob/8f696db2f26a3382db7709e601d2fc07c83d6fa9/packages/plugin/src/server/process-internal/windows-command.ts#L4-L36) · [provider plugin](https://paseo.sh/docs/plugins/providers)
+- **T3 Code**: provider instance 하나 안에서 여러 thread가 Codex app-server 하나를 같이 쓴다. lophn은 탭마다 계정·cwd·agent 자격이 달라 같은 모양을 쓸 수 없다. 기동 비용이 실제 병목으로 확인되기 전에는 따르지 않는다. [Codex 공유 실행](https://github.com/pingdotgg/t3code/blob/b2e3df65165713c8fca2e86ce4845adc103030ff/apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts#L1907-L1911)
+
+## 정한 것 (agent)
+
+1. **셸에는 lophn 함수 한 줄만 친다.** GUI→TUI 전환 때 core가 치는 글은 시작 층 함수 호출 한 줄(예: `__lophn_tui <일회용 id>`)뿐이다.
+   - 그 함수는 `lophn hook`으로 탭의 hook socket(Windows는 named pipe, 이미 있음)에서 실행 파일·인자·env를 값으로 받는다. 그리고 CLI를 자기 자식으로 띄워 터미널 입출력을 넘긴다.
+   - 함수는 `--gui` 함수가 이미 있는 셸(bash·zsh·fish·PowerShell 7·5.1, 지키는 것 10)에 같이 둔다.
+   - 얻는 것: 셸 문법 분기가 없어진다. 비밀값이 화면·history·셸 env·명령 인자 어디에도 남지 않는다. 사람이 셸에서 export한 env는 그대로 이어받는다. TUI를 끝내면 그 셸 prompt로 돌아온다. launcher가 진짜 CLI pid를 쥐므로 끝났는지를 OS와 상관없이 정확히 안다.
+   - 잃는 것: history에 실제 CLI 명령 대신 짧은 lophn 줄이 남는다.
+   - 근거: 문자열을 셸 문법별로 만드는 길은 셸이 늘 때마다 모든 adapter와 plugin에 분기가 생긴다. PTY에 직접 띄우는 길은 사람이 셸에서 바꾼 env를 잃고, TUI가 끝난 뒤 셸로 돌아오지 못한다.
+2. **adapter와 plugin 계약은 TUI 명령을 값으로 낸다.** 내장 adapter의 `tuiCommand`와 plugin 계약의 `tui_command`를 문자열에서 `{command, args, env}`로 바꾼다. env에 든 비밀값(OpenCode password, Codex 연결 token)은 launcher에게만 가고 PTY에 치는 글에는 실리지 않는다. 이것은 plugin 계약의 모양을 바꾸므로 AGENTS.md와 `sdk-note` skill대로 `PLUGIN_CONTRACT_VERSION`, `contract.lock.json`, `plugin-<x.y.z>.md` 메모를 같은 변경에서 고친다.
+3. **TUI를 끌 때는 signal이 아니라 그 CLI 자신의 종료 입력을 쓴다.**
+   - Codex(Ctrl+C), Antigravity(Ctrl+C), OpenCode(`/exit`)는 이미 PTY에 키를 쳐서 끈다. Claude(SIGINT)와 omp(SIGTERM)도 키 입력으로 옮긴다. 어떤 키를 쓸지는 녹화로 정한다.
+   - 끝났는지는 lophn launcher가 띄운 TUI면 launcher가 알린다. 사람이 직접 친 TUI는 기존 foreground 감지로 안다(Windows는 shell 아래 process tree).
+   - 이렇게 하면 PTY host `signal`이 필요 없어지고 Windows의 `unsupported_os` 막음을 푼다. 이슈 `windows-hook-cmd-tui-toggle`은 이것으로 닫는다.
+   - 근거: "그 CLI가 하는 대로"(사람, 2026-11-25, `acp-harness-gui`). 끝나지 않으면 지금처럼 TUI를 띄우지 않고 전환 실패로 알린다(지키는 것 14).
+4. **CLI 실행 규칙은 한 곳에 두고 plugin도 같은 코드를 쓴다.**
+   - 실행 파일 찾기(PATHEXT), npm `.cmd` shim 풀기, 인자 전달, process tree째 끄기를 core의 순수 규칙 하나에 둔다(`platform.md` 목표).
+   - shim은 `cmd.exe`를 거치지 않고, shim이 가리키는 실제 실행 파일(node script)을 찾아 직접 띄운다. `cmd.exe` 인자 quoting 문제와 "launcher만 죽는" 문제가 같이 없어진다.
+   - plugin backend는 이 규칙을 SDK로 받아 쓴다(Paseo와 같은 모양).
+   - CLI를 못 찾은 경우와 찾았지만 실행에 실패한 경우를 나눠 보인다.
+   - 사람이 설정한 command, login env, cwd, 계정 env는 그대로 둔다(지키는 것 9).
+5. **Codex의 모델 목록과 탭 없는 실행은 stdio로 연다.** 둘 다 lophn만 붙는 연결이라 server와 socket이 필요 없다.
+6. **사람이 직접 친 `claude`·`codex` 같은 CLI는 launcher로 감싸지 않는다.** 감싸면 모든 TUI를 lophn이 쥐게 되지만, lophn이 고장 나면 사람의 CLI도 같이 안 뜬다. "사람의 CLI는 그대로 둔다"(`harness-gui.md` 비목표)를 지킨다. 직접 친 TUI를 처음 GUI로 넘길 때 한 번 restart하는 지금 동작을 유지한다.
+
+## 정할 것 (사람)
+
+1. **Codex 탭에서 turn이 도는 중에 GUI↔TUI를 오가도 작업이 이어지는 경험을 지키는가.**
+   - **지킨다(추천)**: 탭 전용 app-server에 GUI와 Codex TUI가 같이 붙는 shared를 유지한다. 바꾸는 것은 listen 주소뿐이다. 지금도 unix socket 위에서 WebSocket을 쓰므로, 세 OS 모두 인증 token을 붙인 loopback WebSocket 하나로 옮긴다. Codex의 공식 remote TUI 기능이고 Linux·macOS 사용자가 지금 누리는 경험이다. 잃는 것: Codex 문서가 TCP WebSocket을 실험적 transport로 적어 두어서, Codex 판이 오를 때 깨질 위험을 진다. 연결이 끊겼을 때 도는 turn과 승인 응답이 어떻게 이어지는지도 확인해야 한다.
+   - **재시작으로 바꾼다**: Codex도 stdio로 열고, 전환 때 같은 session id로 다시 띄운다. Claude 등과 같은 모델이라 단순하다. 잃는 것: Linux·macOS에서도 전환 때 도는 turn과 background 작업이 끊긴다. 지금보다 나빠진다.
+   - 사람이 정하기 전까지는 추천안으로 진행한다. 다만 아래 3단계의 검증(loopback 전환 재현, `codex --remote`가 token을 env로 받는가)이 실패하면 재시작안으로 다시 묻는다.
 
 ## 단계
 
-### 1. 공통 CLI 실행과 Windows 채팅 진입
+### 1. launcher와 키 입력 끄기 (정한 것 1·2·3)
 
-- 내장 adapter와 플러그인 backend가 CLI 실행 파일 탐색과 인자 전달 규칙을 같이 쓴다. 기존 Windows 탐색과 `.cmd`·`.bat` 처리 코드를 재사용한다. 사용자 설정의 command, 로그인 환경, cwd, 계정 환경을 유지한다. CLI를 못 찾는 경우와 찾았지만 실행에 실패하는 경우를 구분해 보여 준다.
-- Claude는 Agent SDK, omp는 `rpc-ui` stdio, Antigravity와 표준 ACP 플러그인은 ACP stdio, OpenCode는 HTTP·SSE를 사용한다. Claude GUI의 `!`는 Windows에서도 사용 중인 셸로 실행한다. OpenCode의 `--stdio`는 서버 시작 정보와 수명을 다루며 채팅 연결은 HTTP·SSE다.
-- Codex 모델 목록과 탭 없는 실행은 stdio로 옮긴다. Windows의 새 Codex 채팅은 3단계에서 전환 방식과 함께 연결을 정한다.
+- 시작 층 함수, `lophn hook`의 TUI 모드, 값으로 된 TUI 명령, 내장 adapter와 plugin 계약을 같이 바꾼다.
+- Claude·omp의 끄기를 키 입력으로 옮기고 Windows 막음을 푼다.
+- restart harness(Claude, omp, Antigravity, `restart` plugin)는 세 OS에서 같은 길로 전환한다. Windows의 OpenCode는 password를 env로 받은 TUI가 공유 server에 붙는다.
+- 여기서 셸 문법 분기와 Windows toggle 막음이 같이 사라진다.
 
-### 2. 같은 탭에서 TUI 종료와 재개
+### 2. 실행 규칙 하나 (정한 것 4·5)
 
-- adapter는 재개할 실행 파일, 인자, 환경을 값으로 넘긴다. 이 변경은 내장 adapter와 플러그인 메시지 계약에 함께 적용한다. 활성 셸에 전달하는 방법은 터미널 호스트가 맡는다. OpenCode 서버 password와 Codex의 공유 연결에 필요한 토큰은 명령 인자나 화면에 보이는 입력에 싣지 않는다.
-- Claude·omp·Antigravity와 `restart` 플러그인은 기존 프로세스 종료를 확인한 뒤 같은 CLI 세션을 다른 화면에서 연다. 같은 CLI 세션에 writer는 하나다. 종료가 확인되지 않으면 전환을 실패로 표시하고 둘째 프로세스를 열지 않는다. 전환으로 멈출 turn·background 작업을 알리고, 전송되지 않은 입력은 보존한다.
-- OpenCode의 공유 서버를 유지하고, Windows에서도 인증을 전달한 TUI가 같은 세션에 붙게 한다. 이미 같은 서버에 붙은 탭의 뷰 전환과 독립 TUI를 처음 인계받는 경우를 검증한다. 독립 TUI 인계는 Codex와 OpenCode도 기존 프로세스 종료 확인이 필요하다.
-- 지원 조건은 실제 전환에 필요한 동작으로 판정한다. ACP 플러그인이 지원하는 기능과 CLI 버전에 맞춰 채팅 열기, 세션 재개, TUI 전환을 표시한다.
+- core spawner와 plugin SDK가 같은 실행 규칙을 쓴다.
+- Windows `.cmd`·`.bat`과 공백·한글 경로를 다룬다.
+- Codex 모델 목록과 탭 없는 실행을 stdio로 옮긴다.
 
-### 3. Codex 공유 탭에서 Unix socket 걷어내기
+### 3. Codex 탭 transport (정할 것 1)
 
-**추천은 실행을 유지하는 전환을 보존하는 것**이다. 탭 전용 app-server에 채팅과 Codex TUI가 붙는 구조를 유지하고, 모든 OS에서 인증된 loopback WebSocket 하나를 쓰는 방향을 검증한다. 연결이 끊겨도 작업 상태와 승인 응답이 현재 클라이언트에서 어떻게 이어지는지 확인한다. OpenCode는 이미 제공하는 HTTP·SSE 경계를 쓴다. [Codex remote TUI와 인증](https://learn.chatgpt.com/docs/app-server#connect-the-cli-terminal-ui) · [OpenCode 서버](https://opencode.ai/docs/cli/web/#standalone)
+- 먼저 지원하는 Codex 판에서 확인한다. loopback WebSocket + token으로 `codex --remote` 전환이 재현되는가. 실행 중인 turn과 승인이 이어지는가. token을 명령 인자가 아니라 env로 넘길 수 있는가.
+- 통과하면 세 OS 모두 그 주소로 옮긴다. 실패하면 사람에게 재시작안을 다시 묻는다.
 
-유지보수 비용이 더 낮은 선택은 **Codex도 전부 stdio로 열고 전환할 때 같은 세션 ID로 재시작하는 것**이다. Windows·macOS·Linux에서 Claude 등과 같은 전환 모델을 쓰지만, 현재 Codex 탭에서 유지되던 turn과 background 작업은 중단될 수 있다. loopback 연결로 기존 전환을 재현할 수 없거나 지원하는 Codex 버전의 비용이 크면 이 사용자 경험 차이를 놓고 결정한다. OS마다 Unix socket과 TCP를 운영하는 비용도 이 판단에 포함한다.
+## 끝남
 
-## 끝남 기준
+- 설치본 Windows에서 내장 다섯과 표준 ACP plugin 하나의 새 채팅이 열린다. `.exe`와 `.cmd` launcher, PowerShell 7·5.1의 `--gui`, 공백·한글이 든 경로를 확인한다. 사용 중인 계정과 cwd로 열린다. CLI를 못 찾은 것과 실행에 실패한 것이 구분되어 보인다.
+- 세 OS에서 GUI↔TUI 전환이 같은 session으로 이어진다. 비밀값은 PTY에 친 글, 셸 env, process 목록 어디에도 없다. 끄기에 실패하거나 전환을 취소해도 기존 session과 보내지 않은 입력을 잃지 않고, TUI를 둘 띄우지 않는다. fish에서도 전환이 된다.
+- shared harness는 전환 중에도 같은 server에서 작업과 승인 요청을 이어 간다. 사람이 직접 친 TUI를 처음 넘기는 동작은 따로 확인한다.
+- Windows의 팀원 탭과 탭 없는 harness 실행이 지정된 계정과 실행 환경을 쓴다. 탭·plugin·core가 끝나면 각자 띄운 process tree를 정리한다.
+- 이슈 `windows-hook-cmd-tui-toggle`을 닫고, `harness-gui.md`(지키는 것 5, Windows toggle 없음 줄, toggle 표의 끄는 길)와 `plugin.md`를 고친다.
 
-- 설치본 Windows에서 내장 다섯과 표준 ACP 플러그인 하나의 새 채팅이 열린다. PowerShell 설정과 `--gui` 경로를 포함해 `.exe`와 `.cmd` launcher, 공백·한글이 있는 경로, CLI 실행 실패를 확인한다. 사용 중인 계정과 cwd로 열리고 실패하면 원인을 볼 수 있다.
-- `restart` 전환은 종료 확인 뒤 같은 세션에 이어지고, 종료 실패나 전환 취소 때 기존 세션과 보내지 않은 입력을 잃지 않는다. 공유 전환을 유지하는 harness는 같은 서버에서 작업과 권한 요청을 이어 간다. 독립 TUI를 처음 가져오는 동작은 별도로 확인한다.
-- Windows의 팀원 탭과 탭 없는 harness 실행이 지정된 계정과 실행 환경을 쓰고, 탭·플러그인·core 종료 시 각자 시작한 프로세스를 정리한다. Linux와 macOS의 기존 전환도 확인한다.
+## 지금까지 확인한 것
 
-현재 검증 범위는 Codex CLI 0.172.0의 Windows transport 초기화까지다. stdio `initialize`에 응답했고, 인증된 loopback WebSocket 클라이언트 두 개가 같은 서버에서 초기화됐으며 토큰 없는 연결은 `401`이었다. 실제 모델 호출, `codex --remote` 전환, 실행 중 turn·승인 유지, 나머지 harness의 Windows 채팅은 이번 조사에서 검증하지 않았다. Codex 문서는 TCP WebSocket을 실험적 transport로 명시한다. [Codex transport 문서](https://learn.chatgpt.com/docs/app-server#protocol)
+Codex CLI 0.172.0의 Windows transport 초기화까지만 확인했다. stdio `initialize`에 응답했다. 인증된 loopback WebSocket client 둘이 같은 server에서 초기화됐고, token 없는 연결은 `401`이었다. 실제 모델 호출, `codex --remote` 전환, 실행 중 turn·승인 유지, 나머지 harness의 Windows 채팅, Claude·omp의 키 입력 끄기는 아직 확인하지 않았다. [Codex transport 문서](https://learn.chatgpt.com/docs/app-server#protocol) · [Codex remote TUI와 인증](https://learn.chatgpt.com/docs/app-server#connect-the-cli-terminal-ui)

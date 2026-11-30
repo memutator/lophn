@@ -81,6 +81,7 @@
 
 ## 사람에게 물을 것
 
+- (사람이 정함, 2026-11-30) 실제 process test는 만들지 않는다. 계획을 닫기 전 실제 앱 확인 worker가 가짜 harness plugin으로 한 번 끝까지 돌려 본다. 아래 줄은 그 결정 전의 물음이다.
 - 실제 process를 띄우는 test(AGENTS.md "속도"): `tests/support/plugins/fake-acp-harness/`를 고쳐 backend가 `host.harness.acp`로 붙게 한 것을 실제 backend host 자식 process로 띄우고, 실제 `node fake-acp.mjs`를 spawn해 GUI run 하나를 돌려 보는 test. 할 일 8은 process 경계(IPC JSON, env, 사본 import)를 보지 않는다. 묻기 전에는 만들지 않는다.
 
 - (lead가 더함) `plugin-harness-registry-messages`가 남긴 것:

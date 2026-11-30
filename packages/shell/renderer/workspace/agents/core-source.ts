@@ -35,7 +35,6 @@ import {
   memoryRemove,
   memoryUpdate,
 } from "../../../../protocol/lophn-agent/memory.ts";
-import { MEMORY_MAX_BYTES } from "../../../../protocol/lophn-agent/tool-lists.ts";
 import { isLophn } from "../../../../protocol/lophn-agent/workspaces.ts";
 import type { FilesApi } from "../../../ipc/files.ts";
 import type { InstructionsApi } from "../../../ipc/instructions.ts";
@@ -586,12 +585,12 @@ export function coreAgentsSource(
     return read.ok ? { ok: true, value: memoryListOf(read.value) } : read;
   };
 
-  // 읽지 못하면 빈 목록이다. 화면은 읽지 못했다고 따로 알리지 않는다.
-  const readMemoryList = async (target: MemoryTarget): Promise<MemoryList> => {
+  // 읽지 못하면 null이다. 칸은 unavailable이고 [Add]가 없다(다른 컴퓨터는 memory route가 allowlist 밖이다).
+  const readMemoryList = async (
+    target: MemoryTarget,
+  ): Promise<MemoryList | null> => {
     const read = await listMemory(target);
-    return read.ok
-      ? read.value
-      : { entries: [], bytes: 0, limit: MEMORY_MAX_BYTES };
+    return read.ok ? read.value : null;
   };
 
   // 쓰고 나면 다시 읽은 목록을 준다. 거절의 글(크기, 없는 id)은 core의 message를 그대로 보인다.
@@ -601,10 +600,7 @@ export function coreAgentsSource(
   ): Promise<ReadResult<MemoryList>> => {
     if (done.ok) return listMemory(target);
     const message = (done.error as { message?: string } | undefined)?.message;
-    return {
-      ok: false,
-      message: done.code === "invalid_input" && message ? message : done.code,
-    };
+    return { ok: false, message: message || done.code };
   };
 
   return {

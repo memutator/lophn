@@ -120,8 +120,8 @@ export interface AgentsOverview {
   readonly deployed: readonly SkillDeployment[];
   /** 이 workspace가 쓰는 MCP server(전역과 workspace 층). */
   readonly mcpServers: readonly McpRow[];
-  /** workspace memory 항목. 읽을 수 없으면 빈 목록이다. */
-  readonly memory: MemoryList;
+  /** workspace memory 항목. 읽을 수 없으면(다른 컴퓨터는 memory route가 allowlist 밖이다) null이고 칸은 unavailable이다. */
+  readonly memory: MemoryList | null;
 }
 
 /**
@@ -211,7 +211,7 @@ export interface AgentDetail {
   /** workspace 지침. 놓인 곳이 없으면(Settings) null이다. */
   readonly instructions: WorkspaceInstructionsView | null;
   /**
-   * 이 agent의 memory 항목. lophn은 따로 agent memory가 없어(workspace memory를 쓴다) null이고, 저장 전의 새 agent도 null이다.
+   * 이 agent의 memory 항목. lophn은 따로 agent memory가 없어(workspace memory를 쓴다) null이고, 저장 전의 새 agent와 읽을 수 없는 경우도 null이다.
    */
   readonly memory: MemoryList | null;
 }

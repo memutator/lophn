@@ -56,6 +56,7 @@ export const agents = {
     "lophn writes this with its memory tool. Every agent in {workspace} reads it, and they also read the global memory (Home's memory). Your edits show from the next session on.",
   "agents.notice.memory-agent":
     "This agent writes this with its memory tool and reads it at the start of a session. Your edits show from the next session on.",
+  "agents.notice.memory-unavailable": "Memory is not available here.",
   "agents.notice.memory-agent-after-create":
     "This agent can remember things once it is saved.",
   "agents.notice.tab-lead":

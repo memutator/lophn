@@ -3,6 +3,7 @@
 // (탭마다 파일 하나: tab-*.tsx). 앱 할당은 Sees 탭에 있고 바로 저장된다. 머리의 [Cancel]·[Save]는 어느 탭에서나 보인다.
 // source에서 agent를 읽어 form 값을 쥐고, 저장·삭제·이미지 올리기·grant 바꾸기를 source로 보낸다. 저장 실패·충돌 같은 알림은 그 탭 위쪽 toast다.
 
+import type { MemoryPort } from "../memory-entries.tsx";
 import type { MessageKey } from "@lophn/i18n";
 import { t } from "@lophn/i18n";
 import { ErrorState, Skeleton, useDelayedLoading } from "@lophn/ui/feedback";
@@ -131,6 +132,16 @@ const TAB_LABEL: Readonly<Record<EditorTab, MessageKey>> = {
 };
 
 const TABS: readonly EditorTab[] = ["overview", ...GROUPS];
+
+// 저장된 agent의 memory 항목을 더하고 고치고 지우는 길.
+function memoryPortOf(source: AgentEditorSource, agent: string): MemoryPort {
+  const target = { kind: "agent", agent } as const;
+  return {
+    add: (text) => source.addMemory(target, text),
+    update: (entry, text) => source.updateMemory(target, entry, text),
+    remove: (entry) => source.removeMemory(target, entry),
+  };
+}
 
 function EditorLoading(): ReactElement {
   const shown = useDelayedLoading(true);
@@ -727,24 +738,11 @@ export function AgentEditor(props: AgentEditorProps): ReactElement {
               write: (text, hash) =>
                 source.writeInstructions(workspace ?? "", text, hash),
             }}
-            memoryPort={{
-              add: (text) =>
-                source.addMemory(
-                  { kind: "agent", agent: detail.assignment ?? "" },
-                  text,
-                ),
-              update: (entry, text) =>
-                source.updateMemory(
-                  { kind: "agent", agent: detail.assignment ?? "" },
-                  entry,
-                  text,
-                ),
-              remove: (entry) =>
-                source.removeMemory(
-                  { kind: "agent", agent: detail.assignment ?? "" },
-                  entry,
-                ),
-            }}
+            memoryPort={
+              detail.assignment === null
+                ? null
+                : memoryPortOf(source, detail.assignment)
+            }
           />
         </TabPanel>
       </Tabs>

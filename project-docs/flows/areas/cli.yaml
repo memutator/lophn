@@ -519,6 +519,7 @@ links:
   - {entry: "cli:harness.account.add", flow: harness-account-sign-in}
   - {entry: "cli:harness.account.reauth", flow: harness-account-sign-in}
   - {entry: "cli:agent.models", flow: agent-models-list}
+  - {entry: "cli:agent.memory", flow: memory-list}
   - {entry: "cli:agent.list", flow: agent-cards-list}
   - {entry: "cli:agent.card", flow: agent-card-read}
   - {entry: "cli:agent.create", flow: agent-create}
@@ -537,7 +538,6 @@ links:
   - {entry: "cli:machine.environment", flow: machine-environment-read}
   - {entry: "cli:machine.forget", flow: machine-forget}
   - {entry: "cli:machine.computers", flow: machine-computers-read}
-  - {entry: "cli:memory.list", flow: memory-list}
   - {entry: "cli:app.sdk_status", flow: app-sdk-status-read}
   - {entry: "cli:artifact.delete", flow: artifacts-delete}
   - {entry: "cli:follow-up.list", flow: follow-up-list}

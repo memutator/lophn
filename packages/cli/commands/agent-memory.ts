@@ -1,4 +1,4 @@
-// `lophn memory list`: 한 범위(global, workspace, agent)의 memory 항목을 읽는다. 사람의 명령이다: agent는 자기 memory를 첫 turn의
+// `lophn agent memory`: 한 범위(global, workspace, agent)의 memory 항목을 읽는다. 사람의 명령이다: agent는 자기 memory를 첫 turn의
 // Memory 칸에서 이미 보고, `memoryList`의 actors가 사람(`user`)과 machine이라 agent가 부르면 forbidden이다.
 // 항목을 더하고 고치는 명령은 없다: 사람은 Agents 탭에서, agent는 `agent.memory`로 쓴다.
 import { z } from "zod";
@@ -54,8 +54,8 @@ function scopeOf(
   return ok({ kind: "global" });
 }
 
-const list = defineCommand({
-  name: "memory.list",
+export const agentMemory = defineCommand({
+  name: "agent.memory",
   summary: "List the memory notes of one scope",
   description:
     "List the memory notes (id, text, written_at, session) of one scope with their total bytes and the limit. Pass --agent <id> for one agent's memory, --project <id> or --app <id> for a workspace's memory, or --global for the global memory. Without a flag it lists the memory of the current workspace (Home is the global memory).",
@@ -87,5 +87,3 @@ const list = defineCommand({
     });
   },
 });
-
-export const MEMORY_COMMANDS = [list];

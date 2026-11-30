@@ -290,14 +290,20 @@ export function AgentsTab(props: AgentsTabProps): ReactElement {
       </Section>
 
       <Section name="memory" heading={t("agents.heading.memory")}>
-        <MemoryEntries
-          head={t("agents.label.memory-head", {
-            workspace: props.workspaceName,
-          })}
-          list={overview.memory}
-          empty={t("agents.empty.memory")}
-          port={props.memory}
-        />
+        {overview.memory === null ? (
+          <p className={styles.note} data-memory-unavailable="">
+            {t("agents.notice.memory-unavailable")}
+          </p>
+        ) : (
+          <MemoryEntries
+            head={t("agents.label.memory-head", {
+              workspace: props.workspaceName,
+            })}
+            list={overview.memory}
+            empty={t("agents.empty.memory")}
+            port={props.memory}
+          />
+        )}
         <p className={styles.note}>
           {kind === "home"
             ? t("agents.notice.memory-home")

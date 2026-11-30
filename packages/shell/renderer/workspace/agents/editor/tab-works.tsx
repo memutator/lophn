@@ -30,7 +30,7 @@ interface WorksTabProps extends FormProps {
   /** workspace 지침을 그 자리에서 고치는 길. */
   readonly workspaceInstructions: InstructionsPort;
   /** 이 agent의 memory 항목을 그 자리에서 더하고 고치고 지우는 길. 저장 전 agent는 쓰지 않는다. */
-  readonly memoryPort: MemoryPort;
+  readonly memoryPort: MemoryPort | null;
 }
 
 export function WorksTab(props: WorksTabProps) {
@@ -133,9 +133,13 @@ export function WorksTab(props: WorksTabProps) {
               workspace: detail.instructions?.workspace ?? props.workspaceName,
             })}
           </p>
-        ) : detail.memory === null ? (
+        ) : detail.assignment === null ? (
           <p className={styles.note}>
             {t("agents.notice.memory-agent-after-create")}
+          </p>
+        ) : detail.memory === null || props.memoryPort === null ? (
+          <p className={styles.note} data-memory-unavailable="">
+            {t("agents.notice.memory-unavailable")}
           </p>
         ) : (
           <>

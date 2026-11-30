@@ -15,7 +15,6 @@ import { IMPACT_COMMANDS } from "./impact.ts";
 import { JOB_COMMANDS } from "./job.ts";
 import { LOGIN_COMMANDS } from "./login.ts";
 import { MACHINE_COMMANDS } from "./machine.ts";
-import { MEMORY_COMMANDS } from "./memory.ts";
 import { PACKAGE_COMMANDS } from "./package.ts";
 import { PREVIEW_COMMANDS } from "./preview.ts";
 import { PROJECT_COMMANDS } from "./project.ts";
@@ -59,7 +58,6 @@ export const COMMANDS: readonly Command[] = [
   ...JOB_COMMANDS,
   ...LOGIN_COMMANDS,
   ...MACHINE_COMMANDS,
-  ...MEMORY_COMMANDS,
   ...ASK_COMMANDS,
   ...APP_COMMANDS,
   ...BROWSER_COMMANDS,

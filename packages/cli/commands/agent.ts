@@ -27,6 +27,7 @@ import {
   workspaceNameSchema,
 } from "../../protocol/lophn-agent/workspaces.ts";
 import { agentModels } from "./agent-models.ts";
+import { agentMemory } from "./agent-memory.ts";
 import { type CommandContext, defineCommand } from "./types.ts";
 
 // 이 컴퓨터의 workspace는 id로 가리킨다(`agents/cards`가 id를 받는다). 이름은 다른 컴퓨터(`--on`)에서만 푼다.
@@ -260,4 +261,11 @@ const update = defineCommand({
   },
 });
 
-export const AGENT_COMMANDS = [list, card, create, update, agentModels];
+export const AGENT_COMMANDS = [
+  list,
+  card,
+  create,
+  update,
+  agentModels,
+  agentMemory,
+];

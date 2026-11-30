@@ -1,6 +1,6 @@
 # harness GUI 실행 경계: 세 OS에서 채팅을 열고 같은 탭에서 TUI와 오간다
 
-상태: 로드맵. 2026-11-30 조사로 썼고 2026-12-01 planner가 방향을 다시 잡았다. 구현 계획은 아직 열지 않았다. 사람이 정할 것이 하나 남았다("정할 것").
+상태: 로드맵. 2026-11-30 조사로 썼고 2026-12-01 planner가 방향을 다시 잡았다. 구현 계획은 아직 열지 않았다. Codex 전환 방식은 2026-12-01 사람이 정했다.
 대상: 내장 다섯(Claude Code, Codex, OpenCode, omp, Antigravity)과 GUI를 선언한 plugin harness. Windows에서 막힌 것이 출발점이지만, 고치는 곳은 세 OS가 같이 쓰는 실행 경계다.
 배경 문서: [harness-gui.md](../../architecture/harness-gui.md)(지키는 것 5·6·9·10·14, toggle) · [platform.md](../../architecture/platform.md)(child tree 끄기) · [plugin.md](../../architecture/plugin.md#harness-붙이기)
 
@@ -46,12 +46,13 @@
 5. **Codex의 모델 목록과 탭 없는 실행은 stdio로 연다.** 둘 다 lophn만 붙는 연결이라 server와 socket이 필요 없다.
 6. **사람이 직접 친 `claude`·`codex` 같은 CLI는 launcher로 감싸지 않는다.** 감싸면 모든 TUI를 lophn이 쥐게 되지만, lophn이 고장 나면 사람의 CLI도 같이 안 뜬다. "사람의 CLI는 그대로 둔다"(`harness-gui.md` 비목표)를 지킨다. 직접 친 TUI를 처음 GUI로 넘길 때 한 번 restart하는 지금 동작을 유지한다.
 
-## 정할 것 (사람)
+## 정한 것 (사람)
 
-1. **Codex 탭에서 turn이 도는 중에 GUI↔TUI를 오가도 작업이 이어지는 경험을 지키는가.**
-   - **지킨다(추천)**: 탭 전용 app-server에 GUI와 Codex TUI가 같이 붙는 shared를 유지한다. 바꾸는 것은 listen 주소뿐이다. 지금도 unix socket 위에서 WebSocket을 쓰므로, 세 OS 모두 인증 token을 붙인 loopback WebSocket 하나로 옮긴다. Codex의 공식 remote TUI 기능이고 Linux·macOS 사용자가 지금 누리는 경험이다. 잃는 것: Codex 문서가 TCP WebSocket을 실험적 transport로 적어 두어서, Codex 판이 오를 때 깨질 위험을 진다. 연결이 끊겼을 때 도는 turn과 승인 응답이 어떻게 이어지는지도 확인해야 한다.
-   - **재시작으로 바꾼다**: Codex도 stdio로 열고, 전환 때 같은 session id로 다시 띄운다. Claude 등과 같은 모델이라 단순하다. 잃는 것: Linux·macOS에서도 전환 때 도는 turn과 background 작업이 끊긴다. 지금보다 나빠진다.
-   - 사람이 정하기 전까지는 추천안으로 진행한다. 다만 아래 3단계의 검증(loopback 전환 재현, `codex --remote`가 token을 env로 받는가)이 실패하면 재시작안으로 다시 묻는다.
+1. **Codex 탭은 turn이 도는 중에 GUI↔TUI를 오가도 작업이 이어지는 경험을 지킨다.** (사람, 2026-12-01: "추천대로")
+   - 탭 전용 app-server에 GUI와 Codex TUI가 같이 붙는 shared를 유지한다. 바꾸는 것은 listen 주소뿐이다. 지금도 unix socket 위 WebSocket이라, 세 OS 모두 인증 token을 붙인 loopback WebSocket 하나로 옮긴다.
+   - 안고 가는 위험: Codex 문서가 TCP WebSocket을 실험적 transport로 적어 두어서 Codex 판이 오를 때 깨질 수 있다.
+   - 버린 길: Codex도 stdio로 열고 전환 때 재시작하기. 전환 때 도는 turn과 background 작업이 끊겨 Linux·macOS에서도 지금보다 나빠진다.
+   - 3단계 검증(loopback 전환 재현, 도는 turn·승인 유지, token을 env로 넘기기)이 실패하면 이 결정을 사람에게 다시 묻는다.
 
 ## 단계
 
@@ -68,10 +69,19 @@
 - Windows `.cmd`·`.bat`과 공백·한글 경로를 다룬다.
 - Codex 모델 목록과 탭 없는 실행을 stdio로 옮긴다.
 
-### 3. Codex 탭 transport (정할 것 1)
+### 3. Codex 탭 transport (정한 것 (사람) 1)
 
 - 먼저 지원하는 Codex 판에서 확인한다. loopback WebSocket + token으로 `codex --remote` 전환이 재현되는가. 실행 중인 turn과 승인이 이어지는가. token을 명령 인자가 아니라 env로 넘길 수 있는가.
-- 통과하면 세 OS 모두 그 주소로 옮긴다. 실패하면 사람에게 재시작안을 다시 묻는다.
+- 통과하면 세 OS 모두 그 주소로 옮긴다. 실패하면 사람에게 다시 묻는다.
+
+## 어디서 개발하고 확인하나
+
+Windows PC가 필요한 것은 마지막 실기 확인뿐이다. 정한 것 1·3으로 Windows에만 있는 코드가 실행 규칙(정한 것 4)과 PowerShell 시작 층 함수로 줄기 때문이다.
+
+- **Linux에서 짜고 test한다**: launcher와 `lophn hook`의 TUI 모드, 값으로 된 TUI 명령과 plugin 계약, Claude·omp의 키 입력 끄기, Codex stdio와 loopback WebSocket. 이것들은 세 OS에서 같은 코드다. fish 전환도 여기서 확인한다.
+- **Linux에서 win32 규칙을 test한다**: PATHEXT 찾기, npm `.cmd` shim 풀기, 인자 quoting, tree 끄기 명령은 platform과 file system을 인자로 받는 순수 규칙이라(`platform.md`) win32를 넣어 test한다. shim test 입력은 실제 npm이 만든 `.cmd` file을 녹화해 쓴다.
+- **Windows CI**: `os.yml`의 windows runner가 `check:full`과 core 기동을 돈다. 경로와 `.cmd` 실행 회귀를 잡는다. push(`ci/**`)와 실행은 사람에게 묻는다. runner에는 로그인한 CLI와 대화형 TUI가 없어 전환 자체는 확인하지 못한다.
+- **Windows 실기(사람의 PC, 끝에 한 번)**: ConPTY에서 키 입력이 TUI에 닿는지, PowerShell 7·5.1 함수, npm으로 설치한 실제 CLI, Codex `--remote` 전환, 설치본 경로. `platform-ipc`처럼 루트 `WINDOWS-CHECKLIST.md`에 항목을 더해 확인한다. 미확인을 통과로 쓰지 않는다.
 
 ## 끝남
 

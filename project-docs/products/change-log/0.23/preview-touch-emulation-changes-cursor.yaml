@@ -1,5 +1,5 @@
 id: preview-touch-emulation-changes-cursor
-version: 0.23.213
+version: 0.23.214
 title: 폰 preview를 클릭한 뒤 shell cursor가 바뀌는 문제 수정
 modules: [packages/shell/main]
 change: |

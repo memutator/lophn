@@ -11,7 +11,15 @@ import {
   type ManageModelsApi,
   useManageModels,
 } from "../../../conversation/model-picker/manage-context.ts";
+import type { CleanUpMode } from "../../../../../protocol/base/follow-ups.ts";
+import type { Id } from "../../../../../protocol/base/ids.ts";
+import type { ImpactTarget } from "../../../../../protocol/lophn-agent/follow-ups.ts";
 import { providerList } from "../../../../../protocol/lophn-agent/providers.ts";
+import {
+  CascadeDeleteActions,
+  CascadeImpactDetails,
+  useImpact,
+} from "../../../shell/cascade-delete-confirm.tsx";
 import {
   readRoute,
   readsOf,
@@ -84,6 +92,11 @@ export function ProviderList({ source }: ProviderListProps): ReactNode {
   // 끝난 구독 로그인. 위쪽 toast가 계정과 함께 말한다.
   const [signedIn, setSignedIn] = useState<SignInDone | null>(null);
   const [leaving, setLeaving] = useState<ProviderRow | null>(null);
+  const [removing, setRemoving] = useState<{
+    providerId: string;
+    credential: CredentialRow;
+    name: string;
+  } | null>(null);
   const [busyCredential, setBusyCredential] = useState<string | null>(null);
   const afterConnect = useAfterConnect();
   const manage = useManageModels();
@@ -108,18 +121,6 @@ export function ProviderList({ source }: ProviderListProps): ReactNode {
     setBusyCredential(credentialId);
     setFailed(null);
     const done = await source.activateCredential(providerId, credentialId);
-    setBusyCredential(null);
-    if (!done.ok) setFailed("credential");
-  }
-
-  async function removeCredential(
-    providerId: string,
-    credentialId: string,
-  ): Promise<void> {
-    if (busyCredential !== null) return;
-    setBusyCredential(credentialId);
-    setFailed(null);
-    const done = await source.removeCredential(providerId, credentialId);
     setBusyCredential(null);
     if (!done.ok) setFailed("credential");
   }
@@ -201,9 +202,10 @@ export function ProviderList({ source }: ProviderListProps): ReactNode {
                       onUseCredential={(credentialId) =>
                         void activateCredential(row.id, credentialId)
                       }
-                      onRemoveCredential={(credentialId) =>
-                        void removeCredential(row.id, credentialId)
-                      }
+                      onRemoveCredential={(credential, name) => {
+                        setFailed(null);
+                        setRemoving({ providerId: row.id, credential, name });
+                      }}
                       onRenameCredential={(credential) =>
                         setRenaming({ providerId: row.id, credential })
                       }
@@ -277,6 +279,25 @@ export function ProviderList({ source }: ProviderListProps): ReactNode {
           onSave={(label) => void renameCredential(label)}
         />
       )}
+      {removing === null ? null : (
+        <RemoveAccountDialog
+          key={removing.credential.id}
+          name={removing.name}
+          target={{
+            kind: "provider_account",
+            credential: removing.credential.id as Id<"crd">,
+          }}
+          remove={(cleanUp) =>
+            source.removeCredential(
+              removing.providerId,
+              removing.credential.id,
+              cleanUp,
+            )
+          }
+          failureText={() => t("settings.error.credential-action-failed")}
+          onClose={() => setRemoving(null)}
+        />
+      )}
       <Dialog
         open={leaving !== null}
         onOpenChange={(open) => {
@@ -311,6 +332,75 @@ export function ProviderList({ source }: ProviderListProps): ReactNode {
   );
 }
 
+// 계정 [Remove] 확인 창이다(provider와 Coding agents 계정이 같이 쓴다). 영향(`impact.read`)을 보이고, 그 계정을 이름으로 가리키는 workflow가
+// 있으면 지운 뒤 바로 agent에게 넘길지(`now`) 나중에 할지(`later`)를 고르게 한다. 지우지 못하면 까닭을 창 안에 보인다.
+export function RemoveAccountDialog({
+  name,
+  target,
+  remove,
+  failureText,
+  onClose,
+}: {
+  name: string;
+  target: ImpactTarget;
+  remove: (
+    cleanUp: CleanUpMode,
+  ) => Promise<{ ok: true } | { ok: false; code: string }>;
+  failureText: (code: string) => string;
+  onClose: () => void;
+}): ReactNode {
+  const { report, loading } = useImpact(target);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+
+  async function confirm(cleanUp: CleanUpMode): Promise<void> {
+    setBusy(true);
+    setFailure(null);
+    const done = await remove(cleanUp);
+    if (done.ok) {
+      onClose();
+      return;
+    }
+    setBusy(false);
+    setFailure(failureText(done.code));
+  }
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !busy) onClose();
+      }}
+      title={t("settings.title.remove-account", { name })}
+      actions={
+        <CascadeDeleteActions
+          report={report}
+          loading={loading}
+          busy={busy}
+          confirmLabel={t("settings.button.remove")}
+          confirmAction="confirm-remove-account"
+          onCancel={onClose}
+          onConfirm={(cleanUp) => void confirm(cleanUp)}
+        />
+      }
+    >
+      <div className={settingsStyles.dialogForm} data-remove-account="">
+        <p>{t("settings.notice.remove-account")}</p>
+        <CascadeImpactDetails report={report} loading={loading} />
+        {failure === null ? null : (
+          <p
+            className={settingsStyles.notice}
+            role="alert"
+            data-remove-failure=""
+          >
+            {failure}
+          </p>
+        )}
+      </div>
+    </Dialog>
+  );
+}
+
 function ConnectedItem({
   row,
   listed,
@@ -329,7 +419,7 @@ function ConnectedItem({
   busyCredential: string | null;
   onAddCredential: () => void;
   onUseCredential: (credentialId: string) => void;
-  onRemoveCredential: (credentialId: string) => void;
+  onRemoveCredential: (credential: CredentialRow, name: string) => void;
   onRenameCredential: (credential: CredentialRow) => void;
   onReauthCredential: (credentialId: string) => void;
   onDisconnect: () => void;
@@ -365,6 +455,7 @@ function ConnectedItem({
           const status = statusOf(cred);
           const way = credentialWayLabel(row, cred, machine?.name);
           const identity = credentialIdentity(cred);
+          const title = cred.label ?? identity ?? credentialFallback(cred, way);
           const actions: MenuItem[] = [
             {
               id: "rename",
@@ -408,7 +499,7 @@ function ConnectedItem({
                     className={styles.credentialTitle}
                     data-credential-title=""
                   >
-                    {cred.label ?? identity ?? credentialFallback(cred, way)}
+                    {title}
                   </span>
                   <span className={styles.badge} data-login-methods="">
                     {way}
@@ -451,7 +542,7 @@ function ConnectedItem({
                   onSelect={(id) => {
                     if (id === "rename") onRenameCredential(cred);
                     if (id === "reauth") onReauthCredential(cred.id);
-                    if (id === "remove") onRemoveCredential(cred.id);
+                    if (id === "remove") onRemoveCredential(cred, title);
                   }}
                 />
               </span>

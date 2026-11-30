@@ -9,6 +9,10 @@ import {
   QUEUE_WATCHER_ID,
   SAMPLE_BROWSER_PROFILES,
 } from "../../../../packages/shell/renderer/workspace/agents/fake-data.ts";
+import {
+  OPENAI,
+  OPENAI_WORK_CREDENTIAL,
+} from "../../../../packages/shell/renderer/desktop/settings/providers/testdata/fake-providers.ts";
 import { click, find, press } from "../../mock/drive.ts";
 import { SettingsFrame } from "./settings-frame.tsx";
 import { SettingsPlugins, SettingsPluginsForm } from "./settings-plugins.tsx";
@@ -237,6 +241,24 @@ export const settingsArea: Area = {
       render: () => <SettingsProvidersAddAccountPage />,
     },
     {
+      id: "settings-providers-remove-account",
+      title: "Settings · Providers, remove an account",
+      description:
+        "OpenAI의 Work 계정 줄 … menu에서 Remove를 눌러 확인 창이 열렸다. 창은 그 계정의 영향을 읽어(`impact.read`) 지워지는 것(저장된 로그인·key, 고정한 session은 남고 다음 turn에서 멈춘다)과 그 계정을 이름으로 가리키는 workflow를 보인다. workflow가 1곳 이상이면 [Delete & clean up now]가 기본이고 [Delete only]가 보조다(후속 정리를 나중에 agent가 맡는다). 없으면 [Remove] 하나다. gallery의 fake core는 이 답을 주지 않아 그림은 영향이 없는 모양이다.",
+      render: () => (
+        <SettingsFrame
+          pane="providers"
+          steps={[
+            () =>
+              press(
+                `[data-provider="${OPENAI}"] [data-credential="${OPENAI_WORK_CREDENTIAL}"] [data-action="credential-menu"]`,
+              ),
+            () => click(`[data-action="remove-credential"]`),
+          ]}
+        />
+      ),
+    },
+    {
       id: "settings-providers-sign-in-wait",
       title: "Settings · Providers, waiting for sign-in",
       description:
@@ -312,6 +334,24 @@ export const settingsArea: Area = {
       description:
         "제품마다 vendor 아이콘과 실행 파일, version, turn 끝 신호 있음과 없음, 전역 hook 상태를 보인다. 검색 칸은 표 위에 띄워 둔다. hook이 놓이지 않은 제품에는 [Install hooks], 놓인 제품에는 [Uninstall hooks]가 있다. [Detect again]이 있다. 표 아래 Accounts 묶음에 Claude Code와 Codex마다 System default(사람의 기본 로그인, 지울 수 없다)와 등록한 계정이 등록한 순서로 놓이고, 지금 쓰는 줄에 Active, 나머지 줄에 [Use], 등록한 계정에는 … menu(Rename, Re-authenticate, Remove)가 있다. 제품 줄 오른쪽 끝의 +가 [Add account]다.",
       render: () => <SettingsCoding />,
+    },
+    {
+      id: "settings-coding-remove-account",
+      title: "Settings · Coding agents, remove an account",
+      description:
+        "Claude Code의 개인 계정 줄 … menu에서 Remove를 눌러 확인 창이 열렸다. 지워지는 것(계정 폴더, 고정한 session은 남고 다음 turn에서 멈춘다)과 그 계정을 이름으로 가리키는 workflow를 보인다. workflow가 1곳 이상이면 [Delete & clean up now]·[Delete only]고, 없으면 [Remove] 하나다. 그 계정으로 도는 session이 있으면 지우지 못하고 까닭을 창 안에 보인다.",
+      render: () => (
+        <SettingsFrame
+          pane="coding"
+          steps={[
+            () =>
+              press(
+                `[data-harness-account="hac_01h455vb4pex5v6nkc6gd5fd22"] [data-action="account-menu"]`,
+              ),
+            () => click(`[data-action="remove-account"]`),
+          ]}
+        />
+      ),
     },
     {
       id: "settings-coding-add-account-wait",

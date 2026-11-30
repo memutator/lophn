@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { atSchema, durationMsSchema } from "../base/values.ts";
+import { cleanUpModeSchema } from "../base/follow-ups.ts";
 import { idSchema } from "../base/ids.ts";
 import { secretNameSchema } from "../secrets/secrets.ts";
 import { CUSTOM_ID_SHAPE, customProtocolSchema } from "./custom-provider.ts";
@@ -155,6 +156,7 @@ export const reauthenticateProviderCredentialInputSchema = z.strictObject({
 export const removeProviderCredentialInputSchema = z.strictObject({
   provider: idSchema("pvd"),
   credential: idSchema("crd"),
+  clean_up: cleanUpModeSchema.optional(),
 });
 
 export const providerRevisionCompareSchema = z.strictObject({

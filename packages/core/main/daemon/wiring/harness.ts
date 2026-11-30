@@ -648,17 +648,25 @@ export const harnessWiring: WiringFactory = () => {
         },
         async env(session) {
           const found = harnessSession(session);
-          if (!found.ok) return {};
+          if (!found.ok) return ok({});
           const row = found.value.row;
           // session을 열 때 정한 Claude Code·Codex 계정의 폴더다. 사람의 기본 로그인이면 빈 env다.
+          // 고정한 계정이 지워졌으면 다른 계정으로 넘어가지 않고 멈춘다(`terminals/routes.ts`와 같은 글).
           const launch = ctx.peek.harnessAccounts;
           let account: Record<string, string> = {};
           if (launch !== undefined && row.harness !== null) {
+            if (!launch.known(row.harness, row.harness_account)) {
+              return err({
+                code: "not_found",
+                message:
+                  "The account this session started with was removed. Add it again in Settings › Coding agents to continue this session.",
+              });
+            }
             await launch.prepare(row.harness, row.harness_account);
             account = launch.envOf(row.harness, row.harness_account);
           }
           if (row.workspace_kind !== "project" || row.worktree_id === null) {
-            return account;
+            return ok(account);
           }
           const wt = ledgerSnapshot(ctx.ledgerPath, (lookup) =>
             lookup.sql.get(
@@ -666,18 +674,18 @@ export const harnessWiring: WiringFactory = () => {
               [row.worktree_id!, row.workspace_id!],
             ),
           );
-          if (!wt.ok || wt.value === undefined) return account;
+          if (!wt.ok || wt.value === undefined) return ok(account);
           const branch =
             wt.value["branch"] === null || wt.value["branch"] === undefined
               ? null
               : String(wt.value["branch"]);
-          return {
+          return ok({
             ...account,
             PROJECT_ROOT: String(wt.value["repo_root"]),
             WORKTREE_PATH: String(wt.value["path"]),
             WORKTREE_ID: String(wt.value["id"]),
             ...(branch === null ? {} : { WORKTREE_BRANCH: branch }),
-          };
+          });
         },
         async definition(session) {
           const found = harnessSession(session);

@@ -52,6 +52,7 @@ import {
   loadSession,
   workspaceOf,
 } from "../../../lophn-agent/session/model.ts";
+import type { ObjectRef } from "../../../../protocol/objects/kinds.ts";
 import type {
   ObjectGraphMain,
   ObjectPreview,
@@ -60,7 +61,10 @@ import { artifactObjectId } from "../../../projects/artifacts/objects.ts";
 import { loadProject, loadProjects } from "../../../projects/registry/store.ts";
 import { openConnection } from "../../../storage/ledger/mod.ts";
 import { OBJECT_DECLARATIONS } from "../object-declarations.ts";
-import { createWorkflowDirectory } from "./workflows-files.ts";
+import {
+  createWorkflowDirectory,
+  workflowDirectoryOf,
+} from "./workflows-files.ts";
 import type { WiringFactory } from "./context.ts";
 import {
   createSkillDeployments,
@@ -955,12 +959,85 @@ function matchesAgentScope(
   );
 }
 
-// 대상(app·agent·artifact·workflow)을 지우거나 고치기 전 즉각 정리 항목(immediate)과
+// 계정을 지우거나 이름을 바꿀 때의 줄이다. 지울 때 같이 가는 것(계정 폴더, 저장된 로그인·key)과 남는 session 고정은 미리 보기가 같은 선언에서 낸다.
+function immediateOfAccount(preview: ObjectPreview): string[] {
+  const lines: string[] = [];
+  for (const group of preview.groups) {
+    if (group.outcome !== "removed") continue;
+    if (group.reference === "harness-accounts.folder") {
+      lines.push("Account folder");
+    }
+    if (group.reference === "lophn-agent.provider_secrets") {
+      lines.push("Saved sign-in or key");
+    }
+  }
+  const sessions =
+    preview.objects.find(
+      (one) => one.outcome === "kept" && one.kind === "session",
+    )?.count ?? 0;
+  if (sessions > 0) {
+    lines.push(
+      `${plural(sessions, "session")} using this account stay${sessions === 1 ? "s" : ""} and stop${sessions === 1 ? "s" : ""} at the next turn`,
+    );
+  }
+  return lines;
+}
+
+// 계정을 이름으로 가리키는 workflow 정의의 전체 목록이다(미리 보기의 examples는 다섯까지라 쓰지 않는다). 그 참조의 `find`를 그대로 부른다.
+function workflowsReferencingAccount(
+  sql: Query,
+  target: ObjectRef,
+): DeclaredRef[] {
+  const directory = workflowDirectoryOf(sql);
+  const found = new Map<
+    string,
+    { project: string; name: string; places: string[] }
+  >();
+  for (const reference of OBJECT_DECLARATIONS.flatMap(
+    (declaration) => declaration.files ?? [],
+  )) {
+    if (reference.from !== "workflow" || reference.to !== target.kind) continue;
+    for (const one of reference.find(sql, target.id)) {
+      const at = directory.where(one.id);
+      if (at === null) continue;
+      const entry = found.get(one.id) ?? { ...at, places: [] };
+      entry.places.push(reference.place.replace(/^.*workflow\.yaml의 /, ""));
+      found.set(one.id, entry);
+    }
+  }
+  return [...found.values()].map((one) => ({
+    kind: "workflow_account",
+    workspace: { kind: "project", id: one.project as Id<"prj"> },
+    workspace_name: directory.projectName(one.project) ?? one.project,
+    label: one.name,
+    detail: one.places.join(", "),
+  }));
+}
+
+// 대상(app·agent·artifact·workflow·계정)을 지우거나 고치기 전 즉각 정리 항목(immediate)과
 // lophn 인계 대상(declared: 정확 / mentioned: 후보)을 계산한다.
 export async function scanImpact(
   deps: WorkspaceReaderDeps & { objects: Pick<ObjectGraphMain, "preview"> },
   target: ImpactTarget,
 ): Promise<Result<ImpactReadResult>> {
+  if (target.kind === "provider_account" || target.kind === "harness_account") {
+    const ref: ObjectRef =
+      target.kind === "provider_account"
+        ? { kind: "provider_account", id: target.credential }
+        : { kind: "harness_account", id: target.account };
+    const action = target.action ?? "delete";
+    const previewed = await deps.objects.preview(deps.sql, ref, action);
+    if (!previewed.ok) return previewed;
+    return ok({
+      target_label: previewed.value.target.label,
+      immediate: action === "delete" ? immediateOfAccount(previewed.value) : [],
+      impact: {
+        declared: workflowsReferencingAccount(deps.sql, ref),
+        mentioned: [],
+      },
+    });
+  }
+
   const snapshotResult = await readWorkspaceSnapshot(deps);
   if (!snapshotResult.ok) return snapshotResult;
   const snapshot = snapshotResult.value;

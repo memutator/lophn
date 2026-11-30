@@ -388,11 +388,11 @@ export function coreProviderSettingsSource(
       return sent.ok ? { ok: true, value: null } : sent;
     },
 
-    async removeCredential(provider, credential) {
+    async removeCredential(provider, credential, cleanUp) {
       const read = await readProvider(provider);
       if (!read.ok) return read;
       const sent = await command(core, removeProviderCredential, {
-        input: { provider, credential },
+        input: { provider, credential, clean_up: cleanUp },
         key: `provider-remove-cred-${random()}`,
         compare: { revision: read.value.revision },
       });

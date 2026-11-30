@@ -6,6 +6,7 @@ import {
   defineUpload,
 } from "../base/route.ts";
 import { SECRET_INPUT_MAX_BYTES } from "../secrets/secrets.ts";
+import { followUpItemSchema } from "../base/follow-ups.ts";
 import { idSchema } from "../base/ids.ts";
 import { withReadCommon } from "../base/envelope.ts";
 import {
@@ -205,6 +206,8 @@ export const removeProviderCredential = defineCommand({
   output: z.object({
     provider: providerRecordSchema,
     removed_credential: idSchema("crd"),
+    follow_ups: z.array(followUpItemSchema).optional(),
+    handoff_session: idSchema("ses").nullable().optional(),
   }),
   compare: providerRevisionCompareSchema,
   actors: ["user"],

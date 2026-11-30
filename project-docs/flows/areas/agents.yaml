@@ -1899,15 +1899,16 @@ flows:
     actor: person
     entries: [route:impact/read]
     boundary: [agents, core-api, core]
-    code: [packages/core/main/daemon/wiring/workspace-reader.ts]
+    code: [packages/core/main/daemon/wiring/workspace-reader.ts, packages/core/workflows/objects.ts]
     steps:
       - "앱·agent·artifact·workflow의 즉각 삭제 대상과 declared·mentioned 인계 대상을 조회한다 (P12, user와 Home agent만 호출)"
+      - "provider 계정·harness 계정(action은 delete나 rename, 없으면 delete)은 object graph의 미리 보기에서 지워질 정리(계정 폴더, 저장된 로그인·key)와 남는 session 고정을 줄로 만들고, 그 계정을 이름으로 가리키는 workflow 정의 전체를 declared(workflow_account)로 싣는다. mentioned는 없다"
     outcomes:
       - id: ok
         observe: [response]
       - id: not-found
         code: not_found
-        when: 대상이 없다
+        when: 대상이 없다(계정 id가 레지스트리에 없는 경우 포함)
         observe: [response]
       - id: forbidden
         code: forbidden

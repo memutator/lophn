@@ -144,11 +144,11 @@ export function coreCodingConnectionsSource(
         `harness-account-rename-${random()}`,
       ),
 
-    removeAccount: (account) =>
+    removeAccount: (account, cleanUp) =>
       send(
         core,
         removeHarnessAccount,
-        { account },
+        { account, clean_up: cleanUp },
         `harness-account-remove-${random()}`,
       ),
 

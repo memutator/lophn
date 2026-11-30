@@ -3,6 +3,7 @@
 // - transcript: agent 글(`message_recorded`)과 tool 결과(`tool_ended`)를 모두 ledger에 남겨 Home/App 대화가 그대로 보인다.
 // - 안전: 사람 탭이 없는 실행이라 승인·질문은 자동으로 거절/취소하고 이유를 남긴다.
 // - 수명: turn이 끝나고 queue가 비면 짧은 linger 뒤 handle을 닫는다. TUI hold 요청 시 유휴 handle은 즉시 내보낸다(evict).
+import { ok } from "../../base/mod.ts";
 import { canonicalize } from "../../base/canonical-json.ts";
 import type {
   AcpState,
@@ -664,8 +665,20 @@ export function createBackgroundMembers(deps: BackgroundMembersDeps) {
         );
         return;
       }
-      const extraEnv =
-        members.env !== undefined ? await members.env(session) : {};
+      const env =
+        members.env !== undefined ? await members.env(session) : ok({});
+      if (!env.ok) {
+        await failBeforeSend(
+          members,
+          session,
+          ledgerTurn,
+          input,
+          "unconfigured",
+          env.error.message,
+        );
+        return;
+      }
+      const extraEnv = env.value;
       const handlers = deps.handlers();
       if (handlers === null) {
         await failBeforeSend(

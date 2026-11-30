@@ -401,6 +401,9 @@ files:
       - ask-unattended-returns:unattended
     note: 팀 자식 ask가 부모에게 가는 판정(toParent)은 호출 인자만 본다. 결과 outcome은 assert하지 않는다
 
+  - path: packages/core/main/daemon/wiring/cascade_test.ts
+    covers:
+      - provider-remove-credential:follow-up-written
   - path: packages/core/main/daemon/wiring/apps-delete_test.ts
     covers:
       - app-delete:deleted

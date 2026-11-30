@@ -48,6 +48,9 @@ export const followUpReport = defineCommand({
   ],
 });
 
+// 계정은 지우기와 이름 바꿈의 영향을 읽는다. 없으면 지우기다.
+const accountActionSchema = z.enum(["delete", "rename"]);
+
 export const impactTargetSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("app"), app: idSchema("app") }),
   z.strictObject({ kind: z.literal("agent"), agent: idSchema("agt") }),
@@ -60,6 +63,16 @@ export const impactTargetSchema = z.discriminatedUnion("kind", [
     kind: z.literal("workflow"),
     project: idSchema("prj"),
     name: z.string().min(1).max(63),
+  }),
+  z.strictObject({
+    kind: z.literal("provider_account"),
+    credential: idSchema("crd"),
+    action: accountActionSchema.optional(),
+  }),
+  z.strictObject({
+    kind: z.literal("harness_account"),
+    account: idSchema("hac"),
+    action: accountActionSchema.optional(),
   }),
 ]);
 export type ImpactTarget = z.infer<typeof impactTargetSchema>;

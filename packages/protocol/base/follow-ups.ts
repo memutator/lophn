@@ -54,6 +54,7 @@ export const DECLARED_REF_KINDS = [
   "workflow_participant",
   "workflow_creator",
   "workflow_input",
+  "workflow_account",
   "skill_deployment",
 ] as const;
 export const declaredRefSchema = z.object({

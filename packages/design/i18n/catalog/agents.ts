@@ -554,6 +554,8 @@ export const agents = {
   "settings.notice.none-connected": "No providers are connected yet.",
   "settings.notice.provider-lead":
     "A provider is a service you connect with one key or sign-in. You pick models in the model picker and in Settings → Agents.",
+  "settings.notice.remove-account":
+    "Removes this account from lophn. You can add it again later.",
   "settings.notice.sign-in-browser":
     "Finish signing in to {product} in your browser.",
   "settings.notice.sign-in-code":
@@ -603,6 +605,7 @@ export const agents = {
   "settings.title.choose-default-model": "Choose a default model",
   "settings.title.add-credential": "Add account or key to {name}",
   "settings.title.reauthenticate": "Re-authenticate {name}",
+  "settings.title.remove-account": "Remove {name}?",
   "settings.title.rename-credential": "Rename account or key",
   "settings.title.connect-provider": "Connect {name}",
   "settings.title.custom-provider": "Custom provider",

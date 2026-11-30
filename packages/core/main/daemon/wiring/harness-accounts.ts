@@ -46,6 +46,7 @@ import {
   accountHarnessOf,
   activeHarnessAccount,
   listHarnessAccounts,
+  loadHarnessAccount,
   resolveHarnessAccountRef,
 } from "../../../harness-accounts/store.ts";
 import { ledgerSnapshot } from "../../../lophn-agent/session/rewind/files.ts";
@@ -105,6 +106,18 @@ export const harnessAccountsWiring: WiringFactory = () => {
             resolveHarnessAccountRef(lookup.sql, runtime, ref),
           );
           return found.ok ? found.value : found;
+        },
+        known(runtime, account) {
+          if (account === null) return true;
+          const found = snapshot((lookup) =>
+            loadHarnessAccount(lookup.sql, account),
+          );
+          const harness = accountHarnessOf(runtime);
+          return (
+            found.ok &&
+            found.value !== undefined &&
+            found.value.harness === harness
+          );
         },
         envOf(runtime, account) {
           const harness = accountHarnessOf(runtime);

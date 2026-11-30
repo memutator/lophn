@@ -131,8 +131,11 @@ export type HarnessMembers = {
   waiting?(): readonly string[];
   /** background session이 쓸 cwd. Home은 session 전용 폴더를 만들고, 폴더 없는 project·app은 null. */
   cwd?(session: string): Promise<string | null>;
-  /** background session에 주입할 worktree 환경변수(PROJECT_ROOT, WORKTREE_*). */
-  env?(session: string): Promise<Readonly<Record<string, string>>>;
+  /**
+   * background session에 주입할 환경변수다: 그 session의 Claude Code·Codex 계정 폴더와 worktree(PROJECT_ROOT, WORKTREE_*).
+   * session이 고정한 계정이 지워졌으면 실패다(turn이 보내기 앞에서 멈춘다).
+   */
+  env?(session: string): Promise<Result<Readonly<Record<string, string>>>>;
   /** background session의 agent 정의에서 launch 설정을 읽는다. */
   definition?(
     session: string,

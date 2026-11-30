@@ -2,6 +2,7 @@
 // 통로에는 model 이름·기본값 route가 없다. provider 하나에는 연결 하나다. 모양은 protocol(providers·provider definitions)에서 이 화면이 쓰는 field만 옮긴 것이고
 // secret 값은 없다: API key는 보호 창이 받고, 구독 로그인의 token은 core가 받아 저장한다.
 // 연결된 provider는 기존 settings의 ProviderRow를 그대로 쓴다.
+import type { CleanUpMode } from "../../../../../protocol/base/follow-ups.ts";
 import type { CustomProtocol } from "../../../../../protocol/lophn-agent/custom-provider.ts";
 import type { ConnectOutcome, SignInProgress } from "../sign-in.ts";
 import type {
@@ -124,11 +125,12 @@ export interface ProviderSettingsSource {
     credential: string,
   ): Promise<SourceResult<null>>;
   /**
-   * 등록된 credential 하나를 제거한다. 마지막 하나는 disconnect를 써야 한다.
+   * 등록된 credential 하나를 제거한다. 마지막 하나는 disconnect를 써야 한다. 그 계정을 이름으로 가리키는 workflow의 후속 정리는 cleanUp을 따른다.
    */
   removeCredential(
     provider: string,
     credential: string,
+    cleanUp: CleanUpMode,
   ): Promise<SourceResult<null>>;
   /**
    * Custom provider를 연결한다. withKey면 key용 보호 창이 열려 거기서 연결을 끝내고, 아니면 이 컴퓨터의

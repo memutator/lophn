@@ -1,5 +1,6 @@
 // Coding agents 화면이 읽고 쓰는 통로. core route 이름은 core-source.ts만 안다. 제품마다 감지 결과(`HarnessSettingsView`)와
 // 전역 hook은 core의 `coding_agents/*`가 준다. 연결을 만들고 회수하는 길은 없다.
+import type { CleanUpMode } from "../../../../../protocol/base/follow-ups.ts";
 import type {
   HarnessHookView,
   HarnessSettingsView,
@@ -88,8 +89,14 @@ export interface CodingConnectionsSource {
     account: string,
     label: string | null,
   ): Promise<SourceResult<null>>;
-  /** 계정을 지운다. 그 계정으로 도는 session이 있으면 code "profile_in_use"이고 아무것도 지우지 않는다. */
-  removeAccount(account: string): Promise<SourceResult<null>>;
+  /**
+   * 계정을 지운다. 그 계정으로 도는 session이 있으면 code "profile_in_use"이고 아무것도 지우지 않는다. 그 계정을 이름으로 가리키는
+   * workflow의 후속 정리는 cleanUp을 따른다.
+   */
+  removeAccount(
+    account: string,
+    cleanUp: CleanUpMode,
+  ): Promise<SourceResult<null>>;
   /**
    * 계정 로그인을 끝까지 돌린다. core가 그 CLI의 로그인 명령을 계정 폴더로 띄우고, 여기서는 주소를 열고 상태를 따라간다.
    * signal이 끊기면 로그인을 그만두고 code "cancelled"다.

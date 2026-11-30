@@ -1476,9 +1476,10 @@ flows:
       - packages/core/main/daemon/wiring/harness.ts
       - packages/core/main/daemon/wiring/harness-runners.ts
       - packages/core/harness-gui/messages/
+      - packages/core/harness-accounts/launch.ts
     steps:
       - "spawner가 사람의 login shell env를 준비한 뒤 background 실행기가 onQueued와 1초 sweep으로 harness_gui=0 대기 session을 본다. TUI hold 중이거나 이미 돌거나 동시 상한(8)에 차면 건너뛴다"
-      - "StartTurn으로 ledger turn을 열고 turn 자격을 per-run credential file에 쓴다. 빈 prompt, deny 규칙을 지킬 수 없는 adapter, cwd 없음(Home은 harness-home 빈 폴더, project·app은 첫 폴더)은 기록 뒤 configuration_unavailable로 닫는다"
+      - "StartTurn으로 ledger turn을 열고 turn 자격을 per-run credential file에 쓴다. 빈 prompt, deny 규칙을 지킬 수 없는 adapter, cwd 없음(Home은 harness-home 빈 폴더, project·app은 첫 폴더)은 기록 뒤 configuration_unavailable로 닫는다. session이 고정한 계정(Claude Code·Codex)의 폴더 env와 worktree env를 준비한다. 고정한 계정이 레지스트리에서 지워졌으면 기록 뒤 보내기 앞에서 닫는다(account-removed)"
       - "plugin hook을 묻는다(`session.opening`은 새 handle을 띄우기 앞, `turn.starting`은 turn마다 보내기 앞). 막으면 띄우지도 보내지도 않고 ledger turn에 까닭을 남기고 failed로 닫는다. 아니면 hook의 `env`(lophn이 넣는 env 아래)와 `args`를 launch에 싣고 붙일 글은 보내는 글 끝에 notice로 붙인다"
       - "terminal: null로 상주 ACP adapter를 띄우고(resume/forkFrom/harness_config launch 전달), ACP send로 입력을 넣는다. core는 adapter를 메시지 계약(`harness.*`)으로 부르고 내장도 process 없이 같은 계약(`messages/`의 loopback)을 쓴다"
       - "agent 글(message_recorded)과 tool 결과(tool_ended)를 ledger에 기록하고 MessageRecorded를 낸다. CLI session id가 바뀌면 bind_session으로 적고, models를 받으면 HarnessCatalogManager에 passive warming한다"
@@ -1502,6 +1503,9 @@ flows:
       - id: plugin-denied
         when: "plugin hook(`session.opening`이나 `turn.starting`)이 막았다. adapter를 띄우지도 입력을 보내지도 않고 ledger turn에 막은 까닭을 남기고 failed로 닫는다"
         observe: [ledger:messages, ledger:turns, event:TurnEnded]
+      - id: account-removed
+        when: "session이 시작한 Claude Code·Codex 계정이 지워졌다. 다른 계정으로 넘어가지 않고 보내기 앞에서 turn을 닫는다(unconfigured). 대화에는 Settings › Coding agents에서 다시 더하라는 글이 남는다"
+        observe: [ledger:turns, response]
       - id: stopped-by-core
         when: "사람의 StopTurn으로 ledger turn이 먼저 닫혔다. ACP stop을 보내고 finish를 다시 부르지 않는다"
         observe: [ledger:turns]
@@ -4520,14 +4524,18 @@ flows:
     actor: person
     entries: [route:harness-accounts/rename]
     boundary: [harness-accounts]
-    code: [packages/core/harness-accounts/commands.ts]
+    code: [packages/core/harness-accounts/commands.ts, packages/core/main/daemon/wiring/cascade.ts]
     steps:
       - "사람이 아니면 forbidden이다"
       - "지정 값을 하나로 풀고(없으면 not_found, 둘 이상이면 invalid_input) label만 바꾼다"
       - "표시 이름(label, 없으면 이메일)이 바뀌면 object graph의 이름 바꿈을 지난다(이름으로 가리키는 참조의 정책을 탄다)"
+      - "writer 앞 처리기(cascade)가 바꾸기 앞에 영향(impact.read의 harness_account, action rename)을 읽고, 성공해 이름이 달라졌고 그 이름으로 가리키는 workflow 정의가 있으면 project마다 follow-up(origin cascade, later)을 쓴다. 바로 넘기지 않는다"
     outcomes:
       - id: ok
         observe: [ledger:harness_accounts, response]
+      - id: follow-up-written
+        when: "이름이 달라졌고 그 이름으로 계정을 가리키는 workflow 정의가 있다. project마다 follow-up이 열린다(replay에는 쓰지 않는다)"
+        observe: [ledger:follow_up_items]
       - id: forbidden
         code: forbidden
         when: "사람이 아니다"
@@ -4573,15 +4581,19 @@ flows:
     entries: [route:harness-accounts/remove]
     uses: [route:harness-accounts/use]
     boundary: [harness-accounts]
-    code: [packages/core/harness-accounts/sign-in.ts, packages/core/harness-accounts/layout.ts, packages/core/harness-accounts/cli-login.ts, packages/core/harness-accounts/commands.ts, packages/core/harness-accounts/objects.ts, packages/core/main/daemon/wiring/harness-accounts.ts]
+    code: [packages/core/harness-accounts/sign-in.ts, packages/core/harness-accounts/layout.ts, packages/core/harness-accounts/cli-login.ts, packages/core/harness-accounts/commands.ts, packages/core/harness-accounts/objects.ts, packages/core/main/daemon/wiring/harness-accounts.ts, packages/core/main/daemon/wiring/cascade.ts]
     steps:
       - "writer 앞 처리기가 등록·다시 로그인과 한 줄로 돌린다. 지정 값을 푼다(없으면 not_found, 둘 이상이면 invalid_input)"
       - "그 계정 폴더를 설정 폴더로 쓰는 process가 돌면 conflict(profile_in_use)이고 레지스트리는 그대로다"
       - "active면 먼저 사람의 기본 로그인으로 내린다. 소유 표시가 맞을 때만 폴더를 지운다: link·junction은 하나씩 unlink하고 나머지를 지운다. 소유를 알 수 없으면(일시 오류) unavailable, 남의 폴더면 forbidden이다. macOS면 그 폴더의 Keychain 항목도 지운다"
       - "그 뒤 command가 object graph로 레지스트리 행을 지운다(사람이 아니면 forbidden). 그 계정을 고정한 session 행은 남는다. commit 뒤 정리 harness-accounts.folder가 폴더와 Keychain을 다시 확인한다(이미 지웠으면 아무것도 하지 않는다)"
+      - "이 writer 앞 처리기보다 바깥의 cascade 처리기가 지우기 앞에 영향(impact.read의 harness_account)을 읽어 두고, 성공하고 replay가 아니면 clean_up(none·now·later, 없으면 none)에 따라 그 계정을 이름으로 가리키는 workflow 정의가 있는 project마다 follow-up(origin cascade)을 쓴다. now면 그 project의 lophn(여러 project면 Home)에 같은 글을 메시지로 보낸다"
     outcomes:
       - id: ok
         observe: [ledger:harness_accounts, "disk:<root>/harness-accounts/", response]
+      - id: follow-up-written
+        when: "clean_up이 none이 아니고 그 계정을 이름으로 가리키는 workflow 정의가 있다. project마다 follow-up이 열리고, now면 응답에 handoff_session이 든다"
+        observe: [ledger:follow_up_items, response]
       - id: profile-in-use
         code: conflict
         when: "그 계정으로 도는 CLI가 있다. 지우는 사이 폴더가 잠겼다"

@@ -9,6 +9,7 @@ import { Dialog, MenuIcon, type MenuItem, Toast } from "@lophn/ui/overlay";
 import { Button } from "@lophn/ui/primitives";
 import { t } from "@lophn/i18n";
 
+import type { Id } from "../../../../../protocol/base/ids.ts";
 import { harnessAccountList } from "../../../../../protocol/coding-agent/harness-accounts.ts";
 import type { HarnessId } from "../../../../../protocol/coding-agent/harness-id.ts";
 import { actionIcons } from "../../../icons/mod.ts";
@@ -19,6 +20,7 @@ import {
 import { useCoreRead } from "../../connection/core-read.ts";
 import { useOptionalEventClient } from "../../connection/events/hooks.tsx";
 import { accountText } from "../providers/connect-dialog.tsx";
+import { RemoveAccountDialog } from "../providers/provider-list.tsx";
 import rows from "../providers/provider-list.module.css";
 import { RowAction, RowMenu } from "../row-actions.tsx";
 import { SignInWait } from "../sign-in-wait.tsx";
@@ -66,6 +68,7 @@ export function HarnessAccountsSection({
   const [notice, setNotice] = useState<Notice | null>(null);
   const [signingIn, setSigningIn] = useState<SignInTarget | null>(null);
   const [renaming, setRenaming] = useState<HarnessAccount | null>(null);
+  const [removing, setRemoving] = useState<HarnessAccount | null>(null);
   // 계정을 둘 수 있고 이 기계에서 찾은 제품만.
   const products = harnesses.filter(
     (harness) =>
@@ -141,9 +144,10 @@ export function HarnessAccountsSection({
                   setNotice(null);
                   setSigningIn({ kind: "reauth", harness, account });
                 }}
-                onRemove={(account) =>
-                  void change(() => source.removeAccount(account.id))
-                }
+                onRemove={(account) => {
+                  setNotice(null);
+                  setRemoving(account);
+                }}
               />
             );
           })}
@@ -170,6 +174,25 @@ export function HarnessAccountsSection({
               ),
             })
           }
+        />
+      )}
+      {removing === null ? null : (
+        <RemoveAccountDialog
+          key={removing.id}
+          name={accountTitle(removing)}
+          target={{
+            kind: "harness_account",
+            account: removing.id as Id<"hac">,
+          }}
+          remove={(cleanUp) => source.removeAccount(removing.id, cleanUp)}
+          failureText={(code) =>
+            t(
+              code === "profile_in_use"
+                ? "settings.error.coding-account-in-use"
+                : "settings.error.coding-account",
+            )
+          }
+          onClose={() => setRemoving(null)}
         />
       )}
       {renaming === null ? null : (

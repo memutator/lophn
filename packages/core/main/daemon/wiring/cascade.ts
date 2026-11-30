@@ -11,6 +11,10 @@ import {
 } from "../../../../base/mod.ts";
 import { appDelete } from "../../../../protocol/apps/mod.ts";
 import {
+  removeHarnessAccount,
+  renameHarnessAccount,
+} from "../../../../protocol/coding-agent/harness-accounts.ts";
+import {
   type CleanUpMode,
   type DeclaredRef,
   type ErasedJobSpec,
@@ -29,6 +33,10 @@ import {
   textBlocks,
   workspaceSessionOpen,
 } from "../../../../protocol/lophn-agent/mod.ts";
+import {
+  removeProviderCredential,
+  renameProviderCredential,
+} from "../../../../protocol/lophn-agent/providers.ts";
 import { artifactsDelete } from "../../../../protocol/projects/artifact-api.ts";
 import type {
   AuthenticatedContext,
@@ -38,6 +46,8 @@ import { workflowDelete } from "../../../../protocol/workflows/routes.ts";
 import type { ContractChangedInfo } from "../../../apps/releases/activation/orchestrator.ts";
 import type { Bus } from "../../../events/ports.ts";
 import { insertFollowUp } from "../../../follow-ups/mod.ts";
+import { listHarnessAccounts } from "../../../harness-accounts/store.ts";
+import { pickAccount } from "../../../../protocol/lophn-agent/account-ref.ts";
 import { jobsReferencing } from "../../../jobs/mod.ts";
 import {
   loadSession,
@@ -47,6 +57,7 @@ import type { ObjectRef } from "../../../../protocol/objects/kinds.ts";
 import type { ObjectGraphMain } from "../../../object-graph/ports.ts";
 import type { MemoryHandler } from "../../../server/mod.ts";
 import { openConnection, type Writer } from "../../../storage/ledger/mod.ts";
+import { OBJECT_DECLARATIONS } from "../object-declarations.ts";
 import type { WiringFactory } from "./context.ts";
 import { createSkillDeployments } from "./skill-deploy.ts";
 import { withWorkflowDirectory } from "./workflows-files.ts";
@@ -140,6 +151,10 @@ function sourceRefOf(target: ImpactTarget): string {
       return `artifact:${target.workspace.kind}:${target.workspace.id}/${target.name}`;
     case "workflow":
       return `workflow:${target.project}/${target.name}`;
+    case "provider_account":
+      return `provider_account:${target.credential}`;
+    case "harness_account":
+      return `harness_account:${target.account}`;
   }
 }
 
@@ -223,6 +238,39 @@ function appendCommonSections(
     }
   }
   lines.push("", MEMORY_AND_LOPHN_INSTRUCTION, "", PHASE4_WORKFLOW_NOTE);
+}
+
+// 계정을 지우거나 이름을 바꾼 뒤 그 계정을 이름으로 가리키는 workflow 정의를 고치라는 글이다. 같은 글을 follow-up 하나(project 하나)와
+// 여러 project를 묶은 인계 메시지(items가 여럿)에 쓴다.
+function buildAccountHandoffBody(input: {
+  target: ImpactTarget;
+  targetLabel: string;
+  renamedTo: string | null;
+  items: readonly { group: WorkspaceGroup; followUpId: string }[];
+}): string {
+  const field =
+    input.target.kind === "harness_account" ? "harness_account" : "credential";
+  const lines =
+    input.renamedTo === null
+      ? [
+          `The ${input.target.kind === "harness_account" ? "harness" : "provider"} account "${input.targetLabel}" was deleted.`,
+          `The \`${field}\` of workflow steps and participants listed below still points to it by the old name. Switch each one to another account.`,
+        ]
+      : [
+          `The ${input.target.kind === "harness_account" ? "harness" : "provider"} account "${input.targetLabel}" was renamed to "${input.renamedTo}".`,
+          `The \`${field}\` of workflow steps and participants listed below still points to it by the old name. Change each one to the new name or another account.`,
+        ];
+  for (const { group, followUpId } of input.items) {
+    lines.push("", `Workflows in ${group.workspace_name}:`);
+    for (const ref of group.declared) {
+      lines.push(`- ${ref.label} — ${ref.detail}`);
+    }
+    lines.push(
+      "When finished, report this follow-up item:",
+      `\`${formatReportCommand(followUpId)}\``,
+    );
+  }
+  return lines.join("\n");
 }
 
 export function buildDeleteHandoffBody(input: {
@@ -540,6 +588,8 @@ export async function runDeleteCascade(
     requestedCleanUp: CleanUpMode | undefined;
     actor: string;
     erasedJobs?: readonly ErasedJobSpec[];
+    // 계정 이름을 바꾼 뒤라면 새 이름이다(지운 것이면 없다).
+    renamedTo?: string;
   },
 ): Promise<Result<CascadeResult>> {
   const scanned = input.scanned;
@@ -567,17 +617,33 @@ export async function runDeleteCascade(
 
   const sourceRef = sourceRefOf(input.target);
   const erasedJobs = input.erasedJobs ?? [];
-  const planned = groups.map((group) => {
-    const id = deps.ids.newId("fup");
-    const title = `Clean up references to deleted ${input.target.kind} ${scanned.target_label}`;
-    const body = buildDeleteHandoffBody({
+  const isAccount =
+    input.target.kind === "provider_account" ||
+    input.target.kind === "harness_account";
+  const accountBody = (
+    items: readonly { group: WorkspaceGroup; followUpId: string }[],
+  ) =>
+    buildAccountHandoffBody({
       target: input.target,
       targetLabel: scanned.target_label,
-      immediate: scanned.immediate,
-      erasedJobs,
-      group,
-      followUpId: id,
+      renamedTo: input.renamedTo ?? null,
+      items,
     });
+  const planned = groups.map((group) => {
+    const id = deps.ids.newId("fup");
+    const title = isAccount
+      ? `Update workflows that use the ${input.renamedTo === undefined ? "deleted" : "renamed"} account ${scanned.target_label}`
+      : `Clean up references to deleted ${input.target.kind} ${scanned.target_label}`;
+    const body = isAccount
+      ? accountBody([{ group, followUpId: id }])
+      : buildDeleteHandoffBody({
+          target: input.target,
+          targetLabel: scanned.target_label,
+          immediate: scanned.immediate,
+          erasedJobs,
+          group,
+          followUpId: id,
+        });
     return {
       group,
       entry: {
@@ -603,16 +669,23 @@ export async function runDeleteCascade(
     const messageText =
       groups.length === 1
         ? planned[0].entry.body
-        : buildMultiWorkspaceDeleteHandoffBody({
-            target: input.target,
-            targetLabel: scanned.target_label,
-            immediate: scanned.immediate,
-            erasedJobs,
-            items: planned.map((p, index) => ({
-              group: p.group,
-              item: followUps[index],
-            })),
-          });
+        : isAccount
+          ? accountBody(
+              planned.map((p, index) => ({
+                group: p.group,
+                followUpId: followUps[index].id,
+              })),
+            )
+          : buildMultiWorkspaceDeleteHandoffBody({
+              target: input.target,
+              targetLabel: scanned.target_label,
+              immediate: scanned.immediate,
+              erasedJobs,
+              items: planned.map((p, index) => ({
+                group: p.group,
+                item: followUps[index],
+              })),
+            });
     const delivered = await deliverToWorkspaceLophn(
       deps,
       targetWorkspace,
@@ -855,6 +928,88 @@ export function wrapCascadeMemoryHandlers(
   }
 }
 
+type AccountChange = {
+  target: ImpactTarget & { kind: "provider_account" | "harness_account" };
+  cleanUp: CleanUpMode | undefined;
+};
+
+// 계정을 지우거나 이름을 바꾸는 command면 그 계정이다. harness 계정은 사람이 label·이메일로도 가리키므로 id로 푼다(없는 계정은 그대로 흘려 보내
+// 안쪽 처리기가 not_found를 낸다).
+function accountChangeOf(
+  deps: CascadeDeps,
+  envelope: { command: string; input: unknown },
+): AccountChange | null {
+  const action = envelope.command.startsWith("Remove") ? "delete" : "rename";
+  switch (envelope.command) {
+    case removeProviderCredential.name:
+    case renameProviderCredential.name: {
+      const parsed = (
+        action === "delete"
+          ? removeProviderCredential
+          : renameProviderCredential
+      ).input.safeParse(envelope.input);
+      if (!parsed.success) return null;
+      return {
+        target: {
+          kind: "provider_account",
+          credential: parsed.data.credential,
+          action,
+        },
+        cleanUp: "clean_up" in parsed.data ? parsed.data.clean_up : undefined,
+      };
+    }
+    case removeHarnessAccount.name:
+    case renameHarnessAccount.name: {
+      const parsed = (
+        action === "delete" ? removeHarnessAccount : renameHarnessAccount
+      ).input.safeParse(envelope.input);
+      if (!parsed.success) return null;
+      const opened = openConnection(deps.ledgerPath);
+      if (!opened.ok) return null;
+      try {
+        const picked = pickAccount(
+          listHarnessAccounts(opened.value.sql).map((one) => ({
+            ...one,
+            hint: one.email,
+          })),
+          parsed.data.account,
+          "account",
+        );
+        return picked.ok
+          ? {
+              target: {
+                kind: "harness_account",
+                account: picked.value.id,
+                action,
+              },
+              cleanUp:
+                "clean_up" in parsed.data ? parsed.data.clean_up : undefined,
+            }
+          : null;
+      } finally {
+        opened.value.close();
+      }
+    }
+    default:
+      return null;
+  }
+}
+
+// 계정이 지금 보이는 이름이다(이름 바꿈 뒤의 새 이름을 읽는다). 없으면 null.
+function accountNameOf(deps: CascadeDeps, ref: ObjectRef): string | null {
+  const opened = openConnection(deps.ledgerPath);
+  if (!opened.ok) return null;
+  try {
+    return (
+      OBJECT_DECLARATIONS.flatMap((declaration) => declaration.kinds ?? [])
+        .find((one) => one.kind === ref.kind)
+        ?.label(opened.value.sql, ref.id) ?? null
+    );
+  } finally {
+    opened.value.close();
+  }
+}
+
 export function createDeleteCascadeWriter(
   inner: Writer,
   deps: CascadeDeps,
@@ -937,6 +1092,50 @@ export function createDeleteCascadeWriter(
           result: {
             ...(done.value.result as Record<string, unknown>),
             ...(erasedJobs.length > 0 ? { erased_jobs: erasedJobs } : {}),
+            follow_ups: cascaded.value.follow_ups,
+            handoff_session: cascaded.value.handoff_session,
+          },
+        });
+      }
+
+      const account = accountChangeOf(deps, envelope);
+      if (account !== null) {
+        const renaming = account.target.action === "rename";
+        const scanned = await scanTargetImpact(deps, account.target);
+        const done = await inner.command(auth, envelope);
+        if (!done.ok || done.value.replayed) return done;
+        // 이름 바꿈은 지우지 않아 되돌릴 수 있으므로 바로 넘기지 않고 follow-up만 남긴다. 이름이 그대로면(label을 지웠는데 이메일이 같은 이름)
+        // 가리키는 쪽이 깨지지 않는다.
+        const renamedTo = renaming
+          ? accountNameOf(
+              deps,
+              account.target.kind === "provider_account"
+                ? { kind: "provider_account", id: account.target.credential }
+                : { kind: "harness_account", id: account.target.account },
+            )
+          : null;
+        if (
+          renaming &&
+          (renamedTo === null || renamedTo === scanned?.target_label)
+        ) {
+          return done;
+        }
+        const cascaded = await runDeleteCascade(deps, {
+          target: account.target,
+          scanned,
+          requestedCleanUp: renaming ? "later" : account.cleanUp,
+          actor: auth.actor,
+          ...(renamedTo === null ? {} : { renamedTo }),
+        });
+        if (!cascaded.ok) {
+          onError?.("account_cascade_failed", cascaded.error.message);
+          return done;
+        }
+        if (renaming) return done;
+        return ok({
+          ...done.value,
+          result: {
+            ...(done.value.result as Record<string, unknown>),
             follow_ups: cascaded.value.follow_ups,
             handoff_session: cascaded.value.handoff_session,
           },

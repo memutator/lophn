@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ERROR_CODES } from "../../base/mod.ts";
+import { cleanUpModeSchema, followUpItemSchema } from "../base/follow-ups.ts";
 import { idSchema } from "../base/ids.ts";
 import { withReadCommon } from "../base/envelope.ts";
 import { defineCommand, defineMemory, defineRead } from "../base/route.ts";
@@ -124,8 +125,15 @@ export const removeHarnessAccount = defineCommand({
   method: "remove",
   name: "RemoveHarnessAccount",
   changes: ["harness_accounts"],
-  input: z.strictObject({ account: accountRef }),
-  output: z.object({ removed: idSchema("hac") }),
+  input: z.strictObject({
+    account: accountRef,
+    clean_up: cleanUpModeSchema.optional(),
+  }),
+  output: z.object({
+    removed: idSchema("hac"),
+    follow_ups: z.array(followUpItemSchema).optional(),
+    handoff_session: idSchema("ses").nullable().optional(),
+  }),
   actors: ["user"],
   errors: [...userErrors],
 });

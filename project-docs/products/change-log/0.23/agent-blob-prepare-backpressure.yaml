@@ -1,7 +1,7 @@
 id: agent-blob-prepare-backpressure
 version: 0.23.214
 title: blob 저장이 겹쳐도 agent turn이 계속 실행된다
-modules: [packages/core/main, packages/core/storage, packages/core/supervision, packages/protocol/supervision]
+modules: [packages/core/main, packages/core/storage, packages/core/supervision, packages/protocol]
 platform_note: none
 change: |
   모델과 tool 본문을 저장할 때 blob stream 4개가 사용 중이면 준비 기한 안에서 빈 슬롯을 기다린다.

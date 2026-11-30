@@ -103,6 +103,7 @@ export type RemoteHostDeps = {
   // core가 폰에 묻는 길. 붙은 연결과 그 연결의 `response`와 닫힘을 알린다.
   phoneLink: Pick<PhoneLink, "attached" | "received" | "closed">;
   logger?: Logger;
+  measure?: () => number;
 };
 
 export type RemoteHost = {
@@ -255,6 +256,14 @@ export function createRemoteHost(deps: RemoteHostDeps): RemoteHost {
       cleanups.push(() => deps.phoneLink.closed(phone));
       return (frame) => {
         if (frame.type === "call") {
+          const snapshot =
+            peerKind === "phone" &&
+            frame.resource === "acp" &&
+            frame.method === "snapshot" &&
+            /^snap-[0-9a-f]{32}$/.test(frame.id)
+              ? deps.measure
+              : undefined;
+          const snapshotStarted = snapshot?.();
           // frame의 `by`(컴퓨터가 싣는 요청한 쪽)도 같이 간다. call이 기기 종류와 맞춰 보고 입구 handler가 쓴다.
           void deps
             .call(credential.value, frame)
@@ -279,6 +288,8 @@ export function createRemoteHost(deps: RemoteHostDeps): RemoteHost {
                   },
                 });
               }
+              const handledAt = snapshot?.();
+              let responseBytes: number | undefined;
               const sent = channel.send(
                 result.ok
                   ? {
@@ -300,7 +311,35 @@ export function createRemoteHost(deps: RemoteHostDeps): RemoteHost {
                           : { details: result.error.details }),
                       },
                     },
+                snapshot === undefined
+                  ? undefined
+                  : (bytes) => {
+                      responseBytes = bytes;
+                    },
               );
+              if (
+                snapshot &&
+                snapshotStarted !== undefined &&
+                handledAt !== undefined
+              ) {
+                deps.logger?.info({
+                  component: "remote",
+                  event: "snapshot",
+                  fields: {
+                    device,
+                    request_id: frame.id,
+                    handler_ms: Math.round(handledAt - snapshotStarted),
+                    response_ms: Math.round(snapshot() - handledAt),
+                    response_bytes: responseBytes,
+                    outcome: sent.ok
+                      ? result.ok
+                        ? "ok"
+                        : result.error.code
+                      : "send_failed",
+                    send_code: sent.ok ? undefined : sent.error.code,
+                  },
+                });
+              }
               // frame 한도를 넘는 답은 보내지 못했다. 부른 쪽이 그 답을 끝없이 기다리지 않게 오류로 답한다.
               if (!sent.ok && sent.error.code === "invalid_input") {
                 channel.send({

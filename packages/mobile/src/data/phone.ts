@@ -10,6 +10,7 @@ import {
   dialWebSocket,
   openFirst,
   ownStatements,
+  type RemoteDiagnostics,
   sampleFor,
 } from "../../../remote-client/mod.ts";
 import { drive } from "../apps/drive/mod.ts";
@@ -41,7 +42,7 @@ const DEV_ADDRESS = __DEV__
 const withDev = (addresses: string[]) =>
   DEV_ADDRESS ? [...addresses, DEV_ADDRESS] : addresses;
 
-export function createPhoneComputers(): Computers<ComputerData> {
+export function createPhoneComputers(diagnostics: RemoteDiagnostics): Computers<ComputerData> {
   return createComputers<ComputerData>({
     load: async () => ({
       key: await deviceKey(),
@@ -78,6 +79,7 @@ export function createPhoneComputers(): Computers<ComputerData> {
           endpoint: { ...computer, addresses: withDev(computer.addresses) },
           key,
           dial: dialWebSocket,
+          diagnostics,
           random,
           name,
           capabilities: phoneCapabilities(),

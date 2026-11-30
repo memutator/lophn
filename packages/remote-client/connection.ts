@@ -1,7 +1,7 @@
 // The client side of a remote connection, shared by the phone app and the core's links to other computers. Metro reads this source
 // for the phone, so it imports only protocol and base by relative path: no `node:`, React Native or zod.
 import type { LophnError, RandomSource } from "../base/mod.ts";
-import type { Id } from "../protocol/base/ids.ts";
+import { type Id, idSchema } from "../protocol/base/ids.ts";
 import { eventConditionSchema } from "../protocol/events/bus.ts";
 import type { Requester } from "../protocol/machine/requester.ts";
 import {
@@ -120,6 +120,14 @@ export type Announced = RemotePeer["machine"];
 
 export type Dial = (url: string) => Promise<RemoteTransport>;
 
+export type RemoteDiagnostics = {
+  now(): number;
+  record(
+    event: string,
+    fields: Record<string, string | number | boolean | null | undefined>,
+  ): void;
+};
+
 // This device as it meets a computer. `key` is its key pair, which the computer knows it by; `name` is what it calls itself
 // in the hello, and the computer lists it by that name; `capabilities` are the `request` kinds it answers (none on a computer);
 // `phone` is a phone's screen, sent in every hello; `signing_key` is a phone's Ed25519 custody public key.
@@ -131,6 +139,7 @@ export type Client = {
   capabilities: string[];
   phone?: RemotePhone;
   signing_key?: string;
+  diagnostics?: RemoteDiagnostics;
 };
 
 type RequestFrame = Extract<RemoteServerFrame, { type: "request" }>;
@@ -140,6 +149,7 @@ const BACKOFF_MIN_MS = 1000;
 const BACKOFF_MAX_MS = 30_000;
 // How long a resumed channel has to answer the re-sent watch before it counts as dead.
 const PROBE_MS = 3000;
+const SESSION_ID = idSchema("ses");
 
 // `address` is the direct address that opened; absent on the relay.
 export type Opened = {
@@ -202,9 +212,27 @@ export async function openFirst(
   const relays = orderedRelays(endpoint);
   if (direct.length === 0 && relays.length === 0) return undefined;
   let outdated: Outdated | undefined;
-  const open = async (url: string) => {
+  const { diagnostics } = client;
+  const open = async (url: string, path: ConnectionPath) => {
+    const report = (
+      phase: "socket" | "handshake",
+      started: number | undefined,
+      outcome: string,
+    ) => {
+      if (diagnostics === undefined || started === undefined) return;
+      diagnostics.record("dial", {
+        machine: endpoint.machine,
+        path,
+        phase,
+        outcome,
+        duration_ms: Math.round(diagnostics.now() - started),
+      });
+    };
+    const dialStarted = diagnostics?.now();
     const transport = await client.dial(url).catch(() => undefined);
+    report("socket", dialStarted, transport ? "opened" : "failed");
     if (!transport) return undefined;
+    const handshakeStarted = diagnostics?.now();
     const channel = await connectRemote({
       transport,
       staticKey: client.key,
@@ -218,6 +246,11 @@ export async function openFirst(
       machine: endpoint.machine,
       random: client.random,
     });
+    report(
+      "handshake",
+      handshakeStarted,
+      channel.ok ? "opened" : channel.error.code,
+    );
     if (channel.ok) return channel.value;
     outdated ??= outdatedOf(channel.error);
     return undefined;
@@ -227,7 +260,7 @@ export async function openFirst(
       let left = direct.length;
       let settled = false;
       for (const { url, address } of direct) {
-        void open(url).then((channel) => {
+        void open(url, "direct").then((channel) => {
           left -= 1;
           if (channel && !settled) {
             settled = true;
@@ -242,7 +275,7 @@ export async function openFirst(
     if (won) return won;
   }
   for (const relay of relays) {
-    const channel = await open(relayPhoneUrl(relay, endpoint.key));
+    const channel = await open(relayPhoneUrl(relay, endpoint.key), "relay");
     if (channel) return { channel, path: "relay" };
   }
   return outdated;
@@ -313,6 +346,17 @@ export function createConnection(
   let addresses = deps.endpoint.addresses;
   let relays = deps.endpoint.relays;
   let relay = deps.endpoint.relay;
+  const { diagnostics } = deps;
+  let offlineSince = diagnostics?.now();
+  let attemptStarted: number | undefined;
+  const record = (
+    event: string,
+    fields: Parameters<RemoteDiagnostics["record"]>[1] = {},
+  ) => diagnostics?.record(event, { machine, path, ...fields });
+  const elapsed = (start: number | undefined) =>
+    start === undefined || diagnostics === undefined
+      ? undefined
+      : Math.round(diagnostics.now() - start);
   // Last conditions the screen asked for. Sent again on every new channel; `[]` still gets a `ready` back.
   let watching: WatchConditions = [];
   let nextId = 0;
@@ -320,10 +364,15 @@ export function createConnection(
   // Ids of the `roster` frames sent and not answered yet.
   const rosters = new Set<string>();
   // Calls past a lane's places wait in its queue for an answer to free a place.
+  type QueuedCall = {
+    input: CoreCall;
+    queuedAt?: number;
+    resolve: (reply: CoreReply) => void;
+  };
   type Lane = {
     limit: number;
     open: number;
-    queued: { input: CoreCall; resolve: (reply: CoreReply) => void }[];
+    queued: QueuedCall[];
   };
   const screen: Lane = { limit: IN_FLIGHT, open: 0, queued: [] };
   const command: Lane = { limit: COMMAND_IN_FLIGHT, open: 0, queued: [] };
@@ -356,6 +405,7 @@ export function createConnection(
     if (!active || stopped || cancelRetry) return;
     const delay = Math.min(BACKOFF_MIN_MS * 2 ** failures, BACKOFF_MAX_MS);
     failures += 1;
+    record("retry_scheduled", { delay_ms: delay, attempt: failures + 1 });
     cancelRetry = deps.wait(delay, () => {
       cancelRetry = undefined;
       void connect();
@@ -365,6 +415,8 @@ export function createConnection(
   async function connect() {
     if (connecting || channel || !active || stopped) return;
     connecting = true;
+    attemptStarted = diagnostics?.now();
+    record("connect_started");
     const checked = machine !== undefined;
     const opened = await openFirst(
       {
@@ -388,6 +440,10 @@ export function createConnection(
           });
         }
       }
+      record("connect_failed", {
+        duration_ms: elapsed(attemptStarted),
+        outcome: opened ? "protocol_version" : "unreachable",
+      });
       setState({ state: "stale", confirmedAt: state.confirmedAt });
       return retry();
     }
@@ -419,7 +475,17 @@ export function createConnection(
     }
     channel = opened.channel;
     path = opened.path;
-    channel.onClose(() => dropped(opened.channel));
+    record("channel_opened");
+    channel.onClose((details) => {
+      if (channel !== opened.channel) return;
+      record("channel_closed", {
+        cause: details.cause,
+        close_code: details.cause === "socket" ? details.code : undefined,
+      });
+      lose();
+      retry();
+    });
+    if (channel !== opened.channel) return;
     channel.onFrame(received);
     if (deps.join) {
       joining = true;
@@ -433,6 +499,7 @@ export function createConnection(
     const current = channel;
     if (!current) return;
     if (!frame.ok) {
+      record("join_failed", { code: frame.error.code });
       if (frame.error.code === "unauthorized") {
         stopped = true;
         const removal = rosterStatementSchema.safeParse(
@@ -448,11 +515,14 @@ export function createConnection(
     if (!value.success) return current.close();
     joining = false;
     const { roster, ...rest } = value.data;
+    record("joined", { device: rest.device });
     deps.onRoster?.(roster, rest);
     current.send({ type: "watch", conditions: watching });
   }
 
   function lose() {
+    offlineSince ??= diagnostics?.now();
+    const lastPath = path;
     channel = undefined;
     joining = false;
     rosters.clear();
@@ -471,11 +541,19 @@ export function createConnection(
     screen.open = 0;
     command.open = 0;
     interactive.open = 0;
-    for (const { resolve } of [
+    for (const { input, queuedAt, resolve } of [
       ...screen.queued.splice(0),
       ...command.queued.splice(0),
       ...interactive.queued.splice(0),
     ]) {
+      if (queuedAt !== undefined) {
+        record("snapshot", {
+          session: snapshotSession(input),
+          path: lastPath,
+          outcome: "disconnected_in_queue",
+          queue_ms: elapsed(queuedAt),
+        });
+      }
       resolve({
         ok: false,
         error: { code: "unavailable", message: "connection closed" },
@@ -483,12 +561,6 @@ export function createConnection(
       });
     }
     if (!stopped) setState({ state: "stale", confirmedAt: state.confirmedAt });
-  }
-
-  function dropped(closed: RemoteClientChannel) {
-    if (channel !== closed) return;
-    lose();
-    retry();
   }
 
   // After the background the socket may have died without a close event. The core answers a watch with `ready`;
@@ -499,21 +571,56 @@ export function createConnection(
     cancelProbe = deps.wait(PROBE_MS, () => {
       cancelProbe = undefined;
       if (channel !== current) return;
+      record("resume_probe_timed_out", { timeout_ms: PROBE_MS });
       lose();
       current.close();
       void connect();
     });
   }
 
-  function send(input: CoreCall): Promise<CoreReply> {
+  function send(input: CoreCall, queuedAt?: number): Promise<CoreReply> {
+    let id = `c${++nextId}`;
+    if (queuedAt !== undefined) {
+      const bytes = new Uint8Array(16);
+      deps.random.fill(bytes);
+      id = `snap-${Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
+    }
+    const sentAt = queuedAt === undefined ? undefined : diagnostics?.now();
+    const session = queuedAt === undefined ? undefined : snapshotSession(input);
+    const callPath = path;
+    const report = (reply: CoreReply, outcome: string): CoreReply => {
+      if (queuedAt !== undefined && sentAt !== undefined) {
+        record("snapshot", {
+          request_id: id,
+          session,
+          path: callPath,
+          outcome,
+          code: reply.error?.code,
+          queue_ms: Math.round(sentAt - queuedAt),
+          request_ms: elapsed(sentAt),
+        });
+      }
+      return reply;
+    };
     if (!channel || joining) {
-      return Promise.resolve({
-        ok: false,
-        error: { code: "unavailable", message: "not connected" },
-        sent: false,
+      return Promise.resolve(
+        report(
+          {
+            ok: false,
+            error: { code: "unavailable", message: "not connected" },
+            sent: false,
+          },
+          "not_connected",
+        ),
+      );
+    }
+    if (queuedAt !== undefined && sentAt !== undefined) {
+      record("snapshot_sending", {
+        request_id: id,
+        session,
+        queue_ms: Math.round(sentAt - queuedAt),
       });
     }
-    const id = `c${++nextId}`;
     const sent = channel.send({
       type: "call",
       id,
@@ -523,22 +630,37 @@ export function createConnection(
       ...(input.by === undefined ? {} : { by: input.by }),
     });
     if (!sent.ok) {
-      return Promise.resolve({ ok: false, error: sent.error, sent: false });
+      return Promise.resolve(
+        report({ ok: false, error: sent.error, sent: false }, "send_failed"),
+      );
     }
     const lane = laneOf(input);
     lane.open += 1;
     laneById.set(id, lane);
     return new Promise((resolve) => {
-      const cancel = deps.wait(input.deadlineMs ?? CALL_DEADLINE_MS, () =>
+      let timedOut = false;
+      const cancel = deps.wait(input.deadlineMs ?? CALL_DEADLINE_MS, () => {
+        timedOut = true;
         answered(id, {
           ok: false,
           error: { code: "unavailable", message: "no answer in time" },
           sent: true,
-        }),
-      );
+        });
+      });
       pending.set(id, (reply) => {
         cancel();
-        resolve(reply);
+        resolve(
+          report(
+            reply,
+            timedOut
+              ? "timeout"
+              : reply.sent
+                ? "disconnected"
+                : reply.ok
+                  ? "ok"
+                  : "error",
+          ),
+        );
       });
     });
   }
@@ -553,7 +675,7 @@ export function createConnection(
     lane.open -= 1;
     resolve(reply);
     const next = lane.queued.shift();
-    if (next) void send(next.input).then(next.resolve);
+    if (next) void send(next.input, next.queuedAt).then(next.resolve);
   }
 
   function received(frame: RemoteServerFrame) {
@@ -574,6 +696,13 @@ export function createConnection(
           : { ok: false, error: frame.error },
       );
     } else if (frame.type === "ready") {
+      if (offlineSince !== undefined) {
+        record("ready", {
+          attempt_ms: elapsed(attemptStarted),
+          offline_ms: elapsed(offlineSince),
+        });
+        offlineSince = undefined;
+      }
       cancelProbe?.();
       cancelProbe = undefined;
       failures = 0;
@@ -590,6 +719,7 @@ export function createConnection(
     } else if (frame.type === "event") {
       emit({ kind: "event", event: frame.event });
     } else if (frame.type === "closed") {
+      record("peer_closed", { reason: frame.reason });
       if (frame.reason === "credential_revoked") {
         stopped = true;
         deps.onRevoked();
@@ -620,8 +750,14 @@ export function createConnection(
     update: () => update,
     call(input) {
       const lane = laneOf(input);
-      if (lane.open < lane.limit) return send(input);
-      return new Promise((resolve) => lane.queued.push({ input, resolve }));
+      const queuedAt =
+        input.resource === "acp" && input.method === "snapshot"
+          ? diagnostics?.now()
+          : undefined;
+      if (lane.open < lane.limit) return send(input, queuedAt);
+      return new Promise((resolve) =>
+        lane.queued.push({ input, queuedAt, resolve }),
+      );
     },
     sendWatch,
     watch(conditions) {
@@ -657,4 +793,11 @@ export function createConnection(
       channel?.close();
     },
   };
+}
+
+function snapshotSession(input: CoreCall): string | undefined {
+  const parsed = SESSION_ID.safeParse(
+    (input.body as { session?: unknown } | null)?.session,
+  );
+  return parsed.success ? parsed.data : undefined;
 }

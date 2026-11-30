@@ -16,7 +16,7 @@ import {
   Working,
 } from "@lophn/ui-native";
 import { Ellipsis, Monitor } from "lucide-react-native";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import type { AcpCommandOpens } from "../../../../protocol/acp/mod.ts";
 import { HOME_TERMINAL_PROJECT } from "../../../../protocol/coding-agent/terminals.ts";
@@ -61,6 +61,7 @@ import {
   useWorkspaces,
   type WorkspaceView,
 } from "../../data/mod.ts";
+import { useRemoteLog } from "../../data/remote-log.ts";
 import { DIM, Face, LOPHN, OfflineBanner, type Look, useUnreachable } from "../../parts/mod.ts";
 import { ContinueAsChat, harnessAvatar, TerminalSession } from "../coding/index.tsx";
 import { Pending } from "./ask.tsx";
@@ -262,7 +263,41 @@ function ChatScreen({
   // A relayed coding session: what the phone cannot do there (permissions, archive) is not offered.
   const relayed = "coding" in target ? target.coding : null;
   const { source, thread } = conversation;
-  const computer = useCurrentComputer()?.name ?? "";
+  const current = useCurrentComputer();
+  const computer = current?.name ?? "";
+  const machine = current?.machine;
+  const remoteLog = useRemoteLog();
+  const measureOpen = remoteLog !== null && current !== null && !current.sample;
+  const [didLayout, setDidLayout] = useState(false);
+  const opening = useRef<{ session: string; at: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!measureOpen || remoteLog === null) return;
+    const opened = { session, at: remoteLog.now() };
+    opening.current = opened;
+    setDidLayout(false);
+    remoteLog.record("conversation_opened", { machine, session });
+    return () => {
+      if (opening.current !== opened) return;
+      opening.current = null;
+      remoteLog.record("conversation_left_before_layout", {
+        machine,
+        session,
+        duration_ms: Math.round(remoteLog.now() - opened.at),
+      });
+    };
+  }, [measureOpen, remoteLog, machine, session]);
+  const finishOpen = useCallback((empty: boolean) => {
+    const started = opening.current;
+    if (remoteLog === null || started === null || started.session !== session) return;
+    opening.current = null;
+    setDidLayout(true);
+    remoteLog.record(empty ? "conversation_empty" : "conversation_first_row_layout", {
+      machine,
+      session,
+      duration_ms: Math.round(remoteLog.now() - started.at),
+    });
+  }, [machine, remoteLog, session]);
+  const firstRowLaidOut = useCallback(() => finishOpen(false), [finishOpen]);
   const found = rowOf(useWorkspaces(), session);
   const names = useNames();
   const sample = useSampleConversation();
@@ -526,6 +561,9 @@ function ChatScreen({
     for (const queued of thread?.queued ?? []) all.push({ kind: "queued", id: queued.id, queued });
     return all;
   }, [settled, entries, live, outgoing, thread?.queued]);
+  useEffect(() => {
+    if (thread !== null && rows.length === 0) finishOpen(true);
+  }, [thread, rows.length, finishOpen]);
 
   const sending = outgoing?.phase === "sending" || outgoing?.phase === "accepted";
   const working = active !== null || (sending && rows.at(-1)?.kind === "outgoing");
@@ -786,7 +824,11 @@ function ChatScreen({
           <MessageList
             items={rows}
             keyOf={(row) => row.id}
-            renderItem={(row) => <Row row={row} />}
+            renderItem={(row) => measureOpen ? (
+              <View onLayout={didLayout || thread === null ? undefined : firstRowLaidOut}>
+                <Row row={row} />
+              </View>
+            ) : <Row row={row} />}
             tail={
               working && !readOnly ? (
                 <WorkingLine waiting={waiting} clock={clockOf(active)} />

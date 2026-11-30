@@ -33,7 +33,7 @@ export type RemoteTransport = {
   send(bytes: Uint8Array): void;
   close(): void;
   onMessage(handler: (bytes: Uint8Array) => void): void;
-  onClose(handler: () => void): void;
+  onClose(handler: (code?: number) => void): void;
 };
 
 type PeerBase = {
@@ -64,11 +64,15 @@ export type RemoteDevicePeer = PeerBase & {
 
 // frame 하나는 JSON 하나다. 받는 쪽은 onFrame을 걸 때까지 frame을 모아 둔다.
 // 바뀌거나 빠지거나 순서가 바뀐 record, schema 밖 frame을 받으면 연결을 끊는다.
+type ChannelClose =
+  | { cause: "socket"; code?: number }
+  | { cause: "local" | "protocol" };
+
 export type RemoteChannel<Out, In, Peer> = {
   peer: Peer;
-  send(frame: Out): Result<void>;
+  send(frame: Out, onEncoded?: (bytes: number) => void): Result<void>;
   onFrame(handler: (frame: In) => void): void;
-  onClose(handler: () => void): void;
+  onClose(handler: (details: ChannelClose) => void): void;
   close(): void;
   // 받는 frame의 상한을 바꾼다. 상대가 누구인지 안 뒤에 올린다(REMOTE_FRAME_MAX_BYTES까지).
   setMaxFrameBytes(bytes: number): void;
@@ -260,7 +264,7 @@ function open<Out, In extends { type: string }, Peer>(
   const { transport } = options;
   let keys: Transport | undefined;
   let peer: Peer | undefined;
-  let closed = false;
+  let closed: ChannelClose | undefined;
   let chunks: Uint8Array[] = [];
   let chunkBytes = 0;
   let maxFrameBytes = Math.min(
@@ -269,20 +273,29 @@ function open<Out, In extends { type: string }, Peer>(
   );
   let handler: ((frame: In) => void) | undefined;
   const queued: In[] = [];
-  const closeHandlers: (() => void)[] = [];
+  const closeHandlers: ((details: ChannelClose) => void)[] = [];
   let settle: (result: Result<RemoteChannel<Out, In, Peer>>) => void = () => {};
 
-  function close(error: LophnError = unavailable) {
+  function close(
+    error: LophnError = unavailable,
+    details: ChannelClose = {
+      cause: error === unavailable ? "local" : "protocol",
+    },
+  ) {
     if (closed) return;
-    closed = true;
+    closed = details;
     transport.close();
     if (!peer) settle(err(error));
-    for (const h of closeHandlers) h();
+    for (const h of closeHandlers) h(details);
   }
 
-  function send(frame: unknown): Result<void> {
+  function send(
+    frame: unknown,
+    onEncoded?: (bytes: number) => void,
+  ): Result<void> {
     if (closed || !keys) return err(unavailable);
     const bytes = encoder.encode(JSON.stringify(frame));
+    onEncoded?.(bytes.length);
     if (bytes.length > REMOTE_FRAME_MAX_BYTES) {
       return err({ code: "invalid_input", message: "remote frame too large" });
     }
@@ -339,14 +352,14 @@ function open<Out, In extends { type: string }, Peer>(
     get peer() {
       return peer as Peer;
     },
-    send: (frame) => send(frame),
+    send,
     onFrame(next) {
       handler = next;
       for (const frame of queued.splice(0)) next(frame);
     },
     // 이미 닫혔으면 바로 부른다. 닫힘을 놓친 owner가 자리를 붙잡지 않게.
     onClose(next) {
-      if (closed) next();
+      if (closed) next(closed);
       else closeHandlers.push(next);
     },
     close: () => close(),
@@ -355,7 +368,7 @@ function open<Out, In extends { type: string }, Peer>(
     },
   };
 
-  transport.onClose(() => close());
+  transport.onClose((code) => close(unavailable, { cause: "socket", code }));
   transport.onMessage((bytes) => {
     if (closed) return;
     if (!keys) {

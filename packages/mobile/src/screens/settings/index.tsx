@@ -51,6 +51,7 @@ import { useCarry } from "../../apps/carry/native.ts";
 import { type PlaceOf, useNav } from "../../app/nav.ts";
 import { Gallery } from "../../gallery/gallery.tsx";
 import { type ComputerItem, useComputers } from "../../data/mod.ts";
+import { useRemoteLog } from "../../data/remote-log.ts";
 import { Face, LOPHN } from "../../parts/mod.ts";
 import { PHONE_NAME_MAX } from "../../pairing/store.ts";
 import { usePush } from "../../push/provider.tsx";
@@ -218,6 +219,8 @@ export function SettingsScreen(_: { place: PlaceOf<"settings"> }) {
   const { computers, disputed, deviceName, setDeviceName } = useComputers();
   const { appearance } = useAppearance();
   const push = usePush();
+  const remoteLog = useRemoteLog();
+  const [copyResult, setCopyResult] = useState<"copied" | "empty" | "failed" | null>(null);
   const [naming, setNaming] = useState<string | null>(null);
   const hasDisputed = computers.some((one) => disputed.has(one.key));
   return (
@@ -324,6 +327,24 @@ export function SettingsScreen(_: { place: PlaceOf<"settings"> }) {
           title={t("mobile.settings.label.app")}
           end={<Value>{VERSION}</Value>}
         />
+        {remoteLog !== null && (
+          <>
+            <Divider />
+            <Row
+              lead={<Lead icon={Copy} />}
+              title={t("mobile.settings.button.copy-remote-log")}
+              sub={copyResult === "copied" ? t("common.label.copied")
+                : copyResult === "empty" ? t("mobile.settings.notice.empty-remote-log")
+                : copyResult === "failed" ? t("common.copy.failed") : undefined}
+              onPress={() => {
+                void remoteLog.read().then(async (log) => {
+                  if (log === "") setCopyResult("empty");
+                  else setCopyResult(await Clipboard.setStringAsync(log) ? "copied" : "failed");
+                }).catch(() => setCopyResult("failed"));
+              }}
+            />
+          </>
+        )}
       </Group>
       {__DEV__ && (
         <View style={{ marginTop: 20 }}>

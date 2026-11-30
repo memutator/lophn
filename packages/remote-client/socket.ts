@@ -5,10 +5,13 @@ export function dialWebSocket(url: string): Promise<RemoteTransport> {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(url);
     ws.binaryType = "arraybuffer";
-    const handlers = { message: (_: Uint8Array) => {}, close: () => {} };
+    const handlers = {
+      message: (_: Uint8Array) => {},
+      close: (_code?: number) => {},
+    };
     ws.onmessage = (event) =>
       handlers.message(new Uint8Array(event.data as ArrayBuffer));
-    ws.onclose = () => handlers.close();
+    ws.onclose = (event) => handlers.close(event.code);
     ws.onerror = () => reject(new Error(`cannot connect to ${url}`));
     ws.onopen = () =>
       resolve({

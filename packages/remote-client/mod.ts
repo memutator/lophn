@@ -30,6 +30,7 @@ export {
   type Endpoint,
   type Joined,
   type Opened,
+  type RemoteDiagnostics,
   openFirst,
   orderedRelays,
   type Outdated,

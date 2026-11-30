@@ -8,10 +8,12 @@ import type { z } from "zod";
 import {
   createIdSource,
   err,
+  type Logger,
   manualClock,
   ok,
   seededRandom,
 } from "../../base/mod.ts";
+import { createLogger, syncContextStore } from "../../base/telemetry/mod.ts";
 import {
   localToolTrust,
   localToolUntrust,
@@ -246,13 +248,16 @@ const viewRelease = `rel_0${"1".repeat(25)}`;
 
 // 명단(기본은 key → id 표), 앱 process·release 선언, 앱 호출 경로만 가짜다. 자격, scope, route dispatch, view 표, Gateway 구독은
 // production code다. 진짜 명단을 쓰는 test는 `roster`와 그 host key를 넘긴다.
-function setup(real?: {
-  roster: RemoteRoster;
-  hostKey: KeyPair;
-  hub?: boolean;
-  relays?: string[];
-  lophn_version?: string;
-}) {
+function setup(
+  real?: {
+    roster: RemoteRoster;
+    hostKey: KeyPair;
+    hub?: boolean;
+    relays?: string[];
+    lophn_version?: string;
+  },
+  logger?: Logger,
+) {
   const random = seededRandom(11);
   const clock = manualClock(1_000_000);
   const coreKey = real?.hostKey ?? generateKeyPair(random);
@@ -549,6 +554,8 @@ function setup(real?: {
       sharesAppEvent(event, (app) => privateApps.has(app)),
     views,
     phoneLink: { attached() {}, received() {}, closed() {} },
+    logger,
+    measure: () => clock.nowMs(),
   });
 
   function open(phoneKey: KeyPair, options?: { signingKey?: string }) {
@@ -618,6 +625,47 @@ function setup(real?: {
 
 const results = (frames: RemoteServerFrame[]) =>
   frames.filter((frame) => frame.type === "result");
+
+test("폰 snapshot 로그는 정해진 요청 ID와 응답 크기만 남기고 요청 본문은 싣지 않는다", async () => {
+  const lines: string[] = [];
+  const s = setup(
+    undefined,
+    createLogger({
+      service: "test",
+      clock: manualClock(1_000_000),
+      level: "info",
+      format: "json",
+      context: syncContextStore(),
+      write: (line) => lines.push(line),
+    }),
+  );
+  const key = generateKeyPair(s.random);
+  s.register(key);
+  const c = await s.connect(key);
+  const requestId = `snap-${"a".repeat(32)}`;
+  for (const id of ["private-request-id", requestId]) {
+    c.phone.send({
+      type: "call",
+      id,
+      resource: "acp",
+      method: "snapshot",
+      body: { session: "private-request-body" },
+    });
+  }
+  await settle();
+  const response = results(c.frames).find((frame) => frame.id === requestId);
+  assert.ok(response);
+  const snapshots = lines
+    .map((line) => JSON.parse(line))
+    .filter((line) => line.event === "snapshot");
+  assert.equal(snapshots.length, 1);
+  assert.equal(snapshots[0].fields.request_id, requestId);
+  assert.equal(
+    snapshots[0].fields.response_bytes,
+    Buffer.byteLength(JSON.stringify(response)),
+  );
+  assert.ok(lines.every((line) => !line.includes("private-request")));
+});
 
 test("명단에 없는 key의 연결은 join 말고 아무 frame도 통하지 않는다", async (t) => {
   const s = setup();

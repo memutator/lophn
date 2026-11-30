@@ -87,6 +87,13 @@ base는 node를 모른다(id, traceparent, logger, tracer, meter, OTLP JSON 인�
 - 앱을 다시 띄울 필요가 없다. core는 설정 값이 바뀌었다는 알림(settings.json을 손으로 고친 경우 포함)을 받는 자리에서 바로 trace를 바꾼다. shell main은 설정을 처음 쓸 때 읽어 두고 `settings` 변경(`StateChanged`)이 오면 다시 읽는다. renderer는 main이 꺼져 있다고 답하면 5초 동안 모으지 않다가 다시 묻는다.
 - 싣는 것은 이벤트 이름, id, 시간, 크기 같은 숫자뿐이다. 친 글, 터미널 출력, prompt, model 답은 어느 쪽에도 싣지 않는다.
 
+### 폰의 원격 대화
+
+- 폰은 원격 연결 시도, direct·relay 경로, WebSocket과 Noise handshake 시간, close code와 종료 종류, retry와 ready까지의 시간, AppState를 기록한다. WebSocket reason 원문은 싣지 않고 core가 보낸 정해진 종료 종류만 남긴다.
+- `acp/snapshot`에 쓰는 무작위 요청 ID를 폰과 core가 같이 기록한다. 폰은 queue 대기와 RPC 응답까지의 시간을 잰다. core는 `remote snapshot` info에 요청 처리 시간, 응답 encode·send 시간과 UTF-8 frame 크기를 기록한다. 이 기록은 HTTP span이나 Trace 설정에 의존하지 않는다.
+- 폰은 대화 화면을 연 뒤 첫 row의 native layout까지 걸린 시간을 기록한다. 빈 대화와 layout 전 화면을 떠나는 경우도 구분한다. 화면 쪽 기록은 같은 폰 로그에서 machine·session ID와 시간으로 snapshot 기록과 맞춰 본다. 새 snapshot을 받아도 기존 대화가 이미 보이면 첫 layout을 다시 세지 않는다.
+- 폰은 app 전용 documents의 `remote.jsonl`에 기록하고 128 KiB에서 `remote.previous.jsonl`로 넘긴다. Settings › About › Copy remote connection log로 두 파일의 최근 기록을 복사할 수 있다. 대화 내용, 주소, key, 오류 원문을 기록하거나 로그를 업로드하지 않는다.
+
 ### agent loop span
 
 child 안의 agent loop가 span을 낸다(child의 tracer를 인자로 넘긴다. 전역은 없다).

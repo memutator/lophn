@@ -13,6 +13,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { AppState } from "react-native";
+import { type RemoteLog, RemoteLogContext } from "./remote-log.ts";
 import { appList } from "../../../protocol/apps/apps.ts";
 import { idSchema } from "../../../protocol/base/ids.ts";
 import {
@@ -129,9 +130,11 @@ function useData(): Data {
 /** Mount once at the app root. Starts the store, follows the app going to the background, and serves the chosen computer. */
 export function DataProvider({
   computers,
+  remoteLog,
   children,
 }: {
   computers: Computers<ComputerData>;
+  remoteLog: RemoteLog;
   children: ReactNode;
 }) {
   const [drafts] = useState(createPhoneDraftStore);
@@ -163,22 +166,29 @@ export function DataProvider({
   }, [state.ready, revokedKeys]);
   useEffect(() => followLocalComputers(computers), [computers]);
   useEffect(() => {
+    remoteLog.record("app_state", { state: AppState.currentState });
     void computers.start();
     const subscription = AppState.addEventListener("change", (app) => {
+      remoteLog.record("app_state", { state: app });
       if (app === "active") computers.resume();
-      else computers.pause();
+      else {
+        computers.pause();
+        remoteLog.flush();
+      }
     });
     return () => subscription.remove();
-  }, [computers]);
+  }, [computers, remoteLog]);
   return (
-    <Scope
-      computers={computers}
-      computer={state.current}
-      drafts={drafts}
-      disputed={disputed}
-    >
-      {children}
-    </Scope>
+    <RemoteLogContext.Provider value={remoteLog}>
+      <Scope
+        computers={computers}
+        computer={state.current}
+        drafts={drafts}
+        disputed={disputed}
+      >
+        {children}
+      </Scope>
+    </RemoteLogContext.Provider>
   );
 }
 

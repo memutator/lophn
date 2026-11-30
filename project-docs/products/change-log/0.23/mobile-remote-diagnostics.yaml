@@ -1,0 +1,22 @@
+id: mobile-remote-diagnostics
+version: 0.23.209
+platform_note: none
+title: 폰의 원격 세션 연결과 대화 로딩 시간을 기록한다
+modules:
+  - packages/mobile
+  - packages/remote-client
+  - packages/protocol
+  - packages/core/remote
+  - packages/core/main
+  - packages/design
+change: >
+  폰이 AppState, 연결 경로, close code, retry와 재연결 시간, 대화 첫 row layout을
+  로컬 로그에 남긴다. acp/snapshot의 폰 queue·응답 시간과 core의 처리 시간·
+  응답 크기를 기존 RPC 요청 ID로 맞춰 볼 수 있다. 폰 Settings의 About에서
+  최근 로그를 복사한다.
+why: >
+  폰을 쓰는 중에 원격 세션이 끊기거나 대화가 늦게 열릴 때 기존 core 접속 로그와
+  HTTP trace로는 지연이 생긴 구간을 구분하기 어려웠다.
+decisions:
+  - text: 기존 RPC ID로 폰과 core를 이어 읽고, 대화 내용과 주소가 빠진 작은 로그를 두 파일에 돌려 쓴다.
+    by: agent

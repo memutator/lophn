@@ -1012,6 +1012,7 @@ export function remoteWiring(
       views: ctx.appViews,
       phoneLink,
       logger: ctx.telemetry.logger,
+      measure: () => performance.now(),
     });
     const accept = host.accept;
     if (port === undefined) {

@@ -48,6 +48,7 @@ export const mobileApp = {
   "mobile.providers.label.sign-in-browser": "In your phone’s browser",
   "mobile.providers.note.lead":
     "A provider is a service you connect with one key or sign-in. Custom providers and disconnecting are on the computer.",
+  "mobile.settings.button.copy-remote-log": "Copy remote connection log",
   "mobile.settings.button.gallery": "UI kit gallery",
   "mobile.settings.heading.about": "About",
   "mobile.settings.heading.phone": "This phone",
@@ -58,6 +59,7 @@ export const mobileApp = {
     "Colors and fonts follow lophn. The theme you picked on a computer stays on that computer.",
   "mobile.settings.note.phone-name":
     "Computers show this name for your phone. Renaming the phone on a computer changes it everywhere until you change it here.",
+  "mobile.settings.notice.empty-remote-log": "No remote connection log yet.",
   "mobile.setup.button.open-page": "Open the page",
   "mobile.setup.label.code": "Code",
   "mobile.setup.notice.code-waiting":

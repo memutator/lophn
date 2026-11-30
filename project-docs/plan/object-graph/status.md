@@ -16,7 +16,7 @@ lead만 고친다. `tools/status.py object-graph build`가 `tasks/*.md`에서 id
 | `object-kinds-workflow` | object-kinds | 1 | object-kinds-agent | merged | object-kinds/object-kinds-workflow | d045a7c3a |  |
 | `agent-memory-screen` | agent-memory | 2 | agent-memory-entries | merged | agent-memory/agent-memory-screen | 10ce37dae |  |
 | `object-graph-archive` | object-graph | 2 | 없음 | merged | object-graph/object-graph-archive | c4340b4fd |  |
-| `object-export-closure` | object-export | 3 | object-graph-holes | todo |  |  |  |
-| `object-export-copies` | object-export | 3 | object-accounts-impact, object-graph-holes | todo |  |  |  |
+| `object-export-closure` | object-export | 3 | object-graph-holes | running | object-export/object-export-closure |  |  |
+| `object-export-copies` | object-export | 3 | object-accounts-impact, object-graph-holes | running | object-export/object-export-copies |  |  |
 | `object-graph-holes` | object-graph | 3 | 없음 | merged | object-graph/object-graph-holes | 9e0491317 |  |
 | `object-accounts-impact` | object-kinds | 3 | object-kinds-accounts, object-kinds-workflow, agent-memory-screen | merged | object-kinds/object-accounts-impact | 735b42206 |  |

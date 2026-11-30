@@ -17,6 +17,7 @@ import {
 import type { AuthenticatedContext } from "../../protocol/server/mod.ts";
 import { type BackendChild, createPluginBackends } from "./backends.ts";
 import { createPluginBundles } from "./bundle.ts";
+import { createCopyPort } from "./copies.ts";
 import { hashPluginFolder } from "./folder.ts";
 import { nodePluginFs } from "./fs.ts";
 import { createPluginHost } from "./host.ts";
@@ -132,6 +133,11 @@ async function prepare() {
   });
   const backends = createPluginBackends({
     launch,
+    copy: createCopyPort({
+      dataRoot: root,
+      fs,
+      rescan: (plugin) => host.rescan(plugin),
+    }),
     timers,
     nowMs: () => clock.nowMs(),
     ids: createIdSource({ clock, random: cryptoRandom }),
@@ -152,7 +158,13 @@ async function prepare() {
     },
     failures,
   });
-  const lifecycle = createPluginLifecycle({ host, bundles, backends });
+  const lifecycle = createPluginLifecycle({
+    host,
+    bundles,
+    backends,
+    dataRoot: root,
+    fs,
+  });
   const routes = createPluginRoutes({
     host,
     backends,

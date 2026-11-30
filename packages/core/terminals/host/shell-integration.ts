@@ -268,6 +268,7 @@ if __lophn_external cline; then
   }
 fi
 
+__PLUGIN_GUI__
 unset -f __lophn_external
 `;
 
@@ -404,6 +405,7 @@ if test "$__lophn_kind" = file
     command cline $argv
   end
 end
+__PLUGIN_GUI__
 set -e __lophn_kind
 `;
 
@@ -617,9 +619,91 @@ if ($null -ne $__lophn_path) {
   }
 }
 
+__PLUGIN_GUI__
 Remove-Item -Path Function:\\__lophn_native -ErrorAction SilentlyContinue
 Remove-Variable -Name __lophn_path -ErrorAction SilentlyContinue
 `;
+
+// 등록의 plugin GUI harness다. `<command> --gui`가 그 harness의 GUI를 연다(내장 harness와 같은 `__lophn_gui` 함수).
+export type GuiCommand = { command: string; harness: string };
+
+// shell 따옴표를 짓지 않으려고 안전한 이름만 쓴다. 내장이 정의하는 함수 이름과 겹치는 것도 쓰지 않는다.
+const SAFE_COMMAND = /^[A-Za-z0-9._-]+$/;
+const BUILTIN_FUNCTIONS = new Set([
+  "claude",
+  "omp",
+  "agy",
+  "codex",
+  "opencode",
+  "kilo",
+  "cline",
+]);
+
+function usableGuiCommands(list: readonly GuiCommand[]): GuiCommand[] {
+  return list.filter(
+    (one) =>
+      SAFE_COMMAND.test(one.command) &&
+      SAFE_COMMAND.test(one.harness) &&
+      !BUILTIN_FUNCTIONS.has(one.command),
+  );
+}
+
+function posixGuiFunctions(list: readonly GuiCommand[]): string {
+  return list
+    .map(
+      ({ command, harness }) => `if __lophn_external ${command}; then
+  function ${command} {
+    if __lophn_has_gui "$@"; then
+      __lophn_gui ${harness} "$@"
+      return
+    fi
+    command ${command} "$@"
+  }
+fi
+`,
+    )
+    .join("\n");
+}
+
+function fishGuiFunctions(list: readonly GuiCommand[]): string {
+  return list
+    .map(
+      ({
+        command,
+        harness,
+      }) => `set __lophn_kind (type -t ${command} 2>/dev/null)
+if test "$__lophn_kind" = file
+  function ${command}
+    if __lophn_has_gui $argv
+      __lophn_gui ${harness} $argv
+      return
+    end
+    command ${command} $argv
+  end
+end
+`,
+    )
+    .join("\n");
+}
+
+function powershellGuiFunctions(list: readonly GuiCommand[]): string {
+  return list
+    .map(
+      ({ command, harness }, at) => `$__lophn_path = __lophn_native '${command}'
+if ($null -ne $__lophn_path) {
+  $global:__lophn_native_plugin_${at} = $__lophn_path
+  function ${command} {
+    if (__lophn_has_gui $args) {
+      __lophn_gui '${harness}' $args
+      return
+    }
+    & $global:__lophn_native_plugin_${at} @args
+  }
+}
+`,
+    )
+    .join("\n");
+}
 
 type ShellInitFs = {
   mkdir(path: string): void; // recursive
@@ -636,13 +720,16 @@ function shQuote(text: string): string {
  * 시작 층 file을 쓰고 그 폴더를 돌려준다. `cli`는 `gui` 함수가 부를 lophn 명령이다(설치본은 `lophn`, 개발은 launcher의
  * 절대 경로). `lophn hook`은 core를 부르지 않고 그 탭의 hook socket(`LPN_TERMINAL_HOOK`)에만 쓰므로 data root를 넘기지 않는다.
  * `platform`은 부르는 쪽이 넘긴다. POSIX는 기존 shell file을, win32는 `functions.ps1` 하나를 쓴다.
+ * `guiCommands`는 등록의 plugin GUI harness다. 등록이 바뀌면 부르는 쪽이 다시 쓴다(이미 열린 터미널은 다음 터미널부터 받는다).
  */
 export function writeShellInit(
   fs: ShellInitFs,
   runDir: string,
   cli: string,
   platform: NodeJS.Platform,
+  guiCommands: readonly GuiCommand[] = [],
 ): string {
+  const gui = usableGuiCommands(guiCommands);
   if (platform === "win32") {
     const dir = win32.join(runDir, "shell-init");
     const quotedCli = `'${cli.replaceAll("'", "''")}'`;
@@ -650,7 +737,7 @@ export function writeShellInit(
     fs.mkdir(dir);
     fs.write(
       win32.join(dir, "functions.ps1"),
-      `\uFEFF${POWERSHELL.replaceAll(CLI_TOKEN, quotedCli)}`,
+      `\uFEFF${POWERSHELL.replaceAll(CLI_TOKEN, quotedCli).replace("__PLUGIN_GUI__", () => powershellGuiFunctions(gui))}`,
     );
     return dir;
   }
@@ -658,10 +745,18 @@ export function writeShellInit(
   fs.mkdir(`${dir}/zsh`);
   fs.write(`${dir}/bash.sh`, BASH_INIT);
   fs.write(`${dir}/zsh/.zshenv`, ZSH_ENV);
-  fs.write(`${dir}/fish.fish`, FISH.replaceAll(CLI_TOKEN, fishQuote(cli)));
+  fs.write(
+    `${dir}/fish.fish`,
+    FISH.replaceAll(CLI_TOKEN, fishQuote(cli)).replace("__PLUGIN_GUI__", () =>
+      fishGuiFunctions(gui),
+    ),
+  );
   fs.write(
     `${dir}/functions.sh`,
-    FUNCTIONS.replaceAll(CLI_TOKEN, shQuote(cli)),
+    FUNCTIONS.replaceAll(CLI_TOKEN, shQuote(cli)).replace(
+      "__PLUGIN_GUI__",
+      () => posixGuiFunctions(gui),
+    ),
   );
   return dir;
 }

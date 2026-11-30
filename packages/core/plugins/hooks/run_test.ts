@@ -47,6 +47,7 @@ function setup(declared: Declared[]) {
     },
     backends: {
       ask(plugin, message) {
+        if (message.type !== "hook") throw new Error("hook only");
         const one = declared.find(
           (d) => d.plugin === plugin && d.hook === message.hook,
         )!;

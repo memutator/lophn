@@ -1,4 +1,6 @@
 import { z } from "zod";
+import type { AcpDialect } from "../acp/dialect.ts";
+import type { HarnessGuiAdapter } from "../acp/gui-session.ts";
 import { jsonValueSchema } from "../base/json-values.ts";
 import { atSchema } from "../base/values.ts";
 import { HARNESS_BACKEND_TO_CORE, HARNESS_CORE_TO_BACKEND } from "./harness.ts";
@@ -113,6 +115,14 @@ export type PluginBackendHost = {
     target: { session: string } | null,
     surface: unknown,
   ): void;
+  // `harness` 기여(`gui`가 `adapter: true`나 `acp.dialect: true`)의 adapter를 core의 등록에 붙인다. `id`는 기여 id다(`plugin.<plugin>.<id>`가 아니다).
+  // 선언하지 않았거나 `gui`가 맞지 않는 id는 던진다(그 기여의 실패가 된다).
+  harness: {
+    // 직접 채운 adapter를 붙인다(`gui.adapter`).
+    register(id: string, adapter: HarnessGuiAdapter): void;
+    // 표준 ACP 방언 위에 `dialect`를 덮은 ACP helper로 붙인다(`gui.acp.dialect: true`).
+    acp(id: string, options?: { dialect?: Partial<AcpDialect> }): void;
+  };
 };
 
 // backend 입구 module의 `export default`다.

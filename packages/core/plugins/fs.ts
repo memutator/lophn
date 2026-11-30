@@ -5,7 +5,9 @@ import {
   readFile,
   realpath,
   rename,
+  rm,
   stat,
+  writeFile,
 } from "node:fs/promises";
 import { dirname } from "node:path";
 import { errorCode } from "../../base/mod.ts";
@@ -29,6 +31,11 @@ export type PluginFs = {
   // 없으면 0이다.
   size(path: string): Promise<number>;
   rename(from: string, to: string): Promise<void>;
+  // 폴더가 없으면 만든다(중간 폴더까지).
+  mkdir(path: string): Promise<void>;
+  writeFile(path: string, bytes: Uint8Array): Promise<void>;
+  // file과 폴더를 아래까지 지운다. 없으면 그대로다.
+  remove(path: string): Promise<void>;
 };
 
 const missing = (thrown: unknown) =>
@@ -84,4 +91,9 @@ export const nodePluginFs: PluginFs = {
     }
   },
   rename: (from, to) => rename(from, to),
+  async mkdir(path) {
+    await mkdir(path, { recursive: true, mode: 0o700 });
+  },
+  writeFile: (path, bytes) => writeFile(path, bytes, { mode: 0o600 }),
+  remove: (path) => rm(path, { recursive: true, force: true }),
 };

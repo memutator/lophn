@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import { createIdSource, err, ok, type Result } from "../../../../base/mod.ts";
 import { publishStateChanged } from "../../../../protocol/events/changes.ts";
 import { DEFAULT_CALL_POLICY } from "../../../../protocol/lophn-agent/call-policy.ts";
@@ -9,6 +11,7 @@ import {
 } from "../../../../protocol/plugins/mod.ts";
 import { callPolicySetting } from "../../../config/setting-declarations.ts";
 import { nodeLaunchBackend } from "../../../plugins/backend-launch.ts";
+import { createCopyPort } from "../../../plugins/copies.ts";
 import { createPluginEvents } from "../../../plugins/events/mod.ts";
 import {
   createHookHandler,
@@ -26,6 +29,7 @@ import {
   createPluginValues,
   nodePluginFs,
 } from "../../../plugins/mod.ts";
+import { createPluginHarnesses } from "../../../plugins/harness/bridge.ts";
 import {
   pluginOffSetting,
   pluginTrustSetting,
@@ -46,6 +50,7 @@ export const pluginsWiring: WiringFactory = () => {
   let stopWatching: (() => void) | undefined;
   let stopBackends: (() => Promise<void>) | undefined;
   let stopEvents: (() => void) | undefined;
+  let stopHarnesses: (() => void) | undefined;
   // build가 채운다.
   let startUp: (() => Promise<void>) | undefined;
   return {
@@ -142,8 +147,17 @@ export const pluginsWiring: WiringFactory = () => {
         publish: () => changed("plugins"),
       });
       host = pluginHost;
+      // backend 상태가 바뀌면 등록에 붙은 adapter도 맞춘다(아래에서 채운다).
+      let harnesses: ReturnType<typeof createPluginHarnesses> | undefined;
+      const copy = createCopyPort({
+        dataRoot: root,
+        fs,
+        rescan: (plugin) => pluginHost.rescan(plugin),
+      });
       const backends = createPluginBackends({
-        launch: nodeLaunchBackend(),
+        // 사람의 터미널이 쓰는 login shell env다: plugin이 띄우는 CLI가 사람의 PATH에서 찾혀야 한다. 열 때 읽는다(terminals wiring이 뒤에 선다).
+        launch: nodeLaunchBackend(() => ctx.personEnv.env()),
+        copy,
         timers,
         nowMs: () => ctx.clock.nowMs(),
         ids: createIdSource({ clock: ctx.clock, random: ctx.random }),
@@ -153,7 +167,10 @@ export const pluginsWiring: WiringFactory = () => {
         lophnVersion: version.value,
         contributionOf: (plugin, id) => pluginHost.contributionOf(plugin, id),
         settingsOf: (plugin) => pluginHost.entry(plugin)?.settings ?? {},
-        changed: () => pluginHost.notify(),
+        changed: () => {
+          pluginHost.notify();
+          harnesses?.reconcile().catch((thrown) => log("harnesses", thrown));
+        },
       });
       const bundles = createPluginBundles({
         host: pluginHost,
@@ -165,6 +182,23 @@ export const pluginsWiring: WiringFactory = () => {
         host: pluginHost,
         bundles,
         backends,
+        dataRoot: root,
+        fs,
+      });
+      // 등록이 먼저 서므로(terminal-agents의 prepare) 여기서 읽는다. lifecycle보다 먼저 구독해 backend가 뜨기 전에 register를 들을 채비를 한다.
+      const attached = createPluginHarnesses({
+        registry: ctx.harnessRegistry,
+        backends,
+        host: pluginHost,
+        failures,
+        copy,
+        home: homedir(),
+        readFile: (path) => readFile(path),
+      });
+      harnesses = attached;
+      stopHarnesses = attached.stop;
+      pluginHost.subscribe(() => {
+        attached.reconcile().catch((thrown) => log("harnesses", thrown));
       });
       const reports = createPluginReports(timers);
       pluginHost.subscribe(() => {
@@ -271,6 +305,7 @@ export const pluginsWiring: WiringFactory = () => {
     closeIntake() {
       stopWatching?.();
       stopEvents?.();
+      stopHarnesses?.();
     },
     async closeChildren() {
       await stopBackends?.();

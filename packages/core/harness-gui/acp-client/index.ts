@@ -28,6 +28,7 @@ export * from "./antigravity-dialect.ts";
 export * from "./dialect.ts";
 export * from "./projector.ts";
 export * from "./runtime.ts";
+export * from "./standard-dialect.ts";
 export * from "./transport.ts";
 
 const isRec = (value: unknown): value is Json =>

@@ -1008,7 +1008,7 @@ files:
 
   - path: packages/core/terminals/host/shell-integration_test.ts
     covers: [terminal-shell-env:user-rc-kept]
-    note: "core의 PTY host. bash·zsh 시작 층 file이 없으면 원래 login shell로 띄워 사용자 rc를 읽는다"
+    note: "core의 PTY host. bash·zsh 시작 층 file이 없으면 원래 login shell로 띄워 사용자 rc를 읽는다. plugin이 적은 명령 이름은 안전한 이름이고 내장 함수 이름이 아닐 때만 shell file에 들어간다(shell 따옴표를 짓지 않는다)"
 
   - path: packages/core/terminals/host/screen_test.ts
     covers: [terminals-read:ok]
@@ -1456,6 +1456,18 @@ files:
   - path: packages/core/plugins/hooks/run_test.ts
     covers: [plugin-hook-ask:passed, plugin-hook-ask:denied, plugin-hook-ask:changed]
     note: "기한을 넘기거나 죽은 hook은 `on_error: deny`를 고른 것만 막고 나머지는 건너뛰며, 먼저 막은 hook 뒤의 hook은 묻지 않는다. hook이 돌려준 env의 잠긴 이름(`LOPHN_*`, `LPN_*`, `ELECTRON_*`, `NODE_CHANNEL_FD`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME`)은 버려지고 나머지는 남으며, tool 입력 schema에 맞지 않는 고침은 버려진다(`PluginBackends`는 fake)"
+
+  - path: packages/core/plugins/copies_test.ts
+    covers: [plugin-backend-process:started, plugin-backend-process:copy-changed]
+    note: "backend 자식은 승인한 hash의 사본에서 뜬다: 승인한 뒤 plugin 폴더의 file이 바뀌어도 다시 띄운 backend가 import하는 것은 승인한 내용이고, 복사하는 사이 바뀌었으면(사본 hash가 다름) 띄우지 않고 plugin이 changed가 된다. 손댄 사본은 다시 만든다. 옛 사본은 hash가 바뀌거나 plugin이 꺼질 때 지워지고 plugin-copies/<id>/ 밖은 그대로다(자식 process는 fake, 폴더는 임시 폴더)"
+
+  - path: packages/core/plugins/harness/bridge_test.ts
+    covers: [plugin-harness:attached, plugin-harness:refused, plugin-harness:detached]
+    note: "plugin backend의 harness 메시지는 그 plugin이 연 run에만 닿고 다른 plugin·내장 run의 handle은 바뀌지 않는다. 선언하지 않은 id와 gui가 맞지 않는 id의 register는 등록에 붙지 않고 실패 한 줄이 남는다. backend가 멈추면 떼고 열린 run에 끝난 turn이 보인다(자식 process는 fake)"
+
+  - path: packages/core/plugins/harness/fake-acp-harness_test.ts
+    covers: [plugin-harness:attached]
+    note: "가짜 ACP harness plugin 폴더(tests/support/plugins/fake-acp-harness)가 선언만으로 등록에 GUI와 runtime을 갖고 서고, 녹화를 재생하는 run이 handle에 agent 글과 turn 끝을 낸다(ACP process는 녹화를 재생하는 fake spawn)"
 
   - path: packages/core/plugins/folder_test.ts
     covers: []

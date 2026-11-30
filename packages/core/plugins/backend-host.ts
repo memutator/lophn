@@ -1,8 +1,12 @@
 // backend 자식 process의 입구다. 사용: node backend-host.ts <plugin 폴더> <backend 입구(폴더 안 상대 경로)>
 // plugin의 backend module을 import하고, core의 `start`를 받으면 `activate(host)`를 불러 `ready`를 보낸다.
 // handler가 던지면 process를 죽이지 않고 `fail`로 알린다. `stop`을 받거나 IPC가 끊기면 `deactivate()` 뒤 끝난다.
+import { readFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
+import { createIdSource, cryptoRandom, systemClock } from "../../base/mod.ts";
+import type { HarnessCoreMessage } from "../../protocol/plugins/harness.ts";
 import type {
   BackendToCoreMessage,
   CoreToBackendMessage,
@@ -11,22 +15,27 @@ import type {
   PluginBackendModule,
   PluginSettingValues,
 } from "../../protocol/plugins/mod.ts";
+import { createHarnessHost, type HarnessHostDeps } from "./harness/host.ts";
+import { spawnCli } from "./harness/spawn.ts";
 
 type Start = Extract<CoreToBackendMessage, { type: "start" }>;
 
 const text = (thrown: unknown) =>
   thrown instanceof Error ? thrown.message : String(thrown);
 
-// host를 만드는 곳은 여기 하나다. harness 기여가 `host.harness`를 더할 때도 이 함수를 늘린다.
+// host를 만드는 곳은 여기 하나다. `harness.*` 메시지는 `host.harness`가 세운 adapter로 간다(`harness/host.ts`).
 export function createPluginBackendHost(
   start: Start,
   send: (message: BackendToCoreMessage) => void,
+  harness: Omit<HarnessHostDeps, "plugin" | "send">,
 ): {
   host: PluginBackendHost;
   handlers: Partial<PluginBackendHandlers>;
   applySettings(values: PluginSettingValues): void;
+  deliverHarness(message: HarnessCoreMessage): void;
 } {
   const handlers: Partial<PluginBackendHandlers> = {};
+  const served = createHarnessHost({ ...harness, plugin: start.plugin, send });
   let settings = start.settings;
   const host: PluginBackendHost = {
     plugin: start.plugin,
@@ -41,10 +50,12 @@ export function createPluginBackendHost(
     setValue(contribution, target, surface) {
       send({ type: "set_value", contribution, target, surface });
     },
+    harness: served.api,
   };
   return {
     host,
     handlers,
+    deliverHarness: served.deliver,
     applySettings(values) {
       settings = values;
       handlers.settings?.(values);
@@ -92,7 +103,14 @@ async function main(folder: string, entry: string): Promise<void> {
     const message = raw as CoreToBackendMessage;
     switch (message.type) {
       case "start": {
-        const next = createPluginBackendHost(message, send);
+        const next = createPluginBackendHost(message, send, {
+          folder,
+          spawn: spawnCli,
+          clock: systemClock,
+          ids: createIdSource({ clock: systemClock, random: cryptoRandom }),
+          home: homedir(),
+          readFile: (path) => readFile(path),
+        });
         built = next;
         void guarded(null, () => backend.activate(next.host)).then((result) => {
           if (result.done) send({ type: "ready" });
@@ -146,6 +164,8 @@ async function main(folder: string, entry: string): Promise<void> {
       case "stop":
         void stop();
         break;
+      default:
+        built?.deliverHarness(message);
     }
   });
   process.on("disconnect", () => void stop());

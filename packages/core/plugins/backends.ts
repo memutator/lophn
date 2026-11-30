@@ -11,6 +11,7 @@ import {
   type PluginSettingValues,
   type ValueOwner,
 } from "../../protocol/plugins/mod.ts";
+import type { PluginCopyPort } from "./copies.ts";
 import type { PluginFailures, PluginLogs } from "./records.ts";
 import type { PluginValues } from "./values.ts";
 
@@ -18,6 +19,7 @@ import type { PluginValues } from "./values.ts";
 // 죽으면 1초, 4초, 16초 뒤에 다시 띄우고 5분 안에 네 번째로 죽으면 `failed`로 둔다(`plugins/reload`나 켜기로만 다시 뜬다).
 // `ready`를 10초 안에 받지 못하면 `start_failed`다. 멈출 때 `stop`을 보내고 2초 뒤에도 살아 있으면 끈다.
 // 돌지 않는 backend에는 보내지 않는다(쌓아 두지 않는다: event는 켜져 있는 동안만 받는다).
+// 띄울 때마다(다시 띄울 때도) 승인한 hash의 사본(`copies.ts`)을 받아 그 폴더에서 띄운다. 사본의 hash가 승인한 것과 다르면 띄우지 않는다.
 
 export const BACKEND_READY_MS = 10_000;
 export const BACKEND_STOP_MS = 2_000;
@@ -54,10 +56,11 @@ export type BackendChild = {
   kill(): void;
 };
 export type LaunchBackend = (input: {
+  // 승인한 hash의 사본 폴더다.
   dir: string;
   // 폴더 안 상대 경로다.
   entry: string;
-}) => BackendChild;
+}) => BackendChild | Promise<BackendChild>;
 
 export type Timers = {
   set(run: () => void, ms: number): unknown;
@@ -67,6 +70,7 @@ export type Timers = {
 export type BackendStatus = "none" | "running" | "restarting" | "failed";
 
 export type BackendStart = {
+  // plugin의 폴더다(사본의 원본). 띄우는 것은 이것의 사본이다.
   dir: string;
   entry: string;
   sha256: string;
@@ -75,13 +79,30 @@ export type BackendStart = {
 // ensure: 이미 돌거나 `failed`이면 그대로 둔다. retry: `failed`였으면 다시 띄운다. restart: 늘 멈추고 다시 띄운다.
 export type StartMode = "ensure" | "retry" | "restart";
 
-// `harness.*`의 call 메시지는 `plugin-harness-load`가 이 자리에서 맞춘다.
-type HookLike = Extract<CoreToBackendMessage, { type: "hook" }>;
+// 답을 기다리는 메시지다. hook은 `hook_result`로, `harness.*`는 `harness.result`로 답이 온다.
+type Asked = Extract<
+  CoreToBackendMessage,
+  {
+    type:
+      | "hook"
+      | "harness.catalog"
+      | "harness.start"
+      | "harness.stop"
+      | "harness.sessions"
+      | "harness.rewind_preview"
+      | "harness.exit_tui";
+  }
+>;
 type DistributiveOmit<T, K extends string> = T extends unknown
   ? Omit<T, K>
   : never;
-export type AskMessage = DistributiveOmit<HookLike, "call">;
-export type AskReason = "not_running" | "timeout" | "exited" | "handler_threw";
+export type AskMessage = DistributiveOmit<Asked, "call">;
+export type AskReason =
+  | "not_running"
+  | "timeout"
+  | "exited"
+  | "handler_threw"
+  | "cancelled";
 
 export type PluginBackends = {
   start(
@@ -93,11 +114,13 @@ export type PluginBackends = {
   stopAll(): Promise<void>;
   // 돌지 않으면 보내지 않고 false다.
   send(plugin: string, message: CoreToBackendMessage): boolean;
-  // 답(`hook_result`의 result)을 기다린다. 실패는 `unavailable`이고 `details.reason`이 갈래다.
+  // 답(`hook_result`의 result, `harness.result`의 value)을 기다린다. 실패는 `unavailable`이고 `details.reason`이 갈래다.
+  // `harness.result`가 낸 오류는 그 오류 그대로다. `signal`이 서면 backend에 `harness.cancel`을 보내고 `cancelled`로 끝낸다.
   ask(
     plugin: string,
     message: AskMessage,
     deadlineMs: number,
+    signal?: AbortSignal,
   ): Promise<Result<unknown>>;
   // backend가 보낸 메시지를 듣는다. 돌려준 함수로 푼다.
   on<T extends BackendToCoreMessage["type"]>(
@@ -132,6 +155,7 @@ type Entry = {
 
 export function createPluginBackends(deps: {
   launch: LaunchBackend;
+  copy: PluginCopyPort;
   timers: Timers;
   nowMs(): number;
   ids: IdSource;
@@ -263,6 +287,19 @@ export function createPluginBackends(deps: {
         }
         break;
       }
+      case "harness.result": {
+        const ask = entry.asks.get(message.call);
+        if (ask !== undefined) {
+          deps.timers.clear(ask.timer);
+          entry.asks.delete(message.call);
+          ask.resolve(
+            message.result.ok
+              ? ok(message.result.value)
+              : err(message.result.error),
+          );
+        }
+        break;
+      }
       case "set_value": {
         const contribution = deps.contributionOf(
           entry.plugin,
@@ -324,23 +361,38 @@ export function createPluginBackends(deps: {
     }
   }
 
-  function spawn(entry: Entry): void {
+  async function spawn(entry: Entry): Promise<void> {
     entry.generation += 1;
     const generation = entry.generation;
     const live = () => entry.generation === generation;
     let child: BackendChild;
     try {
-      child = deps.launch({
+      const copied = await deps.copy(entry.plugin, {
         dir: entry.source.dir,
+        sha256: entry.source.sha256,
+      });
+      if (!live()) return;
+      if (!copied.ok) {
+        startMissed(entry, copied.error.message);
+        return;
+      }
+      child = await deps.launch({
+        dir: copied.value,
         entry: entry.source.entry,
       });
+      if (!live()) {
+        child.kill();
+        return;
+      }
     } catch (thrown) {
-      startMissed(
-        entry,
-        thrown instanceof Error
-          ? thrown.message
-          : "could not start the backend",
-      );
+      if (live()) {
+        startMissed(
+          entry,
+          thrown instanceof Error
+            ? thrown.message
+            : "could not start the backend",
+        );
+      }
       return;
     }
     entry.child = child;
@@ -440,7 +492,7 @@ export function createPluginBackends(deps: {
         asks: new Map(),
       };
       entries.set(plugin, entry);
-      spawn(entry);
+      void spawn(entry);
       return await entry.ready;
     },
     stop,
@@ -453,7 +505,7 @@ export function createPluginBackends(deps: {
       entry.child.send(message);
       return true;
     },
-    ask(plugin, message, deadlineMs) {
+    ask(plugin, message, deadlineMs, signal) {
       const entry = entries.get(plugin);
       if (entry?.phase !== "running" || entry.child === null) {
         return Promise.resolve(
@@ -461,6 +513,15 @@ export function createPluginBackends(deps: {
             code: "unavailable",
             message: "plugin backend is not running",
             details: { reason: "not_running" satisfies AskReason },
+          }),
+        );
+      }
+      if (signal?.aborted === true) {
+        return Promise.resolve(
+          err({
+            code: "unavailable",
+            message: "cancelled",
+            details: { reason: "cancelled" satisfies AskReason },
           }),
         );
       }
@@ -478,6 +539,20 @@ export function createPluginBackends(deps: {
           );
         }, deadlineMs);
         entry.asks.set(call, { resolve, timer });
+        const cancel = () => {
+          if (entry.asks.delete(call)) {
+            deps.timers.clear(timer);
+            child.send({ type: "harness.cancel", call });
+            resolve(
+              err({
+                code: "unavailable",
+                message: "cancelled",
+                details: { reason: "cancelled" satisfies AskReason },
+              }),
+            );
+          }
+        };
+        signal?.addEventListener("abort", cancel, { once: true });
         child.send({ ...message, call } as CoreToBackendMessage);
       });
     },

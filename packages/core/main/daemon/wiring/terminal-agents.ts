@@ -69,7 +69,10 @@ import type { Output } from "../../../../protocol/server/mod.ts";
 import { workflowOriginSchema } from "../../../../protocol/workflows/origin.ts";
 import { codingAgentsSetting, shellSettings } from "../../../config/mod.ts";
 import { HARNESS_GUI_ADAPTERS } from "../../../harness-gui/index.ts";
-import { createHarnessRegistry } from "../../../harness-registry/mod.ts";
+import {
+  createHarnessRegistry,
+  type HarnessEntry,
+} from "../../../harness-registry/mod.ts";
 import { platformRootFrom } from "../../../install-and-update/mod.ts";
 import {
   loadSession,
@@ -239,6 +242,20 @@ type Setup = {
   skillSync: ReturnType<typeof createSkillSync>;
   log: (message: string) => void;
 };
+
+// 등록의 plugin GUI harness가 `<command> --gui`로 서게 하는 (명령, harness) 쌍이다.
+function pluginGuiCommands(
+  entries: readonly HarnessEntry[],
+): { command: string; harness: string }[] {
+  return entries.flatMap((entry) =>
+    entry.owner.kind === "plugin" && entry.gui !== null
+      ? entry.terminal.commands.map((command) => ({
+          command,
+          harness: entry.id,
+        }))
+      : [],
+  );
+}
 
 export const terminalAgentsWiring: WiringFactory = () => {
   let setup: Setup | undefined;
@@ -530,21 +547,28 @@ export const terminalAgentsWiring: WiringFactory = () => {
               hooksLive = !stopped;
               // 사람 터미널의 codex·opencode가 shared server가 아니라 이 탭의 env로 hook을 보내게 하고, `<harness> gui`가 그 탭의
               // hook socket으로 닿게 하는 함수다. 쓰지 못해도 hook은 그대로 쓴다.
-              try {
-                shellInit = writeShellInit(
-                  {
-                    mkdir: (path) => void mkdirSync(path, { recursive: true }),
-                    write: (path, text) =>
-                      writeFileSync(path, text, { mode: 0o600 }),
-                  },
-                  at.dir,
-                  // 터미널 env에는 LOPHN_CLI가 없다. core가 고른 launcher 경로를 함수에 넣는다.
-                  ctx.personEnv.cli ?? "lophn",
-                  process.platform,
-                );
-              } catch (cause) {
-                log(`shell integration is off: ${String(cause)}`);
-              }
+              const writeInit = () => {
+                try {
+                  shellInit = writeShellInit(
+                    {
+                      mkdir: (path) =>
+                        void mkdirSync(path, { recursive: true }),
+                      write: (path, text) =>
+                        writeFileSync(path, text, { mode: 0o600 }),
+                    },
+                    at.dir,
+                    // 터미널 env에는 LOPHN_CLI가 없다. core가 고른 launcher 경로를 함수에 넣는다.
+                    ctx.personEnv.cli ?? "lophn",
+                    process.platform,
+                    pluginGuiCommands(ctx.harnessRegistry.list()),
+                  );
+                } catch (cause) {
+                  log(`shell integration is off: ${String(cause)}`);
+                }
+              };
+              writeInit();
+              // 등록이 바뀌면 다시 쓴다. 이미 열린 터미널은 다음 터미널부터 받는다.
+              if (!stopped) offs.push(ctx.harnessRegistry.subscribe(writeInit));
               return started;
             },
             (cause) => {

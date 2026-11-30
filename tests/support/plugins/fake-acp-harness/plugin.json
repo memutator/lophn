@@ -1,0 +1,28 @@
+{
+  "id": "fake-acp-harness",
+  "name": "Fake ACP harness",
+  "description": "A harness that answers over ACP from a recording. For tests and for trying the plugin harness path by hand.",
+  "contract": "1.0.0",
+  "contributes": [
+    {
+      "kind": "harness",
+      "id": "fake",
+      "label": "Fake ACP",
+      "terminal": {
+        "commands": ["fake-acp"],
+        "process": {},
+        "version_probe": null,
+        "interrupt_keys": [],
+        "skill_dir": null,
+        "hook": null,
+        "events": {},
+        "stdout": {},
+        "session": { "id": [], "name": [], "resume": null }
+      },
+      "gui": {
+        "acp": { "command": ["node", "./fake-acp.mjs"], "dialect": false }
+      },
+      "runtime": true
+    }
+  ]
+}

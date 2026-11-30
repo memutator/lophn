@@ -9,11 +9,7 @@ import type {
   AcpToolDetail,
   AcpToolItem,
 } from "../../../protocol/acp/items.ts";
-import type {
-  AcpCommand,
-  AcpModelGroup,
-} from "../../../protocol/acp/session.ts";
-import type { AcpApprovalSubject } from "../../../protocol/approvals/gate-call.ts";
+import type { AcpModelGroup } from "../../../protocol/acp/session.ts";
 import {
   readAntigravityChildTranscript,
   readAntigravityChildWork,
@@ -30,36 +26,33 @@ import type {
   ReactiveWakeupTimers,
   SlashCommandClass,
 } from "./dialect.ts";
+import {
+  ACP_CHILD_POLL_MS,
+  ACP_CLIENT_VERSION,
+  ACP_REPLAY_QUIET_MS,
+  approvalSubject,
+  arr,
+  contentDiff,
+  contentText,
+  DEFAULT_REACTIVE_TIMERS,
+  oneLine,
+  parseConfigOptions,
+  pick,
+  RESUME_COMMANDS,
+  rec,
+  relativePath,
+  shq,
+  str,
+} from "./standard-dialect.ts";
 import { computeTextDiff } from "./text-diff.ts";
 import type { Json } from "./transport.ts";
 
 export const AGY_RECORDED_VERSION = "1.5.9";
-export const AGY_CLIENT_VERSION = "0.0.0";
-export const AGY_REPLAY_QUIET_MS = 200;
-export const AGY_CHILD_POLL_MS = 1000;
-
-export const DEFAULT_AGY_REACTIVE_TIMERS: ReactiveWakeupTimers = {
-  usageSettleMs: 500,
-  quietMs: 20_000,
-  runningToolsQuietMs: 120_000,
-  maxHoldMs: 30 * 60_000,
-};
 
 const EFFORT_ORDER = ["low", "medium", "high"];
 const WITHHELD_COMMANDS = ["logout"] as const;
 const MAINTENANCE_COMMANDS = new Set(["compact"]);
 const LOCAL_COMMANDS_SET = new Set(["resume"]);
-
-const ADAPTER_COMMANDS: readonly AcpCommand[] = [
-  {
-    name: "resume",
-    aliases: [],
-    description: "Open an earlier conversation in this folder",
-    argument_hint: null,
-    source: "harness",
-    opens: "resume",
-  },
-];
 
 const AGY_ACP_BOOL_FLAGS = new Set([
   "--dangerously-skip-permissions",
@@ -109,24 +102,10 @@ const SUBAGENT_TOOL_NAMES = new Set([
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: strip ANSI color escapes from shell output.
 const ANSI = /\u001b\[[0-9;]*m/g;
-const POSIX_SAFE = /^[A-Za-z0-9._/:=+@-]+$/;
 
-const isRec = (value: unknown): value is Json =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-const rec = (value: unknown): Json => (isRec(value) ? value : {});
-const arr = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
-const str = (value: unknown): string =>
-  typeof value === "string" ? value : "";
 const plain = (text: string): string => text.replace(ANSI, "");
 const capital = (word: string): string =>
   word.charAt(0).toUpperCase() + word.slice(1);
-const shq = (value: string): string =>
-  POSIX_SAFE.test(value) ? value : `'${value.replace(/'/g, "'\\''")}'`;
-const oneLine = (text: string, max: number): string =>
-  text
-    .replace(/\s*\n\s*/g, " ")
-    .trim()
-    .slice(0, max);
 const countLines = (text: string): number =>
   text === "" ? 0 : text.replace(/\n$/, "").split("\n").length;
 
@@ -164,15 +143,6 @@ function initialEditCounts(args: Json): { added: number; removed: number } {
     removed: 0,
   };
 }
-const relativePath = (cwd: string, path: string): string =>
-  path.startsWith(`${cwd}/`) ? path.slice(cwd.length + 1) : path;
-const pick = (args: Json, keys: readonly string[]): string => {
-  for (const key of keys) {
-    const value = str(args[key]);
-    if (value !== "") return value;
-  }
-  return "";
-};
 
 /** Semver comparison `version >= min`. Unparseable/empty versions return true (modern default). */
 export function isAgyVersionAtLeast(
@@ -253,24 +223,6 @@ export function parseAgyLaunchSpec(raw: readonly string[]): LaunchSpec {
       ...(mode === undefined ? {} : { mode }),
     },
   };
-}
-
-export function parseAgyConfigs(list: unknown): ConfigOption[] {
-  if (!Array.isArray(list)) return [];
-  return list.map(rec).flatMap((one) => {
-    const options: ConfigOptionChoice[] = arr(one.options).flatMap((option) => {
-      const inner = rec(option);
-      const flat = Array.isArray(inner.options) ? inner.options : [inner];
-      return flat.map(rec).map((it) => ({
-        value: str(it.value),
-        name: str(it.name) || str(it.value),
-        description: str(it.description) || null,
-      }));
-    });
-    return str(one.id) === ""
-      ? []
-      : [{ id: str(one.id), current: str(one.currentValue), options }];
-  });
 }
 
 function effortsOf(
@@ -433,7 +385,7 @@ export function createAntigravityDialect(
     );
 
   const reactiveTimers: ReactiveWakeupTimers = {
-    ...DEFAULT_AGY_REACTIVE_TIMERS,
+    ...DEFAULT_REACTIVE_TIMERS,
     ...options.reactiveTimers,
   };
 
@@ -441,7 +393,7 @@ export function createAntigravityDialect(
     id: "antigravity",
     command: "agy",
     label: "Antigravity",
-    clientInfo: { name: "lophn", version: AGY_CLIENT_VERSION },
+    clientInfo: { name: "lophn", version: ACP_CLIENT_VERSION },
     clientCapabilities: {
       fs: { readTextFile: false, writeTextFile: false },
       terminal: false,
@@ -449,12 +401,12 @@ export function createAntigravityDialect(
     },
     resumePreference: "resume",
     loadReplayQuietPeriodMs:
-      options.loadReplayQuietPeriodMs ?? AGY_REPLAY_QUIET_MS,
+      options.loadReplayQuietPeriodMs ?? ACP_REPLAY_QUIET_MS,
     reactiveWakeups: true,
     reactiveTimers,
     withheldCommands: WITHHELD_COMMANDS,
-    localCommands: ADAPTER_COMMANDS,
-    childPollIntervalMs: options.childPollIntervalMs ?? AGY_CHILD_POLL_MS,
+    localCommands: RESUME_COMMANDS,
+    childPollIntervalMs: options.childPollIntervalMs ?? ACP_CHILD_POLL_MS,
 
     buildLaunchSpec: parseAgyLaunchSpec,
 
@@ -554,41 +506,13 @@ export function createAntigravityDialect(
           (tool.kind === "execute" ? text.replace(SHELL_HEADER, "") : text) ||
           null;
       } else {
-        const text = arr(rawUpdate.content)
-          .map((one) => {
-            const inner = rec(rec(one).content);
-            return rec(one).type === "content" ? str(inner.text) : "";
-          })
-          .join("");
-        output = text === "" ? null : text;
+        output = contentText(rawUpdate) || null;
       }
 
-      let diffDetail: AcpToolDetail | null = null;
-      const diff = arr(rawUpdate.content)
-        .map(rec)
-        .find((one) => one.type === "diff");
-      if (diff !== undefined) {
-        const path = str(diff.path).trim();
-        if (path !== "") {
-          const document = isAbsolute(path) ? path : join(cwd, path);
-          const computed = computeTextDiff(
-            typeof diff.oldText === "string" ? diff.oldText : undefined,
-            str(diff.newText),
-          );
-          diffDetail = {
-            kind: "edit",
-            document,
-            path: relativePath(cwd, document),
-            added: computed.added,
-            removed: computed.removed,
-          };
-          // Store minimal hunks in output when the tool produced no text output,
-          // so large/path-only edits still render a compact diff with real line numbers.
-          if (output === null && computed.patch !== null) {
-            output = computed.patch;
-          }
-        }
-      }
+      // 도구가 글을 내지 않았으면 diff의 compact hunk를 본문으로 둔다. 큰 edit도 줄 번호가 맞는 diff로 그려진다.
+      const diff = contentDiff(rawUpdate, cwd);
+      if (output === null && diff?.patch != null) output = diff.patch;
+      const diffDetail: AcpToolDetail | null = diff?.detail ?? null;
       return { output, diffDetail };
     },
 
@@ -629,34 +553,14 @@ export function createAntigravityDialect(
       const args = call?.args ?? rec(tc.rawInput);
       const command = pick(args, COMMAND_KEYS);
 
-      let subject: AcpApprovalSubject;
-      if (kind === "execute" && command !== "") {
-        subject = { kind: "shell", command };
-      } else if (kind === "edit" && call !== undefined && call.path !== "") {
-        subject = {
-          kind: "file_change",
-          changes: [
-            {
-              path: relativePath(cwd, call.path),
-              change: name.includes("write") ? "create" : "update",
-              added: null,
-              removed: null,
-            },
-          ],
-        };
-      } else {
-        subject = {
-          kind: "mcp_tool",
-          server: "antigravity",
-          tool: name || "tool",
-          effect:
-            kind === "read" || kind === "search"
-              ? "read"
-              : kind === "edit"
-                ? "write"
-                : "external",
-        };
-      }
+      const subject = approvalSubject({
+        server: "antigravity",
+        kind,
+        name,
+        command,
+        call,
+        cwd,
+      });
 
       const hasAlways = options.some((one) => one.kind === "allow_always");
       return {
@@ -678,7 +582,7 @@ export function createAntigravityDialect(
       return text.trim().replace(/^⚠\s*/u, "");
     },
 
-    parseConfigs: parseAgyConfigs,
+    parseConfigs: parseConfigOptions,
     buildModelGroups: buildAgyModelGroups,
 
     formatMaintenanceOutput(command, context) {

@@ -1,7 +1,7 @@
 id: plugin-backend-import-after-hash
 title: 승인한 뒤 backend를 띄우는 사이에 file이 바뀌면 승인하지 않은 plugin code가 돈다
 kind: bug
-status: open
+status: fixed
 topic: extension
 modules: [packages/core/plugins]
 now: |
@@ -19,3 +19,6 @@ fix: |
   - (작음) 자식이 `ready`에 import한 file들의 hash를 실어 보내고 core가 견주어 다르면 멈춘다. import한 뒤라 한 번은 돈다.
 decided: |
   막는다(agent): 승인 경계는 agent가 만든 code의 실수를 막는 장치라 AGENTS.md "속도"에서 남기는 쪽이다. 사본에서 import하는 안으로 한다.
+closed: |
+  backend 자식은 승인한 hash의 사본(`<data root>/plugin-copies/<id>/<sha256>/`)에서 import하고 cwd도 사본이다(`packages/core/plugins/copies.ts`의 `approvedCopy`). 사본은 만든 뒤 hash를 다시 재어 승인한 hash와 같을 때만 쓰고, 이미 있는 사본도 띄울 때마다(다시 띄울 때도) 다시 잰다. 복사하는 사이 바뀌었으면 띄우지 않고 plugin을 다시 읽는다(`changed`). 선언만의 ACP harness가 core에서 띄우는 명령의 `./` 인자도 사본 기준이다. 옛 사본은 hash가 바뀌거나 plugin이 꺼지거나 폴더가 사라질 때 지운다.
+guard: packages/core/plugins/copies_test.ts

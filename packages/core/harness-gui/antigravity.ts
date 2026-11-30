@@ -1,19 +1,15 @@
-// Antigravity(`agy`) adapter. Thin wrapper over the shared 4-layer ACP client
-// (`./acp-client/`) and `AntigravityDialect`.
+// Antigravity(`agy`) adapter. `createAcpHarness`(plugin의 ACP harness도 쓰는 같은 함수)에 `AntigravityDialect`를 끼운 것이다.
 
 import { access, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import type { Result } from "../../base/result.ts";
 import type {
-  AcpTerminal,
   HarnessCatalogResult,
   HarnessLaunchConfig,
 } from "../../protocol/acp/mod.ts";
+import { createAcpHarness } from "./acp-client/harness.ts";
 import {
   createAntigravityDialect,
-  fetchAcpCatalog,
   type ReactiveWakeupTimers,
-  startAcpDialectSession,
 } from "./acp-client/index.ts";
 import type { HarnessGuiAdapter } from "./adapter.ts";
 
@@ -40,8 +36,8 @@ export type AntigravityIo = {
 export function createAntigravityAdapter(
   io: AntigravityIo,
 ): AntigravityAdapter {
-  const makeDialect = () =>
-    createAntigravityDialect({
+  return createAcpHarness({
+    dialect: createAntigravityDialect({
       home: io.home,
       exists: io.exists,
       ...(io.loadReplayQuietPeriodMs === undefined
@@ -53,81 +49,18 @@ export function createAntigravityAdapter(
       ...(io.reactiveTimers === undefined
         ? {}
         : { reactiveTimers: io.reactiveTimers }),
-    });
-
-  return {
-    handoff: "restart",
-    catalogScope: "global",
-    capabilities: { sessions: true },
-    fetchCatalog(options) {
-      return fetchAcpCatalog({
-        dialect: makeDialect(),
-        home: io.home,
-        ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
-        spawn: options.spawn,
-        signal: options.signal,
-      });
+    }),
+    io: {
+      home: io.home,
+      readFile: io.readFile,
+      ...(io.requestTimeoutMs === undefined
+        ? {}
+        : { requestTimeoutMs: io.requestTimeoutMs }),
+      ...(io.stopTimeouts === undefined
+        ? {}
+        : { stopTimeouts: io.stopTimeouts }),
     },
-    start({ cwd, resume, args, carry, launch, session, spawn, clock, ids }) {
-      return startAcpDialectSession({
-        dialect: makeDialect(),
-        cwd,
-        ...(resume === undefined ? {} : { resume }),
-        ...(args === undefined ? {} : { args }),
-        ...(carry === undefined ? {} : { carry }),
-        ...(launch === undefined ? {} : { launch }),
-        session,
-        spawn,
-        clock,
-        ids,
-        readFile: io.readFile,
-        ...(io.requestTimeoutMs === undefined
-          ? {}
-          : { requestTimeoutMs: io.requestTimeoutMs }),
-        ...(io.stopTimeouts === undefined
-          ? {}
-          : { stopTimeouts: io.stopTimeouts }),
-      });
-    },
-    // TUI의 agy는 Ctrl+C를 두 번 눌러야 끝난다(첫 번은 입력을 지우거나 도는 일을 멈추고 안내만 낸다). foreground가 끝난 뒤에야
-    // resolve해서 한 대화를 두 process가 같이 쥐지 않는다.
-    exitTui(terminal: AcpTerminal) {
-      return new Promise<Result<void>>((resolve) => {
-        let presses = 0;
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        const deadline = setTimeout(
-          () =>
-            finish({
-              ok: false,
-              error: {
-                code: "unavailable",
-                message: "Antigravity did not exit after Ctrl+C.",
-              },
-            }),
-          5000,
-        );
-        const off = terminal.onForegroundExit(() =>
-          finish({ ok: true, value: undefined }),
-        );
-        function finish(result: Result<void>) {
-          clearTimeout(timer);
-          clearTimeout(deadline);
-          off();
-          resolve(result);
-        }
-        function press() {
-          if (terminal.state() === "shell") {
-            return finish({ ok: true, value: undefined });
-          }
-          if (presses >= 4) return;
-          presses += 1;
-          terminal.type("\x03");
-          timer = setTimeout(press, 400);
-        }
-        press();
-      });
-    },
-  };
+  });
 }
 
 export const antigravityAdapter = createAntigravityAdapter({

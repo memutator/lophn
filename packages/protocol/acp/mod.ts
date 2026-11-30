@@ -1,5 +1,6 @@
 export * from "./agy-folder.ts";
 export * from "./bodies.ts";
+export * from "./dialect.ts";
 export * from "./gui-session.ts";
 export * from "./harness-catalog.ts";
 export * from "./input.ts";

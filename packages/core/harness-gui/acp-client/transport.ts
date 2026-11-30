@@ -4,9 +4,13 @@
 // and graceful process-group stop sequence.
 
 import { redactCredentials } from "../../../base/telemetry/log.ts";
-import type { CliProcess, CliSpawn } from "../../../protocol/acp/mod.ts";
+import type {
+  AcpJson,
+  CliProcess,
+  CliSpawn,
+} from "../../../protocol/acp/mod.ts";
 
-export type Json = Record<string, unknown>;
+export type Json = AcpJson;
 
 export type JsonRpcReply =
   | { ok: true; data: Json }

@@ -347,6 +347,35 @@ function formatDelivery(state: "queued" | "held_at_hub" | "delivered"): string {
     : state;
 }
 
+const MARK_LINES_SHOWN = 5;
+
+function exportNotes(
+  dependencies: StagedSettingsBatch["dependencies"],
+  environment: StagedSettingsBatch["environment"],
+): string[] {
+  const lines: string[] = [];
+  for (const { to, state } of dependencies) {
+    if (state === "added") lines.push(`Also sent: ${to.kind}:${to.id}`);
+    else if (state === "other_path") {
+      lines.push(`Goes another way: ${to.kind} ${to.label ?? to.id} (release)`);
+    } else if (state === "not_found") {
+      lines.push(`Not found here: ${to.kind}:${to.id}`);
+    }
+  }
+  const marks = environment?.marks ?? [];
+  if (marks.length > 0) {
+    lines.push(
+      `Depends on this computer: ${marks.length}${environment?.truncated === true ? "+" : ""} line(s)`,
+    );
+    for (const mark of marks.slice(0, MARK_LINES_SHOWN)) {
+      lines.push(
+        `  ${mark.item.kind}:${mark.item.id} ${mark.rel_path}:${mark.line} ${mark.why}`,
+      );
+    }
+  }
+  return lines;
+}
+
 function formatStagedBatch(batch: StagedSettingsBatch): string {
   const lines = [
     `${batch.id}  from ${batch.from_name} (${batch.from_machine})  state=${batch.state}  delivery=${formatDelivery(batch.delivery_state)}`,
@@ -361,6 +390,9 @@ function formatStagedBatch(batch: StagedSettingsBatch): string {
     const suffix = flags.length === 0 ? "" : ` [${flags.join("; ")}]`;
     lines.push(`  - ${item.kind}:${item.id} (${item.title})${suffix}`);
   }
+  const marks = batch.environment?.marks.length ?? 0;
+  if (marks > 0)
+    lines.push(`  depends on the sender's computer: ${marks} line(s)`);
   return lines.join("\n");
 }
 
@@ -390,7 +422,14 @@ const exportSettings = defineCommand({
       ...(input.note === undefined ? {} : { note: input.note }),
     });
     if (!sent.ok) return sent;
-    const { batch, to_machine, delivery_state, item_count } = sent.value;
+    const {
+      batch,
+      to_machine,
+      delivery_state,
+      item_count,
+      dependencies,
+      environment,
+    } = sent.value;
     const delivery = formatDelivery(delivery_state);
     return ok({
       summary: `exported ${item_count} ${item_count === 1 ? "item" : "items"} as ${batch} to ${to_machine} (${delivery})`,
@@ -400,6 +439,7 @@ const exportSettings = defineCommand({
         `to: ${to_machine}`,
         `items: ${item_count}`,
         `delivery: ${delivery}`,
+        ...exportNotes(dependencies, environment),
       ].join("\n"),
     });
   },
@@ -445,7 +485,8 @@ const apply = defineCommand({
   run: async (input, ctx) => {
     const done = await ctx.core.read(settingsExportApply, input);
     if (!done.ok) return done;
-    const { applied, requires_permission_confirmation } = done.value;
+    const { applied, requires_permission_confirmation, missing, follow_up } =
+      done.value;
     const appliedCount = applied.filter(
       (item) => item.status === "applied",
     ).length;
@@ -460,6 +501,12 @@ const apply = defineCommand({
     const lines = applied.map(
       (item) => `  ${item.kind}:${item.id} -> ${item.status}`,
     );
+    for (const target of missing) {
+      lines.push(`Missing here: ${target.kind}:${target.label ?? target.id}`);
+    }
+    if (follow_up !== null) {
+      lines.push(`Follow-up for the agent: ${follow_up}`);
+    }
     if (warning !== undefined) lines.push("", warning);
     return ok({
       summary: `applied ${appliedCount}/${applied.length} items from ${input.batch}${warnConfirm ? " (requires person confirmation)" : ""}`,

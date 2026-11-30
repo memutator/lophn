@@ -1921,6 +1921,8 @@ export function fakeWorkspaceSource(
           to_machine: to,
           delivery_state: "held_at_hub",
           item_count: items.length,
+          dependencies: [],
+          environment: null,
         },
       }),
     setWorkflowDefaults({ workflow, default_step, open, step_open, inputs }) {

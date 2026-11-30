@@ -2,7 +2,11 @@
 // layout 저장·복원만 담는다.
 // core를 직접 부르지 않고 화면이 주입한 통로만 쓴다.
 import type { CleanUpMode } from "../../../protocol/base/follow-ups.ts";
-import type { SettingsExportKind } from "../../../protocol/folder/settings-export.ts";
+import type {
+  ExportEnvironment,
+  SettingsExportDependency,
+  SettingsExportKind,
+} from "../../../protocol/folder/settings-export.ts";
 import type { PermissionMode } from "../../../protocol/lophn-agent/turn-values.ts";
 import type {
   WorkflowInputsDeclaration,
@@ -601,6 +605,8 @@ export interface WorkspaceSource {
       readonly to_machine: string;
       readonly delivery_state: "queued" | "held_at_hub" | "delivered";
       readonly item_count: number;
+      readonly dependencies: readonly SettingsExportDependency[];
+      readonly environment: ExportEnvironment | null;
     }>
   >;
   /** workflow.yaml의 기본값(default_step, open, steps.*.open, inputs.*.default)을 갱신한다. */

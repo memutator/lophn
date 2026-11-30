@@ -30,6 +30,9 @@ import { parseActor } from "../../protocol/base/mod.ts";
 import { machineDir } from "../../protocol/folder/layout.ts";
 import { decodeRecord, encodeRecord } from "../../protocol/folder/records.ts";
 import {
+  type EnvironmentMark,
+  type SettingsExportDependency,
+  type SettingsExportDependencyTarget,
   type SettingsExportFile,
   type SettingsExportItem,
   type SettingsExportKind,
@@ -41,6 +44,7 @@ import {
   stagedSettingsBatchSchema,
 } from "../../protocol/folder/settings-export.ts";
 import type { AuthenticatedContext } from "../../protocol/server/mod.ts";
+import { findEnvironmentMarks } from "./export-environment.ts";
 import { createFolderReader, createFolderWriter } from "./fs.ts";
 import { toCarryId } from "./transfers.ts";
 
@@ -274,6 +278,22 @@ export type SettingsExportDeps = {
     item: SettingsExportItem,
     overwrite: boolean,
   ): Promise<Result<"applied" | "skipped_conflict">>;
+  /** 내보낼 항목이 기대는 것(agent 정의의 skill·앱, workflow의 agent). file 정의를 읽는 parser가 바닥 밖에 있어 꽂는다. */
+  dependsOn(
+    item: SettingsExportItem,
+  ): readonly SettingsExportDependencyTarget[];
+  /** 보낼 때 환경 표시에 적는 이 컴퓨터의 home 경로와 OS. */
+  homeDir: string;
+  platform: string;
+  /** 받는 쪽에서 앱(id)이 있는지. 앱은 release와 folder sync로 오므로 없을 수 있다. */
+  appExists(id: string): boolean;
+  /** 적용한 항목에 걸린 환경 표시나 없는 것이 있을 때 그 workspace의 agent가 볼 follow-up을 쓴다(project가 null이면 Home). */
+  writeFollowUp(input: {
+    project: Id<"prj"> | null;
+    batch: StagedSettingsBatch;
+    marks: readonly EnvironmentMark[];
+    missing: readonly SettingsExportDependencyTarget[];
+  }): Result<string>;
   clock: Clock;
   random: RandomSource;
   newBatchId(): Id<"stg">;
@@ -603,6 +623,32 @@ export function createSettingsExportService(deps: SettingsExportDeps) {
     }
   }
 
+  // 적용한 항목이 기대는 것 가운데 이 컴퓨터에 없는 것이다. 적용한 자리(그 project나 data root)에서 본다. 막지 않는다.
+  function missingAfterApply(
+    batch: StagedSettingsBatch,
+    wrote: ReadonlySet<string>,
+    project: { folder: string | null } | null,
+  ): SettingsExportDependencyTarget[] {
+    const missing = new Map<string, SettingsExportDependencyTarget>();
+    for (const dependency of batch.dependencies) {
+      if (!wrote.has(`${dependency.from.kind}:${dependency.from.id}`)) continue;
+      const { to } = dependency;
+      const here =
+        to.kind === "app"
+          ? deps.appExists(to.id)
+          : to.kind === "agent"
+            ? existsSync(join(deps.dataRoot, "agents", `${to.id}.md`))
+            : [
+                ...(project?.folder
+                  ? [join(project.folder, ".lophn", "skills", to.id)]
+                  : []),
+                join(deps.dataRoot, "skills", to.id),
+              ].some((path) => existsSync(path));
+      if (!here) missing.set(`${to.kind}:${to.id}`, to);
+    }
+    return [...missing.values()];
+  }
+
   return {
     async send(
       auth: AuthenticatedContext,
@@ -651,8 +697,45 @@ export function createSettingsExportService(deps: SettingsExportDeps) {
       for (const raw of input.raw_items ?? []) {
         collected.push(raw);
       }
+
+      // 고른 항목이 기대는 것을 닫힌 집합이 될 때까지 걷는다: 실을 수 있는 것은 싣고(agent, skill) 나머지는 보인다.
+      const dependencies: SettingsExportDependency[] = [];
+      const states = new Map<string, SettingsExportDependency["state"]>(
+        collected.map((item) => [`${item.kind}:${item.id}`, "carried"]),
+      );
+      for (let at = 0; at < collected.length; at += 1) {
+        const from = collected[at]!;
+        for (const to of deps.dependsOn(from)) {
+          const key = `${to.kind}:${to.id}`;
+          let state = states.get(key);
+          if (state === undefined) {
+            state = "other_path";
+            if (to.kind !== "app") {
+              const loaded = await loadLocalItem(to.kind, to.id, project);
+              if (loaded.ok) {
+                collected.push(loaded.value);
+                state = "added";
+              } else if (loaded.error.code === "not_found") {
+                state = "not_found";
+              } else {
+                return loaded;
+              }
+            }
+            states.set(key, state);
+          }
+          dependencies.push({
+            from: { kind: from.kind, id: from.id },
+            to,
+            state,
+          });
+        }
+      }
       const verified = await verifyItemFiles(collected);
       if (!verified.ok) return verified;
+      const environment = findEnvironmentMarks(collected, {
+        home: deps.homeDir,
+        os: deps.platform,
+      });
 
       const id = deps.newBatchId();
       const now = formatAt(deps.clock.nowMs());
@@ -664,6 +747,8 @@ export function createSettingsExportService(deps: SettingsExportDeps) {
         to_machine: target.value.machine,
         project_identity: project?.identity ?? null,
         items: collected,
+        dependencies,
+        environment,
         state: "pending",
         delivery_state: deliveryState,
         note: input.note ?? null,
@@ -695,6 +780,8 @@ export function createSettingsExportService(deps: SettingsExportDeps) {
         to_machine: target.value.machine,
         delivery_state: deliveryState,
         item_count: collected.length,
+        dependencies,
+        environment,
       });
     },
 
@@ -806,6 +893,27 @@ export function createSettingsExportService(deps: SettingsExportDeps) {
         applied.push({ kind: item.kind, id: item.id, status: res.value });
       }
 
+      const wrote = new Set(
+        applied
+          .filter((row) => row.status === "applied")
+          .map((row) => `${row.kind}:${row.id}`),
+      );
+      const missing = missingAfterApply(batch, wrote, project);
+      const marks = (batch.environment?.marks ?? []).filter((mark) =>
+        wrote.has(`${mark.item.kind}:${mark.item.id}`),
+      );
+      let followUp: Id<"fup"> | null = null;
+      if (marks.length > 0 || missing.length > 0) {
+        const written = deps.writeFollowUp({
+          project: project?.id ?? null,
+          batch,
+          marks,
+          missing,
+        });
+        if (written.ok) followUp = written.value as Id<"fup">;
+        else deps.log("settings_follow_up_failed", written.error.message);
+      }
+
       const allApplied =
         !requiresPermissionConfirmation &&
         selected.length === batch.items.length &&
@@ -821,6 +929,8 @@ export function createSettingsExportService(deps: SettingsExportDeps) {
       return ok({
         applied,
         requires_permission_confirmation: requiresPermissionConfirmation,
+        missing,
+        follow_up: followUp,
       });
     },
 

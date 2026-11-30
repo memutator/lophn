@@ -219,6 +219,8 @@ test("settings export|staged|apply|dismiss handle routes and requires_person_con
               to_machine: MCH_B,
               delivery_state: "held_at_hub",
               item_count: 2,
+              dependencies: [],
+              environment: null,
             }),
           );
         }
@@ -265,6 +267,8 @@ test("settings export|staged|apply|dismiss handle routes and requires_person_con
                 },
               ],
               requires_permission_confirmation: true,
+              missing: [],
+              follow_up: null,
             }),
           );
         }

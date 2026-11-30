@@ -206,6 +206,8 @@ test("coreSyncSource.applyStagedSettings는 confirmPermissions가 true일 때만
           locked_fields: ["permissions"],
         },
       ],
+      dependencies: [],
+      environment: null,
       state: "pending",
       delivery_state: "delivered",
       note: null,

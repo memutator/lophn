@@ -704,6 +704,8 @@ test("lophn send와 lophn settings export의 --on은 machines/call이 아니라 
       to_machine: MCH,
       delivery_state: "held_at_hub",
       item_count: 1,
+      dependencies: [],
+      environment: null,
     },
   });
   const humanExport = await runOn(

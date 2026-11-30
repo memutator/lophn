@@ -2346,6 +2346,11 @@ test("settings_export: permission_rules와 locked_fields는 confirm_permissions=
       holds: async () => false,
       readPermissionRules: () => ({ global: [], projects: {} }),
       applyPermissionRules: async () => ok("applied"),
+      dependsOn: () => [],
+      homeDir: "/home/test",
+      platform: "linux",
+      appExists: () => true,
+      writeFollowUp: () => ok("fup_test"),
       clock,
       random,
       newBatchId: () => ids.newId("stg") as Id<"stg">,
@@ -2475,6 +2480,11 @@ test("settings_export: permission_rules와 locked_fields는 confirm_permissions=
         permissionRulesApplied += 1;
         return ok("applied");
       },
+      dependsOn: () => [],
+      homeDir: "/home/test",
+      platform: "linux",
+      appExists: () => true,
+      writeFollowUp: () => ok("fup_test"),
       clock,
       random,
       newBatchId: () => ids.newId("stg") as Id<"stg">,

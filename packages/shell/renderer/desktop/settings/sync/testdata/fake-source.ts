@@ -213,6 +213,8 @@ export function sampleStagedSettings(now = Date.now()): StagedSettingsBatch[] {
           locked_fields: ["permission_rules"],
         },
       ],
+      dependencies: [],
+      environment: null,
       state: "pending",
       delivery_state: "delivered",
       note: "Updated release workflow and rules from Home server",

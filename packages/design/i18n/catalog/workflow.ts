@@ -9,6 +9,12 @@ export const workflow = {
   "workflow.label.choice-one-of": "One of these, chosen during the run",
   "workflow.label.choice-pick": "Choose who starts",
   "workflow.label.copy-instance-id": "Copy ID ({id})",
+  "workflow.label.export-added": "Also sent: {names}",
+  "workflow.label.export-environment":
+    "{count, plural, one {# line depends} other {# lines depend}} on this computer. The agent there will be asked to check {count, plural, one {it} other {them}}.",
+  "workflow.label.export-not-found": "Not found on this computer: {names}",
+  "workflow.label.export-other-path":
+    "Goes another way (apps arrive with their release): {names}",
   "workflow.label.run-settings": "Run settings",
   "workflow.label.run-title": "Title",
   "workflow.label.setting-value": "{label}: {value}",

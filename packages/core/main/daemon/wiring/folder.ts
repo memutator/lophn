@@ -14,6 +14,7 @@
 import { createHash } from "node:crypto";
 import { type FSWatcher, readdirSync, watch } from "node:fs";
 import { rm } from "node:fs/promises";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { Buffer } from "node:buffer";
 import {
@@ -187,6 +188,7 @@ import {
   workspaceDepsOf,
 } from "../../../lophn-agent/workspaces/mod.ts";
 import { loadProjectCommands } from "../../../projects/commands/store.ts";
+import { appExists } from "../../../apps/lookups.ts";
 import { loadProject, loadProjects } from "../../../projects/registry/mod.ts";
 import { projectHoldingIdentity } from "../../../projects/registry/store.ts";
 import { decodeRecord } from "../../../../protocol/folder/records.ts";
@@ -220,6 +222,9 @@ import {
 } from "../../../../protocol/remote/carry.ts";
 import { openWriteLink, type WriteLink } from "../../../apps/write-link.ts";
 import type { WiringContext, WiringFactory } from "./context.ts";
+import { createDependencyReader } from "./export-closure.ts";
+import { writeImportFollowUp } from "./import-follow-up.ts";
+import { agentDirectory } from "./lophn-agent-team.ts";
 import { lanAddresses } from "./remote.ts";
 
 export type { FolderEnvironment };
@@ -2095,6 +2100,15 @@ export const folderWiring: WiringFactory = () => {
           });
           return saved.ok ? ok("applied") : saved;
         },
+        dependsOn: createDependencyReader({ sql, agentDirectory }).dependsOn,
+        homeDir: homedir(),
+        platform: process.platform,
+        appExists: (id) => appExists(sql, id),
+        writeFollowUp: (input) =>
+          writeImportFollowUp(
+            { ledgerPath: ctx.ledgerPath, clock: ctx.clock, ids, bus: ctx.bus },
+            input,
+          ),
         clock: ctx.clock,
         random: ctx.random,
         newBatchId: () => ids.newId("stg") as Id<"stg">,

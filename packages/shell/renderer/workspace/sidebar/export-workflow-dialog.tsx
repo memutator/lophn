@@ -8,7 +8,11 @@ import { Dialog } from "@lophn/ui/overlay";
 import { Button } from "@lophn/ui/primitives";
 import { useMemo, useState } from "react";
 
-import type { SettingsExportKind } from "../../../../protocol/folder/settings-export.ts";
+import type {
+  ExportEnvironment,
+  SettingsExportDependency,
+  SettingsExportKind,
+} from "../../../../protocol/folder/settings-export.ts";
 import {
   useMachinesView,
   useScopeMachine,
@@ -18,6 +22,58 @@ import type { WorkspaceSource } from "../source.ts";
 import styles from "./workflow-panel.module.css";
 
 const HERE_KEY = "__here__";
+const MARKS_SHOWN = 5;
+
+// 보낸 뒤 같이 실은 것, 다른 길로 가는 것, 못 찾은 것, 환경에 기대는 줄을 보인다. 빈 것은 그리지 않는다.
+function ExportNotes({
+  dependencies,
+  environment,
+}: {
+  dependencies: readonly SettingsExportDependency[];
+  environment: ExportEnvironment | null;
+}) {
+  const names = (state: SettingsExportDependency["state"]) =>
+    [
+      ...new Set(
+        dependencies
+          .filter((dep) => dep.state === state)
+          .map((dep) => `${dep.to.kind}:${dep.to.label ?? dep.to.id}`),
+      ),
+    ].join(", ");
+  const rows: [string, MessageKey][] = [
+    [names("added"), "workflow.label.export-added"],
+    [names("other_path"), "workflow.label.export-other-path"],
+    [names("not_found"), "workflow.label.export-not-found"],
+  ];
+  const marks = environment?.marks ?? [];
+  return (
+    <>
+      {rows.map(([text, key]) =>
+        text === "" ? null : (
+          <p key={key} className={styles.dialogNote}>
+            {t(key, { names: text })}
+          </p>
+        ),
+      )}
+      {marks.length === 0 ? null : (
+        <>
+          <p className={styles.dialogNote}>
+            {t("workflow.label.export-environment", { count: marks.length })}
+          </p>
+          <ul className={styles.dialogNote}>
+            {marks.slice(0, MARKS_SHOWN).map((mark) => (
+              <li
+                key={`${mark.item.kind}:${mark.item.id}:${mark.rel_path}:${mark.line}`}
+              >
+                {`${mark.item.kind}:${mark.item.id} ${mark.rel_path}:${mark.line}`}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </>
+  );
+}
 
 type ExtraKind = "agent" | "skill" | "project_command";
 
@@ -93,6 +149,8 @@ export function ExportWorkflowDialog({
     readonly machine: string;
     readonly deliveryState: "queued" | "held_at_hub" | "delivered";
     readonly count: number;
+    readonly dependencies: readonly SettingsExportDependency[];
+    readonly environment: ExportEnvironment | null;
   } | null>(null);
 
   const selectedMachine = useMemo(
@@ -151,6 +209,8 @@ export function ExportWorkflowDialog({
       machine: selectedMachine.label,
       deliveryState: sent.value.delivery_state,
       count: sent.value.item_count,
+      dependencies: sent.value.dependencies,
+      environment: sent.value.environment,
     });
   };
 
@@ -187,21 +247,27 @@ export function ExportWorkflowDialog({
     >
       <div className={styles.dialogBody}>
         {done !== null ? (
-          <p
-            className={styles.dialogSuccess}
-            role="status"
-            data-export-delivery={done.deliveryState}
-          >
-            {t(
-              done.deliveryState === "held_at_hub"
-                ? "workflow.dialog.export-done-held"
-                : "workflow.dialog.export-done-staged",
-              {
-                machine: done.machine,
-                count: done.count,
-              },
-            )}
-          </p>
+          <>
+            <p
+              className={styles.dialogSuccess}
+              role="status"
+              data-export-delivery={done.deliveryState}
+            >
+              {t(
+                done.deliveryState === "held_at_hub"
+                  ? "workflow.dialog.export-done-held"
+                  : "workflow.dialog.export-done-staged",
+                {
+                  machine: done.machine,
+                  count: done.count,
+                },
+              )}
+            </p>
+            <ExportNotes
+              dependencies={done.dependencies}
+              environment={done.environment}
+            />
+          </>
         ) : targets.length === 0 ? (
           <p className={styles.dialogNote}>
             {t("workflow.dialog.export-empty-machines")}

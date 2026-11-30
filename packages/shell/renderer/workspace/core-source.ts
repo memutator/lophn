@@ -9,6 +9,7 @@ import {
   WORKFLOW_MODES_SETTING_KEY,
   workflowModesSettingSchema,
 } from "../../../protocol/approvals/permission-rules.ts";
+import type { z } from "zod";
 import { settingsExportSend } from "../../../protocol/folder/settings-export.ts";
 import { jobList } from "../../../protocol/jobs/jobs.ts";
 import {
@@ -761,12 +762,7 @@ export function coreWorkspaceSource(core: CoreSource): WorkspaceSource {
             : { details: reply.error.details }),
         };
       }
-      const value = reply.value as {
-        batch: string;
-        to_machine: string;
-        delivery_state: "queued" | "held_at_hub" | "delivered";
-        item_count: number;
-      };
+      const value = reply.value as z.infer<typeof settingsExportSend.output>;
       return { ok: true, value };
     },
 

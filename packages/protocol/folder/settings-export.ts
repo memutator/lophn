@@ -33,6 +33,49 @@ export const settingsExportItemSchema = z.strictObject({
 });
 export type SettingsExportItem = z.infer<typeof settingsExportItemSchema>;
 
+const settingsExportRefSchema = z.strictObject({
+  kind: settingsExportKindSchema,
+  id: z.string().min(1).max(256),
+});
+
+// 내보낼 항목이 기대는 것이다. carried는 사람이 고른 항목, added는 기대는 것이라 같이 실은 항목,
+// other_path는 다른 길로 가는 것(앱은 release와 folder sync), not_found는 이 컴퓨터에서 실을 것을 못 찾은 것이다.
+export const settingsExportDependencyTargetSchema = z.strictObject({
+  kind: z.enum(["agent", "skill", "app"]),
+  id: z.string().min(1).max(256),
+  label: z.string().optional(),
+});
+export type SettingsExportDependencyTarget = z.infer<
+  typeof settingsExportDependencyTargetSchema
+>;
+
+export const settingsExportDependencySchema = z.strictObject({
+  from: settingsExportRefSchema,
+  to: settingsExportDependencyTargetSchema,
+  state: z.enum(["carried", "added", "other_path", "not_found"]),
+});
+export type SettingsExportDependency = z.infer<
+  typeof settingsExportDependencySchema
+>;
+
+// 보낸 쪽 환경에 기대는 줄이다. 글은 고치지 않고 찾아서 보이기만 한다.
+export const environmentMarkSchema = z.strictObject({
+  item: settingsExportRefSchema,
+  rel_path: z.string().min(1).max(512),
+  line: z.number().int().min(1),
+  text: z.string().max(200),
+  why: z.enum(["home_path", "absolute_path", "account"]),
+});
+export type EnvironmentMark = z.infer<typeof environmentMarkSchema>;
+
+export const exportEnvironmentSchema = z.strictObject({
+  os: z.string(),
+  home: z.string(),
+  marks: z.array(environmentMarkSchema).max(200),
+  truncated: z.boolean(),
+});
+export type ExportEnvironment = z.infer<typeof exportEnvironmentSchema>;
+
 export const stagedSettingsBatchSchema = z.strictObject({
   id: idSchema("stg"),
   from_machine: idSchema("mch"),
@@ -40,6 +83,9 @@ export const stagedSettingsBatchSchema = z.strictObject({
   to_machine: idSchema("mch"),
   project_identity: idSchema("pri").nullable(),
   items: z.array(settingsExportItemSchema).min(1),
+  // 새 칸은 default를 가져 이미 받아 둔 batch file도 그대로 읽힌다.
+  dependencies: z.array(settingsExportDependencySchema).default([]),
+  environment: exportEnvironmentSchema.nullable().default(null),
   state: z.enum(["pending", "applied", "dismissed"]),
   delivery_state: z.enum(["queued", "held_at_hub", "delivered"]),
   note: z.string().nullable(),
@@ -74,6 +120,8 @@ export const settingsExportSend = defineMemory({
     to_machine: idSchema("mch"),
     delivery_state: z.enum(["queued", "held_at_hub", "delivered"]),
     item_count: z.number().int().min(1),
+    dependencies: z.array(settingsExportDependencySchema),
+    environment: exportEnvironmentSchema.nullable(),
   }),
   actors: ["user"],
   errors: [
@@ -124,6 +172,10 @@ export const settingsExportApply = defineMemory({
       }),
     ),
     requires_permission_confirmation: z.boolean(),
+    // 적용한 항목이 기대는데 이 컴퓨터에 없는 것. 막지 않고 알린다.
+    missing: z.array(settingsExportDependencyTargetSchema),
+    // 환경 표시나 missing이 있으면 그 workspace의 agent가 볼 follow-up이다.
+    follow_up: idSchema("fup").nullable(),
   }),
   actors: ["user"],
   errors: [

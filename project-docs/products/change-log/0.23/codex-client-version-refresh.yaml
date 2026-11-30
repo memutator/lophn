@@ -1,5 +1,5 @@
 id: codex-client-version-refresh
-version: 0.23.204
+version: 0.23.213
 title: ChatGPT 구독 호출의 Codex client 판을 자동으로 갱신한다
 modules: [packages/core/lophn-agent, packages/core/main, packages/core/storage]
 platform_note: none

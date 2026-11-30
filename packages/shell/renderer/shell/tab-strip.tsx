@@ -132,6 +132,11 @@ export interface TabStripProps {
   onToggleFloat: (key: string) => void;
   /** 전역 float을 펴거나 접는다. */
   onToggleGlobalFloat?: (key: string) => void;
+  /**
+   * float stack 패널의 탭 줄로 쓴다. 모양과 고르기·닫기·주인 표시는 title bar의 줄과 같고, 끌기·새 탭·float chip은 없다.
+   * title bar 줄을 찾는 끌기 판정(`data-tab-strip`)에 잡히지 않는다.
+   */
+  inFloat?: boolean;
 }
 
 /** group을 얼마나 접나. groups는 고르지 않은 group, all은 고른 group의 focus 아닌 반쪽까지 아이콘만 보인다. */
@@ -159,6 +164,7 @@ export function TabStrip({
   onNewTab,
   onToggleFloat,
   onToggleGlobalFloat,
+  inFloat = false,
 }: TabStripProps) {
   const strip = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -232,7 +238,12 @@ export function TabStrip({
   };
 
   return (
-    <div ref={strip} className={styles.strip} data-tab-strip="">
+    <div
+      ref={strip}
+      className={styles.strip}
+      data-tab-strip={inFloat ? undefined : ""}
+      data-float-strip={inFloat ? "" : undefined}
+    >
       <div
         ref={list}
         className={styles.list}
@@ -297,7 +308,9 @@ export function TabStrip({
                   : undefined,
               }}
               onPointerDown={(event) => {
-                if (renaming !== null || renamingGroup !== null) return;
+                if (inFloat || renaming !== null || renamingGroup !== null) {
+                  return;
+                }
                 const target = event.target as HTMLElement;
                 if (target.closest("button, input")) return;
                 // group 칸 안의 tab을 누르면 그 tab 하나를, 칸의 빈 곳(방향 표시, bundle 머리, 가장자리)을 누르면 group 통째를 끈다.
@@ -649,26 +662,30 @@ export function TabStrip({
         })}
       </div>
 
-      <span className={styles.newTab}>
-        {newTab ?? (
-          <IconButton
-            icon={shellIcons.add}
-            label={t("shell.button.new-tab")}
-            size="sm"
-            onClick={onNewTab}
-          />
-        )}
-      </span>
-      <span className={styles.drag} />
+      {inFloat ? null : (
+        <>
+          <span className={styles.newTab}>
+            {newTab ?? (
+              <IconButton
+                icon={shellIcons.add}
+                label={t("shell.button.new-tab")}
+                size="sm"
+                onClick={onNewTab}
+              />
+            )}
+          </span>
+          <span className={styles.drag} />
 
-      <FloatChips
-        global={globalFloats}
-        desk={minimized}
-        pressed={floating}
-        className={styles.minimized}
-        onToggleGlobal={onToggleGlobalFloat}
-        onToggleDesk={onToggleFloat}
-      />
+          <FloatChips
+            global={globalFloats}
+            desk={minimized}
+            pressed={floating}
+            className={styles.minimized}
+            onToggleGlobal={onToggleGlobalFloat}
+            onToggleDesk={onToggleFloat}
+          />
+        </>
+      )}
     </div>
   );
 }

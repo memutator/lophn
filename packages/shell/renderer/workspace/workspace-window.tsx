@@ -5040,15 +5040,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
                               panel: `stack:${item.stack}`,
                               stack: desk.floats
                                 .filter((one) => one.stack === item.stack)
-                                .map((one) => ({
-                                  key: one.tab.key,
-                                  title: one.tab.title,
-                                  icon: iconOfTab(one.tab),
-                                  dot: tabKindOf(one.tab.kind)?.dotOf?.(
-                                    one.tab,
-                                    host,
-                                  ),
-                                })),
+                                .map((one) => stripTab(one.tab)),
                             }),
                         title: item.tab.title,
                         icon: iconOfTab(item.tab),

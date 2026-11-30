@@ -504,7 +504,9 @@ export function ShellScene({
 
   const toggleFloat = (key: string) =>
     patch((d) =>
-      d.floats.some((f) => f.tab.key === key && !f.minimized)
+      d.floats.some(
+        (f) => f.tab.key === key && !f.minimized && f.behind !== true,
+      )
         ? minimizeFloat(d, key)
         : restoreFloat(d, key),
     );
@@ -584,7 +586,7 @@ export function ShellScene({
   const deskChips = desk.floats.map((f) => strip(mockOf(f.tab)));
   const globalChips = globals.floats.map((f) => strip(mockOf(f.tab)));
   const pressedChips = [...globals.floats, ...desk.floats]
-    .filter((f) => !f.minimized)
+    .filter((f) => !f.minimized && f.behind !== true)
     .map((f) => f.tab.key);
 
   const frame = (
@@ -732,14 +734,7 @@ export function ShellScene({
                           panel: `stack:${item.stack}`,
                           stack: desk.floats
                             .filter((one) => one.stack === item.stack)
-                            .map((one) => {
-                              const member = mockOf(one.tab);
-                              return {
-                                key: member.key,
-                                title: member.title,
-                                icon: iconOf(member),
-                              };
-                            }),
+                            .map((one) => strip(mockOf(one.tab))),
                         }),
                     title: tab.title,
                     icon: iconOf(tab),

@@ -21,6 +21,7 @@ import {
 import { ViewLayerProvider } from "../app-frame/webview-host.tsx";
 import { actionIcons, browserIcons, shellIcons } from "../icons/mod.ts";
 import type { SessionDot } from "../parts/agent-session/activity.ts";
+import { OwnerMark } from "../parts/agent-session/owner.tsx";
 import { startPointerDrag } from "../workspace/drag.ts";
 import {
   clampFloatRect,
@@ -205,7 +206,17 @@ function FloatEntryView({
     >
       <FloatPanel
         title={float.title}
-        // bar는 title bar와 같은 탭 줄이다. 탭 하나여도 같고 stack이면 구성원이 다 선다. 주인 avatar와 상태 점은 탭이 그린다.
+        // bar는 title bar와 같은 탭 줄이다. 탭 하나여도 같고 stack이면 구성원이 다 선다. 탭에는 kind 아이콘만 두고, 주인 agent는
+        // 창 틀의 desk 단추 자리(탭 줄 앞)에 avatar와 이름으로 한 번 선다.
+        {...(float.owner === undefined
+          ? {}
+          : {
+              icon: (
+                <span className={styles.owner}>
+                  <OwnerMark owner={float.owner} named />
+                </span>
+              ),
+            })}
         tabs={
           <TabStrip
             inFloat
@@ -216,10 +227,9 @@ function FloatEntryView({
                   title: float.title,
                   icon: float.icon,
                   ...(float.dot === undefined ? {} : { dot: float.dot }),
-                  ...(float.owner === undefined ? {} : { owner: float.owner }),
                 },
               ]
-            ).map((tab) => ({ key: tab.key, tabs: [tab] }))}
+            ).map((tab) => ({ key: tab.key, tabs: [withoutOwner(tab)] }))}
             selected={float.key}
             minimized={[]}
             floating={[]}
@@ -311,4 +321,10 @@ function FloatEntryView({
       </FloatPanel>
     </div>
   );
+}
+
+// float bar의 탭은 kind 아이콘만 둔다. 주인은 bar 머리에 한 번 선다.
+function withoutOwner(tab: StripTab): StripTab {
+  const { owner, ...rest } = tab;
+  return rest;
 }

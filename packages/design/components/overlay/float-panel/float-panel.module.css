@@ -68,6 +68,15 @@
   align-self: center;
 }
 
+/* 탭 줄 앞 머리 자리(창 틀의 desk 단추 자리). */
+.lead {
+  display: inline-flex;
+  flex: none;
+  align-self: center;
+  align-items: center;
+  padding-inline-start: var(--space-4);
+}
+
 /* 맨 위 패널은 그림자만 조금 더 깊다. */
 .panel[data-active]:not([data-full]) {
   box-shadow: var(--shadow-dialog);

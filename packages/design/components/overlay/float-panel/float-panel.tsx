@@ -12,7 +12,7 @@ export interface FloatPanelProps {
   badge?: ReactNode;
   // 위 bar 오른쪽 끝. IconButton 몇 개를 호출자가 넣는다.
   actions?: ReactNode;
-  // 있으면 bar가 탭 줄이다: icon·title 자리에 이것을 그리고(badge는 탭 줄 뒤에 선다) bar 바탕이 창 틀 바탕이라 고른 탭이 본문으로 이어진다.
+  // 있으면 bar가 탭 줄이다: title 자리에 이것을 그리고(icon은 탭 줄 앞 머리 자리, badge는 탭 줄 뒤에 선다) bar 바탕이 창 틀 바탕이라 고른 탭이 본문으로 이어진다.
   // 탭(role="tab")과 단추 위의 누름은 옮기기가 아니다. title은 패널 이름(aria-label)으로만 쓴다.
   tabs?: ReactNode;
   children?: ReactNode;
@@ -110,6 +110,9 @@ export function FloatPanel({
             </>
           ) : (
             <>
+              {icon !== undefined && (
+                <span className={styles.lead}>{icon}</span>
+              )}
               <div className={styles.tabs}>{tabs}</div>
               {badge}
             </>

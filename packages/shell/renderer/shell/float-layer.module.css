@@ -33,6 +33,14 @@
   overflow: hidden;
 }
 
+/* bar 머리의 주인 agent. 창 틀의 desk 단추와 같은 작은 글이다. */
+.owner {
+  display: inline-flex;
+  align-items: center;
+  font-size: var(--type-small-size);
+  color: var(--color-text-secondary);
+}
+
 /* 패널 닫기는 창 닫기 단추처럼 hover 때 danger 빨강이다(shell-frame.module.css의 창 단추와 같다). */
 .slot [data-float-action="close"]:hover:not(:disabled) {
   color: var(--color-danger-text);

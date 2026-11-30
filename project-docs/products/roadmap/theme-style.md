@@ -52,7 +52,7 @@ lophn은 하루 종일 켜 두는 작업 화면이라 사람은 자기 데스크
 
 ### 같이 고칠 bug
 
-- 바탕 그림이 base64로 2 MiB(원본 약 1.5 MB)를 넘으면 Chromium이 `--window-wallpaper`를 무효로 만들어 그림과 gradient가 같이 사라진다. 이슈 `theme-wallpaper-over-2mib-dropped`. 아래 단계 1에서 그림 길을 바꿀 때 같이 고친다.
+- 바탕 그림이 base64로 2 MiB(원본 약 1.5 MB)를 넘으면 Chromium이 `--window-wallpaper`를 무효로 만들어 그림과 gradient가 같이 사라진다. 이슈 `theme-wallpaper-over-2mib-dropped`. 고쳤다(0.23.217, change-log `theme-wallpaper-url`): 그림은 이제 `lophn-shell://desktop/themes/` 주소로 내준다.
 - 그림 file만 바꾸면 다시 읽지 않는다. core는 `themes/`의 `.json`만 읽는다(`packages/core/config/store.ts`의 `ENTRY_SUFFIX`). `appearance.md` "열린 것".
 
 ## 플랫폼 사실 (2026-11-30 조사)
@@ -85,7 +85,7 @@ lophn은 하루 종일 켜 두는 작업 화면이라 사람은 자기 데스크
 
 ## 단계
 
-1. **창 안 유리를 끊기지 않게 한다.** 바탕 그림을 CSS 글 밖으로 뺀다(이슈 `theme-wallpaper-over-2mib-dropped`의 안 가: shell protocol이 themes 폴더 그림을 짧은 URL로 내준다). 그림 file만 바꿔도 다시 읽는다. overlay의 떠 있는 표면이 theme의 opacity와 blur를 받게 한다. overlay 문서는 shell 문서를 흐리지 못하므로, overlay 뒤 shell 화면을 흐리게 다시 그리는 대신 floating 표면을 반투명 tint와 강한 glow로 그린다(spike: overlay `WebContentsView`에서 `backdrop-filter`가 창 내용까지 보는지). 앱 화면은 template의 바탕을 `surface-card`와 backdrop으로 바꿔 앱 바탕도 유리를 따른다. 이렇게 하면 template과 SDK가 바뀌므로 `sdk-note`가 필요하다.
+1. **창 안 유리를 끊기지 않게 한다.** 그림 file만 바꿔도 다시 읽는다(그림을 주소로 내주는 일은 0.23.217에 했다). overlay의 떠 있는 표면이 theme의 opacity와 blur를 받게 한다. overlay 문서는 shell 문서를 흐리지 못하므로, overlay 뒤 shell 화면을 흐리게 다시 그리는 대신 floating 표면을 반투명 tint와 강한 glow로 그린다(spike: overlay `WebContentsView`에서 `backdrop-filter`가 창 내용까지 보는지). 앱 화면은 template의 바탕을 `surface-card`와 backdrop으로 바꿔 앱 바탕도 유리를 따른다. 이렇게 하면 template과 SDK가 바뀌므로 `sdk-note`가 필요하다.
 2. **모양 칸을 넓힌다.** 같은 theme file `shape`에 칸을 더한다.
    - `elevation`: 층(card, raised = 버튼·tab, floating = menu·dialog, inset = 입력·눌림)마다 그림자 목록이다. 그림자 하나는 `{x, y, blur, spread, color, inset?}`이고 범위가 있는 수와 hex다. 지금의 `shadow`와 `glow`는 이 칸으로 합친다(옛 칸은 data step으로 옮긴다).
    - `border`: 층마다 굵기 0~4px와 변마다 색(bevel)이다. layout을 바꾸지 않도록 굵기는 실제 `border-width`가 아니라 inset 그림자로 그린다(`appearance.md` 지키는 것 13 그대로).

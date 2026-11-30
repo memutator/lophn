@@ -730,6 +730,8 @@ flows:
     code:
       - packages/shell/main/desktop/wiring/appearance.ts
       - packages/shell/main/desktop/core/settings.ts
+      - packages/shell/main/desktop/core/wallpaper-images.ts
+      - packages/shell/main/desktop/shell-protocol.ts
       - packages/design/appearance.ts
       - packages/design/presets.ts
       - packages/design/themes.ts
@@ -742,7 +744,7 @@ flows:
       - "사본이 바뀌면 main이 shell.* 값을 parseAppearance로 다시 검사한다. 목록 밖 값(모드, 크기, 밀도, 굵기), id 모양이 아닌 theme id, theme도 #rrggbb도 아닌 accent가 하나라도 있으면 지금 모양을 둔다"
       - "글꼴 이름이 규칙(글자·숫자·공백·-·_, 1~64자)을 어기면 그 이름만 버리고 그 칸은 기본 글꼴이다. 나머지 값은 적용된다"
       - "모드마다 고른 theme을 지금 theme 목록(내장과 사본의 shell.themes 항목)에서 찾는다. 없거나 모드가 다르면 그 모드의 기본 theme이다. accent가 hex면 그 색에서 ink·focus·selection 색을 대비에 맞춰 만들어 theme 위에 덮는다"
-      - "nativeTheme.themeSource를 맞춘다. CSS(기본과 다른 hex 색, 글꼴·크기·밀도)가 옛것과 같으면 여기서 끝이다. 다르면 열린 lophn 문서마다 옛 CSS를 지우고 새로 넣는다"
+      - "nativeTheme.themeSource를 맞춘다. CSS(기본과 다른 hex 색, 글꼴·크기·밀도)가 옛것과 같으면 여기서 끝이다. 다르면 열린 lophn 문서마다 옛 CSS를 지우고 새로 넣는다. 창 바탕 그림은 CSS에 그림을 넣지 않고 주소 lophn-shell://desktop/themes/<이름>?v=<시각>-<크기>만 shell 문서의 CSS에 넣는다. shell protocol은 그 주소에서 dist를 보지 않고 themes 폴더 바로 아래의 그림 file(이름 규칙, png·jpg·webp·gif, symlink 아님, 8 MB 이하)만 내준다"
       - "desktop 창은 같은 event로 설정을 다시 읽어 자기 문서의 data-theme(모드)을 맞춘다"
     outcomes:
       - id: applied
@@ -751,6 +753,9 @@ flows:
       - id: ignored
         when: "사본의 값에 목록 밖 값이 있거나 사본을 아직 읽지 못했다. 아무것도 바뀌지 않는다"
         observe: ["process:변화가 없다"]
+      - id: wallpaper-refused
+        when: "창 바탕 그림 주소가 themes 폴더 바로 아래의 쓸 수 있는 그림 file이 아니다(이름, 종류, 폴더, symlink, 8 MB 초과, 없음). 404이고 dist의 file도 내주지 않는다. 바탕은 gradient만 남는다"
+        observe: ["response"]
       - id: save-failed
         when: "shell.* 설정 쓰기가 하나라도 실패했다(route:settings/update의 거절 포함). 화면의 줄은 먼저 바뀌었다가 저장된 값을 다시 읽어 돌아간다. 다시 읽기도 실패하면 read-failed 화면이 된다"
         observe: ["screen:new-settings-appearance"]

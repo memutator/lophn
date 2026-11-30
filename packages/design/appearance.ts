@@ -2,7 +2,7 @@
 // gallery, test가 같은 규칙을 쓴다. 값 검사도 여기 있다: Custom 글꼴 이름은 CSS 문자열 안에 들어가므로
 // 글자·숫자·공백·`-`·`_`만 받는다. 그 밖의 글자는 따옴표·괄호·세미콜론을 열 수 없는 것만 남기려는 경계다.
 // 색 값은 hex 형식만 CSS에 쓴다(theme file에서 온 값도 같다). theme의 모양 값은 범위 안의 수와 hex, 창 바탕 그림은
-// main이 읽어 넘긴 base64 data URL만 쓴다.
+// main이 넘긴 themes 폴더 그림의 `lophn-shell://desktop/themes/` 주소만 쓴다.
 import { isHex6, isHexColor } from "./color.ts";
 import { flatten, tokenVar } from "./flatten.ts";
 import {
@@ -242,16 +242,16 @@ export function modeColors(
   };
 }
 
-/** 창 바탕 그림 file 이름 → CSS에 넣을 data URL. 없거나 읽지 못하면 undefined다. main만 file을 읽는다. */
+/** 창 바탕 그림 file 이름 → shell 문서가 읽는 그림 주소. 없거나 쓸 수 없으면 undefined다. main만 file을 본다. */
 export type WallpaperImages = (file: string) => string | undefined;
 
-// base64 글자만이라 따옴표나 괄호를 열 수 없다.
-const DATA_URL =
-  /^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/;
+// 글자가 percent-encoding한 이름과 숫자뿐이라 따옴표나 괄호를 열 수 없다.
+const WALLPAPER_URL =
+  /^lophn-shell:\/\/desktop\/themes\/[A-Za-z0-9_.%-]+\?v=[0-9]+-[0-9]+$/;
 
 /** 창 바탕 그림으로 CSS에 넣는 값인가. */
-export function isWallpaperDataUrl(value: unknown): value is string {
-  return typeof value === "string" && DATA_URL.test(value);
+export function isWallpaperUrl(value: unknown): value is string {
+  return typeof value === "string" && WALLPAPER_URL.test(value);
 }
 
 const RADIUS_STEPS = ["xs", "sm", "md", "lg", "xl"] as const;
@@ -267,7 +267,7 @@ function wallpaperValue(
     wallpaper?.image !== undefined && isImageFile(wallpaper.image)
       ? images?.(wallpaper.image)
       : undefined;
-  if (isWallpaperDataUrl(image)) layers.push(`url("${image}")`);
+  if (isWallpaperUrl(image)) layers.push(`url("${image}")`);
   const gradient = wallpaper?.gradient;
   if (
     gradient !== undefined &&
@@ -344,7 +344,7 @@ function modeVars(
 /**
  * 기본이 아닌 선택만 token을 덮어쓰는 CSS. 모두 기본이면 빈 문자열이다. light 블록은 light theme의 색·모양과
  * 글꼴·크기·밀도, dark 블록은 dark theme의 색·모양이다. `themes`는 고를 수 있는 theme(내장과 theme file)이고,
- * `images`는 창 바탕 그림을 data URL로 준다(없으면 그림 없이 gradient만).
+ * `images`는 창 바탕 그림의 주소를 준다(없으면 그림 없이 gradient만).
  * tokens.css와 같은 구조(기본 → data-theme=dark → OS가 dark이고 data-theme≠light)이고, 그 규칙보다
  * 선택자 우선순위가 한 칸 높아 문서 안 stylesheet 순서와 상관없이 이긴다. 그래서 light 블록의 값은 dark에서도
  * 이긴다: 한 모드에서라도 바뀐 변수는 두 블록에 다 쓴다.

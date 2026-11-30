@@ -463,6 +463,7 @@ export function register(
     );
     const serve = createShellHandler({
       distDir: ctx.rendererDist(),
+      themesDir: join(ctx.dataRoot, "themes"),
       pluginBundle: async (input) => {
         const reply = await ctx.coreInternal(
           "read",

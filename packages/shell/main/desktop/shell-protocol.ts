@@ -1,9 +1,11 @@
-// lophn-shell:// 은 renderer build 출력 폴더의 설치 파일만 내준다.
+// lophn-shell:// 은 renderer build 출력 폴더의 설치 파일만 내준다. 예외는 core가 준 plugin 글과 theme의 창 바탕 그림이다.
 // path traversal과 폴더 밖 symlink는 거절하고, 모든 응답에 CSP를 붙인다.
 import { lstat, readFile, realpath } from "node:fs/promises";
-import { extname, isAbsolute, resolve, sep } from "node:path";
+import { extname, isAbsolute, join, resolve, sep } from "node:path";
 
+import { isImageFile } from "../../../design/themes.ts";
 import { pluginIdSchema } from "../../../protocol/plugins/ids.ts";
+import { MAX_WALLPAPER_BYTES, wallpaperMime } from "./core/wallpaper-images.ts";
 import { SHELL_SCHEME } from "./security.ts";
 
 const SHELL_CSP = [
@@ -77,7 +79,9 @@ interface ShellResponse {
 }
 
 interface FileSystem {
-  lstat(path: string): Promise<{ isSymbolicLink(): boolean }>;
+  lstat(
+    path: string,
+  ): Promise<{ isSymbolicLink(): boolean; isFile(): boolean; size: number }>;
   realpath(path: string): Promise<string>;
   readFile(path: string): Promise<Uint8Array>;
 }
@@ -122,6 +126,41 @@ interface ShellHandlerOptions {
   fs?: FileSystem;
   /** 켜진 plugin의 묶은 ui 글. core가 hash를 본 뒤 내준다. 없거나 null이면 404다. */
   pluginBundle?(input: PluginBundleInput): Promise<string | null>;
+  /** theme의 창 바탕 그림 폴더(`<data root>/themes`). 없으면 그림 주소는 404다. */
+  themesDir?: string;
+}
+
+// `/themes/<file>`. 이름은 그림 file 규칙(경로 구분자와 앞의 `.`가 없다)이라 폴더 밖이나 하위 폴더를 가리킬 수 없다.
+// symlink는 폴더 밖으로 샐 수 있어 내주지 않는다.
+async function wallpaperFile(
+  fs: FileSystem,
+  folder: string,
+  encoded: string,
+  head: boolean,
+): Promise<ShellResponse> {
+  let name: string;
+  try {
+    name = decodeURIComponent(encoded);
+  } catch {
+    return empty(404);
+  }
+  const type = isImageFile(name) ? wallpaperMime(name) : undefined;
+  if (type === undefined) return empty(404);
+  const file = join(folder, name);
+  try {
+    const stat = await fs.lstat(file);
+    if (
+      stat.isSymbolicLink() ||
+      !stat.isFile() ||
+      stat.size > MAX_WALLPAPER_BYTES
+    ) {
+      return empty(404);
+    }
+    const body = head ? null : await fs.readFile(file);
+    return { status: 200, headers: headers(type), body };
+  } catch {
+    return empty(404);
+  }
 }
 
 // `/plugins/<id>/<sha256>/<file>` 꼴만 받는다. 디코드하지 않으므로 `..`·`%2e`·`\`는 꼴에서 걸린다.
@@ -173,6 +212,16 @@ export function createShellHandler(
         headers: headers(PLUGIN_FILE_TYPE[input.file] as string),
         body: request.method === "HEAD" ? null : new TextEncoder().encode(text),
       };
+    }
+    // 그림 주소도 dist를 보지 않는다.
+    if (url.host === "desktop" && url.pathname.startsWith("/themes/")) {
+      if (options.themesDir === undefined) return empty(404);
+      return wallpaperFile(
+        fs,
+        resolve(options.themesDir),
+        url.pathname.slice("/themes/".length),
+        request.method === "HEAD",
+      );
     }
     const file = safeJoin(distDir, `/${url.host}${url.pathname}`);
     if (file === null || file === distDir) return empty(404);

@@ -129,7 +129,7 @@ test("theme file의 값은 hex 색만 CSS에 들어간다", () => {
 
 // theme의 모양 값도 모든 문서의 CSS가 된다. 범위 안의 수, hex, base64 그림 data URL 말고는 들어가지 않는다. main은
 // parser를 거치지 않은 값도 CSS를 쓰는 자리에서 다시 본다.
-test("theme의 모양 값은 범위 안의 수, hex, 그림 data URL만 CSS에 들어간다", () => {
+test("theme의 모양 값은 범위 안의 수, hex, 그림 주소만 CSS에 들어간다", () => {
   const evil = '"); } body { display: none } /*';
   const { list } = loadThemes([
     {
@@ -180,7 +180,9 @@ test("theme의 모양 값은 범위 안의 수, hex, 그림 data URL만 CSS에 �
     },
   };
   const images = (file: string) =>
-    file === "bg.png" ? "data:image/png;base64,iVBORw0KGgo=" : evil;
+    file === "bg.png"
+      ? "lophn-shell://desktop/themes/bg.png?v=1700000000000-68"
+      : evil;
   for (const appearance of [
     {
       ...APPEARANCE_DEFAULTS,
@@ -197,7 +199,7 @@ test("theme의 모양 값은 범위 안의 수, hex, 그림 data URL만 CSS에 �
       if (!declaration.startsWith("--")) continue;
       assert.match(
         declaration,
-        /^--[a-z0-9-]+: (?:[^;{}"\\]|"data:image\/[a-z]+;base64,[A-Za-z0-9+/=]+")+;$/,
+        /^--[a-z0-9-]+: (?:[^;{}"\\]|"lophn-shell:\/\/desktop\/themes\/[A-Za-z0-9_.%-]+\?v=[0-9]+-[0-9]+")+;$/,
         line,
       );
     }
@@ -210,7 +212,7 @@ test("theme의 모양 값은 범위 안의 수, hex, 그림 data URL만 CSS에 �
   assert.ok(good.includes("--radius-md: 5px;"), good);
   assert.ok(
     good.includes(
-      '--window-wallpaper: url("data:image/png;base64,iVBORw0KGgo="), linear-gradient(180deg, #112233, #445566);',
+      '--window-wallpaper: url("lophn-shell://desktop/themes/bg.png?v=1700000000000-68"), linear-gradient(180deg, #112233, #445566);',
     ),
     good,
   );

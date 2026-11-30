@@ -1,7 +1,7 @@
 id: theme-wallpaper-over-2mib-dropped
 title: theme 바탕 그림이 base64로 2 MiB를 넘으면 그림과 gradient가 같이 사라지고 아무 알림이 없다
 kind: bug
-status: open
+status: fixed
 topic: appearance
 modules: [packages/design, packages/shell/main, packages/core/config]
 now: |
@@ -32,3 +32,10 @@ fix: |
     화질이 바뀌고, 큰 CSS를 문서마다 넣는 일은 남는다.
   - 다(작음): 한도를 1.5 MB로 낮추고 넘으면 버린다. 사람이 그림을 직접 줄여야 한다.
   어느 안이든 쓸 수 없는 그림(없음, 형식, 크기)은 theme 줄의 문제와 `settings.set`의 notes로 돌려준다. 지금은 조용히 버린다.
+closed: |
+  안 가로 고쳤다. CSS에는 그림 주소 `lophn-shell://desktop/themes/<이름>?v=<시각>-<크기>`만 들어가고
+  (`packages/shell/main/desktop/core/wallpaper-images.ts`, 검사는 `packages/design/appearance.ts`의 `isWallpaperUrl`),
+  `packages/shell/main/desktop/shell-protocol.ts`가 themes 폴더 바로 아래 그림 file만 내준다. 2.1 MB(3840x2160) 사진이 같은
+  CSP에서 그려지는 것을 Electron 44.5.1에서 확인했다. 쓸 수 없는 그림을 `settings.set` notes로 알리는 것은 하지 않았다:
+  이제 크기 경계는 8 MB이고 설정 설명과 같다.
+guard: packages/shell/main/desktop/shell-protocol_test.ts, packages/design/appearance_test.ts

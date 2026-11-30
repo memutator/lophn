@@ -27,7 +27,7 @@ main (core 설정의 사본: shell.* 값과 shell.themes 항목)
   1. 값을 다시 검사한다 (목록 밖 값이면 지금 모양을 둔다)
   2. nativeTheme.themeSource = mode
   3. 모드마다 고른 theme에 accent를 덮은 색, theme의 모양, 글꼴·크기·밀도 중 기본이 아닌 것만 token을 덮어쓰는 CSS로 만든다
-     (창 바탕 그림은 themes 폴더에서 읽어 data URL로 넣은 shell 문서용 CSS와 그림 없는 CSS 둘)
+     (창 바탕 그림의 lophn-shell 주소를 넣은 shell 문서용 CSS와 그림 없는 CSS 둘)
   4. lophn 문서(lophn-shell://, lophn-app://, lophn-artifact://. <webview> guest 포함)의
      webContents마다 insertCSS한다. 그림이 든 CSS는 lophn-shell:// 문서에만 넣는다
        - 값이 바뀌면 옛 CSS를 지우고 새 CSS를 넣는다
@@ -37,7 +37,7 @@ main (core 설정의 사본: shell.* 값과 shell.themes 항목)
 
 - 값을 main에 보내는 통로는 없다. desktop 창이 직접 쓰는 것은 자기 문서의 `data-theme`(모드)뿐이고, 같은 설정 event로 맞춘다. 나머지는 desktop 창도 앱 화면 guest와 같은 길(main의 insertCSS)로 받는다.
 - 첫 창을 열기 전(core가 아직 붙기 전, "lophn is getting ready." 화면)에는 main이 `<data root>/settings.json`과 `<data root>/themes/`를 같은 검사 규칙으로 한 번 읽어 `nativeTheme.themeSource`, 창 `backgroundColor`, 초기 CSS를 미리 맞춘다. core가 붙어 설정 사본을 읽으면 그때부터는 core 설정 사본이 정본으로 이어받는다.
-- CSS는 insertCSS로 들어가 앱 화면 guest의 CSP를 지난다. 그래서 CSS 문자열에 들어가는 값은 preset 상수, 허용 목록의 굵기, 검사한 Custom 글꼴 이름, hex 색, theme 모양의 범위 안 수, 그림 data URL뿐이다(지키는 것 3).
+- CSS는 insertCSS로 들어가 앱 화면 guest의 CSP를 지난다. 그래서 CSS 문자열에 들어가는 값은 preset 상수, 허용 목록의 굵기, 검사한 Custom 글꼴 이름, hex 색, theme 모양의 범위 안 수, 창 바탕 그림 주소뿐이다(지키는 것 3).
 - 덮어쓰는 CSS를 만드는 규칙은 순수 함수 하나이고 main, gallery, test가 같은 규칙을 쓴다. core도 설정을 받을 때 같은 규칙으로 theme과 글꼴 이름을 본다.
 - theme file이 바뀌면 설정이 바뀐 것이다. main이 CSS를 다시 만들고 Settings가 목록을 다시 받는다.
 
@@ -66,7 +66,8 @@ theme의 `shape`가 색 밖의 모양을 바꾼다. layout을 바꾸지 않는 �
 | `wallpaper` | `{ image?: file, gradient?: hex 2~4개, angle?: 0~360 }` | 창 바탕(`window.wallpaper`). shell 틀이 `surface.shell` 색 위에 cover로 깐다. 그림이 gradient 위다 |
 
 - `surface.card`는 `surface.base`를 `surface.opacity`만큼 섞은 색이다. opacity가 1이면 `surface.base` 그대로라 기본 모양은 바뀌지 않는다. card 안의 줄과 칸은 `surface.base` 그대로 불투명하다.
-- 그림 file은 `<data root>/themes/` 안의 png, jpg, webp, gif(8 MB까지)다. 이름에 경로 구분자가 없다. main이 읽어 data URL로 만들고 shell 문서에만 넣는다(shell CSP는 data: 그림을 받는다). 앱 화면과 artifact는 창 바탕을 그리지 않아 받지 않는다.
+- 그림 file은 `<data root>/themes/` 바로 아래의 png, jpg, webp, gif(8 MB까지)다. 이름에 경로 구분자가 없다. CSS에는 그림이 아니라 주소 `lophn-shell://desktop/themes/<이름>?v=<시각>-<크기>`만 들어가고, shell protocol이 그 주소에 file을 내준다(desktop 문서와 같은 origin이라 shell CSP의 `img-src 'self'`로 읽힌다). `v`는 file이 바뀌면 주소를 바꿔 옛 그림 cache를 쓰지 않게 한다. 주소는 shell 문서의 CSS에만 넣는다. 앱 화면과 artifact는 창 바탕을 그리지 않고 그 주소를 읽지도 못한다.
+- protocol은 그림 주소에서 dist를 보지 않는다. 이름 규칙에 맞는 그림 file이고, symlink가 아니고, 8 MB 이하일 때만 내주고 그 밖은 404다.
 - 모양 token도 앱 화면과 artifact에 닿는다: 모서리와 그림자는 같이 바뀐다. 앱 화면 바탕은 투명해지지 않는다.
 - 한 모드에서만 바뀐 변수(색이든 모양이든)는 덮어쓰는 CSS의 두 블록에 다 쓴다. light 블록이 우선순위가 높아 dark 모드에서도 이기기 때문이다(지키는 것 12).
 
@@ -126,7 +127,7 @@ html[data-theme="dark"] { dark 값 }
 
 1. 모든 lophn 문서(desktop 창, overlay, 보호 입력 창, 앱 화면, artifact 화면)가 같은 appearance를 받는다. 값이 바뀌면 지금 열린 문서가 바뀌고, 이후 열리는 문서와 새로 읽은 문서(dom-ready)에도 지금 CSS가 들어간다. lophn 것이 아닌 문서(devtools 등)에는 넣지 않는다.
 2. main은 core 설정의 사본에서만 값을 읽고, CSS를 만들기 전에 다시 검사한다. 고르는 값이 목록 밖이면 아무것도 바꾸지 않고 지금 모양을 둔다. 값을 받는 IPC는 없다.
-3. CSS 문자열에 들어가는 값은 preset 상수, 허용 목록의 굵기, 검사한 Custom 글꼴 이름, hex 형식(`#rgb`, `#rrggbb`, `#rrggbbaa`)의 색, theme 모양의 범위 안 유한한 수, base64 그림 data URL(`data:image/<png|jpeg|webp|gif>;base64,…`)뿐이다. 모양 값도 읽을 때와 CSS를 쓰는 자리에서 두 번 검사한다. 그림 file 이름은 경로 구분자가 없는 이름만 받아 themes 폴더 밖을 읽지 않는다. theme file의 색은 읽을 때 검사하고 CSS를 쓰는 자리에서 다시 검사한다. accent는 `#rrggbb`만 받는다. theme id는 소문자·숫자·`-`라 CSS에 들어가지 않고 목록을 찾는 데만 쓴다. Custom 글꼴 이름은 글자·숫자(Unicode, 한글 포함)·공백·`-`·`_`로 1~64자만 받는다. 따옴표, 괄호, 세미콜론, 중괄호, 역슬래시, 줄바꿈이 들어올 수 없어 CSS 문자열 밖으로 나갈 수 없다. core는 설정을 받을 때 이 규칙으로 거절하고, main은 어긴 이름만 버려 기본 글꼴로 둔다(손으로 고친 file의 값). 이것이 앱 화면 guest에 들어가는 CSS의 injection을 막는 경계다.
+3. CSS 문자열에 들어가는 값은 preset 상수, 허용 목록의 굵기, 검사한 Custom 글꼴 이름, hex 형식(`#rgb`, `#rrggbb`, `#rrggbbaa`)의 색, theme 모양의 범위 안 유한한 수, 창 바탕 그림 주소(`lophn-shell://desktop/themes/<percent-encoding한 이름>?v=<수>-<수>`)뿐이다. 모양 값도 읽을 때와 CSS를 쓰는 자리에서 두 번 검사한다. 그림 file 이름은 경로 구분자가 없는 이름만 받아 themes 폴더 밖을 읽지 않는다. theme file의 색은 읽을 때 검사하고 CSS를 쓰는 자리에서 다시 검사한다. accent는 `#rrggbb`만 받는다. theme id는 소문자·숫자·`-`라 CSS에 들어가지 않고 목록을 찾는 데만 쓴다. Custom 글꼴 이름은 글자·숫자(Unicode, 한글 포함)·공백·`-`·`_`로 1~64자만 받는다. 따옴표, 괄호, 세미콜론, 중괄호, 역슬래시, 줄바꿈이 들어올 수 없어 CSS 문자열 밖으로 나갈 수 없다. core는 설정을 받을 때 이 규칙으로 거절하고, main은 어긴 이름만 버려 기본 글꼴로 둔다(손으로 고친 file의 값). 이것이 앱 화면 guest에 들어가는 CSS의 injection을 막는 경계다.
 4. 기본이 아닌 선택만 token을 덮어쓴다. 모두 기본이면 덮어쓰는 CSS는 비어 있다. 단 artifact 문서에는 token 정의가 없으므로 CSS가 비어도 token 정의를 넣는다. scroll 막대도 OS 기본이 아니라 lophn 모양이어야 해서 `design/base.css`의 막대 규칙 사본을 같이 넣는다(body 배경·글꼴 file은 넣지 않는다. page의 것과 부딪친다).
 5. 덮어쓰는 CSS는 문서 안 stylesheet의 순서와 상관없이 token 정의를 이긴다.
 6. 색 역할이 같다. "주 행동·고른 것·켜진 것·지금 것"의 표시(primary 단추, 강조선, marker, 고른 option 바탕)는 `color.ink.background`다. `color.focus`는 키보드 focus ring, 글 넣는 칸의 focus 테두리, 끌기와 drop 신호(탭 줄 resizer, 칸 divider, drop 자리)에만 쓴다. `color.text.*`는 글자에만 쓰고 표시 색으로 쓰지 않는다. 기본 Ink는 focus·selection·`ink.soft`까지 무채색이라 화면에 accent 색이 하나뿐이다.
@@ -153,7 +154,7 @@ html[data-theme="dark"] { dark 값 }
 - theme을 색 밖으로 넓힌다: 모서리 배율, card의 투명도와 blur, 그림자 색과 glow, 창 바탕(그림, gradient). 2026-11-10의 "override는 색 token 전부"를 고친다. 간격과 크기는 여전히 열지 않는다(그때 색 밖 token을 버린 까닭이 "간격·크기가 앱 화면을 깨뜨린다"였다). preset으로 저장하고 되돌리는 것은 theme file과 theme 고르기 그대로다. plugin이 CSS를 넣는 길은 두지 않는다. 버린 안: 모양 preset을 theme과 따로 고르는 설정 줄(theme 하나가 한 모양이 아니게 되어 사람이 어디서 무엇이 바뀌는지 알기 어렵다). (사람: 넓힌다·preset으로 되돌린다·CSS는 넣지 못한다·간격과 크기는 열지 않는다, 2026-11-29 / agent: 칸과 범위)
 - 모양 값은 theme file의 `shape` 칸이다. 칸은 모양 이름이고 token 경로가 아니다. 이유: `shadow.popover` 같은 token 값은 CSS 문자열이라 경로로 열면 injection 경계를 형식으로 지킬 수 없다. 칸마다 수와 hex만 받고 CSS는 lophn이 만든다. (agent, 2026-11-29)
 - 반투명은 창 위 card(`surface.card`)에만 건다. `surface.base`를 반투명하게 하지 않는다. 이유: `surface.base`는 card 안의 sticky 머리, 덮는 칸, 입력 칸 바탕이라 비치면 글이 겹친다. 버린 안: `surface.*` 전부에 alpha(겹친 표면마다 투명도가 쌓인다). (agent, 2026-11-29)
-- 창 바탕 그림은 main이 data URL로 읽어 shell 문서에만 넣는다. 이유: shell CSP는 data: 그림만 받고, 그림이 커서 앱 화면과 artifact 문서마다 넣을 까닭이 없다. 버린 안: 새 protocol로 themes 폴더를 내주기(경계가 하나 는다). (agent, 2026-11-29)
+- 창 바탕 그림은 CSS에 data URL로 넣지 않고 shell protocol이 `lophn-shell://desktop/themes/`로 내준다. 2026-11-29의 "data URL로 넣는다"를 뒤집는다. 이유: Chromium은 2 MiB를 넘는 CSS 변수 값을 버려서, 원본 약 1.5 MB 넘는 그림(요즘 바탕화면 사진 대부분)은 그림과 gradient가 함께 사라졌고 알림도 없었다. 같은 수 MB 글이 모드 블록마다 들어가 설정이 바뀔 때마다 문서마다 다시 넣었다. 버린 안: main이 그림을 줄여 2 MiB 안에 맞추기(화질이 바뀌고 큰 CSS는 남는다), 한도를 1.5 MB로 낮추기(사람이 그림을 직접 줄여야 한다). (agent, 2026-11-30)
 - 내장 Glass와 Neon을 둔다. 이유: 모양을 바꾸는 theme을 사람이 file 없이 바로 골라 보고, agent가 `extends`로 고쳐 쓴다. (agent, 2026-11-29)
 - 한 모드의 theme만 바꿔도 덮어쓰는 CSS가 두 블록에 그 변수를 다 쓴다. 이유: light 블록(`html:root`)이 token 정의의 dark 규칙보다 우선순위가 높아, light theme만 바꾸면 dark 모드에 light 글자 색이 섰다(Cool light + Warm dark에서 dark 바탕에 어두운 글자). (agent, 2026-11-29)
 

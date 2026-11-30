@@ -2,7 +2,7 @@
 // (ctx.settings)에서 읽는다. 사본이 바뀌면 다시 검사해서 nativeTheme.themeSource를 맞추고(overlay·보호 입력 창·앱 view의
 // prefers-color-scheme), token을 덮어쓰는 CSS를 lophn 문서(shell 화면, overlay, 보호 입력 창, 앱 view)의 webContents에
 // insertCSS한다. 값이 바뀌면 옛 CSS를 지우고 새로 넣고, 문서를 새로 읽으면(dom-ready) 지금 CSS를 다시 넣는다.
-// theme의 창 바탕 그림은 data URL로 크므로 창 바탕을 그리는 shell 문서의 CSS에만 싣는다.
+// theme의 창 바탕 그림 주소는 shell protocol 주소라 다른 문서는 읽지 못하므로 창 바탕을 그리는 shell 문서의 CSS에만 싣는다.
 // 그래서 Settings 화면이 바꾸든 `lophn settings set`이나 agent가 바꾸든 같은 길로 적용된다.
 // 앱 view 문서에는 lophn 화면의 언어도 `<html data-lophn-locale>`로 적는다. `@lophn/app-ui`가 그 언어로 자기 문구를 고른다.
 import { join } from "node:path";

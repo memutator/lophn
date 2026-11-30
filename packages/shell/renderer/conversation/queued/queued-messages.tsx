@@ -1,32 +1,39 @@
 // agent가 일하는 중 보낸 메시지가 dock의 Queue card 안에 쌓이는 줄. 기본은 다음 turn에 들어가고, 줄 오른쪽 끝의
 // [Send now]를 누르면 도는 turn에 steer로 들어가 대화에 steer 표시가 붙는다. 보낸 뒤 마음이 바뀌면 글을
-// 고치거나 순서를 바꾸거나 줄을 뺀다. 글은 줄을 눌러 그 자리에서 고친다(Enter 저장, Esc 취소).
-import {
-  type KeyboardEvent,
-  type ReactElement,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+// 고치거나 순서를 바꾸거나 줄을 뺀다. 글은 줄을 눌러 그 자리에서 CodeMirror 입력칸으로 고친다(Enter 저장, Esc 취소).
+import { t } from "@lophn/i18n";
 import { Button, Icon, IconButton } from "@lophn/ui/primitives";
 import { iconPixels } from "@lophn/ui/shared";
-import { t } from "@lophn/i18n";
-
+import { type ReactElement, useEffect, useMemo, useRef, useState } from "react";
+import type { Mention } from "../../../../protocol/lophn-agent/content-block.ts";
+import type { PluginIcon } from "../../../../protocol/plugins/slots.ts";
 import {
   actionIcons,
   conversationIcons,
   workspaceIcons,
 } from "../../icons/mod.ts";
 import type { QueuedView } from "../agent-tab-source.ts";
+import { sameDraftMentions } from "../composer/mention-field.ts";
+import {
+  MentionInput,
+  type MentionInputHandle,
+  type MentionKey,
+} from "../composer/mention-input.tsx";
+import type { DraftMention } from "../drafts.ts";
+import { useMentionSources } from "../mentions/registry.ts";
 import styles from "./queued-messages.module.css";
+
+const QUEUED_EDITOR_ATTRS = {
+  "data-queued-editor": "",
+} as const;
 
 interface QueuedMessagesProps {
   items: readonly QueuedView[];
   /** 그 줄을 도는 turn에 steer로 올린다. */
   onSendNow: (id: string) => void;
   onRemove: (id: string) => void;
-  /** 그 줄의 글을 고친다. */
-  onEdit: (id: string, text: string) => void;
+  /** 그 줄의 글과 칩 범위를 고친다. */
+  onEdit: (id: string, text: string, mentions?: readonly Mention[]) => void;
   /** 그 줄을 큐 안에서 위아래로 옮긴다. */
   onMove: (id: string, direction: "up" | "down") => void;
   /** 줄의 단추를 막는다. core 통로가 끊겼을 때 host가 켠다. */
@@ -52,14 +59,18 @@ export function QueuedMessages({
 }: QueuedMessagesProps): ReactElement | null {
   const [editing, setEditing] = useState<string | null>(null);
   const [text, setText] = useState("");
-  const editor = useRef<HTMLTextAreaElement>(null);
+  const [mentions, setMentions] = useState<readonly DraftMention[]>([]);
+  const editor = useRef<MentionInputHandle>(null);
+  const sources = useMentionSources();
+  const sourceIcons = useMemo(() => {
+    const map = new Map<string, PluginIcon>();
+    for (const source of sources) map.set(source.id, source.icon);
+    return map;
+  }, [sources]);
 
   useEffect(() => {
     if (editing === null) return;
-    const element = editor.current;
-    if (element === null) return;
-    element.focus();
-    element.setSelectionRange(element.value.length, element.value.length);
+    editor.current?.focus(true);
   }, [editing]);
 
   // 보내거나 뺀 줄이 사라지면 고치던 상태도 접는다.
@@ -67,6 +78,7 @@ export function QueuedMessages({
     if (editing !== null && !items.some((item) => item.id === editing)) {
       setEditing(null);
       setText("");
+      setMentions([]);
     }
   }, [items, editing]);
 
@@ -75,6 +87,7 @@ export function QueuedMessages({
   const stop = () => {
     setEditing(null);
     setText("");
+    setMentions([]);
   };
 
   const save = (id: string) => {
@@ -83,25 +96,27 @@ export function QueuedMessages({
       stop();
       return;
     }
-    if (item.text !== text) onEdit(id, text);
+    const prevMentions: readonly DraftMention[] = item.mentions ?? [];
+    if (item.text !== text || !sameDraftMentions(prevMentions, mentions)) {
+      onEdit(id, text, mentions.length > 0 ? mentions : undefined);
+    }
     stop();
   };
 
-  const editKeyDown = (
-    event: KeyboardEvent<HTMLTextAreaElement>,
-    id: string,
-  ) => {
-    // 조합 중인 글자를 저장하거나 취소하지 않는다(composer와 같은 보호).
-    if (event.nativeEvent.isComposing) return;
-    if (event.key === "Escape") {
-      event.preventDefault();
+  const editKey = (key: MentionKey, id: string): boolean => {
+    if (key === "Escape") {
       stop();
-      return;
+      return true;
     }
-    if (event.key === "Enter" && !event.shiftKey) {
-      event.preventDefault();
+    if (key === "Enter") {
       save(id);
+      return true;
     }
+    if (key === "Shift-Enter") {
+      editor.current?.newline();
+      return true;
+    }
+    return false;
   };
 
   return (
@@ -123,18 +138,23 @@ export function QueuedMessages({
               {t("conversation.label.next-turn")}
             </span>
             {editingThis ? (
-              <textarea
-                ref={editor}
-                className={styles.editor}
-                rows={2}
-                aria-label={t("conversation.label.queued-edit-message", {
-                  text: item.text,
-                })}
-                value={text}
-                data-key-context="modal"
-                onChange={(event) => setText(event.currentTarget.value)}
-                onKeyDown={(event) => editKeyDown(event, item.id)}
-              />
+              <div className={styles.editor} data-key-context="modal">
+                <MentionInput
+                  ref={editor}
+                  text={text}
+                  mentions={mentions}
+                  ariaLabel={t("conversation.label.queued-edit-message", {
+                    text: item.text,
+                  })}
+                  contentAttributes={QUEUED_EDITOR_ATTRS}
+                  sourceIcons={sourceIcons}
+                  onKey={(key) => editKey(key, item.id)}
+                  onChange={(nextText, nextMentions) => {
+                    setText(nextText);
+                    setMentions(nextMentions);
+                  }}
+                />
+              </div>
             ) : item.uiAction !== undefined ? (
               // surface의 단추를 누른 말은 줄에서 고치지 못한다.
               <span className={styles.summary}>{item.summary}</span>
@@ -149,6 +169,7 @@ export function QueuedMessages({
                 onClick={() => {
                   setEditing(item.id);
                   setText(item.text);
+                  setMentions(item.mentions ?? []);
                 }}
               >
                 {item.summary}

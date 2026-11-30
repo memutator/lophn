@@ -1,7 +1,12 @@
 // 보낸 말 하나의 전달 상태. 보내는 중·접수됨·못 보냄·접수 확인 안 됨을
 // 구별한다. 결과를 모르면 다시 보내기보다 접수 조회를 먼저 내놓는다. 다시 보낼 때는 같은
 // 메시지 id와 idempotency key를 써서 core가 한 번만 접수한다.
+import { canonicalize } from "../../../base/mod.ts";
 import type { ContentBlock } from "../../../protocol/lophn-agent/content-block.ts";
+import {
+  contentOfBlocks,
+  MESSAGE_TEXT_CONTENT_MAX_BYTES,
+} from "../../../protocol/lophn-agent/message-content.ts";
 import type { Delivery, SendInput } from "./agent-tab-source.ts";
 
 export type { Delivery };
@@ -144,29 +149,20 @@ export function composerLocked(outgoing: Outgoing | null): boolean {
   );
 }
 
-/**
- * 사람 말 본문의 정규 직렬화 상한. lophn-agent contract의
- * MESSAGE_TEXT_CONTENT_MAX_BYTES와 같다. renderer는
- * contract schema를 bundle에 싣지 않고 이 값만 쓴다.
- */
-const MESSAGE_TEXT_MAX_BYTES = 65536;
-
-const LONE_SURROGATE =
-  /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+const encoder = new TextEncoder();
 
 /**
- * 본문 값의 정규 직렬화(RFC 8785) 바이트 수. 글 part 하나의 key는 이미 정렬된 순서라
- * JSON.stringify가 정규 형태와 같다. 짝 없는 surrogate는 정규화할 수 없어 core가
- * 거절하므로 상한을 넘은 것으로 센다.
+ * 보내기 전에 보낼 block 전체의 정규 직렬화(RFC 8785) 바이트 상한을 본다. 글과 내용 첨부(resource)를 다 센다.
+ * 짝 없는 surrogate는 정규화할 수 없어 core가 거절하므로 상한을 넘은 것으로 센다.
  */
-function contentBytes(text: string): number {
-  if (LONE_SURROGATE.test(text)) return Number.POSITIVE_INFINITY;
-  return new TextEncoder().encode(
-    JSON.stringify({ parts: [{ kind: "text", text }], schema_version: 1 }),
-  ).length;
-}
-
-/** 보내기 전에 본문 상한을 본다. 넘으면 보내지 않고 입력칸에 이유를 둔다. */
-export function fitsMessage(text: string): boolean {
-  return contentBytes(text) <= MESSAGE_TEXT_MAX_BYTES;
+export function fitsMessage(blocks: readonly ContentBlock[]): boolean {
+  if (blocks.length === 0) return true;
+  try {
+    return (
+      encoder.encode(canonicalize(contentOfBlocks(blocks))).length <=
+      MESSAGE_TEXT_CONTENT_MAX_BYTES
+    );
+  } catch {
+    return false;
+  }
 }

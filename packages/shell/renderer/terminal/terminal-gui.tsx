@@ -23,6 +23,7 @@ import {
   acpToolBodyRead,
   EMPTY_ACP_STATE,
   type GuiHarness,
+  mentionsSearch,
   reduceAcp,
 } from "../../../protocol/acp/mod.ts";
 import type { Route } from "../../../protocol/base/route.ts";
@@ -41,6 +42,7 @@ import { AgentView, type AgentViewHost } from "../conversation/agent-view.tsx";
 import { desktopParts } from "../conversation/desktop-parts-impl.tsx";
 import { DraftStore } from "../conversation/drafts.ts";
 import { useReportVisible } from "../conversation/report-visible.ts";
+import { slotWorkspaceOfKey } from "../conversation/slot-session.ts";
 import type { CoreSource } from "../desktop/connection/connection.ts";
 import { readRoute } from "../desktop/connection/core-read.ts";
 import type {
@@ -60,7 +62,6 @@ import {
   useHarnessList,
 } from "../parts/harnesses/use-harnesses.tsx";
 import { newId } from "../prefixed-id.ts";
-import { slotWorkspaceOfKey } from "../conversation/slot-session.ts";
 import { focusTabBody } from "../workspace/focus-tab.ts";
 import { openBrowserTab } from "../workspace/kinds/browser.tsx";
 import type { TabHost } from "../workspace/kinds/host.ts";
@@ -666,6 +667,15 @@ export function TerminalGui({
           message,
         });
         return read.ok ? read.value.preview : null;
+      },
+      mentions: async (input) => {
+        const read = await readRoute(api, mentionsSearch, {
+          session,
+          ...input,
+        });
+        return read.ok
+          ? { ok: true, value: read.value.candidates }
+          : { ok: false, code: read.code ?? "unavailable" };
       },
       writeImage: async (image) => {
         const bytes = new Uint8Array(await image.arrayBuffer());

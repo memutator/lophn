@@ -2,6 +2,7 @@
 // 없으므로 fake source로 바탕을 정하고 나머지(탭 바꾸기, 열린 dialog, 채운 칸)는 여기서 만든다. 화면마다 자기 iframe 하나라서
 // 요소는 document 전체에서 찾는다(dialog는 portal로 열리기도 한다).
 import { useEffect } from "react";
+import { setCodeMirrorDomText } from "../../../packages/shell/renderer/conversation/composer/mention-input.tsx";
 
 /** 한 동작. 요소가 생길 때까지 기다린 뒤 한다. */
 export type Step = () => Promise<void>;
@@ -84,23 +85,41 @@ export async function contextMenu(
   await wait(30);
 }
 
-/** 글칸에 글을 쓴다. React가 보는 input event로 넣는다. */
+/** 글칸에 글을 쓴다. CodeMirror면 EditorView로 dispatch하고, input·textarea면 React가 보는 input event로 넣는다. */
 export async function type(
   selector: string,
   text: string,
   enter = false,
 ): Promise<void> {
-  const element = await find<HTMLInputElement | HTMLTextAreaElement>(selector);
+  const element = await find<HTMLElement>(selector);
+  const cmContent = setCodeMirrorDomText(element, text);
+  if (cmContent !== null) {
+    await wait(30);
+    if (enter) {
+      cmContent.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          code: "Enter",
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      await wait(30);
+    }
+    return;
+  }
+  const input = element as HTMLInputElement | HTMLTextAreaElement;
   const proto =
-    element instanceof HTMLTextAreaElement
+    input instanceof HTMLTextAreaElement
       ? HTMLTextAreaElement.prototype
       : HTMLInputElement.prototype;
-  Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(element, text);
-  element.dispatchEvent(new Event("input", { bubbles: true }));
+  Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(input, text);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
   if (enter) {
-    element.dispatchEvent(
+    input.dispatchEvent(
       new KeyboardEvent("keydown", {
         key: "Enter",
+        code: "Enter",
         bubbles: true,
         cancelable: true,
       }),

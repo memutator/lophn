@@ -1,16 +1,11 @@
 // composer 위 `/` 명령 메뉴가 source·키보드와 맞물리는 일.
 // 목록·거르기는 source가 계산하고, 여기서는 열고 닫기, 줄 옮기기, 제출한 `/…`의 판정만 한다.
-import {
-  type KeyboardEvent,
-  type ReactNode,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import type { AcpCommand } from "../../../protocol/acp/mod.ts";
 import type { AgentTabSource } from "./agent-tab-source.ts";
 import { slashListOf, slashRows } from "./agent-view-model.ts";
+import type { MentionKey } from "./composer/mention-input.tsx";
 import {
   type SlashEntryView,
   SlashMenu,
@@ -41,8 +36,8 @@ interface SlashMenuInput {
 interface SlashMenuControl {
   /** composer 위에 놓을 메뉴. 닫혀 있으면 null이다. */
   menu: ReactNode | null;
-  /** composer를 감싼 곳의 keydown. 입력칸에서 온 위아래·Enter·Esc만 본다. */
-  onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
+  /** CodeMirror keymap이 부른다(조합 중에는 부르지 않는다). 처리했으면 true다. */
+  onKey: (key: MentionKey) => boolean;
   /** 입력칸이 `/…`일 때 Enter·보내기. */
   submit: () => Promise<void>;
 }
@@ -52,6 +47,9 @@ export function useSlashMenu(input: SlashMenuInput): SlashMenuControl {
   const query = slashQuery(text);
   // 명령 목록은 snapshot에만 있고 skill이 바뀌어도 갱신이 없다. 메뉴를 열 때마다 다시 읽는다.
   const [fresh, setFresh] = useState<readonly AcpCommand[] | null>(null);
+  useEffect(() => {
+    setFresh(null);
+  }, [session]);
   const commands = fresh ?? input.commands;
   const opened = query !== null;
   useEffect(() => {
@@ -100,27 +98,22 @@ export function useSlashMenu(input: SlashMenuInput): SlashMenuControl {
   const rows =
     state === null || state.kind === "unknown" ? [] : slashRows(state);
 
-  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (!(event.target as HTMLElement).matches("[data-composer-input]")) return;
-    if (state === null) return;
-    if (event.key === "Enter") {
-      if (event.nativeEvent.isComposing) return;
-      event.preventDefault();
+  const onKey = (key: MentionKey): boolean => {
+    if (state === null) return false;
+    if (key === "Enter") {
       latest.current.onSend();
-      return;
+      return true;
     }
-    if (event.key === "Escape") {
-      event.preventDefault();
+    if (key === "Escape") {
       setUnknown(null);
       setDismissed(text);
-      return;
+      return true;
     }
-    if (rows.length === 0) return;
-    const step =
-      event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
-    if (step === 0) return;
-    event.preventDefault();
+    if (rows.length === 0) return false;
+    const step = key === "ArrowDown" ? 1 : key === "ArrowUp" ? -1 : 0;
+    if (step === 0) return false;
     setHighlight((current) => (current + step + rows.length) % rows.length);
+    return true;
   };
 
   const submit = async () => {
@@ -153,5 +146,5 @@ export function useSlashMenu(input: SlashMenuInput): SlashMenuControl {
       />
     );
 
-  return { menu, onKeyDown, submit };
+  return { menu, onKey, submit };
 }

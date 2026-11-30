@@ -79,10 +79,13 @@
   background: var(--color-surface-base);
   color: var(--color-text-primary);
   font: inherit;
-  resize: vertical;
 }
 
-.editor:focus {
+.editor:focus-within {
   border-color: var(--color-focus);
-  outline: none;
+}
+
+.editor :global(.cm-scroller) {
+  min-height: calc(var(--type-small-line) * 2);
+  max-height: calc(var(--type-small-line) * 8);
 }

@@ -36,6 +36,7 @@ import {
   createImageSource,
   type ImageSource,
 } from "./agent-tab-core-source-images.ts";
+import { searchMentions } from "./agent-tab-core-source-mentions.ts";
 import {
   cancelInputRequest,
   readInputRequest,
@@ -51,11 +52,11 @@ import {
   createFaceCache,
   deleteSessionOf,
   openSession,
-  sessionAccounts,
   readFace,
   readPermissions,
   readSessions,
   revokeSessionGrantOf,
+  sessionAccounts,
   trustLocalToolOf,
   untrustLocalToolOf,
 } from "./agent-tab-core-source-sessions.ts";
@@ -108,6 +109,7 @@ function createSource(
     acp: (session) => env.read(acpSnapshot, { session }),
     draft: () =>
       env.read(acpDraft, { agent: env.agent, workspace: env.workspace }),
+    mentions: (session, input) => searchMentions(env, session, input),
     envelope: (message) => readEnvelope(env, memo, message),
     callState: (call) => readCallState(env, call),
     toolCallBody: (toolCall, part) =>
@@ -126,7 +128,8 @@ function createSource(
     imageUrl: (session, id) => images.imageUrl(session, id),
     sendQueuedNow: (queued) => sendQueuedNow(env, queued),
     removeQueued: (queued) => removeQueuedMessage(env, queued),
-    editQueued: (queued, text) => editQueuedMessage(env, queued, text),
+    editQueued: (queued, text, mentions) =>
+      editQueuedMessage(env, queued, text, mentions),
     moveQueued: (queued, direction) =>
       moveQueuedMessage(env, queued, direction),
     stop: (turn, key) => stopTurnOf(env, turn, key),

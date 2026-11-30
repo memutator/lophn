@@ -10,6 +10,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -23,13 +24,13 @@ import type {
 import { EMPTY_ACP_CHILD_STATE } from "../../../protocol/acp/mod.ts";
 import type { RecoveryAction } from "../../../protocol/approvals/denial.ts";
 import type { PermissionRuleCategory } from "../../../protocol/approvals/permission-rules.ts";
-import type { SlotSession } from "../../../protocol/plugins/mod.ts";
 import {
   blocksSummary,
   type ContentBlock,
   textBlocks,
 } from "../../../protocol/lophn-agent/content-block.ts";
 import type { PermissionMode } from "../../../protocol/lophn-agent/turn-values.ts";
+import type { SlotSession } from "../../../protocol/plugins/mod.ts";
 import { useStateChanged } from "../desktop/connection/core-read.ts";
 import { useSessions } from "../desktop/connection/events/hooks.tsx";
 import { useScopeMachine } from "../desktop/machines/scope.tsx";
@@ -69,12 +70,12 @@ import {
 } from "./agent-view-model.ts";
 import { ApprovalCard } from "./approval-card/approval-card.tsx";
 import { PlanCard } from "./approval-card/plan-card.tsx";
-import { fileBlock } from "./attachments.ts";
 import {
   AgentComposer,
   type ComposerKeys,
   type ComposerMachine,
 } from "./composer/agent-composer.tsx";
+import { blocksOfDraft } from "./composer/mention-draft.ts";
 import { useDraftFill } from "./composer/use-draft-fill.ts";
 import {
   afterCheck,
@@ -115,6 +116,7 @@ import { QuestionCard } from "./question-card/question-card.tsx";
 import { RewindPanel } from "./session-rewind/rewind-panel.tsx";
 import type { SlashEntryView } from "./slash-menu/types.ts";
 import { slashScreenOf } from "./slash-rule.ts";
+import { ConversationSlotsProvider, slotSessionOf } from "./slot-session.ts";
 import { StatusFooter } from "./status-view/status-footer.tsx";
 import type { StatusData } from "./status-view/status-summary.ts";
 import {
@@ -130,7 +132,6 @@ import { useThreadBookmarks } from "./thread-index/bookmarks.ts";
 import { ThreadIndexContext } from "./thread-index/context.ts";
 import { threadIndexOf } from "./thread-index/model.ts";
 import { createLayoutCache, layoutOf } from "./thread-layout.ts";
-import { ConversationSlotsProvider, slotSessionOf } from "./slot-session.ts";
 import { windowPathOf, windowReadImage } from "./window-paths.ts";
 
 /** Agent 화면이 자기 밖에 맡기는 일: 탭·파일·설정으로 가는 길. 없는 길은 그리로 가는 단추와 명령이 빠진다. */
@@ -252,6 +253,109 @@ interface ViewSeed {
   readonly onFindSeedUsed: () => void;
   /** session 검색 결과의 메시지 줄. 그 session을 열고 찾기 줄을 연다. */
   readonly openMatch: (session: string, query: string) => void;
+  /** 새 대화의 첫 보내기로 session id를 받았다. 입력칸을 다시 mount하지 않아 focus와 한글 조합을 지킨다. */
+  readonly onPromoteSession: (session: string) => void;
+}
+
+const EMPTY_DATA: ViewData = {
+  agent: undefined,
+  sessions: [],
+  failed: false,
+  refresh: async () => {},
+  thread: null,
+  connection: "live",
+  checkedAt: null,
+  gone: false,
+  reload: async () => {},
+};
+
+function sameViewData(a: ViewData, b: ViewData): boolean {
+  return (
+    a.agent === b.agent &&
+    a.sessions === b.sessions &&
+    a.failed === b.failed &&
+    a.refresh === b.refresh &&
+    a.thread === b.thread &&
+    a.connection === b.connection &&
+    a.checkedAt === b.checkedAt &&
+    a.gone === b.gone &&
+    a.reload === b.reload
+  );
+}
+
+function NewSessionReader({
+  source,
+  onData,
+}: {
+  source: AgentTabSource;
+  onData: (
+    source: AgentTabSource,
+    session: string | null,
+    data: ViewData,
+  ) => void;
+}) {
+  const list = useAgentTabList(source);
+  const data = useMemo<ViewData>(
+    () => ({
+      ...list,
+      thread: null,
+      connection: "live",
+      checkedAt: null,
+      gone: false,
+      reload: list.refresh,
+    }),
+    [list.agent, list.sessions, list.failed, list.refresh],
+  );
+  useLayoutEffect(() => {
+    onData(source, null, data);
+  }, [source, data, onData]);
+  return null;
+}
+
+function OpenSessionReader({
+  source,
+  session,
+  now,
+  onData,
+}: {
+  source: AgentTabSource;
+  session: string;
+  now?: () => number;
+  onData: (
+    source: AgentTabSource,
+    session: string | null,
+    data: ViewData,
+  ) => void;
+}) {
+  const read = useAgentTabData(source, session, now);
+  const data = useMemo<ViewData>(
+    () => ({
+      agent: read.agent,
+      sessions: read.sessions,
+      failed: read.failed,
+      refresh: read.refresh,
+      thread: read.thread,
+      connection: read.connection,
+      checkedAt: read.checkedAt,
+      gone: read.gone,
+      reload: read.reload,
+    }),
+    [
+      read.agent,
+      read.sessions,
+      read.failed,
+      read.refresh,
+      read.thread,
+      read.connection,
+      read.checkedAt,
+      read.gone,
+      read.reload,
+    ],
+  );
+  useLayoutEffect(() => {
+    onData(source, session, data);
+  }, [source, session, data, onData]);
+  return null;
 }
 
 export function AgentView(props: AgentViewProps) {
@@ -262,41 +366,106 @@ export function AgentView(props: AgentViewProps) {
     setSeed({ session, query });
     if (session !== props.session) props.onSessionChange(session);
   };
+  // 새 대화에서 첫 말을 보내 session id가 생길 때(null → promoted)는 Screen과 AgentComposer를
+  // 다시 mount하지 않는다(focus가 빠지거나 진행 중인 한글 조합이 끊기지 않게).
+  const promotedRef = useRef<string | null>(null);
+  const prevSessionRef = useRef<string | null>(props.session);
+  const screenKeyRef = useRef<string>(props.session ?? "new");
+  if (props.session !== prevSessionRef.current) {
+    const promoted =
+      prevSessionRef.current === null &&
+      props.session !== null &&
+      props.session === promotedRef.current;
+    prevSessionRef.current = props.session;
+    if (!promoted) {
+      screenKeyRef.current = props.session ?? "new";
+      promotedRef.current = null;
+    }
+  }
+  const onPromoteSession = useCallback((id: string) => {
+    promotedRef.current = id;
+  }, []);
+
+  const [state, setState] = useState<{
+    source: AgentTabSource;
+    session: string | null;
+    data: ViewData;
+  }>({ source: props.source, session: props.session, data: EMPTY_DATA });
+
+  const handleData = useCallback(
+    (source: AgentTabSource, session: string | null, incoming: ViewData) => {
+      setState((prev) => {
+        // 첫 보내기로 OpenSessionReader가 막 mount된 직후 agent 읽기가 끝나기 전에도
+        // 이미 읽은 agent·sessions를 유지해 Screen이 빈 화면으로 깜박이거나 입력칸을 unmount하지 않게 한다.
+        const merged =
+          incoming.agent === undefined &&
+          prev.source === source &&
+          prev.data.agent !== undefined
+            ? {
+                ...incoming,
+                agent: prev.data.agent,
+                sessions: prev.data.sessions,
+              }
+            : incoming;
+        if (
+          prev.source === source &&
+          prev.session === session &&
+          sameViewData(prev.data, merged)
+        ) {
+          return prev;
+        }
+        return { source, session, data: merged };
+      });
+    },
+    [],
+  );
+
+  const data: ViewData =
+    state.source !== props.source
+      ? EMPTY_DATA
+      : state.session === props.session
+        ? state.data
+        : // session이 막 바뀐 첫 frame: 같은 source의 agent·sessions는 이어 쓰고 thread만 비운다.
+          {
+            ...EMPTY_DATA,
+            agent: state.data.agent,
+            sessions: state.data.sessions,
+            refresh: state.data.refresh,
+            reload: state.data.reload,
+          };
+
   const shared: ViewSeed = {
     findSeed:
       seed !== null && seed.session === props.session ? seed.query : null,
     onFindSeedUsed: () => setSeed(null),
     openMatch,
+    onPromoteSession,
   };
-  // 열린 session과 새 session은 읽는 것이 다르다. session이 바뀌면 화면 상태도 새로 시작한다.
-  return props.session === null ? (
-    <NewSession key="new" {...props} {...shared} />
-  ) : (
-    <OpenSession
-      key={props.session}
-      {...props}
-      {...shared}
-      session={props.session}
-    />
+  return (
+    <>
+      {props.session === null ? (
+        <NewSessionReader
+          key="reader-new"
+          source={props.source}
+          onData={handleData}
+        />
+      ) : (
+        <OpenSessionReader
+          key={`reader-${props.session}`}
+          source={props.source}
+          session={props.session}
+          now={props.now}
+          onData={handleData}
+        />
+      )}
+      <Screen
+        key={`screen-${screenKeyRef.current}`}
+        {...props}
+        {...shared}
+        data={data}
+      />
+    </>
   );
-}
-
-function NewSession(props: AgentViewProps & ViewSeed) {
-  const list = useAgentTabList(props.source);
-  const data: ViewData = {
-    ...list,
-    thread: null,
-    connection: "live",
-    checkedAt: null,
-    gone: false,
-    reload: list.refresh,
-  };
-  return <Screen {...props} data={data} />;
-}
-
-function OpenSession(props: AgentViewProps & ViewSeed & { session: string }) {
-  const data = useAgentTabData(props.source, props.session, props.now);
-  return <Screen {...props} data={data} />;
 }
 
 function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
@@ -468,7 +637,11 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
   // OpenCode `/undo`가 되돌린 글을 composer에 돌려준다.
   useDraftFill(thread, (text) => {
     if (session === null || drafts.draft(session).text !== "") return;
-    drafts.save(session, { text, selection: [text.length, text.length] });
+    drafts.save(session, {
+      text,
+      selection: [text.length, text.length],
+      mentions: [],
+    });
   });
 
   // 대화의 `!` 코드 블록 단추. 보내지 않고 composer를 shell mode 글로 채워 focus만 옮긴다.
@@ -478,7 +651,11 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
     () =>
       caps.shell && !readOnly
         ? (text: string) => {
-            drafts.save(key, { text, selection: [text.length, text.length] });
+            drafts.save(key, {
+              text,
+              selection: [text.length, text.length],
+              mentions: [],
+            });
             setFocusSignal((n) => n + 1);
           }
         : null,
@@ -736,11 +913,15 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
     const found = messages.find((item) => item.id === message);
     const text = found === undefined ? "" : textOfParts(found.parts);
     if (text !== "") {
-      drafts.save(session, { text, selection: [text.length, text.length] });
+      drafts.save(session, {
+        text,
+        selection: [text.length, text.length],
+        mentions: [],
+      });
     }
   };
 
-  // 첫 말을 보낼 때 session을 만든다. 쓰던 글은 새 session의 것이 된다. chip은 말에 실려 간다.
+  // 첫 말을 보낼 때 session을 만든다. 쓰던 글과 칩은 새 session의 것이 된다.
   const ensureSession = async (): Promise<string | null> => {
     if (session !== null) return session;
     const id = newId("ses", now());
@@ -768,9 +949,16 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
     drafts.save(id, {
       text: draft.text,
       selection: draft.selection,
+      mentions: draft.mentions,
       attachments: draft.attachments,
     });
-    drafts.save(key, { text: "", selection: [0, 0], attachments: [] });
+    drafts.save(key, {
+      text: "",
+      selection: [0, 0],
+      mentions: [],
+      attachments: [],
+    });
+    props.onPromoteSession(id);
     onSessionChange(id);
     return id;
   };
@@ -842,6 +1030,7 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
     drafts.save(key, {
       text: autoSend,
       selection: [autoSend.length, autoSend.length],
+      mentions: [],
     });
     setAutoStage("filled");
   }, [autoSend, agent, autoStage, key]);
@@ -852,29 +1041,35 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
     void send();
   }, [autoStage, draft.text, autoSend]);
 
-  // 첨부한 이미지는 보내기 전에 올려 image block으로, 파일은 resource_link block으로 글 뒤에 싣는다. 하나라도 못
-  // 올리면 보내지 않고 글과 첨부는 그대로 남는다.
+  // 글 block(언급 범위 포함) 뒤에 올린 그림 block, 그 뒤에 내용 첨부(resource) block을 싣는다.
+  // 그림 하나라도 못 올리면 보내지 않고 글과 첨부는 그대로 남는다.
   const send = async (delivery: Delivery = "next_turn") => {
     if (readOnly || composerLocked(draft.outgoing)) return;
     const { attachments } = draft;
     if (draft.text.trim() === "" && attachments.length === 0) return;
-    if (!fitsMessage(draft.text)) return;
+    const initialBlocks = blocksOfDraft(draft.text, draft.mentions);
+    if (!fitsMessage(initialBlocks)) return;
     const target = await ensureSession();
     if (target === null) return;
-    const text = drafts.draft(target).text;
-    const content: ContentBlock[] = text.trim() === "" ? [] : textBlocks(text);
+    const saved = drafts.draft(target);
+    const base = blocksOfDraft(saved.text, saved.mentions);
+    const imageBlocks: ContentBlock[] = [];
     for (const item of attachments) {
-      if (item.kind === "file") {
-        content.push(fileBlock(item.path));
-        continue;
-      }
       const uploaded = await source.uploadImage(item.image);
       if (!uploaded.ok) {
         setProblem("attach-failed");
         return;
       }
-      content.push(uploaded.value.block);
+      imageBlocks.push(uploaded.value.block);
     }
+    const textPart = base.filter((block) => block.type === "text");
+    const resourceParts = base.filter((block) => block.type !== "text");
+    const content: ContentBlock[] = [
+      ...textPart,
+      ...imageBlocks,
+      ...resourceParts,
+    ];
+    if (!fitsMessage(content)) return;
     await dispatch(content, target, delivery);
   };
 
@@ -892,7 +1087,7 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
     const target = await ensureSession();
     if (target === null) return;
     const id = actKey("shl");
-    drafts.save(target, { text: "", selection: [0, 0] });
+    drafts.save(target, { text: "", selection: [0, 0], mentions: [] });
     setShells((list) => [...list, { id, session: target, command }]);
     const result = await source.act(target, {
       type: "run_shell",
@@ -908,7 +1103,11 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
     // 못 돌렸으면 친 글을 돌려준다.
     setProblem("action-failed");
     if (drafts.draft(target).text === "") {
-      drafts.save(target, { text, selection: [text.length, text.length] });
+      drafts.save(target, {
+        text,
+        selection: [text.length, text.length],
+        mentions: [],
+      });
     }
   };
 
@@ -1010,7 +1209,8 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
 
   // 화면 동작은 `slashScreenOf`가 고른다. model·effort·mode는 composer가 먼저 열어 보았다.
   const runSlash = (command: SlashEntryView, argument: string) => {
-    const clear = () => drafts.save(key, { text: "", selection: [0, 0] });
+    const clear = () =>
+      drafts.save(key, { text: "", selection: [0, 0], mentions: [] });
     const opens = slashScreenOf(command, argument);
     if (opens !== null) {
       const screen: Record<AcpCommandOpens, () => void> = {
@@ -1018,7 +1218,11 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
         rename: () => {
           if (argument === "") {
             const text = `/${command.name} `;
-            drafts.save(key, { text, selection: [text.length, text.length] });
+            drafts.save(key, {
+              text,
+              selection: [text.length, text.length],
+              mentions: [],
+            });
             return;
           }
           clear();
@@ -1104,7 +1308,11 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
             setGoal(argument, false);
           } else if (meta?.goal == null) {
             const text = `/${command.name} `;
-            drafts.save(key, { text, selection: [text.length, text.length] });
+            drafts.save(key, {
+              text,
+              selection: [text.length, text.length],
+              mentions: [],
+            });
           } else {
             clear();
             setDock("goal");
@@ -1207,7 +1415,7 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
       when: () =>
         modeReady &&
         nextCycleMode() !== null &&
-        keys.current?.slashOpen === false,
+        keys.current?.menuOpen === false,
     },
     // 다음 turn 줄의 첫 글을 지금 올린다(줄의 [Send now]와 같은 길). 줄이 없으면 입력칸의 글을 steer로 보낸다.
     "agent.send-now": {
@@ -1835,9 +2043,9 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
                 if (result.ok) await data.reload();
                 return result;
               }),
-            onEdit: (id, text) =>
+            onEdit: (id, text, mentions) =>
               void perform(async () => {
-                const result = await source.editQueued(id, text);
+                const result = await source.editQueued(id, text, mentions);
                 if (result.ok) await data.reload();
                 return result;
               }),
@@ -1873,7 +2081,6 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
             </div>
           ) : null}
           <AgentComposer
-            key={key}
             keys={keys}
             focusSignal={focusSignal}
             source={source}
@@ -1901,7 +2108,7 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
             readImage={windowReadImage()}
             working={active !== null}
             locked={locked}
-            tooLong={!fitsMessage(draft.text)}
+            tooLong={!fitsMessage(blocksOfDraft(draft.text, draft.mentions))}
             offline={offline}
             readOnly={readOnly}
             hint={hint}

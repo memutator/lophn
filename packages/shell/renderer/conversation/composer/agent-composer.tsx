@@ -1,9 +1,7 @@
-// Agent 탭의 composer. 입력칸 안 아래 줄에 [+], model 단추(option 축 effort·speed는 그 menu 안), mode 하나(묻기/skip 같은),
-// 동작 단추 하나(보내기 ↑, 도는 중이고 글이 없으면 멈추기 ■)가 있다. 입력칸 밖 아래 줄에는 project(또는 앱) 표시가 왼쪽에, 사용량(`usage`)이 오른쪽 끝에 있다(plugin의 상태 항목이 그 옆에 선다). 입력칸 안 글 위에 뗄 수
-// 있는 첨부 줄이 있다. 첨부는 [+]로 고르거나 OS 파일·Explorer 파일을 끌어 놓거나 붙여 넣는다. 입력칸은 글을 따라 정한
-// 높이까지 자란다. agent를 고르는 칸은 없다(session 안에서 agent를 바꾸지 않는다). 보내기 방식을 고르는 menu도 없다.
-// 일하는 중 보낸 메시지는 다음 turn을 기다리고, 도는 turn에 올리는 일은 `QueuedMessages`의 [Send now]가 한다. `/`로
-// 시작하는 글은 명령 창이 맡는다.
+// Agent 탭의 composer. 입력칸은 CodeMirror(`MentionInput`)이고 `@`·`+`·끌어 놓기로 붙일 것을 글 속 칩으로 넣는다.
+// 입력칸 안 아래 줄에 [+], model 단추(option 축 effort·speed는 그 menu 안), mode 하나(묻기/skip 같은),
+// 동작 단추 하나(보내기 ↑, 도는 중이고 글이 없으면 멈추기 ■)가 있다. 입력칸 밖 아래 줄에는 project(또는 앱) 표시가 왼쪽에,
+// 사용량(`usage`)이 오른쪽 끝에 있다(plugin의 상태 항목이 그 옆에 선다). 그림 첨부만 입력칸 안 글 위에 선다.
 
 import { t } from "@lophn/i18n";
 import { Popover, PopoverRow, Tooltip } from "@lophn/ui/overlay";
@@ -11,9 +9,10 @@ import { Button, Icon, IconButton } from "@lophn/ui/primitives";
 import { iconPixels } from "@lophn/ui/shared";
 import {
   type DragEvent,
-  type KeyboardEvent,
   type ReactNode,
+  useCallback,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -23,27 +22,32 @@ import type {
   AcpSessionMeta,
   AcpToggle,
 } from "../../../../protocol/acp/mod.ts";
+import type { PluginIcon } from "../../../../protocol/plugins/slots.ts";
 import {
   commonIcons,
   conversationIcons,
   workspaceIcons,
 } from "../../icons/mod.ts";
 import { PATH_DRAG_TYPE } from "../../path-drag.ts";
+import { usePlaceItems } from "../../plugins/value-place.tsx";
 import type { AgentTabSource, Delivery } from "../agent-tab-source.ts";
 import {
   type Attachment,
   attachmentsOf,
   withAttachments,
 } from "../attachments.ts";
-import type { Draft } from "../drafts.ts";
-import { usePlaceItems } from "../../plugins/value-place.tsx";
+import type { Draft, DraftMention } from "../drafts.ts";
 import { FRAME_BUILTIN } from "../frame-slots.ts";
+import { useMentionSources } from "../mentions/registry.ts";
+import type { MentionSourceContext } from "../mentions/source.ts";
 import { ModelPicker } from "../model-picker/model-picker.tsx";
-import { useSlotOpenUrl, useSlotSession } from "../slot-session.ts";
 import type { SlashEntryView } from "../slash-menu/types.ts";
+import { useSlotOpenUrl, useSlotSession } from "../slot-session.ts";
 import { useModelPicker } from "../use-model-picker.ts";
 import { useSlashMenu } from "../use-slash-menu.tsx";
+import { AccountChip, type ComposerAccount } from "./account-chip.tsx";
 import styles from "./agent-composer.module.css";
+import { AttachMenu } from "./attach-menu.tsx";
 import { AttachmentChips } from "./attachment-chips.tsx";
 import {
   type HistoryBrowse,
@@ -52,11 +56,22 @@ import {
   previousEntry,
 } from "./history.ts";
 import { HistorySearch } from "./history-search.tsx";
-import { AccountChip, type ComposerAccount } from "./account-chip.tsx";
+import { fileMentionOfPath } from "./mention-draft.ts";
+import type { MentionTrigger } from "./mention-field.ts";
+import {
+  MentionInput,
+  type MentionInputHandle,
+  type MentionKey,
+} from "./mention-input.tsx";
+import { useMentionMenu } from "./mention-menu.tsx";
 import { ModeMenu, ToggleChips } from "./session-controls.tsx";
 import { runComposerCommand } from "./slash-actions.ts";
 
 const IMAGE_PATH = /\.(png|jpe?g|gif|webp)$/i;
+const COMPOSER_ATTRS = {
+  "data-composer-input": "",
+  "data-tab-focus": "",
+} as const;
 
 /**
  * composer의 일을 agent command가 부르는 통로. composer가 입력 칸과 picker를 쥐고 있어 화면이 이것을 통해 부른다.
@@ -67,8 +82,8 @@ export interface ComposerKeys {
   readonly focused: () => boolean;
   /** 입력 칸 안에 고른 글이 있다. */
   readonly selected: () => boolean;
-  /** `/` 메뉴가 열려 있다. */
-  readonly slashOpen: boolean;
+  /** `/` 또는 `@` 메뉴가 열려 있다. */
+  readonly menuOpen: boolean;
   /** model picker가 있다(model을 고를 수 있는 session). */
   readonly canPicker: boolean;
   readonly send: (delivery: Delivery) => void;
@@ -85,8 +100,8 @@ export interface ComposerKeys {
 }
 
 interface AgentComposerProps {
-  /** `/` 명령 창이 메뉴를 열 때 명령 목록을 다시 읽는 통로. */
-  source: Pick<AgentTabSource, "acp" | "draft">;
+  /** `/` 명령 창과 `@` 후보 찾기가 읽는 통로. */
+  source: Pick<AgentTabSource, "acp" | "draft" | "mentions">;
   /** model 단추·picker와 `/` 명령 창이 그리는 session 기능. 아직 모르면 null이다. */
   meta: AcpSessionMeta | null;
   /** 어떤 칸을 그릴지. */
@@ -104,17 +119,17 @@ interface AgentComposerProps {
   /** null이면 아직 만들지 않은 새 session이다. */
   session: string | null;
   agentName: string;
-  /** 입력 중인 글과 커서와 첨부. 세션 메모리에 남는 값이다. */
-  draft: Pick<Draft, "text" | "selection" | "attachments">;
+  /** 입력 중인 글과 커서와 칩과 그림 첨부. 세션 메모리에 남는 값이다. */
+  draft: Pick<Draft, "text" | "selection" | "mentions" | "attachments">;
   /** OS 파일의 절대 경로. 경로가 없는 파일이면 null이다. 없으면 이미지만 붙는다. */
   pathOf?: (file: File) => string | null;
-  /** Explorer에서 끌어 온 이미지 파일을 읽는다. 없거나 읽지 못하면 경로 chip으로 붙는다. */
+  /** Explorer에서 끌어 온 이미지 파일을 읽는다. 없거나 읽지 못하면 file 칩으로 붙는다. */
   readImage?: (path: string) => Promise<File | null>;
   /** 일하는 중이다(turn이 돌거나 질문·승인을 기다림). 보낸 글은 다음 turn을 기다리고 [Stop]이 보인다. */
   working: boolean;
   /** 보내는 중이거나 결과를 모르는 말이 있으면 글을 고치지 못한다. */
   locked: boolean;
-  /** 글이 본문 상한을 넘는다. 보내지 못한다. */
+  /** 글과 내용 첨부가 본문 상한을 넘는다. 보내지 못한다. */
   tooLong: boolean;
   /** 연결이 끊겨 지금은 보낼 수 없다. 글은 그대로 쓸 수 있다. */
   offline: boolean;
@@ -122,8 +137,7 @@ interface AgentComposerProps {
   readOnly: boolean;
   /** 글이 비어 있을 때 입력칸에 보이는 안내. */
   hint?: string;
-  /** 입력칸 밖 아래 줄의 자리. 프로젝트 또는 앱 하나다. */
-  /** 이 대화의 자리. home은 null이라 자리 칸을 그리지 않는다. */
+  /** 이 대화의 자리. home은 null이라 자리 칸을 그리지 않고 `@`의 file 후보도 없다. */
   workspace: { readonly kind: "project" | "app"; readonly name: string } | null;
   /** 자리 chip에 붙는 기계. 없으면 기계를 보이지 않는다. */
   machine?: ComposerMachine;
@@ -143,7 +157,9 @@ interface AgentComposerProps {
   /** model picker의 Roles 절에서 role을 골랐다. 이 session만 그 role의 model로 바꾼다. */
   onUseRole: (role: string) => Promise<boolean>;
   onDraft: (
-    patch: Partial<Pick<Draft, "text" | "selection" | "attachments">>,
+    patch: Partial<
+      Pick<Draft, "text" | "selection" | "mentions" | "attachments">
+    >,
   ) => void;
   /** 글이나 chip을 보낸다. 일하는 중이면 다음 turn을 기다리는 줄이 된다(`next_turn`). `steer`는 도는 turn에 든다. */
   onSend: (delivery: Delivery) => void;
@@ -192,12 +208,17 @@ export function AgentComposer(props: AgentComposerProps): ReactNode {
 
 function OpenComposer(props: AgentComposerProps): ReactNode {
   const { draft, working, locked, tooLong, offline } = props;
-  const input = useRef<HTMLTextAreaElement>(null);
-  const picker_ = useRef<HTMLInputElement>(null);
+  const input = useRef<MentionInputHandle>(null);
+  const boxWrap = useRef<HTMLDivElement>(null);
   // 끌어 놓는 중이다. 입력칸 테두리로 보인다.
   const [dropping, setDropping] = useState(false);
   // 붙이지 못한 파일(경로 없음, 너무 큰 이미지)이 있었다. 다음 첨부까지 남는다.
   const [skipped, setSkipped] = useState(false);
+  const [trigger, setTrigger] = useState<MentionTrigger | null>(null);
+  const [menuPos, setMenuPos] = useState<{
+    left: number;
+    bottom: number;
+  } | null>(null);
   const { capabilities } = props;
   const picker = useModelPicker({
     meta: props.meta,
@@ -216,7 +237,24 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
   // `!`로 시작하는 글은 shell을 돌리는 명령이다. capability가 없는 곳에서는 보통 글이다.
   const shellMode = capabilities.shell && draft.text.startsWith("!");
   const shellCommand = shellMode ? draft.text.slice(1).trim() : "";
-  const clearText = () => props.onDraft({ text: "", selection: [0, 0] });
+  const clearText = () =>
+    props.onDraft({ text: "", selection: [0, 0], mentions: [] });
+
+  const mentionSources = useMentionSources();
+  const sourceIcons = useMemo(() => {
+    const map = new Map<string, PluginIcon>();
+    for (const source of mentionSources) map.set(source.id, source.icon);
+    return map;
+  }, [mentionSources]);
+  const mentionCtx = useMemo<MentionSourceContext>(
+    () => ({
+      session: props.session,
+      meta: props.meta,
+      source: props.source,
+    }),
+    [props.session, props.meta, props.source],
+  );
+
   const slash = useSlashMenu({
     source: props.source,
     onSend: () => send(),
@@ -245,8 +283,49 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
       else props.onCommand(entry, argument);
     },
     onText: (text) =>
-      props.onDraft({ text, selection: [text.length, text.length] }),
+      props.onDraft({
+        text,
+        selection: [text.length, text.length],
+        mentions: [],
+      }),
   });
+
+  const mention = useMentionMenu({
+    trigger,
+    enabled: !shellMode && !locked && slash.menu === null && search === null,
+    isHome: props.workspace === null,
+    sources: mentionSources,
+    ctx: mentionCtx,
+    onInsert: (from, to, inserted) => {
+      browse.current = null;
+      input.current?.replaceWithMention(from, to, inserted);
+      setTrigger(null);
+    },
+  });
+
+  // `@` menu를 caret 옆(`view.coordsAtPos`)에 놓는다.
+  useLayoutEffect(() => {
+    if (!mention.open || trigger === null) {
+      setMenuPos(null);
+      return;
+    }
+    const wrap = boxWrap.current;
+    const rect = input.current?.caretRect(trigger.from) ?? null;
+    if (wrap === null || rect === null) {
+      setMenuPos(null);
+      return;
+    }
+    const wrapRect = wrap.getBoundingClientRect();
+    const menuWidth = Math.min(360, wrapRect.width);
+    const rawLeft = rect.left - wrapRect.left;
+    const left = Math.max(
+      0,
+      Math.min(rawLeft, Math.max(0, wrapRect.width - menuWidth)),
+    );
+    const bottom = Math.max(0, wrapRect.bottom - rect.top + 6);
+    setMenuPos({ left, bottom });
+  }, [mention.open, trigger?.from, draft.text]);
+
   // model이 없으면 보내도 turn이 시작하지 못한다. 보내기 전에 막고 이유를 입력칸 안에 보인다.
   const canSend = shellMode
     ? !locked && !offline && shellCommand !== ""
@@ -308,28 +387,40 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
     onOpenUrl: openUrl,
   });
 
-  const attach = (added: readonly Attachment[], missed: number) => {
+  const insertFileMention = (path: string) => {
+    if (shellMode || locked) return;
+    browse.current = null;
+    input.current?.insertMention(fileMentionOfPath(path));
+  };
+
+  const attachImages = (added: readonly Attachment[], missed: number) => {
     if (shellMode) return;
     // 이미지를 못 받는 source에는 이미지를 붙이지 않는다.
-    const kept = capabilities.images
-      ? added
-      : added.filter((item) => item.kind !== "image");
+    const kept = capabilities.images ? added : [];
     setSkipped(missed + added.length - kept.length > 0);
     if (kept.length === 0) return;
     props.onDraft({
       attachments: withAttachments(draft.attachments, kept),
     });
   };
+
   const attachFiles = (files: readonly File[]) => {
-    const { attachments, skipped } = attachmentsOf(
-      files,
-      props.pathOf ?? (() => null),
-      (image) => URL.createObjectURL(image),
+    if (shellMode || locked) return;
+    const {
+      attachments,
+      files: filePaths,
+      skipped: missed,
+    } = attachmentsOf(files, props.pathOf ?? (() => null), (image) =>
+      URL.createObjectURL(image),
     );
-    attach(attachments, skipped);
+    attachImages(attachments, missed);
+    for (const item of filePaths) {
+      insertFileMention(item.path);
+    }
   };
+
   const remove = (item: Attachment) => {
-    if (item.kind === "image") URL.revokeObjectURL(item.url);
+    URL.revokeObjectURL(item.url);
     props.onDraft({
       attachments: draft.attachments.filter((other) => other !== item),
     });
@@ -339,6 +430,7 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
     const types = event.dataTransfer.types;
     if (
       locked ||
+      shellMode ||
       (!types.includes(PATH_DRAG_TYPE) && !types.includes("Files"))
     ) {
       return;
@@ -350,7 +442,7 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
   };
   const drop = (event: DragEvent<HTMLElement>) => {
     setDropping(false);
-    if (locked) return;
+    if (locked || shellMode) return;
     const path = event.dataTransfer.getData(PATH_DRAG_TYPE);
     const files = [...event.dataTransfer.files];
     if (path === "" && files.length === 0) return;
@@ -358,32 +450,14 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
     if (path === "") attachFiles(files);
     else void attachPath(path);
   };
-  // 이미지 파일은 붙여 넣은 이미지처럼 그림으로 붙고, 그 밖은 경로 chip이다.
+  // 이미지 파일은 붙여 넣은 이미지처럼 그림으로 붙고, 그 밖은 글 속 file 칩이다.
   const attachPath = async (path: string) => {
     const image =
       IMAGE_PATH.test(path) && props.readImage !== undefined
         ? await props.readImage(path)
         : null;
-    if (image === null) attach([{ kind: "file", path }], 0);
+    if (image === null) insertFileMention(path);
     else attachFiles([image]);
-  };
-
-  // 다시 열 때 커서를 돌려놓는다. focus는 옮기지 않는다.
-  useLayoutEffect(() => {
-    const element = input.current;
-    if (!element) return;
-    const [start, end] = draft.selection;
-    const max = element.value.length;
-    element.setSelectionRange(Math.min(start, max), Math.min(end, max));
-    // 처음 그릴 때만 돌려놓는다. 그 뒤 커서는 사람이 움직인다.
-  }, []);
-
-  const keepSelection = () => {
-    const element = input.current;
-    if (!element) return;
-    props.onDraft({
-      selection: [element.selectionStart, element.selectionEnd],
-    });
   };
 
   const send = (delivery: Delivery = "next_turn") => {
@@ -399,83 +473,78 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
     } else props.onSend(delivery);
   };
 
-  // ↑↓ history는 입력칸에 focus가 있고 `/` 메뉴와 검색 상자가 닫혀 있을 때만 된다.
+  const menuOpen = slash.menu !== null || mention.open;
+
+  // ↑↓ history는 입력칸에 focus가 있고 `/`·`@` 메뉴와 검색 상자가 닫혀 있을 때만 된다.
   const historyReady = () =>
-    document.activeElement === input.current &&
-    slash.menu === null &&
+    input.current?.focused() === true &&
+    !menuOpen &&
     search === null &&
     !locked;
-  const onFirstLine = () => {
-    const element = input.current;
-    return (
-      element !== null &&
-      !element.value.slice(0, element.selectionStart).includes("\n")
-    );
-  };
-  const onLastLine = () => {
-    const element = input.current;
-    return (
-      element !== null &&
-      !element.value.slice(element.selectionEnd).includes("\n")
-    );
-  };
   const moveHistory = (step: HistoryStep | null) => {
     if (step === null) return;
     browse.current = step.browse;
+    // 입력 history는 글만 되돌리고 칩은 되살리지 않는다.
     props.onDraft({
       text: step.text,
       selection: [step.text.length, step.text.length],
+      mentions: [],
     });
   };
   const pickHistory = (text: string) => {
     setSearch(null);
     browse.current = null;
-    props.onDraft({ text, selection: [text.length, text.length] });
-    input.current?.focus();
+    props.onDraft({
+      text,
+      selection: [text.length, text.length],
+      mentions: [],
+    });
+    input.current?.focus(true);
   };
   const closeHistory = () => {
     setSearch(null);
     input.current?.focus();
   };
 
-  // Shift+Enter(Ctrl+J)는 줄바꿈이다. 커서 자리에 넣고 input 사건을 내 React가 글을 받게 한다.
-  const newline = () => {
-    const element = input.current;
-    if (!element) return;
-    element.setRangeText(
-      "\n",
-      element.selectionStart,
-      element.selectionEnd,
-      "end",
-    );
-    element.dispatchEvent(new Event("input", { bubbles: true }));
-  };
+  const handleKey = useCallback(
+    (key: MentionKey): boolean => {
+      if (
+        shellMode &&
+        draft.text === "!" &&
+        (key === "Escape" || key === "Backspace")
+      ) {
+        clearText();
+        return true;
+      }
+      if (mention.onKey(key)) return true;
+      if (slash.onKey(key)) return true;
+      return false;
+    },
+    [shellMode, draft.text, mention.onKey, slash.onKey],
+  );
 
   // 화면의 agent command가 이 composer를 부른다. 그릴 때마다 최신 값으로 다시 건다.
   useLayoutEffect(() => {
     const handle: ComposerKeys = {
-      focused: () => document.activeElement === input.current,
-      selected: () => {
-        const element = input.current;
-        return (
-          element !== null && element.selectionStart !== element.selectionEnd
-        );
-      },
-      slashOpen: slash.menu !== null,
+      focused: () => input.current?.focused() === true,
+      selected: () => input.current?.selected() === true,
+      menuOpen,
       canPicker: capabilities.model && props.meta !== null,
       send,
-      newline,
+      newline: () => input.current?.newline(),
       clear: clearText,
       togglePicker: () => picker.props.onOpenChange(!picker.props.open),
       // 싼 판정을 먼저 한다. 글이 비었는지 보려고 history를 읽는 것은 그 뒤다.
       canHistoryPrevious: () =>
         historyReady() &&
-        onFirstLine() &&
+        input.current?.onFirstLine() === true &&
         (browse.current !== null || draft.text === "") &&
         previousEntry(props.history(), draft.text, browse.current) !== null,
       // 넘기는 중일 때만 된다(`nextEntry`가 null이 되는 것도 그때뿐이다).
       canHistoryNext: () =>
-        historyReady() && browse.current !== null && onLastLine(),
+        historyReady() &&
+        browse.current !== null &&
+        input.current?.onLastLine() === true,
       historyPrevious: () =>
         moveHistory(previousEntry(props.history(), draft.text, browse.current)),
       historyNext: () =>
@@ -490,41 +559,23 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
 
   // 대화의 `!` 코드 블록 단추가 글을 채우고 나면 입력칸에 focus를 옮기고 커서를 끝에 둔다.
   useLayoutEffect(() => {
-    const element = input.current;
-    if (!props.focusSignal || !element) return;
-    element.focus();
-    element.setSelectionRange(element.value.length, element.value.length);
+    if (!props.focusSignal) return;
+    input.current?.focus(true);
   }, [props.focusSignal]);
-
-  // 보내기·줄바꿈·멈추기 같은 key는 화면의 agent command가 받는다. 여기는 입력 칸에서만 보는 것을 본다: 빈 shell
-  // mode(`!`만)의 Esc·Backspace는 mode를 끈다(Esc는 이 칸이 modal이라 command로 가지 않는다).
-  const keyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (
-      shellMode &&
-      draft.text === "!" &&
-      (event.key === "Escape" || event.key === "Backspace") &&
-      (event.target as HTMLElement).matches("[data-composer-input]")
-    ) {
-      event.preventDefault();
-      clearText();
-      return;
-    }
-    slash.onKeyDown(event);
-  };
 
   return (
     <div
       className={styles.composer}
       data-agent-composer=""
       data-key-context="composer"
-      onKeyDown={keyDown}
     >
       {offline ? (
         <p className={styles.note}>{t("conversation.notice.offline")}</p>
       ) : null}
       <div
+        ref={boxWrap}
         className={styles.boxWrap}
-        data-key-context={slash.menu === null ? undefined : "slashMenu"}
+        data-key-context={menuOpen ? "slashMenu" : undefined}
       >
         {search !== null ? (
           <div className={styles.slash}>
@@ -534,9 +585,20 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
               onClose={closeHistory}
             />
           </div>
-        ) : slash.menu === null ? null : (
+        ) : slash.menu !== null ? (
           <div className={styles.slash}>{slash.menu}</div>
-        )}
+        ) : mention.menu !== null ? (
+          <div
+            className={styles.mentionAnchor}
+            style={
+              menuPos === null
+                ? undefined
+                : { left: menuPos.left, bottom: menuPos.bottom }
+            }
+          >
+            {mention.menu}
+          </div>
+        ) : null}
         <div
           className={styles.box}
           data-composer-box=""
@@ -555,7 +617,12 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
             attachments={draft.attachments}
             {...(locked ? {} : { onRemove: remove })}
           />
-          <div className={styles.inputRow}>
+          <div
+            className={styles.inputRow}
+            data-key-context={
+              shellMode && draft.text === "!" ? "modal" : undefined
+            }
+          >
             {shellMode ? (
               <Tooltip content={t("conversation.label.shell-chip-tooltip")}>
                 <span className={styles.shellChip} data-shell-chip="">
@@ -567,36 +634,28 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
                 </span>
               </Tooltip>
             ) : null}
-            <textarea
+            <MentionInput
               ref={input}
               className={styles.input}
-              rows={2}
-              aria-label={t("conversation.label.composer-message")}
-              value={draft.text}
+              text={draft.text}
+              mentions={draft.mentions}
+              selection={draft.selection}
               placeholder={props.hint}
               readOnly={locked}
-              data-composer-input=""
-              data-tab-focus=""
-              data-key-context={
-                shellMode && draft.text === "!" ? "modal" : undefined
-              }
-              onChange={(event) => {
-                browse.current = null;
-                props.onDraft({
-                  text: event.currentTarget.value,
-                  selection: [
-                    event.currentTarget.selectionStart,
-                    event.currentTarget.selectionEnd,
-                  ],
-                });
+              ariaLabel={t("conversation.label.composer-message")}
+              contentAttributes={COMPOSER_ATTRS}
+              sourceIcons={sourceIcons}
+              onKey={handleKey}
+              onTrigger={setTrigger}
+              onChange={(
+                text,
+                mentions: readonly DraftMention[],
+                selection,
+              ) => {
+                if (text !== draft.text) browse.current = null;
+                props.onDraft({ text, mentions, selection });
               }}
-              onSelect={keepSelection}
-              onPaste={(event) => {
-                const files = [...event.clipboardData.files];
-                if (files.length === 0 || locked) return;
-                event.preventDefault();
-                attachFiles(files);
-              }}
+              onPasteFiles={attachFiles}
             />
           </div>
           {shellMode ? (
@@ -619,7 +678,7 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
               {t("conversation.error.no-model")}
             </p>
           ) : null}
-          {working && slash.menu === null && !shellMode ? (
+          {working && !menuOpen && !shellMode ? (
             <p className={styles.working} data-working-note="">
               {t("conversation.notice.working-next-turn", {
                 agent: props.agentName,
@@ -627,25 +686,15 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
             </p>
           ) : null}
           <div className={styles.row} data-composer-row="">
-            <Tooltip content={t("conversation.button.attach")}>
-              <IconButton
-                icon={conversationIcons.attach}
-                label={t("conversation.button.attach")}
-                variant="ghost"
-                size="sm"
-                data-attach=""
-                disabled={locked || shellMode}
-                onClick={() => picker_.current?.click()}
-              />
-            </Tooltip>
-            <input
-              ref={picker_}
-              type="file"
-              multiple
-              hidden
-              onChange={(event) => {
-                attachFiles([...(event.currentTarget.files ?? [])]);
-                event.currentTarget.value = "";
+            <AttachMenu
+              disabled={locked || shellMode}
+              canImages={capabilities.images}
+              sources={mentionSources}
+              ctx={mentionCtx}
+              onPickFiles={attachFiles}
+              onPickMention={(picked) => {
+                browse.current = null;
+                input.current?.insertMention(picked);
               }}
             />
             <span className={styles.spacer} />

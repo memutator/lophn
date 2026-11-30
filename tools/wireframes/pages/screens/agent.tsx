@@ -1,5 +1,4 @@
 import type { Area } from "../types.ts";
-import { PluginRowsScene } from "./agent-tab/plugin-rows-scene.tsx";
 import {
   AgentApproval,
   AgentApprovalDeny,
@@ -34,8 +33,6 @@ import {
   AgentSenderChips,
   AgentSessionArchived,
   AgentSessionSearch,
-  AgentSurface,
-  AgentSurfaceAnswered,
   AgentSessions,
   AgentSessionsEdit,
   AgentShellMode,
@@ -45,6 +42,8 @@ import {
   AgentStatus,
   AgentStatusCost,
   AgentStatusFromFooter,
+  AgentSurface,
+  AgentSurfaceAnswered,
   AgentToolFailed,
   AgentToolRunning,
   AgentWorkingMessages,
@@ -62,6 +61,13 @@ import {
   ModelPickerEmpty,
   ModelPickerInherited,
 } from "./agent-pages.tsx";
+import { PluginRowsScene } from "./agent-tab/plugin-rows-scene.tsx";
+import {
+  AttachMenuScene,
+  MentionChipsScene,
+  MentionHomeMenuScene,
+  MentionMenuScene,
+} from "./agent-tab/scenes.tsx";
 
 export const agentArea: Area = {
   id: "agent",
@@ -500,6 +506,34 @@ export const agentArea: Area = {
       description:
         "판 2의 [Sync]를 누른 뒤다. 사람 메시지가 단추 이름과 값을 담은 한 줄(Sync · target: stg)로 서고, 그 판의 단추와 입력칸이 잠긴다. 다시 눌러도 보내지 않는다.",
       render: () => <AgentSurfaceAnswered />,
+    },
+    {
+      id: "new-agent-mention-menu",
+      title: "Agent · @ mention menu",
+      description:
+        "입력칸에서 @를 치면 caret 옆에 menu가 뜬다. 위에는 inline file·폴더 후보가 친 글로 걸러 서고 아래에는 picked plugin source(Linear issues)가 이름 한 줄로 선다.",
+      render: () => <MentionMenuScene />,
+    },
+    {
+      id: "new-agent-mention-chips",
+      title: "Agent · mention chips in draft",
+      description:
+        "글 속에 file·폴더·잘린 내용 칩(Truncated)이 한 덩어리 widget으로 서고, 그림 첨부만 글 위 줄에 선 draft다. 위 보낸 메시지에는 file·폴더·내용 언급과 resource block이 실려 있다.",
+      render: () => <MentionChipsScene />,
+    },
+    {
+      id: "new-agent-attach-menu",
+      title: "Agent · + attach menu",
+      description:
+        "+ 단추를 눌러 연 Popover menu다. file 고르기, 그림 고르기, 그리고 같은 picked plugin source 줄들이 선다. source 줄을 고르면 같은 menu 안에 찾기 칸이 열린다.",
+      render: () => <AttachMenuScene />,
+    },
+    {
+      id: "new-agent-mention-home",
+      title: "Agent · @ mention menu in Home",
+      description:
+        "Home 대화에는 workspace 폴더가 없어 @ menu의 Files 자리에 file이 없는 까닭 한 줄을 보이고, picked source와 +의 file 고르기는 그대로 쓸 수 있다.",
+      render: () => <MentionHomeMenuScene />,
     },
   ],
 };

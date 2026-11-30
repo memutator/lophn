@@ -320,6 +320,11 @@ files:
     covers: []
     note: "입력창 ↑↓ history 이동 규칙 순수 함수"
 
+  - path: packages/shell/renderer/conversation/composer/mention-draft_test.ts
+    covers:
+      - mention-pick:chip-inserted
+    note: "칩 앞·뒤·사이를 고치고 칩을 지우거나 덮어쓴 뒤 draft에서 state를 되살려도 보낼 글 block의 범위가 mentionSchema를 지나고 남은 내용 칩마다 같은 uri의 resource block이 하나씩 실리며 지운 내용 칩의 resource는 빠진다. 줄 선 말 고치기에서도 지운 내용 칩의 resource만 빠진다"
+
   - path: packages/shell/renderer/conversation/delivery-state_test.ts
     covers:
       - session-send:ok

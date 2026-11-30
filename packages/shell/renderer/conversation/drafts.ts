@@ -1,16 +1,23 @@
 // 창마다 하나인 대화 메모리. 세션마다 작성 중 말·커서·보낸 말의 전달 상태·읽던
 // 위치를 둔다. 탭을 닫거나 session을 바꿔도 이 값은 그대로라
 // 다시 열면 같은 자리에서 이어 쓴다. 디스크에는 쓰지 않는다.
-import type { Outgoing } from "./delivery-state.ts";
+import type { Mention } from "../../../protocol/lophn-agent/content-block.ts";
 import type { ViewDetail } from "./activity/model.ts";
 import type { Attachment } from "./attachments.ts";
+import type { Outgoing } from "./delivery-state.ts";
+import type { MentionContent } from "./mentions/source.ts";
 import type { ThreadPosition } from "./message-list/virtual-rows.ts";
+
+/** draft 안의 언급 하나. 내용 첨부(way `content`)는 고를 때 받은 글 snapshot을 함께 든다. */
+export type DraftMention = Mention & { readonly content?: MentionContent };
 
 export interface Draft {
   readonly text: string;
   /** 커서·선택 범위. 같으면 커서다. */
   readonly selection: readonly [number, number];
-  /** 보낼 말에 붙인 파일과 이미지. */
+  /** 글 속 `@`·`+`·끌어 놓기 언급 범위. */
+  readonly mentions: readonly DraftMention[];
+  /** 보낼 말에 붙인 이미지. */
   readonly attachments: readonly Attachment[];
   /** 보낸 말 하나. 접수되면 입력칸을 비우고 이것도 지운다. */
   readonly outgoing: Outgoing | null;
@@ -23,6 +30,7 @@ export interface Draft {
 const EMPTY_DRAFT: Draft = {
   text: "",
   selection: [0, 0],
+  mentions: [],
   attachments: [],
   outgoing: null,
   scroll: null,
@@ -57,6 +65,7 @@ export class DraftStore {
     this.save(session, {
       text: "",
       selection: [0, 0],
+      mentions: [],
       attachments: [],
       outgoing,
     });

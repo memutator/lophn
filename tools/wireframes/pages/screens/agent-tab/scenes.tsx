@@ -1,6 +1,16 @@
 // Agent 탭의 새 설계 화면들. 모두 동작하는 ProjectApp 위에 고정 상태로 놓고, 탭 본문은 renderer의 AgentView가 장면(fake
 // source)으로 그린다. 한 화면은 한 상태다: 보내기, 보낸 쪽 chip, call 블록, 질문 카드, 허락 카드, rewind, 권한.
 
+import { type ReactNode, useState } from "react";
+import {
+  MENTION_SOURCE_SLOT,
+  type MentionChoice,
+  type MentionContent,
+  type MentionSourceSpec,
+} from "../../../../../packages/shell/renderer/conversation/mentions/source.ts";
+import { builtinRegistrations } from "../../../../../packages/shell/renderer/plugins/builtins.ts";
+import { createSlotRegistry } from "../../../../../packages/shell/renderer/plugins/registry.ts";
+import { SlotRegistryProvider } from "../../../../../packages/shell/renderer/plugins/slot.tsx";
 import type { ChatInit } from "../../../mock/agents-data.ts";
 import { click, find, type, useDrive } from "../../../mock/drive.ts";
 import { documentTab } from "../../../mock/phroner-data.ts";
@@ -35,7 +45,7 @@ export const QueuedMessageScene = () => <Scene sub="queued" />;
 export function QueuedEditScene() {
   useDrive(async () => {
     await click("button", /Edit message: Also add/);
-    await find("textarea", /Edit message:/);
+    await find("[data-queued-editor]");
   });
   return <Scene sub="queued" />;
 }
@@ -174,3 +184,112 @@ export function SurfaceAnsweredScene() {
   });
   return <Scene sub="surface" />;
 }
+
+// gallery의 `@`·`+` 장면에 세우는 가짜 picked·content source(`plugin.fake.issues`).
+const FAKE_ISSUE_ITEMS: readonly MentionChoice[] = [
+  {
+    id: "LIN-482",
+    name: "LIN-482",
+    detail: "Fix stale cache read in recipe lookup",
+    icon: "clipboard-list",
+  },
+  {
+    id: "LIN-491",
+    name: "LIN-491",
+    detail: "Export weekly eval summary table",
+    icon: "clipboard-list",
+  },
+];
+
+const FAKE_ISSUE_CONTENT: Readonly<Record<string, MentionContent>> = {
+  "LIN-482": {
+    title: "LIN-482",
+    uri: "https://linear.app/phroner/issue/LIN-482",
+    text: "Stale cache read in recipe lookup causes sched-edit and wake-plant regressions.",
+    truncated: true,
+  },
+  "LIN-491": {
+    title: "LIN-491",
+    uri: "https://linear.app/phroner/issue/LIN-491",
+    text: "Add markdown export for weekly eval summary table.",
+    truncated: false,
+  },
+};
+
+const FAKE_ISSUES_SOURCE: MentionSourceSpec = {
+  id: "plugin.fake.issues",
+  title: "Linear issues",
+  icon: "clipboard-list",
+  hint: "Search Linear issues…",
+  menu: "picked",
+  way: "content",
+  available: () => true,
+  search: async (_ctx, query, limit) => {
+    const needle = query.trim().toLowerCase();
+    const matched =
+      needle === ""
+        ? FAKE_ISSUE_ITEMS
+        : FAKE_ISSUE_ITEMS.filter(
+            (item) =>
+              item.name.toLowerCase().includes(needle) ||
+              (item.detail?.toLowerCase().includes(needle) ?? false),
+          );
+    return { ok: true, value: matched.slice(0, limit) };
+  },
+  resolve: async (_ctx, choice) => {
+    const found = FAKE_ISSUE_CONTENT[choice.id];
+    return found === undefined
+      ? { ok: false, code: "not_found" }
+      : { ok: true, value: found };
+  },
+};
+
+function WithFakeMentionSource({ children }: { children: ReactNode }) {
+  const [registry] = useState(() => {
+    const made = createSlotRegistry({
+      report: () => {},
+      builtins: builtinRegistrations,
+    });
+    made.replacePlugin("fake", [
+      {
+        slot: MENTION_SOURCE_SLOT,
+        owner: { kind: "plugin", plugin: "fake", sha256: "a".repeat(64) },
+        contribution: "issues",
+        priority: 0,
+        render: FAKE_ISSUES_SOURCE,
+      },
+    ]);
+    return made;
+  });
+  return (
+    <SlotRegistryProvider registry={registry}>{children}</SlotRegistryProvider>
+  );
+}
+
+/** `@`를 쳐 caret 옆에 menu가 열린 상태: 위에는 inline file 후보, 아래에는 picked plugin source 한 줄. */
+export const MentionMenuScene = () => (
+  <WithFakeMentionSource>
+    <Scene sub="mention-menu" />
+  </WithFakeMentionSource>
+);
+
+/** file·폴더·잘린 내용 칩 셋이 글 속에 서고 그림 하나가 글 위 줄에 선 draft. */
+export const MentionChipsScene = () => (
+  <WithFakeMentionSource>
+    <Scene sub="mention-chips" />
+  </WithFakeMentionSource>
+);
+
+/** `+`를 눌러 연 첨부 menu: file 고르기, 그림 고르기, 그리고 picked plugin source 줄. */
+export const AttachMenuScene = () => (
+  <WithFakeMentionSource>
+    <Scene sub="attach-menu" />
+  </WithFakeMentionSource>
+);
+
+/** Home 대화에서 `@`를 친 상태: file 후보는 없고 까닭 한 줄과 picked source 줄만 선다. */
+export const MentionHomeMenuScene = () => (
+  <WithFakeMentionSource>
+    <Scene sub="mention-home" />
+  </WithFakeMentionSource>
+);

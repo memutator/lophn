@@ -1,19 +1,21 @@
 // 대화의 쓰기: 보내기, queue의 메시지, 멈춤, 다시 하기, 질문 답. 모두 core의 `AcpSend` 하나로 보낸다.
 import { acpSend } from "../../../protocol/acp/routes.ts";
-import { messageBody } from "../../../protocol/lophn-agent/messages.ts";
+import type { Mention } from "../../../protocol/lophn-agent/content-block.ts";
 import { blocksOfContent } from "../../../protocol/lophn-agent/message-content.ts";
+import { messageBody } from "../../../protocol/lophn-agent/messages.ts";
 import { receivedMessageRead } from "../../../protocol/lophn-agent/received-messages.ts";
 import {
   turnList,
   turnRead,
 } from "../../../protocol/lophn-agent/turn-reads.ts";
+import { newId } from "../prefixed-id.ts";
+import { dropValue, type Env } from "./agent-tab-core-source-env.ts";
 import type {
   QuestionAnswer,
   SendInput,
   SourceResult,
 } from "./agent-tab-source.ts";
-import { newId } from "../prefixed-id.ts";
-import { dropValue, type Env } from "./agent-tab-core-source-env.ts";
+import { editedQueuedBlocks } from "./composer/mention-draft.ts";
 
 // ---------------------------------------------------------------- 보내기
 
@@ -75,27 +77,30 @@ export async function removeQueuedMessage(
 }
 
 /**
- * 다음 turn 줄의 글을 고친다. 이미 turn이 가져갔으면 conflict다. 글이 아닌 block(이미지, 링크)은 그대로 실어
- * 보낸다. 빼면 사람이 붙인 이미지가 본문에서 조용히 빠진다.
+ * 다음 turn 줄의 글을 고친다. 이미 turn이 가져갔으면 conflict다. 글이 아닌 block(이미지, 링크)은 남기되,
+ * 고치기 전 내용 언급이 가리키던 `resource` 가운데 새 범위가 더 가리키지 않는 것은 뺀다.
  */
 export async function editQueuedMessage(
   env: Env,
   queued: string,
   text: string,
+  mentions?: readonly Mention[],
 ): Promise<SourceResult<void>> {
   const session = await sessionOfMessage(env, queued);
   if (!session.ok) return session;
   const body = await env.read(messageBody, { message: queued });
   if (!body.ok) return body;
-  const kept = blocksOfContent(body.value.content).filter(
-    (block) => block.type !== "text",
+  const content = editedQueuedBlocks(
+    blocksOfContent(body.value.content),
+    text,
+    mentions,
   );
   return dropValue(
     await env.read(acpSend, {
       type: "edit_queued",
       session: session.value,
       message: queued,
-      content: [{ type: "text", text }, ...kept],
+      content,
     }),
   );
 }

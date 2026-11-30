@@ -37,6 +37,8 @@ export interface KeyEventLike {
   readonly shiftKey: boolean;
   readonly repeat: boolean;
   readonly isComposing: boolean;
+  /** 229는 IME가 가진 key다. 조합이 막 시작·끝난 자리에서는 isComposing이 false여도 229가 온다. */
+  readonly keyCode?: number;
   readonly target: unknown;
   preventDefault(): void;
   stopPropagation(): void;
@@ -252,7 +254,12 @@ export function createKeybindingService(deps: {
 
   function handle(event: KeyEventLike): boolean {
     // 한글 입력 중(조합)은 입력기가 받는다.
-    if (event.isComposing || deps.ignores(event.target)) return false;
+    if (
+      event.isComposing ||
+      event.keyCode === 229 ||
+      deps.ignores(event.target)
+    )
+      return false;
     const input = inputOf(event);
     // modifier만 누른 keydown은 chord가 아니다(Ctrl을 뗐다 다시 누른 것). 기다리는 연속을 끊지도,
     // 키를 삼키지도 않는다.

@@ -8,6 +8,7 @@ import type {
   AcpRewindPreview,
   AcpState,
   GuiHarness,
+  MentionCandidate,
 } from "../../../protocol/acp/mod.ts";
 import { lophnIdOf } from "../../../protocol/lophn-agent/workspaces.ts";
 import { harnessVendorOf } from "../parts/vendor-icon/vendors.ts";
@@ -17,6 +18,7 @@ import type {
   SourceResult,
 } from "./agent-tab-source.ts";
 import { rewindPointsOf } from "./agent-view-model.ts";
+import { editedQueuedBlocks } from "./composer/mention-draft.ts";
 
 interface GuiSourceDeps {
   /** 탭이 그리는 session의 머리 값. custom harness agent 프로필이면 `agentName`이 보이는 이름이다. */
@@ -44,6 +46,12 @@ interface GuiSourceDeps {
   readonly sessions: () => Promise<readonly AcpCliSession[]>;
   /** 그 사람 메시지로 rewind하면 되돌아갈 file. adapter가 못 주면 null이다. */
   readonly rewindPreview: (message: string) => Promise<AcpRewindPreview | null>;
+  /** `@` 후보(file·CLI 항목)를 그 탭 컴퓨터의 core(`mentions/search`)로 묻는다. */
+  readonly mentions?: (input: {
+    source: "file" | "cli";
+    query: string;
+    limit: number;
+  }) => Promise<SourceResult<readonly MentionCandidate[]>>;
   /** 이미지를 탭의 임시 폴더에 쓰고 절대 경로를 받는다. 없으면 이미지를 붙일 수 없다. */
   readonly writeImage?: (image: Blob) => Promise<string | null>;
   /** `writeImage`로 쓴 이미지를 다시 읽는다. 그 탭의 임시 폴더 밖이거나 못 읽으면 null이다. */
@@ -116,6 +124,9 @@ export function guiAgentTabSource(deps: GuiSourceDeps): AgentTabSource {
           ? { ok: true, value: feed.state() }
           : { ok: false, code: "not_found" },
       ),
+    ...(deps.mentions === undefined
+      ? {}
+      : { mentions: (_session, input) => deps.mentions!(input) }),
     toolCallBody: deps.toolBody,
     imageUrl: (_session, id) => imageUrl(id),
     // 화면이 붙은 뒤에 snapshot이 오면(창을 다시 load) 화면이 이 feed를 다시 읽는다.
@@ -136,19 +147,18 @@ export function guiAgentTabSource(deps: GuiSourceDeps): AgentTabSource {
     sendQueuedNow: (message) => send({ type: "send_queued", session, message }),
     removeQueued: (message) =>
       send({ type: "remove_queued", session, message }),
-    // 글이 아닌 block(링크)은 그대로 실어 보낸다.
-    editQueued: (message, text) =>
+    // 글이 아닌 block은 남기되 지운 내용 칩의 resource는 뺀다.
+    editQueued: (message, text, mentions) =>
       send({
         type: "edit_queued",
         session,
         message,
-        content: [
-          { type: "text", text },
-          ...(feed
-            .state()
-            .queued.find((item) => item.id === message)
-            ?.content.filter((block) => block.type !== "text") ?? []),
-        ],
+        content: editedQueuedBlocks(
+          feed.state().queued.find((item) => item.id === message)?.content ??
+            [],
+          text,
+          mentions,
+        ),
       }),
     moveQueued: (message, direction) =>
       send({ type: "move_queued", session, message, direction }),

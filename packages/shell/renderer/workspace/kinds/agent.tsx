@@ -9,11 +9,11 @@ import { useEffect, useRef } from "react";
 import { isLophn } from "../../../../protocol/lophn-agent/workspaces.ts";
 import type { AgentTabSourceFactory } from "../../conversation/agent-tab-source.ts";
 import type { AgentViewHost } from "../../conversation/agent-view.tsx";
-import { slotWorkspaceOfKey } from "../../conversation/slot-session.ts";
 import { newSessionKey } from "../../conversation/agent-view-model.ts";
 import { desktopParts } from "../../conversation/desktop-parts-impl.tsx";
 import type { Draft } from "../../conversation/drafts.ts";
 import { useReportVisible } from "../../conversation/report-visible.ts";
+import { slotWorkspaceOfKey } from "../../conversation/slot-session.ts";
 import { useEventClient } from "../../desktop/connection/events/hooks.tsx";
 import { runToastAction } from "../../desktop/connection/toasts/toast-actions.ts";
 import { conversationIcons } from "../../icons/mod.ts";
@@ -214,9 +214,15 @@ async function rebindToCopy(
       drafts.save(newKey, {
         text: held.text,
         selection: held.selection,
+        mentions: held.mentions,
         attachments: held.attachments,
       });
-      drafts.save(oldKey, { text: "", selection: [0, 0], attachments: [] });
+      drafts.save(oldKey, {
+        text: "",
+        selection: [0, 0],
+        mentions: [],
+        attachments: [],
+      });
     }
   }
   // 탭의 기계 칸은 workspace의 기계와 다를 때만 둔다(없으면 workspace의 기계다).
@@ -346,7 +352,7 @@ export const agentKind: TabKindDef = {
     const drafts = host.agentView?.drafts;
     if (!drafts) return Promise.resolve({ value: null, views: [] });
     const session = sessionOf(tab);
-    // 이미지는 이 창 메모리의 Blob이라 넘기지 못한다. 파일 경로만 따라간다.
+    // 이미지는 이 창 메모리의 Blob이라 넘기지 못한다. 파일 언급은 `mentions`라 Draft에 실려 따라간다.
     const found = drafts
       .entries((key) =>
         session === null ? key.startsWith("new:") : key === session,
@@ -355,7 +361,7 @@ export const agentKind: TabKindDef = {
         key,
         {
           ...draft,
-          attachments: draft.attachments.filter((item) => item.kind === "file"),
+          attachments: [],
         },
       ]);
     return Promise.resolve({ value: { drafts: found }, views: [] });

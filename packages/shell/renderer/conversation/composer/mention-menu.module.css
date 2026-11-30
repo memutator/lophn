@@ -1,0 +1,171 @@
+/* caret 옆에 뜨는 `@` menu와 `+` menu 안 source 찾기 상자. */
+.menu {
+  box-sizing: border-box;
+  width: min(var(--chip-width), 100%);
+  max-height: calc(var(--menu-row) * 10);
+  padding: var(--space-1);
+  border-radius: var(--radius-md);
+  background: var(--floating-surface);
+  box-shadow: var(--shadow-popover);
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-bottom: var(--border-width) solid var(--color-border-subtle);
+  margin-bottom: var(--space-1);
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-sm-height);
+  height: var(--control-sm-height);
+  padding: var(--space-0);
+  border: var(--space-0);
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.back:hover {
+  background: var(--floating-hover);
+  color: var(--color-text-primary);
+}
+
+.headerTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--type-small-size);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-primary);
+}
+
+.groupHead {
+  padding: var(--space-2) var(--space-4) var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+}
+
+.rule {
+  height: var(--border-width);
+  margin: var(--space-1) var(--space-0);
+  border: var(--space-0);
+  background: var(--color-border-subtle);
+}
+
+.row {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--menu-row);
+  min-width: var(--space-0);
+  padding: var(--space-0) var(--space-4);
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+}
+
+.row[aria-selected="true"],
+.row:hover {
+  background: var(--floating-hover);
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: var(--color-text-muted);
+}
+
+.name {
+  flex: 0 1 auto;
+  min-width: var(--space-0);
+  overflow: hidden;
+  font-weight: var(--font-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail {
+  flex: 1;
+  min-width: var(--space-0);
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--type-small-size);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trailing {
+  display: inline-flex;
+  flex: none;
+  margin-inline-start: auto;
+  color: var(--color-text-muted);
+}
+
+.notice {
+  margin: var(--space-0);
+  padding: var(--space-2) var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+}
+
+.error {
+  margin: var(--space-0);
+  padding: var(--space-2) var(--space-4);
+  color: var(--status-critical-text);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+}
+
+/* `+` Popover 안의 menu와 picked source 찾기 상자. */
+.attachMenu {
+  display: flex;
+  flex-direction: column;
+  min-width: var(--layout-container-panel);
+}
+
+.attachSearchPanel {
+  display: flex;
+  flex-direction: column;
+  width: var(--editor-link-picker);
+  max-width: 100%;
+}
+
+.searchInput {
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--color-border-base);
+  border-radius: var(--radius-sm);
+  margin: var(--space-1) var(--space-0);
+  background: var(--color-surface-base);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--type-small-size);
+  outline: none;
+}
+
+.searchInput:focus {
+  border-color: var(--color-focus);
+}
+
+.searchList {
+  max-height: calc(var(--menu-row) * 8);
+  overflow-x: hidden;
+  overflow-y: auto;
+}

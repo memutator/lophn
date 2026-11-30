@@ -31,6 +31,16 @@
   z-index: var(--z-popover);
 }
 
+/* `@` menu: 기본은 입력칸 위 왼쪽이고, caret 좌표를 재면 inline style로 caret 위로 옮긴다. */
+.mentionAnchor {
+  position: absolute;
+  left: var(--space-0);
+  bottom: 100%;
+  margin-bottom: var(--space-2);
+  max-width: 100%;
+  z-index: var(--z-popover);
+}
+
 .box {
   box-sizing: border-box;
   display: flex;
@@ -94,10 +104,6 @@
   color: var(--color-text-secondary);
 }
 
-.input {
-  color: var(--color-text-secondary);
-}
-
 .chips {
   display: flex;
   flex-wrap: wrap;
@@ -113,26 +119,18 @@
   min-width: var(--space-0);
 }
 
-/* 높이는 CSS가 글을 따라 정한다. JS로 scrollHeight를 재면 숨은 탭(float 최소화 등)에서 0px로 굳어 입력칸이 사라진다. */
+/* CodeMirror 입력칸: 글 높이를 따라 2~14줄 사이로 자란다. */
 .input {
   box-sizing: border-box;
   width: 100%;
-  field-sizing: content;
-  min-height: calc(var(--type-body-line) * 2);
-  max-height: calc(var(--type-body-line) * 14);
-  overflow-y: auto;
-  padding: var(--space-0);
-  border: var(--space-0);
-  outline: none;
-  background: transparent;
   color: var(--color-text-primary);
   font: inherit;
   line-height: var(--type-body-line);
-  resize: none;
 }
 
-.input::placeholder {
-  color: var(--color-text-muted);
+.input :global(.cm-scroller) {
+  min-height: calc(var(--type-body-line) * 2);
+  max-height: calc(var(--type-body-line) * 14);
 }
 
 .problem {

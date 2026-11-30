@@ -2,6 +2,7 @@
 // `sub`는 장면 이름이거나(`working`, `question`, …), Weekly report의 진행(`weekly`와 `chat.stage`), 새 session(`new`),
 // 이전 session(`conv:<id>`)이다. 한 탭은 agent 하나에 고정이고 같은 agent의 다른 session은 header에서 바꾼다.
 import { useMemo, useState } from "react";
+import type { AcpUsage } from "../../../../packages/protocol/acp/mod.ts";
 import {
   AGENT_TAB_SCENES,
   type AgentTabScene,
@@ -9,15 +10,17 @@ import {
   SESSION_ARCHIVED,
   SESSION_MAIN,
 } from "../../../../packages/shell/renderer/conversation/agent-tab-fake-source.ts";
-import type { AcpUsage } from "../../../../packages/protocol/acp/mod.ts";
 import { AgentView } from "../../../../packages/shell/renderer/conversation/agent-view.tsx";
-import { desktopParts } from "../../../../packages/shell/renderer/conversation/desktop-parts-impl.tsx";
 import type { ComposerMachine } from "../../../../packages/shell/renderer/conversation/composer/agent-composer.tsx";
-import { MachineTag } from "../../../../packages/shell/renderer/shell/left-sidebar.tsx";
-import { DraftStore } from "../../../../packages/shell/renderer/conversation/drafts.ts";
+import { desktopParts } from "../../../../packages/shell/renderer/conversation/desktop-parts-impl.tsx";
+import {
+  type DraftMention,
+  DraftStore,
+} from "../../../../packages/shell/renderer/conversation/drafts.ts";
 import { createEventClient } from "../../../../packages/shell/renderer/desktop/connection/events/client.ts";
 import { createFakeSource } from "../../../../packages/shell/renderer/desktop/connection/events/fake-source.ts";
 import { EventsProvider } from "../../../../packages/shell/renderer/desktop/connection/events/hooks.tsx";
+import { MachineTag } from "../../../../packages/shell/renderer/shell/left-sidebar.tsx";
 import type { SessionRow } from "../../mock/agents-data.ts";
 import {
   click,
@@ -143,7 +146,83 @@ const DEMOS: Readonly<
       () => wait(400),
     ],
   },
+  "mention-menu": {
+    scene: "mentions",
+    steps: [() => type(COMPOSER, "Compare @")],
+  },
+  "mention-home": {
+    scene: "home",
+    steps: [() => type(COMPOSER, "Read @")],
+  },
+  "mention-chips": {
+    scene: "mentions",
+    steps: [],
+  },
+  "attach-menu": {
+    scene: "mentions",
+    steps: [() => press("[data-attach]")],
+  },
 };
+
+// gallery 칩 장면에 넣는 1x1 PNG(네트워크 없이 data URL로 그림 tile을 보인다).
+const SAMPLE_IMAGE_DATA_URL =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2dIAAAAASUVORK5CYII=";
+
+function seedMentionChipsDraft(store: DraftStore, session: string): void {
+  const text =
+    "Check eval/findings.md and docs/reports/ with LIN-482 before sending.";
+  const fileStart = text.indexOf("eval/findings.md");
+  const folderStart = text.indexOf("docs/reports/");
+  const issueStart = text.indexOf("LIN-482");
+  const mentions: DraftMention[] = [
+    {
+      start: fileStart,
+      end: fileStart + "eval/findings.md".length,
+      source: "file",
+      id: "/workspace/phroner/eval/findings.md",
+      name: "eval/findings.md",
+      kind: "file",
+      uri: "file:///workspace/phroner/eval/findings.md",
+    },
+    {
+      start: folderStart,
+      end: folderStart + "docs/reports/".length,
+      source: "file",
+      id: "/workspace/phroner/docs/reports/",
+      name: "docs/reports/",
+      kind: "folder",
+      uri: "file:///workspace/phroner/docs/reports/",
+    },
+    {
+      start: issueStart,
+      end: issueStart + "LIN-482".length,
+      source: "plugin.fake.issues",
+      id: "LIN-482",
+      name: "LIN-482",
+      uri: "https://linear.app/phroner/issue/LIN-482",
+      truncated: true,
+      content: {
+        title: "LIN-482",
+        uri: "https://linear.app/phroner/issue/LIN-482",
+        text: "Fix stale cache read in recipe lookup.",
+        truncated: true,
+      },
+    },
+  ];
+  store.save(session, {
+    text,
+    selection: [text.length, text.length],
+    mentions,
+    attachments: [
+      {
+        kind: "image",
+        name: "eval-chart.png",
+        image: new Blob([], { type: "image/png" }),
+        url: SAMPLE_IMAGE_DATA_URL,
+      },
+    ],
+  });
+}
 
 const STAGE_SCENE = {
   question: "question",
@@ -255,7 +334,13 @@ export function Conversation({
       }),
     [scene, tab.key],
   );
-  const [drafts] = useState(() => new DraftStore());
+  const [drafts] = useState(() => {
+    const store = new DraftStore();
+    if (tab.sub === "mention-chips") {
+      seedMentionChipsDraft(store, SESSION_MAIN);
+    }
+    return store;
+  });
   // 다른 컴퓨터가 팀원으로 연 session은 부모가 그 컴퓨터의 session id다(이 컴퓨터에는 없다).
   const [client] = useState(() =>
     createEventClient(

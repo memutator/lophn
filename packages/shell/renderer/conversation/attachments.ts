@@ -1,16 +1,12 @@
-// 보낼 말에 붙이는 첨부. 이미지는 올린 blob을 image block으로, 파일은 경로를 `file://` resource_link block으로 싣는다.
-// agent는 link의 경로를 file tool로 연다.
-import type { ContentBlock } from "../../../protocol/lophn-agent/content-block.ts";
+// 보낼 말에 붙이는 이미지 첨부. 이미지는 올린 blob을 image block으로 싣고, OS 파일은 글 속 file 칩(언급)이 된다.
 
-export type Attachment =
-  | { readonly kind: "file"; readonly path: string }
-  | {
-      readonly kind: "image";
-      readonly name: string;
-      readonly image: Blob;
-      /** 미리 보기 blob 주소. 이 창 안에서 첨부 하나를 가리키는 key이기도 하다. */
-      readonly url: string;
-    };
+export interface Attachment {
+  readonly kind: "image";
+  readonly name: string;
+  readonly image: Blob;
+  /** 미리 보기 blob 주소. 이 창 안에서 첨부 하나를 가리키는 key이기도 하다. */
+  readonly url: string;
+}
 
 // image.read가 여는 형식과 크기.
 const IMAGE_TYPES = new Set([
@@ -22,15 +18,17 @@ const IMAGE_TYPES = new Set([
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 /**
- * 끌어 놓거나 붙여 넣거나 고른 OS 파일을 첨부로 바꾼다. 이미지는 바이트로 싣고, 그 밖은 경로를 싣는다.
+ * 끌어 놓거나 붙여 넣거나 고른 OS 파일을 이미지 첨부와 파일 경로 목록으로 가른다.
+ * 이미지는 바이트로 싣고, 그 밖은 글 속 file 칩이 될 절대 경로 목록으로 돌려준다.
  * 경로를 모르거나 너무 큰 이미지는 `skipped`로 센다.
  */
 export function attachmentsOf(
   files: readonly File[],
   pathOf: (file: File) => string | null,
   urlOf: (image: Blob) => string,
-): { attachments: Attachment[]; skipped: number } {
+): { attachments: Attachment[]; files: { path: string }[]; skipped: number } {
   const attachments: Attachment[] = [];
+  const filePaths: { path: string }[] = [];
   let skipped = 0;
   for (const file of files) {
     if (IMAGE_TYPES.has(file.type)) {
@@ -47,40 +45,22 @@ export function attachmentsOf(
     }
     const path = pathOf(file);
     if (path === null) skipped += 1;
-    else attachments.push({ kind: "file", path });
+    else filePaths.push({ path });
   }
-  return { attachments, skipped };
+  return { attachments, files: filePaths, skipped };
 }
 
 const FILE_URI = "file://";
 
-/** 붙인 파일 하나를 싣는 block. */
-export function fileBlock(path: string): ContentBlock {
-  return {
-    type: "resource_link",
-    uri: `${FILE_URI}${path}`,
-    name: path.slice(path.lastIndexOf("/") + 1),
-  };
-}
-
-/** `fileBlock`이 실은 경로. 파일이 아닌 link는 null이다. */
+/** `file://` URI가 가리키는 경로. 파일 URI가 아니면 null이다. */
 export function pathOfUri(uri: string): string | null {
   return uri.startsWith(FILE_URI) ? uri.slice(FILE_URI.length) : null;
 }
 
-/** 같은 파일을 두 번 붙이지 않는다. */
+/** 보낼 이미지 목록에 새 이미지를 더한다. */
 export function withAttachments(
   current: readonly Attachment[],
   added: readonly Attachment[],
 ): Attachment[] {
-  const next = [...current];
-  for (const item of added) {
-    if (
-      item.kind === "file" &&
-      next.some((other) => other.kind === "file" && other.path === item.path)
-    )
-      continue;
-    next.push(item);
-  }
-  return next;
+  return [...current, ...added];
 }

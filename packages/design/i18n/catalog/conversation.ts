@@ -732,4 +732,22 @@ export const conversation = {
   "conversation.note.mention-preview-truncated":
     "Only the first 16 KiB was attached.",
   "conversation.title.mention-preview": "Attachment",
+  "conversation.label.mention-menu": "Mentions and sources",
+  "conversation.label.mention-source-files": "Files",
+  "conversation.label.mention-source-cli": "CLI items",
+  "conversation.label.mention-sources": "Sources",
+  "conversation.label.mention-search-placeholder": "Search {source}…",
+  "conversation.label.mention-chip-truncated-tooltip": "{name} (truncated)",
+  "conversation.button.mention-remove": "Remove {name}",
+  "conversation.button.mention-back": "Back",
+  "conversation.button.attach-file": "Add file…",
+  "conversation.button.attach-image": "Add image…",
+  "conversation.notice.mention-searching": "Searching…",
+  "conversation.notice.mention-resolving": "Loading content…",
+  "conversation.notice.mention-no-match": "No matches.",
+  "conversation.notice.mention-home-no-files":
+    "Home has no project folder. Use + to attach a file.",
+  "conversation.error.mention-search-failed": "Couldn't load results.",
+  "conversation.error.mention-search-timeout": "Search timed out.",
+  "conversation.error.mention-resolve-failed": "Couldn't load that item.",
 } as const;

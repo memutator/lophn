@@ -36,6 +36,7 @@ import {
   acpRemoteSenderName,
   EMPTY_ACP_CHILD_STATE,
   EMPTY_ACP_STATE,
+  type MentionCandidate,
   reduceAcp,
 } from "../../../protocol/acp/mod.ts";
 import type { SessionPermissionsOutput } from "../../../protocol/approvals/permissions-view.ts";
@@ -73,6 +74,7 @@ import type {
   ToolCallBodyView,
 } from "./agent-tab-source.ts";
 import { rewindPointsOf } from "./agent-view-model.ts";
+import { editedQueuedBlocks } from "./composer/mention-draft.ts";
 
 /** 고를 수 있는 장면. 이름은 wireframe의 Agent 탭 장면을 따른다. */
 export const AGENT_TAB_SCENES = [
@@ -113,6 +115,10 @@ export const AGENT_TAB_SCENES = [
   "approval-scopes",
   /** agent가 올린 화면(A2UI): 답한 판(잠김), 판 1→2로 고친 화면(판 1은 접힌 기록, 판 2는 단추가 살아 있다). */
   "surface",
+  /** 보낸 사람 메시지 하나에 file·폴더·내용 언급과 그 resource block이 든 장면. */
+  "mentions",
+  /** Home workspace 대화(프로젝트 폴더 없음). */
+  "home",
 ] as const;
 export type AgentTabScene = (typeof AGENT_TAB_SCENES)[number];
 
@@ -149,6 +155,79 @@ const LOPHN: AgentFace = {
   avatar: { kind: "character", shape: "pear", color: "lavender" },
   workspace: { kind: "project", name: "phroner" },
 };
+
+const LOPHN_HOME: AgentFace = {
+  agent: lophnIdOf(null),
+  name: "lophn",
+  avatar: { kind: "character", shape: "pear", color: "lavender" },
+  workspace: null,
+};
+
+const FAKE_FILE_MENTIONS: readonly MentionCandidate[] = [
+  {
+    id: "/workspace/phroner/eval/findings.md",
+    name: "eval/findings.md",
+    kind: "file",
+    uri: "file:///workspace/phroner/eval/findings.md",
+    detail: "eval",
+  },
+  {
+    id: "/workspace/phroner/docs/reports/2026-w41.md",
+    name: "docs/reports/2026-w41.md",
+    kind: "file",
+    uri: "file:///workspace/phroner/docs/reports/2026-w41.md",
+    detail: "docs/reports",
+  },
+  {
+    id: "/workspace/phroner/docs/reports/",
+    name: "docs/reports/",
+    kind: "folder",
+    uri: "file:///workspace/phroner/docs/reports/",
+    detail: "docs",
+  },
+  {
+    id: "/workspace/phroner/src/recipe/lookup.ts",
+    name: "src/recipe/lookup.ts",
+    kind: "file",
+    uri: "file:///workspace/phroner/src/recipe/lookup.ts",
+    detail: "src/recipe",
+  },
+  {
+    id: "/workspace/phroner/src/auth/login.ts",
+    name: "src/auth/login.ts",
+    kind: "file",
+    uri: "file:///workspace/phroner/src/auth/login.ts",
+    detail: "src/auth",
+  },
+  {
+    id: "/workspace/phroner/docs/회의록.md",
+    name: "docs/회의록.md",
+    kind: "file",
+    uri: "file:///workspace/phroner/docs/회의록.md",
+    detail: "docs",
+  },
+  {
+    id: "/workspace/phroner/README.md",
+    name: "README.md",
+    kind: "file",
+    uri: "file:///workspace/phroner/README.md",
+  },
+  {
+    id: "/workspace/phroner/package.json",
+    name: "package.json",
+    kind: "file",
+    uri: "file:///workspace/phroner/package.json",
+  },
+];
+
+const FAKE_CLI_MENTIONS: readonly MentionCandidate[] = [
+  {
+    id: "agent:reviewer",
+    name: "reviewer",
+    kind: "agent",
+    detail: "Review changes before landing",
+  },
+];
 
 const CLAUDE: AgentFace = {
   agent: lophnIdOf(null),
@@ -1190,6 +1269,84 @@ const ENV_CHECK_2 = surfaceOf(
 
 function sceneData(scene: AgentTabScene): SceneData {
   switch (scene) {
+    case "mentions": {
+      const text =
+        "Compare eval/findings.md and docs/reports/ against LIN-482 before writing the summary.";
+      const fileStart = text.indexOf("eval/findings.md");
+      const folderStart = text.indexOf("docs/reports/");
+      const issueStart = text.indexOf("LIN-482");
+      return {
+        agent: LOPHN,
+        title: "Eval mentions review",
+        state: numbered(
+          [
+            user(1, 41, "", {
+              content: [
+                {
+                  type: "text",
+                  text,
+                  mentions: [
+                    {
+                      start: fileStart,
+                      end: fileStart + "eval/findings.md".length,
+                      source: "file",
+                      id: "/workspace/phroner/eval/findings.md",
+                      name: "eval/findings.md",
+                      kind: "file",
+                      uri: "file:///workspace/phroner/eval/findings.md",
+                    },
+                    {
+                      start: folderStart,
+                      end: folderStart + "docs/reports/".length,
+                      source: "file",
+                      id: "/workspace/phroner/docs/reports/",
+                      name: "docs/reports/",
+                      kind: "folder",
+                      uri: "file:///workspace/phroner/docs/reports/",
+                    },
+                    {
+                      start: issueStart,
+                      end: issueStart + "LIN-482".length,
+                      source: "plugin.fake.issues",
+                      id: "LIN-482",
+                      name: "LIN-482",
+                      uri: "https://linear.app/phroner/issue/LIN-482",
+                      truncated: true,
+                    },
+                  ],
+                },
+                {
+                  type: "resource",
+                  uri: "https://linear.app/phroner/issue/LIN-482",
+                  mimeType: "text/plain",
+                  text: "LIN-482: Stale cache read in recipe lookup causes sched-edit and wake-plant regressions.",
+                },
+              ],
+            }),
+            agent(
+              2,
+              42,
+              "I checked `eval/findings.md` and `docs/reports/` against LIN-482. All three regressions point to the same stale cache read.",
+            ),
+            turnEnd(43, 3_200, 0),
+          ],
+          { turn: turnOf("ended") },
+        ),
+      };
+    }
+    case "home":
+      return {
+        agent: LOPHN_HOME,
+        title: "Home notes",
+        state: numbered(
+          [
+            user(1, 41, "Summarize my notes for this week."),
+            agent(2, 42, "Ready whenever you attach a file or paste notes."),
+            turnEnd(43, 1_500, 0),
+          ],
+          { turn: turnOf("ended") },
+        ),
+      };
     case "surface":
       return {
         agent: LOPHN,
@@ -2991,6 +3148,26 @@ export function createFakeAgentTabSource(
         ...freshMeta(null),
         usage: null,
       }),
+    mentions(_session, { source: kind, query, limit }) {
+      const needle = query.trim().toLowerCase();
+      const pool =
+        kind === "cli"
+          ? data.harness === true
+            ? FAKE_CLI_MENTIONS
+            : []
+          : data.agent.workspace === null
+            ? []
+            : FAKE_FILE_MENTIONS;
+      const matched =
+        needle === ""
+          ? pool
+          : pool.filter(
+              (item) =>
+                item.name.toLowerCase().includes(needle) ||
+                (item.detail?.toLowerCase().includes(needle) ?? false),
+            );
+      return ok(matched.slice(0, limit));
+    },
     acp(session) {
       return sessions.some((item) => item.id === session)
         ? ok(stateOf(session))
@@ -3166,7 +3343,7 @@ export function createFakeAgentTabSource(
       if (session === undefined) return fail("not_found");
       return apply(session, { type: "message_removed", message: queued });
     },
-    editQueued(queued, text) {
+    editQueued(queued, text, mentions) {
       const session = sessionOfQueued(queued);
       if (session === undefined) return fail("not_found");
       return change(session, (state) => ({
@@ -3175,10 +3352,7 @@ export function createFakeAgentTabSource(
           one.id === queued
             ? {
                 ...one,
-                content: [
-                  { type: "text", text },
-                  ...one.content.filter((block) => block.type !== "text"),
-                ],
+                content: editedQueuedBlocks(one.content, text, mentions),
               }
             : one,
         ),

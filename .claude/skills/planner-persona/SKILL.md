@@ -56,6 +56,8 @@ planner는 사람과 무엇을 할지 정하고, 일의 모양에 맞는 길(아
    - 살: 영역별 worker 여럿이 뼈대를 고정한 채 맡은 brief의 할 일, 읽을 것, 실제 path, 끝남, 위험 test를 코드를 읽으며 채운다. 뼈대가 틀렸으면 고치지 않고 planner에게 보고한다. planner가 영역 사이 문제(주인 없는 file, 빠진 선행)를 정해 뼈대를 고친다.
    - 두 단계 worker는 opus로 띄운다(사람: "계획은 opus로 열어").
    - 두 단계 worker에게 줄 것: AGENTS.md, 계획 README, roadmap, `.claude/skills/orchestrate/brief-template.md`(파싱되는 줄 꼴), 실제 코드로 path·export를 확인할 것, 같은 wave에서 소유가 겹치면 선행으로 묶을 것, 문서 밖 요구를 만들지 말 것, `project-docs/plan/<계획>/` 밖을 고치지 말 것.
+   - 계획 여럿을 같이 열 때: 계획 사이의 선행은 지금 열리는 계획이 실제로 기다리는 것만 건다. 아직 열지 않은 계획을 위한 중간 land를 넣지 않는다(2026-11-29에 넣은 중간 land 일곱 가운데 넷이 그런 것이었고, land가 한 줄로 서 계획 넷이 84분 동안 아무것도 못 올렸다). 계획을 건너 같은 file을 고치는 곳(`project-docs/plan/tools/briefs.py`의 `read_briefs`와 `overlap`으로 뽑는다)과 같은 SDK 판을 올리는 task를 README "다른 계획과"에 적는다.
+   - brief의 "등록할 것"에는 check가 손으로 적은 목록에서 읽는 줄도 든다(예: route 밖에서 내는 갱신 이름은 `tools/check-reads.ts`의 `PUBLISHED_OUTSIDE_ROUTES`). 빠뜨리면 worker가 소유 밖 file을 고치려다 막히고 lead가 사람에게 묻는다.
 4. 받은 brief를 검토한다: README의 정한 것과 다르게 간 곳, 남겨 둔 구조의 근거(위 "정하기"), 계획을 건너는 소유 겹침. `python3 -I project-docs/plan/tools/status.py <계획> build`로 상태 표를 만들고 commit한다.
 5. lead에게 줄 프롬프트를 쓴다: `lead/lead.sh <계획>`으로 worktree를 열고 거기서만 일하기, 먼저 읽을 것, 도구(계획 이름이 첫 인자), 이 계획에서 특히 볼 것(위험, 동작이 바뀌는 곳, lead가 직접 할 선행 작업), 끝나면 할 문서, 사람에게 묻는 것.
 

@@ -217,7 +217,8 @@ plugin에 연 계약(선언의 꼴, slot이 받는 값, backend 메시지, hook 
 - 앱이 가진 plugin의 칸은 앱 선언에 아직 없다(계획 `app-declaration`). 그 전까지 값·action의 앱 주인은 `not_found`다.
 - plugin을 고칠 때마다 사람이 다시 승인한다. agent가 고치고 바로 보는 loop가 승인 한 번씩 끊긴다.
 - 창이 없으면 `plugins/slots`의 지금 서 있는 등록이 빈다.
-- plugin harness는 hook stdout을 쓰지 못해 stdout으로 막는 harness는 hook으로 붙이지 못한다. 계정은 하나뿐이다.
+- plugin harness는 hook stdout을 쓰지 못해 stdout으로 막는 harness는 hook으로 붙이지 못한다. 계정은 하나뿐이다. 대화 안 widget을 내지 못하고, agent handoff와 탭 제목 다듬기는 내장 harness만 받는다.
+- 승인한 plugin의 사본은 file 내용만 옮겨 실행 권한이 없다. plugin의 script는 node로 돌린다.
 - 이미 열린 터미널은 새 plugin harness의 `--gui` 함수를 다음 터미널부터 받는다.
 - composer의 첨부 source는 `@` 언급이 구현된 뒤에 연다.
 - plugin이 agent에게 tool을 주지 않는 것, 받아 오는 길이 없는 것은 열 계획이 없다.

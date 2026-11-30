@@ -1,0 +1,29 @@
+id: wrap-surface-events-plugin-object-graph
+version: 0.23.209
+title: 계획 넷(a2ui, lophn-events, plugin, object-graph)의 뒷정리와 빠진 module 바로잡기
+platform_note: none
+modules: [packages/protocol/a2ui, packages/core/lophn-agent/surfaces, packages/shell/renderer/surface, packages/shell/main/harness-widget, packages/mobile/src/surface, packages/protocol/folder, tools]
+change: |
+  - 항목 `a2ui`의 `modules`에 그 계획이 새로 만든 module 다섯(`packages/protocol/a2ui`, `packages/core/lophn-agent/surfaces`,
+    `packages/shell/renderer/surface`, `packages/shell/main/harness-widget`, `packages/mobile/src/surface`)이 빠져 있고,
+    항목 `object-graph`에 `packages/protocol/folder`(`settings export`가 기대는 것의 schema)가 빠져 있다. 이 항목이 대신 든다.
+  - 계획 넷이 바꾼 code에 맞춰 context를 고쳤다: architecture 문서 15개와 agent 정책, registry(surface 문서와 check 도구 둘 등록),
+    flow catalog(틀린 줄 여덟, 새 flow 넷), write-test skill의 check 단계 표, AGENTS.md의 `sdk-note` 줄(plugin 계약).
+    System Extension을 걷어낼 때 남은 문장(`extensions` 칸, `extension_tools/call`)도 지웠다.
+  - 도구: `merge.sh`가 task를 합칠 때 `check:full` 대신 그 task가 바꾼 것만 보는 빠른 check를 돈다. `check:full`은 worker와 land가 돈다.
+  - 끝난 roadmap `object-graph.md`를 지웠다. `plugin.md`와 `a2ui.md`에 끝난 단계를 표시했다.
+why: |
+  계획이 끝나면 그 계획 밖에서 같은 boundary에 기대는 문서와 catalog를 code에 맞춘다(wrap-plan). 계획 넷을 같이 돌리며 겪은
+  land 줄과 기계 과부하를 도구와 skill에 남긴다.
+decisions:
+  - text: 중간 land는 e2e 없이 올리고 계획의 마지막 land만 e2e를 돈다. 넷을 같이 돌린 날 land 다섯 번 가운데 넷이 main에서 이미 깨져 있던 e2e 하나에서 떨어졌다.
+    by: person
+  - text: task를 합칠 때의 검사는 빠른 check, core 기동, renderer build다. 버린 길은 task마다 `check:full` 두 번이다(기계 memory가 모자라 세 번 끊겼다).
+    by: person
+  - text: 계획 사이의 선행은 지금 열린 계획이 실제로 기다리는 것만 건다. 열지 않은 계획(`app-declaration`)을 위해 넣은 중간 land 넷은 뺐다.
+    by: agent
+follow_up: |
+  - 이슈 `rewind-preview-omits-memory-entries`, `keybindings-ext-id-space-left`, `extension-tool-category-left`.
+  - `PRODUCT.md` 116줄("채팅 안에서 앱의 부품을 가져다 쓰는 데까지")은 surface가 생겨 지금보다 좁다. 사람이 고친다.
+  - main checkout에 gitignore된 옛 build 폴더(`packages/core/extensions`, `packages/shell/main/extensions`)가 남아 그 checkout의
+    `check:full`이 modules 단계에서 멈춘다. 사람이 지운다.

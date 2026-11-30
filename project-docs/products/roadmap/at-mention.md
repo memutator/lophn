@@ -1,6 +1,6 @@
 # `@` 언급과 첨부 source: 입력칸에서 글 속에 붙이고, plugin과 앱이 붙일 것을 더한다
 
-상태: 로드맵. 2026-11-13 사람이 `@` 언급을 내고 범위를 정했다(구현 전). 2026-11-30 사람이 plugin의 기여 지점(첨부 source)과 묶어 다시 세우라고 했고, planner가 조사 둘(지금 코드 0.23.209, 다른 제품 열둘과 MCP)로 다시 썼다. 계획은 아직 열지 않았다. "(agent)"는 planner가 정한 것이다.
+상태: 로드맵. 2026-11-13 사람이 `@` 언급을 내고 범위를 정했다(구현 전). 2026-11-30 사람이 plugin의 기여 지점(첨부 source)과 묶어 다시 세우라고 했고, planner가 조사 둘(지금 코드 0.23.209, 다른 제품 열둘과 MCP)로 다시 썼다. 계획은 아직 열지 않았다. 사람이 정할 것은 남지 않았다. "(agent)"는 planner가 정한 것이다.
 배경 문서: `project-docs/architecture/{agent-chat,harness-gui,acp,plugin,ui-surface}.md`, `project-docs/products/roadmap/plugin.md`(모양 3 "composer의 첨부 source"), 이슈 `gui-composer-lacks-at-mention`.
 
 ## 사람의 말 (원문)
@@ -110,7 +110,7 @@ source 하나는 이름, icon, 찾기, 그리고 고른 것이 model에 가는 �
 | 내용 | 고를 때 받아 둔 글 snapshot | plugin과 앱의 source |
 
 - 내장 source와 plugin·앱의 source가 한 등록에 선다(plugin의 slot registry와 같은 길).
-- **file과 폴더**: session의 폴더 아래를 gitignore를 따라 걷고 이름으로 순위를 매기는 lophn의 찾기 하나를 모든 session이 쓴다(아래 "사람이 정할 것" 1).
+- **file과 폴더**: session의 폴더 아래를 gitignore를 따라 걷고 이름으로 순위를 매기는 lophn의 찾기 하나를 모든 session이 쓴다(정한 것 5).
 - **그 CLI의 항목**: adapter가 답한다(Claude의 agent와 MCP resource, Codex의 skill·app, OpenCode의 agent). capability로 칸을 숨긴다. plugin으로 붙인 harness는 계약의 메시지로 같은 물음에 답한다.
 
 ### 3. 입력칸: `@`와 `+`가 같은 menu를 연다
@@ -161,27 +161,26 @@ source 하나는 이름, icon, 찾기, 그리고 고른 것이 model에 가는 �
 
 사람(2026-11-30):
 4. plugin의 첨부 source 기여 지점을 `@` 언급과 한 roadmap으로 세운다.
+5. file과 폴더의 후보는 lophn의 찾기 하나가 모든 session에 답한다. 2026-11-13의 "후보는 CLI마다 adapter가 그 CLI의 검색으로 답한다"를 고친다: adapter가 다섯에 plugin으로 붙인 harness까지 있고, CLI의 검색을 물을 수 있는지가 Claude·Codex·OpenCode 셋만 그것도 확인되지 않았으며, 나머지는 어차피 lophn의 찾기를 쓴다. 그 CLI만 아는 것(agent, MCP resource, skill)은 adapter가 답한다. 잃는 것은 CLI의 TUI와 순위가 조금 다를 수 있다는 것이다.
 
 agent:
-5. 글은 그대로 두고 범위를 따로 적는다(`text.mentions`). 버린 길: `text`와 `resource_link`를 번갈아 두기(화면이 link를 글 위로 올려 순서가 깨진다), markdown link로 글에 박기(사람 글은 plain이고 CLI마다 다시 풀어야 한다).
-6. source는 찾기와 풀기 둘로 답한다. 버린 길: 찾기 하나에 글까지 싣기(Paseo. 글자마다 결과 전부의 본문을 가져온다).
-7. plugin과 앱의 source는 사람이 고른 뒤에만 친 글을 받는다.
-8. 풀기는 고를 때 하고 사람이 보낼 글을 미리 본다.
-9. plugin이 낸 내용은 data로 간다(지시가 아니다). 항목 16 KiB, 잘리면 보인다.
-10. 입력칸은 CodeMirror로 바꾼다. 버린 길: textarea 위에 색만 입히기(Cline. 칩에 icon과 다른 이름을 못 넣고 plugin 항목의 제목을 글에 그대로 써야 한다), contenteditable을 직접 짜기(IME와 selection을 다 새로 짠다).
-11. `+`와 `@`는 같은 source 목록을 연다.
-12. lophn의 다른 것(session, artifact, annotation, memory 항목)과 lophn agent의 MCP resource는 같은 등록에 뒤에 더한다(2026-11의 이슈 결정 "쓰임이 보일 때 더한다" 그대로). 이름으로 거르는 route가 없어 그때 같이 만든다.
-13. `@`는 붙이는 것만이다. lophn agent를 `@`로 불러 일을 시키는 것은 하지 않는다(붙이기와 부르기가 한 menu에서 겹친다). 그 CLI의 `@agent`는 그 CLI의 뜻 그대로 보낸다.
+6. 글은 그대로 두고 범위를 따로 적는다(`text.mentions`). 버린 길: `text`와 `resource_link`를 번갈아 두기(화면이 link를 글 위로 올려 순서가 깨진다), markdown link로 글에 박기(사람 글은 plain이고 CLI마다 다시 풀어야 한다).
+7. source는 찾기와 풀기 둘로 답한다. 버린 길: 찾기 하나에 글까지 싣기(Paseo. 글자마다 결과 전부의 본문을 가져온다).
+8. plugin과 앱의 source는 사람이 고른 뒤에만 친 글을 받는다.
+9. 풀기는 고를 때 하고 사람이 보낼 글을 미리 본다.
+10. plugin이 낸 내용은 data로 간다(지시가 아니다). 항목 16 KiB, 잘리면 보인다.
+11. 입력칸은 CodeMirror로 바꾼다. 버린 길: textarea 위에 색만 입히기(Cline. 칩에 icon과 다른 이름을 못 넣고 plugin 항목의 제목을 글에 그대로 써야 한다), contenteditable을 직접 짜기(IME와 selection을 다 새로 짠다).
+12. `+`와 `@`는 같은 source 목록을 연다.
+13. lophn의 다른 것(session, artifact, annotation, memory 항목)과 lophn agent의 MCP resource는 같은 등록에 뒤에 더한다(2026-11의 이슈 결정 "쓰임이 보일 때 더한다" 그대로). 이름으로 거르는 route가 없어 그때 같이 만든다.
+14. `@`는 붙이는 것만이다. lophn agent를 `@`로 불러 일을 시키는 것은 하지 않는다(붙이기와 부르기가 한 menu에서 겹친다). 그 CLI의 `@agent`는 그 CLI의 뜻 그대로 보낸다.
 
 ## 사람이 정할 것
 
-1. **file 후보를 누가 찾나.** 2026-11-13에는 "CLI마다 adapter가 그 CLI의 검색으로 답한다"고 정했다. 지금은 adapter가 다섯에 plugin으로 붙인 harness까지 있고, 어느 adapter도 CLI의 검색을 부르지 않으며 Claude와 Codex의 검색은 응답 꼴조차 확인되지 않았다.
-   - **lophn의 찾기 하나(추천)**: 모든 session이 같은 결과와 순위를 본다. 한 번 만든다. 그 CLI만 아는 것(agent, MCP resource, skill)은 adapter가 답한다. 잃는 것: CLI의 TUI와 순위가 조금 다를 수 있다.
-   - **CLI마다(앞선 결정)**: TUI와 똑같다. adapter마다 따로 짓고, 검색이 없는 omp·agy·plugin harness는 어차피 lophn의 찾기를 쓴다. Claude는 공개되지 않은 요청에 기댄다.
+없다.
 
 ## 먼저 확인할 것
 
-- **CodeMirror 입력칸과 한글 IME.** 조합 중 `@`, 칩 바로 뒤에서의 조합, 조합 중 Enter를 실제 앱에서 본다. 여기서 막히면 입력칸의 길(정한 것 10)을 다시 정한다. 반나절 spike다.
+- **CodeMirror 입력칸과 한글 IME.** 조합 중 `@`, 칩 바로 뒤에서의 조합, 조합 중 Enter를 실제 앱에서 본다. 여기서 막히면 입력칸의 길(정한 것 11)을 다시 정한다. 반나절 spike다.
 - **Claude와 omp가 SDK·headless 입력의 `@"경로"`를 펼치는지**, transcript에 어떤 꼴로 남는지. recorder의 `at_mention` 장면을 사람이 돌린다(실제 provider 호출).
 - **OpenCode server가 `files`의 범위를 받고 돌려주는지.**
 - adapter 다섯이 `resource` block을 CLI에 글로 넘기는지(claude는 넘긴다. 나머지는 미확인).

@@ -1,5 +1,5 @@
 id: codex-tui-command-recursion
-version: 0.23.217
+version: 0.23.218
 title: Codex GUI 탭에서 첫 메시지 전에 갱신이 와도 core가 죽지 않는다
 platform_note: none
 modules: [packages/core/harness-gui, packages/protocol]

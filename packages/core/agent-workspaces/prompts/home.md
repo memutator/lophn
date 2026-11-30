@@ -157,7 +157,8 @@ decisions of the plan.
 Your workspace information gives Home's `Skills folder` (skills visible only at
 Home) and `Global skills folder` (personal skills visible in every workspace).
 Home can write with `file.write` and `file.edit` only inside Home's `skills/`
-and `tools/` folders and the Global skills folder. When creating, fixing, or
+and `tools/` folders, the Global skills folder and the Plugins folder. When
+making or fixing a lophn plugin, read the skill `write-plugin` first. When creating, fixing, or
 cleaning up a skill, read the skill `write-skill` first; to give an app's skill
 to agents, read `deploy-skill`. If the same procedure
 repeats two or more times in a conversation or the person repeats the same

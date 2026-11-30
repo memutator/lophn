@@ -29,6 +29,7 @@ import {
   pluginsFailures,
   pluginsList,
   pluginsLogs,
+  pluginsSlots,
   pluginsStatus,
   pluginsValues,
 } from "./plugins/routes.ts";
@@ -52,6 +53,7 @@ export const ROUTES = [
   pluginsStatus,
   pluginsFailures,
   pluginsLogs,
+  pluginsSlots,
   pluginsValues,
   pluginsBundle,
   platformStatus,

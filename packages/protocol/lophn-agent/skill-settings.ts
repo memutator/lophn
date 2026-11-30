@@ -113,6 +113,12 @@ export const BUILTIN_SKILLS: readonly {
     menu: false,
   },
   {
+    name: "write-plugin",
+    workspaces: ["home"],
+    can_disable: false,
+    menu: true,
+  },
+  {
     name: "write-skill",
     workspaces: ["home", "project", "app"],
     can_disable: false,

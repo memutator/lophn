@@ -1922,6 +1922,25 @@ flows:
     risk: [data-loss]
     docs: [architecture/workflow.md]
 
+  - id: shell-layout-global-floats
+    title: "layout 파일의 desk float을 창의 float 파일로 옮긴다(data step)"
+    actor: system
+    entries: [system:shell-layout-global-floats]
+    boundary: [shell]
+    code: [packages/core/main/daemon/wiring/shell-layout-floats.ts]
+    crosses_process: false
+    steps:
+      - "shell/workspaces/*.json 가운데 판 13·15 파일의 desk마다 `floats`를 빼고, 판 15는 16으로 올린다(판 13은 옛 명령 때문에 shell main이 올린다). `shell.app-panel-one-screen` 뒤에 돈다"
+      - "뺀 float은 그 파일 이름의 workspace를 달아 shell/global-floats.json(판 5)에 더한다. 20을 넘거나 그 파일이 다른 판·깨졌으면 그 desk의 탭 줄 끝에 둔다"
+      - "float 파일을 먼저, 그다음 layout 파일을 같은 mode로 temp에 쓰고 rename한다. 다시 돌면 판 13 desk에 float이 없고 판 16은 대상이 아니라 아무것도 옮기지 않는다"
+    outcomes:
+      - id: moved
+        observe: ["disk:shell/global-floats.json에 float이 더해짐", "disk:layout 파일 판 16"]
+        when: "판 13·15 layout을 고쳤다"
+      - id: skipped
+        observe: ["disk:변화 없음"]
+        when: "판 13·15 layout 파일이 없다"
+
   - id: shell-global-floats-tabs
     title: "전역 float 파일을 판 1에서 탭 모양 판 2로 옮긴다(data step)"
     actor: system

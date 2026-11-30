@@ -36,6 +36,8 @@ import { type StripTab, TabStrip } from "./tab-strip.tsx";
 export interface FloatEntry {
   /** 보이는 tab의 key. */
   readonly key: string;
+  /** 이름을 바꿀 수 있는 탭(탭 줄에서 두 번 눌러 고친다). */
+  readonly renamable?: boolean;
   /** 패널 하나를 가리키는 key. stack이면 stack id라 보이는 탭을 바꿔도 패널(자리·끄는 중 미리보기)이 그대로다. 없으면 key다. */
   readonly panel?: string;
   /** float stack의 구성원(온 순서, 보이는 탭 포함). 둘 이상이면 bar 아래 탭 줄을 그린다. 고르면 onRaise(그 key)다. */
@@ -70,6 +72,12 @@ export interface FloatLayerProps {
   onDock?: (key: string) => void;
   onClose: (key: string) => void;
   onPin: (key: string, pinned: boolean) => void;
+  /** 탭 줄의 탭 menu(오른쪽 클릭). */
+  onMenu?: (key: string, at: { x: number; y: number }) => void;
+  /** 이름을 고치는 중인 탭과 그 입력. 탭 줄과 같다. */
+  renaming?: string | null;
+  onRenaming?: (key: string | null) => void;
+  onRename?: (key: string, name: string | null) => void;
   /** 패널 밖을 눌렀다. 누른 곳이 어느 패널 안이면 그 key다(그 패널은 남는다). */
   onOutside: (inside: string | undefined) => void;
 }
@@ -175,6 +183,10 @@ function FloatEntryView({
   onDock: dockAll,
   onClose,
   onPin,
+  onMenu,
+  renaming,
+  onRenaming,
+  onRename,
 }: FloatLayerProps & {
   float: FloatEntry;
   area: FloatArea;
@@ -258,6 +270,7 @@ function FloatEntryView({
                   title: float.title,
                   icon: float.icon,
                   ...(float.dot === undefined ? {} : { dot: float.dot }),
+                  ...(float.renamable === true ? { renamable: true } : {}),
                 },
               ]
             ).map((tab) => ({ key: tab.key, tabs: [withoutOwner(tab)] }))}
@@ -266,6 +279,10 @@ function FloatEntryView({
             floating={[]}
             onSelect={onRaise}
             onClose={onClose}
+            {...(onMenu === undefined ? {} : { onMenu })}
+            renaming={renaming ?? null}
+            {...(onRenaming === undefined ? {} : { onRenaming })}
+            {...(onRename === undefined ? {} : { onRename })}
             onToggleFloat={() => {}}
           />
         }

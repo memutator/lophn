@@ -82,6 +82,8 @@ export interface DeskTarget {
     tabs: readonly { tab: TabItem; transfer?: TabTransfer }[],
     shown: string,
   ): boolean;
+  /** float 탭의 menu를 연다(탭 줄 menu와 같은 menu, 창이 그린다). */
+  menu(key: string, at: { x: number; y: number }): void;
 }
 
 export interface GlobalFloatsApi {
@@ -118,6 +120,7 @@ export interface GlobalFloatsApi {
   join(
     target: string,
     input: { tab: TabItem; workspace: WorkspaceRef },
+    before?: string | null,
   ): boolean;
   /** float 하나를 닫기 알림 없이 빼고 그 값을 돌려준다(float 탭 줄의 탭을 desk로 끌어 내기). */
   take(key: string): GlobalFloatView | undefined;
@@ -152,6 +155,13 @@ export interface GlobalFloatsApi {
   canDock(float: GlobalFloatView): boolean;
   /** float이 든 패널의 탭 전부를 보이는 desk 탭 줄로 내린다(Dock). */
   dock(key: string): void;
+  /** float 탭의 menu를 연다(받는 workspace 창이 그린다). */
+  menu(key: string, at: { x: number; y: number }): void;
+  /** 이름을 고치는 중인 float 탭(탭 줄의 입력). */
+  readonly renaming: string | null;
+  setRenaming(key: string | null): void;
+  /** kind의 rename으로 float 탭 이름을 바꾼다(null이면 처음 이름으로). */
+  rename(key: string, name: string | null): void;
 }
 
 const NONE: GlobalFloatsApi = {
@@ -177,6 +187,10 @@ const NONE: GlobalFloatsApi = {
   registerDesk: () => () => {},
   canDock: () => false,
   dock: () => {},
+  menu: () => {},
+  renaming: null,
+  setRenaming: () => {},
+  rename: () => {},
 };
 
 const Context = createContext<GlobalFloatsApi>(NONE);
@@ -223,6 +237,7 @@ export function GlobalFloatsProvider({
     };
   }, []);
   const transfers = useRef(new Map<string, TabTransfer>());
+  const [renaming, setRenaming] = useState<string | null>(null);
 
   // 창이 뜰 때 읽고, 다른 창이 바꾼 값은 창 focus 때 다시 읽는다.
   useEffect(() => {
@@ -461,11 +476,14 @@ export function GlobalFloatsProvider({
         if (!added) transfers.current.delete(key);
         return added;
       },
-      join(target, input) {
-        const next = store.commit((set) => joinFloat(set, input.tab, target), {
-          key: input.tab.key,
-          workspace: input.workspace,
-        });
+      join(target, input, before) {
+        const next = store.commit(
+          (set) => joinFloat(set, input.tab, target, before),
+          {
+            key: input.tab.key,
+            workspace: input.workspace,
+          },
+        );
         return floatStackOf(next, target).some(
           (item) => item.tab.key === input.tab.key,
         );
@@ -507,6 +525,23 @@ export function GlobalFloatsProvider({
       minimizeLoose: (inside) => act((set) => minimizeLooseFloats(set, inside)),
       registerDesk,
       canDock,
+      menu: (key, at) => targetRef.current?.menu(key, at),
+      renaming,
+      setRenaming,
+      rename(key, name) {
+        const tab = floats.find((float) => float.key === key)?.tab;
+        if (tab === undefined) return;
+        const def = tabKindOf(tab.kind);
+        const host = hostsRef.current.get(key)?.();
+        // 본문이 mount되지 않은(접혔거나 stack 뒤) 탭은 TabHost가 없어 제목만 바꾼다.
+        if (def?.rename !== undefined && host !== undefined) {
+          def.rename(tab, name, host);
+        } else if (name !== null) {
+          act((set) =>
+            patchFloatTab(set, key, (one) => ({ ...one, title: name })),
+          );
+        }
+      },
       // 패널의 탭 전부를 보이는 desk로 내린다. 같은 workspace의 탭은 같은 그릇이라 page를 그대로 쓰고, 다른 workspace의 탭(어느
       // workspace에나 둘 수 있는 kind)은 transfer로 다시 연다.
       async dock(key) {
@@ -549,7 +584,15 @@ export function GlobalFloatsProvider({
         }
       },
     };
-  }, [state, store, thisComputer, deskWorkspace, registerDesk, registerHost]);
+  }, [
+    state,
+    store,
+    thisComputer,
+    deskWorkspace,
+    registerDesk,
+    registerHost,
+    renaming,
+  ]);
 
   return (
     <Context.Provider value={enabled ? api : NONE}>{children}</Context.Provider>

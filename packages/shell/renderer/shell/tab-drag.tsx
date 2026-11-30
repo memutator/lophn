@@ -49,8 +49,15 @@ export interface Rect {
 export type DragHit =
   | TabDropHit
   | { readonly kind: "session"; readonly target: string }
-  /** 떠 있는 패널(target은 그 패널에 보이는 float의 key). 탭을 그 패널에 보이는 탭으로 넣는다. */
-  | { readonly kind: "float"; readonly target: string }
+  /**
+   * 떠 있는 패널(target은 그 패널에 보이는 float의 key). 탭을 그 패널의 탭으로 넣는다. 패널의 탭 줄 위면 `before`가 넣을 자리(그
+   * 탭 앞, null이면 끝)이고 이미 그 패널의 탭이면 순서를 바꾼다. 패널 본문 위면 `before`가 없고 끝에 넣는다.
+   */
+  | {
+      readonly kind: "float";
+      readonly target: string;
+      readonly before?: string | null;
+    }
   /** sidebar의 desk 머리 줄. 탭을 그 workspace(`workspaceKey`)의 그 desk로 옮긴다. */
   | {
       readonly kind: "desk";
@@ -238,9 +245,26 @@ export function TabDragProvider({
         ?.closest<HTMLElement>("[data-float-key]");
       if (panel != null) {
         const box = panel.querySelector("[data-float-panel]");
+        // 패널 bar의 탭 줄 위면 넣을 자리(가장 가까운 탭 앞뒤)를 고른다. 탭 줄과 같다.
+        const strip = doc
+          .elementFromPoint(x, y)
+          ?.closest<HTMLElement>("[data-float-strip]");
+        const before =
+          strip == null
+            ? undefined
+            : ([...strip.querySelectorAll<HTMLElement>("[data-entry-key]")]
+                .filter((entry) => entry.dataset.entryKey !== item.key)
+                .find((entry) => {
+                  const r = rectOf(entry);
+                  return x < r.left + r.width / 2;
+                })?.dataset.entryKey ?? null);
         return {
-          hit: { kind: "float", target: panel.dataset.floatKey! } as const,
-          ...(box == null ? {} : { box: rectOf(box) }),
+          hit: {
+            kind: "float",
+            target: panel.dataset.floatKey!,
+            ...(before === undefined ? {} : { before }),
+          } as const,
+          ...(box == null || before !== undefined ? {} : { box: rectOf(box) }),
         };
       }
       // 왼쪽 sidebar의 desk 머리 줄이면 탭을 그 desk로 옮긴다.

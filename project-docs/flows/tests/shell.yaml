@@ -426,6 +426,11 @@ files:
       - tab-hand-announce:returned
     note: "넘길 수 있는 탭은 사람이 연 browser 탭뿐(transient·native popup·`host:` key·다른 kind는 아니다). 다시 알리기는 owner와 handedTab이 둘 다 있는 browser 탭만 그 owner로 알리고 not_found·conflict면 되돌린다. 넘기기가 실패하면 탭과 앞 주인의 손이 그대로이고, 다른 session에 다시 넘기면 새 id로 넘기며 앞 id를 닫는다. 되찾기는 두 칸을 지우고 그 id를 닫혔다고 알린다. 끌어 놓기는 Hand to가 내놓는 session(열린 이 컴퓨터 session, 지금 주인 밖)에만 된다"
 
+  - path: packages/shell/renderer/shell/float-model_test.ts
+    covers:
+      - tab-float:floated
+    note: "창의 float: 한 agent의 float은 패널 하나에 모이고 사람의 float은 따로다. 패널은 한 값으로 접히고 옮겨지며, 보이는 탭이 닫히면 이웃이 이어받고 하나가 남으면 풀린다. 다른 패널의 float·탭을 넣어도 탭을 잃거나 둘로 만들지 않는다"
+
   - path: packages/shell/renderer/shell/desk-model_test.ts
     covers:
       - tab-select:selected

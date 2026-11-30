@@ -437,6 +437,7 @@ export function GlobalFloatLayer({ env }: { env: GlobalFloatEnv }) {
               title: item.title,
               icon: chrome(item).icon,
               dot: chrome(item).dot,
+              renamable: tabKindOf(item.tab.kind)?.rename !== undefined,
               ...(item.tab.owner === undefined
                 ? {}
                 : { owner: item.tab.owner }),
@@ -451,6 +452,8 @@ export function GlobalFloatLayer({ env }: { env: GlobalFloatEnv }) {
                         title: one.title,
                         icon: chrome(one).icon,
                         dot: chrome(one).dot,
+                        renamable:
+                          tabKindOf(one.tab.kind)?.rename !== undefined,
                       })),
                   }),
               rect: item.rect,
@@ -469,6 +472,10 @@ export function GlobalFloatLayer({ env }: { env: GlobalFloatEnv }) {
           onClose={floats.close}
           onPin={floats.pin}
           onOutside={floats.minimizeLoose}
+          onMenu={floats.menu}
+          renaming={floats.renaming}
+          onRenaming={floats.setRenaming}
+          onRename={floats.rename}
         />
       </OwnerProvider>
     </div>,

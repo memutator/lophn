@@ -35,6 +35,8 @@ export type TabAction =
   | "group-rename"
   | "ungroup"
   | "detach"
+  /** float 패널의 탭 하나를 지금 desk 탭 줄로 내린다. */
+  | "dock"
   | "copy-path"
   | "copy-relative-path"
   | "reveal"
@@ -57,6 +59,7 @@ const TAB_BINDING: Partial<Record<TabAction, string>> = {
   "close-all": "tab.close-all",
   "keep-open": "tab.keep-open",
   float: "tab.float",
+  dock: "float.dock",
   "split-right": "pane.split",
   "split-down": "pane.split-down",
   "split-remove": "pane.remove",
@@ -99,6 +102,12 @@ export interface TabMenuState {
   readonly handed?: boolean;
   /** 탭이 git 체크아웃(worktree 또는 원래 폴더)에 닿는다. Show in Source Control이 선다. */
   readonly checkout?: boolean;
+  /**
+   * 떠 있는 패널의 탭이다. 다른 탭·오른쪽은 그 패널 안을 말하고, 탭 줄의 일(나누기, 묶음, Float, Detach, 저장 안 한 것만·모두
+   * 닫기)은 없으며 지금 desk로 내리기(Dock)가 선다(`canDock`일 때).
+   */
+  readonly floating?: boolean;
+  readonly canDock?: boolean;
 }
 
 // Hand to(하위 menu)와 Take back. 탭을 다른 session에 다시 넘기면 Take back과 Hand to가 같이 선다.
@@ -236,7 +245,75 @@ export function tabMenuItems(
     : [...extra, { ...items[0]!, separatorBefore: true }, ...items.slice(1)];
 }
 
+// 떠 있는 패널의 탭 menu. 탭 줄 menu와 같은 순서와 이름이고 패널 안에서 뜻이 있는 것만 둔다.
+function floatingItems(state: TabMenuState): MenuItem[] {
+  return [
+    ...(state.renamable
+      ? [
+          {
+            id: "rename",
+            label: t("shell.button.tab-rename"),
+            leading: <MenuIcon icon={editorIcons.edit} />,
+          },
+        ]
+      : []),
+    {
+      id: "close",
+      label: t("shell.button.tab-close"),
+      leading: <MenuIcon icon={workspaceIcons.close} />,
+    },
+    {
+      id: "close-others",
+      label: t("shell.button.tab-close-others"),
+      leading: <MenuIcon icon={workspaceIcons.closeOthers} />,
+      disabled: !state.hasOthers,
+    },
+    {
+      id: "close-right",
+      label: t("shell.button.tab-close-right"),
+      leading: <MenuIcon icon={workspaceIcons.closeRight} />,
+      disabled: !state.hasRight,
+    },
+    ...(state.canDock === true
+      ? [
+          {
+            id: "dock",
+            label: t("shell.button.float-dock"),
+            leading: <MenuIcon icon={shellIcons.dock} />,
+            separatorBefore: true,
+          },
+        ]
+      : []),
+    ...handItems(state),
+    ...fileItems(state),
+  ];
+}
+
+function fileItems(state: TabMenuState): MenuItem[] {
+  return state.file
+    ? [
+        {
+          id: "copy-path",
+          label: t("shell.button.tab-copy-path"),
+          leading: <MenuIcon icon={workspaceIcons.copyPath} />,
+          separatorBefore: true,
+        },
+        {
+          id: "copy-relative-path",
+          label: t("shell.button.tab-copy-relative-path"),
+          leading: <MenuIcon icon={workspaceIcons.copyRelativePath} />,
+        },
+        {
+          id: "reveal",
+          label: t("shell.button.tab-reveal"),
+          leading: <MenuIcon icon={workspaceIcons.revealInExplorer} />,
+        },
+      ]
+    : [];
+}
+
 function baseItems(state: TabMenuState): MenuItem[] {
+  if (state.floating === true) return floatingItems(state);
   return [
     ...(state.renamable
       ? [
@@ -308,26 +385,7 @@ function baseItems(state: TabMenuState): MenuItem[] {
         ]
       : []),
     ...handItems(state),
-    ...(state.file
-      ? [
-          {
-            id: "copy-path",
-            label: t("shell.button.tab-copy-path"),
-            leading: <MenuIcon icon={workspaceIcons.copyPath} />,
-            separatorBefore: true,
-          },
-          {
-            id: "copy-relative-path",
-            label: t("shell.button.tab-copy-relative-path"),
-            leading: <MenuIcon icon={workspaceIcons.copyRelativePath} />,
-          },
-          {
-            id: "reveal",
-            label: t("shell.button.tab-reveal"),
-            leading: <MenuIcon icon={workspaceIcons.revealInExplorer} />,
-          },
-        ]
-      : []),
+    ...fileItems(state),
     ...(state.checkout === true
       ? [
           {

@@ -563,17 +563,18 @@ flows:
     boundary: [shell]
     code:
       - packages/shell/renderer/workspace/workspace-window.tsx
-      - packages/shell/renderer/shell/desk-model.ts
+      - packages/shell/renderer/shell/float-model.ts
+      - packages/shell/renderer/shell/global-floats/global-floats.tsx
       - packages/shell/renderer/shell/float-layer.tsx
     steps:
       - "floatByKey가 float 층을 못 쟀으면 아무것도 하지 않는다"
       - "app_panel 탭은 마지막으로 연 자리(shell.app_launch의 rect)를 쓰고, 나머지는 float 층 가운데 60% 크기 자리를 쓴다"
-      - "floatTab이 탭을 tabs에서 빼 floats 맨 위에 넣는다(float은 20개가 상한이고 그때는 그대로다)"
-      - "commit이 layout을 저장한다"
-    uses: [ipc:shell:workspace-layout-save]
+      - "창의 float에 이 workspace를 단 float으로 더한다(agent의 탭은 그 agent의 패널에 탭으로 든다, openFloatTab). 더해지면 desk tabs에서 뺀다. float은 창에 20개가 상한이고 그때는 그대로다"
+      - "page는 이 workspace의 그릇에 그대로 남아 다시 load되지 않는다. 창의 float 파일과 layout을 저장한다"
+    uses: [ipc:shell:workspace-layout-save, ipc:shell:global-floats-save]
     outcomes:
       - id: floated
-        observe: ["disk:<data>/shell/workspaces/<workspace>.json", "screen:shell-tab-menu", "screen:shell-tab-menu-edge", "screen:new-float-terminal"]
+        observe: ["disk:<data>/shell/global-floats.json", "screen:shell-tab-menu", "screen:shell-tab-menu-edge", "screen:new-float-terminal", "screen:shell-float-stack"]
       - id: unchanged
         when: "float 층 크기를 아직 못 쟀거나, float이 20개 상한이거나, key의 탭이 없다"
         observe: ["disk:<data>/shell/workspaces/<workspace>.json (변화 없음)"]

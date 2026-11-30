@@ -204,21 +204,42 @@ export function openFloatTab<S extends FloatSet>(
 }
 
 /**
- * tab을 떠 있는 패널(`target` float이 든 패널)에 보이는 탭으로 넣는다. 패널은 펴져 맨 위로 온다. 패널이 탭 하나였으면 stack이
- * 된다(값은 그 패널 탭의 주인 session, 없으면 그 탭의 key). 다른 패널의 float이면 거기서 빠져 온다. 이미 그 패널에 있거나 상한이면
- * 그대로다.
+ * tab을 떠 있는 패널(`target` float이 든 패널)에 넣는다. `before`를 주면 그 탭 앞(null이면 끝)이고 없으면 끝이다. 넣은 탭이 보이는
+ * 탭이고 패널은 펴져 맨 위로 온다. 패널이 탭 하나였으면 stack이 된다(값은 그 패널 탭의 주인 session, 없으면 그 탭의 key). 다른 패널의
+ * float이면 거기서 빠져 온다. 이미 그 패널의 탭이면 `before`가 있을 때만 그 자리로 순서를 바꾸고 보이는 탭은 그대로다. 상한이면 그대로다.
  */
 export function joinFloat<S extends FloatSet>(
   set: S,
   tab: TabItem,
   target: string,
+  before?: string | null,
 ): S {
   const members = floatStackOf(set, target);
-  if (
-    members.length === 0 ||
-    members.some((float) => float.tab.key === tab.key)
-  ) {
-    return set;
+  if (members.length === 0) return set;
+  const placed = <T extends { readonly tab: TabItem }>(
+    list: readonly T[],
+    item: T,
+  ): T[] => {
+    const rest = list.filter((one) => one.tab.key !== item.tab.key);
+    const at =
+      before === undefined || before === null
+        ? -1
+        : rest.findIndex((one) => one.tab.key === before);
+    return at < 0
+      ? [...rest, item]
+      : [...rest.slice(0, at), item, ...rest.slice(at)];
+  };
+  const own = members.find((float) => float.tab.key === tab.key);
+  if (own !== undefined) {
+    if (before === undefined) return set;
+    const order = placed(members, own);
+    if (order.every((float, at) => float === members[at])) return set;
+    return withFloats(set, [
+      ...set.floats.filter((float) => !members.includes(float)),
+      ...order.map((float) =>
+        float.minimized ? { ...float, minimized: false } : float,
+      ),
+    ]);
   }
   const already = set.floats.some((float) => float.tab.key === tab.key);
   if (!already && set.floats.length >= FLOATS_MAX) return set;
@@ -226,23 +247,26 @@ export function joinFloat<S extends FloatSet>(
   const mates = floatStackOf(left, target);
   const head = mates.find((float) => float.behind !== true) ?? mates.at(-1)!;
   const id = head.stack ?? head.tab.owner ?? head.tab.key;
+  const item: FloatTab = {
+    tab: { ...tab, preview: false },
+    rect: head.rect,
+    minimized: false,
+    pinned: head.pinned,
+    stack: id,
+  };
   return withFloats(left, [
     ...left.floats.filter((float) => !mates.includes(float)),
-    ...mates.map(
-      (float): FloatTab => ({
-        ...float,
-        stack: id,
-        behind: true,
-        minimized: false,
-      }),
+    ...placed(
+      mates.map(
+        (float): FloatTab => ({
+          ...float,
+          stack: id,
+          behind: true,
+          minimized: false,
+        }),
+      ),
+      item,
     ),
-    {
-      tab: { ...tab, preview: false },
-      rect: head.rect,
-      minimized: false,
-      pinned: head.pinned,
-      stack: id,
-    },
   ]);
 }
 

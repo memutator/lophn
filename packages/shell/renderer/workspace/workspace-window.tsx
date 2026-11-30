@@ -1520,6 +1520,11 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
 
   // 그 사이 바뀐 배치의 탭 필드를 바꾼다.
   const patchTab: TabHost["patchTab"] = (key, patch, options) => {
+    // 이 workspace에서 나온 float의 탭은 창의 float에서 고친다.
+    if (findTab(latestLayout.current, key) === null && hereFloat(key)) {
+      globalFloats.patch(key, patch);
+      return;
+    }
     const next = mapLayoutTabs(latestLayout.current, (tab) =>
       tab.key === key
         ? { ...tab, ...(typeof patch === "function" ? patch(tab) : patch) }
@@ -1849,8 +1854,10 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     if (hit.kind === "float") {
       if (item.whole) return "none";
       const panel = floatStackOf(globalFloats.set, hit.target);
-      if (panel.length === 0 || panel.some((one) => one.tab.key === item.key)) {
-        return "none";
+      if (panel.length === 0) return "none";
+      // 같은 패널이면 탭 줄 위에서 순서를 바꿀 때만 된다.
+      if (panel.some((one) => one.tab.key === item.key)) {
+        return hit.before === undefined ? "none" : "ok";
       }
       if (globalFloats.floats.some((one) => one.key === item.key)) return "ok";
       return desk.tabs.some((one) => one.key === item.key) &&
@@ -1890,18 +1897,25 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
       (one) => one.key === key && workspaceKey(one.workspace) === workspaceId,
     );
   // 탭 줄의 탭이나 float을 떠 있는 패널에 넣는다. 탭 줄의 탭은 이 workspace의 float이 된다.
-  const joinFloatPanel = (key: string, target: string) => {
+  const joinFloatPanel = (
+    key: string,
+    target: string,
+    before?: string | null,
+  ) => {
     const floating = globalFloats.floats.find((one) => one.key === key);
     if (floating !== undefined) {
-      globalFloats.join(target, {
-        tab: floating.tab,
-        workspace: floating.workspace,
-      });
+      globalFloats.join(
+        target,
+        { tab: floating.tab, workspace: floating.workspace },
+        before,
+      );
       return;
     }
     const tab = latestDesk().tabs.find((one) => one.key === key);
     if (tab === undefined) return;
-    if (globalFloats.join(target, { tab: withPosition(tab), workspace })) {
+    if (
+      globalFloats.join(target, { tab: withPosition(tab), workspace }, before)
+    ) {
       update((d) => closeTab(d, key));
     }
   };
@@ -1937,7 +1951,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     const row = item.row;
     if (row === undefined) {
       if (hit.kind === "float") {
-        joinFloatPanel(item.key, hit.target);
+        joinFloatPanel(item.key, hit.target, hit.before);
         return;
       }
       if (hit.kind !== "workspace") {
@@ -1969,7 +1983,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
       }
     }
     if (hit.kind === "float") {
-      joinFloatPanel(key, hit.target);
+      joinFloatPanel(key, hit.target, hit.before);
       setLayoutsMoved((count) => count + 1);
       return;
     }
@@ -2795,7 +2809,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
   // 탭 줄의 browser 탭을 이 컴퓨터의 session에 넘긴다(Hand to, session 줄·주인 chip에 끌어 놓기). 실패하면 toast로 알린다.
   const [handFailed, setHandFailed] = useState(0);
   const handTo = (key: string, session: string) => {
-    const tab = allTabs(latestLayout.current).find((item) => item.key === key);
+    const tab = hereTabs().find((item) => item.key === key);
     if (tab === undefined || machine !== null) return;
     void handTab(
       machineData(null).stores.client.core,
@@ -3342,6 +3356,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
       registerDesk({
         workspace,
         dock: (tabs, shown) => dockFloatRef.current(tabs, shown),
+        menu: (key, at) => setTabMenu({ key, ...at, floating: true }),
       }),
     [registerDesk, workspaceId],
   );
@@ -4006,11 +4021,91 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     readonly key: string;
     readonly x: number;
     readonly y: number;
+    /** 떠 있는 패널의 탭 menu다. */
+    readonly floating?: boolean;
   } | null>(null);
   const menuTab =
     tabMenu === null
       ? undefined
-      : desk.tabs.find((item) => item.key === tabMenu.key);
+      : tabMenu.floating === true
+        ? globalFloats.floats.find((item) => item.key === tabMenu.key)?.tab
+        : desk.tabs.find((item) => item.key === tabMenu.key);
+  // 떠 있는 패널의 탭 menu. 다른 탭·오른쪽은 그 패널 안이다.
+  const floatMenuStateOf = (tab: TabItem): TabMenuState => {
+    const members = floatStackOf(globalFloats.set, tab.key).map(
+      (item) => item.tab.key,
+    );
+    const at = members.indexOf(tab.key);
+    const view = globalFloats.floats.find((item) => item.key === tab.key);
+    const here =
+      view !== undefined && workspaceKey(view.workspace) === workspaceId;
+    return {
+      floating: true,
+      canDock: here,
+      renamable: renamable(tab),
+      preview: false,
+      file: here && pathOfTab(tab) !== null,
+      canDetach: false,
+      group: 0,
+      canSplit: false,
+      hasOthers: members.length > 1,
+      hasRight: at >= 0 && at < members.length - 1,
+      ...(here && machine === null && canHand(tab)
+        ? { handable: true, handTo: targetsFor(tab.owner) }
+        : {}),
+      handed: tab.handedTab !== undefined,
+    };
+  };
+  const runFloatAction = (action: TabAction, key: string) => {
+    const tab = globalFloats.floats.find((item) => item.key === key)?.tab;
+    if (tab === undefined) return;
+    const members = floatStackOf(globalFloats.set, key).map(
+      (item) => item.tab.key,
+    );
+    if (action === "take-back") {
+      takeBack(tab, patchTabRef.current);
+      return;
+    }
+    if (action.startsWith("hand:")) {
+      handTo(key, action.slice("hand:".length));
+      return;
+    }
+    const path = pathOfTab(tab);
+    switch (action) {
+      case "rename":
+        globalFloats.setRenaming(key);
+        return;
+      case "close":
+        globalFloats.close(key);
+        return;
+      case "close-others":
+        for (const other of members)
+          if (other !== key) globalFloats.close(other);
+        return;
+      case "close-right":
+        for (const other of members.slice(members.indexOf(key) + 1)) {
+          globalFloats.close(other);
+        }
+        return;
+      case "dock":
+        // 이 탭 하나만 탭 줄 끝으로 내린다. 같은 workspace라 page가 이어진다.
+        if (hereFloat(key) !== undefined) {
+          globalFloats.take(key);
+          update((d) => openTabInDesk(d, tab));
+          focusTabBody(key);
+        }
+        return;
+      case "copy-path":
+      case "copy-relative-path":
+        if (path !== null) copyPath(path, action === "copy-relative-path");
+        return;
+      case "reveal":
+        if (path !== null) revealInExplorer(path);
+        return;
+      default:
+        return;
+    }
+  };
 
   const runTabAction = (action: TabAction, key: string) => {
     const tab = desk.tabs.find((item) => item.key === key);
@@ -5179,8 +5274,16 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
           {tabMenu === null || menuTab === undefined ? null : (
             <TabContextMenu
               at={tabMenu}
-              state={menuStateOf(menuTab)}
-              onSelect={(action) => runTabAction(action, menuTab.key)}
+              state={
+                tabMenu.floating === true
+                  ? floatMenuStateOf(menuTab)
+                  : menuStateOf(menuTab)
+              }
+              onSelect={(action) =>
+                tabMenu.floating === true
+                  ? runFloatAction(action, menuTab.key)
+                  : runTabAction(action, menuTab.key)
+              }
               onClose={() => setTabMenu(null)}
             />
           )}

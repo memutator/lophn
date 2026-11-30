@@ -220,6 +220,16 @@ export function TabStrip({
   const slide = drag === null ? null : slideOf(drag);
   // 끌어 온 leaf처럼 줄에 칸이 없는 것은 놓일 자리에 작은 표시만 한다.
   const markOf = (index: number) => {
+    // float 탭 줄: 이 줄의 탭에 넣을 자리.
+    if (inFloat) {
+      const hit = drag?.hit;
+      if (hit?.kind !== "float" || hit.before === undefined) return undefined;
+      if (!entries.some((entry) => entry.key === hit.target)) return undefined;
+      if (hit.before === null) {
+        return index === entries.length - 1 ? "after" : undefined;
+      }
+      return entries[index]!.key === hit.before ? "before" : undefined;
+    }
     if (
       drag === null ||
       drag.origin === "strip" ||

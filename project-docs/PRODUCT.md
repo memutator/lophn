@@ -24,7 +24,8 @@ lophn은 사용자의 도메인에 기대지 않는다. lophn의 도메인은 �
 | lophn의 도메인 | 그 software를 만들고, 고정하고, 관측하고, 고치고, 되돌리고, 권한을 주는 일. release, preview, invocation, 앱 log, grant, event | lophn |
 
 - 사용자의 도메인은 그릇에 담긴다. 그릇은 project(폴더 작업 공간)와 app(software 작업 공간)이고, 경계도 그릇이다. 다른 앱이 이미 하는 일은 같은 것을 또 만들지 않고 그 앱의 공개 command로 참조한다(`architecture/app-call.md`).
-- 도메인 쪽은 미리 범용으로 만들어 두지 않는다. 필요할 때 agent가 만들어 붙인다. 다른 software의 extension처럼 쓰지만, lophn이 따로 extension이라는 개념을 두는 것은 아니다. 구현 비용이 내려갔으니 그때그때 만들어 쓰면 된다.
+- 도메인 쪽은 미리 범용으로 만들어 두지 않는다. 필요할 때 agent가 앱으로 만들어 붙인다. 구현 비용이 내려갔으니 그때그때 만들어 쓰면 된다.
+- lophn 자체를 자기에게 맞게 넓히는 것은 plugin이다: 화면의 자리(sidebar, session 줄, 대화 화면의 줄과 composer)에 꽂고, 일어난 일을 듣고, 일하기 앞에 막고(hook), lophn이 모르는 harness를 붙인다. 앱은 사용자의 도메인을 담고 plugin은 lophn을 넓힌다. plugin도 사람의 agent가 쓰고 사람이 그 내용을 승인한 뒤에만 돈다. agent에게 tool을 주지 않고 마켓도 없다(`architecture/plugin.md`).
 - 개발자라면 CLI와 script를 직접 만들고 유지했을 일을, 코드를 모르는 사람도 할 수 있게 한다.
 - 앱 마켓을 열지 않는 이유도 여기 있다. 앱을 배포하고 그 책임을 지는 것보다, 한 사람에게 맞춘 앱을 만들고 쓰게 하는 것이 lophn의 일이다.
 
@@ -104,7 +105,7 @@ agent가 세상을 아는 길은 사람과 program 둘뿐이다. 그래서 어�
 **MVP**
 - 데스크톱 앱(shell)과 로컬 core
 - lophn agent: lophn과 사람이 만든 agent. 정의는 전역이고 session이 workspace(home, project, app)를 갖는다
-- coding agent: 사람이 터미널 탭에서 쓰는 coding agent의 상태(icon, 점, 알림)와 hook 설치. harness를 runtime으로 둔 agent는 다른 agent처럼 일을 받고 그 harness의 headless CLI 명령으로 돈다(설정 `extensions.harness.enabled`(Settings › System › Extensions))
+- coding agent: 사람이 터미널 탭에서 쓰는 coding agent의 상태(icon, 점, 알림)와 hook 설치. harness를 runtime으로 둔 agent는 다른 agent처럼 일을 받고 그 harness의 headless CLI 명령으로 돈다. 내장 다섯 밖의 harness는 plugin으로 붙인다
 - 앱: 그 앱 workspace의 session이 직접 짓기(선언, 코드, 앱 test), release 준비와 검사, preview, activation, 실행, data, 앱 log, 사람이 넣는 앱 secret과 OAuth sign-in(값은 앱에 주지 않는다)
 - grant와 approval, event, rewind
 - workflow: project에 정의(`workflow.yaml`, `workflow.md`, 고르는 artifact), instance와 report, 사람 step, workflow마다의 desk. project workspace의 agent가 쓴 code(`flow.ts`)가 agent와 앱 tool을 부르는 flow

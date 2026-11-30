@@ -723,4 +723,13 @@ export const conversation = {
   "conversation.label.surface-earlier": "Earlier version {revision}",
   "conversation.button.open-widget": "Open",
   "conversation.label.widget-unavailable": "{title} can't be shown here.",
+  "conversation.label.mention-source-unknown": "Attachment",
+  "conversation.label.mention-truncated": "Truncated",
+  "conversation.label.mention-chip-preview": "{source} · Click to preview",
+  "conversation.label.mention-chip-preview-truncated":
+    "{source} · Truncated · Click to preview",
+  "conversation.label.mention-chip-truncated": "{source} · Truncated",
+  "conversation.note.mention-preview-truncated":
+    "Only the first 16 KiB was attached.",
+  "conversation.title.mention-preview": "Attachment",
 } as const;

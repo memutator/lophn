@@ -5,15 +5,19 @@ import { t } from "@lophn/i18n";
 import { Tooltip } from "@lophn/ui/overlay";
 import { IconButton } from "@lophn/ui/primitives";
 import type { ReactElement, ReactNode } from "react";
-import { memo } from "react";
+import { memo, useState } from "react";
+import { fitMentions } from "../../../../protocol/lophn-agent/content-block.ts";
 import { conversationIcons } from "../../icons/mod.ts";
 import type { BodyPart } from "../agent-tab-source.ts";
 import type { DeliveryAction } from "../delivery-state.ts";
+import { ContentPreview } from "../mentions/content-preview.tsx";
+import type { MentionContent } from "../mentions/source.ts";
 import { useSlotSession } from "../slot-session.ts";
 import type { ArtifactsSlice } from "./artifact-text.tsx";
 import { ArtifactText } from "./artifact-text.tsx";
 import { ChatMarkdown } from "./chat-markdown.tsx";
 import { HarnessWidgetRow } from "./harness-widget.tsx";
+import { MentionText } from "./mention-text.tsx";
 import { MessageAttachments } from "./message-attachments.tsx";
 import styles from "./message-body.module.css";
 import { Reasoning } from "./reasoning.tsx";
@@ -47,6 +51,7 @@ export const MessageBody = memo(function MessageBody({
   reasoning,
 }: MessageBodyProps): ReactElement {
   const session = useSlotSession();
+  const [preview, setPreview] = useState<MentionContent | null>(null);
   // 이미지와 링크는 한 줄로 모아 글 위에 보이고, 앱 카드는 본문 순서 그대로 글 사이 자리에 그린다.
   const images = parts.flatMap((part) =>
     part.kind === "image" ? [part.blob] : [],
@@ -54,6 +59,25 @@ export const MessageBody = memo(function MessageBody({
   const links = parts.flatMap((part) =>
     part.kind === "resource_link" ? [{ uri: part.uri, name: part.name }] : [],
   );
+  // plugin 언급이 가리키는 resource는 칩을 눌러 미리 보므로 본문에 따로 그리지 않는다.
+  const resourcesByUri = new Map<string, string>();
+  const mentionedResourceUris = new Set<string>();
+  if (plain) {
+    for (const part of parts) {
+      if (part.kind === "resource" && !resourcesByUri.has(part.uri)) {
+        resourcesByUri.set(part.uri, part.text);
+      } else if (part.kind === "text" && part.mentions !== undefined) {
+        for (const mention of fitMentions(part.text, part.mentions) ?? []) {
+          if (
+            mention.source.startsWith("plugin.") &&
+            mention.uri !== undefined
+          ) {
+            mentionedResourceUris.add(mention.uri);
+          }
+        }
+      }
+    }
+  }
   return (
     <div className={styles.body} data-body="ready">
       <MessageAttachments
@@ -66,11 +90,23 @@ export const MessageBody = memo(function MessageBody({
         switch (part.kind) {
           case "text":
             return plain ? (
-              <ArtifactText
-                key={index}
-                text={part.text}
-                artifacts={artifacts}
-              />
+              part.mentions === undefined ? (
+                <ArtifactText
+                  key={index}
+                  text={part.text}
+                  artifacts={artifacts}
+                />
+              ) : (
+                <MentionText
+                  key={index}
+                  text={part.text}
+                  mentions={part.mentions}
+                  artifacts={artifacts}
+                  onOpenFile={onOpenFile}
+                  resourceTextOf={(uri) => resourcesByUri.get(uri)}
+                  onOpenContent={setPreview}
+                />
+              )
             ) : (
               <ChatMarkdown
                 key={index}
@@ -104,6 +140,7 @@ export const MessageBody = memo(function MessageBody({
               />
             );
           case "resource":
+            if (mentionedResourceUris.has(part.uri)) return null;
             return (
               <div key={index} className={styles.resource} data-resource="">
                 <span className={styles.resourceUri}>{part.uri}</span>
@@ -122,6 +159,9 @@ export const MessageBody = memo(function MessageBody({
             ) : null;
         }
       })}
+      {mentionedResourceUris.size > 0 || preview !== null ? (
+        <ContentPreview content={preview} onClose={() => setPreview(null)} />
+      ) : null}
     </div>
   );
 });

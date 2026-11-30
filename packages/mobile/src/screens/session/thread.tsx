@@ -301,6 +301,20 @@ function Attached({ parts }: { parts: readonly BodyPart[] }) {
     (part) => part.kind === "image" || part.kind === "resource_link" || part.kind === "resource",
   );
   if (shown.length === 0) return null;
+  // A plugin content mention points to a resource part by uri; show the mention's title on the chip instead of the uri tail.
+  const resourceTitles = new Map<string, string>();
+  for (const part of parts) {
+    if (part.kind !== "text" || part.mentions === undefined) continue;
+    for (const mention of part.mentions) {
+      if (
+        mention.source.startsWith("plugin.") &&
+        mention.uri !== undefined &&
+        !resourceTitles.has(mention.uri)
+      ) {
+        resourceTitles.set(mention.uri, mention.name);
+      }
+    }
+  }
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "flex-end" }}>
       {shown.map((part, at) =>
@@ -311,7 +325,11 @@ function Attached({ parts }: { parts: readonly BodyPart[] }) {
         ) : (
           <FileChip
             key={at}
-            name={part.kind === "resource_link" ? part.name : (part.uri.split("/").pop() ?? part.uri)}
+            name={
+              part.kind === "resource_link"
+                ? part.name
+                : (resourceTitles.get(part.uri) ?? part.uri.split("/").pop() ?? part.uri)
+            }
           />
         ),
       )}

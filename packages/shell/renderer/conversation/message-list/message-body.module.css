@@ -160,4 +160,96 @@ button.reasoningHead:hover {
   color: var(--color-text-muted);
 }
 
-/* 앱 카드를 그리지 못하는 창(phone)의 안내 한 줄. */
+/* 글 속 `@` 언급 칩. 입력칸의 칩과 같은 token과 속성으로 맞춘다. */
+.mention {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  padding: var(--space-0) var(--space-2);
+  border: var(--border-width) solid var(--color-border-base);
+  border-radius: var(--radius-xs);
+  background: var(--color-surface-subtle);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+  vertical-align: bottom;
+}
+
+button.mention {
+  cursor: pointer;
+}
+
+button.mention:hover {
+  border-color: var(--color-border-strong);
+  background: var(--color-surface-muted);
+}
+
+button.mention:focus-visible {
+  outline: var(--border-focus-width) solid var(--color-focus);
+  outline-offset: var(--border-focus-offset);
+}
+
+.mentionIcon {
+  display: inline-flex;
+  flex: none;
+  color: var(--color-text-secondary);
+}
+
+.mentionLabel {
+  min-width: var(--space-0);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mentionTruncated {
+  flex: none;
+  color: var(--color-text-muted);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+}
+
+/* 내용 첨부 미리보기 dialog. 본문은 고정폭이 아닌 plain 글이다. */
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.previewMeta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.previewUri {
+  color: var(--color-text-muted);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.previewTruncated {
+  color: var(--status-warning-text);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+}
+
+.previewText {
+  max-height: calc(var(--space-12) * 6);
+  padding: var(--space-4);
+  border: var(--border-width) solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-subtle);
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+  user-select: text;
+}

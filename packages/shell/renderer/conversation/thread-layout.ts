@@ -13,7 +13,7 @@ import type {
 import { surfaceStates } from "../../../protocol/acp/surfaces.ts";
 import {
   blocksSummary,
-  blocksText,
+  blocksTextWithMentions,
   type ContentBlock,
 } from "../../../protocol/lophn-agent/content-block.ts";
 import type { ToolCallView } from "./activity/model.ts";
@@ -30,7 +30,9 @@ export function partsOfContent(content: readonly ContentBlock[]): BodyPart[] {
   return content.map((block): BodyPart => {
     switch (block.type) {
       case "text":
-        return { kind: "text", text: block.text };
+        return block.mentions === undefined || block.mentions.length === 0
+          ? { kind: "text", text: block.text }
+          : { kind: "text", text: block.text, mentions: block.mentions };
       case "image":
         return { kind: "image", blob: block.blob };
       case "resource_link":
@@ -398,21 +400,25 @@ export function layoutOf(
                 ? null
                 : { activeMs: turn.elapsed.active_ms, at: turn.elapsed.at },
           },
-    queued: state.queued.map((queued) => ({
-      id: queued.id,
-      at: queued.at,
-      text: blocksText(queued.content),
-      summary: blocksSummary(queued.content),
-      ...(queued.via === undefined ? {} : { via: queued.via.name }),
-      ...(queued.ui_action === undefined
-        ? {}
-        : {
-            uiAction: {
-              surface: queued.ui_action.surface,
-              revision: queued.ui_action.revision,
-            },
-          }),
-    })),
+    queued: state.queued.map((queued) => {
+      const { text, mentions } = blocksTextWithMentions(queued.content);
+      return {
+        id: queued.id,
+        at: queued.at,
+        text,
+        ...(mentions === undefined ? {} : { mentions }),
+        summary: blocksSummary(queued.content),
+        ...(queued.via === undefined ? {} : { via: queued.via.name }),
+        ...(queued.ui_action === undefined
+          ? {}
+          : {
+              uiAction: {
+                surface: queued.ui_action.surface,
+                revision: queued.ui_action.revision,
+              },
+            }),
+      };
+    }),
     pending: {
       approval: pending.approval,
       questions:

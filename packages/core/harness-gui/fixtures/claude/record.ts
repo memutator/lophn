@@ -1,6 +1,6 @@
 // Claude adapter가 쓰는 SDK 동작을 진짜 `claude`로 녹화한다. 실제 model을 부르니 사람의 허락 아래 lead가 돌린다.
 //
-//   RECORD_OUT=<dir> node packages/core/extensions/bundled/harness-gui/fixtures/claude/record.ts [scenario ...]
+//   RECORD_OUT=<dir> node packages/core/harness-gui/fixtures/claude/record.ts [scenario ...]
 //
 // RECORD_OUT은 꼭 준다(worktree 안 폴더는 merge 때 지워진다). scenario를 안 주면 전부 차례로 돈다.
 // scenario마다 `<RECORD_OUT>/<scenario>.jsonl`에 한 줄씩
@@ -23,19 +23,19 @@ import { homedir } from "node:os";
 import { resolve } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
 import {
+  type CanUseTool,
   forkSession,
   getSessionInfo,
   getSessionMessages,
   getSubagentMessages,
   listSessions,
   listSubagents,
-  query,
-  renameSession,
-  type CanUseTool,
   type Options,
   type PermissionResult,
   type PermissionUpdate,
   type Query,
+  query,
+  renameSession,
   type SDKUserMessage,
   type SpawnedProcess,
   type SpawnOptions,
@@ -991,6 +991,50 @@ const SCENARIOS: Record<string, (ctx: Ctx) => Promise<void>> = {
         `${id}.jsonl`,
       );
       rec.write("lead_note", { u1, u2, transcript: await textOfFile(file) });
+    }
+    await run.close();
+  },
+
+  // (m2) 글 속 agent 언급 세 꼴. SDK 입력으로 들어온 글에서 CLI가 subagent를 붙이거나 부르는지(Agent·Task tool 호출, transcript의
+  // agent 언급 `attachment`, 뒤에 남는 user 글의 꼴)를 본다.
+  async at_mention_agent({ rec, cwd, open }) {
+    await mkdir(resolve(cwd, "src"), { recursive: true });
+    await mkdir(resolve(cwd, ".claude/agents"), { recursive: true });
+    writeFileSync(resolve(cwd, "src/alpha.ts"), "export const ALPHA = 41;\n");
+    writeFileSync(
+      resolve(cwd, ".claude/agents/reviewer.md"),
+      "---\nname: reviewer\ndescription: Reviews code\n---\nReply with exactly the word REVIEWED and nothing else.\n",
+    );
+    await new Promise<void>((done) =>
+      execFile("git", ["init", "-q"], { cwd }, () => done()),
+    );
+    const run = open();
+    await run
+      .call("supportedAgents", {}, () => run.q.supportedAgents())
+      .catch(() => undefined);
+    const sent = [
+      await run.ask("@agent-reviewer Review src/alpha.ts."),
+      await run.ask('@"reviewer (agent)" Review src/alpha.ts.'),
+      await run.ask("Use the reviewer agent to review src/alpha.ts."),
+    ];
+    const id = run.sessionId();
+    if (id !== undefined) {
+      const list = await getSessionMessages(id, { dir: cwd });
+      rec.write("call", {
+        name: "getSessionMessages",
+        args: { session: id, dir: cwd },
+        result: list,
+      });
+      const file = resolve(
+        homedir(),
+        ".claude/projects",
+        cwd.replace(/[^A-Za-z0-9]/g, "-"),
+        `${id}.jsonl`,
+      );
+      await run.call("listSubagents", id, () =>
+        listSubagents(id, { dir: cwd }),
+      );
+      rec.write("lead_note", { sent, transcript: await textOfFile(file) });
     }
     await run.close();
   },

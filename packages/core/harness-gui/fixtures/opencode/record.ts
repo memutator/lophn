@@ -943,6 +943,33 @@ const scenarios: Scenario[] = [
       }
     },
   },
+  {
+    // `@agent` 멘션. `GET /api/agent` 목록에서 기본이 아닌 agent를 하나 골라 `agents[] {name, mention {start, end, text}}`로 보내고,
+    // message를 다시 읽었을 때 `agents`와 `mention`이 오는지, 어느 agent가 답했는지 본다.
+    name: "at_mention_agent",
+    async run(c) {
+      const sid = await c.begin();
+      const agents = (await c.a.api.agents()).map(rec);
+      const current = str(rec(await c.a.api.get(sid)).agent);
+      const pick = agents.find((one) => str(one.name) !== current) ?? agents[0];
+      if (pick === undefined) throw new Error("no agents");
+      const name = str(pick.name);
+      c.note(`default agent: ${current}; mentioning: ${name}`);
+      const mention = `@${name}`;
+      const text = `${mention} say the single word hello.`;
+      const mark = c.a.mark();
+      await c.a.api.prompt(sid, {
+        text,
+        metadata: { lophn: "msg_rec" },
+        agents: [
+          { name, mention: { start: 0, end: mention.length, text: mention } },
+        ],
+      });
+      await c.idle(mark);
+      await c.a.api.messages(sid, { limit: 200, order: "asc" });
+      await c.a.api.get(sid);
+    },
+  },
 ];
 
 async function runScenario(scenario: Scenario) {

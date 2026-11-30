@@ -232,7 +232,8 @@ const resize = defineCommand({
   summary: "Resize a terminal tab's PTY and headless VT screen",
   description:
     "Resize the PTY and VT emulator of a terminal tab you own (--cols 20..512, --rows 5..256). " +
-    "Returns conflict if the person took control of the tab or the process has exited.",
+    "Returns conflict if the person took control of the tab or the process has exited. " +
+    "While the person has the tab open on screen, the PTY follows the tab's size, so read the size from snapshot before acting on screen positions.",
   input: z.strictObject({
     tab,
     cols: z.number().int().min(TUI_MIN_COLS).max(TUI_MAX_COLS),

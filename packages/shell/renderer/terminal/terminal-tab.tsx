@@ -440,7 +440,8 @@ export function TerminalTab({
 
   const boundRef = entry?.terminalRef ?? null;
   const boundGeneration = entry?.generation ?? 0;
-  // agent가 이 터미널을 다루는 중이고 사람이 아직 Take control하지 않았으면 관전 모드다: 클릭·focus·창 리사이즈로 PTY 크기를 바꾸지 않는다.
+  // agent가 이 터미널을 다루는 중이고 사람이 아직 Take control하지 않았으면 관전 모드다: 클릭·focus로 PTY 크기를 잡지 않는다.
+  // 보이는 칸의 크기는 따른다(아래 fit). 사람이 펴서 보는 화면이 칸의 반쪽에 남지 않게 한다.
   const agentControl = store.agentControlOf(tabKey);
   const agentWatching = agentControl !== undefined && !agentControl.held;
   const agentOwner = useOwner(owner);
@@ -536,7 +537,7 @@ export function TerminalTab({
   const restored = entry?.restored ?? 0;
   useEffect(() => {
     if (!liveKey || !core || boundRef === null) return;
-    if (remote || copy || agentWatching) {
+    if (remote || copy) {
       lastSize.current = "";
       // watch 직후 처음 snapshot이 끝나고 아직 크기를 못 잡았거나(열기 직후 watch 전 conflict), 이 탭이 잡은 크기를 쥔 채 칸이 바뀌면 다시 맞춘다.
       if (!copy || !active || elsewhere || agentWatching) return;

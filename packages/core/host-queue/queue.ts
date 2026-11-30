@@ -223,6 +223,12 @@ export type HostQueue = {
   ): TabListItem[];
   // `/host-link` 연결이 열려 있다.
   attached(): boolean;
+  // caller의 탭을 표에서 빼고 창에 닫기를 보낸다. 볼 수 없는 탭은 `not_found`, 닫지 못하는 탭은 `forbidden`이다.
+  close(
+    tab: Id<"tab">,
+    caller: TabOwner,
+    sees?: (owner: TabOwner) => boolean,
+  ): Result<Id<"tab">>;
 };
 
 type OpenInput = {

@@ -117,6 +117,7 @@ import {
 } from "../../../terminals/host/shell-integration.ts";
 import { installedLayout } from "../entry-layout.ts";
 import { redactDeep } from "./acp-build.ts";
+import { agentBrowserProfile } from "./browser-profile.ts";
 import { createProductRedactor, type WiringFactory } from "./context.ts";
 
 const key = (route: { resource: string; method: string }) =>
@@ -593,12 +594,38 @@ export const terminalAgentsWiring: WiringFactory = () => {
         ) {
           return false;
         }
+        const workspace =
+          project === HOME_TERMINAL_PROJECT
+            ? ({ kind: "home" } as const)
+            : ({ kind: "project", id: project as Id<"prj"> } as const);
+        // agent가 다루는 터미널(연 것, 넘겨받은 것, 받은 것)의 page는 그 session의 browser 탭이다: agent가 이어서 다루고
+        // 그 agent의 다른 work 탭과 같이 묶인다. 사람의 터미널은 사람이 보는 일반 탭으로 터미널 옆에 연다.
+        const owner = queue
+          .terminalTabs()
+          .find((one) => one.ref === ref)?.owner;
+        if (owner !== undefined && owner !== "person") {
+          const profile = agentBrowserProfile(ctx, owner);
+          if (!profile.ok) return false;
+          const sent = queue.openAndWait({
+            owner,
+            workspace,
+            target: { browser: { url } },
+            relation: null,
+            source: owner,
+            ...(profile.value === null ? {} : { profile: profile.value }),
+          });
+          const timer = setTimeout(
+            () => queue.abandon(sent.id),
+            BRIDGE_OPEN_MS,
+          );
+          const done = await sent.result;
+          clearTimeout(timer);
+          if (!done.ok) queue.close(sent.tab, owner);
+          return done.ok;
+        }
         const sent = queue.openAndWait({
           owner: "person",
-          workspace:
-            project === HOME_TERMINAL_PROJECT
-              ? { kind: "home" }
-              : { kind: "project", id: project as Id<"prj"> },
+          workspace,
           target: { browser: { url } },
           relation: null,
           source: null,
@@ -677,8 +704,12 @@ export const terminalAgentsWiring: WiringFactory = () => {
       }
 
       offs.push(
-        ctx.terminals.useEnv(() => {
-          const hooked = hooksLive && ingress !== null ? ingress.issue() : null;
+        ctx.terminals.useEnv((open) => {
+          // agent가 연 TUI 터미널은 coding agent hook과 시작 층 없이 browser bridge만 받는다(탭 icon·알림은 사람의 터미널 것이다).
+          const hooked =
+            open.agent !== true && hooksLive && ingress !== null
+              ? ingress.issue()
+              : null;
           const bridged = bridge?.issue() ?? null;
           const init = hooked === null ? null : shellInit;
           return {

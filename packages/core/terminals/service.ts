@@ -349,8 +349,10 @@ export function createTerminals(deps: {
       const isAgent = input.agent === true;
       const isDedicated =
         input.dedicated === true || (!isAgent && input.exec !== undefined);
-      const hooked =
-        isDedicated || isAgent ? [] : [...envHooks].map((hook) => hook(input));
+      // agent 터미널도 hook을 받는다: 그 안의 CLI가 여는 URL이 browser bridge로 lophn 탭에 와야 한다. 무엇을 줄지는 hook이 `agent`를 보고 정한다.
+      const hooked = isDedicated
+        ? []
+        : [...envHooks].map((hook) => hook(input));
       const worktreeEnv: Record<string, string> =
         worktreeInfo === null
           ? {}

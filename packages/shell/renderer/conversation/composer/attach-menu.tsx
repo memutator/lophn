@@ -1,7 +1,7 @@
 // composer 아래 줄의 `+` Popover menu: file 고르기, 그림 고르기, 그리고 `picked` source 줄들.
 // `picked` source를 고르면 같은 popover 안에 그 source 찾기 칸이 서고, 고른 항목을 caret 자리에 칩으로 넣는다.
 import { t } from "@lophn/i18n";
-import { Popover, PopoverRow, Tooltip } from "@lophn/ui/overlay";
+import { Popover, PopoverRow } from "@lophn/ui/overlay";
 import { Icon, IconButton } from "@lophn/ui/primitives";
 import { iconPixels } from "@lophn/ui/shared";
 import {
@@ -83,16 +83,14 @@ export function AttachMenu({
         onOpenChange={handleOpenChange}
         placement="beside"
         trigger={
-          <Tooltip content={t("conversation.button.attach")}>
-            <IconButton
-              icon={conversationIcons.attach}
-              label={t("conversation.button.attach")}
-              variant="ghost"
-              size="sm"
-              data-attach=""
-              disabled={disabled}
-            />
-          </Tooltip>
+          <IconButton
+            icon={conversationIcons.attach}
+            label={t("conversation.button.attach")}
+            variant="ghost"
+            size="sm"
+            data-attach=""
+            disabled={disabled}
+          />
         }
       >
         {activeSource !== null ? (

@@ -168,9 +168,15 @@ function open(status: "active" | "archived") {
   };
   const registry = createObjectRegistry([OTHERS, APP_OBJECTS]);
   assert.ok(registry.ok);
+  const pushed: { topic: string; data: unknown }[] = [];
   const ports = new Map<unknown, unknown>([
     [TargetAuthorization, () => ok(undefined)],
-    [afterCommit, { push: () => {} }],
+    [
+      afterCommit,
+      {
+        push: (topic: string, data: unknown) => pushed.push({ topic, data }),
+      },
+    ],
   ]);
   const tx = {
     sql: {
@@ -190,10 +196,19 @@ function open(status: "active" | "archived") {
         ? createObjectGraphTx(tx, registry.value)
         : ports.get(key),
   } as unknown as Tx;
-  const remove = createAppCommands().delete;
+  const commands = createAppCommands();
+  const remove = commands.delete;
   return {
     db,
     erased,
+    pushed,
+    move: (action: "archive" | "unarchive", base: string) =>
+      (commands[action].handle as (...a: unknown[]) => unknown)(
+        tx,
+        USER,
+        { app: KEPT },
+        { base_revision: base },
+      ) as { ok: boolean; value?: { revision: string } },
     remove: (ctx: RequestContext) =>
       (remove.handle as (...a: unknown[]) => unknown)(
         tx,
@@ -278,4 +293,25 @@ test("보관한 앱을 지우면 그 앱의 기록만 지우고 다른 앱과 pr
   assert.throws(() => t.db.exec("DELETE FROM apps WHERE id = '" + KEPT + "'"));
   assert.throws(() => t.db.exec("DELETE FROM releases"));
   assert.throws(() => t.db.exec("DELETE FROM invocations"));
+});
+
+// 보관과 되살림이 그래프를 지나야 그 뒤에 `archived`·`restored` 정리를 등록한 쪽이 돈다.
+test("앱 보관과 되살림은 object graph의 archived와 restored를 낸다", () => {
+  const t = open("archived");
+  const archived = t.move("archive", "1");
+  assert.ok(archived.ok);
+  assert.deepStrictEqual(t.pushed.at(-1)?.data, {
+    removed: [],
+    archived: [{ kind: "app", id: KEPT }],
+    restored: [],
+    renamed: [],
+  });
+  const restored = t.move("unarchive", archived.value!.revision);
+  assert.ok(restored.ok);
+  assert.deepStrictEqual(t.pushed.at(-1)?.data, {
+    removed: [],
+    archived: [],
+    restored: [{ kind: "app", id: KEPT }],
+    renamed: [],
+  });
 });

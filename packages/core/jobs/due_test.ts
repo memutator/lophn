@@ -8,6 +8,7 @@ import { objectGraphRead } from "../object-graph/ports.ts";
 import { createSql } from "../storage/ledger/sqlite.ts";
 import { createDueCommands } from "./due.ts";
 import {
+  isJobTargetUnavailable,
   jobEventPolicyPort,
   jobMachinePort,
   jobTargetsPort,
@@ -451,5 +452,27 @@ test("archived app or project jobs skip dynamically without mutating enabled, ex
     );
   } finally {
     db.close();
+  }
+});
+
+// 그래프가 모르는 대상(지워졌거나 선언되지 않은 kind)은 보관한 대상처럼 쉰다. 거꾸로 읽으면 쉬어야 할 job이 돈다.
+test("a job whose target app or project is missing or archived rests, and an active one does not", () => {
+  const jobs = [
+    { action: { kind: "tool_run", app: APP, tool: "t" } },
+    { action: { kind: "workflow_start", project: PRJ, workflow_id: "wfl_x" } },
+    {
+      action: {
+        kind: "agent_run",
+        agent_workspace: { kind: "project", id: PRJ },
+      },
+    },
+  ] as never[];
+  for (const state of ["missing", "archived"] as const) {
+    for (const job of jobs) {
+      assert.equal(isJobTargetUnavailable(job, { state: () => state }), true);
+    }
+  }
+  for (const job of jobs) {
+    assert.equal(isJobTargetUnavailable(job, { state: () => "active" }), false);
   }
 });

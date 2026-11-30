@@ -68,16 +68,21 @@ function store() {
     registerBlobRef: () => ok(undefined),
     port: () => ({
       archive: () => ok(undefined),
-      restore: () => ok(undefined),
+      restore: (ref: unknown) => {
+        restoredByGraph.push(ref);
+        return ok(undefined);
+      },
     }),
   } as unknown as Tx;
   return { db, sql, tx };
 }
 
 const archivedWorkspaces = new Set<string>();
+const restoredByGraph: unknown[] = [];
+const goneWorkspaces = new Set<string>();
 const graph: ObjectGraphRead = {
   state: (ref) =>
-    ref.id === OTHER_APP
+    ref.id === OTHER_APP || goneWorkspaces.has(ref.id)
       ? "missing"
       : archivedWorkspaces.has(ref.id)
         ? "archived"
@@ -214,7 +219,10 @@ test("archive한 session은 입력을 받지 않고 보관한 workspace의 sessi
   const blocked = directory.reopen(tx, session);
   assert.ok(!blocked.ok && blocked.error.code === "conflict");
   archivedWorkspaces.delete(APP);
+  // 되살림은 그래프를 지나야 `restored` 정리가 돈다. 보관한 workspace 때문에 거절된 시도는 부르지 않는다.
+  assert.deepStrictEqual(restoredByGraph, []);
   assert.ok(directory.reopen(tx, session).ok);
+  assert.deepStrictEqual(restoredByGraph, [{ kind: "session", id: session }]);
   assert.deepStrictEqual(directory.find(session)?.accepting, true);
 
   // 보관한 workspace에는 새 session도 열리지 않는다.
@@ -248,6 +256,41 @@ test("agent가 archived 앱 workspace에 session을 열면 not_found이고 사�
   const byHuman = directory.open(tx, target, { kind: "human" }, null);
   assert.ok(!byHuman.ok && byHuman.error.code === "conflict");
   archivedWorkspaces.clear();
+
+  // 없는 앱(`missing`)은 보관한 앱과 달리 agent에게도 workspace 검사의 conflict다(not_found는 보관한 앱만).
+  const gone = {
+    agent: REVIEWER,
+    workspace: { kind: "app" as const, id: OTHER_APP },
+  } as never;
+  const goneByAgent = directory.open(
+    tx,
+    gone,
+    { kind: "agent", session: "ses_from" as never },
+    null,
+  );
+  assert.ok(!goneByAgent.ok && goneByAgent.error.code === "conflict");
+});
+
+// 앱이 없어진 workspace의 session도 보관한 workspace처럼 새 입력을 받지 않는다.
+test("없는 workspace의 열린 session은 입력을 받지 않는다", () => {
+  const { sql, tx } = store();
+  archivedWorkspaces.clear();
+  const directory = createSessionDirectory({ ...deps, sql: () => sql });
+  const opened = open(tx, {
+    id: "ses_gone",
+    agent: REVIEWER,
+    workspace: { kind: "app", id: APP },
+  });
+  assert.ok(opened.ok);
+  assert.deepStrictEqual(
+    directory.find(opened.value.id as never)?.accepting,
+    true,
+  );
+  goneWorkspaces.add(APP);
+  const found = directory.find(opened.value.id as never);
+  assert.deepStrictEqual(found?.workspace_archived, true);
+  assert.deepStrictEqual(found?.accepting, false);
+  goneWorkspaces.clear();
 });
 
 test("fork는 이력만 복사하고 허락, 대기 요청, 열린 call, rewind 기록은 가져오지 않는다", () => {

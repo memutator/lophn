@@ -1503,8 +1503,9 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
       at !== undefined && "x" in at
         ? clampFloatRect(at, stageSize)
         : newFloatRect(stageSize, at);
+    // agent의 탭은 그 agent의 float 패널에 탭으로 모인다(float stack). 사람의 float은 하나씩이다.
     update((item) =>
-      openFloatTab(item, tab, rect, options?.minimized === true),
+      openFloatTab(item, tab, rect, options?.minimized === true, tab.owner),
     );
   };
 
@@ -3818,7 +3819,9 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
         (tab) => one !== desk || !shown.some((item) => item.key === tab.key),
       ),
       ...one.floats
-        .filter((item) => one !== desk || item.minimized)
+        .filter(
+          (item) => one !== desk || item.minimized || item.behind === true,
+        )
         .map((item) => item.tab),
     ])
     .filter(
@@ -4641,14 +4644,17 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     })),
     ...desk.floats.map((item) => ({
       key: item.tab.key,
-      minimized: item.minimized,
+      // stack 뒤의 탭은 패널이 펴져 있어도 보이지 않는다.
+      minimized: item.minimized || item.behind === true,
     })),
   ]
     .filter((item) => !item.minimized)
     .map((item) => item.key);
   const toggleDeskFloat = (key: string) =>
     update((item) =>
-      item.floats.some((f) => f.tab.key === key && !f.minimized)
+      item.floats.some(
+        (f) => f.tab.key === key && !f.minimized && f.behind !== true,
+      )
         ? minimizeFloat(item, key)
         : restoreFloat(item, key),
     );
@@ -5025,9 +5031,25 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
                     layerRef={floatRef}
                     area={stageSize}
                     floats={desk.floats
-                      .filter((item) => !item.minimized)
+                      .filter((item) => !item.minimized && item.behind !== true)
                       .map((item) => ({
                         key: item.tab.key,
+                        ...(item.stack === undefined
+                          ? {}
+                          : {
+                              panel: `stack:${item.stack}`,
+                              stack: desk.floats
+                                .filter((one) => one.stack === item.stack)
+                                .map((one) => ({
+                                  key: one.tab.key,
+                                  title: one.tab.title,
+                                  icon: iconOfTab(one.tab),
+                                  dot: tabKindOf(one.tab.kind)?.dotOf?.(
+                                    one.tab,
+                                    host,
+                                  ),
+                                })),
+                            }),
                         title: item.tab.title,
                         icon: iconOfTab(item.tab),
                         dot: tabKindOf(item.tab.kind)?.dotOf?.(item.tab, host),

@@ -16,11 +16,75 @@
   pointer-events: auto;
 }
 
-.body {
+/* stack 탭 줄과 본문을 위아래로 둔다. 탭 줄이 없으면 본문이 패널 안을 다 쓴다. */
+.frame {
   display: flex;
   flex-direction: column;
   height: 100%;
+}
+
+.body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: var(--space-0);
   overflow: auto;
+}
+
+/* float stack의 탭 줄. bar 바로 아래 한 줄이고 넘치면 가로로 민다. */
+.strip {
+  display: flex;
+  flex: 0 0 auto;
+  gap: var(--space-1);
+  align-items: center;
+  padding: var(--space-1) var(--space-2);
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-block-end: var(--border-width) solid var(--color-border-subtle);
+}
+
+.stackTab {
+  display: inline-flex;
+  flex: 0 1 auto;
+  gap: var(--space-1);
+  align-items: center;
+  min-width: var(--space-11);
+  max-width: calc(var(--space-12) * 2);
+  padding-inline-end: var(--space-1);
+  color: var(--color-text-secondary);
+  border-radius: var(--radius-md);
+}
+
+.stackTab:hover {
+  background: var(--color-surface-muted);
+}
+
+.stackTab[data-active] {
+  color: var(--color-text-primary);
+  background: var(--color-surface-muted);
+}
+
+.stackPick {
+  display: inline-flex;
+  flex: 1 1 auto;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: var(--space-0);
+  height: var(--space-8);
+  padding-inline: var(--space-2) var(--space-0);
+  font: inherit;
+  font-size: var(--type-small-size);
+  color: inherit;
+  cursor: pointer;
+  background: none;
+  border: none;
+}
+
+.stackTitle {
+  min-width: var(--space-0);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* bar에서 제목 뒤 남는 자리를 채우고 단추 쪽으로 붙인다. */

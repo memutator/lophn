@@ -121,7 +121,10 @@ export function layoutDesks(layout: WorkspaceLayout): LayoutDesks {
       ...desk.tabs.map((tab) => ({ tab, place: "tab" as const })),
       ...desk.floats.map((item) => ({
         tab: item.tab,
-        place: item.minimized ? ("minimized" as const) : ("float" as const),
+        place:
+          item.minimized || item.behind === true
+            ? ("minimized" as const)
+            : ("float" as const),
       })),
       ...desk.detached.map((item) => ({
         tab: item.tab,

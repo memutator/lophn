@@ -121,6 +121,9 @@ const workspaceDeskSchema = z
           minimized: z.boolean(),
           // 고정(always on top). 판 9 안에서 더한 선택 필드라 없는 옛 파일은 고정 안 함이다.
           pinned: z.literal(true).optional(),
+          // float stack(같은 값의 float이 패널 하나를 쓴다)과 그 안에서 보이지 않는 구성원. 판 9 안에서 더한 선택 필드다.
+          stack: z.string().min(1).max(128).optional(),
+          behind: z.literal(true).optional(),
         }),
       )
       .max(20),

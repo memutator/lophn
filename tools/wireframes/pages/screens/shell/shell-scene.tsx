@@ -202,8 +202,14 @@ export function ShellScene({
   taskbar = true,
   owners = false,
   handed = false,
+  stacked = false,
 }: {
   variant: Variant;
+  /**
+   * agent가 연 접힌 float을 주인마다 float stack 하나로 모으고 Researcher의 것을 편다. bar 아래 탭 줄에 그 agent의 탭이 서고
+   * 고른 탭(gaze-notes.md)이 본문이다. `owners`와 같이 쓴다.
+   */
+  stacked?: boolean;
   /**
    * 사람이 Researcher에게 넘긴 browser 탭 하나를 Main desk의 탭 줄 끝에 고른 채 둔다. 탭에 주인 avatar가 서고 card 머리에 take
    * control 줄과 [Take back]이, ⋯ menu에 Hand to와 Take back이 선다. `owners`와 같이 쓴다.
@@ -262,7 +268,19 @@ export function ShellScene({
                 ...d,
                 model: OWNED_FLOATS.reduce(
                   (model, tab) =>
-                    openFloatTab(model, tab, FLOAT_RECTS[2]!, true),
+                    stacked
+                      ? restoreFloat(
+                          openFloatTab(
+                            model,
+                            // 앱에서는 agent가 연 탭 값이 주인을 지닌다. 이 장면의 주인 표는 따로 있어 여기서 단다.
+                            { ...tab, owner: TAB_MARKS[tab.key]!.owner! },
+                            FLOAT_RECTS[2]!,
+                            true,
+                            TAB_MARKS[tab.key]?.owner,
+                          ),
+                          "o-notes",
+                        )
+                      : openFloatTab(model, tab, FLOAT_RECTS[2]!, true),
                   handed
                     ? openTab(
                         openTab(d.model, OWNED_TAB, {
@@ -703,11 +721,26 @@ export function ShellScene({
                   : undefined
               }
               floats={desk.floats.flatMap((item, order) => {
-                if (item.minimized) return [];
+                if (item.minimized || item.behind === true) return [];
                 const tab = mockOf(item.tab);
                 return [
                   {
                     key: tab.key,
+                    ...(item.stack === undefined
+                      ? {}
+                      : {
+                          panel: `stack:${item.stack}`,
+                          stack: desk.floats
+                            .filter((one) => one.stack === item.stack)
+                            .map((one) => {
+                              const member = mockOf(one.tab);
+                              return {
+                                key: member.key,
+                                title: member.title,
+                                icon: iconOf(member),
+                              };
+                            }),
+                        }),
                     title: tab.title,
                     icon: iconOf(tab),
                     dot: tab.dot,

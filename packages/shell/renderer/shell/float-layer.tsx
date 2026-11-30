@@ -33,9 +33,21 @@ import {
 } from "../workspace/model.ts";
 import styles from "./float-layer.module.css";
 
-export interface FloatEntry {
-  /** tab key. */
+/** float stack 탭 줄의 탭 하나. */
+export interface FloatStackTab {
   readonly key: string;
+  readonly title: string;
+  readonly icon: ReactNode;
+  readonly dot?: SessionDot | null;
+}
+
+export interface FloatEntry {
+  /** 보이는 tab의 key. */
+  readonly key: string;
+  /** 패널 하나를 가리키는 key. stack이면 stack id라 보이는 탭을 바꿔도 패널(자리·끄는 중 미리보기)이 그대로다. 없으면 key다. */
+  readonly panel?: string;
+  /** float stack의 구성원(온 순서, 보이는 탭 포함). 둘 이상이면 bar 아래 탭 줄을 그린다. 고르면 onRaise(그 key)다. */
+  readonly stack?: readonly FloatStackTab[];
   readonly title: string;
   readonly icon: ReactNode;
   readonly dot?: SessionDot | null;
@@ -108,14 +120,16 @@ export function FloatLayer(props: FloatLayerProps) {
   // raise가 요소를 재배열하면 안의 focus와 scroll(terminal, editor)이 날아가므로 key 순으로 고정하고 z-index로 쌓는다.
   const ordered = props.floats
     .map((float, index) => ({ float, layer: index + 1 }))
-    .sort((a, b) => (a.float.key < b.float.key ? -1 : 1));
+    .sort((a, b) =>
+      (a.float.panel ?? a.float.key) < (b.float.panel ?? b.float.key) ? -1 : 1,
+    );
   return (
     <div ref={props.layerRef} className={styles.layer} data-floats="">
       {area === undefined
         ? null
         : ordered.map(({ float, layer }) => (
             <FloatEntryView
-              key={float.key}
+              key={float.panel ?? float.key}
               {...props}
               float={float}
               area={area}
@@ -286,15 +300,71 @@ function FloatEntryView({
         }
       >
         <ViewLayerProvider value={layer}>
-          <div className={styles.body}>
-            {float.appHead ? (
-              <HeadSlotScope set={setHead}>{float.body}</HeadSlotScope>
-            ) : (
-              float.body
-            )}
+          <div className={styles.frame}>
+            {float.stack !== undefined && float.stack.length > 1 ? (
+              <StackStrip
+                tabs={float.stack}
+                shown={float.key}
+                onShow={onRaise}
+                onClose={onClose}
+              />
+            ) : null}
+            <div className={styles.body}>
+              {float.appHead ? (
+                <HeadSlotScope set={setHead}>{float.body}</HeadSlotScope>
+              ) : (
+                float.body
+              )}
+            </div>
           </div>
         </ViewLayerProvider>
       </FloatPanel>
+    </div>
+  );
+}
+
+// float stack의 탭 줄. 패널 하나에 모인 탭(agent가 일하며 연 터미널·browser 등)을 고르고 하나씩 닫는다.
+function StackStrip({
+  tabs,
+  shown,
+  onShow,
+  onClose,
+}: {
+  tabs: readonly FloatStackTab[];
+  shown: string;
+  onShow: (key: string) => void;
+  onClose: (key: string) => void;
+}) {
+  return (
+    <div className={styles.strip} role="tablist" data-float-stack="">
+      {tabs.map((tab) => (
+        <div
+          key={tab.key}
+          className={styles.stackTab}
+          data-float-stack-tab={tab.key}
+          data-active={tab.key === shown ? "" : undefined}
+        >
+          <Tooltip content={tab.title}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab.key === shown}
+              className={styles.stackPick}
+              onClick={() => onShow(tab.key)}
+            >
+              {tab.icon}
+              <span className={styles.stackTitle}>{tab.title}</span>
+              {tab.dot ? <TabStateDot dot={tab.dot} /> : null}
+            </button>
+          </Tooltip>
+          <IconButton
+            icon={shellIcons.close}
+            label={t("shell.button.tab-close")}
+            size="sm"
+            onClick={() => onClose(tab.key)}
+          />
+        </div>
+      ))}
     </div>
   );
 }

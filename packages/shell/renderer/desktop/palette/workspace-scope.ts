@@ -102,7 +102,9 @@ export function focusTab(desk: Desk): TabItem | undefined {
 
 /** 가장 위의 접히지 않은 floated 패널. */
 export function topFloat(desk: Desk): FloatTab | undefined {
-  return desk.floats.findLast((item) => !item.minimized);
+  return desk.floats.findLast(
+    (item) => !item.minimized && item.behind !== true,
+  );
 }
 
 function actions(input: WorkspaceScopeInput): PaletteEntry<WorkspaceTarget>[] {

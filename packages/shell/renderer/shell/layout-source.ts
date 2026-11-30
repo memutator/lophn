@@ -21,6 +21,7 @@ import {
   type GroupNode,
   MAIN_DESK,
   settle,
+  settleFloats,
   type TabItem,
   type WorkspaceLayout,
   type WorkspaceQuick,
@@ -280,6 +281,8 @@ function repaired(desk: Desk): Desk {
   const keys = new Set(desk.tabs.map((tab) => tab.key));
   return settle({
     ...desk,
+    // 빠진 float이 있으면 stack의 보이는 탭과 붙임도 다시 맞춘다.
+    floats: settleFloats(desk.floats),
     selected:
       desk.selected !== null && keys.has(desk.selected)
         ? desk.selected
@@ -378,6 +381,10 @@ function deskFromStored(key: string, value: unknown): Desk | null {
               rect,
               minimized: float?.minimized === true,
               pinned: float?.pinned === true,
+              ...(typeof float?.stack === "string"
+                ? { stack: float.stack }
+                : {}),
+              ...(float?.behind === true ? { behind: true } : {}),
             };
       }),
     ),
@@ -478,6 +485,8 @@ function deskToStored(input: Desk): Stored {
               rect: item.rect,
               minimized: item.minimized,
               ...(item.pinned ? { pinned: true } : {}),
+              ...(item.stack === undefined ? {} : { stack: item.stack }),
+              ...(item.behind === true ? { behind: true } : {}),
             };
       }),
     ).slice(0, FLOATS_MAX),

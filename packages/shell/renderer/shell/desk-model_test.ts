@@ -31,6 +31,7 @@ import {
   mergeDeskIntoMain,
   minimizeFloat,
   moveTab,
+  openFloatTab,
   openTab,
   openTabInLayout,
   type PaneZone,
@@ -52,6 +53,7 @@ import {
   toggleGroupCollapsed,
   ungroup,
   ungroupTab,
+  setFloatRect,
   updateDesk,
   type WorkspaceLayout,
 } from "./desk-model.ts";
@@ -862,5 +864,110 @@ test("workflow를 지우면 그 정의가 시작한 instance desk와 탭만 걷�
   assert.equal(
     removeWorkflowDesk(layout, "wfl_01hzzzzzzzzzzzzzzzzzzzzzzc"),
     layout,
+  );
+});
+
+// float stack: 한 agent의 float이 패널 하나를 같이 쓴다. 구성원은 붙어 있고, 보이는 것이 하나이며, 패널 값이 같다.
+function assertStacks(desk: Desk) {
+  const ids = [...new Set(desk.floats.flatMap((item) => item.stack ?? []))];
+  for (const id of ids) {
+    const at = desk.floats.flatMap((item, index) =>
+      item.stack === id ? [index] : [],
+    );
+    assert.ok(at.length >= 2, "stack of one");
+    assert.equal(at.at(-1)! - at[0]! + 1, at.length, "stack is contiguous");
+    const members = at.map((index) => desk.floats[index]!);
+    assert.equal(
+      members.filter((item) => item.behind !== true).length,
+      1,
+      "one shown member",
+    );
+    for (const item of members) {
+      assert.equal(item.rect, members[0]!.rect);
+      assert.equal(item.minimized, members[0]!.minimized);
+      assert.equal(item.pinned, members[0]!.pinned);
+    }
+  }
+}
+
+const owned = (key: string, owner: string): TabItem => ({
+  ...tab(key),
+  owner,
+});
+
+test("an agent's float tabs gather in one float stack and none is lost", () => {
+  let desk = openFloatTab(
+    deskOf("a"),
+    owned("t1", "ses_1"),
+    RECT,
+    true,
+    "ses_1",
+  );
+  desk = openFloatTab(desk, tab("p"), RECT, false);
+  desk = openFloatTab(desk, owned("b1", "ses_1"), BOUNDS, true, "ses_1");
+  desk = openFloatTab(desk, owned("x1", "ses_2"), RECT, true, "ses_2");
+  assertValid(desk, ["a", "t1", "p", "b1", "x1"]);
+  assertStacks(desk);
+  const stack = desk.floats.filter((item) => item.stack === "ses_1");
+  assert.deepEqual(
+    stack.map((item) => item.tab.key),
+    ["t1", "b1"],
+  );
+  // 접힌 패널에 온 새 탭이 보이는 탭이고 패널의 rect는 처음 것이다.
+  assert.equal(stack.find((item) => item.behind !== true)!.tab.key, "b1");
+  assert.equal(stack[1]!.rect, RECT);
+  assert.equal(
+    desk.floats.find((item) => item.tab.key === "x1")!.stack,
+    undefined,
+  );
+});
+
+test("a float stack opened while watched keeps the shown tab and moves as one panel", () => {
+  let desk = openFloatTab(
+    deskOf("a"),
+    owned("t1", "ses_1"),
+    RECT,
+    false,
+    "ses_1",
+  );
+  desk = openFloatTab(desk, owned("b1", "ses_1"), RECT, true, "ses_1");
+  const shown = () =>
+    desk.floats.find((item) => item.stack === "ses_1" && !item.behind)!.tab.key;
+  assert.equal(shown(), "t1");
+  desk = restoreFloat(desk, "b1");
+  assert.equal(shown(), "b1");
+  desk = setFloatRect(desk, "b1", BOUNDS);
+  desk = minimizeFloat(desk, "t1");
+  assertStacks(desk);
+  assert.ok(
+    desk.floats.every((item) => item.minimized && item.rect === BOUNDS),
+  );
+  // 보이는 탭을 닫으면 남은 구성원이 보이고, 하나만 남으면 stack이 풀린다.
+  desk = closeFloat(desk, "b1");
+  assertValid(desk, ["a", "t1"]);
+  assertStacks(desk);
+  assert.equal(desk.floats[0]!.stack, undefined);
+  assert.equal(desk.floats[0]!.behind, undefined);
+});
+
+test("docking or detaching a stack member moves only that tab", () => {
+  let desk = openFloatTab(
+    deskOf("a"),
+    owned("t1", "ses_1"),
+    RECT,
+    true,
+    "ses_1",
+  );
+  desk = openFloatTab(desk, owned("b1", "ses_1"), RECT, true, "ses_1");
+  desk = openFloatTab(desk, owned("c1", "ses_1"), RECT, true, "ses_1");
+  desk = dockFloat(desk, "c1");
+  assertValid(desk, ["a", "t1", "b1", "c1"]);
+  assertStacks(desk);
+  desk = detachTab(desk, "t1", BOUNDS);
+  assertValid(desk, ["a", "t1", "b1", "c1"]);
+  assertStacks(desk);
+  assert.deepEqual(
+    desk.floats.map((item) => [item.tab.key, item.stack, item.behind]),
+    [["b1", undefined, undefined]],
   );
 });

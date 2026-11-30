@@ -375,7 +375,7 @@ export function useSurfaceRequests(args: Args): void {
       for (const float of host().desk.floats) {
         const { key, kind } = float.tab;
         if (
-          float.minimized &&
+          (float.minimized || float.behind === true) &&
           kind === "browser" &&
           hostTabOf({ key }) !== null &&
           !hasPage(key)

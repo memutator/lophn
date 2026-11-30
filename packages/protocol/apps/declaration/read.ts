@@ -30,35 +30,10 @@ const appOperationSchema = z.object({
 });
 export type AppOperation = z.infer<typeof appOperationSchema>;
 
-// 숫자면 고정, 범위면 화면 내용에 맞춘다.
-const traySideSchema = z.union([
-  z.number().int(),
-  z.object({
-    min: z.number().int().optional(),
-    max: z.number().int().optional(),
-  }),
-]);
-
 const screenFields = {
   path: z.string().min(1),
   params: jsonValueSchema.optional(),
 };
-
-const appDeclarationScreenSchema = z.object({
-  key: z.string().min(1),
-  label: z.string().min(1),
-  ...screenFields,
-  places: z
-    .array(z.enum(["tab", "panel", "card", "sidebar", "tray", "phone"]))
-    .min(1),
-  // tray popup의 크기(px). 없는 쪽은 lophn 기본값이다.
-  tray: z
-    .object({
-      width: traySideSchema.optional(),
-      height: traySideSchema.optional(),
-    })
-    .optional(),
-});
 
 // 설명과 구조 검증은 서로 다른 근거다. 설명이 완성됐다는 것만으로 구조가 맞다고 표시하지 않는다.
 const appDeclarationEvidenceSchema = z.object({
@@ -82,17 +57,6 @@ const appFactsSchema = z.object({
   ),
   // operation과 command의 handler 이름 전부.
   tools: z.array(z.string().min(1)),
-});
-
-// 앱이 낸 key. 칸이 없는 선언은 없다. shell이 Settings 줄과 앱 page의 key 글을 만든다.
-const appKeySchema = z.object({
-  id: z.string().min(1),
-  title: z.string().min(1),
-  key: z.object({
-    mac: z.string().min(1).optional(),
-    other: z.string().min(1),
-  }),
-  context: z.string().min(1).optional(),
 });
 
 // 앱이 내는 event와 듣는 event. 칸이 없는 선언은 없다.
@@ -132,7 +96,6 @@ const appDeclarationOutputSchema = withReadCommon(
     // active release 선언의 public skill 이름이다. 배포가 앱에 닿는지(public skill 하나가 배포됨)를 판정하는 쪽이 읽는다. 다른 기계가 준 답에는 없을 수 있다.
     public_skills: z.array(z.string().min(1)).optional(),
     operations: z.array(appOperationSchema),
-    screens: z.array(appDeclarationScreenSchema),
     screen: z.object(screenFields).optional(),
     phone_screens: z
       .array(
@@ -155,7 +118,6 @@ const appDeclarationOutputSchema = withReadCommon(
       .optional(),
     // 옮긴 기여는 옛 화면·key의 id를 그대로 싣는다.
     plugin: z.object({ contributes: z.array(jsonObjectSchema) }).optional(),
-    keys: z.array(appKeySchema).optional(),
     events: z.array(appEventSchema).optional(),
     subscriptions: z.array(appSubscriptionSchema).optional(),
     widgets: z.array(appWidgetSchema).optional(),

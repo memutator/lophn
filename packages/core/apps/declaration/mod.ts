@@ -13,8 +13,6 @@ export type {
   PermissionKind,
   PermissionRequirement,
   PermissionScope,
-  ScreenDeclaration,
-  Place,
   SDKDependency,
   SubscriptionDeclaration,
   SyncConflictStrategy,

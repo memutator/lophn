@@ -23,11 +23,6 @@ export function descriptionGaps(declaration: AppDeclaration): string[] {
   const gaps: string[] = [];
   if (blank(declaration.name)) gaps.push("name");
   if (blank(declaration.description)) gaps.push("description");
-  for (const screen of declaration.screens) {
-    if (blank(screen.label)) gaps.push(`screens.${screen.key}.label`);
-    if (blank(screen.path)) gaps.push(`screens.${screen.key}.path`);
-    if (screen.places.length === 0) gaps.push(`screens.${screen.key}.places`);
-  }
   for (const screen of declaration.phone_screens ?? []) {
     if (blank(screen.label)) gaps.push(`phone_screens.${screen.key}.label`);
   }

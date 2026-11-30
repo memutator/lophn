@@ -3,7 +3,7 @@
 // main이 맞춘 binding은 id 글자(`tab.close`, `desk.nth:3`, `app.panel:<app>`) 그대로 renderer로
 // 가서 parseBindingId로 command와 arg가 된다. 표의 command 이름이 renderer command registry의 id다.
 // `app.panel:*`은 표에 줄이 없고 사람이 단 키(overrides)에서만 생긴다(resolveBindings가 표 뒤에 붙인다).
-// extension(`ext.<id>.<name>`)·앱(`app.<id>.<name>`)·plugin(`plugin.<plugin>.<id>`)의 command id는 지금 표에 없어도 사람이 단 키를 버리지
+// 앱(`app.<id>.<name>`)·plugin(`plugin.<plugin>.<id>`)의 command id는 지금 표에 없어도 사람이 단 키를 버리지
 // 않는다(parseKeyOverrides). 지금 등록되지 않은 id도 그대로 저장하고, 그 command를 부를 수 없으면 키만 지나간다.
 // 이 파일은 shell의 main·preload·renderer와 core(설정 `shell.keybindings`의 검사)가 함께 부르므로 import가 없다.
 //
@@ -112,10 +112,9 @@ export type Command =
   | "agents.forward"
   | "app.panel";
 
-/** 표의 command id. 내장은 Command, extension·앱·plugin은 `ext.<id>.<name>`·`app.<id>.<name>`·`plugin.<plugin>.<id>`, project command는 `project-command.<id>.<action>`이다. */
+/** 표의 command id. 내장은 Command, 앱·plugin은 `app.<id>.<name>`·`plugin.<plugin>.<id>`, project command는 `project-command.<id>.<action>`이다. */
 export type BindingCommand =
   | Command
-  | `ext.${string}`
   | `app.${string}`
   | `plugin.${string}`
   | `project-command.${string}`;
@@ -984,7 +983,7 @@ interface Compiled {
   readonly other: readonly Chord[];
 }
 
-/** 사람이 바꾼 키. binding id(`tab.close`, `tab.nth:1`, `ext.<id>.<name>`, `app.panel:<app>`) → 이 기기 platform의 chord. */
+/** 사람이 바꾼 키. binding id(`tab.close`, `tab.nth:1`, `plugin.<plugin>.<id>`, `app.panel:<app>`) → 이 기기 platform의 chord. */
 export type KeyOverrides = Readonly<Record<string, readonly string[]>>;
 
 export function bindingId(binding: Binding): string {
@@ -998,12 +997,12 @@ export const APP_PANEL = "app.panel";
 
 // 앱 id는 콜론과 공백 없이 overrides key 상한 안에 든다.
 const APP_PANEL_ID = /^app\.panel:([^:\s]{1,64})$/;
-// extension·앱·project command가 내는 동적 command id. `ext.<extension id>.<name>`, `app.<app id>.<name>`,
+// 앱·project command가 내는 동적 command id. `app.<app id>.<name>`,
 // `project-command.<id>.<run|stop|restart>`이다. 가운데 id에는 `.`이 없다. overrides key 상한(160) 안이다.
 const PROJECT_COMMAND_ID =
   /^project-command\.[a-z0-9][a-z0-9_-]{0,63}\.(?:run|stop|restart)$/;
 const DYNAMIC_ID =
-  /^(?:(?:ext|app)\.[^:\s.]{1,64}\.[^:\s]{1,80}|project-command\.[a-z0-9][a-z0-9_-]{0,63}\.(?:run|stop|restart))$/;
+  /^(?:app\.[^:\s.]{1,64}\.[^:\s]{1,80}|project-command\.[a-z0-9][a-z0-9_-]{0,63}\.(?:run|stop|restart))$/;
 
 /**
  * plugin이 더한 command id·탭 kind 이름·sidebar panel key(`plugin.<plugin>.<id>`). 칸 규칙은 `protocol/plugins/ids.ts`의
@@ -1038,7 +1037,7 @@ export function isProjectCommandKeyId(id: string): boolean {
   return PROJECT_COMMAND_ID.test(id);
 }
 
-/** 지금 표에 없는 id 가운데 extension·앱·plugin·project command가 내는 모양인가. 사람이 단 키를 "없는 command" 줄로 남길 때 쓴다. */
+/** 지금 표에 없는 id 가운데 앱·plugin·project command가 내는 모양인가. 사람이 단 키를 "없는 command" 줄로 남길 때 쓴다. */
 export function isDynamicBindingId(id: string): boolean {
   return isDynamic(id);
 }
@@ -1059,7 +1058,7 @@ export function tableBinding(id: string): Binding | undefined {
 
 /**
  * binding id를 command와 arg로. 표에 있는 id, `app.panel:<app>`(arg는 `<app>`),
- * extension·앱·plugin의 동적 id(command가 id 그대로)만 받는다. 모양만 보고 지금 등록됐는지는 보지 않는다.
+ * 앱·plugin의 동적 id(command가 id 그대로)만 받는다. 모양만 보고 지금 등록됐는지는 보지 않는다.
  */
 export function parseBindingId(
   id: string,
@@ -1107,7 +1106,7 @@ export function parseKeyOverrides(value: unknown): KeyOverrides {
 
 /**
  * 표에 사람이 바꾼 키를 덮은 바인딩. 덮는 것은 이 기기 platform의 chord뿐이다. 사람이 단 `app.panel:*`
- * 키는 표 뒤에 붙는다(main이 먼저 받고, 다른 platform의 chord는 비었다). 동적 id(`ext.*`·`app.*`)는
+ * 키는 표 뒤에 붙는다(main이 먼저 받고, 다른 platform의 chord는 비었다). 동적 id(`app.*`·`plugin.*`)는
  * 지금 표에 없으므로 여기 붙이지 않는다. 그 command를 아는 쪽(renderer의 기여 binding)이 자기 기본 key에 덮는다.
  */
 export function resolveBindings(

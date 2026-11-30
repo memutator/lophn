@@ -44,7 +44,7 @@ If the plugin is not for a Home session to test (a harness, a hook), say what th
   "id": "turn-counter",
   "name": "Turn counter",
   "description": "Counts finished turns per session and blocks one shell command.",
-  "contract": "1.0.0",
+  "contract": "2.0.0",
   "ui": "ui.tsx",
   "backend": "backend.mjs",
   "contributes": [
@@ -83,6 +83,10 @@ If the plugin is not for a Home session to test (a harness, a hook), say what th
 - A command `key` must be a chord in this form: modifiers then a physical key code, e.g. `Ctrl+Alt+KeyH`, `Cmd+Shift+Digit1`. Other text is rejected.
 - The command palette does not list plugin commands. The key and the session row menu (`where` has `session_row`) do.
 - `icon` is a name from `slots.md`; anything else shows a generic plugin icon.
+
+Use `item.surfaces` for conversation UI in ACP message items passed to slots
+such as `conversation.message`. When migrating from contract 1.x, read the
+`plugin-2.0.0.md` note and ask for approval after reloading.
 
 ## ui entry
 

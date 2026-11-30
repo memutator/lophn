@@ -51,17 +51,17 @@ test("바꾸기는 context가 다른 줄의 같은 키를 빼지 않는다", () 
   );
 });
 
-test("기여가 없는 ext·app 저장 값은 다른 줄을 저장해도 남고, 기여가 그 id를 알면 기여의 기본 키와 비교한다", () => {
+test("기여가 없는 plugin·app 저장 값은 다른 줄을 저장해도 남고, 기여가 그 id를 알면 기여의 기본 키와 비교한다", () => {
   const stored = {
     other: {
-      "ext.harness-gui.rewind": ["Escape Escape"],
+      "plugin.example.rewind": ["Escape Escape"],
       "app.app_x.save": ["Ctrl+KeyS"],
       "tab.rename": ["Ctrl+KeyJ"],
     },
   };
   // 다른 줄 저장은 모르는 id의 값을 건드리지 않는다(sidebar의 키를 뺀 것도 남는다).
   assert.deepEqual(withKeys(stored, "other", { "sidebar.toggle": [] }).other, {
-    "ext.harness-gui.rewind": ["Escape Escape"],
+    "plugin.example.rewind": ["Escape Escape"],
     "app.app_x.save": ["Ctrl+KeyS"],
     "tab.rename": ["Ctrl+KeyJ"],
     "sidebar.toggle": [],
@@ -69,11 +69,11 @@ test("기여가 없는 ext·app 저장 값은 다른 줄을 저장해도 남고,
 
   const contributions = [
     {
-      id: "ext.harness-gui.rewind",
+      id: "plugin.example.rewind",
       title: "Rewind",
       other: ["Escape Escape"],
       mac: ["Escape Escape"],
-      source: "Extension: harness-gui",
+      source: "Plugin: Example",
     },
   ];
   // 기여의 기본 키로 되돌리면 저장에서 빠진다.
@@ -81,7 +81,7 @@ test("기여가 없는 ext·app 저장 값은 다른 줄을 저장해도 남고,
     withKeys(
       stored,
       "other",
-      { "ext.harness-gui.rewind": ["Escape Escape"] },
+      { "plugin.example.rewind": ["Escape Escape"] },
       contributedDefaults(contributions, "other"),
     ).other,
     {
@@ -98,12 +98,12 @@ test("기여가 없는 ext·app 저장 값은 다른 줄을 저장해도 남고,
       row.kind === "single" && row.missing,
     ]),
     [
-      ["ext.harness-gui.rewind", true],
+      ["plugin.example.rewind", true],
       ["app.app_x.save", true],
     ],
   );
   assert.deepEqual(withKeys(stored, "other", { "app.app_x.save": [] }).other, {
-    "ext.harness-gui.rewind": ["Escape Escape"],
+    "plugin.example.rewind": ["Escape Escape"],
     "tab.rename": ["Ctrl+KeyJ"],
   });
 });

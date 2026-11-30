@@ -36,7 +36,8 @@ import { contextBlock, useAgentSession } from "@lophn/agent";
   - 반환의 `session`은 지금 session id이고 열리기 전에는 `null`이다. `state`는
     ACP 상태(`AcpState`)이고 snapshot을 읽기 전에는 `null`이다. `stop`과 `answer`와
     `rename`은 session이 열리기 전에는 `session is not open` 오류다. `items`가 대화의
-    줄(`message`, `tool`, `approval`, `notice`, `hidden`)이고 순서가 `seq`다. 앱 화면이 보낸 사람 메시지
+    줄(`message`, `tool`, `approval`, `notice`, `hidden`)이고 순서가 `seq`다.
+    메시지의 대화 UI는 `item.surfaces`에서 읽는다. 앱 화면이 보낸 사람 메시지
     (이 SDK의 `send`)에는 `via: {app, name}`이 붙는다(어느 앱 화면이 보냈는지 보이는 이름표일 뿐이고
     메시지는 사람의 것이다). `state.queued`의 줄에도 같은 `via`가 있을 수 있다.
     `turn`이 지금 turn(`phase`: working, waiting, ended)이고 `writing`이 흘러나오는

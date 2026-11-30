@@ -2,7 +2,6 @@
 export type {
   AppCommandUseDeclaration,
   AppDeclaration,
-  AppKeyDeclaration,
   AppPluginContribution,
   AppPluginDeclaration,
   AppScreenDeclaration,
@@ -20,9 +19,7 @@ export type {
   PermissionRequirement,
   PermissionScope,
   PhoneScreenDeclaration,
-  Place,
   RunsOn,
-  ScreenDeclaration,
   SDKDependency,
   SubscriptionDeclaration,
   SyncConflictStrategy,

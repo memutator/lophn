@@ -32,7 +32,6 @@ const DECLARATION: VendorRule = {
       "uses.ts",
       "tools.ts",
       "value.ts",
-      "upgrade.ts",
       "surfaces.ts",
       "plugin.ts",
     ].map((file) => [

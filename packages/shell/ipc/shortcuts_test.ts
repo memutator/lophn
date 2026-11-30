@@ -11,7 +11,7 @@ test("isWindowShortcut은 팔레트·Home·표의 binding id·동적 id·app.pan
     "tab.close",
     "desk.nth:3",
     "agent.send",
-    "ext.harness-gui.rewind",
+    "plugin.example.rewind",
     "app.app_x.save",
     appPanelBindingId("app_x"),
   ]) {

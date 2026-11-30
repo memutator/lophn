@@ -748,7 +748,7 @@ flows:
       - "평가 자식은 앱 source의 lophn.ts를 돌리므로 prepare child와 같은 종류로 셌다. crosses_process를 false로 볼 수도 있다"
 
   - id: app-declaration-read
-    title: 앱의 active release 선언에서 command와 화면 목록을 읽는다
+    title: 앱의 active release 선언에서 command와 화면·부품·plugin 기여를 읽는다
     actor: agent
     entries:
       - route:apps/tools
@@ -759,7 +759,7 @@ flows:
       - packages/core/apps/declaration/reads.ts
       - packages/core/apps/releases/store.ts
     steps:
-      - "app.tools: 앱 하나의 고정 선언을 준다. 없는 앱, 범위 밖 앱, active release 없음은 같은 not_found다. operation은 사람, supervisor(machine), 그 앱 workspace session에만 보인다"
+      - "app.tools: 앱 하나의 고정 선언에서 desktop 화면, phone 화면, 부품, plugin 기여와 command를 준다. 없는 앱, 범위 밖 앱, active release 없음은 같은 not_found다. operation은 사람, supervisor(machine), 그 앱 workspace session에만 보인다"
       - "app.tool_index: 앱마다 active 선언의 바깥 command 목록을 준다. 다른 앱의 비공개 command는 그 앱 workspace session과 사람에게만 보인다"
       - "tool_index는 앱을 하나 지정했을 때만 command의 호출 모양(inputSchema)을 싣는다. 지정한 앱에 보일 선언이 없으면 not_found다"
     outcomes:

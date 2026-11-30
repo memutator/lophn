@@ -278,7 +278,6 @@ function setup() {
       origin: null,
       content: [{ type: "text", text }],
       reasoning: null,
-      cards: [],
       complete: true,
     },
   });

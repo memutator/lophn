@@ -124,9 +124,9 @@ they answer in the waiting list, `failed`: read `failure`, fix, prepare again).
 
 ## 8. A release that no longer starts
 
-After a lophn update an old release may not start (`start_failed`, `crash_loop`
+After a lophn update an old release may not start (`release_outdated`, `start_failed`, `crash_loop`
 in `lophn app status`) when a note says a major version "no longer starts" with
-the old release (for example the declaration changes in 3.0.0 and 4.0.0). An old
+the old release (for example the declaration 7.0.0 move to one desktop screen). An old
 release is sealed with its old declaration and cannot be repaired; rolling back
 to another old release does not help. The only way is steps 1 to 7: migrate
 the source and make a new release.

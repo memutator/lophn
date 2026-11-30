@@ -8,9 +8,7 @@ import {
 } from "../../protocol/apps/declaration/mod.ts";
 
 export function defineApp(
-  value: Omit<AppDeclaration, "screens"> & {
-    screens?: AppDeclaration["screens"];
-  },
+  value: AppDeclaration,
   options?: DeclarationOptions,
 ): AppDeclaration {
   const result = validateDeclaration(value, options);

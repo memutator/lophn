@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { upgradeDeclaration } from "../../protocol/apps/declaration/upgrade.ts";
 import { appEntryOf } from "./host.ts";
 
 test("app entries keep only distinct screen, command and value contributions that pass validation", () => {
@@ -54,21 +53,14 @@ test("app entries keep only distinct screen, command and value contributions tha
     appEntryOf({ ...source, contributes: [good] }, at).problem,
     null,
   );
-  const { plugin } = upgradeDeclaration({
-    screens: [
-      {
-        key: good.id,
-        label: good.title,
-        path: "/screens/orders/index.html",
-        places: ["sidebar", "tray"],
-      },
-    ],
-  });
-  assert.ok(plugin);
-  const sharedId = appEntryOf(
-    { ...source, contributes: plugin.contributes },
-    at,
-  );
+  const sidebar = {
+    kind: "sidebar_panel",
+    id: good.id,
+    title: good.title,
+    workspaces: ["project", "home", "app"],
+    body: { app_screen: {} },
+  };
+  const sharedId = appEntryOf({ ...source, contributes: [sidebar, good] }, at);
   assert.deepEqual(sharedId.contributes, [
     {
       kind: "sidebar_panel",

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { err, ok } from "../../../base/mod.ts";
+import type { AppDeclaration } from "../../../protocol/apps/declaration/mod.ts";
 import { appPhoneScreens } from "../../../protocol/apps/phone.ts";
 import {
   PERMISSIONS_PHONE_KIND_STEPS,
@@ -327,18 +328,20 @@ test("phone_screens previews는 ready인 preview만, bundle 폴더 안의 화면
         app === apps.archived ? "archived" : "active",
       );
     });
-    const screen = (key: string, places: string[]) => ({
+    const phoneScreen = (key: string) => ({
       key,
       label: key,
-      path: `/${key}`,
-      places,
+      path: `/screens/${key}/index.html`,
     });
-    const declaration = (screens: unknown[], app?: string) =>
+    const declaration = (
+      surfaces: Pick<AppDeclaration, "screen" | "phone_screens">,
+      app: string,
+    ) =>
       JSON.stringify({
         name: "App",
         description: "does things",
         icon: "lucide:star",
-        screens,
+        ...surfaces,
         operations: [],
         commands: [],
         // a preview has no grants: what it declares is what it may use
@@ -353,21 +356,21 @@ test("phone_screens previews는 ready인 preview만, bundle 폴더 안의 화면
               ]
             : [],
         app_connections: [],
-        sdk_dependencies: [],
+        sdk_dependencies: [{ name: "@lophn/declaration", version: "7.0.0" }],
       });
     // preview bundle 사본(<tmp>/previews/<app>). <tmp>/outside는 manifest가 맞아도 bundle 밖이다.
     await mkdir(join(tmp, "outside"));
     await writeFile(join(tmp, "outside/phone.json"), MANIFEST);
     const bundle = async (
       app: string,
-      screens: unknown[],
+      surfaces: Parameters<typeof declaration>[0],
       withManifest: string[],
     ) => {
       const root = join(tmp, "previews", app);
       await mkdir(join(root, "screens"), { recursive: true });
       await writeFile(
         join(root, "declaration.json"),
-        declaration(screens, app),
+        declaration(surfaces, app),
       );
       for (const key of withManifest) {
         await mkdir(join(root, "screens", key));
@@ -377,14 +380,18 @@ test("phone_screens previews는 ready인 preview만, bundle 폴더 안의 화면
     };
     await bundle(
       apps.fresh,
-      [screen("main", ["phone"]), screen("gone", ["phone"])],
+      { phone_screens: [phoneScreen("main"), phoneScreen("gone")] },
       ["main"],
     );
-    await bundle(apps.stopped, [screen("main", ["phone"])], ["main"]);
-    await bundle(apps.archived, [screen("main", ["phone"])], ["main"]);
+    await bundle(apps.stopped, { phone_screens: [phoneScreen("main")] }, [
+      "main",
+    ]);
+    await bundle(apps.archived, { phone_screens: [phoneScreen("main")] }, [
+      "main",
+    ]);
     const tricky = await bundle(
       apps.tricky,
-      [screen("main", ["phone"]), screen("linked", ["phone"])],
+      { phone_screens: [phoneScreen("main"), phoneScreen("linked")] },
       [],
     );
     await symlink(
@@ -392,7 +399,9 @@ test("phone_screens previews는 ready인 preview만, bundle 폴더 안의 화면
       join(tricky, "screens/linked"),
       "junction",
     );
-    await bundle(apps.tab, [screen("desk", ["tab"])], ["desk"]);
+    await bundle(apps.tab, { screen: { path: "/screens/desk/index.html" } }, [
+      "desk",
+    ]);
 
     const ready = new Map([
       [apps.fresh, null],

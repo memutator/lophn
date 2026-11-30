@@ -8,5 +8,6 @@
   "ui-surfaces",
   "lophn-events",
   "plugins",
-  "memory-entries"
+  "memory-entries",
+  "app-declaration-one-screen"
 ]

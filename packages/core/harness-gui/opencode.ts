@@ -1006,7 +1006,6 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
             writing.reasoning === ""
               ? null
               : { text: writing.reasoning, duration_ms: null },
-          cards: [],
           ...(taken.surfaces.length === 0 ? {} : { surfaces: taken.surfaces }),
         },
       });
@@ -2254,7 +2253,6 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
           content: textBlocks(taken.text),
           reasoning:
             reasoning === "" ? null : { text: reasoning, duration_ms: null },
-          cards: [],
           ...(taken.surfaces.length === 0 ? {} : { surfaces: taken.surfaces }),
         },
       });
@@ -2297,7 +2295,6 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
           origin: received === null ? id : null,
           content,
           reasoning: null,
-          cards: [],
           ...(acted === null ? {} : { ui_action: acted.ui_action }),
           complete: true,
         },
@@ -2853,7 +2850,6 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
               origin: null,
               content: [],
               reasoning: null,
-              cards: [],
               surfaces: [surface],
               complete: true,
             },

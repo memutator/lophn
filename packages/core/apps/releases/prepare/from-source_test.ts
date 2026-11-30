@@ -86,7 +86,7 @@ test("폰 화면 하나만 가진 앱은 준비가 phone.js·manifest·preview�
   );
   assert.deepEqual(manifest.kit, {
     "@lophn/ui-native": "0.1.0",
-    "@lophn/app-ui-native": "0.1.0",
+    "@lophn/app-ui-native": "2.0.0",
   });
   // build에만 쓴 kit(devDependencies)은 prune되어 bundle의 node_modules에 없다. 남은 것은 workspace stand-in이다.
   const links = JSON.parse(
@@ -122,7 +122,7 @@ test("선언의 폰 화면과 phone.tsx가 양쪽으로 맞지 않으면 준비�
           await readFile(join(dir, screen)),
         );
       },
-      /^src\/screens\/extra\/phone\.tsx is not a declared phone screen/,
+      /^src\/screens\/extra\/phone\.tsx is not a declared phone screen\. Declare it in phone_screens/,
     ],
     [
       "한 key에 main.tsx와 phone.tsx가 같이 있다",

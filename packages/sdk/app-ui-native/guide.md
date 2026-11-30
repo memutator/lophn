@@ -2,7 +2,7 @@
 
 ## 목적
 
-앱의 폰 화면(`src/screens/<key>/phone.tsx`, 선언의 `places: ["phone"]`)이 앱 bridge(`lophnApp`)를 쓰는
+앱의 폰 화면(`src/screens/<key>/phone.tsx`, 선언의 `phone_screens`)이 앱 bridge(`lophnApp`)를 쓰는
 hook과 단추다. 선언한 operation 하나를 부르는 `OperationButton`·`useOperation`, 화면이 열린
 자리·인자·workspace를 읽는 `usePlace`, 앱 event를 받는 `useEvent`다. 화면은 operation만 부르고, 호출은
 `lophnApp.callOperation` 하나로만 한다. 폰 기능(진동, 클립보드, code 스캔, 링크, 공유, 위치, 연결 상태, 카메라, 사진·file 고르기, file 공유)은 이 package가
@@ -85,20 +85,20 @@ root의 오류 경계는 폰 앱의 base가 둔다. 폰 화면의 머리 줄은 
 | `@lophn/ui-native`   | 0.5.1   |
 | `react-native`       | 0.88.1  |
 | `react`              | 19.3.0  |
-| `@lophn/declaration` | 6.3.0 (이 package가 의존으로 가져온다) |
+| `@lophn/declaration` | 7.0.0 (이 package가 의존으로 가져온다) |
 | `@lophn/i18n`        | 1.0.0 (이 package가 의존으로 가져온다) |
 
 앱 `package.json`과 `lophn.ts`는 `@lophn/ui-native`와 같은 방식으로 이 package를 더한다.
 
 ```json
 "devDependencies": {
-  "@lophn/app-ui-native": "file:.lophn/sdk/app-ui-native/1.12.5"
+  "@lophn/app-ui-native": "file:.lophn/sdk/app-ui-native/2.0.0"
 }
 ```
 
 ```ts
 sdk_dependencies: [
-  { name: "@lophn/app-ui-native", version: "1.12.5" },
+  { name: "@lophn/app-ui-native", version: "2.0.0" },
 ],
 ```
 

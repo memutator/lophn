@@ -256,7 +256,6 @@ function makeLocalPrepare(
       {
         name: "Notes",
         description: "Keeps notes.",
-        screens: [],
         operations: [],
         commands: [],
         permissions: [],

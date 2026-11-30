@@ -3,7 +3,6 @@ import { a2uiMessageSchema, surfaceIdSchema } from "../a2ui/wire.ts";
 import { permissionDenialSchema } from "../approvals/denial.ts";
 import { acpApprovalSubjectSchema } from "../approvals/gate-call.ts";
 import { idSchema } from "../base/ids.ts";
-import { jsonObjectSchema } from "../base/json-values.ts";
 import { atSchema } from "../base/values.ts";
 import {
   CALL_FAIL_REASONS,
@@ -62,14 +61,6 @@ export const acpReasoningSchema = z.strictObject({
 });
 export type AcpReasoning = z.infer<typeof acpReasoningSchema>;
 
-/** 앱 카드용 ACP 계약 칸이다. 새 메시지는 이 칸을 채우지 않는다. */
-export const acpCardSchema = z.strictObject({
-  app: idSchema("app"),
-  view: id,
-  params: jsonObjectSchema.optional(),
-});
-export type AcpCard = z.infer<typeof acpCardSchema>;
-
 /** agent가 대화에 올린 화면(A2UI)의 한 판. `ui_surface` part와 같은 모양이고 `messages`는 surface 전체다. */
 export const acpSurfaceSchema = z.strictObject({
   surface_id: surfaceIdSchema,
@@ -112,7 +103,6 @@ export const acpMessageItemSchema = z.strictObject({
   origin: z.string().min(1).nullable(),
   content: z.array(contentBlockSchema),
   reasoning: acpReasoningSchema.nullable(),
-  cards: z.array(acpCardSchema),
   /** agent·harness 답의 화면. 없으면 없는 것이다. */
   surfaces: z.array(acpSurfaceSchema).optional(),
   /** surface의 단추를 누른 사람 메시지의 표시다. 글은 화면이 만든 한 줄이고 묶인 값은 model로만 간다. */

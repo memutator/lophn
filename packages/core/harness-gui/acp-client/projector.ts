@@ -629,7 +629,6 @@ export function createAcpSessionProjector(
         origin: null,
         content,
         reasoning: null,
-        cards: [],
         ...(ui_action === undefined ? {} : { ui_action }),
         complete: true,
       },
@@ -686,7 +685,6 @@ export function createAcpSessionProjector(
           current.thought === ""
             ? null
             : { text: current.thought, duration_ms: null },
-        cards: [],
         ...(taken.surfaces.length === 0 ? {} : { surfaces: taken.surfaces }),
         ...(embedded.widgets.length === 0 ? {} : { widgets: embedded.widgets }),
       },
@@ -1424,7 +1422,6 @@ export function createAcpSessionProjector(
               origin: null,
               content: [{ type: "text", text }],
               reasoning: null,
-              cards: [],
               complete: true,
             },
           });
@@ -1451,7 +1448,6 @@ export function createAcpSessionProjector(
               origin: null,
               content: [{ type: "text", text }],
               reasoning: null,
-              cards: [],
               complete: true,
             },
           });
@@ -1481,7 +1477,6 @@ export function createAcpSessionProjector(
               content: text === "" ? [] : [{ type: "text", text }],
               reasoning:
                 thinking === "" ? null : { text: thinking, duration_ms: null },
-              cards: [],
             },
           });
         }
@@ -2558,7 +2553,6 @@ export function createAcpSessionProjector(
               origin: null,
               content: [],
               reasoning: null,
-              cards: [],
               surfaces: [surface],
               complete: true,
             },

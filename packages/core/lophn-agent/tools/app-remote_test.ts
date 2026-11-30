@@ -177,7 +177,6 @@ test("배포되지 않은 앱의 command는 목록에 없고 직접 부르면 Ga
             ],
             public_skills: ["guide"],
             operations: [],
-            screens: [],
             facts: { permissions: [], app_connections: [], tools: ["add"] },
             evidence: {
               description: { complete: true, gaps: [] },

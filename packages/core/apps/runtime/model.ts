@@ -13,6 +13,12 @@ const NO_OBSERVATION: RuntimeReason = {
   summary: "no live observation of the current release",
 };
 
+const RELEASE_OUTDATED: RuntimeReason = {
+  code: "release_outdated",
+  summary:
+    "this release was sealed with an older app declaration; release the app again",
+};
+
 // 정지를 요청했지만 OS 종료를 아직 확인하지 못한 자식의 관측 근거다.
 // supervisor가 이 reason으로 관측을 내놓고, 종료를 확인하면 관측을 거둔다.
 export const TERMINATING: RuntimeReason = {
@@ -42,6 +48,7 @@ function fromApp(app: RuntimeApp): RuntimeState {
 export function projection(
   app: RuntimeApp,
   observation: RuntimeObservation | null,
+  releaseOutdated = false,
 ): RuntimeState {
   const base = fromApp(app);
   if (base.state === "stopped") {
@@ -51,6 +58,7 @@ export function projection(
       : base;
   }
   if (base.state !== "unavailable") return base;
+  if (releaseOutdated) return { ...base, reason: RELEASE_OUTDATED };
   const current =
     observation !== null &&
     observation.mode === "live" &&

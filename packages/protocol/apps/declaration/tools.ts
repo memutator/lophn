@@ -1,10 +1,9 @@
 // 의존성 없는 선언 정본.
 // Zod·node·npm·IO·앱 코드 실행이 없다.
-// 화면, operation, command 선언을 검사한다(file 이름은 vendor 목록 때문에 옛 이름을 둔다).
+// operation과 command 선언을 검사한다.
 
 import { unique } from "./json.ts";
 import { validateSchemaNode } from "./schema.ts";
-import { screenPath } from "./scope.ts";
 import {
   type AppDeclaration,
   type CommandDeclaration,
@@ -17,10 +16,8 @@ import {
   LOCAL_SYNC_POLICY,
   nonBlank,
   type OperationDeclaration,
-  type Place,
   RUNS_ON_FORMS,
   type RunsOn,
-  type ScreenDeclaration,
   type SubscriptionDeclaration,
   type SyncConflictStrategy,
   type SyncDeclaration,
@@ -43,14 +40,6 @@ export function wordsOf(name: string): string[] {
   return name.split(".").map(kebab);
 }
 
-const PLACES: readonly unknown[] = [
-  "tab",
-  "panel",
-  "card",
-  "sidebar",
-  "tray",
-  "phone",
-];
 // tray popup(머리 줄 포함) 크기의 범위(px). 하한은 두세 줄짜리 요약이 꼭 맞게 들어가는 크기다. 창이 더 작으면 shell이 창 안으로 줄인다.
 export const TRAY_SIZE = {
   width: { min: 120, max: 720 },
@@ -305,76 +294,14 @@ export function validateSealedSyncTo(
     : invalid("sync_to must be a destination name");
 }
 
-export function validateLayers(
-  screenItems: unknown[],
+export function validateOperationsAndCommands(
   operationItems: unknown[],
   commandItems: unknown[],
   slug?: string,
 ): ValidationResult<{
-  screens: ScreenDeclaration[];
   operations: OperationDeclaration[];
   commands: CommandDeclaration[];
 }> {
-  const screens: ScreenDeclaration[] = [];
-  for (const item of screenItems) {
-    if (!isObject(item)) return invalid("screen must be an object");
-    const bad = exactKeys(
-      item,
-      ["key", "label", "path", "places", "params", "tray"],
-      ["key", "label", "path", "places"],
-    );
-    if (bad) return invalid(`screen ${bad}`);
-    if (!nonBlank(item.key) || !nonBlank(item.label)) {
-      return invalid("screen key and label must be nonblank");
-    }
-    if (screenPath(item.path)) return invalid(screenPath(item.path)!);
-    if (!Array.isArray(item.places) || item.places.length === 0) {
-      return invalid("screen places must be nonempty");
-    }
-    if (item.places.some((place) => !PLACES.includes(place))) {
-      return invalid("screen place is unsupported");
-    }
-    if (new Set(item.places).size !== item.places.length) {
-      return invalid("screen places are duplicated");
-    }
-    if (item.places.includes("phone") && item.places.length > 1) {
-      return invalid(
-        `screen ${item.key}: phone is its own place; it cannot be combined with tab, panel, card, sidebar or tray`,
-      );
-    }
-    let params: InputSchema | undefined;
-    if (Object.hasOwn(item, "params")) {
-      const parsed = objectSchema(item.params, `screen ${item.key} params`);
-      if (!parsed.ok) return parsed;
-      params = parsed.value;
-    }
-    let tray: TraySize | undefined;
-    if (Object.hasOwn(item, "tray")) {
-      if (!item.places.includes("tray")) {
-        return invalid(`screen ${item.key} tray needs the tray place`);
-      }
-      const parsed = traySize(item.tray, `screen ${item.key} tray`);
-      if (!parsed.ok) return parsed;
-      tray = parsed.value;
-    }
-    screens.push({
-      key: item.key,
-      label: item.label,
-      path: item.path as string,
-      places: [...item.places] as Place[],
-      ...(params ? { params } : {}),
-      ...(tray ? { tray } : {}),
-    });
-  }
-  if (
-    unique(
-      screens.map((screen) => screen.key),
-      "screen",
-    )
-  ) {
-    return invalid("duplicate screen");
-  }
-
   const operations: OperationDeclaration[] = [];
   for (const item of operationItems) {
     if (!isObject(item)) return invalid("operation must be an object");
@@ -497,7 +424,7 @@ export function validateLayers(
     seen.set(wire, command.name);
   }
 
-  return { ok: true, value: { screens, operations, commands } };
+  return { ok: true, value: { operations, commands } };
 }
 
 function isEffect(value: unknown): value is ToolEffect {

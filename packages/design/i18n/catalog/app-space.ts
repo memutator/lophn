@@ -62,6 +62,7 @@ export const appSpace = {
   "app-detail.label.icon": "Icon",
   "app-detail.label.records": "Records",
   "app-detail.label.run-halted": "Stopped after repeated crashes",
+  "app-detail.label.run-outdated": "New release required",
   "app-detail.label.run-preparing": "Not ready",
   "app-detail.label.run-running": "Running",
   "app-detail.label.run-stopped": "Stopped",
@@ -217,6 +218,8 @@ export const appSpace = {
     "Nothing you use has changed. The agent that applied this version sees why it failed.",
   "app-detail.note.run-halted":
     "It exited unexpectedly more than five times in ten minutes, so lophn stopped restarting it. Turn it off and on again to restart it.",
+  "app-detail.note.run-outdated":
+    "Ask this app’s agent to migrate the app and make a new release.",
   "app-detail.note.run-preparing": "The app has no active release yet.",
   "app-detail.note.run-stopped":
     "The app is off. It doesn't run or answer calls.",
@@ -297,6 +300,8 @@ export const appSpace = {
   "app-space.button.turn-on": "Turn on",
   "app-space.empty.app-off":
     "This app is turned off, so its screen can't open. Turn it on to use it.",
+  "app-space.empty.app-outdated":
+    "This app needs a new release before it can open.",
   "app-space.empty.app-starting":
     "This app is starting. Its screen opens as soon as it is running.",
   "app-space.empty.archived":

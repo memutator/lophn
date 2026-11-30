@@ -7,7 +7,6 @@ import {
   ACP_CAPABILITIES,
   type AcpApprovalItem,
   type AcpCapabilities,
-  type AcpCard,
   type AcpChoice,
   type AcpCommandOpens,
   type AcpEntry,
@@ -189,7 +188,6 @@ export type HarnessToolPart = {
 export type MessageBody = {
   content: ContentBlock[];
   reasoning: AcpReasoning | null;
-  cards: AcpCard[];
   /** agent가 올린 surface의 판(저장 전에 redaction을 거친 값을 지금의 redaction으로 한 번 더 거친다). */
   surfaces: AcpSurface[];
   /** 사람이 surface의 단추를 눌러 보낸 메시지의 표시. 묶인 값은 싣지 않는다. */
@@ -260,7 +258,6 @@ export async function readMessageBody(
   const parsed = messageContentSchema.safeParse(read.value.content);
   if (!parsed.success) return null;
   const content: ContentBlock[] = [];
-  const cards: AcpCard[] = [];
   let cardIndex = 0;
   const surfaces: AcpSurface[] = [];
   let uiAction: MessageBody["uiAction"] = null;
@@ -328,14 +325,12 @@ export async function readMessageBody(
     harnessTools.length === 1 &&
     content.length === 0 &&
     reasoning === null &&
-    cards.length === 0 &&
     surfaces.length === 0 &&
     shell === null
   ) {
     return {
       content,
       reasoning,
-      cards,
       surfaces,
       uiAction,
       shell,
@@ -353,7 +348,6 @@ export async function readMessageBody(
   return {
     content,
     reasoning,
-    cards,
     surfaces,
     uiAction,
     shell,
@@ -1049,7 +1043,6 @@ export async function buildAcpState(
         origin: null,
         content: body?.content ?? [],
         reasoning: body?.reasoning ?? null,
-        cards: body?.cards ?? [],
         ...((body?.surfaces.length ?? 0) === 0
           ? {}
           : { surfaces: body!.surfaces }),
@@ -1795,10 +1788,8 @@ export async function acpUpdatesFor(
   const message = (id: string, turn: string | null, at: string) =>
     alloc.push({ id, kind: "message", turn, at, data: null });
   let projected: AgentEvent = event;
-  let body: Pick<
-    MessageBody,
-    "content" | "reasoning" | "cards" | "surfaces"
-  > | null = null;
+  let body: Pick<MessageBody, "content" | "reasoning" | "surfaces"> | null =
+    null;
   let harnessTool: HarnessToolPart | null = null;
   let detail = null as Awaited<ReturnType<typeof readToolDetail>>;
   let decision: Awaited<NonNullable<AcpCaptured["decision"]>> = null;
@@ -1858,7 +1849,6 @@ export async function acpUpdatesFor(
               : {
                   content: read.content,
                   reasoning: read.reasoning,
-                  cards: read.cards,
                   surfaces: read.surfaces,
                 };
         }

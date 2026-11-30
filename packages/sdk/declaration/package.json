@@ -1,9 +1,9 @@
 {
   "name": "@lophn/declaration",
-  "version": "6.3.0",
+  "version": "7.0.0",
   "type": "module",
   "lophn": {
-    "supported_from": "4.0.0"
+    "supported_from": "7.0.0"
   },
   "exports": {
     ".": "./mod.ts"

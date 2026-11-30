@@ -1,6 +1,5 @@
 import {
   ACP_TOOL_BODY_LIMIT,
-  type AcpCard,
   type AcpReasoning,
   type AcpSurface,
   type AcpToolDetail,
@@ -44,7 +43,6 @@ export interface AcpContext {
   body(message: string): {
     readonly content: ContentBlock[];
     readonly reasoning: AcpReasoning | null;
-    readonly cards: AcpCard[];
     readonly surfaces: AcpSurface[];
   } | null;
   /** 승인 결정 때 사람이 고른 범위와 거절 이유. 모르면 null. */
@@ -163,7 +161,6 @@ export function acpUpdatesOf(
             turn: null,
             content: body,
             reasoning: null,
-            cards: [],
             complete: true,
             origin: null,
           },

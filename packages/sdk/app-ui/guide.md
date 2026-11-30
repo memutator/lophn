@@ -79,7 +79,7 @@ import {
     프레임의 머리 줄이 없는 곳이면 false이고, 그때만 화면이 꼭 필요한 조작을
     스스로 그린다(최소한으로). `null`이나 화면이 사라지면 내린다. `head`는 값이
     바뀔 때만 다시 올린다.
-- `useCommand(id, handler, options?)` — 선언의 key `id`(`declaration`의 `keys`)에 handler를 건다. 화면이
+- `useCommand(id, handler, options?)` — `plugin.contributes`에 `run: { app_page: true }`로 선언한 command 기여의 `id`에 handler를 건다. 화면이
   mount된 동안만 산다. `options.when`은 `() => boolean`이다. 거짓을 돌려주면 handler가 돌지 않고 그 key는
   shell로 넘어간다(없으면 늘 참이다). handler와 `when`은 부를 때의 가장 최근 것을 쓰므로 그릴 때마다 새로 넘겨도 된다.
   앱 view 밖이면 아무 일도 없다. 선언에 없는 `id`는 아무도 부르지 않는다.
@@ -90,8 +90,8 @@ import {
   하고 화면이 열려 있는 동안 바뀌지 않는다(dock·desk float·전역 float는 모두
   `panel`이라 자리가 바뀌는 경우가 없다).
   - `place`는 `tab`·`panel`·`component`·`sidebar`·`tray`·`phone`다. 앱 view 밖이거나 lophn이
-    준 값이 틀리면 `null`이다. 선언에 적은 자리(`places`)에서만 열린다.
-  - `params`는 화면 선언의 `params` schema를 lophn이 이미 검사한 인자다. 인자 없이
+    준 값이 틀리면 `null`이다. tab과 panel에서 같은 `screen`이 열리고, sidebar와 tray는 기여가 그 화면을 연다.
+  - `params`는 화면 선언의 `params` schema를 lophn이 이미 검사한 인자다. 부품에서는 선언의 `props`로 검사한 값이다. 인자 없이
     열렸으면 `{}`다. 값을 쓰기 전에 앱이 다시 검사할 필요는 없다.
   - `workspace`는 `{kind: "project" | "home" | "app", id, folders}`이고 project면
     `identity`와 `formerIdentities`도 있다(`useProjects()`의 같은 칸과 같은 값). 앱 sidebar
@@ -166,7 +166,7 @@ import {
 | -------------------- | ------- |
 | `react`              | 19.3.0  |
 | `lucide-react`       | 1.51.0  |
-| `@lophn/declaration` | 6.3.0   |
+| `@lophn/declaration` | 7.0.0   |
 | `@lophn/ui`          | 1.3.0   |
 | `@lophn/i18n`        | 1.0.0   |
 

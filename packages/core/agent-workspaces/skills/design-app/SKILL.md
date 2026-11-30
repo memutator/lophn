@@ -116,7 +116,7 @@ kit does the job, and style it with the token variables.
   the tab title when a screen is opened as a panel. Do not repeat it.
 - Do not draw a header row of your own (title bar, refresh button row).
   lophn draws a head row wherever it frames a screen: tab, panel (dock, float),
-  sidebar, tray and chat card. Put the screen's view tabs, status and main
+  sidebar, tray and conversation component. Put the screen's view tabs, status and main
   action in it with `useTabHead` from `@lophn/app-ui`, and draw the minimum
   yourself only where it returns false (the dedicated app window).
 - Show what the journeys need. No heading that restates another, no text that
@@ -131,65 +131,33 @@ kit does the job, and style it with the token variables.
 
 ## Where screens open
 
-Each screen declares `places`. They decide where people can open it:
+Declare one desktop `screen` in `lophn.ts`. The app tab, app window, dock and
+floats open that screen. Use `usePlace()` for the opening place and validated
+`params` to choose a part of the app. Make the panel useful at a narrow width
+with `useContainerSpace()`. Keep the last input in `localStorage` so it returns
+when a panel reloads in another window.
 
-- `tab`: the app workspace and the app window, with the app's own navigation.
-  The first `tab` screen is the entry of the app.
-- `panel`: a tab in a project window (docked in a pane or floating) and the
-  global float, next to the person's work. People pick "App · Screen" from a
-  list (the screen's `label` is the second half), and can pin it to the
-  project's activity bar to open it with one click.
-- `card`: inside an agent conversation, when an agent shows the screen.
-- `sidebar`: the right sidebar. Shown there as soon as the app declares it; the
-  person can turn it off in Settings.
-- `tray`: the taskbar tray popup. Shown as soon as the app declares it; the
-  person can turn it off in Settings. A `tray` screen is a glanceable status,
-  so keep the screen itself compact. lophn's popup head shows only the
-  `useTabHead` actions, as icon buttons (no status, crumbs, tabs or menu): give
-  the one or two actions that matter at a glance, such as refresh, an `icon`
-  and put them first. The popup is 360 x 480 px by default. Set its size on
-  the screen with `tray: { width, height }` in px, head included (width
-  120-720, height 80-720, either optional). Each side is a number (fixed)
-  or `{ min?, max? }`, which fits the popup to the content inside that
-  range. Prefer a range on both sides: `{ max: 480 }` wraps a small table
-  and keeps a short list short. To fit, do not give html, body or the root
-  element `height: 100%`, `100vh`, `width: 100vw` or a fixed width. lophn
-  shrinks it to fit a small window.
-- `phone`: the lophn phone app. It stands alone: a screen with `phone` has no
-  other place. It is written in React Native, not as a desktop screen; see
-  "Phone screens".
-
-`params` is the schema of the input a screen receives (root type object; none
-means the screen takes no input). To use a part of one screen on its own, make
-it its own screen instead of splitting by `params`.
-
-Panels are where an app is used most often, so design them on purpose:
-
-- When one task is worth keeping beside the work (look up one session, add one
-  entry, watch one number), make it its own screen with `places: ["panel"]` or
-  `["panel", "tab"]` instead of asking people to open the whole app. Give it a
-  task-like `label` such as "Session lookup"; that label is what people pick
-  and pin.
-- Leave `panel` out of screens that only work wide, such as a dashboard with
-  many columns. People then see that it opens only in the app window.
-- A panel tab can be narrow or as wide as a pane. Lay out by
-  `useContainerSpace()` from `@lophn/ui/layout` (`card` under 320px, `panel`
-  under 640px, `full` above), not by the window size.
-- A panel reloads when it is moved to another window. Keep its last input
-  (the picked item, the typed id, the filter) in `localStorage` so it comes
-  back as it was.
-- An app may declare `icon`: a lucide icon name such as `"lucide:folder-kanban"`
-  (pick one that fits the app; no file needed, and it follows the theme color),
-  or an image in the source such as `"/assets/icon.svg"` (see the
-  `@lophn/declaration` guide). Prefer the lucide name; do not hand-write an SVG
-  for a plain glyph. lophn shows it on tabs, the activity bar and app lists. A
-  person can also upload one in App details; theirs wins.
+- Add `plugin.contributes` entries for a sidebar panel or tray popup. Pass
+  `app_screen.args` to open a specific part of the screen. Keep tray content
+  compact. Its head shows `useTabHead` actions as icon buttons. Put the one
+  or two actions that matter at a glance first and give them an `icon`.
+  Set `app_screen.size` in px for a custom popup size (width 120–720,
+  height 80–720, head included). A range such as `{ max: 480 }` fits
+  content. Give the root a natural size so that lophn can measure it.
+- Declare reusable conversation UI in `components`. Give each component its
+  own source folder and a `props` schema. Read the validated props with
+  `usePlace()`. Use `useSurfaceAction()` to send a person's answer back to the
+  conversation.
+- Declare native phone screens in `phone_screens` and follow the steps below.
+- Use a lucide name such as `lucide:folder-kanban` for an app icon when it fits.
+  lophn shows it on tabs, the activity bar and app lists. A person's icon
+  uploaded in App details takes precedence.
 
 ## Phone screens
 
 A phone screen is a screen of the lophn phone app, written in React Native
 with the phone kit `@lophn/ui-native`. Make one only when the person asks to
-use the app on their phone. One app has desktop screens and phone screens
+use the app on their phone. An app can have a desktop screen and phone screens
 together. They are different files (`src/screens/<key>/phone.tsx` and
 `main.tsx`) and share the operations and the data. Do not make one screen
 responsive for both.
@@ -201,13 +169,12 @@ responsive for both.
    for a guessed size. Draw for that width and build no responsive layout. When
    the person pairs another phone it becomes the reference: draw again the
    screens you drew for the old size.
-2. Declare the screen in `lophn.ts`, alone in `places`:
-   `{ key: "orders", label: "Orders", path: "/screens/orders/index.html",
-   places: ["phone"] }`. The source is `src/screens/orders/phone.tsx`, which
+2. Add `{ key: "orders", label: "Orders", path: "/screens/orders/index.html" }`
+   to `phone_screens` in `lophn.ts`. The source is `src/screens/orders/phone.tsx`, which
    default-exports the component. Do not put `main.tsx` or `index.html` in that
    folder: a screen folder has one or the other, and release prepare builds the
-   phone screen itself (`npm run build` skips it). A desktop twin is a second
-   screen with another key.
+   phone screen itself (`npm run build` skips it). Use a separate folder for
+   the app’s desktop `screen`.
 3. Add the packages after reading the guides of `@lophn/ui-native` and
    `@lophn/app-ui-native` (`lophn package read <name>`). Put both in
    `package.json` `devDependencies` (`file:.lophn/sdk/<name>/<version>`) and in
@@ -279,9 +246,9 @@ export default function Orders() {
 Check it on the desktop:
 
 1. Commit, run `lophn release prepare`, then `lophn preview start`. The tab
-   that opens by itself is the first `tab` screen, so a phone-only app gets
+   that opens by itself is the app’s desktop `screen`, so a phone-only app gets
    none; the preview still runs.
-2. `lophn tab open --preview <app> --screen <key>` opens the screen in a frame
+2. `lophn tab open --preview <app> --screen <key>` opens a `phone_screens` key in a frame
    of the reference phone's size. With no registered phone it is `conflict`:
    pair a phone, or pass `--device <name>`.
 3. Look and press with `lophn browser snapshot|screenshot|act <tab>`. Run an

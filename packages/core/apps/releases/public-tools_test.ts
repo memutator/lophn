@@ -48,7 +48,6 @@ const tool = (
 const decl = (partial: Partial<AppDeclaration>): AppDeclaration => ({
   name: "Target",
   description: "Target app",
-  screens: [],
   operations: [],
   commands: [],
   permissions: [],

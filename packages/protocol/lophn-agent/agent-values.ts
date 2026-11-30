@@ -136,7 +136,7 @@ const mcpServersSchema = z
 // CLI가 도는 agent다(run-loop는 돌리지 않는다). 이름은 harness id의 꼴이고(`claude-code`, plugin은 `plugin.<plugin>.<id>`),
 // 그 runtime이 지금 쓸 수 있는지는 session을 열 때 core의 `HarnessRegistry.byRuntime`이 정한다: 그래서 plugin을 끈 동안에도
 // 정의 file은 읽힌다. `HARNESS_RUNTIMES`는 내장 다섯이다. 다섯 모두 터미널 GUI 탭(harness-gui)이 팀원 session으로 돌리고,
-// 앞 셋은 extension host의 `harness` extension이 headless로도 돌린다.
+// harness는 GUI와 headless 실행에서 같은 id를 쓴다.
 export { HARNESS_RUNTIMES } from "../coding-agent/harness-adapter.ts";
 export const harnessRuntimeSchema = harnessIdSchema;
 export type HarnessRuntime = string;
@@ -197,7 +197,7 @@ const toolPicksSchema = z.array(nonblankSchema).refine(unique, {
 // 사람만 쓰는 칸이다. protocol/shell을 import하지 못해 id 꼴만 쓴다.
 const browserProfileSchema = idSchema("bpf");
 
-// 정의 칸. 모든 agent가 같은 칸을 갖는다. lophn의 name·avatar·`runtime: custom` 잠금, `tools`·`skills`와 runtime의 짝, 사람만 쓰는 칸(`mcp_servers`, `remote_apps`, `extensions`, `browser_profile`, `permission_mode`)과 deploy 명령만 쓰는 칸(`deployed_skills`)의
+// 정의 칸. 모든 agent가 같은 칸을 갖는다. lophn의 name·avatar·`runtime: custom` 잠금, `tools`·`skills`와 runtime의 짝, 사람만 쓰는 칸(`mcp_servers`, `remote_apps`, `browser_profile`, `permission_mode`)과 deploy 명령만 쓰는 칸(`deployed_skills`)의
 // 거절은 저장하는 쪽(core)이 본다.
 const frontmatterFields = {
   handle: agentHandleSchema,

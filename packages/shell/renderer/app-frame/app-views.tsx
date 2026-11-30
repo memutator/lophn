@@ -4,12 +4,7 @@
 
 import { t } from "@lophn/i18n";
 import { createContext, type ReactNode, useContext, useMemo } from "react";
-import type {
-  AppKeyDeclaration,
-  AppScreenDeclaration,
-  Place,
-  TraySize,
-} from "../../../protocol/apps/declaration/mod.ts";
+import type { AppDeclaration } from "../../../protocol/apps/declaration/mod.ts";
 import type { AppViewOpen, LophnShellViewsApi } from "../../ipc/app-frame.ts";
 import type { CoreSource } from "../desktop/connection/connection.ts";
 import { useScopeMachine } from "../desktop/machines/context.tsx";
@@ -31,24 +26,12 @@ export type AppRead =
   /** not_found는 없는 앱과 범위 밖 앱을 같게 답한다. */
   | { readonly ok: false; readonly code: "not_found" | "unavailable" };
 
-/** 앱 선언의 화면 하나. */
-interface AppScreen {
-  readonly key: string;
-  readonly label: string;
-  readonly places: readonly Place[];
-  /** 선언한 tray popup 크기(px. 숫자면 고정, 범위면 내용에 맞춘다). */
-  readonly tray?: TraySize;
-}
-
 export interface AppScreens {
   readonly app: string;
   readonly name: string;
   /** 지금 채택된 판. view를 처음 열 때 이 판을 보낸다(main은 live에서 판 없이 열지 않는다). */
   readonly release: string;
   readonly hasDesktopScreen: boolean;
-  readonly screens: readonly AppScreen[];
-  /** 앱이 선언한 key. Settings › Keyboard 줄이 되고, 앱 page가 맞출 글이 된다. */
-  readonly keys?: readonly AppKeyDeclaration[];
 }
 
 /** 앱과 화면을 함께 가리키는 label. 화면 이름이 앱 이름과 같으면 앱 이름만 돌려준다. */
@@ -200,17 +183,6 @@ interface AppListValue {
   next_cursor?: string | null;
 }
 
-interface DeclarationValue {
-  screen?: AppScreenDeclaration;
-  screens: {
-    key: string;
-    label: string;
-    places: Place[];
-    tray?: TraySize;
-  }[];
-  keys?: AppKeyDeclaration[];
-}
-
 /** 목록을 끝까지 읽는 page 상한. 넘으면 모은 앱까지만 고를 수 있다. */
 const APP_PAGE_LIMIT = 10;
 
@@ -251,19 +223,12 @@ export function coreAppScreens(
         body: { app: app.id },
       });
       if (!reply.ok) continue;
-      const declaration = reply.value as DeclarationValue;
+      const declaration = reply.value as Pick<AppDeclaration, "screen">;
       found.push({
         app: app.id,
         name: app.name,
         release: app.active_release,
         hasDesktopScreen: declaration.screen !== undefined,
-        screens: declaration.screens.map((screen) => ({
-          key: screen.key,
-          label: screen.label,
-          places: screen.places,
-          ...(screen.tray === undefined ? {} : { tray: screen.tray }),
-        })),
-        keys: declaration.keys ?? [],
       });
     }
     return { ok: true, value: found };

@@ -13,7 +13,6 @@ import { inputDeliverySchema } from "../lophn-agent/inputs.ts";
 import { uiActionRefSchema } from "../lophn-agent/message-content.ts";
 import {
   acpApprovalItemSchema,
-  acpCardSchema,
   acpHiddenItemSchema,
   acpItemSchema,
   acpMessageItemSchema,
@@ -249,7 +248,6 @@ export const acpChildUpdateSchema = z.discriminatedUnion("type", [
       .strictObject({
         content: z.array(contentBlockSchema),
         reasoning: acpReasoningSchema.nullable(),
-        cards: z.array(acpCardSchema),
         surfaces: z.array(acpSurfaceSchema).optional(),
         widgets: z.array(acpWidgetSchema).optional(),
       })

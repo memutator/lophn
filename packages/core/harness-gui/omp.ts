@@ -612,7 +612,6 @@ function thread(
         origin: extra.origin,
         content,
         reasoning: null,
-        cards: [],
         ...(extra.ui_action === undefined
           ? {}
           : { ui_action: extra.ui_action }),
@@ -638,7 +637,6 @@ function thread(
         content: textBlocks(taken.text),
         reasoning:
           thinking === "" ? null : { text: thinking, duration_ms: null },
-        cards: [],
         ...(taken.surfaces.length === 0 ? {} : { surfaces: taken.surfaces }),
       },
     });
@@ -2979,7 +2977,6 @@ const start: (io: OmpIo) => Start =
               origin: null,
               content: [],
               reasoning: null,
-              cards: [],
               surfaces: [surface],
               complete: true,
             },

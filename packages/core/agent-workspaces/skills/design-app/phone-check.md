@@ -17,7 +17,7 @@ what depends on those, when the person is at the phone to open the preview.
    desktop `--preview --screen` check; tell them what you could not check on
    the phone.
 3. `lophn tab open --phone <app id> [--screen <key>]`. It returns the tab id.
-   `--screen` opens only while the phone shows that screen; without it the tab
+   `--screen` takes a key from `phone_screens` and opens only while the phone shows that screen; without it the tab
    is the screen the phone shows now. An app has one phone tab.
 4. Read and drive it with `lophn browser`:
    - `snapshot <tab>`: the first line is `screen <key> <w>x<h>dp`; each element

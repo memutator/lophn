@@ -1520,7 +1520,6 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
           origin: lane === root ? uuid : null,
           content,
           reasoning: null,
-          cards: [],
           ...(ui_action === undefined ? {} : { ui_action }),
           complete: true,
         },
@@ -1552,7 +1551,6 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
           origin: null,
           content: [{ type: "text", text: received.text }],
           reasoning: null,
-          cards: [],
           complete: true,
         },
       });
@@ -2079,7 +2077,6 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
                 lane.reasoning === ""
                   ? null
                   : { text: lane.reasoning, duration_ms: null },
-              cards: [],
               ...(taken.surfaces.length === 0
                 ? {}
                 : { surfaces: taken.surfaces }),
@@ -3870,7 +3867,6 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
               origin: null,
               content: [],
               reasoning: null,
-              cards: [],
               surfaces: [surface],
               complete: true,
             },

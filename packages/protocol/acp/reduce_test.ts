@@ -154,7 +154,6 @@ test("갱신은 두 번 접어도 같고 항목은 순번 순서이며 순번이
     body: () => ({
       content: [{ type: "text", text: "Hi there" }],
       reasoning: null,
-      cards: [],
       surfaces: [],
     }),
     decision: () => ({ choice: "once", reason: null }),
@@ -364,7 +363,6 @@ test("갱신은 두 번 접어도 같고 항목은 순번 순서이며 순번이
       origin: null,
       content: [{ type: "text", text: "hi" }],
       reasoning: null,
-      cards: [],
       complete: true,
     },
   });
@@ -447,7 +445,6 @@ const message = (id: string, seq: number): AcpMessageItem => ({
   origin: null,
   content: [{ type: "text", text: id }],
   reasoning: null,
-  cards: [],
   complete: true,
 });
 

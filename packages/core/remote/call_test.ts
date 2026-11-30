@@ -868,7 +868,6 @@ test("machines/app_tools는 session 없는 agent로 묻고, 닿지 않는 앱은
     description: "Notes",
     tools: [],
     operations: [],
-    screens: [],
     facts: { permissions: [], app_connections: [], tools: [] },
     evidence: {
       description: { complete: true, gaps: [] },
@@ -1033,7 +1032,6 @@ test("machines/app_tools는 다른 컴퓨터의 목록을 다시 걸러 틀린 c
     description: "Notes",
     tools,
     operations: [],
-    screens: [],
     facts: { permissions: [], app_connections: [], tools: [] },
     evidence: {
       description: { complete: true, gaps: [] },

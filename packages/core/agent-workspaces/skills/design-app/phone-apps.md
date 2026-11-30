@@ -89,6 +89,8 @@ no network.
 
 ## Screens
 
+Declare native screens in `phone_screens` in `lophn.ts`.
+
 - A screen shows the `unavailable` error of an `external` operation (or of a
   call that took too long) and says what to do: try again when the computer is
   reachable. Never leave a spinner.

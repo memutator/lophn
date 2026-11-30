@@ -190,7 +190,7 @@ files:
 
   - path: packages/core/apps/releases/schema_test.ts
     covers: []
-    note: "releases declaration step들: 옛 선언의 tools를 commands로, sizes를 places로 옮겨 새 선언 검사를 통과시키고 hash와 prepared 불변 잠금을 유지. migration step 검사라 covers 밖"
+    note: "releases declaration step들: 옛 tools, sizes와 screens를 새 선언 칸으로 옮긴다. 변환 못 하는 행, 중첩 null, hash와 prepared 불변 잠금을 유지하며 다시 돌아도 같다. migration step 검사라 covers 밖"
 
   - path: packages/core/apps/releases/sdk-permissions_test.ts
     covers: [release-prepare:failed-release, package-publish:invalid_input]

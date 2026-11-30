@@ -351,7 +351,6 @@ test("background run writes/clears credential file, records text and tool parts,
       body: {
         content: [{ type: "text", text: "Repo is clean." }],
         reasoning: null,
-        cards: [],
       },
     });
     await kit.emit({
@@ -446,7 +445,6 @@ test("background run auto-rejects approvals and auto-cancels questions with reco
       body: {
         content: [{ type: "text", text: "Stopped after denial." }],
         reasoning: null,
-        cards: [],
       },
     });
     await kit.emit({
@@ -559,7 +557,6 @@ test("background run skips held sessions and evicts idle handles", async () => {
       body: {
         content: [{ type: "text", text: "ok" }],
         reasoning: null,
-        cards: [],
       },
     });
     await heldKit.emit({

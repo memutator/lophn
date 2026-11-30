@@ -162,14 +162,6 @@ export function createDeclarationReads(load: ActiveDeclarationLoader): {
                   title: operation.title,
                   effect: operation.effect,
                 })),
-          screens: declaration.screens.map((screen) => ({
-            key: screen.key,
-            label: screen.label,
-            path: screen.path,
-            places: screen.places,
-            ...(screen.params ? { params: screen.params } : {}),
-            ...(screen.tray ? { tray: screen.tray } : {}),
-          })),
           ...(declaration.screen ? { screen: declaration.screen } : {}),
           ...(declaration.phone_screens
             ? { phone_screens: declaration.phone_screens }
@@ -178,7 +170,6 @@ export function createDeclarationReads(load: ActiveDeclarationLoader): {
             ? { components: declaration.components }
             : {}),
           ...(declaration.plugin ? { plugin: declaration.plugin } : {}),
-          ...(declaration.keys ? { keys: declaration.keys } : {}),
           ...(declaration.events ? { events: declaration.events } : {}),
           ...(declaration.subscriptions
             ? { subscriptions: declaration.subscriptions }

@@ -22,10 +22,7 @@ import {
   type Result,
   signalTree,
 } from "../../../../base/mod.ts";
-import type {
-  AppDeclaration,
-  ScreenDeclaration,
-} from "../../../../protocol/apps/declaration/mod.ts";
+import type { AppDeclaration } from "../../../../protocol/apps/declaration/mod.ts";
 import { appStagingFolder } from "../../../../protocol/apps/mod.ts";
 import {
   platformEntry,
@@ -207,31 +204,6 @@ const PHONE_MANIFEST = /^screens\/([^/]+)\/phone\.json$/;
 const PHONE_BUILD_PACKAGE =
   /^(@lophn\/(ui-native|app-ui-native)|react-native(-.*)?|@react-native\/.*|expo(-.*)?|@expo\/.*|lucide-react-native)$/;
 
-function legacyPhoneScreenProblem(
-  screens: readonly ScreenDeclaration[],
-  built: readonly string[],
-): string | null {
-  const declared = screens.filter(
-    (screen) =>
-      Array.isArray(screen?.places) && screen.places.includes("phone"),
-  );
-  for (const screen of declared) {
-    const path = `/screens/${screen.key}/index.html`;
-    if (screen.path !== path) {
-      return `The phone screen ${screen.key} must have path ${path}.`;
-    }
-    if (!built.includes(screen.key)) {
-      return `The phone screen ${screen.key} has no src/screens/${screen.key}/phone.tsx. Write the screen there or remove it from lophn.ts.`;
-    }
-  }
-  for (const key of built) {
-    if (!declared.some((screen) => screen.key === key)) {
-      return `src/screens/${key}/phone.tsx is not a declared phone screen. Declare a screen with key ${key}, places ["phone"] and path /screens/${key}/index.html in lophn.ts, or remove the file.`;
-    }
-  }
-  return null;
-}
-
 function screenBuildProblem(
   declaration: unknown,
   files: Awaited<ReturnType<typeof readBuiltScreens>>,
@@ -241,43 +213,35 @@ function screenBuildProblem(
   const phone = files.assets.flatMap(
     (file) => PHONE_MANIFEST.exec(file.path)?.slice(1, 2) ?? [],
   );
-  const legacy = Array.isArray(app?.screens) ? app.screens : [];
-  if (legacy.length > 0 || (app !== null && Object.hasOwn(app, "keys"))) {
-    const problem = legacyPhoneScreenProblem(legacy, phone);
-    if (problem !== null) return problem;
-  } else {
-    const desktop = new Set(
-      files.screens.map(({ path }) => path.split("/")[1]!),
-    );
-    const declaredDesktop = new Set<string>();
-    const declaredPhone = new Set<string>();
-    const components = Array.isArray(app?.components) ? app.components : [];
-    for (const screen of [app?.screen, ...components]) {
-      if (typeof screen?.path !== "string") continue;
-      const dir = screen.path.split("/")[2]!;
-      if (!desktop.has(dir)) {
-        return `${screen.path} has no src/screens/${dir}/main.tsx. Write the screen there or remove it from lophn.ts.`;
-      }
-      declaredDesktop.add(dir);
+  const desktop = new Set(files.screens.map(({ path }) => path.split("/")[1]!));
+  const declaredDesktop = new Set<string>();
+  const declaredPhone = new Set<string>();
+  const components = Array.isArray(app?.components) ? app.components : [];
+  for (const screen of [app?.screen, ...components]) {
+    if (typeof screen?.path !== "string") continue;
+    const dir = screen.path.split("/")[2]!;
+    if (!desktop.has(dir)) {
+      return `${screen.path} has no src/screens/${dir}/main.tsx. Write the screen there or remove it from lophn.ts.`;
     }
-    for (const screen of Array.isArray(app?.phone_screens)
-      ? app.phone_screens
-      : []) {
-      if (typeof screen?.key !== "string") continue;
-      if (!phone.includes(screen.key)) {
-        return `The phone screen ${screen.key} has no src/screens/${screen.key}/phone.tsx. Write the screen there or remove it from lophn.ts.`;
-      }
-      declaredPhone.add(screen.key);
+    declaredDesktop.add(dir);
+  }
+  for (const screen of Array.isArray(app?.phone_screens)
+    ? app.phone_screens
+    : []) {
+    if (typeof screen?.key !== "string") continue;
+    if (!phone.includes(screen.key)) {
+      return `The phone screen ${screen.key} has no src/screens/${screen.key}/phone.tsx. Write the screen there or remove it from lophn.ts.`;
     }
-    for (const dir of desktop) {
-      if (!declaredDesktop.has(dir)) {
-        return `src/screens/${dir}/main.tsx has no declared screen or component. Declare it in lophn.ts or remove the file.`;
-      }
+    declaredPhone.add(screen.key);
+  }
+  for (const dir of desktop) {
+    if (!declaredDesktop.has(dir)) {
+      return `src/screens/${dir}/main.tsx has no declared screen or component. Declare it in lophn.ts or remove the file.`;
     }
-    for (const dir of phone) {
-      if (!declaredPhone.has(dir)) {
-        return `src/screens/${dir}/phone.tsx has no declared phone screen. Declare it in phone_screens in lophn.ts or remove the file.`;
-      }
+  }
+  for (const dir of phone) {
+    if (!declaredPhone.has(dir)) {
+      return `src/screens/${dir}/phone.tsx is not a declared phone screen. Declare it in phone_screens in lophn.ts or remove the file.`;
     }
   }
   if (phone.length > 0) {

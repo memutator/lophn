@@ -16,52 +16,39 @@ import { defineApp, validateDeclaration } from "@lophn/declaration";
 - `validateDeclaration(value)` — 선언 값을 검사한다(`ValidationResult`).
 - `validateInput(schema, value)` — command 입력을 검사한다.
 - `canonicalInputHash(schema, value)` — 정규 입력 hash를 낸다.
-- type: `AppDeclaration`, `ScreenDeclaration`, `OperationDeclaration`,
+- type: `AppDeclaration`, `AppScreenDeclaration`, `PhoneScreenDeclaration`, `ComponentDeclaration`, `AppPluginDeclaration`, `OperationDeclaration`,
   `CommandDeclaration`, `Place`, `ToolEffect`, `AppCommandUseDeclaration`, `PermissionRequirement`, `OAuthDeclaration`,
-  `SkillDeclaration`, `AppKeyDeclaration`, `EventDeclaration`, `SubscriptionDeclaration`, `WidgetDeclaration`, `RunsOn`, `SyncConflictStrategy`, `SyncTablePolicy`, `SyncDeclaration`, `SDKDependency`, `TraySide`, `TraySize`, `ValidationResult`, `ValidationError`
+  `SkillDeclaration`, `EventDeclaration`, `SubscriptionDeclaration`, `WidgetDeclaration`, `RunsOn`, `SyncConflictStrategy`, `SyncTablePolicy`, `SyncDeclaration`, `SDKDependency`, `TraySide`, `TraySize`, `ValidationResult`, `ValidationError`
 
 ## 선언의 칸
 
-`name`, `description`, `screens`, `operations`, `commands`, `permissions`,
-`app_connections`, `sdk_dependencies`와 선택 칸 `icon`, `skills`, `keys`, `events`, `subscriptions`, `widgets`, `runs_on`, `sync`만 있다. 알 수 없는 칸은 거절한다.
+필수 칸은 `name`, `description`, `operations`, `commands`, `permissions`,
+`app_connections`, `sdk_dependencies`다. 아래 선택 칸을 필요한 만큼 쓴다.
 
-- `screens` — 화면 목록이다. 항목은 `{key, label, path, places, params?, tray?}`다. `places`는
-  화면을 열 수 있는 자리이고 비지 않고 겹치지 않는다.
-  - `tab` — 앱 workspace와 앱 창이다. 첫 `tab` 화면이 앱의 입구다.
-  - `panel` — project의 dock·float와 전역 float다. 사람이 "앱 · 화면 label"을 골라
-    열고 activity bar에 고정한다. 한 가지 일만 하는 화면을 `panel`로 따로 두면 사람이
-    앱 전체를 열지 않고 그 일만 옆에 띄운다. 넓어야만 쓸 수 있는 화면에는 `panel`을 뺀다.
-  - `card` — agent 대화 안의 카드다.
-  - `sidebar` — 오른쪽 sidebar다.
-  - `tray` — 작업 표시줄 tray popup이다.
-  - `phone` — 폰 앱이 그리는 React Native 화면이다. 혼자 서는 자리라 `places`에 다른 자리와 같이 쓰면 선언 오류다
-    (desktop 짝이 필요하면 key가 다른 화면을 하나 더 둔다). `path`는 `/screens/<key>/index.html`이고 소스는
-    `src/screens/<key>/phone.tsx`다(default export가 component이고, 그 dir에 `main.tsx`·`index.html`을 두지 않는다).
-    의존, 폰 규칙, 확인은 `design-app` skill의 Phone screens와 `@lophn/ui-native` guide를 읽는다.
-  - `tray` 칸 — tray popup의 크기다. `{width?, height?}`이고 단위는 px다. 둘 중 하나는
-    있어야 하고 없는 쪽은 기본값(너비 360, 높이 480)이다. 각 쪽은 둘 중 하나다.
-    - 숫자: 그 크기로 고정한다.
-    - `{min?, max?}`: popup이 화면 내용에 꼭 맞게 그 범위 안에서 늘고 준다. 빈 끝은 아래 한계다
-      (`{max: 480}`의 min은 가장 작은 값).
-      - 높이는 내용 높이를 따른다(목록이 짧으면 짧고, max를 넘으면 popup 안에서 스크롤한다).
-      - 너비는 내용이 줄을 바꾸지 않고 다 보이는 너비(max-content)를 따른다. 작은 표는 표만큼
-        좁아지고, 긴 글은 max까지 넓어진 뒤 줄을 바꾼다.
-      - 맞추려면 html·body·root 요소에 `height: 100%`·`100vh`나 `width: 100vw`·고정 너비를
-        두지 않는다(그러면 내용 크기를 잴 수 없어 그 크기에 머문다).
-
-    popup 전체(화면 이름과 pin이 있는 머리 줄 약 36px 포함)의 크기다. 너비는 120~720, 높이는
-    80~720의 정수이고 min은 max보다 클 수 없다. `places`에 `tray`가 없는 화면에 두면 선언
-    오류다. 창이 더 작으면 lophn이 창 안으로 줄인다. 크기는 release에 고정되므로 바꾸려면 다시
-    release한다.
-
-    ```ts
-    // 두세 줄짜리 요약 표: 표 크기에 꼭 맞는다
-    { key: "status", label: "Status", path: "/status", places: ["tray"],
-      tray: { width: { max: 480 }, height: { max: 480 } } }
-    ```
-  - `params` — 화면이 받는 인자의 schema다. 없으면 인자가 없는 화면이다. root type은
-    object이고 command `inputSchema`와 같은 schema 규칙이다. 한 화면 안의 부분을
-    따로 쓰고 싶으면 인자로 가르지 말고 화면으로 나눈다.
+- `screen: { path, params? }` — 앱의 desktop 화면 하나다. 앱 tab과 창, project dock과 float,
+  sidebar와 tray에서 같은 화면을 연다. `path`는 `/screens/<dir>/index.html`이고
+  소스는 `src/screens/<dir>/main.tsx`와 `index.html`이다. 화면 안의 부분은
+  `params`(command `inputSchema`와 같은 object schema)로 고르고, 화면에서 `usePlace()`로 자리와 인자를 읽는다.
+- `phone_screens: [{ key, label, path, params? }]` — React Native 화면 목록이다.
+  `path`는 `/screens/<key>/index.html`이고 `src/screens/<key>/phone.tsx`가 component를
+  default export한다. 그 폴더에는 `main.tsx`와 `index.html`을 두지 않는다.
+- `components: [{ name, description, path, props? }]` — agent가 대화 surface에 올리는 앱 부품이다.
+  부품마다 별도의 desktop 화면 폴더를 쓰고, `props`는 object schema다.
+  부품은 `usePlace()`의 `params`로 검사된 props를 읽는다.
+- `plugin: { contributes: [...] }` — 앱이 shell에 내는 기여다. 기여마다 소문자로 시작하는
+  id(소문자·숫자·`-`, 64자까지)와 한 줄 `title`을 둔다. id는 기여 사이에서 겹칠 수 없다.
+  - `sidebar_panel`은 `workspaces`(`project`, `home`, `app`)와 `body: { app_screen: { args? } }`로
+    오른쪽 sidebar에서 앱 화면을 연다.
+  - `tray`는 `app_screen: { args?, size? }`로 tray popup에서 앱 화면을 연다.
+    `size: { width?, height? }`는 popup 전체의 px 크기다. 너비 120~720, 높이 80~720 안에서
+    정수로 고정하거나 `{ min?, max? }`로 내용에 맞춘다. 생략하면 360 × 480이다.
+  - `command`는 `run: { app_page: true }`로 화면의 `useCommand(id, ...)`를 부르거나
+    `run: { app_command: "name" }`으로 인자가 없는 앱 command를 부른다.
+    `key: { other, mac? }`로 기본 단축키(예 `"Ctrl+KeyS"`, `"Cmd+KeyS"`, `"F5"`)를
+    줄 수 있고, 사람은 Settings에서 바꿀 수 있다.
+  - `file_viewer`는 `match: { extensions?, names? }`와 `body: { app_screen: { args? } }`로 등록한다.
+  - `value`는 `place`에 표시할 자리를 선언한다. 앱 process는 `@lophn/cap-notify`의
+    `setValue({ contribution, surface })`로 화면 값을 보낸다. `on_action: { app_command: "name" }`을 줄 수 있다.
 
 - `icon` — 앱 icon이다. 두 꼴 가운데 하나를 쓴다. 없으면 기본 모양이다.
   - `"lucide:<이름>"` — lucide icon 이름이다(`"lucide:folder-kanban"`). 이름은 lucide.dev/icons의
@@ -84,16 +71,6 @@ import { defineApp, validateDeclaration } from "@lophn/declaration";
   `removed_public_skills`에 그 skill이 실린다. 배포는 `lophn skill deploy`이고(내장 skill `deploy-skill`),
   public skill이 없는 앱은 배포할 수 없다: 사람이 지켜보는 agent의 밖 호출은 매번 사람에게 묻고, job·flow의 호출은 막힌다.
   flow의 `tool()`은 그 flow의 agent에게 그 workspace에서 그 앱의 skill이 어느 층(전역, workspace, agent)으로든 닿고 꺼져 있지 않을 때 부를 수 있다.
-- `keys` — 앱이 내는 key(단축키) 목록이다. 항목은 `{id, title, key: {mac?, other}, context?}`다.
-  - `id`는 이 앱 안의 이름이다(영문·숫자·`_ - .`, 1~64자, 겹치지 못한다). Settings › Keyboard에는
-    `app.<앱 id>.<id>` command의 줄로 보이고 사람이 바꿀 수 있다. `title`은 그 줄의 이름이다(한 줄).
-  - `key.other`는 Linux·Windows의 key, `key.mac`은 macOS의 key다. `mac`이 없으면 `other`와 같다.
-    key는 홑 타 하나이고 modifier(`Ctrl`·`Cmd`·`Alt`·`Shift`)가 있거나 F1~F12여야 한다(글 입력을 삼키지 않게).
-    예 `"Ctrl+KeyS"`, `"Cmd+KeyS"`, `"F5"`. 두 타 key(`"Ctrl+KeyX Ctrl+KeyE"`)는 선언할 수 없다.
-  - `context`는 Settings 줄에 쓰는 context 이름이다. 빼면 `app:<앱 id>`다. 보통 빼 둔다.
-  - key는 화면이 `@lophn/app-ui`의 `useCommand`로 같은 `id`에 handler를 건 동안만 돈다. handler가 없으면 줄만 보이고
-    아무 일도 없다. 앱 안에서 맞은 key는 앱이 가져가고, 앱이 맞추지 않은 shell key(탭 이동, palette 등)는 shell이 돈다.
-    `main`이 먼저 받는 key(탭 닫기 Ctrl+W 등)는 앱에 닿기 전에 shell이 가져가므로 앱 key로 주지 않는다.
 - `events` — 이 앱이 내는 event 목록이다. 항목은 `{name, description, payloadSchema, across_machines?}`다. `name`은 1~64자
   (영문·숫자·`_ - .`)이고 겹치지 못한다. `payloadSchema`는 payload의 schema이고 root type은 object이며 command
   `inputSchema`와 같은 규칙(설명을 단다)이다. 앱 process가 `@lophn/cap-tool`의 `publish(name, payload)`로 내고, 선언하지 않았거나
@@ -305,12 +282,11 @@ import { defineApp, validateDeclaration } from "@lophn/declaration";
 const declaration = defineApp({
   name: "notes",
   description: "메모 앱",
-  screens: [],
   operations: [],
   commands: [],
   permissions: [],
   app_connections: [],
-  sdk_dependencies: [{ name: "@lophn/declaration", version: "6.3.0" }],
+  sdk_dependencies: [{ name: "@lophn/declaration", version: "7.0.0" }],
 });
 
 const result = validateDeclaration(declaration);

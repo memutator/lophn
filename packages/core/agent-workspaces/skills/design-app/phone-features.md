@@ -11,7 +11,7 @@ screen: it cannot take input, show an image or draw a chart.
    `widgets: [{ key: "weather", label: "Weather", screen: "home" }]`. `key` is
    lowercase letters, digits and `_`, starting with a letter. `label` is the
    widget's title on the phone. `screen` is optional: the key of a screen of
-   this app whose `places` is `["phone"]`; a tap on the widget opens it (with no
+   this app listed in `phone_screens`; a tap on the widget opens it (with no
    `screen`, a tap opens the app). Declare `notify.send` too and read the
    `@lophn/cap-notify` guide.
 2. Publish the value from the app's code (a handler or start code, never a

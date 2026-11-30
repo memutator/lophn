@@ -1446,7 +1446,6 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
                 ? content
                 : [{ type: "text", text: received.text }],
             reasoning: null,
-            cards: [],
             ...(ui_action === undefined ? {} : { ui_action }),
             complete: true,
           },
@@ -1811,7 +1810,6 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
               lane.reasoning === ""
                 ? null
                 : { text: lane.reasoning, duration_ms: null },
-            cards: [],
             ...(taken.surfaces.length === 0
               ? {}
               : { surfaces: taken.surfaces }),
@@ -3581,7 +3579,6 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
                 origin: null,
                 content: [],
                 reasoning: null,
-                cards: [],
                 surfaces: [surface],
                 complete: true,
               },

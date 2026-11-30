@@ -90,7 +90,6 @@ const message = (
     origin,
     content: text(value),
     reasoning: null,
-    cards: [],
     complete: true,
   },
 });
@@ -656,7 +655,6 @@ function fakeCore(
           origin: null,
           content: input.content as ReturnType<typeof text>,
           reasoning: null,
-          cards: [],
           complete: true,
         },
       });
@@ -974,7 +972,6 @@ const WIDGETS: readonly AcpUpdate[] = [
       origin: null,
       content: text("Here is the upload retry timeline."),
       reasoning: null,
-      cards: [],
       widgets: [{ path: `${WIDGET_FOLDER}/retry-timeline.html`, title: null }],
       complete: true,
     },
@@ -1012,7 +1009,6 @@ const REWOUND: readonly AcpUpdate[] = [
             "I'll read the helper first, then wrap the request in a retry.",
           ),
           reasoning: null,
-          cards: [],
           complete: true,
         },
       ],

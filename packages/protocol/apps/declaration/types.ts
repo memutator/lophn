@@ -18,11 +18,6 @@ export type ValidationResult<T> =
   | { ok: true; value: T }
   | { ok: false; error: ValidationError };
 
-// 화면이 열리는 자리. tab은 앱 workspace와 앱 창, panel은 project dock·float와 전역 float,
-// card는 대화, sidebar는 오른쪽 sidebar, tray는 작업 표시줄 tray popup이다.
-// phone은 폰 앱이 그리는 React Native 화면이고 다른 자리와 같이 쓰지 못한다.
-export type Place = "tab" | "panel" | "card" | "sidebar" | "tray" | "phone";
-
 export type ToolEffect = "read" | "write" | "external";
 
 export type InputType =
@@ -70,17 +65,6 @@ export type CommandDeclaration = {
   effect: ToolEffect;
   // 다른 앱의 agent에 보이는지.
   public: boolean;
-};
-
-export type ScreenDeclaration = {
-  key: string;
-  label: string;
-  path: string;
-  places: Place[];
-  // 화면이 받는 인자. root type은 object다.
-  params?: InputSchema;
-  // tray popup의 크기(px). places에 tray가 있을 때만 둔다. 없는 쪽은 lophn 기본값이다.
-  tray?: TraySize;
 };
 
 // 숫자면 고정, 범위면 화면 내용에 맞춰 그 안에서 늘고 준다.
@@ -173,7 +157,7 @@ export type AppPluginContribution = { id: string; title: string } & (
     }
   | {
       kind: "command";
-      key?: AppKeyDeclaration["key"];
+      key?: { mac?: string; other: string };
       context?: string;
       where?: ("window" | "session_row")[];
       run: { app_page: true } | { app_command: string };
@@ -280,16 +264,6 @@ export type SkillDeclaration = {
   commands: string[];
 };
 
-// 앱이 내는 key. 맞는 것은 앱 page(guest preload)가 하고, shell은 Settings에 줄로 보이고 바꾸게만 한다.
-// `key.mac`이 없으면 `key.other`와 같다. 홑 타이고 modifier가 있거나 F1~F12여야 한다(글 입력을 삼키지 않게).
-export type AppKeyDeclaration = {
-  id: string;
-  title: string;
-  key: { mac?: string; other: string };
-  // Settings 줄의 context 이름. 없으면 `app:<app id>`다.
-  context?: string;
-};
-
 // 앱이 내는 event. 일이 일어난 뒤의 알림이고 payload는 object schema(command의 inputSchema와 같은 규칙)다.
 // 발행한 쪽이 선언하지 않은 event는 core가 받지 않는다.
 export type EventDeclaration = {
@@ -371,7 +345,6 @@ export type AppDeclaration = {
   icon?: string;
   // 없어도 된다. skill 폴더는 commit의 .lophn/skills/<name>/SKILL.md다.
   skills?: SkillDeclaration[];
-  keys?: AppKeyDeclaration[];
   // 없어도 된다. 칸이 없는 옛 선언의 hash는 그대로다.
   events?: EventDeclaration[];
   subscriptions?: SubscriptionDeclaration[];
@@ -390,7 +363,6 @@ export type AppDeclaration = {
   phone_screens?: PhoneScreenDeclaration[];
   components?: ComponentDeclaration[];
   plugin?: AppPluginDeclaration;
-  screens: ScreenDeclaration[];
   // operation과 command의 이름은 합쳐 하나다. handler는 이름 하나로 등록한다.
   operations: OperationDeclaration[];
   commands: CommandDeclaration[];
@@ -414,7 +386,6 @@ export const DECLARATION_KEYS = [
   "description",
   "events",
   "icon",
-  "keys",
   "name",
   "operations",
   "permissions",
@@ -422,7 +393,6 @@ export const DECLARATION_KEYS = [
   "plugin",
   "runs_on",
   "screen",
-  "screens",
   "sdk_dependencies",
   "skills",
   "subscriptions",
@@ -440,10 +410,8 @@ const OPTIONAL_KEYS: readonly string[] = [
   "phone_screens",
   "plugin",
   "screen",
-  "screens",
   "icon",
   "skills",
-  "keys",
   "events",
   "subscriptions",
   "widgets",

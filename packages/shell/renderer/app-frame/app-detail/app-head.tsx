@@ -17,6 +17,7 @@ const LABEL: Record<RunState, () => string> = {
   running: () => t("app-detail.label.run-running"),
   stopped: () => t("app-detail.label.run-stopped"),
   unavailable: () => t("app-detail.label.run-unavailable"),
+  outdated: () => t("app-detail.label.run-outdated"),
   halted: () => t("app-detail.label.run-halted"),
   preparing: () => t("app-detail.label.run-preparing"),
 };
@@ -25,6 +26,7 @@ const NOTE: Record<RunState, () => string | null> = {
   running: () => null,
   stopped: () => t("app-detail.note.run-stopped"),
   unavailable: () => t("app-detail.note.run-unavailable"),
+  outdated: () => t("app-detail.note.run-outdated"),
   halted: () => t("app-detail.note.run-halted"),
   preparing: () => t("app-detail.note.run-preparing"),
 };

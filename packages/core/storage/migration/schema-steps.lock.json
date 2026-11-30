@@ -534,5 +534,9 @@
   {
     "id": "object-graph.removals",
     "sha256": "d0add75f7507a257c0d8fb005304800bbde1300be4af7ae6e051dc232c991a98"
+  },
+  {
+    "id": "apps.releases.declaration-one-screen",
+    "sha256": "2a70ab93cbcd1207105e0daf4ead8da13b3d2cc40db4b9b714421882547b07de"
   }
 ]

@@ -53,7 +53,7 @@ The source folder exists from registration (`Source folder:` in your workspace
 information). Use `lophn app link-source` only for an existing git repo with a commit.
 
 1. Declaration: the app's declaration is `lophn.ts` in the source folder (its
-   operations, commands, screens, permissions and `app_connections`), and each
+   operations, commands, screen and components, permissions and `app_connections`), and each
    release seals it. Edit it first and check it with `lophn declaration check`. Pin
    exact package versions. Declare other apps' commands in `app_connections`; `lophn app tools` lists them.
    Operations are what the app's own screens call and are hidden from agents;
@@ -78,8 +78,8 @@ information). Use `lophn app link-source` only for an existing git repo with a c
    input) in real order: the
    outcome is `succeeded`, `failed` (the app's `error`), `denied` or `unknown`.
    Preview output and errors are not in `lophn app logs`. End with `lophn preview stop`.
-   The tab that opens by itself is the app's first `tab` screen, so an app with
-   only phone screens gets none: open one with
+   The tab that opens by itself is the app's screen, so an app with
+   only phone screens gets none. To open a key from `phone_screens`, use
    `lophn tab open --preview <app> --screen <key>`, which draws it in a frame of
    the person's reference phone (`lophn app phone-target` reads that phone; the
    skill `design-app` has the phone screen rules and what the preview cannot show).

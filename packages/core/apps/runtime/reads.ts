@@ -55,7 +55,24 @@ export function createRuntimeReads(deps: RuntimeReadDeps = {}): {
         const observation = source?.observation ?? null;
         const observed_at = source?.observed_at ?? null;
         // 관측이 없으면 과거 event만으로 running이라 하지 않는다.
-        const state: RuntimeState = projection(app.value, observation);
+        const release = app.value.active_release;
+        const pin =
+          release === null
+            ? undefined
+            : snapshot.sql.get(
+                `SELECT dep.value ->> '$.version' AS version
+             FROM releases, json_each(releases.declaration, '$.sdk_dependencies') AS dep
+            WHERE releases.id = ? AND releases.app = ?
+              AND dep.value ->> '$.name' = '@lophn/declaration'`,
+                [release, input.app],
+              );
+        const version = typeof pin?.version === "string" ? pin.version : "";
+        const major = /^(\d+)\./.exec(version);
+        const state = projection(
+          app.value,
+          observation,
+          major !== null && Number(major[1]) < 7,
+        );
         return ok({
           app: app.value.id,
           state,
@@ -127,9 +144,11 @@ export function withRuntimeObservation(
     if (!pooled.ok) return pooled;
     const value = pooled.value as {
       app: string;
+      state: RuntimeState;
       as_of_seq: string;
       next_cursor: string | null;
     };
+    if (value.state.reason?.code === "release_outdated") return pooled;
     const app = await sources.app(value.app);
     // App을 못 읽으면 reader가 낸 값(관측 없음)을 그대로 둔다.
     if (!app.ok || app.value === null) return pooled;

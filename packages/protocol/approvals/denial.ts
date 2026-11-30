@@ -18,7 +18,6 @@ export const PERMISSION_CATEGORIES = [
   "workflow_run",
   "worktree_remove",
   "web",
-  "extension_tool",
   "other",
 ] as const;
 export const permissionCategorySchema = z.enum(PERMISSION_CATEGORIES);

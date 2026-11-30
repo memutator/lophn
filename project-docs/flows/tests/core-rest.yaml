@@ -611,6 +611,10 @@ files:
     covers: [shell-app-panel-one-screen:migrated, shell-app-panel-one-screen:skipped]
     note: "layout 판 14와 13, 전역 float, 세 설정을 옮기고 기계와 앱별 첫 유효 값과 다른 값 보존, 변환 못 하는 파일, 다시 돌렸을 때 같은 byte를 본다"
 
+  - path: packages/core/main/daemon/wiring/keybindings-ext-step_test.ts
+    covers: []
+    note: "옛 rewind shortcut을 내장 command로 옮긴다. 기존 내장 override와 다른 설정, file mode를 보존하며 다시 돌아도 같다"
+
   - path: packages/core/main/daemon/wiring/shell-agent-tabs_test.ts
     covers:
       - shell-agent-tabs-unsaved:stripped

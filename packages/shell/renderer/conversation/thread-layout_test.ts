@@ -58,7 +58,6 @@ const user: AcpMessageItem = {
   origin: null,
   content: [{ type: "text", text: "Write the report." }],
   reasoning: null,
-  cards: [],
   complete: true,
 };
 const answer: AcpMessageItem = {
@@ -150,7 +149,6 @@ test("갱신을 접은 상태의 줄과 같은 기록 snapshot의 줄이 같다"
       body: {
         content: [{ type: "text", text: "Done." }],
         reasoning: null,
-        cards: [],
       },
     },
     started(edit),

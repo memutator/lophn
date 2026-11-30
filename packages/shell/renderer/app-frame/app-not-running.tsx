@@ -65,6 +65,13 @@ function AppNotRunning({ app, label, reopen, retried }: NotRunningProps) {
       </div>
     );
   }
+  if (run.state === "outdated") {
+    return (
+      <div className={styles.state}>
+        <p className={styles.text}>{t("app-space.empty.app-outdated")}</p>
+      </div>
+    );
+  }
   if (!run.enabled) {
     const enableRun = deps?.enableRun;
     return (

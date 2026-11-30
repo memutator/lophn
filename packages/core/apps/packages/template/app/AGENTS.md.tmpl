@@ -23,14 +23,14 @@ Package를 쓴다.
 ## SDK 확인
 
 - 내장 SDK의 사용법은 설치 사본의 `guide.md`(예:
-  `.lophn/sdk/declaration/6.3.0/guide.md`)를 읽는다. 새 SDK Package나 의존이
+  `.lophn/sdk/declaration/7.0.0/guide.md`)를 읽는다. 새 SDK Package나 의존이
   필요하면 `lophn.ts`의 의존 선언과 `package.json`의 의존을 같은 정확한
   version으로 함께 고친 뒤 `npm install`을 돌린다(release 준비가 둘을 대조한다).
 - 화면 component는 `@lophn/ui/<분류>`에서 import한다. 분류는 primitives, input,
   layout, navigation, data, feedback, overlay, reading이고, 분류의 `mod.ts`가
   목록이다(export마다 "언제 쓰나" 한 줄). 앱
   bridge component(OperationButton, useOperation, AppErrorBoundary, useTabHead)와 key handler(useCommand)는 `@lophn/app-ui`다.
-  단축키는 `lophn.ts`의 `keys`에 선언하고 같은 `id`로 `useCommand`를 건다. 화면이 맞추지 않은 단축키는 shell이 돈다.
+  단축키는 `lophn.ts`의 `plugin.contributes`에 command 기여로 선언하고 `run: { app_page: true }`이면 같은 `id`로 `useCommand`를 건다. 화면이 맞추지 않은 단축키는 shell이 돈다.
 - 한 앱의 사실을 여러 앱이 듣는 일대다는 event다. 발행 앱은 `lophn.ts`의 `events`에 선언하고 `@lophn/cap-tool`의
   `publish`로 내며, 구독 앱은 `subscriptions`에 선언하고 `subscribe`(화면은 `@lophn/app-ui`의 `useEvent`)로 받는다.
   event는 일이 일어난 뒤의 알림이고 한 번만 전달되며 저장되지 않는다. 그래서 발행 앱은 지금 값을 읽는 read
@@ -56,7 +56,7 @@ Package를 쓴다.
   `session`으로 넘기며, 다음 일은 `reset()`과 새 `title`이다. turn을 기다리는 동안 page는
   스스로 살아 있다. 꼴에 맞지 않는 답은 값이 아니라 오류로 오니 화면이 다시 보내기를
   보이고, 값은 앱 코드가 검사한다. 쓰는 법과 예는 설치 사본의
-  `guide.md`(`.lophn/sdk/agent/1.25.0/guide.md`)다.
+  `guide.md`(`.lophn/sdk/agent/2.0.0/guide.md`)다.
 - token과 기본 글꼴은 `@lophn/ui/tokens.css`·`base.css`로 받는다. 앱의 chrome(버튼,
   줄, 글, 바탕)은 token 변수만 쓴다. 사람이 고른 accent, 배경, 글꼴이 그 변수로
   들어오므로 chrome에는 색과 글꼴 값을 직접 쓰지 않는다. 판·말·지도·차트·삽화 같은
@@ -65,10 +65,11 @@ Package를 쓴다.
   선·글자는 한 벌로 정한다).
 - 화면 바탕은 `src/surface.css`가 lophn 탭 본문과 같은 `--color-surface-base`로
   둔다. 새 화면의 `main.tsx`도 이 파일을 import한다. 앱이 다른 바탕을 원하면 고친다.
-- 화면의 `places`가 여는 자리다: `tab`은 앱 workspace와 앱 창(첫 `tab` 화면이 입구),
-  `panel`은 project의 dock·float와 전역 float(사람이 activity bar에 고정해 쓴다),
-  `card`는 agent 대화 안, `sidebar`는 오른쪽 sidebar, `tray`는 작업 표시줄 tray popup이다.
-  `phone`은 폰 앱이 그리는 React Native 화면이고 혼자만 쓴다(소스는 `src/screens/<key>/phone.tsx`).
+- desktop 화면 하나를 `screen`에 선언한다. 앱 tab·창, dock·float는 같은 화면을 열고
+  `usePlace()`가 `tab` 또는 `panel`과 선언이 검사한 인자를 준다. 화면의 부분은
+  `params`로 골라 열 수 있게 한다. sidebar·tray는 `plugin.contributes`에서 이 화면을
+  인자와 함께 열 수 있게 한다. 대화에 올릴 부품은 `components`에 따로 선언한다.
+  폰 화면은 `phone_screens`에 선언하고 `src/screens/<key>/phone.tsx`에 둔다.
   폰 화면은 `design-app` skill의 Phone screens를 읽는다.
   `runs_on`은 앱의 backend와 data가 어디서 도는가다. 없으면 컴퓨터에서만 돌고(`["computer"]`),
   폰에서도 돌릴 앱만 `["computer", "phone"]`, 폰에서만 돌 앱만 `["phone"]`을 쓴다(폰 화면이 있다는 이유로 쓰지 않는다).
@@ -121,8 +122,8 @@ Package를 쓴다.
 - `src/handlers.ts`: `registerHandlers`가 선언(`lophn.ts`)에 있는 operation과
   command마다 handler를 등록한다. 업무 규칙은 `src/` 아래 module로 나눈다.
 - `migrations/<from>-<to>.sql`: 앱 DB schema 단계. DB를 쓰는 앱만 둔다.
-- `src/screens/<key>/`: React 화면(`index.html`, `main.tsx`. 폰 화면은 `phone.tsx` 하나). 선언의
-  `screens`에 같은 key로 선언한다. root는 `AppErrorBoundary`로 감싼다. 화면
+- `src/screens/<dir>/`: desktop 화면과 부품(`index.html`, `main.tsx`). 각 폴더를
+  선언의 `screen.path` 또는 `components[].path`로 가리킨다. 폰 화면의 dir은 `phone_screens`의 key다. root는 `AppErrorBoundary`로 감싼다. 화면
   문구는 화면 코드에 그대로 쓴다. 앱은 사용자 한 사람이 쓰므로 번역 catalog를
   두지 않는다.
 - `tests/`: `declaration_test.ts`는 lophn가 만든 파일이라 고치지 않는다.

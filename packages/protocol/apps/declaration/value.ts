@@ -7,10 +7,9 @@ import { validatePlugin } from "./plugin.ts";
 import { iconPath, permissionScope, scopeKey } from "./scope.ts";
 import { validateSurfaces } from "./surfaces.ts";
 import {
-  keyChordOk,
   objectSchema,
   TOOL_NAME,
-  validateLayers,
+  validateOperationsAndCommands,
   validateRunsOn,
   validateSealedSyncTo,
   validateSync,
@@ -18,7 +17,6 @@ import {
 import {
   APP_ID,
   type AppDeclaration,
-  type AppKeyDeclaration,
   asJson,
   type CommandDeclaration,
   DECLARATION_KEYS,
@@ -41,7 +39,6 @@ import {
   type SkillDeclaration,
   type SubscriptionDeclaration,
   type SyncDeclaration,
-  sameJson,
   singleLine,
   subscriptionHandlerName,
   type ValidationResult,
@@ -49,7 +46,6 @@ import {
   WIDGETS_MAX,
   type WidgetDeclaration,
 } from "./types.ts";
-import { upgradeDeclaration } from "./upgrade.ts";
 import { validateUses } from "./uses.ts";
 
 // skillNameSchema(protocol/lophn-agent/skill-settings.ts)와 같은 규칙이다. 이 file은 의존성이 없어 따로 쓴다.
@@ -160,63 +156,6 @@ function validateSkills(
     ok: true,
     value: sortBy(skills, (skill) => skill.name),
   };
-}
-
-export function validateKeys(
-  items: unknown,
-): ValidationResult<AppKeyDeclaration[]> {
-  if (items === undefined) return { ok: true, value: [] };
-  if (!Array.isArray(items)) return invalid("keys must be an array");
-  const keys: AppKeyDeclaration[] = [];
-  for (const item of items) {
-    if (!isObject(item)) return invalid("key must be an object");
-    const bad = exactKeys(
-      item,
-      ["context", "id", "key", "title"],
-      ["id", "key", "title"],
-    );
-    if (bad) return invalid(`key ${bad}`);
-    if (typeof item.id !== "string" || !TOOL_NAME.test(item.id)) {
-      return invalid(
-        "key name must be 1-64 characters of letters, digits, _ - .",
-      );
-    }
-    if (!singleLine(item.title)) {
-      return invalid(`key ${item.id} title must be one line of text`);
-    }
-    if (!isObject(item.key))
-      return invalid(`key ${item.id} key must be an object`);
-    const chords = exactKeys(item.key, ["mac", "other"], ["other"]);
-    if (chords) return invalid(`key ${item.id} key ${chords}`);
-    if (!keyChordOk(item.key.other)) {
-      return invalid(
-        `key ${item.id} needs a single key with a modifier or an F key`,
-      );
-    }
-    if (item.key.mac !== undefined && !keyChordOk(item.key.mac)) {
-      return invalid(
-        `key ${item.id} mac needs a single key with a modifier or an F key`,
-      );
-    }
-    if (item.context !== undefined && !singleLine(item.context)) {
-      return invalid(`key ${item.id} context must be one line of text`);
-    }
-    keys.push({
-      id: item.id,
-      title: item.title,
-      key: {
-        other: item.key.other,
-        ...(item.key.mac === undefined ? {} : { mac: item.key.mac }),
-      },
-      ...(item.context === undefined ? {} : { context: item.context }),
-    });
-  }
-  const dup = unique(
-    keys.map((key) => key.id),
-    "key",
-  );
-  if (dup) return invalid(dup);
-  return { ok: true, value: sortBy(keys, (key) => key.id) };
 }
 
 // 앱 slug의 모양이다(protocol/projects/values.ts의 slugSchema와 같다. 이 file은 의존성이 없어 따로 쓴다).
@@ -400,6 +339,11 @@ export function validateDeclaration(
   options?: DeclarationOptions,
 ): ValidationResult<AppDeclaration> {
   if (!isObject(value)) return invalid("declaration must be an object");
+  if (Object.hasOwn(value, "screens") || Object.hasOwn(value, "keys")) {
+    return invalid(
+      "screens and keys were replaced by screen, phone_screens, components and plugin in @lophn/declaration 7.0.0; follow the migrate-sdk note declaration-7.0.0.md",
+    );
+  }
   if (asJson(value) === undefined) return invalid("declaration is not JSON");
   if (options !== undefined && !isObject(options)) {
     return invalid("declaration options must be an object");
@@ -434,12 +378,10 @@ export function validateDeclaration(
   if (Object.hasOwn(value, "icon") && iconPath(value.icon)) {
     return invalid(iconPath(value.icon)!);
   }
-  const screenItems = value.screens === undefined ? [] : value.screens;
   const permissionItems = value.permissions;
   const connectionItems = value.app_connections;
   const dependencyItems = value.sdk_dependencies;
   if (
-    !Array.isArray(screenItems) ||
     !Array.isArray(value.operations) ||
     !Array.isArray(value.commands) ||
     !Array.isArray(permissionItems) ||
@@ -449,52 +391,28 @@ export function validateDeclaration(
     return invalid("declaration collections must be arrays");
   }
 
-  const declared = validateLayers(
-    screenItems,
+  const declared = validateOperationsAndCommands(
     value.operations,
     value.commands,
     slug,
   );
   if (!declared.ok) return declared;
   const { operations, commands } = declared.value;
-  const screens = sortBy(declared.value.screens, (screen) => screen.key);
 
   const skills = validateSkills(value.skills, commands);
   if (!skills.ok) return skills;
-  const keys = validateKeys(value.keys);
-  if (!keys.ok) return keys;
-  let surfaces: ReturnType<typeof upgradeDeclaration>;
-  if (screens.length > 0 || keys.value.length > 0) {
-    surfaces = upgradeDeclaration({ screens, keys: keys.value });
-    for (const field of [
-      "screen",
-      "phone_screens",
-      "components",
-      "plugin",
-    ] as const) {
-      if (!Object.hasOwn(value, field)) continue;
-      const supplied = asJson(value[field]);
-      const upgraded = asJson(surfaces[field]);
-      if (
-        supplied === undefined ||
-        upgraded === undefined ||
-        !sameJson(supplied, upgraded)
-      ) {
-        return invalid(
-          `${field} must be what screens and keys give; declare either the old fields or the new ones`,
-        );
-      }
-    }
-  } else {
-    const checked = validateSurfaces(value);
-    if (!checked.ok) return checked;
-    const plugin = validatePlugin(value.plugin, checked.value.screen, commands);
-    if (!plugin.ok) return plugin;
-    surfaces = {
-      ...checked.value,
-      ...(plugin.value ? { plugin: plugin.value } : {}),
-    };
-  }
+  const checkedSurfaces = validateSurfaces(value);
+  if (!checkedSurfaces.ok) return checkedSurfaces;
+  const plugin = validatePlugin(
+    value.plugin,
+    checkedSurfaces.value.screen,
+    commands,
+  );
+  if (!plugin.ok) return plugin;
+  const surfaces = {
+    ...checkedSurfaces.value,
+    ...(plugin.value ? { plugin: plugin.value } : {}),
+  };
   const events = validateEvents(value.events);
   if (!events.ok) return events;
   const widgets = validateWidgets(value.widgets, surfaces.phone_screens ?? []);
@@ -596,7 +514,6 @@ export function validateDeclaration(
     // 없으면 칸을 두지 않는다. 옛 선언의 hash가 그대로이다.
     ...(typeof value.icon === "string" ? { icon: value.icon } : {}),
     ...(skills.value.length > 0 ? { skills: skills.value } : {}),
-    ...(keys.value.length > 0 ? { keys: keys.value } : {}),
     ...(events.value.length > 0 ? { events: events.value } : {}),
     ...(subscriptions.value.length > 0
       ? { subscriptions: subscriptions.value }
@@ -605,7 +522,6 @@ export function validateDeclaration(
     ...(runsOn.value === undefined ? {} : { runs_on: runsOn.value }),
     ...(sync.value === undefined ? {} : { sync: sync.value }),
     ...(syncTo.value === undefined ? {} : { sync_to: syncTo.value }),
-    screens,
     ...surfaces,
     operations: sortBy(operations, (operation) => operation.name),
     commands: sortBy(commands, (command) => command.name),

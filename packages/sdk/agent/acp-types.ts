@@ -50,7 +50,6 @@ type PermissionCategory =
   | "workflow_run"
   | "worktree_remove"
   | "web"
-  | "extension_tool"
   | "other";
 
 type DenyReasonKind =
@@ -210,13 +209,6 @@ type JsonValue =
   | JsonValue[]
   | { [key: string]: JsonValue };
 
-export type AcpCard = {
-  app: string;
-  view: string;
-  /** 카드 화면에 넘긴 인자. 없으면 인자 없이 열린다. */
-  params?: { [key: string]: JsonValue };
-};
-
 // A2UI v1.0 메시지의 사본이다(protocol/a2ui/wire.ts). agent가 대화에 올린 화면(surface)이고 모르는 칸은 무시해도 된다.
 type A2uiDataBinding = { "@path": string };
 type A2uiFunctionCall = {
@@ -320,7 +312,6 @@ export type AcpMessageItem = {
   origin: string | null;
   content: ContentBlock[];
   reasoning: AcpReasoning | null;
-  cards: AcpCard[];
   /** agent·harness 답의 화면. 없으면 없는 것이다. */
   surfaces?: AcpSurface[];
   /** surface의 단추를 누른 사람 메시지의 표시다. 글은 화면이 만든 한 줄이다. */
@@ -768,7 +759,6 @@ export type AcpChildUpdate =
       body: {
         content: ContentBlock[];
         reasoning: AcpReasoning | null;
-        cards: AcpCard[];
         surfaces?: AcpSurface[];
         widgets?: { path: string; title: string | null }[];
       } | null;

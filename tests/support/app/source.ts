@@ -49,7 +49,7 @@ async function git(cwd: string, ...args: string[]): Promise<string> {
   return stdout.join("").trim();
 }
 
-// 제품 template에는 sample 업무가 없다. e2e patch가 기대하는 sample(items command·screen·표)은 test가 소유한 이
+// 제품 template에는 sample 업무가 없다. e2e patch가 기대하는 sample(items command·desktop 화면·표)은 test가 소유한 이
 // overlay(`sample/`)로, core가 깐 template 위에 어떤 patch보다 먼저 얹는다. 파일 끝의 `.tmpl`은 저장소 도구가 읽지 않게 하는 표시다.
 const SAMPLE = fileURLToPath(new URL("./sample/", import.meta.url));
 
@@ -95,8 +95,8 @@ export async function createAppSource(
   }
   if (options.sample !== false) {
     const files = await sampleFiles();
-    // writeTemplateFiles는 있는 file을 덮지 않으므로 겹치는 template file을 먼저 지운다. sample은 자기 screen(items)만
-    // 선언하므로 template의 자리 표시 screen 폴더는 이름에 기대지 않고 모두 지운다.
+    // writeTemplateFiles는 있는 file을 덮지 않으므로 겹치는 template file을 먼저 지운다. sample의 desktop 화면은 items 폴더에 있다.
+    // template이 가진 화면 폴더는 이름에 기대지 않고 모두 지운다.
     for (const file of files) {
       await rm(`${dir}/${file.path}`).catch(() => {});
     }

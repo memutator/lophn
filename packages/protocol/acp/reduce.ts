@@ -194,7 +194,6 @@ function reduceChild(
           turn,
           content: queued.content,
           reasoning: null,
-          cards: [],
           complete: true,
           origin: null,
         },
@@ -258,7 +257,6 @@ function reduceChild(
           turn: update.turn,
           content: [],
           reasoning: null,
-          cards: [],
           complete: false,
           origin: null,
         });
@@ -343,7 +341,6 @@ function reduceChild(
             : writing === null || writing.reasoning === ""
               ? null
               : { text: writing.reasoning, duration_ms: null },
-        cards: update.body?.cards ?? [],
         ...(update.body?.surfaces === undefined ||
         update.body.surfaces.length === 0
           ? {}

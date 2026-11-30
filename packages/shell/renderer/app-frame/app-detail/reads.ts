@@ -167,10 +167,11 @@ export function useRunView(app: string): ReadHandle<RunView> {
       ]);
       if (!found.ok || !runtime.ok) return { ok: false };
       const { state, reason } = runtime.value.state;
-      const shown: RunState =
-        state === "unavailable" && reason?.code === "crash_loop"
-          ? "halted"
-          : (state as RunState);
+      let shown: RunState = state;
+      if (state === "unavailable") {
+        if (reason?.code === "release_outdated") shown = "outdated";
+        if (reason?.code === "crash_loop") shown = "halted";
+      }
       return {
         ok: true,
         value: { enabled: found.value.app.run_enabled, state: shown },

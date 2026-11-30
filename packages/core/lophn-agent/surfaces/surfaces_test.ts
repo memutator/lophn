@@ -616,7 +616,6 @@ test("projected app cards keep only app props and are locked when read", () => {
     origin: null,
     turn: null,
     content: [],
-    cards: [],
     reasoning: null,
     complete: true,
     surfaces: [surface],

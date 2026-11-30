@@ -294,6 +294,7 @@ export type RunState =
   | "running"
   | "unavailable"
   | "stopped"
+  | "outdated"
   | "halted"
   | "preparing";
 

@@ -38,7 +38,6 @@ const message = (id: string, seq: number, text: string) => ({
   origin: null,
   content: [{ type: "text" as const, text }],
   reasoning: null,
-  cards: [],
   complete: true,
 });
 

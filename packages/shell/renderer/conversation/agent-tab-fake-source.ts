@@ -259,7 +259,6 @@ function user(
     origin: null,
     content: text === "" ? [] : [{ type: "text", text }],
     reasoning: null,
-    cards: [],
     complete: true,
     ...over,
   };

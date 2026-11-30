@@ -41,23 +41,21 @@ test("declaration: every declared operation and command has a registered handler
   );
 });
 
-test("declaration: every screen has a source and its path is the screen entry", () => {
-  for (const screen of declaration.screens) {
-    assert.deepStrictEqual(screen.path, `/screens/${screen.key}/index.html`);
-    // 폰 화면은 phone.tsx 하나다(index.html은 release 준비가 짓는다). 그 밖의 화면은 index.html과 main.tsx다.
-    const phone = screen.places.includes("phone");
-    for (const file of phone ? ["phone.tsx"] : ["index.html", "main.tsx"]) {
-      const info = statSync(
-        new URL(`src/screens/${screen.key}/${file}`, root),
-      );
-      assert.ok(info.isFile(), `${screen.key}/${file} is missing`);
+test("declaration: every screen and component has a source folder", () => {
+  const desktop = [
+    ...(declaration.screen ? [declaration.screen] : []),
+    ...(declaration.components ?? []),
+  ];
+  for (const { path } of desktop) {
+    const dir = path.split("/")[2];
+    for (const file of ["index.html", "main.tsx"]) {
+      assert.ok(statSync(new URL(`src/screens/${dir}/${file}`, root)).isFile());
     }
-    if (phone) {
-      assert.ok(
-        !existsSync(new URL(`src/screens/${screen.key}/main.tsx`, root)),
-        `${screen.key} is a phone screen and must not have main.tsx`,
-      );
-    }
+  }
+  for (const { key } of declaration.phone_screens ?? []) {
+    assert.ok(statSync(new URL(`src/screens/${key}/phone.tsx`, root)).isFile());
+    assert.ok(!existsSync(new URL(`src/screens/${key}/main.tsx`, root)));
+    assert.ok(!existsSync(new URL(`src/screens/${key}/index.html`, root)));
   }
 });
 

@@ -269,9 +269,9 @@ test("사람이 바꾼 키는 표의 줄을 덮고 main도 따르며, 읽을 수
   );
 });
 
-test("parseKeyOverrides는 지금 등록되지 않은 ext·app id와 두 타 chord를 남기고, resolveBindings는 표의 줄만 둔다", () => {
+test("parseKeyOverrides는 지금 등록되지 않은 plugin·app id와 두 타 chord를 남기고, resolveBindings는 표의 줄만 둔다", () => {
   const overrides = parseKeyOverrides({
-    "ext.harness-gui.rewind": ["Escape Escape"],
+    "plugin.harness-gui.rewind": ["Escape Escape"],
     "app.app_x.save": ["Ctrl+KeyS"],
     "ext.bad": ["Ctrl+KeyJ"],
     "ext.:name": ["Ctrl+KeyJ"],
@@ -279,11 +279,11 @@ test("parseKeyOverrides는 지금 등록되지 않은 ext·app id와 두 타 cho
     "app.panel:a b:main": ["Ctrl+Alt+KeyK"],
   });
   assert.deepStrictEqual(overrides, {
-    "ext.harness-gui.rewind": ["Escape Escape"],
+    "plugin.harness-gui.rewind": ["Escape Escape"],
     "app.app_x.save": ["Ctrl+KeyS"],
   });
-  assert.deepStrictEqual(parseBindingId("ext.harness-gui.rewind"), {
-    command: "ext.harness-gui.rewind",
+  assert.deepStrictEqual(parseBindingId("plugin.harness-gui.rewind"), {
+    command: "plugin.harness-gui.rewind",
   });
   assert.deepStrictEqual(parseBindingId("app.app_x.save"), {
     command: "app.app_x.save",

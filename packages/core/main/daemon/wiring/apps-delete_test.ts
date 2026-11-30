@@ -330,7 +330,6 @@ function setupCascadeLedger(ledgerPath: string, withSecondConsumer: boolean) {
     const keptDecl = {
       name: "Kept App",
       description: "Kept",
-      screens: [],
       operations: [],
       commands: [],
       app_connections: [

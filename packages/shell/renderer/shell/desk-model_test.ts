@@ -951,7 +951,7 @@ test("a float stack opened while watched keeps the shown tab and moves as one pa
   assert.equal(desk.floats[0]!.behind, undefined);
 });
 
-test("docking or detaching a stack member moves only that tab", () => {
+test("docking a float stack lands every tab as one bundle and dragging one tab out moves only that tab", () => {
   let desk = openFloatTab(
     deskOf("a"),
     owned("t1", "ses_1"),
@@ -961,11 +961,39 @@ test("docking or detaching a stack member moves only that tab", () => {
   );
   desk = openFloatTab(desk, owned("b1", "ses_1"), RECT, true, "ses_1");
   desk = openFloatTab(desk, owned("c1", "ses_1"), RECT, true, "ses_1");
-  desk = dockFloat(desk, "c1");
+  // 탭 하나를 끌어 탭 줄 맨 앞에 놓으면 그 탭만 패널에서 빠진다.
+  desk = applyTabDrop(
+    desk,
+    { key: "t1", whole: false },
+    { kind: "strip", before: "a" },
+  );
   assertValid(desk, ["a", "t1", "b1", "c1"]);
   assertStacks(desk);
-  desk = detachTab(desk, "t1", BOUNDS);
+  assert.deepEqual(
+    desk.tabs.map((tab) => tab.key),
+    ["t1", "a"],
+  );
+  // 패널을 dock하면 남은 탭 전부가 칸 하나의 bundle이고 보이던 탭(c1)이 보인다.
+  desk = dockFloat(desk, "b1", "Researcher");
   assertValid(desk, ["a", "t1", "b1", "c1"]);
+  assert.equal(desk.floats.length, 0);
+  assert.equal(desk.selected, "c1");
+  const group = groupOf(desk, "c1")!;
+  assert.deepEqual(membersOf(group.layout).sort(), ["b1", "c1"]);
+  assert.equal(group.label, "Researcher");
+});
+
+test("detaching a stack member moves only that tab", () => {
+  let desk = openFloatTab(
+    deskOf("a"),
+    owned("t1", "ses_1"),
+    RECT,
+    true,
+    "ses_1",
+  );
+  desk = openFloatTab(desk, owned("b1", "ses_1"), RECT, true, "ses_1");
+  desk = detachTab(desk, "t1", BOUNDS);
+  assertValid(desk, ["a", "t1", "b1"]);
   assertStacks(desk);
   assert.deepEqual(
     desk.floats.map((item) => [item.tab.key, item.stack, item.behind]),

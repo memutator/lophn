@@ -133,7 +133,8 @@ export interface TabStripProps {
   /** 전역 float을 펴거나 접는다. */
   onToggleGlobalFloat?: (key: string) => void;
   /**
-   * float stack 패널의 탭 줄로 쓴다. 모양과 고르기·닫기·주인 표시는 title bar의 줄과 같고, 끌기·새 탭·float chip은 없다.
+   * float stack 패널의 탭 줄로 쓴다. 모양과 고르기·닫기는 title bar의 줄과 같고, 새 탭·float chip은 없다. 탭은 하나씩 끌어 낸다
+   * (줄 안 순서 바꾸기는 없다).
    * title bar 줄을 찾는 끌기 판정(`data-tab-strip`)에 잡히지 않는다.
    */
   inFloat?: boolean;
@@ -308,11 +309,18 @@ export function TabStrip({
                   : undefined,
               }}
               onPointerDown={(event) => {
-                if (inFloat || renaming !== null || renamingGroup !== null) {
-                  return;
-                }
+                if (renaming !== null || renamingGroup !== null) return;
                 const target = event.target as HTMLElement;
                 if (target.closest("button, input")) return;
+                // float 탭 줄의 탭은 하나씩 끌어 title bar 탭 줄, 칸, 다른 패널에 놓는다(줄 안 순서 바꾸기는 없다).
+                if (inFloat) {
+                  start(
+                    event,
+                    { key: entry.tabs[0]!.key, whole: false },
+                    "leaf",
+                  );
+                  return;
+                }
                 // group 칸 안의 tab을 누르면 그 tab 하나를, 칸의 빈 곳(방향 표시, bundle 머리, 가장자리)을 누르면 group 통째를 끈다.
                 const half = grouped
                   ? target.closest<HTMLElement>("[data-tab-key]")

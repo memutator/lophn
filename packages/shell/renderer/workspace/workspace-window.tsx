@@ -1494,6 +1494,18 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     );
   };
 
+  // float 패널을 dock할 때 생기는 bundle의 머리글: agent의 패널이면 그 agent 이름이다.
+  const ownerName = ownerLookup(
+    sessionStates,
+    sidebarAgents.agents,
+    sidebarAgents.lophnNames,
+  );
+  const dockLabel = (key: string): string | undefined => {
+    const owner = latestDesk().floats.find((item) => item.tab.key === key)?.tab
+      .owner;
+    return owner === undefined ? undefined : ownerName(owner)?.name;
+  };
+
   // popup 같은 탭을 floated로 연다. float 층을 못 쟀으면 tabs에 붙인다.
   const openFloatInStage: TabHost["openFloat"] = (tab, at, options) => {
     if (stageSize === undefined) {
@@ -3271,7 +3283,9 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
           } else if (target.action === "dock") {
             const top = topFloat(latestDesk());
             if (top !== undefined)
-              update((item) => dockFloat(item, top.tab.key));
+              update((item) =>
+                dockFloat(item, top.tab.key, dockLabel(top.tab.key)),
+              );
           } else if (target.action === "minimize") {
             const top = topFloat(latestDesk());
             if (top !== undefined) {
@@ -3449,7 +3463,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
       case "float.dock": {
         const top = topFloat(current);
         if (top === undefined) return;
-        update((item) => dockFloat(item, top.tab.key));
+        update((item) => dockFloat(item, top.tab.key, dockLabel(top.tab.key)));
         focusTabBody(top.tab.key);
         return;
       }
@@ -4690,7 +4704,9 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
         >
           <TabDragProvider
             describe={(key) => {
-              const found = desk.tabs.find((item) => item.key === key);
+              const found =
+                desk.tabs.find((item) => item.key === key) ??
+                desk.floats.find((item) => item.tab.key === key)?.tab;
               return found === undefined ? undefined : stripTab(found);
             }}
             state={dropState}
@@ -5077,7 +5093,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
                       update((item) => minimizeFloat(item, key))
                     }
                     onDock={(key) => {
-                      update((item) => dockFloat(item, key));
+                      update((item) => dockFloat(item, key, dockLabel(key)));
                       focusTabBody(key);
                     }}
                     onGlobal={floatToGlobal}

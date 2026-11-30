@@ -1204,13 +1204,22 @@ export function tabDropState(
   item: TabDragItem,
   hit: TabDropHit,
 ): TabDropState {
-  if (!desk.tabs.some((tab) => tab.key === item.key)) return "none";
-  if (hit.kind === "workspace") return "none";
+  // float 탭 줄에서 끌어 온 탭은 패널에서 빼 탭 줄 끝에 둔 것으로 보고 판정한다(다른 패널에 놓는 것은 dropIntoFloat이 직접 한다).
+  if (
+    hit.kind !== "float" &&
+    hit.kind !== "workspace" &&
+    !item.whole &&
+    desk.floats.some((float) => float.tab.key === item.key)
+  ) {
+    return tabDropState(undockOne(desk, item.key), item, hit);
+  }
   if (hit.kind === "float") {
     return item.whole || dropIntoFloat(desk, item.key, hit.target) === desk
       ? "none"
       : "ok";
   }
+  if (!desk.tabs.some((tab) => tab.key === item.key)) return "none";
+  if (hit.kind === "workspace") return "none";
   if (hit.kind === "strip") return "ok";
   if (hit.kind === "stack") {
     if (item.whole) return "none";
@@ -1253,10 +1262,15 @@ export function applyTabDrop(
   if (tabDropState(desk, item, hit) !== "ok" || hit.kind === "workspace") {
     return desk;
   }
+  if (hit.kind === "float") return dropIntoFloat(desk, item.key, hit.target);
+  if (desk.floats.some((float) => float.tab.key === item.key)) {
+    const undocked = undockOne(desk, item.key);
+    const placed = applyTabDrop(undocked, item, hit);
+    return placed === undocked ? desk : placed;
+  }
   if (hit.kind === "stack") {
     return stackTab(desk, hit.target, item.key, hit.index);
   }
-  if (hit.kind === "float") return dropIntoFloat(desk, item.key, hit.target);
   if (hit.kind === "strip") {
     if (item.whole || groupOf(desk, item.key) === null) {
       return reorderTab(desk, item.key, hit.before);
@@ -1789,11 +1803,35 @@ export function setFloatRect(desk: Desk, key: string, rect: FloatRect): Desk {
   return changeFloat(desk, key, (item) => ({ ...item, rect }));
 }
 
-/** 떠 있는 패널을 tabs 끝에 넣고 고른다. */
-export function dockFloat(desk: Desk, key: string): Desk {
+/**
+ * 떠 있는 패널을 tabs 끝에 넣고 고른다. stack이면 패널의 탭 전부가 탭 줄 칸 하나의 bundle(온 순서)로 내려가고 보이던 탭이 그
+ * 칸에 보인다. `label`은 그 bundle의 머리글(agent의 패널이면 agent 이름)이다.
+ */
+export function dockFloat(desk: Desk, key: string, label?: string): Desk {
+  const members = floatStackOf(desk, key);
+  if (members.length === 0) return desk;
+  const front =
+    members.find((float) => float.behind !== true) ?? members.at(-1)!;
+  let next: Desk = {
+    ...desk,
+    floats: desk.floats.filter((float) => !members.includes(float)),
+  };
+  for (const float of members) next = appendTab(next, float.tab);
+  next = { ...next, selected: front.tab.key };
+  if (members.length === 1) return next;
+  return groupTabs(
+    next,
+    members.map((float) => float.tab.key),
+    label === undefined ? {} : { label },
+  );
+}
+
+/** float 하나만 패널에서 빼 탭 줄 끝에 넣는다(고르지 않는다). float 탭 줄에서 끌어 낼 때 놓기 전에 쓴다. */
+function undockOne(desk: Desk, key: string): Desk {
   const item = desk.floats.find((float) => float.tab.key === key);
   if (item === undefined) return desk;
-  return appendTab(closeFloat(desk, key), item.tab);
+  const left = closeFloat(desk, key);
+  return settle({ ...left, tabs: [...left.tabs, settled(item.tab)] });
 }
 
 /** float 하나를 뺀다. stack의 보이는 탭이면 그 이웃(뒤, 없으면 앞)이 보인다. */

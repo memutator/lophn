@@ -1,7 +1,7 @@
 // OpenCode server 녹화 script. 실제 `opencode serve`를 띄워 model을 부르므로 lead가 사람 허락 아래에서만 돌린다.
 // worker와 test는 돌리지 않는다.
 //
-//   node packages/core/extensions/bundled/harness-gui/fixtures/opencode/record.ts --out <dir> [scenario ...]
+//   node packages/core/harness-gui/fixtures/opencode/record.ts --out <dir> [scenario ...]
 //
 // scenario마다 새 server process를 `os.tmpdir()` 아래 `git init`한 scratch 폴더(0700)에서 띄우고, HTTP+SSE client 둘
 // (A = GUI, B = TUI 대신)로 몰아 `<dir>/<scenario>.jsonl`에 `{t, kind, data}` 줄로 쓴다. scratch 폴더는 scenario가 끝나면 지운다.
@@ -20,6 +20,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import {
   createApi,
   fetchTransport,
@@ -104,6 +105,8 @@ function startServer(
 
 type Client = {
   api: OpencodeApi;
+  /** adapter의 api에 없는 route를 부른다. 요청과 응답은 api와 같이 기록된다. */
+  request: OpencodeTransport["request"];
   events: Json[];
   /** 지금까지 받은 event 수. `until`의 `from`으로 쓴다. */
   mark(): number;
@@ -159,6 +162,7 @@ function connect(
   );
   return {
     api: createApi(transport),
+    request: transport.request,
     events,
     mark: () => events.length,
     async until(predicate, from = 0, ms = WAIT_MS) {
@@ -895,6 +899,48 @@ const scenarios: Scenario[] = [
       await second.api.interrupt(sid);
       await second.until(typeIs(...END), from, 60_000);
       second.close();
+    },
+  },
+  {
+    // `@path` 멘션. prompt body의 `files[].mention {start, end, text}`가 message에 되돌아오는지, 파일 검색 route(`GET /api/fs/find`)가
+    // `alp`·`src/`에 무엇을 주는지 본다. start·end는 text의 string index(`text.slice(start, end) === mention.text`)다.
+    name: "at_mention",
+    async run(c) {
+      mkdirSync(join(c.cwd, "src"));
+      writeFileSync(
+        join(c.cwd, "src", "alpha.ts"),
+        "export const ALPHA = 41;\n",
+      );
+      writeFileSync(join(c.cwd, "src", "beta.md"), "# beta\n");
+      writeFileSync(join(c.cwd, ".gitignore"), "ignored.txt\n");
+      writeFileSync(join(c.cwd, "ignored.txt"), "ignored\n");
+      const sid = await c.begin();
+      const mark = c.a.mark();
+      const text =
+        "Reply with only the number in @src/alpha.ts plus one. Do not use any tool.";
+      const mention = "@src/alpha.ts";
+      const start = text.indexOf(mention);
+      await c.a.api.prompt(sid, {
+        text,
+        metadata: { lophn: "msg_rec" },
+        files: [
+          {
+            uri: pathToFileURL(join(c.cwd, "src", "alpha.ts")).href,
+            name: "alpha.ts",
+            mention: { start, end: start + mention.length, text: mention },
+          },
+        ],
+      });
+      await c.idle(mark);
+      await c.a.api.messages(sid, { limit: 200, order: "asc" });
+      for (const query of ["alp", "src/"]) {
+        c.note(`file search: ${query}`);
+        await c.a
+          .request("GET", "/api/fs/find", {
+            query: { query, limit: 20, "location[directory]": c.cwd },
+          })
+          .catch(() => undefined);
+      }
     },
   },
 ];

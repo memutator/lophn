@@ -2,7 +2,7 @@
 // `<out>/<scenario>.jsonl`에 `{t, kind, data}`로 쓴다. test는 이것을 돌리지 않는다. 사람 허락 아래 lead가 돌린다.
 //
 // 저장소 root에서:
-//   node --experimental-strip-types --no-warnings packages/core/extensions/bundled/harness-gui/fixtures/omp/record.ts --out <dir> --model <패턴> [--seed-sessions <dir>] [scenario ...]
+//   node --experimental-strip-types --no-warnings packages/core/harness-gui/fixtures/omp/record.ts --out <dir> --model <패턴> [--seed-sessions <dir>] [scenario ...]
 // `switch`만 --seed-sessions(저장된 session file이 든 폴더, 앞 녹화의 `sessions/`)가 필요하다. 그 file을 scratch로 복사해 쓴다.
 // scenario를 안 주면 아래를 다 돈다. --out과 --model은 필수다(model을 빼면 omp의 기본 model로 돌아 비쌀 수 있다).
 // session은 `<out>/sessions/`에 따로 쌓아 사람의 ~/.omp를 건드리지 않는다(auth와 설정은 사람의 것을 그대로 쓴다).
@@ -153,7 +153,7 @@ class Rec {
     this.frames.push(frame);
   }
 
-  note(text: string) {
+  note(text: unknown) {
     this.log.write("lead_note", text);
   }
 
@@ -1008,6 +1008,35 @@ process.stdin.on("end", () => appendFileSync(${JSON.stringify(calls)}, JSON.stri
       await rec.stop();
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  },
+
+  // (26) `@path` 멘션. 멘션은 글 그대로 prompt에 보내고 omp가 file 내용을 붙이는지(session file에 어떻게 남는지)를 본다.
+  // 파일·경로를 제안하는 RPC는 omp 소스(modes/rpc/wire/commands.ts)에 없다(`predict_word`는 단어 완성이다).
+  async at_mention(ctx) {
+    mkdirSync(join(ctx.cwd, "src"));
+    writeFileSync(
+      join(ctx.cwd, "src", "alpha.ts"),
+      "export const ALPHA = 41;\n",
+    );
+    writeFileSync(join(ctx.cwd, "src", "beta.md"), "# beta\n");
+    writeFileSync(join(ctx.cwd, ".gitignore"), "ignored.txt\n");
+    writeFileSync(join(ctx.cwd, "ignored.txt"), "ignored\n");
+    const before = new Set(sessionFiles());
+    const rec = await launch(ctx, ["--approval-mode=yolo"]);
+    await rec.prompt(
+      "Reply with only the number in @src/alpha.ts plus one. Do not use any tool.",
+    );
+    await rec.prompt(
+      "List the file names in @src/ on one line. Do not use any tool.",
+    );
+    await rec.call("get_entries");
+    rec.note(
+      "no file or path suggestion command in omp's RPC (modes/rpc/wire/commands.ts); only predict_word, which completes words, so queries '', 'alp' and 'src/' were not sent",
+    );
+    await rec.stop();
+    for (const file of sessionFiles().filter((one) => !before.has(one))) {
+      rec.note({ sessionFile: file, text: readFileSync(file, "utf8") });
     }
   },
 };

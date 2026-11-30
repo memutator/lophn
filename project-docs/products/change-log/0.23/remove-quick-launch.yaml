@@ -1,5 +1,5 @@
 id: remove-quick-launch
-version: 0.23.218
+version: 0.23.220
 title: 퀵실행을 제거하고 사이드바 앱을 현재 desk에서 연다
 modules: [packages/core/config, packages/core/main, packages/core/agent-workspaces, packages/design, packages/sdk, packages/shell/main, packages/shell/renderer, tools]
 platform_note: none

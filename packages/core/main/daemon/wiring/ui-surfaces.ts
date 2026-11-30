@@ -1,7 +1,7 @@
 // agent가 대화에 올리는 surface(`ShowSurface`·`UpdateSurface`)의 쓰기 앞 길과 판 표.
 // ledger session은 값을 redaction해 blob으로 준비한 뒤 writer command가 판 하나를 쓰고, harness GUI 탭 session은
 // 검사한 판을 port `guiSurfaces`로 handle에 넘긴다.
-import { err, ok, type Clock, type Result } from "../../../../base/mod.ts";
+import { type Clock, err, ok, type Result } from "../../../../base/mod.ts";
 import {
   type AcpInput,
   type AcpState,
@@ -11,10 +11,9 @@ import {
   showSurface,
   updateSurface,
 } from "../../../../protocol/lophn-agent/ui-surfaces.ts";
-import { openHarnessSchemaSteps } from "../../../lophn-agent/session/open-harness-schema.ts";
 import { ledgerSnapshot } from "../../../lophn-agent/session/rewind/files.ts";
-import { prepareSurface } from "../../../lophn-agent/surfaces/prepare.ts";
 import type { GuiSurfaces } from "../../../lophn-agent/surfaces/ports.ts";
+import { prepareSurface } from "../../../lophn-agent/surfaces/prepare.ts";
 import { UI_SURFACES_SCHEMA_STEP } from "../../../lophn-agent/surfaces/schema.ts";
 import type { WiringFactory } from "./context.ts";
 
@@ -83,7 +82,7 @@ export function createGuiSurfaces(
 export const uiSurfacesWiring: WiringFactory = () => ({
   name: "ui-surfaces",
   // `lophn-agent.sessions.open-harness`는 목록 맨 뒤 wiring의 맨 끝에 붙는 step이다(schema-steps.lock.json).
-  schemaStepsAfterTeams: [UI_SURFACES_SCHEMA_STEP, ...openHarnessSchemaSteps],
+  schemaStepsAfterTeams: [UI_SURFACES_SCHEMA_STEP],
   build(ctx) {
     const gui = createGuiSurfaces(() => ctx.peek.terminalAgents, ctx.clock);
     ctx.provide("guiSurfaces", gui);

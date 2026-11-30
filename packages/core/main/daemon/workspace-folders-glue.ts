@@ -1,8 +1,8 @@
 // workspace가 file tool에 여는 폴더를 rewind의 쓰기 폴더에 잇는 glue다. 규칙은 agent-workspaces의 workspace-folders가 갖고,
 // 여기는 project·앱·feature module의 lookups로 사실을 모아 넘긴다.
 import { homedir } from "node:os";
-import type { Sql } from "../../../protocol/server/mod.ts";
 import { artifactsFolder } from "../../../protocol/projects/mod.ts";
+import type { Sql } from "../../../protocol/server/mod.ts";
 import { workflowsFolder } from "../../../protocol/workflows/paths.ts";
 import {
   globalSkillsFolder,

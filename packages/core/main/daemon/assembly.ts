@@ -279,6 +279,6 @@ export const WIRINGS: readonly WiringFactory[] = [
   worktreesWiring,
   // ui_surfaces 표의 ledger step을 낸다. surface 쓰기 앞 처리기(redaction, 본문 준비)는 가장 바깥이다(뒤의 agentMemoryWiring은 쓰기 앞 처리기가 없다).
   uiSurfacesWiring,
-  // 목록 맨 뒤 wiring이라 새 ledger step을 낸다(schema-steps.lock.json의 끝과 같은 순서): grants 지우는 창, memory 항목, workflow 정의 id. 옛 memory file을 항목으로 옮기는 data step도 낸다.
+  // 목록 맨 뒤 wiring이라 새 ledger step을 낸다(schema-steps.lock.json의 끝과 같은 순서): grants 지우는 창, memory 항목, workflow 정의 id, sessions.harness 넓히기. 옛 memory file을 항목으로 옮기는 data step도 낸다.
   agentMemoryWiring,
 ];

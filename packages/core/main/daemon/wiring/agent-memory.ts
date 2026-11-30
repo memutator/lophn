@@ -1,12 +1,14 @@
 // agent memory를 file 셋(`home/memory.md`와 workspace의 `memory.md`, `agent-memory/<agt>.md`)에서 ledger의 항목 표로 옮기는
 // wiring이다. 표는 ledger step이고, 옛 file은 data step이 항목으로 옮긴 뒤 지운다(data step은 migration 뒤, runtime이 열리기
 // 전에 돈다). 표를 만드는 step이 낸 step 목록의 맨 끝에 붙어야 해서(schema-steps.lock.json) WIRINGS 맨 뒤에 둔다.
-import { GRANTS_ERASE_WINDOW_STEP } from "../../../apps/permissions/schema.ts";
+
 import process from "node:process";
 import { err, type Result } from "../../../../base/mod.ts";
+import { GRANTS_ERASE_WINDOW_STEP } from "../../../apps/permissions/schema.ts";
 import { FLOW_SDK_REVIEWS_WORKFLOW_ID_SCHEMA_STEP } from "../../../follow-ups/mod.ts";
 import { importMemoryFiles } from "../../../lophn-agent/memory/import.ts";
 import { MEMORY_SCHEMA_STEP } from "../../../lophn-agent/memory/schema.ts";
+import { openHarnessSchemaSteps } from "../../../lophn-agent/session/open-harness-schema.ts";
 import { openConnection } from "../../../storage/ledger/mod.ts";
 import type { DataStep, DataStepDeps } from "../../../storage/migration/mod.ts";
 import { WORKFLOW_DEFINITIONS_SCHEMA_STEP } from "../../../workflows/definitions.ts";
@@ -39,6 +41,8 @@ export const agentMemoryWiring: WiringFactory = () => ({
     WORKFLOW_ID_SCHEMA_STEP,
     FLOW_SDK_REVIEWS_WORKFLOW_ID_SCHEMA_STEP,
     WORKFLOW_DEFINITIONS_SCHEMA_STEP,
+    // plugin harness id를 `sessions.harness`가 받게 넓힌다(lophn-agent 소유). 낸 순서대로 맨 끝이다.
+    ...openHarnessSchemaSteps,
   ],
   dataSteps: [memoryFilesToEntriesStep],
 });

@@ -33,11 +33,8 @@
   overflow: hidden;
 }
 
-/* 주인 있는 탭의 제목 앞: 주인 avatar와 이름, 그 뒤 kind 아이콘. */
-.lead {
-  display: inline-flex;
-  gap: var(--control-gap);
-  align-items: center;
-  max-width: calc(var(--space-12) * 2);
-  font-size: var(--type-small-size);
+/* 패널 닫기는 창 닫기 단추처럼 hover 때 danger 빨강이다(shell-frame.module.css의 창 단추와 같다). */
+.slot [data-float-action="close"]:hover:not(:disabled) {
+  color: var(--color-danger-text);
+  background: var(--color-danger-background);
 }

@@ -1,7 +1,7 @@
 // float chip 묶음. 전역 float이 먼저이고 그 뒤가 지금 desk의 float이다. 작업 표시줄(아이콘과 이름)과 꺼졌을 때의
 // tab 줄 끝(아이콘만)이 같이 쓴다. 바깥을 누를 때 float이 접히지 않도록 `data-float-chips`를 단다(float-layer.tsx NOT_OUTSIDE).
 // 주인(agent session)이 있는 float은 전역·desk를 가리지 않고 주인마다 chip 하나(avatar와 개수)로 묶여 그 주인의 첫 float 자리에 서고,
-// 누르면 그 주인의 float 목록이 펴진다. 사람의 float은 하나씩 선다. 끄는 browser 탭을 주인 chip에 놓으면 그 session에 넘긴다(tab-drag.tsx).
+// 누르면 그 주인의 float을 바로 펴고 접는다. 사람의 float은 하나씩 선다. 끄는 browser 탭을 주인 chip에 놓으면 그 session에 넘긴다(tab-drag.tsx).
 import { t } from "@lophn/i18n";
 import { Icon } from "@lophn/ui/primitives";
 import { Menu, MenuIcon, type MenuItem, Tooltip } from "@lophn/ui/overlay";
@@ -21,6 +21,8 @@ export interface FloatChip {
   readonly label?: string;
   /** float 탭의 주인 session. 같은 주인의 float은 chip 하나로 묶인다. 없으면 사람의 float이다. */
   readonly owner?: string;
+  /** float stack에서 지금 보이지 않는 탭. 주인 chip은 보이던 탭으로 패널을 편다. */
+  readonly behind?: boolean;
 }
 
 interface Member {
@@ -81,50 +83,48 @@ function memberItem({ chip, global }: Member): MenuItem {
   };
 }
 
-// 주인 chip. 누르면 그 주인의 float 목록이 펴지고 고른 것을 편다.
+// 주인 chip. 누르면 목록 없이 그 주인의 float을 바로 편다: desk의 float 패널(stack, 보이던 탭 그대로)이 먼저이고 없으면 첫 전역
+// float이다. 그 주인의 float이 하나라도 펴져 있으면 펴진 것을 모두 접는다.
 function OwnerChip({
   owner,
   members,
   named,
   pressed,
-  onPick,
+  onToggle,
 }: {
   owner: string;
   members: readonly Member[];
   named: boolean;
   pressed: readonly string[];
-  onPick: (key: string) => void;
+  onToggle: (key: string) => void;
 }) {
   const { name } = useOwners()(owner);
   // 끄는 browser 탭을 놓으면 이 주인에게 넘긴다. 끝났거나 다른 기계의 session이면 놓을 자리가 아니다.
   const droppable = useContext(HandSessionsContext)?.has(owner) === true;
   const label = t("shell.label.owner-chip", { name, count: members.length });
-  // menu는 기본 자리(beside)라 창 맨 아래 작업 표시줄에서는 위로 펴진다.
+  const open = members.filter((member) => pressed.includes(member.chip.key));
+  const lead =
+    members.find((member) => !member.global && member.chip.behind !== true) ??
+    members[0]!;
   return (
-    <Menu
-      onSelect={onPick}
-      items={members.map((member, index) =>
-        index === 0
-          ? { ...memberItem(member), heading: name }
-          : memberItem(member),
-      )}
-      trigger={
-        <button
-          type="button"
-          className={styles.chip}
-          data-named={named || undefined}
-          data-owner-chip={owner}
-          data-drop-session={droppable ? owner : undefined}
-          aria-label={label}
-          aria-pressed={members.some((member) =>
-            pressed.includes(member.chip.key),
-          )}
-        >
-          <OwnerMark owner={owner} named={named} />
-          <span className={styles.count}>{members.length}</span>
-        </button>
-      }
-    />
+    <Tooltip content={label}>
+      <button
+        type="button"
+        className={styles.chip}
+        data-named={named || undefined}
+        data-owner-chip={owner}
+        data-drop-session={droppable ? owner : undefined}
+        aria-label={label}
+        aria-pressed={open.length > 0}
+        onClick={() => {
+          if (open.length === 0) onToggle(lead.chip.key);
+          else for (const member of open) onToggle(member.chip.key);
+        }}
+      >
+        <OwnerMark owner={owner} named={named} />
+        <span className={styles.count}>{members.length}</span>
+      </button>
+    </Tooltip>
   );
 }
 
@@ -181,7 +181,7 @@ export function FloatChips({
             members={slot.members}
             named={named}
             pressed={pressed}
-            onPick={show}
+            onToggle={toggle}
           />
         ) : (
           <Tooltip key={slotKey(slot)} content={slot.member.chip.title}>

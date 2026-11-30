@@ -234,7 +234,7 @@ export const shellArea: Area = {
       id: "shell-owner-chip",
       title: "Shell · Owner chip",
       description:
-        "작업 표시줄의 주인 chip(Researcher)을 누른 상태. 그 주인이 연 float 목록이 위에 주인 이름을 달고 펴지고, 전역 float(Issues)은 아이콘에 지구본이 붙는다. 하나를 고르면 그 float을 편다(이미 펴져 있으면 그대로).",
+        "작업 표시줄의 주인 chip(Researcher)을 누른 상태. 목록 없이 그 주인의 desk float 패널(그 agent의 탭이 모인 float stack)이 바로 펴지고 chip은 눌린 모양이다. desk float이 없으면 그 주인의 첫 전역 float을 편다. 다시 누르면 그 주인의 펴진 float을 접는다.",
       render: () => (
         <ShellScene
           variant="taskbar"

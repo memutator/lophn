@@ -583,7 +583,10 @@ export function ShellScene({
               : pane;
           });
   const chosen = PANELS.find((p) => p.key === panel) ?? PANELS[0]!;
-  const deskChips = desk.floats.map((f) => strip(mockOf(f.tab)));
+  const deskChips = desk.floats.map((f) => ({
+    ...strip(mockOf(f.tab)),
+    ...(f.behind === true ? { behind: true } : {}),
+  }));
   const globalChips = globals.floats.map((f) => strip(mockOf(f.tab)));
   const pressedChips = [...globals.floats, ...desk.floats]
     .filter((f) => !f.minimized && f.behind !== true)

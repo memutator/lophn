@@ -21,8 +21,6 @@ import {
 import { ViewLayerProvider } from "../app-frame/webview-host.tsx";
 import { actionIcons, browserIcons, shellIcons } from "../icons/mod.ts";
 import type { SessionDot } from "../parts/agent-session/activity.ts";
-import { OwnerMark } from "../parts/agent-session/owner.tsx";
-import { TabStateDot } from "../parts/tab-state-dot/tab-state-dot.tsx";
 import { startPointerDrag } from "../workspace/drag.ts";
 import {
   clampFloatRect,
@@ -207,48 +205,37 @@ function FloatEntryView({
     >
       <FloatPanel
         title={float.title}
-        // FloatPanel의 제목은 글이라 주인은 아이콘 자리 앞에 둔다.
-        icon={
-          float.owner === undefined ? (
-            float.icon
-          ) : (
-            <span className={styles.lead}>
-              <OwnerMark owner={float.owner} named />
-              {float.icon}
-            </span>
-          )
+        // bar는 title bar와 같은 탭 줄이다. 탭 하나여도 같고 stack이면 구성원이 다 선다. 주인 avatar와 상태 점은 탭이 그린다.
+        tabs={
+          <TabStrip
+            inFloat
+            entries={(
+              float.stack ?? [
+                {
+                  key: float.key,
+                  title: float.title,
+                  icon: float.icon,
+                  ...(float.dot === undefined ? {} : { dot: float.dot }),
+                  ...(float.owner === undefined ? {} : { owner: float.owner }),
+                },
+              ]
+            ).map((tab) => ({ key: tab.key, tabs: [tab] }))}
+            selected={float.key}
+            minimized={[]}
+            floating={[]}
+            onSelect={onRaise}
+            onClose={onClose}
+            onToggleFloat={() => {}}
+          />
         }
         badge={
-          <>
-            {float.dot ? <TabStateDot dot={float.dot} /> : null}
-            {/* 제목과 단추 사이의 남는 자리. 앱의 머리 줄이 좁으면 먼저 줄어든다. */}
-            {float.appHead ? (
-              <span className={styles.head}>
-                <HeadControls spec={head} />
-              </span>
-            ) : null}
-          </>
+          // 제목과 단추 사이의 남는 자리. 앱의 머리 줄이 좁으면 먼저 줄어든다.
+          float.appHead ? (
+            <span className={styles.head}>
+              <HeadControls spec={head} />
+            </span>
+          ) : null
         }
-        // float stack이면 bar가 title bar와 같은 탭 줄이다(주인 avatar는 탭마다 선다).
-        {...(float.stack !== undefined && float.stack.length > 1
-          ? {
-              tabs: (
-                <TabStrip
-                  inFloat
-                  entries={float.stack.map((tab) => ({
-                    key: tab.key,
-                    tabs: [tab],
-                  }))}
-                  selected={float.key}
-                  minimized={[]}
-                  floating={[]}
-                  onSelect={onRaise}
-                  onClose={onClose}
-                  onToggleFloat={() => {}}
-                />
-              ),
-            }
-          : {})}
         x={rect.x}
         y={rect.y}
         width={rect.width}

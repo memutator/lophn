@@ -4617,7 +4617,10 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
 
   // float chip은 작업 표시줄이 켜져 있으면 거기에, 꺼져 있으면 tab 줄 끝에 그린다.
   const taskbar = quickPrefs.taskbar;
-  const floatChips = desk.floats.map((item) => stripTab(item.tab));
+  const floatChips = desk.floats.map((item) => ({
+    ...stripTab(item.tab),
+    ...(item.behind === true ? { behind: true } : {}),
+  }));
   const iconOfGlobalFloat = (item: GlobalFloatView): ReactNode => {
     const def = tabKindOf(item.tab.kind);
     if (def === undefined) return null;

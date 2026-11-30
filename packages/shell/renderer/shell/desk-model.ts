@@ -1552,20 +1552,20 @@ function withFloats(desk: Desk, floats: readonly FloatTab[]): Desk {
     : { ...desk, floats: next };
 }
 
-/** tabs의 tab을 떠 있는 패널로 만든다(맨 위). 상한이면 그대로다. */
+/**
+ * tabs의 tab을 떠 있는 패널로 만든다(맨 위). 상한이면 그대로다. agent의 tab이면 그 agent의 float 패널(stack)에 보이는 탭으로 든다:
+ * 한 agent의 desk float은 늘 패널 하나라 주인 chip 하나가 패널 하나다.
+ */
 export function floatTab(desk: Desk, key: string, rect: FloatRect): Desk {
   const found = desk.tabs.find((tab) => tab.key === key);
   if (found === undefined || desk.floats.length >= FLOATS_MAX) return desk;
-  const dropped = dropTab(desk, key);
-  return withFloats(dropped, [
-    ...dropped.floats,
-    {
-      tab: { ...found, preview: false },
-      rect,
-      minimized: false,
-      pinned: false,
-    },
-  ]);
+  return openFloatTab(
+    dropTab(desk, key),
+    { ...found, preview: false },
+    rect,
+    false,
+    found.owner,
+  );
 }
 
 /**

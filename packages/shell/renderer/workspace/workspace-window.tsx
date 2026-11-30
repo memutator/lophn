@@ -555,6 +555,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
   const thisComputer = machinesView?.thisComputer?.id ?? null;
   // plugin이 panel·탭 kind·command를 더하거나 빼면 panel 목록, 탭 줄 이름, + menu를 다시 그린다(registry 하나의 구독이 셋을 덮는다).
   const tabKinds = useSlot("shell.tab_kind");
+  useSlot("shell.sidebar_panel");
   const machineLists = useMachineLists();
   // 이 project의 worktree. Explorer 가지, Source Control 대상, + 메뉴 고르기, 탭 꼬리표가 같은 목록을 본다.
   const projectWorktrees = useProjectWorktrees(
@@ -4418,7 +4419,6 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
   const sidebarPanels = sidebarPanelsFor(
     sidebarCtx,
     quickPrefs.sidebarPanelsOff,
-    panelApps,
   );
   const activePanel =
     sidebarPanels.find((item) => item.key === panel) ?? sidebarPanels[0];
@@ -4659,7 +4659,6 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
       <TrayHost
         off={quickPrefs.trayOff}
         order={quickPrefs.trayOrder}
-        screens={panelApps}
         side={side}
       />
     </LocalMachineScope>

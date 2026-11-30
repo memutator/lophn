@@ -5,6 +5,7 @@
 // 창 하나에 registry 하나인 module 값 `windowSlots`는 `window-slots.ts`에 있다. 내장 등록 목록이 .tsx 화면을 import하므로
 // 이 file(node test가 읽는다)이 그 목록을 끌어오지 않게 나눴다.
 import {
+  type AppContribution,
   type FailureCode,
   type FailureInput,
   failureKind,
@@ -14,6 +15,7 @@ import {
   type SlotRegistration,
 } from "../../../protocol/plugins/mod.ts";
 import type { Disposable } from "../commands/registry.ts";
+import type { AppRender } from "./converters.ts";
 
 // 사람이 고르는 keyed slot. 같은 key에 여럿이 서므로 내장 key를 가리는 거절이 없다.
 const PICKED_SLOTS: ReadonlySet<SlotName> = new Set(["shell.file_viewer"]);
@@ -56,7 +58,7 @@ interface Entry {
   seq: number;
 }
 
-const owner = (registration: SlotRegistration): string =>
+export const registrationOwnerId = (registration: SlotRegistration): string =>
   registration.owner.kind === "plugin"
     ? registration.owner.plugin
     : registration.owner.kind === "app"
@@ -70,7 +72,9 @@ function byPlace(a: Entry, b: Entry): number {
   return (
     b.registration.priority - a.registration.priority ||
     rank(a) - rank(b) ||
-    owner(a.registration).localeCompare(owner(b.registration)) ||
+    registrationOwnerId(a.registration).localeCompare(
+      registrationOwnerId(b.registration),
+    ) ||
     a.seq - b.seq
   );
 }
@@ -186,7 +190,8 @@ export function createSlotRegistry(options: {
     replacePlugin(plugin, registrations) {
       load();
       const had = remove(
-        (one) => one.owner.kind === "plugin" && one.owner.plugin === plugin,
+        (one) =>
+          one.owner.kind !== "builtin" && registrationOwnerId(one) === plugin,
       );
       let added = false;
       for (const registration of registrations) {
@@ -274,5 +279,19 @@ export function createSlotRegistry(options: {
       };
     },
     version: () => version,
+  };
+}
+
+export function appRegistration<K extends AppContribution["kind"]>(
+  slot: SlotName,
+  render: AppRender<K>,
+): SlotRegistration {
+  return {
+    slot,
+    owner: { kind: "app", app: render.app, release: render.release },
+    contribution: render.contribution.id,
+    title: render.contribution.title,
+    priority: 0,
+    render,
   };
 }

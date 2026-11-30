@@ -9,9 +9,10 @@ import {
   useSyncExternalStore,
 } from "react";
 import * as jsxRuntime from "react/jsx-runtime";
-
 import type { Clock } from "../../../base/mod.ts";
+import { appCallTool } from "../../../protocol/apps/calls/call.ts";
 import {
+  type AppContribution,
   type Contribution,
   type FailureCode,
   failureKind,
@@ -22,6 +23,7 @@ import {
   pluginsList,
   type SlotName,
   type SlotRegistration,
+  valuePlaceSlot,
 } from "../../../protocol/plugins/mod.ts";
 import type { CoreSource } from "../desktop/connection/connection.ts";
 import {
@@ -29,7 +31,12 @@ import {
   readsOf,
   useFollowedRead,
 } from "../desktop/connection/core-read.ts";
-import { CONVERTERS } from "./converters.ts";
+import {
+  APP_CONVERTERS,
+  type AppConverter,
+  type AppConverterContext,
+  CONVERTERS,
+} from "./converters.ts";
 import {
   reportFailure,
   reportRegistrations,
@@ -94,12 +101,15 @@ export function usePluginsLoaded(): boolean {
 const WATCHED = [...readsOf(pluginsList, {}), "settings" as const];
 
 // place가 slot 이름이다. component 말고는 기여 종류가 자리를 정한다.
-const KIND_SLOT: Partial<Record<Contribution["kind"], SlotName>> = {
+const KIND_SLOT: Partial<
+  Record<Contribution["kind"] | AppContribution["kind"], SlotName>
+> = {
   sidebar_panel: "shell.sidebar_panel",
   tab_kind: "shell.tab_kind",
   command: "shell.command",
   file_viewer: "shell.file_viewer",
   sidebar_view: "shell.sidebar_view",
+  tray: "shell.tray",
 };
 
 function failureOf(
@@ -111,8 +121,8 @@ function failureOf(
 ) {
   return {
     kind: failureKind(code, { builtin: false, pluginOff: false }),
-    plugin: entry.id,
-    app: null,
+    plugin: entry.owner.kind === "machine" ? entry.id : null,
+    app: entry.owner.kind === "app" ? entry.owner.app : null,
     contribution,
     place,
     code,
@@ -149,10 +159,12 @@ export function PluginLoader({
   core,
   window: windowId,
   clock,
+  appOnly = false,
 }: {
   core: CoreSource;
   window: string;
   clock: Clock;
+  appOnly?: boolean;
 }) {
   const registry = useSlotRegistry();
   const { loaded: read } = useFollowedRead(
@@ -161,6 +173,7 @@ export function PluginLoader({
     "plugins-list",
   );
   const current = useRef(new Map<PluginId, Loaded>());
+  const apps = useRef(new Map<string, string>());
 
   useEffect(
     () => startPluginReports({ core, window: windowId, clock }),
@@ -193,9 +206,73 @@ export function PluginLoader({
     setPluginSettings(
       Object.fromEntries(listed.map((entry) => [entry.id, entry.settings])),
     );
+    const appEntries = listed.filter(
+      (entry) => entry.owner.kind === "app" && entry.state === "on",
+    );
+    const appIds = new Set(appEntries.map((entry) => entry.id));
+    for (const id of apps.current.keys()) {
+      if (appIds.has(id)) continue;
+      registry.replacePlugin(id, []);
+      apps.current.delete(id);
+    }
+    for (const entry of appEntries) {
+      if (entry.owner.kind !== "app") continue;
+      const { app, release } = entry.owner;
+      const signature = JSON.stringify([
+        release,
+        entry.name,
+        entry.contributes,
+      ]);
+      if (apps.current.get(app) === signature) continue;
+      apps.current.set(app, signature);
+      const ctx: AppConverterContext = {
+        app,
+        release,
+        name: entry.name,
+        async callApp(command, input) {
+          const called = await readRoute(core, appCallTool, {
+            target: { mode: "live", app, release },
+            kind: "command",
+            name: command,
+            input,
+            caller: { kind: "person", view_session: windowId },
+          });
+          if (!called.ok || called.value.outcome.status !== "succeeded") {
+            throw new Error(`app command ${command} is unavailable`);
+          }
+        },
+      };
+      const registrations: SlotRegistration[] = [];
+      for (const contribution of entry.contributes as AppContribution[]) {
+        const convert = APP_CONVERTERS[contribution.kind] as AppConverter<
+          AppContribution["kind"]
+        >;
+        try {
+          registrations.push(...convert(contribution, ctx));
+        } catch (thrown) {
+          reportFailure(
+            failureOf(
+              entry,
+              "declaration_invalid",
+              contribution.kind === "value"
+                ? valuePlaceSlot(contribution.place)
+                : (KIND_SLOT[contribution.kind] ?? contribution.kind),
+              contribution.id,
+              thrown,
+            ),
+          );
+        }
+      }
+      registry.replacePlugin(app, registrations);
+    }
     const wanted = new Map<PluginId, PluginEntry & { ui: { url: string } }>();
     for (const entry of listed) {
-      if (entry.state === "on" && entry.ui !== null) {
+      if (
+        !appOnly &&
+        entry.owner.kind === "machine" &&
+        entry.state === "on" &&
+        entry.ui !== null
+      ) {
         wanted.set(entry.id, { ...entry, ui: entry.ui });
       }
     }
@@ -310,11 +387,12 @@ export function PluginLoader({
         });
       });
     }
-  }, [read, registry]);
+  }, [read, registry, core, windowId, appOnly]);
 
   // 이 loader가 내려가면 실은 것을 모두 내린다.
   useEffect(() => {
     const loadedNow = current.current;
+    const appRegistrations = apps.current;
     return () => {
       for (const [plugin, one] of loadedNow) {
         registry.replacePlugin(plugin, []);
@@ -322,6 +400,9 @@ export function PluginLoader({
         modules.delete(plugin);
       }
       loadedNow.clear();
+      for (const app of appRegistrations.keys())
+        registry.replacePlugin(app, []);
+      appRegistrations.clear();
     };
   }, [registry]);
 

@@ -673,17 +673,33 @@ test("앱을 지우면 실제 ledger의 전체 step 위에서 그 앱의 기록,
         [`${A}`]: { open: "dock" },
         [`${B}`]: { open: "dock" },
       },
+      "shell.file_viewers": {
+        txt: `app.${A}.view`,
+        md: `app.${B}.view`,
+        png: "builtin:image",
+      },
+      "shell.keybindings": {
+        mac: {
+          [`app.${A}.open`]: ["Cmd+KeyU"],
+          [`app.${B}.open`]: ["Cmd+KeyI"],
+        },
+        other: {
+          [`app.${A}.open`]: ["Ctrl+KeyU"],
+          [`app.panel:${A}`]: ["Ctrl+KeyO"],
+          "tab.next": ["Ctrl+Tab"],
+        },
+      },
       "shell.sidebar_panels_off": [
-        { app: A, screen: "s" },
-        { app: B, screen: "s" },
+        { app: A, contribution: "s" },
+        { app: B, contribution: "s" },
       ],
       "shell.tray_off": [
-        { app: A, screen: "s" },
-        { app: B, screen: "s" },
+        { app: A, contribution: "s" },
+        { app: B, contribution: "s" },
       ],
       "shell.tray_order": [
-        { app: A, screen: "s" },
-        { app: B, screen: "s" },
+        { app: A, contribution: "s" },
+        { app: B, contribution: "s" },
       ],
     };
     const settingsUpdate = (
@@ -922,12 +938,24 @@ test("앱을 지우면 실제 ledger의 전체 step 위에서 그 앱의 기록,
     assert.deepStrictEqual(settings["shell.app_launch"], {
       [`${B}`]: { open: "dock" },
     });
+    assert.deepStrictEqual(settings["shell.file_viewers"], {
+      md: `app.${B}.view`,
+      png: "builtin:image",
+    });
+    assert.deepStrictEqual(settings["shell.keybindings"], {
+      mac: { [`app.${B}.open`]: ["Cmd+KeyI"] },
+      other: { "tab.next": ["Ctrl+Tab"] },
+    });
     for (const key of [
       "shell.sidebar_panels_off",
       "shell.tray_off",
       "shell.tray_order",
     ]) {
-      assert.deepStrictEqual(settings[key], [{ app: B, screen: "s" }], key);
+      assert.deepStrictEqual(
+        settings[key],
+        [{ app: B, contribution: "s" }],
+        key,
+      );
     }
   } finally {
     await rm(root, { recursive: true, force: true });

@@ -707,6 +707,8 @@ flows:
     docs: [architecture/app-call.md]
 
 links:
+  - {entry: "sdk:cap-notify/setValue", flow: plugin-value-set}
+  - {entry: "sdk:cap-notify/clearValue", flow: plugin-value-set}
   - {entry: "sdk:cap-problem/reportProblem", flow: app-log-write}
   - {entry: "sdk:app-ui/useKeepAlive", flow: app-page-hints}
   - {entry: "sdk:app-ui/useSurfaceAction", flow: conversation-app-component}

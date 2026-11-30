@@ -23,6 +23,13 @@ export function stateLineOf(entry: PluginEntry): StateLine {
   const detail = entry.problem?.message ?? null;
   switch (entry.state) {
     case "on":
+      if (entry.owner.kind === "app") {
+        return {
+          label: "settings.plugins.state-on",
+          tone: detail === null ? "good" : "warning",
+          detail,
+        };
+      }
       return entry.problem === null
         ? { label: "settings.plugins.state-on", tone: "good", detail: null }
         : {
@@ -55,12 +62,15 @@ export function stateLineOf(entry: PluginEntry): StateLine {
 
 /** [Trust]는 지금 hash를 승인하지 않은 plugin(믿지 않음, 내용이 바뀜)에 있다. */
 export function canTrust(entry: PluginEntry): boolean {
-  return entry.state === "untrusted" || entry.state === "changed";
+  return (
+    entry.owner.kind === "machine" &&
+    (entry.state === "untrusted" || entry.state === "changed")
+  );
 }
 
 /** 승인한 hash가 남아 있으면 [Untrust]로 거둘 수 있다. */
 export function canUntrust(entry: PluginEntry): boolean {
-  return entry.trusted_sha256 !== null;
+  return entry.owner.kind === "machine" && entry.trusted_sha256 !== null;
 }
 
 export interface FormField {
@@ -71,6 +81,7 @@ export interface FormField {
 
 /** `setting` 기여에서 만든 form 줄. 이 기계가 가진 plugin만 설정을 선언한다. */
 export function formFieldsOf(entry: PluginEntry): FormField[] {
+  if (entry.owner.kind === "app") return [];
   return entry.contributes
     .filter((one): one is SettingField => one.kind === "setting")
     .map((field) => ({

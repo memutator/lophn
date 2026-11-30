@@ -12,11 +12,16 @@ import {
   pluginLogLineSchema,
 } from "./failures.ts";
 import { HOOK_INPUT, HOOK_OUTPUT } from "./hooks.ts";
-import { contributionIdSchema, pluginIdSchema } from "./ids.ts";
+import {
+  contributionIdSchema,
+  pluginEntryIdSchema,
+  pluginIdSchema,
+} from "./ids.ts";
 import { pluginSettingValuesSchema } from "./settings.ts";
 import { SLOT_FORMS, slotNameSchema } from "./slots.ts";
 import {
   pluginActionInputSchema,
+  pluginSetValueInputSchema,
   pluginValueSchema,
   valuePlaceSchema,
 } from "./values.ts";
@@ -48,7 +53,7 @@ export type Issue = z.infer<typeof issueSchema>;
 // `enabled: false`면 믿음이나 검사와 상관없이 아무것도 싣지 않고 `state`는 `off`다(`off`가 `untrusted`·`changed`·`invalid`보다 앞선다).
 // `enabled`는 따로 실어 Settings가 `state`에서 켜짐을 짐작하지 않게 한다.
 export const pluginEntrySchema = z.strictObject({
-  id: pluginIdSchema,
+  id: pluginEntryIdSchema,
   owner: z.discriminatedUnion("kind", [
     z.strictObject({ kind: z.literal("machine") }),
     z.strictObject({
@@ -108,7 +113,7 @@ export const pluginsStatus = defineRead({
   resource: "plugins",
   method: "status",
   name: "plugins.status",
-  input: z.strictObject({ plugin: pluginIdSchema }),
+  input: z.strictObject({ plugin: pluginEntryIdSchema }),
   output: pluginEntrySchema.extend({
     contributions: z.array(
       z.strictObject({
@@ -130,7 +135,7 @@ export const pluginsTrust = defineMemory({
   resource: "plugins",
   method: "trust",
   name: "plugins.trust",
-  input: z.strictObject({ plugin: pluginIdSchema, sha256: sha256Schema }),
+  input: z.strictObject({ plugin: pluginEntryIdSchema, sha256: sha256Schema }),
   output: z.object({ trusted: z.literal(true) }),
   changes: ["plugins"],
   actors: ["user"],
@@ -147,7 +152,7 @@ export const pluginsUntrust = defineMemory({
   resource: "plugins",
   method: "untrust",
   name: "plugins.untrust",
-  input: z.strictObject({ plugin: pluginIdSchema }),
+  input: z.strictObject({ plugin: pluginEntryIdSchema }),
   output: z.object({ trusted: z.literal(false) }),
   changes: ["plugins"],
   actors: ["user"],
@@ -160,7 +165,7 @@ export const pluginsSetEnabled = defineMemory({
   method: "set_enabled",
   name: "plugins.set_enabled",
   input: z.strictObject({
-    plugin: z.union([pluginIdSchema, z.literal("*")]),
+    plugin: z.union([pluginEntryIdSchema, z.literal("*")]),
     enabled: z.boolean(),
   }),
   output: z.object({ plugins: z.array(pluginIdSchema) }),
@@ -173,7 +178,7 @@ export const pluginsReload = defineMemory({
   resource: "plugins",
   method: "reload",
   name: "plugins.reload",
-  input: z.strictObject({ plugin: pluginIdSchema }),
+  input: z.strictObject({ plugin: pluginEntryIdSchema }),
   output: z.object({
     check: z.array(issueSchema),
     bundle: z.union([z.enum(["ok", "none"]), pluginFailureSchema]),
@@ -259,6 +264,17 @@ export const pluginsValues = defineRead({
   reads: ["plugin_values"],
   actors: ["user"],
   errors: ["invalid_input", "forbidden"],
+});
+
+export const pluginsSetValue = defineMemory({
+  resource: "plugins",
+  method: "set_value",
+  name: "plugins.set_value",
+  input: pluginSetValueInputSchema,
+  output: z.object({ set: z.literal(true) }),
+  changes: [],
+  actors: ["app"],
+  errors: ["invalid_input", "forbidden", "not_found", "conflict"],
 });
 
 // surface의 단추가 누른 것을 owner에게 보낸다. 값은 상태가 아니라 `changes`가 없다.
@@ -374,6 +390,7 @@ export const PLUGIN_ROUTES = [
   pluginsLogs,
   pluginsSlots,
   pluginsValues,
+  pluginsSetValue,
   pluginsAction,
   pluginsBundle,
   pluginsReport,

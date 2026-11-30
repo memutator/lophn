@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CONTRIBUTION_ID } from "../apps/declaration/types.ts";
+import { appIdSchema } from "../projects/values.ts";
 
 // declaration.ts가 다시 내보낸다. slot·값·실패 file이 declaration.ts를 import하면 서로 돌아 물리므로 식별자만 따로 둔다.
 
@@ -11,6 +12,7 @@ export { CONTRIBUTION_ID };
 export const EXPORT_NAME = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
 
 export const pluginIdSchema = z.string().regex(PLUGIN_ID);
+export const pluginEntryIdSchema = z.union([pluginIdSchema, appIdSchema]);
 export type PluginId = z.infer<typeof pluginIdSchema>;
 
 export const contributionIdSchema = z.string().regex(CONTRIBUTION_ID);

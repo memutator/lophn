@@ -16,7 +16,6 @@ import type { OverlayApi } from "../../ipc/overlay.ts";
 import type { IntentApi } from "../../ipc/shortcuts.ts";
 import { AppWindow } from "../app-frame/app-window.tsx";
 import { WorkspaceViewsProvider } from "../app-frame/workspace-views.tsx";
-import { AppKeyContributions } from "../commands/app-keys.ts";
 import { CommandsProvider } from "../commands/react.tsx";
 import { createWindowCommands } from "../commands/window.ts";
 import { PluginLoader } from "../plugins/loader.tsx";
@@ -561,7 +560,6 @@ export function Desktop({
     <SidebarMemoryProvider memory={sidebarMemory}>
       <TrayMemoryProvider memory={trayMemory}>
         <CommandsProvider value={commands}>
-          <AppKeyContributions />
           <PaletteProvider deps={palette} onHome={home}>
             <DefaultToastHandler
               openSession={openSession}
@@ -634,12 +632,15 @@ export function Desktop({
     ) : (
       tree
     );
-  // 이 컴퓨터의 plugin ui는 창마다 한 번 싣는다. 앱 전용 창은 shell 자리가 없어 싣지 않는다.
+  // 앱 전용 창도 앱 key 기여를 읽는다. 기계 plugin의 ui는 shell 창에서만 싣는다.
   return (
     <SlotRegistryProvider registry={windowSlots}>
-      {route.space === "app-window" ? null : (
-        <PluginLoader core={source} window={windowId} clock={systemClock} />
-      )}
+      <PluginLoader
+        core={source}
+        window={windowId}
+        clock={systemClock}
+        appOnly={route.space === "app-window"}
+      />
       {connected}
     </SlotRegistryProvider>
   );

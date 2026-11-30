@@ -1,16 +1,16 @@
-// 오른쪽 sidebar의 panel 목록. 내장 panel, (사람이 끄지 않은) 앱 sidebar 화면, plugin panel이 같은 모양(SidebarPanel)으로 한 목록에 선다.
+// 오른쪽 sidebar의 panel 목록. 내장 panel, (사람이 끄지 않은) 앱 sidebar 기여, plugin panel이 같은 모양(SidebarPanel)으로 한 목록에 선다.
 // title bar의 panel icon tab과 sidebar 본문은 "지금 workspace 종류로 거른 목록"만 본다.
 
 import { t } from "@lophn/i18n";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import type { JsonObject } from "../../../../protocol/base/json-values.ts";
 import { useNotRunningFailure } from "../../app-frame/app-not-running.tsx";
 import {
   HeadControls,
   HeadSlotScope,
   useHeadSlot,
 } from "../../app-frame/app-tab-head.tsx";
-import type { AppScreens, ScreensRead } from "../../app-frame/app-views.tsx";
 import { useAppViews, useAppWorkspace } from "../../app-frame/app-views.tsx";
 import { EmbeddedView } from "../../app-frame/embedded-view.tsx";
 import type { JobsSource } from "../../desktop/jobs/source.ts";
@@ -18,8 +18,9 @@ import {
   LocalMachineScope,
   type MachineRef,
 } from "../../desktop/machines/scope.tsx";
-import type { SidebarPanelPick } from "../../desktop/settings/quick-launch/source.ts";
+import type { ContributionPick } from "../../desktop/settings/quick-launch/source.ts";
 import { shellIcons } from "../../icons/mod.ts";
+import type { AppRender } from "../../plugins/converters.ts";
 import { windowSlots } from "../../plugins/window-slots.ts";
 import { PanelActions, RightSidebar } from "../../shell/right-sidebar.tsx";
 import type { WorkspacesPanelProps } from "../../shell/workspaces-panel.tsx";
@@ -89,8 +90,8 @@ export interface SidebarPanel {
   readonly render: (ctx: SidebarCtx) => ReactNode;
 }
 
-export const appPanelKey = (app: string, screen: string) =>
-  `app:${app}:${screen}`;
+export const appPanelKey = (app: string, contribution: string) =>
+  `app:${app}:${contribution}`;
 
 /** 앱 sidebar panel의 view를 숨겨 두는 보관 key. 탭 key가 아니라 창이 떠날 때까지 산다. */
 export const SIDEBAR_KEEP_PREFIX = "sidebar:";
@@ -98,7 +99,8 @@ export const SIDEBAR_KEEP_PREFIX = "sidebar:";
 function AppSidebarBody(props: {
   app: string;
   release: string;
-  screen: string;
+  contribution: string;
+  params: JsonObject;
   label: string;
 }) {
   const deps = useAppViews();
@@ -110,7 +112,7 @@ function AppSidebarBody(props: {
   return (
     <RightSidebar
       title={props.label}
-      panel={appPanelKey(props.app, props.screen)}
+      panel={appPanelKey(props.app, props.contribution)}
     >
       <PanelActions>
         <HeadControls spec={head} />
@@ -122,9 +124,10 @@ function AppSidebarBody(props: {
           mode="live"
           release={props.release}
           place="sidebar"
+          params={props.params}
           workspace={workspace}
           label={props.label}
-          keepKey={`${SIDEBAR_KEEP_PREFIX}${props.app}:${props.screen}`}
+          keepKey={`${SIDEBAR_KEEP_PREFIX}${props.app}:${props.contribution}`}
           tabHead
           renderFailure={notRunning.renderFailure}
           onState={notRunning.onOpened}
@@ -134,64 +137,52 @@ function AppSidebarBody(props: {
   );
 }
 
-/** 설치된 앱의 `sidebar` 자리 화면 가운데 사람이 끄지 않은 것. 앱이 지워졌거나 화면이 없어졌으면 빠진다. */
-function appPanels(
-  off: readonly SidebarPanelPick[],
-  read: ScreensRead | null,
-): readonly SidebarPanel[] {
-  if (read === null || !read.ok) return [];
-  return read.value.flatMap((app: AppScreens) =>
-    app.screens.flatMap((screen) => {
-      const pick = { app: app.app, screen: screen.key };
-      if (!screen.places.includes("sidebar")) return [];
-      if (
-        off.some((item) => item.app === pick.app && item.screen === pick.screen)
-      )
-        return [];
-      return [
-        {
-          key: appPanelKey(pick.app, pick.screen),
-          label: screen.label,
-          icon: shellIcons.app,
-          app: pick.app,
-          machine: null,
-          kinds: ["project", "home", "app"],
-          render: () => (
-            <LocalMachineScope key={appPanelKey(pick.app, pick.screen)}>
-              <AppSidebarBody
-                app={pick.app}
-                release={app.release}
-                screen={pick.screen}
-                label={screen.label}
-              />
-            </LocalMachineScope>
-          ),
-        } satisfies SidebarPanel,
-      ];
-    }),
-  );
-}
-
-/**
- * 지금 workspace 종류의 panel 목록. 내장 panel(slot `shell.sidebar_panel`의 내장 등록, 서는 순서가 지금 순서다), 앱 sidebar panel,
- * plugin panel 순서다.
- */
+/** 지금 workspace에서 열 수 있는 sidebar panel. */
 export function sidebarPanelsFor(
   ctx: SidebarCtx,
-  off: readonly SidebarPanelPick[],
-  screens: ScreensRead | null,
+  off: readonly ContributionPick[],
 ): readonly SidebarPanel[] {
   const registrations = windowSlots.resolve("shell.sidebar_panel");
-  const builtin = registrations
-    .filter((one) => one.owner.kind === "builtin")
-    .map((one): SidebarPanel => {
-      const def = one.render as BuiltinPanelDef;
-      return { ...def, label: t(def.labelKey) };
-    });
-  const plugins = registrations
-    .filter((one) => one.owner.kind !== "builtin")
-    .map(pluginPanel);
-  return [...builtin, ...appPanels(off, screens), ...plugins].filter(
+  const panels = registrations.flatMap((registration): SidebarPanel[] => {
+    if (registration.owner.kind === "builtin") {
+      const def = registration.render as BuiltinPanelDef;
+      return [{ ...def, label: t(def.labelKey) }];
+    }
+    if (registration.owner.kind === "plugin")
+      return [pluginPanel(registration)];
+    const { app, release } = registration.owner;
+    const { contribution } = registration.render as AppRender<"sidebar_panel">;
+    if (
+      off.some(
+        (item) => item.app === app && item.contribution === contribution.id,
+      )
+    ) {
+      return [];
+    }
+    const key = appPanelKey(app, contribution.id);
+    return [
+      {
+        key,
+        label: contribution.title,
+        icon: shellIcons.app,
+        app,
+        machine: null,
+        kinds: contribution.workspaces,
+        render: () => (
+          <LocalMachineScope key={key}>
+            <AppSidebarBody
+              app={app}
+              release={release}
+              contribution={contribution.id}
+              label={contribution.title}
+              params={contribution.body.app_screen.args ?? {}}
+            />
+          </LocalMachineScope>
+        ),
+      },
+    ];
+  });
+  return panels.filter(
     (panel) =>
       panel.kinds.includes(ctx.kind) && (panel.available?.(ctx) ?? true),
   );

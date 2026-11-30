@@ -1,21 +1,26 @@
 area: plugins
 flows:
   - id: plugin-read
-    title: agent가 기계가 가진 plugin의 목록, 상태 한 줄, 실패, log를 읽는다
+    title: agent가 앱과 기계의 plugin 목록, 기계 plugin의 상태, 실패, log를 읽는다
     actor: agent
     entries: [route:plugins/list, route:plugins/status, route:plugins/failures, route:plugins/logs]
     boundary: [plugin-host, core-api]
     code: [packages/core/plugins/routes.ts, packages/core/plugins/host.ts, packages/core/plugins/records.ts, packages/core/main/daemon/wiring/plugins.ts]
     steps:
-      - "list는 core 메모리의 plugin 줄 전부(꺼진 것, 믿지 않은 것, 틀린 것까지)를 돌려준다."
+      - "list는 기계 plugin과 보관하지 않은 앱 active release의 plugin 선언을 한 목록으로 돌려준다."
+      - "앱 기여를 다시 검사해 틀린 것과 같은 종류에서 id가 겹친 기여만 빼고 problem을 단다. 지난 기여가 있으면 on이다."
+      - "앱 보관·되살림·지움·release 변경 때 목록을 다시 읽고 바뀌면 StateChanged plugins를 낸다."
       - "status는 한 plugin의 줄에 기여마다의 상태(plugin이 on이 아니거나 지금 hash에서 `declaration_invalid` 실패가 있으면 off, 창이 `fallback`이라 보고했으면 fallback, 아니면 on), backend 상태, 최근 실패 20줄을 더한다."
       - "failures와 logs는 `<data root>/logs/plugins/`의 file(`.1`, 본 file 순)을 읽어 `since`부터 가장 최근 `limit`줄을 준다. plugin을 주면 있는 plugin인지 먼저 본다."
     outcomes:
       - id: ok
         observe: [response]
+      - id: app-declaration-problem
+        when: "앱의 틀린 기여가 빠지고 나머지는 목록에 남는다"
+        observe: [response]
       - id: not_found
         code: not_found
-        when: "status의 plugin, failures에 준 plugin, logs의 plugin이 목록에 없음"
+        when: "status의 plugin, failures에 준 plugin, logs의 plugin이 목록에 없거나 status에 앱 id를 주었다"
         observe: [response]
     crosses_process: false
     docs: [architecture/plugin.md, architecture/observability.md]
@@ -77,7 +82,7 @@ flows:
         observe: [response]
       - id: not_found
         code: not_found
-        when: "그 이름의 plugin 폴더가 없음"
+        when: "그 이름의 기계 plugin 폴더가 없거나 앱 id를 주었다"
         observe: [response]
       - id: conflict
         code: conflict
@@ -98,7 +103,7 @@ flows:
     boundary: [plugin-host, core-api]
     code: [packages/core/plugins/routes.ts, packages/core/plugins/lifecycle.ts, packages/core/main/daemon/wiring/plugins.ts]
     steps:
-      - "plugin 하나나 `*`(지금 발견한 plugin 전부)의 `plugins.off`를 고친다. 없는 plugin id는 not_found다."
+      - "plugin 하나나 `*`(지금 발견한 기계 plugin 전부)의 `plugins.off`를 고친다. 없는 plugin id는 not_found다."
       - "다시 읽고, 끈 것은 backend를 멈추고 값을 지우며, 켠 것은 믿고 있으면(on) ui를 묶고 backend를 띄운다(`failed`였으면 다시 띄운다). 끔이 믿음과 선언 검사보다 앞선다."
       - "결과는 바꾼 뒤의 `plugins.off`다."
     outcomes:
@@ -106,7 +111,7 @@ flows:
         observe: ["disk:settings.json", "event:StateChanged", "process:plugin-backend", response]
       - id: not_found
         code: not_found
-        when: "id를 준 plugin이 목록에 없음"
+        when: "id를 준 기계 plugin이 목록에 없거나 앱 id를 주었다"
         observe: [response]
       - id: unavailable
         code: unavailable
@@ -130,7 +135,7 @@ flows:
         observe: ["event:StateChanged", "process:plugin-backend", response]
       - id: not_found
         code: not_found
-        when: "그 이름의 plugin 폴더가 없음"
+        when: "그 이름의 기계 plugin 폴더가 없거나 앱 id를 주었다"
         observe: [response]
     crosses_process: true
     docs: [architecture/plugin.md]
@@ -161,22 +166,57 @@ flows:
     risk: [permission, sandbox]
     docs: [architecture/plugin.md]
 
+  - id: plugin-value-set
+    title: 운영 앱이 자기 value 기여에 surface를 내거나 지운다
+    actor: app
+    entries: [route:plugins/set_value]
+    boundary: [app-capability, plugin-host, core-api]
+    code: [packages/core/apps/permissions/broker/notify.ts, packages/core/plugins/routes.ts, packages/core/plugins/values.ts]
+    steps:
+      - "SDK가 notify broker로 기여 id와 target, surface를 보낸다. broker가 현재 release와 notify.send를 확인하고 그 자식 자격으로 core를 부른다."
+      - "core는 자격으로 앱을 정하고 선언에 있는 value 기여와 자격의 release가 맞는지 본다."
+      - "16 KiB, 주인마다 500개 한도 안의 값을 메모리에 쓰거나 surface가 null이면 지운다. 보관·지움·release 변경 때 그 앱의 값은 지운다."
+    outcomes:
+      - id: set
+        observe: [response, event:StateChanged]
+      - id: cleared
+        observe: [response, event:StateChanged]
+      - id: forbidden
+        code: forbidden
+        when: "운영 앱 자격이 아니거나 broker에서 notify.send가 허락되지 않음"
+        observe: [response]
+      - id: invalid_input
+        code: invalid_input
+        when: "자기 value 기여가 아니거나 값의 상한을 넘음"
+        observe: [response]
+      - id: conflict
+        code: conflict
+        when: "자격과 기여가 가리키는 release가 다름"
+        observe: [response]
+    declared_only: [not_found]
+    unclear: ["없는 앱·기여는 invalid_input이며 set_value는 not_found를 내지 않는다."]
+    crosses_process: false
+    risk: [permission]
+    docs: [architecture/plugin.md, architecture/app-notice.md]
+
   - id: plugin-action
-    title: 사람이 값 surface의 단추를 눌러 그 값을 낸 plugin backend에 action을 보낸다
+    title: 사람이 값 surface의 단추를 눌러 그 주인의 action을 부른다
     actor: person
     entries: [route:plugins/action]
     boundary: [plugin-host, core-api]
-    code: [packages/core/plugins/routes.ts, packages/core/plugins/backends.ts]
+    code: [packages/core/plugins/routes.ts, packages/core/plugins/backends.ts, packages/core/main/daemon/wiring/plugins.ts]
     steps:
       - "이 컴퓨터의 사람 자격만 받는다. agent와 기기 자격은 forbidden이다."
-      - "owner가 앱이면 not_found다(앱이 가진 plugin의 action은 앱 선언 쪽이 잇는다). 켜진 plugin이 아니어도 not_found다."
-      - "backend가 돌고 있으면 `action` 메시지를 보낸다. 돌지 않으면 쌓지 않고 unavailable이다."
+      - "앱 값은 기여에 적힌 on_action.app_command만 해당 release로 고정해 {target, action}을 보내며, active release가 바뀌었으면 unavailable이다."
+      - "켜진 기계 plugin의 backend가 돌고 있으면 action 메시지를 보낸다. 돌지 않으면 unavailable이다."
     outcomes:
       - id: ok
         observe: ["process:plugin-backend", response]
+      - id: ran
+        observe: ["process:app", response]
       - id: not_found
         code: not_found
-        when: "owner가 앱이거나, plugin이 목록에 없거나 on이 아님"
+        when: "plugin이 켜져 있지 않거나 앱에 action을 선언한 value 기여가 없음"
         observe: [response]
       - id: forbidden
         code: forbidden
@@ -184,9 +224,10 @@ flows:
         observe: [response]
       - id: unavailable
         code: unavailable
-        when: "plugin backend가 돌고 있지 않음(보내지 않는다)"
+        when: "plugin backend가 꺼졌거나 앱 release가 바뀌었거나 앱 command를 끝내지 못함"
         observe: [response]
     crosses_process: true
+    risk: [permission]
     docs: [architecture/plugin.md]
 
   - id: plugin-report

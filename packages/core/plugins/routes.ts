@@ -1,5 +1,8 @@
 import type { Clock } from "../../base/mod.ts";
 import { err, ok, type Result } from "../../base/mod.ts";
+import { parseActor } from "../../protocol/base/actor.ts";
+import type { JsonObject } from "../../protocol/base/json-values.ts";
+import { PLUGIN_ID } from "../../protocol/plugins/ids.ts";
 import {
   type PluginTrustEntry,
   pluginsAction,
@@ -10,6 +13,7 @@ import {
   pluginsReload,
   pluginsReport,
   pluginsSetEnabled,
+  pluginsSetValue,
   pluginsSlots,
   pluginsStatus,
   pluginsTrust,
@@ -36,6 +40,13 @@ export const RENDER_WAIT_MS = 3_000;
 
 export type PluginRouteDeps = {
   host: PluginHost;
+  callApp(
+    app: string,
+    release: string,
+    command: string,
+    input: JsonObject,
+    contribution: string,
+  ): Promise<Result<void>>;
   backends: PluginBackends;
   failures: PluginFailures;
   logs: PluginLogs;
@@ -90,7 +101,7 @@ export function createPluginRoutes(deps: PluginRouteDeps): {
   const status: ReadHandler = async (_who, raw) => {
     const { plugin } = pluginsStatus.input.parse(raw);
     const entry = host.entry(plugin);
-    if (entry === undefined) return unknown(plugin);
+    if (entry?.owner.kind !== "machine") return unknown(plugin);
     const failed = deps.failures.inHash(plugin, entry.sha256);
     const fallbacks = deps.reports.registrations();
     const stateOf = (id: string): "on" | "fallback" | "off" => {
@@ -151,7 +162,8 @@ export function createPluginRoutes(deps: PluginRouteDeps): {
     const { plugin, sha256 } = pluginsTrust.input.parse(raw);
     const entry = host.entry(plugin);
     const source = host.source(plugin);
-    if (entry === undefined || source === undefined) return unknown(plugin);
+    if (entry?.owner.kind !== "machine" || source === undefined)
+      return unknown(plugin);
     // 사람이 본 hash가 지금 폴더의 hash와 같을 때만 믿는다. 본 뒤에 바뀐 file은 믿지 않는다.
     const now = await hashPluginFolder(source.dir, deps.fs);
     if (now.sha256 === null || entry.state === "invalid") {
@@ -182,7 +194,7 @@ export function createPluginRoutes(deps: PluginRouteDeps): {
     const local = localHuman(who);
     if (!local.ok) return local;
     const { plugin } = pluginsUntrust.input.parse(raw);
-    if (host.entry(plugin) === undefined) return unknown(plugin);
+    if (host.entry(plugin)?.owner.kind !== "machine") return unknown(plugin);
     const saved = deps.trust.save(
       deps.trust.get().filter((one) => one.plugin !== plugin),
     );
@@ -195,8 +207,13 @@ export function createPluginRoutes(deps: PluginRouteDeps): {
   const setEnabled: MemoryHandler = async (_who, raw) => {
     const { plugin, enabled } = pluginsSetEnabled.input.parse(raw);
     const ids =
-      plugin === "*" ? host.entries().map((entry) => entry.id) : [plugin];
-    if (plugin !== "*" && host.entry(plugin) === undefined) {
+      plugin === "*"
+        ? host
+            .entries()
+            .filter((entry) => entry.owner.kind === "machine")
+            .map((entry) => entry.id)
+        : [plugin];
+    if (plugin !== "*" && host.entry(plugin)?.owner.kind !== "machine") {
       return unknown(plugin);
     }
     const off = deps.off.get().filter((id) => !ids.includes(id));
@@ -211,6 +228,7 @@ export function createPluginRoutes(deps: PluginRouteDeps): {
 
   const reload: MemoryHandler = async (_who, raw) => {
     const { plugin } = pluginsReload.input.parse(raw);
+    if (!PLUGIN_ID.test(plugin)) return unknown(plugin);
     await host.rescan(plugin);
     const found = host.entry(plugin);
     if (found === undefined) return unknown(plugin);
@@ -249,13 +267,64 @@ export function createPluginRoutes(deps: PluginRouteDeps): {
     return ok({ content_type: "text/javascript", text: built.js });
   };
 
-  const action: MemoryHandler = (who, raw) => {
+  const setValue: MemoryHandler = (who, raw) => {
+    const actor = parseActor(who.actor);
+    if (actor?.kind !== "app" || who.conditions.mode !== "live") {
+      return err({
+        code: "forbidden",
+        message: "only a live app may set its values",
+      });
+    }
+    const { contribution, target, surface } = pluginsSetValue.input.parse(raw);
+    const value = host.appValueContribution(actor.id, contribution);
+    if (value === undefined) {
+      return err({
+        code: "invalid_input",
+        message: "the app has no such value contribution",
+      });
+    }
+    if (who.conditions.release !== value.release) {
+      return err({
+        code: "conflict",
+        message:
+          "the app credential and value contribution belong to different releases",
+      });
+    }
+    const problem = deps.values.set(
+      { kind: "app", app: actor.id },
+      contribution,
+      value.contribution.place,
+      target,
+      surface,
+    );
+    return problem === null
+      ? ok({ set: true })
+      : err({ code: "invalid_input", message: problem });
+  };
+
+  const action: MemoryHandler = async (who, raw) => {
     const local = localHuman(who);
     if (!local.ok) return local;
     const input = pluginsAction.input.parse(raw);
-    // 앱이 가진 plugin의 action은 `app-declaration`이 잇는다.
-    if (input.owner.kind !== "plugin") {
-      return err({ code: "not_found", message: "no such value owner" });
+    if (input.owner.kind === "app") {
+      const { app } = input.owner;
+      const value = host.appValueContribution(app, input.contribution);
+      if (value?.contribution.on_action === undefined) {
+        return err({ code: "not_found", message: "no such app value action" });
+      }
+      const called = await deps.callApp(
+        app,
+        value.release,
+        value.contribution.on_action.app_command,
+        {
+          target: input.target,
+          action: input.action,
+        },
+        input.contribution,
+      );
+      return called.ok
+        ? ok({})
+        : err({ code: "unavailable", message: called.error.message });
     }
     if (host.entry(input.owner.plugin)?.state !== "on") {
       return unknown(input.owner.plugin);
@@ -323,6 +392,7 @@ export function createPluginRoutes(deps: PluginRouteDeps): {
       [key(pluginsSetEnabled), setEnabled],
       [key(pluginsReload), reload],
       [key(pluginsAction), action],
+      [key(pluginsSetValue), setValue],
       [key(pluginsReport), report],
     ],
   };

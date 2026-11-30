@@ -141,6 +141,19 @@ const SEEDS: Seed[] = [
       },
     },
   ),
+  seed("app_01h455vb4pex5v6nkc6gd5fd01", "Orders", "Track grocery orders.", {
+    owner: {
+      kind: "app",
+      app: "app_01h455vb4pex5v6nkc6gd5fd01",
+      release: "rel_01h455vb4pex5v6nkc6gd5fd01",
+    },
+    contract: null,
+    sha256: null,
+    trusted_sha256: null,
+    contributes: [
+      { kind: "tray", id: "orders", title: "Orders", app_screen: {} },
+    ],
+  }),
 ];
 
 /** `plugins/*`와 `plugins.settings.<id>` 쓰기에 답하는 가짜 답. 가짜 core의 answers 뒤에 더한다. */
@@ -157,7 +170,10 @@ export function fakePluginAnswers(core: FakeCore): FakeAnswer[] {
   };
   publish();
 
-  const find = (id: string) => plugins.find((one) => one.entry.id === id);
+  const find = (id: string) =>
+    plugins.find(
+      (one) => one.entry.owner.kind === "machine" && one.entry.id === id,
+    );
   const view = (one: Seed): PluginEntry => ({
     ...one.entry,
     settings: effectiveSettings(
@@ -170,7 +186,11 @@ export function fakePluginAnswers(core: FakeCore): FakeAnswer[] {
     fakeAnswer(pluginsList, () => ({ plugins: plugins.map(view) })),
     fakeAnswer(pluginsSetEnabled, ({ plugin, enabled }) => {
       for (const one of plugins) {
-        if (plugin !== "*" && one.entry.id !== plugin) continue;
+        if (
+          one.entry.owner.kind !== "machine" ||
+          (plugin !== "*" && one.entry.id !== plugin)
+        )
+          continue;
         one.entry.enabled = enabled;
         one.entry.state = enabled ? one.rest : "off";
       }

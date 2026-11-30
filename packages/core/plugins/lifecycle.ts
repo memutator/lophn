@@ -89,7 +89,10 @@ export function createPluginLifecycle(deps: {
       serial(async () => {
         const ids = new Set([
           ...seen,
-          ...deps.host.entries().map((entry) => entry.id),
+          ...deps.host
+            .entries()
+            .filter((entry) => entry.owner.kind === "machine")
+            .map((entry) => entry.id),
         ]);
         for (const id of ids) await applyNow(id, "ensure");
         // core가 꺼진 사이 폴더가 사라진 plugin의 사본도 지운다.

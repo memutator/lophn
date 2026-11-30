@@ -1,5 +1,4 @@
-// Settings › Plugins. 이 기계가 가진 plugin을 한 목록으로 보인다: 켜고 끔, 상태 한 줄, hash 승인, 선언한 설정 값.
-// log 화면은 없다(상태 한 줄뿐). 앱이 가진 plugin 줄은 app-declaration이 같은 목록에 더한다.
+// Settings › Plugins. 기계 plugin과 앱의 plugin 상태를 한 목록으로 보인다.
 import { t } from "@lophn/i18n";
 import { ReadState } from "@lophn/ui/feedback";
 import { Toast } from "@lophn/ui/overlay";
@@ -10,11 +9,11 @@ import type { PluginSettingValue } from "../../../../../protocol/plugins/setting
 import { settingsIcons } from "../../../icons/mod.ts";
 import { useCoreRead } from "../../connection/core-read.ts";
 import { useEventClient } from "../../connection/events/hooks.tsx";
-import type { SourceResult } from "../source.ts";
 import settingsStyles from "../settings.module.css";
+import type { SourceResult } from "../source.ts";
 import { setEnabled, setPluginSetting, trust, untrust } from "./actions.ts";
-import styles from "./plugins.module.css";
 import { PluginRow } from "./plugin-row.tsx";
+import styles from "./plugins.module.css";
 
 type Notice =
   | { readonly kind: "failed" }
@@ -27,11 +26,7 @@ export function PluginsPanel(): ReactNode {
   const [notice, setNotice] = useState<Notice | null>(null);
 
   const rows =
-    plugins.loaded.state === "ready"
-      ? plugins.loaded.value.plugins.filter(
-          (entry) => entry.owner.kind === "machine",
-        )
-      : [];
+    plugins.loaded.state === "ready" ? plugins.loaded.value.plugins : [];
 
   async function act(call: Promise<SourceResult<null>>): Promise<boolean> {
     setNotice(null);
@@ -83,7 +78,9 @@ export function PluginsPanel(): ReactNode {
       <h1 className={settingsStyles.paneTitle}>
         {t("settings.plugins.title")}
       </h1>
-      <p className={settingsStyles.lead}>{t("settings.plugins.lead")}</p>
+      <p className={settingsStyles.lead}>
+        {t("settings.plugins.installed-lead")}
+      </p>
       <ReadState
         loading={plugins.loaded.state === "loading"}
         failed={

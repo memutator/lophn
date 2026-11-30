@@ -126,3 +126,20 @@ setInterval(() => void refresh().catch(() => {}), 15 * 60_000);
 - **patch**: API·동작을 유지한 내부 수정·문서·예제 개선이다.
 - **minor**: 기존 API를 유지한 추가다.
 - **major**: API·동작의 제거나 변경이다. 요구 permission의 증가도 major다.
+
+### Plugin value contributions
+
+Declare a `value` contribution under `plugin.contributes` in the app declaration. Give it
+an `id`, `title`, and `place` such as `session_badge`. With the `notify.send` grant, the
+app can publish an A2UI surface of up to 16 KiB to that contribution.
+
+```ts
+import { clearValue, setValue } from "@lophn/cap-notify";
+
+await setValue({ contribution: "budget-badge", target: { session }, surface });
+await clearValue({ contribution: "budget-badge", target: { session } });
+```
+
+Omit `target` for a value without a session. Use the same target to replace or clear a
+value. Preview and test mode skip publishing. To handle a surface button, declare
+`on_action: { app_command: "open-budget" }`. The command receives `{ target, action }`.

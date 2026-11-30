@@ -287,7 +287,7 @@ flows:
     steps:
       - "메모리의 앱별 마지막 값을 모아 돌려준다"
       - "보관됐거나 없는 앱의 값은 이 읽기가 메모리에서 지운다(읽기의 부수효과)"
-      - "renderer TrayHost가 설치된 앱의 tray 화면 항목에 글과 tone을 붙인다. 설정 shell.tray_off로 뺀 것은 빼고 shell.tray_order로 정렬한다"
+      - "renderer TrayHost가 shell.tray slot의 앱 기여에 글과 tone을 붙인다. 설정 shell.tray_off로 뺀 것은 빼고 shell.tray_order로 정렬한다"
     outcomes:
       - id: ok
         observe: [response]
@@ -1827,7 +1827,7 @@ flows:
     boundary: [shell, app-runtime]
     code: [packages/shell/renderer/app-frame/webview-host.tsx, packages/shell/preload/app-tool.ts]
     steps:
-      - "앱 화면에 focus가 가거나 page가 새로 붙으면 renderer가 앱이 선언한 key 목록을 guest에 app:keys로 보낸다"
+      - "앱 화면에 focus가 가거나 page가 새로 붙으면 renderer가 shell.command slot의 app_page 기여를 guest의 key 목록으로 보낸다. app_command는 shell로 넘길 chord에 든다"
       - "앱 page가 chord를 app:keys-forward로 보내면 renderer가 그 chord를 shell 단축키 처리기에 넘긴다. chord 판정은 keys area 소관이다"
       - "처리한 뒤 key 목록을 다시 보낸다"
     outcomes:

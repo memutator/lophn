@@ -34,6 +34,7 @@ function setup(access: { kind: string; scope: unknown }[], release = "r1") {
         posted.push(input);
         return Promise.resolve(ok({ set: true }));
       },
+      setValue: () => Promise.resolve(ok({ set: true })),
       setWidget: (_child, input) => {
         posted.push(input);
         return Promise.resolve(ok({ set: true }));

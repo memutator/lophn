@@ -31,6 +31,8 @@ export const project = {
     "Some documents have changes that aren't saved to their files yet. Your text stays here if you keep editing.",
   "document.dialog.unsaved-one":
     "{name} has changes that aren't saved to the file yet. Your text stays here if you keep editing.",
+  "document.error.app-viewer-forbidden":
+    "This app does not have permission to read this file.",
   "document.error.compare-failed":
     "Couldn't read the file to compare. Try again.",
   "document.error.delete-failed": "Couldn't delete this file.",

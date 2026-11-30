@@ -604,6 +604,9 @@ files:
       - shell-global-floats-tabs:moved
     note: "판 1 전역 float 파일을 앱 panel 탭 판 2로 옮기는 data step. rect, 접힘, 고정을 잃지 않고 다시 돌아도 같다"
 
+  - path: packages/core/main/daemon/wiring/app-plugin-steps_test.ts
+    covers: [shell-app-places-contribution:migrated, shell-app-places-contribution:skipped]
+
   - path: packages/core/main/daemon/wiring/app-screen-steps_test.ts
     covers: [shell-app-panel-one-screen:migrated, shell-app-panel-one-screen:skipped]
     note: "layout 판 14와 13, 전역 float, 세 설정을 옮기고 기계와 앱별 첫 유효 값과 다른 값 보존, 변환 못 하는 파일, 다시 돌렸을 때 같은 byte를 본다"
@@ -1463,6 +1466,9 @@ files:
     covers: [harness-account-sign-in:duplicate-account, harness-account-sign-in:account-mismatch, harness-account-remove:ok]
     note: "같은 계정 추가는 새 폴더를 지우고 duplicate_account, 다른 계정으로 다시 로그인하면 옛 로그인을 되돌리고 account_mismatch다(layout·CLI는 fake). active 계정을 지우면(진짜 layout·graph·SQLite) 그 계정의 행과 폴더만 없어지고 기본 폴더와 다른 계정 폴더는 byte 그대로이며 고정한 session 행은 남고 active는 기본 로그인이다"
 
+  - path: packages/core/plugins/host_test.ts
+    covers: [plugin-read:app-declaration-problem]
+
   - path: packages/core/plugins/routes_test.ts
     covers:
       - plugin-bundle:ok
@@ -1472,6 +1478,18 @@ files:
       - plugin-trust:forbidden
       - plugin-trust:conflict
       - plugin-reload:ok
+      - plugin-read:not_found
+      - plugin-enable:not_found
+      - plugin-reload:not_found
+      - plugin-trust:not_found
+      - plugin-value-set:set
+      - plugin-value-set:cleared
+      - plugin-value-set:forbidden
+      - plugin-value-set:invalid_input
+      - plugin-value-set:conflict
+      - plugin-action:ran
+      - plugin-action:not_found
+      - plugin-action:unavailable
     note: "믿지 않았거나 승인 뒤 file이 바뀐 plugin은 사람이 그 hash를 승인하기 전에는 ui 묶음을 내주지 않고 backend를 띄우지 않는다. agent와 다른 기기는 승인하지 못하고 다른 hash의 승인은 conflict다(자식 process와 묶기는 fake)"
 
   - path: packages/core/plugins/events/deliver_test.ts

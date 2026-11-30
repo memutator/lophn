@@ -38,7 +38,7 @@ export {
 
 // plugin 선언. 주인이 둘이다.
 // - 기계가 가진 plugin: 폴더 하나다. `<data root>/plugins/<id>/plugin.json`(선언), 선택 `ui` 입구, 선택 `backend` 입구, 그 밖 file.
-// - 앱이 가진 plugin: 앱 선언 안의 칸(`appPluginSectionSchema`)이다. `app-declaration`이 싣는다. id와 판은 앱과 선언 판이 대신하고 ui·backend 칸이 없다.
+// - 앱이 가진 plugin: 앱 선언 안의 칸(`appPluginSectionSchema`)이다. id와 판은 앱과 선언 판이 대신하고 ui·backend 칸이 없다.
 // 선언은 JSON이다: 믿기 전에도 code를 돌리지 않고 읽어야 한다. 기여는 모두 `contributes` 한 목록에 `kind`로 둔다:
 // 실패 한 줄이 기여 id 하나로 가리킨다.
 
@@ -402,146 +402,87 @@ export type AppPluginSection = z.output<typeof appPluginSectionSchema>;
 
 export type DeclarationIssue = { path: string; message: string };
 
-// 앱이 실을 수 없는 종류(shell 창에서 도는 code와 hook은 기계가 가진 plugin만 싣는다)와 `component` body.
-const MACHINE_ONLY_KINDS = new Set([
-  "tab_kind",
-  "sidebar_view",
-  "component",
-  "subscription",
-  "hook",
-  "harness",
-  "setting",
-]);
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function appOnlyIssues(decl: unknown, issues: DeclarationIssue[]): Set<number> {
-  const bad = new Set<number>();
-  const list = isRecord(decl) ? decl.contributes : undefined;
-  if (!Array.isArray(list)) return bad;
-  list.forEach((entry, index) => {
-    if (!isRecord(entry)) return;
-    if (typeof entry.kind === "string" && MACHINE_ONLY_KINDS.has(entry.kind)) {
-      bad.add(index);
+// schema를 읽은 뒤 id 겹침과 backend·ui, match, slot 규칙을 검사한다.
+export function checkDeclaration(decl: unknown): DeclarationIssue[] {
+  const parsed = pluginDeclarationSchema.safeParse(decl);
+  if (!parsed.success) {
+    return parsed.error.issues.map((issue) => ({
+      path: issue.path.join("."),
+      message: issue.message,
+    }));
+  }
+  const issues: DeclarationIssue[] = [];
+  const { ui, backend, contributes } = parsed.data;
+  const seen = new Set<string>();
+  contributes.forEach((contribution, index) => {
+    const at = `contributes.${index}`;
+    if (seen.has(contribution.id)) {
+      issues.push({ path: `${at}.id`, message: "duplicate contribution id" });
+    }
+    seen.add(contribution.id);
+    const needsBackend =
+      contribution.kind === "value" ||
+      contribution.kind === "subscription" ||
+      contribution.kind === "hook";
+    if (needsBackend && backend === undefined) {
       issues.push({
-        path: `contributes.${index}.kind`,
-        message: `app plugin cannot carry ${entry.kind}`,
+        path: at,
+        message: `${contribution.kind} needs backend`,
       });
-    } else if (isRecord(entry.body) && "component" in entry.body) {
-      bad.add(index);
+    }
+    if (
+      contribution.kind === "harness" &&
+      contribution.gui !== null &&
+      ("adapter" in contribution.gui || contribution.gui.acp.dialect) &&
+      backend === undefined
+    ) {
       issues.push({
-        path: `contributes.${index}.body`,
-        message: "app plugin body must be app_screen, not component",
+        path: at,
+        message: `${contribution.kind} needs backend`,
       });
+    }
+    const needsUi =
+      contribution.kind === "component" ||
+      contribution.kind === "sidebar_view" ||
+      (contribution.kind === "command" && "ui" in contribution.run) ||
+      ("body" in contribution && "component" in contribution.body);
+    if (needsUi && ui === undefined) {
+      issues.push({ path: at, message: `${contribution.kind} needs ui` });
+    }
+    if (
+      contribution.kind === "file_viewer" &&
+      (contribution.match.extensions?.length ?? 0) +
+        (contribution.match.names?.length ?? 0) ===
+        0
+    ) {
+      issues.push({ path: `${at}.match`, message: "match is empty" });
+    }
+    if (contribution.kind === "command" && contribution.key !== undefined) {
+      for (const platform of ["other", "mac"] as const) {
+        const chord = contribution.key[platform];
+        if (chord !== undefined && !isChordText(chord)) {
+          issues.push({
+            path: `${at}.key.${platform}`,
+            message: `"${chord}" is not a key chord (like Ctrl+Alt+KeyH)`,
+          });
+        }
+      }
+    }
+    if (contribution.kind === "component") {
+      const form = SLOTS[contribution.slot].form;
+      if (contribution.key !== undefined && form !== "keyed") {
+        issues.push({
+          path: `${at}.key`,
+          message: `${contribution.slot} is not a keyed slot`,
+        });
+      }
+      if (contribution.when !== undefined && form !== "chain") {
+        issues.push({
+          path: `${at}.when`,
+          message: `${contribution.slot} is not a chain slot`,
+        });
+      }
     }
   });
-  return bad;
-}
-
-// schema, id 겹침, 주인에 맞지 않는 종류, backend·ui 없이 오는 기여, 빈 match, slot 꼴에 안 맞는 key·when을 모두 모아 돌려준다.
-// schema가 틀리면 그 issue만 돌려준다(읽지 못한 선언의 뜻은 따지지 않는다).
-export function checkDeclaration(
-  decl: unknown,
-  owner: "machine" | "app",
-): DeclarationIssue[] {
-  const issues: DeclarationIssue[] = [];
-  const appBad =
-    owner === "app" ? appOnlyIssues(decl, issues) : new Set<number>();
-  const parsed =
-    owner === "machine"
-      ? pluginDeclarationSchema.safeParse(decl)
-      : appPluginSectionSchema.safeParse(decl);
-  if (!parsed.success) {
-    for (const issue of parsed.error.issues) {
-      if (
-        issue.path[0] === "contributes" &&
-        appBad.has(Number(issue.path[1]))
-      ) {
-        continue;
-      }
-      issues.push({ path: issue.path.join("."), message: issue.message });
-    }
-    return issues;
-  }
-  const data = parsed.data;
-  const hasUi = "ui" in data && data.ui !== undefined;
-  const hasBackend = "backend" in data && data.backend !== undefined;
-  const seen = new Set<string>();
-  (data.contributes as readonly (Contribution | AppContribution)[]).forEach(
-    (contribution, index) => {
-      const at = `contributes.${index}`;
-      if (seen.has(contribution.id)) {
-        issues.push({ path: `${at}.id`, message: "duplicate contribution id" });
-      }
-      seen.add(contribution.id);
-      if (owner === "machine") {
-        const needsBackend =
-          contribution.kind === "value" ||
-          contribution.kind === "subscription" ||
-          contribution.kind === "hook";
-        if (needsBackend && !hasBackend) {
-          issues.push({
-            path: at,
-            message: `${contribution.kind} needs backend`,
-          });
-        }
-        if (
-          contribution.kind === "harness" &&
-          contribution.gui !== null &&
-          ("adapter" in contribution.gui || contribution.gui.acp.dialect) &&
-          !hasBackend
-        ) {
-          issues.push({
-            path: at,
-            message: `${contribution.kind} needs backend`,
-          });
-        }
-        const needsUi =
-          contribution.kind === "component" ||
-          contribution.kind === "sidebar_view" ||
-          (contribution.kind === "command" && "ui" in contribution.run) ||
-          ("body" in contribution && "component" in contribution.body);
-        if (needsUi && !hasUi) {
-          issues.push({ path: at, message: `${contribution.kind} needs ui` });
-        }
-      }
-      if (
-        contribution.kind === "file_viewer" &&
-        (contribution.match.extensions?.length ?? 0) +
-          (contribution.match.names?.length ?? 0) ===
-          0
-      ) {
-        issues.push({ path: `${at}.match`, message: "match is empty" });
-      }
-      if (contribution.kind === "command" && contribution.key !== undefined) {
-        for (const platform of ["other", "mac"] as const) {
-          const chord = contribution.key[platform];
-          if (chord !== undefined && !isChordText(chord)) {
-            issues.push({
-              path: `${at}.key.${platform}`,
-              message: `"${chord}" is not a key chord (like Ctrl+Alt+KeyH)`,
-            });
-          }
-        }
-      }
-      if (contribution.kind === "component") {
-        const form = SLOTS[contribution.slot].form;
-        if (contribution.key !== undefined && form !== "keyed") {
-          issues.push({
-            path: `${at}.key`,
-            message: `${contribution.slot} is not a keyed slot`,
-          });
-        }
-        if (contribution.when !== undefined && form !== "chain") {
-          issues.push({
-            path: `${at}.when`,
-            message: `${contribution.slot} is not a chain slot`,
-          });
-        }
-      }
-    },
-  );
   return issues;
 }

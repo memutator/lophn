@@ -427,6 +427,8 @@ export const workspaceSettings = {
   "settings.notice.keep-running-moved":
     "lophn now keeps running on this computer after you close its window, and starts when you log in. You can turn this off in Settings › My computers.",
   "settings.plugins.title": "Plugins",
+  "settings.plugins.installed-lead":
+    "Installed apps can add panels, tray items, commands, file viewers, and values. Review a machine plugin’s folder before trusting it.",
   "settings.plugins.lead":
     "Plugins in your data root change how lophn looks and acts. Turn one on only after you trust what is in its folder.",
   "settings.plugins.empty":

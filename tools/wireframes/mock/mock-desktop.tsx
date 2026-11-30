@@ -7,6 +7,10 @@ import {
   appTrayList,
   type TrayTone,
 } from "../../../packages/protocol/apps/tray.ts";
+import {
+  type PluginEntry,
+  pluginsList,
+} from "../../../packages/protocol/plugins/routes.ts";
 import type { LophnShellAnnotateApi } from "../../../packages/shell/ipc/annotation.ts";
 import type { LophnArtifactApi } from "../../../packages/shell/ipc/artifact.ts";
 import type { LophnBrowserApi } from "../../../packages/shell/ipc/browser.ts";
@@ -138,16 +142,16 @@ interface MockDesktopProps {
   readonly annotate?: LophnShellAnnotateApi;
   /** 주면 이 탭 하나를 그리는 detached 창으로 시작한다(route는 무시한다). */
   readonly detachedTab?: TabSpec;
-  /** 앱 하나의 `sidebar` 화면(key, 이름)을 설치된 것으로 둔다(끄지 않았으니 나온다). */
+  /** 설치된 앱의 sidebar panel 기여. */
   readonly sidebarPanel?: {
     readonly app: string;
-    readonly screen: string;
+    readonly contribution: string;
     readonly label: string;
   };
-  /** 앱 화면(`tray` 자리)을 설치된 것으로 둔다(끄지 않았으니 나온다). text가 있으면 앱이 그 값을 낸 것이다. */
+  /** 설치된 앱의 tray 기여. text가 있으면 앱이 그 값을 낸 것이다. */
   readonly tray?: readonly {
     readonly app: string;
-    readonly screen: string;
+    readonly contribution: string;
     readonly label: string;
     readonly text?: string;
     readonly tone?: TrayTone;
@@ -181,6 +185,71 @@ function withTrayValues(
         ? Promise.resolve({ ok: true, value: { values } })
         : source.call(input),
   };
+}
+
+function withAppPlugins(
+  source: CoreSource,
+  sidebarPanel: MockDesktopProps["sidebarPanel"],
+  tray: MockDesktopProps["tray"],
+): CoreSource {
+  const entries = new Map<string, PluginEntry>();
+  const add = (
+    app: string,
+    name: string,
+    contribution: PluginEntry["contributes"][number],
+  ) => {
+    const existing = entries.get(app);
+    if (existing) {
+      existing.contributes.push(contribution);
+      return;
+    }
+    entries.set(app, {
+      id: app,
+      owner: { kind: "app", app, release: "rel_01h455vb4pex5v6nkc6gd5fd01" },
+      name,
+      description: null,
+      contract: null,
+      enabled: true,
+      state: "on",
+      sha256: null,
+      trusted_sha256: null,
+      ui: null,
+      contributes: [contribution],
+      settings: {},
+      problem: null,
+    });
+  };
+  if (sidebarPanel) {
+    const { app, contribution, label } = sidebarPanel;
+    add(app, label, {
+      kind: "sidebar_panel",
+      id: contribution,
+      title: label,
+      workspaces: ["project"],
+      body: { app_screen: {} },
+    });
+  }
+  for (const { app, contribution, label } of tray ?? []) {
+    add(app, label, {
+      kind: "tray",
+      id: contribution,
+      title: label,
+      app_screen: {},
+    });
+  }
+  if (entries.size === 0) return source;
+  return {
+    ...source,
+    call: (input) =>
+      input.kind === pluginsList.kind &&
+      input.resource === pluginsList.resource &&
+      input.method === pluginsList.method
+        ? Promise.resolve({
+            ok: true,
+            value: { plugins: [...entries.values()] },
+          })
+        : source.call(input),
+  } satisfies CoreSource;
 }
 
 // detached 통로의 가짜. preload가 없는 browser에는 없어서, 탭 menu의 Detach와 [Detach] 단추를 그리고 detached 창이 탭을 받게 한다.
@@ -398,8 +467,12 @@ export function MockDesktop(props: MockDesktopProps) {
       conversation: { drafts: new DraftStore() },
       events: createEventClient(
         withSyncLists(
-          withTrayValues(
-            props.events?.(mock.events) ?? mock.events,
+          withAppPlugins(
+            withTrayValues(
+              props.events?.(mock.events) ?? mock.events,
+              props.tray,
+            ),
+            props.sidebarPanel,
             props.tray,
           ),
           projects,
@@ -416,54 +489,10 @@ export function MockDesktop(props: MockDesktopProps) {
     homeTabs,
     detachedTab,
     props.events,
+    props.sidebarPanel,
     props.tray,
   ]);
   const { mock } = wiring;
-  const { sidebarPanel, tray } = props;
-  // 이 page가 설치된 것으로 두는 화면. dev mock의 앱 화면 목록에 없는 자리의 화면을 더한다.
-  const extraScreens = useMemo(
-    () => [
-      ...(sidebarPanel === undefined
-        ? []
-        : [{ ...sidebarPanel, place: "sidebar" as const }]),
-      ...(tray ?? []).map((item) => ({ ...item, place: "tray" as const })),
-    ],
-    [sidebarPanel, tray],
-  );
-  const appViews = useMemo(
-    () =>
-      extraScreens.length === 0
-        ? mock.appViews
-        : {
-            ...mock.appViews,
-            screens: async () => {
-              const read = await mock.appViews.screens!();
-              if (!read.ok) return read;
-              return {
-                ok: true as const,
-                value: read.value.map((app) => ({
-                  ...app,
-                  screens: [
-                    ...app.screens,
-                    ...extraScreens
-                      .filter(
-                        (item) =>
-                          item.app === app.app &&
-                          // dev mock이 이미 선언한 화면은 한 번만 둔다(선언하면 바로 나오므로 겹치면 key가 같다).
-                          !app.screens.some((s) => s.key === item.screen),
-                      )
-                      .map((item) => ({
-                        key: item.screen,
-                        label: item.label,
-                        places: [item.place],
-                      })),
-                  ],
-                })),
-              };
-            },
-          },
-    [mock, extraScreens],
-  );
   const annotate = props.annotate ?? mock.annotate;
   // entry처럼 이 컴퓨터만 있는 hub를 세운다. 빠른 실행은 기본값(QuickPrefsProvider)이다.
   const { jobs, appDetail } = props;
@@ -494,12 +523,12 @@ export function MockDesktop(props: MockDesktopProps) {
           folders: null,
           picker: undefined,
           terminal: wiring.terminal,
-          appViews,
+          appViews: mock.appViews,
           projectIcons: mock.projectIcons,
           grant: () => Promise.resolve(true),
         }),
       }),
-    [wiring, core, appViews, jobs, appDetail],
+    [wiring, core, jobs, appDetail],
   );
   useEffect(() => () => hub.stop(), [hub]);
   return (

@@ -1,8 +1,14 @@
 // slot `shell.file_viewer`에 서는 file 화면. 내장 viewer가 확장자(없으면 file 이름)로 서고 plugin의 `file_viewer` 기여가 같은 key에 더한다.
 // 같은 file을 여는 것이 여럿이면 탭에서 사람이 고른다(`ViewerChoice`). 내장은 늘 선택지에 남고 고르기 전에는 내장이 연다.
 import type { SlotRegistration } from "../../../../protocol/plugins/mod.ts";
-import type { Converter, PluginRender } from "../../plugins/converters.ts";
+import type {
+  AppConverter,
+  Converter,
+  PluginRender,
+} from "../../plugins/converters.ts";
+import { appRegistration } from "../../plugins/registry.ts";
 import { extensionOf, FILE_KIND_EXTENSIONS, fileNameOf } from "../model.ts";
+import { appFileViewOf } from "./app-file-view.tsx";
 
 const SLOT = "shell.file_viewer";
 
@@ -72,10 +78,7 @@ export const fileViewerConverter: Converter<"file_viewer"> = (
   contribution,
   ctx,
 ) => {
-  const keys = [
-    ...(contribution.match.extensions ?? []),
-    ...(contribution.match.names ?? []),
-  ];
+  const keys = matchingKeys(contribution.match);
   const render: PluginRender = {
     plugin: ctx.plugin,
     name: ctx.name,
@@ -95,3 +98,25 @@ export const fileViewerConverter: Converter<"file_viewer"> = (
     }),
   );
 };
+
+function matchingKeys(match: {
+  extensions?: readonly string[];
+  names?: readonly string[];
+}): string[] {
+  return [...(match.extensions ?? []), ...(match.names ?? [])];
+}
+
+export const appFileViewerConverter: AppConverter<"file_viewer"> = (
+  contribution,
+  { app, name, release },
+) =>
+  matchingKeys(contribution.match).map((key) => ({
+    ...appRegistration(SLOT, {
+      app,
+      name,
+      release,
+      contribution,
+      value: appFileViewOf({ app, name, release, contribution }),
+    }),
+    key,
+  }));

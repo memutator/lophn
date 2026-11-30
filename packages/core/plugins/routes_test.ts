@@ -13,6 +13,7 @@ import {
 import {
   PLUGIN_CONTRACT_VERSION,
   type PluginTrustEntry,
+  pluginsSetValue,
 } from "../../protocol/plugins/mod.ts";
 import type { AuthenticatedContext } from "../../protocol/server/mod.ts";
 import { type BackendChild, createPluginBackends } from "./backends.ts";
@@ -20,11 +21,11 @@ import { createPluginBundles } from "./bundle.ts";
 import { createCopyPort } from "./copies.ts";
 import { hashPluginFolder } from "./folder.ts";
 import { nodePluginFs } from "./fs.ts";
-import { createPluginHost } from "./host.ts";
+import { type AppPluginSource, createPluginHost } from "./host.ts";
 import { createPluginLifecycle } from "./lifecycle.ts";
 import { createPluginFailures, createPluginLogs } from "./records.ts";
 import { createPluginReports } from "./reports.ts";
-import { createPluginRoutes } from "./routes.ts";
+import { createPluginRoutes, type PluginRouteDeps } from "./routes.ts";
 import { createPluginValues } from "./values.ts";
 
 const roots: string[] = [];
@@ -46,7 +47,10 @@ const agent = who("agent:ses_01JABCDEFGHJKMNPQRSTVWXYZ0", "agent");
 const device = who("user", "device:other-computer");
 
 // 자식 process를 띄우지 않는다. `launch`는 가짜이고 `start`를 받으면 바로 `ready`를 낸다.
-async function prepare() {
+async function prepare(options?: {
+  apps: () => Promise<readonly AppPluginSource[]>;
+  callApp: PluginRouteDeps["callApp"];
+}) {
   const root = await mkdtemp(join(tmpdir(), "plugin-routes-"));
   roots.push(root);
   const dir = join(root, "plugins", "demo");
@@ -123,6 +127,8 @@ async function prepare() {
   });
   const values = createPluginValues({ clock, publish: () => undefined });
   host = createPluginHost({
+    clock,
+    apps: options?.apps ?? (async () => []),
     dataRoot: root,
     fs,
     trust: () => trusted,
@@ -167,6 +173,9 @@ async function prepare() {
   });
   const routes = createPluginRoutes({
     host,
+    callApp:
+      options?.callApp ??
+      (() => Promise.resolve(err({ code: "unavailable", message: "no app" }))),
     backends,
     failures,
     logs,
@@ -196,6 +205,7 @@ async function prepare() {
   });
   const handlers = new Map([...routes.reads, ...routes.memory]);
   await host.rescan();
+  await host.rescanApps();
   return {
     dir,
     write,
@@ -291,4 +301,153 @@ test("a bundle is not handed out once a file changed after approval, even withou
   });
   assert.equal(code(result), "not_found");
   assert.equal(t.host.entry("demo")?.state, "changed");
+});
+
+test("app credentials can only publish their own values and actions stay with that app and release", async () => {
+  const app = "app_01h455vb4pex5v6nkc6gd5fd01";
+  const other = "app_01h455vb4pex5v6nkc6gd5fd02";
+  const oldRelease = "rel_01h455vb4pex5v6nkc6gd5fd01";
+  const newRelease = "rel_01h455vb4pex5v6nkc6gd5fd02";
+  const value = (id: string, command: string) => ({
+    kind: "value",
+    id,
+    place: "session_badge",
+    title: id,
+    on_action: { app_command: command },
+  });
+  let activeRelease = oldRelease;
+  const dispatched: unknown[] = [];
+  const t = await prepare({
+    apps: async () => [
+      {
+        app,
+        release: activeRelease,
+        name: "First",
+        description: "",
+        contributes: [
+          { kind: "tray", id: "badge", title: "Badge", app_screen: {} },
+          value(
+            "badge",
+            activeRelease === oldRelease ? "open-first" : "open-new",
+          ),
+        ],
+      },
+      {
+        app: other,
+        release: oldRelease,
+        name: "Second",
+        description: "",
+        contributes: [
+          value("badge", "open-second"),
+          value("other-only", "open-other"),
+        ],
+      },
+    ],
+    async callApp(owner, release, command, input) {
+      if (release !== (owner === app ? activeRelease : oldRelease)) {
+        return err({
+          code: "unavailable",
+          message: "the contribution's release is no longer active",
+        });
+      }
+      dispatched.push({ owner, release, command, input });
+      return ok(undefined);
+    },
+  });
+  const actor = {
+    ...who(`app:${app}`),
+    conditions: { app, mode: "live", release: oldRelease },
+  };
+  const otherActor = {
+    ...who(`app:${other}`),
+    conditions: { app: other, mode: "live", release: oldRelease },
+  };
+  const input = {
+    contribution: "badge",
+    target: { session: "ses_01h455vb4pex5v6nkc6gd5fd01" },
+    surface: ["first"],
+  };
+  const set = (who: AuthenticatedContext, body: unknown) =>
+    t.call("plugins/set_value", who, body);
+  assert.equal(
+    pluginsSetValue.input.safeParse({ ...input, app: other }).success,
+    false,
+  );
+  assert.equal(code(await set(person, input)), "forbidden");
+  assert.equal(
+    code(await set(actor, { ...input, contribution: "other-only" })),
+    "invalid_input",
+  );
+  assert.equal(
+    code(await set(actor, { ...input, surface: ["x".repeat(16384)] })),
+    "invalid_input",
+  );
+  assert.equal(code(await set(actor, input)), "ok");
+  assert.equal(
+    code(await set(otherActor, { ...input, surface: ["second"] })),
+    "ok",
+  );
+  assert.equal(code(await set(actor, { ...input, surface: null })), "ok");
+  const read = await t.call("plugins/values", person, {});
+  assert.ok(read.ok);
+  assert.deepEqual((read.value as { values: unknown[] }).values, [
+    {
+      owner: { kind: "app", app: other },
+      contribution: "badge",
+      place: "session_badge",
+      target: input.target,
+      surface: ["second"],
+      at: "2026-01-01T00:00:00.000Z",
+    },
+  ]);
+
+  const action = { name: "open", context: { command: "spoofed" } };
+  const click = (owner: string, contribution = "badge") =>
+    t.call("plugins/action", person, {
+      owner: { kind: "app", app: owner },
+      contribution,
+      target: input.target,
+      action,
+    });
+  assert.equal(code(await click(app, "other-only")), "not_found");
+  assert.equal(code(await click(app)), "ok");
+  assert.equal(code(await click(other)), "ok");
+  activeRelease = newRelease;
+  assert.equal(code(await click(app)), "unavailable");
+  await t.host.rescanApps();
+  assert.equal(code(await set(actor, input)), "conflict");
+  assert.equal(code(await click(app)), "ok");
+  assert.deepEqual(dispatched, [
+    {
+      owner: app,
+      release: oldRelease,
+      command: "open-first",
+      input: { target: input.target, action },
+    },
+    {
+      owner: other,
+      release: oldRelease,
+      command: "open-second",
+      input: { target: input.target, action },
+    },
+    {
+      owner: app,
+      release: newRelease,
+      command: "open-new",
+      input: { target: input.target, action },
+    },
+  ]);
+  for (const [route, extra] of [
+    ["status", {}],
+    ["set_enabled", { enabled: false }],
+    ["reload", {}],
+    ["trust", { sha256: "a".repeat(64) }],
+    ["untrust", {}],
+  ] as const) {
+    assert.equal(
+      code(await t.call(`plugins/${route}`, person, { plugin: app, ...extra })),
+      "not_found",
+      route,
+    );
+  }
 });

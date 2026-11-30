@@ -1,4 +1,4 @@
-// 기계가 가진 plugin 줄 하나. 이름 아래에 상태 한 줄, 오른쪽 끝에 Switch, 그 왼쪽에 [Trust]와 … menu가 있다.
+// plugin 줄 하나. 앱은 이름과 상태만 보인다. 이름 아래에 상태 한 줄, 오른쪽 끝에 Switch, 그 왼쪽에 [Trust]와 … menu가 있다.
 // 설정을 선언한 plugin은 줄을 눌러 아래에 form을 편다.
 import { t } from "@lophn/i18n";
 import { StatusMark } from "@lophn/ui/feedback";
@@ -12,10 +12,10 @@ import type { PluginEntry } from "../../../../../protocol/plugins/routes.ts";
 import type { PluginSettingValue } from "../../../../../protocol/plugins/settings.ts";
 import { actionIcons, shellIcons, sidebarIcons } from "../../../icons/mod.ts";
 import { RowActions, RowMenu } from "../row-actions.tsx";
-import styles from "./plugins.module.css";
-import { canTrust, canUntrust, formFieldsOf, stateLineOf } from "./model.ts";
-import { SettingForm } from "./setting-form.tsx";
 import settingsStyles from "../settings.module.css";
+import { canTrust, canUntrust, formFieldsOf, stateLineOf } from "./model.ts";
+import styles from "./plugins.module.css";
+import { SettingForm } from "./setting-form.tsx";
 
 interface PluginRowProps {
   readonly entry: PluginEntry;
@@ -36,6 +36,7 @@ export function PluginRow({
   onUntrust,
   onSet,
 }: PluginRowProps): ReactNode {
+  const machine = entry.owner.kind === "machine";
   const line = stateLineOf(entry);
   const fields = formFieldsOf(entry);
   const hasForm = fields.length > 0;
@@ -50,7 +51,7 @@ export function PluginRow({
           />
         ) : null}
       </span>
-      {entry.description === null ? null : (
+      {!machine || entry.description === null ? null : (
         <span className={styles.description}>{entry.description}</span>
       )}
       <span className={styles.status} data-plugin-state={entry.state}>
@@ -115,13 +116,15 @@ export function PluginRow({
             />
           ) : null}
         </RowActions>
-        <span className={settingsStyles.switchOnly}>
-          <Switch
-            label={t("settings.plugins.enabled", { name: entry.name })}
-            checked={entry.enabled}
-            onCheckedChange={onEnabled}
-          />
-        </span>
+        {machine ? (
+          <span className={settingsStyles.switchOnly}>
+            <Switch
+              label={t("settings.plugins.enabled", { name: entry.name })}
+              checked={entry.enabled}
+              onCheckedChange={onEnabled}
+            />
+          </span>
+        ) : null}
       </div>
       {hasForm && expanded ? (
         <ul className={styles.form} data-plugin-form="">

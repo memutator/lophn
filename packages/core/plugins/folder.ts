@@ -164,7 +164,7 @@ export async function discoverPlugin(
       { sha256, contract, problem: "contract_version" },
     );
   }
-  const issues = checkDeclaration(raw, "machine");
+  const issues = checkDeclaration(raw);
   const parsed = pluginDeclarationSchema.safeParse(raw);
   if (parsed.success && parsed.data.id !== id) {
     issues.push({

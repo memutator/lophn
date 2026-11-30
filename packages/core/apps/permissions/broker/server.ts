@@ -11,21 +11,22 @@ import { ERROR_HTTP_STATUS } from "../../../../protocol/base/mod.ts";
 import { serve } from "../../../server/serve.ts";
 import type { AppsCallService } from "./apps-call.ts";
 import type { EventsService } from "./events.ts";
-import type { MachinesService } from "./machines.ts";
-import type { SessionsService } from "./sessions.ts";
 import type { BrokerChild } from "./invocations.ts";
+import type { MachinesService } from "./machines.ts";
 import type { NetFetchService } from "./net-fetch.ts";
 import type { NotifyService } from "./notify.ts";
 import type { PhoneService } from "./phone.ts";
 import type { ExceptionLogService } from "./problems.ts";
 import type { ReadyService } from "./ready.ts";
 import type { SecretUseService } from "./secrets.ts";
+import type { SessionsService } from "./sessions.ts";
 
 const BROKER_ROUTES = {
   ready: "/_lophn/broker/ready",
   netFetch: "/_lophn/broker/net/fetch",
   secretsUse: "/_lophn/broker/secrets/use",
   notifySend: "/_lophn/broker/notify/send",
+  notifyValue: "/_lophn/broker/notify/value",
   notifyTray: "/_lophn/broker/notify/tray",
   notifyWidget: "/_lophn/broker/notify/widget",
   phoneRequest: PHONE_REQUEST_BROKER_PATH,
@@ -98,6 +99,7 @@ function routes(services: BrokerServices): Map<string, Handler> {
   if (secrets) table.set(BROKER_ROUTES.secretsUse, (c, b) => secrets.use(c, b));
   if (notify) {
     table.set(BROKER_ROUTES.notifySend, (c, b) => notify.send(c, b));
+    table.set(BROKER_ROUTES.notifyValue, (c, b) => notify.value(c, b));
     table.set(BROKER_ROUTES.notifyTray, (c, b) => notify.tray(c, b));
     table.set(BROKER_ROUTES.notifyWidget, (c, b) => notify.widget(c, b));
   }

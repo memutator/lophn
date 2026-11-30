@@ -27,8 +27,8 @@ import {
 import type { SessionDot } from "../../../../packages/shell/renderer/parts/agent-session/activity.ts";
 import type { AvatarLook } from "../../../../packages/shell/renderer/parts/avatar/avatar.tsx";
 import { Avatar } from "../../../../packages/shell/renderer/parts/avatar/avatar.tsx";
-import { VendorIcon } from "../../../../packages/shell/renderer/parts/vendor-icon/vendor-icon.tsx";
 import { FAKE_HARNESSES } from "../../../../packages/shell/renderer/parts/harnesses/testdata/fake-harnesses.ts";
+import { VendorIcon } from "../../../../packages/shell/renderer/parts/vendor-icon/vendor-icon.tsx";
 import { agentChoices } from "../../../../packages/shell/renderer/shell/agent-sections.tsx";
 import { LeftSidebar } from "../../../../packages/shell/renderer/shell/left-sidebar.tsx";
 import type {
@@ -858,7 +858,7 @@ export function PageProjectPanel(props: SidebarProps & { tab: SidebarTab }) {
     home: null,
     app: null,
   };
-  const panel = sidebarPanelsFor(ctx, [], null).find(
+  const panel = sidebarPanelsFor(ctx, []).find(
     (item) => item.key === props.tab,
   );
   return (

@@ -25,8 +25,14 @@ import {
   tableBinding,
 } from "../../../protocol/shell/keybindings.ts";
 import { runPluginFunction } from "../plugins/call.ts";
-import type { ConverterContext, PluginRender } from "../plugins/converters.ts";
-import type { SlotRegistry } from "../plugins/registry.ts";
+import type {
+  AppConverter,
+  AppConverterContext,
+  AppRender,
+  ConverterContext,
+  PluginRender,
+} from "../plugins/converters.ts";
+import { appRegistration, type SlotRegistry } from "../plugins/registry.ts";
 import {
   createKeybindingService,
   type KeybindingInput,
@@ -55,6 +61,7 @@ export interface ContributedCommand {
   readonly source: string;
   /** 보이는 자리. 없으면 `["window"]`다. */
   readonly where?: readonly CommandPlace[];
+  readonly appPage?: true;
 }
 
 /**
@@ -270,9 +277,45 @@ export function commandConverter(
   ];
 }
 
+/** 앱 기여의 command id. */
+export function appKeyCommand(app: string, contribution: string): string {
+  return `app.${app}.${contribution}`;
+}
+
+interface AppCommandRender extends AppRender<"command"> {
+  command: ContributedCommand;
+  callApp: AppConverterContext["callApp"];
+}
+
+export const appCommandConverter: AppConverter<"command"> = (
+  contribution,
+  ctx,
+) => {
+  const id = appKeyCommand(ctx.app, contribution.id);
+  const key = contribution.key;
+  const render: AppCommandRender = {
+    ...ctx,
+    contribution,
+    command: {
+      id,
+      title: contribution.title,
+      other: key === undefined ? [] : [key.other],
+      mac: key === undefined ? [] : [key.mac ?? key.other],
+      context: contribution.context ?? `app:${ctx.app}`,
+      where: contribution.where,
+      source: `App: ${ctx.name}`,
+      ...("app_page" in contribution.run ? { appPage: true } : {}),
+    },
+  };
+  return [{ ...appRegistration("shell.command", render), key: id }];
+};
+
 /** 등록 하나가 낸 command의 metadata. 내장·앱은 기여한 값 그대로이고 plugin은 기여에서 만든다. */
 function commandOf(registration: SlotRegistration): ContributedCommand {
-  if (registration.owner.kind !== "plugin") {
+  if (registration.owner.kind === "app") {
+    return (registration.render as AppCommandRender).command;
+  }
+  if (registration.owner.kind === "builtin") {
     return registration.render as ContributedCommand;
   }
   const render = registration.render as PluginRender;
@@ -431,18 +474,31 @@ export function createWindowCommands(deps: {
         other: command.other,
         mac: command.mac,
       });
-      const handler =
-        registration.owner.kind === "plugin"
-          ? registry.register(command.id, (arg) => {
-              // 실패는 runPluginFunction이 registry에 올린다(그 등록이 빠진다).
-              runPluginFunction({
-                registry: slots,
-                registration,
-                input: arg ?? {},
-                inputSchema: SLOTS["shell.command"].props,
-              });
-            })
-          : null;
+      let handler: Disposable | null = null;
+      if (registration.owner.kind === "plugin") {
+        handler = registry.register(command.id, (arg) => {
+          runPluginFunction({
+            registry: slots,
+            registration,
+            input: arg ?? {},
+            inputSchema: SLOTS["shell.command"].props,
+          });
+        });
+      } else if (registration.owner.kind === "app") {
+        const render = registration.render as AppCommandRender;
+        const { run } = render.contribution;
+        if ("app_command" in run) {
+          handler = registry.register(command.id, (arg) => {
+            const session = (arg as { session?: string } | undefined)?.session;
+            void render
+              .callApp(
+                run.app_command,
+                session === undefined ? {} : { session },
+              )
+              .catch((error) => deps.log(`command ${command.id} 실패`, error));
+          });
+        }
+      }
       return { registration, command, binding, handler };
     });
     if (

@@ -6,7 +6,6 @@ import {
   PLUGIN_CONTRACT_VERSION,
 } from "./declaration.ts";
 
-// 앱이 가진 plugin에 shell 창에서 도는 code와 hook이 실리지 않는 선이 plugin 경계다. 앱의 선언은 사람이 안 읽고 기계에 올라간다.
 const panel = {
   kind: "sidebar_panel",
   id: "p",
@@ -40,64 +39,10 @@ const harness = (gui: object) => ({
   runtime: false,
 });
 
-test("checkDeclaration refuses code and hooks in an app plugin and contributions missing their backend or ui", () => {
-  const cases: [string, "machine" | "app", unknown, boolean][] = [
-    [
-      "app component",
-      "app",
-      {
-        contributes: [
-          {
-            kind: "component",
-            id: "c",
-            slot: "conversation.message",
-            export: "A",
-          },
-        ],
-      },
-      false,
-    ],
-    [
-      "app hook",
-      "app",
-      { contributes: [{ kind: "hook", id: "h", point: "tool.before" }] },
-      false,
-    ],
-    [
-      "app setting",
-      "app",
-      {
-        contributes: [
-          { kind: "setting", id: "s", title: "S", type: "text", default: "" },
-        ],
-      },
-      false,
-    ],
-    [
-      "app tab_kind",
-      "app",
-      {
-        contributes: [
-          { kind: "tab_kind", id: "t", title: "T", body: { component: "A" } },
-        ],
-      },
-      false,
-    ],
-    [
-      "app panel with a component body",
-      "app",
-      { contributes: [{ ...panel, body: { component: "A" } }] },
-      false,
-    ],
-    [
-      "app panel with an app screen",
-      "app",
-      { contributes: [{ ...panel, body: { app_screen: {} } }] },
-      true,
-    ],
+test("checkDeclaration checks the dependencies and slot shape of machine contributions", () => {
+  const cases: [string, unknown, boolean][] = [
     [
       "hook without backend",
-      "machine",
       machine({ ui: "ui.tsx" }, [
         { kind: "hook", id: "h", point: "tool.before" },
       ]),
@@ -105,31 +50,26 @@ test("checkDeclaration refuses code and hooks in an app plugin and contributions
     ],
     [
       "subscription without backend",
-      "machine",
       machine({}, [{ kind: "subscription", id: "s", event: "TurnEnded" }]),
       false,
     ],
     [
       "harness adapter without backend",
-      "machine",
       machine({}, [harness({ adapter: true })]),
       false,
     ],
     [
       "harness acp dialect without backend",
-      "machine",
       machine({}, [harness({ acp: { command: ["x"], dialect: true } })]),
       false,
     ],
     [
       "harness plain acp without backend",
-      "machine",
       machine({}, [harness({ acp: { command: ["x"], dialect: false } })]),
       true,
     ],
     [
       "component without ui",
-      "machine",
       machine({}, [
         {
           kind: "component",
@@ -142,13 +82,11 @@ test("checkDeclaration refuses code and hooks in an app plugin and contributions
     ],
     [
       "panel body without ui",
-      "machine",
       machine({}, [{ ...panel, body: { component: "A" } }]),
       false,
     ],
     [
       "key outside a keyed slot",
-      "machine",
       machine({ ui: "ui.tsx" }, [
         {
           kind: "component",
@@ -162,7 +100,6 @@ test("checkDeclaration refuses code and hooks in an app plugin and contributions
     ],
     [
       "command key that is not a chord",
-      "machine",
       machine({ ui: "ui.tsx" }, [
         {
           kind: "command",
@@ -176,13 +113,11 @@ test("checkDeclaration refuses code and hooks in an app plugin and contributions
     ],
     [
       "ui path outside the folder",
-      "machine",
       machine({ ui: "../ui.tsx" }, [{ ...panel, body: { component: "A" } }]),
       false,
     ],
     [
       "a good machine plugin",
-      "machine",
       machine({ ui: "ui.tsx", backend: "backend.ts" }, [
         { ...panel, body: { component: "A" } },
         {
@@ -197,8 +132,8 @@ test("checkDeclaration refuses code and hooks in an app plugin and contributions
       true,
     ],
   ];
-  for (const [name, owner, decl, ok] of cases) {
-    assert.equal(checkDeclaration(decl, owner).length === 0, ok, name);
+  for (const [name, decl, ok] of cases) {
+    assert.equal(checkDeclaration(decl).length === 0, ok, name);
   }
 });
 

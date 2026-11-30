@@ -8,6 +8,7 @@ import {
   useSyncExternalStore,
 } from "react";
 
+import type { JsonObject } from "../../../../protocol/base/json-values.ts";
 import type { AppViewOpen } from "../../../ipc/app-frame.ts";
 import type { PopupSize } from "./popup-place.ts";
 
@@ -16,6 +17,7 @@ export interface TrayPopupItem {
   readonly key: string;
   readonly app: string;
   readonly release: string;
+  readonly params: JsonObject;
   readonly title: string;
   readonly label: string;
   readonly size?: PopupSize;

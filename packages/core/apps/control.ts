@@ -3,7 +3,6 @@
 // 업무 규칙은 packages/core/apps/runtime에 있고 여기는 core의 읽기·인증·감독 통로를 끼운다.
 // 앱 호출(`app.call_tool`)·invocation·rewind는 wiring/apps.ts가 각 module을 잇는다.
 import { readFile } from "node:fs/promises";
-
 import {
   type Clock,
   createIdSource,
@@ -13,8 +12,6 @@ import {
   ok,
   type Result,
 } from "../../base/mod.ts";
-import type { ObjectGraphMain } from "../object-graph/ports.ts";
-import { platformEntry } from "../install-and-update/mod.ts";
 import { bundleFileStore } from "../../protocol/apps/app-storage.ts";
 import { appTools } from "../../protocol/apps/declaration/read.ts";
 import {
@@ -59,11 +56,14 @@ import {
   appSessionsStop,
 } from "../../protocol/lophn-agent/session-lifecycle.ts";
 import { machineComputers } from "../../protocol/machine/mod.ts";
+import { pluginsSetValue } from "../../protocol/plugins/routes.ts";
 import type {
   AuthenticatedContext,
   RequestContext,
 } from "../../protocol/server/mod.ts";
 import type { KindLaunchSpec } from "../../protocol/supervision/mod.ts";
+import { platformEntry } from "../install-and-update/mod.ts";
+import type { ObjectGraphMain } from "../object-graph/ports.ts";
 import {
   type AppCredentialIssuer,
   type CredentialRegistry,
@@ -105,12 +105,12 @@ import { gitCommandRunner } from "./releases/prepare/git-extract.ts";
 import { createActivationQueueRead } from "./releases/reads.ts";
 import { loadActiveRelease, loadRelease } from "./releases/store.ts";
 import type { ConnectFacts } from "./runtime/connect.ts";
+import { SUPERVISOR_OPS } from "./runtime/control-protocol.ts";
 import {
   type RuntimeSources,
   withAppLogFile,
   withRuntimeObservation,
 } from "./runtime/reads.ts";
-import { SUPERVISOR_OPS } from "./runtime/control-protocol.ts";
 import type { DesiredApp } from "./runtime/supervisor/mod.ts";
 import {
   createAppProcessLink,
@@ -181,12 +181,13 @@ const SUPERVISOR_OPERATIONS = [
   // 앱의 외부 요청에 붙일 secret 값을 core가 현재 grant로 다시 판정해 건넨다.
   appsSecretValue.name,
 ];
-// 자식 앱마다 받는 app credential이 닿는 operation. 다른 앱 호출, 사람에게 알리기(notice·tray), 폰에 묻기, event 발행, session 목록·상태·멈추기뿐이다.
+// 자식 앱마다 받는 app credential이 닿는 operation. 다른 앱 호출, 알림·tray·widget·plugin 값, 폰 요청, event 발행, session과 컴퓨터 조회 등이다.
 // 호출은 앱 process의 broker가 그 자식의 credential로 core를 부른다. notice와 폰의 권한은 broker가 판정한다.
 const APP_CHILD_OPERATIONS = [
   appCallTool.name,
   noticePost.name,
   appTraySet.name,
+  pluginsSetValue.name,
   appWidgetSet.name,
   appPhoneRequest.name,
   appEventPublish.name,
@@ -215,6 +216,7 @@ export function appsOperationPolicies(): OperationPolicy[] {
     },
     { name: noticePost.name, actors: ["machine", "app"], kind: "command" },
     { name: appTraySet.name, actors: ["machine", "app"], kind: "command" },
+    { name: pluginsSetValue.name, actors: ["machine", "app"], kind: "command" },
     { name: appWidgetSet.name, actors: ["machine", "app"], kind: "command" },
     { name: appPhoneRequest.name, actors: ["machine", "app"], kind: "command" },
     { name: appEventPublish.name, actors: ["machine", "app"], kind: "command" },
@@ -998,7 +1000,7 @@ export function createAppsControl(deps: AppsControlDeps): AppsControl {
   };
 }
 
-// 발급기: supervisor 자식이 요청하는 app credential. 다른 앱 호출과 notice만 닿는다.
+// 발급기: supervisor 자식이 요청하는 app credential. 앱 자식이 쓸 수 있는 operation만 닿는다.
 export function appCredentialIssuer(
   registry: CredentialRegistry,
 ): AppCredentialIssuer {

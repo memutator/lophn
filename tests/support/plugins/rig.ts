@@ -140,6 +140,8 @@ export async function createPluginRig(plugins: Record<string, PluginSpec>) {
     contributionOf: (plugin, id) => host?.contributionOf(plugin, id),
   });
   host = createPluginHost({
+    clock,
+    apps: async () => [],
     dataRoot: root,
     fs,
     trust: () => trusted,

@@ -1,6 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { createIdSource, err, ok, type Result } from "../../../../base/mod.ts";
+import { appGet, appList } from "../../../../protocol/apps/apps.ts";
+import { appTools } from "../../../../protocol/apps/declaration/read.ts";
 import { publishStateChanged } from "../../../../protocol/events/changes.ts";
 import { DEFAULT_CALL_POLICY } from "../../../../protocol/lophn-agent/call-policy.ts";
 import {
@@ -9,10 +11,12 @@ import {
   PLUGINS_OFF_KEY,
   PLUGINS_TRUST_KEY,
 } from "../../../../protocol/plugins/mod.ts";
+import type { RequestContext } from "../../../../protocol/server/mod.ts";
 import { callPolicySetting } from "../../../config/setting-declarations.ts";
 import { nodeLaunchBackend } from "../../../plugins/backend-launch.ts";
 import { createCopyPort } from "../../../plugins/copies.ts";
 import { createPluginEvents } from "../../../plugins/events/mod.ts";
+import { createPluginHarnesses } from "../../../plugins/harness/bridge.ts";
 import {
   createHookHandler,
   createPluginHooks,
@@ -29,7 +33,6 @@ import {
   createPluginValues,
   nodePluginFs,
 } from "../../../plugins/mod.ts";
-import { createPluginHarnesses } from "../../../plugins/harness/bridge.ts";
 import {
   pluginOffSetting,
   pluginTrustSetting,
@@ -45,7 +48,17 @@ const timers = {
 };
 
 // 기계가 가진 plugin의 몸이다. `<data root>/plugins/<id>/`를 발견하고, 사람이 믿은(hash) 켜진 plugin의 ui를 묶고 backend를 띄운다.
-// 믿지 않았거나 승인 뒤 file이 바뀐 plugin은 아무것도 싣지 않는다. 앱이 가진 plugin은 앱 wiring의 일이다.
+// 앱의 active release 선언은 같은 목록에 선언만 싣는다.
+const APP_READS: RequestContext = {
+  principal: "machine:plugins",
+  actor: "machine",
+  scope: {
+    operations: [appGet.name, appList.name, appTools.name],
+    targets: {},
+  },
+  conditions: {},
+  credential_ref: "machine:plugins",
+};
 export const pluginsWiring: WiringFactory = () => {
   let stopWatching: (() => void) | undefined;
   let stopBackends: (() => Promise<void>) | undefined;
@@ -125,6 +138,45 @@ export const pluginsWiring: WiringFactory = () => {
       const pluginHost = createPluginHost({
         dataRoot: root,
         fs,
+        clock: ctx.clock,
+        apps: async () => {
+          const readers = ctx.runtime.readers;
+          let cursor: string | undefined;
+          const sources = [];
+          do {
+            const listed = await readers.read(appList, APP_READS, {
+              status: "active",
+              ...(cursor === undefined ? {} : { cursor }),
+            });
+            if (!listed.ok) throw new Error(listed.error.message);
+            const page = listed.value as ReturnType<
+              typeof appList.output.parse
+            >;
+            for (const app of page.apps) {
+              if (app.active_release === null) continue;
+              const read = await readers.read(appTools, APP_READS, {
+                app: app.id,
+              });
+              if (!read.ok) {
+                if (read.error.code === "not_found") continue;
+                throw new Error(read.error.message);
+              }
+              const declaration = read.value as ReturnType<
+                typeof appTools.output.parse
+              >;
+              if (declaration.plugin === undefined) continue;
+              sources.push({
+                app: app.id,
+                release: declaration.release,
+                name: app.name,
+                description: app.description,
+                contributes: declaration.plugin.contributes,
+              });
+            }
+            cursor = page.next_cursor ?? undefined;
+          } while (cursor !== undefined);
+          return sources;
+        },
         trust,
         off,
         storedSettings: async (plugin) => {
@@ -147,6 +199,18 @@ export const pluginsWiring: WiringFactory = () => {
         publish: () => changed("plugins"),
       });
       host = pluginHost;
+      let appReleases = new Map<string, string>();
+      pluginHost.subscribe(() => {
+        const next = new Map<string, string>();
+        for (const entry of pluginHost.entries()) {
+          if (entry.owner.kind === "app")
+            next.set(entry.id, entry.owner.release);
+        }
+        for (const [app, release] of appReleases) {
+          if (next.get(app) !== release) values.clear({ kind: "app", app });
+        }
+        appReleases = next;
+      });
       // backend 상태가 바뀌면 등록에 붙은 adapter도 맞춘다(아래에서 채운다).
       let harnesses: ReturnType<typeof createPluginHarnesses> | undefined;
       const copy = createCopyPort({
@@ -216,40 +280,56 @@ export const pluginsWiring: WiringFactory = () => {
       }).stop;
 
       // 폴더는 지켜보지 않는다. 설정 `plugins.*`가 바뀔 때만 다시 읽는다(trust·off는 전부, 설정 값은 그 plugin만).
-      stopWatching = ctx.bus.subscribe([{ types: ["StateChanged"] }], {
-        send(event) {
-          const changes = (
-            event.payload as { changes: { name: string; id: string | null }[] }
-          ).changes;
-          for (const change of changes) {
-            if (change.name !== "settings") continue;
-            const entry = change.id?.startsWith(`${PLUGIN_SETTINGS_KEY}.`)
-              ? change.id.slice(PLUGIN_SETTINGS_KEY.length + 1)
-              : null;
-            if (entry !== null) {
-              host
-                .rescan(entry)
-                .then(() => {
-                  const settings = pluginHost.entry(entry)?.settings;
-                  if (settings !== undefined) {
-                    backends.send(entry, {
-                      type: "settings",
-                      values: settings,
-                    });
-                  }
-                })
-                .catch((thrown) => log("settings", thrown));
-            } else if (
-              change.id === null ||
-              change.id === PLUGINS_TRUST_KEY ||
-              change.id === PLUGINS_OFF_KEY
-            ) {
-              pluginHost.rescan().catch((thrown) => log("settings", thrown));
+      stopWatching = ctx.bus.subscribe(
+        [{ types: ["StateChanged", "AppViewChanged"] }],
+        {
+          send(event) {
+            if (event.type === "AppViewChanged") {
+              pluginHost
+                .rescanApps()
+                .catch((thrown) => log("app plugins", thrown));
+              return;
             }
-          }
+            const changes = (
+              event.payload as {
+                changes: { name: string; id: string | null }[];
+              }
+            ).changes;
+            if (changes.some((change) => change.name === "apps")) {
+              pluginHost
+                .rescanApps()
+                .catch((thrown) => log("app plugins", thrown));
+            }
+            for (const change of changes) {
+              if (change.name !== "settings") continue;
+              const entry = change.id?.startsWith(`${PLUGIN_SETTINGS_KEY}.`)
+                ? change.id.slice(PLUGIN_SETTINGS_KEY.length + 1)
+                : null;
+              if (entry !== null) {
+                host
+                  .rescan(entry)
+                  .then(() => {
+                    const settings = pluginHost.entry(entry)?.settings;
+                    if (settings !== undefined) {
+                      backends.send(entry, {
+                        type: "settings",
+                        values: settings,
+                      });
+                    }
+                  })
+                  .catch((thrown) => log("settings", thrown));
+              } else if (
+                change.id === null ||
+                change.id === PLUGINS_TRUST_KEY ||
+                change.id === PLUGINS_OFF_KEY
+              ) {
+                pluginHost.rescan().catch((thrown) => log("settings", thrown));
+              }
+            }
+          },
+          close: () => undefined,
         },
-        close: () => undefined,
-      });
+      );
 
       ctx.provide("pluginHost", pluginHost);
       ctx.provide("pluginBackends", backends);
@@ -268,10 +348,59 @@ export const pluginsWiring: WiringFactory = () => {
         await pluginHost.rescan();
         for (const entry of pluginHost.entries()) await failures.seed(entry.id);
         pluginHost.refresh();
+        await pluginHost.rescanApps();
       };
 
       const routes = createPluginRoutes({
         host: pluginHost,
+        callApp: async (app, release, name, input, contribution) => {
+          const active = await ctx.runtime.readers.read(appGet, APP_READS, {
+            app,
+          });
+          if (!active.ok) return active;
+          const current = (
+            active.value as ReturnType<typeof appGet.output.parse>
+          ).app;
+          if (
+            current.status !== "active" ||
+            current.active_release !== release
+          ) {
+            return err({
+              code: "unavailable",
+              message: "the contribution's release is no longer active",
+            });
+          }
+          const path = ctx.peek.appCallPath;
+          if (path === undefined)
+            return err({
+              code: "unavailable",
+              message: "the app call path is not ready",
+            });
+          const called = await path.call(
+            {
+              target: { mode: "live", app, release },
+              kind: "command",
+              name,
+              input,
+              caller: {
+                kind: "person",
+                view_session: `plugin-value:${contribution}`,
+              },
+            },
+            { actor: "user" },
+          );
+          if (!called.ok) return called;
+          const outcome = called.value.outcome;
+          return outcome.status === "succeeded"
+            ? ok(undefined)
+            : err({
+                code: "unavailable",
+                message:
+                  outcome.status === "failed"
+                    ? outcome.error.message
+                    : "the app command is unavailable",
+              });
+        },
         backends,
         failures,
         logs,

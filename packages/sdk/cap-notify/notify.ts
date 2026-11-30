@@ -5,6 +5,7 @@ import { type CapHost, readHost } from "./host.ts";
 
 export const NOTIFY_SEND_PATH = "/_lophn/broker/notify/send";
 export const NOTIFY_TRAY_PATH = "/_lophn/broker/notify/tray";
+export const NOTIFY_VALUE_PATH = "/_lophn/broker/notify/value";
 export const NOTIFY_WIDGET_PATH = "/_lophn/broker/notify/widget";
 
 // protocol/apps/notice.ts의 한도와 같다(SDK는 protocol을 import할 수 없어 사본으로 둔다).
@@ -87,11 +88,23 @@ export type WidgetValue = {
   rows: WidgetNode[];
 };
 
+export type ValueRequest = {
+  contribution: string;
+  target?: { session: string };
+  surface: unknown[];
+};
+
+// protocol/plugins의 기여 id와 값 상한.
+const CONTRIBUTION_ID = /^[a-z][a-z0-9-]{0,63}$/;
+const VALUE_MAX_BYTES = 16 * 1024;
+
 export type NotifyClient = {
   notify(request: NotifyRequest): Promise<NotifyResult>;
   // 이 앱의 tray 값을 바꾼다. 사람이 이 앱의 tray 화면을 켜 두었을 때만 보인다.
   setTray(request: TrayRequest): Promise<void>;
   clearTray(): Promise<void>;
+  setValue(request: ValueRequest): Promise<void>;
+  clearValue(request: Omit<ValueRequest, "surface">): Promise<void>;
   // 이 앱이 선언한 폰 위젯 `key`의 값을 바꾸거나 지운다.
   setWidget(key: string, value: WidgetValue): Promise<void>;
   clearWidget(key: string): Promise<void>;
@@ -207,7 +220,56 @@ export function createNotifyClient(deps: NotifyClientDeps = {}): NotifyClient {
     }
     if (response.status !== 200) throw fromBroker(response.body, requested);
   }
+  async function value(
+    {
+      contribution,
+      target,
+      surface,
+    }: Omit<ValueRequest, "surface"> & { surface?: unknown[] },
+    clear: boolean,
+  ): Promise<void> {
+    const host = deps.host ?? readHost();
+    if (!host) throw missingHost();
+    if (host.mode !== "live") return;
+    if (
+      typeof contribution !== "string" ||
+      !CONTRIBUTION_ID.test(contribution)
+    ) {
+      throw invalid(
+        "contribution must be a lowercase letter then up to 63 of a-z, 0-9, -",
+      );
+    }
+    if (!clear) {
+      if (!Array.isArray(surface)) throw invalid("surface must be an array");
+      let encoded: string;
+      try {
+        encoded = JSON.stringify(surface);
+      } catch {
+        throw invalid("surface must be JSON");
+      }
+      if (new TextEncoder().encode(encoded).length > VALUE_MAX_BYTES) {
+        throw invalid(`surface must be at most ${VALUE_MAX_BYTES} bytes`);
+      }
+    }
+    let response;
+    try {
+      response = await host.post(NOTIFY_VALUE_PATH, {
+        contribution,
+        target: target ?? null,
+        surface: clear ? null : surface,
+      });
+    } catch {
+      throw new CapabilityError({
+        code: "unavailable",
+        message: "notify could not reach the broker",
+      });
+    }
+    if (response.status !== 200)
+      throw fromBroker(response.body, { permission: "notify.send", scope: {} });
+  }
   return {
+    setValue: (request) => value(request, false),
+    clearValue: (request) => value(request, true),
     async setWidget(key, value) {
       checkWidget(key, value);
       await widget(key, value);
@@ -285,4 +347,14 @@ export function setWidget(key: string, value: WidgetValue): Promise<void> {
 
 export function clearWidget(key: string): Promise<void> {
   return shared.clearWidget(key);
+}
+
+export function setValue(request: ValueRequest): Promise<void> {
+  return shared.setValue(request);
+}
+
+export function clearValue(
+  request: Omit<ValueRequest, "surface">,
+): Promise<void> {
+  return shared.clearValue(request);
 }

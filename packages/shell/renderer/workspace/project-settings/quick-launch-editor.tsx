@@ -1,4 +1,4 @@
-// 빠른 실행을 고치는 목록. 단추 순서와 켜고 끄기(QuickOrderList), 고정할 앱 panel(AppPanelList), 오른쪽 sidebar에 나올 앱 화면(SidebarPanelList)이다.
+// 빠른 실행을 고치는 목록. 단추 순서와 켜고 끄기(QuickOrderList), 고정할 앱 panel(AppPanelList), 오른쪽 sidebar에 나올 앱 기여(SidebarPanelList)이다.
 // Settings › Quick launch(전역 값)와 Project settings(이 project만의 값)가 같이 쓴다.
 
 import { t } from "@lophn/i18n";
@@ -9,12 +9,13 @@ import { Icon, IconButton, IconToggle } from "@lophn/ui/primitives";
 import { useRef } from "react";
 
 import { AppTabIcon } from "../../app-frame/app-icon.tsx";
-import { type AppScreens, appScreenLabel } from "../../app-frame/app-views.tsx";
+import type { AppScreens } from "../../app-frame/app-views.tsx";
 import {
   type AppLaunch,
   type AppLaunchMap,
+  type ContributionPick,
   launchKey,
-  type SidebarPanelPick,
+  sameContribution,
 } from "../../desktop/settings/quick-launch/source.ts";
 import {
   actionIcons,
@@ -22,6 +23,8 @@ import {
   shellIcons,
   workspaceIcons,
 } from "../../icons/mod.ts";
+import { usePluginsLoaded } from "../../plugins/loader.tsx";
+import { useSlot } from "../../plugins/slot.tsx";
 import type { WorkspaceQuick } from "../../shell/desk-model.ts";
 import { panelChoices, useScreensRead } from "../app-panel-tab.tsx";
 import {
@@ -241,36 +244,23 @@ export function AppPanelList({
   );
 }
 
-/** `sidebar` 자리를 가진 앱 화면마다 줄 하나와 Switch. 켜 둔 것이 오른쪽 sidebar의 panel이 된다. 기본은 켜짐이고 끈 것만 전역 값에 쌓인다. */
+/** 오른쪽 sidebar에 올릴 앱 기여를 고른다. */
 export function SidebarPanelList({
-  apps,
-  loading,
-  failed,
   off,
   onOff,
 }: {
-  apps: readonly AppScreens[];
-  loading: boolean;
-  failed: boolean;
-  off: readonly SidebarPanelPick[];
-  onOff: (next: readonly SidebarPanelPick[]) => void;
+  off: readonly ContributionPick[];
+  onOff: (next: readonly ContributionPick[]) => void;
 }) {
+  const loading = !usePluginsLoaded();
   const showLoading = useDelayedLoading(loading);
-  const choices = apps.flatMap((app) =>
-    app.screens
-      .filter((screen) => screen.places.includes("sidebar"))
-      .map((screen) => ({
-        app: app.app,
-        screen: screen.key,
-        label: appScreenLabel(app.name, screen.label),
-      })),
+  const choices = useSlot("shell.sidebar_panel").flatMap(
+    ({ owner, contribution, title }) =>
+      owner.kind === "app"
+        ? [{ app: owner.app, contribution, label: title ?? contribution }]
+        : [],
   );
   if (loading) return showLoading ? <Skeleton lines={3} /> : null;
-  if (failed) {
-    return (
-      <p className={styles.note}>{t("project-settings.notice.apps-failed")}</p>
-    );
-  }
   if (choices.length === 0) {
     return (
       <p className={styles.note}>
@@ -278,15 +268,13 @@ export function SidebarPanelList({
       </p>
     );
   }
-  const same = (a: SidebarPanelPick, b: SidebarPanelPick) =>
-    a.app === b.app && a.screen === b.screen;
   return (
     <ul className={styles.rows} data-sidebar-panel-rows="">
       {choices.map((choice) => {
-        const pick = { app: choice.app, screen: choice.screen };
+        const pick = { app: choice.app, contribution: choice.contribution };
         return (
           <li
-            key={`${choice.app}:${choice.screen}`}
+            key={`${choice.app}:${choice.contribution}`}
             className={styles.row}
             data-sidebar-panel-row={choice.app}
           >
@@ -300,11 +288,11 @@ export function SidebarPanelList({
                 label={t("settings.label.quick-sidebar-show", {
                   name: choice.label,
                 })}
-                checked={!off.some((item) => same(item, pick))}
+                checked={!off.some((item) => sameContribution(item, pick))}
                 onCheckedChange={(on) =>
                   onOff(
                     on
-                      ? off.filter((item) => !same(item, pick))
+                      ? off.filter((item) => !sameContribution(item, pick))
                       : [...off, pick],
                   )
                 }

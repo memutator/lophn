@@ -1,14 +1,15 @@
-// plugin이 더한 오른쪽 sidebar panel. 기계가 가진 plugin의 `sidebar_panel` 기여(`body.component`) 하나가 slot
-// `shell.sidebar_panel`의 등록 하나이고, 화면의 panel 목록에서는 내장 panel과 같은 모양(SidebarPanel)으로 선다.
+// 기계 plugin과 앱의 sidebar_panel 기여는 같은 slot에 선다.
 import type {
   Contribution,
   SlotRegistration,
 } from "../../../../protocol/plugins/mod.ts";
 import { pluginIconOf } from "../../icons/mod.ts";
 import type {
+  AppConverter,
   ConverterContext,
   PluginRender,
 } from "../../plugins/converters.ts";
+import { appRegistration } from "../../plugins/registry.ts";
 import { SlotItem } from "../../plugins/slot.tsx";
 import { RightSidebar } from "../../shell/right-sidebar.tsx";
 import type { SidebarPanel } from "./sidebar-panels.tsx";
@@ -58,3 +59,10 @@ export function sidebarPanelConverter(
     },
   ];
 }
+
+export const appSidebarPanelConverter: AppConverter<"sidebar_panel"> = (
+  contribution,
+  { app, name, release },
+) => [
+  appRegistration("shell.sidebar_panel", { app, name, release, contribution }),
+];

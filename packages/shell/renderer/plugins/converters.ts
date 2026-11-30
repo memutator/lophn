@@ -1,17 +1,26 @@
 // 기여 종류(`kind`)마다 converter 하나가 기여를 등록으로 옮긴다. loader가 plugin 하나의 기여를 모두 넣고 나온 등록을
 // `replacePlugin`에 한 번에 준다(자리마다 따로 올리면 `replacePlugin`이 서로의 등록을 지운다).
-// converter가 없는 종류(`value`, `subscription`, `hook`, `harness`, `setting`)는 창의 slot에 서지 않는다.
+// converter가 없는 종류(`subscription`, `hook`, `harness`, `setting`)는 창의 slot에 서지 않는다.
+import type { JsonObject } from "../../../protocol/base/json-values.ts";
 import type {
+  AppContribution,
   Contribution,
   PluginId,
   SlotRegistration,
 } from "../../../protocol/plugins/mod.ts";
-import { commandConverter } from "../commands/window.ts";
-import { fileViewerConverter } from "../editor/viewers/registry.ts";
+import { appCommandConverter, commandConverter } from "../commands/window.ts";
+import {
+  appFileViewerConverter,
+  fileViewerConverter,
+} from "../editor/viewers/registry.ts";
 import { sidebarViewRegistrations } from "../shell/sidebar-views.ts";
+import { trayConverter } from "../shell/tray/tray.tsx";
 import { tabKindConverter } from "../workspace/kinds/plugin-kind.tsx";
-import { sidebarPanelConverter } from "../workspace/sidebar/plugin-panel.tsx";
-import { valueConverter } from "./value-place.tsx";
+import {
+  appSidebarPanelConverter,
+  sidebarPanelConverter,
+} from "../workspace/sidebar/plugin-panel.tsx";
+import { appValueConverter, valueConverter } from "./value-place.tsx";
 
 export interface ConverterContext {
   plugin: PluginId;
@@ -61,4 +70,36 @@ export const CONVERTERS: { [K in Contribution["kind"]]?: Converter<K> } = {
   tab_kind: tabKindConverter,
   command: commandConverter,
   value: valueConverter,
+};
+
+export interface AppConverterContext {
+  app: string;
+  release: string;
+  name: string;
+  callApp(command: string, input: JsonObject): Promise<void>;
+}
+
+export interface AppRender<
+  K extends AppContribution["kind"] = AppContribution["kind"],
+> {
+  app: string;
+  release: string;
+  name: string;
+  contribution: Extract<AppContribution, { kind: K }>;
+  value?: unknown;
+}
+
+export type AppConverter<K extends AppContribution["kind"]> = (
+  contribution: AppRender<K>["contribution"],
+  ctx: AppConverterContext,
+) => SlotRegistration[];
+
+export const APP_CONVERTERS: {
+  [K in AppContribution["kind"]]: AppConverter<K>;
+} = {
+  sidebar_panel: appSidebarPanelConverter,
+  tray: trayConverter,
+  command: (contribution, ctx) => appCommandConverter(contribution, ctx),
+  file_viewer: appFileViewerConverter,
+  value: appValueConverter,
 };

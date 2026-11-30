@@ -1,4 +1,4 @@
-// tray. 작업 표시줄 오른쪽(꺼져 있으면 title bar의 panel 탭 옆)에 설치된 앱의 `tray` 화면마다(사람이 끈 것은 빼고) 항목 하나가 선다: 앱 아이콘과 앱이 낸
+// tray. 작업 표시줄 오른쪽(꺼져 있으면 title bar의 panel 탭 옆)에 설치된 앱의 `tray` 기여마다(사람이 끈 것은 빼고) 항목 하나가 선다: 앱 아이콘과 앱이 낸
 // 짧은 글(tone 색). 누르면 그 앱의 `tray` 화면이 항목 위(title bar면 아래)에 popup으로 뜬다. 바깥을 누르거나 창이 focus를 잃거나 Esc를 누르면 닫힌다.
 // popup 머리의 pin을 켜면 바깥 누르기·창 blur·다른 항목 누르기로 닫히지 않는다(Esc와 자기 항목 다시 누르기는 닫는다). pin은 메모리에만 있다.
 // 열린 popup은 창의 TrayMemory에 있고 Desktop이 workspace 밖에 놓은 TrayPopupLayer가 그린다. workspace를 옮겨 Tray 단추 줄이 새로 서도
@@ -19,6 +19,7 @@ import {
 import { createPortal } from "react-dom";
 
 import type { TrayTone, TrayValue } from "../../../../protocol/apps/tray.ts";
+import type { SlotRegistration } from "../../../../protocol/plugins/mod.ts";
 import { AppTabIcon } from "../../app-frame/app-icon.tsx";
 import { useNotRunningFailure } from "../../app-frame/app-not-running.tsx";
 import {
@@ -27,9 +28,7 @@ import {
   useHeadSlot,
 } from "../../app-frame/app-tab-head.tsx";
 import {
-  type AppScreens,
   appScreenLabel,
-  type ScreensRead,
   useAppViews,
   useAppWorkspace,
 } from "../../app-frame/app-views.tsx";
@@ -42,9 +41,12 @@ import {
 } from "../../app-frame/webview-host.tsx";
 import {
   byTrayOrder,
-  type SidebarPanelPick,
+  type ContributionPick,
 } from "../../desktop/settings/quick-launch/source.ts";
 import { shellIcons } from "../../icons/mod.ts";
+import type { AppConverter, AppRender } from "../../plugins/converters.ts";
+import { appRegistration } from "../../plugins/registry.ts";
+import { useSlot } from "../../plugins/slot.tsx";
 import {
   type PopupContent,
   type PopupPlace,
@@ -62,53 +64,45 @@ import {
 } from "./tray-memory.tsx";
 import { useTrayValues } from "./use-tray-values.ts";
 
-export interface TrayItem {
-  readonly key: string;
-  readonly app: string;
-  /** 화면을 열 때 고정하는 판. */
-  readonly release: string;
-  readonly screen: string;
-  /** 앱 이름과 화면 이름. 값이 없을 때 title과 접근성 이름이다. */
-  readonly title: string;
-  readonly label: string;
+export interface TrayItem extends TrayPopupItem, ContributionPick {
   readonly text?: string;
   readonly tone?: TrayTone;
-  /** 앱이 선언한 popup 크기(px). 없는 쪽은 기본값이다. */
-  readonly size?: PopupSize;
 }
 
-/** 설치된 앱의 `tray` 자리 화면 가운데 사람이 끄지 않은 것을 사람이 정한 순서로. 앱이 지워졌거나 화면이 없어졌으면 빠진다. */
+export const trayConverter: AppConverter<"tray"> = (
+  contribution,
+  { app, release, name },
+) => [appRegistration("shell.tray", { app, release, name, contribution })];
+
+/** tray 기여와 앱의 마지막 tray 값으로 항목을 만든다. */
 export function trayItems(
-  off: readonly SidebarPanelPick[],
-  order: readonly SidebarPanelPick[],
-  screens: ScreensRead | null,
+  off: readonly ContributionPick[],
+  order: readonly ContributionPick[],
+  registrations: readonly SlotRegistration[],
   values: readonly TrayValue[],
 ): readonly TrayItem[] {
-  if (screens === null || !screens.ok) return [];
-  const items = screens.value.flatMap((app: AppScreens) =>
-    app.screens.flatMap((screen) => {
-      if (!screen.places.includes("tray")) return [];
-      if (
-        off.some((item) => item.app === app.app && item.screen === screen.key)
-      )
-        return [];
-      const value = values.find((item) => item.app === app.app);
-      return [
-        {
-          key: `${app.app}:${screen.key}`,
-          app: app.app,
-          release: app.release,
-          screen: screen.key,
-          title: appScreenLabel(app.name, screen.label),
-          label: screen.label,
-          ...(screen.tray === undefined ? {} : { size: screen.tray }),
-          ...(value === undefined
-            ? {}
-            : { text: value.text, tone: value.tone }),
-        },
-      ];
-    }),
-  );
+  const items = registrations.flatMap((registration): TrayItem[] => {
+    if (registration.owner.kind !== "app") return [];
+    const { app, release } = registration.owner;
+    const { name, contribution } = registration.render as AppRender<"tray">;
+    const { id, title, app_screen } = contribution;
+    if (off.some((item) => item.app === app && item.contribution === id))
+      return [];
+    const value = values.find((item) => item.app === app);
+    return [
+      {
+        key: `${app}:${id}`,
+        app,
+        release,
+        contribution: id,
+        title: appScreenLabel(name, title),
+        label: title,
+        params: app_screen.args ?? {},
+        ...(app_screen.size === undefined ? {} : { size: app_screen.size }),
+        ...(value === undefined ? {} : { text: value.text, tone: value.tone }),
+      },
+    ];
+  });
   return byTrayOrder(items, order);
 }
 
@@ -131,6 +125,7 @@ function PopupBody({
       mode="live"
       release={item.release}
       place="tray"
+      params={item.params}
       workspace={workspace}
       label={item.label}
       tabHead
@@ -444,29 +439,20 @@ export function Tray({
   );
 }
 
-/** event로 값을 읽어 그리는 tray. 보일 화면이 없으면 아무것도 읽지 않는다. */
-function ConnectedTray(props: TrayHostProps) {
-  const values = useTrayValues();
-  return (
-    <Tray
-      items={trayItems(props.off, props.order, props.screens, values)}
-      side={props.side}
-      iconOnly={props.side === "below"}
-    />
-  );
-}
-
 interface TrayHostProps {
-  /** 사람이 끈 tray 화면. */
-  off: readonly SidebarPanelPick[];
-  /** 사람이 정한 tray 항목 순서. */
-  order: readonly SidebarPanelPick[];
-  screens: ScreensRead | null;
-  /** 작업 표시줄이면 above, title bar면 below. */
+  off: readonly ContributionPick[];
+  order: readonly ContributionPick[];
   side: "above" | "below";
 }
 
-export function TrayHost(props: TrayHostProps): ReactNode {
-  const items = trayItems(props.off, props.order, props.screens, []);
-  return items.length === 0 ? null : <ConnectedTray {...props} />;
+export function TrayHost({ off, order, side }: TrayHostProps): ReactNode {
+  const registrations = useSlot("shell.tray");
+  const values = useTrayValues();
+  return (
+    <Tray
+      items={trayItems(off, order, registrations, values)}
+      side={side}
+      iconOnly={side === "below"}
+    />
+  );
 }

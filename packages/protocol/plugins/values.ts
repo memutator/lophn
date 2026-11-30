@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  processNonceSchema,
+  runtimeModeSchema,
+} from "../apps/channel-values.ts";
 import { VALUE_PLACES } from "../apps/declaration/types.ts";
 import { jsonObjectSchema } from "../base/json-values.ts";
 import { atSchema } from "../base/values.ts";
@@ -49,6 +53,18 @@ export const valueTargetSchema = z
   .strictObject({ session: z.string() })
   .nullable();
 export type ValueTarget = z.infer<typeof valueTargetSchema>;
+
+export const pluginSetValueInputSchema = z.strictObject({
+  contribution: contributionIdSchema,
+  target: valueTargetSchema,
+  surface: z.unknown(),
+});
+export type PluginSetValueInput = z.infer<typeof pluginSetValueInputSchema>;
+
+export const brokerValueInputSchema = pluginSetValueInputSchema.extend({
+  process_nonce: processNonceSchema,
+  mode: runtimeModeSchema,
+});
 
 export const valueOwnerSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("plugin"), plugin: pluginIdSchema }),

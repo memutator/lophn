@@ -5,6 +5,7 @@ import {
   pluginsReload,
   pluginsReport,
   pluginsSetEnabled,
+  pluginsSetValue,
   pluginsTrust,
   pluginsUntrust,
 } from "../../protocol/plugins/mod.ts";
@@ -17,6 +18,7 @@ export function createCoreRegistration() {
       pluginsSetEnabled,
       pluginsReload,
       pluginsAction,
+      pluginsSetValue,
       pluginsReport,
       pluginsHook,
     ],

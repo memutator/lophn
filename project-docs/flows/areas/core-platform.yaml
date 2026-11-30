@@ -820,7 +820,7 @@ flows:
     title: "ledger 밖 data root 파일의 data step을 한 번씩 적용한다"
     actor: system
     entries: [system:data-steps-apply]
-    uses: [system:settings-call-policy-private, system:settings-call-policy-no-agents, system:settings-places-default-on, system:settings-coding-gui-flag, system:apps-sealed-marker, system:artifacts-container, system:domains-place-data, system:domains-retire, system:lophn-split-per-workspace, system:settings-call-policy-workspaces, system:shell-workspace-layouts, system:workflows-participant-workspace, system:workflows-definition-ids, system:shell-global-floats-tabs, system:shell-agent-tabs-unsaved, system:shell-app-panel-one-screen, system:remote-host-key-machine, system:projects-born-identity, system:shell-viewer-roster, system:shell-viewer-drop]
+    uses: [system:settings-call-policy-private, system:settings-call-policy-no-agents, system:settings-places-default-on, system:settings-coding-gui-flag, system:apps-sealed-marker, system:artifacts-container, system:domains-place-data, system:domains-retire, system:lophn-split-per-workspace, system:settings-call-policy-workspaces, system:shell-workspace-layouts, system:workflows-participant-workspace, system:workflows-definition-ids, system:shell-global-floats-tabs, system:shell-agent-tabs-unsaved, system:shell-app-panel-one-screen, system:shell-app-places-contribution, system:remote-host-key-machine, system:projects-born-identity, system:shell-viewer-roster, system:shell-viewer-drop]
     boundary: [core]
     code: [packages/core/storage/migration/data-steps.ts, packages/core/main/daemon/core.ts, packages/core/main/daemon/wiring/context.ts]
     steps:
@@ -1986,6 +1986,28 @@ flows:
         observe: ["disk:layout, global-floats.json, settings.json"]
       - id: skipped
         when: "옮길 것이 없거나 변환 대상 파일이 아니다"
+        observe: ["disk:변화 없음"]
+      - id: failed
+        code: unavailable
+        when: "파일 읽기나 쓰기가 실패했다"
+        observe: ["process:stdout start_failed other"]
+    crosses_process: false
+    risk: [data-loss]
+
+  - id: shell-app-places-contribution
+    title: sidebar·tray 설정에 저장된 화면 key를 기여 id로 옮긴다
+    actor: system
+    entries: [system:shell-app-places-contribution]
+    boundary: [shell, config]
+    code: [packages/core/main/daemon/wiring/app-plugin-steps.ts]
+    steps:
+      - "settings.json에서 sidebar·tray 끄기와 tray 순서의 {app, screen}을 {app, contribution}으로 바꾼다."
+      - "항목 순서와 다른 칸, 다른 설정과 이미 옮겼거나 틀린 항목은 보존한다. 바뀐 파일은 같은 mode로 쓴 뒤 rename한다."
+    outcomes:
+      - id: migrated
+        observe: ["disk:settings.json"]
+      - id: skipped
+        when: "파일이나 옮길 항목이 없거나 JSON object가 아니다"
         observe: ["disk:변화 없음"]
       - id: failed
         code: unavailable

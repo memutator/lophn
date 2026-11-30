@@ -283,7 +283,7 @@ const diffViewSetting = declareSetting({
 });
 
 // 같은 file을 여는 viewer가 여럿일 때 사람이 고른 것. 고른 viewer가 지금 없으면(plugin을 껐다) 값은 두고 내장이 연다.
-const fileViewersSetting = declareSetting({
+export const fileViewersSetting = declareSetting({
   key: "shell.file_viewers",
   type: z
     .record(z.string().min(1).max(200), z.string().min(1).max(200))
@@ -586,52 +586,52 @@ export const remotePushSetting = declareSetting({
   locked: true,
 });
 
-// 설치된 앱의 `sidebar` 자리 화면은 선언하면 오른쪽 sidebar에 panel로 나온다. 사람이 끈 것만 여기에 쌓인다.
+// 설치된 앱의 `sidebar_panel` 기여는 선언하면 오른쪽 sidebar에 panel로 나온다. 사람이 끈 것만 여기에 쌓인다.
 export const sidebarPanelsOffSetting = declareSetting({
   key: "shell.sidebar_panels_off",
   type: z
     .array(
       z.object({
         app: z.string().min(1).max(64),
-        screen: z.string().min(1).max(128),
+        contribution: z.string().min(1).max(128),
       }),
     )
     .max(20),
   default: [],
   description:
-    "App screens of the right sidebar that the person turned off. A screen not listed here is shown.",
+    "App sidebar panel contributions the person turned off. Each entry is { app, contribution }.",
 });
 
-// 설치된 앱의 `tray` 자리 화면은 선언하면 작업 표시줄 오른쪽 tray에 항목으로 나온다. 사람이 끈 것만 여기에 쌓인다.
+// 설치된 앱의 `tray` 기여는 선언하면 작업 표시줄 오른쪽 tray에 항목으로 나온다. 사람이 끈 것만 여기에 쌓인다.
 export const trayOffSetting = declareSetting({
   key: "shell.tray_off",
   type: z
     .array(
       z.object({
         app: z.string().min(1).max(64),
-        screen: z.string().min(1).max(128),
+        contribution: z.string().min(1).max(128),
       }),
     )
     .max(20),
   default: [],
   description:
-    "App tray items of the taskbar that the person turned off. An item not listed here is shown.",
+    "App tray contributions the person turned off. Each entry is { app, contribution }.",
 });
 
-// tray 항목의 순서. 여기 든 화면이 이 순서로 먼저 서고, 없는 화면은 그 뒤에 선언 순서로 선다.
+// tray 항목의 순서. 여기 든 기여가 이 순서로 먼저 서고, 없는 기여는 그 뒤에 선언 순서로 선다.
 export const trayOrderSetting = declareSetting({
   key: "shell.tray_order",
   type: z
     .array(
       z.object({
         app: z.string().min(1).max(64),
-        screen: z.string().min(1).max(128),
+        contribution: z.string().min(1).max(128),
       }),
     )
     .max(64),
   default: [],
   description:
-    "The order of app tray items. Screens listed here come first in this order; the rest follow in declaration order.",
+    "The order of app tray contributions. Each entry is { app, contribution }. Listed items come first in this order.",
 });
 
 export const shellSettings = [

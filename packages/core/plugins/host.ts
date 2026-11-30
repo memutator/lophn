@@ -1,4 +1,7 @@
+import type { Clock } from "../../base/mod.ts";
 import {
+  type AppContribution,
+  appContributionSchema,
   type Contribution,
   effectiveSettings,
   type Issue,
@@ -23,6 +26,62 @@ export type PluginSource = {
   issues: Issue[];
 };
 
+export type AppPluginSource = {
+  app: string;
+  release: string;
+  name: string;
+  description: string;
+  contributes: readonly unknown[];
+};
+
+export function appEntryOf(source: AppPluginSource, at: string) {
+  const contributes: AppContribution[] = [];
+  const issues: string[] = [];
+  const seen = new Set<string>();
+  source.contributes.forEach((raw, index) => {
+    const parsed = appContributionSchema.safeParse(raw);
+    const path = `contributes.${index}`;
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues) {
+        const field = issue.path.length ? `.${issue.path.join(".")}` : "";
+        issues.push(`${path}${field}: ${issue.message}`);
+      }
+      return;
+    }
+    // 옮긴 sidebar·tray는 옛 화면 key를 공유한다. 같은 종류에 두 번 설 때만 버린다.
+    const key = `${parsed.data.kind}:${parsed.data.id}`;
+    if (seen.has(key)) {
+      issues.push(`${path}.id: duplicate contribution id`);
+    } else {
+      seen.add(key);
+      contributes.push(parsed.data);
+    }
+  });
+  return {
+    id: source.app,
+    owner: { kind: "app", app: source.app, release: source.release },
+    name: source.name,
+    description: source.description,
+    enabled: true,
+    state: contributes.length > 0 ? "on" : "invalid",
+    contract: null,
+    sha256: null,
+    trusted_sha256: null,
+    ui: null,
+    contributes,
+    settings: {},
+    problem:
+      issues.length === 0
+        ? null
+        : {
+            kind: "contract",
+            code: "declaration_invalid",
+            message: issues.join("; "),
+            at,
+          },
+  } as const satisfies PluginEntry;
+}
+
 export type PluginHost = {
   // 켜진(`on`) plugin이다. 기여는 선언 검사를 지난 것이다.
   list(): PluginEntry[];
@@ -30,6 +89,16 @@ export type PluginHost = {
   entries(): PluginEntry[];
   entry(plugin: string): PluginEntry | undefined;
   source(plugin: string): PluginSource | undefined;
+  appValueContribution(
+    app: string,
+    id: string,
+  ):
+    | {
+        release: string;
+        contribution: Extract<AppContribution, { kind: "value" }>;
+      }
+    | undefined;
+  rescanApps(): Promise<void>;
   contributionOf(plugin: string, id: string): Contribution | undefined;
   // 목록이 바뀌었다. 돌려준 함수로 푼다.
   subscribe(listener: () => void): () => void;
@@ -44,6 +113,8 @@ export type PluginHost = {
 export type HostDeps = {
   dataRoot: string;
   fs: PluginFs;
+  clock: Clock;
+  apps(): Promise<readonly AppPluginSource[]>;
   trust(): readonly PluginTrustEntry[];
   off(): readonly string[];
   // `plugin-settings/<id>.json`의 저장된 값이다.
@@ -60,6 +131,7 @@ export function createPluginHost(deps: HostDeps): PluginHost {
   const found = new Map<string, Discovered>();
   const stored = new Map<string, Record<string, unknown>>();
   let entries = new Map<string, PluginEntry>();
+  let apps = new Map<string, ReturnType<typeof appEntryOf>>();
   const listeners = new Set<() => void>();
   // 틀린 선언의 실패는 hash(와 글)마다 한 번만 적는다. 다시 읽을 때마다 적으면 file이 같은 줄로 찬다.
   const reported = new Set<string>();
@@ -167,10 +239,55 @@ export function createPluginHost(deps: HostDeps): PluginHost {
     }
   }
 
+  function serial(run: () => Promise<void>): Promise<void> {
+    const next = chain.then(run);
+    chain = next.catch(() => undefined);
+    return next;
+  }
+
+  async function scanApps(): Promise<void> {
+    const sources = await deps.apps();
+    const next = new Map(
+      sources
+        .toSorted((a, b) => a.app.localeCompare(b.app))
+        .map((source) => {
+          const entry = appEntryOf(source, deps.clock.now());
+          const before = apps.get(source.app);
+          if (before?.problem && entry.problem !== null) {
+            const { at } = before.problem;
+            const stable = { ...entry, problem: { ...entry.problem, at } };
+            if (JSON.stringify(stable) === JSON.stringify(before)) {
+              return [source.app, before] as const;
+            }
+          }
+          return [source.app, entry] as const;
+        }),
+    );
+    if (
+      JSON.stringify([...next.values()]) === JSON.stringify([...apps.values()])
+    )
+      return;
+    apps = next;
+    for (const listener of [...listeners]) listener();
+    deps.publish();
+  }
+
+  const all = () => [...entries.values(), ...apps.values()];
   return {
-    list: () => [...entries.values()].filter((e) => e.state === "on"),
-    entries: () => [...entries.values()],
-    entry: (plugin) => entries.get(plugin),
+    list: () => all().filter((e) => e.state === "on"),
+    entries: all,
+    entry: (plugin) => entries.get(plugin) ?? apps.get(plugin),
+    appValueContribution(app, id) {
+      const entry = apps.get(app);
+      const contribution = entry?.contributes.find(
+        (one): one is Extract<AppContribution, { kind: "value" }> =>
+          one.kind === "value" && one.id === id,
+      );
+      return entry && contribution
+        ? { release: entry.owner.release, contribution }
+        : undefined;
+    },
+    rescanApps: () => serial(scanApps),
     source(plugin) {
       const one = found.get(plugin);
       return one === undefined
@@ -188,11 +305,7 @@ export function createPluginHost(deps: HostDeps): PluginHost {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    rescan(plugin) {
-      const next = chain.then(() => run(plugin));
-      chain = next.catch(() => undefined);
-      return next;
-    },
+    rescan: (plugin) => serial(() => run(plugin)),
     refresh() {
       if (rebuild()) deps.publish();
     },

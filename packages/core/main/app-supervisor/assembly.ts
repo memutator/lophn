@@ -1,7 +1,7 @@
 // 앱 supervisor 조립. packages의 supervisor·관측 모듈에 실제 I/O(core 호출, 앱 control
 // socket, OS spawn)를 끼운다. I/O는 주입받아서 같은 조립을 실제 자식 프로세스 시험에서도
 // 쓴다. 업무 규칙은 packages에 있고 여기는 연결만 한다(AGENTS.md: apps/* entry).
-import { createSocketKeeper } from "./socket-slots.ts";
+
 import {
   type Clock,
   err,
@@ -10,7 +10,6 @@ import {
   type Result,
 } from "../../../base/mod.ts";
 import { createKnownSecretRegistry } from "../../../base/redaction/mod.ts";
-import { createOwnedTables } from "../../../protocol/objects/mod.ts";
 import {
   appCallTool,
   processApplyRequestSchema,
@@ -19,16 +18,18 @@ import {
   processSyncReapplyRequestSchema,
   toolCallOutputSchema,
 } from "../../../protocol/apps/calls/mod.ts";
+import { appEventPublish } from "../../../protocol/apps/events.ts";
 import {
-  noticePost,
   appPhoneRequest,
   appsSecretValue,
   CONTROL_PATHS,
+  noticePost,
 } from "../../../protocol/apps/mod.ts";
-import { appEventPublish } from "../../../protocol/apps/events.ts";
 import { appTraySet } from "../../../protocol/apps/tray.ts";
 import { appWidgetSet } from "../../../protocol/apps/widget.ts";
 import { CALL_RESPONSE_MAX_BYTES } from "../../../protocol/base/mod.ts";
+import { createOwnedTables } from "../../../protocol/objects/mod.ts";
+import { pluginsSetValue } from "../../../protocol/plugins/routes.ts";
 import {
   type AppCallPort,
   type BrokerChild,
@@ -49,11 +50,6 @@ import {
   activationAppInputSchema,
   appendLogInputSchema,
   applyInputSchema,
-  snapshotInputSchema,
-  snapshotMergeInputSchema,
-  syncApplyInputSchema,
-  syncCleanupInputSchema,
-  syncReapplyInputSchema,
   blockInputSchema,
   callInputSchema,
   dataJobInputSchema,
@@ -67,6 +63,11 @@ import {
   releasePrepareInputSchema,
   restartInputSchema,
   SUPERVISOR_OPS,
+  snapshotInputSchema,
+  snapshotMergeInputSchema,
+  syncApplyInputSchema,
+  syncCleanupInputSchema,
+  syncReapplyInputSchema,
 } from "../../apps/runtime/control-protocol.ts";
 import type { CoreLink } from "../../apps/runtime/core-link.ts";
 import {
@@ -119,6 +120,7 @@ import {
 } from "./preview-broker.ts";
 import { readRecordState, recordBody } from "./record.ts";
 import { createSecretDelivery, registeredByCore } from "./secret-delivery.ts";
+import { createSocketKeeper } from "./socket-slots.ts";
 
 // control socket 요청(probe·open·close·shutdown)의 응답 한도와 기한이다. 호출·적용은 relay가 따로 쥔다.
 const CONTROL_TIMEOUT_MS = 5_000;
@@ -422,6 +424,12 @@ export function assembleSupervisor(io: SupervisorIo): Assembly {
   const notice: NoticePostPort = {
     post: (child, input) =>
       asChild(child, `${noticePost.resource}/${noticePost.method}`, input),
+    setValue: (child, input) =>
+      asChild(
+        child,
+        `${pluginsSetValue.resource}/${pluginsSetValue.method}`,
+        input,
+      ),
     setTray: (child, input) =>
       asChild(child, `${appTraySet.resource}/${appTraySet.method}`, input),
     setWidget: (child, input) =>

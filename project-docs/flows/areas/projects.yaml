@@ -1400,6 +1400,7 @@ flows:
     pre: [editor-open:ready]
     uses:
       - route:settings/update
+      - route:app_grants/list
       - ipc:shell:file-read
       - ipc:shell:file-write
       - ipc:shell:file-watch
@@ -1415,7 +1416,11 @@ flows:
       - "바꿀 때 설정 `shell.file_viewers`의 record 전체를 쓴다"
       - "plugin viewer는 창이 file을 여는 길로 읽고 쓰고 watch한다. 쓸 때 마지막으로 읽은 hash를 base_hash로 보낸다. 읽기 전용으로 연 file에는 쓰는 길이 없다"
       - "plugin viewer의 component가 던지면 registry가 그 등록을 빼고 실패를 남기며 그 탭은 내장 viewer로 그려진다. 기억한 것은 그대로다"
+      - "앱 viewer는 그 앱의 fs.read grant가 경로를 덮으면 파일 경로를 panel 자리의 화면에 보낸다. 파일 내용은 앱이 읽는다."
     outcomes:
+      - id: app-permission-required
+        when: "앱 파일 권한이 경로를 덮는지 확인하지 못했다"
+        observe: ["screen:new-viewer-choice"]
       - id: chosen
         observe: ["disk:<data>/settings.json", "screen:new-viewer-choice"]
       - id: kept

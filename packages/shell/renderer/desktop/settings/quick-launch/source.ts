@@ -1,7 +1,7 @@
 // 빠른 실행의 전역 값 여섯: 단추 순서·고정 앱 panel(`shell.quick_launch`), 앱 panel 화면마다 여는 자리와
 // 마지막 float 자리(`shell.app_launch`), 작업 표시줄(`shell.taskbar`),
-// 오른쪽 sidebar panel에서 끈 앱 화면(`shell.sidebar_panels_off`), tray에서 끈 앱 화면(`shell.tray_off`), tray 항목 순서(`shell.tray_order`).
-// 앱 화면은 선언하면 나오고 끈 것만 여기에 쌓인다.
+// 오른쪽 sidebar panel에서 끈 앱 기여(`shell.sidebar_panels_off`), tray에서 끈 앱 기여(`shell.tray_off`), tray 항목 순서(`shell.tray_order`).
+// 앱 기여는 선언하면 나오고 끈 것만 여기에 쌓인다.
 // 화면은 이 interface만 보고 core route 이름은 core-source.ts만 안다.
 import type { FloatRect, WorkspaceQuick } from "../../../shell/desk-model.ts";
 import type { SourceResult } from "../source.ts";
@@ -20,16 +20,16 @@ export interface QuickPrefs {
   /** workspace 창 맨 아래 작업 표시줄(`shell.taskbar`). */
   readonly taskbar: boolean;
   /** 사람이 끈 오른쪽 sidebar 앱 panel(`shell.sidebar_panels_off`). */
-  readonly sidebarPanelsOff: readonly SidebarPanelPick[];
+  readonly sidebarPanelsOff: readonly ContributionPick[];
   /** 사람이 끈 작업 표시줄(꺼져 있으면 title bar) tray 항목(`shell.tray_off`). */
-  readonly trayOff: readonly SidebarPanelPick[];
-  /** 사람이 정한 tray 항목 순서(`shell.tray_order`). 없는 화면은 뒤에 선언 순서로 선다. */
-  readonly trayOrder: readonly SidebarPanelPick[];
+  readonly trayOff: readonly ContributionPick[];
+  /** 사람이 정한 tray 항목 순서(`shell.tray_order`). 없는 기여는 뒤에 선언 순서로 선다. */
+  readonly trayOrder: readonly ContributionPick[];
 }
 
-export interface SidebarPanelPick {
+export interface ContributionPick {
   readonly app: string;
-  readonly screen: string;
+  readonly contribution: string;
 }
 
 export interface QuickPrefsSource {
@@ -98,26 +98,24 @@ export function launchFromValue(value: unknown): AppLaunchMap {
 }
 
 // `shell.sidebar_panels_off`, `shell.tray_off`, `shell.tray_order`가 같은 모양이다.
-export function picksFromValue(value: unknown): SidebarPanelPick[] {
+export function picksFromValue(value: unknown): ContributionPick[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((item: unknown) =>
     isRecord(item) &&
     typeof item.app === "string" &&
-    typeof item.screen === "string"
-      ? [{ app: item.app, screen: item.screen }]
+    typeof item.contribution === "string"
+      ? [{ app: item.app, contribution: item.contribution }]
       : [],
   );
 }
 
 /** `order`에 든 것을 그 순서로 앞에 두고, 나머지는 받은 순서대로 뒤에 둔다. */
-export function byTrayOrder<T extends SidebarPanelPick>(
+export function byTrayOrder<T extends ContributionPick>(
   items: readonly T[],
-  order: readonly SidebarPanelPick[],
+  order: readonly ContributionPick[],
 ): T[] {
   const rank = (item: T) => {
-    const at = order.findIndex(
-      (pick) => pick.app === item.app && pick.screen === item.screen,
-    );
+    const at = order.findIndex((pick) => sameContribution(pick, item));
     return at < 0 ? order.length : at;
   };
   return items
@@ -125,3 +123,6 @@ export function byTrayOrder<T extends SidebarPanelPick>(
     .sort((a, b) => a.rank - b.rank || a.at - b.at)
     .map(({ item }) => item);
 }
+
+export const sameContribution = (a: ContributionPick, b: ContributionPick) =>
+  a.app === b.app && a.contribution === b.contribution;

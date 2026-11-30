@@ -45,11 +45,11 @@ import {
 } from "../desktop/machines/scope.tsx";
 import { windowLinkOpener } from "../desktop/settings/core-call.ts";
 import { type SurfaceAction, SurfaceView } from "../surface/surface-view.tsx";
-import type { Converter } from "./converters.ts";
+import type { AppConverter, Converter } from "./converters.ts";
 import { reportFailure } from "./report.ts";
-import { SlotItem, useSlot, useSlotRegistry } from "./slot.tsx";
+import { itemKey, SlotItem, useSlot, useSlotRegistry } from "./slot.tsx";
 
-/** 기계가 가진 plugin의 `value` 기여 하나가 그 자리 slot의 등록 하나다. 앱이 가진 plugin의 값 등록은 `app-declaration`이 올린다. */
+/** 기계가 가진 plugin의 `value` 기여 하나가 그 자리 slot의 등록 하나다. */
 export const valueConverter: Converter<"value"> = (contribution, ctx) => [
   {
     slot: valuePlaceSlot(contribution.place),
@@ -57,6 +57,17 @@ export const valueConverter: Converter<"value"> = (contribution, ctx) => [
     contribution: contribution.id,
     title: contribution.title,
     priority: 100,
+    render: { place: contribution.place },
+  },
+];
+
+export const appValueConverter: AppConverter<"value"> = (contribution, ctx) => [
+  {
+    slot: valuePlaceSlot(contribution.place),
+    owner: { kind: "app", app: ctx.app, release: ctx.release },
+    contribution: contribution.id,
+    title: contribution.title,
+    priority: 0,
     render: { place: contribution.place },
   },
 ];
@@ -309,7 +320,7 @@ export function usePlaceItems(
     const items: ReactNode[] = [];
     const invalid: { registration: SlotRegistration; message: string }[] = [];
     for (const registration of registrations) {
-      const key = `${registration.owner.kind === "plugin" ? registration.owner.plugin : registration.owner.kind}:${registration.contribution}`;
+      const key = itemKey(registration);
       if (registration.owner.kind === "builtin") {
         const node = builtins[registration.contribution];
         if (node !== undefined && node !== null) {

@@ -23,8 +23,8 @@ import {
   type SlotRegistration,
 } from "../../../protocol/plugins/mod.ts";
 import { checkProps, takesSettings } from "./call.ts";
-import type { PluginRender } from "./converters.ts";
-import type { SlotRegistry } from "./registry.ts";
+import type { AppRender, PluginRender } from "./converters.ts";
+import { registrationOwnerId, type SlotRegistry } from "./registry.ts";
 import { usePluginSettings } from "./settings.ts";
 import { windowSlots } from "./window-slots.ts";
 
@@ -114,8 +114,11 @@ function PluginBody({
   registration: SlotRegistration;
   props: AnyProps;
 }) {
-  const render = registration.render as PluginRender;
-  const settings = usePluginSettings(render.plugin);
+  const render = registration.render as PluginRender | AppRender;
+  const pluginSettings = usePluginSettings(
+    registration.owner.kind === "plugin" ? registration.owner.plugin : "",
+  );
+  const settings = registration.owner.kind === "app" ? {} : pluginSettings;
   const full = takesSettings(registration.slot)
     ? { ...props, settings }
     : props;
@@ -167,8 +170,8 @@ export function SlotItem({
   );
 }
 
-const itemKey = (registration: SlotRegistration): string =>
-  `${registration.owner.kind === "plugin" ? registration.owner.plugin : registration.owner.kind}:${registration.contribution}`;
+export const itemKey = (registration: SlotRegistration): string =>
+  `${registrationOwnerId(registration) || "builtin"}:${registration.contribution}`;
 
 // 첫 등록을 그리고 `next`가 list[index + 1]부터를 같은 props로 그린다. `next`는 한 번 만든 component라
 // plugin이 그릴 때마다 새 component로 바뀌어 안이 다시 mount되지 않는다.

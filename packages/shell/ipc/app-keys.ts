@@ -8,7 +8,7 @@ export const APP_KEYS_CHANNEL = "app:keys";
 export const APP_KEYS_FORWARD_CHANNEL = "app:keys-forward";
 
 export interface AppKeysPayload {
-  /** 앱 key의 이름(선언의 `id`) → 지금 듣는 글. 사람이 바꾼 키가 반영된다. */
+  /** 앱 page가 받는 command 기여(`run.app_page`)의 id → 지금 듣는 글. 사람이 바꾼 키가 반영된다. */
   readonly keys: Readonly<Record<string, readonly string[]>>;
   /** 앱 page가 맞으면 삼키고 shell로 넘길 홑 타 글. 지금 부를 수 있는 shell 기능만 든다. */
   readonly forward: readonly string[];

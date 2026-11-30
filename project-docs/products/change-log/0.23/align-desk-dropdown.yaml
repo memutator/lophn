@@ -1,5 +1,5 @@
 id: align-desk-dropdown
-version: 0.23.220
+version: 0.23.221
 title: Desk dropdown 버튼을 옆 탭과 세로로 맞춘다
 modules: [packages/shell/renderer]
 change: |

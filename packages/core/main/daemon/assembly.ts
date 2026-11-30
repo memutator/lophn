@@ -56,6 +56,7 @@ import { hostQueueWiring } from "./wiring/host-queue.ts";
 import { idleWiring } from "./wiring/idle.ts";
 import { inputRequestWiring } from "./wiring/input-request.ts";
 import { jobsWiring } from "./wiring/jobs.ts";
+import { keybindingsExtStepWiring } from "./wiring/keybindings-ext-step.ts";
 import { createCoreRegistration as createJobsCoreRegistration } from "./wiring/jobs-registration.ts";
 import {
   lophnAgentProviderLoginWiring,
@@ -212,6 +213,7 @@ export const WIRINGS: readonly WiringFactory[] = [
   shellAgentTabsWiring,
   appScreenStepsWiring,
   appPluginStepsWiring,
+  keybindingsExtStepWiring,
   routerWiring,
   // 쓰기 앞 처리기(계정 지우기)이고, 뒤의 터미널·harness wiring이 띄울 때 계정 폴더 env를 읽는다.
   harnessAccountsWiring,

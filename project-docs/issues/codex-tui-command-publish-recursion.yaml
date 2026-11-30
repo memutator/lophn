@@ -1,0 +1,23 @@
+id: codex-tui-command-publish-recursion
+title: Codex GUI 탭에서 첫 메시지 전에 갱신이 오면 core가 끝없는 재귀로 죽는다
+kind: bug
+status: fixed
+topic: harness-gui
+modules: [packages/core/harness-gui, packages/protocol]
+now: |
+  `packages/core/harness-gui/messages/serve.ts`의 handle은 publish·commit 앞뒤마다 `refresh`로 run 값을 core에 민다.
+  shared handoff면 그때마다 `run.tuiCommand()`를 부른다. Codex의 `tuiCommand()`(`codex.ts`)는 처음 한 번 "remote
+  workspace mode" 알림을, 대화가 아직 없으면(`!materialized`) "첫 메시지를 보내라" 알림을 `info()`로 publish했다.
+  그 publish가 다시 refresh → tuiCommand → info → publish로 돌았다. 내장 adapter는 core 안에서 돌아 core가
+  `RangeError: Maximum call stack size exceeded`로 죽었다. 탭을 연 뒤 첫 메시지 전에 publish 하나(예: refresh_usage)면 재현된다.
+impact: |
+  Codex GUI 탭을 열고 첫 메시지 전에 사용량 갱신 같은 publish가 오면 core 전체가 죽는다. 그 컴퓨터의 터미널,
+  coding agent, 앱, 폰 연결이 같이 끊긴다(2026-11-30 사람의 원격 기계에서 core가 죽음).
+fix: |
+  (작음, 추천) `tuiCommand()`는 값만 돌려준다. 알림을 지우고, 대화가 없으면 resume 대신 터미널에 이유를 찍는 명령을
+  돌려준다. `HarnessGuiRun.tuiCommand` 계약 주석에 publish·commit 금지를 적는다.
+closed: |
+  Codex `tuiCommand()`는 publish하지 않고 값만 돌려준다. 대화가 아직 없으면 `codex resume` 대신 터미널에 이유를
+  찍는 `printf`를 돌려준다. "remote workspace mode" 알림은 지웠다(serve가 첫 publish 때 불러 토글이 아니라 탭을 열 때 떠서 뜻이 없었다).
+  계약 주석이 shared run의 `tuiCommand`가 publish마다 읽힌다는 것과 publish·commit 금지를 적는다.
+guard: packages/core/harness-gui/codex_test.ts

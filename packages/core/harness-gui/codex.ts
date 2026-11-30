@@ -3990,25 +3990,17 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
         }
       }
 
-      let told = false;
       const run: HarnessGuiRun = {
         async stop() {
           if (closed) return;
           await cleanup();
         },
         // 같은 server에 붙는 client다. remote workspace mode라 `--cd`가 꼭 있고 `--worktree`·`--add-dir`은 안 된다.
-        // 대화가 아직 없으면 rollout이 없어 resume이 실패한다(no rollout found).
+        // 대화가 아직 없으면 rollout이 없어 resume이 실패한다(no rollout found): 그때는 사람이 보는 터미널에 이유를 찍는다.
+        // publish하면 안 된다. shared run은 serve가 publish마다 이 값을 읽어 밀어서 publish가 다시 여기로 돈다.
         tuiCommand() {
-          if (!told) {
-            told = true;
-            info(
-              "The terminal view joins this tab's Codex server (remote workspace mode): --worktree and --add-dir are not available there.",
-            );
-          }
           if (!materialized)
-            info(
-              "Send a first message before switching to the terminal view; Codex cannot resume an empty conversation.",
-            );
+            return "printf '%s\\n' 'Send a first message in the chat view before switching to the terminal view; Codex cannot resume an empty conversation.'";
           const quoted = tuiExtra.map((arg) =>
             /^[A-Za-z0-9._/:=-]+$/.test(arg)
               ? arg

@@ -11,6 +11,7 @@ import type { AcpSessionHandle, CliProcess } from "../../protocol/acp/mod.ts";
 import { EMPTY_ACP_STATE, reduceAcp } from "../../protocol/acp/reduce.ts";
 import type { AcpState, AcpUpdate } from "../../protocol/acp/state.ts";
 import { type CodexLink, createCodexAdapter } from "./codex.ts";
+import { builtinGuiAdapter } from "./messages/builtin.ts";
 
 // 녹화(fixtures/codex, 실제 codex 0.166.0이 낸 줄을 scrub한 것)로 adapter를 돌린다. 실제 codex는 띄우지 않는다. 가짜 link가
 // 녹화의 `recv` 줄을 내보내고 adapter가 쓴 줄을 모은다. startup.jsonl은 initialize부터 skills/list까지의 시작 순서다.
@@ -42,6 +43,8 @@ async function boot(
     launch?: { model?: string; options?: Record<string, string> };
     args?: readonly string[];
     apps?: Record<string, unknown>[];
+    /** core가 실제로 쓰는 길: 메시지 계약(serve·client)으로 감싼다. */
+    builtin?: true;
   } = {},
 ) {
   const written: Wire[] = [];
@@ -73,11 +76,13 @@ async function boot(
     close() {},
   };
   const clock = manualClock(Date.UTC(2026, 10, 5));
-  const adapter = createCodexAdapter({
+  const codex = createCodexAdapter({
     makeDir: () => "/tmp/lophn-codex-test",
     removeDir() {},
     connect: () => Promise.resolve(link),
   });
+  const adapter =
+    options.builtin === true ? builtinGuiAdapter("codex", codex) : codex;
   const starting = adapter.start({
     terminal: null,
     cwd: "/work/startup",
@@ -540,6 +545,19 @@ test("rollout이 없는 thread의 resume은 실패하지 않고 새 thread를 �
     t.state.session?.cli_session,
     "01a1aa8e-4ef3-7541-8699-96c63c40a8bb",
   );
+});
+
+// 0.23.216에서 core가 죽었다: shared run의 serve는 publish마다 tuiCommand()를 읽는데 그것이 알림을 publish해 끝없이 돌았다.
+test("첫 메시지 전에 start 뒤 publish가 와도 돌지 않고, 터미널 명령은 resume 대신 이유를 찍는다", async () => {
+  const { t, run } = await boot({ builtin: true });
+  const before = t.state.items.length;
+  await t.input({ type: "refresh_usage", key: "usage-refresh-1" });
+  await t.reply("account/rateLimits/read", {
+    rateLimits: { limitId: "codex", primary: null, secondary: null },
+    rateLimitsByLimitId: {},
+  });
+  assert.equal(t.state.items.length, before);
+  assert.match(run?.tuiCommand() ?? "", /^printf .*cannot resume an empty/);
 });
 
 const requested = (written: Wire[], method: string) =>

@@ -109,7 +109,8 @@ export type HarnessGuiCarry = {
 export type HarnessGuiRun = {
   /** process가 끝날 때까지 기다린다. */
   stop(): Promise<void>;
-  /** 그 session을 TUI로 이을 명령. restart는 resume과 넘길 flag, shared는 같은 server에 붙는 client다. */
+  /** 그 session을 TUI로 이을 명령. restart는 resume과 넘길 flag, shared는 같은 server에 붙는 client다.
+   * 값만 돌려준다(publish·commit 금지): shared는 serve가 publish마다 읽어 core에 밀어서, 여기서 publish하면 끝없이 돈다. */
   tuiCommand(): string;
   /** 그 CLI 자신의 session id. 모르면 null. */
   sessionId(): string | null;

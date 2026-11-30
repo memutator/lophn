@@ -1385,6 +1385,7 @@ files:
       - harness-gui-user-message:shown-as-human
       - harness-gui-bang-shell:ran
       - harness-gui-subagent-lane:lane-opened
+      - harness-gui-toggle:to-tui
     note: "codex GUI adapter. resume·open_session·rollout 없는 thread resume을 session-open으로, `!`는 thread/shellCommand로 가는 shell-run으로 묶음. 승인, 질문, 시작 정책, TUI 메시지 보이기, 자식 thread lane은 harness-gui-* outcome"
 
   - path: packages/core/harness-gui/antigravity_test.ts

@@ -26,6 +26,8 @@ export type SeenBasis = {
   agents: string[];
   // 부모·형제·자식의 `ses_id handle` 줄, 정렬. 상태는 넣지 않아 깜빡이지 않는다.
   team: string[];
+  // 이 session이 든 탭의 `tab_id kind [handed]` 줄, 정렬. 제목·주소(page가 정한 글)는 넣지 않는다.
+  tabs: string[];
 };
 
 function cmp(a: string, b: string): number {
@@ -51,6 +53,7 @@ export async function basisOf(input: {
   tool_names: readonly string[];
   agents: readonly WorkspaceAgent[];
   team: readonly string[];
+  tabs: readonly string[];
 }): Promise<SeenBasis> {
   const instructions = {} as SeenBasis["instructions"];
   for (const layer of PROMPT_INSTRUCTION_LAYERS) {
@@ -61,6 +64,7 @@ export async function basisOf(input: {
     tools: [...input.tool_names].sort(cmp),
     agents: input.agents.map(agentLine).sort(cmp),
     team: [...input.team].sort(cmp),
+    tabs: [...input.tabs].sort(cmp),
   };
 }
 
@@ -72,6 +76,8 @@ export type BasisDiff = {
   agents: ListChange | null;
   // 누가 들고 나갔는지는 notice에 싣지 않는다(`session list`가 답한다).
   team: boolean;
+  // 든 탭이 더해지고 빠진 줄. 제목과 주소는 `tab list`가 답한다.
+  tabs: ListChange | null;
 };
 
 function listChange(
@@ -94,5 +100,6 @@ export function diffBasis(seen: SeenBasis, now: SeenBasis): BasisDiff {
     tools: listChange(seen.tools, now.tools),
     agents: listChange(seen.agents, now.agents),
     team: listChange(seen.team, now.team) !== null,
+    tabs: listChange(seen.tabs, now.tabs),
   };
 }

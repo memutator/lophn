@@ -32,7 +32,7 @@ const defaultSleep = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export type TerminalUseDeps = {
-  queue: Pick<HostQueueService, "terminalTab">;
+  queue: Pick<HostQueueService, "terminalTab" | "takeLinkTabs">;
   terminals: Pick<
     Terminals,
     | "tuiState"
@@ -144,6 +144,17 @@ type WaitBaseline = {
 export function createTerminalUseDriver(deps: TerminalUseDeps) {
   const { queue, terminals, clock, redact } = deps;
   const sleep = deps.sleep ?? defaultSleep;
+  // 이 터미널의 링크가 연 내 browser 탭을 결과에 싣는다(한 번만).
+  const withLinkTabs = (
+    snapshot: Result<TuiSnapshot>,
+    ref: string,
+  ): Result<TuiSnapshot> => {
+    if (!snapshot.ok) return snapshot;
+    const opened = queue.takeLinkTabs(ref);
+    return opened.length === 0
+      ? snapshot
+      : ok({ ...snapshot.value, opened_tabs: opened });
+  };
 
   function subscribeTerminal(terminalRef: string) {
     let listener: (() => void) | null = null;
@@ -279,7 +290,7 @@ export function createTerminalUseDriver(deps: TerminalUseDeps) {
           snap.snapshot,
           currentControlling(),
         );
-        const safe = redactSnapshot(raw, redact);
+        const safe = withLinkTabs(redactSnapshot(raw, redact), terminalRef);
         if (!safe.ok) {
           resolve(safe);
           return;
@@ -463,7 +474,7 @@ export function createTerminalUseDriver(deps: TerminalUseDeps) {
         read.value.snapshot,
         found.value.personControlling,
       );
-      return redactSnapshot(raw, redact);
+      return withLinkTabs(redactSnapshot(raw, redact), found.value.ref);
     },
 
     async act(
@@ -621,7 +632,7 @@ export function createTerminalUseDriver(deps: TerminalUseDeps) {
         snap.value.snapshot,
         recheck.ok ? recheck.value.personControlling : false,
       );
-      const safe = redactSnapshot(raw, redact);
+      const safe = withLinkTabs(redactSnapshot(raw, redact), found.value.ref);
       return safe.ok ? ok({ snapshot: safe.value }) : safe;
     },
 

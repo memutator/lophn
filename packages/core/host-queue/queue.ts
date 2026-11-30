@@ -223,6 +223,10 @@ export type HostQueue = {
   ): TabListItem[];
   // `/host-link` 연결이 열려 있다.
   attached(): boolean;
+  // agent가 다루는 터미널의 프로그램이 링크를 열어 생긴 browser 탭을 그 터미널에 적는다(`noteLinkTab`). 다음 terminal 호출이
+  // 결과에 싣고 비운다(`takeLinkTabs`).
+  noteLinkTab(terminalRef: string, tab: Id<"tab">): void;
+  takeLinkTabs(terminalRef: string): Id<"tab">[];
   // caller의 탭을 표에서 빼고 창에 닫기를 보낸다. 볼 수 없는 탭은 `not_found`, 닫지 못하는 탭은 `forbidden`이다.
   close(
     tab: Id<"tab">,
@@ -569,6 +573,9 @@ export function createHostQueue(deps: {
     err({ code: "not_found" as const, message: NO_SUCH_TAB });
 
   // 창의 탭 값에 지금 주인을 적게 한다. 그 workspace를 보이는 창이 받고, 없으면 보일 때까지 기다린다.
+  // 터미널 참조 → 그 터미널의 링크가 연 browser 탭(다음 terminal 호출이 비운다).
+  const linkTabs = new Map<string, Id<"tab">[]>();
+
   function announceOwner(tab: Id<"tab">, entry: TabEntry): void {
     dropOwner(tab);
     enqueue({
@@ -808,6 +815,15 @@ export function createHostQueue(deps: {
         }
       }
       return false;
+    },
+    noteLinkTab(terminalRef: string, tab: Id<"tab">) {
+      linkTabs.set(terminalRef, [...(linkTabs.get(terminalRef) ?? []), tab]);
+    },
+    takeLinkTabs(terminalRef: string) {
+      const found = linkTabs.get(terminalRef) ?? [];
+      linkTabs.delete(terminalRef);
+      // 그 사이 닫힌 탭은 싣지 않는다.
+      return found.filter((tab) => tabs.has(tab));
     },
     terminalTabs() {
       const out: {

@@ -1844,6 +1844,10 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     }
     if (item.row !== undefined) {
       if (item.row.kind === "workflow") return "none";
+      // sidebar 줄의 탭(session, 터미널)은 넘기는 길이 아니라 agent의 패널에는 놓지 않는다.
+      if (hit.kind === "float" && panelOwnerOf(hit.target) !== undefined) {
+        return "none";
+      }
       if (hit.kind !== "workspace") return "ok";
       return hit.target !== workspaceKey(item.row.workspace) &&
         rowRefOf(hit.target) !== undefined
@@ -1859,11 +1863,18 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
       if (panel.some((one) => one.tab.key === item.key)) {
         return hit.before === undefined ? "none" : "ok";
       }
+      // agent의 패널은 그 agent의 작업 환경이다. 그 agent의 탭이 아니면 넘길 수 있는 탭(사람의 browser·일반 터미널)만 들고, 놓으면
+      // 그 agent에게 넘긴다(Hand to와 같다).
+      const owner = panelOwnerOf(hit.target);
+      const tab =
+        globalFloats.floats.find((one) => one.key === item.key)?.tab ??
+        desk.tabs.find((one) => one.key === item.key);
+      if (tab === undefined) return "none";
+      if (owner !== undefined && tab.owner !== owner) {
+        if (!canDropOn(tab, owner, targetsFor(tab.owner))) return "none";
+      }
       if (globalFloats.floats.some((one) => one.key === item.key)) return "ok";
-      return desk.tabs.some((one) => one.key === item.key) &&
-        globalFloats.floats.length < FLOATS_MAX
-        ? "ok"
-        : "none";
+      return globalFloats.floats.length < FLOATS_MAX ? "ok" : "none";
     }
     // float 탭 줄에서 끌어 낸 탭은 이 workspace의 것만 이 desk에 놓는다(그릇이 같아 page가 이어진다).
     const floating = hereFloat(item.key);
@@ -1897,18 +1908,32 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
       (one) => one.key === key && workspaceKey(one.workspace) === workspaceId,
     );
   // 탭 줄의 탭이나 float을 떠 있는 패널에 넣는다. 탭 줄의 탭은 이 workspace의 float이 된다.
+  // 패널의 주인 agent(구성원 가운데 주인이 있는 탭의 주인). 사람의 패널이면 없다.
+  const panelOwnerOf = (target: string): string | undefined =>
+    floatStackOf(globalFloats.set, target).find(
+      (one) => one.tab.owner !== undefined,
+    )?.tab.owner;
   const joinFloatPanel = (
     key: string,
     target: string,
     before?: string | null,
   ) => {
+    const owner = panelOwnerOf(target);
+    // agent의 패널에 사람의 탭을 넣으면 그 agent에게 넘긴다(넘길 수 있는 탭만 여기까지 온다).
+    const handOver = (tab: TabItem) => {
+      if (owner !== undefined && tab.owner !== owner) handTo(tab.key, owner);
+    };
     const floating = globalFloats.floats.find((one) => one.key === key);
     if (floating !== undefined) {
-      globalFloats.join(
-        target,
-        { tab: floating.tab, workspace: floating.workspace },
-        before,
-      );
+      if (
+        globalFloats.join(
+          target,
+          { tab: floating.tab, workspace: floating.workspace },
+          before,
+        )
+      ) {
+        handOver(floating.tab);
+      }
       return;
     }
     const tab = latestDesk().tabs.find((one) => one.key === key);
@@ -1917,6 +1942,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
       globalFloats.join(target, { tab: withPosition(tab), workspace }, before)
     ) {
       update((d) => closeTab(d, key));
+      handOver(tab);
     }
   };
   // 탭 줄·칸에 놓기. float 탭 줄에서 끌어 낸 탭이면 float에서 빼 desk 끝에 둔 뒤 놓은 자리로 옮긴다.

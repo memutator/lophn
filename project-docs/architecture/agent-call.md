@@ -230,6 +230,7 @@ agent가 다른 session과 말하는 길이다. 사람이 agent를 쓰는 모습
 - **agent는 탭의 자리가 아니라 뜻을 말한다(사람, 2026-11-09).** agent는 `--as peer|stage`로 연 탭이 자기에게 무엇인지만 말하고, 자리는 renderer의 한 정책이 정한다. core는 자리를 고르지 않고 relation을 그대로 전한다.
 - **팀 상한은 root session 아래 열린 자손 수로 센다(사람이 확인).** core는 desk를 모른다. 기본은 처음 `max_depth: 3`, `max_members: 16`이었다가 `max_depth: 2`, `max_members: 8`로 줄였다.
 - **`team_changed`는 turn 준비 때 비교해 붙이고 입력함에 넣지 않는다(사람이 확인).** 쉬던 session을 깨우지 않는다.
+- **`tabs_changed`도 같은 길이다(사람이 정함).** turn 준비 때 그 session이 든 탭(`tab list`의 자기 탭, `tab_id kind [handed]` 줄)을 앞 turn에 본 것과 비교해 더해지고 빠진 탭을 고정 글로 알린다. 제목·주소는 page가 정한 글이라 싣지 않고 `tab list`로 읽게 한다. 사람이 탭을 넘기거나 되찾아도 쉬던 session을 깨우지 않는다. turn 도중 그 agent의 터미널이 링크($BROWSER)를 그 agent의 browser 탭으로 열면 그 터미널의 다음 `terminal` 결과가 `opened_tabs`로 알린다.
 - **host queue로 탭을 여는 요청은 harness queue를 일반화하지 않고 같은 꼴로 따로 둔다(사람이 확인).** harness queue는 session마다 turn 입력을 담아 요청 종류를 실을 자리가 없다.
 - **팀 자식의 물음은 부모에게 가는 ask다(사람, 2026-11-08: "coordinator든 leader든 걔가 먼저 답하고 걔 판단으로 안 되겠음 걔가 사용자한테 올리고").** 자식의 물음이 모두 사람에게 오면 coordinator가 할 일을 사람이 한다. 올리는 장치를 따로 두지 않는다(agent): 부모가 자기 `ask`를 쓰면 같은 규칙이 사슬을 만들어 root에서 사람에게 닿는다. 부모의 답은 통신 동사가 아니라 `lophn ask answer`다(`call reply`를 지우며 옮겼다. 승인 결정은 글이 아니라 구조 칸 `decision`). call과 request의 짝은 main thread 메모리에 두고 행에는 `ask` 표시만 둔다(agent). skip session의 shell ask는 부모에게 가지 않는다(agent). 팀 자식의 물음 event는 그대로 내고 표시로 거른다(agent).
 - **팀 지시문은 system prompt에 넣지 않는다(agent).** prompt cache가 깨지지 않게 첫 입력 본문 앞에 붙인다.

@@ -62,6 +62,8 @@ export type TurnPromptInput = {
     agents: readonly WorkspaceAgent[];
     // 부모·형제·자식의 `ses_id handle` 줄. 판 비교만 쓰고 system에는 싣지 않는다. 없으면 팀 밖이다.
     team?: readonly string[];
+    // 이 session이 든 탭의 `tab_id kind [handed]` 줄. 판 비교만 쓰고 system에는 싣지 않는다.
+    tabs?: readonly string[];
   };
   history: readonly HistoryMessage[];
   // 지난 turn이 본 판. 없으면(첫 turn, compact) notice를 붙이지 않는다.
@@ -136,6 +138,19 @@ function memoryBlock(memory: TurnPromptInput["memory"]): string {
     : ["# Memory", fencedSections(sections)].join("\n\n");
 }
 
+// 탭 줄(`tab_id kind [handed]`)을 사람이 읽는 꼴로 쓴다. 넘겨받은 탭은 그렇다고 적는다(닫지 못한다).
+function tabNames(lines: string[]): string {
+  return lines
+    .map((line) => {
+      const [tab, kind, handed] = line.split(" ");
+      return `${tab} (${kind}${handed === "handed" ? ", handed to you by the person" : ""})`;
+    })
+    .join(", ");
+}
+
+const TABS_CHANGED_TEXT =
+  "Read their titles and addresses with `lophn tab list` and drive them with `lophn browser` or `lophn terminal`.";
+
 function wire(names: readonly string[]): string {
   return names.map(toWireToolName).join(", ");
 }
@@ -194,6 +209,17 @@ function noticesOf(diff: BasisDiff, input: TurnPromptInput): string[] {
       noticeInput({ kind: "team_changed", body: TEAM_CHANGED_TEXT }),
     );
   }
+  if (diff.tabs !== null) {
+    notices.push(
+      noticeInput({
+        kind: "tabs_changed",
+        body: [
+          changeText("The tabs you hold changed.", diff.tabs, tabNames),
+          TABS_CHANGED_TEXT,
+        ].join(" "),
+      }),
+    );
+  }
   return notices;
 }
 
@@ -202,7 +228,8 @@ function changed(diff: BasisDiff): boolean {
     diff.instructions.length > 0 ||
     diff.tools !== null ||
     diff.agents !== null ||
-    diff.team
+    diff.team ||
+    diff.tabs !== null
   );
 }
 
@@ -294,6 +321,7 @@ export async function assembleTurnPrompt(
     tool_names: input.tools.map((t) => t.name),
     agents: input.workspace.agents,
     team: input.workspace.team ?? [],
+    tabs: input.workspace.tabs ?? [],
   });
   const diff = input.seen === undefined ? null : diffBasis(input.seen, basis);
   const notices = diff !== null && changed(diff) ? noticesOf(diff, input) : [];

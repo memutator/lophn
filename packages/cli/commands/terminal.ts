@@ -59,6 +59,11 @@ function snapshotText(
     `state: ${snap.state}${snap.state === "exited" ? ` exit_code=${snap.exit_code ?? "null"}` : ""} size=${snap.columns}x${snap.rows} cursor=(${snap.cursor.x},${snap.cursor.y})${snap.person_controlling ? " person_controlling=true" : ""}${snap.truncated ? " truncated=true" : ""}`,
   );
   if (snap.title !== "") lines.push(`title: ${snap.title}`);
+  if (snap.opened_tabs !== undefined && snap.opened_tabs.length > 0) {
+    lines.push(
+      `opened_tabs: ${snap.opened_tabs.join(" ")} (this terminal opened a link as your browser tab; drive it with lophn browser instead of opening the URL again)`,
+    );
+  }
   if (snap.highlights.length > 0) {
     lines.push(
       `highlights: ${snap.highlights.map((h) => `[r${h.row}:${h.col_start}-${h.col_end} ${JSON.stringify(h.text)}]`).join(" ")}`,

@@ -44,6 +44,7 @@ const NOTICE_KINDS = [
   "tools_changed",
   "agents_changed",
   "team_changed",
+  "tabs_changed",
   "call_cancelled",
   "activation_finished",
   "files_arrived",

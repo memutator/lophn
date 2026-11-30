@@ -2,7 +2,7 @@ id: agent-terminal-float-stack
 version: 0.23.209
 title: agent 터미널이 보이는 칸 크기를 따르고 login link가 agent의 browser 탭으로 오며, float은 모두 창의 것이 되고 탭 줄 bar·stack·끌어 놓기를 가진다
 platform_note: none
-modules: [packages/design, packages/core/terminals, packages/core/terminal-agents, packages/core/host-queue, packages/core/main, packages/cli, packages/shell/renderer, packages/shell/main, packages/shell/ipc]
+modules: [packages/design, packages/protocol, packages/core/lophn-agent, packages/core/terminals, packages/core/terminal-agents, packages/core/host-queue, packages/core/main, packages/cli, packages/shell/renderer, packages/shell/main, packages/shell/ipc]
 change: |
   - agent가 `tab open --terminal`로 연 터미널을 사람이 펴서 보고 있으면 그 칸 크기를 PTY에 보낸다. 사람이 take control하기 전에도
     float을 키우면 터미널이 따라온다. 접힌 float은 agent가 준 크기(기본 120×36) 그대로이고 agent의 `terminal resize`도 받는다
@@ -20,6 +20,11 @@ change: |
     끄는 동안 고정 안 한 float은 접히지 않는다. sidebar의 desk 머리 줄에 놓으면 그 desk로 옮긴다. Dock은 패널의 탭 전부를 한 칸의
     bundle로 내린다. float 탭 줄은 title bar 탭 줄처럼 순서 바꾸기(자리 표시 포함), 두 번 눌러 이름 바꾸기, 오른쪽 클릭 menu(Rename,
     Close, 패널 안의 Close others·Close to the right, 탭 하나 Dock, Hand to·Take back, 경로 복사·Reveal)를 가진다.
+  - agent의 float 패널은 그 agent의 작업 환경이다. 사람의 browser·일반 터미널 탭을 그 패널에 놓으면 그 agent에게 넘기고(Hand to와 같다),
+    넘길 수 없는 탭은 놓이지 않는다.
+  - lophn agent가 든 탭이 바뀌면(넘겨받음, 되찾김, 받음, 닫힘) 다음 turn 시작에 `tabs_changed` notice(탭 id·종류, 고정 글)를 받는다.
+    쉬던 session은 깨우지 않는다. turn 도중 자기 터미널이 링크를 자기 browser 탭으로 열면 그 터미널의 다음 `terminal` 결과에
+    `opened_tabs`가 실린다.
   - 저장: layout 판 15(desk `floats` 없음). core data step `shell.layout-global-floats`가 판 13·14의 desk float을 창의 float 파일로
     옮긴다(20을 넘거나 그 파일을 못 읽으면 그 desk의 탭으로). 창의 float 파일(판 4)에 선택 필드 `stack`·`behind`를 더했다.
 why: |
@@ -35,6 +40,8 @@ decisions:
   - text: float은 모두 창의 것(옛 전역 float)이고 desk float은 지운다. 그릇은 하나로 합쳐 float의 page는 탭이 나온 workspace의 pool에 두고 떠 있는 동안 내려놓지 않는다. 버린 안은 전역 float이 자기 그릇을 계속 들기(Float·Dock마다 page가 다시 load된다)와 못 올리는 kind만 desk float으로 남기기(층이 둘로 남는다)이다.
     by: person
   - text: popup·DevTools float은 부모 page가 놓이면 닫는다. 버린 안은 자식이 떠 있는 동안 부모 page를 살려 두기(사람이 모르는 사이 page가 쌓인다)이다.
+    by: person
+  - text: agent의 float 패널에 넣기는 넘기기이고, 탭이 바뀐 것은 다음 turn 준비 때 notice로 알리며 쉬던 session을 깨우지 않는다. 버린 안은 배치와 권한을 따로 두기(패널 안의 사람 탭을 agent가 못 다뤄 오해가 생긴다)와 넘길 때 turn을 깨우기이다.
     by: person
   - text: float 패널 bar는 탭이 하나여도 title bar와 같은 탭 줄이고, 주인 agent는 탭이 아니라 탭 줄 앞(desk 단추 자리)에 드롭다운 없이 선다. 주인 chip은 목록 없이 패널을 편다.
     by: person

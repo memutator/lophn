@@ -22,6 +22,7 @@ import { appGet } from "../../../protocol/apps/mod.ts";
 import { type Id, idSchema } from "../../../protocol/base/ids.ts";
 import { settingsList } from "../../../protocol/config/mod.ts";
 import { askWait } from "../../../protocol/lophn-agent/ask-tool.ts";
+import { tabsList } from "../../../protocol/lophn-agent/host-queue.ts";
 import {
   type AgentId,
   type AgentWorkspace,
@@ -284,23 +285,32 @@ export function productDriver(
           ? ok(appComponentInstructions(catalogs.value))
           : catalogs;
       },
-      workspaceData: async (call, agent, session, worktreeId) =>
-        withToolResults(
-          await workspaceData(
-            call,
-            agent,
-            workspaceFiles(),
-            await reachedAppIds(
-              calls.machine,
-              await deploymentsOf(calls.machine, {
-                agent: agent.agent,
-                workspace: agent.workspace,
-              }),
-            ),
-            worktreeId,
+      workspaceData: async (call, agent, session, worktreeId) => {
+        const read = await workspaceData(
+          call,
+          agent,
+          workspaceFiles(),
+          await reachedAppIds(
+            calls.machine,
+            await deploymentsOf(calls.machine, {
+              agent: agent.agent,
+              workspace: agent.workspace,
+            }),
           ),
+          worktreeId,
+        );
+        // 이 session이 든 탭(연 탭, 넘겨받은 탭, 받은 탭). 판 비교가 바뀐 것을 다음 turn에 알린다(`tabs_changed`).
+        const tabs = read.ok ? await heldTabs(call, session) : [];
+        return withToolResults(
+          read.ok
+            ? ok({
+                ...read.value,
+                workspace: { ...read.value.workspace, tabs },
+              })
+            : read,
           session,
-        ),
+        );
+      },
       workspaceTools: workspaceToolNames,
       // 항목은 표에서 읽고, 글 안의 id마다 지금 이름을 붙인다. 읽기가 실패한 범위는 빈 글이다: memory가 없다고 turn을 막지 않는다.
       // Home session은 workspace memory가 global과 같아 빈 글로 둔다(한 번만 싣는다).
@@ -509,4 +519,13 @@ export function startTurnPump(options: {
       if (!started) await abortableWait(idleMs, options.signal);
     }
   })();
+}
+
+// session이 든 탭의 `tab_id kind [handed]` 줄. 제목·주소는 page가 정한 글이라 싣지 않는다. 읽지 못하면 없는 것과 같다.
+async function heldTabs(call: CoreCall, session: string): Promise<string[]> {
+  const listed = await readOf(call, tabsList, {});
+  if (!listed.ok) return [];
+  return listed.value.tabs
+    .filter((tab) => tab.owner === session)
+    .map((tab) => `${tab.tab} ${tab.kind}${tab.handed ? " handed" : ""}`);
 }

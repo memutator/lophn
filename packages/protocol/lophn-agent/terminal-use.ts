@@ -102,6 +102,8 @@ export const tuiSnapshotSchema = z.strictObject({
   highlights: z.array(tuiHighlightSchema),
   truncated: z.boolean(),
   person_controlling: z.boolean(),
+  // 지난 terminal 호출 뒤 이 터미널의 프로그램이 링크($BROWSER)를 열어 생긴 내 browser 탭. 없으면 칸이 없다.
+  opened_tabs: z.array(idSchema("tab")).optional(),
 });
 export type TuiSnapshot = z.infer<typeof tuiSnapshotSchema>;
 

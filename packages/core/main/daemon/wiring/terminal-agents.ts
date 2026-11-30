@@ -621,6 +621,8 @@ export const terminalAgentsWiring: WiringFactory = () => {
           const done = await sent.result;
           clearTimeout(timer);
           if (!done.ok) queue.close(sent.tab, owner);
+          // agent가 다음 terminal 호출 결과에서 이 탭을 안다(`opened_tabs`). 탭 목록 변화는 다음 turn의 notice로도 간다.
+          else queue.noteLinkTab(ref, sent.tab);
           return done.ok;
         }
         const sent = queue.openAndWait({

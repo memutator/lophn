@@ -210,7 +210,8 @@ export async function createPluginRig(plugins: Record<string, PluginSpec>) {
       off = value ? [...off, id] : off.filter((one) => one !== id);
       await host.rescan(id);
     },
-    close: () => rm(root, { recursive: true, force: true }),
+    // 끝난 test 뒤에도 log file 쓰기가 남아 있을 수 있어 ENOTEMPTY를 다시 시도한다.
+    close: () => rm(root, { recursive: true, force: true, maxRetries: 5 }),
   });
 }
 

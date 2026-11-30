@@ -53,6 +53,8 @@ export const settingsExportDependencySchema = z.strictObject({
   from: settingsExportRefSchema,
   to: settingsExportDependencyTargetSchema,
   state: z.enum(["carried", "added", "other_path", "not_found"]),
+  // not_found인 까닭이다(폴더가 너무 크다, 읽지 못했다 …). 못 찾았을 뿐이면 없다.
+  reason: z.string().optional(),
 });
 export type SettingsExportDependency = z.infer<
   typeof settingsExportDependencySchema
@@ -153,6 +155,7 @@ export const settingsExportApply = defineMemory({
   name: "settings_export.apply",
   input: z.strictObject({
     batch: idSchema("stg"),
+    // `<kind>:<id>`로 고른다. id만으로는 같은 이름의 workflow와 skill을 가르지 못한다. 없으면 batch의 모든 항목이다.
     item_ids: z.array(z.string().min(1)).optional(),
     project: z.string().min(1).optional(),
     overwrite: z.boolean().optional(),

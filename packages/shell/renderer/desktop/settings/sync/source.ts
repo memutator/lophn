@@ -137,6 +137,7 @@ export interface SyncSettingsSource {
   /** staged 설정 적용(`settings_export/apply`). `confirmPermissions`는 사람이 명시적으로 확인했을 때만 true다. */
   applyStagedSettings(input: {
     readonly batch: string;
+    /** `<kind>:<id>`로 고른다. 없으면 batch의 모든 항목이다. */
     readonly itemIds?: readonly string[];
     readonly overwrite?: boolean;
     readonly confirmPermissions?: boolean;

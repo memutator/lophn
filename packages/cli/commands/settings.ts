@@ -354,12 +354,14 @@ function exportNotes(
   environment: StagedSettingsBatch["environment"],
 ): string[] {
   const lines: string[] = [];
-  for (const { to, state } of dependencies) {
+  for (const { to, state, reason } of dependencies) {
     if (state === "added") lines.push(`Also sent: ${to.kind}:${to.id}`);
     else if (state === "other_path") {
       lines.push(`Goes another way: ${to.kind} ${to.label ?? to.id} (release)`);
     } else if (state === "not_found") {
-      lines.push(`Not found here: ${to.kind}:${to.id}`);
+      lines.push(
+        `Not found here: ${to.kind}:${to.id}${reason === undefined ? "" : ` (${reason})`}`,
+      );
     }
   }
   const marks = environment?.marks ?? [];

@@ -54,6 +54,11 @@ const STAGED_ACKS_MAX_BYTES = 512 * 1024;
 const FILE_MODE = 0o600;
 const DIR_MODE = 0o700;
 const MAX_DIR_FILES = 256;
+// 같이 싣는 것 전체의 글 크기 상한이다. 넘으면 그 항목은 싣지 않고 못 실은 것으로 알린다(고른 항목의 크기 검사는 그대로다).
+const AUTO_MAX_BYTES = 8 * 1024 * 1024;
+
+const itemBytes = (item: SettingsExportItem) =>
+  item.files.reduce((sum, file) => sum + file.content.length, 0);
 
 export const stagedSettingsDir = (machine: Id<"mch">) =>
   `${machineDir(machine)}/staged-settings`;
@@ -134,8 +139,11 @@ function safeItemId(id: string): string | null {
   return parts !== null && parts.length === 1 ? parts[0]! : null;
 }
 
+// auto는 사람이 고르지 않고 기대는 것이라 같이 싣는 폴더다: 점으로 시작하는 파일·폴더(.env, .git)와 node_modules,
+// 글이 아닌 file(NUL이 든 것)은 싣지 않는다.
 async function collectDirFiles(
   rootDir: string,
+  auto = false,
 ): Promise<Result<SettingsExportFile[]>> {
   let realBase: string;
   try {
@@ -147,6 +155,12 @@ async function collectDirFiles(
   async function walk(dir: string, prefix: string): Promise<Result<void>> {
     const entries = await readdir(dir, { withFileTypes: true });
     for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      if (
+        auto &&
+        (entry.name.startsWith(".") || entry.name === "node_modules")
+      ) {
+        continue;
+      }
       const full = join(dir, entry.name);
       const info = await lstat(full);
       if (info.isSymbolicLink()) continue;
@@ -165,7 +179,9 @@ async function collectDirFiles(
         if (!real.startsWith(`${realBase}${sep}`) && real !== realBase) {
           continue;
         }
-        const content = await readFile(real, "utf8");
+        const bytes = await readFile(real);
+        if (auto && bytes.includes(0)) continue;
+        const content = bytes.toString("utf8");
         files.push({
           rel_path: rel,
           content,
@@ -392,6 +408,7 @@ export function createSettingsExportService(deps: SettingsExportDeps) {
       identity: Id<"pri">;
       folder: string | null;
     } | null,
+    auto = false,
   ): Promise<Result<SettingsExportItem>> {
     switch (kind) {
       case "agent": {
@@ -443,7 +460,7 @@ export function createSettingsExportService(deps: SettingsExportDeps) {
         if (dir === undefined) {
           return err({ code: "not_found", message: `skill not found: ${id}` });
         }
-        const files = await collectDirFiles(dir);
+        const files = await collectDirFiles(dir, auto);
         if (!files.ok) return files;
         return ok({
           kind: "skill",
@@ -473,7 +490,7 @@ export function createSettingsExportService(deps: SettingsExportDeps) {
             message: `workflow not found: ${id}`,
           });
         }
-        const files = await collectDirFiles(dir);
+        const files = await collectDirFiles(dir, auto);
         if (!files.ok) return files;
         return ok({
           kind: "workflow",
@@ -709,6 +726,8 @@ export function createSettingsExportService(deps: SettingsExportDeps) {
         collected.map((item) => [`${item.kind}:${item.id}`, "carried"]),
       );
       const labels = new Map<string, string>();
+      const reasons = new Map<string, string>();
+      let autoBytes = 0;
       for (let at = 0; at < collected.length; at += 1) {
         const from = collected[at]!;
         for (const to of deps.dependsOn(from)) {
@@ -718,19 +737,27 @@ export function createSettingsExportService(deps: SettingsExportDeps) {
           if (state === undefined) {
             state = "other_path";
             if (to.kind !== "app") {
-              const loaded = await loadLocalItem(to.kind, to.id, project);
-              if (loaded.ok) {
+              const loaded = await loadLocalItem(to.kind, to.id, project, true);
+              if (
+                loaded.ok &&
+                autoBytes + itemBytes(loaded.value) > AUTO_MAX_BYTES
+              ) {
+                state = "not_found";
+                reasons.set(key, "too large to send along");
+              } else if (loaded.ok) {
+                autoBytes += itemBytes(loaded.value);
                 collected.push(loaded.value);
                 state = "added";
-              } else if (loaded.error.code === "not_found") {
+              } else {
                 const app = to.kind === "skill" ? deps.appSkillOf(to.id) : null;
-                if (app === null) state = "not_found";
-                else {
+                if (app !== null && loaded.error.code === "not_found") {
                   state = "other_path";
                   label = `${app}/${to.id}`;
+                } else {
+                  // 기대는 것을 못 싣는다고 보내기를 막지 않는다: 이유를 달아 알린다.
+                  state = "not_found";
+                  reasons.set(key, loaded.error.message);
                 }
-              } else {
-                return loaded;
               }
             }
             states.set(key, state);
@@ -740,6 +767,7 @@ export function createSettingsExportService(deps: SettingsExportDeps) {
             from: { kind: from.kind, id: from.id },
             to: label === undefined ? to : { ...to, label },
             state,
+            ...(reasons.has(key) ? { reason: reasons.get(key) } : {}),
           });
         }
       }
@@ -877,7 +905,9 @@ export function createSettingsExportService(deps: SettingsExportDeps) {
       const selected =
         wantedIds === null
           ? batch.items
-          : batch.items.filter((item) => wantedIds.has(item.id));
+          : batch.items.filter((item) =>
+              wantedIds.has(`${item.kind}:${item.id}`),
+            );
       const overwrite = input.overwrite === true;
       const confirmPermissions = input.confirm_permissions === true;
 

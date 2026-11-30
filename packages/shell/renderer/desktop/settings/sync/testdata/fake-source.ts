@@ -342,7 +342,7 @@ export function fakeSync(options: FakeSyncOptions = {}) {
       const selected =
         itemIds === undefined
           ? found.items
-          : found.items.filter((i) => itemIds.includes(i.id));
+          : found.items.filter((i) => itemIds.includes(`${i.kind}:${i.id}`));
       let requiresPermissionConfirmation = false;
       const applied: StagedSettingsApplyOutcome["applied"][number][] = [];
       for (const item of selected) {

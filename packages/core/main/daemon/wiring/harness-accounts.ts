@@ -112,11 +112,11 @@ export const harnessAccountsWiring: WiringFactory = () => {
           const found = snapshot((lookup) =>
             loadHarnessAccount(lookup.sql, account),
           );
-          const harness = accountHarnessOf(runtime);
+          // ledger를 읽지 못한 것은 계정이 지워졌다는 뜻이 아니라서 turn을 막지 않는다.
+          if (!found.ok) return true;
           return (
-            found.ok &&
             found.value !== undefined &&
-            found.value.harness === harness
+            found.value.harness === accountHarnessOf(runtime)
           );
         },
         envOf(runtime, account) {

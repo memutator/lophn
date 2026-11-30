@@ -118,6 +118,11 @@ files:
       - view-table-events:other-owner
     note: "잘못된 watch 조건의 1008 close는 gateway-stream:bad-frame. AppViewEvent는 같은 owner의 session에만 가는 것은 view-table-events:other-owner"
 
+  - path: packages/core/main/daemon/wiring/export-closure_test.ts
+    covers:
+      - settings-export-send:ok
+    note: "같이 싣는 skill은 점 file·node_modules·글이 아닌 file 없이 가고, 못 실은 것은 not_found로 알리며, apply는 kind:id로 고른 항목만 쓰고 missing은 쓴 항목의 것만이다"
+
   - path: packages/core/folder/folder_test.ts
     covers:
       - settings-update:rejected

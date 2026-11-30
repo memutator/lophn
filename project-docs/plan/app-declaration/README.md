@@ -16,7 +16,7 @@
 - 앱이 가진 plugin은 선언뿐이다. shell 안에서 도는 code를 싣지 않는다.
 - `visual.show`와 `app_card`는 surface 안의 앱 부품으로 흡수한다(surface는 `lophn ui show|update`로 올린다. 전용 tool은 없다). 저장된 메시지의 옛 `app_card`는 고쳐 쓰지 않고, 대화를 읽어 낼 때 앱 부품 하나짜리 surface로 보인다: 메시지 본문은 trigger로 못 고치는 blob이고 본문을 다시 쓴 선례가 없으며, 대화 항목은 읽을 때마다 본문에서 다시 만든다. 그 앱의 지금 release에 같은 이름의 부품이 없으면 "부품 없음"으로 보인다. (planner, 2026-11-30)
 - 폰 화면은 `screens[]`에서 꺼내 선언의 폰 화면 칸으로 둔다(지금은 `places: ["phone"]`인 screen이다). `widgets[].screen`과 `runs_on`의 검사가 그 칸을 본다.
-- 옛 release는 새 판에서 시작하지 못한다: 앱을 띄울 때마다 봉인한 bundle의 `declaration.json`을 검사하고, ledger step은 ledger의 사본만 고친다. 사람의 앱은 그 앱의 agent가 `migrate-sdk` 메모로 다시 release할 때까지 멈춘다("다시 release"는 사람이 roadmap에서 정했다. 앞선 `sizes` → `places` 때와 같다). 다른 컴퓨터가 옛 판이면 서로의 release를 받지 못한다.
+- 옛 release는 새 판에서 시작하지 못한다: 앱을 띄울 때마다 봉인한 bundle의 `declaration.json`을 검사하고, ledger step은 ledger의 사본만 고친다. 사람의 앱은 그 앱의 agent가 `migrate-sdk` 메모로 다시 release할 때까지 멈춘다("다시 release"는 사람이 roadmap에서 정했다. 앞선 `sizes` → `places` 때와 같다). 옛 선언을 읽을 때 새 모양으로 바꿔 주던 길(`upgradeDeclaration`)은 마지막 task가 지운다: 남기면 옛 앱이 계속 돌지만 선언을 고칠 때마다 옛 모양을 같이 챙겨야 하고 "옛 모양을 읽는 호환 장치를 만들지 않는다"에 어긋난다(사람, 2026-11-30 "지운다"). 다른 컴퓨터가 옛 판이면 서로의 release를 받지 못한다.
 - agent 정의의 `tools`에 적힌 `visual.show`는 data step으로 뺀다(선례 `agents.tools-no-commands`).
 - SDK 판을 올리는 김에 남은 것을 같이 지운다: 이슈 `extension-tool-category-left`(`@lophn/agent`), `keybindings-ext-id-space-left`.
 

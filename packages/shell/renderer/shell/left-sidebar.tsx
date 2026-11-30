@@ -103,8 +103,8 @@ export interface LeftSidebarProps {
   onJobs: () => void;
   /** Agents 줄: 지금 workspace의 Agents 탭을 연다. 없으면 Agents 줄이 없다. */
   onAgents?: () => void;
-  /** workspace 줄 누르기. 앱 줄이면 그 앱 화면 탭으로 간다. */
-  onWorkspace: (ref: WorkspaceRef) => void;
+  /** workspace 행을 눌렀다. 앱 이름은 열리는 탭의 제목으로 쓴다. */
+  onWorkspace: (ref: WorkspaceRef, name: string) => void;
   onSession: (workspace: SidebarWorkspace, session: SidebarSession) => void;
   /** current 줄을 나눈 desk 머리 줄 누르기. 그 workspace의 해당 desk로 전환한다. */
   onDesk?: (workspace: SidebarWorkspace, deskKey: string) => void;
@@ -930,7 +930,7 @@ export function LeftSidebar({
             data-current={here || undefined}
             aria-current={here || undefined}
             disabled={workspace.offline}
-            onClick={() => onWorkspace(workspace.ref)}
+            onClick={() => onWorkspace(workspace.ref, workspace.name)}
             onContextMenu={(event) => {
               const items = workspaceMenu?.(workspace) ?? [];
               if (items.length === 0) return;

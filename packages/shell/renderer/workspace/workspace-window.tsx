@@ -4703,6 +4703,22 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     </div>
   );
 
+  const openSidebarApp = (app: string, title: string, fromMachine?: string) => {
+    if (!loadedLayout.current) return;
+    const current = latestDesk();
+    if (appId === app && fromMachine === workspace.machine) {
+      const screen = current.tabs.find((tab) => tab.key === appScreenKey(app));
+      if (screen !== undefined) {
+        openTab(screen);
+        return;
+      }
+    }
+    const appMachine = fromMachine ?? localTabMachine(host);
+    // 원격 workspace에서 이 컴퓨터의 앱을 열 때에는 탭이 가리킬 기계 id가 필요하다.
+    if (machine !== null && appMachine === undefined) return;
+    openAppPanelTab(host, app, title, { machine: appMachine, desk: current });
+  };
+
   // 이미 떠 있는 앱 panel은 그 자리에서 펼친다.
   const showAppPanel = (app: string, title: string) => {
     // 이 컴퓨터의 앱이 전역 float면 desk에 새로 열지 않고 그것을 펼쳐 맨 위로 올린다.
@@ -4711,7 +4727,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
       globalFloats.expand(global.key);
       return;
     }
-    openAppPanelTab(host, app, title, localTabMachine(host));
+    openAppPanelTab(host, app, title, { machine: localTabMachine(host) });
   };
 
   const appPanelItems: HoverItem[] =
@@ -5069,6 +5085,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
                       ? onHome()
                       : props.onWorkspace?.(ref)
                   }
+                  onOpenAppTab={openSidebarApp}
                   onNewApp={(app) => props.onNewApp?.(app)}
                   {...(openSettingsHere === undefined &&
                   onSettingsAt === undefined

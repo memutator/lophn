@@ -9,6 +9,7 @@ import {
   localTabMachine,
 } from "../../app-frame/machine-app-source.ts";
 import { workspaceIcons } from "../../icons/mod.ts";
+import type { Desk } from "../../shell/desk-model.ts";
 import { AppPanelPicker, AppPanelTab } from "../app-panel-tab.tsx";
 import { tabMachineOf } from "../sidebar/move-tab.ts";
 import type { TabHost } from "./host.ts";
@@ -39,16 +40,16 @@ export function openAppPanel(
 }
 
 /**
- * 같은 기계·앱의 panel 탭을 고른다. 처음이면 새 탭으로 연다.
+ * 같은 기계·앱의 panel 탭을 고른다. desk를 지정하면 그 desk의 붙은 탭만 본다.
  */
 export function openAppPanelTab(
   host: TabHost,
   app: string,
   title: string,
-  machine?: string,
+  { machine, desk }: { machine?: string; desk?: Desk } = {},
 ): void {
   const open = findMatchingAppPanelTab(
-    host.windowTabs(),
+    desk?.tabs ?? host.windowTabs(),
     app,
     machine,
     host.machine,
@@ -61,7 +62,7 @@ export function openAppPanelTab(
     app,
     ...(machine === undefined ? {} : { machine }),
   };
-  host.openTab(tab);
+  host.openTab(tab, desk === undefined ? undefined : { desk: desk.key });
 }
 
 export const appPanelKind: TabKindDef = {

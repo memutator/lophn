@@ -597,7 +597,7 @@ export const shellArea: Area = {
       id: "shell-left-sidebar-app",
       title: "Shell · Left sidebar · App",
       description:
-        "앱 workspace를 선택한 왼쪽 sidebar. 앱 행을 누르면 그 workspace의 desk가 열린다.",
+        "앱 workspace를 선택한 왼쪽 sidebar. 앱 행을 누르면 보고 있는 desk에 앱이 탭으로 열린다.",
       render: () => <SidebarScene workspace="app" />,
     },
     {

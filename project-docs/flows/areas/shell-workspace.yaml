@@ -2720,26 +2720,51 @@ flows:
     crosses_process: false
     docs: [architecture/workspace-layout.md]
 
+  - id: sidebar-app-open
+    title: "왼쪽 sidebar에서 앱을 현재 desk에 연다"
+    actor: person
+    entries: [ui:sidebar-app-open]
+    when: "왼쪽 sidebar에서 온라인 앱 행을 누른다"
+    boundary: [shell]
+    code:
+      - packages/shell/renderer/shell/left-sidebar.tsx
+      - packages/shell/renderer/workspace/sidebar/workspace-left-sidebar.tsx
+      - packages/shell/renderer/workspace/workspace-window.tsx
+      - packages/shell/renderer/workspace/kinds/app-panel.tsx
+    steps:
+      - "현재 workspace의 활성 desk에서 같은 기계의 같은 앱 탭을 고른다. 이 앱의 workspace에 있는 앱 화면 탭도 같은 desk에 붙어 있을 때 고른다"
+      - "그 desk에 없으면 앱 행의 기계와 이름으로 새 app_panel 탭을 붙이고 고른다"
+      - "layout을 아직 읽지 않았거나 다른 기계 workspace에서 이 컴퓨터의 id를 아직 모르면 탭을 열 수 없다"
+    uses: [ipc:shell:workspace-layout-save]
+    outcomes:
+      - id: opened
+        observe: ["disk:<data>/shell/workspaces/<workspace>.json", "screen:shell-sidebar-app-panel"]
+      - id: selected
+        observe: ["disk:<data>/shell/workspaces/<workspace>.json"]
+      - id: not-ready
+        when: "layout을 아직 읽지 않았거나 다른 기계 workspace에서 이 컴퓨터의 id를 아직 모른다"
+        observe: ["disk:<data>/shell/workspaces/<workspace>.json (변화 없음)"]
+    crosses_process: false
+    docs: [architecture/workspace-layout.md]
+
   - id: workspace-switch
     title: "왼쪽 sidebar에서 다른 workspace로 간다"
     actor: person
     entries: [ui:workspace-switch, ui:home-open]
-    when: "왼쪽 sidebar의 Workspaces 줄(project, 앱, Home)을 누르거나 home.open 키(Home)"
+    when: "왼쪽 sidebar의 Home 또는 project 행을 누르거나 home.open 키(Home)"
     boundary: [shell]
     code:
       - packages/shell/renderer/shell/left-sidebar.tsx
       - packages/shell/renderer/workspace/sidebar/workspace-left-sidebar.tsx
       - packages/shell/renderer/desktop/main.tsx
     steps:
-      - "openWorkspace가 setRoute(openProject, openApp, Home)로 바꾸면 WorkspaceWindow가 그 key로 다시 mount된다"
-      - "새 workspace 본문은 layout-restore로 해당 layout을 읽고 활성 desk와 고른 탭을 복원한다. 배치가 없는 앱 workspace는 Main에 앱 화면 탭이 열린다"
+      - "openWorkspace가 project 또는 Home으로 route를 바꾸면 WorkspaceWindow가 그 key로 다시 mount된다"
+      - "새 workspace 본문은 layout-restore로 해당 layout을 읽고 활성 desk와 고른 탭을 복원한다"
       - "떠나는 workspace의 detached 창은 조용히 닫힌다(detached-close-silent)"
     uses: [ipc:shell:workspace-layout-read]
     outcomes:
       - id: to-project
         observe: ["screen:shell-project"]
-      - id: to-app
-        observe: ["screen:app-space", "screen:shell-left-sidebar-app"]
       - id: to-home
         observe: ["screen:shell-workspaces-panel"]
     crosses_process: true

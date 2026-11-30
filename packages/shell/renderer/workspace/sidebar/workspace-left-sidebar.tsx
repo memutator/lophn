@@ -240,8 +240,10 @@ export interface WorkspaceLeftSidebarProps {
   onDesk?: (deskKey: string) => void;
   /** 다른 workspace의 session이거나 Inbox 카드의 session. 그 workspace로 가서 연다. */
   onOpenSession: (session: string) => void;
-  /** workspace 줄을 누르면 그 workspace의 활성 desk로 간다. */
+  /** Home 또는 다른 workspace로 이동한다. */
   onWorkspace: (ref: WorkspaceRef) => void;
+  /** 앱 행을 누르면 현재 desk에 그 앱을 연다. */
+  onOpenAppTab: (app: string, title: string, machine?: string) => void;
   onNewApp: (app: string) => void;
   /** Jobs overlay의 통로. 없으면 Jobs 줄이 바로 탭을 연다. */
   jobs?: JobsSource;
@@ -1242,7 +1244,10 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
         onInbox={props.onInbox}
         onJobs={props.onJobs}
         {...(props.onAgents === undefined ? {} : { onAgents: props.onAgents })}
-        onWorkspace={props.onWorkspace}
+        onWorkspace={(ref, name) => {
+          if (ref.kind === "app") props.onOpenAppTab(ref.id, name, ref.machine);
+          else props.onWorkspace(ref);
+        }}
         onSession={open}
         onDesk={openDesk}
         onSessionTab={openSessionTab}

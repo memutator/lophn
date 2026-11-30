@@ -635,15 +635,18 @@ export const jobsWiring: WiringFactory = () => {
         starter,
         logger: ctx.telemetry.logger,
         async workflowModesOf(project, recorded, workflowId) {
-          const workflow =
-            (workflowId === undefined
-              ? null
-              : withWorkflowDirectory(
-                  ctx.ledgerPath,
-                  (directory) => directory.where(workflowId)?.name ?? null,
-                )) ?? recorded;
+          const place = withWorkflowDirectory(ctx.ledgerPath, (directory) => ({
+            name:
+              workflowId === undefined
+                ? null
+                : (directory.where(workflowId)?.name ?? null),
+            id: workflowId ?? directory.idOf(project, recorded),
+          }));
+          const workflow = place?.name ?? recorded;
           const remembered =
-            ctx.settings.get(workflowModesSetting)?.[`${project}/${workflow}`];
+            place?.id == null
+              ? undefined
+              : ctx.settings.get(workflowModesSetting)?.[place.id];
           const globalDefault =
             ctx.settings.get(defaultModeSetting) ?? DEFAULT_PERMISSION_MODE;
           const folder = workflowFolder(

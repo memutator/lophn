@@ -49,6 +49,22 @@ function owned(
   };
 }
 
+function sessionsWhere(
+  q: Query,
+  where: string,
+  params: string[],
+): { id: string; label: string }[] {
+  return q
+    .all(
+      `select id, title from sessions where ${where} order by created_seq`,
+      params,
+    )
+    .map((row) => ({
+      id: String(row["id"]),
+      label: String(row["title"] ?? row["id"]),
+    }));
+}
+
 // session이 있는 turn의 id를 거쳐 찾는 표(tool call)와 turn에도 session에도 걸리는 표(model call: compact의 요약 호출은 turn이 없다).
 const TURNS_OF = "select id from turns where session = ?1";
 
@@ -252,5 +268,35 @@ export const SESSION_OBJECTS: ObjectDeclarations = {
             label: String(row["title"] ?? row["id"]),
           })),
     },
+    // 앱이 다른 workspace에 연 session은 그 앱을 지워도 남는다(그 대화는 그 workspace의 것이다).
+    {
+      name: "lophn-agent.sessions.opened_by_app",
+      from: "session",
+      to: "app",
+      by: "id",
+      table: "sessions",
+      column: "opened_by_app",
+      on_delete: "keep",
+      on_archive: "keep",
+      find: (q, target) => sessionsWhere(q, "opened_by_app = ?", [target]),
+    },
+    // 다른 workspace의 session이 불러 열린 session은 부른 workspace를 남긴다. 부른 쪽이 지워져도 남는다.
+    ...(["app", "project"] as const).map(
+      (kind): LedgerReference => ({
+        name: `lophn-agent.sessions.called_from_id.${kind}`,
+        from: "session",
+        to: kind,
+        by: "id",
+        table: "sessions",
+        column: "called_from_id",
+        on_delete: "keep",
+        on_archive: "keep",
+        find: (q, target) =>
+          sessionsWhere(q, "called_from_kind = ? and called_from_id = ?", [
+            kind,
+            target,
+          ]),
+      }),
+    ),
   ],
 };

@@ -352,7 +352,7 @@ const searchEngineCustomSetting = declareSetting({
 const overrides = z
   .record(z.string().max(160), z.array(z.string().max(64)).max(4))
   .refine((value) => Object.keys(value).length <= 256);
-const keybindingsSetting = declareSetting({
+export const keybindingsSetting = declareSetting({
   key: "shell.keybindings",
   type: z.object({ mac: overrides, other: overrides }).partial(),
   default: {},

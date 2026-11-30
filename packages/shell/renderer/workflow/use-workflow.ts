@@ -229,7 +229,9 @@ export function useWorkflow({
     let live = true;
     void (async () => {
       const [rememberedRead, defaultRead, agentsRead] = await Promise.all([
-        source.readWorkflowModes?.(entry.project, entry.name) ??
+        (entry.id === null
+          ? undefined
+          : source.readWorkflowModes?.(entry.id)) ??
           Promise.resolve({ ok: true as const, value: {} }),
         source.readDefaultMode?.() ??
           Promise.resolve({
@@ -488,14 +490,16 @@ export function useWorkflow({
       ? {}
       : {
           async saveStepModeDefault(step, mode) {
-            if (entry === null || source.saveWorkflowModes === undefined) {
+            if (
+              entry === null ||
+              entry.id === null ||
+              source.saveWorkflowModes === undefined
+            ) {
               return false;
             }
-            const saved = await source.saveWorkflowModes(
-              entry.project,
-              entry.name,
-              { [`step:${step}`]: mode },
-            );
+            const saved = await source.saveWorkflowModes(entry.id, {
+              [`step:${step}`]: mode,
+            });
             if (!saved.ok) {
               setNotice({
                 title: t("workflow.title.save-default-failed", {
@@ -510,14 +514,16 @@ export function useWorkflow({
             return true;
           },
           async saveParticipantModeDefault(key, mode) {
-            if (entry === null || source.saveWorkflowModes === undefined) {
+            if (
+              entry === null ||
+              entry.id === null ||
+              source.saveWorkflowModes === undefined
+            ) {
               return false;
             }
-            const saved = await source.saveWorkflowModes(
-              entry.project,
-              entry.name,
-              { [key]: mode },
-            );
+            const saved = await source.saveWorkflowModes(entry.id, {
+              [key]: mode,
+            });
             if (!saved.ok) {
               setNotice({
                 title: t("workflow.title.save-default-failed", {

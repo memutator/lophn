@@ -78,6 +78,11 @@ import { STATE_CHANGED_TOPIC } from "../storage/ledger/after-commit.ts";
 import { UNWIRED_END_DEPS } from "../lophn-agent/workspaces/unwired.ts";
 import { applyMigrations } from "../storage/migration/mod.ts";
 import { createAdmission } from "../supervision/responsiveness/mod.ts";
+import { SESSION_OBJECTS } from "../lophn-agent/session/objects.ts";
+import { objectGraph } from "../object-graph/ports.ts";
+import { createObjectRegistry } from "../object-graph/registry.ts";
+import { createObjectGraphTx } from "../object-graph/remove.ts";
+import { ROUTER_OBJECTS } from "./objects.ts";
 import {
   callsAutoReply,
   callsMailSend,
@@ -227,6 +232,11 @@ const START = Date.parse("2026-11-21T00:00:00.000Z");
 const clock = { ms: START };
 const nowAt = () => new Date(clock.ms).toISOString();
 
+// Router가 session을 스스로 끝내는 길도 그래프를 지난다.
+const REGISTRY = createObjectRegistry([SESSION_OBJECTS, ROUTER_OBJECTS]);
+if (!REGISTRY.ok) throw new Error(REGISTRY.error.message);
+const sessionGraph = REGISTRY.value;
+
 let machines = 0;
 
 async function machine(self: Id<"mch">) {
@@ -248,7 +258,10 @@ async function machine(self: Id<"mch">) {
     now: nowAt,
     newId: (prefix: string) =>
       `${prefix}_0${String(index * 1_000_000 + ++counter).padStart(25, "0")}`,
-    port: () => ({ push: () => {}, principal: () => MAIL_PRINCIPAL }),
+    port: (key: unknown) =>
+      key === objectGraph
+        ? createObjectGraphTx(tx, sessionGraph)
+        : { push: () => {}, principal: () => MAIL_PRINCIPAL },
     registerBlobRef: (ref: {
       source: { blob: { hash: string; principal: string; purpose: string } };
     }) =>

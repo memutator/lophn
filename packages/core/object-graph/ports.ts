@@ -65,6 +65,8 @@ export type ObjectCleanup = {
   on: "removed" | "archived" | "restored";
   run(id: string): Promise<Result<void>>; // 되풀이해도 같은 결과여야 한다
   preview?(id: string): Promise<{ label: string; count: number } | null>;
+  // 기동 뒤 고아 찾기가 부른다. 그 정리의 자리에 남아 있는 id(폴더 이름 등)다. 이 컴퓨터의 id만, 그 kind의 id 꼴만 낸다.
+  orphans?(): Promise<readonly string[]>;
 };
 
 // ctx.objects

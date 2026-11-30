@@ -179,7 +179,12 @@ export function createSessionDirectory(
         [nextSessionSeq(tx), row.id],
       );
       const ended = endSession(tx, deps.end, row, "archived");
-      return ended.ok ? ok(true) : ended;
+      if (!ended.ok) return ended;
+      // Router가 스스로 끝내는 길(다른 컴퓨터에서 끝낸 team member, 실패한 spawn)도 `ArchiveSession` command와 같이 그래프를 지난다.
+      const archived = tx
+        .port(objectGraph)
+        .archive({ kind: "session", id: row.id });
+      return archived.ok ? ok(true) : archived;
     },
     reopen(tx, session) {
       const row = loadSession({ sql: tx.sql }, session);

@@ -13,6 +13,7 @@
 
 import { err, ok, type Result } from "../../../base/mod.ts";
 import type { RandomSource } from "../../../base/mod.ts";
+import { idSchema } from "../../../protocol/base/ids.ts";
 import {
   addProviderCredential,
   addProviderCredentialInputSchema,
@@ -161,6 +162,8 @@ export type ProviderLoginDeps = {
 // 그래프가 정리를 돌리지 않으므로 그 사이 다시 이은 값을 지우지 않는다.
 export function providerSecretsCleanup(
   secrets: Pick<SecretStorePort, "get" | "put" | "delete">,
+  // 기동 뒤 고아 찾기용이다: 저장된 secret 이름. 없으면 고아를 찾지 않는다.
+  names?: () => Result<readonly string[]>,
 ): ObjectCleanup {
   return {
     kind: "provider_account",
@@ -170,6 +173,27 @@ export function providerSecretsCleanup(
       await removeProviderTokens(secrets, id);
       return ok(undefined);
     },
+    // `provider.crd_<id>`와 그 refresh·meta·임시 이름의 credential id다. 다른 이름(옛 `provider.<id>`)은 건드리지 않는다.
+    ...(names === undefined
+      ? {}
+      : {
+          orphans() {
+            const listed = names();
+            if (!listed.ok)
+              return Promise.reject(new Error(listed.error.message));
+            const found = new Set<string>();
+            for (const name of listed.value) {
+              const match = /^provider\.(crd_[^.]+)(?:\.|$)/.exec(name);
+              if (
+                match !== null &&
+                idSchema("crd").safeParse(match[1]).success
+              ) {
+                found.add(match[1]!);
+              }
+            }
+            return Promise.resolve([...found]);
+          },
+        }),
     preview(id) {
       return Promise.resolve(
         secrets.get(providerSecretName(id)).ok

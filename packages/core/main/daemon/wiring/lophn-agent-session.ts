@@ -28,6 +28,9 @@ import {
   createRewindSummaries,
   rewindSummaryTarget,
 } from "../../../lophn-agent/session/rewind/summary.ts";
+import { TOOL_RESULTS_FOLDER } from "../../../../protocol/lophn-agent/tool-results.ts";
+import { idSchema } from "../../../../protocol/base/ids.ts";
+import { idFolders } from "../../../object-graph/orphans.ts";
 import { appWritesOf } from "../rewind-glue.ts";
 import { workspaceFoldersOf } from "../workspace-folders-glue.ts";
 import {
@@ -137,6 +140,9 @@ export const lophnAgentRewindWiring: WiringFactory = () => {
         kind: "session",
         name: "lophn-agent.session.files",
         on: "removed",
+        // 되돌리기 저장소는 기동 때 `sweepRewind`가 이미 걷는다.
+        orphans: () =>
+          idFolders(`${ctx.root.path}/${TOOL_RESULTS_FOLDER}`, idSchema("ses")),
         async run(id) {
           const stored = await eraseSessionStore(store, id);
           const results = await eraseToolResults(ctx.root.path, id);

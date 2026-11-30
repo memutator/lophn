@@ -1284,7 +1284,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     } else updateAt(found.desk, (item) => closeTab(item, key));
   };
 
-  // 지운 session의 Agent 탭을 닫는다(휴지통으로 보낸 파일의 탭을 닫는 것과 같은 길이다). Agent 탭은 layout file에 저장되지 않아
+  // 지운 session의 Agent 탭과 지운 앱의 앱 탭을 닫는다(휴지통으로 보낸 파일의 탭을 닫는 것과 같은 길이다). Agent 탭은 layout file에 저장되지 않아
   // 창이 열려 있는 동안 이 구독이 닫는다. agent를 지우면 그 agent의 session마다 같은 신호가 오므로 session이 없는 새 탭만 agent로 닫는다.
   const removeTabRef = useRef(removeTab);
   removeTabRef.current = removeTab;
@@ -1299,6 +1299,16 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
         }
         const { subject, payload } = message.event;
         for (const tab of allTabs(latestLayout.current)) {
+          // 이 창이 그리는 기계의 앱이 지워졌다(다른 컴퓨터 workspace의 창이면 그 컴퓨터가 보낸 신호다). 다른 기계 앱을 가리키는 탭은 남긴다.
+          if (
+            payload.kind === "app" &&
+            (tab.kind === "app_panel" || tab.kind === "app_screen") &&
+            tab.machine === undefined &&
+            tab.app === subject
+          ) {
+            removeTabRef.current(tab.key);
+            continue;
+          }
           if (tab.kind !== "agent") continue;
           const session = sessionOf(tab);
           if (

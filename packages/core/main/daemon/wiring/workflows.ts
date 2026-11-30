@@ -118,6 +118,7 @@ import { checkFlowFiles, checkWorkflow } from "../../flow-host/check.ts";
 import { createProductRedactor, type WiringFactory } from "./context.ts";
 import { prepareTexts } from "./router.ts";
 import { turnAnswer } from "./turn-answer.ts";
+import { workflowModesByIdStep } from "./workflow-modes-step.ts";
 import {
   createWorkflowDefinitions,
   createWorkflowFiles,
@@ -125,6 +126,7 @@ import {
   workflowDefinitionIdsStep,
   workflowLayoutIdsStep,
   workflowLedgerIdsStep,
+  withWorkflowDirectory,
 } from "./workflows-files.ts";
 
 // workflow service가 상태를 읽고 쓰고 turn을 멈추는 core 안 machine 자격이다. step 메시지 본문 blob은 command를 부른
@@ -433,6 +435,8 @@ export const workflowsWiring: WiringFactory = () => {
       workflowDefinitionIdsStep,
       workflowLedgerIdsStep,
       workflowLayoutIdsStep,
+      // 정의 id가 생긴 뒤에 도는 step이라 setting-declarations가 아니라 여기에 둔다.
+      workflowModesByIdStep,
     ],
     records: () => [WORKFLOWS_CONTEXT],
     build(ctx) {
@@ -934,9 +938,12 @@ export const workflowsWiring: WiringFactory = () => {
           },
         },
         rememberedModesOf(project, workflow) {
-          return ctx.settings.get(workflowModesSetting)?.[
-            `${project}/${workflow}`
-          ];
+          const id = withWorkflowDirectory(ctx.ledgerPath, (directory) =>
+            directory.idOf(project, workflow),
+          );
+          return id == null
+            ? undefined
+            : ctx.settings.get(workflowModesSetting)?.[id];
         },
         agentDefaultModeOf(agent, project) {
           const found = ledgerSnapshot(ctx.ledgerPath, (lookup) => {

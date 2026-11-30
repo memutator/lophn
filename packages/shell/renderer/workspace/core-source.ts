@@ -567,27 +567,26 @@ export function coreWorkspaceSource(core: CoreSource): WorkspaceSource {
       };
     },
 
-    async readWorkflowModes(projectId, workflowName) {
+    async readWorkflowModes(workflowId) {
       const read = await readEffective(core, [WORKFLOW_MODES_SETTING_KEY]);
       if (!read.ok) return { ok: false, message: read.code };
       const parsed = workflowModesSettingSchema.safeParse(
         read.value.get(WORKFLOW_MODES_SETTING_KEY),
       );
       const map = parsed.success ? parsed.data : {};
-      return { ok: true, value: map[`${projectId}/${workflowName}`] ?? {} };
+      return { ok: true, value: map[workflowId] ?? {} };
     },
 
-    async saveWorkflowModes(projectId, workflowName, modes) {
+    async saveWorkflowModes(workflowId, modes) {
       const read = await readEffective(core, [WORKFLOW_MODES_SETTING_KEY]);
       if (!read.ok) return { ok: false, message: read.code };
       const parsed = workflowModesSettingSchema.safeParse(
         read.value.get(WORKFLOW_MODES_SETTING_KEY),
       );
       const current = parsed.success ? parsed.data : {};
-      const key = `${projectId}/${workflowName}`;
       const next = {
         ...current,
-        [key]: { ...(current[key] ?? {}), ...modes },
+        [workflowId]: { ...(current[workflowId] ?? {}), ...modes },
       };
       const saved = await chooseSetting(core, WORKFLOW_MODES_SETTING_KEY, next);
       return saved.ok

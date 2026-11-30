@@ -3,7 +3,7 @@
 import { spawn } from "node:child_process";
 import { lstat, readFile, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import process from "node:process";
 import { createIdSource, err, ok, type Result } from "../../../../base/mod.ts";
 import {
@@ -16,6 +16,7 @@ import {
   harnessAccountSignInState,
   harnessAccountSync,
 } from "../../../../protocol/coding-agent/harness-accounts.ts";
+import { idSchema } from "../../../../protocol/base/ids.ts";
 import { publishStateChanged } from "../../../../protocol/events/changes.ts";
 import type { AuthenticatedContext } from "../../../../protocol/server/mod.ts";
 import {
@@ -50,6 +51,7 @@ import {
   resolveHarnessAccountRef,
 } from "../../../harness-accounts/store.ts";
 import { ledgerSnapshot } from "../../../lophn-agent/session/rewind/files.ts";
+import { idFolders } from "../../../object-graph/orphans.ts";
 import type { MemoryHandler } from "../../../server/mod.ts";
 import type { HarnessAccountLaunch } from "../../../harness-accounts/launch.ts";
 import type { WiringFactory } from "./context.ts";
@@ -229,6 +231,15 @@ export const harnessAccountsWiring: WiringFactory = () => {
         name: "harness-accounts.folder",
         on: "removed",
         run: removeAccountFiles,
+        // 두 harness 자리의 `hac_` 폴더다. 소유 표시가 다른 폴더는 `removeAccountFolder`가 손대지 않는다.
+        orphans: async () =>
+          (
+            await Promise.all(
+              HARNESSES.map((harness) =>
+                idFolders(dirname(folderOf(harness, "x")), idSchema("hac")),
+              ),
+            )
+          ).flat(),
         async preview(id) {
           for (const harness of HARNESSES) {
             const found = await lstat(folderOf(harness, id)).then(

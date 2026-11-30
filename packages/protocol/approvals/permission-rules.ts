@@ -121,7 +121,7 @@ export const DEFAULT_PERMISSION_RULES_SETTING: PermissionRulesSetting = {
 // Settings key `approvals.default_mode`의 값. agent 정의의 `permission_mode`가 비어 있을 때 새 session이 따르는 전역 기본 단계다.
 export const DEFAULT_MODE_SETTING_KEY = "approvals.default_mode";
 
-// Settings key `approvals.workflow_modes`의 값. `<project_id>/<workflow_name>` -> `<participant_key>` -> `PermissionMode`.
+// Settings key `approvals.workflow_modes`의 값. workflow 정의 id(`wfl_…`) -> `<participant_key>` -> `PermissionMode`.
 export const WORKFLOW_MODES_SETTING_KEY = "approvals.workflow_modes";
 
 export const workflowModesSettingSchema = z.record(

@@ -18,6 +18,7 @@ import {
 import type { TabTransfer } from "../../../ipc/detached.ts";
 import { useAppViews } from "../../app-frame/app-views.tsx";
 import { useOptionalEventClient } from "../../desktop/connection/events/hooks.tsx";
+import { useMachineHub } from "../../desktop/machines/scope.tsx";
 import { createViewKeeps, type ViewKeeps } from "../../app-frame/view-keeps.ts";
 import {
   createWebviewHost,
@@ -280,6 +281,54 @@ export function GlobalFloatsProvider({
       );
     });
   }, [enabled, events, store]);
+
+  // 다른 컴퓨터의 앱을 지우면(그 컴퓨터가 보낸 `ObjectRemoved`) 그 컴퓨터의 앱 float을 닫는다. 위 구독은 이 컴퓨터의 core 것이라
+  // 기계마다 따로 건다. float이 가리키는 기계만 건다.
+  const hub = useMachineHub();
+  const floatMachines = state.desk.floats
+    .map(
+      (item) =>
+        item.tab.machine ?? store.get().workspaces[item.tab.key]?.machine,
+    )
+    .filter((machine): machine is string => machine !== undefined)
+    .filter((machine, at, all) => all.indexOf(machine) === at)
+    .sort()
+    .join(",");
+  useEffect(() => {
+    if (!enabled || hub === null || floatMachines === "") return;
+    const offs = floatMachines.split(",").map((machine) =>
+      hub
+        .get(machine)
+        .events.subscribe({ types: ["ObjectRemoved"] }, (message) => {
+          if (
+            message.kind !== "event" ||
+            message.event.type !== "ObjectRemoved" ||
+            message.event.payload.kind !== "app"
+          ) {
+            return;
+          }
+          const removed = message.event.subject;
+          const workspaces = store.get().workspaces;
+          store.commit((desk) =>
+            desk.floats
+              .filter((item) => {
+                const from = workspaces[item.tab.key];
+                return (
+                  (item.tab.machine ?? from?.machine) === machine &&
+                  (((item.tab.kind === "app_panel" ||
+                    item.tab.kind === "app_screen") &&
+                    item.tab.app === removed) ||
+                    (from?.kind === "app" && from.id === removed))
+                );
+              })
+              .reduce((next, item) => closeFloat(next, item.tab.key), desk),
+          );
+        }),
+    );
+    return () => {
+      for (const off of offs) off();
+    };
+  }, [enabled, hub, floatMachines, store]);
 
   // 앱 이름은 저장하지 않고 앱 목록에서 한 번 읽는다.
   const asked = useRef(new Set<string>());

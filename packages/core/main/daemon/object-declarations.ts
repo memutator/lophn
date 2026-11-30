@@ -1,3 +1,4 @@
+import { APPROVALS_OBJECTS } from "../../approvals/objects.ts";
 import { ANNOTATION_OBJECTS } from "../../apps/annotations/objects.ts";
 import { APP_OBJECTS } from "../../apps/objects.ts";
 import { CONFIG_OBJECT_REFERENCES } from "../../config/object-references.ts";
@@ -19,6 +20,7 @@ import type { ObjectDeclarations } from "../../object-graph/declare.ts";
 import { ARTIFACT_OBJECTS } from "../../projects/artifacts/objects.ts";
 import { PROJECT_OBJECTS } from "../../projects/objects.ts";
 import { ROUTER_OBJECTS } from "../../router/objects.ts";
+import { RUNS_OBJECTS } from "../../runs/objects.ts";
 import { workflowObjects } from "../../workflows/objects.ts";
 import { agentDirectory } from "./wiring/lophn-agent-team.ts";
 import { workflowDirectoryOf } from "./wiring/workflows-files.ts";
@@ -53,4 +55,6 @@ export const OBJECT_DECLARATIONS: readonly ObjectDeclarations[] = [
   SESSION_ACCOUNT_REFERENCES,
   MEMORY_DECLARATIONS,
   CONFIG_OBJECT_REFERENCES,
+  APPROVALS_OBJECTS,
+  RUNS_OBJECTS,
 ];

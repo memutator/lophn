@@ -11,6 +11,7 @@ import {
   type ObjectGraphMain,
   type ObjectsChanged,
 } from "./ports.ts";
+import { type OrphanSweepDeps, sweepOrphans } from "./orphans.ts";
 import { previewObject } from "./preview.ts";
 import type { ObjectRegistry } from "./registry.ts";
 
@@ -48,6 +49,8 @@ export type ObjectGraphMainDeps = {
 export function createObjectGraphMain(deps: ObjectGraphMainDeps): {
   main: ObjectGraphMain;
   writer(inner: Writer): Writer;
+  // 기동 뒤 한 번 부른다(기동 사이에 끊긴 정리와 설정 줄을 걷는다). `ctx.objects`에는 없다.
+  sweepOrphans(read: OrphanSweepDeps["read"]): ReturnType<typeof sweepOrphans>;
   close(): void;
 } {
   const { registry } = deps;
@@ -236,6 +239,15 @@ export function createObjectGraphMain(deps: ObjectGraphMainDeps): {
         },
       };
     },
+    sweepOrphans: (read) =>
+      sweepOrphans({
+        registry,
+        read,
+        settings: deps.settings,
+        settingsUpdate: deps.settingsUpdate,
+        cleanups,
+        log: deps.log,
+      }),
     close() {
       closed = true;
       for (const cancel of timers) cancel();

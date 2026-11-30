@@ -10,6 +10,7 @@ import type {
   AuthenticatedContext,
   CommandDefinition,
 } from "../../../../protocol/server/mod.ts";
+import { ledgerSnapshot } from "../../../lophn-agent/session/rewind/files.ts";
 import { createObjectGraphMain } from "../../../object-graph/main.ts";
 import type { Query } from "../../../object-graph/declare.ts";
 import {
@@ -119,6 +120,7 @@ export function createReaderRegistration(): ReaderRegistration {
 
 export const objectGraphWiring: WiringFactory = () => {
   let built: ReturnType<typeof createObjectGraphMain> | undefined;
+  let sweeping: Promise<unknown> = Promise.resolve();
   return {
     name: "object-graph",
     records: () => [OBJECT_GRAPH_CONTEXT],
@@ -149,8 +151,25 @@ export const objectGraphWiring: WiringFactory = () => {
       ctx.provide("objects", built.main);
       return ok({ writer: built.writer });
     },
-    closeWork() {
+    // 기동을 막지 않는다(afterReady를 기다리면 control의 ready가 늦는다).
+    afterReady(ctx) {
+      sweeping =
+        built
+          ?.sweepOrphans((fn) =>
+            ledgerSnapshot(ctx.ledgerPath, (lookup) => fn(lookup.sql)),
+          )
+          .catch((thrown) =>
+            ctx.telemetry.logger.warn({
+              component: "object-graph",
+              event: "orphans_not_swept",
+              fields: { error: String(thrown) },
+            }),
+          ) ?? sweeping;
+      return Promise.resolve();
+    },
+    async closeWork() {
       built?.close();
+      await sweeping;
     },
   };
 };

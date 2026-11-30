@@ -1785,16 +1785,15 @@ export function fakeWorkspaceSource(
         value: { instance: id, title: resolvedTitle },
       });
     },
-    readWorkflowModes(projectId, workflowName) {
+    readWorkflowModes(workflowId) {
       return Promise.resolve({
         ok: true,
-        value: rememberedModes.get(`${projectId}/${workflowName}`) ?? {},
+        value: rememberedModes.get(workflowId) ?? {},
       });
     },
-    saveWorkflowModes(projectId, workflowName, modes) {
-      const key = `${projectId}/${workflowName}`;
-      rememberedModes.set(key, {
-        ...(rememberedModes.get(key) ?? {}),
+    saveWorkflowModes(workflowId, modes) {
+      rememberedModes.set(workflowId, {
+        ...(rememberedModes.get(workflowId) ?? {}),
         ...modes,
       });
       return Promise.resolve({ ok: true, value: null });

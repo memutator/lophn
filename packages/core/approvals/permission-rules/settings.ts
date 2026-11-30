@@ -42,7 +42,7 @@ export const workflowModesSetting = declareSetting({
   type: workflowModesSettingSchema,
   default: DEFAULT_WORKFLOW_MODES_SETTING,
   description:
-    "Remembered permission modes per project workflow and participant. Only the person changes it.",
+    "Remembered permission modes per workflow and participant, keyed by workflow id (`wfl_…`) and then participant key. Only the person changes it.",
   locked: true,
 });
 

@@ -540,13 +540,11 @@ export interface WorkspaceSource {
   }): Promise<ReadResult<{ instance: string; title?: string | null }>>;
   /** core 설정 `approvals.workflow_modes`에 기억해 둔 workflow 권한 단계를 읽는다. */
   readWorkflowModes?(
-    project: string,
-    workflow: string,
+    workflowId: string,
   ): Promise<ReadResult<Readonly<Record<string, PermissionMode>>>>;
   /** workflow 권한 단계(단계별 `step:<name>` 또는 참가자별 key)를 core 설정 `approvals.workflow_modes`에 합쳐 저장한다(`workflow.yaml`은 건드리지 않는다). */
   saveWorkflowModes?(
-    project: string,
-    workflow: string,
+    workflowId: string,
     modes: Readonly<Record<string, PermissionMode>>,
   ): Promise<ReadResult<null>>;
   /** 전역 기본 권한 단계(`approvals.default_mode`)를 읽는다. */

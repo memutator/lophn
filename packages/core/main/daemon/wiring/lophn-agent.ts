@@ -207,7 +207,9 @@ export const lophnAgentProviderLoginWiring: WiringFactory = () => {
       });
       // agent의 provider 요청도 같은 id를 받는다: 끊은 정의를 다시 이으면 같은 id다.
       ctx.provide("providerFreshId", connect.freshId);
-      ctx.objects.cleanup(providerSecretsCleanup(ctx.secretStore));
+      ctx.objects.cleanup(
+        providerSecretsCleanup(ctx.secretStore, () => ctx.secretStore.names()),
+      );
       let login: ReturnType<typeof withProviderLogin> | undefined;
       const readProvider = async (
         who: AuthenticatedContext,

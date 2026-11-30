@@ -71,6 +71,11 @@ import {
   LEFT_ROSTER_TEXT,
   TAKEN_RESTART_TEXTS,
 } from "./model.ts";
+import { SESSION_OBJECTS } from "../lophn-agent/session/objects.ts";
+import { objectGraph } from "../object-graph/ports.ts";
+import { createObjectRegistry } from "../object-graph/registry.ts";
+import { createObjectGraphTx } from "../object-graph/remove.ts";
+import { ROUTER_OBJECTS } from "./objects.ts";
 import type { RoutedInput } from "./ports.ts";
 import { createRouter } from "./router.ts";
 import { createCallStore, memberDeliveryOf } from "./store.ts";
@@ -155,6 +160,11 @@ const agents: AgentDirectory = {
   cardOf: () => null,
 };
 
+// Router가 session을 스스로 끝내는 길도 그래프를 지난다.
+const REGISTRY = createObjectRegistry([SESSION_OBJECTS, ROUTER_OBJECTS]);
+if (!REGISTRY.ok) throw new Error(REGISTRY.error.message);
+const sessionGraph = REGISTRY.value;
+
 let machines = 0;
 
 // 한 기계: 빈 ledger 하나, 실제 store·directory·outbox와 받은 입력을 적는 transport.
@@ -173,7 +183,10 @@ async function machine(self: string, policy: CallPolicy = DEFAULT_CALL_POLICY) {
     sql,
     now: () => "2026-11-21T00:00:00.000Z",
     // workflow command가 commit 뒤 낼 `lophn` event를 싣는 port다. 이 test는 보지 않는다.
-    port: () => ({ push: () => {} }),
+    port: (key: unknown) =>
+      key === objectGraph
+        ? createObjectGraphTx(tx, sessionGraph)
+        : { push: () => {} },
     // mail은 id 모양을 schema로 검사한다.
     newId: (prefix: string) =>
       `${prefix}_0${String(index * 1_000_000 + ++counter).padStart(25, "0")}`,

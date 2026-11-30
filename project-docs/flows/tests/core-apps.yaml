@@ -1,5 +1,9 @@
 group: core-apps
 files:
+  - path: packages/core/apps/annotations/objects_test.ts
+    covers: []
+    note: "artifact를 지우면 그 workspace의 그 이름 artifact에 단 annotation만 지워지고 다른 workspace의 같은 이름 artifact와 앱에 단 annotation은 남는다"
+
   - path: packages/core/apps/annotations/annotations_test.ts
     covers: [annotation-persist:saved, annotation-persist:archived, annotation-send:delivered, annotation-send:archived, annotation-add-refs:referenced, annotation-get:ok, annotation-get:not-found, annotation-get:forbidden]
     note: "보관한 앱 거절과 아무것도 안 씀, 묶음 저장과 읽기(screenshot 경로), lophn- tag escape, annotations.get의 project·앱·home 범위. artifact domain 칸 옮기기와 preview bundle 칸(apps.annotations.preview-bundle, 옛 행은 null)을 더하는 것은 schema step이라 covers 밖"

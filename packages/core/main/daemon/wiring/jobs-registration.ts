@@ -200,13 +200,14 @@ function workflowModesOf(sql: Query): JobWorkflowModes {
       const root = dataRootOf(sql, undefined);
       if (!root.ok) return {};
       // 이름을 바꿔도 job은 정의 id로 가리키므로 지금 이름으로 묻는다.
+      const directory = workflowDirectoryOf(sql);
       const workflow =
-        (workflowId === undefined
-          ? null
-          : workflowDirectoryOf(sql).where(workflowId)?.name) ?? recorded;
+        (workflowId === undefined ? null : directory.where(workflowId)?.name) ??
+        recorded;
+      const id = workflowId ?? directory.idOf(project, recorded);
       const reader = createFileSettingsReader(root.value);
       const remembered =
-        reader.get(workflowModesSetting)?.[`${project}/${workflow}`];
+        id === null ? undefined : reader.get(workflowModesSetting)?.[id];
       const globalDefault =
         reader.get(defaultModeSetting) ?? DEFAULT_PERMISSION_MODE;
       const folder = workflowFolder(root.value, project, workflow);

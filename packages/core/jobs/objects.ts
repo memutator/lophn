@@ -122,6 +122,23 @@ export const JOB_OBJECTS: ObjectDeclarations = {
       "action.$.workflow_id",
       "json_extract(action, '$.kind') = 'workflow_start' AND json_extract(action, '$.workflow_id') = ?1",
     ),
+    // job run은 session을 이어 읽지 않는다. 지운 session의 run 기록은 남는다.
+    {
+      name: "jobs.job_runs.session",
+      from: null,
+      to: "session",
+      by: "id",
+      table: "job_runs",
+      column: "session",
+      on_delete: "keep",
+      on_archive: "keep",
+      find: (q, target) =>
+        q
+          .all("SELECT id FROM job_runs WHERE session = ? ORDER BY id", [
+            target,
+          ])
+          .map((row) => ({ id: String(row["id"]), label: String(row["id"]) })),
+    },
     ofProject(
       "jobs.jobs.action.$.agent_workspace.project",
       "action.$.agent_workspace.id",

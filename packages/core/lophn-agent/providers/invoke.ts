@@ -47,6 +47,7 @@ import {
   outcomeFromVerdict,
   type ResponseFacts,
   responseFacts,
+  type VerdictPath,
 } from "./failures.ts";
 import type {
   InvokeModelCall,
@@ -301,7 +302,7 @@ function plainOutcome(
   kind: "complete" | "partial" | "cancelled" | "uncertain",
   status: number | null,
   finishReason: string | null,
-  seen?: ResponseFacts,
+  seen?: ModelOutcome["evidence"],
 ): ModelOutcome {
   return {
     kind,
@@ -310,9 +311,7 @@ function plainOutcome(
     finish_reason: finishReason,
     http_status: status,
     provider_code: null,
-    ...(seen === undefined
-      ? {}
-      : { evidence: { verdict_path: null, ...seen } }),
+    ...(seen === undefined ? {} : { evidence: seen }),
   };
 }
 
@@ -425,8 +424,9 @@ async function invoke(
   }
   const collector = collectorFor(input.model.protocol, input.onDelta);
   let firstOutputMs: number | null = null;
-  let disconnected = false;
-  let over = false;
+  let streamPath: VerdictPath | null = null;
+  let streamBytes = 0;
+  let streamLimit: number | undefined;
   if (response.stream === null) {
     // batch(JSON) 성공 응답이다. stream과 같은 collector로 판정한다.
     const frames = framesFromBatch(input.model.protocol, response.json);
@@ -448,14 +448,24 @@ async function invoke(
   } else {
     const parser = createSseParser();
     const reader = response.stream.getReader();
+    let reading = false;
     try {
       for (;;) {
+        reading = true;
         const next = await reader.read();
-        if (next.done) break;
+        reading = false;
+        if (next.done) {
+          streamPath = parser.finish().pending
+            ? "stream_eof_pending_frame"
+            : "stream_eof_without_completion";
+          break;
+        }
+        streamBytes += next.value.byteLength;
         idle.touch();
         const pushed = parser.push(next.value);
         if (!pushed.ok) {
-          over = true;
+          streamPath = `stream_${pushed.over.kind}_limit`;
+          streamLimit = pushed.over.limit;
           break;
         }
         if (pushed.frames.length > 0) {
@@ -466,11 +476,10 @@ async function invoke(
         }
       }
     } catch {
-      disconnected = true;
+      streamPath = reading ? "stream_read_error" : "stream_processing_error";
     } finally {
       await reader.cancel().catch(() => undefined);
     }
-    if (!disconnected && !over) parser.finish();
   }
   const collected = collector.finish();
   const seen = responseFacts(response.headers, collected.unknownEvents);
@@ -514,15 +523,25 @@ async function invoke(
       extra,
     );
   }
-  if (over) {
-    // 크기 상한 초과는 일시가 아니라 응답 크기 문제다. 받은 것까지 partial이다.
-    return done(
-      plainOutcome("partial", response.status, collected.finishReason, seen),
-      extra,
-    );
-  }
+  const kind = streamLimit === undefined ? collected.kind : "partial";
+  // 종료 event가 provider의 끝을 이미 설명하면 EOF는 실패의 근거가 아니다.
+  const streamEvidence =
+    kind === "partial" &&
+    streamPath !== null &&
+    (collected.finishReason === null || streamLimit !== undefined)
+      ? {
+          verdict_path: streamPath,
+          stream_received_bytes: streamBytes,
+          ...(streamLimit === undefined
+            ? {}
+            : { stream_limit_bytes: streamLimit }),
+        }
+      : { verdict_path: null };
   return done(
-    plainOutcome(collected.kind, response.status, collected.finishReason, seen),
+    plainOutcome(kind, response.status, collected.finishReason, {
+      ...seen,
+      ...streamEvidence,
+    }),
     extra,
   );
 }

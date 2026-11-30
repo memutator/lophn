@@ -58,7 +58,7 @@ export function modelCallStartAttributes(input: {
 
 // 끝난 시도의 결과. provider 오류 글(provider_code)과 finish_reason은 provider가 정한 글이라 싣지 않는다.
 export function modelCallEndAttributes(
-  outcome: Pick<ModelOutcome, "kind" | "code" | "http_status">,
+  outcome: Pick<ModelOutcome, "kind" | "code" | "http_status" | "evidence">,
   usage: Pick<
     TokenUsage,
     "input" | "output" | "cache_read" | "cache_write" | "reasoning"
@@ -68,6 +68,16 @@ export function modelCallEndAttributes(
   if (outcome.code !== null) attributes["lophn.code"] = codeOf(outcome.code);
   if (outcome.http_status !== null) {
     attributes["http.status_code"] = outcome.http_status;
+  }
+  const evidence = outcome.evidence;
+  if (evidence?.verdict_path != null) {
+    attributes["lophn.verdict_path"] = evidence.verdict_path;
+  }
+  if (evidence?.stream_received_bytes !== undefined) {
+    attributes["lophn.stream_received_bytes"] = evidence.stream_received_bytes;
+  }
+  if (evidence?.stream_limit_bytes !== undefined) {
+    attributes["lophn.stream_limit_bytes"] = evidence.stream_limit_bytes;
   }
   for (const [name, value] of [
     ["input", usage.input],

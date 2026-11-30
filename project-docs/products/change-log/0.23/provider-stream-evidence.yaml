@@ -1,0 +1,10 @@
+id: provider-stream-evidence
+version: 0.23.215
+title: 모델 응답 stream이 잘린 이유를 기록한다
+modules: [packages/core/lophn-agent, packages/protocol]
+platform_note: none
+change: |
+  partial SSE 호출 기록과 trace에서 읽기·처리 오류, 종료 event 없는 EOF, 미완성 frame, parser의 line·event·total 상한 초과를 구별한다.
+  읽은 byte 수와 초과한 상한을 기록한다. 응답 원문과 예외 문구는 진단에 담지 않는다.
+why: |
+  여러 실패 경로가 같은 partial 기록으로 남아 provider 응답과 로컬 parser 중 어디서 끊겼는지 구별할 수 없었다.

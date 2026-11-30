@@ -162,7 +162,7 @@ files:
 
   - path: packages/core/lophn-agent/providers/invoke_test.ts
     covers: [model-call-run:failed]
-    note: "실패 호출 evidence는 allow-list header와 판정 길만 남기고, Responses 최상위 error event는 code 달린 실패다(순수 invoke). 비일시 실패 호출의 기록은 model-call-run:failed"
+    note: "실패 호출 evidence는 원문 없이 allow-list header와 판정 길을 남긴다. partial SSE는 읽기 오류, EOF, parser 한도와 byte 수를 구별하고, Responses 최상위 error event는 code 달린 실패다(순수 invoke). 비일시 실패 호출의 기록은 model-call-run:failed"
 
   - path: packages/core/lophn-agent/providers/login_test.ts
     covers: [provider-login-start:started, provider-login-finish:connected, provider-login-finish:forbidden, provider-login-finish:unavailable, provider-login-finish:conflict, provider-login-finish:grant-lost, provider-login-finish:store-failed]

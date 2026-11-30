@@ -121,6 +121,13 @@ export const VERDICT_PATHS = [
   "unparseable_success_body",
   "connection_failed",
   "idle_timeout",
+  "stream_read_error",
+  "stream_processing_error",
+  "stream_eof_pending_frame",
+  "stream_eof_without_completion",
+  "stream_line_limit",
+  "stream_event_limit",
+  "stream_total_limit",
 ] as const;
 
 // secret이 아닌 응답 증거다. header는 allow-list로 고른 값만 담고 본문은 한 글자도 담지 않는다.
@@ -130,6 +137,8 @@ const evidenceFields = {
   request_id: nonblankSchema.nullable(),
   // 처음 본 모르는 SSE event type 몇 개.
   unknown_events: z.array(nonblankSchema).max(3),
+  stream_received_bytes: nonnegativeIntegerSchema.optional(),
+  stream_limit_bytes: positiveIntegerSchema.optional(),
 };
 const outcomeFields = {
   kind: z.enum(MODEL_OUTCOMES),

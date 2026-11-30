@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ok } from "../../../base/mod.ts";
-import type { CallModel } from "../../../protocol/lophn-agent/mod.ts";
+import {
+  type CallModel,
+  modelOutcomeSchema,
+} from "../../../protocol/lophn-agent/mod.ts";
 import type { AuthTransport } from "./adapters/auth-transport.ts";
 import { createInvokeModelCall } from "./invoke.ts";
 import type { ModelCallInput } from "./work.ts";
@@ -24,7 +27,7 @@ function input(protocol: CallModel["protocol"]): ModelCallInput {
 function invoker(response: {
   status: number;
   headers: Record<string, string>;
-  stream?: string;
+  stream?: string | ReadableStream<Uint8Array>;
   json?: string;
 }) {
   const transport: AuthTransport = {
@@ -34,9 +37,9 @@ function invoker(response: {
           status: response.status,
           headers: new Headers(response.headers),
           stream:
-            response.stream === undefined
-              ? null
-              : new Response(response.stream).body,
+            typeof response.stream === "string"
+              ? new Response(response.stream).body
+              : (response.stream ?? null),
           json: response.json ?? null,
         }),
       ),
@@ -104,4 +107,42 @@ test("Responses의 최상위 error event는 code를 단 실패다", async () => 
   assert.deepEqual(outcome.evidence?.unknown_events, [
     "response.something_new",
   ]);
+});
+
+test("partial SSE 기록은 읽기 오류, 미완성 frame과 parser 한도를 원문 없이 구분한다", async () => {
+  const prefix = 'data: {"type":"response.created"}\n\n';
+  const brokenRead = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode(prefix));
+    },
+    pull(controller) {
+      controller.error(new Error("provider payload secret"));
+    },
+  });
+  const incompleteFrame = prefix + 'data: {"type":"response.completed"}\n';
+  const oversizedFrame = prefix + "data: " + "x".repeat(256 * 1024) + "\n\n";
+  for (const [stream, path, bytes, limit] of [
+    [prefix, "stream_eof_without_completion", prefix.length, undefined],
+    [
+      incompleteFrame,
+      "stream_eof_pending_frame",
+      incompleteFrame.length,
+      undefined,
+    ],
+    [brokenRead, "stream_read_error", prefix.length, undefined],
+    [oversizedFrame, "stream_line_limit", oversizedFrame.length, 256 * 1024],
+  ] as const) {
+    const invoke = invoker({ status: 200, headers: {}, stream });
+    const result = await invoke(
+      input("openai-responses"),
+      new AbortController().signal,
+    );
+    assert.ok(result.ok);
+    const outcome = modelOutcomeSchema.parse(result.value.outcome);
+    assert.equal(outcome.kind, "partial");
+    assert.equal(outcome.evidence?.verdict_path, path);
+    assert.equal(outcome.evidence?.stream_received_bytes, bytes);
+    assert.equal(outcome.evidence?.stream_limit_bytes, limit);
+    assert.doesNotMatch(JSON.stringify(outcome), /provider payload secret/);
+  }
 });

@@ -31,6 +31,12 @@ test("agent span attributes carry ids, names and numbers but never message or to
         http_status: 429,
         provider_code: SECRET,
         finish_reason: SECRET,
+        evidence: {
+          verdict_path: "stream_line_limit",
+          stream_received_bytes: 300_000,
+          stream_limit_bytes: 262_144,
+          request_id: SECRET,
+        },
       } as never,
       {
         input: 10,
@@ -63,5 +69,8 @@ test("agent span attributes carry ids, names and numbers but never message or to
   assert.equal(all["lophn.tool"], "unknown");
   assert.equal(all["lophn.code"], "other");
   assert.equal(all["lophn.tokens.input"], 10);
+  assert.equal(all["lophn.verdict_path"], "stream_line_limit");
+  assert.equal(all["lophn.stream_received_bytes"], 300_000);
+  assert.equal(all["lophn.stream_limit_bytes"], 262_144);
   assert.ok(!("lophn.tokens.cache_read" in all));
 });

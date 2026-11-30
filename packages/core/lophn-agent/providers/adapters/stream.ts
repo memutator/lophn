@@ -126,7 +126,7 @@ export function createSseParser(
       return { ok: true, frames };
     },
     finish() {
-      const pending = raw.byteLength > 0;
+      const pending = raw.byteLength > 0 || dataLines.length > 0;
       // SSE 규격: 마지막 줄 뒤 빈 줄 없이 끝나면 pending event를 버린다. 잘린
       // event는 성공으로 내지 않는다. caller가 pending을 보고 단절로 분류한다.
       raw = new Uint8Array(0);

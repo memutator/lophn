@@ -25,8 +25,9 @@ change: |
   - lophn agent가 든 탭이 바뀌면(넘겨받음, 되찾김, 받음, 닫힘) 다음 turn 시작에 `tabs_changed` notice(탭 id·종류, 고정 글)를 받는다.
     쉬던 session은 깨우지 않는다. turn 도중 자기 터미널이 링크를 자기 browser 탭으로 열면 그 터미널의 다음 `terminal` 결과에
     `opened_tabs`가 실린다.
-  - 저장: layout 판 15(desk `floats` 없음). core data step `shell.layout-global-floats`가 판 13·14의 desk float을 창의 float 파일로
-    옮긴다(20을 넘거나 그 파일을 못 읽으면 그 desk의 탭으로). 창의 float 파일(판 4)에 선택 필드 `stack`·`behind`를 더했다.
+  - 저장: layout 판 16(desk `floats` 없음). core data step `shell.layout-global-floats`가 `shell.app-panel-one-screen` 뒤에 판 13·15의
+    desk float을 창의 float 파일로 옮긴다(20을 넘거나 그 파일을 못 읽으면 그 desk의 탭으로). 창의 float 파일(판 5)에 선택 필드
+    `stack`·`behind`를 더했다.
 why: |
   agy에서 Google login을 하던 agent의 터미널이 넓은 float의 반쪽에 120×36으로 남고 float을 키워도 따라오지 않았다. 그 터미널에는
   bridge가 없어 agy의 login link가 Linux에서는 아무것도 열지 않고 Windows에서는 OS Chrome으로 갔으며, agent는 화면의 URL을 베껴

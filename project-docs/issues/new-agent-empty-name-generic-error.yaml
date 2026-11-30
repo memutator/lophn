@@ -1,0 +1,16 @@
+id: new-agent-empty-name-generic-error
+title: New agent 화면에서 이름 없이 만들면 까닭 없이 "Couldn't save this agent"만 뜬다
+kind: bug
+status: open
+topic: agent-definition
+modules: [packages/shell/renderer]
+now: |
+  `packages/shell/renderer/workspace/agents/core-source.ts`의 `saveAgent`는 handle을 이름에서 만든다. 이름이 비면 handle이
+  없고, core의 `agents/create` 입력 검사(`agentDefinitionSchema`의 `handle`·`name` 필수)가 `invalid_input`으로 거절한다. 그 답은
+  칸마다의 `{field, code}`가 없는 zod 오류라 `core-link.ts`의 `issuesOf()`가 빈 목록을 내고, `agent-editor.tsx`는 일반 문구
+  (`project-workspace.notice.agents-save-failed`)만 보인다. [Create]는 이름이 빈 동안에도 눌린다.
+impact: |
+  사람이 New agent에서 이름을 적지 않고 만들면 무엇이 틀렸는지 모른 채 저장이 안 된다. CLI `lophn agent create <handle>`은 된다.
+fix: |
+  - (추천, 작음) 이름이 빈 동안 [Create]를 끄거나 이름 칸에 "이름이 필요하다"를 보인다.
+  - (중간) core가 schema 오류를 칸마다의 issue로 내고 편집기가 그것을 칸 밑에 보인다. 다른 오류에도 쓰인다.

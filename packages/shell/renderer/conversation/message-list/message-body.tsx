@@ -9,7 +9,6 @@ import { memo } from "react";
 import { conversationIcons } from "../../icons/mod.ts";
 import type { BodyPart } from "../agent-tab-source.ts";
 import type { DeliveryAction } from "../delivery-state.ts";
-import { useDesktopParts } from "../desktop-parts.ts";
 import { useSlotSession } from "../slot-session.ts";
 import type { ArtifactsSlice } from "./artifact-text.tsx";
 import { ArtifactText } from "./artifact-text.tsx";
@@ -47,7 +46,6 @@ export const MessageBody = memo(function MessageBody({
   plain,
   reasoning,
 }: MessageBodyProps): ReactElement {
-  const desktop = useDesktopParts();
   const session = useSlotSession();
   // 이미지와 링크는 한 줄로 모아 글 위에 보이고, 앱 카드는 본문 순서 그대로 글 사이 자리에 그린다.
   const images = parts.flatMap((part) =>
@@ -111,20 +109,6 @@ export const MessageBody = memo(function MessageBody({
                 <span className={styles.resourceUri}>{part.uri}</span>
                 <ArtifactText text={part.text} artifacts={artifacts} />
               </div>
-            );
-          case "app_card":
-            // 앱 카드는 webview라 desktop 창만 그린다.
-            return desktop === null ? (
-              <p key={index} className={styles.appCard} data-visual-app-card="">
-                {t("conversation.notice.visual-app-card")}
-              </p>
-            ) : (
-              <desktop.AppCard
-                key={index}
-                message={message}
-                index={index}
-                part={part}
-              />
             );
           case "reasoning":
             return reasoning === true ? (

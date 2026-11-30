@@ -38,7 +38,6 @@ import {
   type Bound,
   type BoundView,
   boundViewOf,
-  type CardDisplay,
   type ConnectionState,
   checkOpen,
   type GuestContents,
@@ -52,7 +51,6 @@ export type {
   AppViewContents,
   AppViewHost,
   BoundView,
-  CardDisplay,
   ConnectionState,
   GuestContents,
   ViewListing,
@@ -121,7 +119,6 @@ interface Entry extends Bound {
   viewHealth: ViewHealth;
   refreshing: Promise<void> | undefined;
   /** 세션 카드가 묶인 message·block. 카드가 아니면 null이다. */
-  card: CardDisplay | null;
 }
 
 /** `will-attach-webview`가 받은 이 view의 붙이기 하나. src 하나에 한 번만 준다. */
@@ -286,10 +283,9 @@ export function createAppFrame(deps: AppFrameDeps) {
     if (entry.refreshing !== undefined) return entry.refreshing;
     const generation = entry.generation;
     entry.refreshing = (async () => {
-      // 같은 요청으로 core에 다시 묶는다. 세션 카드와 preview는 처음 release 그대로다(카드는 다른 release면 묶음을 잃는다).
-      // 카드가 아닌 live view는 release 없이 보내 core가 view를 잃었어도 지금 채택된 release로 다시 연다.
+      // Live views follow the current release after core restarts or rebinds.
       const request =
-        entry.request.mode === "live" && entry.request.place !== "card"
+        entry.request.mode === "live"
           ? { ...entry.request, release: null }
           : entry.request;
       const next = await bindView(
@@ -305,7 +301,10 @@ export function createAppFrame(deps: AppFrameDeps) {
         return;
       }
       if (!next.ok) {
-        setConnection(entry, "unavailable");
+        setConnection(
+          entry,
+          next.error.code === "not_found" ? "stopped" : "unavailable",
+        );
         return;
       }
       if (sameConnection(entry, next.value)) {
@@ -385,16 +384,11 @@ export function createAppFrame(deps: AppFrameDeps) {
     async open(
       window: string,
       value: unknown,
-      card?: CardDisplay,
     ): Promise<Outcome<AppFrameViewState>> {
       // IPC 입력은 renderer가 보낸 것이라 모양을 한 번 본다. 선언과 params 검사는 core가 한다.
       const input = checkOpen(value);
-      if (
-        input === undefined ||
-        (input.place === "card") !== (card !== undefined)
-      ) {
+      if (input === undefined)
         return failure("invalid_input", "view request is invalid");
-      }
       if (!deps.views.hasWindow(window)) {
         return failure("invalid_input", "window is not open");
       }
@@ -420,6 +414,9 @@ export function createAppFrame(deps: AppFrameDeps) {
         release: input.release,
         ...(input.screen === undefined ? {} : { screen: input.screen }),
         place: input.place,
+        ...(input.component === undefined
+          ? {}
+          : { component: input.component }),
         ...(input.params === undefined ? {} : { params: input.params }),
         ...(input.workspace === undefined
           ? {}
@@ -448,10 +445,6 @@ export function createAppFrame(deps: AppFrameDeps) {
         connectionState: "running",
         viewHealth: "ok",
         refreshing: undefined,
-        card:
-          card === undefined
-            ? null
-            : { message: card.message, block: card.block },
       };
       entries.set(entry.view_session, entry);
       mount(entry);
@@ -601,7 +594,6 @@ export function createAppFrame(deps: AppFrameDeps) {
           mode: entry.target.mode,
           screen: entry.target.screen,
           place: entry.target.place,
-          card: entry.card === null ? null : { ...entry.card },
         }));
     },
 

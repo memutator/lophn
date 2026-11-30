@@ -175,7 +175,12 @@ export function appSkillsRead(
       if (!active.ok) return active;
       if (active.value === null) continue;
       const declared = active.value.declaration.skills ?? [];
-      for (const skill of await readAppSkills(deps, app.id, declared)) {
+      for (const skill of await readAppSkills(
+        deps,
+        app.id,
+        declared,
+        active.value.declaration.components,
+      )) {
         skills.push({
           app: app.id,
           slug,

@@ -230,7 +230,7 @@ export function register(
       },
       views: {
         openApp(window, input: AppViewOpen) {
-          return appFrame.open(window, input, input.card);
+          return appFrame.open(window, input);
         },
         close(window, view_session) {
           if (appFrame.owner(view_session) === window) {

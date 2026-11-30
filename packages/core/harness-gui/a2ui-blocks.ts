@@ -1,25 +1,27 @@
+import type { z } from "zod";
 // harness GUI 다섯 adapter가 같이 쓰는 surface 규칙이다. 순수 함수이고 IO가 없다(시각은 인자).
 // - 답 글의 `<a2ui>…</a2ui>` 블록을 `checkSurface`(core와 같은 검사)를 지난 surface로 바꾼다. 못 지나면 글에 남긴다.
 // - core가 CLI `lophn ui show|update`를 handle로 넘긴 `post_surface`를 책과 이어 본다.
 // - 화면의 `send.ui_action`이 마지막 판이고 아직 답하지 않았을 때만 CLI에 보낼 글로 바꾼다.
 // harness 대화는 ledger에 없어 판 번호와 "답했나"는 run마다 하나인 책(`SurfaceBook`)이 쥔다.
 import {
+  type A2uiAction,
   checkSurface,
+  foldSurface,
   KIT_CATALOG,
   normalizeSurface,
-  type A2uiAction,
   type SurfaceState,
 } from "../../protocol/a2ui/mod.ts";
-import type { AcpSurface } from "../../protocol/acp/items.ts";
 import type { AcpInput } from "../../protocol/acp/input.ts";
+import type { AcpSurface } from "../../protocol/acp/items.ts";
+import { APP_CARD_SURFACE_PREFIX } from "../../protocol/acp/items.ts";
 import type { AcpUpdate } from "../../protocol/acp/state.ts";
+import type { ContentBlock } from "../../protocol/lophn-agent/content-block.ts";
 import {
   INPUT_TAGS,
   renderTag,
 } from "../../protocol/lophn-agent/input-tags.ts";
-import type { ContentBlock } from "../../protocol/lophn-agent/content-block.ts";
 import type { uiActionRefSchema } from "../../protocol/lophn-agent/message-content.ts";
-import type { z } from "zod";
 
 export type UiActionRef = z.infer<typeof uiActionRefSchema>;
 type UiActionInput = NonNullable<
@@ -95,6 +97,7 @@ function surfaceIdOf(message: unknown): string | undefined {
 // 첫 메시지가 가리키는 surface가 책에 있으면 그 마지막 판에 접는다(이미 있는 id의 createSurface는 검사가 거절한다).
 function accept(messages: unknown[], book: SurfaceBook): AcpSurface | null {
   const id = surfaceIdOf(messages[0]);
+  if (id?.startsWith(APP_CARD_SURFACE_PREFIX)) return null;
   const base = id === undefined ? undefined : book.latest.get(id);
   const checked = checkSurface(messages, {
     catalogs,
@@ -156,7 +159,8 @@ export function takePosted(
   ) {
     return null;
   }
-  const checked = checkSurface(surface.messages, { catalogs });
+  // Core has already validated the normalized revision against the session catalogs.
+  const checked = foldSurface(surface.messages);
   if (!checked.ok || checked.value.surfaceId !== surface.surface_id) {
     return null;
   }

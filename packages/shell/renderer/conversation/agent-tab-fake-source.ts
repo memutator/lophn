@@ -3,6 +3,7 @@
 // 알린다. 그래서 장면 안에서 눌러 볼 수 있다. 시각과 id는 고정이다.
 
 import {
+  appCatalogId,
   checkSurface,
   KIT_CATALOG,
   KIT_CATALOG_ID,
@@ -122,7 +123,7 @@ function at(minutes: number): string {
   return new Date(NOW + minutes * 60_000).toISOString();
 }
 
-function fakeId(prefix: string, n: number): string {
+function fakeId<P extends string>(prefix: P, n: number): `${P}_${string}` {
   return `${prefix}_01h455vb4pex5v6nkc6gd5f${String(n).padStart(3, "0")}`;
 }
 
@@ -1273,7 +1274,25 @@ function sceneData(scene: AgentTabScene): SceneData {
           2,
           41,
           "F-011 is a regression on query-recipe-gap. Here is the run from Eval board.",
-          { cards: [{ app: appId(1), view: "run" }] },
+          {
+            surfaces: [
+              {
+                surface_id: "eval-run",
+                revision: 1,
+                messages: [
+                  {
+                    version: "1.0",
+                    createSurface: {
+                      surfaceId: "eval-run",
+                      catalogId: appCatalogId(appId(1)),
+                      components: [{ id: "root", component: "run" }],
+                      dataModel: {},
+                    },
+                  },
+                ],
+              },
+            ],
+          },
         ),
         reportEdit(41),
         ...WORKING_CALLS,

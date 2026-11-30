@@ -559,7 +559,7 @@ export const appsWiring: WiringFactory = () => {
               declaration: {
                 bundle_hash: ready.value.bundle_hash,
                 screen: declaration.screen,
-                screens: declaration.screens,
+                components: declaration.components ?? [],
                 phone_screens: declaration.phone_screens ?? [],
                 subscriptions: [],
               },
@@ -573,7 +573,7 @@ export const appsWiring: WiringFactory = () => {
               bundle_hash: loaded.value.release.bundle_hash,
               screen: loaded.value.declaration.screen,
               phone_screens: loaded.value.declaration.phone_screens ?? [],
-              screens: loaded.value.declaration.screens,
+              components: loaded.value.declaration.components ?? [],
               subscriptions: loaded.value.declaration.subscriptions ?? [],
             });
           },

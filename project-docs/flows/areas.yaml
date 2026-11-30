@@ -102,7 +102,6 @@ areas:
     title: agent tool
     entries:
       - packages/core/lophn-agent/tools/
-      - packages/core/apps/agent-tools/
       - packages/core/agent-workspaces/
     owns:
       - tool 하나하나의 실행(file 읽기·쓰기, shell 실행, web 등)
@@ -111,7 +110,6 @@ areas:
     read:
       - architecture/approval.md
       - packages/core/lophn-agent/tools/
-      - packages/core/apps/agent-tools/
       - packages/core/agent-workspaces/
       - packages/core/main/agent-tools.ts
 

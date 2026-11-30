@@ -447,6 +447,7 @@ links:
   - {entry: "ipc:app:sessions-status", flow: app-sessions-view}
   - {entry: "ipc:app:sessions-stop", flow: app-sessions-view}
   - {entry: "ipc:app:agents", flow: app-agents-view}
+  - {entry: "ipc:app:surface-action", flow: conversation-app-component}
   - {entry: "ipc:app:content-size", flow: app-page-hints}
   - {entry: "ipc:app:keep-alive", flow: app-page-hints}
   - {entry: "ipc:app:keys", flow: app-keys-forward}

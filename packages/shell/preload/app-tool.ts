@@ -18,11 +18,6 @@ import type {
   LophnAppPhone,
 } from "../../protocol/shell/app-bridge-types.ts";
 import {
-  APP_KEYS_CHANNEL,
-  APP_KEYS_FORWARD_CHANNEL,
-  type AppKeysPayload,
-} from "../ipc/app-keys.ts";
-import {
   type KeyInput,
   MODIFIER_CODES,
   parseChord,
@@ -30,19 +25,29 @@ import {
   strokeMatches,
 } from "../../protocol/shell/keybindings.ts";
 import {
-  APP_AGENT_OPEN_CHANNEL,
-  APP_AGENT_SEND_CHANNEL,
-  APP_AGENT_SNAPSHOT_CHANNEL,
-  APP_AGENT_UPDATE_CHANNEL,
-} from "../ipc/app-agent.ts";
-import {
   APP_CALL_OPERATION_CHANNEL,
   APP_OPEN_EXTERNAL_CHANNEL,
   APP_VIEW_ERROR_CHANNEL,
   type AppReply,
 } from "../ipc/app.ts";
-import { APP_EVENT_CHANNEL } from "../ipc/app-events.ts";
+import {
+  APP_AGENT_OPEN_CHANNEL,
+  APP_AGENT_SEND_CHANNEL,
+  APP_AGENT_SNAPSHOT_CHANNEL,
+  APP_AGENT_UPDATE_CHANNEL,
+} from "../ipc/app-agent.ts";
 import { APP_AGENTS_CHANNEL } from "../ipc/app-agents.ts";
+import { APP_EVENT_CHANNEL } from "../ipc/app-events.ts";
+import {
+  APP_SURFACE_ACTION_CHANNEL,
+  appSurfaceActionSchema,
+} from "../ipc/app-frame.ts";
+import { APP_KEEP_ALIVE_CHANNEL } from "../ipc/app-keep-alive.ts";
+import {
+  APP_KEYS_CHANNEL,
+  APP_KEYS_FORWARD_CHANNEL,
+  type AppKeysPayload,
+} from "../ipc/app-keys.ts";
 import { APP_MACHINES_LIST_CHANNEL } from "../ipc/app-machines.ts";
 import {
   APP_PROJECTS_LIST_CHANNEL,
@@ -53,7 +58,6 @@ import {
   APP_SESSIONS_STATUS_CHANNEL,
   APP_SESSIONS_STOP_CHANNEL,
 } from "../ipc/app-sessions.ts";
-import { APP_KEEP_ALIVE_CHANNEL } from "../ipc/app-keep-alive.ts";
 import { createTabHead } from "./tab-head.ts";
 
 interface AppTransport {
@@ -113,7 +117,14 @@ async function result(
   } as Result<never>;
 }
 
-const PLACES = ["tab", "panel", "card", "sidebar", "tray", "phone"] as const;
+const PLACES = [
+  "tab",
+  "panel",
+  "component",
+  "sidebar",
+  "tray",
+  "phone",
+] as const;
 
 function parsed(search: URLSearchParams, name: string): unknown {
   const text = search.get(name);
@@ -352,6 +363,12 @@ export function createAppTool(
   const place = placeOf(query);
   return Object.freeze({
     place: Object.freeze(place),
+    surfaceAction(name: string, context = {}) {
+      if (place.place !== "component") return;
+      const parsed = appSurfaceActionSchema.safeParse({ name, context });
+      if (parsed.success)
+        transport.sendToHost(APP_SURFACE_ACTION_CHANNEL, parsed.data);
+    },
     ...(place.place === "phone"
       ? { phone: standInPhone(phoneCapabilitiesOf(query)) }
       : {}),

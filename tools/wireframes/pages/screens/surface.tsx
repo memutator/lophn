@@ -34,7 +34,7 @@ const APP_CATALOG: Catalog = {
       kind: "app",
       app: "app_01hzzzzzzzzzzzzzzzzzzzzzzz",
       name: "UsageBar",
-      props: { type: "object" },
+      props: { type: "object", properties: { used: { type: "integer" } } },
       description: "A usage bar.",
     },
   },

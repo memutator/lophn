@@ -1,9 +1,4 @@
 export const project = {
-  "app-card.notice.contract-changed":
-    "This app changed after the card was made, so the card isn't shown.",
-  "app-card.notice.not-card": "This screen can't be shown as a card.",
-  "app-card.notice.unavailable":
-    "This app is no longer available, so the card isn't shown.",
   "app-panel.button.open-app-space": "Open in app space",
   "app-panel.empty.no-apps": "No apps are registered yet.",
   "app-panel.label.screen": "{app} · {screen}",
@@ -13,9 +8,6 @@ export const project = {
   "app-panel.notice.not-panel":
     "This screen can't open as a panel. Open it in the app space.",
   "app-panel.title.choose": "Open an app in this tab",
-  "conversation.notice.visual-app-card": "App cards can't be shown here.",
-  "conversation.notice.visual-unavailable-drawing":
-    "This visual couldn't be drawn from its data.",
   "document.button.check-task": "Check task",
   "document.button.compare": "Compare",
   "document.button.delete": "Delete",

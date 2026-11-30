@@ -5,7 +5,17 @@
 // 안에 있어 pane 화면은 모든 패널 아래, floated 화면은 자기 패널 바로 위에 온다(floats.tsx가 패널
 // 층을 2배로 둔다).
 import { createContext, useContext, useEffect, useRef } from "react";
-
+import { browserPartition } from "../../../protocol/shell/browser-profiles.ts";
+import {
+  APP_CONTENT_SIZE_CHANNEL,
+  type ContentSize,
+  readContentSize,
+} from "../../ipc/app-content-size.ts";
+import {
+  APP_SURFACE_ACTION_CHANNEL,
+  type AppSurfaceAction,
+  appSurfaceActionSchema,
+} from "../../ipc/app-frame.ts";
 import { APP_KEEP_ALIVE_CHANNEL } from "../../ipc/app-keep-alive.ts";
 import {
   APP_KEYS_CHANNEL,
@@ -13,18 +23,12 @@ import {
   type AppKeysPayload,
 } from "../../ipc/app-keys.ts";
 import {
-  APP_CONTENT_SIZE_CHANNEL,
-  type ContentSize,
-  readContentSize,
-} from "../../ipc/app-content-size.ts";
-import {
   APP_TAB_HEAD_CHANNEL,
   APP_TAB_HEAD_EVENT_CHANNEL,
   readTabHead,
   type TabHead,
   type TabHeadEvent,
 } from "../../ipc/app-tab-head.ts";
-import { browserPartition } from "../../../protocol/shell/browser-profiles.ts";
 import { type AppKeysBridge, useAppKeysBridge } from "../commands/app-keys.ts";
 import { hostTabOf } from "../workspace/model.ts";
 import styles from "./webview-host.module.css";
@@ -94,6 +98,7 @@ interface Entry {
   head: TabHead | null;
   /** 이 화면의 머리 줄을 지금 shell이 그리는지. 다시 load된 page에도 알린다. */
   headShown: boolean;
+  surfaceActionListeners: Set<(action: AppSurfaceAction) => void>;
   headListeners: Set<(head: TabHead | null) => void>;
   /** 앱 page가 켠 살려 두기 신호(ipc/app-keep-alive.ts). page가 새로 load되면 꺼진다. */
   keepAlive: boolean;
@@ -139,6 +144,10 @@ export interface WebviewHost {
   /** guest session을 가진 화면의 key. 모르면 undefined. */
   keyOf(session: string): string | undefined;
   /** 앱 page가 올린 탭 머리 줄을 받는다. 지금 값을 바로 한 번 준다. */
+  onSurfaceAction(
+    key: string,
+    listener: (action: AppSurfaceAction) => void,
+  ): () => void;
   onTabHead(key: string, listener: (head: TabHead | null) => void): () => void;
   /** 앱 page에 머리 줄 event를 보낸다. */
   sendTabHead(key: string, event: TabHeadEvent): void;
@@ -490,6 +499,15 @@ export function createWebviewHost(tick?: () => number): WebviewHost {
         args: unknown[];
       };
       if (entry.element !== element) return;
+      if (channel === APP_SURFACE_ACTION_CHANNEL) {
+        if (entry.rect === null) return;
+        const action = appSurfaceActionSchema.safeParse(args[0]);
+        if (action.success) {
+          for (const listener of entry.surfaceActionListeners)
+            listener(action.data);
+        }
+        return;
+      }
       if (channel === APP_KEEP_ALIVE_CHANNEL) {
         entry.keepAlive = args[0] === true;
         return;
@@ -531,6 +549,7 @@ export function createWebviewHost(tick?: () => number): WebviewHost {
       head: null,
       headShown: false,
       headListeners: new Set(),
+      surfaceActionListeners: new Set(),
       keepAlive: false,
       userKeep: false,
       downloading: false,
@@ -652,6 +671,12 @@ export function createWebviewHost(tick?: () => number): WebviewHost {
         if (entry.session === session) return key;
       }
       return undefined;
+    },
+    onSurfaceAction(key, listener) {
+      const entry = entries.get(key);
+      if (entry === undefined || entry.kind !== "app") return () => {};
+      entry.surfaceActionListeners.add(listener);
+      return () => entry.surfaceActionListeners.delete(listener);
     },
     onTabHead(key, listener) {
       const entry = entries.get(key);
@@ -819,8 +844,12 @@ export function useWebviewSlot(input: {
   shown: boolean;
   layer: number;
   onSession?(session: string): void;
+  onSurfaceAction?: ((action: AppSurfaceAction) => void) | undefined;
 }): void {
   const { host, kind, enabled, key, ref, shown, layer, src, partition } = input;
+  const surfaceAction = useRef(input.onSurfaceAction);
+  surfaceAction.current = input.onSurfaceAction;
+  const wantsSurfaceAction = input.onSurfaceAction !== undefined;
   const onSession = useRef(input.onSession);
   onSession.current = input.onSession;
   const wantsSession = input.onSession !== undefined;
@@ -832,6 +861,13 @@ export function useWebviewSlot(input: {
     if (!wantsSession) return;
     return host.onSession(key, (session) => onSession.current?.(session));
   }, [host, kind, enabled, key, src, partition, wantsSession]);
+
+  useEffect(() => {
+    if (host === null || !enabled || !wantsSurfaceAction) return;
+    return host.onSurfaceAction(key, (action) =>
+      surfaceAction.current?.(action),
+    );
+  }, [host, enabled, key, src, wantsSurfaceAction]);
 
   // 앱 화면만 key를 맞춘다. element를 새로 만들면(src 바뀜) 위 effect가 먼저 돌아 그 element에 붙는다.
   useEffect(() => {

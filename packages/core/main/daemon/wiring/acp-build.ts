@@ -3,7 +3,6 @@
 // 밖으로 나가는 글은 모두 `env.redact`를 거친다: 저장된 본문도 지금의 redaction을 한 번 더 거친다.
 import { ok, type Result } from "../../../../base/mod.ts";
 import { KIT_CATALOG, KIT_CATALOG_ID } from "../../../../protocol/a2ui/mod.ts";
-import { redactMessages } from "../../../lophn-agent/surfaces/content.ts";
 import {
   ACP_CAPABILITIES,
   type AcpApprovalItem,
@@ -101,6 +100,10 @@ import {
   type Workspace,
 } from "../../../../protocol/lophn-agent/workspaces.ts";
 import type { Output } from "../../../../protocol/server/mod.ts";
+import {
+  appCardSurface,
+  redactMessages,
+} from "../../../lophn-agent/surfaces/content.ts";
 
 export type Route = { resource: string; method: string };
 
@@ -258,6 +261,7 @@ export async function readMessageBody(
   if (!parsed.success) return null;
   const content: ContentBlock[] = [];
   const cards: AcpCard[] = [];
+  let cardIndex = 0;
   const surfaces: AcpSurface[] = [];
   let uiAction: MessageBody["uiAction"] = null;
   const harnessTools: HarnessToolPart[] = [];
@@ -268,13 +272,17 @@ export async function readMessageBody(
       case "shell":
         shell = part;
         break;
-      case "app_card":
-        cards.push({
-          app: part.app,
-          view: part.view,
-          ...(part.params === undefined ? {} : { params: part.params }),
+      case "app_card": {
+        const surface = appCardSurface(message, cardIndex++, part);
+        surfaces.push({
+          ...surface,
+          messages:
+            redactMessages(env.redact, surface.messages, KIT_CATALOG_ID, [
+              KIT_CATALOG,
+            ]) ?? [],
         });
         break;
+      }
       case "ui_surface":
         surfaces.push({
           surface_id: part.surface_id,

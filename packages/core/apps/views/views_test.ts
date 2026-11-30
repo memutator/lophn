@@ -105,7 +105,7 @@ function fakeWorld() {
                   bundle_hash: HASH_P,
                   screen: { path: "/screens/preview_main/index.html" },
                   phone_screens: [{ key: "mobile" }],
-                  screens: [],
+                  components: [],
                   subscriptions: [],
                 },
               }
@@ -127,7 +127,20 @@ function fakeWorld() {
           },
         },
         phone_screens: [{ key: "mobile" }],
-        screens: [{ key: "main", places: ["card"] }],
+        components:
+          release === REL_2
+            ? []
+            : [
+                {
+                  name: "run",
+                  path: "/screens/component_main/index.html",
+                  props: {
+                    type: "object",
+                    properties: { status: { type: "string" } },
+                    required: ["status"],
+                  },
+                },
+              ],
         subscriptions: found.subscriptions,
       });
     },
@@ -306,13 +319,17 @@ test("다른 owner가 연 view는 call과 close에서 없는 view와 같다", as
   );
 });
 
-test("앱 event는 구독을 선언했고 audience에 든 live view에만 가고, card는 release를 따르지 않으며, 상한을 넘으면 가장 오래 안 쓴 view가 나간다", async () => {
+test("앱 event는 구독을 선언했고 audience에 든 live view에만 가고, 상한을 넘으면 가장 오래 안 쓴 view가 나간다", async () => {
   const world = fakeWorld();
   const views = createAppViews(world.ports, createOwnedTables().table);
   await views.open("user", liveOpen("view-tab"));
   await views.open(
     "user",
-    liveOpen("view-card", { place: "card", screen: "main" }),
+    liveOpen("view-component", {
+      place: "component",
+      component: "run",
+      params: { status: "ready" },
+    }),
   );
   await views.open("user", {
     view: "view-preview",
@@ -339,7 +356,7 @@ test("앱 event는 구독을 선언했고 audience에 든 live view에만 가고
     world.published.map(({ payload }) => [payload.view, payload.kind]),
     [
       ["view-tab", "event"],
-      ["view-card", "event"],
+      ["view-component", "event"],
     ],
   );
 
@@ -353,7 +370,7 @@ test("앱 event는 구독을 선언했고 audience에 든 live view에만 가고
   });
   assert.equal(world.published.length, 0);
 
-  // 새 release가 돈다. tab은 따라가고 card는 묶음을 잃는다.
+  // 새 release가 돌 때 그 release에서 빠진 부품만 묶음을 잃는다.
   world.published.length = 0;
   world.state.running = REL_2;
   await views.changed(APP);
@@ -368,15 +385,15 @@ test("앱 event는 구독을 선언했고 audience에 든 live view에만 가고
     bundle_hash: HASH_2,
     process_nonce: `live-${REL_2}`,
   });
-  assert.deepStrictEqual(byView.get("view-card"), {
+  assert.deepStrictEqual(byView.get("view-component"), {
     owner: "user",
-    view: "view-card",
+    view: "view-component",
     kind: "lost",
     reason: "conflict",
   });
   assert.equal(byView.has("view-other"), false);
 
-  // owner마다 상한. view-tab을 마지막에 다시 썼으니 가장 오래 안 쓴 것은 view-card다.
+  // owner마다 상한. view-tab을 마지막에 다시 썼으니 가장 오래 안 쓴 것은 view-component다.
   await views.call("user", {
     view: "view-tab",
     operation: "save",
@@ -410,14 +427,14 @@ test("앱 event는 구독을 선언했고 audience에 든 live view에만 가고
       app: APP,
       payload: {
         owner: "user",
-        view: "view-card",
+        view: "view-component",
         kind: "lost",
         reason: "evicted",
       },
     },
   ]);
   const gone = await views.call("user", {
-    view: "view-card",
+    view: "view-component",
     operation: "save",
     input: null,
   });
@@ -443,10 +460,31 @@ test("params가 그 화면 선언의 schema에 맞지 않거나 자리가 선언
     liveOpen("view-0004", { params: { a: 1 } }),
     liveOpen("view-0005", { place: "phone" }),
     liveOpen("view-0006", { screen: "none" }),
+    liveOpen("view-badcomp", { component: "run" }),
+    liveOpen("view-badprops", {
+      place: "component",
+      component: "run",
+      params: { status: 1 },
+    }),
   ]) {
     const opened = await views.open("user", input);
     assert.equal(!opened.ok && opened.error.code, "invalid_input");
   }
+  const missing = await views.open(
+    "user",
+    liveOpen("view-missing", { place: "component", component: "missing" }),
+  );
+  assert.equal(!missing.ok && missing.error.code, "not_found");
+  const component = await views.open(
+    "user",
+    liveOpen("view-run", {
+      place: "component",
+      component: "run",
+      params: { status: "open" },
+    }),
+  );
+  assert.ok(component.ok);
+  assert.equal(component.value.screen, "component_main");
   assert.deepStrictEqual(
     await views.open("user", detail("view-0007", { status: "open" })),
     ok({
@@ -462,24 +500,11 @@ test("params가 그 화면 선언의 schema에 맞지 않거나 자리가 선언
 });
 
 // host는 다시 열 때 release를 비워 보낸다. 이것이 conflict면 release가 바뀐 뒤 화면이 모두 쓸 수 없게 된다.
-test("card가 아닌 live view의 다시 열기는 다른 release나 null이어도 지금 binding을 돌려주고, card는 처음 release를 지킨다", async () => {
+test("live view의 다시 열기는 다른 release나 null이어도 지금 binding을 돌려준다", async () => {
   const world = fakeWorld();
   const views = createAppViews(world.ports, createOwnedTables().table);
   assert.equal(
     (await views.open("user", liveOpen("view-tab", { release: REL_1 }))).ok,
-    true,
-  );
-  assert.equal(
-    (
-      await views.open(
-        "user",
-        liveOpen("view-card", {
-          release: REL_1,
-          place: "card",
-          screen: "main",
-        }),
-      )
-    ).ok,
     true,
   );
   world.state.running = REL_2;
@@ -504,13 +529,6 @@ test("card가 아닌 live view의 다시 열기는 다른 release나 null이어�
     liveOpen("view-tab", { place: "panel" }),
   );
   assert.equal(!other.ok && other.error.code, "conflict");
-  for (const release of [REL_1, null]) {
-    const card = await views.open(
-      "user",
-      liveOpen("view-card", { release, place: "card", screen: "main" }),
-    );
-    assert.equal(!card.ok && card.error.code, "conflict");
-  }
 });
 
 // 기기가 앱 session·call route를 부를 때 앱은 이 답으로 정한다. 남의 view나 묶음을 잃은 view로 앱을 정하면 기기가 남의 앱을 대신한다.

@@ -17,8 +17,9 @@ import {
   localToolTrustSettingSchema,
   toolGateCheck,
 } from "../../../protocol/approvals/mod.ts";
+import { appTools } from "../../../protocol/apps/declaration/read.ts";
 import { appGet } from "../../../protocol/apps/mod.ts";
-import { idSchema, type Id } from "../../../protocol/base/ids.ts";
+import { type Id, idSchema } from "../../../protocol/base/ids.ts";
 import { settingsList } from "../../../protocol/config/mod.ts";
 import { askWait } from "../../../protocol/lophn-agent/ask-tool.ts";
 import {
@@ -34,7 +35,10 @@ import { artifactsFolder, projectApi } from "../../../protocol/projects/mod.ts";
 import { workflowsFolder } from "../../../protocol/workflows/paths.ts";
 import { FILE_HOOKS } from "../../agent-workspaces/hooks.ts";
 import { memoryNames } from "../../agent-workspaces/memory-names.ts";
-import { workspacePrompt } from "../../agent-workspaces/prompts/prompts.ts";
+import {
+  appComponentInstructions,
+  workspacePrompt,
+} from "../../agent-workspaces/prompts/prompts.ts";
 import { BUNDLED_SKILLS_ROOT } from "../../agent-workspaces/skills/root.ts";
 import { listArtifactEntries } from "../../agent-workspaces/workspace/artifact-list.ts";
 import {
@@ -78,6 +82,7 @@ import {
   type Compactor,
   createCompactor,
 } from "../../lophn-agent/session/compactor.ts";
+import { readSessionAppCatalogs } from "../../lophn-agent/surfaces/catalogs.ts";
 import { withPublicOnly } from "../../lophn-agent/tools/app-public.ts";
 import {
   createAppToolkit,
@@ -261,6 +266,24 @@ export function productDriver(
       events: calls.events,
       compact: (input) => compactor.compactInTurn(input),
       workspacePrompt,
+      async appComponentsPrompt({ agent, workspace }) {
+        const catalogs = await readSessionAppCatalogs(
+          workspace,
+          workspace?.kind === "app"
+            ? []
+            : await deploymentsOf(calls.machine, { agent, workspace }),
+          async (app) => {
+            const found = await readOf(calls.machine, appGet, { app });
+            if (!found.ok) return found;
+            return found.value.app.status === "active"
+              ? readOf(calls.machine, appTools, { app })
+              : ok({});
+          },
+        );
+        return catalogs.ok
+          ? ok(appComponentInstructions(catalogs.value))
+          : catalogs;
+      },
       workspaceData: async (call, agent, session, worktreeId) =>
         withToolResults(
           await workspaceData(

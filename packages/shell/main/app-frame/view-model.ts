@@ -17,6 +17,7 @@ interface AppFrameOpen {
   mode: ViewMode;
   release: string | null;
   screen?: string;
+  component?: string;
   place: Place;
   params?: ConnectTarget["params"];
   workspace?: PlaceWorkspace;
@@ -86,12 +87,6 @@ export interface AppViewHost {
   ): AppViewContents;
 }
 
-/** 세션 앱 카드가 묶인 답의 표시 참조. 카드 입력은 싣지 않는다. */
-export interface CardDisplay {
-  message: string;
-  block: string;
-}
-
 /** 창에 열린 view 하나의 참조. 화면 내용·DOM·캡처는 없다. */
 export interface ViewListing {
   view_session: string;
@@ -101,7 +96,6 @@ export interface ViewListing {
   mode: ViewMode;
   screen: string;
   place: Place;
-  card: CardDisplay | null;
 }
 
 const APP_ID = /^app_[0-7][0-9a-hjkmnp-tv-z]{25}$/;
@@ -110,7 +104,7 @@ const RELEASE_ID = /^rel_[0-7][0-9a-hjkmnp-tv-z]{25}$/;
 const PLACES: readonly string[] = [
   "tab",
   "panel",
-  "card",
+  "component",
   "sidebar",
   "tray",
   "phone",
@@ -124,7 +118,7 @@ const SAFE_TEXT = (value: unknown): value is string =>
 const OPEN_KEYS: Record<string, true> = {
   machine: true,
   app: true,
-  card: true,
+  component: true,
   mode: true,
   release: true,
   screen: true,
@@ -135,7 +129,7 @@ const OPEN_KEYS: Record<string, true> = {
 // 없어도 되는 칸. 나머지는 모두 있어야 한다.
 const OPTIONAL_KEYS = [
   "machine",
-  "card",
+  "component",
   "screen",
   "params",
   "workspace",
@@ -189,9 +183,12 @@ export function checkOpen(value: unknown): AppFrameOpen | undefined {
       (typeof input.release === "string" && RELEASE_ID.test(input.release))
     ) ||
     (input.mode === "live" && input.release === null) ||
-    (input.place === "card" || input.place === "phone"
+    (input.place === "phone"
       ? !SAFE_TEXT(input.screen)
       : input.screen !== undefined) ||
+    (input.place === "component"
+      ? !SAFE_TEXT(input.component)
+      : input.component !== undefined) ||
     !PLACES.includes(input.place as string) ||
     (input.params !== undefined && !plainObject(input.params)) ||
     (input.workspace !== undefined && !checkWorkspace(input.workspace))

@@ -158,7 +158,6 @@ export interface ThreadActions {
   readonly readOnly: boolean;
   readonly canRetry: boolean;
   /** App names by id, for app cards and release lines. */
-  readonly apps: ReadonlyMap<string, string>;
   openSteps(calls: readonly ToolCallView[], output?: string | null): void;
   openThought(text: string): void;
   openDiff(entry: string): void;
@@ -444,7 +443,7 @@ function copyTextOf(entries: readonly MobileThreadEntry[]): string {
 
 /** The agent's text with its reasoning line before it, and what it attached. */
 function Body({ parts }: { parts: readonly BodyPart[] }) {
-  const { openThought, apps } = useActions();
+  const { openThought } = useActions();
   const nodes: ReactNode[] = [];
   parts.forEach((part, at) => {
     switch (part.kind) {
@@ -462,15 +461,6 @@ function Body({ parts }: { parts: readonly BodyPart[] }) {
         break;
       case "ui_surface":
         nodes.push(<SurfaceRow key={at} surface={part.surface} />);
-        break;
-      case "app_card":
-        nodes.push(
-          <Line key={at} icon={LayoutGrid}>
-            {apps.has(part.app)
-              ? t("mobile.session.label.app-card", { app: apps.get(part.app)! })
-              : t("mobile.session.label.app-card-unknown")}
-          </Line>,
-        );
         break;
       case "harness_widget":
         // An agy widget is a web page: the phone has no web view, so it is one line and the page is opened on a computer.

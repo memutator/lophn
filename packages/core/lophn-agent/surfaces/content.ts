@@ -1,24 +1,32 @@
+import type { z } from "zod";
 import { err, ok, type Result } from "../../../base/mod.ts";
 import {
   A2UI_VERSION,
   type A2uiComponent,
   type A2uiMessage,
+  appCatalogId,
+  appOfCatalog,
   type Catalog,
   checkSurface,
   childRefsOf,
   foldSurface,
-  KIT_CATALOG,
   KIT_CATALOG_ID,
   normalizeSurface,
   type SurfaceState,
 } from "../../../protocol/a2ui/mod.ts";
+import {
+  type AcpSurface,
+  APP_CARD_SURFACE_PREFIX,
+} from "../../../protocol/acp/items.ts";
+import type { Id } from "../../../protocol/base/ids.ts";
 import type {
   JsonObject,
   JsonValue,
 } from "../../../protocol/base/json-values.ts";
+import type { messageContentSchema } from "../../../protocol/lophn-agent/message-content.ts";
 import {
-  contentOfBlocks,
   type ContentBlock,
+  contentOfBlocks,
 } from "../../../protocol/lophn-agent/mod.ts";
 import type {
   showSurface,
@@ -30,15 +38,39 @@ import type { UiActionInput } from "../../router/ports.ts";
 // surface를 저장하는 본문과 검사 입력을 만드는 순수 함수들이다. 준비 단계(wiring)와 writer command가 같은 함수를 써서
 // 같은 값에서 같은 bytes(hash)를 만든다.
 
-/** 이 session의 agent가 쓸 수 있는 앱 component catalog. 계획 `app-declaration`이 채운다. */
-export function appCatalogs(_session: string): Catalog[] {
-  return [];
+export function appCardSurface(
+  message: string,
+  index: number,
+  part: Pick<
+    Extract<
+      z.infer<typeof messageContentSchema>["parts"][number],
+      { kind: "app_card" }
+    >,
+    "app" | "view" | "params"
+  >,
+): AcpSurface {
+  const surfaceId = `${APP_CARD_SURFACE_PREFIX}${message}-${index}`;
+  const props = Object.fromEntries(
+    Object.entries(part.params ?? {}).filter(
+      ([key]) => key !== "id" && key !== "component" && !key.startsWith("@"),
+    ),
+  );
+  return {
+    surface_id: surfaceId,
+    revision: 1,
+    messages: [
+      {
+        version: A2UI_VERSION,
+        createSurface: {
+          surfaceId,
+          catalogId: appCatalogId(part.app as Id<"app">),
+          components: [{ id: "root", component: part.view, ...props }],
+          dataModel: {},
+        },
+      },
+    ],
+  };
 }
-
-export const catalogsOf = (session: string): Catalog[] => [
-  KIT_CATALOG,
-  ...appCatalogs(session),
-];
 
 /** 판 하나의 저장 본문. `messages`는 `normalizeSurface`의 결과다. */
 export function surfaceContent(
@@ -106,7 +138,7 @@ export function baseOf(
 export function nextSurface(
   input: SurfaceInput,
   base: SurfaceBase | null,
-  session: string,
+  catalogs: readonly Catalog[],
   images?: (sha256: string) => boolean,
 ): Result<{
   surface_id: string;
@@ -120,6 +152,20 @@ export function nextSurface(
   }
   if (!update && base !== null) {
     return err({ code: "conflict", message: "the surface already exists" });
+  }
+  if (!update && surfaceId?.startsWith(APP_CARD_SURFACE_PREFIX)) {
+    return err({
+      code: "invalid_input",
+      message: "surface id is reserved for saved app cards",
+      details: {
+        issues: [
+          {
+            path: "messages[0].createSurface.surfaceId",
+            message: "reserved surface id",
+          },
+        ],
+      },
+    });
   }
   const checked = checkSurface(
     "messages" in input
@@ -152,7 +198,7 @@ export function nextSurface(
               ]),
         ],
     {
-      catalogs: catalogsOf(session),
+      catalogs,
       ...(base === null ? {} : { base: base.state }),
       ...(images === undefined ? {} : { images }),
     },
@@ -214,6 +260,15 @@ function redactComponent(
   catalogId: string,
   catalogs: readonly Catalog[],
 ): A2uiComponent {
+  if (appOfCatalog(component["@catalogId"] ?? catalogId) !== undefined) {
+    const { id, component: name, "@catalogId": own, ...props } = component;
+    return {
+      ...(redactAll(redact, props) as JsonObject),
+      id,
+      component: name,
+      ...(own === undefined ? {} : { "@catalogId": own }),
+    };
+  }
   const childAt = new Set(
     childRefsOf(component, catalogId, catalogs).map((ref) => ref.at),
   );

@@ -1,15 +1,15 @@
 import { z } from "zod";
-import type { JsonObject } from "../base/json-values.ts";
+import type { InputSchema } from "../apps/declaration/types.ts";
 import type { Id } from "../base/ids.ts";
 import { A2UI_ICON_NAMES } from "./icons.ts";
 import {
   type A2uiComponent,
   BASIC_CATALOG_ID,
   type ChildList,
+  checkRuleSchema,
   childListSchema,
   childSchema,
   componentActionSchema,
-  checkRuleSchema,
   dataBindingSchema,
   dynamicBooleanSchema,
   dynamicNumberSchema,
@@ -127,12 +127,11 @@ export type CatalogComponent =
       /** agent에게 주는 속성 요약. */
       attrs: string;
     }
-  // 앱이 내놓는 부품의 자리다(계획 app-declaration이 채운다).
   | {
       kind: "app";
       app: Id<"app">;
       name: string;
-      props: JsonObject;
+      props: InputSchema;
       description: string;
     };
 
@@ -141,6 +140,42 @@ export type Catalog = {
   components: Readonly<Record<string, CatalogComponent>>;
   functions: readonly FunctionName[];
 };
+
+export function appCatalog(
+  app: Id<"app">,
+  components: readonly {
+    name: string;
+    description: string;
+    props?: InputSchema;
+  }[],
+): Catalog {
+  return {
+    id: appCatalogId(app),
+    components: Object.fromEntries(
+      components.map(({ name, description, props }) => [
+        name,
+        {
+          kind: "app",
+          app,
+          name,
+          description,
+          props: props ?? {
+            type: "object",
+            properties: {},
+            additionalProperties: false,
+          },
+        },
+      ]),
+    ),
+    functions: [],
+  };
+}
+
+export function appOfCatalog(id: string | undefined): Id<"app"> | undefined {
+  return id?.startsWith("lophn:app:")
+    ? (id.slice("lophn:app:".length) as Id<"app">)
+    : undefined;
+}
 
 // ---- 속성 schema ----
 
@@ -639,7 +674,9 @@ export function catalogEntry(
     component["@catalogId"] ?? surfaceCatalogId,
     catalogs,
   );
-  return catalog?.components[component.component];
+  return catalog && Object.hasOwn(catalog.components, component.component)
+    ? catalog.components[component.component]
+    : undefined;
 }
 
 /** 부품이 가리키는 자식. 속성이 schema를 지나지 못하는 부품과 kit 밖 부품은 자식이 없는 것으로 본다. */
@@ -677,18 +714,25 @@ Rules:
 
 /** agent에게 줄 영어 설명. 같은 catalog면 같은 bytes다(prompt cache). */
 export function catalogInstructions(catalogs: readonly Catalog[]): string {
-  const sections = catalogs.map((catalog) => {
-    const components = Object.values(catalog.components).map((component) =>
-      component.kind === "kit"
-        ? `- ${component.name}(${component.attrs}): ${component.description}`
-        : `- ${component.name}(app component, props JSON schema ${JSON.stringify(component.props)}): ${component.description}`,
-    );
-    return [
-      `Catalog "${catalog.id}"`,
-      "Components:",
-      ...components,
-      `Functions: ${FUNCTION_LINES(catalog.functions)}`,
-    ].join("\n");
-  });
-  return [INSTRUCTIONS_HEAD, ...sections].join("\n\n");
+  return [INSTRUCTIONS_HEAD, catalogSections(catalogs)]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+export function catalogSections(catalogs: readonly Catalog[]): string {
+  return catalogs
+    .map((catalog) => {
+      const components = Object.values(catalog.components).map((component) =>
+        component.kind === "kit"
+          ? `- ${component.name}(${component.attrs}): ${component.description}`
+          : `- ${component.name}(app component, props JSON schema ${JSON.stringify(component.props)}): ${component.description}`,
+      );
+      return [
+        `Catalog "${catalog.id}"`,
+        "Components:",
+        ...components,
+        `Functions: ${FUNCTION_LINES(catalog.functions)}`,
+      ].join("\n");
+    })
+    .join("\n\n");
 }

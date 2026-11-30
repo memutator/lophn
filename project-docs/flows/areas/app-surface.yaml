@@ -773,11 +773,11 @@ flows:
     code: [packages/shell/main/app-frame/registry.ts, packages/shell/main/app-frame/binding.ts, packages/shell/main/desktop/wiring/app-views.ts, packages/core/apps/views/table.ts]
     steps:
       - "core의 view 표가 release 채택이나 되돌리기(AppViewChanged) 뒤 그 앱의 view를 다시 묶고 view마다 AppViewEvent rebound나 lost를 낸다(view-table-events)"
-      - "shell main이 그 view를 처음 연 요청으로 app_views/open을 다시 보내(resume) 지금 binding을 받고 grant host를 다시 읽는다. card가 아닌 live view는 release를 비워 보내 core가 view를 잃었어도 지금 도는 release로 열리고, card와 preview는 처음 release 그대로다(card는 만든 때 release에 고정)"
+      - "shell main이 그 view를 처음 연 요청으로 app_views/open을 다시 보내(resume) 지금 binding을 받고 grant host를 다시 읽는다. live view는 release를 비워 보내 core가 view를 잃었어도 지금 도는 release로 열리고, preview는 처음 요청을 쓴다"
       - "core에 다시 붙었을 때(core가 다시 떴으면 표가 비어 있다)와 core가 그 view를 모른다고 답한 operation 호출 뒤에도 같은 resume을 한다"
       - "다른 기계의 view는 shell main의 구독자 app-views가 기계마다 건 AppViewEvent로 같은 일을 하고, 그 기계에 다시 붙으면(watcher 없는 ready. link가 끊기면 그 기계가 이 컴퓨터의 view를 닫았다) 그 기계의 view를 같은 요청으로 다시 연다"
       - "연결이 같으면 running으로 둔다. 바뀌었으면 새 process에 다시 붙이고(remount) 상태를 창에 민다"
-      - "다시 묶지 못하면(card의 release가 바뀌어 conflict가 나는 것도 포함) unavailable로 둔다"
+      - "다시 묶지 못하면 unavailable 상태로 둔다. 앱 부품이 사라졌으면 그 자리만 안내를 그린다"
     outcomes:
       - id: same-connection
         observe: [screen:app-space]
@@ -785,7 +785,7 @@ flows:
         observe: [screen:app-space]
       - id: unavailable
         code: unavailable
-        when: "다시 묶지 못했다(앱 process가 없거나 기록을 읽지 못함, card의 release가 바뀌어 맞지 않음, grant host를 읽지 못함)"
+        when: "다시 묶지 못했다(앱 process가 없거나 기록을 읽지 못함, grant host를 읽지 못함)"
         observe: [screen:app-space]
     crosses_process: true
     docs: [architecture/activation.md, architecture/app-call.md]
@@ -1052,7 +1052,7 @@ flows:
     docs: [architecture/app-notice.md]
 
   - id: app-view-open
-    title: 앱 화면(tab·panel·card·sidebar·tray 자리)을 열어 webview를 붙인다
+    title: 앱 화면(tab·panel·component·sidebar·tray·phone 자리)을 열어 webview를 붙인다
     actor: person
     entries: []
     uses: [ipc:shell:view-open-app, ipc:shell:view-state, route:app_views/open, route:app_views/close]
@@ -1061,7 +1061,7 @@ flows:
     steps:
       - "renderer가 shell:view-open-app을 보낸다. 탭의 기계 범위가 다른 기계면 그 기계를 실어 보낸다(machine-deps). 이 컴퓨터에 같은 앱이 있어도 탭의 기계의 것을 연다. view-ipc가 sender가 살아 있는 desktop 창 본문인지, 입력이 schema에 맞는지 본다(sender를 먼저 본다)"
       - "registry가 요청 모양을 한 번 보고 창이 열려 있는지 본다. 기계가 있으면 live만 받고, 이 컴퓨터의 id를 아직 모르면 unavailable이고, 이 컴퓨터의 id면 이 컴퓨터의 것으로 연다"
-      - "view id를 정해 그 기계의 core app_views/open으로 묶는다(view-table-open). 다른 기계는 machines/call로 가고 그 기계가 이 컴퓨터를 기기(device:<이 컴퓨터>)로 보고 기기 route 목록으로 거른다. 화면·자리·params 검사와 release·process는 core가 정하고, 정규화한 params만 화면 주소로 간다. core의 invalid_input·forbidden·conflict는 그대로 돌려주고 나머지(not_found 포함)는 unavailable이다"
+      - "view id를 정해 그 기계의 core app_views/open으로 묶는다(view-table-open). 다른 기계는 machines/call로 가고 그 기계가 이 컴퓨터를 기기(device:<이 컴퓨터>)로 보고 기기 route 목록으로 거른다. 화면·자리·params 검사와 release·process는 core가 정하고, 정규화한 params만 화면 주소로 간다. core의 invalid_input·forbidden·conflict는 그대로 돌려주고 부품 view의 not_found도 그대로 돌려주며 다른 실패는 unavailable이다"
       - "registry가 그 기계의 grant host(app_grants/list, apps/tools)를 읽는다. 그 기계가 grant 읽기를 거절하면 forbidden, 그 밖에 읽지 못했거나 그 사이 창이 닫혔으면 unavailable이고 방금 연 core view를 닫는다"
       - "view entry를 만들고(phone 자리의 view는 core가 준 폰 기능 목록을 주소 query로 그 화면의 preload에 건넨다) renderer가 <webview>를 붙인다. guest가 붙을 때 acceptGuest가 1회용으로 받아 partition을 붙인다. 이 컴퓨터의 앱은 persist:app-<app>:live, 다른 기계의 앱은 persist:app-<app>:machine-<기계>이고 host label도 기계마다 다르다(app-<app>-<기계>). 화면 byte는 그 기계의 apps/screen_file이 준다(다른 기계는 machines/call의 base64, 한 file 8 MiB)"
       - "session 정책: 새 window 열기 거부, 권한 요청 거부, lophn-app scheme과 자기 host 밖의 network 요청 차단(network-policy)"
@@ -1088,6 +1088,32 @@ flows:
     crosses_process: true
     risk: [sandbox]
     docs: [architecture/app-call.md]
+
+  - id: conversation-app-component
+    title: 대화 surface의 앱 부품을 열고 action을 받는다
+    actor: person
+    entries: [ui:conversation-app-component]
+    uses: [route:app_views/open, route:acp/send]
+    boundary: [ui-surface, acp, app-runtime]
+    code: [packages/shell/renderer/conversation/message-list/app-component.tsx, packages/shell/preload/app-tool.ts]
+    steps:
+      - "surface가 그 앱의 현재 release에 component 자리를 열어 props를 건넨다"
+      - "부품 page가 보낸 action은 보이는 자리의 surface와 revision, 부품 id에 묶어 키트 단추와 같은 ui_action으로 보낸다. 잠긴 판에서는 버린다"
+    outcomes:
+      - id: shown
+        when: "부품 view를 열었다"
+        observe: [screen:surface-fallback]
+      - id: missing
+        when: "앱이 없거나 보관됐거나 지금 release의 그 부품이 없어 그 자리만 안내를 그린다"
+        observe: [screen:surface-fallback]
+      - id: acted
+        when: "열린 판의 부품이 선택을 대화로 보냈다"
+        observe: [response]
+      - id: locked
+        when: "잠긴 판에서 보낸 action을 버렸다"
+        observe: []
+    crosses_process: true
+    docs: [architecture/ui-surface.md]
 
   - id: app-view-close
     title: 앱 화면을 닫는다(webview를 내리고 registry에서 뺀다)
@@ -1447,10 +1473,10 @@ flows:
     code: [packages/core/apps/views/table.ts, packages/core/apps/views/mod.ts, packages/protocol/apps/views.ts, packages/core/main/daemon/wiring/apps.ts]
     steps:
       - "owner는 요청 credential의 principal이다(shell main과 CLI는 user, 기기는 device:<id>). 표의 key는 (owner, view)이고 view id는 host가 만든다"
-      - "앱이 없으면 not_found, 보관했으면 unavailable이다. live는 지금 ready인 live process에, preview는 지금 ready인 preview process에 묶는다. 없으면 unavailable이다"
+      - "앱이 없거나 부품 view의 앱을 보관했으면 not_found이다. 다른 view의 앱을 보관했으면 unavailable이다. live는 지금 ready인 live process에, preview는 지금 ready인 preview process에 묶는다. 없으면 unavailable이다"
       - "release를 주면 그 process의 release와 같아야 한다(아니면 conflict). live에서 null이면 지금 도는 release를 따른다"
-      - "desktop 자리는 선언의 screen 하나를 열고 phone과 card만 화면 key를 받는다. live는 release 선언, preview는 봉인한 preview 선언을 읽으며 params는 고른 화면의 schema로 검사한다"
-      - "같은 (owner, view)를 같은 인자로 다시 보내면 새로 열지 않고 지금 process로 다시 묶어 돌려준다(card는 묶인 release가 지금과 다르면 conflict). 인자가 다르면 conflict다. card가 아닌 live view의 release는 열 때의 전제라 다시 열기에서 견주지 않는다(다른 release나 null도 지금 binding)"
+      - "기본 desktop 자리는 선언의 screen을 열고, phone은 screen key를, component는 부품 이름을 받는다. live는 release 선언, preview는 봉인한 preview 선언을 읽으며 params는 고른 화면이나 부품의 schema로 검사한다"
+      - "같은 (owner, view)를 같은 인자로 다시 보내면 새로 열지 않고 지금 process로 다시 묶어 돌려준다. 인자가 다르면 conflict다. live view의 release는 열 때의 전제라 다시 열기에서 견주지 않는다(다른 release나 null도 지금 binding)"
       - "place가 phone인 view는 그 view가 폰에서 쓸 수 있는 기능 목록(phone_capabilities)도 받는다: live는 release 선언 ∩ active grant, preview는 그 preview 선언이 phone.use로 선언한 기능(apps/phone_screens와 같은 계산). 다른 자리는 빈 목록이다. 다시 묶을 때(rebound)도 새로 계산한다"
       - "owner마다 64개까지다. 새 view가 넘치면 가장 오래 쓰지 않은 view를 표에서 내보내고 AppViewEvent(lost, evicted)를 낸다"
     outcomes:
@@ -1465,7 +1491,7 @@ flows:
         observe: [event:AppViewEvent, response]
       - id: not-found
         code: not_found
-        when: "앱이 없다"
+        when: "앱이 없다, 부품 view의 앱을 보관했다, 또는 지금 선언에 요청한 부품이 없다"
         observe: [response]
       - id: unavailable
         code: unavailable
@@ -1473,11 +1499,11 @@ flows:
         observe: [response]
       - id: conflict
         code: conflict
-        when: "새 view에 준 release가 지금 process의 release와 다르다, card view를 다시 열 때 도는 release가 묶인 release와 다르다, 또는 같은 view id를 다른 인자로 열었다(card가 아닌 live view의 release는 빼고 본다)"
+        when: "새 view에 준 release가 지금 process의 release와 다르거나, 같은 view id를 다른 인자로 열었다(live view의 release는 빼고 본다)"
         observe: [response]
       - id: invalid-input
         code: invalid_input
-        when: "데스크톱 자리에 screen key를 줬거나 선언에 데스크톱 화면이 없다, phone·card의 key가 없거나 그 자리에 맞지 않는다, params가 화면의 schema에 맞지 않거나 schema 없는 화면에 값을 줬다, 또는 입력 모양이 틀렸다"
+        when: "phone 밖에 screen을 주거나 component 밖에 부품 이름을 줬다, 그 자리에 필요한 이름이 없다, 요청한 기본 화면·폰 화면이 없다, params가 선언의 schema에 맞지 않는다, 또는 입력 모양이 틀렸다"
         observe: [response]
       - id: forbidden
         code: forbidden
@@ -1593,7 +1619,7 @@ flows:
     steps:
       - "apps wiring이 Bus의 AppEventPublished와 AppViewChanged를 듣는다"
       - "AppEventPublished: audience에 앱이 들고 묶인 release가 (source, event) 구독을 선언한 live view마다 AppViewEvent(event)를 낸다. preview view와 묶음을 잃은 view는 받지 않는다"
-      - "AppViewChanged: 그 앱의 모든 view를 다시 묶는다. card가 아닌 view는 도는 release를 따르고 card는 묶인 release 그대로다. 묶이면 rebound(binding이 그대로여도), 못 묶으면 lost(app_stopped, app_archived, conflict)를 내고 view는 표에 남는다"
+      - "AppViewChanged: 그 앱의 모든 view를 다시 묶는다. live view는 도는 release를 따른다. 묶이면 rebound(binding이 그대로여도), 못 묶으면 lost(app_stopped, app_archived, conflict)를 내고 view는 표에 남는다"
       - "Gateway session은 payload의 owner가 그 연결의 owner(사람 token은 principal)일 때만 AppViewEvent를 보낸다. owner 없는 session에는 보내지 않는다"
     outcomes:
       - id: event-delivered
@@ -1606,7 +1632,7 @@ flows:
         when: "AppViewChanged 뒤 다시 묶었다"
         observe: [event:AppViewEvent]
       - id: lost
-        when: "다시 묶지 못했다(앱이 안 돈다, 보관했다, card의 release가 더는 돌지 않는다)"
+        when: "다시 묶지 못했다(앱이 안 돈다, 보관했다, 새 release에서 부품이 빠졌다)"
         observe: [event:AppViewEvent]
       - id: other-owner
         when: "Gateway session의 owner가 payload의 owner와 다르거나 session에 owner가 없다. 그 연결에는 가지 않는다"

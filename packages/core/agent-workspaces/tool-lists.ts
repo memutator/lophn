@@ -16,6 +16,5 @@ export const TOOL_ORDER = [
   "ask",
   "skill.read",
   "agent.memory",
-  "visual.show",
   "lophn",
 ] as const;

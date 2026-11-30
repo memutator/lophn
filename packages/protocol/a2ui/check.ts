@@ -1,4 +1,5 @@
 import { canonicalize, err, ok, type Result } from "../../base/mod.ts";
+import { validateInput } from "../apps/declaration/schema.ts";
 import {
   type Catalog,
   catalogEntry,
@@ -61,6 +62,28 @@ const isPlain = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 // 부품 안 함수 호출을 모두 찾아 이름과 인자를 본다.
+function checkAppLiterals(
+  value: unknown,
+  path: string,
+  issues: SurfaceIssue[],
+): void {
+  if (value === null || typeof value !== "object") return;
+  if (Array.isArray(value)) {
+    value.forEach((item, index) =>
+      checkAppLiterals(item, pathOf(path, index), issues),
+    );
+    return;
+  }
+  for (const [key, item] of Object.entries(value)) {
+    const at = pathOf(path, key);
+    if (key === "@path" || key === "@call") {
+      issues.push({ path: at, message: "app component props must be literal" });
+    } else {
+      checkAppLiterals(item, at, issues);
+    }
+  }
+}
+
 function checkCalls(
   value: unknown,
   path: string,
@@ -153,15 +176,27 @@ function checkComponent(
     });
     return;
   }
-  if (entry.kind === "kit") {
-    const parsed = entry.props.safeParse(propsOf(component));
-    if (!parsed.success) {
-      for (const issue of parsed.error.issues) {
-        issues.push({
-          path: issue.path.reduce<string>((acc, key) => pathOf(acc, key), path),
-          message: issue.message,
-        });
-      }
+  if (entry.kind === "app") {
+    const props = propsOf(component);
+    checkAppLiterals(props, path, issues);
+    const checked = validateInput(entry.props, props);
+    if (!checked.ok) {
+      const message = checked.error.message;
+      const at = /^input(.*) ((?:is|has|must) .*)$/s.exec(message);
+      issues.push({
+        path: path + (at?.[1] ?? ""),
+        message: at?.[2] ?? message,
+      });
+    }
+    return;
+  }
+  const parsed = entry.props.safeParse(propsOf(component));
+  if (!parsed.success) {
+    for (const issue of parsed.error.issues) {
+      issues.push({
+        path: issue.path.reduce<string>((acc, key) => pathOf(acc, key), path),
+        message: issue.message,
+      });
     }
   }
   checkCalls(component, path, catalog, issues);

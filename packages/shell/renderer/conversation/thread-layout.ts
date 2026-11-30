@@ -53,14 +53,6 @@ function partsOf(item: AcpMessageItem): BodyPart[] {
           },
         ]),
     ...partsOfContent(item.content),
-    ...item.cards.map(
-      (card): BodyPart => ({
-        kind: "app_card",
-        app: card.app,
-        view: card.view,
-        ...(card.params === undefined ? {} : { params: card.params }),
-      }),
-    ),
     ...(item.surfaces ?? []).map(
       (surface): BodyPart => ({ kind: "ui_surface", surface }),
     ),

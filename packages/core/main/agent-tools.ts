@@ -1,5 +1,4 @@
 import { TOOL_ORDER } from "../agent-workspaces/tool-lists.ts";
-import { APPS_AGENT_TOOLS } from "../apps/agent-tools/mod.ts";
 import { ASK_TOOLS } from "../lophn-agent/tools/bundles/ask.ts";
 import { createFileTools } from "../lophn-agent/tools/bundles/file.ts";
 import { createMemoryTools } from "../lophn-agent/tools/bundles/memory.ts";
@@ -24,7 +23,6 @@ export function agentTools(hooks: {
     ...createMemoryTools(),
     ...SHELL_TOOLS,
     ...WEB_TOOLS,
-    ...APPS_AGENT_TOOLS,
     ...LOPHN_TOOLS,
     ...ASK_TOOLS,
     ...SKILL_TOOLS,

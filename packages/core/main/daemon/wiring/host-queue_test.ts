@@ -674,7 +674,7 @@ test("요청은 그 앱의 preview view를 연 기기에만 가고, live view나
             declaration: {
               bundle_hash: "3".repeat(64),
               screen: { path: "/screens/main/index.html" },
-              screens: [],
+              components: [],
               phone_screens: [{ key: "home" }],
               subscriptions: [],
             },
@@ -683,7 +683,7 @@ test("요청은 그 앱의 preview view를 연 기기에만 가고, live view나
       release: () =>
         ok({
           bundle_hash: "1".repeat(64),
-          screens: [],
+          components: [],
           phone_screens: [{ key: "home" }],
           subscriptions: [],
         }),

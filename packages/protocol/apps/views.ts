@@ -51,21 +51,27 @@ export const appViewsOpenInputSchema = z
     view: appViewIdSchema,
     mode: z.enum(["live", "preview"]),
     app: appIdSchema,
-    // live에서 값은 처음 열 때의 전제다: 그 release가 돌고 있어야 한다(아니면 conflict). card가 아닌 live view는 그 뒤 도는
-    // release를 따르고, 이미 연 view를 다시 열 때는 이 값을 보지 않는다. null이면 지금 도는 release에 묶는다. card와 preview는
-    // 다시 열 때도 처음 값과 같아야 한다. preview에서 null이면 어떤 preview든 받는다.
+    // live release는 열 때의 전제이고, 열린 view는 현재 release를 따른다.
     release: releaseIdSchema.nullable(),
     screen: nonBlank.optional(),
+    component: nonBlank.optional(),
     place: nonBlank,
     params: jsonObjectSchema.optional(),
     workspace: appViewWorkspaceSchema.optional(),
   })
   .refine(
-    ({ place, screen }) =>
-      (place === "phone" || place === "card") === (screen !== undefined),
+    ({ place, screen }) => (place === "phone") === (screen !== undefined),
     {
       path: ["screen"],
-      message: "screen is required for phone and card views only",
+      message: "screen is required for phone views only",
+    },
+  )
+  .refine(
+    ({ place, component }) =>
+      (place === "component") === (component !== undefined),
+    {
+      path: ["component"],
+      message: "component is required for component views only",
     },
   );
 export type AppViewsOpenInput = z.infer<typeof appViewsOpenInputSchema>;

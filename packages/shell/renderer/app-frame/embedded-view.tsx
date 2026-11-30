@@ -1,3 +1,4 @@
+import type { AppSurfaceAction } from "../../ipc/app-frame.ts";
 // 앱 화면의 자리. 앱 공간·탭 패널·세션 카드가 본문 경계에 이 자리를 두면 창의 <webview> 그릇이 state의
 // src로 그 화면을 이 자리 위에 그린다. 앱은 자기 page를 그리고 바깥 크롬은 이 자리 밖의 shell이 그린다.
 // 앱 UI 코드는 여기 import하지 않는다.
@@ -44,8 +45,8 @@ type Phase = "opening" | "ready" | "failed";
 
 type EmbeddedViewProps = AppViewOpen &
   (
-    | { place: "phone" | "card"; screen: string }
-    | { place: Exclude<AppViewOpen["place"], "phone" | "card">; screen?: never }
+    | { place: "phone"; screen: string }
+    | { place: Exclude<AppViewOpen["place"], "phone">; screen?: never }
   ) & {
     /** shell preload의 view 통로. */
     views: LophnShellViewsApi;
@@ -53,6 +54,7 @@ type EmbeddedViewProps = AppViewOpen &
     label: string;
     /** false면 view를 남긴 채 숨긴다(다른 탭·다른 공간). */
     shown?: boolean;
+    onSurfaceAction?(action: AppSurfaceAction): void;
     onState?(state: AppFrameViewState): void;
     /**
      * 탭 key처럼 mount가 바뀌어도 같은 view를 이어 쓸 이름. 주면 unmount할 때 view를 닫지 않고
@@ -73,7 +75,7 @@ type EmbeddedViewProps = AppViewOpen &
   };
 
 export function EmbeddedView(props: EmbeddedViewProps) {
-  const { views, app, screen, place, label, onState } = props;
+  const { views, app, screen, component, place, label, onState } = props;
   // live는 판이 string, preview는 null일 수 있다. 두 칸을 짝으로 들고 가야 AppViewOpen이 좁혀진다.
   const target =
     props.mode === "live"
@@ -84,8 +86,6 @@ export function EmbeddedView(props: EmbeddedViewProps) {
     props.params === undefined ? "" : JSON.stringify(props.params);
   const workspaceJson =
     props.workspace === undefined ? "" : JSON.stringify(props.workspace);
-  const cardMessage = props.card?.message;
-  const cardBlock = props.card?.block;
   const shown = props.shown ?? true;
   const host = useWebviewHost();
   const layer = useViewLayer();
@@ -109,7 +109,12 @@ export function EmbeddedView(props: EmbeddedViewProps) {
     lastState.current = state;
     setViewSession(state.view_session);
     setViewSrc(state.src);
-    setPhase("ready");
+    if (place === "component" && state.connectionState === "stopped") {
+      setFailure("not_found");
+      setPhase("failed");
+    } else {
+      setPhase("ready");
+    }
     stateListener.current?.(state);
   };
   const applyRef = useRef(apply);
@@ -127,15 +132,14 @@ export function EmbeddedView(props: EmbeddedViewProps) {
       place,
       ...(paramsJson === "" ? {} : { params: JSON.parse(paramsJson) }),
       ...(workspaceJson === "" ? {} : { workspace: JSON.parse(workspaceJson) }),
-      ...(cardMessage === undefined || cardBlock === undefined
-        ? {}
-        : { card: { message: cardMessage, block: cardBlock } }),
+      ...(component === undefined ? {} : { component }),
     };
     const signature = [
       app,
       target.mode,
       target.release,
       ...(screen === undefined ? [] : [screen]),
+      ...(component === undefined ? [] : [component]),
       place,
       paramsJson,
       workspaceJson,
@@ -205,8 +209,7 @@ export function EmbeddedView(props: EmbeddedViewProps) {
     place,
     paramsJson,
     workspaceJson,
-    cardMessage,
-    cardBlock,
+    component,
     attempt,
   ]);
 
@@ -243,6 +246,7 @@ export function EmbeddedView(props: EmbeddedViewProps) {
     ref,
     shown: shown && phase === "ready",
     layer,
+    onSurfaceAction: place === "component" ? props.onSurfaceAction : undefined,
   });
   useReportViewVisible(viewSession, shown && phase === "ready");
   useAppTabHead({

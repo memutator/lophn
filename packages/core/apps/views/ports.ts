@@ -1,7 +1,7 @@
 import type { Result } from "../../../base/mod.ts";
 import type {
   AppScreenDeclaration,
-  InputSchema,
+  ComponentDeclaration,
   PhoneScreenDeclaration,
   SubscriptionDeclaration,
 } from "../../../protocol/apps/declaration/mod.ts";
@@ -15,11 +15,7 @@ export interface ReleaseView {
   bundle_hash: string;
   screen?: AppScreenDeclaration;
   phone_screens: readonly Pick<PhoneScreenDeclaration, "key" | "params">[];
-  screens: readonly {
-    key: string;
-    places: readonly string[];
-    params?: InputSchema;
-  }[];
+  components: readonly Pick<ComponentDeclaration, "name" | "path" | "props">[];
   subscriptions: readonly SubscriptionDeclaration[];
 }
 

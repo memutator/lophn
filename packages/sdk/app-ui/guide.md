@@ -89,7 +89,7 @@ import {
 - `usePlace()` — 이 화면이 열릴 때 정해진 `{place, params, workspace}`다. 읽기만
   하고 화면이 열려 있는 동안 바뀌지 않는다(dock·desk float·전역 float는 모두
   `panel`이라 자리가 바뀌는 경우가 없다).
-  - `place`는 `tab`·`panel`·`card`·`sidebar`·`tray`다. 앱 view 밖이거나 lophn이
+  - `place`는 `tab`·`panel`·`component`·`sidebar`·`tray`·`phone`다. 앱 view 밖이거나 lophn이
     준 값이 틀리면 `null`이다. 선언에 적은 자리(`places`)에서만 열린다.
   - `params`는 화면 선언의 `params` schema를 lophn이 이미 검사한 인자다. 인자 없이
     열렸으면 `{}`다. 값을 쓰기 전에 앱이 다시 검사할 필요는 없다.
@@ -246,10 +246,10 @@ import { usePlace } from "@lophn/app-ui";
 function Orders() {
   const { place, params } = usePlace();
   const status = typeof params.status === "string" ? params.status : "open";
-  // card는 요약 한 줄, 나머지는 표.
+  // component는 요약 한 줄, 나머지는 표.
   return (
     <div className="orders">
-      {place === "card" ? <Summary status={status} /> : <Table status={status} />}
+      {place === "component" ? <Summary status={status} /> : <Table status={status} />}
     </div>
   );
 }
@@ -367,3 +367,10 @@ function ServerUsage() {
 - **patch**: API·동작을 유지한 내부 수정·문서 개선이다.
 - **minor**: 기존 API를 유지한 component·prop 추가다.
 - **major**: API·동작의 제거나 변경이다. 요구 permission의 증가도 major다.
+
+## 앱 부품
+
+앱 선언의 `components`에 이름, 설명, page 경로, `props` schema를 적으면 agent가 대화 surface에 그 부품을 쓸 수 있다.
+부품 page는 `usePlace()`에서 `place: "component"`와 검사된 `params`를 받는다.
+`useSurfaceAction()`이 돌려주는 함수에 action 이름과 JSON context를 주면 사람이 그 부품에서 고른 답이 대화에 간다.
+다른 자리에서는 함수가 아무것도 보내지 않는다.

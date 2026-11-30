@@ -712,6 +712,8 @@ export const conversation = {
   "conversation.label.surface-unreadable": "This surface can't be shown.",
   "conversation.label.surface-component-unavailable":
     "{name} can't be drawn here.",
+  "conversation.label.surface-app-component-missing":
+    "App component unavailable",
   "conversation.label.surface-app-component": "App component {name}",
   "conversation.label.surface-no-image": "Image unavailable",
   "conversation.label.surface-media": "{name} can't be played here.",

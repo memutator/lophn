@@ -9,8 +9,8 @@ import {
   useState,
 } from "react";
 import {
+  appOfCatalog,
   type Catalog,
-  type DynamicValue,
   foldSurface,
   propsOf,
   resolveValue,
@@ -51,12 +51,11 @@ export type SurfaceViewProps = {
   onOpenUrl(url: string): void;
   renderApp?(ref: {
     app: Id<"app">;
+    id: string;
     component: string;
     props: JsonObject;
   }): ReactNode;
 };
-
-const APP_CATALOG_PREFIX = "lophn:app:";
 
 /** 부품 하나가 던지면 그 자리만 한 줄 글로 바꾼다. 대화 전체가 깨지지 않는다. */
 class Guard extends Component<
@@ -88,24 +87,18 @@ type NodeContext = Pick<SurfaceViewProps, "catalog" | "renderApp"> & {
 function NodeView({ node, ctx }: { node: SurfaceNode; ctx: NodeContext }) {
   const { component } = node;
   const name = component.component;
-  const own = component["@catalogId"] ?? ctx.catalogId;
-  if (own.startsWith(APP_CATALOG_PREFIX)) {
-    if (ctx.renderApp === undefined) {
-      return (
+  const app = appOfCatalog(component["@catalogId"] ?? ctx.catalogId);
+  if (app !== undefined) {
+    return (
+      ctx.renderApp?.({
+        app,
+        id: component.id,
+        component: name,
+        props: propsOf(component) as JsonObject,
+      }) ?? (
         <Note>{t("conversation.label.surface-app-component", { name })}</Note>
-      );
-    }
-    const props = Object.fromEntries(
-      Object.entries(propsOf(component)).map(([key, value]) => [
-        key,
-        ctx.scope.value(value as DynamicValue, node),
-      ]),
+      )
     );
-    return ctx.renderApp({
-      app: own.slice(APP_CATALOG_PREFIX.length) as Id<"app">,
-      component: name,
-      props,
-    });
   }
   const entry = Object.hasOwn(ctx.catalog.components, name)
     ? ctx.catalog.components[name]

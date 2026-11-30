@@ -694,7 +694,7 @@ const SURFACE: AcpSurface = {
           { id: "media", component: "Row", children: ["video", "audio"] },
           { id: "video", component: "Video", url: `lophn-image:${SHA}` },
           { id: "audio", component: "AudioPlayer", url: `lophn-image:${SHA}`, description: "Standup recording" },
-          { id: "app", component: "OrderMap", "@catalogId": "lophn:app:app_orders" },
+          { id: "app", component: "OrderMap", "@catalogId": "lophn:app:app_orders", order: "ORD-104" },
           { id: "buttons", component: "Row", children: ["later", "send"] },
           { id: "later", component: "Button", child: "later-text", action: { event: { name: "later" } } },
           { id: "later-text", component: "Text", text: "Later" },

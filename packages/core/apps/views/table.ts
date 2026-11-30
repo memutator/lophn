@@ -37,7 +37,7 @@ export interface ViewBinding {
 export interface ViewEntry {
   owner: string;
   view: string;
-  /** 처음 받은 인자 그대로. 같은 (owner, view)의 다시 열기는 이것과 같아야 한다(card가 아닌 live view의 release는 빼고 본다). */
+  /** 처음 받은 인자 그대로. 같은 (owner, view)의 다시 열기는 이것과 같아야 한다(live view의 release는 빼고 본다). */
   args: ViewArgs;
   binding: ViewBinding;
   screen: string;
@@ -144,7 +144,10 @@ export function createViewTable(
       return fail({ reason: "missing", message: "app not found" });
     }
     if (status.value === "archived") {
-      return fail({ reason: "archived", message: "app is archived" });
+      return fail({
+        reason: args.place === "component" ? "missing" : "archived",
+        message: "app is archived",
+      });
     }
     if (args.mode === "preview") {
       const found = await ports.preview(args.app);
@@ -216,69 +219,78 @@ export function createViewTable(
     declaration: ReleaseView,
   ): Result<Pick<ViewEntry, "screen" | "params">> {
     if (
-      !["tab", "panel", "sidebar", "tray", "phone", "card"].includes(args.place)
+      !["tab", "panel", "sidebar", "tray", "phone", "component"].includes(
+        args.place,
+      )
     ) {
       return err({
         code: "invalid_input",
         message: "the screen does not open in this place",
       });
     }
-    const keyed = args.place === "phone" || args.place === "card";
-    if (keyed !== (args.screen !== undefined)) {
+    if (
+      (args.place === "phone") !== (args.screen !== undefined) ||
+      (args.place === "component") !== (args.component !== undefined)
+    ) {
       return err({
         code: "invalid_input",
-        message: "screen is required for phone and card views only",
+        message:
+          "screen is for phone views and component is for component views",
+      });
+    }
+    const component =
+      args.place === "component"
+        ? declaration.components.find((item) => item.name === args.component)
+        : undefined;
+    if (args.place === "component" && component === undefined) {
+      return err({
+        code: "not_found",
+        message: "the app has no such component",
       });
     }
     const screen =
       args.place === "phone"
         ? declaration.phone_screens.find((item) => item.key === args.screen)
-        : args.place === "card"
-          ? declaration.screens.find(
-              (item) =>
-                item.key === args.screen && item.places.includes("card"),
-            )
-          : declaration.screen;
-    if (screen === undefined) {
+        : declaration.screen;
+    if (component === undefined && screen === undefined) {
       return err({
         code: "invalid_input",
-        message: keyed
-          ? "the app has no such screen for this place"
-          : "the app has no desktop screen",
+        message:
+          args.place === "phone"
+            ? "the app has no such phone screen"
+            : "the app has no desktop screen",
       });
     }
     const folder =
       args.screen ??
-      /^\/screens\/([^/]+)\/index\.html$/.exec(declaration.screen!.path)?.[1];
+      /^\/screens\/([^/]+)\/index\.html$/.exec(
+        component?.path ?? declaration.screen!.path,
+      )?.[1];
     if (folder === undefined) {
       return err({
         code: "unavailable",
         message: "release the app again with path /screens/<dir>/index.html",
       });
     }
-    if (args.params === undefined) return ok({ screen: folder, params: null });
-    const checked = validateInput(screen.params ?? null, args.params);
+    if (args.params === undefined && component === undefined)
+      return ok({ screen: folder, params: null });
+    const checked = validateInput(
+      component ? (component.props ?? null) : (screen?.params ?? null),
+      args.params ?? {},
+    );
     if (!checked.ok) {
       return err({
         code: "invalid_input",
-        message: "params do not match the screen",
+        message: "params do not match the view",
       });
     }
     return ok({ screen: folder, params: (checked.value ?? {}) as JsonObject });
   }
 
-  // card view는 묶인 release에 고정된다. 다른 view는 지금 도는 release(preview는 지금 preview)를 따른다.
-  function pinnedRelease(entry: ViewEntry): string | null {
-    return entry.args.place === "card" ? entry.binding.release : null;
-  }
-
-  // 다시 열기에서 같은 view인지 볼 인자. card가 아닌 live view의 release는 열 때의 전제(그 release가 돌기를 기대한다)이고
-  // view는 그 뒤 도는 release를 따르므로 신원이 아니다. card와 preview는 release까지 같아야 한다.
+  // live view의 release는 처음 열 때만 확인하고, preview의 release는 신원에 포함한다.
   function identityOf(args: ViewArgs): string {
     return canonicalize(
-      args.mode === "live" && args.place !== "card"
-        ? { ...args, release: null }
-        : args,
+      args.mode === "live" ? { ...args, release: null } : args,
     );
   }
 
@@ -344,7 +356,7 @@ export function createViewTable(
             message: "the view is open with other arguments",
           });
         }
-        const bound = await resolve(args, pinnedRelease(existing));
+        const bound = await resolve(args, null);
         if (!bound.ok) return err(errorOf(bound.failure));
         if (entries.get(key) !== existing) {
           return err({ code: "conflict", message: "the view changed" });
@@ -417,11 +429,15 @@ export function createViewTable(
       );
       await Promise.all(
         targets.map(async (entry) => {
-          const bound = await resolve(entry.args, pinnedRelease(entry));
+          const bound = await resolve(entry.args, null);
           if (entries.get(keyOf(entry.owner, entry.view)) !== entry) return;
           if (!bound.ok) return lose(entry, lostOf(bound.failure));
           const screen = checkScreen(entry.args, bound.value.declaration);
-          if (!screen.ok) return lose(entry, "app_stopped");
+          if (!screen.ok)
+            return lose(
+              entry,
+              entry.args.place === "component" ? "conflict" : "app_stopped",
+            );
           Object.assign(entry, screen.value);
           apply(entry, bound.value);
           ports.publish(app, {

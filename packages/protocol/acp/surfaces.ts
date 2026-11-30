@@ -1,4 +1,4 @@
-import type { AcpItem } from "./items.ts";
+import { type AcpItem, APP_CARD_SURFACE_PREFIX } from "./items.ts";
 import type { AcpQueued } from "./state.ts";
 
 // 대화 안 surface마다 어느 판이 마지막인지, 어느 판이 답을 받았는지다. 화면은 마지막 판만 펴고 답한 판의 단추를 잠근다.
@@ -51,6 +51,8 @@ export function surfaceStates(
           .filter((answer) => answer.surface === surface)
           .map((answer) => answer.revision),
       );
+      if (surface.startsWith(APP_CARD_SURFACE_PREFIX))
+        answered.add(last.revision);
       if (hidden.has(surface)) {
         for (let revision = 1; revision <= last.revision; revision += 1) {
           answered.add(revision);

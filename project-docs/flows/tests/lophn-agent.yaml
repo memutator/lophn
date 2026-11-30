@@ -20,6 +20,10 @@ files:
     covers: [agent-definition-data-steps:migrated, agent-definition-data-steps:untouched]
     note: "profile 칸을 avatar로 옮기는 data step. 값(들여쓴 줄)·다른 칸·본문은 한 byte도 그대로이고 다시 돌려도 같다"
 
+  - path: packages/core/lophn-agent/agents/tools-no-visual-step_test.ts
+    covers: [agent-definition-data-steps:migrated, agent-definition-data-steps:untouched]
+    note: "옛 tool 이름만 빠지고 다른 값, 본문, 읽을 수 없는 정의는 그대로다"
+
   - path: packages/core/lophn-agent/agents/tools-no-commands-step_test.ts
     covers: [agent-definition-data-steps:migrated, agent-definition-data-steps:untouched]
     note: "tools에서 lophn 명령·앱 command 이름만 빼는 data step. 내장·MCP·extension tool, skills, 본문은 그대로이고 다시 돌려도 같다"

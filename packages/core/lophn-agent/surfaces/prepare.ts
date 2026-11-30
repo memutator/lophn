@@ -1,4 +1,9 @@
 import { ok, type Result } from "../../../base/mod.ts";
+import {
+  type Catalog,
+  KIT_CATALOG,
+  KIT_CATALOG_ID,
+} from "../../../protocol/a2ui/mod.ts";
 import { parseActor } from "../../../protocol/base/mod.ts";
 import {
   MESSAGE_CONTENT_PURPOSE,
@@ -13,23 +18,11 @@ import type {
   Input,
   Sql,
 } from "../../../protocol/server/mod.ts";
-import type { KnownSecretMatch } from "../../storage/ledger/mod.ts";
-import type { CommandEnvelope } from "../../storage/ledger/mod.ts";
-import { KIT_CATALOG_ID } from "../../../protocol/a2ui/mod.ts";
-import { ledgerActorAllowed } from "./commands.ts";
-import {
-  baseOf,
-  catalogsOf,
-  nextSurface,
-  parseStored,
-  redactMessages,
-  redactUpdate,
-  showSurfaceId,
-  surfaceContent,
-  type SurfaceBase,
-} from "./content.ts";
-import type { GuiSurfaces } from "./ports.ts";
-import { latestSurface } from "./store.ts";
+import type {
+  CommandEnvelope,
+  KnownSecretMatch,
+} from "../../storage/ledger/mod.ts";
+import { reject } from "../session/guards.ts";
 import {
   type BodyPrepare,
   bodyTextRedactor,
@@ -37,7 +30,19 @@ import {
   rejected,
 } from "../session/message-body.ts";
 import { imageReferenced } from "../session/message-images.ts";
-import { reject } from "../session/guards.ts";
+import { ledgerActorAllowed } from "./commands.ts";
+import {
+  baseOf,
+  nextSurface,
+  parseStored,
+  redactMessages,
+  redactUpdate,
+  type SurfaceBase,
+  showSurfaceId,
+  surfaceContent,
+} from "./content.ts";
+import type { GuiSurfaces } from "./ports.ts";
+import { latestSurface } from "./store.ts";
 
 // `ShowSurface`·`UpdateSurface`가 writer에 가기 전의 길이다. 입력을 지금의 redaction으로 바꾸고, 마지막 판에 접어 검사하고,
 // 저장될 본문 bytes를 blob으로 준비한다(writer command가 같은 값에서 같은 bytes를 다시 만든다). harness GUI 탭의
@@ -51,6 +56,7 @@ export type SurfaceDeps = {
   relay(): BodyPrepare | undefined;
   known?(): KnownSecretMatch | undefined;
   gui: GuiSurfaces;
+  appCatalogs(session: string): Promise<Result<Catalog[]>>;
 };
 
 type Request = Input<typeof showSurface> | Input<typeof updateSurface>;
@@ -84,7 +90,6 @@ export async function prepareSurface(
   const surfaceId =
     "surface_id" in input ? input.surface_id : showSurfaceId(input);
   const redact = bodyTextRedactor(deps.known?.());
-  const catalogs = catalogsOf(input.session);
 
   const inLedger = deps.snapshot(
     ({ sql }) =>
@@ -95,7 +100,7 @@ export async function prepareSurface(
   if (!inLedger.ok) return inLedger;
 
   // 접기의 base와 redaction을 거친 입력. 접은 결과가 두 길 모두에 쓰인다.
-  const redacted = (base: SurfaceBase | null) => {
+  const redacted = (base: SurfaceBase | null, catalogs: readonly Catalog[]) => {
     const safe =
       "messages" in input
         ? redactMessages(
@@ -140,12 +145,15 @@ export async function prepareSurface(
     ) {
       return reject("forbidden", "this conversation takes no surface from you");
     }
+    const apps = await deps.appCatalogs(input.session);
+    if (!apps.ok) return apps;
+    const catalogs = [KIT_CATALOG, ...apps.value];
     const base =
       latest === null ? null : baseOf(latest.revision, latest.messages);
-    const safe = redacted(base);
+    const safe = redacted(base, catalogs);
     if (!safe.ok) return safe;
     // 그 탭의 그림은 메시지 blob이 아니라 `images`를 넘기지 않는다(화면이 한 줄로 그린다).
-    const next = nextSurface(safe.value, base, input.session);
+    const next = nextSurface(safe.value, base, catalogs);
     if (!next.ok) return next;
     const posted = await deps.gui.post(input.session, next.value);
     if (!posted.ok) return posted;
@@ -161,6 +169,9 @@ export async function prepareSurface(
 
   const allowed = ledgerActorAllowed(ctx.actor, input.session);
   if (!allowed.ok) return allowed;
+  const apps = await deps.appCatalogs(input.session);
+  if (!apps.ok) return apps;
+  const catalogs = [KIT_CATALOG, ...apps.value];
   const read = deps.snapshot(({ sql }) => {
     const last =
       surfaceId === null ? null : latestSurface(sql, input.session, surfaceId);
@@ -169,9 +180,9 @@ export async function prepareSurface(
     }
     const base =
       last === null ? null : baseOf(last.revision, parseStored(last.messages));
-    const safe = redacted(base);
+    const safe = redacted(base, catalogs);
     if (!safe.ok) return safe;
-    const next = nextSurface(safe.value, base, input.session, (hash) =>
+    const next = nextSurface(safe.value, base, catalogs, (hash) =>
       imageReferenced(sql, input.session, hash),
     );
     return next.ok ? ok({ input: safe.value, next: next.value }) : next;

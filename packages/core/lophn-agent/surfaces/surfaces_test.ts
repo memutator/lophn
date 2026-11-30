@@ -1,11 +1,16 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
 import { DatabaseSync } from "node:sqlite";
+import { test } from "node:test";
 import { err, ok, sha256Hex } from "../../../base/mod.ts";
 import {
   createKnownSecretRegistry,
   REDACTION_REPLACEMENT,
 } from "../../../base/redaction/mod.ts";
+import { appCatalogId } from "../../../protocol/a2ui/mod.ts";
+import {
+  type AcpMessageItem,
+  surfaceStates,
+} from "../../../protocol/acp/mod.ts";
 import {
   sendMessage,
   showSurface,
@@ -23,7 +28,9 @@ import { createMessageBodyPreparer } from "../session/message-body.ts";
 import { createMessageCommands } from "../session/message-commands.ts";
 import { revertSchemaSteps } from "../session/rewind/mod.ts";
 import { conversationTestSteps } from "../session/test-steps.ts";
+import { readSessionAppCatalogs } from "./catalogs.ts";
 import { createSurfaceCommands } from "./commands.ts";
+import { appCardSurface } from "./content.ts";
 import type { GuiSurfaces } from "./ports.ts";
 import { prepareSurface } from "./prepare.ts";
 
@@ -138,6 +145,7 @@ function ledger() {
       prefixFrom: (text: string) => known.prefixFrom(text),
     }),
     gui: noGui,
+    appCatalogs: async () => ok([]),
   };
   const surfaces = createSurfaceCommands();
   const messages = createMessageCommands({
@@ -270,6 +278,17 @@ test("사람 action은 마지막 판의 첫 답만 받고, 없는 surface는 not
   );
 
   const rows: [string, { surface: string; revision: number }, string][] = [
+    [
+      "옛 앱 카드",
+      {
+        surface: appCardSurface("msg_legacy", 0, {
+          app: "app_orders",
+          view: "run",
+        }).surface_id,
+        revision: 1,
+      },
+      "not_found",
+    ],
     ["없는 surface", { surface: "nope", revision: 1 }, "not_found"],
     ["옛 판", { surface: "s1", revision: 1 }, "conflict"],
   ];
@@ -475,5 +494,135 @@ test("알려진 secret 값이 든 surface 글·data model 값과 action context�
       ),
     ),
     "ok",
+  );
+});
+
+test("session command scope filters catalogs before surface preparation", async () => {
+  const t = ledger();
+  const own = "app_01hzzzzzzzzzzzzzzzzzzzzzza";
+  const reached = "app_01hzzzzzzzzzzzzzzzzzzzzzzb";
+  const inaccessible = "app_01hzzzzzzzzzzzzzzzzzzzzzzc";
+  const deployments = [
+    { app: reached, skill: "published" },
+    { app: inaccessible, skill: "old-skill" },
+  ];
+  const read = async () =>
+    ok({
+      public_skills: ["published"],
+      components: [{ name: "run", description: "Show a run" }],
+    });
+  try {
+    for (const [workspace, visible, hidden] of [
+      [{ kind: "app", id: own } as const, own, reached],
+      [null, reached, inaccessible],
+    ] as const) {
+      const deps = {
+        ...t.deps,
+        appCatalogs: () => readSessionAppCatalogs(workspace, deployments, read),
+      };
+      for (const app of [visible, hidden]) {
+        for (const override of [false, true]) {
+          const catalogId = appCatalogId(app);
+          const input = {
+            session: S,
+            messages: [
+              {
+                version: "1.0",
+                createSurface: {
+                  surfaceId: "scoped",
+                  ...(override ? {} : { catalogId }),
+                  components: [
+                    {
+                      id: "root",
+                      component: "run",
+                      ...(override ? { "@catalogId": catalogId } : {}),
+                    },
+                  ],
+                },
+              },
+            ],
+          };
+          const envelope = t.envelopeOf(showSurface, input);
+          assert.equal(
+            code(await prepareSurface(deps, USER, envelope)),
+            "forbidden",
+          );
+          const prepared = await prepareSurface(deps, AGENT, envelope);
+          if (app === visible) assert.ok(prepared.ok, JSON.stringify(prepared));
+          else {
+            assert.ok(!prepared.ok);
+            assert.equal(prepared.error.code, "invalid_input");
+            assert.match(
+              JSON.stringify(prepared.error.details),
+              /unknown catalog/,
+            );
+          }
+        }
+      }
+    }
+    const reserved = await t.prepare(
+      AGENT,
+      t.envelopeOf(showSurface, show("app-card-msg-0")),
+    );
+    assert.ok(!reserved.ok);
+    assert.equal(reserved.error.code, "invalid_input");
+    assert.match(
+      JSON.stringify(reserved.error.details),
+      /createSurface.surfaceId/,
+    );
+  } finally {
+    t.db.close();
+  }
+});
+
+test("projected app cards keep only app props and are locked when read", () => {
+  const app = "app_01hzzzzzzzzzzzzzzzzzzzzzza";
+  const surface = appCardSurface("msg_legacy", 2, {
+    app,
+    view: "run",
+    params: {
+      id: "bad",
+      component: "wrong",
+      "@catalogId": "bad",
+      "@other": false,
+      status: "ready",
+    },
+  });
+  assert.deepEqual(surface, {
+    surface_id: "app-card-msg_legacy-2",
+    revision: 1,
+    messages: [
+      {
+        version: "1.0",
+        createSurface: {
+          surfaceId: "app-card-msg_legacy-2",
+          catalogId: appCatalogId(app),
+          components: [{ id: "root", component: "run", status: "ready" }],
+          dataModel: {},
+        },
+      },
+    ],
+  });
+  const item = {
+    kind: "message",
+    id: "msg_legacy",
+    seq: 1,
+    at: "2026-10-17T00:00:00.000Z",
+    actor: "agent",
+    sender: null,
+    call: null,
+    reply_to: null,
+    delivery: "next_turn",
+    origin: null,
+    turn: null,
+    content: [],
+    cards: [],
+    reasoning: null,
+    complete: true,
+    surfaces: [surface],
+  } satisfies AcpMessageItem;
+  assert.deepEqual(
+    surfaceStates([item], []).get(surface.surface_id)?.answered,
+    new Set([1]),
   );
 });

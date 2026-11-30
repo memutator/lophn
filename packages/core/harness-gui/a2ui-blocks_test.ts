@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { type A2uiMessage, appCatalogId } from "../../protocol/a2ui/mod.ts";
+import type { AcpSurface } from "../../protocol/acp/items.ts";
 import {
   createSurfaceBook,
   readAction,
@@ -117,4 +119,32 @@ test("post_surface는 이어진 판이나 1판(rewind 뒤 새 surface)만 받고
   // 옛 판을 숨긴 rewind 뒤 core가 같은 id를 1판으로 올린다. 책이 새 판에서 이어진다.
   assert.equal(takePosted(surface(1, "d"), book)?.revision, 1);
   assert.equal(takePosted(surface(2, "e"), book)?.revision, 2);
+});
+
+test("앱 부품은 답 글에 남고 core가 넘긴 판만 책에 접힌다", () => {
+  const book = createSurfaceBook();
+  const message: A2uiMessage = {
+    version: "1.0",
+    createSurface: {
+      surfaceId: "s1",
+      catalogId: appCatalogId("app_orders"),
+      components: [{ id: "root", component: "run", number: 42 }],
+      dataModel: {},
+    },
+  };
+  const text = block(JSON.stringify(message));
+  assert.deepEqual(takeBlocks(text, book), { text, surfaces: [] });
+  for (const revision of [1, 2]) {
+    const posted: AcpSurface = {
+      surface_id: "s1",
+      revision,
+      messages: [message],
+    };
+    assert.deepEqual(takePosted(posted, book), posted);
+    assert.equal(book.latest.get("s1")?.revision, revision);
+  }
+  assert.deepEqual(
+    takeBlocks(block(update("s1", "inline edit")), book).surfaces,
+    [],
+  );
 });

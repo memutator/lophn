@@ -607,7 +607,6 @@ function ChatScreen({
   const canRetry = caps.retry;
   const canFork = caps.fork;
   const canRewind = caps.rewind && !readOnly;
-  const apps = names.apps;
   const whoKey = `${who.name}\0${JSON.stringify(who.avatar)}`;
   const actions = useMemo<ThreadActions>(
     () => ({
@@ -618,7 +617,6 @@ function ChatScreen({
       canRetry,
       canFork,
       canRewind,
-      apps,
       openSteps: (calls, output = null) => setSheet({ kind: "steps", calls, output }),
       openThought: (text) => setSheet({ kind: "thought", text }),
       openDiff: (entryId) => nav.open({ name: "diff", session: target, entry: entryId }),
@@ -629,7 +627,7 @@ function ChatScreen({
       onRewind: (messageId, excerpt) => setSheet({ kind: "rewind", message: messageId, excerpt }),
     }),
     // `who` is a new object on every read of the workspace list; its name and face are what rows show.
-    [session, source, whoKey, readOnly, canRetry, canFork, canRewind, apps, nav, target, deliver, fork],
+    [session, source, whoKey, readOnly, canRetry, canFork, canRewind, nav, target, deliver, fork],
   );
 
   // ---- top and bottom

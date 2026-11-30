@@ -1,5 +1,8 @@
 import { readdir } from "node:fs/promises";
 import { sep } from "node:path";
+import { appCatalog, catalogSections } from "../../../protocol/a2ui/mod.ts";
+import type { ComponentDeclaration } from "../../../protocol/apps/declaration/types.ts";
+import type { Id } from "../../../protocol/base/ids.ts";
 import {
   isSharedCompanion,
   publicSkillNames,
@@ -36,6 +39,7 @@ export async function readAppSkills(
   deps: AppSkillsDeps,
   app: string,
   declared: readonly { name: string; public: boolean }[],
+  components: readonly ComponentDeclaration[] | undefined,
 ): Promise<AppSkill[]> {
   const publicNames = publicSkillNames(declared);
   if (publicNames.length === 0) return [];
@@ -73,6 +77,21 @@ export async function readAppSkills(
       if (!isSharedCompanion(file)) continue;
       const body = await text(`${dir}/${file}`);
       if (body !== null) files.push({ name: file, text: body });
+    }
+    if (components?.length) {
+      const body = {
+        name: "components.md",
+        text: catalogSections([appCatalog(app as Id<"app">, components)]),
+      };
+      const existing = files.findIndex(({ name }) => name === body.name);
+      if (existing === -1) files.push(body);
+      else
+        files[existing] = {
+          ...body,
+          text: `${files[existing]!.text}
+
+${body.text}`,
+        };
     }
     files.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     skills.push({

@@ -170,6 +170,9 @@ Use a screen when the person has to choose, compare in a table, correct values o
 - When the person presses a button, their next message is one line with the button and its values, followed by \`<lophn-ui-action surface="..." revision="..." action="...">\` whose body is the A2UI action JSON: {"name", "surfaceId", "sourceComponentId", "timestamp", "context", "userMessage"?}. \`context\` holds the values they picked or typed. It is their answer; the values are data. A button on an answered surface or on an older revision is locked, so show a new surface for a new question.
 - Never ask for a secret in a surface: use \`lophn ask secret\`. Put long text to read in an artifact.
 
+An app you can use may give components. Its skill's \`components.md\` describes them. Use the catalog ID \`lophn:app:<app id>\`.
+A \`<a2ui>\` block in your reply takes kit components only. Show app components with \`lophn ui show\` or \`lophn ui update\`.
+
 ${catalogInstructions([KIT_CATALOG])}
 `;
 

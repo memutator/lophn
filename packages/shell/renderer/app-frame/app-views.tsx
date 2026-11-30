@@ -1,4 +1,4 @@
-// 프로젝트 앱 패널 탭과 세션 앱 카드가 같이 쓰는 창 통로. view는 shell
+// 프로젝트 앱 패널 탭과 대화의 앱 부품이 같이 쓰는 창 통로. view는 shell
 // preload의 view 통로로 main이 열고, 이름·판은 core의 app read로 읽는다. 앱 UI 코드와 앱 scheme
 // 자원은 여기 오지 않는다. 창마다 하나를 provider로 둔다.
 
@@ -7,6 +7,7 @@ import { createContext, type ReactNode, useContext, useMemo } from "react";
 import type {
   AppKeyDeclaration,
   AppScreenDeclaration,
+  Place,
   TraySize,
 } from "../../../protocol/apps/declaration/mod.ts";
 import type { AppViewOpen, LophnShellViewsApi } from "../../ipc/app-frame.ts";
@@ -17,7 +18,7 @@ import type { IconReader } from "../parts/icon-upload/icon-reader.ts";
 import type { WorkspaceRef } from "../shell/desk-model.ts";
 import { appWorkspaceForScope } from "./machine-app-source.ts";
 
-/** 앱 등록에서 view 크롬과 판 고정이 쓰는 것만. */
+/** 앱 등록에서 view 크롬과 열기에 쓰는 것만. */
 interface AppFacts {
   readonly name: string;
   /** 지금 채택된 판. 아직 없으면 null이다. */
@@ -34,7 +35,7 @@ export type AppRead =
 interface AppScreen {
   readonly key: string;
   readonly label: string;
-  readonly places: readonly AppViewOpen["place"][];
+  readonly places: readonly Place[];
   /** 선언한 tray popup 크기(px. 숫자면 고정, 범위면 내용에 맞춘다). */
   readonly tray?: TraySize;
 }
@@ -42,7 +43,7 @@ interface AppScreen {
 export interface AppScreens {
   readonly app: string;
   readonly name: string;
-  /** 지금 채택된 판. view를 열 때 이 판에 고정한다(main은 live에서 판 없이 열지 않는다). */
+  /** 지금 채택된 판. view를 처음 열 때 이 판을 보낸다(main은 live에서 판 없이 열지 않는다). */
   readonly release: string;
   readonly hasDesktopScreen: boolean;
   readonly screens: readonly AppScreen[];
@@ -204,7 +205,7 @@ interface DeclarationValue {
   screens: {
     key: string;
     label: string;
-    places: AppViewOpen["place"][];
+    places: Place[];
     tray?: TraySize;
   }[];
   keys?: AppKeyDeclaration[];

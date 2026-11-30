@@ -35,6 +35,7 @@ test("app skills read gives only declared public skills inside the bundle", asyn
         { name: "priv", public: false },
         { name: "linked", public: true },
       ],
+      undefined,
     );
     assert.deepStrictEqual(
       read.map((skill) => [skill.name, skill.files.map((file) => file.name)]),

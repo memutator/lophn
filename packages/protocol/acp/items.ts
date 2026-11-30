@@ -62,7 +62,7 @@ export const acpReasoningSchema = z.strictObject({
 });
 export type AcpReasoning = z.infer<typeof acpReasoningSchema>;
 
-/** `visual.show`가 대화에 올린 앱 카드. content block이 아니라 message의 따로 칸이다. */
+/** 앱 카드용 ACP 계약 칸이다. 새 메시지는 이 칸을 채우지 않는다. */
 export const acpCardSchema = z.strictObject({
   app: idSchema("app"),
   view: id,
@@ -353,3 +353,5 @@ export const acpItemSchema = z.discriminatedUnion("kind", [
   acpHiddenItemSchema,
 ]);
 export type AcpItem = z.infer<typeof acpItemSchema>;
+
+export const APP_CARD_SURFACE_PREFIX = "app-card-";

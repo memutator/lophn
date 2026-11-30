@@ -1,5 +1,4 @@
 import type {
-  AcpCard,
   AcpChildState,
   AcpInput,
   AcpMessageItem,
@@ -12,12 +11,12 @@ import type {
   AcpWriting,
 } from "../../../protocol/acp/mod.ts";
 import type { surfaceStates } from "../../../protocol/acp/surfaces.ts";
-import type { JsonObject } from "../../../protocol/base/json-values.ts";
 import type { PermissionDenial } from "../../../protocol/approvals/denial.ts";
 import type { AcpApprovalSubject } from "../../../protocol/approvals/gate-call.ts";
 import type { PermissionRuleCategory } from "../../../protocol/approvals/permission-rules.ts";
 import type { SessionPermissionsOutput } from "../../../protocol/approvals/permissions-view.ts";
 import type { TurnRequest } from "../../../protocol/approvals/turn-request.ts";
+import type { JsonObject } from "../../../protocol/base/json-values.ts";
 import type { CharacterAvatar } from "../../../protocol/lophn-agent/agent-values.ts";
 // Agent 탭이 core에 묻고 쓰는 통로와 그 화면 값. 화면 부품(thread, cards, composer, sessions)은 모두 이 타입 위에 선다.
 // 대화는 ACP다: source가 snapshot(`AcpState`)을 주고 화면이 갱신을 `reduceAcp`로 접은 뒤 줄 모양으로 늘어놓는다
@@ -118,12 +117,6 @@ export type BodyPart =
       readonly kind: "resource";
       readonly uri: string;
       readonly text: string;
-    }
-  | {
-      readonly kind: "app_card";
-      readonly app: string;
-      readonly view: string;
-      readonly params?: AcpCard["params"];
     }
   /** agent가 대화에 올린 화면(A2UI)의 한 판. 그리는 것은 대화 화면의 surface renderer다. */
   | { readonly kind: "ui_surface"; readonly surface: AcpSurface }

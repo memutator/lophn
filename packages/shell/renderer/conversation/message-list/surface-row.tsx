@@ -13,14 +13,14 @@ import {
   useMemo,
   useState,
 } from "react";
-
 import { KIT_CATALOG } from "../../../../protocol/a2ui/mod.ts";
 import { commonIcons } from "../../icons/mod.ts";
-import type { BodyPart, ThreadView } from "../agent-tab-source.ts";
 import {
-  SurfaceView,
   type SurfaceAction,
+  SurfaceView,
 } from "../../surface/surface-view.tsx";
+import type { BodyPart, ThreadView } from "../agent-tab-source.ts";
+import { useDesktopParts } from "../desktop-parts.ts";
 import styles from "./message-body.module.css";
 
 export interface SurfaceRows {
@@ -82,6 +82,7 @@ function useImageUrls(
 
 export function SurfaceRow({ part }: { part: SurfacePart }): ReactElement {
   const rows = useSurfaceRows();
+  const AppComponent = useDesktopParts()?.AppComponent;
   const { surface } = part;
   const status = rows?.surfaces.get(surface.surface_id);
   const earlier =
@@ -107,6 +108,16 @@ export function SurfaceRow({ part }: { part: SurfacePart }): ReactElement {
       imageUrl={imageUrl}
       onAction={rows?.act ?? nothing}
       onOpenUrl={rows?.openUrl ?? nothing}
+      {...(AppComponent && {
+        renderApp: (ref) => (
+          <AppComponent
+            {...ref}
+            surface={surface.surface_id}
+            revision={surface.revision}
+            locked={locked}
+          />
+        ),
+      })}
     />
   );
   if (!earlier) return <div data-surface-row="">{view}</div>;

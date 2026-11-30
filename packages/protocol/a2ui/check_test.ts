@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { canonicalize } from "../../base/mod.ts";
-import { BASIC_CATALOG_ID } from "./wire.ts";
+import { appCatalog, KIT_CATALOG } from "./catalog.ts";
 import { checkSurface, UI_SURFACE_MAX_BYTES } from "./check.ts";
 import { foldSurface, normalizeSurface } from "./interpret.ts";
 import type { A2uiMessage } from "./wire.ts";
+import { BASIC_CATALOG_ID } from "./wire.ts";
 
 // 사람 화면에 깨진 surface가 가면 안 된다. agent가 낸 surface가 catalog, 그림 주소, 링크, 크기, 구조 규칙을 어기면
 // 모두 invalid_input이고 details.issues의 path가 어긴 칸을 가리켜야 agent가 고친다. 정상 surface는 통과해야 한다.
@@ -319,5 +320,40 @@ test("어긴 칸을 path가 가리키며 거절한다", () => {
   for (const row of rows) {
     const paths = rejected(row.messages, row.options);
     assert.ok(paths.includes(row.path), `${row.name}: ${paths.join(", ")}`);
+  }
+});
+
+test("앱 부품은 선언한 literal props만 받는다", () => {
+  const catalog = appCatalog("app_orders", [
+    {
+      name: "order",
+      description: "Show an order",
+      props: {
+        type: "object",
+        properties: {
+          number: { type: "integer" },
+          nested: { type: "object" },
+          "customer name": { type: "string" },
+        },
+        required: ["number"],
+      },
+    },
+    { name: "summary", description: "Show a summary" },
+  ]);
+  const options = { catalogs: [KIT_CATALOG, catalog] };
+  const root = { id: "root", component: "Column", children: ["app"] };
+  const order = { id: "app", component: "order", "@catalogId": catalog.id };
+  assert.ok(checkSurface(create([root, { ...order, number: 42 }]), options).ok);
+  for (const [component, path] of [
+    [{ ...order, number: "42" }, "number"],
+    [{ ...order, number: 42, "customer name": 42 }, "customer name"],
+    [{ ...order, number: { "@path": "/number" } }, "number.@path"],
+    [{ ...order, number: 42, nested: { "@call": "openUrl" } }, "nested.@call"],
+    [{ ...order, component: "summary", number: 42 }, "number"],
+    [{ ...order, number: 42, child: "elsewhere" }, "child"],
+  ] as const) {
+    assert.ok(
+      rejected(create([root, component]), options).includes(`${AT}[1].${path}`),
+    );
   }
 });

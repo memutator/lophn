@@ -233,7 +233,7 @@ export type AppPlaceWorkspace =
  * lophn이 준 값이 틀리면 place는 null이고 params는 `{}`, workspace는 null이다.
  */
 export type AppPlace = {
-  place: "tab" | "panel" | "card" | "sidebar" | "tray" | "phone" | null;
+  place: "tab" | "panel" | "component" | "sidebar" | "tray" | "phone" | null;
   params: { [key: string]: Json };
   workspace: AppPlaceWorkspace | null;
 };
@@ -268,6 +268,7 @@ export type LophnAppFiles = {
 
 export type LophnApp = {
   place: AppPlace;
+  surfaceAction?(name: string, context?: { [key: string]: Json }): void;
   callOperation(operation: string, input: Json): Promise<unknown>;
   openExternal(url: string): Promise<void>;
   files: LophnAppFiles;

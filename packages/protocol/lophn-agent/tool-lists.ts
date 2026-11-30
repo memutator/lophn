@@ -29,7 +29,6 @@ export const AGENT_SHELL_ENV = "LOPHN_AGENT_SHELL";
 export const WORK_TOOLS = ["file.write", "file.edit"] as const;
 
 // 읽기 tool은 세 workspace 종류가 모두 갖는다.
-export const READ_TOOLS = ["visual.show"] as const;
 
 // workspace 종류가 더하는 tool이다.
 const WORKSPACE_TOOLS = {
@@ -42,5 +41,5 @@ const WORKSPACE_TOOLS = {
 // 명령 표의 workspace 종류 칸이 정한다.
 // image.read를 vision 없는 model에서 빼는 일은 이 목록이 아니라 core registry가 한다.
 export function workspaceToolNames(kind: WorkspaceKind): readonly string[] {
-  return [...COMMON_TOOLS, ...READ_TOOLS, ...WORKSPACE_TOOLS[kind]];
+  return [...COMMON_TOOLS, ...WORKSPACE_TOOLS[kind]];
 }

@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-
-import { createMachineUpstream, VIEW_HEADER } from "./app-protocol.ts";
-import type { AppSessionHandle } from "./session-policy.ts";
 import { createAppCall } from "./app-call.ts";
 import type { CoreCaller } from "./app-connection.ts";
+import { createMachineUpstream, VIEW_HEADER } from "./app-protocol.ts";
 import type { ViewHealthSignal } from "./crash.ts";
 import { createViewDiagnostics } from "./diagnostics.ts";
 import { createAppFrame } from "./registry.ts";
+import type { AppSessionHandle } from "./session-policy.ts";
 import type { AppViewContents } from "./view-model.ts";
 
 const APP = "app_00000000000000000000000001";
@@ -311,18 +310,18 @@ test("core가 정규화한 params만 화면 주소로 간다", async () => {
 });
 
 // 앱이 새 release를 채택한 뒤 core가 view를 잃으면(core 재시작, 내보냄) 처음 요청의 release로는 다시 열 수 없다.
-test("core가 view를 잃은 뒤 앱이 새 release를 돌리면, card가 아닌 view는 새 release로 다시 열리고 card는 제 release를 지킨다", async () => {
+test("core가 view를 잃은 뒤 앱이 새 release를 돌리면, 부품을 포함한 live view가 새 release로 다시 열린다", async () => {
   const { frame, core } = createFrame();
   const tab = await frame.open(WINDOW, OPEN);
-  const card = await frame.open(
-    WINDOW,
-    { ...OPEN, place: "card", screen: "panel" },
-    { message: "msg", block: "block" },
-  );
-  if (!tab.ok || !card.ok) return assert.fail("views did not open");
+  const component = await frame.open(WINDOW, {
+    ...OPEN,
+    place: "component",
+    component: "run",
+  });
+  if (!tab.ok || !component.ok) return assert.fail("views did not open");
   core.running = NEWER;
   frame.viewEvent({ view: tab.value.view_session, kind: "lost" }, null);
-  frame.viewEvent({ view: card.value.view_session, kind: "lost" }, null);
+  frame.viewEvent({ view: component.value.view_session, kind: "lost" }, null);
   await frame.refresh();
 
   const tabState = frame.state(tab.value.view_session);
@@ -331,9 +330,9 @@ test("core가 view를 잃은 뒤 앱이 새 release를 돌리면, card가 아닌
   assert.match(new URL(tabState!.src).pathname, /^\/next\//);
   assert.equal(tabState?.connectionState, "running");
   assert.notEqual(tabState?.src, tab.value.src);
-  const cardState = frame.state(card.value.view_session);
-  assert.equal(cardState?.release, RELEASE);
-  assert.equal(cardState?.connectionState, "unavailable");
+  const componentState = frame.state(component.value.view_session);
+  assert.equal(componentState?.release, NEWER);
+  assert.equal(componentState?.connectionState, "running");
 });
 
 // 같은 앱 id라도 기계가 다르면 저장소(partition)와 origin(host label)을 같이 쓰지 않고, 앱 호출은 view가 묶인 기계로만 간다.

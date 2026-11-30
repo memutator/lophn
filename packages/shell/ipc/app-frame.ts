@@ -14,13 +14,20 @@ const screenKey = z
   .min(1)
   .refine((value) => value.trim().length > 0 && noControl(value));
 const mode = z.enum(["live", "preview"]);
-const place = z.enum(["tab", "panel", "card", "sidebar", "tray", "phone"]);
+const place = z.enum(["tab", "panel", "component", "sidebar", "tray", "phone"]);
 
 export const VIEW_OPEN_APP_CHANNEL = "shell:view-open-app";
 export const VIEW_BOUNDS_CHANNEL = "shell:view-bounds";
 export const VIEWS_HIDDEN_CHANNEL = "shell:views-hidden";
 export const VIEW_CLOSE_CHANNEL = "shell:view-close";
 export const VIEW_REOPEN_CHANNEL = "shell:view-reopen";
+export const APP_SURFACE_ACTION_CHANNEL = "app:surface-action";
+export const appSurfaceActionSchema = z.strictObject({
+  name: z.string().min(1).max(64),
+  context: z.record(z.string(), z.json()),
+});
+export type AppSurfaceAction = z.infer<typeof appSurfaceActionSchema>;
+
 export const VIEW_STATE_CHANNEL = "shell:view-state";
 
 // 창 본문 경계 안의 정수 rectangle. renderer는 CSS pixel로 보내고 main이 창 DIP로 바꾼다.
@@ -30,14 +37,6 @@ const viewBoundsSchema = z
     y: z.number().int(),
     width: z.number().int().min(0),
     height: z.number().int().min(0),
-  })
-  .strict();
-
-// 세션 앱 카드의 message·block 표시 참조. 카드만 싣는다.
-const appViewCardSchema = z
-  .object({
-    message: z.string().regex(new RegExp(`^msg_${ULID}$`)),
-    block: z.string().regex(/^[a-z0-9_-]{1,64}$/),
   })
   .strict();
 
@@ -72,7 +71,7 @@ const openBase = {
   // 그 화면 선언의 params schema로 main이 다시 검사한다.
   params: z.record(z.string(), z.json()).optional(),
   workspace: placeWorkspaceSchema.optional(),
-  card: appViewCardSchema.optional(),
+  component: screenKey.optional(),
 };
 
 // live는 판을 반드시 싣는다(main의 checkOpen이 없으면 invalid_input으로 거절한다). preview만 판이 null일 수 있다.
@@ -93,13 +92,15 @@ export const appViewOpenSchema = z
       })
       .strict(),
   ])
-  .refine((value) => (value.place === "card") === (value.card !== undefined))
   .refine(
-    ({ place, screen }) =>
-      (place === "phone" || place === "card") === (screen !== undefined),
+    (value) =>
+      (value.place === "component") === (value.component !== undefined),
+  )
+  .refine(
+    ({ place, screen }) => (place === "phone") === (screen !== undefined),
     {
       path: ["screen"],
-      message: "screen is required for phone and card views only",
+      message: "screen is required for phone views only",
     },
   );
 
@@ -148,7 +149,12 @@ type ViewCloseRequest = z.infer<typeof viewCloseRequestSchema>;
 export type AppFrameViewState = z.infer<typeof appFrameViewStateSchema>;
 export type VisibilityResult = { generation: number };
 
-type ViewErrorCode = "invalid_input" | "forbidden" | "conflict" | "unavailable";
+type ViewErrorCode =
+  | "not_found"
+  | "invalid_input"
+  | "forbidden"
+  | "conflict"
+  | "unavailable";
 
 /** main이 IPC로 돌려주는 모양. preload가 contract 모양(값 또는 거절)으로 바꾼다. */
 export type ViewReply<T> =

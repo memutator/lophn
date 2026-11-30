@@ -20,6 +20,7 @@ export interface OpenRequest {
   app: string;
   release: string | null;
   screen?: string;
+  component?: string;
   place: Place;
   params?: Record<string, unknown>;
   workspace?: PlaceWorkspace;
@@ -55,7 +56,11 @@ export async function bindView(
 ): Promise<Outcome<Bound>> {
   const { call, connector } = core;
   const reply = await call("memory", "app_views", "open", request);
-  if (!reply.ok) return mapped(reply.error);
+  if (!reply.ok) {
+    return request.place === "component" && reply.error.code === "not_found"
+      ? failure("not_found", reply.error.message)
+      : mapped(reply.error);
+  }
   const opened = reply.value as OpenOutput;
   const hosts = await connector.hosts(request.app, opened.release);
   if (!hosts.ok) return hosts;

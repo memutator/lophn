@@ -1,5 +1,5 @@
 // 앱 bridge(`lophnApp`)를 쓰는 UI. 버튼·hook은 선언의 operation 하나를 부르고, 경계는 앱 화면 root의 render 오류를 받는다.
-// `useTabHead`는 화면의 머리 조작을 그 화면이 열린 lophn 프레임(탭, panel, sidebar, tray, 카드)의 머리 줄에 올린다.
+// `useTabHead`는 화면의 머리 조작을 그 화면이 열린 lophn 프레임(탭, panel, sidebar, tray, 앱 부품)의 머리 줄에 올린다.
 // `usePlace`는 화면이 열린 자리·인자·workspace를 준다.
 // `useProjects`는 lophn project 목록을 읽는다. 앱은 project를 따로 만들지 않는다.
 // `useMachines`는 사람의 컴퓨터 명단과 이 화면의 backend가 도는 컴퓨터를 읽는다.
@@ -82,3 +82,5 @@ export {
   type CommandBridge,
   useCommand,
 } from "./use-command.ts";
+
+export { useSurfaceAction } from "./use-surface-action.ts";

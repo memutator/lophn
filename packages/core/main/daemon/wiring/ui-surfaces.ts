@@ -7,15 +7,27 @@ import {
   type AcpState,
   surfaceStates,
 } from "../../../../protocol/acp/mod.ts";
+import { appTools } from "../../../../protocol/apps/declaration/read.ts";
+import { appGet } from "../../../../protocol/apps/mod.ts";
 import {
   showSurface,
   updateSurface,
 } from "../../../../protocol/lophn-agent/ui-surfaces.ts";
+import type {
+  Output,
+  RequestContext,
+} from "../../../../protocol/server/mod.ts";
+import {
+  loadSession,
+  workspaceOf,
+} from "../../../lophn-agent/session/model.ts";
 import { ledgerSnapshot } from "../../../lophn-agent/session/rewind/files.ts";
+import { readSessionAppCatalogs } from "../../../lophn-agent/surfaces/catalogs.ts";
 import type { GuiSurfaces } from "../../../lophn-agent/surfaces/ports.ts";
 import { prepareSurface } from "../../../lophn-agent/surfaces/prepare.ts";
 import { UI_SURFACES_SCHEMA_STEP } from "../../../lophn-agent/surfaces/schema.ts";
 import type { WiringFactory } from "./context.ts";
+import { createSkillDeployments } from "./skill-deploy.ts";
 
 const SURFACE_COMMANDS: readonly string[] = [
   showSurface.name,
@@ -86,6 +98,45 @@ export const uiSurfacesWiring: WiringFactory = () => ({
   build(ctx) {
     const gui = createGuiSurfaces(() => ctx.peek.terminalAgents, ctx.clock);
     ctx.provide("guiSurfaces", gui);
+    const deployments = createSkillDeployments(ctx);
+    const catalogReader: RequestContext = {
+      principal: "machine:surface-catalogs",
+      credential_ref: "machine:surface-catalogs",
+      conditions: {},
+      actor: "machine",
+      scope: { operations: [appGet.name, appTools.name], targets: {} },
+    };
+    const appCatalogs = async (session: string) => {
+      const member = ctx.peek.terminalAgents?.members.sessionOf(
+        terminalOf(session),
+      );
+      const found = ledgerSnapshot(
+        ctx.ledgerPath,
+        (lookup) =>
+          loadSession(lookup, session) ??
+          (member ? loadSession(lookup, member) : undefined),
+      );
+      if (!found.ok) return found;
+      if (found.value === undefined) return ok([]);
+      const workspace = workspaceOf(found.value);
+      const received =
+        workspace?.kind === "app"
+          ? []
+          : await deployments.reaching({
+              agent: found.value.agent,
+              workspace,
+            });
+      return readSessionAppCatalogs(workspace, received, async (app) => {
+        const found = (await ctx.runtime.readers.read(appGet, catalogReader, {
+          app,
+        })) as Result<Output<typeof appGet>>;
+        if (!found.ok) return found;
+        if (found.value.app.status !== "active") return ok({});
+        return ctx.runtime.readers.read(appTools, catalogReader, {
+          app,
+        }) as Promise<Result<Output<typeof appTools>>>;
+      });
+    };
     return ok({
       writer: (inner) => ({
         ...inner,
@@ -99,6 +150,7 @@ export const uiSurfacesWiring: WiringFactory = () => ({
               relay: () => ctx.bodyPrepare,
               known: () => ctx.knownSecrets,
               gui,
+              appCatalogs,
             },
             who,
             envelope,

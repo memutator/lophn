@@ -41,6 +41,7 @@ export function onBehalfOf(view: {
 }
 
 type AppFrameErrorCode =
+  | "not_found"
   | "invalid_input"
   | "forbidden"
   | "conflict"
@@ -58,7 +59,13 @@ export function failure(
 }
 
 export type ViewMode = "live" | "preview";
-export type Place = "tab" | "panel" | "card" | "sidebar" | "tray" | "phone";
+export type Place =
+  | "tab"
+  | "panel"
+  | "component"
+  | "sidebar"
+  | "tray"
+  | "phone";
 
 /**
  * 화면이 열린 workspace. 앱 화면은 URL query로 받는다. project만 기계를 넘는 id(`identity`)와 옛 id

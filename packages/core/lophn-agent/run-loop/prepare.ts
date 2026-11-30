@@ -229,6 +229,7 @@ type PreparerDeps = {
   // agent event를 Bus로 보내는 길(감독 pipe).
   events: AgentEventSink;
   // 제품 고정 규칙을 포함한 workspace 종류 지침 글.
+  appComponentsPrompt?(session: WorkspaceSession): Promise<Result<string>>;
   workspacePrompt(kind: WorkspaceKind): Promise<Result<string>>;
   // prompt의 workspace 정보와 file tool이 닿는 폴더를 turn의 agent 자격 읽기로 모은다. workspace 종류 규칙은 workspace 층이 쥔다.
   workspaceData(
@@ -805,6 +806,11 @@ export function createTurnPreparer(deps: PreparerDeps): TurnPreparer {
           ? ok("")
           : await deps.workspacePrompt(workspaceKindOf(resolved.workspace));
       if (!prompt.ok) return prompt;
+      const apps =
+        resolved.runtime === "custom"
+          ? undefined
+          : await deps.appComponentsPrompt?.(session);
+      if (apps && !apps.ok) return apps;
       const read = await readConversation();
       if (!read.ok) return read;
       const placed = await deps.workspaceData(
@@ -845,7 +851,10 @@ export function createTurnPreparer(deps: PreparerDeps): TurnPreparer {
       cutOffChecked.add(seat.session);
       return ok({
         prompt: {
-          workspace_kind_prompt: joinText(prompt.value, pluginText.system),
+          workspace_kind_prompt: joinText(
+            joinText(prompt.value, apps?.value ?? ""),
+            pluginText.system,
+          ),
           // 정본 이름이다. model에는 wire 이름으로 간다.
           tools: fixed.definitions.map((tool) => ({
             name: tool.name,

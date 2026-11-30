@@ -19,7 +19,7 @@ export const MESSAGE_BODY_OWNER_KIND = "message";
 export const MESSAGE_BODY_FIELD = "body";
 const encoder = new TextEncoder();
 
-// `visual.show`가 대화에 보이는 앱 카드. view는 앱 선언 화면 key다.
+// 저장된 옛 앱 카드는 대화를 읽어 낼 때 부품 하나짜리 surface가 된다.
 const appCardFields = {
   kind: z.literal("app_card"),
   app: idSchema("app"),
@@ -27,7 +27,6 @@ const appCardFields = {
   // 카드 화면 선언의 params schema를 통과한 인자. 옛 message에는 없다.
   params: jsonObjectSchema.optional(),
 };
-const appCardPartInputSchema = z.strictObject(appCardFields);
 const appCardPartSchema = z.object(appCardFields);
 
 // surface의 판 번호. 1부터 오르고 판마다 혼자 그려진다.
@@ -117,7 +116,6 @@ const resourcePartFields = {
 
 const messagePartInputSchema = z.discriminatedUnion("kind", [
   textPartInputSchema,
-  appCardPartInputSchema,
   reasoningPartInputSchema,
   harnessToolPartInputSchema,
   shellPartInputSchema,
@@ -143,7 +141,6 @@ const messagePartSchema = z.discriminatedUnion("kind", [
 ]);
 const agentPartInputSchema = z.discriminatedUnion("kind", [
   textPartInputSchema,
-  appCardPartInputSchema,
 ]);
 const machinePartInputSchema = z.discriminatedUnion("kind", [
   textPartInputSchema,

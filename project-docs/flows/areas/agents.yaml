@@ -1663,11 +1663,11 @@ flows:
     actor: system
     entries: [system:agent-definition-data-steps]
     boundary: [agents, storage]
-    code: [packages/core/lophn-agent/agents/handle-step.ts, packages/core/lophn-agent/agents/runtime-custom-step.ts, packages/core/lophn-agent/agents/tools-no-commands-step.ts, packages/core/lophn-agent/agents/avatar-step.ts, packages/core/lophn-agent/agents/domains-field-step.ts, packages/core/lophn-agent/agents/skills-off-step.ts]
+    code: [packages/core/lophn-agent/agents/handle-step.ts, packages/core/lophn-agent/agents/runtime-custom-step.ts, packages/core/lophn-agent/agents/tools-no-commands-step.ts, packages/core/lophn-agent/agents/tools-no-visual-step.ts, packages/core/lophn-agent/agents/avatar-step.ts, packages/core/lophn-agent/agents/domains-field-step.ts, packages/core/lophn-agent/agents/skills-off-step.ts]
     steps:
       - 기동 때 data step agents.handle이 먼저 돈다. name을 handle로 채운다(handle이 있거나 name이 없으면 두고 고치지 않는다)
       - "agents.runtime-custom이 frontmatter의 `runtime: bare`를 `runtime: custom`으로 옮긴다(그 한 줄만 고친다)"
-      - "agents.tools-no-commands가 정의 `tools`에서 lophn 명령·앱 command 이름(내장 tool, MCP, extension tool이 아닌 것)을 뺀다. 다 빠지면 칸을 지운다"
+      - "agents.tools-no-commands가 정의 `tools`에서 lophn 명령·앱 command 이름(내장 tool, MCP, extension tool이 아닌 것)을 뺀다. 다 빠지면 칸을 지운다. agents.tools-no-visual이 옛 surface tool 이름을 빼고 나머지 정의와 본문을 보존한다"
       - "agents.avatar가 frontmatter 최상위의 옛 `profile:` 키를 `avatar:`로 옮긴다(키 한 줄만 고치고 값과 나머지 bytes는 그대로 둔다)"
       - agents.drop-domains가 옛 domains 칸을 지운다
       - agents.skills-off가 옛 skills를 skills_off로 옮긴다. 옮기기 전에 받던 skill이 그대로 받아지도록 끈 이름을 적는다

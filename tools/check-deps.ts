@@ -131,6 +131,8 @@ function coreModule(path: string): string | undefined {
 // 그 guard는 apps 안의 file이라 바닥으로 옮기기 전까지 이 한 줄이다.
 const CORE_LAYER_EXCEPTIONS = new Set([
   "packages/core/plugins/ui-build.ts\0packages/core/apps/releases/ui-build/staging-guard.ts",
+  // Surface writes revalidate against the active app declaration in the same ledger transaction.
+  "packages/core/lophn-agent/surfaces/commands.ts\0packages/core/apps/releases/store.ts",
 ]);
 function coreLayerViolation(file: string, target: string): string | undefined {
   if (CORE_LAYER_EXCEPTIONS.has(`${file}\0${target}`)) return;

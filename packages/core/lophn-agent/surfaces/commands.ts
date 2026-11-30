@@ -1,4 +1,10 @@
 import { ok, type Result } from "../../../base/mod.ts";
+import {
+  appCatalog,
+  appOfCatalog,
+  foldSurface,
+  KIT_CATALOG,
+} from "../../../protocol/a2ui/mod.ts";
 import { parseActor } from "../../../protocol/base/mod.ts";
 import {
   showSurface,
@@ -10,6 +16,7 @@ import type {
   RequestContext,
   Tx,
 } from "../../../protocol/server/mod.ts";
+import { loadActiveDeclaration } from "../../apps/releases/store.ts";
 import { reject, sessionNotFound } from "../session/guards.ts";
 import { bodyBlob, insertAgentMessage } from "../session/message-commands.ts";
 import { imageReferenced } from "../session/message-images.ts";
@@ -63,11 +70,30 @@ function post(
   if (last?.invalid === true) {
     return reject("conflict", "the surface was hidden by a rewind");
   }
-  const next = nextSurface(
-    input,
-    last === null ? null : baseOf(last.revision, parseStored(last.messages)),
-    input.session,
-    (hash) => imageReferenced(tx.sql, input.session, hash),
+  const base =
+    last === null ? null : baseOf(last.revision, parseStored(last.messages));
+  const folded = "messages" in input ? foldSurface(input.messages) : null;
+  const components = folded?.ok
+    ? [...folded.value.components.values()]
+    : [
+        ...(base?.state.components.values() ?? []),
+        ...("components" in input ? (input.components ?? []) : []),
+      ];
+  const catalogIds = new Set([
+    folded?.ok ? folded.value.catalogId : base?.state.catalogId,
+    ...components.map((component) => component["@catalogId"]),
+  ]);
+  const catalogs = [KIT_CATALOG];
+  for (const id of catalogIds) {
+    const app = appOfCatalog(id);
+    if (app === undefined) continue;
+    const active = loadActiveDeclaration(tx.sql, app);
+    if (!active.ok) return active;
+    const declared = active.value?.declaration.components;
+    if (declared?.length) catalogs.push(appCatalog(app, declared));
+  }
+  const next = nextSurface(input, base, catalogs, (hash) =>
+    imageReferenced(tx.sql, input.session, hash),
   );
   if (!next.ok) return next;
 

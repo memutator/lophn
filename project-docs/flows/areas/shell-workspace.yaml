@@ -1902,7 +1902,7 @@ flows:
     steps:
       - "사람이 preview 탭에서 설정 shell.devices의 기기를 고르거나 agent의 tab open --device 요청이 오면 창이 surface-emulate로 view session과 기기(없으면 null)를 보낸다"
       - "main이 그 view session이 mode preview인 앱 view인지 찾는다. 앱 live view와 다른 종류에는 걸지 않는다"
-      - "기기가 있으면 DevTools가 열려 있지 않은지 보고 driver와 같이 쓰는 debugger를 붙여 크기와 DPR, touch, user agent를 건 뒤 page를 다시 load한다"
+      - "기기가 있으면 DevTools가 열려 있지 않은지 보고 driver와 같이 쓰는 debugger를 붙여 크기와 DPR, touch 지원 정보, user agent를 건 뒤 page를 다시 load한다. 마우스 입력과 cursor는 데스크톱 동작을 따른다"
       - "null이면 건 적 있을 때만 풀고 page를 다시 load한다"
       - "건 뒤 사람이 DevTools를 열면 debugger가 떨어져 기기가 풀린다. main이 건 상태와 debugger 주인을 비우고 shell:surface-emulation으로 모든 창에 그 view session을 알리며, 그 view session의 preview 탭이 Desktop으로 돌아가 DevTools 안내를 보인다"
     outcomes:

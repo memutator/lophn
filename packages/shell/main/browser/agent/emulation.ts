@@ -77,9 +77,6 @@ export function createEmulation(
           await page.send("Emulation.setTouchEmulationEnabled", {
             enabled: false,
           });
-          await page.send("Emulation.setEmitTouchEventsForMouse", {
-            enabled: false,
-          });
           await page.send("Emulation.setUserAgentOverride", { userAgent: "" });
           await reload(page);
         } catch {
@@ -104,13 +101,11 @@ export function createEmulation(
           deviceScaleFactor: device.dpr,
           mobile: true,
         });
+        // Mouse-to-touch emulation changes the cursor on the shell's shared input
+        // router. Expose touch capabilities without changing mouse input.
         await page.send("Emulation.setTouchEmulationEnabled", {
           enabled: true,
           maxTouchPoints: 5,
-        });
-        await page.send("Emulation.setEmitTouchEventsForMouse", {
-          enabled: true,
-          configuration: "mobile",
         });
         await page.send("Emulation.setUserAgentOverride", agent);
         await reload(page);

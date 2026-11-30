@@ -98,6 +98,8 @@ publish는 같은 규칙을 폴더 `@lophn/cap-*` 의존에 적용해 낸 `permi
 - 내장 SDK의 판을 올리면 `migrate-sdk` 메모를 쓴다(`sdk-note` skill). `app.sdk_status`가 앱의 켜진 release가 봉인한 `@lophn` 판을 설치된 판, 지원 하한(`lophn.supported_from`)과 견줘 단계(`required`: 하한보다 옛 판, `available`: 하한 위지만 지금 판보다 옛 판, `current`)와 읽을 메모 file 이름을 낸다. `@me`는 보지 않는다.
 - `@me` 판은 메모가 없다. 낸 앱이 그 판을 쓰는 앱(`packages.usage`, `package.read`의 `used_by`)의 lophn에게 `spawn`이나 `message`로 알리고, 소비 앱이 두 곳의 pin을 같이 올린다.
 
+앱 선언은 `@lophn/declaration` 7.0.0부터 데스크톱 화면 `screen`, 폰 화면 `phone_screens`, 대화의 앱 부품 `components`, shell 기여 `plugin`을 쓴다. 지원 하한은 7.0.0이다. 활성화할 때 봉인한 선언을 검사하며 6.x 모양이면 시작하기 전에 멈춘다. 앱을 다시 release하면 새 선언으로 봉인된다. 저장된 release 행은 ledger step으로 옮기고 준비 시점의 hash를 지킨다.
+
 ## 경계와 계약
 
 - boundary: `package-registry`(판 목록, 읽기 전용 설치 사본, 사용자 package 받기), `user-package`, `sdk`, 공개 계약 `package-spi`(package 한 판의 계약), `sdk-api`.

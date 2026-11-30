@@ -22,7 +22,7 @@
 ## 모델
 
 ```
-앱 선언: 화면 {key, places: ["phone"], path} ─ 앱 source: 화면마다 React Native 화면 하나
+앱 선언: phone_screens의 {key, label, path, params?} ─ 앱 source: 화면마다 React Native 화면 하나
    │ release prepare (core, 신뢰된 build. 앱 code는 묶일 뿐 실행되지 않는다)
    ▼
 release bundle: screens/<key>/ { phone.js, phone.json(manifest), index.html + preview.js(desktop preview용) }
@@ -32,7 +32,7 @@ release bundle: screens/<key>/ { phone.js, phone.json(manifest), index.html + pr
    └─ lophn tab open --preview <app> --screen <key> ──▶ desktop의 react-native-web 에뮬레이션 틀
 ```
 
-- **`phone` 자리.** 한 화면의 `places`는 `["phone"]` 하나뿐이다. 앱 하나가 desktop 화면과 폰 화면을 같이 갖고 서로 다른 source이며 operation과 data는 하나다. 폰 화면이 있는 앱만 폰의 앱 목록에 든다. 기본 앱 template은 폰 의존이 없고 agent가 폰 화면을 더할 때 의존을 더한다.
+- **폰 화면.** 선언은 React Native 화면을 `phone_screens`에 둔다. 앱 하나가 desktop 화면과 폰 화면을 같이 갖고 서로 다른 source이며 operation과 data는 하나다. 폰 화면이 있는 앱만 폰의 앱 목록에 든다. 기본 앱 template은 폰 의존이 없고 agent가 폰 화면을 더할 때 의존을 더한다.
 - **기준 폰.** 사람이 명단에 들인 폰 가운데 기준(`primary`) 하나다. kind `phone`인 기기만 기준이 된다: 이 컴퓨터에 처음 붙은 폰이 기준이 되고, 다른 컴퓨터가 기기로 붙어도 기준과 preview 기기 화면(`shell.devices`)은 그대로다(`remote.md`의 "기기 kind"). agent가 read `apps/phone_target`(CLI `lophn app phone-target`)으로 이름(명단의 이름. 어느 컴퓨터에서 바꿔도 같다), OS, 크기, DPR을 읽는다. 기기 id와 공개 key는 내지 않는다. 크기는 CSS px의 폰 화면 전체라 lophn의 top bar 아래 쓸 수 있는 높이는 더 작다. 기기가 없으면 `device`가 null이고 agent는 사람에게 pairing을 청한다. 기준 폰이 바뀌면(새로 pairing하거나 기준을 바꾸면) 폰 화면이 있는 앱 수를 notice 한 줄(kind `phone_changed`)로 알린다. 알리기만 하고 다시 그리지 않는다.
 - **build.** release prepare가 폰 화면마다 같은 source를 두 번 묶는다. 폰용 `phone.js`는 즉시 실행 함수 하나의 plain JS(es2015, minify, source map 별도, 2 MiB 한도)이고 진입이 평가 전체를 try/catch로 감싸 오류를 guest의 `fatal`로 넘긴다. 화면이 import할 수 있는 bare module은 목록(`PHONE_HOST_MODULES`: `react`, `react/jsx-runtime`, `react-native`, `react-native-svg`, `react-native-safe-area-context`, `lucide-react-native`, `@lophn/ui-native`, `@lophn/app-ui-native`)뿐이고 이것은 build가 external로 두며 폰의 base bundle이 내준다. 이 밖의 bare import는 앱 자기 npm 의존(순수 JS)이면 묶고, desktop용(`react-dom`, `@lophn/ui`, `@lophn/app-ui`), 목록 밖의 `react-native*`·`expo*`, 목록 module의 sub-path, node 내장, staging 밖으로 풀리는 file은 `file:line:column: reason` 한 줄로 실패한다. desktop preview용 `index.html`과 `preview.js`는 react-native-web으로 묶는다. 폰 화면의 선언과 source는 양쪽으로 맞아야 하고(선언했는데 source가 없다, source가 있는데 선언이 없다, 한 key에 desktop 화면 source와 폰 화면 source가 같이 있다) 어긋나면 준비가 실패한다.
 - **설치 비용.** 폰 화면이 있는 앱은 kit과 peer(`react-native` 등)와 `react-native-web`을 모두 `devDependencies`에 둔다. 준비가 폰 화면을 지은 뒤 `devDependencies`를 `npm prune --omit=dev`로 빼서 sealed bundle에 backend가 쓰는 의존만 남긴다. 이 앱의 측정: prune 뒤 51 MB·5,440 file, 안 하면 471 MB·45,890 file로 bundle 한도(256 MiB, file 10,000개)를 넘는다. kit을 `dependencies`에 두면 npm이 peer를 production으로 깔아 prune 뒤에도 남으므로 준비가 한 줄 오류로 거절한다.
@@ -93,7 +93,7 @@ release bundle: screens/<key>/ { phone.js, phone.json(manifest), index.html + pr
 
 - 폰의 surface 줄은 desktop 대화 화면(`AgentView`)을 쓰지 않고 폰 kit의 부품 짝으로 그린다. 이유: 같은 해석기와 같은 core 검사를 쓰되 폰은 webview 없이 React Native로 그리므로 부품만 따로 둔다. 쳐 둔 값을 줄이 가상화로 잃는 것은 desktop과 같다. (agent, 2026-11-29)
 - 폰 화면은 폰 UI kit으로 쓴 React Native이고 desktop 화면과 다른 source다. 한 화면이 반응하지 않는다. 폰 앱은 앱마다 native build 없이 그 bundle을 받아 돈다. 이유: scroll, keyboard, gesture가 폰다워야 하고 web 화면을 WebView에 넣은 길은 폰답지 않았다(`remote.md`). 앱 하나가 두 화면을 갖고 operation과 data는 하나다. (사람, 2026-11-15)
-- `phone`은 `places`에 혼자 선다. 이유: source가 DOM이 아니라 RN이라 desktop 자리와 한 key에 두 program을 두지 않는다. (agent)
+- 폰 화면을 `phone_screens`에 선언한다. 폰 build는 React Native source를 묶는다. (agent)
 - view binding은 core가 쥐고 신원은 host가 붙인다. 이유: desktop과 폰이 같은 로직을 두 벌 들지 않게 하고, page가 낸 값을 신원으로 믿지 않게 한다. 버린 안: host마다 binding을 들기(shell main의 옛 로직을 폰에 다시 쓰는 것). (agent)
 - 폰 화면은 폰 앱 안의 따로 띄운 React Native runtime(guest)에서 돌린다. `@callstack/react-native-sandbox`를 spike가 쓴 판으로 고정하고 변경은 fork가 아니라 저장소의 patch로 두어 설치 때 적용한다. 이유: 격리(호스트 전역, 보안 저장소, file system에 닿지 않는다)와 native 느낌(scroll, keyboard, gesture)을 둘 다 얻고 spike에서 실제로 돌았다. 버린 안: react-native-web을 WebView에 그리는 길(native 느낌을 잃는다. roadmap의 fallback으로만 남는다). (agent, spike 판정)
 - bundle은 둘로 나눈다. 폰 앱이 컴파일해 싣는 base(React, React Native, kit, 아이콘, hook)와 core가 앱 release마다 esbuild로 짓는 작은 plain JS 화면 bundle. core는 Hermes bytecode를 만들지 않는다. 이유: `hermesc` binary를 core가 들어야 하고, 작은 plain JS는 release build에서 83–117 ms 안에 `running`이 되었다. (agent, spike 판정)

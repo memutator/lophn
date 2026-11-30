@@ -103,7 +103,7 @@ core는 daemon main thread, writer·reader Worker, I/O child process, agent runt
 |---|---|---|
 | 장치 | `lophn-agent` | agent loop, tool registry·schema 검사·Gate 연결, tool 등록 계약(`agent-tool-spi`), prompt 조립 틀(층, 예산, cache marker), provider·model 호출 |
 | 범용 능력 | `lophn-agent` | file, shell, web, call, ask, MCP, skill, `lophn` tool |
-| feature module tool | 그 feature module | 앱 카드·visual 같은 apps의 tool. workflow·job·release·package·preview 등은 별도 tool이 아니라 `lophn` tool이 부르는 CLI 명령 표로 닿는다 |
+| feature module tool | 그 feature module | 앱 부품을 담은 surface, workflow·job·release·package·preview 등은 `lophn` tool이 부르는 CLI 명령 표로 닿는다 |
 | workspace 종류 층 | `agent-workspaces` | workspace 종류별 tool 목록과 순서, credential의 workspace 몫, 제품 고정 규칙과 workspace 종류 지침, workspace 정보, file tool hook, workspace 폴더 규칙, data root 아래 자리, Home·project·앱 설정 층, 지침 읽기 규칙, session 이름 풀기, 내장 skill |
 
 - harness는 tool을 등록받은 목록으로만 안다. core main이 범용·feature module·workspace 종류 층의 tool 정의를 모아 workspace 종류 층이 정한 순서로 harness에 넘긴다. workspace 종류별 tool 목록, prompt, workspace 재료, credential 상한도 조립이 그 층에서 꽂는다. 순서가 바뀌면 같은 재료가 같은 bytes가 아니게 되므로 순서는 값으로 고정한다.

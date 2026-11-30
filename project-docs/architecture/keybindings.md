@@ -1,18 +1,18 @@
 # keybindings
 
-desktop 창의 단축키 설계다. 사람이 누른 키는 창마다 한 곳이 받아 맞추고, 맞은 키는 command id로 바뀌어 그 일을 가진 기능으로 간다. 키는 command에 붙고, command는 shell 내장 표, extension manifest, 앱 선언이 낸다. 같은 키를 여러 곳이 원할 때 누가 이기는지는 key context(focus가 있는 곳)가 정한다. 사람은 Settings › Keyboard에서 키를 보고 바꾸고, 바꾼 키는 창과 main에 같이 덮인다.
+desktop 창의 단축키 설계다. 사람이 누른 키는 창마다 한 곳이 받아 맞추고, 맞은 키는 command id로 바뀌어 그 일을 가진 기능으로 간다. 키는 command에 붙고, command는 shell 내장 표, 기계 plugin, 앱의 plugin 선언이 낸다. 같은 키를 여러 곳이 원할 때 누가 이기는지는 key context(focus가 있는 곳)가 정한다. 사람은 Settings › Keyboard에서 키를 보고 바꾸고, 바꾼 키는 창과 main에 같이 덮인다.
 
 ## 문제
 
 - 키 판정과 기능의 일이 한 component에 묶이면 다른 소비자(팔레트, context menu, 사용자 설정)가 같은 일을 부를 길이 없고, 사람이 키를 볼 곳도 바꿀 길도 없다.
 - 키가 닿는 곳이 여럿이다. OS 전역 키, 창의 renderer, `<webview>` guest(앱·artifact·browser page), native popup·DevTools, macOS의 menu key equivalent가 서로 다른 순서로 키를 먼저 가져간다. 한 곳에서만 받으면 page에 focus가 있을 때 탭 키가 shell에 닿지 않거나, 앱이 창을 닫아 버린다.
 - 같은 키가 화면마다 다른 뜻이다. 터미널의 Ctrl+W는 shell로, harness GUI의 Ctrl+C는 그 CLI의 뜻으로, 입력칸의 Esc·Enter·화살표는 그 칸의 뜻으로 가야 한다. 이것을 짐작이 아닌 규칙으로 갖지 않으면 키를 빼앗거나 놓친다.
-- 사람이 바꾼 키, extension·앱이 내는 키, 표의 기본 키가 부딪힌다. 겹침을 알려 주지 않으면 사람이 단 키가 조용히 돌지 않는다.
+- 사람이 바꾼 키, plugin 기여가 내는 키, 표의 기본 키가 부딪힌다. 겹침을 알려 주지 않으면 사람이 단 키가 조용히 돌지 않는다.
 
 ## 목표와 비목표
 
-- 목표: 키를 받고 맞추고 부르는 길이 창마다 하나다. command의 일은 기능이 갖는다. 팔레트·menu·사용자 설정이 같은 command id를 쓴다. 사람이 키를 바꾸고 겹침을 알아챈다. extension과 앱도 key를 낼 수 있다.
-- 비목표: `when` 식 언어(command마다 `when` 함수 하나, context는 DOM 속성 이름뿐), 세 타 이상의 연속 key, 전역 팔레트 키 바꾸기와 extension·앱의 OS 전역 키(OS 등록이라 창 안 길과 다르다), 각 CLI 자신의 key 설정 file 읽기(CLI 기본 key와 lophn Settings만 쓴다), harness마다 따로 키 바꾸기, 팔레트의 "모든 command 실행" 목록(행동 행 몇 개의 hint만 표의 키로 보인다), 바인딩 소유자(extension)별 일괄 해제, component 안에서만 뜻이 있는 키(목록·slash menu의 화살표, popover를 닫는 Esc)를 표에 올리는 것(그 component가 받는다).
+- 목표: 키를 받고 맞추고 부르는 길이 창마다 하나다. command의 일은 기능이 갖는다. 팔레트·menu·사용자 설정이 같은 command id를 쓴다. 사람이 키를 바꾸고 겹침을 알아챈다. 기계 plugin과 앱도 key를 낼 수 있다.
+- 비목표: `when` 식 언어(command마다 `when` 함수 하나, context는 DOM 속성 이름뿐), 세 타 이상의 연속 key, 전역 팔레트 키 바꾸기와 plugin 기여의 OS 전역 키(OS 등록이라 창 안 길과 다르다), 각 CLI 자신의 key 설정 file 읽기(CLI 기본 key와 lophn Settings만 쓴다), harness마다 따로 키 바꾸기, 팔레트의 "모든 command 실행" 목록(행동 행 몇 개의 hint만 표의 키로 보인다), 바인딩 소유자(extension)별 일괄 해제, component 안에서만 뜻이 있는 키(목록·slash menu의 화살표, popover를 닫는 Esc)를 표에 올리는 것(그 component가 받는다).
 - 비목표: Settings에서 사람이 modifier 없는 두 타(`Escape Escape` 같은 것)를 새로 다는 것. 기본 key와 manifest keymap에서만 쓴다.
 
 ## 모델
@@ -26,7 +26,7 @@ desktop 창의 단축키 설계다. 사람이 누른 키는 창마다 한 곳이
  main의 창 입력 감시 ── 창의 모든 webContents(창 본문, <webview> guest, browser native popup·DevTools, overlay)
    표에서 main이 적힌 홑 타 binding과 사람이 단 app.panel:*만 본다
    browser page(view scheme이 아닌 것)만 context browser를 알고 browser.bookmark를 그 탭에 보낸다
-        │ shell:shortcut  payload는 binding id ("tab.close", "desk.nth:3", "palette.open", "app.panel:<app>:<surface>")
+        │ shell:shortcut  payload는 binding id ("tab.close", "desk.nth:3", "palette.open", "app.panel:<app>")
         ▼
  renderer 창 ──▶ command registry ── id → handler
                        ▲
@@ -38,10 +38,10 @@ desktop 창의 단축키 설계다. 사람이 누른 키는 창마다 한 곳이
 
 ### command id와 binding id
 
-- command id는 내장이면 표의 이름 그대로다(`tab.close`, `files.quick-open`, `agent.rewind`). extension이 낸 것은 `ext.<extension id>.<name>`, 앱이 낸 것은 `app.<app id>.<name>`, 기계가 가진 plugin이 낸 것은 `plugin.<plugin>.<기여 id>`(기본 키는 기여의 `key`, palette 행동 행의 출처는 "Plugin: <이름>"), 지금 project의 project command가 내는 동적 id는 `project-command.<id>.run`·`project-command.<id>.stop`·`project-command.<id>.restart`다(기본 단축키는 없고 Settings › Keyboard에서 바인딩하며 Ctrl+K palette 행동 행에 hint로 보인다). 팔레트·menu·사용자 설정이 같은 id로 부른다.
+- command id는 내장이면 표의 이름 그대로다(`tab.close`, `files.quick-open`, `agent.rewind`). 앱이 낸 것은 `app.<app id>.<기여 id>`, 기계가 가진 plugin이 낸 것은 `plugin.<plugin>.<기여 id>`(기본 키는 기여의 `key`, palette 행동 행의 출처는 "Plugin: <이름>"), 지금 project의 project command가 내는 동적 id는 `project-command.<id>.run`·`project-command.<id>.stop`·`project-command.<id>.restart`다(기본 단축키는 없고 Settings › Keyboard에서 바인딩하며 Ctrl+K palette 행동 행에 hint로 보인다). 팔레트·menu·사용자 설정이 같은 id로 부른다.
 - 표의 줄에는 section(`tab`, `pane`, `desk`, `float`, `open`, `view`, `app`, `agent`, `terminal`, `browser`)이 있고 Settings › Keyboard가 그 순서로 묶는다. 기여한 command는 `contributed` section이고 이름은 manifest·선언의 `title`이다.
 - 번호가 붙는 command는 binding id에 번호가 붙는다: `tab.nth:3`, `pane.focus:1`, `desk.nth:2`. main이 renderer로 보내는 payload도 이 글자 하나라 arg를 실을 수 있다. 사람이 바꾸는 저장 단위도 binding id다. 화면은 command마다 한 줄이고 번호 줄은 modifier 하나를 받아 모든 번호에 붙인다(`Alt+0–9`). 같은 줄의 번호끼리는 겹쳐도 된다.
-- 앱 panel을 여는 키는 `app.panel:<app>:<surface>`다. 표에 줄이 없고 사람이 단 키에서만 생기며 section `app`, main이 먼저 받는 줄이다. 빠른 실행 pin과 상관없이 그 앱 panel 화면을 연다(pin 단추를 누른 것과 같다). 앱이 지워져도 저장된 키는 남고 Settings가 "없는 앱" 줄로 보여 지우게 한다.
+- 앱 panel을 여는 키는 `app.panel:<app>`다. 표에 줄이 없고 사람이 단 키에서만 생기며 section `app`, main이 먼저 받는 줄이다. 빠른 실행 pin과 상관없이 그 앱 panel 화면을 연다(pin 단추를 누른 것과 같다). 앱을 지울 때 그 앱의 panel 키와 command 기여 키도 지운다.
 - command 몇 가지의 뜻: `pane.*`는 고른 group 안의 칸을 가리킨다. `pane.focus:N`은 N번째 칸, `pane.focus-*`(Ctrl+Alt+화살표, mac은 Cmd+Alt+화살표)는 맞닿은 칸, `pane.swap-*`(Shift를 더한 것)는 맞닿은 칸과 tab 바꾸기, `pane.stack-*`는 한 칸에 쌓인 tab 돌려 보기, `pane.split`·`pane.split-down`은 다음 plain tab과 오른쪽·아래로 묶기다. `desk.next`·`desk.prev`·`desk.nth`는 DeskSwitcher의 목록 순서(사람이 만든 desk, 그다음 workflow desk)를 쓴다. `inbox.open`·`jobs.open`은 Inbox·Jobs 탭을 연다.
 - context menu 항목에는 같은 일의 command가 있다(`tab.close-others`, `pane.unsplit`, `pane.close-group`, `tab.float`, `desk.close` …). menu는 누른 tab에, command는 고른 tab에 한다. 작업대는 command를 menu 항목과 같은 동작으로 돌려 길이 하나다. menu·+ menu·빠른 실행·tooltip·팔레트 행동 행·desk 목록은 그 일의 지금 키를 보이고, Settings에서 키를 바꾸면 바로 따라 바뀐다.
 - 드물거나 지우는 일은 기본 키 없이 표에 있다. 사람이 Settings에서 단다.
@@ -51,7 +51,7 @@ desktop 창의 단축키 설계다. 사람이 누른 키는 창마다 한 곳이
 같은 context에서 앞 층이 이긴다.
 
 1. 사람이 바꾼 키. 저장은 선언 설정 `shell.keybindings`다.
-2. 등록한 키. extension manifest의 `contributes.commands`(→ `ext.<id>.<name>`)와 `contributes.keybindings`(내장 command에 붙인다), 앱 선언의 `keys`(→ `app.<app id>.<name>`, context `app:<app id>`).
+2. 등록한 키. 기계 plugin과 앱의 `command` 기여에 붙인 키다. 앱 page handler의 context는 `app:<app id>`다.
 3. 표의 기본 키.
 
 ### key context
@@ -107,7 +107,7 @@ OS마다 따로 저장하고(macOS의 Cmd 조합을 Linux에 옮기면 뜻이 �
 8. **터미널(context `terminal`) 안의 Linux·Windows Ctrl+글자 하나는 shell로 보낸다.** 예외는 palette·Home이다. main이 shell 창 본문에서도 이 둘은 늘 삼켜 보낸다(터미널 안에서도 팔레트가 열린다).
 9. **눌러 둔 반복은 부르지 않고 삼키기만 한다.** 반복을 넘기면 menu의 Close Window가 탄다. 반복은 연속 key를 시작하거나 끝내지 않는다(Esc를 누르고 있어도 Esc Esc가 되지 않는다).
 10. **main이 먼저 받는 키는 표의 `main`이 정한다.** tab 이동·닫기·다시 열기(`tab.next`·`tab.prev`·`tab.close`·`tab.reopen`·`tab.move-*`), `new.browser`, `desk.next`·`desk.prev`·`desk.nth`, `palette.open`, `home.open`, 모든 `app.panel:*`, browser page의 `browser.bookmark`다. 나머지는 page·앱이 쓰는 키를 빼앗지 않게 renderer만 받는다. `<webview>` guest나 native popup·DevTools에 focus가 있으면 renderer keydown이 못 받고, macOS menu key equivalent는 page keydown보다 앞선다. 이 키는 main이 삼켜 같은 command id로 보낸다. guest는 창의 자식 view가 아니라서 main이 guest의 host web contents로 그 창을 찾는다. 이렇게 받아야 macOS의 Cmd+W가 menu의 Close Window로 가지 않는다.
-11. **사람이 바꾼 키는 검사를 지난 것만 덮는다.** 표에 있는 id, `app.panel:*`, 꼴이 맞는 `ext.*`·`app.*`·`plugin.<plugin>.<id>`·`project-command.<id>.(run|stop|restart)` id와 읽을 수 있는 chord(한 타나 두 타, 한 id에 최대 4개)만 남긴다. 지금 기여되지 않은 동적 id(extension을 껐거나 앱·명령을 지움)의 값도 버리지 않는다. Settings는 "없는 command" 줄로 보여 지우게 하고, 다른 줄을 저장해도 그 값은 남는다. 저장 파일이나 IPC 값이 틀려도 그 줄만 표의 키가 되고 나머지 키는 산다. main도 같은 검사로 다시 거른다.
+11. **사람이 바꾼 키는 검사를 지난 것만 덮는다.** 표에 있는 id, `app.panel:*`, 꼴이 맞는 `app.*`·`plugin.<plugin>.<id>`·`project-command.<id>.(run|stop|restart)` id와 읽을 수 있는 chord(한 타나 두 타, 한 id에 최대 4개)만 남긴다. 지금 기여되지 않은 동적 id(plugin을 껐거나 release에서 기여가 빠짐)의 값도 버리지 않는다. Settings는 "없는 command" 줄로 보여 지우게 하고, 다른 줄을 저장해도 그 값은 남는다. 저장 파일이나 IPC 값이 틀려도 그 줄만 표의 키가 되고 나머지 키는 산다. main도 같은 검사로 다시 거른다.
 12. **빈 chord 목록은 키를 뺀 것이다.** 표와 같은 값은 저장에서 빠진다.
 13. **새 키는 받기 전에 본다.** 두 타면 타마다 본다. modifier 없는 키(F1~F12 빼고)는 입력칸 글자를 삼켜서 받지 않는다. 예약 키(전역 팔레트 키, 글자 편집 Ctrl/Cmd+A·C·V·X·Z와 redo, OS 키 Cmd+Q·H·M·Tab·Space, Cmd+Shift+3·4·5, Alt+F4, Alt+Tab)는 lophn이나 OS가 먼저 가져가서 거절한다. palette·Home·북마크·터미널 복사·붙여 넣기는 표의 줄이라 바꿀 수 있다. 다른 바인딩이 쓰는 키는 거절하지 않고 "바꾸기"를 준다. 이 줄에 달고 그 chord를 가진 다른 줄에서는 그 chord만 뺀 변경 하나로 저장한다. 겹침은 modifier 순서와 상관없이 본다.
 14. **겹침은 저장된 값에서도 본다.** 같은 platform·같은 context에서 두 binding이 같은 chord를 가지거나, 사람이 단 키가 예약 키와 같으면 겹침이다(표가 바뀌어 옛 사람 키와 새 기본 키가 부딪힌 경우). 다른 context인데 한쪽이 가리는 둘도 겹침이다: main이 먼저 받는 context 없는 줄은 같은 chord의 앱 key를 가리고(page가 받기 전에 main이 삼킨다), harness GUI keymap(context `<바깥>:<harness>`)은 그 context와 바깥 context의 같은 chord를 가린다(사람이 `agent.find`에 Ctrl+R을 달면 harness의 history 검색과 겹침으로 보인다). keymap끼리는 겹침으로 보지 않는다(Ctrl+C의 clear-input·interrupt처럼 조건으로 갈린다). chord마다 하나이고 겹친 id는 표 순서다. 겹치면 표 순서가 앞인 binding이 받는다. Settings › Keyboard는 맨 위에 겹친 수와 "겹친 것만 보기"를, 겹친 줄에 상대 이름과 빼기를 보인다. 번호 줄에서 빼기는 겹친 chord를 가진 번호의 id만 비운다. 기본 표에는 겹침이 없다. context가 다르면 같은 chord라도 겹침이 아니고, 두 타의 머리가 홑 binding과 같아도 겹침이 아니다. harness keymap은 겹침 검사에 들지 않고 `agent.*` 줄에 harness별 글로 보인다.
@@ -126,18 +126,20 @@ OS마다 따로 저장하고(macOS의 Cmd 조합을 Linux에 옮기면 뜻이 �
 - 선언 설정 `shell.keybindings`: `{ mac?: {binding id → chord[]}, other?: {binding id → chord[]} }`. id 글자 ≤160, chord 글자 ≤64, id당 chord ≤4, 항목 ≤256(표 약 90줄에 앱 단축키가 더해지는 수). `core`가 저장하고, 바꿀 때 binding id와 chord 글자를 shell과 같은 규칙으로 검사해 모르는 id와 읽을 수 없는 chord를 거절한다. shell은 읽을 때 같은 규칙으로 틀린 줄만 버린다(손으로 고친 file). plugin·앱 command도 같은 저장·같은 Settings 줄을 쓴다.
 - chord 글: 수정키(`Ctrl`·`Cmd`·`Alt`·`Shift`) `+` 물리 키 이름(`KeyX`, `Digit1`, `F5`, `Backquote`, `ArrowLeft`, `PageUp`, `Escape` …), 두 타는 공백 하나로 이은 것.
 - plugin의 `command` 기여: `{id, title, key?: {other, mac?}, context?, where}`. command id는 `plugin.<plugin>.<id>`이고 handler는 plugin ui 입구의 export다. 창 command와 session 줄 menu(`where`)에 선다([plugin.md](plugin.md)).
-- 앱 선언 `keys`(`@lophn/declaration`)와 `@lophn/app-ui`의 `useCommand`. command id `app.<app id>.<name>`, context `app:<app id>`.
+- 앱 선언의 `plugin.contributes` 안 `command` 기여. id는 `app.<app id>.<기여 id>`다. `app_page`는 `useCommand`로 등록한 page handler를 받고, `app_command`는 그 앱의 선언에 있는 command를 부른다.
 - harness GUI의 keymap은 기본 단축키 표가 harness마다 context `agentView:<harness>`에 낸다. 공통 `agent.*` command에 CLI 기본 key를 붙인다([harness-gui.md](harness-gui.md)).
 - DOM 속성: `data-key-context`(context 이름), `data-key-capture`(새 키를 받는 칸).
+
+옛 설정은 `shell.keybindings-no-ext`가 옮긴다. `ext.harness-gui.rewind`는 `agent.rewind`로 옮기고 그 자리에 이미 사람이 고른 키가 있으면 그 값을 유지한다. 다른 `ext.*` id는 지운다.
 
 ## 결정
 
 - 키 판정을 command registry와 keybinding service 한 곳으로 모은다. 이유: 키 판정과 기능의 일이 한 component에 묶여 다른 소비자(팔레트, menu)가 같은 command를 부를 길이 없었다. VS Code처럼 키 입력을 중앙에서 받고 command의 일은 기능이 갖는 중간 구조를 사람이 요청했다. (사람, 0.10.0)
-- command id는 표의 이름 그대로다. id 공간을 새로 만들지 않는다. extension·앱은 `ext.`·`app.` 접두사로 같은 공간에 낸다. (agent)
+- command id는 표의 이름 그대로다. id 공간을 새로 만들지 않는다. 기계 plugin과 앱은 `plugin.`·`app.` 접두사로 같은 공간에 낸다. (agent)
 - context는 등록 저장소가 아니라 DOM 속성이고 `when`은 함수 하나다(식 언어 없음). 이유: focus가 이미 DOM에 있어서 화면이 자기 요소에 이름을 달면 끝이고 떼어 낼 때 풀 것이 없다. Claude CLI·Codex·emdash도 화면에 뜬 UI가 context를 켜는 같은 꼴이다. 처음에는 context key 식, 우선순위 수, extension 소유권을 모두 넣지 않고 `when` 함수와 "나중 것 먼저"만 뒀고, 이후 context·연속 key·extension 소유 binding을 더하면서도 식 언어는 버린 채로 둔다. (사람 0.22.0, 처음 (agent) 0.10.0)
 - main → renderer payload를 command 이름이 아니라 binding id 글자 하나로 한다. 이유: command 이름만으로는 arg를 실을 수 없어 `desk.nth`·`app.panel`을 main이 보낼 수 없었다. 그래서 main용 command type 목록을 따로 두지 않고 표의 `main`만 본다. (agent, 0.18.0)
 - main이 먼저 받는 키를 키 표의 `main`으로 정한다. 이유: macOS는 menu key equivalent가 page keydown보다 앞서 renderer의 `preventDefault`로 막히지 않는다. main의 입력 감시는 page keydown과 menu 단축키를 함께 막는다. 그러나 Linux·Windows에서 shell renderer 자신의 키는 main이 삼키지 않는다. 터미널의 Ctrl+W를 shell로 보내야 해서다. 버린 안: application menu를 직접 짜서 Cmd+W를 받기(macOS에서 menu를 없애면 Cmd+C/V/Z가 죽고, Edit role을 지키며 새로 짜면 mac에서 눈으로 확인하지 못한 채 menu 전체를 바꾸게 된다). tab 키는 page가 받지 않는다(Chrome과 같다). (agent, 0.2.0·0.4.0)
-- 앱 단축키는 표 밖의 동적 binding으로 두고 같은 `shell.keybindings`에 저장한다. 이유: 설치된 앱이 사람마다 달라서다. 겹침 판정과 main 통로를 그대로 쓰고, extension·앱 command도 같은 Settings 줄을 쓴다. 그래서 저장 모양은 바뀌지 않아 migration이 없다. (agent, 0.18.0·0.22.0)
+- 앱 단축키는 표 밖의 동적 binding으로 두고 같은 `shell.keybindings`에 저장한다. 이유: 설치된 앱이 사람마다 달라서다. 겹침 판정과 main 통로를 그대로 쓰고, plugin과 앱 command도 같은 Settings 줄을 쓴다. (agent, 0.18.0·0.22.0)
 - 앱 key의 `when`은 guest 안에서 판정한다. 앱 key는 홑 타이고 modifier나 F1~F12가 있어야 한다. browser 탭에는 넣지 않는다. (agent, 0.22.0)
 - 표 밖에서 keydown을 직접 듣던 곳(composer Enter·Esc, 찾기 Ctrl+F, thread index Alt+↑↓, palette·Home, 북마크, 터미널 복사·붙여 넣기)을 command로 옮긴다. 이유: 사람이 바꿀 수 있고 겹침 검사에 잡힌다. service가 `document` capture에서 먼저 받으므로 화면 component의 `onKeyDown`보다 앞서고, 제 뜻의 Esc·Enter·화살표를 쓰는 요소는 `modal`·`slashMenu` context로 그 키를 가진다. 처음에는 찾기·북마크를 표에 올리지 않았다(편집기·browser 탭의 Ctrl+F·Ctrl+D와 부딪히고 터미널 Ctrl+D는 EOF라서). 지금은 표에 올리고 `terminal`·`browser`·`agentView` 같은 context로 키를 갈랐다. (agent, 0.22.0)
 - harness GUI 안에서는 그 CLI의 key가 lophn 탭·창 key와 desktop 관례보다 먼저다. 터미널에서 Ctrl+글자가 PTY로 가는 것과 같다. Ctrl+C는 글을 골랐으면 복사, 아니면 CLI 동작이다. CLI key 설정 file은 읽지 않는다. (사람, 2026-11-08)

@@ -53,7 +53,7 @@
 | `app_unavailable` | 앱이 사용 불가가 됨(시작 실패, crash loop, 예기치 않은 종료, activation의 복원 실패·종료 확인 불가). 같은 사실의 재전송은 쓰지 않는다 | `app_unavailable`(앱마다 한 줄. 되풀이되면 그 줄을 안 읽음으로 되돌린다) |
 | `app_data_migrated`, `app_data_restored` | 앱 data migration이 적용됨, 백업에서 복원됨. 복원은 새로 기록할 때만 | 없음 |
 | `lophn_updated` | 제품 판이 바뀐 기동(아래 "제품 판 marker") | 없음 |
-| `phone_changed` | 사람의 기준 폰이 바뀜(새 pairing이나 기준 바꾸기. `devices`의 `is_primary` 기기 id가 core가 마지막으로 본 id와 달라짐, 지운 뒤 다른 기기가 기준이 된 것 포함. 이름 바꾸기와 연결 갱신은 id가 같아 알리지 않는다). 폰 화면(`places`에 `phone`)을 가진 활성 앱이 하나 이상일 때만 앱 없는 줄 하나 | `phone_changed`(되풀이를 한 줄로 합친다) |
+| `phone_changed` | 사람의 기준 폰이 바뀜(새 pairing이나 기준 바꾸기. `devices`의 `is_primary` 기기 id가 core가 마지막으로 본 id와 달라짐, 지운 뒤 다른 기기가 기준이 된 것 포함. 이름 바꾸기와 연결 갱신은 id가 같아 알리지 않는다). 폰 화면(`phone_screens`)을 가진 활성 앱이 하나 이상일 때만 앱 없는 줄 하나 | `phone_changed`(되풀이를 한 줄로 합친다) |
 | `app_sync_away` | sync 폴더로 data를 주고받는 앱(선언의 `sync`가 표를 보냄)이 이 컴퓨터에서 다른 기계의 흔적 정리 경계(horizon) 밖으로 떨어졌거나, 내보내기가 이 컴퓨터의 변경을 held로 두었음(`architecture/folder-sync.md`). held 수가 늘면 다시 쓴다. 떨어져 있음이 끝나거나 사람이 held를 풀어 수가 줄면 같은 줄을 "따라잡았다"로 바꾼다 | `app_sync_away`(앱마다 한 줄) |
 | `files_received` | 다른 컴퓨터가 보낸 file(`lophn send`, `spawn --on --attach`)이 이 컴퓨터 inbox에 다 내려옴(`folder-sync.md`). params는 `{from, files}`, action은 `reveal_received_files`. 그 file을 첨부로 실은 call을 먼저 받아 기다리던 session이 있으면 같은 command가 그 session에 program 알림(`files_arrived`)을 넣어 깨운다 | transfer id |
 | `sdk_update_needed` | 제품 판이나 설치된 SDK 판이 바뀐 기동의 SDK 감지(`architecture/ui-kit.md`의 "SDK 상태 read"와 "SDK 업데이트 감지와 맡기기"). 필수 SDK가 있거나 아직 검토하지 않은 SDK 메모(`unreviewed`)가 있는 앱이 하나라도 있을 때 앱 없는 줄 하나 | `sdk_update_needed`(다음 기동이 개수를 새로 쓰고 안 읽음으로 되돌린다) |
@@ -175,9 +175,9 @@ desktop Inbox는 큰 주제로 가른 탭 셋이고 탭 이름 옆 수가 그 �
 - **SDK**: `@lophn/cap-notify`. `notify({ title, body?, key?, persistent? })`(1.2.0부터 persistent. 기본은 휘발), `setTray`·`clearTray`(1.1.0부터), `setWidget`·`clearWidget`(1.3.0부터). broker 경로는 `/_lophn/broker/notify/send`, `/_lophn/broker/notify/tray`, `/_lophn/broker/notify/widget`이다.
 - **grant**: `notify.send`(scope 없음). Access 탭에 "notifications" 줄로 보이고 거둘 수 있다.
 - **ledger**: 표 `notices`, 표 `core_meta`(`product_version`, `sdk_versions`). step `apps.notices.unified`는 앱 팀 목록이 아니라 `notices` wiring에 있다(낸 때 step 목록의 끝에 붙어야 했다). 그 뒤에 낸 step은 이 wiring이 아니라 WIRINGS 맨 뒤 wiring에 붙는다.
-- **설정**: `shell.tray_off`, `shell.tray_order`. 앱을 지우면(`app.delete`) 둘에서 그 앱이 빠진다.
+- **설정**: `shell.tray_off`, `shell.tray_order`. 두 목록은 `{app, contribution}`을 저장한다. 앱을 지우면(`app.delete`) 둘에서 그 앱이 빠진다.
 - **shell main**: toast·OS 알림 규칙(위 "지키는 것" 9)과 NoticeTarget(`app` 그 앱 공간, `inbox`)이다. 창과 잇는 IPC channel은 `shell:notice-visible`(그 session 탭이나 앱 화면이 창에 보이는지), `shell:notice-open`(toast를 눌렀다), `shell:notice-toast`와 `shell:notice-reveal`(main이 창에 보낸다)뿐이다. 못 본 끝을 나르던 `shell:notice-unseen-get`, `shell:notice-unseen`, `shell:notice-dismiss`는 없다. renderer가 core의 `unseen/list`와 `unseen/dismiss`를 직접 부른다. shell main은 보이는 것을 core에도 알린다(`presence/report`).
-- **화면 선언**: `tray` 자리와 `tray: {width?, height?}`는 `architecture/app-call.md`의 선언 계약이다.
+- **화면 선언**: `plugin.contributes`의 `tray` 기여가 화면을 열고 `app_screen.size: {width?, height?}`가 popup 크기를 정한다.
 
 ## 결정
 

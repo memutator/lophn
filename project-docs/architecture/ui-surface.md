@@ -5,7 +5,7 @@ agent가 대화 안에 화면(surface)을 짜서 보이고, 사람이 그 화면
 ## 문제
 
 - "후보 셋을 표로 견주고 하나 골라 줘", "이 설정 값들을 확인하고 고쳐서 보내 줘" 같은 일이 긴 글과 글 답으로 오간다. 사람은 표를 글로 읽고 값을 글로 되돌려 쓰고, agent는 그 글을 다시 해석한다.
-- 지금 길 셋이 이 자리를 채우지 못한다. 앱 카드(`visual.show`)는 앱이 미리 만들어 release한 화면만 띄운다. artifact는 탭으로 따로 열고 사람이 누른 것이 agent에게 돌아가지 않는다. 질문 카드(`ask`)는 고정 모양(질문, 보기, 글 답)이다.
+- 앞서 쓰던 세 길은 이 자리를 채우지 못했다. 앱 카드(`visual.show`)는 앱이 미리 만들어 release한 화면만 띄운다. artifact는 탭으로 따로 열고 사람이 누른 것이 agent에게 돌아가지 않는다. 질문 카드(`ask`)는 고정 모양(질문, 보기, 글 답)이다.
 - agent가 쓴 화면을 그냥 받아 그리면 위험하다. 화면이 코드면 사람의 data와 network에 닿고, 바깥 그림 주소 하나로 대화가 밖으로 샌다. 깨진 화면(끊긴 id, 없는 부품, 터무니없이 큰 값)이 사람 대화를 깨면 안 되고, 답한 화면의 단추를 다시 눌러 turn이 두 번 도는 일도 막아야 한다.
 - harness GUI의 대화는 lophn ledger에 없다. 같은 surface가 그쪽에서도 서야 하는데 판 번호와 "답했나"를 둘 곳이 따로 필요하다.
 
@@ -18,7 +18,6 @@ agent가 대화 안에 화면(surface)을 짜서 보이고, 사람이 그 화면
 - 비목표: A2UI의 `callAgentFunction`·`callRendererFunction`. turn을 거치지 않는 길은 승인과 기록 경로가 새로 필요해 첫 판에 두지 않는다.
 - 비목표: 질문 카드(`ask`)와 승인을 surface로 바꾸기. 비밀은 surface로 묻지 않고 `ask secret`으로 묻는다.
 - 비목표: agy의 `<agent-embed>` widget. A2UI surface가 아니라 agent가 쓴 HTML이고 보기만 한다(`harness-gui.md`).
-- 비목표: 앱 부품(사람의 앱이 내놓는 부품). 계약에 자리(catalog id `lophn:app:<app>`)만 있고 계획 `app-declaration`이 채운다. 그때까지 `visual.show`와 `app_card`는 그대로다.
 
 ## 모델
 
@@ -36,7 +35,9 @@ agent ─ lophn ui show|update (CLI. lophn agent는 lophn tool로) ─▶ route 
 **catalog.** 어느 부품과 함수를 허락하나를 말하는 목록이다. 부품마다 속성 schema, 가리키는 자식 id, agent에게 줄 영어 설명이 한 곳에 있다. surface가 `catalogId`로 고른다. 지금은 둘이다.
 - kit catalog(`lophn:kit:1`): A2UI 기본 부품 18개(Row, Column, List, Card, Tabs, Modal, Divider, Text, Image, Icon, Video, AudioPlayer, Button, TextField, CheckBox, ChoicePicker, Slider, DateTimeInput)의 이름과 속성을 그대로 받고, lophn kit에 있는 부품 다섯(Table, BarChart, LineChart, StatusMark, Diff)을 더한다. 함수는 A2UI 기본 열네 개(required, regex, length, numeric, email, formatString, formatNumber, formatCurrency, formatDate, pluralize, openUrl, and, or, not)다.
 - A2UI 기본 catalog: 기본 부품 18개만 허락하는 이름이다. A2UI skill로 쓴 surface의 `catalogId`를 받는다.
-- 앱 catalog(`lophn:app:<app>`)는 계약의 자리일 뿐이고 아직 어떤 session도 허락하지 않는다.
+- 앱 catalog(`lophn:app:<app>`)는 앱이 공개한 `components`를 낸다. 앱 workspace session은 자기 앱 catalog를 받고, 다른 session은 자기 tool scope에서 command를 부를 수 있는 앱 catalog를 받는다. `lophn ui show|update`가 이 범위를 검사한다. harness 답 글의 `<a2ui>` 블록은 kit 부품을 쓴다.
+- 앱 부품의 속성은 선언의 `props` schema를 지나는 literal 값이다. desktop은 부품을 앱의 현재 release에 묶인 격리 webview로 연다. 부품이 낸 action은 surface의 action으로 간다. 부품이 없거나 폰에서 앱 부품을 만나면 해당 자리에 안내를 보인다.
+- 저장된 `app_card`는 대화를 읽을 때 앱 부품 하나짜리 surface가 된다. 그 판은 잠겨 있고 부품 이름은 옛 화면 key다.
 - catalog를 좁히는 것은 값이다. renderer는 "어느 부품을 허락하나"를 인자로 받아 그리므로 대화 밖 자리(계획 `plugin`의 값만 내는 자리)가 같은 renderer를 좁힌 catalog로 쓴다.
 
 **해석기.** 평평한 부품 목록을 `root`에서 tree로 펴고(template은 data model의 목록 항목마다 한 번씩), `@path` 묶기와 함수(`@call`)를 풀고, 입력 부품의 `@checks`를 돌리고, 단추의 action을 구한다. 순수 함수이고 시각, locale, 시간대는 인자다. desktop과 폰이 같은 해석기를 쓰고 부품 짝(해석한 tree를 어느 kit 부품으로 그리나)만 따로 갖는다.
@@ -101,11 +102,9 @@ agent ─ lophn ui show|update (CLI. lophn agent는 lophn tool로) ─▶ route 
 - **Video와 AudioPlayer는 첫 판에 한 줄이다.** 이유: 재생 부품은 message 이미지 blob 밖의 저장(영상·소리)과 재생 층이 새로 필요하다. (agent)
 - **desktop과 폰은 부품 짝을 따로 만든다.** 이유: 폰은 webview 없이 React Native로 그리고 desktop의 반응형 화면을 그대로 띄울 길이 없다. 같은 surface JSON을 기기마다 자기 부품으로 그리는 것이 A2UI가 뜻한 꼴이다. 표는 폰의 markdown이 이미 그리는 view를 부품으로 꺼내 쓰고 chart는 desktop chart의 치수 계산(DOM을 모르는 순수 함수)을 같이 쓰며 그리기만 SVG로 한다. 버린 안: 표와 chart를 폰에서 글로 바꿔 보이기. (사람이 폰에서도 보이게 하자고 함, agent가 방법, 2026-11-29)
 - **renderer는 대화 component 밖에 둔다.** 이유: 계획 `plugin`의 값만 내는 자리(session 줄 배지, 창 머리 단추, composer pill, 상태 줄)가 같은 renderer와 kit catalog를 쓰고 자리마다 허락 부품을 좁힌다. 대화에 묶으면 그 자리마다 다시 짓는다. (agent, 2026-11-29)
-- **앱 부품은 이 판에 없다.** 이유: 앱 부품은 AI가 짠 앱 코드라 대화 renderer 안에서 바로 돌리지 못하고 앱 view binding(release 고정, 봉한 webview)으로 끼워야 한다. 그 일은 앱 선언을 고치는 계획 `app-declaration`이 한다. renderer에는 그 자리가 있고 catalog id `lophn:app:<app>`가 계약에 있지만 검사는 아직 그 catalog를 허락하지 않는다. (agent)
 
 ## 열린 것
 
 - surface 답 turn을 ACP `retry`로 다시 보내면 묶인 값(`<lophn-ui-action>` tag)이 빠지고 한 줄만 간다. harness GUI도 같다(이슈 `acp-retry-drops-surface-answer`).
 - 쳐 둔 입력값은 줄이 가상화로 화면 밖에 나가면 잃는다(지키는 것 13).
-- 앱 부품과 `card` 자리 정리(계획 `app-declaration`). `visual.show`와 `app_card`는 아직 surface로 옮기지 않았다.
 - chart의 "그릴 수 없는 data" 상태는 다시 시도 단추가 없다(다시 불러올 것이 없다. 불러오지 못했을 때만 호스트가 준다).

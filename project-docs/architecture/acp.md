@@ -37,10 +37,9 @@ ACP(App Context Protocol)는 agent 쪽이 내놓는 대화(메시지와 content 
 
 `AcpItem`은 대화의 줄 하나이고 `seq`(session 안의 순번, 1부터)로 순서를 정한다. 종류는 다섯이다.
 
-- `message`: actor(user, agent, received), sender, call, reply_to, delivery, turn, `content`(content block 배열), `reasoning`, `cards`, `surfaces`, `ui_action`, `complete`, `origin`.
+- `message`: actor(user, agent, received), sender, call, reply_to, delivery, turn, `content`(content block 배열), `reasoning`, `surfaces`, `ui_action`, `complete`, `origin`.
   - `received`는 다른 쪽(다른 agent나 program)이 보낸 메시지이고 sender로 가른다. 다른 컴퓨터의 agent가 보낸 것은 sender가 agent(agent id 없음)이고 이름이 "<name> on <computer>"다(live와 이력이 같은 글).
   - `via`(선택 `{app, name}`)는 앱 화면이 보낸 사람 메시지의 이름표다. 이름표일 뿐 보낸 쪽(sender)이 아니다: 메시지는 사람의 것(`actor: user`, `from` human)이고 model이 받는 글, 허락, attended, checkpoint·rewind·steer·queue edit은 그대로다. name은 보낼 때의 앱 slug다. snapshot과 갱신, 줄 선 메시지(`queued`)에 모두 있다. 채팅 탭·CLI·run·job이 보낸 메시지에는 없다.
-  - `cards`는 `visual.show`가 올린 앱 카드 `{app, view, params?}`이고 content block이 아니라 message의 따로 칸이다. `params`는 그 카드 화면의 선언 schema로 검사해 실은 인자이고, 옛 message에는 없다.
   - `surfaces`는 agent(와 harness GUI)가 올린 화면(A2UI)의 한 판 `{surface_id, revision, messages}`의 목록이고 `ui_surface` part와 같은 모양이다. 판마다 메시지 하나이고 `messages`는 그 판의 surface 전체를 담은 `createSurface` 하나다. 없으면 없는 것이다. 화면은 surface마다 마지막 판과 답한 판을 항목에서 셈한다(desktop과 폰이 같은 함수. 줄에 선 메시지의 답과 rewind가 숨긴 구간 안 판도 센다). 모양과 규칙은 [ui-surface.md](ui-surface.md).
   - `ui_action`(선택)은 사람이 surface의 단추를 눌러 보낸 메시지의 표시 `{surface, revision, component, action}`이다. 글(`content`)은 화면이 만든 한 줄이고 묶인 값(`context`)은 항목에도 갱신에도 싣지 않는다(model에게만 간다). snapshot과 갱신, 줄 선 메시지(`queued`)에 모두 있다.
   - `widgets`(선택)는 agy가 답 글에 넣은 `<agent-embed>`가 가리키는 widget file의 목록 `{path, title}`이다(harness GUI의 Antigravity만). `path`는 그 agy 대화의 artifact 폴더 안 `.html`의 절대 경로이고 `title`은 null일 수 있다. 갱신 `message_recorded`의 본문(`body.widgets`)에도 실리고 reducer가 항목에 접는다. 글에서 그 tag는 빠진다. 화면은 path만 알고 file 내용은 `acp/widget_read`로 읽는다(`harness-gui.md`).
@@ -247,7 +246,7 @@ third-party CLI GUI(extension `harness-gui`, [harness-gui.md](harness-gui.md))�
 - `ui_surface` part는 message 항목의 `surfaces`로, 사람 메시지의 `ui_action` part는 항목의 `ui_action` 표시로 낸다. 낼 때 surface의 글 값을 지금의 redaction으로 한 번 더 거르고 묶인 값은 싣지 않는다. 이유: 화면에 나가는 대화는 모두 redaction을 거쳐야 하고 값은 model로만 가면 된다. (agent)
 - `post_surface`는 handle에만 가는 입력이다. 이유: 화면이 보낸 surface는 core의 검사를 건너뛴다. 검사한 판만 handle에 닿게 core 한 곳만 이 입력을 만든다. (agent)
 - `acp/widget_read {session, path}`(file stream, `text/html`)는 harness GUI handle이 낸 `widgets`에 든 path만 읽는다. 이유: 화면이 아무 path나 물어 컴퓨터의 file을 읽으면 안 된다. 열거 목록, 일반 file, realpath가 그 agy 대화 폴더 안, 4 MiB 이하를 모두 만족해야 하고 아니면 `not_found`다. (agent)
-- `app_card` part는 message 항목의 `cards`로 낸다. harness의 `harness_tool` part는 글 block 하나다. (agent)
+- 저장된 `app_card` part는 읽을 때 답할 수 없는 앱 부품 surface로 낸다. harness의 `harness_tool` part는 글 block 하나다. (agent)
 - 대화 조작의 입구는 `AcpSend` 하나다. 이유: 화면이 route 여러 개와 입력 모양을 알면 third-party GUI가 같은 대화를 하려 할 때 그 지식을 다시 짜야 한다. 일은 지금 route가 하게 두어 권한과 멱등을 새로 만들지 않았다. (agent)
 - `AcpSend`는 core 안 machine 자격으로 대신 부르지 않는다. 이유: 대신 부르면 `SendMessage`나 `StopTurn` 권한이 없는 호출자도 `AcpSend`로는 할 수 있게 되어 새 권한 경계가 생긴다. (agent)
 - 입력 검사는 두 번이다: `AcpSend`의 입력 schema와 가는 route의 입력 schema. content block이 사람 메시지로 허용되는 꼴인지는 가는 route가 본다. (agent)

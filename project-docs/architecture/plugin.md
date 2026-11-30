@@ -33,7 +33,7 @@ plugin은 lophn 자체를 사람이 자기에게 맞게 넓히는 단위다. lop
 | data | DB, file, 기계 사이 sync | 없다 |
 
 - **기계가 가진 plugin**: `<data root>/plugins/<id>/` 폴더 하나다. 선언 `plugin.json`, 선택인 `ui` 입구(shell 창에서 도는 ESM), 선택인 `backend` 입구(core가 띄우는 자식 process), 그 밖 file. workspace 층이 없다(창과 harness는 기계의 것이다). 기계 사이에 맞추지 않는다: browser profile처럼 그 기계에서 사람이 승인한다. 다른 컴퓨터에서 쓰려면 폴더를 보내 그 컴퓨터에서 승인한다.
-- **앱이 가진 plugin**: 앱 선언 안의 plugin 칸이다. 그 앱의 화면·값·command를 가리키는 선언뿐이고 shell 창에서 도는 code가 없다. 앱 release에 봉인되어 activation과 rewind를 같이 타고 앱의 상태(꺼짐, 보관, 지움)를 따른다. 앱과 같이 기계를 건넌다. 선언의 꼴은 두 주인이 같이 쓰도록 이미 고정했고, 앱 선언에 싣는 일은 계획 `app-declaration`이 한다. 지금 도는 것은 기계가 가진 plugin이다.
+- **앱이 가진 plugin**: 앱 선언 안의 plugin 칸이다. 그 앱의 화면·값·command를 가리키는 선언뿐이고 shell 창에서 도는 code가 없다. 앱 release에 봉인되어 activation과 rewind를 같이 타고 앱의 상태(꺼짐, 보관, 지움)를 따른다. 앱과 같이 기계를 건넌다. 앱이 낼 수 있는 기여는 `sidebar_panel`, `command`, `tray`, `file_viewer`, `value`다.
 - 앱이 가진 plugin은 기계를 건너오는 것이라 싣지 못하는 종류가 있다: 탭 kind, sidebar 보기, component, event 구독, hook, harness, 설정 값. shell 창에서 도는 code와 agent의 일을 막는 code는 그 기계에서 사람이 승인한 것만이다.
 
 ### 선언과 계약 판
@@ -41,7 +41,7 @@ plugin은 lophn 자체를 사람이 자기에게 맞게 넓히는 단위다. lop
 - 선언은 JSON이다. shell과 설정 화면은 믿기 전에도 code를 돌리지 않고 선언만 읽어 무엇이 꽂히는지 안다.
 - 기여는 모두 `contributes` 한 목록에 `kind`로 둔다: `sidebar_panel`, `tab_kind`, `command`, `file_viewer`, `sidebar_view`, `value`, `component`, `subscription`, `hook`, `harness`, `setting`(앱은 `tray`가 더 있다). 실패 한 줄이 기여 id 하나로 가리킨다. 탭 kind·command·harness의 id는 `plugin.<plugin>.<기여 id>`라 내장 id와 겹치지 않는다.
 - 선언 검사는 schema, id 겹침, 주인에 맞지 않는 종류, `backend`나 `ui` 없이 오는 기여(값·구독·hook·adapter를 가진 harness는 backend, component·sidebar 보기·ui command는 ui), 빈 file match, slot 꼴에 맞지 않는 칸을 모두 모아 낸다. 폴더 안 경로는 상대 경로이고 `..`가 없다.
-- 계약 판은 하나(`PLUGIN_CONTRACT_VERSION`, 지금 1.0.0)다. plugin은 자기가 쓴 판을 `contract`에 적는다. MAJOR가 같고 plugin의 판이 지금 판보다 높지 않을 때만 싣는다(앱 SDK의 지원 하한과 같은 셈). 안 맞으면 그 plugin은 `invalid`이고 `contract`/`contract_version` 실패다.
+- 계약 판은 하나(`PLUGIN_CONTRACT_VERSION`, 지금 2.0.0)다. plugin은 자기가 쓴 판을 `contract`에 적는다. MAJOR가 같고 plugin의 판이 지금 판보다 높지 않을 때만 싣는다(앱 SDK의 지원 하한과 같은 셈). 안 맞으면 그 plugin은 `invalid`이고 `contract`/`contract_version` 실패다.
 
 ### 믿음과 켜고 끄기
 
@@ -60,6 +60,9 @@ plugin은 lophn 자체를 사람이 자기에게 맞게 넓히는 단위다. lop
 - **승인 사본**: backend 자식과 core가 plugin 대신 띄우는 명령(표준 ACP harness의 명령)은 원 폴더가 아니라 `<data root>/plugin-copies/<id>/<sha256>/`에서 돈다. core는 승인한 hash의 내용을 복사하고 사본의 hash를 다시 재어 승인한 hash와 같을 때만 쓴다. 이미 있는 사본도 띄울 때마다(다시 띄울 때도) 다시 잰다. 복사하는 사이 바뀌었으면 띄우지 않고 그 plugin을 다시 읽는다(`changed`). 켜진 plugin은 지금 hash의 사본 하나만 두고 hash가 바뀌거나 꺼지거나 폴더가 사라지면 옛 사본을 지운다. 사본은 다시 만들 수 있는 것이라 data step이 없다.
 - **ui 묶음**: ui 입구는 core가 자식 process에서 ESM 하나로 묶는다. 묶기 앞과 뒤에 폴더 hash를 다시 재어 승인한 hash와 다르면 그 묶음을 버리고 plugin은 `changed`가 된다. 묶음은 `lophn-shell://desktop/plugins/<id>/<sha256>/ui.js`(와 `ui.css`)로 창에 선다: 같은 origin이라 CSP를 넓히지 않고 믿는 자리는 core 하나다. `react`는 묶지 않고 창이 준 것을 쓴다(따로 묶으면 hook이 shell tree에서 돌지 않는다).
 - 설정 값: 선언의 `setting` 기여(글, 수, 켜고 끔, 고르기)를 lophn이 설정 화면 plugin 목록의 그 plugin 밑에 form으로 그린다. plugin이 설정 화면을 그리지 않는다. 값은 `<data root>/plugin-settings/<id>.json`이고 선언에 맞지 않는 값은 기본값으로 읽는다. 바뀌면 창의 component와 backend가 새 값을 받는다. 기계가 가진 plugin만 선언한다.
+
+- Settings › Plugins는 앱 plugin을 상태 행으로 보인다. 앱 기여의 켜고 끄기와 tray 순서는 빠른 실행 설정에서 기여 id로 기억한다. 보관한 앱의 기여는 내려가고 다시 열면 기억한 설정을 쓴다. 앱을 지우면 그 앱을 가리키던 설정도 지운다.
+- 앱 file viewer는 파일 경로를 앱 화면의 `path` 인자로 열고 그 앱의 `fs.read` grant를 검사한다. grant 밖의 file에는 열지 못한 이유를 보인다.
 
 ### slot registry
 
@@ -84,7 +87,7 @@ session 줄 배지와 대화 화면의 머리 단추, dock card, composer pill, 
 - 값은 A2UI surface이고 창이 계획 `a2ui`의 renderer와 kit catalog로 그린다. 자리마다 쓸 수 있는 부품을 좁힌다(배지는 글·icon·상태 표시, 머리 단추는 단추·icon·글, dock card는 card와 배치 부품까지). 안 맞는 surface는 그리지 않고 `contract`/`value_invalid`다.
 - 값은 core 메모리에만 두고 저장하지 않는다(tray 값과 같다). 하나에 16 KiB, 주인마다 500개까지다. 값의 대상은 session 하나이거나 없음이다. 대화 화면은 보고 있는 session의 값만 세운다.
 - 값은 그 자리 slot에 등록이 선 기여의 것만 그리고 slot 순서로 선다: 꺼진 plugin의 값이 남아도 서지 않는다. 값이 없으면 빈 칸도 두지 않는다.
-- 단추를 누르면 action이 기계 plugin은 backend의 `action` 메시지로, 앱은 선언한 앱 command로 간다. 값과 action은 이 컴퓨터의 core에서 읽고 보낸다(다른 컴퓨터의 session을 보고 있어도 같다).
+- 기계 plugin의 action은 backend 메시지로 간다. 앱은 자기 기여의 값만 쓸 수 있고 그 값의 action은 해당 기여에 선언한 자기 앱의 command로 간다. 값과 action은 이 컴퓨터의 core에서 읽고 보낸다(다른 컴퓨터의 session을 보고 있어도 같다).
 
 ### 대화 화면
 
@@ -214,7 +217,6 @@ plugin에 연 계약(선언의 꼴, slot이 받는 값, backend 메시지, hook 
 
 ## 열린 것
 
-- 앱이 가진 plugin의 칸은 앱 선언에 아직 없다(계획 `app-declaration`). 그 전까지 값·action의 앱 주인은 `not_found`다.
 - plugin을 고칠 때마다 사람이 다시 승인한다. agent가 고치고 바로 보는 loop가 승인 한 번씩 끊긴다.
 - 창이 없으면 `plugins/slots`의 지금 서 있는 등록이 빈다.
 - plugin harness는 hook stdout을 쓰지 못해 stdout으로 막는 harness는 hook으로 붙이지 못한다. 계정은 하나뿐이다. 대화 안 widget을 내지 못하고, agent handoff와 탭 제목 다듬기는 내장 harness만 받는다.

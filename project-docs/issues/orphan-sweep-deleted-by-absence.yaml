@@ -1,0 +1,24 @@
+id: orphan-sweep-deleted-by-absence
+title: 기동 때 고아 찾기가 ledger에 행이 없는 것을 지운 것으로 보아 새 ledger에서 앱 폴더를 모두 지울 뻔했다
+kind: mistake
+status: open
+topic: planning
+modules: [packages/core/object-graph, packages/core/main]
+now: |
+  계획 object-graph의 task `object-graph-holes`가 기동 때 도는 고아 찾기(`packages/core/object-graph/orphans.ts`)를
+  "id 꼴 폴더·secret·설정 값 가운데 지금 연 ledger에 행이 없는 것은 지운다"로 만들었다. brief부터 그렇게 적었다.
+  독립 review가 실제 core 기동으로 재현했다: `lophn.db`가 없거나 복구한 ledger로 뜨면 모든 `apps/<app>/`(앱 source 포함),
+  `tool-results/<ses>`, lophn이 가진 harness 계정 폴더, `provider.crd_*` secret, 앱 id 꼴 설정 값을 지운다.
+  sign-in 중인 계정 폴더와 막 받은 token도 기동 직후라면 지울 수 있었다. plan branch에 merge하기 전에 잡았다.
+impact: |
+  land됐다면 ledger를 옮기거나 복구한 사람, data root를 ledger 없이 옮긴 사람이 앱 source와 계정 로그인을 한 번의 기동으로 잃는다.
+cause: |
+  "대상이 없는 참조를 찾는다"(roadmap 모양 2의 고아 찾기)를 "ledger에 없으면 지워진 것"으로 읽었다. ledger가 그 object를
+  몰랐던 것(새 ledger, 복구, 아직 쓰지 않은 행)과 지운 것을 가르지 않았다. brief를 살 채운 worker도, brief를 받은 lead도 이 구분을
+  묻지 않았고 brief의 위험 test가 "지운 앱의 남은 폴더를 지운다"만 보고 "ledger가 모르는 것을 지우지 않는다"를 보지 않았다.
+prevent: |
+  - object graph architecture 문서의 지키는 것: 기동 때 정리는 지움이 기록된 object(지울 때 같은 tx에 남긴 기록)만 다시 한다.
+    없음에서 지움을 추론하지 않는다.
+  - 사람의 file·secret·설정을 지우는 task의 brief 위험 test에 "ledger가 새것이거나 비었을 때 아무것도 지우지 않는다"를 넣는다.
+fix: |
+  - (중간, 추천) 지울 때 같은 tx에 `object_removals` 기록을 남기고 기동 때는 그 기록의 정리만 다시 한다(task 안에서 고친다).

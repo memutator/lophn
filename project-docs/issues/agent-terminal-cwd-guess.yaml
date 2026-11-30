@@ -1,0 +1,24 @@
+id: agent-terminal-cwd-guess
+title: agent가 폴더에 묶이지 않은 일에도 `tab open --terminal --cwd`를 짐작으로 넘겨 사람이 기대하지 않은 폴더에서 터미널이 열린다
+kind: bug
+status: open
+topic: terminal-agent
+modules: [packages/cli, packages/core/terminals, packages/core/agent-workspaces]
+now: |
+  agy 계정 로그인을 맡은 lophn agent가 `lophn tab open --terminal --command agy --cwd /home/…/projects/harness-lab`를 불렀다.
+  그 호출의 model 응답에는 이유가 없었고, 받은 context의 workspace memory에 "antigravity 조사는 harness-lab에서" 같은 줄이 있어 agy와
+  harness-lab을 이어 붙인 것으로 보인다. workspace 소개(`# Your workspace`)는 등록 폴더 셋(lophn, `~/.lophn`, harness-lab)을 설명
+  없이 늘어놓고, 사람이 Explorer에서 고른 폴더는 agent에게 가지 않는다. `--cwd`가 없으면 core(`terminals/service.ts`의 open, PTY host의
+  `pickFolder`)가 첫 등록 폴더에서 연다. CLI 설명(`cli/commands/tab.ts`의 `tab.open`)은 `--cwd`를 언제 쓰는지 말하지 않는다.
+impact: |
+  사람은 Explorer에서 lophn을 고른 채 보고 있는데 agent의 터미널이 다른 폴더(harness-lab)에서 열려, 무엇이 어디서 도는지 헷갈리고
+  폴더에 묶인 CLI(git, npm, coding agent)였다면 엉뚱한 저장소에서 명령이 돈다. 이번 일(agy 로그인)은 계정 단위라 결과는 같았다.
+fix: |
+  - 도구 설명 한 줄(작음): "그 프로그램의 일이 특정 폴더에 묶이지 않으면 `--cwd`를 넣지 않는다. 기본은 workspace의 첫 폴더다." 짐작을
+    줄이지만 agent가 따르는지는 model에 달렸다.
+  - workspace 소개에 폴더마다 쓰임을 싣기(중간): 등록 폴더의 description(지금 비어 있다)을 사람이 채우면 agent가 덜 짐작한다.
+  - Explorer에서 고른 폴더를 agent에게 알리고 `--cwd`가 없을 때의 기본으로 삼기(큼): 화면 상태가 agent 판단에 들어가 예측이 어려워지고
+    renderer→core 통로가 새로 든다.
+  추천은 도구 설명 한 줄이다.
+decide: |
+  agent 터미널의 기본 폴더를 무엇으로 볼지(첫 등록 폴더 그대로, 사람이 Explorer에서 고른 폴더, 폴더 설명으로 agent가 고름)를 사람이 정한다.

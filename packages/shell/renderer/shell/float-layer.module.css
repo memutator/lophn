@@ -16,28 +16,28 @@
   pointer-events: auto;
 }
 
-/* stack 탭 줄과 본문을 위아래로 둔다. 탭 줄이 없으면 본문이 패널 안을 다 쓴다. */
-.frame {
+.body {
   display: flex;
   flex-direction: column;
   height: 100%;
-}
-
-.body {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  min-height: var(--space-0);
   overflow: auto;
 }
 
-/* float stack의 탭 줄. title bar처럼 shell 바탕 위에 탭이 서고, 고른 탭은 본문과 같은 색으로 곡선이 본문 위 변에 이어진다. */
-.strip {
-  --surface-card: var(--color-surface-base);
-  --surface-backdrop: none;
-
+/* bar에서 제목 뒤 남는 자리를 채우고 단추 쪽으로 붙인다. */
+.head {
   display: flex;
-  flex: 0 0 auto;
-  padding-block-start: var(--space-1);
-  background: var(--color-surface-shell);
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: var(--space-0);
+  overflow: hidden;
+}
+
+/* 주인 있는 탭의 제목 앞: 주인 avatar와 이름, 그 뒤 kind 아이콘. */
+.lead {
+  display: inline-flex;
+  gap: var(--control-gap);
+  align-items: center;
+  max-width: calc(var(--space-12) * 2);
+  font-size: var(--type-small-size);
 }

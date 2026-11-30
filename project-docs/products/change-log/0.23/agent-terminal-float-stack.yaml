@@ -2,7 +2,7 @@ id: agent-terminal-float-stack
 version: 0.23.209
 title: agent 터미널이 보이는 칸 크기를 따르고, 그 안 CLI의 login link가 agent의 browser 탭으로 오며, agent의 float이 탭 줄 하나로 모인다
 platform_note: none
-modules: [packages/core/terminals, packages/core/terminal-agents, packages/core/host-queue, packages/cli, packages/shell/renderer, packages/shell/main]
+modules: [packages/design, packages/core/terminals, packages/core/terminal-agents, packages/core/host-queue, packages/cli, packages/shell/renderer, packages/shell/main]
 change: |
   - agent가 `tab open --terminal`로 연 터미널을 사람이 펴서 보고 있으면 그 칸 크기를 PTY에 보낸다. 사람이 take control하기 전에도
     float을 키우면 터미널이 따라온다. 접힌 float은 agent가 준 크기(기본 120×36) 그대로이고 agent의 `terminal resize`도 받는다
@@ -10,7 +10,7 @@ change: |
   - agent 터미널에도 browser bridge(`$BROWSER` shim, Windows `rundll32` shim)를 넣는다. coding agent hook과 시작 층은 넣지 않는다.
     agent가 다루는 터미널(연 것, 넘겨받은 것, 받은 것)이 여는 URL은 그 session의 browser 탭(`work`, 그 agent의 profile)으로 열린다.
     사람의 터미널은 전처럼 사람의 탭으로 터미널 옆에 연다.
-  - float stack: 같은 session이 연 `work`·`glance` float은 그 session의 float 패널 하나에 모이고 bar 아래 탭 줄로 고르고 닫는다.
+  - float stack: 같은 session이 연 `work`·`glance` float은 그 session의 float 패널 하나에 모이고, 패널 bar가 title bar와 같은 탭 줄(`TabStrip`)이 되어 고르고 닫는다. design `FloatPanel`에 bar를 탭 줄로 쓰는 `tabs`를 더했다.
     layout의 desk float에 선택 필드 `stack`·`behind`를 더했다(판 9 안, 옛 파일은 그대로 읽힌다). gallery에 `shell-float-stack`.
 why: |
   agy에서 Google login을 하던 agent의 터미널이 넓은 float의 반쪽에 120×36으로 남고 float을 키워도 따라오지 않았다. 그 터미널에는

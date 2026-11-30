@@ -12,6 +12,9 @@ export interface FloatPanelProps {
   badge?: ReactNode;
   // 위 bar 오른쪽 끝. IconButton 몇 개를 호출자가 넣는다.
   actions?: ReactNode;
+  // 있으면 bar가 탭 줄이다: icon·title·badge 자리에 이것을 그리고 bar 바탕이 창 틀 바탕이라 고른 탭이 본문으로 이어진다.
+  // 탭(role="tab")과 단추 위의 누름은 옮기기가 아니다. title은 패널 이름(aria-label)으로만 쓴다.
+  tabs?: ReactNode;
   children?: ReactNode;
   // 부모(position: relative)의 왼쪽 위 기준 CSS px.
   x: number;
@@ -46,12 +49,16 @@ const EDGES: readonly FloatEdge[] = [
   "sw",
 ];
 
+// bar에서 옮기기를 시작하지 않는 곳: 행동 단추와 탭 줄의 탭.
+const NOT_MOVE = "button, [role=tab]";
+
 // 끌기 논리는 갖지 않는다: pointer 처리는 호출자가 이어받는다.
 export function FloatPanel({
   title,
   icon,
   badge,
   actions,
+  tabs,
   children,
   x,
   y,
@@ -83,18 +90,27 @@ export function FloatPanel({
       {!full && (
         <div
           className={styles.bar}
+          data-tabs={tabs === undefined ? undefined : ""}
           onPointerDown={(event) => {
-            if ((event.target as HTMLElement).closest("button")) return;
+            if ((event.target as HTMLElement).closest(NOT_MOVE)) return;
             onMoveStart?.(event);
           }}
           onDoubleClick={(event) => {
-            if ((event.target as HTMLElement).closest("button")) return;
+            if ((event.target as HTMLElement).closest(NOT_MOVE)) return;
             onBarDoubleClick?.();
           }}
         >
-          {icon !== undefined && <span className={styles.icon}>{icon}</span>}
-          <span className={styles.title}>{title}</span>
-          {badge}
+          {tabs === undefined ? (
+            <>
+              {icon !== undefined && (
+                <span className={styles.icon}>{icon}</span>
+              )}
+              <span className={styles.title}>{title}</span>
+              {badge}
+            </>
+          ) : (
+            <div className={styles.tabs}>{tabs}</div>
+          )}
           {actions !== undefined && (
             <div className={styles.actions}>{actions}</div>
           )}

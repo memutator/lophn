@@ -229,6 +229,26 @@ function FloatEntryView({
             ) : null}
           </>
         }
+        // float stack이면 bar가 title bar와 같은 탭 줄이다(주인 avatar는 탭마다 선다).
+        {...(float.stack !== undefined && float.stack.length > 1
+          ? {
+              tabs: (
+                <TabStrip
+                  inFloat
+                  entries={float.stack.map((tab) => ({
+                    key: tab.key,
+                    tabs: [tab],
+                  }))}
+                  selected={float.key}
+                  minimized={[]}
+                  floating={[]}
+                  onSelect={onRaise}
+                  onClose={onClose}
+                  onToggleFloat={() => {}}
+                />
+              ),
+            }
+          : {})}
         x={rect.x}
         y={rect.y}
         width={rect.width}
@@ -293,54 +313,15 @@ function FloatEntryView({
         }
       >
         <ViewLayerProvider value={layer}>
-          <div className={styles.frame}>
-            {float.stack !== undefined && float.stack.length > 1 ? (
-              <StackStrip
-                tabs={float.stack}
-                shown={float.key}
-                onShow={onRaise}
-                onClose={onClose}
-              />
-            ) : null}
-            <div className={styles.body}>
-              {float.appHead ? (
-                <HeadSlotScope set={setHead}>{float.body}</HeadSlotScope>
-              ) : (
-                float.body
-              )}
-            </div>
+          <div className={styles.body}>
+            {float.appHead ? (
+              <HeadSlotScope set={setHead}>{float.body}</HeadSlotScope>
+            ) : (
+              float.body
+            )}
           </div>
         </ViewLayerProvider>
       </FloatPanel>
-    </div>
-  );
-}
-
-// float stack의 탭 줄. title bar의 탭 줄과 같은 component다. 패널 하나에 모인 탭(agent가 일하며 연 터미널·browser 등)을 고르고
-// 하나씩 닫는다.
-function StackStrip({
-  tabs,
-  shown,
-  onShow,
-  onClose,
-}: {
-  tabs: readonly StripTab[];
-  shown: string;
-  onShow: (key: string) => void;
-  onClose: (key: string) => void;
-}) {
-  return (
-    <div className={styles.strip} data-float-stack="">
-      <TabStrip
-        inFloat
-        entries={tabs.map((tab) => ({ key: tab.key, tabs: [tab] }))}
-        selected={shown}
-        minimized={[]}
-        floating={[]}
-        onSelect={onShow}
-        onClose={onClose}
-        onToggleFloat={() => {}}
-      />
     </div>
   );
 }

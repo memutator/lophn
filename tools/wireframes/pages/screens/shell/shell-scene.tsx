@@ -206,7 +206,7 @@ export function ShellScene({
 }: {
   variant: Variant;
   /**
-   * agent가 연 접힌 float을 주인마다 float stack 하나로 모으고 Researcher의 것을 편다. bar 아래 탭 줄에 그 agent의 탭이 서고
+   * agent가 연 접힌 float을 주인마다 float stack 하나로 모으고 Researcher의 것을 편다. bar가 탭 줄이 되어 그 agent의 탭이 서고
    * 고른 탭(gaze-notes.md)이 본문이다. `owners`와 같이 쓴다.
    */
   stacked?: boolean;

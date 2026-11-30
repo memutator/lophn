@@ -46,6 +46,28 @@
   user-select: none;
 }
 
+/* 탭 줄 bar. 창 틀처럼 shell 바탕 위에 탭이 아래로 붙어 서고, 고른 탭은 본문 색이라 곡선이 본문 위 변에 이어진다. */
+.bar[data-tabs] {
+  --surface-card: var(--color-surface-base);
+  --surface-backdrop: none;
+
+  align-items: stretch;
+  padding-inline-start: var(--space-0);
+  background: var(--color-surface-shell);
+  box-shadow: none;
+}
+
+.tabs {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: flex-end;
+  min-width: var(--space-0);
+}
+
+.bar[data-tabs] .actions {
+  align-self: center;
+}
+
 /* 맨 위 패널은 그림자만 조금 더 깊다. */
 .panel[data-active]:not([data-full]) {
   box-shadow: var(--shadow-dialog);

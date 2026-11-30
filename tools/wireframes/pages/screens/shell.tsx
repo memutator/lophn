@@ -213,7 +213,7 @@ export const shellArea: Area = {
       id: "shell-float-stack",
       title: "Shell · Float stack",
       description:
-        "agent가 일하며 연 work·glance 탭(터미널, browser 등)은 그 agent의 float 하나에 모인다(float stack). 패널 bar 아래 탭 줄에 그 agent의 탭이 서고 고르면 본문이 바뀌며 ×로 하나씩 닫는다. 패널의 자리·크기·접힘·고정은 패널 하나의 값이다. 펴서 보는 동안 agent가 새 탭을 열면 보던 탭은 그대로이고 탭 줄에만 더해진다. 사람의 float은 하나씩이다.",
+        "agent가 일하며 연 work·glance 탭(터미널, browser 등)은 그 agent의 float 하나에 모인다(float stack). 패널 bar 자체가 title bar와 같은 탭 줄이라 그 agent의 탭이 서고(빈 곳을 끌면 패널이 옮겨진다) 고르면 본문이 바뀌며 ×로 하나씩 닫는다. 패널의 자리·크기·접힘·고정은 패널 하나의 값이다. 펴서 보는 동안 agent가 새 탭을 열면 보던 탭은 그대로이고 탭 줄에만 더해진다. 사람의 float은 하나씩이다.",
       render: () => <ShellScene variant="taskbar" owners stacked />,
     },
     {

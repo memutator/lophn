@@ -1,5 +1,5 @@
 id: app-declaration
-version: 0.23.209
+version: 0.23.210
 platform_note: app-declaration-one-screen
 title: "앱 선언을 화면 하나, 폰 화면, 앱 부품, 앱 plugin 기여로 다시 짠다"
 modules: [packages/cli, packages/coding-agent, packages/core/agent-workspaces, packages/core/apps, packages/core/config, packages/core/folder, packages/core/harness-gui, packages/core/lophn-agent, packages/core/lophn-agent/surfaces, packages/core/main, packages/core/plugins, packages/core/remote, packages/core/storage, packages/core/terminal-agents, packages/design, packages/mobile, packages/protocol, packages/protocol/a2ui, packages/protocol/plugins, packages/sdk, packages/shell/ipc, packages/shell/main, packages/shell/preload, packages/shell/renderer, packages/shell/renderer/surface, tests, tools]

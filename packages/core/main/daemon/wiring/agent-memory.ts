@@ -1,6 +1,7 @@
 // agent memory를 file 셋(`home/memory.md`와 workspace의 `memory.md`, `agent-memory/<agt>.md`)에서 ledger의 항목 표로 옮기는
 // wiring이다. 표는 ledger step이고, 옛 file은 data step이 항목으로 옮긴 뒤 지운다(data step은 migration 뒤, runtime이 열리기
 // 전에 돈다). 표를 만드는 step이 낸 step 목록의 맨 끝에 붙어야 해서(schema-steps.lock.json) WIRINGS 맨 뒤에 둔다.
+import { GRANTS_ERASE_WINDOW_STEP } from "../../../apps/permissions/schema.ts";
 import process from "node:process";
 import { err, type Result } from "../../../../base/mod.ts";
 import { FLOW_SDK_REVIEWS_WORKFLOW_ID_SCHEMA_STEP } from "../../../follow-ups/mod.ts";
@@ -33,6 +34,7 @@ export const agentMemoryWiring: WiringFactory = () => ({
   name: "agent-memory",
   // 뒤의 세 step은 workflow 정의에 id를 주는 일(workflows 소유)의 ledger 쪽이다. 같은 이유로 맨 끝에 붙는다.
   schemaStepsAfterTeams: [
+    GRANTS_ERASE_WINDOW_STEP,
     MEMORY_SCHEMA_STEP,
     WORKFLOW_ID_SCHEMA_STEP,
     FLOW_SDK_REVIEWS_WORKFLOW_ID_SCHEMA_STEP,

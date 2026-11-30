@@ -270,10 +270,10 @@ export const WIRINGS: readonly WiringFactory[] = [
   remoteWiring,
   // project commands 표의 ledger step이 낸 step 목록의 맨 끝이다(schema-steps.lock.json). terminals·approvals·remote 뒤다.
   projectCommandsWiring,
-  // worktrees 표와 sessions.worktree_id step이 낸 step 목록의 맨 끝이다(schema-steps.lock.json). projectCommandsWiring 뒤다.
+  // worktrees 표와 sessions.worktree_id step을 낸다. projectCommandsWiring 뒤다.
   worktreesWiring,
-  // ui_surfaces 표의 ledger step이 낸 step 목록의 맨 끝이다(schema-steps.lock.json). surface 쓰기 앞 처리기(redaction, 본문 준비)는 가장 바깥이다(뒤의 agentMemoryWiring은 쓰기 앞 처리기가 없다).
+  // ui_surfaces 표의 ledger step을 낸다. surface 쓰기 앞 처리기(redaction, 본문 준비)는 가장 바깥이다(뒤의 agentMemoryWiring은 쓰기 앞 처리기가 없다).
   uiSurfacesWiring,
-  // memory 항목 표의 ledger step이 낸 step 목록의 맨 끝이다(schema-steps.lock.json). 옛 memory file을 항목으로 옮기는 data step도 낸다.
+  // 목록 맨 뒤 wiring이라 새 ledger step을 낸다(schema-steps.lock.json의 끝과 같은 순서): grants 지우는 창, memory 항목, workflow 정의 id. 옛 memory file을 항목으로 옮기는 data step도 낸다.
   agentMemoryWiring,
 ];

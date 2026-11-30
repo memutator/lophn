@@ -13,6 +13,11 @@ import { appsSchemaSteps } from "../../../apps/registration/schema.ts";
 import { releasesSchemaSteps } from "../../../apps/releases/schema.ts";
 import { insertRelease } from "../../../apps/releases/store.ts";
 import { ok } from "../../../../base/mod.ts";
+import { SKILL_DEPLOYMENT_SETTINGS } from "../../../lophn-agent/extensions/objects.ts";
+import { createObjectGraphMain } from "../../../object-graph/main.ts";
+import { OBJECTS_CHANGED_TOPIC } from "../../../object-graph/ports.ts";
+import { createObjectRegistry } from "../../../object-graph/registry.ts";
+import { appsDeleteWiring } from "./apps-delete.ts";
 import {
   createSkillDeployHandlers,
   createSkillDeployments,
@@ -150,11 +155,13 @@ async function withRoot(
               : global.value,
       },
       settingsUpdate: (changes: { key: string; value: object[] }[]) => {
-        global.keys.push(changes[0].key);
-        if (changes[0].key === CODING_DEPLOYED_SKILLS_SETTING_KEY) {
-          global.harness = changes[0].value;
-        } else {
-          global.value = changes[0].value;
+        for (const change of changes) {
+          global.keys.push(change.key);
+          if (change.key === CODING_DEPLOYED_SKILLS_SETTING_KEY) {
+            global.harness = change.value;
+          } else {
+            global.value = change.value;
+          }
         }
         return { ok: true, value: { rejected: [] } };
       },
@@ -413,7 +420,7 @@ test("배포 명령은 묻지 않는 자격이 아니면 사람의 허락이 있
 
 // 권한 경계다. `always`는 부른 session의 workspace 층에만 쓰고(전역이나 다른 agent에게 넓히지 않는다), 앱을 지우거나 보관하면 어느 자리에도 그 앱의 기록이 남지 않는다.
 test("always 배포는 그 workspace 층에만 쓰고, 앱을 지우면 모든 자리의 배포가 거두어진다", async () => {
-  await withRoot(async ({ root, global, deployments }) => {
+  await withRoot(async ({ root, global, deployments, ctx }) => {
     const workspaceFile = PROJECT_LAYER.extensionsFile(root, PROJECT);
     const agentFileText = () =>
       readFile(join(root, "agents", `${AGENT}.md`), "utf8");
@@ -446,8 +453,68 @@ test("always 배포는 그 workspace 층에만 쓰고, 앱을 지우면 모든 �
       join(root, "agents", `${AGENT}.md`),
       `---\nhandle: helper\nname: helper\ndeployed_skills:\n  - app: ${APP}\n    skill: guide\n  - app: ${OTHER}\n    skill: guide\n---\nbody\n`,
     );
-    const logged: string[] = [];
-    await deployments.strip(APP, (message) => logged.push(message));
+    // 지우기는 object graph가 commit 뒤에 돈다: 설정 둘은 설정 참조가, 나머지 둘은 정리 `apps.skill-deployments`가 거둔다.
+    const registry = createObjectRegistry([
+      {
+        kinds: [
+          {
+            kind: "app",
+            lives: "ledger",
+            lifecycle: ["delete"],
+            label: (_q, id) => id,
+          },
+        ],
+      },
+      SKILL_DEPLOYMENT_SETTINGS,
+    ]);
+    assert.ok(registry.ok);
+    const logged: [string, Record<string, unknown>][] = [];
+    const graph = createObjectGraphMain({
+      registry: registry.value,
+      settings: () => ctx.settings,
+      settingsUpdate: ctx.settingsUpdate,
+      publish: () => {},
+      clock: { now: () => "2026-11-30T00:00:00.000Z", nowMs: () => 0 },
+      log: (event: string, fields: Record<string, unknown>) =>
+        logged.push([event, fields]),
+      clearJournal: () => ok(undefined),
+      schedule: () => () => {},
+    } as never);
+    const built = await appsDeleteWiring().build!({
+      ...ctx,
+      telemetry: { logger: { error: () => {} } },
+      objects: graph.main,
+    } as never);
+    assert.ok(built.ok);
+    const writer = built.value.writer!(
+      graph.writer({
+        command: () =>
+          Promise.resolve(
+            ok({
+              result: {},
+              replayed: false,
+              first_seq: null,
+              last_seq: null,
+              after_commit: [
+                {
+                  topic: OBJECTS_CHANGED_TOPIC,
+                  data: {
+                    removed: [{ kind: "app", id: APP }],
+                    archived: [],
+                    restored: [],
+                    renamed: [],
+                  },
+                },
+              ],
+            }),
+          ),
+      } as never),
+    );
+    const deleted = await writer.command(
+      {} as never,
+      { command: "objects.remove", input: {} } as never,
+    );
+    assert.ok(deleted.ok);
     assert.deepStrictEqual(global.value, [other]);
     assert.deepStrictEqual(global.harness, [other]);
     assert.deepStrictEqual(await deployed(), [other]);

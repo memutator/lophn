@@ -9,6 +9,7 @@ import {
   harnessAccountNamesOf,
 } from "../../harness-accounts/objects.ts";
 import { agentObjects } from "../../lophn-agent/agents/objects.ts";
+import { SKILL_DEPLOYMENT_SETTINGS } from "../../lophn-agent/extensions/objects.ts";
 import {
   credentialNamesOf,
   PROVIDER_ACCOUNT_DECLARATIONS,
@@ -55,6 +56,7 @@ export const OBJECT_DECLARATIONS: readonly ObjectDeclarations[] = [
   SESSION_ACCOUNT_REFERENCES,
   MEMORY_DECLARATIONS,
   CONFIG_OBJECT_REFERENCES,
+  SKILL_DEPLOYMENT_SETTINGS,
   APPROVALS_OBJECTS,
   RUNS_OBJECTS,
 ];

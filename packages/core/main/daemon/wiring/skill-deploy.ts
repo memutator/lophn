@@ -2,6 +2,8 @@
 // 앞의 셋은 lophn agent의 session에 닿고 harness 자리는 harness의 skill 폴더로 복사된다(`lophn harness sync-skills`).
 // 이 module이 층을 읽고 쓰고, 한 session에 닿는 배포를 합치고(Gate, 호출 판정, 앱 삭제가 같은 읽기를 쓴다), `lophn skill deploy|undeploy|deployments`의
 // 규칙(누가 묻지 않고 하는가)을 건다. 표는 없다: skill 본문은 앱의 active release bundle이 봉한 사본이고 기록은 그것을 가리킨다.
+// 앱을 지우면 설정 둘은 설정 참조(`lophn-agent/extensions/objects.ts`)가, file 둘은 정리 `apps.skill-deployments`(`stripFiles`)가 거둔다.
+// 보관은 네 자리 모두 기록을 두고, 읽기(`entries`의 `archived`, `list`·`receivers`·`reaching`)가 보관한 앱을 빼서 아무에게도 닿지 않게 한다. 되살리면 다시 닿는다.
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { err, ok, type Result } from "../../../../base/mod.ts";
@@ -11,6 +13,7 @@ import {
   type AgentId,
   type AgentWorkspace,
   CODING_DEPLOYED_SKILLS_SETTING_KEY,
+  codingDeployedSkillsSetting,
   isLophn,
   LOPHN_HOME_ID,
   lophnIdOf,
@@ -58,7 +61,6 @@ import { platformEntryUrl } from "../../../install-and-update/mod.ts";
 import type { MemoryHandler } from "../../../server/mod.ts";
 import type { WiringContext } from "./context.ts";
 import { agentDirectory } from "./lophn-agent-team.ts";
-import { codingDeployedSkillsSetting } from "./setting-declarations.ts";
 
 // 동기 file API는 core 프로세스의 module graph에 정적으로 두지 않는다. adapter는 URL로 연다.
 const NODE_AGENT_FILES = platformEntryUrl(import.meta.url, "agentNodeFs").href;
@@ -490,12 +492,9 @@ export function createSkillDeployments(ctx: Ctx) {
     });
   }
 
-  // 앱을 지울 때 그 앱(id)의 배포를 모든 자리에서 거둔다(보관은 기록을 그대로 둔다). 읽지 못하거나 쓰지 못한 자리는 로그에 그 자리를 남기고 건너뛴다:
-  // 기록은 id로 앱을 가리키므로 남은 기록은 아무 앱에도 닿지 않는 찌꺼기다(id는 다시 쓰이지 않는다).
-  async function strip(
-    app: string,
-    log: (message: string) => void,
-  ): Promise<void> {
+  // 앱을 지울 때 정리가 도는 file 자리다: Home, 모든 project와 앱의 `extensions.json`, 모든 agent 정의. 전역과 harness는 설정이라
+  // 설정 참조가 거둔다(`lophn-agent/extensions/objects.ts`). 자리 목록을 읽지 못하면 그것을 `failed`에 싣는다.
+  function fileLayers(): { layers: Layer[]; failed: string[] } {
     const places = snapshot((sql) => {
       const apps = loadApps(sql, undefined);
       return {
@@ -512,27 +511,33 @@ export function createSkillDeployments(ctx: Ctx) {
           .map((one) => one.id),
       };
     });
-    if (!places.ok) log(`deployments of ${app} left: places not read`);
-    const targets: Layer[] = [
-      { layer: "global" },
-      { layer: "harness" },
-      { layer: "workspace", workspace: null },
-      ...(places.ok
-        ? [
-            ...places.value.workspaces.map(
-              (workspace): Layer => ({ layer: "workspace", workspace }),
-            ),
-            ...places.value.agents.map(
-              (agent): Layer => ({ layer: "agent", agent }),
-            ),
-          ]
-        : []),
-    ];
-    for (const target of targets) {
+    return {
+      layers: [
+        { layer: "workspace", workspace: null },
+        ...(places.ok
+          ? [
+              ...places.value.workspaces.map(
+                (workspace): Layer => ({ layer: "workspace", workspace }),
+              ),
+              ...places.value.agents.map(
+                (agent): Layer => ({ layer: "agent", agent }),
+              ),
+            ]
+          : []),
+      ],
+      failed: places.ok ? [] : ["places not read"],
+    };
+  }
+
+  // 그 앱(id)의 배포를 file 자리에서 거둔다(지울 때만이다. 보관은 기록을 그대로 둔다). 읽지 못하거나 쓰지 못한 자리는 `failed`에 싣고
+  // 건너뛴다: 정리가 다시 하기에 올린다. 기록은 id로 앱을 가리키므로 남은 기록은 아무 앱에도 닿지 않는 찌꺼기다(id는 다시 쓰이지 않는다).
+  async function stripFiles(app: string): Promise<{ failed: string[] }> {
+    const { layers, failed } = fileLayers();
+    for (const target of layers) {
       const name = layerName(target);
       const current = await read(target);
       if (!current.ok) {
-        log(`deployments of ${app} left in ${name}: ${current.error.message}`);
+        failed.push(`${name}: ${current.error.message}`);
         continue;
       }
       if (current.value.every((one) => one.app !== app)) continue;
@@ -540,10 +545,20 @@ export function createSkillDeployments(ctx: Ctx) {
         target,
         current.value.filter((one) => one.app !== app),
       );
-      if (!written.ok) {
-        log(`deployments of ${app} left in ${name}: ${written.error.message}`);
-      }
+      if (!written.ok) failed.push(`${name}: ${written.error.message}`);
     }
+    return { failed };
+  }
+
+  // 그 앱(id)의 줄을 가진 file 자리의 수다(지우기 창의 미리 보기). 읽지 못한 자리는 세지 않는다.
+  async function countFiles(app: string): Promise<number> {
+    let count = 0;
+    for (const target of fileLayers().layers) {
+      const current = await read(target);
+      if (current.ok && current.value.some((one) => one.app === app))
+        count += 1;
+    }
+    return count;
   }
 
   return {
@@ -554,7 +569,8 @@ export function createSkillDeployments(ctx: Ctx) {
     deployAll,
     list,
     receivers,
-    strip,
+    stripFiles,
+    countFiles,
   };
 }
 

@@ -48,6 +48,7 @@ import type { AppDeclaration } from "../../../apps/declaration/mod.ts";
 import { loadApp, loadApps } from "../../../apps/registration/store.ts";
 import { loadActiveDeclaration } from "../../../apps/releases/store.ts";
 import { parseAgentFile } from "../../../lophn-agent/agents/definition-file.ts";
+import { SKILL_DEPLOYMENT_SETTINGS } from "../../../lophn-agent/extensions/objects.ts";
 import {
   loadSession,
   workspaceOf,
@@ -295,10 +296,14 @@ function immediateOfApp(preview: ObjectPreview): string[] {
       .filter((one) => one.outcome === "removed")
       .map((one) => [one.kind, one.count]),
   );
+  // skill 배포 설정 둘은 받는 곳 줄("receive its skills")이 이미 보이므로 이 셈에서 뺀다.
+  const deploymentNames = new Set(
+    (SKILL_DEPLOYMENT_SETTINGS.settings ?? []).map((one) => one.name),
+  );
   const settingNames = new Set(
     OBJECT_DECLARATIONS.flatMap((declaration) =>
       (declaration.settings ?? []).map((one) => one.name),
-    ),
+    ).filter((name) => !deploymentNames.has(name)),
   );
   const lines = [
     `App data and ${plural(removed.get("release") ?? 0, "release")}`,

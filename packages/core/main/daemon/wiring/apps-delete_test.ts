@@ -16,6 +16,7 @@ import {
   workspaceSessionOpen,
 } from "../../../../protocol/lophn-agent/mod.ts";
 import { APP_OBJECTS } from "../../../apps/objects.ts";
+import { SKILL_DEPLOYMENT_SETTINGS } from "../../../lophn-agent/extensions/objects.ts";
 import { CONFIG_OBJECT_REFERENCES } from "../../../config/object-references.ts";
 import { quickLaunchSetting } from "../../../config/shell-settings.ts";
 import {
@@ -98,6 +99,7 @@ test("app.delete가 끝나면 그 앱의 폴더와 고정만 지워지고 다른
     const registry = createObjectRegistry([
       APP_OBJECTS,
       CONFIG_OBJECT_REFERENCES,
+      SKILL_DEPLOYMENT_SETTINGS,
     ]);
     assert.ok(registry.ok);
     // 정리는 object graph가 commit 뒤에 돌린다(진짜 실행). wiring은 build에서 정리를 등록한다.

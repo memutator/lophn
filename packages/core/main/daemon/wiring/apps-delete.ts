@@ -1,5 +1,5 @@
 // app.delete의 조립. 쓰기 앞 처리기는 tx 앞의 검사(preview 멈춤, 살아 있는 process)만 한다. 앱을 가리키는 기록은 object graph가
-// 선언대로 한 Tx에서 지우고(`apps/objects.ts`와 각 module의 `objects.ts`), 이 파일은 commit 뒤 정리(skill 배포,
+// 선언대로 한 Tx에서 지우고(`apps/objects.ts`와 각 module의 `objects.ts`), 이 파일은 commit 뒤 정리(workspace와 agent 정의의 skill 배포,
 // 앱 폴더와 안 쓰는 bundle file)를 `ctx.objects`에 등록한다. 설정과 shell 쪽 신호(`ObjectRemoved`)도 graph가 낸다.
 // ledger를 먼저 지우므로 파일 정리 중에 끊겨도 설치된 척하는 앱은 없다. 남은 폴더는 이름 없는 고아일 뿐이다.
 import { chmod, readdir, rm } from "node:fs/promises";
@@ -75,19 +75,30 @@ export const appsDeleteWiring: WiringFactory = () => ({
     }
 
     // commit 뒤 정리다(지운 object마다 graph가 이 순서로 돈다. 실패는 log를 남기고 process 안에서 다시 한다).
-    // 그 앱(id)의 skill 배포를 모든 자리에서 거둔다(지울 때만이다. 보관은 기록을 두어 되살리면 다시 닿는다). 못 거둔 자리는 다시 하고,
-    // 기록은 id로 앱을 가리키므로 남은 것은 아무 앱에도 닿지 않는다.
+    // 그 앱(id)의 skill 배포를 workspace의 `extensions.json`과 agent 정의에서 거둔다(전역과 harness의 설정은 설정 참조가 거둔다).
+    // 지울 때만이다. 보관은 기록을 두어 되살리면 다시 닿는다. 못 거둔 자리는 다시 하고, 기록은 id로 앱을 가리키므로 남은 것은 아무 앱에도 닿지 않는다.
     const deployments = createSkillDeployments(ctx);
     ctx.objects.cleanup({
       kind: "app",
       name: "apps.skill-deployments",
       on: "removed",
       async run(id) {
-        const left: string[] = [];
-        await deployments.strip(id, (message) => left.push(message));
-        return left.length === 0
+        const { failed } = await deployments.stripFiles(id);
+        return failed.length === 0
           ? ok(undefined)
-          : err({ code: "unavailable", message: left.join("; ") });
+          : err({
+              code: "unavailable",
+              message: `deployments of ${id} left in ${failed.join("; ")}`,
+            });
+      },
+      async preview(id) {
+        const count = await deployments.countFiles(id);
+        return count > 0
+          ? {
+              label: "skill deployments in workspaces and agent definitions",
+              count,
+            }
+          : null;
       },
     });
     // 폴더를 지운 뒤에 sweep해야 안 쓰는 bundle file의 hard link 수가 준다. 폴더가 안 지워져도 sweep은 한다.

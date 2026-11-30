@@ -2,6 +2,7 @@ import { z } from "zod";
 import { withReadCommon } from "../base/envelope.ts";
 import { idSchema } from "../base/ids.ts";
 import { defineMemory, defineRead } from "../base/route.ts";
+import { declareSetting } from "../config/declaration.ts";
 import { appIdSchema, slugSchema } from "../projects/values.ts";
 import type { WorkspaceKind } from "./workspaces.ts";
 
@@ -35,6 +36,16 @@ export const deployedSkillsSchema = z
       entries.length,
     { message: "duplicate deployed skill" },
   );
+
+// coding agent에게 배포한 앱 skill(harness가 넷째 배포 자리). 바꾸는 길은 `lophn skill deploy --to harness`와 Settings다.
+export const codingDeployedSkillsSetting = declareSetting({
+  key: CODING_DEPLOYED_SKILLS_SETTING_KEY,
+  type: deployedSkillsSchema,
+  default: [],
+  description:
+    "App skills deployed to coding agents in the terminal (app slug and skill name). lophn copies each into the skill folder of every harness whose lophn hook is installed.",
+  locked: true,
+});
 
 // skill의 층은 내장, 전역, project·app, workspace-data이고 공유 skill(shared)이 더해진다. 끄기는 전역, workspace(Home, project, 앱), agent 세 층에서 한다.
 // 같은 이름은 마지막 층이 덮는다. project·app은 그 workspace 폴더의 `.lophn/skills`, workspace-data는 Home·project·앱 그릇 자리의 `skills/`(폴더 없는 project도 받는다),

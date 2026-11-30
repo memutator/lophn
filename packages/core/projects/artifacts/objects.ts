@@ -34,6 +34,7 @@ export const ARTIFACT_OBJECTS: ObjectDeclarations = {
       kind: "artifact",
       lives: "file",
       lifecycle: ["delete"],
+      viaObjectsRemove: true,
       label: (_q, id) => artifactOfObjectId(id)?.name ?? null,
     },
   ],

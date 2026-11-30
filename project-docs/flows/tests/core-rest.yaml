@@ -1078,8 +1078,8 @@ files:
     note: "object 하나를 지우면 남의 참조, 자기 참조, 자기 행 순서로 FK 자식까지 지우고 대상에 걸린 행만 지우며, 막는 참조가 있으면 아무것도 지우지 않고 conflict로 끝나고, 자식의 erase가 실패하면 그 오류를 그대로 돌려줘 tx가 되돌아간다"
 
   - path: packages/core/main/daemon/wiring/object-graph_test.ts
-    covers: [object-remove:forbidden, object-remove:not-file-kind]
-    note: "objects.remove는 object graph의 core 안 자격만 받고 file에 살지 않는 kind는 받지 않는다. 그 밖의 자격이 부르면 아무것도 지우지 않는다"
+    covers: [object-remove:forbidden, object-remove:not-via-objects-remove]
+    note: "objects.remove는 object graph의 core 안 자격만 받고 자기 command가 있는 kind(app·agent)는 받지 않고 viaObjectsRemove인 workflow는 받는다. 그 밖의 자격이 부르면 아무것도 지우지 않는다"
 
   - path: packages/core/storage/ledger/tx_test.ts
     covers: []
@@ -1186,7 +1186,7 @@ files:
       - workflow-rename:not-found
       - workflow-delete:deleted
       - workflow-delete:not-found
-    note: "정의 폴더와 job·instance·SDK 검토 기록·session을 가진 ledger로 workflows/delete와 workflows/rename을 graph까지 돌린다. 지운 workflow를 시작하는 job과 job run·SDK 검토 기록만 지워지고 다른 project의 같은 이름 workflow의 job과 instance·session은 남으며, 이름을 바꾼 workflow의 job은 바뀐 이름으로 읽히고 바뀐 폴더로 시작된다"
+    note: "정의 폴더와 job·instance·SDK 검토 기록·session을 가진 ledger로 workflows/delete와 workflows/rename을 실제 objects.remove handler와 graph까지 돌린다. 지운 workflow를 시작하는 job과 job run·SDK 검토 기록만 지워지고 다른 project의 같은 이름 workflow의 job과 instance·session은 남으며, 이름을 바꾼 workflow의 job은 바뀐 이름으로 읽히고 바뀐 폴더로 시작된다"
 
   - path: packages/core/main/daemon/app-sender-migration_test.ts
     covers:

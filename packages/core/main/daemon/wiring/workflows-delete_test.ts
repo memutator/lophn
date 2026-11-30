@@ -19,7 +19,7 @@ import {
 import { createJobReads } from "../../../jobs/reads.ts";
 import { jobsTestSteps, THIS_MACHINE } from "../../../jobs/test-steps.ts";
 import { SESSION_OBJECTS } from "../../../lophn-agent/session/objects.ts";
-import { objectGraphRead } from "../../../object-graph/ports.ts";
+import { objectGraph, objectGraphRead } from "../../../object-graph/ports.ts";
 import { createObjectRegistry } from "../../../object-graph/registry.ts";
 import { createObjectGraphTx } from "../../../object-graph/remove.ts";
 import { afterCommit } from "../../../storage/ledger/mod.ts";
@@ -28,6 +28,10 @@ import { WORKFLOW_DEFINITIONS_SCHEMA_STEP } from "../../../workflows/definitions
 import { workflowObjects } from "../../../workflows/objects.ts";
 import { createWorkflowService } from "../../../workflows/service.ts";
 import { createJobStarter } from "./jobs.ts";
+import {
+  createObjectRemoveCommand,
+  OBJECT_GRAPH_CONTEXT,
+} from "./object-graph.ts";
 import {
   createWorkflowDefinitions,
   createWorkflowDirectory,
@@ -163,6 +167,7 @@ test("workflow를 지우면 그 workflow의 job·run·SDK 검토 기록만 지�
       FLOW_SDK_REVIEW_OBJECTS,
     ]);
     assert.ok(registry.ok);
+    const removeCommand = createObjectRemoveCommand(registry.value);
     const service = createWorkflowService({
       files,
       projects: {
@@ -174,9 +179,23 @@ test("workflow를 지우면 그 workflow의 job·run·SDK 검토 기록만 지�
       store: { running: () => Promise.resolve(ok([])) } as never,
       flows: {} as never,
       remote: {} as never,
+      // 실제 `objects.remove` handler를 지난다: 그래프를 직접 부르면 handler가 workflow kind를 거절하는 것을 놓친다.
       objects: {
         remove: (ref) =>
-          Promise.resolve(createObjectGraphTx(tx, registry.value).remove(ref)),
+          Promise.resolve(
+            removeCommand.handle(
+              {
+                ...tx,
+                port: (key: never) =>
+                  key === (objectGraph as unknown)
+                    ? createObjectGraphTx(tx, registry.value)
+                    : tx.port(key),
+              } as unknown as Tx,
+              OBJECT_GRAPH_CONTEXT as never,
+              ref,
+              {} as never,
+            ),
+          ),
       },
       ids: { newId: (prefix: string) => id(prefix, 999) } as never,
       logger,

@@ -95,6 +95,7 @@ export function workflowObjects(deps: {
         kind: "workflow",
         lives: "ledger",
         lifecycle: ["delete", "rename"],
+        viaObjectsRemove: true,
         label(q, id) {
           const directory = deps.directory(q);
           const at = directory.where(id);

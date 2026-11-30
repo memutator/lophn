@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { ok } from "../../../../base/mod.ts";
-import { CODING_BUILTINS } from "../../../../protocol/lophn-agent/mod.ts";
 import type {
   AuthenticatedContext,
   RequestContext,
@@ -18,8 +17,8 @@ import {
 } from "./object-graph.ts";
 import { OBJECT_REMOVALS_SCHEMA_STEP } from "../../../object-graph/schema.ts";
 
-// `objects.remove`는 file에 사는 object를 memory route 대신 지우는 길이라 권한 경계다: 사람이나 agent, 다른 machine 자격이 부르면
-// 아무것도 지우지 않고, ledger에 사는 kind는 자기 command가 지우므로 여기서 지우지 않는다.
+// `objects.remove`는 memory route가 지우는 object(workflow, artifact)를 지우는 길이라 권한 경계다: 사람이나 agent, 다른 machine 자격이 부르면
+// 아무것도 지우지 않고, 자기 command가 있는 kind는 거기서 지우므로 여기서 지우지 않는다.
 function setup() {
   const db = new DatabaseSync(":memory:");
   db.exec(OBJECT_REMOVALS_SCHEMA_STEP.sql);
@@ -40,8 +39,9 @@ function setup() {
       kinds: [
         {
           kind: "workflow",
-          lives: "file",
+          lives: "ledger",
           lifecycle: ["delete"],
+          viaObjectsRemove: true,
           label: (q, id) => exists("files", id),
           erase(tx, id) {
             tx.sql.run("DELETE FROM files WHERE id = ?", [id]);
@@ -91,8 +91,8 @@ function setup() {
   return { run, exists, addAgent };
 }
 
-test("objects.remove는 object graph의 core 안 자격만 받고 그 밖의 자격과 file에 살지 않는 kind는 아무것도 지우지 않는다", () => {
-  const { run, exists } = setup();
+test("objects.remove는 object graph의 core 안 자격만 받고 그 밖의 자격과 자기 command가 있는 kind는 아무것도 지우지 않는다", () => {
+  const { run, exists, addAgent } = setup();
   const person = {
     ...OBJECT_GRAPH_CONTEXT,
     principal: "usr_1",
@@ -112,9 +112,17 @@ test("objects.remove는 object graph의 core 안 자격만 받고 그 밖의 자
     assert.ok(!refused.ok);
     assert.equal(refused.error.code, "forbidden");
   }
-  const ledgerKind = run(OBJECT_GRAPH_CONTEXT, "app", "a1");
-  assert.ok(!ledgerKind.ok);
-  assert.equal(ledgerKind.error.code, "invalid_input");
+  // 자기 command가 있는 kind는 거절한다. agent는 file에 살아도 `agent.delete`가 lophn·내장 coding agent를 막은 뒤 지운다.
+  for (const [kind, table, id] of [
+    ["app", "apps", "a1"],
+    ["agent", "agents", "agt_1"],
+  ] as const) {
+    if (kind === "agent") addAgent(id);
+    const refused = run(OBJECT_GRAPH_CONTEXT, kind, id);
+    assert.ok(!refused.ok);
+    assert.equal(refused.error.code, "invalid_input");
+    assert.equal(exists(table, id), id);
+  }
   assert.equal(exists("files", "f1"), "f1");
 
   const removed = run(OBJECT_GRAPH_CONTEXT, "workflow", "f1");
@@ -122,29 +130,4 @@ test("objects.remove는 object graph의 core 안 자격만 받고 그 밖의 자
   assert.deepEqual(removed.value.removed, [{ kind: "workflow", id: "f1" }]);
   assert.equal(exists("files", "f1"), null);
   assert.equal(exists("apps", "a1"), "a1");
-});
-
-// lophn(workspace마다 하나)과 내장 coding agent는 사람의 agent.delete도 막는다. 이 길이 그 막음을 우회하면 정의 file이 지워진다.
-test("objects.remove는 lophn과 내장 coding agent의 정의를 지우지 않고 사람이 만든 agent는 지운다", () => {
-  const { run, exists, addAgent } = setup();
-  const protectedIds = [
-    "lophn_home",
-    "lophn_app_01hzzzzzzzzzzzzzzzzzzzzzza",
-    CODING_BUILTINS[0]!.id,
-  ];
-  for (const id of protectedIds) addAgent(id);
-  addAgent("agt_01hzzzzzzzzzzzzzzzzzzzzzzc");
-  for (const id of protectedIds) {
-    const refused = run(OBJECT_GRAPH_CONTEXT, "agent", id);
-    assert.ok(!refused.ok, id);
-    assert.equal(refused.error.code, "forbidden");
-    assert.equal(exists("agents", id), id);
-  }
-  const removed = run(
-    OBJECT_GRAPH_CONTEXT,
-    "agent",
-    "agt_01hzzzzzzzzzzzzzzzzzzzzzzc",
-  );
-  assert.ok(removed.ok);
-  assert.equal(exists("agents", "agt_01hzzzzzzzzzzzzzzzzzzzzzzc"), null);
 });

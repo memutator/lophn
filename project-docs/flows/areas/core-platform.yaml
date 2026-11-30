@@ -1,7 +1,7 @@
 area: core-platform
 flows:
   - id: object-remove
-    title: "file에 사는 object를 core 안 자격으로 object graph가 지운다"
+    title: "memory route가 지우는 object(workflow, artifact)를 core 안 자격으로 object graph가 지운다"
     actor: system
     entries: [route:objects/remove]
     boundary: [object-graph]
@@ -11,8 +11,8 @@ flows:
       - packages/core/object-graph/remove.ts
       - packages/core/object-graph/main.ts
     steps:
-      - "memory route(artifact를 지우는 쪽. workflow는 뒤에 옮긴다)가 권한을 본 뒤 core main이 core 안 machine 자격으로 부른다"
-      - "kind가 file에 살고 lifecycle에 delete가 있어야 한다. object graph가 막는 참조를 먼저 걷고, prepare, 남의 참조, 자기 참조, erase 순으로 한 tx에서 지운다"
+      - "memory route(artifacts/delete, workflows/delete)가 권한을 보고 폴더 쪽 일을 한 뒤 core main이 core 안 machine 자격으로 부른다"
+      - "kind 선언이 viaObjectsRemove(workflow, artifact)이고 lifecycle에 delete가 있어야 한다. object graph가 막는 참조를 먼저 걷고, prepare, 남의 참조, 자기 참조, erase 순으로 한 tx에서 지운다"
       - "commit 뒤 등록된 정리를 돌리고 지운 object마다 ObjectRemoved를 낸다"
     outcomes:
       - id: removed
@@ -21,9 +21,9 @@ flows:
         code: forbidden
         when: "core 안 machine 자격이 아니다"
         observe: [response]
-      - id: not-file-kind
+      - id: not-via-objects-remove
         code: invalid_input
-        when: "kind가 file에 살지 않거나 lifecycle에 delete가 없다"
+        when: "kind 선언이 viaObjectsRemove가 아니거나(app·session·job·agent처럼 자기 command가 지운다) lifecycle에 delete가 없다"
         observe: [response]
       - id: not-found
         code: not_found
@@ -39,7 +39,7 @@ flows:
     crosses_process: false
     risk: [data-loss]
     unclear:
-      - "지금 이 route를 거치는 것은 artifact 하나다(artifacts/delete가 폴더를 지운 뒤 부른다). agent도 lives가 file이라 받지만 agent는 agent.delete command로 지운다(lophn을 막는 규칙은 object-kinds-agent가 이 route 앞에 둔다). workflow는 아직 선언이 없다"
+      - "agent는 lives가 file이어도 agent.delete command가 lophn·내장 coding agent를 막은 뒤 tx port로 지우므로 이 route가 받지 않는다"
       - "not-found는 test가 없다"
 
   - id: platform-status-read

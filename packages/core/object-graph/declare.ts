@@ -19,6 +19,8 @@ export type ObjectKindDeclaration = {
   kind: ObjectKind;
   lives: "ledger" | "file" | "settings" | "memory";
   lifecycle: readonly ("archive" | "restore" | "delete" | "rename")[];
+  // memory route가 지우는 kind(Tx가 없어 writer를 지나야 한다)는 `objects.remove`로 받는다. 나머지는 자기 command가 tx port로 지운다.
+  viaObjectsRemove?: true;
   label(q: Query, id: string): string | null; // null이면 없는 object
   status?(q: Query, id: string): "active" | "archived" | null; // 보관하는 kind만
   // 참조보다 먼저 부른다(도는 turn 끊기, 받은 call 닫기처럼 기록이 가기 전에 끝낼 일).

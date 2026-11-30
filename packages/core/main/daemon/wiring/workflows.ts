@@ -119,7 +119,7 @@ import { createProductRedactor, type WiringFactory } from "./context.ts";
 import { prepareTexts } from "./router.ts";
 import { turnAnswer } from "./turn-answer.ts";
 import {
-  createWorkflowDirectory,
+  createWorkflowDefinitions,
   createWorkflowFiles,
   removeWorkflowFromLayouts,
   workflowDefinitionIdsStep,
@@ -442,13 +442,9 @@ export const workflowsWiring: WiringFactory = () => {
         kind: "workflow",
         name: "workflows.layout",
         on: "removed",
-        run: (id) =>
-          removeWorkflowFromLayouts(
-            ctx.root.path,
-            id,
-            createWorkflowDirectory(ctx.root.path).where(id),
-          ),
+        run: (id) => removeWorkflowFromLayouts(ctx.root.path, id),
       });
+      const definitions = createWorkflowDefinitions(ctx.ledgerPath, ids);
       // 접은 writer를 쓴다. 날 writer는 본문 준비와 queue 적용을 건너뛰어 step 메시지로 turn이 열리지 않는다.
       // ctx.writer는 build가 다 끝난 뒤 채워지므로 부를 때 읽는다.
       const command = async <T>(
@@ -888,7 +884,8 @@ export const workflowsWiring: WiringFactory = () => {
       };
 
       const built = createWorkflowService({
-        files: createWorkflowFiles(ctx.root.path, ids),
+        files: createWorkflowFiles(ctx.root.path, definitions),
+        definitions,
         projects,
         agents,
         turns,

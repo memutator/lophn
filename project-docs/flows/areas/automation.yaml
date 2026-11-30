@@ -437,7 +437,7 @@ flows:
     steps:
       - "project 이름이나 id를 풀고 없으면 not_found"
       - "project를 주지 않으면 agent가 project workspace에서 부른 것만 그 project로 채운다. 아니면 invalid_input"
-      - "project의 workflows 폴더를 읽어 선언마다 id, kind, startable, problem(invalid_inputs 포함), inputs, outputs를 붙여 돌려준다. id가 없는 정의는 id를 받는다(workflow.yaml 맨 위에 적는다)"
+      - "project의 workflows 폴더를 읽어 선언마다 id, kind, startable, problem(invalid_inputs 포함), inputs, outputs를 붙여 돌려준다. 처음 본 폴더(yaml이 깨졌거나 symlink여도)는 ledger 표에서 id를 받는다(workflow.yaml은 건드리지 않는다)"
       - "project workspace에서 호출 가능한 agent 목록(agents/cards)을 callable_agents로 함께 돌려준다"
       - "목록의 step에는 prompt, in, out을 싣지 않는다"
     outcomes:
@@ -1708,7 +1708,7 @@ flows:
     boundary: [workflows, core-api]
     code: [packages/core/workflows/service.ts, packages/core/workflows/objects.ts, packages/core/main/daemon/wiring/workflows-files.ts, packages/core/main/daemon/wiring/workflows.ts]
     steps:
-      - workflow 폴더 이름을 바꾸고 StateChanged(projects, jobs)를 낸다. 가리키는 쪽(job, instance, SDK 검토 기록, 창 배치)은 바뀌지 않는 workflow id를 써서 고치지 않는다. job 목록·desk·sidebar는 id로 지금 이름을 읽고, 지난 instance와 session origin은 그때의 이름이다
+      - workflow 폴더 이름을 바꾸고 ledger의 정의 id 표(workflow_definitions)의 이름 칸을 바꾼 뒤(id는 그대로, 표를 못 바꾸면 폴더를 되돌린다) StateChanged(projects, jobs)를 낸다. 가리키는 쪽(job, instance, SDK 검토 기록, 창 배치)은 바뀌지 않는 workflow id를 써서 고치지 않는다. job 목록·desk·sidebar는 id로 지금 이름을 읽고, 지난 instance와 session origin은 그때의 이름이다
     outcomes:
       - id: renamed
         observe: [disk:workflow-folder, event:StateChanged, response]
@@ -1731,7 +1731,7 @@ flows:
     boundary: [workflows, core-api]
     code: [packages/core/workflows/service.ts, packages/core/workflows/objects.ts, packages/core/main/daemon/wiring/workflows-files.ts, packages/core/main/daemon/wiring/workflows.ts]
     steps:
-      - 도는 instance를 멈추고 object graph로 workflow를 지운다(그 workflow를 시작하는 job과 job run, SDK 검토 기록을 지우고 instance와 session 기록은 남긴다). commit 뒤 창 배치의 desk·탭을 지우고 ObjectRemoved를 낸 뒤 폴더를 지운다. clean_up 지정 시 follow-up을 인계한다
+      - 도는 instance를 멈추고 object graph로 workflow를 지운다(그 workflow를 시작하는 job과 job run, SDK 검토 기록을 지우고 instance와 session 기록은 남긴다). 그래프가 정의 id 행도 지운다. commit 뒤 창 배치의 정의 desk·탭과 그 정의가 시작한 instance desk·탭(workflow_id)을 id로 지우고(폴더나 이름이 없어도 된다) ObjectRemoved를 낸 뒤 폴더를 지운다. clean_up 지정 시 follow-up을 인계한다
     outcomes:
       - id: deleted
         observe: [disk:workflow-folder, ledger:jobs, ledger:flow_sdk_reviews, event:ObjectRemoved, response]
@@ -1777,7 +1777,7 @@ flows:
     boundary: [workflows, core-api]
     code: [packages/core/workflows/service.ts, packages/core/main/daemon/wiring/workflows-files.ts, packages/core/main/daemon/wiring/workflows.ts]
     steps:
-      - 상대 경로·크기·workflow.yaml 유무를 검증한 뒤 임시 폴더에 쓰고 대상 workflow 폴더로 원자적으로 옮긴 뒤 projects StateChanged를 발행한다. 묶음의 id는 버리고 새 id를 적는다(덮어쓰면 그 폴더의 id를 지킨다)
+      - 상대 경로·크기·workflow.yaml 유무를 검증한 뒤 임시 폴더에 쓰고 대상 workflow 폴더로 원자적으로 옮긴 뒤 projects StateChanged를 발행한다. 받는 쪽 폴더는 새 정의라 새 id를 받는다(ledger 표에 적는다. 덮어쓰면 그 폴더의 id를 지킨다). workflow.yaml은 묶음 그대로 쓴다
     outcomes:
       - id: imported
         observe: [disk:workflow-folder, event:StateChanged, response]

@@ -110,6 +110,8 @@ export interface Desk {
   readonly workflow?: string;
   /** workflow instance 전용 desk면 그 instance id(`wfi_...`). 없으면 workflow 정의 desk거나 일반 desk다. */
   readonly workflowInstance?: string;
+  /** instance desk가 시작한 정의의 id(`wfl_...`). 정의를 지우면 이 id로 desk를 찾는다. 일회성 instance는 없다. */
+  readonly workflowId?: string;
   readonly tabs: readonly TabItem[];
   readonly selected: string | null;
   readonly groups: readonly Group[];
@@ -136,12 +138,14 @@ export function emptyDesk(
   label: string,
   workflow?: string,
   workflowInstance?: string,
+  workflowId?: string,
 ): Desk {
   return {
     key,
     label,
     ...(workflow === undefined ? {} : { workflow }),
     ...(workflowInstance === undefined ? {} : { workflowInstance }),
+    ...(workflowId === undefined ? {} : { workflowId }),
     tabs: [],
     selected: null,
     groups: [],
@@ -1698,6 +1702,7 @@ export function addDesk(
   label: string,
   workflow?: string,
   workflowInstance?: string,
+  workflowId?: string,
 ): WorkspaceLayout {
   if (
     Object.hasOwn(layout.desks, key) ||
@@ -1709,7 +1714,7 @@ export function addDesk(
     ...layout,
     desks: {
       ...layout.desks,
-      [key]: emptyDesk(key, label, workflow, workflowInstance),
+      [key]: emptyDesk(key, label, workflow, workflowInstance, workflowId),
     },
   };
 }
@@ -1755,28 +1760,27 @@ export function removeDesk(
 
 /**
  * workflow가 지워진 뒤(`ObjectRemoved`) 그 정의 id의 desk와 어느 desk에든 열려 있던 workflow·workflow artifact 탭을
- * 깨끗이 걷어낸다. 보던 desk가 지워지면 Main으로 돌아간다. `name`은 지워진 정의의 지금 이름이다(목록에 있으면):
- * 그 workflow의 instance desk와 탭은 시작한 때의 이름으로 가리키므로 같이 걷는다.
+ * 깨끗이 걷어낸다. 보던 desk가 지워지면 Main으로 돌아간다. 정의 desk·탭은 정의 id(`workflow`)로, 그 정의가 시작한 instance의
+ * desk·탭은 `workflowId`·`workflow_id`로 찾는다. 이름은 보지 않는다(다른 project의 같은 이름과 이미 바뀐 이름을 가르지 못한다).
  */
 export function removeWorkflowDesk(
   layout: WorkspaceLayout,
   workflow: string,
-  name?: string,
 ): WorkspaceLayout {
   if (workflow === MAIN_DESK) return layout;
-  const refs = new Set(name === undefined ? [workflow] : [workflow, name]);
   const isTargetTab = (tab: TabItem) =>
     (tab.kind === "workflow" || tab.kind === "artifact") &&
-    typeof tab.fields?.workflow === "string" &&
-    refs.has(tab.fields.workflow);
+    (tab.fields?.workflow === workflow ||
+      (tab.kind === "workflow" && tab.fields?.workflow_id === workflow));
 
   let changed = false;
   const desks: Record<string, Desk> = {};
   for (const [deskKey, desk] of Object.entries(layout.desks)) {
     const isTargetDesk =
       deskKey !== MAIN_DESK &&
-      (refs.has(deskKey) ||
-        (desk.workflow !== undefined && refs.has(desk.workflow)));
+      (deskKey === workflow ||
+        desk.workflow === workflow ||
+        desk.workflowId === workflow);
     if (isTargetDesk) {
       changed = true;
       continue;

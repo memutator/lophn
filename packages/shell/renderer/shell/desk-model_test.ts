@@ -812,31 +812,55 @@ test("workflow를 지우면 removeWorkflowDesk가 정의 id의 desk와 열린 wo
   assertValid(removed.desks[MAIN_DESK]!, ["keep"]);
 });
 
-test("workflow를 지우면 그 workflow의 instance desk도 걷히고 sidebar desk 이름은 title/workflow로 만든다", () => {
+test("workflow를 지우면 그 정의가 시작한 instance desk와 탭만 걷히고 같은 이름의 다른 정의 instance는 남으며 sidebar desk 이름은 title/workflow로 만든다", () => {
   const wfi = "wfi_01hzzzzzzzzzzzzzzzzzzzzzza";
+  const other = "wfi_01hzzzzzzzzzzzzzzzzzzzzzzb";
+  const gone = "wfl_01hzzzzzzzzzzzzzzzzzzzzzza";
+  const same = "wfl_01hzzzzzzzzzzzzzzzzzzzzzzb";
   let layout = addDesk(
     defaultWorkspaceLayout(),
     wfi,
     "Fix auth timeout",
     "old-wf",
     wfi,
+    gone,
   );
+  // 다른 project의 같은 이름 workflow가 시작한 instance다. 이름이 같아도 id가 다르다.
+  layout = addDesk(layout, other, "Other run", "old-wf", other, same);
   layout = { ...layout, active: wfi };
-  const runTab: TabItem = {
-    key: `workflow-instance:${wfi}`,
+  const runTab = (instance: string, workflowId: string): TabItem => ({
+    key: `workflow-instance:${instance}`,
     kind: "workflow",
-    title: "Fix auth timeout",
-    fields: { workflow: "old-wf", instance: wfi },
-  };
-  layout = updateDesk(layout, wfi, (desk) => openTab(desk, runTab));
+    title: "run",
+    fields: { workflow: "old-wf", instance, workflow_id: workflowId },
+  });
+  layout = updateDesk(layout, wfi, (desk) => openTab(desk, runTab(wfi, gone)));
+  layout = updateDesk(layout, other, (desk) =>
+    openTab(desk, runTab(other, same)),
+  );
+  // 다른 desk에 열린 그 instance의 run 탭도 걷는다.
+  layout = updateDesk(layout, MAIN_DESK, (desk) =>
+    openTab(openTab(desk, tab("keep")), runTab(wfi, gone)),
+  );
 
   assert.equal(deskSidebarLabel(layout.desks[MAIN_DESK]!), "Main");
   assert.equal(deskSidebarLabel(layout.desks[wfi]!), "Fix auth timeout/old-wf");
 
-  // 정의를 지우면 그 workflow의 instance desk와 run 탭도 걷는다(instance는 시작한 때의 이름으로 가리킨다).
-  const gone = "wfl_01hzzzzzzzzzzzzzzzzzzzzzza";
-  assert.equal(removeWorkflowDesk(layout, gone), layout);
-  const removed = removeWorkflowDesk(layout, gone, "old-wf");
+  const removed = removeWorkflowDesk(layout, gone);
   assert.equal(removed.active, MAIN_DESK);
   assert.equal(removed.desks[wfi], undefined);
+  assert.ok(removed.desks[other] !== undefined);
+  assert.deepEqual(
+    removed.desks[MAIN_DESK]!.tabs.map((item) => item.key),
+    ["keep"],
+  );
+  assert.deepEqual(
+    removed.desks[other]!.tabs.map((item) => item.key),
+    [`workflow-instance:${other}`],
+  );
+  // 이름만 같은 id는 걸리지 않는다.
+  assert.equal(
+    removeWorkflowDesk(layout, "wfl_01hzzzzzzzzzzzzzzzzzzzzzzc"),
+    layout,
+  );
 });

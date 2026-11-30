@@ -65,10 +65,7 @@ import {
   participantsOf,
   stepsOf,
 } from "../../../workflows/declaration.ts";
-import {
-  createWorkflowDirectory,
-  workflowDirectoryOf,
-} from "./workflows-files.ts";
+import { workflowDirectoryOf } from "./workflows-files.ts";
 
 type Query = Pick<Sql, "get" | "all">;
 
@@ -206,8 +203,7 @@ function workflowModesOf(sql: Query): JobWorkflowModes {
       const workflow =
         (workflowId === undefined
           ? null
-          : createWorkflowDirectory(root.value).where(workflowId)?.name) ??
-        recorded;
+          : workflowDirectoryOf(sql).where(workflowId)?.name) ?? recorded;
       const reader = createFileSettingsReader(root.value);
       const remembered =
         reader.get(workflowModesSetting)?.[`${project}/${workflow}`];
@@ -228,7 +224,6 @@ function workflowModesOf(sql: Query): JobWorkflowModes {
       }
       const parsed = parseDeclaration({
         name: workflow,
-        id: null,
         declaration,
         flow: existsSync(join(folder, WORKFLOW_FLOW_FILE)),
         artifacts: { static: false, instance: false },

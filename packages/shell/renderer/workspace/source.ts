@@ -68,7 +68,7 @@ export interface CallableAgentOptionView {
 
 /** `workflows` 목록의 한 줄. 틀린 선언도 `invalid`로 남겨 자리를 잃지 않게 한다. workflow-shell의 desk selector도 읽는다. */
 export interface WorkflowEntryView {
-  /** 정의의 id(`wfl_...`). desk와 탭의 key다. 이름을 바꿔도 그대로다. workflow.yaml이 없거나 읽히지 않는 폴더는 null이다. */
+  /** 정의의 id(`wfl_...`). desk와 탭의 key다. 이름을 바꿔도 그대로다. id를 모르는(옛 판 컴퓨터의) 목록은 null이다. */
   readonly id: string | null;
   /** 보이는 이름 `<project 이름>/<name>`. 시작 입력으로도 쓴다. */
   readonly key: string;

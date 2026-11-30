@@ -207,7 +207,7 @@ export function entryOf(
   flowSdkInfo: FlowSdkInfo = DEFAULT_FLOW_SDK_INFO,
 ): WorkflowEntry {
   const base = {
-    id: (file.id ?? null) as WorkflowEntry["id"],
+    ...(file.id !== undefined ? { id: file.id as WorkflowEntry["id"] } : {}),
     key,
     project,
     name: file.name,

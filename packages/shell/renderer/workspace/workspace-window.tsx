@@ -596,8 +596,6 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
   const [workflowList, setWorkflowList] = useState<ReadResult<
     readonly WorkflowEntryView[]
   > | null>(null);
-  const workflowListRef = useRef(workflowList);
-  workflowListRef.current = workflowList;
   // title bar DeskSwitcher가 workflow instance desk별 진행 상태와 제목을 보일 때 쓰는 실행 중 instance 목록.
   const [runningWorkflows, setRunningWorkflows] = useState<
     readonly WorkflowInstanceSummaryView[]
@@ -1109,7 +1107,8 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
       const needsDesk =
         existing.label !== title ||
         existing.workflow !== item.workflow ||
-        existing.workflowInstance !== item.id;
+        existing.workflowInstance !== item.id ||
+        (item.workflow_id != null && existing.workflowId !== item.workflow_id);
       const needsTab = existing.tabs.some(
         (tab) => tab.key === runTabKey && tab.title !== title,
       );
@@ -1119,6 +1118,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
         label: title,
         workflow: item.workflow,
         workflowInstance: item.id,
+        ...(item.workflow_id == null ? {} : { workflowId: item.workflow_id }),
         tabs: needsTab
           ? d.tabs.map((tab) =>
               tab.key === runTabKey ? { ...tab, title } : tab,
@@ -1141,13 +1141,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
         return;
       }
       const current = latestLayout.current;
-      const name =
-        workflowListRef.current?.ok === true
-          ? workflowListRef.current.value.find(
-              (entry) => entry.id === event.subject,
-            )?.name
-          : undefined;
-      const next = removeWorkflowDesk(current, event.subject, name);
+      const next = removeWorkflowDesk(current, event.subject);
       if (next !== current) {
         const stillDetached = new Set(
           Object.values(next.desks).flatMap((item) =>
@@ -1317,7 +1311,11 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
   const addWorkflowOrInstanceDesk = (
     all: WorkspaceLayout,
     key: string,
-    hint?: { readonly workflow?: string; readonly label?: string },
+    hint?: {
+      readonly workflow?: string;
+      readonly label?: string;
+      readonly workflowId?: string;
+    },
   ): WorkspaceLayout => {
     if (key.startsWith("wfi_")) {
       const running = runningWorkflowsRef.current.find(
@@ -1329,7 +1327,14 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
         hint?.label ||
         workflowName ||
         key;
-      return addDesk(all, key, label, workflowName, key);
+      return addDesk(
+        all,
+        key,
+        label,
+        workflowName,
+        key,
+        hint?.workflowId ?? running?.workflow_id ?? undefined,
+      );
     }
     // 정의 desk의 key는 정의 id다. 이름 칸은 탭 제목(지금 이름)에서 오고 목록을 읽으면 맞춰진다.
     return addDesk(all, key, hint?.label ?? key, key);
@@ -1369,6 +1374,10 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
       tab.kind === "workflow" && tab.title.trim() !== ""
         ? tab.title
         : undefined;
+    const tabWorkflowIdHint =
+      tab.kind === "workflow" && typeof tab.fields?.workflow_id === "string"
+        ? tab.fields.workflow_id
+        : undefined;
     if (!select) {
       if (found !== null) return;
       const open = (item: Desk) =>
@@ -1407,6 +1416,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
               addWorkflowOrInstanceDesk(all, requested, {
                 workflow: tabWorkflowHint,
                 label: tabLabelHint,
+                workflowId: tabWorkflowIdHint,
               }),
               requested,
               open,
@@ -1446,6 +1456,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
         ? addWorkflowOrInstanceDesk(all, workflowDesk, {
             workflow: tabWorkflowHint,
             label: tabLabelHint,
+            workflowId: tabWorkflowIdHint,
           })
         : all;
     // detached 탭은 그 창을 앞으로 가져올 뿐 붙이지 않는다. 다른 desk의 것이면 그 desk로 건너간다.
@@ -4232,6 +4243,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
           running.workflow,
           running.id,
           instanceTitle(running),
+          running.workflow_id,
         );
       }
       return;

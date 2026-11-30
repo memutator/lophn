@@ -104,6 +104,11 @@ const workspaceDeskSchema = z
       .string()
       .refine((value) => idOf("wfi", value) !== null)
       .optional(),
+    // instance desk가 시작한 정의의 id(`wfl_...`)다. 정의를 지우면 이 id로 desk를 찾는다. 없으면 일회성이거나 id를 모르는 옛 desk다.
+    workflow_id: z
+      .string()
+      .refine((value) => idOf("wfl", value) !== null)
+      .optional(),
     tabs: z.array(layoutTabSchema).max(TABS_MAX),
     selected_tab: tabKey.nullable(),
     // 초기 개발 파일에는 없다. 없으면 group이 없다.

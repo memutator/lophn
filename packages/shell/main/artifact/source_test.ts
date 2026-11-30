@@ -6,6 +6,8 @@ import { test } from "node:test";
 
 import { nodeArtifactFs, resolveSource } from "./source.ts";
 
+const noWorkflows = () => Promise.resolve(null);
+
 async function setup() {
   const root = await mkdtemp(join(tmpdir(), "lophn-artifact-source-"));
   const artifacts = join(root, "projects", "prj_a", "artifacts");
@@ -34,6 +36,7 @@ test("artifact 이름이 slug가 아니거나 폴더가 artifacts 밖을 가리�
         root,
         { kind: "artifact", project: "prj_a", name },
         nodeArtifactFs,
+        noWorkflows,
       );
     const bad = await open("../outside");
     assert.equal(!bad.ok && bad.error.code, "invalid_input");
@@ -52,7 +55,12 @@ test(".html이 아니거나 일반 file이 아닌 대상은 file 대상으로 �
   const { root } = await setup();
   try {
     const open = (path: string) =>
-      resolveSource(root, { kind: "file", project: "p", path }, nodeArtifactFs);
+      resolveSource(
+        root,
+        { kind: "file", project: "p", path },
+        nodeArtifactFs,
+        noWorkflows,
+      );
     await writeFile(join(root, "a.txt"), "x");
     await mkdir(join(root, "dir.html"));
     await writeFile(join(root, "a.html"), "x");
@@ -78,9 +86,8 @@ test("workflow artifact는 그 project의 workflows/ 밖으로 root를 풀지 �
     const OTHER = "wfl_01jz0000000000000000000002";
     const workflows = join(root, "projects", A, "workflows");
     const folder = join(workflows, "flow", "artifacts");
-    // artifact 대상은 정의 id이고 폴더는 workflow.yaml의 id로 푼다.
+    // artifact 대상은 정의 id이고 폴더 이름은 core가 푼다.
     await mkdir(join(folder, "instance"), { recursive: true });
-    await writeFile(join(workflows, "flow", "workflow.yaml"), `id: ${FLOW}\n`);
     await writeFile(join(folder, "instance", "index.html"), "<html></html>");
     const outside = join(root, "outside");
     await mkdir(outside);
@@ -99,10 +106,6 @@ test("workflow artifact는 그 project의 workflows/ 밖으로 root를 풀지 �
     await mkdir(other, { recursive: true });
     await writeFile(join(other, "index.html"), "<html></html>");
     await mkdir(join(workflows, "other", "artifacts"), { recursive: true });
-    await writeFile(
-      join(workflows, "other", "workflow.yaml"),
-      `id: ${OTHER}\n`,
-    );
     await symlink(
       other,
       join(workflows, "other", "artifacts", "static"),
@@ -118,6 +121,12 @@ test("workflow artifact는 그 project의 workflows/ 밖으로 root를 풀지 �
         root,
         { kind: "workflow", project: A, workflow, view, instance },
         nodeArtifactFs,
+        (project, id) =>
+          Promise.resolve(
+            project === A
+              ? ({ [FLOW]: "flow", [OTHER]: "other" }[id] ?? null)
+              : null,
+          ),
       );
     const bad = await open("../x", "static");
     assert.equal(!bad.ok && bad.error.code, "invalid_input");

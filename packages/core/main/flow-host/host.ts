@@ -78,6 +78,8 @@ export type FlowHostDeps = {
   // 비영속 flow onEvent 구독 표(jobs wiring이 나중에 채우므로 호출 시 읽는다).
   flowEvents?: () => FlowEventRegistry | undefined;
   workflows: FlowHostWorkflows;
+  // 정의 id의 지금 폴더. code snapshot 없이 도는 flow가 id로 폴더를 찾는다(이름을 바꿨을 수 있다).
+  where?(id: string): { project: string; name: string } | null;
   // null이면 redaction이 끝나지 못한 것이다. 그 글은 쓰지 않는다.
   redact(line: string): string | null;
   // 테스트용 주입 지점(기본은 실제 Electron Node spawnProcess).
@@ -853,6 +855,13 @@ export function createFlowHost(deps: FlowHostDeps): FlowHost {
       if (!prepared.ok) return prepared;
       runFolder = prepared.value.dir;
       snapshotDir = prepared.value.dir;
+    } else if (start.workflow_id !== undefined && deps.where !== undefined) {
+      // 이름이 아니라 정의 id로 찾는다: 이름을 바꿨거나 같은 이름의 새 정의가 생겨도 이 instance의 정의가 돈다.
+      const at = deps.where(start.workflow_id);
+      if (at === null || at.project !== project) {
+        return err({ code: "not_found", message: "workflow not found" });
+      }
+      runFolder = workflowFolder(dataRoot, at.project, at.name);
     } else {
       runFolder = workflowFolder(dataRoot, project, start.workflow);
     }

@@ -522,5 +522,9 @@
   {
     "id": "follow-ups.flow-sdk-reviews-workflow-id",
     "sha256": "a468474f66c27c7ffb49af4e93151e34cd56e60328c00307d791218cad33056e"
+  },
+  {
+    "id": "workflows.definitions",
+    "sha256": "f4467fabc10591ad84fde85de9cdc3da7368b1cb0a8c6e9c48d1013c78ee4e44"
   }
 ]

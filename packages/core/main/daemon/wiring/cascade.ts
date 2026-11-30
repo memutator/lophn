@@ -49,7 +49,7 @@ import type { MemoryHandler } from "../../../server/mod.ts";
 import { openConnection, type Writer } from "../../../storage/ledger/mod.ts";
 import type { WiringFactory } from "./context.ts";
 import { createSkillDeployments } from "./skill-deploy.ts";
-import { createWorkflowDirectory } from "./workflows-files.ts";
+import { withWorkflowDirectory } from "./workflows-files.ts";
 import {
   type ImpactReadResult,
   type Receivers,
@@ -822,9 +822,8 @@ export function wrapCascadeMemoryHandlers(
       // 지워질 job은 지우기 앞에 읽는다: commit 뒤에는 job 행이 없다.
       const workflowId =
         parsed.success && projectId !== null
-          ? createWorkflowDirectory(deps.dataRoot).idOf(
-              projectId,
-              parsed.data.name,
+          ? withWorkflowDirectory(deps.ledgerPath, (directory) =>
+              directory.idOf(projectId, parsed.data.name),
             )
           : null;
       const erasedJobs =

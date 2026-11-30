@@ -21,11 +21,13 @@ import { openTerminal, terminalRefOf } from "./terminal.tsx";
  * 탭 값 하나. instance가 없으면 workflow 정의 탭(`workflow:<정의 id>`), 있으면 instance 전용 탭(`workflow-instance:<id>`)이다.
  * `name` 칸은 정의 탭에서는 정의 id(이름은 바뀌므로 key가 아니다)이고 instance 탭에서는 시작한 때의 이름(기록)이다.
  * 정의 탭의 제목은 `title`로 넘기는 지금 이름이다(창이 목록을 읽을 때 따라 바꾼다).
+ * instance 탭은 시작한 정의의 id(`workflowId`)도 가진다. 정의를 지우면 그 id로 탭을 찾는다.
  */
 export function workflowTab(
   name: string,
   instance?: string,
   title?: string,
+  workflowId?: string,
 ): TabItem {
   return {
     key:
@@ -37,7 +39,11 @@ export function workflowTab(
     fields:
       instance === undefined
         ? { workflow: name }
-        : { workflow: name, instance },
+        : {
+            workflow: name,
+            instance,
+            ...(workflowId === undefined ? {} : { workflow_id: workflowId }),
+          },
   };
 }
 
@@ -57,8 +63,9 @@ export function openWorkflowInstance(
   workflow: string,
   instance: string,
   title?: string,
+  workflowId?: string | null,
 ): void {
-  host.openTab(workflowTab(workflow, instance, title));
+  host.openTab(workflowTab(workflow, instance, title, workflowId ?? undefined));
 }
 
 export const workflowKind: TabKindDef = {
@@ -72,24 +79,27 @@ export const workflowKind: TabKindDef = {
     return typeof workflow === "string" ? workflow : undefined;
   },
   fromStored(stored, { key }) {
-    const { workflow, instance } = stored;
+    const { workflow, instance, workflow_id } = stored;
     if (typeof workflow !== "string") return null;
     return {
       ...workflowTab(
         workflow,
         typeof instance === "string" ? instance : undefined,
+        undefined,
+        typeof workflow_id === "string" ? workflow_id : undefined,
       ),
       key,
     };
   },
   toStored(tab) {
-    const { workflow, instance } = tab.fields ?? {};
+    const { workflow, instance, workflow_id } = tab.fields ?? {};
     if (typeof workflow !== "string") return null;
     return {
       kind: "workflow",
       key: tab.key,
       workflow,
       ...(typeof instance === "string" ? { instance } : {}),
+      ...(typeof workflow_id === "string" ? { workflow_id } : {}),
     };
   },
   render(tab, _active, host) {
@@ -179,6 +189,10 @@ function WorkflowTabBody({
   const faceOf = useFaces(host, project);
   const agentView = host.agentView;
   const isInstanceTab = tab.key.startsWith("workflow-instance:");
+  const tabWorkflowId =
+    typeof tab.fields?.workflow_id === "string"
+      ? tab.fields.workflow_id
+      : undefined;
   return (
     <WorkflowPage
       project={project}
@@ -198,6 +212,7 @@ function WorkflowTabBody({
                 workflow,
                 started.instance,
                 started.title ?? undefined,
+                workflow.startsWith("wfl_") ? workflow : undefined,
               )
       }
       onOpenActiveInstance={
@@ -209,12 +224,21 @@ function WorkflowTabBody({
                 item.workflow,
                 item.id,
                 instanceTitle(item),
+                item.workflow_id,
               )
       }
       onInstance={(next, definition) => {
         if (isInstanceTab) {
           if (next === null) openWorkflow(host, definition ?? workflow);
-          else openWorkflowInstance(host, workflow, next);
+          else {
+            openWorkflowInstance(
+              host,
+              workflow,
+              next,
+              undefined,
+              tabWorkflowId,
+            );
+          }
           return;
         }
         host.patchTab(tab.key, () => ({

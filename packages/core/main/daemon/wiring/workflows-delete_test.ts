@@ -24,10 +24,12 @@ import { createObjectRegistry } from "../../../object-graph/registry.ts";
 import { createObjectGraphTx } from "../../../object-graph/remove.ts";
 import { afterCommit } from "../../../storage/ledger/mod.ts";
 import { createSql } from "../../../storage/ledger/sqlite.ts";
+import { WORKFLOW_DEFINITIONS_SCHEMA_STEP } from "../../../workflows/definitions.ts";
 import { workflowObjects } from "../../../workflows/objects.ts";
 import { createWorkflowService } from "../../../workflows/service.ts";
 import { createJobStarter } from "./jobs.ts";
 import {
+  createWorkflowDefinitions,
   createWorkflowDirectory,
   createWorkflowFiles,
   removeWorkflowFromLayouts,
@@ -53,12 +55,16 @@ const logger = {
 // 이름 바꿈은 폴더만 바꾸는데도 job이 바뀐 폴더로 시작하고 바뀐 이름으로 읽힌다.
 test("workflow를 지우면 그 workflow의 job·run·SDK 검토 기록만 지워지고 다른 project의 같은 이름과 instance·session은 남으며, 이름을 바꾼 workflow의 job은 바뀐 폴더로 시작된다", async () => {
   const root = await mkdtemp(join(tmpdir(), "workflow-delete-"));
-  const db = new DatabaseSync(":memory:");
+  // 정의 id를 쓰는 길(`createWorkflowDefinitions`)이 ledger 파일을 따로 열어서 파일 DB다.
+  const ledgerPath = join(root, "lophn.db");
+  const db = new DatabaseSync(ledgerPath);
   try {
+    db.exec(WORKFLOW_DEFINITIONS_SCHEMA_STEP.sql);
     let n = 0;
-    const files = createWorkflowFiles(root, {
+    const definitions = createWorkflowDefinitions(ledgerPath, {
       newId: (prefix) => id(prefix, (n += 1) + 100),
     });
+    const files = createWorkflowFiles(root, definitions);
     for (const [project, name] of [
       [PRJ_A, "shared"],
       [PRJ_A, "other"],
@@ -69,7 +75,10 @@ test("workflow를 지우면 그 workflow의 job·run·SDK 검토 기록만 지�
       await writeFile(join(folder, "workflow.yaml"), "participants: {}\n");
     }
     for (const project of [PRJ_A, PRJ_B]) await files.list(project as never);
-    const directory = createWorkflowDirectory(root);
+    const directory = createWorkflowDirectory(
+      createSql(db, () => true),
+      root,
+    );
     const sharedA = directory.idOf(PRJ_A, "shared")!;
     const otherA = directory.idOf(PRJ_A, "other")!;
     const sharedB = directory.idOf(PRJ_B, "shared")!;
@@ -93,13 +102,13 @@ test("workflow를 지우면 그 workflow의 job·run·SDK 검토 기록만 지�
       creatorOf: () => ({ agent: "lophn_home", workspace: null }),
       resolveProject: (ref: string) => ok(names.get(ref)!),
       resolveWorkflow: (project: string, name: string) => {
-        const found = createWorkflowDirectory(root).idOf(project, name);
+        const found = directory.idOf(project, name);
         return found === null
           ? err({ code: "not_found" as const, message: "workflow not found" })
           : ok(found);
       },
       workflowName: (workflow: string) =>
-        createWorkflowDirectory(root).where(workflow)?.name ?? null,
+        directory.where(workflow)?.name ?? null,
     };
     const ports = new Map<unknown, unknown>([
       [jobTargetsPort, targets],
@@ -177,7 +186,7 @@ test("workflow를 지우면 그 workflow의 job·run·SDK 검토 기록만 지�
         .all()
         .map((row) => row["id"]);
 
-    // 창 배치: 정의 desk와 그 workflow의 instance desk(시작한 때의 이름)는 같이 걷히고 다른 workflow의 것은 남는다.
+    // 창 배치: 정의 desk와 그 정의가 시작한 instance desk(`workflow_id`)는 같이 걷히고, 이름만 같은 다른 project의 workflow와 다른 정의의 것은 남는다.
     const desk = (workflow: string, extra: object = {}) => ({
       label: workflow,
       workflow,
@@ -189,27 +198,38 @@ test("workflow를 지우면 그 workflow의 job·run·SDK 검토 기록만 지�
       ...extra,
     });
     await mkdir(join(root, "shell", "workspaces"), { recursive: true });
-    const layoutPath = join(root, "shell", "workspaces", `${PRJ_A}.json`);
+    const layoutOf = (project: string) =>
+      join(root, "shell", "workspaces", `${project}.json`);
     await writeFile(
-      layoutPath,
+      layoutOf(PRJ_A),
       JSON.stringify({
         active_desk: "_default",
         desks: {
           _default: desk("Main", { workflow: undefined }),
           [sharedA]: desk(sharedA),
-          [id("wfi", 1)]: desk("shared", { workflow_instance: id("wfi", 1) }),
-          [id("wfi", 2)]: desk("other", { workflow_instance: id("wfi", 2) }),
+          [id("wfi", 1)]: desk("shared", {
+            workflow_instance: id("wfi", 1),
+            workflow_id: sharedA,
+          }),
+          [id("wfi", 2)]: desk("other", {
+            workflow_instance: id("wfi", 2),
+            workflow_id: otherA,
+          }),
         },
       }),
     );
-    assert.ok(
-      (await removeWorkflowFromLayouts(root, sharedA, directory.where(sharedA)))
-        .ok,
-    );
-    assert.deepEqual(
-      Object.keys(JSON.parse(await readFile(layoutPath, "utf8")).desks),
-      ["_default", id("wfi", 2)],
-    );
+    const layoutB = JSON.stringify({
+      active_desk: "_default",
+      desks: {
+        _default: desk("Main", { workflow: undefined }),
+        [sharedB]: desk(sharedB),
+        [id("wfi", 3)]: desk("shared", {
+          workflow_instance: id("wfi", 3),
+          workflow_id: sharedB,
+        }),
+      },
+    });
+    await writeFile(layoutOf(PRJ_B), layoutB);
 
     const deleted = await service.remove(
       { project: PRJ_A as never, name: "shared" },
@@ -222,8 +242,17 @@ test("workflow를 지우면 그 workflow의 job·run·SDK 검토 기록만 지�
     assert.deepEqual(rows("flow_sdk_reviews"), ["sdr_b"]);
     assert.deepEqual(rows("workflow_instances"), ["wfi_a"]);
     assert.deepEqual(rows("sessions"), ["ses_a"]);
-    assert.equal(createWorkflowDirectory(root).idOf(PRJ_A, "shared"), null);
-    assert.equal(createWorkflowDirectory(root).idOf(PRJ_B, "shared"), sharedB);
+    assert.equal(directory.idOf(PRJ_A, "shared"), null);
+    assert.equal(directory.where(sharedA), null);
+    assert.equal(directory.idOf(PRJ_B, "shared"), sharedB);
+
+    // 지운 뒤(행도 폴더도 없다) 창 배치를 걷는다: 폴더나 이름이 없어도 id로 걷는다.
+    assert.ok((await removeWorkflowFromLayouts(root, sharedA)).ok);
+    assert.deepEqual(
+      Object.keys(JSON.parse(await readFile(layoutOf(PRJ_A), "utf8")).desks),
+      ["_default", id("wfi", 2)],
+    );
+    assert.equal(await readFile(layoutOf(PRJ_B), "utf8"), layoutB);
 
     const refused = async (
       result: Promise<{ ok: boolean; error?: { code: string } }>,
@@ -253,12 +282,14 @@ test("workflow를 지우면 그 workflow의 job·run·SDK 검토 기록만 지�
       "conflict",
     );
 
-    // 이름을 바꾸면 폴더만 바뀐다. job은 id로 가리키므로 바뀐 이름으로 읽히고 바뀐 폴더로 시작한다.
+    // 이름을 바꾸면 폴더와 id 표의 이름만 바뀐다(id는 그대로). job은 id로 가리키므로 바뀐 이름으로 읽히고 바뀐 폴더로 시작한다.
     const renamed = await service.rename(
       { project: PRJ_A as never, from: "other", to: "renamed" },
       null,
     );
     assert.ok(renamed.ok);
+    assert.equal(directory.idOf(PRJ_A, "renamed"), otherA);
+    assert.equal(directory.idOf(PRJ_A, "other"), null);
     const listed = createJobReads().list.handle(
       { ...tx, as_of_seq: "1" } as never,
       { actor: "user" } as never,

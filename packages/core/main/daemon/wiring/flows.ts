@@ -10,6 +10,7 @@ import {
 import { windowsEnvironment } from "../../../supervision/security/child-env.ts";
 import { createFlowHost } from "../../flow-host/host.ts";
 import { createProductRedactor, type WiringFactory } from "./context.ts";
+import { withWorkflowDirectory } from "./workflows-files.ts";
 
 const SOURCE = { concern: "flows", revision: "1", scope: "stderr" };
 
@@ -54,6 +55,10 @@ export const flowsWiring: WiringFactory = () => {
         // flowEvents는 jobs wiring이 나중에 provide하므로 요청·정리 시점에 읽는다.
         flowEvents: () => ctx.peek.flowEvents,
         workflows: ctx.workflowService,
+        where: (id) =>
+          withWorkflowDirectory(ctx.ledgerPath, (directory) =>
+            directory.where(id),
+          ),
         redact: (line) => redactor(SOURCE, "text/plain", line),
       });
       ctx.provide("flowHost", host);

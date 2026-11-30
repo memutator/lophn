@@ -15,7 +15,6 @@ import {
 } from "../../../protocol/projects/artifact.ts";
 import {
   WORKFLOW_ARTIFACT_ENTRY,
-  WORKFLOW_DECLARATION_FILE,
   workflowArtifactFolder,
   workflowsFolder,
 } from "../../../protocol/workflows/paths.ts";
@@ -75,14 +74,21 @@ export const nodeArtifactFs: ArtifactFs = {
   },
 };
 
+// 정의 id가 가리키는 workflow 폴더의 지금 이름이다. core가 안다(이름을 바꿔도 id는 그대로다). 없으면 null이다.
+export type WorkflowFolderOf = (
+  project: string,
+  workflow: string,
+) => Promise<string | null>;
+
 export async function resolveSource(
   dataRoot: string,
   source: ArtifactSource,
   fs: ArtifactFs,
+  workflowFolderOf: WorkflowFolderOf,
 ): Promise<Result<ResolvedSource>> {
   if (source.kind === "file") return await resolveFile(source.path, fs);
   if (source.kind === "workflow") {
-    return await resolveWorkflow(dataRoot, source, fs);
+    return await resolveWorkflow(dataRoot, source, fs, workflowFolderOf);
   }
   if (!artifactNameSchema.safeParse(source.name).success) {
     return err({ code: "invalid_input", message: "invalid artifact name" });
@@ -106,36 +112,11 @@ export async function resolveSource(
   }
 }
 
-// 정의 id가 적힌 workflow 폴더의 지금 이름이다. 이름을 바꿔도 id는 workflow.yaml에 남아 따라간다.
-async function folderOfWorkflow(
-  dataRoot: string,
-  project: string,
-  workflow: string,
-  fs: ArtifactFs,
-): Promise<string | null> {
-  const wanted = new RegExp(`^id:\\s*["']?${workflow}\\b`, "m");
-  for (const name of await fs.readdir(workflowsFolder(dataRoot, project))) {
-    try {
-      const head = await fs.readHead(
-        join(
-          workflowsFolder(dataRoot, project),
-          name,
-          WORKFLOW_DECLARATION_FILE,
-        ),
-        4096,
-      );
-      if (wanted.test(head)) return name;
-    } catch {
-      // workflow.yaml이 없는 폴더는 건너뛴다.
-    }
-  }
-  return null;
-}
-
 async function resolveWorkflow(
   dataRoot: string,
   source: Extract<ArtifactSource, { kind: "workflow" }>,
   fs: ArtifactFs,
+  workflowFolderOf: WorkflowFolderOf,
 ): Promise<Result<ResolvedSource>> {
   const { project, workflow, view, instance } = source;
   if (
@@ -145,7 +126,7 @@ async function resolveWorkflow(
     return err({ code: "invalid_input", message: "invalid workflow source" });
   }
   try {
-    const name = await folderOfWorkflow(dataRoot, project, workflow, fs);
+    const name = await workflowFolderOf(project, workflow);
     if (name === null) return notFound();
     const root = await fs.realpath(
       workflowArtifactFolder(dataRoot, project, name, view),

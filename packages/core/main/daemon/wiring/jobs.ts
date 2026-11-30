@@ -46,6 +46,7 @@ import {
   type JobStarter,
 } from "../../../jobs/mod.ts";
 import { createJobScheduler } from "../../../jobs/scheduler.ts";
+import { ledgerSnapshot } from "../../../lophn-agent/session/rewind/files.ts";
 import { workspaceDepsOf } from "../../../lophn-agent/workspaces/mod.ts";
 import { type RunOrigin, systemTimers } from "../../../runs/mod.ts";
 import type { MachineCandidate } from "../../../../protocol/machine/requester.ts";
@@ -70,8 +71,9 @@ import {
 } from "../../../workflows/event-subscriptions.ts";
 import type { WiringContext, WiringFactory } from "./context.ts";
 import {
-  assignWorkflowIds,
-  createWorkflowDirectory,
+  createWorkflowDefinitions,
+  ensureFolderDefinition,
+  withWorkflowDirectory,
 } from "./workflows-files.ts";
 
 // scheduler가 차례를 가져가고 줄을 닫고 workflow instance 상태를 읽는 core 안 machine 자격이다.
@@ -103,16 +105,25 @@ const WAIT_MS = 60_000;
 
 // 다른 컴퓨터의 event를 때로 건 `jobs/create`의 `trigger.machine`을 저장 전에 `mch_`로 푼다. 명단은 main thread에만 있어 tx 안에서는 풀 수 없다.
 // 못 풀면 `not_found`, 이름이 겹치면 후보와 `invalid_input`이고(resolveMachine), 이 컴퓨터를 가리키면 `invalid_input`이다(그 칸을 빼면 된다).
-// 정의는 agent가 file tool로 쓰므로 목록을 한 번도 읽지 않았으면 id가 없다. workflow_start job을 만들기 앞서 id를 준다(tx 안에서는 file을 쓰지 않는다).
-export function withWorkflowIds(inner: Writer, give: () => void): Writer {
+// 정의는 agent가 file tool로 쓰므로 목록을 한 번도 읽지 않았으면 id가 없다. workflow_start job을 만들기 앞서 그 폴더에 id를 준다(tx 안에서는 ledger를 따로 열지 않는다).
+export function withWorkflowIds(
+  inner: Writer,
+  give: (project: string, workflow: string) => void,
+): Writer {
   return {
     ...inner,
     command(ctx, envelope) {
       const action =
         envelope.command === jobCreate.name
-          ? (envelope.input as { action?: { kind?: unknown } }).action
+          ? (envelope.input as { action?: Record<string, unknown> }).action
           : undefined;
-      if (action?.kind === "workflow_start") give();
+      if (
+        action?.["kind"] === "workflow_start" &&
+        typeof action["project"] === "string" &&
+        typeof action["workflow"] === "string"
+      ) {
+        give(action["project"], action["workflow"]);
+      }
       return inner.command(ctx, envelope);
     },
   };
@@ -469,7 +480,10 @@ export const jobsWiring: WiringFactory = () => {
         },
         isClosing: () => closing,
         workflowName: (workflow) =>
-          createWorkflowDirectory(ctx.root.path).where(workflow)?.name ?? null,
+          withWorkflowDirectory(
+            ctx.ledgerPath,
+            (directory) => directory.where(workflow)?.name ?? null,
+          ),
       });
 
       // event를 때로 가진 승인한 켜진 job이 있는 (앱 id 또는 null=lophn, event). event 전달이 job에 관심이 있는지 거르는 표다.
@@ -624,8 +638,10 @@ export const jobsWiring: WiringFactory = () => {
           const workflow =
             (workflowId === undefined
               ? null
-              : createWorkflowDirectory(ctx.root.path).where(workflowId)
-                  ?.name) ?? recorded;
+              : withWorkflowDirectory(
+                  ctx.ledgerPath,
+                  (directory) => directory.where(workflowId)?.name ?? null,
+                )) ?? recorded;
           const remembered =
             ctx.settings.get(workflowModesSetting)?.[`${project}/${workflow}`];
           const globalDefault =
@@ -656,7 +672,6 @@ export const jobsWiring: WiringFactory = () => {
           }
           const parsed = parseDeclaration({
             name: workflow,
-            id: null,
             declaration,
             flow,
             artifacts: { static: false, instance: false },
@@ -703,11 +718,20 @@ export const jobsWiring: WiringFactory = () => {
               withTriggerMachine(inner, (ref) =>
                 ctx.peek.machineLinks?.resolve(ref),
               ),
-              () => {
-                try {
-                  assignWorkflowIds(ctx.root.path, ids);
-                } catch {
-                  // id를 못 적으면 job을 만들 때 정의를 찾지 못해 not_found로 끝난다.
+              (projectName, workflow) => {
+                // project는 이름으로 온다. 못 풀거나 폴더가 없으면 주지 않고, job을 만들 때 not_found로 끝난다.
+                const project = ledgerSnapshot(ctx.ledgerPath, (lookup) =>
+                  workspaceDepsOf(lookup.sql).projects.projectByName(
+                    projectName,
+                  ),
+                );
+                if (project.ok && project.value !== null) {
+                  ensureFolderDefinition(
+                    ctx.root.path,
+                    createWorkflowDefinitions(ctx.ledgerPath, ids),
+                    project.value.id,
+                    workflow,
+                  );
                 }
               },
             ),

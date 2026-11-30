@@ -15,6 +15,8 @@ const layout = z.strictObject({
     .string()
     .refine((value) => idOf("wfi", value) !== null)
     .optional(),
+  // instance 탭이 시작한 정의의 id다. 정의를 지우면 이 id로 탭을 찾는다. 일회성 instance는 없다.
+  workflow_id: workflowIdSchema.optional(),
 });
 
 type WorkflowLayout = z.infer<typeof layout>;

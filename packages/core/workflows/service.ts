@@ -98,6 +98,7 @@ import { planHandoff, retryContinueBody } from "./plan.ts";
 import type {
   FlowSdkInfo,
   WorkflowAgents,
+  WorkflowDefinitions,
   WorkflowFiles,
   WorkflowFlowChecker,
   WorkflowFlows,
@@ -346,6 +347,8 @@ export function createWorkflowService(
     flowChecker?: WorkflowFlowChecker;
     // workflow 지우기가 부르는 그래프다(`ObjectGraphMain.remove`). 없으면 지우는 길이 폴더만 지운다.
     objects?: Pick<ObjectGraphMain, "remove">;
+    // instance의 정의 id를 지금 폴더 이름으로 푼다. 없으면 instance가 기록한 이름으로 찾는다(테스트).
+    definitions?: Pick<WorkflowDefinitions, "where">;
     worktrees?: WorkflowWorktrees;
     agentPorts?: AgentPrimitivePorts;
     onTitleNeeded?: (request: WorkflowTitleRequest) => void;
@@ -365,6 +368,7 @@ export function createWorkflowService(
     snapshots,
     flowChecker,
     objects,
+    definitions,
     worktrees,
     rememberedModesOf,
     agentDefaultModeOf,
@@ -837,9 +841,23 @@ export function createWorkflowService(
     }
   }
 
+  // instance가 시작한 정의의 지금 폴더 이름이다. id가 있으면 id로 푼다(이름을 바꿔도 따라가고, 그 이름의 새 폴더에 끌려가지 않는다).
+  // 정의가 없어졌으면 null이다. id가 없는 instance(일회성, 옛 행)는 기록한 이름이 폴더 이름이다.
+  function folderNameOf(instance: {
+    project: string;
+    workflow: string;
+    workflow_id?: string | null;
+  }): string | null {
+    if (instance.workflow_id == null || definitions === undefined) {
+      return instance.workflow;
+    }
+    const at = definitions.where(instance.workflow_id);
+    return at !== null && at.project === instance.project ? at.name : null;
+  }
+
   async function resolveFlowAgentName(
     project: Id<"prj">,
-    workflow: string,
+    workflow: string | null,
     storedFlowAgent?: string | null,
   ): Promise<string> {
     if (
@@ -849,7 +867,11 @@ export function createWorkflowService(
     ) {
       return storedFlowAgent;
     }
-    if (files === undefined || typeof files.list !== "function") {
+    if (
+      workflow === null ||
+      files === undefined ||
+      typeof files.list !== "function"
+    ) {
       return LOPHN_AGENT_HANDLE;
     }
     const listed = await files.list(project);
@@ -1242,6 +1264,7 @@ export function createWorkflowService(
         instance: id,
         project: project.value.id,
         workflow: name,
+        ...(file.id != null ? { workflow_id: file.id } : {}),
         input: created.value.instance.input,
         ...(created.value.instance.inputs !== undefined
           ? { inputs: created.value.instance.inputs }
@@ -2214,9 +2237,12 @@ export function createWorkflowService(
           "one-off workflow has no folder on disk; use workflow override-code to patch this instance",
         );
       }
+      // 이름을 바꿨으면 지금 이름의 폴더다. 정의가 없어졌으면 같은 이름의 새 정의로 가지 않고 없다고 한다.
+      const folder = folderNameOf(instance);
+      if (folder === null) return fail("not_found", "workflow not found");
       const listed = await files.list(instance.project as Id<"prj">);
       if (!listed.ok) return listed;
-      const file = listed.value.find((f) => f.name === instance.workflow);
+      const file = listed.value.find((f) => f.name === folder);
       if (file === undefined || !file.flow) {
         return fail("invalid_input", "flow.ts is missing for workflow");
       }
@@ -2230,7 +2256,7 @@ export function createWorkflowService(
       }
       const captured = await snapshots.capture(
         instance.project as Id<"prj">,
-        instance.workflow,
+        folder,
       );
       if (!captured.ok) {
         return captured.error.code === "not_found"
@@ -2261,7 +2287,7 @@ export function createWorkflowService(
       }
       agent = await resolveFlowAgentName(
         instance.project as Id<"prj">,
-        instance.workflow,
+        folderNameOf(instance),
         instance.flow_agent,
       );
     }
@@ -2270,6 +2296,9 @@ export function createWorkflowService(
       instance: instance.id as Id<"wfi">,
       project: instance.project as Id<"prj">,
       workflow: instance.workflow,
+      ...(instance.workflow_id != null
+        ? { workflow_id: instance.workflow_id }
+        : {}),
       input: instance.input,
       ...(instance.inputs !== undefined ? { inputs: instance.inputs } : {}),
       agent,
@@ -3499,9 +3528,11 @@ export function createWorkflowService(
         instance.one_off !== true &&
         snapshots.readFolderFiles !== undefined
       ) {
+        const folder = folderNameOf(instance);
+        if (folder === null) return fail("not_found", "workflow not found");
         const loaded = await snapshots.readFolderFiles(
           instance.project as Id<"prj">,
-          instance.workflow,
+          folder,
         );
         if (!loaded.ok) return loaded;
         currentFiles = loaded.value;
@@ -3580,13 +3611,16 @@ export function createWorkflowService(
         ).then((r) => (r.ok ? r.value : checkpoints));
         const agent = await resolveFlowAgentName(
           instance.project as Id<"prj">,
-          instance.workflow,
+          folderNameOf(instance),
           input.agent ?? instance.flow_agent,
         );
         const launched = await flows.launch({
           instance: instance.id as Id<"wfi">,
           project: instance.project as Id<"prj">,
           workflow: instance.workflow,
+          ...(instance.workflow_id != null
+            ? { workflow_id: instance.workflow_id }
+            : {}),
           input: updated.value.instance.input,
           ...(updated.value.instance.inputs !== undefined
             ? { inputs: updated.value.instance.inputs }
@@ -3658,9 +3692,11 @@ export function createWorkflowService(
           instance.one_off !== true &&
           snapshots?.readFolderFiles !== undefined
         ) {
+          const folder = folderNameOf(instance);
+          if (folder === null) return fail("not_found", "workflow not found");
           const loaded = await snapshots.readFolderFiles(
             instance.project as Id<"prj">,
-            instance.workflow,
+            folder,
           );
           if (!loaded.ok) return loaded;
           sourceFiles = loaded.value;
@@ -4381,13 +4417,16 @@ export function createWorkflowService(
         try {
           const agent = await resolveFlowAgentName(
             item.instance.project as Id<"prj">,
-            item.instance.workflow,
+            folderNameOf(item.instance),
             item.instance.flow_agent,
           );
           const launched = await flows.launch({
             instance: item.instance.id as Id<"wfi">,
             project: item.instance.project as Id<"prj">,
             workflow: item.instance.workflow,
+            ...(item.instance.workflow_id != null
+              ? { workflow_id: item.instance.workflow_id }
+              : {}),
             input: item.instance.input,
             ...(item.instance.inputs !== undefined
               ? { inputs: item.instance.inputs }

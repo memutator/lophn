@@ -8,6 +8,7 @@ import { importMemoryFiles } from "../../../lophn-agent/memory/import.ts";
 import { MEMORY_SCHEMA_STEP } from "../../../lophn-agent/memory/schema.ts";
 import { openConnection } from "../../../storage/ledger/mod.ts";
 import type { DataStep, DataStepDeps } from "../../../storage/migration/mod.ts";
+import { WORKFLOW_DEFINITIONS_SCHEMA_STEP } from "../../../workflows/definitions.ts";
 import { WORKFLOW_ID_SCHEMA_STEP } from "../../../workflows/store.ts";
 import type { WiringFactory } from "./context.ts";
 
@@ -30,11 +31,12 @@ export const memoryFilesToEntriesStep: DataStep = {
 
 export const agentMemoryWiring: WiringFactory = () => ({
   name: "agent-memory",
-  // 뒤의 두 step은 workflow 정의에 id를 주는 일(workflows 소유)의 ledger 쪽이다. 같은 이유로 맨 끝에 붙는다.
+  // 뒤의 세 step은 workflow 정의에 id를 주는 일(workflows 소유)의 ledger 쪽이다. 같은 이유로 맨 끝에 붙는다.
   schemaStepsAfterTeams: [
     MEMORY_SCHEMA_STEP,
     WORKFLOW_ID_SCHEMA_STEP,
     FLOW_SDK_REVIEWS_WORKFLOW_ID_SCHEMA_STEP,
+    WORKFLOW_DEFINITIONS_SCHEMA_STEP,
   ],
   dataSteps: [memoryFilesToEntriesStep],
 });

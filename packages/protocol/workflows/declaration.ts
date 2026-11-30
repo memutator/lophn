@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { idSchema } from "../base/ids.ts";
 import { workspaceNameSchema } from "../lophn-agent/workspaces.ts";
 import { workflowInputsSchema, workflowOutputsSchema } from "./inputs.ts";
 import {
@@ -51,8 +50,6 @@ export const declarationStepSchema = z.looseObject({
 // 통합 선언 schema다. `kind`는 제거하되 기존 YAML에 남아 있으면 보존·무시하고,
 // flow code 유무에 따른 `steps` 필수 여부와 step 모양 검사는 core가 맡는다.
 export const workflowDeclarationSchema = z.looseObject({
-  // 정의의 바뀌지 않는 신원이다. program이 id 없는 정의에 적는다(`workflow.md`).
-  id: idSchema("wfl").optional(),
   kind: z.enum(["agent", "flow"]).optional(),
   flow_sdk: z
     .string()

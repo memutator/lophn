@@ -1,5 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { WORKFLOW_CHECKPOINTS_SCHEMA_STEP } from "./checkpoint-schema.ts";
+import { WORKFLOW_DEFINITIONS_SCHEMA_STEP } from "./definitions.ts";
 import { WORKFLOW_INPUTS_SCHEMA_STEP } from "./inputs-schema.ts";
 import { workflowLinesSchemaSteps } from "./lines-schema.ts";
 import { WORKFLOW_ONEOFF_OVERRIDE_SCHEMA_STEP } from "./oneoff-override-schema.ts";
@@ -28,6 +29,7 @@ export function applyWorkflowSchema(
     WORKFLOW_ONEOFF_OVERRIDE_SCHEMA_STEP,
     WORKFLOW_PARALLEL_EDITOR_SCHEMA_STEP,
     WORKFLOW_ID_SCHEMA_STEP,
+    WORKFLOW_DEFINITIONS_SCHEMA_STEP,
   ]) {
     db.exec(step.sql);
   }

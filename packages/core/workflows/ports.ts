@@ -24,7 +24,7 @@ import type {
 // workflows 폴더의 하위 폴더 하나. declaration은 workflow.yaml의 글(없으면 null)이다.
 export type DefinitionFile = {
   name: string;
-  id?: string | null; // workflow.yaml의 id. 그 file이 없거나 읽히지 않으면 null
+  id?: string; // ledger가 이 폴더에 준 정의 id(`workflow_definitions`)
   declaration: string | null;
   flow: boolean; // flow.ts가 있다
   artifacts: { static: boolean; instance: boolean };
@@ -36,22 +36,35 @@ export type FlowSdkInfo = {
   supported_from: string;
 };
 
-// 정의 file이 가진 id를 푸는 동기 reader다. writer·reader Worker 안의 선언(`workflowObjects`)과 tx port가 쓴다.
+// 정의 id를 푸는 동기 reader다. id는 ledger 표(`workflow_definitions`)에 있다. writer·reader Worker 안의 선언(`workflowObjects`)과 tx port가 쓴다.
 // 구현은 조립(wiring/workflows-files.ts)이 끼운다.
 export type WorkflowDirectory = {
-  // (project id, 이름)의 정의 id. 정의 file이 없거나 id가 없으면 null.
+  // (project id, 이름)의 정의 id. lophn이 아직 못 본 폴더면 null.
   idOf(project: string, name: string): string | null;
-  // id의 정의 자리. 없으면 null.
+  // id의 정의 자리. 없으면 null. 폴더가 아직 있는지는 보지 않는다.
   where(id: string): { project: string; name: string } | null;
   // project의 이름(사람이 보는 `<project 이름>/<name>`의 앞). 모르면 null.
   projectName(project: string): string | null;
-  // id를 가진 정의 전부(declaration은 workflow.yaml의 글). file 안의 값을 찾는 선언이 쓴다.
+  // 폴더가 있는 정의 전부(declaration은 workflow.yaml의 글, 못 읽으면 건너뛴다). file 안의 값을 찾는 선언이 쓴다.
   definitions(): readonly {
     id: string;
     project: string;
     name: string;
     declaration: string;
   }[];
+};
+
+// 정의 id를 쓰는 길이다(main thread). 구현은 조립이 ledger를 짧게 열어 끼운다.
+export type WorkflowDefinitions = {
+  // 폴더가 있는 정의에 id를 준다. 이미 준 이름은 그 id 그대로다.
+  ensure(
+    project: string,
+    names: readonly string[],
+  ): Result<Record<string, string>>;
+  // 폴더 이름을 바꾼 뒤 id의 이름 칸을 맞춘다.
+  rename(project: string, from: string, to: string): Result<void>;
+  // id의 정의 자리. 없으면 null.
+  where(id: string): { project: string; name: string } | null;
 };
 
 // 구현은 wf-decl-reader가 끼운다.
@@ -244,7 +257,9 @@ export type WorkflowFlows = {
   launch(start: {
     instance: Id<"wfi">;
     project: Id<"prj">;
-    workflow: string;
+    workflow: string; // 시작한 때의 이름(기록)
+    // 정의 id. 코드 snapshot 없이 도는 flow는 이 id로 지금 폴더를 찾는다(이름을 바꿨을 수 있다).
+    workflow_id?: string;
     input: string;
     inputs?: Record<string, unknown>;
     // flow의 앱 tool 호출을 맡는 agent 이름(선언의 agent, 없으면 lophn).

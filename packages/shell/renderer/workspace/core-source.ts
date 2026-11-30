@@ -417,7 +417,7 @@ export function coreWorkspaceSource(core: CoreSource): WorkspaceSource {
       return {
         ok: true,
         value: list.workflows.map((entry) => ({
-          id: entry.id,
+          id: entry.id ?? null,
           key: entry.key,
           project: entry.project,
           name: entry.name,

@@ -75,7 +75,10 @@ function makeDurableHarness(options?: {
     workflow: string,
   ) => Promise<Result<string>>;
   lastTurn?: (session: Id<"ses">) => StepTurn | null;
+  // 정의 id의 지금 자리(ledger 표 대신). 테스트가 이름을 바꾸려면 이 map을 고친다.
+  places?: Map<string, { project: string; name: string }>;
 }) {
+  const places = options?.places ?? new Map();
   const db = new DatabaseSync(":memory:");
   applyWorkflowSchema(db);
   const sql = createSql(db, () => true);
@@ -305,6 +308,7 @@ function makeDurableHarness(options?: {
     },
     remote: remotePort,
     snapshots: snapshotsPort,
+    definitions: { where: (id) => places.get(id) ?? null },
     agentPorts,
     ids: { newId: nextId } as never,
     logger,
@@ -758,6 +762,75 @@ test("ResumeWorkflow updates code_snapshot with code_updated when use_latest_cod
   } finally {
     h.db.close();
     await rm(dir, { recursive: true, force: true });
+  }
+});
+
+// 4a. 이름을 바꿔도 instance는 정의 id로 폴더를 찾는다: 새로 만든 같은 이름의 폴더로 가지 않는다.
+test("resume with latest code runs the renamed folder and a new workflow with the old name does not take the instance over", async () => {
+  const OLD = "wfl_01hzzzzzzzzzzzzzzzzzzzzzza";
+  const NEW = "wfl_01hzzzzzzzzzzzzzzzzzzzzzzb";
+  const folder = (name: string, id: string): DefinitionFile => ({
+    name,
+    id,
+    declaration: 'flow_sdk: "2.0.0"\nagent: lophn\n',
+    flow: true,
+    artifacts: { static: false, instance: false },
+  });
+  const places = new Map([[OLD, { project: PRJ_A as string, name: "deploy" }]]);
+  const captured: string[] = [];
+  const h = makeDurableHarness({
+    files: [folder("deploy", OLD)],
+    places,
+    snapshotCapture: (_project, workflow) => {
+      captured.push(workflow);
+      return Promise.resolve(ok(`{"version":1,"files":[]}#${workflow}`));
+    },
+  });
+  try {
+    const started = await h.service.start(
+      { workflow: "alpha/deploy", text: "go" },
+      { kind: "user" },
+    );
+    assert.ok(started.ok);
+    const id = started.value.instance.id as Id<"wfi">;
+    assert.equal(started.value.instance.workflow_id, OLD);
+    await h.service.programExited({ instance: id, code: 1, stderr_tail: "x" });
+
+    // deploy -> ship (lophn rename). 그 instance의 이름 칸은 시작한 때의 deploy로 남는다.
+    places.set(OLD, { project: PRJ_A, name: "ship" });
+    h.setFiles([folder("ship", OLD)]);
+    captured.length = 0;
+    const resumed = await h.service.resume({
+      instance: id,
+      use_latest_code: true,
+    });
+    assert.ok(resumed.ok, JSON.stringify(!resumed.ok && resumed.error));
+    assert.deepEqual(captured, ["ship"]);
+    assert.equal(h.launched.at(-1)!.workflow_id, OLD);
+
+    // 새 deploy를 만들어도 옛 instance는 ship을 돈다.
+    places.set(NEW, { project: PRJ_A, name: "deploy" });
+    h.setFiles([folder("ship", OLD), folder("deploy", NEW)]);
+    await h.service.programExited({ instance: id, code: 1, stderr_tail: "x" });
+    captured.length = 0;
+    const again = await h.service.resume({
+      instance: id,
+      use_latest_code: true,
+    });
+    assert.ok(again.ok);
+    assert.deepEqual(captured, ["ship"]);
+
+    // 정의가 없어지면 같은 이름의 다른 정의로 가지 않고 없다고 한다.
+    places.delete(OLD);
+    await h.service.programExited({ instance: id, code: 1, stderr_tail: "x" });
+    const gone = await h.service.resume({
+      instance: id,
+      use_latest_code: true,
+    });
+    assert.ok(!gone.ok);
+    assert.equal(gone.error.code, "not_found");
+  } finally {
+    h.db.close();
   }
 });
 

@@ -31,6 +31,7 @@ import type {
   DefinitionFile,
   StepTurn,
   WorkflowAgents,
+  WorkflowDefinitions,
   WorkflowFiles,
   WorkflowFlows,
   WorkflowRemote,
@@ -51,11 +52,34 @@ import {
 } from "./store.ts";
 import { applyWorkflowSchema } from "./test-ledger.ts";
 
-// 정의에 id를 줄 때마다 다른 id를 준다.
-function testIds(): { newId(prefix: string): string } {
+// ledger 표 대신 메모리에 `(project, name)`마다 id를 준다. 이름을 바꿔도 id는 그대로다.
+function testDefinitions(): WorkflowDefinitions {
   let n = 0;
+  const rows = new Map<string, { project: string; name: string }>();
+  const find = (project: string, name: string) =>
+    [...rows].find(
+      ([, row]) => row.project === project && row.name === name,
+    )?.[0];
   return {
-    newId: (prefix) => `${prefix}_01h${String((n += 1)).padStart(23, "0")}`,
+    ensure(project, names) {
+      return ok(
+        Object.fromEntries(
+          names.map((name) => {
+            const id =
+              find(project, name) ??
+              `wfl_01h${String((n += 1)).padStart(23, "0")}`;
+            rows.set(id, { project, name });
+            return [name, id];
+          }),
+        ),
+      );
+    },
+    rename(project, from, to) {
+      const id = find(project, from);
+      if (id !== undefined) rows.set(id, { project, name: to });
+      return ok(undefined);
+    },
+    where: (id) => rows.get(id) ?? null,
   };
 }
 
@@ -962,7 +986,7 @@ test("ExportWorkflow and ImportWorkflow round-trip workflow folders, skip symlin
 
     const makeSvc = (root: string) =>
       createWorkflowService({
-        files: createWorkflowFiles(root, testIds()),
+        files: createWorkflowFiles(root, testDefinitions()),
         projects: {
           resolve: () =>
             Promise.resolve(ok({ id: PRJ as Id<"prj">, name: "demo" })),
@@ -1108,7 +1132,7 @@ test("SetWorkflowDefaults preserves YAML comments and anchors, validates inputs/
     const declPath = join(wfDir, "workflow.yaml");
     await writeFile(declPath, initialYaml, "utf8");
 
-    const files = createWorkflowFiles(root, testIds());
+    const files = createWorkflowFiles(root, testDefinitions());
     const db = new DatabaseSync(":memory:");
     try {
       applyWorkflowSchema(db);
@@ -1602,7 +1626,7 @@ test("one-off workflows, per-instance start overrides, live edits/override-code,
     let idSeq = 0;
 
     const svc = createWorkflowService({
-      files: createWorkflowFiles(root, testIds()),
+      files: createWorkflowFiles(root, testDefinitions()),
       projects: {
         resolve: (ref) =>
           ref === "demo" || ref === PRJ

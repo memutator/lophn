@@ -1302,8 +1302,8 @@ export async function scanImpact(
     }
     const target_label = `${project.value.name}/${target.name}`;
 
-    // 가리키는 쪽(instance, job, SDK 검토 기록)은 정의 id로 찾는다. id가 없는 폴더는 가리키는 쪽이 없다.
-    const workflowId = createWorkflowDirectory(deps.dataRoot).idOf(
+    // 가리키는 쪽(instance, job, SDK 검토 기록)은 정의 id로 찾는다. lophn이 아직 못 본 폴더는 가리키는 쪽이 없다.
+    const workflowId = createWorkflowDirectory(deps.sql, deps.dataRoot).idOf(
       target.project,
       target.name,
     );

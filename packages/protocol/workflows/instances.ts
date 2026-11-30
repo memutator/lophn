@@ -485,7 +485,8 @@ export type WorkflowChildSummary = z.infer<typeof workflowChildSummarySchema>;
 
 export const workflowEntrySchema = z
   .object({
-    id: idSchema("wfl").nullable(), // workflow.yaml의 id. 그 file이 없는 폴더는 null
+    // ledger가 그 폴더에 준 정의 id. 이 칸이 없는 옛 판 컴퓨터의 목록도 읽는다.
+    id: idSchema("wfl").optional(),
     key: z.string(), // 그 순간 project 이름으로 만든 보이는 글
     project: idSchema("prj"),
     name: workflowNameSchema,

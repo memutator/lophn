@@ -104,6 +104,28 @@ export function register(
       cursor = next;
     }
   };
+  // workflow artifact의 대상은 정의 id다. 폴더 이름은 core의 목록이 안다(workflow.yaml을 뒤지지 않는다).
+  const workflowFolderOf = async (
+    project: string,
+    workflow: string,
+  ): Promise<string | null> => {
+    const listed = await ctx.coreInternal("memory", "workflows", "list", {
+      project,
+    });
+    if (
+      !listed.ok ||
+      typeof listed.value !== "object" ||
+      listed.value === null
+    ) {
+      return null;
+    }
+    const { workflows } = listed.value as { workflows?: unknown };
+    if (!Array.isArray(workflows)) return null;
+    const found = workflows.find(
+      (entry: { id?: unknown }) => entry?.id === workflow,
+    ) as { name?: unknown } | undefined;
+    return typeof found?.name === "string" ? found.name : null;
+  };
   const kit = async (name: "kit.js" | "kit.css") => {
     try {
       return new Uint8Array(
@@ -161,7 +183,7 @@ export function register(
     resolve: (source) =>
       source.kind === "artifact" && isRemoteMachine(source.machine)
         ? remoteArtifacts.resolve({ ...source, machine: source.machine })
-        : resolveSource(ctx.dataRoot, source, nodeArtifactFs),
+        : resolveSource(ctx.dataRoot, source, nodeArtifactFs, workflowFolderOf),
     ensureSession,
     registerRoot: roots.register,
     registerRemoteRoot: roots.registerRemote,

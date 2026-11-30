@@ -61,11 +61,13 @@ import {
   DEFAULT_MISSING_FLOW_SDK,
   flowSdkStatusOf,
 } from "../../../workflows/declaration.ts";
+import type { WorkflowDefinitions } from "../../../workflows/ports.ts";
 import { createProductRedactor, type WiringFactory } from "./context.ts";
 import { prepareBodies } from "./router.ts";
 import {
-  assignWorkflowIds,
+  createWorkflowDefinitions,
   createWorkflowDirectory,
+  ensureFolderDefinition,
   readInstalledFlowSdkInfo,
 } from "./workflows-files.ts";
 import { readWorkspaceSnapshot } from "./workspace-reader.ts";
@@ -219,7 +221,7 @@ export async function readUpdateStatus(
   if (!snapshotResult.ok) return snapshotResult;
 
   const hasFlowReviews = hasTable(deps.sql, "flow_sdk_reviews");
-  const directory = createWorkflowDirectory(deps.dataRoot);
+  const directory = createWorkflowDirectory(deps.sql, deps.dataRoot);
   const workflows: WorkflowFlowSdkStatus[] = [];
   for (const wf of snapshotResult.value.workflows) {
     if (!wf.has_flow) continue;
@@ -395,6 +397,8 @@ export type UpdateDecideDeps = {
   skillsRoot?: string;
   writer(): Writer;
   ids: IdSource;
+  // 목록을 읽기 전의 폴더에 정의 id를 준다.
+  definitions: Pick<WorkflowDefinitions, "ensure">;
   bodyPrepare?(): BodyPrepare | undefined;
   knownSecrets?(): KnownSecretMatch | undefined;
   noticeRecorder?():
@@ -546,16 +550,14 @@ export function updateDecideHandler(deps: UpdateDecideDeps) {
           return err({ code: "not_found", message: "workflow not found" });
         }
         // 정의는 agent가 쓰므로 목록을 한 번도 읽지 않았으면 id가 없을 수 있다.
-        const directory = createWorkflowDirectory(deps.dataRoot);
-        if (directory.idOf(decision.project, decision.workflow) === null) {
-          assignWorkflowIds(deps.dataRoot, deps.ids, decision.project);
-        }
-        const workflowId = directory.idOf(decision.project, decision.workflow);
+        const workflowId = ensureFolderDefinition(
+          deps.dataRoot,
+          deps.definitions,
+          decision.project,
+          decision.workflow,
+        );
         if (workflowId === null) {
-          return err({
-            code: "conflict",
-            message: "workflow.yaml has no readable id",
-          });
+          return err({ code: "not_found", message: "workflow not found" });
         }
         const items: PreparedItem[] = (decision.items ?? []).map((item) => ({
           ...item,
@@ -732,6 +734,7 @@ export const updatesWiring: WiringFactory = () => ({
       dataRoot: ctx.root.path,
       writer: () => ctx.writer,
       ids,
+      definitions: createWorkflowDefinitions(ctx.ledgerPath, ids),
       bodyPrepare: () => ctx.peek.bodyPrepare,
       knownSecrets: () => ctx.peek.knownSecrets,
       noticeRecorder: () => ctx.peek.noticeRecorder,

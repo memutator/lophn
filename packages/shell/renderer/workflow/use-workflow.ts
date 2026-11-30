@@ -454,9 +454,19 @@ export function useWorkflow({
     openEditor(targetInstance) {
       const openWorkflowEditor = source.openWorkflowEditor;
       if (openWorkflowEditor === undefined || onOpenEditor == null) return;
+      // 라우트는 폴더 이름을 받는다. 정의 탭의 값은 정의 id라 목록을 읽기 전에는 이름을 모른다(id를 이름으로 넘기지 않는다).
+      const folderName =
+        entry?.name ?? (workflow.startsWith("wfl_") ? null : workflow);
+      if (folderName === null) {
+        setNotice({
+          title: t("workflow.title.open-editor-failed", { workflow: label }),
+          body: t("workflow.error.open-editor-failed"),
+        });
+        return;
+      }
       void openWorkflowEditor({
         project,
-        workflow: label,
+        workflow: folderName,
         ...(targetInstance === undefined ? {} : { instance: targetInstance }),
       }).then((result) => {
         if (!result.ok) {

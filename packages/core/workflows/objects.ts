@@ -1,30 +1,35 @@
 import { parse } from "yaml";
+import { ok } from "../../base/mod.ts";
 import type {
   FileReference,
   ObjectDeclarations,
   Query,
 } from "../object-graph/declare.ts";
+import { eraseDefinition } from "./definitions.ts";
 import type { WorkflowDirectory } from "./ports.ts";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-// 계정을 가리키는 값이 이 계정으로 풀리나. 계정 지정 값을 푸는 규칙과 같다(id, id 앞머리, 이름, 이메일. 대소문자 무시).
+// 계정을 가리키는 값이 이 계정으로 풀리나. 계정 지정 값을 푸는 규칙과 같다(id, id 앞머리, 이름, 이메일. 대소문자 무시). 정의의 칸은 앞뒤 공백을
+// 잘라 읽고(`credential`의 schema가 trim한다), 빈 값은 어느 계정도 가리키지 않는다(빈 글자는 모든 id의 앞머리다).
 function refersTo(
   ref: string,
   account: { id: string; names: readonly (string | null)[] },
 ): boolean {
-  const lower = ref.toLowerCase();
+  const wanted = ref.trim();
+  if (wanted === "") return false;
+  const lower = wanted.toLowerCase();
   return (
-    ref === account.id ||
-    account.id.startsWith(ref) ||
-    account.names.some((name) => name?.toLowerCase() === lower)
+    account.id.startsWith(wanted) ||
+    account.names.some((name) => name?.trim().toLowerCase() === lower)
   );
 }
 
-// workflow는 정의 file(`<data>/projects/<prj>/workflows/<name>/workflow.yaml`)에 살고 그 file의 `id`가 object id다. 정의를 읽는 길은
-// core main이 꽂는 directory다(layers: 이 module은 file을 모른다). 폴더는 `workflows/delete` route가 그래프가 끝난 뒤 지운다:
-// tx 안에서 지우면 뒤 참조의 실패로 tx가 되돌아가도 폴더만 사라진다. 이름을 바꾸는 일은 그래프를 지나지 않는다: 가리키는 쪽이 모두 id다.
+// workflow의 id는 ledger 표(`workflow_definitions`)가 `(project, name)`에 묶어 두고, 그 id가 object id다. 내용은 정의 폴더
+// (`<data>/projects/<prj>/workflows/<name>/`)에 있다. 정의 file 안의 값을 읽는 길은 core main이 꽂는 directory다(layers: 이 module은 file을 모른다).
+// 폴더는 `workflows/delete` route가 그래프가 끝난 뒤 지운다: tx 안에서 지우면 뒤 참조의 실패로 tx가 되돌아가도 폴더만 사라진다.
+// 이름을 바꾸는 일은 그래프를 지나지 않는다: 가리키는 쪽이 모두 id이고 id는 이름을 바꿔도 그대로다.
 export type AccountNames = (
   q: Query,
   id: string,
@@ -88,7 +93,7 @@ export function workflowObjects(deps: {
     kinds: [
       {
         kind: "workflow",
-        lives: "file",
+        lives: "ledger",
         lifecycle: ["delete", "rename"],
         label(q, id) {
           const directory = deps.directory(q);
@@ -96,6 +101,11 @@ export function workflowObjects(deps: {
           return at === null
             ? null
             : `${directory.projectName(at.project) ?? at.project}/${at.name}`;
+        },
+        // id 행만 지운다. 폴더는 route가 그래프 뒤에 지운다.
+        erase(tx, id) {
+          eraseDefinition(tx.sql, id);
+          return ok(undefined);
         },
       },
     ],

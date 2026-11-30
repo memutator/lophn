@@ -42,6 +42,7 @@ import { openAgentContext } from "./inspect.ts";
 import { agentObjects } from "./objects.ts";
 import type { AgentLookups } from "./ports.ts";
 import { agentSlotOf, createAgentStore } from "./store.ts";
+import type { Query } from "../../object-graph/declare.ts";
 
 const AGENT = "agt_00000000000000000000000001";
 const OTHER = "agt_00000000000000000000000002";
@@ -818,4 +819,35 @@ test("agent를 지운 뒤의 정리는 mcp.<agent>.·mcp-oauth.<agent>. secret�
     assert.deepStrictEqual([...secrets].sort(), rest);
   }
   assert.equal(await secretsCleanup.preview!(AGT_A), null);
+});
+
+// 앱의 lophn은 file이 없어도 agent라 정의를 쓰기 전에는 앱을 지울 때 "지워지는 agent"로 세면 안 된다(미리보기가 거짓이 된다).
+test("앱 범위 agent 참조는 앱의 lophn을 정의 file을 쓴 뒤에만 찾는다", async () => {
+  const root = await mkdtemp(join(tmpdir(), "lophn-agent-app-ref-"));
+  try {
+    const app = "app_00000000000000000000000001";
+    const lophn = `lophn_${app}` as AgentId;
+    const deps = {
+      files: createNodeAgentFiles(),
+      lookups: () => ({
+        ...lookups,
+        workspaces: () => [{ kind: "app" as const, id: app }],
+        workspaceExists: () => true,
+      }),
+      dataRoot: root,
+    };
+    const ref = agentObjects({
+      directory: createAgentDirectory((q) => openAgentContext(deps, q)),
+    }).files![0]!;
+    const q = {} as Query;
+    assert.deepStrictEqual(ref.find(q, app), []);
+    await mkdir(join(root, "agents"), { recursive: true });
+    await writeFile(join(root, "agents", `${lophn}.md`), "");
+    assert.deepStrictEqual(
+      ref.find(q, app).map((found) => found.id),
+      [lophn],
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

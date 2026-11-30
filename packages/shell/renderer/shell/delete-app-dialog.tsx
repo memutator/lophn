@@ -60,8 +60,6 @@ export function DeleteAppDialog({
           <p className={styles.heading}>{t("home.dialog.delete-app-will")}</p>
           <ul className={styles.list}>
             <li>{t("home.dialog.delete-app-source")}</li>
-            <li>{t("home.dialog.delete-app-conversations")}</li>
-            <li>{t("home.dialog.delete-app-releases")}</li>
           </ul>
         </div>
         <CascadeImpactDetails report={impact} loading={impactLoading} />

@@ -34,13 +34,16 @@ export function agentObjects(deps: {
         on_delete: "cascade",
         // 보관한 앱 범위의 agent는 새 session을 못 연다.
         on_archive: "pause",
+        // 앱의 lophn은 정의 file을 쓴 뒤에만 센다. 쓰지 않았으면 지울 것도 없다.
         find: (q, target) =>
           deps
             .directory(q)
             .agents()
             .filter(
               (info) =>
-                info.workspace?.kind === "app" && info.workspace.id === target,
+                info.defined &&
+                info.workspace?.kind === "app" &&
+                info.workspace.id === target,
             )
             .map((info) => ({ id: info.id, label: info.name })),
       },

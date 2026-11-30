@@ -425,7 +425,7 @@ export const agents = {
     "Shared by every agent in {workspace}",
   "project-workspace.label.open-agent-named": "Open {name}",
   "project-workspace.notice.agent-editor-delete-body":
-    "Its open sessions close. The conversations stay.",
+    "This permanently deletes the agent. It can't be undone.",
   "project-workspace.notice.agent-editor-issue":
     "{code, select, malformed {This part couldn't be read} unknownField {This field isn't recognized} invalidValue {This value isn't allowed} required {This is required} notAllowed {This isn't allowed here} reservedName {This handle is reserved} duplicate {This is already in use} unknown {This isn't a tool, command, or MCP tool name} tooLarge {This is too large} overCap {This is wider than the project allows} other {This couldn't be saved}}.",
   "project-workspace.notice.agent-editor-model-help":

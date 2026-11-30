@@ -33,7 +33,6 @@ export const workspace = {
   "home.button.remove-folder": "Remove folder",
   "home.button.show-details": "Show details",
   "home.button.unarchive": "Unarchive",
-  "home.dialog.delete-app-conversations": "Conversations with the app's agent",
   "home.dialog.delete-app-intro":
     "This permanently deletes the app. It can't be undone.",
   "home.dialog.delete-app-kept": "Secret values you saved are kept.",
@@ -42,8 +41,7 @@ export const workspace = {
   "home.dialog.delete-app-published": "These packages it published are kept:",
   "home.dialog.delete-app-published-note":
     "Their source code is deleted with the app. The next app that publishes one of them takes it over.",
-  "home.dialog.delete-app-releases": "Releases and history of this app",
-  "home.dialog.delete-app-source": "Source code and the app's data",
+  "home.dialog.delete-app-source": "The app's source code",
   "home.dialog.delete-app-title": "Delete {name}?",
   "home.dialog.delete-app-will": "These are deleted:",
   "home.dialog.new-app-note":

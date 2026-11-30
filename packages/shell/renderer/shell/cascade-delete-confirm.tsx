@@ -95,7 +95,7 @@ export function useOpenHandoffSession(): (
   };
 }
 
-/** 영향이 1곳 이상일 때 즉시 지워지는 것과 lophn이 고쳐야 할 곳을 보여 준다. */
+/** 즉시 지워지는 것을 보이고, 의존하는 곳이 1곳 이상이면 lophn이 고쳐야 할 곳도 보여 준다. */
 export function CascadeImpactDetails({
   report,
   loading = false,
@@ -120,19 +120,30 @@ export function CascadeImpactDetails({
         {t("cascade.note.unreadable", { count: unreadable })}
       </p>
     ) : null;
-  if (declared.length === 0) return unreadableNote;
+  const immediate =
+    report.immediate.length === 0 ? null : (
+      <div className={styles.group} role="group" data-cascade-immediate="">
+        <p className={styles.heading}>{t("cascade.heading.immediate")}</p>
+        <ul className={styles.list}>
+          {report.immediate.map((item) => (
+            <li key={item}>{item}</li>
+          ))}
+        </ul>
+      </div>
+    );
+  // 지워지는 것은 declared와 상관없이 늘 보인다. 의존하는 곳과 후속 안내는 declared가 있을 때만이다.
+  if (declared.length === 0) {
+    if (immediate === null) return unreadableNote;
+    return (
+      <div className={styles.section} data-cascade-impact="">
+        {immediate}
+        {unreadableNote}
+      </div>
+    );
+  }
   return (
     <div className={styles.section} data-cascade-impact="">
-      {report.immediate.length === 0 ? null : (
-        <div className={styles.group} role="group" data-cascade-immediate="">
-          <p className={styles.heading}>{t("cascade.heading.immediate")}</p>
-          <ul className={styles.list}>
-            {report.immediate.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
-        </div>
-      )}
+      {immediate}
       <div className={styles.group} role="group" data-cascade-declared="">
         <p className={styles.heading}>
           {t("cascade.heading.affected", { count: declared.length })}

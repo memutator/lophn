@@ -1,5 +1,6 @@
 // workspace(project, Home, 앱)의 Agents 탭과 agent 설정 탭. 화면은 renderer의 workspace/agents가 그리고, 여기서는 project 창(ProjectApp)이
 // 부르는 이름으로 fake source에 이어 준다. 정의는 project 폴더가 아니라 lophn에 저장된다.
+import { withImpact } from "../../mock/core-answers/impact.ts";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 
 import { CHANGE_NAMES } from "../../../../packages/protocol/events/changes.ts";
@@ -58,7 +59,7 @@ export function FakeAgentEvents({
   children: ReactNode;
 }) {
   const [fake] = useState(() => createFakeSource());
-  const [client] = useState(() => createEventClient(fake));
+  const [client] = useState(() => createEventClient(withImpact(fake)));
   useEffect(
     () =>
       source.changed(() =>

@@ -29,6 +29,8 @@ export type AgentInfo = {
   name: string;
   // 범위 workspace. 없으면 전역이다.
   workspace: Workspace | null;
+  // 정의 file이 실제로 있는지. lophn은 file이 없어도 agent라 이것으로 가른다.
+  defined: boolean;
   // agent 정의의 기본 권한 단계. 비어 있으면 전역 기본(approvals.default_mode)을 따른다.
   permissionMode?: PermissionMode;
   // 정의의 runtime. 없으면 lophn이다.
@@ -69,6 +71,7 @@ function infoOf(loaded: Loaded): AgentInfo {
     handle: handleOf(loaded),
     name: nameOf(loaded),
     workspace: workspaceOfAgent(loaded),
+    defined: loaded.file !== null,
     ...(loaded.definition?.permission_mode === undefined
       ? {}
       : { permissionMode: loaded.definition.permission_mode }),

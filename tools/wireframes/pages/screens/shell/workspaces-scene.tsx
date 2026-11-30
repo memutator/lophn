@@ -1,5 +1,6 @@
 // Home의 오른쪽 sidebar Workspaces panel을 shell 틀 안에 놓는다. Home workspace 연결은 app 화면 task가 하므로 여기서는 가운데 card를
 // 비워 두고 panel만 실제 WorkspacesPanel로 그린다. Jobs 칸은 project의 Jobs panel을 그대로 보인다.
+import { withImpact } from "../../../mock/core-answers/impact.ts";
 import { useMemo, useState } from "react";
 import { galleryApps } from "../../../../../packages/shell/renderer/apps/testdata/fake-apps.ts";
 import { createEventClient } from "../../../../../packages/shell/renderer/desktop/connection/events/client.ts";
@@ -52,7 +53,10 @@ export function WorkspacesScene({
   const apps = useMemo(() => galleryApps({ deleteCode }).source, [deleteCode]);
   // panel은 목록을 core 읽기로 받는다. 쓰기를 맡는 fake의 값이 읽기의 답이다.
   const client = useMemo(
-    () => createEventClient(withSyncLists(createFakeSource(), projects, apps)),
+    () =>
+      createEventClient(
+        withImpact(withSyncLists(createFakeSource(), projects, apps)),
+      ),
     [projects, apps],
   );
   useDrive(() => runSteps(steps));

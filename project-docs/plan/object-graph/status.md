@@ -18,5 +18,5 @@ lead만 고친다. `tools/status.py object-graph build`가 `tasks/*.md`에서 id
 | `object-graph-archive` | object-graph | 2 | 없음 | merged | object-graph/object-graph-archive | c4340b4fd |  |
 | `object-export-closure` | object-export | 3 | object-graph-holes | todo |  |  |  |
 | `object-export-copies` | object-export | 3 | object-accounts-impact, object-graph-holes | todo |  |  |  |
-| `object-graph-holes` | object-graph | 3 | 없음 | running | object-graph/object-graph-holes |  |  |
+| `object-graph-holes` | object-graph | 3 | 없음 | merged | object-graph/object-graph-holes | 9e0491317 |  |
 | `object-accounts-impact` | object-kinds | 3 | object-kinds-accounts, object-kinds-workflow, agent-memory-screen | merged | object-kinds/object-accounts-impact | 735b42206 |  |

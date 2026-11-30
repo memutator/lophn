@@ -1,5 +1,5 @@
 // 왼쪽 sidebar. 위에 Inbox·Jobs·Agents, 아래에 workspace(Home, project, app)마다 줄 오른쪽 끝의 +(새 session. hover하면 agent 목록)와 열린 session과 접힌 Recent 줄 하나,
-// 맨 아래에 빠른 실행(quick-launch.tsx)과 Settings다. 작업 표시줄이 켜져 있으면 둘 다 작업 표시줄로 가므로 `quick`과 `onSettings`를 주지 않고 맨 아래 줄이 없다.
+// 작업 표시줄이 꺼져 있으면 맨 아래에 Settings를 둔다.
 // 값과 callback만 받아서 project 창 말고 Home과 app workspace도 같은 것을 쓴다.
 // Workspaces 아래는 이 컴퓨터의 workspace이고, 그 밑에 다른 기계마다 접히는 묶음(머리에 기계 이름과 상태)이 그 기계의 Home, project,
 // 앱을 든다. 다른 기계 묶음은 접힌 채 시작하고 이 창이 그 기계의 workspace를 보이면 펼친다. 꺼진 기계의 줄은 흐리고 열리지 않는다.
@@ -60,6 +60,7 @@ import {
 } from "../workspace/worktrees/branch-tag.tsx";
 import { agentSections, Keyed } from "./agent-sections.tsx";
 import { type WorkspaceRef, workspaceKey } from "./desk-model.ts";
+import { HoverList } from "./hover-list.tsx";
 import styles from "./left-sidebar.module.css";
 import {
   type SidebarCommand,
@@ -71,11 +72,6 @@ import {
   type ViewSection,
   withChildren,
 } from "./left-sidebar-model.ts";
-import {
-  HoverList,
-  type QuickLaunch,
-  QuickLaunchRow,
-} from "./quick-launch.tsx";
 import { useRemembered } from "./sidebar-memory.tsx";
 import {
   BUILTIN_VIEW_ID,
@@ -122,7 +118,6 @@ export interface LeftSidebarProps {
   /** Workspaces의 + menu 항목. 둘 다 없으면 +가 없다. */
   onRegisterProject?: () => void;
   onCreateApp?: () => void;
-  quick?: QuickLaunch;
   /** `actions`가 있는 current 줄에 hover하면 연필이 뜬다. 누르면 줄이 이름 칸이 된다. */
   onRenameSession?: (
     workspace: SidebarWorkspace,
@@ -452,7 +447,6 @@ export function LeftSidebar({
   onRemoveRecent,
   onRegisterProject,
   onCreateApp,
-  quick,
   onRenameSession,
   onStopSession,
   onWorkspaceSettings,
@@ -998,7 +992,6 @@ export function LeftSidebar({
           {workspace.offline ? null : (
             <span className={styles.workspaceNew} data-here={here || undefined}>
               <HoverList
-                id="new-session"
                 sections={agentSections(
                   choices(workspace.ref),
                   newSessionKeys,
@@ -1454,19 +1447,15 @@ export function LeftSidebar({
         )}
       </OverlayScroll>
 
-      {quick === undefined && onSettings === undefined ? null : (
+      {onSettings === undefined ? null : (
         <div className={styles.foot}>
-          <QuickLaunchRow quick={quick} />
-          <span className={styles.grow} />
-          {onSettings === undefined ? null : (
-            <IconButton
-              icon={settingsEntryIcon}
-              label={t("left-sidebar.button.settings")}
-              size="sm"
-              data-nav="settings"
-              onClick={onSettings}
-            />
-          )}
+          <IconButton
+            icon={settingsEntryIcon}
+            label={t("left-sidebar.button.settings")}
+            size="sm"
+            data-nav="settings"
+            onClick={onSettings}
+          />
         </div>
       )}
 

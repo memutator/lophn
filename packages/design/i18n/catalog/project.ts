@@ -96,19 +96,15 @@ export const project = {
   "project-settings.button.import-selected": "Import selected",
   "project-settings.button.move-down": "Move down",
   "project-settings.button.move-up": "Move up",
-  "project-settings.button.pin": "Pin",
   "project-settings.button.remove-command": "Remove command",
   "project-settings.button.save-command": "Save",
-  "project-settings.button.unpin": "Unpin",
   "project-settings.error.archive-failed":
     "Couldn't archive the project. Try again.",
   "project-settings.error.commands-failed":
     "Couldn't load or save project commands.",
-  "project-settings.heading.app-panels": "App panels",
   "project-settings.heading.archive": "Archive this project",
   "project-settings.heading.commands": "Commands",
   "project-settings.heading.general": "General",
-  "project-settings.heading.quick-launch": "Quick launch",
   "project-settings.label.agent-approve-writes":
     "Require approval when agents add, edit, or remove commands",
   "project-settings.label.agent-ask-before-run": "Ask before agents run",
@@ -140,10 +136,6 @@ export const project = {
   "project-settings.label.detect-empty":
     "No command candidates were detected in this project.",
   "project-settings.label.project-target": "project details",
-  "project-settings.label.use-global-quick": "Use the global quick launch",
-  "project-settings.notice.app-panels-lead":
-    "A pinned app panel gets its own quick launch button that opens the panel in a tab.",
-  "project-settings.notice.apps-failed": "Couldn't read the installed apps.",
   "project-settings.notice.archive":
     "Moves the project to Archived on Home. Its folders stay as they are, and you can unarchive it there.",
   "project-settings.notice.commands-empty":
@@ -172,12 +164,6 @@ export const project = {
     "Project details can't be edited in this window.",
   "project-settings.notice.no-app-panels":
     "No installed app has a panel screen.",
-  "project-settings.notice.no-sidebar-panels":
-    "No installed app has a sidebar screen.",
-  "project-settings.notice.quick-global":
-    "Buttons and pinned app panels come from Settings \u203a Quick launch.",
-  "project-settings.notice.quick-own":
-    "The buttons and pinned app panels below apply to this project only.",
   "project-workspace.button.detached-dock": "Dock",
   "project-workspace.button.explorer-collapse-all": "Collapse All",
   "project-workspace.button.explorer-add-folder": "Add folder",

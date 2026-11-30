@@ -41,9 +41,9 @@ desktop 창의 단축키 설계다. 사람이 누른 키는 창마다 한 곳이
 - command id는 내장이면 표의 이름 그대로다(`tab.close`, `files.quick-open`, `agent.rewind`). 앱이 낸 것은 `app.<app id>.<기여 id>`, 기계가 가진 plugin이 낸 것은 `plugin.<plugin>.<기여 id>`(기본 키는 기여의 `key`, palette 행동 행의 출처는 "Plugin: <이름>"), 지금 project의 project command가 내는 동적 id는 `project-command.<id>.run`·`project-command.<id>.stop`·`project-command.<id>.restart`다(기본 단축키는 없고 Settings › Keyboard에서 바인딩하며 Ctrl+K palette 행동 행에 hint로 보인다). 팔레트·menu·사용자 설정이 같은 id로 부른다.
 - 표의 줄에는 section(`tab`, `pane`, `desk`, `float`, `open`, `view`, `app`, `agent`, `terminal`, `browser`)이 있고 Settings › Keyboard가 그 순서로 묶는다. 기여한 command는 `contributed` section이고 이름은 manifest·선언의 `title`이다.
 - 번호가 붙는 command는 binding id에 번호가 붙는다: `tab.nth:3`, `pane.focus:1`, `desk.nth:2`. main이 renderer로 보내는 payload도 이 글자 하나라 arg를 실을 수 있다. 사람이 바꾸는 저장 단위도 binding id다. 화면은 command마다 한 줄이고 번호 줄은 modifier 하나를 받아 모든 번호에 붙인다(`Alt+0–9`). 같은 줄의 번호끼리는 겹쳐도 된다.
-- 앱 panel을 여는 키는 `app.panel:<app>`다. 표에 줄이 없고 사람이 단 키에서만 생기며 section `app`, main이 먼저 받는 줄이다. 빠른 실행 pin과 상관없이 그 앱 panel 화면을 연다(pin 단추를 누른 것과 같다). 앱을 지울 때 그 앱의 panel 키와 command 기여 키도 지운다.
+- 앱 panel을 여는 키는 `app.panel:<app>`다. 표에 줄이 없고 사람이 단 키에서만 생기며 section `app`, main이 먼저 받는 줄이다. 새 탭 메뉴에서 그 앱 panel을 고르는 것과 같다. 앱을 지울 때 그 앱의 panel 키와 command 기여 키도 지운다.
 - command 몇 가지의 뜻: `pane.*`는 고른 group 안의 칸을 가리킨다. `pane.focus:N`은 N번째 칸, `pane.focus-*`(Ctrl+Alt+화살표, mac은 Cmd+Alt+화살표)는 맞닿은 칸, `pane.swap-*`(Shift를 더한 것)는 맞닿은 칸과 tab 바꾸기, `pane.stack-*`는 한 칸에 쌓인 tab 돌려 보기, `pane.split`·`pane.split-down`은 다음 plain tab과 오른쪽·아래로 묶기다. `desk.next`·`desk.prev`·`desk.nth`는 DeskSwitcher의 목록 순서(사람이 만든 desk, 그다음 workflow desk)를 쓴다. `inbox.open`·`jobs.open`은 Inbox·Jobs 탭을 연다.
-- context menu 항목에는 같은 일의 command가 있다(`tab.close-others`, `pane.unsplit`, `pane.close-group`, `tab.float`, `desk.close` …). menu는 누른 tab에, command는 고른 tab에 한다. 작업대는 command를 menu 항목과 같은 동작으로 돌려 길이 하나다. menu·+ menu·빠른 실행·tooltip·팔레트 행동 행·desk 목록은 그 일의 지금 키를 보이고, Settings에서 키를 바꾸면 바로 따라 바뀐다.
+- context menu 항목에는 같은 일의 command가 있다(`tab.close-others`, `pane.unsplit`, `pane.close-group`, `tab.float`, `desk.close` …). menu는 누른 tab에, command는 고른 tab에 한다. 작업대는 command를 menu 항목과 같은 동작으로 돌려 길이 하나다. menu·+ menu·tooltip·팔레트 행동 행·desk 목록은 그 일의 지금 키를 보이고, Settings에서 키를 바꾸면 바로 따라 바뀐다.
 - 드물거나 지우는 일은 기본 키 없이 표에 있다. 사람이 Settings에서 단다.
 
 ### binding의 세 층

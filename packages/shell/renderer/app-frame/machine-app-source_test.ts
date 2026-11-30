@@ -215,21 +215,19 @@ describe("findMatchingAppPanelTab", () => {
     key: "tab-remote",
     kind: "app_panel",
     app: "app_01",
-    screen: "main",
   };
   const localTab = {
     key: "tab-local",
     kind: "app_panel",
     app: "app_01",
-    screen: "main",
     machine: "mch_self",
   };
 
-  it("does not match an open remote app panel when launching a local pinned app in a remote workspace", () => {
+  it("does not match an open remote app panel when opening a local app panel in a remote workspace", () => {
     assert.equal(
       findMatchingAppPanelTab(
         [remoteTab],
-        { app: "app_01" },
+        "app_01",
         "mch_self",
         "mch_remote",
         "mch_self",
@@ -242,7 +240,7 @@ describe("findMatchingAppPanelTab", () => {
     assert.equal(
       findMatchingAppPanelTab(
         [remoteTab, localTab],
-        { app: "app_01" },
+        "app_01",
         "mch_self",
         "mch_remote",
         "mch_self",
@@ -255,7 +253,7 @@ describe("findMatchingAppPanelTab", () => {
     assert.equal(
       findMatchingAppPanelTab(
         [remoteTab],
-        { app: "app_01" },
+        "app_01",
         undefined,
         null,
         "mch_self",

@@ -64,9 +64,9 @@ import { coreSettingsSource } from "./settings/core-source.ts";
 import { coreDiagnosticsSource } from "./settings/diagnostics/core-source.ts";
 import { coreKeyboardSource } from "./settings/keyboard/core-source.ts";
 import { coreProviderSettingsSource } from "./settings/providers/core-source.ts";
-import { coreQuickPrefsSource } from "./settings/quick-launch/core-source.ts";
-import { QuickPrefsProvider } from "./settings/quick-launch/store.tsx";
 import { coreRemoteSource } from "./settings/remote/core-source.ts";
+import { coreShellPrefsSource } from "./settings/shell/core-source.ts";
+import { ShellPrefsProvider } from "./settings/shell/store.tsx";
 import { coreShellRulesSource } from "./settings/shell-rules/core-source.ts";
 import { coreSyncSource } from "./settings/sync/core-source.ts";
 import {
@@ -174,8 +174,6 @@ function hereData(): MachineData {
       coding: coreCodingConnectionsSource(core),
       browser: windowBrowserSettings(),
     },
-    // 빠른 실행 전역 값(단추 순서·고정, 앱 panel 여는 자리, 작업 표시줄·sidebar·tray). Settings와 workspace 창이 같이 쓴다.
-    quickPrefs: mock?.quickPrefs ?? coreQuickPrefsSource(core),
     // 이 컴퓨터의 coding agent 즐겨찾기와 실행 명령어(`shell.coding_agents`). 기계 범위마다 따로 둔다.
     codingPrefs: createCodingPrefsStore(
       mock?.codingPrefs ?? coreCodingPrefsSource(core),
@@ -252,6 +250,8 @@ const palette: PaletteDeps | undefined =
 // 파일 읽기와 chat의 code block이 같은 Worker를 쓴다. Worker는 첫 highlight 때 뜬다.
 const highlighter = createWorkerHighlighter();
 
+const shellPrefs = mock?.shellPrefs ?? coreShellPrefsSource(root.core);
+
 const tree = (
   <MachineHubProvider hub={hub}>
     <MachineScope machine={null}>
@@ -262,7 +262,7 @@ const tree = (
               <AnnotateApiProvider value={annotate}>
                 <BrowserOverlayProvider value={bridges.lophnShell ?? null}>
                   <ConversationProvider deps={conversation}>
-                    <QuickPrefsProvider source={root.quickPrefs}>
+                    <ShellPrefsProvider source={shellPrefs}>
                       <Desktop
                         initial={start}
                         windowWidth={seed ? 1440 : undefined}
@@ -272,7 +272,7 @@ const tree = (
                         overlay={bridges.lophnShell}
                         detached={bridges.lophnDetached}
                       />
-                    </QuickPrefsProvider>
+                    </ShellPrefsProvider>
                   </ConversationProvider>
                 </BrowserOverlayProvider>
               </AnnotateApiProvider>

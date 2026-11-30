@@ -1,7 +1,7 @@
 id: pinned-panel-matches-other-machine-tab
 title: quick launch의 고정 앱 panel이 같은 앱·같은 화면의 다른 컴퓨터 탭을 고를 수 있다
 kind: bug
-status: open
+status: fixed
 topic: remote
 modules: [packages/shell/renderer]
 now: |
@@ -11,3 +11,5 @@ now: |
 impact: 사람이 quick launch로 이 컴퓨터의 panel을 열려 했는데 다른 컴퓨터의 data를 그린 탭이 앞으로 온다. data를 잃지는 않지만 어느 컴퓨터의 숫자인지 헷갈린다(탭 머리의 꼬리표로만 구별된다).
 fix: |
   열린 탭과 float을 찾을 때 기계도 같이 댄다(고정 panel은 이 컴퓨터의 것이므로 기계가 없는 탭만 맞는다). 찾는 곳마다 탭의 기계를 정하는 방식이 달라 한 함수로 모은 뒤 고친다.
+closed: 퀵실행과 고정 앱 panel 버튼을 제거했다. 새 탭 메뉴에서 연 앱 panel은 기계와 앱이 같은 열린 탭을 고른다.
+guard: 기존 앱 panel 조회 테스트가 같은 앱의 로컬·원격 탭을 구분하는 규칙을 확인한다.

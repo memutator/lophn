@@ -568,7 +568,7 @@ flows:
       - packages/shell/renderer/shell/float-layer.tsx
     steps:
       - "floatByKey가 float 층을 못 쟀으면 아무것도 하지 않는다"
-      - "app_panel 탭은 마지막으로 연 자리(shell.app_launch의 rect)를 쓰고, 나머지는 float 층 가운데 60% 크기 자리를 쓴다"
+      - "app_panel 탭은 마지막으로 연 자리(shell.app_panel_float_rects)를 쓰고, 나머지는 float 층 가운데 60% 크기 자리를 쓴다"
       - "창의 float에 이 workspace를 단 float으로 더한다(agent의 탭은 그 agent의 패널에 탭으로 든다, openFloatTab). 더해지면 desk tabs에서 뺀다. float은 창에 20개가 상한이고 그때는 그대로다"
       - "page는 이 workspace의 그릇에 그대로 남아 다시 load되지 않는다. 창의 float 파일과 layout을 저장한다"
     uses: [ipc:shell:workspace-layout-save, ipc:shell:global-floats-save]
@@ -860,7 +860,7 @@ flows:
     steps:
       - "바뀐 rect를 float 층 안으로 가두고(clampFloatRect) 최소 320×200을 지킨다. 끄는 동안은 미리보기다"
       - "놓을 때 움직임이 있었으면 onRect가 setFloatRect로 layout의 rect를 바꾸고 저장한다. 움직임 없이 놓으면 저장하지 않는다. Esc나 pointercancel이면 버린다"
-      - "앱 panel이면 rememberFloatRect가 그 화면의 launch rect를 shell.app_launch 설정에 쓴다(다음에 여는 자리)"
+      - "앱 panel이면 rememberFloatRect가 그 앱 panel의 rect를 shell.app_panel_float_rects 설정에 쓴다(다음에 여는 자리)"
     uses: [ipc:shell:workspace-layout-save, route:settings/update]
     outcomes:
       - id: rect-saved
@@ -1924,17 +1924,17 @@ flows:
     crosses_process: false
     docs: [architecture/browser-tab.md]
 
-  # ---- 새 탭 열기 (+ menu, 빠른 실행, key) ----
+  # ---- 새 탭 열기 (+ menu, key) ----
   - id: terminal-tab-new
     title: "새 터미널 탭을 연다"
     actor: person
     entries: [ui:terminal-tab-new]
-    when: "탭 줄 끝 + menu의 Terminal, 빠른 실행 Terminal 단추와 hover 목록(coding agent, project 명령), new.terminal 키"
+    when: "탭 줄 끝 + menu의 Terminal과 하위 메뉴의 project 명령, Agent 하위 메뉴의 coding agent, new.terminal 키"
     boundary: [shell]
     code:
       - packages/shell/renderer/workspace/kinds/terminal.tsx
       - packages/shell/renderer/workspace/open-policy.ts
-      - packages/shell/renderer/shell/quick-launch.tsx
+      - packages/shell/renderer/workspace/add-tab-menu.tsx
     steps:
       - "openTerminal이 앱 workspace(터미널 없음)이거나 터미널 통로가 없으면 아무것도 하지 않는다. Home은 project 대신 `home`으로 연다(core가 사람의 home 폴더에서 시작한다)"
       - "명령이 있으면 terminal store에 그 명령을 맡기고(PTY는 harness 쪽), docked면 탭으로 붙인다. source가 없으니 desk 끝이다"
@@ -1964,11 +1964,11 @@ flows:
     title: "새 browser 탭을 연다"
     actor: person
     entries: [ui:browser-tab-new]
-    when: "탭 줄 끝 + menu의 Browser, 빠른 실행 Browser 단추와 hover 목록의 bookmark 줄, new.browser 키"
+    when: "탭 줄 끝 + menu의 Browser와 하위 메뉴의 bookmark 줄, new.browser 키"
     boundary: [shell]
     code:
       - packages/shell/renderer/workspace/kinds/browser.tsx
-      - packages/shell/renderer/shell/quick-launch.tsx
+      - packages/shell/renderer/workspace/add-tab-menu.tsx
     steps:
       - "openBrowserTab이 빈 url(또는 bookmark의 url)로 browser 탭을 만든다"
       - "열기 옵션이 없으면 desk 끝에 붙인다. page는 browser 쪽 flow가 연다"
@@ -2042,11 +2042,11 @@ flows:
     title: "Search 탭을 고르거나 새로 연다"
     actor: person
     entries: [ui:search-tab-open]
-    when: "탭 줄 끝 + menu의 Search, 빠른 실행 Search 단추(검색 통로가 있는 project), search.open 키"
+    when: "탭 줄 끝 + menu의 Search(검색 통로가 있는 project), search.open 키"
     boundary: [shell]
     code:
       - packages/shell/renderer/workspace/kinds/search.tsx
-      - packages/shell/renderer/shell/quick-launch.tsx
+      - packages/shell/renderer/workspace/add-tab-menu.tsx
     steps:
       - "열린 search 탭이 있으면 openTab으로 고른다"
       - "없으면 keyword search 탭을 새로 연다"
@@ -2161,7 +2161,7 @@ flows:
     title: "앱 workspace의 앱 화면 탭을 연다"
     actor: person
     entries: [ui:app-screen-tab-open]
-    when: "앱 workspace의 + menu App screen, 왼쪽 sidebar의 앱 줄"
+    when: "앱 workspace의 + menu App screen"
     boundary: [shell]
     code:
       - packages/shell/renderer/workspace/kinds/app-screen.tsx
@@ -2241,12 +2241,12 @@ flows:
     crosses_process: false
     docs: [architecture/workspace-layout.md]
 
-  # ---- 앱 panel, 빠른 실행 ----
+  # ---- 앱 panel ----
   - id: app-panel-open
     title: "앱 panel 화면 하나를 연다"
     actor: person
     entries: [ui:app-panel-open]
-    when: "빠른 실행 App hover 목록의 줄, 고정한 빠른 실행 단추, app.panel:<app>:<surface> 키"
+    when: "새 탭 메뉴의 App panel 하위 목록, app.panel:<app> 키"
     boundary: [shell]
     code:
       - packages/shell/renderer/workspace/kinds/app-panel.tsx
@@ -2254,23 +2254,17 @@ flows:
       - packages/shell/renderer/shell/global-floats/store.ts
     steps:
       - "그 화면이 전역 float이면 새로 열지 않고 펴서 맨 위로 올린다"
-      - "같은 앱과 화면의 탭이 이 창 어디든 있으면 그 자리에서 고른다(float이면 펴고, detached면 창을 앞으로 가져온다)"
-      - "없으면 shell.app_launch의 open(tab 또는 float)대로 새로 연다. float은 마지막 rect를 float 층 안으로 당겨 쓰고, 없으면 60% 가운데다. float 층을 못 쟀으면 tab으로 연다"
-      - "float이 20개 상한이면 openFloatTab이 조용히 아무것도 안 한다"
+      - "같은 기계와 앱의 panel 탭이 이 창 어디든 있으면 그 자리에서 고른다(float이면 펴고, detached면 창을 앞으로 가져온다)"
+      - "없으면 desk에 새 탭으로 연다"
       - "앱이나 화면이 목록에서 없어졌으면(목록을 읽은 뒤 키로 부른 경우) 아무것도 하지 않는다"
     uses: [ipc:shell:workspace-layout-save, ipc:shell:global-floats-save]
     outcomes:
       - id: tab-opened
         observe: ["disk:<data>/shell/workspaces/<workspace>.json"]
-      - id: float-opened
-        observe: ["disk:<data>/shell/workspaces/<workspace>.json"]
       - id: shown-existing
         observe: ["disk:<data>/shell/workspaces/<workspace>.json"]
       - id: expanded-global
         observe: ["disk:<data>/shell/global-floats.json"]
-      - id: float-full
-        when: "float으로 열 자리인데 desk float이 20개 상한이다. 아무 일도 없다"
-        observe: ["disk:<data>/shell/workspaces/<workspace>.json (변화 없음)"]
       - id: unchanged
         when: "앱이나 화면이 목록에 없다, 또는 키의 인자가 틀렸다, 또는 이 창에 앱 화면 통로가 없다"
         observe: ["disk:<data>/shell/workspaces/<workspace>.json (변화 없음)"]
@@ -2282,14 +2276,14 @@ flows:
     docs: [architecture/workspace-layout.md]
 
   - id: app-panel-chooser-open
-    title: "빠른 실행 App 단추로 앱 panel 고르기 탭을 연다"
+    title: "앱 panel 고르기 탭을 연다"
     actor: person
     entries: [ui:app-panel-chooser-open]
-    when: "빠른 실행의 App 단추 누르기"
+    when: "새 탭 메뉴의 App panel 항목 누르기"
     boundary: [shell]
     code:
       - packages/shell/renderer/workspace/kinds/app-panel.tsx
-      - packages/shell/renderer/shell/quick-launch.tsx
+      - packages/shell/renderer/workspace/add-tab-menu.tsx
     steps:
       - "openAppPanel이 앱과 화면을 아직 고르지 않은 빈 app_panel 탭을 desk 끝에 연다"
     uses: [ipc:shell:workspace-layout-save]
@@ -2305,45 +2299,55 @@ flows:
     unclear:
       - "빈 탭에서 화면을 고른 뒤의 흐름(탭 필드 바꾸기)은 app-panel 쪽 코드를 더 읽어야 정한다"
 
-  - id: quick-launch-edit
-    title: "빠른 실행의 순서, 끈 단추, 고정 앱 panel을 고친다"
+  - id: coding-prefs-edit
+    title: "coding agent 즐겨찾기와 실행 명령어를 고친다"
     actor: person
-    entries: [ui:quick-launch-edit]
-    when: "Project settings의 Quick launch 편집(위아래 순서, Switch로 끄기, App panels 고정), Settings의 Quick launch 줄"
+    entries: [ui:coding-prefs-edit]
+    when: "Settings › Coding agents의 Favorite과 Command"
     boundary: [shell, core-api]
     code:
-      - packages/shell/renderer/workspace/project-settings/quick-launch-editor.tsx
-      - packages/shell/renderer/workspace/project-settings/quick-launch.ts
-      - packages/shell/renderer/desktop/settings/quick-launch/core-source.ts
       - packages/shell/renderer/desktop/settings/connections/prefs.ts
       - packages/shell/renderer/desktop/settings/connections/prefs-store.tsx
     steps:
-      - "project 창은 그 project의 layout quick에 순서, 고정, 끈 단추를 쓴다. 전역 값을 따르면 quick을 지운다"
-      - "앱 panel 고정은 20개 상한(PINS_MAX)이면 바꾸지 않는다. 명령 추가는 20개(COMMANDS_MAX)이거나 입력이 비었으면 아무 일도 없다"
-      - "Settings에서 바꾸면 settings/update로 전역 shell.quick_launch 같은 선언 설정을 쓴다(project 빠른 실행은 layout quick에 쓰므로 이 route를 안 탄다). 쓰기는 먼저 화면에 반영하고 거절되면 다시 읽는다"
-      - "Coding agents 즐겨찾기와 명령어(`shell.coding_agents`)는 기계마다 `MachineScope`의 `CodingPrefsProvider`로 그 기계의 core에 읽고 쓴다"
-    uses: [route:settings/update, ipc:shell:workspace-layout-save]
+      - "기계마다 그 기계의 core에 shell.coding_agents를 읽고 쓴다"
+      - "쓰기는 먼저 화면에 반영하고 거절되면 다시 읽는다"
+    uses: [route:settings/update]
     outcomes:
-      - id: saved-project
-        observe: ["disk:<data>/shell/workspaces/<workspace>.json"]
-      - id: saved-global
+      - id: saved
         observe: ["disk:<data>/settings.json"]
-      - id: unchanged
-        when: "앱 panel 고정 20개 상한, 명령 20개 상한, 명령 입력이 비었다"
-        observe: ["disk:<data>/shell/workspaces/<workspace>.json (변화 없음)"]
       - id: rejected
-        when: "settings/update가 값을 거절했다(route는 ok로 돌려주고 reason unknown_key, wrong_type, out_of_range, invalid_value 가운데 하나다). 아무것도 쓰지 않고 화면은 다시 읽는다"
+        when: "settings/update가 설정 값을 거절했다. 화면은 다시 읽는다"
         observe: ["disk:<data>/settings.json (변화 없음)"]
       - id: settings-unavailable
         code: unavailable
-        when: "settings/update가 설정 파일을 읽거나 쓰지 못했다. 화면은 다시 읽는다"
+        when: "settings/update가 실패했다. 화면은 다시 읽는다"
         observe: ["disk:<data>/settings.json (변화 없음)"]
-      - id: save-refused
-        code: invalid_input
-        when: "project layout을 main이 거절했다(탭 1200 상한 등) 또는 쓰지 못했다(unavailable). renderer는 결과를 무시한다"
-        observe: ["disk:<data>/shell/workspaces/<workspace>.json (변화 없음)"]
     crosses_process: false
     docs: [architecture/workspace-layout.md]
+
+  - id: shell-contributions-edit
+    title: "오른쪽 sidebar와 tray에 보이는 앱 기여를 고친다"
+    actor: person
+    entries: [ui:shell-contributions-edit]
+    when: "Settings › Appearance의 Sidebar panels과 Tray"
+    boundary: [shell, core-api]
+    code:
+      - packages/shell/renderer/desktop/settings/appearance/appearance-panel.tsx
+      - packages/shell/renderer/desktop/settings/shell/sidebar-panel-list.tsx
+      - packages/shell/renderer/desktop/settings/shell/tray-list.tsx
+      - packages/shell/renderer/desktop/settings/shell/core-source.ts
+    steps:
+      - "선언된 앱 기여의 Switch로 sidebar와 tray에 보일 항목을 바꾼다. 위·아래 단추로 tray 순서를 바꾼다"
+      - "이 컴퓨터의 shell.sidebar_panels_off, shell.tray_off, shell.tray_order를 쓴다. 쓰기는 먼저 화면에 반영하고 실패하면 다시 읽는다"
+    uses: [route:settings/update]
+    outcomes:
+      - id: saved
+        observe: ["disk:<data>/settings.json"]
+      - id: failed
+        when: "설정을 저장하지 못했다"
+        observe: ["disk:<data>/settings.json (변화 없음)"]
+    crosses_process: false
+    docs: [architecture/workspace-layout.md, architecture/app-notice.md]
 
   # ---- sidebar ----
   - id: sidebar-toggle-left
@@ -2728,14 +2732,14 @@ flows:
       - packages/shell/renderer/desktop/main.tsx
     steps:
       - "openWorkspace가 setRoute(openProject, openApp, Home)로 바꾸면 WorkspaceWindow가 그 key로 다시 mount된다"
-      - "새 창은 그 workspace의 layout을 layout-restore로 읽는다. 지금 창의 layout은 commit마다 이미 저장돼 있다"
+      - "새 workspace 본문은 layout-restore로 해당 layout을 읽고 활성 desk와 고른 탭을 복원한다. 배치가 없는 앱 workspace는 Main에 앱 화면 탭이 열린다"
       - "떠나는 workspace의 detached 창은 조용히 닫힌다(detached-close-silent)"
     uses: [ipc:shell:workspace-layout-read]
     outcomes:
       - id: to-project
         observe: ["screen:shell-project"]
       - id: to-app
-        observe: ["screen:app-space"]
+        observe: ["screen:app-space", "screen:shell-left-sidebar-app"]
       - id: to-home
         observe: ["screen:shell-workspaces-panel"]
     crosses_process: true

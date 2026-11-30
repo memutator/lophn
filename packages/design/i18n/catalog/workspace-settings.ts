@@ -289,10 +289,8 @@ export const workspaceSettings = {
   "settings.heading.key-section-tab": "Tabs",
   "settings.heading.key-section-terminal": "Terminal",
   "settings.heading.key-section-view": "View",
-  "settings.heading.quick-app-panels": "App panels",
-  "settings.heading.quick-buttons": "Buttons",
-  "settings.heading.quick-sidebar-panels": "Sidebar panels",
-  "settings.heading.quick-tray": "Tray",
+  "settings.heading.sidebar-panels": "Sidebar panels",
+  "settings.heading.tray": "Tray",
   "settings.heading.this-computer": "This computer",
   "settings.heading.keep-running": "Keep running",
   "settings.heading.remote-devices": "My devices",
@@ -324,8 +322,6 @@ export const workspaceSettings = {
     "Settings that lophn declares. Only values you change are saved; every other value follows its default.",
   "settings.intro.keyboard":
     "Shortcuts for tabs, the split, and the sidebar. Changes apply on this computer's system only, as soon as you press the new key.",
-  "settings.intro.quick-launch":
-    "The buttons at the bottom of the left sidebar. Hover Terminal, Browser or App to open a favorite coding agent, a bookmark or an app panel directly. A project can keep its own buttons in Project settings.",
   "settings.intro.remote":
     "Connect your phones and computers, run a hub for offline delivery, manage app sync policies, and review incoming files and staged settings. Actions either run right now when a computer is online or are delivered when it wakes up.",
   "settings.intro.shell-rules":
@@ -703,12 +699,8 @@ export const workspaceSettings = {
   "settings.label.key-tab-reopen": "Reopen the closed tab",
   "settings.label.key-tab-reveal": "Reveal in the explorer",
   "settings.label.key-terminal-focus": "Open or focus the terminal",
-  "settings.label.quick-open-as": "Open as",
-  "settings.label.quick-open-float": "Float",
-  "settings.label.quick-open-tab": "Tab",
-  "settings.label.quick-show": "Show {name}",
-  "settings.label.quick-sidebar-show": "Show {name} in the right sidebar",
-  "settings.label.quick-tray-show": "Show {name} in the tray",
+  "settings.label.sidebar-panel-show": "Show {name} in the right sidebar",
+  "settings.label.tray-show": "Show {name} in the tray",
   "settings.label.shell-action-allow": "Allow",
   "settings.label.shell-action-ask": "Ask",
   "settings.label.shell-action-deny": "Deny",
@@ -736,7 +728,6 @@ export const workspaceSettings = {
   "settings.label.tab-keyboard": "Keyboard",
   "settings.label.tab-plugins": "Plugins",
   "settings.label.tab-providers": "Providers",
-  "settings.label.tab-quick-launch": "Quick launch",
   "settings.label.tab-shell-rules": "Permission rules",
   "settings.label.taskbar": "Taskbar",
   "settings.label.text-size": "Text size",
@@ -929,13 +920,8 @@ export const workspaceSettings = {
     "Goes to a terminal tab in this project, or opens one if there is none.",
   "settings.note.not-set":
     "That feature won't start. Everything else keeps working.",
-  "settings.note.quick-app-panels":
-    "Pin an app panel to give it its own button. Tab opens it as a tab; Float opens it as a floating panel where you last left it.",
-  "settings.note.quick-no-tray": "No installed app has a tray screen.",
-  "settings.note.quick-sidebar-panels":
-    "Installed app screens show as a tab in the right sidebar of every workspace by default. Turn one off to hide it.",
-  "settings.note.quick-tray":
-    "Installed app screens show as an item in the taskbar tray by default (next to the right sidebar tabs when the taskbar is off). Click one to open the screen as a popup. Turn one off to hide it.",
+  "settings.note.no-sidebar-panels": "No installed app has a sidebar panel.",
+  "settings.note.no-tray": "No installed app has a tray screen.",
   "settings.note.shell-rules-built-in":
     "Rules you add can't unblock anything that is always blocked.",
   "settings.note.shell-rules-project":

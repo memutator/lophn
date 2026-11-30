@@ -61,7 +61,7 @@ plugin은 lophn 자체를 사람이 자기에게 맞게 넓히는 단위다. lop
 - **ui 묶음**: ui 입구는 core가 자식 process에서 ESM 하나로 묶는다. 묶기 앞과 뒤에 폴더 hash를 다시 재어 승인한 hash와 다르면 그 묶음을 버리고 plugin은 `changed`가 된다. 묶음은 `lophn-shell://desktop/plugins/<id>/<sha256>/ui.js`(와 `ui.css`)로 창에 선다: 같은 origin이라 CSP를 넓히지 않고 믿는 자리는 core 하나다. `react`는 묶지 않고 창이 준 것을 쓴다(따로 묶으면 hook이 shell tree에서 돌지 않는다).
 - 설정 값: 선언의 `setting` 기여(글, 수, 켜고 끔, 고르기)를 lophn이 설정 화면 plugin 목록의 그 plugin 밑에 form으로 그린다. plugin이 설정 화면을 그리지 않는다. 값은 `<data root>/plugin-settings/<id>.json`이고 선언에 맞지 않는 값은 기본값으로 읽는다. 바뀌면 창의 component와 backend가 새 값을 받는다. 기계가 가진 plugin만 선언한다.
 
-- Settings › Plugins는 앱 plugin을 상태 행으로 보인다. 앱 기여의 켜고 끄기와 tray 순서는 빠른 실행 설정에서 기여 id로 기억한다. 보관한 앱의 기여는 내려가고 다시 열면 기억한 설정을 쓴다. 앱을 지우면 그 앱을 가리키던 설정도 지운다.
+- Settings › Plugins는 앱 plugin을 상태 행으로 보인다. 앱 기여의 켜고 끄기와 tray 순서는 Settings › Appearance에서 기여 id로 기억한다. 보관한 앱의 기여는 내려가고 다시 열면 기억한 설정을 쓴다. 앱을 지우면 그 앱을 가리키던 설정도 지운다.
 - 앱 file viewer는 파일 경로를 앱 화면의 `path` 인자로 열고 그 앱의 `fs.read` grant를 검사한다. grant 밖의 file에는 열지 못한 이유를 보인다.
 
 ### slot registry

@@ -62,7 +62,6 @@ import { windowSecretInputOpener } from "../settings/core-call.ts";
 import { coreSettingsSource } from "../settings/core-source.ts";
 import { coreDiagnosticsSource } from "../settings/diagnostics/core-source.ts";
 import { coreProviderSettingsSource } from "../settings/providers/core-source.ts";
-import type { QuickPrefsSource } from "../settings/quick-launch/source.ts";
 import { coreRemoteSource } from "../settings/remote/core-source.ts";
 import type { SettingsPanels } from "../settings/settings-screen.tsx";
 import { coreShellRulesSource } from "../settings/shell-rules/core-source.ts";
@@ -101,8 +100,6 @@ export interface MachineData {
   readonly settings: SettingsSource;
   /** 다른 기계는 그 기계의 core에 걸린 항목만 있다(settings/model.ts의 MACHINE_PANES). */
   readonly settingsPanels: SettingsPanels;
-  /** 빠른 실행·작업 표시줄·오른쪽 sidebar·tray 설정은 이 컴퓨터의 값이다. 다른 기계 묶음도 이 컴퓨터의 것을 쓴다. */
-  readonly quickPrefs: QuickPrefsSource | undefined;
   /** 이 기계의 coding agent 즐겨찾기와 실행 명령어(`shell.coding_agents`). 기계 범위마다 따로 읽고 쓴다. */
   readonly codingPrefs: CodingPrefsStore | undefined;
   readonly agentViewSource: AgentTabSourceFactory;
@@ -250,7 +247,6 @@ function otherMachineData(
       // 다른 기계의 Remote 항목은 그 기계의 Keep running만 그린다(RemotePanel).
       remote: coreRemoteSource(core),
     },
-    quickPrefs: localData.quickPrefs,
     codingPrefs: createCodingPrefsStore(coreCodingPrefsSource(core)),
     appDetail: readOnlyAppDetailSource,
     // `shell.reading_width`는 이 컴퓨터의 Appearance 설정이라 원격 문서 편집기도 이 컴퓨터의 store를 공유한다.

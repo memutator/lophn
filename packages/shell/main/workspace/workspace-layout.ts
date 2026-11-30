@@ -18,7 +18,7 @@ import {
   windowBounds,
 } from "./schema.ts";
 
-export const WORKSPACE_SCHEMA_VERSION = 16;
+export const WORKSPACE_SCHEMA_VERSION = 17;
 export const LEGACY_COMMAND_LAYOUT_VERSION = 13;
 
 // 파일 이름이 되는 key라 폴더 밖으로 나갈 수 있는 글자(`.`, `/`, `\`)는 아예 받지 않는다.
@@ -162,33 +162,18 @@ const workspaceDeskSchema = z
 
 export type WorkspaceDesk = z.infer<typeof workspaceDeskSchema>;
 
-// project의 빠른 실행. order는 단추 id의 순서, apps는 고정한 앱 panel 화면, hidden은 끈 단추 id다. 필드가 없으면 전역 값을 쓴다.
-// 없어진 앱·모르는 id는 renderer가 그릴 때 건너뛰므로 여기서는 모양과 상한만 본다.
-const quickSchema = z.strictObject({
-  order: z.array(z.string().min(1).max(200)).max(64),
-  apps: z
-    .array(
-      z.strictObject({
-        app: z.string().min(1).max(64),
-      }),
-    )
-    .max(20),
-  hidden: z.array(z.string().min(1).max(200)).max(64).optional(),
-});
-
-// 판 13 layout의 옛 project 명령. shell main이 읽을 때 core(`project_commands/import`)로 옮기고 판 14에서 지운다. 판 13 파일의 desk float은
-// core의 data step `shell.layout-global-floats`가 먼저 창의 float 파일로 옮겨 이 schema(판 16과 같은 desk)로 읽힌다.
+// 판 13 layout의 옛 project 명령. shell main이 읽을 때 core(`project_commands/import`)로 옮기고 지금 판에서 지운다. 판 13 파일의 desk float은
+// core의 data step `shell.layout-global-floats`가 먼저 창의 float 파일로 옮겨 이 schema와 같은 desk로 읽힌다.
 const legacyCommandSchema = z.strictObject({
   id: z.string().min(1).max(64),
   label: z.string().min(1).max(60),
   command: z.string().min(1).max(1000),
 });
-export type LegacyQuickCommand = z.infer<typeof legacyCommandSchema>;
+export type LegacyProjectCommand = z.infer<typeof legacyCommandSchema>;
 
 const layoutBaseFields = {
   active_desk: deskKey,
   desks: z.record(deskKey, workspaceDeskSchema),
-  quick: quickSchema.optional(),
 };
 
 function withLayoutInvariants<
@@ -237,7 +222,7 @@ export type WorkspaceLayoutResult =
 /** 판 13 layout을 검증하고 지금 판 layout과 옮길 옛 명령 목록으로 나눈다. 모양이 틀리면 null이다. */
 export function parseLegacyV13Layout(value: unknown): {
   layout: WorkspaceLayoutValue;
-  commands: LegacyQuickCommand[];
+  commands: LegacyProjectCommand[];
 } | null {
   const parsed = legacyV13LayoutSchema.safeParse(skipUnregisteredTabs(value));
   if (!parsed.success) return null;

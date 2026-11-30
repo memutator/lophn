@@ -2,6 +2,11 @@
 // 내장 보기와 가짜 plugin 보기 "By state"(session을 Waiting·Working·Done으로 묶고 workspace 줄은 뺀다).
 // 고른 보기는 `localStorage`에 남아 page 사이로 새므로 그리기 전에 page마다 정한다.
 import { useState } from "react";
+import type {
+  SidebarViewInput,
+  SidebarViewResult,
+  SlotRegistration,
+} from "../../../../../packages/protocol/plugins/mod.ts";
 import { createEventClient } from "../../../../../packages/shell/renderer/desktop/connection/events/client.ts";
 import { createFakeSource } from "../../../../../packages/shell/renderer/desktop/connection/events/fake-source.ts";
 import { EventsProvider } from "../../../../../packages/shell/renderer/desktop/connection/events/hooks.tsx";
@@ -16,18 +21,12 @@ import {
   BUILTIN_SIDEBAR_VIEW,
   viewIdOf,
 } from "../../../../../packages/shell/renderer/shell/sidebar-views.ts";
-import type {
-  SidebarViewInput,
-  SidebarViewResult,
-  SlotRegistration,
-} from "../../../../../packages/protocol/plugins/mod.ts";
 import { press, runSteps, type Step, useDrive } from "../../../mock/drive.ts";
 import {
   COORDINATOR,
   TEAM_PROJECT,
   teamSidebar,
 } from "../../../mock/team-tree.ts";
-import { pageQuick } from "../project-window.tsx";
 
 const noop = () => {};
 
@@ -124,7 +123,6 @@ export function SidebarViewScene({
               workspaces={workspaces}
               current={TEAM_PROJECT}
               selected={sessionKey({ kind: "session", ref: COORDINATOR })}
-              quick={pageQuick("project", noop)}
               choices={() => []}
               onNewSession={noop}
               onNewSessionWith={noop}

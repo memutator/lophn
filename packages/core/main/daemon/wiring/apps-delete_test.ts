@@ -18,7 +18,7 @@ import {
 import { APP_OBJECTS } from "../../../apps/objects.ts";
 import { createAppCommands } from "../../../apps/registration/commands.ts";
 import { CONFIG_OBJECT_REFERENCES } from "../../../config/object-references.ts";
-import { quickLaunchSetting } from "../../../config/shell-settings.ts";
+import { appPanelFloatRectsSetting } from "../../../config/shell-settings.ts";
 import {
   FOLLOW_UP_SESSION_SCHEMA_STEP,
   listFollowUps,
@@ -66,8 +66,8 @@ const exists = (path: string) =>
     () => false,
   );
 
-// 지운 앱의 폴더(읽기 전용 하위 폴더 포함)와 고정이 사라지고, 다른 앱과 secret 파일은 그대로다.
-test("app.delete가 끝나면 그 앱의 폴더와 고정만 지워지고 다른 앱과 secret은 남는다", async () => {
+// 지운 앱의 폴더(읽기 전용 하위 폴더 포함)와 float 위치가 사라지고, 다른 앱과 secret 파일은 그대로다.
+test("app.delete가 끝나면 그 앱의 폴더와 float 위치만 지워지고 다른 앱과 secret은 남는다", async () => {
   const root = await mkdtemp(`${tmpdir()}/lophn-app-delete-`);
   try {
     for (const app of [GONE, KEPT]) {
@@ -78,9 +78,9 @@ test("app.delete가 끝나면 그 앱의 폴더와 고정만 지워지고 다른
     await writeFile(`${root}/secrets.json`, "{}");
 
     const settings: Record<string, unknown> = {
-      [quickLaunchSetting.key]: {
-        order: [`pin:${GONE}`, `pin:${KEPT}`],
-        apps: [{ app: GONE }, { app: KEPT }],
+      [appPanelFloatRectsSetting.key]: {
+        [GONE]: { x: 10, y: 20, width: 320, height: 240 },
+        [KEPT]: { x: 30, y: 40, width: 320, height: 240 },
       },
     };
     // 배포 기록은 앱 id로 앱을 가리킨다. 지운 앱의 것만 거두어진다.
@@ -179,9 +179,8 @@ test("app.delete가 끝나면 그 앱의 폴더와 고정만 지워지고 다른
       { app: KEPT, skill: "guide" },
     ]);
     assert.deepStrictEqual(settings["coding-agent.deployed_skills"], []);
-    assert.deepStrictEqual(settings[quickLaunchSetting.key], {
-      order: [`pin:${KEPT}`],
-      apps: [{ app: KEPT }],
+    assert.deepStrictEqual(settings[appPanelFloatRectsSetting.key], {
+      [KEPT]: { x: 30, y: 40, width: 320, height: 240 },
     });
   } finally {
     await chmod(`${root}/apps/${GONE}/bundles/h`, 0o755).catch(() => {});
@@ -664,14 +663,6 @@ test("앱을 지우면 실제 ledger의 전체 step 위에서 그 앱의 기록,
     }
 
     const settings: Record<string, unknown> = {
-      "shell.quick_launch": {
-        order: [`pin:${A}`, `pin:${B}`],
-        apps: [{ app: A }, { app: B }],
-      },
-      "shell.app_launch": {
-        [`${A}`]: { open: "dock" },
-        [`${B}`]: { open: "dock" },
-      },
       "shell.file_viewers": {
         txt: `app.${A}.view`,
         md: `app.${B}.view`,
@@ -930,13 +921,6 @@ test("앱을 지우면 실제 ledger의 전체 step 위에서 그 앱의 기록,
     assert.strictEqual(await exists(`${root}/agents/lophn_${A}.md`), false);
     assert.strictEqual(await exists(`${root}/agents/lophn_${B}.md`), true);
     // 설정: A를 가리키는 것만 빠진다.
-    assert.deepStrictEqual(settings["shell.quick_launch"], {
-      order: [`pin:${B}`],
-      apps: [{ app: B }],
-    });
-    assert.deepStrictEqual(settings["shell.app_launch"], {
-      [`${B}`]: { open: "dock" },
-    });
     assert.deepStrictEqual(settings["shell.file_viewers"], {
       md: `app.${B}.view`,
       png: "builtin:image",

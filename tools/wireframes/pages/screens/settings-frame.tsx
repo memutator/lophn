@@ -138,7 +138,7 @@ export function SettingsFrame({
     <MaybeMachines source={machineSource}>
       <EventsProvider client={client}>
         <GalleryConnectHost providers={panels.providers} agents={panels.agents}>
-          {/* Keyboard와 Quick launch가 앱 panel 화면 목록을 읽는다. */}
+          {/* Keyboard가 앱 panel 화면 목록을 읽는다. */}
           <AppViewsProvider value={mock.appViews}>
             <SettingsSpace
               source={mock.catalog}

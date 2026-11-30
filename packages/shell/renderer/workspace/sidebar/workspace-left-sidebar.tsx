@@ -73,6 +73,7 @@ import {
   type WorkspaceRef,
   workspaceKey,
 } from "../../shell/desk-model.ts";
+import { useGlobalFloats } from "../../shell/global-floats/global-floats.tsx";
 import leftStyles from "../../shell/left-sidebar.module.css";
 import { LeftSidebar } from "../../shell/left-sidebar.tsx";
 import {
@@ -88,7 +89,6 @@ import {
   type SidebarWaitingWorkflow,
   sidebarWorkspaces,
 } from "../../shell/left-sidebar-workspaces.ts";
-import type { QuickLaunch } from "../../shell/quick-launch.tsx";
 import { useRemembered } from "../../shell/sidebar-memory.tsx";
 import { useTabDrag } from "../../shell/tab-drag.tsx";
 import {
@@ -127,7 +127,6 @@ import type { BranchTagInfo } from "../worktrees/branch-tag.tsx";
 import { CloneNote, type CloneState, cloneResult } from "./clone-note.tsx";
 import { useHiddenRecent } from "./hidden-recent.ts";
 import { movedTab, putTab, sessionTab } from "./move-tab.ts";
-import { useGlobalFloats } from "../../shell/global-floats/global-floats.tsx";
 import type { PanelTerminal } from "./panel-types.ts";
 import type { SidebarAgent } from "./sidebar-agent.ts";
 
@@ -241,9 +240,8 @@ export interface WorkspaceLeftSidebarProps {
   onDesk?: (deskKey: string) => void;
   /** 다른 workspace의 session이거나 Inbox 카드의 session. 그 workspace로 가서 연다. */
   onOpenSession: (session: string) => void;
+  /** workspace 줄을 누르면 그 workspace의 활성 desk로 간다. */
   onWorkspace: (ref: WorkspaceRef) => void;
-  /** workspace 줄 누르기. 앱 줄은 그 앱 화면으로 간다. */
-  onWorkspaceRow: (ref: WorkspaceRef) => void;
   onNewApp: (app: string) => void;
   /** Jobs overlay의 통로. 없으면 Jobs 줄이 바로 탭을 연다. */
   jobs?: JobsSource;
@@ -251,8 +249,6 @@ export interface WorkspaceLeftSidebarProps {
   onJobs: () => void;
   /** 없으면 Agents 줄이 없다. */
   onAgents?: () => void;
-  /** 맨 아래 줄의 빠른 실행. 작업 표시줄이 켜져 있으면 주지 않는다(작업 표시줄이 그린다). */
-  quick?: QuickLaunch;
   /** 이 창의 탭(draft 줄, session 줄 아래의 탭 줄)을 고른다. float이면 펴고 detached면 그 창을 앞으로 한다. */
   onTab: (key: string) => void;
   /** 이 창의 탭이 그 session·터미널이면 탭 이름 바꾸기와 같은 길로 바꾸고 true다. 탭이 없으면 false다. */
@@ -731,7 +727,7 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
                     if (props.onNewSessionAt !== undefined) {
                       props.onNewSessionAt(target, {});
                     } else {
-                      props.onWorkspaceRow(target);
+                      props.onWorkspace(target);
                     }
                   },
                 }
@@ -1246,7 +1242,7 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
         onInbox={props.onInbox}
         onJobs={props.onJobs}
         {...(props.onAgents === undefined ? {} : { onAgents: props.onAgents })}
-        onWorkspace={props.onWorkspaceRow}
+        onWorkspace={props.onWorkspace}
         onSession={open}
         onDesk={openDesk}
         onSessionTab={openSessionTab}
@@ -1403,7 +1399,6 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
         {...(apps === undefined
           ? {}
           : { onCreateApp: () => setCreating(true) })}
-        {...(props.quick === undefined ? {} : { quick: props.quick })}
         {...(props.onWorkspaceSettings === undefined
           ? {}
           : { onWorkspaceSettings: props.onWorkspaceSettings })}

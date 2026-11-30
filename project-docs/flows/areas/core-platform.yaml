@@ -1941,6 +1941,30 @@ flows:
         observe: ["disk:변화 없음"]
         when: "판 13·15 layout 파일이 없다"
 
+  - id: shell-remove-quick-launch
+    title: "옛 layout과 설정에서 퀵실행을 제거한다"
+    actor: system
+    entries: [system:shell-remove-quick-launch]
+    boundary: [shell, config]
+    code: [packages/core/main/daemon/wiring/shell-layout-floats.ts]
+    steps:
+      - "desk float migration 뒤에 layout 판 16의 quick을 지우고 판 17로 올린다. 명령을 가져오기 전인 판 13은 quick만 지운다"
+      - "settings.json의 shell.quick_launch와 shell.app_launch를 지운다. 앱 panel float 위치는 shell.app_panel_float_rects로 옮긴다"
+    outcomes:
+      - id: migrated
+        when: "이전 판 layout이나 설정이 있다"
+        observe: ["disk:layout, settings.json"]
+      - id: skipped
+        when: "옮길 layout이나 설정이 없다"
+        observe: ["disk:변화 없음"]
+      - id: failed
+        code: unavailable
+        when: "파일 읽기나 쓰기가 실패했다"
+        observe: ["process:stdout start_failed other"]
+    crosses_process: false
+    risk: [data-loss]
+    docs: [architecture/workspace-layout.md]
+
   - id: shell-global-floats-tabs
     title: "전역 float 파일을 판 1에서 탭 모양 판 2로 옮긴다(data step)"
     actor: system
@@ -1996,8 +2020,8 @@ flows:
     boundary: [shell, config]
     code: [packages/core/main/daemon/wiring/app-screen-steps.ts]
     steps:
-      - "작업대 layout의 앱 panel 탭에서 surface를 빼고 quick launch를 앱 단위로 옮긴다. 판 14는 15로 올리고 commands가 남은 판 13은 판을 유지한다"
-      - "전역 float 판 4와 설정의 quick launch, app launch, keybindings를 앱 단위로 옮긴다. 겹치면 첫 값을 남긴다. 전역 float은 기계와 앱으로 구분해 판 5를 쓴다"
+      - "작업대 layout의 앱 panel 탭에서 surface를 뺀다. 판 14는 15로 올리고 commands가 남은 판 13은 판을 유지한다"
+      - "전역 float 판 4와 설정의 옛 app launch와 keybindings를 앱 단위로 옮긴다. 겹치면 첫 값을 남긴다. 전역 float은 기계와 앱으로 구분해 판 5를 쓴다"
       - "다른 kind와 설정, 옮길 수 없는 항목을 보존한다. 바꿀 것이 없는 파일이나 읽을 수 없는 JSON을 그대로 둔다"
     outcomes:
       - id: migrated

@@ -38,7 +38,6 @@ import {
   TEAM_PROJECT,
   teamSidebar,
 } from "../../../mock/team-tree.ts";
-import { pageQuick } from "../project-window.tsx";
 
 const noop = () => {};
 
@@ -168,7 +167,6 @@ export function SessionRowScene({ steps = [] }: { steps?: readonly Step[] }) {
               workspaces={workspaces}
               current={TEAM_PROJECT}
               selected={sessionKey({ kind: "session", ref: COORDINATOR })}
-              quick={pageQuick("project", noop)}
               choices={() => []}
               onNewSession={noop}
               onNewSessionWith={noop}

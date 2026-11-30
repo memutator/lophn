@@ -1,15 +1,15 @@
 // Settings 화면. 항목 목록은 Settings 공간 sidebar(묶음별로 모든 항목 줄, `SETTINGS_GROUPS`)에 있고, 이 화면은
 // 고른 항목(`pane`)의 본문 하나만 가운데 기둥에 그린다. 둘째 목차 열은 없다. secret 값은 이 화면이 받지
 // 않고 보호 창이 받는다.
-import { useMemo, useRef } from "react";
-import { t } from "@lophn/i18n";
 
+import { t } from "@lophn/i18n";
+import { useMemo, useRef } from "react";
+import { AgentsPanel } from "./agents/agents-panel.tsx";
+import type { AgentsSettingsSource } from "./agents/settings-source.ts";
 import { AppearancePanel } from "./appearance/appearance-panel.tsx";
 import type { AppearanceSource } from "./appearance/source.ts";
 import { BrowserPanel } from "./browser/browser-panel.tsx";
 import type { BrowserSettingsSource } from "./browser/source.ts";
-import { AgentsPanel } from "./agents/agents-panel.tsx";
-import type { AgentsSettingsSource } from "./agents/settings-source.ts";
 import { CodingConnectionsPanel } from "./connections/connections-panel.tsx";
 import type { CodingConnectionsSource } from "./connections/source.ts";
 import { DiagnosticsPanel } from "./diagnostics/diagnostics-panel.tsx";
@@ -21,15 +21,14 @@ import type { KeyboardSource } from "./keyboard/source.ts";
 import type { SettingsPane } from "./model.ts";
 import { PluginsPanel } from "./plugins/plugins-panel.tsx";
 import { ProviderList } from "./providers/provider-list.tsx";
-import { QuickLaunchPanel } from "./quick-launch/quick-launch-panel.tsx";
 import type { ProviderSettingsSource } from "./providers/settings-source.ts";
 import { RemotePanel } from "./remote/remote-panel.tsx";
 import type { RemoteSettingsSource } from "./remote/source.ts";
-import type { SyncSettingsSource } from "./sync/source.ts";
+import styles from "./settings.module.css";
 import { ShellRulesPanel } from "./shell-rules/shell-rules-panel.tsx";
 import type { ShellRulesSource } from "./shell-rules/source.ts";
 import type { SettingsSource } from "./source.ts";
-import styles from "./settings.module.css";
+import type { SyncSettingsSource } from "./sync/source.ts";
 
 /** settings 항목마다의 통로 묶음. 제품 조립이 entry에서 만든다. */
 export type SettingsPanels = Pick<
@@ -144,8 +143,6 @@ export function SettingsScreen({
         return remote && <RemotePanel source={remote} sync={sync} />;
       case "keyboard":
         return keyboard && <KeyboardPanel source={keyboard} />;
-      case "quick-launch":
-        return <QuickLaunchPanel />;
       case "providers":
         return (
           providers && (

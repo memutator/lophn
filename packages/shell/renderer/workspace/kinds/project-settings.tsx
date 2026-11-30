@@ -1,4 +1,4 @@
-// project settings 탭 kind. project 창에 하나이고 값은 project 등록과 layout의 `quick`에 있어 탭은 열려 있다는 사실만 저장한다.
+// project settings 탭 kind. project 창에 하나이고 값은 project 등록과 command·worktree 설정에 있어 탭은 열려 있다는 사실만 저장한다.
 import { t } from "@lophn/i18n";
 
 import { commonIcons } from "../../icons/mod.ts";
@@ -26,7 +26,6 @@ export const projectSettingsKind: TabKindDef = {
   kind: "project_settings",
   labelKey: "project-workspace.label.kind-project-settings",
   icon: commonIcons.settings,
-  // 빠른 실행은 project 창의 layout이라 다른 창으로 떼어 내지 않는다.
   noDetach: true,
   fromStored: (_stored, { key }) => ({
     key,
@@ -49,8 +48,6 @@ export const projectSettingsKind: TabKindDef = {
           onProjectChanged={slice.projectChanged}
           // 보관한 project의 workspace에는 머물 까닭이 없다.
           onArchived={host.props.onHome}
-          quick={slice.quick}
-          onQuick={slice.setQuick}
           agents={slice.agents}
           iconField={
             <ProjectIconField

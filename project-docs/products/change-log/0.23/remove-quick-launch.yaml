@@ -1,0 +1,11 @@
+id: remove-quick-launch
+version: 0.23.218
+title: 퀵실행을 제거하고 사이드바 앱을 해당 workspace의 desk에서 연다
+modules: [packages/core/config, packages/core/main, packages/core/agent-workspaces, packages/design, packages/sdk, packages/shell/main, packages/shell/renderer, tools]
+platform_note: none
+change: |
+  왼쪽 sidebar와 작업 표시줄의 퀵실행 버튼, 앱 panel 고정, Settings와 Project settings의 퀵실행 항목을 제거했다. Sidebar panels와 Tray 설정은 Settings › Appearance에서 관리한다. 새 탭 메뉴에서 앱 panel을 처음 열면 desk에 탭으로 붙는다.
+  사이드바 앱 행을 누르면 해당 앱 workspace의 활성 desk와 선택한 탭을 복원한다. 처음 여는 앱 workspace는 Main에서 앱 화면 탭을 연다.
+  Data migration은 workspace layout을 판 17로 올려 퀵실행 필드를 제거하고, 앱 panel마다 기억한 float 위치를 shell.app_panel_float_rects로 옮긴다. 이전 판에서 가져오지 않은 프로젝트 명령은 보존한다. @lophn/cap-notify 1.4.1 가이드의 Tray 설정 경로를 갱신했다.
+why: |
+  앱 행을 누를 때 새 탭을 여는 동작과 workspace 이동이 겹쳤다. 퀵실행을 제거하고 앱 행에는 workspace 이동을 맡긴다.

@@ -1,5 +1,5 @@
 // 기계마다의 coding agent 설정(`shell.coding_agents`): 즐겨찾기(`favorites`)와 실행 명령어(`commands`).
-// 각 컴퓨터에 설치된 CLI와 내장 coding agent 목록(`shownCodingIds`)에 묶이므로 빠른 실행(`QuickPrefs`)과 따로
+// 각 컴퓨터에 설치된 CLI와 내장 coding agent 목록(`shownCodingIds`)에 묶이므로 shell 설정과 따로
 // 기계 범위(`MachineScope`)마다 읽고 쓴다.
 import type { HarnessId } from "../../../../../protocol/coding-agent/harness-id.ts";
 import { harnessIdSchema } from "../../../../../protocol/coding-agent/harness-id.ts";
@@ -11,7 +11,7 @@ import type { SourceResult } from "../source.ts";
 export const CODING_AGENTS_SETTING_KEY = "shell.coding_agents";
 
 export interface CodingPrefs {
-  /** 빠른 실행 Terminal hover, workspace +의 hover 목록, 내장 coding agent 목록의 harness id. 고른 순서다. */
+  /** 새 탭 메뉴, workspace +의 hover 목록, 내장 coding agent 목록의 harness id. 고른 순서다. */
   readonly favorites: readonly HarnessId[];
   /** 사람이 바꾼 실행 명령어. 없으면 그 harness의 첫 명령어다. */
   readonly commands: Readonly<Partial<Record<HarnessId, string>>>;

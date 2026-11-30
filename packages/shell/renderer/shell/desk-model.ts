@@ -108,17 +108,9 @@ export interface Desk {
   readonly detached: readonly DetachedItem[];
 }
 
-/** 빠른 실행. order는 단추 id의 순서, apps는 고정한 앱 panel 화면, hidden은 끈 단추 id다. project layout에 없으면 전역 값이다. */
-export interface WorkspaceQuick {
-  readonly order: readonly string[];
-  readonly apps: readonly { readonly app: string }[];
-  readonly hidden?: readonly string[];
-}
-
 export interface WorkspaceLayout {
   readonly active: string;
   readonly desks: Readonly<Record<string, Desk>>;
-  readonly quick?: WorkspaceQuick;
 }
 
 export function emptyDesk(

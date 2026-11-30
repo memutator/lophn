@@ -48,7 +48,6 @@ import {
   type Route,
 } from "../../../packages/shell/renderer/desktop/router.ts";
 import type { SettingsPane } from "../../../packages/shell/renderer/desktop/settings/model.ts";
-import { QuickPrefsProvider } from "../../../packages/shell/renderer/desktop/settings/quick-launch/store.tsx";
 import { MAIN_DESK } from "../../../packages/shell/renderer/shell/desk-model.ts";
 import { createLayoutSource } from "../../../packages/shell/renderer/shell/layout-source.ts";
 import type { WorkspaceSource } from "../../../packages/shell/renderer/workspace/source.ts";
@@ -494,7 +493,7 @@ export function MockDesktop(props: MockDesktopProps) {
   ]);
   const { mock } = wiring;
   const annotate = props.annotate ?? mock.annotate;
-  // entry처럼 이 컴퓨터만 있는 hub를 세운다. 빠른 실행은 기본값(QuickPrefsProvider)이다.
+  // entry처럼 이 컴퓨터만 있는 hub를 세운다.
   const { jobs, appDetail } = props;
   const hub = useMemo(
     () =>
@@ -517,7 +516,6 @@ export function MockDesktop(props: MockDesktopProps) {
           settings: mock.settings,
           jobs: jobs ?? mock.jobs,
           settingsPanels: wiring.settingsPanels,
-          quickPrefs: undefined,
           codingPrefs: undefined,
           agentViewSource: mock.agentViewSource,
           folders: null,
@@ -537,15 +535,13 @@ export function MockDesktop(props: MockDesktopProps) {
         <AnnotateApiProvider value={annotate}>
           <MachineHubProvider hub={hub}>
             <MachineScope machine={null}>
-              <QuickPrefsProvider source={undefined}>
-                <ConversationProvider deps={wiring.conversation}>
-                  <Desktop
-                    initial={route}
-                    detached={wiring.detached}
-                    views={mock.views}
-                  />
-                </ConversationProvider>
-              </QuickPrefsProvider>
+              <ConversationProvider deps={wiring.conversation}>
+                <Desktop
+                  initial={route}
+                  detached={wiring.detached}
+                  views={mock.views}
+                />
+              </ConversationProvider>
             </MachineScope>
           </MachineHubProvider>
         </AnnotateApiProvider>

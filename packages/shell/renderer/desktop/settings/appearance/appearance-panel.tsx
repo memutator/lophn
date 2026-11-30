@@ -2,6 +2,19 @@
 // 줄은 이름과 설명이 왼쪽이고 고르는 칸이 오른쪽 끝 고정 열이다. 고르면 바로 모든 문서에 적용된다.
 // 글꼴 줄은 preset과 설치된 글꼴을 검색해 고르는 칸과, 그 글꼴에 있는 굵기를 고르는 칸이다.
 // theme 줄은 내장 theme과 theme file을 고르고, 고른 file의 문제(틀린 값, 대비)를 줄 아래에 보인다.
+
+import { type MessageKey, t } from "@lophn/i18n";
+import type { ThemeProblem, Themes } from "@lophn/ui";
+import { ErrorState, Loading, Skeleton } from "@lophn/ui/feedback";
+import {
+  FieldContext,
+  SearchSelect,
+  Select,
+  SwatchPicker,
+  Switch,
+} from "@lophn/ui/input";
+import { Button } from "@lophn/ui/primitives";
+import { VisuallyHidden } from "@lophn/ui/shared";
 import {
   type ReactNode,
   useCallback,
@@ -11,29 +24,23 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  FieldContext,
-  SearchSelect,
-  Select,
-  Switch,
-  SwatchPicker,
-} from "@lophn/ui/input";
-import { ErrorState, Loading, Skeleton } from "@lophn/ui/feedback";
-import { Button } from "@lophn/ui/primitives";
-import type { ThemeProblem, Themes } from "@lophn/ui";
-import { VisuallyHidden } from "@lophn/ui/shared";
-import { type MessageKey, t } from "@lophn/i18n";
-
-import { THEMES_SETTING_KEY } from "../../../../ipc/appearance.ts";
 import { settingsList } from "../../../../../protocol/config/file.ts";
+import { THEMES_SETTING_KEY } from "../../../../ipc/appearance.ts";
 import { useCoreRead } from "../../connection/core-read.ts";
 import { effectiveOf, folderOf } from "../declared.ts";
 import { NamedControl } from "../general/named-control.tsx";
-import { useQuickPrefs } from "../quick-launch/store.tsx";
 import styles from "../settings.module.css";
+import { SidebarPanelList } from "../shell/sidebar-panel-list.tsx";
+import { useShellPrefs } from "../shell/store.tsx";
+import { TrayList } from "../shell/tray-list.tsx";
 import {
-  accentSwatch,
+  APPEARANCE_KEYS,
+  appearanceValuesOf,
+  themesOf,
+} from "./core-source.ts";
+import {
   APPEARANCE_ROWS,
+  accentSwatch,
   applyAppearance,
   chooseFont,
   chosenTheme,
@@ -44,11 +51,6 @@ import {
   themeProblemsOf,
   weightsOf,
 } from "./model.ts";
-import {
-  APPEARANCE_KEYS,
-  appearanceValuesOf,
-  themesOf,
-} from "./core-source.ts";
 import type {
   AppearanceId,
   AppearanceSource,
@@ -99,7 +101,7 @@ export function AppearancePanel({ source }: AppearancePanelProps) {
     keys: [...APPEARANCE_KEYS],
   });
   const [failed, setFailed] = useState(false);
-  const { prefs, set: setPrefs } = useQuickPrefs();
+  const { prefs, set: setPrefs } = useShellPrefs();
   // 설치된 글꼴. 읽기 전에는 null이고, 빈 목록이면 글꼴 칸을 열 때(사람이 누른 때) 다시 읽는다.
   const [fonts, setFonts] = useState<readonly InstalledFont[] | null>(null);
   const loadFonts = useCallback(() => {
@@ -314,6 +316,24 @@ export function AppearancePanel({ source }: AppearancePanelProps) {
           </p>
         ) : null}
       </Loading>
+      <section className={styles.groupBlock}>
+        <h2 className={styles.groupTitle}>
+          {t("settings.heading.sidebar-panels")}
+        </h2>
+        <SidebarPanelList
+          off={prefs.sidebarPanelsOff}
+          onOff={(next) => setPrefs("sidebarPanelsOff", next)}
+        />
+      </section>
+      <section className={styles.groupBlock}>
+        <h2 className={styles.groupTitle}>{t("settings.heading.tray")}</h2>
+        <TrayList
+          off={prefs.trayOff}
+          onOff={(next) => setPrefs("trayOff", next)}
+          order={prefs.trayOrder}
+          onOrder={(next) => setPrefs("trayOrder", next)}
+        />
+      </section>
     </div>
   );
 }

@@ -28,14 +28,12 @@ import type { SessionDot } from "../../../../packages/shell/renderer/parts/agent
 import type { AvatarLook } from "../../../../packages/shell/renderer/parts/avatar/avatar.tsx";
 import { Avatar } from "../../../../packages/shell/renderer/parts/avatar/avatar.tsx";
 import { FAKE_HARNESSES } from "../../../../packages/shell/renderer/parts/harnesses/testdata/fake-harnesses.ts";
-import { VendorIcon } from "../../../../packages/shell/renderer/parts/vendor-icon/vendor-icon.tsx";
 import { agentChoices } from "../../../../packages/shell/renderer/shell/agent-sections.tsx";
 import { LeftSidebar } from "../../../../packages/shell/renderer/shell/left-sidebar.tsx";
 import type {
   SidebarSession,
   SidebarWorkspace,
 } from "../../../../packages/shell/renderer/shell/left-sidebar-model.ts";
-import type { QuickLaunch } from "../../../../packages/shell/renderer/shell/quick-launch.tsx";
 import type { StripTab } from "../../../../packages/shell/renderer/shell/tab-strip.tsx";
 import { NewTabMenu } from "../../../../packages/shell/renderer/workspace/add-tab-menu.tsx";
 import {
@@ -187,9 +185,7 @@ interface SidebarProps extends SidebarSpec {
   readonly selected?: string;
   /** 이 창이 보이는 workspace. 없으면 project(phroner)다. Home은 터미널이 없고 앱 workspace는 앱 화면 항목이 있다. */
   readonly workspace?: "project" | "home" | "app";
-  /** 맨 아래 줄의 빠른 실행을 누르면 + menu와 같은 pick을 알린다. */
-  readonly onQuick?: (pick: NewTabPick) => void;
-  /** 작업 표시줄이 켜져 있다. 빠른 실행과 Settings 단추가 sidebar에 없다. */
+  /** 작업 표시줄이 켜져 있다. Settings 단추는 작업 표시줄에 있다. */
   readonly taskbar?: boolean;
 }
 
@@ -724,47 +720,6 @@ const JOBS: readonly JobView[] = [
   }),
 ];
 
-/** 빠른 실행 줄. hover 목록은 즐겨찾기 coding agent와 앱 화면(앱 workspace)이다. 작업 표시줄이 켜져 있으면 shell scene이 작업 표시줄에 그린다. */
-export function pageQuick(
-  workspace: "project" | "home" | "app" | undefined,
-  pick: (pick: NewTabPick) => void,
-): QuickLaunch {
-  return {
-    ...(workspace === "home"
-      ? {}
-      : {
-          onTerminal: () => pick("terminal"),
-          terminalItems: [
-            {
-              id: "claude",
-              label: "Claude Code",
-              leading: <VendorIcon vendor="claude" size={16} />,
-              onSelect: () => pick("terminal"),
-            },
-          ],
-        }),
-    onBrowser: () => pick("browser"),
-    onSearch: () => pick("search"),
-    onApp: () => pick("app-panel"),
-    appItems:
-      workspace === "app"
-        ? [
-            {
-              id: "app-screen",
-              label: "App screen",
-              leading: (
-                <Icon
-                  icon={workspaceIcons.appPanel}
-                  pixels={iconPixels("base")}
-                />
-              ),
-              onSelect: () => pick("app-screen"),
-            },
-          ]
-        : [],
-  };
-}
-
 /** 왼쪽 sidebar. 실제 `LeftSidebar`에 workspace 넷(Home, phroner, Grocery, Orders)과 그 session의 고정 data를 넘긴다. */
 export function PageLeftSidebar(props: SidebarProps) {
   const ref = useRef<HTMLDivElement>(null);
@@ -772,7 +727,6 @@ export function PageLeftSidebar(props: SidebarProps) {
   // Inbox(WaitingLayer)가 event를 듣는다.
   const [client] = useState(() => createEventClient(createFakeSource()));
   const jobs = useMemo(() => fakeJobs({ jobs: JOBS }).source, []);
-  const pick = props.onQuick ?? (() => {});
   return (
     <EventsProvider client={client}>
       <div ref={ref} style={{ display: "contents" }}>
@@ -786,9 +740,6 @@ export function PageLeftSidebar(props: SidebarProps) {
                 : { kind: "project", id: PROJECT_ID }
           }
           selected={props.selected}
-          {...(props.taskbar === true
-            ? {}
-            : { quick: pageQuick(props.workspace, pick) })}
           choices={() => WIRE_CHOICES}
           onNewSession={() => props.onAgent("lophn")}
           onNewSessionWith={(choice) =>

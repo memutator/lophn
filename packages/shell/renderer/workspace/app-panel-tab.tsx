@@ -7,7 +7,7 @@ import { t } from "@lophn/i18n";
 import { List, ListItem } from "@lophn/ui/data";
 import { EmptyState, ErrorState, Loading, Skeleton } from "@lophn/ui/feedback";
 import { Button } from "@lophn/ui/primitives";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AppFrameViewState } from "../../ipc/app-frame.ts";
 import { AppTabIcon } from "../app-frame/app-icon.tsx";
 import { useNotRunningFailure } from "../app-frame/app-not-running.tsx";
@@ -94,6 +94,23 @@ export function useScreensRead(
 }
 
 /** 데스크톱 화면이 있어 패널로 열 수 있는 앱. */
+/** 이 컴퓨터에 설치된 앱의 panel 화면 목록. 다시 읽는 동안에도 목록이 비지 않게 마지막으로 읽은 값을 쓴다. */
+export function useAppPanelApps(): {
+  apps: readonly AppScreens[];
+  loading: boolean;
+  failed: boolean;
+} {
+  const { read } = useScreensRead(true, null);
+  const known = useRef<readonly AppScreens[]>([]);
+  if (read?.ok) known.current = read.value;
+  const apps = known.current;
+  return {
+    apps,
+    loading: read === null && apps.length === 0,
+    failed: read !== null && !read.ok && apps.length === 0,
+  };
+}
+
 export function panelChoices(
   apps: readonly AppScreens[],
 ): readonly PanelChoice[] {

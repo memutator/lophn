@@ -86,14 +86,10 @@ import type { NewSessionStart } from "../desktop/router.ts";
 import { useHarnessAccounts } from "../desktop/settings/connections/harness-accounts.ts";
 import { useCodingPrefs } from "../desktop/settings/connections/prefs-store.tsx";
 import type { SettingsPane } from "../desktop/settings/model.ts";
-import { launchKey } from "../desktop/settings/quick-launch/source.ts";
-import { useQuickPrefs } from "../desktop/settings/quick-launch/store.tsx";
+import { useShellPrefs } from "../desktop/settings/shell/store.tsx";
 import type { ProjectsSource } from "../desktop/workspaces/projects/source.ts";
 import type { EditorDeps } from "../editor/document-view.tsx";
-import {
-  type AgentChoice,
-  AgentFaceIcon,
-} from "../parts/agent-session/agent-session.tsx";
+import type { AgentChoice } from "../parts/agent-session/agent-session.tsx";
 import { OwnerProvider, ownerLookup } from "../parts/agent-session/owner.tsx";
 import {
   harnessCommand,
@@ -102,7 +98,7 @@ import {
 import { useHarnesses } from "../parts/harnesses/use-harnesses.tsx";
 import { dotLabel } from "../parts/tab-state-dot/tab-state-dot.tsx";
 import { useSlot } from "../plugins/slot.tsx";
-import { agentChoices } from "../shell/agent-sections.tsx";
+import { agentChoices, type HoverItem } from "../shell/agent-sections.tsx";
 import {
   type CardPane,
   ContentCard,
@@ -130,7 +126,6 @@ import {
   dirsOf,
   dockTabs,
   entryKey,
-  type FloatRect,
   findTab,
   focusLeaf,
   groupKey,
@@ -145,8 +140,8 @@ import {
   openDetachedTab,
   openTab as openTabInDesk,
   paneStackOf,
-  placeTabInDesk,
   pinTab,
+  placeTabInDesk,
   reattachTab,
   removeDesk,
   removeWorkflowDesk,
@@ -192,11 +187,6 @@ import {
 } from "../shell/left-sidebar-model.ts";
 import { layoutDesks } from "../shell/left-sidebar-workspaces.ts";
 import { PanelTabs } from "../shell/panel-tabs.tsx";
-import {
-  type QuickHoverItem,
-  type QuickLaunch,
-  QuickLaunchRow,
-} from "../shell/quick-launch.tsx";
 import { ShellFrame, useSidebarOpen } from "../shell/shell-frame.tsx";
 import { type DragHit, TabDragProvider } from "../shell/tab-drag.tsx";
 import { TabContextMenu, type TabMenuState } from "../shell/tab-menu.tsx";
@@ -242,11 +232,7 @@ import {
 } from "./kinds/agent.tsx";
 import { openAgents } from "./kinds/agents.tsx";
 import { openAppDetail } from "./kinds/app-detail.tsx";
-import {
-  newKey,
-  openAppPanel,
-  openPinnedAppPanel,
-} from "./kinds/app-panel.tsx";
+import { newKey, openAppPanel, openAppPanelTab } from "./kinds/app-panel.tsx";
 import {
   appScreenKey,
   appScreenTab,
@@ -278,10 +264,7 @@ import {
 import { clampFloatRect, hostTabOf } from "./model.ts";
 import { NoticeCard } from "./notice-card.tsx";
 import { openTabWithGroup } from "./open-policy.ts";
-import {
-  type ProjectCommandActions,
-  ProjectCommandsList,
-} from "./project-commands/commands-menu.tsx";
+import type { ProjectCommandActions } from "./project-commands/commands-menu.tsx";
 import { createProjectCommandsSource } from "./project-commands/source.ts";
 import {
   isCommandActive,
@@ -291,7 +274,6 @@ import {
   useRemoteProjectCommandGroups,
 } from "./project-commands/use-project-commands.ts";
 import { showProjectSettingsTopic } from "./project-settings/project-settings-page.tsx";
-import { pinId, shownQuickOrder } from "./project-settings/quick-launch.ts";
 import { openProjectLophn } from "./reactions/project-lophn.ts";
 import { useToastHandler } from "./reactions/toast-handler.ts";
 import { CrumbBrowse } from "./sidebar/crumb-browse.tsx";
@@ -402,8 +384,6 @@ export interface WorkspaceWindowProps {
   ) => void;
   /** 왼쪽 sidebar의 다른 workspace 줄의 터미널(다른 기계 coding agent 포함). 그 workspace로 가서 연다. */
   onTerminalAt?: (workspace: WorkspaceRef, terminal: string) => void;
-  /** 왼쪽 sidebar의 다른 앱 줄. 그 앱 공간으로 가서 앱 화면 탭을 연다. */
-  onAppScreenAt?: (app: string, machine?: string) => void;
   /** Create app으로 만든 앱의 앱 공간으로 간다. */
   onNewApp?: (app: string) => void;
   /** project 등록(이름·폴더)을 고치는 통로. Home의 Workspaces panel이 쓰는 것과 같다. 없으면 settings 탭의 General을 쓸 수 없다. */
@@ -427,8 +407,6 @@ export interface WorkspaceWindowProps {
   startSession?: NewSessionStart;
   /** 처음 열 때 한 번 이 workspace의 설정 탭을 연다(다른 workspace 줄의 설정 단추로 왔다). */
   startSettings?: true;
-  /** 처음 열 때 한 번 앱 화면 탭을 연다(다른 앱 줄로 왔다). */
-  startAppScreen?: true;
   /** 왼쪽 sidebar 다른 workspace 줄의 +와 hover 목록. 그 workspace로 가서 새 session을 연다. */
   onNewSessionAt?: (workspace: WorkspaceRef, start: NewSessionStart) => void;
   /** 왼쪽 sidebar 다른 workspace 줄의 설정 단추. 그 workspace로 가서 설정 탭을 연다. */
@@ -545,7 +523,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
   const surface = surfaceApi();
   // 이 workspace의 기계(범위). 갈래는 기계가 아니라 그 기계 묶음의 능력으로 본다: 이 컴퓨터의 shell host나 기기가 부를 수 없는
   // 관리 route가 필요한 것(설정, Agents)은 `here`, 앱 화면은 `appViews`가 있어야 선다.
-  // chrome(오른쪽 sidebar 앱 panel, tray, 빠른 실행, 작업 표시줄)은 이 컴퓨터의 작업 환경이라 기계와 상관없이 이 컴퓨터 범위로 그린다(`remote.md`).
+  // chrome(오른쪽 sidebar 앱 panel, tray, 작업 표시줄)은 이 컴퓨터의 작업 환경이라 기계와 상관없이 이 컴퓨터 범위로 그린다(`remote.md`).
   const { machine, machineData } = useHostMachine();
   const data = useMachineData();
   const machinesView = useMachinesView();
@@ -607,16 +585,16 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
   // desk마다 tab 줄·split·float·detached가 하나씩 있다. 화면이 그리고 고치는 것은 보이는 desk뿐이다.
   const [layout, setLayout] = useState<WorkspaceLayout>(defaultWorkspaceLayout);
   const desk = activeDesk(layout);
-  // 빠른 실행의 App hover 목록, 고정 앱 panel, 오른쪽 sidebar 앱 panel, tray는 이 컴퓨터에 설치된 앱 목록과 맞춰 그린다.
+  // 새 탭 메뉴의 앱 panel 목록는 이 컴퓨터에 설치된 앱 목록과 맞춰 그린다.
   const hereAppViews = machineData(null).appViews;
   const panelApps = useScreensRead(
     hereAppViews?.screens !== undefined,
     null,
   ).read;
-  const { prefs: quickPrefs, set: setQuickPrefs } = useQuickPrefs();
+  const { prefs: shellPrefs } = useShellPrefs();
   const { coding: codingPrefs } = useCodingPrefs();
   const harnesses = useHarnesses();
-  // 모든 workspace에 사는 전역 float. 앱 panel 화면을 desk float과 서로 옮기고, QuickLaunch가 있는 것을 펼친다.
+  // 모든 workspace에 사는 전역 float. 앱 panel을 desk에 dock하거나 다시 띄운다.
   const globalFloats = useGlobalFloats();
   // 이 workspace에서 나온 float의 key. 그 page·view·터미널 화면은 이 workspace의 그릇에 살아 layout에 없어도 놓지 않는다.
   // 문자열로 접어 float이 움직여도 다시 돌지 않게 한다.
@@ -640,11 +618,6 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     () => (floatTerminalList === "" ? [] : floatTerminalList.split("\n")),
     [floatTerminalList],
   );
-  // 앱 panel 화면 탭의 여는 자리와 마지막 float 자리. 앱을 아직 고르지 않은 탭과 다른 kind는 없다.
-  const launchOf = (tab: TabItem | undefined) =>
-    tab?.kind === "app_panel" && tab.app !== undefined
-      ? quickPrefs.launch[launchKey(tab.app)]
-      : undefined;
   const [leftOpen, setLeftOpen] = useSidebarOpen(
     "left",
     windowWidth >= LEFT_OPEN_MIN,
@@ -2132,11 +2105,6 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
         : {
             projects: props.projects,
             projectChanged: reloadProject,
-            quick: layout.quick,
-            setQuick: (quick) => {
-              const { quick: _old, ...rest } = latestLayout.current;
-              commit(quick === undefined ? rest : { ...rest, quick });
-            },
             agents: sidebarAgents.agents,
           },
   };
@@ -2656,7 +2624,6 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     lophn?: true;
     fresh?: object;
     settings?: true;
-    appScreen?: true;
     open?: object;
     terminal?: WorkspaceWindowProps["revealTerminal"];
   }>({});
@@ -2682,14 +2649,6 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     if (props.startSettings && started.current.settings === undefined) {
       started.current.settings = true;
       openSettingsHere?.();
-    }
-    if (
-      props.startAppScreen &&
-      data.appViews !== null &&
-      started.current.appScreen === undefined
-    ) {
-      started.current.appScreen = true;
-      openAppScreen(host);
     }
     const reveal = props.revealTerminal;
     if (
@@ -2732,7 +2691,6 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     props.startLophn,
     props.startSession,
     props.startSettings,
-    props.startAppScreen,
     props.revealTerminal,
     props.open,
     sidebarAgents.agents,
@@ -3318,7 +3276,10 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     if (stageSize === undefined) return;
     const tab = latestDesk().tabs.find((item) => item.key === key);
     if (tab === undefined) return;
-    const remembered = launchOf(tab)?.rect;
+    const remembered =
+      tab.kind === "app_panel" && tab.app !== undefined
+        ? shellPrefs.appPanelFloatRects[tab.app]
+        : undefined;
     const rect =
       remembered === undefined
         ? newFloatRect(stageSize)
@@ -3657,13 +3618,12 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
         return;
       case APP_PANEL: {
         if (typeof arg !== "string" || !hostRef.current.appScreens) return;
-        const pin = { app: arg };
         const app = panelApps?.ok
-          ? panelApps.value.find((item) => item.app === pin.app)
+          ? panelApps.value.find((item) => item.app === arg)
           : undefined;
         if (panelApps?.ok && !app?.hasDesktopScreen) return;
-        launchAppPanel(
-          pin,
+        showAppPanel(
+          arg,
           app?.name ?? t("project-workspace.label.kind-app-panel"),
         );
         return;
@@ -4670,7 +4630,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
   };
   const sidebarPanels = sidebarPanelsFor(
     sidebarCtx,
-    quickPrefs.sidebarPanelsOff,
+    shellPrefs.sidebarPanelsOff,
   );
   const activePanel =
     sidebarPanels.find((item) => item.key === panel) ?? sidebarPanels[0];
@@ -4743,50 +4703,29 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     </div>
   );
 
-  // 앱 panel 화면을 연다. 새 탭이면 그 화면의 여는 자리(Settings › Quick launch)와 마지막 float 자리를 따른다.
-  const launchAppPanel = (pin: { app: string }, title: string) => {
+  // 이미 떠 있는 앱 panel은 그 자리에서 펼친다.
+  const showAppPanel = (app: string, title: string) => {
     // 이 컴퓨터의 앱이 전역 float면 desk에 새로 열지 않고 그것을 펼쳐 맨 위로 올린다.
-    const global = globalFloats.find(pin.app, null);
+    const global = globalFloats.find(app, null);
     if (global !== undefined) {
       globalFloats.expand(global.key);
       return;
     }
-    openPinnedAppPanel(
-      host,
-      pin,
-      title,
-      quickPrefs.launch[launchKey(pin.app)],
-      localTabMachine(host),
-    );
+    openAppPanelTab(host, app, title, localTabMachine(host));
   };
 
-  // 이 workspace의 빠른 실행. project가 자기 값을 두었으면 그것이고 아니면 전역 값이다.
-  const quickNow = layout.quick ?? quickPrefs.quick;
-
-  // App hover 목록: 앱 workspace의 앱 화면과 이 컴퓨터의 모든 앱 panel 화면. 누르면 바로 연다.
-  const quickAppItems: QuickHoverItem[] = [
-    ...(isApp && data.appViews !== null
-      ? [
-          {
-            id: "app-screen",
-            label: t("app-space.label.menu-app-screen"),
-            leading: <AppTabIcon app={appId ?? undefined} machine={machine} />,
-            onSelect: () => openAppScreen(host),
-          },
-        ]
-      : []),
-    ...(host.appScreens && panelApps?.ok
+  const appPanelItems: HoverItem[] =
+    host.appScreens && panelApps?.ok
       ? panelChoices(panelApps.value).map((choice) => ({
-          id: launchKey(choice.app),
+          id: choice.app,
           label: choice.title,
           leading: <AppTabIcon app={choice.app} machine={null} />,
-          onSelect: () => launchAppPanel({ app: choice.app }, choice.title),
+          onSelect: () => showAppPanel(choice.app, choice.title),
         }))
-      : []),
-  ];
+      : [];
 
   // Browser hover 목록: bookmark. 누르면 그 주소로 새 browser 탭이다.
-  const quickBrowserItems: QuickHoverItem[] =
+  const bookmarkItems: HoverItem[] =
     bookmarkList.state === "ok"
       ? bookmarkList.bookmarks.map((item) => ({
           id: item.id,
@@ -4796,76 +4735,8 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
         }))
       : [];
 
-  // 고정한 앱 panel 단추. 앱이나 화면이 없어졌으면(목록을 읽은 뒤) 그리지 않는다.
-  const quickPins = host.appScreens
-    ? quickNow.apps.flatMap((pin) => {
-        const app = panelApps?.ok
-          ? panelApps.value.find((item) => item.app === pin.app)
-          : undefined;
-        if (panelApps?.ok && !app?.hasDesktopScreen) return [];
-        const title = app?.name ?? t("project-workspace.label.kind-app-panel");
-        return [
-          {
-            id: pinId(pin),
-            app: pin.app,
-            label: title,
-            onOpen: () => launchAppPanel(pin, title),
-          },
-        ];
-      })
-    : [];
-
-  // 빠른 실행 단추 줄. 작업 표시줄이 켜져 있으면 작업 표시줄 왼쪽 끝에, 꺼져 있으면 왼쪽 sidebar 맨 아래에 그린다.
-  // Terminal hover 목록은 즐겨찾기 coding agent와 이 project의 명령이다.
-  const quickCoding = agentChoiceList.filter(
-    (choice) => choice.kind === "coding",
-  );
-  const quickLaunch: QuickLaunch = {
-    order: shownQuickOrder(quickNow),
-    pins: quickPins,
-    ...(terminal === undefined
-      ? {}
-      : {
-          onTerminal: () => openTerminalTab(host),
-          terminalItems: quickCoding.map((choice) => ({
-            id:
-              choice.account === undefined
-                ? choice.id
-                : `${choice.id}:${choice.account.ref}`,
-            label: choice.name,
-            leading: <AgentFaceIcon face={choice.face} />,
-            onSelect: () => startChoice(choice),
-          })),
-          ...(projectId === null
-            ? {}
-            : {
-                terminalCommandsContent: (
-                  <ProjectCommandsList
-                    heading={t("left-sidebar.heading.commands")}
-                    groups={projectCommandGroups}
-                    actions={projectCommandActions}
-                    showEmpty
-                  />
-                ),
-              }),
-        }),
-    ...(browserApi === null
-      ? {}
-      : {
-          onBrowser: () => openBrowserTab(host),
-          browserItems: quickBrowserItems,
-        }),
-    ...(host.appScreens ? { onApp: () => openAppPanel(host) } : {}),
-    appItems: quickAppItems,
-    // project의 Search 탭. 검색 통로가 없는 workspace(Home 등)는 팔레트를 연다.
-    onSearch:
-      source.searchSource === undefined || projectId === null
-        ? openQuickFiles
-        : () => openSearchShortcut(host),
-  };
-
   // float chip은 작업 표시줄이 켜져 있으면 거기에, 꺼져 있으면 tab 줄 끝에 그린다.
-  const taskbar = quickPrefs.taskbar;
+  const taskbar = shellPrefs.taskbar;
   // float은 모두 창의 것이다. 주인 있는 것은 주인마다 chip 하나로 묶인다(float-chips.tsx).
   const iconOfFloat = (item: GlobalFloatView): ReactNode => {
     const def = tabKindOf(item.tab.kind);
@@ -4895,8 +4766,8 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
   const renderTray = (side: "above" | "below") => (
     <LocalMachineScope>
       <TrayHost
-        off={quickPrefs.trayOff}
-        order={quickPrefs.trayOrder}
+        off={shellPrefs.trayOff}
+        order={shellPrefs.trayOrder}
         side={side}
       />
     </LocalMachineScope>
@@ -5005,7 +4876,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
                                 undefined,
                                 profile === undefined ? undefined : { profile },
                               ),
-                            browserItems: quickBrowserItems,
+                            browserItems: bookmarkItems,
                           })}
                       {...(agentView === null
                         ? {}
@@ -5032,9 +4903,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
                       {...(host.appScreens
                         ? {
                             onAppPanel: () => openAppPanel(host),
-                            appItems: quickAppItems.filter(
-                              (item) => item.id !== "app-screen",
-                            ),
+                            appItems: appPanelItems,
                           }
                         : {})}
                     />
@@ -5200,25 +5069,6 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
                       ? onHome()
                       : props.onWorkspace?.(ref)
                   }
-                  onWorkspaceRow={(ref) => {
-                    // 앱 줄은 앱 화면으로 간다. 이 앱이면 앱 화면 탭을 열거나 고른다. 앱 화면이 없는 기계는 앱 workspace로만 간다.
-                    const views = machineData(ref.machine ?? null).appViews;
-                    if (ref.kind === "home" && ref.machine === undefined) {
-                      onHome();
-                    } else if (ref.kind === "app" && views === null) {
-                      props.onWorkspace?.(ref);
-                    } else if (
-                      ref.kind === "app" &&
-                      workspaceKey(ref) === workspaceKey(workspace)
-                    ) {
-                      openAppScreen(host);
-                    } else if (
-                      ref.kind === "app" &&
-                      props.onAppScreenAt !== undefined
-                    ) {
-                      props.onAppScreenAt(ref.id, ref.machine);
-                    } else props.onWorkspace?.(ref);
-                  }}
                   onNewApp={(app) => props.onNewApp?.(app)}
                   {...(openSettingsHere === undefined &&
                   onSettingsAt === undefined
@@ -5229,7 +5079,6 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
                             ? openSettingsHere?.()
                             : onSettingsAt?.(ref),
                       })}
-                  {...(taskbar ? {} : { quick: quickLaunch })}
                   jobs={props.jobs}
                   onInbox={() => openInbox(host)}
                   onJobs={() => openJobs(host)}
@@ -5239,9 +5088,6 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
               }
               tray={taskbar ? undefined : renderTray}
               rightSidebar={activePanel?.render(sidebarCtx)}
-              taskbarStart={
-                taskbar ? <QuickLaunchRow quick={quickLaunch} /> : undefined
-              }
               taskbar={
                 taskbar ? (
                   <Taskbar

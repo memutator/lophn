@@ -16,11 +16,7 @@ import {
   manualClock,
   seededRandom,
 } from "../../../../base/mod.ts";
-import {
-  appLaunchSetting,
-  keybindingsSetting,
-  quickLaunchSetting,
-} from "../../../config/shell-settings.ts";
+import { keybindingsSetting } from "../../../config/shell-settings.ts";
 import { appPanelOneScreenStep } from "./app-screen-steps.ts";
 
 test("saved app panels migrate by app without losing other layout and settings data", async () => {
@@ -47,19 +43,6 @@ test("saved app panels migrate by app without losing other layout and settings d
       key: "unconvertible",
       surface: "keep",
     };
-    const quick = {
-      apps: [
-        { app, surface: "z" },
-        { app, surface: "a" },
-      ],
-      order: ["terminal", `pin:${app}:z`, "browser", `pin:${app}:a`],
-      hidden: [`pin:${app}:a`, `pin:${app}:z`],
-    };
-    const nextQuick = {
-      apps: [{ app }],
-      order: ["terminal", `pin:${app}`, "browser"],
-      hidden: [`pin:${app}`],
-    };
     const rect = { x: 10, y: 20, width: 100, height: 200 };
     const layout = {
       active_desk: "_default",
@@ -72,11 +55,9 @@ test("saved app panels migrate by app without losing other layout and settings d
           detached: [{ tab: panel("detached", "a"), bounds: rect }],
         },
       },
-      quick,
     };
     const nextLayout = {
       ...layout,
-      quick: nextQuick,
       desks: {
         _default: {
           ...layout.desks._default,
@@ -110,7 +91,6 @@ test("saved app panels migrate by app without losing other layout and settings d
     const malformedLayoutPath = "shell/workspaces/bad-panel.json";
     const malformedLayout = {
       ...layout,
-      quick: nextQuick,
       desks: {
         _default: {
           ...layout.desks._default,
@@ -130,7 +110,6 @@ test("saved app panels migrate by app without losing other layout and settings d
       "shell/workspaces/missing-desks.json": '{"schema_version":14}',
     };
     const settings = {
-      "shell.quick_launch": quick,
       "shell.app_launch": {
         [`${app}:z`]: { open: "dock" },
         [`${app}:a`]: { open: "float", rect },
@@ -250,15 +229,12 @@ test("saved app panels migrate by app without losing other layout and settings d
     const next = JSON.parse(await read("settings.json"));
     assert.deepEqual(next, {
       ...settings,
-      "shell.quick_launch": nextQuick,
       "shell.app_launch": { [app]: { open: "float", rect } },
       "shell.keybindings": {
         mac: { [`app.panel:${app}`]: ["F8"], "tab.close": ["F7"] },
         other: { [`app.panel:${app}`]: ["F1"], "tab.close": ["F2"] },
       },
     });
-    quickLaunchSetting.type.parse(next["shell.quick_launch"]);
-    appLaunchSetting.type.parse(next["shell.app_launch"]);
     const keys = keybindingsSetting.type.parse(next["shell.keybindings"]);
     assert.deepEqual(keybindingsSetting.check?.(keys, {} as never), []);
     if (process.platform !== "win32")

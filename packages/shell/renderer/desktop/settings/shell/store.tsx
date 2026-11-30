@@ -1,4 +1,4 @@
-// 창마다 하나인 빠른 실행 전역 값. Settings 화면과 workspace 창이 같이 읽고 쓴다. 쓰기는 먼저 화면에 반영하고
+// 창마다 하나인 shell 설정. Settings 화면과 workspace 창이 같이 읽고 쓴다. 쓰기는 먼저 화면에 반영하고
 // core에 보낸 뒤 거절되면 다시 읽는다. 처음 값과 밖에서 바꾼 값(다른 창, `lophn settings set`, agent)은 연결 ready와
 // 설정이 바뀌었다는 event에 다시 읽는다.
 import {
@@ -11,23 +11,23 @@ import {
 
 import { useStateChanged } from "../../connection/core-read.ts";
 import {
-  DEFAULT_QUICK_PREFS,
-  type QuickPrefs,
-  type QuickPrefsSource,
+  DEFAULT_SHELL_PREFS,
+  type ShellPrefs,
+  type ShellPrefsSource,
 } from "./source.ts";
 
-export interface QuickPrefsStore {
-  snapshot(): QuickPrefs;
+export interface ShellPrefsStore {
+  snapshot(): ShellPrefs;
   subscribe(listener: () => void): () => void;
-  set<K extends keyof QuickPrefs>(key: K, value: QuickPrefs[K]): void;
+  set<K extends keyof ShellPrefs>(key: K, value: ShellPrefs[K]): void;
   /** core에서 다시 읽는다. */
   reload(): void;
 }
 
-export function createQuickPrefsStore(
-  source: QuickPrefsSource,
-): QuickPrefsStore {
-  let value = DEFAULT_QUICK_PREFS;
+export function createShellPrefsStore(
+  source: ShellPrefsSource,
+): ShellPrefsStore {
+  let value = DEFAULT_SHELL_PREFS;
   const listeners = new Set<() => void>();
   const emit = () => {
     for (const listener of listeners) listener();
@@ -60,37 +60,34 @@ export function createQuickPrefsStore(
   };
 }
 
-const QuickPrefsContext = createContext<QuickPrefsStore | null>(null);
+const ShellPrefsContext = createContext<ShellPrefsStore | null>(null);
 
-export function QuickPrefsProvider({
+export function ShellPrefsProvider({
   source,
   children,
 }: {
-  source: QuickPrefsSource | undefined;
+  source: ShellPrefsSource;
   children: ReactNode;
 }) {
-  const store = useMemo(
-    () => (source === undefined ? null : createQuickPrefsStore(source)),
-    [source],
-  );
-  useStateChanged(["settings"], () => store?.reload());
+  const store = useMemo(() => createShellPrefsStore(source), [source]);
+  useStateChanged(["settings"], store.reload);
   return (
-    <QuickPrefsContext.Provider value={store}>
+    <ShellPrefsContext.Provider value={store}>
       {children}
-    </QuickPrefsContext.Provider>
+    </ShellPrefsContext.Provider>
   );
 }
 
 const noSubscribe = () => () => {};
-const defaultSnapshot = () => DEFAULT_QUICK_PREFS;
-const noSet: QuickPrefsStore["set"] = () => {};
+const defaultSnapshot = () => DEFAULT_SHELL_PREFS;
+const noSet: ShellPrefsStore["set"] = () => {};
 
 /** provider가 없으면(gallery, test) 기본값이고 쓰기는 버린다. */
-export function useQuickPrefs(): {
-  prefs: QuickPrefs;
-  set: QuickPrefsStore["set"];
+export function useShellPrefs(): {
+  prefs: ShellPrefs;
+  set: ShellPrefsStore["set"];
 } {
-  const store = useContext(QuickPrefsContext);
+  const store = useContext(ShellPrefsContext);
   const prefs = useSyncExternalStore(
     store?.subscribe ?? noSubscribe,
     store?.snapshot ?? defaultSnapshot,

@@ -58,7 +58,6 @@ import { type PaletteDeps, PaletteProvider } from "./palette/host.tsx";
 import {
   HOME,
   openApp,
-  openAppScreenAt,
   openHome,
   openNewApp,
   openProject,
@@ -418,9 +417,6 @@ export function Desktop({
         onWorkspace={goWorkspace}
         onSessionAt={sessionAt}
         onTerminalAt={terminalAt}
-        onAppScreenAt={(app, machine) =>
-          setRoute(openAppScreenAt(app, machine))
-        }
         onNewApp={(app) => setRoute(openNewApp(app))}
         projects={at.projects}
         editor={at.editor}
@@ -465,9 +461,6 @@ export function Desktop({
         onWorkspace={goWorkspace}
         onSessionAt={sessionAt}
         onTerminalAt={terminalAt}
-        onAppScreenAt={(app, machine) =>
-          setRoute(openAppScreenAt(app, machine))
-        }
         onNewApp={(app) => setRoute(openNewApp(app))}
         projects={at.projects}
         editor={at.editor}
@@ -505,9 +498,6 @@ export function Desktop({
         onWorkspace={goWorkspace}
         onSessionAt={sessionAt}
         onTerminalAt={terminalAt}
-        onAppScreenAt={(app, machine) =>
-          setRoute(openAppScreenAt(app, machine))
-        }
         onNewApp={(app) => setRoute(openNewApp(app))}
         projects={at.projects}
         editor={at.editor}
@@ -521,7 +511,6 @@ export function Desktop({
         }
         onSettingsAt={(workspace) => setRoute(openWorkspaceSettings(workspace))}
         startSettings={route.startSettings}
-        startAppScreen={route.startAppScreen}
         startLophn={route.newSession}
       />
     );

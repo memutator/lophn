@@ -30,15 +30,14 @@ journeys:
       - {do: "겹친 폴더를 빼고 다시 등록한다", screen: home-register, flow: project-register:ok}
 
   - id: project-settings-edit
-    title: "project 설정에서 폴더, 아이콘, 빠른 실행 순서를 고친다"
+    title: "project 설정에서 폴더와 아이콘을 고친다"
     actor: person
-    goal: "project의 이름과 폴더 목록, 아이콘, 빠른 실행 단추 순서를 바꾼다"
+    goal: "project의 이름과 폴더 목록과 아이콘을 바꾼다"
     refs: [P10]
     steps:
       - {do: "project 작업대에서 Project settings 탭을 연다", screen: project-settings, flow: workspace-switch:to-project}
       - {do: "General에서 폴더를 더하거나 뺀다", screen: project-settings, flow: project-edit:ok}
       - {do: "아이콘 이미지를 올린다", screen: project-settings, flow: project-icon-set:uploaded}
-      - {do: "Quick launch에서 단추 순서를 바꿔 저장한다", screen: project-settings, flow: quick-launch-edit:saved-project}
 
   - id: project-folder-moved
     title: "옮겨진 등록 폴더를 새 위치로 잇는다"
@@ -433,8 +432,8 @@ journeys:
     actor: person
     goal: "앱 화면을 여러 workspace에서 보이는 전역 float으로 두고, 필요하면 이 desk로 옮긴다"
     steps:
-      - {do: "빠른 실행 App ▾에서 앱 panel을 고른다", screen: shell-left-sidebar-project, flow: app-panel-chooser-open:opened}
-      - {do: "앱 panel 화면을 떠 있는 패널로 띄운다", screen: shell-sidebar-app-panel, flow: app-panel-open:float-opened}
+      - {do: "새 탭 메뉴의 App panel 목록에서 앱을 연다", flow: app-panel-open:tab-opened}
+      - {do: "앱 panel 화면을 떠 있는 패널로 띄운다", screen: shell-sidebar-app-panel, flow: tab-float:floated}
       - {do: "float bar의 지구본 단추로 모든 workspace에 남긴다", screen: shell-global-float, flow: float-to-all-workspaces:moved}
       - {do: "전역 float을 이 desk의 Move to this desk로 옮긴다", flow: float-to-desk:moved}
 
@@ -530,7 +529,7 @@ journeys:
     goal: "사람이 쓰던 coding agent를 터미널 탭에서 띄우면 lophn이 hook을 붙이고 상태를 탭 점과 알림으로 보인다"
     refs: [P6]
     steps:
-      - {do: "빠른 실행 Terminal의 hover 목록에서 claude 명령을 고른다", screen: project-terminal, flow: terminal-tab-new:command-opened}
+      - {do: "새 탭 메뉴의 Agent에서 Claude Code를 고른다", screen: project-terminal, flow: terminal-tab-new:command-opened}
       - {do: "처음 알아본 harness의 hook 설치를 허락한다. 성공은 toast 하나다", screen: new-waiting-toasts, flow: terminal-hook-install:installed}
       - {do: "첫 메시지 뒤 CLI session id가 project 파일에 남는다", flow: terminal-agent-identity:saved}
       - {do: "일을 하면 탭 점이 running이 된다", screen: project-terminal, flow: terminal-agent-track:running}

@@ -12,30 +12,30 @@ import type { AppsSource } from "../../apps/source.ts";
 import { fakeBrowserApi } from "../../browser/testdata/fake-browser-api.ts";
 import type { AgentTabSourceFactory } from "../../conversation/agent-tab-source.ts";
 import type { EditorDeps } from "../../editor/document-view.tsx";
+import type { ProjectIconsDeps } from "../../parts/project-icon/project-icon.tsx";
 import { createFakeAgentsSource } from "../../workspace/agents/fake-source.ts";
 import type { WorkspaceSource } from "../../workspace/source.ts";
 import type { CoreSource } from "../connection/connection.ts";
 import { seedWorkbench } from "../dev-seed.ts";
-import type { ProjectsSource } from "../workspaces/projects/source.ts";
+import type { JobsSource } from "../jobs/source.ts";
 import type { CatalogSource } from "../palette/catalog.ts";
 import { catalogSource } from "../palette/core-catalog.ts";
-import type { SettingsPanels } from "../settings/settings-screen.tsx";
-import type { ProjectIconsDeps } from "../../parts/project-icon/project-icon.tsx";
-import type { SettingsSource } from "../settings/source.ts";
-import { mockApps, mockJobs, mockSettingsScreen } from "./admin.ts";
-import type { JobsSource } from "../jobs/source.ts";
-import { mockAgentTabSource } from "./agent.ts";
-import { installMockGlobalFloats } from "./global-floats.ts";
-import { mockAppDetail, mockAppViews, mockViews } from "./app-space.ts";
-import { mockProjects } from "./projects.ts";
-import { mockProjectIcons } from "./project-icons.ts";
-import { mockCore, mockEvents } from "./requests.ts";
 import {
   type CodingPrefsSource,
   memoryCodingPrefsSource,
 } from "../settings/connections/prefs.ts";
-import { memoryQuickPrefsSource } from "../settings/quick-launch/testdata/fake-source.ts";
-import type { QuickPrefsSource } from "../settings/quick-launch/source.ts";
+import type { SettingsPanels } from "../settings/settings-screen.tsx";
+import type { ShellPrefsSource } from "../settings/shell/source.ts";
+import { memoryShellPrefsSource } from "../settings/shell/testdata/fake-source.ts";
+import type { SettingsSource } from "../settings/source.ts";
+import type { ProjectsSource } from "../workspaces/projects/source.ts";
+import { mockApps, mockJobs, mockSettingsScreen } from "./admin.ts";
+import { mockAgentTabSource } from "./agent.ts";
+import { mockAppDetail, mockAppViews, mockViews } from "./app-space.ts";
+import { installMockGlobalFloats } from "./global-floats.ts";
+import { mockProjectIcons } from "./project-icons.ts";
+import { mockProjects } from "./projects.ts";
+import { mockCore, mockEvents } from "./requests.ts";
 
 export interface DevMock {
   readonly core: CoreSource;
@@ -49,8 +49,8 @@ export interface DevMock {
   readonly apps: AppsSource;
   readonly settings: SettingsSource;
   readonly settingsPanels: SettingsPanels;
-  /** 빠른 실행 전역 값. 메모리에만 쥔다. */
-  readonly quickPrefs: QuickPrefsSource;
+  /** shell 설정. 메모리에만 쥔다. */
+  readonly shellPrefs: ShellPrefsSource;
   /** coding agent 즐겨찾기와 실행 명령어. 메모리에만 쥔다. */
   readonly codingPrefs: CodingPrefsSource;
   readonly jobs: JobsSource;
@@ -123,7 +123,7 @@ export function devMock(
     apps,
     settings: settings.settings,
     settingsPanels: settings.panels,
-    quickPrefs: memoryQuickPrefsSource(),
+    shellPrefs: memoryShellPrefsSource(),
     codingPrefs: memoryCodingPrefsSource(),
     jobs: mockJobs(),
     appDetail: detail.source,

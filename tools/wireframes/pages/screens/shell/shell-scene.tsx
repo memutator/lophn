@@ -70,7 +70,6 @@ import {
 } from "../../../../../packages/shell/renderer/shell/float-model.ts";
 import { neighborLeaf } from "../../../../../packages/shell/renderer/shell/group-geometry.ts";
 import { PanelTabs } from "../../../../../packages/shell/renderer/shell/panel-tabs.tsx";
-import { QuickLaunchRow } from "../../../../../packages/shell/renderer/shell/quick-launch.tsx";
 import { ShellFrame } from "../../../../../packages/shell/renderer/shell/shell-frame.tsx";
 import { TabDragProvider } from "../../../../../packages/shell/renderer/shell/tab-drag.tsx";
 import {
@@ -117,7 +116,7 @@ import {
   REVIEWER,
   TAB_MARKS,
 } from "../../../mock/tab-owners.ts";
-import { PageLeftSidebar, pageQuick } from "../project-window.tsx";
+import { PageLeftSidebar } from "../project-window.tsx";
 
 // 사람이 쓰던 browser 탭(Stripe의 Billing)을 Researcher에게 넘겼다. 탭 줄 끝에 고른 채 선다.
 const HANDED_MOCK: MockTab = {
@@ -709,11 +708,6 @@ export function ShellScene({
           />
         }
         rightSidebar={<MockRightSidebar title={chosen.label} />}
-        taskbarStart={
-          taskbar ? (
-            <QuickLaunchRow quick={pageQuick("project", () => {})} />
-          ) : undefined
-        }
         taskbar={
           taskbar ? (
             <Taskbar

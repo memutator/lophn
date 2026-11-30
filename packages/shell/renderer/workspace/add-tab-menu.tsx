@@ -16,8 +16,11 @@ import {
   workspaceIcons,
 } from "../icons/mod.ts";
 import type { AgentChoice } from "../parts/agent-session/agent-session.tsx";
-import { agentSections, sectionMenuItems } from "../shell/agent-sections.tsx";
-import type { QuickHoverItem } from "../shell/quick-launch.tsx";
+import {
+  agentSections,
+  type HoverItem,
+  sectionMenuItems,
+} from "../shell/agent-sections.tsx";
 import {
   type ProjectCommandActions,
   projectCommandsMenuItems,
@@ -40,13 +43,13 @@ interface NewTabMenuProps {
   };
   /** 새 browser 탭. profile이 없으면 기본 profile이다. */
   onBrowser?: (profile?: string) => void;
-  browserItems?: readonly QuickHoverItem[];
+  browserItems?: readonly HoverItem[];
   choices?: readonly AgentChoice[];
   onChoice?: (choice: AgentChoice) => void;
   onAgents?: () => void;
   onSearch?: () => void;
   onAppPanel?: () => void;
-  appItems?: readonly QuickHoverItem[];
+  appItems?: readonly HoverItem[];
   onAppScreen?: () => void;
   /** 연결된 다른 기계마다 "Pages on <기계>" 항목이 선다. 그 기계의 browser page 목록 탭을 연다. */
   onPages?: (machine: string) => void;
@@ -75,7 +78,7 @@ export function NewTabMenu(props: NewTabMenuProps) {
     return key === null ? {} : { shortcut: key };
   };
   const actions = new Map<string, () => void>();
-  const rows = (prefix: string, items: readonly QuickHoverItem[]): MenuItem[] =>
+  const rows = (prefix: string, items: readonly HoverItem[]): MenuItem[] =>
     items.map((item, index) => {
       const id = `${prefix}:${index}`;
       actions.set(id, item.onSelect);

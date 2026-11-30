@@ -609,7 +609,7 @@ files:
 
   - path: packages/core/main/daemon/wiring/app-screen-steps_test.ts
     covers: [shell-app-panel-one-screen:migrated, shell-app-panel-one-screen:skipped]
-    note: "layout 판 14와 13, 전역 float, 세 설정을 옮기고 기계와 앱별 첫 유효 값과 다른 값 보존, 변환 못 하는 파일, 다시 돌렸을 때 같은 byte를 본다"
+    note: "layout 판 14와 13, 전역 float, 두 설정을 옮기고 기계와 앱별 첫 유효 값과 다른 값 보존, 변환 못 하는 파일, 다시 돌렸을 때 같은 byte를 본다"
 
   - path: packages/core/main/daemon/wiring/keybindings-ext-step_test.ts
     covers: []
@@ -618,7 +618,8 @@ files:
   - path: packages/core/main/daemon/wiring/shell-layout-floats_test.ts
     covers:
       - shell-layout-global-floats:moved
-    note: "판 13·15 layout의 desk float을 그 workspace를 단 창의 float(판 5)으로 옮기고 판 15는 16으로 올린다. 다른 판은 그대로이고, 상한을 넘거나 float 파일을 못 읽으면 그 desk의 탭으로 둔다(탭을 잃지 않는다)"
+      - shell-remove-quick-launch:migrated
+    note: "판 13·15 layout의 desk float을 그 workspace를 단 창의 float(판 5)으로 옮기고 판 15는 16으로 올린다. 다른 판은 그대로이고, 상한을 넘거나 float 파일을 못 읽으면 그 desk의 탭으로 둔다. 퀵실행 제거 step은 desk, 가져오기 전의 명령, 앱 panel float 위치를 보존하며 다시 돌아도 같다"
 
   - path: packages/core/main/daemon/wiring/shell-agent-tabs_test.ts
     covers:

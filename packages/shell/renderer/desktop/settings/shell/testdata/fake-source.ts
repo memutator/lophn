@@ -1,13 +1,13 @@
-// 메모리에만 쥐는 빠른 실행 값. dev mock과 gallery가 쓴다.
+// 메모리에만 쥐는 shell 설정. dev mock과 gallery가 쓴다.
 import {
-  DEFAULT_QUICK_PREFS,
-  type QuickPrefs,
-  type QuickPrefsSource,
+  DEFAULT_SHELL_PREFS,
+  type ShellPrefs,
+  type ShellPrefsSource,
 } from "../source.ts";
 
-export function memoryQuickPrefsSource(
-  initial: QuickPrefs = DEFAULT_QUICK_PREFS,
-): QuickPrefsSource {
+export function memoryShellPrefsSource(
+  initial: ShellPrefs = DEFAULT_SHELL_PREFS,
+): ShellPrefsSource {
   let value = initial;
   return {
     read: () => Promise.resolve({ ok: true, value }),

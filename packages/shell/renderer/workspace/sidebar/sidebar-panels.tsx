@@ -18,7 +18,7 @@ import {
   LocalMachineScope,
   type MachineRef,
 } from "../../desktop/machines/scope.tsx";
-import type { ContributionPick } from "../../desktop/settings/quick-launch/source.ts";
+import type { ContributionPick } from "../../desktop/settings/shell/source.ts";
 import { shellIcons } from "../../icons/mod.ts";
 import type { AppRender } from "../../plugins/converters.ts";
 import { windowSlots } from "../../plugins/window-slots.ts";

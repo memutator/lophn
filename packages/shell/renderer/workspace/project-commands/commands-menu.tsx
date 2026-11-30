@@ -1,5 +1,5 @@
 // 세 메뉴 진입점이 같이 쓰는 Project Commands 공용 목록.
-// - `ProjectCommandsList`: Popover(Terminal hover, 사이드바 project + hover)
+// - `ProjectCommandsList`: Popover(사이드바 project + hover)
 // - `projectCommandsMenuItems`: 탭 줄 + 메뉴의 Terminal 하위 메뉴
 import { t } from "@lophn/i18n";
 import {
@@ -225,7 +225,7 @@ function runningCountOf(group: ProjectCommandGroup): number {
   return count;
 }
 
-/** Popover용 공용 목록(Terminal hover, 사이드바 project + hover, 사이드바 상태 표시 클릭). */
+/** Popover용 공용 목록(사이드바 project + hover, 사이드바 상태 표시 클릭). */
 export function ProjectCommandsList({
   groups,
   actions,

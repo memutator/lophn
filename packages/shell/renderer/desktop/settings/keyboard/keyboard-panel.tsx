@@ -36,8 +36,10 @@ import {
   type KeymapEntry,
 } from "../../../commands/window.ts";
 import { actionIcons, settingsIcons } from "../../../icons/mod.ts";
-import { panelChoices } from "../../../workspace/app-panel-tab.tsx";
-import { useAppPanelApps } from "../../../workspace/project-settings/quick-launch-editor.tsx";
+import {
+  panelChoices,
+  useAppPanelApps,
+} from "../../../workspace/app-panel-tab.tsx";
 import { useCoreRead } from "../../connection/core-read.ts";
 import { effectiveOf } from "../declared.ts";
 import styles from "../settings.module.css";

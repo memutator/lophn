@@ -1,6 +1,5 @@
-// Settings › Quick launch › Tray. 앱의 tray 기여마다 줄 하나와 위·아래 단추, Switch. 켜 둔 것이 이 순서로 tray 항목이 된다.
+// Settings › Appearance › Tray. 앱의 tray 기여마다 줄 하나와 위·아래 단추, Switch. 켜 둔 것이 이 순서로 tray 항목이 된다.
 // 기본은 켜짐이고 끈 것만 전역 값에 쌓인다. 순서를 옮기면 지금 보이는 줄 전부의 순서를 쓴다.
-// 줄의 모양은 QuickOrderList(workspace/project-settings/quick-launch-editor.tsx)와 같다.
 import { t } from "@lophn/i18n";
 import { Skeleton, useDelayedLoading } from "@lophn/ui/feedback";
 import { Switch } from "@lophn/ui/input";
@@ -10,7 +9,7 @@ import { AppTabIcon } from "../../../app-frame/app-icon.tsx";
 import { actionIcons } from "../../../icons/mod.ts";
 import { usePluginsLoaded } from "../../../plugins/loader.tsx";
 import { useSlot } from "../../../plugins/slot.tsx";
-import styles from "../../../workspace/project-settings/quick-launch-editor.module.css";
+import styles from "./contribution-list.module.css";
 import {
   byTrayOrder,
   type ContributionPick,
@@ -53,7 +52,7 @@ export function TrayList({
   };
   if (loading) return showLoading ? <Skeleton lines={3} /> : null;
   if (choices.length === 0) {
-    return <p className={styles.note}>{t("settings.note.quick-no-tray")}</p>;
+    return <p className={styles.note}>{t("settings.note.no-tray")}</p>;
   }
   return (
     <ul className={styles.rows} data-tray-rows="">
@@ -86,7 +85,7 @@ export function TrayList({
             <span className={styles.toggle}>
               <Switch
                 size="sm"
-                label={t("settings.label.quick-tray-show", {
+                label={t("settings.label.tray-show", {
                   name: choice.label,
                 })}
                 checked={!off.some((item) => sameContribution(item, pick))}

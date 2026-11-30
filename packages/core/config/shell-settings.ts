@@ -384,48 +384,23 @@ export const keybindingsSetting = declareSetting({
   },
 });
 
-// 왼쪽 sidebar 빠른 실행의 전역 값. 모양은 workspace layout의 `quick`과 같고(packages/shell/main/workspace/workspace-layout.ts),
-// workspace가 자기 `quick`을 두지 않으면 이 값을 쓴다. 모르는 id와 없어진 앱은 shell이 그릴 때 건너뛴다.
-export const quickLaunchSetting = declareSetting({
-  key: "shell.quick_launch",
-  type: z.object({
-    order: z.array(z.string().min(1).max(200)).max(64),
-    apps: z
-      .array(
-        z.object({
-          app: z.string().min(1).max(64),
-        }),
-      )
-      .max(20),
-    // 끈 단추 id. 순서에는 남아 다시 켜면 그 자리로 돌아온다.
-    hidden: z.array(z.string().min(1).max(200)).max(64).optional(),
-  }),
-  default: { order: [], apps: [] },
-  description:
-    "The quick launch buttons of the left sidebar, for workspaces that have no own list: `order` is the button ids in order, `apps` the apps added as buttons, `hidden` the ids turned off. Unknown ids and removed apps are skipped.",
-});
-
-// 앱 panel(`<app>`)마다 여는 자리와 마지막 float 자리·크기(stage 기준 CSS px).
 const floatRect = z.object({
   x: z.number().int(),
   y: z.number().int(),
   width: z.number().int().min(1),
   height: z.number().int().min(1),
 });
-export const appLaunchSetting = declareSetting({
-  key: "shell.app_launch",
+export const appPanelFloatRectsSetting = declareSetting({
+  key: "shell.app_panel_float_rects",
   type: z
-    .record(
-      z.string().regex(/^[^:\s]{1,64}$/),
-      z.object({ open: z.enum(["dock", "float"]), rect: floatRect.optional() }),
-    )
+    .record(z.string().regex(/^[^:\s]{1,64}$/), floatRect)
     .refine((value) => Object.keys(value).length <= 200),
   default: {},
   description:
-    "Per app panel (`<app>`): whether it opens docked or as a float, and the last float position and size. lophn writes this when the person moves a float.",
+    "Last float position and size for each app panel. lophn writes this when the person moves or resizes a float.",
 });
 
-// coding agent 즐겨찾기(빠른 실행 Terminal hover와 workspace +의 hover 목록에 나온다)와 사람이 바꾼 실행 명령어.
+// coding agent 즐겨찾기(workspace +와 새 탭 메뉴에 나온다)와 사람이 바꾼 실행 명령어.
 // harness id는 shell이 검사하고 모르는 것은 버린다. 실행 명령어는 사람의 터미널에서 도는 글이라 agent가 바꾸지 못한다.
 export const codingAgentsSetting = declareSetting({
   key: "shell.coding_agents",
@@ -437,7 +412,7 @@ export const codingAgentsSetting = declareSetting({
   }),
   default: { favorites: ["claude", "codex", "opencode"], commands: {} },
   description:
-    "Coding agents in the terminal: `favorites` is the harness ids shown in the quick launch and the new tab menu, `commands` replaces the command line that starts a harness (harness id to command). Unknown harness ids are skipped. It holds command lines the person's terminal runs, so only the person changes it.",
+    "Coding agents in the terminal: `favorites` is the harness ids shown in the workspace and new tab menus, `commands` replaces the command line that starts a harness (harness id to command). Unknown harness ids are skipped. It holds command lines the person's terminal runs, so only the person changes it.",
   locked: true,
 });
 
@@ -658,8 +633,7 @@ export const shellSettings = [
   searchEngineSetting,
   searchEngineCustomSetting,
   keybindingsSetting,
-  quickLaunchSetting,
-  appLaunchSetting,
+  appPanelFloatRectsSetting,
   codingAgentsSetting,
   taskbarSetting,
   devicesSetting,

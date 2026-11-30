@@ -582,6 +582,7 @@ button.deskHead:hover {
 
 .foot {
   display: flex;
+  justify-content: flex-end;
   flex: none;
   align-items: center;
   gap: var(--space-1);

@@ -1,4 +1,3 @@
-/* 빠른 실행 목록. 줄은 이름과 오른쪽 끝 단추다. */
 .note {
   margin: var(--space-0);
   color: var(--color-text-muted);
@@ -44,11 +43,6 @@
   white-space: nowrap;
 }
 
-/* 끈 단추는 순서에 남지만 흐리게 보인다. */
-.row[data-hidden] .rowName {
-  color: var(--color-text-muted);
-}
-
 /* Switch의 라벨은 눈에는 숨기고 화면 읽기용으로만 둔다. 줄 이름이 이미 보인다. */
 .toggle {
   display: inline-flex;
@@ -56,26 +50,6 @@
 }
 
 .toggle label {
-  position: absolute;
-  width: var(--border-width);
-  height: var(--border-width);
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-/* Input은 Field 라벨이 필요하다. 줄에는 placeholder와 열이 이미 보여서 라벨은 화면 읽기용으로만 둔다. */
-.cell {
-  display: flex;
-  flex: 1;
-  min-width: var(--space-0);
-}
-
-.cell > * {
-  flex: 1;
-}
-
-.cell label {
   position: absolute;
   width: var(--border-width);
   height: var(--border-width);

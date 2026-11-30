@@ -6,20 +6,17 @@ import type {
 } from "../object-graph/declare.ts";
 import { callPolicySetting } from "./setting-declarations.ts";
 import {
-  appLaunchSetting,
+  appPanelFloatRectsSetting,
   fileViewersSetting,
   keybindingsSetting,
-  quickLaunchSetting,
   sidebarPanelsOffSetting,
   syncAppPoliciesSetting,
   trayOffSetting,
   trayOrderSetting,
 } from "./shell-settings.ts";
 
-// 사람이 쓰는 설정에서 앱을 가리키는 것이다. 없는 앱은 shell이 그릴 때 건너뛰지만, 같은 slug의 새 앱이 배포나 고정을
+// 사람이 쓰는 설정에서 앱을 가리키는 것이다. 없는 앱은 shell이 그릴 때 건너뛰지만, 같은 slug의 새 앱이 배포 설정이나 float 위치를
 // 물려받지 않게 앱을 지울 때 같이 지운다. 설정은 main thread에만 있어 `SettingsReference`로 commit 뒤에 바꾼다.
-const pinOf = (app: string) => `pin:${app}`;
-
 const isApp = (workspace: { kind: string; id?: string }, app: string) =>
   workspace.kind === "app" && workspace.id === app;
 
@@ -107,65 +104,21 @@ const isAppBinding = (id: string, app: string) =>
 
 export const CONFIG_OBJECT_REFERENCES: ObjectDeclarations = {
   settings: [
-    ofApp("config.shell.quick_launch", quickLaunchSetting, {
-      find(settings, app) {
-        const quick = settings.get(quickLaunchSetting);
-        if (quick === undefined) return 0;
-        return (
-          quick.apps.filter((pin) => pin.app === app).length +
-          quick.order.filter((id) => id === pinOf(app)).length +
-          (quick.hidden ?? []).filter((id) => id === pinOf(app)).length
-        );
-      },
-      remove(settings, app) {
-        const quick = settings.get(quickLaunchSetting) ?? {
-          order: [],
-          apps: [],
-        };
-        const pinned = pinOf(app);
-        if (
-          !quick.apps.some((pin) => pin.app === app) &&
-          !quick.order.some((id) => id === pinned) &&
-          !(quick.hidden ?? []).some((id) => id === pinned)
-        ) {
-          return [];
-        }
-        return [
-          {
-            key: quickLaunchSetting.key,
-            action: "set",
-            value: {
-              ...quick,
-              order: quick.order.filter((id) => id !== pinned),
-              apps: quick.apps.filter((pin) => pin.app !== app),
-              ...(quick.hidden === undefined
-                ? {}
-                : {
-                    hidden: quick.hidden.filter((id) => id !== pinned),
-                  }),
-            },
-          },
-        ];
-      },
-    }),
-    ofApp("config.shell.app_launch", appLaunchSetting, {
+    ofApp("config.shell.app_panel_float_rects", appPanelFloatRectsSetting, {
       find: (settings, app) =>
-        Object.keys(settings.get(appLaunchSetting) ?? {}).filter(
+        Object.keys(settings.get(appPanelFloatRectsSetting) ?? {}).filter(
           (key) => key === app,
         ).length,
       remove(settings, app) {
-        const launch = settings.get(appLaunchSetting) ?? {};
-        const launched = Object.keys(launch).filter((key) => key === app);
-        return launched.length === 0
+        const rects = settings.get(appPanelFloatRectsSetting) ?? {};
+        return !Object.hasOwn(rects, app)
           ? []
           : [
               {
-                key: appLaunchSetting.key,
+                key: appPanelFloatRectsSetting.key,
                 action: "set",
                 value: Object.fromEntries(
-                  Object.entries(launch).filter(
-                    ([key]) => !launched.includes(key),
-                  ),
+                  Object.entries(rects).filter(([key]) => key !== app),
                 ),
               },
             ];

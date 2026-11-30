@@ -13,7 +13,6 @@ import type { AvatarLook } from "../../parts/avatar/avatar.tsx";
 import type {
   Desk,
   OpenRelation,
-  WorkspaceQuick,
   WorkspaceRef,
 } from "../../shell/desk-model.ts";
 import type { MachineProjects } from "../agent/machine-copies.ts";
@@ -84,10 +83,6 @@ export interface ProjectSettingsSlice {
   readonly projects: ProjectsSource | undefined;
   /** 등록을 저장했다. 작업대가 project 이름과 폴더를 다시 읽는다. */
   projectChanged(): void;
-  /** 빠른 실행의 순서와 고정. layout 파일의 `quick`이고 없으면 전역 값을 쓴다. */
-  readonly quick: WorkspaceQuick | undefined;
-  /** undefined면 이 project의 값을 지우고 전역 값으로 돌아간다. */
-  setQuick(next: WorkspaceQuick | undefined): void;
   /** 이 project의 agent 목록(Commands 설정의 agent 선택 목록에 쓴다). */
   readonly agents: readonly SidebarAgent[];
 }

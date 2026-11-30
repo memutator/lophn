@@ -23,7 +23,13 @@ import {
   harnessLabel,
 } from "../parts/harnesses/harnesses.ts";
 import type { SidebarAgent } from "../workspace/sidebar/sidebar-agent.ts";
-import type { QuickHoverItem } from "./quick-launch.tsx";
+export interface HoverItem {
+  id: string;
+  label: string;
+  /** 줄 앞 아이콘(앱 icon, favicon, vendor 아이콘). */
+  leading: ReactNode;
+  onSelect: () => void;
+}
 
 /** hover 목록·menu의 한 묶음. 묶음 사이에는 divider가 들어간다. */
 export interface HoverSection {
@@ -31,7 +37,7 @@ export interface HoverSection {
   heading: string;
   /** 머리 글 뒤에 붙일 키. */
   keys?: string | null;
-  items: readonly QuickHoverItem[];
+  items: readonly HoverItem[];
 }
 
 /** 이름 뒤에 키를 붙인 tooltip·목록 머리 글. */
@@ -116,7 +122,7 @@ export function agentSections(
   newKeys: string | null,
   onChoose: (choice: AgentChoice) => void,
 ): HoverSection[] {
-  const items = (kind: AgentChoice["kind"]): QuickHoverItem[] =>
+  const items = (kind: AgentChoice["kind"]): HoverItem[] =>
     choices
       .filter((choice) => choice.kind === kind)
       .map((choice) => ({

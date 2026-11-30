@@ -1,40 +1,24 @@
-// project settings 탭 본문. 주제 탭 넷이다: General(이름·목적·다른 컴퓨터·폴더, Workspaces panel 상세 dialog와 같은 form, 그 아래 보관),
-// Quick launch(왼쪽 sidebar 아래 단추의 순서와 단추로 고정할 앱 panel), Commands, Worktrees(새 worktree 준비).
-// 빠른 실행은 전역 값(Settings › Quick launch)을 따르거나 이 project만의 값을 둔다.
-
 import { t } from "@lophn/i18n";
 import { ErrorState, Skeleton, useDelayedLoading } from "@lophn/ui/feedback";
-import { Switch } from "@lophn/ui/input";
 import { Tab, TabList, Tabs } from "@lophn/ui/navigation";
 import { Button } from "@lophn/ui/primitives";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { projectApi } from "../../../../protocol/projects/project-api.ts";
 import { useCoreRead } from "../../desktop/connection/core-read.ts";
-import { useQuickPrefs } from "../../desktop/settings/quick-launch/store.tsx";
 import settings from "../../desktop/settings/settings.module.css";
 import { projectItemOf } from "../../desktop/workspaces/projects/core-source.ts";
 import { IdentityRow } from "../../desktop/workspaces/projects/identity-row.tsx";
 import { ProjectForm } from "../../desktop/workspaces/projects/project-form.tsx";
 import type { ProjectsSource } from "../../desktop/workspaces/projects/source.ts";
 import { commonIcons } from "../../icons/mod.ts";
-import type { WorkspaceQuick } from "../../shell/desk-model.ts";
 import { ProjectCommandsSettings } from "../project-commands/commands-settings.tsx";
 import type { SidebarAgent } from "../sidebar/sidebar-agent.ts";
 import styles from "./project-settings-page.module.css";
-import {
-  AppPanelList,
-  QuickOrderList,
-  useAppPanelApps,
-} from "./quick-launch-editor.tsx";
 import { WorktreeSettingsSection } from "./worktree-settings.tsx";
 
 export interface ProjectSettingsPageProps {
   readonly projectId: string;
-  /** 이 project만의 빠른 실행. 없으면 전역 값을 따른다. */
-  readonly quick: WorkspaceQuick | undefined;
-  /** undefined면 이 project의 값을 지우고 전역 값으로 돌아간다. */
-  readonly onQuick: (next: WorkspaceQuick | undefined) => void;
   /** 이 project의 agent 목록(Commands 설정의 agent 선택에 쓴다). */
   readonly agents?: readonly SidebarAgent[];
   /** 없으면 General은 안내 글만 둔다. */
@@ -135,7 +119,7 @@ function GeneralSection({
   );
 }
 
-const TOPICS = ["general", "quick-launch", "commands", "worktrees"] as const;
+const TOPICS = ["general", "commands", "worktrees"] as const;
 export type ProjectSettingsTopic = (typeof TOPICS)[number];
 
 const TOPIC_EVENT = "lophn-project-settings-topic";
@@ -148,13 +132,7 @@ export function showProjectSettingsTopic(topic: ProjectSettingsTopic): void {
 }
 
 export function ProjectSettingsPage(props: ProjectSettingsPageProps) {
-  const { projects, quick, onQuick } = props;
-  const { apps, loading, failed } = useAppPanelApps();
-  const global = useQuickPrefs().prefs.quick;
-  // 전역 값을 따르는 동안은 고칠 수 없고 보이기만 한다. 끄면 지금 전역 값에서 시작한다.
-  const own = quick !== undefined;
-  const shown = quick ?? global;
-  const change = own ? onQuick : undefined;
+  const { projects } = props;
   const [topic, setTopic] = useState<ProjectSettingsTopic>("general");
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -188,9 +166,6 @@ export function ProjectSettingsPage(props: ProjectSettingsPageProps) {
       >
         <TabList>
           <Tab value="general">{t("project-settings.heading.general")}</Tab>
-          <Tab value="quick-launch">
-            {t("project-settings.heading.quick-launch")}
-          </Tab>
           <Tab value="commands">{t("project-settings.heading.commands")}</Tab>
           <Tab value="worktrees">{t("worktree-open.heading.worktrees")}</Tab>
         </TabList>
@@ -210,61 +185,6 @@ export function ProjectSettingsPage(props: ProjectSettingsPageProps) {
             iconField={props.iconField}
           />
         ),
-      )}
-      {panel(
-        "quick-launch",
-        <>
-          <ul className={settings.lines}>
-            <li className={settings.line} data-fit="">
-              <div className={settings.lineMain}>
-                <span className={settings.lineName}>
-                  {t("project-settings.label.use-global-quick")}
-                </span>
-                <span className={settings.lineHelp}>
-                  {t(
-                    own
-                      ? "project-settings.notice.quick-own"
-                      : "project-settings.notice.quick-global",
-                  )}
-                </span>
-              </div>
-              <span className={settings.switchOnly}>
-                <Switch
-                  label={t("project-settings.label.use-global-quick")}
-                  checked={!own}
-                  onCheckedChange={(checked) =>
-                    onQuick(checked ? undefined : { ...global })
-                  }
-                />
-              </span>
-            </li>
-          </ul>
-          {change === undefined ? null : (
-            <>
-              <div>
-                <h2 className={settings.groupTitle}>
-                  {t("settings.heading.quick-buttons")}
-                </h2>
-                <QuickOrderList quick={shown} onQuick={change} apps={apps} />
-              </div>
-              <div data-section="app-panels">
-                <h2 className={settings.groupTitle}>
-                  {t("project-settings.heading.app-panels")}
-                </h2>
-                <p className={`${styles.note} ${styles.lead}`}>
-                  {t("project-settings.notice.app-panels-lead")}
-                </p>
-                <AppPanelList
-                  apps={apps}
-                  loading={loading}
-                  failed={failed}
-                  quick={shown}
-                  onQuick={change}
-                />
-              </div>
-            </>
-          )}
-        </>,
       )}
       {panel(
         "commands",

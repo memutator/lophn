@@ -34,8 +34,7 @@ import {
 } from "../../desktop/machines/scope.tsx";
 import { TabScope } from "../../desktop/machines/tab-scope.tsx";
 import type { SettingsPane } from "../../desktop/settings/model.ts";
-import { launchKey } from "../../desktop/settings/quick-launch/source.ts";
-import { useQuickPrefs } from "../../desktop/settings/quick-launch/store.tsx";
+import { useShellPrefs } from "../../desktop/settings/shell/store.tsx";
 import type { EditorDeps } from "../../editor/document-view.tsx";
 import type { SessionDot } from "../../parts/agent-session/activity.ts";
 import {
@@ -58,8 +57,8 @@ import {
   type TabItem,
   workspaceKey,
 } from "../desk-model.ts";
-import { newFloatRect } from "../float-model.ts";
 import { FloatLayer } from "../float-layer.tsx";
+import { newFloatRect } from "../float-model.ts";
 import styles from "./global-float-layer.module.css";
 import { type GlobalFloatView, useGlobalFloats } from "./global-floats.tsx";
 
@@ -287,15 +286,14 @@ type FloatArea = { readonly width: number; readonly height: number };
 export function GlobalFloatLayer({ env }: { env: GlobalFloatEnv }) {
   const floats = useGlobalFloats();
   const workspaceViews = useWorkspaceViews();
-  // 사람이 앱 panel float을 옮기거나 크기를 바꾸면 그 화면의 다음 float 자리로 기억한다. 여는 자리(dock·float)는 그대로다.
-  const { prefs: quickPrefs, set: setQuickPrefs } = useQuickPrefs();
+  // 사람이 앱 panel float을 옮기거나 크기를 바꾸면 그 화면의 다음 float 자리로 기억한다.
+  const { prefs: shellPrefs, set: setShellPrefs } = useShellPrefs();
   const rememberRect = (key: string, rect: FloatRect) => {
     const tab = floats.floats.find((item) => item.key === key)?.tab;
     if (tab?.kind !== "app_panel" || tab.app === undefined) return;
-    const id = launchKey(tab.app);
-    setQuickPrefs("launch", {
-      ...quickPrefs.launch,
-      [id]: { open: quickPrefs.launch[id]?.open ?? "dock", rect },
+    setShellPrefs("appPanelFloatRects", {
+      ...shellPrefs.appPanelFloatRects,
+      [tab.app]: rect,
     });
   };
   // 떠 있는 탭의 page는 그 workspace를 떠나도 그릇에 남긴다(workspace-views.tsx의 `setFloating`).

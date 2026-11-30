@@ -1,7 +1,19 @@
 import assert from "node:assert/strict";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 
-import { movedLayoutFloats } from "./shell-layout-floats.ts";
+import {
+  createIdSource,
+  manualClock,
+  ok,
+  seededRandom,
+} from "../../../../base/mod.ts";
+import {
+  movedLayoutFloats,
+  removeQuickLaunchStep,
+} from "./shell-layout-floats.ts";
 
 const RECT = { x: 0, y: 0, width: 400, height: 300 };
 const tab = (key: string) => ({ kind: "document_editor", key, path: key });
@@ -102,4 +114,77 @@ test("floats beyond the cap or without a readable float file become desk tabs", 
     kept.map((item) => item.key),
     ["/a.md", "/f.md"],
   );
+});
+
+test("removing quick launch preserves desk data, pending project commands, and remembered float rects", async () => {
+  const root = await mkdtemp(join(tmpdir(), "lophn-remove-quick-launch-"));
+  const folder = join(root, "shell", "workspaces");
+  try {
+    await mkdir(folder, { recursive: true });
+    const desks = {
+      _default: {
+        label: "Main",
+        tabs: [],
+        selected_tab: null,
+        groups: [],
+        detached: [],
+      },
+      "desk-notes": {
+        label: "Notes",
+        tabs: [tab("/a.md")],
+        selected_tab: "/a.md",
+        groups: [],
+        detached: [],
+      },
+    };
+    const base = { active_desk: "desk-notes", desks };
+    const quick = { apps: [{ app: "app_01abc" }], order: ["pin:app_01abc"] };
+    const commands = [{ id: "dev", label: "Dev", command: "npm run dev" }];
+    const current = join(folder, "app_01abc-mch_01xyz.json");
+    const legacy = join(folder, "prj_01abc.json");
+    const settings = join(root, "settings.json");
+    await writeFile(
+      current,
+      JSON.stringify({ schema_version: 16, ...base, quick }),
+    );
+    await writeFile(
+      legacy,
+      JSON.stringify({ schema_version: 13, ...base, quick, commands }),
+    );
+    await writeFile(
+      settings,
+      JSON.stringify({
+        "shell.taskbar": false,
+        "shell.quick_launch": quick,
+        "shell.app_launch": {
+          app_01abc: { open: "float", rect: RECT },
+          app_01def: { open: "dock" },
+        },
+      }),
+    );
+    const deps = {
+      ids: createIdSource({ clock: manualClock(0), random: seededRandom(1) }),
+    };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      assert.deepEqual(
+        await removeQuickLaunchStep.run(root, deps),
+        ok(undefined),
+      );
+      assert.deepEqual(JSON.parse(await readFile(current, "utf8")), {
+        schema_version: 17,
+        ...base,
+      });
+      assert.deepEqual(JSON.parse(await readFile(legacy, "utf8")), {
+        schema_version: 13,
+        ...base,
+        commands,
+      });
+      assert.deepEqual(JSON.parse(await readFile(settings, "utf8")), {
+        "shell.taskbar": false,
+        "shell.app_panel_float_rects": { app_01abc: RECT },
+      });
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

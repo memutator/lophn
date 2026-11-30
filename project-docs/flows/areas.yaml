@@ -362,7 +362,7 @@ areas:
       - 탭 열기, 닫기, 다시 열기, 옮기기, 끌기, group 나누기
       - float 탭, detached 탭
       - layout 저장과 되살리기, 창 상태
-      - sidebar, quick launch, 탭 닫기 dialog
+      - sidebar, 작업 표시줄, 탭 닫기 dialog
     read:
       - architecture/workspace-layout.md
       - packages/shell/renderer/shell/

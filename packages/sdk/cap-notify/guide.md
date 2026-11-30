@@ -35,7 +35,7 @@ import {
 - `setTray({ text, tone? })`, `clearTray()` — 작업 표시줄 tray에 보이는 값을 바꾸거나 지운다.
   - `text`는 1~16자의 짧은 글이고 앞뒤 공백은 지운다. `tone`은 `"neutral"`(기본), `"good"`, `"warn"`,
     `"bad"`이고 글 색이 된다.
-  - 값은 앱마다 하나이고 마지막 값만 남는다. 사람이 Settings › Quick launch › Tray에서 이 앱의 `tray`
+  - 값은 앱마다 하나이고 마지막 값만 남는다. 사람이 Settings › Appearance › Tray에서 이 앱의 `tray`
     자리 화면을 켜 두었을 때만 보인다. 누르면 그 화면이 popup으로 뜬다. 앱 UI view에서는 부르지 못한다.
   - 값은 core 메모리에만 있어 lophn을 다시 켜면 사라진다. 앱이 시작 코드에서 다시 낸다.
   - 앱 process가 시작 코드나 timer에서 부른다. 사용량 앱이 몇 분마다 값을 바꾸는 식이다(아래 예제).

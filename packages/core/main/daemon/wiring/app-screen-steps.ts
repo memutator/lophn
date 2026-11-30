@@ -1,6 +1,3 @@
-import { z } from "zod";
-import { idSchema } from "../../../../protocol/base/mod.ts";
-import { readMachineId } from "../../../machine/mod.ts";
 import {
   chmod,
   readdir,
@@ -9,8 +6,11 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
+import { z } from "zod";
 import { err, errorCode, ok } from "../../../../base/mod.ts";
+import { idSchema } from "../../../../protocol/base/mod.ts";
 import { appPanelBindingId } from "../../../../protocol/shell/keybindings.ts";
+import { readMachineId } from "../../../machine/mod.ts";
 import type { DataStep } from "../../../storage/migration/mod.ts";
 import type { WiringFactory } from "./context.ts";
 
@@ -60,57 +60,11 @@ function migrateTab(tab: unknown): boolean {
   return true;
 }
 
-function migrateQuick(quick: unknown): boolean {
-  if (!isRecord(quick)) return false;
-  let changed = false;
-  if (Array.isArray(quick.apps)) {
-    const seen = new Set<string>();
-    quick.apps = quick.apps.flatMap((pin: unknown) => {
-      if (
-        !isRecord(pin) ||
-        typeof pin.app !== "string" ||
-        pin.app.length === 0 ||
-        (Object.hasOwn(pin, "surface") &&
-          (typeof pin.surface !== "string" ||
-            pin.surface.length === 0 ||
-            pin.surface.length > 128))
-      )
-        return [pin];
-      if (seen.has(pin.app)) {
-        changed = true;
-        return [];
-      }
-      seen.add(pin.app);
-      if (!Object.hasOwn(pin, "surface")) return [pin];
-      changed = true;
-      return [{ app: pin.app }];
-    });
-  }
-  for (const field of ["order", "hidden"] as const) {
-    if (!Array.isArray(quick[field])) continue;
-    const seen = new Set<string>();
-    quick[field] = quick[field].flatMap((id: unknown) => {
-      if (typeof id !== "string") return [id];
-      const match = /^pin:([^:]+)(?::.+)?$/.exec(id);
-      if (match === null) return [id];
-      const next = `pin:${match[1]}`;
-      if (seen.has(next)) {
-        changed = true;
-        return [];
-      }
-      seen.add(next);
-      if (next !== id) changed = true;
-      return [next];
-    });
-  }
-  return changed;
-}
-
 function migrateLayout(layout: Record<string, unknown>): boolean {
   const version = layout.schema_version;
   if ((version !== 13 && version !== 14) || !isRecord(layout.desks))
     return false;
-  let changed = migrateQuick(layout.quick);
+  let changed = false;
   for (const desk of Object.values(layout.desks)) {
     if (!isRecord(desk)) continue;
     for (const tab of Array.isArray(desk.tabs) ? desk.tabs : []) {
@@ -180,7 +134,7 @@ function migrateMap(
 }
 
 function migrateSettings(settings: Record<string, unknown>): boolean {
-  let changed = migrateQuick(settings["shell.quick_launch"]);
+  let changed = false;
   const launch = migrateMap(
     settings["shell.app_launch"],
     (key) => /^([^:\s]{1,64}):.+$/.exec(key)?.[1] ?? key,
@@ -203,7 +157,7 @@ function migrateSettings(settings: Record<string, unknown>): boolean {
   return changed;
 }
 
-async function rewrite(
+export async function rewriteSavedJson(
   path: string,
   convert: (value: Record<string, unknown>) => boolean,
 ): Promise<void> {
@@ -241,14 +195,14 @@ export const appPanelOneScreenStep: DataStep = {
       );
       for (const name of names) {
         if (name.isFile() && name.name.endsWith(".json")) {
-          await rewrite(`${folder}/${name.name}`, migrateLayout);
+          await rewriteSavedJson(`${folder}/${name.name}`, migrateLayout);
         }
       }
       const self = await readMachineId(root);
-      await rewrite(`${root}/shell/global-floats.json`, (layout) =>
+      await rewriteSavedJson(`${root}/shell/global-floats.json`, (layout) =>
         migrateGlobal(layout, self.ok ? self.value : null),
       );
-      await rewrite(`${root}/settings.json`, migrateSettings);
+      await rewriteSavedJson(`${root}/settings.json`, migrateSettings);
       return ok(undefined);
     } catch {
       return err({

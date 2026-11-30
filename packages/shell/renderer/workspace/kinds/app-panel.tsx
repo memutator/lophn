@@ -8,7 +8,6 @@ import {
   findMatchingAppPanelTab,
   localTabMachine,
 } from "../../app-frame/machine-app-source.ts";
-import type { AppLaunch } from "../../desktop/settings/quick-launch/source.ts";
 import { workspaceIcons } from "../../icons/mod.ts";
 import { AppPanelPicker, AppPanelTab } from "../app-panel-tab.tsx";
 import { tabMachineOf } from "../sidebar/move-tab.ts";
@@ -25,7 +24,7 @@ export const newKey = () =>
 
 /**
  * 사람이 누른 앱 패널 열기. 탭은 앱을 고르는 자리로 시작한다.
- * 빠른 실행·새 탭 메뉴에서 연 picker는 이 컴퓨터의 앱 목록을 보이도록 다른 기계 workspace에서는 이 컴퓨터를 찍는다.
+ * 새 탭 메뉴에서 연 picker는 이 컴퓨터의 앱 목록을 보이도록 다른 기계 workspace에서는 이 컴퓨터를 찍는다.
  */
 export function openAppPanel(
   host: TabHost,
@@ -40,19 +39,17 @@ export function openAppPanel(
 }
 
 /**
- * 앱 panel 화면 하나를 연다(빠른 실행의 고정 단추와 App hover 목록). 같은 기계·앱의 탭이 있으면 그 탭을 그 자리에서
- * 보이고, 없으면 그 화면의 여는 자리(`launch`)대로 새 탭을 연다: float면 마지막 float 자리, 없으면 stage 가운데다.
+ * 같은 기계·앱의 panel 탭을 고른다. 처음이면 새 탭으로 연다.
  */
-export function openPinnedAppPanel(
+export function openAppPanelTab(
   host: TabHost,
-  pin: { app: string },
+  app: string,
   title: string,
-  launch?: AppLaunch,
   machine?: string,
 ): void {
   const open = findMatchingAppPanelTab(
     host.windowTabs(),
-    pin,
+    app,
     machine,
     host.machine,
     host.thisComputer ?? null,
@@ -61,12 +58,10 @@ export function openPinnedAppPanel(
     key: newKey(),
     kind: "app_panel" as const,
     title,
-    app: pin.app,
+    app,
     ...(machine === undefined ? {} : { machine }),
   };
-  if (open === undefined && launch?.open === "float") {
-    host.openFloat(tab, launch.rect);
-  } else host.openTab(tab);
+  host.openTab(tab);
 }
 
 export const appPanelKind: TabKindDef = {

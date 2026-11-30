@@ -1,0 +1,28 @@
+.hoverHead {
+  padding: var(--space-1) var(--space-4) var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+}
+
+.hoverDivider {
+  height: var(--border-width);
+  margin: var(--space-2) var(--space-0);
+  background: var(--color-border-base);
+}
+
+.hoverIcon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--icon-size-base);
+  height: var(--icon-size-base);
+}
+
+.hoverLabel {
+  max-width: var(--layout-container-panel);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

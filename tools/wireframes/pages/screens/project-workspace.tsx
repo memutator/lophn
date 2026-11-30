@@ -28,7 +28,7 @@ import type { TerminalDeps } from "../../../../packages/shell/renderer/terminal/
 import { TerminalTab } from "../../../../packages/shell/renderer/terminal/terminal-tab.tsx";
 import { fakeWorkspaceSource } from "../../../../packages/shell/renderer/workspace/fake-source.ts";
 import { WorkflowPanel } from "../../../../packages/shell/renderer/workspace/sidebar/workflow-panel.tsx";
-import { click, press, useDrive } from "../../mock/drive.ts";
+import { press, useDrive } from "../../mock/drive.ts";
 import { fakeTerminalDeps } from "../../mock/fake-terminal.ts";
 import {
   MockDesktop,
@@ -90,6 +90,10 @@ import {
 } from "./project-files/pages.tsx";
 import { EditorTabMenu } from "./project-files/tab-menu.tsx";
 import {
+  ViewerChoiceMenu,
+  ViewerPlugin,
+} from "./project-files/viewer-choice.tsx";
+import {
   FloatMinimized,
   FloatOverApp,
   FloatStack,
@@ -103,10 +107,6 @@ import {
   NewTabMenu,
   TabKinds,
 } from "./project-pages.tsx";
-import {
-  ViewerChoiceMenu,
-  ViewerPlugin,
-} from "./project-files/viewer-choice.tsx";
 
 // WorkflowPanel은 workflow 변경 event를 듣는다. Workspace 밖에서 세우는 page는 provider를 직접 둔다.
 function WithEvents({ children }: { children: React.ReactNode }) {
@@ -197,17 +197,9 @@ const TERMINAL_PANES: readonly PaneSpec[] = [
   },
 ];
 
-// Project settings 탭을 연 뒤 주제 탭을 누른다. own이면 전역 빠른 실행을 따르는 토글도 끈다.
-function ProjectSettingsTopic({
-  topic,
-  own = false,
-}: {
-  topic: string;
-  own?: boolean;
-}) {
+function ProjectSettingsTopic({ topic }: { topic: string }) {
   useDrive(async () => {
     await press("[data-project-settings] [role=tab]", topic);
-    if (own) await click('[data-section="quick-launch"] [role=switch]');
   });
   return (
     <MockDesktop route={openProject(PROJECT_GROCERY)} panes={SETTINGS_PANES} />
@@ -431,20 +423,13 @@ export const projectWorkspaceArea: Area = {
       id: "project-settings",
       title: "Project workspace · project settings tab",
       description:
-        "Project settings 탭. 왼쪽 sidebar의 지금 project 줄 오른쪽 끝 톱니나 팔레트로 연다. 주제 탭 넷(General, Quick launch, Commands, Worktrees) 가운데 General이다: 아이콘·이름·목적·다른 컴퓨터가 한 묶음, 폴더가 한 묶음이고 맨 아래에 보관이 있다. [Save changes]는 고친 것이 있을 때만 선다.",
+        "Project settings 탭. 왼쪽 sidebar의 지금 project 줄 오른쪽 끝 톱니나 팔레트로 연다. 주제 탭 셋(General, Commands, Worktrees) 가운데 General이다: 아이콘·이름·목적·다른 컴퓨터가 한 묶음, 폴더가 한 묶음이고 맨 아래에 보관이 있다. [Save changes]는 고친 것이 있을 때만 선다.",
       render: () => (
         <MockDesktop
           route={openProject(PROJECT_GROCERY)}
           panes={SETTINGS_PANES}
         />
       ),
-    },
-    {
-      id: "project-settings-quick-launch",
-      title: "Project settings · Quick launch",
-      description:
-        "Project settings의 Quick launch 탭. 전역 값을 따르는 토글을 꺼서 이 project만의 단추 순서와 고정할 앱 panel을 고치는 상태다.",
-      render: () => <ProjectSettingsTopic topic="Quick launch" own />,
     },
     {
       id: "project-settings-commands",

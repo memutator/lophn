@@ -13,7 +13,7 @@ import {
 import {
   isWorkspaceKey,
   LEGACY_COMMAND_LAYOUT_VERSION,
-  type LegacyQuickCommand,
+  type LegacyProjectCommand,
   parseLegacyV13Layout,
   parseWorkspaceLayoutFile,
   validateWorkspaceLayout,
@@ -23,11 +23,11 @@ import {
 export type WorkspaceLayoutStoreDeps = Partial<StoreDeps> & {
   /**
    * 판 13 layout의 `commands`를 core(`project_commands/import`)로 옮긴다.
-   * 성공(true)하면 판 15로 저장해 `commands`를 지우고, 실패(false)하면 판 13 파일을 유지해 다음에 다시 시도한다.
+   * 성공(true)하면 지금 판으로 저장해 `commands`를 지우고, 실패(false)하면 판 13 파일을 유지해 다음에 다시 시도한다.
    */
   migrateCommands?: (
     project: string,
-    commands: readonly LegacyQuickCommand[],
+    commands: readonly LegacyProjectCommand[],
   ) => Promise<boolean>;
 };
 
@@ -64,7 +64,7 @@ export function createWorkspaceLayoutStore(
   const fileOf = (workspace: string) =>
     join(dataRoot, "shell", "workspaces", `${workspace}.json`);
   // 옮기기가 실패한 project의 옛 commands를 들고 있어 이후 write가 v13 commands를 지우지 않게 한다.
-  const pendingCommands = new Map<string, readonly LegacyQuickCommand[]>();
+  const pendingCommands = new Map<string, readonly LegacyProjectCommand[]>();
 
   return {
     async read(workspace) {

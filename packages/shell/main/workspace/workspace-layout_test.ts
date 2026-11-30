@@ -3,9 +3,8 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-
-import { createWorkspaceLayoutStore } from "./workspace-layout-store.ts";
 import { WORKSPACE_SCHEMA_VERSION } from "./workspace-layout.ts";
+import { createWorkspaceLayoutStore } from "./workspace-layout-store.ts";
 
 const PROJECT = "prj_00000000000000000000000000";
 const MACHINE = "mch_00000000000000000000000000";
@@ -79,7 +78,10 @@ test("판 15 파일에서 공통 칸(machine, owner, handed_tab)이 없는 탭�
     });
     assert.deepEqual(await store.read("home"), {
       ok: true,
-      value: { ok: true, layout: { schema_version: 16, ...layout } },
+      value: {
+        ok: true,
+        layout: { schema_version: WORKSPACE_SCHEMA_VERSION, ...layout },
+      },
     });
     // 꼴이 틀린 공통 칸은 저장하지 않는다.
     for (const field of ["machine", "owner", "handed_tab"]) {
@@ -135,14 +137,17 @@ test("터미널 탭은 저장하지 않고, 옛 파일에 남아 있어도 읽�
     await mkdir(join(root, "shell", "workspaces"), { recursive: true });
     await writeFile(
       join(root, "shell", "workspaces", "home.json"),
-      JSON.stringify({ schema_version: 16, ...withTerminal }),
+      JSON.stringify({
+        schema_version: WORKSPACE_SCHEMA_VERSION,
+        ...withTerminal,
+      }),
     );
     assert.deepEqual(await store.read("home"), {
       ok: true,
       value: {
         ok: true,
         layout: {
-          schema_version: 16,
+          schema_version: WORKSPACE_SCHEMA_VERSION,
           active_desk: "_default",
           desks: {
             _default: {
@@ -283,7 +288,10 @@ test("칸의 stack은 쓴 대로 읽히고, 보이던 tab의 kind가 빠져도 �
     });
     assert.deepEqual(await store.read("home"), {
       ok: true,
-      value: { ok: true, layout: { schema_version: 16, ...stacked } },
+      value: {
+        ok: true,
+        layout: { schema_version: WORKSPACE_SCHEMA_VERSION, ...stacked },
+      },
     });
 
     // 숨은 tab이 group 밖에 떨어져 있으면 저장하지 않는다.
@@ -299,7 +307,7 @@ test("칸의 stack은 쓴 대로 읽히고, 보이던 tab의 kind가 빠져도 �
     await writeFile(
       join(root, "shell", "workspaces", "home.json"),
       JSON.stringify({
-        schema_version: 16,
+        schema_version: WORKSPACE_SCHEMA_VERSION,
         ...desk(
           [tab("/t.md"), gone, tab("/x.md"), tab("/a.md"), tab("/b.md")],
           { tab: "/c.md", stack: ["/a.md", "/b.md", "/c.md"] },
@@ -366,57 +374,6 @@ test("폴더 밖으로 나가는 workspace key는 읽기와 쓰기 모두 거절
   });
 });
 
-test("quick 필드가 없는 파일도 읽히고, quick이 있는 파일은 쓴 대로 읽힌다", async () => {
-  await withRoot(async (root) => {
-    const dir = join(root, "shell", "workspaces");
-    await mkdir(dir, { recursive: true });
-    const desks = {
-      _default: {
-        label: "Main",
-        tabs: [
-          tab("/a.md"),
-          { kind: "project_settings", key: "project-settings" },
-        ],
-        selected_tab: "project-settings",
-        groups: [],
-        detached: [],
-      },
-    };
-    await writeFile(
-      join(dir, `${PROJECT}.json`),
-      JSON.stringify({ schema_version: 13, active_desk: "_default", desks }),
-    );
-    const store = createWorkspaceLayoutStore(root);
-    const old = await store.read(PROJECT);
-    assert.ok(old.ok && old.value?.ok);
-    assert.equal(old.value.layout.quick, undefined);
-    assert.deepEqual(
-      old.value.layout.desks._default?.tabs.map((item) => item.key),
-      ["/a.md", "project-settings"],
-    );
-
-    const quick = {
-      order: ["search", "terminal", "pin:app_x"],
-      apps: [{ app: "app_x" }],
-      hidden: ["search"],
-    };
-    const { schema_version: _, ...rest } = old.value.layout;
-    assert.deepEqual(await store.write(PROJECT, { ...rest, quick }), {
-      ok: true,
-      value: null,
-    });
-    const back = await store.read(PROJECT);
-    assert.ok(back.ok && back.value?.ok);
-    assert.deepEqual(back.value.layout.quick, quick);
-
-    const bad = await store.write(PROJECT, {
-      ...rest,
-      quick: { order: [], apps: [{}] },
-    });
-    assert.ok(!bad.ok && bad.error.code === "invalid_input");
-  });
-});
-
 test("browser 탭의 keep_alive는 쓴 대로 읽히고 없는 옛 탭도 읽힌다", async () => {
   await withRoot(async (root) => {
     const store = createWorkspaceLayoutStore(root);
@@ -446,7 +403,10 @@ test("browser 탭의 keep_alive는 쓴 대로 읽히고 없는 옛 탭도 읽힌
     });
     assert.deepEqual(await store.read("home"), {
       ok: true,
-      value: { ok: true, layout: { schema_version: 16, ...layout } },
+      value: {
+        ok: true,
+        layout: { schema_version: WORKSPACE_SCHEMA_VERSION, ...layout },
+      },
     });
   });
 });
@@ -500,7 +460,7 @@ test("판 13 layout의 commands는 core 가져오기가 성공하면 지금 판�
     assert.equal(afterWriteFailed.schema_version, 13);
     assert.deepEqual(afterWriteFailed.commands, commands);
 
-    // 2. 다음 시도에서 성공하면 core로 옮기고 판 15로 저장해 commands를 지운다.
+    // 2. 다음 시도에서 성공하면 core로 옮기고 지금 판으로 저장해 commands를 지운다.
     shouldSucceed = true;
     const second = await store.read(PROJECT);
     assert.ok(second.ok && second.value?.ok);
@@ -509,7 +469,7 @@ test("판 13 layout의 commands는 core 가져오기가 성공하면 지금 판�
     assert.equal(onDiskMigrated.schema_version, WORKSPACE_SCHEMA_VERSION);
     assert.equal("commands" in onDiskMigrated, false);
 
-    // 3. 판 15 write는 commands 필드를 거절한다.
+    // 3. 지금 판 write는 commands 필드를 거절한다.
     const rejected = await store.write(PROJECT, { ...base, commands });
     assert.ok(!rejected.ok && rejected.error.code === "invalid_input");
   });
@@ -543,7 +503,10 @@ test("leaf 하나의 bundle group은 label·group_id·collapsed와 함께 쓴 �
     });
     assert.deepEqual(await store.read("home"), {
       ok: true,
-      value: { ok: true, layout: { schema_version: 16, ...layout(bundle) } },
+      value: {
+        ok: true,
+        layout: { schema_version: WORKSPACE_SCHEMA_VERSION, ...layout(bundle) },
+      },
     });
     const single = await store.write(
       "home",
@@ -555,7 +518,7 @@ test("leaf 하나의 bundle group은 label·group_id·collapsed와 함께 쓴 �
     await writeFile(
       join(root, "shell", "workspaces", "home.json"),
       JSON.stringify({
-        schema_version: 16,
+        schema_version: WORKSPACE_SCHEMA_VERSION,
         active_desk: "_default",
         desks: {
           _default: {

@@ -42,7 +42,7 @@ import {
 import {
   byTrayOrder,
   type ContributionPick,
-} from "../../desktop/settings/quick-launch/source.ts";
+} from "../../desktop/settings/shell/source.ts";
 import { shellIcons } from "../../icons/mod.ts";
 import type { AppConverter, AppRender } from "../../plugins/converters.ts";
 import { appRegistration } from "../../plugins/registry.ts";

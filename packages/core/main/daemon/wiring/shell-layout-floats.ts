@@ -7,7 +7,9 @@
 // 다른 판과 손상된 layout 파일은 건드리지 않는다. 다시 돌아도 같다(옮길 float이 없으면 아무것도 쓰지 않는다).
 import { readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { err, errorCode, ok, type Result } from "../../../../base/mod.ts";
+import { appPanelFloatRectsSetting } from "../../../config/shell-settings.ts";
 import type { DataStep } from "../../../storage/migration/mod.ts";
+import { rewriteSavedJson } from "./app-screen-steps.ts";
 import type { WiringFactory } from "./context.ts";
 
 const FLOATS_MAX = 20;
@@ -164,9 +166,78 @@ export const shellLayoutFloatsStep: DataStep = {
   },
 };
 
+function removeLayoutQuickLaunch(layout: Record<string, unknown>): boolean {
+  if (!isRecord(layout.desks)) return false;
+  if (layout.schema_version === 13 && Object.hasOwn(layout, "quick")) {
+    // Shell main still needs version 13 to import the project commands.
+    delete layout.quick;
+    return true;
+  }
+  if (layout.schema_version !== 16) return false;
+  delete layout.quick;
+  layout.schema_version = 17;
+  return true;
+}
+
+function removeSettingsQuickLaunch(settings: Record<string, unknown>): boolean {
+  const hasLaunch = Object.hasOwn(settings, "shell.app_launch");
+  if (!hasLaunch && !Object.hasOwn(settings, "shell.quick_launch"))
+    return false;
+
+  const launch = settings["shell.app_launch"];
+  if (isRecord(launch)) {
+    const setting = appPanelFloatRectsSetting;
+    const rects = Object.fromEntries(
+      Object.entries(launch).flatMap(([app, item]) =>
+        isRecord(item) && item.rect !== undefined ? [[app, item.rect]] : [],
+      ),
+    );
+    const parsed = setting.type.safeParse(rects);
+    if (parsed.success && Object.keys(parsed.data).length > 0) {
+      settings[setting.key] = parsed.data;
+    }
+  }
+  delete settings["shell.app_launch"];
+  delete settings["shell.quick_launch"];
+  return true;
+}
+
+export const removeQuickLaunchStep: DataStep = {
+  id: "shell.remove-quick-launch",
+  async run(root) {
+    try {
+      const folder = `${root}/shell/workspaces`;
+      const files = await readdir(folder, { withFileTypes: true }).catch(
+        (thrown: unknown) => {
+          if (errorCode(thrown) === "ENOENT") return [];
+          throw thrown;
+        },
+      );
+      for (const file of files) {
+        if (file.isFile() && file.name.endsWith(".json")) {
+          await rewriteSavedJson(
+            `${folder}/${file.name}`,
+            removeLayoutQuickLaunch,
+          );
+        }
+      }
+      await rewriteSavedJson(
+        `${root}/settings.json`,
+        removeSettingsQuickLaunch,
+      );
+      return ok(undefined);
+    } catch {
+      return err({
+        code: "unavailable",
+        message: "could not replace the old quick launch settings and layouts",
+      });
+    }
+  },
+};
+
 // `shell.app-panel-one-screen`(app-screen-steps) 뒤에 둔다: 그 step이 판 14 layout과 판 4 float 파일의 앱 panel 값을 옮긴 뒤에
 // desk float을 옮겨야 옮긴 float의 앱 panel도 새 모양이다.
 export const shellLayoutFloatsWiring: WiringFactory = () => ({
   name: "shell-layout-floats",
-  dataSteps: [shellLayoutFloatsStep],
+  dataSteps: [shellLayoutFloatsStep, removeQuickLaunchStep],
 });

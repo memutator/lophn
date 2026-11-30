@@ -1,9 +1,22 @@
 // SDK 판 메모 검사. 실행: node tools/check-sdk-notes.ts [root]
 // 내장 SDK와 지원 소스의 지금 판과 지원 하한(`lophn.supported_from`)마다 `migrate-sdk` skill의 메모 file이 있는지 본다.
+
+import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import process from "node:process";
+import { z } from "zod";
 
 import { SUPPORT_SOURCES } from "../packages/core/apps/packages/vendor.ts";
+import {
+  backendToCoreMessageSchema,
+  contractCompatible,
+  coreToBackendMessageSchema,
+  HOOK_INPUT,
+  HOOK_OUTPUT,
+  PLUGIN_CONTRACT_VERSION,
+  pluginDeclarationSchema,
+  SLOTS,
+} from "../packages/protocol/plugins/mod.ts";
 
 type Issue = { where: string; message: string };
 type Sdk = { folder: string; part: string; version: string; floor: unknown };
@@ -12,6 +25,8 @@ const NOTES = "packages/core/agent-workspaces/skills/migrate-sdk";
 const PLATFORM_UPDATE_DIR = "packages/core/agent-workspaces/skills/update";
 const PLATFORM_NOTES_MANIFEST = `${PLATFORM_UPDATE_DIR}/platform-notes.json`;
 const PLATFORM_NOTES_DIR = `${PLATFORM_UPDATE_DIR}/notes`;
+const PLUGIN_PART = "plugin";
+const PLUGIN_LOCK = "packages/protocol/plugins/contract.lock.json";
 const TEMPLATE_APP = "packages/core/apps/packages/template/app";
 const SAMPLE_APP_DECLARATION = "tests/support/app/sample/lophn.ts.tmpl";
 // `name: "@lophn/<part>", version: "x.y.z"`(선언)와 `sdk/<part>/x.y.z`(file: 의존, 지침의 경로).
@@ -116,7 +131,8 @@ export async function checkSdkNotes(root: string): Promise<Issue[]> {
     }
   }
 
-  const known = new Map(sdks.map((sdk) => [sdk.part, sdk]));
+  const known = new Map<string, unknown>(sdks.map((sdk) => [sdk.part, sdk]));
+  known.set(PLUGIN_PART, null);
   for (const file of [...files].sort()) {
     if (file === "SKILL.md") continue;
     const where = `${NOTES}/${file}`;
@@ -154,8 +170,104 @@ export async function checkSdkNotes(root: string): Promise<Issue[]> {
     }
   }
   issues.push(...(await checkTemplatePins(root, sdks)));
+  issues.push(...checkPluginContract(files));
+  issues.push(...(await checkPluginLock(root)));
   issues.push(...(await checkPlatformNotes(root)));
   return issues;
+}
+
+// plugin code가 기대는 schema의 JSON Schema를 이은 글의 hash다. 주석과 내부 구현은 들지 않는다. key 순서는 hash에 들지 않는다.
+export function pluginContractHash(): string {
+  const schema = (type: z.ZodType, io: "input" | "output") =>
+    z.toJSONSchema(type, { io, unrepresentable: "any" });
+  const byName = (o: Record<string, z.ZodType>) =>
+    Object.keys(o)
+      .sort()
+      .map((name) => [name, schema(o[name], "output")]);
+  const parts = [
+    schema(pluginDeclarationSchema, "input"),
+    schema(coreToBackendMessageSchema, "output"),
+    schema(backendToCoreMessageSchema, "output"),
+    byName(
+      Object.fromEntries(
+        Object.entries(SLOTS).map(([name, def]) => [name, def.props]),
+      ),
+    ),
+    byName(HOOK_INPUT),
+    byName(HOOK_OUTPUT),
+  ];
+  const sorted = (value: unknown): unknown =>
+    Array.isArray(value)
+      ? value.map(sorted)
+      : value !== null && typeof value === "object"
+        ? Object.fromEntries(
+            Object.entries(value)
+              .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+              .map(([key, one]) => [key, sorted(one)]),
+          )
+        : value;
+  return createHash("sha256")
+    .update(JSON.stringify(sorted(parts)))
+    .digest("hex");
+}
+
+// plugin 계약 판의 메모: 지금 판과 하한(`<MAJOR>.0.0`, `contractCompatible`이 받는 가장 낮은 판)의 `plugin-<x.y.z>.md`가 있어야 한다.
+function checkPluginContract(files: Set<string>): Issue[] {
+  const floor = `${PLUGIN_CONTRACT_VERSION.split(".")[0]}.0.0`;
+  const issues: Issue[] = [];
+  if (!contractCompatible(floor, PLUGIN_CONTRACT_VERSION)) {
+    issues.push({
+      where: "packages/protocol/plugins/declaration.ts",
+      message: `PLUGIN_CONTRACT_VERSION ${PLUGIN_CONTRACT_VERSION}이 x.y.z가 아니다.`,
+    });
+    return issues;
+  }
+  for (const [version, why] of [
+    [PLUGIN_CONTRACT_VERSION, "지금 판"],
+    [floor, "지원 하한"],
+  ]) {
+    if (!files.has(`${PLUGIN_PART}-${version}.md`)) {
+      issues.push({
+        where: "packages/protocol/plugins/declaration.ts",
+        message: `plugin 계약 ${why} ${version}에 메모가 없다. ${NOTES}/${PLUGIN_PART}-${version}.md를 더한다(바뀐 점, Breaking 여부, 앞 판에서 옮기는 code before/after. 앞 메모를 본뜬다).`,
+      });
+    }
+  }
+  return issues;
+}
+
+// lock은 사람이 손으로 고친다. check가 고쳐 주지 않는다.
+async function checkPluginLock(root: string): Promise<Issue[]> {
+  const where = PLUGIN_LOCK;
+  let lock: { version?: unknown; sha256?: unknown };
+  try {
+    lock = JSON.parse(await readFile(`${root}/${where}`, "utf8"));
+  } catch {
+    return [
+      {
+        where,
+        message: `lock이 없거나 JSON이 아니다. {"version": "${PLUGIN_CONTRACT_VERSION}", "sha256": "${pluginContractHash()}"}를 적는다.`,
+      },
+    ];
+  }
+  const sha256 = pluginContractHash();
+  if (lock.version !== PLUGIN_CONTRACT_VERSION) {
+    return [
+      {
+        where,
+        message: `lock의 판 ${String(lock.version)}이 PLUGIN_CONTRACT_VERSION ${PLUGIN_CONTRACT_VERSION}과 다르다: lock을 새 판과 hash(${sha256})로 고친다.`,
+      },
+    ];
+  }
+  if (lock.sha256 !== sha256) {
+    return [
+      {
+        where,
+        message: `계약이 바뀌었다: PLUGIN_CONTRACT_VERSION을 올리고 plugin-<x.y.z>.md 메모를 쓰고 lock을 {"version", "sha256": "${sha256}"}로 고친다. (판을 올리지 않아도 되는 바뀜이면 lock의 sha256만 고친다.)`,
+      },
+    ];
+  }
+  return [];
 }
 
 // 설치는 packages/sdk의 지금 판 하나만 data root에 깐다. template과 e2e 샘플 앱이 다른 판을 걸면

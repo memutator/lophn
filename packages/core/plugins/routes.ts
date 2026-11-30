@@ -10,6 +10,7 @@ import {
   pluginsReload,
   pluginsReport,
   pluginsSetEnabled,
+  pluginsSlots,
   pluginsStatus,
   pluginsTrust,
   pluginsUntrust,
@@ -25,6 +26,7 @@ import type { PluginHost } from "./host.ts";
 import type { PluginLifecycle } from "./lifecycle.ts";
 import type { PluginFailures, PluginLogs } from "./records.ts";
 import type { PluginReports } from "./reports.ts";
+import { slotsHandler } from "./slots.ts";
 import type { PluginValues } from "./values.ts";
 
 // `plugins/*` route의 처리기다. 사람의 신뢰를 쓰는 길(trust·untrust)과 기계가 가진 plugin의 code와 값(bundle·report·values·action)은
@@ -311,6 +313,7 @@ export function createPluginRoutes(deps: PluginRouteDeps): {
       [key(pluginsStatus), status],
       [key(pluginsFailures), failures],
       [key(pluginsLogs), logs],
+      [key(pluginsSlots), slotsHandler(deps.reports)],
       [key(pluginsValues), values],
       [key(pluginsBundle), bundle],
     ],

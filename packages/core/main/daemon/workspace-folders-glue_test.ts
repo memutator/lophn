@@ -51,11 +51,12 @@ test("project·app session의 rewind 쓰기 폴더는 자기 그릇의 폴더뿐
     `/data/apps/${APP}/tools`,
     `/data/apps/${APP}/artifacts`,
   ]);
-  // home은 자기 skills/, tools/, 전역 개인 skill 보관소만 쓴다
+  // home은 자기 skills/, tools/, 전역 개인 skill 보관소와 plugin 폴더만 쓴다
   assert.deepStrictEqual(workspaceFoldersOf({ sql }, "/data", "ses_home"), [
     "/data/home/skills",
     "/data/home/tools",
     "/data/skills",
+    "/data/plugins",
   ]);
   assert.deepStrictEqual(
     workspaceFoldersOf({ sql }, "/data", "ses_missing"),

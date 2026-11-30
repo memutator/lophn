@@ -48,6 +48,7 @@ import {
   type WorkspaceFiles,
   workspaceData,
 } from "../../agent-workspaces/workspace/workspace-data.ts";
+import { deploymentsOf } from "../../lophn-agent/extensions/deployments.ts";
 import {
   createMcpToolkit,
   type McpKit,
@@ -77,7 +78,6 @@ import {
   type Compactor,
   createCompactor,
 } from "../../lophn-agent/session/compactor.ts";
-import { deploymentsOf } from "../../lophn-agent/extensions/deployments.ts";
 import { withPublicOnly } from "../../lophn-agent/tools/app-public.ts";
 import {
   createAppToolkit,
@@ -86,6 +86,7 @@ import {
 import { loadLocalTools } from "../../lophn-agent/tools/local-tools.ts";
 import { fileResultSpill } from "../../lophn-agent/tools/spill.ts";
 import { createBuiltinToolkit } from "../../lophn-agent/tools/toolkit.ts";
+import { PLUGINS_FOLDER } from "../../plugins/folder.ts";
 import { agentTools } from "../agent-tools.ts";
 import type { CoreCalls } from "./main.ts";
 
@@ -144,6 +145,7 @@ function workspaceFiles(): WorkspaceFiles {
         ? null
         : workspaceDataSkillsFolder(root, workspace as never),
     globalSkillsFolder: () => (root === null ? null : globalSkillsFolder(root)),
+    pluginsFolder: () => (root === null ? null : `${root}/${PLUGINS_FOLDER}`),
     toolsFolder: (workspace) =>
       root === null ? null : workspaceDataToolsFolder(root, workspace as never),
     dataFolder: (workspace) =>

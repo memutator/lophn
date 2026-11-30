@@ -1505,6 +1505,39 @@ flows:
     crosses_process: false
     docs: [architecture/agent-definition.md]
 
+  - id: skill-write-plugin
+    title: 사람이나 Home의 agent가 /write-plugin 또는 skill.read로 plugin 작성·수정 안내 skill을 읽는다
+    actor: person
+    entries: [skill:write-plugin]
+    uses: [route:messages/send, tool:skill.read, route:plugins/slots, route:plugins/reload, route:plugins/status, route:plugins/failures, route:plugins/logs]
+    boundary: [agent-workspaces, agent-tools]
+    code:
+      - packages/core/agent-workspaces/skills/write-plugin/
+      - packages/core/lophn-agent/extensions/skill-read.ts
+      - packages/core/lophn-agent/tools/bundles/skill.ts
+      - packages/protocol/lophn-agent/skill-settings.ts
+    steps:
+      - 사람이 composer에 /write-plugin과 글을 치거나 말로 요청하면 agent가 skill.read로 write-plugin 본문을 읽는다(home만 menu true)
+      - 본문(폴더와 plugin.json, ui·backend 입구, 다시 싣기와 승인, 상태·실패·log 읽기, 빼고 다시 해 보기, 계약 판)을 tool 결과로 주고, slot 표는 slots.md, harness 붙이기는 harness.md를 skill.read path로 읽는다
+      - 쓰는 곳은 Home workspace 정보의 Plugins folder다. project·앱 session은 쓰지 못하고 Home에 넘긴다
+    outcomes:
+      - id: loaded
+        observe: [response]
+      - id: not-available
+        code: forbidden
+        when: 선언되지 않은 workspace 종류(project, 앱)이거나 turn의 skill 목록에 없다
+        observe: [response]
+      - id: not-found
+        code: not_found
+        when: turn 목록에는 있었지만 판에 그 이름이 없다(첫 읽기 전에 사라졌다), 또는 path가 가리키는 딸린 file이 없다
+        observe: [response]
+      - id: unavailable
+        code: unavailable
+        when: 본문이나 딸린 .md를 온전히 읽지 못했다
+        observe: [response]
+    crosses_process: false
+    docs: [architecture/agent-definition.md, products/roadmap/plugin.md]
+
   - id: skill-deploy-skill
     title: 사람이나 agent가 /deploy-skill 또는 skill.read로 앱 skill 배포 안내 skill을 읽는다
     actor: person

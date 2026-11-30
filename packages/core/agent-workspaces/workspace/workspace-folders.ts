@@ -27,6 +27,8 @@ export type WorkspaceFacts = {
   skillsFolder: string | null;
   // 전역 개인 skill 보관소(`<data>/skills`) 절대 경로. Home session만 쓴다(아래 workspaceScope)
   globalSkillsFolder?: string | null;
+  // 기계의 plugin 폴더(`<data>/plugins`) 절대 경로. Home session만 쓴다(아래 workspaceScope). 쓸 수 있어도 사람이 승인하기 전에는 아무것도 돌지 않는다.
+  pluginsFolder?: string | null;
   // workspace의 `tools/` 절대 경로. Home·project·앱 workspace의 session이 쓴다(아래 workspaceScope)
   toolsFolder?: string | null;
   // workspace의 `artifacts/` 절대 경로. project·앱 workspace의 session이 쓴다(아래 workspaceScope)
@@ -49,11 +51,12 @@ export type FolderScope = {
 export function workspaceScope(facts: WorkspaceFacts): FolderScope {
   const { workspace } = facts;
   if (workspace === null) {
-    // home은 project 폴더를 읽기만 하고 자기 `skills/`, `tools/`, 전역 개인 skill 보관소만 쓴다.
+    // home은 project 폴더를 읽기만 하고 자기 `skills/`, `tools/`, 전역 개인 skill 보관소, plugin 폴더만 쓴다.
     const writable = [
       ...(facts.skillsFolder === null ? [] : [facts.skillsFolder]),
       ...(facts.toolsFolder ? [facts.toolsFolder] : []),
       ...(facts.globalSkillsFolder ? [facts.globalSkillsFolder] : []),
+      ...(facts.pluginsFolder ? [facts.pluginsFolder] : []),
     ];
     return {
       read: [

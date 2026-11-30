@@ -1,4 +1,4 @@
-// `lophn plugin list|status|trust|untrust|enable|disable|reload|failures|logs`: 기계가 가진 plugin(`<data root>/plugins/<id>/`)을 보고 다룬다.
+// `lophn plugin list|status|trust|untrust|enable|disable|reload|failures|logs|slots`: 기계가 가진 plugin(`<data root>/plugins/<id>/`)을 보고 다룬다.
 // 믿음(trust·untrust)은 사람만 준다. agent가 부르면 core가 forbidden으로 거절한다.
 import { z } from "zod";
 import { err, ok } from "../../base/mod.ts";
@@ -10,6 +10,7 @@ import {
   pluginsLogs,
   pluginsReload,
   pluginsSetEnabled,
+  pluginsSlots,
   pluginsStatus,
   pluginsTrust,
   pluginsUntrust,
@@ -233,6 +234,29 @@ const logs = defineCommand({
   },
 });
 
+const slots = defineCommand({
+  name: "plugin.slots",
+  summary: "Read the slots a plugin can fill",
+  description:
+    "Read every slot (a place in the screen): its form, whether it adds or changes, who may fill it (machine plugin, app), the props a component receives as JSON Schema, and which contributions are standing in it now with their state (on, fallback, off). live is empty when no window is attached. Read it before writing a plugin ui.",
+  input: z.strictObject({}),
+  effect: "read",
+  routes: [pluginsSlots],
+  workspaces: WORKSPACE_KINDS,
+  run: async (_input, ctx) => {
+    const read = await ctx.core.read(pluginsSlots, {});
+    if (!read.ok) return read;
+    const fallbacks = read.value.slots.filter((s) =>
+      s.live.some((l) => l.state === "fallback"),
+    ).length;
+    return ok({
+      summary: `${read.value.slots.length} slots, ${fallbacks} with a fallback`,
+      content: read.value,
+      arrayKeys: ["slots"],
+    });
+  },
+});
+
 export const PLUGIN_COMMANDS = [
   list,
   status,
@@ -243,4 +267,5 @@ export const PLUGIN_COMMANDS = [
   reload,
   failures,
   logs,
+  slots,
 ];

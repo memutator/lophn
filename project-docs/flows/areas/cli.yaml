@@ -647,6 +647,7 @@ links:
   - {entry: "cli:plugin.status", flow: plugin-read}
   - {entry: "cli:plugin.failures", flow: plugin-read}
   - {entry: "cli:plugin.logs", flow: plugin-read}
+  - {entry: "cli:plugin.slots", flow: plugin-slots-read}
   - {entry: "cli:plugin.trust", flow: plugin-trust}
   - {entry: "cli:plugin.untrust", flow: plugin-trust}
   - {entry: "cli:plugin.enable", flow: plugin-enable}

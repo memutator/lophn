@@ -26,7 +26,7 @@ files:
       - workspace-file-scope:app
       - workspace-file-scope:home
       - workspace-file-scope:home-called
-    note: workspaceScope의 read·write 목록과 base
+    note: workspaceScope의 read·write 목록과 base. plugins 폴더는 home만 쓰고 project·앱 범위에는 없다
 
   - path: packages/core/agent-workspaces/workspace/workspace-info_test.ts
     covers: [workspace-file-scope:app, workspace-info:full]

@@ -758,19 +758,19 @@ flows:
       - packages/core/agent-workspaces/workspace/data-folder.ts
     steps:
       - "turn 시작에 core 읽기(agent 자격)로 workspace 재료를 모은다. project는 projects/get으로 폴더를, 앱은 apps/get으로 source와 더한 폴더를 읽는다. home은 projects/list와 apps/list로 등록된 모든 project 폴더와 앱 목록을 읽는다. 모든 종류가 agents/list를 읽는다"
-      - "project와 앱은 skills·artifacts 폴더를, project는 또 workflows 폴더를, home은 skills 폴더를 없으면 만든다. 만들지 못한 폴더는 범위에서 뺀다. 팀(a2a/session_list)과 앱 도움말 재료(tool_index, usage, packages/list)는 실패하면 빈 값이다"
+      - "project와 앱은 skills·artifacts 폴더를, project는 또 workflows 폴더를, home은 skills 폴더와 plugins 폴더(`<data>/plugins`)를 없으면 만든다. 만들지 못한 폴더는 범위에서 뺀다. 팀(a2a/session_list)과 앱 도움말 재료(tool_index, usage, packages/list)는 실패하면 빈 값이다"
       - "workspaceScope가 종류별 read·write 목록과 base(상대 경로의 기준)를 정한다. 사람의 폴더(project 폴더, 앱 source와 더한 폴더)가 목록 앞에 오고 base는 그 첫 폴더다. 사람의 폴더가 없으면 base는 workspace data 폴더고 목록에는 들지 않는다"
       - "projects/get, apps/get, projects/list, apps/list, agents/list 중 하나라도 실패하면 범위를 정하지 않고 그 오류를 run-loop에 돌려준다"
-      - "home이 다른 workspace가 부른 것이면 등록된 project 폴더는 읽기 범위에서 뺀다. 직접 연 home은 등록된 project 폴더를 읽기만 연다. 어느 home이든 자기 skills 폴더는 읽고 쓴다"
+      - "home이 다른 workspace가 부른 것이면 등록된 project 폴더는 읽기 범위에서 뺀다. 직접 연 home은 등록된 project 폴더를 읽기만 연다. 어느 home이든 자기 skills 폴더와 plugins 폴더는 읽고 쓴다"
       - "memory는 ledger의 항목이라 어느 종류의 file tool 범위에도 들지 않는다. memory tool(tool-agent-memory)만 쓴다"
       - "앱 data·release 사본과 agent 정의 폴더는 어느 종류에도 열지 않는다. tool-results 폴더는 withToolResults가 읽기 칸(results)에만 더한다"
     outcomes:
       - id: home
         observe: ["disk:<data>/home/skills", "response"]
-        when: "직접 연 home session(workspace 없음)이다. 읽기는 등록된 모든 project 폴더와 home의 skills·tools 폴더·전역 개인 skill 보관소(`<data>/skills`)이고 쓰기는 home의 skills·tools 폴더와 전역 개인 skill 보관소뿐이다"
+        when: "직접 연 home session(workspace 없음)이다. 읽기는 등록된 모든 project 폴더와 home의 skills·tools 폴더·전역 개인 skill 보관소(`<data>/skills`)·plugins 폴더(`<data>/plugins`)이고 쓰기는 home의 skills·tools 폴더와 전역 개인 skill 보관소, plugins 폴더뿐이다. project·앱 session의 범위에는 plugins 폴더가 없다"
       - id: home-called
         observe: ["disk:<data>/home/skills", "disk:<data>/skills", "response"]
-        when: "다른 workspace session이 부른 home이다. 등록된 project 폴더는 읽지 못하고 home의 skills·tools 폴더와 전역 개인 skill 보관소만 읽고 쓴다"
+        when: "다른 workspace session이 부른 home이다. 등록된 project 폴더는 읽지 못하고 home의 skills·tools 폴더와 전역 개인 skill 보관소, plugins 폴더만 읽고 쓴다"
       - id: project
         observe: ["disk:<data>/projects/<prj>/{workflows,skills,artifacts}", "response"]
         when: "project workspace다. 사람의 폴더와 workflows·skills·artifacts가 읽고 쓰는 범위다. 못 만든 폴더는 빠지고, 팀이나 도움말 재료 읽기가 실패해도 범위는 정해진다"

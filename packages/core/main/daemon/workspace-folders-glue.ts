@@ -5,17 +5,18 @@ import type { Sql } from "../../../protocol/server/mod.ts";
 import { artifactsFolder } from "../../../protocol/projects/mod.ts";
 import { workflowsFolder } from "../../../protocol/workflows/paths.ts";
 import {
-  type FolderScope,
-  type WorkspaceFacts,
-  workspaceScope,
-} from "../../agent-workspaces/workspace/workspace-folders.ts";
-import {
   globalSkillsFolder,
   workspaceDataFolder,
   workspaceDataSkillsFolder,
   workspaceDataToolsFolder,
 } from "../../agent-workspaces/workspace/data-folder.ts";
+import {
+  type FolderScope,
+  type WorkspaceFacts,
+  workspaceScope,
+} from "../../agent-workspaces/workspace/workspace-folders.ts";
 import { appFolderPaths, appSourcePath } from "../../apps/lookups.ts";
+import { PLUGINS_FOLDER } from "../../plugins/folder.ts";
 import {
   activeProjectFolderPaths,
   projectFolderPaths,
@@ -111,6 +112,7 @@ function scopeOf(
     skillsFolder: workspaceDataSkillsFolder(dataRoot, workspace as never),
     globalSkillsFolder:
       workspace === null ? globalSkillsFolder(dataRoot) : null,
+    pluginsFolder: workspace === null ? `${dataRoot}/${PLUGINS_FOLDER}` : null,
     toolsFolder: workspaceDataToolsFolder(dataRoot, workspace as never),
     artifactsFolder:
       workspace === null ? null : artifactsFolder(dataRoot, workspace),

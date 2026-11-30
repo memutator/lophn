@@ -20,6 +20,21 @@ flows:
     crosses_process: false
     docs: [architecture/plugin.md, architecture/observability.md]
 
+  - id: plugin-slots-read
+    title: agent가 plugin이 설 수 있는 slot과 지금 어느 기여가 서 있는지 읽는다
+    actor: agent
+    entries: [route:plugins/slots]
+    boundary: [plugin-host, core-api]
+    code: [packages/core/plugins/slots.ts, packages/core/plugins/routes.ts, packages/core/plugins/reports.ts, packages/protocol/plugins/slots.ts]
+    steps:
+      - "slot을 이름 순으로 돌며 꼴, 더함·바꿈, 설 수 있는 주인, component가 받는 값(JSON Schema)을 낸다. 받는 값은 host가 검사한 뒤의 값이고 JSON Schema로 못 적는 칸(함수)은 `{}`다."
+      - "`live`는 창들의 마지막 등록 보고를 (slot, plugin, 기여)마다 하나로 모은다. 한 창이라도 fallback이면 fallback, 아니고 하나라도 on이면 on, 아니면 off다. 창이 없으면 비어 있고 slot 정의는 그대로 나온다."
+    outcomes:
+      - id: ok
+        observe: [response]
+    crosses_process: false
+    docs: [products/roadmap/plugin.md]
+
   - id: plugin-values-read
     title: 사람의 창이 값만 내는 자리의 값(plugin backend와 앱이 낸 것)을 읽는다
     actor: person
@@ -336,5 +351,4 @@ flows:
     docs: [architecture/harness-gui.md, architecture/plugin.md, products/roadmap/plugin.md]
 
 links: []
-ignore:
-  - {entry: "route:plugins/slots", reason: "handler는 `plugin-authoring`이 단다"}
+ignore: []

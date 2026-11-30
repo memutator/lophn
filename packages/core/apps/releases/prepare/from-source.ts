@@ -22,6 +22,10 @@ import {
   type Result,
   signalTree,
 } from "../../../../base/mod.ts";
+import type {
+  AppDeclaration,
+  ScreenDeclaration,
+} from "../../../../protocol/apps/declaration/mod.ts";
 import { appStagingFolder } from "../../../../protocol/apps/mod.ts";
 import {
   platformEntry,
@@ -203,28 +207,13 @@ const PHONE_MANIFEST = /^screens\/([^/]+)\/phone\.json$/;
 const PHONE_BUILD_PACKAGE =
   /^(@lophn\/(ui-native|app-ui-native)|react-native(-.*)?|@react-native\/.*|expo(-.*)?|@expo\/.*|lucide-react-native)$/;
 
-// 선언의 폰 화면(`places: ["phone"]`)과 build가 지은 폰 화면(`screens/<key>/phone.json`)이 양쪽으로 맞는지 본다.
-// 문제가 없으면 null, 있으면 agent가 읽고 고칠 한 줄이다. 선언의 다른 모양 오류는 뒤의 선언 검사가 알린다.
-function phoneScreenProblem(
-  declarationJson: string,
-  assets: readonly { path: string }[],
-  manifest: PackageManifest,
+function legacyPhoneScreenProblem(
+  screens: readonly ScreenDeclaration[],
+  built: readonly string[],
 ): string | null {
-  let declared: { key: string; path: unknown }[] = [];
-  try {
-    const screens = (JSON.parse(declarationJson) as { screens?: unknown })
-      .screens;
-    if (Array.isArray(screens)) {
-      declared = screens.filter(
-        (screen) =>
-          Array.isArray(screen?.places) && screen.places.includes("phone"),
-      );
-    }
-  } catch {
-    // 선언 검사가 알린다.
-  }
-  const built = assets.flatMap(
-    (file) => PHONE_MANIFEST.exec(file.path)?.slice(1, 2) ?? [],
+  const declared = screens.filter(
+    (screen) =>
+      Array.isArray(screen?.places) && screen.places.includes("phone"),
   );
   for (const screen of declared) {
     const path = `/screens/${screen.key}/index.html`;
@@ -240,7 +229,58 @@ function phoneScreenProblem(
       return `src/screens/${key}/phone.tsx is not a declared phone screen. Declare a screen with key ${key}, places ["phone"] and path /screens/${key}/index.html in lophn.ts, or remove the file.`;
     }
   }
-  if (built.length > 0) {
+  return null;
+}
+
+function screenBuildProblem(
+  declaration: unknown,
+  files: Awaited<ReturnType<typeof readBuiltScreens>>,
+  manifest: PackageManifest,
+): string | null {
+  const app = declaration as Partial<AppDeclaration> | null;
+  const phone = files.assets.flatMap(
+    (file) => PHONE_MANIFEST.exec(file.path)?.slice(1, 2) ?? [],
+  );
+  const legacy = Array.isArray(app?.screens) ? app.screens : [];
+  if (legacy.length > 0 || (app !== null && Object.hasOwn(app, "keys"))) {
+    const problem = legacyPhoneScreenProblem(legacy, phone);
+    if (problem !== null) return problem;
+  } else {
+    const desktop = new Set(
+      files.screens.map(({ path }) => path.split("/")[1]!),
+    );
+    const declaredDesktop = new Set<string>();
+    const declaredPhone = new Set<string>();
+    const components = Array.isArray(app?.components) ? app.components : [];
+    for (const screen of [app?.screen, ...components]) {
+      if (typeof screen?.path !== "string") continue;
+      const dir = screen.path.split("/")[2]!;
+      if (!desktop.has(dir)) {
+        return `${screen.path} has no src/screens/${dir}/main.tsx. Write the screen there or remove it from lophn.ts.`;
+      }
+      declaredDesktop.add(dir);
+    }
+    for (const screen of Array.isArray(app?.phone_screens)
+      ? app.phone_screens
+      : []) {
+      if (typeof screen?.key !== "string") continue;
+      if (!phone.includes(screen.key)) {
+        return `The phone screen ${screen.key} has no src/screens/${screen.key}/phone.tsx. Write the screen there or remove it from lophn.ts.`;
+      }
+      declaredPhone.add(screen.key);
+    }
+    for (const dir of desktop) {
+      if (!declaredDesktop.has(dir)) {
+        return `src/screens/${dir}/main.tsx has no declared screen or component. Declare it in lophn.ts or remove the file.`;
+      }
+    }
+    for (const dir of phone) {
+      if (!declaredPhone.has(dir)) {
+        return `src/screens/${dir}/phone.tsx has no declared phone screen. Declare it in phone_screens in lophn.ts or remove the file.`;
+      }
+    }
+  }
+  if (phone.length > 0) {
     const misplaced = Object.keys(manifest.dependencies ?? {}).filter((name) =>
       PHONE_BUILD_PACKAGE.test(name),
     );
@@ -391,12 +431,12 @@ export async function prepareFromSource(
       );
     }
     const screens = await readBuiltScreens(staging);
-    const phoneProblem = phoneScreenProblem(
-      evaluated.stdout,
-      screens.assets,
+    const screenProblem = screenBuildProblem(
+      declared,
+      screens,
       manifest as PackageManifest,
     );
-    if (phoneProblem !== null) return fail(phoneProblem);
+    if (screenProblem !== null) return fail(screenProblem);
     if (aborted()) return fail("cancelled");
 
     // 폰 backend도 신뢰된 child가 묶고(`phone-backend/main.ts`) 선언한 handler와 맞는지 실어 본다. 묶는 데 staging의

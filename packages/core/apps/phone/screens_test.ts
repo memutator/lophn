@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { ok, err } from "../../../base/mod.ts";
+import { err, ok } from "../../../base/mod.ts";
+import { appPhoneScreens } from "../../../protocol/apps/phone.ts";
 import {
   PERMISSIONS_PHONE_KIND_STEPS,
   permissionsSchemaSteps,
@@ -12,7 +13,6 @@ import {
 import { appsSchemaSteps } from "../registration/schema.ts";
 import { releasesSchemaSteps } from "../releases/schema.ts";
 import { createScreenFileDeps } from "../screens/mod.ts";
-import { appPhoneScreens } from "../../../protocol/apps/phone.ts";
 import { readPhoneScreens } from "./screens.ts";
 
 const id = (prefix: string, letter: string) =>
@@ -60,15 +60,14 @@ test("phone_screens는 보관한 앱, 켜진 release 없는 앱, phone 아닌 �
     const phone = (key: string) => ({
       key,
       label: key,
-      path: `/${key}`,
-      places: ["phone"],
+      path: `/screens/${key}/index.html`,
     });
     let n = 0;
     const add = (
       app: string,
       status: "active" | "archived",
       release: string,
-      screens: unknown[],
+      phoneScreens: unknown[],
       runsOn?: string[],
     ) => {
       n += 1;
@@ -90,7 +89,7 @@ test("phone_screens는 보관한 앱, 켜진 release 없는 앱, phone 아닌 �
         release === "active" ? "2026-01-01T00:00:00.000Z" : null,
         JSON.stringify({
           icon: "lucide:star",
-          screens,
+          phone_screens: phoneScreens,
           ...(runsOn ? { runs_on: runsOn } : {}),
         }),
       );
@@ -102,14 +101,11 @@ test("phone_screens는 보관한 앱, 켜진 release 없는 앱, phone 아닌 �
       phone("broken"),
       phone("../../../outside"),
       phone("linked"),
-      { ...phone("desk"), places: ["tab"] },
     ]);
     add(second, "active", "active", [phone("main")]);
     add(id("app", "c"), "archived", "active", [phone("main")]);
     add(id("app", "d"), "active", "prepared", [phone("main")]);
-    add(id("app", "e"), "active", "active", [
-      { ...phone("main"), places: ["tab"] },
-    ]);
+    add(id("app", "e"), "active", "active", []);
     // 폰에서도 도는 앱: backend.json이 있으면 싣고, 없으면 그 앱을 뺀다.
     const synced = id("app", "f");
     const broken = id("app", "g");
@@ -231,8 +227,8 @@ test("phone_screens의 phone_capabilities는 선언했고 active grant가 있는
       "b".repeat(64),
       "d".repeat(64),
       JSON.stringify({
-        screens: [
-          { key: "main", label: "main", path: "/main", places: ["phone"] },
+        phone_screens: [
+          { key: "main", label: "main", path: "/screens/main/index.html" },
         ],
       }),
       JSON.stringify({

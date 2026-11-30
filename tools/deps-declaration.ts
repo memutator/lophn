@@ -13,6 +13,9 @@ const CONTRACT_FILES = new Set([
   "packages/protocol/apps/declaration/tools.ts",
   "packages/protocol/apps/declaration/uses.ts",
   "packages/protocol/apps/declaration/value.ts",
+  "packages/protocol/apps/declaration/plugin.ts",
+  "packages/protocol/apps/declaration/surfaces.ts",
+  "packages/protocol/apps/declaration/upgrade.ts",
 ]);
 
 type Report = (

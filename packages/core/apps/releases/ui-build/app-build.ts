@@ -10,10 +10,9 @@ import { copyFile, mkdir, readdir, realpath, rm } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
 import * as esbuild from "esbuild";
+import { SCREEN_FOLDER } from "../../../../protocol/apps/declaration/scope.ts";
 import { buildPhoneScreen, describeBuildFailure } from "./phone/build.ts";
 import { stagingGuard } from "./staging-guard.ts";
-
-const SCREEN_KEY = /^[a-z0-9][a-z0-9-]*$/;
 
 async function buildDesktopScreen(base: string, screen: string, out: string) {
   await esbuild.build({
@@ -57,7 +56,7 @@ const screenDirs = await readdir(join(base, "src/screens"), {
   throw thrown;
 });
 for (const entry of screenDirs) {
-  if (entry.isDirectory() && SCREEN_KEY.test(entry.name)) {
+  if (entry.isDirectory() && SCREEN_FOLDER.test(entry.name)) {
     screens.push({
       key: entry.name,
       files: await readdir(join(base, "src/screens", entry.name)),

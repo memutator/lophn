@@ -2,41 +2,12 @@
 // Zod·node·npm·IO·앱 코드 실행이 없다.
 // no-input hash의 정규 JSON null은 tool·schema·release 결합을 대신하지 않는다.
 
-import {
-  APP_ID,
-  type AppDeclaration,
-  type CommandDeclaration,
-  asJson,
-  DECLARATION_KEYS,
-  DECLARATION_REQUIRED_KEYS,
-  type AppKeyDeclaration,
-  type DeclarationOptions,
-  type EventDeclaration,
-  exactKeys,
-  invalid,
-  isObject,
-  type JsonValue,
-  lengthOf,
-  LOCAL_SYNC_POLICY,
-  nonBlank,
-  type PermissionKind,
-  type PermissionRequirement,
-  type RunsOn,
-  type ScreenDeclaration,
-  type SDKDependency,
-  singleLine,
-  type SkillDeclaration,
-  type SubscriptionDeclaration,
-  type SyncDeclaration,
-  type WidgetDeclaration,
-  WIDGET_KEY_PATTERN,
-  WIDGETS_MAX,
-  LOPHN_EVENT_SOURCE,
-  subscriptionHandlerName,
-  type ValidationResult,
-} from "./types.ts";
 import { normalizeJson, sortBy, unique } from "./json.ts";
+import { validatePlugin } from "./plugin.ts";
+import { iconPath, permissionScope, scopeKey } from "./scope.ts";
+import { validateSurfaces } from "./surfaces.ts";
 import {
+  keyChordOk,
   objectSchema,
   TOOL_NAME,
   validateLayers,
@@ -44,8 +15,42 @@ import {
   validateSealedSyncTo,
   validateSync,
 } from "./tools.ts";
+import {
+  APP_ID,
+  type AppDeclaration,
+  type AppKeyDeclaration,
+  asJson,
+  type CommandDeclaration,
+  DECLARATION_KEYS,
+  DECLARATION_REQUIRED_KEYS,
+  type DeclarationOptions,
+  type EventDeclaration,
+  exactKeys,
+  invalid,
+  isObject,
+  type JsonValue,
+  LOCAL_SYNC_POLICY,
+  LOPHN_EVENT_SOURCE,
+  lengthOf,
+  nonBlank,
+  type PermissionKind,
+  type PermissionRequirement,
+  type PhoneScreenDeclaration,
+  type RunsOn,
+  type SDKDependency,
+  type SkillDeclaration,
+  type SubscriptionDeclaration,
+  type SyncDeclaration,
+  sameJson,
+  singleLine,
+  subscriptionHandlerName,
+  type ValidationResult,
+  WIDGET_KEY_PATTERN,
+  WIDGETS_MAX,
+  type WidgetDeclaration,
+} from "./types.ts";
+import { upgradeDeclaration } from "./upgrade.ts";
 import { validateUses } from "./uses.ts";
-import { iconPath, permissionScope, scopeKey } from "./scope.ts";
 
 // skillNameSchema(protocol/lophn-agent/skill-settings.ts)와 같은 규칙이다. 이 file은 의존성이 없어 따로 쓴다.
 const SKILL_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -155,24 +160,6 @@ function validateSkills(
     ok: true,
     value: sortBy(skills, (skill) => skill.name),
   };
-}
-
-// 앱이 내는 key(`keys`)의 검사. 앱 key는 홑 타만 받는다(연속 key는 앱 page가 맞추지 않는다). 글 입력을 삼키지
-// 않게 modifier가 있거나 F키여야 한다. key 이름 목록은 protocol의 shell/keybindings.ts와 같다(의존 없이 두려고 옮겨 적었다).
-const NAMED_KEYS =
-  "Backquote|Backslash|BracketLeft|BracketRight|Comma|Period|Slash|Semicolon|Quote|Minus|Equal|" +
-  "ArrowUp|ArrowDown|ArrowLeft|ArrowRight|PageUp|PageDown|Home|End|Tab|Enter|Space|Escape|" +
-  "Backspace|Delete|Insert";
-const WITH_MODIFIER = new RegExp(
-  `^(?:(?:Ctrl|Cmd|Alt|Shift)\\+)+(?:Key[A-Z]|Digit[0-9]|F[1-9]|F1[0-2]|${NAMED_KEYS})$`,
-);
-const FUNCTION_KEY = /^F(?:1[0-2]|[1-9])$/;
-
-function keyChordOk(value: unknown): value is string {
-  return (
-    typeof value === "string" &&
-    (WITH_MODIFIER.test(value) || FUNCTION_KEY.test(value))
-  );
 }
 
 export function validateKeys(
@@ -364,18 +351,14 @@ function validateSubscriptions(
 // widget 목록의 검사. screen은 이 선언의 phone 화면(places가 ["phone"])을 가리켜야 한다.
 function validateWidgets(
   items: unknown,
-  screens: readonly ScreenDeclaration[],
+  screens: readonly PhoneScreenDeclaration[],
 ): ValidationResult<WidgetDeclaration[]> {
   if (items === undefined) return { ok: true, value: [] };
   if (!Array.isArray(items)) return invalid("widgets must be an array");
   if (items.length > WIDGETS_MAX) {
     return invalid(`widgets must have at most ${WIDGETS_MAX} entries`);
   }
-  const phoneScreens = new Set(
-    screens
-      .filter((screen) => screen.places.includes("phone"))
-      .map((screen) => screen.key),
-  );
+  const phoneScreens = new Set(screens.map((screen) => screen.key));
   const widgets: WidgetDeclaration[] = [];
   for (const item of items) {
     if (!isObject(item)) return invalid("widget must be an object");
@@ -394,7 +377,7 @@ function validateWidgets(
     if (item.screen !== undefined) {
       if (typeof item.screen !== "string" || !phoneScreens.has(item.screen)) {
         return invalid(
-          `widget ${item.key}: screen must be the key of a screen whose places is ["phone"]`,
+          `widget ${item.key}: screen must be a key in phone_screens`,
         );
       }
     }
@@ -451,11 +434,12 @@ export function validateDeclaration(
   if (Object.hasOwn(value, "icon") && iconPath(value.icon)) {
     return invalid(iconPath(value.icon)!);
   }
+  const screenItems = value.screens === undefined ? [] : value.screens;
   const permissionItems = value.permissions;
   const connectionItems = value.app_connections;
   const dependencyItems = value.sdk_dependencies;
   if (
-    !Array.isArray(value.screens) ||
+    !Array.isArray(screenItems) ||
     !Array.isArray(value.operations) ||
     !Array.isArray(value.commands) ||
     !Array.isArray(permissionItems) ||
@@ -466,21 +450,54 @@ export function validateDeclaration(
   }
 
   const declared = validateLayers(
-    value.screens,
+    screenItems,
     value.operations,
     value.commands,
     slug,
   );
   if (!declared.ok) return declared;
-  const { screens, operations, commands } = declared.value;
+  const { operations, commands } = declared.value;
+  const screens = sortBy(declared.value.screens, (screen) => screen.key);
 
   const skills = validateSkills(value.skills, commands);
   if (!skills.ok) return skills;
   const keys = validateKeys(value.keys);
   if (!keys.ok) return keys;
+  let surfaces: ReturnType<typeof upgradeDeclaration>;
+  if (screens.length > 0 || keys.value.length > 0) {
+    surfaces = upgradeDeclaration({ screens, keys: keys.value });
+    for (const field of [
+      "screen",
+      "phone_screens",
+      "components",
+      "plugin",
+    ] as const) {
+      if (!Object.hasOwn(value, field)) continue;
+      const supplied = asJson(value[field]);
+      const upgraded = asJson(surfaces[field]);
+      if (
+        supplied === undefined ||
+        upgraded === undefined ||
+        !sameJson(supplied, upgraded)
+      ) {
+        return invalid(
+          `${field} must be what screens and keys give; declare either the old fields or the new ones`,
+        );
+      }
+    }
+  } else {
+    const checked = validateSurfaces(value);
+    if (!checked.ok) return checked;
+    const plugin = validatePlugin(value.plugin, checked.value.screen, commands);
+    if (!plugin.ok) return plugin;
+    surfaces = {
+      ...checked.value,
+      ...(plugin.value ? { plugin: plugin.value } : {}),
+    };
+  }
   const events = validateEvents(value.events);
   if (!events.ok) return events;
-  const widgets = validateWidgets(value.widgets, screens);
+  const widgets = validateWidgets(value.widgets, surfaces.phone_screens ?? []);
   if (!widgets.ok) return widgets;
   const subscriptions = validateSubscriptions(value.subscriptions, [
     ...operations.map((operation) => operation.name),
@@ -488,7 +505,7 @@ export function validateDeclaration(
   ]);
   if (!subscriptions.ok) return subscriptions;
   const runsOn = validateRunsOn(value.runs_on, {
-    screens,
+    ...surfaces,
     operations,
     commands,
     subscriptions: subscriptions.value,
@@ -588,7 +605,8 @@ export function validateDeclaration(
     ...(runsOn.value === undefined ? {} : { runs_on: runsOn.value }),
     ...(sync.value === undefined ? {} : { sync: sync.value }),
     ...(syncTo.value === undefined ? {} : { sync_to: syncTo.value }),
-    screens: sortBy(screens, (screen) => screen.key),
+    screens,
+    ...surfaces,
     operations: sortBy(operations, (operation) => operation.name),
     commands: sortBy(commands, (command) => command.name),
     permissions: [...permissions].sort((left, right) =>

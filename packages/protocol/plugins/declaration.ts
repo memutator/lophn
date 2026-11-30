@@ -1,5 +1,8 @@
 import { z } from "zod";
-import type { TraySize } from "../apps/declaration/types.ts";
+import type {
+  AppPluginContribution,
+  TraySize,
+} from "../apps/declaration/types.ts";
 import { jsonObjectSchema } from "../base/json-values.ts";
 import type { HarnessAdapter } from "../coding-agent/harness-adapter.ts";
 import { isChordText } from "../shell/keybindings.ts";
@@ -367,7 +370,16 @@ export const appContributionSchema = z.discriminatedUnion("kind", [
     }),
   }),
 ]);
-export type AppContribution = z.output<typeof appContributionSchema>;
+type AssertAppContribution<
+  Input extends AppPluginContribution,
+  _Declaration extends Input,
+  Output,
+> = Output;
+export type AppContribution = AssertAppContribution<
+  z.input<typeof appContributionSchema>,
+  AppPluginContribution,
+  z.output<typeof appContributionSchema>
+>;
 
 export const pluginDeclarationSchema = z.strictObject({
   id: pluginIdSchema,

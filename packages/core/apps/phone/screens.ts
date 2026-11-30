@@ -1,11 +1,10 @@
 import { sep } from "node:path";
 import { ok, type Result } from "../../../base/mod.ts";
+import type { AppToolTarget } from "../../../protocol/apps/calls/mod.ts";
 import type { appPhoneScreens } from "../../../protocol/apps/phone.ts";
 import { phoneManifestSchema } from "../../../protocol/apps/phone-screen.ts";
 import type { Sql } from "../../../protocol/server/mod.ts";
-import type { AppToolTarget } from "../../../protocol/apps/calls/mod.ts";
 import { validateDeclaration } from "../declaration/mod.ts";
-import type { ScreenDeclaration } from "../declaration/mod.ts";
 import { loadApps } from "../registration/mod.ts";
 import { DECLARATION_COPY_NAME } from "../releases/mod.ts";
 import { loadActiveDeclaration } from "../releases/store.ts";
@@ -97,9 +96,6 @@ async function readPreviewDeclaration(
   }
 }
 
-const isPhoneScreen = (screen: ScreenDeclaration) =>
-  screen.places.length === 1 && screen.places[0] === "phone";
-
 // ready인 preview 하나의 phone 화면. 화면은 live와 같은 규칙(manifest가 없거나 틀리면 뺀다)이고, 화면이 하나도
 // 없는 preview는 싣지 않는다. preview는 active release와 무관해서 release가 없는 앱도 싣는다.
 async function readPreview(
@@ -116,7 +112,7 @@ async function readPreview(
   const declaration = await readPreviewDeclaration(deps, target, app.id);
   if (declaration === null) return null;
   const screens: PhonePreview["screens"] = [];
-  for (const screen of declaration.screens.filter(isPhoneScreen)) {
+  for (const screen of declaration.phone_screens ?? []) {
     const manifest = await readManifest(deps, target, screen.key);
     if (manifest === null) continue;
     screens.push({
@@ -157,7 +153,7 @@ export async function readPhoneScreens(
     if (!active.ok) return active;
     if (active.value === null) continue;
     const { release, declaration, facts } = active.value;
-    const phone = declaration.screens.filter(isPhoneScreen);
+    const phone = declaration.phone_screens ?? [];
     if (phone.length === 0) continue;
     // 지금 쓸 수 있는 범위(선언 ∩ active grant)는 broker와 같은 계산이다.
     const phoneCapabilities = usablePhoneCapabilities(sql, app.id, facts);

@@ -1,21 +1,21 @@
 // `app.tools`. 앱 하나의 active release에 고정된 선언을 command·operation·화면의 설명으로 읽는다.
 // 정본은 release에 고정한 선언이고 앱 source의 현재 파일이 아니다. release 읽기는 releases 조립이
 // loader로 준다(leaf 사이는 mod.ts로만 부르므로 여기서 releases를 import하지 않는다).
-import { publicSkillNames } from "../../lophn-agent/extensions/skills.ts";
+
 import { err, ok, type Result } from "../../../base/mod.ts";
-import { parseActor } from "../../../protocol/base/mod.ts";
-import type { ReleaseRecord } from "../../../protocol/apps/mod.ts";
 import {
   type AppCommand,
-  appToolIndex,
   type AppToolIndexEntry,
+  appToolIndex,
   appTools,
 } from "../../../protocol/apps/declaration/read.ts";
-import { type AppDeclaration, handlerNames } from "./mod.ts";
+import type { ReleaseRecord } from "../../../protocol/apps/mod.ts";
+import { parseActor } from "../../../protocol/base/mod.ts";
 import type {
   ReadDefinition,
   ReadSnapshot,
 } from "../../../protocol/server/mod.ts";
+import { publicSkillNames } from "../../lophn-agent/extensions/skills.ts";
 import {
   appAccessDenied,
   authorizeApp,
@@ -24,6 +24,7 @@ import {
 } from "../registration/mod.ts";
 import { usagePorts } from "../usage/mod.ts";
 import { descriptionGaps } from "./describe.ts";
+import { type AppDeclaration, handlerNames } from "./mod.ts";
 
 type ActiveDeclaration = {
   release: ReleaseRecord;
@@ -169,6 +170,14 @@ export function createDeclarationReads(load: ActiveDeclarationLoader): {
             ...(screen.params ? { params: screen.params } : {}),
             ...(screen.tray ? { tray: screen.tray } : {}),
           })),
+          ...(declaration.screen ? { screen: declaration.screen } : {}),
+          ...(declaration.phone_screens
+            ? { phone_screens: declaration.phone_screens }
+            : {}),
+          ...(declaration.components
+            ? { components: declaration.components }
+            : {}),
+          ...(declaration.plugin ? { plugin: declaration.plugin } : {}),
           ...(declaration.keys ? { keys: declaration.keys } : {}),
           ...(declaration.events ? { events: declaration.events } : {}),
           ...(declaration.subscriptions

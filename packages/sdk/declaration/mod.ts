@@ -1,9 +1,13 @@
 // 공개 SDK. 정본 검증기는 protocol/apps/declaration의 의존성 없는 파일들이다.
 export type {
+  AppCommandUseDeclaration,
   AppDeclaration,
   AppKeyDeclaration,
-  AppCommandUseDeclaration,
+  AppPluginContribution,
+  AppPluginDeclaration,
+  AppScreenDeclaration,
   CommandDeclaration,
+  ComponentDeclaration,
   DeclarationOptions,
   EventDeclaration,
   InputSchema,
@@ -15,6 +19,7 @@ export type {
   PermissionKind,
   PermissionRequirement,
   PermissionScope,
+  PhoneScreenDeclaration,
   Place,
   RunsOn,
   ScreenDeclaration,

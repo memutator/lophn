@@ -1,9 +1,9 @@
 import { z } from "zod";
-import { defineRead } from "../../base/route.ts";
-import { iconImageSchema } from "../../base/icon.ts";
-import { jsonValueSchema } from "../../base/json-values.ts";
-import { sha256Schema } from "../../base/values.ts";
 import { withReadCommon } from "../../base/envelope.ts";
+import { iconImageSchema } from "../../base/icon.ts";
+import { jsonObjectSchema, jsonValueSchema } from "../../base/json-values.ts";
+import { defineRead } from "../../base/route.ts";
+import { sha256Schema } from "../../base/values.ts";
 import { appIdSchema, slugSchema } from "../../projects/values.ts";
 import { appInputSchema, releaseIdSchema } from "../apps.ts";
 import { permissionRequirementSchema } from "../permissions.ts";
@@ -39,15 +39,18 @@ const traySideSchema = z.union([
   }),
 ]);
 
+const screenFields = {
+  path: z.string().min(1),
+  params: jsonValueSchema.optional(),
+};
+
 const appDeclarationScreenSchema = z.object({
   key: z.string().min(1),
   label: z.string().min(1),
-  path: z.string().min(1),
+  ...screenFields,
   places: z
     .array(z.enum(["tab", "panel", "card", "sidebar", "tray", "phone"]))
     .min(1),
-  // 정규 InputSchema. 없으면 인자가 없는 화면이다.
-  params: jsonValueSchema.optional(),
   // tray popup의 크기(px). 없는 쪽은 lophn 기본값이다.
   tray: z
     .object({
@@ -130,6 +133,28 @@ const appDeclarationOutputSchema = withReadCommon(
     public_skills: z.array(z.string().min(1)).optional(),
     operations: z.array(appOperationSchema),
     screens: z.array(appDeclarationScreenSchema),
+    screen: z.object(screenFields).optional(),
+    phone_screens: z
+      .array(
+        z.object({
+          ...screenFields,
+          key: z.string().min(1),
+          label: z.string().min(1),
+        }),
+      )
+      .optional(),
+    components: z
+      .array(
+        z.object({
+          name: z.string().min(1),
+          description: z.string().min(1),
+          path: z.string().min(1),
+          props: jsonValueSchema.optional(),
+        }),
+      )
+      .optional(),
+    // 옮긴 기여는 옛 화면·key의 id를 그대로 싣는다.
+    plugin: z.object({ contributes: z.array(jsonObjectSchema) }).optional(),
     keys: z.array(appKeySchema).optional(),
     events: z.array(appEventSchema).optional(),
     subscriptions: z.array(appSubscriptionSchema).optional(),

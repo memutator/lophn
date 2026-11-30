@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { VALUE_PLACES } from "../apps/declaration/types.ts";
 import { jsonObjectSchema } from "../base/json-values.ts";
 import { atSchema } from "../base/values.ts";
 import { contributionIdSchema, pluginIdSchema } from "./ids.ts";
@@ -6,13 +7,7 @@ import { contributionIdSchema, pluginIdSchema } from "./ids.ts";
 // 값만 내는 자리. plugin(기계가 가진 plugin의 backend)과 앱이 값을 내면 창이 자리의 부품으로 그린다.
 // 값은 core 메모리에만 둔다. 저장하지 않는다(tray 값과 같다).
 
-export const VALUE_PLACES = [
-  "session_badge",
-  "header_button",
-  "dock_card",
-  "composer_pill",
-  "status_item",
-] as const;
+export { VALUE_PLACES };
 export const valuePlaceSchema = z.enum(VALUE_PLACES);
 export type ValuePlace = z.infer<typeof valuePlaceSchema>;
 

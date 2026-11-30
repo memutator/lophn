@@ -28,6 +28,19 @@ export function descriptionGaps(declaration: AppDeclaration): string[] {
     if (blank(screen.path)) gaps.push(`screens.${screen.key}.path`);
     if (screen.places.length === 0) gaps.push(`screens.${screen.key}.places`);
   }
+  for (const screen of declaration.phone_screens ?? []) {
+    if (blank(screen.label)) gaps.push(`phone_screens.${screen.key}.label`);
+  }
+  for (const component of declaration.components ?? []) {
+    const path = `components.${component.name}`;
+    if (blank(component.description)) gaps.push(`${path}.description`);
+    if (component.props) inputGaps(`${path}.props`, component.props, gaps);
+  }
+  for (const contribution of declaration.plugin?.contributes ?? []) {
+    if (blank(contribution.title)) {
+      gaps.push(`plugin.contributes.${contribution.id}.title`);
+    }
+  }
   for (const operation of declaration.operations) {
     if (blank(operation.title)) gaps.push(`operations.${operation.name}.title`);
   }

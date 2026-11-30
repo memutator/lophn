@@ -643,3 +643,214 @@ test("sync는 앱/표 local opt-out과 keep_both 충돌 전략을 검증하고, 
   assert.equal(overrideOff.phone, true);
   assert.deepStrictEqual(sendsTo(overrideOff), []);
 });
+
+test("legacy declarations add the new fields and round-trip as sealed declarations", () => {
+  const path = (key: string) => `/screens/${key}/index.html`;
+  const screen = (key: string, ...places: string[]) => ({
+    key,
+    label: key,
+    path: path(key),
+    places,
+  });
+  const sidebar = (id: string) => ({
+    kind: "sidebar_panel",
+    id,
+    title: id,
+    workspaces: ["project", "home", "app"],
+    body: { app_screen: {} },
+  });
+  const tray = { width: { min: 240, max: 360 } };
+  const params = { ...objectSchema, additionalProperties: false };
+  const keys = [
+    { id: "z", title: "Show list", key: { other: "F4" } },
+    {
+      id: "a",
+      title: "Find item",
+      context: "Items",
+      key: { other: "Ctrl+KeyF", mac: "Cmd+KeyF" },
+    },
+  ];
+  const cases: [Record<string, unknown>, Record<string, unknown>][] = [
+    [
+      { screens: [screen("main", "tab", "panel", "card")] },
+      {
+        screen: { path: path("main") },
+        components: [{ name: "main", description: "main", path: path("main") }],
+      },
+    ],
+    [
+      { screens: [screen("side", "sidebar")] },
+      {
+        screen: { path: path("side") },
+        plugin: { contributes: [sidebar("side")] },
+      },
+    ],
+    [
+      { screens: [screen("side_panel", "sidebar", "tray")], keys },
+      {
+        screen: { path: path("side_panel") },
+        plugin: {
+          contributes: [
+            sidebar("side_panel"),
+            {
+              kind: "tray",
+              id: "side_panel",
+              title: "side_panel",
+              app_screen: {},
+            },
+            ...[keys[1], keys[0]].map((key) => ({
+              ...key,
+              kind: "command",
+              run: { app_page: true },
+            })),
+          ],
+        },
+      },
+    ],
+    [
+      {
+        screens: [
+          { ...screen("z-tab", "tab"), params: objectSchema },
+          {
+            ...screen("a-panel", "panel", "tray", "card"),
+            params: objectSchema,
+            tray,
+          },
+          screen("zz-tab", "tab"),
+        ],
+      },
+      {
+        screen: { path: path("z-tab"), params },
+        components: [
+          {
+            name: "a-panel",
+            description: "a-panel",
+            path: path("a-panel"),
+            props: params,
+          },
+        ],
+        plugin: {
+          contributes: [
+            {
+              kind: "tray",
+              id: "a-panel",
+              title: "a-panel",
+              app_screen: { size: tray },
+            },
+          ],
+        },
+      },
+    ],
+    [
+      {
+        screens: [
+          screen("z-phone", "phone"),
+          { ...screen("a-phone", "phone"), params: objectSchema },
+        ],
+        widgets: [{ key: "widget", label: "Items", screen: "a-phone" }],
+        runs_on: ["computer", "phone"],
+      },
+      {
+        phone_screens: [
+          { key: "a-phone", label: "a-phone", path: path("a-phone"), params },
+          { key: "z-phone", label: "z-phone", path: path("z-phone") },
+        ],
+      },
+    ],
+    [{}, {}],
+  ];
+
+  for (const [input, expected] of cases) {
+    const checked = validateDeclaration({ ...declarationWith([]), ...input });
+    assert.ok(checked.ok, JSON.stringify(checked));
+    const { screen, phone_screens, components, plugin } = checked.value;
+    assert.deepEqual(
+      Object.fromEntries(
+        Object.entries({ screen, phone_screens, components, plugin }).filter(
+          ([, value]) => value !== undefined,
+        ),
+      ),
+      expected,
+    );
+    const sealed = JSON.parse(JSON.stringify(checked.value));
+    assert.deepEqual(validateDeclaration(sealed, { sealed: true }), checked);
+  }
+});
+
+test("declarations reject conflicting folders, plugin targets and mismatched legacy fields", () => {
+  const screen = { path: "/screens/desktop/index.html" };
+  const phone = {
+    key: "mobile",
+    label: "Mobile",
+    path: "/screens/mobile/index.html",
+  };
+  const tray = {
+    kind: "tray",
+    id: "summary",
+    title: "Summary",
+    app_screen: {},
+  };
+  const cases = [
+    [
+      "shared screen folder",
+      {
+        screen,
+        components: [{ name: "Card", description: "Card", path: screen.path }],
+      },
+    ],
+    ["no desktop screen", { plugin: { contributes: [tray] } }],
+    [
+      "invalid args",
+      {
+        screen: { ...screen, params: objectSchema },
+        plugin: {
+          contributes: [{ ...tray, app_screen: { args: { id: 42 } } }],
+        },
+      },
+    ],
+    [
+      "unregistered command",
+      {
+        plugin: {
+          contributes: [
+            {
+              kind: "command",
+              id: "run",
+              title: "Run",
+              run: { app_command: "missing" },
+            },
+          ],
+        },
+      },
+    ],
+    [
+      "duplicate contribution",
+      { screen, plugin: { contributes: [tray, tray] } },
+    ],
+    [
+      "phone-only with desktop screen",
+      { runs_on: ["phone"], phone_screens: [phone], screen },
+    ],
+    [
+      "legacy fields disagree",
+      {
+        screens: [
+          {
+            key: "old",
+            label: "Old",
+            path: "/screens/old/index.html",
+            places: ["tab"],
+          },
+        ],
+        screen,
+      },
+    ],
+  ] as const;
+  const { screens: _screens, ...base } = declarationWith([]);
+
+  for (const [label, extra] of cases) {
+    const checked = validateDeclaration({ ...base, ...extra });
+    assert.ok(!checked.ok, label);
+    assert.equal(checked.error.code, "invalid_input", label);
+  }
+});

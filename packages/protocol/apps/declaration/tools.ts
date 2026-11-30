@@ -1,9 +1,15 @@
 // 의존성 없는 선언 정본.
 // Zod·node·npm·IO·앱 코드 실행이 없다.
 // 화면, operation, command 선언을 검사한다(file 이름은 vendor 목록 때문에 옛 이름을 둔다).
+
+import { unique } from "./json.ts";
+import { validateSchemaNode } from "./schema.ts";
+import { screenPath } from "./scope.ts";
 import {
+  type AppDeclaration,
   type CommandDeclaration,
   DEFAULT_SYNC_DESTINATION,
+  DESTINATION_NAME_PATTERN,
   exactKeys,
   type InputSchema,
   invalid,
@@ -11,6 +17,7 @@ import {
   LOCAL_SYNC_POLICY,
   nonBlank,
   type OperationDeclaration,
+  type Place,
   RUNS_ON_FORMS,
   type RunsOn,
   type ScreenDeclaration,
@@ -19,15 +26,10 @@ import {
   type SyncDeclaration,
   type SyncTablePolicy,
   subscriptionHandlerName,
-  DESTINATION_NAME_PATTERN,
-  type Place,
   type ToolEffect,
   type TraySize,
   type ValidationResult,
 } from "./types.ts";
-import { unique } from "./json.ts";
-import { validateSchemaNode } from "./schema.ts";
-import { screenPath } from "./scope.ts";
 
 // toolNameSchema(channel-values.ts)와 같은 규칙이다.
 // 이 file은 의존성이 없어 따로 쓴다.
@@ -71,19 +73,33 @@ function blankDescription(schema: InputSchema): string | undefined {
   }
 }
 
-function traySize(
+// 앱이 내는 단축키의 검사. 앱 key는 홑 타만 받는다(연속 key는 앱 page가 맞추지 않는다). 글 입력을 삼키지
+// 않게 modifier가 있거나 F키여야 한다. key 이름 목록은 protocol의 shell/keybindings.ts와 같다(의존 없이 두려고 옮겨 적었다).
+const NAMED_KEYS =
+  "Backquote|Backslash|BracketLeft|BracketRight|Comma|Period|Slash|Semicolon|Quote|Minus|Equal|" +
+  "ArrowUp|ArrowDown|ArrowLeft|ArrowRight|PageUp|PageDown|Home|End|Tab|Enter|Space|Escape|" +
+  "Backspace|Delete|Insert";
+const WITH_MODIFIER = new RegExp(
+  `^(?:(?:Ctrl|Cmd|Alt|Shift)\\+)+(?:Key[A-Z]|Digit[0-9]|F[1-9]|F1[0-2]|${NAMED_KEYS})$`,
+);
+const FUNCTION_KEY = /^F(?:1[0-2]|[1-9])$/;
+
+export function keyChordOk(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    (WITH_MODIFIER.test(value) || FUNCTION_KEY.test(value))
+  );
+}
+
+export function traySize(
   value: unknown,
-  places: unknown[],
-  key: string,
+  label: string,
 ): ValidationResult<TraySize> {
-  if (!places.includes("tray")) {
-    return invalid(`screen ${key} tray needs the tray place`);
-  }
-  if (!isObject(value)) return invalid(`screen ${key} tray must be an object`);
+  if (!isObject(value)) return invalid(`${label} must be an object`);
   const bad = exactKeys(value, ["width", "height"], []);
-  if (bad) return invalid(`screen ${key} tray ${bad}`);
+  if (bad) return invalid(`${label} ${bad}`);
   if (!Object.hasOwn(value, "width") && !Object.hasOwn(value, "height")) {
-    return invalid(`screen ${key} tray needs width or height`);
+    return invalid(`${label} needs width or height`);
   }
   const size: TraySize = {};
   for (const side of ["width", "height"] as const) {
@@ -93,7 +109,7 @@ function traySize(
     const inRange = (n: unknown): n is number =>
       Number.isInteger(n) && (n as number) >= min && (n as number) <= max;
     const bad = invalid(
-      `screen ${key} tray ${side} must be an integer from ${min} to ${max}, or {min?, max?} of such integers`,
+      `${label} ${side} must be an integer from ${min} to ${max}, or {min?, max?} of such integers`,
     );
     if (typeof given === "number") {
       if (!inRange(given)) return bad;
@@ -102,9 +118,9 @@ function traySize(
     }
     if (!isObject(given)) return bad;
     const extra = exactKeys(given, ["min", "max"], []);
-    if (extra) return invalid(`screen ${key} tray ${side} ${extra}`);
+    if (extra) return invalid(`${label} ${side} ${extra}`);
     if (!Object.hasOwn(given, "min") && !Object.hasOwn(given, "max")) {
-      return invalid(`screen ${key} tray ${side} needs min or max`);
+      return invalid(`${label} ${side} needs min or max`);
     }
     const range: { min?: number; max?: number } = {};
     for (const bound of ["min", "max"] as const) {
@@ -117,19 +133,19 @@ function traySize(
       range.max !== undefined &&
       range.min > range.max
     ) {
-      return invalid(`screen ${key} tray ${side} min is greater than max`);
+      return invalid(`${label} ${side} min is greater than max`);
     }
     size[side] = range;
   }
   return { ok: true, value: size };
 }
 
-// runs_on의 모양(정규 꼴 셋 중 하나)과 앱이 가진 것과의 맞물림. ["phone"] 앱은 컴퓨터에서 도는 것이 없어서
-// command·구독·external operation·widgets·폰 밖 자리의 화면이 있으면 그것을 돌릴 곳이 없다.
 export function validateRunsOn(
   runsOn: unknown,
-  app: {
-    screens: readonly ScreenDeclaration[];
+  app: Pick<
+    AppDeclaration,
+    "screen" | "phone_screens" | "components" | "plugin"
+  > & {
     operations: readonly OperationDeclaration[];
     commands: readonly CommandDeclaration[];
     subscriptions: readonly unknown[];
@@ -145,10 +161,8 @@ export function validateRunsOn(
       'runs_on must be ["computer"], ["computer","phone"] or ["phone"]',
     );
   }
-  const phoneScreen = (screen: ScreenDeclaration) =>
-    screen.places.length === 1 && screen.places[0] === "phone";
-  if (form.includes("phone") && !app.screens.some(phoneScreen)) {
-    return invalid("runs_on: phone needs a screen with the phone place");
+  if (form.includes("phone") && !app.phone_screens?.length) {
+    return invalid("runs_on: phone needs at least one entry in phone_screens");
   }
   if (
     form.length === 1 &&
@@ -157,10 +171,12 @@ export function validateRunsOn(
       app.subscriptions.length > 0 ||
       app.operations.some((operation) => operation.effect === "external") ||
       app.widgets.length > 0 ||
-      app.screens.some((screen) => !phoneScreen(screen)))
+      app.screen !== undefined ||
+      app.components !== undefined ||
+      app.plugin !== undefined)
   ) {
     return invalid(
-      'runs_on ["phone"]: commands, subscriptions, external operations, widgets and places other than phone have nothing to run them',
+      'runs_on ["phone"]: commands, subscriptions, external operations, widgets, screen, components and plugin need a computer',
     );
   }
   return { ok: true, value: [...form] };
@@ -334,7 +350,10 @@ export function validateLayers(
     }
     let tray: TraySize | undefined;
     if (Object.hasOwn(item, "tray")) {
-      const parsed = traySize(item.tray, item.places, item.key);
+      if (!item.places.includes("tray")) {
+        return invalid(`screen ${item.key} tray needs the tray place`);
+      }
+      const parsed = traySize(item.tray, `screen ${item.key} tray`);
       if (!parsed.ok) return parsed;
       tray = parsed.value;
     }

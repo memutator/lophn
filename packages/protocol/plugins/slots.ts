@@ -5,6 +5,7 @@ import {
   acpToolItemSchema,
   acpWidgetSchema,
 } from "../acp/items.ts";
+import { PLUGIN_ICON_NAMES } from "../apps/declaration/types.ts";
 import { trayValueSchema } from "../apps/tray.ts";
 import { jsonObjectSchema } from "../base/json-values.ts";
 import type { PluginId } from "./ids.ts";
@@ -343,53 +344,6 @@ export function pluginUiUrl(
 
 // `sidebar_panel`·`tab_kind`의 `icon`은 lophn icon 묶음(lucide)의 이름이다. 이 목록에 없으면 공용 plugin icon을 그린다.
 // plugin이 주는 SVG나 file 경로는 받지 않는다.
-export const PLUGIN_ICON_NAMES = [
-  "activity",
-  "archive",
-  "bell",
-  "book-open",
-  "bookmark",
-  "bot",
-  "box",
-  "calendar",
-  "chart-bar",
-  "check",
-  "circle-alert",
-  "clipboard-list",
-  "clock",
-  "cloud",
-  "code",
-  "cpu",
-  "database",
-  "file-text",
-  "flag",
-  "folder",
-  "gauge",
-  "git-branch",
-  "globe",
-  "heart",
-  "inbox",
-  "info",
-  "layers",
-  "layout-dashboard",
-  "link",
-  "list",
-  "mail",
-  "map",
-  "message-square",
-  "music",
-  "notebook",
-  "package",
-  "puzzle",
-  "search",
-  "settings",
-  "shield",
-  "sparkles",
-  "star",
-  "terminal",
-  "timer",
-  "wrench",
-  "zap",
-] as const;
+export { PLUGIN_ICON_NAMES };
 export const pluginIconSchema = z.enum(PLUGIN_ICON_NAMES);
 export type PluginIcon = z.infer<typeof pluginIconSchema>;

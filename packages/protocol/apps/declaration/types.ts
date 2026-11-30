@@ -87,6 +87,115 @@ export type ScreenDeclaration = {
 export type TraySide = number | { min?: number; max?: number };
 export type TraySize = { width?: TraySide; height?: TraySide };
 
+// 한 주인 안에서 기여 id는 하나다.
+export const CONTRIBUTION_ID = /^[a-z][a-z0-9-]{0,63}$/;
+
+export const PLUGIN_ICON_NAMES = [
+  "activity",
+  "archive",
+  "bell",
+  "book-open",
+  "bookmark",
+  "bot",
+  "box",
+  "calendar",
+  "chart-bar",
+  "check",
+  "circle-alert",
+  "clipboard-list",
+  "clock",
+  "cloud",
+  "code",
+  "cpu",
+  "database",
+  "file-text",
+  "flag",
+  "folder",
+  "gauge",
+  "git-branch",
+  "globe",
+  "heart",
+  "inbox",
+  "info",
+  "layers",
+  "layout-dashboard",
+  "link",
+  "list",
+  "mail",
+  "map",
+  "message-square",
+  "music",
+  "notebook",
+  "package",
+  "puzzle",
+  "search",
+  "settings",
+  "shield",
+  "sparkles",
+  "star",
+  "terminal",
+  "timer",
+  "wrench",
+  "zap",
+] as const;
+
+export const VALUE_PLACES = [
+  "session_badge",
+  "header_button",
+  "dock_card",
+  "composer_pill",
+  "status_item",
+] as const;
+
+export type AppScreenDeclaration = {
+  path: string;
+  params?: InputSchema;
+};
+
+export type PhoneScreenDeclaration = AppScreenDeclaration & {
+  key: string;
+  label: string;
+};
+
+export type ComponentDeclaration = {
+  name: string;
+  description: string;
+  path: string;
+  props?: InputSchema;
+};
+
+export type AppPluginContribution = { id: string; title: string } & (
+  | {
+      kind: "sidebar_panel";
+      icon?: (typeof PLUGIN_ICON_NAMES)[number];
+      workspaces: ("project" | "home" | "app")[];
+      body: { app_screen: { args?: JsonObject } };
+    }
+  | {
+      kind: "command";
+      key?: AppKeyDeclaration["key"];
+      context?: string;
+      where?: ("window" | "session_row")[];
+      run: { app_page: true } | { app_command: string };
+    }
+  | {
+      kind: "file_viewer";
+      match: { extensions?: string[]; names?: string[] };
+      body: { app_screen: { args?: JsonObject } };
+    }
+  | {
+      kind: "value";
+      place: (typeof VALUE_PLACES)[number];
+      on_action?: { app_command: string };
+    }
+  | {
+      kind: "tray";
+      app_screen: { args?: JsonObject; size?: TraySize };
+    }
+);
+
+export type AppPluginDeclaration = { contributes: AppPluginContribution[] };
+
 export type PermissionKind =
   | "fs.read"
   | "fs.write"
@@ -262,7 +371,6 @@ export type AppDeclaration = {
   icon?: string;
   // 없어도 된다. skill 폴더는 commit의 .lophn/skills/<name>/SKILL.md다.
   skills?: SkillDeclaration[];
-  // 없어도 된다. 칸이 없는 옛 선언의 hash는 그대로다.
   keys?: AppKeyDeclaration[];
   // 없어도 된다. 칸이 없는 옛 선언의 hash는 그대로다.
   events?: EventDeclaration[];
@@ -278,6 +386,10 @@ export type AppDeclaration = {
   sync?: SyncDeclaration;
   // 옛 release의 봉인한 선언에만 있다(모든 table을 그 destination으로). 새 release 준비는 거절하고 `syncPlanOf`만 읽는다.
   sync_to?: string;
+  screen?: AppScreenDeclaration;
+  phone_screens?: PhoneScreenDeclaration[];
+  components?: ComponentDeclaration[];
+  plugin?: AppPluginDeclaration;
   screens: ScreenDeclaration[];
   // operation과 command의 이름은 합쳐 하나다. handler는 이름 하나로 등록한다.
   operations: OperationDeclaration[];
@@ -298,6 +410,7 @@ export type DeclarationOptions = {
 export const DECLARATION_KEYS = [
   "app_connections",
   "commands",
+  "components",
   "description",
   "events",
   "icon",
@@ -305,7 +418,10 @@ export const DECLARATION_KEYS = [
   "name",
   "operations",
   "permissions",
+  "phone_screens",
+  "plugin",
   "runs_on",
+  "screen",
   "screens",
   "sdk_dependencies",
   "skills",
@@ -319,8 +435,12 @@ export const DECLARATION_KEYS = [
 // import하지 않아서 값을 두 곳에 두고 서로 가리킨다.
 export const DESTINATION_NAME_PATTERN = /^[a-z][a-z0-9-]{0,31}$/;
 
-// icon, skills, keys, events, subscriptions, widgets, runs_on, sync는 칸이 없어도 된다. 옛 칸 sync_to도 그렇다.
 const OPTIONAL_KEYS: readonly string[] = [
+  "components",
+  "phone_screens",
+  "plugin",
+  "screen",
+  "screens",
   "icon",
   "skills",
   "keys",

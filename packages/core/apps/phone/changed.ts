@@ -1,8 +1,8 @@
 import type { Result } from "../../../base/mod.ts";
 import type { NoticeRecordInput } from "../../../protocol/apps/notice.ts";
 import type { StateChange } from "../../../protocol/events/changes.ts";
-import type { Bus } from "../../events/mod.ts";
 import type { Sql } from "../../../protocol/server/mod.ts";
+import type { Bus } from "../../events/mod.ts";
 import { loadApps } from "../registration/mod.ts";
 import { loadActiveDeclaration } from "../releases/store.ts";
 
@@ -21,11 +21,7 @@ export function countPhoneScreenApps(sql: Pick<Sql, "get" | "all">): number {
   for (const app of apps.value) {
     const active = loadActiveDeclaration(sql, app.id);
     if (!active.ok || active.value === null) continue;
-    if (
-      active.value.declaration.screens.some((screen) =>
-        screen.places.includes("phone"),
-      )
-    ) {
+    if ((active.value.declaration.phone_screens?.length ?? 0) > 0) {
       count += 1;
     }
   }

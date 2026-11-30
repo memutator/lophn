@@ -284,6 +284,8 @@ export function scopeKey(kind: string, scope: PermissionScope): string {
   return `${kind}:${canonicalJson(scope as JsonValue)}`;
 }
 
+export const SCREEN_FOLDER = /^[a-z0-9][a-z0-9_-]*$/;
+
 export function screenPath(value: unknown): string | undefined {
   if (
     typeof value !== "string" ||

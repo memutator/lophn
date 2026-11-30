@@ -5,9 +5,9 @@ lead만 고친다. `tools/status.py at-mention build`가 `tasks/*.md`에서 id, 
 | id | 단위 | wave | 선행 | 상태 | branch | commit | 기록 |
 |---|---|---|---|---|---|---|---|
 | `mention-contract` | mention | 1 | 없음 | merged | mention/mention-contract | 87b008cea |  |
-| `mention-adapters` | mention | 2 | mention-contract | todo |  |  |  |
-| `mention-bubbles` | mention | 2 | mention-contract | todo |  |  |  |
-| `mention-composer` | mention | 2 | mention-contract | todo |  |  |  |
-| `mention-file-search` | mention | 2 | mention-contract | todo |  |  |  |
+| `mention-adapters` | mention | 2 | mention-contract | running | mention/mention-adapters |  |  |
+| `mention-bubbles` | mention | 2 | mention-contract | merged | mention/mention-bubbles | f6db26d9a |  |
+| `mention-composer` | mention | 2 | mention-contract | running | mention/mention-composer |  |  |
+| `mention-file-search` | mention | 2 | mention-contract | running | mention/mention-file-search |  |  |
 | `mention-cli-items` | mention | 3 | mention-adapters, mention-file-search | todo |  |  |  |
 | `mention-plugin-source` | mention | 3 | mention-composer, mention-bubbles, mention-file-search | todo |  |  |  |

@@ -1,7 +1,7 @@
 id: gui-composer-lacks-at-mention
 title: 입력칸에서 `@`로 file을 찾아 붙일 수 없다
 kind: bug
-status: open
+status: fixed
 topic: harness-gui
 modules: [packages/shell/renderer, packages/shell/ipc]
 now: |
@@ -13,3 +13,6 @@ fix: |
   - 작음: 고른 path를 `@path` 글로 입력칸에 넣고 CLI가 풀게 한다. harness마다 푸는 법이 달라 권하지 않는다.
 decided: |
   처음에는 file만 찾는다. session, 앱, annotation 같은 lophn의 다른 context를 `@`에 넣는 것은 쓰임이 보일 때 더한다(AGENTS.md "속도").
+closed: |
+  계획 `at-mention`으로 입력칸을 CodeMirror로 옮기고 caret 옆 `@` menu와 `+` Popover menu, core의 file·폴더 이름 찾기(`mentions/search`), CLI 항목(`harness.mention_items`), plugin 첨부 source(`attachment_source`)를 열었다. 고른 항목은 글 속 칩(`text.mentions`)이 되며 보낸 말풍선과 다시 연 대화에도 남는다.
+guard: packages/core/main/daemon/wiring/mentions_test.ts, packages/core/harness-gui/mentions_test.ts, packages/shell/renderer/conversation/composer/mention-draft_test.ts

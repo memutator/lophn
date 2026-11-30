@@ -38,6 +38,7 @@ ACP(App Context Protocol)는 agent 쪽이 내놓는 대화(메시지와 content 
 `AcpItem`은 대화의 줄 하나이고 `seq`(session 안의 순번, 1부터)로 순서를 정한다. 종류는 다섯이다.
 
 - `message`: actor(user, agent, received), sender, call, reply_to, delivery, turn, `content`(content block 배열), `reasoning`, `surfaces`, `ui_action`, `complete`, `origin`.
+  - 사람 메시지의 `text` content block은 선택 칸 `mentions`(`{start, end, source, id, name, kind?, uri?, truncated?}`, UTF-16 code unit 위치, 최대 64개)를 실을 수 있다. 글은 `name` 그대로 두고 sigil을 넣지 않으며, schema가 글 범위·오름차순·비겹침·`text.slice(start, end) === name`을 검사한다. redaction 뒤 범위가 글과 맞지 않게 된 언급은 빼고 글은 둔다. 내용 첨부(`plugin.<plugin>.<기여 id>`)는 같은 메시지의 `resource` block과 `uri`로 짝짓는다. lophn agent에는 file 언급이 `Link:` 줄로, 내용 첨부가 `<lophn-attachment>` data tag로 간다.
   - `received`는 다른 쪽(다른 agent나 program)이 보낸 메시지이고 sender로 가른다. 다른 컴퓨터의 agent가 보낸 것은 sender가 agent(agent id 없음)이고 이름이 "<name> on <computer>"다(live와 이력이 같은 글).
   - `via`(선택 `{app, name}`)는 앱 화면이 보낸 사람 메시지의 이름표다. 이름표일 뿐 보낸 쪽(sender)이 아니다: 메시지는 사람의 것(`actor: user`, `from` human)이고 model이 받는 글, 허락, attended, checkpoint·rewind·steer·queue edit은 그대로다. name은 보낼 때의 앱 slug다. snapshot과 갱신, 줄 선 메시지(`queued`)에 모두 있다. 채팅 탭·CLI·run·job이 보낸 메시지에는 없다.
   - `surfaces`는 agent(와 harness GUI)가 올린 화면(A2UI)의 한 판 `{surface_id, revision, messages}`의 목록이고 `ui_surface` part와 같은 모양이다. 판마다 메시지 하나이고 `messages`는 그 판의 surface 전체를 담은 `createSurface` 하나다. 없으면 없는 것이다. 화면은 surface마다 마지막 판과 답한 판을 항목에서 셈한다(desktop과 폰이 같은 함수. 줄에 선 메시지의 답과 rewind가 숨긴 구간 안 판도 센다). 모양과 규칙은 [ui-surface.md](ui-surface.md).
@@ -83,7 +84,7 @@ ACP(App Context Protocol)는 agent 쪽이 내놓는 대화(메시지와 content 
 `AcpState.session`(session meta)은 source가 가진 대화 밖 기능이다.
 
 - 제목, CLI session id(`cli_session`, lophn은 null), `harness`(harness id, 화면이 vendor 얼굴을 고른다. lophn은 null).
-- capability: model, effort, mode, commands, rewind, rewind_files, fork, compact, rename, usage, steer, background, queue_edit, images, retry, sessions, stop_child, steer_child, tasks, toggles, goal, roles, shell, resume. 화면은 capability를 보고 칸을 켠다.
+- capability: model, effort, mode, commands, rewind, rewind_files, fork, compact, rename, usage, steer, background, queue_edit, images, retry, sessions, stop_child, steer_child, tasks, toggles, goal, roles, shell, resume, 그리고 선택 칸 `mention_items`(없으면 false, 그 session이 `mentions/search {source: "cli"}`에 그 CLI의 항목으로 답함). 화면은 capability를 보고 칸을 켠다.
 - model 묶음(provider나 CLI가 주는 묶음)과 지금 값. effort·speed·thinking 같은 것은 model의 축(`kind`가 `choice`면 값 목록, `switch`면 값 둘이고 `[0]`이 끔 `[1]`이 켬이며 picker가 켜고 끄기로 그린다. `options`에 없는 switch 축은 끈 것이다)이고 composer chip이 아니다. 지금 값의 `layer`(global, project, agent, session)는 값이 어느 층에서 왔는지다. `project`는 지금 workspace 층(Home·project·앱)을 뜻한다.
 - mode, 명령 목록, 사용량(`usage.limits`: 사용 한도, `usage.context.parts`: `/context` 분해).
 - `toggles`(켜고 끄는 상태: Codex plan, omp fast/slow, OpenCode auto-accept), `goal`, `roles`(omp role. 이 session만 그 role의 model로 바꾸는 `use_role`뿐이고 role 배정을 쓰는 입력은 없다).
@@ -137,6 +138,7 @@ secret
 - `acp/widget_read {session, path}`(file stream `text/html`, actor user). `harness-gui.md`의 agy widget이 읽는다. 목록에 없는 path, 폴더 밖, 일반 file이 아님, 상한 초과, handle 없음은 모두 `not_found`다.
 - `AcpSnapshot {session}` → `AcpState`(read, actor user).
 - `AcpDraft {agent, workspace}` → session meta(read). 첫 메시지 전 새 session 화면용이고 title·usage·`cli_session`은 null이다. 그 agent와 workspace로 session을 열면 받을 meta를 session 없이 읽는다. 명령 목록(`ListCommands`)도 `{session}` 대신 `{agent, workspace}`로 받는다. harness session은 늘 session이 있어 draft를 쓰지 않는다.
+- `SearchMentions`(`mentions/search`, read, actor user, 다른 컴퓨터의 창도 호출). `{session, source: "file" | "cli", query, limit}` 또는 새 대화용 `{workspace, source: "file", query, limit}`을 받아 최대 20개 후보를 답한다. `file`은 그 session·workspace 폴더(data root·`.git`·`.gitignore`·폴더 밖 symlink 제외)를 걷고, `cli`는 그 harness 탭 run의 항목을 묻는다.
 - `AcpUpdated`(transient event, payload `{session, update}`). envelope에도 `session`이 있어 화면은 `{types: ["AcpUpdated"], session}`으로 걸고 Gateway가 session으로 거른다. 남지 않는 event다. 화면은 ready 때 snapshot을 다시 읽으므로 그때 쌓인 갱신은 버린다.
 - `AcpSend {AcpInput}`(memory route, actor user). 답의 `session`은 `fork`가 연 새 session이다. 오류는 공통 코드 중 `invalid_input`, `unauthorized`, `forbidden`, `not_found`, `conflict`, `unavailable`.
 - `AllocateAcpItems`(command, machine 자격만). 항목이 대화에 들 때 session 안의 순번을 정해 저장하고 이미 있는 id는 그 순번을 그대로 준다.

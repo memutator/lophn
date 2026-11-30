@@ -1,0 +1,46 @@
+id: at-mention
+version: 0.23.211
+title: 입력칸 `@` 언급과 `+` 첨부 menu, plugin 첨부 source를 연다
+modules:
+  - packages/protocol
+  - packages/protocol/plugins
+  - packages/sdk
+  - packages/core/projects
+  - packages/core/lophn-agent
+  - packages/core/harness-gui
+  - packages/core/terminal-agents
+  - packages/core/plugins
+  - packages/core/main
+  - packages/core/agent-workspaces
+  - packages/core/apps
+  - packages/design
+  - packages/shell/renderer
+  - packages/mobile
+  - tools
+platform_note: none
+change: |
+  계약과 판. 사람 메시지의 `text` content block에 UTF-16 code unit 범위 `mentions` 선택 칸(최대 64개, 범위·순서·비겹침·`text.slice(start, end) === name` schema 검사)을 더하고 저장 본문(`schema_version: 1`)·ACP·`@lophn/agent` 사본에 실었다. 저장 앞과 ACP 출력의 redaction은 글과 언급을 거른 뒤 범위가 어긋난 언급만 빼고 글은 남긴다. ACP capability `mention_items`, route `mentions/search`(다른 컴퓨터 창 허용), harness 메시지 `harness.mention_items`, plugin 기여 `attachment_source`와 slot `conversation.attachment_source`(더하는 list, 기계 plugin만), backend 메시지 `attachment_search`·`attachment_resolve`·`attachment_result`, 로컬 사람 전용 plugin route `plugins/attachment_search`·`plugins/attachment_resolve`를 더했다. `PLUGIN_CONTRACT_VERSION`은 2.1.0(`migrate-sdk/plugin-2.1.0.md` + `write-plugin` skill Instruction diff), `@lophn/agent`는 2.1.0(`migrate-sdk/agent-2.1.0.md`)으로 올렸다.
+  입력칸과 말풍선. 대화 입력칸(`AgentComposer`)과 줄 선 말 고치기 칸을 `<textarea>`에서 CodeMirror로 옮기고, 칩을 한 덩어리로 지워지는 atomic widget으로 두었다. `@`를 치면 caret 옆에 menu가 열려 내장 `inline` source(file·폴더, `mention_items`가 켜진 CLI 항목)가 친 글로 바로 걸러지고 `picked` plugin source가 이름 한 줄씩 선다(`picked` source는 고른 뒤에만 친 글을 받는다). `+`는 file 고르기·그림 고르기·`picked` source를 여는 Popover menu다. 붙인 file(끌어다 놓기·붙여넣기·`+`)도 글 속 칩이 되고 그림만 글 위 줄에 남는다(`Attachment`의 `file` 갈래와 `fileBlock` 제거). 한글 IME 규칙 여섯(칩 끝 뒤부터 `@` 판정, 한글 뒤 `@`, 조합 중 menu·칩·Enter 13/229 차단, 첫 보내기 시 입력칸 remount 없이 focus 유지)을 지켰다. 보낸 말풍선과 다시 연 대화는 범위로 칩을 그리고 내용 첨부 칩은 plain 글 미리보기 dialog를 연다(폰은 이름을 글 그대로 두고 plugin 내용 첨부만 글 위 `FileChip`에 제목을 보인다).
+  core file 찾기, adapter, CLI 항목. core `mentions/search {source: "file"}`가 gitignore·`.git`·폴더 밖 symlink·data root 아래 폴더를 빼고 session 폴더(harness 탭 `cwd`, lophn session 폴더, 새 대화 `workspace`)를 걸어 20개까지 답한다(Home은 후보 없음). lophn agent는 file 언급을 `Link:` 줄로, plugin 내용 첨부를 `<lophn-attachment>` data tag(본문의 `<lophn-`·`</lophn-` 무력화)로 받는다. harness adapter 다섯은 녹화로 확인한 CLI 꼴(Claude `@"경로"`·`@agent-<이름>`, omp `@경로`와 `fileMention` 숨김, OpenCode `files[]`/`agents[]`의 `mention`, Codex `mention`/`skill` item, agy·ACP plugin harness는 경로 글)로 보내고 transcript가 허락하는 만큼 되찾으며, 내용 첨부는 data 머리·끝 줄로 감싸고 본문 흉내 줄을 무력화한다. `mentions/search {source: "cli"}`와 `harness.mention_items`로 Claude agent, Codex skill·app, OpenCode agent, plugin harness 항목을 답한다.
+  plugin 첨부 source. `plugins/attachment_search`·`plugins/attachment_resolve`는 이 컴퓨터의 사람 자격만 받고(기기·agent는 `forbidden`), 꺼지거나 믿지 않은 plugin과 다른 기여 종류는 backend에 묻지 않고 `not_found`다. 찾기 5초·풀기 10초 기한, UTF-8 code point 경계 16 KiB 자르기와 `truncated`, 실패 자리 `attachment:<기여 id>`를 지키며, `ui` 입구가 없는 켜진 plugin도 `attachment_source`를 창에 등록한다.
+why: |
+  Claude Code·Codex·OpenCode·omp TUI에서 쓰던 `@` file·CLI 항목 붙이기가 lophn agent와 harness GUI 입력칸에 빠져 있었고(이슈 `gui-composer-lacks-at-mention`), plugin이 대화에 외부 context source를 더할 기여 지점이 없었다. 입력칸을 CodeMirror로 옮기며 새 대화 첫 보내기 때 입력칸이 focus를 잃던 버그(이슈 `composer-loses-focus-on-first-send`)도 같이 고쳤다.
+decisions:
+  - text: 'file과 폴더 후보는 CLI마다 따로 묻지 않고 lophn의 이름 찾기 하나가 모든 session에 답하며, 그 CLI만 아는 항목(agent, skill, app)만 adapter가 답한다. 버린 길: CLI별 file 검색 호출.'
+    by: person
+  - text: '언급은 글 속에 sigil 없이 `name`만 두고 `text.mentions` 범위로 따로 적으며, redaction 뒤 어긋난 언급은 버리고 글은 둔다. 버린 길: markdown link 삽입 또는 `text`/`resource_link` 번갈아 두기.'
+    by: agent
+  - text: 'plugin 첨부 source는 찾기(5초)와 고를 때 풀기(10초, 16 KiB)로 나누고 사람이 그 source 줄을 고른 뒤에만 친 글을 받는다. 풀린 글은 lophn agent에 `<lophn-attachment>` data tag, harness에 data 머리·끝 줄로 보낸다. 버린 길: 찾기 하나에 본문 전체를 싣거나 모든 plugin에 매 타자를 보내기.'
+    by: agent
+  - text: '입력칸을 CodeMirror로 바꾸고 칩은 `atomicRanges` widget으로 둔다. 폰은 이번 판에서 kit을 고치지 않고 이름을 글 그대로 두며 내용 첨부만 글 위 `FileChip`에 제목을 보인다.'
+    by: agent
+  - text: '중간 land 없이 wave 1→2→3을 모두 `plan/at-mention`에 합친 뒤 끝에 한 번 e2e까지 돌려 올린다.'
+    by: person
+follow_up: |
+  - 앱이 가진 첨부 source(roadmap 단계 4)는 계획 `app-declaration`이 앱 선언의 plugin 칸을 이은 뒤에 연다.
+  - Claude MCP resource 목록은 `@anthropic-ai/claude-agent-sdk`에 공개 목록 method가 없어 닫아 두었다.
+  - data root 안의 기본 managed git worktree 경로(`<dataRoot>/worktrees/...`)를 file 후보에 포함할지는 쓰임이 보일 때 정한다.
+checklist:
+  - "실제 데스크톱 앱에서 한글 입력기(ibus/fcitx/macOS)로 조합 중 `@`, 칩 앞뒤 한글 입력, 조합 중 Enter, 새 대화 첫 보내기 focus 유지를 한 번 쳐서 확인한다"
+  - "project 대화에서 `@`로 file·폴더를 고르고 `+` menu에서 file·그림·plugin source를 붙여 보낸 말풍선과 다시 연 대화에 칩과 미리보기 dialog가 맞게 뜨는지 본다"
+  - "Claude·Codex·OpenCode·omp GUI 탭에서 `@`로 file과 CLI 항목(Claude agent, Codex skill·app, OpenCode agent)을 붙여 model이 실제로 읽는지 확인한다"

@@ -1,7 +1,7 @@
 id: composer-loses-focus-on-first-send
 title: 새 대화의 첫 메시지를 보내면 입력칸이 focus를 잃어 바로 친 글자가 사라진다
 kind: bug
-status: open
+status: fixed
 topic: agent-chat
 modules: [packages/shell/renderer]
 now: |
@@ -14,3 +14,6 @@ impact: |
 fix: |
   - (작음, 추천) session id를 받아도 입력칸을 다시 mount하지 않는다(초안을 새 key로 옮긴다). 그게 어렵면 다시 mount한 뒤
     focus를 되돌린다. 계획 `at-mention`의 입력칸 task가 같은 file을 고치며 같이 한다.
+closed: |
+  `packages/shell/renderer/conversation/agent-view.tsx`가 새 대화에서 첫 보내기로 `null -> promoted` session id를 받아도 `Screen`과 `AgentComposer`의 key를 유지해 remount하지 않고, `MentionInput`이 잠금 시 `EditorView.editable(false)` 대신 `EditorState.readOnly`만 써 focus를 잃지 않게 했다. headless Electron CDP 확인에서 첫 보내기 뒤 `remounted: false`, `focused: true`를 확인했다.
+guard: 없음

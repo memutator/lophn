@@ -39,9 +39,9 @@ plugin은 lophn 자체를 사람이 자기에게 맞게 넓히는 단위다. lop
 ### 선언과 계약 판
 
 - 선언은 JSON이다. shell과 설정 화면은 믿기 전에도 code를 돌리지 않고 선언만 읽어 무엇이 꽂히는지 안다.
-- 기여는 모두 `contributes` 한 목록에 `kind`로 둔다: `sidebar_panel`, `tab_kind`, `command`, `file_viewer`, `sidebar_view`, `value`, `component`, `subscription`, `hook`, `harness`, `setting`(앱은 `tray`가 더 있다). 실패 한 줄이 기여 id 하나로 가리킨다. 탭 kind·command·harness의 id는 `plugin.<plugin>.<기여 id>`라 내장 id와 겹치지 않는다.
-- 선언 검사는 schema, id 겹침, 주인에 맞지 않는 종류, `backend`나 `ui` 없이 오는 기여(값·구독·hook·adapter를 가진 harness는 backend, component·sidebar 보기·ui command는 ui), 빈 file match, slot 꼴에 맞지 않는 칸을 모두 모아 낸다. 폴더 안 경로는 상대 경로이고 `..`가 없다.
-- 계약 판은 하나(`PLUGIN_CONTRACT_VERSION`, 지금 2.0.0)다. plugin은 자기가 쓴 판을 `contract`에 적는다. MAJOR가 같고 plugin의 판이 지금 판보다 높지 않을 때만 싣는다(앱 SDK의 지원 하한과 같은 셈). 안 맞으면 그 plugin은 `invalid`이고 `contract`/`contract_version` 실패다.
+- 기여는 모두 `contributes` 한 목록에 `kind`로 둔다: `sidebar_panel`, `tab_kind`, `command`, `file_viewer`, `sidebar_view`, `value`, `component`, `subscription`, `hook`, `harness`, `attachment_source`, `setting`(앱은 `tray`가 더 있다). 실패 한 줄이 기여 id 하나로 가리킨다. 탭 kind·command·harness·첨부 source의 id는 `plugin.<plugin>.<기여 id>`라 내장 id와 겹치지 않는다.
+- 선언 검사는 schema, id 겹침, 주인에 맞지 않는 종류, `backend`나 `ui` 없이 오는 기여(값·구독·hook·첨부 source·adapter를 가진 harness는 backend, component·sidebar 보기·ui command는 ui), 빈 file match, slot 꼴에 맞지 않는 칸을 모두 모아 낸다. 폴더 안 경로는 상대 경로이고 `..`가 없다.
+- 계약 판은 하나(`PLUGIN_CONTRACT_VERSION`, 지금 2.1.0)다. plugin은 자기가 쓴 판을 `contract`에 적는다. MAJOR가 같고 plugin의 판이 지금 판보다 높지 않을 때만 싣는다(앱 SDK의 지원 하한과 같은 셈). 안 맞으면 그 plugin은 `invalid`이고 `contract`/`contract_version` 실패다.
 
 ### 믿음과 켜고 끄기
 
@@ -70,7 +70,7 @@ plugin은 lophn 자체를 사람이 자기에게 맞게 넓히는 단위다. lop
 
 - **slot의 꼴 다섯**: `single`(앞선 하나가 선다), `list`(모두 줄 선다), `keyed`(key로 고른다: tool 이름, 확장자, 탭 kind), `chain`(조건으로 고르고 `next`로 다음 등록을 그린다), `wrap`(바깥부터 감싼다). 서는 순서는 priority가 높은 것, 같으면 내장, 그다음 plugin id, 그다음 선언 순이다.
 - **더하는 자리와 바꾸는 자리**: slot마다 자리가 정해져 있다.
-  - 더함(`add`): 오른쪽 sidebar panel(`shell.sidebar_panel`), 탭 kind(`shell.tab_kind`), 창 command(`shell.command`, 창 전체와 session 줄 menu), file을 여는 화면(`shell.file_viewer`), 왼쪽 sidebar 보기(`shell.sidebar_view`), session 줄 배지(`shell.session_badge`), tray(`shell.tray`, 앱만). 이 자리의 plugin 등록은 priority를 0으로 내려 내장 위에 서지 못하고, 내장이 가진 key로 온 등록은 받지 않는다. 내장 것(panel 일곱, 탭 kind들, 표의 command)은 그대로 서고 plugin 것이 옆에 선다.
+  - 더함(`add`): 오른쪽 sidebar panel(`shell.sidebar_panel`), 탭 kind(`shell.tab_kind`), 창 command(`shell.command`, 창 전체와 session 줄 menu), file을 여는 화면(`shell.file_viewer`), 왼쪽 sidebar 보기(`shell.sidebar_view`), session 줄 배지(`shell.session_badge`), 대화 첨부 source(`conversation.attachment_source`, 기계 plugin만), tray(`shell.tray`, 앱만). 이 자리의 plugin 등록은 priority를 0으로 내려 내장 위에 서지 못하고, 내장이 가진 key로 온 등록은 받지 않는다. 내장 것(panel 일곱, 탭 kind들, 표의 command, 내장 `file`·`cli` source)은 그대로 서고 plugin 것이 옆에 선다.
   - 바꿈(`change`): 대화 화면의 부분뿐이다. 메시지 줄(`conversation.message`, chain), 메시지 본문(`conversation.message_body`, wrap), tool 줄(`conversation.tool_row`, tool 이름으로 keyed), surface 줄(`conversation.surface_row`, `ui_surface`·`harness_widget`로 keyed), 머리 단추, 입력창 위 dock card, composer pill, 상태 줄(셋 다 list). 이 자리의 plugin은 내장 앞에 서거나 내장을 가릴 수 있다. 대화 화면은 탭 안의 내용이고 shell의 틀이 아니다.
   - shell 자체는 slot이 아니다. 열지 않는다.
 - **사람이 고르는 자리**: file 화면은 같은 key에 여럿이 서고 탭에서 사람이 고른다. 고른 것은 확장자마다 기억하고 내장 viewer는 늘 선택지에 남는다. 왼쪽 sidebar 보기는 sidebar 머리의 dropdown으로 고르고, 고른 보기는 sidebar 열림과 같은 길(창이 같이 쓰고 다시 띄워도 남는다)로 기억한다. 고른 것이 사라지면 내장으로 돌아간다. plugin 보기는 묶는 기준·거르는 조건·순서만 돌려주고 줄은 lophn이 그린다(동기 순수 함수).
@@ -97,8 +97,8 @@ lophn agent의 대화와 harness GUI는 한 화면을 쓰고, 그 화면은 slot
 
 ```
 core ─ fork(IPC, JSON 메시지) ─▶ backend 자식 (cwd = 승인 사본)
-   core → backend: start, settings, event, hook, action, stop, harness.*
-   backend → core: ready, hook_result, set_value, fail, harness.*
+   core → backend: start, settings, event, hook, action, attachment_search, attachment_resolve, stop, harness.*
+   backend → core: ready, hook_result, attachment_result, set_value, fail, harness.*
    stdout·stderr 줄 = 그 plugin의 log
 ```
 
@@ -141,6 +141,14 @@ harness를 아는 곳은 core의 harness 등록 하나다. 내장 25개(GUI와 r
 - plugin harness는 계정 하나로 돈다(계정 칸과 계정 env가 없다).
 - plugin harness의 GUI도 같은 대화 화면이고 그 harness만의 줄은 같은 plugin이 대화 화면 slot에 component를 세워 그린다.
 
+### 첨부 source (`attachment_source`)
+
+기계가 가진 plugin이 대화 입력칸의 `@`·`+` menu에 붙일 것의 source를 더한다(`ui` 입구가 없어도 켜진 plugin의 `attachment_source` 기여는 창의 `conversation.attachment_source` slot에 등록된다).
+
+- **찾기와 풀기**: 사람은 menu에서 그 source 줄을 고른 뒤에만 친 글을 그 plugin에 보낸다. 찾기(`plugins/attachment_search` → backend `attachment_search`, 기한 5초, 최대 20개)는 친 글과 한도만 넘기고, 풀기(`plugins/attachment_resolve` → backend `attachment_resolve`, 기한 10초)는 고른 `id`만 넘긴다(session·workspace·대화는 넘기지 않는다). 풀기는 고를 때 바로 수행해 draft에 받아 두고, 입력칸이나 보낸 말풍선의 칩을 누르면 본문을 plain 글로 미리 본다.
+- **경계와 한도**: 두 route는 이 컴퓨터의 사람만 부르며 기기 자격과 agent는 `forbidden`, 꺼졌거나 믿지 않은 plugin과 다른 종류의 기여는 backend에 묻지 않고 `not_found`다. 다른 컴퓨터의 session을 보고 있어도 사람이 앉은 컴퓨터의 plugin이 답한다. 풀기 본문은 UTF-8 code point 경계에서 16 KiB로 잘라 `truncated`를 세우고, `url`(http·https)이 없으면 `lophn-attachment:plugin.<plugin>.<기여 id>/<id>`를 `uri`로 둔다. 기한 넘김(`timeout`), 꼴 틀림(`result_invalid`), backend 중단(`process_exited`), handler 던짐(`handler_threw`)은 실패 자리 `attachment:<기여 id>`에 남고 `unavailable`로 답한다.
+- **내용은 data다**: 풀린 글은 메시지의 `resource` block으로 실린다. lophn agent에는 `<lophn-attachment>` data tag(본문의 `<lophn-`·`</lophn-` 무력화)로, harness에는 adapter가 data 머리·끝 줄로 감싸(본문의 흉내 줄 무력화) 보낸다. plugin을 꺼도 이미 보낸 메시지는 저장된 본문 그대로 읽힌다.
+
 ### 실패와 log
 
 ```
@@ -149,7 +157,7 @@ core(선언, 묶기, backend, hook, event, harness) ───┴▶ 실패 한 �
                                                      └▶ 설정의 plugin 목록에 상태 한 줄 (사람)
 ```
 
-- 실패 한 줄: 언제, 갈래, plugin(또는 앱), 기여, 자리(slot 이름, `declaration`, `bundle`, `backend`, `hook:<point>`, `event:<name>`, `harness:<id>`), code, 글(redaction 뒤 2000자), trace, plugin hash, lophn 판, plugin이 적은 계약 판, 계약 판이 달라졌는지, 창.
+- 실패 한 줄: 언제, 갈래, plugin(또는 앱), 기여, 자리(slot 이름, `declaration`, `bundle`, `backend`, `hook:<point>`, `event:<name>`, `harness:<id>`, `attachment:<id>`), code, 글(redaction 뒤 2000자), trace, plugin hash, lophn 판, plugin이 적은 계약 판, 계약 판이 달라졌는지, 창.
 - **갈래는 잡은 자리가 정한다.** `contract`: lophn이 경계에서 잡은 것(선언 검사 실패, 없는 slot, 계약 판, plugin이 준 값·결과가 schema와 안 맞음, 기한 넘김). `plugin`: plugin의 상자에서 난 것(plugin 등록이 그리다 던짐, handler가 던짐, process가 죽음, 시작 실패, 묶기 실패). `host`: 내장 등록이 던짐, lophn이 plugin에 준 값이 schema와 안 맞음, plugin이 꺼진 채 난 것.
 - **경계의 값은 두 방향 다 검사한다.** lophn이 component와 함수에 주는 값도 같은 schema로 본다. lophn이 틀린 값을 줘서 plugin이 넘어진 것을 plugin 탓으로 적지 않는다.
 - **빼고 다시 해 본다.** plugin 하나나 전부를 끄고 다시 그려 보는 길(`plugins.off`)을 agent가 쓴다. 끄고도 나면 `host`다.
@@ -184,9 +192,9 @@ plugin에 연 계약(선언의 꼴, slot이 받는 값, backend 메시지, hook 
 - boundary: `plugin-host`(core 쪽), `plugin`(바깥 구현), `plugin-contract`(계약). harness는 `coding-agent-harness-api`, `harness-host-interface`.
 - 폴더: `<data root>/plugins/<id>/plugin.json`(선언), 승인 사본 `<data root>/plugin-copies/<id>/<sha256>/`, 설정 값 `<data root>/plugin-settings/<id>.json`.
 - 설정: `plugins.trust`(locked, 사람만), `plugins.off`.
-- route: `plugins/list`, `plugins/status`, `plugins/failures`, `plugins/logs`, `plugins/slots`, `plugins/values`(읽기), `plugins/trust`, `plugins/untrust`(사람만), `plugins/set_enabled`, `plugins/reload`, `plugins/action`, `plugins/report`(창이 실패·log·등록 상태를 올린다. `StateChanged`를 내지 않는다), `plugins/bundle`(창에 묶음을 내준다), `plugins/hook`(agent runtime만). 기계 plugin의 code와 값은 이 컴퓨터의 창의 것이라 `plugins/trust`·`bundle`·`report`·`values`·`action`은 기기 자격을 거절한다. 목록이 바뀌면 `StateChanged plugins`.
+- route: `plugins/list`, `plugins/status`, `plugins/failures`, `plugins/logs`, `plugins/slots`, `plugins/values`(읽기), `plugins/attachment_search`, `plugins/attachment_resolve`(읽기, 첨부 source), `plugins/trust`, `plugins/untrust`(사람만), `plugins/set_enabled`, `plugins/reload`, `plugins/action`, `plugins/report`(창이 실패·log·등록 상태를 올린다. `StateChanged`를 내지 않는다), `plugins/bundle`(창에 묶음을 내준다), `plugins/hook`(agent runtime만). 기계 plugin의 code와 값은 이 컴퓨터의 창의 것이라 `plugins/trust`·`bundle`·`report`·`values`·`action`·`attachment_search`·`attachment_resolve`는 기기 자격을 거절한다. 목록이 바뀌면 `StateChanged plugins`.
 - CLI: `lophn plugin list|status|trust|untrust|enable|disable|reload|failures|logs|slots`.
-- backend 메시지: core → backend `start`, `settings`, `event`, `hook`, `action`, `stop`, `harness.*`. backend → core `ready`, `hook_result`, `set_value`, `fail`, `harness.*`. backend 입구는 `activate(host)`이고 host는 `on`(settings, event, hook, action), `setValue`, `harness.register`, `harness.acp`를 준다.
+- backend 메시지: core → backend `start`, `settings`, `event`, `hook`, `action`, `attachment_search`, `attachment_resolve`, `stop`, `harness.*`. backend → core `ready`, `hook_result`, `attachment_result`, `set_value`, `fail`, `harness.*`. backend 입구는 `activate(host)`이고 host는 `on`(settings, event, hook, action, attachment_search, attachment_resolve), `setValue`, `harness.register`, `harness.acp`를 준다.
 - hook 지점 `session.opening`, `turn.starting`, `tool.before`. 기여 칸 `timeout_ms`, `on_error: pass | deny`, `order`.
 - slot 이름 `shell.*`, `conversation.*`. 값 자리 `session_badge`, `header_button`, `dock_card`, `composer_pill`, `status_item`.
 - harness: id `plugin.<plugin>.<기여 id>`, `coding_agents/list`의 `owner`·`icon_svg`·`gui`·`runtime` 칸.
@@ -222,5 +230,5 @@ plugin에 연 계약(선언의 꼴, slot이 받는 값, backend 메시지, hook 
 - plugin harness는 hook stdout을 쓰지 못해 stdout으로 막는 harness는 hook으로 붙이지 못한다. 계정은 하나뿐이다. 대화 안 widget을 내지 못하고, agent handoff와 탭 제목 다듬기는 내장 harness만 받는다.
 - 승인한 plugin의 사본은 file 내용만 옮겨 실행 권한이 없다. plugin의 script는 node로 돌린다.
 - 이미 열린 터미널은 새 plugin harness의 `--gui` 함수를 다음 터미널부터 받는다.
-- composer의 첨부 source는 `@` 언급이 구현된 뒤에 연다.
+- 앱이 가진 첨부 source는 계획 `app-declaration`이 앱 선언의 plugin 칸을 이은 뒤에 연다.
 - plugin이 agent에게 tool을 주지 않는 것, 받아 오는 길이 없는 것은 열 계획이 없다.

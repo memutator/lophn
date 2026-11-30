@@ -62,11 +62,13 @@ agent chat 화면(Home·project·앱 workspace 창의 Agent 탭)이 대화를 �
 - 대화는 가상화한다. 화면 근처의 줄만 그린다.
 - 보낸 말 하나의 전달 상태: 보내는 중, 접수됨, 못 보냄, 접수 확인 안 됨(결과를 모르면 다시 보내기보다 접수 조회를 먼저 낸다), 다른 기기에서 바뀜. 보내기는 이 화면이 아는 마지막 사람 메시지(`seen`. 대화와 다음 turn 줄의 마지막 사람 메시지, 아니면 접수됐지만 아직 대화에 오지 않은 자기 메시지. 대화의 첫 snapshot을 받기 전에는 싣지 않는다)를 싣고, core가 그 뒤의 다른 사람 메시지로 거절하면(`conflict`, `details.reason: "changed_elsewhere"`, `acp.md`) 쓴 글과 첨부를 입력칸에 두고 "This conversation changed on another device. Read the new messages, then send again." 한 줄을 보이며 대화를 다시 읽는다. 연결이 없으면 `unavailable`이고 쓴 글이 남는다(꺼진 기계에 맡겨 두는 queue는 없다). coding agent(harness) session은 이 검사가 없다.
 - shell mode: capability `shell`이 켜져 있고 입력이 `!`로 시작하면 입력칸이 shell mode가 된다.
+- 입력칸과 `@`·`+` 언급: 입력칸과 줄에 선 말 고치기 칸은 CodeMirror 기반이며, 글 속 칩은 한 덩어리로 지워지는 atomic widget이다. `@`를 치면 caret 옆에 menu가 열려 위에는 내장 `inline` source(file·폴더, capability `mention_items`가 켜진 session의 CLI 항목)가 친 글로 바로 걸러지고 아래에는 `picked` plugin source가 이름 한 줄씩 선다(`picked` source는 사람이 그 줄을 고른 뒤에만 친 글을 받는다). `+`는 같은 `picked` source와 file 고르기·그림 고르기를 여는 Popover menu다. 고른 file(끌어다 놓기·붙여넣기·`+` 포함)·CLI 항목·내용 첨부는 모두 글 속 칩이 되고, 그림만 글 위 줄에 선다. Home 대화는 workspace 폴더가 없어 `@` menu의 file 자리에 까닭을 보이고 `+`의 file 고르기는 그대로 된다. 한글 IME 조합 중에는 menu를 열거나 닫거나 고르지 않으며, `@`는 마지막 칩 끝부터 보고 ASCII 글자·숫자 바로 뒤만 막는다. 새 대화의 첫 보내기 때도 입력칸을 다시 mount하지 않아 focus를 지킨다. 보낸 말풍선과 다시 연 대화는 `text.mentions` 범위로 칩을 그리고(범위가 맞지 않는 언급은 버리고 글은 둔다), 내용 첨부 칩을 누르면 본문을 plain 글로 미리 본다(폰 말풍선은 글에 이름을 그대로 두고 내용 첨부만 글 위 첨부 줄에 제목 chip으로 보인다).
 
 ### 화면의 조립
 
 대화 화면은 창의 slot registry로 조립되어 있고([plugin.md](plugin.md)), 내장 부분도 등록이다. lophn agent 대화와 harness GUI가 같은 slot을 쓰므로 plugin component 하나가 둘 다에 선다.
 - 틀의 list slot 넷: 머리 단추, 입력창 위 dock card, composer pill, 아래 상태 줄. 내장 항목(Steps, Goal·Todo·Running·Waiting·Queue, model·계정·toggle·mode, 사용량)도 등록이고 내장 priority가 plugin이 설 자리를 정한다. plugin은 component나 값(자리마다 부품을 좁힌 A2UI surface)을 세운다.
+- 첨부 source slot 하나: `conversation.attachment_source`(더하는 list slot, 기계 plugin만). 내장 `file`·`cli` source와 plugin의 `attachment_source` 기여가 같은 등록에 선다.
 - 줄의 slot 넷: 메시지 줄(chain, 사람·agent로 거른다), 메시지 본문(wrap), tool 줄(tool 이름으로 keyed), surface 줄(`ui_surface`·`harness_widget`로 keyed). plugin이 받는 값은 그 줄의 ACP 항목 그대로이고, 다음 등록(`next`)을 그리면 그 줄의 내장 그림이 선다. 이어진 tool 묶음은 plugin이 앞선 tool의 call만 혼자 slot 줄로 뺀다.
 - plugin 등록이 넘어지면 그 자리만 내장으로 돌아간다. 아직 session이 없는 새 대화, 흘러나오는 글, 확정되지 않은 보낸 말에는 내장만 선다. 폰의 대화 화면은 내장 그대로다.
 
@@ -122,7 +124,7 @@ secret
 
 - 감독 pipe(child → core): `model_output {session, turn, model_call, kind, text}`는 redaction 전 날 글이다. `redact_request`·`redact_response`에는 붙잡는 자리를 싣지 않는다.
 - event: `ModelOutputStreamed {offset, text}`(core가 redaction 뒤 낸다), `MessageRecorded`, `ToolCallStarted`(제목 포함), `TurnResumed {turn, active_ms}`, `TurnEnded.active_ms`. 쓰는 중인 글은 저장하지 않는다.
-- route: `AcpSnapshot`(`writing`, `turn.elapsed`, `session` 포함), transient event `AcpUpdated`(`writing_streamed`와 `offset`, `message_recorded`, `tool_*`, `notice_added`, `command_output` 등), `AcpSend {type, ...}`(`send`, `stop`, `retry`, `answer`, `decide`, 다음 turn 줄 고치기 넷, `set_model`, `run_command`, `run_shell`, `open_session`, `steer_child`, `stop_child` 등. 목록은 [acp.md](acp.md)), `ListToolCalls`(redaction을 거친 tool 제목, `tool` filter).
+- route: `AcpSnapshot`(`writing`, `turn.elapsed`, `session` 포함), transient event `AcpUpdated`(`writing_streamed`와 `offset`, `message_recorded`, `tool_*`, `notice_added`, `command_output` 등), `AcpSend {type, ...}`(`send`, `stop`, `retry`, `answer`, `decide`, 다음 turn 줄 고치기 넷, `set_model`, `run_command`, `run_shell`, `open_session`, `steer_child`, `stop_child` 등. 목록은 [acp.md](acp.md)), `SearchMentions`(`mentions/search`, 그 session·workspace의 file·폴더 및 CLI 항목 후보), `ListToolCalls`(redaction을 거친 tool 제목, `tool` filter).
 - message part: `{kind: "reasoning", text, duration_ms}`. 한 응답의 part 순서는 reasoning, text. surface는 따로 part `ui_surface`이고 항목의 `surfaces`로 나간다([acp.md](acp.md)).
 - tool 제목은 `{category, title}`이고 한 줄 120자다. 저장하지 않는다.
 - 설정: `lophn-agent.run.active_ms`는 없다. 일한 시간은 "Worked for"에 쓰려고만 센다.
@@ -130,7 +132,7 @@ secret
 - 저장: thread bookmark는 shell main만 `<data root>/shell/thread-bookmarks.json`(`{[session key]: [{message, at}]}`)에 줄 세운 원자 쓰기로 쓰고 깨진 file은 덮지 않는다. session key는 lophn이면 `ses_…`, harness면 `<harness>:<cli_session>`이고 message key는 lophn이면 ACP message id, harness면 `origin`이라 `origin`이 null인 harness 메시지는 bookmark할 수 없다. 화면은 preload `lophnThreadBookmarks`(list, set, onChanged)로 읽고 쓴다.
 - CSP: shell 화면은 `img-src 'self' data: blob:`이고 wasm·eval을 허용하지 않는다. 창 navigation은 `lophn-shell://desktop` 안으로만 간다.
 - source: lophn agent 대화는 core의 ACP를 읽고, harness 대화는 [harness-gui.md](harness-gui.md)의 adapter가 같은 ACP로 낸다.
-- slot: `conversation.message`, `conversation.message_body`, `conversation.tool_row`, `conversation.surface_row`, `conversation.header_button`, `conversation.dock_card`, `conversation.composer_pill`, `conversation.status_item`. 받는 값과 꼴은 plugin 계약이다([plugin.md](plugin.md)).
+- slot: `conversation.message`, `conversation.message_body`, `conversation.tool_row`, `conversation.surface_row`, `conversation.header_button`, `conversation.dock_card`, `conversation.composer_pill`, `conversation.status_item`, `conversation.attachment_source`. 받는 값과 꼴은 plugin 계약이다([plugin.md](plugin.md)).
 
 ## 결정
 

@@ -380,6 +380,10 @@ files:
     covers: [job-create:invalid_input, job-create:not_found]
     note: "withTriggerMachine(jobs wiring의 writer 앞 처리): jobs/create의 trigger.machine(컴퓨터 이름)을 저장 전에 mch_로 푼다. 못 풀면 not_found, 같은 이름의 컴퓨터가 둘이거나 이 컴퓨터이면 invalid_input, 명단이 아직 없으면 unavailable이고 job은 저장하지 않는다. 다른 command와 machine 없는 trigger는 그대로 지난다"
 
+  - path: packages/core/main/daemon/wiring/jobs-registration_test.ts
+    covers: []
+    note: "eventPolicyOf: 보관한 앱이 선언한 event는 그 앱의 job에 닿지 않는다(object graph의 상태가 active가 아니면 declares가 false)"
+
   - path: packages/core/main/daemon/wiring/acp-send_test.ts
     covers:
       - acp-send:ok

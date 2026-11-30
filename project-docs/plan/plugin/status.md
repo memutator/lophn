@@ -19,5 +19,5 @@ lead만 고친다. `tools/status.py plugin build`가 `tasks/*.md`에서 id, 단�
 | `plugin-harness-registry` | plugin-harness | 4 | plugin-contract | merged | plugin-harness/plugin-harness-registry | 545a256be |  |
 | `plugin-harness-registry-messages` | plugin-harness | 4 | plugin-harness-registry | merged | plugin-harness/plugin-harness-registry-messages | 4701d19e5 |  |
 | `plugin-harness-registry-screens` | plugin-harness | 4 | plugin-harness-registry | merged | plugin-harness/plugin-harness-registry-screens | 8980ef49a |  |
-| `plugin-authoring` | plugin | 5 | plugin-harness-load | running | plugin/plugin-authoring |  |  |
+| `plugin-authoring` | plugin | 5 | plugin-harness-load | merged | plugin/plugin-authoring | 27ff1e255 |  |
 | `plugin-harness-load` | plugin-harness | 5 | plugin-harness-registry, plugin-harness-registry-messages, plugin-body | merged | plugin-harness/plugin-harness-load | 42e5639a7 |  |

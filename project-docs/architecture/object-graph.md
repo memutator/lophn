@@ -22,7 +22,7 @@ lophn의 object(앱, release, project, session, agent 정의, job, workflow 정�
 - 비목표: project 지우기. project는 보관만 한다.
 - 비목표: program이 고치지 못하는 참조(flow code 안의 이름, 다른 앱의 선언, skill 글)를 고치는 것. 그 줄은 지금처럼 follow-up으로 agent에게 넘긴다(`architecture/app-call.md`의 cascade).
 - 비목표: "가리키는 대상이 없어 보이는 것"을 찾아 지우는 고아 찾기. 이유는 "결정"에 있다.
-- 비목표: 내보내기 쪽(내보낼 때 같이 갈 것, 다른 곳에 놓인 사본을 원본의 참조로 다루기)과 skill 종류. 계획 `object-graph`의 남은 task가 이 그래프 위에 얹는다.
+- 비목표: 내보낼 때 home 경로나 OS 차이를 program이 바꿔 쓰는 것. 찾아서 표시만 하고 받는 쪽 agent가 고친다("결정").
 
 ## 모델
 
@@ -83,6 +83,16 @@ lophn의 object(앱, release, project, session, agent 정의, job, workflow 정�
 - 지운 일지 `object_removals`(kind, id, 지운 때)는 지우기 tx가 지운 object마다 한 줄씩 같이 쓴다. 그 object의 지움 뒤 정리와 설정 줄 정리가 다 되면 main thread가 줄을 지운다. 그래서 남은 줄은 "지웠는데 정리를 다 못 한 object"이고, 그 밖의 뜻은 없다.
 - 기동 뒤 한 번, 남은 줄의 정리를 다시 한다. 줄의 object가 다시 있으면(끊은 provider를 같은 id로 다시 이은 경우) 정리하지 않고 줄만 버린다. 이때는 `ObjectRemoved`를 다시 내지 않는다(신호는 지울 때 났다). 기동을 막지 않는다.
 
+### 사본은 원본의 참조다
+
+- 다른 곳에 놓인 사본의 기록도 원본을 가리키는 참조다. 앱 skill의 배포 기록(`{app, skill}`)이 그렇다: 설정에 있는 두 자리(전역 `lophn-agent.extensions.deployed_skills`, harness `coding-agent.deployed_skills`)는 앱을 가리키는 설정 참조라 앱을 지우면 다른 설정 줄과 같은 길로 commit 뒤에 빠진다. file에 있는 두 자리(workspace `extensions.json`, agent 정의의 `deployed_skills`)는 앱의 commit 뒤 정리가 거둔다(tx 안에서 file을 걸러 쓰면 지우기가 되돌아갈 때 보관한 앱의 배포가 사라진다). 미리 보기는 그 정리의 수를 "skill deployments in workspaces and agent definitions"로 싣는다. 보관은 기록을 모두 두고 읽기가 받는 쪽에 닿지 않게 한다(되살리면 다시 닿는다).
+
+### 내보내기
+
+- 내보내기는 같은 의존을 반대로 읽는다: "이것이 기대는 것". `settings export send`는 고른 항목(agent 정의, workflow 등)이 기대는 것(정의의 skill, 배포한 skill의 앱, workflow 참가자의 agent)을 따라가 실을 수 있는 agent와 skill은 같이 싣고(`added`), 다른 길로 가는 앱은 `other_path`(release와 folder sync), 이 컴퓨터에서 찾지 못한 것은 `not_found`로 결과와 batch에 적는다. 고른 항목 자신은 `carried`다.
+- 환경에 기대는 곳은 고치지 않고 찾아서 표시한다: 보낸 쪽 home 경로가 든 줄, 그 밖의 절대 경로, workflow의 계정 줄(`home_path`, `absolute_path`, `account`. 200개까지, 넘치면 잘렸다고 적는다)과 보낸 쪽 OS·home이 batch에 실린다.
+- 받는 쪽 `apply`는 적용한 항목이 기대는데 이 컴퓨터에 없는 것을 `missing`으로 돌려주고 막지 않는다. 표시된 줄이나 `missing`이 있으면 그 workspace의 agent가 볼 follow-up 하나를 cascade와 같은 길로 쓴다. 이 칸이 없던 옛 batch도 그대로 읽힌다.
+
 ### 신호와 process 안 표
 
 - `ObjectRemoved`는 남지 않는 event다. subject는 object id, payload는 `{kind}`다. commit 뒤 지운 object마다 하나를 정리가 실패해도 낸다. shell main(창 배치 file, browser 저장소, 앱 view), core의 folder 교환 상태, renderer(열린 탭, desk, 전역 float)가 듣는다. 다른 컴퓨터 workspace의 창은 그 컴퓨터가 보낸 신호를 받는다. `SessionEnded`는 session이 더 돌지 않게 된 runtime event(이유 넷)로 따로 남고, "사라졌다"는 신호는 지움에만 난다(`architecture/event.md`).
@@ -136,10 +146,14 @@ lophn의 object(앱, release, project, session, agent 정의, job, workflow 정�
 - 보관은 다른 kind의 기록이 앱·project를 따라 쉬는 곳만 선언의 정책으로 옮기고, 앱 module이 자기 입력을 거절하는 곳은 그 kind의 규칙으로 둔다. 이유: 거절은 그 command의 검사라 참조가 아니다. (agent, 2026-11-29)
 - agent memory를 항목으로 나눠 ledger 표에 두고 가리키는 object를 칸으로 적는다. 이유: 자유 글 file이면 cascade가 줄을 정확히 찾을 수 없다. (사람, 2026-11-29: "md 말고 sqlite로, 우리 데이터 모델대로")
 - workflow 정의의 id는 ledger에 두고 `workflow.yaml`에 쓰지 않는다. (사람, 2026-11-30. `architecture/workflow.md`)
+- 내보낼 때 기대는 것 가운데 실을 수 있는 agent와 skill은 묻지 않고 같이 싣고 결과에 `added`로 보인다. 이유: 받는 쪽에서 빠진 agent를 하나씩 다시 보내게 하는 것보다 싣고 알리는 쪽이 사람의 걸음이 적다. (agent: lead, 2026-11-29)
+- 내보낼 때 home 경로, OS 같은 환경 차이를 program이 기억해 바꿔 쓰지 않는다. 찾아서 표시하고 받는 쪽 agent에게 follow-up으로 넘긴다. 이유: 내보내는 것의 대부분이 자유 글과 code라 program이 정확히 바꿀 수 없고 틀리게 바꾸면 조용히 깨진다. (사람, 2026-11-29. roadmap 정한 것 7)
+- 기대는 것이 받는 쪽에 없어도 막지 않고 알리고 보낸다. 받는 쪽에서 그 줄이 "대상 없음"으로 보이고 대상이 나중에 오면 이어진다. (사람이 추천을 받음, 2026-11-29. roadmap 정한 것 9)
 
 ## 열린 것
 
-- skill은 아직 kind로 선언하지 않았다. skill 배포 기록 네 자리는 앱의 commit 뒤 정리 하나가 거둔다. 사본을 원본의 참조로 모으는 일과 내보낼 때 같이 갈 것은 계획 `object-graph`의 남은 task다.
+- skill은 kind로 선언하지 않았다(id가 없고 file을 사람과 agent가 직접 고친다). 배포 기록은 앱을 가리키는 참조로 다룬다.
+- harness 폴더에 놓인 skill 사본(`skill_dir`)은 배포 sync가 다시 맞추고 그래프의 참조가 아니다.
 - artifact를 지우는 memory route는 폴더를 먼저 지우고 그래프를 부른다(annotation을 지운다). 그래프가 실패하면 폴더는 이미 없고 log만 남는다.
 - harness 계정은 폴더를 ledger보다 먼저 지운다(지우다 멈춰도 새 session이 반쯤 지운 폴더로 뜨지 않게). 같은 폴더 지우기를 commit 뒤 정리로도 등록해 끊긴 것을 다시 한다.
 - 빠진 선언 test의 목록에 "미확인"으로 둔 칸이 있다(session을 지워도 남는 기록 칸 여럿, `runs.job`, `app_remote_calls.caller_app`, `workflow_instances.flow_agent`). 지금은 남기고, 정책을 keep으로 선언할지 정하지 않았다.

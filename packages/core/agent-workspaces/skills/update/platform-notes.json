@@ -7,5 +7,6 @@
   "multi-account",
   "ui-surfaces",
   "lophn-events",
-  "plugins"
+  "plugins",
+  "memory-entries"
 ]

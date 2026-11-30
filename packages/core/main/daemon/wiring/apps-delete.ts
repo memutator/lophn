@@ -10,8 +10,6 @@ import {
   bundleFileStore,
 } from "../../../../protocol/apps/app-storage.ts";
 import type { AuthenticatedContext } from "../../../../protocol/server/mod.ts";
-import { appIdSchema } from "../../../../protocol/projects/values.ts";
-import { idFolders } from "../../../object-graph/orphans.ts";
 import { sweepBundleFiles } from "../../../apps/releases/bundle/share.ts";
 import type { WiringFactory } from "./context.ts";
 import { createSkillDeployments } from "./skill-deploy.ts";
@@ -97,8 +95,6 @@ export const appsDeleteWiring: WiringFactory = () => ({
       kind: "app",
       name: "apps.folder",
       on: "removed",
-      // 앱 행보다 먼저 `apps/<id>/`를 만드는 길이 없다(folder take-in은 행을 먼저 만들고 임시 bundle은 `folder-tmp/`에 둔다).
-      orphans: () => idFolders(`${ctx.root.path}/apps`, appIdSchema),
       async run(id) {
         let failure: unknown;
         try {

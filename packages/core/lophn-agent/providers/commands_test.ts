@@ -24,6 +24,7 @@ import {
   providerSchemaSteps,
 } from "./schema.ts";
 import { loadProvider } from "./store.ts";
+import { OBJECT_REMOVALS_SCHEMA_STEP } from "../../object-graph/schema.ts";
 
 const ID = "pvd_00000000000000000000000001";
 const CRD_1 = "crd_00000000000000000000000001";
@@ -84,6 +85,7 @@ test("Connect는 provider.<crd_id>가 아닌 secret 이름을 거절하고 row�
 
 test("같은 이메일의 두 조직은 두 행이고, 같은 계정 추가는 duplicate_account, 다른 계정으로 다시 로그인은 account_mismatch다", () => {
   const db = new DatabaseSync(":memory:");
+  db.exec(OBJECT_REMOVALS_SCHEMA_STEP.sql);
   for (const step of [
     ...providerSchemaSteps,
     ...providerReportedModelLimitsSchemaSteps,
@@ -201,6 +203,7 @@ test("같은 이메일의 두 조직은 두 행이고, 같은 계정 추가는 d
 // 남아 다음 turn이 다른 계정으로 넘어가지 않는다(읽는 쪽이 멈춘다).
 test("credential을 지우면 그 credential의 secret 셋만 지워지고 고정한 session 행은 남는다", async () => {
   const db = new DatabaseSync(":memory:");
+  db.exec(OBJECT_REMOVALS_SCHEMA_STEP.sql);
   for (const step of [
     ...providerSchemaSteps,
     ...providerReportedModelLimitsSchemaSteps,
@@ -302,6 +305,7 @@ test("credential을 지우면 그 credential의 secret 셋만 지워지고 고�
       throw new Error("not used");
     },
     log: () => {},
+    clearJournal: () => ok(undefined),
     schedule: () => () => {},
   });
   graph.main.cleanup(

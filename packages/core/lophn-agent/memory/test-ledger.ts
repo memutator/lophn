@@ -11,6 +11,7 @@ import { createSql } from "../../storage/ledger/sqlite.ts";
 import { agentObjects } from "../agents/objects.ts";
 import { MEMORY_DECLARATIONS } from "./objects.ts";
 import { MEMORY_SCHEMA_STEP } from "./schema.ts";
+import { OBJECT_REMOVALS_SCHEMA_STEP } from "../../object-graph/schema.ts";
 
 export const APP = "app_0aaaaaaaaaaaaaaaaaaaaaaaaa";
 export const APP_B = "app_0bbbbbbbbbbbbbbbbbbbbbbbbb";
@@ -23,6 +24,7 @@ export const AGT_B = "agt_0bbbbbbbbbbbbbbbbbbbbbbbbb";
 // (실제 `OBJECT_DECLARATIONS`에 app·project·agent가 다 있는지는 objects_test가 따로 본다).
 export function setupLedger(declared: readonly ObjectDeclarations[]) {
   const db = new DatabaseSync(":memory:");
+  db.exec(OBJECT_REMOVALS_SCHEMA_STEP.sql);
   db.exec("pragma foreign_keys = on");
   db.exec(`
     create table sessions (id text primary key, agent text not null);

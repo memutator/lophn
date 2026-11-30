@@ -26,6 +26,7 @@ import {
 import { createJobReads } from "./reads.ts";
 import { loadJob, loadJobRuns } from "./store.ts";
 import { jobsTestSteps, THIS_MACHINE } from "./test-steps.ts";
+import { OBJECT_REMOVALS_SCHEMA_STEP } from "../object-graph/schema.ts";
 
 const APP = "app_01hzzzzzzzzzzzzzzzzzzzzzza";
 const WFL = "wfl_01hzzzzzzzzzzzzzzzzzzzzzza" as never;
@@ -46,6 +47,7 @@ const agents: Record<string, AgentAtWorkspace> = {
 // 같은 agent라도 다른 workspace에 있으면 남의 job이다. 그 job을 고치면 남의 할당으로 일을 시키는 길이 된다.
 test("agent는 같은 agent가 같은 workspace에서 만든 job만 고치고 지운다. 다른 workspace의 같은 agent와 다른 agent에게는 없는 job이고, 사람은 모두 고치고 지운다", () => {
   const db = new DatabaseSync(":memory:");
+  db.exec(OBJECT_REMOVALS_SCHEMA_STEP.sql);
   try {
     for (const step of jobsTestSteps) db.exec(step.sql);
     const sql = createSql(db, () => true);
@@ -151,6 +153,7 @@ test("agent는 같은 agent가 같은 workspace에서 만든 job만 고치고 �
 
 test("workflow_start job persists and reads optional inputs", () => {
   const db = new DatabaseSync(":memory:");
+  db.exec(OBJECT_REMOVALS_SCHEMA_STEP.sql);
   try {
     for (const step of jobsTestSteps) db.exec(step.sql);
     const sql = createSql(db, () => true);
@@ -249,6 +252,8 @@ test("workflow_start job snapshots approved_modes, pauses on escalation to full,
   assert.equal(hasModeEscalated({ a: "full" }, { a: "full", b: "full" }), true);
 
   const db = new DatabaseSync(":memory:");
+
+  db.exec(OBJECT_REMOVALS_SCHEMA_STEP.sql);
   try {
     for (const step of jobsTestSteps) db.exec(step.sql);
     const sql = createSql(db, () => true);

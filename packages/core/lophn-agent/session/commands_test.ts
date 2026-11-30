@@ -51,6 +51,7 @@ import {
   providerReportedModelLimitsSchemaSteps,
   providerSchemaSteps,
 } from "../providers/schema.ts";
+import { OBJECT_REMOVALS_SCHEMA_STEP } from "../../object-graph/schema.ts";
 
 const FULL_AGENT = "agt_00000000000000000000000001" as const;
 const PLAIN_AGENT = "agt_00000000000000000000000002" as const;
@@ -58,6 +59,7 @@ const READONLY_AGENT = "agt_00000000000000000000000003" as const;
 
 function setupDb(steps = conversationTestSteps) {
   const db = new DatabaseSync(":memory:");
+  db.exec(OBJECT_REMOVALS_SCHEMA_STEP.sql);
   for (const step of steps) {
     db.exec(step.sql);
   }

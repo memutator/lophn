@@ -56,9 +56,6 @@ export type SettingsReference = {
   on_delete: "cascade" | "keep";
   on_rename?: RenamePolicy;
   find(settings: SettingsReader, target: string): number;
-  // 기동 뒤 고아 찾기가 부른다. 그 설정이 지금 담은 `to` kind의 id를 낸다. 이 컴퓨터의 id만, 그 kind의 id 꼴만 낸다.
-  // 다른 컴퓨터의 id가 같은 자리에 들 수 있거나 사람이 손으로 쓴 값이면 달지 않는다.
-  targets?(settings: SettingsReader): readonly string[];
   remove(
     settings: SettingsReader,
     target: string,

@@ -2,7 +2,6 @@ import type {
   ObjectDeclarations,
   SettingsReference,
 } from "../object-graph/declare.ts";
-import { idSchema } from "../../protocol/base/ids.ts";
 import { DEFAULT_CALL_POLICY } from "../../protocol/lophn-agent/call-policy.ts";
 import { callPolicySetting } from "./setting-declarations.ts";
 import {
@@ -22,15 +21,10 @@ const appPanelPrefix = (app: string) => `app.panel:${app}:`;
 const isApp = (workspace: { kind: string; id?: string }, app: string) =>
   workspace.kind === "app" && workspace.id === app;
 
-const appIdShape = idSchema("app");
-// 값에서 앱 id 꼴인 것만 고아 찾기의 후보로 낸다(손으로 쓴 값과 slug는 남긴다).
-const appIds = (values: Iterable<string>) =>
-  [...values].filter((value) => appIdShape.safeParse(value).success);
-
 function ofApp(
   name: string,
   setting: { key: string },
-  parts: Pick<SettingsReference, "find" | "remove" | "targets">,
+  parts: Pick<SettingsReference, "find" | "remove">,
 ): SettingsReference {
   return {
     name,
@@ -48,8 +42,6 @@ function screenList(
   setting: typeof trayOffSetting,
 ): SettingsReference {
   return ofApp(name, setting, {
-    targets: (settings) =>
-      appIds((settings.get(setting) ?? []).map((item) => item.app)),
     find: (settings, app) =>
       (settings.get(setting) ?? []).filter((item) => item.app === app).length,
     remove(settings, app) {
@@ -70,15 +62,6 @@ function screenList(
 export const CONFIG_OBJECT_REFERENCES: ObjectDeclarations = {
   settings: [
     ofApp("config.shell.quick_launch", quickLaunchSetting, {
-      targets(settings) {
-        const quick = settings.get(quickLaunchSetting);
-        return appIds([
-          ...(quick?.apps ?? []).map((pin) => pin.app),
-          ...[...(quick?.order ?? []), ...(quick?.hidden ?? [])]
-            .filter((id) => id.startsWith("pin:"))
-            .map((id) => id.split(":")[1] ?? ""),
-        ]);
-      },
       find(settings, app) {
         const quick = settings.get(quickLaunchSetting);
         if (quick === undefined) return 0;
@@ -120,12 +103,6 @@ export const CONFIG_OBJECT_REFERENCES: ObjectDeclarations = {
       },
     }),
     ofApp("config.shell.app_launch", appLaunchSetting, {
-      targets: (settings) =>
-        appIds(
-          Object.keys(settings.get(appLaunchSetting) ?? {}).map(
-            (key) => key.split(":")[0] ?? "",
-          ),
-        ),
       find: (settings, app) =>
         Object.keys(settings.get(appLaunchSetting) ?? {}).filter((key) =>
           key.startsWith(`${app}:`),
@@ -155,14 +132,6 @@ export const CONFIG_OBJECT_REFERENCES: ObjectDeclarations = {
     screenList("config.shell.tray_order", trayOrderSetting),
     // 앱 panel 단축키의 key는 `app.panel:<앱 id>:<surface>`다(`protocol/shell/keybindings.ts`).
     ofApp("config.shell.keybindings.app_panel", keybindingsSetting, {
-      targets(settings) {
-        const value = settings.get(keybindingsSetting) ?? {};
-        return appIds(
-          [...Object.keys(value.mac ?? {}), ...Object.keys(value.other ?? {})]
-            .filter((key) => key.startsWith("app.panel:"))
-            .map((key) => key.split(":")[1] ?? ""),
-        );
-      },
       find(settings, app) {
         const value = settings.get(keybindingsSetting) ?? {};
         return [
@@ -199,8 +168,6 @@ export const CONFIG_OBJECT_REFERENCES: ObjectDeclarations = {
     }),
     // key는 앱 id다. slug로 적힌 key(`appSyncOverride`가 slug도 읽는다)는 지운 앱의 slug를 알 길이 없어 남긴다.
     ofApp("folder.sync.app_policies", syncAppPoliciesSetting, {
-      targets: (settings) =>
-        appIds(Object.keys(settings.get(syncAppPoliciesSetting) ?? {})),
       find: (settings, app) =>
         app in (settings.get(syncAppPoliciesSetting) ?? {}) ? 1 : 0,
       remove(settings, app) {
@@ -218,17 +185,6 @@ export const CONFIG_OBJECT_REFERENCES: ObjectDeclarations = {
       },
     }),
     ofApp("lophn-agent.call_policy.app", callPolicySetting, {
-      targets(settings) {
-        const policy = settings.get(callPolicySetting) ?? DEFAULT_CALL_POLICY;
-        return appIds(
-          [
-            ...policy.private,
-            ...policy.workspaces.flatMap((rule) => [rule.from, rule.to]),
-          ]
-            .filter((workspace) => workspace.kind === "app")
-            .map((workspace) => (workspace as { id: string }).id),
-        );
-      },
       find(settings, app) {
         const policy = settings.get(callPolicySetting) ?? DEFAULT_CALL_POLICY;
         return (

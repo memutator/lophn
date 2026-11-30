@@ -1,10 +1,19 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { manualClock } from "../../../base/mod.ts";
+import { manualClock, ok } from "../../../base/mod.ts";
+import { createObjectGraphMain } from "../../object-graph/main.ts";
+import { createObjectRegistry } from "../../object-graph/registry.ts";
+import { createSql } from "../../storage/ledger/sqlite.ts";
 import { applyMigrations } from "../../storage/migration/mod.ts";
 import { OBJECT_KINDS } from "../../../protocol/objects/kinds.ts";
 import { TEAMS, WIRINGS } from "./assembly.ts";
@@ -38,6 +47,25 @@ const NOT_REFERENCES: Record<string, string> = {
     "harness가 자기 session id를 적는 칸이다(object id가 아니다)",
   "provider_credential_model_blocks.credential":
     "계정 record의 하위 행(`model_blocks`)이다",
+  "annotation_batches.target_kind": "id가 아니라 대상 종류를 가르는 칸이다",
+  "annotation_refs.owner_kind": "id가 아니라 소유자 종류를 가르는 칸이다",
+  "annotation_refs.owner_id":
+    "미확인: session 메시지 id다. session을 지울 때 지우지 않고 annotation sweep이 annotation과 같이 거둔다",
+  "blob_refs.owner_kind": "id가 아니라 소유자 종류를 가르는 칸이다",
+  "domains.owner_kind": "옛 표다(domain을 걷어냈다). 새 행이 생기지 않는다",
+  "domains.owner_id": "옛 표다(domain을 걷어냈다). 새 행이 생기지 않는다",
+  "events.subject":
+    "고칠 수 없는 event 기록이다. 지운 object를 가리켜도 남는다",
+  "follow_up_items.workspace_id":
+    "앱이면 `apps.sdk_reviews.app`의 erase가 같이 지우고 project는 지울 수 없다",
+  "memory_entry_changes.owner":
+    "미확인: 항목 이력 줄의 주인 범위다. session을 지울 때 `memory_entry_changes.session`이 지운다",
+  "revert_items.target":
+    "session의 되돌리기 항목이 적은 대상이다. session을 지울 때 같이 지운다",
+  "runs.target":
+    "미확인: run 기록이 남기는 대상 JSON(agent·앱)이다. run은 기록으로 남는다",
+  "sessions.workspace_id":
+    "앱이면 `lophn-agent.sessions.app`이 session을 같이 지우고 project는 지울 수 없다",
   "annotation_batches.project": PROJECT,
   "flow_sdk_reviews.project": PROJECT,
   "notices.project": PROJECT,
@@ -86,7 +114,9 @@ const NOT_REFERENCES: Record<string, string> = {
 };
 
 // 실제 기동과 같은 적용기로 빈 DB에 모든 step을 차례로 적용한다(`schema-steps_test.ts`의 `registeredSteps`와 같은 목록).
-async function withAppliedDatabase(use: (db: DatabaseSync) => void) {
+async function withAppliedDatabase(
+  use: (db: DatabaseSync) => void | Promise<void>,
+) {
   const wirings = WIRINGS.map((make) => make());
   const assembled = assemble(TEAMS, {});
   assert.ok(assembled.ok);
@@ -104,7 +134,7 @@ async function withAppliedDatabase(use: (db: DatabaseSync) => void) {
     assert.ok(applied.ok);
     const db = new DatabaseSync(path, { readOnly: true });
     try {
-      use(db);
+      await use(db);
     } finally {
       db.close();
     }
@@ -113,14 +143,18 @@ async function withAppliedDatabase(use: (db: DatabaseSync) => void) {
   }
 }
 
-// provider 계정은 칸 이름에 `credential`로도 나온다.
+// provider 계정은 칸 이름에 `credential`로도 나온다. 어느 kind든 가리킬 수 있는 칸(`workspace_id`, `owner*`, `target*`, `subject`)도 본다.
 const candidate = (column: string) =>
   [...OBJECT_KINDS, "credential"].some(
     (kind) =>
       column === kind ||
       column.endsWith(`_${kind}`) ||
       column.endsWith(`_${kind}_id`),
-  );
+  ) ||
+  column === "workspace_id" ||
+  column === "subject" ||
+  column.startsWith("owner") ||
+  column.startsWith("target");
 
 test("ledger의 다른 object id 칸은 모두 참조로 선언되거나 이유와 함께 빠진다", async () => {
   const found = new Set<string>();
@@ -154,4 +188,81 @@ test("ledger의 다른 object id 칸은 모두 참조로 선언되거나 이유�
     .filter((key) => !found.has(key))
     .sort();
   assert.deepEqual(stale, [], "NOT_REFERENCES에 가리키는 칸이 없는 줄이 있다");
+});
+
+// 새 ledger나 되돌린 ledger는 지운 일이 없는 것과 같다. 기동 뒤 정리가 폴더·secret·설정이 "없어 보여" 지우면 사람의 data를 잃는다.
+test("새 ledger로 기동 뒤 정리를 돌려도 앱 폴더, tool 결과, 계정 폴더, secret, 설정은 그대로다", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "lophn-removal-sweep-"));
+  try {
+    const kept = [
+      "apps/app_01hzzzzzzzzzzzzzzzzzzzzzza/source/main.ts",
+      "tool-results/ses_01hzzzzzzzzzzzzzzzzzzzzzza/a.json",
+      "harness-accounts/claude/hac_01hzzzzzzzzzzzzzzzzzzzzzza/auth.json",
+    ];
+    for (const path of kept) {
+      mkdirSync(join(dir, path, ".."), { recursive: true });
+      writeFileSync(join(dir, path), "x");
+    }
+    const secrets = new Map([["provider.crd_01hzzzzzzzzzzzzzzzzzzzzzza", "k"]]);
+    const registry = createObjectRegistry(OBJECT_DECLARATIONS);
+    assert.ok(registry.ok);
+    const writes: unknown[] = [];
+    const graph = createObjectGraphMain({
+      registry: registry.value,
+      settings: () =>
+        ({
+          get: () => ({ app_01hzzzzzzzzzzzzzzzzzzzzzza: "local" }),
+        }) as never,
+      settingsUpdate: (changes) => {
+        writes.push(changes);
+        return ok({ rejected: [] });
+      },
+      publish: () => {},
+      clock: { now: () => "t", nowMs: () => 0 },
+      newKey: () => "k",
+      context: {} as never,
+      writer: () => {
+        throw new Error("not used");
+      },
+      log: () => {},
+      clearJournal: () => ok(undefined),
+      schedule: () => () => {},
+    });
+    // 지운 object의 정리와 같은 일을 하는 정리다(폴더와 secret을 지운다).
+    const cleanup = (
+      kind: "app" | "session" | "harness_account" | "provider_account",
+      name: string,
+      run: (id: string) => void,
+    ) =>
+      graph.main.cleanup({
+        kind,
+        name,
+        on: "removed",
+        run(id) {
+          run(id);
+          return Promise.resolve(ok(undefined));
+        },
+      });
+    const drop = (path: string) =>
+      rmSync(join(dir, path), { recursive: true, force: true });
+    cleanup("app", "test.app", (id) => drop(`apps/${id}`));
+    cleanup("session", "test.session", (id) => drop(`tool-results/${id}`));
+    cleanup("harness_account", "test.hac", (id) =>
+      drop(`harness-accounts/claude/${id}`),
+    );
+    cleanup("provider_account", "test.secret", (id) =>
+      secrets.delete(`provider.${id}`),
+    );
+
+    await withAppliedDatabase(async (db) => {
+      const sql = createSql(db, () => true);
+      const swept = await graph.sweepRemovals((fn) => ok(fn(sql)));
+      assert.deepEqual(swept, { cleaned: 0, cleared: 0 });
+    });
+    for (const path of kept) assert.ok(existsSync(join(dir, path)), path);
+    assert.equal(secrets.size, 1);
+    assert.deepEqual(writes, []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

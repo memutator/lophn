@@ -43,6 +43,7 @@ import { agentObjects } from "./objects.ts";
 import type { AgentLookups } from "./ports.ts";
 import { agentSlotOf, createAgentStore } from "./store.ts";
 import type { Query } from "../../object-graph/declare.ts";
+import { OBJECT_REMOVALS_SCHEMA_STEP } from "../../object-graph/schema.ts";
 
 const AGENT = "agt_00000000000000000000000001";
 const OTHER = "agt_00000000000000000000000002";
@@ -547,6 +548,7 @@ async function graphFixture() {
   };
   const commands = createAgentCommands(deps);
   const db = new DatabaseSync(":memory:");
+  db.exec(OBJECT_REMOVALS_SCHEMA_STEP.sql);
   for (const step of GRAPH_STEPS) db.exec(step.sql);
   const sql: Sql = {
     run: (query, params = []) => db.prepare(query).run(...params),

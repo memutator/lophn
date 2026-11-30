@@ -296,10 +296,16 @@ export function GlobalFloatsProvider({
     .join(",");
   useEffect(() => {
     if (!enabled || hub === null || floatMachines === "") return;
-    const offs = floatMachines.split(",").map((machine) =>
-      hub
-        .get(machine)
-        .events.subscribe({ types: ["ObjectRemoved"] }, (message) => {
+    const offs = floatMachines.split(",").flatMap((machine) => {
+      // 다른 기계 묶음이 없는 창(bridge 없음)은 던진다. 그런 창은 그 기계의 신호를 받지 못할 뿐이다.
+      let events: ReturnType<typeof hub.get>["events"];
+      try {
+        events = hub.get(machine).events;
+      } catch {
+        return [];
+      }
+      return [
+        events.subscribe({ types: ["ObjectRemoved"] }, (message) => {
           if (
             message.kind !== "event" ||
             message.event.type !== "ObjectRemoved" ||
@@ -324,7 +330,8 @@ export function GlobalFloatsProvider({
               .reduce((next, item) => closeFloat(next, item.tab.key), desk),
           );
         }),
-    );
+      ];
+    });
     return () => {
       for (const off of offs) off();
     };

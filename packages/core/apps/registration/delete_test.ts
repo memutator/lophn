@@ -37,6 +37,7 @@ import { SYNC_LOG_SCHEMA_STEPS } from "../sync/schema.ts";
 import { APP_OBJECTS } from "../objects.ts";
 import { createAppCommands } from "./commands.ts";
 import { appDeleteSchemaSteps, appsSchemaSteps } from "./schema.ts";
+import { OBJECT_REMOVALS_SCHEMA_STEP } from "../../object-graph/schema.ts";
 
 const USER = ctxOf("user");
 const AGENT = ctxOf("agent:ses_01hzzzzzzzzzzzzzzzzzzzzzza");
@@ -56,6 +57,7 @@ function ctxOf(actor: string): RequestContext {
 // 실제 ledger와 같은 순서로 step을 적용한 DB에 두 앱의 기록을 넣는다.
 function open(status: "active" | "archived") {
   const db = new DatabaseSync(":memory:");
+  db.exec(OBJECT_REMOVALS_SCHEMA_STEP.sql);
   db.exec("PRAGMA foreign_keys = ON");
   db.exec("create table schema_migrations (version integer primary key)");
   // annotation의 옛 step이 읽는 옛 표다.

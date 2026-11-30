@@ -17,6 +17,7 @@ import {
   providerReportedModelLimitsSchemaSteps,
   providerSchemaSteps,
 } from "./schema.ts";
+import { OBJECT_REMOVALS_SCHEMA_STEP } from "../../object-graph/schema.ts";
 
 const ID = "pvd_00000000000000000000000001";
 const ACCESS = "provider.crd_00000000000000000000000001";
@@ -28,6 +29,7 @@ const at = (ms: number) => new Date(ms).toISOString();
 // 실제 provider 표에 구독 로그인으로 연결한 provider 하나를 두고, 그 token 셋을 가짜 저장소에 둔다.
 function setup(expiresAtMs: number, product: "chatgpt" | "claude" = "chatgpt") {
   const db = new DatabaseSync(":memory:");
+  db.exec(OBJECT_REMOVALS_SCHEMA_STEP.sql);
   for (const step of providerSchemaSteps) db.exec(step.sql);
   for (const step of providerReportedModelLimitsSchemaSteps) db.exec(step.sql);
   for (const step of providerMultiCredentialsSchemaSteps) db.exec(step.sql);

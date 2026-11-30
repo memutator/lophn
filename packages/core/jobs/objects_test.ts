@@ -10,6 +10,7 @@ import { createSql } from "../storage/ledger/sqlite.ts";
 import { jobsReferencing } from "./commands.ts";
 import { JOB_OBJECTS } from "./objects.ts";
 import { jobsTestSteps } from "./test-steps.ts";
+import { OBJECT_REMOVALS_SCHEMA_STEP } from "../object-graph/schema.ts";
 
 // 앱에 묶인 job을 고르는 SQL 조건 넷이 참조 넷으로 나뉘어 있다. 하나가 틀리면 다른 앱의 job을 지우거나 지울 job을 남긴다.
 const GONE = "app_01hzzzzzzzzzzzzzzzzzzzzzza";
@@ -17,6 +18,7 @@ const KEPT = "app_01hzzzzzzzzzzzzzzzzzzzzzzb";
 
 test("앱을 지우면 그 앱에 묶인 job(만든 workspace, trigger, tool_run, agent_run의 agent workspace)과 그 run 기록만 지워지고 다른 앱의 job과 다른 컴퓨터 trigger의 job은 남는다", () => {
   const db = new DatabaseSync(":memory:");
+  db.exec(OBJECT_REMOVALS_SCHEMA_STEP.sql);
   for (const step of jobsTestSteps) db.exec(step.sql);
   const add = (
     id: string,
@@ -73,6 +75,7 @@ test("앱을 지우면 그 앱에 묶인 job(만든 workspace, trigger, tool_run
   const pushed: unknown[] = [];
   const tx = {
     sql,
+    now: () => "2026-11-30T00:00:00.000Z",
     port: (key: unknown) => {
       assert.equal(key, afterCommit);
       return { push: (_topic: string, data: unknown) => pushed.push(data) };
@@ -121,6 +124,7 @@ test("앱을 지우면 그 앱에 묶인 job(만든 workspace, trigger, tool_run
 // agent를 지우면 지워지는 job을 두 참조가 고른다. 틀리면 다른 agent의 job을 지우거나 follow-up에 실을 job을 빠뜨린다.
 test("agent를 가리키는 job 참조 둘은 그 agent가 만든 job과 그 agent를 부르는 agent_run job만 찾고, jobsReferencing이 그 job들의 제목과 요약을 겹침 없이 돌려준다", () => {
   const db = new DatabaseSync(":memory:");
+  db.exec(OBJECT_REMOVALS_SCHEMA_STEP.sql);
   for (const step of jobsTestSteps) db.exec(step.sql);
   const add = (id: string, creator: string, action: object, every = "1h") =>
     db

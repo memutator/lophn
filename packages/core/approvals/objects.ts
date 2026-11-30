@@ -12,8 +12,7 @@ import {
 const isOfApp = (rule: PermissionRule, app: string) =>
   rule.category === "app_tool" && rule.pattern.startsWith(`${app}/`);
 
-// 설정에 든 규칙의 `targets`는 달지 않는다: 다른 컴퓨터 앱의 규칙도 같은 꼴이라 이 컴퓨터에 없는 앱 id가 고아라는 보장이 없고,
-// 사람이 손으로 쓴 규칙을 잃는다. 지울 때의 `remove`는 지운 앱 id만 맞추므로 안전하다.
+// `remove`는 지운 앱 id만 맞춘다: 다른 컴퓨터 앱의 규칙과 사람이 손으로 쓴 규칙은 건드리지 않는다.
 const appToolRules: SettingsReference = {
   name: "approvals.permission_rules.app_tool",
   to: "app",
@@ -64,10 +63,6 @@ const workflowModes: SettingsReference = {
   by: "id",
   key: workflowModesSetting.key,
   on_delete: "cascade",
-  targets: (settings) =>
-    Object.keys(settings.get(workflowModesSetting) ?? {}).filter((key) =>
-      key.startsWith("wfl_"),
-    ),
   find: (settings, workflow) =>
     workflow in (settings.get(workflowModesSetting) ?? {}) ? 1 : 0,
   remove(settings, workflow) {

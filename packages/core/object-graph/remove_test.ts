@@ -22,6 +22,7 @@ function setup(options: { locked?: boolean; failing?: boolean } = {}) {
     CREATE TABLE jobs (id TEXT PRIMARY KEY, app TEXT NOT NULL REFERENCES apps(id));
     CREATE TABLE job_runs (id TEXT PRIMARY KEY, job TEXT NOT NULL REFERENCES jobs(id));
     CREATE TABLE locks (id TEXT PRIMARY KEY, job TEXT NOT NULL);
+    CREATE TABLE object_removals (kind TEXT NOT NULL, id TEXT NOT NULL, removed_at TEXT NOT NULL, PRIMARY KEY (kind, id));
     INSERT INTO apps VALUES ('a1'), ('a2');
     INSERT INTO notes VALUES ('n1', 'a1'), ('n2', 'a2');
     INSERT INTO pins VALUES ('p1', 'a1'), ('p2', 'a2');
@@ -33,6 +34,7 @@ function setup(options: { locked?: boolean; failing?: boolean } = {}) {
   const pushed: { topic: string; data: unknown }[] = [];
   const tx = {
     sql,
+    now: () => "2026-11-30T00:00:00.000Z",
     port: (key: unknown) => {
       if (key !== afterCommit) throw new Error("unexpected port");
       return {

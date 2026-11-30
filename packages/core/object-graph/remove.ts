@@ -128,6 +128,13 @@ export function createObjectGraphTx(
       const removed: ObjectRef[] = [];
       const erased = erase(ref, new Set(), removed);
       if (!erased.ok) return erased;
+      // commit 뒤 정리가 다 끝나면 main thread가 지운다(`schema.ts`). 남은 줄은 기동 뒤에 다시 정리한다.
+      for (const gone of removed) {
+        tx.sql.run(
+          "INSERT OR REPLACE INTO object_removals (kind, id, removed_at) VALUES (?, ?, ?)",
+          [gone.kind, gone.id, tx.now()],
+        );
+      }
       changed({ removed });
       return ok({ removed });
     },

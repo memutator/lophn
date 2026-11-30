@@ -41,6 +41,7 @@ import {
   withHarnessAccounts,
 } from "./sign-in.ts";
 import { listHarnessAccounts } from "./store.ts";
+import { OBJECT_REMOVALS_SCHEMA_STEP } from "../object-graph/schema.ts";
 
 const USER = { principal: "user:local", actor: "user" } as AuthenticatedContext;
 const EXISTING: HarnessAccount = {
@@ -213,6 +214,7 @@ test("active 계정을 지우면 그 계정의 행과 폴더만 없어지고 기
     const GONE = "hac_00000000000000000000000001";
     const KEPT = "hac_00000000000000000000000002";
     const db = new DatabaseSync(":memory:");
+    db.exec(OBJECT_REMOVALS_SCHEMA_STEP.sql);
     db.exec(HARNESS_ACCOUNTS_SCHEMA_STEP.sql);
     db.exec(
       "create table sessions (id text primary key, title text, credentials text, harness_account text)",
@@ -269,6 +271,7 @@ test("active 계정을 지우면 그 계정의 행과 폴더만 없어지고 기
         throw new Error("not used");
       },
       log: () => {},
+      clearJournal: () => ok(undefined),
       schedule: () => () => {},
     });
     // wiring가 등록하는 정리와 같다: 행이 지워진 뒤라 harness를 모르므로 두 자리를 다 부른다.

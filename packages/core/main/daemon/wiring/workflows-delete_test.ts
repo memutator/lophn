@@ -34,6 +34,7 @@ import {
   createWorkflowFiles,
   removeWorkflowFromLayouts,
 } from "./workflows-files.ts";
+import { OBJECT_REMOVALS_SCHEMA_STEP } from "../../../object-graph/schema.ts";
 
 const id = (prefix: string, n: number) =>
   `${prefix}_01h${String(n).padStart(23, "0")}`;
@@ -58,6 +59,7 @@ test("workflow를 지우면 그 workflow의 job·run·SDK 검토 기록만 지�
   // 정의 id를 쓰는 길(`createWorkflowDefinitions`)이 ledger 파일을 따로 열어서 파일 DB다.
   const ledgerPath = join(root, "lophn.db");
   const db = new DatabaseSync(ledgerPath);
+  db.exec(OBJECT_REMOVALS_SCHEMA_STEP.sql);
   try {
     db.exec(WORKFLOW_DEFINITIONS_SCHEMA_STEP.sql);
     let n = 0;

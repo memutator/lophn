@@ -6,6 +6,7 @@ import process from "node:process";
 import { err, type Result } from "../../../../base/mod.ts";
 import { GRANTS_ERASE_WINDOW_STEP } from "../../../apps/permissions/schema.ts";
 import { FLOW_SDK_REVIEWS_WORKFLOW_ID_SCHEMA_STEP } from "../../../follow-ups/mod.ts";
+import { OBJECT_REMOVALS_SCHEMA_STEP } from "../../../object-graph/schema.ts";
 import { importMemoryFiles } from "../../../lophn-agent/memory/import.ts";
 import { MEMORY_SCHEMA_STEP } from "../../../lophn-agent/memory/schema.ts";
 import { openHarnessSchemaSteps } from "../../../lophn-agent/session/open-harness-schema.ts";
@@ -43,6 +44,7 @@ export const agentMemoryWiring: WiringFactory = () => ({
     WORKFLOW_DEFINITIONS_SCHEMA_STEP,
     // plugin harness id를 `sessions.harness`가 받게 넓힌다(lophn-agent 소유). 낸 순서대로 맨 끝이다.
     ...openHarnessSchemaSteps,
+    OBJECT_REMOVALS_SCHEMA_STEP,
   ],
   dataSteps: [memoryFilesToEntriesStep],
 });

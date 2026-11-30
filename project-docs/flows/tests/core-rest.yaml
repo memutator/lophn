@@ -1051,7 +1051,7 @@ files:
 
   - path: packages/core/object-graph/orphans_test.ts
     covers: []
-    note: "기동 뒤 고아 찾기는 지워진 object의 남은 설정 줄과 정리 자리만 치우고, 있는 object, 선언되지 않은 kind, id 꼴이 아닌 값, targets를 내지 않는 참조는 건드리지 않으며, ledger를 못 읽으면 아무것도 치우지 않는다"
+    note: "기동 뒤 정리는 지운 일지의 줄만 정리하고(새 ledger에 폴더가 있어도 지우지 않고, 같은 id로 다시 생긴 object의 값은 지우지 않는다), 정리가 실패한 줄은 남았다가 다음에 정리되며 성공하면 줄이 사라지고, 지우기 tx가 일지를 같이 쓴다"
 
   - path: packages/core/approvals/objects_test.ts
     covers: []
@@ -1063,7 +1063,7 @@ files:
 
   - path: packages/core/main/daemon/object-declarations_test.ts
     covers: []
-    note: "ledger의 다른 object id 칸(kind 이름으로 끝나는 칸)은 모두 참조로 선언되거나 NOT_REFERENCES에 이유와 함께 빠지고, 낡은 줄은 남지 않는다. 모든 schema step을 빈 DB에 적용한 결과를 읽는다"
+    note: "ledger의 다른 object id 칸(kind 이름으로 끝나는 칸과 workspace_id·owner·target·subject)은 모두 참조로 선언되거나 NOT_REFERENCES에 이유와 함께 빠지고 낡은 줄은 남지 않는다. 모든 schema step을 빈 DB에 적용한 결과를 읽는다. 새 ledger로 기동 뒤 정리를 돌려도 폴더·secret·설정이 그대로다"
 
   - path: packages/core/object-graph/registry_test.ts
     covers: []

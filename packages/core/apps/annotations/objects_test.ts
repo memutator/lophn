@@ -11,6 +11,7 @@ import { createObjectRegistry } from "../../object-graph/registry.ts";
 import { createObjectGraphTx } from "../../object-graph/remove.ts";
 import { afterCommit } from "../../storage/ledger/mod.ts";
 import { applyMigrations } from "../../storage/migration/mod.ts";
+import { OBJECT_REMOVALS_SCHEMA_STEP } from "../../object-graph/schema.ts";
 import { LEDGER_SCHEMA_STEPS } from "../../storage/ledger/schema.ts";
 import { ARTIFACT_OBJECTS } from "../../projects/artifacts/objects.ts";
 import { ANNOTATION_OBJECTS } from "./objects.ts";
@@ -32,6 +33,7 @@ test("artifact를 지우면 그 workspace의 그 이름 artifact에 단 annotati
       path,
       [
         ...LEDGER_SCHEMA_STEPS,
+        OBJECT_REMOVALS_SCHEMA_STEP,
         ...domainsSchemaSteps,
         ...annotationSchemaSteps,
         ...annotationPreviewBundleSchemaSteps,
@@ -76,6 +78,7 @@ test("artifact를 지우면 그 workspace의 그 이름 artifact에 단 annotati
     };
     const tx = {
       sql,
+      now: () => "2026-11-30T00:00:00.000Z",
       port: (key: unknown) => {
         if (key !== afterCommit) throw new Error("unexpected port");
         return { push: () => undefined };

@@ -119,6 +119,7 @@ test("app.delete가 끝나면 그 앱의 폴더와 고정만 지워지고 다른
         throw new Error("not used");
       },
       log: () => {},
+      clearJournal: () => ok(undefined),
       schedule: () => () => {},
     });
     const built = await wiring.build!({
@@ -769,6 +770,7 @@ test("앱을 지우면 실제 ledger의 전체 step 위에서 그 앱의 기록,
         throw new Error("not used");
       },
       log: (event, fields) => assert.fail(`${event} ${JSON.stringify(fields)}`),
+      clearJournal: () => ok(undefined),
       schedule: () => () => {},
     });
     const built = await appsDeleteWiring().build!({

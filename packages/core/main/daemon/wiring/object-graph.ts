@@ -24,7 +24,11 @@ import {
 } from "../../../object-graph/registry.ts";
 import { createObjectGraphTx } from "../../../object-graph/remove.ts";
 import { createObjectGraphRead } from "../../../object-graph/state.ts";
-import { defineTxPort, snapshotPort } from "../../../storage/ledger/mod.ts";
+import {
+  defineTxPort,
+  openConnection,
+  snapshotPort,
+} from "../../../storage/ledger/mod.ts";
 import type { ReaderRegistration } from "../../../storage/ledger/mod.ts";
 import { OBJECT_DECLARATIONS } from "../object-declarations.ts";
 import type { WiringFactory } from "./context.ts";
@@ -141,6 +145,34 @@ export const objectGraphWiring: WiringFactory = () => {
             event,
             fields,
           }),
+        // 정리가 다 끝난 object의 지운 일지 줄을 지운다. main thread가 ledger를 짧게 열어 한 tx로 쓴다(`createWorkflowDefinitions`와 같은 길).
+        clearJournal: (refs) => {
+          const opened = openConnection(ctx.ledgerPath);
+          if (!opened.ok) return opened;
+          try {
+            opened.value.exec("BEGIN IMMEDIATE");
+            for (const ref of refs) {
+              opened.value.sql.run(
+                "DELETE FROM object_removals WHERE kind = ? AND id = ?",
+                [ref.kind, ref.id],
+              );
+            }
+            opened.value.exec("COMMIT");
+            return ok(undefined);
+          } catch {
+            try {
+              if (opened.value.inTransaction()) opened.value.exec("ROLLBACK");
+            } catch {
+              // ignore rollback error
+            }
+            return err({
+              code: "unavailable",
+              message: "the removal journal could not be written",
+            });
+          } finally {
+            opened.value.close();
+          }
+        },
         schedule: (delayMs, run) => {
           const timer = setTimeout(run, delayMs);
           timer.unref();
@@ -155,13 +187,13 @@ export const objectGraphWiring: WiringFactory = () => {
     afterReady(ctx) {
       sweeping =
         built
-          ?.sweepOrphans((fn) =>
+          ?.sweepRemovals((fn) =>
             ledgerSnapshot(ctx.ledgerPath, (lookup) => fn(lookup.sql)),
           )
           .catch((thrown) =>
             ctx.telemetry.logger.warn({
               component: "object-graph",
-              event: "orphans_not_swept",
+              event: "removals_not_swept",
               fields: { error: String(thrown) },
             }),
           ) ?? sweeping;

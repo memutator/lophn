@@ -11,11 +11,11 @@ import {
   type ObjectGraphMain,
   type ObjectsChanged,
 } from "./ports.ts";
-import { type OrphanSweepDeps, sweepOrphans } from "./orphans.ts";
+import { type RemovalSweepDeps, sweepRemovals } from "./orphans.ts";
 import { previewObject } from "./preview.ts";
 import type { ObjectRegistry } from "./registry.ts";
 
-// 실패한 정리를 다시 하는 간격이다. 셋 다 실패하면 포기하고 남은 것은 고아 찾기가 걷는다(새 표 없이 process 안에서만 다시 한다).
+// 실패한 정리를 다시 하는 간격이다. 셋 다 실패하면 포기한다. 그 object의 지운 일지 줄이 남아 있어 다음 기동 뒤에 다시 정리한다.
 export const RETRY_DELAYS_MS = [5_000, 60_000, 600_000] as const;
 
 type SettingWrite = { key: string; action: "set"; value: unknown };
@@ -40,6 +40,8 @@ export type ObjectGraphMainDeps = {
   // 쓰기 앞 처리기를 다 접은 writer다. 층이 다 생긴 뒤에 채워지므로 부를 때 읽는다.
   writer: () => Writer;
   log: (event: string, fields: Record<string, unknown>) => void;
+  // 정리가 다 끝난 object의 지운 일지 줄을 지운다(`schema.ts`). main thread가 ledger에 짧게 쓴다.
+  clearJournal: (refs: readonly ObjectRef[]) => Result<void>;
   // timer를 건다. 돌려준 함수로 끈다.
   schedule: (delayMs: number, run: () => void) => () => void;
 };
@@ -49,8 +51,10 @@ export type ObjectGraphMainDeps = {
 export function createObjectGraphMain(deps: ObjectGraphMainDeps): {
   main: ObjectGraphMain;
   writer(inner: Writer): Writer;
-  // 기동 뒤 한 번 부른다(기동 사이에 끊긴 정리와 설정 줄을 걷는다). `ctx.objects`에는 없다.
-  sweepOrphans(read: OrphanSweepDeps["read"]): ReturnType<typeof sweepOrphans>;
+  // 기동 뒤 한 번 부른다(기동 사이에 끊기거나 실패한 정리를 지운 일지로 다시 한다). `ctx.objects`에는 없다.
+  sweepRemovals(
+    read: RemovalSweepDeps["read"],
+  ): ReturnType<typeof sweepRemovals>;
   close(): void;
 } {
   const { registry } = deps;
@@ -97,16 +101,12 @@ export function createObjectGraphMain(deps: ObjectGraphMainDeps): {
     timers.add(cancel);
   }
 
-  async function runCleanup(entry: ObjectCleanup, id: string): Promise<void> {
-    if (!(await attempt(entry, id))) retry(entry, id, 0);
-  }
-
   function writeSettings(
     changes: readonly SettingWrite[],
     failure: string,
     ref: ObjectRef,
-  ): void {
-    if (changes.length === 0) return;
+  ): boolean {
+    if (changes.length === 0) return true;
     try {
       const written = deps.settingsUpdate(changes);
       if (!written.ok || written.value.rejected.length > 0) {
@@ -115,32 +115,45 @@ export function createObjectGraphMain(deps: ObjectGraphMainDeps): {
           id: ref.id,
           error: written.ok ? "rejected" : written.error.code,
         });
+        return false;
       }
+      return true;
     } catch (thrown) {
       deps.log(failure, {
         kind: ref.kind,
         id: ref.id,
         error: String(thrown),
       });
+      return false;
     }
+  }
+
+  // 지운 object의 commit 뒤 정리를 한 번씩 돌고 설정 줄을 지운다. 다 됐으면 true다. 실패한 정리는 `retry`면 다시 하기에 올린다.
+  async function finish(ref: ObjectRef, retrying: boolean): Promise<boolean> {
+    let finished = true;
+    for (const entry of cleanupsOf(ref.kind, "removed")) {
+      if (await attempt(entry, ref.id)) continue;
+      finished = false;
+      if (retrying) retry(entry, ref.id, 0);
+    }
+    const settings = deps.settings();
+    const written = writeSettings(
+      registry
+        .settings(ref.kind)
+        .filter((one) => one.on_delete === "cascade")
+        .flatMap((one) => one.remove(settings, ref.id)),
+      "settings_not_cleaned",
+      ref,
+    );
+    return finished && written;
   }
 
   // 지운 object마다 설정을 한 번 쓴다: 두 object가 같은 key를 고칠 때 앞의 변경을 덮지 않는다.
   async function settle(changed: ObjectsChanged): Promise<void> {
+    const finished: ObjectRef[] = [];
     for (const ref of changed.removed) {
       owned.removed(ref);
-      for (const entry of cleanupsOf(ref.kind, "removed")) {
-        await runCleanup(entry, ref.id);
-      }
-      const settings = deps.settings();
-      writeSettings(
-        registry
-          .settings(ref.kind)
-          .filter((one) => one.on_delete === "cascade")
-          .flatMap((one) => one.remove(settings, ref.id)),
-        "settings_not_cleaned",
-        ref,
-      );
+      if (await finish(ref, true)) finished.push(ref);
     }
     for (const [objects, on] of [
       [changed.archived, "archived"],
@@ -148,7 +161,7 @@ export function createObjectGraphMain(deps: ObjectGraphMainDeps): {
     ] as const) {
       for (const ref of objects) {
         for (const entry of cleanupsOf(ref.kind, on)) {
-          await runCleanup(entry, ref.id);
+          if (!(await attempt(entry, ref.id))) retry(entry, ref.id, 0);
         }
       }
     }
@@ -171,6 +184,12 @@ export function createObjectGraphMain(deps: ObjectGraphMainDeps): {
         at: deps.clock.now(),
         payload: { kind: ref.kind },
       });
+    }
+    // 다 끝난 object의 일지 줄을 지운다. 실패한 object의 줄은 남아 다음 기동 뒤에 다시 정리된다.
+    if (finished.length > 0) {
+      const cleared = deps.clearJournal(finished);
+      if (!cleared.ok)
+        deps.log("removals_not_cleared", { code: cleared.error.code });
     }
   }
 
@@ -239,13 +258,12 @@ export function createObjectGraphMain(deps: ObjectGraphMainDeps): {
         },
       };
     },
-    sweepOrphans: (read) =>
-      sweepOrphans({
+    sweepRemovals: (read) =>
+      sweepRemovals({
         registry,
         read,
-        settings: deps.settings,
-        settingsUpdate: deps.settingsUpdate,
-        cleanups,
+        finish: (ref) => finish(ref, false),
+        clearJournal: deps.clearJournal,
         log: deps.log,
       }),
     close() {

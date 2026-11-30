@@ -16,11 +16,13 @@ import {
   createObjectRemoveCommand,
   OBJECT_GRAPH_CONTEXT,
 } from "./object-graph.ts";
+import { OBJECT_REMOVALS_SCHEMA_STEP } from "../../../object-graph/schema.ts";
 
 // `objects.remove`는 file에 사는 object를 memory route 대신 지우는 길이라 권한 경계다: 사람이나 agent, 다른 machine 자격이 부르면
 // 아무것도 지우지 않고, ledger에 사는 kind는 자기 command가 지우므로 여기서 지우지 않는다.
 function setup() {
   const db = new DatabaseSync(":memory:");
+  db.exec(OBJECT_REMOVALS_SCHEMA_STEP.sql);
   db.exec(`
     CREATE TABLE files (id TEXT PRIMARY KEY);
     CREATE TABLE apps (id TEXT PRIMARY KEY);
@@ -72,6 +74,7 @@ function setup() {
   assert.ok(registry.ok);
   const tx = {
     sql,
+    now: () => "2026-11-30T00:00:00.000Z",
     port: (key: unknown) =>
       key === afterCommit
         ? { push() {} }

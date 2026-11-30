@@ -530,5 +530,9 @@
   {
     "id": "lophn-agent.sessions.open-harness",
     "sha256": "45b6b6b415b8071da94626c7dbabcfd1d031b0e5460314a42e5a60f5645527e9"
+  },
+  {
+    "id": "object-graph.removals",
+    "sha256": "d0add75f7507a257c0d8fb005304800bbde1300be4af7ae6e051dc232c991a98"
   }
 ]

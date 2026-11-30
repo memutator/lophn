@@ -2838,22 +2838,30 @@ flows:
       - packages/core/projects/artifacts/objects.ts
       - packages/core/main/daemon/wiring/projects.ts
     steps:
-      - 대상 폴더를 검증해 지운 뒤 `objects.remove`로 artifact를 object graph에서 지운다(annotation은 남는다, `ObjectRemoved`). clean_up 지정에 따라 후속 정리를 인계한다
+      - agent는 자기 project나 자기 앱의 artifact만 지운다(묶인 workspace 밖이면 forbidden). 이름 꼴을 보고 폴더를 검증한다(symlink 폴더, artifacts 폴더 밖으로 나가는 경로는 forbidden)
+      - 폴더를 지운 뒤 `objects.remove`로 artifact를 object graph에서 지운다. 그 artifact에 단 annotation이 같은 tx에서 같이 지워지고 `ObjectRemoved`를 낸다. 폴더는 이미 없어서 그래프의 지우기가 실패해도 결과는 deleted다
     outcomes:
       - id: deleted
-        observe: [disk:artifact-folder, event:ObjectRemoved, response]
+        observe: [disk:artifact-folder, ledger:annotations, event:ObjectRemoved, response]
       - id: not-found
         code: not_found
         when: artifact가 없다
         observe: [response]
       - id: forbidden
         code: forbidden
-        when: 권한 밖 작업 공간이다
+        when: 권한 밖 작업 공간이다, artifact 폴더가 symlink이거나 artifacts 폴더 밖으로 나간다
+        observe: [response]
+      - id: invalid-input
+        code: invalid_input
+        when: artifact 이름이 이름 꼴이 아니다
+        observe: [response]
+      - id: unavailable
+        code: unavailable
+        when: 폴더를 지우지 못했다
         observe: [response]
     crosses_process: false
     risk: [data-loss]
     docs: [architecture/artifact.md]
-    declared_only: [invalid_input, unavailable]
 
   # ---- project commands (core) ----
 

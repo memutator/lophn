@@ -20,7 +20,7 @@ test는 적게 쓰고, 깨지면 정말 곤란한 것만 가장 싼 층에서 �
 | unit | 함수 하나 | 없음 | 작업 중 check |
 | harness loop | turn loop, tool 실행, Gate·hook | scripted model | check |
 | harness wire | provider adapter, 실패 분류, 호출당 idle | 녹화·손 fixture를 `fetch`로 재생 | check |
-| core E2E | core daemon, agent runtime·worker·app child 전부 | HTTP fake server | `npm run e2e`(merge 전, land 전) |
+| core E2E | core daemon, agent runtime·worker·app child 전부 | HTTP fake server | `npm run e2e`(land의 무거운 단계. 계획의 중간 land는 건너뛰고 마지막 land가 돈다) |
 | provider live | 진짜 provider와 model | 없음 | 사람이 key를 주거나 구독 로그인을 저장했을 때만 |
 
 가짜는 셋이고 model이 끼는 자리마다 하나씩이다.

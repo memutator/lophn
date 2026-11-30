@@ -106,7 +106,7 @@ unattended
 21. reconcile에서 running인 tool run은 `lophn_restarted`다. 호출의 결과를 알 길이 없다.
 22. reconcile에서 agent run은 turn을 다시 본다. 끝난 turn이면 그 결과로 닫고, 아직 turn이 가져가지 않았으면 `lophn_restarted`다. 도는 turn은 그 turn의 `TurnEnded`가 끝낸다.
 23. job이 연 run도 같다. 끊긴 run은 `lophn_restarted`로 닫히고, 그 job의 job run은 `interrupted`이며 놓친 차례로 친다(`architecture/job.md`의 지키는 것, 켤 때 복구).
-24. session이 archive되거나 지워지면 그 session에서 running인 run을 `turn_interrupted`(session_ended)로 닫는다. 입력이 줄에 있는 채로 session이 끝나면 turn이 열리지 않아 `TurnEnded`가 오지 않고, run이 영영 running으로 남기 때문이다. 먼저 turn을 한 번 보고 이미 끝난 결과가 있으면 그것을 쓴다.
+24. session이 archive되거나 지워지면 그 session에서 running인 run을 `turn_interrupted`(session_ended)로 닫는다. 입력이 줄에 있는 채로 session이 끝나면 turn이 열리지 않아 `TurnEnded`가 오지 않고, run이 영영 running으로 남기 때문이다. 먼저 turn을 한 번 보고 이미 끝난 결과가 있으면 그것을 쓴다. session을 지워도 그 session이 낸 run 행은 남는다(지난 일의 기록이라 object graph에 남김으로 선언했다. `architecture/object-graph.md`). 지운 session의 run은 session 제목 없이 보인다.
 
 tool run
 

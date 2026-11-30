@@ -182,7 +182,7 @@ agent가 다른 session과 말하는 길이다. 사람이 agent를 쓰는 모습
 37. 앱이 닿는 곳은 그 앱 workspace에서 call 정책(10a)이 허락하는 workspace의 agent와 session이다. 닿는 범위(10)는 앱에 없다(앱은 agent가 아니다). 명함 검사(11)는 그대로다. workspace를 뺀 call은 그 앱 workspace에 열린다(앱 화면이 여는 session과 같다). 받는 곳의 workspace 이름은 `{home: true}`로 Home을 밝혀 적을 수 있다(전역 agent를 Home에서 부른다. 같은 정책을 받는다). 앱이 불러 새로 열린 session에는 `sessions.opened_by_app`이 달리고, 그 앱은 그 session을 끝낼 수 있다. 그 표시는 앱 wiring이 machine 명령으로만 단다(사람 자격의 `OpenSession`은 표시를 받지 않는다). 앱이 연 session은 부모가 없는 root라 형제도 없다.
 38. 앱이 보내는 `reply`는 none과 result뿐이다(앱에는 대화를 이을 queue가 없다). 앱 call은 선택 `key`로 dedup한다: 같은 앱의 같은 key는 첫 call을 돌려준다(`agent_calls`의 `(from_app, dedup)` unique index, Router의 dedup 경로). SDK가 `send`마다 key를 만든다.
 39. 앱에는 보낸 session 같은 입력함이 없어 결과는 call 행에 글로 남는다(`result`, 글 block만, 이미지 등은 담기지 않는다). 받은 session의 turn이 끝나며 돌려주는 결과(26)가 그 글이다. 끝남(결과, 실패, 취소, 답 없는 call의 소비)은 commit 뒤 발행자 `lophn`의 `call.settled`(call, state, fail_reason) event로 그 앱에만 간다(`architecture/event.md`). 보낸 앱의 열린 화면이 듣는다. event는 저장되지 않고, 켤 때 닫힌 call(`lophn_restarted`)의 event는 가지 않으며 놓친 앱은 `app_calls/read`로 읽는다. 늦은 실패·취소를 보낸 쪽 입력으로 돌려주는 길(agent 보낸 쪽)은 앱에 없다.
-40. 결과 글은 받은 session의 기록과 같은 수명이다. 받은 session을 지우면(`DeleteSession`) 그 session이 받은 앱 call 행이 같이 지워지고, 앱을 지우면 그 앱이 보낸 call 행이 지워진다. agent가 보낸 행은 글이 없어 그대로다.
+40. 결과 글은 받은 session의 기록과 같은 수명이다. 받은 session을 지우면 그 session이 받은 앱 call 행이 같이 지워지고, 앱을 지우면 그 앱이 보낸 call 행이 지워진다. 둘 다 router가 object graph에 낸 참조 선언이 지우는 일이다(`architecture/object-graph.md`). agent가 보낸 행은 글이 없어 그대로다.
 
 ### 화면
 

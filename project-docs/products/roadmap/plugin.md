@@ -1,6 +1,6 @@
 # plugin: lophn 자체를 넓히는 단위
 
-상태: 로드맵. 2026-11-29 사람이 방향을 냈고 planner가 harness 조사와 코드 조사로 정리했다. 계획은 `project-docs/plan/{plugin,lophn-events,app-declaration}/`으로 열었다(theme 넓히기는 계획 없이 worker 하나가 한다). 큰 갈래는 사람이 정했다("정한 것"에 사람이라고 적은 것). "(agent)"라고 적은 것은 planner가 정한 것이다. 사람이 정할 것은 남지 않았다. **`roadmap/object-graph.md`의 단계 1을 먼저 한다**(사람, 2026-11-29): 앱이 가진 plugin의 수명(모양 2의 표)이 그 module의 선언이 된다. 일은 여섯 갈래로 나뉘어 따로 계획할 수 있다("단계").
+상태: 로드맵. 2026-11-29 사람이 방향을 냈고 planner가 harness 조사와 코드 조사로 정리했다. 단계 1·2·4·5·6과 따로 둘(`lophn` event, theme), 뒤(기계가 가진 plugin의 event 듣기)는 main에 있다(0.23.205 theme, 0.23.207 lophn-events, 0.23.208 plugin. 지금 모양은 `architecture/plugin.md`와 change-log 항목이 적는다). **남은 것은 단계 3(앱 선언 다시 짜기, 계획 `project-docs/plan/app-declaration/`)과 composer의 첨부 source(`@` 언급 뒤)다.** 아래 "지금 코드"와 "모양"은 계획을 열기 전의 글이라 구현하며 바뀐 곳이 있다. 큰 갈래는 사람이 정했다("정한 것"에 사람이라고 적은 것). "(agent)"라고 적은 것은 planner가 정한 것이다. 사람이 정할 것은 남지 않았다. **`roadmap/object-graph.md`의 단계 1을 먼저 한다**(사람, 2026-11-29): 앱이 가진 plugin의 수명(모양 2의 표)이 그 module의 선언이 된다. 일은 여섯 갈래로 나뉘어 따로 계획할 수 있다("단계").
 배경 문서: `project-docs/PRODUCT.md`, `project-docs/architecture/{event,extension,app-call,workspace-layout,terminal-agent}.md`, `project-docs/products/roadmap/{app-place,app-sdk,tool-extension}.md`. 비교: `../harness-lab/_report/desktop-extensibility/`(9종), `../harness-lab/_report/hook-architecture/`.
 
 ## 사람의 말 (원문)
@@ -459,16 +459,17 @@ event는 일이 일어난 뒤에 알리고 답을 기다리지 않는다. hook�
 
 | 단계 | 하는 일 |
 |---|---|
-| 0 | 조사: 대화 화면을 slot으로 나눌 선, 앱 선언의 `screens[]`·`places`·`keys`를 읽는 곳, 내장 harness 표와 GUI adapter 목록을 닫힌 enum에서 등록으로 바꿀 곳 |
-| 1 | slot registry와 plugin 선언의 꼴(두 주인이 같이 쓴다). 기계가 가진 plugin의 몸: 폴더, 발견, hash 승인, 켜고 끄기, component를 창에 싣고 바꿔 끼우기, 넘어지면 내장으로, 설정 화면의 plugin 목록 |
-| 2 | 대화 화면을 slot으로 다시 조립한다(내장 부분이 등록으로 선다). 첫 component plugin 하나로 확인한다 |
+| 0 (끝) | 조사: 대화 화면을 slot으로 나눌 선, 앱 선언의 `screens[]`·`places`·`keys`를 읽는 곳, 내장 harness 표와 GUI adapter 목록을 닫힌 enum에서 등록으로 바꿀 곳 |
+| 1 (끝) | slot registry와 plugin 선언의 꼴(두 주인이 같이 쓴다). 기계가 가진 plugin의 몸: 폴더, 발견, hash 승인, 켜고 끄기, component를 창에 싣고 바꿔 끼우기, 넘어지면 내장으로, 설정 화면의 plugin 목록 |
+| 2 (끝) | 대화 화면을 slot으로 다시 조립한다(내장 부분이 등록으로 선다). 첫 component plugin 하나로 확인한다 |
 | 3 | 앱 선언 다시 짜기(`roadmap/a2ui.md` 단계 3과 한 일이다): 화면 모델을 덜고, sidebar·tray·keys를 plugin 칸으로, `card`를 앱 부품으로. 선언 큰 판, ledger step, 앱 agent 지침(`sdk-note`), 사람의 앱 옮기기 |
-| 4 | harness 붙이기: 닫힌 enum(터미널 표, GUI adapter, runtime)을 등록으로, GUI adapter 계약을 메시지로 적어 내장 다섯을 그 위에 세운다. plugin process가 같은 계약을 채우는 길과 ACP helper. 첫 plugin harness로 확인한다 |
-| 5 | hook: 첫 지점 셋, 기한과 실패 정책, 기록. `architecture/event.md`의 비목표를 고친다 |
-| 6 | agent가 slot을 읽는 길, plugin의 상태·실패·log를 읽는 명령, plugin을 쓰는 법(내장 skill). `PRODUCT.md`와 architecture 문서 고치기 |
-| 따로 | `lophn` event 넓히기(밖에 내는 이름 목록, 듣는 쪽 다섯이 같은 목록, 없는 event를 route 선언으로 내기, 창이 아는 일). slot·harness와 기대지 않아 먼저 할 수 있다 |
-| 따로 | theme을 색 밖으로 넓히기. plugin과 기대지 않는다. `architecture/appearance.md`를 같이 고친다 |
-| 뒤 | 기계가 가진 plugin의 event 듣기 |
+| 4 (끝) | harness 붙이기: 닫힌 enum(터미널 표, GUI adapter, runtime)을 등록으로, GUI adapter 계약을 메시지로 적어 내장 다섯을 그 위에 세운다. plugin process가 같은 계약을 채우는 길과 ACP helper. 첫 plugin harness로 확인한다 |
+| 5 (끝) | hook: 첫 지점 셋, 기한과 실패 정책, 기록. `architecture/event.md`의 비목표를 고친다 |
+| 6 (끝) | agent가 slot을 읽는 길, plugin의 상태·실패·log를 읽는 명령, plugin을 쓰는 법(내장 skill). `PRODUCT.md`와 architecture 문서 고치기 |
+| 따로 (끝) | `lophn` event 넓히기(밖에 내는 이름 목록, 듣는 쪽 다섯이 같은 목록, 없는 event를 route 선언으로 내기, 창이 아는 일). slot·harness와 기대지 않아 먼저 할 수 있다 |
+| 따로 (끝) | theme을 색 밖으로 넓히기. plugin과 기대지 않는다. `architecture/appearance.md`를 같이 고친다 |
+| 뒤 (끝) | 기계가 가진 plugin의 event 듣기 |
+| 뒤 | composer의 첨부 source(`roadmap/at-mention.md`가 구현된 뒤) |
 | 보류 | 내장 상자를 고치기(panel 안쪽, 내장 panel·탭 갈아 끼우기) |
 
 1이 바닥이고 2, 3, 4, 5는 서로 기대지 않는다.

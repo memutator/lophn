@@ -6,10 +6,10 @@
 // 산출물은 <out>(기본 저장소의 build/<target>)에 둔다. 이 도구는 build만 한다. Linux 설치·기동·sandbox 확인은
 // tools/verify-linux-install.ts가 Ubuntu에서 하며, 그 전에는 Linux 배포를 사용 가능으로 표시하지 않는다.
 //
-// 세 OS 모두 같은 순서다: shell·renderer build → electron-builder `dir`(풀린 앱) → 그 안에 platform/, extensions/,
-// desktop/, skills/를 넣는다 → target별로 묶는다(linux.ts, mac.ts, win.ts).
-//   platform/    packages source, npm production node_modules/(core가 load하는 node-pty 포함)
-//   extensions/  본체 안 extension(manifest.json과 빌드한 dist/)
+// 세 OS 모두 같은 순서다: shell·renderer build → electron-builder `dir`(풀린 앱) → 그 안에 platform/, desktop/,
+// skills/를 넣는다 → target별로 묶는다(linux.ts, mac.ts, win.ts).
+//   platform/    packages source, npm production node_modules/(core가 load하는 node-pty 포함), dist/*.mjs(`PLATFORM_ENTRIES`의
+//                자식 process 진입점. plugin backend host와 plugin ui 묶음도 이 표에 있어 새 진입점은 표에만 더한다)
 //   desktop/     빌드된 desktop 화면
 //   skills/      coding agent skill 배포 원본
 import { type SpawnOptions, spawn } from "node:child_process";

@@ -74,7 +74,7 @@ annotation 한 칸은 번호 `n`, 종류(`element`, `region`), 메모, screensho
 18. **annotate mode 동안 클릭과 키 입력은 앱에 닿지 않는다.** 층은 closed shadow root에 그려 앱 CSS와 섞이지 않는다.
 19. **보내는 동안은 mode 끄기, 목록 지우기, 다른 보내기를 거절하고(`conflict`) page가 알리는 목록 변경도 무시한다.** 저장된 묶음과 보내는 목록이 어긋나지 않는다.
 20. **annotation은 그것을 가리키는 session 메시지가 있는 동안만 남는다.** 가리키는 메시지가 하나도 없는 annotation은 sweep이 지운다. sweep은 core가 뜰 때 한 번, 그 뒤 하루에 한 번 돈다. 방금 보낸 묶음은 메시지의 ref가 붙기 전일 수 있어 보낸 지 1시간 안의 것은 건드리지 않는다. annotation을 지울 때는 screenshot blob 참조와 ref를 함께 지우고 비게 된 묶음도 지운다.
-21. **앱을 지우면 그 앱의 annotation과 묶음도 같은 transaction에서 지운다.**
+21. **앱을 지우면 그 앱의 annotation과 묶음도 같은 transaction에서 지운다.** artifact를 지우면 그 artifact에 단 annotation도 같이 지운다(같은 이름이어도 다른 그릇의 artifact에 단 것은 남는다). 둘 다 object graph의 선언이 하는 일이다(`architecture/object-graph.md`). 가리키는 메시지가 없어진 annotation을 치우는 sweep(20)은 그래프를 지나지 않는 다른 길이다.
 
 ## 경계와 계약
 

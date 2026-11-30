@@ -1,6 +1,6 @@
 # A2UI: agent가 대화 안에 화면(surface)을 짜서 보이고, 사람이 그 화면으로 답한다
 
-상태: 로드맵 초안. 2026-11-29 사람이 방향을 냈고 lophn(design step, workflow `feature-*`)이 코드, A2UI 문서, 사람의 `agy`를 읽고 정리했다. 계획은 `project-docs/plan/a2ui/`(surface)와 `project-docs/plan/app-declaration/`(앱 부품과 화면 모델 덜기)로 열었다. 사람이 정할 것은 남지 않았다. 구현 범위는 그 계획의 brief가 정한다. "기술 결정"은 agent가 정한 것이다. 2026-11-29에 사람이 plugin roadmap을 다루던 session에서 앱 화면 체계를 정했고(정한 것 3), 그 session의 planner가 이 문서에 옮기고 "다른 roadmap과 맞닿는 곳"을 더했다(사람이 시킴). 그 뒤 이 문서는 그 planner가 이어 맡는다(사람, 2026-11-29).
+상태: 로드맵 초안. 2026-11-29 사람이 방향을 냈고 lophn(design step, workflow `feature-*`)이 코드, A2UI 문서, 사람의 `agy`를 읽고 정리했다. surface(단계 1·2·4)는 0.23.206으로 main에 있다(지금 모양은 `architecture/`의 surface 문서와 change-log 항목 `a2ui`가 적는다). **남은 것은 단계 3(앱 부품과 화면 모델 덜기, 계획 `project-docs/plan/app-declaration/`)이다.** 사람이 정할 것은 남지 않았다. "기술 결정"은 agent가 정한 것이다. 2026-11-29에 사람이 plugin roadmap을 다루던 session에서 앱 화면 체계를 정했고(정한 것 3), 그 session의 planner가 이 문서에 옮기고 "다른 roadmap과 맞닿는 곳"을 더했다(사람이 시킴). 그 뒤 이 문서는 그 planner가 이어 맡는다(사람, 2026-11-29).
 배경 문서: `project-docs/PRODUCT.md`(4절 축 2, 6절 "그다음"), `project-docs/architecture/{app-call,artifact,acp,harness-gui,ui-kit,phone-screen,workspace-layout,approval,agent-definition}.md`, `project-docs/products/roadmap/{app-place,modality,plugin,object-graph}.md`.
 
 ## 사람의 말 (원문)
@@ -156,7 +156,7 @@ harness GUI 원칙(사람, 2026-11-25: 각 harness GUI는 그 CLI 자신이 하�
 
 ## 단계
 
-1·2·4는 계획 `a2ui`, 3은 계획 `app-declaration`이다. task와 순서는 그 계획의 README가 정한다.
+1·2·4는 끝났다(0.23.206). 3은 계획 `app-declaration`이다.
 
 1. **화면 밖**: A2UI v1.0 schema와 해석기, lophn kit catalog 정의(부품 schema와 agent 설명), `ui_surface` part와 migration, tool `ui.show`/`ui.update`와 CLI, core 검사, ACP 항목과 action 입력, workspace prompt의 catalog 설명, harness skill.
 2. **화면(renderer)**: desktop 대화의 surface renderer(kit 부품 짝), 앱 부품 자리(앱 view binding), action 한 줄 표시와 잠금. 폰 대화의 renderer와 폰 kit에 더할 부품(정한 것 6).
@@ -173,9 +173,9 @@ harness GUI 원칙(사람, 2026-11-25: 각 harness GUI는 그 CLI 자신이 하�
 4. **harness GUI adapter 계약이 plugin에 열린다.** plugin roadmap은 `HarnessGuiAdapter` 계약을 plugin이 채울 수 있게 연다. 이 문서의 adapter 일(`<a2ui>` 블록을 surface로, agy `<agent-embed>`를 widget 조각으로)은 그 계약이 내는 것에 든다. 이 문서가 먼저 land되면 그 모양으로 열리고, 뒤에 land되면 계약의 판을 올리고 옮기는 메모를 쓴다.
 5. plugin은 desktop 창의 것이고 폰에서 돌지 않는다(plugin roadmap). surface는 data라 폰에서도 그린다(정한 것 6). 어긋나지 않는다.
 
-**`roadmap/object-graph.md`**
+**object graph(`architecture/object-graph.md`. roadmap은 끝나 지웠다)**
 
-6. `ui_surface` 조각이 앱 부품을 가리킨다(앱과 부품 이름). 그 roadmap이 정한 원칙(기록은 남기고 "지워진 대상"으로 보인다)에 따라, 앱을 지우거나 보관하거나 release가 부품을 빼도 지난 대화의 surface는 남고 그 부품 자리를 "앱 없음"으로 그린다. 지금 `app_card`가 하는 것과 같다. 이 참조를 그 module에 선언한다.
+6. `ui_surface` 조각이 앱 부품을 가리킨다(앱과 부품 이름). object graph가 정한 원칙(기록은 남기고 "지워진 대상"으로 보인다)에 따라, 앱을 지우거나 보관하거나 release가 부품을 빼도 지난 대화의 surface는 남고 그 부품 자리를 "앱 없음"으로 그린다. 지금 `app_card`가 하는 것과 같다. 이 참조를 그 module에 선언한다.
 
 ## 같이 고칠 문서 (계획을 열 때)
 

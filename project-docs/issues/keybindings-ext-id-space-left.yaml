@@ -1,0 +1,22 @@
+id: keybindings-ext-id-space-left
+title: extension을 걷어낸 뒤에도 키 표가 `ext.*` command id를 받는다
+kind: defect
+status: open
+topic: keybindings
+modules: [packages/protocol, packages/shell/renderer, packages/shell/ipc]
+now: |
+  `ext.<id>.<name>` 꼴의 command id를 내는 code가 없다(`packages`에서 test 밖에 `ext.` id를 만드는 곳이 없다.
+  extension manifest의 `contributes.commands`는 plugin으로 바뀌며 사라졌고 plugin은 `plugin.<plugin>.<id>`를 쓴다).
+  그런데 `packages/protocol/shell/keybindings.ts`의 `DYNAMIC_ID`와 `BindingCommand` type이 `ext.*`를 받고,
+  `packages/shell/renderer/desktop/settings/keyboard/model.ts`가 "extension이 기여한 command" 줄을 만들며,
+  test(`packages/shell/ipc/shortcuts_test.ts`, `keyboard/model_test.ts`)가 `ext.harness-gui.rewind`를 쓴다.
+  `project-docs/architecture/keybindings.md`도 extension manifest가 키를 등록한다고 적는다(41, 54, 110, 136줄 근처).
+impact: |
+  없는 개념이 계약과 문서에 남아, 키를 다루는 agent가 extension manifest를 찾거나 `ext.` id로 command를 내려 한다.
+  사람이 옛 판에서 `ext.*`에 단 키는 설정에 남아 Settings › Keyboard에 "지금 기여가 없는" 줄로 계속 보인다.
+fix: |
+  - (작음, 추천) `ext.` 갈래를 `DYNAMIC_ID`, type, keyboard model, test에서 지우고 `keybindings.md`의 extension 문장을
+    plugin으로 고친다. 설정에 저장된 `ext.*` 키는 settings data step으로 지운다(옛 harness-gui extension의
+    `ext.harness-gui.rewind`는 내장 `agent.rewind`로 옮긴다).
+decided: |
+  지운다. extension은 plugin으로 바뀌었고(change-log `plugin`) 옛 이름을 읽는 호환 장치는 두지 않는다(AGENTS.md "호환성").

@@ -171,7 +171,7 @@ desktop Inbox는 큰 주제로 가른 탭 셋이고 탭 이름 옆 수가 그 �
   - `notices.list`: 필터 `source`·`app`·`project`·`kind`·`persistent`·`unread`·`query`(title·body 부분 일치)·`since`·`until`(`created_at` 기간. since 포함, until 미포함, ISO 시각)·`cursor`·`limit`(≤200, 기본 50). 최근 것이 먼저이고 보관한 앱의 줄도 읽힌다.
   - `notices.open`: 안 읽은 줄 전부(휘발 + 안 읽은 영구). Inbox가 쓴다. 보관한 앱의 줄은 뺀다.
   - `notices.mark_read`: 영구 줄을 읽음으로. 휘발·이미 읽은·없는 id는 건너뛰고 오류가 아니다.
-- **event(남지 않는다)**: `NoticePosted`(줄 한 건), `NoticeClosed { id }`, `NoticeRead { id, read_at }`. tray 값이 바뀌면 `StateChanged`의 `tray`, 위젯 값이 바뀌면 `widgets`(`architecture/event.md`).
+- **event(남지 않는다)**: `NoticePosted`(줄 한 건), `NoticeClosed { id }`, `NoticeRead { id, read_at }`. tray 값이 바뀌면 `StateChanged`의 `tray`, 위젯 값이 바뀌면 `widgets`(`architecture/event.md`). 알림을 쓴 command는 같은 commit 뒤에 밖에 내는 `lophn` event `notice.posted`(알림 id, 앱, 종류, workspace. 글은 싣지 않는다)도 낸다. 앱·job·flow·plugin이 듣는 알림이고 core는 그것으로 일하지 않는다.
 - **SDK**: `@lophn/cap-notify`. `notify({ title, body?, key?, persistent? })`(1.2.0부터 persistent. 기본은 휘발), `setTray`·`clearTray`(1.1.0부터), `setWidget`·`clearWidget`(1.3.0부터). broker 경로는 `/_lophn/broker/notify/send`, `/_lophn/broker/notify/tray`, `/_lophn/broker/notify/widget`이다.
 - **grant**: `notify.send`(scope 없음). Access 탭에 "notifications" 줄로 보이고 거둘 수 있다.
 - **ledger**: 표 `notices`, 표 `core_meta`(`product_version`, `sdk_versions`). step `apps.notices.unified`는 앱 팀 목록이 아니라 `notices` wiring에 있다(낸 때 step 목록의 끝에 붙어야 했다). 그 뒤에 낸 step은 이 wiring이 아니라 WIRINGS 맨 뒤 wiring에 붙는다.

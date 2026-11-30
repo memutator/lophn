@@ -1035,6 +1035,7 @@ flows:
       - "사람과 agent가 부른다(사람이 짠 계정 돌려쓰기 정책을 agent·workflow가 따른다). 그 밖의 actor는 dispatch가 forbidden이다"
       - "provider 또는 credential이 없으면 not_found, revision이 다르면 conflict다"
       - "대상 credential을 active=1로, 기존 active를 0으로 바꾼다. 목록 순서와 endpoint는 그대로다. 이미 고정된 session은 그 계정 그대로다"
+      - "commit 뒤 lophn event `account.activated`(kind provider, 그 provider와 credential)를 낸다. 듣는 쪽이 없으면 내지 않는다"
     outcomes:
       - id: activated
         observe: ["ledger:providers", "ledger:provider_credentials", "response", "event:AppEventPublished"]

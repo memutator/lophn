@@ -104,9 +104,9 @@ worker에게 꼭 넣을 것(`prompt.py`에 들어 있다. 고치면 이 목록�
 
 ### 6. merge
 
-`project-docs/plan/tools/lead/merge.sh <계획> <id>`(`fix/<id>` branch는 `merge-fix.sh <계획> <id>`). 하는 일: node_modules 검사 → plan branch 위로 rebase → worktree `check:full` → plan branch로 ff-merge → plan branch `check:full` → core 두 번 기동(`boot.sh`) → renderer build → worktree·branch 정리 → status merged. 멈추면 `STOP: ...`을 찍는다.
+`project-docs/plan/tools/lead/merge.sh <계획> <id>`(`fix/<id>` branch는 `merge-fix.sh <계획> <id>`). 하는 일: node_modules 검사 → plan branch 위로 rebase → worktree에서 그 task가 바꾼 것만 보는 빠른 check(`tools/check.ts --base <plan branch>`) → plan branch로 ff-merge → core 두 번 기동(`boot.sh`) → renderer build → worktree·branch 정리 → status merged. 멈추면 `STOP: ...`을 찍는다.
 - `STOP: rebase conflict`: worktree에서 충돌을 풀고 `GIT_EDITOR=true git rebase --continue` 뒤 다시 돌린다. 대개 등록 file이나 i18n catalog다. catalog 충돌은 두 쪽 key를 다 남긴다. flows yaml 충돌을 두 쪽을 다 남겨 풀면 한 flow 안에 key가 겹치거나 지운 `ignore` 줄이 되살아난다. 풀고 바로 `node tools/flows.ts check`를 돈다. 그 밖 file이 충돌하면 소유가 잘못 나뉜 것이다. task를 돌려보내고 소유를 고친다.
-- merge.sh는 task마다 같은 commit에 `check:full`을 두 번 돈다(worktree, plan branch). 끝난 task가 여럿이면 차례로 rebase·ff한 뒤 묶음에 `check:full`과 기동을 한 번 도는 길도 있다(multi-machine lead가 쓴 저장소 밖 script reports/multi-machine/lead/merge-batch.sh. 사람이 2026-11-17 그 방식을 받았다). 묶음이 실패하면 어느 task인지 다시 가린다.
+- merge.sh는 `check:full`을 돌지 않는다. `check:full`은 worker가 보고 전에 한 번, land가 한 번 돈다(사람, 2026-11-30). 예전에는 task마다 worktree와 plan branch에서 두 번 돌았는데, 계획 넷이 같이 돌던 날 기계 memory가 모자라 세 번 끊겼다. 빠른 check가 못 보는 것(wireframes smoke, 문서 fmt, 바뀌지 않은 package)은 land에서 드러나니, land가 `check:full`에서 떨어지면 그 wave에 합친 task를 차례로 가린다.
 - merge 바로 뒤에 보고의 "등록할 것"을 고치고 check가 통과하면 commit한다. `merge.sh`가 바꾼 `status.md`는 commit하지 않으니 lead가 같이 commit한다.
 - land는 계획 끝에 한 번이 기본이다. land 하나에 `check:full`, e2e 전체, core 기동으로 수십 분이 들고 그동안 다음 wave를 띄우지 못한다(workspace-layers는 wave마다 land해 계획 대부분이 land 대기였다). 중간 land는 다음 가운데 하나일 때만 하고, 그 wave를 README에 적는다.
   - 사람의 data root 모양을 바꾸는 migration이 든 wave(그 wave 전부가 함께 올라야 root가 깨지지 않는다)

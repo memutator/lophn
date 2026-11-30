@@ -4505,6 +4505,7 @@ flows:
       - "사람과 agent가 부른다(사람이 짠 계정 돌려쓰기 정책). account가 null이나 `default`면 사람의 기본 로그인이다"
       - "지정 값을 id·앞머리·이름·이메일로 푼다. 없으면 not_found, 둘 이상이면 invalid_input(ambiguous), 다른 harness의 계정이면 invalid_input이다"
       - "그 harness의 active를 바꾼다. 이미 열린 session은 열 때 정한 계정 그대로다"
+      - "commit 뒤 lophn event `account.activated`(kind harness, 그 harness와 결과의 active. null은 사람의 기본 로그인)를 낸다. 같은 계정을 다시 골라도 낸다. 듣는 쪽이 없으면 내지 않는다"
     outcomes:
       - id: ok
         observe: [ledger:harness_accounts, response, "event:AppEventPublished"]

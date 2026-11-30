@@ -1,5 +1,6 @@
 #!/bin/bash
-# merge.sh <계획> <id>: rebase, worktree에서 check:full, plan branch로 ff-merge, plan branch에서 check:full과 core 기동, renderer build, 정리, status merged.
+# merge.sh <계획> <id>: rebase, worktree에서 그 task가 바꾼 것만 보는 빠른 check, plan branch로 ff-merge, core 기동, renderer build, 정리, status merged.
+# check:full은 land.sh가 돈다(사람, 2026-11-30). task마다 두 번 돌리면 계획 여럿이 같이 돌 때 기계 memory가 모자라 check가 끊겼다.
 # 그 계획의 lead worktree(branch plan/<계획>)에서 돈다. main에는 land.sh가 올린다. 멈추면 "STOP: ..."을 찍고 exit 1.
 set -u
 ROOT=$(cd "$(dirname "$0")/../../../.." && pwd)
@@ -30,13 +31,11 @@ git -C $W rebase --onto $BASE $FROM >/dev/null 2>&1 || { echo "STOP: rebase conf
 # 뒤에서 끊겨 다시 돌릴 때 이미 옮긴 plan branch commit을 또 옮기지 않게 기준을 지금 BASE로 적는다.
 git config "branch.$B.lophnBase" "$(git rev-parse $BASE)"
 fresh_deps $W $FROM $BASE
-out=$(cd $W && npm run check:full 2>&1) || { echo "$out" | tail -30; echo "STOP: worktree full check failed"; exit 1; }
+out=$(cd $W && node tools/check.ts --base "$(git rev-parse $BASE)" 2>&1) || { echo "$out" | tail -30; echo "STOP: worktree check failed"; exit 1; }
 before=$(git rev-parse HEAD)
 git merge --ff-only -q $B || { echo "STOP: ff failed"; exit 1; }
 [ -e node_modules ] || { echo "STOP: lead worktree node_modules missing (worktree-prep)"; exit 1; }
 fresh_deps "$ROOT" $before HEAD
-out=$(npm run check:full 2>&1) || { echo "$out" | tail -30; echo "STOP: plan branch full check failed"; exit 1; }
-echo "plan branch full check ok"
 BOOT=$(project-docs/plan/tools/lead/boot.sh 2>&1); [ "$(echo "$BOOT" | grep -c "exit 0")" = 2 ] || { echo "STOP: boot failed after merge"; echo "$BOOT" | tail -6; exit 1; }; echo "boot ok"
 node packages/shell/renderer/build.ts >/dev/null 2>&1 || { echo "STOP: renderer build failed after merge"; exit 1; }; echo "renderer build ok"
 chmod -R u+w $W/.dev-data 2>/dev/null  # core가 깐 읽기 전용 sdk 사본

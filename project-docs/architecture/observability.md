@@ -48,7 +48,7 @@ base는 node를 모른다(id, traceparent, logger, tracer, meter, OTLP JSON 인�
 
 바깥 provider나 MCP로 나가는 요청에는 `traceparent`를 붙이지 않는다(loopback으로 가는 요청에만 붙는다).
 
-앱 event의 발행(`app_events.publish`)은 요청이라 그 server span의 trace id를 갖는다. 그 id를 발행 기록(`app.event_publications`)과 그 발행이 부른 구독 handler 호출의 caller(`{kind: event, …, trace_id}`, `app.invocations`)에 같이 적어 한 발행과 거기서 나온 호출을 한 id로 잇는다. telemetry가 없는 조립은 id를 새로 만든다. 앱을 짓는 agent가 trace를 심지 않는다.
+앱 event의 발행(`app_events.publish`)은 요청이라 그 server span의 trace id를 갖는다. 그 id를 발행 기록(`app.event_publications`)과 그 발행이 부른 구독 handler 호출의 caller(`{kind: event, …, trace_id}`, `app.invocations`)에 같이 적어 한 발행과 거기서 나온 호출을 한 id로 잇는다. core가 내는 `lophn` event(`architecture/event.md`)도 구독한 앱이 있으면 같은 발행 기록을 남기고, 지금 요청의 trace id가 있으면 그것을, 없으면(요청 밖에서 난 event) 새 id를 갖는다. telemetry가 없는 조립은 id를 새로 만든다. 앱을 짓는 agent가 trace를 심지 않는다.
 
 ### log의 길
 
@@ -167,6 +167,7 @@ core process env:
 - HTTP: `GET /healthz`, `GET /readyz`(Bearer). 응답 header `traceparent`, `x-trace-id`. 오류 body `{error: {code, message, hint, trace_id}}`.
 - OTLP/HTTP JSON: `/v1/traces`, `/v1/logs`, `/v1/metrics`(loopback 수집기). 10초마다와 종료 때 보낸다.
 - 저장: `<data root>/logs/core-{0..4}.jsonl`, `<data root>/logs/terminal-trace.jsonl`(+ `.1`), `<data root>/diagnostics/{runtime,cpu,heap}-*`.
+- plugin의 실패 기록(갈래 `contract | plugin | host`)과 plugin log는 core log와 따로 `<data root>/logs/plugins/<id>.failures.jsonl`·`<id>.jsonl`에 남는다(`plugin.md`). 그 file은 core의 구조화 log가 아니라 plugin을 고치는 agent가 읽는 기록이라 위 1번의 대상이 아니고, 쓰기 전에 같은 redaction만 거친다.
 - 이름: log record 모양 `{timestamp, level, service_name, trace_id?, span_id?, component, event, message?, fields?}`. span 이름 `agent.turn`, `agent.model_call`, `agent.tool_call`. 기록 event `log records_dropped`, `telemetry log_files_unavailable`, `telemetry config_ignored`, `telemetry otlp_export_failed`, `api handler_threw`, `agent-runtime child_stderr`.
 - id 모양: trace 32 hex, span 16 hex.
 - OTLP buffer: span과 log 각 2048개. 내보내기 timeout 2초.

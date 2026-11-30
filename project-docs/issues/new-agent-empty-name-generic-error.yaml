@@ -6,11 +6,12 @@ topic: agent-definition
 modules: [packages/shell/renderer]
 now: |
   `packages/shell/renderer/workspace/agents/core-source.ts`의 `saveAgent`는 handle을 이름에서 만든다. 이름이 비면 handle이
-  없고, core의 `agents/create` 입력 검사(`agentDefinitionSchema`의 `handle`·`name` 필수)가 `invalid_input`으로 거절한다. 그 답은
+  없고, core의 `agents/create` 입력 검사(`agentDefinitionSchema`의 `handle`·`name` 필수)가 `invalid_input`으로 거절한다.
+  `handleFromName`은 `[a-z0-9]` 밖의 글자를 모두 버리므로 한글처럼 영문·숫자가 없는 이름(예: "리뷰어")도 handle이 비어 같은 거절을 받는다. New agent 화면에는 handle을 적는 칸이 없다(`tab-overview.tsx`는 `@handle`을 보이기만 한다). 그 답은
   칸마다의 `{field, code}`가 없는 zod 오류라 `core-link.ts`의 `issuesOf()`가 빈 목록을 내고, `agent-editor.tsx`는 일반 문구
   (`project-workspace.notice.agents-save-failed`)만 보인다. [Create]는 이름이 빈 동안에도 눌린다.
 impact: |
-  사람이 New agent에서 이름을 적지 않고 만들면 무엇이 틀렸는지 모른 채 저장이 안 된다. CLI `lophn agent create <handle>`은 된다.
+  사람이 New agent에서 이름을 적지 않고 만들거나, 한글 같은 영문·숫자 없는 이름만 적고 만들면 무엇이 틀렸는지 모른 채 저장이 안 된다. CLI `lophn agent create <handle>`은 된다.
 fix: |
-  - (추천, 작음) 이름이 빈 동안 [Create]를 끄거나 이름 칸에 "이름이 필요하다"를 보인다.
+  - (추천, 작음) 이름이 빈 동안 [Create]를 끄거나 이름 칸에 "이름이 필요하다"를 보인다. 영문·숫자 없는 이름은 handle을 이름과 따로 적게 하거나(handle 칸) 기본 handle(`agent-<짧은 id>`)을 주어야 풀린다.
   - (중간) core가 schema 오류를 칸마다의 issue로 내고 편집기가 그것을 칸 밑에 보인다. 다른 오류에도 쓰인다.

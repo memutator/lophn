@@ -2383,6 +2383,31 @@ flows:
     crosses_process: false
     docs: [architecture/workspace-layout.md]
 
+  - id: sidebar-panel-choose
+    title: "title bar의 panel icon tab으로 오른쪽 sidebar의 panel을 고른다(plugin panel 포함)"
+    actor: person
+    entries: [ui:sidebar-panel-choose]
+    when: "title bar 오른쪽 구역의 panel icon tab 누르기"
+    boundary: [shell]
+    code:
+      - packages/shell/renderer/shell/panel-tabs.tsx
+      - packages/shell/renderer/workspace/sidebar/sidebar-panels.tsx
+      - packages/shell/renderer/workspace/sidebar/plugin-panel.tsx
+      - packages/shell/renderer/workspace/workspace-window.tsx
+    steps:
+      - "panel 목록은 지금 workspace 종류(project, home, app)로 거른 slot `shell.sidebar_panel`의 내장 등록, 사람이 끄지 않은 앱 sidebar 화면, 켜진 plugin의 panel(`plugin.<plugin>.<id>`) 순서다. plugin panel은 내장 뒤에 서고 내장을 가리지 못한다"
+      - "고른 panel의 key는 창 메모리(`panel`)에만 둔다. 고른 key가 목록에 없으면(plugin이 꺼졌거나 그 workspace 종류에 없다) 목록의 첫 panel을 그린다"
+      - "plugin panel은 그 workspace(종류, id)를 받아 plugin component가 그린다. 그리다 던지면 등록이 빠지고 plugins/report로 올리며 panel 목록에서 사라진다"
+    uses: [route:plugins/report]
+    outcomes:
+      - id: chosen
+        observe: ["screen:shell-project"]
+      - id: fell-back
+        when: "고른 panel이 목록에 없어 첫 panel이 선다(plugin panel을 그리던 plugin이 꺼졌거나 넘어졌다)"
+        observe: ["disk:<data>/logs/plugins/<id>.failures.jsonl (넘어졌을 때)"]
+    crosses_process: false
+    docs: [architecture/workspace-layout.md, architecture/plugin.md]
+
   - id: explorer-focus
     title: "Files panel을 고르고 Explorer에 focus를 준다"
     actor: person

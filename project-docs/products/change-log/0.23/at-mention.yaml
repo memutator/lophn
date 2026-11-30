@@ -1,5 +1,5 @@
 id: at-mention
-version: 0.23.211
+version: 0.23.212
 title: 입력칸 `@` 언급과 `+` 첨부 menu, plugin 첨부 source를 연다
 modules:
   - packages/protocol

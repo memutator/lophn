@@ -2930,18 +2930,32 @@ flows:
     actor: person
     entries: [route:mentions/search]
     boundary: [core-api, harness-host-interface]
-    code: [packages/protocol/acp/mentions.ts]
+    code:
+      - packages/core/main/daemon/wiring/mentions.ts
+      - packages/core/projects/search/names.ts
+      - packages/core/projects/search/work.ts
     steps:
-      - "그 session이 사는 컴퓨터의 core가 답한다. `file`은 core의 이름 찾기, `cli`는 그 탭 run의 `mentionItems`(없으면 빈 목록)다. 아직 session이 없는 새 대화는 `workspace`로 file을 찾는다."
-      - "기한을 넘기면 찾은 만큼 답한다."
+      - "입력을 검사하고(틀리면 invalid_input) 찾을 폴더를 고른다: harness 탭 session은 그 탭의 cwd, lophn session은 ledger에서 session 폴더를 읽고(없으면 not_found, 못 읽으면 unavailable), 새 대화의 workspace는 project 등록 폴더나 앱 source·추가 폴더다(Home은 빈 목록, 없는 project·앱은 not_found)."
+      - "`source`가 `cli`이면 지금은 빈 목록을 돌려준다(adapter 항목 연결 전 자리)."
+      - "data root 아래 폴더는 빼고 같은 principal·session(또는 workspace)의 앞선 걷기는 AbortController로 멈춘다."
+      - "`.gitignore`, `.git`, 폴더 밖 symlink와 symlink 폴더를 거르며 기한(1.5초)과 항목 상한(20,000개) 안에서 걸어 이름 순위로 `limit`까지 답한다."
     outcomes:
       - id: ok
         observe: [response]
+        when: "후보 목록을 돌려줬다(Home이나 cli 갈래는 빈 목록)"
+      - id: not_found
+        code: not_found
+        when: "없는 session·project·앱이다"
+        observe: [response]
+      - id: unavailable
+        code: unavailable
+        when: "ledger snapshot을 읽지 못했다"
+        observe: [response]
     crosses_process: false
     docs: [architecture/acp.md]
-    declared_only: [invalid_input, unauthorized, forbidden, not_found, unavailable]
+    declared_only: [forbidden]
     unclear:
-      - "handler는 `mention-file-search`가 단다(cli 갈래는 `mention-cli-items`)"
+      - "cli 갈래의 adapter 항목 조회는 후속 작업에서 잇는다"
 
 ignore:
   - {entry: "route:events/list", reason: "core에 handler가 없다(reads에 등록이 없어 부르면 read unavailable). ROUTES와 agent runtime 허용 목록에만 있다. 옛 ledger event 읽기 잔재로 보이니 지울지 사람이 정한다"}

@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { textBlocks } from "../../../protocol/lophn-agent/content-block.ts";
+import {
+  type ContentBlock,
+  textBlocks,
+} from "../../../protocol/lophn-agent/content-block.ts";
 import type { RoutedInput } from "../../router/ports.ts";
 import {
   inputParts,
@@ -138,6 +141,60 @@ test("받은 turn의 입력과 뒤 turn의 history는 call, reaction, 실패 답
   assert.deepStrictEqual(
     receivedText({ ...envelope, from: { kind: "human" } }, body),
     body,
+  );
+  const mentionBody: ContentBlock[] = [
+    {
+      type: "text",
+      text: "check src/a.ts, src/a.ts and src/b.ts",
+      mentions: [
+        {
+          start: 6,
+          end: 14,
+          source: "file",
+          id: "/repo/src/a.ts",
+          name: "src/a.ts",
+          kind: "file",
+          uri: "file:///repo/src/a.ts",
+        },
+        {
+          start: 16,
+          end: 24,
+          source: "file",
+          id: "/repo/src/a.ts",
+          name: "src/a.ts",
+          kind: "file",
+          uri: "file:///repo/src/a.ts",
+        },
+        {
+          start: 29,
+          end: 37,
+          source: "file",
+          id: "/repo/src/b.ts",
+          name: "src/b.ts",
+          kind: "file",
+        },
+      ],
+    },
+  ];
+  const humanMessage = {
+    ...call,
+    kind: "message",
+    from: { kind: "human" },
+    call: null,
+    reply: null,
+    body: mentionBody,
+    ui_action: null,
+  } as RoutedInput;
+  const mentionInput = partsText(inputParts(humanMessage));
+  assert.deepStrictEqual(
+    partsText(
+      receivedParts({ ...envelope, from: { kind: "human" } }, mentionBody),
+    ),
+    mentionInput,
+  );
+  assert.deepStrictEqual(
+    mentionInput,
+    "check src/a.ts, src/a.ts and src/b.ts\nLink: src/a.ts file:///repo/src/a.ts\nLink: src/b.ts file:///repo/src/b.ts",
   );
 });
 

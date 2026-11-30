@@ -83,10 +83,20 @@ function bodyOf(blocks: readonly ContentBlock[]): {
 } {
   const lines: string[] = [];
   const images: ImagePart[] = [];
+  const seenFileUris = new Set<string>();
   for (const block of blocks) {
     switch (block.type) {
       case "text":
         lines.push(block.text);
+        if (block.mentions !== undefined) {
+          for (const mention of block.mentions) {
+            if (mention.source !== "file") continue;
+            const uri = mention.uri ?? `file://${mention.id}`;
+            if (seenFileUris.has(uri)) continue;
+            seenFileUris.add(uri);
+            lines.push(`Link: ${mention.name} ${uri}`);
+          }
+        }
         break;
       case "image":
         images.push({

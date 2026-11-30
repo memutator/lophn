@@ -631,6 +631,13 @@ files:
       - projects-born-identity:assigned
     note: "projects wiring의 dataSteps를 실제 lophn.db의 옛 data root(앞 step을 돈 root 포함)에 applyDataSteps로 돌린다. id가 없는 모든 project(git 포함)에 서로 다른 id를 주고 이미 가진 id와 다른 칸은 두며, 두 번째는 바꾸지 않고 새 root에서는 돌지 않는다"
 
+  - path: packages/core/main/daemon/wiring/mentions_test.ts
+    covers:
+      - mentions-search:ok
+      - mentions-search:not_found
+      - mentions-search:unavailable
+    note: "다른 컴퓨터의 기기 자격으로 물어도 후보는 그 session의 폴더 안 것뿐이다: 폴더 밖 symlink, symlink 폴더, .gitignore가 뺀 경로, .git, 다른 session의 폴더, data root 아래 폴더는 나오지 않고 limit을 넘지 않으며 Home·없는 session·ledger 오류를 가른다"
+
   - path: packages/core/main/daemon/workspace-folders-glue_test.ts
     covers:
       - workspace-file-scope:project

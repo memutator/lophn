@@ -5,6 +5,14 @@ import { loadProject, searchScopeOf } from "../registry/mod.ts";
 import { decodeCursor, encodeCursor, pageLimit } from "./model.ts";
 import { scan, type ScanDeps } from "./work.ts";
 
+export {
+  SEARCH_DEADLINE_MS,
+  SEARCH_MAX_ENTRIES,
+  type SearchNamesDeps,
+  type SearchNamesInput,
+  searchNames,
+} from "./names.ts";
+
 type ProjectSearchDeps = ScanDeps & {
   // ledger snapshot 하나에서 project를 읽는다. 연결은 읽고 나면 닫는다.
   snapshot<T>(

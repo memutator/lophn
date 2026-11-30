@@ -35,9 +35,16 @@ export type ScanDeps = {
   exists(folderPath: string): boolean;
 };
 
-type Walk = {
+export type Walk = {
   root: string; // 등록 폴더의 realpath
-  after: string | undefined; // 이 경로 앞은 이미 냈다
+  after?: string | undefined; // 이 경로 앞은 이미 냈다
+  signal?: AbortSignal | undefined;
+};
+
+export type WalkEntry = {
+  abs: string;
+  rel: string;
+  dir: boolean;
 };
 
 // 등록 폴더를 순서대로 걸으며 파일을 읽어 일치를 모은다. limit보다 하나 더 찾으면 멈추고 다음 cursor를 낸다.
@@ -121,23 +128,26 @@ async function gitignoreOf(
   }
 }
 
-// 파일을 경로 순서로 낸다. .git, .gitignore가 뺀 경로, 연결 폴더 밖을 가리키는 symlink,
-// symlink 디렉터리는 훑지 않는다.
-async function* files(
+// 파일과 폴더를 경로 순서로 낸다. .git, .gitignore가 뺀 경로, 연결 폴더 밖을 가리키는 symlink,
+// symlink 디렉터리는 훑지 않고 후보로도 내지 않는다.
+export async function* entries(
   walk: Walk,
   dir: string,
   rel: string,
   inherited: readonly GitignoreRule[],
-): AsyncGenerator<{ abs: string; rel: string }> {
-  let entries: Dirent[];
+): AsyncGenerator<WalkEntry> {
+  if (walk.signal?.aborted) return;
+  let listed: Dirent[];
   try {
-    entries = await readdir(dir, { withFileTypes: true });
+    listed = await readdir(dir, { withFileTypes: true });
   } catch {
     return;
   }
+  if (walk.signal?.aborted) return;
   const own = await gitignoreOf(dir, rel);
+  if (walk.signal?.aborted) return;
   const rules = own === null ? inherited : [...inherited, own];
-  const keyed = entries
+  const keyed = listed
     .filter((entry) => !isSkippedName(entry.name))
     .map((entry) => ({
       entry,
@@ -145,6 +155,7 @@ async function* files(
     }));
   keyed.sort((left, right) => (left.key < right.key ? -1 : 1));
   for (const { entry } of keyed) {
+    if (walk.signal?.aborted) return;
     const abs = join(dir, entry.name);
     const path = rel === "" ? entry.name : `${rel}/${entry.name}`;
     if (entry.isDirectory()) {
@@ -156,7 +167,11 @@ async function* files(
       )
         continue;
       if (gitignoreExcludes(prefix, rules)) continue;
-      yield* files(walk, abs, path, rules);
+      if (!relativePathSchema.safeParse(path).success) continue;
+      if (walk.after === undefined || prefix >= walk.after) {
+        yield { abs, rel: path, dir: true };
+      }
+      yield* entries(walk, abs, path, rules);
       continue;
     }
     if (walk.after !== undefined && path < walk.after) continue;
@@ -172,6 +187,17 @@ async function* files(
     } else if (!entry.isFile()) continue;
     if (gitignoreExcludes(path, rules)) continue;
     if (!relativePathSchema.safeParse(path).success) continue;
-    yield { abs, rel: path };
+    yield { abs, rel: path, dir: false };
+  }
+}
+
+async function* files(
+  walk: Walk,
+  dir: string,
+  rel: string,
+  inherited: readonly GitignoreRule[],
+): AsyncGenerator<{ abs: string; rel: string }> {
+  for await (const entry of entries(walk, dir, rel, inherited)) {
+    if (!entry.dir) yield { abs: entry.abs, rel: entry.rel };
   }
 }

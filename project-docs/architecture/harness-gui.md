@@ -209,6 +209,7 @@ adapter마다 다른 설계는 이렇다. CLI 호출 이름은 reference에 있�
 
 ## 경계와 계약
 
+- **TUI 재개 명령**: `shared` run은 GUI가 도는 동안에도 명령을 보낸다. `restart` run은 GUI process가 종료된 뒤 명령을 읽고 `stop`의 성공 응답 전에 core에 보낸다.
 - **surface**: 입구는 CLI `lophn ui show|update`(route `ShowSurface`·`UpdateSurface`)이고 harness 탭의 session은 port `guiSurfaces`로 handle에 `post_surface`를 넘긴다. adapter 계약은 `<a2ui>` 블록을 surface로 바꾸고 단추 입력(`send.ui_action`)을 CLI 글로 바꾸는 것까지 포함한다. 모양과 규칙은 `ui-surface.md`.
 - **탭 요청 계약**: 탭 요청은 harness-gui가 건 `onTab` handler가 받는다(`gui`, 지난 session 읽기, rewind 미리보기, CLI 언급 항목 읽기 `mentionItems`). `acp.open`이 handle을 연다. 터미널 쪽은 `AcpTerminal`(그 탭의 harness, session id, 상태, cwd, 글 쳐 넣기, signal, foreground 끝남 구독)을 준다. 계약은 ACP session 계약([acp.md](acp.md))이다. 설정 없이 늘 켜진다.
 - **harness 등록**: core port 하나가 내장과 켜진 plugin harness를 같은 꼴(id, 이름, 주인, icon, 터미널 칸, GUI adapter, runtime)로 낸다. 창·폰·다른 컴퓨터는 `coding_agents/list`로 받는다. plugin이 붙고 떼는 것은 그 plugin의 backend 상태를 따른다([plugin.md](plugin.md)).

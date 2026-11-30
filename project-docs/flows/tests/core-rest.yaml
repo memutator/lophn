@@ -1316,7 +1316,7 @@ files:
   - path: packages/core/harness-gui/messages/messages_test.ts
     covers:
       - harness-gui-input:sent
-    note: "내장 adapter를 메시지 계약으로 감싸 부른다: 시작 뒤 입력이 adapter에 닿고 handle에 같은 갱신이 닿으며, run의 session id·TUI 명령·도는 일이 adapter의 지금 값이고, stop이 adapter의 끝을 기다리고, 창이 handle을 닫으면 adapter의 onClose가 불린다. 모르는 run의 publish와 close는 어느 handle에도 닿지 않는다"
+    note: "내장 adapter를 메시지 계약으로 감싸 부른다. 입력과 갱신, session id와 도는 일이 양쪽에 닿고, 창이 handle을 닫으면 adapter의 onClose가 불린다. shared는 실행 중 TUI 명령을 받고, restart는 stop이 adapter의 종료를 기다린 뒤 마지막 session의 TUI 명령을 받는다. 모르는 run의 publish와 close는 어느 handle에도 닿지 않는다"
 
   - path: packages/core/harness-gui/agent-embed_test.ts
     covers:

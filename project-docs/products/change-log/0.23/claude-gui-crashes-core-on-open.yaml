@@ -1,0 +1,8 @@
+id: claude-gui-crashes-core-on-open
+version: 0.23.213
+title: Claude GUI를 열어도 core와 터미널 연결이 유지된다
+modules: [packages/core/harness-gui]
+checked: []
+change: |
+  restart 방식의 harness GUI는 stop을 완료한 뒤 TUI 재개 명령을 core에 보낸다. 시작할 때 Claude의 TUI 명령을 읽다가 core가 종료되는 문제를 고쳤다.
+why: GUI process가 session을 놓은 뒤 TUI가 같은 session을 이어받아야 한다.

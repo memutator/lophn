@@ -37,14 +37,15 @@ function handle() {
   return { session, published, inputs };
 }
 
-function fakeAdapter() {
+function fakeAdapter(handoff: HarnessGuiAdapter["handoff"] = "shared") {
   const log: string[] = [];
   let cliSession = "cli-1";
   let turn = false;
   let release: () => void = () => {};
   const stopped = new Promise<void>((resolve) => (release = resolve));
+  let finished = false;
   const adapter: HarnessGuiAdapter = {
-    handoff: "shared",
+    handoff,
     catalogScope: "global",
     fetchCatalog: async () =>
       ok({ models: [], defaults: { model: null, options: {} } }),
@@ -67,8 +68,15 @@ function fakeAdapter() {
       });
       session.onClose(() => void log.push("closed"));
       return ok({
-        stop: () => stopped,
-        tuiCommand: () => `cli --resume ${cliSession}`,
+        async stop() {
+          await stopped;
+          finished = true;
+        },
+        tuiCommand() {
+          if (handoff === "restart" && !finished)
+            throw new Error("the GUI process is still running");
+          return `cli --resume ${cliSession}`;
+        },
         sessionId: () => cliSession,
         running: () => ({ turn, tasks: 0 }),
       });
@@ -120,6 +128,34 @@ test("a builtin adapter behind the harness messages keeps start, input, stop and
   release();
   await stopping;
   assert.equal(done, true);
+});
+
+test("a restart adapter supplies its TUI command after stop", async () => {
+  const { adapter, release } = fakeAdapter("restart");
+  const window = handle();
+  const started = await builtinGuiAdapter("claude", adapter).start({
+    terminal: null,
+    cwd: "/tmp",
+    session: window.session,
+    spawn,
+    clock,
+    ids,
+  });
+  assert.ok(started.ok, started.ok ? undefined : started.error.message);
+  const run = started.value;
+  window.inputs[0]?.({
+    type: "stop",
+    session: ids.newId("ses"),
+    turn: ids.newId("trn"),
+    key: "k",
+  });
+  assert.equal(window.published.length, 2);
+  assert.equal(run.sessionId(), "cli-2");
+
+  const stopping = run.stop();
+  release();
+  await stopping;
+  assert.equal(run.tuiCommand(), "cli --resume cli-2");
 });
 
 test("a message for a run the client does not know reaches no handle", async () => {

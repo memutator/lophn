@@ -1,0 +1,13 @@
+id: claude-gui-crashes-core-on-open
+title: Claude GUI를 열면 core가 재시작하면서 터미널이 끊긴다
+kind: bug
+status: fixed
+topic: harness-gui
+modules: [packages/core/harness-gui]
+now: |
+  harness 메시지 bridge가 run을 시작하거나 갱신할 때 TUI 재개 명령을 읽었다. Claude는 GUI process의 종료 전에 명령을 읽으면 예외를 던진다. 시작이 실패한 뒤 비동기 사용량 갱신에서 같은 예외가 처리되지 않아 core가 종료됐다.
+impact: |
+  core가 재시작하면서 같은 core에 붙은 터미널이 기존 shell의 종료 상태를 잃었다.
+closed: |
+  restart adapter의 TUI 명령은 stop이 끝난 뒤 읽어서 성공 응답 전에 core에 보낸다. shared adapter는 GUI가 도는 동안 명령을 보낸다.
+guard: 'packages/core/harness-gui/messages/messages_test.ts'

@@ -24,6 +24,7 @@ import { alwaysOnWiring } from "./wiring/always-on.ts";
 import { annotationsWiring } from "./wiring/annotations.ts";
 import { appCallsWiring } from "./wiring/app-calls.ts";
 import { approvalsWiring } from "./wiring/approvals.ts";
+import { appPluginStepsWiring } from "./wiring/app-plugin-steps.ts";
 import { appScreenStepsWiring } from "./wiring/app-screen-steps.ts";
 import { appsWiring } from "./wiring/apps.ts";
 import { appsDeleteWiring } from "./wiring/apps-delete.ts";
@@ -210,6 +211,7 @@ export const WIRINGS: readonly WiringFactory[] = [
   // workspace-rename이 layout을 판 10으로, global-floats-tabs가 전역 float을 판 2로 올린 뒤에 두 파일에서 Agent 탭을 걷어낸다.
   shellAgentTabsWiring,
   appScreenStepsWiring,
+  appPluginStepsWiring,
   routerWiring,
   // 쓰기 앞 처리기(계정 지우기)이고, 뒤의 터미널·harness wiring이 띄울 때 계정 폴더 env를 읽는다.
   harnessAccountsWiring,

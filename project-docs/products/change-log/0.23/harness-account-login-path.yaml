@@ -1,5 +1,5 @@
 id: harness-account-login-path
-version: 0.23.217
+version: 0.23.219
 title: Claude Code와 Codex 계정 로그인에 사용자 login shell 환경을 쓴다
 modules: [packages/core/harness-accounts, packages/core/main]
 platform_note: none

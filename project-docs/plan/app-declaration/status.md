@@ -1,0 +1,11 @@
+# 상태
+
+lead만 고친다. `tools/status.py app-declaration build`가 `tasks/*.md`에서 id, 단위, wave, 선행을 다시 읽어 표를 만들고, 상태, branch, commit, 기록 칸은 그대로 둔다.
+
+| id | 단위 | wave | 선행 | 상태 | branch | commit | 기록 |
+|---|---|---|---|---|---|---|---|
+| `app-declaration-shape` | app-declaration | 1 | 없음 | todo |  |  |  |
+| `app-declaration-screen` | app-declaration | 2 | app-declaration-shape | todo |  |  |  |
+| `app-declaration-components` | app-declaration | 3 | app-declaration-shape, app-declaration-screen | todo |  |  |  |
+| `app-declaration-places` | app-declaration | 3 | app-declaration-shape, app-declaration-screen | todo |  |  |  |
+| `app-declaration-release` | app-declaration | 4 | app-declaration-places, app-declaration-components | todo |  |  |  |

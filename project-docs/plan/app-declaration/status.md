@@ -6,6 +6,6 @@ lead만 고친다. `tools/status.py app-declaration build`가 `tasks/*.md`에서
 |---|---|---|---|---|---|---|---|
 | `app-declaration-shape` | app-declaration | 1 | 없음 | merged | app-declaration/app-declaration-shape | 8136c203c |  |
 | `app-declaration-screen` | app-declaration | 2 | app-declaration-shape | merged | app-declaration/app-declaration-screen | d4f25c5a1 |  |
-| `app-declaration-components` | app-declaration | 3 | app-declaration-shape, app-declaration-screen | todo |  |  |  |
-| `app-declaration-places` | app-declaration | 3 | app-declaration-shape, app-declaration-screen | todo |  |  |  |
+| `app-declaration-components` | app-declaration | 3 | app-declaration-shape, app-declaration-screen | merged | app-declaration/app-declaration-components | 7d3cde03a |  |
+| `app-declaration-places` | app-declaration | 3 | app-declaration-shape, app-declaration-screen | running | app-declaration/app-declaration-places |  |  |
 | `app-declaration-release` | app-declaration | 4 | app-declaration-places, app-declaration-components | todo |  |  |  |

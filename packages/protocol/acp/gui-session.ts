@@ -11,6 +11,7 @@ import type {
   HarnessLaunchConfig,
 } from "../coding-agent/gui-harness.ts";
 import type { AcpInput } from "./input.ts";
+import type { MentionCandidate } from "./mentions.ts";
 import type { AcpModelGroup } from "./session.ts";
 import type { AcpUpdate } from "./state.ts";
 
@@ -120,6 +121,8 @@ export type HarnessGuiRun = {
   sessions?(): Promise<AcpCliSession[]>;
   /** 그 사람 메시지(ACP message id)로 rewind하면 되돌아갈 file. 없으면 `rewind_files`도 false다. */
   rewindPreview?(message: string): Promise<AcpRewindPreview>;
+  /** 그 CLI가 가진 `@` 항목(agent, MCP resource, skill, app). 없으면 `capabilities.mention_items`도 false다. */
+  mentionItems?(query: string, limit: number): Promise<MentionCandidate[]>;
 };
 
 // 탭 하나의 GUI·TUI 전환 흐름(탭의 `AcpTerminal` 위에서)과 터미널 없는 background 실행을 함께 맡는 단일 adapter 계약이다.
@@ -137,8 +140,12 @@ export type HarnessGuiAdapter = {
   handoff: "restart" | "shared";
   /** catalog가 전역 설정을 따르는지(`global`), 작업 폴더마다 다른지(`workspace`). */
   catalogScope: "global" | "workspace";
-  /** run이 `sessions`·`rewindPreview`를 줄 수 있는지. 없으면 둘 다 없다. run이 서기 전에 core가 알아야 해서 adapter가 말한다. */
-  capabilities?: { sessions?: true; rewindPreview?: true };
+  /** run이 `sessions`·`rewindPreview`·`mentionItems`를 줄 수 있는지. 없으면 셋 다 없다. run이 서기 전에 core가 알아야 해서 adapter가 말한다. */
+  capabilities?: {
+    sessions?: true;
+    rewindPreview?: true;
+    mentionItems?: true;
+  };
   /** 새 session을 만들지 않고 CLI가 알려 주는 model 목록과 기본값을 읽는다. */
   fetchCatalog(options: {
     cwd?: string;
@@ -225,6 +232,12 @@ export type AcpTabHandlers = {
     terminalId: string,
     message: string,
   ): Promise<AcpRewindPreview | null>;
+  /** 그 탭의 run이 가진 CLI `@` 항목. run이 없거나 못 주면 빈 배열. */
+  mentionItems?(
+    terminalId: string,
+    query: string,
+    limit: number,
+  ): Promise<MentionCandidate[]>;
 };
 
 export type ExtensionAcp = {

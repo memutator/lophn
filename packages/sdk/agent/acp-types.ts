@@ -2,8 +2,27 @@
 // 읽히고 앱에는 zod가 없어서, 사본이 vendor하는 reduce.ts의 type import가 여기로 닿는다(vendor.ts의 @lophn/agent 규칙).
 // 정본과 같은지는 agent_test.ts가 type 수준에서 양쪽 대입으로 본다. 그러니 이 file은 mod.ts 밖 protocol을 import하지 않는다.
 
+export type MentionKind =
+  | "file"
+  | "folder"
+  | "agent"
+  | "resource"
+  | "skill"
+  | "app";
+
+export type Mention = {
+  start: number;
+  end: number;
+  source: string;
+  id: string;
+  name: string;
+  kind?: MentionKind | undefined;
+  uri?: string | undefined;
+  truncated?: true | undefined;
+};
+
 export type ContentBlock =
-  | { type: "text"; text: string }
+  | { type: "text"; text: string; mentions?: Mention[] | undefined }
   | {
       type: "image";
       mimeType: "image/png" | "image/jpeg" | "image/gif" | "image/webp";
@@ -643,6 +662,7 @@ export type AcpCapabilities = {
   roles: boolean;
   shell: boolean;
   resume: boolean;
+  mention_items?: boolean | undefined;
 };
 
 export type AcpSessionMeta = {

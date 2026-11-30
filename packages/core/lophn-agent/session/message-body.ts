@@ -16,7 +16,9 @@ import {
   contentOfBlocks,
   contentOfShell,
   editQueuedMessage,
+  fitMentions,
   machineMessageContentInputSchema,
+  type Mention,
   MESSAGE_CONTENT_MAX_BYTES,
   MESSAGE_CONTENT_PURPOSE,
   MESSAGE_TEXT_CONTENT_MAX_BYTES,
@@ -109,7 +111,29 @@ export function redactBlocks(
       case "text": {
         const text = safe(block.text);
         if (text === null) return null;
-        out.push({ ...block, text });
+        if (block.mentions === undefined) {
+          out.push({ type: "text", text });
+          break;
+        }
+        const mentions: Mention[] = [];
+        for (const mention of block.mentions) {
+          const name = safe(mention.name);
+          const id = safe(mention.id);
+          const uri = mention.uri === undefined ? undefined : safe(mention.uri);
+          if (name === null || id === null || uri === null) return null;
+          mentions.push({
+            ...mention,
+            id,
+            name,
+            ...(uri === undefined ? {} : { uri }),
+          });
+        }
+        const fitted = fitMentions(text, mentions);
+        out.push(
+          fitted === undefined
+            ? { type: "text", text }
+            : { type: "text", text, mentions: fitted },
+        );
         break;
       }
       case "resource": {

@@ -4,7 +4,12 @@ import { a2uiMessageSchema, surfaceIdSchema } from "../a2ui/wire.ts";
 import { idSchema } from "../base/ids.ts";
 import { jsonObjectSchema } from "../base/json-values.ts";
 import { durationMsSchema, sha256Schema } from "../base/values.ts";
-import { type ContentBlock, contentBlocksSchema } from "./content-block.ts";
+import {
+  type ContentBlock,
+  contentBlocksSchema,
+  MENTIONS_MAX,
+  mentionSchema,
+} from "./content-block.ts";
 import { messageImageTypeSchema } from "./message-images.ts";
 
 // 본문 blob 하나의 정규 직렬화 상한이다. 요청은 본문 값을 싣고 RPC JSON 상한이 256KiB
@@ -87,6 +92,11 @@ const textPartInputSchema = z.strictObject({
   kind: z.literal("text"),
   text: z.string(),
 });
+const userTextPartInputSchema = z.strictObject({
+  kind: z.literal("text"),
+  text: z.string(),
+  mentions: z.array(mentionSchema).min(1).max(MENTIONS_MAX).optional(),
+});
 // provider가 준 읽을 수 있는 reasoning이다. 없으면 ""이고 시간을 모르면 duration_ms가 null이다.
 const reasoningPartInputSchema = z.strictObject({
   kind: z.literal("reasoning"),
@@ -115,7 +125,7 @@ const resourcePartFields = {
 };
 
 const messagePartInputSchema = z.discriminatedUnion("kind", [
-  textPartInputSchema,
+  userTextPartInputSchema,
   reasoningPartInputSchema,
   harnessToolPartInputSchema,
   shellPartInputSchema,
@@ -124,7 +134,11 @@ const messagePartInputSchema = z.discriminatedUnion("kind", [
   z.strictObject(resourcePartFields),
 ]);
 const messagePartSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("text"), text: z.string() }),
+  z.object({
+    kind: z.literal("text"),
+    text: z.string(),
+    mentions: z.array(mentionSchema).min(1).max(MENTIONS_MAX).optional(),
+  }),
   z.object(imagePartFields),
   z.object(resourceLinkPartFields),
   z.object(resourcePartFields),
@@ -184,7 +198,13 @@ export function contentOfBlocks(blocks: readonly ContentBlock[]) {
     parts: blocks.map((block): MessagePart => {
       switch (block.type) {
         case "text":
-          return { kind: "text", text: block.text };
+          return {
+            kind: "text",
+            text: block.text,
+            ...(block.mentions === undefined
+              ? {}
+              : { mentions: block.mentions }),
+          };
         case "image":
           return { kind: "image", mime_type: block.mimeType, blob: block.blob };
         case "resource_link":
@@ -228,7 +248,13 @@ export function blocksOfContent(
   return content.parts.flatMap((part): ContentBlock[] => {
     switch (part.kind) {
       case "text":
-        return [{ type: "text", text: part.text }];
+        return [
+          {
+            type: "text",
+            text: part.text,
+            ...(part.mentions === undefined ? {} : { mentions: part.mentions }),
+          },
+        ];
       case "image":
         return [{ type: "image", mimeType: part.mime_type, blob: part.blob }];
       case "resource_link":

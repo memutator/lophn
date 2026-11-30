@@ -5,6 +5,7 @@ export * from "./gui-session.ts";
 export * from "./harness-catalog.ts";
 export * from "./input.ts";
 export * from "./items.ts";
+export * from "./mentions.ts";
 export * from "./reduce.ts";
 export * from "./routes.ts";
 export * from "./session.ts";

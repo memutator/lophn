@@ -2,6 +2,7 @@ import { z } from "zod";
 import { jsonObjectSchema } from "../base/json-values.ts";
 import { defineMemory, defineRead } from "../base/route.ts";
 import { atSchema, sha256Schema } from "../base/values.ts";
+import { ATTACHMENT_ITEMS_MAX, attachmentItemSchema } from "./attachments.ts";
 import { appContributionSchema, contributionSchema } from "./declaration.ts";
 import {
   failureCodeSchema,
@@ -379,6 +380,56 @@ export const pluginsHook = defineMemory({
   errors: ["invalid_input", "forbidden"],
 });
 
+// 사람이 앉은 컴퓨터의 켜진 plugin `attachment_source`에 후보를 묻는다. 기기 자격은 handler가 `forbidden`으로 거절한다.
+export const pluginsAttachmentSearch = defineRead({
+  resource: "plugins",
+  method: "attachment_search",
+  name: "SearchPluginAttachments",
+  input: z.strictObject({
+    plugin: pluginIdSchema,
+    contribution: contributionIdSchema,
+    query: z.string().max(200),
+    limit: z.number().int().min(1).max(ATTACHMENT_ITEMS_MAX),
+  }),
+  output: z.strictObject({
+    items: z.array(attachmentItemSchema).max(ATTACHMENT_ITEMS_MAX),
+  }),
+  actors: ["user"],
+  errors: [
+    "invalid_input",
+    "unauthorized",
+    "forbidden",
+    "not_found",
+    "unavailable",
+  ],
+});
+
+// 고른 plugin 첨부 항목의 본문을 푼다. core가 16 KiB(UTF-8, 글자 경계)에서 자르고 `uri`를 정한다. 기기 자격은 `forbidden`이다.
+export const pluginsAttachmentResolve = defineRead({
+  resource: "plugins",
+  method: "attachment_resolve",
+  name: "ResolvePluginAttachment",
+  input: z.strictObject({
+    plugin: pluginIdSchema,
+    contribution: contributionIdSchema,
+    id: z.string().min(1).max(512),
+  }),
+  output: z.strictObject({
+    text: z.string(),
+    title: z.string().min(1).max(200),
+    uri: z.string().min(1).max(4096),
+    truncated: z.boolean(),
+  }),
+  actors: ["user"],
+  errors: [
+    "invalid_input",
+    "unauthorized",
+    "forbidden",
+    "not_found",
+    "unavailable",
+  ],
+});
+
 export const PLUGIN_ROUTES = [
   pluginsList,
   pluginsStatus,
@@ -395,4 +446,6 @@ export const PLUGIN_ROUTES = [
   pluginsBundle,
   pluginsReport,
   pluginsHook,
+  pluginsAttachmentSearch,
+  pluginsAttachmentResolve,
 ] as const;

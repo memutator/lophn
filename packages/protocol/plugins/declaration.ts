@@ -43,7 +43,7 @@ export {
 // 실패 한 줄이 기여 id 하나로 가리킨다.
 
 // 계약 판은 하나다. plugin이 적는 판도, 옮기는 메모의 줄(`migrate-sdk`의 `plugin-<x.y.z>.md`)도 이 하나다.
-export const PLUGIN_CONTRACT_VERSION = "2.0.0";
+export const PLUGIN_CONTRACT_VERSION = "2.1.0";
 
 const SEMVER = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
 
@@ -321,6 +321,14 @@ export const contributionSchema = z.discriminatedUnion("kind", [
     gui: harnessGuiSchema,
     runtime: z.boolean(),
   }),
+  z.strictObject({
+    kind: z.literal("attachment_source"),
+    id: contributionIdSchema,
+    title: titleSchema,
+    icon: pluginIconSchema.optional(),
+    // 찾는 칸의 안내 글.
+    hint: z.string().min(1).max(80).optional(),
+  }),
   settingContribution,
 ]);
 export type Contribution = z.output<typeof contributionSchema>;
@@ -423,7 +431,8 @@ export function checkDeclaration(decl: unknown): DeclarationIssue[] {
     const needsBackend =
       contribution.kind === "value" ||
       contribution.kind === "subscription" ||
-      contribution.kind === "hook";
+      contribution.kind === "hook" ||
+      contribution.kind === "attachment_source";
     if (needsBackend && backend === undefined) {
       issues.push({
         path: at,

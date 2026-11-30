@@ -228,6 +228,10 @@ files:
     covers: [workspace-extension-change:invalid_input]
     note: MCP 서버 설정 schema. secret 이름은 mcp. 앞머리만, stdio env의 secret 거절
 
+  - path: packages/protocol/lophn-agent/content-block_test.ts
+    covers: []
+    note: "text block의 mentions 범위 검사(글 밖, 거꾸로, 빈 범위, 겹침, 순서 어긋남, name 불일치, 빈 배열 거절과 글 끝·UTF-16 surrogate 쌍 뒤·맞닿은 범위 허용)"
+
   - path: packages/protocol/lophn-agent/message-content_test.ts
     covers: []
     note: 저장 본문 codec round trip(queue 복원에 쓰는 helper). 결과 outcome을 정하지 않는다

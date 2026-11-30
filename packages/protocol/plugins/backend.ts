@@ -3,6 +3,11 @@ import type { AcpDialect } from "../acp/dialect.ts";
 import type { HarnessGuiAdapter } from "../acp/gui-session.ts";
 import { jsonValueSchema } from "../base/json-values.ts";
 import { atSchema } from "../base/values.ts";
+import {
+  ATTACHMENT_ITEMS_MAX,
+  type AttachmentResolveAnswer,
+  type AttachmentSearchAnswer,
+} from "./attachments.ts";
 import { HARNESS_BACKEND_TO_CORE, HARNESS_CORE_TO_BACKEND } from "./harness.ts";
 import { hookPointSchema } from "./hooks.ts";
 import { contributionIdSchema, type PluginId, pluginIdSchema } from "./ids.ts";
@@ -53,6 +58,21 @@ export const coreToBackendMessageSchema = z.discriminatedUnion("type", [
     target: valueTargetSchema,
     action: valueActionSchema,
   }),
+  z.strictObject({
+    type: z.literal("attachment_search"),
+    call: z.string(),
+    contribution: contributionIdSchema,
+    query: z.string().max(200),
+    limit: z.number().int().min(1).max(ATTACHMENT_ITEMS_MAX),
+    deadline_ms: z.number().int().min(1),
+  }),
+  z.strictObject({
+    type: z.literal("attachment_resolve"),
+    call: z.string(),
+    contribution: contributionIdSchema,
+    id: z.string().min(1).max(512),
+    deadline_ms: z.number().int().min(1),
+  }),
   z.strictObject({ type: z.literal("stop") }),
   ...HARNESS_CORE_TO_BACKEND,
 ]);
@@ -62,6 +82,11 @@ export const backendToCoreMessageSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("ready") }),
   z.strictObject({
     type: z.literal("hook_result"),
+    call: z.string(),
+    result: z.unknown(),
+  }),
+  z.strictObject({
+    type: z.literal("attachment_result"),
     call: z.string(),
     result: z.unknown(),
   }),
@@ -98,6 +123,13 @@ export type PluginBackendHandlers = {
     message: Omit<Of<CoreToBackendMessage, "hook">, "call">,
   ) => unknown | Promise<unknown>;
   action: (message: Of<CoreToBackendMessage, "action">) => void | Promise<void>;
+  // 돌려준 값이 `attachment_result`의 `result`가 된다.
+  attachment_search: (
+    message: Omit<Of<CoreToBackendMessage, "attachment_search">, "call">,
+  ) => AttachmentSearchAnswer | Promise<AttachmentSearchAnswer>;
+  attachment_resolve: (
+    message: Omit<Of<CoreToBackendMessage, "attachment_resolve">, "call">,
+  ) => AttachmentResolveAnswer | Promise<AttachmentResolveAnswer>;
 };
 
 export type PluginBackendHost = {

@@ -53,6 +53,8 @@ import {
 import {
   blocksOfContent,
   type ContentBlock,
+  fitMentions,
+  type Mention,
   messageBody,
   messageContentSchema,
   type ShellPart,
@@ -125,9 +127,22 @@ export function redactDeep<T>(env: Pick<AcpEnv, "redact">, value: T): T {
   if (Array.isArray(value))
     return value.map((one) => redactDeep(env, one)) as T;
   if (typeof value === "object" && value !== null) {
-    return Object.fromEntries(
+    const out = Object.fromEntries(
       Object.entries(value).map(([key, one]) => [key, redactDeep(env, one)]),
-    ) as T;
+    );
+    if (
+      out["type"] === "text" &&
+      typeof out["text"] === "string" &&
+      Array.isArray(out["mentions"])
+    ) {
+      const fitted = fitMentions(out["text"], out["mentions"] as Mention[]);
+      if (fitted === undefined) {
+        delete out["mentions"];
+      } else {
+        out["mentions"] = fitted;
+      }
+    }
+    return out as T;
   }
   return value;
 }
@@ -138,8 +153,24 @@ export function redactBlocks(
 ): ContentBlock[] {
   return blocks.map((block): ContentBlock => {
     switch (block.type) {
-      case "text":
-        return { ...block, text: env.redact(block.text) };
+      case "text": {
+        const text = env.redact(block.text);
+        if (block.mentions === undefined) return { type: "text", text };
+        const mentions = fitMentions(
+          text,
+          block.mentions.map((mention) => ({
+            ...mention,
+            id: env.redact(mention.id),
+            name: env.redact(mention.name),
+            ...(mention.uri === undefined
+              ? {}
+              : { uri: env.redact(mention.uri) }),
+          })),
+        );
+        return mentions === undefined
+          ? { type: "text", text }
+          : { type: "text", text, mentions };
+      }
       case "resource":
         return { ...block, text: env.redact(block.text) };
       case "resource_link":

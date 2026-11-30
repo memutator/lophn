@@ -164,6 +164,9 @@ async function main(folder: string, entry: string): Promise<void> {
       case "stop":
         void stop();
         break;
+      case "attachment_search":
+      case "attachment_resolve":
+        break;
       default:
         built?.deliverHarness(message);
     }

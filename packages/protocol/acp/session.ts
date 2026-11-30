@@ -234,11 +234,16 @@ export const ACP_CAPABILITIES = [
   /** harness 머리 session menu의 지난 session 목록과 `open_session`. */
   "resume",
 ] as const;
-export const acpCapabilitiesSchema = z.strictObject(
-  Object.fromEntries(
-    ACP_CAPABILITIES.map((name) => [name, z.boolean()]),
-  ) as Record<(typeof ACP_CAPABILITIES)[number], z.ZodBoolean>,
-);
+export const acpCapabilitiesSchema = z
+  .strictObject(
+    Object.fromEntries(
+      ACP_CAPABILITIES.map((name) => [name, z.boolean()]),
+    ) as Record<(typeof ACP_CAPABILITIES)[number], z.ZodBoolean>,
+  )
+  .extend({
+    /** 그 session이 `mentions/search {source: "cli"}`에 그 CLI의 항목으로 답한다. 없으면 false다. */
+    mention_items: z.boolean().optional(),
+  });
 export type AcpCapabilities = z.infer<typeof acpCapabilitiesSchema>;
 
 /** 켜고 끄는 session 설정(Codex plan mode, omp fast/slow, OpenCode auto-accept). */

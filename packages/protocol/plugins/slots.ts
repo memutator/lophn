@@ -308,6 +308,13 @@ export const SLOTS = {
     owners: ["machine", "app"],
     props: sessionProps,
   },
+  // 등록의 `render`는 화면의 `MentionSourceSpec`이고 component가 서지 않는다.
+  "conversation.attachment_source": {
+    form: "list",
+    place: "add",
+    owners: ["machine"],
+    props: z.strictObject({}),
+  },
 } as const satisfies Record<string, SlotDefinition>;
 
 export type SlotName = keyof typeof SLOTS;

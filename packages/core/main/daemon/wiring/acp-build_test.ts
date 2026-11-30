@@ -15,7 +15,11 @@ import type { AgentEvent } from "../../../../protocol/events/mod.ts";
 import { agentRead } from "../../../../protocol/lophn-agent/agent-definitions.ts";
 import { workspaceSessionRead } from "../../../../protocol/lophn-agent/agent-sessions.ts";
 import { commandsList } from "../../../../protocol/lophn-agent/commands.ts";
-import { messageBody } from "../../../../protocol/lophn-agent/mod.ts";
+import {
+  type ContentBlock,
+  contentBlockSchema,
+  messageBody,
+} from "../../../../protocol/lophn-agent/mod.ts";
 import { modelCallList } from "../../../../protocol/lophn-agent/model-calls.ts";
 import {
   modelCatalogRead,
@@ -43,6 +47,8 @@ import {
   currentTurn,
   readDraftMeta,
   readSessionMeta,
+  redactBlocks,
+  redactDeep,
   sessionChangeOf,
 } from "./acp-build.ts";
 
@@ -852,4 +858,89 @@ test("configuration_unavailable로 끝난 turn의 error notice는 실패 call의
   assert.ok(notice?.kind === "notice" && notice.notice.type === "error");
   assert.equal(notice.notice.code, "configuration_unavailable");
   assert.equal(notice.notice.evidence?.http_status, 402);
+});
+
+test("ACP로 나가는 사람 글(lophn 대화의 redactBlocks, harness 대화의 redactDeep)에서 redaction으로 어긋난 언급만 빠지고 글은 남는다", () => {
+  const redactor = {
+    redact: (text: string) => text.replaceAll(SECRET, "[redacted]"),
+  };
+  const first = "src/a.ts";
+  const second = "src/b.ts";
+  const mixedText = `${first} ${SECRET} ${second}`;
+  const shiftedStart = mixedText.indexOf(second);
+  const keptMention = {
+    start: 0,
+    end: first.length,
+    source: "file",
+    id: `/repo/${first}`,
+    name: first,
+    kind: "file" as const,
+  };
+  const shiftedMention = {
+    start: shiftedStart,
+    end: shiftedStart + second.length,
+    source: "file",
+    id: `/repo/${second}`,
+    name: second,
+    kind: "file" as const,
+  };
+  const mixedBlock: ContentBlock = {
+    type: "text",
+    text: mixedText,
+    mentions: [keptMention, shiftedMention],
+  };
+  const onlyShiftedText = `${SECRET} ${second}`;
+  const onlyShiftedStart = onlyShiftedText.indexOf(second);
+  const onlyShiftedBlock: ContentBlock = {
+    type: "text",
+    text: onlyShiftedText,
+    mentions: [
+      {
+        start: onlyShiftedStart,
+        end: onlyShiftedStart + second.length,
+        source: "file",
+        id: `/repo/${second}`,
+        name: second,
+        kind: "file",
+      },
+    ],
+  };
+
+  const cases: [string, () => ContentBlock, string, unknown][] = [
+    [
+      "redactBlocks keeps matching mention and drops shifted mention",
+      () => redactBlocks(redactor, [mixedBlock])[0]!,
+      `${first} [redacted] ${second}`,
+      [keptMention],
+    ],
+    [
+      "redactBlocks omits mentions when all mentions shift",
+      () => redactBlocks(redactor, [onlyShiftedBlock])[0]!,
+      `[redacted] ${second}`,
+      undefined,
+    ],
+    [
+      "redactDeep keeps matching mention and drops shifted mention",
+      () => redactDeep(redactor, { content: [mixedBlock] }).content[0]!,
+      `${first} [redacted] ${second}`,
+      [keptMention],
+    ],
+    [
+      "redactDeep omits mentions when all mentions shift",
+      () => redactDeep(redactor, { content: [onlyShiftedBlock] }).content[0]!,
+      `[redacted] ${second}`,
+      undefined,
+    ],
+  ];
+
+  for (const [label, run, expectedText, expectedMentions] of cases) {
+    const out = run();
+    assert.ok(contentBlockSchema.safeParse(out).success, label);
+    assert.equal(out.type, "text", label);
+    assert.equal(out.text, expectedText, label);
+    assert.deepStrictEqual(out.mentions, expectedMentions, label);
+    if (expectedMentions === undefined) {
+      assert.equal("mentions" in out, false, label);
+    }
+  }
 });

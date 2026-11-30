@@ -9,6 +9,7 @@ import type {
   AcpTask,
   AcpToolItem,
   AcpWriting,
+  MentionCandidate,
 } from "../../../protocol/acp/mod.ts";
 import type { surfaceStates } from "../../../protocol/acp/surfaces.ts";
 import type { PermissionDenial } from "../../../protocol/approvals/denial.ts";
@@ -33,6 +34,7 @@ import type {
 import {
   type ContentBlock,
   IMAGE_NOTE,
+  type Mention,
 } from "../../../protocol/lophn-agent/content-block.ts";
 import type {
   InputRequestView,
@@ -105,7 +107,11 @@ export interface SessionSearchMatch {
 
 /** 본문의 한 part. */
 export type BodyPart =
-  | { readonly kind: "text"; readonly text: string }
+  | {
+      readonly kind: "text";
+      readonly text: string;
+      readonly mentions?: readonly Mention[];
+    }
   /** `blob`은 이미지 hash이거나 옛 첨부 id다. `imageUrl`이 읽는다. */
   | { readonly kind: "image"; readonly blob: string }
   | {
@@ -549,6 +555,8 @@ export interface QueuedView {
   readonly at: string;
   /** 고칠 때 입력칸에 채우는 글. */
   readonly text: string;
+  /** 글 속 `@` 언급 범위. */
+  readonly mentions?: readonly Mention[];
   /** 줄에 보이는 글. 이미지나 파일만 든 메시지는 그 표시다. */
   readonly summary: string;
   /** 앱 화면이 보낸 메시지면 그 앱 이름(slug). 이름표일 뿐이다. */
@@ -691,6 +699,11 @@ export interface AgentTabSource {
    * workspace로 지금 session을 열면 받을 값이다. harness source는 session이 늘 있어 두지 않는다.
    */
   draft?(): Promise<SourceResult<AcpSessionMeta>>;
+  /** `@` 후보(file·CLI 항목)를 찾는다. session이 null이면 아직 없는 새 대화라 workspace로 묻는다. */
+  mentions?(
+    session: string | null,
+    input: { source: "file" | "cli"; query: string; limit: number },
+  ): Promise<SourceResult<readonly MentionCandidate[]>>;
   /** 보낸 쪽 chip을 누르면 읽는다: 맡긴 글, 근거 링크, 보낸 session. 없으면(harness GUI) chip은 열리지 않는다. */
   envelope?(message: string): Promise<SourceResult<Envelope>>;
   /** call 블록이 취소한 뒤, 다른 컴퓨터로 보낸 call은 `StateChanged{agent_calls}`를 받을 때마다 읽는다. */
@@ -743,7 +756,11 @@ export interface AgentTabSource {
   sendQueuedNow(queued: string): Promise<SourceResult<void>>;
   removeQueued(queued: string): Promise<SourceResult<void>>;
   /** 다음 turn 줄의 글을 고친다. 붙인 이미지와 링크는 그대로 남는다. turn이 이미 가져갔으면 conflict다. */
-  editQueued(queued: string, text: string): Promise<SourceResult<void>>;
+  editQueued(
+    queued: string,
+    text: string,
+    mentions?: readonly Mention[],
+  ): Promise<SourceResult<void>>;
   /** 다음 turn 줄의 순서를 이웃과 바꾼다. 끝이면 그대로 둔다. */
   moveQueued(
     queued: string,

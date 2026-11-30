@@ -54,6 +54,11 @@ test("checkDeclaration checks the dependencies and slot shape of machine contrib
       false,
     ],
     [
+      "attachment_source without backend",
+      machine({}, [{ kind: "attachment_source", id: "a", title: "Issues" }]),
+      false,
+    ],
+    [
       "harness adapter without backend",
       machine({}, [harness({ adapter: true })]),
       false,
@@ -128,6 +133,13 @@ test("checkDeclaration checks the dependencies and slot shape of machine contrib
           key: "shell.run",
         },
         { kind: "hook", id: "h", point: "tool.before" },
+        {
+          kind: "attachment_source",
+          id: "issues",
+          title: "Issues",
+          icon: "list",
+          hint: "Search issue key",
+        },
       ]),
       true,
     ],

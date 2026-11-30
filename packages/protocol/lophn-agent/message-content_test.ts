@@ -14,6 +14,30 @@ import {
 test("저장된 본문을 읽어 되돌린 block은 보낸 block과 같고 같은 bytes로 다시 저장된다", () => {
   const blocks: ContentBlock[] = [
     { type: "text", text: "look" },
+    {
+      type: "text",
+      text: "see src/a.ts and LIN-1",
+      mentions: [
+        {
+          start: 4,
+          end: 12,
+          source: "file",
+          id: "/repo/src/a.ts",
+          name: "src/a.ts",
+          kind: "file",
+          uri: "file:///repo/src/a.ts",
+        },
+        {
+          start: 17,
+          end: 22,
+          source: "plugin.linear.issues",
+          id: "LIN-1",
+          name: "LIN-1",
+          uri: "https://linear.app/issue/LIN-1",
+          truncated: true,
+        },
+      ],
+    },
     { type: "image", mimeType: "image/webp", blob: "c".repeat(64) },
     { type: "resource_link", uri: "file:///a", name: "a" },
     {

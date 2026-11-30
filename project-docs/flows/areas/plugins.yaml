@@ -391,5 +391,23 @@ flows:
     risk: [sandbox]
     docs: [architecture/harness-gui.md, architecture/plugin.md, products/roadmap/plugin.md]
 
+  - id: plugin-attachment-source
+    title: "사람이 앉은 컴퓨터의 켜진 plugin 첨부 source에서 후보를 찾고 고른 항목의 본문을 푼다"
+    actor: person
+    entries: [route:plugins/attachment_search, route:plugins/attachment_resolve]
+    boundary: [plugin-host, core-api]
+    code: [packages/protocol/plugins/routes.ts, packages/protocol/plugins/attachments.ts]
+    steps:
+      - "이 컴퓨터의 사람 자격만 받는다. 기기 자격은 `forbidden`이다."
+      - "`attachment_search`는 plugin backend에 후보를 묻고(기한 5초, 20개까지), `attachment_resolve`는 고른 항목의 본문을 풀어 16 KiB(UTF-8, 글자 경계)에서 자르고 `uri`를 정한다(기한 10초)."
+    outcomes:
+      - id: ok
+        observe: [response]
+    crosses_process: true
+    docs: [architecture/plugin.md]
+    declared_only: [invalid_input, unauthorized, forbidden, not_found, unavailable]
+    unclear:
+      - "handler는 `mention-plugin-source`가 단다"
+
 links: []
 ignore: []

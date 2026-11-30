@@ -2925,6 +2925,24 @@ flows:
     crosses_process: false
     docs: [architecture/attention.md, architecture/event.md]
 
+  - id: mentions-search
+    title: "사람이 입력칸에서 `@`를 쳐 session(또는 새 대화 workspace)의 file·폴더나 CLI 항목 후보를 찾는다"
+    actor: person
+    entries: [route:mentions/search]
+    boundary: [core-api, harness-host-interface]
+    code: [packages/protocol/acp/mentions.ts]
+    steps:
+      - "그 session이 사는 컴퓨터의 core가 답한다. `file`은 core의 이름 찾기, `cli`는 그 탭 run의 `mentionItems`(없으면 빈 목록)다. 아직 session이 없는 새 대화는 `workspace`로 file을 찾는다."
+      - "기한을 넘기면 찾은 만큼 답한다."
+    outcomes:
+      - id: ok
+        observe: [response]
+    crosses_process: false
+    docs: [architecture/acp.md]
+    declared_only: [invalid_input, unauthorized, forbidden, not_found, unavailable]
+    unclear:
+      - "handler는 `mention-file-search`가 단다(cli 갈래는 `mention-cli-items`)"
+
 ignore:
   - {entry: "route:events/list", reason: "core에 handler가 없다(reads에 등록이 없어 부르면 read unavailable). ROUTES와 agent runtime 허용 목록에만 있다. 옛 ledger event 읽기 잔재로 보이니 지울지 사람이 정한다"}
   - {entry: "route:messages/list", reason: "handler가 없다. registry.ts가 ROUTES에서 뺐고 agent runtime 허용 목록에만 있다. 옛 읽기 잔재"}

@@ -5,7 +5,11 @@ import {
   createKnownSecretRegistry,
   REDACTION_REPLACEMENT,
 } from "../../../base/redaction/mod.ts";
-import { recordMessage } from "../../../protocol/lophn-agent/mod.ts";
+import {
+  type ContentBlock,
+  recordMessage,
+  sendMessage,
+} from "../../../protocol/lophn-agent/mod.ts";
 import type { AuthenticatedContext } from "../../../protocol/server/mod.ts";
 import type { CommandEnvelope } from "../../storage/ledger/mod.ts";
 import { createMessageBodyPreparer } from "./message-body.ts";
@@ -91,5 +95,103 @@ test("저장하는 reasoning 글은 redaction을 거친다", async () => {
   // 준비 통로로 간 bytes에도 두 값이 없다. blob에는 redaction한 글만 들어간다.
   assert.deepStrictEqual(preparedBodies.length, 1);
   assert.ok(!preparedBodies[0].includes(PATTERN_SECRET));
+  assert.ok(!preparedBodies[0].includes(KNOWN_SECRET));
+});
+
+test("redaction이 글 길이를 바꾸면 어긋난 언급만 빠지고 글과 맞는 언급은 그대로 저장된다", async () => {
+  const preparedBodies: string[] = [];
+  const registry = createKnownSecretRegistry();
+  registry.register([KNOWN_SECRET]);
+  const prepare = createMessageBodyPreparer({
+    relay: () => ({
+      live: () => false,
+      async prepare(call) {
+        const bytes = new Uint8Array(
+          await new Response(call.bytes).arrayBuffer(),
+        );
+        preparedBodies.push(new TextDecoder().decode(bytes));
+        return ok({
+          preparation: "prep-2",
+          principal: call.principal,
+          purpose: call.purpose,
+          hash: await sha256Hex(bytes),
+          size_bytes: bytes.length,
+        });
+      },
+    }),
+    known: () => ({
+      ready: true,
+      match: (text) => registry.match(text),
+      prefixFrom: (text) => registry.prefixFrom(text),
+    }),
+  });
+  const context: AuthenticatedContext = {
+    principal: "user:human",
+    actor: "user",
+    scope: { operations: [], targets: {} },
+    conditions: {},
+    credential_ref: "user:human",
+  };
+  const first = "src/a.ts";
+  const second = "src/b.ts";
+  const text = `${first} ${KNOWN_SECRET} ${second}`;
+  const firstEnd = first.length;
+  const secondStart = text.indexOf(second);
+  const envelope: CommandEnvelope = {
+    command: sendMessage.name,
+    input: {
+      id: "msg_0aaaaaaaaaaaaaaaaaaaaaaaaa",
+      session: "ses_0aaaaaaaaaaaaaaaaaaaaaaaaa",
+      content: [
+        {
+          type: "text",
+          text,
+          mentions: [
+            {
+              start: 0,
+              end: firstEnd,
+              source: "file",
+              id: `/repo/${first}`,
+              name: first,
+              kind: "file",
+              uri: `file:///repo/${first}`,
+            },
+            {
+              start: secondStart,
+              end: secondStart + second.length,
+              source: "file",
+              id: `/repo/${second}`,
+              name: second,
+              kind: "file",
+              uri: `file:///repo/${second}`,
+            },
+          ],
+        },
+      ] satisfies ContentBlock[],
+    },
+    idempotency_key: "idk-mention-1",
+    compare: {},
+    prepared: [],
+  };
+
+  const prepared = await prepare(context, envelope);
+  assert.ok(prepared.ok);
+  const blocks = (prepared.value.input as { content: ContentBlock[] }).content;
+  assert.equal(blocks.length, 1);
+  const block = blocks[0]!;
+  assert.equal(block.type, "text");
+  assert.equal(block.text, `${first} ${REDACTION_REPLACEMENT} ${second}`);
+  assert.deepStrictEqual(block.mentions, [
+    {
+      start: 0,
+      end: firstEnd,
+      source: "file",
+      id: `/repo/${first}`,
+      name: first,
+      kind: "file",
+      uri: `file:///repo/${first}`,
+    },
+  ]);
+  assert.equal(preparedBodies.length, 1);
   assert.ok(!preparedBodies[0].includes(KNOWN_SECRET));
 });

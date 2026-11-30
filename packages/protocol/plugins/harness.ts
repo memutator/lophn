@@ -8,6 +8,7 @@ import type {
   HarnessLaunchConfig,
 } from "../acp/gui-session.ts";
 import { acpInputSchema } from "../acp/input.ts";
+import { MENTION_SEARCH_LIMIT_MAX } from "../acp/mentions.ts";
 import { acpModelGroupSchema } from "../acp/session.ts";
 import { acpUpdateSchema } from "../acp/state.ts";
 import { harnessIdSchema } from "../coding-agent/harness-id.ts";
@@ -95,6 +96,7 @@ export const HARNESS_ASK_MS = {
   exit_tui: 5_000,
   sessions: 10_000,
   rewind_preview: 10_000,
+  mention_items: 5_000,
   write_image: 10_000,
 } as const;
 
@@ -145,6 +147,13 @@ export const HARNESS_CORE_TO_BACKEND = [
     message: z.string(),
   }),
   z.strictObject({
+    type: z.literal("harness.mention_items"),
+    call,
+    run,
+    query: z.string().max(200),
+    limit: z.number().int().min(1).max(MENTION_SEARCH_LIMIT_MAX),
+  }),
+  z.strictObject({
     type: z.literal("harness.exit_tui"),
     call,
     harness: harnessIdSchema,
@@ -176,6 +185,7 @@ export const HARNESS_BACKEND_TO_CORE = [
     capabilities: z.strictObject({
       sessions: z.boolean(),
       rewind_preview: z.boolean(),
+      mention_items: z.boolean().optional(),
     }),
   }),
   // core가 물은 것의 답이다.

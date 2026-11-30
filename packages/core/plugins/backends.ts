@@ -79,17 +79,20 @@ export type BackendStart = {
 // ensure: 이미 돌거나 `failed`이면 그대로 둔다. retry: `failed`였으면 다시 띄운다. restart: 늘 멈추고 다시 띄운다.
 export type StartMode = "ensure" | "retry" | "restart";
 
-// 답을 기다리는 메시지다. hook은 `hook_result`로, `harness.*`는 `harness.result`로 답이 온다.
+// 답을 기다리는 메시지다. hook은 `hook_result`로, attachment_*는 `attachment_result`로, `harness.*`는 `harness.result`로 답이 온다.
 type Asked = Extract<
   CoreToBackendMessage,
   {
     type:
       | "hook"
+      | "attachment_search"
+      | "attachment_resolve"
       | "harness.catalog"
       | "harness.start"
       | "harness.stop"
       | "harness.sessions"
       | "harness.rewind_preview"
+      | "harness.mention_items"
       | "harness.exit_tui";
   }
 >;
@@ -278,7 +281,8 @@ export function createPluginBackends(deps: {
         entry.settle("started");
         deps.changed();
         break;
-      case "hook_result": {
+      case "hook_result":
+      case "attachment_result": {
         const ask = entry.asks.get(message.call);
         if (ask !== undefined) {
           deps.timers.clear(ask.timer);

@@ -3,7 +3,7 @@
 // 칸 위의 놓을 구역 미리보기, 줄이 쓰는 자리 비우기(TabStrip이 drag 값으로 그린다). 알약과 미리보기는 portal이라 webview
 // 그릇보다 위에 선다. 어디에 놓으면 무엇이 되는지는 provider 밖(desk model의 tabDropState·applyTabDrop)이 정한다. sidebar의
 // workspace 줄(`data-drop-workspace`)에 놓으면 탭을 그 workspace로 옮기고, session 줄과 주인 chip(`data-drop-session`)에 놓으면
-// 탭을 그 session에 넘긴다.
+// 탭을 그 session에 넘기며, 떠 있는 패널(`data-float-key`)에 놓으면 그 패널의 탭으로 넣는다.
 import {
   createContext,
   type PointerEvent as ReactPointerEvent,
@@ -223,6 +223,17 @@ export function TabDragProvider({
           row: owner,
         };
       }
+      // 떠 있는 desk 패널 위면 그 패널의 탭으로 넣는다(패널이 sidebar와 탭 줄 밖 몸통 어디든 덮을 수 있어 먼저 본다).
+      const panel = doc
+        .elementFromPoint(x, y)
+        ?.closest<HTMLElement>("[data-float-key]");
+      if (panel != null) {
+        const box = panel.querySelector("[data-float-panel]");
+        return {
+          hit: { kind: "float", target: panel.dataset.floatKey! } as const,
+          ...(box == null ? {} : { box: rectOf(box) }),
+        };
+      }
       // 왼쪽 sidebar의 workspace 줄이면 탭을 그 workspace로 옮긴다.
       const row = doc
         .elementFromPoint(x, y)
@@ -298,10 +309,6 @@ export function TabDragProvider({
       if (doc.elementFromPoint(x, y)?.closest("[data-drop-empty]")) {
         return { hit: { kind: "strip", before: null } as const };
       }
-      // 떠 있는 패널 위는 칸이 아니다.
-      if (doc.elementFromPoint(x, y)?.closest("[data-float-panel]")) {
-        return { hit: null };
-      }
       for (const pane of doc.querySelectorAll<HTMLElement>("[data-pane]")) {
         const box = rectOf(pane);
         if (!inside(box, x, y)) continue;
@@ -323,11 +330,15 @@ export function TabDragProvider({
       const verdict = hit === null ? "none" : spec.current.state(item, hit);
       mark(verdict === "ok" ? (row ?? null) : null);
       const preview =
-        hit?.kind === "pane" && box !== undefined && verdict !== "none"
-          ? verdict === "full"
-            ? box
-            : previewOf(box, hit.zone)
-          : null;
+        box === undefined || verdict === "none"
+          ? null
+          : hit?.kind === "pane"
+            ? verdict === "full"
+              ? box
+              : previewOf(box, hit.zone)
+            : hit?.kind === "float"
+              ? box
+              : null;
       live = {
         item,
         origin,

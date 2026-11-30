@@ -85,22 +85,46 @@ function useOutsidePress(onOutside: (inside: string | undefined) => void) {
   const latest = useRef(onOutside);
   latest.current = onOutside;
   useEffect(() => {
-    const press = (event: Event) => {
+    // 누른 곳(어느 패널 안이면 그 key). 밖이 아니면 null이다.
+    const insideOf = (event: Event): { inside: string | undefined } | null => {
       const target = event.target instanceof Element ? event.target : null;
-      if (target === null || target.closest(NOT_OUTSIDE)) return;
-      latest.current(
-        target.closest<HTMLElement>("[data-float-key]")?.dataset.floatKey,
-      );
+      if (target === null || target.closest(NOT_OUTSIDE)) return null;
+      return {
+        inside:
+          target.closest<HTMLElement>("[data-float-key]")?.dataset.floatKey,
+      };
+    };
+    // 접기는 손을 뗄 때 한다. 그 사이 탭이나 sidebar 줄을 끌었으면(tab-drag의 `data-tab-dragging`) 접지 않는다: 끌어 놓을 패널이
+    // 누르자마자 접혀 사라지지 않게 한다.
+    let pressed: { inside: string | undefined } | null = null;
+    const down = (event: Event) => {
+      pressed = insideOf(event);
+    };
+    const up = () => {
+      const was = pressed;
+      pressed = null;
+      if (was === null) return;
+      if (document.documentElement.dataset.tabDragging !== undefined) return;
+      latest.current(was.inside);
+    };
+    const cancel = () => {
+      pressed = null;
     };
     // <webview> 안의 click은 embedder로 오지 않고, webview 그릇이 그 자리에 focusin을 대신 쏜다(isTrusted가 false).
-    // 사람이 옮긴 진짜 focus는 pointerdown이 이미 봤고, 코드가 옮긴 focus로는 접지 않는다.
+    // 사람이 옮긴 진짜 focus는 pointer가 이미 봤고, 코드가 옮긴 focus로는 접지 않는다.
     const webviewFocus = (event: Event) => {
-      if (!event.isTrusted) press(event);
+      if (event.isTrusted) return;
+      const hit = insideOf(event);
+      if (hit !== null) latest.current(hit.inside);
     };
-    document.addEventListener("pointerdown", press, true);
+    document.addEventListener("pointerdown", down, true);
+    document.addEventListener("pointerup", up, true);
+    document.addEventListener("pointercancel", cancel, true);
     document.addEventListener("focusin", webviewFocus, true);
     return () => {
-      document.removeEventListener("pointerdown", press, true);
+      document.removeEventListener("pointerdown", down, true);
+      document.removeEventListener("pointerup", up, true);
+      document.removeEventListener("pointercancel", cancel, true);
       document.removeEventListener("focusin", webviewFocus, true);
     };
   }, []);

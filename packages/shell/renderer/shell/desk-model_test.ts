@@ -16,6 +16,7 @@ import {
   deskSidebarLabel,
   detachTab,
   dockFloat,
+  dropIntoFloat,
   emptyDesk,
   entryKey,
   findTab,
@@ -970,4 +971,35 @@ test("docking or detaching a stack member moves only that tab", () => {
     desk.floats.map((item) => [item.tab.key, item.stack, item.behind]),
     [["b1", undefined, undefined]],
   );
+});
+
+test("dropping a tab or another float onto a float panel stacks it there without losing a tab", () => {
+  let desk = openFloatTab(deskOf("a", "b"), tab("p"), RECT, true);
+  desk = openFloatTab(desk, owned("t1", "ses_1"), BOUNDS, true, "ses_1");
+  // 탭 줄의 탭을 사람의 접힌 float에 놓으면 그 패널이 stack이 되고 펴지며 놓은 탭이 보인다.
+  desk = applyTabDrop(
+    desk,
+    { key: "b", whole: false },
+    { kind: "float", target: "p" },
+  );
+  assertValid(desk, ["a", "b", "p", "t1"]);
+  assertStacks(desk);
+  const panel = desk.floats.filter((item) => item.stack === "p");
+  assert.deepEqual(
+    panel.map((item) => [item.tab.key, item.behind === true, item.minimized]),
+    [
+      ["p", true, false],
+      ["b", false, false],
+    ],
+  );
+  // 다른 패널의 float을 놓으면 그 패널에서 빠져 이 패널로 온다.
+  desk = dropIntoFloat(desk, "t1", "b");
+  assertValid(desk, ["a", "b", "p", "t1"]);
+  assertStacks(desk);
+  assert.deepEqual(
+    desk.floats.map((item) => item.tab.key),
+    ["p", "b", "t1"],
+  );
+  // 이미 그 패널에 있으면 그대로다.
+  assert.equal(dropIntoFloat(desk, "p", "t1"), desk);
 });

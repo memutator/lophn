@@ -1189,7 +1189,9 @@ export type TabDropHit =
   | { readonly kind: "pane"; readonly target: string; readonly zone: PaneZone }
   | { readonly kind: "stack"; readonly target: string; readonly index: number }
   /** 왼쪽 sidebar의 workspace 줄(`workspaceKey`). 탭을 그 workspace로 옮긴다. desk 밖의 일이라 창이 정한다. */
-  | { readonly kind: "workspace"; readonly target: string };
+  | { readonly kind: "workspace"; readonly target: string }
+  /** 떠 있는 패널(target은 그 패널에 보이는 float의 key). 탭을 그 패널의 float stack에 보이는 탭으로 넣는다. */
+  | { readonly kind: "float"; readonly target: string };
 
 /**
  * ok면 놓을 수 있고, full은 group이 가득 차서 못 놓고, none은 의미가 없다(자기 자신, 바뀌는 것이 없음, group 통째로
@@ -1204,6 +1206,11 @@ export function tabDropState(
 ): TabDropState {
   if (!desk.tabs.some((tab) => tab.key === item.key)) return "none";
   if (hit.kind === "workspace") return "none";
+  if (hit.kind === "float") {
+    return item.whole || dropIntoFloat(desk, item.key, hit.target) === desk
+      ? "none"
+      : "ok";
+  }
   if (hit.kind === "strip") return "ok";
   if (hit.kind === "stack") {
     if (item.whole) return "none";
@@ -1249,6 +1256,7 @@ export function applyTabDrop(
   if (hit.kind === "stack") {
     return stackTab(desk, hit.target, item.key, hit.index);
   }
+  if (hit.kind === "float") return dropIntoFloat(desk, item.key, hit.target);
   if (hit.kind === "strip") {
     if (item.whole || groupOf(desk, item.key) === null) {
       return reorderTab(desk, item.key, hit.before);
@@ -1678,6 +1686,47 @@ function stacked(floats: readonly FloatTab[]): FloatTab[] {
     ...floats.filter((item) => !item.pinned),
     ...floats.filter((item) => item.pinned),
   ];
+}
+
+/**
+ * 탭 줄의 tab이나 다른 float을 떠 있는 패널(`target` float이 든 패널)에 탭으로 넣는다. 넣은 탭이 보이는 탭이고 패널은 펴져
+ * 맨 위로 온다. 패널이 탭 하나였으면 stack이 된다(값은 그 패널 탭의 주인 session, 없으면 그 탭의 key). 이미 그 패널에 있거나
+ * 상한이면 그대로다.
+ */
+export function dropIntoFloat(desk: Desk, key: string, target: string): Desk {
+  const members = floatStackOf(desk, target);
+  if (members.length === 0 || members.some((float) => float.tab.key === key)) {
+    return desk;
+  }
+  const inTabs = desk.tabs.find((tab) => tab.key === key);
+  const inFloat = desk.floats.find((float) => float.tab.key === key)?.tab;
+  const tab = inTabs ?? inFloat;
+  if (tab === undefined) return desk;
+  if (inTabs !== undefined && desk.floats.length >= FLOATS_MAX) return desk;
+  const left =
+    inTabs !== undefined ? dropTab(desk, key) : closeFloat(desk, key);
+  const mates = floatStackOf(left, target);
+  const head = mates.find((float) => float.behind !== true) ?? mates.at(-1)!;
+  const id = head.stack ?? head.tab.owner ?? head.tab.key;
+  const stackedMates = mates.map(
+    (float): FloatTab => ({
+      ...float,
+      stack: id,
+      behind: true,
+      minimized: false,
+    }),
+  );
+  return withFloats(left, [
+    ...left.floats.filter((float) => !mates.includes(float)),
+    ...stackedMates,
+    {
+      tab: { ...tab, preview: false },
+      rect: head.rect,
+      minimized: false,
+      pinned: head.pinned,
+      stack: id,
+    },
+  ]);
 }
 
 /** 접힘을 풀고 맨 위로 올린다. stack의 구성원이면 그 탭을 패널의 보이는 탭으로 한다. 고정 안 한 패널은 고정한 패널 바로 아래까지다. */

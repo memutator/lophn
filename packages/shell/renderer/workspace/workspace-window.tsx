@@ -130,6 +130,7 @@ import {
   detachTab,
   dirsOf,
   dockFloat,
+  dropIntoFloat,
   entryKey,
   type FloatRect,
   findTab,
@@ -1851,6 +1852,12 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
       }
     }
     const at = findTab(latestLayout.current, key);
+    // 이미 이 desk의 float인 줄의 탭도 다른 패널에 넣을 수 있다.
+    if (at !== null && at.where === "float" && hit.kind === "float") {
+      updateAt(at.desk, (d) => dropIntoFloat(d, key, hit.target));
+      setLayoutsMoved((count) => count + 1);
+      return;
+    }
     if (at === null || at.where !== "tab") return;
     updateAt(at.desk, (d) => applyTabDrop(d, { key, whole: false }, hit));
     setLayoutsMoved((count) => count + 1);

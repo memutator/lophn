@@ -1,5 +1,5 @@
 id: harness-gui-platform
-version: 0.23.218
+version: 0.23.222
 platform_note: none
 title: "터미널 launcher와 공통 CLI 실행 규칙으로 harness GUI와 TUI를 잇는다"
 modules:

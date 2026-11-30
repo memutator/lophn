@@ -16,7 +16,7 @@
 | 상태 | 지금 어디에 있나 |
 |---|---|
 | 앱이 어느 판까지 옮겼나 | 켜진 release의 pin. `app.sdk_status`가 낸다 |
-| home이 어느 판까지 검토했고 무엇을 정했나 | home lophn의 memory(`<data root>/home/memory.md`)의 자유 글 |
+| home이 어느 판까지 검토했고 무엇을 정했나 | home lophn의 memory(Home workspace의 memory 항목, `agent.memory`로 쓴다)의 자유 글 |
 | 맡긴 일(판 올리기, 고른 기능)이 끝났나 | 없다. memory의 "Handed to lophn at Masup" 한 줄 |
 
 위 session에서 실제로 생긴 일:

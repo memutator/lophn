@@ -40,7 +40,7 @@ agent 사이 (`project-docs/architecture/agent-call.md`)
 - agent가 session을 끝내는 길은 없다(Compact·archive는 사람과 machine).
 
 TUI와 browser
-- harness agent(`runtime: claude-code|codex|opencode`)는 extension `harness`가 turn마다 headless로 돌린다(`project-docs/architecture/coding-agent.md`의 harness agent). session에 CLI session id(`sessions.harness_session`)가 있어 resume할 수 있지만, 그 session을 TUI로 여는 화면은 없다.
+- harness agent(`runtime: claude-code|codex|opencode`)는 core 안의 background 실행기가 turn마다 headless로 돌린다(`project-docs/architecture/coding-agent.md`의 harness agent). session에 CLI session id(`sessions.harness_session`)가 있어 resume할 수 있지만, 그 session을 TUI로 여는 화면은 없다.
 - 터미널 탭은 core가 띄우는 PTY host(`packages/core/terminals/`)가 PTY를 띄운다. core가 터미널을 갖고 화면은 `terminals/*` route로 붙는다(`architecture/terminal-agent.md`).
 - browser 탭은 `<webview>`이고 url·title·loading·favicon이 main → renderer로 push된다(`architecture/browser-tab.md`). agent나 core가 읽는 길은 없다. `roadmap/browser-tab.md`의 하지 않는 것이 agent의 browser 보기·조작을 뺐다(뒤에 계획 `browser-use`가 열었다).
 
@@ -82,7 +82,7 @@ desk coordinator (root, 사람이 연 session)
 
 ### host queue
 
-- core → shell 요청 통로가 없다. harness queue(`harness/take` → `start_turn`, extension `harness`가 1초마다 가져감)와 같은 꼴로 core 메모리의 host queue 하나를 새로 두고, shell main이 가져가 그 workspace를 보이는 창에 push한다(`$BROWSER` bridge와 같은 push·ack). `tool-extension.md`의 extension tool 호출도 같은 queue를 쓴다. harness queue는 session마다 turn 입력을 담는 run-loop queue라 요청 종류를 실을 자리가 없어 그대로 둔다(계획 agent-surface가 확인, 2026-11-08). 창 IPC 직통이나 새 socket push 같은 다른 통로는 만들지 않는다.
+- core → shell 요청 통로가 없다. harness queue(`harness/take` → `start_turn`, core 안의 background 실행기가 1초 sweep으로 가져감)와 같은 꼴로 core 메모리의 host queue 하나를 새로 두고, shell main이 가져가 그 workspace를 보이는 창에 push한다(`$BROWSER` bridge와 같은 push·ack). `tool-extension.md`의 extension tool 호출도 같은 queue를 쓴다. harness queue는 session마다 turn 입력을 담는 run-loop queue라 요청 종류를 실을 자리가 없어 그대로 둔다(계획 agent-surface가 확인, 2026-11-08). 창 IPC 직통이나 새 socket push 같은 다른 통로는 만들지 않는다.
 - shell이 붙어 있지 않거나(standalone core) 그 workspace를 보이는 창이 없으면 요청은 대기한다. agent는 기다리지 않는다(`tab open`은 접수만 답한다). core가 다시 뜨면 대기 요청은 사라진다.
 - browser 상태는 agent가 연 탭만 renderer가 core에 알려 둔다. 그 탭이 없으면 `browser read`는 `not_found`다.
 

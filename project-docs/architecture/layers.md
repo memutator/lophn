@@ -7,7 +7,7 @@ lophn의 코드를 어떤 층과 조각으로 나누고, 누가 누구를 import
 - **layer**: 기술 역할로 가로로 자른 층. 위가 아래를 쓰고 아래는 위를 모른다.
 - **feature module**: 업무 능력으로 세로로 자른 조각. `projects`, `apps`, `runs`, `workflows`, `jobs`.
 - **infrastructure**: 업무 규칙이 아닌 기술 수단. 저장, event 배달, HTTP server, process 감독. 운영에서 말하는 서버·클라우드 인프라와 다른 뜻이다.
-- **바닥**: core 안에서 `lophn-agent`, `agent-workspaces`, feature module, core main이 아닌 module 전부(`storage`, `events`, `server`, `supervision`, `secrets`, `config`, `diagnostics`, `approvals`, `router`, host queue, install-and-update). 모든 process가 딛는 곳이다.
+- **바닥**: core 안에서 `lophn-agent`, `agent-workspaces`, feature module, core main이 아닌 module 전부(`storage`, `events`, `server`, `supervision`, `secrets`, `config`, `diagnostics`, `approvals`, `router`, `object-graph`, `plugins`, host queue, install-and-update). 모든 process가 딛는 곳이다.
 - **port / adapter**: 안쪽이 필요한 것을 interface(port)로 정하고 바깥이 구현(adapter)한다. 안쪽은 바깥을 모른다.
 - **composition root**: 모든 조각을 끼워 맞추는 곳. core에서는 core main(daemon, agent runtime, Worker, app supervisor의 입구와 조립)이고, daemon은 module마다 하나씩 그 module의 값을 끼우는 wiring으로 조립한다.
 
@@ -59,7 +59,7 @@ core는 daemon main thread, writer·reader Worker, I/O child process, agent runt
 - core가 cli에서 쓰는 것은 명령 표와 그것을 읽는 parser·help뿐이다. cli의 binary 입구, core client(HTTP), 출력은 node 전용이고 HTTP client와 harness 코드를 끌어오므로, agent runtime child에 실리지 않게 core가 import하지 못하고, 명령 표·parser·help도 그쪽을 import하지 않는다.
 - core 중 앱 process 진입점만 SDK(예외 관찰)를 import한다. 앱 code보다 먼저 그 관찰을 걸어야 해서다.
 - base와 protocol은 어느 runtime에서나 실릴 수 있게 runtime 전용 specifier(`node:`, `npm:`, URL)를 쓰지 않는다. 밖에서 가져오는 것은 protocol의 zod뿐이다.
-- protocol 최상위 영역끼리는 순환 import하지 않는다. 지금 남은 예외는 type만 가져오거나 base만 거쳐 실행 순환이 아닌 것으로 이름을 달아 둔 셋이다.
+- protocol 최상위 영역끼리는 순환 import하지 않는다. 지금 남은 예외는 type만 가져오거나 base만 거쳐 실행 순환이 아닌 것으로 이름을 달아 둔 다섯이다.
 - test 코드는 package 규칙에서 빠진다(여러 package를 같이 띄우는 통합 test가 있어서다). core를 import하는 것은 test도 core 안에서만 한다. 제품 코드는 `tests`를 import하지 않는다.
 
 ### core 안
@@ -78,7 +78,7 @@ core는 daemon main thread, writer·reader Worker, I/O child process, agent runt
                       ▼
  바닥: storage, events, server, supervision, secrets, config, diagnostics,
        approvals, router, host queue, install-and-update, remote, attention,
-       machine, always-on, folder ...
+       machine, always-on, folder, object-graph, plugins ...
 
  protocol: 경계 사이의 약속(type, schema, route, event). 모든 층이 쓴다
 ```
@@ -104,7 +104,7 @@ core는 daemon main thread, writer·reader Worker, I/O child process, agent runt
 | 장치 | `lophn-agent` | agent loop, tool registry·schema 검사·Gate 연결, tool 등록 계약(`agent-tool-spi`), prompt 조립 틀(층, 예산, cache marker), provider·model 호출 |
 | 범용 능력 | `lophn-agent` | file, shell, web, call, ask, MCP, skill, `lophn` tool |
 | feature module tool | 그 feature module | 앱 카드·visual 같은 apps의 tool. workflow·job·release·package·preview 등은 별도 tool이 아니라 `lophn` tool이 부르는 CLI 명령 표로 닿는다 |
-| workspace 종류 층 | `agent-workspaces` | workspace 종류별 tool 목록과 순서, credential의 workspace 몫, 제품 고정 규칙과 workspace 종류 지침, workspace 정보, file tool hook, workspace 폴더 규칙, data root 아래 자리와 memory 파일 자리, Home·project·앱 설정 층, 지침 읽기 규칙, session 이름 풀기, 내장 skill |
+| workspace 종류 층 | `agent-workspaces` | workspace 종류별 tool 목록과 순서, credential의 workspace 몫, 제품 고정 규칙과 workspace 종류 지침, workspace 정보, file tool hook, workspace 폴더 규칙, data root 아래 자리, Home·project·앱 설정 층, 지침 읽기 규칙, session 이름 풀기, 내장 skill |
 
 - harness는 tool을 등록받은 목록으로만 안다. core main이 범용·feature module·workspace 종류 층의 tool 정의를 모아 workspace 종류 층이 정한 순서로 harness에 넘긴다. workspace 종류별 tool 목록, prompt, workspace 재료, credential 상한도 조립이 그 층에서 꽂는다. 순서가 바뀌면 같은 재료가 같은 bytes가 아니게 되므로 순서는 값으로 고정한다.
 - 범용 tool 안의 lophn 규칙은 hook으로 뺀다. file tool의 `LOPHN.md` 쓰기 Gate와 rewind pre-image 기록은 hook으로 workspace 종류 층이 채운다. workspace 폴더 가두기는 그 층이 tool context에 채운 폴더 범위로만 판정한다.
@@ -128,7 +128,7 @@ core는 daemon main thread, writer·reader Worker, I/O child process, agent runt
 9. harness 폴더는 feature module의 protocol과 workspace 종류 이름을 새로 들이지 않는다(예외 목록 밖). workspace 종류 규칙을 import 없이 다시 짜는 것도 하지 않는다. 폴더·층 규칙은 workspace 종류 층이 낸 값을 받아 쓴다.
 10. feature module의 tool 정의 파일은 base, protocol, 같은 폴더, harness의 tool 등록 계약만 import하고 sqlite·storage를 import하지 않는다.
 11. core는 cli에서 명령 표, parser, help만 import한다. cli의 그 셋은 binary 입구·core client·출력을 import하지 않는다.
-12. 본체 안 extension code(shell main의 bundled extension)는 protocol, base, 자기 폴더만 import하고 electron을 import하지 않는다. 그 밖 shell main 내부는 ctx로만 닿는다. 따로 설치하는 package로 옮겨도 구조가 같아야 해서다.
+12. `object-graph`와 `plugins`는 바닥이다. object graph는 소유 module이 낸 선언을 core main이 모아 걷고(module을 import하지 않는다), plugin 모듈은 승인·판정·실행을 맡되 feature module을 모른다. 바닥이 feature module을 import하는 예외는 이름 단 한 줄뿐이다: plugin의 ui 묶기가 앱 화면 build의 폴더 가두기 guard를 쓴다. guard를 바닥으로 옮기면 지운다.
 13. 이름에 판·단계·작업 번호(`v2`, `m1`, `phase`, `new-`, `old-`, `legacy-`, `-next`)를 넣지 않는다. 내장 skill 폴더 이름은 사람이 `/`로 치는 이름이라 예외다.
 14. test 도구 폴더(`testing/`)는 test와 같은 폴더에서만 import한다. 제품 module graph에 test 도구가 실리지 않게 한다.
 

@@ -54,6 +54,7 @@ session의 경계가 흐리면 사람이 대화에서 잃는 것이 생긴다. �
    - 끝나는 session이 받은 열린 call은 `receiver_ended`로 닫혀 보낸 쪽이 안다. 보낸 call의 답은 취소하지 않는다(받은 session에만 남는다).
    - 팀의 ask call(`architecture/agent-call.md`)은 끝나는 쪽이 자식이면 취소되고, 부모면 자식의 승인은 거절·질문은 cancelled로 풀린다.
    - 대기 request와 질문은 cancelled로 풀리고, queue는 비워지고, `SessionEnded`가 난다.
+   - 지움은 object graph의 session 선언이 이 영향을 준비 걸음으로 같은 tx에서 한 뒤 session의 메시지, turn, rewind 기록을 지운다. 앱이나 agent를 지울 때 딸린 session도 같은 길이다(`architecture/object-graph.md`). run과 job run 기록, 앱이 다른 workspace에 연 session은 남는다. 그 session이 쓴 memory 항목도 남는다(`architecture/agent-definition.md`). 지움은 `SessionEnded`와 별개로 지운 object마다 `ObjectRemoved`를 낸다.
 6. workspace를 보관하면 그 workspace의 session은 open인 채 남지만 새 입력(사람 메시지, call, step, reaction)을 받지 않고 Router에는 closed로 보인다. 다시 꺼내면 이어서 받는다. 보관은 되돌릴 수 있는 일이라 session을 끝내면 안 된다.
 7. lophn이 꺼졌다 켜져도 열린 session은 열린 채다. 메모리에 있던 것은 사라진다.
    - 돌던 turn은 interrupted, queue에 있던 call과 부모가 가져간 ask call은 `lophn_restarted`로 닫히고, 대기 request와 질문은 cancelled다.
@@ -91,7 +92,7 @@ session의 경계가 흐리면 사람이 대화에서 잃는 것이 생긴다. �
 - 열 때의 오류: agent 정의 없음 또는 그 agent의 범위 밖 workspace는 `not_found`, workspace 없음·보관은 `conflict`, harness agent인데 harness 설정이 꺼져 있으면 `unavailable`이다.
 - archive·지움은 receiver_ended 알림 글을 blob으로 미리 준비해야 한다(못 하면 `unavailable`). `sessions/archive`는 지금 도는 turn이 있으면 `stop_turn: true` 없이 `conflict`(`turn_running`)로 거절해 다른 기기에서 방금 시작한 turn이 확인 없이 끊기지 않게 한다. 받은 열린 call을 닫을 때 보낸 쪽이 살아 있는 agent session이면 그 queue에 그 call을 가리키는 program 알림 하나를 같은 tx로 넣는다(ask call이면 알림 대신 main thread에 알린다). 기다리던 request와 질문은 `SessionEnded`를 듣는 approvals 쪽이 cancelled(`session_closed`)로 푼다. 지움은 메시지 본문의 blob 영구 참조, rewind 기록과 checkpoint, 메시지와 turn·model call 기록, session 행을 지우고 되돌릴 수 없다. 응답에는 지운 내용을 싣지 않고 지운 시각만 돌려준다. archive한 session은 기록을 그대로 두고 읽기는 된다.
 - fork 입력은 `through_seq`(고른 메시지의 `created_seq`까지 복사. agent 답에서 갈라도 그 답까지 들어간다)다. 출처의 확정 메시지가 아니면 `invalid_input`이다.
-- event: `SessionStarted`, `SessionEnded`(reason `archived` | `deleted`). turn 끝은 `TurnEnded`. 이 agent event와 turn·요청·질문 event를 core가 `session.started|running|waiting|idle|ended`(발행자 `lophn`)로 바꿔 앱에 준다(아래 "session lifecycle"). supervision의 `turn_stop`(reason `user_stopped` | `session_ended`)이 agent runtime child에 간다.
+- event: `SessionStarted`, `SessionEnded`(reason `archived` | `deleted` | `exited` | `lophn_stopped`). turn 끝은 `TurnEnded`. 이 agent event와 turn·요청·질문 event를 core가 `session.started|running|waiting|idle|ended`(발행자 `lophn`)로 바꿔 앱에 준다(아래 "session lifecycle"). supervision의 `turn_stop`(reason `user_stopped` | `session_ended`)이 agent runtime child에 간다.
 - 저장: `sessions` 표(`agent`, `workspace_kind`, `workspace_id`, `permission_mode`, `called_from_kind`, `called_from_id`, `opened_by_machine`(다른 컴퓨터의 mail이 연 session의 보낸 기계, 바뀌지 않는다. `architecture/machine-a2a.md`), `state_seq`, model 선택). 이미지는 blob 참조(메시지의 `image`)와 옛 `<data>/message-images/<session>/`.
 - 설정·표시: `app.edit_folders`(앱에 더 이은 폴더), agent 정의의 `permission_mode`(비면 전역 기본 `approvals.default_mode`).
 - 앱 rewind와의 이음: session rewind가 사람이 고른 앱의 rewind를 요청한다(`architecture/app-call.md`).

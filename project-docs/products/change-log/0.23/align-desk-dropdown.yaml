@@ -1,0 +1,8 @@
+id: align-desk-dropdown
+version: 0.23.220
+title: Desk dropdown 버튼을 옆 탭과 세로로 맞춘다
+modules: [packages/shell/renderer]
+change: |
+  title bar의 desk dropdown 버튼을 탭 줄의 세로 중앙에 맞춰 4px 아래로 옮겼다.
+why: |
+  Desk 버튼과 바로 옆 탭의 글자와 아이콘이 같은 높이에 보이게 한다.

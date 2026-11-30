@@ -1,9 +1,12 @@
 .slot {
   display: inline-flex;
   flex: 0 1 auto;
-  align-self: center;
+  align-items: center;
+  align-self: flex-end;
   min-width: var(--space-0);
   max-width: calc(var(--space-12) * 4);
+  /* title bar 아래에 붙는 탭 줄과 같은 영역에서 버튼을 가운데에 둔다. */
+  height: var(--space-9);
   margin-inline-end: var(--space-2);
 }
 

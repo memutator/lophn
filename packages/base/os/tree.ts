@@ -40,6 +40,48 @@ export async function signalTree(
   }
 }
 
+// Foreground TUI는 shell과 process group을 공유한다. 양수 PID만 골라 신호를 보낸다.
+export async function signalAttachedTree(
+  pid: number,
+  signal: "SIGTERM" | "SIGKILL",
+  platform: OsPlatform,
+  deps: TreeDeps & { list(): Promise<string> },
+): Promise<TreeResult> {
+  if (!Number.isInteger(pid) || pid <= 1) return "failed";
+  if (platform === "win32") return signalTree(pid, signal, platform, deps);
+  const children = new Map<number, number[]>();
+  let failed = false;
+  try {
+    const listing = await deps.list();
+    for (const line of listing.split("\n")) {
+      const match = /^\s*(\d+)\s+(\d+)\s*$/.exec(line);
+      if (match === null) continue;
+      const child = Number(match[1]);
+      const parent = Number(match[2]);
+      if (child <= 1 || child === parent) continue;
+      const siblings = children.get(parent) ?? [];
+      siblings.push(child);
+      children.set(parent, siblings);
+    }
+  } catch {
+    failed = true;
+  }
+  const tree = new Set([pid]);
+  for (const parent of tree) {
+    for (const child of children.get(parent) ?? []) tree.add(child);
+  }
+  let signaled = false;
+  for (const child of [...tree].reverse()) {
+    try {
+      deps.kill(child, signal);
+      signaled = true;
+    } catch (thrown) {
+      if (codeOf(thrown) !== "ESRCH") failed = true;
+    }
+  }
+  return failed ? "failed" : signaled ? "ok" : "absent";
+}
+
 // 신호 0으로 트리가 남았는지 본다. Windows에는 group이 없어 root pid만 본다.
 export function treeGone(
   pid: number,

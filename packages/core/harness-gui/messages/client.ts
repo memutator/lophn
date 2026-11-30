@@ -1,6 +1,6 @@
 import type { Clock } from "../../../base/clock.ts";
 import type { IdSource } from "../../../base/id.ts";
-import { err, ok, type Result } from "../../../base/mod.ts";
+import { ok, type Result } from "../../../base/mod.ts";
 import type {
   AcpCliSession,
   AcpRewindPreview,
@@ -11,6 +11,7 @@ import type {
   HarnessGuiCarry,
   HarnessGuiRun,
   MentionCandidate,
+  TuiCommand,
 } from "../../../protocol/acp/mod.ts";
 import {
   HARNESS_ASK_MS,
@@ -33,7 +34,7 @@ type Entry = {
   unwatch: () => void;
   // core가 동기로 읽는 값. harness 쪽이 `harness.run`으로 민 마지막 것이다.
   sessionId: string | null;
-  tuiCommand: string;
+  tuiCommand: TuiCommand;
   running: { turn: boolean; tasks: number };
   carry: HarnessGuiCarry | null;
 };
@@ -166,13 +167,6 @@ export function harnessClient(
         pushTerminal(terminal);
         return;
       }
-      case "harness.terminal_signal": {
-        const terminal = watched.get(message.terminal)?.terminal;
-        if (terminal === undefined) return;
-        terminal.signal(message.signal);
-        pushTerminal(terminal);
-        return;
-      }
       case "harness.write_image":
         void writeImage(message);
         return;
@@ -223,7 +217,7 @@ export function harnessClient(
         ids: options.ids,
         unwatch: terminal === null ? () => {} : watch(terminal),
         sessionId: null,
-        tuiCommand: "",
+        tuiCommand: { reason: "The terminal view is not ready yet." },
         running: { turn: false, tasks: 0 },
         carry: null,
       };

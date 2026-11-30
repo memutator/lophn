@@ -4,7 +4,7 @@
 // server event를 ACP 갱신으로, 창의 ACP 입력을 API 호출로 옮긴다. 권한은 사람의 OpenCode 설정을 따른다(ask 규칙이 없으면 승인 카드는 뜨지 않는다).
 
 import { randomUUID } from "node:crypto";
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { readdir, readFile, writeFile } from "node:fs/promises";
 import { request as httpRequest, type IncomingMessage } from "node:http";
 import { homedir, tmpdir } from "node:os";
 import { basename, join, sep } from "node:path";
@@ -45,7 +45,6 @@ import {
   withoutPersonShell,
 } from "../../protocol/coding-agent/credential-env.ts";
 import type { ContentBlock } from "../../protocol/lophn-agent/content-block.ts";
-import type { HarnessGuiAdapter } from "./adapter.ts";
 import {
   createSurfaceBook,
   readActionBlocks,
@@ -55,10 +54,11 @@ import {
   textBlocks,
   type UiActionRef,
 } from "./a2ui-blocks.ts";
+import type { HarnessGuiAdapter } from "./adapter.ts";
 import {
   cliText,
-  filterMentionCandidates,
   type FoundMention,
+  filterMentionCandidates,
   type MentionForm,
   recoverMentions,
 } from "./mentions.ts";
@@ -351,12 +351,8 @@ export function createApi(transport: OpencodeTransport) {
 }
 export type OpencodeApi = ReturnType<typeof createApi>;
 
-/** 0600 file 하나. 터미널 env는 PASSWORD가 든 이름을 지워 물려줄 수 없어서 TUI 명령이 이 file에서 읽는다. */
-export type SecretFile = { path: string; remove(): Promise<void> };
-
 export type OpencodeDeps = {
   connect(input: { url: string; password: string }): OpencodeTransport;
-  writeSecret(text: string): Promise<SecretFile>;
   /** `/export`의 JSON을 tmpdir의 `name`에 쓰고 경로를 돌려준다. */
   writeExport(name: string, text: string): Promise<string>;
   /** 사람의 home. 명령 file을 읽는 전역 폴더(`~/.config/opencode`)의 뿌리다. */
@@ -401,13 +397,6 @@ const realDeps: OpencodeDeps = {
       }
     }
     return out;
-  },
-  async writeSecret(text) {
-    // mkdtemp는 0700 폴더를 만든다.
-    const dir = await mkdtemp(join(tmpdir(), "lophn-opencode-"));
-    const path = join(dir, "password");
-    await writeFile(path, text, { mode: 0o600 });
-    return { path, remove: () => rm(dir, { recursive: true, force: true }) };
   },
   async writeExport(name, text) {
     const path = join(tmpdir(), name);
@@ -805,8 +794,8 @@ async function launchServer(input: {
   if (proc.pid === undefined) {
     return {
       ok: false,
-      error: {
-        code: "unavailable",
+      error: (await proc.startError) ?? {
+        code: "not_found",
         message: "`opencode` was not found on PATH.",
       },
     };
@@ -1036,20 +1025,6 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
     let closed = false;
     let dead: { code: string; message: string } | null = null;
 
-    let secret: SecretFile;
-    try {
-      secret = await deps.writeSecret(password);
-    } catch (cause) {
-      proc.end();
-      proc.kill();
-      return {
-        ok: false,
-        error: {
-          code: "unavailable",
-          message: `OpenCode could not start: ${message(cause)}`,
-        },
-      } satisfies Result<never>;
-    }
     const transport = deps.connect({ url, password });
     const api = createApi(transport);
     let events: { close(): void } | undefined;
@@ -3352,7 +3327,6 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
       events?.close();
       proc.end();
       proc.kill();
-      await secret.remove();
       return {
         ok: false,
         error: {
@@ -3382,18 +3356,13 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
             }),
           ]);
           clearTimeout(timer);
-          await secret.remove();
         },
-        // password는 친 글에 싣지 않는다. 0600 file에서 읽어 그 명령에만 env로 준다.
-        tuiCommand: () => {
-          const quoted = tuiExtra.map((arg) =>
-            /^[A-Za-z0-9._/:=-]+$/.test(arg)
-              ? arg
-              : `'${arg.replaceAll("'", "'\\''")}'`,
-          );
-          const extra = quoted.length === 0 ? "" : ` ${quoted.join(" ")}`;
-          return `OPENCODE_PASSWORD="$(cat '${secret.path.replaceAll("'", "'\\''")}')" opencode --server ${url} --session ${sessionId}${extra}`;
-        },
+        tuiCommand: () => ({
+          command: "opencode",
+          args: ["--server", url, "--session", sessionId, ...tuiExtra],
+          env: { OPENCODE_PASSWORD: password },
+          cwd,
+        }),
         carry: () => (launchArgs.length > 0 ? { args: launchArgs } : {}),
         sessionId: () => sessionId,
         // 이 폴더의 최근 session. subagent 자식(parentID)은 빠진다. 2.1.4가 lab과 같은 query 이름을 받는 것은 녹화 list로 확인했다.
@@ -3500,10 +3469,10 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
     capabilities: { sessions: true, mentionItems: true },
     fetchCatalog,
     start,
-    // TUI의 `/exit`(slash 명령 `app.exit`, 별칭 quit·q)다. 키(ctrl+c·ctrl+d)는 입력 상태에 따라 다른 뜻이라 쓰지 않는다.
-    // 초안이 남아 있거나 dialog가 열려 있어 끝나지 않으면 호출한 쪽의 시간 제한이 오류로 알린다.
+    // Ctrl+D is the default app.exit binding with an empty composer. Ctrl+E first moves to the end of the line
+    // because Ctrl+D can also delete forward. Typing a slash command and Enter could submit an existing draft.
     exitTui(terminal) {
-      terminal.type("/exit\r");
+      terminal.type("\x05\x04");
       return Promise.resolve({ ok: true, value: undefined });
     },
   };

@@ -1,14 +1,13 @@
-// Codex adapter. 탭 전용 `codex app-server`를 unix socket으로 띄우고(GUI는 그 위 WebSocket client, TUI는 `codex resume --remote`로
-// 같은 server에 붙는다) app-server 이벤트를 ACP 갱신으로, 창의 ACP 입력을 JSON-RPC(`jsonrpc` 칸 없음)로 옮긴다.
+// Codex adapter. 탭 전용 `codex app-server`에 GUI와 `codex resume --remote`가 인증된 loopback WebSocket으로 붙는다.
+// 모델 목록과 탭 없는 실행은 stdio를 쓴다. app-server 이벤트를 ACP 갱신으로, 창의 ACP 입력을 JSON-RPC로 옮긴다.
 // 설정과 login은 사람의 것을 쓴다. 사람 설정이 never·danger-full-access일 때만 on-request·workspace-write로 바꾼다.
 // 대화 하나의 도는 상태는 `Lane`이다: root가 탭의 thread이고 subagent thread는 자식 lane이라 그 갱신은 `child_update`로 싸서 낸다.
 // 흐름과 이유는 architecture/harness-gui.md의 Codex adapter 절이다.
 
-import { mkdtempSync, rmSync } from "node:fs";
-import net from "node:net";
-import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { createHash, randomBytes } from "node:crypto";
+import { basename } from "node:path";
 import { pathToFileURL } from "node:url";
+import { stripVTControlCharacters } from "node:util";
 import { WebSocket } from "ws";
 import type { Result } from "../../base/result.ts";
 import { redactCredentials } from "../../base/telemetry/log.ts";
@@ -22,7 +21,7 @@ import {
 } from "../../protocol/acp/items.ts";
 import type {
   AcpTerminal,
-  CliSpawn,
+  CliProcess,
   HarnessCatalogResult,
   HarnessLaunchConfig,
   MentionCandidate,
@@ -48,7 +47,6 @@ import {
   withoutPersonShell,
 } from "../../protocol/coding-agent/credential-env.ts";
 import type { ContentBlock } from "../../protocol/lophn-agent/content-block.ts";
-import type { HarnessGuiAdapter, HarnessGuiRun } from "./adapter.ts";
 import {
   createSurfaceBook,
   keepActions,
@@ -59,10 +57,11 @@ import {
   textBlocks,
   type UiActionRef,
 } from "./a2ui-blocks.ts";
+import type { HarnessGuiAdapter, HarnessGuiRun } from "./adapter.ts";
 import {
   cliText,
-  filterMentionCandidates,
   type FoundMention,
+  filterMentionCandidates,
   isMentionBoundary,
   type MentionForm,
   recoverMentions,
@@ -81,7 +80,7 @@ export type CodexAdapter = HarnessGuiAdapter & {
   catalogScope: "global";
 };
 
-/** app-server와 말하는 길과 file system. 기본은 실제 socket이고 test는 녹화를 재생하는 가짜를 넣는다. */
+/** app-server와 말하는 길. test는 녹화를 재생하는 가짜를 넣는다. */
 export type CodexLink = {
   send(text: string): void;
   onMessage(listener: (text: string) => void): void;
@@ -89,11 +88,8 @@ export type CodexLink = {
   close(): void;
 };
 export type CodexIo = {
-  /** socket을 둘 폴더. 사람 소유이고 group·other가 쓸 수 없어야 한다(app-server가 검사한다). */
-  makeDir(): string;
-  removeDir(dir: string): void;
-  /** socket이 생길 때까지 기다려 붙는다. `alive()`가 false가 되면 포기한다. */
-  connect(socket: string, alive: () => boolean): Promise<CodexLink>;
+  token(): string;
+  connect(url: string, token: string): Promise<CodexLink>;
 };
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
@@ -107,37 +103,93 @@ const NO_DEADLINE = new Set([
   "review/start",
   "thread/compact/start",
 ]);
+const REMOTE_TOKEN_ENV = "LOPHN_CODEX_REMOTE_TOKEN";
 
 const realIo: CodexIo = {
-  // unix socket 경로는 108자를 넘으면 안 되어 짧은 tmp 폴더에 둔다. mkdtemp는 0700이다.
-  makeDir: () => mkdtempSync(join(tmpdir(), "lophn-codex-")),
-  removeDir: (dir) => rmSync(dir, { recursive: true, force: true }),
-  async connect(socket, alive) {
-    for (let attempt = 0; alive() && attempt < 100; attempt += 1) {
-      try {
-        const ws = await new Promise<WebSocket>((resolve, reject) => {
-          const one = new WebSocket("ws://localhost/rpc", {
-            createConnection: () => net.connect(socket),
-            perMessageDeflate: false,
-          });
-          one.once("open", () => resolve(one));
-          one.once("error", reject);
-        });
-        ws.on("error", () => {});
-        return {
-          send: (text) => ws.send(text),
-          onMessage: (listener) =>
-            void ws.on("message", (raw) => listener(String(raw))),
-          onClose: (listener) => void ws.on("close", listener),
-          close: () => ws.close(),
-        };
-      } catch {
-        await sleep(100);
-      }
-    }
-    throw new Error("The Codex app-server did not open its socket.");
+  token: () => randomBytes(32).toString("base64url"),
+  async connect(url, token) {
+    const ws = await new Promise<WebSocket>((resolve, reject) => {
+      const opened = new WebSocket(url, {
+        headers: { Authorization: `Bearer ${token}` },
+        handshakeTimeout: 5_000,
+        perMessageDeflate: false,
+      });
+      opened.once("open", () => resolve(opened));
+      opened.once("error", reject);
+    });
+    ws.on("error", () => {});
+    return {
+      send: (text) => ws.send(text),
+      onMessage: (listener) =>
+        void ws.on("message", (raw) => listener(String(raw))),
+      onClose: (listener) => void ws.on("close", listener),
+      close: () => ws.close(),
+    };
   },
 };
+
+function splitLines(listener: (line: string) => void): (chunk: string) => void {
+  let buffer = "";
+  return (chunk) => {
+    buffer += chunk;
+    let start = 0;
+    for (
+      let end = buffer.indexOf("\n");
+      end !== -1;
+      end = buffer.indexOf("\n", start)
+    ) {
+      if (end > start) listener(buffer.slice(start, end));
+      start = end + 1;
+    }
+    buffer = buffer.slice(start);
+  };
+}
+
+function stdioLink(proc: CliProcess): CodexLink {
+  return {
+    send: (text) => proc.write(`${text}\n`),
+    onMessage: (listener) => proc.onStdout(splitLines(listener)),
+    onClose: (listener) => proc.onExit(listener),
+    close: () => proc.end(),
+  };
+}
+
+// port 0은 app-server 자신이 bind한다. 빈 port를 미리 골랐다가 넘기는 사이 다른 process가 잡을 수 있다.
+function waitForWebSocket(
+  proc: CliProcess,
+  exit: Promise<void>,
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(
+      () =>
+        finish(
+          null,
+          "The Codex app-server did not report its WebSocket address.",
+        ),
+      10_000,
+    );
+    function finish(url: string | null, message = "") {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (url === null) reject(new Error(message));
+      else resolve(url);
+    }
+    const onChunk = splitLines((line) => {
+      const match = /^listening on: (ws:\/\/127\.0\.0\.1:[1-9]\d{0,4})$/.exec(
+        stripVTControlCharacters(line).trim(),
+      );
+      if (match?.[1] !== undefined) finish(match[1]);
+    });
+    proc.onStderr((chunk) => {
+      if (!settled) onChunk(chunk);
+    });
+    void exit.then(() =>
+      finish(null, "The Codex app-server exited before opening its WebSocket."),
+    );
+  });
+}
 
 // 그리지 않는 알림. 이 connection에서만 끈다(TUI는 자기 것을 받는다).
 const OPT_OUT = [
@@ -1000,77 +1052,64 @@ function codexModelGroups(models: J[]): AcpModelGroup[] {
 }
 
 // 모델 목록과 기본값은 app-server를 잠깐 띄워 읽는다. thread/start를 부르지 않아 대화 기록이 생기지 않는다.
-function fetchCatalog(io: CodexIo): CodexAdapter["fetchCatalog"] {
-  return async ({ cwd, spawn, signal }) => {
-    const dir = io.makeDir();
-    const socket = join(dir, "codex.sock");
-    const proc = spawn(
-      "codex",
-      ["app-server", "--listen", `unix://${socket}`],
-      {
-        ...(cwd === undefined ? {} : { cwd }),
+const fetchCatalog: CodexAdapter["fetchCatalog"] = async ({
+  cwd,
+  spawn,
+  signal,
+}) => {
+  const cancelled = () => new Error("The catalog read was cancelled.");
+  if (signal.aborted) {
+    return {
+      ok: false,
+      error: { code: "unavailable", message: cancelled().message },
+    };
+  }
+  const proc = spawn("codex", ["app-server", "--listen", "stdio://"], {
+    ...(cwd === undefined ? {} : { cwd }),
+  });
+  if (proc.pid === undefined) {
+    return {
+      ok: false,
+      error: (await proc.startError) ?? {
+        code: "unavailable",
+        message: "`codex` was not found on PATH.",
       },
-    );
-    if (proc.pid === undefined) {
-      io.removeDir(dir);
-      return {
-        ok: false,
-        error: {
-          code: "unavailable",
-          message: "`codex` was not found on PATH.",
-        },
-      };
-    }
-    let exited = false;
-    let onExited: () => void = () => {};
-    const exit = new Promise<void>((done) => {
-      onExited = done;
+    };
+  }
+  let stderrTail = "";
+  const exit = new Promise<void>((done) => proc.onExit(() => done()));
+  proc.onStderr((text) => {
+    stderrTail = (stderrTail + text).slice(-500);
+  });
+  const connected = stdioLink(proc);
+  let fail: (cause: Error) => void = () => {};
+  const broken = new Promise<never>((_, reject) => {
+    fail = reject;
+  });
+  broken.catch(() => {});
+  connected.onClose(() => fail(new Error("The Codex app-server exited.")));
+  const onAbort = () => fail(cancelled());
+  signal.addEventListener("abort", onAbort, { once: true });
+  if (signal.aborted) onAbort();
+  try {
+    const waiting = new Map<number, (message: Json) => void>();
+    connected.onMessage((text) => {
+      try {
+        const message = JSON.parse(text) as Json;
+        if (typeof message.id === "number" && message.method === undefined)
+          waiting.get(message.id)?.(message);
+      } catch {
+        // 읽을 수 없는 줄은 건너뛴다.
+      }
     });
-    let stderrTail = "";
-    proc.onExit(() => {
-      exited = true;
-      onExited();
-    });
-    proc.onStdout(() => {});
-    proc.onStderr((text) => {
-      stderrTail = (stderrTail + text).slice(-500);
-    });
-    let link: CodexLink | null = null;
-    let fail: (cause: Error) => void = () => {};
-    // 끊기거나 process가 죽으면 기다리는 요청이 모두 실패한다.
-    const broken = new Promise<never>((_, reject) => {
-      fail = reject;
-    });
-    broken.catch(() => {});
-    void exit.then(() => fail(new Error("The Codex app-server exited.")));
-    const onAbort = () => fail(new Error("The catalog read was cancelled."));
-    if (signal.aborted) onAbort();
-    else signal.addEventListener("abort", onAbort, { once: true });
-    try {
-      const connected = await Promise.race([
-        io.connect(socket, () => !exited && !signal.aborted),
-        broken,
-      ]);
-      link = connected;
-      const waiting = new Map<number, (message: Json) => void>();
-      connected.onMessage((text) => {
-        try {
-          const message = JSON.parse(text) as Json;
-          if (typeof message.id === "number" && message.method === undefined)
-            waiting.get(message.id)?.(message);
-        } catch {
-          // 읽을 수 없는 줄은 건너뛴다.
-        }
-      });
-      connected.onClose(() =>
-        fail(new Error("The Codex app-server closed the connection.")),
-      );
-      let nextId = 0;
-      const call = (method: string, params: Json) =>
-        Promise.race([
+    let nextId = 0;
+    async function call(method: string, params: Json): Promise<Json> {
+      const id = ++nextId;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        return await Promise.race([
           new Promise<Json>((resolve, reject) => {
-            const id = ++nextId;
-            const timer = setTimeout(
+            timer = setTimeout(
               () =>
                 reject(
                   new Error(
@@ -1081,8 +1120,6 @@ function fetchCatalog(io: CodexIo): CodexAdapter["fetchCatalog"] {
             );
             timer.unref();
             waiting.set(id, (message) => {
-              clearTimeout(timer);
-              waiting.delete(id);
               if (message.error !== undefined)
                 reject(
                   new Error(String(message.error.message ?? "request failed")),
@@ -1093,102 +1130,104 @@ function fetchCatalog(io: CodexIo): CodexAdapter["fetchCatalog"] {
           }),
           broken,
         ]);
-      await call("initialize", {
-        clientInfo: { name: "lophn", title: "lophn", version: "0" },
-        capabilities: {
-          experimentalApi: true,
-          optOutNotificationMethods: OPT_OUT,
-        },
-      });
-      connected.send(JSON.stringify({ method: "initialized" }));
-      const listed = await call("model/list", {});
-      const loaded = await call(
-        "config/read",
-        cwd === undefined ? {} : { cwd },
-      ).catch(() => ({}) as Json);
-      const models = ((listed.data ?? []) as J[]).filter((one) => !one.hidden);
-      const config: Json = loaded.config ?? {};
-      const effort =
-        typeof config.model_reasoning_effort === "string"
-          ? config.model_reasoning_effort
-          : null;
-      const model =
-        typeof config.model === "string" && config.model !== ""
-          ? config.model
-          : ((models.find((one) => one.isDefault)?.model as
-              | string
-              | undefined) ?? null);
-      return {
-        ok: true,
-        value: {
-          models: codexModelGroups(models),
-          defaults: {
-            model,
-            options: (effort === null ? {} : { effort }) as Record<
-              string,
-              string
-            >,
-          },
-        },
-      };
-    } catch (cause) {
-      const message = redactCredentials((cause as Error).message);
-      return {
-        ok: false,
-        error: {
-          code: "unavailable",
-          message:
-            stderrTail === "" ? message : `${message}\n${stderrTail.trim()}`,
-        },
-      };
-    } finally {
-      signal.removeEventListener("abort", onAbort);
-      link?.close();
-      proc.kill();
-      await Promise.race([exit, sleep(5000)]);
-      io.removeDir(dir);
+      } finally {
+        clearTimeout(timer);
+        waiting.delete(id);
+      }
     }
-  };
-}
+    await call("initialize", {
+      clientInfo: { name: "lophn", title: "lophn", version: "0" },
+      capabilities: {
+        experimentalApi: true,
+        optOutNotificationMethods: OPT_OUT,
+      },
+    });
+    connected.send(JSON.stringify({ method: "initialized" }));
+    const listed = await call("model/list", {});
+    const loaded = await call(
+      "config/read",
+      cwd === undefined ? {} : { cwd },
+    ).catch(() => ({}) as Json);
+    if (signal.aborted) throw cancelled();
+    const models = ((listed.data ?? []) as J[]).filter((one) => !one.hidden);
+    const config: Json = loaded.config ?? {};
+    const effort =
+      typeof config.model_reasoning_effort === "string"
+        ? config.model_reasoning_effort
+        : null;
+    const model =
+      typeof config.model === "string" && config.model !== ""
+        ? config.model
+        : ((models.find((one) => one.isDefault)?.model as string | undefined) ??
+          null);
+    return {
+      ok: true,
+      value: {
+        models: codexModelGroups(models),
+        defaults: {
+          model,
+          options: (effort === null ? {} : { effort }) as Record<
+            string,
+            string
+          >,
+        },
+      },
+    };
+  } catch (cause) {
+    const message = (cause as Error).message;
+    return {
+      ok: false,
+      error: {
+        code: "unavailable",
+        message: redactCredentials(
+          stderrTail === "" ? message : `${message}\n${stderrTail.trim()}`,
+        ),
+      },
+    };
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+    connected.close();
+    proc.kill();
+    await Promise.race([exit, sleep(5000)]);
+  }
+};
 
 export function createCodexAdapter(io: CodexIo): CodexAdapter {
   return {
     handoff: "shared",
     catalogScope: "global",
     capabilities: { sessions: true, mentionItems: true },
-    fetchCatalog: fetchCatalog(io),
+    fetchCatalog,
 
-    // TUI는 빈 composer에서 Ctrl+C로 바로 끝난다(`DOUBLE_PRESS_QUIT_SHORTCUT_ENABLED = false`, tui/src/chatwidget/interaction.rs
-    // `on_ctrl_c`). composer에 글이 있으면 먼저 지우고 일하는 중이면 먼저 멈추므로 끝날 때까지 몇 번 더 누른다.
+    // Ctrl+Alt+D reaches Codex's empty-composer quit guard without matching
+    // the editor's plain Ctrl+D forward-delete binding.
     exitTui(terminal: AcpTerminal) {
+      if (terminal.state() === "shell") return Promise.resolve(OK());
       return new Promise<Result<void>>((resolve) => {
-        let presses = 0;
-        let timer: ReturnType<typeof setTimeout> | undefined;
+        const timer = setTimeout(
+          () =>
+            finish({
+              ok: false,
+              error: {
+                code: "unavailable",
+                message:
+                  "Codex did not exit. Finish or save any input in the terminal and try again.",
+              },
+            }),
+          4500,
+        );
         const off = terminal.onForegroundExit(() => finish(OK()));
         function finish(result: Result<void>) {
           clearTimeout(timer);
           off();
           resolve(result);
         }
-        function press() {
-          if (terminal.state() === "shell") return finish(OK());
-          if (presses >= 4)
-            return finish({
-              ok: false,
-              error: {
-                code: "unavailable",
-                message: "Codex did not exit after Ctrl+C.",
-              },
-            });
-          presses += 1;
-          terminal.type("\x03");
-          timer = setTimeout(press, 700);
-        }
-        press();
+        terminal.type("\x1b\x04");
       });
     },
 
     async start({
+      terminal,
       cwd,
       resume,
       forkFrom,
@@ -1301,20 +1340,29 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
             : { type: "child_update", child: lane.child, update },
         );
 
-      const dir = io.makeDir();
-      const socket = join(dir, "codex.sock");
+      const remoteToken = terminal === null ? null : io.token();
+      let remoteUrl: string | null = null;
+      // CLI argv에는 검증용 hash만 둔다. 실제 token은 GUI client와 TUI child env에서만 쓴다.
+      const transportArgs =
+        remoteToken === null
+          ? ["--listen", "stdio://"]
+          : [
+              "--listen",
+              "ws://127.0.0.1:0",
+              "--ws-auth",
+              "capability-token",
+              "--ws-token-sha256",
+              createHash("sha256").update(remoteToken).digest("hex"),
+            ];
       const proc = spawn(
         "codex",
-        ["app-server", "--listen", `unix://${socket}`, ...serverArgs],
-        {
-          cwd,
-        },
+        ["app-server", ...transportArgs, ...serverArgs],
+        { cwd },
       );
       if (proc.pid === undefined) {
-        io.removeDir(dir);
         return {
           ok: false,
-          error: {
+          error: (await proc.startError) ?? {
             code: "unavailable",
             message: "`codex` was not found on PATH.",
           },
@@ -1327,7 +1375,7 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
           done();
         }),
       );
-      proc.onStdout(() => {});
+      if (remoteToken !== null) proc.onStdout(() => {});
       proc.onStderr((text) => {
         stderrTail = (stderrTail + text).slice(-500);
       });
@@ -3251,10 +3299,12 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
       }
 
       const ready = (async () => {
-        const connected = await io.connect(
-          socket,
-          () => !exited && dead === null,
-        );
+        if (remoteToken !== null)
+          remoteUrl = await waitForWebSocket(proc, exit);
+        const connected =
+          remoteUrl === null || remoteToken === null
+            ? stdioLink(proc)
+            : await io.connect(remoteUrl, remoteToken);
         link = connected;
         // 틀린 줄 하나가 ws listener에서 던지면 uncaught exception으로 앱이 꺼진다. 그 줄만 버리고 session은 살린다.
         let unreadable = false;
@@ -3415,7 +3465,7 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
         for (const timer of deadlines.values()) clearTimeout(timer);
         link?.close();
         proc.kill();
-        return Promise.race([exit, sleep(5000)]).then(() => io.removeDir(dir));
+        return Promise.race([exit, sleep(5000)]).then(() => undefined);
       }
 
       try {
@@ -3995,19 +4045,34 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
           if (closed) return;
           await cleanup();
         },
-        // 같은 server에 붙는 client다. remote workspace mode라 `--cd`가 꼭 있고 `--worktree`·`--add-dir`은 안 된다.
-        // 대화가 아직 없으면 rollout이 없어 resume이 실패한다(no rollout found): 그때는 사람이 보는 터미널에 이유를 찍는다.
-        // publish하면 안 된다. shared run은 serve가 publish마다 이 값을 읽어 밀어서 publish가 다시 여기로 돈다.
+        // Remote workspace mode needs --cd; --worktree and --add-dir are server-side flags.
         tuiCommand() {
+          if (remoteUrl === null || remoteToken === null)
+            return {
+              reason: "A background Codex session has no terminal view.",
+            };
+          if (dead !== null) return { reason: dead.message };
           if (!materialized)
-            return "printf '%s\\n' 'Send a first message in the chat view before switching to the terminal view; Codex cannot resume an empty conversation.'";
-          const quoted = tuiExtra.map((arg) =>
-            /^[A-Za-z0-9._/:=-]+$/.test(arg)
-              ? arg
-              : `'${arg.replaceAll("'", "'\\''")}'`,
-          );
-          const extra = quoted.length === 0 ? "" : ` ${quoted.join(" ")}`;
-          return `codex resume ${threadId} --remote 'unix://${socket}' --cd "$PWD"${extra}`;
+            return {
+              reason:
+                "Send a first message in the chat view before switching to the terminal view; Codex cannot resume an empty conversation.",
+            };
+          return {
+            command: "codex",
+            args: [
+              "resume",
+              threadId,
+              "--remote",
+              remoteUrl,
+              "--remote-auth-token-env",
+              REMOTE_TOKEN_ENV,
+              "--cd",
+              cwd,
+              ...tuiExtra,
+            ],
+            env: { [REMOTE_TOKEN_ENV]: remoteToken },
+            cwd,
+          };
         },
         carry: () => (launchArgs.length > 0 ? { args: launchArgs } : {}),
         sessionId: () => (threadId === "" ? null : threadId),

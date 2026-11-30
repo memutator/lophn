@@ -53,15 +53,6 @@ import {
   IMAGE_NOTE,
   type Mention,
 } from "../../protocol/lophn-agent/content-block.ts";
-import type { HarnessGuiAdapter, HarnessGuiRun } from "./adapter.ts";
-import { replayImages } from "./images.ts";
-import {
-  cliText,
-  type FoundMention,
-  isMentionBoundary,
-  type MentionForm,
-  recoverMentions,
-} from "./mentions.ts";
 import {
   createSurfaceBook,
   keepActions,
@@ -72,10 +63,20 @@ import {
   textBlocks,
   type UiActionRef,
 } from "./a2ui-blocks.ts";
+import type { HarnessGuiAdapter, HarnessGuiRun } from "./adapter.ts";
+import { replayImages } from "./images.ts";
+import {
+  cliText,
+  type FoundMention,
+  isMentionBoundary,
+  type MentionForm,
+  recoverMentions,
+} from "./mentions.ts";
 import { resendQueue, swapQueued } from "./queue.ts";
 import { classifyReceived, type ReceivedText } from "./received.ts";
 
 export type { HarnessCatalogResult, HarnessLaunchConfig };
+
 type Start = HarnessGuiAdapter["start"];
 export type OmpAdapter = HarnessGuiAdapter & {
   catalogScope: "global";
@@ -2373,7 +2374,7 @@ const start: (io: OmpIo) => Start =
     // 첫 메시지 전의 TUI session은 파일이 없어 `--resume`이 ready 전에 끝난다. 조용히 새 session으로 다시 띄운다.
     let resumed = resume !== undefined;
     let launched = await connect(argsFor(resume ?? null, approvalMode));
-    if (launched === "exit" && resumed) {
+    if (launched === "exit" && resumed && proc.startError === undefined) {
       resumed = false;
       launched = await connect(argsFor(null, approvalMode));
     }
@@ -2381,7 +2382,7 @@ const start: (io: OmpIo) => Start =
       closed = true;
       return {
         ok: false,
-        error: {
+        error: (await proc.startError) ?? {
           code: "unavailable",
           message: `${launched === "timeout" ? "omp did not get ready in 30 seconds." : "`omp` did not start."}${tail()}`,
         },
@@ -3311,17 +3312,23 @@ const start: (io: OmpIo) => Start =
         return stopped;
       },
       tuiCommand() {
-        if (!hadModelTurn) {
-          info(
-            "omp has not saved this session yet (no model turn), so the terminal view starts a new session.",
-          );
+        if (!hadModelTurn || cliSession === null) {
+          return {
+            reason:
+              "omp has not saved this session yet. Send a first message in chat view before switching to the terminal view.",
+          };
         }
-        const extra = parsedArgs.extra.map((arg) =>
-          /^[A-Za-z0-9._/:=-]+$/.test(arg)
-            ? arg
-            : `'${arg.replaceAll("'", "'\\''")}'`,
-        );
-        return `omp${extra.length === 0 ? "" : ` ${extra.join(" ")}`}${cliSession === null || !hadModelTurn ? "" : ` --resume=${cliSession}`}${approvalMode === null ? "" : ` --approval-mode=${approvalMode}`}`;
+        return {
+          command: "omp",
+          args: [
+            ...parsedArgs.extra,
+            `--resume=${cliSession}`,
+            ...(approvalMode === null
+              ? []
+              : [`--approval-mode=${approvalMode}`]),
+          ],
+          cwd,
+        };
       },
       carry: () => (launchArgs.length > 0 ? { args: launchArgs } : {}),
       async sessions() {
@@ -3358,7 +3365,15 @@ async function fetchOmpCatalog(options: {
     ],
     options.cwd === undefined ? {} : { cwd: options.cwd },
   );
-  if (proc.pid === undefined) return fail("`omp` was not found on PATH.");
+  if (proc.pid === undefined) {
+    return {
+      ok: false,
+      error: (await proc.startError) ?? {
+        code: "not_found",
+        message: "`omp` was not found on PATH.",
+      },
+    };
+  }
 
   let stderrTail = "";
   proc.onStderr((text) => {
@@ -3510,17 +3525,32 @@ export function createOmpAdapter(io: OmpIo): OmpAdapter {
     capabilities: { sessions: true },
     fetchCatalog: fetchOmpCatalog,
     start: start(io),
-    // TUI의 omp를 SIGTERM으로 끈다. Ctrl+D는 입력창이 비었을 때만 끝나고 사람이 바꿀 수 있다. SIGTERM은 TUI가 Ctrl+D와
-    // 같은 정리(draft 저장, session 닫기)로 받는다. foreground가 끝난 뒤에야 resolve해서 한 session을 두 process가 같이 쥐지 않는다.
+    // 기본 Ctrl+D는 omp의 정상 종료 경로다. 여러 번 누르면 종료 확인이나 draft에 영향을 줄 수 있다.
     exitTui(terminal) {
+      if (terminal.state() === "shell")
+        return Promise.resolve({ ok: true, value: undefined });
       return new Promise((resolve) => {
-        if (terminal.state() === "shell")
-          return resolve({ ok: true, value: undefined });
-        const off = terminal.onForegroundExit(() => {
+        const deadline = setTimeout(
+          () =>
+            finish({
+              ok: false,
+              error: {
+                code: "unavailable",
+                message:
+                  "omp did not exit. Finish or save any input in the terminal and try again.",
+              },
+            }),
+          4500,
+        );
+        const off = terminal.onForegroundExit(() =>
+          finish({ ok: true, value: undefined }),
+        );
+        function finish(result: Result<void>) {
+          clearTimeout(deadline);
           off();
-          resolve({ ok: true, value: undefined });
-        });
-        terminal.signal("SIGTERM");
+          resolve(result);
+        }
+        terminal.type("\x1b[F\x04");
       });
     },
   };

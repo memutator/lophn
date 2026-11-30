@@ -41,7 +41,7 @@ const NOT_READY =
 type SwitchPlan = {
   to: "gui" | "tui";
   stops: SwitchStops;
-  blocked: "no_session" | "not_running" | "unsupported_os" | null;
+  blocked: "no_session" | "not_running" | null;
 };
 
 export type CodingSessionsDeps = {
@@ -54,8 +54,6 @@ export type CodingSessionsDeps = {
   publish(event: BusEvent): void;
   // 제품 redactor로 값 안의 모든 글을 거른다. 알려진 secret을 아직 다 모르면 null이다(내지 않는다).
   redact<T>(value: T): T | null;
-  // core가 도는 OS(`process.platform`). 터미널과 같은 기계다.
-  platform: string;
   // custom harness agent 프로필로 열린 GUI 탭이면 그 agent id와 이름. 내장 coding agent나 일반 터미널은 null이다.
   agentOf?(terminalRef: string): { id: string; name: string } | null;
   // workflow step 또는 그 팀 자식으로 열린 GUI 탭이면 원 workflow 출처.
@@ -132,11 +130,11 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
           cwd: runtime.cwd_at_start,
           shell_pid: runtime.shell_pid ?? null,
           view: unifiedGui ? "gui" : (tab?.view ?? "tui"),
-          // handle이 있으면 그 adapter의 것, 없으면 foreground TUI를 GUI로 넘길 때의 것이다.
+          // 직접 연 TUI는 shared harness도 처음 GUI로 넘길 때 CLI를 다시 띄운다.
           handoff:
             tab?.handoff ??
-            (unifiedGui || foreground
-              ? (deps.registry.entry(harness)?.gui?.handoff ?? null)
+            ((unifiedGui || foreground) && deps.registry.entry(harness)?.gui
+              ? "restart"
               : null),
           foreground,
         },
@@ -151,7 +149,6 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
   // (`TabGui.toggle`과 같은 판정).
   function blockedOf(report: TerminalSessionReport): SwitchPlan["blocked"] {
     if (report.view === "gui") return null;
-    if (deps.platform === "win32") return "unsupported_os";
     if (gui.current(report.terminal_ref) !== null) return null;
     if (!report.foreground || report.handoff === null) return "not_running";
     if (report.cli_session === null) return "no_session";
@@ -463,14 +460,6 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
           "stale_plan",
         );
       }
-    }
-    // terminal host가 win32에서 foreground를 모른다(harness-gui 비목표).
-    if (deps.platform === "win32") {
-      return refused(
-        "unavailable",
-        "Switching between chat and terminal is not available on Windows.",
-        "unsupported_os",
-      );
     }
     const reply = await gui.toggle({
       terminal_ref: report.terminal_ref,

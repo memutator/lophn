@@ -52,7 +52,6 @@ import type {
   AcpRewindPreview,
   AcpTerminal,
   CliProcess,
-  CliSpawn,
   HarnessCatalogResult,
   HarnessLaunchConfig,
   MentionCandidate,
@@ -80,16 +79,6 @@ import {
   type Mention,
 } from "../../protocol/lophn-agent/content-block.ts";
 import { SESSION_AUTO_TITLE_MAX } from "../../protocol/lophn-agent/sessions.ts";
-import type { HarnessGuiAdapter } from "./adapter.ts";
-import { replayImages } from "./images.ts";
-import {
-  cliText,
-  filterMentionCandidates,
-  type FoundMention,
-  isMentionBoundary,
-  type MentionForm,
-  recoverMentions,
-} from "./mentions.ts";
 import {
   createSurfaceBook,
   readAction,
@@ -99,6 +88,16 @@ import {
   textBlocks,
   type UiActionRef,
 } from "./a2ui-blocks.ts";
+import type { HarnessGuiAdapter } from "./adapter.ts";
+import { replayImages } from "./images.ts";
+import {
+  cliText,
+  type FoundMention,
+  filterMentionCandidates,
+  isMentionBoundary,
+  type MentionForm,
+  recoverMentions,
+} from "./mentions.ts";
 import { swapQueued } from "./queue.ts";
 import {
   classifyReceived,
@@ -429,7 +428,6 @@ function toolBody(input: string | null, output: string | null): AcpToolBody {
       (output?.length ?? 0) > ACP_TOOL_BODY_LIMIT,
   };
 }
-const shellQuote = (text: string) => `'${text.replace(/'/g, `'\\''`)}'`;
 
 // ids의 ULID(128bit 남짓)를 UUID v4 꼴로 바꾼다. CLI가 session id와 메시지 uuid를 UUID로만 받는다.
 function uuidOf(ids: IdSource): string {
@@ -1149,10 +1147,10 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
     }
     let closed = false;
     let stopped = false;
-    let finished = false;
     let dead: { code: string; message: string } | null = null;
     let stderrTail = "";
     let spawnFailed = false;
+    let spawnError: CliProcess["startError"];
     const now = () => clock.now();
     // 숨긴 구간(rewind·fork)을 만들 항목은 reducer가 접은 사본에서 읽는다.
     let mirror: AcpState = EMPTY_ACP_STATE;
@@ -3121,6 +3119,7 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
           });
           proc.onExit(onExit);
           spawnFailed = proc.pid === undefined;
+          spawnError = proc.startError;
           if (spawnFailed) onExit();
           return spawned(proc);
         },
@@ -3252,8 +3251,8 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
       live.q.close();
       return {
         ok: false,
-        error: {
-          code: "unavailable",
+        error: (await spawnError) ?? {
+          code: "not_found",
           message: "`claude` was not found on PATH.",
         },
       } satisfies Result<never>;
@@ -3849,7 +3848,9 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
       }
       if (spawnFailed) {
         live.q.close();
-        failure("`claude` was not found on PATH.");
+        failure(
+          (await spawnError)?.message ?? "`claude` was not found on PATH.",
+        );
       }
     }
 
@@ -4180,53 +4181,41 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
             live.q.close();
           }
           await live.exited;
-          finished = true;
         },
-        // 사람이 TUI로 이을 명령. process가 끝나기 전에 내면 한 session을 두 process가 쥔다.
         tuiCommand() {
-          if (!finished)
-            throw new Error("tuiCommand() was called before stop() finished");
           const bypass =
             parsedArgs.skipPermissions &&
             (carry.mode === null || carry.mode === "bypassPermissions");
           const flags = [
             // 메시지가 없는 session은 --resume이 못 연다("No conversation found")(녹화 clear_resume).
             empty ? "--session-id" : "--resume",
-            shellQuote(cliSession),
+            cliSession,
             ...(bypass
               ? ["--dangerously-skip-permissions"]
               : carry.mode !== null && PASSABLE_MODES.has(carry.mode)
-                ? ["--permission-mode", shellQuote(carry.mode)]
+                ? ["--permission-mode", carry.mode]
                 : []),
-            ...(carry.model === null
-              ? []
-              : ["--model", shellQuote(carry.model)]),
-            ...(carry.effort === null
-              ? []
-              : ["--effort", shellQuote(carry.effort)]),
-            ...(carry.dirs.size === 0
-              ? []
-              : ["--add-dir", ...[...carry.dirs].map(shellQuote)]),
+            ...(carry.model === null ? [] : ["--model", carry.model]),
+            ...(carry.effort === null ? [] : ["--effort", carry.effort]),
+            ...(carry.dirs.size === 0 ? [] : ["--add-dir", ...carry.dirs]),
             ...(carry.rules.size === 0
               ? []
-              : ["--allowedTools", ...[...carry.rules].map(shellQuote)]),
-            ...parsedArgs.rawExtra.map(shellQuote),
+              : ["--allowedTools", ...carry.rules]),
+            ...parsedArgs.rawExtra,
             // 고른 fast·thinking만 넘긴다. flag 층이라 사람의 설정 file에는 쓰이지 않는다.
             ...(carry.fast === null && carry.thinking === null
               ? []
               : [
                   "--settings",
-                  shellQuote(
-                    JSON.stringify({
-                      ...(carry.fast === null ? {} : { fastMode: carry.fast }),
-                      ...(carry.thinking === null
-                        ? {}
-                        : { alwaysThinkingEnabled: carry.thinking }),
-                    }),
-                  ),
+                  JSON.stringify({
+                    ...(carry.fast === null ? {} : { fastMode: carry.fast }),
+                    ...(carry.thinking === null
+                      ? {}
+                      : { alwaysThinkingEnabled: carry.thinking }),
+                  }),
                 ]),
           ];
-          return `claude ${flags.join(" ")}`;
+          return { command: "claude", args: flags, cwd };
         },
         sessionId: () => cliSession,
         carry: () => ({
@@ -4257,20 +4246,36 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
     };
   };
 
-// TUI를 깔끔하게 끝낸다: Ctrl-C 두 번이 종료다(도는 turn이 있으면 첫 번이 그 turn을 멈춘다). foreground가 떠난 뒤에 resolve한다.
+// Ctrl+D를 두 번 눌러 종료한다. End는 Ctrl+D가 draft 중간의 글자를 지우는 것을 줄인다.
 function exitTui(terminal: AcpTerminal): Promise<Result<void>> {
+  if (terminal.state() === "shell")
+    return Promise.resolve({ ok: true, value: undefined });
   return new Promise((resolve) => {
-    if (terminal.state() === "shell")
-      return resolve({ ok: true, value: undefined });
-    const timers: ReturnType<typeof setTimeout>[] = [];
-    const off = terminal.onForegroundExit(() => {
-      for (const timer of timers) clearTimeout(timer);
+    const again = setTimeout(() => {
+      if (terminal.state() !== "shell") terminal.type("\x04");
+    }, 300);
+    const deadline = setTimeout(
+      () =>
+        finish({
+          ok: false,
+          error: {
+            code: "unavailable",
+            message:
+              "Claude Code did not exit. Finish or save any input in the terminal and try again.",
+          },
+        }),
+      4500,
+    );
+    const off = terminal.onForegroundExit(() =>
+      finish({ ok: true, value: undefined }),
+    );
+    function finish(result: Result<void>) {
+      clearTimeout(again);
+      clearTimeout(deadline);
       off();
-      resolve({ ok: true, value: undefined });
-    });
-    terminal.signal("SIGINT");
-    for (const delay of [300, 900])
-      timers.push(setTimeout(() => terminal.signal("SIGINT"), delay));
+      resolve(result);
+    }
+    terminal.type("\x1b[F\x04");
   });
 }
 
@@ -4293,6 +4298,7 @@ function fetchCatalog(sdk: ClaudeSdk): ClaudeAdapter["fetchCatalog"] {
     });
     aborted.catch(() => {});
     let stderrTail = "";
+    let spawnError: CliProcess["startError"];
     try {
       const options: Options = {
         cwd: where,
@@ -4307,8 +4313,10 @@ function fetchCatalog(sdk: ClaudeSdk): ClaudeAdapter["fetchCatalog"] {
               : { cwd: spawnOptions.cwd }),
             env: childEnv(spawnOptions),
           });
-          if (proc.pid === undefined)
+          if (proc.pid === undefined) {
+            spawnError = proc.startError;
             throw new Error("`claude` was not found on PATH.");
+          }
           proc.onStderr((text) => {
             stderrTail = (stderrTail + text).slice(-500);
           });
@@ -4340,6 +4348,8 @@ function fetchCatalog(sdk: ClaudeSdk): ClaudeAdapter["fetchCatalog"] {
         },
       };
     } catch (cause) {
+      const startup = await spawnError;
+      if (startup !== undefined) return { ok: false, error: startup };
       const message = redactCredentials(
         cause instanceof Error ? cause.message : String(cause),
       );

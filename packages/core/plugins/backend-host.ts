@@ -16,7 +16,7 @@ import type {
   PluginSettingValues,
 } from "../../protocol/plugins/mod.ts";
 import { createHarnessHost, type HarnessHostDeps } from "./harness/host.ts";
-import { spawnCli } from "./harness/spawn.ts";
+import { createPluginCliProcesses } from "./harness/spawn.ts";
 
 type Start = Extract<CoreToBackendMessage, { type: "start" }>;
 
@@ -64,7 +64,9 @@ export function createPluginBackendHost(
 }
 
 async function main(folder: string, entry: string): Promise<void> {
-  const send = (message: BackendToCoreMessage) => process.send?.(message);
+  const send = (message: BackendToCoreMessage) => {
+    if (process.connected) process.send?.(message);
+  };
   const mod = (await import(pathToFileURL(`${folder}/${entry}`).href)) as {
     default?: PluginBackendModule;
   };
@@ -74,6 +76,7 @@ async function main(folder: string, entry: string): Promise<void> {
   }
   let built: ReturnType<typeof createPluginBackendHost> | undefined;
   let stopping = false;
+  const cli = createPluginCliProcesses();
   // handler 하나가 던진 것은 그 기여의 실패다. process는 계속 돈다.
   const guarded = async (
     contribution: string | null,
@@ -96,6 +99,7 @@ async function main(folder: string, entry: string): Promise<void> {
     if (stopping) return;
     stopping = true;
     await guarded(null, () => backend.deactivate?.());
+    await cli.stopAll();
     process.exit(0);
   };
 
@@ -105,7 +109,7 @@ async function main(folder: string, entry: string): Promise<void> {
       case "start": {
         const next = createPluginBackendHost(message, send, {
           folder,
-          spawn: spawnCli,
+          spawn: cli.spawn,
           clock: systemClock,
           ids: createIdSource({ clock: systemClock, random: cryptoRandom }),
           home: homedir(),
@@ -114,7 +118,7 @@ async function main(folder: string, entry: string): Promise<void> {
         built = next;
         void guarded(null, () => backend.activate(next.host)).then((result) => {
           if (result.done) send({ type: "ready" });
-          else process.exit(1);
+          else void cli.stopAll().then(() => process.exit(1));
         });
         break;
       }

@@ -43,7 +43,6 @@ function fakeAdapter(handoff: HarnessGuiAdapter["handoff"] = "shared") {
   let turn = false;
   let release: () => void = () => {};
   const stopped = new Promise<void>((resolve) => (release = resolve));
-  let finished = false;
   const adapter: HarnessGuiAdapter = {
     handoff,
     catalogScope: "global",
@@ -70,12 +69,10 @@ function fakeAdapter(handoff: HarnessGuiAdapter["handoff"] = "shared") {
       return ok({
         async stop() {
           await stopped;
-          finished = true;
+          if (handoff === "restart") cliSession = "cli-3";
         },
         tuiCommand() {
-          if (handoff === "restart" && !finished)
-            throw new Error("the GUI process is still running");
-          return `cli --resume ${cliSession}`;
+          return { command: "cli", args: ["--resume", cliSession] };
         },
         sessionId: () => cliSession,
         running: () => ({ turn, tasks: 0 }),
@@ -103,7 +100,10 @@ test("a builtin adapter behind the harness messages keeps start, input, stop and
   const run = started.value;
   assert.equal(window.published.length, 1);
   assert.equal(run.sessionId(), "cli-1");
-  assert.equal(run.tuiCommand(), "cli --resume cli-1");
+  assert.deepEqual(run.tuiCommand(), {
+    command: "cli",
+    args: ["--resume", "cli-1"],
+  });
   assert.deepEqual(run.running(), { turn: false, tasks: 0 });
 
   window.inputs[0]?.({
@@ -115,7 +115,10 @@ test("a builtin adapter behind the harness messages keeps start, input, stop and
   assert.deepEqual(log, ["input:stop"]);
   assert.equal(window.published.length, 2);
   assert.equal(run.sessionId(), "cli-2");
-  assert.equal(run.tuiCommand(), "cli --resume cli-2");
+  assert.deepEqual(run.tuiCommand(), {
+    command: "cli",
+    args: ["--resume", "cli-2"],
+  });
   assert.deepEqual(run.running(), { turn: true, tasks: 0 });
 
   window.session.close();
@@ -130,7 +133,7 @@ test("a builtin adapter behind the harness messages keeps start, input, stop and
   assert.equal(done, true);
 });
 
-test("a restart adapter supplies its TUI command after stop", async () => {
+test("a restart adapter supplies its live TUI command and refreshes it after stop", async () => {
   const { adapter, release } = fakeAdapter("restart");
   const window = handle();
   const started = await builtinGuiAdapter("claude", adapter).start({
@@ -152,10 +155,17 @@ test("a restart adapter supplies its TUI command after stop", async () => {
   assert.equal(window.published.length, 2);
   assert.equal(run.sessionId(), "cli-2");
 
+  assert.deepEqual(run.tuiCommand(), {
+    command: "cli",
+    args: ["--resume", "cli-2"],
+  });
   const stopping = run.stop();
   release();
   await stopping;
-  assert.equal(run.tuiCommand(), "cli --resume cli-2");
+  assert.deepEqual(run.tuiCommand(), {
+    command: "cli",
+    args: ["--resume", "cli-3"],
+  });
 });
 
 test("a message for a run the client does not know reaches no handle", async () => {

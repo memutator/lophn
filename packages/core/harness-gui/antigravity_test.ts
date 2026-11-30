@@ -1205,42 +1205,67 @@ test("the TUI command resumes the conversation and carries only what the GUI cha
     },
   });
   const id = "d1fb45c2-7787-48fa-8857-7b99e57222f7";
-  assert.equal(agy.run.tuiCommand(), `agy --conversation ${id}`);
+  assert.deepEqual(agy.run.tuiCommand(), {
+    command: "agy",
+    args: ["--conversation", id],
+    cwd: "/work/text",
+  });
 
   await agy.input({
     type: "set_model",
     model: "gemini-3.8-flash",
     options: { effort: "low" },
   });
-  assert.equal(
-    agy.run.tuiCommand(),
-    `agy --conversation ${id} --model gemini-3.8-flash-low`,
-  );
+  assert.deepEqual(agy.run.tuiCommand(), {
+    command: "agy",
+    args: ["--conversation", id, "--model", "gemini-3.8-flash-low"],
+    cwd: "/work/text",
+  });
 
   await agy.input({ type: "set_mode", mode: "plan" });
-  assert.equal(
-    agy.run.tuiCommand(),
-    `agy --conversation ${id} --model gemini-3.8-flash-low --mode plan`,
-  );
+  assert.deepEqual(agy.run.tuiCommand(), {
+    command: "agy",
+    args: [
+      "--conversation",
+      id,
+      "--model",
+      "gemini-3.8-flash-low",
+      "--mode",
+      "plan",
+    ],
+    cwd: "/work/text",
+  });
 });
 
 test("explicit CLI flags are preserved across agy acp spawn, tuiCommand, and carry", async () => {
   const id = "d1fb45c2-7787-48fa-8857-7b99e57222f7";
   const direct = await setup("text", {
-    args: ["--dangerously-skip-permissions", "--add-dir", "/extra"],
+    args: ["--dangerously-skip-permissions", "--add-dir", "/extra path/한글"],
   });
   assert.deepEqual(direct.spawned, [
     {
       command: "agy",
-      args: ["acp", "--dangerously-skip-permissions", "--add-dir", "/extra"],
+      args: [
+        "acp",
+        "--dangerously-skip-permissions",
+        "--add-dir",
+        "/extra path/한글",
+      ],
     },
   ]);
-  assert.equal(
-    direct.run.tuiCommand(),
-    `agy --conversation ${id} --dangerously-skip-permissions --add-dir /extra`,
-  );
+  assert.deepEqual(direct.run.tuiCommand(), {
+    command: "agy",
+    args: [
+      "--conversation",
+      id,
+      "--dangerously-skip-permissions",
+      "--add-dir",
+      "/extra path/한글",
+    ],
+    cwd: "/work/text",
+  });
   assert.deepEqual(direct.run.carry?.(), {
-    args: ["--dangerously-skip-permissions", "--add-dir", "/extra"],
+    args: ["--dangerously-skip-permissions", "--add-dir", "/extra path/한글"],
   });
 
   const carried = await setup("text", {
@@ -1255,7 +1280,11 @@ test("explicit CLI flags are preserved across agy acp spawn, tuiCommand, and car
     carry: { args: ["--dangerously-skip-permissions"] },
   });
   assert.deepEqual(plain.spawned, [{ command: "agy", args: ["acp"] }]);
-  assert.equal(plain.run.tuiCommand(), `agy --conversation ${id}`);
+  assert.deepEqual(plain.run.tuiCommand(), {
+    command: "agy",
+    args: ["--conversation", id],
+    cwd: "/work/text",
+  });
   assert.deepEqual(plain.run.carry?.(), {});
 });
 

@@ -182,7 +182,7 @@ export const harnessRunnersWiring: WiringFactory = () => {
       stopBackground = undefined;
       stopGui?.();
       stopGui = undefined;
-      spawner?.stopAll();
+      await spawner?.stopAll();
     },
   };
 };

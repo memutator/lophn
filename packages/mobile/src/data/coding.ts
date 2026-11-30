@@ -275,7 +275,7 @@ export interface CodingActions {
   ): Promise<SourceResult<{
     to: "gui" | "tui";
     stops: { turn: boolean; tasks: number; queued: number };
-    blocked: "no_session" | "not_running" | "unsupported_os" | null;
+    blocked: "no_session" | "not_running" | null;
   }>>;
   /** Only after the person confirmed what `switchPlan` showed: the core refuses a switch without it. */
   switchView(

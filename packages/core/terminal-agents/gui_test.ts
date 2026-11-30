@@ -10,8 +10,8 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-
 import { manualClock } from "../../base/clock.ts";
+import { ok } from "../../base/mod.ts";
 import type { AcpTabRequest } from "../../protocol/acp/mod.ts";
 import {
   type AcpInput,
@@ -22,6 +22,7 @@ import {
 } from "../../protocol/acp/mod.ts";
 import { terminalHookLineSchema } from "../../protocol/coding-agent/terminal-hook.ts";
 import type { TerminalRuntime } from "../../protocol/coding-agent/terminals.ts";
+import { testHarnessRegistry } from "../harness-registry/testing.ts";
 import type { Terminals } from "../terminals/ports.ts";
 import { createAcp } from "./acp.ts";
 import { createCodingSessions } from "./coding-sessions.ts";
@@ -35,7 +36,7 @@ import { createHookIngress } from "./ingress.ts";
 import { createTerminalAgents } from "./service.ts";
 import { createAgentSessionStore } from "./session-store.ts";
 import { cliEnv } from "./spawner.ts";
-import { testHarnessRegistry } from "../harness-registry/testing.ts";
+import { createTuiLaunches, type TuiLauncher } from "./tui-launch.ts";
 
 const NO_IMAGES: TabGuiDeps["images"] = {
   root: "/tmp/lophn-gui",
@@ -73,7 +74,7 @@ function setup(
       hookEnv: () => ({}),
       tui: () => null,
       type: () => Promise.resolve(),
-      signal: () => Promise.resolve(),
+      launch: async () => ok(undefined),
       onForegroundExit: () => () => {},
     },
     images: options.images ?? NO_IMAGES,
@@ -344,7 +345,7 @@ test("GUI 전환은 창 없이 GUI로 남고, TUI를 끄지 못하면 handle을 
         typed.push(text);
         return Promise.resolve();
       },
-      signal: () => Promise.resolve(),
+      launch: async () => ok(undefined),
       onForegroundExit: () => () => {},
     },
     images: NO_IMAGES,
@@ -654,7 +655,6 @@ test("coding_sessions/switch rejects with conflict when stops changed since swit
     after: () => () => {},
     publish: () => {},
     redact: (value) => value,
-    platform: "linux",
   });
 
   // 1) TUI idle 계획을 확인한 뒤 turn이 시작하면 conflict로 거절하고 toggle하지 않는다.
@@ -750,7 +750,6 @@ test("GUI ACP session title updates persist to AgentSessionStore without overwri
       close: async () => ({ ok: true, value: rt }),
       restart: async () => ({ ok: true, value: rt }),
       write: async () => ({ ok: true, value: undefined }),
-      signal: async () => ({ ok: true, value: undefined }),
       resize: async () => ({ ok: true, value: rt }),
       snapshot: async () => ({ ok: true, value: { runtime: rt, output: [] } }),
       screen: async () => ({ ok: true, value: {} as never }),
@@ -769,6 +768,7 @@ test("GUI ACP session title updates persist to AgentSessionStore without overwri
       stop: async () => {},
     };
     const agents = createTerminalAgents({
+      tuiLaunchId: () => KEY_A,
       registry: testHarnessRegistry(),
       terminals,
       clock: manualClock(1000),
@@ -777,7 +777,6 @@ test("GUI ACP session title updates persist to AgentSessionStore without overwri
       attention: () => ({ signal: () => {}, dismiss: () => {} }),
       handlers: () => null,
       redact: (value) => value,
-      platform: "linux",
       store,
       images: NO_IMAGES,
       ids: { request: () => "req_1" },
@@ -847,10 +846,10 @@ test("GUI ACP session title updates persist to AgentSessionStore without overwri
   }
 });
 
-test("gui.toggle passes launch args from TUI to AcpTabRequest and seeds resumingTui on GUI->TUI restart", async () => {
+test("gui.toggle passes launch args from TUI to AcpTabRequest and keeps the reopened GUI on a failed restart", async () => {
   const requests: AcpTabRequest[] = [];
-  const resumed: { ref: string; harness: string; session: string }[] = [];
   let opened: ReturnType<typeof liveHandle> | null = null;
+  let fail = true;
   const gui = createTabGui({
     registry: testHarnessRegistry(),
     handlers: () => ({
@@ -867,8 +866,12 @@ test("gui.toggle passes launch args from TUI to AcpTabRequest and seeds resuming
         });
         gui.opened(opened.handle);
       },
-      tui() {
+      tui(terminal) {
         opened?.handle.close();
+        if (!fail) return;
+        opened = liveHandle(terminal, 2);
+        gui.opened(opened.handle);
+        throw new Error("The CLI could not be started.");
       },
       running: () => ({ turn: false, tasks: 0 }),
       sessions: async () => [],
@@ -886,13 +889,11 @@ test("gui.toggle passes launch args from TUI to AcpTabRequest and seeds resuming
         args: ["--dangerously-skip-permissions"],
       }),
       type: async () => {},
-      signal: async () => {},
+      launch: async () => ok(undefined),
       onForegroundExit: () => () => {},
     },
     images: NO_IMAGES,
     log: () => {},
-    resumingTui: (ref, harness, session) =>
-      resumed.push({ ref, harness, session }),
   });
 
   assert.deepEqual(await gui.toggle({ terminal_ref: "trm_a", to: "gui" }), {
@@ -902,11 +903,17 @@ test("gui.toggle passes launch args from TUI to AcpTabRequest and seeds resuming
   assert.equal(requests[0]?.resume, "conv-1");
 
   assert.deepEqual(await gui.toggle({ terminal_ref: "trm_a", to: "tui" }), {
+    ok: false,
+    reason: "failed_after_stop",
+    message: "Error: The CLI could not be started.",
+  });
+  assert.equal(gui.current("trm_a")?.view, "gui");
+
+  fail = false;
+  assert.deepEqual(await gui.toggle({ terminal_ref: "trm_a", to: "tui" }), {
     ok: true,
   });
-  assert.deepEqual(resumed, [
-    { ref: "trm_a", harness: "claude", session: "conv-1" },
-  ]);
+  assert.equal(gui.current("trm_a"), null);
 });
 
 test("createCodingSessions.list includes Home (project: home) terminals and filters by project", () => {
@@ -952,7 +959,6 @@ test("createCodingSessions.list includes Home (project: home) terminals and filt
     after: () => () => {},
     publish: () => {},
     redact: (value) => value,
-    platform: "linux",
   });
 
   const all = coding.list();
@@ -979,7 +985,6 @@ test("adapter가 listener를 달기 전에 온 입력은 버리지 않고 달 �
       state: () => "shell",
       sessionId: () => null,
       type: () => {},
-      signal: () => {},
       onForegroundExit: () => () => {},
       writeImage: async () => null,
     },
@@ -1023,7 +1028,6 @@ test("AcpSessionHandle.commit folds updates silently and fires snapshot once, dr
       state: () => "shell",
       sessionId: () => null,
       type: () => {},
-      signal: () => {},
       onForegroundExit: () => () => {},
       writeImage: async () => null,
     },
@@ -1044,7 +1048,7 @@ test("AcpSessionHandle.commit folds updates silently and fires snapshot once, dr
       hookEnv: () => ({}),
       tui: () => null,
       type: async () => {},
-      signal: async () => {},
+      launch: async () => ok(undefined),
       onForegroundExit: () => () => {},
     },
     images: NO_IMAGES,
@@ -1140,7 +1144,6 @@ test("unified terminal-agent state: agy --gui registers with source: gui without
       close: async () => ({ ok: true, value: rt }),
       restart: async () => ({ ok: true, value: rt }),
       write: async () => ({ ok: true, value: undefined }),
-      signal: async () => ({ ok: true, value: undefined }),
       resize: async () => ({ ok: true, value: rt }),
       snapshot: async () => ({ ok: true, value: { runtime: rt, output: [] } }),
       screen: async () => ({ ok: true, value: {} as never }),
@@ -1167,6 +1170,7 @@ test("unified terminal-agent state: agy --gui registers with source: gui without
       stop: async () => {},
     };
     const agents = createTerminalAgents({
+      tuiLaunchId: () => KEY_A,
       registry: testHarnessRegistry(),
       terminals,
       clock: manualClock(2000),
@@ -1176,7 +1180,6 @@ test("unified terminal-agent state: agy --gui registers with source: gui without
       attention: () => ({ signal: () => {}, dismiss: () => {} }),
       handlers: () => null,
       redact: (value) => value,
-      platform: "linux",
       store,
       images: NO_IMAGES,
       ids: { request: () => "req_1" },
@@ -1203,7 +1206,6 @@ test("unified terminal-agent state: agy --gui registers with source: gui without
         state: () => "shell",
         sessionId: () => null,
         type: () => {},
-        signal: () => {},
         onForegroundExit: () => () => {},
         writeImage: async () => null,
       },
@@ -1318,7 +1320,6 @@ test("savedSessions filters historical antigravity subagents and live agy GUI ho
       close: async () => ({ ok: true, value: rt }),
       restart: async () => ({ ok: true, value: rt }),
       write: async () => ({ ok: true, value: undefined }),
-      signal: async () => ({ ok: true, value: undefined }),
       resize: async () => ({ ok: true, value: rt }),
       snapshot: async () => ({ ok: true, value: { runtime: rt, output: [] } }),
       screen: async () => ({ ok: true, value: {} as never }),
@@ -1345,6 +1346,7 @@ test("savedSessions filters historical antigravity subagents and live agy GUI ho
       stop: async () => {},
     };
     const agents = createTerminalAgents({
+      tuiLaunchId: () => KEY_A,
       registry: testHarnessRegistry(),
       terminals,
       clock: {
@@ -1356,7 +1358,6 @@ test("savedSessions filters historical antigravity subagents and live agy GUI ho
       attention: () => ({ signal: () => {}, dismiss: () => {} }),
       handlers: () => null,
       redact: <T>(value: T) => value,
-      platform: "linux",
       store,
       images: {
         root: join(root, "images"),
@@ -1465,7 +1466,6 @@ test("coding.send rejects stale decide with conflict and forwards matching decid
     after: () => () => {},
     publish: () => {},
     redact: (value) => value,
-    platform: "linux",
   });
 
   // 낡은 승인 id는 ok로 삼키지 않고 conflict로 거절해 화면이 snapshot을 다시 읽게 한다.
@@ -1509,4 +1509,65 @@ test("coding.send rejects stale decide with conflict and forwards matching decid
   });
   assert.equal(afterClose.ok, false);
   assert.equal(!afterClose.ok && afterClose.error.code, "conflict");
+});
+
+test("TUI launch is bound to one terminal generation and keeps env out of PTY input", async () => {
+  let generation = 1;
+  const typed: string[] = [];
+  const events: string[] = [];
+  let disconnected = () => {};
+  const command = {
+    command: "cli",
+    args: ["resume", "conv-1"],
+    env: { TOKEN: "only-the-launcher-gets-this" },
+  };
+  const launches = createTuiLaunches({
+    newId: () => KEY_A,
+    generation: () => generation,
+    after: () => () => {},
+    async type(ref, text, at) {
+      assert.equal(ref, "trm_a");
+      assert.equal(at, generation);
+      typed.push(text);
+      return ok(undefined);
+    },
+    started(ref, harness, argv, session) {
+      assert.deepEqual(
+        [ref, harness, argv, session],
+        ["trm_a", "claude", ["cli", "resume", "conv-1"], "conv-1"],
+      );
+      events.push("started");
+    },
+    ended: () => events.push("exited"),
+  });
+  const peer: TuiLauncher = {
+    async start(value) {
+      assert.deepEqual(value, command);
+      return ok(undefined);
+    },
+    onClose(listener: () => void) {
+      disconnected = listener;
+    },
+    close() {
+      events.push("closed");
+    },
+  };
+  const pending = launches.launch("trm_a", "claude", command, "conv-1");
+  assert.deepEqual(typed, [`__lophn_tui ${KEY_A}\r`]);
+  assert.equal(launches.accept("trm_b", KEY_A, peer), false);
+  assert.equal(launches.accept("trm_a", KEY_B, peer), false);
+  assert.equal(launches.accept("trm_a", KEY_A, peer), true);
+  assert.equal(launches.accept("trm_a", KEY_A, peer), false);
+  assert.deepEqual(await pending, ok(undefined));
+  assert.equal(launches.ownsForeground("trm_a"), true);
+  assert.deepEqual(events, ["started"]);
+  disconnected();
+  assert.equal(launches.ownsForeground("trm_a"), false);
+  assert.deepEqual(events, ["started", "closed", "exited"]);
+
+  const stale = launches.launch("trm_a", "claude", command, "conv-1");
+  generation += 1;
+  assert.equal(launches.accept("trm_a", KEY_A, peer), false);
+  launches.terminalChanged("trm_a");
+  assert.equal((await stale).ok, false);
 });

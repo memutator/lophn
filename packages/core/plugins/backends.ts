@@ -53,7 +53,7 @@ export type BackendChild = {
   onExit(
     handler: (info: { code: number | null; signal: string | null }) => void,
   ): void;
-  kill(): void;
+  kill(): void | Promise<void>;
 };
 export type LaunchBackend = (input: {
   // 승인한 hash의 사본 폴더다.
@@ -459,7 +459,7 @@ export function createPluginBackends(deps: {
         }),
       ]);
       deps.timers.clear(timer);
-      child.kill();
+      await child.kill();
     }
     deps.changed();
   }

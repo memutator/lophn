@@ -1,7 +1,6 @@
 // core 실행당 PTY host 하나. PTY·child group·재연결용 화면을 갖고
 // core가 물려 준 private pipe로만 말한다. 출력은 disk에 쓰지 않는다.
 
-import { readFileSync } from "node:fs";
 import { constants as osConstants } from "node:os";
 import type { IdSource } from "../../../base/id.ts";
 import type {
@@ -19,7 +18,6 @@ import {
   DEFAULT_WINDOWS_BUILD,
 } from "./conpty-sync.ts";
 import { resolveCommandShell, resolveLoginShell, terminalEnv } from "./env.ts";
-import { foregroundGroupOf } from "./foreground.ts";
 import {
   nodePtyAdapter,
   type PtyAdapter,
@@ -439,28 +437,6 @@ function createHost(deps: HostDeps): Host {
         return reject("host_lost", "terminal is not running");
       }
       session.handle.write(request.text);
-      return { ok: true, runtime: { ...session.runtime } };
-    }
-    if (request.type === "signal") {
-      if (session.runtime.state !== "running" || !session.handle) {
-        return reject("host_lost", "terminal is not running");
-      }
-      if (deps.platform !== "linux") {
-        return reject("host_lost", "signal is only available on Linux");
-      }
-      // foreground가 shell 자신이면 보낼 곳이 없다.
-      const group = foregroundGroupOf({
-        pid: session.handle.pid,
-        platform: deps.platform,
-        readFile: (path) => readFileSync(path, "utf8"),
-      });
-      if (group !== null) {
-        try {
-          process.kill(-group, request.signal);
-        } catch {
-          // 그 사이 끝난 group이다.
-        }
-      }
       return { ok: true, runtime: { ...session.runtime } };
     }
     if (request.type === "resize") {

@@ -3,6 +3,7 @@
 // 같은 칸이어서 parser와 help가 둘을 같게 다룬다(packages/cli는 이 package를 거꾸로 import하지 않으므로 모양만 맞춘다).
 import type { z } from "zod";
 import type { LophnError, Result } from "../../base/mod.ts";
+import type { TuiLaunch } from "../../protocol/acp/gui-session.ts";
 import type { MemoryRoute, ReadRoute } from "../../protocol/base/route.ts";
 
 // user token으로 core를 읽는 길이다(`harness sync-skills`, install·uninstall 뒤 계정 폴더 맞추기). 자격이 없으면 오류다. binary가 끼운다.
@@ -21,6 +22,11 @@ export type LocalContext = {
   cwd: string;
   now(): string;
   stdin(): Promise<string>;
+  launchTui?(
+    command: TuiLaunch,
+    disconnected: AbortSignal,
+    started: (result: Result<void>) => void,
+  ): Promise<void>;
   /** `lophn hook <harness> lophn-gui -- <args...>`처럼 `--` 뒤에 그대로 넘겨진 인자들. */
   extraArgs?: readonly string[];
   /** `running`이면 이미 떠 있는 core에만 붙고 꺼져 있으면 띄우지 않는다(실패로 돌아온다). 기본은 띄운다. */

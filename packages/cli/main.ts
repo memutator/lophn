@@ -27,8 +27,11 @@ import {
   type LocalCommand,
   type LocalCore,
 } from "../coding-agent/mod.ts";
-import type { RpcFetch } from "../protocol/client/mod.ts";
-import type { ControlDial, SpawnDetached } from "../protocol/client/mod.ts";
+import type {
+  ControlDial,
+  RpcFetch,
+  SpawnDetached,
+} from "../protocol/client/mod.ts";
 import {
   HOOK_STDIN_MAX_BYTES,
   TERMINAL_GUI_EVENT,
@@ -61,6 +64,7 @@ import {
 } from "./parser.ts";
 import { remoteCore } from "./remote-core.ts";
 import { processTerminal } from "./terminal.ts";
+import { launchTui } from "./tui-launch.ts";
 
 // 시험이 끼우는 환경이다. 없으면 process의 것이다.
 type CliOptions = {
@@ -383,6 +387,7 @@ export async function cliMain(
             cwd: process.cwd(),
             now: () => new Date().toISOString(),
             stdin: options.stdin ?? readProcessStdin,
+            launchTui,
             ...(extraArgs === undefined ? {} : { extraArgs }),
             core: (start) => ok(start === "running" ? runningCore : localCore),
           });

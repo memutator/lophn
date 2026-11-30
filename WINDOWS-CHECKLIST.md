@@ -247,3 +247,15 @@ ID:
 실제 결과:
 환경 제약·후속 조치:
 ```
+
+
+# Harness GUI 실행과 toggle
+
+아래 항목은 설치본의 Windows 실기 미확인이다. PowerShell 7과 5.1에서 각각 확인한다.
+
+- [ ] 공백·한글이 든 project 폴더와 설치 경로에서 `claude --gui`, `codex --gui`, `opencode --gui`, `omp --gui`, `agy --gui`와 표준 ACP plugin의 `--gui`가 채팅을 연다. `.exe`와 npm `.cmd` 둘 다 확인한다.
+- [ ] 같은 탭에서 GUI→TUI→GUI를 오간다. CLI session id, project cwd, 추가 인자와 탭에서 선택한 계정이 이어진다. 직접 연 TUI를 처음 GUI로 바꿀 때도 같은 session을 연다.
+- [ ] OpenCode와 Codex를 전환하는 동안 같은 server에서 도는 turn과 승인이 이어진다. TUI 엔트리의 history와 launch argv에 password·token이 없고, CLI에서 돌아온 셸 환경에도 없다.
+- [ ] 전환을 취소하거나 CLI가 입력을 받고도 종료하지 않으면 앞 session이 남고 같은 session의 CLI가 두 개 뜨지 않는다. composer 초안도 확인한다.
+- [ ] 지정 계정으로 팀원 탭과 탭 없는 실행을 연다. 탭·plugin·core를 각각 닫고 닫힌 쪽의 CLI process tree가 남지 않는지 본다.
+- [ ] CLI가 PATH에 없을 때와 찾았지만 실행에 실패할 때 다른 이유가 표시된다.

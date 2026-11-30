@@ -159,7 +159,7 @@ test("a backend's harness messages reach only the runs its own plugin opened", a
     start: async () =>
       ok({
         stop: async () => undefined,
-        tuiCommand: () => "",
+        tuiCommand: () => ({ reason: "No terminal view" }),
         sessionId: () => null,
         running: () => ({ turn: false, tasks: 0 }),
       }),

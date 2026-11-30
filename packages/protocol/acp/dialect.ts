@@ -3,6 +3,7 @@
 // plugin의 backend도 이 type으로 방언을 준다(`host.harness.acp`의 `Partial<AcpDialect>`).
 
 import type { AcpApprovalSubject } from "../approvals/gate-call.ts";
+import type { TuiCommand } from "./gui-session.ts";
 import type { AcpToolDetail, AcpToolItem } from "./items.ts";
 import type { AcpCommand, AcpModelGroup } from "./session.ts";
 
@@ -180,7 +181,7 @@ export type AcpDialect = {
     configs: readonly ConfigOption[];
     legacyModels: readonly string[];
     changed: { model: boolean; thought: boolean; mode: boolean };
-  }): string;
+  }): TuiCommand;
   sessionExists?(sessionId: string): Promise<boolean>;
   readChildWork?(parentSessionId: string): Promise<ChildWorkEntry[] | null>;
   readChildTranscript?(

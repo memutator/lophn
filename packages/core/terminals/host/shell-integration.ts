@@ -168,6 +168,10 @@ __lophn_gui() {
   fi
 }
 
+__lophn_tui() {
+  command __LOPHN_CLI__ hook tui "$1"
+}
+
 if __lophn_external claude; then
   function claude {
     if __lophn_has_gui "$@"; then
@@ -304,6 +308,10 @@ function __lophn_gui
   else
     command __LOPHN_CLI__ hook $harness lophn-gui </dev/null
   end
+end
+
+function __lophn_tui
+  command __LOPHN_CLI__ hook tui $argv[1]
 end
 
 set -l __lophn_kind (type -t claude 2>/dev/null)
@@ -458,6 +466,11 @@ function __lophn_gui {
   } else {
     '{}' | & __LOPHN_CLI__ hook $Harness lophn-gui
   }
+}
+
+function __lophn_tui {
+  param([string] $Launch)
+  & __LOPHN_CLI__ hook tui $Launch
 }
 
 $__lophn_path = __lophn_native 'claude'

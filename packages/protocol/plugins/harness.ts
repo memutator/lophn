@@ -6,6 +6,7 @@ import type {
   HarnessCatalogResult,
   HarnessGuiCarry,
   HarnessLaunchConfig,
+  TuiCommand,
 } from "../acp/gui-session.ts";
 import { acpInputSchema } from "../acp/input.ts";
 import { MENTION_SEARCH_LIMIT_MAX } from "../acp/mentions.ts";
@@ -35,6 +36,17 @@ const launchSchema = z.strictObject({
   options: stringRecord.optional(),
 });
 type _Launch = Same<HarnessLaunchConfig, z.output<typeof launchSchema>>;
+
+const tuiCommandSchema = z.union([
+  z.strictObject({
+    command: z.string().min(1),
+    args: z.array(z.string()).readonly(),
+    env: stringRecord.optional(),
+    cwd: z.string().min(1).optional(),
+  }),
+  z.strictObject({ reason: z.string().min(1) }),
+]);
+type _TuiCommand = Same<TuiCommand, z.output<typeof tuiCommandSchema>>;
 
 const cliSessionSchema = z.strictObject({
   id: z.string(),
@@ -212,7 +224,7 @@ export const HARNESS_BACKEND_TO_CORE = [
     type: z.literal("harness.run"),
     run,
     session_id: z.string().nullable(),
-    tui_command: z.string(),
+    tui_command: tuiCommandSchema,
     running: z.strictObject({
       turn: z.boolean(),
       tasks: z.number().int().min(0),
@@ -224,11 +236,6 @@ export const HARNESS_BACKEND_TO_CORE = [
     type: z.literal("harness.terminal_type"),
     terminal,
     text: z.string(),
-  }),
-  z.strictObject({
-    type: z.literal("harness.terminal_signal"),
-    terminal,
-    signal: z.enum(["SIGINT", "SIGTERM"]),
   }),
   // 탭 임시 폴더에 그림을 쓴다. `data`는 base64다.
   z.strictObject({

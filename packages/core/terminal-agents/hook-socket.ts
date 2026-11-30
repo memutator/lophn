@@ -1,9 +1,15 @@
-// hook의 socket 서버. 연결마다 줄 하나를 받고 답 없이 닫는다. POSIX는 unix socket이라 listen 뒤
+// hook의 socket 서버. TUI launcher만 응답을 받고 CLI가 끝날 때까지 연결을 둔다. POSIX는 listen 뒤
 // 0600으로 좁히고, Windows named pipe는 mode가 없어 server close가 곧 정리다.
-import { createServer, type Socket } from "node:net";
-import { chmod } from "node:fs/promises";
 
+import { chmod } from "node:fs/promises";
+import { createServer, type Socket } from "node:net";
+import { err, ok, type Result } from "../../base/mod.ts";
 import type { OsPlatform } from "../../base/os/mod.ts";
+import {
+  terminalTuiRequestSchema,
+  terminalTuiStartedSchema,
+} from "../../protocol/coding-agent/terminal-hook.ts";
+import type { TuiLauncher } from "./tui-launch.ts";
 
 const SOCKET_TIMEOUT_MS = 3000;
 
@@ -12,6 +18,7 @@ export async function listenHooks(options: {
   platform: OsPlatform;
   maxBytes: number;
   handleLine(line: string): void;
+  launch?(key: string, id: string, peer: TuiLauncher): boolean;
   log(message: string): void;
 }): Promise<{ stop(): Promise<void> }> {
   const open = new Set<Socket>();
@@ -33,7 +40,22 @@ export async function listenHooks(options: {
       if (end === -1) return;
       handled = true;
       try {
-        options.handleLine(received.subarray(0, end).toString("utf8"));
+        const line = received.subarray(0, end).toString("utf8");
+        if (options.launch !== undefined) {
+          const request = tuiRequest(line);
+          if (request !== null) {
+            if (
+              !options.launch(
+                request.key,
+                request.launch,
+                launcherPeer(connection),
+              )
+            )
+              connection.end();
+            return;
+          }
+        }
+        options.handleLine(line);
       } catch {
         options.log("terminal hook line failed");
       }
@@ -62,4 +84,61 @@ export async function listenHooks(options: {
     }
   }
   return { stop };
+}
+
+function launcherPeer(connection: Socket): TuiLauncher {
+  return {
+    start(command) {
+      return new Promise<Result<void>>((resolve) => {
+        connection.setEncoding("utf8");
+        let received = "";
+        const failed = (): Result<never> =>
+          err({
+            code: "unavailable",
+            message:
+              "The TUI launcher did not confirm that the coding agent started.",
+          });
+        const gone = () => resolve(failed());
+        connection.once("close", gone);
+        connection.on("data", function read(chunk: string) {
+          received += chunk;
+          if (received.length > 4096) {
+            connection.destroy();
+            return;
+          }
+          const end = received.indexOf("\n");
+          if (end === -1) return;
+          connection.off("data", read);
+          connection.off("close", gone);
+          connection.setTimeout(0);
+          try {
+            const parsed = terminalTuiStartedSchema.safeParse(
+              JSON.parse(received.slice(0, end)),
+            );
+            resolve(
+              parsed.success
+                ? parsed.data.ok
+                  ? ok(undefined)
+                  : err(parsed.data.error)
+                : failed(),
+            );
+          } catch {
+            resolve(failed());
+          }
+        });
+        connection.write(`${JSON.stringify(command)}\n`);
+      });
+    },
+    onClose: (listener) => void connection.once("close", listener),
+    close: () => void connection.destroy(),
+  };
+}
+
+function tuiRequest(line: string) {
+  try {
+    const request = terminalTuiRequestSchema.safeParse(JSON.parse(line));
+    return request.success ? request.data : null;
+  } catch {
+    return null;
+  }
 }

@@ -12,8 +12,8 @@ files:
     note: control socket 폴더 경로 계산과 uid 검사(순수 helper)
 
   - path: packages/base/os/tree_test.ts
-    covers: []
-    note: 프로세스 트리 신호 helper. ok·absent·failed를 돌려주나 어느 flow outcome인지 적히지 않음
+    covers: [harness-cli-process:stopped]
+    note: POSIX process group과 Windows taskkill 호출. foreground child는 shell group을 건드리지 않고 자기 자식들만 정리한다.
 
   - path: packages/base/redaction/product-redactor_test.ts
     covers:

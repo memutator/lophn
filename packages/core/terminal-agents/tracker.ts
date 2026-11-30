@@ -233,7 +233,11 @@ function agentOf(entry: Entry): TerminalAgent | undefined {
 }
 
 export type AgentTracker = {
-  foreground(terminalRef: string, argv: readonly string[] | null): void;
+  foreground(
+    terminalRef: string,
+    argv: readonly string[] | null,
+    launched?: { harness: string; cwd: string | undefined },
+  ): void;
   hook(
     terminalRef: string,
     harness: string,
@@ -542,13 +546,15 @@ export function createAgentTracker(deps: AgentTrackerDeps): AgentTracker {
   }
 
   return {
-    foreground(ref, argv) {
+    foreground(ref, argv, launched) {
       if (!alive(ref)) return;
       const entry = entryOf(ref);
       const joined = argv === null ? null : argv.join("\0");
       if (entry.foreground === joined) return;
       entry.foreground = joined;
-      const harness = argv === null ? null : deps.harnessOfProcess(argv);
+      const harness =
+        launched?.harness ??
+        (argv === null ? null : deps.harnessOfProcess(argv));
       if (argv !== null && harness !== null) {
         if (entry.harness !== harness) {
           const prevHarness = entry.harness;
@@ -561,6 +567,7 @@ export function createAgentTracker(deps: AgentTrackerDeps): AgentTracker {
           entry.fixed = true;
         }
         entry.argv = argv;
+        if (launched?.cwd !== undefined) entry.cwd = launched.cwd;
         const fromArgv = deps.sessionOfProcess?.(harness, argv) ?? null;
         const expected = expectedResumes.get(ref);
         const seeded =

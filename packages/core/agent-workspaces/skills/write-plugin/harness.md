@@ -71,7 +71,7 @@ export default {
 
 - Plain values: `clientInfo`, `clientCapabilities` (ACP capabilities lophn announces), `resumePreference` (`"resume"` or `"load"`), `loadReplayQuietPeriodMs`, `reactiveWakeups`, `reactiveTimers`, `withheldCommands` (slash commands to hide), `localCommands`, `childPollIntervalMs`.
 - `buildLaunchSpec(rawArgs) => { args, env?, tuiRest, parsedFlags: { model?, effort?, mode? } }`: which flags go to the ACP server and which to the TUI.
-- `buildTuiCommand({ sessionId, launchSpec, configs, legacyModels, changed }) => string`: the line typed in the terminal to continue the chat as a TUI.
+- `buildTuiCommand({ sessionId, launchSpec, configs, legacyModels, changed }) => { command, args, env?, cwd? } | { reason }`: the launch values for continuing the chat as a TUI, or the reason the TUI cannot open yet.
 - `classifySlashCommand(name, availableCommands) => "local" | "maintenance" | "conversational" | "withheld"`.
 - `classifyToolCall(tool, cwd) => { category, title, path, detail, outlivesPrompt, subagent? }` with `tool` = `{ toolCallId, name, kind, title, args, locations }`.
 - `normalizeToolOutput(tool, rawUpdate, cwd) => { output, diffDetail }`.
@@ -96,12 +96,17 @@ host.harness.register("my-cli", {
     // read what the person types with session.onInput(listener)
     return { ok: true, value: { stop, tuiCommand, sessionId, running } };
   },
-  async exitTui(terminal) { return { ok: true, value: undefined }; },
+  async exitTui(terminal) {
+    terminal.type("\x04"); // Use the CLI's documented quit key.
+    return { ok: true, value: undefined };
+  },
 });
 ```
 
-- `start` returns a run: `stop()` (resolve when the process ended), `tuiCommand()` (the terminal line that continues this session), `sessionId()` (the CLI's own id or null), `running()` (`{ turn, tasks }`), and optionally `carry()`, `sessions()` (the CLI's earlier sessions, newest first: `{ id, title, updated_at }`), `rewindPreview(messageId)` (`{ files: [{ path, change: "create" | "update" | "delete" }] }`).
-- `spawn(command, args, { cwd, env })` gives a process with `write`, `end`, `kill`, `onStdout`, `onStderr`, `onExit`. `terminal` (when not null) has `id`, `cwd`, `state()`, `sessionId()`, `type(text)`, `signal(...)`, `onForegroundExit(listener)`, `writeImage({ name, data })`. Results use `{ ok: true, value }` or `{ ok: false, error: { code, message } }` with lophn's error codes (`invalid_input`, `not_found`, `forbidden`, `unauthorized`, `conflict`, `unavailable`, `internal`).
+- `start` returns a run: `stop()` (resolve when the process ended), `tuiCommand()` (the launch values `{ command, args, env?, cwd? }` or an explanation `{ reason }`), `sessionId()` (the CLI's own id or null), `running()` (`{ turn, tasks }`), and optionally `carry()`, `sessions()` (the CLI's earlier sessions, newest first: `{ id, title, updated_at }`), `rewindPreview(messageId)` (`{ files: [{ path, change: "create" | "update" | "delete" }] }`).
+- `spawn(command, args, { cwd, env })` gives a process with `write`, `end`, `kill`, `onStdout`, `onStderr`, `onExit`, and an optional `startError` promise that resolves only if the CLI fails to start (`not_found` for missing commands, `unavailable` for execution failures). `terminal` (when present) has `id`, `cwd`, `state()`, `sessionId()`, `type(text)`, `onForegroundExit(listener)`, `writeImage({ name, data })`. Results use `{ ok: true, value }` or `{ ok: false, error: { code, message } }` with lophn's error codes (`invalid_input`, `not_found`, `forbidden`, `unauthorized`, `conflict`, `unavailable`, `internal`).
+- Return TUI arguments as separate strings and pass connection credentials in `env`. The launcher adds `env` only to its child and inherits the shell's cwd if `cwd` is omitted. Keep `tuiCommand()` free of side effects. lophn reads it during updates and before and after `stop()`.
+- Implement `exitTui` with the CLI's own quit input via `terminal.type(text)`. lophn checks that foreground has exited before starting a second process on the session.
 - The chat is driven through ACP update objects (message chunks, tool started and ended, approvals and questions opened and closed, session changes, plan, tasks) and input objects (`send`, `stop`, `retry`, `answer`, approval decisions). Those shapes are the same as the ones lophn's own chat uses and are large; they are part of the contract. Use depth 4 only for a CLI that cannot speak ACP, and say so to the person.
 
 ## Trying it

@@ -37,7 +37,7 @@ harness GUI를 고칠 때 보는 구현 쪽 참고다. 설계(문제, 지키는 
   │                                     200자까지. 첫 인자가 gui가 아니면 원래 명령)
   ─▶ {"resume":…} | <lophn CLI> hook claude lophn-gui   (hook.ts가 친 곳의 cwd를 더해 그 탭의 hook socket LPN_TERMINAL_HOOK로)
 core hook ingress(`packages/core/terminal-agents/ingress.ts`) ─ key로 그 터미널 ─▶ terminal-agents/gui.ts
-  ─▶ tracker로 AcpTerminal(그 탭의 harness·session id·상태(shell이면 foreground에 harness 없음)·cwd, type·signal·onForegroundExit)
+  ─▶ tracker로 AcpTerminal(그 탭의 harness·session id·상태(shell이면 foreground에 harness 없음)·cwd, type·launch·onForegroundExit)
   ─▶ harness-gui onTab.gui({terminal, harness, resume})   (core에 내장이라 늘 켜져 있다. 아직 준비되지 않았으면 failed. adapter는 harness 등록의 entry.gui)
        ─▶ ctx.acp.open({terminal, harness, title, handoff}) ─▶ handle
        ─▶ 그 탭에서 TUI가 돌면 adapter.exitTui(terminal) ─ foreground가 끝나기를 5초까지 기다린다(SIGKILL 없음)
@@ -45,11 +45,11 @@ core hook ingress(`packages/core/terminal-agents/ingress.ts`) ─ key로 그 터
   ─▶ acpOpened(handle) ─▶ gui.ts가 터미널에 handle을 쥐고 view = gui ─▶ StateChanged{coding_sessions}
   ─▶ 창의 TerminalStore가 coding_sessions/list를 다시 읽어 그 탭을 GUI view(AgentView)로 바꾼다(창의 ack는 없다)
 탭 머리의 toggle(coding_sessions/switch_plan → 확인 → coding_sessions/switch {confirmed: true} ─▶ gui.toggle)
-  GUI→TUI  restart(Claude·omp): modal(돌던 turn, run.running()의 background task 수) ─▶ run.stop ─▶ handle을 닫음 ─▶ PTY에 run.tuiCommand()
-           shared(Codex·OpenCode): TUI client가 foreground에 없을 때만 tuiCommand를 친다. 보이는 쪽만 바뀐다
+  GUI→TUI  restart(Claude·omp·agy): modal 확인 ─▶ run.stop ─▶ terminal.launch(run.tuiCommand()) ─▶ handle을 닫음
+           shared(Codex·OpenCode): TUI client가 없을 때만 terminal.launch로 붙인다. 보이는 쪽만 바뀐다
   TUI→GUI  restart: modal(tracker의 running·waiting) ─▶ exitTui ─▶ 새 handle과 start(resume)
            shared: 보이는 쪽만 바뀐다. 그냥 codex·opencode로 시작한 TUI는 처음 한 번 restart처럼 넘긴다
-shared 대화의 CLI session id가 바뀌면(fork, /new) 붙은 TUI client를 SIGTERM하고 새 id로 tuiCommand를 다시 친다
+shared 대화의 CLI session id가 바뀌면(fork, /new) 붙은 TUI client를 adapter의 종료 입력으로 끈 뒤 새 id로 launcher를 부른다
 터미널이 끝나거나 다시 시작하면 handle을 닫는다. core가 끝날 때 연 handle을 모두 닫는다
 ```
 
@@ -58,7 +58,7 @@ shared 대화의 CLI session id가 바뀌면(fork, /new) 붙은 TUI client를 SI
 ## 구현 세부(설계 문서의 "지키는 것"이 이루어지는 방식)
 
 - handle(`createAcp`, `packages/core/terminal-agents/acp.ts`)은 publish된 갱신을 `reduceAcp`로 접은 `AcpState` 하나만 쥔다. core(`terminal-agents/gui.ts`의 `attachBatched`)는 snapshot을 먼저 받고 갱신은 handle마다 20ms(`UPDATE_BATCH_MS`) 모은다. `coding-sessions.ts`가 그 묶음을 redactor에 거쳐 하나씩 `AcpUpdated`로 내고, handle이 열리고 닫히면 `StateChanged{coding_sessions, id}`를 낸다.
-- core는 PTY에 글을 `typeInto`(`packages/core/terminals/service.ts`)로 쳐 넣는다. PTY host의 `signal` 요청은 foreground process group에 SIGINT·SIGTERM을 보낸다(Linux만. foreground가 shell이면 아무것도 안 한다). foreground가 끝난 것은 250ms마다 보는 foreground 변화로 안다(`packages/core/terminals/host/foreground.ts`, win32는 null).
+- core는 PTY에 `typeInto`로 종료 입력 또는 `__lophn_tui <id>` 한 줄을 친다. launcher는 hook socket으로 받은 command·args·env·cwd를 CLI 자식에게 넘기고, 시작과 종료를 core에 알린다. 사람이 직접 띄운 CLI의 foreground는 PTY host가 본다(Windows는 shell 아래 process tree).
 - login env는 core가 한 번 `${SHELL:-/bin/sh} -ilc`로 읽는다(`packages/core/terminals/person-env.ts`. Linux `env -0`, macOS는 BSD `env`라 줄 단위로 읽는다. tmux·updater guard, 5초). core spawner가 GUI를 열기 전에 그 읽기를 기다린다. 합치는 순서는 login env < 탭 hook env < adapter가 넘긴 key다. CLI는 떼어 띄우고 process group째(`kill(-pid)`) 끈다.
 - 탭 화면(`terminal-gui.tsx`)은 `acp/snapshot`으로 읽은 상태에서 시작해 `AcpUpdated`를 `reduceAcp`로 접고, 묶음 하나를 한 task 안에서 알려 화면이 한 번만 그린다. 화면이 붙은 뒤에 snapshot이 오면(창 다시 load) source의 `changed`로 화면이 다시 읽고, `reread`가 서면 feed의 지금 상태를 다시 읽는다. view(`gui`|`tui`)는 core가 들고 탭은 `coding_sessions/list`에서 읽는다(창 다시 load와 앱을 다시 켠 뒤도 같다).
 - 탭 이름: `GuiSwitch`가 제목을 탭 field `guiTitle`에 두고 `terminalName`이 GUI view일 때만 그것을 쓴다. 다른 workspace의 탭 줄은 `agentTitle`을 쓴다. 화면의 session key는 터미널 ref `trm_<ULID>`의 ULID로 만든 `ses_<ULID>`(`guiSessionId`, `packages/protocol/lophn-agent/session-tag.ts`)다.
@@ -79,7 +79,7 @@ shared 대화의 CLI session id가 바뀌면(fork, /new) 붙은 TUI client를 SI
 - 입력: `set_model`(CLI가 거절한 model은 다음 띄우기에 넘기지 않는다), `set_mode`(`setPermissionMode`), effort는 `applyFlagSettings({effortLevel})`(CLI가 turn마다 정해 다음 turn부터 걸린다), `run_command`, `compact`, `retry`, `rename`, 이미지(`file://` link를 읽어 base64). local 명령(`/context`, `/compact`, `setModel`)의 답은 합성 메시지와 `local_command` result로 온다.
 - 승인: `canUseTool`마다 카드. 이 session 동안은 SDK 제안을 `destination: "session"`으로 바꿔 돌려주고, always는 제안이 session 밖을 가리킬 때만 내놓고 그대로 돌려준다(영구). session 규칙과 폴더는 들고 있다가 다시 열 때 `allowedTools`·`additionalDirectories`로 넣는다. ExitPlanMode는 plan 카드이고 한 번은 `default`, 이 session 동안은 `acceptEdits`로 간다.
 - rewind는 `rewindFiles`(dry run 뒤 실제)와 `resume` + `resumeSessionAt` + `forkSession` + 새 `sessionId`로 다시 연다. fork는 SDK `forkSession`으로 같은 탭에서 다시 연다. 둘 다 잘린 구간을 `hidden_added`로 숨기고(adapter가 `reduceAcp`로 상태를 접어 둔다) 새 `cli_session`을 낸다.
-- toggle: 탭에 TUI가 보이면 `start`는 `conflict`다. `exitTui`는 SIGINT를 0·300·900ms에 보내고 foreground가 끝나면 돌아온다. `stop`은 도는 turn을 멈추고 query를 닫고 process가 끝나기를 기다린다. `tuiCommand`는 `stop`이 끝난 뒤에만 `claude --resume <id> [--permission-mode] [--model] [--effort] [--add-dir …] [--allowedTools …]`(GUI에서 고른 값만)를 낸다. `running`은 turn과 background task 수다.
+- toggle: 탭에 TUI가 보이면 `start`는 `conflict`다. `exitTui`는 Ctrl+D를 300ms 간격으로 두 번 치고 foreground가 끝나면 돌아온다. `stop`은 도는 turn을 멈추고 query를 닫고 process가 끝나기를 기다린다. `tuiCommand`는 실행 파일과 argv로 `claude --resume <id> [--permission-mode] [--model] [--effort] [--add-dir …] [--allowedTools …]`(GUI에서 고른 값만)를 낸다. `running`은 turn과 background task 수다.
 - spawn env에 `CLAUDE_CODE_ENABLE_TODO_TOOLS=1`을 넣는다. SDK(비대화) mode의 CLI는 이 flag가 있어야 TUI처럼 TaskCreate·TaskUpdate·TaskList를 낸다. TaskCreate(id는 결과 글 "Task #N created")·TaskUpdate(성공한 결과만, deleted는 `cancelled`)와 TodoWrite가 `plan_changed`가 되고 그 tool 줄은 숨긴다. resume은 다시 읽은 tool 결과로 목록을 다시 만든다.
 - 명령: SDK 줄은 출처(init의 skills·plugins와 이름 꼴)로 가르고 화면이 대신하는 CLI 줄과 TUI 전용 줄은 뺀다. adapter 줄은 model, effort, permissions(`opens: "mode"`), plan(toggle), rename, rewind, fork, status, usage(별칭 cost, stats), context, goal, clear(별칭 reset, new)다. `/clear`는 열린 query에 보내지 않고(session id가 바뀐다) 같은 탭에 새 query를 연다. 명령 출력(합성 `assistant` + `local_command_run`, user replay `local-command-stdout`, `system/local_command_output`)은 `command_output`, stderr는 warning이다.
 - subagent: 대화마다 lane을 두고 자식 메시지(`parent_tool_use_id`)를 `child_update`로 낸다. Agent 줄이 subagent detail이고 `task_started`·`task_progress`·`task_updated`·`task_notification`이 `tool_detail_changed`로 바꾼다. 끝난 자식은 `getSubagentMessages`로 채운다(최종 글은 stream에 오지 않는다). 현재 CLI는 `run_in_background` 없이도 Agent를 비동기로 띄워 tool 결과가 바로 오므로, background인지는 입력이 아니라 결과의 `tool_use_result.status === "async_launched"`로 가른다. 그 Agent 줄은 tool 결과와 turn이 끝나도 running이고 task 알림이 끝낸다(replay에는 알림이 없어 done). `stop_child`·`stop_task`는 `stopTask`다. background task(`local_bash`)는 `tasks`이고 subagent(`local_agent`)는 Agent 줄로만 보인다.
@@ -92,7 +92,8 @@ shared 대화의 CLI session id가 바뀌면(fork, /new) 붙은 TUI client를 SI
 
 ## Codex adapter
 
-`codex.ts`(shared). 탭마다 `codex app-server --listen unix://<mkdtemp 0700>/codex.sock`를 띄우고(env key를 넘기지 않는다), GUI는 그 socket 위 WebSocket(`ws`) client이고 TUI는 `codex resume <thread> --remote 'unix://<sock>' --cd "$PWD"`로 같은 server에 붙는다. app-server는 thread 하나에 connection 여럿을 붙이고 이벤트와 승인 요청을 모두에게 보낸다.
+`codex.ts`(shared). 탭마다 `codex app-server --listen ws://127.0.0.1:0 --ws-auth capability-token --ws-token-sha256 <hash>`를 띄운다. app-server가 stderr에 보고한 실제 주소에 GUI는 bearer header로 붙고 TUI는 `codex resume <thread> --remote <주소> --remote-auth-token-env LOPHN_CODEX_REMOTE_TOKEN --cd <cwd>`로 같은 server에 붙는다. token 값은 launcher가 TUI child env에 넣는다. app-server는 thread 하나에 connection 여럿을 붙이고 이벤트와 승인 요청을 모두에게 보낸다.
+- 모델 목록 조회와 탭 없는 run(`terminal: null`)은 `codex app-server --listen stdio://`를 쓴다. JSON-RPC 한 줄에 메시지 하나다.
 - `initialize`에 `capabilities {experimentalApi: true}`. `config/read`로 사람 설정을 읽어 `never`이거나 `danger-full-access`일 때만 `approvalPolicy: "on-request"`, sandbox `workspace-write`로 덮는다. resume은 `thread/resume {excludeTurns: true}` 뒤 `thread/turns/list`를 나눠 읽어 앞 대화를 그린다.
 - 다른 client(TUI)가 보낸 사람 메시지도 그린다: `turn/start`·`turn/steer`에 `clientUserMessageId`를 실어 제 것과 가른다. 설정 바꾸기는 `thread/settings/update`이고 `thread/settings/updated`가 양쪽에 온다. 다른 thread의 이벤트는 `threadId`로 거른다.
 - 승인: 요청의 `availableDecisions`에 있는 것만 낸다(이 session 동안은 `acceptForSession`이 있을 때만). 거절은 `decline`이고 turn은 이어 간다. 영구 결정(execpolicy·network amendment)은 영구라고 표시한다. 다른 client가 먼저 답하면 `serverRequest/resolved`로 카드를 답 없이 닫는다. turn이 끝날 때 `cancel`을 보내지 않는다(남의 turn까지 멈춘다). 사람이 멈출 때만 아직 열린 승인에 `cancel`이다. patch 승인은 `file_change` subject다.
@@ -101,8 +102,8 @@ shared 대화의 CLI session id가 바뀌면(fork, /new) 붙은 TUI client를 SI
 - subagent: 대화마다 lane을 두고 자식 thread의 이벤트를 `child_update`로 낸다. `spawnAgent` 줄이 subagent detail이고 `wait`·`closeAgent`·자식 turn 끝이 `tool_detail_changed`로 바꾼다. `stop_child`는 자식 turn에 `turn/interrupt`, `steer_child`는 `turn/steer`(쉬고 있으면 `turn/start`)다. 자식이 연 승인·질문은 root 카드다. lane이 열리기 전(spawn item이 끝나기 전)에 온 자식 이벤트는 thread마다 50개, 모두 200개까지 쌓았다가 spawn item이 그 thread를 알리면 붓고, root turn이 끝나면 버린다. 다시 열면 자식 대화를 `thread/turns/list`로 그린 뒤 도는 자식마다 `thread/resume`으로 다시 구독한다.
 - background task는 `thread/backgroundTerminals/list`와 도는 subagent이고 root `turn/completed`, `/ps`, `stop_task` 뒤에 다시 읽는다. background 명령의 tool 줄은 turn 끝에 cancelled로 닫는다(`terminate` 뒤 `failed`로 다시 오는 `item/completed`는 무시한다).
 - plan: `plan` toggle(`set_toggle`, `/plan`)이 collaboration mode를 바꾼다. plan mode turn이 `plan` item으로 끝나면 "Implement" 카드(plan subject)를 내고, 고르면 default mode로 바꾸고 "Implement the plan."을 보낸다(실제 `plan` item으로는 아직 확인하지 않았다). goal은 `thread/goal/*`(active goal을 정하면 turn이 스스로 시작한다), 사용 한도는 `account/rateLimits/read`·`updated`(`resetsAt` 초)다. 추가 권한 요청(`item/permissions/requestApproval`)은 승인 카드이고 답은 늘 `scope: "turn"`이다. 사람 메시지 `origin`은 `clientId ?? item.id`이고 resume해도 같다.
-- `exitTui`는 PTY에 Ctrl+C(`\x03`)를 700ms 간격으로 네 번까지 친다(Codex TUI의 Ctrl+C는 한 번에 입력 지우기 → 멈추기 → 끝내기).
-- turn이 없는 thread는 `thread/resume`이 "no rollout found"라 첫 메시지 전에는 TUI로 넘어가지 못한다(`tuiCommand`가 notice를 낸다).
+- `exitTui`는 PTY에 Ctrl+Alt+D(`\x1b\x04`)를 한 번 친다. Codex는 composer가 비었고 modal이 없을 때 종료한다. Alt를 붙여 plain Ctrl+D에 배정된 forward-delete를 피한다.
+- turn이 없는 thread는 `thread/resume`이 "no rollout found"라 첫 메시지 전에는 TUI로 넘어가지 못한다(`tuiCommand`가 전환을 막는 이유를 돌려준다).
 - 시작할 때 `thread/resume`이 "no rollout found"면(첫 메시지 전의 TUI thread) 실패하지 않고 `thread/start`로 새 thread를 연다.
 - 둘째 판(사람이 써 본 것): Speed 축(model의 `serviceTiers`, Standard와 tier마다 값인 `choice`, `thread/settings/update {serviceTier}`, resume해도 남는다). `!`는 `run_shell`이나 `!`로 시작하는 send가 `thread/shellCommand`(도는 turn 중에도)를 보내고, `source: "userShell"`인 `commandExecution`을 `by: "user"` tool item(제목과 `body.input`은 보낸 명령이고 `/bin/bash -lc` wrapper가 아니다)으로 그린다. ACP turn은 첫 item에서 연다(shell만 있는 turn은 사람 메시지·꼬리가 없다). resume은 `thread/list {cwd, sortKey: "updated_at"}`와 `open_session`(`thread/resume` → `switchThread` → `session_reset` → 다시 그리기, 도는 turn이 있으면 거절)이다. fork 뒤 "Forked from …" 줄과 제목.
 
@@ -117,22 +118,22 @@ shared 대화의 CLI session id가 바뀌면(fork, /new) 붙은 TUI client를 SI
 - rewind·fork는 그때 `get_entries`로 사람 메시지 순서에 맞는 entry를 찾아 `branch`·`fork`하고 `hidden_added`로 숨긴다.
 - 명령: 출처는 omp 자신의 목록에서 가르고 adapter가 new·clear(`new_session`), fork, branch·tree, goal을 더한다. 명령 출력(`command_output` frame, 자르지 않는다)은 늘 `turn: null` notice이고 ANSI를 지운다. frame에 이름이 없어 마지막에 보낸 명령을 기억한다. 도는 중 명령은 `prompt` + `streamingBehavior: "followUp"`(omp가 내장 명령을 streaming 검사 전에 돌린다)이고 turn을 열지 않는다. 입력칸에 친 `/이름`도 명령으로 가고 TUI 전용 이름은 막는다. `!cmd`는 `bash` RPC(멈추기는 `abort_bash`)라 model에 가지 않는다. `bash`는 tool event도 흘러나오는 출력도 없어 tool 줄은 보낼 때 열고 답에서 닫는다. model turn이 없는 session은 저장되지 않아 다시 열면 `!cmd`가 사라진다.
 - subagent: `task` tool은 곧바로 "Spawned agent"로 끝나고 `subagent_lifecycle`(parentToolCallId, `detached`)이 뒤에 온다. 그래서 task 줄은 `child: null`인 subagent detail로 열고 lifecycle·progress가 `tool_detail_changed`로 채운다(turn이 끝난 뒤에 와도 `taskLines`로 찾는다). 자식은 대화마다 같은 `thread()` 상태로 `child_update`를 내고 모두 background task(`tasks_changed`)다. `stop_child`·`steer_child`는 `cancel_subagent`·`steer_subagent`다. background 일이 끝나면 omp가 스스로 turn을 연다.
-- toggle: `exitTui`는 SIGTERM을 보내고 foreground가 끝나야 돌아온다(두 process가 한 session을 쓰면 omp가 새 id의 다른 file로 옮겨 대화가 갈라진다). `stop`은 도는 turn을 abort하고 마지막 `get_state`로 id를 읽고 stdin을 닫는다(lease를 놓는 omp의 정리 길). 5초 뒤에는 SIGTERM이다.
+- toggle: `exitTui`는 Ctrl+D를 한 번 치고 foreground가 끝나야 돌아온다(두 process가 한 session을 쓰면 omp가 새 id의 다른 file로 옮겨 대화가 갈라진다). `stop`은 도는 turn을 abort하고 마지막 `get_state`로 id를 읽고 stdin을 닫는다(lease를 놓는 omp의 정리 길). 5초 뒤에는 SIGTERM이다.
 - lophn의 omp hook은 `session_switch`·`session_branch`도 알려 `/new`·`/resume`·`/branch`·`/fork` 뒤의 새 id를 tracker가 안다.
-- 둘째 판: fast·slow toggle 대신 지금 model의 Speed 축(Standard, Fast, session 범위일 때만 Slow. 오류면 warning 뒤 다시 읽는다. 전역 slow는 쓰지 않는다). `!`는 `bash` RPC로 `by: "user"` tool item이고 turn 밖이면 turn을 열지 않는다(다시 열 때 `bashExecution`도 같다). model turn이 끝난 적 없는 session은 `tuiCommand`가 `--resume` 없이 띄운다. resume 목록은 `get_state.sessionFile` 폴더의 session file 머리(앞 두 줄)에서 읽고 `open_session`은 file이 있는지 본 뒤 `switch_session {sessionPath}`하고, 바뀐 session id가 고른 것과 다르면(없는 경로면 omp가 오류 없이 새 빈 session을 연다) 앞 session으로 돌아가고 warning이다. 명령 출력은 ANSI 없이 머리·목록 줄이 둘 이상이면 markdown이다. fork 뒤 "Forked from …" 줄.
+- 둘째 판: fast·slow toggle 대신 지금 model의 Speed 축(Standard, Fast, session 범위일 때만 Slow. 오류면 warning 뒤 다시 읽는다. 전역 slow는 쓰지 않는다). `!`는 `bash` RPC로 `by: "user"` tool item이고 turn 밖이면 turn을 열지 않는다(다시 열 때 `bashExecution`도 같다). model turn이 저장되지 않은 session은 `tuiCommand`가 전환을 막는 이유를 돌려준다. resume 목록은 `get_state.sessionFile` 폴더의 session file 머리(앞 두 줄)에서 읽고 `open_session`은 file이 있는지 본 뒤 `switch_session {sessionPath}`하고, 바뀐 session id가 고른 것과 다르면(없는 경로면 omp가 오류 없이 새 빈 session을 연다) 앞 session으로 돌아가고 warning이다. 명령 출력은 ANSI 없이 머리·목록 줄이 둘 이상이면 markdown이다. fork 뒤 "Forked from …" 줄.
 - `--resume`으로 띄운 omp가 ready 전에 끝나면(저장되지 않은 session은 omp가 `Session … not found`로 끝난다) `--resume` 없이 다시 띄우고 앞 대화를 다시 그리지 않는다.
 
 
 ## OpenCode adapter
 
-`opencode.ts`(shared). 탭마다 `opencode serve --stdio --port 0`을 탭 env로 띄우고 OpenCode 자신의 server API(HTTP와 `/api/event` SSE)를 손으로 짠 client로 쓴다(데스크톱 앱과 같은 경계). password는 `mkdtemp` 0700 아래 0600 file에 두고(터미널 env가 PASSWORD 이름을 지운다) TUI는 `OPENCODE_PASSWORD="$(cat '<file>')" opencode --server <url> --session <id>`로 같은 server에 붙는다. stdin을 열어 둔 것이 server의 lease다. 시작할 때 `server.info`의 판이 녹화한 2.1.4와 다르면 notice를 낸다.
+`opencode.ts`(shared). 탭마다 `opencode serve --stdio --port 0`을 탭 env로 띄우고 OpenCode 자신의 server API(HTTP와 `/api/event` SSE)를 손으로 짠 client로 쓴다(데스크톱 앱과 같은 경계). server와 TUI(`opencode --server <url> --session <id>`)에 같은 `OPENCODE_PASSWORD`를 자식 process env로 준다. stdin을 열어 둔 것이 server의 lease다. 시작할 때 `server.info`의 판이 녹화한 2.1.4와 다르면 notice를 낸다.
 - session은 `session.create`(새로) 또는 `session.get` + `session.messages`(resume, 짧은 page가 오면 멈춘다)로 연다. resume할 session이 404면(저장된 적 없음) 실패 줄 없이 새로 만들고, 그 밖의 실패만 실패 turn으로 알린다. location의 plugin은 첫 session이 생겨야 load되므로 model·agent·명령 목록은 `model.updated`·`agent.updated`·`command.updated` 때마다 다시 읽는다.
 - 흘러나오는 글은 `session.text.delta`·`session.reasoning.delta`, tool은 `session.tool.input.started`(이름)·`called`·`success`·`failed`(`write`·patch는 `edit`, `shell`, `subagent`는 `call`, `execute`는 그 code 한 줄 요약). 사람 메시지에 `metadata.lophn`을 실어 `inbox.enqueued`에서 제 것과 남의 것(TUI)을 가른다.
 - 입력: `session.prompt`(도는 중이면 `delivery: "steer"` 또는 queue, inbox 고치기·빼기·옮기기는 `session.inbox.update`·`cancel`과 다시 넣기), `session.interrupt`, model·variant(`session.switchModel`), agent mode(`session.switchAgent`, build·plan 등), server 명령(`session.command`)과 client 명령, `!` shell(`session.shell`), compact, rename(`session.update`), undo·redo(`session.revert.stage`·`commit`·`clear`), 위치를 정한 fork(`session.fork`, 새 message id는 순서로 짝짓는다). 사용량은 `session.context`.
 - 승인: V2 `permission.asked`(`action`, `resources`, `save`, `metadata.files`)가 카드를 연다. 한 번은 `once`, 이 session 동안은 `session.update {permissions}` 뒤 `once`, always는 그 project의 OpenCode 규칙에 영구로 저장된다고 적어 내놓는다. 거절은 이유를 실어 보내고(`permission.rejected`로 tool이 실패하고 turn은 이어 간다) 멈춘 turn으로 그리지 않는다. 다른 client가 답하면 `permission.replied`로 카드를 닫는다.
 - 질문은 `form.created`가 카드를 열고 `form.reply`·`form.cancel`로 답한다(닫으면 tool은 `aborted`, 실행은 `interrupted`).
 - 사람 설정을 바꾸지 않는다. OpenCode 기본 설정은 shell과 edit를 묻지 않아 ask 규칙이 없으면 승인 카드가 뜨지 않는다.
-- `exitTui`는 PTY에 `/exit`와 Enter를 친다(Ctrl-C·Ctrl-D는 입력 상태와 dialog에 따라 뜻이 바뀐다).
+- `exitTui`는 PTY에 Ctrl+E와 Ctrl+D를 친다. 빈 composer에서 Ctrl+D는 `app.exit`이다.
 - 새 session의 model은 server의 `/api/model/default`다(설정의 model이나 이름 순 첫 model). TUI가 쓰는 "최근 model"은 client 쪽 file이라 server가 내놓지 않는다.
 - 명령: client 명령(new·clear, undo, redo, models, variants, agents, usage, status, stats, mcps, skills, export)은 `source: "harness"`이고 표의 `opens`·별칭을 싣는다. server 명령은 `/api/command`, skill 명령은 `GET /api/skill`에서 읽고 이미 있는 이름은 건너뛴다. status·stats·mcps·skills·export는 adapter가 답을 만들어 `command_output`으로 낸다(export는 `OpencodeDeps.writeExport`로 tmpdir에 쓴다). 도는 중 server 명령은 `delivery: "queue"`로 가서 같은 실행의 다음 step에 들어간다. server 명령의 사람 메시지는 펼친 template 글로 오지만 제가 보낸 것은 친 `/review` 그대로 그린다.
 - undo·redo: undo가 숨긴 구간 id를 `revert.staged`에 기억하고 `session.revert.cleared`가 오면 `hidden_restored`로 되살린다(`committed`는 되살리지 않는다).

@@ -378,6 +378,7 @@ flows:
       - "backend의 harness 메시지는 `harness.*` 계약 그대로 `harnessClient`가 받는다. plugin마다 harness마다 client가 따로라 한 plugin의 backend가 보낸 메시지는 그 plugin이 연 run에만 닿는다. plugin이 돌려준 catalog·session 목록·rewind·mention_items 결과는 schema로 검사하고 틀리면 `contract`/`result_invalid`(place `harness:<기여 id>`)를 남긴다. start가 기한을 넘기면 `harness.stop`으로 늦게 뜬 CLI를 세운다."
       - "선언하지 않은 id, `gui`가 맞지 않는 id(`dialect: false`인데 register 등), 다른 plugin의 이름의 register는 붙지 않고 `contract`/`declaration_invalid`(place `harness:<id>`) 한 줄이 남는다."
       - "plugin이 `on`이 아니게 되거나 hash가 바뀌거나 backend가 멈추거나 죽으면 adapter를 뗀다. 열린 run에는 \"plugin <id> stopped\"로 끝난 turn이 보이고 handle은 열어 둔다."
+      - "backend를 멈추면 SDK가 띄운 CLI tree를 정리한다(harness-cli-process). backend가 종료 기한을 넘기면 core가 backend의 child tree를 끈다."
     outcomes:
       - id: attached
         when: "선언과 맞는 harness의 adapter가 등록에 붙었다(`plugin.<plugin>.<기여 id>`가 GUI와 runtime을 가진다)"

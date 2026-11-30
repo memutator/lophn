@@ -24,6 +24,8 @@ OS마다 다른 순수 규칙은 base의 OS 층 한 곳에 있다. base는 node 
 - **socket 자리.** 한 규칙이 정한다. POSIX는 `<XDG_RUNTIME_DIR>/lophn/<key>` 또는 `<tempParent>/lophn-<uid>/<key>`이고 key는 data root의 SHA-256 hex 앞 12자다(hash는 호출자가 넣는다). 폴더는 0700이다. win32는 폴더를 만들지 않고 data root를 pipe 이름 공간의 입력으로 쓴다. 이때 구분자를 `\`로 맞추고 끝 구분자를 빼고 소문자로 바꾼다. 같은 폴더를 core는 `C:\a\b`로, dev 도구는 `C:\a/b`로 받아 서로 다른 pipe를 찾은 일이 있다.
 - **IPC endpoint.** 폴더와 이름에서 endpoint를 만든다. POSIX는 `<dir>/<name>.sock`이고 길이 한도는 sun_path에서 Linux 107·macOS 103 byte, win32는 `\\.\pipe\lophn-<dir의 FNV-1a 64>-<name>`이고 한도 256이다. pipe 이름 공간은 하나뿐이라 data root마다 hash로 가른다.
 - **process tree 신호.** 보내기와 없어졌는지 보기. spawn은 인자로 받는다.
+- **harness CLI 실행.** core와 plugin backend는 같은 spawner를 쓴다. Windows의 bare command는 넘겨받은 PATH와 PATHEXT 순서로 찾는다. npm의 표준 node·native shim은 대상 executable과 argv로 풀고, 사용자 batch 파일은 cmd.exe로 실행한다. 파일 부재와 파일을 찾은 뒤의 실행 실패는 다른 오류로 전달한다. login env에 run의 env를 얹고 cwd를 지정한다.
+- **harness CLI 종료.** background CLI는 POSIX process group 또는 Windows `taskkill /T /F`로 정리한다. foreground launcher는 shell이 쓰는 group을 공유하므로 POSIX에서는 등록된 자식의 pid와 그 아래 자식에만 신호를 보낸다. Windows에서는 같은 tree 종료 규칙을 쓴다.
 - **PATH 앞에 폴더 더하기.** Windows는 `Path` 이름을 대소문자 없이 찾고 `;`로 잇는다.
 - OS로 가르는 함수는 platform을 인자로 받는다. 기본값이 실제 platform이고 test는 다른 값을 넘긴다. protocol은 runtime 전역을 읽지 않는다. 앱 socket 경로 schema는 가장 큰 한도(256)만 보고 OS별 길이는 core가 경로를 만드는 곳에서 본다.
 - path는 `node:path`·`node:url`로 다룬다. module 위치는 URL을 `fileURLToPath`로 바꿔 얻는다(`URL.pathname`은 Windows에서 `/C:/…`가 되고 공백·한글 path는 `%20`으로 깨져서 source check가 막는다). 절대 경로 판정과 PATH 잇기·나누기도 platform 규칙을 쓴다. 앱 안의 상대 path(bundle 목록, data area)만 `/` 꼴이다.
@@ -293,8 +295,6 @@ GitHub Actions workflow 하나가 ubuntu·macos·windows에서 `npm ci` → `che
 
 ## 열린 것
 
-- Windows hook 명령이 cmd에서 돌지 않는다. 따옴표 없는 `C:/…` 경로는 cmd가 명령으로 읽지 못하고, 설치본의 맨 `lophn`은 lophn 터미널 밖의 PATH와 Git Bash에서 못 찾는다. 다시 깔기·지우기·dry_run이 `C:/…` 경로 hook을 우리 것으로 알아보지 못한다. 추천은 hook 명령을 cmd와 Git Bash 양쪽에서 도는 꼴로 쓰는 것이다. (이슈 "Windows에서 깔린 hook 명령이 cmd에서 돌지 않고 GUI↔TUI toggle이 없다")
-- Windows에서 foreground 판정과 TUI 끄기가 없다. 후보는 ConPTY에 Ctrl+C를 쓰거나 process tree를 끄는 것, foreground는 PTY shell pid 아래 process tree 근사다. 그 전까지는 toggle이 없음이 드러나야 한다(지키는 것 4). (같은 이슈)
 
 - 업데이트 뒤 첫 로그인 실행이 옛 등록(Linux·Windows의 `--tray`, macOS의 login item)이면 새 판이 일반 실행으로 창을 한 번 연다. 그 실행이 옛 등록을 표시로 옮긴다. (이슈 "업데이트 뒤 첫 로그인 실행은 창을 한 번 연다")
 - 늘 켜 둠의 OS 쪽(systemd unit, LaunchAgent, Windows `Run` 값, keep-awake child, child tree 끄기, NSIS 제거 macro)은 어느 실제 기계에서도 돌려 보지 않았다. 글 만들기와 OS 답 읽기는 fake exec로만 확인했다. 사람이 설치본에서 change-log `always-on`의 checklist로 본다.

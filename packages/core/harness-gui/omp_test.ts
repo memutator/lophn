@@ -389,7 +389,7 @@ test("an omp that exits before the ready frame is a failed start with its stderr
 });
 
 test("a toggle never has two processes on one session", async () => {
-  // GUI -> TUI: tuiCommand는 RPC process가 끝난 뒤에야 쓰이므로 stop이 끝날 때까지 process는 살아 있다.
+  // GUI -> TUI: stop이 끝나야 TUI를 띄울 수 있다.
   const omp = await setup("text");
   await omp.play((frame) => frame.type === "agent_end");
   let stopped = false;
@@ -400,17 +400,18 @@ test("a toggle never has two processes on one session", async () => {
   assert.equal(stopped, false);
   omp.exit();
   await stopping;
-  assert.equal(
-    omp.run.tuiCommand(),
-    "omp --resume=01a1aa91-b251-7356-afc3-f1bdf9f99154",
-  );
+  assert.deepEqual(omp.run.tuiCommand(), {
+    command: "omp",
+    args: ["--resume=01a1aa91-b251-7356-afc3-f1bdf9f99154"],
+    cwd: "/work/text",
+  });
 
   // TUI -> GUI: exitTui는 foreground가 끝난 뒤에야 끝나서 그 뒤에야 RPC process를 띄운다.
   let leave: () => void = () => {};
-  const signals: string[] = [];
+  const keys: string[] = [];
   const terminal = {
     state: () => "idle",
-    signal: (signal: string) => void signals.push(signal),
+    type: (text: string) => void keys.push(text),
     onForegroundExit: (fn: () => void) => {
       leave = fn;
       return () => {};
@@ -421,7 +422,7 @@ test("a toggle never has two processes on one session", async () => {
     .exitTui(terminal)
     .then(() => void (exited = true));
   await flush();
-  assert.deepEqual(signals, ["SIGTERM"]);
+  assert.deepEqual(keys, ["\x1b[F\x04"]);
   assert.equal(exited, false);
   leave();
   await closing;
@@ -509,11 +510,14 @@ test("opening a session that omp answers with a different session goes back to t
 test("a session without a model turn is not resumed by the terminal view", async () => {
   const omp = await setup("bash");
   await omp.input(send("msg_1", "!ls"));
+  const command = omp.run.tuiCommand();
+  assert.ok("reason" in command);
+  assert.match(command.reason, /has not saved this session/);
   const stopping = omp.run.stop();
   await flush();
   omp.exit();
   await stopping;
-  assert.equal(omp.run.tuiCommand(), "omp");
+  assert.deepEqual(omp.run.tuiCommand(), command);
 });
 
 test("a command sent while a turn runs is not dropped and its output is outside that turn", async () => {
@@ -700,10 +704,14 @@ test("changing the approval mode ends the old process before the new one takes t
   for (let i = 0; i < 10; i += 1) await flush();
   await changing;
   assert.equal(omp.state.session?.mode, "write");
-  assert.equal(
-    omp.run.tuiCommand(),
-    "omp --resume=01a1aa91-b251-7356-afc3-f1bdf9f99154 --approval-mode=write",
-  );
+  assert.deepEqual(omp.run.tuiCommand(), {
+    command: "omp",
+    args: [
+      "--resume=01a1aa91-b251-7356-afc3-f1bdf9f99154",
+      "--approval-mode=write",
+    ],
+    cwd: "/work/text",
+  });
 });
 
 test("a null, array or throwing frame never throws out of the adapter and the next recorded frame is still drawn", async () => {

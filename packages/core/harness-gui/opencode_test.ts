@@ -7,7 +7,11 @@ import { manualClock } from "../../base/clock.ts";
 import { createIdSource } from "../../base/id.ts";
 import { seededRandom } from "../../base/random.ts";
 import type { AcpInput } from "../../protocol/acp/input.ts";
-import type { AcpSessionHandle, CliProcess } from "../../protocol/acp/mod.ts";
+import type {
+  AcpSessionHandle,
+  AcpTerminal,
+  CliProcess,
+} from "../../protocol/acp/mod.ts";
 import { EMPTY_ACP_STATE, reduceAcp } from "../../protocol/acp/reduce.ts";
 import type { AcpState } from "../../protocol/acp/state.ts";
 import { createOpencodeAdapter, type OpencodeTransport } from "./opencode.ts";
@@ -137,14 +141,9 @@ async function setup(name: string, resume?: string, member?: true) {
     onClose() {},
     close() {},
   };
-  const secrets: string[] = [];
   const exported: { name: string; text: string }[] = [];
   const adapter = createOpencodeAdapter({
     connect: () => transport,
-    async writeSecret(text) {
-      secrets.push(text);
-      return { path: "/tmp/lophn-opencode-x/password", remove: async () => {} };
-    },
     async writeExport(name, text) {
       exported.push({ name, text });
       return `/tmp/${name}`;
@@ -180,7 +179,6 @@ async function setup(name: string, resume?: string, member?: true) {
     },
     requests,
     spawned,
-    secrets,
     exported,
     auto,
     emit: (event: Record<string, unknown>) => emit(event),
@@ -357,22 +355,40 @@ test("이 session 동안 허락은 session.update permissions와 once만 보내�
   );
 });
 
-test("tab 전용 server의 password는 spawn env의 그 칸과 0600 file에만 있고 TUI 명령 글에는 없다", async () => {
+test("OpenCode server와 TUI는 같은 password를 프로세스 env로 받는다", async () => {
   const t = await setup("approve_once");
   const [spawn] = t.spawned;
   assert.deepEqual(spawn?.args, ["serve", "--stdio", "--port", "0"]);
   const env = spawn?.env as Record<string, string>;
-  // extension spawner가 login shell env 위에 이 env를 얹으니 바꾸는 칸만 넘긴다.
   assert.deepEqual(Object.keys(env), ["OPENCODE_PASSWORD"]);
-  const password = env.OPENCODE_PASSWORD;
-  assert.equal(t.secrets[0], password);
+  assert.ok(env.OPENCODE_PASSWORD);
+  assert.deepEqual(t.run?.tuiCommand(), {
+    command: "opencode",
+    args: ["--server", "http://127.0.0.1:1", "--session", "ses_test"],
+    env,
+    cwd: "/work",
+  });
+});
 
-  const command = t.run?.tuiCommand();
-  assert.ok(command !== undefined && !command.includes(password ?? ""));
-  assert.match(
-    command ?? "",
-    /^OPENCODE_PASSWORD="\$\(cat '\/tmp\/lophn-opencode-x\/password'\)" opencode --server http:\/\/127\.0\.0\.1:1 --session ses_test$/,
-  );
+test("OpenCode TUI 종료 입력은 기존 draft를 submit하지 않는다", async () => {
+  const { adapter } = handServer();
+  const keys: string[] = [];
+  const terminal: AcpTerminal = {
+    id: "trm_test",
+    cwd: "/work",
+    harness: "opencode",
+    env: {},
+    state: () => "idle",
+    sessionId: () => "ses_test",
+    type: (text) => {
+      keys.push(text);
+    },
+    onForegroundExit: () => () => {},
+    writeImage: async () => null,
+  };
+  const result = await adapter.exitTui(terminal);
+  assert.equal(result.ok, true);
+  assert.deepEqual(keys, ["\x05\x04"]);
 });
 
 const userIds = (state: AcpState) =>
@@ -705,11 +721,8 @@ test("모양이 틀린 event와 SSE 끊김이 와도 session이 살고, adapter�
   }
 });
 
-// 시작 실패의 길만 보는 adapter. 실제 server 없이 요청과 password file을 대역으로 바꾼다.
-function bareStart(deps: {
-  request?: OpencodeTransport["request"];
-  writeSecret?: () => Promise<{ path: string; remove(): Promise<void> }>;
-}) {
+// 시작 실패의 길만 보는 adapter. 요청에 답하는 server를 대역으로 바꾼다.
+function bareStart(deps: { request?: OpencodeTransport["request"] }) {
   const stopped = { kill: 0 };
   const proc: CliProcess = {
     pid: 1,
@@ -728,9 +741,6 @@ function bareStart(deps: {
       request: deps.request ?? (() => new Promise(() => {})),
       events: () => ({ close() {} }),
     }),
-    writeSecret:
-      deps.writeSecret ??
-      (async () => ({ path: "/tmp/x/password", remove: async () => {} })),
     writeExport: async () => "",
     home: "/home/user",
     readCommandTemplates: async () => new Map(),
@@ -769,18 +779,6 @@ test("/api/info에 답하지 않으면 30초 뒤 start가 unavailable로 끝나�
   } finally {
     mock.timers.reset();
   }
-});
-
-test("password file을 못 쓰면 start가 실패하고 server process를 끈다", async () => {
-  const t = bareStart({
-    writeSecret: () => Promise.reject(new Error("ENOSPC: no space left")),
-  });
-  const result = await t.result;
-  assert.equal(result.ok, false);
-  if (result.ok) return;
-  assert.equal(result.error.code, "unavailable");
-  assert.match(result.error.message, /could not start: ENOSPC/);
-  assert.equal(t.stopped.kill, 1);
 });
 
 // --- launch bundle, catalog, background ---------------------------------------------------------------------------------
@@ -876,7 +874,6 @@ function handServer() {
   };
   const adapter = createOpencodeAdapter({
     connect: () => transport,
-    writeSecret: async () => ({ path: "/tmp/pw", remove: async () => {} }),
     writeExport: async (name) => `/tmp/${name}`,
     home: "/home/user",
     readCommandTemplates: async () => new Map(),

@@ -2,7 +2,10 @@
 // 확인 못함(unknown)이고 부재나 성공으로 바꾸지 않는다. 결과는 저장하지 않는다. 사람 요청이 올 때마다 다시 한다.
 import { posix, win32 } from "node:path";
 import { err, formatAt, ok, type Result } from "../../base/mod.ts";
-import type { OsPlatform } from "../../base/os/mod.ts";
+import {
+  type OsPlatform,
+  windowsExecutableExtensions,
+} from "../../base/os/mod.ts";
 import {
   HARNESS_ADAPTERS,
   type HarnessAdapter,
@@ -51,16 +54,6 @@ function fallbackDirs(
   return dirs;
 }
 
-// Windows는 이름에 PATHEXT 확장자를 붙여 그 순서로 찾는다.
-const DEFAULT_PATHEXT = ".COM;.EXE;.BAT;.CMD";
-
-function pathextOf(env: DetectPorts["env"]): string[] {
-  return (env.get("PATHEXT") || DEFAULT_PATHEXT)
-    .split(";")
-    .filter((ext) => ext !== "")
-    .map((ext) => ext.toLowerCase());
-}
-
 // probe가 끝난 모양이다. exit가 null이면 시간 안에 끝나지 않았다.
 export type ProbeOutput = { exit: number | null; text: string };
 
@@ -103,7 +96,9 @@ export function discover(
       .map((dir) => ({ dir, source: "PATH" })),
     ...fallbackDirs(platform, home, ports.env),
   ];
-  const exts = win ? pathextOf(ports.env) : [""];
+  const exts = win
+    ? windowsExecutableExtensions(ports.env.get("PATHEXT"))
+    : [""];
   const candidates: HarnessCandidate[] = [];
   for (const { dir, source } of dirs) {
     for (const [name, ext] of adapter.commands.flatMap((one) =>

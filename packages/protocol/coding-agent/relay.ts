@@ -10,12 +10,8 @@ import { terminalProjectSchema } from "./terminals.ts";
 // `acp/snapshot`·`acp/send`·`AcpUpdated`로 읽고 쓴다.
 
 // switch가 지금 막힌 까닭이다. no_session: CLI session id를 몰라 GUI로 다시 열 수 없다. not_running: 터미널에 GUI가 되는 coding
-// agent가 돌지 않는다. unsupported_os: 이 OS에서 GUI 전환을 못 한다.
-const switchBlockedSchema = z.enum([
-  "no_session",
-  "not_running",
-  "unsupported_os",
-]);
+// agent가 돌지 않는다.
+const switchBlockedSchema = z.enum(["no_session", "not_running"]);
 
 export const codingSessionSchema = z.strictObject({
   session: idSchema("ses"),
@@ -94,7 +90,7 @@ export const codingSessionsSwitchPlan = defineRead({
 
 // 탭의 view를 바꾼다. 도는 turn이 끊기고 desktop 탭도 바뀌는 일이라 사람이 확인한 뒤에만 부른다: `confirmed: true`가 없으면
 // `invalid_input`이다. 이미 그 view거나, 사람이 본 `stops` 계획과 지금 멈출 일이 다르면 conflict다. 바꾸지 못하면
-// `details.reason`(no_session|not_running는 invalid_input, unsupported_os|failed는 unavailable, stale_plan은
+// `details.reason`(no_session|not_running는 invalid_input, failed|failed_after_stop은 unavailable, stale_plan은
 // conflict)이다. 같은 key는 한 번만 바꾼다.
 export const codingSessionsSwitch = defineMemory({
   resource: "coding_sessions",

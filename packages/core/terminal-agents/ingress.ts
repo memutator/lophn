@@ -42,9 +42,10 @@ export type IngressDeps = {
   onGui(hook: RoutedHook): void;
 };
 
-export function createHookIngress(
-  deps: IngressDeps,
-): TerminalHooks & { handleLine(line: string): void } {
+export function createHookIngress(deps: IngressDeps): TerminalHooks & {
+  terminalForKey(key: string): string | undefined;
+  handleLine(line: string): void;
+} {
   const routes = new Map<string, { terminal_ref: string }>();
   // key를 준 env. bind 전에는 어느 터미널의 것인지 모른다.
   const issued = new Map<string, Record<string, string>>();
@@ -72,6 +73,7 @@ export function createHookIngress(
       envs.delete(terminalRef);
     },
     envOf: (terminalRef) => envs.get(terminalRef) ?? null,
+    terminalForKey: (key) => routes.get(key)?.terminal_ref,
     handleLine(line) {
       if (new TextEncoder().encode(line).length > deps.maxBytes) return;
       let value: unknown;

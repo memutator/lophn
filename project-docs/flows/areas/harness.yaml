@@ -1649,6 +1649,39 @@ flows:
     refs: [P6]
     docs: [architecture/terminal-agent.md, architecture/coding-agent.md]
 
+  - id: harness-cli-process
+    title: core와 plugin이 설치된 harness CLI를 같은 규칙으로 띄우고 종료한다
+    actor: system
+    entries: [system:harness-cli-process]
+    boundary: [core, harness-host-core]
+    code: [packages/base/os/cli-command.ts, packages/base/os/tree.ts, packages/core/supervision/responsiveness/cli-processes.ts, packages/core/terminal-agents/spawner.ts, packages/core/plugins/harness/spawn.ts]
+    steps:
+      - "core와 plugin backend가 login env에 adapter의 env를 얹고 지정된 cwd에서 실행한다. Windows에서는 PATH와 PATHEXT로 찾고 표준 npm shim이면 launcher의 대상과 실행 인자로 푼다. 사용자 batch는 cmd.exe로 실행한다"
+      - "명령을 못 찾은 것과 찾았지만 실행에 실패한 것을 구분해 adapter에 전한다"
+      - "run이나 host를 닫을 때 POSIX process group 또는 Windows PID 아래 process tree를 끈다"
+    outcomes:
+      - id: resolved
+        when: "Windows에서 실행 파일을 찾았다. npm shim이면 shell을 거치지 않고 원래 인자를 그대로 넘긴다"
+        observe: [process:cli-run]
+      - id: missing
+        code: not_found
+        when: "실행할 명령이 없다"
+        observe: [response]
+      - id: start-failed
+        code: unavailable
+        when: "실행 파일이나 launcher를 찾았지만 읽지 못하거나, 대상이 없거나, 실행에 실패했다"
+        observe: [response]
+      - id: invalid-input
+        code: invalid_input
+        when: "Windows의 사용자 batch에 줄바꿈이나 NUL이 들어 있다"
+        observe: [response]
+      - id: stopped
+        when: "종료 시 process tree에 신호를 보냈다"
+        observe: [process:cli-run]
+    crosses_process: false
+    risk: [sandbox]
+    docs: [architecture/platform.md, architecture/harness-gui.md]
+
   - id: harness-gui-open
     title: 터미널 탭에서 claude --gui 등을 치면 탭을 GUI 채팅 화면으로 바꾼다
     actor: person
@@ -1855,6 +1888,34 @@ flows:
     docs: [architecture/terminal-agent.md]
 
   # ---- harness GUI: 사람이 채팅 화면에서 하는 일 ----
+  - id: harness-tui-launch
+    title: 터미널 셸의 launcher가 같은 탭에 CLI를 띄운다
+    actor: system
+    entries: [system:harness-tui-launch]
+    uses: [cli:hook]
+    boundary: [core, harness-host-core]
+    code:
+      - packages/core/terminal-agents/tui-launch.ts
+      - packages/core/terminal-agents/hook-socket.ts
+      - packages/coding-agent/local/hook.ts
+      - packages/cli/tui-launch.ts
+    steps:
+      - "core는 현재 터미널 generation에 일회용 ID를 묶고 셸에 __lophn_tui와 ID만 친다"
+      - "launcher가 hook socket으로 탭 key와 ID를 보낸다. core가 둘과 generation을 확인하고 한 번만 실행 파일, 인자, env를 돌려준다"
+      - "launcher가 CLI에 터미널 입출력을 넘긴다. 시작을 확인하면 core에 알리고, CLI가 끝나면 연결을 닫아 shell prompt로 돌아간다"
+    outcomes:
+      - id: started
+        observe: [process:cli-tui]
+      - id: ignored
+        when: "다른 탭의 key와 ID가 섞였거나, 이미 쓴 ID거나, 그 터미널이 다시 시작됐다"
+        observe: [response]
+      - id: failed
+        when: "셸이 응답하지 않거나 CLI를 시작하지 못했다"
+        observe: [response]
+    risk: [secret]
+    crosses_process: true
+    docs: [architecture/harness-gui.md]
+
   - id: harness-gui-toggle
     title: 터미널 탭 머리의 toggle로 GUI와 TUI를 오간다
     actor: person
@@ -1868,9 +1929,9 @@ flows:
       - packages/core/harness-gui/messages/
     steps:
       - "탭의 단추와 ⋯ 메뉴의 Open as chat·Open in terminal은 그 터미널의 coding session(`coding_sessions/list`)에 `handoff`가 있을 때 선다(GUI가 되는 harness. plugin harness 포함). 이름은 그 컴퓨터의 `coding_agents/list`다. 바꿀 수 없으면(switch.blocked) 단추가 disabled이고 이유가 tooltip이다"
-      - "handoff가 shared(Codex, OpenCode)면 묻지 않는다. restart(Claude, omp, Antigravity)면 `coding_sessions/switch_plan`으로 멈출 일(도는 turn, task, 줄 선 메시지)을 읽어 modal(harness-gui-restart-modal)로 확인받는다"
+      - "이미 같은 server에 붙은 shared 대화면 묻지 않는다. restart(Claude, omp, Antigravity, 직접 시작한 TUI에서 처음 GUI로 가는 shared harness)면 `coding_sessions/switch_plan`으로 멈출 일(도는 turn, task, 줄 선 메시지)을 읽어 modal(harness-gui-restart-modal)로 확인받는다"
       - "확인하면 `coding_sessions/switch{to, confirmed, key}`를 부른다(coding-session-switch). core가 CLI를 끄고 다른 쪽으로 다시 띄우거나 view만 바꾸고, 목록이 바뀌면 모든 창(과 폰)의 탭이 따라간다"
-      - "GUI에서 TUI로 가며 줄에 남은 메시지의 글은 입력칸에 되돌려 놓는다(첨부는 잃는다)"
+      - "restart에서 앞 CLI가 끝나면 줄에 남은 메시지의 글을 입력칸에 되돌려 놓는다. 실패 뒤 GUI를 다시 열 때도 같다(첨부는 잃는다)"
       - "core는 adapter를 메시지 계약(`harness.*`)으로 부른다. 내장 adapter도 process 없이 같은 계약(`messages/`의 loopback)을 쓰고, 그 run의 session id·TUI 명령·도는 일은 harness 쪽이 바뀔 때 미는 마지막 값을 core가 읽는다"
     outcomes:
       - id: to-tui
@@ -1967,7 +2028,7 @@ flows:
       - packages/protocol/coding-agent/relay.ts
     steps:
       - "list는 core가 가진 터미널 가운데 coding agent가 도는 것(tracker가 runtime에 실은 agent나 GUI handle)마다 한 줄이다(project로 거를 수 있다). GUI view의 줄은 handle의 제목·CLI session·turn 단계를 쓴다. 목록은 shell 연결과 상관없고 shell은 /host-link가 열려 있으면 attached다"
-      - "switch는 GUI면 null이다. TUI면 Windows는 unsupported_os, GUI handle이 있으면 null, foreground TUI나 handoff가 없으면 not_running, CLI session id가 없으면 no_session이다"
+      - "switch는 GUI면 null이다. TUI면 GUI handle이 있으면 null, foreground TUI나 handoff가 없으면 not_running, CLI session id가 없으면 no_session이다"
       - "switch_plan은 TUI면 to gui(도는 turn은 목록의 running), GUI면 to tui(handle의 도는 turn, 도는 task 수, 줄 선 메시지 수)다"
       - "cli_sessions는 그 터미널의 GUI run이 이 폴더에서 가진 지난 CLI session(최근 순), rewind_preview는 그 사람 메시지로 rewind하면 되돌아갈 file이다. handle이나 run이 없으면 빈 목록과 null이다"
     outcomes:
@@ -1997,9 +2058,9 @@ flows:
     steps:
       - "입력에 confirmed: true가 없으면 schema에서 invalid_input이고 view를 바꾸지 않는다. 사람 자격만 부른다"
       - "같은 key는 한 번만 바꾼다(바꾸는 중이거나 성공한 것의 답을 준다. 실패한 key는 잊어 다시 부를 수 있다)"
-      - "session이 목록에 없으면 not_found, 이미 그 view면 conflict, Windows면 unavailable(unsupported_os)이다"
-      - "to gui: handle이 있으면(shared 대화) view만 바꾼다. 없으면 foreground TUI가 GUI가 되는 harness이고 session id를 알아야 한다(아니면 invalid_input의 not_running, no_session). GUI handler가 아직 준비되지 않았으면 unavailable(failed)이다. extension은 TUI를 먼저 끈 뒤 adapter를 시작하고, run이 서지 않으면 core가 handle을 닫아 unavailable(failed)이며 TUI는 그대로 남는다"
-      - "to tui: extension이 TUI로 돌린다(restart는 handle을 닫고, shared는 handle을 남기고 view만 바꾼다). 던지면 unavailable(failed)이다"
+      - "session이 목록에 없으면 not_found, 이미 그 view면 conflict다"
+      - "to gui: handle이 있으면(shared 대화) view만 바꾼다. 없으면 foreground TUI가 GUI가 되는 harness이고 session id를 알아야 한다(아니면 invalid_input의 not_running, no_session). GUI handler가 아직 준비되지 않았으면 unavailable(failed)이다. extension은 TUI에 종료 입력을 보내고 종료를 확인한 뒤 adapter를 시작한다. run이 서지 않으면 core가 handle을 닫아 unavailable(failed)로 답한다"
+      - "to tui: 필요하면 launcher가 CLI를 시작하고 core가 확인한 뒤 view를 바꾼다. restart는 먼저 GUI CLI가 끝나기를 기다리고 TUI가 서면 handle을 닫는다. 오류면 unavailable이다. 앞 CLI가 끝난 뒤 GUI를 다시 열었으면 failed_after_stop으로 draft 복구를 알린다"
       - "바뀌면 StateChanged {coding_sessions}가 나간다(coding-session-sync)"
     outcomes:
       - id: switched
@@ -2025,7 +2086,7 @@ flows:
         observe: [response]
       - id: unavailable
         code: unavailable
-        when: "unsupported_os·failed다"
+        when: "CLI 종료나 TUI 시작을 확인하지 못했거나 adapter가 지금 전환할 수 없다는 이유를 돌려줬다"
         observe: [response]
     crosses_process: true
     risk: [permission]
@@ -4394,30 +4455,25 @@ flows:
       - "opencode의 inbox 경로와 omp의 사람 글 경로는 테스트가 없다"
 
   - id: harness-gui-opencode-secret
-    title: "opencode GUI의 탭 전용 server 비밀번호를 spawn env와 0600 file에만 둔다"
+    title: "OpenCode server와 TUI가 같은 비밀번호를 자신의 process env로 받는다"
     actor: shell
     uses: [harness-gui-open:opened]
     boundary: [harness-host-core]
     code:
       - packages/core/harness-gui/opencode.ts
-    when: "opencode adapter만 있다. 탭 전용 server를 띄울 때다"
+      - packages/core/terminal-agents/tui-launch.ts
+      - packages/cli/tui-launch.ts
+    when: "OpenCode adapter가 탭 전용 server를 띄운 뒤 그 탭을 TUI로 바꾼다"
     steps:
-      - "opencode adapter가 탭 전용 server를 띄울 때 비밀번호를 id 생성기로 만든다"
-      - "비밀번호는 spawn env의 OPENCODE_PASSWORD에만 넣는다. 같은 값을 mkdtemp로 만든 폴더 안의 password file에 쓴다"
-      - "TUI 명령 글에는 비밀번호가 없다. 파일을 읽는 명령 치환만 든다"
-      - "GUI를 멈추거나 시작이 실패하면 그 file을 지운다"
+      - "OpenCode adapter가 탭 전용 server의 비밀번호를 id 생성기로 만들고 spawn env의 OPENCODE_PASSWORD에 넣는다"
+      - "TUI는 launcher가 부른다. 같은 비밀번호를 TUI 자식 env에만 넣고 server 주소와 session id는 argv에 넣는다"
     outcomes:
-      - id: kept-in-file
-        when: "server를 띄우고 비밀번호 file을 썼다"
-        observe: ["disk:<os tmp>/lophn-opencode-*/password", process:cli-gui]
-      - id: removed
-        when: "GUI handle이 닫히거나 시작이 실패해 password file을 지웠다"
-        observe: ["disk:<os tmp>/lophn-opencode-*/password"]
+      - id: in-child-env
+        when: "server와 TUI 모두 같은 값으로 연결한다"
+        observe: [process:cli-gui, process:cli-tui]
     crosses_process: true
     risk: [secret]
     docs: [architecture/harness-gui.md]
-    unclear:
-      - "0600 mode는 테스트가 단정하지 않는다(테스트의 fake writeSecret이 가린다). 실제 mode는 코드 읽기로만 확인했다"
 
   - id: harness-gui-cli-env
     title: "GUI가 띄우는 CLI의 env에서 상위 session 표지는 빼고 provider key와 탭의 hook env는 남긴다"

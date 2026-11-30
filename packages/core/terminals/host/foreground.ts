@@ -19,9 +19,9 @@ const MAX_ARG_CHARS = 32768;
 
 /**
  * Linux에서 PTY foreground process group의 id(tpgid). foreground가 shell 자신이거나 읽지 못하면 null이다.
- * 비 Linux는 읽는 길이 없어 null이다(signal을 보낼 수 없다).
+ * 비 Linux는 null이다.
  */
-export function foregroundGroupOf(
+function foregroundGroupOf(
   deps: Pick<ForegroundDeps, "pid" | "platform" | "readFile">,
 ): number | null {
   try {

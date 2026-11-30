@@ -20,6 +20,8 @@ import {
   TERMINAL_HOOK_ENV,
   terminalHookEnvSchema,
   terminalHookLineSchema,
+  terminalTuiCommandSchema,
+  terminalTuiIdSchema,
 } from "../../protocol/coding-agent/mod.ts";
 import type { LocalCommand, LocalContext } from "./types.ts";
 
@@ -105,10 +107,77 @@ function shortened(payload: unknown): unknown {
   );
 }
 
+async function runTuiHook(
+  id: unknown,
+  ctx: LocalContext,
+): Promise<Result<void>> {
+  const target = terminalHookOf(ctx.env);
+  const launch = terminalTuiIdSchema.safeParse(id);
+  if (target === null || !launch.success || ctx.launchTui === undefined) {
+    return err({
+      code: "invalid_input",
+      message: "A TUI launch requires a request from this terminal tab.",
+    });
+  }
+  const failed = (): Result<never> =>
+    err({
+      code: "unavailable",
+      message: "The terminal tab did not send a TUI launch command.",
+    });
+  const socket = connect({ path: target.socket });
+  const disconnected = new AbortController();
+  socket.once("close", () => disconnected.abort());
+  socket.on("error", () => socket.destroy());
+  socket.setTimeout(3_000, () => socket.destroy());
+  try {
+    const command = await new Promise<unknown>((resolve) => {
+      let received = "";
+      socket.once("close", () => resolve(undefined));
+      socket.once("connect", () =>
+        socket.write(
+          `${JSON.stringify({ key: target.key, launch: launch.data })}\n`,
+        ),
+      );
+      socket.setEncoding("utf8");
+      socket.on("data", function read(chunk: string) {
+        received += chunk;
+        if (received.length > HOOK_PAYLOAD_MAX_BYTES) {
+          socket.destroy();
+          return;
+        }
+        const end = received.indexOf("\n");
+        if (end === -1) return;
+        socket.off("data", read);
+        socket.setTimeout(0);
+        try {
+          resolve(JSON.parse(received.slice(0, end)));
+        } catch {
+          resolve(undefined);
+        }
+      });
+    });
+    const parsed = terminalTuiCommandSchema.safeParse(command);
+    if (!parsed.success) return failed();
+    let status: Result<void> = failed();
+    await ctx.launchTui(parsed.data, disconnected.signal, (result) => {
+      status = result;
+      socket.write(`${JSON.stringify(result.ok ? { ok: true } : result)}\n`);
+    });
+    await new Promise<void>((resolve) => {
+      if (socket.destroyed) resolve();
+      else socket.end(resolve);
+    });
+    return status;
+  } finally {
+    socket.destroy();
+  }
+}
+
 async function runHook(
   input: Record<string, unknown>,
   ctx: LocalContext,
 ): Promise<Result<unknown, LophnError>> {
+  if (input.harness === "tui") return runTuiHook(input.event, ctx);
   const rawStdout = hookStdout(String(input.harness), String(input.event));
   // 빈 문자열("")은 stdout에 아무것도 쓰지 않아야 하므로 undefined로 넘긴다(CLI output은 ""을 `""\n`으로 찍는다).
   const stdout = rawStdout === null || rawStdout === "" ? undefined : rawStdout;
@@ -201,9 +270,9 @@ export const HOOK_COMMANDS: readonly LocalCommand[] = [
     name: "hook",
     summary: "Forward a harness hook event to the terminal hook socket",
     description:
-      "Called by a harness hook with the event payload as JSON on stdin. Writes one line to the terminal's hook socket and never calls core. Does nothing when LPN_TERMINAL_HOOK is not set.",
+      "Forwards harness hook JSON to the terminal socket. The terminal shell uses hook tui <id> to run a one-time TUI launch received over that socket.",
     input: z.strictObject({
-      harness: harnessIdSchema,
+      harness: z.union([harnessIdSchema, z.literal("tui")]),
       event: z.string().min(1).max(HOOK_EVENT_MAX_CHARS),
     }),
     positional: ["harness", "event"],

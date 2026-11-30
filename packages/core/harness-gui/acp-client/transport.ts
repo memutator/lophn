@@ -50,6 +50,7 @@ export type JsonRpcTransportOptions = {
 
 export type JsonRpcTransport = {
   readonly pid: number | undefined;
+  startError(): CliProcess["startError"];
   readonly exited: boolean;
   readonly gone: Promise<void>;
   stderrTail(): string;
@@ -342,6 +343,7 @@ export function createJsonRpcTransport(
     get pid() {
       return proc.pid;
     },
+    startError: () => proc.startError,
     get exited() {
       return exited;
     },

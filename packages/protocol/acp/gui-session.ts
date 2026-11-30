@@ -2,6 +2,7 @@
 // shell main tsc도 읽는 file이라 schema(zod)는 두지 않고 type만 import한다.
 
 import type { Clock } from "../../base/clock.ts";
+import type { LophnError } from "../../base/errors.ts";
 import type { IdSource } from "../../base/id.ts";
 import type { Result } from "../../base/result.ts";
 import type {
@@ -33,6 +34,8 @@ export type HarnessCatalogResult = {
 
 export type CliProcess = {
   readonly pid: number | undefined;
+  /** 실행 파일 부재와 찾은 뒤의 실행 실패를 구분한다. 시작에 성공하면 없다. */
+  readonly startError?: Promise<LophnError>;
   write(text: string): void;
   /** stdin을 닫는다. stdin이 끝나기를 기다리는 CLI(`codex exec`)가 있다. */
   end(): void;
@@ -83,7 +86,6 @@ export type AcpTerminal = {
   sessionId(): string | null;
   /** PTY에 글을 친다(사람이 친 것과 같다). 줄을 보내려면 `\r`을 붙인다. */
   type(text: string): void;
-  signal(signal: "SIGINT" | "SIGTERM"): void;
   /** foreground process가 끝나면 불린다(shell prompt로 돌아왔다). 돌려받은 함수로 그만 듣는다. */
   onForegroundExit(listener: () => void): () => void;
   /**
@@ -91,6 +93,20 @@ export type AcpTerminal = {
    * 메시지에 그 경로의 `file://` resource_link를 싣는다. PNG·JPEG·GIF·WebP가 아니거나 못 쓰면 null이다.
    */
   writeImage(image: { name: string; data: Uint8Array }): Promise<string | null>;
+};
+
+/** TUI launcher에 넘기는 값. env는 자식 CLI에만 얹고 cwd가 없으면 shell의 cwd를 쓴다. */
+export type TuiLaunch = {
+  command: string;
+  args: readonly string[];
+  env?: Record<string, string>;
+  cwd?: string;
+};
+export type TuiCommand = TuiLaunch | { reason: string };
+
+/** 실행은 core가 전환을 확정한 뒤 한다. Adapter는 TUI 실행 값만 돌려준다. */
+export type AcpLaunchTerminal = AcpTerminal & {
+  launch(command: TuiLaunch, sessionId: string | null): Promise<Result<void>>;
 };
 
 /**
@@ -105,13 +121,13 @@ export type HarnessGuiCarry = {
   args?: readonly string[];
 };
 
-/** 도는 CLI 하나. restart는 `stop()`이 끝난 뒤 `tuiCommand()`를 치고, shared는 `stop()` 없이 친다. */
+/** 도는 CLI 하나. restart는 `stop()`이 끝난 뒤 launcher를 부르고, shared는 `stop()` 없이 부른다. */
 export type HarnessGuiRun = {
   /** process가 끝날 때까지 기다린다. */
   stop(): Promise<void>;
   /** 그 session을 TUI로 이을 명령. restart는 resume과 넘길 flag, shared는 같은 server에 붙는 client다.
-   * 값만 돌려준다(publish·commit 금지): shared는 serve가 publish마다 읽어 core에 밀어서, 여기서 publish하면 끝없이 돈다. */
-  tuiCommand(): string;
+   * 지금 열 수 없으면 reason을 낸다. stop 전후와 publish 중에 읽으므로 부수 효과 없이 값을 돌려준다. */
+  tuiCommand(): TuiCommand;
   /** 그 CLI 자신의 session id. 모르면 null. */
   sessionId(): string | null;
   /** 다음 run이 이어 갈 값. 그 값을 CLI가 session에 남기는 harness(Codex, OpenCode, omp)는 두지 않는다. */
@@ -130,11 +146,11 @@ export type HarnessGuiRun = {
 // 밖(plugin)이 채우는 계약이라 process를 건너는 메시지(`plugins/harness.ts`)로도 같은 모양이다. `handoff`가 탭 전환 길을 정한다.
 // - restart (claude, omp, antigravity): CLI가 session을 한 번에 한 쪽만 쥔다.
 //   GUI → TUI: `run.running()`이 turn이나 task를 말하면 modal → `await run.stop()`(process가 끝날 때까지)
-//     → `terminal.type(run.tuiCommand() + "\r")`.
+//     → 최신 `run.tuiCommand()`로 launcher를 부른다.
 //   TUI → GUI: `terminal.state()`가 running·waiting이면 modal → `await adapter.exitTui(terminal)`
 //     → `start({terminal, resume: terminal.sessionId()})`.
 // - shared (codex, opencode): `start`가 탭 전용 server와 GUI를 띄우고 TUI는 그 server에 붙는 client다.
-//   GUI → TUI: `terminal.state()`가 `shell`(PTY에 TUI client가 없다)일 때만 `terminal.type(run.tuiCommand() + "\r")`,
+//   GUI → TUI: `terminal.state()`가 `shell`(PTY에 TUI client가 없다)일 때만 launcher를 부르고,
 //     그 밖에는 화면만 바꾼다. `stop()`은 부르지 않는다.
 //   TUI로 시작한 대화를 처음 GUI로 넘길 때는 restart와 같이 `exitTui` 뒤 `start({resume})`다.
 export type HarnessGuiAdapter = {
@@ -190,7 +206,7 @@ export type HarnessGuiAdapter = {
  * `args`는 함께 넘긴 CLI flag다.
  */
 export type AcpTabRequest = {
-  terminal: AcpTerminal | null;
+  terminal: AcpLaunchTerminal | null;
   /** run과 carry를 구분하는 열쇠. 탭이면 `terminal.id`를 쓰고, background면 호출한 쪽이 준다(`bg:<session>`). */
   key?: string;
   /** CLI를 띄울 작업 폴더. 탭이면 `terminal.cwd`를 쓰고, background면 호출한 쪽이 준다. */

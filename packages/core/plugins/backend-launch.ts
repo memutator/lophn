@@ -1,5 +1,7 @@
-import { fork } from "node:child_process";
+import { execFile, fork, spawn } from "node:child_process";
 import { createInterface } from "node:readline";
+import { promisify } from "node:util";
+import { nodeTreeDeps, signalAttachedTree } from "../../base/os/mod.ts";
 import { platformEntry } from "../install-and-update/mod.ts";
 import {
   type BackendChild,
@@ -50,8 +52,34 @@ export function nodeLaunchBackend(
           }
         });
       },
-      kill: () => {
-        child.kill("SIGKILL");
+      async kill() {
+        if (
+          child.pid === undefined ||
+          child.exitCode !== null ||
+          child.signalCode !== null
+        )
+          return;
+        const result = await signalAttachedTree(
+          child.pid,
+          "SIGKILL",
+          process.platform,
+          {
+            ...nodeTreeDeps(spawn),
+            list: async () =>
+              (
+                await promisify(execFile)("ps", ["-A", "-o", "pid=,ppid="], {
+                  timeout: 1000,
+                })
+              ).stdout,
+          },
+        );
+        if (
+          result === "failed" &&
+          child.exitCode === null &&
+          child.signalCode === null
+        ) {
+          child.kill("SIGKILL");
+        }
       },
     };
   };

@@ -1,7 +1,7 @@
 id: windows-hook-cmd-tui-toggle
 title: "Windows에서 GUI↔TUI toggle이 없다(TUI 끄기 signal 없음)"
 kind: bug
-status: open
+status: fixed
 topic: platform
 modules: [packages/core/terminals, packages/core/terminal-agents]
 now: |
@@ -12,3 +12,7 @@ impact: |
   Windows에서 GUI↔TUI toggle을 쓸 수 없다.
 fix: |
   - TUI 끄기는 signal 대신 ConPTY에 Ctrl+C를 쓰거나 그 process tree를 끄는 방식으로 구현한다. 그 전까지는 `architecture/platform.md` 지키는 것 4("반쯤 도는 채로 두지 않는다")대로 Windows에서 toggle이 없음을 보인다.
+
+closed: |
+  CLI 종료 입력과 터미널 launcher로 Windows 전환 차단을 제거했다. Linux에서 launcher 연결과 실제 Codex TUI 전환을 확인했다. Windows 설치본과 ConPTY 실기 확인은 WINDOWS-CHECKLIST.md에 남겼다.
+guard: 'packages/core/terminal-agents/gui_test.ts의 "TUI launch is bound to one terminal generation and keeps env out of PTY input"'

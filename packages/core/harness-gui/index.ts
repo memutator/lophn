@@ -3,14 +3,15 @@
 // 어느 process를 끄고 띄우는지는 adapter의 `handoff`가 정한다(`protocol/acp/gui-session.ts`의 `HarnessGuiAdapter` toggle 흐름). 이 file이 그 순서를 지킨다.
 import type { Clock } from "../../base/clock.ts";
 import type { IdSource } from "../../base/id.ts";
+import { redactCredentials } from "../../base/telemetry/log.ts";
 import type {
+  AcpLaunchTerminal,
   AcpSessionHandle,
   AcpTabRequest,
   AcpTerminal,
   CliSpawn,
   ExtensionAcp,
 } from "../../protocol/acp/mod.ts";
-import { redactCredentials } from "../../base/telemetry/log.ts";
 import {
   HARNESS_GUI_ADAPTERS,
   type HarnessGuiAdapter,
@@ -63,7 +64,10 @@ function within<T>(ms: number, work: Promise<T>, otherwise: T): Promise<T> {
 
 /** 실행 중인 ACP handle 하나(탭 GUI 또는 background). `run`은 adapter가 시작을 마친 뒤에야 있다. */
 type Tab = {
-  terminal: AcpTerminal | null;
+  terminal: AcpLaunchTerminal | null;
+  request: AcpTabRequest;
+  transition: boolean;
+  clientSession: string | null;
   adapter: HarnessGuiAdapter;
   session: AcpSessionHandle;
   run: HarnessGuiRun | null;
@@ -119,18 +123,45 @@ export function startHarnessGui(ctx: HarnessGuiDeps): () => void {
     });
   }
 
-  // shared run에서 CLI session id가 바뀌면(GUI의 fork, `/new`, fork하는 rewind) 그 server에 붙은 TUI client는 옛 session을
-  // 본다. client만 끄고 새 id로 붙는 명령을 다시 친다. server와 turn은 그대로 돈다. client가 없으면 다음 toggle이 새 명령을 친다.
+  async function stopTui(adapter: HarnessGuiAdapter, terminal: AcpTerminal) {
+    return within(
+      EXIT_WAIT_MS,
+      (async () => {
+        const ended = await adapter.exitTui(terminal);
+        if (!ended.ok) return ended.error;
+        return (await exited(terminal)) ? null : EXIT_TIMEOUT;
+      })(),
+      EXIT_TIMEOUT,
+    );
+  }
+
+  // shared run의 session id가 바뀌면 옛 client를 끝내고 최신 session에 다시 붙인다.
   async function followSession(tab: Tab): Promise<void> {
     const { run, terminal } = tab;
-    if (terminal === null) return;
-    const id = run?.sessionId() ?? null;
-    if (run === null || id === null || id === tab.seen) return;
-    const first = tab.seen === null;
+    if (run === null || terminal === null || tab.closed || tab.transition)
+      return;
+    const id = run.sessionId();
+    if (id === null || id === tab.seen) return;
     tab.seen = id;
-    if (first || terminal.state() === "shell") return;
-    terminal.signal("SIGTERM");
-    if (await exited(terminal)) terminal.type(`${run.tuiCommand()}\r`);
+    if (
+      tab.clientSession === null ||
+      tab.clientSession === id ||
+      terminal.state() === "shell"
+    )
+      return;
+    tab.transition = true;
+    try {
+      const error = await stopTui(tab.adapter, terminal);
+      if (error !== null || tab.closed) return;
+      const command = run.tuiCommand();
+      tab.seen = run.sessionId();
+      if (!("reason" in command)) {
+        const launched = await terminal.launch(command, tab.seen);
+        if (launched.ok) tab.clientSession = tab.seen;
+      }
+    } finally {
+      tab.transition = false;
+    }
   }
 
   async function gui(request: AcpTabRequest): Promise<void> {
@@ -157,6 +188,9 @@ export function startHarnessGui(ctx: HarnessGuiDeps): () => void {
     }
     const tab: Tab = {
       terminal,
+      request,
+      clientSession: null,
+      transition: false,
       adapter,
       session,
       run: null,
@@ -178,12 +212,8 @@ export function startHarnessGui(ctx: HarnessGuiDeps): () => void {
       // TUI가 foreground에 있으면(TUI → GUI) 먼저 끈다. 한 session을 두 process가 같이 쓰지 않는다.
       // tracker가 TUI를 떠나면 session id를 잊으므로 `resume`은 요청이 이미 들고 있다.
       if (terminal !== null && terminal.state() !== "shell") {
-        const ended = await within(EXIT_WAIT_MS, adapter.exitTui(terminal), {
-          ok: false as const,
-          error: EXIT_TIMEOUT,
-        });
-        if (!ended.ok) return fail(session, ended.error);
-        if (!(await exited(terminal))) return fail(session, EXIT_TIMEOUT);
+        const error = await stopTui(adapter, terminal);
+        if (error !== null) return fail(session, error);
       }
       if (tab.closed) return;
 
@@ -242,49 +272,75 @@ export function startHarnessGui(ctx: HarnessGuiDeps): () => void {
   async function tui(terminalId: string): Promise<void> {
     const tab = tabs.get(terminalId);
     if (tab === undefined || tab.terminal === null) return;
+    if (tab.transition)
+      throw new Error("The terminal is already switching sessions.");
     const { run, terminal } = tab;
-    if (tab.adapter.handoff === "restart") {
-      // CLI가 끝난 뒤에야 handle을 닫고 같은 session을 TUI로 잇는다.
-      tab.run = null;
-      keepCarry(terminalId, run);
-      let command: string | undefined;
-      if (run !== null) {
-        // 앞 process가 끝났는지 모르면 TUI를 띄우지 않는다(같은 session을 둘이 쓰지 않는다).
-        let rejected: unknown;
+    const restart = tab.adapter.handoff === "restart";
+    if (run === null) {
+      tab.session.close();
+      return;
+    }
+    let command = run.tuiCommand();
+    if ("reason" in command) throw new Error(command.reason);
+
+    tab.transition = true;
+    try {
+      if (terminal.state() !== "shell") {
+        if (restart)
+          throw new Error(
+            "A coding agent is already running in this terminal.",
+          );
+        if (tab.clientSession === null)
+          throw new Error(
+            "A different coding agent is running in this terminal.",
+          );
+        if (tab.clientSession === run.sessionId()) return;
+        const error = await stopTui(tab.adapter, terminal);
+        if (error !== null) throw new Error(error.message);
+        if (tab.closed) return;
+        command = run.tuiCommand();
+      }
+      if (restart) {
+        keepCarry(terminalId, run);
+        let stopFailure = "The coding agent did not stop in 8 seconds.";
         const stopped = await within(
           STOP_WAIT_MS,
           run.stop().then(
             () => true,
             (cause) => {
-              rejected = cause ?? "stop failed";
+              stopFailure = redactCredentials(
+                cause instanceof Error ? cause.message : String(cause),
+              );
               return false;
             },
           ),
           false,
         );
-        if (!stopped) {
-          tab.session.close();
-          throw new Error(
-            rejected === undefined
-              ? "The coding agent did not stop in 8 seconds, so the terminal view was not started."
-              : redactCredentials(
-                  rejected instanceof Error
-                    ? rejected.message
-                    : String(rejected),
-                ),
-          );
-        }
+        if (!stopped) throw new Error(stopFailure);
+        if (tab.closed) return;
+        tab.run = null;
         command = run.tuiCommand();
       }
-      tab.session.close();
-      if (command !== undefined && terminal.state() === "shell") {
-        terminal.type(`${command}\r`);
+
+      const id = run.sessionId();
+      const error =
+        "reason" in command
+          ? command.reason
+          : await terminal
+              .launch(command, id)
+              .then((result) => (result.ok ? null : result.error.message));
+      if (tab.closed) return;
+      if (error !== null) {
+        if (restart) {
+          // The GUI process has exited. Resume its session in chat if the shell could not start the TUI.
+          await gui({ ...tab.request, ...(id === null ? {} : { resume: id }) });
+        }
+        throw new Error(error);
       }
-      return;
-    }
-    // shared: TUI client가 이미 foreground에 있으면 화면만 바뀐다. handle과 server는 그대로다.
-    if (run !== null && terminal.state() === "shell") {
-      terminal.type(`${run.tuiCommand()}\r`);
+      if (restart) tab.session.close();
+      else tab.clientSession = id;
+    } finally {
+      tab.transition = false;
     }
   }
 

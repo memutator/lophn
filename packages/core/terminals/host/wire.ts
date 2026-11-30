@@ -48,13 +48,6 @@ export type HostRequest =
     }
   /** 폰이 잡은 크기를 놓는다(크기는 그대로). desktop 탭이 칸에 다시 맞춘다. */
   | { type: "release"; terminal_ref: string; generation: number }
-  | {
-      type: "signal";
-      terminal_ref: string;
-      generation: number;
-      /** foreground process group에 보낸다. SIGKILL은 없다(대화 기록을 덜 쓴 채 끊지 않는다). */
-      signal: "SIGINT" | "SIGTERM";
-    }
   | { type: "close"; terminal_ref: string; generation: number }
   | { type: "restart"; terminal_ref: string; generation: number }
   | { type: "snapshot"; terminal_ref: string; after_seq?: number }

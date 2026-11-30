@@ -33,7 +33,6 @@ type Run = {
   closers: Array<() => void>;
   closed: boolean;
   run: HarnessGuiRun | null;
-  tuiCommand: string;
   // core에 마지막으로 민 값(JSON). 바뀐 것만 다시 민다.
   pushed: string;
 };
@@ -79,12 +78,6 @@ export function serveHarness(
       sessionId: () => terminal.info.session_id,
       type: (text) =>
         peer.send({ type: "harness.terminal_type", terminal: info.id, text }),
-      signal: (signal) =>
-        peer.send({
-          type: "harness.terminal_signal",
-          terminal: info.id,
-          signal,
-        }),
       onForegroundExit(listener) {
         terminal.exits.add(listener);
         return () => void terminal.exits.delete(listener);
@@ -123,8 +116,7 @@ export function serveHarness(
       type: "harness.run",
       run: id,
       session_id: run.sessionId(),
-      tui_command:
-        adapter.handoff === "shared" ? run.tuiCommand() : state.tuiCommand,
+      tui_command: run.tuiCommand(),
       running: run.running(),
       carry,
     } as const;
@@ -183,7 +175,6 @@ export function serveHarness(
       closers: [],
       closed: false,
       run: null,
-      tuiCommand: "",
       pushed: "",
     };
     runs.set(id, state);
@@ -281,11 +272,7 @@ export function serveHarness(
             const run = state.run;
             if (run !== null) {
               await run.stop();
-              // restart는 GUI process가 종료된 뒤에만 TUI를 이을 수 있다.
-              if (adapter.handoff === "restart") {
-                state.tuiCommand = run.tuiCommand();
-                refresh(message.run, state);
-              }
+              refresh(message.run, state);
             }
             return ok(null);
           } finally {

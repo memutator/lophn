@@ -87,12 +87,6 @@ export type Terminals = {
     text: string,
     options: { generation?: number; human: boolean },
   ): Promise<Result<void>>;
-  // foreground process group에 보낸다. foreground가 shell이면 아무 일도 없다.
-  signal(
-    terminal: string,
-    generation: number,
-    signal: "SIGINT" | "SIGTERM",
-  ): Promise<Result<void>>;
   // remote면 폰이 잡은 크기(`remote_size`)이고, 아니면 보이는 칸의 크기라 폰이 잡은 크기를 놓는다.
   resize(
     terminal: string,

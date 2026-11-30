@@ -1,0 +1,24 @@
+id: harness-gui-platform
+version: 0.23.218
+platform_note: none
+title: "터미널 launcher와 공통 CLI 실행 규칙으로 harness GUI와 TUI를 잇는다"
+modules:
+  - packages/base
+  - packages/cli
+  - packages/coding-agent
+  - packages/core/harness-gui
+  - packages/core/plugins
+  - packages/core/terminal-agents
+  - packages/core/terminals
+  - packages/protocol
+change: |
+  - GUI→TUI는 탭과 터미널 generation에 묶인 일회용 ID로 launcher를 부른다. CLI 실행 값과 secret은 hook socket으로 전달하고 child env에만 얹는다.
+  - TUI→GUI는 CLI의 기본 종료 입력을 쓰고 종료를 확인한다. Windows 전환 차단과 PTY signal 요청을 제거했다.
+  - core와 plugin은 Windows PATHEXT, npm shim 인자 전달, process tree 종료 규칙을 같이 쓴다. CLI를 못 찾은 경우와 실행에 실패한 경우를 나눠 알린다.
+  - Codex의 모델 목록과 탭 없는 실행은 stdio를 쓴다. 탭의 GUI와 TUI는 인증된 loopback WebSocket으로 같은 app-server에 붙는다.
+  - plugin 계약을 3.0.0으로 올렸다. Backend adapter의 tuiCommand는 실행 값 또는 전환 불가 사유를 반환한다.
+why: |
+  Windows에서 npm launcher를 실행하고, 기존 대화와 shared server의 turn을 유지한 채 같은 탭에서 GUI와 TUI를 오가기 위해서다.
+checklist:
+  - "Windows 실기는 WINDOWS-CHECKLIST.md의 Harness GUI 항목을 확인한다."
+  - "macOS와 fish에서 GUI→TUI→GUI를 오가며 같은 session, cwd, shell env를 확인한다."

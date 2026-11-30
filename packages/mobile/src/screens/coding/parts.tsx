@@ -77,8 +77,6 @@ export function blockedText(
       return t("mobile.coding.notice.blocked-no-session", { harness });
     case "not_running":
       return t("mobile.coding.notice.blocked-not-running");
-    case "unsupported_os":
-      return t("mobile.coding.notice.blocked-unsupported-os");
   }
 }
 

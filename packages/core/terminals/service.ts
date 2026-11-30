@@ -503,18 +503,6 @@ export function createTerminals(deps: {
       return done;
     },
 
-    async signal(terminal, generation, signal) {
-      const found = target(terminal, generation);
-      if (!found.ok) return found;
-      const reply = await supervisor.request({
-        type: "signal",
-        terminal_ref: terminal,
-        generation,
-        signal,
-      });
-      return reply.ok ? ok(undefined) : failed(reply.reason, reply.message);
-    },
-
     async resize(terminal, generation, size, options) {
       const found = target(terminal, generation);
       if (!found.ok) return found;

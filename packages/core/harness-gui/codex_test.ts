@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { mock, test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -7,7 +8,11 @@ import { manualClock } from "../../base/clock.ts";
 import { createIdSource } from "../../base/id.ts";
 import { seededRandom } from "../../base/random.ts";
 import type { AcpInput } from "../../protocol/acp/input.ts";
-import type { AcpSessionHandle, CliProcess } from "../../protocol/acp/mod.ts";
+import type {
+  AcpSessionHandle,
+  AcpTerminal,
+  CliProcess,
+} from "../../protocol/acp/mod.ts";
 import { EMPTY_ACP_STATE, reduceAcp } from "../../protocol/acp/reduce.ts";
 import type { AcpState, AcpUpdate } from "../../protocol/acp/state.ts";
 import { type CodexLink, createCodexAdapter } from "./codex.ts";
@@ -30,6 +35,9 @@ const recording = (name: string): Entry[] =>
     .split("\n")
     .map((line) => JSON.parse(line));
 
+const endpoint = "ws://127.0.0.1:43101";
+const capability = "fake-loopback-capability";
+
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 async function boot(
@@ -43,25 +51,55 @@ async function boot(
     launch?: { model?: string; options?: Record<string, string> };
     args?: readonly string[];
     apps?: Record<string, unknown>[];
+    tab?: true;
     /** core가 실제로 쓰는 길: 메시지 계약(serve·client)으로 감싼다. */
     builtin?: true;
   } = {},
 ) {
   const written: Wire[] = [];
-  let emit: (text: string) => void = () => {};
+  let read: (text: string) => void = () => {};
+  const emit = (text: string) => {
+    if (options.tab === true) {
+      read(text);
+      return;
+    }
+    const middle = Math.floor(text.length / 2);
+    read(text.slice(0, middle));
+    read(text.slice(middle));
+  };
   const link: CodexLink = {
     send: (text) => void written.push(JSON.parse(text)),
-    onMessage: (listener) => void (emit = listener),
+    onMessage: (listener) => void (read = listener),
     onClose() {},
     close() {},
   };
+  const terminal: AcpTerminal = {
+    id: "term_test",
+    cwd: "/work/startup",
+    harness: "codex",
+    env: {},
+    state: () => "shell",
+    sessionId: () => null,
+    type() {},
+    onForegroundExit: () => () => {},
+    writeImage: async () => null,
+  };
   const proc: CliProcess = {
     pid: 1,
-    write() {},
+    write: (text) => {
+      assert.ok(text.endsWith("\n"));
+      written.push(JSON.parse(text));
+    },
     end() {},
     kill() {},
-    onStdout() {},
-    onStderr() {},
+    onStdout: (listener) => void (read = listener),
+    onStderr(listener) {
+      if (options.tab === true) {
+        listener("warning: ws://127.0.0.1:1999 is not the bound address\n");
+        listener("  \x1b[2mlistening on:\x1b[0m \x1b[32mws://127.0.0.1:");
+        listener("43101\x1b[0m\r\n");
+      }
+    },
     onExit() {},
   };
   let state: AcpState = EMPTY_ACP_STATE;
@@ -77,14 +115,21 @@ async function boot(
   };
   const clock = manualClock(Date.UTC(2026, 10, 5));
   const codex = createCodexAdapter({
-    makeDir: () => "/tmp/lophn-codex-test",
-    removeDir() {},
-    connect: () => Promise.resolve(link),
+    token: () => {
+      assert.equal(options.tab, true);
+      return capability;
+    },
+    connect: async (url, token) => {
+      assert.equal(options.tab, true);
+      assert.equal(url, endpoint);
+      assert.equal(token, capability);
+      return link;
+    },
   });
   const adapter =
     options.builtin === true ? builtinGuiAdapter("codex", codex) : codex;
   const starting = adapter.start({
-    terminal: null,
+    terminal: options.tab === true ? terminal : null,
     cwd: "/work/startup",
     ...(options.resume === undefined ? {} : { resume: options.resume }),
     ...(options.forkFrom === undefined ? {} : { forkFrom: options.forkFrom }),
@@ -93,7 +138,27 @@ async function boot(
     ...(options.launch === undefined ? {} : { launch: options.launch }),
     ...(options.args === undefined ? {} : { args: options.args }),
     session,
-    spawn: () => proc,
+    spawn(command, args, spawnOptions) {
+      assert.equal(command, "codex");
+      const listen =
+        options.tab === true
+          ? [
+              "--listen",
+              "ws://127.0.0.1:0",
+              "--ws-auth",
+              "capability-token",
+              "--ws-token-sha256",
+              createHash("sha256").update(capability).digest("hex"),
+            ]
+          : ["--listen", "stdio://"];
+      assert.deepEqual(args.slice(0, 1 + listen.length), [
+        "app-server",
+        ...listen,
+      ]);
+      assert.equal(spawnOptions?.cwd, "/work/startup");
+      assert.ok(!Object.values(spawnOptions?.env ?? {}).includes(capability));
+      return proc;
+    },
     clock,
     ids: createIdSource({ clock, random: seededRandom(1) }),
   });
@@ -212,8 +277,8 @@ async function boot(
   };
   await t.play();
   const started = await starting;
-  assert.equal(started.ok, true);
-  return { t, adapter, run: started.ok ? started.value : undefined };
+  if (!started.ok) assert.fail(started.error.message);
+  return { t, adapter, run: started.value };
 }
 
 /** 녹화한 turn/start가 보낸 글과 clientUserMessageId. 이 값으로 보내야 echo가 우리 것으로 읽힌다. */
@@ -413,7 +478,7 @@ test("질문은 question_asked가 되고 답은 질문 id로 app-server에 간�
 });
 
 test("TUI 같은 다른 client가 보낸 메시지는 사람 메시지로 보이고 우리가 보낸 echo는 다시 그리지 않는다", async () => {
-  const { t } = await boot();
+  const { t } = await boot({ tab: true });
   t.append("foreign");
   await t.play();
   const users = t.state.items.flatMap((item) =>
@@ -548,8 +613,8 @@ test("rollout이 없는 thread의 resume은 실패하지 않고 새 thread를 �
 });
 
 // 0.23.216에서 core가 죽었다: shared run의 serve는 publish마다 tuiCommand()를 읽는데 그것이 알림을 publish해 끝없이 돌았다.
-test("첫 메시지 전에 start 뒤 publish가 와도 돌지 않고, 터미널 명령은 resume 대신 이유를 찍는다", async () => {
-  const { t, run } = await boot({ builtin: true });
+test("첫 메시지 전에는 전환을 거절하고 시작한 뒤에는 token을 env로 넘겨 같은 thread를 연다", async () => {
+  const { t, run } = await boot({ builtin: true, tab: true });
   const before = t.state.items.length;
   await t.input({ type: "refresh_usage", key: "usage-refresh-1" });
   await t.reply("account/rateLimits/read", {
@@ -557,7 +622,34 @@ test("첫 메시지 전에 start 뒤 publish가 와도 돌지 않고, 터미널 
     rateLimitsByLimitId: {},
   });
   assert.equal(t.state.items.length, before);
-  assert.match(run?.tuiCommand() ?? "", /^printf .*cannot resume an empty/);
+  const command = run?.tuiCommand();
+  assert.ok(command !== undefined && "reason" in command);
+  assert.match(command.reason, /cannot resume an empty/);
+  const threadId = t.state.session?.cli_session;
+  await t.push({
+    method: "turn/started",
+    params: { threadId, turn: { id: "turn-active" } },
+  });
+  await t.input({ type: "refresh_usage", key: "usage-refresh-2" });
+  await t.reply("account/rateLimits/read", {
+    rateLimits: { limitId: "codex", primary: null, secondary: null },
+    rateLimitsByLimitId: {},
+  });
+  assert.deepEqual(run?.tuiCommand(), {
+    command: "codex",
+    args: [
+      "resume",
+      threadId,
+      "--remote",
+      endpoint,
+      "--remote-auth-token-env",
+      "LOPHN_CODEX_REMOTE_TOKEN",
+      "--cd",
+      "/work/startup",
+    ],
+    env: { LOPHN_CODEX_REMOTE_TOKEN: capability },
+    cwd: "/work/startup",
+  });
 });
 
 const requested = (written: Wire[], method: string) =>
@@ -701,12 +793,12 @@ test("spawn item보다 먼저 온 자식 thread 이벤트는 lane이 열릴 때 
 test("깨진 JSON 줄이나 모양이 틀린 thread/tokenUsage/updated가 와도 adapter가 던지지 않고 다음 녹화 메시지를 그대로 그린다", async () => {
   const { t } = await ask("decline");
   assert.ok(t.state.pending.approval);
-  await t.raw("{not json");
+  await t.raw("{not json\n");
   await t.push({
     method: "thread/tokenUsage/updated",
     params: { tokenUsage: { modelContextWindow: 1000 } },
   });
-  await t.raw("{not json again");
+  await t.raw("{not json again\n");
 
   const approval = t.state.pending.approval;
   assert.ok(approval);
@@ -748,17 +840,10 @@ test("app-server가 initialize에 답하지 않으면 30초 뒤 start가 unavail
       },
       onExit: (listener) => void exits.push(listener),
     };
-    const link: CodexLink = {
-      send() {},
-      onMessage() {},
-      onClose() {},
-      close() {},
-    };
     const clock = manualClock(Date.UTC(2026, 10, 5));
     const starting = createCodexAdapter({
-      makeDir: () => "/tmp/lophn-codex-test",
-      removeDir() {},
-      connect: () => Promise.resolve(link),
+      token: () => assert.fail("tabless Codex needs no capability token"),
+      connect: () => assert.fail("tabless Codex must use stdio"),
     }).start({
       terminal: null,
       cwd: "/work/startup",
@@ -921,10 +1006,12 @@ test("launch의 model·effort·speed는 새 thread에 실리고, args > carry > 
 test("fetchCatalog는 thread/start 없이 model/list와 config/read만 부르고 server를 끈다", async () => {
   const methods: string[] = [];
   let killed = false;
-  let exitListener = () => {};
+  const exits: ((code: number | null) => void)[] = [];
   let emit: (text: string) => void = () => {};
-  const link: CodexLink = {
-    send(text) {
+  const proc: CliProcess = {
+    pid: 1,
+    write(text) {
+      assert.ok(text.endsWith("\n"));
       const message = JSON.parse(text) as Wire;
       if (message.method !== undefined) methods.push(message.method);
       if (message.id === undefined) return;
@@ -947,38 +1034,32 @@ test("fetchCatalog는 thread/start 없이 model/list와 config/read만 부르고
       };
       setImmediate(() =>
         emit(
-          JSON.stringify({
+          `${JSON.stringify({
             id: message.id,
             result: results[message.method ?? ""] ?? {},
-          }),
+          })}\n`,
         ),
       );
     },
-    onMessage: (listener) => void (emit = listener),
-    onClose() {},
-    close() {},
-  };
-  const proc: CliProcess = {
-    pid: 1,
-    write() {},
     end() {},
     kill() {
       killed = true;
-      exitListener();
+      for (const listener of exits) listener(0);
     },
-    onStdout() {},
+    onStdout: (listener) => void (emit = listener),
     onStderr() {},
-    onExit(listener) {
-      exitListener = () => listener(0);
-    },
+    onExit: (listener) => void exits.push(listener),
   };
   const adapter = createCodexAdapter({
-    makeDir: () => "/tmp/lophn-codex-test",
-    removeDir() {},
-    connect: () => Promise.resolve(link),
+    token: () => assert.fail("catalog discovery needs no capability token"),
+    connect: () => assert.fail("catalog discovery must use stdio"),
   });
   const result = await adapter.fetchCatalog({
-    spawn: () => proc,
+    spawn(command, args) {
+      assert.equal(command, "codex");
+      assert.deepEqual(args, ["app-server", "--listen", "stdio://"]);
+      return proc;
+    },
     signal: new AbortController().signal,
   });
   assert.equal(result.ok, true);

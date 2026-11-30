@@ -353,7 +353,7 @@ export const terminalAgentsWiring: WiringFactory = () => {
         attention: () => ctx.attention,
         handlers: () => ctx.harnessGuiTabs(),
         redact,
-        platform: process.platform,
+        tuiLaunchId: () => randomBytes(32).toString("hex"),
         store: createAgentSessionStore({
           dataRoot: ctx.root.path,
           now: () => ctx.clock.nowMs(),
@@ -542,6 +542,12 @@ export const terminalAgentsWiring: WiringFactory = () => {
             platform: process.platform,
             maxBytes: TERMINAL_HOOK_LINE_MAX_BYTES,
             handleLine: ingress.handleLine,
+            launch(key, id, peer) {
+              const terminal = ingress.terminalForKey(key);
+              return (
+                terminal !== undefined && agents.launchTui(terminal, id, peer)
+              );
+            },
             log,
           }).then(
             (started) => {

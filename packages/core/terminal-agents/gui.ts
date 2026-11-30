@@ -1,17 +1,19 @@
 // 터미널 탭 안 GUI(harness-gui)의 core 쪽. 탭에서 친 `<harness> gui`(hook socket의 `lophn-gui` 줄)와 coding session의 view 바꾸기를
 // 받아 extension(harness-gui)에 `AcpTerminal`을 넘기고, extension이 연 handle을 터미널마다 하나 쥔다. handle은 창과 상관없이 core에
 // 있다: 화면(desktop, 폰)은 `acp/snapshot`·`AcpUpdated`로 붙는다. 어느 process를 끄고 띄우는지(`exitTui`, `run.stop()`,
-// `tuiCommand()`)는 adapter를 쥔 extension이 정하고, 여기는 터미널의 PTY(치기, signal, foreground 떠남)와 tracker가 아는 것
+// `tuiCommand()`)는 adapter를 쥔 extension이 정하고, 여기는 터미널의 PTY(치기, launcher, foreground 떠남)와 tracker가 아는 것
 // (session id, 상태)만 준다.
 import { isAbsolute, join, relative, sep } from "node:path";
+import type { Result } from "../../base/result.ts";
 import {
   type AcpCliSession,
+  type AcpLaunchTerminal,
   type AcpRewindPreview,
   type AcpTabHandlers,
   type AcpTabRequest,
-  type AcpTerminal,
   type GuiHarness,
   type HarnessLaunchConfig,
+  type TuiLaunch,
 } from "../../protocol/acp/gui-session.ts";
 import {
   type AcpInput,
@@ -45,7 +47,7 @@ export type ToggleReply =
   | { ok: true }
   | {
       ok: false;
-      reason: "no_session" | "not_running" | "failed";
+      reason: "no_session" | "not_running" | "failed" | "failed_after_stop";
       message: string;
     };
 
@@ -71,7 +73,12 @@ export type TabGuiDeps = {
       args?: readonly string[];
     } | null;
     type(terminalRef: string, text: string): Promise<void>;
-    signal(terminalRef: string, signal: "SIGINT" | "SIGTERM"): Promise<void>;
+    launch(
+      terminalRef: string,
+      harness: GuiHarness,
+      command: TuiLaunch,
+      session: string | null,
+    ): Promise<Result<void>>;
     onForegroundExit(terminalRef: string, listener: () => void): () => void;
   };
   /**
@@ -99,8 +106,6 @@ export type TabGuiDeps = {
   log(message: string): void;
   /** handle이 열리거나 닫히거나, view나 그 session의 상태(title, turn phase)가 바뀌었다. coding session 목록과 통합 agent 상태를 다시 만든다. */
   changed?(terminalRef?: string): void;
-  /** restart adapter가 GUI → TUI로 돌아가며 그 session id로 TUI를 다시 띄운다. */
-  resumingTui?(terminalRef: string, harness: GuiHarness, session: string): void;
 };
 
 type Tab = {
@@ -282,7 +287,7 @@ export function createTabGui(deps: TabGuiDeps): TabGui {
     terminalRef: string,
     harness: GuiHarness,
     cwd: string,
-  ): AcpTerminal {
+  ): AcpLaunchTerminal {
     const credential =
       deps.member?.(terminalRef, harness)?.credentialFile ?? null;
     return {
@@ -305,11 +310,8 @@ export function createTabGui(deps: TabGuiDeps): TabGui {
           .type(terminalRef, text)
           .catch((cause) => deps.log(`gui: type failed: ${String(cause)}`));
       },
-      signal(signal) {
-        void deps.terminals
-          .signal(terminalRef, signal)
-          .catch((cause) => deps.log(`gui: signal failed: ${String(cause)}`));
-      },
+      launch: (command, session) =>
+        deps.terminals.launch(terminalRef, harness, command, session),
       onForegroundExit: (listener) =>
         deps.terminals.onForegroundExit(terminalRef, listener),
       writeImage: (image) => writeImage(terminalRef, image),
@@ -503,20 +505,22 @@ export function createTabGui(deps: TabGuiDeps): TabGui {
         );
       }
       if (tab === undefined) return { ok: true };
-      const prevSession = tab.handle.state().session?.cli_session ?? null;
-      const prevHarness = tab.handle.harness;
-      const isRestart = tab.handle.handoff === "restart";
       try {
         await deps.handlers()?.tui(terminalRef);
       } catch (cause) {
         deps.log(`gui: toggle to tui failed: ${String(cause)}`);
-        return { ok: false, reason: "failed", message: String(cause) };
+        const reopened = byTerminal.get(terminalRef);
+        return {
+          ok: false,
+          reason:
+            reopened !== undefined && reopened !== tab
+              ? "failed_after_stop"
+              : "failed",
+          message: String(cause),
+        };
       }
       // restart는 extension이 handle을 닫았다. shared는 handle이 남아 있어 view만 바꾼다.
       if (byTerminal.get(terminalRef) === tab) setView(terminalRef, "tui");
-      else if (isRestart && prevSession !== null) {
-        deps.resumingTui?.(terminalRef, prevHarness, prevSession);
-      }
       return { ok: true };
     },
 

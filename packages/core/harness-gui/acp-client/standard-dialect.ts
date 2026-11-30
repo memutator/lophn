@@ -70,10 +70,6 @@ export const pick = (args: AcpJson, keys: readonly string[]): string => {
   return "";
 };
 
-const POSIX_SAFE = /^[A-Za-z0-9._/:=+@-]+$/;
-export const shq = (value: string): string =>
-  POSIX_SAFE.test(value) ? value : `'${value.replace(/'/g, "'\\''")}'`;
-
 const CATEGORIES: Record<string, AcpToolItem["category"]> = {
   execute: "command",
   read: "read",
@@ -297,10 +293,10 @@ export function createStandardDialect(input: StandardDialectInput): AcpDialect {
     checkVersionWarning: () => null,
 
     buildTuiCommand({ sessionId }) {
-      const resume = (input.resume ?? []).map((part) =>
-        shq(part.replaceAll("{id}", sessionId)),
+      const args = (input.resume ?? []).map((part) =>
+        part.replaceAll("{id}", sessionId),
       );
-      return [input.tui, ...resume].join(" ");
+      return { command: input.tui, args };
     },
   };
 }

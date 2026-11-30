@@ -41,7 +41,7 @@ plugin은 lophn 자체를 사람이 자기에게 맞게 넓히는 단위다. lop
 - 선언은 JSON이다. shell과 설정 화면은 믿기 전에도 code를 돌리지 않고 선언만 읽어 무엇이 꽂히는지 안다.
 - 기여는 모두 `contributes` 한 목록에 `kind`로 둔다: `sidebar_panel`, `tab_kind`, `command`, `file_viewer`, `sidebar_view`, `value`, `component`, `subscription`, `hook`, `harness`, `attachment_source`, `setting`(앱은 `tray`가 더 있다). 실패 한 줄이 기여 id 하나로 가리킨다. 탭 kind·command·harness·첨부 source의 id는 `plugin.<plugin>.<기여 id>`라 내장 id와 겹치지 않는다.
 - 선언 검사는 schema, id 겹침, 주인에 맞지 않는 종류, `backend`나 `ui` 없이 오는 기여(값·구독·hook·첨부 source·adapter를 가진 harness는 backend, component·sidebar 보기·ui command는 ui), 빈 file match, slot 꼴에 맞지 않는 칸을 모두 모아 낸다. 폴더 안 경로는 상대 경로이고 `..`가 없다.
-- 계약 판은 하나(`PLUGIN_CONTRACT_VERSION`, 지금 2.1.0)다. plugin은 자기가 쓴 판을 `contract`에 적는다. MAJOR가 같고 plugin의 판이 지금 판보다 높지 않을 때만 싣는다(앱 SDK의 지원 하한과 같은 셈). 안 맞으면 그 plugin은 `invalid`이고 `contract`/`contract_version` 실패다.
+- 계약 판은 하나(`PLUGIN_CONTRACT_VERSION`, 지금 3.0.0)다. plugin은 자기가 쓴 판을 `contract`에 적는다. MAJOR가 같고 plugin의 판이 지금 판보다 높지 않을 때만 싣는다(앱 SDK의 지원 하한과 같은 셈). 안 맞으면 그 plugin은 `invalid`이고 `contract`/`contract_version` 실패다.
 
 ### 믿음과 켜고 끄기
 
@@ -134,6 +134,7 @@ harness를 아는 곳은 core의 harness 등록 하나다. 내장 25개(GUI와 r
   - 선언의 data(`terminal`: 명령, process 알아보기, hook의 자리와 꼴, harness event → 신호 표, session id·이름·resume)만 있으면 터미널 탭에서 알아보고 hook으로 상태와 알림을 받는다. home 기준 자리는 상대 경로만이고, hook 꼴은 json·jsonc·managed json만 쓴다(나머지는 내장 하나에 맞춘 설치다). hook stdout은 쓰지 않는다.
   - `gui`까지 적으면 GUI와 runtime이 선다. 길은 셋이다: 표준 ACP를 말하는 harness는 선언(`acp.command`, `dialect: false`)만으로 core가 ACP helper로 띄운다. 방언이 있으면 backend가 helper에 방언만 준다(`host.harness.acp`). 자기 protocol을 쓰는 harness는 backend가 adapter 계약을 직접 채운다(`host.harness.register`).
 - **메시지 계약**: GUI adapter 계약(model 목록 읽기, 띄우기, 입력, 멈추기, TUI로 넘기는 명령, 지난 session 목록, rewind 미리 보기, 탭 상태)은 process를 건너는 `harness.*` 메시지다. core 쪽 끝은 메시지로 닿는 harness를 adapter로 보이고, harness 쪽 끝은 메시지를 adapter 호출로 옮긴다. 내장 다섯도 core 안 loopback으로 같은 두 끝을 거친다. CLI는 harness 쪽이 띄우고(core가 stdio를 나르지 않는다), core가 동기로 읽는 run 값(session id, TUI 명령, 도는 일)은 harness 쪽이 밀어 둔다. 묻는 것마다 기한이 있다(띄우기 120초, catalog 30초, 멈추기 8초 등). 값의 검사는 plugin process의 경계에서 한다.
+- **TUI 전환**: adapter의 TUI 명령은 실행 파일, argv, 선택 cwd와 자식 process env 또는 열 수 없는 이유다. launcher가 이 값으로 CLI를 띄운다. adapter는 TUI 자신의 종료 입력을 PTY에 보내고 core는 foreground가 떠난 것을 확인한다.
 - **ACP helper**: 함께 쓰는 ACP client(전송, runtime, 상태 투영)에 방언을 끼워 adapter 하나를 만든다. 표준 방언은 ACP 명세의 기본이고 plugin의 방언은 그 위에 덮는다. 내장 antigravity도 같은 helper에 자기 방언을 준 한 줄이다.
 - backend가 멈추거나 죽으면 그 harness의 adapter를 뗀다. 열린 run은 "plugin <id> stopped"로 끝난 turn을 보이고 탭은 열어 둔다. 판이 안 맞는 plugin harness는 등록에 없어 그 CLI는 터미널에서 그대로 돌고 GUI와 runtime만 없다.
 - 터미널 shell 함수: GUI가 있는 plugin harness의 명령도 `--gui` 함수가 선다(명령 이름이 shell 따옴표가 필요 없는 글자이고 내장 함수와 겹치지 않을 때). 등록이 바뀌면 init file을 다시 쓰고 이미 열린 터미널은 다음 터미널부터 받는다.

@@ -11,12 +11,12 @@ import { codingSessionsSwitch } from "../../../../protocol/coding-agent/relay.ts
 import type { TerminalRuntime } from "../../../../protocol/coding-agent/terminals.ts";
 import type { BusEvent } from "../../../../protocol/events/bus.ts";
 import type { AuthenticatedContext } from "../../../../protocol/server/mod.ts";
-import type { AcpListener } from "../../../terminal-agents/acp.ts";
+import { testHarnessRegistry } from "../../../harness-registry/testing.ts";
 import { dispatchHttp } from "../../../server/dispatch.ts";
+import type { AcpListener } from "../../../terminal-agents/acp.ts";
 import { createCodingSessions } from "../../../terminal-agents/coding-sessions.ts";
 import type { TabGui } from "../../../terminal-agents/gui.ts";
 import { codingRedactor } from "./terminal-agents.ts";
-import { testHarnessRegistry } from "../../../harness-registry/testing.ts";
 
 const TERMINAL = "trm_01hzx3k4m5n6p7q8r9s0t1v2w3";
 const SESSION = "ses_01hzx3k4m5n6p7q8r9s0t1v2w3";
@@ -125,7 +125,6 @@ function setup(view: "gui" | "tui", ready = true) {
         return index < 0 ? undefined : { index, length: SECRET.length };
       },
     })),
-    platform: "linux",
   });
   return {
     coding,

@@ -1,6 +1,6 @@
 # harness GUI 실행 경계: 세 OS에서 채팅을 열고 같은 탭에서 TUI와 오간다
 
-상태: 로드맵. 2026-11-30 조사로 썼고 2026-12-01 planner가 방향을 다시 잡았다. 구현 계획은 아직 열지 않았다. Codex 전환 방식은 2026-12-01 사람이 정했다.
+상태: 1~3단계 구현. Windows 설치본과 macOS 실기 확인이 남았다. Codex 전환 방식은 2026-12-01 사람이 정했다.
 대상: 내장 다섯(Claude Code, Codex, OpenCode, omp, Antigravity)과 GUI를 선언한 plugin harness. Windows에서 막힌 것이 출발점이지만, 고치는 곳은 세 OS가 같이 쓰는 실행 경계다.
 배경 문서: [harness-gui.md](../../architecture/harness-gui.md)(지키는 것 5·6·9·10·14, toggle) · [platform.md](../../architecture/platform.md)(child tree 끄기) · [plugin.md](../../architecture/plugin.md#harness-붙이기)
 
@@ -33,7 +33,7 @@
    - 근거: 문자열을 셸 문법별로 만드는 길은 셸이 늘 때마다 모든 adapter와 plugin에 분기가 생긴다. PTY에 직접 띄우는 길은 사람이 셸에서 바꾼 env를 잃고, TUI가 끝난 뒤 셸로 돌아오지 못한다.
 2. **adapter와 plugin 계약은 TUI 명령을 값으로 낸다.** 내장 adapter의 `tuiCommand`와 plugin 계약의 `tui_command`를 문자열에서 `{command, args, env}` 또는 "지금 열 수 없는 이유"로 바꾼다. 이유가 오면 core는 전환을 막고 그 이유를 보인다(예: Codex 대화가 아직 없으면 resume할 수 없다. 지금은 터미널에 `printf`로 이유를 찍는다, 이슈 `codex-tui-command-publish-recursion`). `tuiCommand`는 값만 돌려주고 publish·commit하지 않는다. shared run은 publish마다 이 값을 읽기 때문이다. env에 든 비밀값(OpenCode password, Codex 연결 token)은 launcher에게만 가고 PTY에 치는 글에는 실리지 않는다. 이것은 plugin 계약의 모양을 바꾸므로 AGENTS.md와 `sdk-note` skill대로 `PLUGIN_CONTRACT_VERSION`, `contract.lock.json`, `plugin-<x.y.z>.md` 메모를 같은 변경에서 고친다.
 3. **TUI를 끌 때는 signal이 아니라 그 CLI 자신의 종료 입력을 쓴다.**
-   - Codex(Ctrl+C), Antigravity(Ctrl+C), OpenCode(`/exit`)는 이미 PTY에 키를 쳐서 끈다. Claude(SIGINT)와 omp(SIGTERM)도 키 입력으로 옮긴다. 어떤 키를 쓸지는 녹화로 정한다.
+   - Antigravity는 Ctrl+C를 쓴다. Codex는 빈 composer에서 Ctrl+Alt+D로 끝나며 기본 forward-delete를 피한다. OpenCode·Claude·omp는 기본 Ctrl+D 종료 입력을 쓴다.
    - 끝났는지는 lophn launcher가 띄운 TUI면 launcher가 알린다. 사람이 직접 친 TUI는 기존 foreground 감지로 안다(Windows는 shell 아래 process tree).
    - 이렇게 하면 PTY host `signal`이 필요 없어지고 Windows의 `unsupported_os` 막음을 푼다. 이슈 `windows-hook-cmd-tui-toggle`은 이것으로 닫는다.
    - 근거: "그 CLI가 하는 대로"(사람, 2026-11-25, `acp-harness-gui`). 끝나지 않으면 지금처럼 TUI를 띄우지 않고 전환 실패로 알린다(지키는 것 14).
@@ -91,6 +91,8 @@ Windows PC가 필요한 것은 마지막 실기 확인뿐이다. 정한 것 1·3
 - Windows의 팀원 탭과 탭 없는 harness 실행이 지정된 계정과 실행 환경을 쓴다. 탭·plugin·core가 끝나면 각자 띄운 process tree를 정리한다.
 - 이슈 `windows-hook-cmd-tui-toggle`을 닫고, `harness-gui.md`(지키는 것 5, Windows toggle 없음 줄, toggle 표의 끄는 길)와 `plugin.md`를 고친다.
 
-## 지금까지 확인한 것
+## 구현 확인
 
-Codex CLI 0.172.0의 Windows transport 초기화까지만 확인했다. stdio `initialize`에 응답했다. 인증된 loopback WebSocket client 둘이 같은 server에서 초기화됐고, token 없는 연결은 `401`이었다. 실제 모델 호출, `codex --remote` 전환, 실행 중 turn·승인 유지, 나머지 harness의 Windows 채팅, Claude·omp의 키 입력 끄기는 아직 확인하지 않았다. [Codex transport 문서](https://learn.chatgpt.com/docs/app-server#protocol) · [Codex remote TUI와 인증](https://learn.chatgpt.com/docs/app-server#connect-the-cli-terminal-ui)
+- Linux의 Codex 0.172.0에서 실제 app-server·TUI와 로컬 가짜 provider로 확인했다. 무작위 loopback port로 열렸고 token이 없거나 틀리면 거절했다. `--remote-auth-token-env`로 같은 turn을 이어 받아 전환 전후에 들어온 승인 요청을 보았고, 원래 GUI connection에서 승인을 거절하면 TUI에도 turn 종료가 보였다. TUI가 끝난 뒤 GUI connection은 남았다.
+- Linux bash PTY에서 hook socket으로 시작한 가짜 TUI가 terminal I/O와 셸 env를 이어받고, 종료한 뒤 셸로 돌아오는 것을 확인했다. 탭 key·generation·일회용 ID 검사와 npm shim·PATHEXT 규칙은 unit test로 확인했다. Claude·omp의 기본 종료 입력과 OpenCode 종료 입력은 CLI 자료와 adapter test에서 확인했다.
+- Windows 설치본, ConPTY, PowerShell 7·5.1, 실제 계정으로 여는 내장 harness 및 표준 ACP plugin 확인은 [Windows checklist](../../../WINDOWS-CHECKLIST.md)에 남겼다. macOS와 fish 실기는 미확인이다.

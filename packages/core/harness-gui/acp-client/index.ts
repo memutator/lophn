@@ -227,7 +227,7 @@ export async function startAcpDialectSession(
     const tail = transport.stderrTail();
     return {
       ok: false,
-      error: {
+      error: (await transport.startError()) ?? {
         code: "unavailable",
         message: `\`${dialect.command}\` did not start: ${init.error}${tail === "" ? "" : `\n${tail}`}`,
       },
@@ -306,13 +306,14 @@ export async function startAcpDialectSession(
       return stopped;
     },
     tuiCommand() {
-      return dialect.buildTuiCommand({
+      const command = dialect.buildTuiCommand({
         sessionId: runtime.sessionId,
         launchSpec,
         configs: projector.configs,
         legacyModels: projector.legacyModels,
         changed: projector.changed,
       });
+      return "reason" in command ? command : { cwd, ...command };
     },
     carry: () => (launchArgs.length > 0 ? { args: launchArgs } : {}),
     async sessions() {
@@ -360,7 +361,13 @@ export async function fetchAcpCatalog(options: {
     ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
   });
   if (transport.pid === undefined) {
-    return fail(`\`${dialect.command}\` was not found on PATH.`);
+    return {
+      ok: false,
+      error: (await transport.startError()) ?? {
+        code: "not_found",
+        message: `\`${dialect.command}\` was not found on PATH.`,
+      },
+    };
   }
 
   const runtime = createAcpRuntime({

@@ -47,3 +47,25 @@ export const terminalGuiPayloadSchema = z.strictObject({
   args: z.array(z.string().max(4096)).max(64).optional(),
 });
 export type TerminalGuiPayload = z.infer<typeof terminalGuiPayloadSchema>;
+
+export const terminalTuiIdSchema = z.string().regex(/^[0-9a-f]{64}$/);
+export const terminalTuiRequestSchema = z.strictObject({
+  key: z.string().regex(TERMINAL_HOOK_KEY_PATTERN),
+  launch: terminalTuiIdSchema,
+});
+export const terminalTuiCommandSchema = z.strictObject({
+  command: z.string().min(1),
+  args: z.array(z.string()),
+  env: z.record(z.string(), z.string()).optional(),
+  cwd: absolutePathSchema.optional(),
+});
+export const terminalTuiStartedSchema = z.discriminatedUnion("ok", [
+  z.strictObject({ ok: z.literal(true) }),
+  z.strictObject({
+    ok: z.literal(false),
+    error: z.strictObject({
+      code: z.enum(["not_found", "unavailable", "invalid_input"]),
+      message: z.string(),
+    }),
+  }),
+]);

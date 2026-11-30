@@ -22,8 +22,8 @@ import type { BusEvent } from "../../protocol/events/bus.ts";
 import { publishStateChanged } from "../../protocol/events/changes.ts";
 import { terminalSessionId } from "../../protocol/lophn-agent/session-tag.ts";
 import type { WorkflowOrigin } from "../../protocol/workflows/origin.ts";
-import type { PluginHooks } from "../plugins/hooks/mod.ts";
 import type { HarnessRegistry } from "../harness-registry/mod.ts";
+import type { PluginHooks } from "../plugins/hooks/mod.ts";
 import type { Terminals } from "../terminals/ports.ts";
 import {
   cleanAgentTitle,
@@ -40,6 +40,7 @@ import { createGuiMembers, type HarnessMembers } from "./member.ts";
 import { createTitleScanner } from "./osc-title.ts";
 import type { AgentSessionStore } from "./session-store.ts";
 import { createAgentTracker } from "./tracker.ts";
+import { createTuiLaunches } from "./tui-launch.ts";
 
 export type TerminalAgentsDeps = {
   terminals: Terminals;
@@ -63,7 +64,7 @@ export type TerminalAgentsDeps = {
   // 켜진 harness-gui의 탭 전환. 꺼져 있으면 null이다.
   handlers(): AcpTabHandlers | null;
   redact<T>(value: T): T | null;
-  platform: string;
+  tuiLaunchId(): string;
   store: AgentSessionStore;
   images: TabGuiDeps["images"];
   // GUI 탭의 turn 자격 file. per-run 폴더가 없으면 null이고 그 탭의 CLI는 lophn agent로 부르지 못한다.
@@ -281,6 +282,19 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
     if (!done.ok) throw new Error(done.error.message);
   };
 
+  const launches = createTuiLaunches({
+    newId: deps.tuiLaunchId,
+    generation: (ref) => alive(ref)?.generation,
+    type: (ref, text, generation) =>
+      terminals.write(ref, text, { human: false, generation }),
+    after: deps.after,
+    started(ref, harness, argv, session, cwd) {
+      if (session !== null) tracker.expectResume(ref, harness, session);
+      tracker.foreground(ref, argv, { harness, cwd });
+    },
+    ended: (ref) => tracker.foreground(ref, null),
+  });
+
   const gui = createTabGui({
     registry: deps.registry,
     handlers: deps.handlers,
@@ -297,11 +311,7 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
       async type(ref, text) {
         written(await terminals.write(ref, text, { human: false }));
       },
-      async signal(ref, signal) {
-        const runtime = alive(ref);
-        if (runtime === undefined) return;
-        written(await terminals.signal(ref, runtime.generation, signal));
-      },
+      launch: launches.launch,
       onForegroundExit: (ref, listener) =>
         tracker.onForegroundExit(ref, listener),
     },
@@ -322,8 +332,6 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
       if (ref !== undefined) syncTerminalAgent(ref);
       coding.changed();
     },
-    resumingTui: (ref, harness, session) =>
-      tracker.expectResume(ref, harness, session),
   });
 
   const members = createGuiMembers({
@@ -378,7 +386,6 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
     after: deps.after,
     publish: deps.publish,
     redact: deps.redact,
-    platform: deps.platform,
     agentOf: (ref) => {
       const session = members.sessionOf(ref);
       return session === null ? null : (deps.memberAgent?.(session) ?? null);
@@ -596,13 +603,16 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
         terminals.runtime(change.terminal_ref)?.generation !== change.generation
       )
         return;
-      tracker.foreground(change.terminal_ref, change.argv);
+      if (!launches.ownsForeground(change.terminal_ref)) {
+        tracker.foreground(change.terminal_ref, change.argv);
+      }
     }),
     terminals.onHumanInput((ref, text) => {
       members.humanInput(ref);
       tracker.humanInput(ref, text);
     }),
     terminals.onRuntime((runtime) => {
+      launches.terminalChanged(runtime.terminal_ref);
       gui.terminalChanged(runtime);
       if (runtime.state === "exited" || runtime.state === "unknown") {
         titleScanners.delete(runtime.terminal_ref);
@@ -627,6 +637,7 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
     hook(hook: RoutedHook): void {
       tracker.hook(hook.terminal_ref, hook.harness, hook.event, hook.payload);
     },
+    launchTui: launches.accept,
     // 탭에서 친 `<harness> gui`.
     guiRequest(hook: RoutedHook): void {
       void gui.request(hook);
@@ -746,6 +757,7 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
 
     stop(): void {
       for (const off of offs) off();
+      launches.stop();
       void background.stop();
       members.stop();
       coding.stop();

@@ -90,11 +90,6 @@ export function blockedReason(
         reason: t("terminal.reason.session"),
         short: t("terminal.reason.session-short"),
       };
-    case "unsupported_os":
-      return {
-        reason: t("terminal.reason.unsupported-os"),
-        short: t("terminal.reason.unsupported-os-short"),
-      };
   }
 }
 
@@ -397,8 +392,7 @@ interface ToggleOptions {
   /** 지금은 바꿀 수 없다는 이유. 있으면 단추가 disabled이고 이유가 tooltip으로 보인다. */
   unavailable?: string | null;
   /**
-   * 바꾸기로 한 순간(응답을 기다리기 전)에 부른다. 돌려준 함수는 바뀐 뒤에만 부른다: 바꾸다 실패하면 queue의 말이 그대로라
-   * 입력칸에 옮기면 두 번이 된다.
+   * restart를 요청하기 전에 queue를 챙긴다. 앞 CLI가 끝났으면 전환 성공 또는 다시 연 GUI의 draft로 옮긴다.
    */
   onSwitch?: () => () => void;
 }
@@ -441,7 +435,10 @@ export function useGuiToggle(options: ToggleOptions): {
     if (core === null || session === null) return;
     setStops(null);
     setBusy(true);
-    const switched = latest.current.onSwitch?.();
+    const preserveDraft =
+      latest.current.handoff === "restart"
+        ? latest.current.onSwitch?.()
+        : undefined;
     const reply = await callRoute(
       core.events.core,
       codingSessionsSwitch as Route,
@@ -454,9 +451,11 @@ export function useGuiToggle(options: ToggleOptions): {
       },
     );
     setBusy(false);
-    if (reply.ok) switched?.();
-    else if (reply.reason === "stale_plan") loadPlan(core, session);
-    else setProblem(problemText(reply.reason, reply.message));
+    if (reply.ok || reply.reason === "failed_after_stop") preserveDraft?.();
+    if (!reply.ok) {
+      if (reply.reason === "stale_plan") loadPlan(core, session);
+      else setProblem(problemText(reply.reason, reply.message));
+    }
   };
   // run은 ref와 setter만 읽어 어느 render의 것이어도 같다.
   const startRef = useRef<() => void>(() => {});
@@ -549,8 +548,6 @@ function problemText(reason: string | null, message: string): string {
       return t("terminal.error.switch-no-session");
     case "not_running":
       return t("terminal.error.switch-not-running");
-    case "unsupported_os":
-      return t("terminal.reason.unsupported-os");
     default:
       return t("terminal.error.switch-failed", { message });
   }

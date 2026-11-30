@@ -465,7 +465,7 @@ test("toggle은 한 session에 두 process를 같이 띄우지 않는다", async
   // TUI → GUI: 터미널에 TUI가 있는 동안은 query를 열지 않고, foreground가 떠난 뒤에야 연다.
   let foreground: "running" | "shell" = "running";
   let left: (() => void) | undefined;
-  const signals: string[] = [];
+  const keys: string[] = [];
   const terminal = {
     id: "term_1",
     cwd: "/work/test",
@@ -473,8 +473,7 @@ test("toggle은 한 session에 두 process를 같이 띄우지 않는다", async
     env: {},
     state: () => foreground,
     sessionId: () => "92f4aba9-f419-4338-aaa4-a04f5146a533",
-    type() {},
-    signal: (signal: string) => void signals.push(signal),
+    type: (text: string) => void keys.push(text),
     onForegroundExit(listener: () => void) {
       left = listener;
       return () => void (left = undefined);
@@ -493,7 +492,7 @@ test("toggle은 한 session에 두 process를 같이 띄우지 않는다", async
   });
   await flush();
   assert.equal(ended, false);
-  assert.ok(signals.length >= 1);
+  assert.deepEqual(keys, ["\x1b[F\x04"]);
   foreground = "shell";
   left?.();
   assert.equal((await exiting).ok, true);
@@ -510,7 +509,7 @@ test("toggle은 한 session에 두 process를 같이 띄우지 않는다", async
     "92f4aba9-f419-4338-aaa4-a04f5146a533",
   );
 
-  // GUI → TUI: process가 끝나기 전에는 명령을 내지 않는다.
+  // GUI → TUI: stop은 process가 끝날 때까지 기다린다. 실행할 값은 그 전에도 읽을 수 있다.
   assert.ok(opened.started.ok);
   const run = opened.started.value;
   let stopped = false;
@@ -519,14 +518,17 @@ test("toggle은 한 session에 두 process를 같이 띄우지 않는다", async
   });
   await flush();
   assert.equal(stopped, false);
-  assert.throws(() => run.tuiCommand());
+  const command = run.tuiCommand();
   assert.equal(opened.queries[0]?.closed, true);
   opened.processes[0]?.exit();
   await stopping;
-  assert.match(
-    run.tuiCommand(),
-    /^claude --resume '92f4aba9-f419-4338-aaa4-a04f5146a533'/,
-  );
+  assert.deepEqual(run.tuiCommand(), command);
+  assert.ok("command" in command);
+  assert.equal(command.command, "claude");
+  assert.deepEqual(command.args.slice(0, 2), [
+    "--resume",
+    "92f4aba9-f419-4338-aaa4-a04f5146a533",
+  ]);
 });
 
 test("AskUserQuestion은 ACP 질문으로 나가고 답이 updatedInput.answers로 돌아간다", async () => {
@@ -1066,7 +1068,9 @@ test("저장되지 않은 session을 resume하라는 요청은 같은 id의 새 
 
   assert.ok(t.started.ok);
   await t.started.value.stop();
-  assert.match(t.started.value.tuiCommand(), /--session-id 'other-unsaved'/);
+  const command = t.started.value.tuiCommand();
+  assert.ok("command" in command);
+  assert.deepEqual(command.args.slice(0, 2), ["--session-id", "other-unsaved"]);
 });
 
 // 손으로 만든 transcript 줄이다(녹화 아님). 남이 넣은 글이 사람 메시지로 그려지면 rewind 시점과 bookmark가 남의 말에 붙는다.
@@ -1576,7 +1580,10 @@ for (const mode of [true, "throw"] as const) {
     await t.input(t.send("2", "again"));
     assert.equal(t.queryOptions?.resume, before);
     await run.stop();
-    assert.match(run.tuiCommand(), new RegExp(`^claude --resume '${before}'`));
+    const command = run.tuiCommand();
+    assert.ok("command" in command);
+    assert.equal(command.command, "claude");
+    assert.deepEqual(command.args.slice(0, 2), ["--resume", before]);
   });
 }
 

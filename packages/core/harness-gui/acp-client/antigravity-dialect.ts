@@ -41,7 +41,6 @@ import {
   RESUME_COMMANDS,
   rec,
   relativePath,
-  shq,
   str,
 } from "./standard-dialect.ts";
 import { computeTextDiff } from "./text-diff.ts";
@@ -605,39 +604,34 @@ export function createAntigravityDialect(
 
     buildTuiCommand({ sessionId, launchSpec, configs, legacyModels, changed }) {
       const cfg = (id: string) => configs.find((one) => one.id === id);
-      const parts = [
-        "agy",
-        "--conversation",
-        shq(sessionId),
-        ...launchSpec.tuiRest.map(shq),
-      ];
+      const args = ["--conversation", sessionId, ...launchSpec.tuiRest];
       if (changed.model || changed.thought) {
         const model = cfg("model")?.current ?? "";
         const thought = cfg("thought_level")?.current ?? "";
         const composite = `${model}-${thought}`;
         if (thought !== "" && legacyModels.includes(composite)) {
-          parts.push("--model", shq(composite));
+          args.push("--model", composite);
         } else {
-          parts.push("--model", shq(model));
+          args.push("--model", model);
           if (changed.thought && thought !== "") {
-            parts.push("--effort", shq(thought));
+            args.push("--effort", thought);
           }
         }
       } else {
         if (launchSpec.parsedFlags.model !== undefined) {
-          parts.push("--model", shq(launchSpec.parsedFlags.model));
+          args.push("--model", launchSpec.parsedFlags.model);
         }
         if (launchSpec.parsedFlags.effort !== undefined) {
-          parts.push("--effort", shq(launchSpec.parsedFlags.effort));
+          args.push("--effort", launchSpec.parsedFlags.effort);
         }
       }
       const mode = cfg("mode")?.current ?? null;
       if (changed.mode && (mode === "accept-edits" || mode === "plan")) {
-        parts.push("--mode", mode);
+        args.push("--mode", mode);
       } else if (!changed.mode && launchSpec.parsedFlags.mode !== undefined) {
-        parts.push("--mode", shq(launchSpec.parsedFlags.mode));
+        args.push("--mode", launchSpec.parsedFlags.mode);
       }
-      return parts.join(" ");
+      return { command: "agy", args };
     },
 
     sessionExists(sessionId) {

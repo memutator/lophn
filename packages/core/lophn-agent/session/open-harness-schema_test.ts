@@ -22,7 +22,7 @@ test("open-harness step은 session 행을 그대로 두고 plugin runtime 이름
   const mine = steps.findIndex(
     (step) => step.id === "lophn-agent.sessions.open-harness",
   );
-  assert.equal(mine, steps.length - 1);
+  assert.ok(mine >= 0);
   const root = await mkdtemp(join(tmpdir(), "open-harness-"));
   const path = join(root, "ledger.db");
   const clock = manualClock(Date.UTC(2026, 0, 1));

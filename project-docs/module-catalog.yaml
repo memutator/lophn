@@ -149,7 +149,7 @@ modules:
 
   - path: packages/core/plugins
     boundary: plugin-host
-    notes: 기계가 가진 plugin의 발견·hash·상태(host), ui 묶기(`ui-build.ts`가 자식 entry, esbuild는 daemon에 싣지 않는다), backend 자식 process(`backend-host.ts`가 자식 entry), 값의 메모리 표, 실패·log file, `plugins/*` route의 처리기다. 다른 module의 표를 SQL로 읽지 않는다. 설정 값은 wiring이 끼운 port로 읽는다. `ui-build.ts`가 apps의 `staging-guard.ts`를 쓰는 것은 tools/check-deps.ts의 이름 있는 예외다.
+    notes: 기계가 가진 plugin의 발견·hash·상태(host), ui 묶기(`ui-build.ts`가 자식 entry, esbuild는 daemon에 싣지 않는다), backend 자식 process(`backend-host.ts`가 자식 entry), 값의 메모리 표, 실패·log file, `plugins/*` route의 처리기다. 다른 module의 표를 SQL로 읽지 않는다. 설정 값은 wiring이 끼운 port로 읽는다. `ui-build.ts`가 apps의 `staging-guard.ts`를 쓰는 것은 tools/check-deps.ts의 이름 있는 예외다. backend는 승인한 hash의 사본(`copies.ts`, `<data root>/plugin-copies/<id>/<sha256>/`)에서 돈다. hook 묻기(`hooks/`), `lophn` event 전달(`events/`), plugin harness를 harness registry에 붙이는 다리(`harness/`: 선언만 있는 ACP harness는 core 안에서, backend harness는 `harness.*` 메시지로)가 여기 있고, 다리는 `harness-gui/acp-client`와 `harness-gui/messages`를 쓴다.
 
   - path: packages/core/projects
     boundary: projects

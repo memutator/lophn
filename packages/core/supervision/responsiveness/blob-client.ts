@@ -5,6 +5,7 @@
 
 import { err, ok, type Result } from "../../../base/mod.ts";
 import {
+  BLOB_PREPARE_MAX_STREAMS,
   type BlobPrepareResult,
   blobPrepareResultSchema,
   type ChildMessage,
@@ -37,7 +38,7 @@ type BlobPrepareClient = {
 };
 
 type BlobPrepareClientOptions = {
-  // 결과를 기다리는 최대 시간. 지나면 abort를 보내고 unavailable이다.
+  // 슬롯부터 응답까지 기다리는 최대 시간이다.
   timeoutMs?: number;
 };
 
@@ -59,8 +60,39 @@ export function createBlobPrepareClient(
   const timeoutMs = options.timeoutMs ?? BLOB_PREPARE_CLIENT_TIMEOUT_MS;
   const byChannel = new Map<number, Pending>();
   const byRequest = new Map<string, Pending>();
+  const waiting = new Set<(admitted: boolean) => void>();
+  let active = 0;
+  let closed = false;
+  let byteWrites = Promise.resolve();
   let counter = 0;
   let requests = 0;
+
+  function takeSlot(deadline: number): Promise<boolean> {
+    if (closed) return Promise.resolve(false);
+    if (active < BLOB_PREPARE_MAX_STREAMS) {
+      active++;
+      return Promise.resolve(true);
+    }
+    return new Promise((resolve) => {
+      const settle = (admitted: boolean) => {
+        clearTimeout(timer);
+        waiting.delete(settle);
+        resolve(admitted);
+      };
+      const timer = setTimeout(
+        settle,
+        Math.max(0, deadline - Date.now()),
+        false,
+      );
+      waiting.add(settle);
+    });
+  }
+
+  function releaseSlot() {
+    const next = waiting.values().next().value;
+    if (next === undefined) active--;
+    else next(true);
+  }
 
   function nextChannel(): number {
     for (let tries = 0; tries < 0xffffffff; tries++) {
@@ -133,6 +165,32 @@ export function createBlobPrepareClient(
     if (!Number.isSafeInteger(input.sizeBytes) || input.sizeBytes < 0) {
       return err({ code: "invalid_input", message: "invalid declared size" });
     }
+    const deadline = Date.now() + timeoutMs;
+    if (!(await takeSlot(deadline))) {
+      return err({
+        code: "unavailable",
+        message: closed
+          ? "blob prepare was interrupted"
+          : "blob prepare slot timed out",
+      });
+    }
+    try {
+      if (closed) {
+        return err({
+          code: "unavailable",
+          message: "blob prepare was interrupted",
+        });
+      }
+      return await prepareInSlot(input, deadline);
+    } finally {
+      releaseSlot();
+    }
+  }
+
+  async function prepareInSlot(
+    input: BlobPrepareInput,
+    deadline: number,
+  ): Promise<Result<PreparedBlob>> {
     const channel = nextChannel();
     const requestId = `blob-prepare-${channel}-${++requests}`;
     const pending: Pending = {
@@ -144,7 +202,6 @@ export function createBlobPrepareClient(
     };
     byChannel.set(channel, pending);
     byRequest.set(requestId, pending);
-    const deadline = Date.now() + timeoutMs;
     let opened = false;
     const abort = async () => {
       if (!opened) return;
@@ -201,7 +258,14 @@ export function createBlobPrepareClient(
           }
           pending.credit -= size;
           sent += size;
-          await link.sendBytes(channel, chunk.subarray(offset, offset + size));
+          // channel에서 받은 credit이 겹쳐도 공용 pipe writer의 backlog를 넘지 않도록
+          // blob byte frame은 앞선 쓰기가 끝난 뒤 보낸다.
+          const bytes = chunk.subarray(offset, offset + size);
+          const written = byteWrites.then(() => {
+            if (!stopped()) return link.sendBytes(channel, bytes);
+          });
+          byteWrites = written.catch(() => {});
+          await written;
           offset += size;
         }
         if (stopped()) break;
@@ -274,6 +338,8 @@ export function createBlobPrepareClient(
       return false;
     },
     close() {
+      closed = true;
+      for (const settle of waiting) settle(false);
       for (const pending of byChannel.values()) {
         pending.closed = true;
         wake(pending);

@@ -8,6 +8,7 @@ import { err, type ErrorCode, type Result } from "../../../base/mod.ts";
 import {
   BLOB_PREPARE_CREDIT_WINDOW,
   BLOB_PREPARE_ERROR_CODES,
+  BLOB_PREPARE_MAX_STREAMS,
   type BlobPrepareRequest,
   type ChildMessage,
   type ParentMessage,
@@ -73,7 +74,6 @@ export type ChildBlobPrepare = {
   readonly open: number;
 };
 
-const CHILD_BLOB_MAX_STREAMS = 4;
 const CHILD_BLOB_IDLE_MS = 30_000;
 
 // 오류는 코드마다 고정 문구뿐이다. 경로·I/O worker 메시지·hash 원문은 자식에게 가지 않는다.
@@ -133,7 +133,7 @@ export function createChildBlobPrepare(
   deps: ChildBlobPrepareDeps,
 ): ChildBlobPrepare {
   const policy = (deps.policies ?? CHILD_BLOB_POLICIES).get(deps.kind);
-  const maxStreams = deps.maxStreams ?? CHILD_BLOB_MAX_STREAMS;
+  const maxStreams = deps.maxStreams ?? BLOB_PREPARE_MAX_STREAMS;
   const idleMs = deps.idleMs ?? CHILD_BLOB_IDLE_MS;
   const streams = new Map<number, Stream>();
   let closed = false;

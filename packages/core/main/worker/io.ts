@@ -40,8 +40,7 @@ const GC_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 // 값을 넘지 않는다. dispatch가 느린 요청에 묶여 있어도 pipe에서 미리 읽은 frame이
 // child.ts의 read-ahead 한도(두 chunk)에서 제어 frame 몫을 남기도록 chunk 하나로 잡는다.
 const BLOB_PREPARE_WORKER_BUDGET = STREAM_CHUNK_MAX_BYTES;
-// 한 channel이 쥘 수 있는 credit. 아직 시작하지 못한(scheduler 대기) 준비는 한 조각만
-// 쥐게 해서, 돌고 있는 준비가 budget을 다 쓰지 못하는 일이 없게 한다.
+// 한 channel이 쥘 수 있는 credit. 실행 중인 준비만 budget을 나눠 쓴다.
 const BLOB_PREPARE_WORKER_WINDOW = BLOB_PREPARE_WORKER_BUDGET;
 const BLOB_PREPARE_GRANT_QUANTUM = 256 * 1024;
 // 이보다 작은 credit은 쪼개 주지 않는다(frame이 잘게 쪼개지는 것을 막는다).
@@ -92,7 +91,11 @@ async function createPlatformIo(
   // blob.prepare 준비는 chunk가 오는 내내 자리를 쥔다. 일반 scheduler를 나눠 쓰면 준비가
   // 자리를 다 쥔 채 chunk를 기다리고, diagnostics 요청이 자리를 기다리며 dispatch를
   // 막아 그 chunk를 못 읽는 교착이 된다. 준비는 자기 scheduler를 쓴다.
-  const prepareScheduler = createIoScheduler();
+  // 준비는 모두 blob principal을 쓰므로 scheduler 전체 대기열 한도를 적용한다.
+  const prepareScheduler = createIoScheduler({
+    concurrency: 4,
+    principalLimit: Number.POSITIVE_INFINITY,
+  });
   const blob =
     options.blob ??
     createBlobPipe({
@@ -146,12 +149,15 @@ async function createPlatformIo(
       progressed = false;
       for (const [channel, stream] of prepares) {
         if (budget.available <= 0) break;
-        if (stream.failed || stream.closed || stream.answered) continue;
+        if (
+          !stream.running ||
+          stream.failed ||
+          stream.closed ||
+          stream.answered
+        )
+          continue;
         const held = stream.granted - stream.received + stream.queued;
-        const cap = stream.running
-          ? BLOB_PREPARE_WORKER_WINDOW
-          : BLOB_PREPARE_GRANT_QUANTUM;
-        const room = cap - held;
+        const room = BLOB_PREPARE_WORKER_WINDOW - held;
         if (room <= 0) continue;
         const amount = Math.min(
           BLOB_PREPARE_GRANT_QUANTUM,
@@ -337,9 +343,6 @@ async function createPlatformIo(
           : { ok: false, error: response.error },
       );
     })();
-    // 첫 credit. 이 요청을 받은 뒤에야 core가 chunk를 보낸다. budget이 비어 있으면
-    // 다른 준비가 읽어 가 돌려줄 때 받는다.
-    redistribute();
   }
 
   const session = startChild(options.streams, {

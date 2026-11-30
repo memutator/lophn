@@ -162,6 +162,8 @@ secret
 - 보내면 따라가기를 켜고 맨 아래로 가며, 대화는 key로도 scroll한다(`agent.scroll-*`). 이유: 올려 읽다 보낸 메시지가 화면 밖에 붙거나 mouse 없이 긴 대화를 읽지 못했다. harness GUI를 CLI 대신 쓰는 사람이 가장 먼저 느낀다. PageUp·PageDown은 tab·pane key와 겹치지 않는다. (agent)
 - 대화 화면을 slot으로 다시 조립했다(2026-11-30). 이유: plugin이 메시지 줄과 tool 줄까지 바꾸게 하려면 내장 부분이 plugin과 같은 등록으로 서야 한다(DSH의 꼴). 다시 조립한 화면은 이것 하나이고 다른 화면은 더하는 자리만 연다. 내장 줄은 handler와 묶음 상태를 많이 받아 plugin이 받는 값과 같은 props로 줄 수 없어, 줄의 내장 그림을 그 줄 안에 두고 내장 등록이 그것을 낸다. (사람: 대화 화면을 바꾸게 한다, agent: 모양)
 
+- agent runtime의 blob 준비는 4개 stream을 공유한다. 슬롯이 차면 기존 준비 기한 안에서 FIFO로 기다리고, pipe가 닫히면 대기 중인 요청도 종료한다. credit을 받은 blob byte frame은 앞선 쓰기가 끝난 뒤 보낸다. I/O worker의 blob 전용 scheduler는 동시에 4개를 준비하고, 실행 중인 준비에만 byte credit을 준다.
+
 ## 열린 것
 
 - 수 MB 이미지 결과의 redaction이 시간 안에 끝나는지는 확인하지 못했다.

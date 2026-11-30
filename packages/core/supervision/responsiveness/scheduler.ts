@@ -27,7 +27,13 @@ type Job = {
   timer?: ReturnType<typeof setTimeout>;
 };
 
-export function createIoScheduler(): IoScheduler {
+export function createIoScheduler({
+  concurrency = IO_CONCURRENCY,
+  principalLimit = IO_PRINCIPAL_LIMIT,
+}: {
+  concurrency?: number;
+  principalLimit?: number;
+} = {}): IoScheduler {
   const queues = new Map<string, Job[]>();
   const principals: string[] = [];
   const active = new Set<Job>();
@@ -56,7 +62,7 @@ export function createIoScheduler(): IoScheduler {
   }
 
   function pump() {
-    while (!closed && active.size < IO_CONCURRENCY && principals.length) {
+    while (!closed && active.size < concurrency && principals.length) {
       const principal = principals.shift()!;
       const queue = queues.get(principal)!;
       const job = queue.shift()!;
@@ -81,7 +87,7 @@ export function createIoScheduler(): IoScheduler {
       if (
         closed ||
         queued >= IO_QUEUE_LIMIT ||
-        (counts.get(principal) ?? 0) >= IO_PRINCIPAL_LIMIT
+        (counts.get(principal) ?? 0) >= principalLimit
       ) {
         return err({
           code: "unavailable" as const,

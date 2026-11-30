@@ -1,0 +1,12 @@
+id: agent-blob-prepare-backpressure
+version: 0.23.214
+title: blob 저장이 겹쳐도 agent turn이 계속 실행된다
+modules: [packages/core/main, packages/core/storage, packages/core/supervision, packages/protocol/supervision]
+platform_note: none
+change: |
+  모델과 tool 본문을 저장할 때 blob stream 4개가 사용 중이면 준비 기한 안에서 빈 슬롯을 기다린다.
+  agent runtime은 blob byte frame을 한 번에 하나씩 pipe writer에 넘긴다.
+  I/O worker의 blob 전용 scheduler는 최대 4개를 동시에 저장하고, 실행 중인 작업에만 byte credit을 준다.
+why: |
+  여러 tool 결과와 모델 입력의 저장이 겹치면 준비 요청이 즉시 거절되어 모델 호출 전에 turn이 끝날 수 있었다.
+  fake provider 부하 측정에서 I/O 동시 저장을 2개에서 4개로 올렸을 때 처리량이 크게 늘었다.

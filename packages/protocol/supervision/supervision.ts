@@ -57,6 +57,7 @@ const streamCreditSchema = z.strictObject({
 // 안에서만 보내고, end(또는 abort)로 닫는다. core는 결과를 blob_prepare_result로 돌려준다.
 // principal·expected_hash는 요청에 없다: principal은 core가 자식 kind에서 정하고 hash는
 // I/O worker만 계산한다. size_bytes는 선언일 뿐이고 core가 실제 바이트 수와 대조한다.
+export const BLOB_PREPARE_MAX_STREAMS = 4;
 export const BLOB_PREPARE_CREDIT_WINDOW = 2 * STREAM_CHUNK_MAX_BYTES;
 const blobPrepareRequestSchema = z.strictObject({
   type: z.literal("blob_prepare_request"),

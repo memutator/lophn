@@ -10,8 +10,6 @@ export const shell = {
   "shell.button.float-dock": "Dock as tab",
   "shell.button.float-minimize": "Minimize",
   "shell.button.float-pin": "Keep on top",
-  "shell.button.float-to-desk": "Move to this desk",
-  "shell.button.float-to-global": "Show in all workspaces",
   "shell.button.float-unpin": "Stop keeping on top",
   "shell.button.forward": "Forward",
   "shell.button.head-menu": "More",
@@ -53,8 +51,6 @@ export const shell = {
   "shell.button.tray-unpin": "Stop keeping open",
   "shell.dialog.desk-close-detached":
     "{count, plural, one {# separate window is} other {# separate windows are}} closed too.",
-  "shell.dialog.desk-close-floats":
-    "{count, plural, one {# floating panel is} other {# floating panels are}} closed too.",
   "shell.dialog.desk-close-tabs":
     "This closes {count, plural, one {# tab} other {# tabs}}.",
   "shell.dialog.desk-close-terminals":

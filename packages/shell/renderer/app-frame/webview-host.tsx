@@ -185,9 +185,9 @@ export interface WebviewHost {
   isGiven(key: string): boolean;
   /**
    * workspace를 떠난다. 살려 둘 이유가 있고(앱 page 신호, 사람의 Keep alive, download, 소리 남) `tabKeys`(layout에
-   * 아직 있는 탭)에 든 화면만 두고 나머지는 놓는다. 둔 key를 돌려준다.
+   * 아직 있는 탭)에 든 화면과, 이유와 상관없이 `floating`(전역 float에 떠 있는 탭)의 화면만 두고 나머지는 놓는다. 둔 key를 돌려준다.
    */
-  park(tabKeys: ReadonlySet<string>): string[];
+  park(tabKeys: ReadonlySet<string>, floating?: ReadonlySet<string>): string[];
   /** 마지막으로 보인 때. 없으면 0이다. */
   shownAt(key: string): number;
   /** agent가 다루는 browser page(agent가 연 탭, 사람이 넘긴 탭)면 그 core 탭 id, 아니면 null이다. */
@@ -768,11 +768,12 @@ export function createWebviewHost(tick?: () => number): WebviewHost {
       const entry = entries.get(key);
       if (entry !== undefined) entry.downloading = on;
     },
-    park(tabKeys) {
+    park(tabKeys, floating) {
       const parked: string[] = [];
       for (const [key, entry] of [...entries]) {
-        if (tabKeys.has(key) && wantsKeep(entry)) parked.push(key);
-        else {
+        if ((tabKeys.has(key) && wantsKeep(entry)) || floating?.has(key)) {
+          parked.push(key);
+        } else {
           entries.delete(key);
           entry.element.remove();
         }

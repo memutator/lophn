@@ -81,6 +81,18 @@ interface Pool extends WorkspaceViewPool {
 export interface WorkspaceViews {
   /** workspace의 화면 그릇과 보관소. 돌아오면 두고 간 것이 그대로 있다. */
   acquire(workspace: WorkspaceRef): WorkspaceViewPool;
+  /**
+   * workspace의 화면 그릇과 보관소를 mount 없이 꺼낸다(없으면 만든다). 전역 float 층이 그 탭이 나온 workspace의 page를 그릴 때
+   * 쓴다. 그래서 탭 줄과 float 사이를 오가도 page가 같은 그릇에 남아 다시 load되지 않는다.
+   */
+  poolOf(workspace: WorkspaceRef): WorkspaceViewPool;
+  /**
+   * 지금 전역 float에 떠 있는 탭 key(workspace key마다). 이 화면은 workspace를 떠나도 이유와 상관없이 살고 상한에 세지 않는다.
+   * mount되지 않은 workspace에서 float이 빠진 화면은 놓는다(mount된 workspace는 창이 layout과 맞춘다).
+   */
+  setFloating(floating: ReadonlyMap<string, ReadonlySet<string>>): void;
+  /** workspace의 page를 놓았다(떠날 때 살려 둘 이유가 없었거나 상한, 탭이 닫힘). 그 page에 묶인 float(popup·DevTools)을 닫는 데 쓴다. */
+  onReleased(listener: (workspace: string, key: string) => void): () => void;
   setLayer(node: HTMLElement | null): void;
   /** guest session의 탭이 download를 받기 시작했거나 끝났다. 떠난 workspace의 탭도 맞춘다. */
   downloading(session: string, active: boolean): void;
@@ -138,6 +150,14 @@ export function createWorkspaceViews(
     else if (layout && !found.closes.includes(key)) found.closes.push(key);
   }
   let layer: HTMLElement | null = null;
+  const releasedListeners = new Set<(workspace: string, key: string) => void>();
+  const released = (workspace: string, key: string) => {
+    for (const listener of releasedListeners) listener(workspace, key);
+  };
+  // workspace key → 전역 float에 떠 있는 탭 key.
+  let floating: ReadonlyMap<string, ReadonlySet<string>> = new Map();
+  const floatingIn = (workspace: string): ReadonlySet<string> =>
+    floating.get(workspace) ?? new Set();
   let order = 0;
   // 호스트를 가로질러 "최근에 본 순서"를 비교한다.
   const tick = () => ++order;
@@ -158,6 +178,7 @@ export function createWorkspaceViews(
     pool.keeps.release(key);
     pool.parked.delete(key);
     if (!pool.mounted && pool.parked.size === 0) pools.delete(workspace);
+    released(workspace, key);
   }
 
   // agent가 다루는 page(agent가 연 탭, 사람이 넘긴 탭)는 따로 센다: 사람이 켠 Keep alive 상한에 밀려 agent의 page가 사라지면 안 된다.
@@ -166,7 +187,10 @@ export function createWorkspaceViews(
   function enforceCap(): void {
     const all = [...pools].flatMap(([workspace, pool]) =>
       [...pool.parked]
-        .filter((key) => pool.webviews.isBound(key))
+        .filter(
+          (key) =>
+            pool.webviews.isBound(key) && !floatingIn(workspace).has(key),
+        )
         .map((key) => ({
           workspace,
           pool,
@@ -215,9 +239,16 @@ export function createWorkspaceViews(
           const unplaced = (pending.get(workspace)?.opens ?? []).map(
             (item) => `host:${item.tab}`,
           );
+          const before = webviews.keys();
           pool.parked = new Set(
-            webviews.park(new Set([...tabKeys(), ...unplaced])),
+            webviews.park(
+              new Set([...tabKeys(), ...unplaced]),
+              floatingIn(workspace),
+            ),
           );
+          for (const key of before) {
+            if (!pool.parked.has(key)) released(workspace, key);
+          }
           for (const key of keeps.keys()) {
             if (!pool.parked.has(key)) keeps.release(key);
           }
@@ -260,6 +291,33 @@ export function createWorkspaceViews(
       for (const off of existing.offBind.values()) off();
       existing.offBind.clear();
       return existing;
+    },
+    poolOf(ref) {
+      const workspace = workspaceKey(ref);
+      let pool = pools.get(workspace);
+      if (pool === undefined) {
+        pool = create(ref, false);
+        pools.set(workspace, pool);
+      }
+      return pool;
+    },
+    setFloating(next) {
+      const before = floating;
+      floating = next;
+      for (const [workspace, pool] of [...pools]) {
+        if (pool.mounted) continue;
+        const now = floatingIn(workspace);
+        // 떠 있는 화면은 떠난 workspace에서도 둔다(층이 그린다).
+        for (const key of now) pool.parked.add(key);
+        for (const key of before.get(workspace) ?? []) {
+          if (!now.has(key)) drop(workspace, pool, key);
+        }
+        if (pool.parked.size === 0) pools.delete(workspace);
+      }
+    },
+    onReleased(listener) {
+      releasedListeners.add(listener);
+      return () => releasedListeners.delete(listener);
     },
     mounted: (workspace) => pools.get(workspace)?.mounted === true,
     touch(tab) {
@@ -366,7 +424,14 @@ export function useWorkspaceViews(): Value | null {
  * 창에 한 번 둔다. 그릇과 본문 context를 먼저 만든 뒤 아래를 그린다(아래 WorkspaceWindow가 첫 render부터 portal 자리를
  * 알아야 해서).
  */
-export function WorkspaceViewsProvider(props: { children: ReactNode }) {
+export function WorkspaceViewsProvider(props: {
+  /**
+   * workspace 창이 없는 화면(Settings)이다. 이 context에는 창의 float만 그려져 있어 그 화면 위로 올린다. workspace 창이 있으면 그
+   * 본문이 이 context 안이라 올리지 않는다.
+   */
+  above?: boolean;
+  children: ReactNode;
+}) {
   const appViews = useAppViews();
   const closeRef = useRef<(session: string) => void>(() => {});
   closeRef.current = (session) =>
@@ -460,6 +525,7 @@ export function WorkspaceViewsProvider(props: { children: ReactNode }) {
         ref={setContext}
         className={styles.context}
         data-workspace-context=""
+        data-above={props.above === true ? "" : undefined}
       >
         <div ref={views.setLayer} className={styles.layer} />
       </div>

@@ -38,6 +38,7 @@ import { BrowserChrome } from "./browser-chrome.tsx";
 import { BlankTabPage } from "./blank-tab-page.tsx";
 import { useBrowserPartition } from "./profiles.tsx";
 import {
+  useViewLayer,
   useWebviewHost,
   useWebviewSlot,
   type WebviewHost,
@@ -57,8 +58,8 @@ interface BrowserTabProps {
   onTakeBack?: () => void;
   /** false면 page를 남긴 채 숨긴다(다른 탭·다른 공간·접힌 패널). */
   shown: boolean;
-  /** floated 탭의 층(floats index + 1). detached 창의 탭은 1, pane 탭은 0이다. */
-  layer: number;
+  /** detached 창의 탭은 1이다. 없으면 그리는 자리의 층(`ViewLayerProvider`: pane 0, float 패널은 그 층)이다. */
+  layer?: number;
   /** 크기를 준 popup으로 생긴 native view 탭. pane으로 오면(dock) <webview> 탭으로 바꾼다. */
   native: boolean;
   /**
@@ -111,7 +112,9 @@ export const KEEP_SIGNATURE = "browser";
 
 type PageState = Omit<BrowserViewState, "view_session">;
 
-export function BrowserTab(props: BrowserTabProps) {
+export function BrowserTab(input: BrowserTabProps) {
+  const placed = useViewLayer();
+  const props = { ...input, layer: input.layer ?? placed };
   const views = useAppViews()?.views;
   const browser = useBrowserApi();
   const webviews = useWebviewHost();
@@ -291,7 +294,7 @@ function OpenTab(
     ...(partition === null ? {} : { partition }),
     ref: region,
     shown: !native && shown && state.url !== "" && state.health !== "crashed",
-    layer: props.layer,
+    layer: props.layer ?? 0,
     onSession(session) {
       if (native) return;
       setViewSession(session);

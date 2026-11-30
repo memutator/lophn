@@ -15,15 +15,17 @@ import type { CardPane } from "../../../packages/shell/renderer/shell/content-ca
 import {
   type Desk,
   emptyDesk,
-  floatTab,
-  minimizeFloat,
-  openFloatTab,
   openTab,
   selectTab,
   setRatio,
   splitTab,
   type TabItem,
 } from "../../../packages/shell/renderer/shell/desk-model.ts";
+import {
+  EMPTY_FLOATS,
+  type FloatSet,
+  openFloatTab,
+} from "../../../packages/shell/renderer/shell/float-model.ts";
 import type { TabMenuState } from "../../../packages/shell/renderer/shell/tab-menu.tsx";
 import type { StripTab } from "../../../packages/shell/renderer/shell/tab-strip.tsx";
 import type { FloatRect } from "../../../packages/shell/renderer/workspace/model.ts";
@@ -53,6 +55,8 @@ export interface MockDesk {
   status?: string;
   /** 실제 desk model. tab의 title·dot 같은 그림 값은 `fields.mock`에 있다(`mockOf`). */
   model: Desk;
+  /** 이 desk를 보일 때 창에 떠 있는 float(앱에서는 창의 것이다). */
+  floats: FloatSet;
 }
 
 const LOPHN: Agent = { kind: "lophn", shape: "square", color: "coral" };
@@ -123,30 +127,25 @@ const itemOf = (tab: MockTab): TabItem => ({
 
 export const mockOf = (item: TabItem): MockTab => item.fields!.mock as MockTab;
 
-/** 전역 float(모든 workspace에 사는 앱 panel) 둘: 펴진 것 하나와 접힌 것 하나. desk float 위에 겹쳐 보이게 desk float 자리(FLOAT_RECTS)와 겹친다. */
-export function mockGlobalFloats(chipOnly = false): Desk {
+/** 다른 workspace에서 온 float(앱 panel) 둘: 펴진 것 하나와 접힌 것 하나. 이 desk의 float 자리(FLOAT_RECTS)와 겹친다. */
+export function mockGlobalFloats(chipOnly = false): FloatSet {
   const inbox = chat("g-inbox", "Mahas", "all workspaces", {
     kind: "lophn",
     shape: "round",
     color: "blue",
   });
   const notes = file("g-notes", "Masup", "all workspaces");
-  let model = emptyDesk("global", "Global");
   // chip 하나만 보이는 모양(작업 표시줄 page).
   if (chipOnly) {
-    return minimizeFloat(
-      openFloatTab(model, itemOf(notes), FLOAT_RECTS[2]!),
-      notes.key,
-    );
+    return openFloatTab(EMPTY_FLOATS, itemOf(notes), FLOAT_RECTS[2]!, true);
   }
-  model = openFloatTab(model, itemOf(inbox), {
+  const set = openFloatTab(EMPTY_FLOATS, itemOf(inbox), {
     x: 460,
     y: 110,
     width: 420,
     height: 340,
   });
-  model = openFloatTab(model, itemOf(notes), FLOAT_RECTS[2]!);
-  return minimizeFloat(model, notes.key);
+  return openFloatTab(set, itemOf(notes), FLOAT_RECTS[2]!, true);
 }
 
 /** tabs를 차례로 연 desk. floats는 [tab, 펴 있나] 차례이고 그 차례가 위아래·접힌 칸의 차례다. */
@@ -161,28 +160,28 @@ const desk = (
     status?: string;
   } = {},
 ): MockDesk => {
-  const floats = more.floats ?? [];
   let model: Desk = {
     ...emptyDesk(key, label),
-    tabs: [...tabs, ...floats.map(([tab]) => tab)].map(itemOf),
+    tabs: tabs.map(itemOf),
   };
   model = selectTab(model, more.selected ?? tabs[0]?.key ?? "");
-  floats.forEach(([tab], at) => {
-    model = floatTab(model, tab.key, FLOAT_RECTS[at % FLOAT_RECTS.length]!);
-  });
-  model = {
-    ...model,
-    floats: model.floats.map((item, at) => ({
-      ...item,
-      minimized: !floats[at]![1],
-    })),
-  };
+  const floats = (more.floats ?? []).reduce(
+    (set, [tab, shown], at) =>
+      openFloatTab(
+        set,
+        itemOf(tab),
+        FLOAT_RECTS[at % FLOAT_RECTS.length]!,
+        !shown,
+      ),
+    EMPTY_FLOATS,
+  );
   return {
     key,
     label,
     ...(more.workflow ? { workflow: true } : {}),
     ...(more.status === undefined ? {} : { status: more.status }),
     model,
+    floats,
   };
 };
 

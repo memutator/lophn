@@ -119,13 +119,6 @@ export function layoutDesks(layout: WorkspaceLayout): LayoutDesks {
     }
     const places: { tab: TabItem; place: OwnedTab["place"] }[] = [
       ...desk.tabs.map((tab) => ({ tab, place: "tab" as const })),
-      ...desk.floats.map((item) => ({
-        tab: item.tab,
-        place:
-          item.minimized || item.behind === true
-            ? ("minimized" as const)
-            : ("float" as const),
-      })),
       ...desk.detached.map((item) => ({
         tab: item.tab,
         place: "detached" as const,
@@ -176,6 +169,13 @@ export interface WorkspacesInput {
   readonly now: number;
   /** 이 창이 보이는 workspace. */
   readonly current: WorkspaceRef;
+  /** 창의 float(desk 밖). 주인 있는 것은 그 session 줄 아래 탭 줄에 선다. */
+  readonly floats?: readonly {
+    readonly tab: TabItem;
+    readonly workspace: WorkspaceRef;
+    /** 펴져 보인다(접혔거나 stack 뒤가 아니다). */
+    readonly shown: boolean;
+  }[];
   /** 기계마다의 줄(Home, project, 앱). */
   readonly rows: readonly MachineWorkspace[];
   /** 모든 기계의 session. */
@@ -263,6 +263,24 @@ export function sidebarWorkspaces(input: WorkspacesInput): SidebarWorkspace[] {
         ...tabs.map((tab) => ({ ...tab, workspace: ref })),
       ]);
     }
+  }
+  for (const float of input.floats ?? []) {
+    const { tab } = float;
+    const session = tab.kind === "agent" ? sessionOf(tab) : null;
+    if (tab.owner === undefined || tab.owner === session || session !== null) {
+      continue;
+    }
+    owned.set(tab.owner, [
+      ...(owned.get(tab.owner) ?? []),
+      {
+        key: tab.key,
+        title: tab.title,
+        kind: tab.kind,
+        desk: "",
+        place: float.shown ? "float" : "minimized",
+        workspace: float.workspace,
+      },
+    ]);
   }
   const spawnedBy = new Map(
     input.entries.map((entry) => [entry.session, entry.spawnedBy]),

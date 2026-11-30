@@ -486,7 +486,6 @@ export const terminalKind: TabKindDef = {
   icon: workspaceIcons.terminal,
   paletteIcon: "terminal",
   noReopen: true,
-  noGlobal: (tab) => tab.fields?.dedicated === true,
   iconOf: agentTabIcon,
   dotOf: agentTabDot,
   titleOf(tab, host) {

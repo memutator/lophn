@@ -573,7 +573,7 @@ export function Desktop({
                 route.space !== "detached" && route.space !== "app-window"
               }
             >
-              <WorkspaceViewsProvider>
+              <WorkspaceViewsProvider above={route.space === "settings"}>
                 {/* 목록은 workspace를 그리는 창만 읽는다(detached 창과 앱 전용 창은 읽지 않는다). */}
                 {route.space === "detached" || route.space === "app-window" ? (
                   space

@@ -12,11 +12,8 @@ import {
   type KeyOverrides,
   projectCommandBindingId,
 } from "../../../../protocol/shell/keybindings.ts";
-import {
-  type Desk,
-  type FloatTab,
-  type TabItem,
-} from "../../shell/desk-model.ts";
+import type { Desk, TabItem } from "../../shell/desk-model.ts";
+import type { FloatSet, FloatTab } from "../../shell/float-model.ts";
 import { tabKindLabel, tabKindOf } from "../../workspace/kinds/registry.ts";
 import type { FileRow } from "../../workspace/source.ts";
 import type { WindowPlatform } from "../top-bar/platform.ts";
@@ -57,6 +54,8 @@ type WorkspaceTarget =
 interface WorkspaceScopeInput {
   /** 보이는 desk. */
   readonly desk: Desk;
+  /** 창의 float. */
+  readonly floats: FloatSet;
   readonly files: readonly FileRow[];
   /** 읽은 bookmark. 목록을 못 읽었으면 비운다. 고르면 새 browser 탭에서 열린다. */
   readonly bookmarks: readonly {
@@ -101,10 +100,8 @@ export function focusTab(desk: Desk): TabItem | undefined {
 }
 
 /** 가장 위의 접히지 않은 floated 패널. */
-export function topFloat(desk: Desk): FloatTab | undefined {
-  return desk.floats.findLast(
-    (item) => !item.minimized && item.behind !== true,
-  );
+export function topFloat(set: FloatSet): FloatTab | undefined {
+  return set.floats.findLast((item) => !item.minimized && item.behind !== true);
 }
 
 function actions(input: WorkspaceScopeInput): PaletteEntry<WorkspaceTarget>[] {
@@ -233,7 +230,7 @@ function actions(input: WorkspaceScopeInput): PaletteEntry<WorkspaceTarget>[] {
           ),
         ]
       : []),
-    ...(topFloat(input.desk)
+    ...(topFloat(input.floats)
       ? [
           action(
             "dock",

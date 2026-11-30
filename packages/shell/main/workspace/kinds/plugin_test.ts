@@ -22,7 +22,7 @@ test("plugin 탭은 plugin을 몰라도 layout file을 읽을 때 빠지지 않�
   );
 
   const file = (tabs: unknown[]) => ({
-    schema_version: 15,
+    schema_version: 16,
     active_desk: "_default",
     desks: {
       _default: {
@@ -30,7 +30,6 @@ test("plugin 탭은 plugin을 몰라도 layout file을 읽을 때 빠지지 않�
         tabs,
         selected_tab: plugin.key,
         groups: [],
-        floats: [],
         detached: [],
       },
     },

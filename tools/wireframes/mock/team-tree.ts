@@ -100,14 +100,6 @@ const LAYOUT: WorkspaceLayout = {
       ...emptyDesk(MAIN_DESK, "Main"),
       tabs: MAIN_TABS,
       selected: MAIN_TABS[0]!.key,
-      floats: [
-        {
-          tab: RELEASE_DRAFT,
-          rect: { x: 320, y: 80, width: 640, height: 480 },
-          minimized: true,
-          pinned: false,
-        },
-      ],
     },
   },
 };
@@ -232,6 +224,8 @@ function sidebarOf(
       [here, new Map(sessions.map(([session, title]) => [session, title]))],
     ]),
     desks: new Map([[here, layoutDesks(layout)]]),
+    // coordinator가 연 접힌 float(창의 float).
+    floats: [{ tab: RELEASE_DRAFT, workspace: TEAM_PROJECT, shown: false }],
     drafts: [],
     terminals: [],
     otherTerminals: new Map(),

@@ -19,7 +19,7 @@ import {
   useHeadSlot,
 } from "../app-frame/app-tab-head.tsx";
 import { ViewLayerProvider } from "../app-frame/webview-host.tsx";
-import { actionIcons, browserIcons, shellIcons } from "../icons/mod.ts";
+import { shellIcons } from "../icons/mod.ts";
 import type { SessionDot } from "../parts/agent-session/activity.ts";
 import { OwnerMark } from "../parts/agent-session/owner.tsx";
 import { startPointerDrag } from "../workspace/drag.ts";
@@ -49,8 +49,8 @@ export interface FloatEntry {
   readonly rect: FloatRect;
   /** 고정(always on top). */
   readonly pinned: boolean;
-  /** 앱 panel 화면만 준다. false면 desk float(모든 workspace로 옮길 수 있다), true면 전역 float(이 desk로 옮긴다). 없으면 옮기는 단추가 없다. */
-  readonly global?: boolean;
+  /** 이 패널을 지금 desk로 내릴 수 없다(다른 workspace의 workspace 전용 탭). dock 단추와 bar 더블클릭이 없다. */
+  readonly noDock?: boolean;
   /** 본문이 앱 화면이면 true. 앱이 useTabHead로 올린 머리 줄을 이 패널의 bar에 그린다. */
   readonly appHead?: boolean;
   readonly body: ReactNode;
@@ -66,10 +66,8 @@ export interface FloatLayerProps {
   onRaise: (key: string) => void;
   onRect: (key: string, rect: FloatRect) => void;
   onMinimize: (key: string) => void;
-  /** 없으면 dock 단추와 bar 더블클릭이 없다(전역 float은 한 desk의 tab이 될 수 없다). */
+  /** 없으면 dock 단추와 bar 더블클릭이 없다. */
   onDock?: (key: string) => void;
-  /** desk float ↔ 전역 float을 옮긴다. 없으면 옮기는 단추가 없다. */
-  onGlobal?: (key: string) => void;
   onClose: (key: string) => void;
   onPin: (key: string, pinned: boolean) => void;
   /** 패널 밖을 눌렀다. 누른 곳이 어느 패널 안이면 그 key다(그 패널은 남는다). */
@@ -130,6 +128,15 @@ function useOutsidePress(onOutside: (inside: string | undefined) => void) {
   }, []);
 }
 
+/** float 층과 같은 자리(title bar 아래 창 몸통)의 빈 상자. 새 패널의 rect 기준인 그 크기를 잰다. */
+export function FloatArea({
+  areaRef,
+}: {
+  areaRef: RefObject<HTMLDivElement | null>;
+}) {
+  return <div ref={areaRef} className={styles.layer} data-float-area="" />;
+}
+
 export function FloatLayer(props: FloatLayerProps) {
   const { area } = props;
   useOutsidePress(props.onOutside);
@@ -165,8 +172,7 @@ function FloatEntryView({
   onRaise,
   onRect,
   onMinimize,
-  onDock,
-  onGlobal,
+  onDock: dockAll,
   onClose,
   onPin,
 }: FloatLayerProps & {
@@ -217,6 +223,7 @@ function FloatEntryView({
     </Tooltip>
   );
 
+  const onDock = float.noDock === true ? undefined : dockAll;
   const pinLabel = t(
     float.pinned ? "shell.button.float-unpin" : "shell.button.float-pin",
   );
@@ -285,21 +292,6 @@ function FloatEntryView({
         }
         actions={
           <>
-            {onGlobal === undefined || float.global === undefined
-              ? null
-              : float.global
-                ? action(
-                    "to-desk",
-                    actionIcons.openInTab,
-                    t("shell.button.float-to-desk"),
-                    () => onGlobal(float.key),
-                  )
-                : action(
-                    "to-global",
-                    browserIcons.globe,
-                    t("shell.button.float-to-global"),
-                    () => onGlobal(float.key),
-                  )}
             <Tooltip content={pinLabel}>
               <IconToggle
                 icon={shellIcons.pin}

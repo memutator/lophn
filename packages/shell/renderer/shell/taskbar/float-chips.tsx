@@ -1,13 +1,10 @@
-// float chip 묶음. 전역 float이 먼저이고 그 뒤가 지금 desk의 float이다. 작업 표시줄(아이콘과 이름)과 꺼졌을 때의
-// tab 줄 끝(아이콘만)이 같이 쓴다. 바깥을 누를 때 float이 접히지 않도록 `data-float-chips`를 단다(float-layer.tsx NOT_OUTSIDE).
-// 주인(agent session)이 있는 float은 전역·desk를 가리지 않고 주인마다 chip 하나(avatar와 개수)로 묶여 그 주인의 첫 float 자리에 서고,
+// float chip 묶음(창의 float, 위아래 순서). 작업 표시줄(아이콘과 이름)과 꺼졌을 때의 tab 줄 끝(아이콘만)이 같이 쓴다. 바깥을 누를 때 float이 접히지 않도록 `data-float-chips`를 단다(float-layer.tsx NOT_OUTSIDE).
+// 주인(agent session)이 있는 float은 주인마다 chip 하나(avatar와 개수)로 묶여 그 주인의 첫 float 자리에 서고,
 // 누르면 그 주인의 float을 바로 펴고 접는다. 사람의 float은 하나씩 선다. 끄는 browser 탭을 주인 chip에 놓으면 그 session에 넘긴다(tab-drag.tsx).
 import { t } from "@lophn/i18n";
-import { Icon } from "@lophn/ui/primitives";
 import { Menu, MenuIcon, type MenuItem, Tooltip } from "@lophn/ui/overlay";
 import { type ReactNode, useContext } from "react";
 
-import { browserIcons } from "../../icons/mod.ts";
 import { OwnerMark, useOwners } from "../../parts/agent-session/owner.tsx";
 import { HandSessionsContext } from "../../workspace/hand.ts";
 import styles from "./float-chips.module.css";
@@ -27,7 +24,6 @@ export interface FloatChip {
 
 interface Member {
   readonly chip: FloatChip;
-  readonly global: boolean;
 }
 
 // 줄에 서는 chip 하나. 주인 chip은 그 주인의 float을 모두 든다.
@@ -63,21 +59,13 @@ function slotsOf(members: readonly Member[]): Slot[] {
 const slotKey = (slot: Slot) =>
   slot.kind === "float" ? slot.member.chip.key : `owner:${slot.owner}`;
 
-// 아이콘 오른쪽 아래의 작은 지구본. 전역 float(모든 workspace에 사는 float)의 표시다.
-const globalMark = (
-  <Icon icon={browserIcons.globe} pixels={8} className={styles.globalMark} />
-);
-
-function memberItem({ chip, global }: Member): MenuItem {
+function memberItem({ chip }: Member): MenuItem {
   return {
     id: chip.key,
     label: chip.title,
     leading: (
       <MenuIcon>
-        <span className={styles.lead}>
-          {chip.icon}
-          {global ? globalMark : null}
-        </span>
+        <span className={styles.lead}>{chip.icon}</span>
       </MenuIcon>
     ),
   };
@@ -104,8 +92,7 @@ function OwnerChip({
   const label = t("shell.label.owner-chip", { name, count: members.length });
   const open = members.filter((member) => pressed.includes(member.chip.key));
   const lead =
-    members.find((member) => !member.global && member.chip.behind !== true) ??
-    members[0]!;
+    members.find((member) => member.chip.behind !== true) ?? members[0]!;
   return (
     <Tooltip content={label}>
       <button
@@ -132,34 +119,23 @@ function OwnerChip({
 const SHOWN = 4;
 
 export function FloatChips({
-  global,
-  desk,
+  chips,
   pressed,
   named = false,
   className,
-  onToggleGlobal,
-  onToggleDesk,
+  onToggle: toggle,
 }: {
-  readonly global: readonly FloatChip[];
-  readonly desk: readonly FloatChip[];
+  readonly chips: readonly FloatChip[];
   /** 지금 펴져 있는 chip의 key. 눌린 모양이다. */
   readonly pressed: readonly string[];
   /** 이름을 chip에 보인다. */
   readonly named?: boolean;
   readonly className?: string;
-  readonly onToggleGlobal?: (key: string) => void;
-  readonly onToggleDesk: (key: string) => void;
+  readonly onToggle: (key: string) => void;
 }) {
   const ownerOf = useOwners();
-  const members = [
-    ...global.map((chip) => ({ chip, global: true })),
-    ...desk.map((chip) => ({ chip, global: false })),
-  ];
+  const members = chips.map((chip) => ({ chip }));
   if (members.length === 0) return null;
-  // key가 겹치지 않아 누른 key로 어느 쪽인지 가린다.
-  const globalKeys = new Set(global.map((chip) => chip.key));
-  const toggle = (key: string) =>
-    globalKeys.has(key) ? onToggleGlobal?.(key) : onToggleDesk(key);
   // 목록에서 고른 것은 편다. 이미 펴져 있으면 그대로 둔다.
   const show = (key: string) => {
     if (!pressed.includes(key)) toggle(key);
@@ -194,7 +170,6 @@ export function FloatChips({
               onClick={() => toggle(slot.member.chip.key)}
             >
               {slot.member.chip.icon}
-              {slot.member.global ? globalMark : null}
               {named ? (
                 <span className={styles.name}>
                   {slot.member.chip.label ?? slot.member.chip.title}

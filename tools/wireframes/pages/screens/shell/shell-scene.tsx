@@ -32,7 +32,6 @@ import {
 } from "../../../../../packages/shell/renderer/shell/desk-close-dialog.tsx";
 import {
   applyTabDrop,
-  closeFloat,
   closeTab,
   closeTargets,
   cyclePane,
@@ -40,21 +39,13 @@ import {
   deskEntries,
   deskTabs,
   dirsOf,
-  dockFloat,
-  emptyDesk,
-  floatTab,
+  dockTabs,
   groupOf,
   leavesOf,
   membersOf,
-  minimizeFloat,
-  minimizeLooseFloats,
-  openFloatTab,
   openTab,
   paneStackOf,
-  pinFloat,
-  restoreFloat,
   selectTab,
-  setFloatRect,
   setRatio,
   splitPartner,
   splitTab,
@@ -65,6 +56,18 @@ import {
 } from "../../../../../packages/shell/renderer/shell/desk-model.ts";
 import { DeskSwitcher } from "../../../../../packages/shell/renderer/shell/desk-switcher.tsx";
 import { FloatLayer } from "../../../../../packages/shell/renderer/shell/float-layer.tsx";
+import {
+  closeFloat,
+  EMPTY_FLOATS,
+  type FloatSet,
+  floatStackOf,
+  minimizeLooseFloats,
+  openFloatTab,
+  pinFloat,
+  restoreFloat,
+  setFloatRect,
+  toggleFloat,
+} from "../../../../../packages/shell/renderer/shell/float-model.ts";
 import { neighborLeaf } from "../../../../../packages/shell/renderer/shell/group-geometry.ts";
 import { PanelTabs } from "../../../../../packages/shell/renderer/shell/panel-tabs.tsx";
 import { QuickLaunchRow } from "../../../../../packages/shell/renderer/shell/quick-launch.tsx";
@@ -266,34 +269,18 @@ export function ShellScene({
           d.key === "_default"
             ? {
                 ...d,
-                model: OWNED_FLOATS.reduce(
-                  (model, tab) =>
-                    stacked
-                      ? restoreFloat(
-                          openFloatTab(
-                            model,
-                            // 앱에서는 agent가 연 탭 값이 주인을 지닌다. 이 장면의 주인 표는 따로 있어 여기서 단다.
-                            { ...tab, owner: TAB_MARKS[tab.key]!.owner! },
-                            FLOAT_RECTS[2]!,
-                            true,
-                            TAB_MARKS[tab.key]?.owner,
-                          ),
-                          "o-notes",
-                        )
-                      : openFloatTab(model, tab, FLOAT_RECTS[2]!, true),
-                  handed
-                    ? openTab(
-                        openTab(d.model, OWNED_TAB, {
-                          select: false,
-                          after: "c1",
-                        }),
-                        HANDED_TAB,
-                      )
-                    : openTab(d.model, OWNED_TAB, {
+                model: handed
+                  ? openTab(
+                      openTab(d.model, OWNED_TAB, {
                         select: false,
                         after: "c1",
                       }),
-                ),
+                      HANDED_TAB,
+                    )
+                  : openTab(d.model, OWNED_TAB, {
+                      select: false,
+                      after: "c1",
+                    }),
               }
             : d,
         )
@@ -303,21 +290,41 @@ export function ShellScene({
   const [handedOwner, setHandedOwner] = useState<string | null>(RESEARCHER);
   const floatRef = useRef<HTMLDivElement>(null);
   const floatArea = useObservedSize(floatRef);
-  // 전역 float도 desk model의 floats 규칙을 그대로 쓴다(앱의 shell/global-floats/store.ts와 같다).
-  const [globals, setGlobals] = useState<Desk>(() =>
-    globalFloats
-      ? owners
-        ? openFloatTab(
-            mockGlobalFloats(globalFloats === "chip"),
-            OWNED_GLOBAL,
-            FLOAT_RECTS[0]!,
-            true,
-          )
-        : mockGlobalFloats(globalFloats === "chip")
-      : emptyDesk("global", "Global"),
-  );
-  const globalRef = useRef<HTMLDivElement>(null);
-  const globalArea = useObservedSize(globalRef);
+  // 창의 float(앱의 shell/global-floats/store.ts와 같은 float-model 규칙). 다른 workspace에서 온 것, 이 desk의 것, agent가 연 것을
+  // 차례로 띄운다.
+  const [floats, setFloats] = useState<FloatSet>(() => {
+    let set: FloatSet = {
+      floats: [
+        ...(globalFloats
+          ? mockGlobalFloats(globalFloats === "chip").floats
+          : []),
+        ...(mockDesks(variant).find((d) => d.key === "_default")?.floats
+          .floats ?? []),
+      ],
+    };
+    if (owners) {
+      if (globalFloats) {
+        set = openFloatTab(set, OWNED_GLOBAL, FLOAT_RECTS[0]!, true);
+      }
+      for (const tab of OWNED_FLOATS) {
+        const owner = TAB_MARKS[tab.key]?.owner;
+        set = stacked
+          ? restoreFloat(
+              openFloatTab(
+                set,
+                // 앱에서는 agent가 연 탭 값이 주인을 지닌다. 이 장면의 주인 표는 따로 있어 여기서 단다.
+                { ...tab, owner: owner! },
+                FLOAT_RECTS[2]!,
+                true,
+                owner,
+              ),
+              "o-notes",
+            )
+          : openFloatTab(set, tab, FLOAT_RECTS[2]!, true);
+      }
+    }
+    return set;
+  });
   const [deskKey, setDeskKey] = useState("_default");
   const [leftOpen, setLeft] = useState(left);
   const [rightOpen, setRight] = useState(right);
@@ -428,7 +435,6 @@ export function ShellScene({
     return {
       tabs: tabs.length,
       terminals: tabs.filter((tab) => mockOf(tab).kind === "terminal").length,
-      floats: target.floats.length,
       detached: target.detached.length,
       unsaved: tabs
         .filter((tab) => mockOf(tab).unsaved)
@@ -462,14 +468,20 @@ export function ShellScene({
       : {}),
   });
 
-  const close = (key: string) =>
-    patch((d) => closeFloat(closeTab(d, key), key));
+  const close = (key: string) => {
+    patch((d) => closeTab(d, key));
+    setFloats((set) => closeFloat(set, key));
+  };
 
   const action = (what: TabAction, key: string) => {
     if (what === "close") close(key);
     if (what === "float") {
-      const rect = FLOAT_RECTS[desk.floats.length % FLOAT_RECTS.length]!;
-      patch((d) => floatTab(d, key, rect));
+      const rect = FLOAT_RECTS[floats.floats.length % FLOAT_RECTS.length]!;
+      const tab = desk.tabs.find((item) => item.key === key);
+      if (tab !== undefined) {
+        setFloats((set) => openFloatTab(set, tab, rect, false, tab.owner));
+        patch((d) => closeTab(d, key));
+      }
     }
     if (what === "split-right" || what === "split-down") {
       const partner = splitPartner(desk, key);
@@ -488,28 +500,23 @@ export function ShellScene({
     if (what.startsWith("hand:")) setHandedOwner(what.slice("hand:".length));
   };
 
-  const toggleGlobal = (key: string) =>
-    setGlobals((d) =>
-      d.floats.some((f) => f.tab.key === key && !f.minimized)
-        ? minimizeFloat(d, key)
-        : restoreFloat(d, key),
-    );
-  // "이 desk로": 전역 float을 이 desk의 float으로 옮긴다.
-  const globalToDesk = (key: string) => {
-    const item = globals.floats.find((f) => f.tab.key === key);
-    if (item === undefined) return;
-    setGlobals((d) => closeFloat(d, key));
-    patch((d) => openFloatTab(d, item.tab, item.rect));
-  };
-
-  const toggleFloat = (key: string) =>
+  const toggle = (key: string) => setFloats((set) => toggleFloat(set, key));
+  // 패널의 탭 전부를 이 desk 탭 줄 끝 한 칸으로 내린다(앱의 Dock).
+  const dock = (key: string) => {
+    const members = floatStackOf(floats, key);
+    const shown = members.find((item) => item.behind !== true) ?? members[0];
+    if (shown === undefined) return;
     patch((d) =>
-      d.floats.some(
-        (f) => f.tab.key === key && !f.minimized && f.behind !== true,
-      )
-        ? minimizeFloat(d, key)
-        : restoreFloat(d, key),
+      dockTabs(
+        d,
+        members.map((item) => item.tab),
+        shown.tab.key,
+      ),
     );
+    setFloats((set) =>
+      members.reduce((next, item) => closeFloat(next, item.tab.key), set),
+    );
+  };
 
   const menuState = (tab: TabItem): TabMenuState => {
     const own = groupOf(desk, tab.key);
@@ -583,12 +590,11 @@ export function ShellScene({
               : pane;
           });
   const chosen = PANELS.find((p) => p.key === panel) ?? PANELS[0]!;
-  const deskChips = desk.floats.map((f) => ({
+  const deskChips = floats.floats.map((f) => ({
     ...strip(mockOf(f.tab)),
     ...(f.behind === true ? { behind: true } : {}),
   }));
-  const globalChips = globals.floats.map((f) => strip(mockOf(f.tab)));
-  const pressedChips = [...globals.floats, ...desk.floats]
+  const pressedChips = floats.floats
     .filter((f) => !f.minimized && f.behind !== true)
     .map((f) => f.tab.key);
 
@@ -600,14 +606,18 @@ export function ShellScene({
           ? undefined
           : { title: mockOf(found).title, icon: tabIcon(mockOf(found)) };
       }}
-      // session 줄과 주인 chip에 놓아 넘기기, desk 머리 줄로 옮기기는 이 장면에서 다루지 않는다.
+      // session 줄과 주인 chip에 놓아 넘기기, desk 머리 줄로 옮기기, float에 넣기는 이 장면에서 다루지 않는다.
       state={(item, hit) =>
-        hit.kind === "session" || hit.kind === "desk"
+        hit.kind === "session" || hit.kind === "desk" || hit.kind === "float"
           ? "none"
           : tabDropState(desk, item, hit)
       }
       onDrop={(item, hit) => {
-        if (hit.kind !== "session" && hit.kind !== "desk") {
+        if (
+          hit.kind !== "session" &&
+          hit.kind !== "desk" &&
+          hit.kind !== "float"
+        ) {
           patch((d) => applyTabDrop(d, item, hit));
         }
       }}
@@ -665,9 +675,7 @@ export function ShellScene({
               group === null ? desk.selected : leavesOf(group.layout)[0]!
             }
             minimized={taskbar ? [] : deskChips}
-            globalFloats={taskbar ? [] : globalChips}
             floating={pressedChips}
-            onToggleGlobalFloat={toggleGlobal}
             onSelect={(key) => patch((d) => selectTab(d, key))}
             onClose={close}
             onMenu={(key, at) => setMenu({ key, ...at })}
@@ -685,7 +693,7 @@ export function ShellScene({
               }))
             }
             onNewTab={() => {}}
-            onToggleFloat={toggleFloat}
+            onToggleFloat={toggle}
           />
         }
         panelTabs={
@@ -709,113 +717,61 @@ export function ShellScene({
         taskbar={
           taskbar ? (
             <Taskbar
-              globalFloats={globalChips}
               floats={deskChips}
               floating={pressedChips}
-              onToggleGlobalFloat={toggleGlobal}
-              onToggleFloat={toggleFloat}
+              onToggleFloat={toggle}
               onSettings={() => {}}
             />
           ) : undefined
         }
         floats={
-          <>
-            <FloatLayer
-              layerRef={floatRef}
-              area={
-                floatArea !== undefined &&
-                floatArea.width > 0 &&
-                floatArea.height > 0
-                  ? floatArea
-                  : undefined
-              }
-              floats={desk.floats.flatMap((item, order) => {
-                if (item.minimized || item.behind === true) return [];
-                const tab = mockOf(item.tab);
-                return [
-                  {
-                    key: tab.key,
-                    ...(item.stack === undefined
-                      ? {}
-                      : {
-                          panel: `stack:${item.stack}`,
-                          stack: desk.floats
-                            .filter((one) => one.stack === item.stack)
-                            .map((one) => strip(mockOf(one.tab))),
-                        }),
-                    title: tab.title,
-                    icon: iconOf(tab),
-                    dot: tab.dot,
-                    ...marks(tab.key),
-                    rect: item.rect,
-                    pinned: item.pinned,
-                    body: floatBody(tab),
-                  },
-                ];
-              })}
-              onRaise={(key) => patch((d) => restoreFloat(d, key))}
-              onRect={(key, rect) => patch((d) => setFloatRect(d, key, rect))}
-              onMinimize={toggleFloat}
-              onDock={(key) => patch((d) => dockFloat(d, key))}
-              onClose={close}
-              onPin={(key, pinned) => patch((d) => pinFloat(d, key, pinned))}
-              onOutside={(inside) =>
-                patch((d) => minimizeLooseFloats(d, inside))
-              }
-            />
-            {globals.floats.length === 0 ? null : (
-              // 앱에서는 Desktop이 창 몸통 위에 한 번 놓는 층이다(shell/global-floats/global-float-layer.module.css).
-              <div
-                style={{
-                  position: "absolute",
-                  inset: 0,
-                  zIndex: "calc(var(--z-sticky) + 100)",
-                  pointerEvents: "none",
-                }}
-              >
-                <FloatLayer
-                  layerRef={globalRef}
-                  area={
-                    globalArea !== undefined &&
-                    globalArea.width > 0 &&
-                    globalArea.height > 0
-                      ? globalArea
-                      : undefined
-                  }
-                  floats={globals.floats.flatMap((item) => {
-                    if (item.minimized) return [];
-                    const tab = mockOf(item.tab);
-                    return [
-                      {
-                        key: tab.key,
-                        title: tab.title,
-                        icon: iconOf(tab),
-                        dot: tab.dot,
-                        ...marks(tab.key),
-                        rect: item.rect,
-                        pinned: item.pinned,
-                        global: true,
-                        body: floatBody(tab),
-                      },
-                    ];
-                  })}
-                  onRaise={(key) => setGlobals((d) => restoreFloat(d, key))}
-                  onRect={(key, rect) =>
-                    setGlobals((d) => setFloatRect(d, key, rect))
-                  }
-                  onMinimize={toggleGlobal}
-                  onGlobal={globalToDesk}
-                  onClose={(key) => setGlobals((d) => closeFloat(d, key))}
-                  onPin={(key, pinned) =>
-                    setGlobals((d) => pinFloat(d, key, pinned))
-                  }
-                  onOutside={(inside) =>
-                    setGlobals((d) => minimizeLooseFloats(d, inside))
-                  }
-                />
-              </div>
-            )}
-          </>
+          <FloatLayer
+            layerRef={floatRef}
+            area={
+              floatArea !== undefined &&
+              floatArea.width > 0 &&
+              floatArea.height > 0
+                ? floatArea
+                : undefined
+            }
+            floats={floats.floats.flatMap((item) => {
+              if (item.minimized || item.behind === true) return [];
+              const tab = mockOf(item.tab);
+              return [
+                {
+                  key: tab.key,
+                  ...(item.stack === undefined
+                    ? {}
+                    : {
+                        panel: `stack:${item.stack}`,
+                        stack: floats.floats
+                          .filter((one) => one.stack === item.stack)
+                          .map((one) => strip(mockOf(one.tab))),
+                      }),
+                  title: tab.title,
+                  icon: iconOf(tab),
+                  dot: tab.dot,
+                  ...marks(tab.key),
+                  rect: item.rect,
+                  pinned: item.pinned,
+                  body: floatBody(tab),
+                },
+              ];
+            })}
+            onRaise={(key) => setFloats((set) => restoreFloat(set, key))}
+            onRect={(key, rect) =>
+              setFloats((set) => setFloatRect(set, key, rect))
+            }
+            onMinimize={toggle}
+            onDock={dock}
+            onClose={close}
+            onPin={(key, pinned) =>
+              setFloats((set) => pinFloat(set, key, pinned))
+            }
+            onOutside={(inside) =>
+              setFloats((set) => minimizeLooseFloats(set, inside))
+            }
+          />
         }
       >
         <ContentCard

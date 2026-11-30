@@ -12,7 +12,7 @@ import {
   type StoreResult,
   writeFileAtomic,
 } from "./atomic-file.ts";
-import { idOf } from "./kinds/values.ts";
+import { idOf, tabKey } from "./kinds/values.ts";
 import { layoutTabSchema, windowBounds } from "./schema.ts";
 
 export const GLOBAL_FLOATS_SCHEMA_VERSION = 5;
@@ -44,6 +44,9 @@ const globalFloat = z.strictObject({
   rect: windowBounds,
   minimized: z.boolean(),
   pinned: z.literal(true).optional(),
+  // float stack. 판 4 안에서 더한 선택 필드라 없는 옛 파일은 패널마다 탭 하나다.
+  stack: tabKey.optional(),
+  behind: z.literal(true).optional(),
 });
 
 const floatList = z.array(globalFloat).max(GLOBAL_FLOATS_MAX);

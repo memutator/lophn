@@ -15,13 +15,11 @@ import {
   type Desk,
   type DetachedItem,
   type FloatRect,
-  type FloatTab,
   GROUP_MAX,
   type Group,
   type GroupNode,
   MAIN_DESK,
   settle,
-  settleFloats,
   type TabItem,
   type WorkspaceLayout,
   type WorkspaceQuick,
@@ -30,7 +28,6 @@ import {
 } from "./desk-model.ts";
 
 // main/workspace/workspace-layout.ts의 상한과 같다.
-const FLOATS_MAX = 20;
 const DETACHED_MAX = 20;
 const TAB_KEY_MAX = 4096;
 
@@ -281,8 +278,6 @@ function repaired(desk: Desk): Desk {
   const keys = new Set(desk.tabs.map((tab) => tab.key));
   return settle({
     ...desk,
-    // 빠진 float이 있으면 stack의 보이는 탭과 붙임도 다시 맞춘다.
-    floats: settleFloats(desk.floats),
     selected:
       desk.selected !== null && keys.has(desk.selected)
         ? desk.selected
@@ -369,25 +364,6 @@ function deskFromStored(key: string, value: unknown): Desk | null {
     tabs: compact(list("tabs").map(tabFromStored)),
     selected: typeof desk.selected_tab === "string" ? desk.selected_tab : null,
     groups: compact(list("groups").map(groupFromStored)),
-    floats: compact(
-      list("floats").map((item): FloatTab | null => {
-        const float = item as Stored | null;
-        const tab = tabFromStored(float?.tab);
-        const rect = rectOf(float?.rect);
-        return tab === null || rect === null
-          ? null
-          : {
-              tab,
-              rect,
-              minimized: float?.minimized === true,
-              pinned: float?.pinned === true,
-              ...(typeof float?.stack === "string"
-                ? { stack: float.stack }
-                : {}),
-              ...(float?.behind === true ? { behind: true } : {}),
-            };
-      }),
-    ),
     detached: compact(
       list("detached").map((item): DetachedItem | null => {
         const entry = item as Stored | null;
@@ -475,21 +451,6 @@ function deskToStored(input: Desk): Stored {
         : {}),
       ...(group.collapsed === true ? { collapsed: true } : {}),
     })),
-    floats: compact(
-      desk.floats.map((item) => {
-        const tab = tabToStored(item.tab);
-        return tab === null
-          ? null
-          : {
-              tab,
-              rect: item.rect,
-              minimized: item.minimized,
-              ...(item.pinned ? { pinned: true } : {}),
-              ...(item.stack === undefined ? {} : { stack: item.stack }),
-              ...(item.behind === true ? { behind: true } : {}),
-            };
-      }),
-    ).slice(0, FLOATS_MAX),
     detached: compact(
       desk.detached.map((item) => {
         const tab = tabToStored(item.tab);

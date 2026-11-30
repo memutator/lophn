@@ -104,13 +104,13 @@ export function sessionWorkflowDesk(
   return { desk: origin.instance, deskWorkflow: origin.workflow };
 }
 
-/** 이 workspace layout에 `terminalRef`가 이미 열린 터미널 탭. store는 기계 전체 공유라 다른 workspace 탭과 섞이지 않게 layout만 본다. */
+/** 이 workspace의 탭(layout과 이 workspace에서 나온 float)에 `terminalRef`가 이미 열린 터미널 탭. store는 기계 전체 공유라 다른 workspace 탭과 섞이지 않게 이 workspace의 탭만 본다. */
 export function findTerminalTabByRef(
-  layout: WorkspaceLayout,
+  tabs: readonly TabItem[],
   terminalRef: string,
   refOf?: (key: string) => string | null,
 ): TabItem | undefined {
-  return allTabs(layout).find(
+  return tabs.find(
     (tab) =>
       tab.kind === "terminal" &&
       (tab.fields?.terminal === terminalRef ||

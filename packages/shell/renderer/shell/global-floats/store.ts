@@ -1,17 +1,12 @@
 // 전역 float(workspace를 넘는 떠 있는 탭)의 상태와 저장. 접기·펴기·고정·rect·쌓임 규칙은 desk float과 같아야 해서
-// floats만 쓰는 빈 desk에 담고 desk-model의 함수를 그대로 쓴다. React를 모른다(`global-floats.tsx`가 읽는다).
+// float-model의 FloatSet에 담고 그 함수를 쓴다. React를 모른다(`global-floats.tsx`가 읽는다).
 import type {
   GlobalFloatRecord,
   GlobalFloatsReadResult,
   GlobalFloatsSaveResult,
 } from "../../../ipc/global-floats.ts";
-import {
-  type Desk,
-  emptyDesk,
-  type FloatRect,
-  type TabItem,
-  type WorkspaceRef,
-} from "../desk-model.ts";
+import type { FloatRect, TabItem, WorkspaceRef } from "../desk-model.ts";
+import { EMPTY_FLOATS, type FloatSet, settleFloats } from "../float-model.ts";
 import { tabFromStored, tabToStored } from "../layout-source.ts";
 
 /** preload의 `lophnGlobalFloats`. */
@@ -42,8 +37,8 @@ export const globalKey = (app: string, machine: string | null) =>
   machine === null ? `global:${app}` : `global:${machine}:${app}`;
 
 export interface GlobalFloatsState {
-  /** floats만 쓴다. 아래에서 위 순서다. */
-  readonly desk: Desk;
+  /** 창의 float. 아래에서 위 순서다. */
+  readonly set: FloatSet;
   /** float key → 탭이 나온 workspace. desk에 없는 key는 두지 않는다. */
   readonly workspaces: Readonly<Record<string, WorkspaceRef>>;
   /** float key → 사람이 지은 앱 이름. 저장하지 않고 읽어 온다. */
@@ -53,7 +48,7 @@ export interface GlobalFloatsState {
 }
 
 const EMPTY: GlobalFloatsState = {
-  desk: emptyDesk("global", "Global"),
+  set: EMPTY_FLOATS,
   workspaces: {},
   names: {},
   saveFailed: false,
@@ -68,7 +63,7 @@ const HOME: WorkspaceRef = { kind: "home" };
 function loadedOf(
   records: readonly GlobalFloatRecord[],
   keep: (tab: TabItem) => boolean,
-): Pick<GlobalFloatsState, "desk" | "workspaces"> {
+): Pick<GlobalFloatsState, "set" | "workspaces"> {
   const items = records.flatMap((item) => {
     const tab = tabFromStored(item.tab);
     if (tab === null) return [];
@@ -77,14 +72,17 @@ function loadedOf(
     return elsewhere || keep(tab) ? [{ item, tab }] : [];
   });
   return {
-    desk: {
-      ...EMPTY.desk,
-      floats: items.map(({ item, tab }) => ({
-        tab,
-        rect: item.rect as FloatRect,
-        minimized: item.minimized,
-        pinned: item.pinned === true,
-      })),
+    set: {
+      floats: settleFloats(
+        items.map(({ item, tab }) => ({
+          tab,
+          rect: item.rect as FloatRect,
+          minimized: item.minimized,
+          pinned: item.pinned === true,
+          ...(item.stack === undefined ? {} : { stack: item.stack }),
+          ...(item.behind === true ? { behind: true } : {}),
+        })),
+      ),
     },
     workspaces: Object.fromEntries(
       items.map(({ item, tab }) => [tab.key, item.workspace as WorkspaceRef]),
@@ -93,9 +91,9 @@ function loadedOf(
 }
 
 export function recordsOf(
-  state: Pick<GlobalFloatsState, "desk" | "workspaces">,
+  state: Pick<GlobalFloatsState, "set" | "workspaces">,
 ): GlobalFloatRecord[] {
-  return state.desk.floats.flatMap((item) => {
+  return state.set.floats.flatMap((item) => {
     const tab = tabToStored(item.tab);
     if (tab === null) return [];
     return [
@@ -105,17 +103,19 @@ export function recordsOf(
         rect: { ...item.rect },
         minimized: item.minimized,
         ...(item.pinned ? { pinned: true as const } : {}),
+        ...(item.stack === undefined ? {} : { stack: item.stack }),
+        ...(item.behind === true ? { behind: true as const } : {}),
       },
     ];
   });
 }
 
-/** desk에 없는 key의 workspace를 버린다. */
+/** set에 없는 key의 workspace를 버린다. */
 function prunedWorkspaces(
-  desk: Desk,
+  set: FloatSet,
   workspaces: GlobalFloatsState["workspaces"],
 ): GlobalFloatsState["workspaces"] {
-  const live = new Set(desk.floats.map((item) => item.tab.key));
+  const live = new Set(set.floats.map((item) => item.tab.key));
   return Object.fromEntries(
     Object.entries(workspaces).filter(([key]) => live.has(key)),
   );
@@ -139,7 +139,8 @@ export function createGlobalFloatsStore(
   let state = EMPTY;
   // 처음 읽기가 끝나기 전의 바뀜은 읽은 목록 위에 얹는다. 먼저 쓰면 저장된 float을 덮어 잃는다.
   let ready = false;
-  const waiting: { change: (desk: Desk) => Desk; attach?: Attach }[] = [];
+  const waiting: { change: (set: FloatSet) => FloatSet; attach?: Attach }[] =
+    [];
   let dirty = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const listeners = new Set<() => void>();
@@ -182,17 +183,17 @@ export function createGlobalFloatsStore(
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    /** desk-model 함수로 floats를 바꾼다. 바뀌었으면 새 desk를 돌려주고 저장을 예약한다. */
-    commit(change: (desk: Desk) => Desk, attach?: Attach): Desk {
+    /** float-model 함수로 floats를 바꾼다. 바뀌었으면 새 값을 돌려주고 저장을 예약한다. */
+    commit(change: (set: FloatSet) => FloatSet, attach?: Attach): FloatSet {
       if (!ready) {
         waiting.push({ change, ...(attach === undefined ? {} : { attach }) });
-        return state.desk;
+        return state.set;
       }
-      const next = change(state.desk);
-      if (next !== state.desk) {
+      const next = change(state.set);
+      if (next !== state.set) {
         set({
           ...state,
-          desk: next,
+          set: next,
           workspaces: prunedWorkspaces(next, {
             ...state.workspaces,
             ...(attach === undefined ? {} : { [attach.key]: attach.workspace }),
@@ -217,10 +218,10 @@ export function createGlobalFloatsStore(
         ready = true;
         let next = loaded;
         for (const { change, attach } of waiting.splice(0)) {
-          const desk = change(next.desk);
+          const changed = change(next.set);
           next = {
-            desk,
-            workspaces: prunedWorkspaces(desk, {
+            set: changed,
+            workspaces: prunedWorkspaces(changed, {
               ...next.workspaces,
               ...(attach === undefined
                 ? {}
@@ -229,7 +230,7 @@ export function createGlobalFloatsStore(
           };
         }
         set({ ...state, ...next });
-        if (next.desk !== loaded.desk) touched();
+        if (next.set !== loaded.set) touched();
         return;
       }
       if (

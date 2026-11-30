@@ -1,6 +1,6 @@
-// 전역 float(workspace를 넘는 떠 있는 탭) 목록과 그 조작. Desktop 창에 하나이고, workspace 창(WorkspaceWindow)은
-// 이 목록을 읽어 tab 줄에 chip을 그리고 desk float과 서로 옮긴다. <webview> 그릇과 view 보관소를 여기서 들고 있어서
-// workspace 창이 다시 mount돼도 전역 float의 page는 남는다. 탭은 나온 workspace를 지니고 그 workspace의 통로로 그려진다.
+// 창의 float(workspace를 넘어 떠 있는 탭 패널) 목록과 그 조작. Desktop 창에 하나이고 float은 모두 여기 있다(desk에는 float이
+// 없다). workspace 창(WorkspaceWindow)은 이 목록을 읽어 chip을 그리고 탭을 float으로 띄우고 desk로 내린다. 탭은 나온 workspace를
+// 지니고 그 workspace의 통로로 그려지며, page는 그 workspace의 그릇(app-frame/workspace-views.tsx)에 산다.
 
 import { t } from "@lophn/i18n";
 import {
@@ -18,11 +18,6 @@ import {
 import type { TabTransfer } from "../../../ipc/detached.ts";
 import { screensSourceOf } from "../../app-frame/machine-app-source.ts";
 import { useAppViews } from "../../app-frame/app-views.tsx";
-import { createViewKeeps, type ViewKeeps } from "../../app-frame/view-keeps.ts";
-import {
-  createWebviewHost,
-  type WebviewHost,
-} from "../../app-frame/webview-host.tsx";
 import { useOptionalEventClient } from "../../desktop/connection/events/hooks.tsx";
 import { useMachinesView } from "../../desktop/machines/context.tsx";
 import { useMachineHub } from "../../desktop/machines/scope.tsx";
@@ -33,20 +28,25 @@ import { tabKindOf } from "../../workspace/kinds/registry.ts";
 import type { TabItem } from "../../workspace/model.ts";
 import { tabMachineOf } from "../../workspace/sidebar/move-tab.ts";
 import {
-  closeFloat,
-  type Desk,
-  emptyDesk,
   type FloatRect,
-  minimizeFloat,
-  minimizeLooseFloats,
-  openFloatTab,
-  pinFloat,
-  restoreFloat,
-  setFloatRect,
   type WorkspaceRef,
   workspaceKey,
 } from "../desk-model.ts";
-import { tabToStored } from "../layout-source.ts";
+import {
+  closeFloat,
+  EMPTY_FLOATS,
+  type FloatSet,
+  floatStackOf,
+  joinFloat,
+  minimizeFloat,
+  minimizeLooseFloats,
+  openFloatTab,
+  patchFloatTab,
+  pinFloat,
+  restoreFloat,
+  setFloatRect,
+  toggleFloat,
+} from "../float-model.ts";
 import {
   createGlobalFloatsStore,
   type GlobalFloatsBridge,
@@ -65,28 +65,23 @@ export interface GlobalFloatView {
   readonly rect: FloatRect;
   readonly minimized: boolean;
   readonly pinned: boolean;
+  /** float stack(패널 하나를 같이 쓰는 float들)의 값. */
+  readonly stack?: string;
+  /** stack에서 지금 보이지 않는다. */
+  readonly behind?: boolean;
 }
 
-/** 전역 float을 받는 workspace 창. `take`는 float을 자기 desk의 float으로 만든다. 못 만들면 false다. */
+/** float을 받는 workspace 창(보이는 desk). */
 export interface DeskTarget {
   readonly workspace: WorkspaceRef;
-  take(float: GlobalFloatView, transfer: TabTransfer): boolean;
-}
-
-/**
- * 전역 float으로 올릴 수 있는 탭인지. kind가 Detach를 막거나(`noDetach`) 이 탭만 막거나(`noGlobal`), layout 파일로
- * 저장하지 못하는 탭(앱을 아직 고르지 않은 앱 panel)이면 아니다. 다른 기계의 탭은 올릴 수 있다: 층이 탭의 기계로 본문을 그린다. 저장하지 않는 kind(Agent 탭)는 이 창 메모리의 전역 float으로
- * 살고 파일에는 쓰지 않으므로 저장 검사를 건너뛴다.
- */
-export function canGoGlobal(tab: TabItem): boolean {
-  const def = tabKindOf(tab.kind);
-  return (
-    def !== undefined &&
-    def.noDetach !== true &&
-    def.noGlobal?.(tab) !== true &&
-    tab.transient !== true &&
-    (def.toStored === undefined || tabToStored(tab) !== null)
-  );
+  /**
+   * 패널의 탭들(온 순서)을 이 desk 탭 줄 끝에 한 칸으로 둔다(둘 이상이면 bundle, `shown`이 보인다. 머리글은 창이 주인 agent
+   * 이름으로 단다). 다른 workspace의 탭이면 `transfer`가 있다(그릇이 달라 page를 다시 연다). 못 두면 false다.
+   */
+  dock(
+    tabs: readonly { tab: TabItem; transfer?: TabTransfer }[],
+    shown: string,
+  ): boolean;
 }
 
 export interface GlobalFloatsApi {
@@ -94,8 +89,8 @@ export interface GlobalFloatsApi {
   readonly enabled: boolean;
   /** 아래에서 위 순서. 마지막이 맨 위다. */
   readonly floats: readonly GlobalFloatView[];
-  /** floats만 가진 desk. 본문의 TabHost가 `desk`로 읽는다. */
-  readonly desk: Desk;
+  /** float-model의 값. */
+  readonly set: FloatSet;
   /** 마지막 저장이 거절됐다(store가 기한 뒤 다시 쓴다). */
   readonly saveFailed: boolean;
   /** 그 기계의 앱 panel 전역 float. 생략하면 이 컴퓨터다. */
@@ -110,10 +105,22 @@ export interface GlobalFloatsApi {
     rect: FloatRect;
     minimized: boolean;
     pinned: boolean;
+    /** 주인 session. 그 session의 패널이 있으면 그 패널에 탭으로 더한다(float-model의 `openFloatTab`). */
+    stack?: string;
     /** 앱 panel의 앱 이름. */
     title?: string;
     transfer?: TabTransfer;
   }): boolean;
+  /**
+   * 탭을 `target` float이 든 패널에 보이는 탭으로 넣는다(탭 줄의 탭을 패널에 끌어 놓기). 이미 float이면 그 패널에서 옮겨 온다.
+   * 못 넣으면(상한, 같은 패널) false다.
+   */
+  join(
+    target: string,
+    input: { tab: TabItem; workspace: WorkspaceRef },
+  ): boolean;
+  /** float 하나를 닫기 알림 없이 빼고 그 값을 돌려준다(float 탭 줄의 탭을 desk로 끌어 내기). */
+  take(key: string): GlobalFloatView | undefined;
   /** key의 탭 필드를 바꾸고 저장한다. */
   patch(
     key: string,
@@ -138,24 +145,24 @@ export interface GlobalFloatsApi {
   minimizeLoose(inside?: string): void;
   /** workspace 창이 자기 desk로 받는 길을 등록한다. 돌려주는 함수로 푼다. */
   registerDesk(target: DeskTarget): () => void;
-  /** 받는 workspace 창이 있고 이 float이 그 desk로 올 수 있다("이 desk로"). */
-  canMoveToDesk(float: GlobalFloatView): boolean;
-  moveToDesk(key: string): void;
-}
-
-/** 층(`global-float-layer.tsx`)이 쓰는 그릇과 view 보관소. */
-export interface GlobalFloatsHost {
-  readonly webviews: WebviewHost;
-  readonly keeps: ViewKeeps;
+  /**
+   * 받는 workspace 창이 있고 이 float의 패널을 그 desk로 내릴 수 있다. 같은 workspace의 float이거나 어느 workspace에나 둘 수
+   * 있는 kind(`anyWorkspace`)여야 한다.
+   */
+  canDock(float: GlobalFloatView): boolean;
+  /** float이 든 패널의 탭 전부를 보이는 desk 탭 줄로 내린다(Dock). */
+  dock(key: string): void;
 }
 
 const NONE: GlobalFloatsApi = {
   enabled: false,
   floats: [],
-  desk: emptyDesk("global", "Global"),
+  set: EMPTY_FLOATS,
   saveFailed: false,
   find: () => undefined,
   add: () => false,
+  join: () => false,
+  take: () => undefined,
   patch: () => {},
   takeTransfer: () => undefined,
   registerHost: () => () => {},
@@ -168,20 +175,15 @@ const NONE: GlobalFloatsApi = {
   remove: () => {},
   minimizeLoose: () => {},
   registerDesk: () => () => {},
-  canMoveToDesk: () => false,
-  moveToDesk: () => {},
+  canDock: () => false,
+  dock: () => {},
 };
 
 const Context = createContext<GlobalFloatsApi>(NONE);
-const HostContext = createContext<GlobalFloatsHost | null>(null);
 
 /** Provider가 없으면 전역 float이 없는 것처럼 동작한다(`enabled`가 false). */
 export function useGlobalFloats(): GlobalFloatsApi {
   return useContext(Context);
-}
-
-export function useGlobalFloatsHost(): GlobalFloatsHost | null {
-  return useContext(HostContext);
 }
 
 export function GlobalFloatsProvider({
@@ -221,14 +223,6 @@ export function GlobalFloatsProvider({
     };
   }, []);
   const transfers = useRef(new Map<string, TabTransfer>());
-  const webviews = useMemo(createWebviewHost, []);
-  const closeViewRef = useRef<(session: string) => void>(() => {});
-  closeViewRef.current = (session) =>
-    void appViews?.views.closeView({ view_session: session }).catch(() => {});
-  const keeps = useMemo(
-    () => createViewKeeps((session) => closeViewRef.current(session)),
-    [],
-  );
 
   // 창이 뜰 때 읽고, 다른 창이 바꾼 값은 창 focus 때 다시 읽는다.
   useEffect(() => {
@@ -256,8 +250,8 @@ export function GlobalFloatsProvider({
       const kind = message.event.payload.kind;
       if (kind !== "app" && kind !== "session" && kind !== "agent") return;
       const workspaces = store.get().workspaces;
-      store.commit((desk) =>
-        desk.floats
+      store.commit((set) =>
+        set.floats
           .filter((item) => {
             const from = workspaces[item.tab.key];
             if (item.tab.kind === "agent") {
@@ -283,7 +277,7 @@ export function GlobalFloatsProvider({
                   from.id === removed))
             );
           })
-          .reduce((next, item) => closeFloat(next, item.tab.key), desk),
+          .reduce((next, item) => closeFloat(next, item.tab.key), set),
       );
     });
   }, [enabled, events, store, thisComputer]);
@@ -291,7 +285,7 @@ export function GlobalFloatsProvider({
   // 다른 컴퓨터의 앱을 지우면(그 컴퓨터가 보낸 `ObjectRemoved`) 그 컴퓨터의 앱 float을 닫는다. 위 구독은 이 컴퓨터의 core 것이라
   // 기계마다 따로 건다. float이 가리키는 기계만 건다.
   const hub = useMachineHub();
-  const floatMachines = state.desk.floats
+  const floatMachines = state.set.floats
     .map((item) =>
       tabMachineOf(
         item.tab,
@@ -324,8 +318,8 @@ export function GlobalFloatsProvider({
           }
           const removed = message.event.subject;
           const workspaces = store.get().workspaces;
-          store.commit((desk) =>
-            desk.floats
+          store.commit((set) =>
+            set.floats
               .filter((item) => {
                 const from = workspaces[item.tab.key];
                 return (
@@ -342,7 +336,7 @@ export function GlobalFloatsProvider({
                     from.id === removed)
                 );
               })
-              .reduce((next, item) => closeFloat(next, item.tab.key), desk),
+              .reduce((next, item) => closeFloat(next, item.tab.key), set),
           );
         }),
       ];
@@ -355,7 +349,7 @@ export function GlobalFloatsProvider({
   // 앱 이름은 저장하지 않고 앱 목록에서 한 번 읽는다.
   const asked = useRef(new Set<string>());
   useEffect(() => {
-    for (const item of state.desk.floats) {
+    for (const item of state.set.floats) {
       const app = item.tab.kind === "app_panel" ? item.tab.app : undefined;
       if (app === undefined) continue;
       const key = item.tab.key;
@@ -375,29 +369,10 @@ export function GlobalFloatsProvider({
         if (read.ok) store.setName(key, read.value.name);
       });
     }
-  }, [state.desk, state.workspaces, appViews, hub, store, thisComputer]);
-
-  // 목록에서 사라진 float의 view를 닫는다. 자식의 cleanup이 view를 보관소에 넣은 뒤에 도는 effect다.
-  const liveKeys = useRef(new Set<string>());
-  useEffect(() => {
-    const live = new Set(state.desk.floats.map((item) => item.tab.key));
-    for (const key of keeps.keys()) if (!live.has(key)) keeps.release(key);
-    for (const key of webviews.keys()) {
-      if (liveKeys.current.has(key) && !live.has(key)) webviews.release(key);
-    }
-    liveKeys.current = live;
-  }, [state.desk, keeps, webviews]);
-  useEffect(
-    () => () => {
-      queueMicrotask(() => {
-        for (const key of keeps.keys()) keeps.release(key);
-      });
-    },
-    [keeps],
-  );
+  }, [state.set, state.workspaces, appViews, hub, store, thisComputer]);
 
   const api = useMemo<GlobalFloatsApi>(() => {
-    const floats = state.desk.floats.map(
+    const floats = state.set.floats.map(
       (item): GlobalFloatView => ({
         key: item.tab.key,
         tab: item.tab,
@@ -410,6 +385,8 @@ export function GlobalFloatsProvider({
         rect: item.rect,
         minimized: item.minimized,
         pinned: item.pinned,
+        ...(item.stack === undefined ? {} : { stack: item.stack }),
+        ...(item.behind === true ? { behind: true } : {}),
       }),
     );
     const find = (app: string, machine: string | null = null) =>
@@ -429,18 +406,22 @@ export function GlobalFloatsProvider({
     ) => {
       store.commit(change, attach);
     };
-    const closeNow = (key: string) => act((desk) => closeFloat(desk, key));
+    const closeNow = (key: string) => act((set) => closeFloat(set, key));
     // 사람이 닫거나 뺀 float이 넘긴 browser 탭이면 그 core 탭 id를 바로 닫혔다고 알린다. workspace 창이 하나도 없어도(Settings)
-    // agent가 곧바로 손을 뗀다. desk로 옮기는 것(moveToDesk)은 닫기가 아니라 알리지 않는다.
+    // agent가 곧바로 손을 뗀다. desk로 내리는 것(dock, take)은 닫기가 아니라 알리지 않는다.
     const closeHanded = (key: string) => {
       const handed = floats.find((float) => float.key === key)?.tab.handedTab;
       closeNow(key);
       if (handed !== undefined) reportClosed(handed);
     };
+    const canDock = (float: GlobalFloatView) =>
+      deskWorkspace !== null &&
+      (workspaceKey(float.workspace) === deskWorkspace ||
+        tabKindOf(float.tab.kind)?.anyWorkspace === true);
     return {
       enabled: true,
       floats,
-      desk: state.desk,
+      set: state.set,
       saveFailed: state.saveFailed,
       find,
       add(input) {
@@ -463,10 +444,16 @@ export function GlobalFloatsProvider({
           transfers.current.set(key, input.transfer);
         }
         const next = store.commit(
-          (desk) => {
-            let moved = openFloatTab(closeFloat(desk, prior), tab, input.rect);
+          (set) => {
+            let moved = openFloatTab(
+              closeFloat(set, prior),
+              tab,
+              input.rect,
+              input.minimized,
+              input.stack,
+            );
             if (input.pinned) moved = pinFloat(moved, key, true);
-            return input.minimized ? minimizeFloat(moved, key) : moved;
+            return moved;
           },
           { key, workspace: input.workspace },
         );
@@ -474,37 +461,38 @@ export function GlobalFloatsProvider({
         if (!added) transfers.current.delete(key);
         return added;
       },
+      join(target, input) {
+        const next = store.commit((set) => joinFloat(set, input.tab, target), {
+          key: input.tab.key,
+          workspace: input.workspace,
+        });
+        return floatStackOf(next, target).some(
+          (item) => item.tab.key === input.tab.key,
+        );
+      },
+      take(key) {
+        const found = floats.find((item) => item.key === key);
+        if (found !== undefined) closeNow(key);
+        return found;
+      },
       patch: (key, patch) =>
-        act((desk) => ({
-          ...desk,
-          floats: desk.floats.map((item) =>
-            item.tab.key === key
-              ? {
-                  ...item,
-                  tab: {
-                    ...item.tab,
-                    ...(typeof patch === "function" ? patch(item.tab) : patch),
-                  },
-                }
-              : item,
-          ),
-        })),
+        act((set) =>
+          patchFloatTab(set, key, (tab) => ({
+            ...tab,
+            ...(typeof patch === "function" ? patch(tab) : patch),
+          })),
+        ),
       takeTransfer(key) {
         const found = transfers.current.get(key);
         transfers.current.delete(key);
         return found;
       },
       registerHost,
-      expand: (key) => act((desk) => restoreFloat(desk, key)),
-      minimize: (key) => act((desk) => minimizeFloat(desk, key)),
-      toggle: (key) =>
-        act((desk) =>
-          desk.floats.some((item) => item.tab.key === key && !item.minimized)
-            ? minimizeFloat(desk, key)
-            : restoreFloat(desk, key),
-        ),
-      pin: (key, pinned) => act((desk) => pinFloat(desk, key, pinned)),
-      setRect: (key, rect) => act((desk) => setFloatRect(desk, key, rect)),
+      expand: (key) => act((set) => restoreFloat(set, key)),
+      minimize: (key) => act((set) => minimizeFloat(set, key)),
+      toggle: (key) => act((set) => toggleFloat(set, key)),
+      pin: (key, pinned) => act((set) => pinFloat(set, key, pinned)),
+      setRect: (key, rect) => act((set) => setFloatRect(set, key, rect)),
       close(key) {
         const item = floats.find((float) => float.key === key);
         const host = hostsRef.current.get(key)?.();
@@ -516,42 +504,54 @@ export function GlobalFloatsProvider({
         else void confirm.then((close) => close && closeHanded(key));
       },
       remove: closeHanded,
-      minimizeLoose: (inside) =>
-        act((desk) => minimizeLooseFloats(desk, inside)),
+      minimizeLoose: (inside) => act((set) => minimizeLooseFloats(set, inside)),
       registerDesk,
-      canMoveToDesk: (float) =>
-        deskWorkspace !== null &&
-        (tabKindOf(float.tab.kind)?.anyWorkspace === true ||
-          workspaceKey(float.workspace) === deskWorkspace),
-      async moveToDesk(key) {
-        const float = floats.find((item) => item.key === key);
+      canDock,
+      // 패널의 탭 전부를 보이는 desk로 내린다. 같은 workspace의 탭은 같은 그릇이라 page를 그대로 쓰고, 다른 workspace의 탭(어느
+      // workspace에나 둘 수 있는 kind)은 transfer로 다시 연다.
+      async dock(key) {
         const target = targetRef.current;
-        if (float === undefined || target === null) return;
-        const def = tabKindOf(float.tab.kind);
-        const host = hostsRef.current.get(key)?.();
-        const transfer =
-          def?.transfer !== undefined && host !== undefined
-            ? await def.transfer(float.tab, host)
-            : { value: null, views: [] };
-        if (transfer === null) return;
+        if (target === null) return;
+        const members = floatStackOf(store.get().set, key);
+        const views = members.flatMap((member) => {
+          const view = floats.find((float) => float.key === member.tab.key);
+          return view !== undefined && canDock(view) ? [view] : [];
+        });
+        if (views.length === 0) return;
+        const here = workspaceKey(target.workspace);
+        const moving: { tab: TabItem; transfer?: TabTransfer }[] = [];
+        for (const view of views) {
+          if (workspaceKey(view.workspace) === here) {
+            moving.push({ tab: view.tab });
+            continue;
+          }
+          const def = tabKindOf(view.tab.kind);
+          const host = hostsRef.current.get(view.key)?.();
+          const transfer =
+            def?.transfer !== undefined && host !== undefined
+              ? await def.transfer(view.tab, host)
+              : { value: null, views: [] };
+          if (transfer === null) continue;
+          moving.push({ tab: view.tab, transfer });
+        }
         // transfer가 탭을 바꿨을 수 있고 그 사이 float이 닫혔을 수 있다.
-        const current = store
-          .get()
-          .desk.floats.find((item) => item.tab.key === key);
-        if (current === undefined) return;
-        if (target.take({ ...float, tab: current.tab }, transfer)) {
-          closeNow(key);
+        const now = store.get().set.floats;
+        const live = moving.flatMap((item) => {
+          const current = now.find((float) => float.tab.key === item.tab.key);
+          return current === undefined ? [] : [{ ...item, tab: current.tab }];
+        });
+        if (live.length === 0) return;
+        const shown =
+          members.find((member) => member.behind !== true)?.tab.key ??
+          live.at(-1)!.tab.key;
+        if (target.dock(live, shown)) {
+          for (const item of live) closeNow(item.tab.key);
         }
       },
     };
   }, [state, store, thisComputer, deskWorkspace, registerDesk, registerHost]);
 
-  const host = useMemo(() => ({ webviews, keeps }), [webviews, keeps]);
   return (
-    <Context.Provider value={enabled ? api : NONE}>
-      <HostContext.Provider value={enabled ? host : null}>
-        {children}
-      </HostContext.Provider>
-    </Context.Provider>
+    <Context.Provider value={enabled ? api : NONE}>{children}</Context.Provider>
   );
 }

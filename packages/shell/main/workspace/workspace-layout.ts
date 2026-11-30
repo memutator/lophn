@@ -1,4 +1,5 @@
-// workspace(Home, project, app) layout 파일의 값. 파일 하나가 workspace 하나이고 desk 여럿을 가진다. 판 15다(판 10은 core의
+// workspace(Home, project, app) layout 파일의 값. 파일 하나가 workspace 하나이고 desk 여럿을 가진다. 판 16이다(판 15의 desk `floats`는 core의 data step
+// `shell.layout-global-floats`가 창의 float 파일로 옮기고 16으로 올린다. 판 10은 core의
 // data step `shell.layout-machines`가 11로, 판 11은 `shell.layout-owners`가 12로, 판 12는 `shell.layout-groups`가 13으로 판만
 // 올린다: 판 11은 탭 공통 칸 `machine`을, 판 12는 공통 칸 `owner`·`handed_tab`을, 판 13은 group의 선택 칸 `group_id`·`label`·
 // `collapsed`와 leaf 하나짜리 bundle group을 더했을 뿐이라 옛 값은 그대로다). 다른 판은 읽지 않는다.
@@ -17,7 +18,7 @@ import {
   windowBounds,
 } from "./schema.ts";
 
-export const WORKSPACE_SCHEMA_VERSION = 15;
+export const WORKSPACE_SCHEMA_VERSION = 16;
 export const LEGACY_COMMAND_LAYOUT_VERSION = 13;
 
 // 파일 이름이 되는 key라 폴더 밖으로 나갈 수 있는 글자(`.`, `/`, `\`)는 아예 받지 않는다.
@@ -113,20 +114,6 @@ const workspaceDeskSchema = z
     selected_tab: tabKey.nullable(),
     // 초기 개발 파일에는 없다. 없으면 group이 없다.
     groups: z.array(groupSchema).default([]),
-    floats: z
-      .array(
-        z.strictObject({
-          tab: layoutTabSchema,
-          rect: windowBounds,
-          minimized: z.boolean(),
-          // 고정(always on top). 판 9 안에서 더한 선택 필드라 없는 옛 파일은 고정 안 함이다.
-          pinned: z.literal(true).optional(),
-          // float stack(같은 값의 float이 패널 하나를 쓴다)과 그 안에서 보이지 않는 구성원. 판 9 안에서 더한 선택 필드다.
-          stack: tabKey.optional(),
-          behind: z.literal(true).optional(),
-        }),
-      )
-      .max(20),
     detached: z
       .array(z.strictObject({ tab: layoutTabSchema, bounds: windowBounds }))
       .max(20),
@@ -135,7 +122,6 @@ const workspaceDeskSchema = z
     (desk) => {
       const keys = [
         ...desk.tabs.map((tab) => tab.key),
-        ...desk.floats.map((item) => item.tab.key),
         ...desk.detached.map((item) => item.tab.key),
       ];
       return new Set(keys).size === keys.length;
@@ -190,7 +176,8 @@ const quickSchema = z.strictObject({
   hidden: z.array(z.string().min(1).max(200)).max(64).optional(),
 });
 
-// 판 13 layout의 옛 project 명령. shell main이 읽을 때 core(`project_commands/import`)로 옮기고 판 15에서 지운다.
+// 판 13 layout의 옛 project 명령. shell main이 읽을 때 core(`project_commands/import`)로 옮기고 판 14에서 지운다. 판 13 파일의 desk float은
+// core의 data step `shell.layout-global-floats`가 먼저 창의 float 파일로 옮겨 이 schema(판 16과 같은 desk)로 읽힌다.
 const legacyCommandSchema = z.strictObject({
   id: z.string().min(1).max(64),
   label: z.string().min(1).max(60),
@@ -247,7 +234,7 @@ export type WorkspaceLayoutResult =
   | { ok: true; layout: WorkspaceLayoutValue }
   | { ok: false; reason: "unsupported_schema" | "corrupt" };
 
-/** 판 13 layout을 검증하고 판 15 layout과 옮길 옛 명령 목록으로 나눈다. 모양이 틀리면 null이다. */
+/** 판 13 layout을 검증하고 지금 판 layout과 옮길 옛 명령 목록으로 나눈다. 모양이 틀리면 null이다. */
 export function parseLegacyV13Layout(value: unknown): {
   layout: WorkspaceLayoutValue;
   commands: LegacyQuickCommand[];
@@ -309,12 +296,8 @@ function skipUnregisteredTabs(value: unknown): unknown {
 function skipInDesk(value: unknown): unknown {
   const desk = value as Record<string, unknown> | null;
   if (typeof desk !== "object" || desk === null) return value;
-  const { tabs, floats, detached } = desk;
-  if (
-    !Array.isArray(tabs) ||
-    !Array.isArray(floats) ||
-    !Array.isArray(detached)
-  ) {
+  const { tabs, detached } = desk;
+  if (!Array.isArray(tabs) || !Array.isArray(detached)) {
     return value;
   }
   const keptTabs = tabs.filter(registered);
@@ -345,9 +328,6 @@ function skipInDesk(value: unknown): unknown {
     tabs: finalTabs,
     selected_tab: visibleSelected,
     groups,
-    floats: floats.filter((item: { tab?: unknown } | null) =>
-      registered(item?.tab),
-    ),
     detached: detached.filter((item: { tab?: unknown } | null) =>
       registered(item?.tab),
     ),

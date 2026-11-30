@@ -119,7 +119,6 @@ import {
   applyTabDrop,
   type CloseScope,
   closeDetached,
-  closeFloat,
   closeTab,
   closeTargets,
   cyclePane,
@@ -129,12 +128,10 @@ import {
   deskTabs,
   detachTab,
   dirsOf,
-  dockFloat,
-  dropIntoFloat,
+  dockTabs,
   entryKey,
   type FloatRect,
   findTab,
-  floatTab,
   focusLeaf,
   groupKey,
   groupOf,
@@ -144,25 +141,18 @@ import {
   mapLayoutTabs,
   membersOf,
   mergeDeskIntoMain,
-  minimizeFloat,
-  minimizeLooseFloats,
   moveTab,
-  newFloatRect,
   openDetachedTab,
-  openFloatTab,
   openTab as openTabInDesk,
   paneStackOf,
-  pinFloat,
   placeTabInDesk,
   pinTab,
   reattachTab,
   removeDesk,
   removeWorkflowDesk,
   renameDesk,
-  restoreFloat,
   selectTab,
   setActiveDesk,
-  setFloatRect,
   setGroupLabel,
   setRatio,
   splitPartner,
@@ -170,6 +160,7 @@ import {
   stepTab,
   swapTabs,
   type TabDragItem,
+  type TabDropHit,
   type TabDropState,
   type TabItem,
   tabDropState,
@@ -183,9 +174,13 @@ import {
   workspaceKey,
 } from "../shell/desk-model.ts";
 import { type DeskOption, DeskSwitcher } from "../shell/desk-switcher.tsx";
-import { FloatLayer } from "../shell/float-layer.tsx";
+import { FloatArea } from "../shell/float-layer.tsx";
 import {
-  canGoGlobal,
+  FLOATS_MAX,
+  floatStackOf,
+  newFloatRect,
+} from "../shell/float-model.ts";
+import {
   type GlobalFloatView,
   useGlobalFloats,
 } from "../shell/global-floats/global-floats.tsx";
@@ -623,8 +618,17 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
   const harnesses = useHarnesses();
   // 모든 workspace에 사는 전역 float. 앱 panel 화면을 desk float과 서로 옮기고, QuickLaunch가 있는 것을 펼친다.
   const globalFloats = useGlobalFloats();
-  // 이 workspace에서 나온 터미널 중 전역 float이 된 것의 key. 문자열로 접어 float이 움직여도 다시 돌지 않게 한다.
-  const globalTerminalList = globalFloats.floats
+  // 이 workspace에서 나온 float의 key. 그 page·view·터미널 화면은 이 workspace의 그릇에 살아 layout에 없어도 놓지 않는다.
+  // 문자열로 접어 float이 움직여도 다시 돌지 않게 한다.
+  const floatKeyList = globalFloats.floats
+    .filter((item) => workspaceKey(item.workspace) === workspaceId)
+    .map((item) => item.key)
+    .join("\n");
+  const floatKeys = useMemo(
+    () => (floatKeyList === "" ? [] : floatKeyList.split("\n")),
+    [floatKeyList],
+  );
+  const floatTerminalList = globalFloats.floats
     .filter(
       (item) =>
         item.tab.kind === "terminal" &&
@@ -633,28 +637,14 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     .map((item) => item.key)
     .join("\n");
   const globalTerminals = useMemo(
-    () => (globalTerminalList === "" ? [] : globalTerminalList.split("\n")),
-    [globalTerminalList],
+    () => (floatTerminalList === "" ? [] : floatTerminalList.split("\n")),
+    [floatTerminalList],
   );
   // 앱 panel 화면 탭의 여는 자리와 마지막 float 자리. 앱을 아직 고르지 않은 탭과 다른 kind는 없다.
   const launchOf = (tab: TabItem | undefined) =>
     tab?.kind === "app_panel" && tab.app !== undefined
       ? quickPrefs.launch[launchKey(tab.app)]
       : undefined;
-  // 사람이 앱 panel float을 옮기거나 크기를 바꾸면 그 화면의 다음 float 자리로 기억한다. 여는 자리(dock·float)는 그대로다.
-  const rememberFloatRect = (key: string, rect: FloatRect) => {
-    const tab = activeDesk(latestLayout.current).floats.find(
-      (item) => item.tab.key === key,
-    )?.tab;
-    if (tab?.kind !== "app_panel" || tab.app === undefined) {
-      return;
-    }
-    const id = launchKey(tab.app);
-    setQuickPrefs("launch", {
-      ...quickPrefs.launch,
-      [id]: { open: quickPrefs.launch[id]?.open ?? "dock", rect },
-    });
-  };
   const [leftOpen, setLeftOpen] = useSidebarOpen(
     "left",
     windowWidth >= LEFT_OPEN_MIN,
@@ -869,7 +859,10 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     // 다른 desk의 탭도 layout에 있는 동안은 산다. desk를 건너가도 app panel의 view가 이어진다.
     // detached 탭의 <webview>는 그 창이 갖는다. 여기 남기면 page가 두 창에 산다. 앱·artifact view는
     // 넘어가지 않으므로(받는 창이 다시 연다) detached가 되면 보내는 창이 닫는다.
-    const allKeys = new Set(allTabs(layout).map((tab) => tab.key));
+    const allKeys = new Set([
+      ...allTabs(layout).map((tab) => tab.key),
+      ...floatKeys,
+    ]);
     for (const key of keeps.keys()) {
       const session = keeps.lookup<{ view_session: string }>(key)?.session;
       if (
@@ -894,10 +887,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     webviewTabKeys.current = live;
     const terminals = new Set(
       desks
-        .flatMap((item) => [
-          ...item.tabs,
-          ...item.floats.map((float) => float.tab),
-        ])
+        .flatMap((item) => [...item.tabs])
         .filter((tab) => tab.kind === "terminal")
         .map((tab) => tab.key),
     );
@@ -913,6 +903,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     workspaceId,
     readyWorkspace,
     globalTerminals,
+    floatKeys,
   ]);
   // 전역 float이 된 터미널의 화면은 이 workspace를 떠나도 전역 층이 그리고 있어 놓지 않는다.
   const globalTerminalsRef = useRef(globalTerminals);
@@ -1248,7 +1239,11 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
   const removeTab = (key: string) => {
     groupHints.current.delete(key);
     const found = findTab(latestLayout.current, key);
-    if (found === null) return;
+    if (found === null) {
+      // 이 workspace에서 나온 float이면 창의 float에서 뺀다(본문이 자기 탭을 지우는 길).
+      if (hereFloat(key) !== undefined) globalFloats.remove(key);
+      return;
+    }
     const removedTab = allTabs(latestLayout.current).find(
       (item) => item.key === key,
     );
@@ -1273,8 +1268,6 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     if (found.where === "detached") {
       void props.detached?.close({ key }).catch(() => {});
       updateAt(found.desk, (item) => closeDetached(item, key));
-    } else if (found.where === "float") {
-      updateAt(found.desk, (item) => closeFloat(item, key));
     } else updateAt(found.desk, (item) => closeTab(item, key));
   };
 
@@ -1501,11 +1494,6 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     sidebarAgents.agents,
     sidebarAgents.lophnNames,
   );
-  const dockLabel = (key: string): string | undefined => {
-    const owner = latestDesk().floats.find((item) => item.tab.key === key)?.tab
-      .owner;
-    return owner === undefined ? undefined : ownerName(owner)?.name;
-  };
 
   // popup 같은 탭을 floated로 연다. float 층을 못 쟀으면 tabs에 붙인다.
   const openFloatInStage: TabHost["openFloat"] = (tab, at, options) => {
@@ -1517,10 +1505,17 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
       at !== undefined && "x" in at
         ? clampFloatRect(at, stageSize)
         : newFloatRect(stageSize, at);
-    // agent의 탭은 그 agent의 float 패널에 탭으로 모인다(float stack). 사람의 float은 하나씩이다.
-    update((item) =>
-      openFloatTab(item, tab, rect, options?.minimized === true, tab.owner),
-    );
+    // float은 창의 것이고 이 workspace를 지닌다. agent의 탭은 그 agent의 패널에 탭으로 모인다(float stack). float이 상한이면 탭으로 연다.
+    const added = globalFloats.add({
+      tab,
+      workspace,
+      rect,
+      minimized: options?.minimized === true,
+      pinned: false,
+      title: tab.title,
+      ...(tab.owner === undefined ? {} : { stack: tab.owner }),
+    });
+    if (!added) openTab(tab, options);
   };
 
   // 그 사이 바뀐 배치의 탭 필드를 바꾼다.
@@ -1850,6 +1845,29 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
         ? "ok"
         : "none";
     }
+    // 떠 있는 패널에 놓으면 그 패널의 탭이 된다(탭 줄의 탭, 다른 패널의 float).
+    if (hit.kind === "float") {
+      if (item.whole) return "none";
+      const panel = floatStackOf(globalFloats.set, hit.target);
+      if (panel.length === 0 || panel.some((one) => one.tab.key === item.key)) {
+        return "none";
+      }
+      if (globalFloats.floats.some((one) => one.key === item.key)) return "ok";
+      return desk.tabs.some((one) => one.key === item.key) &&
+        globalFloats.floats.length < FLOATS_MAX
+        ? "ok"
+        : "none";
+    }
+    // float 탭 줄에서 끌어 낸 탭은 이 workspace의 것만 이 desk에 놓는다(그릇이 같아 page가 이어진다).
+    const floating = hereFloat(item.key);
+    if (floating !== undefined) {
+      if (item.whole || hit.kind === "workspace") return "none";
+      return tabDropState(
+        openTabInDesk(desk, floating.tab, { select: false }),
+        item,
+        hit,
+      );
+    }
     if (hit.kind !== "workspace") return tabDropState(desk, item, hit);
     const tab = desk.tabs.find((one) => one.key === item.key);
     const to = rowRefOf(hit.target);
@@ -1858,6 +1876,50 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
       movedTab(tab, workspace, to, thisComputer) !== null
       ? "ok"
       : "none";
+  };
+  // 이 workspace의 모든 탭: layout(모든 desk)과 이 workspace에서 나온 float.
+  const hereTabs = (): TabItem[] => [
+    ...allTabs(latestLayout.current),
+    ...globalFloats.floats
+      .filter((one) => workspaceKey(one.workspace) === workspaceId)
+      .map((one) => one.tab),
+  ];
+  // 이 workspace에서 나온 float(같은 그릇이라 desk로 내려도 page가 이어진다).
+  const hereFloat = (key: string) =>
+    globalFloats.floats.find(
+      (one) => one.key === key && workspaceKey(one.workspace) === workspaceId,
+    );
+  // 탭 줄의 탭이나 float을 떠 있는 패널에 넣는다. 탭 줄의 탭은 이 workspace의 float이 된다.
+  const joinFloatPanel = (key: string, target: string) => {
+    const floating = globalFloats.floats.find((one) => one.key === key);
+    if (floating !== undefined) {
+      globalFloats.join(target, {
+        tab: floating.tab,
+        workspace: floating.workspace,
+      });
+      return;
+    }
+    const tab = latestDesk().tabs.find((one) => one.key === key);
+    if (tab === undefined) return;
+    if (globalFloats.join(target, { tab: withPosition(tab), workspace })) {
+      update((d) => closeTab(d, key));
+    }
+  };
+  // 탭 줄·칸에 놓기. float 탭 줄에서 끌어 낸 탭이면 float에서 빼 desk 끝에 둔 뒤 놓은 자리로 옮긴다.
+  const dropOnDesk = (item: TabDragItem, hit: TabDropHit) => {
+    const floating = hereFloat(item.key);
+    if (floating === undefined) {
+      update((d) => applyTabDrop(d, item, hit));
+      return;
+    }
+    const placed = applyTabDrop(
+      openTabInDesk(latestDesk(), floating.tab, { select: false }),
+      item,
+      hit,
+    );
+    if (whereInDesk(placed, item.key) === null) return;
+    globalFloats.take(item.key);
+    update(() => placed);
   };
   const drop = async (item: TabDragItem, hit: DragHit) => {
     if (hit.kind === "session") {
@@ -1874,8 +1936,12 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     }
     const row = item.row;
     if (row === undefined) {
+      if (hit.kind === "float") {
+        joinFloatPanel(item.key, hit.target);
+        return;
+      }
       if (hit.kind !== "workspace") {
-        update((d) => applyTabDrop(d, item, hit));
+        dropOnDesk(item, hit);
         return;
       }
       const to = rowRefOf(hit.target);
@@ -1902,13 +1968,17 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
         update((d) => openTabInDesk(d, tab));
       }
     }
-    const at = findTab(latestLayout.current, key);
-    // 이미 이 desk의 float인 줄의 탭도 다른 패널에 넣을 수 있다.
-    if (at !== null && at.where === "float" && hit.kind === "float") {
-      updateAt(at.desk, (d) => dropIntoFloat(d, key, hit.target));
+    if (hit.kind === "float") {
+      joinFloatPanel(key, hit.target);
       setLayoutsMoved((count) => count + 1);
       return;
     }
+    if (hereFloat(key) !== undefined) {
+      dropOnDesk({ key, whole: false }, hit);
+      setLayoutsMoved((count) => count + 1);
+      return;
+    }
+    const at = findTab(latestLayout.current, key);
     if (at === null || at.where !== "tab") return;
     updateAt(at.desk, (d) => applyTabDrop(d, { key, whole: false }, hit));
     setLayoutsMoved((count) => count + 1);
@@ -2522,7 +2592,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     openSession: openSessionTab,
     revealTerminal: (ref) => {
       const existing = findTerminalTabByRef(
-        latestLayout.current,
+        hereTabs(),
         ref,
         (key) => terminal?.store.refOf(key) ?? null,
       );
@@ -2589,7 +2659,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     ) {
       started.current.terminal = reveal;
       const existing = findTerminalTabByRef(
-        latestLayout.current,
+        hereTabs(),
         reveal.terminal,
         (key) => terminal.store.refOf(key),
       );
@@ -2638,11 +2708,18 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     openSession: openSessionTab,
     // agent가 접힌 탭을 펴 달라는 요청. 어느 desk의 float이든 그 자리에서 펴고 desk·선택·focus는 바꾸지 않는다.
     showFloat: (key) => {
-      const found = findTab(latestLayout.current, key);
-      if (found?.where === "float") {
-        updateAt(found.desk, (item) => restoreFloat(item, key));
+      if (globalFloats.floats.some((item) => item.key === key)) {
+        globalFloats.expand(key);
       }
     },
+    foldedFloats: () =>
+      globalFloats.floats
+        .filter(
+          (item) =>
+            (item.minimized || item.behind === true) &&
+            workspaceKey(item.workspace) === workspaceId,
+        )
+        .map((item) => item.tab),
     takePending: pool?.takePending,
     hasPage: pool === null ? undefined : (key) => pool.carried().includes(key),
     globalTabs: globalFloats.floats.map((item) => item.tab),
@@ -2761,7 +2838,11 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
   // 이 창의 탭 하나를 그 자리(desk, float, 뗀 창)에서 앞으로 낸다.
   const revealTab = (key: string) => {
     const found = findTab(latestLayout.current, key);
-    if (found === null) return false;
+    if (found === null) {
+      if (!globalFloats.floats.some((item) => item.key === key)) return false;
+      globalFloats.expand(key);
+      return true;
+    }
     if (found.where === "detached") {
       switchDesk(found.desk);
       void props.detached?.focus({ key }).catch(() => {});
@@ -2771,10 +2852,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
       updateDesk(
         setActiveDesk(latestLayout.current, found.desk),
         found.desk,
-        (item) =>
-          found.where === "float"
-            ? restoreFloat(item, key)
-            : selectTab(item, key),
+        (item) => selectTab(item, key),
       ),
     );
     return true;
@@ -2995,7 +3073,6 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     return {
       tabs: tabs.length,
       terminals: tabs.filter((tab) => tab.kind === "terminal").length,
-      floats: target.floats.length,
       detached: target.detached.length,
       unsaved: tabs
         .filter((tab) => isUnsaved(tab.key))
@@ -3195,83 +3272,83 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     update((item) => selectTab(item, key));
     focusTabBody(key);
   };
-  // tabs의 탭을 float 층 가운데 60% 크기의 패널로 띄운다. 앱 panel 화면은 마지막 float 자리가 있으면 거기다.
-  // float 층을 못 쟀으면 아무것도 하지 않는다.
+  // tabs의 탭을 float 층 가운데 60% 크기의 패널로 띄운다(창의 float, 모든 workspace에 남는다). 앱 panel 화면은 마지막 float
+  // 자리가 있으면 거기다. agent의 탭은 그 agent의 패널에 든다. float 층을 못 쟀거나 float이 상한이면 아무것도 하지 않는다.
   const floatByKey = (key: string) => {
     if (stageSize === undefined) return;
-    const remembered = launchOf(
-      desk.tabs.find((item) => item.key === key),
-    )?.rect;
+    const tab = latestDesk().tabs.find((item) => item.key === key);
+    if (tab === undefined) return;
+    const remembered = launchOf(tab)?.rect;
     const rect =
       remembered === undefined
         ? newFloatRect(stageSize)
         : clampFloatRect(remembered, stageSize);
-    update((item) => floatTab(item, key, rect));
-  };
-  // desk의 float을 전역 float로 옮긴다. rect, 접힘, pin을 그대로 가져가고 desk에서는 닫는다. 순서는 transfer, 전역 float 더하기,
-  // 성공했을 때만 desk에서 닫기다. 전역 float이 상한이거나 transfer가 거절하면 desk float은 그대로다.
-  const floatToGlobal = async (key: string) => {
-    const first = latestDesk().floats.find((float) => float.tab.key === key);
-    if (first === undefined || !canGoGlobal(first.tab)) return;
-    const def = tabKindOf(first.tab.kind);
-    const transfer = (await def?.transfer?.(first.tab, hostRef.current)) ?? {
-      value: null,
-      views: [],
-    };
-    if (transfer === null) return;
-    // transfer가 탭을 바꿨을 수 있고 그 사이 float이 닫혔을 수 있다.
-    const item = latestDesk().floats.find((float) => float.tab.key === key);
-    if (item === undefined) return;
-    const moved = globalFloats.add({
-      tab: withPosition(item.tab),
+    const added = globalFloats.add({
+      tab: { ...withPosition(tab), preview: false },
       workspace,
-      rect: item.rect,
-      minimized: item.minimized,
-      pinned: item.pinned,
-      title: item.tab.title,
-      transfer,
+      rect,
+      minimized: false,
+      pinned: false,
+      title: tab.title,
+      ...(tab.owner === undefined ? {} : { stack: tab.owner }),
     });
-    if (moved) update((d) => closeFloat(d, key));
+    if (added) update((d) => closeTab(d, key));
   };
-  // 전역 float을 이 desk의 float으로 옮긴다. 이 창의 desk에 더 둘 수 없으면 false다. 앱 panel만 key를 새로 짓는다
-  // (전역 key는 기계·앱으로 정해져 있다). 받는 쪽 `receive`는 이 desk의 TabHost로 부른다.
-  const globalToFloat = (
-    float: GlobalFloatView,
-    transfer: TabTransfer,
+  // float 패널의 탭들을 이 desk 탭 줄 끝에 한 칸으로 내린다(Dock). 다른 workspace의 탭은 transfer로 다시 연다. 앱 panel만 key를
+  // 새로 짓는다(float의 key는 앱·화면으로 정해져 있다). 받는 쪽 `receive`는 이 desk의 TabHost로 부른다.
+  const dockFloatTabs = (
+    tabs: readonly { tab: TabItem; transfer?: TabTransfer }[],
+    shown: string,
   ): boolean => {
-    if (stageSize === undefined) return false;
-    const tab: TabItem =
-      float.tab.kind === "app_panel"
-        ? { ...float.tab, key: newKey(), title: float.title }
-        : float.tab;
-    const place = (d: Desk) => {
-      const opened = openFloatTab(
-        d,
-        tab,
-        clampFloatRect(float.rect, stageSize),
-      );
-      const pinned = float.pinned ? pinFloat(opened, tab.key, true) : opened;
-      return float.minimized ? minimizeFloat(pinned, tab.key) : pinned;
-    };
-    if (place(latestDesk()) === latestDesk()) return false;
-    tabKindOf(tab.kind)?.receive?.(tab, transfer, hostRef.current);
-    update(place);
+    const placed = tabs.map(({ tab, transfer }) => ({
+      tab:
+        tab.kind === "app_panel"
+          ? { ...tab, key: newKey(), title: tab.title }
+          : tab,
+      from: tab.key,
+      transfer,
+    }));
+    const owner = placed[0]?.tab.owner;
+    const label =
+      placed.length > 1 && owner !== undefined
+        ? ownerName(owner)?.name
+        : undefined;
+    const shownKey =
+      placed.find((item) => item.from === shown)?.tab.key ?? shown;
+    const next = dockTabs(
+      latestDesk(),
+      placed.map((item) => item.tab),
+      shownKey,
+      label,
+    );
+    if (next === latestDesk()) return false;
+    for (const item of placed) {
+      if (item.transfer !== undefined) {
+        tabKindOf(item.tab.kind)?.receive?.(
+          item.tab,
+          item.transfer,
+          hostRef.current,
+        );
+      }
+    }
+    update(() => next);
     return true;
   };
-  const globalToFloatRef = useRef(globalToFloat);
-  globalToFloatRef.current = globalToFloat;
+  const dockFloatRef = useRef(dockFloatTabs);
+  dockFloatRef.current = dockFloatTabs;
   const { registerDesk } = globalFloats;
   useEffect(
     () =>
       registerDesk({
         workspace,
-        take: (float, transfer) => globalToFloatRef.current(float, transfer),
+        dock: (tabs, shown) => dockFloatRef.current(tabs, shown),
       }),
     [registerDesk, workspaceId],
   );
   usePaletteScope(() =>
     workspaceScope({
       desk,
+      floats: globalFloats.set,
       files: loaded.files,
       bookmarks: bookmarkList.state === "ok" ? bookmarkList.bookmarks : [],
       projectCommands:
@@ -3320,16 +3397,11 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
             const tab = focusTab(latestDesk());
             if (tab !== undefined) floatByKey(tab.key);
           } else if (target.action === "dock") {
-            const top = topFloat(latestDesk());
-            if (top !== undefined)
-              update((item) =>
-                dockFloat(item, top.tab.key, dockLabel(top.tab.key)),
-              );
+            const top = topFloat(globalFloats.set);
+            if (top !== undefined) void globalFloats.dock(top.tab.key);
           } else if (target.action === "minimize") {
-            const top = topFloat(latestDesk());
-            if (top !== undefined) {
-              update((item) => minimizeFloat(item, top.tab.key));
-            }
+            const top = topFloat(globalFloats.set);
+            if (top !== undefined) globalFloats.minimize(top.tab.key);
           }
         }
       },
@@ -3500,14 +3572,14 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
         requestCloseDesk(latestLayout.current.active);
         return;
       case "float.dock": {
-        const top = topFloat(current);
+        const top = topFloat(globalFloats.set);
         if (top === undefined) return;
-        update((item) => dockFloat(item, top.tab.key, dockLabel(top.tab.key)));
+        void globalFloats.dock(top.tab.key);
         focusTabBody(top.tab.key);
         return;
       }
       case "float.minimize":
-        update((item) => minimizeLooseFloats(item));
+        globalFloats.minimizeLoose();
         return;
       case "new.terminal":
         openTerminalTab(hostRef.current);
@@ -3669,10 +3741,11 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     ],
     [["nav.back"], () => backAt >= 0],
     [["nav.forward"], () => forwardAt >= 0],
-    [["float.dock"], () => topFloat(latestDesk()) !== undefined],
+    [["float.dock"], () => topFloat(globalFloats.set) !== undefined],
     [
       ["float.minimize"],
-      () => desk.floats.some((item) => !item.pinned && !item.minimized),
+      () =>
+        globalFloats.set.floats.some((item) => !item.pinned && !item.minimized),
     ],
   ];
   const gatedIds = new Set(gated.flatMap(([ids]) => ids));
@@ -3871,18 +3944,13 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
   // agent가 연 browser·preview·artifact 탭(key `host:`)과 사람이 넘긴 browser 탭은 사람이 고르기 전에도 본문을 mount한다. 그래야 page가
   // 붙어 agent가 바로 다룬다.
   // 자리가 없어(display: none) 사람 화면에는 나오지 않고, 고르면 이 자리에서 pane 안으로 옮겨 mount된다(webview는 key로 이어진다).
-  // 고르지 않은 tab, 접힌 float, 다른 desk의 tab·float이 모두 대상이다. 보이는 것(card의 칸, 펴진 float)은 제 자리에서 mount한다.
-  // detached는 그 창이 mount한다.
+  // 고르지 않은 tab과 다른 desk의 tab이 대상이다. 보이는 것(card의 칸)은 제 자리에서 mount하고, 떠 있는 패널의 탭은 float 층이
+  // 맡는다(global-float-layer.tsx). detached는 그 창이 mount한다.
   const hiddenHostTabs = Object.values(layout.desks)
     .flatMap((one) => [
       ...one.tabs.filter(
         (tab) => one !== desk || !shown.some((item) => item.key === tab.key),
       ),
-      ...one.floats
-        .filter(
-          (item) => one !== desk || item.minimized || item.behind === true,
-        )
-        .map((item) => item.tab),
     ])
     .filter(
       (tab) =>
@@ -4677,11 +4745,8 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
 
   // float chip은 작업 표시줄이 켜져 있으면 거기에, 꺼져 있으면 tab 줄 끝에 그린다.
   const taskbar = quickPrefs.taskbar;
-  const floatChips = desk.floats.map((item) => ({
-    ...stripTab(item.tab),
-    ...(item.behind === true ? { behind: true } : {}),
-  }));
-  const iconOfGlobalFloat = (item: GlobalFloatView): ReactNode => {
+  // float은 모두 창의 것이다. 주인 있는 것은 주인마다 chip 하나로 묶인다(float-chips.tsx).
+  const iconOfFloat = (item: GlobalFloatView): ReactNode => {
     const def = tabKindOf(item.tab.kind);
     if (def === undefined) return null;
     const targetMachine = item.workspace.machine ?? null;
@@ -4693,34 +4758,17 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
       )
     );
   };
-  const globalChips = globalFloats.floats.map((item) => ({
+  const floatChips = globalFloats.floats.map((item) => ({
     key: item.key,
-    title: t("shell.label.global-float", { title: item.title }),
-    label: item.title,
-    icon: iconOfGlobalFloat(item),
+    title: item.title,
+    icon: iconOfFloat(item),
     ...(item.tab.owner === undefined ? {} : { owner: item.tab.owner }),
+    ...(item.behind === true ? { behind: true } : {}),
   }));
-  const pressedChips = [
-    ...globalFloats.floats.map((item) => ({
-      key: item.key,
-      minimized: item.minimized,
-    })),
-    ...desk.floats.map((item) => ({
-      key: item.tab.key,
-      // stack 뒤의 탭은 패널이 펴져 있어도 보이지 않는다.
-      minimized: item.minimized || item.behind === true,
-    })),
-  ]
-    .filter((item) => !item.minimized)
+  // 펴져 보이는 float. stack 뒤의 탭은 패널이 펴져 있어도 보이지 않는다.
+  const pressedChips = globalFloats.floats
+    .filter((item) => !item.minimized && item.behind !== true)
     .map((item) => item.key);
-  const toggleDeskFloat = (key: string) =>
-    update((item) =>
-      item.floats.some(
-        (f) => f.tab.key === key && !f.minimized && f.behind !== true,
-      )
-        ? minimizeFloat(item, key)
-        : restoreFloat(item, key),
-    );
 
   // tray는 이 컴퓨터에 설치된 앱의 항목과 값이라 다른 기계 workspace에서도 이 컴퓨터 범위에서 그린다.
   const renderTray = (side: "above" | "below") => (
@@ -4745,7 +4793,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
             describe={(key) => {
               const found =
                 desk.tabs.find((item) => item.key === key) ??
-                desk.floats.find((item) => item.tab.key === key)?.tab;
+                globalFloats.floats.find((item) => item.key === key)?.tab;
               return found === undefined ? undefined : stripTab(found);
             }}
             state={dropState}
@@ -4778,9 +4826,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
                   entries={entries}
                   selected={entryKey(desk)}
                   minimized={taskbar ? [] : floatChips}
-                  globalFloats={taskbar ? [] : globalChips}
                   floating={pressedChips}
-                  onToggleGlobalFloat={globalFloats.toggle}
                   onSelect={(key) => {
                     update((item) => selectTab(item, key));
                     focusTabBody(key);
@@ -4804,7 +4850,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
                   onRenameGroup={(key, label) =>
                     update((item) => setGroupLabel(item, key, label))
                   }
-                  onToggleFloat={toggleDeskFloat}
+                  onToggleFloat={globalFloats.toggle}
                   newTab={
                     <NewTabMenu
                       {...(pickFile === undefined
@@ -4939,7 +4985,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
                   onMoveSession={moveSessionTo}
                   onMoveTab={(key, to, desk) => void moveTabTo(key, to, desk)}
                   rowDrops={rowDrops}
-                  hereTabs={() => allTabs(latestLayout.current)}
+                  hereTabs={hereTabs}
                   onPutTab={(tab, desk) =>
                     desk === undefined
                       ? openTab(tab)
@@ -5078,11 +5124,9 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
               taskbar={
                 taskbar ? (
                   <Taskbar
-                    globalFloats={globalChips}
                     floats={floatChips}
                     floating={pressedChips}
-                    onToggleGlobalFloat={globalFloats.toggle}
-                    onToggleFloat={toggleDeskFloat}
+                    onToggleFloat={globalFloats.toggle}
                     onSettings={() => onSettings()}
                     tray={renderTray("above")}
                   />
@@ -5096,58 +5140,8 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
                       <div key={tab.key}>{bodyOf(tab, false)}</div>
                     ))}
                   </div>
-                  <FloatLayer
-                    layerRef={floatRef}
-                    area={stageSize}
-                    floats={desk.floats
-                      .filter((item) => !item.minimized && item.behind !== true)
-                      .map((item) => ({
-                        key: item.tab.key,
-                        ...(item.stack === undefined
-                          ? {}
-                          : {
-                              panel: `stack:${item.stack}`,
-                              stack: desk.floats
-                                .filter((one) => one.stack === item.stack)
-                                .map((one) => stripTab(one.tab)),
-                            }),
-                        title: item.tab.title,
-                        icon: iconOfTab(item.tab),
-                        dot: tabKindOf(item.tab.kind)?.dotOf?.(item.tab, host),
-                        ...(item.tab.owner === undefined
-                          ? {}
-                          : { owner: item.tab.owner }),
-                        rect: item.rect,
-                        pinned: item.pinned,
-                        ...(globalFloats.enabled && canGoGlobal(item.tab)
-                          ? { global: false }
-                          : {}),
-                        ...(item.tab.kind === "app_panel"
-                          ? { appHead: true }
-                          : {}),
-                        body: bodyOf(item.tab, true),
-                      }))}
-                    onRaise={(key) => update((item) => restoreFloat(item, key))}
-                    onRect={(key, rect) => {
-                      update((item) => setFloatRect(item, key, rect));
-                      rememberFloatRect(key, rect);
-                    }}
-                    onMinimize={(key) =>
-                      update((item) => minimizeFloat(item, key))
-                    }
-                    onDock={(key) => {
-                      update((item) => dockFloat(item, key, dockLabel(key)));
-                      focusTabBody(key);
-                    }}
-                    onGlobal={floatToGlobal}
-                    onClose={close}
-                    onPin={(key, pinned) =>
-                      update((item) => pinFloat(item, key, pinned))
-                    }
-                    onOutside={(inside) =>
-                      update((item) => minimizeLooseFloats(item, inside))
-                    }
-                  />
+                  {/* 떠 있는 패널은 창의 float 층(global-float-layer.tsx)이 그린다. 여기는 그 자리(title bar 아래 몸통)의 크기만 잰다. */}
+                  <FloatArea areaRef={floatRef} />
                 </>
               }
             >

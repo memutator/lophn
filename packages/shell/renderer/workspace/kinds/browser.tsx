@@ -94,7 +94,6 @@ export const browserKind: TabKindDef = {
   labelKey: "browser.label.kind",
   icon: browserIcons.globe,
   anyWorkspace: true,
-  noGlobal: (tab) => tab.fields?.native === true,
   // page favicon(main이 준 data URL). 접힌 float과 다른 desk의 탭은 mount하지 않아 이 값이 유일한
   // 출처라 layout에 저장하고, BrowserTab이 다시 mount될 때 이어 받으며, 접힌 동안 온 favicon은
   // WorkspaceWindow가 받아 적는다.
@@ -176,17 +175,10 @@ export const browserKind: TabKindDef = {
     const adopt = tab.fields?.adopt;
     const favicon = tab.fields?.favicon;
     const profile = profileOf(tab.fields?.profile);
-    // floated 탭의 층(FloatLayer에 가는 펴진 float의 index + 1). detached 창의 탭은 1(그 창의 유일한 view라
-    // card의 탭으로 오인돼 dock되지 않게 한다). card의 탭은 0이다.
-    const floated =
-      host.desk.floats
-        .filter((item) => !item.minimized)
-        .findIndex((item) => item.tab.key === tab.key) + 1;
-    const layer =
-      floated > 0 ||
-      !host.desk.detached.some((item) => item.tab.key === tab.key)
-        ? floated
-        : 1;
+    // detached 창의 탭은 1(그 창의 유일한 view라 card의 탭으로 오인돼 dock되지 않게 한다). 그 밖은 그리는 자리(card 0, float 패널)의 층이다.
+    const layer = host.desk.detached.some((item) => item.tab.key === tab.key)
+      ? 1
+      : undefined;
     return (
       <BrowserTab
         url={typeof url === "string" ? url : ""}
@@ -202,7 +194,7 @@ export const browserKind: TabKindDef = {
         adopt={typeof adopt === "string" ? adopt : undefined}
         favicon={typeof favicon === "string" ? favicon : undefined}
         native={tab.fields?.native === true}
-        layer={layer}
+        {...(layer === undefined ? {} : { layer })}
         shown={shown}
         keeps={host.viewKeeps}
         keepKey={tab.key}
@@ -223,6 +215,8 @@ export const browserKind: TabKindDef = {
                 url: "",
                 adopt: event.view_session,
                 native: true,
+                // 이 popup을 연 탭. 그 page가 놓이면 popup float도 닫는다(opener가 끊긴 popup은 쓸 데가 없다).
+                opener: tab.key,
                 ...profileField(profile),
               },
               transient: true,

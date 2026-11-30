@@ -49,6 +49,8 @@ export interface Rect {
 export type DragHit =
   | TabDropHit
   | { readonly kind: "session"; readonly target: string }
+  /** 떠 있는 패널(target은 그 패널에 보이는 float의 key). 탭을 그 패널에 보이는 탭으로 넣는다. */
+  | { readonly kind: "float"; readonly target: string }
   /** sidebar의 desk 머리 줄. 탭을 그 workspace(`workspaceKey`)의 그 desk로 옮긴다. */
   | {
       readonly kind: "desk";

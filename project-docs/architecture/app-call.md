@@ -196,10 +196,10 @@ invocation의 끝 상태는 성공, 실패, 막힘(`denied`), 결과 모름(`unk
 
 ### 앱 화면
 
-1. 화면이 열릴 때 자리·인자·workspace가 정해지고 열려 있는 동안 바뀌지 않는다(dock·float·전역 float는 모두 `panel`이라 자리가 바뀌는 경우가 없다).
+1. 화면이 열릴 때 자리·인자·workspace가 정해지고 열려 있는 동안 바뀌지 않는다(dock·float는 모두 `panel`이라 자리가 바뀌는 경우가 없다).
    - view 열기 입력은 `place`와 선택 `params`, `workspace`(`{kind: project | home | app, id, folders}`. project면 기계를 넘는 id `identity`(pri)와 그 project가 전에 가졌던 id `formerIdentities`(오래된 것이 앞)도 싣는다)를 싣고, 화면 key는 `phone`에서만 받는다. `component` 자리는 부품 이름을 받는다. live 열기는 release 판이 필수이고 preview만 판이 null일 수 있다. 판 없이 live를 여는 호출은 입력 type에서 막히고, shell main도 IPC 입력의 모양을 같은 규칙으로 한 번 본다(선언과 `params` 검사는 core가 한다).
    - core의 view 표(`app_views.open`)가 `params`를 그 release 선언에서 고른 화면의 `params` 또는 부품의 `props` schema로 검사해 정규화한다. `params`를 받지 않는 화면에 인자를 주거나 schema에 맞지 않으면 `invalid_input`이다. 선언을 읽을 수 있으면(live, release 있는 preview) 자리에 맞는 화면이나 부품이 선언에 있어야 한다. 열기 응답은 bundle 안의 page 폴더를 싣는다. 값은 화면의 주소 query(`place`, `params`, `workspace`)로 간다.
-   - 화면은 preload의 `lophnApp.place`(`{place, params, workspace}`)를 읽고 SDK의 `usePlace()`가 그것을 감싼다. query가 없거나 틀리면 `place`가 null이고 `params`는 `{}`다. 전역 float는 workspace를 주지 않아 `workspace`가 null이다.
+   - 화면은 preload의 `lophnApp.place`(`{place, params, workspace}`)를 읽고 SDK의 `usePlace()`가 그것을 감싼다. query가 없거나 틀리면 `place`가 null이고 `params`는 `{}`다. float(창의 float)은 workspace를 주지 않아 `workspace`가 null이다.
 2. 대화에서 앱 부품을 쓰는 agent는 그 앱의 command를 부를 수 있어야 한다. surface가 선언의 `props` 검사를 지난 값으로 부품 view를 연다. 부품의 action은 surface의 action으로 올라간다(`ui-surface.md`).
 3. view binding은 core의 view 표다(`app_views.open|call|close`, 메모리에만 있다). view 하나가 어느 앱·release·process(bundle hash, process nonce)에 묶였는지, 어떤 operation을 부를 수 있는지, 어떤 앱 event를 받는지, 폰 화면 자리의 view가 폰의 어떤 기능을 쓸 수 있는지(`app_views.open`의 답 `phone_capabilities`. 선언 ∩ grant, preview는 선언)를 core가 정한다. desktop과 폰 host가 같은 표를 쓴다.
    - 신원은 host가 붙인 view id와 요청 credential의 principal(owner. shell main과 CLI는 `user`, 폰은 `device:<id>`)이다. 표의 key는 (owner, view)이고 다른 owner의 view는 없는 view와 같다. 화면 page가 낸 값은 신원이 아니다.

@@ -97,11 +97,9 @@ export interface TabStripProps {
   entries: readonly StripEntry[];
   /** 고른 칸의 key. */
   selected: string | null;
-  /** desk의 float. 줄 오른쪽 끝에 아이콘 칸으로 보인다. 작업 표시줄이 켜져 있으면 그쪽이 그리므로 비워 둔다. */
-  minimized: readonly StripTab[];
-  /** 전역 float(모든 workspace에 사는 앱 panel). 칸 묶음 앞에 전역 표시와 함께 놓인다. */
-  globalFloats?: readonly FloatChip[];
-  /** minimized와 globalFloats 중 지금 펴져 있는 것의 key. 눌린 모양이다. */
+  /** 창의 float chip. 줄 오른쪽 끝에 아이콘 칸으로 보인다. 작업 표시줄이 켜져 있으면 그쪽이 그리므로 비워 둔다. */
+  minimized: readonly FloatChip[];
+  /** minimized 가운데 지금 펴져 있는 것의 key. 눌린 모양이다. */
   floating: readonly string[];
   /** 누른 tab의 key. 칸의 빈 곳을 누르면 group이면 focus tab이다. */
   onSelect: (tabKey: string) => void;
@@ -131,7 +129,6 @@ export interface TabStripProps {
   /** 접힌 float을 펴거나 접는다. */
   onToggleFloat: (key: string) => void;
   /** 전역 float을 펴거나 접는다. */
-  onToggleGlobalFloat?: (key: string) => void;
   /**
    * float stack 패널의 탭 줄로 쓴다. 모양과 고르기·닫기는 title bar의 줄과 같고, 새 탭·float chip은 없다. 탭은 하나씩 끌어 낸다
    * (줄 안 순서 바꾸기는 없다).
@@ -148,7 +145,6 @@ export function TabStrip({
   entries,
   selected,
   minimized,
-  globalFloats = [],
   floating,
   onSelect,
   onClose,
@@ -164,7 +160,6 @@ export function TabStrip({
   newTab,
   onNewTab,
   onToggleFloat,
-  onToggleGlobalFloat,
   inFloat = false,
 }: TabStripProps) {
   const strip = useRef<HTMLDivElement>(null);
@@ -685,12 +680,10 @@ export function TabStrip({
           <span className={styles.drag} />
 
           <FloatChips
-            global={globalFloats}
-            desk={minimized}
+            chips={minimized}
             pressed={floating}
             className={styles.minimized}
-            onToggleGlobal={onToggleGlobalFloat}
-            onToggleDesk={onToggleFloat}
+            onToggle={onToggleFloat}
           />
         </>
       )}

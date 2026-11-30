@@ -18,6 +18,10 @@ export interface GlobalFloatRecord {
   rect: { x: number; y: number; width: number; height: number };
   minimized: boolean;
   pinned?: true;
+  /** 같은 값의 float이 패널 하나를 같이 쓴다(float stack, renderer shell/float-model.ts). */
+  stack?: string;
+  /** stack에서 지금 보이지 않는 구성원. */
+  behind?: true;
 }
 
 type GlobalFloatsFailure = {

@@ -26,6 +26,7 @@ import { appCallsWiring } from "./wiring/app-calls.ts";
 import { approvalsWiring } from "./wiring/approvals.ts";
 import { appPluginStepsWiring } from "./wiring/app-plugin-steps.ts";
 import { appScreenStepsWiring } from "./wiring/app-screen-steps.ts";
+import { shellLayoutFloatsWiring } from "./wiring/shell-layout-floats.ts";
 import { appsWiring } from "./wiring/apps.ts";
 import { appsDeleteWiring } from "./wiring/apps-delete.ts";
 import { createCoreRegistration as createUsageRegistration } from "./wiring/apps-usage.ts";
@@ -212,6 +213,8 @@ export const WIRINGS: readonly WiringFactory[] = [
   // workspace-rename이 layout을 판 10으로, global-floats-tabs가 전역 float을 판 2로 올린 뒤에 두 파일에서 Agent 탭을 걷어낸다.
   shellAgentTabsWiring,
   appScreenStepsWiring,
+  // app-screen-steps가 layout 판 15와 float 파일 판 5로 올린 뒤에 desk float을 float 파일로 옮긴다.
+  shellLayoutFloatsWiring,
   appPluginStepsWiring,
   keybindingsExtStepWiring,
   routerWiring,

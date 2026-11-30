@@ -1,7 +1,7 @@
 // shell의 desk model. workspace(Home, project, app)마다 desk 여럿이 있고, desk 하나가 tab 줄·group·float·detached를
 // 통째로 가진다. 모든 함수는 순수하고 새 값을 돌려준다. 바꿀 수 없으면 같은 참조를 돌려준다.
 //
-// 불변 조건: desk 안에서 tab key는 tabs·floats·detached를 통틀어 한 번만 나온다. `selected`는 tabs의 key다.
+// 불변 조건: desk 안에서 tab key는 tabs·detached를 통틀어 한 번만 나온다(떠 있는 패널은 desk가 아니라 창의 것이다, float-model.ts). `selected`는 tabs의 key다.
 // group은 tabs의 tab 여럿을 묶은 값이다: leaf 2~4개로 나눠 보는 split이거나, leaf 하나의 칸에 tab 둘 이상이 쌓인
 // bundle(탭 줄의 접을 수 있는 묶음, 한 번에 tab 하나만 보인다)이다. leaf key는 모두 tabs에 있고 tab은 group 하나에만
 // 들며, group의 tab은 tabs에서 leaf 순서(왼쪽·위에서부터)로 붙어 있다. leaf가 1개이면서 stack이 없으면(tab 하나)
@@ -41,25 +41,8 @@ export const MAIN_DESK = "_default";
 export const MAIN_LABEL = "Main";
 
 // main/workspace/workspace-layout.ts의 상한과 같다. 넘기면 저장이 통째로 거절된다.
-export const FLOATS_MAX = 20;
 const DETACHED_MAX = 20;
 const DESKS_MAX = 200;
-
-export interface FloatTab {
-  readonly tab: TabItem;
-  /** minimized여도 접기 전 rect를 지닌다. */
-  readonly rect: FloatRect;
-  readonly minimized: boolean;
-  /** 고정(always on top). 고정한 패널은 늘 고정 안 한 패널 위에 있고, 다른 곳을 눌러도 접히지 않는다. */
-  readonly pinned: boolean;
-  /**
-   * 같은 값의 float들이 패널 하나를 같이 쓴다(float stack). 패널은 `behind`가 아닌 하나를 그리고 bar 아래 탭 줄로 고른다.
-   * 구성원이 둘 이상일 때만 있다. 구성원은 floats에서 붙어 있고(온 순서) rect·minimized·pinned가 같다(`settleFloats`).
-   */
-  readonly stack?: string;
-  /** stack에서 지금 보이지 않는 구성원. 접힌 float처럼 mount하지 않는다. */
-  readonly behind?: boolean;
-}
 
 export type SplitDir = "row" | "column";
 
@@ -122,8 +105,6 @@ export interface Desk {
   readonly tabs: readonly TabItem[];
   readonly selected: string | null;
   readonly groups: readonly Group[];
-  /** 배열 순서가 위아래 순서다(마지막이 맨 위). */
-  readonly floats: readonly FloatTab[];
   readonly detached: readonly DetachedItem[];
 }
 
@@ -156,7 +137,6 @@ export function emptyDesk(
     tabs: [],
     selected: null,
     groups: [],
-    floats: [],
     detached: [],
   };
 }
@@ -179,12 +159,11 @@ export function defaultWorkspaceLayout(): WorkspaceLayout {
   };
 }
 
-export type TabWhere = "tab" | "float" | "detached";
+export type TabWhere = "tab" | "detached";
 
 /** desk 안에서 key의 자리. 없으면 null. */
 export function whereInDesk(desk: Desk, key: string): TabWhere | null {
   if (desk.tabs.some((tab) => tab.key === key)) return "tab";
-  if (desk.floats.some((item) => item.tab.key === key)) return "float";
   if (desk.detached.some((item) => item.tab.key === key)) return "detached";
   return null;
 }
@@ -539,8 +518,6 @@ export function openTab(
       const pinned = tab.preview === true ? desk : pinTab(desk, tab.key);
       return select ? selectTab(pinned, tab.key) : pinned;
     }
-    case "float":
-      return select ? restoreFloat(desk, tab.key) : desk;
     case "detached":
       return desk;
   }
@@ -798,7 +775,7 @@ export type CloseScope =
 /**
  * tab 메뉴의 Close others·Close others in pane·Close group·Close to the right·Close saved·Close all이 닫으려는 tabs의
  * key. group의 tab은 한 칸이라 key가 어느 쪽이든 짝과 칸에 숨은 tab도 기준 칸에 든다(others는 모두 남기고 right는 칸
- * 오른쪽만 닫는다). pane-others는 key가 든 칸의 다른 tab만, group은 key가 든 group 전부다. floats와 detached는 건드리지
+ * 오른쪽만 닫는다). pane-others는 key가 든 칸의 다른 tab만, group은 key가 든 group 전부다. detached는 건드리지
  * 않는다. 닫기 확인(beforeClose)은 거르지 않는다. 호출자가 거친다.
  */
 export function closeTargets(
@@ -1189,9 +1166,7 @@ export type TabDropHit =
   | { readonly kind: "pane"; readonly target: string; readonly zone: PaneZone }
   | { readonly kind: "stack"; readonly target: string; readonly index: number }
   /** 왼쪽 sidebar의 workspace 줄(`workspaceKey`). 탭을 그 workspace로 옮긴다. desk 밖의 일이라 창이 정한다. */
-  | { readonly kind: "workspace"; readonly target: string }
-  /** 떠 있는 패널(target은 그 패널에 보이는 float의 key). 탭을 그 패널의 float stack에 보이는 탭으로 넣는다. */
-  | { readonly kind: "float"; readonly target: string };
+  | { readonly kind: "workspace"; readonly target: string };
 
 /**
  * ok면 놓을 수 있고, full은 group이 가득 차서 못 놓고, none은 의미가 없다(자기 자신, 바뀌는 것이 없음, group 통째로
@@ -1204,20 +1179,6 @@ export function tabDropState(
   item: TabDragItem,
   hit: TabDropHit,
 ): TabDropState {
-  // float 탭 줄에서 끌어 온 탭은 패널에서 빼 탭 줄 끝에 둔 것으로 보고 판정한다(다른 패널에 놓는 것은 dropIntoFloat이 직접 한다).
-  if (
-    hit.kind !== "float" &&
-    hit.kind !== "workspace" &&
-    !item.whole &&
-    desk.floats.some((float) => float.tab.key === item.key)
-  ) {
-    return tabDropState(undockOne(desk, item.key), item, hit);
-  }
-  if (hit.kind === "float") {
-    return item.whole || dropIntoFloat(desk, item.key, hit.target) === desk
-      ? "none"
-      : "ok";
-  }
   if (!desk.tabs.some((tab) => tab.key === item.key)) return "none";
   if (hit.kind === "workspace") return "none";
   if (hit.kind === "strip") return "ok";
@@ -1261,12 +1222,6 @@ export function applyTabDrop(
 ): Desk {
   if (tabDropState(desk, item, hit) !== "ok" || hit.kind === "workspace") {
     return desk;
-  }
-  if (hit.kind === "float") return dropIntoFloat(desk, item.key, hit.target);
-  if (desk.floats.some((float) => float.tab.key === item.key)) {
-    const undocked = undockOne(desk, item.key);
-    const placed = applyTabDrop(undocked, item, hit);
-    return placed === undocked ? desk : placed;
   }
   if (hit.kind === "stack") {
     return stackTab(desk, hit.target, item.key, hit.index);
@@ -1388,7 +1343,7 @@ export function addTabToGroup(
   const select = options.select === true;
   const group = groupById(desk, groupId);
   const where = whereInDesk(desk, tab.key);
-  if (group === null || where === "float" || where === "detached") return desk;
+  if (group === null || where === "detached") return desk;
   if (membersOf(group.layout).includes(tab.key)) {
     return select ? selectTab(desk, tab.key) : desk;
   }
@@ -1485,376 +1440,29 @@ export function setRatio(
 }
 
 /**
- * floats의 stack 불변 조건을 맞춘다. 구성원이 하나뿐인 stack은 풀고, stack마다 보이는 구성원을 하나 두고(없으면 마지막),
- * 구성원을 맨 위 구성원 자리에 온 순서로 붙이고, 보이는 구성원의 rect·minimized·pinned를 나머지에 맞춘다.
+ * 떠 있던 패널의 탭들(온 순서)을 tabs 끝에 넣는다. 둘 이상이면 탭 줄 칸 하나의 bundle이고 `shown`이 그 칸에 보이며 고른다.
+ * `label`은 그 bundle의 머리글(agent의 패널이면 agent 이름)이다. 이미 desk에 있는 탭은 건너뛴다.
  */
-export function settleFloats(floats: readonly FloatTab[]): readonly FloatTab[] {
-  const members = new Map<string, FloatTab[]>();
-  for (const item of floats) {
-    if (item.stack === undefined) continue;
-    members.set(item.stack, [...(members.get(item.stack) ?? []), item]);
-  }
-  if (members.size === 0 && !floats.some((item) => item.behind !== undefined))
-    return floats;
-  const fronts = new Map<string, FloatTab>();
-  for (const [id, list] of members) {
-    fronts.set(
-      id,
-      list.findLast((item) => item.behind !== true) ?? list.at(-1)!,
-    );
-  }
-  const lastAt = new Map<string, number>();
-  floats.forEach((item, at) => {
-    if (item.stack !== undefined) lastAt.set(item.stack, at);
-  });
-  const out: FloatTab[] = [];
-  floats.forEach((item, at) => {
-    const id = item.stack;
-    if (id === undefined) {
-      out.push(item.behind === undefined ? item : plainFloat(item));
-      return;
-    }
-    if (lastAt.get(id) !== at) return;
-    const list = members.get(id)!;
-    if (list.length === 1) {
-      out.push(plainFloat(list[0]!));
-      return;
-    }
-    const front = fronts.get(id)!;
-    for (const one of list) {
-      const behind = one !== front;
-      const same =
-        one.rect === front.rect &&
-        one.minimized === front.minimized &&
-        one.pinned === front.pinned &&
-        (one.behind === true) === behind;
-      out.push(
-        same
-          ? one
-          : {
-              tab: one.tab,
-              rect: front.rect,
-              minimized: front.minimized,
-              pinned: front.pinned,
-              stack: id,
-              ...(behind ? { behind: true } : {}),
-            },
-      );
-    }
-  });
-  return out.length === floats.length &&
-    out.every((item, at) => item === floats[at])
-    ? floats
-    : out;
-}
-
-function plainFloat(item: FloatTab): FloatTab {
-  return {
-    tab: item.tab,
-    rect: item.rect,
-    minimized: item.minimized,
-    pinned: item.pinned,
-  };
-}
-
-/** key의 float이 든 stack의 구성원(온 순서). stack이 아니면 그 float 하나다. */
-export function floatStackOf(desk: Desk, key: string): readonly FloatTab[] {
-  const item = desk.floats.find((float) => float.tab.key === key);
-  if (item === undefined) return [];
-  return item.stack === undefined
-    ? [item]
-    : desk.floats.filter((float) => float.stack === item.stack);
-}
-
-function withFloats(desk: Desk, floats: readonly FloatTab[]): Desk {
-  const next = settleFloats(stacked(floats));
-  return next.length === desk.floats.length &&
-    next.every((item, at) => item === desk.floats[at])
-    ? desk
-    : { ...desk, floats: next };
-}
-
-/**
- * tabs의 tab을 떠 있는 패널로 만든다(맨 위). 상한이면 그대로다. agent의 tab이면 그 agent의 float 패널(stack)에 보이는 탭으로 든다:
- * 한 agent의 desk float은 늘 패널 하나라 주인 chip 하나가 패널 하나다.
- */
-export function floatTab(desk: Desk, key: string, rect: FloatRect): Desk {
-  const found = desk.tabs.find((tab) => tab.key === key);
-  if (found === undefined || desk.floats.length >= FLOATS_MAX) return desk;
-  return openFloatTab(
-    dropTab(desk, key),
-    { ...found, preview: false },
-    rect,
-    false,
-    found.owner,
-  );
-}
-
-/**
- * 새 tab을 곧바로 떠 있는 패널로 연다(popup). minimized면 접힌 채로 연다. 어디에든 이미 있거나 상한이면 그대로다.
- * `stack`은 주인 session id다. 그 session의 float(그 값의 stack이거나 stack 없이 그 session이 주인인 float)이 있으면 그 패널에
- * 탭으로 더한다(agent가 일하며 연 탭이 한 패널에 모인다). 패널의 rect·고정은 그대로다.
- * 패널이 펴져 있으면 사람이 보는 탭을 바꾸지 않고 뒤에 둔다(`minimized`가 false면 펴고 보인다). 접혀 있으면 새 탭이 보이는 탭이다.
- */
-export function openFloatTab(
+export function dockTabs(
   desk: Desk,
-  tab: TabItem,
-  rect: FloatRect,
-  minimized = false,
-  stack?: string,
+  tabs: readonly TabItem[],
+  shown: string,
+  label?: string,
 ): Desk {
-  if (whereInDesk(desk, tab.key) !== null || desk.floats.length >= FLOATS_MAX) {
-    return desk;
+  let next = desk;
+  const keys: string[] = [];
+  for (const tab of tabs) {
+    if (whereInDesk(next, tab.key) !== null) continue;
+    next = appendTab(next, tab);
+    keys.push(tab.key);
   }
-  const mates =
-    stack === undefined
-      ? []
-      : desk.floats.filter(
-          (float) =>
-            float.stack === stack ||
-            (float.stack === undefined && float.tab.owner === stack),
-        );
-  if (mates.length === 0) {
-    return withFloats(desk, [
-      ...desk.floats,
-      { tab, rect, minimized, pinned: false },
-    ]);
-  }
-  const head = mates.find((float) => float.behind !== true) ?? mates.at(-1)!;
-  const watched = !head.minimized;
-  const front = !minimized || !watched;
-  const floats = desk.floats.map((float) =>
-    mates.includes(float)
-      ? {
-          ...float,
-          stack,
-          ...(front ? { behind: true } : {}),
-          ...(minimized ? {} : { minimized: false }),
-        }
-      : float,
-  );
-  const last = floats.findLastIndex((float) => float.stack === stack);
-  const item: FloatTab = {
-    tab,
-    rect: head.rect,
-    minimized: minimized && head.minimized,
-    pinned: head.pinned,
-    stack,
-    ...(front ? {} : { behind: true }),
-  };
-  return withFloats(desk, [
-    ...floats.slice(0, last + 1),
-    item,
-    ...floats.slice(last + 1),
-  ]);
+  if (keys.length === 0) return desk;
+  next = { ...next, selected: keys.includes(shown) ? shown : keys.at(-1)! };
+  if (keys.length === 1) return next;
+  return groupTabs(next, keys, label === undefined ? {} : { label });
 }
 
-const FLOAT_SHARE = 0.6;
-
-/** 떠 있는 패널의 처음 자리. size를 주면 그 크기, 없으면 area의 60%이고 area 가운데에 둔다. */
-export function newFloatRect(area: FloatArea, size?: FloatArea): FloatRect {
-  const { width, height } = clampFloatRect(
-    {
-      x: 0,
-      y: 0,
-      width: size?.width ?? area.width * FLOAT_SHARE,
-      height: size?.height ?? area.height * FLOAT_SHARE,
-    },
-    area,
-  );
-  return clampFloatRect(
-    {
-      x: Math.round((area.width - width) / 2),
-      y: Math.round((area.height - height) / 2),
-      width,
-      height,
-    },
-    area,
-  );
-}
-
-// stack이면 그 패널의 구성원 모두를 바꾼다(rect·접힘·고정은 패널 하나의 값이다).
-function changeFloat(
-  desk: Desk,
-  key: string,
-  change: (item: FloatTab) => FloatTab,
-): Desk {
-  const members = floatStackOf(desk, key);
-  if (members.length === 0) return desk;
-  const changed = desk.floats.map((float) =>
-    members.includes(float) ? change(float) : float,
-  );
-  if (changed.every((float, at) => float === desk.floats[at])) return desk;
-  return withFloats(desk, changed);
-}
-
-export function minimizeFloat(desk: Desk, key: string): Desk {
-  return changeFloat(desk, key, (item) =>
-    item.minimized ? item : { ...item, minimized: true },
-  );
-}
-
-// 배열 순서가 위아래 순서라 고정한 패널을 뒤로 모은다. 같은 쪽 안의 순서는 지킨다.
-function stacked(floats: readonly FloatTab[]): FloatTab[] {
-  return [
-    ...floats.filter((item) => !item.pinned),
-    ...floats.filter((item) => item.pinned),
-  ];
-}
-
-/**
- * 탭 줄의 tab이나 다른 float을 떠 있는 패널(`target` float이 든 패널)에 탭으로 넣는다. 넣은 탭이 보이는 탭이고 패널은 펴져
- * 맨 위로 온다. 패널이 탭 하나였으면 stack이 된다(값은 그 패널 탭의 주인 session, 없으면 그 탭의 key). 이미 그 패널에 있거나
- * 상한이면 그대로다.
- */
-export function dropIntoFloat(desk: Desk, key: string, target: string): Desk {
-  const members = floatStackOf(desk, target);
-  if (members.length === 0 || members.some((float) => float.tab.key === key)) {
-    return desk;
-  }
-  const inTabs = desk.tabs.find((tab) => tab.key === key);
-  const inFloat = desk.floats.find((float) => float.tab.key === key)?.tab;
-  const tab = inTabs ?? inFloat;
-  if (tab === undefined) return desk;
-  if (inTabs !== undefined && desk.floats.length >= FLOATS_MAX) return desk;
-  const left =
-    inTabs !== undefined ? dropTab(desk, key) : closeFloat(desk, key);
-  const mates = floatStackOf(left, target);
-  const head = mates.find((float) => float.behind !== true) ?? mates.at(-1)!;
-  const id = head.stack ?? head.tab.owner ?? head.tab.key;
-  const stackedMates = mates.map(
-    (float): FloatTab => ({
-      ...float,
-      stack: id,
-      behind: true,
-      minimized: false,
-    }),
-  );
-  return withFloats(left, [
-    ...left.floats.filter((float) => !mates.includes(float)),
-    ...stackedMates,
-    {
-      tab: { ...tab, preview: false },
-      rect: head.rect,
-      minimized: false,
-      pinned: head.pinned,
-      stack: id,
-    },
-  ]);
-}
-
-/** 접힘을 풀고 맨 위로 올린다. stack의 구성원이면 그 탭을 패널의 보이는 탭으로 한다. 고정 안 한 패널은 고정한 패널 바로 아래까지다. */
-export function restoreFloat(desk: Desk, key: string): Desk {
-  const members = floatStackOf(desk, key);
-  if (members.length === 0) return desk;
-  const raised = members.map((float) => {
-    const behind = float.tab.key !== key;
-    return !float.minimized && (float.behind === true) === behind
-      ? float
-      : {
-          ...float,
-          minimized: false,
-          ...(float.stack === undefined ? {} : { behind }),
-        };
-  });
-  return withFloats(desk, [
-    ...desk.floats.filter((float) => !members.includes(float)),
-    ...raised,
-  ]);
-}
-
-/** 고정을 켜고 끈다. 켜면 고정한 패널 맨 위로 간다. */
-export function pinFloat(desk: Desk, key: string, pinned: boolean): Desk {
-  const members = floatStackOf(desk, key);
-  if (members.length === 0 || members[0]!.pinned === pinned) return desk;
-  return withFloats(desk, [
-    ...desk.floats.filter((float) => !members.includes(float)),
-    ...members.map((float) => ({ ...float, pinned })),
-  ]);
-}
-
-/** 고정 안 한 펴진 패널을 모두 접는다(`keep`은 남긴다). 패널 밖을 눌렀을 때다. */
-export function minimizeLooseFloats(desk: Desk, keep?: string): Desk {
-  if (
-    !desk.floats.some(
-      (item) =>
-        !item.pinned &&
-        !item.minimized &&
-        (keep === undefined || !floatStackOf(desk, keep).includes(item)),
-    )
-  ) {
-    return desk;
-  }
-  const kept =
-    keep === undefined
-      ? []
-      : floatStackOf(desk, keep).map((float) => float.tab.key);
-  return withFloats(
-    desk,
-    desk.floats.map((item) =>
-      item.pinned || item.minimized || kept.includes(item.tab.key)
-        ? item
-        : { ...item, minimized: true },
-    ),
-  );
-}
-
-export function setFloatRect(desk: Desk, key: string, rect: FloatRect): Desk {
-  return changeFloat(desk, key, (item) => ({ ...item, rect }));
-}
-
-/**
- * 떠 있는 패널을 tabs 끝에 넣고 고른다. stack이면 패널의 탭 전부가 탭 줄 칸 하나의 bundle(온 순서)로 내려가고 보이던 탭이 그
- * 칸에 보인다. `label`은 그 bundle의 머리글(agent의 패널이면 agent 이름)이다.
- */
-export function dockFloat(desk: Desk, key: string, label?: string): Desk {
-  const members = floatStackOf(desk, key);
-  if (members.length === 0) return desk;
-  const front =
-    members.find((float) => float.behind !== true) ?? members.at(-1)!;
-  let next: Desk = {
-    ...desk,
-    floats: desk.floats.filter((float) => !members.includes(float)),
-  };
-  for (const float of members) next = appendTab(next, float.tab);
-  next = { ...next, selected: front.tab.key };
-  if (members.length === 1) return next;
-  return groupTabs(
-    next,
-    members.map((float) => float.tab.key),
-    label === undefined ? {} : { label },
-  );
-}
-
-/** float 하나만 패널에서 빼 탭 줄 끝에 넣는다(고르지 않는다). float 탭 줄에서 끌어 낼 때 놓기 전에 쓴다. */
-function undockOne(desk: Desk, key: string): Desk {
-  const item = desk.floats.find((float) => float.tab.key === key);
-  if (item === undefined) return desk;
-  const left = closeFloat(desk, key);
-  return settle({ ...left, tabs: [...left.tabs, settled(item.tab)] });
-}
-
-/** float 하나를 뺀다. stack의 보이는 탭이면 그 이웃(뒤, 없으면 앞)이 보인다. */
-export function closeFloat(desk: Desk, key: string): Desk {
-  const at = desk.floats.findIndex((item) => item.tab.key === key);
-  if (at < 0) return desk;
-  const item = desk.floats[at]!;
-  const floats = desk.floats.filter((float) => float !== item);
-  if (item.stack === undefined || item.behind === true) {
-    return withFloats(desk, floats);
-  }
-  const heir =
-    floats.slice(at).find((float) => float.stack === item.stack) ??
-    floats.slice(0, at).findLast((float) => float.stack === item.stack);
-  return withFloats(
-    desk,
-    floats.map((float) =>
-      float === heir ? { ...float, behind: false } : float,
-    ),
-  );
-}
-
-/** tabs나 floats의 tab을 OS 창으로 뗀다. 상한이면 그대로다. `machine`은 기계 없는 tab이 속한 workspace의 기계로, 떼면 tab에 적어 창이 그 기계로 그린다. */
+/** tabs의 tab을 OS 창으로 뗀다. 상한이면 그대로다. `machine`은 기계 없는 tab이 속한 workspace의 기계로, 떼면 tab에 적어 창이 그 기계로 그린다. */
 export function detachTab(
   desk: Desk,
   key: string,
@@ -1862,12 +1470,9 @@ export function detachTab(
   machine?: string,
 ): Desk {
   if (desk.detached.length >= DETACHED_MAX) return desk;
-  const inTabs = desk.tabs.find((tab) => tab.key === key);
-  const inFloat = desk.floats.find((item) => item.tab.key === key);
-  const tab = inTabs ?? inFloat?.tab;
+  const tab = desk.tabs.find((item) => item.key === key);
   if (tab === undefined) return desk;
-  const removed =
-    inTabs === undefined ? closeFloat(desk, key) : dropTab(desk, key);
+  const removed = dropTab(desk, key);
   return {
     ...removed,
     detached: [
@@ -2035,9 +1640,6 @@ export function removeWorkflowDesk(
     for (const tab of desk.tabs) {
       if (isTargetTab(tab)) next = dropTab(next, tab.key);
     }
-    for (const item of desk.floats) {
-      if (isTargetTab(item.tab)) next = closeFloat(next, item.tab.key);
-    }
     for (const item of desk.detached) {
       if (isTargetTab(item.tab)) next = closeDetached(next, item.tab.key);
     }
@@ -2084,13 +1686,6 @@ export function mergeDeskIntoMain(
     tabs: [...main.tabs, ...gone.tabs.filter((tab) => freshKeys.has(tab.key))],
     groups: [...main.groups, ...carried],
   };
-  for (const item of gone.floats) {
-    if (!fresh(item.tab)) continue;
-    main =
-      main.floats.length < FLOATS_MAX
-        ? withFloats(main, [...main.floats, item])
-        : { ...main, tabs: [...main.tabs, item.tab] };
-  }
   for (const item of gone.detached) {
     if (!fresh(item.tab)) continue;
     main =
@@ -2155,23 +1750,15 @@ export function placeTabInDesk(
   const left =
     found === null
       ? layout
-      : updateDesk(layout, found.desk, (desk) =>
-          found.where === "float"
-            ? closeFloat(desk, tab.key)
-            : dropTab(desk, tab.key),
-        );
+      : updateDesk(layout, found.desk, (desk) => dropTab(desk, tab.key));
   return updateDesk(left, deskKey, (desk) =>
     openTab(desk, { ...tab, preview: false }),
   );
 }
 
-/** desk 하나의 모든 tab(tabs, floats, detached 차례). */
+/** desk 하나의 모든 tab(tabs, detached 차례). */
 export function deskTabs(desk: Desk): TabItem[] {
-  return [
-    ...desk.tabs,
-    ...desk.floats.map((item) => item.tab),
-    ...desk.detached.map((item) => item.tab),
-  ];
+  return [...desk.tabs, ...desk.detached.map((item) => item.tab)];
 }
 
 /** layout 전체의 모든 tab. */
@@ -2196,7 +1783,6 @@ export function mapLayoutTabs(
       {
         ...desk,
         tabs: desk.tabs.map(apply),
-        floats: desk.floats.map((item) => ({ ...item, tab: apply(item.tab) })),
         detached: desk.detached.map((item) => ({
           ...item,
           tab: apply(item.tab),

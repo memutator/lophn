@@ -66,7 +66,6 @@ import {
   allTabs,
   closeTab,
   findTab,
-  restoreFloat,
   selectTab,
   setActiveDesk,
   type TabDragItem,
@@ -128,6 +127,7 @@ import type { BranchTagInfo } from "../worktrees/branch-tag.tsx";
 import { CloneNote, type CloneState, cloneResult } from "./clone-note.tsx";
 import { useHiddenRecent } from "./hidden-recent.ts";
 import { movedTab, putTab, sessionTab } from "./move-tab.ts";
+import { useGlobalFloats } from "../../shell/global-floats/global-floats.tsx";
 import type { PanelTerminal } from "./panel-types.ts";
 import type { SidebarAgent } from "./sidebar-agent.ts";
 
@@ -555,6 +555,7 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
     [props.agentDrafts],
   );
   const workflows = useHumanTurnWorkflows(props.source, projectId);
+  const globalFloats = useGlobalFloats();
   // 지운 줄은 session id와 터미널 key로 기억하고 둘 다 겹치지 않아 한 곳에 둔다.
   const recentHidden = useHiddenRecent(null);
   const workspaces = useMemo(
@@ -562,6 +563,11 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
       sidebarWorkspaces({
         now: Date.now(),
         current,
+        floats: globalFloats.floats.map((item) => ({
+          tab: item.tab,
+          workspace: item.workspace,
+          shown: !item.minimized && item.behind !== true,
+        })),
         rows: lists.rows,
         entries,
         members: lists.members,
@@ -581,6 +587,7 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
       }),
     [
       workspaceKey(current),
+      globalFloats.floats,
       lists.rows,
       entries,
       lists.members,
@@ -784,13 +791,8 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
     if (read.ok && read.layout !== null && found !== null) {
       await layoutOf(ref).saveWorkspaceLayout(
         ref,
-        updateDesk(
-          setActiveDesk(read.layout, found.desk),
-          found.desk,
-          (desk) =>
-            found.where === "float"
-              ? restoreFloat(desk, tab)
-              : selectTab(desk, tab),
+        updateDesk(setActiveDesk(read.layout, found.desk), found.desk, (desk) =>
+          selectTab(desk, tab),
         ),
       );
     }
@@ -944,6 +946,11 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
 
   // session 줄 아래의 탭 줄. 이 창의 탭은 창이 고른다(접힌 float은 펴고 detached는 그 창을 앞으로).
   const openSessionTab = (tab: SidebarTab) => {
+    // 떠 있는 패널의 탭은 어느 workspace의 것이든 이 창의 float이라 그 자리에서 편다.
+    if (tab.place === "float" || tab.place === "minimized") {
+      globalFloats.expand(tab.key);
+      return;
+    }
     if (workspaceKey(tab.workspace) === workspaceKey(current)) {
       props.onTab(tab.key);
     } else void showTabAt(tab.workspace, tab.key);

@@ -4,19 +4,16 @@ import { test } from "node:test";
 import {
   closeTab,
   emptyDesk,
-  FLOATS_MAX,
-  floatTab,
   groupById,
   isBundle,
   leavesOf,
   membersOf,
-  openFloatTab,
   openTab,
   setGroupLabel,
 } from "../shell/desk-model.ts";
 import { groupLabelFromHint, openAt, openTabWithGroup } from "./open-policy.ts";
 
-const rect = { x: 0, y: 0, width: 300, height: 200 };
+const _rect = { x: 0, y: 0, width: 300, height: 200 };
 const desk = ["agent", "other"].reduce(
   (item, key) => openTab(item, { key, kind: "agent", title: key }),
   emptyDesk("d", "D"),
@@ -44,29 +41,6 @@ test("agent가 말하지 않은 relation은 target으로 정해지고, source가
     openAt(desk, undefined, "show", { relation: "peer", target: "session" }),
     { kind: "tab" },
   );
-  const floated = floatTab(desk, "agent", rect);
-  assert.deepEqual(
-    openAt(floated, "agent", "show", { relation: "stage", target: "session" }),
-    { kind: "tab" },
-  );
-});
-
-test("float이 상한이면 agent의 work·glance 탭은 버려지지 않고 desk 끝 탭이다", () => {
-  let full = desk;
-  for (let index = 0; index < FLOATS_MAX; index++) {
-    full = openFloatTab(
-      full,
-      { key: `f${index}`, kind: "agent", title: "f" },
-      rect,
-    );
-  }
-  for (const target of ["browser", "terminal"] as const) {
-    for (const relation of [null, "glance"] as const) {
-      assert.deepEqual(openAt(full, "agent", "show", { relation, target }), {
-        kind: "tab",
-      });
-    }
-  }
 });
 
 test("같은 group 힌트: 1번째는 단독 탭, 2번째에 1-leaf bundle로 묶고 3번째는 분할 없이 합류한다", () => {

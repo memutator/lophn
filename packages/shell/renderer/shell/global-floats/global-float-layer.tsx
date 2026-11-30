@@ -15,11 +15,10 @@ import {
   useSyncExternalStore,
 } from "react";
 
+import { createPortal } from "react-dom";
 import { ViewKeepsProvider } from "../../app-frame/embedded-view.tsx";
-import {
-  WebviewHostProvider,
-  WebviewLayer,
-} from "../../app-frame/webview-host.tsx";
+import { WebviewHostProvider } from "../../app-frame/webview-host.tsx";
+import { useWorkspaceViews } from "../../app-frame/workspace-views.tsx";
 import type { AppsSource } from "../../apps/source.ts";
 import type { AgentTabSourceFactory } from "../../conversation/agent-tab-source.ts";
 import { useSessions } from "../../desktop/connection/events/hooks.tsx";
@@ -35,6 +34,8 @@ import {
 } from "../../desktop/machines/scope.tsx";
 import { TabScope } from "../../desktop/machines/tab-scope.tsx";
 import type { SettingsPane } from "../../desktop/settings/model.ts";
+import { launchKey } from "../../desktop/settings/quick-launch/source.ts";
+import { useQuickPrefs } from "../../desktop/settings/quick-launch/store.tsx";
 import type { EditorDeps } from "../../editor/document-view.tsx";
 import type { SessionDot } from "../../parts/agent-session/activity.ts";
 import {
@@ -46,24 +47,21 @@ import { useSidebarAgents } from "../../workspace/agents/sidebar-agents.ts";
 import type { TabHost } from "../../workspace/kinds/host.ts";
 import { isThisComputerOnly } from "../../workspace/kinds/kind.ts";
 import { tabKindOf } from "../../workspace/kinds/registry.ts";
-import { clampFloatRect } from "../../workspace/model.ts";
+import { clampFloatRect, hostTabOf } from "../../workspace/model.ts";
 import type { ProjectView, WorkspaceSource } from "../../workspace/source.ts";
 import { TabBoundary } from "../../workspace/tab-boundary.tsx";
 import { useTabHostSlices } from "../../workspace/use-tab-host-slices.ts";
 import type { WorkspaceWindowProps } from "../../workspace/workspace-window.tsx";
 import {
-  deskTabs,
+  emptyDesk,
   type FloatRect,
-  newFloatRect,
   type TabItem,
+  workspaceKey,
 } from "../desk-model.ts";
+import { newFloatRect } from "../float-model.ts";
 import { FloatLayer } from "../float-layer.tsx";
 import styles from "./global-float-layer.module.css";
-import {
-  type GlobalFloatView,
-  useGlobalFloats,
-  useGlobalFloatsHost,
-} from "./global-floats.tsx";
+import { type GlobalFloatView, useGlobalFloats } from "./global-floats.tsx";
 
 /** 본문이 workspace 창 없이 kind를 그리려고 Desktop에서 받는 통로. */
 export interface GlobalFloatEnv {
@@ -80,6 +78,9 @@ export interface GlobalFloatEnv {
 }
 
 const noop = () => {};
+
+// float 본문의 TabHost에는 탭 줄이 없다.
+const FLOAT_DESK = emptyDesk("float", "Float");
 
 // float의 workspace가 다른 기계의 것이면 그 기계의 통로 묶음으로 바꾼 env. 이 컴퓨터의 env는 창이 이미 지닌 것(문서 편집, 터미널)이다.
 function envOn(env: GlobalFloatEnv, machine: MachineRef): GlobalFloatEnv {
@@ -148,17 +149,25 @@ function hostOf(
 }
 
 // float 하나의 본문. 탭의 기계 범위 안에서 그린다. 그 기계가 붙어 있지 않으면 본문 대신 그 기계의 상태 한 줄이다.
+// 본문의 page는 탭이 나온 workspace의 그릇(pool)에 산다. 탭 줄과 float 사이를 오가도 같은 그릇이라 page가 다시 load되지 않는다.
 function GlobalFloatBody(props: {
   float: GlobalFloatView;
   env: GlobalFloatEnv;
   area: { width: number; height: number };
 }) {
   const scope = useScopeMachine();
+  const views = useWorkspaceViews()?.views;
   const { tab, workspace } = props.float;
+  if (views === undefined) return null;
+  const pool = views.poolOf(workspace);
   return (
-    <TabScope tab={tab} workspaceMachine={workspace.machine ?? scope}>
-      <GlobalFloatContent {...props} />
-    </TabScope>
+    <ViewKeepsProvider value={pool.keeps}>
+      <WebviewHostProvider value={pool.webviews}>
+        <TabScope tab={tab} workspaceMachine={workspace.machine ?? scope}>
+          <GlobalFloatContent {...props} />
+        </TabScope>
+      </WebviewHostProvider>
+    </ViewKeepsProvider>
   );
 }
 
@@ -174,8 +183,8 @@ function GlobalFloatContent({
 }) {
   const env = envOf(layerEnv, float);
   const globalFloats = useGlobalFloats();
-  const pool = useGlobalFloatsHost();
   const { workspace, tab } = float;
+  const pool = useWorkspaceViews()?.views.poolOf(workspace) ?? null;
   const def = tabKindOf(tab.kind);
   const latest = useRef(globalFloats);
   latest.current = globalFloats;
@@ -228,12 +237,12 @@ function GlobalFloatContent({
   const thisComputer = useMachinesView()?.thisComputer?.id ?? null;
   const host: TabHost = hostOf(env, float, {
     thisComputer,
-    desk: globalFloats.desk,
+    desk: FLOAT_DESK,
     viewKeeps: keeps,
     agents,
     agentView,
     projectTitle: projectView?.title,
-    windowTabs: () => deskTabs(latest.current.desk),
+    windowTabs: () => latest.current.set.floats.map((item) => item.tab),
     openTab: (next) => openGlobal(next),
     openFloat: (next, at) => openGlobal(next, at),
     patchTab: (key, patch) => latest.current.patch(key, patch),
@@ -277,7 +286,54 @@ type FloatArea = { readonly width: number; readonly height: number };
 
 export function GlobalFloatLayer({ env }: { env: GlobalFloatEnv }) {
   const floats = useGlobalFloats();
-  const host = useGlobalFloatsHost();
+  const workspaceViews = useWorkspaceViews();
+  // 사람이 앱 panel float을 옮기거나 크기를 바꾸면 그 화면의 다음 float 자리로 기억한다. 여는 자리(dock·float)는 그대로다.
+  const { prefs: quickPrefs, set: setQuickPrefs } = useQuickPrefs();
+  const rememberRect = (key: string, rect: FloatRect) => {
+    const tab = floats.floats.find((item) => item.key === key)?.tab;
+    if (tab?.kind !== "app_panel" || tab.app === undefined) return;
+    const id = launchKey(tab.app);
+    setQuickPrefs("launch", {
+      ...quickPrefs.launch,
+      [id]: { open: quickPrefs.launch[id]?.open ?? "dock", rect },
+    });
+  };
+  // 떠 있는 탭의 page는 그 workspace를 떠나도 그릇에 남긴다(workspace-views.tsx의 `setFloating`).
+  const floatingKey = floats.floats
+    .map((item) => `${workspaceKey(item.workspace)}\u0000${item.key}`)
+    .sort()
+    .join("\n");
+  // popup(연 탭 `opener`)과 DevTools(대상 탭 `target`)는 부모 page에 묶여 있다. 그 workspace의 그릇이 부모 page를 놓으면 닫는다.
+  const latestFloats = useRef(floats);
+  latestFloats.current = floats;
+  useEffect(() => {
+    if (workspaceViews === null) return;
+    return workspaceViews.views.onReleased((workspace, key) => {
+      for (const item of latestFloats.current.floats) {
+        const parent =
+          item.tab.kind === "browser_devtools"
+            ? item.tab.fields?.target
+            : item.tab.fields?.native === true
+              ? item.tab.fields?.opener
+              : undefined;
+        if (parent === key && workspaceKey(item.workspace) === workspace) {
+          latestFloats.current.remove(item.key);
+        }
+      }
+    });
+  }, [workspaceViews]);
+  useEffect(() => {
+    if (workspaceViews === null) return;
+    const byWorkspace = new Map<string, Set<string>>();
+    for (const line of floatingKey === "" ? [] : floatingKey.split("\n")) {
+      const [workspace, key] = line.split("\u0000") as [string, string];
+      byWorkspace.set(
+        workspace,
+        (byWorkspace.get(workspace) ?? new Set()).add(key),
+      );
+    }
+    workspaceViews.views.setFloating(byWorkspace);
+  }, [workspaceViews, floatingKey]);
   // float bar의 주인 이름과 얼굴. 층은 workspace 창 밖이라 이 창의 Home agent 목록과 lophn 이름으로 찾는다.
   const { sessions } = useSessions();
   const owners = useSidebarAgents(env.source.agentsSource, null);
@@ -309,7 +365,7 @@ export function GlobalFloatLayer({ env }: { env: GlobalFloatEnv }) {
     ),
     () => terminalStores.map((store) => store.version()).join(),
   );
-  if (host === null) return null;
+  if (workspaceViews === null) return null;
   // 0이면 못 잰 것과 같다(0x0으로 가둔 rect는 저장이 거절된다).
   const area =
     size !== undefined && size.width > 0 && size.height > 0 ? size : undefined;
@@ -322,12 +378,12 @@ export function GlobalFloatLayer({ env }: { env: GlobalFloatEnv }) {
     if (def === undefined) return { icon: null, dot: null };
     const light = hostOf(envOf(env, item), item, {
       thisComputer,
-      desk: floats.desk,
-      viewKeeps: host.keeps,
+      desk: FLOAT_DESK,
+      viewKeeps: workspaceViews.views.poolOf(item.workspace).keeps,
       agents: null,
       agentView: null,
       projectTitle: undefined,
-      windowTabs: () => deskTabs(floats.desk),
+      windowTabs: () => floats.set.floats.map((one) => one.tab),
       openTab: noop,
       openFloat: noop,
       patchTab: noop,
@@ -341,51 +397,81 @@ export function GlobalFloatLayer({ env }: { env: GlobalFloatEnv }) {
       dot: def.dotOf?.(item.tab, light) ?? null,
     };
   };
-  return (
+  const body = (item: GlobalFloatView) => (
+    <GlobalFloatBody
+      key={item.key}
+      float={item}
+      env={env}
+      area={area ?? { width: 0, height: 0 }}
+    />
+  );
+  // agent가 연 browser·preview·artifact 탭은 접혀 있거나 stack 뒤에 있어도 본문을 숨겨 mount해 page가 붙어 있다(agent의 browser 호출).
+  const hidden = floats.floats.filter(
+    (item) =>
+      (item.minimized || item.behind) &&
+      hostTabOf(item.tab) !== null &&
+      (item.tab.kind === "browser" ||
+        item.tab.kind === "app_preview" ||
+        item.tab.kind === "artifact") &&
+      item.tab.fields?.native !== true,
+  );
+  // page 그릇과 같은 stacking context(workspace-views.tsx의 `.context`)에 그린다. 층이 stacking context를 만들지 않아 패널(층 L은
+  // --z-sticky + 2L)과 그 위의 floated page(2L+1)가 탭 줄·칸의 page 위에 바로 겹친다.
+  return createPortal(
     <div className={styles.layer} data-global-floats="">
       <OwnerProvider
         lookup={ownerLookup(sessions, owners.agents, owners.lophnNames)}
       >
-        <ViewKeepsProvider value={host.keeps}>
-          <WebviewHostProvider value={host.webviews}>
-            <WebviewLayer host={host.webviews} />
-            <FloatLayer
-              layerRef={ref}
-              area={area}
-              floats={floats.floats
-                .filter((item) => !item.minimized)
-                .map((item) => ({
-                  key: item.key,
-                  title: item.title,
-                  icon: chrome(item).icon,
-                  dot: chrome(item).dot,
-                  ...(item.tab.owner === undefined
-                    ? {}
-                    : { owner: item.tab.owner }),
-                  rect: item.rect,
-                  pinned: item.pinned,
-                  ...(floats.canMoveToDesk(item) ? { global: true } : {}),
-                  ...(item.tab.kind === "app_panel" ? { appHead: true } : {}),
-                  body: (
-                    <GlobalFloatBody
-                      key={item.key}
-                      float={item}
-                      env={env}
-                      area={area ?? { width: 0, height: 0 }}
-                    />
-                  ),
-                }))}
-              onRaise={floats.expand}
-              onRect={floats.setRect}
-              onMinimize={floats.minimize}
-              onGlobal={floats.moveToDesk}
-              onClose={floats.close}
-              onPin={floats.pin}
-              onOutside={floats.minimizeLoose}
-            />
-          </WebviewHostProvider>
-        </ViewKeepsProvider>
+        <div hidden data-host-hidden="">
+          {hidden.map((item) => (
+            <div key={item.key}>{body(item)}</div>
+          ))}
+        </div>
+        <FloatLayer
+          layerRef={ref}
+          area={area}
+          floats={floats.floats
+            .filter((item) => !item.minimized && !item.behind)
+            .map((item) => ({
+              key: item.key,
+              title: item.title,
+              icon: chrome(item).icon,
+              dot: chrome(item).dot,
+              ...(item.tab.owner === undefined
+                ? {}
+                : { owner: item.tab.owner }),
+              ...(item.stack === undefined
+                ? {}
+                : {
+                    panel: `stack:${item.stack}`,
+                    stack: floats.floats
+                      .filter((one) => one.stack === item.stack)
+                      .map((one) => ({
+                        key: one.key,
+                        title: one.title,
+                        icon: chrome(one).icon,
+                        dot: chrome(one).dot,
+                      })),
+                  }),
+              rect: item.rect,
+              pinned: item.pinned,
+              ...(item.tab.kind === "app_panel" ? { appHead: true } : {}),
+              ...(floats.canDock(item) ? {} : { noDock: true }),
+              body: body(item),
+            }))}
+          onRaise={floats.expand}
+          onRect={(key, rect) => {
+            floats.setRect(key, rect);
+            rememberRect(key, rect);
+          }}
+          onMinimize={floats.minimize}
+          onDock={floats.dock}
+          onClose={floats.close}
+          onPin={floats.pin}
+          onOutside={floats.minimizeLoose}
+        />
       </OwnerProvider>
-    </div>
+    </div>,
+    workspaceViews.context,
   );
 }

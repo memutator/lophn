@@ -11,7 +11,6 @@ export interface DeskCloseSummary {
   readonly tabs: number;
   /** 멈추는 터미널(shell과 coding agent). */
   readonly terminals: number;
-  readonly floats: number;
   readonly detached: number;
   /** 저장 안 된 변경이 있는 파일. */
   readonly unsaved: readonly {
@@ -31,7 +30,7 @@ export function DeskCloseDialog({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
-  const { tabs, terminals, floats, detached, unsaved } = summary;
+  const { tabs, terminals, detached, unsaved } = summary;
   return (
     <Dialog
       open
@@ -57,9 +56,6 @@ export function DeskCloseDialog({
           {t("shell.dialog.desk-close-tabs", { count: tabs })}
           {terminals > 0
             ? ` ${t("shell.dialog.desk-close-terminals", { count: terminals })}`
-            : ""}
-          {floats > 0
-            ? ` ${t("shell.dialog.desk-close-floats", { count: floats })}`
             : ""}
           {detached > 0
             ? ` ${t("shell.dialog.desk-close-detached", { count: detached })}`

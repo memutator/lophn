@@ -134,6 +134,8 @@ type Args = {
   takePending: (() => PendingHost) | undefined;
   /** 이 창의 pool에 그 key의 page가 이미 있다(떠나며 남긴 것). */
   hasPage: ((key: string) => boolean) | undefined;
+  /** 이 workspace에서 나온 접힌(또는 stack 뒤의) float의 탭. */
+  foldedFloats?: () => readonly TabItem[];
   /** 이 창의 전역 float 탭. 넘긴 탭이 전역 float으로 옮겨도 core 표에 남는다. */
   globalTabs: readonly TabItem[];
   /** 전역 float 탭 값 고치기. */
@@ -372,10 +374,9 @@ export function useSurfaceRequests(args: Args): void {
     // 창이 닫힐 때 core가 버린 agent 탭이 접힌 채 layout에 남았다. page가 없는 접힌 것은 사람의 탭이 아니므로 뺀다. agent가 연
     // 탭은 key가 곧 core 탭 id다(넘긴 탭은 사람의 key라 여기 들지 않는다).
     if (hasPage !== undefined) {
-      for (const float of host().desk.floats) {
-        const { key, kind } = float.tab;
+      for (const tab of latest.current.foldedFloats?.() ?? []) {
+        const { key, kind } = tab;
         if (
-          (float.minimized || float.behind === true) &&
           kind === "browser" &&
           hostTabOf({ key }) !== null &&
           !hasPage(key)

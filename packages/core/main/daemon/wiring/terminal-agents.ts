@@ -614,16 +614,26 @@ export const terminalAgentsWiring: WiringFactory = () => {
             source: owner,
             ...(profile.value === null ? {} : { profile: profile.value }),
           });
-          const timer = setTimeout(
-            () => queue.abandon(sent.id),
-            BRIDGE_OPEN_MS,
-          );
-          const done = await sent.result;
-          clearTimeout(timer);
-          if (!done.ok) queue.close(sent.tab, owner);
+          // page가 다 뜨기(첫 load)를 shim 기한 안에 기다리지 않는다: 느린 page(Google 로그인)가 OS browser로 새지 않게, 기한 안에
+          // 실패하지 않았으면 탭이 선 것으로 답하고 page는 뒤에서 붙게 둔다. 뒤늦게 실패하면 탭을 거둔다(`tab open --url`과 같다).
+          const settledInTime = await Promise.race([
+            sent.result.then((done) => ({ done })),
+            new Promise<null>((resolve) =>
+              setTimeout(() => resolve(null), BRIDGE_OPEN_MS),
+            ),
+          ]);
+          if (settledInTime !== null && !settledInTime.done.ok) {
+            queue.close(sent.tab, owner);
+            return false;
+          }
+          if (settledInTime === null) {
+            void sent.result.then((done) => {
+              if (!done.ok) queue.close(sent.tab, owner);
+            });
+          }
           // agent가 다음 terminal 호출 결과에서 이 탭을 안다(`opened_tabs`). 탭 목록 변화는 다음 turn의 notice로도 간다.
-          else queue.noteLinkTab(ref, sent.tab);
-          return done.ok;
+          queue.noteLinkTab(ref, sent.tab);
+          return true;
         }
         const sent = queue.openAndWait({
           owner: "person",

@@ -197,7 +197,7 @@ projection은 event만으로 알 수 없는 것을 core가 context로 받는다.
 | tool 종류와 칸 | 모르면 null(generic) | 종류는 tool 이름이 정한다: `file.write`·`file.edit`→`edit`, `spawn`·`message`→`call`, `ask`→`question`, `release.activate`→`consent`. 시작·끝 event에서 저장된 입력·결과를 읽어(redaction을 한 번 더 거쳐) 칸을 채운다. 시작 때 입력을 못 읽는 `edit`는 generic, `ask`는 빈 `question`이다. snapshot도 같은 읽기 |
 | 대기 중인 질문 묶음 | 질문 묶음의 내용 | event를 받는 순간 메모리 기다림에서 읽어 redaction한다(풀리면 사라진다) |
 | 보낸 session의 agent와 이름 | | session·agent 정의 read. snapshot과 갱신이 같은 이름을 낸다 |
-| 저장된 agent message 본문 | content·reasoning·cards | `ReadMessageBody`를 읽어 redaction한다 |
+| 저장된 agent message 본문 | content·reasoning·surfaces | `ReadMessageBody`를 읽어 redaction한다 |
 | 사람이 고른 허락 범위와 거절 이유 | | event를 받는 순간 approvals의 결정을 읽는다 |
 
 - snapshot과 갱신은 같은 읽기와 같은 순번 표를 쓴다. 저장된 본문은 갱신(`message_recorded`)에 실어 turn이 끝날 때 다시 읽지 않는다.

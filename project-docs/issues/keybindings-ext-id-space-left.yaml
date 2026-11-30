@@ -1,7 +1,7 @@
 id: keybindings-ext-id-space-left
 title: extension을 걷어낸 뒤에도 키 표가 `ext.*` command id를 받는다
 kind: defect
-status: open
+status: fixed
 topic: keybindings
 modules: [packages/protocol, packages/shell/renderer, packages/shell/ipc]
 now: |
@@ -20,3 +20,8 @@ fix: |
     `ext.harness-gui.rewind`는 내장 `agent.rewind`로 옮긴다).
 decided: |
   지운다. extension은 plugin으로 바뀌었고(change-log `plugin`) 옛 이름을 읽는 호환 장치는 두지 않는다(AGENTS.md "호환성").
+closed: |
+  키 표의 동적 id는 `plugin.<plugin>.<id>`와 `app.<app>.<id>`뿐이고 `ext.*`는 "there is no binding"으로 거절된다.
+  Settings › Keyboard에 extension 줄이 없다. 저장된 `ext.harness-gui.rewind`는 data step `shell.keybindings-no-ext`가
+  `agent.rewind`로 옮기고(사람이 이미 고른 `agent.rewind`는 그대로) 나머지 `ext.*` key는 지운다. `keybindings.md`는 plugin으로 고쳤다.
+guard: packages/core/main/daemon/wiring/keybindings-ext-step_test.ts "legacy shortcut migration preserves the user's rewind override and other settings", packages/protocol/shell/keybindings_test.ts "parseKeyOverrides는 지금 등록되지 않은 plugin·app id와 두 타 chord를 남기고, resolveBindings는 표의 줄만 둔다"

@@ -1,0 +1,47 @@
+id: app-declaration
+version: 0.23.209
+platform_note: app-declaration-one-screen
+title: "앱 선언을 화면 하나, 폰 화면, 앱 부품, 앱 plugin 기여로 다시 짠다"
+modules: [packages/cli, packages/coding-agent, packages/core/agent-workspaces, packages/core/apps, packages/core/config, packages/core/folder, packages/core/harness-gui, packages/core/lophn-agent, packages/core/lophn-agent/surfaces, packages/core/main, packages/core/plugins, packages/core/remote, packages/core/storage, packages/core/terminal-agents, packages/design, packages/mobile, packages/protocol, packages/protocol/a2ui, packages/protocol/plugins, packages/sdk, packages/shell/ipc, packages/shell/main, packages/shell/preload, packages/shell/renderer, packages/shell/renderer/surface, tests, tools]
+change: |
+  - 앱 선언의 화면 모델(`screens[]`의 `places`, `keys`)이 없어졌다. 선언은 데스크톱 화면 하나(`screen: {path, params?}`), 폰 화면(`phone_screens[]`), 대화 안 앱 부품(`components[]`), 앱이 가진 plugin(`plugin.contributes`)을 쓴다. 옛 칸이 든 선언은 `invalid_input`이고 글이 `migrate-sdk`의 `declaration-7.0.0.md`를 가리킨다.
+  - 데스크톱 앱은 화면이 하나다. 탭, panel, 앱 창, preview, 빠른 실행, 전역 float가 모두 그 화면을 열고 자리와 인자는 열릴 때 받는다(`usePlace()`). `app_views.open`은 page 폴더를 싣고 화면 key는 폰 화면에만 있다.
+  - sidebar, tray, 단축키는 앱 plugin의 기여(`sidebar_panel`, `tray`, `command`, `file_viewer`, `value`)다. `plugins/list`에 앱 entry(id는 앱 id)가 서고 기여가 slot registry로 간다. Settings › Plugins에는 앱 plugin이 상태만 보이는 줄로 서고, 기여마다 켜고 끄는 것은 빠른 실행 설정에서 한다. 앱 값(배지, pill)은 `@lophn/cap-notify`의 `setValue`·`clearValue`(권한 `notify.send`)이고 값의 action은 그 값을 낸 release의 command에만 닿는다.
+  - `card` 화면은 앱 부품이다. agent는 `lophn ui show|update`로 surface 안에 앱 부품을 올린다(session의 앱 catalog는 command 범위가 정한다. props는 글자 그대로의 값만). `visual.show` tool, `app_card` 쓰기, ACP message의 `cards` 칸이 없어졌다. 저장된 옛 `app_card`는 대화를 읽을 때 앱 부품 하나짜리 잠긴 surface로 보이고, 그 앱의 지금 release에 같은 이름의 부품이 없으면 "부품 없음"이다.
+  - 6.x 선언으로 봉인한 release는 뜨지 않는다. 띄울 때 봉인한 bundle의 선언을 다시 검사해 거절하고 자식 process를 만들지 않는다. runtime은 그 앱을 reason `release_outdated`로 내고, 앱 상세와 앱 화면 자리가 "다시 release해야 한다"를 보인다. 다른 컴퓨터가 낸 6.x release는 받지 않는다.
+  - SDK: `@lophn/declaration` 7.0.0(하한 7.0.0), `@lophn/app-ui` 3.0.0(하한 3.0.0. `Place`의 `card`가 빠지고 `component`, `useSurfaceAction`), `@lophn/app-ui-native` 2.0.0(하한 2.0.0), `@lophn/agent` 2.0.0(ACP `cards`, `extension_tool` 제거. 하한 그대로), `@lophn/cap-notify` 1.4.0(`setValue`, `clearValue`). plugin 계약 2.0.0(ACP message를 받는 slot의 `item`에 `cards`가 없다). 계약 1.x로 쓴 기계 plugin은 꺼진다.
+  - 권한 분류의 `extension_tool`과 키 표의 `ext.*` command id가 없어졌다.
+  옮기기:
+  - ledger step `apps.releases.declaration-one-screen`이 저장된 release 선언 사본의 `screens`·`keys`를 옮기는 규칙(계획 README)대로 `screen`, `phone_screens`, `components`, `plugin`으로 바꾼다. `declaration_hash`는 그대로이고 바꿀 수 없는 모양의 행은 건드리지 않는다. 봉인한 bundle은 고치지 않는다.
+  - data step `shell.app-panel-one-screen`: 화면 key를 들던 layout(판 14→15), 고정, 단축키, 전역 float를 앱 하나 단위로 옮긴다. 기계가 다른 같은 앱의 float와 읽을 수 없는 항목은 그대로 둔다.
+  - data step `shell.app-places-contribution`: 사람이 고른 sidebar·tray(`{app, screen}`)를 기여 id(`{app, contribution: screen}`)로 옮긴다.
+  - data step `agents.tools-no-visual`: agent 정의 `tools`의 `visual.show`를 뺀다.
+  - data step `shell.keybindings-no-ext`: `shell.keybindings`의 `ext.harness-gui.rewind`를 `agent.rewind`로 옮기고(사람이 이미 고른 `agent.rewind`는 그대로) 나머지 `ext.*` key를 지운다.
+why: |
+  앱 화면 모델(화면 여럿 × 자리)과 plugin(기계 plugin의 slot registry)이 같은 일(sidebar, tray, 단축키)을 두 길로 했고, `card` 자리는 agent surface와 따로 놀았다. 앱이 가진 plugin을 선언으로만 두고 대화 안 앱 화면을 surface의 앱 부품으로 합쳐 개념을 하나로 맞췄다(`project-docs/products/roadmap/plugin.md` 모양 1·2·6, `project-docs/products/roadmap/a2ui.md` "앱 부품").
+decisions:
+  - text: "선언의 큰 판을 한 번만 올리고, 옛 선언을 읽을 때 새 모양으로 바꿔 주던 길(`upgradeDeclaration`)은 지운다. 버린 길: 남겨 옛 앱을 계속 돌리기(선언을 고칠 때마다 옛 모양을 같이 챙겨야 한다). ledger step의 SQL은 지우기 전에 그 함수와 같은 결과를 내는지 대조했다."
+    by: person
+  - text: "옛 선언으로 봉인한 release는 다시 release할 때까지 멈추고, 그 앱은 그냥 꺼진 앱과 다른 까닭(`release_outdated`)을 보인다."
+    by: person
+  - text: "저장된 옛 `app_card` 메시지는 고쳐 쓰지 않고 읽을 때 앱 부품 하나짜리 surface로 보인다. 부품 view는 지금 release를 따른다."
+    by: person
+  - text: "Settings › Plugins의 앱 plugin 줄에는 켜고 끄는 단추가 없다. 기여마다 켜고 끄는 것은 빠른 실행 설정에 남는다."
+    by: person
+  - text: "harness 답 글의 `<a2ui>` 블록은 kit 부품만 받고, 앱 부품은 `lophn ui show|update`로만 선다. 앱 부품 props는 data 묶기 없이 글자 그대로의 값만 받는다."
+    by: person
+  - text: "ACP `cards` 칸을 빼므로 plugin 계약을 MAJOR(2.0.0)로 올린다. 버린 길: 칸을 optional로 남겨 minor(없는 칸이 계약에 남는다)."
+    by: agent
+  - text: "사람이 고른 것과 기여 id는 옛 화면 key 그대로다. 앱 agent가 메모대로 id를 옛 key로 두면 끈 것, 순서, 단축키가 이어진다."
+    by: agent
+  - text: "옮긴 ledger 사본은 다시 검사하지 않는다. `plugins/list`가 기여를 읽을 때 못 지난 기여만 빼고 앱 entry에 `problem`을 단다."
+    by: agent
+follow_up: |
+  - 사람의 앱(Mahas, Masup 등)은 그 앱 workspace의 agent가 `migrate-sdk`의 `declaration-7.0.0.md`대로 옮기고 다시 release한다. platform note `app-declaration-one-screen`이 follow-up으로 간다.
+  - 계약 1.x로 쓴 기계 plugin은 `plugin-2.0.0.md`와 `write-plugin` skill대로 계약 판을 올리고 다시 승인받는다.
+checklist:
+  - "해야: 앱을 다시 release한다(각 앱 workspace의 agent에게 `migrate-sdk`의 `declaration-7.0.0.md`로 옮기기를 맡긴다)"
+  - "해야: 기계 plugin의 계약 판을 2.0.0으로 올리고 다시 승인한다"
+  - 다시 release하기 전의 앱이 앱 상세와 앱 화면 자리에 "다시 release해야 한다"를 보이는지 본다
+  - 앱의 sidebar·tray 기여가 옮기기 전과 같은 자리·순서로 서는지 본다
+  - 대화의 옛 앱 카드가 앱 부품으로 보이는지 본다

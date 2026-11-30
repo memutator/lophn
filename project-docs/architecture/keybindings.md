@@ -12,7 +12,7 @@ desktop 창의 단축키 설계다. 사람이 누른 키는 창마다 한 곳이
 ## 목표와 비목표
 
 - 목표: 키를 받고 맞추고 부르는 길이 창마다 하나다. command의 일은 기능이 갖는다. 팔레트·menu·사용자 설정이 같은 command id를 쓴다. 사람이 키를 바꾸고 겹침을 알아챈다. 기계 plugin과 앱도 key를 낼 수 있다.
-- 비목표: `when` 식 언어(command마다 `when` 함수 하나, context는 DOM 속성 이름뿐), 세 타 이상의 연속 key, 전역 팔레트 키 바꾸기와 plugin 기여의 OS 전역 키(OS 등록이라 창 안 길과 다르다), 각 CLI 자신의 key 설정 file 읽기(CLI 기본 key와 lophn Settings만 쓴다), harness마다 따로 키 바꾸기, 팔레트의 "모든 command 실행" 목록(행동 행 몇 개의 hint만 표의 키로 보인다), 바인딩 소유자(extension)별 일괄 해제, component 안에서만 뜻이 있는 키(목록·slash menu의 화살표, popover를 닫는 Esc)를 표에 올리는 것(그 component가 받는다).
+- 비목표: `when` 식 언어(command마다 `when` 함수 하나, context는 DOM 속성 이름뿐), 세 타 이상의 연속 key, 전역 팔레트 키 바꾸기와 plugin 기여의 OS 전역 키(OS 등록이라 창 안 길과 다르다), 각 CLI 자신의 key 설정 file 읽기(CLI 기본 key와 lophn Settings만 쓴다), harness마다 따로 키 바꾸기, 팔레트의 "모든 command 실행" 목록(행동 행 몇 개의 hint만 표의 키로 보인다), 바인딩 소유자(plugin)별 일괄 해제, component 안에서만 뜻이 있는 키(목록·slash menu의 화살표, popover를 닫는 Esc)를 표에 올리는 것(그 component가 받는다).
 - 비목표: Settings에서 사람이 modifier 없는 두 타(`Escape Escape` 같은 것)를 새로 다는 것. 기본 key와 manifest keymap에서만 쓴다.
 
 ## 모델

@@ -1,5 +1,5 @@
 id: plugin
-version: 0.23.207
+version: 0.23.208
 title: plugin을 연다. 기계가 가진 plugin 폴더를 사람이 승인하면 lophn 화면의 자리와 대화 화면에 꽂히고, event를 듣고, hook으로 막고, harness를 붙인다
 modules: [packages/protocol, packages/protocol/plugins, packages/core/plugins, packages/core/harness-registry, packages/core/harness-gui, packages/core/terminal-agents, packages/core/terminals, packages/core/lophn-agent, packages/core/main, packages/core/config, packages/core/agent-workspaces, packages/core/storage, packages/cli, packages/coding-agent, packages/base, packages/design, packages/shell/main, packages/shell/renderer, packages/mobile]
 checked: [architecture-plugin, architecture-local-tool, architecture-event, architecture-harness-gui, architecture-agent-chat, architecture-terminal-agent, architecture-coding-agent, architecture-workspace-layout, architecture-keybindings, architecture-settings, architecture-approval, context-component-registry]

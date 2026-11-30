@@ -273,7 +273,11 @@ function SourceSearchPanel({
             setResolveError(
               res.code === "timeout"
                 ? t("conversation.error.mention-search-timeout")
-                : t("conversation.error.mention-resolve-failed"),
+                : res.code === "unavailable"
+                  ? t("conversation.error.mention-source-unavailable", {
+                      source: source.title,
+                    })
+                  : t("conversation.error.mention-resolve-failed"),
             );
             return;
           }
@@ -374,7 +378,7 @@ function SourceSearchPanel({
       <div className={styles.searchList} role="listbox">
         {status === "error" ? (
           <p className={styles.error} role="status">
-            {errorLineOf(errorCode)}
+            {errorLineOf(errorCode, source.title)}
           </p>
         ) : status === "loading" && items.length === 0 ? (
           <p className={styles.notice} role="status">

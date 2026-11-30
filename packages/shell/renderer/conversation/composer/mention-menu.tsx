@@ -64,10 +64,19 @@ function cliIcon(kind: MentionKind | undefined) {
   }
 }
 
-export function errorLineOf(code: string | undefined): string {
-  return code === "timeout" || code === "deadline_exceeded"
-    ? t("conversation.error.mention-search-timeout")
-    : t("conversation.error.mention-search-failed");
+export function errorLineOf(
+  code: string | undefined,
+  sourceTitle?: string,
+): string {
+  if (code === "timeout" || code === "deadline_exceeded") {
+    return t("conversation.error.mention-search-timeout");
+  }
+  if (code === "unavailable" && sourceTitle !== undefined) {
+    return t("conversation.error.mention-source-unavailable", {
+      source: sourceTitle,
+    });
+  }
+  return t("conversation.error.mention-search-failed");
 }
 
 type MenuEntry =
@@ -303,7 +312,11 @@ export function useMentionMenu(
             setResolveError(
               res.code === "timeout"
                 ? t("conversation.error.mention-search-timeout")
-                : t("conversation.error.mention-resolve-failed"),
+                : res.code === "unavailable"
+                  ? t("conversation.error.mention-source-unavailable", {
+                      source: source.title,
+                    })
+                  : t("conversation.error.mention-resolve-failed"),
             );
             return;
           }
@@ -516,7 +529,7 @@ function MentionMenuBody({
         ) : null}
         {state?.status === "error" ? (
           <p className={styles.error} role="status">
-            {errorLineOf(state.errorCode)}
+            {errorLineOf(state.errorCode, pickedSource.title)}
           </p>
         ) : state?.status === "loading" && state.items.length === 0 ? (
           <p className={styles.notice} role="status">

@@ -36,6 +36,7 @@ lophn plugin slots
 | `value` (`session_badge`) | `shell.session_badge` | backend `setValue` | |
 | `component` | one of the eight conversation slots below | component | per slot |
 | `value` (`header_button`, `dock_card`, `composer_pill`, `status_item`) | `conversation.<place>` | backend `setValue` | |
+| `attachment_source` | `conversation.attachment_source` | backend `attachment_search` / `attachment_resolve` | |
 
 - `file.read()` resolves to `{ ok: true, value: { text, hash, modified_at } }` or `{ ok: false, code }`; `write` is missing for a read-only file and answers `conflict` when the file changed on disk since your last read.
 - `sidebar_view` is chosen by the person from a dropdown. Every ref and key in the result must be in the input, else `result_invalid` and lophn's own view returns. Throwing or returning a Promise is a failure too.
@@ -60,7 +61,7 @@ lophn plugin slots
 
 ## Icons
 
-`icon` of `sidebar_panel` and `tab_kind` is one of: activity, archive, bell, book-open, bookmark, bot, box, calendar, chart-bar, check, circle-alert, clipboard-list, clock, cloud, code, cpu, database, file-text, flag, folder, gauge, git-branch, globe, heart, inbox, info, layers, layout-dashboard, link, list, mail, map, message-square, music, notebook, package, puzzle, search, settings, shield, sparkles, star, terminal, timer, wrench, zap. No SVG or file path.
+`icon` of `sidebar_panel`, `tab_kind` and `attachment_source` is one of: activity, archive, bell, book-open, bookmark, bot, box, calendar, chart-bar, check, circle-alert, clipboard-list, clock, cloud, code, cpu, database, file-text, flag, folder, gauge, git-branch, globe, heart, inbox, info, layers, layout-dashboard, link, list, mail, map, message-square, music, notebook, package, puzzle, search, settings, shield, sparkles, star, terminal, timer, wrench, zap. No SVG or file path.
 
 ## When a slot misbehaves
 

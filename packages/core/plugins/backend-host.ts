@@ -165,7 +165,45 @@ async function main(folder: string, entry: string): Promise<void> {
         void stop();
         break;
       case "attachment_search":
+        void guarded(
+          message.contribution,
+          () =>
+            built?.handlers.attachment_search?.({
+              contribution: message.contribution,
+              query: message.query,
+              limit: message.limit,
+              deadline_ms: message.deadline_ms,
+            }),
+          message.call,
+        ).then((result) => {
+          if (result.done) {
+            send({
+              type: "attachment_result",
+              call: message.call,
+              result: result.value,
+            });
+          }
+        });
+        break;
       case "attachment_resolve":
+        void guarded(
+          message.contribution,
+          () =>
+            built?.handlers.attachment_resolve?.({
+              contribution: message.contribution,
+              id: message.id,
+              deadline_ms: message.deadline_ms,
+            }),
+          message.call,
+        ).then((result) => {
+          if (result.done) {
+            send({
+              type: "attachment_result",
+              call: message.call,
+              result: result.value,
+            });
+          }
+        });
         break;
       default:
         built?.deliverHarness(message);

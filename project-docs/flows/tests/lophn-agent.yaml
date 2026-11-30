@@ -222,7 +222,7 @@ files:
 
   - path: packages/core/lophn-agent/run-loop/input-text_test.ts
     covers: []
-    note: "call, reaction, step, 실패 답의 입력 본문. tag escape와 받은 turn 입력과 뒤 이력 재생의 bytes 같음(순수 함수)"
+    note: "call, reaction, step, 실패 답과 plugin 첨부(`<lophn-attachment>`)의 입력 본문. 닫는 tag·`<lophn-steer>` 무력화(steer 포함)와 받은 turn 입력과 뒤 이력 재생의 bytes 같음(순수 함수)"
 
   - path: packages/core/lophn-agent/run-loop/live-turns_test.ts
     covers: [turn-stop:stopped, model-call-run:live-secret-held]

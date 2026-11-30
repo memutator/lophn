@@ -1544,3 +1544,11 @@ files:
   - path: packages/core/plugins/backends_test.ts
     covers: []
     note: "backend env에는 LOPHN_*, ELECTRON_*(Node로 돌리는 표지 밖), NODE_CHANNEL_FD가 남지 않고 사람의 env는 남는다(자식 process를 띄우지 않는다)"
+
+  - path: packages/core/plugins/attachments_test.ts
+    covers:
+      - plugin-attachment-source:ok
+      - plugin-attachment-source:forbidden
+      - plugin-attachment-source:not_found
+      - plugin-attachment-source:unavailable
+    note: "기기 자격과 사람이 아닌 호출은 forbidden, 꺼졌거나 믿지 않은 plugin과 attachment_source가 아닌 기여는 not_found이며 backend에 메시지가 가지 않는다. 16 KiB를 넘는 풀기 글은 UTF-8 code point 경계에서 잘리고 truncated가 서며, 5초·10초 기한 넘김과 꼴 틀린 답과 던진 handler는 unavailable과 자리 attachment:<id> 실패 한 줄로 끝난다(가짜 자식, process 없음)"

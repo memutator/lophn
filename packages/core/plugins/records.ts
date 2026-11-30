@@ -154,6 +154,8 @@ export function failurePlace(contribution: Contribution | undefined): string {
       return valuePlaceSlot(contribution.place);
     case "harness":
       return `harness:${contribution.id}`;
+    case "attachment_source":
+      return `attachment:${contribution.id}`;
     default:
       return "backend";
   }

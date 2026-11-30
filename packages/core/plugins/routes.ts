@@ -6,6 +6,8 @@ import { PLUGIN_ID } from "../../protocol/plugins/ids.ts";
 import {
   type PluginTrustEntry,
   pluginsAction,
+  pluginsAttachmentResolve,
+  pluginsAttachmentSearch,
   pluginsBundle,
   pluginsFailures,
   pluginsList,
@@ -22,6 +24,7 @@ import {
 } from "../../protocol/plugins/mod.ts";
 import type { AuthenticatedContext } from "../../protocol/server/mod.ts";
 import type { MemoryHandler, ReadHandler } from "../server/mod.ts";
+import { createPluginAttachmentHandlers } from "./attachments.ts";
 import type { PluginBackends, Timers } from "./backends.ts";
 import type { PluginBundles } from "./bundle.ts";
 import { hashPluginFolder } from "./folder.ts";
@@ -376,6 +379,13 @@ export function createPluginRoutes(deps: PluginRouteDeps): {
     return ok({});
   };
 
+  const attachments = createPluginAttachmentHandlers({
+    host,
+    backends: deps.backends,
+    failures: deps.failures,
+    isDevice: deps.isDevice,
+  });
+
   return {
     reads: [
       [key(pluginsList), list],
@@ -385,6 +395,8 @@ export function createPluginRoutes(deps: PluginRouteDeps): {
       [key(pluginsSlots), slotsHandler(deps.reports)],
       [key(pluginsValues), values],
       [key(pluginsBundle), bundle],
+      [key(pluginsAttachmentSearch), attachments.search],
+      [key(pluginsAttachmentResolve), attachments.resolve],
     ],
     memory: [
       [key(pluginsTrust), trust],

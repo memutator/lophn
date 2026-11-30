@@ -38,8 +38,12 @@ import {
 } from "../attachments.ts";
 import type { Draft, DraftMention } from "../drafts.ts";
 import { FRAME_BUILTIN } from "../frame-slots.ts";
+import { ContentPreview } from "../mentions/content-preview.tsx";
 import { useMentionSources } from "../mentions/registry.ts";
-import type { MentionSourceContext } from "../mentions/source.ts";
+import type {
+  MentionContent,
+  MentionSourceContext,
+} from "../mentions/source.ts";
 import { ModelPicker } from "../model-picker/model-picker.tsx";
 import type { SlashEntryView } from "../slash-menu/types.ts";
 import { useSlotOpenUrl, useSlotSession } from "../slot-session.ts";
@@ -215,6 +219,7 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
   // 붙이지 못한 파일(경로 없음, 너무 큰 이미지)이 있었다. 다음 첨부까지 남는다.
   const [skipped, setSkipped] = useState(false);
   const [trigger, setTrigger] = useState<MentionTrigger | null>(null);
+  const [preview, setPreview] = useState<MentionContent | null>(null);
   const [menuPos, setMenuPos] = useState<{
     left: number;
     bottom: number;
@@ -656,6 +661,7 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
                 props.onDraft({ text, mentions, selection });
               }}
               onPasteFiles={attachFiles}
+              onPreviewContent={setPreview}
             />
           </div>
           {shellMode ? (
@@ -733,6 +739,10 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
           )}
         </div>
       )}
+      {draft.mentions.some((one) => one.content !== undefined) ||
+      preview !== null ? (
+        <ContentPreview content={preview} onClose={() => setPreview(null)} />
+      ) : null}
     </div>
   );
 }

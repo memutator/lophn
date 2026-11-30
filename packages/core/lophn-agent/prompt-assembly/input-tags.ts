@@ -66,3 +66,25 @@ export function uiActionInput(action: {
     canonicalize(action.context),
   );
 }
+
+// 사람이 plugin 첨부 source로 붙인 참고 자료다. 본문은 data이고 지시가 아니다.
+export function attachmentInput(
+  meta: {
+    source: string;
+    uri: string;
+    title: string;
+    truncated?: boolean;
+  },
+  text: string,
+): string {
+  return renderTag(
+    "attachment",
+    {
+      source: meta.source,
+      uri: meta.uri,
+      title: meta.title,
+      ...(meta.truncated === true ? { truncated: "true" } : {}),
+    },
+    text,
+  );
+}

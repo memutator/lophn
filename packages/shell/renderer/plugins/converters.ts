@@ -9,6 +9,7 @@ import type {
   SlotRegistration,
 } from "../../../protocol/plugins/mod.ts";
 import { appCommandConverter, commandConverter } from "../commands/window.ts";
+import type { CoreSource } from "../desktop/connection/connection.ts";
 import {
   appFileViewerConverter,
   fileViewerConverter,
@@ -20,6 +21,7 @@ import {
   appSidebarPanelConverter,
   sidebarPanelConverter,
 } from "../workspace/sidebar/plugin-panel.tsx";
+import { attachmentSourceConverter } from "./attachment-sources.ts";
 import { appValueConverter, valueConverter } from "./value-place.tsx";
 
 export interface ConverterContext {
@@ -27,6 +29,8 @@ export interface ConverterContext {
   /** plugin의 이름. */
   name: string;
   sha256: string;
+  /** 이 창의 core(사람이 앉은 컴퓨터). gallery 장면처럼 core 없이 부를 때는 없다. */
+  core?: CoreSource;
   /** ui 입구 module의 named export. 없거나 꼴이 틀리면 던진다(loader가 `declaration_invalid`로 올린다). */
   exportOf(name: string): unknown;
 }
@@ -70,6 +74,7 @@ export const CONVERTERS: { [K in Contribution["kind"]]?: Converter<K> } = {
   tab_kind: tabKindConverter,
   command: commandConverter,
   value: valueConverter,
+  attachment_source: attachmentSourceConverter,
 };
 
 export interface AppConverterContext {

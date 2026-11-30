@@ -12,6 +12,7 @@ import {
 } from "../../../protocol/lophn-agent/mod.ts";
 import type { RoutedInput } from "../../router/ports.ts";
 import {
+  attachmentInput,
   type HistoryPart,
   shellInput,
   uiActionInput,
@@ -84,6 +85,27 @@ function bodyOf(blocks: readonly ContentBlock[]): {
   const lines: string[] = [];
   const images: ImagePart[] = [];
   const seenFileUris = new Set<string>();
+  const pluginAttachments = new Map<
+    string,
+    { source: string; title: string; truncated?: boolean }
+  >();
+  for (const block of blocks) {
+    if (block.type !== "text" || block.mentions === undefined) continue;
+    for (const mention of block.mentions) {
+      if (
+        !mention.source.startsWith("plugin.") ||
+        mention.uri === undefined ||
+        pluginAttachments.has(mention.uri)
+      ) {
+        continue;
+      }
+      pluginAttachments.set(mention.uri, {
+        source: mention.source,
+        title: mention.name,
+        ...(mention.truncated === true ? { truncated: true } : {}),
+      });
+    }
+  }
   for (const block of blocks) {
     switch (block.type) {
       case "text":
@@ -112,9 +134,23 @@ function bodyOf(blocks: readonly ContentBlock[]): {
           }`,
         );
         break;
-      case "resource":
-        lines.push(`Resource ${block.uri}:\n${block.text}`);
+      case "resource": {
+        const attachment = pluginAttachments.get(block.uri);
+        lines.push(
+          attachment === undefined
+            ? `Resource ${block.uri}:\n${block.text}`
+            : attachmentInput(
+                {
+                  source: attachment.source,
+                  uri: block.uri,
+                  title: attachment.title,
+                  ...(attachment.truncated === true ? { truncated: true } : {}),
+                },
+                block.text,
+              ),
+        );
         break;
+      }
     }
   }
   return { lines: lines.join("\n"), images };

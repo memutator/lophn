@@ -738,6 +738,7 @@ export const conversation = {
   "conversation.label.mention-sources": "Sources",
   "conversation.label.mention-search-placeholder": "Search {source}…",
   "conversation.label.mention-chip-truncated-tooltip": "{name} (truncated)",
+  "conversation.button.mention-preview": "Preview {name}",
   "conversation.button.mention-remove": "Remove {name}",
   "conversation.button.mention-back": "Back",
   "conversation.button.attach-file": "Add file…",
@@ -750,4 +751,5 @@ export const conversation = {
   "conversation.error.mention-search-failed": "Couldn't load results.",
   "conversation.error.mention-search-timeout": "Search timed out.",
   "conversation.error.mention-resolve-failed": "Couldn't load that item.",
+  "conversation.error.mention-source-unavailable": "{source} didn't answer.",
 } as const;

@@ -117,7 +117,19 @@ export async function createPluginRig(plugins: Record<string, PluginSpec>) {
     };
   };
 
-  const timers = { set: () => 0, clear: () => undefined };
+  let nextTimer = 1;
+  const pendingTimers = new Map<number, { run: () => void; ms: number }>();
+  const timers = {
+    set(run: () => void, ms: number) {
+      const id = nextTimer;
+      nextTimer += 1;
+      pendingTimers.set(id, { run, ms });
+      return id;
+    },
+    clear(handle: unknown) {
+      if (typeof handle === "number") pendingTimers.delete(handle);
+    },
+  };
   // core가 복사 중 바뀐 plugin을 다시 읽는 일이다. test는 `settled`로 끝나기를 기다린다.
   const rescans: Promise<void>[] = [];
   let host!: ReturnType<typeof createPluginHost>;
@@ -211,6 +223,17 @@ export async function createPluginRig(plugins: Record<string, PluginSpec>) {
     async setOff(id: string, value: boolean) {
       off = value ? [...off, id] : off.filter((one) => one !== id);
       await host.rescan(id);
+    },
+    // 걸린 timer를 손으로 울린다(ms를 주면 그 기한 이하만, 없으면 전부).
+    expire(ms?: number): number {
+      let fired = 0;
+      for (const [id, entry] of [...pendingTimers]) {
+        if (ms !== undefined && entry.ms > ms) continue;
+        pendingTimers.delete(id);
+        fired += 1;
+        entry.run();
+      }
+      return fired;
     },
     // 끝난 test 뒤에도 log file 쓰기가 남아 있을 수 있어 ENOTEMPTY를 다시 시도한다.
     close: () => rm(root, { recursive: true, force: true, maxRetries: 5 }),

@@ -260,6 +260,7 @@ flows:
     steps:
       - "켜진(on) plugin의 backend만 띄운다. 띄울 때마다(다시 띄울 때도) 승인한 hash의 폴더 사본(`<data root>/plugin-copies/<id>/<sha256>/`)을 받는다: 사본이 있으면 hash를 다시 재고 다르면 지우고 새로 만든다. 새로 만든 사본의 hash가 승인한 것과 다르면(복사하는 사이 바뀜) 띄우지 않고 그 plugin을 다시 읽는다(`changed`)."
       - "env는 사람의 login shell env에서 `LOPHN_*`, `ELECTRON_*`(Node로 돌리는 표지 밖), `NODE_CHANNEL_FD`를 뺀 것이고 사본 폴더를 cwd로 `fork`해 사본의 backend 입구를 import한다. `start`를 보내고 10초 안에 `ready`를 기다린다."
+      - "backend 입구(`backend-host.ts`)는 `settings`, `event`, `hook`, `action`, `attachment_search`, `attachment_resolve`, `harness.*`를 handler에 넘기고 `hook_result`·`attachment_result`·`harness.*`로 답한다."
       - "stdout·stderr 줄은 그 plugin의 log(backend)에, 던진 handler는 `fail` 메시지로 `handler_threw` 실패에 남는다. 받은 메시지가 schema와 안 맞으면 `result_invalid`다."
       - "ready 뒤에 죽으면 1초, 4초, 16초 뒤에 다시 띄운다. 5분 안에 네 번째로 죽으면 `failed`로 두고 `plugins/reload`나 켜기로만 다시 뜬다."
       - "멈출 때 `stop`을 보내고 2초 뒤에도 살아 있으면 끈다. 그 plugin의 값은 지운다. 켜진 plugin은 지금 hash의 사본 하나만 두고, hash가 바뀌거나 꺼지거나 믿음을 풀거나 폴더가 사라지면 그 plugin의 옛 사본을 지운다(`plugin-copies/<id>/` 안만)."
@@ -396,18 +397,36 @@ flows:
     actor: person
     entries: [route:plugins/attachment_search, route:plugins/attachment_resolve]
     boundary: [plugin-host, core-api]
-    code: [packages/protocol/plugins/routes.ts, packages/protocol/plugins/attachments.ts]
+    code: [packages/core/plugins/attachments.ts, packages/core/plugins/routes.ts, packages/core/plugins/records.ts, packages/core/plugins/backend-host.ts, packages/protocol/plugins/routes.ts, packages/protocol/plugins/attachments.ts]
     steps:
-      - "이 컴퓨터의 사람 자격만 받는다. 기기 자격은 `forbidden`이다."
-      - "`attachment_search`는 plugin backend에 후보를 묻고(기한 5초, 20개까지), `attachment_resolve`는 고른 항목의 본문을 풀어 16 KiB(UTF-8, 글자 경계)에서 자르고 `uri`를 정한다(기한 10초)."
+      - "이 컴퓨터의 사람 자격만 받는다. 사람이 아니거나 기기 principal(`device:*`)이면 backend에 닿기 전에 `forbidden`이다."
+      - "요청을 schema로 검사한 뒤 그 plugin의 `state`가 `on`이고 기여의 `kind`가 `attachment_source`인지 본다. 아니면 backend에 아무것도 보내지 않고 `not_found`다."
+      - "`backends.ask`로 `attachment_search`(기한 5초, 친 글과 한도만) 또는 `attachment_resolve`(기한 10초, 고른 id만)를 묻는다. session·workspace·대화는 보내지 않는다."
+      - "답을 `attachmentSearchAnswerSchema`·`attachmentResolveAnswerSchema`로 검사한다. 찾기는 `limit`까지 자르고, 풀기는 글을 16 KiB(UTF-8, code point 경계)에서 잘라 `truncated`를 세우고 `uri`(plugin의 `url`, 없으면 `lophn-attachment:plugin.<plugin>.<기여 id>/<encodeURIComponent(id)>`)를 정한다."
+      - "기한 넘김(`contract`/`timeout`), 꼴이 틀린 답(`contract`/`result_invalid`), backend가 돌지 않음(`plugin`/`process_exited`), handler 던짐(`plugin`/`handler_threw`, `backends.ts`가 한 번 기록)은 모두 자리 `attachment:<기여 id>`에 실패 한 줄을 남기고 `unavailable`로 끝난다."
     outcomes:
       - id: ok
         observe: [response]
+      - id: forbidden
+        code: forbidden
+        when: "사람 자격이 아니거나 기기 principal(`device:*`)"
+        observe: [response]
+      - id: not_found
+        code: not_found
+        when: "plugin이 없거나 `on`이 아니거나(꺼짐·믿지 않음·바뀜·틀림), 그 기여가 없거나 `attachment_source`가 아니다"
+        observe: [response]
+      - id: unavailable
+        code: unavailable
+        when: "기한 넘김(5초·10초), 답이 schema와 안 맞음, handler가 던짐, backend가 돌지 않음"
+        observe: [response, "log:plugins"]
+      - id: invalid_input
+        code: invalid_input
+        when: "요청이 route 입력 schema와 맞지 않음"
+        observe: [response]
+    declared_only: [unauthorized]
     crosses_process: true
+    risk: [permission, sandbox]
     docs: [architecture/plugin.md]
-    declared_only: [invalid_input, unauthorized, forbidden, not_found, unavailable]
-    unclear:
-      - "handler는 `mention-plugin-source`가 단다"
 
 links: []
 ignore: []

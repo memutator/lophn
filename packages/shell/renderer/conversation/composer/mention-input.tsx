@@ -40,6 +40,7 @@ import { adoptHeadStyles } from "../../editor/adopt-styles.ts";
 import { conversationIcons, pluginIconOf } from "../../icons/mod.ts";
 import { PATH_DRAG_TYPE } from "../../path-drag.ts";
 import type { DraftMention } from "../drafts.ts";
+import type { MentionContent } from "../mentions/source.ts";
 import {
   createMentionState,
   draftOfState,
@@ -122,12 +123,19 @@ class MentionChipWidget extends WidgetType {
   readonly mention: DraftMention;
   readonly iconHtml: string;
   readonly removable: boolean;
+  readonly onPreview: ((content: MentionContent) => void) | undefined;
 
-  constructor(mention: DraftMention, iconHtml: string, removable: boolean) {
+  constructor(
+    mention: DraftMention,
+    iconHtml: string,
+    removable: boolean,
+    onPreview: ((content: MentionContent) => void) | undefined,
+  ) {
     super();
     this.mention = mention;
     this.iconHtml = iconHtml;
     this.removable = removable;
+    this.onPreview = onPreview;
   }
 
   override eq(other: MentionChipWidget): boolean {
@@ -137,22 +145,36 @@ class MentionChipWidget extends WidgetType {
       other.mention.name === this.mention.name &&
       other.mention.kind === this.mention.kind &&
       other.mention.truncated === this.mention.truncated &&
+      other.mention.content?.uri === this.mention.content?.uri &&
+      other.mention.content?.text === this.mention.content?.text &&
+      other.mention.content?.title === this.mention.content?.title &&
+      other.mention.content?.truncated === this.mention.content?.truncated &&
       other.iconHtml === this.iconHtml &&
-      other.removable === this.removable
+      other.removable === this.removable &&
+      Boolean(other.onPreview) === Boolean(this.onPreview)
     );
   }
 
   toDOM(view: EditorView): HTMLElement {
     const { mention } = this;
+    const content = mention.content;
+    const previewable = content !== undefined && this.onPreview !== undefined;
     const chip = document.createElement("span");
     chip.className = "cm-mention-chip";
     chip.dataset.mentionSource = mention.source;
     if (mention.kind !== undefined) chip.dataset.mentionKind = mention.kind;
     if (mention.truncated === true) chip.dataset.mentionTruncated = "";
+    if (previewable) chip.dataset.mentionPreviewable = "";
     const label =
       mention.source === "file" ? basenameOf(mention.name) : mention.name;
-    const tip =
-      mention.truncated === true
+    const tip = previewable
+      ? t(
+          mention.truncated === true
+            ? "conversation.label.mention-chip-preview-truncated"
+            : "conversation.label.mention-chip-preview",
+          { source: mention.name },
+        )
+      : mention.truncated === true
         ? t("conversation.label.mention-chip-truncated-tooltip", {
             name: mention.name,
           })
@@ -164,18 +186,43 @@ class MentionChipWidget extends WidgetType {
     icon.className = "cm-mention-icon";
     icon.setAttribute("aria-hidden", "true");
     icon.innerHTML = this.iconHtml;
-    chip.appendChild(icon);
 
     const text = document.createElement("span");
     text.className = "cm-mention-name";
     text.textContent = label;
-    chip.appendChild(text);
 
-    if (mention.truncated === true) {
-      const badge = document.createElement("span");
+    const badge =
+      mention.truncated === true ? document.createElement("span") : null;
+    if (badge !== null) {
       badge.className = "cm-mention-truncated";
       badge.textContent = t("conversation.label.mention-truncated");
-      chip.appendChild(badge);
+    }
+
+    if (previewable) {
+      const open = document.createElement("button");
+      open.type = "button";
+      open.className = "cm-mention-preview";
+      open.setAttribute(
+        "aria-label",
+        t("conversation.button.mention-preview", { name: label }),
+      );
+      open.appendChild(icon);
+      open.appendChild(text);
+      if (badge !== null) open.appendChild(badge);
+      open.addEventListener("mousedown", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+      });
+      open.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        this.onPreview?.(content);
+      });
+      chip.appendChild(open);
+    } else {
+      chip.appendChild(icon);
+      chip.appendChild(text);
+      if (badge !== null) chip.appendChild(badge);
     }
 
     if (this.removable) {
@@ -211,7 +258,7 @@ class MentionChipWidget extends WidgetType {
   override ignoreEvent(event: Event): boolean {
     return (
       event.target instanceof Element &&
-      event.target.closest(".cm-mention-remove") !== null
+      event.target.closest(".cm-mention-remove, .cm-mention-preview") !== null
     );
   }
 }
@@ -219,6 +266,7 @@ class MentionChipWidget extends WidgetType {
 function buildChipDecorations(
   state: EditorState,
   sourceIcons: ReadonlyMap<string, PluginIcon> | undefined,
+  onPreview: ((content: MentionContent) => void) | undefined,
 ): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>();
   const removable = !state.readOnly;
@@ -231,6 +279,7 @@ function buildChipDecorations(
           mention,
           chipIconHtml(mention, sourceIcons),
           removable,
+          onPreview,
         ),
       }),
     );
@@ -283,6 +332,7 @@ interface MentionInputProps {
   ) => void;
   onTrigger?: (trigger: MentionTrigger | null) => void;
   onPasteFiles?: (files: readonly File[]) => void;
+  onPreviewContent?: (content: MentionContent) => void;
   ref?: Ref<MentionInputHandle>;
 }
 
@@ -296,16 +346,27 @@ export function MentionInput(props: MentionInputProps): ReactNode {
   const attrsSlot = useRef(new Compartment());
   const iconsSlot = useRef(new Compartment());
 
+  const previewDispatcher = (
+    enabled: boolean,
+  ): ((content: MentionContent) => void) | undefined =>
+    enabled
+      ? (content) => latest.current.onPreviewContent?.(content)
+      : undefined;
+
   const chipExtension = (
     icons: ReadonlyMap<string, PluginIcon> | undefined,
-  ): Extension => [
-    EditorView.decorations.of((editor) =>
-      buildChipDecorations(editor.state, icons),
-    ),
-    EditorView.atomicRanges.of((editor) =>
-      buildChipDecorations(editor.state, icons),
-    ),
-  ];
+    previewEnabled: boolean,
+  ): Extension => {
+    const onPreview = previewDispatcher(previewEnabled);
+    return [
+      EditorView.decorations.of((editor) =>
+        buildChipDecorations(editor.state, icons, onPreview),
+      ),
+      EditorView.atomicRanges.of((editor) =>
+        buildChipDecorations(editor.state, icons, onPreview),
+      ),
+    ];
+  };
 
   const attrsOf = (current: MentionInputProps) =>
     EditorView.contentAttributes.of({
@@ -355,7 +416,12 @@ export function MentionInput(props: MentionInputProps): ReactNode {
         ),
       ]),
       EditorView.lineWrapping,
-      iconsSlot.current.of(chipExtension(latest.current.sourceIcons)),
+      iconsSlot.current.of(
+        chipExtension(
+          latest.current.sourceIcons,
+          latest.current.onPreviewContent !== undefined,
+        ),
+      ),
       lockedSlot.current.of(lockedOf(latest.current.readOnly === true)),
       placeholderSlot.current.of(
         latest.current.placeholder === undefined
@@ -480,11 +546,14 @@ export function MentionInput(props: MentionInputProps): ReactNode {
     });
   }, [props.ariaLabel, props.contentAttributes]);
 
+  const hasPreview = props.onPreviewContent !== undefined;
   useEffect(() => {
     view.current?.dispatch({
-      effects: iconsSlot.current.reconfigure(chipExtension(props.sourceIcons)),
+      effects: iconsSlot.current.reconfigure(
+        chipExtension(props.sourceIcons, hasPreview),
+      ),
     });
-  }, [props.sourceIcons]);
+  }, [props.sourceIcons, hasPreview]);
 
   // 바깥(draft 되살리기, history, `/` 메뉴, 보낸 뒤 비우기)이 바꾼 글과 범위를 편집기에 민다.
   // 조합 중에는 돌지 않고, 편집기 상태와 같을 때도 건드리지 않는다.

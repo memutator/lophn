@@ -25,6 +25,7 @@ import {
   type SlotRegistration,
   valuePlaceSlot,
 } from "../../../protocol/plugins/mod.ts";
+import { MENTION_SOURCE_SLOT } from "../conversation/mentions/source.ts";
 import type { CoreSource } from "../desktop/connection/connection.ts";
 import {
   readRoute,
@@ -36,6 +37,7 @@ import {
   type AppConverter,
   type AppConverterContext,
   CONVERTERS,
+  type ConverterContext,
 } from "./converters.ts";
 import {
   reportFailure,
@@ -110,6 +112,7 @@ const KIND_SLOT: Partial<
   file_viewer: "shell.file_viewer",
   sidebar_view: "shell.sidebar_view",
   tray: "shell.tray",
+  attachment_source: MENTION_SOURCE_SLOT,
 };
 
 function failureOf(
@@ -147,9 +150,16 @@ function exportOf(module: Record<string, unknown>, name: string): unknown {
 }
 
 interface Loaded {
-  url: string;
+  // ui가 있으면 `ui.url`, ui 없이 `attachment_source`만 있으면 `no-ui:<sha256>`.
+  key: string;
+  core: CoreSource;
   link: HTMLLinkElement | null;
 }
+
+const hasAttachmentSource = (entry: PluginEntry): boolean =>
+  entry.contributes.some(
+    (contribution) => contribution.kind === "attachment_source",
+  );
 
 /**
  * 창이 켜진 plugin의 ui를 싣는다. 화면은 그리지 않는다. 창 범위의 core 하나가 있는 곳에 한 번 둔다.
@@ -265,15 +275,15 @@ export function PluginLoader({
       }
       registry.replacePlugin(app, registrations);
     }
-    const wanted = new Map<PluginId, PluginEntry & { ui: { url: string } }>();
+    const wanted = new Map<PluginId, PluginEntry>();
     for (const entry of listed) {
       if (
         !appOnly &&
         entry.owner.kind === "machine" &&
         entry.state === "on" &&
-        entry.ui !== null
+        (entry.ui !== null || hasAttachmentSource(entry))
       ) {
-        wanted.set(entry.id, { ...entry, ui: entry.ui });
+        wanted.set(entry.id, entry);
       }
     }
     for (const [plugin, one] of current.current) {
@@ -284,19 +294,71 @@ export function PluginLoader({
       current.current.delete(plugin);
     }
     for (const entry of wanted.values()) {
-      const url = entry.ui.url;
+      const key =
+        entry.ui !== null ? entry.ui.url : `no-ui:${entry.sha256 ?? ""}`;
       const before = current.current.get(entry.id);
-      if (before?.url === url) continue;
-      const mine: Loaded = { url, link: before?.link ?? null };
+      if (before?.key === key && before.core === core) continue;
+      const mine: Loaded = { key, core, link: before?.link ?? null };
       current.current.set(entry.id, mine);
-      const token = `${entry.id}@${url}`;
+      if (entry.ui === null) {
+        mine.link?.remove();
+        mine.link = null;
+        modules.delete(entry.id);
+        registerAttachmentSources(entry);
+        continue;
+      }
+      const token = `${entry.id}@${key}`;
       loading.add(token);
-      void load(entry, mine).finally(() => {
-        loading.delete(token);
-        notifyLoaded();
-      });
+      void load(entry as PluginEntry & { ui: { url: string } }, mine).finally(
+        () => {
+          loading.delete(token);
+          notifyLoaded();
+        },
+      );
     }
     setListRead(true);
+
+    // ui 입구가 없는 켜진 plugin도 `attachment_source` 기여는 module을 싣지 않고 등록한다.
+    function registerAttachmentSources(entry: PluginEntry) {
+      const registrations: SlotRegistration[] = [];
+      const sha256 = entry.sha256 ?? "";
+      let ok = true;
+      const convert = CONVERTERS.attachment_source;
+      for (const contribution of entry.contributes as Contribution[]) {
+        if (
+          contribution.kind !== "attachment_source" ||
+          convert === undefined
+        ) {
+          continue;
+        }
+        try {
+          registrations.push(
+            ...convert(contribution, {
+              plugin: entry.id,
+              name: entry.name,
+              sha256,
+              core,
+              exportOf: () => {
+                throw new Error("plugin has no ui entry");
+              },
+            }),
+          );
+        } catch (thrown) {
+          ok = false;
+          reportFailure(
+            failureOf(
+              entry,
+              "declaration_invalid",
+              MENTION_SOURCE_SLOT,
+              contribution.id,
+              thrown,
+            ),
+          );
+        }
+      }
+      registry.replacePlugin(entry.id, registrations);
+      done(entry, ok);
+    }
 
     async function load(
       entry: PluginEntry & { ui: { url: string } },
@@ -338,12 +400,7 @@ export function PluginLoader({
         const convert = CONVERTERS[contribution.kind] as
           | ((
               contribution: Contribution,
-              ctx: {
-                plugin: PluginId;
-                name: string;
-                sha256: string;
-                exportOf(name: string): unknown;
-              },
+              ctx: ConverterContext,
             ) => SlotRegistration[])
           | undefined;
         if (convert === undefined) continue;
@@ -353,6 +410,7 @@ export function PluginLoader({
               plugin: entry.id,
               name: entry.name,
               sha256,
+              core,
               exportOf: (name) => exportOf(module, name),
             }),
           );

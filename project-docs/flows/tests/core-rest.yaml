@@ -1324,6 +1324,12 @@ files:
       - harness-gui-publish:embed-kept
     note: "agy 답 글의 `<agent-embed>`는 그 대화의 artifact 폴더 안 `.html`일 때만 widget이 되어 글에서 빠지고, 폴더 밖·`..`(인코딩 포함)·다른 대화(접두만 같은 폴더)·`.html`이 아닌 것·file이 아닌 URL은 글에 그대로 남는다"
 
+  - path: packages/core/harness-gui/mentions_test.ts
+    covers:
+      - harness-gui-input:sent
+      - harness-gui-user-message:shown-as-human
+    note: "file 언급 보내기·되찾기(Claude·omp·OpenCode 녹화 fixture와 Codex, 한글·emoji·중복·공백·특수문자·omp fileMention 숨김)와 다섯 adapter 모두의 내용 첨부 data 머리·끝 줄 감싸기·흉내 무력화·앱 context 유지"
+
   - path: packages/core/main/daemon/wiring/acp-widgets_test.ts
     covers:
       - acp-widget-read:read

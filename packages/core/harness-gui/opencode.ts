@@ -7,7 +7,8 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { request as httpRequest, type IncomingMessage } from "node:http";
 import { homedir, tmpdir } from "node:os";
-import { join, sep } from "node:path";
+import { basename, join, sep } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import type { Result } from "../../base/result.ts";
 import { redactCredentials } from "../../base/telemetry/log.ts";
 import type { AcpInput } from "../../protocol/acp/input.ts";
@@ -53,6 +54,12 @@ import {
   textBlocks,
   type UiActionRef,
 } from "./a2ui-blocks.ts";
+import {
+  cliText,
+  type FoundMention,
+  type MentionForm,
+  recoverMentions,
+} from "./mentions.ts";
 import { swapQueued } from "./queue.ts";
 import { classifyReceived } from "./received.ts";
 
@@ -501,38 +508,136 @@ const AUTO_ACCEPT = "auto_accept";
 const RESTART_NOTICE =
   "The previous OpenCode server stopped while it was working. This server continues from where it left off.";
 
-// 앱 context(`resource` block)도 글로 넘긴다. `file://` 링크는 server가 읽을 file이고, 이미지는 blob hash뿐이라 넘기지 못한다.
-function promptOf(content: ContentBlock[]) {
-  const files: { uri: string; name: string }[] = [];
-  const text = content
-    .flatMap((block) => {
-      if (block.type === "text" || block.type === "resource")
-        return [block.text];
-      if (block.type !== "resource_link") return [];
-      if (block.uri.startsWith("file://")) {
-        files.push({ uri: block.uri, name: block.name });
-        return [];
-      }
-      return [`${block.name}: ${block.uri}`];
-    })
-    .join("\n");
-  return { text, files };
+const OPENCODE_MENTION_FORM: MentionForm = {
+  wrap: () => ({ open: "@", close: "" }),
+};
+
+function pathOfFileUri(uri: string): string {
+  if (!uri.startsWith("file://")) return uri;
+  try {
+    return fileURLToPath(uri);
+  } catch {
+    return decodeURIComponent(uri.slice("file://".length));
+  }
 }
 
-function contentOf(text: unknown, files: unknown): ContentBlock[] {
-  const out: ContentBlock[] = [];
-  if (str(text) !== "") out.push({ type: "text", text: str(text) });
+// 앱 context(`resource` block)는 글 그대로, 내용 첨부는 머리 줄로 감싸고 file 언급은 `@<name>`과 `files[].mention`으로 보낸다.
+// 옛 `file://` 링크는 server가 읽을 file이고, 이미지는 blob hash뿐이라 넘기지 못한다.
+export function promptOf(content: readonly ContentBlock[]) {
+  const linkFiles: {
+    uri: string;
+    name: string;
+    mention?: { start: number; end: number; text: string };
+  }[] = [];
+  const built = cliText(content, OPENCODE_MENTION_FORM, {
+    linkText(block) {
+      if (block.uri.startsWith("file://")) {
+        linkFiles.push({ uri: block.uri, name: block.name });
+        return null;
+      }
+      return `${block.name}: ${block.uri}`;
+    },
+  });
+  const mentionFiles = built.ranges.map((range) => ({
+    uri: range.mention.uri ?? pathToFileURL(range.mention.id).href,
+    name: basename(range.mention.id),
+    mention: {
+      start: range.start,
+      end: range.end,
+      text: built.text.slice(range.start, range.end),
+    },
+  }));
+  return { text: built.text, files: [...mentionFiles, ...linkFiles] };
+}
+
+export function contentOf(text: unknown, files: unknown): ContentBlock[] {
+  const raw = str(text);
+  const found: FoundMention[] = [];
+  const links: ContentBlock[] = [];
+  const candidates: {
+    start: number;
+    end: number;
+    name: string;
+    uri: string;
+    mime: string;
+    fileName: string;
+  }[] = [];
+
   for (const one of arr(files).map(rec)) {
     const uri = str(one.uri) || str(rec(one.source).uri);
     if (uri === "") continue;
     const mime = str(one.mime);
-    out.push({
-      type: "resource_link",
-      uri,
-      name: str(one.name) || uri.slice(uri.lastIndexOf("/") + 1) || "file",
-      ...(mime === "" ? {} : { mimeType: mime }),
+    const fileName =
+      str(one.name) || uri.slice(uri.lastIndexOf("/") + 1) || "file";
+    const mention = rec(one.mention);
+    const start = mention.start;
+    const end = mention.end;
+    const mtext = mention.text;
+    if (
+      typeof start === "number" &&
+      typeof end === "number" &&
+      typeof mtext === "string" &&
+      Number.isInteger(start) &&
+      Number.isInteger(end) &&
+      start >= 0 &&
+      end > start &&
+      end <= raw.length &&
+      mtext.startsWith("@") &&
+      mtext.length > 1 &&
+      raw.slice(start, end) === mtext
+    ) {
+      candidates.push({
+        start,
+        end,
+        name: mtext.slice(1),
+        uri,
+        mime,
+        fileName,
+      });
+    } else {
+      links.push({
+        type: "resource_link",
+        uri,
+        name: fileName,
+        ...(mime === "" ? {} : { mimeType: mime }),
+      });
+    }
+  }
+
+  candidates.sort((a, b) => a.start - b.start || a.end - b.end);
+  let cursor = 0;
+  for (const one of candidates) {
+    if (one.start < cursor) {
+      links.push({
+        type: "resource_link",
+        uri: one.uri,
+        name: one.fileName,
+        ...(one.mime === "" ? {} : { mimeType: one.mime }),
+      });
+      continue;
+    }
+    cursor = one.end;
+    found.push({
+      start: one.start,
+      end: one.end,
+      name: one.name,
+      id: pathOfFileUri(one.uri),
+      uri: one.uri,
     });
   }
+
+  const out: ContentBlock[] = [];
+  const recovered = recoverMentions(raw, found, "/");
+  if (recovered.text !== "") {
+    out.push({
+      type: "text",
+      text: recovered.text,
+      ...(recovered.mentions === undefined
+        ? {}
+        : { mentions: recovered.mentions }),
+    });
+  }
+  out.push(...links);
   return out;
 }
 

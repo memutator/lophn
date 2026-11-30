@@ -75,10 +75,18 @@ import { promptTitleLine } from "../../protocol/coding-agent/prompt-title.ts";
 import {
   type ContentBlock,
   IMAGE_NOTE,
+  type Mention,
 } from "../../protocol/lophn-agent/content-block.ts";
 import { SESSION_AUTO_TITLE_MAX } from "../../protocol/lophn-agent/sessions.ts";
 import type { HarnessGuiAdapter } from "./adapter.ts";
 import { replayImages } from "./images.ts";
+import {
+  cliText,
+  type FoundMention,
+  isMentionBoundary,
+  type MentionForm,
+  recoverMentions,
+} from "./mentions.ts";
 import {
   createSurfaceBook,
   readAction,
@@ -440,38 +448,74 @@ function sniffImage(bytes: Uint8Array): string | null {
   return null;
 }
 
-// 사람 메시지를 SDK content로. 이미지는 탭의 임시 file 링크라 bytes를 읽어 base64로 넣는다(MIME은 bytes로 본다).
-async function contentOf(
-  sdk: ClaudeSdk,
-  blocks: ContentBlock[],
-): Promise<string | unknown[]> {
-  const images: unknown[] = [];
-  const texts: string[] = [];
-  for (const block of blocks) {
-    if (block.type === "text" || block.type === "resource") {
-      texts.push(block.text);
-    } else if (block.type === "resource_link") {
-      const bytes = block.uri.startsWith("file://")
-        ? await sdk
-            .readFile(block.uri.slice("file://".length))
-            .catch(() => null)
-        : null;
-      const type = bytes === null ? null : sniffImage(bytes);
-      if (bytes !== null && type !== null) {
-        images.push({
-          type: "image",
-          source: {
-            type: "base64",
-            media_type: type,
-            data: Buffer.from(bytes).toString("base64"),
-          },
-        });
-      } else {
-        texts.push(block.uri);
-      }
+const CLAUDE_MENTION_FORM: MentionForm = {
+  spaceBefore: true,
+  wrap(mention) {
+    const isFolder = mention.kind === "folder" || mention.name.endsWith("/");
+    // 녹화가 확인한 공백 없는 폴더 꼴(`@src/`)은 따옴표 없이, 그 밖은 `@"…"`로 보낸다.
+    if (isFolder && !/[\s"]/.test(mention.name)) {
+      return { open: "@", close: "" };
+    }
+    return { open: '@"', close: '"' };
+  },
+};
+
+const CLAUDE_MENTION_REGEX = /@(?:"([^"\n]+)"|([^\s@"'<>]+))/g;
+const CLAUDE_TRAILING_PUNCT = /[)\]}>.,;:!?"'`]+$/;
+
+// 다시 연 대화의 사람 글에서 Claude가 펼친 `@"…"`와 `@<폴더>/`를 범위로 되찾는다.
+export function recoverClaudeMentions(
+  text: string,
+  cwd: string,
+): { text: string; mentions?: Mention[] } {
+  const found: FoundMention[] = [];
+  for (const match of text.matchAll(CLAUDE_MENTION_REGEX)) {
+    const start = match.index ?? 0;
+    if (!isMentionBoundary(text, start)) continue;
+    const quoted = match[1];
+    if (quoted !== undefined) {
+      if (quoted === "") continue;
+      found.push({ start, end: start + match[0].length, name: quoted });
+      continue;
+    }
+    const bare = match[2];
+    if (bare === undefined) continue;
+    const trimmed = bare.replace(CLAUDE_TRAILING_PUNCT, "");
+    if (trimmed.length > 1 && trimmed.endsWith("/")) {
+      found.push({ start, end: start + 1 + trimmed.length, name: trimmed });
     }
   }
-  const text = texts.join("\n");
+  return recoverMentions(text, found, cwd);
+}
+
+// 사람 메시지를 SDK content로. 이미지는 탭의 임시 file 링크라 bytes를 읽어 base64로 넣는다(MIME은 bytes로 본다).
+export async function contentOf(
+  sdk: Pick<ClaudeSdk, "readFile">,
+  blocks: readonly ContentBlock[],
+): Promise<string | unknown[]> {
+  const images: unknown[] = [];
+  const imageLinks = new Set<ContentBlock>();
+  for (const block of blocks) {
+    if (block.type !== "resource_link") continue;
+    const bytes = block.uri.startsWith("file://")
+      ? await sdk.readFile(block.uri.slice("file://".length)).catch(() => null)
+      : null;
+    const type = bytes === null ? null : sniffImage(bytes);
+    if (bytes !== null && type !== null) {
+      imageLinks.add(block);
+      images.push({
+        type: "image",
+        source: {
+          type: "base64",
+          media_type: type,
+          data: Buffer.from(bytes).toString("base64"),
+        },
+      });
+    }
+  }
+  const { text } = cliText(blocks, CLAUDE_MENTION_FORM, {
+    linkText: (block) => (imageLinks.has(block) ? null : block.uri),
+  });
   return images.length === 0 ? text : [...images, { type: "text", text }];
 }
 
@@ -2138,15 +2182,24 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
           : null;
       if (received !== null)
         addReceived(root, received, now(), message.uuid ?? "");
-      else if (lane !== root && text !== "")
+      else if (lane !== root && text !== "") {
+        const recovered = recoverClaudeMentions(text, cwd);
         addUser(
           lane,
           ids.newId("msg"),
-          [{ type: "text", text }],
+          [
+            {
+              type: "text",
+              text: recovered.text,
+              ...(recovered.mentions === undefined
+                ? {}
+                : { mentions: recovered.mentions }),
+            },
+          ],
           now(),
           message.uuid ?? "",
         );
-      else onToolResults(lane, content, message.tool_use_result);
+      } else onToolResults(lane, content, message.tool_use_result);
     }
 
     function onStream(lane: Lane, event: NonNullable<SdkMessage["event"]>) {
@@ -2909,12 +2962,12 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
             );
             const notes = images.length - pictures.length;
             const acted = readAction(text, book);
-            const shown = [
-              acted?.text ?? text,
-              ...Array(notes).fill(IMAGE_NOTE),
-            ]
+            const recovered = recoverClaudeMentions(acted?.text ?? text, cwd);
+            const shown = [recovered.text, ...Array(notes).fill(IMAGE_NOTE)]
               .filter((one) => one !== "")
               .join("\n");
+            const mentions =
+              recovered.text === "" ? undefined : recovered.mentions;
             addUser(
               root,
               ids.newId("msg"),
@@ -2922,7 +2975,13 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
                 ...pictures,
                 ...(shown === ""
                   ? []
-                  : [{ type: "text" as const, text: shown }]),
+                  : [
+                      {
+                        type: "text" as const,
+                        text: shown,
+                        ...(mentions === undefined ? {} : { mentions }),
+                      },
+                    ]),
               ],
               now(),
               message.uuid,

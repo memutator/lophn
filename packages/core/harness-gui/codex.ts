@@ -8,6 +8,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { WebSocket } from "ws";
 import type { Result } from "../../base/result.ts";
 import { redactCredentials } from "../../base/telemetry/log.ts";
@@ -57,6 +58,12 @@ import {
   textBlocks,
   type UiActionRef,
 } from "./a2ui-blocks.ts";
+import {
+  cliText,
+  type FoundMention,
+  PLAIN_MENTION_FORM,
+  recoverMentions,
+} from "./mentions.ts";
 import { resendQueue, swapQueued } from "./queue.ts";
 import { classifyBlocks, type ReceivedText } from "./received.ts";
 
@@ -250,51 +257,124 @@ function formatChangeDiff(
   return `@@ -0,0 +1,${lines.length} @@\n${lines.map((line) => `+${line}`).join("\n")}`;
 }
 
-// 사람 메시지 → UserInput. file chip(`file://` resource_link)은 mention이고 앱 context(`resource`)는 글이다.
-// 이미지는 blob hash뿐이라 넘기지 못한다.
-function inputOf(content: ContentBlock[]): J[] {
-  const text = content
-    .flatMap((block) =>
-      block.type === "text" || block.type === "resource" ? [block.text] : [],
-    )
-    .join("\n");
-  const mentions = content.flatMap((block) =>
-    block.type === "resource_link" && block.uri.startsWith("file://")
-      ? [
-          {
-            type: "mention",
-            name: block.name,
-            path: decodeURIComponent(block.uri.slice("file://".length)),
-          },
-        ]
-      : [],
-  );
+// 사람 메시지 → UserInput. file 언급과 file chip(`file://` resource_link)은 mention이고, 내용 첨부는 머리 줄로 감싼다.
+// 앱 context(`resource`)는 글 그대로다. 이미지는 blob hash뿐이라 넘기지 못한다.
+export function inputOf(content: readonly ContentBlock[]): J[] {
+  const built = cliText(content, PLAIN_MENTION_FORM);
+  const mentions: J[] = [
+    ...built.ranges.map((range) => ({
+      type: "mention",
+      name: range.mention.name,
+      path: range.mention.id,
+    })),
+    ...content.flatMap((block) =>
+      block.type === "resource_link" && block.uri.startsWith("file://")
+        ? [
+            {
+              type: "mention",
+              name: block.name,
+              path: decodeURIComponent(block.uri.slice("file://".length)),
+            },
+          ]
+        : [],
+    ),
+  ];
   return [
-    ...(text === "" && mentions.length > 0
+    ...(built.text === "" && mentions.length > 0
       ? []
-      : [{ type: "text", text, text_elements: [] }]),
+      : [{ type: "text", text: built.text, text_elements: [] }]),
     ...mentions,
   ];
 }
 
-// 다른 client가 보낸 UserInput → 사람 메시지 content.
-function contentOf(input: J[]): ContentBlock[] {
-  const blocks: ContentBlock[] = [];
+function findFreeRange(
+  text: string,
+  name: string,
+  taken: readonly { start: number; end: number }[],
+): number {
+  if (name === "") return -1;
+  for (let from = 0; ; ) {
+    const at = text.indexOf(name, from);
+    if (at < 0) return -1;
+    const end = at + name.length;
+    const hit = taken.find((one) => at < one.end && end > one.start);
+    if (hit === undefined) return at;
+    from = hit.end;
+  }
+}
+
+// 다른 client가 보낸 UserInput 또는 replay → 사람 메시지 content.
+// `mention` item의 `name`이 글 안에 있으면 앞에서부터 겹치지 않는 자리를 범위로, 없으면 지금처럼 `resource_link`다.
+export function contentOf(input: readonly J[]): ContentBlock[] {
+  const entries: (
+    | { kind: "text"; text: string; found: FoundMention[] }
+    | { kind: "block"; block: ContentBlock }
+  )[] = [];
+  const mentionItems: { name: string; path: string }[] = [];
+
   for (const one of input) {
     if (one.type === "text" && one.text) {
-      blocks.push({ type: "text", text: one.text });
+      entries.push({ kind: "text", text: one.text, found: [] });
     } else if (one.type === "mention") {
-      blocks.push({
-        type: "resource_link",
-        uri: `file://${one.path}`,
-        name: one.name || basename(one.path),
+      mentionItems.push({
+        name: typeof one.name === "string" ? one.name : "",
+        path: typeof one.path === "string" ? one.path : "",
       });
     } else if (one.type === "skill") {
-      blocks.push({ type: "text", text: `$${one.name}` });
+      entries.push({
+        kind: "block",
+        block: { type: "text", text: `$${one.name}` },
+      });
     } else if (one.type === "image" || one.type === "localImage") {
-      blocks.push({ type: "text", text: "[image]" });
+      entries.push({ kind: "block", block: { type: "text", text: "[image]" } });
     }
   }
+
+  const fallbackLinks: ContentBlock[] = [];
+  for (const item of mentionItems) {
+    let matched = false;
+    if (item.name !== "") {
+      for (const entry of entries) {
+        if (entry.kind !== "text") continue;
+        const at = findFreeRange(entry.text, item.name, entry.found);
+        if (at < 0) continue;
+        entry.found.push({
+          start: at,
+          end: at + item.name.length,
+          name: item.name,
+          ...(item.path === ""
+            ? {}
+            : { id: item.path, uri: pathToFileURL(item.path).href }),
+        });
+        matched = true;
+        break;
+      }
+    }
+    if (!matched) {
+      fallbackLinks.push({
+        type: "resource_link",
+        uri: `file://${item.path}`,
+        name: item.name || basename(item.path),
+      });
+    }
+  }
+
+  const blocks: ContentBlock[] = [];
+  for (const entry of entries) {
+    if (entry.kind === "block") {
+      blocks.push(entry.block);
+      continue;
+    }
+    const recovered = recoverMentions(entry.text, entry.found, "/");
+    blocks.push({
+      type: "text",
+      text: recovered.text,
+      ...(recovered.mentions === undefined
+        ? {}
+        : { mentions: recovered.mentions }),
+    });
+  }
+  blocks.push(...fallbackLinks);
   return blocks;
 }
 

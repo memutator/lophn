@@ -51,9 +51,17 @@ import {
 import {
   type ContentBlock,
   IMAGE_NOTE,
+  type Mention,
 } from "../../protocol/lophn-agent/content-block.ts";
 import type { HarnessGuiAdapter, HarnessGuiRun } from "./adapter.ts";
 import { replayImages } from "./images.ts";
+import {
+  cliText,
+  type FoundMention,
+  isMentionBoundary,
+  type MentionForm,
+  recoverMentions,
+} from "./mentions.ts";
 import {
   createSurfaceBook,
   keepActions,
@@ -108,6 +116,8 @@ type Msg = {
   output?: string;
   exitCode?: number;
   cancelled?: boolean;
+  // fileMention
+  files?: { path?: string; content?: string; lineCount?: number }[];
 };
 type Model = {
   id: string;
@@ -425,18 +435,86 @@ const picturesOf = (msg: Msg) =>
 const resultText = (content: Block[] | undefined) =>
   (content ?? []).map((block) => block.text ?? "").join("");
 
-/** 창이 보낸 content를 omp에 줄 글로 만든다. 앱 context와 이미지가 아닌 file도 글이다. */
-const textOf = (content: ContentBlock[]) =>
-  content
-    .flatMap((block) =>
-      block.type === "text" || block.type === "resource"
-        ? [block.text]
-        : block.type === "resource_link" &&
-            !block.mimeType?.startsWith("image/")
-          ? [block.uri.replace(/^file:\/\//, "")]
-          : [],
-    )
-    .join("\n");
+// omp `file-mentions.ts`와 같은 정규식이다. 공백·`"`·`@`나 벗겨지는 앞뒤 문장부호가 있으면 `@"…"`로 감싼다.
+const OMP_FILE_MENTION_REGEX = /@(?:"([^"]+)"|'([^']+)'|([^\s@]+))/g;
+const OMP_LEADING_PUNCT = /^[`"'([{<]+/;
+const OMP_TRAILING_PUNCT = /[)\]}>.,;:!?"'`]+$/;
+
+const OMP_MENTION_FORM: MentionForm = {
+  spaceBefore: true,
+  wrap(mention) {
+    const needsQuote =
+      /[\s"@]/.test(mention.name) ||
+      OMP_LEADING_PUNCT.test(mention.name) ||
+      OMP_TRAILING_PUNCT.test(mention.name);
+    return needsQuote ? { open: '@"', close: '"' } : { open: "@", close: "" };
+  },
+};
+
+/** 창이 보낸 content를 omp에 줄 글로 만든다. file 언급은 `@<name>`(필요하면 `@"…"`), 내용 첨부는 머리 줄, 앱 context와 비이미지 file은 글이다. */
+export const textOf = (content: readonly ContentBlock[]) =>
+  cliText(content, OMP_MENTION_FORM, {
+    linkText: (block) =>
+      block.mimeType?.startsWith("image/")
+        ? null
+        : block.uri.replace(/^file:\/\//, ""),
+  }).text;
+
+/** 사람 메시지 바로 뒤에 선 `fileMention` 메시지들의 `files[].path`를 모은다. */
+export function ompMentionPaths(
+  messages: readonly Msg[],
+  userIndex: number,
+): Set<string> {
+  const paths = new Set<string>();
+  for (
+    let next = userIndex + 1;
+    next < messages.length && messages[next]?.role === "fileMention";
+    next++
+  ) {
+    for (const file of messages[next]?.files ?? []) {
+      if (typeof file.path === "string" && file.path !== "") {
+        paths.add(file.path);
+      }
+    }
+  }
+  return paths;
+}
+
+/** 다시 연 대화의 사람 글에서 `fileMention`의 `path`에 있는 `@` 언급만 범위로 되찾는다. */
+export function recoverOmpMentions(
+  text: string,
+  mentionedPaths: ReadonlySet<string>,
+  cwd: string,
+): { text: string; mentions?: Mention[] } {
+  if (mentionedPaths.size === 0) return { text };
+  const found: FoundMention[] = [];
+  for (const match of text.matchAll(OMP_FILE_MENTION_REGEX)) {
+    const start = match.index ?? 0;
+    if (!isMentionBoundary(text, start)) continue;
+    const quoted = match[1] ?? match[2];
+    if (quoted !== undefined) {
+      const cleaned = quoted.trim();
+      if (cleaned !== "" && mentionedPaths.has(cleaned)) {
+        found.push({ start, end: start + match[0].length, name: cleaned });
+      }
+      continue;
+    }
+    const bare = match[3];
+    if (bare === undefined) continue;
+    const leadLen = bare.match(OMP_LEADING_PUNCT)?.[0].length ?? 0;
+    const afterLead = bare.slice(leadLen);
+    const trailLen = afterLead.match(OMP_TRAILING_PUNCT)?.[0].length ?? 0;
+    const cleaned = afterLead.slice(0, afterLead.length - trailLen).trim();
+    if (cleaned !== "" && mentionedPaths.has(cleaned)) {
+      found.push({
+        start,
+        end: start + 1 + bare.length - trailLen,
+        name: cleaned,
+      });
+    }
+  }
+  return recoverMentions(text, found, cwd);
+}
 
 type Call = {
   id: string;
@@ -884,7 +962,10 @@ function thread(
   }
 
   /** 저장된 대화를 그린다. 사람 message는 `addUser`가 거르고 그린다. */
-  function replay(messages: Msg[], addUser: (msg: Msg) => void) {
+  function replay(
+    messages: Msg[],
+    addUser: (msg: Msg, mentionedPaths: ReadonlySet<string>) => void,
+  ) {
     const results = new Map<string, { error: boolean; text: string }>();
     for (const msg of messages) {
       if (msg.role === "toolResult" && msg.toolCallId) {
@@ -895,8 +976,9 @@ function thread(
       }
     }
     let bashes = 0;
-    for (const msg of messages) {
-      if (msg.role === "user") addUser(msg);
+    for (let at = 0; at < messages.length; at++) {
+      const msg = messages[at]!;
+      if (msg.role === "user") addUser(msg, ompMentionPaths(messages, at));
       else if (msg.role === "assistant") {
         recordAssistant(msg, null);
         for (const block of Array.isArray(msg.content) ? msg.content : []) {
@@ -2351,7 +2433,7 @@ const start: (io: OmpIo) => Start =
             pictures.set(msg, await replayImages(terminal, picturesOf(msg)));
           }
         }
-        main.replay(page.data.messages, (msg) => {
+        main.replay(page.data.messages, (msg, mentionedPaths) => {
           if (msg.synthetic || msg.attribution === "agent") return;
           main.endTurn("completed");
           const text = joined(msg.content, "text");
@@ -2362,17 +2444,32 @@ const start: (io: OmpIo) => Start =
           }
           const links = pictures.get(msg) ?? [];
           const acted = readAction(text, book);
-          const shown = [
+          const recovered = recoverOmpMentions(
             acted?.text ?? text,
+            mentionedPaths,
+            cwd,
+          );
+          const shown = [
+            recovered.text,
             ...Array(picturesOf(msg).length - links.length).fill(IMAGE_NOTE),
           ]
             .filter((one) => one !== "")
             .join("\n");
+          const mentions =
+            recovered.text === "" ? undefined : recovered.mentions;
           addUser(
             ids.newId("msg"),
             [
               ...links,
-              ...(shown === "" ? [] : [{ type: "text" as const, text: shown }]),
+              ...(shown === ""
+                ? []
+                : [
+                    {
+                      type: "text" as const,
+                      text: shown,
+                      ...(mentions === undefined ? {} : { mentions }),
+                    },
+                  ]),
             ],
             acted?.ui_action,
           );

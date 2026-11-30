@@ -1,0 +1,6 @@
+{"t":1212,"kind":"send","data":{"id":"rec-4","type":"prompt","message":"Reply with only the number in @src/alpha.ts plus one. Do not use any tool."}}
+{"t":1281,"kind":"recv","data":{"type":"message_end","message":{"role":"user","content":[{"type":"text","text":"Reply with only the number in @src/alpha.ts plus one. Do not use any tool."}],"attribution":"user","timestamp":1796016341544},"messageId":"msg-1"}}
+{"t":1281,"kind":"recv","data":{"type":"message_end","message":{"role":"fileMention","files":[{"path":"src/alpha.ts","content":"[src/alpha.ts#DB87]\n1:export const ALPHA = 41;","lineCount":1}],"timestamp":1796016341563},"messageId":"msg-2"}}
+{"t":3570,"kind":"send","data":{"id":"rec-5","type":"prompt","message":"List the file names in @src/ on one line. Do not use any tool."}}
+{"t":3596,"kind":"recv","data":{"type":"message_end","message":{"role":"user","content":[{"type":"text","text":"List the file names in @src/ on one line. Do not use any tool."}],"attribution":"user","timestamp":1796016343901},"messageId":"msg-4"}}
+{"t":3597,"kind":"recv","data":{"type":"message_end","message":{"role":"fileMention","files":[{"path":"src/","content":"alpha.ts (just now)\nbeta.md (just now)","lineCount":2}],"timestamp":1796016343905},"messageId":"msg-5"}}

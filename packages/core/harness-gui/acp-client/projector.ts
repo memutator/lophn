@@ -43,6 +43,7 @@ import {
   type UiActionRef,
 } from "../a2ui-blocks.ts";
 import { brainFolder, takeEmbeds } from "../agent-embed.ts";
+import { cliText, PLAIN_MENTION_FORM } from "../mentions.ts";
 import { resendQueue, swapQueued } from "../queue.ts";
 import { classifyReceived, type ReceivedText } from "../received.ts";
 import type {
@@ -172,6 +173,16 @@ const arr = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 const str = (value: unknown): string =>
   typeof value === "string" ? value : "";
 const plain = (text: string): string => text.replace(ANSI, "");
+
+/** 창이 보낸 content를 ACP prompt 글로 만든다. file 언급은 경로 글 그대로, 내용 첨부는 머리 줄로 감싸고 앱 context와 비이미지 file은 글이다. */
+export function textOf(content: readonly ContentBlock[]): string {
+  return cliText(content, PLAIN_MENTION_FORM, {
+    linkText: (block) =>
+      block.mimeType?.startsWith("image/")
+        ? null
+        : block.uri.replace(/^file:\/\//, ""),
+  }).text;
+}
 const reason = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 const singleLine = (text: string): string =>
@@ -1895,18 +1906,6 @@ export function createAcpSessionProjector(
   }
 
   // --- Prompt & input handling ---
-  const textOf = (content: ContentBlock[]): string =>
-    content
-      .flatMap((block) =>
-        block.type === "text" || block.type === "resource"
-          ? [block.text]
-          : block.type === "resource_link" &&
-              !block.mimeType?.startsWith("image/")
-            ? [block.uri.replace(/^file:\/\//, "")]
-            : [],
-      )
-      .join("\n");
-
   async function blocksOf(
     content: ContentBlock[],
     text: string,

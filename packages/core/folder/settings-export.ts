@@ -282,6 +282,10 @@ export type SettingsExportDeps = {
   dependsOn(
     item: SettingsExportItem,
   ): readonly SettingsExportDependencyTarget[];
+  /** 사람이 등록한 전역 skill 폴더들(`<폴더>/<이름>/`). data root의 skills 다음에 찾는다. */
+  skillFolders(): readonly string[];
+  /** 이 skill을 public skill로 내놓는 앱이 있으면 그 slug. 그 skill은 앱 release와 함께 간다. */
+  appSkillOf(name: string): string | null;
   /** 보낼 때 환경 표시에 적는 이 컴퓨터의 home 경로와 OS. */
   homeDir: string;
   platform: string;
@@ -433,6 +437,7 @@ export function createSettingsExportService(deps: SettingsExportDeps) {
             ? [join(project.folder, ".lophn", "skills", safe)]
             : []),
           join(deps.dataRoot, "skills", safe),
+          ...deps.skillFolders().map((folder) => join(folder, safe)),
         ];
         const dir = candidates.find((c) => existsSync(c));
         if (dir === undefined) {
@@ -703,11 +708,13 @@ export function createSettingsExportService(deps: SettingsExportDeps) {
       const states = new Map<string, SettingsExportDependency["state"]>(
         collected.map((item) => [`${item.kind}:${item.id}`, "carried"]),
       );
+      const labels = new Map<string, string>();
       for (let at = 0; at < collected.length; at += 1) {
         const from = collected[at]!;
         for (const to of deps.dependsOn(from)) {
           const key = `${to.kind}:${to.id}`;
           let state = states.get(key);
+          let label = labels.get(key) ?? to.label;
           if (state === undefined) {
             state = "other_path";
             if (to.kind !== "app") {
@@ -716,16 +723,22 @@ export function createSettingsExportService(deps: SettingsExportDeps) {
                 collected.push(loaded.value);
                 state = "added";
               } else if (loaded.error.code === "not_found") {
-                state = "not_found";
+                const app = to.kind === "skill" ? deps.appSkillOf(to.id) : null;
+                if (app === null) state = "not_found";
+                else {
+                  state = "other_path";
+                  label = `${app}/${to.id}`;
+                }
               } else {
                 return loaded;
               }
             }
             states.set(key, state);
+            if (label !== undefined) labels.set(key, label);
           }
           dependencies.push({
             from: { kind: from.kind, id: from.id },
-            to,
+            to: label === undefined ? to : { ...to, label },
             state,
           });
         }

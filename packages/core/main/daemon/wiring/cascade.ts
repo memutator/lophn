@@ -467,10 +467,10 @@ async function deliverToWorkspaceLophn(
   return ok(sessionId);
 }
 
-function persistFollowUps(
-  deps: CascadeDeps,
+export function persistFollowUps(
+  deps: Pick<CascadeDeps, "ledgerPath" | "ids" | "clock" | "bus">,
   entries: readonly {
-    id: string;
+    id?: string;
     workspace: FollowUpWorkspace | null;
     source_ref: string | null;
     title: string;

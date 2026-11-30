@@ -188,7 +188,8 @@ import {
   workspaceDepsOf,
 } from "../../../lophn-agent/workspaces/mod.ts";
 import { loadProjectCommands } from "../../../projects/commands/store.ts";
-import { appExists } from "../../../apps/lookups.ts";
+import { appExists, appIds, publicSkillsOf } from "../../../apps/lookups.ts";
+import { skillFoldersSetting } from "../../../lophn-agent/extensions/settings.ts";
 import { loadProject, loadProjects } from "../../../projects/registry/mod.ts";
 import { projectHoldingIdentity } from "../../../projects/registry/store.ts";
 import { decodeRecord } from "../../../../protocol/folder/records.ts";
@@ -2104,6 +2105,15 @@ export const folderWiring: WiringFactory = () => {
         homeDir: homedir(),
         platform: process.platform,
         appExists: (id) => appExists(sql, id),
+        skillFolders: () => ctx.settings.get(skillFoldersSetting) ?? [],
+        appSkillOf(name) {
+          const id = appIds(sql).find((each) =>
+            publicSkillsOf(sql, each).includes(name),
+          );
+          if (id === undefined) return null;
+          const found = loadApp(sql, id);
+          return found.ok && found.value !== null ? found.value.slug : null;
+        },
         writeFollowUp: (input) =>
           writeImportFollowUp(
             { ledgerPath: ctx.ledgerPath, clock: ctx.clock, ids, bus: ctx.bus },

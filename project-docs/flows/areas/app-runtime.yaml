@@ -3288,12 +3288,15 @@ flows:
     steps:
       - "`settings_export/send`가 5종(`agent`, `skill`, `project_command`, `permission_rules`, `workflow`) 항목을 `stg_` 배치로 묶어 carry(`staged-settings/<stg>.json`)로 보낸다(대상이 offline이면 hub 보관 `held_at_hub`)"
       - "받는 컴퓨터는 carry로 온 배치를 검증해 `<dataRoot>/staged-settings/<stg>.json`에 `pending`으로 저장하고 바로 덮어쓰지 않는다"
+      - "`send`는 고른 항목이 기대는 것(agent 정의의 skill·앱, workflow 참가자의 agent)을 닫힌 집합이 될 때까지 따라가 실을 수 있는 agent·skill은 같이 싣고(`added`), 앱과 앱의 public skill은 release로 가므로 싣지 않고(`other_path`), 이 컴퓨터에서 못 찾은 것은 `not_found`로 `dependencies`에 보인다. 같이 싣는 것도 사람이 고른 것처럼 받는 쪽의 확인을 지난다"
+      - "`send`는 내보내는 file 글에서 보낸 컴퓨터 환경에 기대는 줄(home 경로, 그 밖의 절대 경로, workflow의 `credential`·`harness_account` 칸)을 글자 검색으로 찾아 보낸 쪽 OS·home과 함께 `environment`로 싣는다. 글은 고치지 않는다"
       - "`settings_export/staged`·`dismiss`로 대기 배치를 검토하거나 닫는다"
       - "`settings_export/apply`(사람 자격 전용)는 항목에 `permission_rules`나 `locked_fields`가 있으면 `confirm_permissions: true`가 아닐 때 `requires_person_confirmation`을 돌려주며 자동 적용을 막는다. 확인이 통과한 항목만 대상 폴더·설정에 안전하게 적용한다"
+      - "`apply`는 적용한 항목이 기대는 것 가운데 받는 컴퓨터에 없는 것(앱, agent, skill)을 막지 않고 `missing`으로 돌려준다. 적용한 항목에 걸린 환경 표시나 `missing`이 있으면 그 workspace(project, 없으면 Home)에 origin `cascade`의 follow-up 한 줄을 쓰고 id를 `follow_up`으로 돌려준다(agent에게 바로 보내지 않고 follow-up 목록으로 받는다). 쓰기가 실패하면 적용은 그대로 두고 `follow_up: null`이다"
     outcomes:
       - id: ok
         when: "내보내기 접수, 대기 목록 조회, 적용 또는 닫기가 완료됐다"
-        observe: [response, "disk:<dataRoot>/staged-settings/"]
+        observe: [response, "disk:<dataRoot>/staged-settings/", "event:StateChanged"]
       - id: invalid-input
         code: invalid_input
         when: "입력이 schema·경로 경계·sha256 검사에 맞지 않는다"

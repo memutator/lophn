@@ -1,0 +1,34 @@
+id: theme-wallpaper-over-2mib-dropped
+title: theme 바탕 그림이 base64로 2 MiB를 넘으면 그림과 gradient가 같이 사라지고 아무 알림이 없다
+kind: bug
+status: open
+topic: appearance
+modules: [packages/design, packages/shell/main, packages/core/config]
+now: |
+  `packages/shell/main/desktop/core/wallpaper-images.ts`의 `wallpaperImages`가 그림 file을 통째로 base64 data URL로 만들고
+  (`MAX_WALLPAPER_BYTES` 8 MiB까지 받는다), `packages/design/appearance.ts`의 `wallpaperValue`가 그것을 gradient와 함께
+  CSS 변수 하나(`--window-wallpaper: url("data:…"), linear-gradient(…)`)에 넣는다. shell 틀은
+  `packages/shell/renderer/shell/shell-frame.module.css`에서 `background-image: var(--window-wallpaper)`로 쓴다.
+  Chromium(Electron 44.5.1)은 변수 값이 2 MiB(2,097,152자)를 넘으면 그 변수를 무효로 만든다. 그러면 `background-image`가
+  none이 되어 그림뿐 아니라 같은 값에 든 gradient도 사라진다. insertCSS는 성공하고, 다른 변수(색, 모양)는 그대로 먹는다.
+  base64가 4/3배라 원본 약 1.5 MB(1,572,000 byte까지 됨, 1,573,000부터 사라짐)가 경계다.
+  재현: 같은 Electron에서 문서 하나에 위 꼴의 CSS를 insertCSS하고 `getComputedStyle(body).backgroundImage`를 본다.
+  base64 2,096,000자는 그림과 gradient가 다 있고, 2,097,336자부터 `none`이며 `--window-wallpaper`가 빈 값이다.
+  실제 사례: agent가 2,109,896 byte jpg(base64 2,813,196자)를 `glass`를 extends한 theme에 넣었고, 화면은 Warm 색에 바탕이
+  없는 모양(glass가 Warm 색이라 기본 theme과 같아 보인다)이 되었다. `settings.set`은 notes 없이 성공했다. 그림은 main만
+  읽어 core가 받을 때 모르고, 설정 설명(`packages/core/config/shell-settings.ts`)은 "up to 8 MB"라고 약속한다.
+  덧붙여 같은 data URL이 덮어쓰는 CSS의 light, dark, prefers-color-scheme 블록에 다 들어가 shell 문서마다 수 MB의 CSS를
+  설정이 바뀔 때마다 다시 넣는다.
+impact: |
+  사람이나 agent가 바탕화면 사진(요즘 해상도의 jpg는 흔히 1.5 MB를 넘는다)을 창 바탕으로 넣으면 theme이 적용되지 않은 것처럼
+  보인다. gradient까지 사라지고, 오류도 notes도 없어 agent는 설정이 맞다고 보고 사람은 "아무것도 안 바뀌었다"고 한다.
+  원인을 찾을 길이 화면에 없다.
+fix: |
+  - 가(추천, 중간): 그림을 CSS 글에 넣지 않는다. shell protocol이 themes 폴더의 그림 file을 짧은 URL로 내주고
+    (`lophn-shell://` 아래 한 경로, 이름은 지금 규칙대로 경로 구분자 없는 그림 file만), 변수에는 그 URL만 넣는다. 2 MiB 한도와
+    수 MB CSS를 다시 넣는 일이 같이 없어지고, roadmap의 질감(tile 그림) 같은 그림 칸도 같은 길을 쓴다. 잃는 것: 2026-11-29의
+    "새 protocol로 내주기는 경계가 하나 는다" 결정을 뒤집는다. shell CSP의 img-src에 그 경로를 더해야 한다.
+  - 나(작음~중간): main이 `nativeImage`로 창 크기에 맞춰 줄이고 JPEG로 다시 눌러 2 MiB 안에 맞춘다. 결정은 그대로지만 그림
+    화질이 바뀌고, 큰 CSS를 문서마다 넣는 일은 남는다.
+  - 다(작음): 한도를 1.5 MB로 낮추고 넘으면 버린다. 사람이 그림을 직접 줄여야 한다.
+  어느 안이든 쓸 수 없는 그림(없음, 형식, 크기)은 theme 줄의 문제와 `settings.set`의 notes로 돌려준다. 지금은 조용히 버린다.

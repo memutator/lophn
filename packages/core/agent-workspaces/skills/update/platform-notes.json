@@ -6,5 +6,6 @@
   "workflow-tasks",
   "multi-account",
   "ui-surfaces",
-  "lophn-events"
+  "lophn-events",
+  "plugins"
 ]

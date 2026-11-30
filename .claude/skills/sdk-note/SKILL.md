@@ -1,6 +1,6 @@
 ---
 name: sdk-note
-description: lophn SDK 판(`packages/sdk/*`, 지원 소스 `packages/design` 등)을 올리거나, 앱 agent가 읽는 지침(SDK guide, 내장 skill `design-app`·`migrate-sdk`, 앱 template의 `AGENTS.md.tmpl`·`lophn.ts.tmpl`)을 바꿀 때 쓴다. 판을 정하고, pin을 고치고, `migrate-sdk` 메모(`<part>-<x.y.z>.md`)와 Instruction diff를 쓰고, `lophn.supported_from`을 정한다.
+description: lophn SDK 판(`packages/sdk/*`, 지원 소스 `packages/design` 등)을 올리거나, 앱 agent가 읽는 지침(SDK guide, 내장 skill `design-app`·`migrate-sdk`, 앱 template의 `AGENTS.md.tmpl`·`lophn.ts.tmpl`)을 바꿀 때 쓴다. 판을 정하고, pin을 고치고, `migrate-sdk` 메모(`<part>-<x.y.z>.md`)와 Instruction diff를 쓰고, `lophn.supported_from`을 정한다. plugin 계약(`packages/protocol/plugins/`)을 바꿀 때도 쓴다.
 ---
 
 # SDK 판 메모 쓰기
@@ -95,3 +95,11 @@ SDK와 지원 소스의 `package.json`에는 `"lophn": {"supported_from": "x.y.z
 - `node tools/check-sdk-notes.ts`: 지금 판과 하한의 메모, `Previous:`·`Breaking:` 줄, 메모 사슬, 하한 ≤ 판.
 - `npm run check`. pin을 고쳤으면 `npm ci`가 깨끗한 worktree에서 되는지도 본다.
 - change-log 항목(`products/change-log/<x.y>/<id>.yaml`)의 `change`에 바뀐 SDK 판을 적는다(`@lophn/<part>` 판, 무엇이 바뀌었나).
+
+## plugin 계약
+
+기계가 가진 plugin은 자기 `plugin.json`에 쓴 계약 판(`"contract"`)을 적는다. 계약은 `packages/protocol/plugins/`(선언, slot마다 받는 값, backend 메시지와 `harness.*` 메시지, hook 입력·출력)이고 판은 `PLUGIN_CONTRACT_VERSION` 하나다. lophn은 MAJOR가 같고 plugin 판이 지금 판보다 높지 않은 plugin만 싣는다. 깨진 plugin을 옮기는 것은 그 사람의 agent이고(내장 skill `write-plugin`) 메모가 그 재료다.
+
+- 계약의 꼴을 바꾸면 `PLUGIN_CONTRACT_VERSION`을 올리고(칸 더하기는 minor, 빼거나 뜻을 바꾸면 major), `packages/protocol/plugins/contract.lock.json`의 `version`과 `sha256`을 고치고, `packages/core/agent-workspaces/skills/migrate-sdk/plugin-<x.y.z>.md`를 쓴다. 꼴은 위 3과 같다(`# plugin contract <x.y.z>`, `Previous:`, `Breaking:`). 쓰는 이름은 plugin이 쓰는 것(`plugin.json`의 칸, slot 이름, `host`의 함수, 메시지 `type`)만이다.
+- `node tools/check-sdk-notes.ts`가 계약 schema의 hash를 lock과 견주고, 다르면 판을 올리고 메모를 쓰라며 새 hash를 찍는다.
+- plugin 계약은 앱 SDK와 따로다. 앱 SDK 판과 `supported_from`은 건드리지 않는다.

@@ -149,7 +149,7 @@ design에서 (2026-11-25):
 ### 바뀌는 architecture 문서
 
 - `approval.md`: 원칙 문단, 판정 엔진·단계·실행 맥락, shell 스캐너, `always`, `session` 선택지, 거부 계약·event, 결정 목록(사람의 옛 결정을 뒤집는 줄에는 이 로드맵의 사람 결정을 단다).
-- `extension.md`: 로컬 tool 신뢰.
+- `local-tool.md`: 로컬 tool 신뢰.
 - `agent-definition.md`: `skip` → `permission_mode`.
 - `workspace-session.md`: session skip → 단계.
 - `settings.md`: 권한 규칙 설정.

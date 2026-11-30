@@ -211,7 +211,7 @@ flows:
     declared_only: [unauthorized]
     crosses_process: false
     risk: [permission]
-    docs: [architecture/approval.md, architecture/extension.md]
+    docs: [architecture/approval.md, architecture/local-tool.md]
 
   - id: permissions-untrust-local-tool
     title: desktop 사람이 로컬 tool 스크립트를 신뢰 목록에서 뺀다
@@ -241,7 +241,7 @@ flows:
     declared_only: [unauthorized]
     crosses_process: false
     risk: [permission]
-    docs: [architecture/approval.md, architecture/extension.md]
+    docs: [architecture/approval.md, architecture/local-tool.md]
 
   - id: turn-request-cancel
     title: turn이 끝나거나 session이 닫히거나 core가 내려가면 기다리던 승인 request를 cancelled로 닫는다

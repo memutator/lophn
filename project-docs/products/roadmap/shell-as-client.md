@@ -82,7 +82,7 @@
 - PTY host와 extension host(registry, CLI를 띄우는 spawner, bundled `harness`·`harness-gui`)가 core의 자식이다. 터미널 coding agent의 tracker, hook socket, GUI handle, TUI hold, hook 설치, harness 찾기, `$BROWSER` bridge도 core에 있다. core가 사람의 login shell env와 `lophn` 경로를 읽는다.
 - desktop 탭과 폰은 같은 `terminals/*`, `coding_sessions/*`, `acp/*` route로 붙는다. 창이 없어도 열리고, 화면 없는 harness turn은 앱 없이 돈다. 앱을 Quit해도 터미널은 돈다(Quit이 "그대로 두기"와 "다 닫기"를 묻는다). 탭은 layout의 `terminal_ref`로 다시 붙는다. layout은 화면마다 그대로다.
 - shell에는 focus 검사, clipboard, link를 browser 탭으로 여는 것, OS 알림(`TerminalAgentSignaled`)이 남는다. core와 shell 사이 link에는 `tab_open|tab_close|tab_show`와 `browser_call`만 남는다. 폰의 깨우기(`coding_sessions/wake`)는 없앴다.
-- 설계는 `architecture/terminal-agent.md`, `coding-agent.md`, `harness-gui.md`, `extension.md`, `platform.md`다.
+- 설계는 `architecture/terminal-agent.md`, `coding-agent.md`, `harness-gui.md`, `plugin.md`, `platform.md`다.
 
 ## 끝난 것: core-browser
 

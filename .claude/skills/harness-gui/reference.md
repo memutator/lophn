@@ -7,7 +7,13 @@ harness GUI를 고칠 때 보는 구현 쪽 참고다. 설계(문제, 지키는 
 | 무엇 | 곳 |
 |---|---|
 | 계약(handle, `AcpTerminal`, `onTab`) | `packages/protocol/acp/gui-session.ts` |
-| adapter 계약(`HarnessGuiAdapter`, `HarnessGuiRun`) | `packages/core/harness-gui/adapter.ts` |
+| adapter 계약(`HarnessGuiAdapter`, `HarnessGuiRun`, `HarnessGuiCarry`) | `packages/protocol/acp/gui-session.ts` |
+| adapter 메시지(`harness.*`, 묻는 기한 `HARNESS_ASK_MS`) | `packages/protocol/plugins/harness.ts` |
+| 메시지의 두 끝(core 쪽 `harnessClient`, harness 쪽 `serveHarness`, 내장 loopback `builtinGuiAdapter`) | `packages/core/harness-gui/messages/` |
+| 내장 adapter 표(`HARNESS_GUI_ADAPTERS`, 다섯을 loopback으로 감싼다) | `packages/core/harness-gui/adapter.ts` |
+| harness 등록(내장과 plugin harness, `HarnessRegistry`) | `packages/core/harness-registry/registry.ts` |
+| ACP helper(`createAcpHarness`)와 표준 방언(`createStandardDialect`), 방언 type | `packages/core/harness-gui/acp-client/harness.ts`, `standard-dialect.ts`, `packages/protocol/acp/dialect.ts` |
+| plugin harness를 등록에 붙이는 다리 | `packages/core/plugins/harness/` |
 | 본체(탭 요청, env, toggle, session id 따라가기) | 같은 폴더 `index.ts` |
 | adapter(harness마다 하나) | 같은 폴더 `claude.ts`, `codex.ts`, `opencode.ts`, `omp.ts`, `antigravity.ts` |
 | 받은 메시지 분류 | 같은 폴더 `received.ts`(`classifyReceived`) |
@@ -22,7 +28,7 @@ harness GUI를 고칠 때 보는 구현 쪽 참고다. 설계(문제, 지키는 
 | 터미널 함수 | `packages/core/terminals/host/shell-integration.ts` |
 | hook 보내기 | `hook.ts`가 cwd를 더해 그 탭의 hook socket `LPN_TERMINAL_HOOK`으로 |
 | 상위 session 표지 | `packages/core/terminals/host/env.ts`의 `SESSION_MARKER_NAME`(`CLAUDE_CODE_ENTRYPOINT` 포함) |
-| keymap | extension `manifest.json`의 `contributes.keybindings`(context `agentView:<harness>`) |
+| keymap | `packages/protocol/shell/keybindings.ts`의 `HARNESS_KEYBINDINGS`(context `agentView:<harness>`) |
 
 ## 탭의 흐름과 code
 
@@ -32,7 +38,7 @@ harness GUI를 고칠 때 보는 구현 쪽 참고다. 설계(문제, 지키는 
   ─▶ {"resume":…} | <lophn CLI> hook claude lophn-gui   (hook.ts가 친 곳의 cwd를 더해 그 탭의 hook socket LPN_TERMINAL_HOOK로)
 core hook ingress(`packages/core/terminal-agents/ingress.ts`) ─ key로 그 터미널 ─▶ terminal-agents/gui.ts
   ─▶ tracker로 AcpTerminal(그 탭의 harness·session id·상태(shell이면 foreground에 harness 없음)·cwd, type·signal·onForegroundExit)
-  ─▶ extension onTab.gui({terminal, harness, resume})   (builtin extension이라 늘 켜져 있다. 아직 준비되지 않았으면 failed)
+  ─▶ harness-gui onTab.gui({terminal, harness, resume})   (core에 내장이라 늘 켜져 있다. 아직 준비되지 않았으면 failed. adapter는 harness 등록의 entry.gui)
        ─▶ ctx.acp.open({terminal, harness, title, handoff}) ─▶ handle
        ─▶ 그 탭에서 TUI가 돌면 adapter.exitTui(terminal) ─ foreground가 끝나기를 5초까지 기다린다(SIGKILL 없음)
        ─▶ adapter.start({cwd, resume, session: handle, terminal, spawn, clock, ids}) ─▶ run
@@ -53,7 +59,7 @@ shared 대화의 CLI session id가 바뀌면(fork, /new) 붙은 TUI client를 SI
 
 - handle(`createAcp`, `packages/core/terminal-agents/acp.ts`)은 publish된 갱신을 `reduceAcp`로 접은 `AcpState` 하나만 쥔다. core(`terminal-agents/gui.ts`의 `attachBatched`)는 snapshot을 먼저 받고 갱신은 handle마다 20ms(`UPDATE_BATCH_MS`) 모은다. `coding-sessions.ts`가 그 묶음을 redactor에 거쳐 하나씩 `AcpUpdated`로 내고, handle이 열리고 닫히면 `StateChanged{coding_sessions, id}`를 낸다.
 - core는 PTY에 글을 `typeInto`(`packages/core/terminals/service.ts`)로 쳐 넣는다. PTY host의 `signal` 요청은 foreground process group에 SIGINT·SIGTERM을 보낸다(Linux만. foreground가 shell이면 아무것도 안 한다). foreground가 끝난 것은 250ms마다 보는 foreground 변화로 안다(`packages/core/terminals/host/foreground.ts`, win32는 null).
-- login env는 core가 한 번 `${SHELL:-/bin/sh} -ilc`로 읽는다(`packages/core/terminals/person-env.ts`. Linux `env -0`, macOS는 BSD `env`라 줄 단위로 읽는다. tmux·updater guard, 5초). extension spawner가 GUI를 열기 전에 그 읽기를 기다린다. 합치는 순서는 login env < 탭 hook env < adapter가 넘긴 key다. CLI는 떼어 띄우고 process group째(`kill(-pid)`) 끈다.
+- login env는 core가 한 번 `${SHELL:-/bin/sh} -ilc`로 읽는다(`packages/core/terminals/person-env.ts`. Linux `env -0`, macOS는 BSD `env`라 줄 단위로 읽는다. tmux·updater guard, 5초). core spawner가 GUI를 열기 전에 그 읽기를 기다린다. 합치는 순서는 login env < 탭 hook env < adapter가 넘긴 key다. CLI는 떼어 띄우고 process group째(`kill(-pid)`) 끈다.
 - 탭 화면(`terminal-gui.tsx`)은 `acp/snapshot`으로 읽은 상태에서 시작해 `AcpUpdated`를 `reduceAcp`로 접고, 묶음 하나를 한 task 안에서 알려 화면이 한 번만 그린다. 화면이 붙은 뒤에 snapshot이 오면(창 다시 load) source의 `changed`로 화면이 다시 읽고, `reread`가 서면 feed의 지금 상태를 다시 읽는다. view(`gui`|`tui`)는 core가 들고 탭은 `coding_sessions/list`에서 읽는다(창 다시 load와 앱을 다시 켠 뒤도 같다).
 - 탭 이름: `GuiSwitch`가 제목을 탭 field `guiTitle`에 두고 `terminalName`이 GUI view일 때만 그것을 쓴다. 다른 workspace의 탭 줄은 `agentTitle`을 쓴다. 화면의 session key는 터미널 ref `trm_<ULID>`의 ULID로 만든 `ses_<ULID>`(`guiSessionId`, `packages/protocol/lophn-agent/session-tag.ts`)다.
 - GUI view에서는 `TerminalTab`이 서지 않으므로 `GuiSwitch`가 고른 GUI 탭을 shell main의 터미널 focus 표(`shell:terminal-focus`)에 적는다.

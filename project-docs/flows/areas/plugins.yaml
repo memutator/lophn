@@ -18,7 +18,7 @@ flows:
         when: "status의 plugin, failures에 준 plugin, logs의 plugin이 목록에 없음"
         observe: [response]
     crosses_process: false
-    docs: [architecture/extension.md, architecture/observability.md]
+    docs: [architecture/plugin.md, architecture/observability.md]
 
   - id: plugin-values-read
     title: 사람의 창이 값만 내는 자리의 값(plugin backend와 앱이 낸 것)을 읽는다
@@ -37,7 +37,7 @@ flows:
         when: "사람 자격이 아니거나 기기 principal(`device:*`)"
         observe: [response]
     crosses_process: false
-    docs: [architecture/extension.md]
+    docs: [architecture/plugin.md]
 
   - id: plugin-trust
     title: 사람이 plugin의 지금 내용(hash)을 승인하거나 승인을 거둔다
@@ -74,7 +74,7 @@ flows:
         observe: [response]
     crosses_process: true
     risk: [permission]
-    docs: [architecture/approval.md, architecture/extension.md]
+    docs: [architecture/approval.md, architecture/plugin.md]
 
   - id: plugin-enable
     title: agent나 사람이 plugin을 켜고 끈다(빼고 다시 해 보기)
@@ -98,7 +98,7 @@ flows:
         when: "`plugins.off`를 쓰지 못함(설정 저장 실패)"
         observe: [response]
     crosses_process: true
-    docs: [architecture/extension.md]
+    docs: [architecture/plugin.md]
 
   - id: plugin-reload
     title: agent가 plugin 하나를 다시 읽고 선언 검사, 묶기, backend, 첫 render의 결과를 답으로 받는다
@@ -118,7 +118,7 @@ flows:
         when: "그 이름의 plugin 폴더가 없음"
         observe: [response]
     crosses_process: true
-    docs: [architecture/extension.md]
+    docs: [architecture/plugin.md]
 
   - id: plugin-bundle
     title: shell main이 켜진 plugin의 지금 hash의 ui 묶음을 받는다
@@ -144,7 +144,7 @@ flows:
         observe: [response]
     crosses_process: true
     risk: [permission, sandbox]
-    docs: [architecture/extension.md]
+    docs: [architecture/plugin.md]
 
   - id: plugin-action
     title: 사람이 값 surface의 단추를 눌러 그 값을 낸 plugin backend에 action을 보낸다
@@ -172,7 +172,7 @@ flows:
         when: "plugin backend가 돌고 있지 않음(보내지 않는다)"
         observe: [response]
     crosses_process: true
-    docs: [architecture/extension.md]
+    docs: [architecture/plugin.md]
 
   - id: plugin-report
     title: 창이 plugin의 실패, log, 등록 상태, 첫 render를 올린다
@@ -226,7 +226,7 @@ flows:
         observe: ["process:plugin-backend", "event:StateChanged"]
     crosses_process: true
     risk: [sandbox]
-    docs: [architecture/extension.md]
+    docs: [architecture/plugin.md]
 
   - id: plugin-event-deliver
     title: core가 낸 `lophn` event를 구독한 plugin의 backend에 넘긴다
@@ -308,7 +308,7 @@ flows:
         observe: ["log:plugins"]
     crosses_process: false
     risk: [permission, sandbox]
-    docs: [architecture/terminal-agent.md, architecture/extension.md, products/roadmap/plugin.md]
+    docs: [architecture/terminal-agent.md, architecture/plugin.md, products/roadmap/plugin.md]
 
   - id: plugin-harness
     title: 켜진 plugin의 GUI harness adapter가 등록에 붙고, 선언과 맞지 않으면 거절되고, backend가 멈추면 떼어진다
@@ -333,7 +333,7 @@ flows:
         observe: [response, "event:StateChanged"]
     crosses_process: true
     risk: [sandbox]
-    docs: [architecture/harness-gui.md, architecture/extension.md, products/roadmap/plugin.md]
+    docs: [architecture/harness-gui.md, architecture/plugin.md, products/roadmap/plugin.md]
 
 links: []
 ignore:

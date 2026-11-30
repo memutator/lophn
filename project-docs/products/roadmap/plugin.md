@@ -247,7 +247,7 @@ lophn을 같은 표에 놓으면: 격리된 그릇에서 도는 앱(Happy·T3·O
 - 선언에 기여를 data로 적는다. shell과 설정 화면은 코드를 돌리지 않고 선언만 읽어 무엇이 꽂히는지 안다.
 - 켜고 끄기는 사람이 한다. 앱이 가진 plugin은 기여마다(지금 `shell.sidebar_panels_off`, `shell.tray_off`가 하는 일), 기계가 가진 plugin은 plugin 하나가 단위다.
 - **앱이 가진 plugin**: 앱 release에 봉인되어 activation, rewind를 같이 탄다. 따로 믿음을 묻지 않는다. 코드는 앱 process다.
-- **기계가 가진 plugin**: 그 기계의 data root에 폴더로 있다(`<data>/plugins/<id>/`). workspace마다의 층은 두지 않는다(창과 harness는 workspace의 것이 아니라 기계의 것이다). 코드는 두 곳에서 돈다: component는 shell 창 안에서, backend(harness 방언, event 듣기)는 core가 띄우는 자식 process에서. 믿음은 로컬 tool의 길을 쓴다(내용의 hash를 사람이 한 번 승인, 바뀌면 다시 묻는다, `architecture/extension.md`).
+- **기계가 가진 plugin**: 그 기계의 data root에 폴더로 있다(`<data>/plugins/<id>/`). workspace마다의 층은 두지 않는다(창과 harness는 workspace의 것이 아니라 기계의 것이다). 코드는 두 곳에서 돈다: component는 shell 창 안에서, backend(harness 방언, event 듣기)는 core가 띄우는 자식 process에서. 믿음은 로컬 tool의 길을 쓴다(내용의 hash를 사람이 한 번 승인, 바뀌면 다시 묻는다, `architecture/local-tool.md`).
 
 앱이 가진 plugin은 앱의 상태를 따른다(agent). 따로 사는 것이 아니라 그 앱 active release의 선언이기 때문이다. 지금 앱의 규칙(`architecture/app-call.md` "보관한 앱과 지우기")에 그대로 얹는다.
 

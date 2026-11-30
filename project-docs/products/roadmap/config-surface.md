@@ -1,7 +1,7 @@
 # config surface: 설정을 한 번 선언하면 화면, CLI, agent가 같이 쓴다
 
 상태: 순서 1(설정 surface)을 끝냈다(계획 없이 branch 하나에서 했다, change-log `0.23`의 `config-surface`). 흐름과 지키는 것은 `project-docs/architecture/settings.md`다. 아래 "지금 코드"는 하기 전의 코드다. 하며 바뀐 것은 "정한 것" 2, 6과 "순서" 1에 적었다. 순서 2는 쓰는 곳이 생길 때 한다. 2026-11-11 사람이 방향을 냈고 planner가 정리했다.
-배경 문서: `project-docs/architecture/appearance.md`, `keybindings.md`, `extension.md`, `layers.md`, `project-docs/products/roadmap/command-surface.md`(명령 표 하나), `standalone-core.md`(core가 shell 없이 선다), `theme.md`.
+배경 문서: `project-docs/architecture/appearance.md`, `keybindings.md`, `plugin.md`, `layers.md`, `project-docs/products/roadmap/command-surface.md`(명령 표 하나), `standalone-core.md`(core가 shell 없이 선다), `theme.md`.
 
 ## 사람의 말 (원문)
 
@@ -151,7 +151,7 @@ core는 모양만 본다. 뜻은 shell과 design이 안다.
 ## 같이 고칠 문서 (계획을 열 때)
 
 - `project-docs/architecture/appearance.md`: 흐름(설정 → core event → shell 구독), theme file의 주인, 결정 "시작 때 값은 renderer가 core에서 읽어 main에 보낸다"를 뒤집은 기록.
-- `project-docs/architecture/keybindings.md`, `extension.md`: 규칙의 자리.
+- `project-docs/architecture/keybindings.md`, `plugin.md`: 규칙의 자리.
 - `project-docs/architecture/layers.md`: 선언과 규칙을 core와 shell이 같이 읽는 import 선.
 - 설정 surface를 적는 architecture 문서 하나(새로).
 - `project-docs/flows/`: 새 명령, 지운 IPC channel.

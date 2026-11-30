@@ -47,7 +47,7 @@ Codex·Mixdog·Hermes·oh-my-pi가 수렴한 모양:
 ## 표준을 그대로 가져올 수 없는 곳
 
 1. **전용 skill 쓰기 tool을 두지 않는다.** "일의 흐름을 tool로 만들지 않는다"(`agent-definition.md`)와 `write-workflow` 선례. `file.write`의 범위 가두기·rewind를 그대로 쓴다.
-2. **하위 폴더(`references/`, `scripts/`, `assets/`)는 lophn에서 읽히지 않는다.** 부속 문서는 평탄 `<topic>.md`. 실행 코드는 skill 안이 아니라 로컬 tool(`tools/<name>.ts`, `architecture/extension.md`)이나 앱 command다.
+2. **하위 폴더(`references/`, `scripts/`, `assets/`)는 lophn에서 읽히지 않는다.** 부속 문서는 평탄 `<topic>.md`. 실행 코드는 skill 안이 아니라 로컬 tool(`tools/<name>.ts`, `architecture/local-tool.md`)이나 앱 command다.
 3. **24 KiB 하드 상한**이 다른 제품(64~100 KB)보다 훨씬 좁다. 넘으면 조용히 빠진다.
 4. **사람의 저장소에 쓰지 않는다**(`project-identity.md`, 사람 2026-11-21). 기본 그릇은 workspace의 Skills folder다.
 5. **turn 뒤 자동 학습은 들이지 않는다.** program은 스스로 정해 agent를 부르지 않는다(`AGENT.md`), memory 자동 추출·주기 정리 없음(`agent-definition.md`). 대신 agent가 대화 안에서 제안한다(정한 것 3).
@@ -117,7 +117,7 @@ Codex·Mixdog·Hermes·oh-my-pi가 수렴한 모양:
 
 - `agent-definition.md`: 51번(내장 skill 목록에 `write-skill`, `/` 메뉴), 47번(전역 보관소는 Home session이 file tool로 쓴다), tool 목록 절(Home도 `file.write`·`file.edit`, 범위는 skill·tool·전역 skill 폴더), `lophn skill` 명령.
 - `workspace-layout.md`: Home의 쓰기 범위에 전역 개인 skill 폴더, workspace info의 `Global skills folder`.
-- `extension.md`: Home `tools/`를 이제 Home agent가 실제로 쓸 수 있음.
+- `local-tool.md`: Home `tools/`를 이제 Home agent가 실제로 쓸 수 있음.
 - `project-docs/flows/`(`areas.yaml`의 agent 정의·내장 skill 영역): `write-skill`, `lophn skill list/check`, Home 파일 쓰기.
 - change-log 항목(내장 skill 추가, Home file tool, `lophn skill` 명령).
 

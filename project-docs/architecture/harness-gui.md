@@ -1,6 +1,6 @@
 # harness-gui
 
-lophn 터미널 탭에서 `claude --gui`(`codex --gui`, `opencode --gui`, `omp --gui`, `agy --gui`)를 치면 그 탭이 채팅 화면으로 바뀌고, 탭 머리의 toggle로 같은 대화를 GUI와 그 CLI 자신의 TUI 사이에서 오간다. `--gui`는 `--` 앞의 어느 위치에 와도 인식하며 함께 준 CLI flag(예: `--dangerously-skip-permissions`, `--model`, `--effort`, `--add-dir`, `--auto`, `--full-auto`, resume 인자 등)도 GUI와 GUI↔TUI 전환에 같이 적용된다. 뒤에서는 사람이 설치하고 로그인한 그 CLI가 돌고, extension `harness-gui`의 adapter가 CLI의 이벤트를 lophn ACP 갱신으로, 화면의 ACP 입력을 CLI 호출로 옮긴다. 화면은 lophn 채팅 화면이 ACP만 보고 그린다. 그 session은 CLI 자신의 session이고 대화는 lophn ledger에 옮기지 않는다. project 터미널의 GUI 탭은 lophn 팀원이다: 다른 agent가 부르고 그 탭이 자기 이름으로 부른다(아래 "팀원").
+lophn 터미널 탭에서 `claude --gui`(`codex --gui`, `opencode --gui`, `omp --gui`, `agy --gui`)를 치면 그 탭이 채팅 화면으로 바뀌고, 탭 머리의 toggle로 같은 대화를 GUI와 그 CLI 자신의 TUI 사이에서 오간다. `--gui`는 `--` 앞의 어느 위치에 와도 인식하며 함께 준 CLI flag(예: `--dangerously-skip-permissions`, `--model`, `--effort`, `--add-dir`, `--auto`, `--full-auto`, resume 인자 등)도 GUI와 GUI↔TUI 전환에 같이 적용된다. 뒤에서는 사람이 설치하고 로그인한 그 CLI가 돌고, core 안 harness-gui가 harness 등록에서 찾은 그 harness의 adapter가 CLI의 이벤트를 lophn ACP 갱신으로, 화면의 ACP 입력을 CLI 호출로 옮긴다. 화면은 lophn 채팅 화면이 ACP만 보고 그린다. 그 session은 CLI 자신의 session이고 대화는 lophn ledger에 옮기지 않는다. project 터미널의 GUI 탭은 lophn 팀원이다: 다른 agent가 부르고 그 탭이 자기 이름으로 부른다(아래 "팀원"). 내장 다섯 밖의 harness도 기계가 가진 plugin([plugin.md](plugin.md))이 GUI를 선언하면 같은 길로 `<명령> --gui`가 선다.
 
 구현 쪽 참고(어느 file이 무엇을 하는지, CLI별 호출 세부)는 harness-gui skill의 reference에 있다.
 
@@ -23,7 +23,7 @@ Claude Code, Codex, OpenCode, omp, Antigravity(`agy`)는 터미널 TUI로 쓴다
 
 ## 모델
 
-**탭 하나가 handle 하나다.** 탭에서 `<harness> gui`를 치면 extension이 ACP session handle 하나를 열고 adapter를 시작한다. handle의 `id`(`win_…`)는 lophn session id가 아니다. handle은 adapter가 publish한 갱신을 접은 ACP 상태 하나만 쥔다. 탭의 view는 `gui`와 `tui` 둘이다.
+**탭 하나가 handle 하나다.** 탭에서 `<harness> gui`를 치면 harness-gui가 ACP session handle 하나를 열고 adapter를 시작한다. handle의 `id`(`win_…`)는 lophn session id가 아니다. handle은 adapter가 publish한 갱신을 접은 ACP 상태 하나만 쥔다. 탭의 view는 `gui`와 `tui` 둘이다.
 
 ```
 탭 ── view: tui ◀──toggle──▶ gui
@@ -38,11 +38,11 @@ Claude Code, Codex, OpenCode, omp, Antigravity(`agy`)는 터미널 TUI로 쓴다
 **열기.**
 ```
 `<harness> gui` ─ 터미널 함수가 그 탭의 hook endpoint로 요청 ─ core가 key로 터미널을 찾는다
-  ─ core 안 extension host의 extension이 handle을 열고 adapter를 시작(그 탭에 TUI가 돌면 먼저 끈다)
+  ─ core 안 harness-gui가 harness 등록에서 adapter를 찾아 handle을 열고 adapter를 시작(그 탭에 TUI가 돌면 먼저 끈다)
   ─ core가 handle을 그 터미널에 쥐고 view를 gui로 둔다 ─ StateChanged{coding_sessions}
   ─ 그 터미널을 그린 화면(desktop 탭, 폰)이 coding_sessions/list의 view를 보고 채팅 화면으로 바꾼다(창의 답을 기다리지 않는다)
 ```
-터미널이 끝나거나 다시 시작하면 handle을 닫는다. `harness-gui`는 본체에 기본으로 늘 켜지는 내장(`builtin: true`) extension이라 별도 설치나 켜기 설정이 없다. handle은 창과 상관없이 core에 있어 창이 없어도 열리고 앱을 Quit해도 산다.
+터미널이 끝나거나 다시 시작하면 handle을 닫는다. harness-gui는 core에 기본으로 늘 켜지는 내장이라 별도 설치나 켜기 설정이 없다. handle은 창과 상관없이 core에 있어 창이 없어도 열리고 앱을 Quit해도 산다.
 
 **toggle.**
 - GUI→TUI: restart는 돌던 turn을 멈추고 process가 끝난 뒤 handle을 닫고 PTY에 그 CLI의 TUI 명령(GUI에서 고른 model·mode 같은 값을 실은 resume)을 친다. shared는 TUI client가 foreground에 없을 때만 TUI 명령을 친다.
@@ -51,7 +51,7 @@ Claude Code, Codex, OpenCode, omp, Antigravity(`agy`)는 터미널 TUI로 쓴다
 
 **화면.** 탭의 GUI view는 lophn 채팅 화면이다. core route로 붙는다: `acp/snapshot`으로 접은 상태 하나를 읽고 이어서 `AcpUpdated`를 받아(core가 handle마다 20ms 모아 낸다) 접은 상태로 그린다. GUI source는 adapter의 capability·명령 표·model 축·mode를 그대로 내고 화면은 없는 기능의 칸을 숨긴다.
 
-**화면이 보는 coding session.** desktop 탭과 폰이 같은 core route로 이 대화를 보고 답한다. 폰은 lophn agent와 같은 화면과 승인·질문 card를 쓴다. handle, adapter, CLI는 core의 것이고(extension host와 PTY host가 core의 자식이다) 사본은 없다.
+**화면이 보는 coding session.** desktop 탭과 폰이 같은 core route로 이 대화를 보고 답한다. 폰은 lophn agent와 같은 화면과 승인·질문 card를 쓴다. handle, adapter, CLI는 core의 것이고(PTY host가 core의 자식이고, plugin harness의 adapter는 core가 띄운 그 plugin의 backend process에 있다) 사본은 없다.
 - **내보내기.** core가 handle마다 붙어 snapshot을 먼저 받고 이어서 20ms 묶음의 update를 받는다. update는 제품 redactor를 지나 하나씩 `AcpUpdated`로 나가고, handle이 열리거나 닫히면 `StateChanged{coding_sessions, id: session}`이 화면에게 snapshot을 다시 읽게 한다. 알려진 secret을 아직 다 모르면 update를 내지 않고 다시 읽게 한다. session id는 `ses_<터미널 ULID>`(`guiSessionId`, protocol)이고 ledger에는 행이 없다.
 - **읽고 보내기.** `acp/snapshot`은 handle의 상태에서 tool 본문을 빼고 redactor를 지난 것이다(알려진 secret을 아직 다 모르면 `unavailable`). `acp/send`는 입력 전체를 그대로 handle에 넘긴다(`acp.md`). 승인 card의 `decide`도 ACP 입력이라 handle로 가고 core의 turn request는 건드리지 않는다. 결과는 adapter가 내는 update로 돌아온다. handle이 없으면 `not_found`다.
 - **본문과 그림.** 펼친 tool 줄의 본문은 `acp/tool_body {session, tool_call, part}`로 읽는다. core가 handle에서 읽어 같은 redactor로 거른다. 붙인 그림은 `acp/image_upload`가 그 탭의 임시 폴더에 쓰고 경로를 준다. 화면은 그 경로의 `file://` resource_link를 message에 싣는다. 대화의 그림 link는 `acp/image_read`로 그 폴더 바로 아래의 그림만 읽는다. desktop과 폰이 같은 route를 쓴다. handle이 없는 session은 `not_found`다.
@@ -91,6 +91,12 @@ call·reply·알림 ─ Router(transport harness) ─ harness queue ─ 탭이 �
 - **닫기.** core가 연 터미널은 project마다 한꺼번에 8개까지 일한다(GUI를 띄우는 중이거나 turn이 도는 탭만 센다. 쉬는 탭과 사람이 연 탭은 세지 않는다). 아홉째가 필요한 입력은 자리가 날 때까지 줄 서고(30분 안에 나지 않으면 실패로 돌려준다), 자리는 turn이 끝나거나 터미널이 끝나면 난다. core가 call을 받으려고 연 탭은 그 turn이 끝나고 queue가 비면 닫는다. 답을 기다리는 열린 call이 있거나 도는 workflow step을 맡은 session의 탭은 닫지 않는다(닫으면 답이 올 때마다 `--resume`으로 다시 띄운다). `spawn`으로 열린 팀원(팀 상한이 따로 있다)과 사람이 그 탭에서 turn을 돌렸거나 터미널에 친 탭은 두고, 사람이 연 탭은 닫지 않는다. session은 남아 다음 call에 다시 열린다.
 - **끝내기.** 사람이 사이드바 Recent에서 그 터미널 coding session 줄을 지우면(`coding_sessions/forget`) 그 팀원 session을 보관한다.
 - **보이기.** 팀원 session은 그 터미널 탭이 자리다. 화면의 session 목록·snapshot·event, 앱의 session 목록, attention, Agent 탭 열기에는 나오지 않는다. agent가 읽는 `session list`에는 그 탭의 상태(사람의 승인을 기다리면 waiting)와 제목으로 서고, 묶인 탭이 없으면 idle이다.
+
+**adapter는 등록에서 찾고 메시지로 닿는다.**
+- harness를 아는 곳은 core의 harness 등록 하나다. 내장 25개 가운데 GUI가 있는 다섯과, 켜진 plugin이 GUI를 붙인 harness(id `plugin.<plugin>.<기여 id>`)가 같은 자리에 선다. 등록에 GUI가 없는 harness를 GUI로 열면 handle을 열고 "harness <id> has no GUI"로 실패를 보인다.
+- adapter 계약은 process를 건너는 `harness.*` 메시지다. core 쪽 끝은 메시지로 닿는 harness를 adapter로 보이고 harness 쪽 끝은 메시지를 adapter 호출로 옮긴다. 내장 다섯도 core 안 loopback으로 같은 두 끝을 지난다. 그래서 harness-gui는 내장과 plugin harness를 가르지 않는다. CLI는 harness 쪽이 띄우고 core가 stdio를 나르지 않는다.
+- plugin harness가 붙는 길은 셋이다. 표준 ACP를 말하면 선언만으로 core가 ACP helper로 띄운다(backend 없음, 내장과 같은 loopback). 방언이 있으면 plugin backend가 같은 helper에 방언만 준다. 자기 protocol이면 backend가 adapter를 직접 채운다. backend가 멈추면 그 harness의 열린 run은 "plugin <id> stopped"로 끝난 turn을 보이고 탭은 열어 둔다. 선언만 있고 GUI가 없는 plugin harness는 터미널 탭의 알아보기와 hook 신호만 받는다.
+- 채팅 화면의 틀(머리 단추, dock card, composer pill, 상태 줄)과 줄(메시지, 본문, tool, surface)은 slot이라 lophn agent 대화와 같이 plugin component가 설 수 있다([agent-chat.md](agent-chat.md)). plugin harness만의 줄도 같은 plugin이 그 slot에 세운다.
 
 **adapter 다섯의 모양.**
 
@@ -135,7 +141,7 @@ adapter마다 다른 설계는 이렇다. CLI 호출 이름은 reference에 있�
   - 다시 열 때 사람 메시지의 그림은 Claude와 같이 탭의 임시 폴더에 다시 써서 link로 싣는다.
   - lophn의 omp hook은 session switch·branch도 알려 `/new`·`/resume`·`/branch`·`/fork` 뒤의 새 id를 tracker가 안다.
 - **Antigravity**
-  - 사람이 설치한 `agy`의 내장 ACP server(`agy acp`)에 붙는다. ACP 쪽은 전송(NDJSON·프레임 상한·타임아웃·프로세스 그룹 종료) · 프로토콜 런타임(`initialize` 응답 구조 판별·replay 게이트·mid-turn steer 레인) · `AntigravityDialect` · 상태 투영의 4계층으로 나누고, `antigravity` adapter는 그 위의 얇은 연결이다. ACP session id가 TUI의 conversation id라 `agy --conversation <id>`로 같은 대화를 TUI에서 잇는다. 대화는 agy 자신의 `~/.gemini/antigravity-cli/`에 있다.
+  - 사람이 설치한 `agy`의 내장 ACP server(`agy acp`)에 붙는다. ACP 쪽은 전송(NDJSON·프레임 상한·타임아웃·프로세스 그룹 종료) · 프로토콜 런타임(`initialize` 응답 구조 판별·replay 게이트·mid-turn steer 레인) · 방언 · 상태 투영의 4계층으로 나눈다. 그 위에 adapter 하나를 짓는 ACP helper(restart, 전역 catalog, Ctrl+C로 TUI 끄기)를 plugin의 ACP harness와 같이 쓰고, `antigravity` adapter는 그 helper에 agy 방언(표준 ACP 방언 위에 agy만 다른 곳을 덮은 것)을 준 것이다. ACP session id가 TUI의 conversation id라 `agy --conversation <id>`로 같은 대화를 TUI에서 잇는다. 대화는 agy 자신의 `~/.gemini/antigravity-cli/`에 있다.
   - restart다. agy process 둘이 같은 대화를 열어도 오류 없이 서로의 변경을 보지 못하고, 둘이 같이 붙을 local server가 없다.
   - 없는 id로 `session/load`하면 agy가 오류 없이 빈 session을 연다. 그래서 다시 열기 전에 그 대화 file이 있는지 보고, 없으면(첫 메시지 전의 TUI) 새 session으로 연다.
   - `session/load` 중에는 라이브 갱신(`writing_streamed` 포함)을 내지 않고 완료 항목으로 메모리에 접는다. `agy acp`는 load 응답 뒤에도 과거 업데이트를 흘리므로 200ms 정적 대기(불완전 바이트 수신도 활동으로 간주)까지 모은 뒤 handle에 한 번에 commit해 `StateChanged{coding_sessions, id}`로 화면이 snapshot을 한 번 읽게 한다. 첫 live prompt 전까지 늦은 과거 대화 조각은 버리고 메타(config·명령·mode·usage·session_info)만 통과시킨다. 이미 상태를 가진 revive는 `session/resume`을 먼저 쓴다.
@@ -151,15 +157,15 @@ adapter마다 다른 설계는 이렇다. CLI 호출 이름은 reference에 있�
 
 ## 지키는 것
 
-1. **harness는 `claude`, `codex`, `opencode`, `omp`, `antigravity` 다섯이다.** 목록은 한 곳이고 터미널 함수와 adapter 표가 같은 목록을 쓴다. `antigravity`의 터미널 명령은 `agy`다.
-2. **handle 하나는 터미널 탭 하나다.** `id`(`win_…`)는 lophn session id가 아니다. `close()`는 탭과 extension이 같이 쓰는 한 길이고 두 번 불러도 `onClose`는 한 번이다.
+1. **내장 GUI harness는 `claude`, `codex`, `opencode`, `omp`, `antigravity` 다섯이고, GUI를 붙인 켜진 plugin harness가 더해진다.** 목록은 core의 harness 등록 한 곳이고 터미널 함수, adapter, runtime이 같은 등록을 쓴다. `antigravity`의 터미널 명령은 `agy`다. 승인 안 됨·바뀜·꺼짐·계약 판이 다른 plugin의 harness는 등록에 서지 않는다.
+2. **handle 하나는 터미널 탭 하나다.** `id`(`win_…`)는 lophn session id가 아니다. `close()`는 탭과 harness-gui가 같이 쓰는 한 길이고 두 번 불러도 `onClose`는 한 번이다.
 3. **handle은 접은 ACP 상태 하나만 쥔다.** 갱신과 글 조각은 쌓지 않는다. adapter는 화면이 붙기를 기다리지 않고 바로 publish한다. 붙는 쪽(core)은 snapshot을 먼저 받고 이어서 갱신을 받는다(늦게 붙어도 같은 상태). 갱신은 handle마다 20ms 동안 모아 한 번에 낸다.
 4. **탭의 view는 core가 메모리에 들고 저장하지 않는다.** 저장본에서 다시 만들어진 탭(다른 workspace에 갔다 옴, 창 다시 load, 앱을 다시 켬)은 `coding_sessions/list`에서 그 터미널의 view를 읽어 되찾는다. 탭을 다른 창으로 옮겨도 handle은 core에 있어 그대로다. core가 끝나면 PTY, CLI process, handle이 모두 끝나 남지 않는다.
 5. **TUI 끄기와 쳐 넣기는 core가 한다.** core는 PTY에 글을 쳐 넣고 이미 도는 shell이라 첫 출력을 기다리지 않는다. PTY host의 `signal` 요청은 foreground process group에 SIGINT·SIGTERM을 보낸다(Linux만, foreground가 shell이면 아무것도 안 한다). foreground가 끝난 것은 250ms마다 보는 foreground 변화로 안다(toggle이 이 간격만큼 기다린다). foreground 끝나기를 기다리는 한도는 5초이고 SIGKILL은 없다.
 6. **한 CLI session을 두 process가 동시에 쓰지 않는다.** restart handoff는 앞 process가 끝난 뒤에만 다음을 띄운다. 탭에 TUI가 보이면 adapter의 `start`는 `conflict`다.
 7. **adapter는 harness마다 하나이고 `Result`로 시작한다.** `start`가 실패하면 GUI view는 그대로 두고 오류를 실패한 turn으로 보인다. `start`나 그 앞의 TUI 끄기가 던져도(예상하지 못한 오류) handle을 빈 GUI로 두지 않고 `internal` 실패(credential을 가린 글)로 같게 보인다. 사람이 TUI로 넘기거나 탭을 닫는다.
-8. **extension은 `ctx`로만 닿는다**([extension.md](extension.md)). CLI는 `ctx.spawn`으로 띄우고 사람의 설정과 login을 그대로 쓴다. `harness-gui`는 `builtin: true` 내장 extension으로 core 기동 시 자동으로 activate되어 탭 요청 handler(`onTab`)를 건다. 아직 준비되지 않았으면(기동 중 등) `failed` / `unavailable`로 답한다.
-9. **CLI는 사람의 login shell env로 띄운다.** OS 서비스나 앱이 띄운 core의 env에는 사람의 shell 설정(nvm의 PATH, rc file의 API key)이 없다. login shell env는 core가 한 번 읽고 harness-gui가 아니라 extension spawner가 쓴다([extension.md](extension.md) 16). GUI 열기는 그 읽기가 끝나기를 기다리고, spawn이 login env < 탭 hook env < adapter가 넘긴 key 순서로 합친다. 상위 session 표지(`CLAUDE_CODE_ENTRYPOINT` 포함)는 지운다. 탭 hook env 덕에 GUI가 띄운 CLI의 hook도 같은 탭으로 와 상태 점이 맞는다. 같은 칸에 session 표지 `LOPHN_SESSION_ID=term:<탭>`도 실려 앱이 CLI의 process를 그 탭의 session에 잇는다(GUI가 띄운 CLI는 탭의 shell이 아니라 core(extension host)의 자식이라 shell pid로 찾을 수 없다). 앱이 보는 터미널 session 목록(`workspace-session.md`)은 GUI view의 탭을 handle의 ACP 상태(제목, CLI session id, turn 단계)로 채운다. core가 물려받은 표지는 지운다. CLI는 떼어 띄우고 process group째 끈다.
+8. **adapter와는 `harness.*` 메시지로만 닿는다.** 내장 다섯도 core 안 loopback으로 plugin harness와 같은 메시지의 두 끝을 지난다. CLI는 harness 쪽이 spawn으로 띄우고 사람의 설정과 login을 그대로 쓴다. 묻는 메시지마다 기한이 있고 넘기면 `unavailable`이다. harness-gui는 core 기동 때 함께 켜져 탭 요청 handler(`onTab`)를 건다. 아직 준비되지 않았으면(기동 중 등) `failed` / `unavailable`로 답한다.
+9. **CLI는 사람의 login shell env로 띄운다.** OS 서비스나 앱이 띄운 core의 env에는 사람의 shell 설정(nvm의 PATH, rc file의 API key)이 없다. login shell env는 core가 한 번 읽고 harness-gui가 아니라 core의 spawner가 쓴다(plugin backend도 같은 env에서 내부 이름을 뺀 것으로 뜬다). GUI 열기는 그 읽기가 끝나기를 기다리고, spawn이 login env < 탭 hook env < adapter가 넘긴 key 순서로 합친다. 상위 session 표지(`CLAUDE_CODE_ENTRYPOINT` 포함)는 지운다. 탭 hook env 덕에 GUI가 띄운 CLI의 hook도 같은 탭으로 와 상태 점이 맞는다. 같은 칸에 session 표지 `LOPHN_SESSION_ID=term:<탭>`도 실려 앱이 CLI의 process를 그 탭의 session에 잇는다(GUI가 띄운 CLI는 탭의 shell이 아니라 core나 plugin backend의 자식이라 shell pid로 찾을 수 없다). 앱이 보는 터미널 session 목록(`workspace-session.md`)은 GUI view의 탭을 handle의 ACP 상태(제목, CLI session id, turn 단계)로 채운다. core가 물려받은 표지는 지운다. CLI는 떼어 띄우고 process group째 끈다.
 10. **터미널 함수는 `--` 앞의 `--gui` flag를 가로챈다.** bash·zsh·fish와 PowerShell 7·5.1 시작 층의 `claude`·`codex`·`opencode`·`omp`·`agy` 함수는 `--` 앞에 `--gui` flag가 있으면 `--gui`만 뺀 나머지 인자를 `lophn hook <harness> lophn-gui -- <args...>`로 넘긴다. 아니면 인자를 그대로 원래 명령에 넘긴다. `lophn hook`은 resume 인자(`--resume`, `--conversation`, `resume <id>`, `-s`, `-r`)와 나머지 CLI flag(`args`)를 분리하고 친 곳의 cwd를 더해 그 탭의 hook socket으로 보낸다. id는 `[A-Za-z0-9._:-]` 200자까지다. PowerShell 함수는 profile 뒤에 읽고 사용자 alias·function·execution policy는 바꾸지 않는다. 터미널 env에서는 `LOPHN_*`가 빠지므로 lophn CLI 경로는 core가 시작 층 file을 쓸 때 넣는다. `lophn hook`은 stdin 앞의 BOM을 뗀다(PowerShell `$OutputEncoding`이 BOM 있는 UTF-8이면 파이프 글에 붙는다). Windows PowerShell 7·5.1에서 실기로 확인했다.
 11. **GUI view는 터미널 탭의 한 화면이고 접은 상태에서 한 번에 그린다.** 받은 snapshot에서 시작해 갱신 묶음을 접고, live 구간에서도 화면(desktop GUI 탭, lophn agent 탭, 폰)은 받은 `AcpUpdated`를 한 프레임 동안 모아 한 번에 접어 그린다(`AcpUpdated` 이벤트 모양은 그대로 둔다). 화면이 붙은 뒤에 snapshot이 오면(창 다시 load, replay 완료) 화면이 새로 읽는다. 지난 대화를 불러오는 `session/load` 중에는 라이브 `AcpUpdated`나 `writing_streamed`를 내지 않고 메모리에서 완료 항목으로 접은 뒤 handle에 한 번에 commit해 `StateChanged{coding_sessions, id}`로 화면이 snapshot을 한 번 읽게 한다. adapter는 `seq`를 1부터 빈틈없이 붙이고, 같은 탭에서 다른 CLI session으로 바꿀 때(resume)는 `session_reset`으로 접은 상태를 비운 뒤 다시 그린다.
 12. **GUI 동안 탭 이름은 ACP session 제목(없으면 harness 이름)이고 사람이 붙인 이름이 먼저다.** GUI 동안은 TUI가 터미널 제목을 알리지 않고 그 터미널의 마지막 OSC 제목은 shell prompt의 것이므로 쓰지 않는다. 제목은 탭의 GUI 제목 칸에 두고 GUI view일 때만 쓴다. TUI로 가거나 handle이 닫히면 지운다. 다른 workspace의 탭 줄(저장본이라 view가 없다)은 agent TUI가 foreground에 없으면 그 workspace가 저장한 이름을 OSC 제목보다 먼저 쓴다.
@@ -171,7 +177,7 @@ adapter마다 다른 설계는 이렇다. CLI 호출 이름은 reference에 있�
 18. **사람이 치지 않은 user 글은 받은 메시지다.** adapter는 `<lophn-call>`·`<lophn-reply>` tag(`from="human"`은 사람)와 lophn의 notice·reaction·step 꼬리표, Claude transcript의 `origin.kind`(human 밖: 다른 session)를 가려 `actor: "received"`, sender(`program`이나 이름만 있는 `agent`), `call`·`reply_to`로 그린다. live와 다시 열기가 같은 판정을 쓴다. Claude의 task 알림(background task가 끝났다는 user 글)은 live와 다시 열기 모두 줄로 그리지 않는다. steer 꼬리표는 사람 메시지로 남는다. 받은 메시지는 `origin`이 없어 rewind 시점이나 bookmark가 되지 않는다. Codex·OpenCode·omp·Antigravity는 출처 칸이 없어 tag만 본다. OpenCode는 다른 client(TUI, lophn)가 보낸 lophn call을 줄에 세우지 않고 들고 있다가 전달될 때 받은 메시지로 그린다. 모르는 꼴은 사람 메시지로 둔다. GUI source에는 `envelope` 읽기가 없어 보낸 쪽 chip은 이름만 보이고 열리지 않는다.
 19. **도는 중에 다음 turn으로 보낸 말은 대화에 보낸 말로 그리지 않는다.** 줄 끝의 "보내는 중" 항목으로 보이고 줄에 서면 거기서 보인다. 못 보냄·접수 확인 안 됨은 다시 보내기 단추가 있는 대화 줄에 남는다. 줄의 항목 옮기기와 turn 뒤 다시 보내기는 adapter들이 같이 쓰는 code 하나이고, 다시 넣기와 omp의 고치기만 harness마다 다르다.
 20. **"이 session 동안"은 그 CLI session 안에서만이다.** 사람의 설정 file에 쓰지 않는다. 영구가 되는 선택(always, execpolicy, network amendment)은 영구라고 적어 내놓는다. adapter는 사람의 CLI 설정을 바꾸지 않는다(Codex만 사람 설정이 full access일 때 정책을 덮는다).
-21. **GUI 안의 key는 그 CLI의 key다.** harness-gui manifest의 `contributes.keybindings`가 harness마다 keymap을 context `agentView:<harness>`에 낸다. GUI 탭은 바깥 `agentView` 안쪽에 `agentView:<harness>`를 달아, keymap이 agent 화면 기본 key보다 먼저이고 그 keymap의 Ctrl+글자 머리는 lophn 탭·창 key보다 먼저다. 동작은 공통 command(`agent.cycle-mode`, `agent.send-now`, `agent.queue`, `agent.rewind`, `agent.history-*`, `agent.background`, `agent.toggle-details`, `agent.clear-input`, `agent.interrupt`, `agent.newline`)이고 handler는 채팅 화면에 있다.
+21. **GUI 안의 key는 그 CLI의 key다.** 기본 단축키 표가 harness마다 keymap을 context `agentView:<harness>`에 낸다. GUI 탭은 바깥 `agentView` 안쪽에 `agentView:<harness>`를 달아, keymap이 agent 화면 기본 key보다 먼저이고 그 keymap의 Ctrl+글자 머리는 lophn 탭·창 key보다 먼저다. 동작은 공통 command(`agent.cycle-mode`, `agent.send-now`, `agent.queue`, `agent.rewind`, `agent.history-*`, `agent.background`, `agent.toggle-details`, `agent.clear-input`, `agent.interrupt`, `agent.newline`)이고 handler는 채팅 화면에 있다.
     - 같은 Shift+Tab이 Claude와 Antigravity에서는 mode, omp에서는 thinking 단계를 돈다(그 source의 mode). agy에서 Ctrl+R은 artifact review라 GUI에서 history 검색 key를 걸지 않는다.
     - Ctrl+C는 글을 골랐으면 복사, 입력칸에 글이 있으면 지우기, 비었고 turn이 돌면 멈추기다. Esc는 turn이 돌면 바로 멈추고, 쉬는 동안 Esc Esc(OpenCode는 `Ctrl+X U`)가 마지막 사람 메시지의 rewind를 연다.
     - 입력 history(↑↓)와 Ctrl+R 검색은 이 session에서 보낸 사람 메시지다(CLI history file은 읽지 않는다). Ctrl+R은 GUI에 focus가 있으면 늘 검색을 열어 창 Reload로 새지 않는다.
@@ -202,8 +208,9 @@ adapter마다 다른 설계는 이렇다. CLI 호출 이름은 reference에 있�
 ## 경계와 계약
 
 - **surface**: 입구는 CLI `lophn ui show|update`(route `ShowSurface`·`UpdateSurface`)이고 harness 탭의 session은 port `guiSurfaces`로 handle에 `post_surface`를 넘긴다. adapter 계약은 `<a2ui>` 블록을 surface로 바꾸고 단추 입력(`send.ui_action`)을 CLI 글로 바꾸는 것까지 포함한다. 모양과 규칙은 `ui-surface.md`.
-- **extension 계약**: 탭 요청은 extension이 건 `onTab` handler가 받는다(`gui`, 지난 session 읽기, rewind 미리보기). `ctx.acp.open`이 handle을 연다. 터미널 쪽은 `AcpTerminal`(그 탭의 harness, session id, 상태, cwd, 글 쳐 넣기, signal, foreground 끝남 구독)을 준다. 계약은 ACP session 계약([acp.md](acp.md))과 extension 계약([extension.md](extension.md))이다. `builtin: true` 내장 extension으로 설정 없이 늘 켜진다.
-- **adapter 계약**: harness마다 하나. 시작하면 run을 돌려준다(`Result`). 시작 때 cwd, resume id, handle, 탭 terminal, spawn, clock, ids를 받는다. adapter는 `handoff`(restart | shared)와 TUI를 끄는 길(`exitTui`)을 선언한다. run은 사람의 입력을 받고, session id를 알리고, TUI 명령(`tuiCommand`)과 도는 일(`running`)을 알리고, 멈춘다(`stop`). 지난 session 목록과 rewind 미리보기는 선택 읽기이고 없으면 `[]`·`null`이다.
+- **탭 요청 계약**: 탭 요청은 harness-gui가 건 `onTab` handler가 받는다(`gui`, 지난 session 읽기, rewind 미리보기). `acp.open`이 handle을 연다. 터미널 쪽은 `AcpTerminal`(그 탭의 harness, session id, 상태, cwd, 글 쳐 넣기, signal, foreground 끝남 구독)을 준다. 계약은 ACP session 계약([acp.md](acp.md))이다. 설정 없이 늘 켜진다.
+- **harness 등록**: core port 하나가 내장과 켜진 plugin harness를 같은 꼴(id, 이름, 주인, icon, 터미널 칸, GUI adapter, runtime)로 낸다. 창·폰·다른 컴퓨터는 `coding_agents/list`로 받는다. plugin이 붙고 떼는 것은 그 plugin의 backend 상태를 따른다([plugin.md](plugin.md)).
+- **adapter 계약**: harness마다 하나. plugin이 채우는 밖의 계약이라 plugin 계약 판(`PLUGIN_CONTRACT_VERSION`)을 따르고, process를 건너는 `harness.*` 메시지로 적혀 있다(core → harness: `harness.catalog`·`start`·`input`·`stop`·`sessions`·`rewind_preview`·`exit_tui`·`terminal` 등, harness → core: `harness.register`·`result`·`publish`·`commit`·`run`·`terminal_type`·`terminal_signal`·`write_image`). core가 동기로 읽는 run 값(session id, TUI 명령, 도는 일, carry)은 harness 쪽이 `harness.run`으로 밀어 둔다. 시작하면 run을 돌려준다(`Result`). 시작 때 cwd, resume id, handle, 탭 terminal, 그 실행에 얹는 env, spawn, clock, ids를 받는다. adapter는 `handoff`(restart | shared)와 TUI를 끄는 길(`exitTui`)을 선언한다. run은 사람의 입력을 받고, session id를 알리고, TUI 명령(`tuiCommand`)과 도는 일(`running`)을 알리고, 멈춘다(`stop`). 지난 session 목록과 rewind 미리보기는 선택 읽기이고 없으면 `[]`·`null`이다.
 - **화면의 route**: desktop 탭과 폰이 같이 쓴다. `coding_sessions/list|switch_plan|switch|open`, desktop만 `coding_sessions/cli_sessions|rewind_preview`, 기존 `acp/snapshot|send`, coding session의 `acp/tool_body|image_upload|image_read`, event `AcpUpdated`와 `StateChanged{coding_sessions}`. harness GUI만의 IPC channel은 없다(GUI 탭의 focus는 터미널 focus 표 `shell:terminal-focus`를 쓴다).
 - **터미널 hook**: 터미널 함수가 `lophn hook <harness> lophn-gui`로 `{resume}`을 보낸다. core의 hook ingress가 key로 터미널을 찾아 GUI로 넘긴다.
 - **ACP**: 채팅 화면은 ACP만 본다. 대화 밖 session 기능(model·mode, 명령, rewind, fork, compact, rename, `!`, resume, 사용량, 제목, toggle)도 ACP의 입력과 갱신이다. 입력 `send`, `set_model`, `set_mode`, `run_command`, `rewind`, `fork`, `compact`, `rename`, `set_toggle`, `use_role`, `run_shell`, `stop_shell`, `open_session`, `refresh_usage`, `stop_child`, `steer_child`, `stop_task`, `background_tool`, 갱신 `session_changed`, `session_reset`, `command_output`, `child_update`, `tasks_changed`, `plan_changed`, `hidden_added`·`hidden_restored`, `tool_detail_changed`, `origin_set`, `message_queued`·`message_taken`.
@@ -213,7 +220,7 @@ adapter마다 다른 설계는 이렇다. CLI 호출 이름은 reference에 있�
 ## 결정
 
 - **CLI 코어는 두고 화면만 바꾼다.** Claude·Codex 데스크톱이 같은 꼴이라 session·resume·설정은 CLI의 것을 쓴다. 그래서 lophn ledger에 기록하지 않고 lophn project가 아닌 폴더에서도 돈다. (사람, 2026-11-04 "CLI 화면을 대체하는 GUI")
-- **기능 묶음은 본체와 따로 켜는 extension이다.** 대다수에게 필요 없는 기능이다. (사람, 2026-11-04)
+- **기능 묶음은 본체와 따로 켜는 extension이다.** 대다수에게 필요 없는 기능이다. (사람, 2026-11-04) 아래 2026-11-20·21의 결정으로 뒤집혔다: harness-gui는 core의 내장이다.
 - **각 CLI의 공식 GUI 경계로 붙는다.** Claude Code는 Agent SDK, Codex는 `codex app-server`, OpenCode는 자기 server API, omp는 `omp --mode rpc-ui`, Antigravity는 `agy acp`다. TUI 화면을 긁지 않는다. (agent)
 - **GUI는 lophn 터미널 탭 안에서만 열고 친 그 탭이 GUI로 바뀐다.** 첫 판은 session 하나에 lophn 창 하나(agent)였는데 사람이 원한 것은 그 탭이 바뀌고 toggle되는 것이었다. lophn 밖 터미널과 Home workspace에서는 하지 않는다. (사람, 2026-11-05)
 - **같은 대화를 GUI와 TUI 사이에서 toggle한다.** Claude·omp·Antigravity는 process를 끄고 같은 session id로 다시 띄우며 modal로 알린다(사람, 2026-11-05). Codex·OpenCode는 탭 전용 server에 둘이 같이 붙는다(agent, 사람이 받음). 이유: 이 둘은 한 server에 client 여럿이 붙는 경계가 있어 끄지 않아도 된다.
@@ -225,7 +232,7 @@ adapter마다 다른 설계는 이렇다. CLI 호출 이름은 reference에 있�
 - **권한은 사람 설정을 따른다.** Codex는 thread마다 정책을 받고 full access를 금했으므로 `never`·`danger-full-access`일 때만 `on-request`·`workspace-write`로 덮는다. OpenCode의 권한은 사람이 쓴 규칙표라 adapter가 덮으면 사람의 규칙을 바꾸게 된다. Antigravity는 ACP mode에 bypass가 없어 사람이 TUI에서 직접 켠 `--dangerously-skip-permissions` flag만 TUI↔GUI 전환에서 그대로 이어 간다. 영구 규칙이 되는 선택은 영구라고 적어 내놓는다. (agent)
 - **"이 session 동안"은 그 CLI session 안이다.** Claude는 SDK 제안의 저장 위치를 session으로 바꾸고(그대로면 그 폴더의 local 설정 file에 영구), Codex는 `acceptForSession`, OpenCode는 session의 권한에만 넣는다. (agent)
 - **handle이 접은 상태를 쥔다.** adapter는 GUI view가 붙기를 기다리지 않고 바로 publish한다. 처음 판은 갱신을 모두 쌓아 붙을 때마다 하나씩 다시 보냈는데, 긴 session은 workspace를 오갈 때마다 멈췄고 TUI→GUI 때 대화가 한 줄씩 다시 그려졌다. emdash·t3code·happy가 모두 접은 상태와 snapshot, 묶은 갱신으로 같은 문제를 푼다. (사람이 써 보고 찾음)
-- **harness-gui는 본체에 기본으로 늘 켜지는 내장(`builtin: true`) extension이다.** 처음에는 opt-in extension으로 두고 꺼진 상태에서 Settings › Extensions를 여는 흐름(`TerminalGuiOff`, `extension-settings`, `extension_off`)을 두었으나, 터미널 탭의 채팅 전환과 폰 coding session이 기본 기능이 되며 별도 설치·켜기 단계와 꺼짐 상태 UI·event·intent를 모두 없앴다. `harness` extension은 계속 설정으로 켜고 끈다. (2026-11-20)
+- **harness-gui는 본체에 기본으로 늘 켜지는 내장(`builtin: true`) extension이다.** 처음에는 opt-in extension으로 두고 꺼진 상태에서 Settings › Extensions를 여는 흐름(`TerminalGuiOff`, `extension-settings`, `extension_off`)을 두었으나, 터미널 탭의 채팅 전환과 폰 coding session이 기본 기능이 되며 별도 설치·켜기 단계와 꺼짐 상태 UI·event·intent를 모두 없앴다. (2026-11-20) 뒤에 System Extension을 모두 걷어내며 `harness`도 설정 없는 내장이 되었다(2026-11-21).
 - **GUI 안의 CLI key는 lophn 탭·창 key보다 이긴다.** Ctrl+C는 글을 골랐으면 복사이고 아니면 CLI 동작이다. CLI key 설정 file은 읽지 않는다. (사람)
 - **Settings에서 바꾼 `agent.*` 키는 네 harness keymap을 함께 대신한다.** harness마다 따로 바꾸기는 하지 않는다. (agent)
 - **입력 history는 그 GUI session에서 보낸 사람 메시지다.** CLI history file은 읽지 않는다. (agent)
@@ -256,11 +263,12 @@ adapter마다 다른 설계는 이렇다. CLI 호출 이름은 reference에 있�
 - **transport는 `harness`를 그대로 쓰고 팀원은 `harness_gui` 표시가 붙은 ledger session이다.** 버린 안: 새 transport(Router와 화면이 한 벌 더). 표시는 재시작 뒤에도 headless host가 팀원 queue를 가져가지 않게 하려고 행에 둔다. `harness` check가 다섯을 받아야 해서 `sessions`를 다시 짰다. (agent)
 - **turn 자격은 file로 준다.** 오래 사는 CLI는 env가 띄울 때 정해진다. 자격 규칙(그 session·그 turn, turn 끝에 끝남)은 그대로다. 버린 안: session 수명의 env token(자격 모델이 바뀐다), MCP 길(CLI + skill 결정을 뒤집는다). (agent, spike)
 - **사람이 친 turn은 ledger turn 없이 자격만 낸다.** StartTurn은 입력 메시지가 있어야 하는데, 쓰면 사람이 친 글을 옮기거나 지어낸다. 자격에는 turn id만 있으면 된다. (agent)
-- **받은 메시지로 그리기는 extension 입구 한 곳에서 한다(`receivedSends`).** 다섯 adapter가 모두 send id를 message id로 쓴다. (agent)
+- **받은 메시지로 그리기는 harness-gui 입구 한 곳에서 한다(`receivedSends`).** 다섯 adapter가 모두 send id를 message id로 쓴다. (agent)
 - **답 못 한 call은 `receiver_ended`로 돌려준다.** 실패 이유 enum을 늘리려면 `agent_calls` 표를 다시 짜야 한다. (agent)
 - **팀원은 화면에서 터미널 탭으로만 보인다.** 화면을 구독하는 Bus가 팀원 session의 event를 거른다(`hidingSessions`). 버린 안: 화면 쪽에서 표시로 거르기(session store가 event로 줄을 세워 표시 없는 event가 새 줄을 만든다). (agent)
 - **project에서 부른 내장 coding agent는 GUI 탭 팀원으로 연다.** 사람이 지켜보고 끼어들 수 있다. Home·앱 workspace와 사람이 Agent 탭으로 연 session은 headless 그대로다. (agent)
-- **core가 coding agent CLI를 스스로 띄우는 것은 사람이 그것을 켰을 때뿐이다(lead, 2026-11-21).** 사람이 연 GUI 탭이 팀원인 것은 사람의 결정이지만, 사람이 없는 곳에 CLI를 띄우는 것은 headless와 같은 허락(`extensions.harness.enabled`)을 받는다.
+- **adapter 계약을 메시지로 다시 적고 닫힌 표를 등록으로 바꿨다(2026-11-30).** 이유: plugin이 harness를 붙이려면 계약이 process를 건너야 하고, 내장과 plugin이 같은 길을 타야 계약을 두 번 구현하지 않는다. 내장은 core 안 loopback이라 process 비용이 없고 loopback은 값을 검사하지 않는다(긴 replay가 느려진다. 검사는 plugin process의 경계에서 한다). antigravity는 plugin의 ACP harness와 같은 helper로 옮겨 그 helper의 첫 사용자가 되었다. 버린 안: ACP를 말하는 harness만 plugin에 열기. (사람: 계약 자체를 연다, agent: 모양)
+- **core가 coding agent CLI를 스스로 띄우는 것은 사람이 그것을 켰을 때뿐이다(lead, 2026-11-21).** 사람이 연 GUI 탭이 팀원인 것은 사람의 결정이지만, 사람이 없는 곳에 CLI를 띄우는 것은 headless와 같은 허락(`extensions.harness.enabled`)을 받는다. 그 설정은 System Extension과 같이 없어져 harness 실행은 core에 내장이다([coding-agent.md](coding-agent.md) 18).
 - **core가 연 탭은 project마다 일하는 것이 8개까지이고 할 일이 끝나면 닫는다(lead, 2026-11-21; 넘으면 줄 서고 열린 call·도는 step이 있으면 닫지 않는다, agent).** 팀(spawn)은 자기 상한이 있고 사람이 쓴 탭은 사람의 것이라 닫지 않는다.
 - **turn 자격은 누가 했는지를 남기는 것이지 가두는 것이 아니다(lead, 2026-11-21).** coding agent는 사람의 shell이라 변수를 지우면 사람 자격으로 control connect를 한다. headless도 같고 막지 않는다.
 - **call의 turn 중 사람의 steer는 그 turn을 사람의 것으로 바꾸지 않는다(lead, 2026-11-21).** 마지막 agent 글이 그대로 답이다.

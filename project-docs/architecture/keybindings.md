@@ -123,11 +123,11 @@ OS마다 따로 저장하고(macOS의 Cmd 조합을 Linux에 옮기면 뜻이 �
 - IPC `shell:shortcut`(main → renderer): payload는 binding id 글자 하나다. `desk.nth:3`처럼 arg를 실을 수 있어서 command 이름 목록을 따로 두지 않는다.
 - lophn(agent의 browser 호출, 멀리서 보기)이 page에 넣는 키는 그 page에만 간다. lophn이 넣은 키는 창 단축키·menu 단축키가 되지 않는다. 넣는 동안 그 page에 온 사람의 키는 사람이 그 page에 있지 않았으면 버린다(창 focus가 잠깐 그 page에 간 사이의 키). 창과는 IPC `shell:driver-input`(main → renderer, `{page, event: start|end|tab|person}`)과 `shell:driver-focus`(renderer → main, start의 답 `{page, person}`)로 주고받아 창이 사람의 focus를 지킨다(`browser-tab.md` 37).
 - main이 먼저 받는 키도 설정을 따른다. main은 core 설정의 사본에서 `shell.keybindings`의 이 OS 것을 읽어 같은 검사로 걸러 자기 표를 바꾼다. 설정이 바뀌면(Settings 화면, `lophn settings set`, agent) 다시 읽는다(`settings.md`). 창에서 main으로 키를 알리는 IPC는 없다.
-- 선언 설정 `shell.keybindings`: `{ mac?: {binding id → chord[]}, other?: {binding id → chord[]} }`. id 글자 ≤160, chord 글자 ≤64, id당 chord ≤4, 항목 ≤256(표 약 90줄에 앱 단축키가 더해지는 수). `core`가 저장하고, 바꿀 때 binding id와 chord 글자를 shell과 같은 규칙으로 검사해 모르는 id와 읽을 수 없는 chord를 거절한다. shell은 읽을 때 같은 규칙으로 틀린 줄만 버린다(손으로 고친 file). extension·앱 command도 같은 저장·같은 Settings 줄을 쓴다.
+- 선언 설정 `shell.keybindings`: `{ mac?: {binding id → chord[]}, other?: {binding id → chord[]} }`. id 글자 ≤160, chord 글자 ≤64, id당 chord ≤4, 항목 ≤256(표 약 90줄에 앱 단축키가 더해지는 수). `core`가 저장하고, 바꿀 때 binding id와 chord 글자를 shell과 같은 규칙으로 검사해 모르는 id와 읽을 수 없는 chord를 거절한다. shell은 읽을 때 같은 규칙으로 틀린 줄만 버린다(손으로 고친 file). plugin·앱 command도 같은 저장·같은 Settings 줄을 쓴다.
 - chord 글: 수정키(`Ctrl`·`Cmd`·`Alt`·`Shift`) `+` 물리 키 이름(`KeyX`, `Digit1`, `F5`, `Backquote`, `ArrowLeft`, `PageUp`, `Escape` …), 두 타는 공백 하나로 이은 것.
-- extension manifest `contributes`: `commands: [{name, title}]`, `keybindings: [{command, key: {other, mac?}, context?}]`. `ctx.commands.register`로 handler를 건다. 자세한 것은 [extension.md](extension.md).
+- plugin의 `command` 기여: `{id, title, key?: {other, mac?}, context?, where}`. command id는 `plugin.<plugin>.<id>`이고 handler는 plugin ui 입구의 export다. 창 command와 session 줄 menu(`where`)에 선다([plugin.md](plugin.md)).
 - 앱 선언 `keys`(`@lophn/declaration`)와 `@lophn/app-ui`의 `useCommand`. command id `app.<app id>.<name>`, context `app:<app id>`.
-- harness GUI의 keymap은 harness-gui manifest가 `contributes.keybindings`로 harness마다 낸다. 공통 `agent.*` command에 CLI 기본 key를 붙인다([harness-gui.md](harness-gui.md)).
+- harness GUI의 keymap은 기본 단축키 표가 harness마다 context `agentView:<harness>`에 낸다. 공통 `agent.*` command에 CLI 기본 key를 붙인다([harness-gui.md](harness-gui.md)).
 - DOM 속성: `data-key-context`(context 이름), `data-key-capture`(새 키를 받는 칸).
 
 ## 결정

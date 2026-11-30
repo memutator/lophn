@@ -2,7 +2,7 @@ id: multi-machine-wrap
 version: 0.23.75
 title: multi-machine 계획 여섯이 land한 뒤 context를 지금 코드에 맞추고 이슈를 거른다
 modules: []
-checked: [agents-md, tool-doctor, architecture-testing, architecture-agent-call, architecture-package, architecture-workspace-session, architecture-run, architecture-workflow, architecture-agent-definition, architecture-coding-agent, architecture-extension, architecture-terminal-agent, architecture-annotation, architecture-browser-tab, architecture-keybindings, architecture-artifact, architecture-ui-kit, architecture-appearance, tool-context-review, tool-worktree-prep, tool-e2e, tool-test-live, skill-sdk-note, skill-flows, skill-write-test, tool-check-sdk-notes, tool-package, tool-models-snapshot, skill-ui-design]
+checked: [agents-md, tool-doctor, architecture-testing, architecture-agent-call, architecture-package, architecture-workspace-session, architecture-run, architecture-workflow, architecture-agent-definition, architecture-coding-agent, architecture-plugin, architecture-terminal-agent, architecture-annotation, architecture-browser-tab, architecture-keybindings, architecture-artifact, architecture-ui-kit, architecture-appearance, tool-context-review, tool-worktree-prep, tool-e2e, tool-test-live, skill-sdk-note, skill-flows, skill-write-test, tool-check-sdk-notes, tool-package, tool-models-snapshot, skill-ui-design]
 change: |
   전: 계획 여섯(machine-identity, always-on, project-identity, desktop-remote, app-folder-sync, machine-update)의 lead가 자기 문서는 고쳤지만, 같은 boundary에 기대는 그 밖의 조각과 제품 문서는 옛 모양이었다.
   후:

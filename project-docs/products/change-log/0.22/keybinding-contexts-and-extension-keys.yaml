@@ -2,7 +2,7 @@ id: keybinding-contexts-and-extension-keys
 version: 0.22.0
 title: "단축키: key context, 연속 key, extension·앱 key, harness GUI의 CLI key"
 modules: [packages/shell/ipc, packages/shell/renderer, packages/shell/main, packages/shell/preload, packages/protocol, packages/core/apps, packages/core/main, packages/sdk]
-checked: [architecture-keybindings, architecture-extension, architecture-harness-gui, architecture-acp, architecture-app-call]
+checked: [architecture-keybindings, architecture-plugin, architecture-harness-gui, architecture-acp, architecture-app-call]
 change: |
   전: 단축키는 한 번 누름 하나였고 context가 없었다(터미널 예외는 DOM 짐작). command id는 닫힌 내장 목록이라 extension·앱은 key를 낼 수 없었다. composer Enter·Esc, 찾기, thread index, palette·Home, 북마크, 터미널 복사는 표 밖이라 바꿀 수 없었다. harness GUI의 key는 lophn 것뿐이었다.
   후:

@@ -1,6 +1,6 @@
 ---
 name: harness-gui
-description: lophn harness GUI(터미널 탭에서 `claude gui`·`codex gui`·`opencode gui`·`omp gui`로 여는 채팅 화면)를 고치거나 기능을 더할 때 쓴다. extension harness-gui의 adapter와 그 녹화·fixture, 탭 쪽 동작(toggle, 탭 이름, 되살리기), GUI가 쓰는 ACP session 기능을 바꿀 때, 사람이 GUI의 bug나 빠진 기능을 말했을 때.
+description: lophn harness GUI(터미널 탭에서 `claude gui`·`codex gui`·`opencode gui`·`omp gui`로 여는 채팅 화면)를 고치거나 기능을 더할 때 쓴다. core 안 harness-gui의 adapter(내장 다섯과 plugin harness가 같이 쓰는 `harness.*` 메시지 계약, ACP helper)와 그 녹화·fixture, 탭 쪽 동작(toggle, 탭 이름, 되살리기), GUI가 쓰는 ACP session 기능을 바꿀 때, 사람이 GUI의 bug나 빠진 기능을 말했을 때.
 ---
 
 # harness-gui
@@ -89,7 +89,7 @@ harness GUI는 사람이 설치한 CLI(Claude Code, Codex, OpenCode, omp, Antigr
   - root checkout에서는 먼저 `npm install`을 한다. Agent SDK가 없으면 build가 멈춘다.
   - worktree에서는 `ELECTRON_NO_SANDBOX=1 npm run dev`로 띄운다. worktree의 chrome-sandbox는 root 소유가 아니다.
   - 같은 data root로 이미 떠 있는 dev 앱이 있으면 `npm run dev`가 그 process를 죽인다(이슈 `node tools/records.ts issues --topic code-health`).
-  - adapter와 handle은 core 안 extension host에서 돈다. 앱 창만 다시 띄우면 옛 code가 그대로 돈다. adapter를 고쳤으면 core를 다시 띄운다(tray의 `Stop lophn`이나 `lophn core stop`. 도는 터미널과 GUI가 끝난다).
+  - adapter와 handle은 core 안에서 돈다(plugin harness의 adapter는 그 plugin의 backend process). 앱 창만 다시 띄우면 옛 code가 그대로 돈다. adapter를 고쳤으면 core를 다시 띄운다(tray의 `Stop lophn`이나 `lophn core stop`. 도는 터미널과 GUI가 끝난다).
 - **설치본**
   - `npm run package`를 돌리면 build/linux/lophn_<판>_amd64.deb가 나온다.
   - 판 번호가 같으면 apt가 설치를 건너뛴다. `sudo apt install --reinstall ./build/linux/lophn_<판>_amd64.deb`로 덮어쓴다.

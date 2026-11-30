@@ -1,7 +1,7 @@
 # tool extension: extension이 agent의 tool을 등록한다
 
 상태: 끝남(계획 agent-surface, 2026-11-08, changelog 0.22.0). 2026-11-08 사람이 방향을 냈고 planner가 정리했다.
-배경 문서: `project-docs/architecture/{extension,agent-definition,approval,coding-agent}.md`, `project-docs/products/roadmap/{command-surface,tool-lazy-loading}.md`. 비교: `../harness-lab/_report/tool-extension-architecture.md`(dsh, pi), `../harness-lab/_report/extension-systems-report.md:256`(Claude Code mod).
+배경 문서: `project-docs/architecture/{local-tool,agent-definition,approval,coding-agent}.md`, `project-docs/products/roadmap/{command-surface,tool-lazy-loading}.md`. 비교: `../harness-lab/_report/tool-extension-architecture.md`(dsh, pi), `../harness-lab/_report/extension-systems-report.md:256`(Claude Code mod).
 
 ## 사람의 말 (원문)
 
@@ -18,7 +18,7 @@
 
 ## 지금 코드
 
-shell extension (`project-docs/architecture/extension.md`)
+shell extension (걷어냄. 남은 기록은 `project-docs/architecture/local-tool.md`)
 - manifest `{id, name, description, version, entry, provides, contributes}`. `provides`는 설정 화면 표시용 `string[]`(`packages/protocol/extensions/manifest.ts:77`), `contributes`는 명령과 keybinding뿐이다.
 - entry는 shell main에서 켜졌을 때만 `require`하고 `activate(ctx)`한다. `ctx = {core, settings, spawn, acp, clock, ids, files, commands}`. `ctx.core.call`은 사람 권한으로 core route를 부른다(shell → core 한 방향).
 - 켜기 설정 `extensions.<id>.enabled`는 `packages/core/config/shell-settings.ts`에 id마다 정적으로 선언한다.

@@ -339,11 +339,20 @@ components:
       boundaries: [coding-agent, coding-agent-cli, coding-agent-harness-api, coding-agent-cli-interface]
       paths: [packages/core/lophn-agent/session/harness.ts, packages/core/main/daemon/wiring/harness.ts, packages/core/main/daemon/wiring/harness-runners.ts, packages/core/terminal-agents/background.ts, packages/core/terminal-agents/harness-catalog.ts, packages/protocol/lophn-agent/harness-host.ts, packages/protocol/acp/harness-catalog.ts, packages/protocol/coding-agent/credential-env.ts]
 
-  - id: architecture-extension
+  - id: architecture-plugin
     kind: doc
     roles: [planner, lead]
-    description: "본체와 따로 켜는 기능 묶음의 설계: manifest 선언, shell main 안에서 `ctx`로만 닿는 경계, 설정으로 켜고 끄고 지우기. 계약은 plugin-contract(계획 plugin이 끝날 때 이 문서를 plugin 문서로 다시 쓴다)."
-    path: project-docs/architecture/extension.md
+    description: "lophn 자체를 넓히는 plugin의 설계: 앱과 가르는 선과 두 주인, 선언과 계약 판, hash 승인과 켜고 끄기(끈 것이 이긴다), 승인 사본, slot registry와 꼴 다섯(더하는 자리와 바꾸는 대화 화면), 값만 내는 자리, backend process와 env, hook, lophn event 듣기, harness 등록과 메시지 계약, 실패 갈래(contract | plugin | host), 계약이 바뀔 때."
+    path: project-docs/architecture/plugin.md
+    change_reasons:
+      boundaries: [plugin-host, plugin, plugin-contract]
+      paths: [packages/core/plugins/, packages/protocol/plugins/, packages/shell/renderer/plugins/, packages/core/harness-registry/]
+
+  - id: architecture-local-tool
+    kind: doc
+    roles: [planner, lead]
+    description: "file 하나로 lophn agent에 native tool(`local__<name>`)을 더하는 설계: 세 층 `tools/` 발견, export 모양, `(realpath, sha256)` fail-closed 신뢰, 자식 process 격리와 내부 env 차단."
+    path: project-docs/architecture/local-tool.md
     change_reasons:
       paths: [packages/core/lophn-agent/tools/local-tools.ts, packages/core/lophn-agent/tools/local-tool-runner.ts]
       note: shell 전체가 아니라 이 경로가 바뀔 때만 본다(local tool은 module이 따로 없어 boundary로 걸면 core 변경마다 걸린다).

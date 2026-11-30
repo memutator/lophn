@@ -384,7 +384,7 @@ areas:
       - extension 켜기, 끄기, load
       - appearance, 언어
     read:
-      - architecture/extension.md
+      - architecture/plugin.md
       - architecture/appearance.md
       - architecture/platform.md
       - packages/shell/main/desktop/
@@ -457,7 +457,7 @@ areas:
       - plugin hook 묻기
       - plugin event 전달
     read:
-      - architecture/extension.md
+      - architecture/plugin.md
       - architecture/event.md
       - products/roadmap/plugin.md
       - packages/protocol/plugins/

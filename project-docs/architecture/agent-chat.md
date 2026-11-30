@@ -63,6 +63,13 @@ agent chat 화면(Home·project·앱 workspace 창의 Agent 탭)이 대화를 �
 - 보낸 말 하나의 전달 상태: 보내는 중, 접수됨, 못 보냄, 접수 확인 안 됨(결과를 모르면 다시 보내기보다 접수 조회를 먼저 낸다), 다른 기기에서 바뀜. 보내기는 이 화면이 아는 마지막 사람 메시지(`seen`. 대화와 다음 turn 줄의 마지막 사람 메시지, 아니면 접수됐지만 아직 대화에 오지 않은 자기 메시지. 대화의 첫 snapshot을 받기 전에는 싣지 않는다)를 싣고, core가 그 뒤의 다른 사람 메시지로 거절하면(`conflict`, `details.reason: "changed_elsewhere"`, `acp.md`) 쓴 글과 첨부를 입력칸에 두고 "This conversation changed on another device. Read the new messages, then send again." 한 줄을 보이며 대화를 다시 읽는다. 연결이 없으면 `unavailable`이고 쓴 글이 남는다(꺼진 기계에 맡겨 두는 queue는 없다). coding agent(harness) session은 이 검사가 없다.
 - shell mode: capability `shell`이 켜져 있고 입력이 `!`로 시작하면 입력칸이 shell mode가 된다.
 
+### 화면의 조립
+
+대화 화면은 창의 slot registry로 조립되어 있고([plugin.md](plugin.md)), 내장 부분도 등록이다. lophn agent 대화와 harness GUI가 같은 slot을 쓰므로 plugin component 하나가 둘 다에 선다.
+- 틀의 list slot 넷: 머리 단추, 입력창 위 dock card, composer pill, 아래 상태 줄. 내장 항목(Steps, Goal·Todo·Running·Waiting·Queue, model·계정·toggle·mode, 사용량)도 등록이고 내장 priority가 plugin이 설 자리를 정한다. plugin은 component나 값(자리마다 부품을 좁힌 A2UI surface)을 세운다.
+- 줄의 slot 넷: 메시지 줄(chain, 사람·agent로 거른다), 메시지 본문(wrap), tool 줄(tool 이름으로 keyed), surface 줄(`ui_surface`·`harness_widget`로 keyed). plugin이 받는 값은 그 줄의 ACP 항목 그대로이고, 다음 등록(`next`)을 그리면 그 줄의 내장 그림이 선다. 이어진 tool 묶음은 plugin이 앞선 tool의 call만 혼자 slot 줄로 뺀다.
+- plugin 등록이 넘어지면 그 자리만 내장으로 돌아간다. 아직 session이 없는 새 대화, 흘러나오는 글, 확정되지 않은 보낸 말에는 내장만 선다. 폰의 대화 화면은 내장 그대로다.
+
 ## 지키는 것
 
 secret
@@ -123,6 +130,7 @@ secret
 - 저장: thread bookmark는 shell main만 `<data root>/shell/thread-bookmarks.json`(`{[session key]: [{message, at}]}`)에 줄 세운 원자 쓰기로 쓰고 깨진 file은 덮지 않는다. session key는 lophn이면 `ses_…`, harness면 `<harness>:<cli_session>`이고 message key는 lophn이면 ACP message id, harness면 `origin`이라 `origin`이 null인 harness 메시지는 bookmark할 수 없다. 화면은 preload `lophnThreadBookmarks`(list, set, onChanged)로 읽고 쓴다.
 - CSP: shell 화면은 `img-src 'self' data: blob:`이고 wasm·eval을 허용하지 않는다. 창 navigation은 `lophn-shell://desktop` 안으로만 간다.
 - source: lophn agent 대화는 core의 ACP를 읽고, harness 대화는 [harness-gui.md](harness-gui.md)의 adapter가 같은 ACP로 낸다.
+- slot: `conversation.message`, `conversation.message_body`, `conversation.tool_row`, `conversation.surface_row`, `conversation.header_button`, `conversation.dock_card`, `conversation.composer_pill`, `conversation.status_item`. 받는 값과 꼴은 plugin 계약이다([plugin.md](plugin.md)).
 
 ## 결정
 
@@ -150,6 +158,7 @@ secret
 - 대화 밖 session 기능은 ACP의 입력과 갱신이고 화면은 capability 검사로 칸을 가린다(첫 판의 `external` 숨김을 바꿈). (사람, 2026-11-05)
 - 대화를 가상화하고 글 조각 묶음은 약 40ms로 한다. 이유: 긴 대화에서 글 조각마다 모든 markdown이 다시 그려져 streaming·입력이 끊겼다. 참고: Claude·Codex·omp desktop 앱의 throttle(걸린 timer를 지우지 않음). (사람이 끊김을 말함, agent가 측정하며 고침)
 - 보내면 따라가기를 켜고 맨 아래로 가며, 대화는 key로도 scroll한다(`agent.scroll-*`). 이유: 올려 읽다 보낸 메시지가 화면 밖에 붙거나 mouse 없이 긴 대화를 읽지 못했다. harness GUI를 CLI 대신 쓰는 사람이 가장 먼저 느낀다. PageUp·PageDown은 tab·pane key와 겹치지 않는다. (agent)
+- 대화 화면을 slot으로 다시 조립했다(2026-11-30). 이유: plugin이 메시지 줄과 tool 줄까지 바꾸게 하려면 내장 부분이 plugin과 같은 등록으로 서야 한다(DSH의 꼴). 다시 조립한 화면은 이것 하나이고 다른 화면은 더하는 자리만 연다. 내장 줄은 handler와 묶음 상태를 많이 받아 plugin이 받는 값과 같은 props로 줄 수 없어, 줄의 내장 그림을 그 줄 안에 두고 내장 등록이 그것을 낸다. (사람: 대화 화면을 바꾸게 한다, agent: 모양)
 
 ## 열린 것
 

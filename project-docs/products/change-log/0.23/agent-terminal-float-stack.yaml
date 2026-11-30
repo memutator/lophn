@@ -1,5 +1,5 @@
 id: agent-terminal-float-stack
-version: 0.23.209
+version: 0.23.211
 title: agent 터미널이 보이는 칸 크기를 따르고 login link가 agent의 browser 탭으로 오며, float은 모두 창의 것이 되고 탭 줄 bar·stack·끌어 놓기를 가진다
 platform_note: none
 modules: [packages/design, packages/protocol, packages/core/lophn-agent, packages/core/terminals, packages/core/terminal-agents, packages/core/host-queue, packages/core/main, packages/cli, packages/shell/renderer, packages/shell/main, packages/shell/ipc]

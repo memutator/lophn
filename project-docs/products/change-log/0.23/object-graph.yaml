@@ -1,5 +1,5 @@
 id: object-graph
-version: 0.23.207
+version: 0.23.209
 title: object 사이의 참조와 수명을 object graph 한 module이 선언으로 돌리고, agent memory를 ledger 항목으로 옮기며, 설정 내보내기가 기대는 것을 같이 싣고 알린다
 platform_note: memory-entries
 modules: [packages/protocol, packages/protocol/objects, packages/core/object-graph, packages/core/main, packages/core/storage, packages/core/apps, packages/core/lophn-agent, packages/core/agent-workspaces, packages/core/jobs, packages/core/workflows, packages/core/projects, packages/core/router, packages/core/approvals, packages/core/config, packages/core/follow-ups, packages/core/harness-accounts, packages/core/runs, packages/core/terminal-agents, packages/core/folder, packages/cli, packages/shell/main, packages/shell/ipc, packages/shell/preload, packages/shell/renderer, packages/sdk, packages/design]

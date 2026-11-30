@@ -1,6 +1,6 @@
 # Attaching a coding-agent CLI
 
-A `harness` contribution tells lophn about a coding-agent CLI. The attached harness stands next to lophn's own: a terminal tab running its command is recognised (name, icon, state dot, notifications), `<command> gui` opens the chat screen for it, and it is listed where an agent's runtime is chosen. Its id for lophn is `plugin.<plugin id>.<contribution id>`.
+A `harness` contribution tells lophn about a coding-agent CLI. The attached harness stands next to lophn's own: a terminal tab running its command is recognised (name, icon, state dot, notifications), `<command> --gui` opens the chat screen for it, and it is listed where an agent's runtime is chosen. Its id for lophn is `plugin.<plugin id>.<contribution id>`.
 
 Pick the shallowest depth that does the job:
 
@@ -42,7 +42,7 @@ This is a working plugin: the declaration of a stand-in CLI that answers over AC
 - `gui.acp.command`: argv that starts the ACP server; an argument that starts with `./` is a file in the plugin folder (as approved). The first element must be a program on the person's PATH (`node`, the CLI itself): files in a plugin have no executable bit.
 - `runtime`: true when agents may run through this harness; it relies on a `gui`.
 - Every `terminal` key is required (use the empty values above). Fields:
-  - `commands`: executable names on PATH; the first is the TUI command (`<commands[0]> gui` opens the chat).
+  - `commands`: executable names on PATH; the first is the TUI command (`<commands[0]> --gui` opens the chat).
   - `process`: how to recognise the CLI as the foreground process when its name differs: `names`, `versioned` (prefixes like `qodercli-1.2.3`), `packages` (path pieces of a node/bun script), `code` (a marker in `python -c`).
   - `version_probe`: `{ "argv": ["--version"] }` or null.
   - `interrupt_keys`: keys that cancel a running turn, `escape` and/or `ctrl-c`. Leave empty when the CLI reports interrupts through its hook.
@@ -107,6 +107,6 @@ host.harness.register("my-cli", {
 ## Trying it
 
 1. Write the plugin, `lophn plugin reload <id>`, ask the person to approve.
-2. In a terminal tab the person types `<command> gui` (or runs the CLI and toggles the GUI) to open the chat.
+2. In a terminal tab the person types `<command> --gui` (or runs the CLI and toggles the GUI) to open the chat.
 3. Read `lophn plugin failures <id>` and `lophn plugin logs <id>`. Failures of a harness carry `place` `harness:<contribution id>`; a backend that stops detaches the harness, and its open chats show the turn as ended with "plugin <id> stopped".
 - The CLI must be installed on this computer. A harness plugin is useful only on computers that have the CLI.

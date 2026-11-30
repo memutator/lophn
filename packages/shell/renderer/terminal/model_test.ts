@@ -3,7 +3,8 @@ import { test } from "node:test";
 
 import { idSchema } from "../../../protocol/base/ids.ts";
 import { guiSessionId } from "../../../protocol/lophn-agent/session-tag.ts";
-import { terminalName } from "./model.ts";
+import type { TabItem } from "../workspace/model.ts";
+import { harnessOf, terminalName } from "./model.ts";
 
 // 여러 번 고친 bug: 이름의 출처(GUI 제목, 터미널 제목)가 잠깐 사라진 순간 탭이 자동 이름(project 이름)으로 떨어지고,
 // 그 순간의 저장이 기억해 둔 이름까지 지웠다.
@@ -97,4 +98,17 @@ test("GUI 화면의 session id는 ACP 입력의 session 검사를 통과한다",
   const session = guiSessionId("trm_01hzx3k4m5n6p7q8r9s0t1v2w3");
   assert.equal(session, "ses_01hzx3k4m5n6p7q8r9s0t1v2w3");
   assert.ok(idSchema("ses").safeParse(session).success);
+});
+
+// 창을 통째로 죽인 bug: plugin harness id(`plugin.<plugin>.<id>`)를 탭이 못 읽어 harness 맞추는 effect가 끝없이 돌았다.
+test("a tab reads back a plugin harness id it was given", () => {
+  const tab = (harness: string): TabItem => ({
+    key: "t1",
+    kind: "terminal",
+    title: "t",
+    fields: { harness },
+  });
+  assert.equal(harnessOf(tab("plugin.demo.agent")), "plugin.demo.agent");
+  assert.equal(harnessOf(tab("claude")), "claude");
+  assert.equal(harnessOf(tab("../x")), null);
 });

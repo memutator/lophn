@@ -5,6 +5,8 @@ import type {
   TerminalOutput,
   TerminalRuntime,
 } from "../../../protocol/coding-agent/terminals.ts";
+import { harnessIdSchema } from "../../../protocol/coding-agent/harness-id.ts";
+import type { TabItem } from "../workspace/model.ts";
 
 /** 시작하지 않고 멈춘 이유. 다른 폴더로 대신 시작하지 않는다. */
 export type Refusal =
@@ -262,4 +264,12 @@ export function terminalName(input: {
         ? remembered
         : next,
   };
+}
+
+/** 이 탭에서 coding agent가 돈 적이 있으면 그 harness id(내장이나 plugin의 id). */
+export function harnessOf(tab: TabItem): string | null {
+  const harness = tab.fields?.harness;
+  return harnessIdSchema.safeParse(harness).success
+    ? (harness as string)
+    : null;
 }

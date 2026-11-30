@@ -273,14 +273,6 @@ function personOf(tab: TabItem): string | null {
   return typeof name === "string" && name.length > 0 ? name : null;
 }
 
-/** 이 탭에서 coding agent가 돈 적이 있으면 그 harness id. */
-export function harnessOf(tab: TabItem): string | null {
-  const harness = tab.fields?.harness;
-  return typeof harness === "string" && /^[a-z0-9_-]{1,64}$/.test(harness)
-    ? harness
-    : null;
-}
-
 function autoOf(tab: TabItem): string {
   const auto = tab.fields?.auto;
   return typeof auto === "string" ? auto : tab.title;

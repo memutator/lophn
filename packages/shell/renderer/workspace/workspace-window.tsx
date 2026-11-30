@@ -219,6 +219,7 @@ import { Taskbar } from "../shell/taskbar/taskbar.tsx";
 import { TrayHost } from "../shell/tray/tray.tsx";
 import { useMachineLists } from "../shell/use-left-sidebar.ts";
 import { type TerminalDeps, terminalLive } from "../terminal/deps.ts";
+import { harnessOf } from "../terminal/model.ts";
 import { isLiveAgent } from "../terminal/store.ts";
 import {
   instanceTitle,
@@ -271,7 +272,6 @@ import { openProjectSettings } from "./kinds/project-settings.tsx";
 import { tabKindOf } from "./kinds/registry.ts";
 import { openSearchShortcut } from "./kinds/search.tsx";
 import {
-  harnessOf,
   openTerminal as openTerminalTab,
   syncTerminalTab,
   terminalRefOf,

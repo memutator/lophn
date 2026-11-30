@@ -1,6 +1,7 @@
 id: codex-tui-command-recursion
 version: 0.23.217
 title: Codex GUI 탭에서 첫 메시지 전에 갱신이 와도 core가 죽지 않는다
+platform_note: none
 modules: [packages/core/harness-gui, packages/protocol]
 change: |
   전: shared run은 publish마다 `tuiCommand()`가 읽히는데, Codex의 `tuiCommand()`가 알림을 publish해 끝없이 돌았다.

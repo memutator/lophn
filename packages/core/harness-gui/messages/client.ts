@@ -10,6 +10,7 @@ import type {
   HarnessGuiAdapter,
   HarnessGuiCarry,
   HarnessGuiRun,
+  MentionCandidate,
 } from "../../../protocol/acp/mod.ts";
 import {
   HARNESS_ASK_MS,
@@ -196,6 +197,9 @@ export function harnessClient(
       ...(info.capabilities.rewind_preview
         ? { rewindPreview: true as const }
         : {}),
+      ...(info.capabilities.mention_items
+        ? { mentionItems: true as const }
+        : {}),
     },
     fetchCatalog: (options) =>
       question<HarnessCatalogResult>(
@@ -298,6 +302,19 @@ export function harnessClient(
                 );
                 if (!answer.ok) throw new Error(answer.error.message);
                 return answer.value;
+              },
+            }
+          : {}),
+        ...(info.capabilities.mention_items
+          ? {
+              async mentionItems(query: string, limit: number) {
+                const answer = await question<{ items: MentionCandidate[] }>(
+                  endpoint.ask(
+                    { type: "harness.mention_items", run, query, limit },
+                    HARNESS_ASK_MS.mention_items,
+                  ),
+                );
+                return answer.ok ? answer.value.items : [];
               },
             }
           : {}),

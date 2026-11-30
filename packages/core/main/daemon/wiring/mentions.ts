@@ -1,7 +1,10 @@
 // `@` 언급 후보 찾기(`mentions/search`). 모든 session(lophn agent, harness GUI 탭, 다른 컴퓨터의 창)이
 // 같은 이름 찾기를 쓴다. data root 아래 폴더(skills, tools, artifacts, workflows, plugins)는 후보에서 뺀다.
 import { type Clock, err, ok, type Result } from "../../../../base/mod.ts";
-import { mentionsSearch } from "../../../../protocol/acp/mentions.ts";
+import {
+  type MentionCandidate,
+  mentionsSearch,
+} from "../../../../protocol/acp/mentions.ts";
 import type { Workspace } from "../../../../protocol/lophn-agent/workspaces.ts";
 import {
   appExists,
@@ -26,6 +29,12 @@ import type { WiringFactory } from "./context.ts";
 export type MentionsSearchDeps = {
   // harness 탭 session(`ses_<터미널 ULID>`)의 cwd. 그 탭이 없으면 undefined다.
   codingCwd(session: string): string | null | undefined;
+  // harness 탭 session의 CLI 항목 후보. 없는 탭이면 not_found다.
+  codingMentionItems(
+    session: string,
+    query: string,
+    limit: number,
+  ): Promise<Result<{ candidates: MentionCandidate[] }>>;
   // lophn session의 폴더 목록(data root 안의 폴더가 섞여 있을 수 있다). 없는 session이면 null이다.
   sessionFolders(session: string): Result<readonly string[] | null>;
   // 첫 말 전 새 lophn 대화의 workspace 폴더 목록. 없는 project·앱이면 null, Home(null)은 빈 목록이다.
@@ -57,6 +66,19 @@ export function createMentionsSearchHandler(
       scopeKey = `session:${data.session}`;
       const cwd = deps.codingCwd(data.session);
       if (cwd !== undefined) {
+        if (data.source === "cli") {
+          const found = await deps.codingMentionItems(
+            data.session,
+            data.query,
+            data.limit,
+          );
+          if (!found.ok) {
+            return found.error.code === "not_found"
+              ? found
+              : ok({ candidates: [] });
+          }
+          return found;
+        }
         rawFolders = cwd === null || cwd === "" ? [] : [cwd];
       } else {
         const found = deps.sessionFolders(data.session);
@@ -64,10 +86,10 @@ export function createMentionsSearchHandler(
         if (found.value === null) {
           return err({ code: "not_found", message: "session not found" });
         }
+        if (data.source === "cli") {
+          return ok({ candidates: [] });
+        }
         rawFolders = found.value;
-      }
-      if (data.source === "cli") {
-        return ok({ candidates: [] });
       }
     } else {
       scopeKey =
@@ -123,6 +145,9 @@ export const mentionsWiring: WiringFactory = () => ({
           .list()
           .find((one) => one.session === session);
         return row === undefined ? undefined : row.cwd;
+      },
+      codingMentionItems(session, query, limit) {
+        return ctx.terminalAgents.coding.mentionItems(session, query, limit);
       },
       sessionFolders(session) {
         return ledgerSnapshot(ctx.ledgerPath, (lookup) => {

@@ -375,7 +375,7 @@ flows:
     code: [packages/core/plugins/harness/bridge.ts, packages/core/plugins/harness/host.ts, packages/core/plugins/harness/acp.ts, packages/core/plugins/harness/spawn.ts, packages/core/plugins/backend-host.ts, packages/core/harness-gui/acp-client/harness.ts, packages/core/harness-gui/acp-client/standard-dialect.ts, packages/core/main/daemon/wiring/plugins.ts]
     steps:
       - "plugin 목록과 backend 상태가 바뀔 때마다 켜진(on) plugin의 `harness` 기여 가운데 GUI를 선언한 것을 등록의 adapter에 맞춘다. 길은 선언이 정한다: `gui.acp.dialect: false`는 backend 없이 core가 표준 ACP helper(`createAcpHarness`와 `createStandardDialect`)로 붙이고(승인한 사본에서 `./`로 시작하는 명령 인자를 푼다), `gui.adapter`와 `gui.acp.dialect: true`는 backend가 `host.harness.register`·`host.harness.acp`로 채운 adapter를 `harness.register` 메시지로 알려 붙인다."
-      - "backend의 harness 메시지는 `harness.*` 계약 그대로 `harnessClient`가 받는다. plugin마다 harness마다 client가 따로라 한 plugin의 backend가 보낸 메시지는 그 plugin이 연 run에만 닿는다. plugin이 돌려준 catalog·session 목록·rewind 결과는 schema로 검사하고 틀리면 `contract`/`result_invalid`(place `harness:<기여 id>`)를 남긴다. start가 기한을 넘기면 `harness.stop`으로 늦게 뜬 CLI를 세운다."
+      - "backend의 harness 메시지는 `harness.*` 계약 그대로 `harnessClient`가 받는다. plugin마다 harness마다 client가 따로라 한 plugin의 backend가 보낸 메시지는 그 plugin이 연 run에만 닿는다. plugin이 돌려준 catalog·session 목록·rewind·mention_items 결과는 schema로 검사하고 틀리면 `contract`/`result_invalid`(place `harness:<기여 id>`)를 남긴다. start가 기한을 넘기면 `harness.stop`으로 늦게 뜬 CLI를 세운다."
       - "선언하지 않은 id, `gui`가 맞지 않는 id(`dialect: false`인데 register 등), 다른 plugin의 이름의 register는 붙지 않고 `contract`/`declaration_invalid`(place `harness:<id>`) 한 줄이 남는다."
       - "plugin이 `on`이 아니게 되거나 hash가 바뀌거나 backend가 멈추거나 죽으면 adapter를 뗀다. 열린 run에는 \"plugin <id> stopped\"로 끝난 turn이 보이고 handle은 열어 둔다."
     outcomes:

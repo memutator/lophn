@@ -25,6 +25,7 @@ import type {
   CliSpawn,
   HarnessCatalogResult,
   HarnessLaunchConfig,
+  MentionCandidate,
 } from "../../protocol/acp/mod.ts";
 import { EMPTY_ACP_STATE, reduceAcp } from "../../protocol/acp/reduce.ts";
 import type {
@@ -60,8 +61,10 @@ import {
 } from "./a2ui-blocks.ts";
 import {
   cliText,
+  filterMentionCandidates,
   type FoundMention,
-  PLAIN_MENTION_FORM,
+  isMentionBoundary,
+  type MentionForm,
   recoverMentions,
 } from "./mentions.ts";
 import { resendQueue, swapQueued } from "./queue.ts";
@@ -257,16 +260,59 @@ function formatChangeDiff(
   return `@@ -0,0 +1,${lines.length} @@\n${lines.map((line) => `+${line}`).join("\n")}`;
 }
 
-// 사람 메시지 → UserInput. file 언급과 file chip(`file://` resource_link)은 mention이고, 내용 첨부는 머리 줄로 감싼다.
-// 앱 context(`resource`)는 글 그대로다. 이미지는 blob hash뿐이라 넘기지 못한다.
-export function inputOf(content: readonly ContentBlock[]): J[] {
-  const built = cliText(content, PLAIN_MENTION_FORM);
-  const mentions: J[] = [
-    ...built.ranges.map((range) => ({
-      type: "mention",
-      name: range.mention.name,
-      path: range.mention.id,
-    })),
+// Codex `connectors::connector_name_slug`와 같은 규칙: ASCII 글자·숫자는 소문자, 나머지는 `-`, 앞뒤 `-` 제거.
+function appSlug(name: string): string {
+  const normalized = [...name]
+    .map((ch) => (/[A-Za-z0-9]/.test(ch) ? ch.toLowerCase() : "-"))
+    .join("")
+    .replace(/^-+|-+$/g, "");
+  return normalized === "" ? "app" : normalized;
+}
+
+const CODEX_MENTION_FORM: MentionForm = {
+  spaceBefore: true,
+  wrap: () => ({ open: "", close: "" }),
+  wrapCli(mention) {
+    if (mention.kind === "skill" || mention.kind === "app") {
+      return { open: "$", close: "" };
+    }
+    return null;
+  },
+};
+
+// 사람 메시지 → UserInput. file 언급과 file chip(`file://` resource_link)은 mention, skill·app은 `$`와 그 item이고,
+// 내용 첨부는 머리 줄로 감싼다. 앱 context(`resource`)는 글 그대로다. 이미지는 blob hash뿐이라 넘기지 못한다.
+export function inputOf(
+  content: readonly ContentBlock[],
+  appNames?: ReadonlyMap<string, string>,
+): J[] {
+  const built = cliText(content, CODEX_MENTION_FORM);
+  const items: J[] = [
+    ...built.ranges.flatMap((range): J[] => {
+      const { mention } = range;
+      if (mention.source === "file") {
+        return [{ type: "mention", name: mention.name, path: mention.id }];
+      }
+      if (mention.source === "cli" && mention.kind === "skill") {
+        const path = mention.id.startsWith("skill:")
+          ? mention.id.slice("skill:".length)
+          : mention.id;
+        return [{ type: "skill", name: mention.name, path }];
+      }
+      if (mention.source === "cli" && mention.kind === "app") {
+        const id = mention.id.startsWith("app:")
+          ? mention.id.slice("app:".length)
+          : mention.id;
+        return [
+          {
+            type: "mention",
+            name: appNames?.get(id) ?? mention.name,
+            path: `app://${id}`,
+          },
+        ];
+      }
+      return [];
+    }),
     ...content.flatMap((block) =>
       block.type === "resource_link" && block.uri.startsWith("file://")
         ? [
@@ -280,10 +326,10 @@ export function inputOf(content: readonly ContentBlock[]): J[] {
     ),
   ];
   return [
-    ...(built.text === "" && mentions.length > 0
+    ...(built.text === "" && items.length > 0
       ? []
       : [{ type: "text", text: built.text, text_elements: [] }]),
-    ...mentions,
+    ...items,
   ];
 }
 
@@ -303,11 +349,38 @@ function findFreeRange(
   }
 }
 
+const TOKEN_CONTINUE = /[A-Za-z0-9_-]/;
+
+function findFreeTokenRange(
+  text: string,
+  token: string,
+  taken: readonly { start: number; end: number }[],
+): number {
+  if (token === "") return -1;
+  for (let from = 0; ; ) {
+    const at = text.indexOf(token, from);
+    if (at < 0) return -1;
+    const end = at + token.length;
+    const next = text[end];
+    const hit = taken.find((one) => at < one.end && end > one.start);
+    if (
+      hit === undefined &&
+      isMentionBoundary(text, at) &&
+      (next === undefined || !TOKEN_CONTINUE.test(next))
+    ) {
+      return at;
+    }
+    from = hit === undefined ? at + 1 : hit.end;
+  }
+}
+
 // 다른 client가 보낸 UserInput 또는 replay → 사람 메시지 content.
-// `mention` item의 `name`이 글 안에 있으면 앞에서부터 겹치지 않는 자리를 범위로, 없으면 지금처럼 `resource_link`다.
+// `skill`은 글의 `$<name>`을, `app://` `mention`은 `$<slug>`를 범위로 되찾고(`plugin://`은 글로 둔다),
+// file `mention`은 글 안의 자리를 범위로, 없으면 `resource_link`로 남긴다.
 export function contentOf(input: readonly J[]): ContentBlock[] {
   const entries: (
     | { kind: "text"; text: string; found: FoundMention[] }
+    | { kind: "skill"; name: string; path: string; matched: boolean }
     | { kind: "block"; block: ContentBlock }
   )[] = [];
   const mentionItems: { name: string; path: string }[] = [];
@@ -322,16 +395,59 @@ export function contentOf(input: readonly J[]): ContentBlock[] {
       });
     } else if (one.type === "skill") {
       entries.push({
-        kind: "block",
-        block: { type: "text", text: `$${one.name}` },
+        kind: "skill",
+        name: typeof one.name === "string" ? one.name : "",
+        path: typeof one.path === "string" ? one.path : "",
+        matched: false,
       });
     } else if (one.type === "image" || one.type === "localImage") {
       entries.push({ kind: "block", block: { type: "text", text: "[image]" } });
     }
   }
 
+  for (const entry of entries) {
+    if (entry.kind !== "skill" || entry.name === "") continue;
+    const token = `$${entry.name}`;
+    for (const target of entries) {
+      if (target.kind !== "text") continue;
+      const at = findFreeTokenRange(target.text, token, target.found);
+      if (at < 0) continue;
+      target.found.push({
+        start: at,
+        end: at + token.length,
+        name: entry.name,
+        source: "cli",
+        id: `skill:${entry.path}`,
+        kind: "skill",
+      });
+      entry.matched = true;
+      break;
+    }
+  }
+
   const fallbackLinks: ContentBlock[] = [];
   for (const item of mentionItems) {
+    if (item.path.startsWith("plugin://")) continue;
+    if (item.path.startsWith("app://")) {
+      const appId = item.path.slice("app://".length);
+      const slug = appSlug(item.name);
+      const token = `$${slug}`;
+      for (const entry of entries) {
+        if (entry.kind !== "text") continue;
+        const at = findFreeTokenRange(entry.text, token, entry.found);
+        if (at < 0) continue;
+        entry.found.push({
+          start: at,
+          end: at + token.length,
+          name: slug,
+          source: "cli",
+          id: `app:${appId}`,
+          kind: "app",
+        });
+        break;
+      }
+      continue;
+    }
     let matched = false;
     if (item.name !== "") {
       for (const entry of entries) {
@@ -363,6 +479,12 @@ export function contentOf(input: readonly J[]): ContentBlock[] {
   for (const entry of entries) {
     if (entry.kind === "block") {
       blocks.push(entry.block);
+      continue;
+    }
+    if (entry.kind === "skill") {
+      if (!entry.matched) {
+        blocks.push({ type: "text", text: `$${entry.name}` });
+      }
       continue;
     }
     const recovered = recoverMentions(entry.text, entry.found, "/");
@@ -516,6 +638,7 @@ const CAPABILITIES: AcpCapabilities = {
   roles: false,
   shell: true,
   resume: true,
+  mention_items: true,
 };
 
 // TUI 전용 명령과 `/copy`, `/side`, `/mention`, `/auto-review`는 창에 의미가 없어 넣지 않는다.
@@ -1032,7 +1155,7 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
   return {
     handoff: "shared",
     catalogScope: "global",
-    capabilities: { sessions: true },
+    capabilities: { sessions: true, mentionItems: true },
     fetchCatalog: fetchCatalog(io),
 
     // TUI는 빈 composer에서 Ctrl+C로 바로 끝난다(`DOUBLE_PRESS_QUIT_SHORTCUT_ENABLED = false`, tui/src/chatwidget/interaction.rs
@@ -1272,7 +1395,10 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
       let policy: Json = {};
       let settings: Settings | null = null;
       let models: J[] = [];
-      let skills = new Map<string, string>();
+      let skills = new Map<string, { path: string; detail: string }>();
+      let apps: { id: string; name: string; slug: string }[] = [];
+      let appNames = new Map<string, string>();
+      let appsRead: Promise<void> | null = null;
       let canPlan = false;
       const root = newLane(null, "");
       // thread id → 대화. root와 아는 자식(collab·subAgentActivity item이 알려 준 thread)이다. 모르는 thread(fork로 떠난
@@ -2365,7 +2491,7 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
           delivery: "next_turn",
           turn: id,
         });
-        begin(next.id, inputOf(wired(next.id, next.content)));
+        begin(next.id, inputOf(wired(next.id, next.content), appNames));
       }
 
       function endTurn(
@@ -2442,7 +2568,7 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
 
       function sendNow(id: string, content: ContentBlock[]) {
         addUser(root, id, content, "next_turn", id);
-        if (dead === null) begin(id, inputOf(wired(id, content)));
+        if (dead === null) begin(id, inputOf(wired(id, content), appNames));
         else endTurn(root, "failed", dead);
       }
 
@@ -2459,7 +2585,7 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
             threadId,
             expectedTurnId: root.codexTurn,
             clientUserMessageId: id,
-            input: inputOf(wired(id, content)),
+            input: inputOf(wired(id, content), appNames),
           });
         } catch {
           refused();
@@ -2650,6 +2776,35 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
           return rows;
         });
         change({ usage: usageNow() });
+      }
+
+      function readApps(): Promise<void> {
+        if (appsRead !== null) return appsRead;
+        const pending = request("app/list", {
+          ...(threadId === "" ? {} : { threadId }),
+        })
+          .then((res) => {
+            const list = ((res?.data ?? []) as J[])
+              .filter(
+                (one) =>
+                  typeof one?.id === "string" &&
+                  one.id !== "" &&
+                  typeof one?.name === "string" &&
+                  one.name !== "" &&
+                  one.isAccessible === true &&
+                  one.isEnabled !== false,
+              )
+              .map((one) => ({
+                id: one.id as string,
+                name: one.name as string,
+                slug: appSlug(one.name as string),
+              }));
+            apps = list;
+            appNames = new Map(list.map((one) => [one.id, one.name]));
+          })
+          .catch(() => {});
+        appsRead = pending;
+        return pending;
       }
 
       let rateLimitRead: Promise<void> | null = null;
@@ -3207,6 +3362,7 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
           attempt("Goal", readGoal),
         ]);
         void readRateLimits();
+        void readApps();
         const [modelList, modeList, listed] = await reads;
         models = (modelList.data ?? []).filter((one: J) => !one.hidden);
         canPlan = (modeList.data ?? []).some((one: J) => one.mode === "plan");
@@ -3214,7 +3370,24 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
           (listed.data ?? []).flatMap((entry: J) =>
             (entry.skills ?? [])
               .filter((one: J) => one.enabled)
-              .map((one: J) => [one.name, one.path] as const),
+              .map(
+                (one: J) =>
+                  [
+                    one.name as string,
+                    {
+                      path: one.path as string,
+                      detail: oneLine(
+                        String(
+                          one.interface?.shortDescription ??
+                            one.shortDescription ??
+                            one.description ??
+                            "",
+                        ),
+                        200,
+                      ),
+                    },
+                  ] as const,
+              ),
           ),
         );
         change({
@@ -3404,7 +3577,7 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
               await readShells();
             }));
         }
-        const path = skills.get(name);
+        const path = skills.get(name)?.path;
         if (path === undefined) return info(`Unknown command: ${name}`);
         // skill는 UserInput skill로 새 turn을 연다.
         if (root.turn !== null)
@@ -3862,6 +4035,29 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
                 ? new Date(one.updatedAt * 1000).toISOString()
                 : null,
           }));
+        },
+        async mentionItems(query: string, limit: number) {
+          if (appsRead !== null) await appsRead;
+          const items: MentionCandidate[] = [
+            ...[...skills.entries()].map(
+              ([name, info]): MentionCandidate => ({
+                id: `skill:${info.path}`,
+                name,
+                kind: "skill",
+                ...(info.detail === "" ? {} : { detail: info.detail }),
+              }),
+            ),
+            ...apps.map((app): MentionCandidate => {
+              const detail = oneLine(app.name, 200);
+              return {
+                id: `app:${app.id}`,
+                name: app.slug,
+                kind: "app",
+                ...(detail === "" ? {} : { detail }),
+              };
+            }),
+          ];
+          return filterMentionCandidates(items, query, limit);
         },
       };
       return { ok: true, value: run };

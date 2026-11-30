@@ -17,6 +17,7 @@ import {
   type AcpInput,
   type AcpState,
   type AcpUpdate,
+  type MentionCandidate,
   toolBodyOf,
   updateWithoutToolBodies,
   withoutToolBodies,
@@ -170,6 +171,12 @@ export type TabGui = {
     terminalRef: string,
     message: string,
   ): Promise<AcpRewindPreview | null>;
+  /** 그 터미널에서 도는 CLI의 `@` 항목 후보. handle이나 run이 없으면 빈 배열. */
+  mentionItems(
+    terminalRef: string,
+    query: string,
+    limit: number,
+  ): Promise<MentionCandidate[]>;
   /** 그 터미널에 살아 있는 GUI와 지금 view. 없으면 null. */
   current(terminalRef: string): {
     handle: TabHandle;
@@ -453,6 +460,13 @@ export function createTabGui(deps: TabGuiDeps): TabGui {
     rewindPreview: async (terminalRef, message) =>
       (await handlerOf(terminalRef)?.rewindPreview(terminalRef, message)) ??
       null,
+
+    mentionItems: async (terminalRef, query, limit) =>
+      (await handlerOf(terminalRef)?.mentionItems?.(
+        terminalRef,
+        query,
+        limit,
+      )) ?? [],
 
     async toggle({ terminal_ref: terminalRef, to }) {
       const tab = byTerminal.get(terminalRef);

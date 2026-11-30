@@ -1,0 +1,1 @@
+{"type":"user","uuid":"6b363dc0-e76b-487c-9ff1-43a5a2221887","session_id":"7ebc0b85-3cbb-4682-9b60-8b8c3591940b","message":{"role":"user","content":"@agent-reviewer Review src/alpha.ts."},"parent_tool_use_id":null,"parent_agent_id":null,"timestamp":"2026-11-30T05:48:33.485Z"}

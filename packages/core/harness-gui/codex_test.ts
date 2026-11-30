@@ -41,6 +41,7 @@ async function boot(
     carry?: { model?: string; effort?: string; args?: readonly string[] };
     launch?: { model?: string; options?: Record<string, string> };
     args?: readonly string[];
+    apps?: Record<string, unknown>[];
   } = {},
 ) {
   const written: Wire[] = [];
@@ -138,6 +139,10 @@ async function boot(
       { kind: "recv", data: { result: {} } as Wire },
     );
   }
+  rec.push(
+    { kind: "send", data: { method: "app/list" } },
+    { kind: "recv", data: { result: { data: options.apps ?? [] } } as Wire },
+  );
   let at = 0;
   let sent = 0;
   let answered = 0;

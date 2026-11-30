@@ -1,8 +1,10 @@
 import { z } from "zod";
 import { err, ok } from "../../../base/mod.ts";
-import type {
-  AcpCliSession,
-  AcpRewindPreview,
+import {
+  type AcpCliSession,
+  type AcpRewindPreview,
+  MENTION_SEARCH_LIMIT_MAX,
+  mentionCandidateSchema,
 } from "../../../protocol/acp/mod.ts";
 import {
   HARNESS_ASK_MS,
@@ -55,6 +57,9 @@ const rewindPreviewSchema = z.strictObject({
   ),
 });
 type _Rewind = Same<AcpRewindPreview, z.output<typeof rewindPreviewSchema>>;
+const mentionItemsSchema = z.strictObject({
+  items: z.array(mentionCandidateSchema).max(MENTION_SEARCH_LIMIT_MAX),
+});
 
 const BACKEND_TO_CORE_TYPES = HARNESS_BACKEND_TO_CORE.map(
   (schema) => schema.shape.type.value,
@@ -143,7 +148,9 @@ export function createPluginHarnesses(deps: {
               ? cliSessionsSchema
               : message.type === "harness.rewind_preview"
                 ? rewindPreviewSchema
-                : null;
+                : message.type === "harness.mention_items"
+                  ? mentionItemsSchema
+                  : null;
         if (schema === null) return answered;
         const parsed = schema.safeParse(answered.value);
         if (parsed.success) return ok(parsed.data);

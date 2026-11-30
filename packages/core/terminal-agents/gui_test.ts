@@ -628,6 +628,7 @@ test("coding_sessions/switch rejects with conflict when stops changed since swit
       },
       sessions: async () => [],
       rewindPreview: async () => null,
+      mentionItems: async () => [],
       current: () => (view === "gui" ? { handle, view: "gui" } : null),
       tabSessions: () =>
         view === "gui"
@@ -938,6 +939,7 @@ test("createCodingSessions.list includes Home (project: home) terminals and filt
       toggle: async () => ({ ok: true }),
       sessions: async () => [],
       rewindPreview: async () => null,
+      mentionItems: async () => [],
       current: () => null,
       tabSessions: () => [],
       input: () => false,
@@ -1447,6 +1449,7 @@ test("coding.send rejects stale decide with conflict and forwards matching decid
       toggle: async () => ({ ok: true }),
       sessions: async () => [],
       rewindPreview: async () => null,
+      mentionItems: async () => [],
       current: () => ({ handle, view: "gui" }),
       tabSessions: () => [],
       input: (_ref, input) => {

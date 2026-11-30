@@ -2934,15 +2934,18 @@ flows:
       - packages/core/main/daemon/wiring/mentions.ts
       - packages/core/projects/search/names.ts
       - packages/core/projects/search/work.ts
+      - packages/core/terminal-agents/coding-sessions.ts
+      - packages/core/terminal-agents/gui.ts
+      - packages/core/harness-gui/index.ts
     steps:
-      - "입력을 검사하고(틀리면 invalid_input) 찾을 폴더를 고른다: harness 탭 session은 그 탭의 cwd, lophn session은 ledger에서 session 폴더를 읽고(없으면 not_found, 못 읽으면 unavailable), 새 대화의 workspace는 project 등록 폴더나 앱 source·추가 폴더다(Home은 빈 목록, 없는 project·앱은 not_found)."
-      - "`source`가 `cli`이면 지금은 빈 목록을 돌려준다(adapter 항목 연결 전 자리)."
+      - "입력을 검사하고(틀리면 invalid_input) 찾을 대상을 고른다: harness 탭 session은 그 탭의 cwd, lophn session은 ledger에서 session 폴더를 읽고(없으면 not_found, 못 읽으면 unavailable), 새 대화의 workspace는 project 등록 폴더나 앱 source·추가 폴더다(Home은 빈 목록, 없는 project·앱은 not_found)."
+      - "`source`가 `cli`이면 harness 탭 session은 그 탭의 GUI run(`coding.mentionItems` → `gui.mentionItems` → `harness.mention_items`, 기한 5초)에 묻고, 답이 없거나 기한을 넘기거나 틀리면 빈 목록을 돌려준다. lophn session은 빈 목록이다."
       - "data root 아래 폴더는 빼고 같은 principal·session(또는 workspace)의 앞선 걷기는 AbortController로 멈춘다."
       - "`.gitignore`, `.git`, 폴더 밖 symlink와 symlink 폴더를 거르며 기한(1.5초)과 항목 상한(20,000개) 안에서 걸어 이름 순위로 `limit`까지 답한다."
     outcomes:
       - id: ok
         observe: [response]
-        when: "후보 목록을 돌려줬다(Home이나 cli 갈래는 빈 목록)"
+        when: "후보 목록을 돌려줬다(Home·lophn session의 cli 갈래나 run이 없거나 못 답한 harness 탭은 빈 목록)"
       - id: not_found
         code: not_found
         when: "없는 session·project·앱이다"
@@ -2951,11 +2954,10 @@ flows:
         code: unavailable
         when: "ledger snapshot을 읽지 못했다"
         observe: [response]
-    crosses_process: false
-    docs: [architecture/acp.md]
+    crosses_process: true
+    docs: [architecture/acp.md, architecture/harness-gui.md]
     declared_only: [forbidden]
-    unclear:
-      - "cli 갈래의 adapter 항목 조회는 후속 작업에서 잇는다"
+    unclear: []
 
   - id: mention-pick
     title: "사람이 입력칸에서 `@`·`+` menu나 끌어 놓기로 file·CLI 항목·plugin 첨부 source를 골라 글 속 칩으로 넣는다"

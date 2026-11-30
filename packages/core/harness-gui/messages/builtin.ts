@@ -35,6 +35,7 @@ export function builtinGuiAdapter(
     capabilities: {
       sessions: adapter.capabilities?.sessions === true,
       rewind_preview: adapter.capabilities?.rewindPreview === true,
+      mention_items: adapter.capabilities?.mentionItems === true,
     },
   });
   return {

@@ -23,6 +23,7 @@ import type {
   CliSpawn,
   HarnessCatalogResult,
   HarnessLaunchConfig,
+  MentionCandidate,
 } from "../../protocol/acp/mod.ts";
 import { EMPTY_ACP_STATE, reduceAcp } from "../../protocol/acp/reduce.ts";
 import type {
@@ -56,6 +57,7 @@ import {
 } from "./a2ui-blocks.ts";
 import {
   cliText,
+  filterMentionCandidates,
   type FoundMention,
   type MentionForm,
   recoverMentions,
@@ -454,6 +456,7 @@ const CAPABILITIES: AcpSessionMeta["capabilities"] = {
   roles: false,
   shell: true,
   resume: true,
+  mention_items: true,
 };
 
 // 별칭은 TUI의 그 명령 `slash` 칸에서 옮겼다(`tui/src/app.tsx`, `routes/session/index.tsx`).
@@ -510,6 +513,10 @@ const RESTART_NOTICE =
 
 const OPENCODE_MENTION_FORM: MentionForm = {
   wrap: () => ({ open: "@", close: "" }),
+  wrapCli(mention) {
+    if (mention.kind === "agent") return { open: "@", close: "" };
+    return null;
+  },
 };
 
 function pathOfFileUri(uri: string): string {
@@ -521,8 +528,8 @@ function pathOfFileUri(uri: string): string {
   }
 }
 
-// 앱 context(`resource` block)는 글 그대로, 내용 첨부는 머리 줄로 감싸고 file 언급은 `@<name>`과 `files[].mention`으로 보낸다.
-// 옛 `file://` 링크는 server가 읽을 file이고, 이미지는 blob hash뿐이라 넘기지 못한다.
+// 앱 context(`resource` block)는 글 그대로, 내용 첨부는 머리 줄로 감싸고 file 언급은 `@<name>`과 `files[].mention`,
+// agent 언급은 `@<name>`과 `agents[].mention`으로 보낸다. 옛 `file://` 링크는 server가 읽을 file이고, 이미지는 blob hash뿐이라 넘기지 못한다.
 export function promptOf(content: readonly ContentBlock[]) {
   const linkFiles: {
     uri: string;
@@ -538,30 +545,70 @@ export function promptOf(content: readonly ContentBlock[]) {
       return `${block.name}: ${block.uri}`;
     },
   });
-  const mentionFiles = built.ranges.map((range) => ({
-    uri: range.mention.uri ?? pathToFileURL(range.mention.id).href,
-    name: basename(range.mention.id),
-    mention: {
+  const mentionFiles: {
+    uri: string;
+    name: string;
+    mention: { start: number; end: number; text: string };
+  }[] = [];
+  const mentionAgents: {
+    name: string;
+    mention: { start: number; end: number; text: string };
+  }[] = [];
+  for (const range of built.ranges) {
+    const slice = {
       start: range.start,
       end: range.end,
       text: built.text.slice(range.start, range.end),
-    },
-  }));
-  return { text: built.text, files: [...mentionFiles, ...linkFiles] };
+    };
+    if (range.mention.source === "file") {
+      mentionFiles.push({
+        uri: range.mention.uri ?? pathToFileURL(range.mention.id).href,
+        name: basename(range.mention.id),
+        mention: slice,
+      });
+    } else if (
+      range.mention.source === "cli" &&
+      range.mention.kind === "agent"
+    ) {
+      const name = range.mention.id.startsWith("agent:")
+        ? range.mention.id.slice("agent:".length)
+        : range.mention.name;
+      mentionAgents.push({ name, mention: slice });
+    }
+  }
+  return {
+    text: built.text,
+    files: [...mentionFiles, ...linkFiles],
+    agents: mentionAgents,
+  };
 }
 
-export function contentOf(text: unknown, files: unknown): ContentBlock[] {
+export function contentOf(
+  text: unknown,
+  files: unknown,
+  agents?: unknown,
+): ContentBlock[] {
   const raw = str(text);
   const found: FoundMention[] = [];
   const links: ContentBlock[] = [];
-  const candidates: {
-    start: number;
-    end: number;
-    name: string;
-    uri: string;
-    mime: string;
-    fileName: string;
-  }[] = [];
+  type Candidate =
+    | {
+        kind: "file";
+        start: number;
+        end: number;
+        name: string;
+        uri: string;
+        mime: string;
+        fileName: string;
+      }
+    | {
+        kind: "agent";
+        start: number;
+        end: number;
+        name: string;
+        agentName: string;
+      };
+  const candidates: Candidate[] = [];
 
   for (const one of arr(files).map(rec)) {
     const uri = str(one.uri) || str(rec(one.source).uri);
@@ -587,6 +634,7 @@ export function contentOf(text: unknown, files: unknown): ContentBlock[] {
       raw.slice(start, end) === mtext
     ) {
       candidates.push({
+        kind: "file",
         start,
         end,
         name: mtext.slice(1),
@@ -604,26 +652,68 @@ export function contentOf(text: unknown, files: unknown): ContentBlock[] {
     }
   }
 
+  for (const one of arr(agents).map(rec)) {
+    const mention = rec(one.mention);
+    const start = mention.start;
+    const end = mention.end;
+    const mtext = mention.text;
+    if (
+      typeof start === "number" &&
+      typeof end === "number" &&
+      typeof mtext === "string" &&
+      Number.isInteger(start) &&
+      Number.isInteger(end) &&
+      start >= 0 &&
+      end > start &&
+      end <= raw.length &&
+      mtext.startsWith("@") &&
+      mtext.length > 1 &&
+      raw.slice(start, end) === mtext
+    ) {
+      const name = mtext.slice(1);
+      candidates.push({
+        kind: "agent",
+        start,
+        end,
+        name,
+        agentName: str(one.name) || name,
+      });
+    }
+  }
+
   candidates.sort((a, b) => a.start - b.start || a.end - b.end);
   let cursor = 0;
   for (const one of candidates) {
     if (one.start < cursor) {
-      links.push({
-        type: "resource_link",
-        uri: one.uri,
-        name: one.fileName,
-        ...(one.mime === "" ? {} : { mimeType: one.mime }),
-      });
+      if (one.kind === "file") {
+        links.push({
+          type: "resource_link",
+          uri: one.uri,
+          name: one.fileName,
+          ...(one.mime === "" ? {} : { mimeType: one.mime }),
+        });
+      }
       continue;
     }
     cursor = one.end;
-    found.push({
-      start: one.start,
-      end: one.end,
-      name: one.name,
-      id: pathOfFileUri(one.uri),
-      uri: one.uri,
-    });
+    if (one.kind === "agent") {
+      found.push({
+        start: one.start,
+        end: one.end,
+        name: one.name,
+        source: "cli",
+        id: `agent:${one.agentName}`,
+        kind: "agent",
+      });
+    } else {
+      found.push({
+        start: one.start,
+        end: one.end,
+        name: one.name,
+        id: pathOfFileUri(one.uri),
+        uri: one.uri,
+      });
+    }
   }
 
   const out: ContentBlock[] = [];
@@ -1021,6 +1111,7 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
     let contextLimit = new Map<string, number>();
     let modelNames = new Map<string, string>();
     let skillIds = new Set<string>();
+    let mentionAgents: MentionCandidate[] = [];
     // 방금 보낸 server 명령의 친 글. 사람 메시지로는 template이 펼쳐진 글이 오기 때문이다.
     let pendingCommand: string | null = null;
     // 다시 열 때 마지막으로 끝난 `todowrite`의 todo(server에는 todo 상태가 없다).
@@ -1649,7 +1740,7 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
             own.get(acp) ??
             (typed !== null && acp === inbox
               ? [{ type: "text", text: typed }]
-              : contentOf(payload.text, payload.files)),
+              : contentOf(payload.text, payload.files, payload.agents)),
           ...(ui_action === undefined ? {} : { ui_action }),
         },
       });
@@ -2168,6 +2259,19 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
           label: str(agent.name) || str(agent.id),
           description: str(agent.description) || null,
         }));
+      mentionAgents = agents
+        .map(rec)
+        .filter((agent) => agent.hidden !== true && str(agent.name) !== "")
+        .map((agent): MentionCandidate => {
+          const name = str(agent.name);
+          const detail = oneLine(str(agent.description), 200);
+          return {
+            id: `agent:${name}`,
+            name,
+            kind: "agent",
+            ...(detail === "" ? {} : { detail }),
+          };
+        });
       reverted = rec(current.revert).messageID !== undefined;
       // 이름이 겹치면 client 명령 표가 이긴다. skill은 그 뒤다.
       const known = new Set(CLIENT_COMMANDS.map((one) => one.name));
@@ -2374,7 +2478,7 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
       const received = classifyReceived(str(payload.text));
       const read =
         received === null
-          ? contentOf(payload.text, payload.files)
+          ? contentOf(payload.text, payload.files, payload.agents)
           : [{ type: "text" as const, text: received.text }];
       // 지난 대화와 다른 client가 보낸 단추 메시지는 글 끝의 tag를 떼어 표시로 되돌린다.
       const acted = received === null ? readActionBlocks(read, book) : null;
@@ -2560,7 +2664,7 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
       content: ContentBlock[],
       delivery: "steer" | "queue",
     ) {
-      const { text, files } = promptOf(actions.get(id)?.cli ?? content);
+      const { text, files, agents } = promptOf(actions.get(id)?.cli ?? content);
       if (!actions.has(id) && text.startsWith("!"))
         return runShell(text.slice(1));
       // 되돌린 구간은 다음 보내기 전에 확정한다(TUI·데스크톱과 같다).
@@ -2573,6 +2677,7 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
       await api.prompt(sessionId, {
         text,
         ...(files.length === 0 ? {} : { files }),
+        ...(agents.length === 0 ? {} : { agents }),
         delivery,
         metadata: { lophn: id },
       });
@@ -3311,6 +3416,8 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
           turn: main.turn !== null,
           tasks: tasks.filter((one) => one.state === "running").length,
         }),
+        mentionItems: async (query, limit) =>
+          filterMentionCandidates(mentionAgents, query, limit),
       },
     };
   };
@@ -3390,7 +3497,7 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
   return {
     handoff: "shared",
     catalogScope: "workspace",
-    capabilities: { sessions: true },
+    capabilities: { sessions: true, mentionItems: true },
     fetchCatalog,
     start,
     // TUI의 `/exit`(slash 명령 `app.exit`, 별칭 quit·q)다. 키(ctrl+c·ctrl+d)는 입력 상태에 따라 다른 뜻이라 쓰지 않는다.

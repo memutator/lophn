@@ -294,12 +294,26 @@ export function startHarnessGui(ctx: HarnessGuiDeps): () => void {
     (await tabs.get(terminalId)?.run?.sessions?.()) ?? [];
   const rewindPreview = async (terminalId: string, message: string) =>
     (await tabs.get(terminalId)?.run?.rewindPreview?.(message)) ?? null;
+  const mentionItems = async (
+    terminalId: string,
+    query: string,
+    limit: number,
+  ) => {
+    try {
+      return (
+        (await tabs.get(terminalId)?.run?.mentionItems?.(query, limit)) ?? []
+      );
+    } catch {
+      return [];
+    }
+  };
   const offTab = ctx.acp.onTab({
     gui,
     tui,
     running,
     sessions,
     rewindPreview,
+    mentionItems,
   });
   return () => {
     offTab();

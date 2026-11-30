@@ -516,6 +516,216 @@ test("file 언급을 각 CLI의 꼴로 보내고 그 CLI가 돌려준 꼴에서 
         assert.deepEqual(codexContentOf(cxSent), blocks);
       },
     },
+    {
+      name: "Claude agent(@agent-<name>, fixture) 보내기와 되찾기(알려진 agent만 되찾고 모르는 이름은 글 그대로)",
+      async run() {
+        const agentFixture = readJsonl<{
+          type: string;
+          message: { role: string; content: string };
+        }>("claude/at_mention_agent.jsonl");
+        const original = "reviewer Review src/alpha.ts.";
+        const agentMention: Mention = {
+          start: 0,
+          end: "reviewer".length,
+          source: "cli",
+          id: "agent:reviewer",
+          name: "reviewer",
+          kind: "agent",
+        };
+        const blocks: ContentBlock[] = [
+          { type: "text", text: original, mentions: [agentMention] },
+        ];
+        const sent = await claudeContentOf(noReadFile, blocks);
+        assert.equal(sent, agentFixture[0]!.message.content);
+        const recovered = recoverClaudeMentions(
+          agentFixture[0]!.message.content,
+          cwd,
+          new Set(["reviewer"]),
+        );
+        assert.equal(recovered.text, original);
+        assert.deepEqual(recovered.mentions, [agentMention]);
+
+        // supportedAgents()에 없는 `@agent-ghost`는 칩으로 바꾸지 않고 글 그대로 둔다.
+        const unknown = recoverClaudeMentions(
+          "@agent-ghost and @agent-reviewer, check.",
+          cwd,
+          new Set(["reviewer"]),
+        );
+        assert.equal(unknown.text, "@agent-ghost and reviewer, check.");
+        assert.deepEqual(unknown.mentions, [
+          {
+            start: "@agent-ghost and ".length,
+            end: "@agent-ghost and reviewer".length,
+            source: "cli",
+            id: "agent:reviewer",
+            name: "reviewer",
+            kind: "agent",
+          },
+        ]);
+      },
+    },
+    {
+      name: "Codex skill($name + skill item)과 app($slug + app:// mention) 보내기·되찾기, app://·plugin://은 file link가 되지 않는다",
+      run() {
+        const original = "use skill and google-calendar here.";
+        const skillStart = original.indexOf("skill");
+        const appStart = original.indexOf("google-calendar");
+        const skillMention: Mention = {
+          start: skillStart,
+          end: skillStart + "skill".length,
+          source: "cli",
+          id: "skill:/tmp/skills/skill/SKILL.md",
+          name: "skill",
+          kind: "skill",
+        };
+        const appMention: Mention = {
+          start: appStart,
+          end: appStart + "google-calendar".length,
+          source: "cli",
+          id: "app:google_calendar",
+          name: "google-calendar",
+          kind: "app",
+        };
+        const blocks: ContentBlock[] = [
+          {
+            type: "text",
+            text: original,
+            mentions: [skillMention, appMention],
+          },
+        ];
+        const sent = codexInputOf(
+          blocks,
+          new Map([["google_calendar", "Google Calendar"]]),
+        );
+        assert.deepEqual(sent, [
+          {
+            type: "text",
+            text: "use $skill and $google-calendar here.",
+            text_elements: [],
+          },
+          {
+            type: "skill",
+            name: "skill",
+            path: "/tmp/skills/skill/SKILL.md",
+          },
+          {
+            type: "mention",
+            name: "Google Calendar",
+            path: "app://google_calendar",
+          },
+        ]);
+        assert.deepEqual(codexContentOf(sent), blocks);
+
+        // `plugin://`과 글에 없는 `app://` mention은 `file://` resource_link로 바꾸지 않는다.
+        const withPluginAndUnmatchedApp = codexContentOf([
+          {
+            type: "text",
+            text: "use $skill @sample $google-calendar",
+            text_elements: [],
+          },
+          {
+            type: "skill",
+            name: "skill",
+            path: "/tmp/skills/skill/SKILL.md",
+          },
+          {
+            type: "mention",
+            name: "Sample Plugin",
+            path: "plugin://sample@test",
+          },
+          {
+            type: "mention",
+            name: "Google Calendar",
+            path: "app://google_calendar",
+          },
+          {
+            type: "mention",
+            name: "Missing App",
+            path: "app://missing_app",
+          },
+        ]);
+        assert.equal(
+          withPluginAndUnmatchedApp.some((b) => b.type === "resource_link"),
+          false,
+        );
+        assert.deepEqual(withPluginAndUnmatchedApp, [
+          {
+            type: "text",
+            text: "use skill @sample google-calendar",
+            mentions: [
+              {
+                start: 4,
+                end: 9,
+                source: "cli",
+                id: "skill:/tmp/skills/skill/SKILL.md",
+                name: "skill",
+                kind: "skill",
+              },
+              {
+                start: 18,
+                end: 33,
+                source: "cli",
+                id: "app:google_calendar",
+                name: "google-calendar",
+                kind: "app",
+              },
+            ],
+          },
+        ]);
+      },
+    },
+    {
+      name: "OpenCode agent(@name + agents[].mention, fixture) 보내기와 되찾기",
+      run() {
+        const agentFixture = readJsonl<{
+          kind: string;
+          data: {
+            method: string;
+            body?: {
+              text: string;
+              agents: {
+                name: string;
+                mention: { start: number; end: number; text: string };
+              }[];
+            };
+            response?: {
+              data: {
+                type: string;
+                text: string;
+                files?: unknown[];
+                agents?: unknown[];
+              }[];
+            };
+          };
+        }>("opencode/at_mention_agent.jsonl");
+        const promptLine = agentFixture[0]!.data.body!;
+        const messageLine = agentFixture[1]!.data.response!.data[0]!;
+        const original = "Build say the single word hello.";
+        const agentMention: Mention = {
+          start: 0,
+          end: "Build".length,
+          source: "cli",
+          id: "agent:Build",
+          name: "Build",
+          kind: "agent",
+        };
+        const blocks: ContentBlock[] = [
+          { type: "text", text: original, mentions: [agentMention] },
+        ];
+
+        const sent = opencodePromptOf(blocks);
+        assert.equal(sent.text, promptLine.text);
+        assert.deepEqual(sent.files, []);
+        assert.deepEqual(sent.agents, promptLine.agents);
+
+        const recovered = opencodeContentOf(
+          messageLine.text,
+          messageLine.files,
+          messageLine.agents,
+        );
+        assert.deepEqual(recovered, blocks);
+      },
+    },
   ];
 
   for (const row of rows) {

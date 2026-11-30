@@ -12,6 +12,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { PassThrough, Writable } from "node:stream";
 import {
+  type AgentInfo,
   type CanUseTool,
   forkSession,
   getSessionInfo,
@@ -54,6 +55,7 @@ import type {
   CliSpawn,
   HarnessCatalogResult,
   HarnessLaunchConfig,
+  MentionCandidate,
 } from "../../protocol/acp/mod.ts";
 import { EMPTY_ACP_STATE, reduceAcp } from "../../protocol/acp/reduce.ts";
 import type {
@@ -82,6 +84,7 @@ import type { HarnessGuiAdapter } from "./adapter.ts";
 import { replayImages } from "./images.ts";
 import {
   cliText,
+  filterMentionCandidates,
   type FoundMention,
   isMentionBoundary,
   type MentionForm,
@@ -404,6 +407,7 @@ const CAPABILITIES: AcpCapabilities = {
   roles: false,
   shell: true,
   resume: true,
+  mention_items: true,
 };
 
 const oneLine = (text: string, max: number) => {
@@ -458,15 +462,20 @@ const CLAUDE_MENTION_FORM: MentionForm = {
     }
     return { open: '@"', close: '"' };
   },
+  wrapCli(mention) {
+    if (mention.kind === "agent") return { open: "@agent-", close: "" };
+    return null;
+  },
 };
 
 const CLAUDE_MENTION_REGEX = /@(?:"([^"\n]+)"|([^\s@"'<>]+))/g;
 const CLAUDE_TRAILING_PUNCT = /[)\]}>.,;:!?"'`]+$/;
 
-// 다시 연 대화의 사람 글에서 Claude가 펼친 `@"…"`와 `@<폴더>/`를 범위로 되찾는다.
+// 다시 연 대화의 사람 글에서 Claude가 펼친 `@"…"`, `@<폴더>/`, 그리고 알려진 `@agent-<이름>`을 범위로 되찾는다.
 export function recoverClaudeMentions(
   text: string,
   cwd: string,
+  knownAgents?: ReadonlySet<string>,
 ): { text: string; mentions?: Mention[] } {
   const found: FoundMention[] = [];
   for (const match of text.matchAll(CLAUDE_MENTION_REGEX)) {
@@ -483,6 +492,20 @@ export function recoverClaudeMentions(
     const trimmed = bare.replace(CLAUDE_TRAILING_PUNCT, "");
     if (trimmed.length > 1 && trimmed.endsWith("/")) {
       found.push({ start, end: start + 1 + trimmed.length, name: trimmed });
+      continue;
+    }
+    if (knownAgents !== undefined && trimmed.startsWith("agent-")) {
+      const agentName = trimmed.slice("agent-".length);
+      if (agentName !== "" && knownAgents.has(agentName)) {
+        found.push({
+          start,
+          end: start + 1 + trimmed.length,
+          name: agentName,
+          source: "cli",
+          id: `agent:${agentName}`,
+          kind: "agent",
+        });
+      }
     }
   }
   return recoverMentions(text, found, cwd);
@@ -1244,6 +1267,9 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
       modelEffort: new Map(),
     };
     let rawCommands: SlashCommand[] = [];
+    let rawAgents: AgentInfo[] = [];
+    let knownAgents = new Set<string>();
+    let agentsReady: Promise<void> = Promise.resolve();
     let terminalCommands = new Set<string>();
     let skills: string[] = [];
     let plugins: string[] = [];
@@ -2183,7 +2209,7 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
       if (received !== null)
         addReceived(root, received, now(), message.uuid ?? "");
       else if (lane !== root && text !== "") {
-        const recovered = recoverClaudeMentions(text, cwd);
+        const recovered = recoverClaudeMentions(text, cwd, knownAgents);
         addUser(
           lane,
           ids.newId("msg"),
@@ -2863,6 +2889,7 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
         const list = await sdk.getSessionMessages(id, { dir: cwd });
         // getSessionMessages는 줄의 origin을 주지 않아 원본 줄에서 uuid로 찾는다.
         const entries = await readEntries(id);
+        await agentsReady;
         const originOf = new Map(
           entries.map((one) => [one.uuid, one.origin as TranscriptOrigin]),
         );
@@ -2962,7 +2989,11 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
             );
             const notes = images.length - pictures.length;
             const acted = readAction(text, book);
-            const recovered = recoverClaudeMentions(acted?.text ?? text, cwd);
+            const recovered = recoverClaudeMentions(
+              acted?.text ?? text,
+              cwd,
+              knownAgents,
+            );
             const shown = [recovered.text, ...Array(notes).fill(IMAGE_NOTE)]
               .filter((one) => one !== "")
               .join("\n");
@@ -3267,6 +3298,14 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
       } satisfies Result<never>;
     }
     // 목록은 첫 메시지 전에도 읽힌다.
+    agentsReady = bounded(live.q.supportedAgents(), "agent list", 5_000)
+      .then((list) => {
+        rawAgents = list;
+        knownAgents = new Set(
+          list.map((one) => one.name).filter((name) => name !== ""),
+        );
+      })
+      .catch(() => {});
     void (async () => {
       try {
         models = await bounded(live.q.supportedModels(), "model list");
@@ -4199,6 +4238,21 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
         running: () => ({ turn: root.turn !== null, tasks: runningTasks() }),
         sessions,
         rewindPreview,
+        async mentionItems(query: string, limit: number) {
+          await agentsReady;
+          const items: MentionCandidate[] = [];
+          for (const agent of rawAgents) {
+            if (agent.name === "") continue;
+            const detail = oneLine(agent.description ?? "", 200);
+            items.push({
+              id: `agent:${agent.name}`,
+              name: agent.name,
+              kind: "agent",
+              ...(detail === "" ? {} : { detail }),
+            });
+          }
+          return filterMentionCandidates(items, query, limit);
+        },
       },
     };
   };
@@ -4307,7 +4361,7 @@ export function createClaudeAdapter(sdk: ClaudeSdk): ClaudeAdapter {
   return {
     handoff: "restart",
     catalogScope: "global",
-    capabilities: { sessions: true, rewindPreview: true },
+    capabilities: { sessions: true, rewindPreview: true, mentionItems: true },
     start: start(sdk),
     exitTui,
     fetchCatalog: fetchCatalog(sdk),

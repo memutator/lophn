@@ -307,6 +307,18 @@ export function serveHarness(
         });
         return;
       }
+      case "harness.mention_items": {
+        const state = runs.get(message.run);
+        if (state === undefined) return;
+        void reply(message.call, async () =>
+          ok({
+            items:
+              (await state.run?.mentionItems?.(message.query, message.limit)) ??
+              [],
+          }),
+        );
+        return;
+      }
       case "harness.exit_tui": {
         if (message.harness !== harness) return;
         const terminal = terminalOf(message.terminal);
@@ -349,6 +361,7 @@ export function serveHarness(
     capabilities: {
       sessions: adapter.capabilities?.sessions === true,
       rewind_preview: adapter.capabilities?.rewindPreview === true,
+      mention_items: adapter.capabilities?.mentionItems === true,
     },
   });
   return off;

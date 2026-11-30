@@ -192,6 +192,7 @@ async function setup(
         },
         supportedModels: () => Promise.resolve(options.models ?? []),
         supportedCommands: () => Promise.resolve([]),
+        supportedAgents: () => Promise.resolve([]),
         getContextUsage: () =>
           Promise.resolve({
             totalTokens: 1,

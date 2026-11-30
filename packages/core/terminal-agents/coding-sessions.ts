@@ -363,6 +363,14 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
       return ok({ preview: await gui.rewindPreview(terminal, message) });
     },
 
+    async mentionItems(session: string, query: string, limit: number) {
+      const terminal = terminalOf(session);
+      if (reportOf(session) === undefined) return gone();
+      return ok({
+        candidates: await gui.mentionItems(terminal, query, limit),
+      });
+    },
+
     switchPlan(session: string): Result<SwitchPlan> {
       const report = reportOf(session);
       if (report === undefined) return gone();

@@ -77,6 +77,7 @@ test("다른 컴퓨터의 창이 물어도 후보는 그 session의 폴더 안 �
 
   const handler = createMentionsSearchHandler({
     codingCwd: () => undefined,
+    codingMentionItems: async () => ok({ candidates: [] }),
     sessionFolders(session) {
       if (session === SESSION_A) {
         return ok([

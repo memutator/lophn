@@ -5,9 +5,14 @@
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
+  MENTION_SEARCH_LIMIT_MAX,
+  type MentionCandidate,
+} from "../../protocol/acp/mentions.ts";
+import {
   type ContentBlock,
   fitMentions,
   type Mention,
+  type MentionKind,
 } from "../../protocol/lophn-agent/content-block.ts";
 
 export const ATTACHMENT_HEADER_PREFIX =
@@ -28,6 +33,8 @@ export type MentionWrap = {
 
 export type MentionForm = {
   wrap(mention: Mention): MentionWrap;
+  /** `source: "cli"` 언급에 끼울 sigil. 없거나 null이면 글 그대로 두고 `ranges`에도 싣지 않는다. */
+  wrapCli?(mention: Mention): MentionWrap | null;
   /** 앞 글자가 경계(글 처음·공백·여는 괄호·따옴표)가 아니면 sigil 앞에 공백 하나를 끼운다. */
   spaceBefore?: boolean;
 };
@@ -62,12 +69,33 @@ export type FoundMention = {
   start: number;
   /** CLI 글에서 닫는 따옴표까지 포함한 끝 위치(UTF-16). */
   end: number;
-  /** sigil·따옴표를 뗀 경로. */
+  /** sigil·따옴표를 뗀 이름(file은 경로, CLI 항목은 이름·slug). */
   name: string;
+  source?: "file" | "cli";
   id?: string;
   uri?: string;
-  kind?: "file" | "folder";
+  kind?: MentionKind;
 };
+
+/** CLI 항목 후보를 `name`에 친 글의 앞부분 → 조각 순으로 걸러 `limit`(최대 20)까지 돌려준다. */
+export function filterMentionCandidates(
+  items: readonly MentionCandidate[],
+  query: string,
+  limit: number,
+): MentionCandidate[] {
+  const max = Math.max(0, Math.min(limit, MENTION_SEARCH_LIMIT_MAX));
+  if (max === 0) return [];
+  const needle = query.trim().toLowerCase();
+  if (needle === "") return items.slice(0, max);
+  const prefix: MentionCandidate[] = [];
+  const substr: MentionCandidate[] = [];
+  for (const item of items) {
+    const lower = item.name.toLowerCase();
+    if (lower.startsWith(needle)) prefix.push(item);
+    else if (lower.includes(needle)) substr.push(item);
+  }
+  return [...prefix, ...substr].slice(0, max);
+}
 
 export function isMentionBoundary(text: string, index: number): boolean {
   if (index <= 0) return true;
@@ -171,7 +199,9 @@ export function cliText(
   for (const block of blocks) {
     if (block.type === "text") {
       const fitted = fitMentions(block.text, block.mentions)?.filter(
-        (mention) => mention.source === "file",
+        (mention) =>
+          mention.source === "file" ||
+          (mention.source === "cli" && form.wrapCli !== undefined),
       );
       if (fitted === undefined || fitted.length === 0) {
         pushPart(block.text);
@@ -182,16 +212,21 @@ export function cliText(
       let built = "";
       let cursor = 0;
       for (const mention of fitted) {
+        const wrapped =
+          mention.source === "cli"
+            ? form.wrapCli!(mention)
+            : form.wrap(mention);
+        if (wrapped === null) continue;
         built += block.text.slice(cursor, mention.start);
         if (
           form.spaceBefore === true &&
+          wrapped.open !== "" &&
           !isMentionBoundary(block.text, mention.start)
         ) {
           built += " ";
         }
-        const { open, close } = form.wrap(mention);
         const start = baseOffset + built.length;
-        built += open + mention.name + close;
+        built += wrapped.open + mention.name + wrapped.close;
         const end = baseOffset + built.length;
         ranges.push({ start, end, mention });
         cursor = mention.end;
@@ -245,6 +280,18 @@ export function recoverMentions(
     out += item.name;
     const end = out.length;
     cursor = item.end;
+    if (item.source === "cli") {
+      mentions.push({
+        start,
+        end,
+        source: "cli",
+        id: item.id ?? item.name,
+        name: item.name,
+        ...(item.kind === undefined ? {} : { kind: item.kind }),
+        ...(item.uri === undefined ? {} : { uri: item.uri }),
+      });
+      continue;
+    }
     const id = item.id ?? resolve(cwd, item.name);
     const uri = item.uri ?? pathToFileURL(id).href;
     const kind = item.kind ?? (item.name.endsWith("/") ? "folder" : "file");

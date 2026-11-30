@@ -133,6 +133,7 @@ export function createHarnessHost(deps: HarnessHostDeps): {
         case "harness.closed":
         case "harness.sessions":
         case "harness.rewind_preview":
+        case "harness.mention_items":
           return to(runs.get(message.run), message);
         case "harness.stop": {
           const harness = runs.get(message.run);

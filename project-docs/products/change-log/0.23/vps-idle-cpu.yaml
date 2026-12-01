@@ -1,5 +1,5 @@
 id: vps-idle-cpu
-version: 0.23.257
+version: 0.23.259
 title: 할 일이 없을 때 core가 반복하던 folder 기록 읽기, credential connection 열기, provider 목록 polling을 줄인다
 modules:
   - packages/core/remote

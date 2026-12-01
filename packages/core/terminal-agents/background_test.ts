@@ -99,8 +99,7 @@ function setup(options?: {
   };
 
   const members: HarnessMembers = {
-    ensure: async () => ok(SESSION),
-    bind: async (session, cli) => {
+    link: async (session, cli) => {
       boundSessions.push({ session, cli });
       info.cli_session = cli;
       return ok(undefined);

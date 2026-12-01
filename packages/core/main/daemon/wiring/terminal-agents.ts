@@ -32,6 +32,7 @@ import {
   acpToolBodyRead,
 } from "../../../../protocol/acp/routes.ts";
 import type { Id } from "../../../../protocol/base/ids.ts";
+import { AGENT_CREDENTIAL_FILE_ENV } from "../../../../protocol/coding-agent/credential-env.ts";
 import {
   codingAgentsBuiltinSkills,
   codingAgentsHookStatus,
@@ -109,6 +110,7 @@ import type { DataStep } from "../../../storage/migration/mod.ts";
 import {
   type CliRun,
   type CodingOpen,
+  type CredentialFiles,
   childCliRunner,
   createBridge,
   createCodingOpen,
@@ -317,6 +319,8 @@ export const terminalAgentsWiring: WiringFactory = () => {
   const servers: Promise<{ stop(): Promise<void> } | null>[] = [];
   const offs: (() => void)[] = [];
   let beatTimer: ReturnType<typeof setInterval> | undefined;
+  // 탭의 turn 자격 file. per-run 폴더가 없으면 null이다.
+  let credentialFiles: CredentialFiles | null = null;
   // build가 opener를 만든 뒤 놓는다. GUI 탭 팀원의 탭을 core가 열 때 쓴다.
   let openMember: CodingOpen["member"] | undefined;
   return {
@@ -380,6 +384,19 @@ export const terminalAgentsWiring: WiringFactory = () => {
               onHook: (hook) => ctx.terminalAgents.hook(hook),
               onGui: (hook) => ctx.terminalAgents.guiRequest(hook),
             });
+      credentialFiles =
+        run === null
+          ? null
+          : createCredentialFiles({
+              root: join(run.dir, "credentials"),
+              fs: {
+                mkdir: (path, mode) =>
+                  void mkdirSync(path, { recursive: true, mode }),
+                write: (path, text, mode) =>
+                  writeFileSync(path, text, { mode }),
+                remove: (path) => rmSync(path, { force: true }),
+              },
+            });
       const redact = codingRedactor(() => ctx.peek.knownSecrets);
       const antigravitySummaryDb = join(
         homedir(),
@@ -426,19 +443,8 @@ export const terminalAgentsWiring: WiringFactory = () => {
               () => null,
             ),
         },
-        credentials:
-          run === null
-            ? null
-            : createCredentialFiles({
-                root: join(run.dir, "credentials"),
-                fs: {
-                  mkdir: (path, mode) =>
-                    void mkdirSync(path, { recursive: true, mode }),
-                  write: (path, text, mode) =>
-                    writeFileSync(path, text, { mode }),
-                  remove: (path) => rmSync(path, { force: true }),
-                },
-              }),
+        credentials: credentialFiles,
+        sessions: agentSessionsOf(ctx),
         members: () => ctx.peek.harnessMembers ?? null,
         hooks: () => ctx.peek.pluginHooks ?? null,
         openMemberTab: (input) =>
@@ -826,11 +832,24 @@ export const terminalAgentsWiring: WiringFactory = () => {
               : null;
           const bridged = bridge?.issue() ?? null;
           const init = hooked === null ? null : shellInit;
+          // 탭 shell의 env에 turn 자격 file 경로를 둔다: 그 탭에서 띄운 harness는 무엇이든 물려받고, core가 hook으로 turn이 열릴 때 file에
+          // 쓴다. 사람이 shell에서 직접 친 `lophn`은 시작 층이 낸 `LOPHN_SHELL_PID`로 가려 자격 file을 쓰지 않는다(CLI). 시작 층이 없는
+          // 탭(알아보지 못하는 shell)은 가릴 수 없어 host가 이 env를 지운다. Windows는 `lophn.cmd`가 낀 부모 process를 확인하지 못해 주지 않는다.
+          const credentialName = randomBytes(16).toString("hex");
+          const credentialFile =
+            init !== null &&
+            credentialFiles !== null &&
+            process.platform !== "win32"
+              ? credentialFiles.reserve(credentialName)
+              : null;
           return {
             env: {
               ...hooked?.env,
               ...bridged?.env,
               ...(init === null ? {} : { [SHELL_INIT_ENV]: init }),
+              ...(credentialFile === null
+                ? {}
+                : { [AGENT_CREDENTIAL_FILE_ENV]: credentialFile }),
             },
             ...(bridged !== null && winShimBin !== null
               ? { prependPath: [winShimBin] }
@@ -841,6 +860,8 @@ export const terminalAgentsWiring: WiringFactory = () => {
                 ingress!.bind(hooked.key, runtime.terminal_ref);
               if (bridged !== null)
                 bridge?.bind(bridged.key, runtime.terminal_ref);
+              if (credentialFile !== null)
+                credentialFiles?.bind(credentialName, runtime.terminal_ref);
             },
           };
         }),

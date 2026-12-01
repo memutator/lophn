@@ -8,6 +8,7 @@ import type {
   HarnessCatalogResult,
   HarnessLaunchConfig,
 } from "../../protocol/acp/gui-session.ts";
+import { runtimeOfHarness } from "../../protocol/coding-agent/harness-adapter.ts";
 import {
   harnessOfProcess,
   hookSignalOf,
@@ -22,6 +23,7 @@ import type { BusEvent } from "../../protocol/events/bus.ts";
 import { publishStateChanged } from "../../protocol/events/changes.ts";
 import { terminalSessionId } from "../../protocol/lophn-agent/session-tag.ts";
 import type { WorkflowOrigin } from "../../protocol/workflows/origin.ts";
+import type { AgentSessions } from "../agent-sessions/mod.ts";
 import type { HarnessRegistry } from "../harness-registry/mod.ts";
 import type { PluginHooks } from "../plugins/hooks/mod.ts";
 import type { Terminals } from "../terminals/ports.ts";
@@ -39,8 +41,10 @@ import type { RoutedHook } from "./ingress.ts";
 import { createGuiMembers, type HarnessMembers } from "./member.ts";
 import { createTitleScanner } from "./osc-title.ts";
 import type { SavedSessions } from "./saved-sessions.ts";
+import { createTabRecords, type SeenWhy } from "./tab-records.ts";
 import { createAgentTracker } from "./tracker.ts";
 import { createTuiLaunches } from "./tui-launch.ts";
+import { createTuiTurns } from "./tui-turns.ts";
 
 export type TerminalAgentsDeps = {
   terminals: Terminals;
@@ -65,9 +69,11 @@ export type TerminalAgentsDeps = {
   handlers(): AcpTabHandlers | null;
   redact<T>(value: T): T | null;
   tuiLaunchId(): string;
+  // session 기록의 주인 port. 탭에서 도는 대화를 기록으로 들여오고 탭에 묶는다.
+  sessions: AgentSessions;
   store: SavedSessions;
   images: TabGuiDeps["images"];
-  // GUI 탭의 turn 자격 file. per-run 폴더가 없으면 null이고 그 탭의 CLI는 lophn agent로 부르지 못한다.
+  // 탭의 turn 자격 file(TUI와 GUI 탭이 같은 file이다). per-run 폴더가 없으면 null이고 그 탭의 CLI는 lophn agent로 부르지 못한다.
   credentials?: CredentialFiles | null;
   // GUI 탭의 팀원 session(harness wiring). 아직 없으면 null이고 탭은 팀원이 되지 않는다.
   members?(): HarnessMembers | null;
@@ -135,6 +141,47 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
   // 터미널별 마지막으로 terminals.patch한 통합 agent 직렬화 값과 GUI 탭의 저장된/고정된 제목 캐시.
   const lastPatched = new Map<string, string>();
   const guiSaved = new Map<string, SavedAgentTitle>();
+  // 탭 ↔ session 기록. 탭에서 도는 대화(hook이든 GUI handle이든)는 `seenTab`이 기록으로 들여와 탭에 묶는다.
+  const records = createTabRecords({ sessions: deps.sessions, log: deps.log });
+
+  function seenTab(
+    ref: string,
+    harness: string,
+    session: string,
+    rest: {
+      title: string | null;
+      name: string | null;
+      previous: string | null;
+      why: SeenWhy | null;
+    },
+  ): void {
+    const runtime = terminals.runtime(ref);
+    if (runtime === null) return;
+    void records
+      .seen({
+        terminal: ref,
+        harness: runtimeOfHarness(harness),
+        harness_id: session,
+        project: runtime.project,
+        worktree_id: runtime.worktree_id ?? null,
+        cwd: runtime.cwd_at_start,
+        folder_ref: runtime.folder_ref,
+        account: deps.terminalAccount?.(ref) ?? null,
+        // null·빈 문자열·harness 기본 라벨은 아는 제목·이름을 지우지 못한다.
+        ...rest,
+        title: cleanAgentTitle(rest.title, harness),
+        name: cleanAgentTitle(rest.name, harness),
+      })
+      .then((bound) => {
+        if (bound !== null) changedSaved(runtime.project);
+      });
+  }
+
+  // 그 탭에서 기록으로 온 입력이 TUI 때문에 기다리는 수. GUI가 보이면 전달되므로 TUI로 보일 때만 센다.
+  const waitingOf = (ref: string) => {
+    const session = records.recordOf(ref);
+    return session === null ? 0 : (deps.members?.()?.queued?.(session) ?? 0);
+  };
 
   function syncTerminalAgent(ref: string): void {
     const runtime = terminals.runtime(ref);
@@ -148,10 +195,16 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
       trackerAgent: tracker.agentOf(ref),
       saved: guiSaved.get(ref),
     });
-    const serialized = JSON.stringify(resolved);
+    const waiting =
+      resolved === null || resolved.source === "gui" ? 0 : waitingOf(ref);
+    const shown =
+      resolved !== null && waiting > 0
+        ? { ...resolved, waiting_messages: waiting }
+        : resolved;
+    const serialized = JSON.stringify(shown);
     if (lastPatched.get(ref) === serialized) return;
     lastPatched.set(ref, serialized);
-    terminals.patch(ref, { agent: resolved });
+    terminals.patch(ref, { agent: shown });
   }
 
   const tracker = createAgentTracker({
@@ -224,24 +277,15 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
       ) {
         return;
       }
-      const runtime = terminals.runtime(info.terminal_ref);
-      if (runtime === null) return;
-      void deps.store
-        .note({
-          project: runtime.project,
-          folder_ref: runtime.folder_ref,
-          cwd: runtime.cwd_at_start,
-          worktree_id: runtime.worktree_id ?? null,
-          harness: info.harness,
-          external_session: info.session,
-          title: info.title,
-          name: info.name,
-          harness_account: deps.terminalAccount?.(info.terminal_ref) ?? null,
-        })
-        .then(() => changedSaved(runtime.project))
-        .catch((cause) =>
-          deps.log(`agent session not saved: ${String(cause)}`),
-        );
+      // GUI handle이 있는 탭은 handle이 대화를 알린다(GUI가 띄운 CLI의 hook도 같은 탭으로 오지만 id가 바뀐 까닭은 handle 쪽이 안다).
+      if (gui.current(info.terminal_ref) !== null) return;
+      seenTab(info.terminal_ref, info.harness, info.session, info);
+    },
+    turn: (ref, kind) =>
+      kind === "started" ? tuiTurns.started(ref) : tuiTurns.ended(ref),
+    // TUI의 대화가 끝났다. 탭은 그 기록을 놓는다(안 놓으면 그 기록으로 온 입력이 탭이 끝날 때까지 줄에서 기다린다). GUI handle이 있는 탭은 handle이 쥔다.
+    ended(ref) {
+      if (gui.current(ref) === null) records.release(ref);
     },
     async lookupSession(info) {
       const runtime = terminals.runtime(info.terminal_ref);
@@ -296,6 +340,13 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
     ended: (ref) => tracker.foreground(ref, null),
   });
 
+  const isMemberTab = (ref: string) => {
+    const where = project(ref);
+    return (
+      where === HOME_TERMINAL_PROJECT || where?.startsWith("prj_") === true
+    );
+  };
+
   const gui = createTabGui({
     registry: deps.registry,
     handlers: deps.handlers,
@@ -318,10 +369,10 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
         tracker.onForegroundExit(ref, listener),
     },
     images: deps.images,
-    // project 터미널의 GUI 탭이 팀원이다(Home과 앱 workspace는 아니다).
+    // Home과 project 터미널의 GUI 탭이 팀원이다. 그 CLI는 탭 shell과 같은 자격 file을 쓴다.
     member: (ref, harness) => {
-      if (project(ref)?.startsWith("prj_") !== true) return null;
-      const session = members.sessionOf(ref);
+      if (!isMemberTab(ref)) return null;
+      const session = records.recordOf(ref);
       const launch = deps.memberLaunch?.(harness, session);
       return {
         credentialFile: deps.credentials?.pathOf(ref) ?? null,
@@ -339,6 +390,7 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
   const members = createGuiMembers({
     members: () => deps.members?.() ?? null,
     files: deps.credentials ?? null,
+    records,
     after: deps.after,
     ...(deps.hooks === undefined ? {} : { hooks: deps.hooks }),
     openTerminal: (input) =>
@@ -354,12 +406,22 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
           deps.log(`gui member: tab not closed: ${done.error.message}`);
       });
     },
-    projectOf: (ref) => {
-      const where = project(ref);
-      return where?.startsWith("prj_") === true ? where : null;
-    },
+    projectOf: (ref) => (isMemberTab(ref) ? (project(ref) ?? null) : null),
     worktreeOf: (ref) => terminals.runtime(ref)?.worktree_id ?? null,
     onChanged: () => coding.changed(),
+    onWaiting(session) {
+      const ref = records.tabOf(session);
+      if (ref !== null) syncTerminalAgent(ref);
+    },
+    log: deps.log,
+  });
+
+  // TUI로 도는 탭의 turn 자격(GUI handle이 있는 탭은 member가 낸다).
+  const tuiTurns = createTuiTurns({
+    members: () => deps.members?.() ?? null,
+    files: deps.credentials ?? null,
+    records,
+    guiOwns: (ref) => gui.current(ref) !== null,
     log: deps.log,
   });
 
@@ -389,11 +451,11 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
     publish: deps.publish,
     redact: deps.redact,
     agentOf: (ref) => {
-      const session = members.sessionOf(ref);
+      const session = records.recordOf(ref);
       return session === null ? null : (deps.memberAgent?.(session) ?? null);
     },
     workflowOriginOf: (ref) => {
-      const session = members.sessionOf(ref);
+      const session = records.recordOf(ref);
       return session === null
         ? null
         : (deps.memberWorkflowOrigin?.(session) ?? null);
@@ -491,21 +553,12 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
               !found?.pinned &&
               externalName !== (found?.name ?? null)
             ) {
-              void deps.store
-                .note({
-                  project: projectRef,
-                  folder_ref: runtime.folder_ref,
-                  cwd: runtime.cwd_at_start,
-                  worktree_id: runtime.worktree_id ?? null,
-                  harness: handle.harness,
-                  external_session: cliSession,
-                  title: found?.title ?? null,
-                  name: externalName,
-                  harness_account:
-                    deps.terminalAccount?.(handle.terminal) ?? null,
-                })
-                .then(() => changedSaved(projectRef))
-                .catch(() => {});
+              seenTab(handle.terminal, handle.harness, cliSession, {
+                title: found?.title ?? null,
+                name: externalName,
+                previous: null,
+                why: null,
+              });
             }
           })
           .catch(() => {});
@@ -521,7 +574,11 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
         ) {
           return;
         }
-        if (cliSession !== hydratedSession) {
+        // CLI session id가 바뀌었다. 바꾸라고 시킨 일(fork·rewind·다른 session 열기·`/new`)이 그 까닭이다.
+        const changed = cliSession !== hydratedSession;
+        const previous = changed ? hydratedSession : null;
+        const why = changed ? gui.takeWhy(handle.terminal) : null;
+        if (changed) {
           cancelTitleTimer();
           hydratedSession = cliSession;
           hydrateSaved(cliSession);
@@ -530,24 +587,12 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
         const key = `${cliSession}\0${title ?? ""}`;
         if (key === lastNoted) return;
         lastNoted = key;
-        const runtime = terminals.runtime(handle.terminal);
-        if (runtime === null) return;
-        void deps.store
-          .note({
-            project: runtime.project,
-            folder_ref: runtime.folder_ref,
-            cwd: runtime.cwd_at_start,
-            worktree_id: runtime.worktree_id ?? null,
-            harness: handle.harness,
-            external_session: cliSession,
-            title,
-            name: title,
-            harness_account: deps.terminalAccount?.(handle.terminal) ?? null,
-          })
-          .then(() => changedSaved(runtime.project))
-          .catch((cause) =>
-            deps.log(`agent session not saved: ${String(cause)}`),
-          );
+        seenTab(handle.terminal, handle.harness, cliSession, {
+          title,
+          name: title,
+          previous,
+          why,
+        });
       };
       let detach: (() => void) | undefined;
       let closed = false;
@@ -623,6 +668,7 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
         guiSaved.delete(runtime.terminal_ref);
         members.terminalEnded(runtime.terminal_ref);
         tracker.gone(runtime.terminal_ref);
+        tuiTurns.ended(runtime.terminal_ref);
         holds.release(runtime.terminal_ref);
         syncTerminalAgent(runtime.terminal_ref);
         lastPatched.delete(runtime.terminal_ref);
@@ -636,6 +682,8 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
     holds,
     members,
     background,
+    /** 그 탭이 쥔(또는 core가 그 탭을 위해 예약한) session 기록 `ses_`. 없으면 null. */
+    recordOf: records.recordOf,
 
     // 터미널 hook socket의 줄 하나(`lophn-gui` 밖).
     hook(hook: RoutedHook): void {

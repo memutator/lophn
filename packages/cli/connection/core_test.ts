@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { agentCredential } from "./client/token.ts";
 import { openConnection, stopCore } from "./core.ts";
 
 const env = (values: Record<string, string>) => ({
@@ -85,4 +86,27 @@ test("a command at the very start of a turn waits briefly for the turn credentia
   });
   assert.equal(!opened.ok && opened.error.code, "unavailable");
   assert.deepStrictEqual(touched, ["identify"]);
+});
+
+// 탭 shell의 env에는 자격 file 경로가 있고 그 탭의 harness가 물려받는다. 사람이 shell에서 직접 친 `lophn`(부모 process가 탭 shell)은 file이 차
+// 있어도 사람 자격이어야 한다. 아니면 사람이 자기 명령을 agent 자격으로 부른다.
+test("a lophn the person typed in the tab shell (parent is the tab shell) is not an agent even when the credential file is full", () => {
+  const values = {
+    LOPHN_AGENT_CREDENTIAL_FILE: "/run/credentials/key",
+    LOPHN_SHELL_PID: "4242",
+  };
+  const read = () => "agent-token";
+  assert.equal(agentCredential(env(values), read, 4242), undefined);
+  assert.deepEqual(agentCredential(env(values), read, 4243), {
+    token: "agent-token",
+  });
+  // 시작 층이 없으면 가릴 수 없어 agent다.
+  assert.deepEqual(
+    agentCredential(
+      env({ LOPHN_AGENT_CREDENTIAL_FILE: "/run/credentials/key" }),
+      read,
+      4242,
+    ),
+    { token: "agent-token" },
+  );
 });

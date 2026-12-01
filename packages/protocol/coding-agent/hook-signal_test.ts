@@ -182,6 +182,13 @@ const CASES: [string, HarnessId, string, unknown, HookSignal | null][] = [
     null,
   ],
   [
+    "claude: SessionStart의 source는 새 대화인지 이어진 대화인지 알린다",
+    "claude",
+    "SessionStart",
+    { session_id: "s-1", source: "clear" },
+    { type: "SessionStarted", external_session: "s-1", start_source: "clear" },
+  ],
+  [
     "antigravity: parentConversationId가 있는 subagent hook은 null이다",
     "antigravity",
     "SessionStart",

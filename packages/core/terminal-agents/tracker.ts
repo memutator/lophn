@@ -28,6 +28,8 @@ export type AgentSignal = {
   request?: { tool: string | null; summary: string | null };
   /** hook이 알려 준 harness의 session id. */
   external_session?: string;
+  /** SessionStarted. harness가 알린 시작 까닭(`/clear`면 새 대화). */
+  start_source?: "startup" | "resume" | "clear" | "compact";
   /** TurnStarted가 payload로 받은 prompt 한 줄. */
   prompt?: string;
   /** harness가 hook으로 알려 준 session 이름. */
@@ -88,14 +90,23 @@ export type AgentTrackerDeps = {
   dismiss(terminalRef: string): void;
   /** 사람 터미널에서 foreground로 harness를 처음 알아봤다. 설치를 물을 때다. */
   identified?(harness: string, terminalRef: string): void;
-  /** session id를 아는 터미널에서 hook이 왔다. 저장은 부르는 쪽이 정한다. */
+  /**
+   * session id를 아는 터미널에서 hook이 왔다. 저장은 부르는 쪽이 정한다. `previous`는 같은 process가 앞서 쓰던 id이고 `why`는 id가 이
+   * hook에서 바뀌었을 때 harness가 알린 까닭이다(`/clear`는 새 대화, resume·compact는 이어진 대화, 모르면 null).
+   */
   sessionSeen?(info: {
     terminal_ref: string;
     harness: string;
     session: string;
     title: string | null;
     name: string | null;
+    previous: string | null;
+    why: "new" | "resumed" | null;
   }): void;
+  /** hook이 turn의 시작과 끝을 알렸다(끊김과 터미널·agent의 끝도 끝이다). TUI turn의 자격이 여기서 열리고 닫힌다. */
+  turn?(terminal_ref: string, kind: "started" | "ended"): void;
+  /** 그 터미널의 대화가 끝났다(session 끝 hook, agent가 떠남, 터미널의 끝). 탭이 쥔 기록을 놓을 때다. */
+  ended?(terminal_ref: string): void;
   /** session id를 처음 알게 됐다(foreground resume이나 hook). 저장본이 있으면 비어 있는 title·name을 채운다. */
   lookupSession?(info: {
     terminal_ref: string;
@@ -380,6 +391,8 @@ export function createAgentTracker(deps: AgentTrackerDeps): AgentTracker {
             session: current.session,
             title: current.title,
             name: current.name,
+            previous: null,
+            why: null,
           });
         }
       })
@@ -585,6 +598,8 @@ export function createAgentTracker(deps: AgentTrackerDeps): AgentTracker {
         }
       } else if (entry.harness !== null) {
         // 알아보지 못하는 process가 foreground가 됐다. agent는 떠났다.
+        deps.turn?.(ref, "ended");
+        deps.ended?.(ref);
         const wasTui = entry.fixed;
         drop(entry);
         Object.assign(entry, fresh(null, false));
@@ -747,6 +762,7 @@ export function createAgentTracker(deps: AgentTrackerDeps): AgentTracker {
       }
       // /clear나 resume은 같은 터미널에서 session을 바꾼다. 새 session의 제목은 새 prompt에서, 이름은 새 hook에서 다시 받는다.
       let acquiredSession: string | null = null;
+      const previousSession = entry.session;
       if (
         signal.external_session !== undefined &&
         signal.external_session !== entry.session
@@ -787,6 +803,7 @@ export function createAgentTracker(deps: AgentTrackerDeps): AgentTracker {
             entry.title = cleanPrompt;
           }
           entry.running = true;
+          deps.turn?.(ref, "started");
           // 끝 알림을 기다리던 중(child 사이의 틈)이면 같은 turn이 이어진다. 새 turn이면 앞 turn의 못 본 끝을 지운다.
           if (entry.startedAt === null) {
             entry.startedAt = deps.now();
@@ -796,6 +813,7 @@ export function createAgentTracker(deps: AgentTrackerDeps): AgentTracker {
           break;
         }
         case "TurnEnded":
+          deps.turn?.(ref, "ended");
           entry.running = false;
           setWaiting(entry, 0);
           entry.guessed = false;
@@ -847,6 +865,8 @@ export function createAgentTracker(deps: AgentTrackerDeps): AgentTracker {
           if (signal.child !== undefined) entry.children.delete(signal.child);
           break;
         case "SessionEnded":
+          deps.turn?.(ref, "ended");
+          deps.ended?.(ref);
           drop(entry);
           entry.running = false;
           entry.waiting = 0;
@@ -878,13 +898,24 @@ export function createAgentTracker(deps: AgentTrackerDeps): AgentTracker {
       ) {
         scheduleAntigravityTitleRecheck(ref, entry, entry.session);
       }
-      if (entry.session !== null) {
+      // 끝나는 대화는 다시 들이지 않는다(탭이 기록을 놓은 직후 다시 묶인다).
+      if (entry.session !== null && signal.type !== "SessionEnded") {
         deps.sessionSeen?.({
           terminal_ref: ref,
           harness,
           session: entry.session,
           title: entry.title,
           name: entry.name,
+          previous: acquiredSession === null ? null : previousSession,
+          why:
+            acquiredSession === null
+              ? null
+              : signal.start_source === "clear"
+                ? "new"
+                : signal.start_source === "resume" ||
+                    signal.start_source === "compact"
+                  ? "resumed"
+                  : null,
         });
       }
     },
@@ -913,6 +944,7 @@ export function createAgentTracker(deps: AgentTrackerDeps): AgentTracker {
       ) {
         return;
       }
+      deps.turn?.(ref, "ended");
       drop(entry);
       entry.running = false;
       setWaiting(entry, 0);
@@ -922,6 +954,8 @@ export function createAgentTracker(deps: AgentTrackerDeps): AgentTracker {
     },
     gone(ref) {
       expectedResumes.delete(ref);
+      deps.turn?.(ref, "ended");
+      deps.ended?.(ref);
       const entry = entries.get(ref);
       if (entry === undefined) return;
       const wasTui = entry.fixed && entry.harness !== null;

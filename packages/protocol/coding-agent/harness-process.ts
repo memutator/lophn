@@ -1,9 +1,9 @@
 // terminal의 foreground process argv로 어느 harness가 도는지 고른다. 순수 함수다. 화면 글자는 읽지 않는다.
+import { HARNESS_SESSION_ID } from "../base/harness-session-id.ts";
 import { HARNESS_ADAPTERS, type HarnessAdapter } from "./harness-adapter.ts";
 import type { HarnessId } from "./harness-id.ts";
 
 const INTERPRETER = /^(node(js)?|bun|deno|python[\d.]*)$/;
-const SESSION_ID = /^[A-Za-z0-9_][A-Za-z0-9._:-]{0,199}$/;
 
 function basename(path: string): string {
   const normalized = path.replaceAll("\\", "/");
@@ -110,7 +110,7 @@ export function sessionOfProcess(
     }
   }
   const valid = (raw: string | undefined): string | null =>
-    raw !== undefined && !raw.includes("..") && SESSION_ID.test(raw)
+    raw !== undefined && !raw.includes("..") && HARNESS_SESSION_ID.test(raw)
       ? raw
       : null;
 
@@ -150,7 +150,9 @@ const WRAPPER_FLAGS: Partial<Record<HarnessId, readonly string[]>> = {
 };
 
 function validSessionId(raw: string | undefined): string | null {
-  return raw !== undefined && !raw.includes("..") && SESSION_ID.test(raw)
+  return raw !== undefined &&
+    !raw.includes("..") &&
+    HARNESS_SESSION_ID.test(raw)
     ? raw
     : null;
 }

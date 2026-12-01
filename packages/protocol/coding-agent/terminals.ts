@@ -66,6 +66,8 @@ export const terminalAgentSchema = z.strictObject({
   name: z.string().optional(),
   // program이 OSC로 낸 마지막 제목(상태 글리프를 뗀 것). foreground가 harness TUI가 아니면 shell prompt의 제목이다.
   screen_title: z.string().optional(),
+  // 이 대화(session 기록)로 온 입력 가운데 TUI로 보이는 동안 줄에 남은 수. GUI로 바꾸면 전달된다.
+  waiting_messages: z.number().int().min(1).optional(),
 });
 export type TerminalAgent = z.infer<typeof terminalAgentSchema>;
 

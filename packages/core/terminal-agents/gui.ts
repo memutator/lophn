@@ -42,6 +42,13 @@ const UPDATE_BATCH_MS = 20;
 
 export type TabHandle = AcpHandle;
 
+// 같은 탭에서 새 대화를 여는 명령(`/clear`와 별칭).
+const NEW_CONVERSATION: ReadonlySet<string> = new Set([
+  "new",
+  "clear",
+  "reset",
+]);
+
 /** view 바꾸기가 막혔거나 실패한 까닭. `coding_sessions/switch`의 `details.reason`이다. */
 export type ToggleReply =
   | { ok: true }
@@ -120,6 +127,8 @@ type Tab = {
   failure: string | null;
   /** 같은 cli_session의 session_reset·빈 제목 갱신에서도 마지막 확정 제목을 보존한다. */
   stickyTitle: { cli_session: string | null; title: string } | null;
+  /** 사람이 마지막으로 시킨, CLI session id를 바꾸는 일(fork·rewind·다른 session 열기·새 session). id가 바뀔 때 그 까닭이다. */
+  why: "new" | "forked" | "resumed" | null;
 };
 
 /** GUI 탭의 CLI session. 상태는 ACP 상태에서 읽는다: 도는 turn은 running, 사람이 답할 것이 있으면 waiting. */
@@ -193,6 +202,11 @@ export type TabGui = {
   /** 살아 있는 GUI 탭마다 CLI session의 모습. tracker는 foreground TUI와 hook으로만 알아 GUI가 띄운 CLI를 모를 수 있다. */
   tabSessions(): GuiTabSession[];
   input(terminalRef: string, input: AcpInput): boolean;
+  /**
+   * 그 탭의 CLI session id가 바뀐 까닭. adapter는 까닭을 알리지 않아 id를 바꾸라고 시킨 입력(fork·rewind·다른 session 열기·`/new`·`/clear`)에서
+   * 읽는다. 읽으면 비운다. 시킨 일이 없으면 null이고 새 대화로 본다.
+   */
+  takeWhy(terminalRef: string): "new" | "forked" | "resumed" | null;
   /** 그 터미널 handle의 tool 본문 한 쪽(내는 상태에는 본문이 없다). handle이나 그 본문이 없으면 null. */
   toolBody(
     terminalRef: string,
@@ -422,6 +436,7 @@ export function createTabGui(deps: TabGuiDeps): TabGui {
         view: "gui",
         failure: null,
         stickyTitle: null,
+        why: null,
       };
       byTerminal.set(handle.terminal, tab);
       deps.changed?.(handle.terminal);
@@ -588,8 +603,23 @@ export function createTabGui(deps: TabGuiDeps): TabGui {
     input(terminalRef, input) {
       const tab = byTerminal.get(terminalRef);
       if (tab === undefined) return false;
+      if (input.type === "fork" || input.type === "rewind") tab.why = "forked";
+      else if (input.type === "open_session") tab.why = "resumed";
+      else if (
+        input.type === "run_command" &&
+        NEW_CONVERSATION.has(input.name)
+      ) {
+        tab.why = "new";
+      }
       tab.handle.input(input);
       return true;
+    },
+
+    takeWhy(terminalRef) {
+      const tab = byTerminal.get(terminalRef);
+      const why = tab?.why ?? null;
+      if (tab !== undefined) tab.why = null;
+      return why;
     },
 
     toolBody(terminalRef, toolCall, part) {

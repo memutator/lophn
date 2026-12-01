@@ -1,6 +1,6 @@
-// project 터미널의 GUI 탭(harness-gui)을 lophn 팀원 session으로 잇는다. 탭(터미널) 하나가 팀원 하나다.
-// - 묶기: 탭의 CLI session id를 알면 같은 project·harness·CLI session의 열린 팀원 session을 잇고(resume한 새 탭), 없으면 새로 연다.
-//   CLI session id가 바뀌면(fork, `/new`) 그 session에 새 id를 적는다. 묶음은 core 메모리이고 터미널이 끝나면 푼다(session은 남는다).
+// 터미널의 GUI 탭(harness-gui)을 lophn 팀원 session으로 잇는다. 탭(터미널) 하나가 팀원 하나다.
+// - 묶기: 탭이 어느 기록(session)을 쥐는지는 `TabRecords`가 정한다(TUI hook과 GUI handle이 같은 길이다). 여기는 그 기록에 탭이 묶이면
+//   그 기록의 팀원이 되어 입력을 받고 turn 자격을 낸다. 묶음은 core 메모리이고 터미널이 끝나면 푼다(session은 남는다).
 // - 받기: 그 팀원의 harness queue에 입력이 있고 탭의 turn이 쉬고 줄 선 것도 turn을 기다리는 메시지도 없을 때만 하나를 꺼내 ledger
 //   turn을 열고 ACP `send`로 넣는다. ledger turn은 그 입력의 message id를 가져간 ACP turn에만 묶는다(먼저 열린 사람 turn이 아니다).
 //   입력 하나가 turn 하나다. restart 탭이 TUI를 보이는 동안은 handle이 없어 입력이 기다린다.
@@ -32,6 +32,7 @@ import type { WorkflowOrigin } from "../../protocol/workflows/values.ts";
 import type { PluginHooks } from "../plugins/hooks/mod.ts";
 import type { CredentialFiles } from "./credential-file.ts";
 import type { TabHandle } from "./gui.ts";
+import type { TabRecords } from "./tab-records.ts";
 
 /** 팀원 queue의 맨 앞 입력. `prompt`는 lophn tag로 싼 글이다. */
 export type MemberInput = {
@@ -71,16 +72,6 @@ export function withPluginNotice(prompt: string, append: string | undefined) {
 
 /** harness wiring이 낸다. ledger와 harness queue에 닿는 쪽이다. */
 export type HarnessMembers = {
-  /** 그 checkout(worktree, 원래 폴더는 null)에서 그 CLI session의 열린 팀원 session(`taken`에 든 것은 빼고). 없으면 새로 연다. */
-  ensure(input: {
-    harness: HarnessRuntime;
-    project: string;
-    worktree_id: string | null;
-    cli_session: string;
-    taken: ReadonlySet<string>;
-    // 그 GUI 탭. 탭이 쓰는 계정이 팀원 session의 계정이다.
-    terminal: string;
-  }): Promise<Result<string>>;
   /** 지정한 custom harness agent의 새 GUI 탭 팀원 session을 연다(`external_session_id: null`). */
   openForAgent?(input: {
     harness: HarnessRuntime;
@@ -90,8 +81,14 @@ export type HarnessMembers = {
     /** 미리 정한 session id. 없으면 새로 짓는다. */
     session?: string;
   }): Promise<Result<{ session: string; harness_account: string | null }>>;
-  /** 묶인 탭이나 background의 CLI session id가 바뀌었다. */
-  bind(session: string, cliSession: string): Promise<Result<void>>;
+  /** background 실행의 CLI session id가 바뀌었다(그 기록은 이미 정해져 있다). 사슬에 잇는다. */
+  link(
+    session: string,
+    cliSession: string,
+    origin: "created" | "forked" | "resumed",
+  ): Promise<Result<void>>;
+  /** 그 팀원 queue에 기다리는 입력 수. */
+  queued?(session: string): number;
   /** 그 팀원 queue의 맨 앞(꺼내지 않는다). 없거나 그 session이 입력을 받지 않으면 null. */
   next(session: string): Promise<MemberInput | null>;
   /** 그 입력을 꺼내 ledger turn을 연다. */
@@ -224,7 +221,6 @@ type Member = {
   project: string;
   worktree: string | null;
   session: string | null;
-  cli: string | null;
   handle: TabHandle | null;
   detach: (() => void) | null;
   // ledger turn을 열었지만 탭이 쉬기를 기다려 아직 넣지 못한 입력.
@@ -261,7 +257,9 @@ export type GuiMembers = ReturnType<typeof createGuiMembers>;
 export function createGuiMembers(deps: {
   members(): HarnessMembers | null;
   files: CredentialFiles | null;
-  /** 팀원이 되는 탭이면 그 project id(`prj_…`), 아니면 null. */
+  /** 탭 ↔ 기록의 묶음. 탭이 묶이는 기록이 이 탭의 팀원이다. */
+  records: TabRecords;
+  /** 팀원이 되는 탭이면 그 project id(`prj_…`이나 Home의 `home`), 아니면 null. */
   projectOf(terminalRef: string): string | null;
   /** 그 터미널이 worktree에서 열렸으면 그 worktree id. */
   worktreeOf(terminalRef: string): string | null;
@@ -287,6 +285,8 @@ export function createGuiMembers(deps: {
   hooks?(): PluginHooks | null;
   /** 터미널과 팀원 session의 묶임이 바뀌어 coding_sessions 목록을 다시 알릴 때 부른다. */
   onChanged?(): void;
+  /** 그 기록 queue에 입력이 들어왔다. 기록이 묶인 탭이 TUI로 보이면 "기다리는 메시지"를 다시 그리게 한다. */
+  onWaiting?(session: string): void;
   log(message: string): void;
 }) {
   const byTerminal = new Map<string, Member>();
@@ -299,22 +299,36 @@ export function createGuiMembers(deps: {
   // core가 연 터미널 → project. 끝날 때까지 project마다 상한에 센다.
   const coreOpened = new Map<string, string>();
   let offQueued: (() => void) | null = null;
-  // 묶기(ensure·bind)는 모든 탭이 한 줄로 한다. 두 탭이 같은 CLI session을 같은 때 보아도 한 팀원을 둘이 잇지 않는다.
-  let chain: Promise<void> = Promise.resolve();
 
   const bySession = (session: string) =>
     [...byTerminal.values()].find((one) => one.session === session);
   const pendingOf = (session: string) =>
     [...pending.values()].find((one) => one.session === session);
 
+  // 탭이 기록에 묶였거나 다른 기록으로 바뀌었다(TUI hook이나 GUI handle이 알린 harness id로). 그 기록의 팀원이 된다.
+  const offBound = deps.records.onBound(({ terminal, session }) => {
+    const member = byTerminal.get(terminal);
+    if (member === undefined) return;
+    bindMember(member, session);
+    void deliver(member);
+  });
+
   function listenQueue() {
     if (offQueued !== null) return;
     const members = deps.members();
     if (members === null) return;
     offQueued = members.onQueued((session) => {
+      deps.onWaiting?.(session);
       const member = bySession(session);
       if (member !== undefined) void deliver(member);
-      else void openFor(session);
+      // GUI를 기다리는 탭(core가 연)이 아니라 TUI로 보이는 탭이 쥔 기록이면 입력은 줄에 남는다(그 CLI session을 process 둘이 쓰지 않는다).
+      // GUI로 바꾸면 전달된다.
+      else if (
+        pendingOf(session) !== undefined ||
+        deps.records.tabOf(session) === null
+      ) {
+        void openFor(session);
+      }
     });
   }
 
@@ -396,6 +410,8 @@ export function createGuiMembers(deps: {
     }
     const terminal = opened.value;
     coreOpened.set(terminal, info.project);
+    // 그 탭의 GUI가 서면 이 팀원의 기록에 묶는다(다른 탭이 그 기록을 쥐지 못한다).
+    deps.records.expect(terminal, session);
     const wait: Pending = {
       session,
       project: info.project,
@@ -488,44 +504,16 @@ export function createGuiMembers(deps: {
     member.file = null;
   }
 
-  function sync(member: Member, state: AcpState) {
-    const cli = state.session?.cli_session ?? null;
-    if (cli === null || cli === member.cli) return;
-    member.cli = cli;
-    chain = chain.then(async () => {
-      const members = deps.members();
-      if (members === null || byTerminal.get(member.terminal) !== member) {
-        return;
-      }
-      if (member.session === null) {
-        // 다른 탭이 쥐었거나 core가 열어 GUI를 기다리는 팀원은 잇지 않는다.
-        const taken = new Set([
-          ...[...byTerminal.values()].flatMap((one) =>
-            one.session === null ? [] : [one.session],
-          ),
-          ...[...pending.values()].map((one) => one.session),
-        ]);
-        const ensured = await members.ensure({
-          harness: runtimeOfHarness(member.harness),
-          project: member.project,
-          worktree_id: member.worktree,
-          cli_session: cli,
-          taken,
-          terminal: member.terminal,
-        });
-        if (!ensured.ok) {
-          deps.log(`gui member: not opened: ${ensured.error.message}`);
-          member.cli = null;
-          return;
-        }
-        if (byTerminal.get(member.terminal) !== member) return;
-        member.session = ensured.value;
-        void deliver(member);
-        return;
-      }
-      const bound = await members.bind(member.session, cli);
-      if (!bound.ok) deps.log(`gui member: not bound: ${bound.error.message}`);
-    });
+  // 탭이 쥐는 기록이 정해졌거나 바뀌었다. 그 기록의 팀원이 된다.
+  function bindMember(member: Member, session: string | null) {
+    if (session === null || member.session === session) return;
+    const other = bySession(session);
+    if (other !== undefined && other !== member) return;
+    member.session = session;
+    const described = deps.members()?.describe(session);
+    member.team = described?.team === true;
+    member.workflow = described?.workflow_origin != null;
+    deps.onChanged?.();
   }
 
   // 입력은 하나씩이다. 탭이 쉴 때 하나를 꺼내 ledger turn을 열고, 그 뒤에도 쉬면 ACP `send`로 넣는다. 그 사이 사람이 turn을 열었으면
@@ -821,9 +809,7 @@ export function createGuiMembers(deps: {
   function update(member: Member, handle: TabHandle, change: AcpUpdate) {
     const state = handle.state();
     bindInjected(member, state);
-    if (change.type === "session_changed" || change.type === "session_reset") {
-      sync(member, state);
-    } else if (change.type === "turn_started") {
+    if (change.type === "turn_started") {
       if (member.injected?.acp !== change.turn && member.typed === null) {
         const typed: Turn = {
           ledger: null,
@@ -879,26 +865,18 @@ export function createGuiMembers(deps: {
       listenQueue();
       let member = byTerminal.get(handle.terminal);
       if (member === undefined) {
-        // core가 이 팀원을 위해 연 터미널이면 그 팀원이다(CLI session id를 알면 그 session에 적는다). 그 팀원을 이미 다른 탭이 쥐었으면
-        // 사람이 연 탭처럼 CLI session id로 찾는다.
+        // core가 이 팀원을 위해 연 터미널이면 기다림을 푼다. 그 팀원은 `TabRecords`가 예약해 두었다.
         const wait = pending.get(handle.terminal);
         if (wait !== undefined) {
           pending.delete(handle.terminal);
           wait.cancel();
         }
-        const wanted =
-          wait !== undefined && bySession(wait.session) === undefined
-            ? wait.session
-            : null;
-        const described =
-          wanted !== null ? deps.members()?.describe(wanted) : null;
         member = {
           terminal: handle.terminal,
           harness: handle.harness,
           project,
           worktree: deps.worktreeOf(handle.terminal),
-          session: wanted,
-          cli: null,
+          session: null,
           handle: null,
           detach: null,
           ready: null,
@@ -908,10 +886,11 @@ export function createGuiMembers(deps: {
           delivering: false,
           finishing: 0,
           opened: coreOpened.has(handle.terminal),
-          team: described?.team === true,
-          workflow: described?.workflow_origin != null,
+          team: false,
+          workflow: false,
           touched: false,
         };
+        bindMember(member, deps.records.recordOf(handle.terminal));
         byTerminal.set(handle.terminal, member);
         deps.onChanged?.();
       }
@@ -919,10 +898,7 @@ export function createGuiMembers(deps: {
       one.detach?.();
       one.handle = handle;
       one.detach = handle.attach({
-        snapshot: (state) => {
-          sync(one, state);
-          void deliver(one);
-        },
+        snapshot: () => void deliver(one),
         update: (change) => update(one, handle, change),
         closed() {
           if (one.handle !== handle) return;
@@ -955,13 +931,16 @@ export function createGuiMembers(deps: {
         if (!wait.timedOut) void deps.members()?.failQueued(wait.session);
       }
       const member = byTerminal.get(terminalRef);
-      if (member === undefined) return;
-      member.detach?.();
-      member.handle = null;
-      closeTurns(member);
-      byTerminal.delete(terminalRef);
-      deps.files?.remove(terminalRef);
-      const session = member.session;
+      // TUI였던 탭의 기록에도 줄에 남은 입력이 있을 수 있다.
+      const session = member?.session ?? deps.records.recordOf(terminalRef);
+      deps.records.release(terminalRef);
+      if (member !== undefined) {
+        member.detach?.();
+        member.handle = null;
+        closeTurns(member);
+        byTerminal.delete(terminalRef);
+        deps.files?.remove(terminalRef);
+      }
       const members = deps.members();
       if (session === null || members === null) return;
       void members.next(session).then((left) => {
@@ -973,6 +952,7 @@ export function createGuiMembers(deps: {
 
     /** 사람이 연 custom harness agent 탭이 GUI로 설 때 이 팀원 session에 묶도록 미리 등록한다(자동 닫기 대상이 아니다). */
     expect(terminalRef: string, session: string, project: string): void {
+      deps.records.expect(terminalRef, session);
       pending.set(terminalRef, {
         session,
         project,
@@ -980,15 +960,6 @@ export function createGuiMembers(deps: {
         cancel: () => {},
       });
       deps.onChanged?.();
-    },
-
-    /** 그 터미널에 묶였거나 GUI 시작을 기다리는 팀원 ledger session id. 없으면 null. */
-    sessionOf(terminalRef: string): string | null {
-      return (
-        byTerminal.get(terminalRef)?.session ??
-        pending.get(terminalRef)?.session ??
-        null
-      );
     },
 
     /** 묶인 팀원의 지금 모습. 묶인 탭이 없으면 null이다. 상태는 탭의 ACP 상태에서 읽는다(사람의 승인을 기다리면 waiting). */
@@ -1015,6 +986,7 @@ export function createGuiMembers(deps: {
     stop(): void {
       offQueued?.();
       offQueued = null;
+      offBound();
       for (const wait of pending.values()) wait.cancel();
       pending.clear();
       opening.clear();

@@ -1,6 +1,7 @@
 // 터미널 안에서 돈 harness hook이 그 터미널을 가진 core에 닿는 길의 계약이다. `lophn hook`이
 // 보내고 core의 terminal agents가 받는다. 사람이 연 터미널이든 GUI가 띄운 CLI든 같은 길이다.
 import { z } from "zod";
+import { harnessSessionIdSchema } from "../base/harness-session-id.ts";
 import { jsonValueSchema } from "../base/json-values.ts";
 import { absolutePathSchema } from "../projects/values.ts";
 import { harnessIdSchema } from "./harnesses.ts";
@@ -40,10 +41,7 @@ export type TerminalHookLine = z.infer<typeof terminalHookLineSchema>;
 export const TERMINAL_GUI_EVENT = "lophn-gui";
 export const terminalGuiPayloadSchema = z.strictObject({
   cwd: absolutePathSchema.max(4096),
-  resume: z
-    .string()
-    .regex(/^[A-Za-z0-9._:-]{1,200}$/)
-    .optional(),
+  resume: harnessSessionIdSchema.optional(),
   args: z.array(z.string().max(4096)).max(64).optional(),
 });
 export type TerminalGuiPayload = z.infer<typeof terminalGuiPayloadSchema>;

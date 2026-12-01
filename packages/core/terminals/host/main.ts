@@ -25,6 +25,7 @@ import {
   yieldChunk,
 } from "./pty.ts";
 import { Screen } from "./screen.ts";
+import { AGENT_CREDENTIAL_FILE_ENV } from "../../../protocol/coding-agent/credential-env.ts";
 import { integrateShell } from "./shell-integration.ts";
 import type { WinForegroundReader } from "./win-foreground.ts";
 import type {
@@ -225,11 +226,19 @@ function createHost(deps: HostDeps): Host {
         isDedicated || isAgent
           ? { args: program.args, env: {} as Record<string, string> }
           : integrateShell(program.file, program.args, env, deps.exists);
+      const spawnEnv: Record<string, string> = { ...env, ...integrated.env };
+      // 시작 층이 없는 shell은 `LOPHN_SHELL_PID`를 내지 못해 사람이 친 `lophn`을 가릴 수 없다. 자격 file 경로를 주지 않는다.
+      if (
+        integrated.args === program.args &&
+        Object.keys(integrated.env).length === 0
+      ) {
+        delete spawnEnv[AGENT_CREDENTIAL_FILE_ENV];
+      }
       const handle = deps.pty.spawn({
         file: program.file,
         args: integrated.args,
         cwd: checked.path,
-        env: { ...env, ...integrated.env },
+        env: spawnEnv,
         columns: request.columns,
         rows: request.rows,
         controlFd: deps.controlFd,

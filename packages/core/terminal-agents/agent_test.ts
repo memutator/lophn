@@ -885,3 +885,72 @@ test("antigravity real protojson toolCall.name, parentConversationId, and DB fal
   assert.equal(seenSessions.includes("child-after-restart"), false);
   assert.equal(tracker2.agentOf("t2"), undefined);
 });
+
+// 탭의 대화가 바뀌는 까닭은 harness가 알린 것만 쓴다(`SessionStart.source`): `/clear`는 새 대화, resume·compact는 이어진 대화, 모르면 null이다.
+// turn의 시작과 끝은 TUI turn 자격이 열리고 닫히는 계기다.
+test("a session id change carries the harness's reason and the previous id, and turn starts and ends are reported", () => {
+  const runtime = { terminal_ref: "t", state: "running" } as TerminalRuntime;
+  const seen: {
+    session: string;
+    previous: string | null;
+    why: string | null;
+  }[] = [];
+  const turns: string[] = [];
+  const tracker = createAgentTracker({
+    harnessOfProcess: () => null,
+    interruptKeys: () => [],
+    signalOf: (_harness, event, payload) => {
+      const body = payload as { session_id: string; source?: string };
+      const type =
+        event === "SessionStart"
+          ? "SessionStarted"
+          : event === "Start"
+            ? "TurnStarted"
+            : "TurnEnded";
+      return {
+        type,
+        external_session: body.session_id,
+        ...(body.source === undefined
+          ? {}
+          : { start_source: body.source as "clear" | "resume" }),
+      };
+    },
+    runtimeOf: () => runtime,
+    publish: () => {},
+    notify: () => {},
+    signal: () => {},
+    dismiss: () => {},
+    sessionSeen: (info) =>
+      seen.push({
+        session: info.session,
+        previous: info.previous,
+        why: info.why,
+      }),
+    turn: (_ref, kind) => turns.push(kind),
+    ...fakeClock(),
+  });
+  tracker.hook("t", "claude", "SessionStart", {
+    session_id: "a",
+    source: "startup",
+  });
+  tracker.hook("t", "claude", "Start", { session_id: "a" });
+  tracker.hook("t", "claude", "Stop", { session_id: "a" });
+  tracker.hook("t", "claude", "SessionStart", {
+    session_id: "b",
+    source: "clear",
+  });
+  tracker.hook("t", "claude", "SessionStart", {
+    session_id: "c",
+    source: "resume",
+  });
+  tracker.hook("t", "claude", "Start", { session_id: "d" });
+  assert.deepEqual(seen, [
+    { session: "a", previous: null, why: null },
+    { session: "a", previous: null, why: null },
+    { session: "a", previous: null, why: null },
+    { session: "b", previous: "a", why: "new" },
+    { session: "c", previous: "b", why: "resumed" },
+    { session: "d", previous: "c", why: null },
+  ]);
+  assert.deepEqual(turns, ["started", "ended", "started"]);
+});

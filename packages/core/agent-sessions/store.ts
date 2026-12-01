@@ -90,6 +90,23 @@ export function currentHarnessIds(
   return found;
 }
 
+/** 기록이 놓인 곳: project(Home은 `home`)와 worktree. 탭이 다른 checkout의 기록을 쥐지 않게 가르는 데 쓴다. 기록이 없으면 null. */
+export function placeOf(
+  sql: Get,
+  session: string,
+): { project: string; worktree_id: string | null } | null {
+  const row = sql.get(
+    "select project, worktree_id from sessions where id = ?",
+    [session],
+  );
+  if (row === undefined) return null;
+  return {
+    project: row["project"] === null ? HOME_PROJECT : String(row["project"]),
+    worktree_id:
+      row["worktree_id"] === null ? null : String(row["worktree_id"]),
+  };
+}
+
 export function cardOf(sql: Get, session: string): SessionCard | null {
   const row = sql.get(
     `${CARD_SELECT} where s.id = ? and s.last_at is not null`,

@@ -76,7 +76,7 @@ flows:
       - packages/core/agent-sessions/store.ts
       - packages/core/main/daemon/wiring/harness.ts
     steps:
-      - "사람과 agent는 부를 수 없다(machine 전용). GUI 탭 연결(member.ts)이나 background 실행기(background.ts)가 CLI session id를 알면 core 안에서 부른다"
+      - "사람과 agent는 부를 수 없다(machine 전용). 탭 연결(tab-records.ts)이 fork·resume으로 이어진 id를 알리거나 background 실행기(background.ts)가 CLI session id를 알면 core 안에서 부른다"
       - "session이 harness인지 harnessOf로 본다"
       - "다른 기록이 그 harness id를 이미 가졌으면 conflict다(한 harness id는 기록 하나)"
       - "지금 id(사슬의 마지막 고리)와 같으면 아무것도 쓰지 않는다. 옛 id로 돌아왔으면 그 고리를 마지막으로 옮기고, 새 id면 origin을 달아 사슬 끝에 잇는다. 쓰면 state_seq를 올린다"
@@ -111,10 +111,10 @@ flows:
       - packages/protocol/lophn-agent/harness-host.ts
       - packages/core/lophn-agent/session/harness.ts
       - packages/core/agent-sessions/store.ts
-      - packages/core/terminal-agents/saved-sessions.ts
+      - packages/core/terminal-agents/tab-records.ts
       - packages/core/main/daemon/wiring/harness.ts
     steps:
-      - "사람과 agent는 부를 수 없다(machine 전용). 터미널의 hook이나 GUI handle이 CLI session id를 알리면 core(Recent)가 부른다"
+      - "사람과 agent는 부를 수 없다(machine 전용). 터미널의 hook이나 GUI handle이 CLI session id를 알리면 core의 탭 연결(terminal-tab-record)이 부른다"
       - "그 harness id의 기록이 있으면 그 기록이다. 보관한(Recent에서 지운) 기록이 팀에 속하지 않았으면 다시 연다. 없으면 그 harness의 내장 coding agent(coding_<harness>)의 팀원 꼴 행을 열고 사슬 첫 고리를 adopted로 단다"
       - "카드를 채운다: 제목은 처음 알린 것이 남고 이름은 사람이 고정하지 않았을 때만 바뀌며 폴더는 처음 것이 남고 마지막 시각은 늦은 쪽이다"
       - "project마다 팀·call에 걸리지 않은 기록이 50개를 넘으면 오래된 것부터 보관한다"
@@ -187,7 +187,6 @@ flows:
     title: 터미널 GUI 탭의 팀원 session을 같은 core 안에서 연다
     actor: system
     entries: [route:harness/open_member]
-    pre: [gui-member-call:bound]
     boundary: [harness-host-core]
     code:
       - packages/protocol/lophn-agent/harness-host.ts
@@ -195,7 +194,7 @@ flows:
       - packages/core/lophn-agent/workspaces/lifecycle.ts
       - packages/core/main/daemon/wiring/harness.ts
     steps:
-      - "사람과 agent는 부를 수 없다(machine 전용). core 안 GUI 연결(gui-member-call)이 탭의 CLI session id를 알면 부른다"
+      - "사람과 agent는 부를 수 없다(machine 전용). custom harness agent 프로필의 새 GUI 탭 팀원(`openForAgent`)을 core가 열 때 부른다. 탭에서 도는 대화는 이 길이 아니라 terminal-tab-record가 들인다"
       - "그 CLI session id의 기록이 이미 있으면 새로 열지 않고 그 기록의 id를 돌려준다(보관한 기록은 팀에 속하지 않았으면 다시 연다). 탭 팀원이 아니거나(background 기록) 다른 폴더·worktree의 기록이면 conflict"
       - "같은 id의 session이 있으면 conflict"
       - "그 harness의 내장 coding agent(coding_<harness>)로 그 탭의 project에 session을 열고 harness_gui를 단다"
@@ -290,10 +289,11 @@ flows:
     docs: [architecture/harness-gui.md, architecture/terminal-agent.md]
 
   - id: gui-member-call
-    title: project 터미널의 GUI 탭이 lophn 팀원 session으로 call을 받고 마지막 글로 답한다
+    title: 터미널의 GUI 탭이 lophn 팀원 session으로 call을 받고 마지막 글로 답한다
     actor: system
     entries: [system:gui-member-call]
-    uses: [route:harness/open_member, route:harness/link_session, route:harness/fail_call, route:turns/start, route:messages/record, route:turns/finish, system:turn-result]
+    uses: [route:harness/open_member, route:harness/fail_call, route:turns/start, route:messages/record, route:turns/finish, system:turn-result, system:terminal-tab-record]
+    pre: [terminal-tab-record:adopted]
     boundary: [harness-host-core, router]
     code:
       - packages/core/terminal-agents/member.ts
@@ -301,17 +301,14 @@ flows:
       - packages/core/main/daemon/wiring/harness.ts
       - packages/core/main/daemon/wiring/terminal-agents.ts
     steps:
-      - "project 터미널의 GUI handle이 CLI session id를 알리면 그 CLI session의 기록(다른 탭이 쥔 것은 conflict)을 잇거나(resume한 새 탭) harness-member-open으로 연다. id가 바뀌면 link_session으로 사슬에 잇는다. 묶음은 core 메모리이고 터미널이 끝나면 푼다"
+      - "Home이나 project 터미널의 탭이 기록(terminal-tab-record)에 묶이면 그 기록의 팀원이 된다. 묶음은 core 메모리이고 터미널이 끝나면 푼다"
       - "팀원 session으로 온 call·reply·알림은 harness queue에 선다. 탭의 turn이 쉬고 줄 선 메시지도 turn을 기다리는 사람·받은 메시지도 없을 때만 하나를 꺼내 StartTurn을 쓰고 ACP send로 넣는다. ledger turn을 연 뒤에도 쉬는지 다시 본다. ledger turn은 그 입력이 첫 사람·받은 메시지인 ACP turn에만 묶고 그때 그 turn의 자격을 credential file에 쓴다(그 turn 중 사람의 steer는 그대로 call의 turn이다). 사람 메시지가 연 turn이 그 입력을 가져갔으면(줄에서 묶였다) 그 turn의 글은 답이 아니고 ledger에 아무것도 남기지 않는다. 30초(사람 turn이 도는 동안은 다시 잰다) 안에 turn이 열리지 않으면 adapter 줄에서 빼고 닫는다. restart 탭이 TUI를 보이는 동안은 handle이 없어 기다린다"
-      - "묶인 탭이 없는 팀원에게 입력이 오면(탭이 닫혔는데 queue에 남은 것 포함) core가 그 project에 터미널을 열어 `<cli> --gui --resume <CLI session>`(없으면 `--resume` 없이 새로)을 치고 그 터미널의 GUI가 서면 그 팀원으로 묶는다. session에 `workflow_origin`이 있으면 PTY는 실행 project에 두되 `tab_open`은 원 workflow의 workspace·workflow desk(`desk`)·묶음 key(`group: <instance>:<step>`)로 보낸다(원 workflow desk가 아직 없으면 shell이 만든다. PTY의 GUI 기동은 창이 그 workspace를 보는지와 무관하므로 `OPEN_WAIT_MS`가 창 대기에 걸리지 않는다). core가 연 터미널은 project마다 8개까지이고, 그 call을 받은 turn이 끝나고 queue가 비면 닫는다(spawn으로 연 자식과 사람이 쓴 탭은 둔다). 상한에 찼거나 열지 못하거나 60초 안에 GUI가 서지 않거나 GUI 전에 터미널이 끝나면 기다리던 call을 실패로 돌려준다. 늦은 터미널은 끝날 때까지 그 팀원의 것이라 둘째 탭을 열지 않는다. 묶인 탭이 TUI를 보이는 동안은 새로 열지 않고 기다린다"
+      - "묶인 탭이 없는 팀원에게 입력이 오면(탭이 닫혔는데 queue에 남은 것 포함) core가 그 project에 터미널을 열어 `<cli> --gui --resume <CLI session>`(없으면 `--resume` 없이 새로)을 치고 그 터미널의 GUI가 서면 그 팀원으로 묶는다. session에 `workflow_origin`이 있으면 PTY는 실행 project에 두되 `tab_open`은 원 workflow의 workspace·workflow desk(`desk`)·묶음 key(`group: <instance>:<step>`)로 보낸다(원 workflow desk가 아직 없으면 shell이 만든다. PTY의 GUI 기동은 창이 그 workspace를 보는지와 무관하므로 `OPEN_WAIT_MS`가 창 대기에 걸리지 않는다). core가 연 터미널은 project마다 8개까지이고, 그 call을 받은 turn이 끝나고 queue가 비면 닫는다(spawn으로 연 자식과 사람이 쓴 탭은 둔다). 상한에 찼거나 열지 못하거나 60초 안에 GUI가 서지 않거나 GUI 전에 터미널이 끝나면 기다리던 call을 실패로 돌려준다. 늦은 터미널은 끝날 때까지 그 팀원의 것이라 둘째 탭을 열지 않는다. 기록이 TUI로 보이는 탭(GUI handle이 없다)에 묶여 있으면 그 기록의 입력은 전달되지도 둘째 탭을 열지도 않고 queue에 남고, 탭 runtime의 agent에 `waiting_messages`(기다리는 수)가 실린다. 탭이 GUI가 되어 handle이 서면 전달되고, 탭이 끝나면 남은 입력으로 탭을 다시 연다"
       - "탭을 여는 앞에 plugin hook(`session.opening`)을 묻는다. 막으면 탭을 열지 않고 기다리던 call을 실패로 돌려준다. 아니면 hook의 `env`(계정 env 아래)와 `args`(글자 규칙을 지난 것만)를 연 터미널에 싣는다. 입력을 꺼내 ledger turn을 연 뒤 `turn.starting`을 묻는다. 막으면 그 turn에 까닭을 남기고 failed로 닫고 call을 실패로 돌려준다. 아니면 붙일 글을 보내는 글 끝에 notice로 붙인다. 사람이 탭에서 친 글에는 묻지 않는다"
       - "사람이 탭에서 친 turn은 ledger turn 없이 그 turn의 자격만 내 credential file에 쓴다. 사람이 친 글은 ledger에 옮기지 않는다"
       - "turn이 끝나면 credential file을 지우고 자격을 끝낸다. 넣은 입력이 call이고 completed면 그 turn의 마지막 agent 글을 messages/record로 남기고 turns/finish로 닫는다. 답은 turn-result가 보낸다"
       - "팀원 session은 화면의 session 목록·snapshot·event와 앱의 session 목록에 서지 않고 Agent 탭으로도 열리지 않는다(터미널 탭이 자리다). agent의 session list에는 탭의 상태와 제목으로 서고, 묶인 탭이 없으면 idle이다"
     outcomes:
-      - id: bound
-        observe: [ledger:sessions]
-        when: "탭이 팀원 session에 묶였다(새로 열었거나 이었다)"
       - id: delivered
         observe: [ledger:turns, event:AcpUpdated]
         when: "queue의 입력 하나가 탭의 새 turn이 되었다. 탭은 받은 메시지로 그린다"
@@ -335,10 +332,73 @@ flows:
         when: "plugin hook이 막았다. `session.opening`이면 탭을 열지 않고 기다리던 call을 실패로 돌려주고, `turn.starting`이면 ledger turn에 `plugin <id>가 막았다: <까닭>`을 남기고 failed로 닫고 call을 receiver_ended로 돌려준다"
       - id: waits
         observe: [ledger:agent_calls]
-        when: "탭의 turn이 돌거나 줄이 있거나, restart 탭이 TUI를 보이거나, 탭이 닫혔다. 입력은 queue에 남는다"
+        when: "탭의 turn이 돌거나 줄이 있거나, 기록이 TUI로 보이는 탭에 묶였거나(restart 탭의 TUI 전환 포함), 탭이 닫혔다. 입력은 queue에 남는다"
     crosses_process: false
     refs: [P6]
     docs: [architecture/harness-gui.md, architecture/agent-call.md]
+
+  - id: terminal-tab-record
+    title: 터미널 탭에서 도는 대화(hook이든 GUI handle이든)를 session 기록으로 들여와 그 탭에 묶는다
+    actor: system
+    entries: [system:terminal-tab-record]
+    uses: [route:harness/adopt_session, route:harness/link_session, route:harness/note_session]
+    boundary: [harness-host-core]
+    code:
+      - packages/core/terminal-agents/tab-records.ts
+      - packages/core/terminal-agents/service.ts
+      - packages/core/terminal-agents/tracker.ts
+      - packages/core/terminal-agents/gui.ts
+    steps:
+      - "hook이 session id를 알리면(GUI handle이 없는 탭) 또는 GUI handle이 CLI session id를 알리면(handle이 있는 탭) 탭의 대화를 한 줄로 처리한다. 같은 CLI process·handle이 앞서 쓰던 id(previous)와 harness가 알린 까닭(Claude `SessionStart.source`: clear는 새 대화, resume·compact는 이어진 대화. GUI는 id를 바꾸라고 시킨 입력: fork·rewind는 forked, open_session은 resumed, `/clear`·`/new`는 새 대화)을 함께 본다"
+      - "그 harness id의 기록이 이미 있으면(이미 있는 대화를 열었다) 탭을 그 기록에 다시 묶고 카드만 채운다(adopt_session). 다른 탭이 쥔 기록이나 다른 폴더·worktree의 기록이면 묶지 않고 log만 남긴다"
+      - "없는 id인데 core가 그 탭을 위해 기록을 예약했으면(core가 연 탭) 그 기록의 사슬에 잇는다. 까닭이 fork·resume이고 앞 id의 기록이 있으면 그 기록의 사슬에 잇는다(origin forked·resumed, link_session)"
+      - "그 밖(`/clear`·`/new`, 까닭을 모름, 처음 본 대화)은 새 기록을 연다(adopt_session). 옛 기록과 거기 딸린 팀 자리·call은 그대로 남고, 그 기록으로 온 메시지는 resume으로 다시 연다"
+      - "묶음이 바뀌면 그 탭의 팀원(gui-member-call)과 TUI turn 자격(tui-turn-credential)이 새 기록으로 움직인다. TUI의 대화가 끝나면(session 끝 hook, agent가 foreground에서 떠남, GUI handle이 없는 탭) 탭은 그 기록을 놓는다"
+    outcomes:
+      - id: adopted
+        observe: [ledger:sessions, ledger:session_harness_ids]
+        when: "처음 보거나 `/clear`·`/new`·까닭을 모르는 새 id가 새 기록이 되어 탭에 묶였다"
+      - id: chained
+        observe: [ledger:session_harness_ids]
+        when: "fork·rewind·resume으로 바뀐 id가 앞 기록의 사슬에 이어졌다(또는 core가 예약한 기록의 사슬에 이어졌다)"
+      - id: rebound
+        observe: [ledger:sessions]
+        when: "이미 있는 대화의 id라 탭이 그 기록에 다시 묶였다"
+      - id: refused
+        observe: [log:core]
+        when: "다른 탭이 쥔 기록이거나 다른 폴더·worktree의 기록이라 탭에 묶지 않았다"
+    crosses_process: false
+    docs: [architecture/terminal-agent.md, architecture/harness-gui.md]
+
+  - id: tui-turn-credential
+    title: TUI로 도는 대화의 turn마다 그 탭의 자격 file에 자격을 쓰고 turn이 끝나면 지운다
+    actor: system
+    entries: [system:tui-turn-credential]
+    pre: [terminal-tab-record:adopted]
+    boundary: [harness-host-core]
+    code:
+      - packages/core/terminal-agents/tui-turns.ts
+      - packages/core/terminal-agents/credential-file.ts
+      - packages/core/main/daemon/wiring/terminal-agents.ts
+      - packages/cli/connection/client/token.ts
+    steps:
+      - "탭 shell의 env는 `LOPHN_AGENT_CREDENTIAL_FILE`(그 탭의 자격 file 경로)을 갖는다(Home·project 모든 탭, 시작 층이 있는 shell만. Windows는 아직 주지 않는다). 시작 층이 낸 `LOPHN_SHELL_PID`는 그 shell의 pid다"
+      - "hook이 turn 시작을 알리면(GUI handle이 없는 탭) 그 탭에 묶인 기록으로 turn 자격을 내어 file에 쓴다. 기록이 아직 없으면 묶일 때 쓴다. 다른 기록으로 바뀌면 거두고 새로 낸다. turn 끝, 세션 끝, 사람이 끊은 것, agent나 탭의 끝에서 file을 지우고 자격을 끝낸다"
+      - "탭에서 띄운 harness는 무엇이든 env를 물려받아 `lophn`을 그 기록의 agent로 부른다. turn hook이 없거나 session id를 알리지 않는 harness(prime-agent, command-code)는 자격을 받지 못한다"
+      - "사람이 탭 shell에서 직접 친 `lophn`은 CLI가 부모 process가 `LOPHN_SHELL_PID`인 것을 알아보고 file이 있어도 사람 자격(control connect)으로 돈다. 중첩 shell·tmux·`$(…)`·script 안은 부모가 달라 agent로 본다"
+    outcomes:
+      - id: credential
+        observe: ["disk:<per-run>/credentials/<terminal>"]
+        when: "TUI turn이 시작해 탭의 자격 file에 그 turn의 자격이 있고, 끝나면 file이 지워지고 자격이 끝난다"
+      - id: skipped
+        when: "GUI handle이 있는 탭(member가 낸다)이거나 per-run 폴더가 없다"
+        observe: [log:core]
+      - id: person-typed
+        observe: [process:cli]
+        when: "사람이 탭 shell에서 직접 친 `lophn`이다(부모 process가 탭 shell). 자격 file을 쓰지 않고 사람 자격으로 돈다"
+    crosses_process: true
+    risk: [secret]
+    docs: [architecture/terminal-agent.md, architecture/harness-gui.md]
 
   # ---- host queue: core 메모리의 host 요청과 agent가 연 탭 ----
   - id: host-link
@@ -1956,15 +2016,16 @@ flows:
     title: hook이 session id를 알려 준 coding agent session을 core가 session 기록(ledger)에 남긴다
     actor: system
     entries: [system:terminal-agent-identity]
-    uses: [route:terminals/saved_sessions, route:harness/adopt_session]
+    uses: [route:terminals/saved_sessions, route:harness/adopt_session, system:terminal-tab-record]
     boundary: [core]
     code:
       - packages/core/terminal-agents/saved-sessions.ts
+      - packages/core/terminal-agents/tab-records.ts
       - packages/core/agent-sessions/store.ts
       - packages/core/agent-sessions/import-saved.ts
       - packages/core/terminal-agents/sessions-move.ts
     steps:
-      - "hook이나 GUI handle이 session id를 알리면 그 harness id의 session 기록(`ses_`)을 찾거나 연다(harness-adopt-session). 카드(folder, cwd, 첫 prompt, harness가 붙인 이름, 시각, 시작한 계정)는 기록의 칸이다. 상태(running 등)는 저장하지 않는다"
+      - "hook이나 GUI handle이 session id를 알리면 탭 연결(terminal-tab-record)이 그 harness id의 session 기록(`ses_`)을 찾거나 연다(harness-adopt-session). 카드(folder, cwd, 첫 prompt, harness가 붙인 이름, 시각, 시작한 계정)는 기록의 칸이다. 상태(running 등)는 저장하지 않는다"
       - "같은 harness id는 기록 하나이고 제목은 처음 알린 것이 남는다. project마다 팀·call에 걸리지 않은 기록이 50개를 넘으면 오래된 것부터 보관한다"
       - "목록은 `terminals/saved_sessions`로 읽는다(보관하지 않은 기록, 새것부터). 옛 <data root>/shell/agent-sessions/는 data step terminal-agents.sessions-move가 내용과 mode 그대로 옮기고, 그 <project>.json의 줄은 data step agent-sessions.import-saved가 기록으로 들여온 뒤 파일을 지운다(이미 같은 harness id의 팀원 행이 있으면 카드만 채운다. 비었거나 읽지 못하는 파일은 그대로 둔다)"
     outcomes:
@@ -3455,7 +3516,7 @@ flows:
     steps:
       - "lophn을 띄운 process의 env에서 내부 이름(LOPHN_, ELECTRON_), secret류 이름(TOKEN, PASSWORD, API_KEY 등), local port 값, 상위 session 표지를 뺀다. 단 SSH_AUTH_SOCK, XAUTHORITY, GIT_AUTHOR_·GIT_COMMITTER_의 NAME·EMAIL·DATE, proxy 변수(HTTP_PROXY 등 대소문자 둘)는 정확한 이름만 남긴다"
       - "COLORTERM을 truecolor로 덮는다. TERM만 보면 Claude Code와 Codex가 256색으로 내려 자기 색을 근사한다"
-      - "shell 시작 층과 탭의 env는 그 뒤에 덮는다"
+      - "shell 시작 층과 탭의 env는 그 뒤에 덮는다. 시작 층이 있는 shell이면 탭의 turn 자격 file 경로(`LOPHN_AGENT_CREDENTIAL_FILE`)도 싣고(tui-turn-credential), 시작 층이 낸 `LOPHN_SHELL_PID`가 그 shell의 pid다. 시작 층이 없는 shell은 host가 이 경로를 지운다"
       - "시작 층은 내장 harness의 `--gui` 함수에 더해 등록의 plugin GUI harness마다 `<command> --gui` 함수(`__lophn_gui <id>`)를 쓴다. 명령 이름이 `^[A-Za-z0-9._-]+$`가 아니거나 내장 함수 이름과 같으면 쓰지 않는다. 등록이 바뀌면 다시 쓰고 이미 열린 터미널은 다음 터미널부터 받는다"
       - "bash·zsh 시작 층 file이 run 폴더에 없으면 시작 층 없이 원래 login shell 인자로 띄운다. 없는 --init-file이나 빈 ZDOTDIR이면 사용자 rc를 하나도 읽지 않는다"
     outcomes:

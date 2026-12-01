@@ -12,10 +12,8 @@ const OTHER = "ses_01h455vb4pex5v6nkc6gd5f003";
 test("guiSurfaces.allowed는 사람과 그 탭의 팀원 session에만 true이고 다른 agent는 false다", () => {
   const agents: GuiSurfaceAgents = {
     coding: { snapshot: () => undefined, send: () => ok({}) },
-    members: {
-      sessionOf: (terminal) =>
-        terminal === "trm_01h455vb4pex5v6nkc6gd5f001" ? MEMBER : null,
-    },
+    recordOf: (terminal) =>
+      terminal === "trm_01h455vb4pex5v6nkc6gd5f001" ? MEMBER : null,
   };
   const gui = createGuiSurfaces(() => agents, manualClock(0));
   assert.equal(gui.allowed(TAB, { kind: "user" }), true);

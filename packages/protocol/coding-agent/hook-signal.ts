@@ -28,6 +28,8 @@ export type HookSignal = {
   outcome?: "completed" | "failed" | "interrupted";
   // TurnEnded. hook payload가 직접 싣는 마지막 답(실패면 오류 글)이다. transcript는 읽지 않는다.
   message?: string;
+  // SessionStarted. harness가 이 session이 왜 시작했는지 알린 값이다(Claude `SessionStart.source`). 새 대화와 이어 쓰는 대화를 가른다.
+  start_source?: "startup" | "resume" | "clear" | "compact";
   // SessionEnded.
   reason?: string;
   // PermissionRequested.
@@ -41,6 +43,13 @@ export type HookSignal = {
 };
 
 type SignalType = HookSignal["type"];
+
+const START_SOURCES: readonly NonNullable<HookSignal["start_source"]>[] = [
+  "startup",
+  "resume",
+  "clear",
+  "compact",
+];
 
 const TEXT_MAX_CODE_POINTS = 1_024;
 
@@ -165,8 +174,12 @@ export function hookSignalOf(
   const { id, name } = adapter.session;
   const external_session = textAt(id, payload);
   const sessionName = textAt(name, payload);
+  const source = START_SOURCES.find((one) => one === payload.source);
   return {
     ...signal,
+    ...(signal.type === "SessionStarted" && source !== undefined
+      ? { start_source: source }
+      : {}),
     ...(external_session === undefined ? {} : { external_session }),
     ...(sessionName === undefined ? {} : { name: sessionName }),
   };

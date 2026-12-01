@@ -22,6 +22,7 @@ import {
 } from "../../protocol/acp/mod.ts";
 import { terminalHookLineSchema } from "../../protocol/coding-agent/terminal-hook.ts";
 import type { TerminalRuntime } from "../../protocol/coding-agent/terminals.ts";
+import { runtimeOfHarness } from "../../protocol/coding-agent/harness-adapter.ts";
 import { createMemoryAgentSessions } from "../agent-sessions/testing.ts";
 import { testHarnessRegistry } from "../harness-registry/testing.ts";
 import type { Terminals } from "../terminals/ports.ts";
@@ -649,6 +650,7 @@ test("coding_sessions/switch rejects with conflict when stops changed since swit
             ]
           : [],
       input: () => false,
+      takeWhy: () => null,
       toolBody: () => null,
       uploadImage: async () => null,
       readImage: async () => null,
@@ -735,8 +737,9 @@ test("GUI ACP session title updates persist to the saved sessions without overwr
   const prj = "prj_01AAAAAAAAAAAAAAAAAAAAAAAA";
   const terminalRef = "trm_01AAAAAAAAAAAAAAAAAAAAAAAA";
   try {
+    const sessions = createMemoryAgentSessions(() => 1000);
     const store = createSavedSessions({
-      sessions: createMemoryAgentSessions(() => 1000),
+      sessions,
       resumable: () => true,
     });
     const rt = {
@@ -779,6 +782,7 @@ test("GUI ACP session title updates persist to the saved sessions without overwr
       attention: () => ({ signal: () => {}, dismiss: () => {} }),
       handlers: () => null,
       redact: (value) => value,
+      sessions,
       store,
       images: NO_IMAGES,
       ids: { request: () => "req_1" },
@@ -953,6 +957,7 @@ test("createCodingSessions.list includes Home (project: home) terminals and filt
       current: () => null,
       tabSessions: () => [],
       input: () => false,
+      takeWhy: () => null,
       toolBody: () => null,
       uploadImage: async () => null,
       readImage: async () => null,
@@ -1129,8 +1134,9 @@ test("unified terminal-agent state: agy --gui registers with source: gui without
   const prj = "prj_01BBBBBBBBBBBBBBBBBBBBBBBB";
   const terminalRef = "trm_01BBBBBBBBBBBBBBBBBBBBBBBB";
   try {
+    const sessions = createMemoryAgentSessions(() => 2000);
     const store = createSavedSessions({
-      sessions: createMemoryAgentSessions(() => 2000),
+      sessions,
       resumable: () => true,
     });
     let rt: TerminalRuntime = {
@@ -1183,6 +1189,7 @@ test("unified terminal-agent state: agy --gui registers with source: gui without
       attention: () => ({ signal: () => {}, dismiss: () => {} }),
       handlers: () => null,
       redact: (value) => value,
+      sessions,
       store,
       images: NO_IMAGES,
       ids: { request: () => "req_1" },
@@ -1280,43 +1287,44 @@ test("savedSessions filters historical antigravity subagents and live agy GUI ho
       generation: 1,
       state: "running",
     } as TerminalRuntime;
+    const sessions = createMemoryAgentSessions(() => 1000);
     const store = createSavedSessions({
-      sessions: createMemoryAgentSessions(() => 1000),
+      sessions,
       resumable: () => true,
     });
     // 기존에 오염돼 저장된 agy subagent와 정상 main·claude 세션이 섞여 있는 상태를 만든다.
-    await store.note({
+    await sessions.adopt({
       project: prj,
       folder_ref: `${prj}_0`,
       cwd: "/work",
       worktree_id: null,
-      harness: "antigravity",
-      external_session: "parent-main",
+      harness: runtimeOfHarness("antigravity"),
+      harness_id: "parent-main",
       title: "Fix bugs",
       name: "UI/UX and Bug Fixes",
-      harness_account: null,
+      account: null,
     });
-    await store.note({
+    await sessions.adopt({
       project: prj,
       folder_ref: `${prj}_0`,
       cwd: "/work",
       worktree_id: null,
-      harness: "antigravity",
-      external_session: "old-subagent-1",
+      harness: runtimeOfHarness("antigravity"),
+      harness_id: "old-subagent-1",
       title: null,
       name: null,
-      harness_account: null,
+      account: null,
     });
-    await store.note({
+    await sessions.adopt({
       project: prj,
       folder_ref: `${prj}_0`,
       cwd: "/work",
       worktree_id: null,
-      harness: "claude",
-      external_session: "claude-main",
+      harness: runtimeOfHarness("claude"),
+      harness_id: "claude-main",
       title: "Claude prompt",
       name: "Claude prompt",
-      harness_account: null,
+      account: null,
     });
 
     const knownSubagents = new Set(["old-subagent-1", "live-subagent-db"]);
@@ -1363,6 +1371,7 @@ test("savedSessions filters historical antigravity subagents and live agy GUI ho
       attention: () => ({ signal: () => {}, dismiss: () => {} }),
       handlers: () => null,
       redact: <T>(value: T) => value,
+      sessions,
       store,
       images: {
         root: join(root, "images"),
@@ -1458,6 +1467,7 @@ test("coding.send rejects stale decide with conflict and forwards matching decid
       mentionItems: async () => [],
       current: () => ({ handle, view: "gui" }),
       tabSessions: () => [],
+      takeWhy: () => null,
       input: (_ref, input) => {
         received.push(input);
         return true;

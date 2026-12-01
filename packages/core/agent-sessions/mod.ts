@@ -18,6 +18,7 @@ export {
   insertRecord,
   isArchived,
   overflowOf,
+  placeOf,
   pinCardName,
   RECENT_LIMIT,
   recentOf,

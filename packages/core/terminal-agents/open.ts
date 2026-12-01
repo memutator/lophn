@@ -3,6 +3,7 @@
 // harness agent session에 한한다(그 CLI session id를 ledger가 안다). 한 CLI session에 process 둘을 띄우지 않는다.
 import { err, ok, type Result } from "../../base/mod.ts";
 import type { GuiHarness } from "../../protocol/acp/mod.ts";
+import { HARNESS_SESSION_ID } from "../../protocol/base/harness-session-id.ts";
 import { guiSessionId } from "../../protocol/lophn-agent/session-tag.ts";
 import type { WorkflowOrigin } from "../../protocol/workflows/values.ts";
 import type { HarnessRegistry } from "../harness-registry/mod.ts";
@@ -11,9 +12,6 @@ import type { PluginHooks } from "../plugins/hooks/mod.ts";
 
 // 다시 보낸 open을 알아보는 key 수(전체).
 const OPEN_KEYS_MAX = 200;
-
-// 터미널에 `--resume <id>`로 치는 글자다. shell 함수가 받는 글자(`[A-Za-z0-9._-]` 200자)만 싣는다.
-const CLI_SESSION = /^[A-Za-z0-9._-]{1,200}$/;
 
 /** workflow_origin이 있는 팀원 탭의 배치(원 workflow의 workspace·instance desk·묶음). 터미널 PTY는 실행 project에 둔다. */
 export type CodingOpenTab = {
@@ -129,7 +127,7 @@ export function createCodingOpen(deps: CodingOpenDeps) {
         message: `This session belongs to ${row.harness}, not ${input.harness}.`,
       });
     }
-    if (row.cli_session === null || !CLI_SESSION.test(row.cli_session)) {
+    if (row.cli_session === null || !HARNESS_SESSION_ID.test(row.cli_session)) {
       return err({
         code: "invalid_input",
         message:
@@ -307,7 +305,7 @@ export function createCodingOpen(deps: CodingOpenDeps) {
         });
       }
       const cli = input.cli_session;
-      if (cli !== null && !CLI_SESSION.test(cli)) {
+      if (cli !== null && !HARNESS_SESSION_ID.test(cli)) {
         return err({
           code: "invalid_input",
           message: "The saved CLI session id cannot be typed in a terminal.",

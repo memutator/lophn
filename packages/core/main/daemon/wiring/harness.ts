@@ -48,6 +48,7 @@ import {
   createQueue,
   createQueueApplier,
   inputParts,
+  type Queue,
   QUEUE_CLEAR_TOPIC,
   QUEUE_PUT_TOPIC,
   QUEUE_WITHDRAW_TOPIC,
@@ -147,6 +148,74 @@ async function ensureDataFolder(
   }
 }
 
+// 입력 수를 세는 queue. run-loop queue는 수를 내지 않는데, TUI로 보이는 탭이 "기다리는 메시지 N"을 보이려면 필요하다. 이 wiring이 넣고 빼는
+// 입력의 message id를 따라 센다(도는 turn의 steering은 queue가 아니라서 세지 않는다).
+function countedQueue(
+  inner: Queue,
+): Queue & { count(session: string): number } {
+  const held = new Map<string, Map<string, string | null>>();
+  const drop = (session: string, message: string | null | undefined) => {
+    if (message !== null && message !== undefined) {
+      held.get(session)?.delete(message);
+    }
+  };
+  return {
+    ...inner,
+    put(session, input) {
+      const steered = input.delivery === "steer" && inner.isRunning(session);
+      inner.put(session, input);
+      if (steered || input.message === null) return;
+      const mine = held.get(session) ?? new Map<string, string | null>();
+      mine.set(input.message, input.call);
+      held.set(session, mine);
+    },
+    take(session, message) {
+      const taken = inner.take(session, message);
+      drop(session, taken?.message);
+      return taken;
+    },
+    remove(session, message) {
+      const removed = inner.remove(session, message);
+      if (removed) drop(session, message);
+      return removed;
+    },
+    withdrawCall(session, call) {
+      const withdrawn = inner.withdrawCall(session, call);
+      if (withdrawn) {
+        for (const [message, from] of held.get(session) ?? []) {
+          if (from === call) drop(session, message);
+        }
+      }
+      return withdrawn;
+    },
+    steerNow(session, message) {
+      const steered = inner.steerNow(session, message);
+      if (steered) drop(session, message);
+      return steered;
+    },
+    setRunning(session, running) {
+      // 끝난 turn에 반영하지 못한 steer는 다음 turn 입력으로 queue에 든다.
+      const left = running ? [] : inner.pendingSteering(session);
+      inner.setRunning(session, running);
+      for (const input of left) {
+        if (input.message === null) continue;
+        const mine = held.get(session) ?? new Map<string, string | null>();
+        mine.set(input.message, input.call);
+        held.set(session, mine);
+      }
+    },
+    clear(session) {
+      inner.clear(session);
+      held.delete(session);
+    },
+    endAll() {
+      inner.endAll();
+      held.clear();
+    },
+    count: (session) => held.get(session)?.size ?? 0,
+  };
+}
+
 // session 기록의 주인 port(`agent-sessions`)를 이 wiring의 machine 자격으로 쓴다. 터미널 wiring(Recent)도 같은 port를 쓴다.
 export function agentSessionsOf(ctx: WiringContext): AgentSessions {
   const ids = createIdSource({ clock: ctx.clock, random: ctx.random });
@@ -186,7 +255,7 @@ export function agentSessionsOf(ctx: WiringContext): AgentSessions {
 
 export const harnessWiring: WiringFactory = () => {
   // harness session의 queue다. run-loop의 queue와 따로여서 run-loop가 harness 입력을 가져가지 않는다.
-  const queue = createQueue();
+  const queue = countedQueue(createQueue());
   let unsubscribe: (() => void) | undefined;
   // harness가 `lophn`을 부를 turn 자격. build에서 만들고 TurnEnded가 끝낸다.
   let credentials: HarnessCredentials | undefined;
@@ -436,61 +505,6 @@ export const harnessWiring: WiringFactory = () => {
       // 화면에 내지 않을 session인지(`hidingSessions`). session의 표시는 바뀌지 않으므로 한 번 읽어 둔다.
       const memberOf = new Map<string, boolean>();
       const members: HarnessMembers = {
-        async ensure(input) {
-          // 한 CLI session은 기록 하나다. 다른 탭이 쥔 기록은 이 탭이 쥐지 못한다.
-          const known = sessions.resolve(input.harness, input.cli_session);
-          if (!known.ok) return known;
-          if (known.value !== null) {
-            if (input.taken.has(known.value)) {
-              return err({
-                code: "conflict",
-                message: "that conversation is open in another tab",
-              });
-            }
-            // 열려 있는 팀원이면 쓰기 없이 그 기록이다. 보관한 기록과 다른 checkout의 기록은 open_member가 가른다.
-            const row = ledgerSnapshot(ctx.ledgerPath, (lookup) =>
-              loadSession(lookup, known.value!),
-            );
-            if (
-              row.ok &&
-              row.value?.harness_gui === true &&
-              row.value.lifecycle === "open" &&
-              row.value.worktree_id === input.worktree_id
-            ) {
-              memberOf.set(known.value, true);
-              return ok(known.value);
-            }
-          }
-          const id = ids.newId("ses");
-          // SessionStarted가 화면으로 가기 전에 표시한다.
-          memberOf.set(id, true);
-          const bound = ctx.peek.harnessAccounts?.terminalAccount(
-            input.terminal,
-          );
-          // 기록이 이미 있으면 open_member가 그 기록의 id를 돌려준다(보관했던 기록은 다시 연다).
-          const opened = await command(openHarnessMember.name, {
-            id,
-            harness: input.harness,
-            project: input.project,
-            external_session_id: input.cli_session,
-            ...(bound == null
-              ? {}
-              : { harness_account: bound.account ?? "default" }),
-            ...(input.worktree_id === null
-              ? {}
-              : { worktree_id: input.worktree_id }),
-          });
-          if (!opened.ok) {
-            memberOf.delete(id);
-            return opened;
-          }
-          const openedId = (opened.value.result as { id: string }).id;
-          if (openedId !== id) {
-            memberOf.delete(id);
-            memberOf.set(openedId, true);
-          }
-          return ok(openedId);
-        },
         async openForAgent(input) {
           const id = (input.session ?? ids.newId("ses")) as Id<"ses">;
           // SessionStarted가 화면으로 가기 전에 팀원 표시를 먼저 둔다.
@@ -519,9 +533,10 @@ export const harnessWiring: WiringFactory = () => {
           }
           return ok({ session: id, harness_account: account });
         },
-        // 탭이나 background 실행이 CLI session id가 바뀐 것을 알렸다(fork, /new, 다른 대화로 옮김). 같은 기록의 사슬에 잇는다.
-        bind: (session, cliSession) =>
-          sessions.link(session, cliSession, "adopted"),
+        // background 실행이 CLI session id가 바뀐 것을 알렸다. 그 기록은 이미 정해져 있어 사슬에 잇는다(탭의 대화는 `TabRecords`가 정한다).
+        link: (session, cliSession, origin) =>
+          sessions.link(session, cliSession, origin),
+        queued: (session) => queue.count(session),
         async next(session) {
           const id = session as Id<"ses">;
           if (queue.isRunning(id) || queue.next(id) === undefined) return null;
@@ -854,9 +869,9 @@ export const harnessWiring: WiringFactory = () => {
           const row = ledgerSnapshot(ctx.ledgerPath, (lookup) =>
             loadSession(lookup, session),
           );
-          // 새 팀원은 open_member 앞에 표시하므로 여기서 "아니다"를 쥐어도 낡지 않는다. 읽지 못했으면 쥐지 않는다.
-          if (!row.ok) return false;
-          const member = row.value?.harness_gui === true;
+          // 새 팀원(`openForAgent`)은 open_member 앞에 표시하므로 여기서 "아니다"를 쥐어도 낡지 않는다. 아직 없는 기록이나 읽지 못한 것은 쥐지 않는다.
+          if (!row.ok || row.value === undefined) return false;
+          const member = row.value.harness_gui === true;
           memberOf.set(session, member);
           return member;
         },

@@ -236,14 +236,16 @@ export function createBackgroundMembers(deps: BackgroundMembersDeps) {
     if (session === null) return;
     if (session.cli_session !== null && session.cli_session !== runner.cli) {
       const cli = session.cli_session;
+      // 이 기록의 첫 id는 만든 것이고, 이미 id가 있던 기록의 새 id는 이어 쓴 것이다(background는 기록이 먼저 정해져 있다).
+      const origin = runner.cli === null ? "created" : "resumed";
       runner.cli = cli;
       void deps
         .members()
-        ?.bind(runner.session, cli)
-        .then((bound) => {
-          if (bound !== undefined && !bound.ok) {
+        ?.link(runner.session, cli, origin)
+        .then((linked) => {
+          if (linked !== undefined && !linked.ok) {
             deps.log(
-              `background harness: bind failed (${runner.session}): ${bound.error.message}`,
+              `background harness: link failed (${runner.session}): ${linked.error.message}`,
             );
           }
         });

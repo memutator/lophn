@@ -40,10 +40,6 @@ export { listenHooks } from "./hook-socket.ts";
 export { createHookIngress } from "./ingress.ts";
 export { type CodingOpen, createCodingOpen } from "./open.ts";
 export { createTerminalAgents, type TerminalAgents } from "./service.ts";
-export {
-  createSavedSessions,
-  type SavedNote,
-  type SavedSessions,
-} from "./saved-sessions.ts";
+export { createSavedSessions, type SavedSessions } from "./saved-sessions.ts";
 export { moveSavedSessions } from "./sessions-move.ts";
 export { createSkillSync } from "./skill-sync.ts";

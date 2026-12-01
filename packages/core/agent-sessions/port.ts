@@ -4,6 +4,7 @@ import {
   accountOfHarnessId,
   cardOf,
   currentHarnessId,
+  placeOf,
   recentOf,
   resolveHarnessId,
 } from "./store.ts";
@@ -56,6 +57,10 @@ export type AgentSessions = {
   /** 사슬의 마지막 harness id. */
   current(session: string): Result<string | null>;
   card(session: string): Result<SessionCard | null>;
+  /** 기록이 놓인 project(Home은 `home`)와 worktree. */
+  place(
+    session: string,
+  ): Result<{ project: string; worktree_id: string | null } | null>;
   /** project(Home은 `home`)의 Recent. 새것부터다. */
   recent(project: string): Result<SessionCard[]>;
   /** 그 harness id의 기록이 시작한 계정. 기록이 없으면 undefined, null은 기본 로그인이다. */
@@ -104,6 +109,7 @@ export function createAgentSessions(deps: AgentSessionsDeps): AgentSessions {
       deps.read((sql) => resolveHarnessId(sql, harness, harness_id)),
     current: (session) => deps.read((sql) => currentHarnessId(sql, session)),
     card: (session) => deps.read((sql) => cardOf(sql, session)),
+    place: (session) => deps.read((sql) => placeOf(sql, session)),
     recent: (project) => deps.read((sql) => recentOf(sql, project)),
     accountOf: (harness, harness_id) =>
       deps.read((sql) => accountOfHarnessId(sql, harness, harness_id)),

@@ -401,7 +401,7 @@ files:
     note: "model_calls를 protocol 값 목록 검사 없이 다시 짜도 call 기록·retry·보완 연결이 남고 Google wire call을 적을 수 있다"
 
   - path: packages/core/lophn-agent/workspaces/workspaces_test.ts
-    covers: [session-archive:ok, resume:resumed, resume:workspace-archived, session-open:ok, session-open:conflict, session-open:not_found, session-fork:ok, spawn:agent-not-found, spawn:spawned, spawn:team-full, spawn:team-too-deep, session-end:ended, session-end:not-descendant, gui-member-call:bound]
+    covers: [session-archive:ok, resume:resumed, resume:workspace-archived, session-open:ok, session-open:conflict, session-open:not_found, session-fork:ok, spawn:agent-not-found, spawn:spawned, spawn:team-full, spawn:team-too-deep, session-end:ended, session-end:not-descendant]
     note: "보관한 workspace의 session은 입력을 받지 않고, agent가 보관된 앱 workspace를 열면 not_found이며 사람은 conflict다. fork는 이력만 복사하고, 열린 session의 agent와 workspace는 바뀌지 않는다. team의 깊이와 폭 상한, 자손만 끝내는 규칙, 보관한 session을 다시 열고(workspace가 보관됐으면 conflict) 다시 입력을 받는다"
   - path: packages/core/lophn-agent/surfaces/surfaces_test.ts
     covers: [session-send:action-unknown, session-send:action-stale, ui-surface-show:forbidden, ui-surface-show:shown, ui-surface-update:updated, ui-surface-update:stale]

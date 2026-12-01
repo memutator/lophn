@@ -43,7 +43,7 @@ export type GuiSurfaceAgents = {
     snapshot(session: string): Result<AcpState> | undefined;
     send(input: AcpInput): Result<unknown>;
   };
-  members: { sessionOf(terminal: string): string | null };
+  recordOf(terminal: string): string | null;
 };
 
 /** GUI 탭 session의 surface를 그 탭 handle에 잇는다. handle 상태는 redaction을 거친 snapshot으로 읽는다. */
@@ -70,7 +70,7 @@ export function createGuiSurfaces(
     // 사람은 늘, agent는 그 탭에 묶인 팀원 session일 때만이다.
     allowed(session, caller) {
       if (caller.kind === "user") return true;
-      return agents()?.members.sessionOf(terminalOf(session)) === caller.id;
+      return agents()?.recordOf(terminalOf(session)) === caller.id;
     },
     async post(session, surface) {
       const found = agents();
@@ -107,9 +107,7 @@ export const uiSurfacesWiring: WiringFactory = () => ({
       scope: { operations: [appGet.name, appTools.name], targets: {} },
     };
     const appCatalogs = async (session: string) => {
-      const member = ctx.peek.terminalAgents?.members.sessionOf(
-        terminalOf(session),
-      );
+      const member = ctx.peek.terminalAgents?.recordOf(terminalOf(session));
       const found = ledgerSnapshot(
         ctx.ledgerPath,
         (lookup) =>

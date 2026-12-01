@@ -25,6 +25,7 @@ import {
   type MemberInput,
   type MemberTurnEnd,
 } from "./member.ts";
+import type { TabRecords } from "./tab-records.ts";
 
 // GUI 탭 팀원의 규칙. 자격은 그 turn에만 산다(turn 밖의 CLI가 그 session의 agent로 부르지 않는다). call의 답은 그 call을 가져간
 // turn의 마지막 agent 글뿐이다(사람이 친 turn의 글이 남의 call에 답으로 가지 않는다). 답 없이 끝나거나 turn이 열리지 않은 call은
@@ -107,7 +108,6 @@ function setup() {
     ],
   ]);
   const emptied: string[] = [];
-  const takenSeen: string[][] = [];
   const personEvents: Array<
     | { kind: "started"; session: string }
     | {
@@ -117,13 +117,7 @@ function setup() {
         error: string | null;
       }
   > = [];
-  let ensured = 0;
   const members: HarnessMembers = {
-    ensure: async (input) => {
-      ensured += 1;
-      takenSeen.push([...input.taken]);
-      return ok(SESSION);
-    },
     describe: (session) => {
       const row = rows.get(session);
       return row === undefined
@@ -141,7 +135,7 @@ function setup() {
       queueOf(session).splice(0);
       return ok(undefined);
     },
-    bind: async () => ok(undefined),
+    link: async () => ok(undefined),
     next: async (session) => queueOf(session)[0] ?? null,
     start: async (session, message) => {
       if (startHold !== null) await startHold;
@@ -195,9 +189,43 @@ function setup() {
   }[] = [];
   const closed: string[] = [];
   let opensFail = false;
+  // 탭 ↔ 기록의 묶음(규칙은 `tab-records_test.ts`가 본다). 이 test는 모든 harness id가 SESSION의 대화이고 한 기록은 한 탭만 쥔다고 본다.
+  const boundTo = new Map<string, string>();
+  const expectedFor = new Map<string, string>();
+  const boundListeners = new Set<
+    (event: { terminal: string; session: string }) => void
+  >();
+  const tabOf = (session: string) =>
+    [...boundTo, ...expectedFor].find(([, one]) => one === session)?.[0] ??
+    null;
+  const records: TabRecords = {
+    seen: async (input) => {
+      const holder = tabOf(SESSION);
+      if (holder !== null && holder !== input.terminal) return null;
+      expectedFor.delete(input.terminal);
+      boundTo.set(input.terminal, SESSION);
+      for (const listener of [...boundListeners]) {
+        listener({ terminal: input.terminal, session: SESSION });
+      }
+      return SESSION;
+    },
+    recordOf: (terminal) =>
+      boundTo.get(terminal) ?? expectedFor.get(terminal) ?? null,
+    tabOf,
+    expect: (terminal, session) => void expectedFor.set(terminal, session),
+    release: (terminal) => {
+      boundTo.delete(terminal);
+      expectedFor.delete(terminal);
+    },
+    onBound: (listener) => {
+      boundListeners.add(listener);
+      return () => void boundListeners.delete(listener);
+    },
+  };
   const gui = createGuiMembers({
     members: () => members,
     files,
+    records,
     projectOf: () => PROJECT,
     worktreeOf: () => null,
     after: (_ms, run) => {
@@ -253,6 +281,22 @@ function setup() {
         type: "session_changed",
         session: { cli_session: cli, capabilities: {} },
       } as unknown as AcpUpdate);
+      // CLI session id를 알리면 service가 기록을 얻어 탭에 묶는다.
+      await records.seen({
+        terminal,
+        harness: "claude-code",
+        harness_id: cli,
+        previous: null,
+        why: null,
+        project: PROJECT,
+        worktree_id: null,
+        cwd: "/work",
+        folder_ref: "f",
+        account: null,
+        title: null,
+        name: null,
+      });
+      await settle();
     };
     return { handle, publish, sent, open };
   };
@@ -334,9 +378,8 @@ function setup() {
     opens,
     closed,
     emptied,
-    takenSeen,
+    records,
     personEvents,
-    ensured: () => ensured,
     hold: (value: boolean) => {
       holding = value;
     },
@@ -508,12 +551,42 @@ test("a call for a member with no tab opens a tab in its project, resuming its C
         type: "session_changed",
         session: { cli_session: "cli-new", capabilities: {} },
       } as unknown as AcpUpdate);
-      assert.equal(kit.ensured(), 0);
+      assert.equal(kit.records.recordOf(TERMINAL), SESSION);
       assert.equal(kit.sent.length, 1);
       assert.equal(kit.timers.length, 1, "only the injection wait remains");
     } finally {
       kit.cleanup();
     }
+  }
+});
+
+// 기록이 TUI로 보이는 탭에 묶여 있으면(GUI handle이 없다) 그 기록으로 온 입력은 전달되지도, 둘째 process를 띄우려 탭을 열지도 않고 줄에
+// 남는다. 탭이 GUI로 바뀌어 handle이 서면 그때 전달된다.
+test("a call for a record shown as a TUI in its tab waits in the queue without opening a tab and is delivered once the tab shows the GUI", async () => {
+  const kit = setup();
+  try {
+    await kit.records.seen({
+      terminal: TERMINAL,
+      harness: "claude-code",
+      harness_id: "cli-1",
+      previous: null,
+      why: null,
+      project: PROJECT,
+      worktree_id: null,
+      cwd: "/work",
+      folder_ref: "f",
+      account: null,
+      title: null,
+      name: null,
+    });
+    await kit.queueCall(1);
+    assert.deepEqual(kit.opens, []);
+    assert.equal(kit.sent.length, 0);
+    assert.deepEqual(kit.failed, []);
+    await kit.open();
+    assert.equal(kit.sent.length, 1);
+  } finally {
+    kit.cleanup();
   }
 });
 
@@ -715,7 +788,8 @@ test("a slow opened tab is kept until it ends: no second tab opens for its membe
     // 사람이 다른 탭에서 같은 CLI session을 열어도 그 팀원은 기다리는 탭의 것이다.
     const other = kit.tab(id("trm", 50));
     await other.open();
-    assert.ok(kit.takenSeen.at(-1)?.includes(SESSION));
+    assert.equal(kit.records.recordOf(id("trm", 50)), null);
+    assert.equal(kit.records.recordOf(TERMINAL), SESSION);
   } finally {
     kit.cleanup();
   }
@@ -836,8 +910,8 @@ test("a member with cross-project workflow_origin opens in its exec project, for
       },
     ]);
     assert.equal(kit.timers.length, 1);
-    // GUI handle이 붙기 전에도 sessionOf가 pending session을 돌려주어 custom harness agent의 launch/deny를 읽을 수 있다.
-    assert.equal(kit.gui.sessionOf(TERMINAL), SESSION);
+    // GUI handle이 붙기 전에도 recordOf가 예약한 session을 돌려주어 custom harness agent의 launch/deny를 읽을 수 있다.
+    assert.equal(kit.records.recordOf(TERMINAL), SESSION);
     // UI 창이 workflow workspace를 보지 않아도 PTY가 바로 띄운 GUI handle이 붙으면 OPEN_WAIT_MS timer가 해제된다.
     await kit.open();
     assert.equal(kit.emptied.length, 0);

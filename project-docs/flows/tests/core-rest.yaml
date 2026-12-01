@@ -951,11 +951,19 @@ files:
 
   - path: packages/core/terminal-agents/member_test.ts
     covers: [gui-member-call:turn-credential, gui-member-call:delivered, gui-member-call:replied, gui-member-call:fails-back, gui-member-call:waits, gui-member-call:tab-opened, gui-member-call:tab-closed]
-    note: "GUI 탭 팀원의 turn 자격은 그 turn 동안만 0700 폴더의 0600 file에 있고 turn이 끝나거나 터미널이 끝나면 file이 지워지고 자격이 거절된다(늦게 온 자격도). 다음 turn은 다른 자격이다. 사람 글이 turn을 기다리는 동안 call은 넣지 않고, call의 답은 그 입력을 가져간 turn의 마지막 글뿐이다. 멈추거나 실패하거나 turn이 열리지 않은 call은 보낸 쪽에 실패로 돌아간다"
+    note: "GUI 탭 팀원의 turn 자격은 그 turn 동안만 0700 폴더의 0600 file에 있고 turn이 끝나거나 터미널이 끝나면 file이 지워지고 자격이 거절된다(늦게 온 자격도). 다음 turn은 다른 자격이다. 사람 글이 turn을 기다리는 동안 call은 넣지 않고, call의 답은 그 입력을 가져간 turn의 마지막 글뿐이다. 멈추거나 실패하거나 turn이 열리지 않은 call은 보낸 쪽에 실패로 돌아간다. 기록이 TUI로 보이는 탭에 묶였으면 그 기록의 call은 둘째 탭을 열지 않고 줄에 남았다가 탭이 GUI가 되면 전달된다"
+
+  - path: packages/core/terminal-agents/tab-records_test.ts
+    covers: [terminal-tab-record:adopted, terminal-tab-record:chained, terminal-tab-record:rebound, terminal-tab-record:refused]
+    note: "탭에서 harness id가 바뀌면 `/clear`와 까닭을 모르는 것은 새 기록(옛 기록은 그대로)이고 fork·resume은 같은 기록의 사슬이며 이미 있는 대화의 id면 탭을 그 기록에 다시 묶는다. 다른 탭이 쥔 기록과 다른 폴더의 기록은 쥐지 않고, core가 탭을 위해 예약한 기록의 사슬에는 첫 id가 이어진다"
+
+  - path: packages/core/terminal-agents/tui-turns_test.ts
+    covers: [tui-turn-credential:credential, tui-turn-credential:skipped]
+    note: "hook이 TUI turn 시작을 알리면 탭의 자격 file에 그 탭의 기록으로 낸 자격이 쓰이고 turn이 끝나면 file이 지워지고 자격이 끝난다. 기록이 turn 뒤에 묶이면 그때 쓴다. GUI handle이 있는 탭은 쓰지 않는다"
 
   - path: packages/core/main/daemon/wiring/harness_test.ts
-    covers: [harness-background-turn:completed, harness-tui-open:conflict, gui-member-call:bound, gui-member-call:turn-credential, coding-session-forget:archived, coding-session-forget:forbidden]
-    note: "harness wiring을 임시 ledger로 세운다. background session의 next·start와 TUI hold 충돌·유휴 background handle evict, 다른 탭이 쥔 CLI session의 기록을 잇지 않음(conflict), 팀원 turn 자격의 session·project 범위, 사람만 coding session 기록을 보관함을 본다"
+    covers: [harness-background-turn:completed, harness-tui-open:conflict, gui-member-call:turn-credential, coding-session-forget:archived, coding-session-forget:forbidden]
+    note: "harness wiring을 임시 ledger로 세운다. background session의 next·start와 TUI hold 충돌·유휴 background handle evict, 팀원 turn 자격의 session·project 범위, 사람만 coding session 기록을 보관함, worktree 프로필 팀원의 고정을 본다"
 
   - path: packages/core/harness-registry/registry_test.ts
     covers: [plugin-harness-terminal:registered, plugin-harness-terminal:refused]

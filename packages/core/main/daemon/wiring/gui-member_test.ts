@@ -286,8 +286,7 @@ test("a call to a GUI tab member becomes one turn of that tab and its last agent
     },
   });
   const members: HarnessMembers = {
-    ensure: async () => ok(MEMBER),
-    bind: async () => ok(undefined),
+    link: async () => ok(undefined),
     next: async () => {
       const head = memberQueue[0];
       if (head === undefined) return null;
@@ -330,6 +329,15 @@ test("a call to a GUI tab member becomes one turn of that tab and its last agent
   const gui = createGuiMembers({
     members: () => members,
     files: null,
+    // 탭은 이미 그 팀원 기록에 묶여 있다(묶는 규칙은 `tab-records_test.ts`가 본다).
+    records: {
+      seen: async () => MEMBER,
+      recordOf: () => MEMBER,
+      tabOf: () => null,
+      expect: () => {},
+      release: () => {},
+      onBound: () => () => {},
+    },
     projectOf: () => `prj_${"0".repeat(25)}2`,
     worktreeOf: () => null,
     after: () => () => {},

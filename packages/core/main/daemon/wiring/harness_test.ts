@@ -246,30 +246,6 @@ test("background session next/start works, and hold.open conflicts and kicks evi
   }
 });
 
-test("a tab never takes a member another tab already holds", async () => {
-  const kit = await setup();
-  try {
-    const input = {
-      harness: "claude-code" as const,
-      project: PROJECT,
-      worktree_id: null,
-      cli_session: "cli-p",
-      terminal: "term_1",
-    };
-    const free = await kit.members.ensure({ ...input, taken: new Set() });
-    assert.ok(free.ok && free.value === PROJECT_MEMBER);
-    // 한 CLI session은 기록 하나라서 다른 탭이 쥔 기록은 이 탭이 쥘 수 없다.
-    const held = await kit.members.ensure({
-      ...input,
-      taken: new Set([PROJECT_MEMBER]),
-    });
-    assert.ok(!held.ok && held.error.code === "conflict");
-    assert.ok(!kit.commands.includes("OpenHarnessMember"));
-  } finally {
-    kit.cleanup();
-  }
-});
-
 test("a member turn's credential is scoped to that session and its project", async () => {
   const kit = await setup();
   try {
@@ -291,27 +267,12 @@ test("a member turn's credential is scoped to that session and its project", asy
   }
 });
 
-// worktree에서 연 탭의 팀원은 그 worktree에 고정해 연다. 원래 폴더의 같은 CLI session 팀원을 잇지 않는다. 섞이면 원래 폴더 권한 범위로
-// worktree에서 일하고, 활성 turn 가드가 엉뚱한 checkout을 막거나 놓친다.
-test("a tab in a worktree opens its member pinned to that worktree and never takes the original folder's member", async () => {
+// worktree에서 연 팀원(agent 프로필)은 그 worktree에 고정해 연다. 섞이면 원래 폴더 권한 범위로 worktree에서 일하고, 활성 turn 가드가
+// 엉뚱한 checkout을 막거나 놓친다. 탭이 이미 있는 대화를 쥐는 규칙(폴더·worktree가 같아야 한다)은 `tab-records_test.ts`가 본다.
+test("a profile member opened for a worktree is pinned to that worktree", async () => {
   const kit = await setup();
   try {
     const worktree = id("wkt", 1);
-    // 원래 폴더의 기록(`cli-p`)은 그 worktree 탭의 팀원이 되지 못한다(open_member가 가린다). 새 CLI session은 worktree에 고정해 연다.
-    const opened = await kit.members.ensure({
-      harness: "claude-code",
-      project: PROJECT,
-      worktree_id: worktree,
-      cli_session: "cli-w",
-      taken: new Set(),
-      terminal: "term_1",
-    });
-    assert.ok(opened.ok && opened.value !== PROJECT_MEMBER);
-    const sent = kit.inputs.find((one) => one.command === "OpenHarnessMember");
-    assert.equal(
-      (sent?.input as { worktree_id?: string }).worktree_id,
-      worktree,
-    );
     const profile = await kit.members.openForAgent!({
       harness: "claude-code",
       project: PROJECT,

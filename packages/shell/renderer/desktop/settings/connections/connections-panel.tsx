@@ -19,6 +19,7 @@ import type { DeployableList } from "../../../workspace/agents/views.ts";
 import { useCoreRead, useStateChanged } from "../../connection/core-read.ts";
 import { effectiveOf } from "../declared.ts";
 import styles from "../settings.module.css";
+import own from "./connections.module.css";
 import { HarnessAccountsSection } from "./accounts-section.tsx";
 import {
   discoveryText,
@@ -287,6 +288,7 @@ export function CodingConnectionsPanel({
           harnesses={harnesses}
           hooks={hooks}
           records={deployed}
+          favorites={coding.favorites}
           deployable={deployable}
           lophn={lophnSkills}
           onChange={(next) => void setDeployed(next)}
@@ -319,7 +321,7 @@ function HarnessRow({
   const version = versionText(harness);
   return (
     <tr data-harness={harness.harness_id}>
-      <td>
+      <td className={own.favoriteCell}>
         <IconToggle
           icon={browserIcons.star}
           label={t(

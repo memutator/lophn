@@ -51,6 +51,24 @@ export function listHarnessAccounts(
     .map(accountOf);
 }
 
+export function listDefaultAccountLabels(
+  sql: Query,
+  harness?: HarnessAccountHarness,
+): Partial<Record<HarnessAccountHarness, string>> {
+  const rows = sql.all(
+    `select harness, label from harness_account_defaults
+      ${harness === undefined ? "" : "where harness = ?"}`,
+    harness === undefined ? [] : [harness],
+  );
+  const labels: Partial<Record<HarnessAccountHarness, string>> = {};
+  for (const row of rows) {
+    labels[String(row["harness"]) as HarnessAccountHarness] = String(
+      row["label"],
+    );
+  }
+  return labels;
+}
+
 export function loadHarnessAccount(
   sql: Query,
   id: string,

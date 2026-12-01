@@ -16,7 +16,13 @@ export function createLedgerRegistration() {
   const commands = createHarnessAccountCommands();
   const reads = createHarnessAccountReads();
   return {
-    commands: [commands.use, commands.rename, commands.record, commands.remove],
+    commands: [
+      commands.use,
+      commands.rename,
+      commands.renameDefault,
+      commands.record,
+      commands.remove,
+    ],
     reads: [reads.list],
     memoryRoutes: [
       harnessAccountSignIn,

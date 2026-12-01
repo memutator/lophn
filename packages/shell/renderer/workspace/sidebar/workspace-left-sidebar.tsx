@@ -33,7 +33,7 @@ import type { JobsSource } from "../../desktop/jobs/source.ts";
 import { useMachines } from "../../desktop/machines/context.tsx";
 import { LocalMachineScope } from "../../desktop/machines/scope.tsx";
 import type { NewSessionStart } from "../../desktop/router.ts";
-import { useHarnessAccounts } from "../../desktop/settings/connections/harness-accounts.ts";
+import { useHarnessAccountCatalog } from "../../desktop/settings/connections/harness-accounts.ts";
 import {
   useCodingPrefs,
   useCodingPrefsStore,
@@ -616,12 +616,14 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
     if (command !== undefined) props.onNewCoding(command);
   };
   // 지금 workspace의 기계에 등록한 Claude Code·Codex 계정. 다른 workspace의 목록은 계정을 고르지 않고 그 기계에서 지금 쓰는 계정으로 연다.
-  const harnessAccounts = useHarnessAccounts();
+  const { accounts: harnessAccounts, defaultLabels } =
+    useHarnessAccountCatalog();
   const choices = agentChoices(
     props.agents,
     favorites,
     harnessAccounts,
     harnesses,
+    defaultLabels,
   );
   // 다른 workspace의 agent 목록은 읽지 않았다. 어느 workspace에나 있는 그 workspace의 lophn(사람이 바꾼 이름, 못 읽었으면 기본 이름)과 즐겨찾기 coding agent(터미널은 project만)를 보인다.
   const choicesAt = (ref: WorkspaceRef): readonly AgentChoice[] =>

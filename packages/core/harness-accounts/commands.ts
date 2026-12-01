@@ -6,6 +6,7 @@ import {
   recordHarnessAccount,
   removeHarnessAccount,
   renameHarnessAccount,
+  renameHarnessDefaultAccount,
   useHarnessAccount,
 } from "../../protocol/coding-agent/harness-accounts.ts";
 import type {
@@ -17,7 +18,11 @@ import type {
 import { pickAccount } from "../../protocol/lophn-agent/account-ref.ts";
 import { objectGraph } from "../object-graph/ports.ts";
 import { harnessAccountName } from "./objects.ts";
-import { listHarnessAccounts, loadHarnessAccount } from "./store.ts";
+import {
+  listDefaultAccountLabels,
+  listHarnessAccounts,
+  loadHarnessAccount,
+} from "./store.ts";
 
 // 등록·이름·지우기는 사람만 한다. 쓸 계정 바꾸기(use)는 workflow·agent의 돌려쓰기 정책을 위해 agent도 한다.
 function requireUser(ctx: RequestContext): Result<void> {
@@ -51,6 +56,7 @@ export function sameHarnessIdentity(
 export function createHarnessAccountCommands(): {
   use: CommandDefinition<typeof useHarnessAccount>;
   rename: CommandDefinition<typeof renameHarnessAccount>;
+  renameDefault: CommandDefinition<typeof renameHarnessDefaultAccount>;
   record: CommandDefinition<typeof recordHarnessAccount>;
   remove: CommandDefinition<typeof removeHarnessAccount>;
 } {
@@ -106,6 +112,25 @@ export function createHarnessAccountCommands(): {
           if (!renamed.ok) return renamed;
         }
         return ok({ account: loadHarnessAccount(tx.sql, found.value.id)! });
+      },
+    },
+    renameDefault: {
+      route: renameHarnessDefaultAccount,
+      handle(tx, ctx, input) {
+        const person = requireUser(ctx);
+        if (!person.ok) return person;
+        if (input.label === null) {
+          tx.sql.run("delete from harness_account_defaults where harness = ?", [
+            input.harness,
+          ]);
+        } else {
+          tx.sql.run(
+            `insert into harness_account_defaults (harness, label) values (?, ?)
+             on conflict(harness) do update set label = excluded.label`,
+            [input.harness, input.label],
+          );
+        }
+        return ok({ harness: input.harness, label: input.label });
       },
     },
     record: {
@@ -183,6 +208,7 @@ export function createHarnessAccountReads(): {
       handle(snapshot, _ctx, input) {
         return ok({
           accounts: listHarnessAccounts(snapshot.sql, input.harness),
+          default_labels: listDefaultAccountLabels(snapshot.sql, input.harness),
           as_of_seq: snapshot.as_of_seq,
           next_cursor: null,
         });

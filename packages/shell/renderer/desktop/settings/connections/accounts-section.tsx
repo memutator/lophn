@@ -29,7 +29,9 @@ import {
   ACCOUNT_HARNESS,
   accountDetail,
   accountTitle,
+  type DefaultAccountLabels,
   type HarnessAccount,
+  type HarnessAccountHarness,
 } from "./harness-accounts.ts";
 import { shown } from "./model.ts";
 import type {
@@ -56,6 +58,14 @@ type SignInTarget =
       readonly account: HarnessAccount;
     };
 
+type RenameTarget =
+  | { readonly kind: "account"; readonly account: HarnessAccount }
+  | {
+      readonly kind: "default";
+      readonly harness: HarnessAccountHarness;
+      readonly label: string | null;
+    };
+
 export function HarnessAccountsSection({
   source,
   harnesses,
@@ -67,7 +77,7 @@ export function HarnessAccountsSection({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [signingIn, setSigningIn] = useState<SignInTarget | null>(null);
-  const [renaming, setRenaming] = useState<HarnessAccount | null>(null);
+  const [renaming, setRenaming] = useState<RenameTarget | null>(null);
   const [removing, setRemoving] = useState<HarnessAccount | null>(null);
   // 계정을 둘 수 있고 이 기계에서 찾은 제품만.
   const products = harnesses.filter(
@@ -126,11 +136,16 @@ export function HarnessAccountsSection({
                     (account) => account.harness === name,
                   )
                 : [];
+            const defaultLabels: DefaultAccountLabels =
+              loaded.state === "ready"
+                ? (loaded.value.default_labels ?? {})
+                : {};
             return (
               <HarnessAccounts
                 key={harness.harness_id}
                 harness={harness}
                 accounts={accounts}
+                defaultLabel={defaultLabels[name] ?? null}
                 busy={busy || loaded.state !== "ready"}
                 onAdd={() => {
                   setNotice(null);
@@ -139,7 +154,12 @@ export function HarnessAccountsSection({
                 onUse={(account) =>
                   void change(() => source.useAccount(name, account))
                 }
-                onRename={setRenaming}
+                onRename={(account) =>
+                  setRenaming({ kind: "account", account })
+                }
+                onRenameDefault={(label) =>
+                  setRenaming({ kind: "default", harness: name, label })
+                }
                 onReauth={(account) => {
                   setNotice(null);
                   setSigningIn({ kind: "reauth", harness, account });
@@ -197,15 +217,30 @@ export function HarnessAccountsSection({
       )}
       {renaming === null ? null : (
         <RenameAccountDialog
-          key={renaming.id}
-          label={renaming.label}
+          key={
+            renaming.kind === "account"
+              ? renaming.account.id
+              : `default:${renaming.harness}`
+          }
+          label={
+            renaming.kind === "account"
+              ? renaming.account.label
+              : renaming.label
+          }
           onClose={() => setRenaming(null)}
           onSave={(label) => {
-            const account = renaming;
+            const target = renaming;
             setRenaming(null);
             const next = label.trim() === "" ? null : label.trim();
-            if (next === account.label) return;
-            void change(() => source.renameAccount(account.id, next));
+            if (target.kind === "default") {
+              if (next === target.label) return;
+              void change(() =>
+                source.renameDefaultAccount(target.harness, next),
+              );
+              return;
+            }
+            if (next === target.account.label) return;
+            void change(() => source.renameAccount(target.account.id, next));
           }}
         />
       )}
@@ -223,20 +258,24 @@ function signedInText(account: HarnessAccount): string {
 function HarnessAccounts({
   harness,
   accounts,
+  defaultLabel,
   busy,
   onAdd,
   onUse,
   onRename,
+  onRenameDefault,
   onReauth,
   onRemove,
 }: {
   harness: HarnessSettingsView;
   accounts: readonly HarnessAccount[];
+  defaultLabel: string | null;
   busy: boolean;
   onAdd: () => void;
   /** null은 사람의 기본 로그인이다. */
   onUse: (account: string | null) => void;
   onRename: (account: HarnessAccount) => void;
+  onRenameDefault: (label: string | null) => void;
   onReauth: (account: HarnessAccount) => void;
   onRemove: (account: HarnessAccount) => void;
 }): ReactNode {
@@ -262,11 +301,14 @@ function HarnessAccounts({
       <ul className={rows.credentials}>
         <AccountRow
           id="default"
-          title={t("settings.label.coding-account-default")}
+          title={defaultLabel ?? t("settings.label.coding-account-default")}
           detail={t("settings.note.coding-account-default")}
           active={defaultActive}
           busy={busy}
           onUse={() => onUse(null)}
+          menu={{
+            onRename: () => onRenameDefault(defaultLabel),
+          }}
         />
         {accounts.map((account) => (
           <AccountRow
@@ -304,11 +346,11 @@ function AccountRow({
   active: boolean;
   busy: boolean;
   onUse: () => void;
-  /** 사람의 기본 로그인에는 없다: lophn이 그 로그인을 바꾸거나 지우지 않는다. */
+  /** 사람의 기본 로그인은 이름 바꾸기만 있다. */
   menu?: {
     onRename: () => void;
-    onReauth: () => void;
-    onRemove: () => void;
+    onReauth?: () => void;
+    onRemove?: () => void;
   };
 }): ReactNode {
   const items: MenuItem[] = [
@@ -318,20 +360,28 @@ function AccountRow({
       leading: <MenuIcon icon={actionIcons.edit} />,
       data: { "data-action": "rename-account" },
     },
-    {
-      id: "reauth",
-      label: t("settings.button.reauthenticate"),
-      leading: <MenuIcon icon={actionIcons.refresh} />,
-      data: { "data-action": "reauth-account" },
-    },
-    {
-      id: "remove",
-      label: t("settings.button.remove"),
-      leading: <MenuIcon icon={actionIcons.remove} />,
-      data: { "data-action": "remove-account" },
-      disabled: busy,
-      separatorBefore: true,
-    },
+    ...(menu?.onReauth === undefined
+      ? []
+      : [
+          {
+            id: "reauth",
+            label: t("settings.button.reauthenticate"),
+            leading: <MenuIcon icon={actionIcons.refresh} />,
+            data: { "data-action": "reauth-account" },
+          },
+        ]),
+    ...(menu?.onRemove === undefined
+      ? []
+      : [
+          {
+            id: "remove",
+            label: t("settings.button.remove"),
+            leading: <MenuIcon icon={actionIcons.remove} />,
+            data: { "data-action": "remove-account" },
+            disabled: busy,
+            separatorBefore: true,
+          },
+        ]),
   ];
   return (
     <li
@@ -372,8 +422,8 @@ function AccountRow({
             data-action="account-menu"
             onSelect={(item) => {
               if (item === "rename") menu.onRename();
-              if (item === "reauth") menu.onReauth();
-              if (item === "remove") menu.onRemove();
+              if (item === "reauth") menu.onReauth?.();
+              if (item === "remove") menu.onRemove?.();
             }}
           />
         )}

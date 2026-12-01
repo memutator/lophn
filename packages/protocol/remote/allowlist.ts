@@ -82,6 +82,7 @@ import {
   recordHarnessAccount,
   removeHarnessAccount,
   renameHarnessAccount,
+  renameHarnessDefaultAccount,
   useHarnessAccount,
 } from "../coding-agent/harness-accounts.ts";
 import {
@@ -608,6 +609,7 @@ export const REMOTE_PERSON_ROUTES = [
   codingAgentsUninstallHooks,
   // Claude Code·Codex 계정 등록·이름·지우기(다른 컴퓨터의 Settings › Coding agents). 로그인은 그 컴퓨터의 CLI가 device code·붙여 넣는 code로 끝낸다
   renameHarnessAccount,
+  renameHarnessDefaultAccount,
   recordHarnessAccount,
   removeHarnessAccount,
   harnessAccountSignIn,

@@ -604,6 +604,15 @@ export const workspaceSettings = {
   "settings.button.coding-skill-undeploy": "Remove",
   "settings.empty.coding-deployed-skills":
     "No skill is deployed to a coding agent yet.",
+  "settings.empty.coding-skill-harness-search":
+    "No coding agent matches your search.",
+  "settings.empty.coding-skill-no-favorites":
+    "Star a coding agent above to deploy skills to it.",
+  "settings.empty.coding-skill-search": "No skill matches your search.",
+  "settings.label.coding-skill-group-lophn": "lophn built-in",
+  "settings.label.coding-skill-harnesses-count":
+    "{count, plural, one {# selected} other {# selected}}",
+  "settings.placeholder.coding-skill-harnesses": "Choose coding agents",
   "settings.placeholder.coding-skill-pick": "Choose a skill",
   "settings.placeholder.coding-skill-project": "Choose a project",
   "settings.label.extension-not-installed": "Not installed",

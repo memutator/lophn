@@ -20,6 +20,7 @@ import {
   harnessAccountSignInState,
   removeHarnessAccount,
   renameHarnessAccount,
+  renameHarnessDefaultAccount,
   useHarnessAccount,
 } from "../../../../../protocol/coding-agent/harness-accounts.ts";
 import { CODING_DEPLOYED_SKILLS_SETTING_KEY } from "../../../../../protocol/lophn-agent/skill-settings.ts";
@@ -170,6 +171,14 @@ export function coreCodingConnectionsSource(
         // 빈 글은 schema가 이름 없음으로 바꾼다.
         { account, label: label ?? "" },
         `harness-account-rename-${random()}`,
+      ),
+
+    renameDefaultAccount: (harness, label) =>
+      send(
+        core,
+        renameHarnessDefaultAccount,
+        { harness, label: label ?? "" },
+        `harness-account-rename-default-${random()}`,
       ),
 
     async removeAccount(account, cleanUp) {

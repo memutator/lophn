@@ -94,6 +94,11 @@ export interface CodingConnectionsSource {
     account: string,
     label: string | null,
   ): Promise<SourceResult<null>>;
+  /** 기본 로그인(System default)의 표시 이름을 바꾼다. null이면 기본 문구로 돌아간다. */
+  renameDefaultAccount(
+    harness: HarnessAccountHarness,
+    label: string | null,
+  ): Promise<SourceResult<null>>;
   /**
    * 계정을 지운다. 그 계정으로 도는 session이 있으면 code "profile_in_use"이고 아무것도 지우지 않는다. 그 계정을 이름으로 가리키는
    * workflow의 후속 정리는 cleanUp을 따른다.

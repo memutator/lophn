@@ -1,0 +1,27 @@
+id: coding-agents-ux
+version: 0.23.244
+platform_note: none
+title: "Coding agents 즐겨찾기 기본값·노란 별, System default 이름 override, One project Select crash 수정 및 Skill/Coding agent picker를 개편한다"
+modules:
+  - packages/protocol
+  - packages/core/config
+  - packages/core/harness-accounts
+  - packages/core/main
+  - packages/design
+  - packages/shell/renderer
+change: |
+  - **즐겨찾기 기본값 `[]` 및 노란 별(`shell-settings.ts`, `prefs.ts`, `connections-panel.tsx`, `connections.module.css`)**:
+    - `codingAgentsSetting`과 `DEFAULT_CODING_PREFS`의 기본 `favorites`를 `["claude", "codex", "opencode"]`에서 `[]`로 바꾼다.
+    - 즐겨찾기 별 `IconToggle`(`data-action="favorite"`, `pressed={true}`)을 `--status-warning-marker` 색·채움으로 그린다.
+  - **System default 계정 표시 이름 override(`harness-accounts.ts`, `core/harness-accounts/*`, `accounts-section.tsx`, `agent-sections.tsx`, `skill-deploy-section.tsx`)**:
+    - `harness_account_defaults` 표(`harness-accounts.default-labels` schema step)와 `harness-accounts/rename-default` 명령을 추가하고 `harness-accounts/list`에 `default_labels`를 싣는다.
+    - Settings › Coding agents › Accounts의 `System default` 줄 `…` 메뉴에 `Rename`을 두어 harness별 사용자 지정 이름을 설정·초기화하고, 사이드바·새 탭 메뉴·skill 배포 표/선택기에 반영한다.
+  - **`One project` crash 수정 및 Skill/Coding agent picker 개편(`skill-deploy-section.tsx`, `skill-deploy-model.ts`, `skill-deploy.module.css`)**:
+    - `Where` 아래 프로젝트·계정 `<Select>`를 `FieldContext.Provider`로 감싸 `One project` 전환 시 `useField("Select")` 예외가 나지 않게 한다.
+    - Skill 선택기를 검색 가능한 `Popover`로 바꾸어 `lophn built-in`과 앱별(`<AppTabIcon>` 헤더) 묶음으로 이름·설명을 함께 보인다.
+    - Coding agents 선택기를 즐겨찾기(`coding.favorites`)만 대상으로 하는 검색 가능한 다중 선택 `Popover`(`HarnessIcon`, `Select all` / `Clear`)로 바꾼다. 즐겨찾기가 없으면 안내 문구를 보인다.
+why: |
+  초기 설정의 기본 즐겨찾기 강제, `System default` 계정 구분 불가, `One project` 전환 시 React context 누락 crash, skill·harness 수가 많을 때의 선택 불편을 해결하기 위해서다.
+decisions:
+  - text: "System default 사용자 지정 이름은 `harness_account_defaults` ledger 표와 `harness-accounts/rename-default` 명령으로 저장해 계정 목록 구독(`harness-accounts/list`)과 함께 갱신한다."
+    by: agent

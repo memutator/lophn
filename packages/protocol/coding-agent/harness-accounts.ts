@@ -48,7 +48,14 @@ export const harnessAccountList = defineRead({
   method: "list",
   name: "ListHarnessAccounts",
   input: z.strictObject({ harness: harnessAccountHarnessSchema.optional() }),
-  output: withReadCommon(z.object({ accounts: z.array(harnessAccountSchema) })),
+  output: withReadCommon(
+    z.object({
+      accounts: z.array(harnessAccountSchema),
+      default_labels: z
+        .partialRecord(harnessAccountHarnessSchema, z.string())
+        .optional(),
+    }),
+  ),
   reads: ["harness_accounts"],
   actors: ["user", "agent", "machine"],
   errors: ["invalid_input", "unauthorized", "forbidden", "unavailable"],
@@ -93,6 +100,20 @@ export const renameHarnessAccount = defineCommand({
   changes: ["harness_accounts"],
   input: z.strictObject({ account: accountRef, label }),
   output: z.object({ account: harnessAccountSchema }),
+  actors: ["user"],
+  errors: [...userErrors],
+});
+
+export const renameHarnessDefaultAccount = defineCommand({
+  resource: "harness-accounts",
+  method: "rename-default",
+  name: "RenameHarnessDefaultAccount",
+  changes: ["harness_accounts"],
+  input: z.strictObject({ harness: harnessAccountHarnessSchema, label }),
+  output: z.object({
+    harness: harnessAccountHarnessSchema,
+    label: z.string().nullable(),
+  }),
   actors: ["user"],
   errors: [...userErrors],
 });
@@ -250,6 +271,7 @@ export const HARNESS_ACCOUNT_ROUTES = [
   harnessAccountList,
   useHarnessAccount,
   renameHarnessAccount,
+  renameHarnessDefaultAccount,
   recordHarnessAccount,
   removeHarnessAccount,
   harnessAccountSignIn,

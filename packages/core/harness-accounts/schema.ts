@@ -26,3 +26,13 @@ begin
   select raise(abort, 'harness account identity is immutable');
 end;`,
 };
+
+// 사람의 기본 로그인(System default)에 붙인 사용자 지정 이름. 비어 있으면 기본 문구(System default)를 쓴다.
+export const HARNESS_ACCOUNT_DEFAULTS_SCHEMA_STEP: SchemaStep = {
+  id: "harness-accounts.default-labels",
+  sql: `
+create table harness_account_defaults (
+  harness text primary key check (harness in ('claude-code', 'codex')),
+  label text not null check (length(trim(label)) > 0)
+) strict;`,
+};

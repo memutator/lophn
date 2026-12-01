@@ -23,7 +23,7 @@ export interface CodingPrefsSource {
 }
 
 export const DEFAULT_CODING_PREFS: CodingPrefs = {
-  favorites: ["claude", "codex", "opencode"],
+  favorites: [],
   commands: {},
 };
 

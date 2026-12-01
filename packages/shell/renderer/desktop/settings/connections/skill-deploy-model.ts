@@ -10,6 +10,7 @@ import type { DeployableList } from "../../../workspace/agents/views.ts";
 import {
   ACCOUNT_HARNESS,
   accountTitle,
+  type DefaultAccountLabels,
   type HarnessAccount,
 } from "./harness-accounts.ts";
 
@@ -24,6 +25,9 @@ export interface SkillChoice {
   readonly id: string;
   readonly source: HarnessDeployment["source"];
   readonly label: string;
+  readonly skill: string;
+  readonly description: string;
+  readonly appName?: string;
 }
 
 export function skillChoices(
@@ -31,15 +35,20 @@ export function skillChoices(
   apps: DeployableList | null,
 ): SkillChoice[] {
   return [
-    ...(lophn ?? []).map(({ skill }) => ({
+    ...(lophn ?? []).map(({ skill, description }) => ({
       id: `lophn/${skill}`,
       source: { kind: "lophn", skill } as const,
       label: `lophn: ${skill}`,
+      skill,
+      description,
     })),
     ...(apps ?? []).map((one) => ({
       id: `${one.app}/${one.skill}`,
       source: { kind: "app", app: one.app, skill: one.skill } as const,
       label: `${one.appName}: ${one.skill}`,
+      skill: one.skill,
+      description: one.description,
+      appName: one.appName,
     })),
   ];
 }
@@ -91,13 +100,16 @@ export function scopeText(
 export function accountText(
   record: HarnessDeployment,
   accounts: readonly HarnessAccount[],
+  defaultLabels: DefaultAccountLabels = {},
 ): string | null {
   if (record.scope !== "user" || !readsAccountFolder(record.harness)) {
     return null;
   }
   if (record.account === "all") return t("settings.label.coding-account-all");
   if (record.account === "default") {
-    return t("settings.label.coding-skill-account-default");
+    const harness = ACCOUNT_HARNESS[record.harness];
+    const custom = harness === undefined ? undefined : defaultLabels[harness];
+    return custom ?? t("settings.label.coding-skill-account-default");
   }
   const found = accounts.find((one) => one.id === record.account);
   return found === undefined ? record.account : accountTitle(found);

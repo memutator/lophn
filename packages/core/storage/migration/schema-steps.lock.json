@@ -574,5 +574,9 @@
   {
     "id": "projects.worktrees.folder",
     "sha256": "477d71859d4feab7d6d376c06b896a8c0381177982058a1435b1f581005531cb"
+  },
+  {
+    "id": "harness-accounts.default-labels",
+    "sha256": "f52e1dfa72255405854dd2e0d5d280c38c583ed14cccbe891844c48fbaadccbf"
   }
 ]

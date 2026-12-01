@@ -14,7 +14,10 @@ import { SESSION_OPENER_TEST_STEP } from "./opener-column-schema.ts";
 import { workflowCallMessagesSchemaSteps } from "./workflow-call-schema.ts";
 import { workflowOriginSchemaSteps } from "./workflow-origin-schema.ts";
 import { SESSION_CREDENTIALS_SCHEMA_STEP } from "./credential-pin.ts";
-import { HARNESS_ACCOUNTS_SCHEMA_STEP } from "../../harness-accounts/schema.ts";
+import {
+  HARNESS_ACCOUNT_DEFAULTS_SCHEMA_STEP,
+  HARNESS_ACCOUNTS_SCHEMA_STEP,
+} from "../../harness-accounts/schema.ts";
 import { UI_SURFACES_SCHEMA_STEP } from "../surfaces/schema.ts";
 
 // 대화 표(session·message)를 직접 만드는 test가 같이 쓰는 step 목록이다. session 표의 뒤 step(`opened_by_app`, `in_tab`)까지 들어 있어 새 열이 생겨도
@@ -49,6 +52,7 @@ begin
 end;`,
   },
   HARNESS_ACCOUNTS_SCHEMA_STEP,
+  HARNESS_ACCOUNT_DEFAULTS_SCHEMA_STEP,
   SESSION_CREDENTIALS_SCHEMA_STEP,
   UI_SURFACES_SCHEMA_STEP,
 ];

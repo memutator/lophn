@@ -1,0 +1,3 @@
+.favoriteCell [data-action="favorite"][aria-pressed="true"] {
+  color: var(--status-warning-marker);
+}

@@ -4,9 +4,11 @@ import { test } from "node:test";
 import type { CoreSource } from "../../connection/connection.ts";
 import {
   CODING_AGENTS_SETTING_KEY,
+  codingFromValue,
   type CodingPrefs,
   coreCodingPrefsSource,
   createCodingPrefsStore,
+  DEFAULT_CODING_PREFS,
 } from "./prefs.ts";
 
 function fakeCore(
@@ -130,4 +132,9 @@ test("settings/update가 거절하거나 실패하면 coding prefs store가 저�
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.deepStrictEqual(store.snapshot().favorites, ["claude"]);
   }
+});
+
+test("DEFAULT_CODING_PREFS favorites는 빈 배열이다", () => {
+  assert.deepStrictEqual(DEFAULT_CODING_PREFS.favorites, []);
+  assert.deepStrictEqual(codingFromValue(undefined).favorites, []);
 });

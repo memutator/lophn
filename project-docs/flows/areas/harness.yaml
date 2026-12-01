@@ -4910,6 +4910,25 @@ flows:
     crosses_process: false
     docs: [architecture/coding-agent.md]
 
+  - id: harness-account-rename-default
+    title: "사람의 기본 로그인(System default) 표시 이름을 바꾼다"
+    actor: person
+    entries: [route:harness-accounts/rename-default]
+    boundary: [harness-accounts]
+    code: [packages/core/harness-accounts/commands.ts]
+    steps:
+      - "사람이 아니면 forbidden이다"
+      - "label이 비어 있으면 harness_account_defaults 행을 지워 기본 문구로 되돌리고, 값이 있으면 저장한다"
+    outcomes:
+      - id: ok
+        observe: [ledger:harness_account_defaults, response]
+      - id: forbidden
+        code: forbidden
+        when: "사람이 아니다"
+        observe: [response]
+    crosses_process: false
+    docs: [architecture/coding-agent.md]
+
   - id: harness-account-record
     title: "로그인이 끝난 계정을 레지스트리에 둔다"
     actor: system

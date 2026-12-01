@@ -10,6 +10,8 @@ import { isCodingBuiltin } from "../../../protocol/lophn-agent/workspaces.ts";
 import {
   ACCOUNT_HARNESS,
   accountTitle,
+  type DefaultAccountLabels,
+  defaultAccountLabel,
   type HarnessAccount,
   SYSTEM_DEFAULT_ACCOUNT,
 } from "../desktop/settings/connections/harness-accounts.ts";
@@ -58,6 +60,7 @@ function codingChoices(
   id: string,
   list: HarnessList,
   accounts: readonly HarnessAccount[],
+  defaultLabels: DefaultAccountLabels,
 ): AgentChoice[] {
   const base = {
     kind: "coding" as const,
@@ -75,7 +78,7 @@ function codingChoices(
   return [
     {
       ...base,
-      name: named(t("settings.label.coding-account-default")),
+      name: named(defaultAccountLabel(harness, defaultLabels)),
       account: { harness, ref: SYSTEM_DEFAULT_ACCOUNT },
     },
     ...mine.map((account) => ({
@@ -97,6 +100,7 @@ export function agentChoices(
   favorites: readonly string[],
   accounts: readonly HarnessAccount[] = [],
   list: HarnessList = null,
+  defaultLabels: DefaultAccountLabels = {},
 ): AgentChoice[] {
   return [
     ...agents
@@ -112,7 +116,7 @@ export function agentChoices(
       .filter(
         (id) => list === null || list.some((one) => one.harness_id === id),
       )
-      .flatMap((id) => codingChoices(id, list, accounts)),
+      .flatMap((id) => codingChoices(id, list, accounts, defaultLabels)),
   ];
 }
 

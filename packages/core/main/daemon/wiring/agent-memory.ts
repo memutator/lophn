@@ -7,6 +7,7 @@ import { err, type Result } from "../../../../base/mod.ts";
 import { GRANTS_ERASE_WINDOW_STEP } from "../../../apps/permissions/schema.ts";
 import { DECLARATION_ONE_SCREEN_STEP } from "../../../apps/releases/schema.ts";
 import { FLOW_SDK_REVIEWS_WORKFLOW_ID_SCHEMA_STEP } from "../../../follow-ups/mod.ts";
+import { HARNESS_ACCOUNT_DEFAULTS_SCHEMA_STEP } from "../../../harness-accounts/schema.ts";
 import { OBJECT_REMOVALS_SCHEMA_STEP } from "../../../object-graph/schema.ts";
 import { importMemoryFiles } from "../../../lophn-agent/memory/import.ts";
 import { MEMORY_SCHEMA_STEP } from "../../../lophn-agent/memory/schema.ts";
@@ -71,6 +72,7 @@ export const agentMemoryWiring: WiringFactory = () => ({
     TURN_FAILURE_SCHEMA_STEP,
     // project별 managed worktree 루트(`worktrees_folder`). 낸 순서대로 맨 끝이다.
     WORKTREES_FOLDER_SCHEMA_STEP,
+    HARNESS_ACCOUNT_DEFAULTS_SCHEMA_STEP,
   ],
   dataSteps: [memoryFilesToEntriesStep],
 });

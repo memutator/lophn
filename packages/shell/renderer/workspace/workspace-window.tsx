@@ -83,7 +83,7 @@ import {
   workspaceScope,
 } from "../desktop/palette/workspace-scope.ts";
 import type { NewSessionStart } from "../desktop/router.ts";
-import { useHarnessAccounts } from "../desktop/settings/connections/harness-accounts.ts";
+import { useHarnessAccountCatalog } from "../desktop/settings/connections/harness-accounts.ts";
 import { useCodingPrefs } from "../desktop/settings/connections/prefs-store.tsx";
 import { paneLabel, type SettingsPane } from "../desktop/settings/model.ts";
 import { useShellPrefs } from "../desktop/settings/shell/store.tsx";
@@ -1732,12 +1732,14 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     }
   };
   // 이 workspace의 기계에 등록한 Claude Code·Codex 계정. 있으면 새 coding agent 탭 목록이 계정마다 한 줄이다.
-  const harnessAccounts = useHarnessAccounts();
+  const { accounts: harnessAccounts, defaultLabels } =
+    useHarnessAccountCatalog();
   const agentChoiceList = agentChoices(
     sidebarAgents.agents,
     terminal === undefined ? [] : codingPrefs.favorites,
     harnessAccounts,
     harnesses,
+    defaultLabels,
   );
 
   // 이 창에 그 session의 Agent 탭이 이미 있으면 고른다. 다른 workspace에서 옮겨 온 탭은 이 workspace의 agent 목록에 없는

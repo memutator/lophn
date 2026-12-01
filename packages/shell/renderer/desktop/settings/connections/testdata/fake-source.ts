@@ -164,6 +164,7 @@ export function fakeConnections(
   };
   const core = options.core ?? fakeCore();
   let accounts = [...(options.accounts ?? ACCOUNTS)];
+  let defaultLabels: Partial<Record<HarnessAccountHarness, string>> = {};
   let created = 0;
   core.answers.push(
     fakeAnswer(harnessAccountList, (input) => ({
@@ -173,6 +174,12 @@ export function fakeConnections(
         (account) =>
           input.harness === undefined || account.harness === input.harness,
       ),
+      default_labels:
+        input.harness === undefined
+          ? { ...defaultLabels }
+          : defaultLabels[input.harness] === undefined
+            ? {}
+            : { [input.harness]: defaultLabels[input.harness]! },
     })),
   );
   const setAccounts = (next: HarnessAccount[]) => {
@@ -262,6 +269,18 @@ export function fakeConnections(
           item.id === account ? { ...item, label } : item,
         ),
       );
+      return Promise.resolve({ ok: true, value: null });
+    },
+    renameDefaultAccount(harness, label) {
+      calls.accounts.push(["rename-default", harness, label]);
+      const next = { ...defaultLabels };
+      if (label === null || label.trim() === "") {
+        delete next[harness];
+      } else {
+        next[harness] = label.trim();
+      }
+      defaultLabels = next;
+      core.changed("harness_accounts");
       return Promise.resolve({ ok: true, value: null });
     },
     removeAccount(account) {

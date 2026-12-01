@@ -410,7 +410,7 @@ export const codingAgentsSetting = declareSetting({
       .record(z.string().min(1).max(64), z.string().min(1).max(500))
       .refine((value) => Object.keys(value).length <= 64),
   }),
-  default: { favorites: ["claude", "codex", "opencode"], commands: {} },
+  default: { favorites: [], commands: {} },
   description:
     "Coding agents in the terminal: `favorites` is the harness ids shown in the workspace and new tab menus, `commands` replaces the command line that starts a harness (harness id to command). Unknown harness ids are skipped. It holds command lines the person's terminal runs, so only the person changes it.",
   locked: true,

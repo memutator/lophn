@@ -47,7 +47,7 @@ export function windowOpenHandler(
     }
     return {
       action: "allow",
-      // floated 탭이 된 popup은 opener 탭을 닫아도 남는다.
+      // popup의 닫기는 renderer(GlobalFloatLayer·ViewKeeps)가 맡는다. Electron이 opener와 함께 바로 부수면 정리 순서가 꼬인다.
       outlivesOpener: true,
       overrideBrowserWindowOptions: input.overrides,
       createWindow(options) {

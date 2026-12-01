@@ -70,6 +70,9 @@ export interface WorkspaceViewPool {
 interface Pool extends WorkspaceViewPool {
   /** 이 pool의 workspace. 상한으로 놓은 넘긴 탭을 저장된 layout에서 사람의 탭으로 돌릴 때 쓴다. */
   ref: WorkspaceRef;
+  /** 내부 정리(drop·leave·hostGone)는 parked·pools를 정리한 뒤 released를 한 번만 알리려고 원본을 쓴다. */
+  rawWebviews: WebviewHost;
+  rawKeeps: ViewKeeps;
   mounted: boolean;
   /** mount되기 전에 만든 agent page의 bind를 알리는 구독. mount되면 탭이 알리므로 푼다. */
   offBind: Map<string, () => void>;
@@ -174,8 +177,8 @@ export function createWorkspaceViews(
     }
     pool.offBind.get(key)?.();
     pool.offBind.delete(key);
-    pool.webviews.release(key);
-    pool.keeps.release(key);
+    pool.rawWebviews.release(key);
+    pool.rawKeeps.release(key);
     pool.parked.delete(key);
     if (!pool.mounted && pool.parked.size === 0) pools.delete(workspace);
     released(workspace, key);
@@ -211,13 +214,32 @@ export function createWorkspaceViews(
 
   function create(ref: WorkspaceRef, mounted: boolean): Pool {
     const workspace = workspaceKey(ref);
-    const webviews = createWebviewHost(tick);
-    webviews.attach(layer);
-    const keeps = createViewKeeps(close);
+    const rawWebviews = createWebviewHost(tick);
+    rawWebviews.attach(layer);
+    const rawKeeps = createViewKeeps(close);
+    // mount된 workspace에서 탭을 닫거나 뗄 때도(webviews.release·keeps.release) 자식 float(popup·DevTools)을 닫게 알린다.
+    const webviews: WebviewHost = {
+      ...rawWebviews,
+      release(key) {
+        const had = rawWebviews.keys().includes(key);
+        rawWebviews.release(key);
+        if (had) released(workspace, key);
+      },
+    };
+    const keeps: ViewKeeps = {
+      ...rawKeeps,
+      release(key) {
+        const had = rawKeeps.keys().includes(key);
+        rawKeeps.release(key);
+        if (had) released(workspace, key);
+      },
+    };
     const pool: Pool = {
       ref,
       webviews,
       keeps,
+      rawWebviews,
+      rawKeeps,
       mounted,
       parked: new Set(),
       carry: [],
@@ -239,20 +261,22 @@ export function createWorkspaceViews(
           const unplaced = (pending.get(workspace)?.opens ?? []).map(
             (item) => `host:${item.tab}`,
           );
-          const before = webviews.keys();
+          const before = rawWebviews.keys();
           pool.parked = new Set(
-            webviews.park(
+            rawWebviews.park(
               new Set([...tabKeys(), ...unplaced]),
               floatingIn(workspace),
             ),
           );
-          for (const key of before) {
-            if (!pool.parked.has(key)) released(workspace, key);
-          }
-          for (const key of keeps.keys()) {
-            if (!pool.parked.has(key)) keeps.release(key);
+          const gone = new Set(before.filter((key) => !pool.parked.has(key)));
+          for (const key of rawKeeps.keys()) {
+            if (!pool.parked.has(key)) {
+              rawKeeps.release(key);
+              gone.add(key);
+            }
           }
           if (pool.parked.size === 0) pools.delete(workspace);
+          for (const key of gone) released(workspace, key);
           for (const key of pool.parked) {
             if (pool.webviews.isBound(key) || pool.offBind.has(key)) continue;
             // 늦게 붙은 page는 방금 쓴 것으로 센다. 안 그러면 가장 오래된 것으로 보여 붙자마자 놓인다.
@@ -387,12 +411,16 @@ export function createWorkspaceViews(
       const pool = pools.get(workspace);
       forget(workspace, key, layout);
       if (pool === undefined) return;
+      const had =
+        pool.rawWebviews.keys().includes(key) ||
+        pool.rawKeeps.keys().includes(key);
       pool.offBind.get(key)?.();
       pool.offBind.delete(key);
-      pool.webviews.release(key);
-      pool.keeps.release(key);
+      pool.rawWebviews.release(key);
+      pool.rawKeeps.release(key);
       pool.parked.delete(key);
       if (!pool.mounted && pool.parked.size === 0) pools.delete(workspace);
+      if (had) released(workspace, key);
     },
     downloading(session, active) {
       for (const pool of pools.values()) {

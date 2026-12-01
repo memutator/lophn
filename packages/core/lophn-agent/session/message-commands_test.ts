@@ -8,7 +8,7 @@ import type { RequestContext, Tx } from "../../../protocol/server/mod.ts";
 import {
   createMessageCommands,
   hasUnstartedSessionMessages,
-  unstartedHumanMessages,
+  unstartedMessages,
 } from "./message-commands.ts";
 import { receivedParts } from "../run-loop/input-text.ts";
 import { loadMessage, receivedMessageOf } from "./model.ts";
@@ -63,8 +63,9 @@ function setup() {
   return { sql, session, message };
 }
 
-// 재시작 때 queue에 되돌릴 사람 메시지를 가른다. 틀리면 Fork한 session마다 재시작할 때 옛 이력이 새 turn(model 호출)이 된다.
-test("재시작 때 되돌리는 사람 메시지는 turn이 가져가지 않은 것만이고 Fork 복사본은 뺀다", () => {
+// 재시작 때 queue에 되돌릴 입력을 가른다. 틀리면 Fork한 session마다 재시작할 때 옛 이력이 새 turn(model 호출)이 되거나, 줄에 서 있던 agent의
+// call이 사라진다.
+test("재시작 때 되돌리는 입력은 turn이 가져가지 않은 것만(보낸 쪽은 가리지 않는다)이고 Fork 복사본은 뺀다", () => {
   const { sql, session, message } = setup();
   session("ses_plain", false);
   message("m_taken", "ses_plain", "trn_1");
@@ -80,8 +81,8 @@ test("재시작 때 되돌리는 사람 메시지는 turn이 가져가지 않은
   message("m_copy_only", "ses_fork_idle", null);
 
   assert.deepStrictEqual(
-    unstartedHumanMessages(sql).map((item) => item.id),
-    ["m_queued", "m_own_queued"],
+    unstartedMessages(sql).map((item) => item.id),
+    ["m_queued", "m_call", "m_own_queued"],
   );
   // agent reply 등 turn이 아직 소비하지 않은 세션 입력을 감지하고 shell·fork 복사본·닫힌 세션은 제외한다.
   assert.equal(hasUnstartedSessionMessages(sql, "ses_plain"), true);
@@ -105,7 +106,7 @@ test("켤 때 unattended 사람 메시지는 queue에 다시 들어가지 않는
   message("m_run", "ses_run", null, "human", 1);
 
   assert.deepStrictEqual(
-    unstartedHumanMessages(sql).map((item) => item.id),
+    unstartedMessages(sql).map((item) => item.id),
     ["m_human"],
   );
 });
@@ -155,7 +156,7 @@ test("RecordShellMessage로 쓴 메시지는 Router에 넣지 않고 켤 때 que
   assert.equal(done instanceof Promise ? false : done.ok, true);
   assert.equal(routed, 0);
   assert.deepStrictEqual(published, ["ShellRan"]);
-  assert.deepStrictEqual(unstartedHumanMessages(sql), []);
+  assert.deepStrictEqual(unstartedMessages(sql), []);
 });
 
 const SES = "ses_01hzzzzzzzzzzzzzzzzzzzzzza";

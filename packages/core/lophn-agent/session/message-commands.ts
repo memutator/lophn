@@ -30,7 +30,12 @@ import type {
 } from "../../../protocol/server/mod.ts";
 import type { Id } from "../../../protocol/base/ids.ts";
 import { parseActor } from "../../../protocol/base/mod.ts";
-import type { SessionDirectory, UiActionInput } from "../../router/ports.ts";
+import type {
+  RoutedInput,
+  SessionDirectory,
+  UiActionInput,
+} from "../../router/ports.ts";
+import type { ReceivedMessage } from "../../../protocol/lophn-agent/received-messages.ts";
 import type { PermanentBlobReference } from "../../../protocol/storage/mod.ts";
 import type { AgentEvent } from "../../../protocol/events/mod.ts";
 import { createCheckpoint, hiddenRanges, inHiddenRange } from "./rewind/mod.ts";
@@ -39,7 +44,7 @@ import { registerImageRefs } from "./message-images.ts";
 import { checkUiAction } from "../surfaces/action.ts";
 import { actionContent } from "../surfaces/content.ts";
 import { markAnswered } from "../surfaces/store.ts";
-import { loadSession } from "./model.ts";
+import { loadSession, messageRowOf, receivedMessageOf } from "./model.ts";
 import { titleOnReceive } from "./session-title.ts";
 
 // 등록 순서: 입력 검사 → 상태 재검사 → CAS 비교 → 쓰기 → event. 짧은 transaction
@@ -447,17 +452,17 @@ function recordShell(
   return ok({ message: id, state_seq: written.value.state_seq });
 }
 
-// core를 켤 때 queue에 되돌려 놓을 사람 메시지다. queue는 메모리라 꺼지면 사라지는데, 아직 turn이 가져가지 않은
-// 접수 기록은 남는다. 접수 순서로 돌려준다. Fork 복사본도 turn이 비어 있어서, Fork한 session은 자기 turn이 가져간
-// 마지막 메시지보다 뒤에 접수한 것만 센다. rewind가 숨긴 구간의 메시지는 뺀다. unattended 메시지는 run의 입력이고,
-// 켤 때 다시 돌면 이미 실패로 닫힌 run 뒤에 attended turn이 생겨 바깥 효과가 두 번 난다.
-export function unstartedHumanMessages(
+// core를 켤 때 queue에 되돌려 놓을 입력이다(사람 메시지, agent·앱의 call, 답, reaction). queue는 메모리라 꺼지면 사라지는데, 아직 turn이
+// 가져가지 않은 접수 기록은 남는다. 접수 순서로 돌려준다. Fork 복사본도 turn이 비어 있어서, Fork한 session은 자기 turn이 가져간 마지막
+// 메시지보다 뒤에 접수한 것만 센다. rewind가 숨긴 구간의 메시지는 뺀다. unattended 입력은 run의 입력이고, 켤 때 다시 돌면 이미 실패로
+// 닫힌 run 뒤에 attended turn이 생겨 바깥 효과가 두 번 난다(그 call은 Router가 켤 때 닫는다).
+export function unstartedMessages(
   sql: Pick<Sql, "get" | "all">,
-): { id: string; session: string; refs: CallRef[]; created_at: string }[] {
+): ReceivedMessage[] {
   const rows = sql.all(
-    `select m.id, m.session, m.refs, m.created_at, m.created_seq
+    `select m.*
      from messages m join sessions s on s.id = m.session
-     where m.from_kind = 'human' and m.turn is null and s.lifecycle = 'open'
+     where m.turn is null and s.lifecycle = 'open'
        and m.unattended = 0 and m.shell = 0
        and (s.forked_from_session is null or m.created_seq > (
          select max(c.created_seq) from messages c
@@ -474,12 +479,53 @@ export function unstartedHumanMessages(
       }
       return !inHiddenRange(hidden.get(session)!, String(row["created_seq"]));
     })
-    .map((row) => ({
-      id: String(row["id"]),
-      session: String(row["session"]),
-      refs: JSON.parse(String(row["refs"])) as CallRef[],
-      created_at: String(row["created_at"]),
-    }));
+    .map((row) => receivedMessageOf(messageRowOf(row)));
+}
+
+// 되돌린 접수 기록을 queue 입력으로 만든다. 받은 봉투로 입력 종류를 가린다. 봉투로 가리지 못하는 program 알림은 되돌리지 않는다(null).
+export function restoredInput(
+  message: ReceivedMessage,
+  body: ContentBlock[],
+): RoutedInput | null {
+  const base = {
+    from: message.from,
+    call: message.call as Id<"cal"> | null,
+    reply_to: message.reply_to as Id<"cal"> | null,
+    body,
+    refs: message.refs,
+    delivery: "next_turn" as const,
+    message: message.id as Id<"msg">,
+    reply: null,
+    outcome: null,
+    event: null,
+    notice: null,
+    workflow: message.workflow as RoutedInput["workflow"],
+    unattended: false,
+  };
+  if (message.from.kind === "human") {
+    return {
+      ...base,
+      kind: "message",
+      via: (message.via ?? null) as RoutedInput["via"],
+    };
+  }
+  if (message.event !== null) {
+    return { ...base, kind: "reaction", event: message.event };
+  }
+  if (message.reply_to !== null) {
+    return {
+      ...base,
+      kind: "reply",
+      outcome: {
+        state: message.fail_reason === null ? "done" : "failed",
+        reason: message.fail_reason,
+      },
+    };
+  }
+  if (message.call !== null) {
+    return { ...base, kind: "call", reply: message.reply };
+  }
+  return null;
 }
 
 // 그 session에 다음 turn을 열 미소비 입력(worker reply, 사람·program 메시지 등)이 대기 중인지.

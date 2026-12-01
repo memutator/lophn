@@ -1527,7 +1527,7 @@ flows:
     steps:
       - "core 안 machine이 아니면 forbidden이다(requireMachine)."
       - "router나 environment가 아직 없으면 unavailable이다."
-      - "잃어버린 call(받았으나 turn이 가져가지 않은 call, 이 기계에서 낸 기다리던 ask call)을 lophn_restarted로 닫는다. notify가 true면 살아 있는 보낸 session에 알림을 넣는다."
+      - "되돌리지 못하는 call(unattended이거나 열려 있지 않은 session이 받아 turn이 가져가지 않은 call, 이 기계에서 낸 기다리던 ask call)을 lophn_restarted로 닫는다. 그 밖의 가져가지 않은 call은 받은 session 기록에서 queue로 돌아가 닫지 않는다. notify가 true면 살아 있는 보낸 session에 알림을 넣는다."
       - "도는 turn을 interrupted(restarted)로 닫는다. 그 turn이 가져가고 아직 답하지 않은 result call도 lophn_restarted로 닫는다(다른 컴퓨터에서 받은 call이면 실패 reply mail). 다른 컴퓨터에서 받은 workflow step은 닫지 않고 그 기계로 진행 줄 reply mail 하나를 낸다. queue와 앱 줄은 메모리라 이 tx 밖이다."
       - "닫은 failed·interrupted 수를 돌려준다. 알림 글 준비, 실패 log, 기동을 잇는 일은 wiring이 맡는다(agents call-restart-recovery)."
     outcomes:
@@ -1897,7 +1897,7 @@ flows:
     unclear: []
 
   - id: queue-restore-on-start
-    title: "켜질 때 접수만 되고 turn이 가져가지 않은 사람 메시지를 queue에 되돌린다"
+    title: "켜질 때 접수만 되고 turn이 가져가지 않은 입력(사람 메시지, agent·앱의 call, 답)과 Esc 보류를 queue에 되돌린다"
     actor: system
     entries: [system:queue-restore]
     uses: [route:messages/body]
@@ -1906,7 +1906,8 @@ flows:
       - packages/core/main/daemon/wiring/router.ts
       - packages/core/lophn-agent/session/message-commands.ts
     steps:
-      - "기록에서 turn이 가져가지 않은 사람 메시지를 접수 순서대로 고른다. 열린 session만, fork 복사본, rewind가 숨긴 구간, 명령 기록, unattended(run 입력)는 뺀다."
+      - "Esc가 건 보류(`sessions.dispatch_held`)를 queue에 먼저 되살린다."
+      - "기록에서 turn이 가져가지 않은 입력을 보낸 쪽과 상관없이 접수 순서대로 고른다. 열린 session만, fork 복사본, rewind가 숨긴 구간, 명령 기록, unattended(run 입력)는 뺀다. 받은 봉투로 종류(사람 메시지, call, 답, reaction)를 가리고, 가리지 못하는 program 알림은 되돌리지 않는다."
       - "session이 없거나 archive됐거나 workspace가 보관됐거나 lophn runtime이 아니면(harness session은 harness wiring이 되돌린다) 말없이 건너뛴다."
       - "본문을 blob에서 읽어(io child) next_turn 입력으로 queue에 넣는다(접수 시각을 그대로 쓴다). 본문을 못 읽으면 log에 남기고 건너뛴다."
     outcomes:

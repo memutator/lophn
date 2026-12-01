@@ -601,7 +601,8 @@ test("같은 mail id를 두 번 적용해도 session 하나, 받은 입력 하�
   );
 });
 
-test("켤 때 정산은 다른 컴퓨터로 보낸 call을 닫지 않고, 다른 컴퓨터에서 받아 가져가지 않은 call은 lophn_restarted로 닫아 보낸 기계로 실패 mail을 낸다", async () => {
+// 켤 때 queue는 받은 session 기록에서 되돌아온다. 다른 컴퓨터에서 받아 아직 가져가지 않은 call도 그 기록에 있어 닫지 않는다.
+test("켤 때 정산은 다른 컴퓨터로 보낸 call도, 다른 컴퓨터에서 받아 가져가지 않은 call도 닫지 않는다", async () => {
   const a = await machine(A);
   const b = await machine(B);
   const sender = a.openSession("lophn_home");
@@ -620,28 +621,11 @@ test("켤 때 정산은 다른 컴퓨터로 보낸 call을 닫지 않고, 다른
   assert.equal(kept.value, 0);
   assert.equal(a.call(call)?.["state"], "accepted");
 
-  const closed = b.router.failLostOnStart(b.tx, true);
-  assert.ok(closed.ok);
-  assert.equal(closed.value, 1);
-  assert.deepStrictEqual(
-    { ...b.call(call) },
-    {
-      state: "failed",
-      fail_reason: "lophn_restarted",
-      delivery: null,
-      receiver_session: b.delivered[0]!.session,
-    },
-  );
-  const [failure] = carry(b, a);
-  assert.equal(failure?.kind, "reply");
-  assert.deepStrictEqual(failure?.kind === "reply" && failure.outcome, {
-    state: "failed",
-    reason: "lophn_restarted",
-  });
-  // 보낸 기계의 행도 닫히고 보낸 session이 늦은 실패를 받는다.
-  assert.equal(a.call(call)?.["fail_reason"], "lophn_restarted");
-  assert.equal(a.delivered.at(-1)?.session, sender);
-  assert.equal(a.delivered.at(-1)?.input.outcome?.reason, "lophn_restarted");
+  const received = b.router.failLostOnStart(b.tx, true);
+  assert.ok(received.ok);
+  assert.equal(received.value, 0);
+  assert.equal(b.call(call)?.["state"], "accepted");
+  assert.deepStrictEqual(carry(b, a), []);
 });
 
 test("다른 컴퓨터의 call mail은 사람이 연 session을 주소로 써도 그 session에 입력을 넣지 못하고(not_found), 그 기계의 mail이 연 session에는 이어서 들어간다", async () => {

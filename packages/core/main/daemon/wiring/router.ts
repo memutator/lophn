@@ -65,7 +65,10 @@ import {
   redactBlocks,
   rejected,
 } from "../../../lophn-agent/session/message-body.ts";
-import { unstartedHumanMessages } from "../../../lophn-agent/session/message-commands.ts";
+import {
+  restoredInput,
+  unstartedMessages,
+} from "../../../lophn-agent/session/message-commands.ts";
 import {
   loadSession,
   workspaceOf,
@@ -831,8 +834,8 @@ export const routerWiring: WiringFactory = () => {
       eventsConnection?.close();
       eventsConnection = undefined;
     },
-    // queue와 앱 줄이 메모리라 꺼졌다 켜진 뒤에는 잃어버린 call과 돌던 turn이 있다. 같은 tx에서 닫고,
-    // agent runtime이 turn을 읽기 전에(afterReady 앞) 끝낸다. 접수만 하고 turn이 가져가지 않은 사람 메시지는
+    // queue와 앱 줄이 메모리라 꺼졌다 켜진 뒤에는 되돌리지 못하는 call과 돌던 turn이 있다. 같은 tx에서 닫고,
+    // agent runtime이 turn을 읽기 전에(afterReady 앞) 끝낸다. 접수만 하고 turn이 가져가지 않은 입력(사람 메시지, call, 답)은
     // queue에 되돌려 새 turn을 연다.
     async start(ctx) {
       const apply = createQueueApplier({
@@ -871,7 +874,7 @@ export const routerWiring: WiringFactory = () => {
           publish: () => {},
           sql: () => sql,
         });
-        for (const pending of unstartedHumanMessages(sql)) {
+        for (const pending of unstartedMessages(sql)) {
           // 보관한 workspace의 session은 새 입력을 받지 않는다. harness session의 입력은 harness wiring이 되돌린다.
           const target = directory.find(pending.session as Id<"ses">);
           if (!target?.accepting || target.transport !== "lophn") continue;
@@ -890,6 +893,8 @@ export const routerWiring: WiringFactory = () => {
           const { content } = body.value as {
             content: Parameters<typeof blocksOfContent>[0];
           };
+          const restored = restoredInput(pending, blocksOfContent(content));
+          if (restored === null) continue;
           // 단추를 누른 메시지의 묶인 값은 본문의 `ui_action` part에서 다시 채운다.
           const action = content.parts.find(
             (part) => part.kind === "ui_action",
@@ -900,10 +905,7 @@ export const routerWiring: WiringFactory = () => {
               data: {
                 session: pending.session,
                 input: {
-                  kind: "message",
-                  from: { kind: "human" },
-                  call: null,
-                  reply_to: null,
+                  ...restored,
                   ...(action === undefined
                     ? {}
                     : {
@@ -915,16 +917,7 @@ export const routerWiring: WiringFactory = () => {
                           context: action.context,
                         },
                       }),
-                  body: blocksOfContent(content),
-                  refs: pending.refs,
-                  delivery: "next_turn",
-                  message: pending.id,
-                  reply: null,
-                  outcome: null,
-                  event: null,
-                  notice: null,
                   step: null,
-                  unattended: false,
                 },
                 at: pending.created_at,
               },

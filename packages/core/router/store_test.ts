@@ -28,7 +28,7 @@ const AT = "2026-10-29T00:00:00.000Z";
 const SENDER: Id<"ses"> = `ses_0${"y".repeat(25)}`;
 const RECEIVER: Id<"ses"> = `ses_0${"z".repeat(25)}`;
 
-test("답 없는 call은 받는 turn이 가져갈 때 done이 되고, 가져가기 전이면 켤 때 잃은 call로 남는다", () => {
+test("답 없는 call은 받는 turn이 가져갈 때 done이 되고, 가져가기 전이면 켤 때 되돌릴 입력이라 잃은 call이 아니다", () => {
   const db = new DatabaseSync(":memory:");
   for (const step of ROUTER_SCHEMA_STEPS) db.exec(step.sql);
   // messages 표가 없는 이 test는 agent_calls를 짜는 step만 더한다.
@@ -39,6 +39,9 @@ test("답 없는 call은 받는 turn이 가져갈 때 done이 되고, 가져가�
   );
   db.exec(remoteSenderCallsSchemaSteps[0]!.sql);
   db.exec(workflowCallSchemaSteps[0]!.sql);
+  // 열린 session이 받은 call만 켤 때 되돌린다.
+  db.exec("create table sessions (id text primary key, lifecycle text)");
+  db.prepare("insert into sessions values (?, 'open')").run(RECEIVER);
   const sql: Sql = {
     run: (query, params) => db.prepare(query).run(...params),
     get: (query, params) => db.prepare(query).get(...params) as never,
@@ -90,6 +93,13 @@ test("답 없는 call은 받는 turn이 가져갈 때 done이 되고, 가져가�
       .sort(),
     ["cal_ask", "cal_none_waiting", "cal_result", "cal_result_2"],
   );
+  // 가져가지 않은 call은 받은 session 기록에 남아 켤 때 queue로 돌아간다. 메모리에만 짝이 있는 ask만 잃는다.
+  assert.deepStrictEqual(
+    store.lost(tx).map((row) => row.call),
+    ["cal_ask"],
+  );
+  // 받은 session이 열려 있지 않으면 되돌릴 곳이 없어 잃은 call이다.
+  db.prepare("update sessions set lifecycle = 'archived'").run();
   assert.deepStrictEqual(
     store.lost(tx).map((row) => row.call),
     ["cal_ask", "cal_none_waiting"],
@@ -107,6 +117,9 @@ test("앱이 받은 답 글은 받은 session을 지울 때 같이 지워지고 
   );
   db.exec(remoteSenderCallsSchemaSteps[0]!.sql);
   db.exec(workflowCallSchemaSteps[0]!.sql);
+  // 열린 session이 받은 call만 켤 때 되돌린다.
+  db.exec("create table sessions (id text primary key, lifecycle text)");
+  db.prepare("insert into sessions values (?, 'open')").run(RECEIVER);
   const sql: Sql = {
     run: (query, params) => db.prepare(query).run(...params),
     get: (query, params) => db.prepare(query).get(...params) as never,
@@ -199,6 +212,9 @@ test("끝난 call의 delivery는 null로 읽힌다", () => {
   );
   db.exec(remoteSenderCallsSchemaSteps[0]!.sql);
   db.exec(workflowCallSchemaSteps[0]!.sql);
+  // 열린 session이 받은 call만 켤 때 되돌린다.
+  db.exec("create table sessions (id text primary key, lifecycle text)");
+  db.prepare("insert into sessions values (?, 'open')").run(RECEIVER);
   const sql: Sql = {
     run: (query, params) => db.prepare(query).run(...params),
     get: (query, params) => db.prepare(query).get(...params) as never,

@@ -1895,10 +1895,10 @@ flows:
     code: [packages/core/main/daemon/wiring/router.ts, packages/core/router/commands.ts]
     steps:
       - agent runtime이 turn을 읽기 전에 core가 calls/recover를 machine 자격으로 부른다(wiring start)
-      - queue와 call 줄이 메모리라서 accepted인데 아직 가져가지 않은 call을 failed(lophn_restarted)로 닫는다. 이 기계에서 낸 팀의 ask call은 부모가 가져갔어도 닫는다(다른 컴퓨터의 팀원이 낸 ask는 짝이 그 컴퓨터에 살아 있어 가져갔으면 둔다)
+      - "아직 가져가지 않은 call은 받은 session 기록에 남아 core가 queue에 되돌리므로 닫지 않는다. 되돌리지 못하는 것만 failed(lophn_restarted)로 닫는다: unattended call, 열려 있지 않은 session이 받은 call, 이 기계에서 낸 팀의 ask call(부모가 가져갔어도. 다른 컴퓨터의 팀원이 낸 ask는 짝이 그 컴퓨터에 살아 있어 가져갔으면 둔다)"
       - 보낸 session이 살아 있고 실패 글의 blob이 준비됐으면 이유를 새 입력으로 돌려준다. 자식 ask call은 자식에게 알리지 않는다
       - 같은 시점에 도는 turn은 interrupted로 닫는다
-      - 다른 컴퓨터로 보낸 call은 이 기계의 queue에 없어 닫지 않는다(답은 outbox와 그 기계가 맡는다). 다른 컴퓨터에서 받아 가져가지 않은 call은 lophn_restarted로 닫고 보낸 기계로 실패 reply mail을 낸다
+      - 다른 컴퓨터로 보낸 call은 이 기계의 queue에 없어 닫지 않는다(답은 outbox와 그 기계가 맡는다). 다른 컴퓨터에서 받아 가져가지 않은 call도 그 기록에서 queue로 돌아가 닫지 않는다
       - 도는 turn이 가져갔지만 아직 답하지 않은 result call은 그 turn을 닫으며 lophn_restarted로 닫는다(이 컴퓨터의 보낸 session에는 알림, 다른 컴퓨터는 실패 reply mail). 답한 call은 그대로다. 다른 컴퓨터에서 받은 workflow step은 닫지 않고 그 기계로 진행 줄 reply mail(report의 ended restarted) 하나를 낸다
     outcomes:
       - id: recovered
@@ -1914,7 +1914,7 @@ flows:
     refs: [T9]
     docs: [architecture/agent-call.md, architecture/workspace-session.md]
     unclear:
-      - 접수만 되고 turn이 가져가지 않은 사람 메시지를 queue에 되돌리는 일(같은 start)은 turns area의 input-requeued다
+      - 접수만 되고 turn이 가져가지 않은 입력을 queue에 되돌리는 일(같은 start)은 sessions area의 queue-restore-on-start다
 
   - id: team-changed-notice
     title: 팀이 바뀌면 다음 turn 끝에 team_changed 글을 붙인다

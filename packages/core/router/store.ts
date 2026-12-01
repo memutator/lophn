@@ -315,11 +315,17 @@ export function createCallStore(): CallStore {
     // ask call은 부모가 가져갔어도 닫는다: 자식의 request·질문이 메모리라 사라져 부모의 늦은 답이 갈 곳이 없다. 다른 컴퓨터의 부모에게
     // 보낸 ask call(팀원의 ask)도 같다. 그 밖의 다른 컴퓨터로 보낸 행(delivery가 있다)은 이 기계의 queue에 있지 않아 잃지 않는다. 답은
     // outbox와 그 기계가 맡는다. 다른 컴퓨터의 팀원이 이 기계의 부모에게 보낸 ask는 가져갔으면 그대로 둔다: 짝은 그 기계의 메모리에 살아 있다.
+    // 아직 가져가지 않은 그 밖의 call은 잃지 않는다: 받은 session 기록에 남아 core가 켤 때 queue에 되돌린다(사람이 Esc로 멈춰 보류된 것도).
+    // 되돌리지 않는 것만 닫는다: unattended 입력(이미 실패로 닫힌 run 뒤에 다시 돌면 바깥 효과가 두 번 난다)과 열려 있지 않은 session이 받은 것.
     lost(tx) {
       return many(
         tx.sql.all(
           `select ${COLUMNS} from agent_calls
-         where state = 'accepted' and (consumed = 0 or (ask is not null and from_machine is null))
+         where state = 'accepted'
+           and ((consumed = 0 and (ask is not null or unattended = 1
+                  or not exists (select 1 from sessions s
+                    where s.id = agent_calls.receiver_session and s.lifecycle = 'open')))
+             or (ask is not null and from_machine is null))
            and (delivery is null or ask is not null)
          order by created_at, call`,
           [],

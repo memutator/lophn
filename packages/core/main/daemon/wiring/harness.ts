@@ -58,7 +58,10 @@ import {
   QUEUE_WITHDRAW_TOPIC,
   turnLimitsOf,
 } from "../../../lophn-agent/run-loop/mod.ts";
-import { unstartedHumanMessages } from "../../../lophn-agent/session/message-commands.ts";
+import {
+  restoredInput,
+  unstartedMessages,
+} from "../../../lophn-agent/session/message-commands.ts";
 import {
   forkedHarnessSession,
   HARNESS_QUEUE_PUT_TOPIC,
@@ -881,7 +884,7 @@ export const harnessWiring: WiringFactory = () => {
           ),
       });
     },
-    // 꺼졌다 켜지면 queue가 비므로 접수만 된 사람 메시지를 다시 넣는다(run-loop 쪽은 router wiring이 한다).
+    // 꺼졌다 켜지면 queue가 비므로 접수만 된 입력(사람 메시지, call, 답)을 다시 넣는다(run-loop 쪽은 router wiring이 한다).
     // 도는 turn은 router가 먼저 interrupted(restarted)로 닫았다.
     start(ctx) {
       const opened = openConnection(ctx.ledgerPath);
@@ -897,25 +900,12 @@ export const harnessWiring: WiringFactory = () => {
             publish: () => {},
             sql: () => sql,
           });
-          for (const pending of unstartedHumanMessages(sql)) {
+          for (const pending of unstartedMessages(sql)) {
             const target = directory.find(pending.session as Id<"ses">);
             if (!target?.accepting || target.transport !== "harness") continue;
-            queue.put(pending.session as Id<"ses">, {
-              kind: "message",
-              from: { kind: "human" },
-              call: null,
-              reply_to: null,
-              // 본문은 headOf가 session 기록에서 읽는다.
-              body: [] as ContentBlock[],
-              refs: pending.refs,
-              delivery: "next_turn",
-              message: pending.id as Id<"msg">,
-              reply: null,
-              outcome: null,
-              event: null,
-              notice: null,
-              unattended: false,
-            });
+            // 본문은 headOf가 session 기록에서 읽는다.
+            const input = restoredInput(pending, [] as ContentBlock[]);
+            if (input !== null) queue.put(pending.session as Id<"ses">, input);
           }
         } finally {
           opened.value.close();

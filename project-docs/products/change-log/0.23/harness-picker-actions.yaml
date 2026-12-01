@@ -1,5 +1,5 @@
 id: harness-picker-actions
-version: 0.23.240
+version: 0.23.243
 title: Harness session dropdown 폭을 고정하고 session 관리 동작을 더한다
 modules: [packages/core/harness-gui, packages/core/terminal-agents, packages/core/plugins, packages/protocol/plugins, packages/shell/renderer]
 platform_note: none

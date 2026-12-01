@@ -889,7 +889,10 @@ export const workflowsWiring: WiringFactory = () => {
                 instance: notice.instance,
                 task: notice.task,
                 text: clipText(notice.text),
-                next: notice.next ?? ["end"],
+                ...(notice.next === undefined ? {} : { next: notice.next }),
+                ...(notice.choice === undefined
+                  ? {}
+                  : { session: notice.choice }),
                 ...(notice.refs === undefined ? {} : { refs: notice.refs }),
                 ...(notice.data === undefined
                   ? {}

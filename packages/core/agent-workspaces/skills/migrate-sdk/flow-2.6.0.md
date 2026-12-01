@@ -6,6 +6,7 @@ Breaking: no.
 A workflow step now reaches its agent as an ordinary call, and the agent finishes it with its final message of the turn. The command `lophn workflow report` is gone; the agent attaches output files, data and the next step with the new `lophn result [--refs <path>...] [--data <json>] [--next <steps>]` before it ends the turn. This changes how `agent({ mode: "report" })` and `human()` complete; the SDK calls themselves are the same.
 
 - `agent({ mode: "report" })` completes when the session's turn ends normally: its last message is the `summary`, and `--refs` and `--data` given to `lophn result` become `refs` and `data`. A turn that ends in failure or is stopped makes the call `stalled` (before, any turn that ended without `lophn workflow report` did).
+- A workflow task that ends without `lophn result --next` stops as stalled unless its step is the last one (it lists only `end`).
 - `human()` completes when the session runs `lophn result` and ends its turn. A turn without `lophn result` is only conversation and keeps waiting.
 - A flow has no next step to choose in a result: it decides in code. `lophn result --next` is for YAML workflows only (invalid_input for a flow run).
 
@@ -42,7 +43,8 @@ lophn changed the instruction text for agents that write workflows: the task is 
 -  running.
 +- **Finish a task**: end your turn; your final message is its result. Before
 +  that, `lophn result --next <step>` chooses what runs next: one step,
-+  comma-separated steps that run in parallel, or `end` (without it only this
-+  task ends). It answers at once what would start or wait, or that a step
-+  does not exist. `--refs <path>` and `--data <json>` attach files and data.
++  comma-separated steps that run in parallel, or `end` (without it a middle
++  step stalls). It says at once what would start, or that a step does
++  not exist. `--session same` reuses your session for the next task;
++  `--refs`, `--data` attach files and data.
 ```

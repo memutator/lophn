@@ -327,9 +327,10 @@ There are two verbs while a run goes:
 
 - **Finish a task**: end your turn; your final message is its result. Before
   that, `lophn result --next <step>` chooses what runs next: one step,
-  comma-separated steps that run in parallel, or `end` (without it only this
-  task ends). It answers at once what would start or wait, or that a step
-  does not exist. `--refs <path>` and `--data <json>` attach files and data.
+  comma-separated steps that run in parallel, or `end` (without it a middle
+  step stalls). It says at once what would start, or that a step does
+  not exist. `--session same` reuses your session for the next task;
+  `--refs`, `--data` attach files and data.
 - **Add a task**: `lophn workflow add <instance> <step> [--by <participant or agent>] [--after <task>,<task>] [--wait all|any] [--text "<what it gets>"]`.
   The step's saved prompt is reused. For a step that does not exist yet add
   `--prompt "<prompt>"` with a participant key in `--by` (and `--with` for a

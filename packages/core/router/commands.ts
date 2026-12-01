@@ -574,6 +574,7 @@ const resultCommand: CommandDefinition<typeof a2aResult> = {
         ...(input.refs === undefined ? {} : { refs: input.refs }),
         ...(input.data === undefined ? {} : { data: input.data }),
         ...(input.next === undefined ? {} : { next: input.next }),
+        ...(input.session === undefined ? {} : { session: input.session }),
       },
     );
     return set.ok

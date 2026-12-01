@@ -236,6 +236,7 @@ export type SetResultInput = {
   refs?: string[];
   data?: unknown;
   next?: string[];
+  session?: "new" | "same";
 };
 
 export type DecideHoldInput = {
@@ -757,6 +758,7 @@ export function createRouter(deps: RouterDeps): Router {
       refs: meta.refs,
       data: meta.data,
       next: meta.next,
+      choice: meta.session,
     });
   }
 
@@ -1098,7 +1100,10 @@ export function createRouter(deps: RouterDeps): Router {
         ...(workflow === null
           ? {}
           : {
-              report: { next: meta.next?.[0] ?? null, session: "new" as const },
+              report: {
+                next: meta.next?.[0] ?? null,
+                session: meta.session ?? ("new" as const),
+              },
             }),
       });
       if (!queued.ok) return queued;
@@ -2373,6 +2378,12 @@ export function createRouter(deps: RouterDeps): Router {
     if (!record.ok) return record;
     const { workflow } = workflowOf(tx, record.value.call);
     let next: CallResultNextOutcome[] | null = null;
+    if (input.session !== undefined && input.next === undefined) {
+      return err({
+        code: "invalid_input",
+        message: "--session goes with --next",
+      });
+    }
     if (input.next !== undefined) {
       if (workflow === null) {
         return err({
@@ -2409,6 +2420,7 @@ export function createRouter(deps: RouterDeps): Router {
       ...(input.refs === undefined ? {} : { refs: input.refs }),
       ...(input.data === undefined ? {} : { data: input.data }),
       ...(input.next === undefined ? {} : { next: input.next }),
+      ...(input.session === undefined ? {} : { session: input.session }),
     };
     setResultMeta(tx, record.value.call, meta);
     return ok({ call: record.value.call, next });

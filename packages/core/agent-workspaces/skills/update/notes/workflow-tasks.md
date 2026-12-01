@@ -13,7 +13,7 @@ are unchanged and old runs were moved over.
 - **Two verbs.** Finish a task with your final message of the turn, and choose
   what runs next with `lophn result --next <step>[,<step>]|end` before you end
   the turn (the task is the `task` attribute of the call you were given, like
-  `implement#2`; without `--next` only that task ends).
+  `implement#2`; without `--next` a task that is not on the last step stops as stalled).
   Add work with `lophn workflow add <instance> <step> [--by <participant or
   agent>] [--after <task>,<task>] [--wait all|any] [--text ...]`; a step that
   does not exist yet takes `--prompt` and a participant key in `--by`. Stop a

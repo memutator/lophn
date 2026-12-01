@@ -171,7 +171,10 @@ export type WorkflowCallSettledNotice = {
   text: string;
   refs: string[] | undefined;
   data: unknown;
+  // 없으면 workflows가 마지막 step만 끝내고 나머지는 stall로 둔다.
   next: string[] | undefined;
+  // next의 task가 session을 이어 쓸지.
+  choice: "new" | "same" | undefined;
 };
 
 export type AgentCallSettledNotice = {

@@ -137,7 +137,7 @@ flows:
     steps:
       - "task를 맡은 session의 turn이 끝나면 turn-result가 마지막 글을 그 call(보낸 쪽 program, 행에 workflow 칸)의 결과로 닫고 router가 commit 뒤 `router.workflow-call-settled`를 낸다. 결과 글과 받은 session이 `lophn result`로 적은 refs·data·next가 같이 온다. 사람과 말하는 task는 `lophn result`를 부른 turn의 끝에서만 나간다"
       - "workflows wiring이 done인 알림만 받아 그 session의 직렬화된 작업으로 service.report를 부른다. 실패·취소한 call은 보지 않는다(turn이 실패하거나 멈춘 것은 workflow-step-stalled가, 재시작은 workflow-restart가 맡는다)"
-      - "task는 task key(`<step>#<n>`)다. 열린 task가 없으면 conflict(이미 끝났거나 취소됨). next가 없으면 [end]다: task를 끝내고 아무것도 더하지 않는다"
+      - "task는 task key(`<step>#<n>`)다. 열린 task가 없으면 conflict(이미 끝났거나 취소됨). 결과에 next가 없으면 그 step이 마지막(선언한 next가 [end] 하나)일 때만 [end]로 task를 끝내고, 아니면 끝내지 않고 step_stalled 줄(reason no_next)을 남겨 task를 interrupted로 둔다. 명시한 `--next end`는 늘 끝낸다. 다른 컴퓨터의 결과도 같다"
       - "next의 step마다 task를 더한다. 그 step이 needs를 선언했으면 reporter를 after에 둔 기다리는 task에 붙거나, reporter와 needs step의 열린 task를 기다리는 task 하나를 만든다. 아니면 reporter 뒤에 바로 시작하는 task다. 다른 task의 next를 보고 합류를 추론하지 않는다. 같은 규칙이 `lophn result --next`에서 그 자리에서 돌아 없는 step이면 invalid_input으로 거절하고 무엇이 시작될지를 답한다"
       - "after의 task가 모두 끝나면(wait any면 첫 완료로) 시작하고 남은 열린 after를 취소한다. 맡은 쪽은 after를 거슬러 같은 자리의 가장 가까운 override(by로 고른) task의 agent, 없으면 만드는 때의 참가자다"
       - "ApplyWorkflowChange가 report 줄, task 끝냄·더함·취소, 넘김을 한 tx에 쓴다. 열린 task(pending·started·failed·interrupted)가 하나도 남지 않으면 ended로 닫는다. instance가 stopped면 줄만 남는다"

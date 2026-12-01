@@ -10,6 +10,8 @@ export const callResultRefsSchema = z
   .max(CALL_RESULT_REFS_MAX);
 export const callResultDataSchema = z.json();
 export const callResultNextSchema = z.array(z.string().min(1).max(63)).min(1);
+// next의 task가 이 갈래에서 같은 agent의 session을 이어 쓸지(`same`) 새로 열지(`new`, 기본). `next`와 함께만 받는다.
+export const callResultSessionSchema = z.enum(["new", "same"]);
 
 // workflow 정책이 `next`를 그 자리에서 검사한 결과다: next의 step마다 시작할지 기다릴지 붙을지. workflow call이 아니거나 next를 주지 않았으면 null이다.
 export const callResultNextOutcomeSchema = z.object({
@@ -32,6 +34,7 @@ export const a2aResult = defineCommand({
     refs: callResultRefsSchema.optional(),
     data: callResultDataSchema.optional(),
     next: callResultNextSchema.optional(),
+    session: callResultSessionSchema.optional(),
   }),
   output: z.object({
     call: idSchema("cal"),

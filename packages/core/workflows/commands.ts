@@ -707,6 +707,31 @@ export function createWorkflowCommands(
               }
               break;
             }
+            // 다른 컴퓨터가 next 없이(또는 고를 수 없는 next로) 낸 결과: call은 닫혔지만 어디로 가는지 정하지 않았다. task는 stall로 사람에게 보인다.
+            if (
+              input.mail !== undefined &&
+              change.next.length === 0 &&
+              !stopped &&
+              change.task !== null &&
+              scope.tracksTasks
+            ) {
+              const message = `${input.by.kind === "remote" ? input.by.computer : "the other computer"} finished the step without a usable next step (lophn result --next); add the next task with lophn workflow add`;
+              addLine(scope, {
+                kind: "step_stalled",
+                by: LOPHN,
+                step: change.step,
+                task: change.task,
+                session: null,
+                reason: "no_next",
+                message,
+              });
+              updateTask(tx.sql, input.instance, change.task, {
+                state: "interrupted",
+                error: { reason: "stalled", message },
+                at: scope.at,
+              });
+              break;
+            }
             if (stopped || change.next.length === 0 || change.task === null) {
               break;
             }

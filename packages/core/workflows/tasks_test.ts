@@ -486,3 +486,34 @@ function lineCount(
     )?.["n"],
   );
 }
+
+test("next 없이 turn이 끝난 결과는 마지막 step만 task를 끝내고 중간 step은 step_stalled로 사람에게 보이며, 명시한 end는 늘 끝낸다", async () => {
+  const h = harness();
+  const stalls = (id: string) => lineCount(h.sql, id, "step_stalled");
+  // research는 중간 step(next: design)이라 next 없는 결과가 task를 끝내지 않는다.
+  const middle = h.start(PEOPLE, FEATURE, "research");
+  const session = h.task(middle, "research#1").handle_ref as Id<"ses">;
+  const noted = await h.service.report(
+    { instance: middle, task: "research#1", text: "found it" },
+    { kind: "agent", session },
+  );
+  assert.ok(noted.ok, JSON.stringify(noted));
+  assert.equal(h.task(middle, "research#1").state, "interrupted");
+  assert.equal(stalls(middle), 1);
+  assert.equal(h.state(middle), "running");
+  // 같은 step이라도 명시한 `--next end`는 끝낸다.
+  const explicit = h.start(PEOPLE, FEATURE, "research");
+  await h.finish(explicit, "research#1", ["end"]);
+  assert.equal(h.task(explicit, "research#1").state, "completed");
+  // land는 마지막 step(next: [end])이라 next 없이도 끝나고 run이 닫힌다.
+  const last = h.start(PEOPLE, FEATURE, "land");
+  const lastSession = h.task(last, "land#1").handle_ref as Id<"ses">;
+  const done = await h.service.report(
+    { instance: last, task: "land#1", text: "landed" },
+    { kind: "agent", session: lastSession },
+  );
+  assert.ok(done.ok, JSON.stringify(done));
+  assert.equal(h.task(last, "land#1").state, "completed");
+  assert.equal(stalls(last), 0);
+  assert.equal(h.state(last), "ended");
+});

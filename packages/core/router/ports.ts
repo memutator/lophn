@@ -213,6 +213,8 @@ export type ResultMeta = {
   refs?: string[];
   data?: unknown;
   next?: string[];
+  // next의 task가 session을 이어 쓸지(`next`와 함께만).
+  session?: "new" | "same";
 };
 
 export interface CallStore {

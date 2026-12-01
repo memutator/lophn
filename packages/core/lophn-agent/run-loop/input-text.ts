@@ -263,7 +263,7 @@ function noticeParts(input: TextInput): { kind: string; detail: string } {
 
 // workflow가 보낸 call의 끝 줄이다. 결과의 글은 마지막 응답이고 다음 step은 `lophn result --next`로 정한다.
 const WORKFLOW_NOTE =
-  "This was sent by lophn as one task of a workflow run; its key is the task attribute and the Task line. Use `lophn spawn` for helper sub-agents inside this task. When it is done, your final message of this turn is its result. To choose what runs next, run `lophn result --next <step>` before you end the turn (comma-separated steps run in parallel, `end` adds nothing); without --next only this task ends. If a person is working with you on this task, it does not end when a turn ends: it ends when you run `lophn result` (use `--next end` to only finish it). For other tracked work (another agent, different text, a new step), add a task with `lophn workflow add`.";
+  "This was sent by lophn as one task of a workflow run; its key is the task attribute and the Task line. Use `lophn spawn` for helper sub-agents inside this task. When it is done, your final message of this turn is its result. To choose what runs next, run `lophn result --next <step>` before you end the turn (comma-separated steps run in parallel, `end` adds nothing; `--session same` reuses your session for the next task). Without --next the task stops as stalled, unless its step is the last one. If a person is working with you on this task, it does not end when a turn ends: it ends when you run `lophn result --next ...`. For other tracked work (another agent, different text, a new step), add a task with `lophn workflow add`.";
 
 // result를 돌려주는 call의 끝 줄이다. 모든 runtime이 같다: turn의 마지막 메시지가 보낸 쪽에게 저절로 돌아간다. 답하려고 session을 열거나 메시지를 보내지 않는다.
 const RESULT_NOTE =

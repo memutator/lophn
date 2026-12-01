@@ -3802,10 +3802,11 @@ export function createWorkflowService(
       input: WorkflowResult,
       by: LineBy,
     ): Promise<Result<WorkflowResultOutcome>> {
-      const next = input.next ?? [];
-      if (next.includes("end") && next.length > 1) {
+      if (input.next?.includes("end") && input.next.length > 1) {
         return fail("invalid_input", "end cannot be combined with steps");
       }
+      let next: string[] = input.next ?? [];
+      let stalled = false;
       let plan: TaskPlan | null = null;
       let reporterKey: string | null = null;
       let reporterStep = input.task;
@@ -3815,6 +3816,8 @@ export function createWorkflowService(
         before = state;
         plan = null;
         reporterKey = null;
+        stalled = false;
+        next = input.next ?? [];
         const session = input.session ?? "new";
         const base = {
           kind: "report" as const,
@@ -3865,6 +3868,28 @@ export function createWorkflowService(
             `task ${task.key} is already ${task.state}; add a new task with lophn workflow add`,
           );
         }
+        // 결과에 next가 없으면 마지막 step(선언한 next가 `[end]` 하나)만 그 task로 끝난다. 아니면 어디로 가는지 정하지 않았으므로 끝내지 않고
+        // stall로 사람에게 보인다(`lophn result --next end`는 늘 끝낸다).
+        if (input.next === undefined) {
+          const declared = instance.steps.find((s) => s.name === task.step);
+          if (declared?.next.length === 1 && declared.next[0] === "end") {
+            next = ["end"];
+          } else {
+            stalled = true;
+            return ok({
+              instance: instance.id,
+              change: {
+                kind: "step_stalled" as const,
+                step: reporterStep,
+                task: task.key,
+                session: by.kind === "agent" ? (by.session as Id<"ses">) : null,
+                reason: "no_next",
+                message: `the turn ended without \`lophn result --next\`; step ${reporterStep} lists ${declared?.next.join(", ") ?? "its next steps"}. Choose one with \`lophn result --next <step>\` (or end) and retry`,
+              },
+              by: { kind: "lophn" as const },
+            });
+          }
+        }
         if (next.length === 0) {
           return ok({
             instance: instance.id,
@@ -3905,7 +3930,7 @@ export function createWorkflowService(
         await stopCancelledSessions(before, finalPlan.cancel);
       }
       // flow의 agent(mode: "report") / human() 대기자에게 즉시 알린다.
-      if (by.kind === "agent") {
+      if (by.kind === "agent" && !stalled) {
         emitReport({
           instance: input.instance as Id<"wfi">,
           step: reporterStep,
@@ -3949,7 +3974,16 @@ export function createWorkflowService(
         before = state;
         plan = null;
         const task = state.tasks.find((t) => t.handle_ref === mail.call);
-        const next = report.next === null ? ["end"] : [report.next];
+        // next가 없거나 고를 수 없는 step이면 끝내지 않고 stall로 둔다(마지막 step만 next 없이 끝난다).
+        const declared = instance.steps.find((s) => s.name === step);
+        const terminal =
+          declared?.next.length === 1 && declared.next[0] === "end";
+        const next =
+          report.next !== null
+            ? [report.next]
+            : terminal
+              ? ["end"]
+              : ([] as string[]);
         const reportBy: LineBy = {
           kind: "remote",
           machine,
@@ -3977,6 +4011,14 @@ export function createWorkflowService(
             mail: { mail, origin },
           });
         }
+        if (next.length === 0) {
+          return ok({
+            instance: instance.id,
+            change,
+            by: reportBy,
+            mail: { mail, origin },
+          });
+        }
         const planned = planReport({
           instance,
           tasks: state.tasks,
@@ -3985,10 +4027,10 @@ export function createWorkflowService(
           next,
         });
         if (!planned.ok) {
-          // 그 컴퓨터가 고를 수 없는 next(없는 step)는 그 task만 끝낸다.
+          // 그 컴퓨터가 고를 수 없는 next(없는 step)는 끝내지 않고 stall로 둔다.
           return ok({
             instance: instance.id,
-            change: { ...change, next: ["end"] },
+            change: { ...change, next: [] },
             by: reportBy,
             mail: { mail, origin },
           });

@@ -1430,10 +1430,17 @@ test("workflow step을 받은 session이 `lophn result --next` 뒤 turn을 끝�
     .get(call);
   assert.equal(meta?.["result_meta"], null);
 
+  // --session은 --next와 함께만 받는다.
+  const lone = a.router.setResult(
+    a.tx,
+    { session: got.session },
+    { session: "same" },
+  );
+  assert.ok(!lone.ok && lone.error.code === "invalid_input");
   const noted = a.router.setResult(
     a.tx,
     { session: got.session },
-    { next: ["review"], refs: ["out.md"] },
+    { next: ["review"], refs: ["out.md"], session: "same" },
   );
   assert.ok(noted.ok, JSON.stringify(noted));
   assert.deepStrictEqual(noted.value.next, [
@@ -1490,6 +1497,7 @@ test("workflow step을 받은 session이 `lophn result --next` 뒤 turn을 끝�
       text: notice.text,
       next: notice.next,
       refs: notice.refs,
+      choice: notice.choice,
       state: notice.state,
     },
     {
@@ -1497,6 +1505,7 @@ test("workflow step을 받은 session이 `lophn result --next` 뒤 turn을 끝�
       text: "built it",
       next: ["review"],
       refs: ["out.md"],
+      choice: "same",
       state: "done",
     },
   );
@@ -1507,7 +1516,8 @@ test("workflow step을 받은 session이 `lophn result --next` 뒤 turn을 끝�
       instance: notice.instance,
       task: notice.task,
       text: notice.text,
-      next: notice.next ?? ["end"],
+      ...(notice.next === undefined ? {} : { next: notice.next }),
+      ...(notice.choice === undefined ? {} : { session: notice.choice }),
       ...(notice.refs === undefined ? {} : { refs: notice.refs }),
     },
     { kind: "agent", session: got.session as Id<"ses"> },
@@ -1590,6 +1600,24 @@ test("켤 때 정산이 call 행을 닫아도 그 session이 아직 하는 task�
     a.read(id).tasks.find((t) => t.key === "build#1")?.state,
     "completed",
   );
+});
+
+test("다른 컴퓨터가 next 없이 낸 결과는 중간 step이면 call은 닫혀도 task를 stall로 두어 사람이 본다", async () => {
+  const a = await machine(A);
+  const b = await machine(B);
+  const { id } = a.start(REMOTE_BUILD);
+  await deliver(a, b);
+  const got = b.delivered[0]!;
+  assert.ok(finishStep(b, got.session, got.input.call!, "built").ok);
+  const [applied] = await deliver(b, a);
+  assert.ok(applied?.ok, JSON.stringify(applied));
+  assert.equal(linesOf(a, id, "step_stalled").length, 1);
+  assert.equal(
+    a.read(id).tasks.find((t) => t.key === "build#1")?.state,
+    "interrupted",
+  );
+  assert.equal(a.read(id).remote_steps[0]?.state, "done");
+  assert.equal(linesOf(a, id, "handed").length, 1);
 });
 
 test("명단에서 빠진 컴퓨터로 보낸 call과 step은 만료를 기다리지 않고 곧바로 읽을 수 있는 실패로 닫힌다", async () => {

@@ -1,3 +1,4 @@
+import { setDispatchHold } from "../run-loop/hold.ts";
 import { createHash } from "node:crypto";
 import { err, ok, type Result } from "../../../base/mod.ts";
 import {
@@ -371,6 +372,8 @@ function sendWith(
   if (written.value.replayed) {
     return ok({ message: input.id, state_seq: written.value.state_seq });
   }
+  // 사람이 새로 말하면 Esc가 건 보류가 풀린다. 보류된 입력이 이 메시지 앞에 간다(queue의 `hold`).
+  if (!unattended) setDispatchHold(tx, deps.publish, input.session, false);
   if (input.ui_action !== undefined) {
     markAnswered(
       tx.sql,

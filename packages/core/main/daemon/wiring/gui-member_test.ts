@@ -63,6 +63,7 @@ function router() {
       virtual_parent: null,
       editor: null,
       runs_on: null,
+      held: false,
     },
     [MEMBER]: {
       session: MEMBER as TargetSession["session"],
@@ -77,6 +78,7 @@ function router() {
       virtual_parent: null,
       editor: null,
       runs_on: null,
+      held: false,
     },
   };
   const rows = new Map<string, AgentCallRow>();

@@ -682,6 +682,7 @@ test("updateRecordCommand atomically records app_sdk, flow_sdk, and platform dec
       virtual_parent: null,
       editor: null,
       runs_on: null,
+      held: false,
     });
 
     installRouterEnvironment({

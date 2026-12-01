@@ -58,6 +58,8 @@ export type TargetSession = {
   opened_by_machine: Id<"mch"> | null;
   // 다른 컴퓨터에 연 팀원(`spawn --on`)의 행이면 그 기계. turn은 그 기계에서 돌고 이 기계의 행은 팀 tree의 자리다.
   runs_on: Id<"mch"> | null;
+  // 사람이 Esc로 멈춰 자동 전달이 보류됐다. 받은 call은 줄에서 기다리고 보낸 쪽에는 보류됨으로 보인다.
+  held: boolean;
 };
 
 export type SessionListing = TargetSession & {

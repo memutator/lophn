@@ -202,6 +202,8 @@ test("a stopped turn takes a history-only checkpoint until the next turn of the 
         .map((row) => row.hash);
     assert.deepEqual(refs(), ["b".repeat(64)]);
 
+    // 사람이 멈춘 session은 보류된다. 사람이 다시 말해 풀린 뒤 다음 turn이 시작한다.
+    db.exec("update sessions set dispatch_held = 0");
     const second = start("trn_2", "msg_2");
     assert.ok(second.ok);
     // 다음 turn이 시작했으니 앞 turn의 이력은 바뀌지 않는다.

@@ -1,3 +1,4 @@
+import { isDispatchHeld, setDispatchHold } from "./hold.ts";
 import type {
   SessionLastTurn,
   TurnFailure,
@@ -13,6 +14,7 @@ import {
   finishTurn,
   registerPreparedBlob,
   startTurn,
+  holdSessionInputs,
   stopTurn,
   TURN_BLOB_PURPOSES,
 } from "../../../protocol/lophn-agent/mod.ts";
@@ -199,6 +201,29 @@ export function writeLastTurn(
   ]);
 }
 
+export function createHoldCommand(
+  deps: Pick<TurnCommandDeps, "publish"> = {},
+): CommandDefinition<typeof holdSessionInputs> {
+  return {
+    route: holdSessionInputs,
+    handle(tx, ctx, input: Input<typeof holdSessionInputs>) {
+      const kind = parseActor(ctx.actor)?.kind;
+      if (kind !== "user" && kind !== "machine") {
+        return reject("forbidden", "holding needs a user or machine");
+      }
+      if (
+        tx.sql.get("select 1 as found from sessions where id = ?", [
+          input.session,
+        ]) === undefined
+      ) {
+        return notFound();
+      }
+      setDispatchHold(tx, deps.publish, input.session, input.held);
+      return ok({ held: input.held });
+    },
+  };
+}
+
 export function createTurnCommands(deps: TurnCommandDeps = {}): {
   start: CommandDefinition<typeof startTurn>;
   checkpoint: CommandDefinition<typeof checkpointTurn>;
@@ -254,6 +279,10 @@ export function createTurnCommands(deps: TurnCommandDeps = {}): {
             "invalid_input",
             "limits do not match the current turn limit settings",
           );
+        }
+        // 사람이 멈춘 session은 사람이 다시 열 때까지 turn을 열지 않는다. Stop 전에 입력을 집은 전달도 여기서 걸린다.
+        if (isDispatchHeld(tx, input.session)) {
+          return reject("conflict", "the session is held after a stop");
         }
         // 진행 중인 turn은 session마다 하나다.
         if (
@@ -555,6 +584,10 @@ export function createTurnCommands(deps: TurnCommandDeps = {}): {
         const abandoned = abandonTurnCall(tx, deps.calls, row, outcome, true);
         if (!abandoned.ok) return abandoned;
         publishTurnEnded(tx, deps.publish, row, outcome as never);
+        // 사람이 멈췄다. 줄에 선 입력과 뒤에 오는 자동 입력이 session을 다시 깨우지 않게 보류한다.
+        if (input.reason === "user_stopped") {
+          setDispatchHold(tx, deps.publish, row.session, true);
+        }
         return ok({
           id: row.id,
           state: "finished" as const,

@@ -237,8 +237,8 @@ files:
     note: "session 중에 쓴 memory(global 포함)가 뒤 turn의 system bytes를 바꾸지 않고(prefix cache) Compact 뒤에는 새로 읽는다"
 
   - path: packages/core/lophn-agent/run-loop/queue_test.ts
-    covers: [session-send:ok, session-steer:ok, queued-edit:ok, queued-edit:conflict, queued-move:ok, queued-steer-now:ok, queued-steer-now:conflict, queued-remove:ok, queued-remove:conflict]
-    note: "메모리 queue(run-loop)의 순서, 고치기, 옮기기, 지금 올리기와 빼기. 가져간 메시지는 못 고치고, steer는 도는 turn이 있을 때만 올라간다. 흐름의 person outcome과 같은 규칙으로 맞춤"
+    covers: [session-send:ok, session-steer:ok, queued-edit:ok, queued-edit:conflict, queued-move:ok, queued-steer-now:ok, queued-steer-now:conflict, queued-remove:ok, queued-remove:conflict, session-hold:held, session-hold:released]
+    note: "메모리 queue(run-loop)의 순서, 고치기, 옮기기, 지금 올리기와 빼기. 가져간 메시지는 못 고치고, steer는 도는 turn이 있을 때만 올라간다. 보류된 session은 다음 turn 입력을 내주지 않고, 풀리면 보류된 입력이 사람의 새 메시지보다 먼저다. 흐름의 person outcome과 같은 규칙으로 맞춤"
 
   - path: packages/core/lophn-agent/run-loop/redact-link_test.ts
     covers: []

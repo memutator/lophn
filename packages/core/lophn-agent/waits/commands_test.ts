@@ -38,6 +38,7 @@ function setup() {
     virtual_parent: null,
     editor: null,
     runs_on: null,
+    held: false,
   });
   installRouterEnvironment({
     unattendedTurn: () => false,

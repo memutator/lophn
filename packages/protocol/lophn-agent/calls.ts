@@ -295,7 +295,7 @@ export const agentCallRowSchema = z
     ask: callAskKindSchema.nullable(),
     // 앱이 보낸 result call의 답 글. 앱 말고는 보낸 쪽에 답이 가는 곳이 call 행이 아니라 queue라 늘 null이다.
     result: z.string().nullable(),
-    // 다른 컴퓨터로 보낸 행에만 있다. 아니면 null이다.
+    // 다른 컴퓨터로 보낸 행의 배달 상태다. 이 기계의 session이 받아 Esc로 보류된 call은 `held`다. 그 밖에는 null이다.
     delivery: mailDeliverySchema.nullable(),
     // 다른 컴퓨터로 보낸 call을 그 기계에서 받은 session(알면).
     remote_session: idSchema("ses").nullable(),

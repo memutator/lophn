@@ -37,6 +37,7 @@ function world() {
     virtual_parent: null,
     editor: null,
     runs_on: null,
+    held: false,
   });
   installRouterEnvironment({
     unattendedTurn: (_view, turn) => MODES[turn] === "unattended",

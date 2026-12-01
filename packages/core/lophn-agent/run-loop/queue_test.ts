@@ -139,3 +139,26 @@ test("거둔 call 입력은 다음 turn의 입력이 아니고, 이미 가져간
   assert.equal(queue.next(SESSION), undefined);
   assert.equal(queue.withdrawCall(SESSION, "cal_other"), false);
 });
+
+// 2026-12-01 사건: Esc로 멈춘 뒤 줄에 있던 자식 실패 알림 둘이 각자 새 turn을 열었다. 보류된 session은 입력을 쌓기만 하고, 보류를 푼 사람
+// 메시지보다 보류된 입력이 먼저 간다.
+test("보류된 session은 다음 turn 입력을 내주지 않고, 풀리면 보류된 입력이 사람의 새 메시지보다 먼저다", () => {
+  const queue = createQueue();
+  queue.put(SESSION, input("reply", "child 1 failed"));
+  queue.hold(SESSION, true);
+  queue.put(SESSION, input("reply", "child 2 failed"));
+  assert.equal(queue.next(SESSION), undefined);
+  assert.deepEqual(queue.waiting(), []);
+
+  queue.hold(SESSION, false);
+  queue.put(SESSION, input("message", "go on"));
+  const order = [];
+  for (
+    let one = queue.take(SESSION);
+    one !== undefined;
+    one = queue.take(SESSION)
+  ) {
+    order.push(blocksText(one.body));
+  }
+  assert.deepEqual(order, ["child 1 failed", "child 2 failed", "go on"]);
+});

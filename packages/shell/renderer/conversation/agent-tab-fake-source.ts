@@ -3184,6 +3184,7 @@ export function createFakeAgentTabSource(
         : ok({
             state: found.detail.state,
             reason: found.detail.fail_reason,
+            held: false,
             remote: found.detail.remote,
           });
     },

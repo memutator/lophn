@@ -73,6 +73,8 @@ const acpInputs = <A extends z.ZodRawShape>(at: A) =>
       request: idSchema("apr"),
       choice: acpDecideChoiceSchema,
     }),
+    /** Esc로 보류된 대화의 자동 전달을 다시 연다. 줄에 선 입력부터 turn을 연다. core가 받고 handle에 넘기지 않는다. */
+    z.strictObject({ type: z.literal("resume"), ...at }),
     // 다음 turn 줄 고치기.
     z.strictObject({ type: z.literal("send_queued"), ...at, message }),
     z.strictObject({ type: z.literal("remove_queued"), ...at, message }),

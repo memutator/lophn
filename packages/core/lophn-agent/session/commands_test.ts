@@ -1,4 +1,7 @@
-import { TURN_FAILURE_SCHEMA_STEP } from "../run-loop/turn-failure-schema.ts";
+import {
+  SESSION_TURN_STATE_SCHEMA_STEP,
+  TURN_FAILURE_SCHEMA_STEP,
+} from "../run-loop/turn-failure-schema.ts";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
@@ -342,6 +345,7 @@ test("sessionPermissionModeSchemaSteps는 sessions·turns를 옮기고 turns 불
     ...memberRunsOnSchemaSteps,
     ...workflowOriginSchemaSteps,
     ...turnSchemaSteps,
+    SESSION_TURN_STATE_SCHEMA_STEP,
     TURN_FAILURE_SCHEMA_STEP,
   ];
   const { db } = setupDb(preSteps);

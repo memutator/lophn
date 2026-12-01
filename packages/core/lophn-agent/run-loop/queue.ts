@@ -2,12 +2,14 @@ import type { Id } from "../../../protocol/base/ids.ts";
 import type { ContentBlock } from "../../../protocol/lophn-agent/content-block.ts";
 import type { RoutedInput } from "../../router/ports.ts";
 
-// session마다 하나인 메모리 queue다. 꺼졌다 켜지면 사라지고, 기다리던 call은 Router가
-// failed(lophn_restarted)로 닫는다. 입력 하나가 turn 하나이므로 turn이 돌면 다음 turn까지 쌓아 둔다.
-// 순서: 사람 메시지가 먼저이고 그 안에서는 들어온 순서, 그다음 나머지가 들어온 순서.
+// session마다 하나인 메모리 queue다. 꺼졌다 켜지면 core가 아직 turn이 가져가지 않은 입력을 ledger에서 다시 넣는다. 입력 하나가 turn
+// 하나이므로 turn이 돌면 다음 turn까지 쌓아 둔다.
+// 순서: 보류가 풀릴 때 줄에 있던 입력이 먼저, 그다음 사람 메시지, 그다음 나머지. 같은 갈래 안에서는 들어온 순서다.
+// 보류된 session(`hold`, 사람이 Esc로 멈췄다)은 입력을 쌓기만 하고 다음 turn을 열 입력을 내주지 않는다.
 
 type Session = Id<"ses">;
-type Entry = { order: number; input: RoutedInput };
+// `front`: 보류가 풀릴 때 줄에 있던 입력. 보류를 푼 사람 메시지보다 앞에 간다.
+type Entry = { order: number; input: RoutedInput; front?: true };
 
 export type Queue = {
   // steer이고 도는 turn이 있으면 queue가 아니라 steering 목록에 들어간다.
@@ -38,8 +40,11 @@ export type Queue = {
   move(session: Session, message: string, direction: "up" | "down"): boolean;
   // 줄에 선(아직 가져가지 않은) 입력 수. 도는 turn의 steering은 세지 않는다.
   count(session: Session): number;
-  // 입력이 기다리는 session을 먼저 시작할 순서대로 준다.
+  // 입력이 기다리는 session을 먼저 시작할 순서대로 준다. 보류된 session은 빠진다.
   waiting(): readonly Session[];
+  // 자동 전달 보류(`SessionHoldChanged`의 사본). 보류된 session은 `next`가 비고 `waiting`에서 빠진다.
+  hold(session: Session, held: boolean): void;
+  isHeld(session: Session): boolean;
   // archive나 지움에서 입력과 steering을 비운다.
   clear(session: Session): void;
 };
@@ -51,15 +56,16 @@ function asNextTurn(input: RoutedInput): RoutedInput {
     : input;
 }
 
+const rank = (entry: Entry) =>
+  entry.front === true ? 0 : entry.input.kind === "message" ? 1 : 2;
+
 function head(entries: readonly Entry[]): Entry | undefined {
   let found: Entry | undefined;
   for (const entry of entries) {
-    const human = entry.input.kind === "message";
-    const foundHuman = found?.input.kind === "message";
     if (
       found === undefined ||
-      (human && !foundHuman) ||
-      (human === foundHuman && entry.order < found.order)
+      rank(entry) < rank(found) ||
+      (rank(entry) === rank(found) && entry.order < found.order)
     )
       found = entry;
   }
@@ -73,6 +79,7 @@ export function createQueue(options?: {
   const queued = new Map<Session, Entry[]>();
   const steering = new Map<Session, RoutedInput[]>();
   const running = new Set<Session>();
+  const held = new Set<Session>();
   let counter = 0;
   const changed = options?.changed ?? (() => {});
 
@@ -93,7 +100,30 @@ export function createQueue(options?: {
       changed(session);
     },
     next(session) {
+      if (held.has(session)) return undefined;
       return head(queued.get(session) ?? [])?.input;
+    },
+    hold(session, value) {
+      if (value === held.has(session)) return;
+      if (value) {
+        held.add(session);
+        return;
+      }
+      held.delete(session);
+      // 보류된 동안 줄에 선 입력은 보류를 푼 사람 메시지보다 먼저 간다.
+      const entries = queued.get(session);
+      if (entries !== undefined) {
+        queued.set(
+          session,
+          entries.map((entry) =>
+            entry.input.kind === "message" ? entry : { ...entry, front: true },
+          ),
+        );
+      }
+      changed(session);
+    },
+    isHeld(session) {
+      return held.has(session);
     },
     take(session, message) {
       const entries = queued.get(session) ?? [];
@@ -224,15 +254,14 @@ export function createQueue(options?: {
     waiting() {
       const heads: { session: Session; entry: Entry }[] = [];
       for (const [session, entries] of queued) {
+        if (held.has(session)) continue;
         const first = head(entries);
         if (first !== undefined) heads.push({ session, entry: first });
       }
       return heads
         .sort((a, b) => {
-          const human =
-            Number(b.entry.input.kind === "message") -
-            Number(a.entry.input.kind === "message");
-          return human !== 0 ? human : a.entry.order - b.entry.order;
+          const first = rank(a.entry) - rank(b.entry);
+          return first !== 0 ? first : a.entry.order - b.entry.order;
         })
         .map((item) => item.session);
     },

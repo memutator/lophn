@@ -1,3 +1,4 @@
+import { heldSessions } from "../../../lophn-agent/run-loop/hold.ts";
 import { turnFailureSchema } from "../../../../protocol/lophn-agent/turn-failure.ts";
 import { realpath } from "node:fs/promises";
 import { createIdSource, err, ok, type Result } from "../../../../base/mod.ts";
@@ -861,6 +862,10 @@ export const routerWiring: WiringFactory = () => {
       // 본문은 blob이라 tx 안에서 읽지 못한다. 같은 ledger를 읽는 main thread 연결로 가려 읽는다.
       if (eventsConnection !== undefined) {
         const sql = eventsConnection.sql;
+        // Esc가 건 보류는 재시작을 넘는다.
+        for (const session of heldSessions(sql)) {
+          ctx.queue.hold(session as Id<"ses">, true);
+        }
         const directory = createSessionDirectory({
           ...workspaceDepsOf(sql),
           publish: () => {},

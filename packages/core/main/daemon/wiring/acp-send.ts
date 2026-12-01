@@ -38,7 +38,10 @@ import {
   requestSessionCompact,
 } from "../../../../protocol/lophn-agent/sessions.ts";
 import { turnRead } from "../../../../protocol/lophn-agent/turn-reads.ts";
-import { stopTurn } from "../../../../protocol/lophn-agent/turns.ts";
+import {
+  holdSessionInputs,
+  stopTurn,
+} from "../../../../protocol/lophn-agent/turns.ts";
 import type { AuthenticatedContext } from "../../../../protocol/server/mod.ts";
 import type { CommandEnvelope } from "../../../storage/ledger/mod.ts";
 import type { CommandRun } from "../../../lophn-agent/tools/shell/run.ts";
@@ -338,6 +341,14 @@ export function createAcpSend(deps: AcpSendDeps) {
               : { ui_action: input.ui_action }),
           },
           input.key,
+          {},
+        );
+      case "resume":
+        return await command(
+          who,
+          holdSessionInputs,
+          { session: input.session, held: false },
+          crypto.randomUUID(),
           {},
         );
       case "stop": {

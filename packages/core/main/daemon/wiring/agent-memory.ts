@@ -14,7 +14,10 @@ import {
   CODEX_SERVICE_TIERS_SCHEMA_STEP,
   providerCodexModelVersionSchemaSteps,
 } from "../../../lophn-agent/providers/schema.ts";
-import { TURN_FAILURE_SCHEMA_STEP } from "../../../lophn-agent/run-loop/turn-failure-schema.ts";
+import {
+  SESSION_TURN_STATE_SCHEMA_STEP,
+  TURN_FAILURE_SCHEMA_STEP,
+} from "../../../lophn-agent/run-loop/turn-failure-schema.ts";
 import { agentSessionSchemaSteps } from "../../../lophn-agent/session/agent-session-schema.ts";
 import { openHarnessSchemaSteps } from "../../../lophn-agent/session/open-harness-schema.ts";
 import { workflowCallMessagesSchemaSteps } from "../../../lophn-agent/session/workflow-call-schema.ts";
@@ -62,7 +65,8 @@ export const agentMemoryWiring: WiringFactory = () => ({
     CODEX_SERVICE_TIERS_SCHEMA_STEP,
     // 대화 하나 = 기록 하나: harness session id를 사슬 표로, Recent 줄을 sessions의 카드 칸으로 옮긴다. 낸 순서대로 맨 끝이다.
     ...agentSessionSchemaSteps,
-    // 실패한 turn의 원인과 session의 마지막 종료 결과(lophn-agent 소유). 낸 순서대로 맨 끝이다.
+    // session의 마지막 종료 결과와 자동 전달 보류, 실패한 turn의 원인(lophn-agent 소유). 낸 순서대로 맨 끝이다.
+    SESSION_TURN_STATE_SCHEMA_STEP,
     TURN_FAILURE_SCHEMA_STEP,
   ],
   dataSteps: [memoryFilesToEntriesStep],

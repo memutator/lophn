@@ -19,6 +19,7 @@ export async function readCallState(
     value: {
       state,
       reason: fail_reason,
+      held: to.kind !== "remote" && delivery === "held",
       remote:
         to.kind === "remote"
           ? {

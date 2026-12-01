@@ -153,6 +153,7 @@ import {
   providerSchemaSteps,
 } from "./providers/mod.ts";
 import {
+  createHoldCommand,
   createTurnCommands,
   createTurnReads,
   interruptTurnsCommand,
@@ -889,6 +890,7 @@ export function createLophnAgent(ports: LophnAgentPorts) {
       turnCommands.checkpoint,
       turnCommands.finish,
       turnCommands.stop,
+      createHoldCommand({ publish: publishAfterCommit }),
       interruptTurnsCommand(publishAfterCommit, callSignals),
       conversationCommands.open,
       conversationCommands.appOpen,

@@ -74,9 +74,8 @@ export function CallBlock({
   const [cancelFailed, setCancelFailed] = useState(false);
 
   const remote = status?.remote ?? null;
-  // 다른 컴퓨터로 보낸 call은 끝날 때까지 상태가 밖에서 바뀐다(닿음, 대기 목록, 받아 돎).
-  const following =
-    call.call !== null && remote !== null && status?.state === "accepted";
+  // 끝나지 않은 call은 상태가 밖에서 바뀐다(다른 컴퓨터에 닿음·대기 목록·받아 돎, 받은 session이 Esc로 보류됨).
+  const following = call.call !== null && status?.state === "accepted";
   const reread = useCallback(() => {
     if (!following || call.call === null) return;
     void source.callState(call.call).then((read) => {
@@ -84,7 +83,14 @@ export function CallBlock({
     });
   }, [following, call.call, source]);
   useStateChanged(
-    following ? [{ name: "agent_calls", id: call.call }] : [],
+    following
+      ? [
+          { name: "agent_calls", id: call.call },
+          ...(remote === null && call.session !== null
+            ? [{ name: "sessions" as const, id: call.session }]
+            : []),
+        ]
+      : [],
     reread,
   );
 
@@ -190,6 +196,11 @@ export function CallBlock({
           ))}
         </ul>
       )}
+      {status?.held === true && status.state === "accepted" ? (
+        <p className={styles.callNote} data-call-delivery="held">
+          {t("conversation.notice.call-held-stopped")}
+        </p>
+      ) : null}
       {remote?.delivery != null && status?.state === "accepted" ? (
         <p className={styles.callNote} data-call-delivery={remote.delivery}>
           {t(DELIVERY[remote.delivery], { computer: remote.computer })}

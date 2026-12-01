@@ -1,3 +1,4 @@
+import { SESSION_TURN_STATE_SCHEMA_STEP } from "../run-loop/turn-failure-schema.ts";
 import type { SchemaStep } from "../../../protocol/server/mod.ts";
 import { guiMemberSchemaSteps } from "./gui-member-schema.ts";
 import { conversationSchemaSteps } from "./model.ts";
@@ -60,4 +61,5 @@ export const conversationTestSteps: readonly SchemaStep[] = [
     id: "lophn-agent.sessions.in-tab.test-sessions",
     sql: "alter table sessions rename column harness_gui to in_tab;",
   },
+  SESSION_TURN_STATE_SCHEMA_STEP,
 ];

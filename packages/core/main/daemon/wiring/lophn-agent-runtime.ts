@@ -1,3 +1,4 @@
+import { publishStateChanged } from "../../../../protocol/events/changes.ts";
 import type { ContentBlock } from "../../../../protocol/lophn-agent/content-block.ts";
 import { createIdSource, err, ok, type Result } from "../../../../base/mod.ts";
 import type { Id } from "../../../../protocol/base/ids.ts";
@@ -303,26 +304,38 @@ export const lophnAgentRuntimeWiring: WiringFactory = () => {
       const ids = createIdSource({ clock: ctx.clock, random: ctx.random });
       // 사람의 멈춤이나 session 끝남(archive·delete)이 turn 행을 닫으면(TurnEnded) 그 뒤에 child에 알려 진행 중인 model 요청과 tool을 끊게 한다.
       // child가 다시 뜨는 중이라 못 보내면 버린다: 새 child는 닫힌 turn을 시작하지 않는다.
-      stopWatching = ctx.bus.subscribe([{ types: ["TurnEnded"] }], {
-        send(event) {
-          if (event.type !== "TurnEnded") return;
-          const { outcome } = event.payload;
-          if (outcome.kind !== "interrupted") return;
-          if (
-            outcome.reason !== "user_stopped" &&
-            outcome.reason !== "session_ended"
-          )
-            return;
-          void ctx.io
-            .send(AGENT_RUNTIME_KIND, {
-              type: "turn_stop",
-              turn: event.payload.turn,
-              reason: outcome.reason,
-            } satisfies ParentMessage)
-            .catch(() => {});
+      stopWatching = ctx.bus.subscribe(
+        [{ types: ["TurnEnded", "SessionHoldChanged"] }],
+        {
+          send(event) {
+            // Esc가 건 보류를 queue 사본에 맞춘다(ledger가 원본이고 StartTurn이 한 번 더 막는다).
+            if (event.type === "SessionHoldChanged") {
+              ctx.queue.hold(event.session as Id<"ses">, event.payload.held);
+              // 줄, 보류 표시, 받은 call의 보류됨을 보이는 화면이 다시 읽는다.
+              publishStateChanged(ctx.bus, ctx.clock.now(), [
+                { name: "sessions", id: event.session },
+              ]);
+              return;
+            }
+            if (event.type !== "TurnEnded") return;
+            const { outcome } = event.payload;
+            if (outcome.kind !== "interrupted") return;
+            if (
+              outcome.reason !== "user_stopped" &&
+              outcome.reason !== "session_ended"
+            )
+              return;
+            void ctx.io
+              .send(AGENT_RUNTIME_KIND, {
+                type: "turn_stop",
+                turn: event.payload.turn,
+                reason: outcome.reason,
+              } satisfies ParentMessage)
+              .catch(() => {});
+          },
+          close() {},
         },
-        close() {},
-      });
+      );
       void startAgentRuntimeChild({
         io: ctx.io,
         operationsFor: (kind) =>

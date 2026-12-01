@@ -210,6 +210,8 @@ export interface CallStatus {
   readonly state: CallState;
   /** failed일 때만 있다. */
   readonly reason: CallFailReason | null;
+  /** 받은 session이 Esc로 멈춰 이 call이 그 session의 줄에서 기다린다(시간으로 닫히지 않는다). */
+  readonly held: boolean;
   /** 다른 컴퓨터로 보낸 call이면 그 컴퓨터와 배달 상태, 그 컴퓨터에서 받은 session(알면). 이 기계 안의 call은 null이다. */
   readonly remote: {
     readonly machine: string;

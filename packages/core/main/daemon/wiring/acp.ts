@@ -4,6 +4,7 @@
 // 화면의 대화 조작은 `AcpSend` 하나로 받아 지금 route로 보낸다(`acp-send.ts`).
 // 터미널 탭(`terminal`)의 GUI 화면은 ledger에 없다. snapshot과 입력은 core의 GUI handle(`ctx.terminalAgents`)이 맡는다. 기록(`session`)은
 // 늘 ledger다.
+import { holdSessionInputs } from "../../../../protocol/lophn-agent/turns.ts";
 import process from "node:process";
 import { createIdSource, err, ok, type Result } from "../../../../base/mod.ts";
 import {
@@ -478,6 +479,22 @@ export const acpWiring: WiringFactory = () => {
                     (ctx.peek.terminalInputGrant?.(principal) ?? false),
                 );
                 if (!allowed.ok) return allowed;
+                // 보류는 탭이 쥔 기록의 것이다. 이어 하기는 handle에 넘기지 않고, 멈춤은 handle에 넘기기 전에 보류를 건다(줄에 선 입력이
+                // 멈춘 turn 끝에 바로 새 turn을 열지 않는다).
+                if (input.type === "resume" || input.type === "stop") {
+                  const record = ctx.terminalAgents.recordOf(input.terminal);
+                  if (record !== null) {
+                    const held = await ctx.writer.command(who, {
+                      command: holdSessionInputs.name,
+                      input: { session: record, held: input.type === "stop" },
+                      compare: {},
+                      idempotency_key: crypto.randomUUID(),
+                      prepared: [],
+                    });
+                    if (!held.ok) return held;
+                  }
+                  if (input.type === "resume") return ok({});
+                }
                 return coding.send(input);
               }
               return await send(who, input);

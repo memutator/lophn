@@ -239,6 +239,12 @@ const compactEnded = defineAgentEvent(
   z.strictObject({ ok: z.boolean() }),
 );
 
+// session의 자동 전달 보류가 걸리거나 풀렸다(`HoldSessionInputs`, Esc의 StopTurn, 사람의 새 메시지).
+const sessionHoldChanged = defineAgentEvent(
+  "SessionHoldChanged",
+  z.strictObject({ held: z.boolean() }),
+);
+
 const sessionEnded = defineAgentEvent(
   "SessionEnded",
   z.strictObject({
@@ -266,6 +272,7 @@ export const agentEventSchema = z.discriminatedUnion("type", [
   agentEventEnvelopeSchema(questionResolved),
   agentEventEnvelopeSchema(compactStarted),
   agentEventEnvelopeSchema(compactEnded),
+  agentEventEnvelopeSchema(sessionHoldChanged),
   agentEventEnvelopeSchema(sessionEnded),
 ]);
 export type AgentEvent = z.infer<typeof agentEventSchema>;

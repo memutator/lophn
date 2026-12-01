@@ -2,6 +2,7 @@
 // 깨지면 background handle이 살아 있는데 TUI가 같은 CLI session을 열거나, 한 탭이 남의 session을 가져가거나,
 // 자격이 그 session·project 밖에 닿는다. harness wiring을 임시 ledger file과 가짜 writer로 세운다(core를 띄우지 않는다).
 
+import { SESSION_TURN_STATE_SCHEMA_STEP } from "../../../lophn-agent/run-loop/turn-failure-schema.ts";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -44,7 +45,11 @@ async function setup() {
   const root = mkdtempSync(join(tmpdir(), "lophn-harness-wiring-"));
   const ledgerPath = join(root, "lophn.db");
   const db = new DatabaseSync(ledgerPath);
-  for (const step of [...conversationBaseTestSteps, ...agentSessionSchemaSteps])
+  for (const step of [
+    ...conversationBaseTestSteps,
+    ...agentSessionSchemaSteps,
+    SESSION_TURN_STATE_SCHEMA_STEP,
+  ])
     db.exec(step.sql);
   db.exec(`
     insert into sessions (id, agent, harness, in_tab, project, workspace_kind, workspace_id, lifecycle, created_seq, state_seq)

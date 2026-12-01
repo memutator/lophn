@@ -123,6 +123,7 @@ export function createSessionDirectory(
       editor: editorOf(row),
       opened_by_machine: row.opened_by_machine as Id<"mch"> | null,
       runs_on: row.runs_on as Id<"mch"> | null,
+      held: row.dispatch_held,
     };
   }
 

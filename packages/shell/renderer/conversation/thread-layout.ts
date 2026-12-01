@@ -273,6 +273,8 @@ function entryOf(item: AcpItem): ThreadEntry | null {
                   : {
                       state: detail.state,
                       reason: detail.fail_reason,
+                      // 보류는 call을 다시 읽을 때(`callState`) 안다.
+                      held: false,
                       remote: detail.remote,
                     },
               toolState: item.state,

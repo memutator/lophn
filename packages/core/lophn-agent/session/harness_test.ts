@@ -1,3 +1,4 @@
+import { SESSION_TURN_STATE_SCHEMA_STEP } from "../run-loop/turn-failure-schema.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DatabaseSync } from "node:sqlite";
@@ -17,6 +18,7 @@ test("harness host link cannot change a session whose runtime is not a harness",
     for (const step of [
       ...conversationBaseTestSteps,
       ...agentSessionSchemaSteps,
+      SESSION_TURN_STATE_SCHEMA_STEP,
     ])
       db.exec(step.sql);
     db.exec(`
@@ -102,6 +104,7 @@ test("core fails a call back for any harness session and refuses non-harness ses
     for (const step of [
       ...conversationBaseTestSteps,
       ...agentSessionSchemaSteps,
+      SESSION_TURN_STATE_SCHEMA_STEP,
     ])
       db.exec(step.sql);
     db.exec(`
@@ -161,6 +164,7 @@ test("a GUI tab member session is not in the person's session list, and a backgr
     for (const step of [
       ...conversationBaseTestSteps,
       ...agentSessionSchemaSteps,
+      SESSION_TURN_STATE_SCHEMA_STEP,
     ])
       db.exec(step.sql);
     db.exec(`
@@ -196,6 +200,7 @@ test("open_member returns the existing record of a CLI session and refuses anoth
     for (const step of [
       ...conversationBaseTestSteps,
       ...agentSessionSchemaSteps,
+      SESSION_TURN_STATE_SCHEMA_STEP,
     ])
       db.exec(step.sql);
     const project = "prj_00000000000000000000000001";

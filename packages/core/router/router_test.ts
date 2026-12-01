@@ -69,6 +69,7 @@ function target(
     virtual_parent: spawned_by === null ? { kind: "person" } : null,
     editor: null,
     runs_on: null,
+    held: false,
   };
 }
 

@@ -17,8 +17,20 @@ const readCallRead: ReadDefinition<typeof agentCallRead> = {
     if (record === null) {
       return err({ code: "not_found", message: "call not found" });
     }
+    // 이 기계의 session이 받은 call은 그 session이 Esc로 보류되면 보류됨이다(시간으로 닫히지 않고 기다린다).
+    let held = false;
+    if (
+      record.state === "accepted" &&
+      record.delivery === null &&
+      record.receiver_session !== null
+    ) {
+      const environment = routerEnvironment();
+      if (!environment.ok) return environment;
+      const { directory } = environment.value.deps(snapshot, () => "");
+      held = directory.find(sesId(record.receiver_session))?.held === true;
+    }
     return ok({
-      call: record,
+      call: held ? { ...record, delivery: "held" as const } : record,
       as_of_seq: snapshot.as_of_seq,
       next_cursor: null,
     });

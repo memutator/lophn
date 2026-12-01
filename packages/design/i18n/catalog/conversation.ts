@@ -483,6 +483,8 @@ export const conversation = {
   "conversation.notice.call-cancelled": "It was cancelled before it finished.",
   "conversation.notice.call-delivery-held":
     "Waiting in {computer}'s Inbox for the person to start it.",
+  "conversation.notice.call-held-stopped":
+    "Held: the person stopped that session. It waits there until they continue.",
   "conversation.notice.call-delivery-pending":
     "Not delivered yet. It goes when {computer} is reachable.",
   "conversation.notice.call-delivery-running": "Running on {computer}.",

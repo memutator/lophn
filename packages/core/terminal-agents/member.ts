@@ -130,6 +130,8 @@ export type HarnessMembers = {
     end: MemberTurnEnd,
     failure: TurnFailure | null,
   ): Promise<Result<void>>;
+  /** 사람이 Esc로 멈춰 자동 전달이 보류됐는지. 보류된 동안 줄의 입력은 기다리고 시간 제한도 멈춘다. */
+  held?(session: string): boolean;
   /** 받은 call 하나를 failed(receiver_ended)로 닫아 보낸 쪽에 돌려준다. 이미 닫혔으면 아무것도 하지 않는다. */
   failCall(session: string, call: string): Promise<Result<void>>;
   /**
@@ -636,8 +638,13 @@ export function createGuiMembers(deps: {
       if (member.injected !== turn || turn.acp !== null) return;
       const state = member.handle?.state();
       const phase = state?.turn?.phase;
-      // 사람의 turn이 돌면 그 뒤에 줄 섰을 수 있다.
-      if (phase === "working" || phase === "waiting") {
+      // 사람의 turn이 돌면 그 뒤에 줄 섰을 수 있다. 사람이 멈춰 보류된 동안은 시간으로 닫지 않는다.
+      if (
+        phase === "working" ||
+        phase === "waiting" ||
+        (member.session !== null &&
+          deps.members()?.held?.(member.session) === true)
+      ) {
         waitForTurn(member, turn);
         return;
       }

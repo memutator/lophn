@@ -181,10 +181,29 @@ export const interruptTurns = defineCommand({
   errors: ["forbidden", "internal"],
 });
 
+// session의 자동 전달 보류를 걸거나 푼다(roadmap `session-activity.md` "Stop과 대기열"). 사람이 Esc로 멈추면 걸리고(lophn turn은
+// StopTurn이 같은 쓰기에서 건다), 보류된 동안 들어온 입력은 줄에 서서 session을 깨우지 않는다. 사람이 새 메시지를 보내거나 이어 하기를 누르면
+// 풀린다. 이미 그 상태면 바뀌는 것이 없다.
+export const holdSessionInputs = defineCommand({
+  resource: "turns",
+  method: "hold",
+  name: "HoldSessionInputs",
+  // 바뀜은 `SessionHoldChanged`를 받은 core가 `StateChanged{sessions}`로 알린다(Esc의 StopTurn도 같은 길이다).
+  changes: [],
+  input: z.strictObject({
+    session: idSchema("ses"),
+    held: z.boolean(),
+  }),
+  output: z.object({ held: z.boolean() }),
+  actors: ["user", "machine"],
+  errors: ["forbidden", "not_found"],
+});
+
 export const TURN_COMMANDS = [
   startTurn,
   checkpointTurn,
   finishTurn,
   stopTurn,
+  holdSessionInputs,
   interruptTurns,
 ] as const;

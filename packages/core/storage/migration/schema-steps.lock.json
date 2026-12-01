@@ -564,7 +564,11 @@
     "sha256": "b681c86d5d2287acbe577b06a95688bc8d128e7689ac6ed6a9fb92de67c79727"
   },
   {
+    "id": "lophn-agent.sessions.turn-state",
+    "sha256": "b20ba92c5943b79511f824d81c23b603805b1077ca85380d87f74143f7c9bfcc"
+  },
+  {
     "id": "lophn-agent.turns.failure",
-    "sha256": "83bff444334073ca779bda6f3b0a0a4a17cd4527e110af013bfa521cb386471d"
+    "sha256": "458d8f7395cf542800c8330b87e740637cf8eee20bcb52b08bec5d03ab5795f2"
   }
 ]

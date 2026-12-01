@@ -1,3 +1,4 @@
+import { heldSessions } from "../../../lophn-agent/run-loop/hold.ts";
 import type { TurnFailure } from "../../../../protocol/lophn-agent/turn-failure.ts";
 import { mkdir } from "node:fs/promises";
 import { resolve, sep } from "node:path";
@@ -24,6 +25,7 @@ import {
   messageBody,
   noteHarnessSession,
   noteHarnessTurnEnd,
+  holdSessionInputs,
   openHarnessMember,
   recordMessage,
   renameHarnessSession,
@@ -559,6 +561,7 @@ export const harnessWiring: WiringFactory = () => {
           });
           return ok(undefined);
         },
+        held: (session) => queue.isHeld(session as Id<"ses">),
         finish: (turn, end, failure) =>
           finishOf(turn, outcomeOf(end), failure ?? null),
         async noteTurnEnd(session, end, failure) {
@@ -810,6 +813,10 @@ export const harnessWiring: WiringFactory = () => {
           return () => void turnClosed.delete(listener);
         },
         personTurnStarted(session) {
+          // 사람이 탭에서 새로 말했다. Esc가 건 보류가 풀린다.
+          if (queue.isHeld(session as Id<"ses">)) {
+            void command(holdSessionInputs.name, { session, held: false });
+          }
           for (const listener of personTurns) {
             listener({ kind: "started", session });
           }
@@ -881,6 +888,10 @@ export const harnessWiring: WiringFactory = () => {
       if (opened.ok) {
         try {
           const sql = opened.value.sql;
+          // Esc가 건 보류는 재시작을 넘는다.
+          for (const session of heldSessions(sql)) {
+            queue.hold(session as Id<"ses">, true);
+          }
           const directory = createSessionDirectory({
             ...workspaceDepsOf(sql),
             publish: () => {},
@@ -911,18 +922,25 @@ export const harnessWiring: WiringFactory = () => {
         }
       }
       // turn이 어떻게 끝나든(실행기의 끝냄, 사람의 멈춤, session 끝남) 그 session은 다음 입력을 받을 수 있다.
-      unsubscribe = ctx.bus.subscribe([{ types: ["TurnEnded"] }], {
-        send(event) {
-          if (event.type === "TurnEnded") {
-            turnEnded?.(event.payload.turn);
-            queue.setRunning(event.session as Id<"ses">, false);
-            for (const listener of turnClosed) {
-              listener({ session: event.session, turn: event.payload.turn });
+      unsubscribe = ctx.bus.subscribe(
+        [{ types: ["TurnEnded", "SessionHoldChanged"] }],
+        {
+          send(event) {
+            if (event.type === "SessionHoldChanged") {
+              queue.hold(event.session as Id<"ses">, event.payload.held);
+              return;
             }
-          }
+            if (event.type === "TurnEnded") {
+              turnEnded?.(event.payload.turn);
+              queue.setRunning(event.session as Id<"ses">, false);
+              for (const listener of turnClosed) {
+                listener({ session: event.session, turn: event.payload.turn });
+              }
+            }
+          },
+          close() {},
         },
-        close() {},
-      });
+      );
       return Promise.resolve(ok(undefined));
     },
     closeIntake() {

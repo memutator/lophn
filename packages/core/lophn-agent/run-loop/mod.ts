@@ -1,6 +1,10 @@
 export { type CoreRead, startRuntime, type Startup } from "./startup.ts";
 export { turnSchemaSteps } from "./schema.ts";
-export { createTurnCommands, turnBodyFields } from "./commands.ts";
+export {
+  createHoldCommand,
+  createTurnCommands,
+  turnBodyFields,
+} from "./commands.ts";
 export { loadTurn, turnRecordOf, type TurnRow, turnRowOf } from "./model.ts";
 export { deleteSessionTurns } from "./erase.ts";
 export { createTurnReads } from "./reads.ts";

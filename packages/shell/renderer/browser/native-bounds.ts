@@ -82,13 +82,13 @@ interface BoundsRelayDeps {
     request(callback: () => void): number;
     cancel(handle: number): void;
   };
-  /** 크기 변화 관찰. 돌려준 함수로 끊는다. */
-  observe(elements: readonly Element[], callback: () => void): () => void;
 }
 
-/** 자리의 보이는 사각형이 바뀔 때마다 frame마다 한 번 main에 알린다. */
+/**
+ * 자리의 보이는 사각형이나 층이 바뀔 때마다 main에 알린다. float 패널 이동처럼 크기는 그대로이고
+ * 위치만 바뀌는 경우도 놓치지 않도록 보이는 동안 frame마다 잰다(useWebviewSlot과 같다).
+ */
 export function startBoundsRelay(deps: BoundsRelayDeps): {
-  refresh(): void;
   stop(): void;
 } {
   const clips = clipAncestors(deps.element);
@@ -96,44 +96,31 @@ export function startBoundsRelay(deps: BoundsRelayDeps): {
   let handle: number | undefined;
   let stopped = false;
 
-  function measure(): void {
+  function tick(): void {
     handle = undefined;
     if (stopped) return;
     const layer = deps.layer();
     const next = visibleRect(rectOf(deps.element), clips.map(rectOf));
     if (
-      last !== undefined &&
-      last.layer === layer &&
-      last.rect.x === next.x &&
-      last.rect.y === next.y &&
-      last.rect.width === next.width &&
-      last.rect.height === next.height
-    )
-      return;
-    last = { rect: next, layer };
-    if (empty(next)) deps.hide();
-    else deps.send(next, layer);
+      last === undefined ||
+      last.layer !== layer ||
+      last.rect.x !== next.x ||
+      last.rect.y !== next.y ||
+      last.rect.width !== next.width ||
+      last.rect.height !== next.height
+    ) {
+      last = { rect: next, layer };
+      if (empty(next)) deps.hide();
+      else deps.send(next, layer);
+    }
+    if (!stopped) handle = deps.frame.request(tick);
   }
 
-  function schedule(): void {
-    if (stopped || handle !== undefined) return;
-    handle = deps.frame.request(measure);
-  }
-
-  const view = deps.element.ownerDocument.defaultView;
-  // 크기는 그대로인데 위치만 바뀌는 경우(sidebar 접기, 창 이동)도 본다.
-  view?.addEventListener("resize", schedule);
-  deps.element.ownerDocument.addEventListener("scroll", schedule, true);
-  const unobserve = deps.observe([deps.element, ...clips], schedule);
-  schedule();
+  tick();
   return {
-    refresh: schedule,
     stop() {
       stopped = true;
       if (handle !== undefined) deps.frame.cancel(handle);
-      view?.removeEventListener("resize", schedule);
-      deps.element.ownerDocument.removeEventListener("scroll", schedule, true);
-      unobserve();
     },
   };
 }
@@ -141,7 +128,7 @@ export function startBoundsRelay(deps: BoundsRelayDeps): {
 /**
  * 보이는 동안만 자리의 사각형을 main에 보낸다. 안 보이게 되면 cleanup에서 바로 숨긴다. main은
  * bounds를 받기 전의 view를 붙이지 않으므로 처음부터 안 보이는 view는 숨길 것이 없다. 층만
- * 바뀌면 view를 숨기지 않고 새 층을 다시 보낸다(effect를 다시 돌리면 hide로 깜빡인다).
+ * 바뀌면 view를 숨기지 않고 다음 frame에서 새 층을 보낸다(effect를 다시 돌리면 hide로 깜빡인다).
  */
 export function useViewBounds(input: {
   views: LophnShellViewsApi;
@@ -153,7 +140,6 @@ export function useViewBounds(input: {
   const layer = useViewLayer();
   const layerRef = useRef(layer);
   layerRef.current = layer;
-  const relayRef = useRef<{ refresh(): void } | null>(null);
   useEffect(() => {
     const element = ref.current;
     if (viewSession === null || element === null || !shown) return;
@@ -177,21 +163,10 @@ export function useViewBounds(input: {
         request: (callback) => requestAnimationFrame(callback),
         cancel: (handle) => cancelAnimationFrame(handle),
       },
-      observe(elements, callback) {
-        const observer = new ResizeObserver(callback);
-        for (const target of elements) observer.observe(target);
-        return () => observer.disconnect();
-      },
     });
-    relayRef.current = relay;
     return () => {
-      relayRef.current = null;
       relay.stop();
       hide();
     };
   }, [views, viewSession, shown, ref]);
-
-  useEffect(() => {
-    relayRef.current?.refresh();
-  }, [layer]);
 }

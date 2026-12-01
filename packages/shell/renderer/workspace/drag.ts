@@ -24,6 +24,13 @@ export function startPointerDrag(
   let lastX = startX;
   let lastY = startY;
   const target = event.currentTarget;
+  const pointerId = event.pointerId;
+  // native view·<webview> 위로 빠르게 지나가도 pointermove·pointerup이 끊기지 않게 capture한다.
+  try {
+    target.setPointerCapture?.(pointerId);
+  } catch {
+    // 합성 pointer event(테스트)에는 active pointer가 없다.
+  }
   // 창 밖으로 나가도 놓침이 없도록 문서 전체에서 듣는다.
   const root = target.ownerDocument;
   target.setAttribute("data-dragging", "");
@@ -38,6 +45,9 @@ export function startPointerDrag(
     root.removeEventListener("pointercancel", cancel);
     root.removeEventListener("keydown", escape, true);
     target.removeAttribute("data-dragging");
+    if (target.hasPointerCapture?.(pointerId)) {
+      target.releasePointerCapture(pointerId);
+    }
     drag.finish(outcome);
   };
   const up = () => stop({ type: "drag-end", x: lastX, y: lastY });

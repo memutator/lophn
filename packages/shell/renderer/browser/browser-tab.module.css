@@ -10,6 +10,7 @@
 }
 
 .toolbar {
+  container-type: inline-size;
   display: flex;
   flex: none;
   align-items: center;
@@ -27,7 +28,7 @@
 /* 좁은 칸에서도 주소 칸은 쓸 만한 폭을 지킨다. 그 부모(card 머리 줄의 가운데 칸)도 그 아래로 줄지 않고, 그 폭에서 시작해 남는
    자리만 받는다(agent 조작 문장이 먼저 다 보인 뒤 주소 칸이 넓어진다). */
 .address[data-browser-address],
-[class]:has(> .address) {
+[data-card-center]:has(> .address) {
   flex-basis: calc(var(--space-12) * 2);
   min-width: calc(var(--space-12) * 2);
 }
@@ -52,7 +53,7 @@
 /* 가장 좁은 칸(공용 layout의 패널 최소 폭)에서는 주소 칸의 최소 폭도 줄여 단추 둘이 칸 안에 든다. */
 @container (max-width: 320px) {
   .address[data-browser-address],
-  [class]:has(> .address) {
+  [data-card-center]:has(> .address) {
     flex-basis: var(--space-11);
     min-width: var(--space-11);
   }

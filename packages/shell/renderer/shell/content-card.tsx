@@ -436,7 +436,9 @@ function CardHead({
           <span className={styles.grow} />
         </>
       ) : (
-        <span className={styles.center}>{spec.center}</span>
+        <span className={styles.center} data-card-center="">
+          {spec.center}
+        </span>
       )}
       {spec?.actions}
       {cycle === undefined ? null : (

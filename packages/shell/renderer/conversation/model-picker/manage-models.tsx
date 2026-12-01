@@ -12,7 +12,7 @@ import { iconPixels } from "@lophn/ui/shared";
 import { t } from "@lophn/i18n";
 
 import type { UserModelInfo } from "../../../../protocol/lophn-agent/models.ts";
-import { actionIcons, commonIcons, modelIcons } from "../../icons/mod.ts";
+import { actionIcons, modelIcons } from "../../icons/mod.ts";
 import {
   ModelInfoForm,
   type ModelInfoMode,
@@ -154,7 +154,6 @@ function ProviderGroup({
   onRefresh: (provider: string) => void;
   onForm: (target: FormTarget) => void;
 }) {
-  const [openOff, setOpenOff] = useState(false);
   const needle = query.trim().toLowerCase();
   const shown = provider.models.filter(
     (model) => needle === "" || model.modelName.toLowerCase().includes(needle),
@@ -162,10 +161,6 @@ function ProviderGroup({
   // 검색 중에는 맞는 model이 없는 묶음을 숨긴다.
   if (needle !== "" && shown.length === 0) return null;
   const anyOn = provider.models.some((model) => model.shown);
-  // 하나라도 켰으면 꺼진 model은 한 줄로 접는다. 하나도 안 켰으면 고를 것이 모두 보여야 한다. 검색은 접힘을 무시한다.
-  const folds = anyOn && needle === "";
-  const on = folds ? shown.filter((model) => model.shown) : shown;
-  const off = folds ? shown.filter((model) => !model.shown) : [];
   const row = (model: ManageModelView) => (
     <div
       key={model.modelName}
@@ -233,25 +228,7 @@ function ProviderGroup({
           {t("conversation.notice.no-listed-models")}
         </p>
       ) : null}
-      {on.map(row)}
-      {off.length === 0 ? null : (
-        <>
-          <button
-            type="button"
-            className={styles.offToggle}
-            aria-expanded={openOff}
-            data-off-models=""
-            onClick={() => setOpenOff((was) => !was)}
-          >
-            <Icon
-              icon={openOff ? commonIcons.collapse : commonIcons.expand}
-              pixels={iconPixels("base")}
-            />
-            {t("conversation.button.off-models", { count: off.length })}
-          </button>
-          {openOff ? off.map(row) : null}
-        </>
-      )}
+      {shown.map(row)}
       {provider.custom && needle === "" ? (
         <div className={styles.addModel} data-manage-section="add-model">
           <p className={styles.note}>{t("conversation.notice.custom-model")}</p>

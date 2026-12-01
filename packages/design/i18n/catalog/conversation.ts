@@ -57,8 +57,6 @@ export const conversation = {
   "conversation.button.plan-approve": "Approve · {mode}",
   "conversation.button.plan-keep-planning": "Keep planning",
   "conversation.button.plan-show-full": "Show full plan",
-  "conversation.button.off-models":
-    "{count, plural, one {# model off} other {# models off}}",
   "conversation.button.preview-image": "Preview {name}",
   "conversation.button.question-cancel": "Dismiss question",
   "conversation.button.question-collapse": "Collapse question (Esc)",

@@ -1,0 +1,15 @@
+id: quicklaunch-devices-models
+version: 0.23.244
+title: Quick launch 왼쪽 tray 수정, Preview 기기 관리를 Preview 탭으로 이동, ManageModelsDialog 자동 접힘 제거
+modules: [packages/protocol, packages/shell/renderer, packages/design]
+platform_note: none
+change: |
+  - `trayLauncherSchema`의 `run`을 optional로 고쳐 `items`만 있는 `launchers.app`이 `checkProps("shell.tray", ...)`를 통과하고 `lophn-quick-launch`가 왼쪽 taskbar tray에 뜨게 했다.
+  - `Settings › Browser`에서 `Devices` 구역을 빼고, App Preview 탭의 `Device` 선택기 옆 편집 단추에서 `Devices` 대화창(`DeviceRows`)을 열어 기기 preset을 더하고 고치고 지우게 옮겼다.
+  - `ManageModelsDialog`의 `ProviderGroup`에서 model 하나를 켰을 때 꺼진 model을 한 줄로 접던 자동 접힘을 없앴다.
+why: |
+  `launchers.app`이 `run` 없이 `items`만 가져 `lophn-quick-launch`가 schema 검사에서 조용히 탈락하던 문제와, preview 기기 관리가 멀리 떨어진 `Settings › Browser`에 있던 동선, model 하나를 켜자마자 나머지 model이 숨어 연달아 고르기 어렵던 UX를 고쳤다.
+decisions:
+  - text: >-
+      `DeviceRows`가 `useCoreRead`로 직접 읽지 않고 `AppPreviewTab`의 `PreviewSource`(`devices`, `saveDevices`)를 받아 대화창 안에서 동작하게 했다. 설정 `shell.devices`는 그대로 쓰므로 migration이 필요 없다.
+    by: agent

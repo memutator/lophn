@@ -439,16 +439,14 @@ journeys:
       - {do: "preset을 고른다. 화면은 먼저 바뀐다", screen: new-settings-appearance, flow: appearance-set:save-failed}
       - {do: "저장된 값을 다시 읽어 칸과 화면이 옛 값으로 돌아간다", screen: new-settings-appearance, flow: settings-read:ok}
 
-  - id: settings-browser-links-devices
-    title: Settings › Browser에서 link를 열 곳과 preview 기기를 정한다
+  - id: settings-browser-links
+    title: Settings › Browser에서 link를 열 곳을 정한다
     actor: person
-    goal: terminal에서 연 web link와 local link를 열 곳을 고르고, preview 탭이 흉내 낼 기기를 더한다
+    goal: terminal에서 연 web link와 local link를 열 곳을 고른다
     steps:
-      - {do: "Settings › Browser를 열어 Bookmarks, Links, Devices, Browsing data를 본다", screen: settings-browser, flow: settings-read:ok}
+      - {do: "Settings › Browser를 열어 Bookmarks, Links, Browsing data를 본다", screen: settings-browser, flow: settings-read:ok}
       - {do: "Links의 두 줄은 기본이 둘 다 Browser tab이다", screen: settings-browser-links, flow: settings-read:ok}
       - {do: "web link를 System browser로 고르면 그 값만 저장한다. local link는 Browser tab으로 남는다", screen: settings-browser-links-system, flow: settings-update:changed}
-      - {do: "Devices에서 등록한 기기를 본다. 줄마다 [Edit]·[Remove]가 있다", screen: settings-browser-devices, flow: settings-read:ok}
-      - {do: "[Add device]로 이름, 크기, Pixel ratio, OS를 적어 더한다. 범위 밖이거나 이름이 겹치면 저장되지 않고 한 줄 오류가 난다", screen: settings-browser-device-add, flow: settings-update:rejected}
 
   - id: settings-global-instructions-edit
     title: Settings › Agents에서 모든 project의 지침(LOPHN.md)을 고친다

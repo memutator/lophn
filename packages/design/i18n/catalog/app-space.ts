@@ -307,6 +307,7 @@ export const appSpace = {
   "app-space.empty.archived":
     "This app is archived. Restore it in Apps to open it again.",
   "app-space.empty.no-version": "This app has nothing to show yet.",
+  "app-space.button.manage-devices": "Manage devices",
   "app-space.button.stop-preview": "Stop",
   "app-space.empty.no-preview": "No preview is running.",
   "app-space.empty.not-found": "This app isn't here anymore.",
@@ -329,7 +330,10 @@ export const appSpace = {
   "app-space.label.this-app": "this app",
   "app-space.text.preview-notice":
     "Preview: fixture data, and network and secrets are stand-ins.",
+  "app-space.title.manage-devices": "Devices",
   "app-space.title.preview-tab": "Preview",
+  "app-space.note.devices":
+    "Devices a preview tab can show an app in, with the size, pixel ratio, touch and user agent of a phone. Pick one in the tab, or give its name to tab open --device.",
   "app-space.text.annotate-on":
     "Click an element or drag an area, then write a note.",
   "app-space.text.annotations-note":

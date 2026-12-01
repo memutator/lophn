@@ -39,11 +39,16 @@ export function runAnswers(app: string, empty: boolean): FakeAnswer[] {
 export function fakePreview(
   running: boolean,
   release: string,
-  devices: Awaited<ReturnType<PreviewSource["devices"]>>,
+  initialDevices: Awaited<ReturnType<PreviewSource["devices"]>>,
 ) {
+  let devices = [...initialDevices];
   const listeners = new Set<(changes: StateChange[]) => void>();
   const source: PreviewSource = {
     devices: () => Promise.resolve(devices),
+    saveDevices: (next) => {
+      devices = [...next];
+      return Promise.resolve(true);
+    },
     stop: (app) => {
       running = false;
       for (const listener of [...listeners]) {

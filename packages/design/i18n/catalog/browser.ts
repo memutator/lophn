@@ -93,7 +93,6 @@ export const browser = {
     "Could not load search engine settings.",
   "settings.heading.bookmarks": "Bookmarks",
   "settings.heading.browser-data": "Browsing data",
-  "settings.heading.devices": "Devices",
   "settings.heading.links": "Links",
   "settings.heading.logins": "Logins",
   "settings.heading.profiles": "Profiles",
@@ -136,8 +135,6 @@ export const browser = {
     "Signs you out of sites and removes cookies, site data, and cached files of the Default profile. Other profiles are cleared on their own rows above.",
   "settings.note.browser-clear-confirm":
     "This signs you out of every site in the Default profile and reloads its open Browser tabs.",
-  "settings.note.devices":
-    "Devices a preview tab can show an app in, with the size, pixel ratio, touch and user agent of a phone. Pick one in the tab, or give its name to tab open --device.",
   "settings.note.local-links":
     "Where localhost and local network addresses (.local, private IPs) go when a program in a terminal opens them or you Ctrl/Cmd-click them.",
   "settings.note.login-delete-confirm":

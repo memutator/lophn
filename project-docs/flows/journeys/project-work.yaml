@@ -328,6 +328,7 @@ journeys:
     steps:
       - {do: "agent가 lophn tab open --preview <app> --device <name>으로 앱의 preview 탭을 연다", flow: host-preview-tab-open:accepted}
       - {do: "창이 그 앱의 preview 탭을 열고 기기를 건다", screen: app-preview-device, flow: agent-tab-request:opened}
+      - {do: "사람이 preview 탭의 Device 옆 편집 단추로 기기 목록을 더하고 고친다", screen: app-preview-devices, flow: settings-update:changed}
       - {do: "창이 고른 기기를 view에 건다", flow: preview-tab-emulate:applied}
       - {do: "agent가 browser snapshot과 act로 화면을 다룬다", screen: browser-agent-control, flow: host-browser-act:ok}
       - {do: "사람이 Take control로 탭을 가져온다", screen: browser-agent-held, flow: browser-tab-control:held}

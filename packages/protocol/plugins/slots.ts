@@ -120,7 +120,7 @@ export type MentionChipItem = z.infer<typeof mentionChipItemSchema>;
 
 const trayLauncherSchema = z.strictObject({
   label: z.string(),
-  run: fnSchema,
+  run: fnSchema.optional(),
   items: z
     .array(
       z.strictObject({

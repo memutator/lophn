@@ -6,8 +6,8 @@
 
 import { t } from "@lophn/i18n";
 import { FieldContext, Select } from "@lophn/ui/input";
-import { Toast } from "@lophn/ui/overlay";
-import { Button } from "@lophn/ui/primitives";
+import { Dialog, Toast } from "@lophn/ui/overlay";
+import { Button, IconButton } from "@lophn/ui/primitives";
 import {
   createContext,
   useContext,
@@ -32,6 +32,9 @@ import {
   thisComputerCoreSource,
 } from "../desktop/connection/connection.ts";
 import { useCoreRead } from "../desktop/connection/core-read.ts";
+import { DeviceRows } from "../desktop/settings/browser/device-rows.tsx";
+import { chooseSetting } from "../desktop/settings/declared.ts";
+import { actionIcons } from "../icons/mod.ts";
 import styles from "./app-preview-tab.module.css";
 import type { AgentViewSlice } from "./kinds/host.ts";
 import { hostTabOf } from "./model.ts";
@@ -48,7 +51,7 @@ export interface RunningPreview {
   readonly release: string | null;
 }
 
-/** 사람이 Settings › Browser에 등록한 기기(설정 `shell.devices`). */
+/** App Preview 탭에서 관리하는 기기(설정 `shell.devices`). */
 export interface PreviewDevice {
   readonly name: string;
   readonly width: number;
@@ -62,6 +65,7 @@ export interface PreviewDevice {
 export interface PreviewSource {
   /** 등록한 기기들. 못 읽으면 빈 목록이다. */
   devices(): Promise<readonly PreviewDevice[]>;
+  saveDevices(list: readonly PreviewDevice[]): Promise<boolean>;
   stop(app: string, nonce: string): Promise<void>;
 }
 
@@ -82,6 +86,10 @@ export function corePreviewSource(core: CoreSource): PreviewSource {
       ).settings.find((item) => item.key === DEVICES_KEY);
       // core가 설정 schema로 검사한 값이다.
       return (setting?.chosen ?? setting?.default ?? []) as PreviewDevice[];
+    },
+    async saveDevices(list) {
+      const result = await chooseSetting(core, DEVICES_KEY, list);
+      return result.ok;
     },
     async stop(app, nonce) {
       await core.call({
@@ -154,8 +162,8 @@ interface AppPreviewTabProps {
   owner: string | undefined;
 }
 
-/** 등록한 기기 목록. 탭이 보일 때마다 다시 읽어 Settings에서 고친 것이 따라온다. */
-function useDevices(shown: boolean): readonly PreviewDevice[] {
+/** 등록한 기기 목록. 탭이 보일 때마다 다시 읽어 밖에서 고친 것이 따라온다. */
+function useDevices(shown: boolean) {
   const source = usePreviewSource();
   const [devices, setDevices] = useState<readonly PreviewDevice[]>([]);
   useEffect(() => {
@@ -166,7 +174,12 @@ function useDevices(shown: boolean): readonly PreviewDevice[] {
       live = false;
     };
   }, [source, shown]);
-  return devices;
+  async function saveDevices(next: readonly PreviewDevice[]): Promise<boolean> {
+    const ok = await source.saveDevices(next);
+    if (ok) setDevices(next);
+    return ok;
+  }
+  return { devices, saveDevices };
 }
 
 // 안내 줄의 이름 붙은 고르기(화면, 기기).
@@ -175,6 +188,7 @@ function NoticePicker(props: {
   options: readonly { value: string; label: string }[];
   value: string;
   onChange(value: string): void;
+  extra?: React.ReactNode;
   data?: Record<string, string>;
 }) {
   const id = useId();
@@ -190,6 +204,7 @@ function NoticePicker(props: {
           value={props.value}
           onValueChange={props.onChange}
         />
+        {props.extra}
       </div>
     </FieldContext.Provider>
   );
@@ -199,6 +214,7 @@ function DevicePicker(props: {
   devices: readonly PreviewDevice[];
   value: string | null;
   onChange(name: string | null): void;
+  onManage(): void;
 }) {
   return (
     <NoticePicker
@@ -209,6 +225,15 @@ function DevicePicker(props: {
       ]}
       value={props.value ?? DESKTOP}
       onChange={(next) => props.onChange(next === DESKTOP ? null : next)}
+      extra={
+        <IconButton
+          size="sm"
+          icon={actionIcons.edit}
+          label={t("app-space.button.manage-devices")}
+          data-manage-devices=""
+          onClick={props.onManage}
+        />
+      }
     />
   );
 }
@@ -265,7 +290,8 @@ export function AppPreviewTab(props: AppPreviewTabProps) {
   const deps = useAppViews();
   const workspace = useAppWorkspace();
   const { preview, stop } = useRunningPreview(app);
-  const devices = useDevices(shown);
+  const { devices, saveDevices } = useDevices(shown);
+  const [managingDevices, setManagingDevices] = useState(false);
   const [chosen, setChosen] = useState<string | null>(props.initialDevice);
   const [blocked, setBlocked] = useState(false);
   useEffect(() => {
@@ -457,6 +483,7 @@ export function AppPreviewTab(props: AppPreviewTabProps) {
             setBlocked(false);
             setChosen(name);
           }}
+          onManage={() => setManagingDevices(true)}
         />
         {agent === null ? null : (
           <AgentControlBar control={agent} owner={props.owner} />
@@ -503,6 +530,22 @@ export function AppPreviewTab(props: AppPreviewTabProps) {
           </div>
         )}
       </div>
+      <Dialog
+        open={managingDevices}
+        onOpenChange={(open) => {
+          if (!open) setManagingDevices(false);
+        }}
+        title={t("app-space.title.manage-devices")}
+        width="wide"
+        actions={
+          <Button onClick={() => setManagingDevices(false)}>
+            {t("common.button.close")}
+          </Button>
+        }
+      >
+        <p className={styles.manageNote}>{t("app-space.note.devices")}</p>
+        <DeviceRows devices={devices} onSave={saveDevices} />
+      </Dialog>
     </div>
   );
 }

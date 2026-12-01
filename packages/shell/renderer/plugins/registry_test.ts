@@ -202,3 +202,23 @@ test("lophn이 준 값이 틀리면 plugin을 부르지 않고, 결과가 틀리
   );
   assert.equal(checkProps("shell.sidebar_view", { workspaces: [] }), null);
 });
+
+test("shell.tray allows launchers.app without a run callback", () => {
+  const noop = () => {};
+  const valid = checkProps("shell.tray", {
+    workspace: { kind: "project", id: "prj_1", machine: "local" },
+    settings: { terminal: true, app: true, "pinned-apps": "" },
+    launchers: {
+      terminal: { label: "Terminal", run: noop, items: [] },
+      app: {
+        label: "App panel",
+        items: [
+          { id: "app_1", label: "Orders", leading: null, onSelect: noop },
+        ],
+      },
+      search: { label: "Search", run: noop },
+    },
+    Button: noop,
+  });
+  assert.equal(valid, null);
+});

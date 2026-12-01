@@ -25,6 +25,7 @@ import {
   MachinesWaiting,
   PreviewButton,
   PreviewDevice,
+  PreviewDevicesManage,
   PreviewStopped,
   PreviewTab,
   RewindConfirm,
@@ -102,6 +103,13 @@ export const appSpaceArea: Area = {
       description:
         "안내 줄의 Device에서 등록한 기기(iPhone 15)를 골랐다. view가 그 크기의 폰 테두리 안에 서고, 크기·DPR·touch·user agent가 그 기기 것이다. 화면보다 크면 이 칸이 스크롤한다. Desktop을 고르면 풀린다.",
       render: () => <PreviewDevice />,
+    },
+    {
+      id: "app-preview-devices",
+      title: "App workspace · Preview tab · manage devices",
+      description:
+        "안내 줄의 Device 옆 편집 단추를 눌러 기기 목록(이름, 크기, DPR, OS)을 더하고 고치고 지우는 창을 연 모양.",
+      render: () => <PreviewDevicesManage />,
     },
     {
       id: "app-preview-stopped",

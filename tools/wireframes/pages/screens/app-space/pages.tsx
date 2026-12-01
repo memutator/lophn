@@ -89,6 +89,11 @@ export function PreviewDevice() {
   return <AppSpace preview="device" />;
 }
 
+/** preview 탭의 기기 관리 단추를 눌러 등록한 기기를 고치고 더하는 창을 연 모양. */
+export function PreviewDevicesManage() {
+  return <AppSpace preview="manage-devices" />;
+}
+
 /** preview 탭에서 [Stop]을 누른 뒤. */
 export function PreviewStopped() {
   return <AppSpace preview="stopped" />;

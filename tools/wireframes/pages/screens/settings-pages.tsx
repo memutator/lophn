@@ -139,29 +139,6 @@ export const SettingsBrowser = () => (
   <SettingsFrame pane="browser" browser={{ bookmarks: BOOKMARKS }} />
 );
 
-/** Settings › Browser: Devices 구역에 기기 둘이 등록되어 있다. 줄마다 크기·DPR·OS와 [Edit], [Remove]가 있다. */
-export const SettingsBrowserDevices = () => (
-  <SettingsFrame
-    pane="browser"
-    browser={{
-      bookmarks: BOOKMARKS,
-      devices: [
-        { name: "iPhone 15", width: 390, height: 844, dpr: 3, os: "ios" },
-        { name: "Pixel 8", width: 412, height: 915, dpr: 2.6, os: "android" },
-      ],
-    }}
-  />
-);
-
-/** Settings › Browser: [Add device]를 눌러 기기 입력 칸이 열린 상태. 처음 값은 iPhone 크기다. */
-export const SettingsBrowserDeviceAdd = () => (
-  <SettingsFrame
-    pane="browser"
-    browser={{ bookmarks: BOOKMARKS }}
-    steps={[() => click("[data-device-add]")]}
-  />
-);
-
 const LOGINS = [
   {
     id: "lgn_fake0",

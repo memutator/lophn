@@ -77,9 +77,10 @@ interface AppWorkspaceProps {
   readonly newTab?: boolean;
   /**
    * preview가 돌고 있다. button은 앱 화면 탭 머리 줄에 [Preview]가 선 모양, tab은 그것을 눌러 preview 탭을 연 모양,
-   * stopped는 그 탭에서 [Stop]을 누른 뒤, device는 등록한 기기를 골라 폰 테두리 안에 놓은 모양이다.
+   * stopped는 그 탭에서 [Stop]을 누른 뒤, device는 등록한 기기를 골라 폰 테두리 안에 놓은 모양,
+   * manage-devices는 기기 관리 대화창을 연 모양이다.
    */
-  readonly preview?: "button" | "tab" | "stopped" | "device";
+  readonly preview?: "button" | "tab" | "stopped" | "device" | "manage-devices";
 }
 
 const APP = APP_BUDGET;
@@ -302,13 +303,17 @@ export function AppSpace(props: AppWorkspaceProps = {}) {
     if (
       props.preview === "tab" ||
       props.preview === "stopped" ||
-      props.preview === "device"
+      props.preview === "device" ||
+      props.preview === "manage-devices"
     ) {
       await click("[data-open-preview]");
     }
     if (props.preview === "device") {
       await press('[data-preview-notice] [role="combobox"]');
       await click('[role="option"]', DEVICES[0].name);
+    }
+    if (props.preview === "manage-devices") {
+      await click("[data-manage-devices]");
     }
     if (props.preview === "stopped") await click("[data-preview-stop]");
     if (props.menu === true) await press("[data-tab-menu]");

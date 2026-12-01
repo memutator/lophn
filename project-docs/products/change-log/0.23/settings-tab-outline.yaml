@@ -1,0 +1,27 @@
+id: settings-tab-outline
+version: 0.23.229
+title: "Settings가 일반 workspace 탭으로 열리고, 본문 왼쪽 여백에 sticky 구역 목차가 선다"
+modules: [packages/shell/main, packages/shell/renderer, packages/design]
+checked: []
+change: |
+  전: Settings를 열면 창 전체가 별도 `SettingsSpace`(route `space: "settings"`)로 바뀌어 workspace sidebar와 열려 있던 탭이 모두 가려졌고, `[Back to <workspace>]`로 돌아가야 했다. 또 긴 Settings 항목(My computers, Browser, Keyboard 등)은 가운데 기둥 양옆 여백이 비어 있는 채 위아래로 길게 스크롤해야 했다.
+  후:
+  - 내장 탭 kind `settings`(고정 key `settings`, `noDetach: true`, `anyWorkspace: true`, `fields.pane` 저장)를 main·renderer registry에 등록했다. Home·project·앱 어느 workspace에서든 Settings 단추, `Cmd/Ctrl+,`, 팔레트, 항목별 링크("Open in Settings" 등)로 현재 workspace의 탭 줄에 Settings 탭을 연다. 이미 열려 있으면(float 포함) 그 탭을 고르고 지정한 `pane`으로 옮긴다.
+  - `SettingsSpace`와 `route.space === "settings"`, `beforeSettings`, `WorkspaceViewsProvider`의 `above` 경로, wireframe `new-settings-back`과 옛 `settings.button.back-to*` 문구를 지웠다. 탭 본문(`SettingsTabView`)은 왼쪽 항목 목록(`MachinePicker`, `SETTINGS_GROUPS`, `ThisComputerOnly`)과 오른쪽 본문으로 나뉘고 card 머리 줄이 `Settings / <항목>`을 보인다. `#settings` 시작 hash는 Home을 열면서 Settings 탭을 띄운다.
+  - `SettingsScreen`에 sticky 구역 목차(`SettingsOutline`)를 더했다. 활성 항목 본문 안의 `h2` 제목을 `MutationObserver`로 자동 수집해 비동기 로드되는 구역도 바로 보이고, 구역이 둘 이상이며 컨테이너 폭이 충분할 때(`@container`)만 왼쪽 여백에 표시한다. 스크롤에 맞춰 현재 보이는 구역을 강조하고 클릭 시 부드럽게 이동하며, 좁은 분할 칸에서는 목차를 숨기고 본문 기둥을 가운데에 둔다.
+why: |
+  Settings를 볼 때마다 작업하던 workspace의 sidebar와 열린 탭이 통째로 사라져 문맥이 끊겼다. Settings를 일반 탭으로 옮겨 다른 탭과 나란히 두고 분할·전환할 수 있게 하고, 가운데 정렬 본문의 남는 왼쪽 여백에 구역 목차를 두어 긴 설정 화면을 빠르게 오가게 했다.
+decisions:
+  - text: |
+      Settings 탭은 다른 기계 workspace 안에서도 이 컴퓨터 범위(`TabScope` 예외)로 열고 탭 줄 기계 꼬리표는 붙이지 않는다. Settings 본문 자체가 `MachinePicker`로 어느 컴퓨터의 설정을 볼지 고르므로, 원격 컴퓨터가 오프라인이더라도 이 컴퓨터의 Settings를 열 수 있어야 한다.
+    by: agent
+  - text: |
+      전역 팔레트·OS intent·전역 float에서 Settings를 열 때는 현재 workspace route에 일회성 `openSettingsTab` 요청 객체를 얹어 같은 `WorkspaceWindow`를 unmount하지 않고 Settings 탭을 연다.
+    by: agent
+  - text: |
+      구역 목차는 항목마다 수동 목록을 유지하지 않고 본문 기둥 안의 `h2`를 `MutationObserver`로 수집해, 모든 Settings 항목과 비동기 섹션이 자동으로 목차를 갖게 한다.
+    by: agent
+checklist:
+  - "Home·project·앱 workspace에서 `Cmd/Ctrl+,`와 Settings 단추로 Settings 탭이 기존 탭과 나란히 열리는지 본다"
+  - "Settings 탭이 이미 열린 상태에서 다른 항목 링크(예: Agents › Add server, Providers 등)가 같은 탭의 해당 항목으로 옮기는지 본다"
+  - "My computers·Browser·Keyboard 같은 긴 항목에서 넓은 창에는 왼쪽 여백에 sticky 구역 목차가 서고 스크롤·클릭이 맞으며, 창이나 split을 좁히면 목차가 숨고 본문이 겹치지 않는지 본다"

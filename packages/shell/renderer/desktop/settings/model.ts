@@ -135,12 +135,21 @@ export const MACHINE_PANES: ReadonlySet<SettingsPane> = new Set([
   "diagnostics",
 ]);
 
-/** 항목의 이름. 상단 바 breadcrumbs가 쓴다. */
+/** 항목의 이름. card 머리 breadcrumbs가 쓴다. */
 export function paneLabel(pane: SettingsPane): string {
   const entry = SETTINGS_GROUPS.flatMap((group) => group.panes).find(
     (item) => item.id === pane,
   );
   return entry === undefined ? "" : t(entry.label);
+}
+
+const KNOWN_PANES: ReadonlySet<string> = new Set(
+  SETTINGS_GROUPS.flatMap((group) => group.panes.map((entry) => entry.id)),
+);
+
+/** 저장된 layout이나 외부 요청의 값이 유효한 Settings 항목인지 본다. */
+export function isSettingsPane(value: unknown): value is SettingsPane {
+  return typeof value === "string" && KNOWN_PANES.has(value);
 }
 
 /**

@@ -6,11 +6,6 @@
   pointer-events: none;
 }
 
-/* workspace 창이 없는 화면(Settings)에서는 이 context에 창의 float만 있다. 그 화면 위, menu·dialog 아래에 둔다. */
-.context[data-above] {
-  z-index: calc(var(--z-sheet) + var(--z-sticky));
-}
-
 /* 그릇. webview-host.module.css의 .layer와 같다(창 전체가 기준이다). */
 .layer {
   position: absolute;

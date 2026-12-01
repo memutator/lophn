@@ -16,6 +16,7 @@ import { tabKindOf as builtinTabKindOf, registerTabKind } from "./kind.ts";
 import { pluginKind } from "./plugin.ts";
 import { projectSettingsKind } from "./project-settings.ts";
 import { searchKind } from "./search.ts";
+import { settingsKind } from "./settings.ts";
 import { workflowKind } from "./workflow.ts";
 
 const BUILT_IN_TAB_KINDS = [
@@ -30,6 +31,7 @@ const BUILT_IN_TAB_KINDS = [
   jobsKind,
   inboxKind,
   projectSettingsKind,
+  settingsKind,
   appDetailKind,
 ] as const;
 

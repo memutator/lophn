@@ -3,13 +3,7 @@ import type { WorkspaceRef } from "../shell/desk-model.ts";
 import type { SettingsPane } from "./settings/model.ts";
 
 // 창 안의 자리. 새 기본 창은 언제나 Home에서 시작한다.
-type Space =
-  | "home"
-  | "settings"
-  | "project"
-  | "app"
-  | "app-window"
-  | "detached";
+type Space = "home" | "project" | "app" | "app-window" | "detached";
 
 /** 새 session의 시작: command는 coding agent 터미널, agent는 그 lophn agent, 둘 다 없으면 기본 lophn이다. */
 export interface NewSessionStart {
@@ -29,8 +23,8 @@ export interface Route {
   readonly app?: string;
   /** app-window 공간이 그릴 앱 화면의 판. 다른 공간은 없다. */
   readonly release?: string;
-  /** settings 공간에서 처음 보일 항목. 없으면 General이다. */
-  readonly settingsPane?: SettingsPane;
+  /** home·project·app 공간에서 열어 시작하거나 고를 Settings 탭 요청(전역 팔레트, OS intent, 전역 float, `#settings`). */
+  readonly openSettingsTab?: { readonly pane?: SettingsPane };
   /** home·project·app 공간에서 열어 시작할 session. */
   readonly session?: string;
   /** `session`이 workspace의 기계가 아닌 기계의 것이면 그 기계. 같은 project 줄 안의 다른 기계 session이다. */
@@ -63,11 +57,12 @@ export function openHome(session?: string, machine?: string): Route {
       };
 }
 
-/** Settings로 이동한다. 항목을 주면 그 항목부터 연다. */
+/** Home을 열고 Settings 탭을 띄운다(시작 hash `#settings`와 전역 fallback). 항목을 주면 그 항목으로 연다. */
 export function openSettings(settingsPane?: SettingsPane): Route {
-  return settingsPane === undefined
-    ? { space: "settings" }
-    : { space: "settings", settingsPane };
+  return {
+    space: "home",
+    openSettingsTab: settingsPane === undefined ? {} : { pane: settingsPane },
+  };
 }
 
 /** 프로젝트 작업대로 이동한다. `machine`을 주면 그 기계의 project다. */

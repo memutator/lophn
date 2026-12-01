@@ -1,6 +1,6 @@
-// Settings 화면. 항목 목록은 Settings 공간 sidebar(묶음별로 모든 항목 줄, `SETTINGS_GROUPS`)에 있고, 이 화면은
-// 고른 항목(`pane`)의 본문 하나만 가운데 기둥에 그린다. 둘째 목차 열은 없다. secret 값은 이 화면이 받지
-// 않고 보호 창이 받는다.
+// Settings 화면. 항목 목록은 Settings 탭의 왼쪽 목록(묶음별로 모든 항목 줄, `SETTINGS_GROUPS`)에 있고, 이 화면은
+// 고른 항목(`pane`)의 본문 하나를 가운데 기둥에 그린다. 본문 구역이 둘 이상이고 가로 여백이 넉넉하면 왼쪽 여백에
+// sticky 목차(SettingsOutline)가 선다. secret 값은 이 화면이 받지 않고 보호 창이 받는다.
 
 import { t } from "@lophn/i18n";
 import { useMemo, useRef } from "react";
@@ -25,6 +25,7 @@ import type { ProviderSettingsSource } from "./providers/settings-source.ts";
 import { RemotePanel } from "./remote/remote-panel.tsx";
 import type { RemoteSettingsSource } from "./remote/source.ts";
 import styles from "./settings.module.css";
+import { SettingsOutline, useSettingsOutline } from "./settings-outline.tsx";
 import { ShellRulesPanel } from "./shell-rules/shell-rules-panel.tsx";
 import type { ShellRulesSource } from "./shell-rules/source.ts";
 import type { SettingsSource } from "./source.ts";
@@ -110,17 +111,32 @@ export function SettingsScreen({
     [agents],
   );
 
+  const scrollRef = useRef<HTMLElement>(null);
+  const columnRef = useRef<HTMLDivElement>(null);
+  const outline = useSettingsOutline(scrollRef, columnRef, pane);
+  const hasOutline = outline.items.length >= 2;
   const body = bodyOf();
   return (
     <section
+      ref={scrollRef}
       className={styles.screen}
       data-screen-body="settings"
       data-settings-pane={pane}
     >
-      <div className={`${styles.column} ${WIDE.has(pane) ? styles.wide : ""}`}>
-        {body ?? (
-          <p className={styles.notReady}>{t("common.empty.not-ready")}</p>
-        )}
+      <div
+        className={`${styles.layout} ${WIDE.has(pane) ? styles.wide : ""}`}
+        data-has-outline={hasOutline ? "" : undefined}
+      >
+        <SettingsOutline
+          items={outline.items}
+          activeKey={outline.activeKey}
+          onSelect={outline.scrollTo}
+        />
+        <div ref={columnRef} className={styles.column}>
+          {body ?? (
+            <p className={styles.notReady}>{t("common.empty.not-ready")}</p>
+          )}
+        </div>
       </div>
     </section>
   );

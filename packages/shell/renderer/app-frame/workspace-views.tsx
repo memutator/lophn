@@ -452,14 +452,7 @@ export function useWorkspaceViews(): Value | null {
  * 창에 한 번 둔다. 그릇과 본문 context를 먼저 만든 뒤 아래를 그린다(아래 WorkspaceWindow가 첫 render부터 portal 자리를
  * 알아야 해서).
  */
-export function WorkspaceViewsProvider(props: {
-  /**
-   * workspace 창이 없는 화면(Settings)이다. 이 context에는 창의 float만 그려져 있어 그 화면 위로 올린다. workspace 창이 있으면 그
-   * 본문이 이 context 안이라 올리지 않는다.
-   */
-  above?: boolean;
-  children: ReactNode;
-}) {
+export function WorkspaceViewsProvider(props: { children: ReactNode }) {
   const appViews = useAppViews();
   const closeRef = useRef<(session: string) => void>(() => {});
   closeRef.current = (session) =>
@@ -553,7 +546,6 @@ export function WorkspaceViewsProvider(props: {
         ref={setContext}
         className={styles.context}
         data-workspace-context=""
-        data-above={props.above === true ? "" : undefined}
       >
         <div ref={views.setLayer} className={styles.layer} />
       </div>

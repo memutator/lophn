@@ -415,12 +415,12 @@ journeys:
       - {do: "작업대 scope가 없는 창에서는 키를 눌러도 아무 일도 없다", flow: palette-open:no-scope}
 
   - id: settings-open-by-key
-    title: 키로 Settings 화면을 연다
+    title: 키로 Settings 탭을 연다
     actor: person
-    goal: settings.open 키나 팔레트의 Settings 동작으로 Settings를 열고, 이미 열려 있으면 같은 화면을 다시 세운다
+    goal: settings.open 키나 팔레트의 Settings 동작으로 지금 workspace에서 Settings 탭을 열고, 이미 열려 있으면 그 탭을 고른다
     steps:
-      - {do: "settings.open 키(Ctrl/Cmd+,)를 누른다. 돌아갈 자리를 기억하고 Settings가 열린다", screen: new-settings-general, flow: settings-open:opened}
-      - {do: "이미 Settings면 같은 route를 다시 세운다", screen: new-settings-general, flow: settings-open:reopened}
+      - {do: "settings.open 키(Ctrl/Cmd+,)를 누른다. 현재 workspace의 탭 줄에 Settings 탭이 열린다", screen: new-settings-general, flow: settings-open:opened}
+      - {do: "Settings 탭이 이미 열려 있으면 그 탭을 고르고 지정한 항목이 있으면 그 항목으로 옮긴다", screen: new-settings-general, flow: settings-open:reopened}
 
   - id: appearance-preset
     title: Appearance에서 색과 글꼴을 고른다

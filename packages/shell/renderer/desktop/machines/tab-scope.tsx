@@ -21,6 +21,14 @@ export function TabScope({
 }) {
   const scope = useScopeMachine();
   const view = useMachinesView();
+  // Settings 탭은 기계 고르기를 스스로 들고 이 컴퓨터에서 선다(다른 기계 workspace가 꺼져 있어도 열린다).
+  if (tab.kind === "settings") {
+    return scope === null ? (
+      <>{children}</>
+    ) : (
+      <MachineScope machine={null}>{children}</MachineScope>
+    );
+  }
   // 다른 기계의 workspace에 둔 이 컴퓨터의 탭은 `machine`에 이 컴퓨터의 id를 든다. 이 컴퓨터로 그린다.
   const raw = tab.machine ?? workspaceMachine;
   const machine = raw === view?.thisComputer?.id ? null : raw;

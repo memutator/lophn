@@ -1,4 +1,4 @@
-// 내장 탭 kind 열여덟의 등록 목록(slot `shell.tab_kind`). kind를 더하려면 kinds/<kind>.ts(x)를 쓰고 아래 목록에 한 줄을 더한다.
+// 내장 탭 kind 열아홉의 등록 목록(slot `shell.tab_kind`). kind를 더하려면 kinds/<kind>.ts(x)를 쓰고 아래 목록에 한 줄을 더한다.
 // `plugins/builtins.ts`가 이 목록을 창의 slot registry에 올린다. 읽는 쪽(`tabKindOf`)은 registry.ts다: 이 file은 kind 화면들을
 // import하므로 registry를 읽는 쪽과 한 file에 두면 import가 서로 돌아 물린다.
 import type { SlotRegistration } from "../../../../protocol/plugins/mod.ts";
@@ -20,6 +20,7 @@ import type { TabKindDef } from "./kind.ts";
 import { pageViewKind } from "./page-view.tsx";
 import { projectSettingsKind } from "./project-settings.tsx";
 import { searchKind } from "./search.tsx";
+import { settingsKind } from "./settings.tsx";
 import { terminalKind } from "./terminal.tsx";
 import { workflowKind } from "./workflow.tsx";
 
@@ -40,6 +41,7 @@ const builtinTabKinds = (): readonly TabKindDef[] => [
   jobsKind,
   inboxKind,
   projectSettingsKind,
+  settingsKind,
   appDetailKind,
   pageViewKind,
 ];

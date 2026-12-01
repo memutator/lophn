@@ -157,8 +157,6 @@ export const workspaceSettings = {
   "settings.button.computer-name-reset": "Use computer name",
   "settings.button.open-keep-running-settings": "Open settings",
   "settings.button.turn-on-again": "Turn on again",
-  "settings.button.back-to": "Back to {workspace}",
-  "settings.button.back-to-home": "Back to Home",
   "settings.button.this-computer-settings": "This computer's settings",
   "settings.button.add-rule": "Add rule",
   "settings.button.add-call-rule": "Add",
@@ -327,6 +325,7 @@ export const workspaceSettings = {
   "settings.intro.shell-rules":
     "Permission rules apply across shell commands, file paths, app tools, MCP tools, and local tools. Built-in floor rules always block; within your rules, Deny beats Ask and Ask beats Allow. In a pattern, * matches any text.",
   "settings.label.machine-picker": "Settings of",
+  "settings.label.outline": "On this page",
   "settings.notice.coding-sign-in-code":
     "Sign in to {product} on the page that opened, then paste the code it shows you below.",
   "settings.status.coding-sign-in-starting": "Starting the sign-in…",

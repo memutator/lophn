@@ -1,5 +1,5 @@
-// Settings에서 기계를 고르는 화면. 이 컴퓨터(Studio)의 Settings 머리 아래 고르기에서 Home server를 골라 그 기계의 설정을 연다. 화면은
-// renderer의 SettingsSpace 그대로이고 기계마다 가짜 core(core-answers)가 따로 있다. 허락은 그 기계 묶음의 `grant()`가 정한다.
+// Settings에서 기계를 고르는 화면. 이 컴퓨터(Studio)의 Settings 목록 위 고르기에서 Home server를 골라 그 기계의 설정을 연다. 화면은
+// renderer의 SettingsTabView 그대로이고 기계마다 가짜 core(core-answers)가 따로 있다. 허락은 그 기계 묶음의 `grant()`가 정한다.
 import { useMemo } from "react";
 
 import { AppViewsProvider } from "../../../../../packages/shell/renderer/app-frame/app-views.tsx";
@@ -17,7 +17,7 @@ import {
   MachineScope,
 } from "../../../../../packages/shell/renderer/desktop/machines/scope.tsx";
 import { fakeMachines } from "../../../../../packages/shell/renderer/desktop/machines/testdata/fake-source.ts";
-import { SettingsSpace } from "../../../../../packages/shell/renderer/desktop/settings/settings-space.tsx";
+import { SettingsTabView } from "../../../../../packages/shell/renderer/desktop/settings/settings-tab-view.tsx";
 import type { MachineItem } from "../../../../../packages/shell/renderer/desktop/machines/source.ts";
 import { GalleryConnectHost } from "../../../mock/connect-host.tsx";
 import { settingsCore } from "../../../mock/core-answers/sync-settings.ts";
@@ -106,18 +106,19 @@ export function SettingsMachineScene({ granted }: { granted: boolean }) {
           >
             <AppViewsProvider value={scene.mock.appViews}>
               <Driven steps={PICK_HOME_SERVER}>
-                <SettingsSpace
-                  source={scene.mock.catalog}
-                  settingsPane="providers"
-                  onHome={noop}
-                  onBack={noop}
-                  backTo={null}
-                  onApp={noop}
-                  settings={here.settings}
-                  settingsPanels={here.settingsPanels}
-                  onProject={noop}
-                  onOpenSession={noop}
-                />
+                <div
+                  style={{
+                    position: "absolute",
+                    inset: 0,
+                    background: "var(--color-surface-base)",
+                  }}
+                >
+                  <SettingsTabView
+                    pane="providers"
+                    settings={here.settings}
+                    settingsPanels={here.settingsPanels}
+                  />
+                </div>
               </Driven>
             </AppViewsProvider>
           </GalleryConnectHost>

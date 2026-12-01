@@ -187,7 +187,6 @@ function DetachedTab({
     source: workspace,
     windowWidth: globalThis.innerWidth,
     onHome: noop,
-    onSettings: noop,
     editor,
     terminal,
     agentViewSource,

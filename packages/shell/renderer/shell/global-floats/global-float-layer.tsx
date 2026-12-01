@@ -126,7 +126,6 @@ function hostOf(
     source: env.source,
     windowWidth: globalThis.innerWidth,
     onHome: noop,
-    onSettings: env.onSettings,
     editor: env.editor,
     terminal: env.terminal,
     agentViewSource: env.agentViewSource,

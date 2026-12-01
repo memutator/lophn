@@ -73,7 +73,6 @@ import {
 import { applyAppearance } from "./settings/appearance/model.ts";
 import type { SettingsPane } from "./settings/model.ts";
 import { ConnectProviderHost } from "./settings/providers/connect-host.tsx";
-import { SettingsSpace } from "./settings/settings-space.tsx";
 import { currentPlatform } from "./top-bar/platform.ts";
 import { HomeGate } from "./workspaces/home-gate.tsx";
 
@@ -97,19 +96,6 @@ interface DesktopProps {
   overlay?: OverlayApi;
   /** detached 창 통로. 없으면 Detach 항목과 detached 공간을 두지 않는다. */
   detached?: LophnDetachedApi;
-}
-
-// Settings의 [Back]이 돌아갈 자리. Home이면 null이다.
-function backTarget(
-  route: Route | null,
-): { kind: "project" | "app"; id: string } | null {
-  if (route?.space === "project" && route.project) {
-    return { kind: "project", id: route.project };
-  }
-  if (route?.space === "app" && route.app) {
-    return { kind: "app", id: route.app };
-  }
-  return null;
 }
 
 // toast 행동의 기본 처리. 지금 보이는 화면이 처리하지 못한 행동(그 화면이 false를 돌렸다)을 다른 화면으로 가서
@@ -179,12 +165,8 @@ export function Desktop({
     editor,
     terminal,
     catalog,
-    projects,
     apps,
-    settings,
     settingsPanels,
-    jobs,
-    appDetail,
     agentViewSource,
   } = root;
   // 창 하나의 command 표와 키 listener 하나. 공간이 바뀌어도 같은 것을 쓰고 공간이 자기 command를 올린다.
@@ -213,33 +195,21 @@ export function Desktop({
   );
   // 지금 workspace의 기계 묶음. 다른 기계의 workspace(이 컴퓨터에 없는 project, Home · <이름>)는 그 기계의 통로로 그린다.
   const at = useMachineData(route.machine);
-  // 같은 화면이어도 다시 열게 하는 횟수. Settings는 열 때 처음 상태로 선다.
-  const [visits, setVisits] = useState(0);
   // workspace를 옮겨도 왼쪽 sidebar가 빈 목록부터 다시 그리지 않게 마지막 읽기 값을 창에 둔다.
   const [sidebarMemory] = useState(createSidebarMemory);
   // pin한 tray popup도 workspace를 옮겨 Tray가 새로 서면 다시 열어야 하므로 창에 둔다.
   const [trayMemory] = useState(createTrayMemory);
   const home = () => setRoute(HOME);
-  // Settings를 열기 전 자리. Settings의 [Back]이 돌아가는 곳이고, 없으면(처음부터 Settings) Home으로 간다.
-  const beforeSettings = useRef<Route | null>(null);
-  // Settings로 간다. 이미 Settings여도 고른 항목부터 다시 연다.
-  const settingsSpace = (pane?: SettingsPane) => {
-    // Settings 자신은 앞 자리가 아니다. 한 번 쓰고 끝나는 시작값(열 파일)은 버려 돌아올 때 다시 일어나지 않게 한다.
-    if (route.space !== "settings") {
-      beforeSettings.current =
-        route.space === "project" && route.project
-          ? openProject(route.project, {
-              session: route.session,
-              ...on(route.machine),
-            })
-          : route.space === "app" && route.app
-            ? openApp(route.app, route.session, route.machine)
-            : route.space === "home"
-              ? openHome(undefined, route.machine)
-              : route;
-    }
-    setVisits((value) => value + 1);
-    setRoute(openSettings(pane));
+  // 지금 열린 workspace 창에 Settings 탭을 연다(전역 팔레트, OS intent, 전역 float). workspace 창 밖이면 Home에서 연다.
+  const requestSettings = (pane?: SettingsPane) => {
+    const openSettingsTab = pane === undefined ? {} : { pane };
+    setRoute((current) =>
+      current.space === "home" ||
+      current.space === "project" ||
+      current.space === "app"
+        ? { ...current, openSettingsTab }
+        : openSettings(pane),
+    );
   };
   // sidebar에서 고른 workspace를 연다.
   const goWorkspace = (workspace: WorkspaceRef) =>
@@ -258,7 +228,7 @@ export function Desktop({
     if (target.kind === "home") home();
     else if (target.kind === "project") {
       setRoute(openProject(target.id, on(target.machine)));
-    } else if (target.kind === "settings") settingsSpace();
+    } else if (target.kind === "settings") requestSettings();
     else if (target.kind === "app") appSpace(target.id);
     else setRoute(openProject(target.project, { open: target.file }));
   };
@@ -399,7 +369,7 @@ export function Desktop({
       : route.space === "app" && route.app
         ? { kind: "app", id: route.app, ...on(route.machine) }
         : { kind: "home", ...on(route.machine) };
-  // 전역 float 층은 workspace와 Settings 위에만 있다. detached 창, 앱 전용 창, 연결 화면(HomeGate)에는 없다.
+  // 전역 float 층은 workspace 위에만 있다. detached 창, 앱 전용 창, 연결 화면(HomeGate)에는 없다.
   let globalFloats = false;
   if (route.space === "project" && route.project && workspace && live) {
     globalFloats = true;
@@ -410,7 +380,7 @@ export function Desktop({
         source={at.workspace}
         windowWidth={windowWidth}
         onHome={home}
-        onSettings={settingsSpace}
+        openSettingsTab={route.openSettingsTab}
         jobs={at.jobs}
         onOpenApp={apps ? appSpace : undefined}
         apps={at.apps}
@@ -454,7 +424,7 @@ export function Desktop({
             />
           ) : undefined
         }
-        onSettings={settingsSpace}
+        openSettingsTab={route.openSettingsTab}
         jobs={at.jobs}
         onOpenApp={apps ? appSpace : undefined}
         apps={at.apps}
@@ -490,7 +460,7 @@ export function Desktop({
         source={at.workspace}
         windowWidth={windowWidth}
         onHome={home}
-        onSettings={settingsSpace}
+        openSettingsTab={route.openSettingsTab}
         jobs={at.jobs}
         onOpenApp={appSpace}
         apps={at.apps}
@@ -519,28 +489,6 @@ export function Desktop({
     space = views ? (
       <AppWindow app={route.app} release={route.release} views={views} />
     ) : null;
-  } else if (route.space === "settings" && catalog) {
-    globalFloats = true;
-    space = (
-      <SettingsSpace
-        key={visits}
-        source={catalog}
-        settingsPane={route.settingsPane}
-        onHome={home}
-        onBack={() => setRoute(beforeSettings.current ?? HOME)}
-        backTo={backTarget(beforeSettings.current)}
-        onProject={(project, machine) =>
-          setRoute(openProject(project, on(machine)))
-        }
-        onOpenFile={(project, file) =>
-          setRoute(openProject(project, { open: file }))
-        }
-        onApp={appSpace}
-        settings={settings}
-        settingsPanels={settingsPanels}
-        onOpenSession={openSession}
-      />
-    );
   } else {
     space = <HomeGate source={source} />;
   }
@@ -562,7 +510,7 @@ export function Desktop({
                 route.space !== "detached" && route.space !== "app-window"
               }
             >
-              <WorkspaceViewsProvider above={route.space === "settings"}>
+              <WorkspaceViewsProvider>
                 {/* 목록은 workspace를 그리는 창만 읽는다(detached 창과 앱 전용 창은 읽지 않는다). */}
                 {route.space === "detached" || route.space === "app-window" ? (
                   space
@@ -579,7 +527,7 @@ export function Desktop({
                       agentViewSource,
                       apps,
                       onOpenApp: apps ? appSpace : undefined,
-                      onSettings: settingsSpace,
+                      onSettings: requestSettings,
                     }}
                   />
                 ) : null}
@@ -601,7 +549,7 @@ export function Desktop({
                 intents={intents}
                 catalog={catalog}
                 go={go}
-                onSettings={settingsSpace}
+                onSettings={requestSettings}
               />
             ) : null}
           </PaletteProvider>

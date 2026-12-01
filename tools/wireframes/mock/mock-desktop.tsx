@@ -66,6 +66,7 @@ interface TabSpec {
     | "terminal"
     | "app_panel"
     | "project_settings"
+    | "settings"
     | "app_detail"
     | "jobs"
     | "inbox"
@@ -86,6 +87,8 @@ interface TabSpec {
   readonly agent?: string;
   /** agent 탭의 workspace. 없으면 Home이다. */
   readonly workspace?: { readonly kind: "app"; readonly id: string };
+  /** settings 탭이 처음 여는 항목. */
+  readonly pane?: SettingsPane;
   /** 탭의 주인 session(탭 공통 칸 `owner`). 없으면 사람의 탭이다. */
   readonly owner?: string;
   /** browser 탭의 profile(bpf id). 없으면 기본 profile이다. */
@@ -319,6 +322,13 @@ function storedKind(tab: TabSpec) {
       kind: tab.kind,
       key: tab.key,
       app: tab.app,
+    };
+  }
+  if (tab.kind === "settings") {
+    return {
+      kind: tab.kind,
+      key: tab.key,
+      ...(tab.pane === undefined ? {} : { pane: tab.pane }),
     };
   }
   if (

@@ -85,7 +85,7 @@ import {
 import type { NewSessionStart } from "../desktop/router.ts";
 import { useHarnessAccounts } from "../desktop/settings/connections/harness-accounts.ts";
 import { useCodingPrefs } from "../desktop/settings/connections/prefs-store.tsx";
-import type { SettingsPane } from "../desktop/settings/model.ts";
+import { paneLabel, type SettingsPane } from "../desktop/settings/model.ts";
 import { useShellPrefs } from "../desktop/settings/shell/store.tsx";
 import type { ProjectsSource } from "../desktop/workspaces/projects/source.ts";
 import type { EditorDeps } from "../editor/document-view.tsx";
@@ -256,6 +256,7 @@ import { pluginTabItems } from "./kinds/plugin-kind.tsx";
 import { openProjectSettings } from "./kinds/project-settings.tsx";
 import { tabKindOf } from "./kinds/registry.ts";
 import { openSearchShortcut } from "./kinds/search.tsx";
+import { openSettingsTab, settingsPaneOf } from "./kinds/settings.tsx";
 import {
   openTerminal as openTerminalTab,
   syncTerminalTab,
@@ -363,8 +364,8 @@ export interface WorkspaceWindowProps {
   onHome: () => void;
   /** card 위에 얹는 안내(core 연결이 끊긴 알림). */
   notice?: ReactNode;
-  /** Settings로 간다. 항목을 주면 그 항목부터 연다. */
-  onSettings: (pane?: SettingsPane) => void;
+  /** Settings 탭을 열라는 바깥 요청(전역 팔레트, OS intent, 전역 float, `#settings`). 새 객체마다 한 번 연다. */
+  openSettingsTab?: { readonly pane?: SettingsPane };
   /** sidebar Jobs panel, Jobs overlay, Jobs 탭의 통로. 없으면 sidebar 항목을 두지 않고 Jobs overlay는 줄이 바로 탭을 연다. */
   jobs?: JobsSource;
   /** 파일 탭의 읽기·편집 통로. 없으면 파일 탭은 자리표시다. */
@@ -518,8 +519,7 @@ export function WorkspaceWindow(props: WorkspaceWindowProps) {
 }
 
 function WorkspaceBody(props: WorkspaceWindowProps) {
-  const { workspace, source, windowWidth, onHome, onSettings, terminal } =
-    props;
+  const { workspace, source, windowWidth, onHome, terminal } = props;
   const windowTerminal = props.windowTerminal ?? terminal;
   const projectId = workspace.kind === "project" ? workspace.id : null;
   const appId = workspace.kind === "app" ? workspace.id : null;
@@ -574,7 +574,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     machines: machineLists.lists,
     terminalStore: terminal?.store,
     host: () => host,
-    onSettings,
+    onSettings: (pane) => onSettings(pane),
     pool,
   });
   const sessionIds = sessionStates.map((entry) => entry.session).join();
@@ -604,6 +604,22 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
   const harnesses = useHarnesses();
   // 모든 workspace에 사는 전역 float. 앱 panel을 desk에 dock하거나 다시 띄운다.
   const globalFloats = useGlobalFloats();
+  // Settings 탭을 연다. 이미 떠 있는(float) Settings 탭이 있으면 그 패널을 펴고 항목을 맞춘다.
+  const onSettings = (pane?: SettingsPane) => {
+    const floated = globalFloats.floats.find(
+      (item) => item.tab.kind === "settings",
+    );
+    if (floated !== undefined) {
+      if (pane !== undefined) {
+        globalFloats.patch(floated.key, (current) => ({
+          fields: { ...current.fields, pane },
+        }));
+      }
+      globalFloats.expand(floated.key);
+      return;
+    }
+    openSettingsTab(hostRef.current, pane);
+  };
   // 이 workspace에서 나온 float의 key. 그 page·view·터미널 화면은 이 workspace의 그릇에 살아 layout에 없어도 놓지 않는다.
   // 문자열로 접어 float이 움직여도 다시 돌지 않게 한다.
   const floatKeyList = globalFloats.floats
@@ -2632,6 +2648,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     lophn?: true;
     fresh?: object;
     settings?: true;
+    settingsTab?: WorkspaceWindowProps["openSettingsTab"];
     open?: object;
     terminal?: WorkspaceWindowProps["revealTerminal"];
   }>({});
@@ -2657,6 +2674,13 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     if (props.startSettings && started.current.settings === undefined) {
       started.current.settings = true;
       openSettingsHere?.();
+    }
+    if (
+      props.openSettingsTab !== undefined &&
+      started.current.settingsTab !== props.openSettingsTab
+    ) {
+      started.current.settingsTab = props.openSettingsTab;
+      onSettings(props.openSettingsTab.pane);
     }
     const reveal = props.revealTerminal;
     if (
@@ -2699,6 +2723,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     props.startLophn,
     props.startSession,
     props.startSettings,
+    props.openSettingsTab,
     props.revealTerminal,
     props.open,
     sidebarAgents.agents,
@@ -3013,8 +3038,9 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
       )
     );
   };
-  // 다른 기계의 workspace에 둔 이 컴퓨터의 탭은 "This computer" 꼬리표다.
+  // 다른 기계의 workspace에 둔 이 컴퓨터의 탭은 "This computer" 꼬리표다. Settings 탭은 안에서 기계를 고르므로 꼬리표가 없다.
   const stripMachine = (tab: TabItem) => {
+    if (tab.kind === "settings") return undefined;
     const on = tabMachineOf(tab, machine, thisComputer);
     if (on === null)
       return machine === null ? undefined : t("machines.button.this-computer");
@@ -4182,8 +4208,11 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     }
   };
 
-  // 탭이 파일이면 project 폴더 기준 경로 조각, 아니면 탭 이름이 crumb이다.
+  // 탭이 파일이면 project 폴더 기준 경로 조각, Settings면 Settings / <항목>, 아니면 탭 이름이 crumb이다.
   const crumbsOf = (tab: TabItem): string[] => {
+    if (tab.kind === "settings") {
+      return [tab.title, paneLabel(settingsPaneOf(tab))];
+    }
     const path = pathOfTab(tab);
     const base =
       loaded.project?.title ??

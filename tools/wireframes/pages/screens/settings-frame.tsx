@@ -1,4 +1,4 @@
-// Settings 틀. 화면은 renderer의 실제 SettingsSpace가 그린다. 화면이 읽는 route는 가짜 core(core-answers)가 답하고
+// Settings 틀. 화면은 renderer의 실제 SettingsTabView가 그린다. 화면이 읽는 route는 가짜 core(core-answers)가 답하고
 // 통로는 그 core를 나눠 쓰는 fake다. 필수 설정이 빈 상태는 fake의 설정이고, 열린 dialog 같은 모양은 mount 뒤에 사람이
 // 하듯이 눌러 만든다.
 import type { BrowserProfile } from "../../../../packages/protocol/secrets/browser-vault.ts";
@@ -31,7 +31,7 @@ import {
   type FakeSyncOptions,
   fakeSync,
 } from "../../../../packages/shell/renderer/desktop/settings/sync/testdata/fake-source.ts";
-import { SettingsSpace } from "../../../../packages/shell/renderer/desktop/settings/settings-space.tsx";
+import { SettingsTabView } from "../../../../packages/shell/renderer/desktop/settings/settings-tab-view.tsx";
 import { GalleryConnectHost } from "../../mock/connect-host.tsx";
 import { settingsCore } from "../../mock/core-answers/sync-settings.ts";
 import { runSteps, type Step, useDrive } from "../../mock/drive.ts";
@@ -89,8 +89,6 @@ interface SettingsFrameProps {
   readonly steps?: readonly Step[];
 }
 
-const noop = () => {};
-
 export function SettingsFrame({
   pane = "general",
   requiredEmpty = false,
@@ -140,18 +138,19 @@ export function SettingsFrame({
         <GalleryConnectHost providers={panels.providers} agents={panels.agents}>
           {/* Keyboard가 앱 panel 화면 목록을 읽는다. */}
           <AppViewsProvider value={mock.appViews}>
-            <SettingsSpace
-              source={mock.catalog}
-              settingsPane={pane}
-              onHome={noop}
-              onBack={noop}
-              backTo={null}
-              onApp={noop}
-              settings={settings}
-              settingsPanels={panels}
-              onProject={noop}
-              onOpenSession={noop}
-            />
+            <div
+              style={{
+                position: "absolute",
+                inset: 0,
+                background: "var(--color-surface-base)",
+              }}
+            >
+              <SettingsTabView
+                pane={pane}
+                settings={settings}
+                settingsPanels={panels}
+              />
+            </div>
           </AppViewsProvider>
         </GalleryConnectHost>
       </EventsProvider>

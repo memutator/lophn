@@ -40,7 +40,6 @@ import {
   SettingsAppearancePresetsDark,
   SettingsAppearanceShapeThemes,
   SettingsAppearanceThemeFile,
-  SettingsBack,
   SettingsBrowser,
   SettingsBrowserBookmarks,
   SettingsBrowserBookmarksCorrupt,
@@ -157,17 +156,10 @@ export const settingsArea: Area = {
       render: () => settings("coding"),
     },
     {
-      id: "new-settings-back",
-      title: "Settings · Back",
-      description:
-        "왼쪽 sidebar 맨 위 [Back to <이전 자리>]이다. Settings tab을 닫아도 같다. 누르면 Settings를 열기 전 화면(같은 project, 앱, session)으로 돌아가고, 앞 화면이 없으면 Home으로 간다.",
-      render: () => <SettingsBack />,
-    },
-    {
       id: "new-settings-general",
       title: "Settings · General",
       description:
-        "같은 shell 안이다. 왼쪽 sidebar가 Settings 항목 목록이 되고(맨 위 [Back to <이전 자리>]), tab 줄에는 Settings tab 하나, 오른쪽 sidebar는 없다. 묶음(General, Agents, System)마다 제목과 항목 줄을 아이콘과 함께 모두 놓는다. General은 선언한 항목을 타입대로 보이고, 값을 바꾸는 칸은 줄 오른쪽 끝 고정 열에 있다. 사람이 정한 값과 기본값을 나눠 보이고, 범위를 넘은 값은 거절 이유가 보인다.",
+        "workspace 안의 일반 Settings 탭이다. 왼쪽 항목 목록에 묶음(General, Agents, System)별 항목 줄이 아이콘과 함께 서고, 오른쪽 본문 기둥에 고른 항목이 열린다. 구역이 둘 이상이고 여백이 넉넉하면 왼쪽 여백에 sticky 구역 목차가 선다. General은 선언한 항목을 타입대로 보이고, 값을 바꾸는 칸은 줄 오른쪽 끝 고정 열에 있다.",
       render: () => <SettingsGeneral />,
     },
     {

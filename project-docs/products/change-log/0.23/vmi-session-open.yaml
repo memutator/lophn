@@ -1,5 +1,5 @@
 id: vmi-session-open
-version: 0.23.243
+version: 0.23.244
 title: 느린 VPS에서 lophn 대화를 여는 길의 read 지연, 두 번 열림, 첫 503의 "다시 시도" 화면을 고친다
 modules:
   - packages/core/lophn-agent

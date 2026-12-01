@@ -1657,6 +1657,31 @@ flows:
     risk: [data-loss]
     docs: [architecture/appearance.md]
 
+  - id: settings-theme-style
+    title: "저장된 theme의 shadow와 glow를 표면별 elevation으로 옮긴다"
+    actor: system
+    entries: [system:settings-theme-style]
+    boundary: [config, core, design-api]
+    code: [packages/core/main/daemon/wiring/appearance-themes.ts, packages/core/main/daemon/wiring/setting-declarations.ts]
+    steps:
+      - "core 기동 중 정상적인 theme JSON을 읽고 이전 규칙과 상속을 풀어 유효하던 shadow와 glow를 구한다"
+      - "card, floating, dialog elevation을 만든다. 새 role이 이미 있으면 그 값을 우선한다"
+      - "자식 theme부터 같은 폴더의 temp file로 쓰고 rename한다. 중단되어도 다시 실행할 수 있다"
+    outcomes:
+      - id: moved
+        when: "유효한 theme에 옮길 값이 있었다"
+        observe: ["disk:theme JSON에 elevation이 저장됨"]
+      - id: skipped
+        when: "theme folder나 옮길 값이 없다. 읽을 수 없는 개별 theme은 손대지 않는다"
+        observe: ["disk:theme JSON 변화 없음"]
+      - id: failed
+        code: unavailable
+        when: "옮길 theme을 읽거나 교체하지 못했다"
+        observe: ["process:stdout start_failed other"]
+    crosses_process: false
+    risk: [data-loss]
+    docs: [architecture/appearance.md]
+
   - id: settings-coding-gui-flag
     title: "settings.json의 coding agent 명령 `<cmd> gui`를 `<cmd> --gui`로 옮긴다(data step)"
     actor: system

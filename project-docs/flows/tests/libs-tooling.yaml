@@ -124,7 +124,7 @@ files:
 
   - path: packages/design/appearance_test.ts
     covers: [appearance-set:applied, appearance-set:ignored, theme-files:listed]
-    note: 글꼴 이름·theme file 색·accent의 CSS 안전 검사(hex만 CSS에 쓴다), 목록 밖 값이면 appearance 전체 거절, 내장 theme과 보정한 accent의 대비
+    note: 글꼴·색·accent·모양의 CSS 입력 검사, 역할별 상속, 모드별 글꼴, 내장 theme과 보정한 accent의 대비
 
   - path: packages/design/components/reading/markdown/stream_test.ts
     covers: []

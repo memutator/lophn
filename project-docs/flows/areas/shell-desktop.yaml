@@ -761,7 +761,7 @@ flows:
       - "사본이 바뀌면 main이 shell.* 값을 parseAppearance로 다시 검사한다. 목록 밖 값(모드, 크기, 밀도, 굵기), id 모양이 아닌 theme id, theme도 #rrggbb도 아닌 accent가 하나라도 있으면 지금 모양을 둔다"
       - "글꼴 이름이 규칙(글자·숫자·공백·-·_, 1~64자)을 어기면 그 이름만 버리고 그 칸은 기본 글꼴이다. 나머지 값은 적용된다"
       - "모드마다 고른 theme을 지금 theme 목록(내장과 사본의 shell.themes 항목)에서 찾는다. 없거나 모드가 다르면 그 모드의 기본 theme이다. accent가 hex면 그 색에서 ink·focus·selection 색을 대비에 맞춰 만들어 theme 위에 덮는다"
-      - "nativeTheme.themeSource를 맞춘다. CSS(기본과 다른 hex 색, 글꼴·크기·밀도)가 옛것과 같으면 여기서 끝이다. 다르면 열린 lophn 문서마다 옛 CSS를 지우고 새로 넣는다. 창 바탕 그림은 CSS에 그림을 넣지 않고 주소 lophn-shell://desktop/themes/<이름>?v=<시각>-<크기>만 shell 문서의 CSS에 넣는다. shell protocol은 그 주소에서 dist를 보지 않고 themes 폴더 바로 아래의 그림 file(이름 규칙, png·jpg·webp·gif, symlink 아님, 8 MB 이하)만 내준다"
+      - "nativeTheme.themeSource를 맞추고 모드별 theme의 모양과 글꼴까지 포함한 CSS를 만든다. CSS가 달라지면 열린 lophn 문서마다 새 CSS를 넣는다. 바탕·texture 그림은 shell CSS에 file revision을 포함한 주소만 넣고 shell protocol이 themes 폴더 바로 아래의 그림 file을 내준다"
       - "desktop 창은 같은 event로 설정을 다시 읽어 자기 문서의 data-theme(모드)을 맞춘다"
     outcomes:
       - id: applied
@@ -771,7 +771,7 @@ flows:
         when: "사본의 값에 목록 밖 값이 있거나 사본을 아직 읽지 못했다. 아무것도 바뀌지 않는다"
         observe: ["process:변화가 없다"]
       - id: wallpaper-refused
-        when: "창 바탕 그림 주소가 themes 폴더 바로 아래의 쓸 수 있는 그림 file이 아니다(이름, 종류, 폴더, symlink, 8 MB 초과, 없음). 404이고 dist의 file도 내주지 않는다. 바탕은 gradient만 남는다"
+        when: "theme 그림 주소가 themes 폴더 바로 아래의 쓸 수 있는 그림 file이 아니다(이름, 종류, 폴더, symlink, 8 MB 초과, 없음). 응답은 404이고 그 표면은 색이나 gradient를 그린다"
         observe: ["response"]
       - id: save-failed
         when: "shell.* 설정 쓰기가 하나라도 실패했다(route:settings/update의 거절 포함). 화면의 줄은 먼저 바뀌었다가 저장된 값을 다시 읽어 돌아간다. 다시 읽기도 실패하면 read-failed 화면이 된다"
@@ -798,11 +798,11 @@ flows:
     steps:
       - "web-contents-created로 받은 webContents마다 dom-ready를 듣는다"
       - "lophn-shell, lophn-app, lophn-artifact 문서가 아니면(browser 탭 등) 아무 일도 하지 않는다"
-      - "lophn 문서면 지금 CSS를 insertCSS한다. artifact 문서는 CSS가 비어도 token 정의를 넣는다"
+      - "lophn 문서면 지금 CSS를 insertCSS한다. artifact 문서는 token 정의를 받고 앱 guest는 template의 canvas CSS가 쓰는 값을 받는다"
       - "lophn-app 문서면 html에 data-lophn-locale=en을 executeJavaScript로 적는다. 페이지 CSP와 상관없이 main이 넣는 script다"
     outcomes:
       - id: inserted
-        when: "lophn 문서이고 넣을 CSS가 있다(artifact는 항상)"
+        when: "lophn 문서이고 넣을 CSS가 있다. 앱과 artifact에는 기본 theme에서도 CSS가 있다"
         observe: ["process:문서에 CSS가 적용된다"]
       - id: locale-stamped
         when: "lophn-app 문서가 dom-ready되었다. inserted와 같이 일어날 수 있다"
@@ -826,7 +826,7 @@ flows:
       - packages/shell/renderer/desktop/settings/appearance/appearance-panel.tsx
     steps:
       - "theme file(`<data root>/themes/<id>.json`)은 core의 folder 설정 shell.themes의 항목이다. core가 folder를 만들고 읽고 지켜본다. 사람이 file을 두거나 `lophn settings set shell.themes.<id>`로 쓰면 StateChanged(settings)가 온다"
-      - "main과 Settings 화면이 settings/list의 항목을 같은 loadThemes로 푼다: JSON 모양, mode·extends를 검사하고 extends 사슬을 풀어 색 token 전부를 채운다. 모르는 색 경로와 hex가 아닌 값은 그 색만 버리고 문제로 남긴다. 대비가 모자란 짝도 문제로 남긴다"
+      - "main과 Settings 화면이 같은 검사로 색, 역할별 모양, 글꼴과 상속을 푼다. 유효하지 않은 값은 그 칸만 제외하고 대비가 모자란 짝과 함께 문제로 남긴다"
       - "main은 설정 사본이 바뀌면 고른 appearance로 CSS를 다시 만들어 열린 문서에 넣는다(appearance-set)"
       - "Settings는 목록을 받아 모드별 theme 칸과 고른 file의 문제, 쓸 수 없는 file(core가 읽지 못한 file 포함)을 보인다. 설정이 바뀌면 다시 받는다"
       - "[Open folder]는 IPC themes-folder로 main이 OS 파일 관리자에서 폴더를 연다. 폴더 이름은 설정 사본의 것이다"
@@ -835,7 +835,7 @@ flows:
         when: "항목을 읽었다. 쓸 수 있는 file은 theme 목록에, 쓸 수 없는 file은 이유와 함께 broken에 있다"
         observe: ["screen:new-settings-appearance-theme-file"]
       - id: reapplied
-        when: "theme file이 바뀌었고 고른 theme이 그 file이다. 열린 문서의 색이 바로 바뀐다"
+        when: "고른 theme 또는 상속한 theme file이 바뀌었다. 열린 문서의 appearance를 갱신한다"
         observe: ["process:문서의 CSS가 바뀐다"]
       - id: built-in-only
         when: "settings/list를 읽지 못했다. 내장 theme만 고를 수 있다"
@@ -847,7 +847,80 @@ flows:
     risk: [sandbox]
     docs: [architecture/appearance.md, architecture/settings.md]
     unclear:
-      - "risk sandbox는 theme file 값이 앱 화면 guest의 CSS가 되는 경계(hex만 CSS에 쓴다)로 봤다"
+      - "sandbox 경계는 theme file 값이 앱 guest의 CSS로 들어가는 곳이다"
+
+  - id: theme-image-watch
+    title: "theme 그림을 추가하거나 교체하면 열려 있는 shell에 적용한다"
+    actor: system
+    entries: [system:theme-image-watch]
+    boundary: [shell, design-api]
+    code:
+      - packages/shell/main/desktop/wiring/appearance.ts
+      - packages/shell/main/desktop/core/wallpaper-images.ts
+      - packages/shell/main/desktop/shell-protocol.ts
+    steps:
+      - "shell main은 themes 폴더의 그림 file 변경과 폴더 교체를 듣는다"
+      - "유효한 그림의 revision으로 CSS를 다시 만들고 값이 달라지면 열린 문서를 갱신한다"
+    outcomes:
+      - id: reapplied
+        when: "고른 theme이 바뀐 그림을 쓰며 쓸 수 있다"
+        observe: ["process:shell 표면에 새 이미지가 그려진다"]
+      - id: image-removed
+        when: "고른 theme의 그림이 없어졌거나 더 이상 쓸 수 없다"
+        observe: ["process:표면에 색이나 gradient만 그려진다"]
+    crosses_process: true
+    docs: [architecture/appearance.md]
+
+  - id: theme-window-material
+    title: "활성 theme과 OS에 맞는 창 재질을 적용한다"
+    actor: system
+    entries: [system:theme-window-material]
+    uses: [route:settings/update]
+    boundary: [shell, design-api, config]
+    code:
+      - packages/shell/main/desktop/window.ts
+      - packages/shell/main/desktop/wiring/appearance.ts
+      - packages/shell/main/desktop/core/initial-appearance.ts
+    steps:
+      - "main은 창을 열 때 저장한 설정으로 재질을 고르고, theme과 OS 모드·접근성 설정이 바뀌면 다시 계산한다"
+      - "지원되는 desktop 창은 OS 유리 또는 Linux compositor 투명도를 쓰고 shell은 tint를 그린다"
+      - "main은 재질 상태를 desktop renderer에 알린다. Linux opt-in 변경은 app을 다시 켜야 투명 창에 적용된다"
+    outcomes:
+      - id: glass
+        when: "활성 theme이 glass이고 환경이 창 재질을 지원한다"
+        observe: ["process:창의 OS 재질과 tint", "screen:new-settings-appearance"]
+      - id: wallpaper
+        when: "활성 theme이 glass이고 환경이 창 재질을 쓸 수 없다"
+        observe: ["process:theme의 shell 바탕", "screen:new-settings-appearance"]
+      - id: restart-required
+        when: "Linux opt-in 저장 값이 app 기동 때 읽은 값과 다르다"
+        observe: ["screen:new-settings-appearance"]
+      - id: off
+        when: "활성 theme이 glass를 쓰지 않는다"
+        observe: ["process:불투명 shell 바탕"]
+    crosses_process: true
+    docs: [architecture/appearance.md]
+
+  - id: theme-window-material-status
+    title: "Settings를 열면 현재 창 재질과 재시작 필요 여부를 읽는다"
+    actor: person
+    uses: [ipc:shell:window-material]
+    boundary: [shell]
+    code:
+      - packages/shell/main/desktop/wiring/appearance.ts
+      - packages/shell/renderer/desktop/settings/appearance/core-source.ts
+    steps:
+      - "desktop 본문이 현재 창 재질을 읽는다"
+      - "main은 IPC caller를 검사한 뒤 현재 상태를 돌려준다"
+    outcomes:
+      - id: returned
+        observe: ["response", "screen:new-settings-appearance"]
+      - id: forbidden
+        code: forbidden
+        when: "desktop 창 본문이 아닌 곳에서 부른다"
+        observe: ["response"]
+    crosses_process: false
+    docs: [architecture/appearance.md]
 
   # ---------- 개발 확인 ----------
   - id: headless-paint

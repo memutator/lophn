@@ -312,12 +312,19 @@
     },
     "surface": {
       "opacity": "1",
+      "appCanvas": "initial",
       "backdrop": "none",
       "card": "color-mix(in srgb, var(--color-surface-base) calc(var(--surface-opacity) * 100%), transparent)",
-      "edge": "transparent"
+      "cardFill": "none",
+      "edge": "transparent",
+      "floating": "var(--floating-surface)",
+      "floatingBackdrop": "none",
+      "guest": "initial"
     },
     "shadow": {
       "card": "none",
+      "raised": "initial",
+      "inset": "initial",
       "popover": {
         "light": "0 4px 16px rgba(26,26,24,0.08), 0 0 0 1px rgba(26,26,24,0.06)",
         "dark": "0 4px 16px rgba(0,0,0,0.32), 0 0 0 1px #2c2c2a"
@@ -325,6 +332,30 @@
       "dialog": {
         "light": "0 16px 48px rgba(26,26,24,0.16), 0 0 0 1px rgba(26,26,24,0.06)",
         "dark": "0 16px 48px rgba(0,0,0,0.48), 0 0 0 1px #2c2c2a"
+      }
+    },
+    "theme": {
+      "inkFill": "none",
+      "inkFillHover": "none",
+      "textGlow": "none",
+      "texture": {
+        "window": "none",
+        "card": "none",
+        "blend": "normal"
+      },
+      "border": {
+        "card": {
+          "color": "initial"
+        },
+        "raised": {
+          "color": "initial"
+        },
+        "floating": {
+          "color": "initial"
+        },
+        "inset": {
+          "color": "initial"
+        }
       }
     },
     "motion": {
@@ -632,7 +663,9 @@
         "light": "#ffffff",
         "dark": "#ffffff"
       },
-      "wallpaper": "none"
+      "wallpaper": "none",
+      "surface": "var(--color-surface-shell)",
+      "canvas": "initial"
     },
     "fileIcon": {
       "text": {

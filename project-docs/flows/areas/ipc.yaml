@@ -547,6 +547,8 @@ links:
   - {entry: "ipc:shell:surface-emulation", flow: preview-tab-emulate}
   - {entry: "ipc:shell:intent", flow: desktop-window-intent}
   - {entry: "ipc:shell:themes-folder", flow: theme-files}
+  - {entry: "ipc:shell:window-material", flow: theme-window-material-status}
+  - {entry: "ipc:shell:window-material-changed", flow: theme-window-material}
   # 창 안 키
   - {entry: "ipc:shell:shortcut", flow: key-press}
   - {entry: "ipc:shell:driver-input", flow: browser-call-run}

@@ -143,18 +143,22 @@ export const tokens = {
     full: "9999px",
   },
   border: { width: "1px", focus: { width: "2px", offset: "2px" } },
-  // theme의 모양 값(appearance.md "모양"). 기본은 아무 효과가 없다. card는 창 위 content card와 고른 탭의 바탕이고,
-  // opacity가 1이면 color.surface.base 그대로다. backdrop은 card 뒤를 흐리는 backdrop-filter, edge는 theme의 glow가
-  // card와 고른 탭을 두르는 1px 선 색이다.
+  // opacity가 1이면 card는 base 그대로다. edge는 고른 tab과 card의 이음새에 쓰인다.
   surface: {
     opacity: "1",
+    appCanvas: "initial",
     backdrop: "none",
     card: "color-mix(in srgb, var(--color-surface-base) calc(var(--surface-opacity) * 100%), transparent)",
+    cardFill: "none",
     edge: "transparent",
+    floating: "var(--floating-surface)",
+    floatingBackdrop: "none",
+    guest: "initial",
   },
   shadow: {
-    // content card의 바깥 빛(theme의 glow).
     card: "none",
+    raised: "initial",
+    inset: "initial",
     popover: {
       light: "0 4px 16px rgba(26,26,24,0.08), 0 0 0 1px rgba(26,26,24,0.06)",
       dark: "0 4px 16px rgba(0,0,0,0.32), 0 0 0 1px #2c2c2a",
@@ -162,6 +166,23 @@ export const tokens = {
     dialog: {
       light: "0 16px 48px rgba(26,26,24,0.16), 0 0 0 1px rgba(26,26,24,0.06)",
       dark: "0 16px 48px rgba(0,0,0,0.48), 0 0 0 1px #2c2c2a",
+    },
+  },
+  theme: {
+    inkFill: "none",
+    inkFillHover: "none",
+    textGlow: "none",
+    texture: {
+      window: "none",
+      card: "none",
+      blend: "normal",
+    },
+    // Preserve each component's own border until a theme paints its role.
+    border: {
+      card: { color: "initial" },
+      raised: { color: "initial" },
+      floating: { color: "initial" },
+      inset: { color: "initial" },
     },
   },
   motion: {
@@ -310,6 +331,8 @@ export const tokens = {
     closeText: { light: "#ffffff", dark: "#ffffff" },
     // 창 바탕 그림(theme의 wallpaper). surface.shell 색 위에 깔린다.
     wallpaper: "none",
+    surface: "var(--color-surface-shell)",
+    canvas: "initial",
   },
   // 파일 아이콘 색. light는 Catppuccin Latte, dark는 Macchiato다.
   fileIcon: {

@@ -11,5 +11,6 @@ theme의 shape를 넓혀 뉴모피즘, 브루탈리즘, CRT와 OS 유리 창을 
 
 - `--shadow-card`, `--shadow-raised`, `--shadow-popover`, `--shadow-dialog`, `--shadow-inset` carry elevation plus any inset drawn border per role. No layout-affecting width. When adding raised/inset use `var(--shadow-raised, none)` etc. Preserve legacy active-tab edging with Neon.
 - `--surface-card-fill`, `--theme-ink-fill` are gradient images (fallback none) layered over existing base colors. `--surface-floating` falls back to `--floating-surface`, `--surface-floating-backdrop` to none.
-- `--theme-text-glow` (none fallback); `--theme-texture-window`, `--theme-texture-card` (none fallback); `--theme-texture-opacity` (1 fallback), `--theme-texture-blend` (normal fallback). Texture overlay must not block pointer/selection and should preserve text readability. File URLs are shell-only per existing sandbox boundary. Built-in scanlines can render in every themed document.
+- `--theme-text-glow`, `--theme-texture-window`, `--theme-texture-card` (none fallback), `--theme-texture-blend` (normal fallback). Texture image CSS carries its own opacity. File URLs are shell-only. Built-in scanlines can render in every themed document.
+- `--surface-guest` makes the host app or artifact canvas transparent when the surrounding card paints glass, fill or texture.
 - Shell frame uses `--window-surface` with existing shell color fallback. Window worker overrides `--window-surface` and `--window-wallpaper` for applied glass, using shell-only CSS. No new effect on BrowserWindow controls or drag regions by default.

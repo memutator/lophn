@@ -20,7 +20,7 @@ lophn이 내놓는 범용 UI component(kit, package `@lophn/ui`)가 lophn 화면
   - SDK 판이 바뀐 앱을 사람이 알고, 사람이 맡기면 lophn이 옮긴다.
 - 비목표 (일부러 하지 않는 것)
   - preview, slot, eject CLI, 앱 CSS 검사. 사용자가 component를 고치려면 그 file을 앱 `src/`로 복사해 쓰고, 복사한 file은 앱 것이라 lophn의 UI update가 닿지 않는다.
-  - 사용자가 token을 직접 쓰는 길. 사람이 고르는 것은 preset과 설치된 글꼴 이름뿐이다(`architecture/appearance.md`).
+  - theme의 색·모양·글꼴 값과 preset은 appearance가 token CSS로 만든다. 임의 CSS와 layout token을 넣는 기능은 appearance의 범위 밖이다(`architecture/appearance.md`).
   - 앱 화면 문구의 번역. 앱은 사용자 한 사람이 쓰므로 번역 catalog가 없고 문구는 앱 코드에 그대로 쓴다.
   - 옛 판 SDK 사본을 data root에 따로 싣기. 지원 하한 아래의 앱은 처음 다시 release할 때 옮긴다.
 
@@ -88,6 +88,10 @@ agent가 대화 안에 짜는 화면(surface, `ui-surface.md`)은 kit 부품으�
 - renderer는 대화 화면과 분리되어 있다. 같은 renderer를 대화 밖 자리(계획 `plugin`)가 쓰도록 허락할 부품을 인자로 받는다.
 
 ### 앱 SDK 판과 지원 하한
+
+desktop kit은 card, raised, floating, inset 역할에 맞춰 theme 그림자와 그려진 테두리를 쓴다. raised는 단추와 tab, floating은 menu·popover·dialog, inset은 입력과 눌린 표면이다. 두꺼운 theme 테두리는 안쪽에 그려 control 높이와 padding이 그대로다. focus와 상태 표시는 자기 token을 쓴다.
+
+card의 채우기와 질감, ink 단추의 gradient, 떠 있는 표면의 tint·blur, 글자 glow는 appearance token으로 받는다. 앱 화면이 host card를 이어 쓰려면 template처럼 canvas를 투명하게 두고, sticky 머리나 입력처럼 독립적인 바탕이 필요한 부분에 배경 token을 쓴다.
 
 - SDK(`@lophn/ui`, `@lophn/app-ui`, `@lophn/declaration`, `@lophn/agent` 등)는 앱이 정확한 판으로 고정한다. 제품 판은 root 하나이고 SDK 판은 package마다 따로다.
 - 각 SDK와 지원 소스의 `package.json`에 `lophn.supported_from`(lophn이 아직 돌리는 가장 옛 판)이 있다. 설치 사본은 `package.json`을 의존 경로만 바꿔 그대로 담으므로 이 칸도 사본에 남는다. 고정 판이 하한보다 옛것이면 앱은 못 뜨거나 곧 못 뜬다.

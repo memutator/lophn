@@ -167,8 +167,8 @@ files:
     note: "가짜 socket으로 연결이 열리면 hello부터 보내고, 끊기면 1초·2초로 늘려 다시 붙어 hello를 다시 보내며, request가 처리기를 거쳐 response로 가고 처리기가 없는 종류는 unavailable, 끊긴 연결로 받은 요청의 답은 보내지 않는다"
 
   - path: packages/shell/main/desktop/core/initial-appearance_test.ts
-    covers: []
-    note: "core 연결 전 settings.json·themes/*.json 동기 읽기로 초기 appearance와 BrowserWindow backgroundColor를 채우는 규칙(누락·오류 칸은 기본값 fallback)"
+    covers: [theme-window-material:glass, theme-window-material:wallpaper, theme-window-material:restart-required]
+    note: "초기 appearance 읽기와 창 재질 판정, 지원하지 않는 환경의 fallback과 Linux 재시작 여부"
 
   - path: packages/shell/main/page-host/idle_test.ts
     covers: [page-host-serve:idle]

@@ -63,8 +63,9 @@ Package를 쓴다.
   domain 그림은 그 domain에 맞는 고정 색과 gradient(나무색 바둑판, 흑백 돌)를 써도
   된다. 밝은 테마와 어두운 테마 둘 다에서 보이게 대비를 확인한다(그림 바탕과 그 위의
   선·글자는 한 벌로 정한다).
-- 화면 바탕은 `src/surface.css`가 lophn 탭 본문과 같은 `--color-surface-base`로
-  둔다. 새 화면의 `main.tsx`도 이 파일을 import한다. 앱이 다른 바탕을 원하면 고친다.
+- `src/surface.css`는 lophn 안에서 화면 바탕을 투명하게 두어 host card의 바탕을
+  이어 쓴다. 새 화면의 `main.tsx`도 이 파일을 import한다. standalone 화면은
+  `--color-surface-base`를 쓴다. 앱이 자기 바탕을 칠하는 곳은 그 표면에만 지정한다.
 - desktop 화면 하나를 `screen`에 선언한다. 앱 tab·창, dock·float는 같은 화면을 열고
   `usePlace()`가 `tab` 또는 `panel`과 선언이 검사한 인자를 준다. 화면의 부분은
   `params`로 골라 열 수 있게 한다. sidebar·tray는 `plugin.contributes`에서 이 화면을

@@ -4,7 +4,7 @@ lead만 고친다. `tools/status.py theme-style build`가 `tasks/*.md`에서 id,
 
 | id | 단위 | wave | 선행 | 상태 | branch | commit | 기록 |
 |---|---|---|---|---|---|---|---|
-| `theme-style-data` | feat | 1 | 없음 | todo |  |  |  |
-| `theme-style-model` | feat | 1 | 없음 | todo |  |  |  |
-| `theme-style-surfaces` | feat | 1 | 없음 | todo |  |  |  |
-| `theme-style-window` | feat | 1 | 없음 | todo |  |  |  |
+| `theme-style-data` | feat | 1 | 없음 | running | feat/theme-style-data |  |  |
+| `theme-style-model` | feat | 1 | 없음 | running | feat/theme-style-model |  |  |
+| `theme-style-surfaces` | feat | 1 | 없음 | running | feat/theme-style-surfaces |  |  |
+| `theme-style-window` | feat | 1 | 없음 | running | feat/theme-style-window |  |  |

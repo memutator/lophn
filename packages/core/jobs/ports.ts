@@ -190,7 +190,7 @@ export type JobEventPolicy = {
   declares(app: Id<"app">, event: string): boolean;
   // 그 session이 사람(또는 사람이 보는 앱 화면)이 연 것이 아닌가: 팀의 자식(`spawned_by`)이나 다른 workspace가 불러 연 것(`called_from`),
   // run(unattended 입력)이 연 것, workflow step이 받은 것. 그런 session의 event는 event job을 깨우지 않는다(job이 job을 깨우는 고리).
-  // 터미널 탭(`term:`)은 사람이 연 것이다. 모르는 session은 driven으로 본다.
+  // 터미널 탭에서 사람이 쓰는 coding 대화는 spawn·call·workflow가 연 것이 아니라 사람이 연 것이다. 모르는 session은 driven으로 본다.
   drivenSession(session: string): boolean;
 };
 export const jobEventPolicyPort = definePort<JobEventPolicy>("jobs.events");

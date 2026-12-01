@@ -399,6 +399,18 @@ function SessionRow({
         {...(member === null ? {} : { className: styles.memberTag })}
       />
       <BranchTag info={branch} />
+      {item.waiting === undefined ? null : (
+        <Tooltip
+          content={t("left-sidebar.label.waiting-messages-hint")}
+          placement="beside"
+        >
+          <span className={styles.machineTag} data-waiting-messages="">
+            {t("left-sidebar.label.waiting-messages", {
+              count: item.waiting,
+            })}
+          </span>
+        </Tooltip>
+      )}
       {member === null ? null : (
         <span className={styles.memberState} data-member-note="">
           {member.text}

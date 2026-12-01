@@ -16,7 +16,7 @@ import { harnessOperations } from "../../../agent-workspaces/credentials.ts";
 import type { HarnessHold } from "../../../host-queue/mod.ts";
 import { HARNESS_QUEUE_PUT_TOPIC } from "../../../lophn-agent/session/mod.ts";
 import { agentSessionSchemaSteps } from "../../../lophn-agent/session/agent-session-schema.ts";
-import { conversationTestSteps } from "../../../lophn-agent/session/test-steps.ts";
+import { conversationBaseTestSteps } from "../../../lophn-agent/session/test-steps.ts";
 import { installWorkspaceEnvironment } from "../../../lophn-agent/workspaces/environment.ts";
 import { UNWIRED_WORKSPACE_DEPS } from "../../../lophn-agent/workspaces/unwired.ts";
 import { CredentialRegistry } from "../../../server/identity/registry.ts";
@@ -42,10 +42,10 @@ async function setup() {
   const root = mkdtempSync(join(tmpdir(), "lophn-harness-wiring-"));
   const ledgerPath = join(root, "lophn.db");
   const db = new DatabaseSync(ledgerPath);
-  for (const step of [...conversationTestSteps, ...agentSessionSchemaSteps])
+  for (const step of [...conversationBaseTestSteps, ...agentSessionSchemaSteps])
     db.exec(step.sql);
   db.exec(`
-    insert into sessions (id, agent, harness, harness_gui, project, workspace_kind, workspace_id, lifecycle, created_seq, state_seq)
+    insert into sessions (id, agent, harness, in_tab, project, workspace_kind, workspace_id, lifecycle, created_seq, state_seq)
       values ('${BACKGROUND}', 'coding_claude', 'claude-code', 0, null, null, null, 'open', 1, 1),
              ('${MEMBER}', 'coding_omp', 'omp', 1, null, null, null, 'open', 2, 2),
              ('${PROJECT_MEMBER}', 'coding_claude', 'claude-code', 1, '${PROJECT}', 'project', '${PROJECT}', 'open', 3, 3),
@@ -205,7 +205,7 @@ test("background session next/start works, and hold.open conflicts and kicks evi
       }),
     });
 
-    // background()는 harness_gui=0만, describe()는 harness_gui=1만 낸다.
+    // background()는 in_tab=0만, describe()는 in_tab=1만 낸다.
     assert.equal(kit.members.background?.(MEMBER), null);
     assert.equal(kit.members.background?.(PROJECT_MEMBER), null);
     assert.equal(kit.members.background?.(BACKGROUND)?.harness, "claude-code");

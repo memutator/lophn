@@ -4,7 +4,6 @@
 import { err, ok, type Result } from "../../base/mod.ts";
 import type { GuiHarness } from "../../protocol/acp/mod.ts";
 import { HARNESS_SESSION_ID } from "../../protocol/base/harness-session-id.ts";
-import { guiSessionId } from "../../protocol/lophn-agent/session-tag.ts";
 import type { WorkflowOrigin } from "../../protocol/workflows/values.ts";
 import type { HarnessRegistry } from "../harness-registry/mod.ts";
 import { isTypableArg } from "../plugins/hooks/mod.ts";
@@ -51,14 +50,14 @@ export type CodingOpenDeps = {
   // 그 harness의 지금 active 계정(null은 기본 로그인). 새 session의 탭이 쓴다.
   activeAccount(harness: GuiHarness): string | null;
   // 지금 터미널의 coding agent(`CodingSessions.list`).
-  listed(): readonly { harness: string; cli_session: string | null }[];
+  listed(): readonly { harness: string; harness_session: string | null }[];
   // TUI hold를 건다(`HarnessHold.open`). TUI로 열려 있거나 headless turn이 돌면 conflict다. 통과하면 여는 동안 headless turn이 시작하지 않는다.
   hold(session: string): Result<unknown>;
   // 연 터미널이 끝날 때까지 그 ledger session을 쥔다.
   held(terminal: string, session: string): void;
   // 사람이 Settings › Coding agents에 저장한 실행 명령어(flag 포함). GUI 열기 시 그 flag를 함께 적용한다.
   codingCommand?(harness: string): string | undefined;
-  // custom harness agent 프로필로 GUI 탭을 열 때 그 agent의 팀원 session(`harness_gui = 1`)을 미리 만든다.
+  // custom harness agent 프로필로 GUI 탭을 열 때 그 agent의 팀원 session(`in_tab = 1`)을 미리 만든다.
   openAgentSession?(input: {
     project: string;
     harness: GuiHarness;
@@ -96,7 +95,7 @@ export function createCodingOpen(deps: CodingOpenDeps) {
       .filter((one) => one.gui !== null)
       .map((one) => one.id)
       .join(", ");
-  const opens = new Map<string, Promise<Result<{ session: string }>>>();
+  const opens = new Map<string, Promise<Result<{ terminal: string }>>>();
 
   // 되살릴 ledger session을 거르고 hold를 건다. 보낼 resume이다.
   function resumable(input: {
@@ -138,7 +137,9 @@ export function createCodingOpen(deps: CodingOpenDeps) {
     if (
       deps
         .listed()
-        .some((one) => one.harness === row.harness && one.cli_session === cli)
+        .some(
+          (one) => one.harness === row.harness && one.harness_session === cli,
+        )
     ) {
       return err({
         code: "conflict",
@@ -161,7 +162,7 @@ export function createCodingOpen(deps: CodingOpenDeps) {
     agent?: string;
     resume?: { session: string };
     worktree_id?: string;
-  }): Promise<Result<{ session: string }>> {
+  }): Promise<Result<{ terminal: string }>> {
     const entry = deps.registry.entry(input.harness);
     if (entry?.gui == null) {
       return err({
@@ -277,7 +278,7 @@ export function createCodingOpen(deps: CodingOpenDeps) {
       deps.bindTerminal?.(opened.value, member.session, input.project);
     }
     if (resume !== undefined) deps.held(opened.value, resume.session);
-    return ok({ session: guiSessionId(opened.value) });
+    return ok({ terminal: opened.value });
   }
 
   return {
@@ -316,7 +317,8 @@ export function createCodingOpen(deps: CodingOpenDeps) {
         deps
           .listed()
           .some(
-            (one) => one.harness === input.harness && one.cli_session === cli,
+            (one) =>
+              one.harness === input.harness && one.harness_session === cli,
           )
       ) {
         return err({
@@ -356,7 +358,7 @@ export function createCodingOpen(deps: CodingOpenDeps) {
       resume?: { session: string };
       worktree_id?: string;
       key: string;
-    }): Promise<Result<{ session: string }>> {
+    }): Promise<Result<{ terminal: string }>> {
       const seen = opens.get(input.key);
       if (seen !== undefined) return seen;
       const sent = send(input);

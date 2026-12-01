@@ -239,7 +239,11 @@ function sum(
   for (const { subscriber, conditions } of subscribers?.values() ?? []) {
     if (only !== undefined && !only(subscriber)) continue;
     for (const condition of conditions) {
-      const key = JSON.stringify([condition.session ?? null, condition.types]);
+      const key = JSON.stringify([
+        condition.session ?? null,
+        condition.terminal ?? null,
+        condition.types,
+      ]);
       if (seen.has(key)) continue;
       seen.add(key);
       out.push(condition);

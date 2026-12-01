@@ -3898,7 +3898,6 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
                 .join("\n\n");
               handle({
                 type: "send",
-                session: message.session,
                 id: ids.newId("msg"),
                 key: ids.newId("msg"),
                 content: [{ type: "text", text }],

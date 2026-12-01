@@ -69,7 +69,8 @@ export function createAttention(deps: {
 
   async function handle(event: BusEvent): Promise<void> {
     if (event.type === "AcpUpdated") {
-      const info = deps.codingSession?.(event.payload.session) ?? null;
+      if (!("terminal" in event.payload)) return;
+      const info = deps.codingSession?.(event.payload.terminal) ?? null;
       if (info === null) return;
       const session = terminalSession(info);
       const { update } = event.payload;

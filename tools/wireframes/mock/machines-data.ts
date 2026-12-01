@@ -249,7 +249,7 @@ const coding = (
   state,
   view: "tui",
   handoff: null,
-  cli_session: null,
+  harness_session: null,
   last_active_at: null,
   switch: null,
 });

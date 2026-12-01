@@ -703,7 +703,6 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
     setSwitching(true);
     await act(session, {
       type: "open_session",
-      session,
       key: actKey("open"),
       cli_session: cliSession,
     });
@@ -722,7 +721,6 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
           setSwitching(true);
           await act(session, {
             type: "run_command",
-            session,
             key: actKey("cmd"),
             name: newCommand.name,
             argument: "",
@@ -833,7 +831,6 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
     if (session === null) return false;
     const result = await act(session, {
       type: "set_mode",
-      session,
       key: actKey("mode"),
       mode,
     });
@@ -942,7 +939,6 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
       // 저장하지 못해도 session은 열렸다. 그 session은 agent 기본 model을 따른다.
       await source.act(id, {
         type: "set_model",
-        session: id,
         key: actKey("model"),
         ...pendingModel,
       });
@@ -1094,7 +1090,6 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
     setShells((list) => [...list, { id, session: target, command }]);
     const result = await source.act(target, {
       type: "run_shell",
-      session: target,
       key: id,
       command,
     });
@@ -1204,7 +1199,6 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
       }
       void source.act(session, {
         type: "refresh_usage",
-        session,
         key: actKey("usage"),
       });
     }
@@ -1232,7 +1226,6 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
           if (session !== null) {
             void act(session, {
               type: "rename",
-              session,
               key: actKey("rename"),
               title: argument,
             }).then(() => refresh());
@@ -1251,7 +1244,6 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
           if (session !== null) {
             void act(session, {
               type: "compact",
-              session,
               key: actKey("compact"),
             }).then(() => data.reload());
           }
@@ -1337,7 +1329,6 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
       if (target !== null) {
         await act(target, {
           type: "run_command",
-          session: target,
           key: actKey("cmd"),
           name: command.name,
           argument,
@@ -1410,7 +1401,6 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
         if (next === null) return;
         void act(session, {
           type: "set_mode",
-          session,
           key: actKey("mode"),
           mode: next,
         });
@@ -1478,7 +1468,6 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
         if (session === null) return;
         void act(session, {
           type: "background_tool",
-          session,
           key: actKey("background"),
         });
       },
@@ -1673,7 +1662,6 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
     if (session === null) return false;
     const result = await source.act(session, {
       type: "decide",
-      session,
       request: requestId,
       choice: decideChoiceOf(choice, reason),
     });
@@ -1927,7 +1915,6 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
             rewind={(choice: RewindChoice) =>
               act(session, {
                 type: "rewind",
-                session,
                 key: actKey("rewind"),
                 message: layer.message,
                 files: choice.files,
@@ -2103,7 +2090,6 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
               }
               const result = await source.act(session, {
                 type: "set_model",
-                session,
                 key: actKey("model"),
                 model,
                 options,
@@ -2132,7 +2118,6 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
                     onChange: (mode) =>
                       void act(session, {
                         type: "set_mode",
-                        session,
                         key: actKey("mode"),
                         mode,
                       }),
@@ -2161,7 +2146,6 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
               if (session === null) return false;
               const result = await source.act(session, {
                 type: "use_role",
-                session,
                 key: actKey("role"),
                 role,
               });

@@ -255,7 +255,7 @@ export function startSession(
   tx.sql.run(
     `insert into sessions (id, agent, project, app, workspace_kind,
        workspace_id, title, lifecycle, forked_from_session, forked_from_through_seq,
-       model_selection, permission_mode, harness, harness_gui, called_from_kind, called_from_id, spawned_by, opened_by_app, opened_by_machine,
+       model_selection, permission_mode, harness, in_tab, called_from_kind, called_from_id, spawned_by, opened_by_app, opened_by_machine,
        opener, workflow_origin, worktree_id, credentials, harness_account, created_seq, state_seq)
      values (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
        ?, coalesce(?, (select workflow_origin from sessions where id = ?)), ?, ?, ?, ?, ?)`,

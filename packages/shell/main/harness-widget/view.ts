@@ -104,7 +104,7 @@ export function createWidgetViews(deps: WidgetViewsDeps): WidgetViews {
   // host마다 widget 하나다: 같은 file은 늘 같은 origin이다.
   const hostOf = (input: HarnessWidgetOpen) =>
     `w-${createHash("sha256")
-      .update(`${input.machine ?? ""}\0${input.session}\0${input.path}`)
+      .update(`${input.machine ?? ""}\0${input.terminal}\0${input.path}`)
       .digest("hex")
       .slice(0, 24)}`;
 

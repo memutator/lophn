@@ -77,12 +77,8 @@ export interface TerminalCore {
   list(): Promise<TerminalRuntime[] | null>;
   savedSessions(project: string): Promise<TerminalAgentSession[] | null>;
   renameSaved(input: RenameSaved): Promise<TerminalAgentSession[] | null>;
-  /** 사람이 Recent에서 지운 coding session의 팀원 session을 보관한다(더는 부를 수 없다). 터미널과 CLI의 대화는 그대로다. */
-  forgetSaved(input: {
-    project: string;
-    harness: string;
-    cli_session: string;
-  }): Promise<void>;
+  /** 사람이 Recent에서 지운 coding session의 기록을 보관한다(더는 부를 수 없다). 터미널과 CLI의 대화는 그대로다. */
+  forgetSaved(input: { session: string }): Promise<void>;
   /** project에 coding session(custom harness agent 프로필 포함)을 GUI(chat) 탭으로 연다. */
   openCoding?(input: {
     project: string;
@@ -91,7 +87,7 @@ export interface TerminalCore {
     /** 이 worktree에서 연다. */
     worktree_id?: string;
     key: string;
-  }): Promise<TerminalReply<{ session: string }>>;
+  }): Promise<TerminalReply<{ terminal: string }>>;
   /** `TerminalOutputAppended`·`TerminalRuntimeChanged`와 연결의 ready·끊김. 해지를 돌려준다. */
   subscribe(listener: (message: EventMessage) => void): () => void;
 }
@@ -188,7 +184,7 @@ export function createTerminalCore(
       await call<{ archived: number }>(codingSessionsForget as Route, input);
     },
     openCoding: (input) =>
-      call<{ session: string }>(codingSessionsOpen as Route, input),
+      call<{ terminal: string }>(codingSessionsOpen as Route, input),
     subscribe: (listener) =>
       events.subscribe(
         { types: ["TerminalOutputAppended", "TerminalRuntimeChanged"] },

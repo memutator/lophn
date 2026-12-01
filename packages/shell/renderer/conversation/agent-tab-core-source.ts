@@ -126,7 +126,7 @@ function createSource(
     untrustLocalTool: (path) => untrustLocalToolOf(env, path),
     addAllowRule: (category, pattern) => addAllowRuleOf(env, category, pattern),
 
-    act: (_session, input) => env.read(acpSend, input),
+    act: (session, input) => env.read(acpSend, { ...input, session }),
     send: (input) => sendContent(env, input),
     uploadImage: (image) => images.uploadImage(image),
     imageUrl: (session, id) => images.imageUrl(session, id),

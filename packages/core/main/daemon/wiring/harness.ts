@@ -48,7 +48,6 @@ import {
   createQueue,
   createQueueApplier,
   inputParts,
-  type Queue,
   QUEUE_CLEAR_TOPIC,
   QUEUE_PUT_TOPIC,
   QUEUE_WITHDRAW_TOPIC,
@@ -148,74 +147,6 @@ async function ensureDataFolder(
   }
 }
 
-// 입력 수를 세는 queue. run-loop queue는 수를 내지 않는데, TUI로 보이는 탭이 "기다리는 메시지 N"을 보이려면 필요하다. 이 wiring이 넣고 빼는
-// 입력의 message id를 따라 센다(도는 turn의 steering은 queue가 아니라서 세지 않는다).
-function countedQueue(
-  inner: Queue,
-): Queue & { count(session: string): number } {
-  const held = new Map<string, Map<string, string | null>>();
-  const drop = (session: string, message: string | null | undefined) => {
-    if (message !== null && message !== undefined) {
-      held.get(session)?.delete(message);
-    }
-  };
-  return {
-    ...inner,
-    put(session, input) {
-      const steered = input.delivery === "steer" && inner.isRunning(session);
-      inner.put(session, input);
-      if (steered || input.message === null) return;
-      const mine = held.get(session) ?? new Map<string, string | null>();
-      mine.set(input.message, input.call);
-      held.set(session, mine);
-    },
-    take(session, message) {
-      const taken = inner.take(session, message);
-      drop(session, taken?.message);
-      return taken;
-    },
-    remove(session, message) {
-      const removed = inner.remove(session, message);
-      if (removed) drop(session, message);
-      return removed;
-    },
-    withdrawCall(session, call) {
-      const withdrawn = inner.withdrawCall(session, call);
-      if (withdrawn) {
-        for (const [message, from] of held.get(session) ?? []) {
-          if (from === call) drop(session, message);
-        }
-      }
-      return withdrawn;
-    },
-    steerNow(session, message) {
-      const steered = inner.steerNow(session, message);
-      if (steered) drop(session, message);
-      return steered;
-    },
-    setRunning(session, running) {
-      // 끝난 turn에 반영하지 못한 steer는 다음 turn 입력으로 queue에 든다.
-      const left = running ? [] : inner.pendingSteering(session);
-      inner.setRunning(session, running);
-      for (const input of left) {
-        if (input.message === null) continue;
-        const mine = held.get(session) ?? new Map<string, string | null>();
-        mine.set(input.message, input.call);
-        held.set(session, mine);
-      }
-    },
-    clear(session) {
-      inner.clear(session);
-      held.delete(session);
-    },
-    endAll() {
-      inner.endAll();
-      held.clear();
-    },
-    count: (session) => held.get(session)?.size ?? 0,
-  };
-}
-
 // session 기록의 주인 port(`agent-sessions`)를 이 wiring의 machine 자격으로 쓴다. 터미널 wiring(Recent)도 같은 port를 쓴다.
 export function agentSessionsOf(ctx: WiringContext): AgentSessions {
   const ids = createIdSource({ clock: ctx.clock, random: ctx.random });
@@ -255,7 +186,13 @@ export function agentSessionsOf(ctx: WiringContext): AgentSessions {
 
 export const harnessWiring: WiringFactory = () => {
   // harness session의 queue다. run-loop의 queue와 따로여서 run-loop가 harness 입력을 가져가지 않는다.
-  const queue = countedQueue(createQueue());
+  // 줄에 선 입력 수가 바뀌면 그 기록을 쥔 탭이 "기다리는 메시지 N"을 다시 낸다(넣을 때뿐 아니라 가져가거나 거둘 때도).
+  const countChanged = new Set<(session: string) => void>();
+  const queue = createQueue({
+    changed: (session) => {
+      for (const listener of countChanged) listener(session);
+    },
+  });
   let unsubscribe: (() => void) | undefined;
   // harness가 `lophn`을 부를 turn 자격. build에서 만들고 TurnEnded가 끝낸다.
   let credentials: HarnessCredentials | undefined;
@@ -334,7 +271,7 @@ export const harnessWiring: WiringFactory = () => {
           }
           const row = found.value.row;
           // GUI 탭의 팀원은 그 탭이 CLI를 쥐고 있다. TUI를 따로 열면 한 CLI session을 process 둘이 쓴다.
-          if (row.harness_gui) {
+          if (row.in_tab) {
             return err({
               code: "invalid_input",
               message: "a tui opens harness agent sessions only",
@@ -536,7 +473,7 @@ export const harnessWiring: WiringFactory = () => {
         // background 실행이 CLI session id가 바뀐 것을 알렸다. 그 기록은 이미 정해져 있어 사슬에 잇는다(탭의 대화는 `TabRecords`가 정한다).
         link: (session, cliSession, origin) =>
           sessions.link(session, cliSession, origin),
-        queued: (session) => queue.count(session),
+        queued: (session) => queue.count(session as Id<"ses">),
         async next(session) {
           const id = session as Id<"ses">;
           if (queue.isRunning(id) || queue.next(id) === undefined) return null;
@@ -548,7 +485,7 @@ export const harnessWiring: WiringFactory = () => {
             return null;
           }
           const row = found.value.row;
-          if (!row.harness_gui && hold.held(id)) return null;
+          if (!row.in_tab && hold.held(id)) return null;
           const taken = await headOf(id, row);
           return taken === null
             ? null
@@ -566,7 +503,7 @@ export const harnessWiring: WiringFactory = () => {
           const found = harnessSession(id);
           if (!found.ok) return found;
           const row = found.value.row;
-          if (!found.value.accepting || (!row.harness_gui && hold.held(id))) {
+          if (!found.value.accepting || (!row.in_tab && hold.held(id))) {
             return err({
               code: "conflict",
               message: "that input is not the next one of an idle session",
@@ -638,7 +575,7 @@ export const harnessWiring: WiringFactory = () => {
           if (!found.ok || !found.value.accepting) return null;
           const row = found.value.row;
           if (
-            !row.harness_gui ||
+            !row.in_tab ||
             row.workspace_kind !== "project" ||
             row.workspace_id === null
           ) {
@@ -676,7 +613,7 @@ export const harnessWiring: WiringFactory = () => {
             return null;
           }
           const row = found.value.row;
-          if (row.harness_gui) return null;
+          if (row.in_tab) return null;
           return {
             harness: row.harness,
             agent: row.agent,
@@ -838,6 +775,10 @@ export const harnessWiring: WiringFactory = () => {
           return ok(undefined);
         },
         end: (turn) => turnCredentials.end(turn),
+        onQueueCount(listener) {
+          countChanged.add(listener);
+          return () => void countChanged.delete(listener);
+        },
         onQueued(listener) {
           queued.add(listener);
           return () => void queued.delete(listener);
@@ -871,7 +812,7 @@ export const harnessWiring: WiringFactory = () => {
           );
           // 새 팀원(`openForAgent`)은 open_member 앞에 표시하므로 여기서 "아니다"를 쥐어도 낡지 않는다. 아직 없는 기록이나 읽지 못한 것은 쥐지 않는다.
           if (!row.ok || row.value === undefined) return false;
-          const member = row.value.harness_gui === true;
+          const member = row.value.in_tab === true;
           memberOf.set(session, member);
           return member;
         },

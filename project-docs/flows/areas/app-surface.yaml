@@ -1009,7 +1009,7 @@ flows:
     code: [packages/shell/main/notice/presence.ts, packages/shell/main/desktop/wiring/notice.ts]
     steps:
       - "창은 하나이고 기계에 묶이지 않는다. 이 컴퓨터의 창이 보이는 session이나 앱 view를 shell:notice-visible로 알리고, 다른 기계의 session이면 machine을 싣는다(창마다 개수를 센다). 고른 터미널 탭은 terminal-focus가 focus 표에 적는다"
-      - "창 focus·blur·닫힘, notice-visible, 터미널 focus·blur 때 focus를 가진 lophn 창, OS idle 시간, 그 창에 보이는 session과 고른 터미널(term:<탭>)을 기계마다 모은다. 앱 view는 싣지 않는다. 다른 기계의 session은 그 기계에만 알린다"
+      - "창 focus·blur·닫힘, notice-visible, 터미널 focus·blur 때 focus를 가진 lophn 창, OS idle 시간, 그 창에 보이는 session과 고른 터미널(trm_ 탭)을 기계마다 모은다. 앱 view는 싣지 않는다. 다른 기계의 session은 그 기계에만 알린다"
       - "focus와 보이는 것이 지난 보고와 같으면 보내지 않는다(idle은 바뀜 판단에서 뺀다). 30초마다, core가 다시 붙었을 때는 늘 보낸다"
       - "기계마다 그 기계의 presence/report로 보낸다(이 컴퓨터는 이 컴퓨터 core, 다른 기계는 machines/call). 실패는 다음 주기가 메운다. headless면 보내지 않는다"
     outcomes:
@@ -1038,7 +1038,7 @@ flows:
       - packages/shell/renderer/desktop/connection/events/unseen-store.ts
       - packages/shell/renderer/desktop/connection/waiting/finished.ts
     steps:
-      - "창이 연결될 때와 StateChanged unseen마다 unseen/list를 읽는다. lophn session은 session store의 점, 터미널(term:<탭>)은 탭 store의 점이 된다"
+      - "창이 연결될 때와 StateChanged unseen마다 unseen/list를 읽는다. lophn session은 session store의 점, 터미널(trm_ 탭)은 탭 store의 점이 된다"
       - "Finished 줄의 이름·얼굴·제목은 창이 아는 값이다: 터미널은 runtime의 harness와 탭 이름(쉬는 agent만), lophn session은 agent 정의와 session 이름을 읽는다(읽기 전에는 lophn·Agent와 이름 없음)"
       - "알림 panel의 [x]는 unseen/dismiss를 부른다. core가 끄면 StateChanged unseen으로 줄이 빠진다"
     outcomes:
@@ -1351,7 +1351,7 @@ flows:
     steps:
       - "sender가 살아 있는 앱 view의 main frame이 아니면 forbidden이다(app-ipc)"
       - "session 값이 문자열인지 본다. 아니면 invalid_input"
-      - "그 session이 이 앱에 보이는지 core에 묻는다(app_sessions.list의 session 한 건). 읽을 때마다 다시 묻는다. 보이는 session은 workspace와 상관없이(call 정책이 닿는 workspace의 lophn·harness session) 붙는다. 터미널 탭(term:)은 ACP session이 아니라 forbidden이다"
+      - "그 session이 이 앱에 보이는지 core에 묻는다(app_sessions.list의 session 한 건). 읽을 때마다 다시 묻는다. 보이는 session은 workspace와 상관없이(call 정책이 닿는 workspace의 lophn 대화와 coding agent 대화. 대화는 기록 ses_ 하나다) 붙는다"
       - "보이면 acp snapshot을 돌려준다. 없거나 안 보이는 session은 forbidden이다"
       - "이후 core의 AcpUpdated는 그 session을 읽은 view에만 app:agent-update로 보낸다. 다른 기계에 묶인 view가 붙은 session은 구독자 app-views가 그 기계에 그 session의 AcpUpdated를 걸고(view를 닫으면 뺀다), 그 기계의 갱신은 그 기계에 묶인 view에만 간다"
     outcomes:
@@ -1359,7 +1359,7 @@ flows:
         observe: [response]
       - id: forbidden
         code: forbidden
-        when: "sender가 앱 view의 main frame이 아니다(app-ipc), 또는 session이 없다·터미널 탭이다, 또는 시야 확인이 not_found·forbidden·unauthorized다"
+        when: "sender가 앱 view의 main frame이 아니다(app-ipc), 또는 session이 없다, 또는 시야 확인이 not_found·forbidden·unauthorized다"
         observe: [response]
       - id: invalid-input
         code: invalid_input

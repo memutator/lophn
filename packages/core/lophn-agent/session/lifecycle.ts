@@ -1,6 +1,7 @@
 // session lifecycle: 앱이 보는 session의 목록, 상태 event, 멈추기. session의 상태는 `state.ts` 한 곳이 정한다.
-// 목록은 lophn·harness runtime의 session(ledger의 sessions 표)과 core가 아는 터미널 coding agent(메모리)를 한 모양
-// (`SessionInfo`)으로 합친다. event는 agent event(turn·요청·질문·session 시작과 끝)가 올 때 상태를 다시 파생해 바뀌었으면 낸다.
+// 목록은 대화 기록(ledger의 sessions 표) 하나가 한 줄이다. 터미널 탭이 그 기록을 쥐고 있으면(메모리의 tracker와 GUI handle이 아는 것)
+// 그 탭의 상태와 `terminal`이 얹힌다(`SessionInfo`). event는 agent event(turn·요청·질문·session 시작과 끝)가 올 때 상태를 다시 파생해
+// 바뀌었으면 낸다. 탭에서 도는 대화의 상태 event는 탭 report가 낸다(탭의 turn은 ledger의 turn이 아니다).
 // 같은 agent event에서 대화 event(turn·받은 메시지·tool call·권한 물음·질문·compact, `conversation-events.ts`)도 낸다.
 import { err, ok, type Result } from "../../../base/mod.ts";
 import type { AgentEvent } from "../../../protocol/events/agent.ts";
@@ -11,10 +12,6 @@ import {
   sessionWorkflowOriginSchema,
   type TerminalSessionReport,
 } from "../../../protocol/lophn-agent/session-lifecycle.ts";
-import {
-  TERMINAL_SESSION_PREFIX,
-  terminalSessionId,
-} from "../../../protocol/lophn-agent/session-tag.ts";
 import type { Workspace } from "../../../protocol/lophn-agent/workspaces.ts";
 import type { Sql } from "../../../protocol/server/mod.ts";
 import {
@@ -49,10 +46,11 @@ export type LifecycleDeps = {
   agent(agent: string): { handle: string; name: string; runtime: string };
   // harness runtime 이름(`claude-code`)을 터미널 coding agent와 같은 harness id(`claude`)로 바꾼다.
   harnessId(runtime: string): string;
+  // coding 대화의 지금 harness session id(사슬의 마지막 고리). 없으면 null.
+  harnessSession(session: string): string | null;
   waits(session: string): { approval: boolean; question: boolean };
   // lophn·harness session의 기본 폴더와 workspace 폴더 목록.
   folders(session: string): { cwd: string | null; folders: string[] };
-  projectFolders(project: string): string[];
   emit(name: SessionEventName, info: SessionInfo): void;
   // lophn의 event를 구독하겠다고 선언한 앱이 있나. 없으면 session 한 줄을 만들지도 않는다.
   anySubscriber(): boolean;
@@ -92,6 +90,7 @@ function workflowOfRow(raw: string | null): SessionInfo["workflow"] {
 }
 
 export function createSessionLifecycle(deps: LifecycleDeps) {
+  // 기록(`ses_`)이 있는 탭의 coding agent. 기록마다 지금 쥔 탭 하나다.
   const terminals = new Map<string, TerminalSessionReport>();
   // 마지막으로 낸 상태. event를 상태가 바뀔 때만 내려고 쥔다. 처음 보는 session의 앞 상태는 idle이다.
   const known = new Map<string, SessionInfo>();
@@ -104,25 +103,38 @@ export function createSessionLifecycle(deps: LifecycleDeps) {
   function infoOfRow(raw: Record<string, unknown>): SessionInfo {
     const row = sessionRowOf(raw as never);
     const described = deps.agent(row.agent);
-    const derived = sessionStateOf(deps.sql, row.id, deps.waits(row.id));
     const active = raw["last_active_at"];
     const where = deps.folders(row.id);
+    // 탭이 쥔 대화는 탭이 상태의 주인이다(TUI의 turn은 ledger의 turn이 아니다).
+    const tab = terminals.get(row.id);
+    const derived =
+      tab === undefined
+        ? sessionStateOf(deps.sql, row.id, deps.waits(row.id))
+        : {
+            state: tab.state,
+            waiting_for: tab.state === "waiting" ? ("approval" as const) : null,
+          };
     return {
       session: row.id as SessionInfo["session"],
-      kind: row.harness === null ? "lophn" : "harness",
+      kind: row.harness === null ? "lophn" : "coding",
       agent: described,
       // 터미널 coding agent와 같은 harness id(`claude`)로 쓴다(runtime 이름 `claude-code`가 아니다).
       harness: row.harness === null ? null : deps.harnessId(row.harness),
+      harness_session:
+        row.harness === null ? null : deps.harnessSession(row.id),
       workspace: workspaceOfRow(raw),
-      title: row.title,
+      title: tab?.title ?? row.title,
       state: derived.state,
       waiting_for: derived.waiting_for,
       last_active_at:
         active === null || active === undefined ? null : String(active),
       spawned_by: row.spawned_by as SessionInfo["spawned_by"],
-      cwd: where.cwd,
+      cwd: tab?.cwd ?? where.cwd,
       folders: where.folders,
-      terminal: null,
+      terminal:
+        tab === undefined
+          ? null
+          : { tab: tab.terminal_ref, shell_pid: tab.shell_pid },
       workflow: workflowOfRow(row.workflow_origin),
       worktree_id: row.worktree_id as SessionInfo["worktree_id"],
     };
@@ -130,36 +142,12 @@ export function createSessionLifecycle(deps: LifecycleDeps) {
 
   function rowInfo(session: string, openOnly: boolean): SessionInfo | null {
     const raw = deps.sql.get(
-      `select ${SESSION_COLUMNS}, ${LAST_ACTIVE} from sessions where id = ? and harness_gui = 0 and runs_on is null${
+      `select ${SESSION_COLUMNS}, ${LAST_ACTIVE} from sessions where id = ? and runs_on is null${
         openOnly ? " and lifecycle = 'open'" : ""
       }`,
       [session],
     );
     return raw === undefined ? null : infoOfRow(raw);
-  }
-
-  function terminalInfo(report: TerminalSessionReport): SessionInfo {
-    return {
-      session: terminalSessionId(report.terminal_ref),
-      kind: "terminal",
-      agent: null,
-      harness: report.harness,
-      workspace: { kind: "project", id: report.project },
-      title: report.title,
-      state: report.state,
-      waiting_for: report.state === "waiting" ? "approval" : null,
-      last_active_at: null,
-      spawned_by: null,
-      cwd: report.cwd,
-      folders: deps.projectFolders(report.project),
-      terminal: {
-        harness: report.harness,
-        cli_session: report.cli_session,
-        tab: report.terminal_ref,
-        shell_pid: report.shell_pid,
-      },
-      workflow: null,
-    };
   }
 
   function emit(name: SessionEventName, info: SessionInfo): void {
@@ -168,15 +156,13 @@ export function createSessionLifecycle(deps: LifecycleDeps) {
   }
 
   function allOpen(): SessionInfo[] {
-    const rows = deps.sql
+    // 다른 컴퓨터에서 도는 팀원의 자리는 이 컴퓨터의 session이 아니다. 한 session 읽기(`rowInfo`)도 같다.
+    return deps.sql
       .all(
-        // GUI 탭의 팀원 session(`harness_gui`)은 그 터미널 session으로 이미 있다(그래서 workflow도 터미널 session 규칙대로 null이다).
-        // 다른 컴퓨터에서 도는 팀원의 자리는 이 컴퓨터의 session이 아니다. 한 session 읽기(`rowInfo`)도 같다.
-        `select ${SESSION_COLUMNS}, ${LAST_ACTIVE} from sessions where lifecycle = 'open' and harness_gui = 0 and runs_on is null order by created_seq`,
+        `select ${SESSION_COLUMNS}, ${LAST_ACTIVE} from sessions where lifecycle = 'open' and runs_on is null order by created_seq`,
         [],
       )
       .map(infoOfRow);
-    return [...rows, ...[...terminals.values()].map(terminalInfo)];
   }
 
   function matches(info: SessionInfo, filter: SessionFilter): boolean {
@@ -198,20 +184,23 @@ export function createSessionLifecycle(deps: LifecycleDeps) {
 
   // 열린 session 하나. 없으면 null이다.
   function find(session: string): SessionInfo | null {
-    return session.startsWith(TERMINAL_SESSION_PREFIX)
-      ? (() => {
-          const found = terminals.get(
-            session.slice(TERMINAL_SESSION_PREFIX.length),
-          );
-          return found === undefined ? null : terminalInfo(found);
-        })()
-      : rowInfo(session, true);
+    const info = rowInfo(session, true);
+    return info;
+  }
+
+  function inTab(session: string): boolean {
+    return (
+      deps.sql.get(
+        "select 1 as found from sessions where id = ? and in_tab = 1",
+        [session],
+      ) !== undefined
+    );
   }
 
   function publishConversation(event: AgentEvent): void {
-    // session 행이 없으면(터미널 탭의 coding agent, GUI 탭의 팀원, 다른 컴퓨터의 자리) 대화 event가 없다.
+    // 다른 컴퓨터의 자리와 탭에서 도는 대화(탭의 turn은 ledger의 turn이 아니고, 탭이 알림의 자리다)는 대화 event가 없다.
     const raw = deps.sql.get(
-      "select workspace_kind, workspace_id from sessions where id = ? and harness_gui = 0 and runs_on is null",
+      "select workspace_kind, workspace_id from sessions where id = ? and in_tab = 0 and runs_on is null",
       [event.session],
     );
     if (raw === undefined) return;
@@ -269,6 +258,8 @@ export function createSessionLifecycle(deps: LifecycleDeps) {
       if (!(LIFECYCLE_AGENT_EVENTS as readonly string[]).includes(event.type)) {
         return;
       }
+      // 탭에서 도는 대화의 상태 event는 탭 report가 낸다(`reportTerminals`).
+      if (inTab(session)) return;
       if (event.type === "SessionStarted") {
         const info = rowInfo(session, true);
         if (info === null) return;
@@ -291,19 +282,26 @@ export function createSessionLifecycle(deps: LifecycleDeps) {
       }
     },
 
-    // core의 tracker와 GUI handle이 아는 터미널 coding agent 집합으로 통째로 바꾼다.
+    // core의 tracker와 GUI handle이 아는 터미널 coding agent 집합으로 통째로 바꾼다. 기록이 없는 탭(harness가 session id를 알리기 전)은
+    // 대화로 세지 않는다. 탭이 대화를 놓으면(터미널·CLI가 끝났다) 그 기록의 이 컴퓨터 쪽 일은 끝난 것이다.
     reportTerminals(reports: readonly TerminalSessionReport[]): void {
-      const next = new Map(reports.map((one) => [one.terminal_ref, one]));
-      for (const [ref, before] of terminals) {
-        if (!next.has(ref)) {
-          terminals.delete(ref);
-          emit("session.ended", terminalInfo(before));
+      const next = new Map(
+        reports.flatMap((one) =>
+          one.session === null ? [] : [[one.session, one] as const],
+        ),
+      );
+      for (const session of [...terminals.keys()]) {
+        if (!next.has(session)) {
+          const last = rowInfo(session, false);
+          terminals.delete(session);
+          if (last !== null) emit("session.ended", last);
         }
       }
-      for (const [ref, report] of next) {
-        const before = terminals.get(ref);
-        terminals.set(ref, report);
-        const info = terminalInfo(report);
+      for (const [session, report] of next) {
+        const before = terminals.get(session);
+        terminals.set(session, report);
+        const info = rowInfo(session, true);
+        if (info === null) continue;
         if (before === undefined) {
           emit("session.started", info);
           if (report.state === "running" || report.state === "waiting") {
@@ -326,12 +324,12 @@ export function createSessionLifecycle(deps: LifecycleDeps) {
       if (info === null) {
         return err({ code: "not_found", message: "session not found" });
       }
-      if (info.kind === "terminal") {
+      if (info.terminal !== null) {
         // 끊기 key는 사람이 쳐 둔 입력도 지운다. 도는 중이거나 물음을 기다리는 터미널에만 보낸다.
         if (info.state !== "running" && info.state !== "waiting") {
           return ok({ stopped: false });
         }
-        const sent = await deps.interruptTerminal(info.terminal?.tab ?? "");
+        const sent = await deps.interruptTerminal(info.terminal.tab);
         if (!sent.ok) return sent;
         await deps.recordAppStop(app, session, info.title);
         return ok({ stopped: true });

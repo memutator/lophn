@@ -47,7 +47,7 @@ export interface TerminalEntry {
   readonly remote?: boolean;
 }
 
-/** 탭의 coding agent. core가 알린 것에 core의 못 본 끝(`unseen`, `term:<탭>`)을 더한 것이다. */
+/** 탭의 coding agent. core가 알린 것에 core의 못 본 끝(`unseen`, 탭 `trm_…`)을 더한 것이다. */
 export type TabAgent = TerminalAgent & {
   /** 사람이 그 탭을 보지 않는 사이 turn이 끝났다. */
   readonly unseen: UnseenMark["kind"] | null;
@@ -277,7 +277,7 @@ export class TerminalStore {
   /** 주어진 CLI session id가 지금 살아 있는 coding session이나 터미널 agent에 묶여 있으면 그 terminal_ref를 돌려준다. */
   terminalOfCliSession(cliSession: string): string | undefined {
     for (const [ref, coding] of this.#coding) {
-      if (coding.cli_session === cliSession) return ref;
+      if (coding.harness_session === cliSession) return ref;
     }
     for (const [ref, agent] of this.#agents) {
       if (agent.session === cliSession) return ref;

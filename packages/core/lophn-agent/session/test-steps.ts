@@ -16,9 +16,9 @@ import { SESSION_CREDENTIALS_SCHEMA_STEP } from "./credential-pin.ts";
 import { HARNESS_ACCOUNTS_SCHEMA_STEP } from "../../harness-accounts/schema.ts";
 import { UI_SURFACES_SCHEMA_STEP } from "../surfaces/schema.ts";
 
-// 대화 표(session·message)를 직접 만드는 test가 같이 쓰는 step 목록이다. session 표의 뒤 step(`opened_by_app`, `harness_gui`)까지 들어 있어 새 열이 생겨도
+// 대화 표(session·message)를 직접 만드는 test가 같이 쓰는 step 목록이다. session 표의 뒤 step(`opened_by_app`, `in_tab`)까지 들어 있어 새 열이 생겨도
 // test마다 목록을 고치지 않는다.
-export const conversationTestSteps: readonly SchemaStep[] = [
+export const conversationBaseTestSteps: readonly SchemaStep[] = [
   ...conversationSchemaSteps,
   ...appMessagesSchemaSteps,
   ...sessionOpenerSchemaSteps,
@@ -50,4 +50,14 @@ end;`,
   HARNESS_ACCOUNTS_SCHEMA_STEP,
   SESSION_CREDENTIALS_SCHEMA_STEP,
   UI_SURFACES_SCHEMA_STEP,
+];
+
+// 위 목록 뒤에 실제 step 목록의 `lophn-agent.sessions.in-tab`과 같은 이름 바꾸기를 붙인 것이다. `harness-ids` step(`agentSessionSchemaSteps`)을
+// 같이 돌리는 test는 그 step이 옛 칸 이름 `harness_gui`를 읽으므로 이름을 바꾸기 앞의 위 목록(`conversationBaseTestSteps`) 뒤에 붙인다.
+export const conversationTestSteps: readonly SchemaStep[] = [
+  ...conversationBaseTestSteps,
+  {
+    id: "lophn-agent.sessions.in-tab.test-sessions",
+    sql: "alter table sessions rename column harness_gui to in_tab;",
+  },
 ];

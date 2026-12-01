@@ -51,6 +51,7 @@ import {
   type Attached,
   type SampleConversation,
   type SessionRow,
+  conversationIdOf,
   useCodingSessions,
   useConversation,
   useCurrentComputer,
@@ -240,10 +241,10 @@ function LophnSessionScreen({ place }: { place: { readonly name: "session" } & C
 /** In a terminal on the computer: that terminal, typed into from here. In chat: the same conversation as a lophn agent's. */
 function CodingSessionScreen({ place }: { place: CodingPlace }) {
   const target = useMemo<CodingTarget>(
-    () => ({ session: place.session, coding: place.coding }),
-    [place.session, place.coding],
+    () => ({ terminal: place.terminal, coding: place.coding }),
+    [place.terminal, place.coding],
   );
-  const row = useCodingSessions(place.coding.project).sessions.find((one) => one.session === place.session) ?? null;
+  const row = useCodingSessions(place.coding.project).sessions.find((one) => one.terminal === place.terminal) ?? null;
   if (row?.view === "tui") return <TerminalSession session={row} />;
   return <ChatScreen target={target} coding={row} />;
 }
@@ -258,7 +259,7 @@ function ChatScreen({
 }) {
   const conversation = useConversation(target);
   const nav = useNav();
-  const { session } = target;
+  const session = conversationIdOf(target);
   const lophn = "agent" in target ? target : null;
   // A relayed coding session: what the phone cannot do there (permissions, archive) is not offered.
   const relayed = "coding" in target ? target.coding : null;
@@ -414,7 +415,7 @@ function ChatScreen({
       },
       chooseModel: (model) => picker.onPick({ provider: "", modelName: model }),
       chooseOptions: (model, options) =>
-        void source.act(session, { type: "set_model", session, key: actKey("model"), model, options }),
+        void source.act(session, { type: "set_model", key: actKey("model"), model, options }),
       onProblem: () => setSheet({ kind: "model" }),
     });
     if (handled) {
@@ -424,7 +425,7 @@ function ChatScreen({
     const screen = slashScreenOf(entry, argument);
     if (screen === null) {
       setDraft("");
-      void source.act(session, { type: "run_command", session, key: actKey("cmd"), name: entry.name, argument });
+      void source.act(session, { type: "run_command", key: actKey("cmd"), name: entry.name, argument });
       return;
     }
     if (!OPENS.has(screen)) {
@@ -435,13 +436,13 @@ function ChatScreen({
     switch (screen) {
       case "rename":
         if (argument === "") setSheet({ kind: "rename" });
-        else void source.act(session, { type: "rename", session, key: actKey("rename"), title: argument });
+        else void source.act(session, { type: "rename", key: actKey("rename"), title: argument });
         return;
       case "archive":
         void archive();
         return;
       case "compact":
-        void source.act(session, { type: "compact", session, key: actKey("compact") });
+        void source.act(session, { type: "compact", key: actKey("compact") });
         return;
       case "fork":
         void fork(null);
@@ -538,7 +539,7 @@ function ChatScreen({
     effort: caps.effort,
     session,
     onChoose: async (model, options) =>
-      (await source.act(session, { type: "set_model", session, key: actKey("model"), model, options })).ok,
+      (await source.act(session, { type: "set_model", key: actKey("model"), model, options })).ok,
     onProblem: () => {},
     canUseRole: false,
     onUseRole: async () => false,
@@ -572,7 +573,6 @@ function ChatScreen({
     async (through: string | null) => {
       const result = await source.act(session, {
         type: "fork",
-        session,
         key: actKey("fork"),
         message: through,
       });
@@ -657,7 +657,6 @@ function ChatScreen({
     }
     const result = await source.act(session, {
       type: "set_mode",
-      session,
       key: actKey("mode"),
       mode: next,
     });
@@ -908,7 +907,6 @@ function ChatScreen({
           if (sheet?.kind !== "rewind") return { ok: false, code: "invalid_input" };
           const result = await source.act(session, {
             type: "rewind",
-            session,
             key: actKey("rewind"),
             message: sheet.message,
             files: choice.files,
@@ -927,7 +925,7 @@ function ChatScreen({
         onClose={close}
         onSave={(next) => {
           setSheet(null);
-          void source.act(session, { type: "rename", session, key: actKey("rename"), title: next });
+          void source.act(session, { type: "rename", key: actKey("rename"), title: next });
         }}
       />
       <PermissionsSheet

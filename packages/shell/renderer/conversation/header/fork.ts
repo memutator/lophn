@@ -13,7 +13,6 @@ export async function forkAndOpen(
 ): Promise<SourceResult<void>> {
   const result = await source.act(session, {
     type: "fork",
-    session,
     key: newId("fork", now),
     message: through,
   });

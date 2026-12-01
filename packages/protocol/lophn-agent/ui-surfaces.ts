@@ -7,11 +7,19 @@ import {
 import { idSchema } from "../base/ids.ts";
 import { defineCommand } from "../base/route.ts";
 import { jsonValueSchema } from "../base/json-values.ts";
+import { terminalRefSchema } from "../coding-agent/terminals.ts";
 import { surfaceRevisionSchema } from "./message-content.ts";
 
 // agent가 대화에 화면(surface)을 올리는 입구다. tool `ui.show`·`ui.update`와 CLI `lophn ui show|update`가 같은 route를 쓴다.
 // core가 `checkSurface`로 검사하고 판마다 surface 전체를 `ui_surface` part로 저장한다. agent는 `recordMessage`로 이 part를 쓰지 못한다.
-// actor `user`는 사람 터미널 탭의 harness GUI 안 CLI다. GUI(harness) session에만 올릴 수 있고 lophn ledger session은 `forbidden`이다.
+// actor `user`는 사람 터미널 탭의 harness GUI 안 CLI다. 탭(`terminal`)의 GUI 화면에만 올릴 수 있고 lophn ledger session은 `forbidden`이다.
+// 대화는 `session`(기록)이나 `terminal`(탭의 GUI 화면)으로 부른다. 둘 중 하나만 준다.
+const addressOf = {
+  session: idSchema("ses").optional(),
+  terminal: terminalRefSchema.optional(),
+};
+const oneAddress = (input: { session?: string; terminal?: string }) =>
+  (input.session === undefined) !== (input.terminal === undefined);
 
 // `message`가 null이면 GUI 탭(harness) session이라 대화 메시지가 아니라 handle로 갔다.
 const surfacePosted = z.strictObject({
@@ -26,10 +34,12 @@ export const showSurface = defineCommand({
   method: "show",
   name: "ShowSurface",
   changes: [],
-  input: z.strictObject({
-    session: idSchema("ses"),
-    messages: z.array(a2uiMessageSchema).min(1),
-  }),
+  input: z
+    .strictObject({
+      ...addressOf,
+      messages: z.array(a2uiMessageSchema).min(1),
+    })
+    .refine(oneAddress, { message: "needs session or terminal" }),
   output: surfacePosted.extend({ revision: z.literal(1) }),
   compare: z.strictObject({}),
   actors: ["agent", "user"],
@@ -51,7 +61,7 @@ export const updateSurface = defineCommand({
   changes: [],
   input: z
     .strictObject({
-      session: idSchema("ses"),
+      ...addressOf,
       surface_id: surfaceIdSchema,
       components: z.array(a2uiComponentSchema).min(1).optional(),
       data: z
@@ -62,6 +72,7 @@ export const updateSurface = defineCommand({
         })
         .optional(),
     })
+    .refine(oneAddress, { message: "needs session or terminal" })
     .refine(
       (input) => input.components !== undefined || input.data !== undefined,
       {

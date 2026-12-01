@@ -3,15 +3,17 @@ import type { BusEvent, EventCondition } from "../../protocol/events/mod.ts";
 import type { Bus, BusSink } from "./ports.ts";
 
 // 조건 여럿은 OR이다. 조건이 없으면 어떤 event도 맞지 않는다.
-// session을 건 조건은 session이 없는 event(남지 않는 event)와 맞지 않는다.
+// session(과 탭 `terminal`)을 건 조건은 그 칸이 없는 event(남지 않는 event)와 맞지 않는다.
 export function eventMatches(
   conditions: readonly EventCondition[],
   event: BusEvent,
 ): boolean {
   const session = "session" in event ? event.session : undefined;
+  const terminal = "terminal" in event ? event.terminal : undefined;
   return conditions.some(
     (condition) =>
       (condition.session === undefined || condition.session === session) &&
+      (condition.terminal === undefined || condition.terminal === terminal) &&
       (condition.types === undefined || condition.types.includes(event.type)),
   );
 }
@@ -57,7 +59,13 @@ export function hidingSessions(
     subscribe: (conditions, sink) =>
       bus.subscribe(conditions, {
         send(event) {
-          if ("session" in event && hidden(event.session)) return;
+          if (
+            "session" in event &&
+            event.session !== undefined &&
+            hidden(event.session)
+          ) {
+            return;
+          }
           sink.send(event);
         },
         close: (reason) => sink.close(reason),

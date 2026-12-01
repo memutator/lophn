@@ -13,10 +13,10 @@ export const HARNESS_WIDGET_EVENT_CHANNEL = "shell:harness-widget-event";
 // guest → host(`sendToHost`). 값은 `readContentSize`가 읽는 {width, height}다.
 export const HARNESS_WIDGET_SIZE_CHANNEL = "harness-widget:size";
 
-/** `session`은 그 harness GUI 대화이고 `path`는 그 대화의 `widgets`에 있는 file이다. `machine`이 있으면 그 컴퓨터의 대화다. */
+/** `terminal`은 그 harness GUI 대화가 선 탭(`trm_…`)이고 `path`는 그 대화의 `widgets`에 있는 file이다. `machine`이 있으면 그 컴퓨터의 탭이다. */
 export const harnessWidgetOpenSchema = z
   .object({
-    session: z.string().regex(new RegExp(`^ses_${ULID}$`)),
+    terminal: z.string().regex(/^trm_[A-Za-z0-9_-]{1,80}$/),
     path: z.string().min(1).max(4096).refine(noControl),
     machine: z
       .string()

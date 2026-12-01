@@ -178,11 +178,7 @@ function sessionLiveState(
   if (tables.toolCalls) {
     const derived = sessionStateOf(sql, row.id);
     // GUI 터미널 팀원은 ledger turn 루프를 타지 않아 도는 turn이 없으면 실제 상태를 알 수 없다.
-    if (
-      row.harness_gui &&
-      row.lifecycle === "open" &&
-      derived.state === "idle"
-    ) {
+    if (row.in_tab && row.lifecycle === "open" && derived.state === "idle") {
       return { state: "unknown", waiting_for: null };
     }
     return derived;
@@ -193,7 +189,7 @@ function sessionLiveState(
       [row.id],
     ) !== undefined;
   if (running) return { state: "running", waiting_for: null };
-  return row.harness_gui && row.lifecycle === "open"
+  return row.in_tab && row.lifecycle === "open"
     ? { state: "unknown", waiting_for: null }
     : { state: "idle", waiting_for: null };
 }
@@ -292,7 +288,7 @@ function buildSessionNodes(
       waiting_for: live.waiting_for,
       last_assistant_preview: lastPreview,
       last_error: lastError,
-      ...(row.harness_gui ? { harness_gui: true } : {}),
+      ...(row.in_tab ? { in_tab: true } : {}),
       ...(row.harness !== null ? { harness: row.harness } : {}),
       ...(row.cli_session !== null ? { cli_session: row.cli_session } : {}),
     };

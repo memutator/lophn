@@ -2,6 +2,7 @@
 import { BrowserWindow, type WebContents } from "electron";
 
 import { createGlobalFloatsStore } from "../../workspace/global-floats.ts";
+import { moveSessionAddresses } from "../../workspace/session-addresses.ts";
 import { createWorkspaceLayoutStore } from "../../workspace/workspace-layout-store.ts";
 import {
   registerGlobalFloatsIpc,
@@ -41,6 +42,64 @@ export function register(ctx: ShellContext, detached: Detached): Registered {
     },
   });
   const globalFloats = createGlobalFloatsStore(dataRoot);
+
+  // core에 붙은 뒤 대화의 옛 주소(탭의 가짜 `ses_<탭>`, thread bookmark의 `<harness>:<cli>`)를 기록 `ses_`로 옮긴다. core가 모르는 것은
+  // 남겨 두고 다음 기동이 다시 한다.
+  ctx.relay.ready.push(() => {
+    void (async () => {
+      const read = async (resource: string, method: string, body: unknown) => {
+        const reply = await ctx.coreInternal("read", resource, method, body);
+        return reply.ok ? (reply.value as Record<string, unknown>) : null;
+      };
+      const live = await read("coding_sessions", "list", {});
+      const projects: string[] = ["home"];
+      let cursor: string | undefined;
+      do {
+        const page = await read("projects", "list", {
+          status: "active",
+          ...(cursor === undefined ? {} : { cursor }),
+        });
+        if (page === null) break;
+        for (const one of (page["projects"] ?? []) as { id: string }[]) {
+          projects.push(one.id);
+        }
+        cursor =
+          (page["next_cursor"] as string | null | undefined) ?? undefined;
+      } while (cursor !== undefined);
+      const byTab = new Map<string, string>();
+      const byHarness = new Map<string, string>();
+      for (const row of (live?.["sessions"] ?? []) as {
+        session: string | null;
+        terminal: string;
+        harness: string;
+        harness_session: string | null;
+      }[]) {
+        if (row.session === null) continue;
+        byTab.set(`ses_${row.terminal.slice(4)}`, row.session);
+        if (row.harness_session !== null) {
+          byHarness.set(`${row.harness}:${row.harness_session}`, row.session);
+        }
+      }
+      for (const project of projects) {
+        const saved = await read("terminals", "saved_sessions", { project });
+        for (const row of (saved?.["sessions"] ?? []) as {
+          session: string;
+          harness: string;
+          external_session: string;
+        }[]) {
+          byHarness.set(`${row.harness}:${row.external_session}`, row.session);
+        }
+      }
+      const moved = await moveSessionAddresses({
+        dataRoot,
+        lookup: {
+          ofTab: (fake) => byTab.get(fake) ?? null,
+          ofHarness: (key) => byHarness.get(key) ?? null,
+        },
+      });
+      if (moved > 0) ctx.log(`moved ${moved} session addresses to records`);
+    })().catch((error) => ctx.log(`session address step: ${String(error)}`));
+  });
 
   // 앱이 영구히 지워지면 그 앱 workspace의 layout 파일과 전역 float을 지운다. 다른 workspace의 탭과 고정은
   // 그릴 때 없는 앱이라 건너뛰거나 "앱이 없다" 안내로 그려진다.

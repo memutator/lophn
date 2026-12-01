@@ -767,11 +767,7 @@ test("terminals/name·rename_saved, coding_sessions/forget과 instructions/read_
     [
       "coding_sessions",
       "forget",
-      {
-        project: PROJECT,
-        harness: "claude",
-        cli_session: "ext-1",
-      },
+      { session: "ses_01h455vb4pex5v6nkc6gd5f001" },
     ],
     ["instructions", "read_global", {}],
     ["instructions", "write_global", { text: "rules", base_hash: null }],

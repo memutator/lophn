@@ -389,15 +389,15 @@ export function sidebarWorkspaces(input: WorkspacesInput): SidebarWorkspace[] {
       dot: terminal.dot,
       actions: true,
       at: terminal.at,
+      ...(terminal.waiting === undefined ? {} : { waiting: terminal.waiting }),
       ...(terminal.machine === undefined ? {} : { machine: terminal.machine }),
       ...(terminal.machine === undefined && input.current.machine === undefined
         ? {}
         : { noRename: true as const }),
     };
     if (terminal.live !== null) add(current, here, item);
-    else if (
-      recentVisible(item.at, input.now, input.hidden.get(terminal.key))
-    ) {
+    else if (recentVisible(item.at, input.now, undefined)) {
+      // 지운 줄(x)은 core가 기록을 보관해 목록에서 이미 빠졌다.
       add(recent, here, item);
     }
   }

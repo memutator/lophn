@@ -12,7 +12,7 @@ import { createValueStore, syncOnReady } from "./store.ts";
 export type UnseenMark = z.infer<typeof unseenList.output>["items"][number];
 
 export interface UnseenState {
-  /** session 참조(`ses_…`, 터미널은 `term:<탭>`)마다 못 본 끝. */
+  /** session 참조(`ses_…`, 터미널은 탭 `trm_…`)마다 못 본 끝. */
   readonly marks: ReadonlyMap<string, UnseenMark>;
 }
 

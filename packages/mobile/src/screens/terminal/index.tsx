@@ -1,6 +1,6 @@
 // A terminal on the computer as the phone sees it (tools/wireframes/drafts/phone/terminal.tsx): a coding session's
 // terminal (the session screen shows it in place of the chat while the session runs in a terminal), or one the phone
-// opened (its place's session is `term:<terminal>`). The screen's text and colors at one size,
+// opened (its place is the terminal tab, `trm_...`). The screen's text and colors at one size,
 // and under it either the line that typing is off for this phone or a text box and a key bar. The phone sizes the terminal
 // to its own grid when it opens the screen and when the person taps it; while it holds the size (the screen it gets is
 // its grid) it follows the grid as the keyboard or rotation changes it. Watching stops in the background.
@@ -17,7 +17,6 @@ import {
 import { type ComponentRef, type RefObject, useEffect, useRef, useState } from "react";
 import { type TextInput, View } from "react-native";
 import { HOME_TERMINAL_PROJECT } from "../../../../protocol/coding-agent/terminals.ts";
-import { TERMINAL_SESSION_PREFIX } from "../../../../protocol/lophn-agent/session-tag.ts";
 import { type PlaceOf, useNav } from "../../app/nav.ts";
 import {
   type SourceResult,
@@ -40,7 +39,7 @@ export function TerminalScreen({ place }: { place: PlaceOf<"terminal"> }) {
   const nav = useNav();
   return (
     <TerminalView
-      session={place.session}
+      terminal={place.terminal}
       project={place.project}
       left={{ left: "back", onLeft: nav.back }}
     />
@@ -48,16 +47,16 @@ export function TerminalScreen({ place }: { place: PlaceOf<"terminal"> }) {
 }
 
 /**
- * The terminal of `session` (a coding session, or `term:<terminal>`) with its top bar. `left` is the bar's left button
+ * The terminal tab `terminal` (a coding session's, or one the phone opened) with its top bar. `left` is the bar's left button
  * (back, or the sidebar's menu on a top-level screen); `onMore`, when given, puts the more-actions button on the right.
  */
 export function TerminalView({
-  session,
+  terminal,
   project: projectId,
   left,
   onMore,
 }: {
-  session: string;
+  terminal: string;
   project: string;
   left: Pick<TopBarProps, "left" | "onLeft">;
   onMore?: () => void;
@@ -66,20 +65,11 @@ export function TerminalView({
   const computer = useCurrentComputer()?.name ?? "";
   const names = useNames();
   const coding = useCodingSessions(projectId);
-  // A terminal the phone opened has no coding session; its place carries the terminal.
-  const opened = session.startsWith(TERMINAL_SESSION_PREFIX)
-    ? session.slice(TERMINAL_SESSION_PREFIX.length)
-    : null;
-  const row =
-    opened !== null
-      ? null
-      : (coding.sessions.find((one) => one.session === session) ?? null);
-  const terminal = opened ?? row?.terminal ?? null;
+  // A terminal the phone opened has no coding session: no row of the list is on it.
+  const row = coding.sessions.find((one) => one.terminal === terminal) ?? null;
   const foreground = useForeground();
   const view = useTerminal(foreground ? terminal : null);
-  const gone =
-    view.status === "gone" ||
-    (opened === null && coding.status === "ready" && row === null);
+  const gone = view.status === "gone";
   const screen = view.screen;
   const typing = useRef<ComponentRef<typeof TextInput>>(null);
 
@@ -140,7 +130,7 @@ export function TerminalView({
       </NoticeLine>
     );
   } else if (view.input) {
-    bottom = <Typing session={session} send={view.send} input={typing} />;
+    bottom = <Typing session={terminal} send={view.send} input={typing} />;
   } else if (screen !== null) {
     bottom = (
       <NoticeLine icon={KeyboardOff}>{t("mobile.terminal.notice.typing-off")}</NoticeLine>

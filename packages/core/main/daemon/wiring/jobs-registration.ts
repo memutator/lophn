@@ -132,8 +132,6 @@ function eventPolicyOf(holder: {
       );
     },
     drivenSession(session) {
-      // 터미널 탭의 coding agent는 사람이 연 것이다.
-      if (session.startsWith("term:")) return false;
       const row = sql.get(
         "SELECT spawned_by, called_from_kind FROM sessions WHERE id = ?",
         [session],

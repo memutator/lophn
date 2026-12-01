@@ -542,12 +542,17 @@ function useSource(target: ConversationTarget | CodingTarget): AgentTabSource {
   );
   const codingSource = useMemo(
     () => (chat === null ? null : coding.source(chat)),
-    [coding, chat?.session, chat?.coding.harness, chat?.coding.cwd],
+    [coding, chat?.terminal, chat?.coding.harness, chat?.coding.cwd],
   );
   return (lophnSource ?? codingSource)!;
 }
 
 const SESSION_ID = idSchema("ses");
+const TERMINAL_ID = /^trm_[A-Za-z0-9_-]+$/;
+
+/** The id a conversation is read and sent by: a lophn session, or the terminal tab of a coding session (its chat's address). */
+export const conversationIdOf = (target: ConversationTarget | CodingTarget): string =>
+  "coding" in target ? target.terminal : target.session;
 
 // What a conversation reads when its session id is not one: every read and action answers not_found without a call, so
 // a bad id never reaches the core (the watch side is dropped by the connection).
@@ -562,9 +567,9 @@ const NO_SESSION = new Proxy({} as AgentTabSource, {
 export function useConversation(
   target: ConversationTarget | CodingTarget,
 ): Conversation {
-  const { session } = target;
+  const session = conversationIdOf(target);
   const real = useSource(target);
-  const source = SESSION_ID.safeParse(session).success ? real : NO_SESSION;
+  const source = ("coding" in target ? TERMINAL_ID.test(session) : SESSION_ID.safeParse(session).success) ? real : NO_SESSION;
   const data = useAgentTabData(source, session);
   const approval = data.thread?.pending.approval ?? null;
   const asked = data.thread?.pending.questions ?? null;
@@ -599,7 +604,6 @@ export function useConversation(
         ? Promise.resolve({ ok: false, code: "not_found" })
         : source.act(session, {
             type: "decide",
-            session,
             request: approval.id,
             choice: decideChoiceOf(choice, reason),
           }),

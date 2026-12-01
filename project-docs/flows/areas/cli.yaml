@@ -328,7 +328,7 @@ flows:
     outcomes:
       - id: terminal-tab
         code: forbidden
-        when: "lophn의 터미널 탭 안이다(LOPHN_SESSION_ID가 term:으로 시작). 그 탭은 사람 token을 받아 거기서 도는 coding agent와 사람을 가릴 수 없다. core에 붙기 전에 끝나고 Settings › Remote나 lophn 밖의 터미널(SSH)을 말한다"
+        when: "lophn의 터미널 탭 안이다(env LOPHN_TERMINAL이 있다). 그 탭은 사람 token을 받아 거기서 도는 coding agent와 사람을 가릴 수 없다. core에 붙기 전에 끝나고 Settings › Remote나 lophn 밖의 터미널(SSH)을 말한다"
         observe: ["response"]
       - id: joined
         when: "초대한 컴퓨터에 닿아 서로의 항목에 서명했다"
@@ -369,7 +369,7 @@ flows:
     outcomes:
       - id: terminal-tab
         code: forbidden
-        when: "lophn의 터미널 탭 안이다(LOPHN_SESSION_ID가 term:으로 시작). 그 탭은 사람 token을 받아 거기서 도는 coding agent와 사람을 가릴 수 없다. core에 붙기 전에 끝나고 Settings › Remote나 lophn 밖의 터미널(SSH)을 말한다"
+        when: "lophn의 터미널 탭 안이다(env LOPHN_TERMINAL이 있다). 그 탭은 사람 token을 받아 거기서 도는 coding agent와 사람을 가릴 수 없다. core에 붙기 전에 끝나고 Settings › Remote나 lophn 밖의 터미널(SSH)을 말한다"
         observe: ["response"]
       - id: invited
         observe: ["response"]
@@ -393,7 +393,7 @@ flows:
     outcomes:
       - id: terminal-tab
         code: forbidden
-        when: "lophn의 터미널 탭 안이다(LOPHN_SESSION_ID가 term:으로 시작). 그 탭은 사람 token을 받아 거기서 도는 coding agent와 사람을 가릴 수 없다. core에 붙기 전에 끝나고 Settings › Remote나 lophn 밖의 터미널(SSH)을 말한다"
+        when: "lophn의 터미널 탭 안이다(env LOPHN_TERMINAL이 있다). 그 탭은 사람 token을 받아 거기서 도는 coding agent와 사람을 가릴 수 없다. core에 붙기 전에 끝나고 Settings › Remote나 lophn 밖의 터미널(SSH)을 말한다"
         observe: ["response"]
       - id: removed
         observe: ["response"]
@@ -421,7 +421,7 @@ flows:
     outcomes:
       - id: terminal-tab
         code: forbidden
-        when: "lophn의 터미널 탭 안이다(LOPHN_SESSION_ID가 term:으로 시작). 그 탭은 사람 token을 받아 거기서 도는 coding agent와 사람을 가릴 수 없다. core에 붙기 전에 끝나고 Settings › Remote나 lophn 밖의 터미널(SSH)을 말한다"
+        when: "lophn의 터미널 탭 안이다(env LOPHN_TERMINAL이 있다). 그 탭은 사람 token을 받아 거기서 도는 coding agent와 사람을 가릴 수 없다. core에 붙기 전에 끝나고 Settings › Remote나 lophn 밖의 터미널(SSH)을 말한다"
         observe: ["response"]
       - id: changed
         observe: ["response"]
@@ -487,7 +487,7 @@ flows:
     code:
       - packages/cli/commands/ui.ts
     steps:
-      - "대화를 고른다: lophn tool이 부르면 그 tool call의 session, binary면 env LOPHN_SESSION_ID가 term:<터미널>일 때 그 탭의 GUI 대화, ses_...일 때 그 session이다"
+      - "대화를 고른다: lophn tool이 부르면 그 tool call의 session, binary면 env LOPHN_TERMINAL(trm_...)이 있을 때 그 탭의 GUI 화면(terminal 주소), LOPHN_SESSION_ID가 ses_...일 때 그 session이다"
       - "고르지 못하면(env 없음, lophn 밖 터미널) route를 부르지 않고 invalid_input으로 lophn 대화에서만 된다고 알린다"
       - "ui_surfaces/show나 update route를 그 session으로 부르고 surface_id와 revision을 돌려준다"
     outcomes:

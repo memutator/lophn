@@ -156,8 +156,9 @@ export type TerminalSignal = {
   active_ms: number | null;
 };
 
+// 터미널 탭에서 도는 coding agent의 attention 열쇠는 그 탭(`trm_`)이다.
 export const terminalSession = (signal: { terminal_ref: string }): string =>
-  `term:${signal.terminal_ref}`;
+  signal.terminal_ref;
 
 // 터미널은 agent 이름이 없고 harness가 이름 구실을 한다.
 export function signalCause(signal: TerminalSignal): Cause | null {
@@ -200,7 +201,7 @@ export function acpTurnEndKind(
       : null;
 }
 
-// GUI 탭 coding session의 `AcpUpdated`를 push 계기로 바꾼다. 참조는 터미널 탭(`term:<탭>`)이다.
+// GUI 탭 coding session의 `AcpUpdated`를 push 계기로 바꾼다. 참조는 터미널 탭(`trm_…`)이다.
 export function codingAcpCauseOf(
   update: AcpUpdate,
   info: CodingSessionInfo,

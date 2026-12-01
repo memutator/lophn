@@ -70,7 +70,7 @@ export function createAppAgent(deps: AppAgentDeps) {
     rewatch(entry.machine);
   }
 
-  /** session이 이 view의 앱이 보는 lophn·harness session이면 undefined, 아니면 돌려줄 실패다. 없는 session과 안 보이는 session은 같다. */
+  /** session이 이 view의 앱이 보는 session(lophn 대화나 coding 대화)이면 undefined, 아니면 돌려줄 실패다. 없는 session과 안 보이는 session은 같다. */
   async function check(
     view: BoundView,
     session: unknown,
@@ -101,8 +101,7 @@ export function createAppAgent(deps: AppAgentDeps) {
     }
     const sessions = record(listed.value)?.sessions;
     const found = Array.isArray(sessions) ? record(sessions[0]) : undefined;
-    // 터미널 coding agent는 ACP session이 아니다(`term:` 탭).
-    if (found === undefined || found.kind === "terminal") return NOT_YOURS;
+    if (found === undefined) return NOT_YOURS;
     remember(view, session);
     return undefined;
   }

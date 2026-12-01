@@ -58,7 +58,7 @@ export type TabHeadEvent =
 
 /**
  * 앱 화면이 agent session과 ACP로 이야기하는 길. 붙을 수 있는 session은 이 앱이 보는 session(이 앱 workspace에서 call로 닿을 수 있는
- * workspace의 lophn·harness session, 터미널 탭 `term:`은 아님)이고 아니면 모두 `forbidden`이다. `send`는 ACP 입력 `send`·`stop`·`answer`·`rename`만 받고 나머지(승인 `decide` 등)는 `forbidden`이다. 값은 protocol/acp의 `AcpState`·`AcpUpdate`·`AcpInput`이다. 이 entry가 그 type을 import하면 shell main의
+ * workspace의 lophn 대화와 coding agent 대화. 대화는 기록 `ses_` 하나다)이고 아니면 모두 `forbidden`이다. `send`는 ACP 입력 `send`·`stop`·`answer`·`rename`만 받고 나머지(승인 `decide` 등)는 `forbidden`이다. 값은 protocol/acp의 `AcpState`·`AcpUpdate`·`AcpInput`이다. 이 entry가 그 type을 import하면 shell main의
  * tsconfig.json(noUncheckedIndexedAccess)이 `base/mod.ts`까지 읽어 깨지므로 type 인자로 두고, 쓰는 쪽(SDK)이 채운다.
  */
 export type LophnAppAgent<

@@ -115,7 +115,7 @@ export const sessionSnapshotsWiring: WiringFactory = () => {
             : sessions.flatMap((id) => loadSession(lookup, id) ?? []);
         for (const row of lophn) {
           // GUI 탭의 팀원 session은 그 탭이 화면의 자리다(`hidingSessions`).
-          if (row.harness_gui) continue;
+          if (row.in_tab) continue;
           // 다른 컴퓨터에서 도는 팀원의 자리: turn과 기다림은 그 컴퓨터에 있다. 자리의 상태는 spawn call의 배달이다.
           if (row.runs_on !== null) {
             const delivery = memberDeliveryOf(lookup, row.id as Id<"ses">);

@@ -1,16 +1,19 @@
 // session lifecycle의 값 모양이다. protocol/lophn-agent/session-lifecycle.ts의 `SessionInfo`·`SessionFilter`와 ReadSessionStatus 출력의 사본이다
 // (SDK는 zod를 import하지 않는다). 필드가 바뀌면 같이 바꾼다.
 
-export type SessionKind = "lophn" | "harness" | "terminal";
+export type SessionKind = "lophn" | "coding";
 export type SessionState = "running" | "waiting" | "idle" | "unknown";
 
 export type SessionInfo = {
-  /** lophn·harness session은 `ses_…`, 터미널 coding agent는 `term:<탭>`이다. */
+  /** 대화 하나의 기록 id(`ses_…`)다. lophn 대화도 coding agent 대화도 같다. */
   session: string;
   kind: SessionKind;
-  /** lophn·harness session의 agent. terminal은 null이다. */
-  agent: { handle: string; name: string; runtime: string } | null;
+  /** 그 대화의 agent. coding 대화는 내장 coding agent나 custom harness agent다. */
+  agent: { handle: string; name: string; runtime: string };
+  /** coding 대화의 harness(`claude`, `codex`, …). lophn 대화는 null이다. */
   harness: string | null;
+  /** coding 대화의 지금 harness session id. 아직 모르면 null이고 lophn 대화도 null이다. */
+  harness_session: string | null;
   /** home이면 null이다. */
   workspace: { kind: "project" | "app"; id: string } | null;
   title: string | null;
@@ -22,14 +25,12 @@ export type SessionInfo = {
   /** session이 일하는 기본 폴더와 workspace 폴더 목록. */
   cwd: string | null;
   folders: string[];
-  /** terminal session만. shell_pid는 PTY shell의 pid이고 CLI 자신의 pid가 아니다. */
+  /** 이 대화가 지금 묶인 터미널 탭. 묶인 탭이 없으면 null이다. tab의 process는 환경 표지 `LOPHN_TERMINAL=<tab>`이다. shell_pid는 PTY shell의 pid이고 CLI 자신의 pid가 아니다. */
   terminal: {
-    harness: string;
-    cli_session: string | null;
     tab: string;
     shell_pid: number | null;
   } | null;
-  /** workflow step이 넘겼거나 그 세션이 spawn으로 연 자식 세션이면 소속 workflow와 step. 아니면 null이다. GUI 탭 세션은 terminal 세션으로 나타나며 null이다. */
+  /** workflow step이 넘겼거나 그 세션이 spawn으로 연 자식 세션이면 소속 workflow와 step. 아니면 null이다. */
   workflow?: {
     project: string;
     workflow: string;

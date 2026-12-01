@@ -30,11 +30,11 @@ interface GuiSourceDeps {
     readonly agentName?: string;
   };
   /**
-   * snapshot에 갱신을 접은 값. `session`은 이 화면이 쓰는 session id(`ses_…`)다. `changed`는 snapshot이 상태를 통째로
-   * 갈아 끼웠을 때 부른다.
+   * snapshot에 갱신을 접은 값. `terminal`은 이 화면이 쓰는 주소(탭 `trm_…`)이고 화면은 이것을 session id처럼 쓴다. `changed`는
+   * snapshot이 상태를 통째로 갈아 끼웠을 때 부른다.
    */
   readonly feed: {
-    readonly session: string;
+    readonly terminal: string;
     state(): AcpState;
     changed(listener: () => void): () => void;
   };
@@ -63,7 +63,7 @@ const none = () => Promise.resolve(UNAVAILABLE);
 
 export function guiAgentTabSource(deps: GuiSourceDeps): AgentTabSource {
   const { info, feed } = deps;
-  const session = feed.session;
+  const session = feed.terminal;
   const label = info.agentName ?? info.label;
   const vendor = harnessVendorOf(info.harness);
   // harness GUI는 lophn session이 아니라 agent id를 쓰는 곳이 없다. 자리표시로 Home lophn을 둔다(자리가 project라 어떤 lophn session과도 겹치지 않는다).
@@ -135,7 +135,6 @@ export function guiAgentTabSource(deps: GuiSourceDeps): AgentTabSource {
     send: (input) =>
       send({
         type: "send",
-        session,
         id: input.id,
         key: input.key,
         content: [...input.content],
@@ -144,14 +143,12 @@ export function guiAgentTabSource(deps: GuiSourceDeps): AgentTabSource {
           ? {}
           : { ui_action: input.ui_action }),
       }),
-    sendQueuedNow: (message) => send({ type: "send_queued", session, message }),
-    removeQueued: (message) =>
-      send({ type: "remove_queued", session, message }),
+    sendQueuedNow: (message) => send({ type: "send_queued", message }),
+    removeQueued: (message) => send({ type: "remove_queued", message }),
     // 글이 아닌 block은 남기되 지운 내용 칩의 resource는 뺀다.
     editQueued: (message, text, mentions) =>
       send({
         type: "edit_queued",
-        session,
         message,
         content: editedQueuedBlocks(
           feed.state().queued.find((item) => item.id === message)?.content ??
@@ -161,13 +158,12 @@ export function guiAgentTabSource(deps: GuiSourceDeps): AgentTabSource {
         ),
       }),
     moveQueued: (message, direction) =>
-      send({ type: "move_queued", session, message, direction }),
-    stop: (turn, key) => send({ type: "stop", session, turn, key }),
-    retryTurn: (turn) => send({ type: "retry", session, turn }),
+      send({ type: "move_queued", message, direction }),
+    stop: (turn, key) => send({ type: "stop", turn, key }),
+    retryTurn: (turn) => send({ type: "retry", turn }),
     answerQuestions: (input) =>
       send({
         type: "answer",
-        session,
         tool_call: input.toolCall,
         answers: input.answers.map((one) => ({
           question: one.question,

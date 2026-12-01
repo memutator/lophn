@@ -99,6 +99,7 @@ function setup(options?: {
   };
 
   const members: HarnessMembers = {
+    onQueueCount: () => () => {},
     link: async (session, cli) => {
       boundSessions.push({ session, cli });
       info.cli_session = cli;

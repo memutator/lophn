@@ -33,8 +33,8 @@ function setup() {
     ["ses_mine", { kind: "lophn" }],
     // 다른 workspace의 session도 call 정책이 허락하면 보인다(같은 workspace만이 아니다).
     ["ses_project", { kind: "lophn" }],
-    ["ses_harness", { kind: "harness" }],
-    ["term:tab", { kind: "terminal" }],
+    // 터미널 탭에서 사람이 쓰는 coding 대화도 기록 하나로 보인다.
+    ["ses_coding", { kind: "coding" }],
   ]);
   const routes: string[] = [];
   const sentBodies: unknown[] = [];
@@ -78,10 +78,10 @@ function setup() {
   return { agent, routes, pushed, sentBodies, watches, calledOn };
 }
 
-test("앱 view는 core가 안 보인다고 한 session과 터미널 탭을 읽지도 보내지도 못하고, 보이는 session은 workspace와 상관없이 붙는다", async () => {
+test("앱 view는 core가 안 보인다고 한 session을 읽지도 보내지도 못하고, 보이는 session은 workspace와 상관없이 붙는다", async () => {
   const { agent, routes } = setup();
   const mine = view("v1", APP);
-  for (const session of ["ses_private", "term:tab", "ses_nope"]) {
+  for (const session of ["ses_private", "ses_nope"]) {
     const read = await agent.snapshot(mine, { session });
     assert.deepEqual(read.ok === false && read.error.code, "forbidden");
     const sent = await agent.send(mine, {
@@ -94,7 +94,7 @@ test("앱 view는 core가 안 보인다고 한 session과 터미널 탭을 읽�
   }
   assert.equal(routes.includes("acp/snapshot"), false);
   assert.equal(routes.includes("acp/send"), false);
-  for (const session of ["ses_mine", "ses_project", "ses_harness"]) {
+  for (const session of ["ses_mine", "ses_project", "ses_coding"]) {
     assert.equal((await agent.snapshot(mine, { session })).ok, true);
   }
 });

@@ -940,7 +940,7 @@ export function createTabHandlers(deps: TabDeps) {
         return err({ code: "forbidden", message: NOT_BELOW });
       }
       // GUI 탭 팀원의 turn은 그 터미널 탭의 coding agent가 돌려 lophn browser·terminal을 쓰지 않는다.
-      if (row.harness_gui) return err({ code: "conflict", message: NO_TABS });
+      if (row.in_tab) return err({ code: "conflict", message: NO_TABS });
       // 다른 컴퓨터에서 도는 팀원의 자리도 이 컴퓨터의 browser·terminal을 쓰지 않는다.
       if (row.runs_on !== null) {
         return err({ code: "conflict", message: ELSEWHERE });
@@ -1562,7 +1562,9 @@ export const hostQueueWiring: WiringFactory = () => {
       tabs = handlers;
       ctx.bus.subscribe([{ types: ["SessionEnded"] }], {
         send(event) {
-          if ("session" in event) handlers.ended(event.session);
+          if ("session" in event && event.session !== undefined) {
+            handlers.ended(event.session);
+          }
         },
         close() {},
       });

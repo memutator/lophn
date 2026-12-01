@@ -69,7 +69,7 @@ function codingSession(
     state: "running",
     view: "gui",
     handoff: "restart",
-    cli_session: null,
+    harness_session: null,
     last_active_at: null,
     switch: null,
     workflow_origin: origin("research-antigravity"),

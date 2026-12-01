@@ -72,7 +72,6 @@ test("승인·질문 대기와 app이 연 session의 끝은 unseen을 세우지 
 });
 
 test("GUI 탭 coding session의 승인·질문 AcpUpdated는 push를 보내고 TUI hook과 겹치지 않으며 unseen을 맞춘다", async () => {
-  const GUI_SESSION = "ses_01h455vb4pex5v6nkc6gd5f010";
   const GUI_TERMINAL = "trm_01h455vb4pex5v6nkc6gd5f010";
   const TUI_TERMINAL = "trm_01h455vb4pex5v6nkc6gd5f011";
   const clock = manualClock(1_700_000_000_000);
@@ -82,8 +81,8 @@ test("GUI 탭 coding session의 승인·질문 AcpUpdated는 push를 보내고 T
   const attention = createAttention({
     clock,
     lookup: async () => null,
-    codingSession: (session) =>
-      guiActive && session === GUI_SESSION
+    codingSession: (terminal) =>
+      guiActive && terminal === GUI_TERMINAL
         ? {
             terminal_ref: GUI_TERMINAL,
             harness: "claude",
@@ -118,17 +117,21 @@ test("GUI 탭 coding session의 승인·질문 AcpUpdated는 push를 보내고 T
     },
   });
 
-  const acpEvent = (session: string, update: unknown) =>
+  const acpEvent = (
+    address: { terminal: string } | { session: string },
+    update: unknown,
+  ) =>
     attention.event({
       type: "AcpUpdated",
-      session,
+      ...address,
       subject: null,
       at: clock.now(),
-      payload: { session, update },
+      payload: { ...address, update },
     } as unknown as BusEvent);
+  const gui = { terminal: GUI_TERMINAL };
 
-  // 1) GUI 탭 승인 열림 -> term:<탭>으로 needs-you high push.
-  await acpEvent(GUI_SESSION, {
+  // 1) GUI 탭 승인 열림 -> 탭(trm_)이 열쇠인 needs-you high push. 탭은 폰이 열 대화가 아니라 Inbox로 간다.
+  await acpEvent(gui, {
     type: "approval_opened",
     approval: {
       id: "apr_1",
@@ -142,20 +145,16 @@ test("GUI 탭 coding session의 승인·질문 AcpUpdated는 push를 보내고 T
   assert.equal(pushed[0]!.priority, "high");
   assert.equal(pushed[0]!.title, "Fix bug is waiting for you");
   assert.equal(pushed[0]!.body, "claude asks for approval.");
-  assert.deepEqual(pushed[0]!.data, {
-    host: "host-key",
-    kind: "session",
-    session: `term:${GUI_TERMINAL}`,
-  });
+  assert.deepEqual(pushed[0]!.data, { host: "host-key", kind: "inbox" });
 
   // 2) GUI 탭 질문과 subagent(child_update) 승인도 push를 보낸다.
-  await acpEvent(GUI_SESSION, {
+  await acpEvent(gui, {
     type: "question_asked",
     group: "grp_1",
     tool_call: "tcl_1",
     questions: null,
   });
-  await acpEvent(GUI_SESSION, {
+  await acpEvent(gui, {
     type: "child_update",
     child: "child_1",
     update: {
@@ -173,15 +172,18 @@ test("GUI 탭 coding session의 승인·질문 AcpUpdated는 push를 보내고 T
   assert.equal(pushed[2]!.title, "Fix bug is waiting for you");
 
   // 3) lophn session의 AcpUpdated(codingSession이 null)는 중복 push하지 않는다.
-  await acpEvent("ses_01h455vb4pex5v6nkc6gd5f099", {
-    type: "approval_opened",
-    approval: {
-      id: "apr_3",
-      subject: { kind: "shell", command: "ls" },
-      choices: ["once", "reject"],
-      always_patterns: [],
+  await acpEvent(
+    { session: "ses_01h455vb4pex5v6nkc6gd5f099" },
+    {
+      type: "approval_opened",
+      approval: {
+        id: "apr_3",
+        subject: { kind: "shell", command: "ls" },
+        choices: ["once", "reject"],
+        always_patterns: [],
+      },
     },
-  });
+  );
   assert.equal(pushed.length, 3);
 
   // 4) GUI view인 동안 같은 터미널의 hook waiting signal은 중복 push하지 않고, TUI 터미널은 그대로 push한다.
@@ -203,7 +205,7 @@ test("GUI 탭 coding session의 승인·질문 AcpUpdated는 push를 보내고 T
   assert.equal(pushed.length, 4);
 
   // 5) GUI 탭의 turn_ended는 unseen을 세우고, turn_started는 지운다.
-  await acpEvent(GUI_SESSION, {
+  await acpEvent(gui, {
     type: "turn_ended",
     turn: "trn_1",
     at: clock.now(),
@@ -215,9 +217,9 @@ test("GUI 탭 coding session의 승인·질문 AcpUpdated는 push를 보내고 T
   });
   assert.deepEqual(
     attention.unseenList().map((item) => item.session),
-    [`term:${GUI_TERMINAL}`],
+    [GUI_TERMINAL],
   );
-  await acpEvent(GUI_SESSION, {
+  await acpEvent(gui, {
     type: "turn_started",
     turn: "trn_2",
     at: clock.now(),
@@ -226,7 +228,7 @@ test("GUI 탭 coding session의 승인·질문 AcpUpdated는 push를 보내고 T
 
   // 6) desktop이 앞에 있으면 quiet_when_present 규칙이 GUI 탭 승인에도 똑같이 적용된다.
   attention.report("user", { focused: true, idle_ms: 0, looking: [] });
-  await acpEvent(GUI_SESSION, {
+  await acpEvent(gui, {
     type: "approval_opened",
     approval: {
       id: "apr_4",
@@ -240,7 +242,7 @@ test("GUI 탭 coding session의 승인·질문 AcpUpdated는 push를 보내고 T
   // 7) TUI view로 전환된 뒤에는 background handle의 AcpUpdated는 무시된다.
   attention.report("user", { focused: false, idle_ms: 0, looking: [] });
   guiActive = false;
-  await acpEvent(GUI_SESSION, {
+  await acpEvent(gui, {
     type: "approval_opened",
     approval: {
       id: "apr_5",

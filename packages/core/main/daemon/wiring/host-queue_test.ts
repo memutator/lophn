@@ -62,7 +62,7 @@ const rows: Record<string, Partial<AgentSessionRow>> = {
   [id("ses", 9)]: {
     spawned_by: id("ses", 5),
     lifecycle: "open",
-    harness_gui: true,
+    in_tab: true,
   },
   [id("ses", 10)]: { spawned_by: id("ses", 5), lifecycle: "archived" },
   [id("ses", 11)]: { spawned_by: null, lifecycle: "open" },

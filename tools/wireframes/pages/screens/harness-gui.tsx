@@ -31,7 +31,7 @@ import {
   wait,
 } from "../../mock/drive.ts";
 import {
-  FAKE_CODING_SESSION,
+  FAKE_CODING_TERMINAL,
   type FakeTerminalCore,
   fakeTerminalCore,
 } from "../../mock/fake-terminal.ts";
@@ -592,10 +592,10 @@ function fakeCore(
     state = reduceAcp(state, update);
     core.emit({
       type: "AcpUpdated",
-      session: FAKE_CODING_SESSION,
+      terminal: FAKE_CODING_TERMINAL,
       subject: null,
       at: at(30),
-      payload: { session: FAKE_CODING_SESSION, update },
+      payload: { terminal: FAKE_CODING_TERMINAL, update },
     } as BusEvent);
   };
   const send = (input: Record<string, unknown>) => {
@@ -888,10 +888,10 @@ function perfCore(turns: number): FakeTerminalCore {
       for (const update of updates) {
         core.emit({
           type: "AcpUpdated",
-          session: FAKE_CODING_SESSION,
+          terminal: FAKE_CODING_TERMINAL,
           subject: null,
           at: at(30),
-          payload: { session: FAKE_CODING_SESSION, update },
+          payload: { terminal: FAKE_CODING_TERMINAL, update },
         } as BusEvent);
       }
     },

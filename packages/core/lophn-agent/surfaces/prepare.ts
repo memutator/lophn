@@ -46,7 +46,7 @@ import { latestSurface } from "./store.ts";
 
 // `ShowSurface`·`UpdateSurface`가 writer에 가기 전의 길이다. 입력을 지금의 redaction으로 바꾸고, 마지막 판에 접어 검사하고,
 // 저장될 본문 bytes를 blob으로 준비한다(writer command가 같은 값에서 같은 bytes를 다시 만든다). harness GUI 탭의
-// session은 ledger에 없어 검사한 판을 port로 handle에 넘기고 끝난다.
+// 화면(`terminal`)은 ledger에 없어 검사한 판을 port로 handle에 넘기고 끝난다.
 
 export type SurfaceDeps = {
   // ledger를 읽기 전용으로 짧게 열어 읽는다.
@@ -91,14 +91,6 @@ export async function prepareSurface(
     "surface_id" in input ? input.surface_id : showSurfaceId(input);
   const redact = bodyTextRedactor(deps.known?.());
 
-  const inLedger = deps.snapshot(
-    ({ sql }) =>
-      sql.get("select 1 as found from sessions where id = ?", [
-        input.session,
-      ]) !== undefined,
-  );
-  if (!inLedger.ok) return inLedger;
-
   // 접기의 base와 redaction을 거친 입력. 접은 결과가 두 길 모두에 쓰인다.
   const redacted = (base: SurfaceBase | null, catalogs: readonly Catalog[]) => {
     const safe =
@@ -125,9 +117,11 @@ export async function prepareSurface(
     );
   };
 
-  if (!inLedger.value) {
+  // 탭(`terminal`)으로 부르면 그 탭의 GUI 화면(handle)이고, 기록(`session`)으로 부르면 ledger다.
+  if (input.terminal !== undefined) {
+    const terminal = input.terminal;
     const caller = parseActor(ctx.actor);
-    const latest = deps.gui.latest(input.session, surfaceId ?? "");
+    const latest = deps.gui.latest(terminal, surfaceId ?? "");
     if (latest === undefined) {
       return reject(
         "not_found",
@@ -137,7 +131,7 @@ export async function prepareSurface(
     if (
       (caller?.kind !== "agent" && caller?.kind !== "user") ||
       !deps.gui.allowed(
-        input.session,
+        terminal,
         caller.kind === "agent"
           ? { kind: "agent", id: caller.id }
           : { kind: "user" },
@@ -145,7 +139,8 @@ export async function prepareSurface(
     ) {
       return reject("forbidden", "this conversation takes no surface from you");
     }
-    const apps = await deps.appCatalogs(input.session);
+    const record = deps.gui.recordOf(terminal);
+    const apps = record === null ? ok([]) : await deps.appCatalogs(record);
     if (!apps.ok) return apps;
     const catalogs = [KIT_CATALOG, ...apps.value];
     const base =
@@ -155,7 +150,7 @@ export async function prepareSurface(
     // 그 탭의 그림은 메시지 blob이 아니라 `images`를 넘기지 않는다(화면이 한 줄로 그린다).
     const next = nextSurface(safe.value, base, catalogs);
     if (!next.ok) return next;
-    const posted = await deps.gui.post(input.session, next.value);
+    const posted = await deps.gui.post(terminal, next.value);
     if (!posted.ok) return posted;
     return ok({
       via: "gui",
@@ -167,14 +162,18 @@ export async function prepareSurface(
     });
   }
 
-  const allowed = ledgerActorAllowed(ctx.actor, input.session);
+  const session = input.session;
+  if (session === undefined) {
+    return reject("invalid_input", "a surface needs a session or a terminal");
+  }
+  const allowed = ledgerActorAllowed(ctx.actor, session);
   if (!allowed.ok) return allowed;
-  const apps = await deps.appCatalogs(input.session);
+  const apps = await deps.appCatalogs(session);
   if (!apps.ok) return apps;
   const catalogs = [KIT_CATALOG, ...apps.value];
   const read = deps.snapshot(({ sql }) => {
     const last =
-      surfaceId === null ? null : latestSurface(sql, input.session, surfaceId);
+      surfaceId === null ? null : latestSurface(sql, session, surfaceId);
     if (last?.invalid === true) {
       return reject("conflict", "the surface was hidden by a rewind");
     }
@@ -183,7 +182,7 @@ export async function prepareSurface(
     const safe = redacted(base, catalogs);
     if (!safe.ok) return safe;
     const next = nextSurface(safe.value, base, catalogs, (hash) =>
-      imageReferenced(sql, input.session, hash),
+      imageReferenced(sql, session, hash),
     );
     return next.ok ? ok({ input: safe.value, next: next.value }) : next;
   });

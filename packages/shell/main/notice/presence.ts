@@ -7,7 +7,7 @@ export const PRESENCE_INTERVAL_MS = 30_000;
 export type PresenceView = {
   /** lophn 창에 focus가 있다. */
   focused: boolean;
-  /** focus를 가진 창에 보이는 session과 터미널(`term:<탭>`). */
+  /** focus를 가진 창에 보이는 session과 터미널(`trm_…` 탭). */
   looking: string[];
 };
 

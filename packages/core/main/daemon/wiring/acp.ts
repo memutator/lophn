@@ -2,11 +2,12 @@
 // 여기서는 Bus의 agent event를 ACP 갱신으로 바꿔 내고(`acpUpdatesOf`), 항목이 대화에 들 때 session 순번을
 // 저장하며(`AllocateAcpItems`), rewind가 끝나면 숨긴 구간을 낸다. event를 하나씩 차례로 처리해 갱신 순서가 event 순서다.
 // 화면의 대화 조작은 `AcpSend` 하나로 받아 지금 route로 보낸다(`acp-send.ts`).
-// 터미널 coding agent(harness GUI handle)의 session은 ledger에 없다. snapshot과 입력은 core의 GUI handle(`ctx.terminalAgents`)이 맡는다.
+// 터미널 탭(`terminal`)의 GUI 화면은 ledger에 없다. snapshot과 입력은 core의 GUI handle(`ctx.terminalAgents`)이 맡는다. 기록(`session`)은
+// 늘 ledger다.
 import process from "node:process";
 import { createIdSource, err, ok, type Result } from "../../../../base/mod.ts";
 import {
-  type AcpInput,
+  type AcpSendInput,
   type AcpUpdate,
   acpCoreApprovalChoices,
   acpDraft,
@@ -459,10 +460,16 @@ export const acpWiring: WiringFactory = () => {
           [
             key(acpSend),
             async (who, body) => {
-              const input = body as AcpInput;
-              // 터미널 coding agent의 대화는 ledger에 없다. 기기 입력의 권한 범위를 먼저 보고 GUI handle에 넘긴다.
+              const input = body as AcpSendInput;
+              // 탭(`terminal`)의 GUI 화면은 handle이 대화를 쥔다(ledger에 없다). 기기 입력의 권한 범위를 먼저 보고 handle에 넘긴다.
               const coding = ctx.terminalAgents.coding;
-              if (coding.has(input.session)) {
+              if ("terminal" in input) {
+                if (!coding.has(input.terminal)) {
+                  return err({
+                    code: "not_found",
+                    message: "no coding agent chat is open in that terminal",
+                  });
+                }
                 const allowed = checkCodingInputScope(
                   who,
                   input,
@@ -484,10 +491,15 @@ export const acpWiring: WiringFactory = () => {
               if (!parsed.success) {
                 return err({ code: "invalid_input", message: "invalid input" });
               }
-              const coding = ctx.terminalAgents.coding.snapshot(
-                parsed.data.session,
-              );
-              if (coding !== undefined) return coding;
+              if ("terminal" in parsed.data) {
+                return (
+                  ctx.terminalAgents.coding.snapshot(parsed.data.terminal) ??
+                  err({
+                    code: "not_found",
+                    message: "no coding agent chat is open in that terminal",
+                  })
+                );
+              }
               return await snapshot(parsed.data.session, who);
             })
             .set(key(acpDraft), async (who, input) => {

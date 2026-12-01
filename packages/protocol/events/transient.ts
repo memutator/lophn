@@ -8,6 +8,7 @@ import { appViewEventPayloadSchema } from "../apps/views.ts";
 import { jsonValueSchema } from "../base/json-values.ts";
 import { hookResultSchema } from "../coding-agent/coding-agents.ts";
 import {
+  terminalRefSchema,
   terminalOutputSchema,
   terminalProjectSchema,
   terminalRuntimeSchema,
@@ -183,8 +184,8 @@ const appViewEvent = defineTransientEvent("AppViewEvent", {
   payload: appViewEventPayloadSchema,
 });
 
-// ACP 갱신 하나. envelope의 session이 구독 조건(`{session}`)에 걸린다. 화면은 그 session의 갱신을 `reduceAcp`로 접는다.
-// payload의 session은 앱 화면으로 가는 IPC 값(`{session, update}`)이 그대로 쓴다.
+// ACP 갱신 하나. envelope의 session(기록)이나 terminal(탭)이 구독 조건(`{session}`, `{terminal}`)에 걸린다. 화면은 그 대화의 갱신을
+// `reduceAcp`로 접는다. payload의 주소는 envelope과 같고, 앱 화면으로 가는 IPC 값(`{session, update}`)이 그대로 쓴다.
 const acpUpdated = defineTransientEvent("AcpUpdated", {
   subject: z.null(),
   payload: acpUpdatedPayloadSchema,
@@ -342,8 +343,10 @@ const worktreeStatusChanged = defineTransientEvent("WorktreeStatusChanged", {
 });
 
 export const transientEventSchema = z.discriminatedUnion("type", [
+  // 기록(`session`)이나 탭(`terminal`) 하나의 것이다(payload의 주소와 같다).
   transientEventEnvelopeSchema(acpUpdated).extend({
-    session: idSchema("ses"),
+    session: idSchema("ses").optional(),
+    terminal: terminalRefSchema.optional(),
   }),
   transientEventEnvelopeSchema(appViewChanged),
   transientEventEnvelopeSchema(objectRemoved),

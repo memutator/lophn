@@ -8,6 +8,11 @@ import type { SchemaStep } from "../../../protocol/server/mod.ts";
 // 붙어야 해서(schema-steps.lock.json) WIRINGS 맨 뒤 wiring의 schemaStepsAfterTeams 끝에서 잇는다.
 export const AGENT_SESSION_SCHEMA_STEP_ID = "lophn-agent.sessions.harness-ids";
 
+// `harness_gui`는 GUI 화면(`gui`)이 아니라 "이 기록의 turn을 어디서 도나"를 말한다: 1이면 터미널 탭(TUI·GUI 화면)이고 0이면 터미널 없는 background
+// 실행이다. 대화의 주소가 탭(`trm_`)과 기록(`ses_`)으로 갈린 뒤라 이름을 그 뜻으로 바꾼다. 표를 다시 짓지 않고 칸 이름만 바꾸며 SQLite가
+// trigger·check의 이름도 따라 바꾼다.
+export const SESSION_IN_TAB_SCHEMA_STEP_ID = "lophn-agent.sessions.in-tab";
+
 export const agentSessionSchemaSteps: readonly SchemaStep[] = [
   {
     id: AGENT_SESSION_SCHEMA_STEP_ID,
@@ -137,5 +142,9 @@ begin
   select raise(abort, 'session worktree_id is immutable');
 end;
 create index sessions_recent on sessions (project, last_at) where last_at is not null;`,
+  },
+  {
+    id: SESSION_IN_TAB_SCHEMA_STEP_ID,
+    sql: "alter table sessions rename column harness_gui to in_tab;",
   },
 ];

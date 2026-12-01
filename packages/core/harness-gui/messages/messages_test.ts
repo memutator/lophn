@@ -108,7 +108,6 @@ test("a builtin adapter behind the harness messages keeps start, input, stop and
 
   window.inputs[0]?.({
     type: "stop",
-    session: ids.newId("ses"),
     turn: ids.newId("trn"),
     key: "k",
   });
@@ -148,7 +147,6 @@ test("a restart adapter supplies its live TUI command and refreshes it after sto
   const run = started.value;
   window.inputs[0]?.({
     type: "stop",
-    session: ids.newId("ses"),
     turn: ids.newId("trn"),
     key: "k",
   });

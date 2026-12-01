@@ -7,9 +7,8 @@ import {
   a2uiMessageSchema,
 } from "../../protocol/a2ui/mod.ts";
 import {
-  guiSessionId,
   SESSION_ENV_NAME,
-  TERMINAL_SESSION_PREFIX,
+  TERMINAL_ENV_NAME,
 } from "../../protocol/lophn-agent/session-tag.ts";
 import {
   showSurface,
@@ -21,14 +20,15 @@ import { type CommandContext, defineCommand } from "./types.ts";
 const NO_CONVERSATION =
   "lophn ui works only in a lophn conversation: from a coding agent in a lophn terminal tab showing its chat view, or from a lophn agent";
 
-// lophn agent의 `lophn` tool이면 부른 session, binary면 터미널 탭의 GUI 대화나 background 실행의 session이다.
-function sessionOf(ctx: CommandContext): Result<string, LophnError> {
-  if (ctx.caller !== undefined) return ok(ctx.caller.session);
-  const tag = ctx.terminal?.env(SESSION_ENV_NAME);
-  if (tag?.startsWith(TERMINAL_SESSION_PREFIX)) {
-    return ok(guiSessionId(tag.slice(TERMINAL_SESSION_PREFIX.length)));
-  }
-  if (tag?.startsWith("ses_")) return ok(tag);
+// lophn agent의 `lophn` tool이면 부른 session, binary면 터미널 탭의 GUI 화면(탭 표지)이나 background 실행의 session이다.
+function addressOf(
+  ctx: CommandContext,
+): Result<{ session: string } | { terminal: string }, LophnError> {
+  if (ctx.caller !== undefined) return ok({ session: ctx.caller.session });
+  const terminal = ctx.terminal?.env(TERMINAL_ENV_NAME);
+  if (terminal?.startsWith("trm_")) return ok({ terminal });
+  const session = ctx.terminal?.env(SESSION_ENV_NAME);
+  if (session?.startsWith("ses_")) return ok({ session });
   return err({ code: "invalid_input", message: NO_CONVERSATION });
 }
 
@@ -52,11 +52,11 @@ const show = defineCommand({
   routes: [showSurface],
   workspaces: WORKSPACE_KINDS,
   run: async (input, ctx) => {
-    const session = sessionOf(ctx);
-    if (!session.ok) return session;
+    const at = addressOf(ctx);
+    if (!at.ok) return at;
     const shown = await ctx.core.command(
       showSurface,
-      { session: session.value, messages: input.messages },
+      { ...at.value, messages: input.messages },
       { key: ctx.key },
     );
     if (!shown.ok) return shown;
@@ -87,11 +87,11 @@ const update = defineCommand({
   routes: [updateSurface],
   workspaces: WORKSPACE_KINDS,
   run: async (input, ctx) => {
-    const session = sessionOf(ctx);
-    if (!session.ok) return session;
+    const at = addressOf(ctx);
+    if (!at.ok) return at;
     const updated = await ctx.core.command(
       updateSurface,
-      { session: session.value, ...input },
+      { ...at.value, ...input },
       { key: ctx.key },
     );
     if (!updated.ok) return updated;

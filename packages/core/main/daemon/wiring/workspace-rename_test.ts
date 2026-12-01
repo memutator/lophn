@@ -57,6 +57,8 @@ const NEW_STEPS = new Set([
   "workflows.workspace",
   // 표를 다시 짜는 뒤 step이라 workspace 이름의 열을 쓴다.
   "lophn-agent.sessions.gui-member",
+  // 열 이름을 `in_tab`으로 바꾸는 test용 step도 gui-member가 다시 짠 표 뒤의 일이다.
+  "lophn-agent.sessions.in-tab.test-sessions",
 ]);
 
 const ALL_STEPS: readonly SchemaStep[] = [

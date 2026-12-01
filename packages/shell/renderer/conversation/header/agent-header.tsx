@@ -179,7 +179,6 @@ export function AgentHeader(props: AgentHeaderProps): ReactElement {
     void settle(
       source.act(id, {
         type: "rename",
-        session: id,
         key: newId("rename"),
         title,
       }),

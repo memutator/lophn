@@ -228,7 +228,7 @@ async function setup(
       }
     },
     input(message: Record<string, unknown>) {
-      input({ session: "ses_x", key: "key", ...message } as AcpInput);
+      input({ key: "key", ...message } as AcpInput);
       return flush().then(flush).then(flush);
     },
   };

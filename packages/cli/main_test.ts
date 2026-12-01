@@ -429,7 +429,7 @@ test("명단을 바꾸는 명령은 lophn 터미널 탭 안에서 core에 붙기
     const fetcher = fakeFetch({ status: 200, body: {} });
     const code = await cliMain([...wordsOf(name), ...args[name]!], {
       env: {
-        get: (key) => (key === "LOPHN_SESSION_ID" ? "term:t1" : undefined),
+        get: (key) => (key === "LOPHN_TERMINAL" ? "trm_t1" : undefined),
       },
       home: HOME,
       fetch: fetcher.fetch,

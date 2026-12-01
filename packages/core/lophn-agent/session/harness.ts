@@ -31,8 +31,8 @@ import { QUEUE_WITHDRAW_TOPIC } from "../run-loop/topics.ts";
 import { reject, requireMachine, sessionNotFound } from "./guards.ts";
 import { type AgentSessionRow, loadSession, nextSessionSeq } from "./model.ts";
 
-// runtime이 harness(third-party CLI)인 agent의 session을 core가 다루는 부분이다. 실행은 터미널 GUI 탭(`harness_gui = 1`)이나
-// 터미널 없는 background 실행(`harness_gui = 0`)이 하고 core는 queue, turn 기록, harness의 session id를 맡는다(`protocol/lophn-agent/harness-host.ts`).
+// runtime이 harness(third-party CLI)인 agent의 session을 core가 다루는 부분이다. 실행은 터미널 GUI 탭(`in_tab = 1`)이나
+// 터미널 없는 background 실행(`in_tab = 0`)이 하고 core는 queue, turn 기록, harness의 session id를 맡는다(`protocol/lophn-agent/harness-host.ts`).
 
 // harness session의 queue는 run-loop의 것과 따로다(host가 가져간다). commit 뒤 main thread가 넣는다.
 export const HARNESS_QUEUE_PUT_TOPIC = "harness_queue.put";

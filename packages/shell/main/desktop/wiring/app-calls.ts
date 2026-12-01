@@ -43,15 +43,19 @@ export function register(ctx: ShellContext, views: AppViews): AppCalls {
   // 앱 화면이 연 session의 ACP 갱신. worktree 변경은 core가 앱 event(`lophn`의 `worktree.changed`)로 낸다.
   ctx.relay.conditions.push({ types: ["AcpUpdated"] });
   ctx.relay.events.push((event) => {
-    if (event.type === "AcpUpdated") appAgent.updated(event.payload, null);
+    // 탭의 GUI 화면(`terminal`) 갱신은 앱이 보는 것이 아니다.
+    if (event.type === "AcpUpdated" && "session" in event.payload) {
+      appAgent.updated(event.payload, null);
+    }
   });
   // 다른 기계의 view가 붙은 session의 갱신(`app-views`가 그 기계에 건다). 그 기계에 묶인 view에만 간다.
   ctx.machines.onFrame((machine, message) => {
     if (message.kind !== "event") return;
     const event = message.event as { type?: unknown; payload?: unknown };
-    if (event.type === "AcpUpdated") {
+    const payload = event.payload as { session?: string; update: unknown };
+    if (event.type === "AcpUpdated" && payload.session !== undefined) {
       appAgent.updated(
-        event.payload as { session: string; update: unknown },
+        payload as { session: string; update: unknown },
         machine,
       );
     }

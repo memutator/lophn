@@ -19,7 +19,7 @@ export function TerminalSession({ session }: { session: CodingSession }) {
   return (
     <>
       <TerminalView
-        session={session.session}
+        terminal={session.terminal}
         project={session.project}
         left={nav.menuButton}
         onMore={() => setSheet("menu")}

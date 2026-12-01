@@ -225,7 +225,7 @@ async function boot(
       return state;
     },
     async input(input: Record<string, unknown>) {
-      listener?.({ session: "ses_x", ...input } as AcpInput);
+      listener?.({ ...input } as AcpInput);
       await flush();
     },
     /**

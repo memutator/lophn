@@ -1,5 +1,5 @@
 // 터미널 coding agent session을 공통 agent session 모양으로 옮긴다. 상태는 main이 hook으로 알려 준 것이고, 못 본 끝은
-// core의 `unseen`(`term:<탭>`)을 탭 store가 더한 것이다.
+// core의 `unseen`(`trm_…` 탭)을 탭 store가 더한 것이다.
 import type { TabAgent } from "../../terminal/store.ts";
 import { harnessVendorOf } from "../vendor-icon/vendor-icon.tsx";
 import {

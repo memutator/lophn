@@ -86,11 +86,15 @@ function lineOf(shown: Shown, computer: string | null): string {
       return `workspace:${computer}:${params.app as string}`;
     case "app":
       return `workspace:${computer}:${params.id as string}`;
+    // A coding session's chat and its terminal are one line: its terminal tab.
     case "session":
+      return `session:${computer}:${(params.terminal ?? params.session) as string}`;
     case "terminal":
-      return `session:${computer}:${params.session as string}`;
-    case "diff":
-      return `session:${computer}:${(params.session as { session: string }).session}`;
+      return `session:${computer}:${params.terminal as string}`;
+    case "diff": {
+      const target = params.session as { session?: string; terminal?: string };
+      return `session:${computer}:${(target.terminal ?? target.session) as string}`;
+    }
     default:
       return shown.name;
   }
@@ -465,7 +469,7 @@ function Workspace({
   );
 }
 
-/** A project's running coding sessions, in the desktop's order (by session id, the terminal tab's id). They look as they
+/** A project's running coding sessions, in the desktop's order (by terminal tab id). They look as they
  * do on the project screen: same face, title, state dot and Terminal mark. */
 function CodingLines({
   computer,
@@ -479,15 +483,15 @@ function CodingLines({
   show: Show;
 }) {
   return [...sessions]
-    .sort((a, b) => (a.session < b.session ? -1 : a.session > b.session ? 1 : 0))
+    .sort((a, b) => (a.terminal < b.terminal ? -1 : a.terminal > b.terminal ? 1 : 0))
     .map((session) => (
       <SessionRow
-        key={session.session}
+        key={session.terminal}
         face={<Face look={harnessAvatar(session.harness, session.label)} size={20} />}
         title={codingTitle(session)}
         mark={session.view === "tui" ? <TerminalMark /> : undefined}
         tone={codingState(session).tone}
-        on={on === `session:${computer}:${session.session}`}
+        on={on === `session:${computer}:${session.terminal}`}
         onPress={() => show(codingPlace(session), computer)}
       />
     ));

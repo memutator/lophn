@@ -27,11 +27,11 @@ import { sessionFoldersOf } from "../workspace-folders-glue.ts";
 import type { WiringFactory } from "./context.ts";
 
 export type MentionsSearchDeps = {
-  // harness 탭 session(`ses_<터미널 ULID>`)의 cwd. 그 탭이 없으면 undefined다.
-  codingCwd(session: string): string | null | undefined;
-  // harness 탭 session의 CLI 항목 후보. 없는 탭이면 not_found다.
+  // harness GUI 탭(`trm_…`)의 cwd. 그 탭이 없으면 undefined다.
+  codingCwd(terminal: string): string | null | undefined;
+  // harness GUI 탭의 CLI 항목 후보. 없는 탭이면 not_found다.
   codingMentionItems(
-    session: string,
+    terminal: string,
     query: string,
     limit: number,
   ): Promise<Result<{ candidates: MentionCandidate[] }>>;
@@ -62,35 +62,37 @@ export function createMentionsSearchHandler(
     let scopeKey: string;
     let rawFolders: readonly string[];
 
-    if ("session" in data) {
-      scopeKey = `session:${data.session}`;
-      const cwd = deps.codingCwd(data.session);
-      if (cwd !== undefined) {
-        if (data.source === "cli") {
-          const found = await deps.codingMentionItems(
-            data.session,
-            data.query,
-            data.limit,
-          );
-          if (!found.ok) {
-            return found.error.code === "not_found"
-              ? found
-              : ok({ candidates: [] });
-          }
-          return found;
-        }
-        rawFolders = cwd === null || cwd === "" ? [] : [cwd];
-      } else {
-        const found = deps.sessionFolders(data.session);
-        if (!found.ok) return found;
-        if (found.value === null) {
-          return err({ code: "not_found", message: "session not found" });
-        }
-        if (data.source === "cli") {
-          return ok({ candidates: [] });
-        }
-        rawFolders = found.value;
+    if ("terminal" in data) {
+      scopeKey = `terminal:${data.terminal}`;
+      const cwd = deps.codingCwd(data.terminal);
+      if (cwd === undefined) {
+        return err({ code: "not_found", message: "terminal not found" });
       }
+      if (data.source === "cli") {
+        const found = await deps.codingMentionItems(
+          data.terminal,
+          data.query,
+          data.limit,
+        );
+        if (!found.ok) {
+          return found.error.code === "not_found"
+            ? found
+            : ok({ candidates: [] });
+        }
+        return found;
+      }
+      rawFolders = cwd === null || cwd === "" ? [] : [cwd];
+    } else if ("session" in data) {
+      scopeKey = `session:${data.session}`;
+      const found = deps.sessionFolders(data.session);
+      if (!found.ok) return found;
+      if (found.value === null) {
+        return err({ code: "not_found", message: "session not found" });
+      }
+      if (data.source === "cli") {
+        return ok({ candidates: [] });
+      }
+      rawFolders = found.value;
     } else {
       scopeKey =
         data.workspace === null
@@ -140,14 +142,14 @@ export const mentionsWiring: WiringFactory = () => ({
   name: "mentions",
   build(ctx) {
     const handler = createMentionsSearchHandler({
-      codingCwd(session) {
+      codingCwd(terminal) {
         const row = ctx.terminalAgents.coding
           .list()
-          .find((one) => one.session === session);
+          .find((one) => one.terminal === terminal);
         return row === undefined ? undefined : row.cwd;
       },
-      codingMentionItems(session, query, limit) {
-        return ctx.terminalAgents.coding.mentionItems(session, query, limit);
+      codingMentionItems(terminal, query, limit) {
+        return ctx.terminalAgents.coding.mentionItems(terminal, query, limit);
       },
       sessionFolders(session) {
         return ledgerSnapshot(ctx.ledgerPath, (lookup) => {

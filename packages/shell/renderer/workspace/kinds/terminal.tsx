@@ -313,7 +313,7 @@ function namingOf(
       harness === null
         ? null
         : {
-            session: agent?.session ?? coding?.cli_session ?? null,
+            session: agent?.session ?? coding?.harness_session ?? null,
             name: agent?.name ?? null,
             title: agent?.title ?? coding?.title ?? null,
             // hook만 있고 foreground가 아니면(GUI가 띄운 CLI) 터미널 제목은 shell prompt의 경로다.
@@ -398,7 +398,8 @@ export function pinAgentSessionName(
   const agent = terminal.store.agentOf(key);
   const coding = terminal.store.codingOf(key);
   const harness = agent?.harness ?? coding?.harness;
-  const externalSession = agent?.session ?? coding?.cli_session ?? undefined;
+  const externalSession =
+    agent?.session ?? coding?.harness_session ?? undefined;
   if (
     terminal.core === null ||
     harness === undefined ||

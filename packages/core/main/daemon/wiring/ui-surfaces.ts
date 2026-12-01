@@ -1,9 +1,9 @@
 // agent가 대화에 올리는 surface(`ShowSurface`·`UpdateSurface`)의 쓰기 앞 길과 판 표.
-// ledger session은 값을 redaction해 blob으로 준비한 뒤 writer command가 판 하나를 쓰고, harness GUI 탭 session은
+// 기록(`session`)은 값을 redaction해 blob으로 준비한 뒤 writer command가 판 하나를 쓰고, harness GUI 탭(`terminal`)은
 // 검사한 판을 port `guiSurfaces`로 handle에 넘긴다.
 import { type Clock, err, ok, type Result } from "../../../../base/mod.ts";
 import {
-  type AcpInput,
+  type AcpSendInput,
   type AcpState,
   surfaceStates,
 } from "../../../../protocol/acp/mod.ts";
@@ -34,26 +34,23 @@ const SURFACE_COMMANDS: readonly string[] = [
   updateSurface.name,
 ];
 
-// GUI 탭 session id(`ses_<ULID>`)의 터미널(`trm_<ULID>`).
-const terminalOf = (session: string) => `trm_${session.slice(4)}`;
-
 /** `ctx.terminalAgents`에서 쓰는 쪽만이다. */
 export type GuiSurfaceAgents = {
   coding: {
-    snapshot(session: string): Result<AcpState> | undefined;
-    send(input: AcpInput): Result<unknown>;
+    snapshot(terminal: string): Result<AcpState> | undefined;
+    send(input: AcpSendInput): Result<unknown>;
   };
   recordOf(terminal: string): string | null;
 };
 
-/** GUI 탭 session의 surface를 그 탭 handle에 잇는다. handle 상태는 redaction을 거친 snapshot으로 읽는다. */
+/** GUI 탭의 surface를 그 탭 handle에 잇는다. handle 상태는 redaction을 거친 snapshot으로 읽는다. */
 export function createGuiSurfaces(
   agents: () => GuiSurfaceAgents | undefined,
   clock: Clock,
 ): GuiSurfaces {
   return {
-    latest(session, surfaceId) {
-      const snapshot = agents()?.coding.snapshot(session);
+    latest(terminal, surfaceId) {
+      const snapshot = agents()?.coding.snapshot(terminal);
       if (snapshot === undefined || !snapshot.ok) return undefined;
       const { items, queued } = snapshot.value;
       const last = surfaceStates(items, queued).get(surfaceId)?.latest;
@@ -67,12 +64,13 @@ export function createGuiSurfaces(
         ) ?? null
       );
     },
-    // 사람은 늘, agent는 그 탭에 묶인 팀원 session일 때만이다.
-    allowed(session, caller) {
+    // 사람은 늘, agent는 그 탭이 쥔 기록의 agent일 때만이다.
+    allowed(terminal, caller) {
       if (caller.kind === "user") return true;
-      return agents()?.recordOf(terminalOf(session)) === caller.id;
+      return agents()?.recordOf(terminal) === caller.id;
     },
-    async post(session, surface) {
+    recordOf: (terminal) => agents()?.recordOf(terminal) ?? null,
+    async post(terminal, surface) {
       const found = agents();
       if (found === undefined) {
         return err({
@@ -82,7 +80,7 @@ export function createGuiSurfaces(
       }
       const sent = found.coding.send({
         type: "post_surface",
-        session,
+        terminal,
         key: `${surface.surface_id}:${surface.revision}:${clock.nowMs()}`,
         surface,
       });
@@ -107,12 +105,8 @@ export const uiSurfacesWiring: WiringFactory = () => ({
       scope: { operations: [appGet.name, appTools.name], targets: {} },
     };
     const appCatalogs = async (session: string) => {
-      const member = ctx.peek.terminalAgents?.recordOf(terminalOf(session));
-      const found = ledgerSnapshot(
-        ctx.ledgerPath,
-        (lookup) =>
-          loadSession(lookup, session) ??
-          (member ? loadSession(lookup, member) : undefined),
+      const found = ledgerSnapshot(ctx.ledgerPath, (lookup) =>
+        loadSession(lookup, session),
       );
       if (!found.ok) return found;
       if (found.value === undefined) return ok([]);

@@ -405,7 +405,7 @@ export const routerWiring: WiringFactory = () => {
         }));
         if (!rows.ok || !rows.value.opener || !rows.value.session) return;
         // GUI 탭 팀원은 Agent 탭이 아니라 그 coding agent의 터미널 탭이 자리다. 그 탭은 입력이 들어올 때 GUI 연결이 연다.
-        if (rows.value.session.harness_gui) return;
+        if (rows.value.session.in_tab) return;
         let origin: WorkflowOrigin | null = null;
         if (rows.value.session.workflow_origin !== null) {
           try {
@@ -447,7 +447,7 @@ export const routerWiring: WiringFactory = () => {
           loadSession(lookup, session),
         );
         if (!loaded.ok || !loaded.value) return;
-        if (loaded.value.harness_gui) return;
+        if (loaded.value.in_tab) return;
         if (loaded.value.workflow_origin === null) return;
         let origin: WorkflowOrigin | null = null;
         try {

@@ -19,7 +19,7 @@ export function harnessAvatar(harness: string, label: string): Look {
 
 export function targetOf(session: CodingSession): CodingTarget {
   return {
-    session: session.session,
+    terminal: session.terminal,
     coding: {
       harness: session.harness,
       label: session.label,

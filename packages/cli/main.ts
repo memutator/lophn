@@ -36,10 +36,7 @@ import {
   HOOK_STDIN_MAX_BYTES,
   TERMINAL_GUI_EVENT,
 } from "../protocol/coding-agent/mod.ts";
-import {
-  SESSION_ENV_NAME,
-  TERMINAL_SESSION_PREFIX,
-} from "../protocol/lophn-agent/session-tag.ts";
+import { TERMINAL_ENV_NAME } from "../protocol/lophn-agent/session-tag.ts";
 import { loadAppCommands } from "./commands/app-command.ts";
 import { CORE_COMMANDS, type CoreCommand } from "./commands/core.ts";
 import { COMMANDS } from "./commands/mod.ts";
@@ -363,7 +360,7 @@ export async function cliMain(
   // agent가 env를 지우면 지나가는 실수 막기다.
   if (
     ROSTER_CHANGING_COMMANDS.includes(command.name) &&
-    (env.get(SESSION_ENV_NAME) ?? "").startsWith(TERMINAL_SESSION_PREFIX)
+    (env.get(TERMINAL_ENV_NAME) ?? "") !== ""
   ) {
     return await fail({
       code: "forbidden",

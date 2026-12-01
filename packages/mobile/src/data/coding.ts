@@ -40,9 +40,10 @@ import { ask, type Asked } from "./ask.ts";
 import { codingImages } from "./attach.ts";
 import { openTerminal } from "./terminal.ts";
 
-/** A coding session to open a conversation with (a row of `useCodingSessions`: its id, harness, project and folder). */
+/** A coding session to open a conversation with (a row of `useCodingSessions`: its terminal, harness, project and folder). */
 export interface CodingTarget {
-  readonly session: string;
+  /** The terminal tab the session runs in (`trm_...`): the address of its chat. */
+  readonly terminal: string;
   readonly coding: {
     readonly harness: string;
     /** The harness's name on the computer (its `coding_agents/list`). */
@@ -55,7 +56,7 @@ export interface CodingTarget {
 // ---- the conversation
 
 interface Feed {
-  readonly session: string;
+  readonly terminal: string;
   state(): AcpState;
   changed(listener: () => void): () => void;
   /** The result of the latest snapshot read; waits for the first one after the screen attaches. */
@@ -87,7 +88,7 @@ const DEFAULT_FRAME: FrameScheduler = {
 export function codingFeed(
   client: EventClient,
   env: Env,
-  session: string,
+  terminal: string,
   frame: FrameScheduler = DEFAULT_FRAME,
 ): Feed {
   let state = EMPTY_ACP_STATE;
@@ -119,7 +120,7 @@ export function codingFeed(
     clearPending();
     const mine = ++reads;
     buffer = [];
-    const read = await env.read(acpSnapshot, { session });
+    const read = await env.read(acpSnapshot, { terminal });
     if (mine !== reads) return;
     const updates = buffer;
     buffer = null;
@@ -147,7 +148,7 @@ export function codingFeed(
       message.kind === "event" &&
       message.event.type === "StateChanged" &&
       message.event.payload.changes.some(
-        (change) => change.name === "coding_sessions" && change.id === session,
+        (change) => change.name === "coding_sessions" && change.id === terminal,
       )
     ) {
       void load();
@@ -155,13 +156,13 @@ export function codingFeed(
   }
 
   return {
-    session,
+    terminal,
     state: () => state,
     changed(listener) {
       listeners.add(listener);
       if (stop === null) {
         const offAcp = client.subscribe(
-          { session, types: ["AcpUpdated"] },
+          { terminal, types: ["AcpUpdated"] },
           onAcp,
         );
         const offChanges = client.subscribe(
@@ -197,19 +198,19 @@ export function codingFeed(
 function codingSource(
   client: EventClient,
   env: Env,
-  { session, coding }: CodingTarget,
+  { terminal, coding }: CodingTarget,
 ): AgentTabSource {
-  const feed = codingFeed(client, env, session);
-  const images = codingImages(client.core, session);
+  const feed = codingFeed(client, env, terminal);
+  const images = codingImages(client.core, terminal);
   const gui = guiAgentTabSource({
     info: { harness: coding.harness, label: coding.label, cwd: coding.cwd ?? "" },
     feed,
-    input: async (input) => (await env.read(acpSend, input)).ok,
-    toolBody: (toolCall, part) => env.read(acpToolBodyRead, { session, tool_call: toolCall, part }),
+    input: async (input) => (await env.read(acpSend, { ...input, terminal })).ok,
+    toolBody: (toolCall, part) => env.read(acpToolBodyRead, { terminal, tool_call: toolCall, part }),
     sessions: () => Promise.resolve([]),
     rewindPreview: async (message) => {
       const read = await env.read(codingSessionsRewindPreview, {
-        session,
+        terminal,
         message,
       });
       return read.ok ? read.value.preview : null;
@@ -236,7 +237,7 @@ const STANDING_MS = 60_000;
  * when the CLI is typed into a new terminal, and the handle stands later, which the core says with
  * `StateChanged{coding_sessions}`. The chat is read again on each such change.
  */
-function standing(client: EventClient, env: Env, session: string): Promise<boolean> {
+function standing(client: EventClient, env: Env, terminal: string): Promise<boolean> {
   return new Promise((resolve) => {
     let done = false;
     const finish = (stood: boolean) => {
@@ -247,7 +248,7 @@ function standing(client: EventClient, env: Env, session: string): Promise<boole
       resolve(stood);
     };
     const check = async () => {
-      if ((await env.read(acpSnapshot, { session })).ok) finish(true);
+      if ((await env.read(acpSnapshot, { terminal })).ok) finish(true);
     };
     const off = client.subscribe({ types: ["StateChanged"] }, (message) => {
       if (
@@ -255,7 +256,7 @@ function standing(client: EventClient, env: Env, session: string): Promise<boole
         (message.kind === "event" &&
           message.event.type === "StateChanged" &&
           message.event.payload.changes.some(
-            (change) => change.name === "coding_sessions" && (change.id === session || change.id === null),
+            (change) => change.name === "coding_sessions" && (change.id === terminal || change.id === null),
           ))
       ) {
         void check();
@@ -271,7 +272,7 @@ export type CodingResult<T> = Asked<T>;
 export interface CodingActions {
   /** What switching the session's view would stop and whether it is blocked. Ask before `switchView`. */
   switchPlan(
-    session: string,
+    terminal: string,
   ): Promise<SourceResult<{
     to: "gui" | "tui";
     stops: { turn: boolean; tasks: number; queued: number };
@@ -279,7 +280,7 @@ export interface CodingActions {
   }>>;
   /** Only after the person confirmed what `switchPlan` showed: the core refuses a switch without it. */
   switchView(
-    session: string,
+    terminal: string,
     to: "gui" | "tui",
     stops?: SwitchStops,
   ): Promise<SourceResult<void>>;
@@ -291,9 +292,9 @@ export interface CodingActions {
     project: string;
     harness: string;
     resume?: { session: string };
-  }): Promise<CodingResult<{ session: string }>>;
-  /** Sends a message to a coding session `open` gave, before any screen reads its conversation (the new session's first message). */
-  send(session: string, message: { id: string; key: string; text: string }): Promise<SourceResult<void>>;
+  }): Promise<CodingResult<{ terminal: string }>>;
+  /** Sends a message to the coding session in the terminal `open` gave, before any screen reads its conversation (the new session's first message). */
+  send(terminal: string, message: { id: string; key: string; text: string }): Promise<SourceResult<void>>;
   /** A new terminal running a shell in the project's folder on the computer; gives its terminal (`openTerminal`). */
   openTerminal(project: string): Promise<CodingResult<string>>;
 }
@@ -312,10 +313,10 @@ export function codingOf(client: EventClient): Coding {
   );
   return {
     source: (target) => codingSource(client, env, target),
-    switchPlan: (session) => env.read(codingSessionsSwitchPlan, { session }),
-    async switchView(session, to, stops) {
+    switchPlan: (terminal) => env.read(codingSessionsSwitchPlan, { terminal }),
+    async switchView(terminal, to, stops) {
       const done = await env.read(codingSessionsSwitch, {
-        session,
+        terminal,
         to,
         confirmed: true,
         key: newId("switch"),
@@ -330,13 +331,13 @@ export function codingOf(client: EventClient): Coding {
         ...(resume === undefined ? {} : { resume }),
         key: newId("open"),
       });
-      if (!opened.ok || (await standing(client, env, opened.value.session))) return opened;
+      if (!opened.ok || (await standing(client, env, opened.value.terminal))) return opened;
       return { ok: false, code: "unavailable" };
     },
-    async send(session, { id, key, text }) {
+    async send(terminal, { id, key, text }) {
       const sent = await env.read(acpSend, {
         type: "send",
-        session,
+        terminal,
         id,
         key,
         content: textBlocks(text),

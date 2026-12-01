@@ -112,6 +112,7 @@ function setup(view: "gui" | "tui", ready = true) {
     registry: testHarnessRegistry(),
     clock,
     terminals: { list: () => [runtime] },
+    recordOf: () => null,
     gui,
     after: (_ms, run) => {
       timers.push(run);
@@ -153,7 +154,7 @@ test("coding session의 snapshot, AcpUpdated payload, tool 본문에는 알려�
     item: message("m2", 2, `again ${SECRET}`),
   } as AcpUpdate);
 
-  const snapshot = coding.snapshot(SESSION);
+  const snapshot = coding.snapshot(TERMINAL);
   assert.ok(snapshot?.ok);
   assert.equal(snapshot.value.items.length, 1);
   assert.ok(!JSON.stringify(snapshot.value).includes(SECRET));
@@ -161,7 +162,7 @@ test("coding session의 snapshot, AcpUpdated payload, tool 본문에는 알려�
   assert.equal(sent.length, 1);
   assert.ok(!JSON.stringify(sent).includes(SECRET));
   const body = coding.toolBody({
-    session: SESSION,
+    terminal: TERMINAL,
     tool_call: "t1",
     part: "output",
   });
@@ -172,7 +173,7 @@ test("coding session의 snapshot, AcpUpdated payload, tool 본문에는 알려�
     type: "message_added",
     item: message("m3", 3, `late ${SECRET}`),
   } as AcpUpdate);
-  const refused = early.coding.snapshot(SESSION);
+  const refused = early.coding.snapshot(TERMINAL);
   assert.ok(refused !== undefined && !refused.ok);
   assert.equal(
     early.published.filter((event) => event.type === "AcpUpdated").length,
@@ -188,7 +189,7 @@ test("coding_sessions/switch는 confirmed: true 없이는 invalid_input이고 vi
     [
       "coding_sessions/switch",
       (_who: AuthenticatedContext, input: unknown) =>
-        coding.switch(input as { session: string; to: "gui"; key: string }),
+        coding.switch(input as { terminal: string; to: "gui"; key: string }),
     ],
   ]);
   const call = async (actor: string, body: Record<string, unknown>) => {
@@ -216,7 +217,7 @@ test("coding_sessions/switch는 confirmed: true 없이는 invalid_input이고 vi
     );
     return done as { status: number; json: { error?: { code: string } } };
   };
-  const input = { session: SESSION, to: "gui", key: "k1" };
+  const input = { terminal: TERMINAL, to: "gui", key: "k1" };
 
   for (const unconfirmed of [input, { ...input, confirmed: false }]) {
     const refused = await call("user", unconfirmed);

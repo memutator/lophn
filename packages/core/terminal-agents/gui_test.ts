@@ -134,25 +134,26 @@ function fakeHandle(
   };
 }
 
-// 앱이 GUI가 띄운 CLI(extension host의 자식이라 shell_pid로 못 찾는다)를 session에 잇는 길이다. 이 표지가 빠지거나 extension
-// host가 물려받은 값이 새면 앱이 엉뚱한 session에 process를 붙인다.
-test("GUI가 띄우는 CLI는 그 탭의 session 표지를 받고 extension host가 물려받은 표지는 받지 않는다", async () => {
+// 앱이 GUI가 띄운 CLI(extension host의 자식이라 shell_pid로 못 찾는다)를 탭에 잇는 길이다. 이 표지가 빠지거나 extension
+// host가 물려받은 값이 새면 앱이 엉뚱한 탭에 process를 붙인다. 탭의 process에는 대화(`LOPHN_SESSION_ID`)가 아니라 탭 표지만 있다.
+test("GUI가 띄우는 CLI는 그 탭의 표지를 받고 extension host가 물려받은 표지는 받지 않는다", async () => {
   const t = setup();
   t.line(KEY_A, { cwd: "/work/a" });
   await t.settle();
   const given = t.requests[0]?.terminal?.env;
-  assert.equal(given?.LOPHN_SESSION_ID, "term:trm_a");
+  assert.equal(given?.LOPHN_TERMINAL, "trm_a");
+  assert.equal(given?.LOPHN_SESSION_ID, undefined);
   const env = cliEnv({
-    base: { PATH: "/usr/bin", LOPHN_SESSION_ID: "ses_from_host" },
+    base: {
+      PATH: "/usr/bin",
+      LOPHN_TERMINAL: "trm_from_host",
+      LOPHN_SESSION_ID: "ses_from_host",
+    },
     dataRoot: "/data",
     given,
   });
-  assert.equal(env.LOPHN_SESSION_ID, "term:trm_a");
-  assert.equal(
-    cliEnv({ base: { LOPHN_SESSION_ID: "ses_x" }, dataRoot: "/data" })
-      .LOPHN_SESSION_ID,
-    undefined,
-  );
+  assert.equal(env.LOPHN_TERMINAL, "trm_a");
+  assert.equal(env.LOPHN_SESSION_ID, undefined);
 });
 
 // GUI view에는 foreground TUI도 없고 hook이 안 닿을 수 있어 tracker가 이 탭을 모른다. 목록은 handle의 ACP 상태로 채운다.
@@ -595,7 +596,6 @@ test("폰이 보낸 그림이 그 탭의 임시 폴더 밖에 쓰이지 않는�
 test("coding_sessions/switch rejects with conflict when stops changed since switch_plan", async () => {
   const ulid = "01AAAAAAAAAAAAAAAAAAAAAAAA";
   const terminalRef = `trm_${ulid}`;
-  const sessionId = `ses_${ulid}`;
   const toggled: { terminal_ref: string; to: "gui" | "tui" }[] = [];
   let view: "tui" | "gui" = "tui";
   let tuiState: "idle" | "running" | "waiting" = "idle";
@@ -621,6 +621,7 @@ test("coding_sessions/switch rejects with conflict when stops changed since swit
     registry: testHarnessRegistry(),
     clock: manualClock(0),
     terminals: { list: () => [runtime()] },
+    recordOf: () => null,
     gui: {
       request: async () => null,
       opened: () => {},
@@ -663,13 +664,13 @@ test("coding_sessions/switch rejects with conflict when stops changed since swit
   });
 
   // 1) TUI idle 계획을 확인한 뒤 turn이 시작하면 conflict로 거절하고 toggle하지 않는다.
-  const idlePlan = coding.switchPlan(sessionId);
+  const idlePlan = coding.switchPlan(terminalRef);
   assert.ok(idlePlan.ok);
   assert.deepEqual(idlePlan.value.stops, { turn: false, tasks: 0, queued: 0 });
 
   tuiState = "running";
   const stale = await coding.switch({
-    session: sessionId,
+    terminal: terminalRef,
     to: "gui",
     key: "k-stale",
     stops: idlePlan.value.stops,
@@ -682,7 +683,7 @@ test("coding_sessions/switch rejects with conflict when stops changed since swit
   assert.deepEqual(toggled, []);
 
   // 실패한 key는 풀리고, 새 계획(turn: true)으로 다시 확인하면 바뀐다.
-  const runningPlan = coding.switchPlan(sessionId);
+  const runningPlan = coding.switchPlan(terminalRef);
   assert.ok(runningPlan.ok);
   assert.deepEqual(runningPlan.value.stops, {
     turn: true,
@@ -690,7 +691,7 @@ test("coding_sessions/switch rejects with conflict when stops changed since swit
     queued: 0,
   });
   const switched = await coding.switch({
-    session: sessionId,
+    terminal: terminalRef,
     to: "gui",
     key: "k-stale",
     stops: runningPlan.value.stops,
@@ -699,7 +700,7 @@ test("coding_sessions/switch rejects with conflict when stops changed since swit
   assert.deepEqual(toggled, [{ terminal_ref: terminalRef, to: "gui" }]);
 
   // 2) GUI → TUI에서도 계획 확인 뒤 메시지가 줄 서면 conflict다.
-  const guiIdlePlan = coding.switchPlan(sessionId);
+  const guiIdlePlan = coding.switchPlan(terminalRef);
   assert.ok(guiIdlePlan.ok);
   assert.deepEqual(guiIdlePlan.value.stops, {
     turn: false,
@@ -711,7 +712,7 @@ test("coding_sessions/switch rejects with conflict when stops changed since swit
     queued: [{ id: "q1", at: AT, content: [{ type: "text", text: "hi" }] }],
   };
   const staleGui = await coding.switch({
-    session: sessionId,
+    terminal: terminalRef,
     to: "tui",
     key: "k-gui-stale",
     stops: guiIdlePlan.value.stops,
@@ -725,7 +726,7 @@ test("coding_sessions/switch rejects with conflict when stops changed since swit
 
   // stops를 생략한 옛 호출자는 계속 동작한다.
   const compat = await coding.switch({
-    session: sessionId,
+    terminal: terminalRef,
     to: "tui",
     key: "k-compat",
   });
@@ -945,6 +946,7 @@ test("createCodingSessions.list includes Home (project: home) terminals and filt
     registry: testHarnessRegistry(),
     clock: manualClock(0),
     terminals: { list: () => [rt] },
+    recordOf: () => null,
     gui: {
       request: async () => null,
       opened: () => {},
@@ -1437,7 +1439,6 @@ test("savedSessions filters historical antigravity subagents and live agy GUI ho
 test("coding.send rejects stale decide with conflict and forwards matching decide and set_mode", () => {
   const ulid = "01BBBBBBBBBBBBBBBBBBBBBBBB";
   const terminalRef = `trm_${ulid}`;
-  const sessionId = `ses_${ulid}`;
   const received: AcpInput[] = [];
   let state: AcpState = {
     ...EMPTY_ACP_STATE,
@@ -1456,6 +1457,7 @@ test("coding.send rejects stale decide with conflict and forwards matching decid
     registry: testHarnessRegistry(),
     clock: manualClock(0),
     terminals: { list: () => [] },
+    recordOf: () => null,
     gui: {
       request: async () => null,
       opened: () => {},
@@ -1486,7 +1488,7 @@ test("coding.send rejects stale decide with conflict and forwards matching decid
   // 낡은 승인 id는 ok로 삼키지 않고 conflict로 거절해 화면이 snapshot을 다시 읽게 한다.
   const stale = coding.send({
     type: "decide",
-    session: sessionId,
+    terminal: terminalRef,
     request: "apr_01CCCCCCCCCCCCCCCCCCCCCCCC",
     choice: { kind: "once" },
   });
@@ -1497,14 +1499,14 @@ test("coding.send rejects stale decide with conflict and forwards matching decid
   // 현재 pending 승인 id와 set_mode는 정상 전달된다.
   const matched = coding.send({
     type: "decide",
-    session: sessionId,
+    terminal: terminalRef,
     request: "apr_01BBBBBBBBBBBBBBBBBBBBBBBB",
     choice: { kind: "once" },
   });
   assert.equal(matched.ok, true);
   const mode = coding.send({
     type: "set_mode",
-    session: sessionId,
+    terminal: terminalRef,
     key: "mode_1",
     mode: "acceptEdits",
   });
@@ -1518,7 +1520,7 @@ test("coding.send rejects stale decide with conflict and forwards matching decid
   state = EMPTY_ACP_STATE;
   const afterClose = coding.send({
     type: "decide",
-    session: sessionId,
+    terminal: terminalRef,
     request: "apr_01BBBBBBBBBBBBBBBBBBBBBBBB",
     choice: { kind: "once" },
   });

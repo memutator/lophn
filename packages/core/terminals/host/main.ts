@@ -7,10 +7,7 @@ import type {
   TerminalOutput,
   TerminalRuntime,
 } from "../../../protocol/coding-agent/terminals.ts";
-import {
-  SESSION_ENV_NAME,
-  terminalSessionId,
-} from "../../../protocol/lophn-agent/session-tag.ts";
+import { TERMINAL_ENV_NAME } from "../../../protocol/lophn-agent/session-tag.ts";
 import { type ProcessGroup } from "./child-group.ts";
 import {
   type ConptyFrameBuffer,
@@ -215,12 +212,12 @@ function createHost(deps: HostDeps): Host {
     });
     sessions.set(terminalRef, session);
     try {
-      // strip 뒤에 덮어야 더한 LPN_ 값이 지워지지 않는다. 세션 표지는 물려받은 값이 아니라 이 탭의 id다(strip이 지운다).
+      // strip 뒤에 덮어야 더한 LPN_ 값이 지워지지 않는다. 탭 표지는 물려받은 값이 아니라 이 탭의 id다(strip이 지운다).
       const env = {
         ...terminalEnv(deps.env),
         TERM: "xterm-256color",
         ...shellEnv,
-        [SESSION_ENV_NAME]: terminalSessionId(terminalRef),
+        [TERMINAL_ENV_NAME]: terminalRef,
       };
       const integrated =
         isDedicated || isAgent

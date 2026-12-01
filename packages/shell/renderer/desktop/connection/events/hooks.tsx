@@ -9,7 +9,6 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { TerminalRuntime } from "../../../../../protocol/coding-agent/terminals.ts";
-import { TERMINAL_SESSION_PREFIX } from "../../../../../protocol/lophn-agent/session-tag.ts";
 import {
   type AcpUpdatesState,
   createAcpUpdatesStore,
@@ -46,7 +45,7 @@ function useStores(): EventStores {
   return stores;
 }
 
-/** 창의 터미널 탭 store. 탭 점이 쓰도록 못 본 터미널(`term:<탭>`의 탭)을 넣어 주고, 대기 목록이 core가 알린 runtime을 듣는다. */
+/** 창의 터미널 탭 store. 탭 점이 쓰도록 못 본 터미널(`trm_…` 탭)을 넣어 주고, 대기 목록이 core가 알린 runtime을 듣는다. */
 export interface UnseenTerminals {
   noteUnseen(terminalRefs: ReadonlyMap<string, UnseenMark["kind"]>): void;
   onRuntime(listener: (runtime: TerminalRuntime) => void): () => void;
@@ -147,9 +146,7 @@ function unseenTerminalRefs(
 ): ReadonlyMap<string, UnseenMark["kind"]> {
   const refs = new Map<string, UnseenMark["kind"]>();
   for (const [session, mark] of state.marks) {
-    if (session.startsWith(TERMINAL_SESSION_PREFIX)) {
-      refs.set(session.slice(TERMINAL_SESSION_PREFIX.length), mark.kind);
-    }
+    if (session.startsWith("trm_")) refs.set(session, mark.kind);
   }
   return refs;
 }

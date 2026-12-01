@@ -135,12 +135,13 @@ secret
 
 ### route와 event
 
-- `acp/widget_read {session, path}`(file stream `text/html`, actor user). `harness-gui.md`의 agy widget이 읽는다. 목록에 없는 path, 폴더 밖, 일반 file이 아님, 상한 초과, handle 없음은 모두 `not_found`다.
-- `AcpSnapshot {session}` → `AcpState`(read, actor user).
+- `acp/widget_read {terminal, path}`(file stream `text/html`, actor user. 주소는 아래 "대화를 부르는 주소"). `harness-gui.md`의 agy widget이 읽는다. 목록에 없는 path, 폴더 밖, 일반 file이 아님, 상한 초과, handle 없음은 모두 `not_found`다.
+- **대화를 부르는 주소 둘.** 대화를 읽고 보내는 route(`AcpSnapshot`, `AcpSend`, `acp/tool_body`·`image_upload`·`image_read`·`widget_read`, `mentions/search`의 대화 쪽)는 `session`(기록 `ses_…`: lophn 대화, background 실행) 아니면 `terminal`(터미널 탭 `trm_…`: 탭의 GUI 화면)을 받고 둘을 함께 주면 `invalid_input`이다. 탭이 주소인 까닭은 탭의 대화가 `/clear`·resume으로 바뀌어도(기록은 새로 서도) 그 화면의 주소가 같고, harness가 id를 알리기 전의 탭도 부를 수 있어서다. `AcpUpdated`의 envelope과 payload도 같은 주소를 싣고 구독 조건은 `{session}`이나 `{terminal}`이다. 가짜 `ses_<탭 ULID>`와 `trm_`↔`ses_` 변환 사본은 없다. handle 입력(`AcpInput`, harness·plugin이 받는 것)은 주소 없이 `type`부터 시작한다: handle이 곧 그 탭이다.
+- `AcpSnapshot {session | terminal}` → `AcpState`(read, actor user).
 - `AcpDraft {agent, workspace}` → session meta(read). 첫 메시지 전 새 session 화면용이고 title·usage·`cli_session`은 null이다. 그 agent와 workspace로 session을 열면 받을 meta를 session 없이 읽는다. 명령 목록(`ListCommands`)도 `{session}` 대신 `{agent, workspace}`로 받는다. harness session은 늘 session이 있어 draft를 쓰지 않는다.
 - `SearchMentions`(`mentions/search`, read, actor user, 다른 컴퓨터의 창도 호출). `{session, source: "file" | "cli", query, limit}` 또는 새 대화용 `{workspace, source: "file", query, limit}`을 받아 최대 20개 후보를 답한다. `file`은 그 session·workspace 폴더(data root·`.git`·`.gitignore`·폴더 밖 symlink 제외)를 걷고, `cli`는 그 harness 탭 run의 항목을 묻는다.
-- `AcpUpdated`(transient event, payload `{session, update}`). envelope에도 `session`이 있어 화면은 `{types: ["AcpUpdated"], session}`으로 걸고 Gateway가 session으로 거른다. 남지 않는 event다. 화면은 ready 때 snapshot을 다시 읽으므로 그때 쌓인 갱신은 버린다.
-- `AcpSend {AcpInput}`(memory route, actor user). 답의 `session`은 `fork`가 연 새 session이다. 오류는 공통 코드 중 `invalid_input`, `unauthorized`, `forbidden`, `not_found`, `conflict`, `unavailable`.
+- `AcpUpdated`(transient event, payload `{session | terminal, update}`). envelope에도 같은 칸이 있어 화면은 `{types: ["AcpUpdated"], session}`이나 `{types: ["AcpUpdated"], terminal}`로 걸고 Gateway가 그 주소로 거른다. 남지 않는 event다. 화면은 ready 때 snapshot을 다시 읽으므로 그때 쌓인 갱신은 버린다.
+- `AcpSend {session | terminal, AcpInput}`(memory route, actor user). 답의 `session`은 `fork`가 연 새 session이다. 오류는 공통 코드 중 `invalid_input`, `unauthorized`, `forbidden`, `not_found`, `conflict`, `unavailable`.
 - `AllocateAcpItems`(command, machine 자격만). 항목이 대화에 들 때 session 안의 순번을 정해 저장하고 이미 있는 id는 그 순번을 그대로 준다.
 - 순번 저장: 표 `acp_items(session, id, seq, kind, turn, at, data)`. `data`는 기록에서 다시 만들 수 없는 항목(승인 결과)의 내용이다.
 
@@ -152,7 +153,7 @@ session 조작은 모두 `key`를 싣는다(`stop_shell`은 `item`).
 
 `send`는 선택 `ui_action {surface, revision, component, action, context}`를 싣는다: surface의 단추를 눌러 보낸 메시지다. 글은 화면이 만든 한 줄이고 core가 `context`를 redaction한 뒤 본문에 `ui_action` part를 덧붙인다. 같은 transaction에서 그 판이 받을 수 있는지 본다: 없는 surface는 `not_found`, 마지막 판이 아니거나 다른 메시지가 이미 답했거나 rewind가 숨긴 surface는 `conflict`이고 아무것도 쓰지 않는다(같은 메시지의 재전송은 받는다). 받으면 그 판을 이 메시지가 답한 것으로 적는다. model에게는 글 뒤에 `<lophn-ui-action>` tag가 붙고 묶인 값이 그 본문이다.
 
-입력 `post_surface {session, key, surface}`는 화면이 보내는 것이 아니다. core가 CLI `lophn ui show|update`의 검사한 판을 harness GUI handle에 넘기는 입력이다. 화면이 `AcpSend`로 보내면 coding session은 `forbidden`, lophn session은 `invalid_input`이다.
+입력 `post_surface {key, surface}`는 화면이 보내는 것이 아니다. core가 CLI `lophn ui show|update`의 검사한 판을 harness GUI handle에 넘기는 입력이다. 화면이 `AcpSend`로 보내면 coding session은 `forbidden`, lophn session은 `invalid_input`이다.
 
 `send`는 `seen`을 싣는다: 그 화면이 아는 마지막 사람 메시지의 id이고 null은 하나도 못 봤다는 뜻이다(새 session의 첫 말). 한 session에 여러 기기(이 컴퓨터의 창, 폰, 이 session의 컴퓨터를 보는 다른 컴퓨터의 창)가 쓸 수 있어서다. core는 메시지를 넣는 같은 transaction에서 `seen` 뒤에 사람 메시지가 있는지 보고, 있으면 아무것도 넣지 않고 `conflict`(`details.reason: "changed_elsewhere"`)로 끝낸다. 합치지 않는다. 사람 메시지는 사람이 보낸 message이고 `!` 명령 기록과 rewind가 숨긴 메시지는 세지 않는다. 모르는 `seen`은 `invalid_input`이다. `seen`이 없으면 검사하지 않는다(화면이 없는 보내는 쪽: CLI, run, call). 이미 받은 id를 다시 보내면 검사보다 앞서 앞의 결과를 돌려준다. 화면은 `seen`을 대화와 다음 turn 줄의 마지막 사람 메시지, 아니면 받았지만 아직 대화에 오지 않은 자기 메시지에서 고른다. 대화의 첫 snapshot을 받기 전에는 아는 것이 없어 `seen`을 싣지 않는다(검사 없이 들어간다. 읽기 전의 보내기가 거짓 `changed_elsewhere`로 막히지 않는다). 거절이면 거절이면 쓴 글과 첨부를 입력칸에 두고 "This conversation changed on another device. Read the new messages, then send again." 한 줄을 보이며 대화를 다시 읽는다(`agent-chat.md`의 전달 상태). coding agent(harness) session의 보내기와 coding relay는 이 검사를 하지 않는다.
 
@@ -220,7 +221,7 @@ projection은 event만으로 알 수 없는 것을 core가 context로 받는다.
 
 ### 앱 화면
 
-앱 화면도 ACP 화면이다. 앱 bridge `lophnApp.agent`(`open({agent, title?})`, `snapshot(session)`, `onUpdate(listener)`, `send(input)`)가 `app_sessions.open`(선택 `workspace`: 그 앱이 call로 닿을 수 있는 workspace), `AcpSnapshot`, `AcpUpdated`, `AcpSend`를 사람 자격으로 넘긴다. 앱은 sender view에서 정해지고 page가 고르지 못한다. 붙을 수 있는 session은 그 앱에 보이는 lophn·harness session이다(앱 workspace에서 call로 닿을 수 있는 workspace의 것, call 정책). 안 보이는 session, 없는 session, 터미널 탭(`term:`)은 `forbidden`이다. 앱이 보낸 call로 받은 메시지는 sender가 `{kind: app, app, name}`(name은 보낼 때의 slug)이고 chat에 "From <slug>" chip으로 보인다.
+앱 화면도 ACP 화면이다. 앱 bridge `lophnApp.agent`(`open({agent, title?})`, `snapshot(session)`, `onUpdate(listener)`, `send(input)`)가 `app_sessions.open`(선택 `workspace`: 그 앱이 call로 닿을 수 있는 workspace), `AcpSnapshot`, `AcpUpdated`, `AcpSend`를 사람 자격으로 넘긴다. 앱은 sender view에서 정해지고 page가 고르지 못한다. 붙을 수 있는 session은 그 앱에 보이는 기록(`ses_`)이다: lophn 대화와 coding agent 대화(터미널 탭에서 쓰는 것 포함. 앱 workspace에서 call로 닿을 수 있는 workspace의 것, call 정책). 안 보이는 session과 없는 session은 `forbidden`이다. 앱은 늘 `session` 주소만 쓴다. 탭의 GUI 화면(`terminal` 주소)은 앱이 읽지 않으므로 앱이 coding 대화에서 보는 `state`는 그 기록으로 오간 메시지와 call의 것이고 TUI·GUI 화면의 전체 대화가 아니다. 앱이 보낸 call로 받은 메시지는 sender가 `{kind: app, app, name}`(name은 보낼 때의 slug)이고 chat에 "From <slug>" chip으로 보인다.
 
 - `AcpSend`의 `send`는 선택 `via_app`을 받는다. shell main이 앱 화면의 `send`에 sender view의 앱을 싣는다(page가 준 값은 덮는다). core는 그 앱의 slug를 얼려 메시지에 남기고(불변) fork가 복사한다. 다른 컴퓨터가 기기로 보낸 `send`는 그 앱의 앱 화면 view를 열어 둔 때만 이름표를 얻고 아니면 이름표 없는 사람의 메시지로 간다.
 - `AcpSend`로는 입력 `send`·`stop`·`answer`·`rename`만 간다. 나머지(승인 `decide`, `rewind`, `fork`, `run_shell` 등)는 core에 닿기 전에 `forbidden`이다. 승인은 lophn 채팅 탭에서만 한다.
@@ -231,9 +232,9 @@ projection은 event만으로 알 수 없는 것을 core가 context로 받는다.
 ### ledger 밖의 ACP: harness GUI
 
 third-party CLI GUI(extension `harness-gui`, [harness-gui.md](harness-gui.md))의 대화는 ledger에 없다. adapter가 core 안 extension host의 session handle에 `AcpUpdate`를 publish하고 화면의 `AcpInput`을 받는다. handle은 갱신을 reducer로 접은 `AcpState` 하나만 쥔다. 순번(`seq`)은 adapter가 1부터 이어 붙인다. 위 "core가 갱신을 만드는 법"과 입력 표는 ledger session만의 이야기다. desktop 탭과 폰은 lophn agent session과 같은 route와 event로 읽고 보낸다. session id는 `ses_<터미널 ULID>`이다.
-- `AcpSnapshot {session}`은 그 session의 handle이 있으면 handle의 상태(tool 본문을 뺀 것)다. 없으면 ledger를 읽고, ledger에도 없으면 `not_found`다.
-- `AcpSend`는 handle이 있는 session이면 입력 꼴을 가리지 않고 handle에 그대로 넘긴다. 위 입력 표의 route 나누기는 타지 않는다. core는 입력을 상태에 적용하지 않고 결과는 adapter가 내는 갱신으로 돌아온다. `key`가 있는 입력(`send`는 `id`와 `key`)은 session마다 200개를 기억해 다시 오면 넘기지 않고 성공으로 답한다. adapter가 key를 거르지 않고 폰이 다시 붙은 뒤 같은 입력을 다시 보내기 때문이다.
-- `AcpUpdated`는 core가 handle마다 20ms 모은 갱신을 하나씩 내고, 받는 화면(desktop GUI 탭, lophn agent 탭, 폰)은 한 프레임 동안 모은 `AcpUpdated`를 한 번에 접어 그린다(이벤트 모양은 바꾸지 않는다). handle이 열리거나 닫히거나 replay commit으로 상태가 통째로 바뀌면 `StateChanged{coding_sessions, id: session}`을 내고 화면이 snapshot을 한 번 다시 읽는다.
+- `AcpSnapshot {terminal}`은 그 탭의 handle 상태(tool 본문을 뺀 것)다. handle이 없으면 `not_found`다. `{session}`은 늘 ledger를 읽는다.
+- `AcpSend {terminal}`은 handle이 있으면 입력 꼴을 가리지 않고 handle에 그대로 넘긴다(없으면 `not_found`). 위 입력 표의 route 나누기는 타지 않는다. core는 입력을 상태에 적용하지 않고 결과는 adapter가 내는 갱신으로 돌아온다. `key`가 있는 입력(`send`는 `id`와 `key`)은 session마다 200개를 기억해 다시 오면 넘기지 않고 성공으로 답한다. adapter가 key를 거르지 않고 폰이 다시 붙은 뒤 같은 입력을 다시 보내기 때문이다.
+- `AcpUpdated`는 core가 handle마다 20ms 모은 갱신을 하나씩 내고, 받는 화면(desktop GUI 탭, lophn agent 탭, 폰)은 한 프레임 동안 모은 `AcpUpdated`를 한 번에 접어 그린다(이벤트 모양은 바꾸지 않는다). handle이 열리거나 닫히거나 replay commit으로 상태가 통째로 바뀌면 `StateChanged{coding_sessions, id: 터미널}`을 내고 화면이 snapshot을 한 번 다시 읽는다.
 - 사용자 메시지는 앱이 보낼 때 소유한다: 일반 전송과 steer 모두 보내는 순간 대화에 기록하고 큐에서 빼며, live 구간의 CLI 에코(`user_message_chunk`)는 무시한다(과거 `session/load` 리플레이에서만 복원).
 - slash 명령은 세 갈래로 나눈다: 호스트 UI/로컬 명령(`opens` 등), 유지보수 화이트리스트(`/compact` — 사용자 메시지 없이 `command_output`), 나머지 대화형/agent 명령(`/swarm`, `/plan`, skill 등 — 일반 사용자 메시지로 남기고 원문 그대로 보낸다; 턴 중에는 큐로 직렬화). 차단 목록(`withheldCommands`, 예: `agy`의 `logout`)은 목록에서 빼고 직접 쳐도 막는다.
 - 내기 전에 제품 redactor(`env.redact`와 같은 규칙)로 snapshot과 갱신의 모든 글을 거른다. 알려진 secret을 아직 다 모르면 내지 않는다(snapshot은 `unavailable`, 갱신은 버리고 화면이 다시 읽게 한다. 빈 글로 바꾸면 갱신의 `type` 같은 칸까지 비어 상태가 깨진다). desktop 탭과 폰이 같은 길이다.
@@ -247,7 +248,7 @@ third-party CLI GUI(extension `harness-gui`, [harness-gui.md](harness-gui.md))�
 - 저장된 agent message의 본문을 갱신에 실어 turn이 끝날 때 다시 읽지 않는다. (agent)
 - `ui_surface` part는 message 항목의 `surfaces`로, 사람 메시지의 `ui_action` part는 항목의 `ui_action` 표시로 낸다. 낼 때 surface의 글 값을 지금의 redaction으로 한 번 더 거르고 묶인 값은 싣지 않는다. 이유: 화면에 나가는 대화는 모두 redaction을 거쳐야 하고 값은 model로만 가면 된다. (agent)
 - `post_surface`는 handle에만 가는 입력이다. 이유: 화면이 보낸 surface는 core의 검사를 건너뛴다. 검사한 판만 handle에 닿게 core 한 곳만 이 입력을 만든다. (agent)
-- `acp/widget_read {session, path}`(file stream, `text/html`)는 harness GUI handle이 낸 `widgets`에 든 path만 읽는다. 이유: 화면이 아무 path나 물어 컴퓨터의 file을 읽으면 안 된다. 열거 목록, 일반 file, realpath가 그 agy 대화 폴더 안, 4 MiB 이하를 모두 만족해야 하고 아니면 `not_found`다. (agent)
+- `acp/widget_read {terminal, path}`(file stream, `text/html`)는 harness GUI handle이 낸 `widgets`에 든 path만 읽는다. 이유: 화면이 아무 path나 물어 컴퓨터의 file을 읽으면 안 된다. 열거 목록, 일반 file, realpath가 그 agy 대화 폴더 안, 4 MiB 이하를 모두 만족해야 하고 아니면 `not_found`다. (agent)
 - 저장된 `app_card` part는 읽을 때 답할 수 없는 앱 부품 surface로 낸다. harness의 `harness_tool` part는 글 block 하나다. (agent)
 - 대화 조작의 입구는 `AcpSend` 하나다. 이유: 화면이 route 여러 개와 입력 모양을 알면 third-party GUI가 같은 대화를 하려 할 때 그 지식을 다시 짜야 한다. 일은 지금 route가 하게 두어 권한과 멱등을 새로 만들지 않았다. (agent)
 - `AcpSend`는 core 안 machine 자격으로 대신 부르지 않는다. 이유: 대신 부르면 `SendMessage`나 `StopTurn` 권한이 없는 호출자도 `AcpSend`로는 할 수 있게 되어 새 권한 경계가 생긴다. (agent)

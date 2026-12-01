@@ -335,7 +335,6 @@ export const agentKind: TabKindDef = {
     void source
       .act(session, {
         type: "rename",
-        session,
         key: newId("rename"),
         title: trimmed,
       })

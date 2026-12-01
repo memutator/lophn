@@ -13,7 +13,8 @@ import {
   messageImageTypeSchema,
 } from "../lophn-agent/message-images.ts";
 import { agentIdSchema, workspaceSchema } from "../lophn-agent/workspaces.ts";
-import { acpInputSchema } from "./input.ts";
+import { acpAddressed, acpAddressShapes } from "./address.ts";
+import { acpSendInputSchema } from "./input.ts";
 import { acpSessionMetaSchema } from "./session.ts";
 import { acpStateSchema, acpUpdateSchema } from "./state.ts";
 
@@ -23,7 +24,7 @@ export const acpSnapshot = defineRead({
   resource: "acp",
   method: "snapshot",
   name: "AcpSnapshot",
-  input: z.strictObject({ session: idSchema("ses") }),
+  input: acpAddressed({}),
   output: acpStateSchema,
   actors: ["user"],
   errors: ["invalid_input", "unauthorized", "forbidden", "not_found"],
@@ -45,10 +46,11 @@ export const acpDraft = defineRead({
   errors: ["invalid_input", "unauthorized", "forbidden", "not_found"],
 });
 
-export const acpUpdatedPayloadSchema = z.strictObject({
-  session: idSchema("ses"),
-  update: acpUpdateSchema,
-});
+// 갱신이 나온 곳: 기록(`session`)이나 탭(`terminal`) 하나.
+export const acpUpdatedPayloadSchema = z.union([
+  z.strictObject({ ...acpAddressShapes.session, update: acpUpdateSchema }),
+  z.strictObject({ ...acpAddressShapes.terminal, update: acpUpdateSchema }),
+]);
 
 // 항목이 대화에 들 때 session 안의 순번을 정해 저장한다. core 안 machine 자격만 낸다. 이미 순번이 있는 id는
 // 그 순번을 그대로 돌려준다. `data`는 기록에서 다시 만들 수 없는 항목(승인 결과)의 내용이다.
@@ -86,7 +88,7 @@ export const acpSend = defineMemory({
   method: "send",
   name: "AcpSend",
   changes: [],
-  input: acpInputSchema,
+  input: acpSendInputSchema,
   // fork가 새 session을 열면 그 id다.
   output: z.strictObject({ session: idSchema("ses").optional() }),
   actors: ["user"],
@@ -116,8 +118,7 @@ export const acpToolBodyRead = defineRead({
   resource: "acp",
   method: "tool_body",
   name: "ReadAcpToolBody",
-  input: z.strictObject({
-    session: idSchema("ses"),
+  input: acpAddressed({
     tool_call: z.string().min(1).max(200),
     part: z.enum(["input", "output"]),
   }),
@@ -133,8 +134,7 @@ export const acpImageUpload = defineUpload({
   method: "image_upload",
   name: "UploadAcpImage",
   changes: [],
-  input: z.strictObject({
-    session: idSchema("ses"),
+  input: acpAddressed({
     content_type: messageImageTypeSchema,
     bytes: z.number().int().min(1).max(MESSAGE_IMAGE_MAX_BYTES),
   }),
@@ -149,8 +149,7 @@ export const acpImageRead = defineFile({
   resource: "acp",
   method: "image_read",
   name: "ReadAcpImage",
-  input: z.strictObject({
-    session: idSchema("ses"),
+  input: acpAddressed({
     path: z.string().min(1).max(4096),
   }),
   contentType: "application/octet-stream",
@@ -164,8 +163,7 @@ export const acpWidgetRead = defineFile({
   resource: "acp",
   method: "widget_read",
   name: "ReadAcpWidget",
-  input: z.strictObject({
-    session: idSchema("ses"),
+  input: acpAddressed({
     path: z.string().min(1).max(4096),
   }),
   contentType: "text/html",

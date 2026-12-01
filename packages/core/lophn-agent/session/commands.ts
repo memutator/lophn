@@ -227,7 +227,7 @@ export function createConversationCommands(deps: ConversationDeps): {
           const row = loadSession(tx, known);
           if (row === undefined) return sessionNotFound();
           // background로 도는 harness agent의 session은 탭이 쥔 팀원이 아니다.
-          if (!row.harness_gui) {
+          if (!row.in_tab) {
             return reject("conflict", "that conversation is not a tab member");
           }
           // 다른 checkout(worktree)의 기록을 이 탭의 팀원으로 잇지 않는다: 권한 범위와 활성 turn 가드가 그 checkout을 본다.

@@ -118,6 +118,7 @@ function setup() {
       }
   > = [];
   const members: HarnessMembers = {
+    onQueueCount: () => () => {},
     describe: (session) => {
       const row = rows.get(session);
       return row === undefined

@@ -8,13 +8,16 @@ import { currentHarnessId } from "../../agent-sessions/mod.ts";
 import { createHarnessCommands, harnessOf } from "./harness.ts";
 import { loadSession } from "./model.ts";
 import { agentSessionSchemaSteps } from "./agent-session-schema.ts";
-import { conversationTestSteps } from "./test-steps.ts";
+import { conversationBaseTestSteps } from "./test-steps.ts";
 
 // host route는 runtime이 harness인 session만 고친다. 아니면 session 행이 그대로여야 한다.
 test("harness host link cannot change a session whose runtime is not a harness", () => {
   const db = new DatabaseSync(":memory:");
   try {
-    for (const step of [...conversationTestSteps, ...agentSessionSchemaSteps])
+    for (const step of [
+      ...conversationBaseTestSteps,
+      ...agentSessionSchemaSteps,
+    ])
       db.exec(step.sql);
     db.exec(`
       insert into sessions (id, agent, harness, lifecycle, created_seq, state_seq)
@@ -56,13 +59,12 @@ test("harness host link cannot change a session whose runtime is not a harness",
       /immutable/,
     );
     assert.throws(
-      () =>
-        db.exec("update sessions set harness_gui = 1 where id = 'ses_codex'"),
+      () => db.exec("update sessions set in_tab = 1 where id = 'ses_codex'"),
       /immutable/,
     );
     // harness 없는 session은 GUI 탭 팀원이 될 수 없다.
     assert.throws(() =>
-      db.exec(`insert into sessions (id, agent, harness, harness_gui, lifecycle, created_seq, state_seq)
+      db.exec(`insert into sessions (id, agent, harness, in_tab, lifecycle, created_seq, state_seq)
         values ('ses_bad', 'lophn', null, 1, 'open', 4, 4)`),
     );
     assert.ok(!harnessOf(loadSession({ sql }, "ses_plain")).ok);
@@ -97,10 +99,13 @@ test("only core opens or fails a harness session; a person or an agent is forbid
 test("core fails a call back for any harness session and refuses non-harness sessions", () => {
   const db = new DatabaseSync(":memory:");
   try {
-    for (const step of [...conversationTestSteps, ...agentSessionSchemaSteps])
+    for (const step of [
+      ...conversationBaseTestSteps,
+      ...agentSessionSchemaSteps,
+    ])
       db.exec(step.sql);
     db.exec(`
-      insert into sessions (id, agent, harness, harness_gui, lifecycle, created_seq, state_seq)
+      insert into sessions (id, agent, harness, in_tab, lifecycle, created_seq, state_seq)
         values ('ses_00000000000000000000000000', 'lophn', null, 0, 'open', 1, 1),
                ('ses_00000000000000000000000001', 'coding_claude', 'claude-code', 0, 'open', 2, 2),
                ('ses_00000000000000000000000002', 'coding_claude', 'claude-code', 1, 'open', 3, 3);
@@ -153,10 +158,13 @@ test("core fails a call back for any harness session and refuses non-harness ses
 test("a GUI tab member session is not in the person's session list, and a background one of the same agent is", () => {
   const db = new DatabaseSync(":memory:");
   try {
-    for (const step of [...conversationTestSteps, ...agentSessionSchemaSteps])
+    for (const step of [
+      ...conversationBaseTestSteps,
+      ...agentSessionSchemaSteps,
+    ])
       db.exec(step.sql);
     db.exec(`
-      insert into sessions (id, agent, harness, harness_gui, lifecycle, created_seq, state_seq)
+      insert into sessions (id, agent, harness, in_tab, lifecycle, created_seq, state_seq)
         values ('ses_00000000000000000000000001', 'coding_claude', 'claude-code', 0, 'open', 1, 1),
                ('ses_00000000000000000000000002', 'coding_claude', 'claude-code', 1, 'open', 2, 2);
       create table turns (session text, started_at text, finished_at text);
@@ -185,11 +193,14 @@ test("a GUI tab member session is not in the person's session list, and a backgr
 test("open_member returns the existing record of a CLI session and refuses another worktree's", () => {
   const db = new DatabaseSync(":memory:");
   try {
-    for (const step of [...conversationTestSteps, ...agentSessionSchemaSteps])
+    for (const step of [
+      ...conversationBaseTestSteps,
+      ...agentSessionSchemaSteps,
+    ])
       db.exec(step.sql);
     const project = "prj_00000000000000000000000001";
     db.exec(`
-      insert into sessions (id, agent, harness, harness_gui, project, workspace_kind, workspace_id, lifecycle, created_seq, state_seq)
+      insert into sessions (id, agent, harness, in_tab, project, workspace_kind, workspace_id, lifecycle, created_seq, state_seq)
         values ('ses_00000000000000000000000001', 'coding_claude', 'claude-code', 1, '${project}', 'project', '${project}', 'open', 1, 1),
                ('ses_00000000000000000000000002', 'coding_claude', 'claude-code', 0, '${project}', 'project', '${project}', 'open', 2, 2);
       insert into session_harness_ids (session, seq, harness, harness_id, origin, at)

@@ -127,6 +127,7 @@ function ledger() {
   // 이 test는 ledger session만 본다: GUI 탭 길은 handle이 없는 것으로 둔다.
   const noGui: GuiSurfaces = {
     latest: () => undefined,
+    recordOf: () => null,
     allowed: () => false,
     post: () =>
       Promise.resolve({

@@ -143,7 +143,7 @@ export const inputRequestWiring: WiringFactory = () => {
       };
       ctx.bus.subscribe([{ types: ["SessionEnded"] }], {
         send(event) {
-          if (!("session" in event)) return;
+          if (!("session" in event) || event.session === undefined) return;
           const values = held.get(event.session);
           if (values === undefined) return;
           held.delete(event.session);

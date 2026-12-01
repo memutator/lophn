@@ -77,7 +77,10 @@ function dataOf(cause: Cause, host: string): Pick<PushMessage, "data"> {
     case "question":
     case "terminal_waiting":
     case "long_finish":
-      return { data: { host, kind: "session", session: cause.session } };
+      // 터미널 탭의 일(`trm_`)은 폰이 열 대화가 아니라 Inbox에서 본다.
+      return cause.session.startsWith("trm_")
+        ? { data: { host, kind: "inbox" } }
+        : { data: { host, kind: "session", session: cause.session } };
     case "consent":
       return { data: { host, kind: "inbox" } };
     case "program_notice":

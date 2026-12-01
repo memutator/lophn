@@ -645,7 +645,7 @@ function codingRoutes(changed: () => void): Record<string, Answer> {
     state: view === "gui" ? "waiting" : "running",
     view,
     handoff: "restart",
-    cli_session: `cli-sample-${n}`,
+    harness_session: `cli-sample-${n}`,
     last_active_at: ago(minutes),
     switch: null,
   });
@@ -653,7 +653,7 @@ function codingRoutes(changed: () => void): Record<string, Answer> {
     row(21, "claude", "Claude Code", "gui", "Fix flaky retry in the scenario runner", 2),
     row(22, "codex", "Codex", "tui", "Split the eval board loader", 9),
   ];
-  const find = (body: Record<string, unknown>) => list.find((one) => one.session === body.session);
+  const find = (body: Record<string, unknown>) => list.find((one) => one.terminal === body.terminal);
   return {
     "coding_sessions/list": (body) => ({
       sessions: list.filter((one) => body.project === undefined || one.project === body.project),
@@ -677,10 +677,10 @@ function codingRoutes(changed: () => void): Record<string, Answer> {
       return { ok: true };
     },
     "coding_sessions/open": (body) => {
-      const session = id("ses", 30 + list.length);
-      list.unshift({ ...row(30 + list.length, String(body.harness), body.harness === "codex" ? "Codex" : "Claude Code", "gui", "New session", 0), session, state: "idle" });
+      const opened = row(30 + list.length, String(body.harness), body.harness === "codex" ? "Codex" : "Claude Code", "gui", "New session", 0);
+      list.unshift({ ...opened, state: "idle" });
       changed();
-      return { session };
+      return { terminal: opened.terminal };
     },
     "acp/send": () => ({}),
   };

@@ -19,13 +19,13 @@ const notFound = () =>
 
 export async function readWidget(
   deps: {
-    snapshot(session: string): Result<AcpState> | undefined;
+    snapshot(terminal: string): Result<AcpState> | undefined;
     home: string;
   },
-  session: string,
+  terminal: string,
   path: string,
 ): Promise<Result<Uint8Array>> {
-  const snapshot = deps.snapshot(session);
+  const snapshot = deps.snapshot(terminal);
   if (snapshot === undefined) return notFound();
   if (!snapshot.ok) return snapshot;
   const { items, session: meta } = snapshot.value;
@@ -70,17 +70,18 @@ export const acpWidgetsWiring: WiringFactory = () => ({
         [
           `${acpWidgetRead.resource}/${acpWidgetRead.method}`,
           async (_who, input) => {
-            const { session, path } = input as {
-              session: string;
+            const { terminal, path } = acpWidgetRead.input.parse(input) as {
+              terminal?: string;
               path: string;
             };
+            if (terminal === undefined) return notFound();
             const read = await readWidget(
               {
                 snapshot: (one) =>
                   ctx.peek.terminalAgents?.coding.snapshot(one),
                 home: homedir(),
               },
-              session,
+              terminal,
               path,
             );
             return read.ok

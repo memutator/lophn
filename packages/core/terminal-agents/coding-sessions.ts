@@ -1,6 +1,7 @@
 // coding session: 사람 터미널에서 도는 coding agent CLI 하나다. 목록은 tracker가 runtime에 실은 agent와 GUI handle에서 만들고,
-// GUI 대화는 handle의 상태를 그대로 읽어 기존 ACP 길(`acp/snapshot`, `acp/send`, `AcpUpdated`)과 `coding_sessions/*`로 낸다. ledger에는
-// 아무것도 없다. 밖으로 나가는 대화(snapshot, 갱신, tool 본문)는 모두 제품 redactor를 지난다(`acp.md`).
+// GUI 화면은 handle의 상태를 그대로 읽어 기존 ACP 길(`acp/snapshot`, `acp/send`, `AcpUpdated`)과 `coding_sessions/*`로 낸다. 탭(`trm_`)이
+// 주소이고 handle의 대화는 ledger에 없다(탭이 쥔 대화의 기록은 `recordOf`가 알려 줄 뿐이다). 밖으로 나가는 대화(snapshot, 갱신,
+// tool 본문)는 모두 제품 redactor를 지난다(`acp.md`).
 import {
   type Clock,
   err,
@@ -9,7 +10,7 @@ import {
   type Result,
 } from "../../base/mod.ts";
 import {
-  type AcpInput,
+  type AcpSendInput,
   type AcpState,
   withoutToolBodies,
 } from "../../protocol/acp/mod.ts";
@@ -24,7 +25,6 @@ import {
   type StateChange,
 } from "../../protocol/events/changes.ts";
 import type { TerminalSessionReport } from "../../protocol/lophn-agent/session-lifecycle.ts";
-import { guiSessionId } from "../../protocol/lophn-agent/session-tag.ts";
 import type { WorkflowOrigin } from "../../protocol/workflows/origin.ts";
 import type { HarnessRegistry } from "../harness-registry/mod.ts";
 import { attachBatched, type TabGui } from "./gui.ts";
@@ -48,6 +48,8 @@ export type CodingSessionsDeps = {
   registry: Pick<HarnessRegistry, "entry">;
   clock: Clock;
   terminals: { list(): readonly TerminalRuntime[] };
+  // 탭이 쥔 대화의 기록(`ses_`). 아직 없으면 null이다.
+  recordOf(terminalRef: string): string | null;
   gui: TabGui;
   after(ms: number, run: () => void): () => void;
   // `AcpUpdated`와 `StateChanged`를 Bus에 낸다.
@@ -61,7 +63,7 @@ export type CodingSessionsDeps = {
 };
 
 // 다시 보내도 한 번만 가야 하는 입력의 key다. key가 없는 입력(decide, answer, 줄 고치기)은 같은 대상에 두 번 가도 adapter가 거른다.
-function inputKey(input: AcpInput): string | null {
+function inputKey(input: AcpSendInput): string | null {
   if (!("key" in input)) return null;
   return input.type === "send"
     ? `send:${input.id}:${input.key}`
@@ -78,9 +80,6 @@ function lastActiveOf(state: AcpState): string | null {
   }
   return last;
 }
-
-// coding session id(`ses_<ULID>`)의 터미널(`trm_<ULID>`)이다.
-const terminalOf = (session: string) => `trm_${session.slice(4)}`;
 
 export function createCodingSessions(deps: CodingSessionsDeps) {
   const { gui } = deps;
@@ -118,10 +117,11 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
       return [
         {
           terminal_ref: runtime.terminal_ref,
+          session: deps.recordOf(runtime.terminal_ref),
           project: runtime.project,
           harness,
           state: guided ? tab.state : (agent?.state ?? "unknown"),
-          cli_session: guided
+          harness_session: guided
             ? (tab.cli_session ?? agent?.session ?? null)
             : (agent?.session ?? tab?.cli_session ?? null),
           title: guided
@@ -142,8 +142,8 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
     });
   }
 
-  const reportOf = (session: string) =>
-    reports().find((one) => guiSessionId(one.terminal_ref) === session);
+  const reportOf = (terminal: string) =>
+    reports().find((one) => one.terminal_ref === terminal);
 
   // 터미널에 GUI handle이 있으면 이미 view만 바꾸면 된다. 아니면 tracker가 아는 TUI와 그 CLI session이 있어야 GUI로 다시 연다
   // (`TabGui.toggle`과 같은 판정).
@@ -151,7 +151,7 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
     if (report.view === "gui") return null;
     if (gui.current(report.terminal_ref) !== null) return null;
     if (!report.foreground || report.handoff === null) return "not_running";
-    if (report.cli_session === null) return "no_session";
+    if (report.harness_session === null) return "no_session";
     return null;
   }
 
@@ -161,7 +161,7 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
     const agent = deps.agentOf?.(report.terminal_ref) ?? null;
     const workflowOrigin = deps.workflowOriginOf?.(report.terminal_ref) ?? null;
     return {
-      session: guiSessionId(report.terminal_ref) as CodingSession["session"],
+      session: report.session as CodingSession["session"],
       terminal: report.terminal_ref,
       harness: report.harness,
       label: labelOf(report.harness),
@@ -173,7 +173,7 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
       state: report.state,
       view: report.view,
       handoff: report.handoff,
-      cli_session: report.cli_session,
+      harness_session: report.harness_session,
       last_active_at: state === undefined ? null : lastActiveOf(state),
       switch: blocked === null ? null : { blocked },
     };
@@ -193,42 +193,41 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
     );
   }
 
-  const handleOf = (session: string) =>
-    gui.current(terminalOf(session))?.handle;
+  const handleOf = (terminal: string) => gui.current(terminal)?.handle;
 
   // 대화를 내보내는 화면은 handle마다 붙는다. snapshot이 바뀌면(열림, 닫힘) 화면이 `acp/snapshot`을 다시 읽게 알린다.
   const attached = new Map<string, () => void>();
   const offHandle = gui.onHandle((handle) => {
-    const session = guiSessionId(handle.terminal);
-    attached.get(session)?.();
+    const terminal = handle.terminal;
+    attached.get(terminal)?.();
     const stop = attachBatched(handle, deps.after, {
       snapshot: () =>
-        publishChanges([{ name: "coding_sessions", id: session }]),
+        publishChanges([{ name: "coding_sessions", id: terminal }]),
       updates(updates) {
         const redacted = deps.redact(updates);
         // 알려진 secret을 아직 다 모른다. 거르지 못한 글을 내지 않고 화면이 snapshot을 다시 읽게 한다.
         if (redacted === null) {
-          publishChanges([{ name: "coding_sessions", id: session }]);
+          publishChanges([{ name: "coding_sessions", id: terminal }]);
           return;
         }
         const at = deps.clock.now();
         for (const update of redacted) {
           deps.publish({
             type: "AcpUpdated",
-            session,
+            terminal,
             subject: null,
             at,
-            payload: { session, update },
+            payload: { terminal, update },
           } as BusEvent);
         }
       },
       closed() {
-        if (attached.get(session) === stop) attached.delete(session);
-        inputKeys.delete(session);
-        publishChanges([{ name: "coding_sessions", id: session }]);
+        if (attached.get(terminal) === stop) attached.delete(terminal);
+        inputKeys.delete(terminal);
+        publishChanges([{ name: "coding_sessions", id: terminal }]);
       },
     });
-    attached.set(session, stop);
+    attached.set(terminal, stop);
   });
 
   const gone = () => err({ code: "not_found" as const, message: SESSION_GONE });
@@ -253,11 +252,11 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
       return () => listeners.delete(listener);
     },
 
-    has: (session: string) => handleOf(session) !== undefined,
+    has: (terminal: string) => handleOf(terminal) !== undefined,
 
-    // handle 상태를 redaction을 거쳐 준다. 그 session의 handle이 없으면 undefined다(ledger의 session이다).
-    snapshot(session: string): Result<AcpState> | undefined {
-      const handle = handleOf(session);
+    // handle 상태를 redaction을 거쳐 준다. 그 탭의 handle이 없으면 undefined다.
+    snapshot(terminal: string): Result<AcpState> | undefined {
+      const handle = handleOf(terminal);
       if (handle === undefined) return undefined;
       const redacted = deps.redact(withoutToolBodies(handle.state()));
       return redacted === null
@@ -266,8 +265,10 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
     },
 
     // 화면의 입력을 handle에 그대로 넘긴다. 같은 key의 입력은 한 번만 넘긴다.
-    send(input: AcpInput): Result<Record<string, never>> {
-      const terminal = terminalOf(input.session);
+    send(
+      input: AcpSendInput & { terminal: string },
+    ): Result<Record<string, never>> {
+      const { terminal } = input;
       const current = gui.current(terminal);
       if (current === null) return gone();
       // 이미 닫혔거나 다른 요청으로 바뀐 승인에 대한 decide를 ok로 삼키면 원격 카드가 깜빡이며 굳는다.
@@ -281,12 +282,12 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
         }
       }
       const key = inputKey(input);
-      const seen = inputKeys.get(input.session) ?? new Set<string>();
+      const seen = inputKeys.get(terminal) ?? new Set<string>();
       if (key !== null && seen.has(key)) return ok({});
       // 넘기지 못한 입력을 받은 것으로 적으면 같은 key의 다시 보내기가 말없이 삼켜진다.
       if (!gui.input(terminal, input)) return gone();
       if (key !== null) {
-        inputKeys.set(input.session, seen);
+        inputKeys.set(terminal, seen);
         seen.add(key);
         while (seen.size > INPUT_KEYS_MAX) {
           seen.delete(seen.values().next().value!);
@@ -297,11 +298,11 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
 
     // 펼친 tool 줄의 본문 한 쪽. 내는 상태에는 본문이 없어 handle에서 읽고 같은 redactor를 지나 낸다.
     toolBody(input: {
-      session: string;
+      terminal: string;
       tool_call: string;
       part: "input" | "output";
     }): Result<{ value: string; truncated: boolean }> {
-      const terminal = terminalOf(input.session);
+      const { terminal } = input;
       if (gui.current(terminal) === null) return gone();
       const body = gui.toolBody(terminal, input.tool_call, input.part);
       if (body === null) {
@@ -318,10 +319,9 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
 
     // 폰이 붙인 그림을 그 탭의 임시 폴더에 쓰고 경로를 준다. 메시지는 그 경로의 `file://` link를 싣는다. 폰의 그림에는 이름이 없다.
     async writeImage(
-      session: string,
+      terminal: string,
       bytes: Uint8Array,
     ): Promise<Result<{ path: string }>> {
-      const terminal = terminalOf(session);
       if (gui.current(terminal) === null) return gone();
       const path = await gui.uploadImage(terminal, {
         name: "phone-image",
@@ -337,10 +337,9 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
 
     // 그 탭의 임시 폴더에 쓴 그림(대화의 `file://` link)을 읽는다.
     async readImage(
-      session: string,
+      terminal: string,
       path: string,
     ): Promise<Result<{ mime: string; bytes: Uint8Array }>> {
-      const terminal = terminalOf(session);
       if (gui.current(terminal) === null) return gone();
       const image = await gui.readImage(terminal, path);
       return image === null
@@ -348,46 +347,43 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
         : ok({ mime: image.mime, bytes: image.data });
     },
 
-    async cliSessions(session: string) {
-      const terminal = terminalOf(session);
-      if (reportOf(session) === undefined) return gone();
+    async cliSessions(terminal: string) {
+      if (reportOf(terminal) === undefined) return gone();
       return ok({ sessions: await gui.sessions(terminal) });
     },
 
-    async rewindPreview(session: string, message: string) {
-      const terminal = terminalOf(session);
-      if (reportOf(session) === undefined) return gone();
+    async rewindPreview(terminal: string, message: string) {
+      if (reportOf(terminal) === undefined) return gone();
       return ok({ preview: await gui.rewindPreview(terminal, message) });
     },
 
-    async mentionItems(session: string, query: string, limit: number) {
-      const terminal = terminalOf(session);
-      if (reportOf(session) === undefined) return gone();
+    async mentionItems(terminal: string, query: string, limit: number) {
+      if (reportOf(terminal) === undefined) return gone();
       return ok({
         candidates: await gui.mentionItems(terminal, query, limit),
       });
     },
 
-    switchPlan(session: string): Result<SwitchPlan> {
-      const report = reportOf(session);
+    switchPlan(terminal: string): Result<SwitchPlan> {
+      const report = reportOf(terminal);
       if (report === undefined) return gone();
       if (report.view === "tui") {
         return ok({
           to: "gui",
-          stops: stopsOf(report, session),
+          stops: stopsOf(report),
           blocked: blockedOf(report),
         });
       }
       return ok({
         to: "tui",
-        stops: stopsOf(report, session),
+        stops: stopsOf(report),
         blocked: null,
       });
     },
 
     // 사람이 확인한 view 바꾸기다(`confirmed`는 route 입력 검사가 본다). 같은 key는 한 번만 바꾼다.
     switch(input: {
-      session: string;
+      terminal: string;
       to: "gui" | "tui";
       key: string;
       stops?: SwitchStops;
@@ -414,10 +410,7 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
     },
   };
 
-  function stopsOf(
-    report: TerminalSessionReport,
-    session: string,
-  ): SwitchStops {
+  function stopsOf(report: TerminalSessionReport): SwitchStops {
     if (report.view === "tui") {
       return {
         turn: report.state === "running" || report.state === "waiting",
@@ -425,7 +418,7 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
         queued: 0,
       };
     }
-    const state = handleOf(session)?.state();
+    const state = handleOf(report.terminal_ref)?.state();
     return {
       turn: state !== undefined && running(state),
       tasks:
@@ -435,11 +428,11 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
   }
 
   async function switchView(input: {
-    session: string;
+    terminal: string;
     to: "gui" | "tui";
     stops?: SwitchStops;
   }): Promise<Result<{ ok: true }>> {
-    const report = reportOf(input.session);
+    const report = reportOf(input.terminal);
     if (report === undefined) return gone();
     if (report.view === input.to) {
       return err({
@@ -448,7 +441,7 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
       });
     }
     if (input.stops !== undefined) {
-      const current = stopsOf(report, input.session);
+      const current = stopsOf(report);
       if (
         current.turn !== input.stops.turn ||
         current.tasks !== input.stops.tasks ||

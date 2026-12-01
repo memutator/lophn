@@ -554,7 +554,7 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
   );
   const workflows = useHumanTurnWorkflows(props.source, projectId);
   const globalFloats = useGlobalFloats();
-  // 지운 줄은 session id와 터미널 key로 기억하고 둘 다 겹치지 않아 한 곳에 둔다.
+  // 지운 lophn session 줄을 기억한다(coding 줄은 core가 기록을 보관한다).
   const recentHidden = useHiddenRecent(null);
   const workspaces = useMemo(
     () =>
@@ -1015,7 +1015,6 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
     } else if (item.kind === "session") {
       void sourceOf(item.ref)?.act(item.ref, {
         type: "rename",
-        session: item.ref,
         key: newId("rename"),
         title,
       });
@@ -1252,21 +1251,18 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
         onDesk={openDesk}
         onSessionTab={openSessionTab}
         onRemoveRecent={(workspace, item) => {
-          recentHidden.hide(item.ref, item.at);
-          // 터미널 coding session을 지우면 그 GUI 탭이 맡던 팀원 session도 보관해 더는 불리지 않게 한다.
-          if (item.kind !== "terminal" || workspace.ref.kind !== "project") {
+          // 터미널 coding session을 지우면 그 대화의 기록을 보관한다(GUI가 없는 harness도 같다). 목록은 core의 기록에서 오므로
+          // 이 창이 따로 기억하지 않는다.
+          if (item.kind === "terminal") {
+            const saved = props.terminals.find(
+              (row) => row.key === item.ref && row.saved !== null,
+            );
+            const terminal = dataOf(workspace.ref.machine ?? null).terminal;
+            if (saved?.saved == null || terminal?.core == null) return;
+            void terminal.core.forgetSaved({ session: saved.saved.session });
             return;
           }
-          const saved = props.terminals.find(
-            (row) => row.key === item.ref && row.saved !== null,
-          );
-          const terminal = dataOf(workspace.ref.machine ?? null).terminal;
-          if (saved?.saved == null || terminal?.core == null) return;
-          void terminal.core.forgetSaved({
-            project: workspace.ref.id,
-            harness: saved.harness,
-            cli_session: saved.saved.externalSession,
-          });
+          recentHidden.hide(item.ref, item.at);
         }}
         onRenameSession={renameSession}
         onStopSession={stopSession}

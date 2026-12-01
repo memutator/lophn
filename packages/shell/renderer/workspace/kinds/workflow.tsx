@@ -286,7 +286,7 @@ function WorkflowTabBody({
             ? `${instance}:${node.step}`
             : undefined;
         if (
-          !node?.harness_gui &&
+          !node?.in_tab &&
           agentView !== null &&
           agentView.openSession(session, {
             options: {
@@ -313,7 +313,7 @@ function WorkflowTabBody({
             if (ref === liveRef) return true;
           }
           if (cli !== null) {
-            if (terminalStore?.codingOf(item.key)?.cli_session === cli) {
+            if (terminalStore?.codingOf(item.key)?.harness_session === cli) {
               return true;
             }
             if (terminalStore?.agentOf(item.key)?.session === cli) return true;

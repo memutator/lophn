@@ -17,7 +17,7 @@ const LEDGER = `ses_${"1".repeat(26)}`;
 const TERMINAL = `trm_${"2".repeat(26)}`;
 
 function setup(
-  listed: { harness: string; cli_session: string | null }[],
+  listed: { harness: string; harness_session: string | null }[],
   guiOn = true,
   commands: Record<string, string> = {},
   accounts: { pinned: string | null; active: string | null } = {
@@ -63,7 +63,7 @@ function setup(
 // 한 CLI session에 process 둘이 붙으면 대화 기록이 엇갈려 망가진다.
 test("이미 다른 탭에서 도는 CLI session을 resume으로 열면 conflict이고 터미널이 열리지 않는다", async () => {
   const { opener, calls, holds } = setup([
-    { harness: "claude", cli_session: "cli-1" },
+    { harness: "claude", harness_session: "cli-1" },
   ]);
   const done = await opener.open({
     project: PROJECT,
@@ -85,7 +85,7 @@ test("같은 key의 open은 터미널을 한 번만 열고 같은 session을 돌
     opener.open(input),
     opener.open(input),
   ]);
-  assert.deepEqual(first, ok({ session: `ses_${"2".repeat(26)}` }));
+  assert.deepEqual(first, ok({ terminal: `trm_${"2".repeat(26)}` }));
   assert.deepEqual(second, first);
   assert.equal(calls.length, 1);
 });
@@ -124,7 +124,7 @@ test("Home(project: home) coding session도 schema와 open이 받고 터미널�
     harness: "claude",
     key: "k-home",
   });
-  assert.deepEqual(done, ok({ session: `ses_${"2".repeat(26)}` }));
+  assert.deepEqual(done, ok({ terminal: `trm_${"2".repeat(26)}` }));
   assert.deepEqual(calls, [
     { project: HOME_TERMINAL_PROJECT, command: "claude --gui" },
   ]);
@@ -188,7 +188,7 @@ test("a member's tab opens in its project resuming its CLI session, fresh when i
   ]);
   assert.deepEqual(kit.holds, []);
 
-  const busy = setup([{ harness: "claude", cli_session: "cli-1" }]);
+  const busy = setup([{ harness: "claude", harness_session: "cli-1" }]);
   const twice = await busy.opener.member({
     project: PROJECT,
     harness: "claude",
@@ -290,7 +290,7 @@ test("coding_sessions/open with a custom harness agent creates its member sessio
     agent: AGENT,
     key: "k-agent",
   });
-  assert.deepEqual(opened, ok({ session: `ses_${"2".repeat(26)}` }));
+  assert.deepEqual(opened, ok({ terminal: `trm_${"2".repeat(26)}` }));
   assert.deepEqual(created, [
     {
       project: PROJECT,

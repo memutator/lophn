@@ -351,14 +351,17 @@ gives you only what lophn alone knows: which sessions exist and their state
 `@lophn/agent` guide, section "session lifecycle"). Everything about processes you do
 yourself. lophn gives no process list, no git information and no process kill.
 
-- A session you may see has `cwd`, `folders` and, for a coding agent in a terminal
-  tab, `terminal.shell_pid` (the PTY shell, not the CLI itself).
-- Join a process to its session by the environment first. These all have
-  `LOPHN_SESSION_ID=<session id>`: a command a lophn agent runs with `shell.run`,
-  a headless harness CLI (Claude Code, Codex, OpenCode) with every process it
-  starts, and, in a terminal tab, the tab's shell with everything started in it
-  (the value is the row's `session`, `term:<tab>`). The CLI that `claude gui` or
-  `codex gui` starts for a tab carries the same tag, but it is a child of lophn's
+- A session you may see has `cwd`, `folders` and, for a coding agent conversation
+  that sits in a terminal tab, `terminal: {tab, shell_pid}` (`shell_pid` is the PTY
+  shell, not the CLI itself). A conversation is always one row whose `session` is
+  `ses_...`.
+- Join a process to its session by the environment first. A command a lophn agent
+  runs with `shell.run`, and a headless harness CLI (Claude Code, Codex, OpenCode)
+  with every process it starts, have `LOPHN_SESSION_ID=<session id>`. In a terminal
+  tab the tab's shell with everything started in it has `LOPHN_TERMINAL=<tab>` (the
+  row's `terminal.tab`) and no `LOPHN_SESSION_ID`, because the conversation in a tab
+  can change (`/clear`, resume) while the tab stays. The CLI that `claude gui` or
+  `codex gui` starts for a tab carries the same tab tag, but it is a child of lophn's
   shell process, not of the tab's shell, so `shell_pid` cannot find it. An agent
   that clears the environment before it starts a process hides it from the tag.
 - Use `terminal.shell_pid` as the fallback: for a tab opened before the tag
@@ -397,9 +400,10 @@ export function treeOf(root: number): number[] {
   return found;
 }
 
-// PIDs carrying LOPHN_SESSION_ID=<session> (ses_... or term:...).
-export function processesOf(session: string): number[] {
-  const want = `LOPHN_SESSION_ID=${session}`;
+// PIDs of a session row: LOPHN_SESSION_ID=<session> (a lophn agent or a headless run),
+// or LOPHN_TERMINAL=<terminal.tab> when the row sits in a terminal tab.
+export function processesOf(row: { session: string; terminal: { tab: string } | null }): number[] {
+  const want = row.terminal === null ? `LOPHN_SESSION_ID=${row.session}` : `LOPHN_TERMINAL=${row.terminal.tab}`;
   return [...parents().keys()].filter((pid) => {
     try {
       return readFileSync(`/proc/${pid}/environ`, "utf8").split("\0").includes(want);

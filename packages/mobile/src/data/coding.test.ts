@@ -9,7 +9,7 @@ import {
 } from "../../../shell/renderer/desktop/connection/events/fake-source.ts";
 import { codingOf } from "./coding.ts";
 
-const SESSION = "ses_01h455vb4pex5v6nkc6gd5f001";
+const TERMINAL = "trm_01h455vb4pex5v6nkc6gd5f001";
 const PROJECT = "prj_01h455vb4pex5v6nkc6gd5f001";
 
 test("a coding conversation coalesces live AcpUpdated bursts per frame and notifies listeners once", async () => {
@@ -19,7 +19,7 @@ test("a coding conversation coalesces live AcpUpdated bursts per frame and notif
     answers: [fakeAnswer(acpSnapshot, { ...EMPTY_ACP_STATE, seq: 3 })],
   });
   const source = codingOf(createEventClient(fake)).source({
-    session: SESSION,
+    terminal: TERMINAL,
     coding: { harness: "claude", label: "Claude Code", project: PROJECT, cwd: "/work/phroner" },
   });
   let notifications = 0;
@@ -30,7 +30,7 @@ test("a coding conversation coalesces live AcpUpdated bursts per frame and notif
     resolveFrame = null;
   });
 
-  const first = await source.acp(SESSION);
+  const first = await source.acp(TERMINAL);
   assert.ok(first.ok && first.value.seq === 3 && first.value.draft === null);
   notifications = 0;
 
@@ -39,11 +39,11 @@ test("a coding conversation coalesces live AcpUpdated bursts per frame and notif
   });
   fake.emitEvent({
     type: "AcpUpdated",
-    session: SESSION,
+    terminal: TERMINAL,
     subject: null,
     at: new Date().toISOString(),
     payload: {
-      session: SESSION,
+      terminal: TERMINAL,
       update: {
         type: "draft_set",
         key: "k1",
@@ -53,11 +53,11 @@ test("a coding conversation coalesces live AcpUpdated bursts per frame and notif
   });
   fake.emitEvent({
     type: "AcpUpdated",
-    session: SESSION,
+    terminal: TERMINAL,
     subject: null,
     at: new Date().toISOString(),
     payload: {
-      session: SESSION,
+      terminal: TERMINAL,
       update: {
         type: "draft_set",
         key: "k2",
@@ -67,12 +67,12 @@ test("a coding conversation coalesces live AcpUpdated bursts per frame and notif
   });
   // Still buffered before the frame flushes.
   assert.equal(notifications, 0);
-  const before = await source.acp(SESSION);
+  const before = await source.acp(TERMINAL);
   assert.ok(before.ok && before.value.draft === null);
 
   await nextFrame;
   assert.equal(notifications, 1);
-  const next = await source.acp(SESSION);
+  const next = await source.acp(TERMINAL);
   assert.ok(next.ok && next.value.draft?.key === "k2");
   stop();
 });
@@ -93,7 +93,7 @@ test("StateChanged snapshot reload drops stale pending live updates before apply
     ],
   });
   const source = codingOf(createEventClient(fake)).source({
-    session: SESSION,
+    terminal: TERMINAL,
     coding: { harness: "claude", label: "Claude Code", project: PROJECT, cwd: "/work/phroner" },
   });
   let resolveReload: (() => void) | null = null;
@@ -102,7 +102,7 @@ test("StateChanged snapshot reload drops stale pending live updates before apply
     resolveReload = null;
   });
 
-  const first = await source.acp(SESSION);
+  const first = await source.acp(TERMINAL);
   assert.ok(first.ok && first.value.seq === 1);
 
   const reloaded = new Promise<void>((resolve) => {
@@ -111,11 +111,11 @@ test("StateChanged snapshot reload drops stale pending live updates before apply
   // Queue a live update, then immediately trigger a snapshot reload before the frame fires.
   fake.emitEvent({
     type: "AcpUpdated",
-    session: SESSION,
+    terminal: TERMINAL,
     subject: null,
     at: new Date().toISOString(),
     payload: {
-      session: SESSION,
+      terminal: TERMINAL,
       update: {
         type: "draft_set",
         key: "stale",
@@ -128,13 +128,13 @@ test("StateChanged snapshot reload drops stale pending live updates before apply
     subject: null,
     at: new Date().toISOString(),
     payload: {
-      changes: [{ name: "coding_sessions", id: SESSION }],
+      changes: [{ name: "coding_sessions", id: TERMINAL }],
     },
   });
 
   await reloaded;
   await new Promise((resolve) => setTimeout(resolve, 10));
-  const after = await source.acp(SESSION);
+  const after = await source.acp(TERMINAL);
   assert.ok(after.ok && after.value.seq === 10 && after.value.draft === null);
   stop();
 });
@@ -152,11 +152,11 @@ test("switching a view always says the person confirmed", async () => {
     ],
   });
   const stops = { turn: false, tasks: 0, queued: 1 };
-  const done = await codingOf(createEventClient(fake)).switchView(SESSION, "gui", stops);
+  const done = await codingOf(createEventClient(fake)).switchView(TERMINAL, "gui", stops);
   assert.deepEqual(done, { ok: true, value: undefined });
   assert.equal(seen.length, 1);
   assert.deepEqual({ ...(seen[0] as object), key: "" }, {
-    session: SESSION,
+    terminal: TERMINAL,
     to: "gui",
     confirmed: true,
     stops,

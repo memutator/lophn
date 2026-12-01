@@ -13,7 +13,6 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { TerminalRuntime } from "../../../protocol/coding-agent/terminals.ts";
-import { terminalSessionId } from "../../../protocol/lophn-agent/session-tag.ts";
 import { STAY } from "../app-frame/annotate/use-view-toast.ts";
 import { useWindowCommands } from "../commands/react.tsx";
 import type { Disposable } from "../commands/registry.ts";
@@ -162,7 +161,7 @@ export function TerminalTab({
   const unavailable = blockedReason(coding?.switch?.blocked ?? null);
   const toggle = useGuiToggle({
     core: deps.core,
-    session: coding?.session ?? null,
+    terminal: coding?.terminal ?? null,
     handoff: coding?.handoff ?? null,
     to: "gui",
     harness: guiHarness ?? "claude",
@@ -524,12 +523,9 @@ export function TerminalTab({
     };
   }, [active, bridge, boundRef, boundGeneration, showScreen]);
 
-  // 다른 기계의 터미널은 이 컴퓨터의 focus 표에 들지 않으므로, 고른 탭인 동안 `term:<ref>`를 visibility로 알려
+  // 다른 기계의 터미널은 이 컴퓨터의 focus 표에 들지 않으므로, 고른 탭인 동안 그 탭(`trm_…`)을 visibility로 알려
   // 그 기계의 core가 `unseen`("Finished, not seen yet")을 끄고 중복 알림을 막게 한다.
-  useReportVisible(
-    copy && boundRef !== null ? terminalSessionId(boundRef) : null,
-    active,
-  );
+  useReportVisible(copy && boundRef !== null ? boundRef : null, active);
 
   // 표시 영역에 맞춰 PTY 치수를 바꾼다. focus 칸이 아니어도 보이면 따른다. 안 그러면 xterm만 새 폭이고
   // PTY는 옛 폭이라 TUI가 옛 폭으로 그려 잘린다. 다시 붙어 snapshot을 PTY 치수로 쓴 뒤(`restored`)에도 칸에 다시 맞춘다.

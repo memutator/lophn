@@ -121,7 +121,7 @@ export function recentOf(sql: Read, project: string): SessionCard[] {
     project === HOME_PROJECT ? "s.workspace_kind is null" : "s.project = ?";
   return sql
     .all(
-      `${CARD_SELECT} where ${where} and s.harness_gui = 1 and s.lifecycle = 'open' and s.last_at is not null
+      `${CARD_SELECT} where ${where} and s.in_tab = 1 and s.lifecycle = 'open' and s.last_at is not null
          and ${CURRENT} is not null order by s.last_at desc`,
       project === HOME_PROJECT ? [] : [project],
     )
@@ -308,7 +308,7 @@ export function insertRecord(sql: Write, input: NewRecord): void {
   const seq = Number(next?.["next"] ?? 1);
   const home = input.project === HOME_PROJECT;
   sql.run(
-    `insert into sessions (id, agent, project, workspace_kind, workspace_id, lifecycle, harness, harness_gui,
+    `insert into sessions (id, agent, project, workspace_kind, workspace_id, lifecycle, harness, in_tab,
        worktree_id, harness_account, created_seq, state_seq)
      values (?, ?, ?, ?, ?, 'open', ?, 1, ?, ?, ?, ?)`,
     [
@@ -346,7 +346,7 @@ export function overflowOf(sql: Read, project: string): string[] {
   return sql
     .all(
       `select s.id from sessions s
-        where ${where} and s.harness_gui = 1 and s.lifecycle = 'open' and s.last_at is not null
+        where ${where} and s.in_tab = 1 and s.lifecycle = 'open' and s.last_at is not null
           and s.spawned_by is null and s.workflow_origin is null
           and not exists (select 1 from sessions c where c.spawned_by = s.id)
           and not exists (select 1 from agent_calls a where a.from_session = s.id or a.receiver_session = s.id)

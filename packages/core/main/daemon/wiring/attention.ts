@@ -42,7 +42,7 @@ export const attentionWiring: WiringFactory = () => {
       const lookup: SessionLookup = async (session) => {
         const row = loadSession({ sql }, session);
         // GUI 탭의 팀원 session은 그 터미널 탭이 알림의 자리다.
-        if (row === undefined || row.harness_gui) return null;
+        if (row === undefined || row.in_tab) return null;
         const runtime = row.harness as string | null;
         return {
           title: row.title,
@@ -53,9 +53,7 @@ export const attentionWiring: WiringFactory = () => {
       };
 
       // GUI view로 열린 coding session을 찾는다. TUI view(shared handle이 남은 때)는 tracker hook이 계기를 맡는다.
-      const guiCodingBy = (
-        match: (tab: { session: string; terminal: string }) => boolean,
-      ) =>
+      const guiCodingBy = (match: (tab: { terminal: string }) => boolean) =>
         ctx.peek.terminalAgents?.coding
           .list()
           .find((tab) => tab.view === "gui" && match(tab)) ?? null;
@@ -63,8 +61,8 @@ export const attentionWiring: WiringFactory = () => {
       const attention = createAttention({
         clock: ctx.clock,
         lookup,
-        codingSession: (session) => {
-          const tab = guiCodingBy((one) => one.session === session);
+        codingSession: (terminal) => {
+          const tab = guiCodingBy((one) => one.terminal === terminal);
           return tab === null
             ? null
             : {

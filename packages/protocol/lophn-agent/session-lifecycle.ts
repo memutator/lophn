@@ -19,16 +19,11 @@ export const SESSION_EVENTS = [
 ] as const;
 export type SessionEventName = (typeof SESSION_EVENTS)[number];
 
-// lophn은 lophn runtime, harness는 headless harness runtime(claude-code·codex·opencode)의 session, terminal은 사람 터미널 탭에서
-// 도는 coding agent CLI다. terminal은 ledger의 session이 아니라 core의 tracker가 메모리에 아는 것이라 id가 `term:<탭>`이다.
-export const SESSION_KINDS = ["lophn", "harness", "terminal"] as const;
+// lophn은 lophn runtime의 대화, coding은 coding agent(harness) CLI의 대화다. 터미널 탭에서 사람이 쓰든 background로 돌든 같다.
+// 어느 쪽이든 대화 하나는 기록 하나(`ses_`)이고, 지금 탭에 묶여 있으면 `terminal`이 그 탭이다.
+export const SESSION_KINDS = ["lophn", "coding"] as const;
 export const sessionKindSchema = z.enum(SESSION_KINDS);
 export type SessionKind = z.infer<typeof sessionKindSchema>;
-
-export const sessionRefSchema = z.union([
-  idSchema("ses"),
-  z.string().regex(/^term:.+$/),
-]);
 
 // 터미널 CLI의 상태. hook을 들은 적 없으면 unknown이다.
 const sessionStateSchema = z.enum(["running", "waiting", "idle", "unknown"]);
@@ -47,38 +42,35 @@ export const sessionWorkflowOriginSchema = z.strictObject({
 });
 
 export const sessionInfoSchema = z.object({
-  session: sessionRefSchema,
+  session: idSchema("ses"),
   kind: sessionKindSchema,
-  // agent가 있는 session(lophn·harness)의 handle, 보이는 이름, runtime. terminal은 null이다.
-  agent: z
-    .object({
-      handle: z.string(),
-      name: z.string(),
-      runtime: z.string(),
-    })
-    .nullable(),
-  // harness runtime의 harness나 terminal의 harness id. 아니면 null.
+  // 그 대화의 agent(coding 대화는 내장 coding agent나 custom harness agent)의 handle, 보이는 이름, runtime.
+  agent: z.object({
+    handle: z.string(),
+    name: z.string(),
+    runtime: z.string(),
+  }),
+  // coding 대화의 harness id(`claude`). lophn 대화는 null.
   harness: z.string().nullable(),
+  // coding 대화의 지금 harness session id(사슬의 마지막 고리). 아직 모르면 null이고 lophn 대화도 null이다.
+  harness_session: z.string().nullable(),
   // home이면 null이다.
   workspace: workspaceOutputSchema.nullable(),
   title: z.string().nullable(),
   state: sessionStateSchema,
-  // waiting일 때 무엇을 기다리나. 아니면 null이다. terminal은 권한 물음이라 approval이다.
+  // waiting일 때 무엇을 기다리나. 아니면 null이다. 터미널 탭의 TUI는 권한 물음이라 approval이다.
   waiting_for: z.enum(["approval", "question"]).nullable(),
   // 마지막 turn이 끝난(없으면 시작한) 시각. turn을 모르면 null이다.
   last_active_at: z.string().nullable(),
   // spawn으로 열렸으면 연 session.
   spawned_by: idSchema("ses").nullable(),
-  // session이 일하는 기본 폴더와 workspace의 폴더 목록. 없으면 null과 빈 목록이다. 터미널은 탭이 뜬 폴더다.
+  // session이 일하는 기본 폴더와 workspace의 폴더 목록. 없으면 null과 빈 목록이다. 탭에 묶인 대화는 탭이 뜬 폴더다.
   cwd: z.string().nullable(),
   folders: z.array(z.string()),
-  // terminal session만.
+  // 이 대화가 지금 묶인 터미널 탭. 묶인 탭이 없으면 null이다.
   terminal: z
     .object({
-      harness: z.string(),
-      // CLI 자신의 session id(hook이 알려 준 것). 모르면 null.
-      cli_session: z.string().nullable(),
-      // 터미널 탭 참조.
+      // 터미널 탭 참조(`trm_…`). 탭의 process는 env `LOPHN_TERMINAL`이 이 값이다.
       tab: z.string(),
       // PTY shell의 pid. 모르면 null. CLI 자신의 pid가 아니다(process 목록은 앱이 shell pid에서 따라간다).
       shell_pid: z.number().int().positive().nullable(),
@@ -94,10 +86,12 @@ export type SessionInfo = z.infer<typeof sessionInfoSchema>;
 // core의 tracker와 GUI handle이 아는 터미널 coding agent 하나다. 메모리에만 두고 터미널이 끝나면 빠진다.
 export const terminalSessionReportSchema = z.strictObject({
   terminal_ref: z.string().min(1),
+  // 탭이 쥔 대화의 기록. harness가 session id를 알리기 전(또는 알리지 않는 harness)이면 null이다.
+  session: idSchema("ses").nullable(),
   project: terminalProjectSchema,
   harness: z.string().min(1),
   state: sessionStateSchema,
-  cli_session: z.string().min(1).nullable(),
+  harness_session: z.string().min(1).nullable(),
   title: z.string().nullable(),
   cwd: z.string().nullable(),
   shell_pid: z.number().int().positive().nullable(),
@@ -139,7 +133,7 @@ export const appSessionsList = defineMemory({
     harness: z.string().min(1).optional(),
     kind: sessionKindSchema.optional(),
     // 한 session만(보이면 그 한 줄, 아니면 빈 목록). 앱 화면의 ACP 붙이기가 보이는 session인지 묻는 데 쓴다.
-    session: sessionRefSchema.optional(),
+    session: idSchema("ses").optional(),
   }),
   output: z.object({ sessions: z.array(sessionInfoSchema) }),
   actors: ["app", "user"],
@@ -158,14 +152,14 @@ export const appSessionsStatus = defineMemory({
 });
 
 // 도는 turn을 멈추고 그 turn에 딸린 process를 정리한다. 시야 안 모든 session에 열려 있다(승인·rewind·지움은 열지 않는다).
-// 앱이 멈춘 것은 사람이 알 수 있게 기록된다(Inbox의 program 기록). terminal session은 그 CLI의 끊기 key를 보낸다:
+// 앱이 멈춘 것은 사람이 알 수 있게 기록된다(Inbox의 program 기록). 탭에서 도는 coding 대화는 그 CLI의 끊기 key를 보낸다:
 // key가 없는 harness는 `unavailable`이다. 멈출 turn이 없으면 stopped가 false다.
 export const appSessionsStop = defineMemory({
   resource: "app_sessions",
   method: "stop",
   name: "app_sessions.stop",
   changes: [],
-  input: z.strictObject({ ...onBehalf, session: sessionRefSchema }),
+  input: z.strictObject({ ...onBehalf, session: idSchema("ses") }),
   output: z.object({ stopped: z.boolean() }),
   actors: ["app", "user"],
   errors,

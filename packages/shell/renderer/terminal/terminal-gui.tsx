@@ -36,7 +36,6 @@ import {
 } from "../../../protocol/coding-agent/relay.ts";
 import type { BusEvent } from "../../../protocol/events/mod.ts";
 import { blocksText } from "../../../protocol/lophn-agent/content-block.ts";
-import { terminalSessionId } from "../../../protocol/lophn-agent/session-tag.ts";
 import { guiAgentTabSource } from "../conversation/agent-tab-gui-source.ts";
 import { AgentView, type AgentViewHost } from "../conversation/agent-view.tsx";
 import { desktopParts } from "../conversation/desktop-parts-impl.tsx";
@@ -128,7 +127,7 @@ export function guiTitleOf(tab: TabItem, store: TerminalStore): string | null {
 // 답한다: `AcpUpdated` event를 구독하는 event client와 snapshot을 읽는 source. 다시 붙거나 core가 그 session의 상태를 갈아
 // 끼우면(`StateChanged{coding_sessions}`) snapshot을 다시 읽고 화면이 이 feed를 다시 읽는다.
 interface GuiFeed {
-  readonly session: string;
+  readonly terminal: string;
   readonly client: EventClient;
   state(): AcpState;
   /** snapshot이 있으면 상태를 갈아 끼우고, 갱신은 모두 접은 뒤 한 번에 알린다. */
@@ -149,13 +148,13 @@ const NO_CORE: CoreSource = {
     }),
 };
 
-function createGuiFeed(session: string, now: () => number): GuiFeed {
+function createGuiFeed(terminal: string, now: () => number): GuiFeed {
   let state = EMPTY_ACP_STATE;
   const listeners = new Set<(message: EventMessage) => void>();
   const watchers = new Set<() => void>();
   const resets = new Set<() => void>();
   return {
-    session,
+    terminal,
     state: () => state,
     watch(listener) {
       watchers.add(listener);
@@ -178,10 +177,10 @@ function createGuiFeed(session: string, now: () => number): GuiFeed {
       for (const update of updates) {
         const event = {
           type: "AcpUpdated",
-          session,
+          terminal,
           subject: null,
           at: new Date(now()).toISOString(),
-          payload: { session, update },
+          payload: { terminal, update },
         } as BusEvent;
         for (const listener of [...listeners]) {
           listener({ kind: "event", event });
@@ -276,7 +275,7 @@ export function followGui(
     const delays = loaded ? [null] : [...retryMs, null];
     for (const wait of delays) {
       const read = await readRoute(events.core, acpSnapshot, {
-        session: feed.session,
+        terminal: feed.terminal,
       }).catch((): { ok: false; code?: string } => ({ ok: false }));
       if (stopped || mine !== reads) return;
       if (read.ok) {
@@ -299,7 +298,7 @@ export function followGui(
     }
   }
   const offUpdates = events.subscribe(
-    { session: feed.session, types: ["AcpUpdated"] },
+    { terminal: feed.terminal, types: ["AcpUpdated"] },
     (message) => {
       if (message.kind === "ready") void load();
       else if (
@@ -320,7 +319,7 @@ export function followGui(
         message.event.type === "StateChanged" &&
         message.event.payload.changes.some(
           (change) =>
-            change.name === "coding_sessions" && change.id === feed.session,
+            change.name === "coding_sessions" && change.id === feed.terminal,
         )
       ) {
         void load();
@@ -382,8 +381,8 @@ interface GuiStops {
 
 interface ToggleOptions {
   core: TerminalCore | null;
-  /** 탭의 coding session(`ses_…`). 아직 모르면 null이다. */
-  session: string | null;
+  /** 탭(`trm_…`). 아직 모르면 null이다. */
+  terminal: string | null;
   /** shared는 TUI와 GUI가 한 server를 나눠 view만 바뀌어 묻지 않는다. 아니면 process를 한 번 껐다 켜므로 modal로 묻는다. */
   handoff: CodingSession["handoff"];
   /** 이 단추가 보내는 쪽. */
@@ -417,11 +416,11 @@ export function useGuiToggle(options: ToggleOptions): {
   );
   const latest = useRef(options);
   latest.current = options;
-  const ready = options.core !== null && options.session !== null;
+  const ready = options.core !== null && options.terminal !== null;
 
-  const loadPlan = (core: TerminalCore, session: string) => {
+  const loadPlan = (core: TerminalCore, terminal: string) => {
     void readRoute(core.events.core, codingSessionsSwitchPlan, {
-      session,
+      terminal,
     }).then((plan) => {
       if (!plan.ok) setProblem(problemText(null, ""));
       else if (plan.value.blocked !== null) {
@@ -431,8 +430,8 @@ export function useGuiToggle(options: ToggleOptions): {
   };
 
   const run = async (expectedStops?: GuiStops) => {
-    const { core, session, to: target } = latest.current;
-    if (core === null || session === null) return;
+    const { core, terminal, to: target } = latest.current;
+    if (core === null || terminal === null) return;
     setStops(null);
     setBusy(true);
     const preserveDraft =
@@ -443,7 +442,7 @@ export function useGuiToggle(options: ToggleOptions): {
       core.events.core,
       codingSessionsSwitch as Route,
       {
-        session,
+        terminal,
         to: target,
         confirmed: true,
         key: newId("key"),
@@ -453,20 +452,20 @@ export function useGuiToggle(options: ToggleOptions): {
     setBusy(false);
     if (reply.ok || reply.reason === "failed_after_stop") preserveDraft?.();
     if (!reply.ok) {
-      if (reply.reason === "stale_plan") loadPlan(core, session);
+      if (reply.reason === "stale_plan") loadPlan(core, terminal);
       else setProblem(problemText(reply.reason, reply.message));
     }
   };
   // run은 ref와 setter만 읽어 어느 render의 것이어도 같다.
   const startRef = useRef<() => void>(() => {});
   startRef.current = () => {
-    const { core, session, handoff } = latest.current;
-    if (core === null || session === null) return;
+    const { core, terminal, handoff } = latest.current;
+    if (core === null || terminal === null) return;
     if (handoff === "shared") {
       void run();
       return;
     }
-    loadPlan(core, session);
+    loadPlan(core, terminal);
   };
   const start = useCallback(() => startRef.current(), []);
   const unavailable = options.unavailable ?? null;
@@ -577,11 +576,11 @@ export function TerminalGui({
   focusKey?: string | null;
   now?: () => number;
 }) {
-  // session id(`ses_<터미널 ULID>`)는 터미널이 다시 시작해도, GUI를 다시 열어도 같다. 탭을 오가 다시 붙어도 창의 DraftStore가
-  // 같은 입력 글과 읽던 위치를 돌려준다(restart는 queue에 남은 말의 글을 입력칸에 되돌려 놓는다).
-  const session = coding.session;
+  // 화면의 주소는 탭(`trm_…`)이다. 터미널이 다시 시작해도, GUI를 다시 열어도, 탭의 대화가 새 harness id로 바뀌어도 같다. 탭을 오가 다시
+  // 붙어도 창의 DraftStore가 같은 입력 글과 읽던 위치를 돌려준다(restart는 queue에 남은 말의 글을 입력칸에 되돌려 놓는다).
+  const terminal = coding.terminal;
   const harness = coding.harness;
-  const feed = useMemo(() => createGuiFeed(session, now), [session, now]);
+  const feed = useMemo(() => createGuiFeed(terminal, now), [terminal, now]);
   useEffect(() => {
     if (onTitle === undefined) return;
     let last: string | null = null;
@@ -634,7 +633,10 @@ export function TerminalGui({
       },
       feed,
       input: async (input: AcpInput) => {
-        const reply = await callRoute(api, acpSend as Route, input);
+        const reply = await callRoute(api, acpSend as Route, {
+          ...input,
+          terminal,
+        });
         if (reply.ok) return { ok: true as const, value: undefined };
         // 낡은 승인 카드에 decide를 보냈을 때(conflict) 즉시 snapshot을 다시 읽어 카드를 정리한다.
         if (input.type === "decide" && reply.code === "conflict") {
@@ -644,7 +646,7 @@ export function TerminalGui({
       },
       toolBody: async (toolCall, part) => {
         const body = await readRoute(api, acpToolBodyRead, {
-          session,
+          terminal,
           tool_call: toolCall,
           part,
         });
@@ -654,20 +656,20 @@ export function TerminalGui({
       },
       sessions: async () => {
         const read = await readRoute(api, codingSessionsCliSessions, {
-          session,
+          terminal,
         });
         return read.ok ? read.value.sessions : [];
       },
       rewindPreview: async (message) => {
         const read = await readRoute(api, codingSessionsRewindPreview, {
-          session,
+          terminal,
           message,
         });
         return read.ok ? read.value.preview : null;
       },
       mentions: async (input) => {
         const read = await readRoute(api, mentionsSearch, {
-          session,
+          terminal,
           ...input,
         });
         return read.ok
@@ -681,7 +683,7 @@ export function TerminalGui({
             kind: "upload",
             resource: "acp",
             method: "image_upload",
-            body: { session, content_type: image.type, bytes: bytes.length },
+            body: { terminal, content_type: image.type, bytes: bytes.length },
             bytes,
           });
           return reply.ok ? (reply.value as { path: string }).path : null;
@@ -695,7 +697,7 @@ export function TerminalGui({
             kind: "file",
             resource: "acp",
             method: "image_read",
-            body: { session, path },
+            body: { terminal, path },
           });
           if (!reply.ok) return null;
           const file = reply.value as { bytes: Uint8Array };
@@ -705,7 +707,7 @@ export function TerminalGui({
         }
       },
     });
-  }, [core, feed, loaded, harness, label, cwd, agentName, session]);
+  }, [core, feed, loaded, harness, label, cwd, agentName, terminal]);
   // 고른 탭만 mount되므로 탭을 고르거나 TUI에서 GUI로 바꿀 때마다 새로 붙고, 입력칸은 snapshot을 읽은 뒤에야 생긴다.
   // 탭을 고른 다음 frame의 focus는 빈 본문을 보므로 화면이 그려진 이때 옮긴다.
   const shown = source !== null;
@@ -715,7 +717,7 @@ export function TerminalGui({
   // restart는 process를 끄고 같은 대화를 TUI로 잇는다(modal). shared는 server가 그대로라 view만 바뀐다.
   const toggle = useGuiToggle({
     core,
-    session,
+    terminal,
     handoff: coding.handoff,
     to: "tui",
     harness,
@@ -728,9 +730,9 @@ export function TerminalGui({
         .join("\n\n");
       return () => {
         if (queued === "") return;
-        const mine = (drafts ?? own).draft(feed.session).text;
+        const mine = (drafts ?? own).draft(feed.terminal).text;
         const text = mine === "" ? queued : `${mine}\n\n${queued}`;
-        (drafts ?? own).save(feed.session, {
+        (drafts ?? own).save(feed.terminal, {
           text,
           selection: [text.length, text.length],
         });
@@ -770,7 +772,7 @@ export function TerminalGui({
                 source={source}
                 harness={harness}
                 drafts={drafts ?? own}
-                session={feed.session}
+                session={feed.terminal}
                 onSessionChange={NOWHERE}
                 host={{
                   openPermissions: NOWHERE,
@@ -856,7 +858,7 @@ export function GuiSwitch({
 
   useReportVisible(
     deps.screenCopy === true && showingGui && terminalRef !== null
-      ? terminalSessionId(terminalRef)
+      ? terminalRef
       : null,
     active,
   );
@@ -875,7 +877,7 @@ export function GuiSwitch({
   const agentView = host.agentView;
   return (
     <TerminalGui
-      key={gui.session}
+      key={gui.terminal}
       core={deps.core}
       coding={gui as CodingSession & { harness: GuiHarness }}
       onTitle={onTitle}

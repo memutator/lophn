@@ -57,4 +57,7 @@ export const leftSidebar = {
   "left-sidebar.label.session-name": "Session name",
   "left-sidebar.label.recent-page": "{start}–{end} of {total}",
   "left-sidebar.label.untitled": "Untitled session",
+  "left-sidebar.label.waiting-messages": "{count} waiting",
+  "left-sidebar.label.waiting-messages-hint":
+    "Messages are waiting for this chat. They are delivered when the tab shows the chat view.",
 } as const;

@@ -66,6 +66,8 @@ export const terminalAgentSchema = z.strictObject({
   name: z.string().optional(),
   // program이 OSC로 낸 마지막 제목(상태 글리프를 뗀 것). foreground가 harness TUI가 아니면 shell prompt의 제목이다.
   screen_title: z.string().optional(),
+  // 이 탭이 쥔 대화의 기록(`ses_`). harness가 session id를 알리기 전이면 없다. 사이드바가 live 줄과 Recent 줄을 이 기록으로 잇는다.
+  record: idSchema("ses").optional(),
   // 이 대화(session 기록)로 온 입력 가운데 TUI로 보이는 동안 줄에 남은 수. GUI로 바꾸면 전달된다.
   waiting_messages: z.number().int().min(1).optional(),
 });
@@ -118,6 +120,8 @@ export type TerminalOutput = z.infer<typeof terminalOutputSchema>;
 
 // Recent 줄 하나다. session 기록(`ses_`)의 카드이고 `external_session`은 그 기록의 지금 harness id다. 상태는 싣지 않는다.
 export const terminalAgentSessionSchema = z.strictObject({
+  // 그 대화의 기록. 사이드바의 live 줄과 Recent 줄이 이 기록 하나로 만난다.
+  session: idSchema("ses"),
   harness: z.string().min(1),
   external_session: z.string().min(1),
   project: z.string(),

@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { idSchema } from "../base/ids.ts";
 import { defineRead } from "../base/route.ts";
 import { MENTION_KINDS } from "../lophn-agent/content-block.ts";
 import { workspaceSchema } from "../lophn-agent/workspaces.ts";
+import { acpAddressed } from "./address.ts";
 
 export const MENTION_SEARCH_LIMIT_MAX = 20;
 
@@ -26,8 +26,7 @@ export const mentionsSearch = defineRead({
   method: "search",
   name: "SearchMentions",
   input: z.union([
-    z.strictObject({
-      session: idSchema("ses"),
+    acpAddressed({
       source: z.enum(["file", "cli"]),
       query: querySchema,
       limit: limitSchema,

@@ -2,6 +2,9 @@
 // core 안 machine 자격으로 대신 부르면 SendMessage 권한이 없는 호출자도 AcpSend로는 보낼 수 있게 된다.
 import { err, ok, type Result } from "../../../../base/mod.ts";
 import type { AcpInput } from "../../../../protocol/acp/mod.ts";
+
+// ledger 기록(`session`)으로 가는 입력. 탭(`terminal`)의 입력은 handle로 가고 여기 오지 않는다.
+export type LedgerInput = AcpInput & { session: string };
 import type { ContentBlock } from "../../../../protocol/lophn-agent/content-block.ts";
 import { isDevicePrincipal } from "./app-principal.ts";
 import type {
@@ -210,7 +213,7 @@ export function createAcpSend(deps: AcpSendDeps) {
 
   const runShell = async (
     who: AuthenticatedContext,
-    input: Extract<AcpInput, { type: "run_shell" }>,
+    input: Extract<LedgerInput, { type: "run_shell" }>,
   ): Promise<Result<AcpSent>> => {
     // 명령을 돌리기 전에 저장 권한을 본다. 돌린 뒤에 거절되면 효과만 남는다.
     if (!who.scope.operations.includes(recordShellMessage.name)) {
@@ -311,7 +314,7 @@ export function createAcpSend(deps: AcpSendDeps) {
 
   return async (
     who: AuthenticatedContext,
-    input: AcpInput,
+    input: LedgerInput,
   ): Promise<Result<AcpSent>> => {
     switch (input.type) {
       case "send":

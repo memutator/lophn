@@ -149,6 +149,13 @@ import { agentSessionsOf } from "./harness.ts";
 import { createProductRedactor, type WiringFactory } from "./context.ts";
 import { createCodingSkillReads } from "./skill-deploy.ts";
 
+// 탭(`terminal`)이 아니라 기록(`session`)으로 부른 coding 전용 ACP route는 ledger 대화에 없는 길이다.
+const notInTerminal = () =>
+  err({
+    code: "not_found" as const,
+    message: "no coding agent chat is open in that terminal",
+  });
+
 const key = (route: { resource: string; method: string }) =>
   `${route.resource}/${route.method}`;
 
@@ -602,6 +609,7 @@ export const terminalAgentsWiring: WiringFactory = () => {
     build(ctx) {
       const agents = ctx.terminalAgents;
       const coding = agents.coding;
+      const agentSessions = agentSessionsOf(ctx);
       const {
         ingress,
         harnesses,
@@ -1053,29 +1061,17 @@ export const terminalAgentsWiring: WiringFactory = () => {
             key(codingSessionsSwitch),
             (_who, input) =>
               coding.switch(
-                input as { session: string; to: "gui" | "tui"; key: string },
+                input as { terminal: string; to: "gui" | "tui"; key: string },
               ),
           ],
           [
             key(codingSessionsForget),
             async (who, input) => {
               const body = codingSessionsForget.input.parse(input);
-              const members = ctx.peek.harnessMembers;
-              if (
-                ctx.harnessRegistry.entry(body.harness)?.gui == null ||
-                members === undefined
-              ) {
-                return err({
-                  code: "invalid_input",
-                  message: "not a chat coding agent",
-                });
-              }
-              const archived = await members.forget(who, {
-                project: body.project,
-                harness: runtimeOfHarness(body.harness),
-                cli_session: body.cli_session,
-              });
-              return archived.ok ? ok({ archived: archived.value }) : archived;
+              const archived = await agentSessions.forget(who, body.session);
+              return archived.ok
+                ? ok({ archived: archived.value ? 1 : 0 })
+                : archived;
             },
           ],
           [
@@ -1098,10 +1094,11 @@ export const terminalAgentsWiring: WiringFactory = () => {
           [
             key(acpImageUpload),
             async (_who, input, body) => {
-              const { session, bytes } = input as {
-                session: string;
+              const { terminal, bytes } = acpImageUpload.input.parse(input) as {
+                terminal?: string;
                 bytes: number;
               };
+              if (terminal === undefined) return notInTerminal();
               let data: Uint8Array;
               try {
                 data = new Uint8Array(
@@ -1119,7 +1116,7 @@ export const terminalAgentsWiring: WiringFactory = () => {
                   message: "upload input does not match the body",
                 });
               }
-              return await coding.writeImage(session, data);
+              return await coding.writeImage(terminal, data);
             },
           ],
         ],
@@ -1127,11 +1124,12 @@ export const terminalAgentsWiring: WiringFactory = () => {
           [
             key(acpImageRead),
             async (_who, input) => {
-              const { session, path } = input as {
-                session: string;
+              const { terminal, path } = acpImageRead.input.parse(input) as {
+                terminal?: string;
                 path: string;
               };
-              const read = await coding.readImage(session, path);
+              if (terminal === undefined) return notInTerminal();
+              const read = await coding.readImage(terminal, path);
               return read.ok
                 ? ok(bytesFileStream(read.value.bytes, read.value.mime))
                 : read;
@@ -1201,27 +1199,23 @@ export const terminalAgentsWiring: WiringFactory = () => {
               }),
             )
             .set(key(codingSessionsSwitchPlan), (_who, input) =>
-              coding.switchPlan((input as { session: string }).session),
+              coding.switchPlan((input as { terminal: string }).terminal),
             )
             .set(key(codingSessionsCliSessions), (_who, input) =>
-              coding.cliSessions((input as { session: string }).session),
+              coding.cliSessions((input as { terminal: string }).terminal),
             )
             .set(key(codingSessionsRewindPreview), (_who, input) => {
-              const { session, message } = input as {
-                session: string;
+              const { terminal, message } = input as {
+                terminal: string;
                 message: string;
               };
-              return coding.rewindPreview(session, message);
+              return coding.rewindPreview(terminal, message);
             })
-            .set(key(acpToolBodyRead), (_who, input) =>
-              coding.toolBody(
-                input as {
-                  session: string;
-                  tool_call: string;
-                  part: "input" | "output";
-                },
-              ),
-            );
+            .set(key(acpToolBodyRead), (_who, input) => {
+              const body = acpToolBodyRead.input.parse(input);
+              if (!("terminal" in body)) return notInTerminal();
+              return coding.toolBody(body);
+            });
         },
       });
     },

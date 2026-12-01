@@ -14,7 +14,6 @@ import type {
 } from "../../../../../protocol/events/mod.ts";
 import type { JobHold, JobRecord } from "../../../../../protocol/jobs/jobs.ts";
 import type { MailHold } from "../../../../../protocol/lophn-agent/mail.ts";
-import { terminalSessionId } from "../../../../../protocol/lophn-agent/session-tag.ts";
 import type {
   AgentId,
   workspaceOutputSchema,
@@ -154,7 +153,7 @@ export function createWaitingStore(
   });
   let entries = new Map<string, WaitingEntry>();
   // turn이 끝나 쉬는(idle) 터미널 agent. core가 알린 runtime(창이 붙을 때 읽는 목록과 그 뒤 event)에서 안다. 창이 뜨기 전에 끝난 turn은 그 목록이
-  // 보인다. 그중 core에 못 본 끝(`term:<탭>`)이 있는 것이 Finished 줄이다.
+  // 보인다. 그중 core에 못 본 끝(`trm_…` 탭)이 있는 것이 Finished 줄이다.
   const idle = new Map<string, FinishedTerminal>();
   // 안 읽은 줄 전부(휘발과 영구). 같은 key의 알림은 id가 같아 새 내용이 대신한다.
   let notices = new Map<string, Notice>();
@@ -171,9 +170,7 @@ export function createWaitingStore(
       entries: list,
       count: list.length,
       finished: [...idle.values()].filter(
-        (terminal) =>
-          unseen?.get().marks.has(terminalSessionId(terminal.terminalRef)) ??
-          false,
+        (terminal) => unseen?.get().marks.has(terminal.terminalRef) ?? false,
       ),
       notices: [...notices.values()]
         .filter((one) => !one.persistent)

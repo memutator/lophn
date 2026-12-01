@@ -39,9 +39,10 @@ const FIRST = [
 ].join("");
 
 const REF = "trm_01h455vb4pex5v6nkc6gd5fd01";
-/** 가짜 터미널의 coding session id. ACP event의 session이다. */
-export const FAKE_CODING_SESSION = "ses_01h455vb4pex5v6nkc6gd5fd01";
-const SESSION = FAKE_CODING_SESSION;
+/** 가짜 터미널 탭의 coding session 기록. 목록 행의 `session`이다(화면의 주소는 탭이다). */
+const SESSION = "ses_01h455vb4pex5v6nkc6gd5fd01";
+/** 가짜 터미널 탭. ACP event의 terminal이다. */
+export const FAKE_CODING_TERMINAL = REF;
 const PROJECT = "prj_01h455vb4pex5v6nkc6gd5fd01";
 
 function ok<T>(value: T): Promise<TerminalCall<T>> {
@@ -87,7 +88,7 @@ function fakeEvents(
         if (
           matchesCondition(
             one.condition,
-            event as { type: string; session?: string },
+            event as { type: string; session?: string; terminal?: string },
           )
         ) {
           one.onMessage({ kind: "event", event });
@@ -155,7 +156,7 @@ export function fakeTerminalCore(
           state: agent?.state ?? "idle",
           view: options.view ?? "tui",
           handoff: gui.handoff,
-          cli_session: agent?.session ?? null,
+          harness_session: agent?.session ?? null,
           last_active_at: null,
           switch:
             options.view === "gui"

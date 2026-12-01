@@ -84,7 +84,7 @@ export type AgentTrackerDeps = {
     active_ms: number | null;
   }): void;
   /**
-   * 그 터미널의 못 본 끝(`term:<탭>`)을 지운다. 새 turn이 시작했거나 터미널이 끝났다. attention은 터미널의 turn 시작과
+   * 그 터미널의 못 본 끝(탭 `trm_…`)을 지운다. 새 turn이 시작했거나 터미널이 끝났다. attention은 터미널의 turn 시작과
    * 끝남을 모르므로 tracker가 알린다.
    */
   dismiss(terminalRef: string): void;

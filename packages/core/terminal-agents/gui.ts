@@ -27,10 +27,7 @@ import {
 import { AGENT_CREDENTIAL_FILE_ENV } from "../../protocol/coding-agent/credential-env.ts";
 import { parseGuiLaunchArgs } from "../../protocol/coding-agent/harness-process.ts";
 import { terminalGuiPayloadSchema } from "../../protocol/coding-agent/terminal-hook.ts";
-import {
-  SESSION_ENV_NAME,
-  terminalSessionId,
-} from "../../protocol/lophn-agent/session-tag.ts";
+import { TERMINAL_ENV_NAME } from "../../protocol/lophn-agent/session-tag.ts";
 import type { HarnessRegistry } from "../harness-registry/mod.ts";
 import type { AcpHandle } from "./acp.ts";
 import { cleanAgentTitle } from "./agent-state.ts";
@@ -311,11 +308,11 @@ export function createTabGui(deps: TabGuiDeps): TabGui {
       id: terminalRef,
       cwd,
       harness,
-      // hook 표지와 session 표지: GUI가 띄운 CLI는 탭의 shell 아래가 아니라 core 아래라 앱이 shell_pid로 찾을 수 없다.
+      // hook 표지와 탭 표지: GUI가 띄운 CLI는 탭의 shell 아래가 아니라 core 아래라 앱이 shell_pid로 찾을 수 없다.
       env: {
         ...deps.terminals.hookEnv(terminalRef),
         ...deps.accountEnv?.(terminalRef),
-        [SESSION_ENV_NAME]: terminalSessionId(terminalRef),
+        [TERMINAL_ENV_NAME]: terminalRef,
         ...(credential === null
           ? {}
           : { [AGENT_CREDENTIAL_FILE_ENV]: credential }),

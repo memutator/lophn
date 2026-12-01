@@ -28,7 +28,6 @@ import {
   createSessionLifecycle,
   LIFECYCLE_AGENT_EVENTS,
 } from "../../../lophn-agent/session/lifecycle.ts";
-import { projectFolderPaths } from "../../../projects/lookups.ts";
 import {
   type LedgerConnection,
   openConnection,
@@ -36,6 +35,7 @@ import {
 import { sessionFoldersOf } from "../workspace-folders-glue.ts";
 import { loadSession } from "../../../lophn-agent/session/model.ts";
 import { appHandlerFor, routeKey } from "./app-principal.ts";
+import { agentSessionsOf } from "./harness.ts";
 import type { WiringFactory } from "./context.ts";
 
 // 앱이 멈추라고 한 turn을 StopTurn으로 닫고 상태를 읽는 core 안 자격이다. 앱이 직접 StopTurn을 부르는 것이 아니다:
@@ -93,6 +93,7 @@ export const sessionLifecycleWiring: WiringFactory = () => {
       const { sql } = opened.value;
       const workspace = workspaceDepsOf(sql);
 
+      const agentSessions = agentSessionsOf(ctx);
       const lifecycle = createSessionLifecycle({
         sql,
         agent(agent) {
@@ -108,7 +109,10 @@ export const sessionLifecycleWiring: WiringFactory = () => {
           question: ctx.questionWaits.list(session).length > 0,
         }),
         folders: (session) => sessionFoldersOf({ sql }, ctx.root.path, session),
-        projectFolders: (project) => projectFolderPaths(sql, project),
+        harnessSession: (session) => {
+          const current = agentSessions.current(session);
+          return current.ok ? current.value : null;
+        },
         emit(name, info) {
           void ctx.eventDelivery
             .publish({

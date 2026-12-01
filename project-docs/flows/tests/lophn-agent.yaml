@@ -366,7 +366,7 @@ files:
 
   - path: packages/core/lophn-agent/session/lifecycle_test.ts
     covers: [app-sessions-list:listed, app-sessions-stop:not-found, session-lifecycle-publish:published]
-    note: "앱의 session 목록 조회·상태 발행과 터미널 session 끊기 요청을 검증한다. 상태 파생과 host queue는 가짜 port"
+    note: "앱의 session 목록 조회·상태 발행과, 탭에 묶인 coding 대화의 끊기 요청과 없는 session 멈추기를 검증한다. 상태 파생과 host queue는 가짜 port"
 
   - path: packages/core/lophn-agent/tools/shell/env_test.ts
     covers: []

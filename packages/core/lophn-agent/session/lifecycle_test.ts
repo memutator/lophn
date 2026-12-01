@@ -15,12 +15,16 @@ import { createSessionLifecycle } from "./lifecycle.ts";
 import { conversationTestSteps } from "./test-steps.ts";
 
 const prj = (suffix: string) => `prj_${"0".repeat(24)}${suffix}`;
+const app = (suffix: string) => `app_${"0".repeat(24)}${suffix}`;
 const OPEN = prj("o1");
+const ME = app("m1");
+// 터미널 탭이 쥔 coding 대화의 기록.
+const OPEN_RECORD = `ses_${"0".repeat(24)}e1`;
 
 function setup() {
   const db = new DatabaseSync(":memory:");
   db.exec(
-    "CREATE TABLE sessions (id TEXT, agent TEXT, project TEXT, app TEXT, workspace_kind TEXT, workspace_id TEXT, title TEXT, lifecycle TEXT, forked_from_session TEXT, forked_from_through_seq TEXT, model_selection TEXT, compaction_through_seq TEXT, compaction_summary_call TEXT, skip INTEGER DEFAULT 0, permission_mode TEXT DEFAULT 'workspace', harness TEXT, harness_gui INTEGER DEFAULT 0, called_from_kind TEXT, called_from_id TEXT, spawned_by TEXT, opened_by_app TEXT, opened_by_machine TEXT, runs_on TEXT, workflow_origin TEXT, opener TEXT, worktree_id TEXT, credentials TEXT, harness_account TEXT, created_seq TEXT, state_seq TEXT);" +
+    "CREATE TABLE sessions (id TEXT, agent TEXT, project TEXT, app TEXT, workspace_kind TEXT, workspace_id TEXT, title TEXT, lifecycle TEXT, forked_from_session TEXT, forked_from_through_seq TEXT, model_selection TEXT, compaction_through_seq TEXT, compaction_summary_call TEXT, skip INTEGER DEFAULT 0, permission_mode TEXT DEFAULT 'workspace', harness TEXT, in_tab INTEGER DEFAULT 0, called_from_kind TEXT, called_from_id TEXT, spawned_by TEXT, opened_by_app TEXT, opened_by_machine TEXT, runs_on TEXT, workflow_origin TEXT, opener TEXT, worktree_id TEXT, credentials TEXT, harness_account TEXT, created_seq TEXT, state_seq TEXT);" +
       "CREATE TABLE turns (id TEXT, session TEXT, state TEXT, state_seq TEXT, started_at TEXT, finished_at TEXT);",
   );
   const emitted: { name: string; info: SessionInfo }[] = [];
@@ -36,7 +40,7 @@ function setup() {
     harnessId: (runtime) => runtime,
     waits: () => ({ approval: false, question: false }),
     folders: () => ({ cwd: null, folders: [] }),
-    projectFolders: () => [],
+    harnessSession: (session) => (session === OPEN_RECORD ? "cli-1" : null),
     emit: (name, info) => emitted.push({ name, info }),
     anySubscriber: () => true,
     publishLophn: () => {},
@@ -47,12 +51,20 @@ function setup() {
     stopTurn: async () => ok(undefined),
     recordAppStop: async () => {},
   });
-  const report = (project: string, ref: string) => ({
+  for (const [id, project] of [[OPEN_RECORD, OPEN]]) {
+    db.prepare(
+      `insert into sessions
+        (id, agent, project, workspace_kind, workspace_id, lifecycle, skip, harness, in_tab, created_seq, state_seq)
+       values (?, 'agt_00000000000000000000000001', ?, 'project', ?, 'open', 0, 'claude-code', 1, ?, ?)`,
+    ).run(id!, project!, project!, id === OPEN_RECORD ? "1" : "2", "1");
+  }
+  const report = (project: string, ref: string, session: string | null) => ({
     terminal_ref: ref,
+    session,
     project: project as never,
     harness: "claude",
     state: "running" as const,
-    cli_session: null,
+    harness_session: null,
     title: null,
     cwd: null,
     shell_pid: 123,
@@ -60,12 +72,42 @@ function setup() {
     handoff: null,
     foreground: true,
   });
-  lifecycle.reportTerminals([report(OPEN, "t-open")]);
+  lifecycle.reportTerminals([
+    report(OPEN, "t-open", OPEN_RECORD),
+    // harness가 session id를 알리기 전의 탭은 대화가 아니라 목록에 없다.
+    report(OPEN, "t-unknown", null),
+  ]);
   return { db, lifecycle, emitted, interrupted };
 }
 
-// sessions.workflow_origin이 있으면 SessionInfo.workflow에 그대로 투영하고, 일반·터미널 session은 null이다.
-test("SessionInfo.workflow는 workflow_origin을 투영하고 일반·터미널 session은 null이다", () => {
+// 터미널 탭에서 쓰는 coding 대화도 기록 하나로 나오고 탭은 `terminal`이 말한다. 없는 session 멈추기는 not_found다.
+test("coding 대화는 기록 하나로 나오고 탭은 terminal이며, 없는 session 멈추기는 not_found다", async () => {
+  const { lifecycle, emitted, interrupted } = setup();
+  const listed = lifecycle.list({});
+  assert.deepStrictEqual(
+    listed.map((one) => one.session),
+    [OPEN_RECORD],
+  );
+  const open = listed[0]!;
+  assert.equal(open.kind, "coding");
+  assert.equal(open.harness_session, "cli-1");
+  assert.deepStrictEqual(open.terminal, { tab: "t-open", shell_pid: 123 });
+  assert.equal(open.state, "running");
+  assert.ok(emitted.some((one) => one.info.session === OPEN_RECORD));
+  const refused = await lifecycle.stop(ME, `ses_${"0".repeat(24)}e9`);
+  assert.ok(!refused.ok);
+  assert.equal(refused.error.code, "not_found");
+  assert.deepStrictEqual(interrupted, []);
+  const allowed = await lifecycle.stop(ME, OPEN_RECORD);
+  assert.ok(allowed.ok);
+  assert.deepStrictEqual(interrupted, ["t-open"]);
+  // 탭이 대화를 놓으면 기록은 남고 terminal만 null이다.
+  lifecycle.reportTerminals([]);
+  assert.equal(lifecycle.find(OPEN_RECORD)?.terminal, null);
+});
+
+// sessions.workflow_origin이 있으면 SessionInfo.workflow에 그대로 투영하고, 일반 session과 탭의 대화는 null이다.
+test("SessionInfo.workflow는 workflow_origin을 투영하고 일반 session은 null이다", () => {
   const { db, lifecycle, emitted } = setup();
   const wfProject = prj("a1");
   const sesWf = `ses_${"0".repeat(24)}w1`;
@@ -81,7 +123,7 @@ test("SessionInfo.workflow는 workflow_origin을 투영하고 일반·터미널 
   };
   const insert = db.prepare(
     `insert into sessions
-      (id, agent, project, app, workspace_kind, workspace_id, title, lifecycle, skip, harness, harness_gui, runs_on, workflow_origin, created_seq, state_seq)
+      (id, agent, project, app, workspace_kind, workspace_id, title, lifecycle, skip, harness, in_tab, runs_on, workflow_origin, created_seq, state_seq)
      values (?, 'agt_00000000000000000000000001', ?, null, 'project', ?, ?, 'open', 0, null, ?, null, ?, ?, ?)`,
   );
   insert.run(
@@ -108,11 +150,11 @@ test("SessionInfo.workflow는 workflow_origin을 투영하고 일반·터미널 
   insert.run(sesBad, wfProject, wfProject, "bad", 0, "{not-json", "4", "4");
 
   const byId = new Map(lifecycle.list({}).map((one) => [one.session, one]));
-  assert.equal(byId.has(sesGui), false);
+  assert.equal(byId.has(sesGui), true);
   assert.deepStrictEqual(byId.get(sesWf)?.workflow, origin);
   assert.equal(byId.get(sesPlain)?.workflow, null);
   assert.equal(byId.get(sesBad)?.workflow, null);
-  assert.equal(byId.get("term:t-open")?.workflow, null);
+  assert.equal(byId.get(OPEN_RECORD)?.workflow, null);
   for (const id of [sesWf, sesPlain, sesBad]) {
     assert.equal(sessionInfoSchema.safeParse(byId.get(id)).success, true);
   }

@@ -47,6 +47,8 @@ export interface SidebarSession {
   readonly actions: boolean;
   /** 마지막으로 움직인 때(epoch ms). Recent 줄의 상대 시각이다. 모르면 0. */
   readonly at: number;
+  /** TUI로 보이는 터미널 줄에 줄 서서 기다리는 메시지 수. GUI로 바꾸면 전달된다. 없으면 기다리는 것이 없다. */
+  readonly waiting?: number;
   /** 연필(Rename)을 두지 않는다. 다른 기계의 터미널 탭은 이름을 그 기계의 core에 쓸 수 없다. */
   readonly noRename?: true;
   /** 그 workspace 줄의 기계가 아닌 기계의 터미널(이 workspace에 연 다른 기계의 터미널 탭). 줄 끝에 그 기계의 꼬리표가 붙는다. */

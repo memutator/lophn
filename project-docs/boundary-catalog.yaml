@@ -447,7 +447,7 @@ interfaces:
 
   - id: harness-host-interface
     kind: interface
-    description: core 안 harness 실행기(GUI 탭 팀원과 background 실행기)가 machine 자격으로 쓰는 command(`harness/bind_session`, `open_member`, `fail_call`)와 사람 자격의 model catalog route(`harness_catalog/read`, `harness_catalog/refresh`). TUI 탭이 hold한 session은 background 실행기가 건너뛴다.
+    description: core 안 harness 실행기(GUI 탭 팀원과 background 실행기)가 machine 자격으로 쓰는 command(`harness/link_session`, `open_member`, `fail_call`)와 사람 자격의 model catalog route(`harness_catalog/read`, `harness_catalog/refresh`). TUI 탭이 hold한 session은 background 실행기가 건너뛴다.
     interface_type: protocol
     defined_by: lophn-agent
     provided_by:

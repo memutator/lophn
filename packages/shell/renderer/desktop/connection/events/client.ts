@@ -29,9 +29,19 @@ export interface EventClient {
 /** 조건 일치 규칙은 eventConditionSchema 주석을 따른다. */
 export function matchesCondition(
   condition: EventCondition,
-  event: { readonly type: string; readonly session?: string },
+  event: {
+    readonly type: string;
+    readonly session?: string;
+    readonly terminal?: string;
+  },
 ): boolean {
   if (condition.session !== undefined && event.session !== condition.session) {
+    return false;
+  }
+  if (
+    condition.terminal !== undefined &&
+    event.terminal !== condition.terminal
+  ) {
     return false;
   }
   return condition.types === undefined || condition.types.includes(event.type);
@@ -47,6 +57,7 @@ interface Subscriber {
 function conditionKey(condition: EventCondition): string {
   return JSON.stringify({
     session: condition.session ?? null,
+    terminal: condition.terminal ?? null,
     types: condition.types ? [...condition.types].sort() : null,
   });
 }

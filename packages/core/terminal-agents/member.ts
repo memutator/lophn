@@ -26,7 +26,6 @@ import type {
   HarnessRuntime,
 } from "../../protocol/lophn-agent/mod.ts";
 import { renderTag } from "../../protocol/lophn-agent/input-tags.ts";
-import { guiSessionId } from "../../protocol/lophn-agent/session-tag.ts";
 import type { AuthenticatedContext } from "../../protocol/server/mod.ts";
 import type { WorkflowOrigin } from "../../protocol/workflows/values.ts";
 import type { PluginHooks } from "../plugins/hooks/mod.ts";
@@ -122,7 +121,7 @@ export type HarnessMembers = {
     // 그 session이 고정한 Claude Code·Codex 계정(null은 기본 로그인). 탭은 이 계정으로 뜬다.
     harness_account: string | null;
   } | null;
-  /** 열린 background harness session(`harness_gui = 0`)의 정보. 탭 팀원이거나 닫혔으면 null. */
+  /** 열린 background harness session(`in_tab = 0`)의 정보. 탭 팀원이거나 닫혔으면 null. */
   background?(session: string): BackgroundSessionInfo | null;
   /** queue에 입력이 기다리는 session 목록. */
   waiting?(): readonly string[];
@@ -161,6 +160,8 @@ export type HarnessMembers = {
   end(turn: string): void;
   /** 팀원 queue에 입력이 들어왔다. */
   onQueued(listener: (session: string) => void): () => void;
+  /** 그 기록의 줄에 선 입력 수가 바뀌었다(넣기, 가져가기, 거두기, 비우기). */
+  onQueueCount(listener: (session: string) => void): () => void;
   /** ledger turn이 끝났다(사람의 Stop 포함). */
   onTurnClosed?(
     listener: (event: { session: string; turn: string }) => void,
@@ -317,8 +318,10 @@ export function createGuiMembers(deps: {
     if (offQueued !== null) return;
     const members = deps.members();
     if (members === null) return;
-    offQueued = members.onQueued((session) => {
-      deps.onWaiting?.(session);
+    const offCount = members.onQueueCount((session) =>
+      deps.onWaiting?.(session),
+    );
+    const offPut = members.onQueued((session) => {
       const member = bySession(session);
       if (member !== undefined) void deliver(member);
       // GUI를 기다리는 탭(core가 연)이 아니라 TUI로 보이는 탭이 쥔 기록이면 입력은 줄에 남는다(그 CLI session을 process 둘이 쓰지 않는다).
@@ -330,6 +333,10 @@ export function createGuiMembers(deps: {
         void openFor(session);
       }
     });
+    offQueued = () => {
+      offCount();
+      offPut();
+    };
   }
 
   // 탭이 없는 팀원에게 입력이 왔다. 사람이 coding agent를 스스로 띄우게 허락했으면 그 project에 터미널을 열어 CLI session을 이어(없으면
@@ -589,7 +596,6 @@ export function createGuiMembers(deps: {
       waitForTurn(member, turn);
       handle.input({
         type: "send",
-        session: guiSessionId(member.terminal),
         id: turn.input.message,
         key: `lophn:${turn.input.message}`,
         content: [
@@ -628,7 +634,6 @@ export function createGuiMembers(deps: {
       ) {
         member.handle.input({
           type: "remove_queued",
-          session: guiSessionId(member.terminal),
           message: id,
         });
       }

@@ -102,7 +102,8 @@ function DesktopRow(props: {
     let opened: string | null = null;
     void api
       .open({
-        session,
+        // 화면의 주소(SessionContext)는 harness GUI 탭이다.
+        terminal: session,
         path: part.path,
         ...(machine === null ? {} : { machine }),
       })

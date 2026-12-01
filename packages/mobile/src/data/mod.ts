@@ -53,6 +53,7 @@ export {
   DataProvider,
   type Inbox,
   useComputers,
+  conversationIdOf,
   useConversation,
   useCodingActions,
   useCodingSessions,

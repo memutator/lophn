@@ -286,6 +286,7 @@ test("a call to a GUI tab member becomes one turn of that tab and its last agent
     },
   });
   const members: HarnessMembers = {
+    onQueueCount: () => () => {},
     link: async () => ok(undefined),
     next: async () => {
       const head = memberQueue[0];

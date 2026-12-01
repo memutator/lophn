@@ -26,7 +26,6 @@ import type { AcpCommand, AcpSessionMeta } from "../../../../protocol/acp/mod.ts
 import type { GuiHarness } from "../../../../protocol/acp/mod.ts";
 import { HOME_TERMINAL_PROJECT } from "../../../../protocol/coding-agent/terminals.ts";
 import { textBlocks } from "../../../../protocol/lophn-agent/content-block.ts";
-import { TERMINAL_SESSION_PREFIX } from "../../../../protocol/lophn-agent/session-tag.ts";
 import { type AgentId, lophnIdOf, type Workspace } from "../../../../protocol/lophn-agent/workspaces.ts";
 import { capabilitiesOf, slashEntriesOf } from "../../../../shell/renderer/conversation/agent-view-model.ts";
 import { useModelPicker } from "../../../../shell/renderer/conversation/use-model-picker.ts";
@@ -91,7 +90,7 @@ export function NewSessionScreen({ place }: { place: PlaceOf<"new-session"> }) {
   const codingAgents = useCodingAgents();
   // The coding session a first message opened when sending to it then failed: trying again sends into it rather than
   // opening a second terminal.
-  const [codingOpened, setCodingOpened] = useState<{ project: string; harness: string; session: string } | null>(null);
+  const [codingOpened, setCodingOpened] = useState<{ project: string; harness: string; terminal: string } | null>(null);
   const [pending, setPending] = useState<{ model: string; options: Record<string, string> } | null>(null);
 
   // The id the session will get when the first message opens it. Until then the conversation hook reads nothing for it;
@@ -153,18 +152,18 @@ export function NewSessionScreen({ place }: { place: PlaceOf<"new-session"> }) {
   const startCoding = async (text: string): Promise<string | null> => {
     if (harness === null || project === null) return null;
     const label = codingAgents.labelOf(harness);
-    let opened = codingOpened?.project === project && codingOpened.harness === harness ? codingOpened.session : null;
+    let opened = codingOpened?.project === project && codingOpened.harness === harness ? codingOpened.terminal : null;
     if (opened === null) {
       const open = await coding.open({ project, harness });
       if (!open.ok) return problemText(open, label, computer);
-      opened = open.value.session;
-      setCodingOpened({ project, harness, session: opened });
+      opened = open.value.terminal;
+      setCodingOpened({ project, harness, terminal: opened });
     }
     const message = newId("msg");
     const sent = await coding.send(opened, { id: message, key: `session-messages-send-${message}`, text });
     if (!sent.ok) return t("mobile.coding.error.send-failed", { harness: label, computer });
     navigation.dispatch(
-      StackActions.replace("session", paramsOf({ name: "session", session: opened, coding: { harness, label, project, cwd: null } })),
+      StackActions.replace("session", paramsOf({ name: "session", terminal: opened, coding: { harness, label, project, cwd: null } })),
     );
     return null;
   };
@@ -183,7 +182,7 @@ export function NewSessionScreen({ place }: { place: PlaceOf<"new-session"> }) {
     navigation.dispatch(
       StackActions.replace(
         "terminal",
-        paramsOf({ name: "terminal", session: `${TERMINAL_SESSION_PREFIX}${opened.value}`, project }),
+        paramsOf({ name: "terminal", terminal: opened.value, project }),
       ),
     );
   };
@@ -217,7 +216,7 @@ export function NewSessionScreen({ place }: { place: PlaceOf<"new-session"> }) {
     const opened = await source.openSession({ id: session });
     if (opened.ok && pending !== null) {
       // Not saved: the session keeps the agent's default model, as on the desktop.
-      await source.act(session, { type: "set_model", session, key: newId("model"), ...pending });
+      await source.act(session, { type: "set_model", key: newId("model"), ...pending });
     }
     const message = newId("msg");
     const sent = !opened.ok
@@ -225,7 +224,6 @@ export function NewSessionScreen({ place }: { place: PlaceOf<"new-session"> }) {
       : command !== undefined
         ? await source.act(session, {
             type: "run_command",
-            session,
             key: newId("cmd"),
             name: command.name,
             argument: slash![2]!.trim(),

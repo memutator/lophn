@@ -39,7 +39,11 @@ import {
   type Writer,
 } from "../../../storage/ledger/mod.ts";
 import { acpWiring } from "./acp.ts";
-import { checkCodingInputScope, createAcpSend } from "./acp-send.ts";
+import {
+  checkCodingInputScope,
+  createAcpSend,
+  type LedgerInput,
+} from "./acp-send.ts";
 import type { WiringContext } from "./context.ts";
 
 const SES = "ses_01h455vb4pex5v6nkc6gd5f001";
@@ -130,20 +134,20 @@ function setup(
 
 test("AcpSend dispatches with the caller's own scope, so a caller without the route's scope is forbidden", async () => {
   const { send, callers } = setup();
-  const message: AcpInput = {
+  const message: LedgerInput = {
     type: "send",
     session: SES,
     id: MSG,
     key: "k1",
     content: [{ type: "text", text: "hi" }],
     delivery: "next_turn",
-  } as AcpInput;
-  const stop: AcpInput = {
+  } as LedgerInput;
+  const stop: LedgerInput = {
     type: "stop",
     session: SES,
     turn: TURN,
     key: "k2",
-  } as AcpInput;
+  } as LedgerInput;
 
   const noSend = await send(person(["ReadTurn"]), message);
   assert.equal(!noSend.ok && noSend.error.code, "forbidden");
@@ -161,7 +165,7 @@ test("AcpSend dispatches with the caller's own scope, so a caller without the ro
 test("session controls through AcpSend are forbidden without the scope of the routes they use", async () => {
   const { send } = setup();
   const base = { session: SES, key: "k" };
-  const cases: { input: AcpInput; scope: string[] }[] = [
+  const cases: { input: LedgerInput; scope: string[] }[] = [
     {
       input: {
         ...base,
@@ -201,7 +205,7 @@ test("session controls through AcpSend are forbidden without the scope of the ro
       input: { ...base, type: "run_command", name: "review", argument: "" },
       scope: ["SendMessage"],
     },
-  ] as { input: AcpInput; scope: string[] }[];
+  ] as { input: LedgerInput; scope: string[] }[];
 
   for (const { input, scope } of cases) {
     const none = await send(person([]), input);
@@ -221,12 +225,12 @@ test("session controls through AcpSend are forbidden without the scope of the ro
 // 명령은 돌린 뒤에는 되돌릴 수 없다. 저장 권한이 없는 호출자의 명령은 돌리기 전에 거절한다.
 test("run_shell does not run the command for a caller who cannot record it, and runs once per key", async () => {
   const { send, ran } = setup();
-  const input: AcpInput = {
+  const input: LedgerInput = {
     type: "run_shell",
     session: SES,
     key: "k",
     command: "echo hi",
-  } as AcpInput;
+  } as LedgerInput;
   const refused = await send(person(["ReadSession"]), input);
   assert.equal(!refused.ok && refused.error.code, "forbidden");
   assert.deepEqual(ran, []);
@@ -248,7 +252,7 @@ test("AcpSend keeps the app label only when the caller may use that app's screen
     content: [{ type: "text", text: "hi" }],
     delivery: "next_turn",
     via_app: APP,
-  } as AcpInput;
+  } as LedgerInput;
   const refused = setup(() => false);
   assert.ok((await refused.send(person(["SendMessage"]), labelled)).ok);
   assert.equal(
@@ -272,6 +276,8 @@ const device = (id: string): AuthenticatedContext => ({
 });
 
 // coding session은 ledger route를 타지 않는다. 원격 기기도 권한 mode 바꾸기는 허용하고, shell 실행은 터미널 허락(폰은 항상 허용)을 본다.
+const TERMINAL = "trm_01h455vb4pex5v6nkc6gd5f009";
+
 test("coding session input allows set_mode for devices, allows phone shell, and gates computer shell execution on terminalInputGrant", async () => {
   const MSG2 = "msg_01h455vb4pex5v6nkc6gd5f002";
   const local = person([]);
@@ -283,19 +289,16 @@ test("coding session input allows set_mode for devices, allows phone shell, and 
 
   const setMode: AcpInput = {
     type: "set_mode",
-    session: SES,
     key: "k1",
     mode: "skip",
   };
   const runShell: AcpInput = {
     type: "run_shell",
-    session: SES,
     key: "k2",
     command: "whoami",
   };
   const bangSend: AcpInput = {
     type: "send",
-    session: SES,
     id: MSG,
     key: "k3",
     content: [{ type: "text", text: "  !whoami" }],
@@ -303,7 +306,6 @@ test("coding session input allows set_mode for devices, allows phone shell, and 
   };
   const bangAfterAttachment: AcpInput = {
     type: "send",
-    session: SES,
     id: MSG2,
     key: "k4",
     content: [
@@ -319,13 +321,11 @@ test("coding session input allows set_mode for devices, allows phone shell, and 
   };
   const bangEditQueued: AcpInput = {
     type: "edit_queued",
-    session: SES,
     message: MSG,
     content: [{ type: "text", text: "!rm -rf /" }],
   };
   const normalSend: AcpInput = {
     type: "send",
-    session: SES,
     id: MSG,
     key: "k5",
     content: [{ type: "text", text: "hello!" }],
@@ -404,7 +404,7 @@ test("coding session input allows set_mode for devices, allows phone shell, and 
       },
       terminalAgents: {
         coding: {
-          has: (session: string) => session === SES,
+          has: (terminal: string) => terminal === TERMINAL,
           send: (input: AcpInput) => {
             forwarded.push(input);
             return ok({});
@@ -426,15 +426,30 @@ test("coding session input allows set_mode for devices, allows phone shell, and 
     } as unknown as WiringContext);
     assert.ok(built.ok);
     const handler = new Map(built.value.memory).get(key(acpSend))!;
-    const allowedMode = await handler(ungrantedComputer, setMode);
+    const allowedMode = await handler(ungrantedComputer, {
+      ...setMode,
+      terminal: TERMINAL,
+    });
     assert.equal(allowedMode.ok, true);
-    const blockedShell = await handler(ungrantedComputer, runShell);
+    const blockedShell = await handler(ungrantedComputer, {
+      ...runShell,
+      terminal: TERMINAL,
+    });
     assert.equal(!blockedShell.ok && blockedShell.error.code, "forbidden");
-    const allowedPhoneShell = await handler(mobilePhone, runShell);
+    const allowedPhoneShell = await handler(mobilePhone, {
+      ...runShell,
+      terminal: TERMINAL,
+    });
     assert.equal(allowedPhoneShell.ok, true);
-    const allowedShell = await handler(grantedComputer, runShell);
+    const allowedShell = await handler(grantedComputer, {
+      ...runShell,
+      terminal: TERMINAL,
+    });
     assert.equal(allowedShell.ok, true);
-    const allowedChat = await handler(ungrantedComputer, normalSend);
+    const allowedChat = await handler(ungrantedComputer, {
+      ...normalSend,
+      terminal: TERMINAL,
+    });
     assert.equal(allowedChat.ok, true);
     assert.deepEqual(
       forwarded.map((item) => item.type),

@@ -67,7 +67,8 @@ export type Place =
   /** The terminal a coding session runs in on the computer, its screen as text. */
   | {
       readonly name: "terminal";
-      readonly session: string;
+      /** The terminal tab (`trm_...`), a coding session's or one the phone opened. */
+      readonly terminal: string;
       readonly project: string;
     }
   /** The computer's browser pages, and one of them seen (and used, if the computer lets this phone type) from here. */

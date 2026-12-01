@@ -7,7 +7,6 @@ import { t } from "@lophn/i18n";
 import { useEffect, useMemo, useState } from "react";
 import { agentRead } from "../../../../../protocol/lophn-agent/agent-definitions.ts";
 import { workspaceSessionRead } from "../../../../../protocol/lophn-agent/agent-sessions.ts";
-import { terminalSessionId } from "../../../../../protocol/lophn-agent/session-tag.ts";
 import {
   type AgentId,
   isLophn,
@@ -211,7 +210,7 @@ export function targetMachine(target: NoticeTarget): string | null {
 /** 줄이 가리키는 core의 session 참조(`unseen`의 key). */
 export function unseenRefOf(target: NoticeTarget): string | null {
   return target.kind === "terminal"
-    ? terminalSessionId(target.terminal_ref)
+    ? target.terminal_ref
     : target.kind === "session"
       ? target.session
       : null;

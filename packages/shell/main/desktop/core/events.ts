@@ -84,7 +84,11 @@ function merged(
   const seen = new Set<string>();
   const out: EventCondition[] = [];
   for (const condition of [...own, ...[...watchers.values()].flat()]) {
-    const key = JSON.stringify([condition.session ?? null, condition.types]);
+    const key = JSON.stringify([
+      condition.session ?? null,
+      condition.terminal ?? null,
+      condition.types,
+    ]);
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(condition);

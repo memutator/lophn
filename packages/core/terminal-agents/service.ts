@@ -21,7 +21,6 @@ import {
 } from "../../protocol/coding-agent/terminals.ts";
 import type { BusEvent } from "../../protocol/events/bus.ts";
 import { publishStateChanged } from "../../protocol/events/changes.ts";
-import { terminalSessionId } from "../../protocol/lophn-agent/session-tag.ts";
 import type { WorkflowOrigin } from "../../protocol/workflows/origin.ts";
 import type { AgentSessions } from "../agent-sessions/mod.ts";
 import type { HarnessRegistry } from "../harness-registry/mod.ts";
@@ -197,10 +196,15 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
     });
     const waiting =
       resolved === null || resolved.source === "gui" ? 0 : waitingOf(ref);
+    const record = records.recordOf(ref);
     const shown =
-      resolved !== null && waiting > 0
-        ? { ...resolved, waiting_messages: waiting }
-        : resolved;
+      resolved === null
+        ? resolved
+        : {
+            ...resolved,
+            ...(record === null ? {} : { record }),
+            ...(waiting > 0 ? { waiting_messages: waiting } : {}),
+          };
     const serialized = JSON.stringify(shown);
     if (lastPatched.get(ref) === serialized) return;
     lastPatched.set(ref, serialized);
@@ -265,7 +269,7 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
         title: agent?.name ?? agent?.title ?? info.title,
       });
     },
-    dismiss: (ref) => void deps.attention().dismiss(terminalSessionId(ref)),
+    dismiss: (ref) => void deps.attention().dismiss(ref),
     identified: deps.identified,
     ...(deps.isAntigravitySubagent === undefined
       ? {}
@@ -446,6 +450,7 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
     registry: deps.registry,
     clock: deps.clock,
     terminals,
+    recordOf: records.recordOf,
     gui,
     after: deps.after,
     publish: deps.publish,
@@ -460,6 +465,12 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
         ? null
         : (deps.memberWorkflowOrigin?.(session) ?? null);
     },
+  });
+
+  // 탭이 대화(기록)에 묶이거나 다른 기록으로 바뀌면 목록의 `session` 칸이 바뀐다.
+  const offBound = records.onBound(({ terminal }) => {
+    syncTerminalAgent(terminal);
+    coding.changed();
   });
 
   const holds = createTerminalHolds({
@@ -812,6 +823,7 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
       launches.stop();
       void background.stop();
       members.stop();
+      offBound();
       coding.stop();
       gui.stop();
     },

@@ -98,7 +98,7 @@ export function createConversationReads(): {
         const clauses = [
           "created_seq > ?",
           `(${which.sql})`,
-          "harness_gui = 0",
+          "in_tab = 0",
           "runs_on is null",
         ];
         const params: (string | bigint | null)[] = [

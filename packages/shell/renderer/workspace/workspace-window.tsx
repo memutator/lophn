@@ -1641,7 +1641,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
         })
         .then((opened) => {
           if (!opened.ok) return;
-          const ref = `trm_${opened.value.session.slice(4)}`;
+          const ref = opened.value.terminal;
           const existing = allTabs(latestLayout.current).find(
             (tab) =>
               tab.kind === "terminal" && terminal.store.refOf(tab.key) === ref,

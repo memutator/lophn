@@ -484,7 +484,7 @@ flows:
       - packages/core/lophn-agent/session/guards.ts
     steps:
       - "session 하나는 보이는 범위(agent는 자기 session만)에서 찾는다. 없거나 보이지 않거나 다른 컴퓨터에서 도는 팀원의 자리(runs_on)면 not_found다."
-      - "목록은 agent와 workspace로 거르고 archived 기본값은 exclude다. agent는 자기 session만 보고, 50개씩 cursor로 나눈다. GUI 탭의 팀원 session(harness_gui)은 그 탭이 자리라, 다른 컴퓨터에서 도는 팀원의 자리는 이 컴퓨터의 session이 아니라 목록에 없다."
+      - "목록은 agent와 workspace로 거르고 archived 기본값은 exclude다. agent는 자기 session만 보고, 50개씩 cursor로 나눈다. 탭에서 도는 coding 대화(in_tab)는 그 탭이 자리라 이 목록에 한 번 더 서지 않고, 다른 컴퓨터에서 도는 팀원의 자리는 이 컴퓨터의 session이 아니라 목록에 없다."
       - "archive된 session도 원문 그대로 읽힌다."
     outcomes:
       - id: ok
@@ -1120,7 +1120,7 @@ flows:
       - packages/core/terminal-agents/gui.ts
       - packages/mobile/src/data/coding.ts
     steps:
-      - "coding session의 snapshot(acp/snapshot)에는 tool 본문이 없다. 그 session의 GUI handle이 없으면 not_found다"
+      - "coding session의 snapshot(acp/snapshot)에는 tool 본문이 없다. 입력은 탭(`terminal`)이다. 그 탭의 GUI handle이 없거나 주소가 기록(`session`)이면 not_found다"
       - "core가 handle 상태에서 그 tool을 찾아(자식 대화와 숨긴 구간 안까지) 본문 한 쪽을 준다"
       - "snapshot과 같은 제품 redactor로 거른 뒤 낸다. 알려진 secret을 아직 다 모르면 내지 않는다"
     outcomes:
@@ -1159,7 +1159,7 @@ flows:
       - packages/mobile/src/data/attach.ts
     steps:
       - "image_upload: 폰이 bytes(5 MiB까지, png·jpeg·gif·webp)를 보낸다. core는 선언한 길이와 body가 맞는지 본다"
-      - "그 session의 GUI handle이 있고 bytes가 그림일 때만 tmpdir 아래 lophn-gui/<터미널 ref>/에 uuid와 형식 확장자를 붙인 file로 쓰고 절대 경로를 답한다. 폰은 이름을 보내지 않는다"
+      - "그 탭(`terminal`)의 GUI handle이 있고 bytes가 그림일 때만 tmpdir 아래 lophn-gui/<터미널 ref>/에 uuid와 형식 확장자를 붙인 file로 쓰고 절대 경로를 답한다. 폰은 이름을 보내지 않는다"
       - "폰은 그 경로의 file:// resource_link를 메시지에 싣고 acp/send로 보낸다(desktop GUI의 붙이기와 같다)"
       - "image_read: 대화의 file:// 그림 링크가 그 터미널의 임시 폴더 바로 아래 file이고 그림일 때만 그 bytes를 file로 낸다"
     outcomes:
@@ -1169,7 +1169,7 @@ flows:
         observe: [response]
       - id: not_found
         code: not_found
-        when: "handle이 없다. image_read는 그 폴더 밖 경로거나 file이 없거나 그림이 아니다"
+        when: "그 탭에 handle이 없다(또는 주소가 기록 `session`이다). image_read는 그 폴더 밖 경로거나 file이 없거나 그림이 아니다"
         observe: [response]
       - id: invalid_input
         code: invalid_input
@@ -1192,7 +1192,7 @@ flows:
       - packages/core/main/daemon/wiring/acp-widgets.ts
       - packages/core/harness-gui/agent-embed.ts
     steps:
-      - "그 session의 GUI handle 상태(redaction을 거친 snapshot)에서 agy conversation id(`cli_session`)와 message의 `widgets`를 읽는다"
+      - "그 탭(`terminal`)의 GUI handle 상태(redaction을 거친 snapshot)에서 agy conversation id(`cli_session`)와 message의 `widgets`를 읽는다"
       - "요청한 path가 그 `widgets` 가운데 하나이고 `<home>/.gemini/antigravity-cli/brain/<conversation>/` 안의 `.html`이며 `..` 마디가 없을 때만 realpath를 본다. realpath도 그 폴더 안이어야 한다"
       - "symlink를 따르지 않고 열어 일반 file이고 4 MiB 이하일 때만 `text/html` bytes로 낸다"
     outcomes:
@@ -2265,7 +2265,7 @@ flows:
     code: [packages/core/lophn-agent/session/lifecycle.ts, packages/core/main/daemon/wiring/session-lifecycle.ts, packages/protocol/lophn-agent/session-lifecycle.ts]
     steps:
       - "앱 자격이면 앱은 자격이 정한다(입력의 app이 다르면 forbidden). 사람 자격이면(shell main이 앱 화면을 대신한다) 입력의 app을 쓰고 없으면 invalid_input이다. 기기(principal device:<id>, 다른 컴퓨터의 shell)는 자기가 연 앱 화면의 view를 줘야 하고 앱은 core view 표의 (기기, view)에서 정한다(app-principal). 이 열 route 모두 같다"
-      - "열린 lophn·harness session(ledger)과 shell main이 알린 터미널 coding agent(메모리)를 한 모양으로 합친다. 각 session의 `workflow_origin`은 `workflow`(`{ project, workflow, instance, step } | null`)로 투영하고, GUI 탭의 팀원 session은 그 터미널 session으로만 서며 `workflow`는 `null`이다. 상태는 session 상태 한 곳이 정한다"
+      - "열린 대화 기록(ledger)마다 한 줄이다. lophn 대화와 coding agent(harness) 대화가 같은 모양(`session`은 늘 ses_, `kind` lophn|coding, `harness`, `harness_session`)이고, 터미널 탭이 그 기록을 쥐고 있으면 `terminal: {tab, shell_pid}`와 탭이 아는 상태·제목이 얹힌다(없으면 null). 각 session의 `workflow_origin`은 `workflow`(`{ project, workflow, instance, step } | null`)로 투영한다. 상태는 session 상태 한 곳이 정하고 탭의 turn은 ledger의 turn이 아니라 탭이 정한다"
       - "workspace·state·harness·kind로 거른다"
     outcomes:
       - id: listed
@@ -2298,7 +2298,7 @@ flows:
     code: [packages/core/main/daemon/wiring/session-lifecycle.ts]
     steps:
       - "app-sessions-list와 같이 앱을 정한다. 그 session이 없으면 not_found다"
-      - "보이면 core 안 machine 자격으로 ReadSessionStatus를 읽어 그대로 돌려준다(lophn·harness session만. 터미널 session은 id 꼴이 달라 invalid_input이다)"
+      - "보이면 core 안 machine 자격으로 ReadSessionStatus를 읽어 그대로 돌려준다"
     outcomes:
       - id: read
         observe: [response]
@@ -2334,9 +2334,9 @@ flows:
     code: [packages/core/lophn-agent/session/lifecycle.ts, packages/core/main/daemon/wiring/session-lifecycle.ts, packages/core/terminal-agents/service.ts]
     steps:
       - "app-sessions-list와 같이 앱을 정하고 session이 앱에 보이는지 본다(안 보이면 not_found). 승인·rewind·fork·지움은 이 길에 없다"
-      - "lophn·harness session은 도는 turn을 core 안 machine 자격으로 StopTurn한다(turn이 interrupted로 닫히고 model 요청과 도는 shell.run이 끊긴다. harness runtime은 turn이 닫히면 host가 CLI를 group째 끊는다). 도는 turn이 없으면 stopped false다"
+      - "탭에 묶이지 않은 session은 도는 turn을 core 안 machine 자격으로 StopTurn한다(turn이 interrupted로 닫히고 model 요청과 도는 shell.run이 끊긴다. harness runtime은 turn이 닫히면 host가 CLI를 group째 끊는다). 도는 turn이 없으면 stopped false다"
       - "멈췄으면 앱이 멈췄다는 program 기록(session_stopped_by_app, 앱과 session 제목)을 남긴다"
-      - "터미널 session은 core가 그 harness의 끊기 key를 사람 입력으로 PTY에 치고 tracker가 사람이 친 것과 같이 상태를 unknown으로 내린다. shell 연결과 상관없다. key가 없는 harness, 터미널이나 coding agent가 없음, PTY가 거절함은 오류로 돌아온다"
+      - "탭에 묶인 coding 대화는 core가 그 harness의 끊기 key를 사람 입력으로 PTY에 치고 tracker가 사람이 친 것과 같이 상태를 unknown으로 내린다. shell 연결과 상관없다. key가 없는 harness, 터미널이나 coding agent가 없음, PTY가 거절함은 오류로 돌아온다"
     outcomes:
       - id: stopped
         when: "도는 turn을 멈췄다(터미널은 끊기 key를 쳤다)"
@@ -2383,14 +2383,37 @@ flows:
     boundary: [agent-sessions, core]
     code: [packages/core/lophn-agent/session/lifecycle.ts, packages/core/main/daemon/wiring/session-lifecycle.ts, packages/core/terminal-agents/coding-sessions.ts]
     steps:
-      - "core의 coding session 목록(터미널, project, harness, 상태, CLI session id, 제목, cwd, PTY shell pid, view, handoff, foreground)이 바뀔 때마다 표를 통째로 바꾼다. 목록은 tracker와 GUI handle이 정하고 shell 연결과 상관없다"
-      - "새로 생긴 터미널은 session.started(상태가 running·waiting이면 그 상태 event도), 사라진 터미널은 session.ended, 상태가 바뀐 터미널은 session.<상태>를 낸다(session-lifecycle-publish). unknown 상태로 바뀌는 것은 event가 없다"
+      - "core의 coding session 목록(터미널, 탭이 쥔 기록, project, harness, 상태, CLI session id, 제목, cwd, PTY shell pid, view, handoff, foreground)이 바뀔 때마다 표를 통째로 바꾼다. 기록이 없는 탭(harness가 session id를 알리기 전)은 대화가 아니라 뺀다. 목록은 tracker와 GUI handle이 정하고 shell 연결과 상관없다"
+      - "탭에 새로 묶인 기록은 session.started(상태가 running·waiting이면 그 상태 event도), 탭이 놓은 기록은 session.ended(기록은 남고 terminal만 null이 된다), 상태가 바뀐 탭의 기록은 session.<상태>를 낸다(session-lifecycle-publish). unknown 상태로 바뀌는 것은 event가 없다"
       - "core를 다시 켜면 표가 비고 PTY도 core와 함께 끝났다"
     outcomes:
       - id: reported
         observe: [event:StateChanged]
     crosses_process: false
     docs: [architecture/terminal-agent.md, architecture/workspace-session.md]
+
+  - id: session-addresses-move
+    title: "shell이 core에 붙으면 대화의 옛 주소(탭의 가짜 ses_<탭>, thread bookmark의 <harness>:<cli>)를 그 대화의 기록 ses_로 옮긴다"
+    actor: system
+    entries: [system:session-addresses-move]
+    uses: [route:coding_sessions/list, route:terminals/saved_sessions, route:projects/list]
+    boundary: [shell, agent-sessions]
+    code:
+      - packages/shell/main/workspace/session-addresses.ts
+      - packages/shell/main/desktop/wiring/layout.ts
+    steps:
+      - "core가 붙으면 coding_sessions/list(탭이 지금 쥔 기록)와 Home·project마다 terminals/saved_sessions(harness id → 기록)를 읽어 옛 주소의 대응표를 만든다"
+      - "<data root>/shell/workspaces/*.json의 탭 `owner`와 `fields.session`이 가짜 `ses_<탭 ULID>`이고 그 탭의 기록을 알면 기록 `ses_`로 바꾼다. thread-bookmarks.json의 `<harness>:<cli>` key는 그 기록 key로 합친다"
+      - "core가 모르는 것(끝난 탭, 못 찾는 harness id)과 깨진 파일은 그대로 두고 지우지 않는다. 옮길 것이 없으면 파일을 쓰지 않는다. 다음 기동이 다시 한다"
+    outcomes:
+      - id: moved
+        observe: ["disk:<data root>/shell/workspaces/", "disk:<data root>/shell/thread-bookmarks.json"]
+      - id: unchanged
+        when: "옮길 옛 주소가 없거나 core가 아는 것이 없다(아무것도 쓰지 않는다)"
+        observe: []
+    crosses_process: false
+    risk: [data-loss]
+    docs: [architecture/workspace-session.md]
 
   # ---------- 주의: host가 보고한 presence와 못 본 turn 끝(unseen) ----------
 
@@ -2445,7 +2468,7 @@ flows:
         observe: [response]
       - id: invalid-input
         code: invalid_input
-        when: "session 참조가 ses_ 또는 term: 모양이 아니다"
+        when: "참조가 ses_ 또는 터미널 탭(trm_) 모양이 아니다"
         observe: [response]
     crosses_process: false
     docs: [architecture/app-notice.md]
@@ -2971,8 +2994,8 @@ flows:
       - packages/core/terminal-agents/gui.ts
       - packages/core/harness-gui/index.ts
     steps:
-      - "입력을 검사하고(틀리면 invalid_input) 찾을 대상을 고른다: harness 탭 session은 그 탭의 cwd, lophn session은 ledger에서 session 폴더를 읽고(없으면 not_found, 못 읽으면 unavailable), 새 대화의 workspace는 project 등록 폴더나 앱 source·추가 폴더다(Home은 빈 목록, 없는 project·앱은 not_found)."
-      - "`source`가 `cli`이면 harness 탭 session은 그 탭의 GUI run(`coding.mentionItems` → `gui.mentionItems` → `harness.mention_items`, 기한 5초)에 묻고, 답이 없거나 기한을 넘기거나 틀리면 빈 목록을 돌려준다. lophn session은 빈 목록이다."
+      - "입력을 검사하고(틀리면 invalid_input) 찾을 대상을 고른다: GUI 탭(`terminal` 주소)은 그 탭의 cwd, lophn session(`session` 주소)은 ledger에서 session 폴더를 읽고(없으면 not_found, 못 읽으면 unavailable), 새 대화의 workspace는 project 등록 폴더나 앱 source·추가 폴더다(Home은 빈 목록, 없는 project·앱은 not_found)."
+      - "`source`가 `cli`이면 GUI 탭은 그 탭의 GUI run(`coding.mentionItems` → `gui.mentionItems` → `harness.mention_items`, 기한 5초)에 묻고, 답이 없거나 기한을 넘기거나 틀리면 빈 목록을 돌려준다. lophn session은 빈 목록이다."
       - "data root 아래 폴더는 빼고 같은 principal·session(또는 workspace)의 앞선 걷기는 AbortController로 멈춘다."
       - "`.gitignore`, `.git`, 폴더 밖 symlink와 symlink 폴더를 거르며 기한(1.5초)과 항목 상한(20,000개) 안에서 걸어 이름 순위로 `limit`까지 답한다."
     outcomes:

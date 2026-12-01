@@ -36,6 +36,8 @@ export type Queue = {
   // 순서를 맞바꾸므로 사람 메시지가 먼저라는 규칙은 그대로다.
   edit(session: Session, message: string, body: ContentBlock[]): boolean;
   move(session: Session, message: string, direction: "up" | "down"): boolean;
+  // 줄에 선(아직 가져가지 않은) 입력 수. 도는 turn의 steering은 세지 않는다.
+  count(session: Session): number;
   // 입력이 기다리는 session을 먼저 시작할 순서대로 준다.
   waiting(): readonly Session[];
   // archive나 지움에서 입력과 steering을 비운다.
@@ -64,13 +66,17 @@ function head(entries: readonly Entry[]): Entry | undefined {
   return found;
 }
 
-export function createQueue(): Queue {
+// `changed`는 줄에 선 입력이 바뀔 때마다(넣기, 가져가기, 빼기, 비우기) 그 session으로 부른다. 줄의 수를 보이는 쪽이 늦지 않게 한다.
+export function createQueue(options?: {
+  changed?: (session: Session) => void;
+}): Queue {
   const queued = new Map<Session, Entry[]>();
   const steering = new Map<Session, RoutedInput[]>();
   const running = new Set<Session>();
   let counter = 0;
+  const changed = options?.changed ?? (() => {});
 
-  return {
+  const queue: Queue = {
     put(session, input) {
       if (input.delivery === "steer" && running.has(session)) {
         steering.set(session, [...(steering.get(session) ?? []), input]);
@@ -84,6 +90,7 @@ export function createQueue(): Queue {
           input: asNextTurn(input),
         },
       ]);
+      changed(session);
     },
     next(session) {
       return head(queued.get(session) ?? [])?.input;
@@ -98,6 +105,7 @@ export function createQueue(): Queue {
       const rest = entries.filter((entry) => entry !== first);
       if (rest.length === 0) queued.delete(session);
       else queued.set(session, rest);
+      changed(session);
       return first.input;
     },
     steerNow(session, message) {
@@ -120,6 +128,7 @@ export function createQueue(): Queue {
       if (rest.length === entries.length) return false;
       if (rest.length === 0) queued.delete(session);
       else queued.set(session, rest);
+      changed(session);
       return true;
     },
     remove(session, message) {
@@ -128,6 +137,7 @@ export function createQueue(): Queue {
       if (rest.length === entries.length) return false;
       if (rest.length === 0) queued.delete(session);
       else queued.set(session, rest);
+      changed(session);
       return true;
     },
     edit(session, message, body) {
@@ -197,6 +207,7 @@ export function createQueue(): Queue {
           },
         ]);
       }
+      if (left.length > 0) changed(session);
     },
     isRunning(session) {
       return running.has(session);
@@ -206,6 +217,9 @@ export function createQueue(): Queue {
     },
     endAll() {
       for (const session of [...running]) this.setRunning(session, false);
+    },
+    count(session) {
+      return queued.get(session)?.length ?? 0;
     },
     waiting() {
       const heads: { session: Session; entry: Entry }[] = [];
@@ -223,9 +237,12 @@ export function createQueue(): Queue {
         .map((item) => item.session);
     },
     clear(session) {
+      const had = queued.has(session);
       queued.delete(session);
       steering.delete(session);
       running.delete(session);
+      if (had) changed(session);
     },
   };
+  return queue;
 }

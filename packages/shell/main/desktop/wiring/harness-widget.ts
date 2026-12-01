@@ -68,7 +68,7 @@ export function register(
   const isRemoteMachine = (machine: string | undefined): machine is string =>
     machine !== undefined && machine !== ctx.machines.list().this?.id;
   const read = async (input: HarnessWidgetOpen) => {
-    const body = { session: input.session, path: input.path };
+    const body = { terminal: input.terminal, path: input.path };
     if (isRemoteMachine(input.machine)) {
       const reply = await ctx.machines
         .link(input.machine as Id<"mch">)

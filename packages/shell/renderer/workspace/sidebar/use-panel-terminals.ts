@@ -63,19 +63,15 @@ export function usePanelTerminals(
   // hook은 시각을 알리지 않는다. 저장한 session의 마지막 움직임을 쓰고, 아직 저장 전이면 처음 본 때를 쓴다.
   const firstSeen = useRef(new Map<string, number>());
   return useMemo(() => {
-    const savedBySession = new Map(
-      saved.map((item) => [`${item.harness}:${item.external_session}`, item]),
-    );
+    const savedBySession = new Map(saved.map((item) => [item.session, item]));
     const liveSessions = new Set<string>();
     const live = tabs.flatMap((tab): PanelTerminal[] => {
       const agent = store?.agentOf(tab.key);
       // hook으로 확인한 TUI agent와 GUI handle이 직접 올린 agent(`source: "gui"`)가 current session이다.
       // foreground로만 알아본 것은 탭 icon에만 보인다.
       if (agent === undefined || !isLiveAgent(agent)) return [];
-      const id =
-        agent.session === undefined
-          ? undefined
-          : `${agent.harness}:${agent.session}`;
+      // live 줄과 Recent 줄은 같은 대화의 기록(`ses_…`) 하나에서 만난다.
+      const id = agent.record;
       if (id !== undefined) liveSessions.add(id);
       const seen = firstSeen.current.get(tab.key) ?? Date.now();
       firstSeen.current.set(tab.key, seen);
@@ -90,6 +86,9 @@ export function usePanelTerminals(
           label: harnessLabel(harnesses, agent.harness),
           title: tab.title,
           dot: tab.dot,
+          ...(agent.waiting_messages === undefined
+            ? {}
+            : { waiting: agent.waiting_messages }),
           at:
             (id === undefined ? undefined : savedBySession.get(id)?.last_at) ??
             seen,
@@ -99,11 +98,11 @@ export function usePanelTerminals(
       ];
     });
     const rest = saved.flatMap((item): PanelTerminal[] =>
-      liveSessions.has(`${item.harness}:${item.external_session}`)
+      liveSessions.has(item.session)
         ? []
         : [
             {
-              key: `${item.harness}:${item.external_session}`,
+              key: item.session,
               harness: item.harness,
               label: harnessLabel(harnesses, item.harness),
               title:
@@ -114,6 +113,7 @@ export function usePanelTerminals(
               at: item.last_at,
               live: null,
               saved: {
+                session: item.session,
                 folderRef: item.folder_ref,
                 externalSession: item.external_session,
                 resumable: item.resumable,

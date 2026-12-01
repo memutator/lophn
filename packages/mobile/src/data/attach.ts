@@ -107,7 +107,7 @@ export async function uploadAttached(
  * desktop's harness GUI does. The conversation's pictures are those links, read back with `acp/image_read` as data URLs
  * (React Native has no Blob URLs).
  */
-export function codingImages(core: CoreSource, session: string) {
+export function codingImages(core: CoreSource, terminal: string) {
   // Key: the `file://` link. One read per picture however often it is drawn.
   const urls = new Map<string, Promise<string | null>>();
   return {
@@ -124,7 +124,7 @@ export function codingImages(core: CoreSource, session: string) {
           kind: "upload",
           resource: "acp",
           method: "image_upload",
-          body: { input: { session, content_type: image.type, bytes: bytes.byteLength }, base64 },
+          body: { input: { terminal, content_type: image.type, bytes: bytes.byteLength }, base64 },
         })
         .catch(() => null);
       if (!reply?.ok) return null;
@@ -137,7 +137,7 @@ export function codingImages(core: CoreSource, session: string) {
       let url = urls.get(id);
       if (url === undefined) {
         url = core
-          .call({ kind: "file", resource: "acp", method: "image_read", body: { session, path: id.slice("file://".length) } })
+          .call({ kind: "file", resource: "acp", method: "image_read", body: { terminal, path: id.slice("file://".length) } })
           .then((reply) => {
             if (!reply.ok) return null;
             const file = reply.value as { content_type: string; base64: string };

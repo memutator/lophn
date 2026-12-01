@@ -802,8 +802,8 @@ test("a built-in coding agent called into a project opens as a GUI tab member; H
       );
     const mark = (session: string) =>
       Number(
-        sql.get("select harness_gui from sessions where id = ?", [session])?.[
-          "harness_gui"
+        sql.get("select in_tab from sessions where id = ?", [session])?.[
+          "in_tab"
         ],
       );
 
@@ -816,7 +816,7 @@ test("a built-in coding agent called into a project opens as a GUI tab member; H
       assert.equal(mark(background.value.session), 0);
     }
 
-    // 내장 coding agent도 open: "background"로 덮어쓰면 background(harness_gui = 0)로 열린다.
+    // 내장 coding agent도 open: "background"로 덮어쓰면 background(in_tab = 0)로 열린다.
     const forcedBg = directory.open(
       tx,
       {
@@ -830,7 +830,7 @@ test("a built-in coding agent called into a project opens as a GUI tab member; H
     assert.ok(forcedBg.ok);
     assert.equal(mark(forcedBg.value.session), 0);
 
-    // custom harness agent도 agent 정의 open: "tab" 또는 options.open: "tab"이면 project에서 GUI 탭 팀원(harness_gui = 1)으로 열린다.
+    // custom harness agent도 agent 정의 open: "tab" 또는 options.open: "tab"이면 project에서 GUI 탭 팀원(in_tab = 1)으로 열린다.
     const customDir = createSessionDirectory({
       ...coding,
       agents: {

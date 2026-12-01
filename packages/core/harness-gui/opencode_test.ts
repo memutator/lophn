@@ -190,7 +190,7 @@ async function setup(name: string, resume?: string, member?: true) {
     run: started?.ok === true ? started.value : undefined,
     pump,
     async input(input: Record<string, unknown>) {
-      listener?.({ session: "ses_x", ...input } as AcpInput);
+      listener?.({ ...input } as AcpInput);
       await flush();
     },
     send: (id: string, text: string) => ({

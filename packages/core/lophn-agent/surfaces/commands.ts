@@ -53,19 +53,24 @@ function post(
   ctx: RequestContext,
   input: Input<typeof showSurface> | Input<typeof updateSurface>,
 ): Result<{ surface_id: string; revision: number; message: string }> {
-  const allowed = ledgerActorAllowed(ctx.actor, input.session);
+  // 탭(`terminal`)으로 부른 surface는 writer에 오기 전에 handle로 갔다. 여기 오는 것은 기록(`session`)뿐이다.
+  const session = input.session;
+  if (session === undefined) {
+    return reject("invalid_input", "a ledger surface needs a session");
+  }
+  const allowed = ledgerActorAllowed(ctx.actor, session);
   if (!allowed.ok) return allowed;
-  if (loadSession(tx, input.session) === undefined) return sessionNotFound();
+  if (loadSession(tx, session) === undefined) return sessionNotFound();
   const turn = tx.sql.get(
     "select id from turns where session = ? and state = 'running'",
-    [input.session],
+    [session],
   );
   if (turn === undefined) return reject("conflict", "no turn is running");
 
   const surfaceId =
     "surface_id" in input ? input.surface_id : showSurfaceId(input);
   const last =
-    surfaceId === null ? null : latestSurface(tx.sql, input.session, surfaceId);
+    surfaceId === null ? null : latestSurface(tx.sql, session, surfaceId);
   // 읽을 수 없는 판(rewind가 숨김)은 그 id로 더 올리지 못한다. agent는 새 surface_id로 다시 보인다.
   if (last?.invalid === true) {
     return reject("conflict", "the surface was hidden by a rewind");
@@ -93,7 +98,7 @@ function post(
     if (declared?.length) catalogs.push(appCatalog(app, declared));
   }
   const next = nextSurface(input, base, catalogs, (hash) =>
-    imageReferenced(tx.sql, input.session, hash),
+    imageReferenced(tx.sql, session, hash),
   );
   if (!next.ok) return next;
 
@@ -108,7 +113,7 @@ function post(
   );
   const written = insertAgentMessage(tx, {
     id: message,
-    session: input.session,
+    session,
     turn: String(turn["id"]),
     body,
   });
@@ -120,7 +125,7 @@ function post(
     );
   }
   insertRevision(tx.sql, {
-    session: input.session,
+    session,
     surface_id: next.value.surface_id,
     revision: next.value.revision,
     message,

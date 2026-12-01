@@ -224,7 +224,6 @@ export function createBackgroundMembers(deps: BackgroundMembersDeps) {
     if (runner.handle !== null && turn.acp !== null) {
       runner.handle.input({
         type: "stop",
-        session: runner.session,
         turn: turn.acp,
         key: `stop:${turn.ledger}`,
       });
@@ -399,7 +398,6 @@ export function createBackgroundMembers(deps: BackgroundMembersDeps) {
         if (runner.closing || runner.handle !== handle) return;
         handle.input({
           type: "decide",
-          session: runner.session,
           request: approval.id,
           choice: { kind: "reject", reason },
         });
@@ -421,7 +419,6 @@ export function createBackgroundMembers(deps: BackgroundMembersDeps) {
           if (verdict === "allow") {
             handle.input({
               type: "decide",
-              session: runner.session,
               request: approval.id,
               choice:
                 approval.subject.kind === "plan"
@@ -439,7 +436,6 @@ export function createBackgroundMembers(deps: BackgroundMembersDeps) {
     if (change.type === "question_asked") {
       handle.input({
         type: "answer",
-        session: runner.session,
         tool_call: change.tool_call,
         answers: (change.questions ?? []).map((question) => ({
           question: question.question,
@@ -880,7 +876,6 @@ export function createBackgroundMembers(deps: BackgroundMembersDeps) {
       runner.turn = active;
       handle.input({
         type: "send",
-        session,
         id: input.message,
         key: `lophn:${input.message}`,
         content: [

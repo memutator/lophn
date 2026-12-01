@@ -5,7 +5,6 @@ import * as Notifications from "expo-notifications";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { Linking } from "react-native";
 import { useComputers } from "../data/mod.ts";
-import { notificationData } from "../push/target.ts";
 import { type OpenTarget, parseOpenTarget } from "./target.ts";
 
 export interface Open {
@@ -35,12 +34,12 @@ export function useOpenTargets(): Open {
     void Linking.getInitialURL().then((url) => url !== null && setIncoming(url));
     const last = Notifications.getLastNotificationResponse();
     if (last !== null) {
-      setIncoming(notificationData(last.notification.request.content.data));
+      setIncoming(last.notification.request.content.data);
     }
     // The app was already running.
     const url = Linking.addEventListener("url", (event) => setIncoming(event.url));
     const tap = Notifications.addNotificationResponseReceivedListener((response) =>
-      setIncoming(notificationData(response.notification.request.content.data)),
+      setIncoming(response.notification.request.content.data),
     );
     return () => {
       url.remove();

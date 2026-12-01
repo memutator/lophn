@@ -42,7 +42,9 @@ export type CodingSessionInfo = {
   title: string | null;
 };
 
-export type CodingSessionLookup = (session: string) => CodingSessionInfo | null;
+export type CodingSessionLookup = (
+  terminal: string,
+) => CodingSessionInfo | null;
 
 export type Attention = {
   bindPush(ports: PushPorts): void;

@@ -17,7 +17,6 @@ import { agentRead } from "../../../../protocol/lophn-agent/agent-definitions.ts
 import { workspaceSessionRead } from "../../../../protocol/lophn-agent/agent-sessions.ts";
 import { askRead } from "../../../../protocol/lophn-agent/ask-tool.ts";
 import { messageBody } from "../../../../protocol/lophn-agent/messages.ts";
-import { terminalSessionId } from "../../../../protocol/lophn-agent/session-tag.ts";
 import { isLophn } from "../../../../protocol/lophn-agent/workspaces.ts";
 import {
   NOTICE_OPEN_CHANNEL,
@@ -163,11 +162,7 @@ export function createNoticeWiring(
     if (target.kind === "terminal") {
       return target.machine === undefined
         ? focus.focused(contents, target.terminal_ref)
-        : visibility.isVisible(
-            contents,
-            terminalSessionId(target.terminal_ref),
-            target.machine,
-          );
+        : visibility.isVisible(contents, target.terminal_ref, target.machine);
     }
     return (
       visibility.isVisible(contents, target.session, target.machine) ||
@@ -187,10 +182,7 @@ export function createNoticeWiring(
       target.kind === "terminal"
         ? target.machine === undefined
           ? focus.contentsOf(target.terminal_ref)
-          : visibility.owner(
-              terminalSessionId(target.terminal_ref),
-              target.machine,
-            )
+          : visibility.owner(target.terminal_ref, target.machine)
         : target.kind === "session"
           ? visibility.owner(target.session, target.machine)
           : undefined;
@@ -471,9 +463,7 @@ export function createNoticeWiring(
           machine === null
             ? [
                 ...visibility.visibleIn(contents),
-                ...terminalRefs()
-                  .filter((ref) => focus.focused(contents, ref))
-                  .map(terminalSessionId),
+                ...terminalRefs().filter((ref) => focus.focused(contents, ref)),
               ]
             : visibility.visibleIn(contents, machine),
       };

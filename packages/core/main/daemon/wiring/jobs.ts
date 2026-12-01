@@ -299,9 +299,8 @@ function parseJsonObject(raw: unknown): Record<string, unknown> | null {
 }
 
 // 사람이 연 session(터미널·앱 화면 포함)이 아니면 true다. jobs-registration의 drivenSession과 같은 기준에
-// job_runs·workflow_origin을 함께 본다.
+// job_runs·workflow_origin을 함께 본다. 터미널 탭에서 사람이 쓰는 coding 대화는 spawn·call·workflow 표가 없는 기록이라 사람이 연 것이다.
 function isDrivenSession(sql: ReadSql, session: string): boolean {
-  if (session.startsWith("term:")) return false;
   const row = sql.get(
     "SELECT spawned_by, called_from_kind, workflow_origin FROM sessions WHERE id = ?",
     [session],

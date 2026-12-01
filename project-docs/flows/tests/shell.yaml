@@ -261,6 +261,10 @@ files:
     covers: [thread-bookmark-list:ok, thread-bookmark-list:unavailable, thread-bookmark-set:ok, thread-bookmark-set:unavailable]
     note: "thread bookmark 저장소. 깨진 파일은 set이 덮어쓰지 못하고(data-loss), session별로 켜고 끈다, 같이 부른 set 둘 다 남는다. thread-bookmark-list·thread-bookmark-set"
 
+  - path: packages/shell/main/workspace/session-addresses_test.ts
+    covers: [session-addresses-move:moved, session-addresses-move:unchanged]
+    note: "옛 주소의 data step. 가짜 ses_<탭>(layout의 owner·fields.session)과 <harness>:<cli> bookmark key가 기록 ses_로 옮겨지고(이미 기록 key가 있으면 합친다), core가 모르는 것은 지우지 않고 남기며, 옮길 것이 없으면 파일을 쓰지 않는다"
+
   - path: packages/shell/main/workspace/global-floats_test.ts
     covers:
       - global-floats-save:saved

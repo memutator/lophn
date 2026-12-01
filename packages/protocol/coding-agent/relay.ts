@@ -1,23 +1,23 @@
 import { z } from "zod";
-import { harnessSessionIdSchema } from "../base/harness-session-id.ts";
 import { idSchema } from "../base/ids.ts";
 import { defineMemory, defineRead } from "../base/route.ts";
 import { workflowOriginSchema } from "../base/workflow-origin.ts";
 import type { AcpCliSession, AcpRewindPreview } from "./gui-harness.ts";
-import { terminalProjectSchema } from "./terminals.ts";
+import { terminalProjectSchema, terminalRefSchema } from "./terminals.ts";
 
-// coding session: 사람 터미널에서 도는 coding agent CLI 하나다. core가 터미널과 tracker, GUI handle과 그 ACP 상태를 원본으로
-// 메모리에 둔다. ledger에는 행이 없다. session id는 desktop GUI 화면과 같은 `ses_<터미널 ULID>`(`guiSessionId`)이고 대화는 기존
-// `acp/snapshot`·`acp/send`·`AcpUpdated`로 읽고 쓴다.
+// coding session: 사람 터미널 탭에서 도는 coding agent CLI 하나다. core가 터미널과 tracker, GUI handle과 그 ACP 상태를 원본으로
+// 메모리에 둔다. 탭을 부르는 주소는 `terminal`(`trm_`)이고 대화는 `acp/snapshot`·`acp/send`·`AcpUpdated`를 그 탭으로 읽고 쓴다.
+// 탭이 쥔 대화의 기록(`session`, `ses_`)은 harness가 session id를 알린 뒤에 있다. 그 전이면 null이다.
 
 // switch가 지금 막힌 까닭이다. no_session: CLI session id를 몰라 GUI로 다시 열 수 없다. not_running: 터미널에 GUI가 되는 coding
 // agent가 돌지 않는다.
 const switchBlockedSchema = z.enum(["no_session", "not_running"]);
 
 export const codingSessionSchema = z.strictObject({
-  session: idSchema("ses"),
+  // 탭이 쥔 대화의 기록. harness가 session id를 알리기 전이면 null.
+  session: idSchema("ses").nullable(),
   // 터미널 탭 참조(`trm_…`).
-  terminal: z.string().min(1),
+  terminal: terminalRefSchema,
   harness: z.string().min(1),
   // harness의 보이는 이름(`Claude Code`). 모르는 harness면 id 그대로다.
   label: z.string(),
@@ -35,7 +35,8 @@ export const codingSessionSchema = z.strictObject({
   view: z.enum(["gui", "tui"]),
   // GUI로 넘길 때 CLI를 다시 띄우나(restart) 같은 대화를 나눠 보나(shared). GUI가 되지 않으면 null.
   handoff: z.enum(["restart", "shared"]).nullable(),
-  cli_session: z.string().nullable(),
+  // 지금 harness session id(기록의 사슬 마지막 고리). 모르면 null.
+  harness_session: z.string().nullable(),
   last_active_at: z.string().nullable(),
   // null이면 다른 view로 바꿀 수 있다.
   switch: z.strictObject({ blocked: switchBlockedSchema }).nullable(),
@@ -78,13 +79,13 @@ export const codingSessionsSwitchPlan = defineRead({
   resource: "coding_sessions",
   method: "switch_plan",
   name: "CodingSessionsSwitchPlan",
-  input: z.strictObject({ session: idSchema("ses") }),
+  input: z.strictObject({ terminal: terminalRefSchema }),
   output: z.strictObject({
     to: z.enum(["gui", "tui"]),
     stops: switchStopsSchema,
     blocked: switchBlockedSchema.nullable(),
   }),
-  reads: [{ name: "coding_sessions", id: (input) => input.session }],
+  reads: [{ name: "coding_sessions", id: (input) => input.terminal }],
   actors: ["user"],
   errors: ["invalid_input", "unauthorized", "forbidden", "not_found"],
 });
@@ -97,9 +98,9 @@ export const codingSessionsSwitch = defineMemory({
   resource: "coding_sessions",
   method: "switch",
   name: "CodingSessionsSwitch",
-  changes: [{ name: "coding_sessions", id: (input) => input.session }],
+  changes: [{ name: "coding_sessions", id: (input) => input.terminal }],
   input: z.strictObject({
-    session: idSchema("ses"),
+    terminal: terminalRefSchema,
     to: z.enum(["gui", "tui"]),
     confirmed: z.literal(true),
     key: z.string().min(1).max(200),
@@ -115,7 +116,7 @@ export const codingSessionsSwitch = defineMemory({
 // 이어 연다: 없거나 다른 project면 not_found, harness agent session이 아니거나 harness가 다르거나 CLI session id가 없으면
 // invalid_input, 그 CLI session이 이미 터미널에서 돌거나(목록에 있다) TUI로 열려 있거나 headless turn이 돌면 conflict다.
 // GUI handler가 아직 준비되지 않았으면 터미널을 열지 않고 unavailable이다. 터미널을 열지 못하면 그
-// code다. 성공하면 연 터미널의 session(`ses_<터미널 ULID>`)이다. 같은 key는 한 번만 연다.
+// code다. 성공하면 연 터미널 탭(`trm_…`)이다. 같은 key는 한 번만 연다.
 export const codingSessionsOpen = defineMemory({
   resource: "coding_sessions",
   method: "open",
@@ -131,17 +132,17 @@ export const codingSessionsOpen = defineMemory({
     worktree_id: idSchema("wkt").optional(),
     key: z.string().min(1).max(200),
   }),
-  output: z.strictObject({ session: idSchema("ses") }),
+  output: z.strictObject({ terminal: terminalRefSchema }),
   actors: ["user"],
   errors,
 });
 
-// 그 session의 CLI가 이 폴더에서 가진 지난 session, 최근 순이다. GUI의 run이 없거나 못 주면 비어 있다.
+// 그 탭의 CLI가 이 폴더에서 가진 지난 session, 최근 순이다. GUI의 run이 없거나 못 주면 비어 있다.
 export const codingSessionsCliSessions = defineRead({
   resource: "coding_sessions",
   method: "cli_sessions",
   name: "CodingSessionsCliSessions",
-  input: z.strictObject({ session: idSchema("ses") }),
+  input: z.strictObject({ terminal: terminalRefSchema }),
   output: z.strictObject({
     sessions: z.array(
       z.strictObject({
@@ -161,7 +162,7 @@ export const codingSessionsRewindPreview = defineRead({
   method: "rewind_preview",
   name: "CodingSessionsRewindPreview",
   input: z.strictObject({
-    session: idSchema("ses"),
+    terminal: terminalRefSchema,
     message: z.string().min(1),
   }),
   output: z.strictObject({
@@ -180,18 +181,14 @@ export const codingSessionsRewindPreview = defineRead({
   errors: ["invalid_input", "unauthorized", "forbidden", "not_found"],
 });
 
-// 사람이 사이드바 Recent에서 coding session 줄을 지웠다(X). 그 project·harness·CLI session id의 session 기록(`ses_`)을 보관해
-// Recent에서 빼고 더는 부를 수 없게 한다. 기록이 없거나 이미 보관했으면 `archived: 0`이다. 터미널과 그 CLI의 대화는 그대로다.
+// 사람이 사이드바 Recent에서 coding session 줄을 지웠다(X). 그 session 기록(`ses_`)을 보관해 Recent에서 빼고 더는 부를 수 없게 한다.
+// GUI가 없는 harness의 줄도 같다. 기록이 없거나 이미 보관했으면 `archived: 0`이다. 터미널과 그 CLI의 대화는 그대로다.
 export const codingSessionsForget = defineMemory({
   resource: "coding_sessions",
   method: "forget",
   name: "CodingSessionsForget",
-  changes: ["sessions"],
-  input: z.strictObject({
-    project: idSchema("prj"),
-    harness: z.string().min(1).max(64),
-    cli_session: harnessSessionIdSchema,
-  }),
+  changes: ["sessions", "terminal_saved_sessions"],
+  input: z.strictObject({ session: idSchema("ses") }),
   output: z.strictObject({ archived: z.number().int().nonnegative() }),
   actors: ["user"],
   errors,

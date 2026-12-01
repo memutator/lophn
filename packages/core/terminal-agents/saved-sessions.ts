@@ -38,6 +38,7 @@ export function createSavedSessions(options: {
   const view = (card: SessionCard): TerminalAgentSession => {
     const harness = harnessOfRuntime(card.harness);
     return {
+      session: card.session,
       harness,
       external_session: card.harness_id ?? "",
       project: card.project,

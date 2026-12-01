@@ -1,8 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { idSchema } from "../../../protocol/base/ids.ts";
-import { guiSessionId } from "../../../protocol/lophn-agent/session-tag.ts";
 import type { TabItem } from "../workspace/model.ts";
 import { harnessOf, terminalName } from "./model.ts";
 
@@ -92,12 +90,6 @@ test("a terminal tab keeps its session name while the source is gone, and drops 
     title: "first prompt",
     remembered: { title: "first prompt", session: "s1" },
   });
-});
-
-test("GUI 화면의 session id는 ACP 입력의 session 검사를 통과한다", () => {
-  const session = guiSessionId("trm_01hzx3k4m5n6p7q8r9s0t1v2w3");
-  assert.equal(session, "ses_01hzx3k4m5n6p7q8r9s0t1v2w3");
-  assert.ok(idSchema("ses").safeParse(session).success);
 });
 
 // 창을 통째로 죽인 bug: plugin harness id(`plugin.<plugin>.<id>`)를 탭이 못 읽어 harness 맞추는 effect가 끝없이 돌았다.

@@ -1,5 +1,5 @@
 id: taskbar-tray-plugins
-version: 0.23.223
+version: 0.23.224
 title: 작업 표시줄의 양쪽 tray에 plugin을 꽂는다
 modules: [packages/protocol/plugins, packages/protocol, packages/core/plugins, packages/core/main, packages/core/agent-workspaces, packages/core/apps, packages/shell/renderer, packages/design, packages/sdk, tools, tests]
 platform_note: none

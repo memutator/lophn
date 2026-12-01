@@ -26,7 +26,7 @@ Try depth 2 first: it is only a declaration. Go deeper only for something the st
     "process": {},
     "version_probe": null,
     "interrupt_keys": [],
-    "skill_dir": null,
+    "skills": null,
     "hook": null,
     "events": {},
     "stdout": {},
@@ -46,7 +46,7 @@ This is a working plugin: the declaration of a stand-in CLI that answers over AC
   - `process`: how to recognise the CLI as the foreground process when its name differs: `names`, `versioned` (prefixes like `qodercli-1.2.3`), `packages` (path pieces of a node/bun script), `code` (a marker in `python -c`).
   - `version_probe`: `{ "argv": ["--version"] }` or null.
   - `interrupt_keys`: keys that cancel a running turn, `escape` and/or `ctrl-c`. Leave empty when the CLI reports interrupts through its hook.
-  - `skill_dir`: null.
+  - `skills`: null, or where lophn puts skill copies for this CLI: `{ "user": ".my-cli/skills", "project": ".my-cli/skills" | null, "account_home": "MY_CLI_HOME" | null }`. `user` is relative to the person's home and `project` to a project folder; both end in `skills`. Use the CLI's own folder, not a shared one (`.agents/skills`) that other CLIs read too. `account_home` is the env var that moves the CLI's home; set it only when the CLI then reads `$MY_CLI_HOME/skills` instead of the `user` folder, else null. Paths stay inside the folder: no absolute path, no `..`.
   - `hook`: null, or where lophn installs its hook into the CLI's config (paths are relative to the person's home): `{ "format": "json", "path", "shape": "nested" | "flat" | "copilot" | "kiro" | "named", "timeout"?, "matchers"? }`, `{ "format": "jsonc", "path" }`, `{ "format": "toml_block", "path", "timeout", "matchers"? }`, `{ "format": "managed_json", "path", "settings", "timeout" }`, `{ "format": "yaml_hooks", "path", "allowlist", "timeout" }`, `{ "format": "script_dir", "path" }` or `{ "format": "plugin_file", "path" }`. With null, lophn still sees the CLI as the foreground process but gets no state.
   - `events`: the CLI's hook event name (exactly as it writes it) to a signal: `SessionStarted`, `TurnStarted`, `TurnEnded`, `PermissionRequested`, `PermissionResolved`, `SessionEnded`, `SessionNamed`, `ChildStarted`, `ChildEnded`. Empty with a null hook.
   - `stdout`: text the hook must print for an event (key `*` is every other event); mostly empty.

@@ -48,7 +48,7 @@ export {
 // 실패 한 줄이 기여 id 하나로 가리킨다.
 
 // 계약 판은 하나다. plugin이 적는 판도, 옮기는 메모의 줄(`migrate-sdk`의 `plugin-<x.y.z>.md`)도 이 하나다.
-export const PLUGIN_CONTRACT_VERSION = "3.1.0";
+export const PLUGIN_CONTRACT_VERSION = "4.0.0";
 
 const SEMVER = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
 
@@ -189,7 +189,16 @@ export const harnessTerminalSchema = z.strictObject({
   }),
   version_probe: z.strictObject({ argv: z.array(z.string()) }).nullable(),
   interrupt_keys: z.array(z.enum(["escape", "ctrl-c"])),
-  skill_dir: z.string().nullable(),
+  skills: z
+    .strictObject({
+      user: z.string().min(1),
+      project: z.string().min(1).nullable(),
+      account_home: z
+        .string()
+        .regex(/^[A-Za-z_][A-Za-z0-9_]*$/)
+        .nullable(),
+    })
+    .nullable(),
   hook: harnessHookSchema.nullable(),
   events: z.record(z.string(), z.enum(HOOK_SIGNAL_TYPES)),
   stdout: z.record(z.string(), z.string()),

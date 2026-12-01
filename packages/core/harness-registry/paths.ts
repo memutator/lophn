@@ -8,10 +8,13 @@ export function insideHome(path: string): boolean {
   return path.split(/[\\/]/).every((part) => part !== "..");
 }
 
-// 그 harness가 쓰는 home 기준 자리 가운데 home 밖이거나 절대 경로인 첫 것이다. 없으면 null이다.
+// 그 harness가 쓰는 home(skill의 project 자리는 project 폴더) 기준 자리 가운데 home 밖이거나 절대 경로인 첫 것이다. 없으면 null이다.
 export function pathOutsideHome(terminal: HarnessTerminal): string | null {
   const paths: string[] = [];
-  if (terminal.skill_dir !== null) paths.push(terminal.skill_dir);
+  if (terminal.skills !== null) {
+    paths.push(terminal.skills.user);
+    if (terminal.skills.project !== null) paths.push(terminal.skills.project);
+  }
   const hook = terminal.hook;
   if (hook !== null) {
     paths.push(hook.path);

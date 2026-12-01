@@ -13,7 +13,7 @@ const terminal = (over: Record<string, unknown> = {}) => ({
   process: {},
   version_probe: null,
   interrupt_keys: [],
-  skill_dir: null,
+  skills: null,
   hook: {
     format: "json",
     path: ".mycli/hooks.json",
@@ -69,7 +69,20 @@ test("켜진 plugin의 harness만 plugin.<plugin>.<id>로 서고, home 밖 자�
           hook: { format: "json", path: "/etc/hooks.json", shape: "nested" },
         },
       }),
-      harness("dotdot", { terminal: { skill_dir: "../skills" } }),
+      harness("dotdot", {
+        terminal: {
+          skills: { user: "../skills", project: null, account_home: null },
+        },
+      }),
+      harness("projabs", {
+        terminal: {
+          skills: {
+            user: ".x/skills",
+            project: "/x/skills",
+            account_home: null,
+          },
+        },
+      }),
       harness("toml", {
         terminal: {
           hook: { format: "toml_block", path: ".x/c.toml", timeout: 10 },
@@ -125,6 +138,7 @@ test("켜진 plugin의 harness만 plugin.<plugin>.<id>로 서고, home 밖 자�
       ["abs", "declaration_invalid", "harness:abs"],
       ["dotdot", "declaration_invalid", "harness:dotdot"],
       ["out", "declaration_invalid", "harness:out"],
+      ["projabs", "declaration_invalid", "harness:projabs"],
       ["toml", "declaration_invalid", "harness:toml"],
     ],
   );

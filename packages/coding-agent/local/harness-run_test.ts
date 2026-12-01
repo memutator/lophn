@@ -47,6 +47,14 @@ test("sync-skills는 lophn-agent skill 사본을 두고 사람의 같은 이름 
     assert.equal(synced.ok, true);
     assert.equal(await exists(join(claude, ".lophn-shared")), true);
     assert.equal(await readFile(join(codex, "SKILL.md"), "utf8"), "mine");
+    // 등록에 자리가 있어도 배포 기록이 서기 전에는 사본을 받던 harness만 받는다.
+    assert.equal(
+      await stat(join(home, ".cursor")).then(
+        () => true,
+        () => false,
+      ),
+      false,
+    );
   } finally {
     await rm(home, { recursive: true, force: true });
   }

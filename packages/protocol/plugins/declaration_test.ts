@@ -29,7 +29,7 @@ const harness = (gui: object) => ({
     process: {},
     version_probe: null,
     interrupt_keys: ["escape"],
-    skill_dir: null,
+    skills: null,
     hook: null,
     events: {},
     stdout: {},

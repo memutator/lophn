@@ -83,6 +83,17 @@ const CLAUDE_SHAPED = {
 // Claude 꼴 JSON 설정이다(`path`만 harness마다 다르다).
 const CLAUDE_HOOK = { format: "json", shape: "nested", timeout: 10 } as const;
 
+// 둘 다 마지막 마디가 `skills`인 상대 경로다.
+export type HarnessSkills = {
+  // 사람 home 기준(user scope)이다.
+  user: string;
+  // project 폴더 기준(project scope)이다. null이면 project에 두는 길이 없다.
+  project: string | null;
+  // 계정 폴더를 주는 env 이름이다. 이 env에 폴더를 주면 harness가 `user` 대신 그 폴더의 `skills`를 읽는다.
+  // `user`가 그 env를 따라가지 않으면(공용 폴더, XDG 아래, env가 없음) null이다.
+  account_home: string | null;
+};
+
 export type HarnessAdapter = {
   id: HarnessId;
   label: string;
@@ -93,8 +104,9 @@ export type HarnessAdapter = {
   // 도는 turn을 끊는 키다. 단독 키 입력을 보고 상태를 unknown으로 내린다. 중단을 hook으로 알리는 harness는 비운다.
   // 이 키는 입력 지우기나 팝업 닫기에도 쓰여, turn이 도는데 상태만 unknown으로 내려가고 다음 turn까지 못 돌아온다.
   interrupt_keys: readonly ("escape" | "ctrl-c")[];
-  // 사용자 home 기준 상대 위치(전역)다. lophn이 전에 skill 사본을 놓던 곳. 지운 skill의 옛 사본을 지울 때 쓴다.
-  skill_dir: string | null;
+  // lophn이 skill 사본을 놓는 자리다. 그 harness 고유 폴더만 쓴다. 공용 폴더(`.agents/skills`)는 여러 harness가 같이 읽어
+  // harness마다 고르는 일이 깨지므로, 고유 폴더가 없는 harness만 쓴다. skill을 받지 않으면 null이다.
+  skills: HarnessSkills | null;
   // lophn hook을 놓는 곳과 꼴이다. null이면 hook을 놓지 않는다(foreground icon만).
   hook: HarnessHook | null;
   // harness event 이름 → 신호다. 표에 없는 이름은 신호가 아니다. 이름은 harness가 내는 그대로다(대소문자 포함).
@@ -167,7 +179,11 @@ export const HARNESS_ADAPTERS: Readonly<Record<string, HarnessAdapter>> = {
     version_probe: null,
     // 확인함: code.claude.com/docs/en/skills (~/.claude/skills), /docs/en/hooks (~/.claude/settings.json).
     interrupt_keys: ["escape", "ctrl-c"],
-    skill_dir: ".claude/skills",
+    skills: {
+      user: ".claude/skills",
+      project: ".claude/skills",
+      account_home: "CLAUDE_CONFIG_DIR",
+    },
     hook: {
       format: "json",
       shape: "nested",
@@ -199,7 +215,11 @@ export const HARNESS_ADAPTERS: Readonly<Record<string, HarnessAdapter>> = {
     process: {},
     version_probe: { argv: ["codex", "--version"] },
     interrupt_keys: [],
-    skill_dir: ".agents/skills",
+    skills: {
+      user: ".agents/skills",
+      project: ".agents/skills",
+      account_home: null,
+    },
     // 확인함: ~/.codex/hooks.json, feature flag 불필요(hook 기본 켜짐). 다만 codex는 새·바뀐 hook을
     // 사람이 /hooks에서 trust하기 전까지 건너뛴다(learn.chatgpt.com/docs/hooks). 설치가 같은 폴더의 config.toml에 trust 기록을 쓴다.
     hook: {
@@ -237,7 +257,11 @@ export const HARNESS_ADAPTERS: Readonly<Record<string, HarnessAdapter>> = {
     version_probe: { argv: ["opencode", "--version"] },
     // 확인함: opencode.ai/docs/skills (~/.config/opencode/skills).
     interrupt_keys: [],
-    skill_dir: ".config/opencode/skills",
+    skills: {
+      user: ".config/opencode/skills",
+      project: ".opencode/skills",
+      account_home: null,
+    },
     // 확인함: opencode.ai/docs/plugins (`~/.config/opencode/plugins/` 전역 plugin, 시작 때 읽힘). 파일 이름 규칙은
     // 문서에 없다(이 컴퓨터의 전역 plugins 폴더에서 다른 도구의 `*.js`가 같은 위치로 쓰이는 것을 봤다).
     // event payload는 @opencode-ai/sdk 1.18.29 types로 확인했다. plugin 실행기가 Bun인지는 확인 못함이고,
@@ -265,7 +289,11 @@ export const HARNESS_ADAPTERS: Readonly<Record<string, HarnessAdapter>> = {
     version_probe: null,
     // pi 문서가 지원한다고 적은 전역 위치다(pi.dev/docs/latest/skills). `~/.pi/agent/skills`는 확인 못함.
     interrupt_keys: [],
-    skill_dir: ".agents/skills",
+    skills: {
+      user: ".pi/agent/skills",
+      project: ".pi/skills",
+      account_home: "PI_CODING_AGENT_DIR",
+    },
     // 확인함: pi.dev/docs/latest/extensions (~/.pi/agent/extensions/*.ts).
     hook: {
       format: "plugin_file",
@@ -292,7 +320,11 @@ export const HARNESS_ADAPTERS: Readonly<Record<string, HarnessAdapter>> = {
     process: { code: "hermes_cli.main" },
     version_probe: null,
     interrupt_keys: ["escape", "ctrl-c"],
-    skill_dir: null,
+    skills: {
+      user: ".hermes/skills",
+      project: ".hermes/skills",
+      account_home: "HERMES_HOME",
+    },
     hook: {
       format: "yaml_hooks",
       path: ".hermes/config.yaml",
@@ -323,7 +355,11 @@ export const HARNESS_ADAPTERS: Readonly<Record<string, HarnessAdapter>> = {
     process: {},
     version_probe: null,
     interrupt_keys: [],
-    skill_dir: null,
+    skills: {
+      user: ".omp/agent/skills",
+      project: ".omp/skills",
+      account_home: "PI_CODING_AGENT_DIR",
+    },
     hook: {
       format: "plugin_file",
       path: ".omp/agent/extensions/lophn-status.ts",
@@ -354,7 +390,11 @@ export const HARNESS_ADAPTERS: Readonly<Record<string, HarnessAdapter>> = {
     process: { packages: ["cursor-agent/versions/"] },
     version_probe: null,
     interrupt_keys: [],
-    skill_dir: null,
+    skills: {
+      user: ".cursor/skills",
+      project: ".cursor/skills",
+      account_home: null,
+    },
     hook: {
       format: "json",
       shape: "flat",
@@ -382,7 +422,11 @@ export const HARNESS_ADAPTERS: Readonly<Record<string, HarnessAdapter>> = {
     process: {},
     version_probe: null,
     interrupt_keys: ["escape", "ctrl-c"],
-    skill_dir: null,
+    skills: {
+      user: ".copilot/skills",
+      project: ".github/skills",
+      account_home: "COPILOT_HOME",
+    },
     hook: {
       format: "json",
       shape: "copilot",
@@ -415,7 +459,11 @@ export const HARNESS_ADAPTERS: Readonly<Record<string, HarnessAdapter>> = {
     process: { packages: ["@moonshot-ai/kimi-code"] },
     version_probe: null,
     interrupt_keys: [],
-    skill_dir: null,
+    skills: {
+      user: ".kimi-code/skills",
+      project: ".kimi-code/skills",
+      account_home: "KIMI_CODE_HOME",
+    },
     hook: {
       format: "toml_block",
       path: ".kimi-code/config.toml",
@@ -452,7 +500,11 @@ export const HARNESS_ADAPTERS: Readonly<Record<string, HarnessAdapter>> = {
     process: { names: ["kiro-cli-chat"] },
     version_probe: null,
     interrupt_keys: ["escape", "ctrl-c"],
-    skill_dir: null,
+    skills: {
+      user: ".kiro/skills",
+      project: ".kiro/skills",
+      account_home: "KIRO_HOME",
+    },
     hook: {
       format: "json",
       shape: "kiro",
@@ -480,7 +532,11 @@ export const HARNESS_ADAPTERS: Readonly<Record<string, HarnessAdapter>> = {
     process: {},
     version_probe: null,
     interrupt_keys: ["escape", "ctrl-c"],
-    skill_dir: null,
+    skills: {
+      user: ".gemini/config/skills",
+      project: ".agents/skills",
+      account_home: null,
+    },
     hook: {
       format: "json",
       shape: "named",
@@ -511,7 +567,11 @@ export const HARNESS_ADAPTERS: Readonly<Record<string, HarnessAdapter>> = {
     process: {},
     version_probe: null,
     interrupt_keys: [],
-    skill_dir: null,
+    skills: {
+      user: ".grok/skills",
+      project: ".grok/skills",
+      account_home: "GROK_HOME",
+    },
     hook: { ...CLAUDE_HOOK, path: ".grok/hooks/lophn.json" },
     events: {
       SessionStart: "SessionStarted",
@@ -536,7 +596,11 @@ export const HARNESS_ADAPTERS: Readonly<Record<string, HarnessAdapter>> = {
     process: {},
     version_probe: null,
     interrupt_keys: [],
-    skill_dir: null,
+    skills: {
+      user: ".factory/skills",
+      project: ".factory/skills",
+      account_home: null,
+    },
     hook: {
       format: "json",
       shape: "nested",
@@ -566,7 +630,11 @@ export const HARNESS_ADAPTERS: Readonly<Record<string, HarnessAdapter>> = {
     process: {},
     version_probe: null,
     interrupt_keys: [],
-    skill_dir: null,
+    skills: {
+      user: ".config/amp/skills",
+      project: ".agents/skills",
+      account_home: null,
+    },
     hook: {
       format: "plugin_file",
       path: ".config/amp/plugins/lophn-status.ts",
@@ -590,7 +658,11 @@ export const HARNESS_ADAPTERS: Readonly<Record<string, HarnessAdapter>> = {
     process: {},
     version_probe: null,
     interrupt_keys: ["escape", "ctrl-c"],
-    skill_dir: null,
+    skills: {
+      user: ".config/devin/skills",
+      project: ".devin/skills",
+      account_home: null,
+    },
     hook: { format: "jsonc", path: ".config/devin/config.json" },
     events: {
       SessionStart: "SessionStarted",
@@ -615,7 +687,11 @@ export const HARNESS_ADAPTERS: Readonly<Record<string, HarnessAdapter>> = {
     process: { packages: ["@qwen-code/qwen-code"] },
     version_probe: null,
     interrupt_keys: ["escape", "ctrl-c"],
-    skill_dir: null,
+    skills: {
+      user: ".qwen/skills",
+      project: ".qwen/skills",
+      account_home: "QWEN_HOME",
+    },
     hook: { ...CLAUDE_HOOK, path: ".qwen/settings.json" },
     events: CLAUDE_SHAPED,
     stdout: {},
@@ -633,7 +709,11 @@ export const HARNESS_ADAPTERS: Readonly<Record<string, HarnessAdapter>> = {
     process: { versioned: ["qodercli-"] },
     version_probe: null,
     interrupt_keys: ["escape", "ctrl-c"],
-    skill_dir: null,
+    skills: {
+      user: ".qoder/skills",
+      project: ".qoder/skills",
+      account_home: "QODER_CONFIG_DIR",
+    },
     hook: { ...CLAUDE_HOOK, path: ".qoder/settings.json" },
     events: CLAUDE_SHAPED,
     stdout: {},
@@ -651,7 +731,11 @@ export const HARNESS_ADAPTERS: Readonly<Record<string, HarnessAdapter>> = {
     process: { versioned: ["muse-bin-"] },
     version_probe: null,
     interrupt_keys: ["escape", "ctrl-c"],
-    skill_dir: null,
+    skills: {
+      user: ".config/muse/skills",
+      project: ".agents/skills",
+      account_home: null,
+    },
     hook: {
       format: "managed_json",
       path: ".config/muse/lophn-hooks.json",
@@ -683,7 +767,11 @@ export const HARNESS_ADAPTERS: Readonly<Record<string, HarnessAdapter>> = {
     process: { packages: ["@tencent-ai/codebuddy-code"] },
     version_probe: null,
     interrupt_keys: ["escape", "ctrl-c"],
-    skill_dir: null,
+    skills: {
+      user: ".codebuddy/skills",
+      project: ".codebuddy/skills",
+      account_home: null,
+    },
     hook: { ...CLAUDE_HOOK, path: ".codebuddy/settings.json" },
     events: {
       UserPromptSubmit: "TurnStarted",
@@ -709,7 +797,11 @@ export const HARNESS_ADAPTERS: Readonly<Record<string, HarnessAdapter>> = {
     process: {},
     version_probe: null,
     interrupt_keys: ["escape", "ctrl-c"],
-    skill_dir: null,
+    skills: {
+      user: ".commandcode/skills",
+      project: ".commandcode/skills",
+      account_home: null,
+    },
     hook: {
       ...CLAUDE_HOOK,
       path: ".commandcode/settings.json",
@@ -735,7 +827,11 @@ export const HARNESS_ADAPTERS: Readonly<Record<string, HarnessAdapter>> = {
     process: {},
     version_probe: null,
     interrupt_keys: ["escape", "ctrl-c"],
-    skill_dir: null,
+    skills: {
+      user: ".prime/agent/skills",
+      project: ".prime/agent/skills",
+      account_home: "PRIME_AGENT_CODING_AGENT_DIR",
+    },
     hook: null,
     events: {},
     stdout: {},
@@ -752,7 +848,11 @@ export const HARNESS_ADAPTERS: Readonly<Record<string, HarnessAdapter>> = {
     process: {},
     version_probe: null,
     interrupt_keys: [],
-    skill_dir: null,
+    skills: {
+      user: ".config/mimocode/skills",
+      project: ".mimocode/skills",
+      account_home: null,
+    },
     hook: {
       format: "plugin_file",
       path: ".config/mimocode/plugins/lophn-status.ts",
@@ -772,7 +872,11 @@ export const HARNESS_ADAPTERS: Readonly<Record<string, HarnessAdapter>> = {
     process: {},
     version_probe: null,
     interrupt_keys: [],
-    skill_dir: null,
+    skills: {
+      user: ".cline/skills",
+      project: ".cline/skills",
+      account_home: "CLINE_DIR",
+    },
     hook: { format: "script_dir", path: ".cline/hooks" },
     events: {
       UserPromptSubmit: "TurnStarted",
@@ -797,7 +901,11 @@ export const HARNESS_ADAPTERS: Readonly<Record<string, HarnessAdapter>> = {
     process: { packages: ["@letta-ai/letta-code"] },
     version_probe: null,
     interrupt_keys: ["escape", "ctrl-c"],
-    skill_dir: null,
+    skills: {
+      user: ".letta/skills",
+      project: ".agents/skills",
+      account_home: "LETTA_CONFIG_DIR",
+    },
     hook: {
       format: "json",
       shape: "nested",
@@ -836,7 +944,11 @@ export const HARNESS_ADAPTERS: Readonly<Record<string, HarnessAdapter>> = {
     process: {},
     version_probe: null,
     interrupt_keys: [],
-    skill_dir: null,
+    skills: {
+      user: ".kilo/skills",
+      project: ".kilo/skills",
+      account_home: null,
+    },
     hook: {
       format: "plugin_file",
       path: ".config/kilo/plugin/lophn-status.ts",

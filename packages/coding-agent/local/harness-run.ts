@@ -204,7 +204,8 @@ export async function runHarnessUninstall(
   });
   if (!done.ok) return err(done.error);
   // lophn이 쓴 공유 skill 사본도 같이 지운다. 같은 폴더를 쓰는 다른 harness의 hook이 남았으면 다음 sync-skills가 다시 둔다.
-  const skillDir = adapterOf(input.harness, input.adapters)?.skill_dir ?? null;
+  const skillDir =
+    adapterOf(input.harness, input.adapters)?.skills?.user ?? null;
   if (skillDir === null) return ok(done.value);
   const sep = home.includes("\\") || /^[A-Za-z]:[\\/]/.test(home) ? "\\" : "/";
   const dir = `${home.replace(/[\\/]+$/, "")}${sep}${skillDir.replaceAll("/", sep)}`;
@@ -218,6 +219,18 @@ export async function runHarnessUninstall(
   });
 }
 
+// 등록에는 25개 harness의 skill 자리가 다 있지만, 배포 기록이 서기 전에는 사본을 받던 내장 harness만 받는다.
+// plugin harness는 자기 선언이 정한다. 기록이 서면 이 줄은 기록으로 바뀐다.
+const COPY_RECEIVERS: ReadonlySet<string> = new Set([
+  "claude",
+  "codex",
+  "opencode",
+  "pi",
+]);
+
+const receivesCopies = (id: string): boolean =>
+  COPY_RECEIVERS.has(id) || !(HARNESS_IDS as readonly string[]).includes(id);
+
 export type SkillSyncRow = SkillCopyResult & {
   /** 이 폴더를 쓰는 harness들. */
   harnesses: HarnessId[];
@@ -226,7 +239,7 @@ export type SkillSyncRow = SkillCopyResult & {
 
 // hook을 놓은 harness의 skill 폴더에 배포한 앱 skill 사본을 맞춘다: `skills`는 앱의 public skill이고 `deployed`에 이름이 적힌 것만 둔다.
 // hook이 없는 harness의 폴더는 lophn이 쓴 앱 skill 사본만 지운다.
-// hook 상태를 못 읽은 폴더(`failed`)는 건드리지 않는다. codex와 pi는 폴더를 같이 쓰므로 하나라도 놓였으면 둔다.
+// hook 상태를 못 읽은 폴더(`failed`)는 건드리지 않는다. 폴더를 같이 쓰는 harness는 하나라도 놓였으면 둔다.
 // lophn-agent skill은 hook과 상관없이 모든 harness skill 폴더에 늘 둔다.
 export async function runHarnessSyncSkills(
   input: {
@@ -248,7 +261,9 @@ export async function runHarnessSyncSkills(
   if (!status.ok) return status;
   const byDir = new Map<string, { id: HarnessId; hook: string }[]>();
   for (const row of status.value) {
-    const skillDir = adapterOf(row.harness, input.adapters)?.skill_dir ?? null;
+    if (!receivesCopies(row.harness)) continue;
+    const skillDir =
+      adapterOf(row.harness, input.adapters)?.skills?.user ?? null;
     if (skillDir === null) continue;
     byDir.set(skillDir, [
       ...(byDir.get(skillDir) ?? []),

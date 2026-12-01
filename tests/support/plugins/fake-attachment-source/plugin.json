@@ -2,7 +2,7 @@
   "id": "fake-attachment-source",
   "name": "Fake attachment source",
   "description": "An attachment source that answers from recorded fixtures. For tests and for trying plugin attachment sources by hand.",
-  "contract": "3.0.0",
+  "contract": "4.0.0",
   "backend": "backend.mjs",
   "contributes": [
     {

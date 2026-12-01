@@ -39,7 +39,7 @@ const harness = (id: string, gui: unknown) => ({
     process: {},
     version_probe: null,
     interrupt_keys: [],
-    skill_dir: null,
+    skills: null,
     hook: null,
     events: {},
     stdout: {},

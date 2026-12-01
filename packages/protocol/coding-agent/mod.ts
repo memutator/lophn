@@ -4,6 +4,7 @@ export {
   HARNESS_ADAPTERS,
   type HarnessAdapter,
   type HarnessHook,
+  type HarnessSkills,
   harnessOfRuntime,
   hookStdout,
   hookStdoutRows,

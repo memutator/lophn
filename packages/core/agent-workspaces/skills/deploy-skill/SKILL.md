@@ -46,6 +46,26 @@ every conversation on it.
   computer that has the lophn hook installed. The copy follows the app's active
   release; it is refreshed when a release is activated.
 
+## Coding agents
+
+Every coding agent lophn knows has its own rules for what a skill looks like and
+when it notices a new one. Before you tell the person that a skill will work in a
+coding agent, read that agent's file next to this one with
+`skill.read {name: "deploy-skill", path: "harness-<id>.md"}`; `<id>` is the
+harness id (`claude`, `codex`, `opencode`, `pi`, `hermes`, `omp`, `cursor`,
+`copilot`, `kimi`, `kiro`, `antigravity`, `grok`, `droid`, `amp`, `devin`, `qwen`,
+`qoder`, `muse`, `codebuddy`, `command-code`, `prime-agent`, `mimocode`, `cline`,
+`letta`, `kilo`). Each file says what the agent accepts, which scopes and
+accounts it cannot take, which other folders it reads (so a copy can show up
+twice), and cautions. Where the copy goes is not in those files: lophn's harness
+registry is the source, and a person's own folders are never overwritten.
+
+A skill that works in most of them follows the portable rules: a lowercase name
+of letters, digits and single hyphens (at most 64 characters) that equals the
+folder name, a `description` of at most 1024 characters, a `SKILL.md` under 500
+lines, and supporting files in `scripts/`, `references/` or `assets/`. A file
+says so where an agent differs.
+
 ## Before you deploy
 
 1. The skill is declared `public: true` in `lophn.ts` and its commands are all

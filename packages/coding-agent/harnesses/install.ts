@@ -513,12 +513,12 @@ export async function installGlobal(
   const none: Step = { outcome: "not_supported", files: [] };
   try {
     const skill =
-      adapter.skill_dir === null
+      adapter.skills === null
         ? none
         : await removeRetiredSkills(
             ports,
             home,
-            adapter.skill_dir,
+            adapter.skills.user,
             input.dryRun,
           );
     const spec = adapter.hook;

@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { toolKeySchema } from "../apps/channel-values.ts";
 import { idSchema } from "../base/ids.ts";
 import { harnessIdSchema } from "../coding-agent/harness-id.ts";
 import { avatarOutputSchema, avatarSchema } from "./agent-avatar.ts";
@@ -89,28 +88,6 @@ function mcpKey(entry: { server_name: string; original_tool?: string }) {
 const skillsSchema = z.array(nonblankSchema).refine(unique, {
   message: "duplicate skill",
 });
-// 할당한 다른 기계의 앱. 그 앱은 이 기계에 slug가 없어 id로 둔다. `name`은 꺼진 기계의 앱을 보이는 표시값이고 `removed`는 그 앱에서 뺀 command다.
-// 사람만 쓰는 칸이다. 옛 파일에는 이 칸이 없다.
-const remoteAppsSchema = z
-  .array(
-    z.strictObject({
-      machine: idSchema("mch"),
-      app: idSchema("app"),
-      name: z.string().min(1).max(64),
-      removed: z
-        .array(toolKeySchema)
-        .refine(unique, { message: "duplicate removed tool" }),
-      ask: z
-        .array(toolKeySchema)
-        .refine(unique, { message: "duplicate ask tool" })
-        .optional(),
-    }),
-  )
-  .refine(
-    (entries) =>
-      unique(entries.map((entry) => `${entry.machine}/${entry.app}`)),
-    { message: "duplicate remote app" },
-  );
 const mcpOffListSchema = z
   .array(mcpOffSchema)
   .refine((entries) => unique(entries.map(mcpKey)), {
@@ -197,7 +174,7 @@ const toolPicksSchema = z.array(nonblankSchema).refine(unique, {
 // 사람만 쓰는 칸이다. protocol/shell을 import하지 못해 id 꼴만 쓴다.
 const browserProfileSchema = idSchema("bpf");
 
-// 정의 칸. 모든 agent가 같은 칸을 갖는다. lophn의 name·avatar·`runtime: custom` 잠금, `tools`·`skills`와 runtime의 짝, 사람만 쓰는 칸(`mcp_servers`, `remote_apps`, `browser_profile`, `permission_mode`)과 deploy 명령만 쓰는 칸(`deployed_skills`)의
+// 정의 칸. 모든 agent가 같은 칸을 갖는다. lophn의 name·avatar·`runtime: custom` 잠금, `tools`·`skills`와 runtime의 짝, 사람만 쓰는 칸(`mcp_servers`, `browser_profile`, `permission_mode`)과 deploy 명령만 쓰는 칸(`deployed_skills`)의
 // 거절은 저장하는 쪽(core)이 본다.
 const frontmatterFields = {
   handle: agentHandleSchema,
@@ -216,7 +193,6 @@ const frontmatterFields = {
   mcp_off: mcpOffListSchema.optional(),
   mcp_servers: mcpServersSchema.optional(),
   deployed_skills: deployedSkillsSchema.optional(),
-  remote_apps: remoteAppsSchema.optional(),
   browser_profile: browserProfileSchema.optional(),
   permission_mode: permissionModeSchema.optional(),
 };
@@ -237,7 +213,6 @@ const frontmatterOutputFields = {
   mcp_off: mcpOffListOutputSchema.optional(),
   mcp_servers: mcpServersSchema.optional(),
   deployed_skills: deployedSkillsSchema.optional(),
-  remote_apps: remoteAppsSchema.optional(),
   browser_profile: browserProfileSchema.optional(),
   permission_mode: permissionModeSchema.optional(),
 };

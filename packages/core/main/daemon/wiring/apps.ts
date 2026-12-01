@@ -168,7 +168,6 @@ import {
   type Snapshots,
 } from "../../../apps/sync/snapshots.ts";
 import { createTray } from "../../../apps/tray/mod.ts";
-import { agentAssignment } from "../../../apps/usage/users.ts";
 import {
   type AppViews,
   appViewHandlers,
@@ -181,6 +180,7 @@ import { CRASH_LOCATIONS } from "../../../diagnostics/mod.ts";
 import { openCallbackListener } from "../../../lophn-agent/extensions/mcp-auth-control.ts";
 import { createCallerDirectory } from "../../../lophn-agent/session/caller-directory.ts";
 import { requesterOf } from "../../../remote/call.ts";
+import { readCachedRemoteSkills } from "../../../remote/remote-skills.ts";
 import {
   authorize,
   CONDITION_TARGET_KEYS,
@@ -403,20 +403,20 @@ export const appsWiring: WiringFactory = () => {
           }),
       });
       syncLog = sync;
-      // 다른 컴퓨터 앱 할당. 이 컴퓨터 앱은 skill 배포가 닿게 한다.
-      const assignmentOf = (agent: AgentId) => agentAssignment(link.sql, agent);
+      // 이 컴퓨터 앱과 다른 컴퓨터 앱 모두 skill 배포가 닿게 한다.
       const deployments = createSkillDeployments(ctx);
       const appReached = async (
         who: { agent: AgentId; workspace: Workspace | null },
         app: Id<"app">,
+        machine?: Id<"mch">,
       ) => {
-        const access = await deployments.appAccess(who, app);
+        const access = await deployments.appAccess(who, app, machine);
         return access.ok ? ok(access.value.reached) : access;
       };
       const gateRan = (
         session: string,
         toolCall: string,
-        judged: { app: string; tool: string },
+        judged: { app: string; tool: string; machine?: string },
         consume?: boolean,
       ) =>
         ctx.peek.approvals?.gateRan(session, toolCall, judged, consume) ??
@@ -430,6 +430,18 @@ export const appsWiring: WiringFactory = () => {
         if (!listed.ok) return listed;
         return ok((listed.value as { grants: AppGrant[] }).grants);
       };
+      const undeployedMessageOf = async (
+        who: { agent: AgentId; workspace: Workspace | null },
+        app: Id<"app">,
+        kind: "agent" | "flow",
+        command: { tool: string; public: boolean },
+        machine?: Id<"mch">,
+      ) => {
+        const access = await deployments.appAccess(who, app, machine);
+        return access.ok
+          ? undeployedMessage(access.value, kind, command)
+          : null;
+      };
       const { path, intake, phone, folder, syncHeld } = createAppCalls({
         callers,
         lookup: appToolLookupOf(link.sql, appsControl.previews),
@@ -437,20 +449,15 @@ export const appsWiring: WiringFactory = () => {
         ledger,
         link: appsControl.link,
         appReached,
-        async undeployedMessage(who, app, kind, command) {
-          const access = await deployments.appAccess(who, app);
-          return access.ok
-            ? undeployedMessage(access.value, kind, command)
-            : null;
-        },
+        undeployedMessage: undeployedMessageOf,
         gateRan,
         appGrantsOf,
         clock: ctx.clock,
         ids,
         // 다른 기계의 앱으로 넘기는 길. 컴퓨터 이름 풀기와 link는 remote wiring이 늦게 내는 machineLinks다.
         forward: createRemoteForward({
-          assignmentOf,
           appReached,
+          undeployedMessage: undeployedMessageOf,
           gateRan,
           appGrantsOf,
           machines: () => ctx.machineLinks,
@@ -995,13 +1002,12 @@ export const appsWiring: WiringFactory = () => {
                 : ok({ ...output, outcome: { ...output.outcome, missing } });
             },
           ],
-          // 다른 컴퓨터가 넘긴 앱 command의 입구. 명단과 허락은 remote wiring이 낸 것을 부를 때 읽는다.
+          // 다른 컴퓨터가 넘긴 앱 command의 입구. 명단은 remote wiring이 낸 것을 부를 때 읽는다.
           [
             "apps/remote_call",
             remoteCallHandler({
               path,
               kind: (principal) => ctx.deviceKind(principal),
-              granted: (principal) => ctx.terminalInputGrant(principal),
               resolve: (device) => ctx.machineLinks.resolve(device),
               requesterOf,
             }),
@@ -1149,7 +1155,21 @@ export const appsWiring: WiringFactory = () => {
           reads.set("apps/sdk_status", appSdkStatusRead(sdkDeps));
           reads.set(
             "apps/skills",
-            appSkillsRead(createAppSkillsDeps(locator), link.sql),
+            appSkillsRead(
+              {
+                ...createAppSkillsDeps(locator),
+                readRemote: (pairs) =>
+                  readCachedRemoteSkills(
+                    ctx.root.path,
+                    pairs,
+                    (machine) =>
+                      ctx.peek.machineLinks
+                        ?.computers()
+                        .find((one) => one.machine === machine)?.name,
+                  ),
+              },
+              link.sql,
+            ),
           );
           reads.set(
             "apps/phone_screens",

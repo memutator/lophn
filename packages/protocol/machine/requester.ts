@@ -4,7 +4,7 @@ import { idSchema } from "../base/ids.ts";
 import { machineIdSchema, machineNameSchema } from "./mod.ts";
 
 // agent와 앱의 이름은 길이 제한이 없는데 frame이 schema 밖이면 연결 전체가 닫힌다. 그래서 한도(UTF-16 길이 64)는 두고,
-// 요청한 쪽의 name을 싣는 모든 쪽(`agent`의 name, 할당 줄과 `remote_apps`의 name)은 `requesterName`으로 만든다.
+// 요청한 쪽의 name을 싣는 모든 쪽(`agent`의 name)은 `requesterName`으로 만든다.
 const requesterNameSchema = z.string().min(1).max(64);
 
 // 어떤 글이든 유효한 이름으로 만든다: 앞뒤 공백을 떼고, code point를 쪼개지 않고 64(UTF-16 길이)로 자르고, 비면 "unnamed"다.

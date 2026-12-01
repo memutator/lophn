@@ -865,6 +865,7 @@ test("machines/app_tools는 session 없는 agent로 묻고 닿지 않는 앱은 
     description: "Notes",
     tools: [],
     operations: [],
+    public_skills: ["guide"],
     facts: { permissions: [], app_connections: [], tools: [] },
     evidence: {
       description: { complete: true, gaps: [] },
@@ -882,21 +883,19 @@ test("machines/app_tools는 session 없는 agent로 묻고 닿지 않는 앱은 
       },
     },
     computers: () => computers,
-    assignment: async () =>
-      ok([
-        {
-          app: NOTES_APP,
-          machine: computers[0].machine,
-          name: "Notes",
-          removed_tools: [],
-        },
-        {
-          app: "app_0000000000000000000000000b",
-          machine: `mch_0${"3".repeat(25)}`,
-          name: "Gone",
-          removed_tools: [],
-        },
-      ]),
+    deployments: async () => [
+      {
+        app: NOTES_APP,
+        machine: computers[0].machine,
+        skill: "guide",
+      },
+      {
+        app: "app_0000000000000000000000000b",
+        machine: `mch_0${"3".repeat(25)}`,
+        skill: "guide",
+      },
+    ],
+    cachedName: async (_machine, app) => (app === NOTES_APP ? "Notes" : "Gone"),
     agent: async () => ({ name: "Ada" }),
   });
 
@@ -1001,6 +1000,7 @@ test("machines/app_tools는 다른 컴퓨터의 목록을 다시 걸러 틀린 c
     name: "Notes\u0007",
     description: "Notes",
     tools,
+    public_skills: ["guide"],
     operations: [],
     facts: { permissions: [], app_connections: [], tools: [] },
     evidence: {
@@ -1024,10 +1024,10 @@ test("machines/app_tools는 다른 컴퓨터의 목록을 다시 걸러 틀린 c
   const appTools = createMachineAppTools({
     links: { callDevice: async () => ok(await answer) },
     computers: () => [mac],
-    assignment: async () =>
-      ok([
-        { app: APP, machine: mac.machine, name: "Notes", removed_tools: [] },
-      ]),
+    deployments: async () => [
+      { app: APP, machine: mac.machine, skill: "guide" },
+    ],
+    cachedName: async () => "Notes",
     agent: async () => ({ name: "Ada" }),
     deadlineMs: 20,
   });

@@ -693,3 +693,182 @@ test("배포 목록은 agent에게 자기에게 닿는 자리만 보이고 자�
     assert.equal(own.others, 2);
   });
 });
+
+// 다른 컴퓨터의 앱 skill 배포: `--on`으로 원격 앱 skill을 가져와 캐시하고, 오프라인이어도 캐시 메타로 도달 판정과 거두기가 된다.
+test("원격 컴퓨터 앱 skill을 --on으로 배포·캐시·조회하고 오프라인에서도 거둘 수 있다", async () => {
+  await withRoot(async ({ root, global, deployments, ctx }) => {
+    const STUDIO_MACHINE = "mch_01hzzzzzzzzzzzzzzzzzzzzzza" as `mch_${string}`;
+    const STUDIO_DEVICE = "dev_01hzzzzzzzzzzzzzzzzzzzzzza" as `dev_${string}`;
+    const REMOTE_APP = "app_01hzzzzzzzzzzzzzzzzzzzzzzr" as `app_${string}`;
+    const REMOTE_REL = "rel_01hzzzzzzzzzzzzzzzzzzzzzzr" as `rel_${string}`;
+    let online = true;
+    const computers = [
+      {
+        machine: STUDIO_MACHINE,
+        device: STUDIO_DEVICE,
+        name: "studio",
+        self: false,
+      },
+    ];
+    const machineLinks = {
+      computers: () => computers,
+      list: () => [],
+      resolve: (ref: string) =>
+        ref === "studio" || ref === STUDIO_MACHINE || ref === STUDIO_DEVICE
+          ? ok(computers[0])
+          : {
+              ok: false as const,
+              error: { code: "not_found" as const, message: "no computer" },
+            },
+      call: async (
+        _device: string,
+        call: { resource: string; method: string },
+      ) => {
+        if (!online) {
+          return {
+            ok: false as const,
+            error: { code: "unavailable" as const, message: "offline" },
+          };
+        }
+        if (call.resource === "apps" && call.method === "list") {
+          return ok({
+            apps: [
+              {
+                id: REMOTE_APP,
+                slug: "notes",
+                name: "Notes",
+                description: "d",
+                planning_version: null,
+                source_path: null,
+                folders: [],
+                active_release: REMOTE_REL,
+                revision: "1",
+                run_enabled: true,
+                status: "active",
+              },
+            ],
+            as_of_seq: "1",
+            next_cursor: null,
+          });
+        }
+        if (call.resource === "apps" && call.method === "skills") {
+          return ok({
+            skills: [
+              {
+                app: REMOTE_APP,
+                slug: "notes",
+                release: REMOTE_REL,
+                name: "guide",
+                description: "Remote notes guide",
+                skill_md:
+                  "---\nname: guide\ndescription: Remote notes guide\n---\nUse `lophn notes add --on studio`.\n",
+                files: [],
+              },
+            ],
+          });
+        }
+        if (call.resource === "apps" && call.method === "tools") {
+          return ok({
+            app: REMOTE_APP,
+            slug: "notes",
+            release: REMOTE_REL,
+            declaration_hash: "0".repeat(64),
+            name: "Notes",
+            description: "d",
+            tools: [],
+            public_skills: ["guide"],
+            operations: [],
+            facts: { permissions: [], app_connections: [], tools: [] },
+            evidence: {
+              description: { complete: true, gaps: [] },
+              structure: { validated: true },
+            },
+            as_of_seq: "1",
+            next_cursor: null,
+          });
+        }
+        return {
+          ok: false as const,
+          error: { code: "not_found" as const, message: "unknown" },
+        };
+      },
+    };
+    const remoteCtx = {
+      ...ctx,
+      peek: { machineLinks },
+    } as never;
+    const remoteDeployments = createSkillDeployments(remoteCtx);
+    const handlers = new Map(
+      createSkillDeployHandlers({
+        deployments: remoteDeployments,
+        ledgerPath: (ctx as { ledgerPath: string }).ledgerPath,
+        dataRoot: root,
+        machines: () => machineLinks as never,
+        now: () => "2026-10-16T00:00:00.000Z",
+        sessionOf: () => ok(null),
+        askPerson: () => Promise.resolve(ok({ kind: "run" as const })),
+      }),
+    );
+    const person = { actor: "user", conditions: {} } as never;
+
+    // --on studio로 원격 앱 skill을 전역에 배포한다.
+    const deployed = await handlers.get("skills/deploy")!(person, {
+      app: "notes",
+      skill: "guide",
+      to: "global",
+      on: "studio",
+    });
+    assert.deepStrictEqual(deployed, ok({ deployed: true }));
+    assert.deepStrictEqual(global.value, [
+      { app: REMOTE_APP, skill: "guide", machine: STUDIO_MACHINE },
+    ]);
+
+    // 조회 시 machine 이름과 id가 붙는다.
+    const listed = await handlers.get("skills/deployments")!(person, {
+      on: "studio",
+    });
+    assert.ok(listed.ok);
+    const rows = (
+      listed.value as {
+        deployments: {
+          app: string;
+          skill: string;
+          machine?: string;
+          machine_id?: string;
+        }[];
+      }
+    ).deployments;
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].app, "notes");
+    assert.equal(rows[0].machine, "studio");
+    assert.equal(rows[0].machine_id, STUDIO_MACHINE);
+
+    // 온라인과 오프라인(캐시 meta fallback) 모두 appAccess가 도달로 판정한다.
+    const who = { agent: "lophn_home" as never, workspace: null };
+    const onlineAccess = await remoteDeployments.appAccess(
+      who,
+      REMOTE_APP,
+      STUDIO_MACHINE,
+    );
+    assert.ok(onlineAccess.ok && onlineAccess.value.reached);
+
+    online = false;
+    const offlineAccess = await remoteDeployments.appAccess(
+      who,
+      REMOTE_APP,
+      STUDIO_MACHINE,
+    );
+    assert.ok(offlineAccess.ok && offlineAccess.value.reached);
+
+    // 오프라인에서도 캐시된 slug로 undeploy할 수 있다.
+    const undeployed = await handlers.get("skills/undeploy")!(person, {
+      app: "notes",
+      skill: "guide",
+      to: "global",
+      on: "studio",
+    });
+    assert.deepStrictEqual(undeployed, ok({ removed: true }));
+    assert.deepStrictEqual(global.value, []);
+    void deployments;
+  });
+});

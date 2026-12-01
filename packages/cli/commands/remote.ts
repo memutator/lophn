@@ -226,7 +226,7 @@ const devices = defineCommand({
   name: "remote.devices",
   summary: "List the devices in this person's device list",
   description:
-    "List every phone and computer this computer trusts: id, kind, name, os, terminal_input (`Allow controlling this computer`: whether this computer lets it control terminals, apps, settings and providers here; each computer decides for itself), this (this computer), " +
+    "List every phone and computer this computer trusts: id, kind, name, os, terminal_input (`Allow controlling this computer`: whether this computer lets it control terminals, settings, files, and browser pages here; paired computers can always call public app commands; each computer decides for itself), this (this computer), " +
     "pending (it joined with an invite and no other computer has taken it in yet, e.g. this computer after a join that did not reach the inviting computer). " +
     "For another computer it adds status (connecting, connected, offline, update), path (direct or relay) and hub (whether it acts as a Hub); update means one side runs an older lophn (update: client is this computer, host is that one). " +
     "disputed: true marks a computer that is out because two computers removed each other and this computer cannot tell which to trust (one may be a stolen computer). " +

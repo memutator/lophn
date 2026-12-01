@@ -94,8 +94,6 @@ const SHOWN_ELSEWHERE = [
   LOCAL_TOOL_TRUST_SETTING_KEY,
   // Coding agents 항목이 배포한 앱 skill 목록을 보이고 바꾼다.
   CODING_DEPLOYED_SKILLS_SETTING_KEY,
-  // Agents 항목이 workspace 간 호출 정책을 보이고 바꾼다.
-  "lophn-agent.call_policy",
   "lophn-agent.extensions.",
   // Extensions 항목이 설치와 함께 켜고 끈다.
   "extensions.",

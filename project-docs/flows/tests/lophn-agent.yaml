@@ -74,7 +74,11 @@ files:
 
   - path: packages/core/lophn-agent/agents/drop-apps-permissions-step_test.ts
     covers: [agent-drop-apps-permissions:dropped]
-    note: "옛 apps와 permissions만 지우고 remote_apps·다른 칸·본문은 그대로이며 lophn 정의 file의 apps만 있으면 비고 다시 돌려도 같다"
+    note: "옛 apps와 permissions만 지우고 다른 칸·본문은 그대로이며 lophn 정의 file의 apps만 있으면 비고 다시 돌려도 같다"
+
+  - path: packages/core/lophn-agent/agents/drop-remote-apps-step_test.ts
+    covers: [agent-drop-remote-apps:dropped]
+    note: "옛 remote_apps만 지우고 deployed_skills·다른 칸·본문은 그대로이며 lophn 정의 file의 remote_apps만 있으면 비고 다시 돌려도 같다"
 
   - path: packages/core/lophn-agent/extensions/skill-check_test.ts
     covers: [skills-list:ok, skills-list:forbidden, skills-check:ok, skills-check:forbidden, tool-file-write:forbidden]

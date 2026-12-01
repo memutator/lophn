@@ -72,7 +72,7 @@ import type { ObjectGraphMain } from "../../../object-graph/ports.ts";
 import type { ProjectCommandRuntime } from "../../../projects/commands/mod.ts";
 import type { WorktreeService } from "../../../projects/worktrees/mod.ts";
 import type { MailInbox } from "../../../remote/mail-entry.ts";
-import type { PhoneLink } from "../../../remote/mod.ts";
+import type { PhoneLink, RemoteSkillSync } from "../../../remote/mod.ts";
 import type { RunService } from "../../../runs/mod.ts";
 import type { BrowserVault, SecretStore } from "../../../secrets/mod.ts";
 import type { ShellCapabilities } from "../../../server/control/capability.ts";
@@ -424,6 +424,8 @@ type Late = {
   appMachineSubscriptions: () => { app: Id<"app">; machines: string[] }[];
   // remote가 낸다. 명단의 다른 컴퓨터를 부른다: 이름 풀기와 그 기계로 route 하나 넘기기(`by`는 부른 자격에서 정한 요청한 쪽이다).
   machineLinks: RemoteMachines;
+  // remote가 낸다. 다른 컴퓨터 앱의 배포된 public skill 캐시를 동기화하고 정리한다.
+  remoteSkills: RemoteSkillSync;
   // remote가 낸다. 붙은 그 컴퓨터가 이 컴퓨터의 carry file(path) 가운데 몇 개를 들었나. 붙어 있지 않거나 묻지 못하면 null이다.
   carryHeldBy: (
     machine: Id<"mch">,
@@ -557,6 +559,7 @@ const LATE_KEYS: Record<keyof Late, true> = {
   eventArrived: true,
   appMachineSubscriptions: true,
   machineLinks: true,
+  remoteSkills: true,
   carryHeldBy: true,
   remoteRelays: true,
   projectMatching: true,

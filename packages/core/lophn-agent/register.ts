@@ -520,7 +520,11 @@ function agentLookups(
         : workspaces.sharedCommands(
             sql,
             workspaces
-              .sharedSkills(sql, root.value, deployed)
+              .sharedSkills(
+                sql,
+                root.value,
+                deployed.filter((one) => one.machine === undefined),
+              )
               .map((one) => one.app),
           );
     },

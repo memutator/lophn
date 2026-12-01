@@ -139,8 +139,13 @@ const deployInput = z.strictObject({
     .string()
     .min(1)
     .describe(
-      "Where: global (every agent), harness (the coding agents in terminals), workspace (this workspace) or workspace:<project, app or home>, agent:<handle>[@<workspace>][@<workspace>]",
+      "Where: global (every agent), harness (the coding agents in terminals), workspace (this workspace) or workspace:<project, app or home>, agent:<handle>[@<workspace>]",
     ),
+  on: z
+    .string()
+    .min(1)
+    .optional()
+    .describe("Other computer (name or ID) that hosts the app"),
 });
 
 const deploy = defineCommand({
@@ -148,24 +153,30 @@ const deploy = defineCommand({
   summary:
     "Deploy an app's public skill to every agent, a workspace, an agent or the terminal coding agents",
   description:
-    "Deploy one public skill of an app (its slug and the skill name, from the app's active release) so agents that receive it know the app and call its commands without asking. For lophn agents the record points at the app's own skill, so it follows the active release. --to global gives it to every agent, --to workspace (or workspace:<project, app slug or home>) to the agents that run in that workspace, --to agent:<handle> to one agent (every workspace has a lophn: write agent:lophn@<workspace>, where <workspace> is home, a project or an app slug; an agent that gives none means the lophn of its own workspace), --to harness copies the skill into the skill folder of every coding agent in a terminal that has the lophn hook installed (the copy follows the active release after the next sync). The person does this freely, an agent in the app's own workspace may deploy that app's skills anywhere, and the Home lophn may deploy any app anywhere. Any other agent asks the person first (an unattended run is refused; then call the app's command, which asks the person to allow it).",
+    "Deploy one public skill of an app (its slug and the skill name, from the app's active release) so agents that receive it know the app and call its commands without asking. Pass --on <computer> when the app lives on another computer of yours: lophn caches a read-only copy of its skill here and agents call its commands with --on <computer>. For local apps the record points at the app's own skill, so it follows the active release. --to global gives it to every agent, --to workspace (or workspace:<project, app slug or home>) to the agents that run in that workspace, --to agent:<handle> to one agent (every workspace has a lophn: write agent:lophn@<workspace>, where <workspace> is home, a project or an app slug; an agent that gives none means the lophn of its own workspace), --to harness copies the skill into the skill folder of every coding agent in a terminal that has the lophn hook installed (the copy follows the active release after the next sync). The person does this freely, an agent in a local app's own workspace may deploy that app's skills anywhere, and the Home lophn may deploy any app (local or remote) anywhere. Any other agent asks the person first (an unattended run is refused; then call the app's command, which asks the person to allow it).",
   input: deployInput,
   positional: ["app", "skill"],
   effect: "write",
   routes: [skillsDeploy],
   workspaces: WORKSPACE_KINDS,
+  localOn: true,
   run: async (input, ctx) => {
     const done = await ctx.core.read(skillsDeploy, {
       app: input.app,
       skill: input.skill,
       to: placeOf(input.to, ctx),
+      ...(input.on === undefined ? {} : { on: input.on }),
       ...(ctx.caller === undefined ? {} : { tool_call: ctx.caller.tool_call }),
     });
     if (!done.ok) return done;
+    const target =
+      input.on === undefined
+        ? `${input.app}/${input.skill}`
+        : `${input.app}/${input.skill} (on ${input.on})`;
     return ok({
       summary: done.value.deployed
-        ? `deployed ${input.app}/${input.skill} to ${input.to}`
-        : `${input.app}/${input.skill} was already deployed to ${input.to}`,
+        ? `deployed ${target} to ${input.to}`
+        : `${target} was already deployed to ${input.to}`,
       content: done.value,
     });
   },
@@ -176,24 +187,30 @@ const undeploy = defineCommand({
   summary:
     "Remove a deployed app skill from every agent, a workspace, an agent or the terminal coding agents",
   description:
-    "Remove one deployed app skill from the place it was deployed to (the same --to as skill deploy). Who may do it without asking is the same as for deploy.",
+    "Remove one deployed app skill from the place it was deployed to (the same --to and optional --on <computer> as skill deploy). Who may do it without asking is the same as for deploy.",
   input: deployInput,
   positional: ["app", "skill"],
   effect: "write",
   routes: [skillsUndeploy],
   workspaces: WORKSPACE_KINDS,
+  localOn: true,
   run: async (input, ctx) => {
     const done = await ctx.core.read(skillsUndeploy, {
       app: input.app,
       skill: input.skill,
       to: placeOf(input.to, ctx),
+      ...(input.on === undefined ? {} : { on: input.on }),
       ...(ctx.caller === undefined ? {} : { tool_call: ctx.caller.tool_call }),
     });
     if (!done.ok) return done;
+    const target =
+      input.on === undefined
+        ? `${input.app}/${input.skill}`
+        : `${input.app}/${input.skill} (on ${input.on})`;
     return ok({
       summary: done.value.removed
-        ? `removed ${input.app}/${input.skill} from ${input.to}`
-        : `${input.app}/${input.skill} was not deployed to ${input.to}`,
+        ? `removed ${target} from ${input.to}`
+        : `${target} was not deployed to ${input.to}`,
       content: done.value,
     });
   },
@@ -203,13 +220,19 @@ const deployments = defineCommand({
   name: "skill.deployments",
   summary: "List who receives which app skills",
   description:
-    "List the deployed app skills: for each, the app, the skill and where it is deployed (global, harness, a workspace or an agent). `provided` is false when nobody receives the skill now: the app's active release no longer offers it as public (removed, made private), or the app is archived (`archived` is true; the record stays and reaches again when the person unarchives the app). With --app, only that app's skills: every place that holds one of them. An agent sees only the places that concern it (every agent, coding agents, its own workspace and the agents of its own workspace); the Home lophn and the person see all. An app's own agent that asks about its own app gets its rows plus the count of the other places (`others`), not their names. `unreadable` counts places that could not be read, so the list may be incomplete.",
+    "List the deployed app skills: for each, the app, the skill, optional computer (when the app lives on another computer) and where it is deployed (global, harness, a workspace or an agent). `provided` is false when nobody receives the skill now: the app's active release no longer offers it as public (removed, made private), or the app is archived (`archived` is true; the record stays and reaches again when the person unarchives the app). With --app, only that app's skills; with --on <computer>, only deployments of apps on that computer. An agent sees only the places that concern it (every agent, coding agents, its own workspace and the agents of its own workspace); the Home lophn and the person see all. An app's own agent that asks about its own app gets its rows plus the count of the other places (`others`), not their names. `unreadable` counts places that could not be read, so the list may be incomplete.",
   input: z.strictObject({
     app: z.string().min(1).optional().describe("App slug"),
+    on: z
+      .string()
+      .min(1)
+      .optional()
+      .describe("Only deployments from this computer (name or ID)"),
   }),
   effect: "read",
   routes: [skillsDeployments],
   workspaces: WORKSPACE_KINDS,
+  localOn: true,
   run: async (input, ctx) => {
     const read = await ctx.core.read(skillsDeployments, input);
     if (!read.ok) return read;

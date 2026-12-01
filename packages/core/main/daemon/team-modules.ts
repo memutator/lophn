@@ -16,7 +16,6 @@ import * as runs from "../../runs/register.ts";
 import * as workflows from "../../workflows/register.ts";
 import * as acpRegistration from "./wiring/acp-registration.ts";
 import * as appsUsage from "./wiring/apps-usage.ts";
-import * as assignmentFile from "./wiring/assignment-file.ts";
 import * as attention from "./wiring/attention.ts";
 import * as instructionsRegistration from "./wiring/instructions-registration.ts";
 import * as jobsRegistration from "./wiring/jobs-registration.ts";
@@ -48,7 +47,6 @@ export const BUNDLED_TEAM_MODULES: readonly unknown[] = [
   lophnAgentRegistration,
   rewindRegistration,
   appsUsage,
-  assignmentFile,
   acpRegistration,
   attention,
   remote,

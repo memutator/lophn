@@ -24,10 +24,7 @@ import {
   ok,
   type Result,
 } from "../../../../base/mod.ts";
-import {
-  type Assignment,
-  assignmentGet,
-} from "../../../../protocol/approvals/mod.ts";
+import { appSkills } from "../../../../protocol/apps/declaration/read.ts";
 import {
   confirmationRefSchema,
   type Id,
@@ -35,6 +32,7 @@ import {
 import { publishStateChanged } from "../../../../protocol/events/changes.ts";
 import { jobEventTriggers } from "../../../../protocol/jobs/mod.ts";
 import { agentRead } from "../../../../protocol/lophn-agent/agent-definitions.ts";
+import { CODING_DEPLOYED_SKILLS_SETTING_KEY } from "../../../../protocol/lophn-agent/skill-settings.ts";
 import type { Workspace } from "../../../../protocol/lophn-agent/workspaces.ts";
 import { resolveMachine } from "../../../../protocol/machine/requester.ts";
 import {
@@ -128,6 +126,7 @@ import {
   memberRunsOnSchemaSteps,
   remoteSenderMessagesSchemaSteps,
 } from "../../../lophn-agent/session/remote-sender-schema.ts";
+import { globalDeployedSkillsSetting } from "../../../lophn-agent/extensions/settings.ts";
 import { readMachineId } from "../../../machine/mod.ts";
 import {
   PROJECTS_FORMER_IDENTITY_STEPS,
@@ -153,6 +152,7 @@ import {
   createPhoneLink,
   createRemoteCall,
   createRemoteHost,
+  createRemoteSkillSync,
   createRoster,
   DEVICES_COMMANDS,
   DEVICES_KIND_STEPS,
@@ -171,9 +171,11 @@ import {
   type RemoteHost,
   type RemoteKeys,
   type RemoteListener,
+  type RemoteSkillSync,
   ROSTER_SCHEMA_STEPS,
   type Roster,
   type RosterChange,
+  readRemoteAppSkillMeta,
   remoteKeysState,
   removeRemoteKeys,
   rosterStatementsRead,
@@ -215,6 +217,7 @@ import { WORKFLOW_INPUTS_SCHEMA_STEP } from "../../../workflows/inputs-schema.ts
 import { workflowLinesSchemaSteps } from "../../../workflows/mod.ts";
 import type { WiringContext, WiringFactory } from "./context.ts";
 import { readProductVersion } from "./notices.ts";
+import { createSkillDeployments } from "./skill-deploy.ts";
 import { waitMachines } from "./waits.ts";
 
 // 기기 행의 마지막 연결을 적고 읽고 push token을 읽고 거두고, 명단을 읽고 쓰고 버리는 core 안 machine 자격이다.
@@ -235,7 +238,6 @@ const REMOTE_CONTEXT: AuthenticatedContext = {
       rosterGrants.name,
       rosterGrantSet.name,
       rosterGrantsSeed.name,
-      assignmentGet.name,
       agentRead.name,
       jobEventTriggers.name,
     ],
@@ -476,6 +478,7 @@ export function remoteWiring(
   let links: Links;
   let carry: CarryLinks;
   let vaultSync: VaultSync;
+  let remoteSkills: RemoteSkillSync;
   let subscriptions: ReturnType<typeof createRemoteSubscriptions>;
   let ownVersion: string | undefined;
 
@@ -1287,6 +1290,41 @@ export function remoteWiring(
         wait,
         logger: ctx.telemetry.logger,
       });
+      const skillDeployments = createSkillDeployments(ctx);
+      remoteSkills = createRemoteSkillSync({
+        dataRoot: ctx.root.path,
+        now: () => ctx.clock.now(),
+        remoteDeployments: () => skillDeployments.allRemoteDeployments(),
+        machineName: (machine) =>
+          links.computers().find((one) => one.machine === machine)?.name,
+        connectedMachines: () =>
+          links
+            .list()
+            .filter((each) => each.status === "connected")
+            .map((each) => each.machine),
+        async fetchSkills(machine, apps) {
+          const reply = await links.call({
+            machine,
+            resource: appSkills.resource,
+            method: appSkills.method,
+            body: { apps },
+          });
+          if (!reply.ok) return reply;
+          const parsed = appSkills.output.safeParse(reply.value);
+          return parsed.success
+            ? ok(parsed.data)
+            : err({
+                code: "unavailable",
+                message: "invalid remote skills response",
+              });
+        },
+        onChanged: () =>
+          publishStateChanged(ctx.bus, ctx.clock.now(), [
+            { name: "remote_skills", id: null },
+          ]),
+        logger: ctx.telemetry.logger,
+      });
+      ctx.provide("remoteSkills", remoteSkills);
       links = createLinks({
         roster,
         name: () => ctx.machine.status().name,
@@ -1299,6 +1337,7 @@ export function remoteWiring(
         onPeerReady: (machine) => {
           carry.ready(machine);
           vaultSync.ready(machine);
+          void remoteSkills.syncMachine(machine);
           ctx.lophnEvents.publish("machine.connected", {
             machine,
             workspace: null,
@@ -1311,6 +1350,7 @@ export function remoteWiring(
           }),
         onPeerCarry: (machine) => carry.peerChanged(machine),
         onPeerVault: (machine) => vaultSync.peerChanged(machine),
+        onPeerApps: (machine) => void remoteSkills.syncMachine(machine),
         // 그 컴퓨터가 보낸 앱 event는 core의 구독자(job, 앱 선언)에게 이 기계의 event로 낸다.
         onPeerEvent(machine, event) {
           const received = receivedAppEvent(event);
@@ -1639,14 +1679,14 @@ export function remoteWiring(
       const appToolsOf = createMachineAppTools({
         links,
         computers: () => links.computers(),
-        async assignment(agent) {
-          const read = await ctx.runtime.reads.get(key(assignmentGet))!(
-            REMOTE_CONTEXT,
-            { agent },
+        deployments: (who) => skillDeployments.reaching(who),
+        async cachedName(machine, app) {
+          const meta = await readRemoteAppSkillMeta(
+            ctx.root.path,
+            machine,
+            app,
           );
-          return read.ok
-            ? ok((read.value as { assignment: Assignment }).assignment.entries)
-            : read;
+          return meta?.slug ?? null;
         },
         async agent(agent) {
           const read = await ctx.runtime.reads.get(key(agentRead))!(
@@ -1794,6 +1834,19 @@ export function remoteWiring(
             )
           ) {
             vaultSync.sharingChanged();
+          }
+          if (
+            changes.some(
+              (change) =>
+                change.name === "agents" ||
+                change.name === "extension_settings" ||
+                (change.name === "settings" &&
+                  (change.id === null ||
+                    change.id === globalDeployedSkillsSetting.key ||
+                    change.id === CODING_DEPLOYED_SKILLS_SETTING_KEY)),
+            )
+          ) {
+            void remoteSkills.syncAll();
           }
         },
         close: () => undefined,

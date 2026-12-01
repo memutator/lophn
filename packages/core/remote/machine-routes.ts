@@ -6,13 +6,14 @@
 
 import type { z } from "zod";
 import { err, ok, type Result } from "../../base/mod.ts";
-import type { AssignmentEntry } from "../../protocol/approvals/mod.ts";
+import { appList } from "../../protocol/apps/apps.ts";
 import { appTools } from "../../protocol/apps/declaration/read.ts";
 import {
   objectSchema,
   TOOL_NAME,
 } from "../../protocol/apps/declaration/tools.ts";
 import type { EventCondition } from "../../protocol/events/mod.ts";
+import type { SkillDeployment } from "../../protocol/lophn-agent/skill-settings.ts";
 import type {
   AgentId,
   Workspace,
@@ -138,60 +139,138 @@ function checkedView(
   };
 }
 
-// `machines/app_tools`: agent runtime이 그 agent에 할당된 다른 기계 앱의 command 목록을 읽는다.
+// `machines/app_tools`: agent runtime이 그 session에 배포된 다른 기계 앱(또는 지금 `--on`으로 부르는 `target` 앱)의 command 목록을 읽는다.
 export function createMachineAppTools(deps: {
   links: Pick<Links, "callDevice">;
   // 명단의 컴퓨터(이 컴퓨터 포함).
   computers(): MachineCandidate[];
-  // 그 agent의 지금 할당 줄.
-  assignment(agent: AgentId): Promise<Result<readonly AssignmentEntry[]>>;
-  // 사람이 보는 agent 이름.
-  agent(agent: AgentId): Promise<{ name: string } | null>;
+  // 그 session이 받는 배포 기록(전역, workspace, agent 층에서 끈 skill을 뺀 것).
+  deployments(who: {
+    agent: AgentId;
+    workspace: Workspace | null;
+  }): Promise<readonly SkillDeployment[]>;
+  // 캐시에 저장한 다른 기계 앱 이름(꺼진 기계의 앱을 `lophn help`에 보이는 표시값).
+  cachedName?(machine: string, app: string): Promise<string | null>;
+  // 사람이 보는 agent 이름과 그 정의가 범위를 잡은 workspace(전역 agent는 null).
+  agent(
+    agent: AgentId,
+  ): Promise<{ name: string; workspace?: Workspace | null } | null>;
   // 그 컴퓨터가 이만큼 답하지 않으면 "not reachable now"다(link의 120초를 기다리지 않는다).
   deadlineMs?: number;
 }) {
   const deadline = deps.deadlineMs ?? 5000;
+  async function callTimed(
+    device: string,
+    call: Parameters<Links["callDevice"]>[1],
+  ): Promise<Result<unknown> | undefined> {
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<undefined>((resolve) => {
+      timer = setTimeout(() => resolve(undefined), deadline);
+    });
+    try {
+      return await Promise.race([deps.links.callDevice(device, call), late]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
   // 그 agent의 목록을 그 기계에 묻는 일은 session 없는 그 agent로 한다. 닿지 않거나 거절하거나 늦거나 읽을 수 없는 앱은 `view: null`이다.
-  return async function appToolsOf(input: {
-    agent: AgentId;
-    workspace: Workspace | null;
-  }): Promise<Result<z.infer<typeof machinesAppTools.output>>> {
+  return async function appToolsOf(
+    input: z.infer<typeof machinesAppTools.input>,
+  ): Promise<Result<z.infer<typeof machinesAppTools.output>>> {
     const machines = deps.computers();
     const info = await deps.agent(input.agent);
-    const assigned = await deps.assignment(input.agent);
-    if (!assigned.ok) return assigned;
-    const lines = assigned.value.filter((entry) => entry.machine !== undefined);
-    if (lines.length === 0) return ok({ machines, apps: [] });
+    const received = (
+      await deps.deployments({ agent: input.agent, workspace: input.workspace })
+    ).filter((entry) => entry.machine !== undefined);
     const by = {
       kind: "agent",
       agent: input.agent,
       session: null,
       name: requesterName(info?.name ?? input.agent),
     } as const;
+
+    type TargetApp = {
+      machine: string;
+      app: string;
+      skills: Set<string>;
+      explicit: boolean;
+    };
+    const grouped = new Map<string, TargetApp>();
+    for (const entry of received) {
+      const machine = entry.machine!;
+      const k = `${machine}\0${entry.app}`;
+      const existing = grouped.get(k);
+      if (existing === undefined) {
+        grouped.set(k, {
+          machine,
+          app: entry.app,
+          skills: new Set([entry.skill]),
+          explicit: false,
+        });
+      } else {
+        existing.skills.add(entry.skill);
+      }
+    }
+
+    // 배포되지 않은 다른 컴퓨터 앱도 `--on <컴퓨터>`와 slug로 부르면 선언을 읽어 Gate까지 가게 한다.
+    if (input.target !== undefined) {
+      const resolved = resolveMachine(input.target.machine, machines);
+      if (resolved.ok && !resolved.value.self) {
+        const listed = await callTimed(resolved.value.device, {
+          resource: appList.resource,
+          method: appList.method,
+          body: { status: "active" },
+          by,
+        });
+        const parsed = listed?.ok
+          ? appList.output.safeParse(listed.value)
+          : undefined;
+        const found = parsed?.success
+          ? parsed.data.apps.find((one) => one.slug === input.target!.slug)
+          : undefined;
+        if (found !== undefined) {
+          const k = `${resolved.value.machine}\0${found.id}`;
+          const existing = grouped.get(k);
+          if (existing === undefined) {
+            grouped.set(k, {
+              machine: resolved.value.machine,
+              app: found.id,
+              skills: new Set(),
+              explicit: true,
+            });
+          } else {
+            existing.explicit = true;
+          }
+        }
+      }
+    }
+
+    if (grouped.size === 0) return ok({ machines, apps: [] });
+
     let budget = MAX_VIEW_BYTES;
-    const apps = await Promise.all(
-      lines.map(async (line) => {
-        const found = resolveMachine(line.machine!, machines);
+    const rows = await Promise.all(
+      [...grouped.values()].map(async (item) => {
+        const found = resolveMachine(item.machine, machines);
         let view: z.infer<typeof appTools.output> | null = null;
         if (found.ok && !found.value.self) {
-          let timer: NodeJS.Timeout | undefined;
-          const late = new Promise<undefined>((resolve) => {
-            timer = setTimeout(() => resolve(undefined), deadline);
+          const read = await callTimed(found.value.device, {
+            resource: appTools.resource,
+            method: appTools.method,
+            body: { app: item.app },
+            by,
           });
-          const read = await Promise.race([
-            deps.links.callDevice(found.value.device, {
-              resource: appTools.resource,
-              method: appTools.method,
-              body: { app: line.app },
-              by,
-            }),
-            late,
-          ]);
-          clearTimeout(timer);
           const parsed = read?.ok
             ? appTools.output.safeParse(read.value)
             : undefined;
           if (parsed?.success) {
+            const publicSkills = parsed.data.public_skills ?? [];
+            const reached = [...item.skills].some((skill) =>
+              publicSkills.includes(skill),
+            );
+            // 배포 기록이 더는 active release의 public skill에 맞지 않으면 목록에 싣지 않는다(직접 부른 target은 Gate까지 보낸다).
+            if (!reached && !item.explicit) {
+              return null;
+            }
             const checked = checkedView(parsed.data);
             const size = JSON.stringify(checked).length;
             if (size <= budget) {
@@ -200,14 +279,24 @@ export function createMachineAppTools(deps: {
             }
           }
         }
+        if (view === null && item.explicit && item.skills.size === 0) {
+          return null;
+        }
+        const fallback =
+          view?.name ??
+          (await deps.cachedName?.(item.machine, item.app)) ??
+          item.app;
         return {
-          machine: line.machine!,
-          app: line.app,
-          name: requesterName(line.name!),
+          machine: item.machine,
+          app: item.app,
+          name: requesterName(fallback),
           view,
         };
       }),
     );
-    return ok({ machines, apps });
+    return ok({
+      machines,
+      apps: rows.filter((row): row is NonNullable<typeof row> => row !== null),
+    });
   };
 }

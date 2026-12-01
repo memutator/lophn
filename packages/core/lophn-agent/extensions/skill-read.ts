@@ -192,11 +192,16 @@ export async function createSkillSnapshot(
   };
 }
 
-// 공유 skill은 core가 읽어 준 본문이 곧 skill이다.
+// 공유 skill은 core가 읽어 준 본문이 곧 skill이다. 다른 컴퓨터의 앱이면 명령에 `--on <컴퓨터>`를 붙이라고 머리에 한 줄 덧붙인다.
 function sharedFixed(skill: SharedSkill | undefined): Fixed | null {
   if (skill === undefined) return null;
-  const body = bodyOf(skill.skill_md);
-  if (body === null) return null;
+  const raw = bodyOf(skill.skill_md);
+  if (raw === null) return null;
+  const where = skill.machine_name ?? skill.machine;
+  const body =
+    skill.machine === undefined
+      ? raw
+      : `> This app runs on computer "${where}" (${skill.machine}). Pass \`--on ${JSON.stringify(where)}\` (or \`--on ${skill.machine}\`) when calling its commands.\n\n${raw}`;
   return {
     body,
     files: new Map(skill.files.map((file) => [file.name, file.text])),

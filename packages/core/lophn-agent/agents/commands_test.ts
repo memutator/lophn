@@ -68,7 +68,7 @@ const lookups: AgentLookups = {
   workspaceModel: () => null,
 };
 
-test("lophn은 지우거나 handle·avatar를 바꿀 수 없고, handle은 전역에 하나이고 바뀌지 않으며, agent 자격은 mcp_servers·skip·deployed_skills·remote_apps·extensions를 넣지 못한다", async () => {
+test("lophn은 지우거나 handle·avatar를 바꿀 수 없고, handle은 전역에 하나이고 바뀌지 않으며, agent 자격은 mcp_servers·permission_mode·deployed_skills를 넣지 못한다", async () => {
   const root = await mkdtemp(join(tmpdir(), "lophn-agent-commands-"));
   try {
     const files = createNodeAgentFiles();
@@ -162,14 +162,6 @@ test("lophn은 지우거나 handle·avatar를 바꿀 수 없고, handle은 전�
       permission_mode: "full",
       mcp_servers: [],
       deployed_skills: [{ app: "notes", skill: "notes-guide" }],
-      remote_apps: [
-        {
-          machine: "mch_00000000000000000000000001",
-          app: "app_00000000000000000000000001",
-          name: "notes",
-          removed: [],
-        },
-      ],
     };
     for (const field of Object.keys(humanOnly)) {
       const refused = create(
@@ -201,22 +193,6 @@ test("lophn은 지우거나 handle·avatar를 바꿀 수 없고, handle은 전�
     );
     assert.ok(!refusedChange.ok);
     assert.equal(refusedChange.error.code, "forbidden");
-    const refusedRemote = commands.change.handle(
-      tx,
-      agent,
-      {
-        agent: LOPHN_HOME_ID,
-        definition: {
-          handle: "lophn",
-          name: "lophn",
-          body: "x",
-          remote_apps: humanOnly.remote_apps,
-        },
-      } as never,
-      { hash: beforeHash },
-    );
-    assert.ok(!refusedRemote.ok);
-    assert.equal(refusedRemote.error.code, "forbidden");
 
     // `skills_off`는 앱 skill이 닿는지도 정한다: 사람이 끈 것을 agent가 다시 켜지 못하고, 더 끄는 것은 된다.
     const base = { handle: "reviewer", name: "Reviewer", body: "x" };

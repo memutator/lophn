@@ -126,25 +126,54 @@ async function workspaceSkillsOfStores(
   );
 }
 
-// 배포 기록이 가리킨 앱 skill이다: 그 앱(id)의 active release가 내놓은 public skill 가운데 배포한 이름만이다. 같은 이름은 slug 앞선
-// 앱의 것만 남긴다. 앱 자기 workspace에서는 그 앱의 `app` 층으로 이미 보이므로 싣지 않는다. 읽지 못하면 공유 skill이 없는 것으로 본다.
+// 배포 기록이 가리킨 앱 skill이다: 그 앱(id)의 active release가 내놓은 public skill 가운데 배포한 이름만이다. 다른 컴퓨터의 앱이면
+// 캐시에서 읽는다. 같은 이름은 이 컴퓨터 앱이 먼저고 slug 앞선 앱의 것만 남긴다. 앱 자기 workspace에서는 이 컴퓨터 자기 앱이 `app` 층으로
+// 이미 보이므로 싣지 않는다. 읽지 못하면 공유 skill이 없는 것으로 본다.
 export async function sharedSkillsOf(
   machine: CoreCall,
   deployed: readonly SkillDeployment[],
   workspace: AgentWorkspace | null,
 ): Promise<readonly SharedSkill[]> {
   if (deployed.length === 0) return [];
+  const localApps = [
+    ...new Set(
+      deployed
+        .filter((entry) => entry.machine === undefined)
+        .map((entry) => entry.app),
+    ),
+  ];
+  const remoteSeen = new Set<string>();
+  const remote: { machine: string; app: string }[] = [];
+  for (const entry of deployed) {
+    if (entry.machine === undefined) continue;
+    const key = `${entry.machine}\0${entry.app}`;
+    if (remoteSeen.has(key)) continue;
+    remoteSeen.add(key);
+    remote.push({ machine: entry.machine, app: entry.app });
+  }
   const read = await readOf(machine, appSkills, {
-    apps: [...new Set(deployed.map((entry) => entry.app))],
+    apps: localApps.slice(0, 64),
+    ...(remote.length === 0 ? {} : { remote: remote.slice(0, 64) as never }),
   });
   if (!read.ok) return [];
   const named = new Set(
-    deployed.map((entry) => `${entry.app}\0${entry.skill}`),
+    deployed.map(
+      (entry) => `${entry.machine ?? ""}\0${entry.app}\0${entry.skill}`,
+    ),
   );
   return sharedFor(
-    read.value.skills.filter((skill) =>
-      named.has(`${skill.app}\0${skill.name}`),
-    ),
+    read.value.skills
+      .filter((skill) =>
+        named.has(`${skill.machine ?? ""}\0${skill.app}\0${skill.name}`),
+      )
+      .map((skill) => {
+        if (skill.machine === undefined) return skill;
+        const where = skill.machine_name ?? skill.machine;
+        return {
+          ...skill,
+          description: `(on ${where}) ${skill.description}`.slice(0, 1024),
+        };
+      }),
     workspace,
   );
 }

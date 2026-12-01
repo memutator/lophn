@@ -11,6 +11,8 @@ import { workspaceOfLophn } from "../../../../../protocol/lophn-agent/workspaces
 import { ProfileMark } from "../../../browser/browser-chrome.tsx";
 import { useBrowserProfiles } from "../../../browser/profiles.tsx";
 import { actionIcons } from "../../../icons/mod.ts";
+import { shortId } from "../../../desktop/connection/waiting/model.ts";
+import { useMachinesView } from "../../../desktop/machines/context.tsx";
 import { useHarnesses } from "../../../parts/harnesses/use-harnesses.tsx";
 import { Avatar, type AvatarLook } from "../../../parts/avatar/avatar.tsx";
 import { modalityLabel, scopeLabel } from "../agent-card.tsx";
@@ -38,20 +40,11 @@ const GROUP_LABEL = {
   works: "agents.label.tab-works",
 } as const;
 
-/** 다른 컴퓨터 앱 할당의 이름. Overview가 Sees 절에 보인다. 읽는 중이거나 읽지 못했으면 그 상태다. */
-export type AppNames =
-  | { readonly state: "loading" | "failed" | "none" }
-  | {
-      readonly state: "ready";
-      readonly remote: readonly string[];
-    };
-
 interface OverviewTabProps extends FormProps {
   readonly facts: AgentFacts;
   readonly face: AvatarLook | null;
   readonly name: string;
   readonly models: ModelsView | null;
-  readonly apps: AppNames;
   readonly deployable: DeployableList | null;
   readonly copyOf: Ready["copyOf"];
   readonly onEdit: (group: Group) => void;
@@ -108,8 +101,9 @@ const Muted = ({ children }: { children: ReactNode }) => (
 
 export function OverviewTab(props: OverviewTabProps) {
   const harnesses = useHarnesses();
+  const machinesView = useMachinesView();
   const { detail, definition, facts, models, onEdit } = props;
-  const { fresh, lophn, custom, harness } = facts;
+  const { lophn, custom, harness } = facts;
   const own = (
     <Muted>
       {t("agents.label.value-own", {
@@ -161,38 +155,25 @@ export function OverviewTab(props: OverviewTabProps) {
     detail.memory === null
       ? null
       : firstLine(detail.memory.entries[0]?.text ?? "");
-  // 앱은 이름으로 보인다. 앱이 없어졌으면 id로 보인다.
+  // 앱은 이름으로 보인다. 앱이 없어졌으면 id로 보인다. 다른 컴퓨터의 앱이면 컴퓨터 이름을 붙인다.
   const deployed = (definition.deployed_skills ?? []).map((one) => {
-    const name =
-      props.deployable?.find((row) => row.app === one.app)?.appName ??
-      props.deployable?.appNames?.get(one.app) ??
-      one.app;
-    return `${name}/${one.skill}`;
-  });
-  const copiedRemote =
-    (definition as { remote_apps?: readonly unknown[] }).remote_apps?.length ??
-    0;
-
-  const apps = props.apps;
-  const remoteValue = (): ReactNode =>
-    fresh ? (
-      copiedRemote === 0 ? (
-        <Muted>{t("agents.label.value-after-create")}</Muted>
-      ) : (
-        t("agents.label.value-copied-apps", { count: copiedRemote })
-      )
-    ) : apps.state === "ready" ? (
-      apps.remote.length === 0 ? (
-        none
-      ) : (
-        apps.remote.join(", ")
-      )
-    ) : apps.state === "failed" ? (
-      <Muted>{t("agents.label.value-unread")}</Muted>
-    ) : (
-      <Muted>…</Muted>
+    const matched = props.deployable?.find(
+      (row) =>
+        row.app === one.app && (row.machine ?? "") === (one.machine ?? ""),
     );
-  const hasRemote = apps.state === "ready" && !fresh && apps.remote.length > 0;
+    const name =
+      matched?.appName ??
+      (one.machine === undefined
+        ? props.deployable?.appNames?.get(one.app)
+        : props.deployable?.appNames?.get(`${one.machine}/${one.app}`)) ??
+      one.app;
+    if (one.machine === undefined) return `${name}/${one.skill}`;
+    const machineName =
+      matched?.machineName ??
+      machinesView?.machines.find((m) => m.id === one.machine)?.name ??
+      shortId(one.machine);
+    return `${name}/${one.skill} (${machineName})`;
+  });
 
   return (
     <div className={styles.overview} data-agent-overview="">
@@ -306,14 +287,6 @@ export function OverviewTab(props: OverviewTabProps) {
           <GlanceRow name="apps" label={t("agents.label.field-apps")}>
             {deployed.length === 0 ? none : deployed.join(", ")}
           </GlanceRow>
-          {hasRemote ? (
-            <GlanceRow
-              name="remote_apps"
-              label={t("agents.label.field-remote-apps")}
-            >
-              {remoteValue()}
-            </GlanceRow>
-          ) : null}
           <GlanceRow name="mcp" label={t("agents.label.field-mcp")}>
             {harness ? own : mcpOn.length === 0 ? none : list(mcpOn)}
           </GlanceRow>

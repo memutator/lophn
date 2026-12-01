@@ -1,4 +1,7 @@
-import { appBundleCopy } from "../../protocol/apps/app-storage.ts";
+import {
+  appBundleCopy,
+  remoteAppSkillBundle,
+} from "../../protocol/apps/app-storage.ts";
 import type { SkillDeployment } from "../../protocol/lophn-agent/mod.ts";
 import type { Tx } from "../../protocol/server/mod.ts";
 import { publicSkillNames } from "../lophn-agent/extensions/skills.ts";
@@ -59,28 +62,44 @@ export function appStatusOf(
       : "active";
 }
 
-// 배포한 앱 skill(`{app: id, skill}`)의 active release bundle 사본과 그 선언의 public skill 이름이다. 배포한 이름 가운데 지금 active release의
-// public skill인 것만 싣고, 보관하거나 지운 앱, active release가 없는 앱, 사라졌거나 public이 아닌 skill은 말없이 뺀다.
+// 배포한 앱 skill(`{app: id, skill, machine?}`)의 active release bundle 사본(또는 다른 컴퓨터 앱의 캐시 폴더)과 그 선언의 public skill 이름이다.
+// 이 컴퓨터 앱은 배포한 이름 가운데 지금 active release의 public skill인 것만 싣고, 보관하거나 지운 앱, active release가 없는 앱, 사라졌거나 public이 아닌 skill은 말없이 뺀다.
+// 다른 컴퓨터 앱은 `<data>/remote-skills/<machine>/<app>` 캐시 폴더를 가리킨다(파일이 없거나 지워졌으면 `readSharedHeads`가 뺀다).
 // 동기 목록(`/` 메뉴, Agents 탭 개수)이 이것을 읽고, 본문은 `app.skills`가 준다.
 export function sharedSkillFolders(
   sql: ReadSql,
   dataRoot: string,
   deployed: readonly SkillDeployment[],
-): { app: string; slug: string; bundle: string; names: string[] }[] {
-  const folders = [];
-  const rows = [...new Set(deployed.map((one) => one.app))].flatMap((id) => {
-    const row = sql.get(
-      "select slug from apps where id = ? and status = 'active'",
-      [id],
-    );
-    return row === undefined ? [] : [{ app: id, slug: String(row["slug"]) }];
-  });
+): {
+  app: string;
+  machine?: string;
+  slug: string;
+  bundle: string;
+  names: string[];
+}[] {
+  const folders: {
+    app: string;
+    machine?: string;
+    slug: string;
+    bundle: string;
+    names: string[];
+  }[] = [];
+  const localDeployed = deployed.filter((one) => one.machine === undefined);
+  const rows = [...new Set(localDeployed.map((one) => one.app))].flatMap(
+    (id) => {
+      const row = sql.get(
+        "select slug from apps where id = ? and status = 'active'",
+        [id],
+      );
+      return row === undefined ? [] : [{ app: id, slug: String(row["slug"]) }];
+    },
+  );
   rows.sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));
   for (const { app, slug } of rows) {
     const active = loadActiveDeclaration(sql, app);
     if (!active.ok || active.value === null) continue;
     const named = new Set(
-      deployed.filter((one) => one.app === app).map((one) => one.skill),
+      localDeployed.filter((one) => one.app === app).map((one) => one.skill),
     );
     const names = publicSkillNames(
       active.value.declaration.skills ?? [],
@@ -91,6 +110,41 @@ export function sharedSkillFolders(
       slug,
       bundle: appBundleCopy(dataRoot, app, active.value.release.bundle_hash),
       names,
+    });
+  }
+  const remoteGroups = new Map<
+    string,
+    { machine: string; app: string; names: Set<string> }
+  >();
+  for (const one of deployed) {
+    if (one.machine === undefined) continue;
+    const key = `${one.machine}\0${one.app}`;
+    const group = remoteGroups.get(key) ?? {
+      machine: one.machine,
+      app: one.app,
+      names: new Set<string>(),
+    };
+    group.names.add(one.skill);
+    remoteGroups.set(key, group);
+  }
+  const sortedRemote = [...remoteGroups.values()].sort(
+    (a, b) =>
+      (a.machine < b.machine ? -1 : a.machine > b.machine ? 1 : 0) ||
+      (a.app < b.app ? -1 : a.app > b.app ? 1 : 0),
+  );
+  for (const group of sortedRemote) {
+    let bundle: string;
+    try {
+      bundle = remoteAppSkillBundle(dataRoot, group.machine, group.app);
+    } catch {
+      continue;
+    }
+    folders.push({
+      app: group.app,
+      machine: group.machine,
+      slug: group.app,
+      bundle,
+      names: [...group.names].sort(),
     });
   }
   return folders;

@@ -108,6 +108,9 @@ function isDataRootSelfProtectedWrite(
     // workspace 층의 설정(MCP server, 끈 skill, 앱 skill 배포)이다: Home, project, 앱마다 하나.
     rel === "home/extensions.json" ||
     /^(?:projects|apps)\/[^/]+\/extensions\.json$/.test(rel) ||
+    // 다른 컴퓨터 앱의 skill 사본 캐시는 lophn만 쓰고 agent file tool이 고치지 못한다.
+    rel === "remote-skills" ||
+    rel.startsWith("remote-skills/") ||
     rel === "secrets" ||
     rel.startsWith("secrets.") ||
     rel.startsWith("secrets/")

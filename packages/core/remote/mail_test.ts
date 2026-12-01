@@ -169,7 +169,6 @@ const agents: AgentDirectory = {
           runtime: "lophn",
           defined: true,
           deployedSkills: [],
-          remoteApps: [],
           browserProfile: null,
         }
       : isLophn(id)
@@ -181,7 +180,6 @@ const agents: AgentDirectory = {
             runtime: "lophn",
             defined: true,
             deployedSkills: [],
-            remoteApps: [],
             browserProfile: null,
           }
         : null,

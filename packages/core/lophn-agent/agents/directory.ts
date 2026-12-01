@@ -43,19 +43,9 @@ export type AgentInfo = {
   harnessConfig?: HarnessConfig;
   /** session을 여는 기본 방식(tab | background). 없으면 내장 규칙을 따른다. */
   open?: SessionOpenMode;
-  // 할당한 다른 기계의 앱. id로 둔다(그 앱은 이 기계에 slug가 없다). 사람만 쓰는 칸이다.
-  remoteApps: readonly RemoteAppLine[];
   // 정의의 browser profile id 그대로다(지운 profile일 수 있다). null은 기본 profile이고, 정의 file이 틀려 읽지 못하면
   // undefined다(어느 profile인지 모른다). 사람만 쓰는 칸이다.
   browserProfile: string | null | undefined;
-};
-
-export type RemoteAppLine = {
-  machine: string;
-  app: string;
-  name: string;
-  removed: readonly string[];
-  ask?: readonly string[];
 };
 
 export interface AgentDirectory {
@@ -84,7 +74,6 @@ function infoOf(loaded: Loaded): AgentInfo {
     ...(loaded.definition?.open === undefined
       ? {}
       : { open: loaded.definition.open }),
-    remoteApps: loaded.definition?.remote_apps ?? [],
     browserProfile:
       loaded.definition === null
         ? undefined

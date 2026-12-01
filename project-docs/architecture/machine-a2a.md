@@ -156,7 +156,7 @@ agent가 누구를 부를지 고르는 길이다. system prompt에 싣지 않고
 - 보내는 쪽 `machines/agents`(agent만): 부른 session이 mail이 연 session이면 `forbidden`, 그 컴퓨터의 `a2a/agents`를 요청한 쪽 `agent`로 부르고 5초 안에 답이 없으면 `unavailable`("not reachable now")이다. 그 컴퓨터가 `not_found`면 옛 판이라고(`unavailable`), 그 밖의 오류는 "<컴퓨터> refused: <글>" 꼴로 다시 쓰고 details는 싣지 않는다. 답은 output schema로 다시 보고 모든 글 칸의 제어 문자를 빼고 길이와 개수를 줄인다(항목 200개, 한 줄 칸 256자, 글 칸 1,024자, 명함 하나의 차이 50줄과 note 20개, 시각이 아닌 `last_active_at`은 버린다). 다른 컴퓨터의 글이기 때문이다.
 - 받는 쪽 `a2a/agents`(명단의 컴퓨터만, 폰은 `forbidden`). 명함은 workspace(`pri_`, 앱 id, Home)를 풀어 내고, 없는 workspace나 보관한 것은 `{found: false, cards: []}`다. 명함의 `callable`은 싣지 않는다.
 - 받는 route `a2a/agents`와 `a2a/mail`은 `not_found`를 내지 않는다. 보내는 쪽은 `not_found`를 "그 route를 모르는 옛 판"으로 읽는다.
-- `--on`의 자리: 사람의 터미널의 `--on`은 그대로 `machines/call`(`terminal`)이다. agent의 `lophn` tool과 harness agent의 binary(agent 자격)에서는 `on` 칸을 가진 세 명령(`spawn`, `agent list`, `agent card`)만 `--on`을 그 명령의 칸으로 받아 그 명령의 route로 보내고(명령 낱말 앞에 써도 된다), 다른 내장 명령의 `--on`은 거절한다. 앱 command의 `--on`은 그대로다(`app-call.md`).
+- `--on`의 자리: 사람의 터미널의 `--on`은 기본적으로 `machines/call`(`terminal`)이지만, 이 컴퓨터에 다른 컴퓨터 앱 skill을 배포·조회하는 `skill deploy|undeploy|deployments`는 사람과 agent 모두 이 컴퓨터 core로 보내며 `on`을 입력 칸으로 넘긴다. agent의 `lophn` tool과 harness agent의 binary(agent 자격)에서는 `on` 칸을 가진 명령(`spawn`, `agent list`, `agent card`, `skill deploy|undeploy|deployments`)만 `--on`을 그 명령의 칸으로 받아 그 명령의 route로 보내고(명령 낱말 앞에 써도 된다), 다른 내장 명령의 `--on`은 거절한다. 앱 command의 `--on`은 그대로다(`app-call.md`).
 
 ### 화면
 

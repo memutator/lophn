@@ -1,4 +1,3 @@
-export * from "./assignment.ts";
 export * from "./denial.ts";
 export * from "./gate-call.ts";
 export * from "./permission-rules.ts";

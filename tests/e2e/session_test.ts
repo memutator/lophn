@@ -31,7 +31,6 @@ import { lstat, mkdir, readFile, writeFile } from "node:fs/promises";
 import { test } from "node:test";
 import { COMMANDS } from "../../packages/cli/commands/mod.ts";
 import { fieldsOf } from "../../packages/cli/parser.ts";
-import { assignmentGet } from "../../packages/protocol/approvals/mod.ts";
 import { turnRequestDecide } from "../../packages/protocol/approvals/turn-request.ts";
 import {
   type AgentId,
@@ -597,9 +596,6 @@ test("session 열기·보관·fork는 agent와 workspace, 이력의 규칙을 �
         const { agents } = await c.call(agentList, {});
         const helper = agents.find((row) => row.name === "helper");
         assert.ok(helper !== undefined, "helper agent가 없다");
-        const made = await c.call(assignmentGet, { agent: helper.agent });
-        assert.deepStrictEqual(made.assignment.entries, []);
-        assert.deepStrictEqual(made.revision, 0);
         // 명령: `agent create` 입력에 apps·permissions·mcp_servers·skip 칸이 없다.
         const createCommand = COMMANDS.find(
           (one) => one.name === "agent.create",

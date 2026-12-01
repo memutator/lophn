@@ -9,7 +9,6 @@ import {
   type Result,
   seededRandom,
 } from "../../../base/mod.ts";
-import type { Assignment } from "../../../protocol/approvals/mod.ts";
 import {
   appCallTool,
   type ToolCallInput,
@@ -69,7 +68,8 @@ type Sent = {
 
 function setup(
   options: {
-    entries?: Assignment["entries"];
+    reached?: { app: string; machine: string }[];
+    gateRan?: boolean;
     grants?: AppGrant[];
     computers?: MachineCandidate[];
     reply?: Result<unknown>;
@@ -105,21 +105,17 @@ function setup(
       return Promise.resolve(options.reply ?? ok(SUCCEEDED));
     },
   };
+  const reachedList = options.reached ?? [
+    { app: APP, machine: STUDIO.machine },
+  ];
   const deps: RemoteForwardDeps = {
-    appReached: () => Promise.resolve(ok(false)),
-    gateRan: () => false,
-    assignmentOf: (agent) =>
-      ok({
-        agent,
-        entries: options.entries ?? [
-          {
-            app: APP,
-            machine: STUDIO.machine,
-            name: "Notes",
-            removed_tools: [],
-          },
-        ],
-      }),
+    appReached: (_who, app, machine) =>
+      Promise.resolve(
+        ok(
+          reachedList.some((one) => one.app === app && one.machine === machine),
+        ),
+      ),
+    gateRan: () => options.gateRan ?? false,
     appGrantsOf: () => Promise.resolve(ok(options.grants ?? [])),
     machines: () => machines,
     agentName: () => (options.name === undefined ? "Ada" : options.name),
@@ -171,52 +167,21 @@ function denied(result: Result<ToolCallOutput>) {
   );
 }
 
-// 받는 기계는 보낸 쪽의 Gate를 지나지 않은 호출을 받는다. 이 컴퓨터가 보내기 전에 할당을 보지 않으면 할당이 없는 agent도 다른 기계의 앱을 부른다.
-test("할당이 없는 agent는 다른 기계의 앱을 부르지 못한다: 그 앱의 줄이 없거나 command를 뺐거나 이 기계에만 할당했으면 link에 아무것도 가지 않는다", async () => {
-  const lines: [string, Assignment["entries"]][] = [
-    ["no assignment", []],
+// 받는 기계는 보낸 쪽의 Gate를 지나지 않은 호출을 받는다. 이 컴퓨터가 보내기 전에 skill 배포나 Gate 허락을 보지 않으면 배포 없는 agent도 다른 기계의 앱을 부른다.
+test("skill 배포와 Gate 허락이 없는 agent는 다른 기계의 앱을 부르지 못하고, 배포했거나 Gate가 허락하면 보낸다", async () => {
+  const cases: [string, { app: string; machine: string }[]][] = [
+    ["no deployment", []],
     [
-      "command removed",
-      [
-        {
-          app: APP,
-          machine: STUDIO.machine,
-          name: "Notes",
-          removed_tools: ["add"],
-        },
-      ],
-    ],
-    [
-      "removed there, allowed on another computer",
-      [
-        {
-          app: APP,
-          machine: "mch_0000000000000000000000000c",
-          name: "Notes",
-          removed_tools: [],
-        },
-        {
-          app: APP,
-          machine: STUDIO.machine,
-          name: "Notes",
-          removed_tools: ["add"],
-        },
-      ],
+      "deployed on another computer",
+      [{ app: APP, machine: "mch_0000000000000000000000000c" }],
     ],
     [
       "another app on that machine",
-      [
-        {
-          app: OTHER_APP,
-          machine: STUDIO.machine,
-          name: "Other",
-          removed_tools: [],
-        },
-      ],
+      [{ app: OTHER_APP, machine: STUDIO.machine }],
     ],
   ];
-  for (const [label, entries] of lines) {
-    const t = setup({ entries });
+  for (const [label, reached] of cases) {
+    const t = setup({ reached });
     const result = await t.forward({
       caller: agentCaller(),
       target: target(),
@@ -227,7 +192,20 @@ test("할당이 없는 agent는 다른 기계의 앱을 부르지 못한다: 그
     assert.deepEqual(t.sent, [], label);
   }
 
-  // 할당했으면 보낸다. `by`는 그 agent다(session은 부른 session, 이름은 사람이 보는 이름).
+  // 배포되지 않았어도 Gate가 이 tool call을 허락했으면 보낸다.
+  const gated = setup({ reached: [], gateRan: true });
+  assert.deepEqual(
+    await gated.forward({
+      caller: agentCaller(),
+      target: target(),
+      name: "add",
+      input: undefined,
+    }),
+    ok(SUCCEEDED),
+  );
+  assert.equal(gated.sent.length, 1);
+
+  // 배포했으면 보낸다. `by`는 그 agent다(session은 부른 session, 이름은 사람이 보는 이름).
   const t = setup();
   const result = await t.forward({
     caller: agentCaller(),
@@ -325,12 +303,7 @@ test("기계를 고르지 못하면 보내지 않는다: 이 컴퓨터는 invali
   ] as const) {
     const t = setup({
       computers: [...computers],
-      entries: computers.map((one) => ({
-        app: APP,
-        machine: one.machine,
-        name: "Notes",
-        removed_tools: [],
-      })),
+      reached: computers.map((one) => ({ app: APP, machine: one.machine })),
     });
     const result = await t.forward({
       caller: agentCaller(),
@@ -343,33 +316,22 @@ test("기계를 고르지 못하면 보내지 않는다: 이 컴퓨터는 invali
   }
 });
 
-// 할당이 없는 agent와 grant가 없는 앱은 컴퓨터 이름이 명단에 있는지 알아내지 못한다: 있는 이름도 없는 이름도 같은 거절이다.
-test("할당이 없는 agent와 grant가 없는 앱에게는 있는 컴퓨터 이름과 없는 이름이 같은 거절이다", async () => {
-  for (const caller of [agentCaller(), appCaller()]) {
-    const answers = [];
-    for (const ref of ["studio", "laptop", "nowhere", STUDIO.machine]) {
-      const t = setup({ entries: [] });
-      answers.push(
-        await t.forward({
-          caller,
-          target: target(ref),
-          name: "add",
-          input: undefined,
-        }),
-      );
-      assert.deepEqual(t.sent, []);
-    }
-    for (const answer of answers) assert.equal(denied(answer), "gate_blocked");
+// grant가 없는 앱은 컴퓨터 이름이 명단에 있는지 알아내지 못한다: 있는 이름도 없는 이름도 같은 거절이다.
+test("grant가 없는 앱에게는 있는 컴퓨터 이름과 없는 이름이 같은 거절이다", async () => {
+  const answers = [];
+  for (const ref of ["studio", "laptop", "nowhere", STUDIO.machine]) {
+    const t = setup({ reached: [] });
+    answers.push(
+      await t.forward({
+        caller: appCaller(),
+        target: target(ref),
+        name: "add",
+        input: undefined,
+      }),
+    );
+    assert.deepEqual(t.sent, []);
   }
-  // 줄이 가리키지 않는 컴퓨터의 이름은 그 agent에게도 풀리지 않는다.
-  const t = setup();
-  const other = await t.forward({
-    caller: agentCaller(),
-    target: target("laptop"),
-    name: "add",
-    input: undefined,
-  });
-  assert.equal(!other.ok && other.error.code, "not_found");
+  for (const answer of answers) assert.equal(denied(answer), "gate_blocked");
 });
 
 // 보내지 못한 호출은 돌지 않았다(오류), 보낸 뒤 답을 잃은 호출은 돌았을 수 있다(결과 모름).
@@ -483,12 +445,8 @@ test("lophn <app> <command> --on <기계>는 apps/call_tool(remote)과 forward�
       },
     ],
   };
-  const assignment = [
-    { app: APP, machine: STUDIO.machine, name: "Notes", removed_tools: [] },
-  ];
   const found = appCommands({
     views: [view as never],
-    entries: assignment,
     machines: [STUDIO, SELF],
   });
   const hit = resolveAppCall(
@@ -497,7 +455,7 @@ test("lophn <app> <command> --on <기계>는 apps/call_tool(remote)과 forward�
     found.machines,
   );
   assert.ok(hit !== undefined);
-  // `--on` 없이는 이 기계의 command로 풀리지 않는다(이 기계에는 그 앱의 할당이 없다).
+  // `--on` 없이는 이 기계의 command로 풀리지 않는다(이 기계에는 그 앱의 배포가 없다).
   assert.equal(
     resolveAppCall(
       { args: ["notes", "add", "--title", "hello"] },
@@ -507,7 +465,14 @@ test("lophn <app> <command> --on <기계>는 apps/call_tool(remote)과 forward�
     undefined,
   );
   const definition = appCommandTool(hit.entry);
-  assert.equal(definition.gate, undefined);
+  assert.ok(definition.gate !== undefined);
+  assert.deepEqual(definition.gate(hit.input, {} as never), {
+    kind: "app_tool",
+    app: APP,
+    tool: "add",
+    machine: STUDIO.machine,
+    effect: "write",
+  });
   const core = async (path: string, body: unknown) => {
     assert.equal(path, routePath(appCallTool));
     const done = await calls.path.call(body as ToolCallInput, {

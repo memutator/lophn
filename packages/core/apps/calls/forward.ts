@@ -6,7 +6,6 @@ import {
   ok,
   type Result,
 } from "../../../base/mod.ts";
-import type { Assignment } from "../../../protocol/approvals/mod.ts";
 import {
   appRemoteCall,
   type ToolCallOutput,
@@ -26,8 +25,8 @@ import { type CallGateDeps, callAllowed } from "./gate.ts";
 import type { OutboundCalls } from "./outbound.ts";
 
 // 다른 기계의 앱 command를 부르는 길. 부른 쪽 확인(verifyCaller)과 target 검사만 끝난 호출이 온다(agent와 앱만 온다).
-// 받는 기계의 Gate는 지나지 않았으므로 이 컴퓨터의 Gate가 볼 것을 넘기기 전에 여기서 본다: 받은 call의 hop, 할당, `app.call` grant.
-// 받는 기계는 그 기계의 규칙을 따로 본다(명단, 터미널 입력 허락, `public` command).
+// 받는 기계의 Gate는 지나지 않았으므로 이 컴퓨터의 Gate가 볼 것을 넘기기 전에 여기서 본다: 받은 call의 hop, skill 배포(또는 Gate 허락), `app.call` grant.
+// 받는 기계는 그 기계의 규칙을 따로 본다(명단, `public` command).
 export type RemoteForward = (call: {
   caller: Extract<VerifiedCaller, { kind: "agent" | "app" }>;
   target: { machine: string; app: Id<"app"> };
@@ -62,8 +61,6 @@ export type RemoteMachines = {
 export const REMOTE_COMMAND_DEADLINE_MS = 10 * 60_000;
 
 export type RemoteForwardDeps = CallGateDeps & {
-  // 이 컴퓨터의 agent가 쓰는 다른 컴퓨터 앱 할당(`remote_apps`)이다.
-  assignmentOf(agent: AgentId): Result<Assignment>;
   machines(): RemoteMachines;
   // 사람이 보는 agent 이름. 받는 기계는 이 값으로 결정하지 않는다.
   agentName(agent: AgentId): string | null;
@@ -92,35 +89,17 @@ export function createRemoteForward(deps: RemoteForwardDeps): RemoteForward {
       return forbidden("a received remote call is not forwarded again");
     }
 
-    // 이 컴퓨터의 Gate가 이 호출에 물을 것을 컴퓨터 이름을 풀기 전에 본다: 할당이 없는 agent와 grant가 없는 앱이 명단의 컴퓨터 이름을 알아내지 못한다.
     const machines = deps.machines();
-    let computers: MachineCandidate[];
-    let assigned: Assignment["entries"] = [];
-    if (caller.kind === "agent") {
-      const assignment = deps.assignmentOf(caller.agent);
-      if (!assignment.ok) return assignment;
-      const lines = assignment.value.entries.filter(
-        (entry) => entry.app === target.app,
+    if (caller.kind === "app" && caller.app !== target.app) {
+      const allowed = await callAllowed(
+        caller,
+        { app: target.app, tool: name, effect: "external", public: true },
+        deps,
       );
-      if (lines.length === 0) return ok(blocked());
-      assigned = assignment.value.entries;
-      // 이름은 그 agent의 줄이 가리키는 컴퓨터 가운데서만 푼다.
-      const named = new Set(lines.map((entry) => entry.machine));
-      computers = machines.computers().filter((one) => named.has(one.machine));
-    } else {
-      // 같은 앱이 다른 컴퓨터의 자기 자신 command를 부르는 길은 다른 앱 연결(`app_connections`·`app.call` grant)이 아니다.
-      if (caller.app !== target.app) {
-        const allowed = await callAllowed(
-          caller,
-          { app: target.app, tool: name, effect: "external", public: true },
-          deps,
-        );
-        if (!allowed.ok) return allowed;
-        if (!allowed.value) return ok(blocked());
-      }
-      computers = machines.computers();
+      if (!allowed.ok) return allowed;
+      if (!allowed.value) return ok(blocked());
     }
-    const resolved = resolveMachine(target.machine, computers);
+    const resolved = resolveMachine(target.machine, machines.computers());
     if (!resolved.ok) return resolved;
     const computer = resolved.value;
     if (computer.self) {
@@ -130,13 +109,30 @@ export function createRemoteForward(deps: RemoteForwardDeps): RemoteForward {
       });
     }
     if (caller.kind === "agent") {
-      // 그 컴퓨터에 할당한 줄이 있고 그 command를 뺀 것이 아니어야 한다.
-      const line = assigned.find(
-        (entry) =>
-          entry.machine === computer.machine && entry.app === target.app,
+      const machineId = computer.machine as Id<"mch">;
+      const reached = await deps.appReached(
+        { agent: caller.agent, workspace: caller.workspace },
+        target.app,
+        machineId,
       );
-      if (line === undefined || line.removed_tools.includes(name)) {
-        return ok(blocked());
+      if (!reached.ok) return reached;
+      const granted =
+        reached.value ||
+        deps.gateRan(
+          caller.session,
+          caller.toolCall,
+          { app: target.app, tool: name, machine: machineId },
+          false,
+        );
+      if (!granted) {
+        const told = await deps.undeployedMessage?.(
+          { agent: caller.agent, workspace: caller.workspace },
+          target.app,
+          "agent",
+          { tool: name, public: true },
+          machineId,
+        );
+        return ok(blocked(told ?? undefined));
       }
     }
 
@@ -213,12 +209,12 @@ function endOf(output: Result<ToolCallOutput>): {
   return { status: "succeeded", error: null };
 }
 
-function blocked(): ToolCallOutput {
+function blocked(message = "the call is not granted"): ToolCallOutput {
   return {
     invocation: null,
     outcome: {
       status: "denied",
-      denial: { code: "gate_blocked", message: "the call is not granted" },
+      denial: { code: "gate_blocked", message },
     },
   };
 }

@@ -4,7 +4,7 @@
 // `by` 없이 부르면 그 컴퓨터의 core가 스스로 하는 일이라 REMOTE_CORE_ROUTES와 REMOTE_COMPUTER_CORE_ROUTES만 열고 그 밖은 `invalid_input`이다.
 // REMOTE_COMPUTER_CORE_ROUTES는 그 길(컴퓨터, `by` 없음)만 받고 폰과 요청한 쪽이 있는 call은 `forbidden`이다). 사람 route와 확인이 필요한 command는 `by`가 없는 폰이나 `screen`이고 터미널 입력을 허락받은 기기에만 연다.
 // `terminal`은 사람의 route와 REMOTE_TERMINAL_DENIED를 못 받고(그 터미널에서 치는 coding agent도 같은 token이다), `agent`와 `app`은
-// REMOTE_AGENT_ROUTES만 받는다. 그 가운데 앱 목록·읽기는 private인 앱을 빼고 준다.
+// REMOTE_AGENT_ROUTES만 받는다.
 // `by`는 부른 컴퓨터가 자기 자격에서 정한 값이라 이 기계는 그 종류만 믿고 `agent`의 name 같은 글로는 아무것도 정하지 않는다.
 import { err, type LophnError, ok, type Result } from "../../base/mod.ts";
 import {
@@ -164,7 +164,7 @@ type RemoteCallDeps = Pick<
 // HTTP API의 gate 대신 여기서 자격을 다시 보고 scope로 거른다. dispatchHttp는 command만 ledger에서 scope를 보고
 // read·memory route는 actor만 본다. 그래서 route 목록 밖은 여기서 `forbidden`이다. 사람 route와 확인이 필요한 command는
 // 요청한 쪽이 `by` 없는 폰이나 `screen`이고 터미널 입력을 허락받은 기기만 부른다. 앱 command 입구(`apps/remote_call`)는
-// 허락받은 컴퓨터만 부른다. upload의 body는 이 검사 뒤에야 읽는다.
+// 페어된 컴퓨터라면 `terminal_input`과 무관하게 부른다(`public` command만). upload의 body는 이 검사 뒤에야 읽는다.
 export function createRemoteCall(deps: RemoteCallDeps): RemoteCall {
   const dispatch: DispatchDeps = {
     credentials: deps.registry,
@@ -216,7 +216,7 @@ export function createRemoteCall(deps: RemoteCallDeps): RemoteCall {
         message: "only the lophn of a paired computer reaches this",
       });
     }
-    // `by` 없는 컴퓨터는 core가 스스로 하는 일(`carry/*`, `browser_vault/exchange`)만 한다.
+    // `by` 없는 컴퓨터는 core가 스스로 하는 일(`carry/*`, `apps/skills`, `browser_vault/exchange`)만 한다.
     const coreOwn =
       kind === "computer" &&
       by === undefined &&
@@ -235,11 +235,11 @@ export function createRemoteCall(deps: RemoteCallDeps): RemoteCall {
       principal.startsWith("device:") &&
       deps.granted(principal);
     // `by`가 있으면 위에서 컴퓨터로 맞춰졌다. 폰은 이 입구를 못 쓴다.
-    if (entry.route.name === appRemoteCall.name && !(granted && by)) {
+    // 페어된 컴퓨터는 `terminal_input` 허락 여부와 상관없이 내놓은(public) 앱 command를 부를 수 있다.
+    if (entry.route.name === appRemoteCall.name && !by) {
       return err({
         code: "forbidden",
-        message:
-          "only a computer with a terminal input grant calls an app command",
+        message: "only a paired computer calls an app command",
       });
     }
     if (

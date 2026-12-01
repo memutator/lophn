@@ -1,9 +1,8 @@
 // Agents 탭과 agent editor가 읽고 쓰는 통로. 정의 파일의 칸과 칸별 값·출처는 protocol/lophn-agent의
-// agents를, 할당은 approvals/assignment를 그대로 따르고, 화면이 contract만으로 만들 수 없는 것
-// (켬·끔 줄, 놓을 곳 후보, 붙일 앱 목록)만 여기서 더한다. 화면은 이 통로를 지나는 값으로만 그리고 core를 직접 부르지 않는다.
+// agents를 그대로 따르고, 화면이 contract만으로 만들 수 없는 것
+// (켬·끔 줄, 놓을 곳 후보)만 여기서 더한다. 화면은 이 통로를 지나는 값으로만 그리고 core를 직접 부르지 않는다.
 
 import type { HarnessCatalogView } from "../../../../protocol/acp/harness-catalog.ts";
-import type { AssignmentEntry } from "../../../../protocol/approvals/assignment.ts";
 import type { CleanUpMode } from "../../../../protocol/base/follow-ups.ts";
 import type { GuiHarness } from "../../../../protocol/coding-agent/gui-harness.ts";
 import type { HarnessId } from "../../../../protocol/coding-agent/harness-id.ts";
@@ -30,7 +29,6 @@ import type {
   UserModelItem,
   UserModelRecord,
 } from "../../../../protocol/lophn-agent/models.ts";
-import type { ToolEffect } from "../../../../protocol/lophn-agent/tool-values.ts";
 import type { PermissionMode } from "../../../../protocol/lophn-agent/turn-values.ts";
 import type { ReadResult } from "../source.ts";
 import type {
@@ -96,8 +94,6 @@ export interface AgentGlance {
   readonly instructions: boolean;
   /** 이 agent에게 배포한 앱 skill 수. */
   readonly apps: number;
-  /** 다른 컴퓨터의 할당 앱 수. */
-  readonly remoteApps: number;
   /** custom이 고른 tool 이름. */
   readonly tools: readonly string[];
   readonly permissionMode?: PermissionMode;
@@ -289,27 +285,6 @@ export type SaveResult =
       readonly issues: readonly AgentDefinitionIssue[];
     };
 
-/** 붙일 앱의 tool 하나. */
-interface GrantTool {
-  readonly tool: string;
-  readonly detail: string;
-  readonly effect: ToolEffect;
-  /** 다른 앱의 agent에 보이는 tool인가. */
-  readonly public: boolean;
-}
-
-export interface GrantApp {
-  readonly app: string;
-  readonly name: string;
-  readonly tools: readonly GrantTool[];
-}
-
-export interface GrantsView {
-  readonly entries: readonly AssignmentEntry[];
-  /** 읽은 때의 저장 판. 저장할 때 compare로 보내고, 그 사이 다른 창이 고쳤으면 core가 conflict로 거절한다. */
-  readonly revision: number;
-}
-
 /** Agent editor의 runtime 선택에 쓰는 coding agent 즐겨찾기와 감지 목록. */
 export interface CodingChoices {
   readonly favorites: readonly HarnessId[];
@@ -399,18 +374,6 @@ export interface AgentsSource {
     workspace: string,
     next: readonly SkillDeployment[],
   ): Promise<ReadResult<null>>;
-  /** 이 agent의 다른 컴퓨터 앱 할당. */
-  grants(
-    workspace: string | null,
-    assignment: string,
-  ): Promise<ReadResult<GrantsView>>;
-  /** 붙은 할당 전체를 새 내용으로 바꾸고 새 저장 판을 돌려준다. revision이 지금과 다르면 `conflict`다. */
-  setGrants(
-    workspace: string | null,
-    assignment: string,
-    entries: readonly AssignmentEntry[],
-    revision: number,
-  ): Promise<ReadResult<{ readonly revision: number }>>;
   /** workspace 지침(project·Home은 `LOPHN.md`, 앱은 source의 `AGENTS.md`)을 다시 읽는다. source가 없는 앱은 unavailable이다. */
   readInstructions(workspace: string): Promise<ReadResult<InstructionsFile>>;
   /**

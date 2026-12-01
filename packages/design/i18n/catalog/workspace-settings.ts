@@ -502,9 +502,9 @@ export const workspaceSettings = {
   "settings.note.remote-invite-terminal-input":
     "On by default: the new device can control this computer (terminals, settings, files, and browser pages). Other computers in your devices decide for themselves. Changing this makes a new invite. You can change it later for each device.",
   "settings.note.remote-invite-terminal-input-computer":
-    "On by default: the new computer can control this computer (terminals, settings, files, browser pages, and public app commands). Other computers in your devices decide for themselves. Changing this makes a new invite. You can change it later for each device.",
+    "On by default: the new computer can control this computer (terminals, settings, files, and browser pages). Paired computers can always call public app commands regardless of this setting. Other computers in your devices decide for themselves. Changing this makes a new invite. You can change it later for each device.",
   "settings.note.remote-join-terminal-input":
-    "On by default: the inviting computer can control this computer (terminals, settings, files, browser pages, and public app commands). The inviting computer decides separately whether this computer gets the same access there.",
+    "On by default: the inviting computer can control this computer (terminals, settings, files, and browser pages). Paired computers can always call public app commands regardless of this setting. The inviting computer decides separately whether this computer gets the same access there.",
   "settings.note.remote-join":
     "On the other computer, open Settings › My computers, press “Invite a computer”, then “Show as text”. Copy the text and paste it here.",
   "settings.note.remote-join-start":
@@ -518,7 +518,7 @@ export const workspaceSettings = {
   "settings.note.remote-remove-logins":
     "Saved logins already on {name} stay there. If you no longer trust it, change those passwords on their sites.",
   "settings.note.remote-device-terminal-input":
-    "When “Allow controlling this computer” is on for a device, anyone holding that device can control this computer (terminals, settings, files, and browser pages). For a computer, it also lets its agents and apps call public app commands and install new app versions without asking. Each computer keeps its own choice in Settings › My computers.",
+    "When “Allow controlling this computer” is on for a device, anyone holding that device can control this computer (terminals, settings, files, and browser pages). For a computer, it also lets it install new app versions without asking. Paired computers can always call public app commands regardless of this setting. Each computer keeps its own choice in Settings › My computers.",
   "settings.notice.computer-cloned":
     "This lophn was copied from another computer, so it is now a new computer. Invite it again from a computer in your devices.",
   "settings.notice.remote-devices-empty": "No devices yet. Invite one below.",

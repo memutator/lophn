@@ -774,6 +774,7 @@ export const terminalAgentsWiring: WiringFactory = () => {
               changes.some(
                 (change) =>
                   change.name === "apps" ||
+                  change.name === "remote_skills" ||
                   (change.name === "settings" &&
                     (change.id === null ||
                       change.id === CODING_DEPLOYED_SKILLS_SETTING_KEY)),

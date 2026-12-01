@@ -12,7 +12,7 @@ import { globalDeployedSkillsSetting, skillsOffSetting } from "./settings.ts";
 
 // 한 session에 닿는 배포 기록이다. 전역 설정, 그 workspace의 `extensions.json`, 그 agent 정의의 `deployed_skills`가 층이고
 // MCP server(`mergeMcpLayers`)와 같은 세 자리다. 층마다 읽는 길은 읽는 쪽(turn 준비, 동기 목록, Gate)이 다르지만 합치는 규칙은 이 하나다.
-// 같은 `{app, skill}`은 한 번만 두고 앱 id, skill 이름 순이다(같은 재료가 같은 bytes가 되게 한다).
+// 같은 `{machine?, app, skill}`은 한 번만 두고 기계(이 컴퓨터 먼저), 앱 id, skill 이름 순이다(같은 재료가 같은 bytes가 되게 한다).
 // 지금 active release에 없거나 public이 아닌 skill은 여기서 가르지 않는다: 읽는 쪽이 release를 읽으며 뺀다(`appReached`).
 export function gatherDeployments(layers: {
   global?: readonly SkillDeployment[];
@@ -22,14 +22,18 @@ export function gatherDeployments(layers: {
   const found = new Map<string, SkillDeployment>();
   for (const layer of [layers.global, layers.workspace, layers.agent]) {
     for (const entry of layer ?? []) {
-      found.set(`${entry.app}\0${entry.skill}`, entry);
+      found.set(`${entry.machine ?? ""}\0${entry.app}\0${entry.skill}`, entry);
     }
   }
-  return [...found.values()].sort(
-    (a, b) =>
+  return [...found.values()].sort((a, b) => {
+    const am = a.machine ?? "";
+    const bm = b.machine ?? "";
+    return (
+      (am < bm ? -1 : am > bm ? 1 : 0) ||
       (a.app < b.app ? -1 : a.app > b.app ? 1 : 0) ||
-      (a.skill < b.skill ? -1 : a.skill > b.skill ? 1 : 0),
-  );
+      (a.skill < b.skill ? -1 : a.skill > b.skill ? 1 : 0)
+    );
+  });
 }
 
 // "닿는다"의 규칙은 이 둘이다: 세 층에 배포됨 ∩ active release의 public skill ∩ 그 session이 끄지 않음(전역, workspace, agent의
@@ -69,14 +73,18 @@ export function receivedFromLayers(layers: {
   });
 }
 
-// 그 앱(id)에 닿는가: 받는 배포 가운데 그 앱의 지금 public skill이 하나라도 있다. `publicSkills`는 active release 선언의 public skill 이름이다.
+// 그 앱(id, 다른 컴퓨터면 machine도)에 닿는가: 받는 배포 가운데 그 앱의 지금 public skill이 하나라도 있다. `publicSkills`는 active release 선언의 public skill 이름이다.
 export function appReached(
   received: readonly SkillDeployment[],
   app: string,
   publicSkills: readonly string[],
+  machine?: string,
 ): boolean {
   return received.some(
-    (entry) => entry.app === app && publicSkills.includes(entry.skill),
+    (entry) =>
+      entry.app === app &&
+      (entry.machine ?? undefined) === machine &&
+      publicSkills.includes(entry.skill),
   );
 }
 

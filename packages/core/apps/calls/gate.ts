@@ -9,17 +9,18 @@ import type {
 import type { VerifiedCaller } from "./caller.ts";
 
 export type CallGateDeps = {
-  // 그 agent의 session에 그 앱의 skill이 닿는가(전역, workspace, agent 층의 배포). 앱 자기 workspace의 session도 닿는다.
+  // 그 agent의 session에 그 앱의 skill이 닿는가(전역, workspace, agent 층의 배포). 이 컴퓨터 앱 자기 workspace의 session도 닿는다.
   appReached(
     who: { agent: AgentId; workspace: Workspace | null },
     app: Id<"app">,
+    machine?: Id<"mch">,
   ): Promise<Result<boolean>>;
   // run-loop Gate가 이 tool call을 run으로 끝냈는가(배포되어 있었거나 사람이 이 호출을 허락했다).
-  // 판정한 것(앱 id와 command)과 같은 호출일 때만 참이다.
+  // 판정한 것(기계 id, 앱 id, command)과 같은 호출일 때만 참이다.
   gateRan(
     session: string,
     toolCall: string,
-    judged: { app: string; tool: string },
+    judged: { app: string; tool: string; machine?: string },
     // 쓰고 나면 지운다. write·external 호출이다(read는 자동 retry가 같은 tool call로 다시 부른다).
     consume?: boolean,
   ): boolean;
@@ -30,6 +31,7 @@ export type CallGateDeps = {
     kind: "agent" | "flow",
     // 막힌 command. 앱에 닿았는데 command가 public이 아니어서 막혔을 수 있다.
     command: { tool: string; public: boolean },
+    machine?: Id<"mch">,
   ): Promise<string | null>;
   appGrantsOf(app: Id<"app">): Promise<Result<readonly AppGrant[]>>;
 };
@@ -50,7 +52,7 @@ export async function callAllowed(
   deps: CallGateDeps,
 ): Promise<Result<boolean>> {
   if (caller.kind === "program") return ok(true);
-  // 다른 컴퓨터가 넘긴 호출. 명단과 터미널 입력 허락은 입구(`apps/remote_call`)가 본다. 여기서는 이 기계가 내놓은 command만 지나간다
+  // 다른 컴퓨터가 넘긴 호출. 명단은 입구(`apps/remote_call`)가 본다. 여기서는 이 기계가 내놓은 command만 지나간다
   // (같은 앱이 다른 컴퓨터에서 자기 자신 command를 부르는 것은 비공개 command도 지나간다).
   // 요청한 쪽의 name과 agent 글은 다른 컴퓨터가 쓴 표시값이라 판정에 쓰지 않는다.
   if (caller.kind === "remote") {

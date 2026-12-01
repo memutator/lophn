@@ -1,7 +1,6 @@
 // 화면이 고정해 보이는 agent(머리·composer의 얼굴, 자리 이름)와 그 agent의 session 목록, session 관리
 // (열기, archive, 지우기)와 권한 보기. 모두 snapshot read와 command이고 polling은 없다.
 
-import { assignmentGet } from "../../../protocol/approvals/assignment.ts";
 import {
   DEFAULT_PERMISSION_RULES_SETTING,
   PERMISSION_RULES_SETTING_KEY,
@@ -94,41 +93,19 @@ export function agentNameOf(env: Env, agent: AgentId): Promise<string | null> {
 
 // ---------------------------------------------------------------- 권한
 
-/** 할당한 다른 컴퓨터의 앱마다 이름과 뺀 tool, 부를 때마다 물을 tool. */
-async function readApps(
-  env: Env,
-): Promise<SourceResult<PermissionsView["apps"]>> {
-  const read = await env.read(assignmentGet, { agent: env.agent });
-  if (!read.ok) return read;
-  const apps = [];
-  for (const entry of read.value.assignment.entries) {
-    apps.push({
-      name: entry.name,
-      removed: entry.removed_tools,
-      ...(entry.ask_tools === undefined || entry.ask_tools.length === 0
-        ? {}
-        : { ask: entry.ask_tools }),
-    });
-  }
-  return { ok: true, value: apps };
-}
-
 /** `/permissions` 보기. session이 있으면 `permissions/read`까지 함께 읽는다. */
 export async function readPermissions(
   env: Env,
   session: string | null,
 ): Promise<SourceResult<PermissionsView>> {
-  const [apps, sessionPerm] = await Promise.all([
-    readApps(env),
+  const sessionPerm =
     session === null
-      ? Promise.resolve(null)
-      : env.read(sessionPermissionsRead, { session }),
-  ]);
-  if (!apps.ok) return apps;
+      ? null
+      : await env.read(sessionPermissionsRead, { session });
   return {
     ok: true,
     value: {
-      apps: apps.value,
+      apps: [],
       ...(sessionPerm !== null && sessionPerm.ok
         ? { session: sessionPerm.value }
         : {}),

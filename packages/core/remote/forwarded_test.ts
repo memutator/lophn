@@ -341,7 +341,6 @@ function setup() {
         entry({
           path: calls.path,
           kind: (principal) => kinds.get(principal) ?? null,
-          granted,
           resolve(device) {
             const found = computers.find((each) => each.device === device);
             return found
@@ -455,16 +454,12 @@ test("agent·앱·터미널이 요청한 call은 허락받은 컴퓨터여도 �
   assert.deepEqual(s.reached, []);
 });
 
-test("터미널 입력 허락이 없는 컴퓨터와 폰의 요청은 받는 기계가 앱 command를 돌리지 않는다", async () => {
+test("폰은 앱 command 입구에 닿지 못하고, 페어된 컴퓨터는 터미널 입력 허락과 무관하게 public 앱 command를 돌린다", async () => {
   const s = setup();
   const body = { app: APP, command: "r.get", input: { n: 1 } };
-  for (const by of Object.values(requesters)) {
-    const bare = await (await s.as(BARE, "apps", "remote_call"))(body, by);
-    assert.equal(code(bare), "forbidden", `no grant, ${by.kind}`);
-    // 폰은 by가 없다. 허락을 받았어도 컴퓨터가 아니라 이 입구는 forbidden이다.
-    const phone = await (await s.as(PHONE, "apps", "remote_call"))(body);
-    assert.equal(code(phone), "forbidden", "phone");
-  }
+  // 폰은 by가 없다. 허락을 받았어도 컴퓨터가 아니라 이 입구는 forbidden이다.
+  const phone = await (await s.as(PHONE, "apps", "remote_call"))(body);
+  assert.equal(code(phone), "forbidden", "phone");
   assert.deepEqual(s.reached, []);
   assert.deepEqual(s.sent, []);
   assert.deepEqual(s.started, []);
@@ -479,18 +474,23 @@ test("터미널 입력 허락이 없는 컴퓨터와 폰의 요청은 받는 기
   assert.deepEqual(s.reached, []);
   assert.deepEqual(s.sent, []);
 
-  // 허락받은 컴퓨터는 네 요청한 쪽 모두 돌린다.
+  // 터미널 입력 허락이 없는 페어된 컴퓨터도 public 앱 command를 돌린다.
+  const bare = await s.as(BARE, "apps", "remote_call");
+  for (const by of Object.values(requesters)) {
+    assert.equal(code(await bare(body, by)), "ok", `bare ${by.kind}`);
+  }
+  // 허락받은 컴퓨터도 네 요청한 쪽 모두 돌린다.
   for (const by of Object.values(requesters)) {
     assert.equal(code(await granted(body, by)), "ok", by.kind);
   }
-  assert.equal(s.sent.length, 4);
+  assert.equal(s.sent.length, 8);
 });
 
 // 입구 handler는 route 밖의 길(HTTP API의 사람 token, 폰, 요청한 쪽 없음)로 불려도 자기 판정을 한다.
-test("apps/remote_call handler는 요청한 쪽이 없거나 명단의 컴퓨터가 아니거나 허락이 없으면 앱 호출 경로에 닿지 않는다", async () => {
+test("apps/remote_call handler는 요청한 쪽이 없거나 명단의 컴퓨터가 아니면 앱 호출 경로에 닿지 않는다", async () => {
   const s = setup();
   const reachedPath: unknown[] = [];
-  const handler = (kind: "phone" | "computer" | null, granted: boolean) =>
+  const handler = (kind: "phone" | "computer" | null) =>
     remoteCallHandler({
       path: {
         call: async (input) => {
@@ -499,7 +499,6 @@ test("apps/remote_call handler는 요청한 쪽이 없거나 명단의 컴퓨터
         },
       },
       kind: () => kind,
-      granted: () => granted,
       resolve: () =>
         ok({ machine: MACHINE, device: GRANTED, name: "studio", self: false }),
       requesterOf: (ctx) => (ctx as { by?: Requester }).by,
@@ -508,23 +507,14 @@ test("apps/remote_call handler는 요청한 쪽이 없거나 명단의 컴퓨터
   const ctx = (principal: string, by?: Requester) =>
     ({ actor: "user", principal, by }) as never;
   const cases: [string, MemoryHandler, unknown][] = [
-    ["local token", handler("computer", true), ctx("user", requesters.screen)],
-    [
-      "phone",
-      handler("phone", true),
-      ctx(devicePrincipal(PHONE), requesters.screen),
-    ],
+    ["local token", handler("computer"), ctx("user", requesters.screen)],
+    ["phone", handler("phone"), ctx(devicePrincipal(PHONE), requesters.screen)],
     [
       "not in the roster",
-      handler(null, true),
+      handler(null),
       ctx(devicePrincipal(GRANTED), requesters.screen),
     ],
-    ["no requester", handler("computer", true), ctx(devicePrincipal(GRANTED))],
-    [
-      "no grant",
-      handler("computer", false),
-      ctx(devicePrincipal(GRANTED), requesters.screen),
-    ],
+    ["no requester", handler("computer"), ctx(devicePrincipal(GRANTED))],
   ];
   for (const [label, run, context] of cases) {
     const done = await run(context as never, input);

@@ -60,14 +60,23 @@ export function appScopeOf(
   return ok({ machine: found.value.machine, argv });
 }
 
-// 이 호출이 앱 command일 수 있으면 그 앱 slug 자리의 첫 낱말이다. 내장 명령의 첫 낱말이면 앱 목록(다른 컴퓨터를 읽을 수 있다)을 읽을 까닭이 없다.
-export function appWordOf(input: unknown): string | undefined {
+// 이 호출이 앱 command일 수 있으면 그 앱 slug 자리의 첫 낱말과 `--on` 대상이다. 내장 명령의 첫 낱말이면 앱 목록(다른 컴퓨터를 읽을 수 있다)을 읽을 까닭이 없다.
+export function appCallTargetOf(
+  input: unknown,
+): { slug: string; on?: string } | undefined {
   const args = argsOf(input);
   if (args === undefined) return undefined;
   const split = splitOn(args);
   if (!split.ok) return undefined;
   const [first] = split.value.argv;
-  return first !== undefined && !isBuiltinWord(first) ? first : undefined;
+  if (first === undefined || isBuiltinWord(first)) return undefined;
+  return split.value.on === null
+    ? { slug: first }
+    : { slug: first, on: split.value.on };
+}
+
+export function appWordOf(input: unknown): string | undefined {
+  return appCallTargetOf(input)?.slug;
 }
 
 // 앱 command의 호출로 푼다. 지금 부를 수 있는 command(`entries`) 중 하나로 읽히면 그 command와 입력이고, 아니면

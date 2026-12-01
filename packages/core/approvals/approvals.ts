@@ -39,24 +39,27 @@ import {
 } from "./session-grants.ts";
 import { createTurnRequests } from "./turn-requests.ts";
 
-// app_tool 호출의 앱이 그 session에 닿는지다. 앱의 public skill이 배포됐고(전역, 그 workspace, 그 agent) 그 session이 끄지 않았거나 앱 자기
+// app_tool 호출의 앱이 그 session에 닿는지다. 앱의 public skill이 배포됐고(전역, 그 workspace, 그 agent) 그 session이 끄지 않았거나 이 컴퓨터 앱 자기
 // workspace의 session이면 닿는다. `skills`는 그 앱의 public skill 이름이고 `mayDeploy`는 그 agent가 묻지 않고 배포할 수 있는가다.
-// 조립이 apps와 배포 기록을 읽어 꽂는다.
+// 다른 컴퓨터의 앱이면 `machine`과 `machineName`이 있다. 조립이 apps와 배포 기록을 읽어 꽂는다.
 export type AppAccess = {
   reached: boolean;
   slug: string;
   agent?: string;
+  machine?: string;
+  machineName?: string;
   skills: readonly string[];
   mayDeploy: boolean;
 };
 
-// Gate가 판정한 앱 command: 앱 id와 command 이름이다.
-export type GateJudged = { app: string; tool: string };
+// Gate가 판정한 앱 command: 앱 id, 다른 컴퓨터면 기계 id, command 이름이다.
+export type GateJudged = { app: string; tool: string; machine?: string };
 
 export type ApprovalsDeps = {
   appAccessOf(
     who: { agent: AgentId; workspace: Workspace | null },
     app: string,
+    machine?: string,
   ): Promise<Result<AppAccess>>;
   permissionRules(workspace: Workspace | null): PermissionRuleLayers;
   projectCommandPolicyOf?(
@@ -152,10 +155,10 @@ export function createApprovals(deps: ApprovalsDeps): ApprovalsService {
     ids: deps.ids,
   });
   const effects = new Map<string, AlwaysEffect>();
-  // session마다 Gate가 run으로 끝낸 `<tool call>\0<앱 id>\0<command>`다.
+  // session마다 Gate가 run으로 끝낸 `<tool call>\0<기계 id>\0<앱 id>\0<command>`다.
   const gateRuns = new Map<string, Set<string>>();
   const gateKey = (toolCall: string, judged: GateJudged) =>
-    `${toolCall}\0${judged.app}\0${judged.tool}`;
+    `${toolCall}\0${judged.machine ?? ""}\0${judged.app}\0${judged.tool}`;
   let customSessionEffect: SessionEffect | undefined;
 
   const applySessionEffect: SessionEffect = async (request, workspace) => {
@@ -180,7 +183,7 @@ export function createApprovals(deps: ApprovalsDeps): ApprovalsService {
     async judge(call, who) {
       let appAccess: AppAccess | null = null;
       if (call.kind === "app_tool") {
-        const loaded = await deps.appAccessOf(who, call.app);
+        const loaded = await deps.appAccessOf(who, call.app, call.machine);
         if (!loaded.ok) return loaded;
         appAccess = loaded.value;
       }

@@ -4,7 +4,6 @@ import {
   type ToolCallOutput,
 } from "../../../../protocol/apps/mod.ts";
 import type { AppCommand } from "../../../../protocol/apps/declaration/read.ts";
-import type { AssignmentEntry } from "../../../../protocol/approvals/mod.ts";
 import { missingSecretSentence } from "../../../../protocol/lophn-agent/input-request.ts";
 import type { ToolResult } from "../../../../protocol/lophn-agent/mod.ts";
 import type { CommandDoc } from "../../../../cli/commands/types.ts";
@@ -44,20 +43,6 @@ export type AppCommandEntry = {
   doc: CommandDoc;
 };
 
-// 다른 컴퓨터 앱의 할당이 이 command를 부르게 두는가. 앱을 할당하지 않았거나 command를 뺐으면 아니다. 줄은 `(machine, app)`이다.
-// 이 컴퓨터의 앱은 할당이 없다: 목록에 든 앱의 command는 모두 풀리고 부를 때 Gate가 배포를 본다.
-function remoteAssigned(
-  entries: readonly AssignmentEntry[],
-  machine: string,
-  app: string,
-  command: string,
-): boolean {
-  const entry = entries.find(
-    (one) => one.app === app && one.machine === machine,
-  );
-  return entry !== undefined && !entry.removed_tools.includes(command);
-}
-
 // 다른 기계의 command는 설명 앞에 그 컴퓨터를 적는다: 그 글은 그 컴퓨터가 낸 것이고 command도 거기서 돈다.
 function docOf(
   view: AppToolView,
@@ -75,10 +60,9 @@ function docOf(
   };
 }
 
-// 앱 ∩ 선언(∩ 다른 컴퓨터 앱 할당). 순서는 이 기계의 앱, 다른 기계의 앱 다음 앱, command 이름 순이다. 비공개 규칙은 views를 거른 쪽(`withPublicOnly`)이 한다.
+// 앱 ∩ 선언. 순서는 이 기계의 앱, 다른 기계의 앱 다음 앱, command 이름 순이다. 비공개 규칙은 views를 거른 쪽(`withPublicOnly`)이 한다.
 export function appCommandEntries(source: {
   views: readonly AppToolView[];
-  entries: readonly AssignmentEntry[];
   machines?: readonly MachineCandidate[];
 }): AppCommandEntry[] {
   const out: AppCommandEntry[] = [];
@@ -87,12 +71,6 @@ export function appCommandEntries(source: {
   for (const view of views) {
     const declared = [...view.tools].sort((a, b) => (a.name < b.name ? -1 : 1));
     for (const command of declared) {
-      if (
-        view.machine !== undefined &&
-        !remoteAssigned(source.entries, view.machine, view.app, command.name)
-      ) {
-        continue;
-      }
       out.push({
         app: view.app,
         appName: view.name,
@@ -110,7 +88,7 @@ export function appCommandEntries(source: {
   return out;
 }
 
-// 지금 부를 수 있는 앱 command와 `--on`이 기계를 고르는 명단, 할당했지만 지금 읽지 못한 다른 기계의 앱(꺼진 기계, 거절)이다.
+// 지금 부를 수 있는 앱 command와 `--on`이 기계를 고르는 명단, 배포됐지만 지금 읽지 못한 다른 기계의 앱(꺼진 기계, 거절)이다.
 export type AppCommands = {
   entries: readonly AppCommandEntry[];
   machines: readonly MachineCandidate[];
@@ -129,27 +107,22 @@ export const NO_APP_COMMANDS: AppCommands = {
 
 export function appCommands(source: {
   views: readonly AppToolView[];
-  entries: readonly AssignmentEntry[];
+  unreachable?: readonly {
+    machine: string;
+    name: string;
+  }[];
   machines: readonly MachineCandidate[];
 }): AppCommands {
   return {
     entries: appCommandEntries(source),
     machines: source.machines,
-    unreachable: source.entries.flatMap((entry) =>
-      source.views.some(
-        (view) => view.machine === entry.machine && view.app === entry.app,
-      )
-        ? []
-        : [
-            {
-              machine: entry.machine,
-              machineName:
-                source.machines.find((one) => one.machine === entry.machine)
-                  ?.name ?? entry.machine,
-              name: entry.name,
-            },
-          ],
-    ),
+    unreachable: (source.unreachable ?? []).map((gone) => ({
+      machine: gone.machine,
+      machineName:
+        source.machines.find((one) => one.machine === gone.machine)?.name ??
+        gone.machine,
+      name: gone.name,
+    })),
   };
 }
 
@@ -223,17 +196,14 @@ export function appCommandTool(entry: AppCommandEntry): ToolDefinition {
       if (!reply.ok) return reply;
       return ok(resultOf(appName, command, reply.value, machineName));
     },
-    // 묻기는 run-loop tool gate(배포되지 않은 앱을 묻는다), 막기는 core 호출 경로. 다른 기계의 앱은 묻는 판정이 없고(할당이 허락이다) 막기는 core가 넘기기 전에 한다.
-    ...(machine === null
-      ? {
-          gate: () => ({
-            kind: "app_tool" as const,
-            app,
-            tool: command.name,
-            effect: command.effect,
-          }),
-        }
-      : {}),
+    // 묻기는 run-loop tool gate(이 컴퓨터와 다른 컴퓨터 앱 모두 배포되지 않은 앱을 묻는다), 막기는 core 호출 경로가 한다.
+    gate: () => ({
+      kind: "app_tool" as const,
+      app,
+      ...(machine === null ? {} : { machine }),
+      tool: command.name,
+      effect: command.effect,
+    }),
   };
 }
 

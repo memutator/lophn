@@ -44,6 +44,7 @@ export const CHANGE_NAMES = [
   "memory_entries",
   "plugins",
   "plugin_values",
+  "remote_skills",
 ] as const;
 
 export type ChangeName = (typeof CHANGE_NAMES)[number];

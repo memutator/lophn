@@ -241,11 +241,34 @@ export type SkillSyncRow = SkillCopyResult & {
 // hook이 없는 harness의 폴더는 lophn이 쓴 앱 skill 사본만 지운다.
 // hook 상태를 못 읽은 폴더(`failed`)는 건드리지 않는다. 폴더를 같이 쓰는 harness는 하나라도 놓였으면 둔다.
 // lophn-agent skill은 hook과 상관없이 모든 harness skill 폴더에 늘 둔다.
+function withRemoteNote(
+  skillMd: string,
+  machine: string,
+  machineName?: string,
+): string {
+  const where = machineName ?? machine;
+  const note = `> This app runs on computer "${where}" (${machine}). Pass \`--on ${JSON.stringify(where)}\` (or \`--on ${machine}\`) when calling its commands.\n\n`;
+  const lines = skillMd.split("\n");
+  if (lines[0]?.replace(/\r$/, "") !== "---") return `${note}${skillMd}`;
+  const close = lines.findIndex(
+    (line, i) => i > 0 && line.replace(/\r$/, "") === "---",
+  );
+  if (close === -1) return `${note}${skillMd}`;
+  return `${lines.slice(0, close + 1).join("\n")}\n\n${note}${lines
+    .slice(close + 1)
+    .join("\n")
+    .replace(/^\n+/, "")}`;
+}
+
 export async function runHarnessSyncSkills(
   input: {
-    // `app`은 앱 id다. 배포 기록이 가리키는 앱이다.
-    skills: (SharedSkill & { app: string })[];
-    deployed: readonly { app: string; skill: string }[];
+    // `app`은 앱 id다. 다른 컴퓨터 앱이면 `machine`이 있다.
+    skills: (SharedSkill & {
+      app: string;
+      machine?: string;
+      machine_name?: string;
+    })[];
+    deployed: readonly { app: string; skill: string; machine?: string }[];
     adapters?: readonly HarnessAdapter[];
   },
   home: string,
@@ -271,11 +294,24 @@ export async function runHarnessSyncSkills(
     ]);
   }
   const named = new Set(
-    input.deployed.map((one) => `${one.app}\0${one.skill}`),
+    input.deployed.map(
+      (one) => `${one.machine ?? ""}\0${one.app}\0${one.skill}`,
+    ),
   );
-  const wanted = input.skills.filter((one) =>
-    named.has(`${one.app}\0${one.name}`),
-  );
+  const wanted = input.skills
+    .filter((one) => named.has(`${one.machine ?? ""}\0${one.app}\0${one.name}`))
+    .map((one) =>
+      one.machine === undefined
+        ? one
+        : {
+            ...one,
+            skill_md: withRemoteNote(
+              one.skill_md,
+              one.machine,
+              one.machine_name,
+            ),
+          },
+    );
   const rows: SkillSyncRow[] = [];
   for (const [skillDir, harnesses] of byDir) {
     const installed = harnesses.some((one) => one.hook === "unchanged");

@@ -156,12 +156,32 @@ export const HARNESS_COMMANDS: readonly LocalCommand[] = [
         entry?.chosen ?? entry?.default ?? [],
       );
       const deployed = parsed.success ? parsed.data : [];
-      // route 입력의 상한이다(앱 id). 앱의 public skill을 읽어 배포에 이름이 적힌 것만 둔다(runHarnessSyncSkills).
-      const slugs = [...new Set(deployed.map((one) => one.app))].slice(0, 64);
+      // route 입력의 상한이다(앱 id). 이 컴퓨터 앱과 다른 컴퓨터 앱(캐시)의 public skill을 함께 읽어 배포에 이름이 적힌 것만 둔다(runHarnessSyncSkills).
+      const localApps = [
+        ...new Set(
+          deployed
+            .filter((one) => one.machine === undefined)
+            .map((one) => one.app),
+        ),
+      ].slice(0, 64);
+      const remoteSeen = new Set<string>();
+      const remoteApps: { machine: string; app: string }[] = [];
+      for (const one of deployed) {
+        if (one.machine === undefined) continue;
+        const k = `${one.machine}\0${one.app}`;
+        if (remoteSeen.has(k)) continue;
+        remoteSeen.add(k);
+        remoteApps.push({ machine: one.machine, app: one.app });
+      }
       const read =
-        slugs.length === 0
+        localApps.length === 0 && remoteApps.length === 0
           ? { ok: true as const, value: { skills: [] } }
-          : await core.read(appSkills, { apps: slugs });
+          : await core.read(appSkills, {
+              apps: localApps,
+              ...(remoteApps.length === 0
+                ? {}
+                : { remote: remoteApps.slice(0, 64) as never }),
+            });
       if (!read.ok) return read;
       const done = await runHarnessSyncSkills(
         {

@@ -11,7 +11,6 @@ import {
 } from "../../../base/mod.ts";
 import type { Tracer } from "../../../base/telemetry/mod.ts";
 import {
-  assignmentGet,
   DEFAULT_LOCAL_TOOL_TRUST_SETTING,
   LOCAL_TOOL_TRUST_SETTING_KEY,
   localToolTrustSettingSchema,
@@ -123,18 +122,12 @@ function productToolkit(options: {
   return {
     ...createBuiltinToolkit(),
     definitions: options.definitions,
-    // 앱 command를 `lophn <slug> <command>`를 부를 때 푸는 재료. 배포와 다른 컴퓨터 앱 할당은 machine 자격의 loopback으로 읽는다.
+    // 앱 command를 `lophn <slug> <command>`를 부를 때 푸는 재료. 이 컴퓨터와 다른 컴퓨터 배포 모두 machine 자격의 loopback으로 읽는다.
     // 다른 앱의 비공개 command는 뺀다.
     appTool: withPublicOnly(
       createAppToolkit({
         machine: options.machine,
         deployments: (who) => deploymentsOf(options.machine, who),
-        async assignment(agent: AgentId) {
-          const read = await readOf(options.machine, assignmentGet, {
-            agent,
-          });
-          return read.ok ? ok(read.value.assignment) : read;
-        },
       }),
     ),
     ...(options.mcp === undefined ? {} : { mcp: options.mcp }),

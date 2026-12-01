@@ -1,0 +1,47 @@
+id: remote-skill-deploy
+version: 0.23.232
+title: 다른 컴퓨터 앱 할당(remote_apps)을 machine-aware skill 배포로 바꾸고, 원격 public 앱 command 호출을 terminal_input에서 분리한다
+modules:
+  - packages/protocol
+  - packages/cli
+  - packages/coding-agent
+  - packages/design
+  - packages/core/approvals
+  - packages/core/apps
+  - packages/core/lophn-agent
+  - packages/core/main
+  - packages/core/remote
+  - packages/shell/main
+  - packages/shell/renderer
+platform_note: none
+change: |
+  전: 이 컴퓨터 앱은 skill 배포(`deployed_skills`)로 전환되었지만, 다른 컴퓨터 앱은 여전히 agent 정의의 `remote_apps`와
+  `assignments/*` route·Grants 패널로 따로 할당했고, 받는 컴퓨터는 `apps/remote_call`에 `terminal_input`("Allow controlling this computer")
+  허락을 요구했다.
+
+  후:
+  - `deployed_skills` 항목을 `{ app, skill, machine? }`로 확장해 전역(`lophn-agent.extensions.deployed_skills`),
+    workspace(`extensions.json`), agent 정의(`deployed_skills`), harness(`coding-agent.deployed_skills`) 네 자리에서
+    이 컴퓨터와 다른 컴퓨터의 앱 skill을 같은 모델로 관리한다.
+  - 다른 컴퓨터의 active 앱 public skill을 link(`apps/skills`)로 읽어 `<data>/remote-skills/<machine>/<app>/`에 읽기 전용 캐시로 두고
+    (배포·거두기·재접속·상대 컴퓨터 앱 변경 때 갱신, 오프라인이면 기존 캐시 유지, file tool 쓰기 자기 보호), lophn agent와
+    coding agent harness 모두 원격 앱 skill을 읽고 `--on <computer>` 안내와 함께 쓸 수 있게 했다.
+  - `lophn skill deploy|undeploy|deployments`에 `--on <computer>`를 더하고(항상 이 컴퓨터 core의 `skills/*` route로 전달),
+    배포되지 않은 원격 앱 command 호출(`lophn <slug> <command> --on <computer>`)도 Gate(`once | session | always | reject`,
+    `always`는 해당 원격 앱 public skill을 workspace 층에 배포)를 거치게 했다. plugin contract 4.1.0(`app_tool` asked payload의
+    선택 `machine` 필드 추가, non-breaking).
+  - `remote_apps`와 `assignments/*`(`agent_assignments/get|set`, `packages/core/approvals/assignment/`, `GrantsPanel`)를 걷어내고,
+    기존 `agents/*.md`에서 `remote_apps`를 멱등하게 제거하는 data step `agents.drop-remote-apps`를 추가했다.
+  - Shell UI의 `DeployedSkills` / `DeploySkillMenu` / `OverviewTab`이 연결된 다른 컴퓨터의 public 앱 skill을 함께 보여주고
+    원격 배포 항목에 컴퓨터 이름을 표시하도록 고쳤다.
+  - 페어된 컴퓨터의 `public` 앱 command 호출(`apps/remote_call`)은 `terminal_input` 허락과 무관하게 허용하고,
+    `terminal_input`("Allow controlling this computer")은 터미널·설정·파일·browser page 같은 사람 원격 제어와
+    자동 앱 버전 설치에 한정하며 Settings/CLI 안내 문구를 실제 동작에 맞췄다.
+why: |
+  이 컴퓨터 앱은 skill 배포로, 다른 컴퓨터 앱은 `remote_apps` 할당으로 나뉘어 있던 이중 권한 모델을 하나로 합치고
+  (`access-simplify` Step 5), 다른 컴퓨터의 public 앱 command 호출이 터미널 원격 제어 스위치에 묶여 막히는 불필요한 마찰을 없앤다.
+decisions:
+  - text: 다른 컴퓨터 앱도 `deployed_skills`의 선택 `machine` 필드로 통합하고, `<data>/remote-skills/`에 읽기 전용 캐시를 두어 오프라인과 harness에서도 원격 skill을 쓴다.
+    by: person
+  - text: 페어된 컴퓨터 사이의 `public` 앱 command 호출은 `terminal_input` 허락 없이 허용하고, `terminal_input`은 사람 원격 제어와 자동 앱 설치에만 쓴다.
+    by: person

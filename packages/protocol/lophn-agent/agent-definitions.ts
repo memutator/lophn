@@ -34,7 +34,6 @@ import { agentIdSchema, workspaceSchema } from "./workspaces.ts";
 
 // 사람(editor)과 agent가 전역 agent 정의를 읽고 저장하는 route다. agent를 가리키는 것은 `AgentId`다.
 // - 정의는 파일 전체의 새 내용이다: 없는 칸은 지워진다. invalid_input의 details는 항목별 이유다.
-// - 할당은 approvals의 `assignmentGet`·`assignmentSet`이 맡는다.
 
 const writeErrors = [
   "invalid_input",
@@ -89,7 +88,7 @@ export type AgentDefinitionIssue = z.infer<typeof agentDefinitionIssueSchema>;
 
 // 정의 file 이름은 id이고 주소는 handle(만들 때 정해 바뀌지 않는다)이다. 정의는 전역이거나 `workspace` 하나에 범위가 있다.
 // agent 자격은 목록, 읽기, 만들기, 고치기만 한다. lophn의 avatar·handle을 바꾸거나 lophn을 지우면 `forbidden`이다.
-// 할당(`apps`, `remote_apps`, `permissions`), `mcp_servers`, `browser_profile`, `permission_mode`는 사람만 정하고 agent가 주면 core가 거절한다.
+// `mcp_servers`, `browser_profile`, `permission_mode`는 사람만 정하고 `deployed_skills`는 deploy 명령만 쓰며, agent가 주면 core가 거절한다.
 
 export const agentRowSchema = z.object({
   agent: agentIdSchema,

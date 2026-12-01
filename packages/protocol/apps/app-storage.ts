@@ -1,3 +1,4 @@
+import { machineIdSchema } from "../machine/mod.ts";
 import { appIdSchema } from "../projects/values.ts";
 
 // 앱 저장 자리 규칙. 앱의 자리는 `<data>/apps/<app>`이다.
@@ -64,4 +65,24 @@ export function appPreviewFolder(
 
 export function appDefaultSource(dataRoot: string, app: string): string {
   return `${appFolder(dataRoot, app)}/source`;
+}
+
+// 다른 컴퓨터 앱의 public skill 사본 캐시다: `<data>/remote-skills/<machine>/<app>/.lophn/skills/<name>/`.
+// lophn만 쓰고, 덮고, 지운다(읽기 전용).
+export function remoteSkillsFolder(dataRoot: string): string {
+  return `${dataRoot}/remote-skills`;
+}
+
+export function remoteAppSkillBundle(
+  dataRoot: string,
+  machine: string,
+  app: string,
+): string {
+  if (!machineIdSchema.safeParse(machine).success) {
+    throw new Error("invalid machine id");
+  }
+  if (!appIdSchema.safeParse(app).success) {
+    throw new Error("invalid app id");
+  }
+  return `${remoteSkillsFolder(dataRoot)}/${machine}/${app}`;
 }

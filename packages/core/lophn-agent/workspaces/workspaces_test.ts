@@ -116,7 +116,6 @@ const deps: OpenDeps = {
             runtime: "lophn" as const,
             defined: true,
             deployedSkills: [],
-            remoteApps: [],
             browserProfile: null,
           }
         : id === REVIEWER
@@ -131,7 +130,6 @@ const deps: OpenDeps = {
               runtime: "lophn" as const,
               defined: true,
               deployedSkills: [],
-              remoteApps: [],
               browserProfile: null,
             }
           : isLophn(id)
@@ -143,7 +141,6 @@ const deps: OpenDeps = {
                 runtime: "lophn" as const,
                 defined: true,
                 deployedSkills: [],
-                remoteApps: [],
                 browserProfile: null,
               }
             : null,
@@ -787,7 +784,6 @@ test("a built-in coding agent called into a project opens as a GUI tab member; H
                 runtime: "claude-code" as const,
                 defined: true,
                 deployedSkills: [],
-                remoteApps: [],
                 browserProfile: null,
               }
             : deps.agents.agent(id as never),
@@ -850,7 +846,6 @@ test("a built-in coding agent called into a project opens as a GUI tab member; H
                 open: "tab" as const,
                 defined: true,
                 deployedSkills: [],
-                remoteApps: [],
                 browserProfile: null,
               }
             : id === "agt_custom_bg"
@@ -862,7 +857,6 @@ test("a built-in coding agent called into a project opens as a GUI tab member; H
                   runtime: "antigravity" as const,
                   defined: true,
                   deployedSkills: [],
-                  remoteApps: [],
                   browserProfile: null,
                 }
               : coding.agents.agent(id as never),

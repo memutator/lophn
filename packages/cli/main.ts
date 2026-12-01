@@ -161,10 +161,12 @@ const ON_COMMANDS: readonly Command[] = COMMANDS.filter((command) => {
 const AGENT_ON_COMMANDS: readonly Command[] = ON_COMMANDS.filter(
   (command) => command.workspaces.length > 0,
 );
-const LOCAL_ON_COMMANDS: readonly Command[] = ON_COMMANDS.filter((command) =>
-  fieldsOf(command.input).some(
-    (field) => field.name === "on" && field.required,
-  ),
+const LOCAL_ON_COMMANDS: readonly Command[] = ON_COMMANDS.filter(
+  (command) =>
+    command.localOn === true ||
+    fieldsOf(command.input).some(
+      (field) => field.name === "on" && field.required,
+    ),
 );
 
 function coreCommandsOnly(): LophnError {

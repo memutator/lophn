@@ -131,18 +131,9 @@ function canonical(value: unknown): string {
   return JSON.stringify(value) ?? "undefined";
 }
 
-/** 할당 칸. Sees의 다른 컴퓨터 앱 할당이 바로 저장해 파일에 맞춘다. 이 칸의 차이는 편집이 아니다. */
-export const GRANT_FIELDS = ["remote_apps"] as const;
-
-const withoutGrants = (definition: AgentDraft): string => {
-  const rest: Record<string, unknown> = { ...definition };
-  for (const field of GRANT_FIELDS) delete rest[field];
-  return canonical(rest);
-};
-
 /** 읽거나 저장한 값에서 사람이 바꾼 것이 있는가. */
 export const isDirty = (ready: Ready): boolean =>
-  withoutGrants(ready.definition) !== withoutGrants(ready.base);
+  canonical(ready.definition) !== canonical(ready.base);
 
 /** 정의와 detail이 가르는 agent의 종류와 runtime. 탭마다 무엇을 보일지 정한다. */
 export interface AgentFacts {

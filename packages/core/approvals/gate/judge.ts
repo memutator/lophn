@@ -49,13 +49,15 @@ const DEFAULT_PROJECT_COMMAND_POLICY: ProjectCommandPolicy = {
 export type PermissionRequest = {
   readonly call: GateCall;
   readonly tool?: string;
-  // app_tool 호출의 앱이 이 session에 닿는지다. 닿으면(그 앱의 public skill이 배포돼 이 session이 받거나 앱 자기 workspace) 묻지 않는다.
+  // app_tool 호출의 앱이 이 session에 닿는지다. 닿으면(그 앱의 public skill이 배포돼 이 session이 받거나 이 컴퓨터 앱 자기 workspace) 묻지 않는다.
   // `skills`는 그 앱의 public skill 이름이고 비어 있으면 `always`(배포)를 열지 않는다. `mayDeploy`는 이 agent가 묻지 않고 배포할 수 있는가다.
   readonly appAccess?: {
     readonly reached: boolean;
     readonly slug: string;
     // 묻는 문장에 쓰는 agent의 보이는 이름. 모르면 "This agent"로 쓴다.
     readonly agent?: string;
+    readonly machine?: string;
+    readonly machineName?: string;
     readonly skills: readonly string[];
     readonly mayDeploy: boolean;
   } | null;
@@ -96,7 +98,13 @@ function nonShellRuleTargets(call: GateCall, homeDir?: string): string[] {
     case "file_write":
       return [...new Set([call.path, normalizePath(call.path, homeDir)])];
     case "app_tool":
-      return [`${call.app}/${call.tool}`, call.tool];
+      return call.machine === undefined
+        ? [`${call.app}/${call.tool}`, call.tool]
+        : [
+            `${call.machine}/${call.app}/${call.tool}`,
+            `${call.app}/${call.tool}`,
+            call.tool,
+          ];
     case "mcp_tool":
       return [`${call.server}/${call.tool}`];
     case "local_tool":
@@ -203,13 +211,16 @@ export function matchesSessionGrant(
             g.pattern === `${call.server}/*` ||
             g.pattern === `${call.server}/${call.tool}`),
       );
-    case "app_tool":
+    case "app_tool": {
+      const prefix =
+        call.machine === undefined ? call.app : `${call.machine}/${call.app}`;
       return grants.some(
         (g) =>
           g.category === "app_tool" &&
-          (g.pattern === `${call.app}/${call.tool}` ||
-            g.pattern === `${call.app}/*`),
+          (g.pattern === `${prefix}/${call.tool}` ||
+            g.pattern === `${prefix}/*`),
       );
+    }
     default:
       return false;
   }
@@ -913,20 +924,28 @@ export function evaluatePermission(
     if (access?.reached === true) return { kind: "run" };
     if (mode === "full" && context !== "unattended") return { kind: "run" };
     const slug = access?.slug ?? call.app;
+    const onWhere =
+      call.machine === undefined
+        ? ""
+        : ` on ${access?.machineName ?? call.machine}`;
+    const onFlag =
+      call.machine === undefined
+        ? ""
+        : ` --on ${access?.machineName ?? call.machine}`;
     // `always`는 그 앱의 public skill을 이 session의 workspace에 배포하는 일이라 배포할 skill이 있어야 연다.
     const deployable = (access?.skills.length ?? 0) > 0;
     // 사람이 없는 실행과 팀 자식에게 알리는 말은 그 agent가 실제로 할 수 있는 일이어야 한다.
     const hint = !deployable
-      ? `App ${slug} has no public skill, so there is nothing to deploy. The agent in the app's own workspace has to write one.`
+      ? `App ${slug}${onWhere} has no public skill, so there is nothing to deploy. The agent in the app's own workspace has to write one.`
       : access?.mayDeploy === true
-        ? `Deploy a skill of app ${slug} first (\`lophn skill deploy ${slug} <skill> --to workspace\`, \`--to agent:<handle>\` or \`--to global\`).`
-        : `This agent cannot deploy it. Ask the person to deploy a skill of app ${slug}, or to allow the call in a session they are in.`;
+        ? `Deploy a skill of app ${slug}${onWhere} first (\`lophn skill deploy ${slug} <skill>${onFlag} --to workspace\`, \`--to agent:<handle>\` or \`--to global\`).`
+        : `This agent cannot deploy it. Ask the person to deploy a skill of app ${slug}${onWhere}, or to allow the call in a session they are in.`;
     return finalizeContext(
       {
         kind: "ask",
         // 사람만 허락한다: 부모 agent가 팀 자식 대신 허락하면 사람 없이 앱이 돈다(배포 승인과 같다).
         personOnly: true,
-        reason: `${access?.agent ?? "This agent"} has no skill of ${slug}, so it asks before using it.`,
+        reason: `${access?.agent ?? "This agent"} has no skill of ${slug}${onWhere}, so it asks before using it.`,
         outside_rewind: call.effect !== "read",
         allowed_choices: deployable
           ? ["once", "session", "always", "reject"]
@@ -934,7 +953,8 @@ export function evaluatePermission(
         ...(deployable
           ? {
               alwaysPatterns: access!.skills.map(
-                (skill) => `the skill ${skill} of ${slug} for this workspace`,
+                (skill) =>
+                  `the skill ${skill} of ${slug}${onWhere} for this workspace`,
               ),
             }
           : {}),

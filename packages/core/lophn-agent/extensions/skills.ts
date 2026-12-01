@@ -3,6 +3,8 @@ import { err, ok, type Result } from "../../../base/mod.ts";
 import {
   type AgentWorkspace,
   BUILTIN_SKILLS,
+  REMOTE_SKILL_META_FILE,
+  remoteSkillMetaSchema,
   type WorkspaceKind,
   type SkillEntry as SkillRow,
   type SkillSource,
@@ -250,17 +252,19 @@ export type SkillSources = {
 
 export type WorkspaceSkills = { source: "project" | "app"; folder: string };
 
-// 할당한 앱이 active release로 내놓은 public skill이다. 목록(prompt, `/` 메뉴, 개수)에는 head면 되고, `skill.read`는 본문까지 든
-// SharedSkill을 쓴다.
+// 배포한 앱이 active release로 내놓은 public skill이다. 목록(prompt, `/` 메뉴, 개수)에는 head면 되고, `skill.read`는 본문까지 든
+// SharedSkill을 쓴다. 다른 컴퓨터의 앱이면 `machine`과 `machine_name`이 있다.
 export type SharedSkillHead = {
-  // 앱 id와 slug. slug 순이 같은 이름의 우선이다.
+  // 앱 id와 slug. 이 컴퓨터 앱이 먼저고, 같은 컴퓨터 안에서는 slug 순이 같은 이름의 우선이다.
   app: string;
+  machine?: string;
+  machine_name?: string;
   slug: string;
   name: string;
   description: string;
 };
 
-// core가 bundle에서 읽어 준 본문이다. 파일이 아니라 이 값이 곧 skill이다.
+// core가 bundle(또는 다른 컴퓨터 앱 캐시)에서 읽어 준 본문이다. 파일이 아니라 이 값이 곧 skill이다.
 export type SharedSkill = SharedSkillHead & {
   // frontmatter까지 든 SKILL.md 전체와 딸린 `.md` 파일이다.
   skill_md: string;
@@ -299,17 +303,30 @@ export function isSharedCompanion(file: string): boolean {
   );
 }
 
-// 받는 쪽이 쓰는 공유 skill이다. slug 순으로 같은 이름은 앞의 것만 남기고, 앱 자기 workspace에서는 그 앱의 `app` 층으로
-// 이미 보이므로 싣지 않는다.
+// 받는 쪽이 쓰는 공유 skill이다. 이 컴퓨터 앱을 먼저, 다음 다른 컴퓨터 앱(기계 id, slug 순)으로 두고 같은 이름은 앞의 것만 남긴다.
+// 앱 자기 workspace에서는 그 앱의 이 컴퓨터 `app` 층으로 이미 보이므로 이 컴퓨터 자기 앱의 공유 skill만 싣지 않는다.
 export function sharedFor<T extends SharedSkillHead>(
   shared: readonly T[],
   workspace: AgentWorkspace | null,
 ): T[] {
   const names = new Set<string>();
   return [...shared]
-    .sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0))
+    .sort((a, b) => {
+      const am = a.machine ?? "";
+      const bm = b.machine ?? "";
+      return (
+        (am < bm ? -1 : am > bm ? 1 : 0) ||
+        (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0)
+      );
+    })
     .filter((skill) => {
-      if (workspace?.kind === "app" && skill.app === workspace.id) return false;
+      if (
+        skill.machine === undefined &&
+        workspace?.kind === "app" &&
+        skill.app === workspace.id
+      ) {
+        return false;
+      }
       if (names.has(skill.name)) return false;
       names.add(skill.name);
       return true;
@@ -318,14 +335,17 @@ export function sharedFor<T extends SharedSkillHead>(
 
 // 공유 skill의 `bundle_path`다. 파일 위치가 아니라 이 값으로 snapshot이 본문을 찾는다.
 export function sharedPathOf(
-  skill: Pick<SharedSkillHead, "slug" | "name">,
+  skill: Pick<SharedSkillHead, "machine" | "slug" | "name">,
 ): string {
-  return `shared:${skill.slug}/${skill.name}`;
+  return skill.machine === undefined
+    ? `shared:${skill.slug}/${skill.name}`
+    : `shared:${skill.machine}/${skill.slug}/${skill.name}`;
 }
 
-// 한 앱의 active release bundle 사본과 그 선언의 public skill 이름이다(앱 module이 sql로 알려 준다).
+// 한 앱의 active release bundle 사본(또는 다른 컴퓨터 앱의 캐시 폴더)과 그 선언의 public skill 이름이다(앱 module이 알려 준다).
 export type SharedFolder = {
   app: string;
+  machine?: string;
   slug: string;
   bundle: string;
   names: readonly string[];
@@ -339,6 +359,29 @@ export function readSharedHeads(
 ): SharedSkillHead[] {
   const heads: SharedSkillHead[] = [];
   for (const folder of folders) {
+    let slug = folder.slug;
+    let machineName: string | undefined;
+    if (folder.machine !== undefined) {
+      const metaRead = attempt(() =>
+        files.read(
+          joinPath(folder.bundle, REMOTE_SKILL_META_FILE),
+          SKILL_BODY_MAX_BYTES,
+        ),
+      );
+      if (metaRead.ok && metaRead.value !== null && metaRead.value.complete) {
+        try {
+          const parsed = remoteSkillMetaSchema.safeParse(
+            JSON.parse(metaRead.value.text),
+          );
+          if (parsed.success) {
+            slug = parsed.data.slug;
+            machineName = parsed.data.machine_name;
+          }
+        } catch {
+          // 깨진 meta는 무시하고 폴더의 slug·기계 id를 그대로 쓴다.
+        }
+      }
+    }
     for (const name of folder.names) {
       const found = attempt(() => {
         const lophn = joinPath(folder.bundle, SHARED_ROOT_DIR);
@@ -355,11 +398,16 @@ export function readSharedHeads(
         return sharedManifestDescription(name, read.text);
       });
       if (found.ok && found.value !== null) {
+        const where = machineName ?? folder.machine;
+        const description =
+          where === undefined ? found.value : `(on ${where}) ${found.value}`;
         heads.push({
           app: folder.app,
-          slug: folder.slug,
+          ...(folder.machine === undefined ? {} : { machine: folder.machine }),
+          ...(machineName === undefined ? {} : { machine_name: machineName }),
+          slug,
           name,
-          description: found.value,
+          description: description.slice(0, SKILL_DESCRIPTION_MAX),
         });
       }
     }

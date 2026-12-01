@@ -59,6 +59,16 @@ export {
   type PhoneLink,
 } from "./phone-link.ts";
 export {
+  createRemoteSkillSync,
+  type FetchedRemoteSkill,
+  pruneRemoteSkillCache,
+  readCachedRemoteSkills,
+  readRemoteAppSkillMeta,
+  type RemoteSkillSync,
+  validateRemoteSkill,
+  writeRemoteAppSkillCache,
+} from "./remote-skills.ts";
+export {
   createRoster,
   type Roster,
   type RosterAdoptRow,

@@ -12,9 +12,8 @@ import type { AppToolCallPath } from "../ports.ts";
 
 type RemoteEntryDeps = {
   path: AppToolCallPath;
-  // 이 기계의 명단이 아는 기기의 종류와, 그 컴퓨터가 이 기계에서 터미널 입력을 허락받았는가.
+  // 이 기계의 명단이 아는 기기의 종류.
   kind(principal: string): "phone" | "computer" | null;
-  granted(principal: string): boolean;
   // 기기 id로 명단의 컴퓨터를 찾는다(기계 id는 컴퓨터마다 하나라고 보지 않는다).
   resolve(device: string): Result<MachineCandidate>;
   // 받은 call 처리가 자격 옆에 실은 요청한 쪽(frame의 `by`).
@@ -26,7 +25,7 @@ function forbidden(message: string): Result<never> {
 }
 
 // `apps/remote_call`: 다른 컴퓨터가 넘긴 앱 command를 이 기계의 앱 호출 경로로 돌린다. 판정은 이 기계의 자료로 한다: 부른 기기가 명단의
-// 컴퓨터이고 터미널 입력을 허락받았는가. command가 내놓은 것인가와 private은 호출 경로의 Gate가 본다. 요청한 쪽의 종류만 믿고
+// 컴퓨터인가(`terminal_input` 허락 여부와 무관하게 페어된 컴퓨터는 public command를 부를 수 있다). command가 내놓은 것인가와 private은 호출 경로의 Gate가 본다. 요청한 쪽의 종류만 믿고
 // name 같은 글은 믿지 않는다. 자격은 여기서 만든다: route로는 `remote` 자격이 생기지 않는다.
 export function remoteCallHandler(deps: RemoteEntryDeps): MemoryHandler {
   return (ctx, input) => {
@@ -43,11 +42,6 @@ export function remoteCallHandler(deps: RemoteEntryDeps): MemoryHandler {
     if (requester === undefined) {
       return Promise.resolve(
         forbidden("an app command comes from another computer's call"),
-      );
-    }
-    if (!deps.granted(principal)) {
-      return Promise.resolve(
-        forbidden("this computer has no terminal input grant here"),
       );
     }
     const computer = deps.resolve(principal.slice("device:".length));

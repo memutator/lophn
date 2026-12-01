@@ -1,7 +1,7 @@
 // agent 하나의 설정 화면. 저장된 agent와 새 agent(복제 포함)가 같은 화면을 쓴다.
 // 첫 탭 Overview가 정의를 네 묶음(Who · Runs on · Sees · Works how)으로 한 장에 보이고, 묶음마다 탭 하나가 그 칸을 고친다
-// (탭마다 파일 하나: tab-*.tsx). 앱 할당은 Sees 탭에 있고 바로 저장된다. 머리의 [Cancel]·[Save]는 어느 탭에서나 보인다.
-// source에서 agent를 읽어 form 값을 쥐고, 저장·삭제·이미지 올리기·grant 바꾸기를 source로 보낸다. 저장 실패·충돌 같은 알림은 그 탭 위쪽 toast다.
+// (탭마다 파일 하나: tab-*.tsx). 머리의 [Cancel]·[Save]는 어느 탭에서나 보인다.
+// source에서 agent를 읽어 form 값을 쥐고, 저장·삭제·이미지 올리기를 source로 보낸다. 저장 실패·충돌 같은 알림은 그 탭 위쪽 toast다.
 
 import type { MemoryPort } from "../memory-entries.tsx";
 import type { MessageKey } from "@lophn/i18n";
@@ -11,7 +11,6 @@ import { Tab, TabList, TabPanel, Tabs } from "@lophn/ui/navigation";
 import { Toast } from "@lophn/ui/overlay";
 import { Button } from "@lophn/ui/primitives";
 import { type ReactElement, useEffect, useRef, useState } from "react";
-import type { AssignmentEntry } from "../../../../../protocol/approvals/assignment.ts";
 import type { CleanUpMode } from "../../../../../protocol/base/follow-ups.ts";
 import {
   isLophn,
@@ -22,7 +21,7 @@ import { actionIcons } from "../../../icons/mod.ts";
 import { Avatar, type AvatarLook } from "../../../parts/avatar/avatar.tsx";
 import { useOpenHandoffSession } from "../../../shell/cascade-delete-confirm.tsx";
 import { codingFaceOf } from "../coding-face.ts";
-import type { AgentDraft, AgentsSource, GrantsView } from "../source.ts";
+import type { AgentDraft, AgentsSource } from "../source.ts";
 import type { DeployableList } from "../views.ts";
 import type { Face } from "../tab-state.ts";
 import { useAgentModels } from "../use-agent-models.ts";
@@ -32,7 +31,6 @@ import { copyDefinition, copyHandle } from "./duplicate.ts";
 import {
   type EditorTab,
   factsOf,
-  GRANT_FIELDS,
   GROUPS,
   isDirty,
   looseIssues,
@@ -40,8 +38,7 @@ import {
   tabOfIssue,
 } from "./editor-model.ts";
 import { Issues } from "./form-kit.tsx";
-import { GrantsPanel } from "./grants-panel.tsx";
-import { type AppNames, OverviewTab } from "./tab-overview.tsx";
+import { OverviewTab } from "./tab-overview.tsx";
 import { RunsTab } from "./tab-runs.tsx";
 import { SeesTab } from "./tab-sees.tsx";
 import { WhoTab } from "./tab-who.tsx";
@@ -62,8 +59,6 @@ export type AgentEditorSource = Pick<
   | "userModels"
   | "saveModelInfo"
   | "removeModelInfo"
-  | "grants"
-  | "setGrants"
   | "deployable"
   | "signInMcp"
   | "cancelMcpSignIn"
@@ -113,11 +108,6 @@ type Loaded =
   | { readonly kind: "failed" }
   | Ready;
 
-type GrantsLoaded =
-  | { readonly kind: "loading" }
-  | { readonly kind: "failed" }
-  | { readonly kind: "ready"; readonly view: GrantsView };
-
 interface Notice {
   readonly title: MessageKey;
   readonly body: MessageKey;
@@ -161,14 +151,9 @@ export function AgentEditor(props: AgentEditorProps): ReactElement {
   const openHandoff = useOpenHandoffSession();
   const [tab, setTab] = useState<EditorTab>("overview");
   const [notice, setNotice] = useState<Notice | null>(null);
-  const [grants, setGrants] = useState<GrantsLoaded>({ kind: "loading" });
   // 배포할 수 있는 앱 skill. 읽는 중이거나 읽지 못했으면 null이다.
   const [deployable, setDeployable] = useState<DeployableList | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [grantsAttempt, setGrantsAttempt] = useState(0);
-  // 저장은 한 줄로 이어 보낸다. 앞 저장이 끝나기 전에 다음 변화를 보내면 옛 revision이라 conflict가 난다.
-  const saving = useRef<Promise<void>>(Promise.resolve());
-  const revision = useRef(0);
   // 이 화면이 시작해 아직 callback을 기다리는 MCP 로그인이다.
   const [signingIn, setSigningIn] = useState<readonly string[]>([]);
   // 탭을 떠났다 돌아왔으면 읽지 않고 그 편집에서 이어 간다. 한 번만 쓴다.
@@ -256,26 +241,6 @@ export function AgentEditor(props: AgentEditorProps): ReactElement {
       copyOf: { name, imageDropped: copied.imageDropped },
     };
   }
-
-  // 할당은 Overview와 Sees가 보인다. 저장된 agent를 열 때 읽는다(새 agent는 만들기 전에는 붙일 수 없다).
-  useEffect(() => {
-    if (agent === null) return;
-    let live = true;
-    setGrants({ kind: "loading" });
-    void source.grants(workspace, agent).then((result) => {
-      if (live) {
-        if (result.ok) revision.current = result.value.revision;
-        setGrants(
-          result.ok
-            ? { kind: "ready", view: result.value }
-            : { kind: "failed" },
-        );
-      }
-    });
-    return () => {
-      live = false;
-    };
-  }, [source, workspace, agent, attempt, grantsAttempt]);
 
   useEffect(() => {
     let live = true;
@@ -510,66 +475,6 @@ export function AgentEditor(props: AgentEditorProps): ReactElement {
       });
   };
 
-  // 다른 컴퓨터 앱 할당은 정의 파일의 remote_apps라 할당 저장이 파일 hash를 바꾼다. 들고 있는 hash와 그 칸들을 파일에 맞춰,
-  // 이어지는 정의 저장이 conflict가 되거나 방금 바꾼 할당을 옛 값으로 덮지 않게 한다. 편집 중인 다른 칸은 그대로 둔다.
-  const syncGrantsFile = async (assignment: string) => {
-    const read = await source.readAgent(workspace, assignment);
-    if (!read.ok) return;
-    const stored = read.value.definition as unknown as Record<string, unknown>;
-    const merge = (draft: AgentDraft) => {
-      const next: Record<string, unknown> = { ...draft };
-      for (const field of GRANT_FIELDS) {
-        if (stored[field] === undefined) delete next[field];
-        else next[field] = stored[field];
-      }
-      return next as unknown as AgentDraft;
-    };
-    setState((current) => {
-      if (current.kind !== "ready") return current;
-      return {
-        ...current,
-        detail: { ...current.detail, hash: read.value.hash },
-        base: merge(current.base),
-        definition: merge(current.definition),
-      };
-    });
-  };
-
-  // Grants의 변화는 바로 저장한다. 저장하지 못하면(다른 창이 먼저 고쳐 conflict인 때도) 다시 읽어 맞춘다.
-  const changeGrants = (entries: readonly AssignmentEntry[]) => {
-    if (grants.kind !== "ready" || detail.assignment === null) return;
-    const assignment = detail.assignment;
-    const before = grants.view;
-    setGrants({ kind: "ready", view: { ...before, entries } });
-    saving.current = saving.current.then(async () => {
-      const result = await source.setGrants(
-        workspace,
-        assignment,
-        entries,
-        revision.current,
-      );
-      if (result.ok) {
-        revision.current = result.value.revision;
-        await syncGrantsFile(assignment);
-        return;
-      }
-      const fresh = await source.grants(workspace, assignment);
-      if (fresh.ok) revision.current = fresh.value.revision;
-      setGrants(
-        fresh.ok
-          ? { kind: "ready", view: fresh.value }
-          : {
-              kind: "ready",
-              view: before,
-            },
-      );
-      setNotice({
-        title: "agents.title.change-failed",
-        body: "project-workspace.notice.agents-change-failed",
-      });
-    });
-  };
-
   const form = {
     detail,
     definition,
@@ -582,38 +487,6 @@ export function AgentEditor(props: AgentEditorProps): ReactElement {
     detail.assignment === null
       ? ""
       : source.imageSrc(workspace, detail.assignment, image);
-  // Overview의 다른 컴퓨터 앱 줄: 저장된 이름이다.
-  const appNames: AppNames =
-    detail.assignment === null || grants.kind === "loading"
-      ? { state: detail.assignment === null ? "none" : "loading" }
-      : grants.kind === "failed"
-        ? { state: "failed" }
-        : {
-            state: "ready",
-            remote: grants.view.entries.map((entry) => entry.name),
-          };
-  const copiedApps =
-    (definition as { remote_apps?: readonly unknown[] }).remote_apps?.length ??
-    0;
-  const apps = fresh ? (
-    <p className={styles.note}>
-      {copiedApps === 0
-        ? t("agents.notice.grants-after-create")
-        : t("agents.notice.copy-apps", { count: copiedApps })}
-    </p>
-  ) : grants.kind === "loading" ? (
-    <EditorLoading />
-  ) : grants.kind === "failed" ? (
-    <ErrorState
-      target={t("agents.label.grants-target")}
-      onRetry={() => setGrantsAttempt((count) => count + 1)}
-    />
-  ) : (
-    <>
-      <GrantsPanel entries={grants.view.entries} onChange={changeGrants} />
-      <p className={styles.note}>{t("agents.notice.grants-apply-now")}</p>
-    </>
-  );
 
   return (
     <div className={styles.page} data-agent-editor="ready">
@@ -692,7 +565,6 @@ export function AgentEditor(props: AgentEditorProps): ReactElement {
             face={shownAvatar}
             name={name}
             models={models}
-            apps={appNames}
             deployable={deployable}
             copyOf={state.copyOf}
             onEdit={setTab}
@@ -721,7 +593,6 @@ export function AgentEditor(props: AgentEditorProps): ReactElement {
           <SeesTab
             {...form}
             facts={facts}
-            apps={apps}
             deployable={deployable}
             onSignIn={signIn}
             onCancelSignIn={cancelSignIn}

@@ -9,7 +9,6 @@ import {
   acpWidgetRead,
 } from "../acp/routes.ts";
 import { alwaysOnSet, alwaysOnStatus } from "../always-on/mod.ts";
-import { assignmentGet } from "../approvals/assignment.ts";
 import {
   sessionGrantRevoke,
   sessionPermissionsRead,
@@ -40,7 +39,7 @@ import { appInvocation, appInvocations } from "../apps/calls/invocation.ts";
 import { appRemoteCall } from "../apps/calls/remote.ts";
 import { appRewindPlan } from "../apps/calls/rewind.ts";
 import { appScreenFile } from "../apps/calls/screen.ts";
-import { appIcon, appTools } from "../apps/declaration/read.ts";
+import { appIcon, appSkills, appTools } from "../apps/declaration/read.ts";
 import { appGrantsList } from "../apps/grants.ts";
 import {
   noticeDismiss,
@@ -419,7 +418,6 @@ export const REMOTE_ALLOWED_ROUTES = [
   activateProviderCredential,
   harnessAccountList,
   useHarnessAccount,
-  assignmentGet,
   turnRead,
   turnList,
   turnBodyView,
@@ -517,7 +515,7 @@ export const REMOTE_ALLOWED_ROUTES = [
   sourceControlBranches,
   sourceControlIgnored,
   sourceControlFileAt,
-  // 다른 컴퓨터가 넘긴 앱 command의 입구. 허락받은 컴퓨터만 core가 받는다(`by` 없는 폰은 forbidden)
+  // 다른 컴퓨터가 넘긴 앱 command의 입구. 명단의 컴퓨터가 부른다(`by` 없는 폰은 forbidden)
   appRemoteCall,
   // 다른 컴퓨터의 agent가 보낸 mail의 입구. 명단의 컴퓨터만 받는다(handler가 본다. 폰은 forbidden)
   a2aMail,
@@ -529,6 +527,7 @@ export const REMOTE_ALLOWED_ROUTES = [
   appInvocations,
   appInvocation,
   appTools,
+  appSkills,
   appRuntime,
   appLogs,
   releasesListRecords,
@@ -718,12 +717,13 @@ export const REMOTE_PERSON_ROUTES = [
 ] as const;
 
 // 다른 컴퓨터의 agent와 앱이 요청한 call이 받는 기계에서 닿는 route다(scope가 아니라 거르기용이다. 모두 REMOTE_ALLOWED_ROUTES에도 있다):
-// 앱 목록과 그 command 목록(`machines/app_tools`가 읽는다)과 앱 command 입구, mail 입구, 부를 수 있는 명함(`machines/agents`가
+// 앱 목록과 그 command·public skill 목록(`machines/app_tools`·skill 배포가 읽는다)과 앱 command 입구, mail 입구, 부를 수 있는 명함(`machines/agents`가
 // 읽는다). 사람의 route와 확인이 필요한 command는 이 밖이다.
 export const REMOTE_AGENT_ROUTES = [
   appList,
   appGet,
   appTools,
+  appSkills,
   appRemoteCall,
   a2aMail,
   a2aAgents,
@@ -731,8 +731,8 @@ export const REMOTE_AGENT_ROUTES = [
 
 // 컴퓨터가 요청한 쪽(`by`) 없이 보내는 frame은 그 컴퓨터의 core가 스스로 하는 일이다(사람이나 agent가 시킨 것이 아니다). 받는 기계는 이 목록
 // 하나만 연다. 컴퓨터의 `by` 없는 call이 이 밖이면 `invalid_input`이고, `by`가 있는 call은 이 목록 때문에 더 받는 것이 없다.
-// 지금은 폴더로 나르는 file의 pull과 push(`carry/*`)다.
-export const REMOTE_CORE_ROUTES = [...CARRY_ROUTES] as const;
+// 폴더로 나르는 file의 pull과 push(`carry/*`)와 다른 컴퓨터 앱의 public skill 사본 받기(`apps/skills`)다.
+export const REMOTE_CORE_ROUTES = [...CARRY_ROUTES, appSkills] as const;
 
 // 명단의 다른 컴퓨터의 core 자신만(kind computer, `by` 없이) 부르는 route다. 위 두 목록과 달리 폰, 그 컴퓨터의 화면·터미널·agent·앱
 // 요청은 받지 않는다(`forbidden`). 기기 자격의 scope에는 들지만 REMOTE_ALLOWED_ROUTES에 두지 않아 폰의 목록에 없다. handler도 부른 쪽이

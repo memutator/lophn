@@ -57,9 +57,6 @@ files:
       - team-child-approval-to-parent:parent-allowed
       - team-child-approval-to-parent:parent-ended
 
-  - path: packages/core/approvals/assignment/commands_test.ts
-    covers: [assignment-set:forbidden]
-
   - path: packages/core/approvals/gate/judge_test.ts
     covers:
       - tool-gate-check:run
@@ -1243,6 +1240,10 @@ files:
       - phone-link:timeout
       - phone-link:response-dropped
     note: "메모리 전송으로 실제 connectRemote client 둘을 core host와 link에 붙인다. 기기 표·자격·call·timer만 가짜다. 요청이 지정한 기기의 연결로만 가는지, 적지 않은 kind를 보내지 않는지, 모르는 id·다른 기기·deadline 뒤의 response를 버리는지, 기다리는 사이 닫힘을 본다"
+
+  - path: packages/core/remote/remote-skills_test.ts
+    covers: []
+    note: "다른 컴퓨터 앱의 public skill 사본 검증(경로 탈출·비-markdown 거절), `<data>/remote-skills/` 캐시 쓰기·읽기·정리 단위 테스트"
 
   - path: packages/core/remote/call_test.ts
     covers: [remote-connection:call-forbidden, remote-connection:call-confirmed, decision-handle-consume:consumed, core-machines-call:no-shell-capability, core-machines-call:this-computer, core-machines-watch:no-shell-capability, core-machines-app-tools:ok, secret-put:device-vault-refused, browser-vault-exchange:forbidden]

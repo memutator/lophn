@@ -3,6 +3,8 @@ import { withReadCommon } from "../base/envelope.ts";
 import { idSchema } from "../base/ids.ts";
 import { defineMemory, defineRead } from "../base/route.ts";
 import { declareSetting } from "../config/declaration.ts";
+import { machineIdSchema } from "../machine/mod.ts";
+import { machineRefSchema } from "../machine/requester.ts";
 import { appIdSchema, slugSchema } from "../projects/values.ts";
 import type { WorkspaceKind } from "./workspaces.ts";
 
@@ -15,14 +17,29 @@ export const skillNameSchema = z
 export const SKILLS_OFF_MAX = 256;
 
 // 배포 기록 하나: 앱(id)의 public skill 하나를 이 자리에 배포했다. 앱은 id로 가리킨다: 지운 앱의 기록이 같은 slug의 새 앱에 닿지 않게 한다(id는
-// 다시 쓰지 않는다). 명령과 화면은 slug를 받고 보이고, 기록으로 옮기는 것은 가장자리의 일이다. 자리는 전역 설정, workspace `extensions.json`, agent 정의의
-// `deployed_skills`, harness 설정이고 앞의 셋은 MCP·`skills_off`와 같다. skill 본문은 층에 복사하지 않는다: 앱의 active release bundle이 봉한 사본이고 기록은 그것을 가리킨다.
+// 다시 쓰지 않는다). `machine`이 있으면 다른 컴퓨터의 앱이고, skill 사본은 link로 받아 `<data>/remote-skills/`에 둔다. 명령과 화면은 slug와 컴퓨터 이름을
+// 받고 보이고, 기록으로 옮기는 것은 가장자리의 일이다. 자리는 전역 설정, workspace `extensions.json`, agent 정의의 `deployed_skills`, harness 설정이고
+// 앞의 셋은 MCP·`skills_off`와 같다. 이 컴퓨터 앱의 skill 본문은 층에 복사하지 않는다: 앱의 active release bundle이 봉한 사본이고 기록은 그것을 가리킨다.
 export const skillDeploymentSchema = z.strictObject({
   app: appIdSchema,
   skill: skillNameSchema,
+  machine: machineIdSchema.optional(),
 });
 export type SkillDeployment = z.infer<typeof skillDeploymentSchema>;
-// coding agent(터미널의 harness)에게 배포한 앱 skill의 설정 key다. 값은 lophn agent의 세 층과 같은 `{app, skill}` 목록이고 harness는 넷째 자리다.
+
+// 다른 컴퓨터 앱의 public skill 사본 캐시 메타 파일(`<data>/remote-skills/<machine>/<app>/meta.json`).
+export const REMOTE_SKILL_META_FILE = "meta.json";
+export const remoteSkillMetaSchema = z.strictObject({
+  machine: machineIdSchema,
+  machine_name: z.string().min(1).max(64).optional(),
+  app: appIdSchema,
+  slug: slugSchema,
+  release: idSchema("rel"),
+  skills: z.array(z.string().min(1).max(64)),
+  updated_at: z.string().min(1),
+});
+export type RemoteSkillMeta = z.infer<typeof remoteSkillMetaSchema>;
+// coding agent(터미널의 harness)에게 배포한 앱 skill의 설정 key다. 값은 lophn agent의 세 층과 같은 `{app, skill, machine?}` 목록이고 harness는 넷째 자리다.
 // 사본은 `lophn harness sync-skills`가 harness의 skill 폴더에 쓴다. 바꾸는 길은 Settings › Coding agents와 `lophn skill deploy --to harness`다.
 export const CODING_DEPLOYED_SKILLS_SETTING_KEY =
   "coding-agent.deployed_skills";
@@ -32,8 +49,11 @@ export const deployedSkillsSchema = z
   .max(DEPLOYED_SKILLS_MAX)
   .refine(
     (entries) =>
-      new Set(entries.map((entry) => `${entry.app}/${entry.skill}`)).size ===
-      entries.length,
+      new Set(
+        entries.map(
+          (entry) => `${entry.machine ?? ""}/${entry.app}/${entry.skill}`,
+        ),
+      ).size === entries.length,
     { message: "duplicate deployed skill" },
   );
 
@@ -284,13 +304,15 @@ export const skillsCheck = defineMemory({
   ],
 });
 
-// `lophn skill deploy|undeploy|deployments`. 배포는 앱의 public skill 하나를 층 하나에 기록하는 일이다. `to`는 `global`, `workspace`(부른
-// session의 workspace), `workspace:<project 이름·id, 앱 slug·id, home>`, `agent:<handle>`이다. 사람은 모두 하고, agent는 자기 앱 workspace의 앱
-// skill과 Home lophn이면 묻지 않고 한다. 그 밖의 agent는 사람에게 묻고(`tool_call`이 그 카드를 연다) 사람이 없는 실행은 거절한다.
+// `lophn skill deploy|undeploy|deployments`. 배포는 앱의 public skill 하나를 층 하나에 기록하는 일이다. `to`는 `global`, `harness`, `workspace`(부른
+// session의 workspace), `workspace:<project 이름·id, 앱 slug·id, home>`, `agent:<handle>`이다. `on`을 주면 다른 컴퓨터의 앱을 이 컴퓨터의 자리에
+// 배포한다. 사람은 모두 하고, agent는 자기 앱 workspace의 이 컴퓨터 앱 skill과 Home lophn이면 묻지 않고 한다. 그 밖의 agent와 harness는 사람에게 묻고
+// (`tool_call`이 그 카드를 연다) 사람이 없는 실행은 거절한다.
 const deployTargetInput = {
   app: slugSchema,
   skill: skillNameSchema,
   to: z.string().min(1).max(200),
+  on: machineRefSchema.optional(),
   tool_call: idSchema("tcl").optional(),
 };
 const deployErrors = [
@@ -325,6 +347,9 @@ const deploymentRowSchema = z.object({
   // 앱 slug다. 앱이 이미 없으면 기록의 id다.
   app: z.string().min(1),
   skill: skillNameSchema,
+  // 다른 컴퓨터의 앱이면 그 컴퓨터의 이름(명단에 없으면 id)과 id다. 이 컴퓨터의 앱이면 없다.
+  machine: z.string().min(1).optional(),
+  machine_id: machineIdSchema.optional(),
   layer: z.enum(["global", "harness", "workspace", "agent"]),
   // workspace 층이면 그 workspace의 이름이고(project 이름, 앱 slug, `home`), agent 층이면 handle이다. 전역과 harness는 없다.
   at: z.string().nullable(),
@@ -340,7 +365,10 @@ export const skillsDeployments = defineMemory({
   resource: "skills",
   method: "deployments",
   name: "ListSkillDeployments",
-  input: z.strictObject({ app: slugSchema.optional() }),
+  input: z.strictObject({
+    app: slugSchema.optional(),
+    on: machineRefSchema.optional(),
+  }),
   output: z.object({
     deployments: z.array(deploymentRowSchema),
     // 자기 앱을 물은 앱 session에게: 다른 자리 중 그 skill을 받는 곳의 수(이름은 없다).

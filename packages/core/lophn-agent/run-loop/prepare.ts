@@ -68,7 +68,7 @@ import {
 import type { AppToolkit, RemoteMemo } from "../tools/app-toolkit.ts";
 import { dispatchTarget } from "../tools/dispatch.ts";
 import { commandTools } from "../tools/lophn/command-tool.ts";
-import { appWordOf, resolveAppCall } from "../tools/lophn/resolve.ts";
+import { appCallTargetOf, resolveAppCall } from "../tools/lophn/resolve.ts";
 import {
   type AppCommandLookup,
   describeLophn,
@@ -661,8 +661,8 @@ export function createTurnPreparer(deps: PreparerDeps): TurnPreparer {
     const who = { agent: session.agent, workspace: session.workspace };
     // 다른 컴퓨터의 목록은 한 turn에 한 번만 읽는다.
     const remoteMemo: RemoteMemo = {};
-    const apps: AppCommandLookup = async (slug) => {
-      const loaded = await toolkit.appTool?.load(who, remoteMemo, slug);
+    const apps: AppCommandLookup = async (slug, on) => {
+      const loaded = await toolkit.appTool?.load(who, remoteMemo, slug, on);
       return loaded?.ok ? appCommands(loaded.value) : NO_APP_COMMANDS;
     };
     // `lophn` tool이 명령으로 풀리는 호출을 실행할 정의도 여기 든다. model에 보이는 tools[]에는 없고 이 session의 workspace 종류가
@@ -697,9 +697,9 @@ export function createTurnPreparer(deps: PreparerDeps): TurnPreparer {
       const target = dispatchTarget(name, input);
       if (target.name !== LOPHN_TOOL_NAME) return target;
       // 내장 명령은 앱 목록을 읽지 않는다.
-      const slug = appWordOf(input);
-      if (slug === undefined) return target;
-      const found = await apps(slug);
+      const callTarget = appCallTargetOf(input);
+      if (callTarget === undefined) return target;
+      const found = await apps(callTarget.slug, callTarget.on);
       const hit = resolveAppCall(input, found.entries, found.machines);
       if (hit === undefined) return target;
       const definition = appCommandTool(hit.entry);

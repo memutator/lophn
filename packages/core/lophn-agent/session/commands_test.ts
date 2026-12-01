@@ -104,7 +104,6 @@ function makeOpenDeps(defaultMode: PermissionMode = "workspace"): OpenDeps {
             runtime: "lophn",
             defined: true,
             deployedSkills: [],
-            remoteApps: [],
             browserProfile: null,
           };
         }
@@ -118,7 +117,6 @@ function makeOpenDeps(defaultMode: PermissionMode = "workspace"): OpenDeps {
             runtime: "lophn",
             defined: true,
             deployedSkills: [],
-            remoteApps: [],
             browserProfile: null,
           };
         }
@@ -131,7 +129,6 @@ function makeOpenDeps(defaultMode: PermissionMode = "workspace"): OpenDeps {
             runtime: "lophn",
             defined: true,
             deployedSkills: [],
-            remoteApps: [],
             browserProfile: null,
           };
         }

@@ -1,7 +1,4 @@
-import {
-  assignmentGet,
-  toolGateCheck,
-} from "../../../protocol/approvals/mod.ts";
+import { toolGateCheck } from "../../../protocol/approvals/mod.ts";
 import {
   appSkills,
   appTools,
@@ -135,18 +132,17 @@ export const RUNTIME_MACHINE_ROUTES = [
   // "Summarize from here"의 요약 요청을 가져가고 끝난 요약 call을 돌려준다.
   takeRewindSummaryRequest,
   finishRewindSummary,
-  // tool의 정의 재료(활성 release 선언과 다른 컴퓨터 앱 할당)를 읽는다. `lophn <slug> <command>`가 slug를 앱으로 풀 때 활성 앱 목록도 읽는다.
+  // tool의 정의 재료(활성 release 선언)를 읽는다. `lophn <slug> <command>`가 slug를 앱으로 풀 때 활성 앱 목록도 읽는다.
   appTools,
   appList,
   // 배포 기록이 가리킨 앱의 public skill(공유 skill). turn마다 읽는다.
   appSkills,
   appGet,
-  assignmentGet,
   // session 첫 turn에 prompt로 싣는 memory 항목과, 항목 글 안 id의 지금 이름(app은 appGet, project, agent)을 읽는다.
   memoryList,
   projectApi.get,
   agentList,
-  // 할당한 다른 기계의 앱의 command 목록. 이 route가 없으면 turn이 `configuration_unavailable`로 끝난다.
+  // 배포했거나 호출하려는 다른 기계의 앱 command 목록. 이 route가 없으면 turn이 `configuration_unavailable`로 끝난다.
   machinesAppTools,
   // confirm 재검사의 프로세스 nonce. agent credential은 turn이 running일 때만 있다.
   appRuntime,

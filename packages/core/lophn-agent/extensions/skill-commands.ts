@@ -5,6 +5,7 @@ import { parseActor } from "../../../protocol/base/mod.ts";
 import {
   type AgentId,
   type AgentWorkspace,
+  REMOTE_SKILL_META_FILE,
   type SkillDeployment,
   skillsCheck,
   skillsList,
@@ -199,6 +200,24 @@ export async function readSkillSourcesSnapshot(
   if (sources.workspaceData != null) await scanContainer(sources.workspaceData);
 
   for (const folder of sharedFolders) {
+    if (folder.machine !== undefined) {
+      const metaPath = joinPath(folder.bundle, REMOTE_SKILL_META_FILE);
+      const metaKey = normalizeKey(metaPath);
+      if (!kinds.has(metaKey)) {
+        const info = await lstatInfo(metaPath).catch(() => null);
+        if (info !== null) {
+          kinds.set(metaKey, info.kind);
+          if (info.kind === "file") {
+            const read = await readBoundedText(
+              metaPath,
+              info.size,
+              SKILL_BODY_MAX_BYTES,
+            ).catch(() => null);
+            if (read !== null) reads.set(metaKey, read);
+          }
+        }
+      }
+    }
     const lophn = joinPath(folder.bundle, SHARED_ROOT_DIR);
     const skills = joinPath(folder.bundle, SHARED_SKILLS_DIR);
     for (const p of [lophn, skills]) {

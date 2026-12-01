@@ -3,7 +3,6 @@
 // 순서대로 calls에 남긴다. 실제 core의 거절(항목별 이유·conflict)은 failNext…로 세운다.
 
 import type { HarnessCatalogView } from "../../../../protocol/acp/harness-catalog.ts";
-import type { AssignmentEntry } from "../../../../protocol/approvals/assignment.ts";
 import type { GuiHarness } from "../../../../protocol/coding-agent/gui-harness.ts";
 import type { AgentDefinitionIssue } from "../../../../protocol/lophn-agent/agent-definitions.ts";
 import { isHarnessRuntime } from "../../../../protocol/lophn-agent/agent-values.ts";
@@ -40,7 +39,6 @@ import {
   EVAL_ANALYST_ID,
   FAKE_AGENTS,
   FAKE_CODING_CHOICES,
-  FAKE_GRANTS,
   FAKE_HARNESS_CATALOGS,
   GLOBAL_MCP,
   GLOBAL_MODEL,
@@ -64,7 +62,6 @@ import type {
   AgentsOverview,
   AgentsSource,
   CodingChoices,
-  GrantsView,
   ModelsView,
   SaveInput,
   SaveResult,
@@ -93,7 +90,6 @@ export {
   EVAL_ANALYST_ID,
   EXPERIMENT_PLANNER_ID,
   FAKE_AGENTS,
-  FAKE_GRANTS,
   GLOBAL_LOPHN_MD,
   GLOBAL_MCP,
   GLOBAL_MODEL,
@@ -134,12 +130,6 @@ type FakeCall =
       name: string;
       workspace: McpOwnerWorkspace | null;
       agent: string | null;
-    }
-  | {
-      method: "setGrants";
-      assignment: string;
-      entries: readonly AssignmentEntry[];
-      revision: number;
     }
   | { method: "setShown"; items: readonly ShownModel[] }
   | { method: "refreshModels"; provider: string }
@@ -339,16 +329,11 @@ export function createFakeAgentsSource(
       hash: nextHash(),
     });
   }
-  const grants = new Map<string, readonly AssignmentEntry[]>(
-    Object.entries(FAKE_GRANTS),
-  );
-  const grantRevisions = new Map<string, number>();
   // workspace마다 lophn이 하나 있다. project의 것은 처음부터 있고 나머지는 그 정의를 본떠 처음 볼 때 만든다.
   const ensureLophn = (key: string) => {
     if (stored.has(key)) return;
     const model = stored.get(PROJECT_LOPHN_ID)!;
     stored.set(key, { ...model, hash: nextHash() });
-    grants.set(key, grants.get(PROJECT_LOPHN_ID) ?? []);
   };
   let customListed = options.customListed ?? true;
   // workspace마다 같은 층을 갖는다: 지침 파일(쓸 때마다 hash가 바뀌어 옛 hash로 쓰면 conflict다), model, 끈 skill, 끈 MCP server.
@@ -720,31 +705,12 @@ export function createFakeAgentsSource(
           : { harnessConfig: definition.harness_config }),
         instructions: definition.body.trim() !== "",
         apps: definition.deployed_skills?.length ?? 0,
-        remoteApps: (grants.get(key) ?? []).length,
         tools: definition.tools ?? [],
         ...(definition.permission_mode === undefined
           ? {}
           : { permissionMode: definition.permission_mode }),
       },
     };
-  };
-
-  // core의 정의 file처럼 다른 컴퓨터 앱 할당을 정의의 remote_apps 칸으로도 보인다(복제가 이 칸을 그대로 옮긴다).
-  const withGrantsOf = (key: string, definition: AgentDraft): AgentDraft => {
-    const remote = grants.get(key) ?? [];
-    return {
-      ...definition,
-      ...(remote.length === 0
-        ? {}
-        : {
-            remote_apps: remote.map((one) => ({
-              machine: one.machine,
-              app: one.app,
-              name: one.name,
-              removed: one.removed_tools,
-            })),
-          }),
-    } as AgentDraft;
   };
 
   const detailOf = (key: string, workspace: string | null): AgentDetail => {
@@ -754,7 +720,7 @@ export function createFakeAgentsSource(
       assignment: key,
       draftId: null,
       workspace: workspaceView(workspace),
-      definition: withGrantsOf(key, item.definition),
+      definition: item.definition,
       hash: item.hash,
       effective: {
         name: { value: item.name, source: "agent" },
@@ -1056,25 +1022,6 @@ export function createFakeAgentsSource(
         definition: input.definition,
         hash,
       });
-      // 복제는 할당 칸을 들고 만든다. core처럼 만든 agent의 할당이 된다.
-      if (input.assignment === null) {
-        const copied = input.definition as AgentDraft & {
-          remote_apps?: readonly {
-            machine: `mch_${string}`;
-            app: `app_${string}`;
-            name: string;
-            removed: readonly string[];
-          }[];
-        };
-        grants.set(key, [
-          ...(copied.remote_apps ?? []).map((one) => ({
-            app: one.app,
-            machine: one.machine,
-            name: one.name,
-            removed_tools: [...one.removed],
-          })),
-        ]);
-      }
       notify();
       return Promise.resolve({ ok: true, value: { assignment: key, hash } });
     },
@@ -1170,26 +1117,6 @@ export function createFakeAgentsSource(
       if (on) layerOf(workspace).mcpOff.delete(name);
       else layerOf(workspace).mcpOff.add(name);
       return Promise.resolve(ok(null));
-    },
-
-    grants(_project, key): Promise<ReadResult<GrantsView>> {
-      if (isLophn(key)) ensureLophn(key);
-      return Promise.resolve(
-        ok({
-          entries: grants.get(key) ?? [],
-          revision: grantRevisions.get(key) ?? 0,
-        }),
-      );
-    },
-
-    setGrants(_project, key, entries, revision) {
-      calls.push({ method: "setGrants", assignment: key, entries, revision });
-      const failed = takeChangeFailure();
-      if (failed !== null) return Promise.resolve(failed);
-      grants.set(key, entries);
-      grantRevisions.set(key, revision + 1);
-      notify();
-      return Promise.resolve(ok({ revision: revision + 1 }));
     },
 
     readInstructions(workspace) {

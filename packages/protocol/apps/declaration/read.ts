@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { withReadCommon } from "../../base/envelope.ts";
 import { iconImageSchema } from "../../base/icon.ts";
+import { idSchema } from "../../base/ids.ts";
 import { jsonObjectSchema, jsonValueSchema } from "../../base/json-values.ts";
 import { defineRead } from "../../base/route.ts";
 import { sha256Schema } from "../../base/values.ts";
@@ -168,16 +169,30 @@ export const appIcon = defineRead({
 
 // `app.skills`. 앱(id)마다 active release bundle의 public skill(선언 `skills[].public`)이다. SKILL.md 전체와 옆에 딸린
 // `.md` 파일 본문을 싣는다. 없는 앱, 보관한 앱, active release가 없는 앱, 읽을 수 없는 skill은 오류 없이 뺀다.
+// `remote`를 주면 다른 컴퓨터에서 받아 `<data>/remote-skills/`에 둔 사본도 함께 읽는다(다른 컴퓨터가 이 route를 부를 때는 `remote`를 쓰지 않는다).
 // agent의 공유 skill 받기와 coding agent harness 사본이 같은 것을 읽는다.
 export const appSkills = defineRead({
   resource: "apps",
   method: "skills",
   name: "app.skills",
-  input: z.strictObject({ apps: z.array(appIdSchema).max(64) }),
+  input: z.strictObject({
+    apps: z.array(appIdSchema).max(64),
+    remote: z
+      .array(
+        z.strictObject({
+          machine: idSchema("mch"),
+          app: appIdSchema,
+        }),
+      )
+      .max(64)
+      .optional(),
+  }),
   output: z.object({
     skills: z.array(
       z.object({
         app: appIdSchema,
+        machine: idSchema("mch").optional(),
+        machine_name: z.string().min(1).optional(),
         slug: slugSchema,
         release: releaseIdSchema,
         name: z.string().min(1),

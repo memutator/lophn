@@ -126,6 +126,10 @@ export const lophnAgentExtensionsWiring: WiringFactory = () => {
       const deploy = createSkillDeployHandlers({
         deployments: createSkillDeployments(ctx),
         ledgerPath: ctx.ledgerPath,
+        dataRoot: ctx.root.path,
+        machines: () => ctx.peek.machineLinks,
+        remoteSkills: () => ctx.peek.remoteSkills,
+        now: () => ctx.clock.now(),
         sessionOf: (session) =>
           ledgerSnapshot(ctx.ledgerPath, (lookup) => {
             const row = loadSession(lookup, session);

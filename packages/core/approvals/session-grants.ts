@@ -86,12 +86,17 @@ export function sessionGrantInputForRequest(
         pattern: `${subject.server}/${subject.tool}`,
         label: `${subject.server}/${subject.tool}`,
       };
-    case "app_tool":
+    case "app_tool": {
+      const prefix =
+        subject.machine === undefined
+          ? subject.app
+          : `${subject.machine}/${subject.app}`;
       return {
         category: "app_tool",
-        pattern: `${subject.app}/${subject.tool}`,
+        pattern: `${prefix}/${subject.tool}`,
         label: subject.tool,
       };
+    }
     default:
       return null;
   }

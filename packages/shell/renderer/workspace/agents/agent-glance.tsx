@@ -210,11 +210,6 @@ export function CardGlance({
             glance.apps === 0
               ? null
               : t("agents.label.glance-apps", { count: glance.apps }),
-            glance.remoteApps === 0
-              ? null
-              : t("agents.label.glance-remote-apps", {
-                  count: glance.remoteApps,
-                }),
             harness
               ? t("agents.label.glance-own-tools")
               : row.counts.mcp === null || row.counts.mcp === 0

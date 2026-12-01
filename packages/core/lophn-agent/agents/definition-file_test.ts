@@ -62,18 +62,16 @@ test("modality는 저장하고 다시 읽어도 남고, 칸 없는 옛 정의도
   assert.strictEqual(old.value.modality, undefined);
 });
 
-test("remote_apps는 저장하고 다시 읽어도 남고, 칸 없는 옛 정의도 읽힌다", () => {
+test("deployed_skills의 machine 칸은 저장하고 다시 읽어도 남고, 칸 없는 옛 정의도 읽힌다", () => {
   const target = { agent: AGENT } as const;
   const definition = {
     handle: "browser-user",
     name: "browser-user",
-    // 다른 기계의 앱 할당도 같은 whitelist를 지난다.
-    remote_apps: [
+    deployed_skills: [
       {
-        machine: "mch_00000000000000000000000001",
         app: "app_00000000000000000000000001",
-        name: "monitor",
-        removed: ["stop"],
+        skill: "monitor-guide",
+        machine: "mch_00000000000000000000000001",
       },
     ],
     body: "Use the tools.",

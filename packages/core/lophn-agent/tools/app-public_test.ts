@@ -113,7 +113,6 @@ test("lophn resolves an app command only for a public command of another app and
 test("a resolved app command is found by the executor's wire name lookup", () => {
   const entries = appCommandEntries({
     views: [view(APP_A, [tool("open", false)])],
-    entries: [],
   });
   const hit = resolveAppCall({ args: ["alpha", "open"] }, entries);
   assert.ok(hit !== undefined);
@@ -126,7 +125,6 @@ test("a resolved app command is found by the executor's wire name lookup", () =>
 test("wrong CLI spelling stays unexecuted and corrections only name commands the agent can call", () => {
   const entries = appCommandEntries({
     views: [view(APP_A, [tool("add_event", false)])],
-    entries: [],
   });
   const docs = entries.map((entry) => entry.doc);
   assert.equal(

@@ -1,12 +1,6 @@
 import { ok, type Result } from "../../../base/mod.ts";
-import type { Assignment } from "../../../protocol/approvals/mod.ts";
-import type {
-  AgentId,
-  Workspace,
-} from "../../../protocol/lophn-agent/workspaces.ts";
+import type { Workspace } from "../../../protocol/lophn-agent/workspaces.ts";
 import type { Sql } from "../../../protocol/server/mod.ts";
-import type { AgentDirectory } from "../../lophn-agent/agents/directory.ts";
-import { workspaceDepsOf } from "../../lophn-agent/workspaces/mod.ts";
 import { loadApp, loadApps } from "../registration/store.ts";
 import { loadActiveDeclaration } from "../releases/store.ts";
 import type { UsagePorts } from "./ports.ts";
@@ -18,31 +12,6 @@ export type ToolUser = {
   // 부른 agent가 놓인 곳.
   workspace: Workspace;
 };
-
-// 한 agent의 다른 컴퓨터 앱 할당. 정의 파일의 `remote_apps`를 `{app, machine, name, removed_tools, ask_tools?}`로 푼다.
-// 이 컴퓨터의 앱은 할당이 아니라 skill 배포가 닿게 한다(`deployments`).
-export function agentAssignment(
-  sql: Query,
-  agent: AgentId,
-  agents: AgentDirectory = workspaceDepsOf(sql).agents,
-): Result<Assignment> {
-  const info = agents.agent(agent);
-  if (info === null) return ok({ agent, entries: [] });
-  return ok({
-    agent,
-    entries: info.remoteApps.map((line) => {
-      const removedSet = new Set(line.removed);
-      const askTools = (line.ask ?? []).filter((tool) => !removedSet.has(tool));
-      return {
-        app: line.app,
-        machine: line.machine,
-        name: line.name,
-        removed_tools: [...line.removed],
-        ...(askTools.length > 0 ? { ask_tools: askTools } : {}),
-      };
-    }),
-  });
-}
 
 // 이 앱의 tool을 쓰는 다른 앱·project: 정적 선언(다른 활성 앱의 app_connections, 활성 job의 tool_run)과
 // 과거 agent 호출 기록(invocations)을 합쳐 중복 없이 낸다. home과 그 앱 자신의 workspace는 세지 않는다.

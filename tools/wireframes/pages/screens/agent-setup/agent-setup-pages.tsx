@@ -3,7 +3,7 @@ import { type MessageKey, t } from "@lophn/i18n";
 import { useMemo, useState } from "react";
 
 import { appList } from "../../../../../packages/protocol/apps/apps.ts";
-import { appTools } from "../../../../../packages/protocol/apps/declaration/read.ts";
+import { appSkills } from "../../../../../packages/protocol/apps/declaration/read.ts";
 import { BrowserProfilesProvider } from "../../../../../packages/shell/renderer/browser/profiles.tsx";
 import {
   createFakeSource,
@@ -18,10 +18,7 @@ import { MachineHubProvider } from "../../../../../packages/shell/renderer/deskt
 import { fakeMachines } from "../../../../../packages/shell/renderer/desktop/machines/testdata/fake-source.ts";
 import { OPENAI } from "../../../../../packages/shell/renderer/desktop/settings/providers/testdata/fake-providers.ts";
 import { AgentsPage } from "../../../../../packages/shell/renderer/workspace/agents/agents-page.tsx";
-import {
-  COMPUTER_APPS,
-  SAMPLE_BROWSER_PROFILES,
-} from "../../../../../packages/shell/renderer/workspace/agents/fake-data.ts";
+import { SAMPLE_BROWSER_PROFILES } from "../../../../../packages/shell/renderer/workspace/agents/fake-data.ts";
 import {
   ANTHROPIC,
   BROKEN_AGENT_ID,
@@ -379,15 +376,41 @@ export const AgentGrantsAppPage = () =>
     () => press(`[data-grant-card="Budget tracker"] button[aria-expanded]`),
   ]);
 
-// 연결된 다른 컴퓨터의 core. 앱 목록과 선언을 그 컴퓨터가 답하는 것처럼 fake data로 준다(화면은 진짜 읽기 길을 탄다).
+// 연결된 다른 컴퓨터의 core. 앱 목록과 public skill을 그 컴퓨터가 답하는 것처럼 fake data로 준다(화면은 진짜 읽기 길을 탄다).
 function computersHub(): MachineHub {
   const cores = new Map<string, MachineData>();
   const loose = <T,>(value: unknown) => value as T;
+  const WEEKLY_REPORT_ID = "app_00000000000000000000000wr1";
+  const REMOTE_APPS: Readonly<
+    Record<
+      string,
+      readonly {
+        id: string;
+        slug: string;
+        name: string;
+        skills: readonly { name: string; description: string }[];
+      }[]
+    >
+  > = {
+    mch_homeserver: [
+      {
+        id: WEEKLY_REPORT_ID,
+        slug: "weekly-report",
+        name: "Weekly report",
+        skills: [
+          {
+            name: "weekly-report-guide",
+            description: "Build and review weekly team reports.",
+          },
+        ],
+      },
+    ],
+  };
   return {
     get(machine) {
       let found = cores.get(machine ?? "");
       if (found === undefined) {
-        const apps = COMPUTER_APPS[machine ?? ""] ?? [];
+        const apps = REMOTE_APPS[machine ?? ""] ?? [];
         const core = createFakeSource({
           snapshots: [],
           consents: [],
@@ -395,22 +418,25 @@ function computersHub(): MachineHub {
             fakeAnswer(appList, () =>
               loose({
                 apps: apps.map((app) => ({
-                  id: app.app,
+                  id: app.id,
+                  slug: app.slug,
                   name: app.name,
                   status: "active",
                 })),
               }),
             ),
-            fakeAnswer(appTools, ({ app }) =>
+            fakeAnswer(appSkills, ({ apps: wanted }) =>
               loose({
-                tools: (apps.find((one) => one.app === app)?.tools ?? []).map(
-                  (tool) => ({
-                    name: tool.tool,
-                    description: tool.detail,
-                    effect: tool.effect,
-                    public: tool.public,
-                  }),
-                ),
+                skills: apps
+                  .filter((one) => wanted.includes(one.id))
+                  .flatMap((one) =>
+                    one.skills.map((skill) => ({
+                      app: one.id,
+                      slug: one.slug,
+                      name: skill.name,
+                      description: skill.description,
+                    })),
+                  ),
               }),
             ),
           ],
@@ -425,8 +451,7 @@ function computersHub(): MachineHub {
 }
 
 /**
- * Grants 탭의 Other computers 묶음. Home server(연결됨)의 Weekly report는 펼쳐 command마다 고르고(비공개 command는 목록에 없다),
- * 꺼진 Work laptop의 앱은 저장된 이름과 꺼짐 표시로 남는다. 둘 다 빼기는 된다.
+ * Sees 탭의 Deployed skills(다른 컴퓨터의 public 앱 skill 포함).
  */
 export const AgentGrantsOtherComputerPage = () => {
   const [machines] = useState(() => fakeMachines().source);
@@ -440,14 +465,7 @@ export const AgentGrantsOtherComputerPage = () => {
             id={EXPERIMENT_PLANNER_ID}
             workspace="project"
             onDone={() => {}}
-            steps={[
-              ...GRANTS,
-              () =>
-                press(
-                  `[data-grant-card="Weekly report"] button[aria-expanded]`,
-                ),
-              scrollTo("[data-grants-computers]"),
-            ]}
+            steps={[...GRANTS, scrollTo("[data-deployed-skills]")]}
           />
         </MachinesProvider>
       </MachineHubProvider>

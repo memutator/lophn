@@ -16,11 +16,10 @@ const STUDIO = {
   name: "studio",
   self: false,
 };
-const remoteLine = {
+const remoteDeployment = {
   app: APP,
   machine: STUDIO.machine,
-  name: "Notes",
-  removed_tools: [],
+  skill: "guide",
 };
 const AGENT = { agent: "lophn_home", workspace: null } as never;
 
@@ -34,8 +33,7 @@ function toolkit(remote: () => Promise<unknown>, remoteReadMs = 20) {
       }
       return { ok: false, error: { code: "not_found", message: "none" } };
     },
-    assignment: async () => ok({ entries: [remoteLine] }),
-    deployments: async () => [],
+    deployments: async () => [remoteDeployment],
     remoteReadMs,
   });
   return { kit, paths };
@@ -60,7 +58,7 @@ test("다른 컴퓨터의 앱 목록은 한 turn에 한 번만 읽고, 답이 �
   assert.deepEqual(loaded.value.views, []);
   const found = appCommands(loaded.value);
   assert.deepEqual(found.unreachable, [
-    { machine: STUDIO.machine, machineName: STUDIO.machine, name: "Notes" },
+    { machine: STUDIO.machine, machineName: STUDIO.machine, name: APP },
   ]);
 });
 
@@ -102,7 +100,6 @@ test("다른 컴퓨터의 앱 command가 secret이 비어 실패해도 이 컴�
         ],
       },
     ],
-    entries: [remoteLine],
     machines: [STUDIO],
   });
   const definition = appCommandTool(found.entries[0]);
@@ -188,7 +185,6 @@ test("배포되지 않은 앱의 command는 목록에 없고 직접 부르면 Ga
         }
         return { ok: false, error: { code: "not_found", message: "none" } };
       },
-      assignment: async () => ok({ entries: [] }),
       deployments: async () => deployed,
     });
   const slugs = async (

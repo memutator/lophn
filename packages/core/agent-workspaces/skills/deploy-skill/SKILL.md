@@ -86,15 +86,21 @@ lophn skill deploy budget log-expense --to agent:bookkeeper
 lophn skill deploy budget log-expense --to workspace:Household
 lophn skill deploy budget log-expense --to agent:lophn@home
 lophn skill deploy budget log-expense --to harness
+lophn skill deploy notes guide --to global --on studio
 lophn skill undeploy budget log-expense --to agent:bookkeeper
+lophn skill undeploy notes guide --to global --on studio
 lophn skill deployments
 lophn skill deployments --app budget
+lophn skill deployments --on studio
 ```
 
 The first two words after `deploy` are the app slug and the skill name. Running
-the same deploy twice changes nothing. `deployments` lists, for each deployed
-skill, the app, the skill and where it goes (`global`, `harness`, a workspace
-or an agent).
+the same deploy twice changes nothing. Add `--on <computer>` to deploy or
+undeploy a public skill from an app running on another paired computer; lophn
+caches a read-only copy on this computer, refreshes it when that computer
+reconnects or changes the app, and adds `--on` guidance when agents read it.
+`deployments` lists, for each deployed skill, the app, the skill, where it goes
+(`global`, `harness`, a workspace or an agent), and the remote computer if any.
 
 ## Who is asked
 

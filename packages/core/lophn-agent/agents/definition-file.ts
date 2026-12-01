@@ -227,7 +227,6 @@ const EMPTY_DEFAULT_LISTS = [
   "mcp_off",
   "mcp_servers",
   "deployed_skills",
-  "remote_apps",
   "extensions",
 ] as const;
 

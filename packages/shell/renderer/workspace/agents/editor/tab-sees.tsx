@@ -1,11 +1,10 @@
-// Sees 탭(무엇을 보나): 범위 · Browser profile · MCP servers · 배포받은 앱 skill · custom이 고르는 tool · Permission mode · 다른 컴퓨터 앱 할당.
-// 다른 컴퓨터 앱 할당은 바로 저장되고(editor가 그린 apps 조각) 나머지는 [Save]로 저장한다. harness는 자기 tool과 MCP를 써서
-// 그 두 칸 대신 그렇다는 한 줄이 선다.
+// Sees 탭(무엇을 보나): 범위 · Browser profile · MCP servers · 배포받은 앱 skill · custom이 고르는 tool · Permission mode.
+// harness는 자기 tool과 MCP를 써서 그 두 칸 대신 그렇다는 한 줄이 선다.
 
 import { t } from "@lophn/i18n";
 import { Field, Input, SegmentedControl, Select } from "@lophn/ui/input";
 import { Button } from "@lophn/ui/primitives";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 
 import type { AgentWorkspace } from "../../../../../protocol/lophn-agent/agent-values.ts";
 import type {
@@ -73,8 +72,6 @@ export function ownServers(
 
 interface SeesTabProps extends FormProps {
   readonly facts: AgentFacts;
-  /** 다른 컴퓨터 앱 할당 조각. 바로 저장되므로 editor가 그 상태를 쥐고 그린다. */
-  readonly apps: ReactNode;
   /** 배포할 수 있는 앱 skill 전부. 읽는 중이거나 읽지 못했으면 null이다. */
   readonly deployable: DeployableList | null;
   /** OAuth MCP server의 [Sign in]. */
@@ -341,10 +338,6 @@ export function SeesTab(props: SeesTabProps) {
         </Field>
         <Issues issues={issues("permission_mode")} />
       </Group>
-
-      <section className={styles.apps} data-field="apps">
-        {props.apps}
-      </section>
     </div>
   );
 }

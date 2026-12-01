@@ -8,7 +8,12 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { err, ok, type Result } from "../../../../base/mod.ts";
 import type { ToolGateResult } from "../../../../protocol/approvals/mod.ts";
-import { parseActor } from "../../../../protocol/base/mod.ts";
+import { appList } from "../../../../protocol/apps/apps.ts";
+import {
+  appSkills,
+  appTools,
+} from "../../../../protocol/apps/declaration/read.ts";
+import { type Id, parseActor } from "../../../../protocol/base/mod.ts";
 import {
   type AgentId,
   type AgentWorkspace,
@@ -25,6 +30,10 @@ import {
   workspaceOfKey,
   workspaceOfLophn,
 } from "../../../../protocol/lophn-agent/mod.ts";
+import {
+  type Requester,
+  requesterName,
+} from "../../../../protocol/machine/requester.ts";
 import type {
   AuthenticatedContext,
   Sql,
@@ -58,6 +67,11 @@ import {
 import { ledgerSnapshot } from "../../../lophn-agent/session/rewind/files.ts";
 import { workspaceDepsOf } from "../../../lophn-agent/workspaces/mod.ts";
 import { platformEntryUrl } from "../../../install-and-update/mod.ts";
+import {
+  type FetchedRemoteSkill,
+  readRemoteAppSkillMeta,
+  writeRemoteAppSkillCache,
+} from "../../../remote/remote-skills.ts";
 import type { MemoryHandler } from "../../../server/mod.ts";
 import type { WiringContext } from "./context.ts";
 import { agentDirectory } from "./lophn-agent-team.ts";
@@ -83,6 +97,8 @@ export type DeploymentEntry = {
   app: string;
   slug: string | null;
   skill: string;
+  machine?: Id<"mch">;
+  machineName?: string;
   // 그 앱의 active release가 그 skill을 public으로 내놓는가. 앱이 보관돼도 그대로다(`archived`가 따로 말한다).
   provided: boolean;
   layer: SkillDeploymentRow["layer"];
@@ -97,14 +113,23 @@ type HeldEntry = DeploymentEntry & { archived: boolean };
 type Ctx = Pick<
   WiringContext,
   "ledgerPath" | "root" | "settings" | "settingsUpdate"
->;
+> & {
+  peek?: Partial<Pick<WiringContext["peek"], "machineLinks" | "remoteSkills">>;
+  clock?: Pick<WiringContext["clock"], "now">;
+};
+
+const REMOTE_DEPLOY_DEADLINE_MS = 8000;
 
 function unavailable(what: string): Result<never> {
   return err({ code: "unavailable", message: what });
 }
 
 function sameDeployment(a: SkillDeployment, b: SkillDeployment): boolean {
-  return a.app === b.app && a.skill === b.skill;
+  return (
+    (a.machine ?? undefined) === (b.machine ?? undefined) &&
+    a.app === b.app &&
+    a.skill === b.skill
+  );
 }
 
 function layerName(layer: Layer): string {
@@ -254,12 +279,102 @@ export function createSkillDeployments(ctx: Ctx) {
     });
   }
 
-  // 앱 호출이 그 session에 닿는가. 앱 자기 workspace의 session이거나, 받는 배포 가운데 그 앱의 지금 public skill이 하나라도 있으면 닿는다
-  // (`appReached`. 같은 규칙을 command 목록과 명함이 쓴다). `mayDeploy`는 이 session의 agent가 묻지 않고 배포할 수 있는가다(거절 문장이 쓴다).
+  async function remoteCallTimed(
+    device: string,
+    call: { resource: string; method: string; body: unknown },
+    by: Requester,
+  ): Promise<Result<unknown>> {
+    const links = ctx.peek?.machineLinks;
+    if (links === undefined) {
+      return unavailable("other computers are not reachable");
+    }
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<Result<never>>((resolve) => {
+      timer = setTimeout(
+        () => resolve(unavailable("the other computer did not answer in time")),
+        REMOTE_DEPLOY_DEADLINE_MS,
+      );
+    });
+    try {
+      return await Promise.race([
+        links.call(
+          device,
+          { ...call, deadlineMs: REMOTE_DEPLOY_DEADLINE_MS },
+          by,
+        ),
+        late,
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  // 앱 호출이 그 session에 닿는가. 이 컴퓨터 앱은 자기 workspace의 session이거나 받는 배포 가운데 그 앱의 지금 public skill이 하나라도 있으면 닿는다.
+  // 다른 컴퓨터 앱은 받는 배포 가운데 그 (기계, 앱)의 public skill이 하나라도 있으면 닿는다(꺼진 컴퓨터는 캐시된 meta로 확인).
+  // `mayDeploy`는 이 session의 agent가 묻지 않고 배포할 수 있는가다(거절 문장이 쓴다).
   async function appAccess(
     who: DeployWho,
     app: string,
+    machine?: string,
   ): Promise<Result<AppAccess>> {
+    if (machine !== undefined) {
+      const links = ctx.peek?.machineLinks;
+      const computer = links
+        ?.computers()
+        .find((one) => one.machine === machine);
+      if (computer === undefined || computer.self) {
+        return err({ code: "not_found", message: "computer not found" });
+      }
+      const agentInfo = snapshot((sql) => agentDirectory(sql).agent(who.agent));
+      const agentName = agentInfo.ok ? agentInfo.value?.name : undefined;
+      const by: Requester = {
+        kind: "agent",
+        agent: who.agent,
+        session: null,
+        name: requesterName(agentName ?? who.agent),
+      };
+      const read = await remoteCallTimed(
+        computer.device,
+        {
+          resource: appTools.resource,
+          method: appTools.method,
+          body: { app },
+        },
+        by,
+      );
+      const parsed = read.ok
+        ? appTools.output.safeParse(read.value)
+        : undefined;
+      const received = await reaching(who);
+      if (parsed?.success) {
+        const skills = parsed.data.public_skills ?? [];
+        return ok({
+          reached: appReached(received, app, skills, machine),
+          slug: parsed.data.slug,
+          ...(agentName === undefined ? {} : { agent: agentName }),
+          machine,
+          machineName: computer.name,
+          skills,
+          mayDeploy: mayDeployWithoutAsking(who, app, undefined, machine),
+        });
+      }
+      // 다른 컴퓨터가 꺼져 있으면 캐시로 닿음 여부를 본다: 캐시에 그 skill이 있으면 닿은 것으로 보고 실제 호출에서 `unavailable`이 난다.
+      const meta = await readRemoteAppSkillMeta(root, machine, app);
+      if (meta !== null) {
+        return ok({
+          reached: appReached(received, app, meta.skills, machine),
+          slug: meta.slug,
+          ...(agentName === undefined ? {} : { agent: agentName }),
+          machine,
+          machineName: computer.name,
+          skills: meta.skills,
+          mayDeploy: mayDeployWithoutAsking(who, app, undefined, machine),
+        });
+      }
+      return read.ok
+        ? err({ code: "not_found", message: "app not found" })
+        : read;
+    }
     const found = snapshot((sql) => {
       const loaded = loadApp(sql, app);
       return loaded.ok && loaded.value !== null
@@ -287,11 +402,70 @@ export function createSkillDeployments(ctx: Ctx) {
     });
   }
 
-  // 앱 `app`(id)의 public skill 전부를 그 자리에 더한다. 이미 있는 것은 그대로다. 더한 skill 이름을 돌려준다.
+  // 앱 `app`(id, 다른 컴퓨터면 `machine`도)의 public skill 전부를 그 자리에 더한다. 이미 있는 것은 그대로다. 더한 skill 이름을 돌려준다.
   async function deployAll(
     target: Layer,
     app: string,
+    machine?: string,
   ): Promise<Result<string[]>> {
+    if (machine !== undefined) {
+      const links = ctx.peek?.machineLinks;
+      const computer = links
+        ?.computers()
+        .find((one) => one.machine === machine);
+      if (computer === undefined || computer.self) {
+        return err({ code: "not_found", message: "computer not found" });
+      }
+      const fetched = await remoteCallTimed(
+        computer.device,
+        {
+          resource: appSkills.resource,
+          method: appSkills.method,
+          body: { apps: [app] },
+        },
+        { kind: "screen" },
+      );
+      if (!fetched.ok) return fetched;
+      const parsed = appSkills.output.safeParse(fetched.value);
+      if (!parsed.success) {
+        return unavailable("invalid remote skills response");
+      }
+      const skills = parsed.data.skills.filter((one) => one.app === app);
+      const current = await read(target);
+      if (!current.ok) return current;
+      const added: SkillDeployment[] = skills
+        .map((one) => ({
+          app: app as Id<"app">,
+          skill: one.name,
+          machine: machine as Id<"mch">,
+        }))
+        .filter(
+          (one) => !current.value.some((have) => sameDeployment(have, one)),
+        );
+      if (added.length > 0) {
+        const written = await write(target, [...current.value, ...added]);
+        if (!written.ok) return written;
+      }
+      if (skills.length > 0) {
+        if (ctx.peek?.remoteSkills !== undefined) {
+          await ctx.peek.remoteSkills.cacheApp({
+            machine: machine as Id<"mch">,
+            machineName: computer.name,
+            app: app as Id<"app">,
+            skills,
+          });
+        } else {
+          await writeRemoteAppSkillCache(root, {
+            machine: machine as Id<"mch">,
+            machineName: computer.name,
+            app: app as Id<"app">,
+            skills,
+            now: ctx.clock?.now() ?? new Date().toISOString(),
+          });
+        }
+      }
+      return ok(added.map((one) => one.skill));
+    }
     const found = snapshot((sql) => {
       const loaded = loadApp(sql, app);
       return loaded.ok && loaded.value !== null
@@ -376,13 +550,46 @@ export function createSkillDeployments(ctx: Ctx) {
     const found: HeldEntry[] = [];
     // 읽지 못한 자리의 수다. 건너뛰되 센다: 목록이 모자란다는 것을 보이는 쪽이 알린다.
     let unreadable = 0;
-    const add = (
+    const computers = ctx.peek?.machineLinks?.computers() ?? [];
+    const remoteMeta = new Map<
+      string,
+      Awaited<ReturnType<typeof readRemoteAppSkillMeta>>
+    >();
+    const metaOf = async (machine: string, app: string) => {
+      const k = `${machine}\0${app}`;
+      if (!remoteMeta.has(k)) {
+        remoteMeta.set(k, await readRemoteAppSkillMeta(root, machine, app));
+      }
+      return remoteMeta.get(k) ?? null;
+    };
+    const add = async (
       layer: SkillDeploymentRow["layer"],
       at: string | null,
       workspace: AgentWorkspace | null | undefined,
       items: readonly SkillDeployment[],
     ) => {
       for (const item of items) {
+        if (item.machine !== undefined) {
+          const meta = await metaOf(item.machine, item.app);
+          const machineName =
+            computers.find((one) => one.machine === item.machine)?.name ??
+            meta?.machine_name ??
+            item.machine;
+          found.push({
+            app: item.app,
+            slug: meta?.slug ?? null,
+            skill: item.skill,
+            machine: item.machine as Id<"mch">,
+            machineName,
+            provided: meta !== null && meta.skills.includes(item.skill),
+            archived: false,
+            layer,
+            at,
+            workspace,
+            active: places.value.active(workspace ?? null),
+          });
+          continue;
+        }
         found.push({
           app: item.app,
           slug: places.value.slugs.get(item.app) ?? null,
@@ -397,34 +604,55 @@ export function createSkillDeployments(ctx: Ctx) {
       }
     };
     const global = await read({ layer: "global" });
-    if (global.ok) add("global", null, undefined, global.value);
+    if (global.ok) await add("global", null, undefined, global.value);
     else unreadable += 1;
     const harness = await read({ layer: "harness" });
-    if (harness.ok) add("harness", null, undefined, harness.value);
+    if (harness.ok) await add("harness", null, undefined, harness.value);
     else unreadable += 1;
     const home = await read({ layer: "workspace", workspace: null });
-    if (home.ok) add("workspace", "home", null, home.value);
+    if (home.ok) await add("workspace", "home", null, home.value);
     else unreadable += 1;
     for (const place of [...places.value.projects, ...places.value.apps]) {
       const one = await read({
         layer: "workspace",
         workspace: place.workspace,
       });
-      if (one.ok) add("workspace", place.name, place.workspace, one.value);
+      if (one.ok)
+        await add("workspace", place.name, place.workspace, one.value);
       else unreadable += 1;
     }
     for (const agent of places.value.agents) {
-      add("agent", agent.at, agent.workspace, agent.deployed);
+      await add("agent", agent.at, agent.workspace, agent.deployed);
     }
     return ok({ found, unreadable });
   }
 
-  // `lophn skill deployments`와 화면의 목록이다. 앱 slug를 주면 그 앱의 것만이다. 앱은 slug로 보이고(앱이 이미 없으면 기록의 id).
+  // 모든 층에 배포된 다른 컴퓨터 앱 skill 기록만 모은다(캐시 동기화·정리용).
+  async function allRemoteDeployments(): Promise<SkillDeployment[]> {
+    const all = await entries();
+    if (!all.ok) return [];
+    const seen = new Map<string, SkillDeployment>();
+    for (const one of all.value.found) {
+      if (one.machine === undefined) continue;
+      const key = `${one.machine}\0${one.app}\0${one.skill}`;
+      if (!seen.has(key)) {
+        seen.set(key, {
+          app: one.app as Id<"app">,
+          skill: one.skill,
+          machine: one.machine,
+        });
+      }
+    }
+    return [...seen.values()];
+  }
+
+  // `lophn skill deployments`와 화면의 목록이다. 앱 slug를 주면 그 앱의 것만이다. `machineFilter`를 주면 그 컴퓨터의 것만이다.
   // `scope`가 있으면 그 agent에게 닿는 자리의 줄만 낸다(전역, harness, 자기 workspace, 자기 workspace의 agent). 자기 앱을 물으면 다른 자리는
   // 이름 없이 수만 `others`로 센다(P12: 앱 session은 다른 그릇이 무엇을 받는지 읽지 못한다). `unreadable`은 읽지 못한 자리 수다.
   async function list(
     slug?: string,
     scope?: { workspace: AgentWorkspace | null },
+    machineFilter?: Id<"mch">,
   ): Promise<
     Result<{
       rows: SkillDeploymentRow[];
@@ -435,7 +663,9 @@ export function createSkillDeployments(ctx: Ctx) {
     const all = await entries();
     if (!all.ok) return all;
     const matching = all.value.found.filter(
-      (one) => slug === undefined || (one.slug ?? one.app) === slug,
+      (one) =>
+        (slug === undefined || (one.slug ?? one.app) === slug) &&
+        (machineFilter === undefined || one.machine === machineFilter),
     );
     const visible = (one: HeldEntry): boolean =>
       scope === undefined ||
@@ -444,20 +674,29 @@ export function createSkillDeployments(ctx: Ctx) {
       sameWorkspace(one.workspace ?? null, scope.workspace);
     const shown = matching.filter(visible);
     const asksOwnApp =
+      machineFilter === undefined &&
       scope?.workspace?.kind === "app" &&
       slug !== undefined &&
-      matching.some((one) => one.app === scope.workspace?.id);
+      matching.some(
+        (one) => one.machine === undefined && one.app === scope.workspace?.id,
+      );
     const others = !asksOwnApp
       ? 0
       : new Set(
           matching
-            .filter((one) => !visible(one))
+            .filter((one) => one.machine === undefined && !visible(one))
             .map((one) => `${one.layer}\0${one.at ?? ""}`),
         ).size;
     return ok({
       rows: shown.map((one) => ({
         app: one.slug ?? one.app,
         skill: one.skill,
+        ...(one.machine === undefined
+          ? {}
+          : {
+              machine: one.machineName ?? one.machine,
+              machine_id: one.machine,
+            }),
         layer: one.layer,
         at: one.at,
         provided: one.provided && !one.archived,
@@ -468,7 +707,7 @@ export function createSkillDeployments(ctx: Ctx) {
     });
   }
 
-  // 그 앱(id)의 skill을 받는 바깥 자리다: 앱이 지금 내놓는 skill의 배포만(`provided`), 앱 자기 workspace와 그 workspace의 agent,
+  // 그 앱(id, 이 컴퓨터의 앱)의 skill을 받는 바깥 자리다: 앱이 지금 내놓는 skill의 배포만(`provided`), 앱 자기 workspace와 그 workspace의 agent,
   // 보관된 workspace는 뺀다. 보관한 앱은 지금 아무도 받지 않지만 되살리면 받을 자리이므로 싣는다(지우기 창이 지울 기록을 보인다).
   // 의존 알림(release 준비, 동의 카드, 앱 삭제 창, 계약 변경 인계)이 모두 이 목록을 읽는다.
   // `skills`를 주면 그 이름의 배포만이다.
@@ -482,6 +721,7 @@ export function createSkillDeployments(ctx: Ctx) {
     return ok({
       found: all.value.found.filter(
         (one) =>
+          one.machine === undefined &&
           one.app === app &&
           one.provided &&
           one.active &&
@@ -529,7 +769,7 @@ export function createSkillDeployments(ctx: Ctx) {
     };
   }
 
-  // 그 앱(id)의 배포를 file 자리에서 거둔다(지울 때만이다. 보관은 기록을 그대로 둔다). 읽지 못하거나 쓰지 못한 자리는 `failed`에 싣고
+  // 그 앱(id, 이 컴퓨터의 앱)의 배포를 file 자리에서 거둔다(지울 때만이다. 보관은 기록을 그대로 둔다). 읽지 못하거나 쓰지 못한 자리는 `failed`에 싣고
   // 건너뛴다: 정리가 다시 하기에 올린다. 기록은 id로 앱을 가리키므로 남은 기록은 아무 앱에도 닿지 않는 찌꺼기다(id는 다시 쓰이지 않는다).
   async function stripFiles(app: string): Promise<{ failed: string[] }> {
     const { layers, failed } = fileLayers();
@@ -540,23 +780,37 @@ export function createSkillDeployments(ctx: Ctx) {
         failed.push(`${name}: ${current.error.message}`);
         continue;
       }
-      if (current.value.every((one) => one.app !== app)) continue;
+      if (
+        current.value.every(
+          (one) => one.machine !== undefined || one.app !== app,
+        )
+      ) {
+        continue;
+      }
       const written = await write(
         target,
-        current.value.filter((one) => one.app !== app),
+        current.value.filter(
+          (one) => one.machine !== undefined || one.app !== app,
+        ),
       );
       if (!written.ok) failed.push(`${name}: ${written.error.message}`);
     }
     return { failed };
   }
 
-  // 그 앱(id)의 줄을 가진 file 자리의 수다(지우기 창의 미리 보기). 읽지 못한 자리는 세지 않는다.
+  // 그 앱(id, 이 컴퓨터의 앱)의 줄을 가진 file 자리의 수다(지우기 창의 미리 보기). 읽지 못한 자리는 세지 않는다.
   async function countFiles(app: string): Promise<number> {
     let count = 0;
     for (const target of fileLayers().layers) {
       const current = await read(target);
-      if (current.ok && current.value.some((one) => one.app === app))
+      if (
+        current.ok &&
+        current.value.some(
+          (one) => one.machine === undefined && one.app === app,
+        )
+      ) {
         count += 1;
+      }
     }
     return count;
   }
@@ -567,6 +821,7 @@ export function createSkillDeployments(ctx: Ctx) {
     reaching,
     appAccess,
     deployAll,
+    allRemoteDeployments,
     list,
     receivers,
     stripFiles,
@@ -582,25 +837,35 @@ export function undeployedMessage(
   access: {
     reached: boolean;
     slug: string;
+    machine?: string;
+    machineName?: string;
     skills: readonly string[];
     mayDeploy: boolean;
   },
   kind: "agent" | "flow",
   command: { tool: string; public: boolean },
 ): string {
+  const onWhere =
+    access.machine === undefined
+      ? ""
+      : ` on ${access.machineName ?? access.machine}`;
+  const onFlag =
+    access.machine === undefined
+      ? ""
+      : ` --on ${access.machineName ?? access.machine}`;
   // 앱에는 닿았는데 command가 public이 아니면 배포 탓이 아니다: 비공개 command는 그 앱 workspace의 agent만 부른다.
   if (access.reached && !command.public) {
-    return `the call is not granted: command ${command.tool} of app ${access.slug} is not public; only an agent in the app's own workspace calls a private command`;
+    return `the call is not granted: command ${command.tool} of app ${access.slug}${onWhere} is not public; only an agent in the app's own workspace calls a private command`;
   }
-  const head = `the call is not granted: no skill of app ${access.slug} is deployed to this ${kind === "flow" ? "flow's workspace" : "agent"} (and received), and the person did not allow this call`;
+  const head = `the call is not granted: no skill of app ${access.slug}${onWhere} is deployed to this ${kind === "flow" ? "flow's workspace" : "agent"} (and received), and the person did not allow this call`;
   if (access.skills.length === 0) {
     return `${head}. The app has no public skill, so there is nothing to deploy; the agent in the app's own workspace has to write one`;
   }
   if (kind === "flow") {
-    return `${head}. A flow has no person to ask: the person has to deploy a skill of this app to the flow's workspace (\`lophn skill deploy ${access.slug} <skill> --to workspace:<name>\`)`;
+    return `${head}. A flow has no person to ask: the person has to deploy a skill of this app to the flow's workspace (\`lophn skill deploy ${access.slug} <skill>${onFlag} --to workspace:<name>\`)`;
   }
   return access.mayDeploy
-    ? `${head}. Deploy one of the app's public skills (\`lophn skill deploy ${access.slug} <skill> --to workspace\`, \`--to agent:<handle>\` or \`--to global\`)`
+    ? `${head}. Deploy one of the app's public skills (\`lophn skill deploy ${access.slug} <skill>${onFlag} --to workspace\`, \`--to agent:<handle>\` or \`--to global\`)`
     : `${head}. This agent cannot deploy it: ask the person to deploy a skill of this app, or to allow the call in a session they are in`;
 }
 
@@ -749,17 +1014,20 @@ function describe(layer: Layer, sql: Query): string {
   return `${layer.workspace.kind} ${name ?? layer.workspace.id}`;
 }
 
-// 묻지 않고 배포하는 자격이다: 그 앱 자기 workspace의 agent(그 앱의 skill을 어느 층에든)와 Home의 lophn(어느 앱이든 어느 층에든).
+// 묻지 않고 배포하는 자격이다: 이 컴퓨터 앱 자기 workspace의 agent(그 앱의 skill을 어느 층에든)와 Home의 lophn(어느 앱이든 어느 층에든).
 // 그 밖의 agent는 사람에게 묻는다. 사람 자신은 여기를 거치지 않는다. 예외 하나: `harness`는 agent가 쓴 글을 사람의 coding agent의 전역 skill
 // 폴더에 쓰고 그 agent들은 shell이 있고 Gate가 없으므로, 누구든 agent는 늘 사람에게 묻는다(사람이 없는 실행은 거절).
 export function mayDeployWithoutAsking(
   who: DeployWho,
   app: string,
   layer?: Layer["layer"],
+  machine?: string,
 ): boolean {
   if (layer === "harness") return false;
   return (
-    (who.workspace?.kind === "app" && who.workspace.id === app) ||
+    (machine === undefined &&
+      who.workspace?.kind === "app" &&
+      who.workspace.id === app) ||
     (who.workspace === null && who.agent === LOPHN_HOME_ID)
   );
 }
@@ -780,15 +1048,49 @@ export type SkillDeployHandlerDeps = {
     },
   ): Promise<Result<ToolGateResult>>;
   ledgerPath: string;
+  dataRoot?: string;
+  machines?(): WiringContext["peek"]["machineLinks"];
+  remoteSkills?(): WiringContext["peek"]["remoteSkills"];
+  now?(): string;
 };
 
-// 앱 skill 배포의 명령 셋이다(`lophn skill deploy|undeploy|deployments`). 사람은 모두 한다. agent는 자기 앱 workspace의 앱 skill과 Home lophn이면
+// 앱 skill 배포의 명령 셋이다(`lophn skill deploy|undeploy|deployments`). 사람은 모두 한다. agent는 자기 앱 workspace의 이 컴퓨터 앱 skill과 Home lophn이면
 // 묻지 않고 하고, 그 밖의 agent는 사람에게 묻는다(사람이 없는 실행은 거절).
 export function createSkillDeployHandlers(
   deps: SkillDeployHandlerDeps,
 ): readonly [string, MemoryHandler][] {
   const key = (route: { resource: string; method: string }) =>
     `${route.resource}/${route.method}`;
+
+  async function remoteCall(
+    device: string,
+    call: { resource: string; method: string; body: unknown },
+    by: Requester,
+  ): Promise<Result<unknown>> {
+    const links = deps.machines?.();
+    if (links === undefined) {
+      return unavailable("other computers are not reachable");
+    }
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<Result<never>>((resolve) => {
+      timer = setTimeout(
+        () => resolve(unavailable("the other computer did not answer in time")),
+        REMOTE_DEPLOY_DEADLINE_MS,
+      );
+    });
+    try {
+      return await Promise.race([
+        links.call(
+          device,
+          { ...call, deadlineMs: REMOTE_DEPLOY_DEADLINE_MS },
+          by,
+        ),
+        late,
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
 
   async function change(
     who: AuthenticatedContext,
@@ -808,49 +1110,216 @@ export function createSkillDeployHandlers(
     if (actor?.kind === "agent" && caller.value === null) {
       return err({ code: "forbidden", message: "unknown agent session" });
     }
-    const resolved = ledgerSnapshot<
-      Result<{ target: Layer; app: string; place: string }>
-    >(deps.ledgerPath, (lookup) => {
-      const sql = lookup.sql;
-      const target = parseTarget(sql, input.to, caller.value?.workspace);
-      if (!target.ok) return target;
-      const apps = loadApps(sql, undefined);
-      const app = apps.ok
-        ? apps.value.find((one) => one.slug === input.app)
-        : undefined;
-      if (app === undefined) {
-        return err({
-          code: "not_found",
-          message: `app ${input.app} not found`,
-        });
+
+    let target: Layer;
+    let app: string;
+    let place: string;
+    let machineId: Id<"mch"> | undefined;
+    let machineName: string | undefined;
+    let fetchedRemoteSkills: FetchedRemoteSkill[] | undefined;
+
+    if (input.on !== undefined) {
+      const links = deps.machines?.();
+      if (links === undefined) {
+        return unavailable("other computers are not reachable");
       }
-      // 보관한 앱의 기록은 그대로 두므로 거둘 수는 있다. 새로 배포하는 것은 앱을 되살린 뒤다.
-      if (mode === "deploy" && appStatusOf(sql, app.id) === "archived") {
+      const resolvedMachine = links.resolve(input.on);
+      if (!resolvedMachine.ok) return resolvedMachine;
+      if (resolvedMachine.value.self) {
         return err({
           code: "invalid_input",
-          message: `app ${input.app} is archived; unarchive it before deploying its skills`,
+          message: "that is this computer; leave out --on to deploy its apps",
         });
       }
-      const skills = publicSkillsOf(sql, app.id);
-      // 배포는 public skill만 받는다. 지울 때는 사라졌거나 비공개가 된 기록도 거둘 수 있어야 한다.
-      if (mode === "deploy" && !skills.includes(input.skill)) {
-        return err({
-          code: "invalid_input",
-          message: `${input.skill} is not a public skill of the active release of app ${input.app}${skills.length === 0 ? " (it has no public skill)" : `; its public skills are ${skills.join(", ")}`}`,
+      const computer = resolvedMachine.value;
+      machineId = computer.machine as Id<"mch">;
+      machineName = computer.name;
+      const targetResolved = ledgerSnapshot<
+        Result<{ target: Layer; place: string; agentName?: string }>
+      >(deps.ledgerPath, (lookup) => {
+        const parsedTarget = parseTarget(
+          lookup.sql,
+          input.to,
+          caller.value?.workspace,
+        );
+        if (!parsedTarget.ok) return parsedTarget;
+        const agentName =
+          caller.value === null
+            ? undefined
+            : agentDirectory(lookup.sql).agent(caller.value.agent)?.name;
+        return ok({
+          target: parsedTarget.value,
+          place: describe(parsedTarget.value, lookup.sql),
+          ...(agentName === undefined ? {} : { agentName }),
         });
-      }
-      return ok({
-        target: target.value,
-        app: app.id,
-        place: describe(target.value, sql),
       });
-    });
-    if (!resolved.ok) return resolved;
-    if (!resolved.value.ok) return resolved.value;
-    const { target, app, place } = resolved.value.value;
+      if (!targetResolved.ok) return targetResolved;
+      if (!targetResolved.value.ok) return targetResolved.value;
+      target = targetResolved.value.value.target;
+      place = targetResolved.value.value.place;
+      const by: Requester =
+        caller.value === null
+          ? { kind: "terminal" }
+          : {
+              kind: "agent",
+              agent: caller.value.agent,
+              session: actor?.kind === "agent" ? actor.id : null,
+              name: requesterName(
+                targetResolved.value.value.agentName ?? caller.value.agent,
+              ),
+            };
+      if (mode === "deploy") {
+        const listed = await remoteCall(
+          computer.device,
+          {
+            resource: appList.resource,
+            method: appList.method,
+            body: { status: "active" },
+          },
+          by,
+        );
+        if (!listed.ok) return listed;
+        const parsedList = appList.output.safeParse(listed.value);
+        if (!parsedList.success) {
+          return unavailable("invalid app list from the other computer");
+        }
+        const remoteApp = parsedList.data.apps.find(
+          (one) => one.slug === input.app,
+        );
+        if (remoteApp === undefined) {
+          return err({
+            code: "not_found",
+            message: `app ${input.app} not found on ${computer.name}`,
+          });
+        }
+        const readSkills = await remoteCall(
+          computer.device,
+          {
+            resource: appSkills.resource,
+            method: appSkills.method,
+            body: { apps: [remoteApp.id] },
+          },
+          by,
+        );
+        if (!readSkills.ok) return readSkills;
+        const parsedSkills = appSkills.output.safeParse(readSkills.value);
+        if (!parsedSkills.success) {
+          return unavailable("invalid skills response from the other computer");
+        }
+        const appPublicSkills = parsedSkills.data.skills.filter(
+          (one) => one.app === remoteApp.id,
+        );
+        const skillNames = appPublicSkills.map((one) => one.name);
+        if (!skillNames.includes(input.skill)) {
+          return err({
+            code: "invalid_input",
+            message: `${input.skill} is not a public skill of the active release of app ${input.app} on ${computer.name}${skillNames.length === 0 ? " (it has no public skill)" : `; its public skills are ${skillNames.join(", ")}`}`,
+          });
+        }
+        app = remoteApp.id;
+        fetchedRemoteSkills = appPublicSkills;
+      } else {
+        // 거두기는 상대 컴퓨터가 꺼져 있거나 앱을 지운 뒤에도 되게 기존 배포 기록과 캐시에서 먼저 찾는다.
+        const current = await deps.deployments.read(target);
+        if (!current.ok) return current;
+        let matchedApp: string | undefined;
+        for (const entry of current.value) {
+          if (entry.machine !== machineId || entry.skill !== input.skill) {
+            continue;
+          }
+          if (entry.app === input.app) {
+            matchedApp = entry.app;
+            break;
+          }
+          if (deps.dataRoot !== undefined) {
+            const meta = await readRemoteAppSkillMeta(
+              deps.dataRoot,
+              machineId,
+              entry.app,
+            );
+            if (meta?.slug === input.app) {
+              matchedApp = entry.app;
+              break;
+            }
+          }
+        }
+        if (matchedApp === undefined) {
+          const listed = await remoteCall(
+            computer.device,
+            {
+              resource: appList.resource,
+              method: appList.method,
+              body: {},
+            },
+            by,
+          );
+          const parsedList = listed.ok
+            ? appList.output.safeParse(listed.value)
+            : undefined;
+          const remoteApp = parsedList?.success
+            ? parsedList.data.apps.find((one) => one.slug === input.app)
+            : undefined;
+          if (remoteApp === undefined) {
+            return err({
+              code: "not_found",
+              message: `app ${input.app} not found on ${computer.name}`,
+            });
+          }
+          matchedApp = remoteApp.id;
+        }
+        app = matchedApp;
+      }
+    } else {
+      const resolved = ledgerSnapshot<
+        Result<{ target: Layer; app: string; place: string }>
+      >(deps.ledgerPath, (lookup) => {
+        const sql = lookup.sql;
+        const parsedTarget = parseTarget(
+          sql,
+          input.to,
+          caller.value?.workspace,
+        );
+        if (!parsedTarget.ok) return parsedTarget;
+        const apps = loadApps(sql, undefined);
+        const foundApp = apps.ok
+          ? apps.value.find((one) => one.slug === input.app)
+          : undefined;
+        if (foundApp === undefined) {
+          return err({
+            code: "not_found",
+            message: `app ${input.app} not found`,
+          });
+        }
+        // 보관한 앱의 기록은 그대로 두므로 거둘 수는 있다. 새로 배포하는 것은 앱을 되살린 뒤다.
+        if (mode === "deploy" && appStatusOf(sql, foundApp.id) === "archived") {
+          return err({
+            code: "invalid_input",
+            message: `app ${input.app} is archived; unarchive it before deploying its skills`,
+          });
+        }
+        const skills = publicSkillsOf(sql, foundApp.id);
+        // 배포는 public skill만 받는다. 지울 때는 사라졌거나 비공개가 된 기록도 거둘 수 있어야 한다.
+        if (mode === "deploy" && !skills.includes(input.skill)) {
+          return err({
+            code: "invalid_input",
+            message: `${input.skill} is not a public skill of the active release of app ${input.app}${skills.length === 0 ? " (it has no public skill)" : `; its public skills are ${skills.join(", ")}`}`,
+          });
+        }
+        return ok({
+          target: parsedTarget.value,
+          app: foundApp.id,
+          place: describe(parsedTarget.value, sql),
+        });
+      });
+      if (!resolved.ok) return resolved;
+      if (!resolved.value.ok) return resolved.value;
+      target = resolved.value.value.target;
+      app = resolved.value.value.app;
+      place = resolved.value.value.place;
+    }
 
     if (caller.value !== null) {
-      if (!mayDeployWithoutAsking(caller.value, app, target.layer)) {
+      if (!mayDeployWithoutAsking(caller.value, app, target.layer, machineId)) {
         const session = actor?.kind === "agent" ? actor.id : undefined;
         const conditions = who.conditions;
         const toolCall = (raw as { tool_call?: string }).tool_call;
@@ -862,6 +1331,7 @@ export function createSkillDeployHandlers(
         ) {
           return err({ code: "forbidden", message: DENIED_HINT });
         }
+        const onLabel = machineName === undefined ? "" : ` on ${machineName}`;
         const asked = await deps.askPerson(who, {
           session,
           turn: conditions.turn,
@@ -869,9 +1339,9 @@ export function createSkillDeployHandlers(
           tool: "lophn",
           call: {
             kind: "setting",
-            key: `skill ${mode} (${input.app}/${input.skill})`,
+            key: `skill ${mode} (${input.app}/${input.skill}${onLabel})`,
             lines: [
-              `${mode === "deploy" ? "Deploy" : "Remove"} the ${input.app} skill ${input.skill} ${mode === "deploy" ? "to" : "from"} ${place}`,
+              `${mode === "deploy" ? "Deploy" : "Remove"} the ${input.app}${onLabel} skill ${input.skill} ${mode === "deploy" ? "to" : "from"} ${place}`,
             ],
           },
         });
@@ -893,16 +1363,68 @@ export function createSkillDeployHandlers(
 
     const current = await deps.deployments.read(target);
     if (!current.ok) return current;
-    const wanted = { app, skill: input.skill };
+    const wanted: SkillDeployment = {
+      app: app as Id<"app">,
+      skill: input.skill,
+      ...(machineId === undefined ? {} : { machine: machineId }),
+    };
     const has = current.value.some((one) => sameDeployment(one, wanted));
-    if (mode === "deploy" ? has : !has) return ok({ changed: false });
+    if (mode === "deploy" ? has : !has) {
+      // 이미 배포돼 있어도 원격 skill 캐시는 최신으로 맞춘다.
+      if (
+        mode === "deploy" &&
+        machineId !== undefined &&
+        fetchedRemoteSkills !== undefined
+      ) {
+        if (deps.remoteSkills?.() !== undefined) {
+          await deps.remoteSkills()!.cacheApp({
+            machine: machineId,
+            machineName,
+            app: app as Id<"app">,
+            skills: fetchedRemoteSkills,
+          });
+        } else if (deps.dataRoot !== undefined) {
+          await writeRemoteAppSkillCache(deps.dataRoot, {
+            machine: machineId,
+            machineName,
+            app: app as Id<"app">,
+            skills: fetchedRemoteSkills,
+            now: deps.now?.() ?? new Date().toISOString(),
+          });
+        }
+      }
+      return ok({ changed: false });
+    }
     const written = await deps.deployments.write(
       target,
       mode === "deploy"
         ? [...current.value, wanted]
         : current.value.filter((one) => !sameDeployment(one, wanted)),
     );
-    return written.ok ? ok({ changed: true }) : written;
+    if (!written.ok) return written;
+    if (machineId !== undefined) {
+      if (mode === "deploy" && fetchedRemoteSkills !== undefined) {
+        if (deps.remoteSkills?.() !== undefined) {
+          await deps.remoteSkills()!.cacheApp({
+            machine: machineId,
+            machineName,
+            app: app as Id<"app">,
+            skills: fetchedRemoteSkills,
+          });
+        } else if (deps.dataRoot !== undefined) {
+          await writeRemoteAppSkillCache(deps.dataRoot, {
+            machine: machineId,
+            machineName,
+            app: app as Id<"app">,
+            skills: fetchedRemoteSkills,
+            now: deps.now?.() ?? new Date().toISOString(),
+          });
+        }
+      } else if (mode === "undeploy") {
+        await deps.remoteSkills?.()?.prune();
+      }
+    }
+    return ok({ changed: true });
   }
 
   return [
@@ -941,7 +1463,27 @@ export function createSkillDeployHandlers(
             caller.value.agent === LOPHN_HOME_ID;
           if (!home) scope = { workspace: caller.value.workspace };
         }
-        const found = await deps.deployments.list(parsed.data.app, scope);
+        let machineFilter: Id<"mch"> | undefined;
+        if (parsed.data.on !== undefined) {
+          const links = deps.machines?.();
+          if (links === undefined) {
+            return unavailable("other computers are not reachable");
+          }
+          const resolvedMachine = links.resolve(parsed.data.on);
+          if (!resolvedMachine.ok) return resolvedMachine;
+          if (resolvedMachine.value.self) {
+            return err({
+              code: "invalid_input",
+              message: "that is this computer; leave out --on",
+            });
+          }
+          machineFilter = resolvedMachine.value.machine as Id<"mch">;
+        }
+        const found = await deps.deployments.list(
+          parsed.data.app,
+          scope,
+          machineFilter,
+        );
         return found.ok
           ? ok({
               deployments: found.value.rows,

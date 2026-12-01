@@ -195,6 +195,9 @@ export function recordGateRuns(
       service.recordGateRun(input.data.session, input.data.tool_call, {
         app: input.data.call.app,
         tool: input.data.call.tool,
+        ...(input.data.call.machine === undefined
+          ? {}
+          : { machine: input.data.call.machine }),
       });
     }
     return result;
@@ -425,7 +428,8 @@ export const approvalsWiring: WiringFactory = () => {
       };
 
       const service = createApprovals({
-        appAccessOf: (who, app) => deployments.appAccess(who, app),
+        appAccessOf: (who, app, machine) =>
+          deployments.appAccess(who, app, machine),
         // 판정마다 읽어 사람이 Settings에서 고친 값이 다음 호출부터 쓰인다.
         permissionRules: (workspace) =>
           permissionRuleLayers(permissionRulesNow(), workspace),
@@ -466,6 +470,7 @@ export const approvalsWiring: WiringFactory = () => {
         const done = await deployments.deployAll(
           { layer: "workspace", workspace },
           request.subject.app,
+          request.subject.machine,
         );
         return done.ok ? ok(undefined) : done;
       });

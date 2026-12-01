@@ -68,7 +68,6 @@ import {
   workspaceOf,
   writeInstructions,
 } from "./core-extensions.ts";
-import { readGrants, saveGrants } from "./core-grants.ts";
 import { createLink, issuesOf, type Link, unavailable } from "./core-link.ts";
 import { providerChoiceOf } from "./model-picker-data.ts";
 import type {
@@ -527,7 +526,6 @@ export function coreAgentsSource(
       definition:
         | (AgentDraft & {
             deployed_skills?: readonly unknown[];
-            remote_apps?: readonly unknown[];
           })
         | null;
       effective: { model: { value: ModelChoice } | null };
@@ -542,7 +540,6 @@ export function coreAgentsSource(
         : { harnessConfig: definition.harness_config }),
       instructions: definition.body.trim() !== "",
       apps: definition.deployed_skills?.length ?? 0,
-      remoteApps: definition.remote_apps?.length ?? 0,
       tools: definition.tools ?? [],
       ...(definition.permission_mode === undefined
         ? {}
@@ -970,11 +967,6 @@ export function coreAgentsSource(
     enterMcpSecret: async (name, server) => {
       await enterSecret(openSecret, { name, purpose: "mcp", subject: server });
     },
-
-    grants: (_project, agent) => readGrants(link, agent),
-
-    setGrants: (_project, agent, entries, revision) =>
-      saveGrants(link, agent, entries, revision),
 
     readInstructions: (workspace) =>
       readInstructions(instructions, files, instructionsTargetOf(workspace)),

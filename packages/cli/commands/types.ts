@@ -109,6 +109,8 @@ export type Command = CommandDoc & {
   routes: readonly { name: string }[];
   // 이 명령을 부를 수 있는 lophn agent의 workspace 종류다. 비면 binary만 부른다.
   workspaces: readonly WorkspaceKind[];
+  // `--on`을 다른 기계의 `machines/call`로 보내지 않고 이 컴퓨터 core의 route 입력 `on`으로 넘긴다.
+  localOn?: true;
   run(
     input: Record<string, unknown>,
     ctx: CommandContext,

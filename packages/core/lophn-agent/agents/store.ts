@@ -12,7 +12,6 @@ import {
   parseAgentFile,
   serializeAgentFile,
 } from "./definition-file.ts";
-import type { RemoteAppLine } from "./directory.ts";
 import type { AgentFileSystem, ReadSql } from "./ports.ts";
 
 // 정의 파일을 lophn data root 아래에서 읽고 쓰는 저장소다. 정의는 project나 앱 폴더가 아니라 lophn data의
@@ -133,24 +132,6 @@ function rewriteAgentFile(
   const text = serializeAgentFile(patch(parsed.value), { agent });
   if (!text.ok) return text;
   return store.write(slot, text.value);
-}
-
-// 다른 컴퓨터 앱 할당(`remote_apps`)만 바꿔 쓴다.
-export function writeAgentRemoteApps(
-  store: AgentStore,
-  agent: AgentId,
-  remoteApps: readonly RemoteAppLine[],
-): Result<string> {
-  return rewriteAgentFile(store, agent, (definition) => ({
-    ...definition,
-    remote_apps: remoteApps.map((line) => ({
-      machine: line.machine,
-      app: line.app,
-      name: line.name,
-      removed: [...line.removed],
-      ...(line.ask && line.ask.length > 0 ? { ask: [...line.ask] } : {}),
-    })),
-  }));
 }
 
 // agent 층의 배포 기록(`deployed_skills`)만 바꿔 쓴다.

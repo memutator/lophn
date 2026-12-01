@@ -1,4 +1,4 @@
-// Agents 탭과 agent editor가 함께 쓰는 화면 값. 값의 정본은 protocol의 agents·approvals/assignment이고,
+// Agents 탭과 agent editor가 함께 쓰는 화면 값. 값의 정본은 protocol의 agents이고,
 // 여기는 화면이 contract만으로 만들 수 없는 것(model 표시 이름, 이미지 주소, 켬·끔 줄, project 지침 글)만 더한다.
 // renderer는 protocol을 type으로만 쓴다.
 import type { AgentValueLayer } from "../../../../protocol/lophn-agent/agent-definitions.ts";
@@ -83,17 +83,20 @@ export interface SkillRow {
   readonly builtIn: boolean;
 }
 
-/** 배포할 수 있는 앱 skill 전부. 기록은 앱을 id로 가리키므로, 앱이 더는 skill을 내놓지 않는 기록에도 앱 이름을 보이도록 모든 앱의 이름(`appNames`)을 같이 든다. */
+/** 배포할 수 있는 앱 skill 전부. 기록은 앱을 id로 가리키므로, 앱이 더는 skill을 내놓지 않는 기록에도 앱 이름·컴퓨터 이름을 보이도록 이름 표를 같이 든다. */
 export interface DeployableList extends ReadonlyArray<DeployableSkill> {
   readonly appNames?: ReadonlyMap<string, string>;
+  readonly machineNames?: ReadonlyMap<string, string>;
 }
 
-/** 배포할 수 있는 앱 skill 하나: 앱(id와 이름)의 active release가 내놓은 public skill이다. 기록은 앱을 id로 가리킨다. */
+/** 배포할 수 있는 앱 skill 하나: 앱(id와 이름)의 active release가 내놓은 public skill이다. 다른 컴퓨터의 앱이면 machine·machineName이 있다. */
 export interface DeployableSkill {
   readonly app: string;
   readonly appName: string;
   readonly skill: string;
   readonly description: string;
+  readonly machine?: string;
+  readonly machineName?: string;
 }
 
 /** MCP server의 층. workspace 층은 Home·project·앱의 `extensions.json`이고 agent 층은 그 agent의 정의가 가진 것이다. */

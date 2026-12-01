@@ -8,7 +8,7 @@ import { appTools } from "../apps/declaration/read.ts";
 import { eventConditionSchema } from "../events/bus.ts";
 import { agentIdSchema, workspaceSchema } from "../lophn-agent/workspaces.ts";
 import { machineIdSchema } from "../machine/mod.ts";
-import { appIdSchema } from "../projects/values.ts";
+import { appIdSchema, slugSchema } from "../projects/values.ts";
 import { REMOTE_FRAME_MAX_BYTES } from "./channel.ts";
 import {
   deviceNameSchema,
@@ -461,8 +461,8 @@ export const machinesWatch = defineMemory({
   errors: ["invalid_input", "forbidden", "not_found", "unavailable"],
 });
 
-// agent runtime이 그 agent에 할당된 다른 기계 앱의 command 목록을 읽는다. core가 그 agent 대신 읽으므로 요청한 쪽은
-// `{kind:"agent", session: null}`이고, 닿지 않거나 거절한 앱의 `view`는 null이다. core 안 machine 자격만 낸다.
+// agent runtime이 그 session에 배포된 다른 기계 앱(또는 지금 부르는 `target` 앱)의 command 목록을 읽는다. core가 그 agent 대신 읽으므로
+// 요청한 쪽은 `{kind:"agent", session: null}`이고, 닿지 않거나 거절한 앱의 `view`는 null이다. core 안 machine 자격만 낸다.
 export const machinesAppTools = defineMemory({
   resource: "machines",
   method: "app_tools",
@@ -470,6 +470,12 @@ export const machinesAppTools = defineMemory({
   input: z.strictObject({
     agent: agentIdSchema,
     workspace: workspaceSchema.nullable(),
+    target: z
+      .strictObject({
+        machine: machineRefSchema,
+        slug: slugSchema,
+      })
+      .optional(),
   }),
   output: z.strictObject({
     machines: z.array(machineCandidateSchema),

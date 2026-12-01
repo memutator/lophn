@@ -24,9 +24,12 @@ const USAGE =
   "Fields are flags: --field-name value (the field field_name); repeat a flag for a list; a boolean is --flag or --no-flag; --input '<JSON object>' sets several fields at once and takes JSON values for fields that need one.\n" +
   'Run ["help"] for the groups, ["<group>", "--help"] for the commands of a group and ["<group>", "<command>", "--help"] for the fields of a command.';
 
-// 지금 부를 수 있는 앱 command다. 부를 때마다 읽는다(`apps`가 지금 배포, 활성 release 선언, 비공개 규칙으로 정한다). `slug`는 부르는 앱이다:
+// 지금 부를 수 있는 앱 command다. 부를 때마다 읽는다(`apps`가 지금 배포, 활성 release 선언, 비공개 규칙으로 정한다). `slug`와 `on`은 부르는 앱과 컴퓨터다:
 // 배포받지 않은 앱도 그 이름으로 부르면 읽혀 Gate가 묻는다.
-export type AppCommandLookup = (slug?: string) => Promise<AppCommands>;
+export type AppCommandLookup = (
+  slug?: string,
+  on?: string,
+) => Promise<AppCommands>;
 
 // 다른 기계의 앱을 `lophn help`에 덧붙인다. 읽지 못한 앱은 "not reachable now"다.
 function remoteAppsText(apps: AppCommands): string {
@@ -67,7 +70,7 @@ function lophnHandler(apps?: AppCommandLookup): ToolCallHandler {
         return parsed;
       }
       return invalid(
-        "--on goes with an app command, or with spawn, session list, agent list or agent card",
+        "--on goes with an app command, or with spawn, session list, agent list, agent card or skill deploy/undeploy/deployments",
       );
     }
     // 앱 목록은 앱 command와 맨 위 도움말에만 읽는다: 다른 컴퓨터를 읽을 수 있어서 내장 명령(`job list`, 그룹 도움말)은 읽지 않는다.
@@ -77,6 +80,7 @@ function lophnHandler(apps?: AppCommandLookup): ToolCallHandler {
     const found = wantsApps
       ? await apps(
           argv.length === 0 || argv[0] === "help" ? undefined : argv[0],
+          on ?? undefined,
         )
       : undefined;
     const scope = appScopeOf(args, found?.machines ?? []);

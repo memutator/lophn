@@ -149,12 +149,27 @@ export function appIconRead(
 }
 
 // `app.skills`. 앱(id)마다 active release 선언의 public skill을 bundle 사본에서 읽는다. 파일을 읽으므로 메인 스레드 read다.
+// `remote`가 있으면 이 컴퓨터에 받아 둔 다른 컴퓨터 앱의 skill 사본도 함께 읽는다(다른 컴퓨터 기기 자격은 `remote`를 쓰지 못한다).
 // 같은 이름의 skill을 두 앱이 내는 경우의 우선은 받는 쪽이 정한다(slug 순).
 export function appSkillsRead(
-  deps: AppSkillsDeps,
+  deps: AppSkillsDeps & {
+    readRemote?(pairs: readonly { machine: string; app: string }[]): Promise<
+      {
+        app: string;
+        machine?: string;
+        machine_name?: string;
+        slug: string;
+        release: string;
+        name: string;
+        description: string;
+        skill_md: string;
+        files: { name: string; text: string }[];
+      }[]
+    >;
+  },
   sql: Pick<Sql, "get" | "all">,
 ): ReadHandler {
-  return async (_ctx, input) => {
+  return async (ctx, input) => {
     const parsed = appSkills.input.safeParse(input);
     if (!parsed.success) {
       return err({
@@ -164,7 +179,17 @@ export function appSkillsRead(
     }
     const apps = loadApps(sql, "active");
     if (!apps.ok) return apps;
-    const skills = [];
+    const skills: {
+      app: string;
+      machine?: string;
+      machine_name?: string;
+      slug: string;
+      release: string;
+      name: string;
+      description: string;
+      skill_md: string;
+      files: { name: string; text: string }[];
+    }[] = [];
     const wanted = new Set<string>(parsed.data.apps);
     const found = apps.value
       .filter((item) => wanted.has(item.id))
@@ -188,6 +213,15 @@ export function appSkillsRead(
           ...skill,
         });
       }
+    }
+    // 다른 컴퓨터가 이 route를 부를 때는 이 컴퓨터의 앱만 내준다(다시 다른 컴퓨터 캐시를 넘기지 않는다).
+    if (
+      parsed.data.remote !== undefined &&
+      parsed.data.remote.length > 0 &&
+      deps.readRemote !== undefined &&
+      !ctx.principal.startsWith("device:")
+    ) {
+      skills.push(...(await deps.readRemote(parsed.data.remote)));
     }
     return ok({ skills });
   };

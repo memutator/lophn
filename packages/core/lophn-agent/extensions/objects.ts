@@ -19,15 +19,21 @@ function deployedSkills(
     key: setting.key,
     on_delete: "cascade",
     find: (settings, app) =>
-      (settings.get(setting) ?? []).filter((one) => one.app === app).length,
+      (settings.get(setting) ?? []).filter(
+        (one) => one.machine === undefined && one.app === app,
+      ).length,
     remove(settings, app) {
       const deployed = settings.get(setting) ?? [];
-      return deployed.some((one) => one.app === app)
+      return deployed.some(
+        (one) => one.machine === undefined && one.app === app,
+      )
         ? [
             {
               key: setting.key,
               action: "set",
-              value: deployed.filter((one) => one.app !== app),
+              value: deployed.filter(
+                (one) => one.machine !== undefined || one.app !== app,
+              ),
             },
           ]
         : [];

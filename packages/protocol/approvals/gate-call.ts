@@ -28,6 +28,8 @@ const askedCallOptions = [
   z.strictObject({
     kind: z.literal("app_tool"),
     app: idSchema("app"),
+    // 다른 컴퓨터의 앱이면 그 기계 id. 이 컴퓨터의 앱이면 없다.
+    machine: idSchema("mch").optional(),
     tool: toolKeySchema,
     effect: toolEffectSchema,
   }),

@@ -1,5 +1,5 @@
 id: plugins-tray-overhaul
-version: 0.23.244
+version: 0.23.249
 title: 3.x plugin 호환 복구, plugin 삭제, Sidebar panels·Tray를 Plugins로 이동 및 좌우 전환
 modules:
   - packages/protocol/plugins

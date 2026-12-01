@@ -4,7 +4,7 @@ lead만 고친다. `tools/status.py agent-protocol build`가 `tasks/*.md`에서 
 
 | id | 단위 | wave | 선행 | 상태 | branch | commit | 기록 |
 |---|---|---|---|---|---|---|---|
-| `ap-ask-memory` | ap | 1 | 없음 | running | ap/ap-ask-memory |  |  |
+| `ap-ask-memory` | ap | 1 | 없음 | merged | ap/ap-ask-memory | 6dc75f86b |  |
 | `ap-contacts` | ap | 1 | 없음 | merged | ap/ap-contacts | b9487c209 |  |
 | `ap-harness-skills` | ap | 1 | 없음 | running | ap/ap-harness-skills |  |  |
 | `ap-workflow-calls` | ap | 1 | 없음 | running | ap/ap-workflow-calls |  |  |

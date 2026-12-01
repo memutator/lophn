@@ -15,6 +15,7 @@ import { ok } from "../../base/mod.ts";
 import type { AcpTabRequest } from "../../protocol/acp/mod.ts";
 import {
   type AcpInput,
+  type AcpTabHandlers,
   type AcpState,
   type AcpToolItem,
   type AcpUpdate,
@@ -56,6 +57,7 @@ function setup(
     state?: () => AcpState;
     images?: TabGuiDeps["images"];
     sideChat?: true;
+    sessionPicker?: Pick<AcpTabHandlers, "sessions" | "sessionAction">;
   } = {},
 ) {
   const requests: AcpTabRequest[] = [];
@@ -78,6 +80,7 @@ function setup(
         options.sideChat === true ? { turn: true, tasks: 0 } : null,
       sessions: () => Promise.resolve([]),
       rewindPreview: () => Promise.resolve(null),
+      ...options.sessionPicker,
     }),
     ids: { request: () => "req_1" },
     terminals: {
@@ -645,6 +648,73 @@ test("폰이 보낸 그림이 그 탭의 임시 폴더 밖에 쓰이지 않는�
   }
 });
 
+test("picker archive cannot reach the adapter for a session open in another tab", async () => {
+  const archived: string[] = [];
+  const rows = ["current", "other-tab", "saved"].map((id) => ({
+    id,
+    title: null,
+    updated_at: null,
+    actions: ["archive" as const],
+  }));
+  const { gui } = setup({
+    sessionPicker: {
+      sessions: async () => rows,
+      sessionAction: async (_terminal, action) => {
+        archived.push(action.session);
+        return ok(null);
+      },
+    },
+  });
+  gui.opened(fakeHandle("trm_a"));
+  const runtimes = rows.slice(0, 2).map(
+    ({ id }, index) =>
+      ({
+        terminal_ref: index === 0 ? "trm_a" : "trm_b",
+        project: "home",
+        cwd_at_start: "/work",
+        state: "running",
+        agent: {
+          harness: "claude",
+          state: "idle",
+          hooked: true,
+          foreground: true,
+          session: id,
+        },
+      }) as TerminalRuntime,
+  );
+  const coding = createCodingSessions({
+    registry: testHarnessRegistry(),
+    clock: manualClock(0),
+    terminals: { list: () => runtimes },
+    recordOf: () => null,
+    gui,
+    after: () => () => {},
+    publish: () => {},
+    redact: (value) => value,
+  });
+
+  const list = await coding.cliSessions("trm_a");
+  assert.ok(list.ok);
+  assert.deepEqual(
+    list.value.sessions.map(({ actions }) => actions),
+    [[], [], ["archive"]],
+  );
+  const blocked = await coding.cliSessionAction({
+    terminal: "trm_a",
+    action: { type: "archive", session: "other-tab" },
+  });
+  assert.equal(!blocked.ok && blocked.error.code, "conflict");
+  assert.deepEqual(archived, []);
+  assert.deepEqual(
+    await coding.cliSessionAction({
+      terminal: "trm_a",
+      action: { type: "archive", session: "saved" },
+    }),
+    ok(null),
+  );
+  assert.deepEqual(archived, ["saved"]);
+});
+
 test("coding_sessions/switch rejects with conflict when stops changed since switch_plan", async () => {
   const ulid = "01AAAAAAAAAAAAAAAAAAAAAAAA";
   const terminalRef = `trm_${ulid}`;
@@ -685,6 +755,7 @@ test("coding_sessions/switch rejects with conflict when stops changed since swit
         return { ok: true };
       },
       sessions: async () => [],
+      sessionAction: async () => ok(null),
       rewindPreview: async () => null,
       mentionItems: async () => [],
       current: () => (view === "gui" ? { handle, view: "gui" } : null),
@@ -971,6 +1042,7 @@ test("gui.toggle passes launch args from TUI to AcpTabRequest and keeps the reop
       },
       running: () => ({ turn: false, tasks: 0 }),
       sessions: async () => [],
+      sessionAction: async () => ok(null),
       rewindPreview: async () => null,
     }),
     ids: { request: () => "req_1" },
@@ -1043,6 +1115,7 @@ test("createCodingSessions.list includes Home (project: home) terminals and filt
       running: () => null,
       toggle: async () => ({ ok: true }),
       sessions: async () => [],
+      sessionAction: async () => ok(null),
       rewindPreview: async () => null,
       mentionItems: async () => [],
       current: () => null,
@@ -1554,6 +1627,7 @@ test("coding.send rejects stale decide with conflict and forwards matching decid
       running: () => null,
       toggle: async () => ({ ok: true }),
       sessions: async () => [],
+      sessionAction: async () => ok(null),
       rewindPreview: async () => null,
       mentionItems: async () => [],
       current: () => ({ handle, view: "gui" }),

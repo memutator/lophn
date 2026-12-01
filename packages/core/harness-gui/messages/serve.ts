@@ -293,6 +293,20 @@ export function serveHarness(
         );
         return;
       }
+      case "harness.session_action": {
+        void reply(message.call, async () => {
+          const state = runs.get(message.run);
+          const run = state?.run;
+          if (run?.sessionAction === undefined) {
+            return err({
+              code: "unavailable",
+              message: "Session actions are unavailable.",
+            });
+          }
+          return run.sessionAction(message.action);
+        });
+        return;
+      }
       case "harness.rewind_preview": {
         const state = runs.get(message.run);
         if (state === undefined) return;
@@ -361,6 +375,9 @@ export function serveHarness(
     catalog_scope: adapter.catalogScope,
     capabilities: {
       sessions: adapter.capabilities?.sessions === true,
+      ...(adapter.capabilities?.sessionActions
+        ? { session_actions: true }
+        : {}),
       rewind_preview: adapter.capabilities?.rewindPreview === true,
       mention_items: adapter.capabilities?.mentionItems === true,
     },

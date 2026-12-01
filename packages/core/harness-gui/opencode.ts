@@ -9,7 +9,7 @@ import { request as httpRequest, type IncomingMessage } from "node:http";
 import { homedir, tmpdir } from "node:os";
 import { basename, join, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import type { Result } from "../../base/result.ts";
+import { ok, type Result } from "../../base/result.ts";
 import { redactCredentials } from "../../base/telemetry/log.ts";
 import type { AcpInput } from "../../protocol/acp/input.ts";
 import {
@@ -3125,10 +3125,7 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
           await attempt("Compact", () => api.compact(sessionId));
           return;
         case "rename":
-          await attempt("Rename", async () => {
-            await api.update(sessionId, { title: input.title });
-            publishMeta({ title: input.title });
-          });
+          await attempt("Rename", () => renameSession(sessionId, input.title));
           return;
         case "stop_shell": {
           const opened = [...shells].find(([, line]) => line.id === input.item);
@@ -3157,6 +3154,11 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
 
     // 처음 연 session에 launch bundle의 model과 effort(variant)를 싣는다. 우선순위는 carry > launch이고,
     // 이 adapter는 model flag를 읽지 않아 명시 flag 층은 없다. 이어 연 session은 server가 model을 기억하니 carry가 말할 때만 바꾼다.
+    async function renameSession(id: string, title: string) {
+      await api.update(id, { title });
+      if (id === sessionId) publishMeta({ title });
+    }
+
     async function applyLaunch(resumed: boolean) {
       const model = carry?.model ?? launch?.model;
       const effort =
@@ -3370,6 +3372,7 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
           const page = await api.listSessions({
             directory: cwd,
             parentID: "null",
+            archived: "false",
             order: "desc",
             limit: 30,
           });
@@ -3379,7 +3382,16 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
               id: str(one.id),
               title: str(one.title) || "(untitled)",
               updated_at: isoOf(rec(one.time).updated),
+              actions: ["rename", "archive"],
             }));
+        },
+        async sessionAction(action) {
+          if (action.type === "rename") {
+            await renameSession(action.session, action.title);
+          } else {
+            await api.update(action.session, { archived: true });
+          }
+          return ok(null);
         },
         running: () => ({
           turn: main.turn !== null,
@@ -3466,7 +3478,7 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
   return {
     handoff: "shared",
     catalogScope: "workspace",
-    capabilities: { sessions: true, mentionItems: true },
+    capabilities: { sessions: true, sessionActions: true, mentionItems: true },
     fetchCatalog,
     start,
     // The default leader+q binding leaves a nonempty composer intact. It contains no

@@ -34,6 +34,9 @@ export function builtinGuiAdapter(
     catalog_scope: adapter.catalogScope,
     capabilities: {
       sessions: adapter.capabilities?.sessions === true,
+      ...(adapter.capabilities?.sessionActions
+        ? { session_actions: true }
+        : {}),
       rewind_preview: adapter.capabilities?.rewindPreview === true,
       mention_items: adapter.capabilities?.mentionItems === true,
     },

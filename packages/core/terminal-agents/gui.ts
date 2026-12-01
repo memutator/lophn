@@ -11,6 +11,7 @@ import {
   type AcpRewindPreview,
   type AcpTabHandlers,
   type AcpTabRequest,
+  type CliSessionAction,
   type GuiHarness,
   type HarnessGuiCarry,
   type HarnessLaunchConfig,
@@ -183,6 +184,10 @@ export type TabGui = {
   }): Promise<ToggleReply>;
   /** 그 터미널에서 도는 CLI의 지난 session. handle이 없거나 못 주면 빈 배열. */
   sessions(terminalRef: string): Promise<AcpCliSession[]>;
+  sessionAction(
+    terminalRef: string,
+    action: CliSessionAction,
+  ): Promise<Result<null>>;
   /** 그 터미널에서 그 메시지로 rewind하면 되돌아갈 file. 없으면 null. */
   rewindPreview(
     terminalRef: string,
@@ -549,6 +554,10 @@ export function createTabGui(deps: TabGuiDeps): TabGui & SideChatGui {
 
     sessions: async (terminalRef) =>
       (await handlerOf(terminalRef)?.sessions(terminalRef)) ?? [],
+
+    sessionAction: async (terminalRef, action) =>
+      (await handlerOf(terminalRef)?.sessionAction?.(terminalRef, action)) ??
+      err({ code: "unavailable", message: "Session actions are unavailable." }),
 
     rewindPreview: async (terminalRef, message) =>
       (await handlerOf(terminalRef)?.rewindPreview(terminalRef, message)) ??

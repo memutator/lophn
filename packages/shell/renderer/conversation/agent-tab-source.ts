@@ -1,6 +1,7 @@
 import type { TurnFailure } from "../../../protocol/lophn-agent/turn-failure.ts";
 import type {
   AcpChildState,
+  AcpCliSession,
   AcpInput,
   AcpMessageItem,
   AcpPlan,
@@ -10,6 +11,7 @@ import type {
   AcpTask,
   AcpToolItem,
   AcpWriting,
+  CliSessionAction,
   MentionCandidate,
 } from "../../../protocol/acp/mod.ts";
 import type { surfaceStates } from "../../../protocol/acp/surfaces.ts";
@@ -94,6 +96,7 @@ export interface SessionEntry {
   /** 마지막 활동 시각(ISO). */
   readonly activeAt: string;
   readonly archived: boolean;
+  readonly actions?: AcpCliSession["actions"];
 }
 
 /** session popover의 메시지 글 찾기가 찾은 한 줄. 묶음은 화면이 session으로 만들고 snippet만 보인다. */
@@ -697,6 +700,7 @@ export interface AgentTabSource {
   agent(): Promise<SourceResult<AgentFace>>;
   /** 그 agent의 session 전부. archive한 것도 들어 있다. */
   sessions(): Promise<SourceResult<readonly SessionEntry[]>>;
+  cliSessionAction?(action: CliSessionAction): Promise<SourceResult<null>>;
   /**
    * 그 agent의 session 메시지 글(사람이 쓴 말과 agent의 답)에서 찾는다. 최근 것부터 보고 상한이 있다.
    * 제목만 거르는 화면 검색과 달리 본문을 본다.

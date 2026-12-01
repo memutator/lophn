@@ -11,7 +11,7 @@ import { parse } from "yaml";
 import type { Clock } from "../../base/clock.ts";
 import { formatAt } from "../../base/clock.ts";
 import type { IdSource } from "../../base/id.ts";
-import type { Result } from "../../base/result.ts";
+import { err, ok, type Result } from "../../base/result.ts";
 import { redactCredentials } from "../../base/telemetry/log.ts";
 import type { AcpInput } from "../../protocol/acp/input.ts";
 import {
@@ -2996,6 +2996,12 @@ const start: (io: OmpIo) => Start =
       return run;
     }
 
+    async function renameSession(title: string) {
+      const reply = await request("set_session_name", { name: title });
+      if (!reply.ok) throw new Error(reply.error);
+      await refresh();
+    }
+
     async function handle(message: AcpInput) {
       switch (message.type) {
         case "send": {
@@ -3214,14 +3220,8 @@ const start: (io: OmpIo) => Start =
           await refresh();
           return;
         }
-        case "rename": {
-          const reply = await request("set_session_name", {
-            name: message.title,
-          });
-          if (reply.ok) await refresh();
-          else info(`Could not rename the session: ${reply.error}`, "warning");
-          return;
-        }
+        case "rename":
+          return renameSession(message.title);
         case "rewind":
           return rewindTo(message.message);
         case "fork":
@@ -3272,17 +3272,33 @@ const start: (io: OmpIo) => Start =
           return;
       }
     }
-    session.onInput(
-      (message) =>
-        void ready
-          .then(async () => {
-            while (restarting !== null) await restarting;
-            await handle(message);
-          })
-          .catch((error) =>
-            info(`${message.type} failed: ${reason(error)}`, "warning"),
-          ),
-    );
+    // set_session_name은 id를 받지 않아, session을 바꾸는 입력과 같은 줄에 둔다.
+    let sessionChanges: Promise<unknown> = ready;
+    function inSessionOrder<T>(work: () => Promise<T>): Promise<T> {
+      const next = sessionChanges.then(work);
+      sessionChanges = next.catch(() => {});
+      return next;
+    }
+
+    session.onInput((message) => {
+      const work = async () => {
+        await ready;
+        while (restarting !== null) await restarting;
+        await handle(message);
+      };
+      const changesSession =
+        message.type === "open_session" ||
+        message.type === "rewind" ||
+        message.type === "fork" ||
+        message.type === "set_mode" ||
+        message.type === "run_command" ||
+        message.type === "rename" ||
+        (message.type === "send" &&
+          textOf(message.content).trimStart().startsWith("/"));
+      void (changesSession ? inSessionOrder(work) : work()).catch((error) =>
+        info(`${message.type} failed: ${reason(error)}`, "warning"),
+      );
+    });
 
     let stopped: Promise<void> | null = null;
     const run: HarnessGuiRun = {
@@ -3342,8 +3358,26 @@ const start: (io: OmpIo) => Start =
       },
       carry: () => (launchArgs.length > 0 ? { args: launchArgs } : {}),
       async sessions() {
-        return (await sessionFiles()).map(({ path: _, ...one }) => one);
+        return (await sessionFiles()).map(({ path: _, ...one }) =>
+          one.id === cliSession ? { ...one, actions: ["rename"] } : one,
+        );
       },
+      sessionAction: (action) =>
+        inSessionOrder(async () => {
+          if (
+            action.type !== "rename" ||
+            action.session !== cliSession ||
+            stopping ||
+            closed
+          ) {
+            return err({
+              code: "conflict",
+              message: "That session is no longer open.",
+            });
+          }
+          await renameSession(action.title);
+          return ok(null);
+        }),
       sessionId: () => cliSession,
       running: () => ({
         turn: main.turn !== null,
@@ -3532,7 +3566,7 @@ export function createOmpAdapter(io: OmpIo): OmpAdapter {
   return {
     handoff: "restart",
     catalogScope: "global",
-    capabilities: { sessions: true },
+    capabilities: { sessions: true, sessionActions: true },
     fetchCatalog: fetchOmpCatalog,
     start: start(io),
     exitTui: (terminal) => exitTuiWithCtrlC(terminal, "omp"),

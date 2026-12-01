@@ -188,6 +188,9 @@ export function harnessClient(
     catalogScope: info.catalog_scope,
     capabilities: {
       ...(info.capabilities.sessions ? { sessions: true as const } : {}),
+      ...(info.capabilities.session_actions
+        ? { sessionActions: true as const }
+        : {}),
       ...(info.capabilities.rewind_preview
         ? { rewindPreview: true as const }
         : {}),
@@ -286,6 +289,17 @@ export function harnessClient(
                 if (!answer.ok) throw new Error(answer.error.message);
                 return answer.value;
               },
+            }
+          : {}),
+        ...(info.capabilities.session_actions
+          ? {
+              sessionAction: (action) =>
+                question<null>(
+                  endpoint.ask(
+                    { type: "harness.session_action", run, action },
+                    HARNESS_ASK_MS.session_action,
+                  ),
+                ),
             }
           : {}),
         ...(info.capabilities.rewind_preview

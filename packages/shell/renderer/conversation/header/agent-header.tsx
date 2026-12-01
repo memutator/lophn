@@ -3,7 +3,7 @@
 // 탭 ⋯ 메뉴의 맨 위 묶음이다. card 밖(floated 패널, detached 창)이면 본문 위 view bar 한 줄에 그리고 더보기 menu가
 // 그 줄에 있다. 더보기 menu는 열린 session이면 Rename·Fork·Archive, archive한 session이면 Fork뿐이다(기록만 읽고 입력칸이 없다).
 // session을 바꾸는 일은 source를 부르고, 끝나면 `onChanged`로 목록을 다시 읽게 한다. agent를 고르는 칸은 없다.
-// harness(capability `sessions`가 없고 `resume`이 있다)는 session menu가 그 CLI의 지난 session 목록·바꾸기·새로뿐이다.
+// harness session menu는 해당 CLI의 지난 session과 각 행이 지원하는 동작을 보인다.
 // subagent 대화(`child`)를 읽는 동안은 머리 ←/→가 그 보기의 기록이 되고(`nav`) 제목이 "agent › subagent · subagent"로 바뀐다.
 import {
   type KeyboardEvent,
@@ -91,7 +91,10 @@ interface AgentHeaderProps {
   /** 그 agent의 session 전부(archive한 것 포함). */
   sessions: readonly SessionEntry[];
   now: Date;
-  source: Pick<AgentTabSource, "act" | "deleteSession" | "searchMessages">;
+  source: Pick<
+    AgentTabSource,
+    "act" | "deleteSession" | "searchMessages" | "cliSessionAction"
+  >;
   /** session을 archive한다. 도는 turn이 있으면 화면이 확인 dialog를 연다. */
   onArchive: (session: string) => void;
   /** 어떤 칸을 그릴지(`session.capabilities`). */
@@ -153,6 +156,7 @@ export function AgentHeader(props: AgentHeaderProps): ReactElement {
     const result = await pending;
     setProblem(!result.ok);
     if (result.ok) props.onChanged();
+    return result.ok;
   };
 
   const rename = (id: string, title: string) =>
@@ -284,6 +288,16 @@ export function AgentHeader(props: AgentHeaderProps): ReactElement {
           : props.resume?.onNew == null
             ? null
             : () => latest.current.resume?.onNew?.()
+      }
+      onCliSessionAction={
+        props.source.cliSessionAction === undefined
+          ? undefined
+          : (action) => {
+              const run = latest.current.source.cliSessionAction;
+              return run === undefined
+                ? Promise.resolve(false)
+                : act.current.settle(run(action));
+            }
       }
       onRename={(id, title) => act.current.rename(id, title)}
       onArchive={(id) => latest.current.onArchive(id)}

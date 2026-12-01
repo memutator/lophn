@@ -9,6 +9,7 @@ import { basename } from "node:path";
 import { pathToFileURL } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 import { WebSocket } from "ws";
+import { err, ok } from "../../base/result.ts";
 import { redactCredentials } from "../../base/telemetry/log.ts";
 import type { AcpInput } from "../../protocol/acp/input.ts";
 import {
@@ -1194,7 +1195,7 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
   return {
     handoff: "shared",
     catalogScope: "global",
-    capabilities: { sessions: true, mentionItems: true },
+    capabilities: { sessions: true, sessionActions: true, mentionItems: true },
     fetchCatalog,
 
     exitTui: (terminal) => exitTuiWithCtrlC(terminal, "Codex"),
@@ -3032,7 +3033,7 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
             });
             return;
           case "thread/name/updated":
-            change({ title: params.threadName ?? null });
+            if (lane === root) change({ title: params.threadName ?? null });
             return;
           case "thread/settings/updated":
             applySettings(params.threadSettings);
@@ -3706,11 +3707,13 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
       }
 
       // handle이 준비 전에 불려도 되도록 함수 선언이다.
+      async function renameThread(id: string, title: string) {
+        await request("thread/name/set", { threadId: id, name: title });
+        if (id === threadId) change({ title });
+      }
+
       async function rename(title: string) {
-        await attempt("Rename", async () => {
-          await request("thread/name/set", { threadId, name: title });
-          change({ title });
-        });
+        await attempt("Rename", () => renameThread(threadId, title));
       }
 
       // 마지막 사람 메시지만, turn이 돌지 않을 때만이다(데스크톱과 같다). 다른 메시지나 도는 중이면 invalid_input이다.
@@ -4164,11 +4167,27 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
           return ((listed.data ?? []) as J[]).map((one) => ({
             id: one.id as string,
             title: (one.name || one.preview || null) as string | null,
+            actions: one.id === threadId ? ["rename"] : ["rename", "archive"],
             updated_at:
               typeof one.updatedAt === "number"
                 ? new Date(one.updatedAt * 1000).toISOString()
                 : null,
           }));
+        },
+        async sessionAction(action) {
+          if (action.type === "rename") {
+            await renameThread(action.session, action.title);
+          } else {
+            // Archiving a loaded Codex thread shuts it down.
+            if (action.session === threadId) {
+              return err({
+                code: "conflict",
+                message: "Close the session before archiving it.",
+              });
+            }
+            await request("thread/archive", { threadId: action.session });
+          }
+          return ok(null);
         },
         async mentionItems(query: string, limit: number) {
           if (appsRead !== null) await appsRead;

@@ -8,6 +8,7 @@ import type { Result } from "../../base/result.ts";
 import type {
   AcpCliSession,
   AcpRewindPreview,
+  CliSessionAction,
   GuiHarness,
   HarnessLaunchConfig,
 } from "../coding-agent/gui-harness.ts";
@@ -19,6 +20,7 @@ import type { AcpUpdate } from "./state.ts";
 export {
   type AcpCliSession,
   type AcpRewindPreview,
+  type CliSessionAction,
   GUI_HANDOFF,
   GUI_HARNESSES,
   type GuiHarness,
@@ -136,6 +138,7 @@ export type HarnessGuiRun = {
   running(): { turn: boolean; tasks: number };
   /** 그 CLI가 이 폴더에서 가진 지난 session, 최근 순. 없으면 `capabilities.resume`도 false다. */
   sessions?(): Promise<AcpCliSession[]>;
+  sessionAction?(action: CliSessionAction): Promise<Result<null>>;
   /** 그 사람 메시지(ACP message id)로 rewind하면 되돌아갈 file. 없으면 `rewind_files`도 false다. */
   rewindPreview?(message: string): Promise<AcpRewindPreview>;
   /** 그 CLI가 가진 `@` 항목(agent, MCP resource, skill, app). 없으면 `capabilities.mention_items`도 false다. */
@@ -160,6 +163,7 @@ export type HarnessGuiAdapter = {
   /** run이 `sessions`·`rewindPreview`·`mentionItems`를 줄 수 있는지. 없으면 셋 다 없다. run이 서기 전에 core가 알아야 해서 adapter가 말한다. */
   capabilities?: {
     sessions?: true;
+    sessionActions?: true;
     rewindPreview?: true;
     mentionItems?: true;
   };
@@ -250,6 +254,10 @@ export type AcpTabHandlers = {
   running(terminalId: string): { turn: boolean; tasks: number } | null;
   /** 그 CLI가 이 폴더에서 가진 지난 session, 최근 순. run이 없거나 못 주면 빈 배열. */
   sessions(terminalId: string): Promise<AcpCliSession[]>;
+  sessionAction?(
+    terminalId: string,
+    action: CliSessionAction,
+  ): Promise<Result<null>>;
   /** 그 사람 메시지로 rewind하면 되돌아갈 file. run이 없거나 못 주면 null. */
   rewindPreview(
     terminalId: string,

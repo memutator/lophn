@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { err, ok } from "../../../base/mod.ts";
 import {
-  type AcpCliSession,
   type AcpRewindPreview,
   MENTION_SEARCH_LIMIT_MAX,
   mentionCandidateSchema,
@@ -10,6 +9,7 @@ import {
   HARNESS_ASK_MS,
   HARNESS_BACKEND_TO_CORE,
   harnessCatalogResultSchema,
+  harnessCliSessionsSchema,
 } from "../../../protocol/plugins/harness.ts";
 import type { BackendToCoreMessage } from "../../../protocol/plugins/mod.ts";
 import { createAcpHarness } from "../../harness-gui/acp-client/harness.ts";
@@ -40,14 +40,6 @@ export type PluginHarnesses = {
 };
 
 type Same<A, B extends A> = B;
-const cliSessionsSchema = z.array(
-  z.strictObject({
-    id: z.string(),
-    title: z.string().nullable(),
-    updated_at: z.string().nullable(),
-  }),
-);
-type _Sessions = Same<AcpCliSession[], z.output<typeof cliSessionsSchema>>;
 const rewindPreviewSchema = z.strictObject({
   files: z.array(
     z.strictObject({
@@ -145,12 +137,14 @@ export function createPluginHarnesses(deps: {
           message.type === "harness.catalog"
             ? harnessCatalogResultSchema
             : message.type === "harness.sessions"
-              ? cliSessionsSchema
+              ? harnessCliSessionsSchema
               : message.type === "harness.rewind_preview"
                 ? rewindPreviewSchema
                 : message.type === "harness.mention_items"
                   ? mentionItemsSchema
-                  : null;
+                  : message.type === "harness.session_action"
+                    ? z.null()
+                    : null;
         if (schema === null) return answered;
         const parsed = schema.safeParse(answered.value);
         if (parsed.success) return ok(parsed.data);

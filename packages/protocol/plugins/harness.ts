@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { ERROR_CODES } from "../../base/mod.ts";
 import type {
-  AcpCliSession,
   AcpRewindPreview,
   HarnessCatalogResult,
   HarnessGuiCarry,
@@ -13,6 +12,10 @@ import { MENTION_SEARCH_LIMIT_MAX } from "../acp/mentions.ts";
 import { acpModelGroupSchema } from "../acp/session.ts";
 import { acpUpdateSchema } from "../acp/state.ts";
 import { harnessIdSchema } from "../coding-agent/harness-id.ts";
+import {
+  acpCliSessionSchema,
+  cliSessionActionSchema,
+} from "../coding-agent/gui-harness.ts";
 import { sideChatKindSchema } from "../coding-agent/side-chat.ts";
 
 // `harness` 기여가 주고받는 메시지(adapter 메시지: ACP session, runtime)다. 이름은 `harness.<동작>`이다.
@@ -49,12 +52,7 @@ const tuiCommandSchema = z.union([
 ]);
 type _TuiCommand = Same<TuiCommand, z.output<typeof tuiCommandSchema>>;
 
-const cliSessionSchema = z.strictObject({
-  id: z.string(),
-  title: z.string().nullable(),
-  updated_at: z.string().nullable(),
-});
-type _CliSession = Same<AcpCliSession, z.output<typeof cliSessionSchema>>;
+export const harnessCliSessionsSchema = z.array(acpCliSessionSchema);
 
 const rewindPreviewSchema = z.strictObject({
   files: z.array(
@@ -108,6 +106,7 @@ export const HARNESS_ASK_MS = {
   stop: 8_000,
   exit_tui: 5_000,
   sessions: 10_000,
+  session_action: 30_000,
   rewind_preview: 10_000,
   mention_items: 5_000,
   write_image: 10_000,
@@ -155,6 +154,12 @@ export const HARNESS_CORE_TO_BACKEND = [
   z.strictObject({ type: z.literal("harness.stop"), call, run }),
   z.strictObject({ type: z.literal("harness.sessions"), call, run }),
   z.strictObject({
+    type: z.literal("harness.session_action"),
+    call,
+    run,
+    action: cliSessionActionSchema,
+  }),
+  z.strictObject({
     type: z.literal("harness.rewind_preview"),
     call,
     run,
@@ -198,6 +203,7 @@ export const HARNESS_BACKEND_TO_CORE = [
     catalog_scope: z.enum(["global", "workspace"]),
     capabilities: z.strictObject({
       sessions: z.boolean(),
+      session_actions: z.boolean().optional(),
       rewind_preview: z.boolean(),
       mention_items: z.boolean().optional(),
     }),

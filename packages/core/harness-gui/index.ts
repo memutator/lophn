@@ -3,6 +3,7 @@
 // 어느 process를 끄고 띄우는지는 adapter의 `handoff`가 정한다(`protocol/acp/gui-session.ts`의 `HarnessGuiAdapter` toggle 흐름). 이 file이 그 순서를 지킨다.
 import type { Clock } from "../../base/clock.ts";
 import type { IdSource } from "../../base/id.ts";
+import { err, type Result } from "../../base/result.ts";
 import { redactCredentials } from "../../base/telemetry/log.ts";
 import type {
   AcpLaunchTerminal,
@@ -10,6 +11,7 @@ import type {
   AcpTabRequest,
   AcpTerminal,
   CliSpawn,
+  CliSessionAction,
   ExtensionAcp,
 } from "../../protocol/acp/mod.ts";
 import {
@@ -368,8 +370,69 @@ export function startHarnessGui(ctx: HarnessGuiDeps): () => void {
 
   const running = (terminalId: string) =>
     tabs.get(terminalId)?.run?.running() ?? null;
-  const sessions = async (terminalId: string) =>
-    (await tabs.get(terminalId)?.run?.sessions?.()) ?? [];
+  function activeGuiSessionIds(harness: string) {
+    return new Set(
+      [...tabs.values()]
+        .filter((tab) => !tab.closed && tab.request.harness === harness)
+        .map((tab) => tab.run?.sessionId()),
+    );
+  }
+
+  const sessions = async (terminalId: string) => {
+    const tab = tabs.get(terminalId);
+    if (tab === undefined) return [];
+    const rows = (await tab.run?.sessions?.()) ?? [];
+    const active = activeGuiSessionIds(tab.request.harness);
+    return rows.map((row) =>
+      active.has(row.id) && row.actions?.includes("archive")
+        ? {
+            ...row,
+            actions: row.actions.filter((action) => action !== "archive"),
+          }
+        : row,
+    );
+  };
+
+  async function sessionAction(
+    terminalId: string,
+    action: CliSessionAction,
+  ): Promise<Result<null>> {
+    const tab = tabs.get(terminalId);
+    const run = tab?.run;
+    if (
+      tab === undefined ||
+      run?.sessionAction === undefined ||
+      run.sessions === undefined
+    ) {
+      return err({
+        code: "unavailable",
+        message: "Session actions are unavailable.",
+      });
+    }
+    const entry = (await run.sessions()).find(
+      (one) => one.id === action.session,
+    );
+    if (entry === undefined) {
+      return err({
+        code: "not_found",
+        message: "That session is no longer in this list.",
+      });
+    }
+    if (
+      tab.closed ||
+      tab.transition ||
+      tabs.get(terminalId)?.run !== run ||
+      !entry.actions?.includes(action.type) ||
+      (action.type === "archive" &&
+        activeGuiSessionIds(tab.request.harness).has(action.session))
+    ) {
+      return err({
+        code: "conflict",
+        message: "That action is no longer available.",
+      });
+    }
+    return run.sessionAction(action);
+  }
   const rewindPreview = async (terminalId: string, message: string) =>
     (await tabs.get(terminalId)?.run?.rewindPreview?.(message)) ?? null;
   const mentionItems = async (
@@ -391,6 +454,7 @@ export function startHarnessGui(ctx: HarnessGuiDeps): () => void {
     sideChatCarry: (terminalId) => tabs.get(terminalId)?.run?.carry?.(),
     running,
     sessions,
+    sessionAction,
     rewindPreview,
     mentionItems,
   });

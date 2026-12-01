@@ -21,6 +21,7 @@ export type HarnessAsk = DistributiveOmit<
         | "harness.start"
         | "harness.stop"
         | "harness.sessions"
+        | "harness.session_action"
         | "harness.rewind_preview"
         | "harness.mention_items"
         | "harness.exit_tui";

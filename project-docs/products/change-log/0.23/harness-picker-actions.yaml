@@ -1,0 +1,13 @@
+id: harness-picker-actions
+version: 0.23.240
+title: Harness session dropdown 폭을 고정하고 session 관리 동작을 더한다
+modules: [packages/core/harness-gui, packages/core/terminal-agents, packages/core/plugins, packages/protocol/plugins, packages/shell/renderer]
+platform_note: none
+change: |
+  session dropdown의 폭을 640px으로 고정하고 좁은 창에서는 화면 폭에 맞춘다.
+  목록 제목과 CLI session ID를 검색하고 행에 hover하거나 focus해 ID를 복사한다.
+  Claude Code는 rename, Codex와 OpenCode는 rename과 닫힌 session archive, omp는 열린 session rename을 지원한다.
+  Plugin 계약 4.5.0에서 adapter가 각 행의 지원 동작을 선언할 수 있다.
+why: |
+  긴 제목에서 hover하면 활동 시각이 사라져도 dropdown 폭이 바뀌지 않는다.
+  다른 session을 열지 않고 harness가 지원하는 관리 동작을 실행할 수 있다.

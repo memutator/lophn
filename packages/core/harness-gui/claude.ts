@@ -36,7 +36,7 @@ import {
   // biome-ignore lint/correctness/noUndeclaredDependencies: Agent SDK는 extension bundle에만 들어간다. core package.json에 두지 않는다(설치본 platform/이 OS별 claude 사본을 받게 된다).
 } from "@anthropic-ai/claude-agent-sdk";
 import type { IdSource } from "../../base/id.ts";
-import type { Result } from "../../base/result.ts";
+import { err, ok, type Result } from "../../base/result.ts";
 import { redactCredentials } from "../../base/telemetry/log.ts";
 import type { AcpInput } from "../../protocol/acp/input.ts";
 import {
@@ -4010,7 +4010,17 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
           id: one.sessionId,
           title: sessionTitleOf(one),
           updated_at: new Date(one.lastModified).toISOString(),
+          actions: ["rename"],
         }));
+    }
+
+    async function renameSession(id: string, title: string) {
+      await sdk.renameSession(id, title, { dir: cwd });
+      if (id === cliSession) {
+        titled = title;
+        cancelTitlePoll();
+        changed({ title });
+      }
     }
 
     // `!`로 시작하는 글은 model에 보내지 않는다. 앞 `!`를 떼고 명령으로 돌린다.
@@ -4224,10 +4234,7 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
           await fork(message.message);
           return;
         case "rename":
-          await sdk.renameSession(cliSession, message.title, { dir: cwd });
-          titled = message.title;
-          cancelTitlePoll();
-          changed({ title: message.title });
+          await renameSession(cliSession, message.title);
           return;
         case "refresh_usage":
           await Promise.all([refreshUsage(), refreshContext()]);
@@ -4329,6 +4336,16 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
         }),
         running: () => ({ turn: root.turn !== null, tasks: runningTasks() }),
         sessions,
+        async sessionAction(action) {
+          if (action.type !== "rename") {
+            return err({
+              code: "unavailable",
+              message: "Claude Code cannot archive local sessions.",
+            });
+          }
+          await renameSession(action.session, action.title);
+          return ok(null);
+        },
         rewindPreview,
         async mentionItems(query: string, limit: number) {
           await agentsReady;
@@ -4441,7 +4458,12 @@ export function createClaudeAdapter(sdk: ClaudeSdk): ClaudeAdapter {
   return {
     handoff: "restart",
     catalogScope: "global",
-    capabilities: { sessions: true, rewindPreview: true, mentionItems: true },
+    capabilities: {
+      sessions: true,
+      sessionActions: true,
+      rewindPreview: true,
+      mentionItems: true,
+    },
     start: start(sdk),
     exitTui: (terminal) => exitTuiWithCtrlC(terminal, "Claude Code"),
     fetchCatalog: fetchCatalog(sdk),

@@ -14,6 +14,7 @@ import {
 } from "../../base/mod.ts";
 import {
   type AcpSendInput,
+  type CliSessionAction,
   type AcpState,
   withoutToolBodies,
 } from "../../protocol/acp/mod.ts";
@@ -215,6 +216,16 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
       switch: blocked === null ? null : { blocked },
     };
   }
+
+  const openSessionIds = (harness: string) =>
+    new Set(
+      reports()
+        .filter(
+          (one) =>
+            one.harness === harness && (one.view === "gui" || one.foreground),
+        )
+        .map((one) => one.harness_session),
+    );
 
   function list(project?: string): CodingSession[] {
     return reports()
@@ -430,8 +441,46 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
     },
 
     async cliSessions(terminal: string) {
-      if (reportOf(terminal) === undefined) return gone();
-      return ok({ sessions: await gui.sessions(terminal) });
+      const report = reportOf(terminal);
+      if (report === undefined) return gone();
+      const sessions = await gui.sessions(terminal);
+      const open = openSessionIds(report.harness);
+      return ok({
+        sessions: sessions.map((entry) =>
+          open.has(entry.id) && entry.actions?.includes("archive")
+            ? {
+                ...entry,
+                actions: entry.actions.filter((action) => action !== "archive"),
+              }
+            : entry,
+        ),
+      });
+    },
+
+    async cliSessionAction(input: {
+      terminal: string;
+      action: CliSessionAction;
+    }): Promise<Result<null>> {
+      const { terminal, action } = input;
+      const report = reportOf(terminal);
+      const current = gui.current(terminal);
+      if (report === undefined || current === null) return gone();
+      if (current.handle.sideChat !== undefined) {
+        return err({
+          code: "invalid_input",
+          message: "That action is unavailable in this side conversation.",
+        });
+      }
+      if (
+        action.type === "archive" &&
+        openSessionIds(report.harness).has(action.session)
+      ) {
+        return err({
+          code: "conflict",
+          message: "Close the session before archiving it.",
+        });
+      }
+      return gui.sessionAction(terminal, action);
     },
 
     async rewindPreview(terminal: string, message: string) {

@@ -48,6 +48,7 @@ import {
 } from "../../../../protocol/coding-agent/harness-adapter.ts";
 import type { HarnessId } from "../../../../protocol/coding-agent/harnesses.ts";
 import {
+  codingSessionsCliSessionAction,
   codingSessionsCliSessions,
   codingSessionsForget,
   codingSessionsList,
@@ -1096,6 +1097,13 @@ export const terminalAgentsWiring: WiringFactory = () => {
             (_who, input) =>
               coding.switch(
                 input as { terminal: string; to: "gui" | "tui"; key: string },
+              ),
+          ],
+          [
+            key(codingSessionsCliSessionAction),
+            (_who, input) =>
+              coding.cliSessionAction(
+                codingSessionsCliSessionAction.input.parse(input),
               ),
           ],
           [

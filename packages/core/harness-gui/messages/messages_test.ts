@@ -46,6 +46,7 @@ function fakeAdapter(handoff: HarnessGuiAdapter["handoff"] = "shared") {
   const adapter: HarnessGuiAdapter = {
     handoff,
     catalogScope: "global",
+    capabilities: { sessions: true, sessionActions: true },
     fetchCatalog: async () =>
       ok({ models: [], defaults: { model: null, options: {} } }),
     exitTui: async () => ok(undefined),
@@ -76,6 +77,13 @@ function fakeAdapter(handoff: HarnessGuiAdapter["handoff"] = "shared") {
         },
         sessionId: () => cliSession,
         running: () => ({ turn, tasks: 0 }),
+        sessions: async () => [
+          { id: "saved", title: null, updated_at: null, actions: ["archive"] },
+        ],
+        async sessionAction(action) {
+          log.push(`${action.type}:${action.session}`);
+          return ok(null);
+        },
       });
     },
   };
@@ -105,6 +113,15 @@ test("a builtin adapter behind the harness messages keeps start, input, stop and
     args: ["--resume", "cli-1"],
   });
   assert.deepEqual(run.running(), { turn: false, tasks: 0 });
+  assert.deepEqual(await run.sessions?.(), [
+    { id: "saved", title: null, updated_at: null, actions: ["archive"] },
+  ]);
+  assert.deepEqual(
+    await run.sessionAction?.({ type: "archive", session: "saved" }),
+    ok(null),
+  );
+  assert.deepEqual(log.splice(0), ["archive:saved"]);
+  assert.equal(run.sessionId(), "cli-1");
 
   window.inputs[0]?.({
     type: "stop",

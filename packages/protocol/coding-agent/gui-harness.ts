@@ -1,5 +1,6 @@
 // 터미널 탭의 `<harness> gui` 대상 harness와 handoff·목록·rewind 미리보기 모양이다.
-// import가 없어 coding-agent와 acp 모두 순환 없이 쓴다.
+
+import { z } from "zod";
 
 /** 탭의 `<harness> gui`가 받는 내장 harness 다섯이다. core는 `HarnessRegistry`를 쓴다(창·폰·adapter가 끊을 때까지 둔다). */
 export const GUI_HARNESSES = [
@@ -29,11 +30,26 @@ export const GUI_HANDOFF: Readonly<Record<string, "restart" | "shared">> = {
 };
 
 /** 그 CLI가 이 폴더에서 가진 지난 session 하나(`open_session`의 `cli_session`이 `id`다). */
-export type AcpCliSession = {
-  id: string;
-  title: string | null;
-  updated_at: string | null;
-};
+export const acpCliSessionSchema = z.strictObject({
+  id: z.string().min(1),
+  title: z.string().nullable(),
+  updated_at: z.string().nullable(),
+  actions: z.array(z.enum(["rename", "archive"])).optional(),
+});
+export type AcpCliSession = z.output<typeof acpCliSessionSchema>;
+
+export const cliSessionActionSchema = z.discriminatedUnion("type", [
+  z.strictObject({
+    type: z.literal("rename"),
+    session: acpCliSessionSchema.shape.id,
+    title: z.string().trim().min(1),
+  }),
+  z.strictObject({
+    type: z.literal("archive"),
+    session: acpCliSessionSchema.shape.id,
+  }),
+]);
+export type CliSessionAction = z.output<typeof cliSessionActionSchema>;
 
 /** 그 사람 메시지로 rewind하면 되돌아갈 file. `change`는 `file_change` subject와 같은 값이다. */
 export type AcpRewindPreview = {

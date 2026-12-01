@@ -2,7 +2,11 @@ import { z } from "zod";
 import { idSchema } from "../base/ids.ts";
 import { defineMemory, defineRead } from "../base/route.ts";
 import { workflowOriginSchema } from "../base/workflow-origin.ts";
-import type { AcpCliSession, AcpRewindPreview } from "./gui-harness.ts";
+import {
+  acpCliSessionSchema,
+  type AcpRewindPreview,
+  cliSessionActionSchema,
+} from "./gui-harness.ts";
 import { sideChatKindSchema } from "./side-chat.ts";
 import { terminalProjectSchema, terminalRefSchema } from "./terminals.ts";
 
@@ -153,16 +157,23 @@ export const codingSessionsCliSessions = defineRead({
   name: "CodingSessionsCliSessions",
   input: z.strictObject({ terminal: terminalRefSchema }),
   output: z.strictObject({
-    sessions: z.array(
-      z.strictObject({
-        id: z.string().min(1),
-        title: z.string().nullable(),
-        updated_at: z.string().nullable(),
-      }) satisfies z.ZodType<AcpCliSession>,
-    ),
+    sessions: z.array(acpCliSessionSchema),
   }),
   actors: ["user"],
   errors: ["invalid_input", "unauthorized", "forbidden", "not_found"],
+});
+
+export const codingSessionsCliSessionAction = defineMemory({
+  resource: "coding_sessions",
+  method: "cli_session_action",
+  name: "CodingSessionsCliSessionAction",
+  input: z.strictObject({
+    terminal: terminalRefSchema,
+    action: cliSessionActionSchema,
+  }),
+  output: z.null(),
+  actors: ["user"],
+  errors: [...errors, "internal"],
 });
 
 // 그 사람 메시지로 rewind하면 되돌아갈 file이다. GUI의 run이 없거나 못 주면 null이다.
@@ -209,6 +220,7 @@ export const CODING_RELAY_ROUTES = [
   codingSessionsSwitch,
   codingSessionsOpen,
   codingSessionsCliSessions,
+  codingSessionsCliSessionAction,
   codingSessionsRewindPreview,
   codingSessionsForget,
 ] as const;

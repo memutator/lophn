@@ -100,6 +100,8 @@ ACP(App Context Protocol)는 agent 쪽이 내놓는 대화(메시지와 content 
 
 ### 다른 session으로 바꾸기
 
+지난 CLI session 목록의 각 행에는 rename·archive 지원 여부가 들어간다. 화면은 목록을 읽어 검색하고 원본 CLI session ID를 복사한다. 목록에서 다른 session을 고쳐도 현재 대화는 유지된다. 저장을 기다리는 rename·archive는 session 관리 요청으로 받고, 현재 대화의 일반 rename은 ACP 입력으로 받는다.
+
 `open_session {cli_session}`은 같은 CLI의 다른 session을 같은 탭에서 연다(harness만, capability `resume`, `opens: "resume"`이 머리 session menu를 연다). adapter는 `session_reset`으로 대화 상태(items, turn, queued, pending, writing, dropped, plan, children, tasks, draft)를 비우고 session meta와 `seq`·`reread`는 둔다. adapter는 순번을 처음부터 다시 세지 않고 이어 세어, 비운 뒤 빈 순번이 gap으로 읽히지 않는다. 새 session의 제목·`cli_session`·명령은 바로 뒤 `session_changed`가 싣는다.
 
 ### 숨긴 것 되살리기

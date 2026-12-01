@@ -12,6 +12,7 @@ import {
   reduceAcp,
   toolBodyOf,
 } from "../../../../packages/protocol/acp/mod.ts";
+import { cliSessionActionSchema } from "../../../../packages/protocol/coding-agent/gui-harness.ts";
 import type { TerminalAgent } from "../../../../packages/protocol/coding-agent/terminals.ts";
 import type { BusEvent } from "../../../../packages/protocol/events/mod.ts";
 import type { ThreadBookmarksApi } from "../../../../packages/shell/ipc/thread-bookmarks.ts";
@@ -588,6 +589,7 @@ function fakeCore(
 ): FakeTerminalCore {
   let seq = 8;
   let state = updates.reduce(reduceAcp, EMPTY_ACP_STATE);
+  let saved = [...CLI_SESSIONS];
   const push = (update: AcpUpdate) => {
     state = reduceAcp(state, update);
     core.emit({
@@ -601,7 +603,7 @@ function fakeCore(
   const send = (input: Record<string, unknown>) => {
     if (input.type === "open_session") {
       // 같은 탭에서 CLI session을 바꾼다: 상태가 비고 그 session의 대화가 다시 온다.
-      const target = CLI_SESSIONS.find((one) => one.id === input.cli_session);
+      const target = saved.find((one) => one.id === input.cli_session);
       if (target === undefined) return undefined;
       push({ type: "session_reset" });
       push({
@@ -679,12 +681,37 @@ function fakeCore(
         }
         case "coding_sessions/cli_sessions":
           return {
-            sessions: CLI_SESSIONS.map(({ id, title, updated_at }) => ({
+            sessions: saved.map(({ id, title, updated_at }) => ({
               id,
               title,
               updated_at,
+              actions:
+                harness === "codex" && id !== state.session?.cli_session
+                  ? ["rename", "archive"]
+                  : harness === "omp" && id !== state.session?.cli_session
+                    ? []
+                    : ["rename"],
             })),
           };
+        case "coding_sessions/cli_session_action": {
+          const action = cliSessionActionSchema.safeParse(body.action);
+          if (!action.success) return undefined;
+          const change = action.data;
+          if (change.type === "rename") {
+            saved = saved.map((row) =>
+              row.id === change.session ? { ...row, title: change.title } : row,
+            );
+            if (change.session === state.session?.cli_session) {
+              push({
+                type: "session_changed",
+                session: { title: change.title },
+              });
+            }
+          } else {
+            saved = saved.filter((row) => row.id !== change.session);
+          }
+          return null;
+        }
         case "coding_sessions/rewind_preview":
           return {
             preview: {
@@ -1173,7 +1200,7 @@ export const harnessGuiArea: Area = {
       id: "harness-gui-resume",
       title: "Harness GUI · resume menu",
       description:
-        "머리 제목(Claude Code · session 제목 ▾)을 눌러 연 session menu다. harness는 lophn session 목록이 없어 그 CLI가 이 폴더에 가진 지난 session을 보인다: 검색칸, Today와 Earlier 묶음, 지금 열린 session에 ✓, 아래 New session. 이름 바꾸기·archive·delete·메시지 찾기는 없다(lophn session의 것이다). 줄을 누르면 같은 탭에서 그 session으로 바뀌고(`open_session`) 바꾸는 동안 제목 자리에 Opening session이 선다. composer에 /resume을 쳐도 같은 menu가 열린다.",
+        "머리 제목(Claude Code · session 제목 ▾)을 눌러 연 session menu다. harness는 lophn session 목록이 없어 그 CLI가 이 폴더에 가진 지난 session을 보인다: 검색칸, Today와 Earlier 묶음, 지금 열린 session에 ✓, 아래 New session. 검색은 제목과 CLI session ID로 찾는다. 행에 hover하면 Copy ID와 CLI가 지원하는 Rename·Archive가 표시된다. 줄을 누르면 같은 탭에서 그 session으로 바뀌고(`open_session`) 바꾸는 동안 제목 자리에 Opening session이 선다. composer에 /resume을 쳐도 같은 menu가 열린다.",
       render: () => (
         <TerminalTabGui
           approval={null}

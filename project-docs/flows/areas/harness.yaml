@@ -4154,13 +4154,57 @@ flows:
       - "화면이 그 coding session으로 `coding_sessions/cli_sessions`를 읽는다. core가 그 탭의 run을 찾아 adapter의 sessions()를 부른다"
       - "claude는 SDK로 이 폴더의 session을 최대 30개 받아 최근 순으로 정렬한다(다른 worktree는 뺀다). 제목은 custom title 또는 summary다"
       - "run이 없거나 adapter가 목록을 주지 못하면 빈 목록이다"
-      - "이 목록은 CLI의 session이다. lophn session 목록이 아니다(capability sessions false)"
+      - "화면은 제목과 CLI session ID로 목록을 검색하고 행의 Copy ID로 원본 ID를 복사한다"
+      - "adapter가 행마다 지원하는 동작을 내고, core는 열린 session의 archive를 숨긴다"
     outcomes:
       - id: listed
         when: "run이 목록을 돌려줬다"
         observe: [response, screen:harness-gui-resume]
       - id: empty
         when: "session이나 handle이 없다(not_found), run이 없다, 또는 adapter가 목록을 주지 못했다"
+        observe: [response]
+    crosses_process: true
+    docs: [architecture/harness-gui.md]
+
+  - id: harness-gui-cli-session-action
+    title: CLI session 목록에서 이름을 바꾸거나 archive한다
+    actor: person
+    entries: [route:coding_sessions/cli_session_action]
+    boundary: [harness-host-core, acp]
+    code:
+      - packages/core/terminal-agents/coding-sessions.ts
+      - packages/core/harness-gui/index.ts
+      - packages/core/harness-gui/messages/serve.ts
+    steps:
+      - core가 일반 GUI 탭인지 보고 다른 탭에 열린 session도 archive에서 제외한다
+      - 그 탭의 최신 CLI 목록에 있는 ID와 행의 capability를 확인한다
+      - adapter가 해당 CLI의 rename 또는 archive 기능을 호출하고 화면은 목록을 다시 읽는다
+    outcomes:
+      - id: saved
+        observe: [response, screen:harness-gui-resume]
+      - id: not-found
+        code: not_found
+        when: 탭이 닫혔거나 CLI session이 목록에서 빠졌다
+        observe: [response]
+      - id: conflict
+        code: conflict
+        when: archive 대상이 열려 있거나 행의 동작을 더 이상 쓸 수 없다
+        observe: [response]
+      - id: invalid-input
+        code: invalid_input
+        when: side conversation에서 요청했다
+        observe: [response]
+      - id: forbidden
+        code: forbidden
+        when: 호출자가 사용자 권한을 갖지 않았다
+        observe: [response]
+      - id: unavailable
+        code: unavailable
+        when: adapter가 동작을 지원하지 않거나 backend가 응답할 수 없다
+        observe: [response]
+      - id: internal
+        code: internal
+        when: CLI 또는 adapter 처리에서 오류가 났다
         observe: [response]
     crosses_process: true
     docs: [architecture/harness-gui.md]

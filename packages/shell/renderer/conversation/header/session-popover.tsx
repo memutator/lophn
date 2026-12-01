@@ -5,8 +5,8 @@
 
 import { type MessageKey, t } from "@lophn/i18n";
 import { Popover } from "@lophn/ui/overlay";
-import { Button, Icon, IconButton } from "@lophn/ui/primitives";
-import { iconPixels } from "@lophn/ui/shared";
+import { Button, CopyButton, Icon, IconButton } from "@lophn/ui/primitives";
+import { iconPixels, systemClipboard } from "@lophn/ui/shared";
 import {
   type KeyboardEvent,
   type MutableRefObject,
@@ -22,6 +22,7 @@ import {
   homeIcons,
   paletteIcons,
 } from "../../icons/mod.ts";
+import type { CliSessionAction } from "../../../../protocol/acp/mod.ts";
 import { Avatar } from "../../parts/avatar/avatar.tsx";
 import { TabStateDot } from "../../parts/tab-state-dot/tab-state-dot.tsx";
 
@@ -83,10 +84,10 @@ export interface SessionSwitcherProps {
   /** [+ New session]. popover는 닫힌다. null이면 새로 항목이 없다(새 session을 열 길이 없는 harness). */
   onNew: (() => void) | null;
   /**
-   * 이름 바꾸기·archive·delete·메시지 찾기까지 보이는가. lophn session은 true이고, 목록·바꾸기·새로뿐인 harness는
-   * false다(그 칸의 handler와 `searchMessages`는 부르지 않는다). 안 주면 true다.
+   * lophn session의 이름 바꾸기·archive·delete·메시지 찾기가 보이는가. 안 주면 true다.
    */
   manage?: boolean;
+  onCliSessionAction?: (action: CliSessionAction) => Promise<boolean>;
   /** 열림을 바깥이 쥔다(`/resume`이 연다). 안 주면 스스로 든다. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -216,10 +217,10 @@ function Switcher(
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  const [pendingAction, setPendingAction] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState(false);
   const [matches, setMatches] = useState<readonly SessionSearchMatch[]>([]);
-  const searchRequest = useRef(0);
 
   // 제목은 바로 거르고, 메시지 글은 core가 최근 것부터 blob을 읽으므로 조금 기다렸다 한 번 찾는다.
   useEffect(() => {
@@ -228,17 +229,17 @@ function Switcher(
       setMatches([]);
       return;
     }
-    const request = searchRequest.current + 1;
-    searchRequest.current = request;
+    let stale = false;
     const timer = setTimeout(() => {
       void props.searchMessages(needle).then((result) => {
-        if (searchRequest.current === request) {
-          setMatches(result.ok ? result.value : []);
-        }
+        if (!stale) setMatches(result.ok ? result.value : []);
       });
     }, 200);
-    return () => clearTimeout(timer);
-  }, [query, props.searchMessages]);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  }, [manage, query, props.searchMessages]);
 
   useEffect(() => {
     dismiss.current = () => {
@@ -257,7 +258,10 @@ function Switcher(
   );
   const needle = query.trim().toLowerCase();
   const live = byRecent.filter(
-    (entry) => !entry.archived && titleOf(entry).toLowerCase().includes(needle),
+    (entry) =>
+      !entry.archived &&
+      (titleOf(entry).toLowerCase().includes(needle) ||
+        entry.id.toLowerCase().includes(needle)),
   );
   const archived = byRecent.filter((entry) => entry.archived);
 
@@ -290,10 +294,23 @@ function Switcher(
     setDraft(titleOf(entry));
     setEditing(entry.id);
   };
-  const save = (entry: SessionEntry) => {
+  const runCliAction = async (action: CliSessionAction) => {
+    if (pendingAction || props.onCliSessionAction === undefined) return false;
+    setPendingAction(true);
+    try {
+      return await props.onCliSessionAction(action);
+    } finally {
+      setPendingAction(false);
+    }
+  };
+  const save = async (entry: SessionEntry) => {
     const title = draft.trim();
     if (title === "") return;
-    props.onRename(entry.id, title);
+    if (manage) props.onRename(entry.id, title);
+    else if (
+      !(await runCliAction({ type: "rename", session: entry.id, title }))
+    )
+      return;
     setEditing(null);
   };
 
@@ -310,7 +327,8 @@ function Switcher(
             onFocus={(event) => event.currentTarget.select()}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === "Enter") save(entry);
+              if (event.key === "Enter" && !event.nativeEvent.isComposing)
+                void save(entry);
               if (event.key === "Escape") {
                 event.stopPropagation();
                 setEditing(null);
@@ -324,8 +342,8 @@ function Switcher(
             size="sm"
             variant="primary"
             icon={actionIcons.save}
-            disabled={draft.trim() === ""}
-            onClick={() => save(entry)}
+            disabled={draft.trim() === "" || pendingAction}
+            onClick={() => void save(entry)}
           >
             {t("conversation.button.save")}
           </Button>
@@ -364,6 +382,14 @@ function Switcher(
       );
     }
     const here = entry.id === current?.id;
+    const canRename =
+      manage ||
+      (props.onCliSessionAction !== undefined &&
+        entry.actions?.includes("rename"));
+    const canArchive =
+      manage ||
+      (props.onCliSessionAction !== undefined &&
+        entry.actions?.includes("archive"));
     return (
       <div
         key={entry.id}
@@ -372,7 +398,14 @@ function Switcher(
         aria-selected={here}
         tabIndex={0}
         className={styles.row}
-        onClick={() => props.onSwitch(entry.id)}
+        onClick={(event) => {
+          if (
+            !(event.target instanceof Element) ||
+            !event.target.closest("button")
+          ) {
+            props.onSwitch(entry.id);
+          }
+        }}
         onKeyDown={(event) => {
           if (event.target !== event.currentTarget) return;
           if (event.key === "Enter" || event.key === " ") {
@@ -392,40 +425,52 @@ function Switcher(
         <span className={styles.when} data-session-when>
           {sinceLabel(entry.activeAt, now)}
         </span>
-        {manage ? (
-          <span className={styles.actions}>
+        <span className={styles.actions}>
+          {canRename && (
             <IconButton
               icon={editorIcons.edit}
               label={t("conversation.button.rename")}
               size="sm"
+              disabled={pendingAction}
               onClick={(event) => {
                 event.stopPropagation();
                 startRename(entry);
               }}
             />
+          )}
+          {!manage && (
+            <CopyButton
+              text={entry.id}
+              label={t("common.button.copy-id")}
+              clipboard={systemClipboard}
+            />
+          )}
+          {canArchive && (
             <IconButton
               icon={commonIcons.archive}
               label={t("conversation.button.archive")}
               size="sm"
+              disabled={pendingAction}
               onClick={(event) => {
                 event.stopPropagation();
-                props.onArchive(entry.id);
+                if (manage) props.onArchive(entry.id);
+                else void runCliAction({ type: "archive", session: entry.id });
               }}
             />
-            {props.onDelete === undefined ? null : (
-              <IconButton
-                icon={homeIcons.remove}
-                label={t("conversation.button.delete")}
-                size="sm"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  setEditing(null);
-                  setDeleting(entry.id);
-                }}
-              />
-            )}
-          </span>
-        ) : null}
+          )}
+          {manage && props.onDelete !== undefined && (
+            <IconButton
+              icon={homeIcons.remove}
+              label={t("conversation.button.delete")}
+              size="sm"
+              onClick={(event) => {
+                event.stopPropagation();
+                setEditing(null);
+                setDeleting(entry.id);
+              }}
+            />
+          )}
+        </span>
       </div>
     );
   };

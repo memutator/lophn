@@ -6,6 +6,7 @@ import type {
   AcpCliSession,
   AcpInput,
   AcpRewindPreview,
+  CliSessionAction,
   AcpState,
   GuiHarness,
   MentionCandidate,
@@ -44,6 +45,9 @@ interface GuiSourceDeps {
   readonly input: (input: AcpInput) => Promise<boolean | SourceResult<void>>;
   /** 그 CLI가 이 폴더에서 가진 지난 session. 못 읽으면 빈 배열이다. */
   readonly sessions: () => Promise<readonly AcpCliSession[]>;
+  readonly sessionAction?: (
+    action: CliSessionAction,
+  ) => Promise<SourceResult<null>>;
   /** 그 사람 메시지로 rewind하면 되돌아갈 file. adapter가 못 주면 null이다. */
   readonly rewindPreview: (message: string) => Promise<AcpRewindPreview | null>;
   /** `@` 후보(file·CLI 항목)를 그 탭 컴퓨터의 core(`mentions/search`)로 묻는다. */
@@ -116,8 +120,12 @@ export function guiAgentTabSource(deps: GuiSourceDeps): AgentTabSource {
         status: "idle" as const,
         activeAt: one.updated_at ?? new Date(0).toISOString(),
         archived: false,
+        actions: one.actions,
       })),
     }),
+    ...(deps.sessionAction === undefined
+      ? {}
+      : { cliSessionAction: deps.sessionAction }),
     acp: (id) =>
       Promise.resolve(
         id === session

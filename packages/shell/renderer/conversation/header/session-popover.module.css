@@ -3,8 +3,8 @@
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  min-width: var(--chip-width);
-  max-width: var(--radix-popover-content-available-width);
+  width: var(--dialog-width-wide);
+  max-width: calc(var(--radix-popover-content-available-width) - var(--space-4));
   min-height: var(--space-0);
 }
 

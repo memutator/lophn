@@ -30,6 +30,7 @@ import {
 import type { Route } from "../../../protocol/base/route.ts";
 import {
   type CodingSession,
+  codingSessionsCliSessionAction,
   codingSessionsCliSessions,
   codingSessionsRewindPreview,
   codingSessionsSwitch,
@@ -662,6 +663,11 @@ export function TerminalGui({
         });
         return read.ok ? read.value.sessions : [];
       },
+      sessionAction: (action) =>
+        callRoute<null>(api, codingSessionsCliSessionAction, {
+          terminal,
+          action,
+        }),
       rewindPreview: async (message) => {
         const read = await readRoute(api, codingSessionsRewindPreview, {
           terminal,

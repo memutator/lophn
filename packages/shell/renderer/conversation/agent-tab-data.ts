@@ -33,7 +33,9 @@ function statusOf(known: KnownSession): SessionStatus {
     ? "waiting"
     : known.state === "running"
       ? "working"
-      : "idle";
+      : known.failed && known.ended === null
+        ? "failed"
+        : "idle";
 }
 
 interface AgentTabList {

@@ -21,6 +21,7 @@ import {
   projectCommandIcon,
   shellIcons,
 } from "../../icons/mod.ts";
+import { TabStateDot } from "../../parts/tab-state-dot/tab-state-dot.tsx";
 import styles from "./commands-menu.module.css";
 import {
   isCommandActive,
@@ -185,17 +186,12 @@ function InlineActions({
 
 function StatusMark({ run }: { run: ProjectCommandRun | undefined }) {
   if (isCommandActive(run)) {
-    return (
-      <span
-        className={`${styles.dot} ${styles.dotRunning}`}
-        aria-label={t("project-commands.label.running")}
-      />
-    );
+    return <TabStateDot dot="working" />;
   }
   if (run?.status === "timed_out") {
     return (
       <>
-        <span className={`${styles.dot} ${styles.dotFailed}`} />
+        <TabStateDot dot="failed" />
         <span className={styles.statusText}>
           {t("project-commands.label.timed-out")}
         </span>
@@ -205,7 +201,7 @@ function StatusMark({ run }: { run: ProjectCommandRun | undefined }) {
   if (isCommandFailed(run)) {
     return (
       <>
-        <span className={`${styles.dot} ${styles.dotFailed}`} />
+        <TabStateDot dot="failed" />
         {run?.exit_code != null ? (
           <span className={styles.statusText}>
             {t("project-commands.label.failed", { code: run.exit_code })}

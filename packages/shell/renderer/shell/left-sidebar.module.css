@@ -692,21 +692,6 @@ button.deskHead:hover {
   align-items: center;
 }
 
-.commandDot {
-  flex: none;
-  width: var(--space-2);
-  height: var(--space-2);
-  border-radius: var(--radius-full);
-}
-
-.commandDotRunning {
-  background: var(--status-good-marker);
-}
-
-.commandDotFailed {
-  background: var(--status-critical-marker);
-}
-
 .commandStatusText {
   flex: none;
   color: var(--status-critical-text);

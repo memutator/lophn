@@ -4,7 +4,10 @@ import type {
   Copy,
   ListedProject,
 } from "../desktop/workspaces/projects/machine-workspaces.ts";
-import type { SessionDot } from "../parts/agent-session/activity.ts";
+import {
+  DOT_PRIORITY,
+  type SessionDot,
+} from "../parts/agent-session/activity.ts";
 import type { AgentFace } from "../parts/agent-session/agent-session.tsx";
 import {
   type Desk,
@@ -100,7 +103,7 @@ export interface SidebarTabGroup {
   readonly key: string;
   /** group 이름(없으면 대표 구성원 제목). */
   readonly label: string;
-  /** 구성원들의 상태 점(waiting > working > finished > ended). */
+  /** 구성원들 중 가장 높은 상태 점. */
   readonly dot: SessionDot | null;
   /** 묶음 안의 session 줄(팀 자식 tree 적용 후). */
   readonly items: readonly SidebarSession[];
@@ -158,13 +161,6 @@ export function deskTabGroups(
     };
   });
 }
-
-const DOT_PRIORITY: readonly SessionDot[] = [
-  "waiting",
-  "working",
-  "finished",
-  "ended",
-];
 
 function highestDot(items: readonly SidebarSession[]): SessionDot | null {
   let best = DOT_PRIORITY.length;

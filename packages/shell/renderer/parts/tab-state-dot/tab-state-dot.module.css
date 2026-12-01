@@ -12,8 +12,12 @@
 }
 
 .dot[data-state="working"] {
-  background: var(--color-ink-background);
+  background: var(--status-good-marker);
   animation: breathe var(--motion-pulse) ease-in-out infinite;
+}
+
+.dot[data-state="failed"] {
+  background: var(--status-critical-marker);
 }
 
 .dot[data-state="ended"] {

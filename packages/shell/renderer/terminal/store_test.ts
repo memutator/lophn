@@ -106,15 +106,15 @@ test("source가 gui인 agent는 hook 없이도 live로 보고 unseen·상태 갱
   assert.ok(live !== undefined);
   assert.equal(isGuiAgent(live), true);
   assert.equal(isLiveAgent(live), true);
-  assert.equal(live.unseen, false);
+  assert.equal(live.unseen, null);
   assert.equal(store.terminalOfCliSession("agy-conv-1"), "trm_1");
 
   const fg = store.agentOf("pty-tab");
   assert.equal(isGuiAgent(fg), false);
   assert.equal(isLiveAgent(fg), false);
 
-  store.noteUnseen(new Set(["trm_1"]));
-  assert.equal(store.agentOf("gui-tab")?.unseen, true);
+  store.noteUnseen(new Map([["trm_1", "failed"]]));
+  assert.equal(store.agentOf("gui-tab")?.unseen, "failed");
 
   store.noteRuntime(
     runtime({
@@ -125,7 +125,7 @@ test("source가 gui인 agent는 hook 없이도 live로 보고 unseen·상태 갱
   );
   assert.equal(store.agentOf("gui-tab")?.state, "idle");
   assert.equal(store.agentOf("gui-tab")?.title, "Refactored ACP");
-  assert.equal(store.agentOf("gui-tab")?.unseen, true);
+  assert.equal(store.agentOf("gui-tab")?.unseen, "failed");
 });
 
 test("알림 reveal은 store에만 있는 다른 workspace 탭을 골랐다고 하지 않는다", () => {

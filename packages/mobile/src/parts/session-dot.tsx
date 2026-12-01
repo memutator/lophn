@@ -2,12 +2,12 @@ import { Dot, type DotTone } from "@lophn/ui-native";
 import type { SessionStatus } from "../data/mod.ts";
 
 /**
- * A session's state as its dot, the desktop's colors in the sidebar and every list: waiting yellow, working ink that
- * breathes, a turn ended and not seen green, ended gray. Idle has no dot.
+ * Sessions share the desktop's status colors in the sidebar and every list.
  */
 export const SESSION_DOT: Record<SessionStatus, DotTone | undefined> = {
   waiting: "warning",
   working: "working",
+  failed: "critical",
   finished: "good",
   ended: "neutral",
   idle: undefined,

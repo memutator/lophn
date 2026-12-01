@@ -5,8 +5,8 @@ import { t } from "@lophn/i18n";
 import { useCallback, useState } from "react";
 import { err, ok, type Result } from "../../../base/mod.ts";
 import {
-  failureKind,
   type FailureCode,
+  failureKind,
   type SidebarViewInput,
   type SlotRegistration,
   sidebarViewResultSchema,
@@ -67,7 +67,8 @@ const sessionOf = (item: SidebarSession, recent: boolean) => ({
   kind: item.kind,
   ref: item.ref,
   title: item.title,
-  state: item.dot ?? ("idle" as const),
+  state:
+    item.dot === null || item.dot === "failed" ? ("idle" as const) : item.dot,
   recent,
   agent: item.agentId ?? null,
   harness: item.harness ?? null,

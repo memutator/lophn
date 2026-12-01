@@ -25,6 +25,8 @@ function subOf(row: SessionRow): string {
       return row.at === 0
         ? t("conversation.label.status-working")
         : t("mobile.places.session.working", { when: ago(row.at) });
+    case "failed":
+      return t("run-list.label.failed");
     default:
       return row.at === 0
         ? t("app-detail.label.state-done")

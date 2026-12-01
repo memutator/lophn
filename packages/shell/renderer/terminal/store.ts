@@ -9,6 +9,7 @@ import type {
   TerminalAgent,
   TerminalRuntime,
 } from "../../../protocol/coding-agent/terminals.ts";
+import type { UnseenMark } from "../desktop/connection/events/unseen-store.ts";
 import type { TerminalCore } from "./core.ts";
 import type { Phase } from "./model.ts";
 
@@ -49,7 +50,7 @@ export interface TerminalEntry {
 /** 탭의 coding agent. core가 알린 것에 core의 못 본 끝(`unseen`, `term:<탭>`)을 더한 것이다. */
 export type TabAgent = TerminalAgent & {
   /** 사람이 그 탭을 보지 않는 사이 turn이 끝났다. */
-  readonly unseen: boolean;
+  readonly unseen: UnseenMark["kind"] | null;
 };
 
 /** core가 알린 agent의 출처. */
@@ -89,7 +90,7 @@ export class TerminalStore {
   // 터미널마다 coding session(GUI view, handoff, 바꿀 수 있는가).
   #coding = new Map<string, CodingSession>();
   // 못 본 끝이 있는 terminal_ref. 창의 event 연결(EventsProvider)이 넣는다.
-  #unseen: ReadonlySet<string> = new Set();
+  #unseen: ReadonlyMap<string, UnseenMark["kind"]> = new Map();
   #version = 0;
 
   constructor(core: TerminalCore | null = null) {
@@ -227,7 +228,7 @@ export class TerminalStore {
     const next =
       runtime.agent === undefined
         ? undefined
-        : { ...runtime.agent, unseen: this.#unseen.has(ref) };
+        : { ...runtime.agent, unseen: this.#unseen.get(ref) ?? null };
     // 칸을 골라 비교하면 새 칸(foreground, name)이 빠져, hook 뒤에 온 foreground 알림을 버리고 GUI 전환을 막았다.
     // core(tracker)가 agent를 같은 순서로 만들어 JSON으로 비교한다.
     if (JSON.stringify(before) === JSON.stringify(next)) {
@@ -246,11 +247,11 @@ export class TerminalStore {
   }
 
   /** core의 못 본 끝이 바뀌었다. 못 본 끝이 있는 terminal_ref 모두다. */
-  noteUnseen(terminalRefs: ReadonlySet<string>): void {
+  noteUnseen(terminalRefs: ReadonlyMap<string, UnseenMark["kind"]>): void {
     this.#unseen = terminalRefs;
     let changed = false;
     for (const [ref, agent] of this.#agents) {
-      const unseen = terminalRefs.has(ref);
+      const unseen = terminalRefs.get(ref) ?? null;
       if (agent.unseen === unseen) continue;
       this.#agents.set(ref, { ...agent, unseen });
       changed = true;

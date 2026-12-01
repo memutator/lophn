@@ -75,7 +75,7 @@ idle ─▶ starting ─▶ running ─┬─ exit 0           ─▶ succeeded 
 ### 화면 진입점
 
 - 진입점은 네 곳이다: Ctrl+K palette(`Run: <이름>`, 도는 중 `Stop: <이름>`·`Restart: <이름>`), Quick launch의 Terminal hover, 사이드바 project 줄의 `+` hover 아래 Commands 묶음, 탭 줄 `+` 메뉴의 `Terminal` 하위 메뉴.
-- 메뉴 세 곳은 같은 공용 목록 component를 쓰며, 실행 중이거나 실패한 명령은 사이드바에서 project 줄 아래에 agent session과 같은 수준의 개별 줄로 보인다(클릭 시 터미널 열기, hover 시 preview·재시작·중지/지우기 단추).
+- 메뉴 세 곳은 같은 공용 목록 component를 쓰며, 실행 중이거나 실패한 명령은 사이드바에서 project 줄 아래에 agent session과 같은 수준의 개별 줄로 보인다(클릭 시 터미널 열기, hover 시 preview·재시작·중지/지우기 단추). 메뉴와 사이드바 줄은 session과 같은 상태 점을 쓴다. 실행 중은 초록색 pulse, 실패와 timeout은 빨간색이다.
 - 명령마다 터미널 탭은 하나를 재사용하며, `action`이 0이 아닌 코드나 timeout으로 끝나면 "터미널 보기" 행동이 달린 toast를 띄운다. 전용 터미널 탭을 닫을 때 명령이 실행 중이면 확인 후 중지하고, 끝난·실패 상태면 실행 표시(`dismiss`)를 함께 지운다.
 
 ## 지키는 것

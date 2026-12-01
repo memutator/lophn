@@ -50,6 +50,7 @@ const sessionSnapshotSchema = z.object({
     })
     .nullable(),
   state: sessionStateSchema,
+  last_turn_failed: z.boolean().optional(),
   turn_requests: z.array(turnRequestSchema),
   questions: z.array(
     z.object({

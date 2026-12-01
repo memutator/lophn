@@ -114,19 +114,10 @@
 }
 
 .dot {
+  display: flex;
   flex: none;
   width: var(--space-5);
-  font-size: var(--type-caption-size);
-  line-height: 1;
-  text-align: center;
-}
-
-.waiting {
-  color: var(--status-warning-marker);
-}
-
-.working {
-  color: var(--color-ink-background);
+  justify-content: center;
 }
 
 .sessionTitle {

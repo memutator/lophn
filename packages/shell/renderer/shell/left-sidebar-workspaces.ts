@@ -353,6 +353,7 @@ export function sidebarWorkspaces(input: WorkspacesInput): SidebarWorkspace[] {
     const place = sessionPlace({
       dot,
       open: tabTitle !== undefined,
+      unseen: entry.ended === null && entry.unseen,
       at: item.at,
       now: input.now,
       hiddenAt: input.hidden.get(entry.session),

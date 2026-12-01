@@ -2,8 +2,8 @@
 // DOM이 없어 폰도 쓴다.
 import type { SessionEntry } from "../../desktop/connection/events/sessions-store.ts";
 import {
-  activityDot,
   type AgentSessionActivity,
+  activityDot,
   type SessionDot,
 } from "./activity.ts";
 
@@ -12,6 +12,7 @@ export function lophnActivity(entry: SessionEntry): AgentSessionActivity {
     state: entry.state,
     unseen: entry.unseen,
     ended: entry.ended !== null,
+    failed: entry.failed,
   };
 }
 

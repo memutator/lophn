@@ -1114,26 +1114,17 @@ export function LeftSidebar({
                     <span className={styles.rowLabel}>{cmd.name}</span>
                     <MachineTag name={cmd.machineName} />
                     <span className={styles.commandStatus}>
-                      {running ? (
-                        <span
-                          className={`${styles.commandDot} ${styles.commandDotRunning}`}
-                          aria-label={t("project-commands.label.running")}
-                        />
-                      ) : (
-                        <>
-                          <span
-                            className={`${styles.commandDot} ${styles.commandDotFailed}`}
-                          />
-                          <span className={styles.commandStatusText}>
-                            {cmd.status === "timed_out"
-                              ? t("project-commands.label.timed-out")
-                              : cmd.exitCode !== null
-                                ? t("project-commands.label.failed", {
-                                    code: cmd.exitCode,
-                                  })
-                                : t("run-list.label.failed")}
-                          </span>
-                        </>
+                      <TabStateDot dot={running ? "working" : "failed"} />
+                      {!running && (
+                        <span className={styles.commandStatusText}>
+                          {cmd.status === "timed_out"
+                            ? t("project-commands.label.timed-out")
+                            : cmd.exitCode !== null
+                              ? t("project-commands.label.failed", {
+                                  code: cmd.exitCode,
+                                })
+                              : t("run-list.label.failed")}
+                        </span>
                       )}
                     </span>
                   </button>

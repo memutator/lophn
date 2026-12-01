@@ -3,15 +3,20 @@
 import type { TabAgent } from "../../terminal/store.ts";
 import { harnessVendorOf } from "../vendor-icon/vendor-icon.tsx";
 import {
-  activityDot,
   type AgentSessionActivity,
+  activityDot,
   type SessionDot,
 } from "./activity.ts";
 import type { AgentFace } from "./agent-session.tsx";
 
 // 터미널은 닫으면 session이 줄에서 빠져 ended가 없다.
 export function codingActivity(agent: TabAgent): AgentSessionActivity {
-  return { state: agent.state, unseen: agent.unseen, ended: false };
+  return {
+    state: agent.state,
+    unseen: agent.unseen !== null,
+    failed: agent.unseen === "failed",
+    ended: false,
+  };
 }
 
 export const codingDot = (agent: TabAgent): SessionDot | null =>

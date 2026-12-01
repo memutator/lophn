@@ -81,7 +81,7 @@ export interface AgentFace {
   } | null;
 }
 
-export type SessionStatus = "waiting" | "working" | "idle";
+export type SessionStatus = "waiting" | "working" | "failed" | "idle";
 
 /** session 목록의 한 줄. Today·Earlier 묶음은 부르는 쪽(화면)이 사용자 달력으로 가른다. */
 export interface SessionEntry {

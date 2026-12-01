@@ -1,14 +1,27 @@
 // agent session 하나의 상태 점과 sidebar의 자리를 정하는 규칙. DOM이 없어 desktop sidebar와 폰 sidebar가 같이 쓴다.
 // 그래서 점의 뜻이나 Recent의 경계를 고치면 두 곳이 같이 바뀐다.
 
-/** 기다림, 도는 중, 끝남, 사람이 보지 않는 사이 turn이 끝남. */
-export type SessionDot = "waiting" | "working" | "ended" | "finished";
+export type SessionDot =
+  | "waiting"
+  | "working"
+  | "failed"
+  | "ended"
+  | "finished";
+
+export const DOT_PRIORITY: readonly SessionDot[] = [
+  "waiting",
+  "failed",
+  "working",
+  "finished",
+  "ended",
+];
 
 /** session 안 agent의 지금. unseen은 사람이 보지 않는 사이 turn이 끝난 것이다. */
 export interface AgentSessionActivity {
   readonly state: "running" | "waiting" | "idle" | "unknown";
   readonly unseen: boolean;
   readonly ended: boolean;
+  readonly failed?: boolean;
 }
 
 /** 도는 중이나 기다리는 중이 먼저고, 아니면 못 본 turn 끝이 finished다. */
@@ -16,6 +29,7 @@ export function activityDot(activity: AgentSessionActivity): SessionDot | null {
   if (activity.ended) return "ended";
   if (activity.state === "running") return "working";
   if (activity.state === "waiting") return "waiting";
+  if (activity.failed) return "failed";
   return activity.unseen ? "finished" : null;
 }
 
@@ -38,11 +52,17 @@ export function recentVisible(
 export function sessionPlace(input: {
   readonly dot: SessionDot | null;
   readonly open: boolean;
+  readonly unseen: boolean;
   readonly at: number;
   readonly now: number;
   readonly hiddenAt?: number;
 }): "current" | "recent" | null {
-  if (input.open || (input.dot !== null && input.dot !== "ended"))
+  if (
+    input.open ||
+    input.dot === "working" ||
+    input.dot === "waiting" ||
+    input.unseen
+  )
     return "current";
   return recentVisible(input.at, input.now, input.hiddenAt) ? "recent" : null;
 }

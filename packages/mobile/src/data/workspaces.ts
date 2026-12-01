@@ -16,6 +16,7 @@ import {
   activityDot,
   byCreated,
   byNewest,
+  type SessionDot,
   sessionPlace,
 } from "../../../shell/renderer/parts/agent-session/activity.ts";
 import { lophnActivity } from "../../../shell/renderer/parts/agent-session/lophn.ts";
@@ -23,7 +24,7 @@ import { codingFaceOf } from "../../../shell/renderer/workspace/agents/coding-fa
 import type { SavedLists } from "./saved.ts";
 
 /** The desktop's state dot (`activityDot`), idle where it has none. */
-export type SessionStatus = "waiting" | "working" | "finished" | "ended" | "idle";
+export type SessionStatus = SessionDot | "idle";
 
 /** Who runs a session: a lophn agent's character, or a coding agent's product icon. Same rule as the conversation header. */
 export interface Who {
@@ -163,6 +164,7 @@ export function workspacesOf(input: {
     const place = sessionPlace({
       dot: row.status === "idle" ? null : row.status,
       open: false,
+      unseen: entry.ended === null && entry.unseen,
       at: row.at,
       now: input.now,
     });

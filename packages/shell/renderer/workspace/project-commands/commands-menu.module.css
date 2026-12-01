@@ -65,21 +65,6 @@
   white-space: nowrap;
 }
 
-.dot {
-  flex: none;
-  width: var(--space-2);
-  height: var(--space-2);
-  border-radius: var(--radius-full);
-}
-
-.dotRunning {
-  background: var(--status-good-marker);
-}
-
-.dotFailed {
-  background: var(--status-critical-marker);
-}
-
 .statusText {
   flex: none;
   color: var(--status-critical-text);

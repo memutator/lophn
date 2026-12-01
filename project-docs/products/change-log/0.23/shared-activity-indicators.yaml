@@ -1,0 +1,9 @@
+id: shared-activity-indicators
+version: 0.23.226
+title: agent 실행과 실패를 desktop·폰 상태 점에 표시한다
+platform_note: none
+modules: [packages/protocol, packages/core/main, packages/shell/renderer, packages/design, packages/design/native, packages/mobile]
+change: |
+  실패한 lophn agent turn은 빨간색 점으로 표시하고 다음 turn이 시작할 때 새 상태를 반영한다. desktop coding agent의 못 본 실패도 빨간색으로 표시한다. desktop의 session과 project command 점은 같은 부품을 쓰고, 폰과 desktop의 실행 중 점은 status token의 초록색을 쓴다.
+why: |
+  agent의 실패가 일반 완료와 같은 점으로 보였고, project command의 점은 session 점과 색과 움직임이 달랐다.

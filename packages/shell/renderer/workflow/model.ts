@@ -555,7 +555,7 @@ export function sessionNodeStatus(
     return "waiting";
   }
   if (node.state === "running" || dot === "working") return "running";
-  if (node.last_error !== null) return "failed";
+  if (dot === "failed" || node.last_error !== null) return "failed";
   return "idle";
 }
 

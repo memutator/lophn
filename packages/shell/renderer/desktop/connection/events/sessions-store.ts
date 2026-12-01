@@ -36,6 +36,8 @@ export interface SessionEntry {
   readonly workflowOrigin?: WorkflowOrigin | null;
   /** 사람이 보지 않는 사이 turn이 끝났다(Agent 탭의 finished 점). core가 정한다(`unseen`). */
   readonly unseen: boolean;
+  /** 마지막 turn이 실패했다. 다시 일하기 시작하면 지운다. */
+  readonly failed?: boolean;
   /** 열 때 묶은 worktree(`wkt_…`). 원래 폴더거나 아직 snapshot을 읽지 않았으면 null. */
   readonly worktree?: string | null;
 }
@@ -82,6 +84,7 @@ const SESSIONS_CONDITION: EventCondition = {
 interface Record_ {
   base: "idle" | "unknown";
   turnActive: boolean;
+  failed: boolean;
   pending: Set<string>;
   ended: EndReason | null;
   agent: AgentId | null;
@@ -123,6 +126,8 @@ export function createSessionsStore(
         spawnedBy: record.spawnedBy,
         workflowOrigin: record.workflowOrigin,
         unseen: unseen?.get().marks.has(session) ?? false,
+        failed:
+          record.failed || unseen?.get().marks.get(session)?.kind === "failed",
         worktree: record.worktree,
       });
     }
@@ -192,6 +197,7 @@ export function createSessionsStore(
       record = {
         base: "unknown",
         turnActive: false,
+        failed: false,
         pending: new Set(),
         ended: null,
         agent: null,
@@ -216,6 +222,7 @@ export function createSessionsStore(
         records.set(event.session, {
           base: "idle",
           turnActive: false,
+          failed: false,
           pending: new Set(),
           ended: null,
           agent,
@@ -234,12 +241,14 @@ export function createSessionsStore(
       case "TurnStarted": {
         const record = recordOf(event.session);
         record.turnActive = true;
+        record.failed = false;
         record.base = "idle";
         break;
       }
       case "TurnEnded": {
         const record = recordOf(event.session);
         record.turnActive = false;
+        record.failed = event.payload.outcome.kind === "failed";
         record.base = "idle";
         break;
       }
@@ -280,6 +289,7 @@ export function createSessionsStore(
         base: snapshot.state === "unknown" ? "unknown" : "idle",
         turnActive:
           snapshot.state === "running" || snapshot.state === "waiting",
+        failed: snapshot.last_turn_failed ?? false,
         pending: new Set([
           ...snapshot.turn_requests.map((request) => request.id),
           ...snapshot.questions.map((question) => question.group),

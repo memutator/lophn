@@ -33,7 +33,7 @@ export type DotTone =
 export interface DotProps {
   /**
    * warning: waits on the person. good: done, or connected. critical: failed. off: offline. working: an agent works now
-   * (ink, breathing). neutral or none: gray (ended, connecting).
+   * (green, breathing). neutral or none: gray (ended, connecting).
    */
   tone?: DotTone;
 }
@@ -41,7 +41,7 @@ export interface DotProps {
 export function Dot({ tone }: DotProps) {
   const theme = useTheme();
   if (tone === "working")
-    return <WorkingDot color={theme.color.ink.background} />;
+    return <WorkingDot color={theme.color.status.good.marker} />;
   if (tone === "off")
     return (
       <View

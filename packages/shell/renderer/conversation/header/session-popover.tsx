@@ -23,6 +23,7 @@ import {
   paletteIcons,
 } from "../../icons/mod.ts";
 import { Avatar } from "../../parts/avatar/avatar.tsx";
+import { TabStateDot } from "../../parts/tab-state-dot/tab-state-dot.tsx";
 
 import type {
   AgentAvatarLook,
@@ -37,11 +38,6 @@ const GROUPS: readonly { group: "today" | "earlier"; head: MessageKey }[] = [
   { group: "today", head: "common.label.range-today" },
   { group: "earlier", head: "conversation.label.group-earlier" },
 ];
-
-const STATUS_LABEL = {
-  waiting: "conversation.label.requests",
-  working: "conversation.label.status-working",
-} as const;
 
 const SECOND = 1000;
 const UNITS: readonly [Intl.RelativeTimeFormatUnit, number][] = [
@@ -110,16 +106,9 @@ export interface SessionSwitcherProps {
 }
 
 function StatusDot({ status }: { status: SessionStatus }): ReactElement {
-  if (status === "idle") {
-    return <span className={styles.dot} aria-hidden="true" />;
-  }
   return (
-    <span
-      className={`${styles.dot} ${styles[status]}`}
-      role="img"
-      aria-label={t(STATUS_LABEL[status])}
-    >
-      {status === "waiting" ? "●" : "◐"}
+    <span className={styles.dot}>
+      {status === "idle" ? null : <TabStateDot dot={status} />}
     </span>
   );
 }

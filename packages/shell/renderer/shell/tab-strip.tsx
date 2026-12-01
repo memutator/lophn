@@ -17,7 +17,10 @@ import {
 import type { BrowserProfile } from "../../../protocol/secrets/browser-vault.ts";
 import { ProfileMark } from "../browser/browser-chrome.tsx";
 import { commonIcons, shellIcons } from "../icons/mod.ts";
-import type { SessionDot } from "../parts/agent-session/activity.ts";
+import {
+  DOT_PRIORITY,
+  type SessionDot,
+} from "../parts/agent-session/activity.ts";
 import { OwnerMark, useOwner } from "../parts/agent-session/owner.tsx";
 import {
   dotLabel,
@@ -75,14 +78,7 @@ export interface StripEntry {
   readonly collapsed?: boolean;
 }
 
-const DOT_PRIORITY: readonly SessionDot[] = [
-  "waiting",
-  "working",
-  "finished",
-  "ended",
-];
-
-/** bundle 구성원들의 상태 점을 중요도 순(waiting > working > finished > ended)으로 하나 고른다. */
+/** bundle 구성원들의 상태 점을 중요도 순으로 하나 고른다. */
 export function aggregateDot(tabs: readonly StripTab[]): SessionDot | null {
   let best = DOT_PRIORITY.length;
   for (const tab of tabs) {

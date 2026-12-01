@@ -2,6 +2,7 @@
 // 상태는 각 module이 내놓는 read와 함수에서 모으고(lophn-agent session·turn, approvals의 turn 안 request),
 // 질문은 approvals가 낸 메모리 기다림에서 읽는다. 쓰는 중인 model 글은 같은 곳에서 만들고 ACP snapshot이 싣는다.
 import { createIdSource, ok } from "../../../../base/mod.ts";
+import type { Id } from "../../../../protocol/base/ids.ts";
 import {
   type SessionSnapshot,
   sessionSnapshotsList,
@@ -11,27 +12,26 @@ import {
   recordMessage,
 } from "../../../../protocol/lophn-agent/mod.ts";
 import type { AuthenticatedContext } from "../../../../protocol/server/mod.ts";
-import { sessionStateOf } from "../../../lophn-agent/session/state.ts";
 import {
-  loadSession,
-  openSessions,
-  workspaceOf,
-} from "../../../lophn-agent/session/model.ts";
+  type WorkflowOrigin,
+  workflowOriginSchema,
+} from "../../../../protocol/workflows/values.ts";
 import {
   createLiveTurns,
   withLiveTurns,
 } from "../../../lophn-agent/run-loop/live-turns.ts";
 import {
+  loadSession,
+  openSessions,
+  workspaceOf,
+} from "../../../lophn-agent/session/model.ts";
+import { sessionStateOf } from "../../../lophn-agent/session/state.ts";
+import { memberDeliveryOf } from "../../../router/store.ts";
+import {
   type LedgerConnection,
   openConnection,
 } from "../../../storage/ledger/mod.ts";
 import type { WiringFactory } from "./context.ts";
-import type { Id } from "../../../../protocol/base/ids.ts";
-import {
-  type WorkflowOrigin,
-  workflowOriginSchema,
-} from "../../../../protocol/workflows/values.ts";
-import { memberDeliveryOf } from "../../../router/store.ts";
 
 function workflowOriginOf(raw: string | null): WorkflowOrigin | null {
   if (raw === null) return null;
@@ -142,6 +142,11 @@ export const sessionSnapshotsWiring: WiringFactory = () => {
           }
           const turn_requests = requests(row.id);
           const questions = ctx.questionWaits.list(row.id);
+          const lastTurn = sql.get(
+            `select outcome_kind from turns
+             where session = ? order by started_at desc, id desc limit 1`,
+            [row.id],
+          );
           snapshots.push({
             session: row.id,
             agent: row.agent,
@@ -154,6 +159,7 @@ export const sessionSnapshotsWiring: WiringFactory = () => {
               approval: turn_requests.length > 0,
               question: questions.length > 0,
             }).state,
+            last_turn_failed: lastTurn?.["outcome_kind"] === "failed",
             turn_requests,
             questions,
           } satisfies SessionSnapshot);

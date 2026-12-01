@@ -13,7 +13,7 @@ import type {
 } from "../coding-agent/gui-harness.ts";
 import type { AcpInput } from "./input.ts";
 import type { MentionCandidate } from "./mentions.ts";
-import type { AcpModelGroup } from "./session.ts";
+import type { AcpModelGroup, SideChatKind } from "./session.ts";
 import type { AcpUpdate } from "./state.ts";
 
 export {
@@ -178,6 +178,8 @@ export type HarnessGuiAdapter = {
     resume?: string;
     /** 원본 harness session에서 갈라 시작할 때 그 원본 CLI session id. `resume`이 없을 때만 쓴다. */
     forkFrom?: string;
+    /** 현재 대화에서 갈라 낸 임시 대화 또는 질문이다. */
+    sideChat?: SideChatKind;
     /** `<harness> --gui ...`나 TUI argv에서 전달된 CLI launch flag(resume 제외). */
     args?: readonly string[];
     /** 앞 run이 `carry()`로 넘긴 값. */
@@ -217,6 +219,8 @@ export type AcpTabRequest = {
   resume?: string;
   /** 원본 harness session에서 갈라 시작할 때 그 원본 CLI session id. `resume`이 없을 때만 쓴다. */
   forkFrom?: string;
+  sideChat?: SideChatKind;
+  carry?: HarnessGuiCarry;
   /** agent 정의의 `harness_config`. adapter가 model과 option 축을 CLI 시작에 싣는다. 없으면 CLI 기본이다. */
   launch?: HarnessLaunchConfig;
   /** `<harness> --gui ...`나 TUI argv에서 전달된 CLI flag(resume 제외). */
@@ -232,6 +236,7 @@ export type AcpOpenTab = {
   key?: string;
   harness: GuiHarness;
   title: string;
+  sideChat?: SideChatKind;
   /** adapter의 `handoff`. 탭의 modal과 toggle이 어느 길인지 안다. */
   handoff: "restart" | "shared";
 };
@@ -240,6 +245,7 @@ export type AcpOpenTab = {
 export type AcpTabHandlers = {
   gui(request: AcpTabRequest): void | Promise<void>;
   tui(terminalId: string): void | Promise<void>;
+  sideChatCarry?(terminalId: string): HarnessGuiCarry | undefined;
   /** 그 탭의 run이 도는 일(restart 전 modal이 "멈출 것"으로 보인다). run이 없으면 null. */
   running(terminalId: string): { turn: boolean; tasks: number } | null;
   /** 그 CLI가 이 폴더에서 가진 지난 session, 최근 순. run이 없거나 못 주면 빈 배열. */

@@ -148,6 +148,8 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
   // 터미널에 GUI handle이 있으면 이미 view만 바꾸면 된다. 아니면 tracker가 아는 TUI와 그 CLI session이 있어야 GUI로 다시 연다
   // (`TabGui.toggle`과 같은 판정).
   function blockedOf(report: TerminalSessionReport): SwitchPlan["blocked"] {
+    if (gui.current(report.terminal_ref)?.handle.sideChat !== undefined)
+      return "not_running";
     if (report.view === "gui") return null;
     if (gui.current(report.terminal_ref) !== null) return null;
     if (!report.foreground || report.handoff === null) return "not_running";
@@ -156,7 +158,8 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
   }
 
   function row(report: TerminalSessionReport): CodingSession {
-    const state = gui.current(report.terminal_ref)?.handle.state();
+    const handle = gui.current(report.terminal_ref)?.handle;
+    const state = handle?.state();
     const blocked = blockedOf(report);
     const agent = deps.agentOf?.(report.terminal_ref) ?? null;
     const workflowOrigin = deps.workflowOriginOf?.(report.terminal_ref) ?? null;
@@ -165,6 +168,7 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
       terminal: report.terminal_ref,
       harness: report.harness,
       label: labelOf(report.harness),
+      ...(handle?.sideChat === undefined ? {} : { side_chat: handle.sideChat }),
       ...(agent === null ? {} : { agent: agent.id, agent_name: agent.name }),
       ...(workflowOrigin === null ? {} : { workflow_origin: workflowOrigin }),
       project: report.project,
@@ -271,6 +275,28 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
       const { terminal } = input;
       const current = gui.current(terminal);
       if (current === null) return gone();
+      const side = current.handle.sideChat;
+      if (
+        side !== undefined &&
+        (input.type === "open_session" ||
+          input.type === "fork" ||
+          input.type === "rewind" ||
+          input.type === "run_command" ||
+          input.type === "rename" ||
+          input.type === "set_goal" ||
+          (side === "btw" &&
+            (input.type === "run_shell" ||
+              input.type === "set_mode" ||
+              input.type === "set_toggle" ||
+              input.type === "compact" ||
+              input.type === "decide" ||
+              input.type === "answer")))
+      ) {
+        return err({
+          code: "invalid_input",
+          message: "That action is unavailable in this side conversation.",
+        });
+      }
       // 이미 닫혔거나 다른 요청으로 바뀐 승인에 대한 decide를 ok로 삼키면 원격 카드가 깜빡이며 굳는다.
       if (input.type === "decide") {
         const pending = current.handle.state().pending.approval;

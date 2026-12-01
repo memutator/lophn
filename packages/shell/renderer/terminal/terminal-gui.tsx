@@ -25,6 +25,7 @@ import {
   type GuiHarness,
   mentionsSearch,
   reduceAcp,
+  type SideChatKind,
 } from "../../../protocol/acp/mod.ts";
 import type { Route } from "../../../protocol/base/route.ts";
 import {
@@ -580,6 +581,7 @@ export function TerminalGui({
   // 붙어도 창의 DraftStore가 같은 입력 글과 읽던 위치를 돌려준다(restart는 queue에 남은 말의 글을 입력칸에 되돌려 놓는다).
   const terminal = coding.terminal;
   const harness = coding.harness;
+  const sideChat = coding.side_chat;
   const feed = useMemo(() => createGuiFeed(terminal, now), [terminal, now]);
   useEffect(() => {
     if (onTitle === undefined) return;
@@ -758,7 +760,7 @@ export function TerminalGui({
                 >
                   {t("common.button.retry")}
                 </Button>
-                {toggle.button}
+                {sideChat === undefined ? toggle.button : null}
               </div>
             </div>
           </div>
@@ -782,25 +784,31 @@ export function TerminalGui({
                   ...host,
                 }}
                 now={now}
-                trailing={toggle.button}
-                extraMenu={{
-                  items: [
-                    {
-                      id: OPEN_TERMINAL_ID,
-                      label: t("terminal.menu.open-terminal"),
-                      leading: <MenuIcon icon={workspaceIcons.terminal} />,
-                    },
-                  ],
-                  onSelect: (id) => {
-                    if (id === OPEN_TERMINAL_ID) toggle.start();
-                  },
-                }}
+                trailing={sideChat === undefined ? toggle.button : null}
+                extraMenu={
+                  sideChat === undefined
+                    ? {
+                        items: [
+                          {
+                            id: OPEN_TERMINAL_ID,
+                            label: t("terminal.menu.open-terminal"),
+                            leading: (
+                              <MenuIcon icon={workspaceIcons.terminal} />
+                            ),
+                          },
+                        ],
+                        onSelect: (id) => {
+                          if (id === OPEN_TERMINAL_ID) toggle.start();
+                        },
+                      }
+                    : undefined
+                }
               />
             </div>
           </HarnessListProvider>
         </EventsProvider>
       )}
-      {toggle.overlays}
+      {sideChat === undefined ? toggle.overlays : null}
     </>
   );
 }
@@ -819,12 +827,18 @@ export function GuiSwitch({
   active,
   host,
   deps,
+  openBranch,
   children,
 }: {
   tab: TabItem;
   active: boolean;
   host: TabHost;
   deps: TerminalDeps;
+  openBranch?: (
+    coding: CodingSession,
+    kind: SideChatKind,
+    prompt: string,
+  ) => Promise<boolean>;
   children: ReactNode;
 }) {
   const { store } = deps;
@@ -885,6 +899,14 @@ export function GuiSwitch({
       {...(agentView === null ? {} : { drafts: agentView.drafts })}
       host={{
         workspace: slotWorkspaceOfKey(gui.project),
+        ...(openBranch === undefined || gui.side_chat !== undefined
+          ? {}
+          : {
+              sideChat: {
+                canSplit: () => host.canSplitChatRight?.(tab.key) === true,
+                open: (kind, prompt) => openBranch(gui, kind, prompt),
+              },
+            }),
         openBrowser: (url: string) => openBrowserTab(host, url),
         ...(agentView === null
           ? {}

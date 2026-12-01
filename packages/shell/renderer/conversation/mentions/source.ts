@@ -35,7 +35,7 @@ export interface MentionSourceSpec {
   title: string;
   icon: PluginIcon;
   hint: string | null;
-  // inline: `@` 뒤 글로 바로 거른다(file, cli). picked: 한 줄로 서고 고른 뒤에 찾는다(plugin).
+  // `+`에서 따로 검색 메뉴를 여는 source는 picked다. `@`는 모든 source를 탭으로 보인다.
   menu: "inline" | "picked";
   // content면 고를 때 resolve한다.
   way: "reference" | "content";

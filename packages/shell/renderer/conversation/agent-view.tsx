@@ -118,8 +118,14 @@ import { PermissionsView } from "./permissions-view/permissions-view.tsx";
 import { cancelledAnswersOf } from "./question-card/ask-model.ts";
 import { QuestionCard } from "./question-card/question-card.tsx";
 import { RewindPanel } from "./session-rewind/rewind-panel.tsx";
+import {
+  sideChatCommands,
+  sideChatKind,
+  type SideChatHost,
+} from "./side-chat.ts";
 import type { SlashEntryView } from "./slash-menu/types.ts";
 import { slashScreenOf } from "./slash-rule.ts";
+import { useConversationGutterCard } from "./gutter-card.tsx";
 import { ConversationSlotsProvider, slotSessionOf } from "./slot-session.ts";
 import { StatusFooter } from "./status-view/status-footer.tsx";
 import type { StatusData } from "./status-view/status-summary.ts";
@@ -152,6 +158,8 @@ export interface AgentViewHost {
   openAgentSettings?: (target: "skills" | "mcp" | "rules") => void;
   /** Fork가 만든 session을 같은 agent의 새 탭(앱 공간에서는 같은 칸)으로 연다. */
   openForked: (session: string) => void;
+  /** 같은 대화에서 독립된 옆 대화나 잠깐 묻는 창을 연다. */
+  sideChat?: SideChatHost;
   /** 다른 session(맡긴 call을 받은 session, 보낸 쪽 session)을 그 session의 창에서 연다. */
   openSession?: (session: string) => void;
   /** 설정의 연결 자리로 간다. */
@@ -219,6 +227,7 @@ const USAGE_REFRESH_SETTLE_MS = 3000;
 
 type Problem =
   | "open-failed"
+  | "side-chat-no-room"
   | "stop-failed"
   | "action-failed"
   | "attach-failed"
@@ -229,6 +238,7 @@ const NO_SURFACES: SurfaceRows["surfaces"] = new Map();
 
 const PROBLEM_TEXT = {
   "open-failed": "conversation.error.open-failed",
+  "side-chat-no-room": "conversation.error.side-chat-no-room",
   "attach-failed": "conversation.error.attach-failed",
   "stop-failed": "conversation.error.stop-failed",
   "action-failed": "conversation.error.action-failed",
@@ -503,6 +513,7 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
   // harness 머리 session menu(`/resume`이 연다)와, 다른 CLI session으로 바꾸는 동안.
   const [menuOpen, setMenuOpen] = useState(false);
   const [switching, setSwitching] = useState(false);
+  const sideChatOpening = useRef(false);
   // dock에서 펼친 card. `/goal`·`/subagents`·`/tasks`가 열 수 있게 여기서 쥔다.
   const [dock, setDock] = useState<DockCardId | null>(null);
   const sessionWaits = useSessionWaits(session);
@@ -1223,6 +1234,32 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
   const runSlash = (command: SlashEntryView, argument: string) => {
     const clear = () =>
       drafts.save(key, { text: "", selection: [0, 0], mentions: [] });
+    const branch = sideChatKind(command);
+    if (
+      branch !== null &&
+      meta?.capabilities.side_chat === true &&
+      host.sideChat
+    ) {
+      if (branch === "side" && !host.sideChat.canSplit()) {
+        setProblem("side-chat-no-room");
+        return;
+      }
+      if (sideChatOpening.current) return;
+      sideChatOpening.current = true;
+      const submitted = draft.text;
+      void host.sideChat.open(branch, argument).then(
+        (opened) => {
+          sideChatOpening.current = false;
+          if (!opened) return fail();
+          if (drafts.draft(key).text === submitted) clear();
+        },
+        () => {
+          sideChatOpening.current = false;
+          fail();
+        },
+      );
+      return;
+    }
     const opens = slashScreenOf(command, argument);
     if (opens !== null) {
       const screen: Record<AcpCommandOpens, () => void> = {
@@ -1595,6 +1632,11 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
     () => ({ session: slotSession, openUrl }),
     [slotSession, openUrl],
   );
+  const gutter = useConversationGutterCard(
+    agent == null ? null : slotSession,
+    stage,
+    layer === null || layer.kind === "status",
+  );
   // 누른 단추의 판은 그 말이 대화에 오기 전에도 잠근다. 못 보냈으면 풀린다.
   const outgoingAction = draft.outgoing?.ui_action;
   const answering =
@@ -1736,7 +1778,8 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
       ? null
       : subagentOfChild(thread, childId);
   // 자식 대화를 읽는 동안 머리 ←/→는 그 보기의 기록이다. 방금 ←로 나왔다면 →로 다시 들어갈 수 있다.
-  const harnessMenu = caps.resume && !caps.sessions;
+  const harnessMenu =
+    caps.resume && !caps.sessions && meta?.side_chat === undefined;
   const accepted = (call: Promise<SourceResult<unknown>>) =>
     call.then((result) => result.ok);
   // 이미 다른 기기나 CLI 쪽에서 닫힌 승인(conflict)이면 오류를 띄우지 않고 snapshot을 다시 읽어 낡은 카드를 치운다.
@@ -1790,7 +1833,12 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
           openMatch: props.openMatch,
         }}
         onChanged={() => void refresh()}
-        trailing={props.trailing}
+        trailing={
+          <>
+            {gutter.trigger}
+            {props.trailing}
+          </>
+        }
         capabilities={caps}
         title={meta?.title ?? null}
         child={childId === null ? null : { info: childInfo, now }}
@@ -1905,6 +1953,7 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
             </ThreadIndexContext.Provider>
           </FillShellProvider>
         </RunCodeProvider>
+        {gutter.card}
         {layer === null ||
         layer.kind === "status" ||
         layer.kind === "rewind" ? null : (
@@ -2261,6 +2310,12 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
             onShell={(command) => void runShell(command)}
             onStop={() => void stop()}
             onCommand={runSlash}
+            localCommands={
+              meta?.capabilities.side_chat === true &&
+              host.sideChat !== undefined
+                ? sideChatCommands()
+                : undefined
+            }
             onProblem={fail}
             account={
               source.accounts === undefined

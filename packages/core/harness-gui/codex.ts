@@ -40,11 +40,11 @@ import type {
   AcpTask,
   AcpUpdate,
 } from "../../protocol/acp/state.ts";
+import type { ContentBlock } from "../../protocol/lophn-agent/content-block.ts";
 import {
   PERSON_SHELL_PREFIX,
   withoutPersonShell,
 } from "../../protocol/lophn-agent/person-shell.ts";
-import type { ContentBlock } from "../../protocol/lophn-agent/content-block.ts";
 import {
   createSurfaceBook,
   keepActions,
@@ -1204,6 +1204,7 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
       cwd,
       resume,
       forkFrom,
+      sideChat,
       args: givenArgs,
       carry,
       launch,
@@ -1214,6 +1215,19 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
       ids,
     }) {
       const launchArgs = givenArgs ?? carry?.args ?? [];
+      const questionOnly = sideChat === "btw";
+      if (
+        sideChat !== undefined &&
+        (forkFrom === undefined || resume !== undefined)
+      ) {
+        return {
+          ok: false,
+          error: {
+            code: "invalid_input",
+            message: "A side conversation requires a source session.",
+          },
+        };
+      }
       const serverArgs: string[] = [];
       const tuiExtra: string[] = [];
       const explicitPolicy: Json = {};
@@ -1313,7 +1327,8 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
             : { type: "child_update", child: lane.child, update },
         );
 
-      const remoteToken = terminal === null ? null : io.token();
+      const remoteToken =
+        terminal === null || sideChat !== undefined ? null : io.token();
       let remoteUrl: string | null = null;
       // CLI argv에는 검증용 hash만 둔다. 실제 token은 GUI client와 TUI child env에서만 쓴다.
       const transportArgs =
@@ -1466,7 +1481,31 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
       const meta: AcpSessionMeta = {
         title: null,
         cli_session: null,
-        capabilities: CAPABILITIES,
+        capabilities:
+          sideChat === undefined
+            ? { ...CAPABILITIES, side_chat: true }
+            : {
+                ...CAPABILITIES,
+                commands: false,
+                fork: false,
+                rewind: false,
+                rename: false,
+                resume: false,
+                goal: false,
+                mode: !questionOnly,
+                shell: !questionOnly,
+                toggles: !questionOnly,
+                compact: !questionOnly,
+                ...(questionOnly
+                  ? {
+                      mention_items: false,
+                      tasks: false,
+                      stop_child: false,
+                      steer_child: false,
+                    }
+                  : {}),
+              },
+        ...(sideChat === undefined ? {} : { side_chat: sideChat }),
         models: [],
         model: null,
         modes: [],
@@ -1543,6 +1582,7 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
         };
       }
       function commandsMeta(): Partial<AcpSessionMeta> {
+        if (sideChat !== undefined) return { commands: [] };
         const harness = (
           name: string,
           description: string,
@@ -3305,7 +3345,16 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
           },
         });
         write({ method: "initialized" });
-        policy = hasExplicitPolicy ? explicitPolicy : await readPolicy();
+        policy = questionOnly
+          ? { approvalPolicy: "never", sandbox: "read-only" }
+          : hasExplicitPolicy
+            ? explicitPolicy
+            : await readPolicy();
+        if (sideChat === "side" && carry?.mode !== undefined) {
+          policy = Object.hasOwn(MODES, carry.mode)
+            ? MODES[carry.mode as keyof typeof MODES]
+            : await readPolicy();
+        }
         // 우선순위는 args > carry > launch > 기본값이다. 이어 연 session(resume)에는 launch를 덮지 않고 args·carry만 실는다.
         const resumeModel = explicitModel ?? carry?.model;
         const resumeEffort = explicitEffort ? undefined : carry?.effort;
@@ -3315,10 +3364,14 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
             ? {}
             : { config: { model_reasoning_effort: resumeEffort } }),
         };
-        const startModel = explicitModel ?? carry?.model ?? launch?.model;
-        const startEffort = explicitEffort
-          ? undefined
-          : (carry?.effort ?? launch?.options?.effort);
+        const startModel =
+          (sideChat === undefined
+            ? (explicitModel ?? carry?.model)
+            : (carry?.model ?? explicitModel)) ?? launch?.model;
+        const startEffort =
+          explicitEffort && sideChat === undefined
+            ? undefined
+            : (carry?.effort ?? launch?.options?.effort);
         const startSpeed =
           launch?.options?.speed !== undefined &&
           launch.options.speed !== "default"
@@ -3345,6 +3398,24 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
                 return null;
               });
         if (resumed === null) {
+          const sideConfig = questionOnly
+            ? await request("config/read", { cwd }).then(({ config }) => ({
+                web_search: "disabled",
+                "features.shell_tool": false,
+                "features.apps": false,
+                "features.plugins": false,
+                "features.code_mode": false,
+                "features.multi_agent": false,
+                "features.hooks": false,
+                "features.request_permissions_tool": false,
+                ...Object.fromEntries(
+                  Object.keys(config?.mcp_servers ?? {}).map((name) => [
+                    `mcp_servers.${name}.enabled`,
+                    false,
+                  ]),
+                ),
+              }))
+            : null;
           const forked =
             forkFrom === undefined
               ? null
@@ -3353,8 +3424,24 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
                   excludeTurns: true,
                   ...policy,
                   ...startModelParam,
+                  ...(sideChat === undefined
+                    ? {}
+                    : {
+                        ephemeral: true,
+                        cwd,
+                        developerInstructions: questionOnly
+                          ? "Answer this side question using only the inherited conversation. Do not use tools, change the workspace, or continue any earlier request."
+                          : "This is a separate conversation. Treat inherited context as reference and act on the new user request.",
+                      }),
+                  ...(sideConfig === null
+                    ? {}
+                    : { config: { ...startModelParam.config, ...sideConfig } }),
                 }).catch((cause: Error) => {
-                  if (!/no rollout found/.test(cause.message)) throw cause;
+                  if (
+                    sideChat !== undefined ||
+                    !/no rollout found/.test(cause.message)
+                  )
+                    throw cause;
                   return null;
                 });
           useThread(
@@ -3774,6 +3861,7 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
             const first = message.content[0];
             // TUI처럼 친 글이 `!`로 시작해 와도 model로 보내지 않는다.
             if (
+              !questionOnly &&
               !actions.has(message.id) &&
               first?.type === "text" &&
               first.text.startsWith("!") &&
@@ -4034,6 +4122,8 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
         },
         // Remote workspace mode needs --cd; --worktree and --add-dir are server-side flags.
         tuiCommand() {
+          if (sideChat !== undefined)
+            return { reason: "Side conversations only run in chat view." };
           if (remoteUrl === null || remoteToken === null)
             return {
               reason: "A background Codex session has no terminal view.",

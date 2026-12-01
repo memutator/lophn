@@ -234,6 +234,9 @@ export function harnessClient(
           ...(options.forkFrom === undefined
             ? {}
             : { fork_from: options.forkFrom }),
+          ...(options.sideChat === undefined
+            ? {}
+            : { side_chat: options.sideChat }),
           ...(options.args === undefined ? {} : { args: options.args }),
           ...(options.carry === undefined ? {} : { carry: options.carry }),
           ...(options.launch === undefined ? {} : { launch: options.launch }),

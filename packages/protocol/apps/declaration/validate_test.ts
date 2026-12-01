@@ -711,3 +711,33 @@ test("declarations reject conflicting folders, plugin targets and legacy fields"
       assert.match(checked.error.message, /declaration-7\.0\.0\.md/);
   }
 });
+
+test("app attachment handlers must name declared read commands", () => {
+  const search = { ...command, name: "notes.search" };
+  const resolve = { ...command, name: "notes.resolve" };
+  const contribution = {
+    kind: "attachment_source",
+    id: "notes",
+    title: "Notes",
+    search: { app_command: search.name },
+    resolve: { app_command: resolve.name },
+  };
+  const check = (commands: unknown[]) =>
+    validateDeclaration({
+      ...declarationWith(commands),
+      plugin: { contributes: [contribution] },
+    });
+
+  const accepted = check([search, resolve]);
+  assert.ok(accepted.ok);
+  assert.deepEqual(accepted.value.plugin?.contributes, [contribution]);
+  for (const commands of [
+    [search],
+    [{ ...search, effect: "write" }, resolve],
+    [search, { ...resolve, effect: "external" }],
+  ]) {
+    const rejected = check(commands);
+    assert.ok(!rejected.ok);
+    assert.equal(rejected.error.code, "invalid_input");
+  }
+});

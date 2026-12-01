@@ -721,6 +721,23 @@ flows:
 
 
   # ---------- 모양 ----------
+  - id: conversation-gutter-card
+    title: 채팅에서 plugin 카드를 고른다
+    actor: person
+    entries: [ui:conversation-gutter-card]
+    boundary: [shell, plugin-host]
+    code: [packages/shell/renderer/conversation/gutter-card.tsx]
+    steps:
+      - "채팅 머리에서 카드를 하나 고르면 현재 session 정보로 plugin component를 그린다"
+      - "채팅 오른쪽 여백에 카드가 들어가면 거기에 붙인다. 좁으면 머리의 popover에 그린다"
+    outcomes:
+      - id: gutter
+        observe: ["screen:harness-gui-plugin-frame"]
+      - id: popover
+        observe: ["screen:harness-gui-plugin-frame"]
+    crosses_process: false
+    docs: [architecture/plugin.md]
+
   - id: appearance-set
     title: "고른 appearance를 nativeTheme과 lophn 문서들의 CSS에 건다"
     actor: person

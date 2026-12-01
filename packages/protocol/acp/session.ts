@@ -1,5 +1,9 @@
 import { z } from "zod";
 import { atSchema } from "../base/values.ts";
+import { sideChatKindSchema } from "../coding-agent/side-chat.ts";
+
+export type { SideChatKind } from "../coding-agent/side-chat.ts";
+
 import { CREDENTIAL_STATES } from "../lophn-agent/provider-values.ts";
 
 // 대화 밖 session 기능(model, mode, 명령, 사용량)과 source가 그 기능을 가졌는지 알리는 capability다.
@@ -243,6 +247,7 @@ export const acpCapabilitiesSchema = z
   .extend({
     /** 그 session이 `mentions/search {source: "cli"}`에 그 CLI의 항목으로 답한다. 없으면 false다. */
     mention_items: z.boolean().optional(),
+    side_chat: z.boolean().optional(),
   });
 export type AcpCapabilities = z.infer<typeof acpCapabilitiesSchema>;
 
@@ -273,6 +278,7 @@ export const acpRoleSchema = z.strictObject({
 export type AcpRole = z.infer<typeof acpRoleSchema>;
 
 export const acpSessionMetaSchema = z.strictObject({
+  side_chat: sideChatKindSchema.optional(),
   title: z.string().nullable(),
   /** harness CLI 자신의 session id(resume, 창 머리). lophn은 null이다. */
   cli_session: z.string().nullable(),

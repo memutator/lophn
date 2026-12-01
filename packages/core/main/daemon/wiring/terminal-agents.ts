@@ -142,8 +142,8 @@ import { installedLayout } from "../entry-layout.ts";
 import { redactDeep } from "./acp-build.ts";
 import { agentBrowserProfile } from "./browser-profile.ts";
 import { codingDeployedSkillsStep } from "./coding-deployed-skills-step.ts";
-import { agentSessionsOf } from "./harness.ts";
 import { createProductRedactor, type WiringFactory } from "./context.ts";
+import { agentSessionsOf } from "./harness.ts";
 import { createCodingSkillReads } from "./skill-deploy.ts";
 
 // 탭(`terminal`)이 아니라 기록(`session`)으로 부른 coding 전용 ACP route는 ledger 대화에 없는 길이다.
@@ -930,6 +930,71 @@ export const terminalAgentsWiring: WiringFactory = () => {
           });
           return ok(terminal);
         },
+        async side(input, side) {
+          const parent = ctx.terminals.runtime(side.terminal);
+          if (parent?.project !== input.project) {
+            return err({
+              code: "not_found",
+              message: "The original chat is no longer open in this workspace.",
+            });
+          }
+          const source = agents.sideChatSource(side.terminal);
+          if (!source.ok) return source;
+          if (source.value.harness !== input.harness) {
+            return err({
+              code: "conflict",
+              message: "The original chat changed its agent.",
+            });
+          }
+          const accounts = ctx.peek.harnessAccounts;
+          const runtime = runtimeOfHarness(source.value.harness);
+          const account =
+            accounts?.terminalAccount(side.terminal)?.account ?? null;
+          if (accounts?.known(runtime, account) === false) {
+            return err({
+              code: "not_found",
+              message: "The original chat's account is unavailable.",
+            });
+          }
+          await accounts?.prepare(runtime, account);
+          const result = await ctx.terminals.open({
+            project: input.project,
+            folder_ref: parent.folder_ref,
+            cwd: source.value.cwd,
+            ...(parent.worktree_id ? { worktree_id: parent.worktree_id } : {}),
+            ...(accounts === undefined
+              ? {}
+              : { env: accounts.envOf(runtime, account) }),
+          });
+          if (!result.ok) return result;
+          const { terminal_ref: terminal, generation } = result.value;
+          accounts?.bindTerminal(terminal, runtime, account);
+          const opened = await agents.openSideChat(
+            terminal,
+            source.value,
+            side.kind,
+          );
+          if (!opened.ok) {
+            await ctx.terminals.close(terminal, generation);
+            return opened;
+          }
+          if (side.prompt !== undefined) {
+            const id = sessionIds.newId("msg");
+            const sent = coding.send({
+              type: "send",
+              terminal,
+              key: id,
+              id,
+              delivery: "next_turn",
+              content: [{ type: "text", text: side.prompt }],
+            });
+            if (!sent.ok) {
+              await ctx.terminals.close(terminal, generation);
+              return sent;
+            }
+          }
+          return ok({ terminal });
+        },
         session(session) {
           const found = ledgerSnapshot(ctx.ledgerPath, (lookup) => {
             const row = loadSession(lookup, session);
@@ -1043,15 +1108,8 @@ export const terminalAgentsWiring: WiringFactory = () => {
           [
             key(codingSessionsOpen),
             (_who, input) => {
-              const body = input as {
-                project: string;
-                harness: string;
-                agent?: string;
-                resume?: { session: string };
-                worktree_id?: string;
-                key: string;
-              };
-              installer.ensureOnce(body.harness);
+              const body = codingSessionsOpen.input.parse(input);
+              if (body.side === undefined) installer.ensureOnce(body.harness);
               return opener.open(body);
             },
           ],

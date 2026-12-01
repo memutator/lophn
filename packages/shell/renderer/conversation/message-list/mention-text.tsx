@@ -17,6 +17,8 @@ import {
 } from "../../icons/mod.ts";
 import { useSlot } from "../../plugins/slot.tsx";
 import { pathOfUri } from "../attachments.ts";
+import chipStyles from "../mentions/chip-content.module.css";
+import { MentionChipContent } from "../mentions/chip-content.tsx";
 import {
   MENTION_SOURCE_SLOT,
   type MentionContent,
@@ -148,10 +150,24 @@ function MentionChip({
       : { "data-mention-kind": mention.kind }),
     ...(mention.truncated === true ? { "data-mention-truncated": "" } : {}),
   };
-  const body = (
+  const fallback = (
     <>
       <span className={styles.mentionIcon}>{icon}</span>
       <span className={styles.mentionLabel}>{label}</span>
+    </>
+  );
+  const body = (
+    <>
+      {mention.source === "file" || mention.source === "cli" ? (
+        fallback
+      ) : (
+        <>
+          <span className={chipStyles.custom} inert>
+            <MentionChipContent mention={mention} surface="transcript" />
+          </span>
+          <span className={chipStyles.fallback}>{fallback}</span>
+        </>
+      )}
       {mention.truncated === true ? (
         <span className={styles.mentionTruncated}>
           {t("conversation.label.mention-truncated")}

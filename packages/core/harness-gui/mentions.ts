@@ -11,6 +11,7 @@ import {
 import {
   type ContentBlock,
   fitMentions,
+  isAttachmentSource,
   type Mention,
   type MentionKind,
 } from "../../protocol/lophn-agent/content-block.ts";
@@ -115,7 +116,7 @@ export function fileMentions(blocks: readonly ContentBlock[]): Mention[] {
   return out;
 }
 
-function pluginMentionsByUri(
+function attachmentMentionsByUri(
   blocks: readonly ContentBlock[],
 ): Map<string, Mention> {
   const byUri = new Map<string, Mention>();
@@ -123,7 +124,7 @@ function pluginMentionsByUri(
     if (block.type !== "text" || block.mentions === undefined) continue;
     for (const mention of block.mentions) {
       if (
-        mention.source.startsWith("plugin.") &&
+        isAttachmentSource(mention.source) &&
         mention.uri !== undefined &&
         !byUri.has(mention.uri)
       ) {
@@ -134,11 +135,11 @@ function pluginMentionsByUri(
   return byUri;
 }
 
-/** 같은 메시지의 `plugin.*` 언급이 `uri`로 가리키는 `resource` block(내용 첨부)만 가른다. */
+/** 같은 메시지의 내용 첨부 언급이 `uri`로 가리키는 `resource` block(내용 첨부)만 가른다. */
 export function attachments(
   blocks: readonly ContentBlock[],
 ): ContentAttachment[] {
-  const byUri = pluginMentionsByUri(blocks);
+  const byUri = attachmentMentionsByUri(blocks);
   if (byUri.size === 0) return [];
   const out: ContentAttachment[] = [];
   for (const block of blocks) {
@@ -178,14 +179,14 @@ export function wrapAttachment(
 
 /**
  * text·resource(와 선택 `resource_link`) block을 순서대로 `"\n"`으로 잇되, file 언급에 `form`의 sigil을 끼우고
- * 내용 첨부(`plugin.*` 언급이 가리키는 `resource`)는 `wrapAttachment`로 감싼다. 앱 context `resource`는 그대로 둔다.
+ * 내용 첨부(언급이 가리키는 `resource`)는 `wrapAttachment`로 감싼다. 앱 context `resource`는 그대로 둔다.
  */
 export function cliText(
   blocks: readonly ContentBlock[],
   form: MentionForm,
   options?: CliTextOptions,
 ): { text: string; ranges: CliTextRange[] } {
-  const byUri = pluginMentionsByUri(blocks);
+  const byUri = attachmentMentionsByUri(blocks);
   const parts: string[] = [];
   const ranges: CliTextRange[] = [];
   let offset = 0;

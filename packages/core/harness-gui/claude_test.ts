@@ -97,6 +97,8 @@ async function setup(
     /** 첫 메시지 전이라 CLI가 저장하지 않은 session. */
     unsaved?: boolean;
     resume?: string;
+    forkFrom?: string;
+    sideChat?: "side" | "btw";
     terminal?: AcpTerminal | null;
     /** false면 query를 닫아도 process가 끝나지 않는다(test가 `exit()`를 부른다). */
     autoExit?: boolean;
@@ -190,6 +192,7 @@ async function setup(
           fake.closed = true;
           if (options.autoExit !== false) processes.at(-1)?.exit();
         },
+        initializationResult: () => Promise.resolve({}),
         supportedModels: () => Promise.resolve(options.models ?? []),
         supportedCommands: () => Promise.resolve([]),
         supportedAgents: () => Promise.resolve([]),
@@ -269,6 +272,8 @@ async function setup(
     terminal: options.terminal ?? null,
     cwd: "/work/test",
     ...(options.resume === undefined ? {} : { resume: options.resume }),
+    ...(options.forkFrom === undefined ? {} : { forkFrom: options.forkFrom }),
+    ...(options.sideChat === undefined ? {} : { sideChat: options.sideChat }),
     ...(options.member === undefined ? {} : { member: options.member }),
     ...(options.launch === undefined ? {} : { launch: options.launch }),
     ...(options.carry === undefined ? {} : { carry: options.carry }),
@@ -1963,4 +1968,27 @@ test("초기 --permission-mode는 시작 meta에 그대로 실리고 set_mode로
 
   await t.input({ type: "set_mode", mode: "acceptEdits" });
   assert.equal(t.state.session?.mode, "acceptEdits");
+});
+
+test("Claude side questions use the original context without tools or persisted state", async () => {
+  const t = await setup({
+    forkFrom: "source-session",
+    sideChat: "btw",
+    args: ["--dangerously-skip-permissions"],
+  });
+  assert.ok(t.started.ok);
+  assert.equal(t.queryOptions?.resume, "source-session");
+  assert.equal(t.queryOptions?.forkSession, true);
+  assert.equal(t.queryOptions?.persistSession, false);
+  assert.equal(t.queryOptions?.permissionMode, "dontAsk");
+  assert.equal(t.queryOptions?.allowDangerouslySkipPermissions, undefined);
+  assert.deepEqual(t.queryOptions?.tools, []);
+  assert.deepEqual(t.queryOptions?.disallowedTools, ["*"]);
+  assert.equal(t.queryOptions?.strictMcpConfig, true);
+  assert.equal(t.state.session?.side_chat, "btw");
+  assert.equal(t.state.session?.capabilities.shell, false);
+  await t.input(t.send("side", "!plain-question"));
+  assert.equal(t.processes.length, 1);
+  assert.equal(t.queries[0]?.sent.length, 1);
+  await t.started.value.stop();
 });

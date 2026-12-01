@@ -3019,7 +3019,7 @@ flows:
     title: "사람이 입력칸에서 `@`·`+` menu나 끌어 놓기로 file·CLI 항목·plugin 첨부 source를 골라 글 속 칩으로 넣는다"
     actor: person
     entries: [ui:mention-pick]
-    uses: [route:mentions/search]
+    uses: [route:mentions/search, route:plugins/attachment_search, route:plugins/attachment_resolve]
     boundary: [core-api]
     code:
       - packages/shell/renderer/conversation/composer/mention-input.tsx
@@ -3029,13 +3029,13 @@ flows:
       - packages/shell/renderer/conversation/composer/mention-draft.ts
     steps:
       - "조합 중이 아니고 shell mode가 아닐 때 caret 앞 마지막 칩 뒤에서 `@`(ASCII 글자·숫자 뒤 제외)를 치면 caret 옆에 `@` menu가 열린다. `+`는 file·그림 고르기와 `picked` source 줄을 여는 Popover menu다."
-      - "위에는 `inline` source(`file`, capability가 켜진 `cli`)가 debounce·AbortController로 20개까지 찾고, 아래에는 `picked` source가 이름 한 줄씩 선다. `picked` source는 사람이 그 줄을 고른 뒤에만 친 글을 받는다."
+      - "`@` menu는 file, 지원하는 CLI 항목, 등록된 plugin source를 탭으로 보인다. file을 먼저 열고 선택한 탭 하나가 debounce·AbortController로 20개까지 찾는다."
       - "Home(`workspace === null`) 대화는 `file` source를 부르지 않고 그 자리에 file이 없는 까닭 한 줄을 보인다."
-      - "후보를 고르면 `@`와 친 글을 `name`으로 바꾸고 한 덩어리로 지워지는 칩을 넣는다. `way: content` source는 고를 때 `resolve`해 받은 글과 `uri`·잘림 여부를 draft에 쥐고, 보낼 때 글 block의 `mentions`와 `uri`별 `resource` block을 싣는다."
+      - "후보를 고르면 `@`와 친 글을 `name`으로 바꾸고, sidebar의 plugin 항목을 끌어 놓으면 그 source가 항목 id를 푼다. 둘 다 한 덩어리로 지워지는 칩을 draft에 넣는다. `way: content` source는 고를 때 `resolve`해 받은 글과 `uri`·잘림 여부를 draft에 쥐고, 보낼 때 글 block의 `mentions`와 `uri`별 `resource` block을 싣는다."
       - "찾기나 풀기가 실패하거나 기한을 넘기면 menu 안에 실패 한 줄을 보인다."
     outcomes:
       - id: chip-inserted
-        when: "후보(또는 끌어 놓은·고른 OS file)가 글 속 칩으로 서고, 보낼 때 `mentionSchema`를 지나는 범위와 내용 첨부 `resource` block으로 실린다"
+        when: "후보나 끌어 놓은 plugin 항목·file이 글 속 칩으로 서고, 보낼 때 `mentionSchema`를 지나는 범위와 내용 첨부 `resource` block으로 실린다"
         observe: ["screen:new-agent-mention-chips"]
       - id: source-failed
         when: "source 찾기나 풀기가 실패하거나 기한을 넘겼다"

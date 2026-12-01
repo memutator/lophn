@@ -10,6 +10,7 @@ import {
   TRAY_POSITIONS,
 } from "../apps/declaration/types.ts";
 import { jsonObjectSchema } from "../base/json-values.ts";
+import { mentionSchema } from "../lophn-agent/content-block.ts";
 import type { PluginId } from "./ids.ts";
 import { pluginSettingValuesSchema } from "./settings.ts";
 import { pluginValueSchema } from "./values.ts";
@@ -107,6 +108,15 @@ export const surfaceRowItemSchema = z.discriminatedUnion("kind", [
   }),
 ]);
 export type SurfaceRowItem = z.infer<typeof surfaceRowItemSchema>;
+
+export const mentionChipItemSchema = mentionSchema.pick({
+  source: true,
+  id: true,
+  name: true,
+  uri: true,
+  truncated: true,
+});
+export type MentionChipItem = z.infer<typeof mentionChipItemSchema>;
 
 const trayLauncherSchema = z.strictObject({
   label: z.string(),
@@ -322,6 +332,20 @@ export const SLOTS = {
       settings: settingsSchema,
     }),
   },
+  "conversation.agent_profile": {
+    form: "keyed",
+    place: "change",
+    owners: ["machine"],
+    props: sessionProps.extend({
+      agent: z.strictObject({ id: z.string(), name: z.string() }),
+    }),
+  },
+  "conversation.gutter_card": {
+    form: "list",
+    place: "add",
+    owners: ["machine"],
+    props: sessionProps,
+  },
   "conversation.header_button": {
     form: "list",
     place: "change",
@@ -346,11 +370,22 @@ export const SLOTS = {
     owners: ["machine", "app"],
     props: sessionProps,
   },
+  "conversation.mention_chip": {
+    form: "keyed",
+    place: "change",
+    owners: ["machine"],
+    props: z.strictObject({
+      item: mentionChipItemSchema,
+      surface: z.enum(["composer", "transcript"]),
+      next: componentSchema,
+      settings: settingsSchema,
+    }),
+  },
   // 등록의 `render`는 화면의 `MentionSourceSpec`이고 component가 서지 않는다.
   "conversation.attachment_source": {
     form: "list",
     place: "add",
-    owners: ["machine"],
+    owners: ["machine", "app"],
     props: z.strictObject({}),
   },
 } as const satisfies Record<string, SlotDefinition>;
@@ -365,10 +400,13 @@ export const CONVERSATION_SLOTS = [
   "conversation.message_body",
   "conversation.tool_row",
   "conversation.surface_row",
+  "conversation.agent_profile",
+  "conversation.gutter_card",
   "conversation.header_button",
   "conversation.dock_card",
   "conversation.composer_pill",
   "conversation.status_item",
+  "conversation.mention_chip",
 ] as const satisfies readonly SlotName[];
 export const conversationSlotSchema = z.enum(CONVERSATION_SLOTS);
 export type ConversationSlot = z.infer<typeof conversationSlotSchema>;

@@ -175,6 +175,13 @@ export type AppPluginContribution = { id: string; title: string } & (
       on_action?: { app_command: string };
     }
   | {
+      kind: "attachment_source";
+      icon?: (typeof PLUGIN_ICON_NAMES)[number];
+      hint?: string;
+      search: { app_command: string };
+      resolve: { app_command: string };
+    }
+  | {
       kind: "tray";
       position?: (typeof TRAY_POSITIONS)[number];
       app_screen: { args?: JsonObject; size?: TraySize };

@@ -8,9 +8,12 @@ import { Icon, IconButton, useCopy } from "@lophn/ui/primitives";
 import { iconPixels, systemClipboard } from "@lophn/ui/shared";
 import { type ReactElement, type ReactNode, useEffect, useState } from "react";
 import { conversationIcons, editorIcons } from "../../icons/mod.ts";
-import { Avatar, type AvatarLook } from "../../parts/avatar/avatar.tsx";
+import { Avatar } from "../../parts/avatar/avatar.tsx";
+import { itemKey, SlotItem, useSlot } from "../../plugins/slot.tsx";
 
 import { duration, startSecondTick } from "../activity/elapsed.ts";
+import type { AgentFace } from "../agent-tab-source.ts";
+import { useSlotSession } from "../slot-session.ts";
 import styles from "./turns.module.css";
 
 // 일하는 중 줄에 걸린 시간을 붙이기 시작하는 때. 1~2초짜리 일에 숫자가 깜빡이지 않을 만큼 기다리되, omp의 5초처럼
@@ -103,6 +106,42 @@ export function WorkingRow({
   );
 }
 
+function AgentProfile({
+  agent,
+}: {
+  agent: Pick<AgentFace, "agent" | "name" | "avatar">;
+}): ReactElement {
+  const session = useSlotSession();
+  const profiles = useSlot("conversation.agent_profile");
+  if (session !== null) {
+    const profile =
+      profiles.find((one) => one.key === `agent:${agent.agent}`) ??
+      (session.harness === null
+        ? undefined
+        : profiles.find((one) => one.key === `harness:${session.harness}`)) ??
+      profiles.find((one) => one.key === "*" || one.key === undefined);
+    if (profile !== undefined) {
+      return (
+        <div className={styles.agentProfile}>
+          <SlotItem
+            key={itemKey(profile)}
+            registration={profile}
+            props={{ session, agent: { id: agent.agent, name: agent.name } }}
+          />
+        </div>
+      );
+    }
+  }
+  return (
+    <>
+      <Avatar look={agent.avatar} size="md" />
+      <span className={styles.agentName} data-agent-name="">
+        {agent.name}
+      </span>
+    </>
+  );
+}
+
 /**
  * agent의 말 한 덩어리. 왼쪽 열에 avatar·이름이 위에 한 번 있고, 이어지는 말과 tool 줄·카드는 같은 덩어리
  * 안에서 그 아래에 이름 없이 이어진다. 카드는 이 열의 폭을 다 쓴다. 아래 줄에 시각과 [Copy]·[Fork from here]를 둔다.
@@ -115,7 +154,7 @@ export function AgentTurn({
   onFork,
   children,
 }: {
-  agent: { readonly name: string; readonly avatar: AvatarLook };
+  agent: Pick<AgentFace, "agent" | "name" | "avatar">;
   /** 아래 줄의 시각. 사람 메시지와 같은 모양이다. */
   actionTime?: string;
   /** 덩어리에서 글이 비어 있지 않은 마지막 agent 메시지. 누를 때 읽는다. */
@@ -128,10 +167,7 @@ export function AgentTurn({
   return (
     <div className={styles.agentTurn} data-agent-turn="" data-side="start">
       <div className={styles.agentHead}>
-        <Avatar look={agent.avatar} size="md" />
-        <span className={styles.agentName} data-agent-name="">
-          {agent.name}
-        </span>
+        <AgentProfile agent={agent} />
       </div>
       <div className={styles.agentBody}>{children}</div>
       {actionTime === undefined &&

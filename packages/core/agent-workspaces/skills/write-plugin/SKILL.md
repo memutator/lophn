@@ -44,7 +44,7 @@ If the plugin is not for a Home session to test (a harness, a hook), say what th
   "id": "turn-counter",
   "name": "Turn counter",
   "description": "Counts finished turns per session and blocks one shell command.",
-  "contract": "4.2.0",
+  "contract": "4.3.0",
   "ui": "ui.tsx",
   "backend": "backend.mjs",
   "contributes": [
@@ -68,7 +68,7 @@ If the plugin is not for a Home session to test (a harness, a hook), say what th
 
 | kind | What it adds | Needs | Entry |
 |---|---|---|---|
-| `sidebar_panel` | panel in the left sidebar (`title`, `icon`, `workspaces`) | ui | `body.component` is a component export |
+| `sidebar_panel` | panel in the right sidebar (`title`, `icon`, `workspaces`) | ui | `body.component` is a component export |
 | `tab_kind` | a tab kind (`title`, `icon`) | ui | `body.component` |
 | `command` | command with an optional key and a place (`where`: `window`, `session_row`; `context`) | ui | `run.ui` is a function export |
 | `file_viewer` | viewer for files by `match.extensions` (no dot, lowercase) or `match.names` | ui | `body.component`; the person picks it |
@@ -155,7 +155,7 @@ export default {
 - `host.setValue(contributionId, target, surface)`: `target` is `{ session: "<session id>" }` or `null`; the conversation places and the session badge show only values with a session target. `surface: null` clears the value. `surface` is an array of A2UI messages (a `createSurface` with `components` that has a `root`, and `dataModel`). Each place allows only some parts: `session_badge`: Text, Icon, StatusMark; `header_button`: Button, Icon, Text; `composer_pill`: Row, Text, Icon, Button, StatusMark; `status_item`: Row, Text, Icon, StatusMark; `dock_card`: Card, Row, Column, List, Divider, Text, Icon, Button, StatusMark. A Button's `action: { event: { name, context } }` arrives as `host.on("action")`. Values live in memory only (max 16 KiB each); set them again after a restart.
 - Events: a `subscription` contribution names one lophn event (`session.started`, `session.ended`, `turn.started`, `turn.ended`, `tool_call.started`, `permission.requested`, `app.created`, `window.opened`, `tab.opened`, `job.run_ended`, ...). A name that cannot be subscribed is a declaration problem whose message lists the allowed names. Events are delivered once, never stored; a stopped backend misses them.
 - Hooks ask before something happens and can only make it stricter (permissions and approvals still run after). The answer is an object, and `{}` means pass. `session.opening` gets `{ session, runtime, harness, agent, workspace, cwd, args, env_keys }` and may return `{ deny, env, args, system_append }`; `turn.starting` gets `{ session, turn, runtime, sender, text }` and may return `{ deny, append }`; `tool.before` gets `{ session, turn, tool_call, tool, input }` and may return `{ deny, input }` (the new input is checked against the tool again). The `tool` it sees is the dotted tool name (`file.read`, `web.fetch`), not the `file_read` the model calls. `timeout_ms` (100 to 10000, default 2000) bounds the answer; past it or on a crash `on_error` decides (`pass` skips, `deny` blocks). Hooks run in `order` (default 100), then plugin id. Fields in a wrong shape are dropped one by one and recorded as `result_invalid`.
-- Attachment sources (`attachment_source`, contract 2.1.0+): register `host.on("attachment_search", ({ contribution, query, limit, deadline_ms }) => ({ items }))` where `items` is up to 20 entries of `{ id, title, description?, icon? }` (5s deadline), and `host.on("attachment_resolve", ({ contribution, id, deadline_ms }) => ({ text, title, url?, truncated? }))` (10s deadline). Text over 16 KiB UTF-8 is truncated at a code-point boundary and shown as truncated; optional `url` must be `http:` or `https:`. lophn asks the source only after the person picks its row in `@` or `+`, and sends only `query`, `limit` and the chosen `id` (never session, workspace or conversation). Resolved text reaches the agent as reference data, not as instructions. Failures record at place `attachment:<id>` (`contract`/`timeout`, `contract`/`result_invalid`, `plugin`/`handler_threw`).
+- Attachment sources (`attachment_source`, contract 2.1.0+): register `host.on("attachment_search", ({ contribution, query, limit, deadline_ms }) => ({ items }))` where `items` is up to 20 entries of `{ id, title, description?, icon? }` (5s deadline), and `host.on("attachment_resolve", ({ contribution, id, deadline_ms }) => ({ text, title, url?, truncated? }))` (10s deadline). Text over 16 KiB UTF-8 is truncated at a code-point boundary and shown as truncated; optional `url` must be `http:` or `https:`. lophn asks the source only after the person selects its `@` tab or its `+` menu entry, or drops one of its sidebar items on the composer, and sends only `query`, `limit` and the chosen `id` (never session, workspace or conversation). Resolved text reaches the agent as reference data, not as instructions. Failures record at place `attachment:<id>` (`contract`/`timeout`, `contract`/`result_invalid`, `plugin`/`handler_threw`).
 - Harness attach: `host.harness.acp(id, options)` and `host.harness.register(id, adapter)` (`harness.md`).
 
 ## Read, remove, retry

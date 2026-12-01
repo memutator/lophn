@@ -1,7 +1,10 @@
-// 기계가 가진 plugin의 `attachment_source` 기여 하나를 `conversation.attachment_source` slot 등록 하나로 옮긴다.
+// `attachment_source` 기여 하나를 `conversation.attachment_source` slot 등록 하나로 옮긴다.
 // search·resolve는 늘 이 창의 core(사람이 앉은 컴퓨터)에 묻는다: 다른 컴퓨터의 session을 보고 있어도 이 컴퓨터의 plugin이 답한다.
 import {
+  type AppContribution,
+  type Contribution,
   type PluginIcon,
+  type SlotRegistration,
   pluginsAttachmentResolve,
   pluginsAttachmentSearch,
 } from "../../../protocol/plugins/mod.ts";
@@ -11,20 +14,30 @@ import {
   type MentionContent,
   type MentionSourceSpec,
 } from "../conversation/mentions/source.ts";
+import type { CoreSource } from "../desktop/connection/connection.ts";
 import { readRoute } from "../desktop/connection/core-read.ts";
-import type { Converter } from "./converters.ts";
+import type { AppConverter, Converter } from "./converters.ts";
 
 const DEFAULT_ATTACHMENT_SOURCE_ICON: PluginIcon = "puzzle";
 
-export const attachmentSourceConverter: Converter<"attachment_source"> = (
-  contribution,
-  ctx,
-) => {
-  const core = ctx.core;
-  if (core === undefined) return [];
+type AttachmentContribution = Extract<
+  Contribution | AppContribution,
+  { kind: "attachment_source" }
+>;
 
+function sourceRegistration(
+  contribution: AttachmentContribution,
+  owner: Extract<SlotRegistration["owner"], { kind: "plugin" | "app" }>,
+  core: CoreSource,
+): SlotRegistration {
+  const target =
+    owner.kind === "plugin" ? { plugin: owner.plugin } : { app: owner.app };
+  const sourceId =
+    owner.kind === "plugin"
+      ? `plugin.${owner.plugin}.${contribution.id}`
+      : `app.${owner.app}.${contribution.id}`;
   const spec: MentionSourceSpec = {
-    id: `plugin.${ctx.plugin}.${contribution.id}`,
+    id: sourceId,
     title: contribution.title,
     icon: contribution.icon ?? DEFAULT_ATTACHMENT_SOURCE_ICON,
     hint: contribution.hint ?? null,
@@ -34,7 +47,7 @@ export const attachmentSourceConverter: Converter<"attachment_source"> = (
     async search(_sourceCtx, query, limit, signal) {
       if (signal.aborted) return { ok: true, value: [] };
       const res = await readRoute(core, pluginsAttachmentSearch, {
-        plugin: ctx.plugin,
+        ...target,
         contribution: contribution.id,
         query,
         limit,
@@ -58,7 +71,7 @@ export const attachmentSourceConverter: Converter<"attachment_source"> = (
     async resolve(_sourceCtx, choice, signal) {
       if (signal.aborted) return { ok: false, code: "cancelled" };
       const res = await readRoute(core, pluginsAttachmentResolve, {
-        plugin: ctx.plugin,
+        ...target,
         contribution: contribution.id,
         id: choice.id,
       });
@@ -74,14 +87,31 @@ export const attachmentSourceConverter: Converter<"attachment_source"> = (
     },
   };
 
-  return [
-    {
-      slot: MENTION_SOURCE_SLOT,
-      owner: { kind: "plugin", plugin: ctx.plugin, sha256: ctx.sha256 },
-      contribution: contribution.id,
-      title: contribution.title,
-      priority: 100,
-      render: spec,
-    },
-  ];
-};
+  return {
+    slot: MENTION_SOURCE_SLOT,
+    owner,
+    contribution: contribution.id,
+    title: contribution.title,
+    priority: 100,
+    render: spec,
+  };
+}
+
+export const attachmentSourceConverter: Converter<"attachment_source"> = (
+  contribution,
+  { core, plugin, sha256 },
+) =>
+  core === undefined
+    ? []
+    : [
+        sourceRegistration(
+          contribution,
+          { kind: "plugin", plugin, sha256 },
+          core,
+        ),
+      ];
+
+export const appAttachmentSourceConverter: AppConverter<"attachment_source"> = (
+  contribution,
+  { app, core, release },
+) => [sourceRegistration(contribution, { kind: "app", app, release }, core)];

@@ -34,7 +34,7 @@ lophn plugin slots
 | `file_viewer` | `shell.file_viewer` | component | `{ path, readOnly, file: {read(), write?(text), watch(listener)}, settings }` |
 | `sidebar_view` | `shell.sidebar_view` | pure sync function | input `{ workspaces: [{ref, kind, title, machine, sessions: [{key, kind, ref, title, state, recent, agent, harness, at}]}] }`, result `{ sections: [{ title: string or null, items: [{workspace: ref} or {session: key}] }] }` |
 | `value` (`session_badge`) | `shell.session_badge` | backend `setValue` | |
-| `component` | one of the eight conversation slots below | component | per slot |
+| `component` | one of the conversation slots below | component | per slot |
 | `value` (`header_button`, `dock_card`, `composer_pill`, `status_item`) | `conversation.<place>` | backend `setValue` | |
 | `attachment_source` | `conversation.attachment_source` | backend `attachment_search` / `attachment_resolve` | |
 
@@ -50,6 +50,9 @@ lophn plugin slots
 | `conversation.message_body` | wrap | `{ item, session, children, settings }`; wraps a message's body |
 | `conversation.tool_row` | keyed | `{ item, session, next, settings }`; `key` is the tool's name (`*` for all) |
 | `conversation.surface_row` | keyed | `{ item, session, next, settings }`; `key` is `ui_surface` or `harness_widget` |
+| `conversation.agent_profile` | keyed | `{ agent: { id, name }, session, settings }`; keys `agent:<id>`, `harness:<id>` or `*`; replaces the avatar and name above an assistant reply |
+| `conversation.gutter_card` | list | `{ session, settings }`; use `title` on the contribution to label the card picker |
+| `conversation.mention_chip` | keyed | `{ item, surface, next, settings }`; key is the attachment source ID, and surface is `composer` or `transcript` |
 | `conversation.header_button` | list | `{ session, settings }` |
 | `conversation.dock_card` | list | `{ session, settings }` |
 | `conversation.composer_pill` | list | `{ session, settings }` |
@@ -58,6 +61,27 @@ lophn plugin slots
 - `session` is `{ id, kind: "lophn" | "coding", harness, workspace: {kind, id} | null, machine }`; `machine` is null for this computer.
 - `item` is the message or tool row as the screen holds it; read its fields from `lophn plugin slots`.
 - A `component` redraws on this computer's window only (not on the phone).
+
+## Attachment chips and sidebar drag
+
+Use an attachment source ID such as `plugin.notes.saved-notes` as the key of a `conversation.mention_chip` component. Render the chip contents from `item.name` and the other mention fields. The composer provides the button, removal and preview behavior.
+
+To make an item in a machine plugin sidebar panel draggable, set `draggable` and write the registered source ID, item ID and display title in the drag-start handler:
+
+```tsx
+<div draggable onDragStart={(event) => {
+  event.dataTransfer.effectAllowed = "copy";
+  event.dataTransfer.setData("application/x-lophn-attachment", JSON.stringify({
+    source: "plugin.notes.saved-notes",
+    id: note.id,
+    title: note.title,
+  }));
+}}>
+  {note.title}
+</div>
+```
+
+The composer resolves the item through the source when it is dropped.
 
 ## Icons
 

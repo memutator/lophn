@@ -126,6 +126,14 @@
   gap: var(--space-3);
 }
 
+.agentProfile {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-inline-size: var(--space-0);
+  max-inline-size: 100%;
+}
+
 .agentName {
   font-weight: var(--font-weight-semibold);
 }

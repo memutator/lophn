@@ -41,6 +41,8 @@ export const conversation = {
   "conversation.button.goal-clear": "Clear",
   "conversation.button.goal-pause": "Pause",
   "conversation.button.goal-resume": "Resume",
+  "conversation.button.gutter-cards": "Chat cards",
+  "conversation.button.gutter-card-hide": "Hide card",
   "conversation.button.hidden-hide": "Hide",
   "conversation.button.hidden-show": "Show",
   "conversation.button.jump-latest": "Jump to newest messages",
@@ -89,6 +91,9 @@ export const conversation = {
   "conversation.button.session-new": "New session",
   "conversation.button.stop": "Stop",
   "conversation.button.stop-wait": "Cancel wait for {label}",
+  "conversation.command.btw": "Ask a quick question in a floating chat",
+  "conversation.command.side": "Open a side chat in a split to the right",
+  "conversation.command.side-argument": "question (optional)",
   "conversation.empty.no-agent": "lophn isn't set up for conversations yet.",
   "conversation.empty.no-messages":
     "Nothing here yet. Write what you need below.",
@@ -121,6 +126,8 @@ export const conversation = {
     "Couldn't start a new conversation. Try again.",
   "conversation.error.refresh-models":
     "Couldn't refresh the model list. Try again.",
+  "conversation.error.side-chat-no-room":
+    "This conversation has no room for another split. Close a pane or dock the conversation first.",
   "conversation.error.request-id": "Request ID: {id}",
   "conversation.error.stop-failed": "Couldn't stop this work. Try again.",
   "conversation.error.verdict-path": "Failure path: {path}",
@@ -622,6 +629,7 @@ export const conversation = {
     "{agent} wants to run {workflow} with instance overrides",
   "conversation.title.approval-workflow-override-code":
     "{agent} wants to override flow code for {workflow}",
+  "conversation.title.btw": "Quick question",
   "conversation.title.consent-handled": "Release approval request handled",
   "conversation.title.consent-waiting":
     "Waiting for your approval to release {app}",
@@ -645,6 +653,7 @@ export const conversation = {
     "{agent} asks you to save a login for this page",
   "conversation.title.question-asking": "{agent} is asking",
   "conversation.title.rewind": "Rewind to here",
+  "conversation.title.side-chat": "Side chat",
   "project-workspace.notice.agent-not-ready":
     "Conversations aren't ready yet. Try again in a moment.",
   "conversation.title.status": "Status",

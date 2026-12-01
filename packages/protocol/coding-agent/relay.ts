@@ -3,6 +3,7 @@ import { idSchema } from "../base/ids.ts";
 import { defineMemory, defineRead } from "../base/route.ts";
 import { workflowOriginSchema } from "../base/workflow-origin.ts";
 import type { AcpCliSession, AcpRewindPreview } from "./gui-harness.ts";
+import { sideChatKindSchema } from "./side-chat.ts";
 import { terminalProjectSchema, terminalRefSchema } from "./terminals.ts";
 
 // coding session: 사람 터미널 탭에서 도는 coding agent CLI 하나다. core가 터미널과 tracker, GUI handle과 그 ACP 상태를 원본으로
@@ -24,6 +25,7 @@ export const codingSessionSchema = z.strictObject({
   // custom harness agent 프로필로 열린 GUI 탭이면 그 agent id와 보이는 이름. 내장 coding agent나 일반 터미널은 없다.
   agent: idSchema("agt").optional(),
   agent_name: z.string().min(1).optional(),
+  side_chat: sideChatKindSchema.optional(),
   // workflow step 또는 그 팀 자식으로 열린 GUI 탭이면 원 workflow 출처.
   workflow_origin: workflowOriginSchema.optional(),
   // Home의 터미널은 `home`이다.
@@ -128,6 +130,13 @@ export const codingSessionsOpen = defineMemory({
     // custom harness agent 프로필로 열 때 지정한다(project workspace만, resume과 함께 쓰지 않는다).
     agent: idSchema("agt").optional(),
     resume: z.strictObject({ session: idSchema("ses") }).optional(),
+    side: z
+      .strictObject({
+        terminal: terminalRefSchema,
+        kind: sideChatKindSchema,
+        prompt: z.string().trim().min(1).max(100_000).optional(),
+      })
+      .optional(),
     // 이 worktree에서 연다(cwd와 worktree env). 없으면 원래 폴더다.
     worktree_id: idSchema("wkt").optional(),
     key: z.string().min(1).max(200),

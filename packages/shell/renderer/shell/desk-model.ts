@@ -485,6 +485,8 @@ export interface OpenOptions {
    * `select: false`여도 칸을 만들고, 보던 tab은 그대로 둔다. 자세한 칸 규칙은 `openBeside`다. 터미널 옆에 여는 사람 쪽 길이 쓴다.
    */
   readonly beside?: boolean;
+  /** 새 tab을 `after` 칸의 오른쪽으로 split한다. 칸을 만들 수 없으면 열지 않는다. */
+  readonly splitRight?: boolean;
   /**
    * agent가 연 탭이 `after`(연 session의 탭)에게 무엇인가(`open-policy.ts`의 `openAt`이 정한다). `after`가 tabs에 없으면
    * 없는 것과 같다(끝에 붙는다). aside·peer는 칸을 만들거나 쌓는다. peer는 고르지 않고, 둘 다 `select: false`면 보던 tab과 group의 focus를 바꾸지 않는다. stage는 칸
@@ -493,6 +495,12 @@ export interface OpenOptions {
   readonly relation?: OpenRelation;
   /** 저장 안 된 변경이 있는 tab. preview 자리를 바꿔 쓸 때 이 tab은 사라지지 않고 고정 tab으로 남는다. */
   readonly unsaved?: (key: string) => boolean;
+}
+
+export function canSplitRight(desk: Desk, key: string): boolean {
+  if (!desk.tabs.some((tab) => tab.key === key)) return false;
+  const group = groupOf(desk, key);
+  return group === null || leavesOf(group.layout).length < GROUP_MAX;
 }
 
 /**
@@ -513,13 +521,22 @@ export function openTab(
     case "detached":
       return desk;
   }
+  if (
+    options.splitRight === true &&
+    (options.after === undefined || !canSplitRight(desk, options.after))
+  )
+    return desk;
   let base = desk;
   const afterIn =
     options.after !== undefined &&
     desk.tabs.some((item) => item.key === options.after);
   const relation =
     afterIn && options.relation !== "stage" ? options.relation : undefined;
-  const beside = afterIn && (options.beside === true || relation !== undefined);
+  const beside =
+    afterIn &&
+    (options.beside === true ||
+      options.splitRight === true ||
+      relation !== undefined);
   const old =
     tab.preview === true ? desk.tabs.find((item) => item.preview) : undefined;
   if (old !== undefined) {
@@ -528,6 +545,17 @@ export function openTab(
       if (!beside) return replaceTab(desk, old.key, tab, select);
       base = dropTab(desk, old.key);
     } else base = pinTab(desk, old.key);
+  }
+  if (options.splitRight === true) {
+    const source = options.after!;
+    return splitOpen(
+      base,
+      withTabAfter(base, tab, source),
+      source,
+      tab.key,
+      select,
+      "right",
+    );
   }
   if (relation === "peer") return openPeer(base, tab, options.after!);
   if (beside) return openBeside(base, tab, options.after!, select, relation);

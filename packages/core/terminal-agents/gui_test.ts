@@ -20,9 +20,9 @@ import {
   type AcpUpdate,
   EMPTY_ACP_STATE,
 } from "../../protocol/acp/mod.ts";
+import { runtimeOfHarness } from "../../protocol/coding-agent/harness-adapter.ts";
 import { terminalHookLineSchema } from "../../protocol/coding-agent/terminal-hook.ts";
 import type { TerminalRuntime } from "../../protocol/coding-agent/terminals.ts";
-import { runtimeOfHarness } from "../../protocol/coding-agent/harness-adapter.ts";
 import { createMemoryAgentSessions } from "../agent-sessions/testing.ts";
 import { testHarnessRegistry } from "../harness-registry/testing.ts";
 import type { Terminals } from "../terminals/ports.ts";
@@ -35,8 +35,8 @@ import {
   type TabHandle,
 } from "./gui.ts";
 import { createHookIngress } from "./ingress.ts";
-import { createTerminalAgents } from "./service.ts";
 import { createSavedSessions } from "./saved-sessions.ts";
+import { createTerminalAgents } from "./service.ts";
 import { cliEnv } from "./spawner.ts";
 import { createTuiLaunches, type TuiLauncher } from "./tui-launch.ts";
 
@@ -50,7 +50,11 @@ const KEY_A = "a".repeat(64);
 const KEY_B = "b".repeat(64);
 
 function setup(
-  options: { state?: () => AcpState; images?: TabGuiDeps["images"] } = {},
+  options: {
+    state?: () => AcpState;
+    images?: TabGuiDeps["images"];
+    sideChat?: true;
+  } = {},
 ) {
   const requests: AcpTabRequest[] = [];
   const openedRefs: string[] = [];
@@ -60,10 +64,16 @@ function setup(
       gui(request) {
         requests.push(request);
         // extension은 탭에 묶인 handle을 열어 core에 알린다.
-        gui.opened(fakeHandle(request.terminal!.id, options.state));
+        gui.opened({
+          ...fakeHandle(request.terminal!.id, options.state),
+          ...(request.sideChat === undefined
+            ? {}
+            : { sideChat: request.sideChat }),
+        });
       },
       tui: () => {},
-      running: () => null,
+      running: () =>
+        options.sideChat === true ? { turn: true, tasks: 0 } : null,
       sessions: () => Promise.resolve([]),
       rewindPreview: () => Promise.resolve(null),
     }),
@@ -154,6 +164,40 @@ test("GUI가 띄우는 CLI는 그 탭의 표지를 받고 extension host가 물�
   });
   assert.equal(env.LOPHN_TERMINAL, "trm_a");
   assert.equal(env.LOPHN_SESSION_ID, undefined);
+});
+
+test("side chat forks a separate handle while the source turn stays open", async () => {
+  const state = {
+    ...EMPTY_ACP_STATE,
+    session: {
+      cli_session: "source-session",
+      capabilities: { side_chat: true },
+      model: null,
+      mode: null,
+    },
+    items: [{ kind: "message" }],
+    turn: { id: "trn_main", phase: "working" },
+  } as AcpState;
+  const t = setup({ state: () => state, sideChat: true });
+  t.line(KEY_A, { cwd: "/work" });
+  await t.settle();
+  const parent = t.gui.current("trm_a")?.handle;
+  const source = t.gui.sideChatSource("trm_a");
+  assert.ok(source.ok);
+  assert.deepEqual(
+    await t.gui.openSideChat("trm_b", source.value, "btw"),
+    ok(undefined),
+  );
+  assert.equal(t.requests[1]?.forkFrom, "source-session");
+  assert.equal(t.requests[1]?.sideChat, "btw");
+  assert.equal(t.requests[1]?.terminal?.env.LOPHN_TERMINAL, undefined);
+  assert.equal(t.gui.current("trm_a")?.handle, parent);
+  assert.equal(parent?.state().turn?.phase, "working");
+  assert.equal(t.gui.current("trm_b")?.handle.sideChat, "btw");
+  assert.equal(
+    (await t.gui.toggle({ terminal_ref: "trm_b", to: "tui" })).ok,
+    false,
+  );
 });
 
 // GUI view에는 foreground TUI도 없고 hook이 안 닿을 수 있어 tracker가 이 탭을 모른다. 목록은 handle의 ACP 상태로 채운다.
@@ -737,6 +781,7 @@ test("GUI ACP session title updates persist to the saved sessions without overwr
   const root = await mkdtemp(join(tmpdir(), "lophn-gui-title-"));
   const prj = "prj_01AAAAAAAAAAAAAAAAAAAAAAAA";
   const terminalRef = "trm_01AAAAAAAAAAAAAAAAAAAAAAAA";
+  const sideRef = "trm_01BBBBBBBBBBBBBBBBBBBBBBBB";
   try {
     const sessions = createMemoryAgentSessions(() => 1000);
     const store = createSavedSessions({
@@ -762,8 +807,13 @@ test("GUI ACP session title updates persist to the saved sessions without overwr
       tuiState: async () => ({ ok: true, value: {} as never }),
       tuiSnapshot: async () => ({ ok: true, value: {} as never }),
       setClientAttached: () => {},
-      list: () => [rt],
-      runtime: (ref) => (ref === terminalRef ? rt : null),
+      list: () => [rt, { ...rt, terminal_ref: sideRef }],
+      runtime: (ref) =>
+        ref === terminalRef
+          ? rt
+          : ref === sideRef
+            ? { ...rt, terminal_ref: sideRef }
+            : null,
       patch: () => {},
       onRuntime: () => () => {},
       onOutput: () => () => {},
@@ -847,6 +897,36 @@ test("GUI ACP session title updates persist to the saved sessions without overwr
     saved = await store.list(prj);
     assert.equal(saved[0]?.name, "My Pinned Title");
     assert.equal(saved[0]?.pinned, true);
+
+    const sideState = {
+      ...EMPTY_ACP_STATE,
+      session: { cli_session: "side-2", title: "Side question" },
+    } as AcpState;
+    agents.opened({
+      ...fakeHandle(sideRef, () => sideState),
+      sideChat: "btw",
+      attach(listener) {
+        listener.snapshot(sideState);
+        return () => {};
+      },
+    });
+    assert.equal(agents.recordOf(sideRef), null);
+    assert.deepEqual(
+      (await store.list(prj)).map((one) => one.external_session),
+      ["conv-1"],
+    );
+    assert.equal(
+      agents.coding.list(prj).find((one) => one.terminal === sideRef)
+        ?.side_chat,
+      "btw",
+    );
+    const forbidden = agents.coding.send({
+      terminal: sideRef,
+      type: "run_shell",
+      command: "touch unwanted",
+      key: "side-shell",
+    });
+    assert.equal(!forbidden.ok && forbidden.error.code, "invalid_input");
     agents.stop();
   } finally {
     await rm(root, { recursive: true, force: true });

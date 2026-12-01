@@ -24,6 +24,7 @@ const SLICE: ArtifactsSlice = {
 };
 
 const AGENT = {
+  agent: "eval-analyst",
   name: "Eval analyst",
   avatar: { kind: "initial", text: "E" },
 } as const;

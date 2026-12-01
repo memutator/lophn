@@ -19,6 +19,11 @@ import {
   pluginIconOf,
 } from "../../icons/mod.ts";
 import type { DraftMention } from "../drafts.ts";
+import {
+  mentionOfChoice,
+  resolveMentionChoice,
+  resolveMentionError,
+} from "../mentions/selection.ts";
 import type {
   MentionChoice,
   MentionSourceContext,
@@ -257,52 +262,31 @@ function SourceSearchPanel({
   }, [source, query]);
 
   const choose = (choice: MentionChoice) => {
-    if (resolving) return;
-    if (source.way === "content" && source.resolve !== undefined) {
-      resolveAbort.current?.abort();
-      const controller = new AbortController();
-      resolveAbort.current = controller;
-      setResolving(true);
-      setResolveError(null);
-      void source
-        .resolve(ctxRef.current, choice, controller.signal)
-        .then((res) => {
-          if (controller.signal.aborted) return;
-          setResolving(false);
-          if (!res.ok) {
-            setResolveError(
-              res.code === "timeout"
-                ? t("conversation.error.mention-search-timeout")
-                : res.code === "unavailable"
-                  ? t("conversation.error.mention-source-unavailable", {
-                      source: source.title,
-                    })
-                  : t("conversation.error.mention-resolve-failed"),
-            );
-            return;
-          }
-          onPick({
-            source: source.id,
-            id: choice.id,
-            name: choice.name,
-            uri: res.value.uri,
-            ...(res.value.truncated ? { truncated: true as const } : {}),
-            content: res.value,
-          });
-        })
-        .catch(() => {
-          if (controller.signal.aborted) return;
-          setResolving(false);
-          setResolveError(t("conversation.error.mention-resolve-failed"));
-        });
+    if (resolveAbort.current !== null) return;
+    if (source.way === "reference") {
+      onPick(mentionOfChoice(source, choice));
       return;
     }
-    onPick({
-      source: source.id,
-      id: choice.id,
-      name: choice.name,
-      ...(choice.kind === undefined ? {} : { kind: choice.kind }),
-      ...(choice.uri === undefined ? {} : { uri: choice.uri }),
+    const controller = new AbortController();
+    resolveAbort.current = controller;
+    setResolving(true);
+    setResolveError(null);
+    const session = ctxRef.current.session;
+    void resolveMentionChoice(
+      source,
+      ctxRef.current,
+      choice,
+      controller.signal,
+    ).then((resolved) => {
+      if (controller.signal.aborted) return;
+      resolveAbort.current = null;
+      setResolving(false);
+      if (ctxRef.current.session !== session) return;
+      if (!resolved.ok) {
+        setResolveError(resolveMentionError(resolved.code, source.title));
+        return;
+      }
+      onPick(resolved.value);
     });
   };
 

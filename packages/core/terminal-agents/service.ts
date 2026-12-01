@@ -38,11 +38,11 @@ import { createTerminalHolds } from "./hold.ts";
 import type { RoutedHook } from "./ingress.ts";
 import { createGuiMembers, type HarnessMembers } from "./member.ts";
 import { createTitleScanner } from "./osc-title.ts";
+import { createPlaces } from "./place.ts";
 import type { SavedSessions } from "./saved-sessions.ts";
 import { createTabRecords, type SeenWhy } from "./tab-records.ts";
 import { createAgentTracker } from "./tracker.ts";
 import { createTuiLaunches } from "./tui-launch.ts";
-import { createPlaces } from "./place.ts";
 
 export type TerminalAgentsDeps = {
   terminals: Terminals;
@@ -487,8 +487,11 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
         }
       },
     })),
-    gui.onHandle((handle) => members.opened(handle)),
     gui.onHandle((handle) => {
+      if (handle.sideChat === undefined) members.opened(handle);
+    }),
+    gui.onHandle((handle) => {
+      if (handle.sideChat !== undefined) return;
       let lastNoted = "";
       let lastModels: unknown = null;
       let lastModel: unknown = null;
@@ -699,6 +702,8 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
     },
     // extension이 연 ACP handle(`acpOpened`).
     opened: gui.opened,
+    sideChatSource: gui.sideChatSource,
+    openSideChat: gui.openSideChat,
 
     // 저장한 session을 시작한 계정(`terminals/open`의 resume이 같은 계정으로 띄운다).
     savedAccount: (input: {

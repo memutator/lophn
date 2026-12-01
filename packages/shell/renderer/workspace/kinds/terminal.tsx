@@ -4,6 +4,8 @@
 import { t } from "@lophn/i18n";
 import { Icon } from "@lophn/ui/primitives";
 import type { ReactNode } from "react";
+import type { SideChatKind } from "../../../../protocol/acp/mod.ts";
+import type { CodingSession } from "../../../../protocol/coding-agent/relay.ts";
 import { HOME_TERMINAL_PROJECT } from "../../../../protocol/coding-agent/terminals.ts";
 import { workspaceIcons } from "../../icons/mod.ts";
 import type { SessionDot } from "../../parts/agent-session/activity.ts";
@@ -120,6 +122,7 @@ export function openTerminal(
     };
     /** 탭 초기 제목(명령 전용 터미널의 명령 이름 등). */
     title?: string;
+    sideChat?: SideChatKind;
     /** 터미널이 있는 기계. 없으면 workspace의 기계다. */
     machine?: string;
     /** 이 worktree(`wkt_…`)에서 연다. cwd는 core가 그 worktree 경로로 정한다. */
@@ -185,6 +188,7 @@ export function openTerminal(
             commandId: options.projectCommand.id,
           }),
       ...(options.title === undefined ? {} : { name: options.title }),
+      ...(options.sideChat === undefined ? {} : { sideChat: options.sideChat }),
       ...(options.seed === undefined
         ? {}
         : {
@@ -481,6 +485,53 @@ function openLinkTab(host: TabHost, terminalKey: string, url: string): void {
   );
 }
 
+async function openSideChat(
+  host: TabHost,
+  tab: TabItem,
+  core: NonNullable<TerminalDeps["core"]>,
+  coding: CodingSession,
+  kind: SideChatKind,
+  prompt: string,
+): Promise<boolean> {
+  if (kind === "side" && host.canSplitChatRight?.(tab.key) !== true)
+    return false;
+  const opened = await core.openCoding?.({
+    project: coding.project,
+    harness: coding.harness,
+    key: `side-chat-${crypto.randomUUID()}`,
+    side: {
+      terminal: coding.terminal,
+      kind,
+      ...(prompt === "" ? {} : { prompt }),
+    },
+  });
+  if (opened?.ok !== true) return false;
+  const terminal = opened.value.terminal;
+  if (kind === "side" && host.canSplitChatRight?.(tab.key) !== true) {
+    const runtime = (await core.list())?.find(
+      (one) => one.terminal_ref === terminal,
+    );
+    if (runtime !== undefined) await core.close(terminal, runtime.generation);
+    return false;
+  }
+  return (
+    openTerminal(host, {
+      terminal,
+      title: t(
+        kind === "side"
+          ? "conversation.title.side-chat"
+          : "conversation.title.btw",
+      ),
+      sideChat: kind,
+      ...(tab.machine === undefined ? {} : { machine: tab.machine }),
+      open:
+        kind === "side"
+          ? { options: { after: tab.key, splitRight: true } }
+          : { float: true },
+    }) !== null
+  );
+}
+
 export const terminalKind: TabKindDef = {
   kind: "terminal",
   labelKey: "project-workspace.label.kind-terminal",
@@ -591,7 +642,19 @@ export const terminalKind: TabKindDef = {
     );
     // core가 이 터미널을 GUI view로 두면 xterm 대신 채팅 화면을 그린다. PTY와 xterm은 그대로 산다.
     return (
-      <GuiSwitch tab={tab} active={active} host={host} deps={terminal}>
+      <GuiSwitch
+        tab={tab}
+        active={active}
+        host={host}
+        deps={terminal}
+        openBranch={
+          host.canSplitChatRight === undefined ||
+          terminal.core?.openCoding === undefined
+            ? undefined
+            : (coding, kind, prompt) =>
+                openSideChat(host, tab, terminal.core!, coding, kind, prompt)
+        }
+      >
         {body}
       </GuiSwitch>
     );
@@ -628,7 +691,11 @@ export const terminalKind: TabKindDef = {
       })();
     }
     return terminal
-      ? closeTerminalTab(terminal, tab.key, options?.confirmed === true)
+      ? closeTerminalTab(
+          terminal,
+          tab.key,
+          options?.confirmed === true || tab.fields?.sideChat !== undefined,
+        )
       : null;
   },
 };

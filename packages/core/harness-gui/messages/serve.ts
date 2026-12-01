@@ -186,6 +186,9 @@ export function serveHarness(
         ...(message.fork_from === undefined
           ? {}
           : { forkFrom: message.fork_from }),
+        ...(message.side_chat === undefined
+          ? {}
+          : { sideChat: message.side_chat }),
         ...(message.args === undefined ? {} : { args: message.args }),
         ...(message.carry === undefined ? {} : { carry: message.carry }),
         ...(message.launch === undefined ? {} : { launch: message.launch }),

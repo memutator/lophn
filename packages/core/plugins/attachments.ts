@@ -1,4 +1,5 @@
 import { err, ok, type Result } from "../../base/mod.ts";
+import type { JsonObject } from "../../protocol/base/json-values.ts";
 import {
   ATTACHMENT_RESOLVE_MS,
   ATTACHMENT_SEARCH_MS,
@@ -11,7 +12,12 @@ import {
 } from "../../protocol/plugins/mod.ts";
 import type { AuthenticatedContext } from "../../protocol/server/mod.ts";
 import type { ReadHandler } from "../server/mod.ts";
-import type { AskReason, PluginBackends } from "./backends.ts";
+import type {
+  AskMessage,
+  AskReason,
+  PluginBackends,
+  Timers,
+} from "./backends.ts";
 import type { PluginHost } from "./host.ts";
 import type { PluginFailures } from "./records.ts";
 
@@ -23,6 +29,15 @@ export type PluginAttachmentDeps = {
   host: PluginHost;
   backends: PluginBackends;
   failures: PluginFailures;
+  timers: Timers;
+  callApp(
+    app: string,
+    release: string,
+    command: string,
+    input: JsonObject,
+    contribution: string,
+    readOnly: true,
+  ): Promise<Result<unknown>>;
   isDevice(who: AuthenticatedContext): boolean;
 };
 
@@ -125,48 +140,125 @@ export function createPluginAttachmentHandlers(deps: PluginAttachmentDeps): {
     });
   };
 
+  const ask = async (
+    target: { plugin: string } | { app: string },
+    message: Extract<
+      AskMessage,
+      { type: "attachment_search" | "attachment_resolve" }
+    >,
+  ): Promise<Result<unknown>> => {
+    const { contribution, deadline_ms } = message;
+    if ("plugin" in target) {
+      const ready = checkSource(target.plugin, contribution);
+      if (!ready.ok) return ready;
+      const answered = await deps.backends.ask(
+        target.plugin,
+        message,
+        deadline_ms,
+      );
+      return answered.ok
+        ? answered
+        : handleAskError(
+            target.plugin,
+            contribution,
+            answered.error.details,
+            deadline_ms,
+          );
+    }
+    const entry = deps.host.entry(target.app);
+    const source = entry?.contributes.find(
+      (item) => item.id === contribution && item.kind === "attachment_source",
+    );
+    if (
+      entry?.owner.kind !== "app" ||
+      entry.state !== "on" ||
+      source?.kind !== "attachment_source" ||
+      !("search" in source)
+    ) {
+      return err({
+        code: "not_found",
+        message: "no such app attachment source",
+      });
+    }
+    const search = message.type === "attachment_search";
+    const command = search
+      ? source.search.app_command
+      : source.resolve.app_command;
+    const input: JsonObject = search
+      ? { query: message.query, limit: message.limit }
+      : { id: message.id };
+    let handle: unknown;
+    const timeout = new Promise<Result<never>>((resolve) => {
+      handle = deps.timers.set(
+        () =>
+          resolve(
+            err({
+              code: "unavailable",
+              message: "app attachment source did not answer in time",
+            }),
+          ),
+        deadline_ms,
+      );
+    });
+    try {
+      const answered = await Promise.race([
+        deps.callApp(
+          target.app,
+          entry.owner.release,
+          command,
+          input,
+          contribution,
+          true,
+        ),
+        timeout,
+      ]);
+      if (
+        answered.ok ||
+        answered.error.code === "not_found" ||
+        answered.error.code === "forbidden" ||
+        answered.error.code === "unavailable"
+      ) {
+        return answered;
+      }
+      return err({
+        code: "unavailable",
+        message: answered.error.message,
+      });
+    } finally {
+      deps.timers.clear(handle);
+    }
+  };
+
   const search: ReadHandler = async (who, raw) => {
     const local = localHuman(who);
     if (!local.ok) return local;
-    const { plugin, contribution, query, limit } =
-      pluginsAttachmentSearch.input.parse(raw);
-    const ready = checkSource(plugin, contribution);
-    if (!ready.ok) return ready;
-
-    const answered = await deps.backends.ask(
-      plugin,
-      {
-        type: "attachment_search",
-        contribution,
-        query,
-        limit,
-        deadline_ms: ATTACHMENT_SEARCH_MS,
-      },
-      ATTACHMENT_SEARCH_MS,
-    );
-    if (!answered.ok) {
-      return await handleAskError(
-        plugin,
-        contribution,
-        answered.error.details,
-        ATTACHMENT_SEARCH_MS,
-      );
-    }
+    const input = pluginsAttachmentSearch.input.parse(raw);
+    const { contribution, query, limit } = input;
+    const answered = await ask(input, {
+      type: "attachment_search",
+      contribution,
+      query,
+      limit,
+      deadline_ms: ATTACHMENT_SEARCH_MS,
+    });
+    if (!answered.ok) return answered;
 
     const parsed = attachmentSearchAnswerSchema.safeParse(answered.value);
     if (!parsed.success) {
-      await fail(
-        plugin,
-        contribution,
-        "result_invalid",
-        `attachment_search ${contribution}: ${parsed.error.issues
-          .map((issue) =>
-            issue.path.length === 0
-              ? issue.message
-              : `${issue.path.join(".")}: ${issue.message}`,
-          )
-          .join("; ")}`,
-      );
+      if ("plugin" in input) {
+        await fail(
+          input.plugin,
+          contribution,
+          "result_invalid",
+          `attachment_search ${contribution}: ${parsed.error.issues
+            .map((issue) =>
+              issue.path.length === 0
+                ? issue.message
+                : `${issue.path.join(".")}: ${issue.message}`,
+            )
+            .join("; ")}`,
+        );
+      }
       return err({
         code: "unavailable",
         message: "plugin attachment_search returned an invalid answer",
@@ -179,44 +271,32 @@ export function createPluginAttachmentHandlers(deps: PluginAttachmentDeps): {
   const resolve: ReadHandler = async (who, raw) => {
     const local = localHuman(who);
     if (!local.ok) return local;
-    const { plugin, contribution, id } =
-      pluginsAttachmentResolve.input.parse(raw);
-    const ready = checkSource(plugin, contribution);
-    if (!ready.ok) return ready;
-
-    const answered = await deps.backends.ask(
-      plugin,
-      {
-        type: "attachment_resolve",
-        contribution,
-        id,
-        deadline_ms: ATTACHMENT_RESOLVE_MS,
-      },
-      ATTACHMENT_RESOLVE_MS,
-    );
-    if (!answered.ok) {
-      return await handleAskError(
-        plugin,
-        contribution,
-        answered.error.details,
-        ATTACHMENT_RESOLVE_MS,
-      );
-    }
+    const input = pluginsAttachmentResolve.input.parse(raw);
+    const { contribution, id } = input;
+    const answered = await ask(input, {
+      type: "attachment_resolve",
+      contribution,
+      id,
+      deadline_ms: ATTACHMENT_RESOLVE_MS,
+    });
+    if (!answered.ok) return answered;
 
     const parsed = attachmentResolveAnswerSchema.safeParse(answered.value);
     if (!parsed.success) {
-      await fail(
-        plugin,
-        contribution,
-        "result_invalid",
-        `attachment_resolve ${contribution}: ${parsed.error.issues
-          .map((issue) =>
-            issue.path.length === 0
-              ? issue.message
-              : `${issue.path.join(".")}: ${issue.message}`,
-          )
-          .join("; ")}`,
-      );
+      if ("plugin" in input) {
+        await fail(
+          input.plugin,
+          contribution,
+          "result_invalid",
+          `attachment_resolve ${contribution}: ${parsed.error.issues
+            .map((issue) =>
+              issue.path.length === 0
+                ? issue.message
+                : `${issue.path.join(".")}: ${issue.message}`,
+            )
+            .join("; ")}`,
+        );
+      }
       return err({
         code: "unavailable",
         message: "plugin attachment_resolve returned an invalid answer",
@@ -225,9 +305,11 @@ export function createPluginAttachmentHandlers(deps: PluginAttachmentDeps): {
 
     const cut = truncateUtf8(parsed.data.text, ATTACHMENT_TEXT_MAX_BYTES);
     const truncated = cut.truncated || parsed.data.truncated === true;
+    const owner =
+      "plugin" in input ? `plugin.${input.plugin}` : `app.${input.app}`;
     const uri =
       parsed.data.url ??
-      `lophn-attachment:plugin.${plugin}.${contribution}/${encodeURIComponent(id)}`;
+      `lophn-attachment:${owner}.${contribution}/${encodeURIComponent(id)}`;
     return ok({
       text: cut.text,
       title: parsed.data.title,

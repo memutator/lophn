@@ -49,7 +49,8 @@ export type PluginRouteDeps = {
     command: string,
     input: JsonObject,
     contribution: string,
-  ): Promise<Result<void>>;
+    readOnly?: true,
+  ): Promise<Result<unknown>>;
   backends: PluginBackends;
   failures: PluginFailures;
   logs: PluginLogs;
@@ -395,6 +396,8 @@ export function createPluginRoutes(deps: PluginRouteDeps): {
     host,
     backends: deps.backends,
     failures: deps.failures,
+    timers: deps.timers,
+    callApp: deps.callApp,
     isDevice: deps.isDevice,
   });
 

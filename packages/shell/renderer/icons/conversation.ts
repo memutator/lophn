@@ -25,6 +25,7 @@ import {
   MessageSquare,
   MessageSquarePlus,
   MessagesSquare,
+  PanelRight,
   PanelRightClose,
   Pause,
   PencilLine,
@@ -48,6 +49,7 @@ import {
 export const conversationIcons = {
   dock: MessageSquare,
   close: PanelRightClose,
+  gutterCards: PanelRight,
   newSession: MessageSquarePlus,
   empty: MessagesSquare,
   send: ArrowUp,

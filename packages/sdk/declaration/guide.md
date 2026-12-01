@@ -50,6 +50,14 @@ import { defineApp, validateDeclaration } from "@lophn/declaration";
   - `value`는 `place`에 표시할 자리를 선언한다. 앱 process는 `@lophn/cap-notify`의
     `setValue({ contribution, surface })`로 화면 값을 보낸다. `on_action: { app_command: "name" }`을 줄 수 있다.
 
+  - `attachment_source`는 채팅의 `@` 탭과 `+` menu에 앱 항목을 제공한다.
+    `search: { app_command: "search-notes" }`와 `resolve: { app_command: "read-note" }`는 앱의 read command를 가리킨다.
+    검색은 `{ query, limit }`를 받아 `{ items: [{ id, title, description?, icon? }] }`을 돌려주고,
+    선택한 항목은 `{ id }`를 받아 `{ title, text, url?, truncated? }`을 돌려준다.
+    Desktop sidebar 화면에서 항목을 끌어 붙이려면 요소에 `draggable`,
+    `data-lophn-attachment-source="<기여 id>"`, `data-lophn-attachment-id="<항목 id>"`,
+    `data-lophn-attachment-title="<항목 제목>"`을 붙인다. 놓은 뒤 같은 resolve command가 돈다.
+
 - `icon` — 앱 icon이다. 두 꼴 가운데 하나를 쓴다. 없으면 기본 모양이다.
   - `"lucide:<이름>"` — lucide icon 이름이다(`"lucide:folder-kanban"`). 이름은 lucide.dev/icons의
     kebab-case 이름이고, lophn이 theme 글자색으로 그린다. 파일이 필요 없다. 없는 이름은 release
@@ -286,7 +294,7 @@ const declaration = defineApp({
   commands: [],
   permissions: [],
   app_connections: [],
-  sdk_dependencies: [{ name: "@lophn/declaration", version: "7.1.0" }],
+  sdk_dependencies: [{ name: "@lophn/declaration", version: "7.2.0" }],
 });
 
 const result = validateDeclaration(declaration);

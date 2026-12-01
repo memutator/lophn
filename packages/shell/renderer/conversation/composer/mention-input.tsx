@@ -30,16 +30,21 @@ import {
   useEffect,
   useImperativeHandle,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { MentionKind } from "../../../../protocol/lophn-agent/content-block.ts";
+import { ATTACHMENT_DRAG_TYPE } from "../../../../protocol/plugins/attachments.ts";
 import type { PluginIcon } from "../../../../protocol/plugins/slots.ts";
 import { adoptHeadStyles } from "../../editor/adopt-styles.ts";
 import { conversationIcons, pluginIconOf } from "../../icons/mod.ts";
 import { PATH_DRAG_TYPE } from "../../path-drag.ts";
 import type { DraftMention } from "../drafts.ts";
+import chipStyles from "../mentions/chip-content.module.css";
+import { MentionChipContent } from "../mentions/chip-content.tsx";
 import type { MentionContent } from "../mentions/source.ts";
 import {
   createMentionState,
@@ -119,23 +124,37 @@ function removeIconHtml(): string {
   ));
 }
 
+type ChipPortal = {
+  key: string;
+  target: HTMLElement;
+  mention: DraftMention;
+};
+
+type ChipMount = {
+  add(chip: HTMLElement, target: HTMLElement, mention: DraftMention): void;
+  remove(chip: HTMLElement): void;
+};
+
 class MentionChipWidget extends WidgetType {
   readonly mention: DraftMention;
   readonly iconHtml: string;
   readonly removable: boolean;
   readonly onPreview: ((content: MentionContent) => void) | undefined;
+  readonly chipMount: ChipMount;
 
   constructor(
     mention: DraftMention,
     iconHtml: string,
     removable: boolean,
     onPreview: ((content: MentionContent) => void) | undefined,
+    chipMount: ChipMount,
   ) {
     super();
     this.mention = mention;
     this.iconHtml = iconHtml;
     this.removable = removable;
     this.onPreview = onPreview;
+    this.chipMount = chipMount;
   }
 
   override eq(other: MentionChipWidget): boolean {
@@ -144,6 +163,7 @@ class MentionChipWidget extends WidgetType {
       other.mention.id === this.mention.id &&
       other.mention.name === this.mention.name &&
       other.mention.kind === this.mention.kind &&
+      other.mention.uri === this.mention.uri &&
       other.mention.truncated === this.mention.truncated &&
       other.mention.content?.uri === this.mention.content?.uri &&
       other.mention.content?.text === this.mention.content?.text &&
@@ -198,6 +218,7 @@ class MentionChipWidget extends WidgetType {
       badge.textContent = t("conversation.label.mention-truncated");
     }
 
+    let body: HTMLElement = chip;
     if (previewable) {
       const open = document.createElement("button");
       open.type = "button";
@@ -206,9 +227,6 @@ class MentionChipWidget extends WidgetType {
         "aria-label",
         t("conversation.button.mention-preview", { name: label }),
       );
-      open.appendChild(icon);
-      open.appendChild(text);
-      if (badge !== null) open.appendChild(badge);
       open.addEventListener("mousedown", (event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -219,11 +237,22 @@ class MentionChipWidget extends WidgetType {
         this.onPreview?.(content);
       });
       chip.appendChild(open);
-    } else {
-      chip.appendChild(icon);
-      chip.appendChild(text);
-      if (badge !== null) chip.appendChild(badge);
+      body = open;
     }
+
+    if (mention.source === "file" || mention.source === "cli") {
+      body.append(icon, text);
+    } else {
+      const custom = chip.ownerDocument.createElement("span");
+      custom.className = chipStyles.custom;
+      custom.inert = true;
+      const fallback = chip.ownerDocument.createElement("span");
+      fallback.className = chipStyles.fallback;
+      fallback.append(icon, text);
+      body.append(custom, fallback);
+      this.chipMount.add(chip, custom, mention);
+    }
+    if (badge !== null) body.appendChild(badge);
 
     if (this.removable) {
       const button = document.createElement("button");
@@ -255,6 +284,10 @@ class MentionChipWidget extends WidgetType {
     return chip;
   }
 
+  override destroy(dom: HTMLElement): void {
+    this.chipMount.remove(dom);
+  }
+
   override ignoreEvent(event: Event): boolean {
     return (
       event.target instanceof Element &&
@@ -267,6 +300,7 @@ function buildChipDecorations(
   state: EditorState,
   sourceIcons: ReadonlyMap<string, PluginIcon> | undefined,
   onPreview: ((content: MentionContent) => void) | undefined,
+  chipMount: ChipMount,
 ): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>();
   const removable = !state.readOnly;
@@ -280,6 +314,7 @@ function buildChipDecorations(
           chipIconHtml(mention, sourceIcons),
           removable,
           onPreview,
+          chipMount,
         ),
       }),
     );
@@ -290,11 +325,19 @@ function buildChipDecorations(
 export type MentionKey =
   | "ArrowDown"
   | "ArrowUp"
+  | "Alt-ArrowLeft"
+  | "Alt-ArrowRight"
   | "Enter"
   | "Shift-Enter"
   | "Tab"
   | "Escape"
   | "Backspace";
+
+type MentionDrop = {
+  active(): boolean;
+  insert(mention: Omit<DraftMention, "start" | "end">): void;
+  cancel(): void;
+};
 
 export interface MentionInputHandle {
   focus(end?: boolean): void;
@@ -304,6 +347,7 @@ export interface MentionInputHandle {
   onLastLine(): boolean;
   newline(): void;
   insertMention(mention: Omit<DraftMention, "start" | "end">): void;
+  reserveMentionDrop(x: number, y: number): MentionDrop | null;
   replaceWithMention(
     from: number,
     to: number,
@@ -339,12 +383,38 @@ interface MentionInputProps {
 export function MentionInput(props: MentionInputProps): ReactNode {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
+  const pendingDrops = useRef(new Set<{ position: number }>());
   const latest = useRef(props);
   latest.current = props;
   const lockedSlot = useRef(new Compartment());
   const placeholderSlot = useRef(new Compartment());
   const attrsSlot = useRef(new Compartment());
   const iconsSlot = useRef(new Compartment());
+
+  // CodeMirror의 widget 안에서도 plugin은 창의 registry와 React context를 쓴다.
+  const [chipPortals, setChipPortals] = useState<ChipPortal[]>([]);
+  const chipMount = useMemo<ChipMount>(() => {
+    const mounted = new Map<HTMLElement, ChipPortal>();
+    let key = 0;
+    let scheduled = false;
+    const publish = () => {
+      if (scheduled) return;
+      scheduled = true;
+      queueMicrotask(() => {
+        scheduled = false;
+        if (host.current !== null) setChipPortals([...mounted.values()]);
+      });
+    };
+    return {
+      add(chip, target, mention) {
+        mounted.set(chip, { key: String(++key), target, mention });
+        publish();
+      },
+      remove(chip) {
+        if (mounted.delete(chip)) publish();
+      },
+    };
+  }, []);
 
   const previewDispatcher = (
     enabled: boolean,
@@ -360,10 +430,10 @@ export function MentionInput(props: MentionInputProps): ReactNode {
     const onPreview = previewDispatcher(previewEnabled);
     return [
       EditorView.decorations.of((editor) =>
-        buildChipDecorations(editor.state, icons, onPreview),
+        buildChipDecorations(editor.state, icons, onPreview, chipMount),
       ),
       EditorView.atomicRanges.of((editor) =>
-        buildChipDecorations(editor.state, icons, onPreview),
+        buildChipDecorations(editor.state, icons, onPreview, chipMount),
       ),
     ];
   };
@@ -393,6 +463,8 @@ export function MentionInput(props: MentionInputProps): ReactNode {
         keymap.of([
           { key: "ArrowDown", run: runKey("ArrowDown") },
           { key: "ArrowUp", run: runKey("ArrowUp") },
+          { key: "Alt-ArrowLeft", run: runKey("Alt-ArrowLeft") },
+          { key: "Alt-ArrowRight", run: runKey("Alt-ArrowRight") },
           { key: "Enter", run: runKey("Enter") },
           { key: "Shift-Enter", run: runKey("Shift-Enter") },
           { key: "Tab", run: runKey("Tab") },
@@ -430,6 +502,15 @@ export function MentionInput(props: MentionInputProps): ReactNode {
       ),
       attrsSlot.current.of(attrsOf(latest.current)),
       EditorView.updateListener.of((update) => {
+        if (update.docChanged) {
+          if (update.transactions.some((tr) => tr.annotation(externalSync))) {
+            pendingDrops.current.clear();
+          } else {
+            for (const anchor of pendingDrops.current) {
+              anchor.position = update.changes.mapPos(anchor.position, -1);
+            }
+          }
+        }
         if (
           !update.view.compositionStarted &&
           (update.docChanged || update.selectionSet)
@@ -460,12 +541,14 @@ export function MentionInput(props: MentionInputProps): ReactNode {
           return true;
         },
         // CM 기본 drop은 끌어 놓은 file을 FileReader.readAsText로 doc에 넣는다.
-        // file·PATH_DRAG_TYPE drop은 CM 처리를 막고 바깥 상자의 drop handler가 칩으로 붙이게 둔다.
+        // 첨부 drop은 CM 처리를 막고 바깥 상자의 drop handler가 칩으로 붙이게 둔다.
         dragover(event) {
           const types = event.dataTransfer?.types;
           if (
             types !== undefined &&
-            (types.includes(PATH_DRAG_TYPE) || types.includes("Files"))
+            (types.includes(PATH_DRAG_TYPE) ||
+              types.includes("Files") ||
+              types.includes(ATTACHMENT_DRAG_TYPE))
           ) {
             event.preventDefault();
             return true;
@@ -476,7 +559,9 @@ export function MentionInput(props: MentionInputProps): ReactNode {
           const hasPath =
             (event.dataTransfer?.getData(PATH_DRAG_TYPE) ?? "") !== "";
           const hasFiles = (event.dataTransfer?.files.length ?? 0) > 0;
-          if (hasPath || hasFiles) {
+          const hasAttachment =
+            event.dataTransfer?.types.includes(ATTACHMENT_DRAG_TYPE) ?? false;
+          if (hasPath || hasFiles || hasAttachment) {
             event.preventDefault();
             return true;
           }
@@ -518,6 +603,7 @@ export function MentionInput(props: MentionInputProps): ReactNode {
     created.contentDOM.addEventListener("keydown", blockComposingEnter);
 
     return () => {
+      pendingDrops.current.clear();
       created.contentDOM.removeEventListener("keydown", blockComposingEnter);
       created.destroy();
       view.current = null;
@@ -554,6 +640,13 @@ export function MentionInput(props: MentionInputProps): ReactNode {
       ),
     });
   }, [props.sourceIcons, hasPreview]);
+
+  useEffect(() => {
+    if (chipPortals.length === 0) return;
+    const observer = new ResizeObserver(() => view.current?.requestMeasure());
+    for (const { target } of chipPortals) observer.observe(target);
+    return () => observer.disconnect();
+  }, [chipPortals]);
 
   // 바깥(draft 되살리기, history, `/` 메뉴, 보낸 뒤 비우기)이 바꾼 글과 범위를 편집기에 민다.
   // 조합 중에는 돌지 않고, 편집기 상태와 같을 때도 건드리지 않는다.
@@ -631,6 +724,54 @@ export function MentionInput(props: MentionInputProps): ReactNode {
       );
       editor.focus();
     },
+    reserveMentionDrop(x, y) {
+      const editor = view.current;
+      if (
+        editor === null ||
+        editor.compositionStarted ||
+        editor.state.readOnly
+      ) {
+        return null;
+      }
+      const target =
+        editor.posAtCoords({ x, y }) ?? editor.state.selection.main.head;
+      const chip = editor.state
+        .field(mentionField)
+        .find((mention) => mention.start < target && target < mention.end);
+      const position = chip?.end ?? target;
+      const anchor = { position };
+      pendingDrops.current.add(anchor);
+      editor.focus();
+      editor.dispatch({ selection: { anchor: position } });
+      return {
+        active: () => pendingDrops.current.has(anchor),
+        insert(mention) {
+          if (
+            !pendingDrops.current.delete(anchor) ||
+            view.current !== editor ||
+            editor.compositionStarted ||
+            editor.state.readOnly
+          ) {
+            return;
+          }
+          const spec = insertMentionSpec(
+            editor.state,
+            anchor.position,
+            anchor.position,
+            mention,
+          );
+          const selection = editor.state.selection.main;
+          const keepCaret =
+            !selection.empty || selection.head !== anchor.position;
+          editor.dispatch(
+            keepCaret
+              ? { ...spec, selection: undefined, scrollIntoView: false }
+              : spec,
+          );
+        },
+        cancel: () => pendingDrops.current.delete(anchor),
+      };
+    },
     replaceWithMention(from, to, mention) {
       const editor = view.current;
       if (
@@ -700,6 +841,13 @@ export function MentionInput(props: MentionInputProps): ReactNode {
           if (!next) setHoveredTip(null);
         }}
       />
+      {chipPortals.map(({ key, target, mention }) =>
+        createPortal(
+          <MentionChipContent mention={mention} surface="composer" />,
+          target,
+          key,
+        ),
+      )}
       {hoveredTip !== null && (
         <Tooltip open content={hoveredTip.text}>
           <span

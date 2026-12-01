@@ -193,6 +193,7 @@ export function startHarnessGui(ctx: HarnessGuiDeps): () => void {
       ...(request.key === undefined ? {} : { key: request.key }),
       harness,
       title: harness,
+      ...(request.sideChat === undefined ? {} : { sideChat: request.sideChat }),
       handoff: adapter?.handoff ?? "restart",
     });
     // plugin을 끈 사이처럼 GUI가 서지 않은 harness다. handle은 열어 두고 까닭을 끝난 turn으로 보인다.
@@ -219,7 +220,7 @@ export function startHarnessGui(ctx: HarnessGuiDeps): () => void {
       if (tabs.get(key) === tab) tabs.delete(key);
       const run = tab.run;
       tab.run = null;
-      keepCarry(key, run);
+      if (request.sideChat === undefined) keepCarry(key, run);
       // 닫힌 handle이라 오류를 보일 곳이 없다.
       run?.stop().catch(() => {});
     });
@@ -233,7 +234,7 @@ export function startHarnessGui(ctx: HarnessGuiDeps): () => void {
       }
       if (tab.closed) return;
 
-      const carry = carried.get(key);
+      const carry = request.carry ?? carried.get(key);
       const started = await adapter.start({
         terminal,
         cwd,
@@ -241,6 +242,9 @@ export function startHarnessGui(ctx: HarnessGuiDeps): () => void {
         ...(request.forkFrom === undefined
           ? {}
           : { forkFrom: request.forkFrom }),
+        ...(request.sideChat === undefined
+          ? {}
+          : { sideChat: request.sideChat }),
         ...(request.args === undefined ? {} : { args: request.args }),
         ...(carry === undefined ? {} : { carry }),
         ...(request.launch === undefined ? {} : { launch: request.launch }),
@@ -384,6 +388,7 @@ export function startHarnessGui(ctx: HarnessGuiDeps): () => void {
   const offTab = ctx.acp.onTab({
     gui,
     tui,
+    sideChatCarry: (terminalId) => tabs.get(terminalId)?.run?.carry?.(),
     running,
     sessions,
     rewindPreview,

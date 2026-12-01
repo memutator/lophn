@@ -5,6 +5,7 @@ import {
   addDesk,
   addTabToGroup,
   applyTabDrop,
+  canSplitRight,
   closeDetached,
   closeTab,
   closeTargets,
@@ -30,9 +31,9 @@ import {
   moveTab,
   openTab,
   openTabInLayout,
-  placeTabInDesk,
   type PaneZone,
   paneStackOf,
+  placeTabInDesk,
   reattachTab,
   removeDesk,
   removeWorkflowDesk,
@@ -69,6 +70,35 @@ function deskOf(...keys: string[]): Desk {
     emptyDesk("d", "D"),
   );
 }
+
+test("side chat splits the selected parent to the right and keeps the parent when full", () => {
+  const original = splitTab(
+    deskOf("parent", "bottom"),
+    "parent",
+    "bottom",
+    "bottom",
+  );
+  const branched = openTab(original, tab("side"), {
+    after: "parent",
+    splitRight: true,
+  });
+  assert.deepEqual(groupOf(branched, "parent")?.layout, {
+    dir: "column",
+    ratio: 0.5,
+    a: { dir: "row", ratio: 0.5, a: { tab: "parent" }, b: { tab: "side" } },
+    b: { tab: "bottom" },
+  });
+  assert.equal(branched.selected, "side");
+  const full = openTab(branched, tab("another"), {
+    after: "side",
+    splitRight: true,
+  });
+  assert.equal(canSplitRight(full, "parent"), false);
+  assert.equal(
+    openTab(full, tab("blocked"), { after: "parent", splitRight: true }),
+    full,
+  );
+});
 
 // 모든 동작 뒤에 지켜야 하는 불변 조건.
 function assertValid(desk: Desk, expected: readonly string[]) {

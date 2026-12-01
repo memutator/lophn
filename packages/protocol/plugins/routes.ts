@@ -2,6 +2,7 @@ import { z } from "zod";
 import { jsonObjectSchema } from "../base/json-values.ts";
 import { defineMemory, defineRead } from "../base/route.ts";
 import { atSchema, sha256Schema } from "../base/values.ts";
+import { appIdSchema } from "../projects/values.ts";
 import { ATTACHMENT_ITEMS_MAX, attachmentItemSchema } from "./attachments.ts";
 import { appContributionSchema, contributionSchema } from "./declaration.ts";
 import {
@@ -380,17 +381,25 @@ export const pluginsHook = defineMemory({
   errors: ["invalid_input", "forbidden"],
 });
 
+const attachmentSearchInput = {
+  contribution: contributionIdSchema,
+  query: z.string().max(200),
+  limit: z.number().int().min(1).max(ATTACHMENT_ITEMS_MAX),
+};
+const attachmentResolveInput = {
+  contribution: contributionIdSchema,
+  id: z.string().min(1).max(512),
+};
+
 // 사람이 앉은 컴퓨터의 켜진 plugin `attachment_source`에 후보를 묻는다. 기기 자격은 handler가 `forbidden`으로 거절한다.
 export const pluginsAttachmentSearch = defineRead({
   resource: "plugins",
   method: "attachment_search",
   name: "SearchPluginAttachments",
-  input: z.strictObject({
-    plugin: pluginIdSchema,
-    contribution: contributionIdSchema,
-    query: z.string().max(200),
-    limit: z.number().int().min(1).max(ATTACHMENT_ITEMS_MAX),
-  }),
+  input: z.union([
+    z.strictObject({ plugin: pluginIdSchema, ...attachmentSearchInput }),
+    z.strictObject({ app: appIdSchema, ...attachmentSearchInput }),
+  ]),
   output: z.strictObject({
     items: z.array(attachmentItemSchema).max(ATTACHMENT_ITEMS_MAX),
   }),
@@ -409,11 +418,10 @@ export const pluginsAttachmentResolve = defineRead({
   resource: "plugins",
   method: "attachment_resolve",
   name: "ResolvePluginAttachment",
-  input: z.strictObject({
-    plugin: pluginIdSchema,
-    contribution: contributionIdSchema,
-    id: z.string().min(1).max(512),
-  }),
+  input: z.union([
+    z.strictObject({ plugin: pluginIdSchema, ...attachmentResolveInput }),
+    z.strictObject({ app: appIdSchema, ...attachmentResolveInput }),
+  ]),
   output: z.strictObject({
     text: z.string(),
     title: z.string().min(1).max(200),

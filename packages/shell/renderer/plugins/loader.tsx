@@ -237,6 +237,7 @@ export function PluginLoader({
       apps.current.set(app, signature);
       const ctx: AppConverterContext = {
         app,
+        core,
         release,
         name: entry.name,
         async callApp(command, input) {

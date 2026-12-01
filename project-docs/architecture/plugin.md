@@ -33,7 +33,7 @@ plugin은 lophn 자체를 사람이 자기에게 맞게 넓히는 단위다. lop
 | data | DB, file, 기계 사이 sync | 없다 |
 
 - **기계가 가진 plugin**: `<data root>/plugins/<id>/` 폴더 하나다. 선언 `plugin.json`, 선택인 `ui` 입구(shell 창에서 도는 ESM), 선택인 `backend` 입구(core가 띄우는 자식 process), 그 밖 file. workspace 층이 없다(창과 harness는 기계의 것이다). 기계 사이에 맞추지 않는다: browser profile처럼 그 기계에서 사람이 승인한다. 다른 컴퓨터에서 쓰려면 폴더를 보내 그 컴퓨터에서 승인한다.
-- **앱이 가진 plugin**: 앱 선언 안의 plugin 칸이다. 그 앱의 화면·값·command를 가리키는 선언뿐이고 shell 창에서 도는 code가 없다. 앱 release에 봉인되어 activation과 rewind를 같이 타고 앱의 상태(꺼짐, 보관, 지움)를 따른다. 앱과 같이 기계를 건넌다. 앱이 낼 수 있는 기여는 `sidebar_panel`, `command`, `tray`, `file_viewer`, `value`다.
+- **앱이 가진 plugin**: 앱 선언 안의 plugin 칸이다. 그 앱의 화면·값·command를 가리키는 선언뿐이고 shell 창에서 도는 code가 없다. 앱 release에 봉인되어 activation과 rewind를 같이 타고 앱의 상태(꺼짐, 보관, 지움)를 따른다. 앱과 같이 기계를 건넌다. 앱이 낼 수 있는 기여는 `sidebar_panel`, `command`, `tray`, `file_viewer`, `value`, `attachment_source`다.
 - 앱이 가진 plugin은 기계를 건너오는 것이라 싣지 못하는 종류가 있다: 탭 kind, sidebar 보기, component, event 구독, hook, harness, 설정 값. shell 창에서 도는 code와 agent의 일을 막는 code는 그 기계에서 사람이 승인한 것만이다.
 
 ### 선언과 계약 판
@@ -100,6 +100,10 @@ session 줄 배지와 대화 화면의 머리 단추, dock card, composer pill, 
 
 lophn agent의 대화와 harness GUI는 한 화면을 쓰고, 그 화면은 slot으로 조립되어 있다. 틀의 넷(머리 단추, dock card, composer pill, 상태 줄)은 내장 항목도 등록이고 내장 priority가 plugin이 설 자리를 정한다(가로 줄은 plugin 기본값이 내장 조작 앞에, dock은 Waiting과 Queue 사이). 줄의 넷(메시지, 본문, tool, surface)은 내장 줄 그림이 내장 등록으로 서고 plugin이 `next`를 그리면 그 줄의 내장 그림이 선다. 이어진 tool call 묶음은 그 tool 이름에 plugin 등록이 앞서면 그 call만 묶음에서 빠져 혼자 slot 줄이 된다. 아직 session이 없는 새 대화에는 내장 항목만 선다. 폰의 대화 화면은 내장 그대로다.
 
+- `conversation.gutter_card`: 사람이 머리의 카드 메뉴에서 하나를 고른다. 대화 칼럼 옆에 카드를 넣을 공간이 있으면 오른쪽 여백에 두고, 좁으면 그 메뉴의 popover에서 연다. 카드 때문에 대화 칼럼 폭이 바뀌지 않는다.
+- `conversation.agent_profile`: 현재 agent, harness, 기본 key 순으로 등록을 골라 답변 위 프로필 줄을 그린다. 등록이 없거나 실패하면 기본 아바타와 이름을 그린다.
+- `conversation.mention_chip`: 첨부 source ID를 key로 composer와 transcript의 칩 안쪽을 그린다. 내용 열기와 제거는 공용 칩이 처리한다.
+
 ### backend process
 
 ```
@@ -151,10 +155,11 @@ harness를 아는 곳은 core의 harness 등록 하나다. 내장 25개(GUI와 r
 
 ### 첨부 source (`attachment_source`)
 
-기계가 가진 plugin이 대화 입력칸의 `@`·`+` menu에 붙일 것의 source를 더한다(`ui` 입구가 없어도 켜진 plugin의 `attachment_source` 기여는 창의 `conversation.attachment_source` slot에 등록된다).
+기계 plugin과 앱 plugin이 `attachment_source`로 `@` 탭과 `+` menu에 source를 더한다. `ui` 입구가 없어도 켜진 기여는 `conversation.attachment_source`에 등록된다. 기계 plugin은 backend로 답하고 앱은 활성 release에 선언한 read command로 답한다.
 
-- **찾기와 풀기**: 사람은 menu에서 그 source 줄을 고른 뒤에만 친 글을 그 plugin에 보낸다. 찾기(`plugins/attachment_search` → backend `attachment_search`, 기한 5초, 최대 20개)는 친 글과 한도만 넘기고, 풀기(`plugins/attachment_resolve` → backend `attachment_resolve`, 기한 10초)는 고른 `id`만 넘긴다(session·workspace·대화는 넘기지 않는다). 풀기는 고를 때 바로 수행해 draft에 받아 두고, 입력칸이나 보낸 말풍선의 칩을 누르면 본문을 plain 글로 미리 본다.
-- **경계와 한도**: 두 route는 이 컴퓨터의 사람만 부르며 기기 자격과 agent는 `forbidden`, 꺼졌거나 믿지 않은 plugin과 다른 종류의 기여는 backend에 묻지 않고 `not_found`다. 다른 컴퓨터의 session을 보고 있어도 사람이 앉은 컴퓨터의 plugin이 답한다. 풀기 본문은 UTF-8 code point 경계에서 16 KiB로 잘라 `truncated`를 세우고, `url`(http·https)이 없으면 `lophn-attachment:plugin.<plugin>.<기여 id>/<id>`를 `uri`로 둔다. 기한 넘김(`timeout`), 꼴 틀림(`result_invalid`), backend 중단(`process_exited`), handler 던짐(`handler_threw`)은 실패 자리 `attachment:<기여 id>`에 남고 `unavailable`로 답한다.
+- **찾기와 풀기**: 사람은 그 source 탭이나 `+` menu에서 source를 고른 뒤에만 친 글을 그 source에 보낸다. 찾기(`plugins/attachment_search` → backend `attachment_search`, 기한 5초, 최대 20개)는 친 글과 한도만 넘기고, 풀기(`plugins/attachment_resolve` → backend `attachment_resolve`, 기한 10초)는 고른 `id`만 넘긴다(session·workspace·대화는 넘기지 않는다). 풀기는 고를 때 바로 수행해 draft에 받아 두고, 입력칸이나 보낸 말풍선의 칩을 누르면 본문을 plain 글로 미리 본다.
+- **끌어 놓기**: sidebar에서 끌 수 있는 항목은 등록된 source와 항목 id, 표시 이름을 composer에 넘긴다. composer는 받아 붙일 때 source의 같은 resolve를 호출하고, 성공한 항목을 draft의 칩으로 넣는다.
+- **경계와 한도**: 두 route는 이 컴퓨터의 사람만 부르며 기기 자격과 agent는 `forbidden`, 꺼졌거나 믿지 않은 plugin과 다른 종류의 기여는 backend에 묻지 않고 `not_found`다. 다른 컴퓨터의 session을 보고 있어도 사람이 앉은 컴퓨터에 등록된 source가 답한다. 풀기 본문은 UTF-8 code point 경계에서 16 KiB로 잘라 `truncated`를 세우고, `url`(http·https)이 없으면 `lophn-attachment:<source id>/<id>`를 `uri`로 둔다. 기한 넘김(`timeout`), 꼴 틀림(`result_invalid`), backend 중단(`process_exited`), handler 던짐(`handler_threw`)은 실패 자리 `attachment:<기여 id>`에 남고 `unavailable`로 답한다.
 - **내용은 data다**: 풀린 글은 메시지의 `resource` block으로 실린다. lophn agent에는 `<lophn-attachment>` data tag(본문의 `<lophn-`·`</lophn-` 무력화)로, harness에는 adapter가 data 머리·끝 줄로 감싸(본문의 흉내 줄 무력화) 보낸다. plugin을 꺼도 이미 보낸 메시지는 저장된 본문 그대로 읽힌다.
 
 ### 실패와 log
@@ -238,5 +243,4 @@ plugin에 연 계약(선언의 꼴, slot이 받는 값, backend 메시지, hook 
 - plugin harness는 hook stdout을 쓰지 못해 stdout으로 막는 harness는 hook으로 붙이지 못한다. 계정은 하나뿐이다. 대화 안 widget을 내지 못하고, agent handoff와 탭 제목 다듬기는 내장 harness만 받는다.
 - 승인한 plugin의 사본은 file 내용만 옮겨 실행 권한이 없다. plugin의 script는 node로 돌린다.
 - 이미 열린 터미널은 새 plugin harness의 `--gui` 함수를 다음 터미널부터 받는다.
-- 앱이 가진 첨부 source는 계획 `app-declaration`이 앱 선언의 plugin 칸을 이은 뒤에 연다.
 - plugin이 agent에게 tool을 주지 않는 것, 받아 오는 길이 없는 것은 열 계획이 없다.

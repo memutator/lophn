@@ -48,3 +48,37 @@ export const attachmentResolveAnswerSchema = z.strictObject({
 export type AttachmentResolveAnswer = z.infer<
   typeof attachmentResolveAnswerSchema
 >;
+
+export const ATTACHMENT_DRAG_TYPE = "application/x-lophn-attachment";
+
+export const attachmentDragItemSchema = z.strictObject({
+  source: z
+    .string()
+    .min(1)
+    .max(512)
+    .regex(/^(plugin|app)\.[^\s]+$/),
+  id: attachmentItemSchema.shape.id,
+  title: attachmentItemSchema.shape.title,
+});
+export type AttachmentDragItem = z.infer<typeof attachmentDragItemSchema>;
+
+export function setAttachmentDrag(
+  dataTransfer: {
+    effectAllowed: string;
+    setData(type: string, data: string): void;
+  },
+  item: AttachmentDragItem,
+): void {
+  dataTransfer.effectAllowed = "copy";
+  dataTransfer.setData(ATTACHMENT_DRAG_TYPE, JSON.stringify(item));
+}
+
+export function readAttachmentDrag(raw: string): AttachmentDragItem | null {
+  if (raw === "" || raw.length > 8_192) return null;
+  try {
+    const result = attachmentDragItemSchema.safeParse(JSON.parse(raw));
+    return result.success ? result.data : null;
+  } catch {
+    return null;
+  }
+}

@@ -129,6 +129,7 @@ export interface TabHost {
       readonly select?: boolean;
       readonly after?: string;
       readonly beside?: boolean;
+      readonly splitRight?: boolean;
       readonly relation?: OpenRelation;
       /** 붙일 desk. `after`보다 먼저 따르고, workflow(또는 instance) desk가 아직 없으면 만든다. */
       readonly desk?: string;
@@ -138,6 +139,8 @@ export interface TabHost {
       readonly group?: string;
     },
   ): void;
+  /** Workspace 창에서만 채팅 branch를 배치한다. 그 탭을 지금 오른쪽으로 나눌 수 있는지 읽는다. */
+  canSplitChatRight?(key: string): boolean;
   /**
    * 탭을 곧바로 floated로 연다(popup). size를 주면 그 크기로 stage 가운데에 열고, 자리(x·y)까지 주면
    * 그 자리를 지금 stage 안으로 당겨 연다. 없으면 지금 크기의 60%다. stage를 아직 못 쟀으면 tabs에 붙여 연다.

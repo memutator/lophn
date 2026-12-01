@@ -4,7 +4,7 @@
 // `tuiCommand()`)는 adapter를 쥔 extension이 정하고, 여기는 터미널의 PTY(치기, launcher, foreground 떠남)와 tracker가 아는 것
 // (session id, 상태)만 준다.
 import { isAbsolute, join, relative, sep } from "node:path";
-import type { Result } from "../../base/result.ts";
+import { err, ok, type Result } from "../../base/result.ts";
 import {
   type AcpCliSession,
   type AcpLaunchTerminal,
@@ -12,6 +12,7 @@ import {
   type AcpTabHandlers,
   type AcpTabRequest,
   type GuiHarness,
+  type HarnessGuiCarry,
   type HarnessLaunchConfig,
   type TuiLaunch,
 } from "../../protocol/acp/gui-session.ts";
@@ -20,6 +21,7 @@ import {
   type AcpState,
   type AcpUpdate,
   type MentionCandidate,
+  type SideChatKind,
   toolBodyOf,
   updateWithoutToolBodies,
   withoutToolBodies,
@@ -160,6 +162,22 @@ const movesSubagent = (update: AcpUpdate) =>
   (update.type === "tool_started" && update.item.detail?.kind === "subagent") ||
   (update.type === "tool_detail_changed" && update.detail.kind === "subagent");
 
+export type SideChatSource = {
+  harness: GuiHarness;
+  forkFrom: string;
+  cwd: string;
+  carry?: HarnessGuiCarry;
+};
+
+type SideChatGui = {
+  sideChatSource(terminal: string): Result<SideChatSource>;
+  openSideChat(
+    terminal: string,
+    source: SideChatSource,
+    kind: SideChatKind,
+  ): Promise<Result<void>>;
+};
+
 export type TabGui = {
   /** 탭에서 친 `<harness> gui`(hook socket). 무시한 요청이면 null이다. */
   request(hook: RoutedHook): Promise<ToggleReply | null>;
@@ -236,7 +254,7 @@ function imageKind(bytes: Uint8Array): "png" | "jpeg" | "gif" | "webp" | null {
 // 화면은 이 확장자의 `file://` link만 그림으로 다시 읽는다(`message-attachments.tsx`).
 const IMAGE_FILE = /\.(png|jpe?g|gif|webp)$/i;
 
-export function createTabGui(deps: TabGuiDeps): TabGui {
+export function createTabGui(deps: TabGuiDeps): TabGui & SideChatGui {
   const hasGui = (harness: string) => deps.registry.entry(harness)?.gui != null;
   const imageDir = (terminalRef: string) => join(deps.images.root, terminalRef);
 
@@ -296,6 +314,7 @@ export function createTabGui(deps: TabGuiDeps): TabGui {
     terminalRef: string,
     harness: GuiHarness,
     cwd: string,
+    sideChat?: SideChatKind,
   ): AcpLaunchTerminal {
     return {
       id: terminalRef,
@@ -303,9 +322,13 @@ export function createTabGui(deps: TabGuiDeps): TabGui {
       harness,
       // hook 표지와 탭 표지: GUI가 띄운 CLI는 탭의 shell 아래가 아니라 core 아래라 앱이 shell_pid로 찾을 수 없다.
       env: {
-        ...deps.terminals.hookEnv(terminalRef),
+        ...(sideChat === undefined
+          ? {
+              ...deps.terminals.hookEnv(terminalRef),
+              [TERMINAL_ENV_NAME]: terminalRef,
+            }
+          : {}),
         ...deps.accountEnv?.(terminalRef),
-        [TERMINAL_ENV_NAME]: terminalRef,
       },
       state: () => deps.terminals.tui(terminalRef)?.state ?? "shell",
       sessionId: () => deps.terminals.tui(terminalRef)?.session ?? null,
@@ -333,6 +356,7 @@ export function createTabGui(deps: TabGuiDeps): TabGui {
     resume: string | undefined,
     checkStarted: boolean,
     args?: readonly string[],
+    side?: { source: SideChatSource; kind: SideChatKind },
   ): Promise<ToggleReply> {
     if (byTerminal.has(terminalRef)) {
       setView(terminalRef, "gui");
@@ -349,9 +373,21 @@ export function createTabGui(deps: TabGuiDeps): TabGui {
           message: "Chat view is not ready yet.",
         };
       }
-      const member = deps.member?.(terminalRef, harness) ?? null;
+      const member =
+        side === undefined
+          ? (deps.member?.(terminalRef, harness) ?? null)
+          : null;
       const request: AcpTabRequest = {
-        terminal: terminalOf(terminalRef, harness, cwd),
+        terminal: terminalOf(terminalRef, harness, cwd, side?.kind),
+        ...(side === undefined
+          ? {}
+          : {
+              sideChat: side.kind,
+              forkFrom: side.source.forkFrom,
+              ...(side.source.carry === undefined
+                ? {}
+                : { carry: side.source.carry }),
+            }),
         harness,
         ...(resume === undefined ? {} : { resume }),
         ...(args === undefined ? {} : { args }),
@@ -381,6 +417,65 @@ export function createTabGui(deps: TabGuiDeps): TabGui {
     byTerminal.has(terminalRef) ? deps.handlers() : null;
 
   return {
+    sideChatSource(terminalRef) {
+      const tab = byTerminal.get(terminalRef);
+      if (tab === undefined || tab.view !== "gui") {
+        return err({
+          code: "not_found",
+          message: "The original chat is no longer open.",
+        });
+      }
+      const meta = tab.handle.state().session;
+      if (
+        tab.handle.sideChat !== undefined ||
+        meta?.capabilities.side_chat !== true
+      ) {
+        return err({
+          code: "invalid_input",
+          message: "This chat does not support side conversations.",
+        });
+      }
+      if (
+        meta.cli_session === null ||
+        !tab.handle.state().items.some((item) => item.kind === "message")
+      ) {
+        return err({
+          code: "conflict",
+          message:
+            "Send a message in this chat before starting a side conversation.",
+        });
+      }
+      const carry: HarnessGuiCarry = {
+        ...deps.handlers()?.sideChatCarry?.(terminalRef),
+        ...(meta.model === null ? {} : { model: meta.model.model }),
+        ...(meta.model?.options.effort === undefined
+          ? {}
+          : { effort: meta.model.options.effort }),
+        ...(meta.mode === null ? {} : { mode: meta.mode }),
+      };
+      return ok({
+        harness: tab.handle.harness,
+        forkFrom: meta.cli_session,
+        cwd: tab.handle.cwd,
+        carry,
+      });
+    },
+
+    async openSideChat(terminal, source, kind) {
+      const opened = await open(
+        terminal,
+        source.harness,
+        source.cwd,
+        undefined,
+        true,
+        undefined,
+        { source, kind },
+      );
+      return opened.ok
+        ? ok(undefined)
+        : err({ code: "unavailable", message: opened.message });
+    },
+
     async request(hook) {
       const runtime = deps.terminals.runtime(hook.terminal_ref);
       const payload = terminalGuiPayloadSchema.safeParse(hook.payload);
@@ -511,6 +606,13 @@ export function createTabGui(deps: TabGuiDeps): TabGui {
         );
       }
       if (tab === undefined) return { ok: true };
+      if (tab.handle.sideChat !== undefined) {
+        return {
+          ok: false,
+          reason: "not_running",
+          message: "Side conversations only run in chat view.",
+        };
+      }
       try {
         await deps.handlers()?.tui(terminalRef);
       } catch (cause) {

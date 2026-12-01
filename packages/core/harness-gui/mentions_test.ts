@@ -733,7 +733,7 @@ test("file 언급을 각 CLI의 꼴로 보내고 그 CLI가 돌려준 꼴에서 
   }
 });
 
-test("내용 첨부는 다섯 adapter 모두에서 머리 줄과 끝 줄로 감싼 글로 가고 그 글 안의 머리·끝 줄 흉내는 무력화되며, 언급이 가리키지 않는 resource(앱 context)는 지금 글 그대로 간다", async () => {
+async function assertAttachmentAcrossHarnesses(source: string) {
   const cwd = "/work/proj";
   const text = "Fix LIN-482 using src/alpha.ts";
   const pluginUri = "https://linear.app/acme/issue/LIN-482";
@@ -743,7 +743,7 @@ test("내용 첨부는 다섯 adapter 모두에서 머리 줄과 끝 줄로 감�
   const pluginMention: Mention = {
     start: pluginStart,
     end: pluginStart + "LIN-482".length,
-    source: "plugin.linear.issues",
+    source,
     id: "LIN-482",
     name: "LIN-482",
     uri: pluginUri,
@@ -862,4 +862,12 @@ test("내용 첨부는 다섯 adapter 모두에서 머리 줄과 끝 줄로 감�
     assert.equal(lines[footerIdx + 1], appContextText);
     assert.equal(lines.length, footerIdx + 2);
   }
-});
+}
+
+for (const source of [
+  "plugin.linear.issues",
+  "app.app_01h455vb4pex5v6nkc6gd5fd01.issues",
+]) {
+  test(`${source} 첨부는 다섯 adapter에서 본문을 감싸고 위조한 머리·끝 줄을 무력화한다`, () =>
+    assertAttachmentAcrossHarnesses(source));
+}

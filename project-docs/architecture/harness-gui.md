@@ -52,6 +52,8 @@ Claude Code, Codex, OpenCode, omp, Antigravity(`agy`)는 터미널 TUI로 쓴다
 
 **화면.** 탭의 GUI view는 lophn 채팅 화면이다. core route로 붙는다: `acp/snapshot`으로 접은 상태 하나를 읽고 이어서 `AcpUpdated`를 받아(core가 handle마다 20ms 모아 낸다) 접은 상태로 그린다. GUI source는 adapter의 capability·명령 표·model 축·mode를 그대로 내고 화면은 없는 기능의 칸을 숨긴다.
 
+**사이드 대화.** 지원하는 adapter의 `/side`와 `/btw`는 메인 대화의 context를 받아 별도 대화를 연다. `/side`는 같은 workspace의 오른쪽 split에, `/btw`는 floating 탭에 선다. 원래 handle의 turn은 계속 돌고 사이드 입력은 새 handle로 간다.
+
 **화면이 보는 coding session.** desktop 탭과 폰이 같은 core route로 이 대화를 보고 답한다. 폰은 lophn agent와 같은 화면과 승인·질문 card를 쓴다. handle, adapter, CLI는 core의 것이고(PTY host가 core의 자식이고, plugin harness의 adapter는 core가 띄운 그 plugin의 backend process에 있다) 사본은 없다.
 - **내보내기.** core가 handle마다 붙어 snapshot을 먼저 받고 이어서 20ms 묶음의 update를 받는다. update는 제품 redactor를 지나 하나씩 `AcpUpdated`로 나가고, handle이 열리거나 닫히면 `StateChanged{coding_sessions, id: 터미널}`이 화면에게 snapshot을 다시 읽게 한다. 알려진 secret을 아직 다 모르면 update를 내지 않고 다시 읽게 한다. 화면이 대화를 부르는 주소는 **탭**(`terminal: trm_…`)이다: `AcpUpdated`의 envelope과 payload, `acp/snapshot`·`acp/send`·`acp/tool_body`·`acp/image_*`·`acp/widget_read`·`mentions/search`와 `coding_sessions/{switch_plan,switch,cli_sessions,rewind_preview}`가 모두 `terminal`을 받는다. 그 탭의 handle 상태는 ledger에 없다. 탭이 쥔 대화의 기록(`ses_`)은 `coding_sessions/list`의 `session`이고 harness가 session id를 알리기 전에는 null이다.
 - **읽고 보내기.** `acp/snapshot`은 handle의 상태에서 tool 본문을 빼고 redactor를 지난 것이다(알려진 secret을 아직 다 모르면 `unavailable`). `acp/send`는 입력 전체를 그대로 handle에 넘긴다(`acp.md`). 승인 card의 `decide`도 ACP 입력이라 handle로 가고 core의 turn request는 건드리지 않는다. 결과는 adapter가 내는 update로 돌아온다. handle이 없으면 `not_found`다.

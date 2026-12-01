@@ -1,4 +1,10 @@
 import { contextBridge, ipcRenderer } from "electron";
+import {
+  attachmentDragItemSchema,
+  setAttachmentDrag,
+} from "../../protocol/plugins/attachments.ts";
+import { contributionIdSchema } from "../../protocol/plugins/ids.ts";
+import { appIdSchema } from "../../protocol/projects/values.ts";
 
 import { APP_CONTENT_SIZE_CHANNEL } from "../ipc/app-content-size.ts";
 import { installAnnotate } from "./annotate/mod.ts";
@@ -36,6 +42,38 @@ installAnnotate({
   on: (channel, listener) =>
     ipcRenderer.on(channel, (_event, payload) => listener(payload)),
 });
+
+// The app view hostname assigns the source to its own local app.
+if (
+  location.protocol === "lophn-app:" &&
+  new URLSearchParams(location.search).get("place") === "sidebar"
+) {
+  const app = appIdSchema.safeParse(location.hostname.replace(/^app-/, "app_"));
+  if (app.success) {
+    addEventListener(
+      "dragstart",
+      (event) => {
+        const { target, dataTransfer } = event;
+        if (!(target instanceof Element) || dataTransfer === null) return;
+        const item = target.closest(
+          '[draggable="true"][data-lophn-attachment-source]',
+        );
+        if (item === null) return;
+        const contribution = contributionIdSchema.safeParse(
+          item.getAttribute("data-lophn-attachment-source"),
+        );
+        if (!contribution.success) return;
+        const parsed = attachmentDragItemSchema.safeParse({
+          source: `app.${app.data}.${contribution.data}`,
+          id: item.getAttribute("data-lophn-attachment-id"),
+          title: item.getAttribute("data-lophn-attachment-title"),
+        });
+        if (parsed.success) setAttachmentDrag(dataTransfer, parsed.data);
+      },
+      true,
+    );
+  }
+}
 
 // tray popup은 화면 내용에 맞춰 크기를 정한다(앱이 선언한 범위 안에서). 그 자리에서만 내용 크기를 재서 올린다.
 if (new URLSearchParams(location.search).get("place") === "tray") {

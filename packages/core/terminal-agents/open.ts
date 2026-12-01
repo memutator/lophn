@@ -4,13 +4,15 @@
 import { err, ok, type Result } from "../../base/mod.ts";
 import type { GuiHarness } from "../../protocol/acp/mod.ts";
 import { HARNESS_SESSION_ID } from "../../protocol/base/harness-session-id.ts";
+import type { codingSessionsOpen } from "../../protocol/coding-agent/relay.ts";
 import type { WorkflowOrigin } from "../../protocol/workflows/values.ts";
 import type { HarnessRegistry } from "../harness-registry/mod.ts";
-import { isTypableArg } from "../plugins/hooks/mod.ts";
 import type { PluginHooks } from "../plugins/hooks/mod.ts";
+import { isTypableArg } from "../plugins/hooks/mod.ts";
 
 // 다시 보낸 open을 알아보는 key 수(전체).
 const OPEN_KEYS_MAX = 200;
+type OpenInput = ReturnType<typeof codingSessionsOpen.input.parse>;
 
 /** workflow_origin이 있는 팀원 탭의 배치(원 workflow의 workspace·instance desk·묶음). 터미널 PTY는 실행 project에 둔다. */
 export type CodingOpenTab = {
@@ -36,6 +38,10 @@ export type CodingOpenDeps = {
     // plugin hook(`session.opening`)이 더한 env. 계정 env보다 아래다.
     env?: Readonly<Record<string, string>>;
   }): Promise<Result<string>>;
+  side?(
+    input: OpenInput,
+    side: NonNullable<OpenInput["side"]>,
+  ): Promise<Result<{ terminal: string }>>;
   // plugin hook. 없거나 아직 서지 않았으면 null이다.
   hooks?(): PluginHooks | null;
   // ledger session. harness는 harness agent session이면 그 adapter id(`claude`), 아니면 null이다. 없으면 undefined.
@@ -156,13 +162,22 @@ export function createCodingOpen(deps: CodingOpenDeps) {
       : held;
   }
 
-  async function send(input: {
-    project: string;
-    harness: string;
-    agent?: string;
-    resume?: { session: string };
-    worktree_id?: string;
-  }): Promise<Result<{ terminal: string }>> {
+  async function send(input: OpenInput): Promise<Result<{ terminal: string }>> {
+    if (input.side !== undefined) {
+      if (input.resume !== undefined || input.agent !== undefined) {
+        return err({
+          code: "invalid_input",
+          message: "A side conversation starts from the active chat.",
+        });
+      }
+      return (
+        deps.side?.(input, input.side) ??
+        err({
+          code: "unavailable",
+          message: "Side conversations are not ready on this computer.",
+        })
+      );
+    }
     const entry = deps.registry.entry(input.harness);
     if (entry?.gui == null) {
       return err({
@@ -351,14 +366,7 @@ export function createCodingOpen(deps: CodingOpenDeps) {
       });
     },
     // 같은 key는 한 번만 연다(보내는 중이거나 성공한 것의 답을 준다. 실패한 key는 잊어 다시 열 수 있다).
-    open(input: {
-      project: string;
-      harness: string;
-      agent?: string;
-      resume?: { session: string };
-      worktree_id?: string;
-      key: string;
-    }): Promise<Result<{ terminal: string }>> {
+    open(input: OpenInput): Promise<Result<{ terminal: string }>> {
       const seen = opens.get(input.key);
       if (seen !== undefined) return seen;
       const sent = send(input);

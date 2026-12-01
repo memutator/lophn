@@ -13,6 +13,7 @@ import { MENTION_SEARCH_LIMIT_MAX } from "../acp/mentions.ts";
 import { acpModelGroupSchema } from "../acp/session.ts";
 import { acpUpdateSchema } from "../acp/state.ts";
 import { harnessIdSchema } from "../coding-agent/harness-id.ts";
+import { sideChatKindSchema } from "../coding-agent/side-chat.ts";
 
 // `harness` 기여가 주고받는 메시지(adapter 메시지: ACP session, runtime)다. 이름은 `harness.<동작>`이다.
 // `backend.ts`의 두 방향 union이 아래 두 목록을 펼쳐 싣는다. process를 건너는 계약이고, 내장 harness도 core 안에서 같은 메시지를 쓴다.
@@ -135,6 +136,7 @@ export const HARNESS_CORE_TO_BACKEND = [
     cwd: z.string(),
     resume: z.string().optional(),
     fork_from: z.string().optional(),
+    side_chat: sideChatKindSchema.optional(),
     args: z.array(z.string()).readonly().optional(),
     carry: carrySchema.optional(),
     launch: launchSchema.optional(),

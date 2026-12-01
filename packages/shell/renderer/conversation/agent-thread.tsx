@@ -80,7 +80,7 @@ import { useSlotSession } from "./slot-session.ts";
 import { partsOfContent } from "./thread-layout.ts";
 
 interface AgentThreadProps {
-  agent: Pick<AgentFace, "name" | "avatar">;
+  agent: Pick<AgentFace, "agent" | "name" | "avatar">;
   entries: readonly ThreadEntry[];
   detail: ViewDetail;
   /** 아직 저장되지 않은 model 호출 하나의 글. */

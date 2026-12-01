@@ -21,7 +21,10 @@ import {
   appSidebarPanelConverter,
   sidebarPanelConverter,
 } from "../workspace/sidebar/plugin-panel.tsx";
-import { attachmentSourceConverter } from "./attachment-sources.ts";
+import {
+  appAttachmentSourceConverter,
+  attachmentSourceConverter,
+} from "./attachment-sources.ts";
 import { appValueConverter, valueConverter } from "./value-place.tsx";
 
 export interface ConverterContext {
@@ -55,7 +58,7 @@ export const CONVERTERS: { [K in Contribution["kind"]]?: Converter<K> } = {
       slot: contribution.slot,
       owner: { kind: "plugin", plugin: ctx.plugin, sha256: ctx.sha256 },
       contribution: contribution.id,
-      title: ctx.name,
+      title: contribution.title ?? ctx.name,
       priority: contribution.priority,
       ...(contribution.key === undefined ? {} : { key: contribution.key }),
       ...(contribution.when === undefined ? {} : { when: contribution.when }),
@@ -80,6 +83,7 @@ export const CONVERTERS: { [K in Contribution["kind"]]?: Converter<K> } = {
 
 export interface AppConverterContext {
   app: string;
+  core: CoreSource;
   release: string;
   name: string;
   callApp(command: string, input: JsonObject): Promise<void>;
@@ -108,4 +112,5 @@ export const APP_CONVERTERS: {
   command: (contribution, ctx) => appCommandConverter(contribution, ctx),
   file_viewer: appFileViewerConverter,
   value: appValueConverter,
+  attachment_source: appAttachmentSourceConverter,
 };

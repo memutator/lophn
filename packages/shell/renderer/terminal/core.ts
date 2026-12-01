@@ -80,14 +80,9 @@ export interface TerminalCore {
   /** 사람이 Recent에서 지운 coding session의 기록을 보관한다(더는 부를 수 없다). 터미널과 CLI의 대화는 그대로다. */
   forgetSaved(input: { session: string }): Promise<void>;
   /** project에 coding session(custom harness agent 프로필 포함)을 GUI(chat) 탭으로 연다. */
-  openCoding?(input: {
-    project: string;
-    harness: string;
-    agent?: string;
-    /** 이 worktree에서 연다. */
-    worktree_id?: string;
-    key: string;
-  }): Promise<TerminalReply<{ terminal: string }>>;
+  openCoding?(
+    input: z.input<(typeof codingSessionsOpen)["input"]>,
+  ): Promise<TerminalReply<{ terminal: string }>>;
   /** `TerminalOutputAppended`·`TerminalRuntimeChanged`와 연결의 ready·끊김. 해지를 돌려준다. */
   subscribe(listener: (message: EventMessage) => void): () => void;
 }

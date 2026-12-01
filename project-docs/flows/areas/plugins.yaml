@@ -427,16 +427,16 @@ flows:
     code: [packages/core/plugins/attachments.ts, packages/core/plugins/routes.ts, packages/core/plugins/records.ts, packages/core/plugins/backend-host.ts, packages/protocol/plugins/routes.ts, packages/protocol/plugins/attachments.ts]
     steps:
       - "이 컴퓨터의 사람 자격만 받는다. 사람이 아니거나 기기 principal(`device:*`)이면 backend에 닿기 전에 `forbidden`이다."
-      - "요청을 schema로 검사한 뒤 그 plugin의 `state`가 `on`이고 기여의 `kind`가 `attachment_source`인지 본다. 아니면 backend에 아무것도 보내지 않고 `not_found`다."
-      - "`backends.ask`로 `attachment_search`(기한 5초, 친 글과 한도만) 또는 `attachment_resolve`(기한 10초, 고른 id만)를 묻는다. session·workspace·대화는 보내지 않는다."
-      - "답을 `attachmentSearchAnswerSchema`·`attachmentResolveAnswerSchema`로 검사한다. 찾기는 `limit`까지 자르고, 풀기는 글을 16 KiB(UTF-8, code point 경계)에서 잘라 `truncated`를 세우고 `uri`(plugin의 `url`, 없으면 `lophn-attachment:plugin.<plugin>.<기여 id>/<encodeURIComponent(id)>`)를 정한다."
+      - "요청을 schema로 검사한 뒤 plugin의 `state`가 `on`이고 기여의 `kind`가 `attachment_source`인지 본다. 앱 기여는 활성 release 선언에서 찾는다. 없거나 꺼진 source는 `not_found`다."
+      - "기계 plugin에는 backend 메시지를 보내고, 앱에는 활성 release가 그 source에 선언한 read command를 부른다. 검색은 `query`와 `limit`만(5초), resolve는 `id`만(10초) 넘긴다."
+      - "답을 `attachmentSearchAnswerSchema`·`attachmentResolveAnswerSchema`로 검사한다. 찾기는 `limit`까지 자르고, 풀기는 글을 16 KiB(UTF-8, code point 경계)에서 잘라 `truncated`를 세우고 `uri`(plugin의 `url`, 없으면 `lophn-attachment:<source id>/<encodeURIComponent(id)>`)를 정한다."
       - "기한 넘김(`contract`/`timeout`), 꼴이 틀린 답(`contract`/`result_invalid`), backend가 돌지 않음(`plugin`/`process_exited`), handler 던짐(`plugin`/`handler_threw`, `backends.ts`가 한 번 기록)은 모두 자리 `attachment:<기여 id>`에 실패 한 줄을 남기고 `unavailable`로 끝난다."
     outcomes:
       - id: ok
         observe: [response]
       - id: forbidden
         code: forbidden
-        when: "사람 자격이 아니거나 기기 principal(`device:*`)"
+        when: "사람 자격이 아니거나 기기 principal(`device:*`), 앱에서 지정한 command가 read가 아니다"
         observe: [response]
       - id: not_found
         code: not_found
@@ -444,7 +444,7 @@ flows:
         observe: [response]
       - id: unavailable
         code: unavailable
-        when: "기한 넘김(5초·10초), 답이 schema와 안 맞음, handler가 던짐, backend가 돌지 않음"
+        when: "기한 넘김(5초·10초), 답이 schema와 안 맞음, handler가 던짐, backend가 돌지 않음, 앱 release가 바뀌거나 앱 command가 실패함"
         observe: [response, "log:plugins"]
       - id: invalid_input
         code: invalid_input

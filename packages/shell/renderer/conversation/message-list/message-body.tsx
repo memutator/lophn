@@ -6,7 +6,10 @@ import { Tooltip } from "@lophn/ui/overlay";
 import { IconButton } from "@lophn/ui/primitives";
 import type { ReactElement, ReactNode } from "react";
 import { memo, useState } from "react";
-import { fitMentions } from "../../../../protocol/lophn-agent/content-block.ts";
+import {
+  fitMentions,
+  isAttachmentSource,
+} from "../../../../protocol/lophn-agent/content-block.ts";
 import { conversationIcons } from "../../icons/mod.ts";
 import type { BodyPart } from "../agent-tab-source.ts";
 import type { DeliveryAction } from "../delivery-state.ts";
@@ -59,7 +62,7 @@ export const MessageBody = memo(function MessageBody({
   const links = parts.flatMap((part) =>
     part.kind === "resource_link" ? [{ uri: part.uri, name: part.name }] : [],
   );
-  // plugin 언급이 가리키는 resource는 칩을 눌러 미리 보므로 본문에 따로 그리지 않는다.
+  // 첨부 언급이 가리키는 resource는 칩을 눌러 미리 보므로 본문에 따로 그리지 않는다.
   const resourcesByUri = new Map<string, string>();
   const mentionedResourceUris = new Set<string>();
   if (plain) {
@@ -68,10 +71,7 @@ export const MessageBody = memo(function MessageBody({
         resourcesByUri.set(part.uri, part.text);
       } else if (part.kind === "text" && part.mentions !== undefined) {
         for (const mention of fitMentions(part.text, part.mentions) ?? []) {
-          if (
-            mention.source.startsWith("plugin.") &&
-            mention.uri !== undefined
-          ) {
+          if (isAttachmentSource(mention.source) && mention.uri !== undefined) {
             mentionedResourceUris.add(mention.uri);
           }
         }

@@ -23,6 +23,11 @@ import type {
   AcpSessionMeta,
   AcpToggle,
 } from "../../../../protocol/acp/mod.ts";
+import {
+  ATTACHMENT_DRAG_TYPE,
+  type AttachmentDragItem,
+  readAttachmentDrag,
+} from "../../../../protocol/plugins/attachments.ts";
 import type { PluginIcon } from "../../../../protocol/plugins/slots.ts";
 import type { ChatRunningSend } from "../../desktop/settings/shell/source.ts";
 import {
@@ -44,6 +49,10 @@ import type { Draft, DraftMention } from "../drafts.ts";
 import { FRAME_BUILTIN } from "../frame-slots.ts";
 import { ContentPreview } from "../mentions/content-preview.tsx";
 import { useMentionSources } from "../mentions/registry.ts";
+import {
+  resolveMentionChoice,
+  resolveMentionError,
+} from "../mentions/selection.ts";
 import type {
   MentionContent,
   MentionSourceContext,
@@ -184,6 +193,7 @@ interface AgentComposerProps {
   onStop: () => void;
   /** `/` 창에서 명령을 골랐거나 `/이름 인자`를 보냈다. permissions처럼 보기를 여는 명령은 host가 연다. */
   onCommand: (entry: SlashEntryView, argument: string) => void;
+  localCommands?: Parameters<typeof useSlashMenu>[0]["localCommands"];
   /** model을 바꾸지 못했다. */
   onProblem: () => void;
   /** 아래 줄 오른쪽 끝에 놓는 사용량(창·token·금액). 없으면 비운다. */
@@ -228,6 +238,9 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
   const boxWrap = useRef<HTMLDivElement>(null);
   // 끌어 놓는 중이다. 입력칸 테두리로 보인다.
   const [dropping, setDropping] = useState(false);
+  const [dropProblem, setDropProblem] = useState<string | null>(null);
+  const [resolvingDrop, setResolvingDrop] = useState(false);
+  const pendingDrops = useRef(new Set<AbortController>());
   // 붙이지 못한 파일(경로 없음, 너무 큰 이미지)이 있었다. 다음 첨부까지 남는다.
   const [skipped, setSkipped] = useState(false);
   const [trigger, setTrigger] = useState<MentionTrigger | null>(null);
@@ -255,6 +268,24 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
   // `!`로 시작하는 글은 shell을 돌리는 명령이다. capability가 없는 곳에서는 보통 글이다.
   const shellMode = capabilities.shell && draft.text.startsWith("!");
   const shellCommand = shellMode ? draft.text.slice(1).trim() : "";
+  const dropScope = useRef({
+    session: props.session,
+    source: props.source,
+    disabled: locked || shellMode,
+  });
+  dropScope.current = {
+    session: props.session,
+    source: props.source,
+    disabled: locked || shellMode,
+  };
+  useEffect(() => {
+    setDropProblem(null);
+    setResolvingDrop(false);
+    return () => {
+      for (const controller of pendingDrops.current) controller.abort();
+      pendingDrops.current.clear();
+    };
+  }, [props.session, props.source]);
   const clearText = () =>
     props.onDraft({ text: "", selection: [0, 0], mentions: [] });
 
@@ -278,6 +309,7 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
     onSend: () => send(),
     session: props.session,
     commands: props.meta?.commands ?? [],
+    localCommands: props.localCommands,
     text: draft.text,
     agentName: props.agentName,
     harness: props.meta?.harness ?? null,
@@ -489,7 +521,9 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
     if (
       locked ||
       shellMode ||
-      (!types.includes(PATH_DRAG_TYPE) && !types.includes("Files"))
+      (!types.includes(PATH_DRAG_TYPE) &&
+        !types.includes("Files") &&
+        !types.includes(ATTACHMENT_DRAG_TYPE))
     ) {
       return;
     }
@@ -501,12 +535,72 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
   const drop = (event: DragEvent<HTMLElement>) => {
     setDropping(false);
     if (locked || shellMode) return;
+    if (event.dataTransfer.types.includes(ATTACHMENT_DRAG_TYPE)) {
+      event.preventDefault();
+      const item = readAttachmentDrag(
+        event.dataTransfer.getData(ATTACHMENT_DRAG_TYPE),
+      );
+      if (item === null) {
+        setDropProblem(t("conversation.error.mention-resolve-failed"));
+      } else {
+        attachSourceItem(item, event.clientX, event.clientY);
+      }
+      return;
+    }
     const path = event.dataTransfer.getData(PATH_DRAG_TYPE);
     const files = [...event.dataTransfer.files];
     if (path === "" && files.length === 0) return;
     event.preventDefault();
     if (path === "") attachFiles(files);
     else void attachPath(path);
+  };
+  const attachSourceItem = (item: AttachmentDragItem, x: number, y: number) => {
+    setDropProblem(null);
+    const source = mentionSources.find(
+      (candidate) => candidate.id === item.source,
+    );
+    if (source === undefined || !source.available(mentionCtx)) {
+      setDropProblem(t("conversation.error.mention-resolve-failed"));
+      return;
+    }
+    const reserved = input.current?.reserveMentionDrop(x, y);
+    if (reserved === null || reserved === undefined) return;
+    browse.current = null;
+    mention.close();
+    const scope = dropScope.current;
+    const controller = new AbortController();
+    pendingDrops.current.add(controller);
+    setResolvingDrop(true);
+    controller.signal.addEventListener("abort", () => reserved.cancel(), {
+      once: true,
+    });
+    void resolveMentionChoice(
+      source,
+      mentionCtx,
+      { id: item.id, name: item.title },
+      controller.signal,
+    ).then((resolved) => {
+      if (pendingDrops.current.delete(controller)) {
+        setResolvingDrop(pendingDrops.current.size > 0);
+      }
+      const current = dropScope.current;
+      if (
+        controller.signal.aborted ||
+        !reserved.active() ||
+        current.session !== scope.session ||
+        current.source !== scope.source ||
+        current.disabled
+      ) {
+        reserved.cancel();
+        return;
+      }
+      if (!resolved.ok) {
+        reserved.cancel();
+        setDropProblem(resolveMentionError(resolved.code, source.title));
+        return;
+      }
+      reserved.insert(resolved.value);
+    });
   };
   // 이미지 파일은 붙여 넣은 이미지처럼 그림으로 붙고, 그 밖은 글 속 file 칩이다.
   const attachPath = async (path: string) => {
@@ -725,6 +819,16 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
           {skipped ? (
             <p className={styles.problem} data-attach-skipped="" role="status">
               {t("conversation.error.attach-skipped")}
+            </p>
+          ) : null}
+          {resolvingDrop ? (
+            <p className={styles.working} role="status">
+              {t("conversation.notice.mention-resolving")}
+            </p>
+          ) : null}
+          {dropProblem !== null ? (
+            <p className={styles.problem} role="status">
+              {dropProblem}
             </p>
           ) : null}
           {tooLong ? (

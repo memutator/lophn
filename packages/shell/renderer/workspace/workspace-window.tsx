@@ -117,6 +117,7 @@ import {
   allTabs,
   applyTabDrop,
   type CloseScope,
+  canSplitRight,
   closeDetached,
   closeTab,
   closeTargets,
@@ -1390,6 +1391,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
             select: false,
             after: options?.after,
             beside: options?.beside,
+            splitRight: options?.splitRight,
             relation: options?.relation,
             group: options?.group,
             unsaved: isUnsaved,
@@ -1475,6 +1477,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
           {
             after: options?.after,
             beside: options?.beside,
+            splitRight: options?.splitRight,
             relation: options?.relation,
             group: options?.group,
             unsaved: isUnsaved,
@@ -2117,6 +2120,12 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     windowTabs: () => allTabs(latestLayout.current),
     viewKeeps: keeps,
     openTab,
+    canSplitChatRight: (key) => {
+      const layout = latestLayout.current;
+      const found = findTab(layout, key);
+      const at = found === null ? undefined : layout.desks[found.desk];
+      return at !== undefined && canSplitRight(at, key);
+    },
     openFloat: openFloatInStage,
     patchTab,
     removeTab,

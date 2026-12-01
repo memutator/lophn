@@ -451,3 +451,95 @@ test("app credentials can only publish their own values and actions stay with th
     );
   }
 });
+
+test("only a local person can use an active app's declared attachment commands", async () => {
+  const app = "app_01h455vb4pex5v6nkc6gd5fd01";
+  const release = "rel_01h455vb4pex5v6nkc6gd5fd01";
+  let active = true;
+  const calls: unknown[] = [];
+  const t = await prepare({
+    apps: async () =>
+      active
+        ? [
+            {
+              app,
+              release,
+              name: "Memo",
+              description: "",
+              contributes: [
+                {
+                  kind: "attachment_source",
+                  id: "notes",
+                  title: "Notes",
+                  search: { app_command: "notes.search" },
+                  resolve: { app_command: "notes.resolve" },
+                },
+              ],
+            },
+          ]
+        : [],
+    async callApp(app, release, command, input, contribution, readOnly) {
+      calls.push({ app, release, command, input, contribution, readOnly });
+      return command === "notes.search"
+        ? ok({ items: [{ id: "note/1", title: "First note" }] })
+        : ok({ text: "note body", title: "First note" });
+    },
+  });
+
+  const search = (who: AuthenticatedContext, contribution = "notes") =>
+    t.call("plugins/attachment_search", who, {
+      app,
+      contribution,
+      query: "first",
+      limit: 1,
+    });
+  const resolve = (who: AuthenticatedContext) =>
+    t.call("plugins/attachment_resolve", who, {
+      app,
+      contribution: "notes",
+      id: "note/1",
+    });
+  for (const who of [agent, device]) {
+    assert.equal(code(await search(who)), "forbidden");
+    assert.equal(code(await resolve(who)), "forbidden");
+  }
+  assert.equal(code(await search(person, "unknown")), "not_found");
+  assert.deepEqual(calls, []);
+  assert.deepEqual(
+    await search(person),
+    ok({ items: [{ id: "note/1", title: "First note" }] }),
+  );
+  assert.deepEqual(
+    await resolve(person),
+    ok({
+      text: "note body",
+      title: "First note",
+      uri: `lophn-attachment:app.${app}.notes/note%2F1`,
+      truncated: false,
+    }),
+  );
+  assert.deepEqual(calls, [
+    {
+      app,
+      release,
+      command: "notes.search",
+      input: { query: "first", limit: 1 },
+      contribution: "notes",
+      readOnly: true,
+    },
+    {
+      app,
+      release,
+      command: "notes.resolve",
+      input: { id: "note/1" },
+      contribution: "notes",
+      readOnly: true,
+    },
+  ]);
+
+  active = false;
+  await t.host.rescanApps();
+  assert.equal(code(await search(person)), "not_found");
+  assert.equal(code(await resolve(person)), "not_found");
+  assert.equal(calls.length, 2);
+});

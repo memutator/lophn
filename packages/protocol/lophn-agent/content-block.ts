@@ -18,7 +18,7 @@ export const mentionSchema = z.strictObject({
   // UTF-16 code unit 기준 위치다.
   start: z.number().int().min(0),
   end: z.number().int().min(1),
-  // "file" | "cli" | "plugin.<plugin>.<기여 id>"
+  // "file" | "cli" | "plugin.<plugin>.<기여 id>" | "app.<app>.<기여 id>"
   source: z.string().min(1).max(200),
   id: z.string().min(1).max(4096),
   // 범위 자리의 글 그대로다.
@@ -30,6 +30,10 @@ export const mentionSchema = z.strictObject({
   truncated: z.literal(true).optional(),
 });
 export type Mention = z.infer<typeof mentionSchema>;
+
+export function isAttachmentSource(source: string): boolean {
+  return source.startsWith("plugin.") || source.startsWith("app.");
+}
 
 function checkTextMentions(
   block: { text: string; mentions?: readonly Mention[] },

@@ -1,0 +1,19 @@
+id: chat-plugin-surfaces
+version: 0.23.238
+title: 채팅 plugin slot과 첨부 source, 사이드 대화를 연다
+modules: [packages/protocol, packages/core/harness-gui, packages/core/plugins, packages/core/terminal-agents, packages/shell/renderer]
+platform_note: none
+change: |
+  공용 desktop 채팅에서 오른쪽 여백 카드, agent 프로필, 첨부 칩을 plugin component로 확장한다.
+  @ 메뉴는 file, CLI 항목, plugin 첨부 source를 탭으로 보여준다. sidebar plugin에서 끌어 놓은 항목도 같은 source로 풀어 draft에 붙인다.
+  앱의 read command도 첨부 source를 제공한다. plugin 계약 4.3.0, @lophn/declaration 7.2.0, @lophn/app-ui 3.0.3, @lophn/app-ui-native 2.0.2.
+  지원하는 harness에서 /side는 오른쪽 split으로, /btw는 floating 탭으로 연다.
+why: |
+  첨부 source를 sidebar와 composer에서 공유하고, 채팅에 붙는 UI를 각 harness가 같은 slot으로 확장한다.
+decisions:
+  - text: 사이드 대화는 오른쪽 split에서 연다.
+    by: person
+  - text: 답변 위 agent 프로필은 plugin이 그릴 수 있게 연다.
+    by: person
+  - text: 첨부 검색은 선택한 source에만 묻고, sidebar에서 놓은 항목은 그 source의 본문 조회를 쓴다.
+    by: agent

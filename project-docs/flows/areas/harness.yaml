@@ -2250,9 +2250,10 @@ flows:
     docs: [architecture/harness-gui.md]
 
   - id: coding-session-open
-    title: 폰이 컴퓨터의 project에 coding session을 새 터미널의 chat으로 연다(창이 없어도 열린다)
+    title: 컴퓨터의 project에 coding session을 새 터미널의 chat으로 연다(창이 없어도 열린다)
     actor: person
     entries: [route:coding_sessions/open]
+    when: "side 입력이 없는 일반 열기. side 입력은 coding-side-chat에서 같은 route를 부른다"
     boundary: [core, host-queue-core]
     code:
       - packages/core/terminal-agents/open.ts
@@ -2298,6 +2299,26 @@ flows:
     docs: [architecture/harness-gui.md]
     unclear:
       - "GUI adapter가 시작하지 못해도 열기는 성공이고 그 터미널에 실패가 보인다"
+
+  - id: coding-side-chat
+    title: GUI 채팅에서 사이드 대화를 연다
+    actor: person
+    entries: [ui:coding-side-chat]
+    uses: [route:coding_sessions/open, route:acp/send]
+    boundary: [core, shell, harness-host-core]
+    code: [packages/shell/renderer/conversation/side-chat.ts, packages/core/terminal-agents/open.ts, packages/core/harness-gui/index.ts]
+    steps:
+      - "지원하는 GUI 채팅에서 /side 또는 /btw를 선택하면 현재 terminal을 원본으로 사이드 대화를 연다"
+      - "adapter가 별도 대화에 원본의 context를 잇고, 원본 turn은 계속 돌게 둔다"
+      - "창이 /side는 오른쪽 split에, /btw는 floating 탭에 놓는다"
+    outcomes:
+      - id: opened
+        observe: ["screen:harness-gui-terminal-tab"]
+      - id: unavailable
+        when: "원본 대화가 없거나 adapter가 새 대화를 열지 못했다"
+        observe: [response]
+    crosses_process: true
+    docs: [architecture/harness-gui.md]
 
   - id: coding-session-input
     title: 화면과 폰이 coding session의 대화를 읽고 입력을 그 터미널의 GUI handle에 넘긴다

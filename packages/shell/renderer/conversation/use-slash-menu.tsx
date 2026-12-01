@@ -6,6 +6,7 @@ import type { AcpCommand } from "../../../protocol/acp/mod.ts";
 import type { AgentTabSource } from "./agent-tab-source.ts";
 import { slashListOf, slashRows } from "./agent-view-model.ts";
 import type { MentionKey } from "./composer/mention-input.tsx";
+import { sideChatKind } from "./side-chat.ts";
 import {
   type SlashEntryView,
   SlashMenu,
@@ -18,6 +19,8 @@ interface SlashMenuInput {
   session: string | null;
   /** 첫 읽기의 명령. 메뉴를 열 때 snapshot을 다시 읽어 새로 켠 skill을 반영하므로 그 전까지의 값이다. */
   commands: readonly AcpCommand[];
+  /** 작업대의 화면 동작은 core의 명령 목록을 새로 읽어도 함께 선다. */
+  localCommands?: readonly AcpCommand[];
   /** 입력칸의 글. */
   text: string;
   agentName: string;
@@ -50,7 +53,17 @@ export function useSlashMenu(input: SlashMenuInput): SlashMenuControl {
   useEffect(() => {
     setFresh(null);
   }, [session]);
-  const commands = fresh ?? input.commands;
+  const catalog = fresh ?? input.commands;
+  const local = input.localCommands;
+  const commands =
+    local === undefined || local.length === 0
+      ? catalog
+      : [
+          ...local,
+          ...catalog.filter((command) =>
+            local.every((one) => one.name !== command.name),
+          ),
+        ];
   const opened = query !== null;
   useEffect(() => {
     if (!opened) return;
@@ -122,8 +135,9 @@ export function useSlashMenu(input: SlashMenuInput): SlashMenuControl {
     const entries = slashRows(slashListOf(commands, name, session !== null));
     const chosen = chooseSlash(entries, name, spaced, highlight);
     if (chosen === undefined) setUnknown({ kind: "unknown", name });
-    else if (spaced) latest.current.onRun(chosen, argument.trim());
-    else pick(chosen);
+    else if (spaced || sideChatKind(chosen) === name) {
+      latest.current.onRun(chosen, argument.trim());
+    } else pick(chosen);
   };
 
   // 메뉴에서 고른 명령(클릭, 이름만 친 Enter). 인자를 받는 명령은 입력칸을 `/<이름> `로 바꾸고 인자를 기다린다.

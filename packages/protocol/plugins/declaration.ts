@@ -48,7 +48,7 @@ export {
 // 실패 한 줄이 기여 id 하나로 가리킨다.
 
 // 계약 판은 하나다. plugin이 적는 판도, 옮기는 메모의 줄(`migrate-sdk`의 `plugin-<x.y.z>.md`)도 이 하나다.
-export const PLUGIN_CONTRACT_VERSION = "4.2.0";
+export const PLUGIN_CONTRACT_VERSION = "4.3.0";
 
 const SEMVER = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
 
@@ -292,6 +292,7 @@ export const contributionSchema = z.discriminatedUnion("kind", [
     kind: z.literal("component"),
     id: contributionIdSchema,
     slot: conversationSlotSchema,
+    title: titleSchema.optional(),
     export: exportNameSchema,
     // keyed slot.
     key: z.string().min(1).optional(),
@@ -388,6 +389,15 @@ export const appContributionSchema = z.discriminatedUnion("kind", [
     place: valuePlaceSchema,
     title: titleSchema,
     on_action: z.strictObject({ app_command: z.string().min(1) }).optional(),
+  }),
+  z.strictObject({
+    kind: z.literal("attachment_source"),
+    id: contributionIdSchema,
+    title: titleSchema,
+    icon: pluginIconSchema.optional(),
+    hint: z.string().min(1).max(80).optional(),
+    search: z.strictObject({ app_command: z.string().min(1) }),
+    resolve: z.strictObject({ app_command: z.string().min(1) }),
   }),
   z.strictObject({
     kind: z.literal("tray"),

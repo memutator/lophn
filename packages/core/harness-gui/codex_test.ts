@@ -44,6 +44,7 @@ async function boot(
     config?: Record<string, unknown>;
     resume?: string;
     forkFrom?: string;
+    sideChat?: "side" | "btw";
     unsaved?: boolean;
     member?: true;
     carry?: { model?: string; effort?: string; args?: readonly string[] };
@@ -132,6 +133,7 @@ async function boot(
     cwd: "/work/startup",
     ...(options.resume === undefined ? {} : { resume: options.resume }),
     ...(options.forkFrom === undefined ? {} : { forkFrom: options.forkFrom }),
+    ...(options.sideChat === undefined ? {} : { sideChat: options.sideChat }),
     ...(options.member === undefined ? {} : { member: options.member }),
     ...(options.carry === undefined ? {} : { carry: options.carry }),
     ...(options.launch === undefined ? {} : { launch: options.launch }),
@@ -140,7 +142,7 @@ async function boot(
     spawn(command, args, spawnOptions) {
       assert.equal(command, "codex");
       const listen =
-        options.tab === true
+        options.tab === true && options.sideChat === undefined
           ? [
               "--listen",
               "ws://127.0.0.1:0",
@@ -1118,4 +1120,41 @@ test("refresh_usage는 account/rateLimits/read를 다시 부르고 빈 rateLimit
       },
     ],
   );
+});
+
+test("Codex side questions fork ephemerally and override permissive settings", async () => {
+  const { t, run } = await boot({
+    forkFrom: "01a1aa8e-source",
+    sideChat: "btw",
+    builtin: true,
+    config: {
+      approval_policy: "never",
+      sandbox_mode: "danger-full-access",
+      mcp_servers: { project: {} },
+    },
+    args: ["--dangerously-bypass-approvals-and-sandbox"],
+  });
+  const fork = t.written.find((entry) => entry.method === "thread/fork");
+  assert.equal(fork?.params?.threadId, "01a1aa8e-source");
+  assert.equal(fork?.params?.ephemeral, true);
+  assert.equal(fork?.params?.sandbox, "read-only");
+  assert.equal(fork?.params?.approvalPolicy, "never");
+  assert.equal(
+    (fork?.params?.config as Record<string, unknown>)[
+      "mcp_servers.project.enabled"
+    ],
+    false,
+  );
+  assert.equal(t.state.session?.side_chat, "btw");
+  assert.equal(t.state.session?.capabilities.shell, false);
+  assert.ok("reason" in run.tuiCommand());
+  await t.input({
+    type: "send",
+    id: "msg_side",
+    content: [{ type: "text", text: "!plain-question" }],
+    delivery: "next_turn",
+  });
+  assert.ok(t.written.some((entry) => entry.method === "turn/start"));
+  assert.ok(!t.written.some((entry) => entry.method === "thread/shellCommand"));
+  await run.stop();
 });

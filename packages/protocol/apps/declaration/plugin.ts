@@ -101,7 +101,7 @@ function matchProblem(value: unknown): string | undefined {
 
 function commandTargetProblem(
   value: unknown,
-  commands: ReadonlySet<string>,
+  commands: ReadonlyMap<string, CommandDeclaration>,
 ): string | undefined {
   if (!isObject(value)) return "app command target must be an object";
   const bad = exactKeys(value, ["app_command"], ["app_command"]);
@@ -116,7 +116,7 @@ function commandTargetProblem(
 
 function commandProblem(
   item: Record<string, unknown>,
-  commands: ReadonlySet<string>,
+  commands: ReadonlyMap<string, CommandDeclaration>,
 ): string | undefined {
   if (item.key !== undefined) {
     if (!isObject(item.key)) return "key must be an object";
@@ -157,7 +157,7 @@ const COMMON = ["kind", "id", "title"];
 function contributionProblem(
   item: Record<string, unknown>,
   screen: AppScreenDeclaration | undefined,
-  commands: ReadonlySet<string>,
+  commands: ReadonlyMap<string, CommandDeclaration>,
 ): string | undefined {
   switch (item.kind) {
     case "sidebar_panel": {
@@ -214,6 +214,35 @@ function contributionProblem(
           ? undefined
           : commandTargetProblem(item.on_action, commands))
       );
+    case "attachment_source": {
+      const bad = exactKeys(
+        item,
+        [...COMMON, "icon", "hint", "search", "resolve"],
+        [...COMMON, "search", "resolve"],
+      );
+      if (bad) return bad;
+      if (item.icon !== undefined && !isOneOf(item.icon, PLUGIN_ICON_NAMES)) {
+        return "icon must be a plugin icon name";
+      }
+      if (
+        item.hint !== undefined &&
+        (typeof item.hint !== "string" ||
+          item.hint.length < 1 ||
+          item.hint.length > 80)
+      ) {
+        return "hint must be 1-80 characters";
+      }
+      for (const key of ["search", "resolve"] as const) {
+        const target = item[key];
+        const problem = commandTargetProblem(target, commands);
+        if (problem !== undefined) return `${key}: ${problem}`;
+        const name = (target as { app_command: string }).app_command;
+        if (commands.get(name)?.effect !== "read") {
+          return `${key}.app_command must name a read command`;
+        }
+      }
+      return undefined;
+    }
     case "tray":
       return (
         exactKeys(
@@ -247,7 +276,7 @@ export function validatePlugin(
   ) {
     return invalid("plugin.contributes must contain 1-200 entries");
   }
-  const names = new Set(commands.map(({ name }) => name));
+  const names = new Map(commands.map((command) => [command.name, command]));
   const ids = new Set<string>();
   for (const [index, item] of value.contributes.entries()) {
     const label = `plugin.contributes.${index}`;

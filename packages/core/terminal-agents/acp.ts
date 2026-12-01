@@ -7,6 +7,7 @@ import type {
   AcpTabHandlers,
   ExtensionAcp,
   GuiHarness,
+  SideChatKind,
 } from "../../protocol/acp/mod.ts";
 import { EMPTY_ACP_STATE, reduceAcp } from "../../protocol/acp/reduce.ts";
 import type { AcpState, AcpUpdate } from "../../protocol/acp/state.ts";
@@ -25,6 +26,7 @@ export type AcpHandle = {
   readonly harness: GuiHarness;
   readonly handoff: "restart" | "shared";
   readonly cwd: string;
+  readonly sideChat?: SideChatKind;
   state(): AcpState;
   /** 지금 상태를 snapshot으로 한 번 준 뒤 update를 잇는다. 돌려받은 함수로 뗀다. */
   attach(listener: AcpListener): () => void;
@@ -92,6 +94,9 @@ export function createAcp(
         harness: options.harness,
         handoff: options.handoff,
         cwd: options.terminal?.cwd ?? "",
+        ...(options.sideChat === undefined
+          ? {}
+          : { sideChat: options.sideChat }),
         state: () => state,
         attach(listener) {
           if (closed) {

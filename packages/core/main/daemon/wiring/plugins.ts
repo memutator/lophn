@@ -363,7 +363,7 @@ export const pluginsWiring: WiringFactory = () => {
 
       const routes = createPluginRoutes({
         host: pluginHost,
-        callApp: async (app, release, name, input, contribution) => {
+        callApp: async (app, release, name, input, contribution, readOnly) => {
           const active = await ctx.runtime.readers.read(appGet, APP_READS, {
             app,
           });
@@ -380,6 +380,26 @@ export const pluginsWiring: WiringFactory = () => {
               message: "the contribution's release is no longer active",
             });
           }
+          if (readOnly) {
+            const found = await ctx.runtime.readers.read(appTools, APP_READS, {
+              app,
+              release,
+            });
+            if (!found.ok) return found;
+            const { tools } = found.value as ReturnType<
+              typeof appTools.output.parse
+            >;
+            if (
+              !tools.some(
+                (tool) => tool.name === name && tool.effect === "read",
+              )
+            ) {
+              return err({
+                code: "forbidden",
+                message: "app attachment sources require a read command",
+              });
+            }
+          }
           const path = ctx.peek.appCallPath;
           if (path === undefined)
             return err({
@@ -394,7 +414,7 @@ export const pluginsWiring: WiringFactory = () => {
               input,
               caller: {
                 kind: "person",
-                view_session: `plugin-value:${contribution}`,
+                view_session: `${readOnly ? "plugin-attachment" : "plugin-value"}:${contribution}`,
               },
             },
             { actor: "user" },
@@ -402,7 +422,7 @@ export const pluginsWiring: WiringFactory = () => {
           if (!called.ok) return called;
           const outcome = called.value.outcome;
           return outcome.status === "succeeded"
-            ? ok(undefined)
+            ? ok(outcome.result)
             : err({
                 code: "unavailable",
                 message:

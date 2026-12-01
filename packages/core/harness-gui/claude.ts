@@ -70,13 +70,13 @@ import type {
   AcpTask,
   AcpUpdate,
 } from "../../protocol/acp/state.ts";
-import { PERSON_SHELL_ENV } from "../../protocol/lophn-agent/person-shell.ts";
 import { promptTitleLine } from "../../protocol/coding-agent/prompt-title.ts";
 import {
   type ContentBlock,
   IMAGE_NOTE,
   type Mention,
 } from "../../protocol/lophn-agent/content-block.ts";
+import { PERSON_SHELL_ENV } from "../../protocol/lophn-agent/person-shell.ts";
 import { SESSION_AUTO_TITLE_MAX } from "../../protocol/lophn-agent/sessions.ts";
 import {
   createSurfaceBook,
@@ -1124,6 +1124,7 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
     cwd,
     resume,
     forkFrom,
+    sideChat,
     args: givenArgs,
     carry: given,
     launch,
@@ -1135,6 +1136,19 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
   }) => {
     const launchArgs = givenArgs ?? given?.args ?? [];
     const parsedArgs = parseClaudeArgs(launchArgs);
+    const questionOnly = sideChat === "btw";
+    if (
+      sideChat !== undefined &&
+      (forkFrom === undefined || resume !== undefined)
+    ) {
+      return {
+        ok: false,
+        error: {
+          code: "invalid_input",
+          message: "A side conversation requires a source session.",
+        },
+      };
+    }
     // 한 session을 두 process가 같이 쓰지 않는다. TUI가 foreground에 있으면 먼저 `exitTui`로 끝내야 한다.
     if (terminal !== null && terminal.state() !== "shell") {
       return {
@@ -1225,12 +1239,19 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
       rules: Set<string>;
       dirs: Set<string>;
     } = {
-      model: parsedArgs.model ?? given?.model ?? launch?.model ?? null,
+      model:
+        (sideChat === undefined ? undefined : given?.model) ??
+        parsedArgs.model ??
+        given?.model ??
+        launch?.model ??
+        null,
       effort:
+        (sideChat === undefined ? undefined : given?.effort) ??
         parsedArgs.effort ??
         given?.effort ??
         (launchOff ? null : (launchEffort ?? null)),
       mode:
+        (sideChat === undefined ? undefined : given?.mode) ??
         parsedArgs.mode ??
         (parsedArgs.skipPermissions ? "bypassPermissions" : null) ??
         given?.mode ??
@@ -1251,7 +1272,9 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
       (await sdk.getSessionInfo(id, { dir: cwd })) !== undefined;
     const resumable = resume !== undefined && (await saved(resume));
     const forkable =
-      !resumable && forkFrom !== undefined && (await saved(forkFrom));
+      !resumable &&
+      forkFrom !== undefined &&
+      (sideChat !== undefined || (await saved(forkFrom)));
     let cliSession = resume ?? uuidOf(ids);
     let models: ModelInfo[] = [];
     let modelId: string | null = null; // 지금 model의 resolved id
@@ -1386,6 +1409,7 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
       }),
     ];
     function publishCommands() {
+      if (sideChat !== undefined) return;
       changed({
         commands: [
           ...ownCommands,
@@ -3056,13 +3080,16 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
         onExit = resolve;
       });
       const bypass =
+        !questionOnly &&
         parsedArgs.skipPermissions &&
         (carry.mode === null || carry.mode === "bypassPermissions");
-      const mode = bypass
-        ? "bypassPermissions"
-        : carry.mode !== null && PASSABLE_MODES.has(carry.mode)
-          ? carry.mode
-          : null;
+      const mode = questionOnly
+        ? "dontAsk"
+        : bypass
+          ? "bypassPermissions"
+          : carry.mode !== null && PASSABLE_MODES.has(carry.mode)
+            ? carry.mode
+            : null;
       const hasExtraArgs = Object.keys(parsedArgs.extraArgs).length > 0;
       const options: Options = {
         cwd,
@@ -3070,13 +3097,18 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
         env: {},
         // 사람 PATH의 `claude`. 번들 사본은 받지 않는다(root overrides).
         pathToClaudeCodeExecutable: "claude",
-        settingSources: ["user", "project", "local"],
+        settingSources: questionOnly ? [] : ["user", "project", "local"],
         systemPrompt: { type: "preset", preset: "claude_code" },
         includePartialMessages: true,
         // interrupt가 background task를 죽이지 않게 한다. task는 따로 멈춘다.
         perTaskStopAffordance: true,
-        enableFileCheckpointing: true,
-        canUseTool,
+        enableFileCheckpointing: !questionOnly,
+        canUseTool: questionOnly
+          ? async () => ({
+              behavior: "deny",
+              message: "Side questions use the existing conversation only.",
+            })
+          : canUseTool,
         ...(from.resume === undefined ? {} : { resume: from.resume }),
         ...(from.sessionId === undefined ? {} : { sessionId: from.sessionId }),
         ...(from.resumeSessionAt === undefined
@@ -3091,12 +3123,14 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
           ? {}
           : { permissionMode: mode as NonNullable<Options["permissionMode"]> }),
         ...(bypass ? { allowDangerouslySkipPermissions: true } : {}),
-        ...(hasExtraArgs ? { extraArgs: parsedArgs.extraArgs } : {}),
+        ...(hasExtraArgs && !questionOnly
+          ? { extraArgs: parsedArgs.extraArgs }
+          : {}),
         // flag 층의 설정이라 사람의 설정 file에는 쓰이지 않는다.
         ...(carry.fast === null ? {} : { settings: { fastMode: carry.fast } }),
         ...(carry.thinking === false ? { thinking: { type: "disabled" } } : {}),
         // lophn 팀원·agent는 `lophn`을 부를 Bash를 허락한다.
-        ...(carry.rules.size === 0 && member === undefined
+        ...(questionOnly || (carry.rules.size === 0 && member === undefined)
           ? {}
           : {
               allowedTools: [
@@ -3104,9 +3138,23 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
                 ...(member === undefined ? [] : [LOPHN_BASH]),
               ],
             }),
-        ...(carry.dirs.size === 0
+        ...(questionOnly || carry.dirs.size === 0
           ? {}
           : { additionalDirectories: [...carry.dirs] }),
+        ...(sideChat === undefined ? {} : { persistSession: false }),
+        ...(questionOnly
+          ? {
+              tools: [],
+              disallowedTools: ["*"],
+              strictMcpConfig: true,
+              mcpServers: {},
+              verbatimPrompts: true,
+              settings: {
+                disableAllHooks: true,
+                ...(carry.fast === null ? {} : { fastMode: carry.fast }),
+              },
+            }
+          : {}),
         spawnClaudeCodeProcess(spawnOptions: SpawnOptions) {
           const proc = spawn(spawnOptions.command, spawnOptions.args, {
             ...(spawnOptions.cwd === undefined
@@ -3270,11 +3318,35 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
       changed({
         title: null,
         cli_session: forkable ? null : cliSession,
-        capabilities: CAPABILITIES,
+        capabilities:
+          sideChat === undefined
+            ? { ...CAPABILITIES, side_chat: true }
+            : {
+                ...CAPABILITIES,
+                commands: false,
+                compact: !questionOnly,
+                fork: false,
+                rewind: false,
+                rewind_files: false,
+                rename: false,
+                resume: false,
+                goal: false,
+                mode: !questionOnly,
+                shell: !questionOnly,
+                ...(questionOnly
+                  ? {
+                      mention_items: false,
+                      stop_child: false,
+                      tasks: false,
+                      background: false,
+                    }
+                  : {}),
+              },
+        ...(sideChat === undefined ? {} : { side_chat: sideChat }),
         models: [],
         model: null,
         modes: MODES.map(([id, label]) => ({ id, label, description: null })),
-        mode: carry.mode ?? defaults.mode,
+        mode: questionOnly ? "dontAsk" : (carry.mode ?? defaults.mode),
         commands: [],
         usage: null,
         toggles: [],
@@ -3295,6 +3367,24 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
           ),
         },
       } satisfies Result<never>;
+    }
+    if (sideChat !== undefined) {
+      try {
+        await bounded(live.q.initializationResult(), "side conversation");
+      } catch (cause) {
+        closed = true;
+        live.input.end();
+        live.q.close();
+        return {
+          ok: false,
+          error: {
+            code: "unavailable",
+            message: redactCredentials(
+              cause instanceof Error ? cause.message : String(cause),
+            ),
+          },
+        };
+      }
     }
     // 목록은 첫 메시지 전에도 읽힌다.
     agentsReady = bounded(live.q.supportedAgents(), "agent list", 5_000)
@@ -3463,6 +3553,13 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
       const uuid = uuidOf(ids);
       const body = await contentOf(sdk, action?.cli ?? content);
       if (dead !== null) {
+        if (sideChat !== undefined) {
+          info(
+            "This side conversation has ended. Open a new one from the original chat.",
+            "warning",
+          );
+          return;
+        }
         // CLI가 끝난 뒤 첫 메시지: 같은 session id로 query를 다시 연다. 못 열면 `failure`가 이 turn을 실패로 닫는다.
         const old = retire();
         addUser(root, id, content, now(), uuid, action?.ref);
@@ -3940,7 +4037,7 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
             });
             return;
           }
-          const command = shellOf(message.content);
+          const command = questionOnly ? null : shellOf(message.content);
           if (command === null)
             await sendText(message.id, message.content, message.delivery);
           else if (command !== "") runShell(command);
@@ -4187,6 +4284,8 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
           await live.exited;
         },
         tuiCommand() {
+          if (sideChat !== undefined)
+            return { reason: "Side conversations only run in chat view." };
           const bypass =
             parsedArgs.skipPermissions &&
             (carry.mode === null || carry.mode === "bypassPermissions");

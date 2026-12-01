@@ -7,6 +7,7 @@ import { harnessDeployedSkillsSchema } from "../../../../protocol/lophn-agent/sk
 import { codingDeployedSkillsStep } from "./coding-deployed-skills-step.ts";
 
 const APP = "app_01hzzzzzzzzzzzzzzzzzzzzzza";
+const MACHINE = "mch_01hzzzzzzzzzzzzzzzzzzzzzza";
 
 // 사람이 배포해 둔 앱 skill이 이 판으로 올라온 뒤에도 같은 harness들에 계속 배포된다. 설정에는 다른 값도 있다.
 test("옛 {app, skill} 기록은 전에 사본을 받던 harness마다 새 기록이 되고 다른 설정은 그대로다", async () => {
@@ -20,7 +21,10 @@ test("옛 {app, skill} 기록은 전에 사본을 받던 harness마다 새 기�
     await writeFile(
       `${root}/settings.json`,
       JSON.stringify({
-        "coding-agent.deployed_skills": [{ app: APP, skill: "guide" }],
+        "coding-agent.deployed_skills": [
+          { app: APP, skill: "guide" },
+          { app: APP, skill: "remote-guide", machine: MACHINE },
+        ],
         "shell.coding_agents": { favorites: ["claude"] },
       }),
     );
@@ -44,10 +48,22 @@ test("옛 {app, skill} 기록은 전에 사본을 받던 harness마다 새 기�
         .sort();
     assert.deepEqual(text("app"), [
       "claude/guide",
+      "claude/remote-guide",
       "codex/guide",
+      "codex/remote-guide",
       "opencode/guide",
+      "opencode/remote-guide",
       "pi/guide",
+      "pi/remote-guide",
     ]);
+    // 다른 컴퓨터 앱의 기록은 그 컴퓨터를 잃지 않는다.
+    assert.ok(
+      records
+        .filter((one) => one.source.skill === "remote-guide")
+        .every(
+          (one) => one.source.kind === "app" && one.source.machine === MACHINE,
+        ),
+    );
     // 처음 상태: 바닥 skill과 team skill. 사람이 hook을 지워 둔 harness(pi)는 뺀다.
     assert.deepEqual(text("lophn"), [
       "claude/lophn-agent-protocol",

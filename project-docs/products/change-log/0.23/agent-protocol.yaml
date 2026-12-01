@@ -1,0 +1,78 @@
+id: agent-protocol
+version: 0.23.226
+platform_note: none
+title: "coding agent에게 lophn을 연다: 바닥 소통 하나, 주제 skill 배포, 연락처 file, session 기록 하나와 자리 식별"
+modules:
+  - packages/cli
+  - packages/coding-agent
+  - packages/core/agent-sessions
+  - packages/core/agent-workspaces
+  - packages/core/apps
+  - packages/core/attention
+  - packages/core/contacts
+  - packages/core/events
+  - packages/core/harness-accounts
+  - packages/core/harness-gui
+  - packages/core/harness-registry
+  - packages/core/jobs
+  - packages/core/lophn-agent
+  - packages/core/lophn-agent/surfaces
+  - packages/core/main
+  - packages/core/plugins
+  - packages/core/projects
+  - packages/core/remote
+  - packages/core/router
+  - packages/core/server
+  - packages/core/storage
+  - packages/core/terminal-agents
+  - packages/core/terminals
+  - packages/core/workflows
+  - packages/design
+  - packages/mobile
+  - packages/protocol
+  - packages/protocol/a2ui
+  - packages/protocol/plugins
+  - packages/sdk
+  - packages/shell/ipc
+  - packages/shell/main
+  - packages/shell/main/harness-widget
+  - packages/shell/renderer
+change: |
+  - **소통의 바닥 하나**: workflow step도 보통 call이다(call 행에 `instance`·`task`). 결과는 turn 끝 마지막 글이고, 다음 step·refs·data·다음 session은 바닥 명령 `lophn result [--refs] [--data] [--next] [--session] [--call]`로 결과에 싣는다. `--next`는 workflow 정책이 그 자리에서 검사한다. 다음 step 없는 결과는 마지막 step(`end`뿐)이면 끝내고 그 밖은 `step_stalled`다. 사람이 끼는 step은 `lophn result`를 부를 때까지 결과를 붙잡는다. `kind: step` 메시지, `messages.step_*`, `<lophn-step>`, `lophn workflow report`와 진행 메모를 지웠다. 받은 call tag는 `<lophn-call … instance task>`다. 다른 컴퓨터 step도 같은 모델이다. `@lophn/flow` 2.7.0.
+  - **harness용 명령**: `lophn ask question`(부모 또는 사람에게 묻기, native `ask`와 같은 기다림)과 `lophn agent memory add|update|remove|list`. lophn agent는 지금처럼 native `ask`·`agent.memory` tool을 쓴다. 사람이 친 turn(ledger turn 행 없음)에서도 묻기·memory·`ask secret`이 된다.
+  - **skill**: 한 덩어리 `lophn-agent`를 `lophn-agent-protocol`(바닥), `lophn-team`·`lophn-workflow`(정책), 주제 skill 여덟(computers, browser, terminal, screens, apps, automation, project, memory)로 나눴다. 내장 skill 폴더가 원본이고 lophn agent(`skill.read`)와 coding agent 사본이 같은 원본을 쓴다. prompt의 겹치는 글은 skill을 가리키는 줄로 바꿨다.
+  - **배포**: coding agent 배포 기록은 `{source: app|lophn, harness, scope: user|project, account: all|default|<계정>}`이다. `lophn skill deploy <app|lophn> <skill> --to harness:<id>[@user|@project:<name>][#account]`, Settings › Coding agents의 고르는 칸. 사본은 그 harness 고유 폴더에 쓴다. 25개 harness 모두 skill 자리(`skills: {user, project, account_home}`)를 갖고(옛 `skill_dir`), harness별 규격 md는 `deploy-skill/harness-<id>.md`다. hook을 처음 놓으면 `lophn-agent-protocol`·`lophn-team`을 배포한다. 계정 폴더의 skill 폴더는 진짜 폴더가 되고 사람의 기본 skill은 항목마다 link다. plugin 계약 4.1.0.
+  - **연락처 file**: core가 project 폴더·lophn worktree·앱 source마다 `.lophn/contacts.md`(그 workspace에서 부를 수 있는 agent 명함)를 결정적으로 쓴다. lophn의 release 준비와 worktree 지우기 검사는 lophn이 만든 file(연락처, `.lophn-shared` 사본)을 사람의 변경으로 세지 않는다.
+  - **session 기록 하나**: agent 대화 하나 = `ses_` 기록 하나 = 주인 하나(`packages/core/agent-sessions/`). harness session id는 기록 안의 사슬(`session_harness_ids`, 한 harness id는 기록 하나)이고, Recent 카드(이름, 고정, cwd, 마지막 시각, 계정)도 기록에 있다. 터미널에서 친 TUI 대화는 hook의 harness id로 기록에 들여온다. 탭에서 `/clear`·`/new`면 새 기록, fork·rewind·resume은 같은 기록의 사슬이다. TUI로 보이는 대화에 온 메시지는 줄에 남고 탭에 대기 수가 보인다. Recent JSON은 data step으로 기록이 되었다. `harness_session` 칸을 지웠고 `harness_gui`는 `in_tab`이다.
+  - **주소**: 대화는 늘 `ses_`, 탭 view는 `trm_`다. 가짜 `ses_<탭>`과 `term:`을 지웠다. 앱 SDK `@lophn/agent` 3.0.0: session 목록의 `kind`는 `lophn | coding`, `terminal`은 지금 묶인 탭, `harness_session`. 앱은 `useAgentSession({session})`으로 coding 대화에 붙어 메시지를 보낸다(보이는 것은 lophn이 주고받은 것). shell의 bookmark·layout에 남은 옛 주소는 data step이 옮긴다.
+  - **자리 식별**: harness agent는 자격 file 없이 탭 shell env의 자리 표지 `LOPHN_TERMINAL=<trm_>`(background는 `LOPHN_SESSION_ID=<ses_>`)로 식별된다. CLI는 control connect에 자리를 싣고, core는 그 자리의 기록이 turn 중이면 그 turn의 agent 자격을, 아니면 사람 자격을 준다. TUI·GUI 전환·Windows가 같은 길이다.
+why: |
+  coding agent(Claude Code, Codex 등)에게 lophn 기능이 좁게만 열려 있었다: 지침은 25개 harness 가운데 넷만 받았고, 자격과 메시지는 project GUI 팀원에게만 갔고, team과 workflow의 소통 바닥이 둘이었고, 한 대화에 id가 여섯이라 session 데이터의 원천과 주인이 흩어져 있었다(roadmap `agent-protocol-skills.md`).
+decisions:
+  - text: "lophn이 coding agent에게 여는 기능을 주제별 skill로 나누고 앱 skill과 같은 길로 배포한다. 무엇을 배포할지는 사람이 고르고, 단위는 skill × harness × layer × account다. harness별 규격은 개발자가 조사해 넣는다."
+    by: person
+  - text: "소통의 바닥은 하나이고 team·workflow는 그 위의 메타데이터와 정책이다. 바닥을 설명하는 skill은 lophn-agent-protocol이다."
+    by: person
+  - text: "project 위치마다 연락처 file을 프로그램이 결정적으로 쓴다. lophn은 층의 폴더에 쓰기만 하고 저장소 정책에 관여하지 않는다."
+    by: person
+  - text: "agent 대화 하나 = session 기록 하나 = 주인 하나. id는 ses_ 하나이고 harness session id는 기록 안의 사슬이자 찾기 열쇠다. 버린 길: harness id를 그대로 id로(resume·fork·/new로 id가 바뀌고 CLI 전에도 기록이 필요해서. Orca·Paseo·T3 Code도 자기 id + harness id 사슬)."
+    by: person
+  - text: "탭에서 /clear·/new는 새 대화(새 기록)이고 fork·rewind·resume은 같은 기록의 사슬이다."
+    by: person
+  - text: "harness agent의 식별은 자격 file이 아니라 자리다(탭 shell env의 LOPHN_TERMINAL, core가 아는 turn 상태). 버린 길: 탭 env의 turn 자격 file과 부모 process 가림(Windows·tmux에서 깨진다)."
+    by: person
+  - text: "앱 SDK도 같은 기록을 읽는다(kind lophn|coding, term: id 없음). 앱이 coding 대화에 붙으면 lophn이 주고받은 것만 보인다."
+    by: person
+  - text: "TUI로 보이는 대화에 온 메시지는 줄에 세워 두고 탭에 표시하며 GUI로 바꾸면 전달한다. hook을 처음 놓으면 lophn-agent-protocol·lophn-team을 배포 기록에 넣는다."
+    by: agent
+  - text: "workflow의 진행 메모(다음 step 없는 report)는 없앤다. Run 화면이 마지막 글 미리보기를 이미 보인다."
+    by: agent
+  - text: "lophn agent는 native ask·agent.memory tool을 그대로 쓰고 새 CLI 명령은 harness 전용이다(lead가 묻지 않고 바꿨다가 사람이 되돌렸다)."
+    by: person
+checklist:
+  - "해야: Settings › Coding agents에서 hook을 다시 설치하면 처음 skill(lophn-agent-protocol, lophn-team)이 배포된다. 이미 hook이 있으면 옮김 data step이 같은 기록을 넣는다. 고르는 칸에서 harness·scope·계정을 바꿔 본다"
+  - "터미널 탭에서 직접 `claude`(TUI)를 켜고 turn 중에 그 Claude가 `lophn session list`·`lophn spawn`을 쓸 수 있는지, turn 사이에 사람이 친 `lophn`이 사람 자격으로 도는지 본다"
+  - "사이드바 Recent가 예전 대화를 그대로 보이고, 이름 바꾸기와 X(잊기)가 다시 시작해도 남는지 본다"
+  - "workflow를 하나 돌려 step이 `lophn result --next`로 넘어가고, 다음 step 없이 끝나면 마지막 step이 아니면 멈춤으로 보이는지 본다"
+  - "project 폴더의 `.lophn/contacts.md`가 생기고 앱 release 준비가 그 file 때문에 막히지 않는지 본다"
+  - "Windows: WINDOWS-CHECKLIST.md의 \"TUI 대화의 lophn 자격\" 절"

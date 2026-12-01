@@ -1,6 +1,6 @@
 # coding agent에게 lophn 열기: 바닥 protocol 하나, 주제 skill, harness·층·계정별 배포, 연락처
 
-상태: 로드맵. 2026-12-01 사람과 planner가 설계를 이야기했고 planner가 정리했다. 구현 계획은 아직 열지 않았다. 사람이 정할 것이 남았다("정할 것").
+상태: **끝남.** 계획 `agent-protocol`으로 구현했다(change-log `0.23/agent-protocol.yaml`). 단계 2(session 원천과 자격)도 같은 계획 안에서 했다. Windows 실기는 `WINDOWS-CHECKLIST.md`에 남는다. 이어지는 일(session 활동과 turn 종료)은 roadmap `session-activity.md`로 연다.
 배경 문서: `project-docs/architecture/{coding-agent,agent-call,workflow,harness-gui,terminal-agent,agent-definition}.md`.
 
 ## 사람의 말 (원문)

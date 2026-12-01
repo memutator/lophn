@@ -160,7 +160,6 @@ import {
 import { askAnswer, askRead } from "../lophn-agent/ask-tool.ts";
 import { agentCallRead, callCancel } from "../lophn-agent/calls.ts";
 import { contactsChange, contactsRead } from "../lophn-agent/contacts.ts";
-import { followUpList, followUpReport } from "../lophn-agent/follow-ups.ts";
 import {
   followUpList,
   followUpReport,

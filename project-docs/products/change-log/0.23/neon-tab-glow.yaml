@@ -1,5 +1,5 @@
 id: neon-tab-glow
-version: 0.23.255
+version: 0.23.256
 title: glow가 있는 theme에서 고른 tab도 card와 같은 빛을 두른다
 modules: [packages/shell/renderer, packages/design]
 change: |

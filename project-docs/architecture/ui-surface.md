@@ -72,8 +72,8 @@ agent ─ lophn ui show|update (CLI. lophn agent는 lophn tool로) ─▶ route 
 12. **renderer는 대화에 묶이지 않는다.** 해석기와 부품 짝은 대화 component를 import하지 않고, 허락 catalog와 시각·locale·시간대·그림 주소 읽기·action 처리는 인자다. 전역 mutable 상태가 없다. 같은 surface는 desktop과 폰에서 같은 뜻으로 해석된다(해석기가 하나다).
 13. **화면 안 값은 화면이 쥔다.** 입력칸과 체크박스는 화면 안 data model만 바꾸고 agent에 가지 않는다. 단추를 누를 때의 값만 간다. 판이 바뀌면 새 판의 값으로 다시 시작한다. 값은 저장되지 않아 대화 줄이 가상화로 화면 밖에 나가거나 대화를 다시 열면 쳐 둔 값을 잃는다.
 14. **한 부품의 오류가 대화를 깨지 않는다.** 부품이 던지거나 그릴 수 없으면 그 자리만 한 줄 글이 되고 나머지 surface와 대화는 그대로다. 폰이 아직 못 그리는 부품은 글로 바꿔 보이고 surface 전체를 버리지 않는다.
-15. **비밀은 surface로 묻지 않는다.** agent 지침(workspace prompt와 `lophn-agent` skill)이 `ask secret`을 쓰라고 말하고, 긴 글은 artifact에 두라고 말한다.
-16. **지침은 catalog에서 나온다.** agent에게 주는 부품 설명은 catalog 정의가 만든 같은 bytes의 글이라(prompt cache) 부품을 더하고 빼면 설명이 같이 바뀐다. workspace prompt(lophn agent)와 `lophn-agent` skill(harness)이 같은 글을 쓴다.
+15. **비밀은 surface로 묻지 않는다.** agent 지침(workspace prompt와 `lophn-screens` skill)이 `ask secret`을 쓰라고 말하고, 긴 글은 artifact에 두라고 말한다.
+16. **지침은 catalog에서 나온다.** agent에게 주는 부품 설명은 catalog 정의가 만든 같은 bytes의 글이라(prompt cache) 부품을 더하고 빼면 설명이 같이 바뀐다. workspace prompt(lophn agent)와 `lophn-screens` skill의 `catalog.md`(harness)가 같은 글을 쓴다. `catalog.md`는 코드가 만든 사본이라 check의 skill size 단계가 어긋나면 잡는다.
 
 ## 경계와 계약
 

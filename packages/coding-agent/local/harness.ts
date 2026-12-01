@@ -15,10 +15,8 @@ import { settingsList } from "../../protocol/config/mod.ts";
 import {
   CODING_DEPLOYED_SKILLS_SETTING_KEY,
   harnessDeployedSkillsSchema,
-  INITIAL_HARNESS_SKILLS,
 } from "../../protocol/lophn-agent/skill-settings.ts";
 import type { SharedSkill } from "../harnesses/mod.ts";
-import { LOPHN_AGENT_SKILL } from "../skills/lophn-agent.ts";
 import {
   harnessDetectInputSchema,
   harnessInstallInputSchema,
@@ -242,23 +240,6 @@ export const HARNESS_COMMANDS: readonly LocalCommand[] = [
           files: skill.files,
         })),
       ];
-      // 두 skill 폴더가 서기 전에는 옛 `lophn-agent` 글을 그 이름으로 둔다.
-      for (const name of INITIAL_HARNESS_SKILLS) {
-        if (!builtin.includes(name)) continue;
-        if (
-          skills.some((one) => one.source.kind === "lophn" && one.name === name)
-        )
-          continue;
-        skills.push({
-          ...LOPHN_AGENT_SKILL,
-          source: { kind: "lophn", skill: name },
-          name,
-          skill_md: LOPHN_AGENT_SKILL.skill_md.replace(
-            /^name: lophn-agent$/m,
-            `name: ${name}`,
-          ),
-        });
-      }
       const done = await runHarnessSyncSkills(
         {
           deployed,

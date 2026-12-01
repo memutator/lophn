@@ -3259,13 +3259,12 @@ flows:
       - packages/coding-agent/local/harness.ts
       - packages/coding-agent/local/harness-run.ts
       - packages/coding-agent/harnesses/skill-copies.ts
-      - packages/coding-agent/skills/lophn-agent.ts
     steps:
       - "core가 준비 때 한 번, 앱 activation 때, coding-agent.deployed_skills나 project·worktree·계정이 바뀔 때, hook을 놓거나 지운 뒤 exec한다"
       - "core에 user token으로 붙어 설정 `coding-agent.deployed_skills`(`{source, harness, scope, account}` 기록), 앱 skill(app.skills), 내장 skill(coding_agents/builtin_skills), 사본을 둘 자리(coding_agents/skill_places)를 읽는다. 저장한 목록이 없는 새 settings는 아무것도 쓰지도 지우지도 않는다"
       - "기록마다 harness 등록의 skills로 자리를 푼다: user scope는 사람 home의 skills.user, 계정은 account_home이 있는 harness(Claude Code)의 lophn 계정 폴더의 skills, project scope는 그 project의 폴더와 lophn worktree마다 skills.project. 폴더를 같이 쓰는 harness는 한 폴더로 합친다"
       - "hook이 놓인 harness의 폴더에는 기록에 이름이 적힌 skill의 사본만 맞추고(배포를 거두면 우리가 쓴 사본이 지워진다), hook이 없는 harness의 폴더에서는 우리가 쓴 사본만 지운다. hook 상태를 못 읽은 harness의 폴더는 건드리지 않는다"
-      - "기록은 있으나 지금 내용을 못 읽은 skill(이 ledger가 모르는 앱, 못 읽은 내장 skill)의 사본은 그대로 둔다. 앱이 보관됐거나 skill을 내놓지 않으면 거둔다. lophn-agent-protocol과 lophn-team 폴더가 서기 전에는 옛 lophn-agent 글을 그 이름으로 둔다"
+      - "기록은 있으나 지금 내용을 못 읽은 skill(이 ledger가 모르는 앱, 못 읽은 내장 skill)의 사본은 그대로 둔다. 앱이 보관됐거나 skill을 내놓지 않으면 거둔다"
       - "폴더 이름과 file 이름은 폴더 밖으로 못 나가는 것만 받는다. 표시 file(.lophn-shared, `{source, release, files}`)이 있는 폴더만 덮고 지우고, 사람 폴더는 건너뛴다(skipped)"
       - "core에 못 붙거나 core 읽기가 실패하거나 skill 폴더를 못 쓰면 unavailable이다. 저장한 목록이 틀린 모양이면 invalid_input이고 폴더는 그대로다. 맞춘 뒤 등록한 Claude Code·Codex 계정 폴더도 맞추게 한다(harness-accounts/sync)"
     outcomes:

@@ -33,7 +33,7 @@ function sessionOf(ctx: CommandContext): Result<string, LophnError> {
 }
 
 const SHARED =
-  " Works in a lophn conversation: in a coding agent chat tab (its GUI) and in a background coding agent run, without LOPHN_AGENT_CREDENTIAL_FILE; a plain terminal is refused with invalid_input. A lophn agent runs it through the lophn tool with --input (--input-file does not work there: the tool reads no files). The person's button press arrives as your next user message (a line with the button and its values, then <lophn-ui-action>); a button on an old revision or an already answered surface is locked. The components are listed in the lophn-agent skill (a lophn agent has them in its instructions). Never ask for secrets in a surface (lophn ask secret).";
+  " Works in a lophn conversation: in a coding agent chat tab (its GUI) and in a background coding agent run, without LOPHN_AGENT_CREDENTIAL_FILE; a plain terminal is refused with invalid_input. A lophn agent runs it through the lophn tool with --input (--input-file does not work there: the tool reads no files). The person's button press arrives as your next user message (a line with the button and its values, then <lophn-ui-action>); a button on an old revision or an already answered surface is locked. The components are listed in catalog.md of the lophn-screens skill (a lophn agent has them in its instructions). Never ask for secrets in a surface (lophn ask secret).";
 
 const showInput = z.strictObject({
   messages: z.array(a2uiMessageSchema).min(1),

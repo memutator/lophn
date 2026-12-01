@@ -36,15 +36,23 @@ every conversation on it.
 | One agent only | `agent:<handle>` (`agent:lophn@<workspace>` for a lophn) |
 | The work of one project or app | `workspace` (the workspace you run in) or `workspace:<project, app or home>` |
 | Everyone, everywhere | `global` |
-| The person's coding agents (Claude Code, Codex, OpenCode) | `harness` (the person is always asked) |
+| The person's coding agents (Claude Code, Codex, OpenCode, ...) | `harness:<id>` (the person is always asked; scope and account below) |
 
 - Every workspace has its own `lophn`, so `agent:lophn` alone is ambiguous: write
   `agent:lophn@home`, `agent:lophn@<project name>` or `agent:lophn@<app slug>`.
   In an agent session, `agent:lophn` without a workspace means the lophn of your
   own workspace; a person's terminal gets an error that lists the choices.
-- `harness` copies the skill into the skill folder of every coding agent on this
-  computer that has the lophn hook installed. The copy follows the app's active
-  release; it is refreshed when a release is activated.
+- `harness:<id>` copies the skill into the skill folder of that coding agent on
+  this computer when it has the lophn hook installed (`<id>` is the harness id,
+  see "Coding agents" below). The copy follows the app's active release; it is
+  refreshed when a release is activated. After `harness:<id>`:
+  - `@user` (default) is the person's home folder, `@project:<name>` the folders
+    and worktrees of one project;
+  - `#all` (default) is the person's own login folder and every lophn account
+    folder of that agent, `#default` only the person's own login folder,
+    `#<account>` one account (`lophn harness account list`).
+- lophn's own skills deploy the same way with the app slug `lophn` (see
+  "Built-in skills" below).
 
 ## Coding agents
 
@@ -66,6 +74,19 @@ folder name, a `description` of at most 1024 characters, a `SKILL.md` under 500
 lines, and supporting files in `scripts/`, `references/` or `assets/`. A file
 says so where an agent differs.
 
+## Built-in skills
+
+lophn's own skills for coding agents (`lophn-agent-protocol`, `lophn-team`,
+`lophn-workflow`, `lophn-computers`, `lophn-browser`, `lophn-terminal`,
+`lophn-screens`, `lophn-apps`, `lophn-automation`, `lophn-project`,
+`lophn-memory`) are deployed with the app slug `lophn`, and only to a
+`harness:<id>` place. When a coding agent's lophn hook is first installed it gets
+`lophn-agent-protocol` and `lophn-team` in the user scope for every account; the
+person can turn them off in Settings, and adds the topic skills there or with
+`lophn skill deploy lophn <skill> --to harness:<id>`. The base skill says what
+each topic skill is for, so a coding agent that lacks one can tell the person. The checks under "Before you
+deploy" are for an app's skill; a built-in skill is always there.
+
 ## Before you deploy
 
 1. The skill is declared `public: true` in `lophn.ts` and its commands are all
@@ -85,8 +106,11 @@ ask lophn at that app (message a reachable session of it, else spawn lophn there
 lophn skill deploy budget log-expense --to agent:bookkeeper
 lophn skill deploy budget log-expense --to workspace:Household
 lophn skill deploy budget log-expense --to agent:lophn@home
-lophn skill deploy budget log-expense --to harness
+lophn skill deploy budget log-expense --to harness:claude
+lophn skill deploy budget log-expense --to harness:codex@project:Household#default
+lophn skill deploy lophn lophn-browser --to harness:claude
 lophn skill deploy notes guide --to global --on studio
+lophn skill deploy notes guide --to harness:claude --on studio
 lophn skill undeploy budget log-expense --to agent:bookkeeper
 lophn skill undeploy notes guide --to global --on studio
 lophn skill deployments
@@ -96,18 +120,19 @@ lophn skill deployments --on studio
 
 The first two words after `deploy` are the app slug and the skill name. Running
 the same deploy twice changes nothing. Add `--on <computer>` to deploy or
-undeploy a public skill from an app running on another paired computer; lophn
-caches a read-only copy on this computer, refreshes it when that computer
-reconnects or changes the app, and adds `--on` guidance when agents read it.
-`deployments` lists, for each deployed skill, the app, the skill, where it goes
-(`global`, `harness`, a workspace or an agent), and the remote computer if any.
+undeploy a public skill from an app running on another paired computer (it works
+with `--to harness:<id>` too); lophn caches a read-only copy on this computer,
+refreshes it when that computer reconnects or changes the app, and adds `--on`
+guidance when agents read it. `deployments` lists, for each deployed skill, the
+app, the skill, where it goes (`global`, `harness` as `<harness>@<scope>#<account>`,
+a workspace or an agent), and the remote computer if any.
 
 ## Who is asked
 
 - In the app's own workspace you deploy that app's skills to any agent,
   workspace or `global` without asking. Home's lophn deploys any app there
   without asking.
-- `harness` is different: the skill is written into the person's own coding
+- `harness:<id>` is different: the skill is written into the person's own coding
   agents, which have a shell and no approval step, so the person always gets a
   card for it, whoever you are. Only the person deploys it without a card.
 - In any other session the person gets a card and decides; if they refuse, the

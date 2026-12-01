@@ -1567,6 +1567,290 @@ flows:
     crosses_process: false
     docs: [architecture/agent-definition.md]
 
+  - id: skill-lophn-agent-protocol
+    title: agent가 lophn-agent-protocol skill을 읽는다
+    actor: agent
+    entries: [skill:lophn-agent-protocol]
+    uses: [tool:skill.read, route:coding_agents/builtin_skills]
+    boundary: [agent-workspaces, agent-tools]
+    code: [packages/core/agent-workspaces/skills/lophn-agent-protocol/, packages/core/lophn-agent/extensions/skill-read.ts, packages/core/lophn-agent/tools/bundles/skill.ts]
+    steps:
+      - lophn agent가 call 바닥(받은 tag, 결과와 lophn result, spawn·message·resume, 묻기, wake·monitor, session list, 연락처 파일 .lophn/contacts.md, 자격이 없을 때)이 필요하면 skill.read로 lophn-agent-protocol 본문을 읽는다. 선언한 workspace 종류는 home, project, app이고 다른 종류는 turn의 skill 목록에 없어 forbidden으로 막힌다
+      - coding agent는 같은 폴더를 배포한 사본(harness-sync-skills)으로 받는다. 원본은 core의 내장 skill 폴더 하나다
+    outcomes:
+      - id: loaded
+        observe: [response]
+      - id: not-available
+        code: forbidden
+        when: 선언하지 않은 workspace 종류이거나 turn의 skill 목록에 없다
+        observe: [response]
+      - id: not-found
+        code: not_found
+        when: turn 목록에는 있었지만 판에 그 이름이 없다(첫 읽기 전에 사라졌다), 또는 path가 가리키는 딸린 file이 없다
+        observe: [response]
+      - id: unavailable
+        code: unavailable
+        when: 본문이나 딸린 .md를 온전히 읽지 못했다
+        observe: [response]
+    crosses_process: false
+    docs: [architecture/agent-definition.md, architecture/coding-agent.md]
+
+  - id: skill-lophn-team
+    title: agent가 lophn-team skill을 읽는다
+    actor: agent
+    entries: [skill:lophn-team]
+    uses: [tool:skill.read, route:coding_agents/builtin_skills]
+    boundary: [agent-workspaces, agent-tools]
+    code: [packages/core/agent-workspaces/skills/lophn-team/, packages/core/lophn-agent/extensions/skill-read.ts, packages/core/lophn-agent/tools/bundles/skill.ts]
+    steps:
+      - lophn agent가 team 정책(닿는 범위, 팀 크기·깊이, peer·stage, 재사용과 resume, session end, 다른 workspace의 lophn에 닿는 순서)이 필요하면 skill.read로 lophn-team 본문을 읽는다. 선언한 workspace 종류는 home, project, app이고 다른 종류는 turn의 skill 목록에 없어 forbidden으로 막힌다
+      - coding agent는 같은 폴더를 배포한 사본(harness-sync-skills)으로 받는다. 원본은 core의 내장 skill 폴더 하나다
+    outcomes:
+      - id: loaded
+        observe: [response]
+      - id: not-available
+        code: forbidden
+        when: 선언하지 않은 workspace 종류이거나 turn의 skill 목록에 없다
+        observe: [response]
+      - id: not-found
+        code: not_found
+        when: turn 목록에는 있었지만 판에 그 이름이 없다(첫 읽기 전에 사라졌다), 또는 path가 가리키는 딸린 file이 없다
+        observe: [response]
+      - id: unavailable
+        code: unavailable
+        when: 본문이나 딸린 .md를 온전히 읽지 못했다
+        observe: [response]
+    crosses_process: false
+    docs: [architecture/agent-definition.md, architecture/coding-agent.md]
+
+  - id: skill-lophn-workflow
+    title: agent가 lophn-workflow skill을 읽는다
+    actor: agent
+    entries: [skill:lophn-workflow]
+    uses: [tool:skill.read, route:coding_agents/builtin_skills]
+    boundary: [agent-workspaces, agent-tools]
+    code: [packages/core/agent-workspaces/skills/lophn-workflow/, packages/core/lophn-agent/extensions/skill-read.ts, packages/core/lophn-agent/tools/bundles/skill.ts]
+    steps:
+      - lophn agent가 workflow 정책(step call을 받았을 때 lophn result --next, workflow add·cancel, stall)이 필요하면 skill.read로 lophn-workflow 본문을 읽는다. 선언한 workspace 종류는 project이고 다른 종류는 turn의 skill 목록에 없어 forbidden으로 막힌다
+      - coding agent는 같은 폴더를 배포한 사본(harness-sync-skills)으로 받는다. 원본은 core의 내장 skill 폴더 하나다
+    outcomes:
+      - id: loaded
+        observe: [response]
+      - id: not-available
+        code: forbidden
+        when: 선언하지 않은 workspace 종류이거나 turn의 skill 목록에 없다
+        observe: [response]
+      - id: not-found
+        code: not_found
+        when: turn 목록에는 있었지만 판에 그 이름이 없다(첫 읽기 전에 사라졌다), 또는 path가 가리키는 딸린 file이 없다
+        observe: [response]
+      - id: unavailable
+        code: unavailable
+        when: 본문이나 딸린 .md를 온전히 읽지 못했다
+        observe: [response]
+    crosses_process: false
+    docs: [architecture/agent-definition.md, architecture/coding-agent.md]
+
+  - id: skill-lophn-computers
+    title: agent가 lophn-computers skill을 읽는다
+    actor: agent
+    entries: [skill:lophn-computers]
+    uses: [tool:skill.read, route:coding_agents/builtin_skills]
+    boundary: [agent-workspaces, agent-tools]
+    code: [packages/core/agent-workspaces/skills/lophn-computers/, packages/core/lophn-agent/extensions/skill-read.ts, packages/core/lophn-agent/tools/bundles/skill.ts]
+    steps:
+      - lophn agent가 다른 컴퓨터(--on, Two Promises, send, handoff write)이 필요하면 skill.read로 lophn-computers 본문을 읽는다. 선언한 workspace 종류는 home, project, app이고 다른 종류는 turn의 skill 목록에 없어 forbidden으로 막힌다
+      - coding agent는 같은 폴더를 배포한 사본(harness-sync-skills)으로 받는다. 원본은 core의 내장 skill 폴더 하나다
+    outcomes:
+      - id: loaded
+        observe: [response]
+      - id: not-available
+        code: forbidden
+        when: 선언하지 않은 workspace 종류이거나 turn의 skill 목록에 없다
+        observe: [response]
+      - id: not-found
+        code: not_found
+        when: turn 목록에는 있었지만 판에 그 이름이 없다(첫 읽기 전에 사라졌다), 또는 path가 가리키는 딸린 file이 없다
+        observe: [response]
+      - id: unavailable
+        code: unavailable
+        when: 본문이나 딸린 .md를 온전히 읽지 못했다
+        observe: [response]
+    crosses_process: false
+    docs: [architecture/agent-definition.md, architecture/coding-agent.md]
+
+  - id: skill-lophn-browser
+    title: agent가 lophn-browser skill을 읽는다
+    actor: agent
+    entries: [skill:lophn-browser]
+    uses: [tool:skill.read, route:coding_agents/builtin_skills]
+    boundary: [agent-workspaces, agent-tools]
+    code: [packages/core/agent-workspaces/skills/lophn-browser/, packages/core/lophn-agent/extensions/skill-read.ts, packages/core/lophn-agent/tools/bundles/skill.ts]
+    steps:
+      - lophn agent가 브라우저 탭(tab open, browser, login, ask secret)이 필요하면 skill.read로 lophn-browser 본문을 읽는다. 선언한 workspace 종류는 home, project, app이고 다른 종류는 turn의 skill 목록에 없어 forbidden으로 막힌다
+      - coding agent는 같은 폴더를 배포한 사본(harness-sync-skills)으로 받는다. 원본은 core의 내장 skill 폴더 하나다
+    outcomes:
+      - id: loaded
+        observe: [response]
+      - id: not-available
+        code: forbidden
+        when: 선언하지 않은 workspace 종류이거나 turn의 skill 목록에 없다
+        observe: [response]
+      - id: not-found
+        code: not_found
+        when: turn 목록에는 있었지만 판에 그 이름이 없다(첫 읽기 전에 사라졌다), 또는 path가 가리키는 딸린 file이 없다
+        observe: [response]
+      - id: unavailable
+        code: unavailable
+        when: 본문이나 딸린 .md를 온전히 읽지 못했다
+        observe: [response]
+    crosses_process: false
+    docs: [architecture/agent-definition.md, architecture/coding-agent.md]
+
+  - id: skill-lophn-terminal
+    title: agent가 lophn-terminal skill을 읽는다
+    actor: agent
+    entries: [skill:lophn-terminal]
+    uses: [tool:skill.read, route:coding_agents/builtin_skills]
+    boundary: [agent-workspaces, agent-tools]
+    code: [packages/core/agent-workspaces/skills/lophn-terminal/, packages/core/lophn-agent/extensions/skill-read.ts, packages/core/lophn-agent/tools/bundles/skill.ts]
+    steps:
+      - lophn agent가 터미널 탭(tab open --terminal, terminal 명령)과 사람이 이어받는 TUI handoff이 필요하면 skill.read로 lophn-terminal 본문을 읽는다. 선언한 workspace 종류는 home, project이고 다른 종류는 turn의 skill 목록에 없어 forbidden으로 막힌다
+      - coding agent는 같은 폴더를 배포한 사본(harness-sync-skills)으로 받는다. 원본은 core의 내장 skill 폴더 하나다
+    outcomes:
+      - id: loaded
+        observe: [response]
+      - id: not-available
+        code: forbidden
+        when: 선언하지 않은 workspace 종류이거나 turn의 skill 목록에 없다
+        observe: [response]
+      - id: not-found
+        code: not_found
+        when: turn 목록에는 있었지만 판에 그 이름이 없다(첫 읽기 전에 사라졌다), 또는 path가 가리키는 딸린 file이 없다
+        observe: [response]
+      - id: unavailable
+        code: unavailable
+        when: 본문이나 딸린 .md를 온전히 읽지 못했다
+        observe: [response]
+    crosses_process: false
+    docs: [architecture/agent-definition.md, architecture/coding-agent.md]
+
+  - id: skill-lophn-automation
+    title: agent가 lophn-automation skill을 읽는다
+    actor: agent
+    entries: [skill:lophn-automation]
+    uses: [tool:skill.read, route:coding_agents/builtin_skills]
+    boundary: [agent-workspaces, agent-tools]
+    code: [packages/core/agent-workspaces/skills/lophn-automation/, packages/core/lophn-agent/extensions/skill-read.ts, packages/core/lophn-agent/tools/bundles/skill.ts]
+    steps:
+      - lophn agent가 job과 workflow run을 만들고 다루는 명령이 필요하면 skill.read로 lophn-automation 본문을 읽는다. 선언한 workspace 종류는 home, project, app이고 다른 종류는 turn의 skill 목록에 없어 forbidden으로 막힌다
+      - coding agent는 같은 폴더를 배포한 사본(harness-sync-skills)으로 받는다. 원본은 core의 내장 skill 폴더 하나다
+    outcomes:
+      - id: loaded
+        observe: [response]
+      - id: not-available
+        code: forbidden
+        when: 선언하지 않은 workspace 종류이거나 turn의 skill 목록에 없다
+        observe: [response]
+      - id: not-found
+        code: not_found
+        when: turn 목록에는 있었지만 판에 그 이름이 없다(첫 읽기 전에 사라졌다), 또는 path가 가리키는 딸린 file이 없다
+        observe: [response]
+      - id: unavailable
+        code: unavailable
+        when: 본문이나 딸린 .md를 온전히 읽지 못했다
+        observe: [response]
+    crosses_process: false
+    docs: [architecture/agent-definition.md, architecture/coding-agent.md]
+
+  - id: skill-lophn-project
+    title: agent가 lophn-project skill을 읽는다
+    actor: agent
+    entries: [skill:lophn-project]
+    uses: [tool:skill.read, route:coding_agents/builtin_skills]
+    boundary: [agent-workspaces, agent-tools]
+    code: [packages/core/agent-workspaces/skills/lophn-project/, packages/core/lophn-agent/extensions/skill-read.ts, packages/core/lophn-agent/tools/bundles/skill.ts]
+    steps:
+      - lophn agent가 git worktree, project command, project clone·identity이 필요하면 skill.read로 lophn-project 본문을 읽는다. 선언한 workspace 종류는 home, project이고 다른 종류는 turn의 skill 목록에 없어 forbidden으로 막힌다
+      - coding agent는 같은 폴더를 배포한 사본(harness-sync-skills)으로 받는다. 원본은 core의 내장 skill 폴더 하나다
+    outcomes:
+      - id: loaded
+        observe: [response]
+      - id: not-available
+        code: forbidden
+        when: 선언하지 않은 workspace 종류이거나 turn의 skill 목록에 없다
+        observe: [response]
+      - id: not-found
+        code: not_found
+        when: turn 목록에는 있었지만 판에 그 이름이 없다(첫 읽기 전에 사라졌다), 또는 path가 가리키는 딸린 file이 없다
+        observe: [response]
+      - id: unavailable
+        code: unavailable
+        when: 본문이나 딸린 .md를 온전히 읽지 못했다
+        observe: [response]
+    crosses_process: false
+    docs: [architecture/agent-definition.md, architecture/coding-agent.md]
+
+  - id: skill-lophn-screens
+    title: coding agent가 배포로 받은 lophn-screens skill을 읽는다
+    actor: agent
+    entries: [skill:lophn-screens]
+    uses: [route:coding_agents/builtin_skills]
+    boundary: [agent-workspaces, coding-agent]
+    code: [packages/core/agent-workspaces/skills/lophn-screens/, packages/core/main/daemon/wiring/skill-deploy.ts]
+    steps:
+      - 사람이 이 내장 skill을 harness에 배포하면(lophn skill deploy lophn lophn-screens --to harness:<id> 또는 Settings) coding agent의 skill 폴더에 사본이 놓이고 agent가 거기서 읽는다. 내용은 화면(ui show·update)과 A2UI catalog 설명(catalog.md는 코드가 만든 사본)이다
+      - lophn agent는 어느 workspace에서도 이 skill을 보지 않는다(화면은 prompt(UI_SURFACE_INSTRUCTIONS)가 이미 가르친다)
+    outcomes:
+      - id: copied
+        observe: ["disk:<harness skill 폴더>"]
+      - id: not-available
+        code: forbidden
+        when: lophn agent가 skill.read로 읽으려 한다(선언한 workspace 종류가 없다)
+        observe: [response]
+    crosses_process: false
+    docs: [architecture/coding-agent.md]
+
+  - id: skill-lophn-apps
+    title: coding agent가 배포로 받은 lophn-apps skill을 읽는다
+    actor: agent
+    entries: [skill:lophn-apps]
+    uses: [route:coding_agents/builtin_skills]
+    boundary: [agent-workspaces, coding-agent]
+    code: [packages/core/agent-workspaces/skills/lophn-apps/, packages/core/main/daemon/wiring/skill-deploy.ts]
+    steps:
+      - 사람이 이 내장 skill을 harness에 배포하면(lophn skill deploy lophn lophn-apps --to harness:<id> 또는 Settings) coding agent의 skill 폴더에 사본이 놓이고 agent가 거기서 읽는다. 내용은 앱(app tools, 앱 command 부르기, 앱 preview)이다
+      - lophn agent는 어느 workspace에서도 이 skill을 보지 않는다(앱 규칙은 prompt와 앱 tool이 이미 가르친다)
+    outcomes:
+      - id: copied
+        observe: ["disk:<harness skill 폴더>"]
+      - id: not-available
+        code: forbidden
+        when: lophn agent가 skill.read로 읽으려 한다(선언한 workspace 종류가 없다)
+        observe: [response]
+    crosses_process: false
+    docs: [architecture/coding-agent.md]
+
+  - id: skill-lophn-memory
+    title: coding agent가 배포로 받은 lophn-memory skill을 읽는다
+    actor: agent
+    entries: [skill:lophn-memory]
+    uses: [route:coding_agents/builtin_skills]
+    boundary: [agent-workspaces, coding-agent]
+    code: [packages/core/agent-workspaces/skills/lophn-memory/, packages/core/main/daemon/wiring/skill-deploy.ts]
+    steps:
+      - 사람이 이 내장 skill을 harness에 배포하면(lophn skill deploy lophn lophn-memory --to harness:<id> 또는 Settings) coding agent의 skill 폴더에 사본이 놓이고 agent가 거기서 읽는다. 내용은 memory 쓰기(lophn agent memory add·update·remove)이다
+      - lophn agent는 어느 workspace에서도 이 skill을 보지 않는다(lophn agent는 native tool agent.memory를 쓴다)
+    outcomes:
+      - id: copied
+        observe: ["disk:<harness skill 폴더>"]
+      - id: not-available
+        code: forbidden
+        when: lophn agent가 skill.read로 읽으려 한다(선언한 workspace 종류가 없다)
+        observe: [response]
+    crosses_process: false
+    docs: [architecture/coding-agent.md]
+
   - id: turn-result
     title: 부모가 준 일을 가져간 turn이 끝나면 마지막 글을 결과로 부모에게 보낸다
     actor: system

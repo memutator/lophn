@@ -67,6 +67,8 @@ primitive 자체는 `Outcome<T>`를 돌려주며 실패를 던지지 않는다. 
 - `human()`이 사람의 입력을 기다리며 쉬고 있던 상태는 끊김으로 치지 않고 기존 세션에 다시 붙어 그 turn의 결과를 기다린다.
 - `onEvent()`는 비영속이므로 process가 꺼진 사이의 event는 저장·재전송하지 않는다. 재시작 뒤 현재 상태가 필요하면 `tool()`로 다시 조회한다.
 
+`agent()`가 부른 agent가 일을 받았을 때 따르는 규칙(마지막 글이 결과, `lophn result`의 `--refs`·`--data`, session 열기·메시지 보내기)은 lophn이 그 agent에게 skill `lophn-agent-protocol`로 가르친다. prompt에 그 명령 사용법을 다시 적지 않는다.
+
 같은 폴더의 다른 file을 상대 경로로 import할 수 있다(`.ts` 확장자를 쓴다).
 `console.log`는 stderr log로 간다.
 

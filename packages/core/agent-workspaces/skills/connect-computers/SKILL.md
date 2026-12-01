@@ -12,17 +12,15 @@ by installing anything: first find out what already works.
 
 ## Two Promises
 
-Everything across the person's computers follows one of two promises:
-
-| Promise | Target computer | What uses it |
-| --- | --- | --- |
-| **Right now** | Must be online | Live reads (`agent list --on`, `agent card --on`), live watching of sessions on that computer, app commands & `preview`, remote terminals, remote explorer |
-| **Arrives when online** | Can be offline (held by a Hub computer, delivered when it turns on) | File transfers (`lophn send <path...> --on <computer>`), exported settings & workflows, app data sync & phone changes, `spawn --on` mail, `handoff write` |
-
-If a live read (`agent list --on`, `agent card --on`) fails because a computer
-is offline, do not tell the person that sending is impossible: queued deliveries
-(`spawn --on`, `lophn send`, `handoff write`) still queue
-and arrive when that computer comes back.
+Everything across the person's computers follows one of two promises: **right
+now** (the target computer must be online: live reads, app commands and
+`preview`, remote terminals) or **arrives when online** (it can be offline: held
+by a Hub computer and delivered when it turns on: files, `spawn --on` mail,
+exported settings and workflows, app data and phone changes, handoff notes). The
+table and the agent commands that use each are in the skill `lophn-computers`.
+If a live read fails because a computer is offline, do not tell the person that
+sending is impossible: queued deliveries still queue and arrive when that
+computer comes back.
 
 ## Hub computer and `locked` settings
 
@@ -37,25 +35,15 @@ and arrive when that computer comes back.
   locked setting "cannot be changed" or "cannot be turned off". Guide them to
   change it in **Settings › My computers** (or **Settings › Remote** on that
   computer).
-- **Sending files between computers**: Use `lophn send <path...> --on <computer> [--note "..."]`.
-  Files arrive in the target computer's inbox (never auto-extracted or executed);
-  if the target is offline, a Hub computer picks them up and delivers them when it
-  wakes up. `held_at_hub` on the sender only means the target was offline and a
-  Hub was online; `at_hub` in `lophn send status <trf_...>` says how many files the
-  Hub already holds, and only when it holds all of them is it safe to turn the
+- **Files between computers**: `lophn send`, attaching files to `spawn --on`, and
+  reading received files are in `lophn-computers`. For the person: files arrive
+  in the target computer's inbox (never auto-extracted or executed), and if the
+  target is offline a Hub computer picks them up and delivers them when it wakes
+  up. `held_at_hub` on the sender only means the target was offline and a Hub was
+  online; `at_hub` in `lophn send status <trf_...>` says how many files the Hub
+  already holds, and only when it holds all of them is it safe to turn the
   sending computer off. Do not drop user files into internal sync folder paths
-  (`machines/<id>/…`).
-- **Handing work that needs files**: send the files with the call itself,
-  `lophn spawn ... --on <computer> --attach <path>` (repeat
-  `--attach`), not a separate `lophn send`. The receiving agent gets the exact
-  paths in the message and its session is woken again when the files arrive.
-  Send one piece of work to one receiver (not the same job to several agents);
-  the child's result comes back to you as new input.
-- **Receiving files**: received files are under `<data root>/inbox/<trf_...>/`.
-  Read the paths from the message, `lophn send list` (`inbox_dir`), or
-  `lophn send status <trf_...>`; do not search the disk or shared folders for them.
-  If a call says its files have not arrived yet, end the turn; lophn wakes the
-  session when they arrive. The person sees each arrival in the Inbox.
+  (`machines/<id>/…`). The person sees each arrival in the Inbox.
 
 ## What lophn does by itself
 

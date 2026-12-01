@@ -15,7 +15,7 @@ picks come back to the agent as the next human message.
   '<json>'` posts a new revision (components or data). A lophn agent calls it
   through its `lophn` tool; a coding agent in a chat tab runs the binary and
   may also use `--input-file`. The component list and its rules are in the
-  workspace prompt and in the `lophn-agent` skill.
+  workspace prompt and in the `lophn-screens` skill.
 - **Components.** The A2UI basic 18 (Row, Column, List, Card, Tabs, Modal,
   Divider, Text, Image, Icon, Video, AudioPlayer, Button, TextField, CheckBox,
   ChoicePicker, Slider, DateTimeInput) plus Table, BarChart, LineChart,

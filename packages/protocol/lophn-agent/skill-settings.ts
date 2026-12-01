@@ -110,7 +110,6 @@ export const sameHarnessDeployment = (
 ): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 // hook을 처음 놓을 때 그 harness의 user scope·모든 계정에 넣는 lophn skill이다: 바닥(`lophn-agent-protocol`)과 team 정책.
-// `ap-skill-split` 전에는 이 이름의 폴더가 없어, 동기화가 옛 `lophn-agent` 글을 이 이름으로 둔다.
 export const INITIAL_HARNESS_SKILLS = [
   "lophn-agent-protocol",
   "lophn-team",
@@ -151,7 +150,9 @@ const skillSourceSchema = z.enum(SKILL_SOURCES);
 export type SkillSource = z.infer<typeof skillSourceSchema>;
 
 // 내장 skill 선언이다. 모두 끌 수 없다. 설명은 SKILL.md frontmatter에 있다. `menu`는 사람이 `/`로 부르는 skill인지이고
-// prompt 목록에는 닿지 않는다.
+// prompt 목록에는 닿지 않는다. `workspaces`는 lophn agent가 그 skill을 보는 workspace 종류이고, coding agent는 배포로 받으므로 닿지 않는다.
+// `lophn-screens`, `lophn-apps`, `lophn-memory`는 lophn agent에게 이미 prompt(화면, 앱 command 규칙)와 native tool(앱 command, `agent.memory`)이 있어
+// 어느 workspace에도 보이지 않고 배포로만 간다.
 export const BUILTIN_SKILLS: readonly {
   name: string;
   workspaces: readonly WorkspaceKind[];
@@ -229,6 +230,72 @@ export const BUILTIN_SKILLS: readonly {
     workspaces: ["home", "project", "app"],
     can_disable: false,
     menu: true,
+  },
+  {
+    name: "lophn-agent-protocol",
+    workspaces: ["home", "project", "app"],
+    can_disable: false,
+    menu: false,
+  },
+  {
+    name: "lophn-team",
+    workspaces: ["home", "project", "app"],
+    can_disable: false,
+    menu: false,
+  },
+  {
+    name: "lophn-workflow",
+    workspaces: ["project"],
+    can_disable: false,
+    menu: false,
+  },
+  {
+    name: "lophn-computers",
+    workspaces: ["home", "project", "app"],
+    can_disable: false,
+    menu: false,
+  },
+  {
+    name: "lophn-browser",
+    workspaces: ["home", "project", "app"],
+    can_disable: false,
+    menu: false,
+  },
+  {
+    name: "lophn-terminal",
+    workspaces: ["home", "project"],
+    can_disable: false,
+    menu: false,
+  },
+  {
+    name: "lophn-screens",
+    workspaces: [],
+    can_disable: false,
+    menu: false,
+  },
+  {
+    name: "lophn-apps",
+    workspaces: [],
+    can_disable: false,
+    menu: false,
+  },
+  {
+    name: "lophn-automation",
+    workspaces: ["home", "project", "app"],
+    can_disable: false,
+    menu: false,
+  },
+  {
+    name: "lophn-project",
+    workspaces: ["home", "project"],
+    can_disable: false,
+    menu: false,
+  },
+  {
+    name: "lophn-memory",
+    workspaces: [],
+    can_disable: false,
+    menu: false,
   },
 ];
 

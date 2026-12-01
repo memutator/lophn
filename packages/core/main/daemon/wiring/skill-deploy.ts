@@ -30,7 +30,6 @@ import {
   CODING_DEPLOYED_SKILLS_SETTING_KEY,
   codingDeployedSkillsSetting,
   type HarnessDeployment,
-  INITIAL_HARNESS_SKILLS,
   isLophn,
   LOPHN_HOME_ID,
   lophnIdOf,
@@ -929,11 +928,9 @@ export function createSkillDeployments(ctx: Ctx) {
 
 export type SkillDeployments = ReturnType<typeof createSkillDeployments>;
 
-// lophn 내장 skill 이름이다. 두 초기 skill은 `ap-skill-split` 전에는 `BUILTIN_SKILLS`에 없어도 배포할 수 있다(동기화가 옛 글을 그 이름으로 둔다).
-const builtinSkillNames = (): string[] => [
-  ...BUILTIN_SKILLS.map((skill) => skill.name),
-  ...INITIAL_HARNESS_SKILLS,
-];
+// lophn 내장 skill 이름이다.
+const builtinSkillNames = (): string[] =>
+  BUILTIN_SKILLS.map((skill) => skill.name);
 
 // 닿지 않은 앱의 호출이 막혔을 때 그 호출자가 읽는 말이다. 호출자가 실제로 할 수 있는 일만 쓴다: public skill이 없으면 배포할 것이 없고(앱 자기
 // workspace의 agent가 써야 한다), agent는 묻지 않고 배포할 자격이 있을 때만 배포하라고 하고, flow는 사람이 없어 배포도 허락 받기도 못한다.

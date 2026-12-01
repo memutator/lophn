@@ -1,7 +1,7 @@
 // `coding-agent.deployed_skills`를 `{source, harness, scope, account}` 기록으로 옮기는 data step이다.
 // - 옛 `{app, skill}`은 전에 사본을 받던 harness(claude, codex, opencode, pi)마다 `{source: app, scope: user, account: all}`이 된다. 사본은 hook이 놓인
 //   harness에만 가므로 hook이 없는 harness의 기록은 놓일 때까지 쉬고, 받던 곳은 그대로 계속 받는다.
-// - 처음 상태: 같은 harness들에 `lophn-agent-protocol`과 team skill을 user scope·모든 계정으로 넣는다(전에는 `lophn-agent`를 늘 받고 있었다).
+// - 처음 상태: 같은 harness들에 `lophn-agent-protocol`과 team skill을 user scope·모든 계정으로 넣는다(전에는 한 덩어리 내장 skill을 늘 받고 있었다).
 //   사람이 Settings에서 hook을 지워 둔 harness(`terminal-agents/hooks-opt-out.json`)는 뺀다.
 import { readFile, rename, stat, writeFile } from "node:fs/promises";
 import { err, errorCode, ok, type Result } from "../../../../base/mod.ts";

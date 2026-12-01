@@ -204,7 +204,7 @@ if (!draft.ok) {
 }
 ```
 
-`@lophn/flow` (v2.6.0) exports:
+`@lophn/flow` (v2.7.0) exports:
 
 - `input: string`: the start text.
 - `inputs: Readonly<Record<string, unknown>>`: frozen validated values from
@@ -323,49 +323,21 @@ it waits for; empty means start now), plus its state, result and session.
 `implement#3`. The task key is the `task` attribute of the `<lophn-call>`;
 `--after`, `cancel` and `retry` take keys.
 
-There are two verbs while a run goes:
-
-- **Finish a task**: end your turn; your final message is its result. Before
-  that, `lophn result --next <step>` chooses what runs next: one step,
-  comma-separated steps that run in parallel, or `end` (without it a middle
-  step stalls). It says at once what would start, or that a step does
-  not exist. `--session same` reuses your session for the next task;
-  `--refs`, `--data` attach files and data.
-- **Add a task**: `lophn workflow add <instance> <step> [--by <participant or agent>] [--after <task>,<task>] [--wait all|any] [--text "<what it gets>"]`.
-  The step's saved prompt is reused. For a step that does not exist yet add
-  `--prompt "<prompt>"` with a participant key in `--by` (and `--with` for a
-  step done by a person) to define it. To join several tasks, add them and
-  then add one more `--after` all of them. `lophn workflow cancel <instance> <task>`
-  stops a task that is no longer needed.
-
-Who does a task: `--by` when given, and that choice stays with its branch: a
-review that sends work back to `implement`, and a later `land` by the same
-participant, go to the agent picked with `--by` in that branch. Without a `--by`
-in the branch, a task goes to the step's participant at the time it is added,
-so `lophn workflow edit --op set_participant` applies from the next task on.
-Tasks that already ran keep who did them. `--session same` reuses the session
-of the same agent in that branch.
+What a task does while a run goes (finish it with `lophn result --next`, add
+and cancel tasks, who does a task) is the skill `lophn-workflow`, which the agent
+that receives a task reads.
+Changing steps or participants of a running instance is `lophn workflow edit
+--op set_participant` (it applies from the next task on; tasks that already ran
+keep who did them).
 
 A run ends by itself when no task is waiting, running or blocked. Adding a task
 to an ended run runs it again.
 
 ## Sub-agents inside a task vs. workflow tasks
 
-Keep **internal helper work** and **workflow tasks** distinct:
-
-- **Internal helper work (`lophn spawn`)**: When a task delegates helper
-  sub-tasks inside its own turn (e.g., searching files or reading logs), spawn
-  workers with `lophn spawn <handle> --body <text>` rather than
-  harness-native sub-agent tools. They inherit `workflow_origin`, appear under
-  that task's sessions and workflow desk, and keep stall detection aware of
-  children that are still working.
-- **Tracked follow-up work (`lophn workflow add`)**: When work belongs in the
-  run itself (for example, a reviewer wants fixes by another agent before
-  re-review, or a second implementation track by a different coding agent),
-  add tasks. Example: a UI track by another agent that runs beside the usual
-  one: `lophn workflow add <instance> implement --by claude-opus --text "the UI part"`.
-  Its review, the send-back to `implement` and `land` then stay with that
-  agent in that branch.
+Helper sub-agents inside one task are `lophn spawn`; tracked work that belongs in
+the run itself is a task added with `lophn workflow add`. `lophn-workflow` has
+the rules.
 
 ## Parallel steps and joins (`parallel`, `needs`, `join`)
 

@@ -11,6 +11,7 @@ import { join } from "node:path";
 import {
   webContents as allContents,
   app,
+  type BrowserWindow,
   nativeTheme,
   shell,
   type WebContents,
@@ -40,6 +41,7 @@ import {
   watchWallpaperImages,
 } from "../core/wallpaper-images.ts";
 import { checkCaller, type IpcResult } from "../ipc-guard.ts";
+import { createKWinBlur } from "../kwin-blur.ts";
 import { DESKTOP_URL } from "../shell-protocol.ts";
 import { desktopWindowAppearance } from "../window.ts";
 import type { Registered, ShellContext } from "./context.ts";
@@ -68,9 +70,19 @@ export function register(ctx: ShellContext): Registered {
   const themeFolder = join(ctx.dataRoot, "themes");
   const images = wallpaperImages(themeFolder);
   const osRelease = release();
-  const headless =
-    ctx.headless.headless ||
-    app.commandLine.getSwitchValue("ozone-platform") === "headless";
+  const ozonePlatform = app.commandLine.getSwitchValue("ozone-platform");
+  const headless = ctx.headless.headless || ozonePlatform === "headless";
+  const setKWinBlur =
+    process.platform === "linux" && initial.linuxGlass && !headless
+      ? createKWinBlur({
+          ozonePlatform,
+          display: process.env.DISPLAY,
+          sessionType: process.env.XDG_SESSION_TYPE,
+          waylandDisplay: process.env.WAYLAND_DISPLAY,
+          waylandSocket: process.env.WAYLAND_SOCKET,
+          pid: process.pid,
+        })
+      : undefined;
   nativeTheme.themeSource = currentAppearance.mode;
   const resolveWindow = () =>
     desktopWindowAppearance(currentAppearance, currentThemes, {
@@ -88,6 +100,9 @@ export function register(ctx: ShellContext): Registered {
     });
   let currentWindow = resolveWindow();
   ctx.windowVisual = () => currentWindow.options;
+  const updateWindowBlur = (window: BrowserWindow) =>
+    setKWinBlur?.(window, currentWindow.status.glass === "compositor");
+  if (setKWinBlur) ctx.windowHooks.created.push(updateWindowBlur);
   // contents마다 지금 문서에 넣은 CSS의 key. 넣고 지우는 일은 contents마다 차례로 한다.
   const inserted = new WeakMap<WebContents, string>();
   const queue = new WeakMap<WebContents, Promise<void>>();
@@ -188,12 +203,14 @@ export function register(ctx: ShellContext): Registered {
     }
     currentWindow = nextWindow;
     const after = nextWindow.options;
+    const glassChanged = previous.status.glass !== currentWindow.status.glass;
     const statusChanged =
       previous.status.mode !== currentWindow.status.mode ||
-      previous.status.glass !== currentWindow.status.glass ||
+      glassChanged ||
       previous.status.restartRequired !== currentWindow.status.restartRequired;
     for (const window of ctx.windows) {
       if (window.isDestroyed()) continue;
+      if (glassChanged) updateWindowBlur(window);
       // Electron changes its paint color when changing DWM material.
       if (
         after.backgroundColor !== undefined &&
@@ -262,6 +279,8 @@ export function register(ctx: ShellContext): Registered {
       unwatchImages();
       nativeTheme.off("updated", repaint);
       app.off("web-contents-created", onCreated);
+      const index = ctx.windowHooks.created.indexOf(updateWindowBlur);
+      if (index !== -1) ctx.windowHooks.created.splice(index, 1);
     },
   };
 }

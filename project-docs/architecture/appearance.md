@@ -78,7 +78,9 @@ theme의 `shape`는 CSS를 생성할 값만 받는다. 테두리와 그림자는
 
 활성 모드의 theme이 `window.material: "glass"`이면 macOS에서는 vibrancy, Windows 11 22H2 이상에서는 acrylic을 쓴다. main은 theme이나 OS 모드가 바뀌면 열린 창의 재질과 tint를 갱신한다. 지원되지 않는 환경에서는 같은 theme의 wallpaper와 shell 배경을 그린다. OS 접근성 설정으로 투명도를 줄이거나 고대비를 쓰는 경우에도 fallback을 쓴다.
 
-Linux에서 `shell.linux_glass`를 켜면 재시작 후 투명 창을 사용할 수 있다. 창 밖의 blur는 compositor 규칙을 따른다. blur 없이 비쳐도 뒤 화면이 강하게 드러나지 않도록 shell tint를 최소 0.88로 둔다. Settings는 현재 재질과 opt-in 변경 뒤 재시작이 필요한지를 표시한다.
+Linux에서 `shell.linux_glass`를 켜면 재시작 후 투명 창을 사용할 수 있다. blur 없이 비쳐도 뒤 화면이 강하게 드러나지 않도록 shell tint를 최소 0.88로 둔다. Settings는 현재 재질과 opt-in 변경 뒤 재시작이 필요한지를 표시한다.
+
+KWin이 X11 화면에서 Blur 효과를 알리면 lophn은 자기 desktop 창에 창 전체 blur를 요청한다. X11 로그인 세션과 Electron을 X11 모드로 띄운 KWin XWayland에 같은 규칙을 쓴다. 첫 창과 분리 창을 열 때, theme이나 접근성 설정이 바뀔 때 현재 재질에 맞춰 요청을 추가하거나 지운다. OS의 Blur 효과나 Xorg의 `xprop`을 쓸 수 없으면 shell tint를 쓴다. native Wayland의 blur는 compositor 규칙을 따른다.
 
 ### accent
 
@@ -191,7 +193,7 @@ html[data-theme="dark"] { dark 값 }
 
 ## 열린 것
 
-- Linux에서 Wayland/X11 compositor에 blur를 직접 요청하는 기능은 열린 일이다. 현재 창은 compositor의 흐림 규칙을 따른다.
+- Linux native Wayland에서 창 뒤 blur를 직접 요청하는 기능은 열린 일이다. Chromium이 가진 Wayland surface와 연결에 요청을 붙여야 한다.
 
 - 다른 desktop 창의 `data-theme`은 즉시 바뀌지 않는다. CSS 값은 모든 창에 바로 가지만 `data-theme`은 그 창이 설정을 다시 읽을 때 맞춘다.
 - 이미 만든 xterm 터미널의 글꼴과 굵기는 새로 열어야 바뀐다.

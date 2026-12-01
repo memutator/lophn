@@ -879,16 +879,21 @@ flows:
     boundary: [shell, design-api, config]
     code:
       - packages/shell/main/desktop/window.ts
+      - packages/shell/main/desktop/kwin-blur.ts
       - packages/shell/main/desktop/wiring/appearance.ts
       - packages/shell/main/desktop/core/initial-appearance.ts
     steps:
       - "main은 창을 열 때 저장한 설정으로 재질을 고르고, theme과 OS 모드·접근성 설정이 바뀌면 다시 계산한다"
       - "지원되는 desktop 창은 OS 유리 또는 Linux compositor 투명도를 쓰고 shell은 tint를 그린다"
+      - "KWin이 효과를 알리는 X11 창이면 Glass에서 자기 창 뒤 blur를 요청하고, 유리 재질을 끄면 요청을 지운다"
       - "main은 재질 상태를 desktop renderer에 알린다. Linux opt-in 변경은 app을 다시 켜야 투명 창에 적용된다"
     outcomes:
       - id: glass
         when: "활성 theme이 glass이고 환경이 창 재질을 지원한다"
         observe: ["process:창의 OS 재질과 tint", "screen:new-settings-appearance"]
+      - id: kwin-blur
+        when: "KWin의 Blur 효과가 켜진 X11 또는 XWayland에서 유리 재질이 바뀐다"
+        observe: ["process:lophn 창 뒤 blur가 적용되거나 풀린다"]
       - id: wallpaper
         when: "활성 theme이 glass이고 환경이 창 재질을 쓸 수 없다"
         observe: ["process:theme의 shell 바탕", "screen:new-settings-appearance"]

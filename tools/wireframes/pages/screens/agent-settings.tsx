@@ -100,7 +100,7 @@ export const agentSettingsArea: Area = {
       id: "agents-tab-home",
       title: "Agent settings · Home Agents tab",
       description:
-        "Home의 Agents 탭은 모든 agent 카드를 보인다: Home lophn(Workspace memory), lophn runtime의 Eval analyst(Sonnet 5.5 · High, Work profile의 색 점, 앱 2개), custom의 Queue watcher(tool 2개 골라 둠, agent.memory를 안 골라 Memory off), harness의 Codex runner(OpenAI 아이콘, its own model, its own tools and MCP, its own skills and memory), project 범위의 Experiment planner(다른 컴퓨터의 앱 2개), 앱 범위의 Budget reviewer. 즐겨찾기 coding agent(Claude Code)는 아래 Your coding agents 묶음에 같은 모양으로 선다.",
+        "Home의 Agents 탭은 모든 agent 카드를 보인다: Home lophn(Workspace memory), lophn runtime의 Eval analyst(Sonnet 5.5 · High, Work profile의 색 점, 앱 2개), custom의 Queue watcher(tool 2개 골라 둠, memory 쓰기를 꺼 Memory off), harness의 Codex runner(OpenAI 아이콘, its own model, its own tools and MCP, its own skills and memory), project 범위의 Experiment planner(다른 컴퓨터의 앱 2개), 앱 범위의 Budget reviewer. 즐겨찾기 coding agent(Claude Code)는 아래 Your coding agents 묶음에 같은 모양으로 선다.",
       render: () => <HomeAgentsPage />,
     },
     {
@@ -266,14 +266,14 @@ export const agentSettingsArea: Area = {
       id: "agent-settings-custom-overview",
       title: "Agent settings · custom runtime overview",
       description:
-        "runtime이 custom인 agent(Queue watcher)의 Overview. Tools 줄이 고른 tool(file.read, file.grep)이고 Memory는 agent.memory tool을 고르지 않아 Off다.",
+        "runtime이 custom인 agent(Queue watcher)의 Overview. Tools 줄이 고른 tool(file.read, file.grep)이고 Memory는 memory 쓰기 스위치를 꺼 Off다.",
       render: () => <AgentCustomOverviewPage />,
     },
     {
       id: "agent-settings-custom",
       title: "Agent settings · custom runtime",
       description:
-        "custom agent의 Works how 탭이다. workspace 지침 자리에 custom은 전역·workspace 지침을 읽지 않는다는 한 줄이 서고, skill은 켠 것만 받는다(plain-writing을 하나 더 골랐다). Memory 아래에 custom은 이 agent의 memory만 읽고 agent.memory를 골라야 쓴다는 한 줄이 있다.",
+        "custom agent의 Works how 탭이다. workspace 지침 자리에 custom은 전역·workspace 지침을 읽지 않는다는 한 줄이 서고, skill은 켠 것만 받는다(plain-writing을 하나 더 골랐다). Memory 아래에 custom은 이 agent의 memory만 읽고 memory 쓰기 스위치 스위치가 꺼져 있는 동안은 쓰지 못한다는 한 줄(스위치도 같이 선다)이 있다.",
       render: () => <AgentEditorCustomPage />,
     },
     {

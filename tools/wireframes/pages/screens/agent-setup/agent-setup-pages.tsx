@@ -172,7 +172,7 @@ export const AgentEditorCustomPage = () =>
     () => click(`[data-skill="plain-writing"] [role=switch]`),
   ]);
 
-/** custom agent의 Overview. Tools 줄이 고른 tool이고 Memory는 agent.memory를 고르지 않아 Off다. */
+/** custom agent의 Overview. Tools 줄이 고른 tool이고 Memory는 memory 쓰기를 꺼 Off다. */
 export const AgentCustomOverviewPage = () => editor(QUEUE_WATCHER_ID);
 
 /** custom agent의 Sees 탭을 Tools 칸까지 내렸다. 내장 tool을 체크로 고르고 MCP tool은 이름을 적어 더한다. */

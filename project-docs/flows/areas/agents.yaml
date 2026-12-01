@@ -1944,11 +1944,11 @@ flows:
     actor: system
     entries: [system:agent-definition-data-steps]
     boundary: [agents, storage]
-    code: [packages/core/lophn-agent/agents/handle-step.ts, packages/core/lophn-agent/agents/runtime-custom-step.ts, packages/core/lophn-agent/agents/tools-no-commands-step.ts, packages/core/lophn-agent/agents/tools-no-visual-step.ts, packages/core/lophn-agent/agents/avatar-step.ts, packages/core/lophn-agent/agents/domains-field-step.ts, packages/core/lophn-agent/agents/skills-off-step.ts]
+    code: [packages/core/lophn-agent/agents/handle-step.ts, packages/core/lophn-agent/agents/runtime-custom-step.ts, packages/core/lophn-agent/agents/tools-no-commands-step.ts, packages/core/lophn-agent/agents/tools-no-visual-step.ts, packages/core/lophn-agent/agents/tools-no-ask-memory-step.ts, packages/core/lophn-agent/agents/avatar-step.ts, packages/core/lophn-agent/agents/domains-field-step.ts, packages/core/lophn-agent/agents/skills-off-step.ts]
     steps:
       - 기동 때 data step agents.handle이 먼저 돈다. name을 handle로 채운다(handle이 있거나 name이 없으면 두고 고치지 않는다)
       - "agents.runtime-custom이 frontmatter의 `runtime: bare`를 `runtime: custom`으로 옮긴다(그 한 줄만 고친다)"
-      - "agents.tools-no-commands가 정의 `tools`에서 lophn 명령·앱 command 이름(내장 tool, MCP, extension tool이 아닌 것)을 뺀다. 다 빠지면 칸을 지운다. agents.tools-no-visual이 옛 surface tool 이름을 빼고 나머지 정의와 본문을 보존한다"
+      - "agents.tools-no-commands가 정의 `tools`에서 lophn 명령·앱 command 이름(내장 tool, MCP, extension tool이 아닌 것)을 뺀다. 다 빠지면 칸을 지운다. agents.tools-no-visual이 옛 surface tool 이름을 빼고 나머지 정의와 본문을 보존한다. agents.tools-no-ask-memory가 native ask·agent.memory 이름을 빼고, custom 정의가 agent.memory를 골랐으면 memory_write true, 고르지 않았으면 false를 적는다(이미 칸이 있으면 두지 않는다)"
       - "agents.avatar가 frontmatter 최상위의 옛 `profile:` 키를 `avatar:`로 옮긴다(키 한 줄만 고치고 값과 나머지 bytes는 그대로 둔다)"
       - agents.drop-domains가 옛 domains 칸을 지운다
       - agents.skills-off가 옛 skills를 skills_off로 옮긴다. 옮기기 전에 받던 skill이 그대로 받아지도록 끈 이름을 적는다
@@ -1999,7 +1999,7 @@ flows:
     boundary: [agents, agent-sessions, core-api]
     code: [packages/cli/commands/agent-memory.ts, packages/core/lophn-agent/memory/commands.ts, packages/core/lophn-agent/memory/store.ts, packages/core/lophn-agent/memory/objects.ts]
     steps:
-      - "lophn agent와 harness agent는 같은 `lophn agent memory add|update|remove`(자격이 묶인 session·turn)로, 사람은 범위를 골라 부른다. agent는 부른 session의 agent가 범위를 정하고(Home lophn은 global, project·앱 lophn은 그 workspace, 내장 coding agent는 session의 workspace이고 없으면 global, 사람이 만든 agent는 자기 agent) scope를 주면 invalid_input이다. 사람은 scope가 꼭 있어야 하고 그 범위의 주인 object(workspace, agent)가 있어야 하며 어느 범위든 쓴다"
+      - "lophn agent와 harness agent는 같은 `lophn agent memory add|update|remove`(자격이 묶인 session·turn)로, 사람은 범위를 골라 부른다. 정의 `memory_write`가 false인 agent의 session은 쓰지 못한다(forbidden). agent는 부른 session의 agent가 범위를 정하고(Home lophn은 global, project·앱 lophn은 그 workspace, 내장 coding agent는 session의 workspace이고 없으면 global, 사람이 만든 agent는 자기 agent) scope를 주면 invalid_input이다. 사람은 scope가 꼭 있어야 하고 그 범위의 주인 object(workspace, agent)가 있어야 하며 어느 범위든 쓴다"
       - "update·remove는 없는 항목이면 not_found, agent가 다른 범위의 항목을 만지면 forbidden이다"
       - "글 안의 app·project·agent id마다 그 object가 있어야 한다. 쓴 뒤 범위의 글 byte 합이 8 KiB를 넘으면 지금 크기와 함께 거절한다"
       - "tool_call을 보낸 쓰기(lophn agent의 `lophn` tool이 그 tool call id를 싣는다)는 그 tool call이 그 session의 도는 turn의 것이어야 한다. tool_call이 없는 쓰기(harness)는 자격의 turn이 그 session의 도는 turn이어야 하고 아니면 forbidden이다"
@@ -2015,7 +2015,7 @@ flows:
       - id: forbidden
         code: forbidden
         observe: [response]
-        when: "agent가 다른 범위의 항목을 만졌다, session을 모르거나 memory가 없는 agent다, 사람도 agent도 아니다, harness의 자격 turn이 그 session의 도는 turn이 아니다"
+        when: "agent가 다른 범위의 항목을 만졌다, session을 모르거나 memory가 없는 agent다, 정의 memory_write가 false인 agent다, 사람도 agent도 아니다, harness의 자격 turn이 그 session의 도는 turn이 아니다"
       - id: not-found
         code: not_found
         observe: [response]

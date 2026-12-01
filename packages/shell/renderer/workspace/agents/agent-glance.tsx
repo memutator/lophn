@@ -24,9 +24,6 @@ import styles from "./agent-glance.module.css";
 import { formatHarnessModel, modelLabelOf } from "./model-picker-data.ts";
 import type { AgentListRow, ModelsView } from "./source.ts";
 
-/** custom이 memory를 쓰려면 이 tool을 골라야 한다(`architecture/agent-definition.md`의 memory). */
-export const MEMORY_TOOL = "agent.memory";
-
 /** 그 기계의 harness 목록에 있는 runtime(plugin harness 포함)은 그 이름이고, lophn·custom은 정해진 이름이다. */
 export const runtimeLabel = (
   runtime: AgentRuntime,
@@ -133,7 +130,7 @@ type MemoryState = "workspace" | "on" | "off";
 function memoryState(row: AgentListRow, runtime: AgentRuntime): MemoryState {
   if (isLophn(row.assignment)) return "workspace";
   if (runtime !== "custom") return "on";
-  return row.glance?.tools.includes(MEMORY_TOOL) ? "on" : "off";
+  return row.glance?.memoryWrite === false ? "off" : "on";
 }
 
 /**

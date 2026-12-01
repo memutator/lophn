@@ -94,6 +94,8 @@ export interface AgentGlance {
   readonly instructions: boolean;
   /** 이 agent에게 배포한 앱 skill 수. */
   readonly apps: number;
+  /** 정의 `memory_write`(없으면 true). */
+  readonly memoryWrite: boolean;
   /** custom이 고른 tool 이름. */
   readonly tools: readonly string[];
   readonly permissionMode?: PermissionMode;
@@ -150,6 +152,8 @@ export interface AgentDraft {
   readonly harness_config?: HarnessConfig;
   /** session을 여는 기본 방식(tab | background). 없으면 내장 기본을 따른다. */
   readonly open?: SessionOpenMode;
+  /** custom이 자기 memory를 쓰는가. 없으면 쓴다. false면 `lophn` tool이 memory 쓰기 명령을 싣지 않는다. */
+  readonly memory_write?: boolean;
   readonly skills_off?: readonly string[];
   readonly mcp_off?: readonly McpOff[];
   readonly mcp_servers?: readonly McpServer[];

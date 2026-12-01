@@ -2,9 +2,10 @@
 // runtime이 쓰지 않는 칸은 숨기지 않고 왜 효과가 없는지 한 줄로 보인다: harness는 자기 skill과 memory를 쓰고,
 // custom은 전역·workspace 지침과 global·workspace memory를 읽지 않는다. lophn은 따로 agent memory가 없다(workspace memory를 쓴다).
 import { t } from "@lophn/i18n";
+import { Switch } from "@lophn/ui/input";
 
 import { useHarnesses } from "../../../parts/harnesses/use-harnesses.tsx";
-import { MEMORY_TOOL, runtimeLabel } from "../agent-glance.tsx";
+import { runtimeLabel } from "../agent-glance.tsx";
 import { MemoryEntries, type MemoryPort } from "../memory-entries.tsx";
 import type { AgentDetail } from "../source.ts";
 import {
@@ -155,11 +156,21 @@ export function WorksTab(props: WorksTabProps) {
           </>
         )}
         {custom ? (
-          <p className={styles.note} data-own="memory">
-            {t("agents.notice.custom-memory", {
-              picked: String((definition.tools ?? []).includes(MEMORY_TOOL)),
-            })}
-          </p>
+          <>
+            <Switch
+              label={t("agents.label.memory-write")}
+              checked={definition.memory_write !== false}
+              onCheckedChange={(on) =>
+                set("memory_write", on ? undefined : false)
+              }
+            />
+            <p className={styles.note} data-own="memory">
+              {t("agents.notice.custom-memory", {
+                writes: String(definition.memory_write !== false),
+              })}
+            </p>
+            <Issues issues={issuesOf(props.issues, "memory")} />
+          </>
         ) : null}
       </Group>
     </div>

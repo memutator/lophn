@@ -24,6 +24,10 @@ files:
     covers: [agent-definition-data-steps:migrated, agent-definition-data-steps:untouched]
     note: "옛 tool 이름만 빠지고 다른 값, 본문, 읽을 수 없는 정의는 그대로다"
 
+  - path: packages/core/lophn-agent/agents/tools-no-ask-memory-step_test.ts
+    covers: [agent-definition-data-steps:migrated, agent-definition-data-steps:untouched]
+    note: "native ask·agent.memory 이름이 tools에서 빠지고, agent.memory를 고르지 않은 custom 정의만 memory_write false를 받는다(고른 정의는 true, lophn·harness 정의는 그대로). 다시 돌려도 같다"
+
   - path: packages/core/lophn-agent/agents/tools-no-commands-step_test.ts
     covers: [agent-definition-data-steps:migrated, agent-definition-data-steps:untouched]
     note: "tools에서 lophn 명령·앱 command 이름만 빼는 data step. 내장·MCP·extension tool, skills, 본문은 그대로이고 다시 돌려도 같다"
@@ -94,7 +98,7 @@ files:
 
   - path: packages/core/lophn-agent/memory/commands_test.ts
     covers: [memory-write:written, memory-write:forbidden, memory-write:bad-input]
-    note: "agent는 자기 범위의 항목만 더하고 고치고 지운다: 사람이 만든 agent는 global·workspace memory와 다른 agent의 항목에, project lophn은 global과 다른 workspace의 항목에 닿지 못하고 범위 합이 8 KiB를 넘는 쓰기는 거절되며 항목은 그대로다. harness session은 tool call 없이 자기 turn에서 session의 workspace(없으면 global) memory에 쓰고, 다른 session의 turn이나 turn 없는 자격은 forbidden이다"
+    note: "memory_write가 꺼진 agent의 session은 쓰지 못하고(forbidden) 다른 agent는 쓴다. agent는 자기 범위의 항목만 더하고 고치고 지운다: 사람이 만든 agent는 global·workspace memory와 다른 agent의 항목에, project lophn은 global과 다른 workspace의 항목에 닿지 못하고 범위 합이 8 KiB를 넘는 쓰기는 거절되며 항목은 그대로다. harness session은 tool call 없이 자기 turn에서 session의 workspace(없으면 global) memory에 쓰고, 다른 session의 turn이나 turn 없는 자격은 forbidden이다"
 
   - path: packages/core/lophn-agent/memory/import_test.ts
     covers: [agent-memory-data-step:moved]

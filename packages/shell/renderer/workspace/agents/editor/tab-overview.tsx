@@ -19,7 +19,6 @@ import { modalityLabel, scopeLabel } from "../agent-card.tsx";
 import glance from "../agent-glance.module.css";
 import {
   GlanceRow,
-  MEMORY_TOOL,
   ModelName,
   RuntimeName,
   runtimeLabel,
@@ -346,7 +345,7 @@ export function OverviewTab(props: OverviewTabProps) {
                 workspace:
                   detail.instructions?.workspace ?? props.workspaceName,
               })
-            ) : custom && !(definition.tools ?? []).includes(MEMORY_TOOL) ? (
+            ) : custom && definition.memory_write === false ? (
               <Muted>{t("agents.label.value-off")}</Muted>
             ) : detail.memory === null ? (
               <Muted>{t("agents.label.value-after-create")}</Muted>

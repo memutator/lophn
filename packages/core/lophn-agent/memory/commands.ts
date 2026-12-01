@@ -121,6 +121,7 @@ function callerOf(
   ctx: RequestContext,
   input: { scope?: MemoryScope; tool_call?: string },
   adding: boolean,
+  writable: (sql: Tx["sql"], agent: string) => boolean,
 ): Result<Caller> {
   const actor = parseActor(ctx.actor);
   if (actor?.kind === "user") {
@@ -147,6 +148,14 @@ function callerOf(
   }
   if (scope === null) {
     return fail("forbidden", "this agent has no memory");
+  }
+  const agent = String(
+    tx.sql.get("select agent from sessions where id = ?", [actor.id])?.[
+      "agent"
+    ],
+  );
+  if (!writable(tx.sql, agent)) {
+    return fail("forbidden", "this agent may not write memory");
   }
   const trace =
     input.tool_call === undefined
@@ -212,116 +221,124 @@ function written(tx: Tx, id: string, columns: ScopeColumns) {
   };
 }
 
-const add: CommandDefinition<typeof memoryAdd> = {
-  route: memoryAdd,
-  handle(tx, ctx, input) {
-    const checked = checkText(input.text);
-    if (!checked.ok) return checked;
-    const caller = callerOf(tx, ctx, input, true);
-    if (!caller.ok) return caller;
-    const { trace } = caller.value;
-    const columns = caller.value.columns!;
-    const exist = refsExist(tx, refsOf(input.text));
-    if (!exist.ok) return exist;
-    const now = scopeBytes(tx.sql, columns);
-    if (now + sizeOf(input.text) > MEMORY_MAX_BYTES) {
-      return overLimit(now + sizeOf(input.text), now);
-    }
-    const id = tx.newId("mem");
-    const seq = nextSeq(tx.sql);
-    insertEntry(tx.sql, {
-      id,
-      ...columns,
-      text: input.text,
-      written_at: tx.now(),
-      session: caller.value.session,
-      version: 1,
-      seq,
-    });
-    if (trace !== null) {
-      recordChange(tx.sql, {
-        entry: id,
-        version: 1,
-        ...trace,
+// 정의 `memory_write`가 false인 agent의 session은 쓰지 못한다. 정의는 file이라 이 module이 읽지 못하고 wiring이 `writable`로 준다.
+export function createMemoryCommands(
+  writable: (sql: Tx["sql"], agent: string) => boolean,
+) {
+  const add: CommandDefinition<typeof memoryAdd> = {
+    route: memoryAdd,
+    handle(tx, ctx, input) {
+      const checked = checkText(input.text);
+      if (!checked.ok) return checked;
+      const caller = callerOf(tx, ctx, input, true, writable);
+      if (!caller.ok) return caller;
+      const { trace } = caller.value;
+      const columns = caller.value.columns!;
+      const exist = refsExist(tx, refsOf(input.text));
+      if (!exist.ok) return exist;
+      const now = scopeBytes(tx.sql, columns);
+      if (now + sizeOf(input.text) > MEMORY_MAX_BYTES) {
+        return overLimit(now + sizeOf(input.text), now);
+      }
+      const id = tx.newId("mem");
+      const seq = nextSeq(tx.sql);
+      insertEntry(tx.sql, {
+        id,
         ...columns,
+        text: input.text,
+        written_at: tx.now(),
+        session: caller.value.session,
+        version: 1,
         seq,
-        before_text: null,
-        after_text: input.text,
       });
-    }
-    return ok(written(tx, id, columns));
-  },
-};
+      if (trace !== null) {
+        recordChange(tx.sql, {
+          entry: id,
+          version: 1,
+          ...trace,
+          ...columns,
+          seq,
+          before_text: null,
+          after_text: input.text,
+        });
+      }
+      return ok(written(tx, id, columns));
+    },
+  };
 
-const update: CommandDefinition<typeof memoryUpdate> = {
-  route: memoryUpdate,
-  handle(tx, ctx, input) {
-    const checked = checkText(input.text);
-    if (!checked.ok) return checked;
-    const caller = callerOf(tx, ctx, input, false);
-    if (!caller.ok) return caller;
-    const found = ownedEntry(tx, caller.value, input.entry);
-    if (!found.ok) return found;
-    const row = found.value;
-    const exist = refsExist(tx, refsOf(input.text));
-    if (!exist.ok) return exist;
-    const now = scopeBytes(tx.sql, row);
-    const after = now - sizeOf(row.text) + sizeOf(input.text);
-    if (after > MEMORY_MAX_BYTES) return overLimit(after, now);
-    const version = row.version + 1;
-    updateEntry(tx.sql, row.id, {
-      text: input.text,
-      written_at: tx.now(),
-      session: caller.value.session,
-      version,
-    });
-    if (caller.value.trace !== null) {
-      recordChange(tx.sql, {
-        entry: row.id,
+  const update: CommandDefinition<typeof memoryUpdate> = {
+    route: memoryUpdate,
+    handle(tx, ctx, input) {
+      const checked = checkText(input.text);
+      if (!checked.ok) return checked;
+      const caller = callerOf(tx, ctx, input, false, writable);
+      if (!caller.ok) return caller;
+      const found = ownedEntry(tx, caller.value, input.entry);
+      if (!found.ok) return found;
+      const row = found.value;
+      const exist = refsExist(tx, refsOf(input.text));
+      if (!exist.ok) return exist;
+      const now = scopeBytes(tx.sql, row);
+      const after = now - sizeOf(row.text) + sizeOf(input.text);
+      if (after > MEMORY_MAX_BYTES) return overLimit(after, now);
+      const version = row.version + 1;
+      updateEntry(tx.sql, row.id, {
+        text: input.text,
+        written_at: tx.now(),
+        session: caller.value.session,
         version,
-        ...caller.value.trace,
-        scope: row.scope,
-        owner: row.owner,
-        seq: row.seq,
-        before_text: row.text,
-        after_text: input.text,
       });
-    }
-    return ok(written(tx, row.id, row));
-  },
-};
+      if (caller.value.trace !== null) {
+        recordChange(tx.sql, {
+          entry: row.id,
+          version,
+          ...caller.value.trace,
+          scope: row.scope,
+          owner: row.owner,
+          seq: row.seq,
+          before_text: row.text,
+          after_text: input.text,
+        });
+      }
+      return ok(written(tx, row.id, row));
+    },
+  };
 
-const remove: CommandDefinition<typeof memoryRemove> = {
-  route: memoryRemove,
-  handle(tx, ctx, input) {
-    const caller = callerOf(tx, ctx, input, false);
-    if (!caller.ok) return caller;
-    const found = ownedEntry(tx, caller.value, input.entry);
-    if (!found.ok) return found;
-    const row = found.value;
-    if (caller.value.trace !== null) {
-      recordChange(tx.sql, {
-        entry: row.id,
-        version: row.version,
-        ...caller.value.trace,
-        scope: row.scope,
-        owner: row.owner,
-        seq: row.seq,
-        before_text: row.text,
-        after_text: null,
+  const remove: CommandDefinition<typeof memoryRemove> = {
+    route: memoryRemove,
+    handle(tx, ctx, input) {
+      const caller = callerOf(tx, ctx, input, false, writable);
+      if (!caller.ok) return caller;
+      const found = ownedEntry(tx, caller.value, input.entry);
+      if (!found.ok) return found;
+      const row = found.value;
+      if (caller.value.trace !== null) {
+        recordChange(tx.sql, {
+          entry: row.id,
+          version: row.version,
+          ...caller.value.trace,
+          scope: row.scope,
+          owner: row.owner,
+          seq: row.seq,
+          before_text: row.text,
+          after_text: null,
+        });
+      }
+      const removed = tx.port(objectGraph).remove({
+        kind: "memory_entry",
+        id: row.id,
       });
-    }
-    const removed = tx.port(objectGraph).remove({
-      kind: "memory_entry",
-      id: row.id,
-    });
-    if (!removed.ok) return removed;
-    return ok({
-      entry: row.id as Id<"mem">,
-      bytes: scopeBytes(tx.sql, row),
-      limit: MEMORY_MAX_BYTES,
-    });
-  },
-};
+      if (!removed.ok) return removed;
+      return ok({
+        entry: row.id as Id<"mem">,
+        bytes: scopeBytes(tx.sql, row),
+        limit: MEMORY_MAX_BYTES,
+      });
+    },
+  };
 
-export const memoryCommands = { add, update, remove };
+  return { add, update, remove };
+}
+
+// 정의를 읽지 않는 시험용이다: 모든 agent가 쓴다.
+export const memoryCommands = createMemoryCommands(() => true);

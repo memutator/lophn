@@ -539,6 +539,7 @@ Never change an expense. Ask me first.`,
       runtime: "custom",
       description: "Reads the run queue and answers with what is stuck.",
       tools: ["file.read", "file.grep"],
+      memory_write: false,
       avatar: { kind: "character", shape: "capsule", color: "teal" },
       body: `Read the queue file the caller names and list the runs that
 have not moved. Answer in one short list.`,

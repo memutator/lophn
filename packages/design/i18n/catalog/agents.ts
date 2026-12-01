@@ -288,8 +288,9 @@ export const agents = {
     "{runtime} keeps its own memory. lophn memory has no effect on it.",
   "agents.notice.custom-instructions":
     "Custom doesn't read your global or workspace instructions. It gets only the instructions below.",
+  "agents.label.memory-write": "Let this agent write memory",
   "agents.notice.custom-memory":
-    "{picked, select, true {Custom reads only this agent's memory, not the global or workspace memory.} other {Custom reads only this agent's memory, not the global or workspace memory. It can write here only if you pick the agent.memory tool under Sees.}}",
+    "{writes, select, true {Custom reads only this agent's memory, not the global or workspace memory. It writes here with lophn agent memory.} other {Custom reads only this agent's memory, not the global or workspace memory. It cannot write here while this is off.}}",
   "agents.notice.memory-lophn":
     "lophn uses the workspace memory of {workspace}. Edit it on the Agents tab of that workspace.",
   "agents.notice.instructions-help-custom":

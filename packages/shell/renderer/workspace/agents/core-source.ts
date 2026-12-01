@@ -526,6 +526,7 @@ export function coreAgentsSource(
       definition:
         | (AgentDraft & {
             deployed_skills?: readonly unknown[];
+            memory_write?: boolean;
           })
         | null;
       effective: { model: { value: ModelChoice } | null };
@@ -540,6 +541,7 @@ export function coreAgentsSource(
         : { harnessConfig: definition.harness_config }),
       instructions: definition.body.trim() !== "",
       apps: definition.deployed_skills?.length ?? 0,
+      memoryWrite: definition.memory_write !== false,
       tools: definition.tools ?? [],
       ...(definition.permission_mode === undefined
         ? {}

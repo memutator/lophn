@@ -70,7 +70,7 @@ test("lophn의 내장 명령은 앱 목록을 읽지 않고 맨 위 도움말은
     return { entries: [], machines: [], unreachable: [] };
   });
   const run = (args: string[]) =>
-    tool.handler!({ args }, { kind: "project" } as never);
+    tool.handler!({ args }, { kind: "project", listed: [] } as never);
   await run(["job", "--help"]);
   await run(["job", "list", "--bogus"]);
   await run(["job", "list", "--on", "studio"]);

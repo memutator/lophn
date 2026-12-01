@@ -1,5 +1,5 @@
 id: gui-status-reset-time
-version: 0.23.239
+version: 0.23.240
 title: GUI 상태 화면에 사용 한도의 리셋 시각을 보인다
 modules: [packages/shell/renderer, packages/design]
 platform_note: none

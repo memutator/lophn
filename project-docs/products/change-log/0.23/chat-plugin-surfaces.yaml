@@ -1,5 +1,5 @@
 id: chat-plugin-surfaces
-version: 0.23.238
+version: 0.23.239
 title: 채팅 plugin slot과 첨부 source, 사이드 대화를 연다
 modules: [packages/protocol, packages/core/harness-gui, packages/core/plugins, packages/core/terminal-agents, packages/shell/renderer]
 platform_note: none

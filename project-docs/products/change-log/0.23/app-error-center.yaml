@@ -1,5 +1,5 @@
 id: app-error-center
-version: 0.23.233
+version: 0.23.234
 platform_note: none
 title: 앱 화면과 탭이 오류로 쓰러졌을 때 오류 칸을 가운데에 둔다
 modules: [packages/sdk, packages/shell/renderer]

@@ -238,6 +238,13 @@ export function turnRequestDecideHandler(deps: {
   };
 }
 
+// 사람이 없는 turn인가. 사람이 탭에서 친 harness turn은 ledger turn 행 없이 자격만 있어서(`member.ts`) 행이 없으면(not_found)
+// 사람이 있는 turn이다. ask 입구들(`ask` tool, `lophn ask question`, `lophn ask secret`)이 같이 쓴다.
+export function unattendedOf(mode: Result<TurnMode>): Result<boolean> {
+  if (mode.ok) return ok(mode.value === "unattended");
+  return mode.error.code === "not_found" ? ok(false) : mode;
+}
+
 // `ask` tool과 harness의 `lophn ask question`의 기다림 입구다. 사람 없는 turn(unattended)과 팀 자식의 질문을 여기서 한 번에 가른다:
 // 자식이면 mode와 permission_mode에 상관없이 부모에게 가고, 팀 밖이면 unattended turn만 묻지 않고 돌려준다.
 // harness의 명령은 session·turn·tool_call을 보내지 않는다: session·turn은 credential에서, tool_call은 여기서 만든다.
@@ -265,11 +272,10 @@ export function askWaitHandler(deps: {
     if (!own.ok) return own;
     const found = await deps.sessionOf(session);
     if (!found.ok) return found;
-    const mode = await deps.modeOf(turn);
-    // 사람이 탭에서 친 harness turn은 ledger turn 없이 자격만 있다(`member.ts`). 사람이 있는 turn이라 attended로 본다.
-    if (!mode.ok && mode.error.code !== "not_found") return mode;
+    const unattended = unattendedOf(await deps.modeOf(turn));
+    if (!unattended.ok) return unattended;
     const toParent = found.value.spawnedBy !== null;
-    if (!toParent && mode.ok && mode.value === "unattended") {
+    if (!toParent && unattended.value) {
       return ok({ outcome: "unattended" });
     }
     const tool_call = input.tool_call ?? deps.newToolCall();

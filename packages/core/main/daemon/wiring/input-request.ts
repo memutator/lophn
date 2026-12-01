@@ -24,6 +24,7 @@ import type { AuthenticatedContext } from "../../../../protocol/server/mod.ts";
 import { PROJECT_LAYER } from "../../../agent-workspaces/workspace/project-layer.ts";
 import { registeredMcpServers } from "../../../lophn-agent/extensions/mcp-snapshot.ts";
 import { readAgentMcp } from "./agent-mcp.ts";
+import { unattendedOf } from "./approvals.ts";
 import { createSecretSlots } from "./secret-slot.ts";
 import {
   loadSession,
@@ -250,9 +251,9 @@ export const inputRequestWiring: WiringFactory = () => {
         const input = inputRequestAsk.input.parse(body);
         const turn = who.conditions.turn ?? "";
         if (turn !== "") {
-          const mode = await modeOf(turn);
-          if (!mode.ok) return mode;
-          if (mode.value === "unattended") return ok({ unattended: true });
+          const unattended = unattendedOf(await modeOf(turn));
+          if (!unattended.ok) return unattended;
+          if (unattended.value) return ok({ unattended: true });
         }
         if (input.kind === "secret") {
           const row = ledgerSnapshot(ctx.ledgerPath, (lookup) =>

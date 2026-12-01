@@ -18,6 +18,7 @@ import { createApprovals } from "../../../approvals/mod.ts";
 import {
   askWaitHandler,
   recordGateRuns,
+  unattendedOf,
   toolGateHandler,
   turnRequestDecideHandler,
 } from "./approvals.ts";
@@ -201,6 +202,18 @@ test("harness의 ask는 credential의 session·turn으로 기다리고, 자식�
     conditions: {},
   } as AuthenticatedContext);
   assert.ok(!user.ok && user.error.code === "forbidden");
+});
+
+// `lophn ask secret`도 같은 규칙을 쓴다: 사람이 탭에서 친 turn은 turn 행이 없고 사람이 있는 turn이다.
+test("turn 행이 없는 turn은 사람이 있는 turn이고, 다른 읽기 오류는 그대로 간다", () => {
+  assert.deepStrictEqual(unattendedOf(ok("unattended")), ok(true));
+  assert.deepStrictEqual(unattendedOf(ok("attended")), ok(false));
+  assert.deepStrictEqual(
+    unattendedOf(err({ code: "not_found", message: "no such turn" })),
+    ok(false),
+  );
+  const failed = unattendedOf(err({ code: "unavailable", message: "x" }));
+  assert.ok(!failed.ok && failed.error.code === "unavailable");
 });
 
 test("toolGateHandler는 팀 자식이면 executionContext를 team_child와 toParent=true로 넘기고, 팀 밖이면 turn mode와 toParent=false로 넘긴다", async () => {

@@ -12,6 +12,7 @@ import { type KeyboardEvent, useState } from "react";
 import { settingsList } from "../../../../../protocol/config/file.ts";
 import { actionIcons, connectionFailedIcon } from "../../../icons/mod.ts";
 import { useCoreRead } from "../../connection/core-read.ts";
+import { useScopeMachineItem } from "../../machines/context.tsx";
 import { entriesOf as settingEntriesOf } from "../declared.ts";
 import type { SettingsPane } from "../model.ts";
 import styles from "../settings.module.css";
@@ -48,6 +49,7 @@ type Save = (change: SettingChange) => Promise<string | null>;
 
 export function GeneralPanel({ source, onPane }: GeneralPanelProps) {
   const { loaded, reload } = useCoreRead(settingsList, {});
+  const scopeMachine = useScopeMachineItem();
   const { prefs, set: setPrefs } = useShellPrefs();
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
 
@@ -98,46 +100,48 @@ export function GeneralPanel({ source, onPane }: GeneralPanelProps) {
           />
         </div>
       )}
-      <section className={styles.groupBlock}>
-        <h2 className={styles.groupTitle}>
-          {t("settings.heading.general-shell")}
-        </h2>
-        <ul className={styles.lines}>
-          <li className={styles.line} data-setting="shell.language">
-            <NamedControl
-              name={t("settings.shell-language.name")}
-              labelClass={styles.lineName}
-            >
-              {({ label, provide }) => (
-                <>
-                  <div className={styles.lineMain}>
-                    {label}
-                    <span className={styles.lineHelp}>
-                      {t("settings.shell-language.help")}
-                    </span>
-                  </div>
-                  <div className={styles.controlRow}>
-                    {provide(
-                      <Select
-                        options={[
-                          {
-                            value: "en",
-                            label: t("settings.label.language-en"),
-                          },
-                        ]}
-                        value={prefs.language}
-                        onValueChange={(next) =>
-                          setPrefs("language", next as ShellLanguage)
-                        }
-                      />,
-                    )}
-                  </div>
-                </>
-              )}
-            </NamedControl>
-          </li>
-        </ul>
-      </section>
+      {scopeMachine === null ? (
+        <section className={styles.groupBlock}>
+          <h2 className={styles.groupTitle}>
+            {t("settings.heading.general-shell")}
+          </h2>
+          <ul className={styles.lines}>
+            <li className={styles.line} data-setting="shell.language">
+              <NamedControl
+                name={t("settings.shell-language.name")}
+                labelClass={styles.lineName}
+              >
+                {({ label, provide }) => (
+                  <>
+                    <div className={styles.lineMain}>
+                      {label}
+                      <span className={styles.lineHelp}>
+                        {t("settings.shell-language.help")}
+                      </span>
+                    </div>
+                    <div className={styles.controlRow}>
+                      {provide(
+                        <Select
+                          options={[
+                            {
+                              value: "en",
+                              label: t("settings.label.language-en"),
+                            },
+                          ]}
+                          value={prefs.language}
+                          onValueChange={(next) =>
+                            setPrefs("language", next as ShellLanguage)
+                          }
+                        />,
+                      )}
+                    </div>
+                  </>
+                )}
+              </NamedControl>
+            </li>
+          </ul>
+        </section>
+      ) : null}
       <Loading
         loading={loaded.state === "loading"}
         placeholder={<Skeleton lines={5} />}

@@ -163,19 +163,32 @@ export function SettingsTabView({
             filteredGroups.map((group) => (
               <div key={group.id} className={styles.navGroup}>
                 <div className={styles.sectionHead}>{t(group.label)}</div>
-                {group.panes.map((entry) => (
-                  <button
-                    key={entry.id}
-                    type="button"
-                    className={styles.navRow}
-                    data-settings-pane={entry.id}
-                    aria-current={entry.id === settingsPane || undefined}
-                    onClick={() => setSettingsPane(entry.id)}
-                  >
-                    <Icon icon={entry.icon} pixels={16} />
-                    <span className={styles.rowLabel}>{t(entry.label)}</span>
-                  </button>
-                ))}
+                {group.panes.map((entry) => {
+                  const selected = entry.id === settingsPane;
+                  return (
+                    <div key={entry.id} className={styles.navItem}>
+                      <button
+                        type="button"
+                        className={styles.navRow}
+                        data-settings-pane={entry.id}
+                        aria-current={selected || undefined}
+                        onClick={() => setSettingsPane(entry.id)}
+                      >
+                        <Icon icon={entry.icon} pixels={16} />
+                        <span className={styles.rowLabel}>
+                          {t(entry.label)}
+                        </span>
+                      </button>
+                      {selected && outline.pane === entry.id ? (
+                        <SettingsOutline
+                          items={outline.items}
+                          activeKey={outline.activeKey}
+                          onSelect={outline.scrollTo}
+                        />
+                      ) : null}
+                    </div>
+                  );
+                })}
               </div>
             ))
           )}
@@ -183,11 +196,6 @@ export function SettingsTabView({
             <ThisComputerOnly onThisComputer={() => pickMachine(null)} />
           )}
         </div>
-        <SettingsOutline
-          items={outline.items}
-          activeKey={outline.activeKey}
-          onSelect={outline.scrollTo}
-        />
       </nav>
       <div className={styles.main}>
         {machine === null ? (

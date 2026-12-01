@@ -1,0 +1,14 @@
+id: settings-outline-under-pane
+version: 0.23.252
+platform_note: none
+title: "Settings 구역 목차를 선택한 항목 줄 바로 아래에 표시하고 원격 General에서 로컬 Language를 숨긴다"
+modules:
+  - packages/shell/renderer
+change: |
+  - **선택한 Settings 항목 줄 바로 아래에 구역 목차 배치(`settings-tab-view.tsx`, `settings-outline.tsx`, `settings-tab-view.module.css`)**: 왼쪽 sidebar 맨 아래에 따로 붙던 `On this page` 영역(`.outlineRail`)을 없애고, `.navList` 안에서 현재 선택된 항목 줄(`entry.id === settingsPane`) 바로 아래에 들여쓴 트리 목차(`.outlineSub` / `.outlineList`)를 그린다. `SettingsOutlineState`에 `pane`을 함께 담아 항목 전환 시 이전 항목의 목차가 잠시 비치는 현상을 막는다.
+  - **원격 기계 General에서 로컬 `Language` 숨김(`general-panel.tsx`)**: `shell.language`는 이 컴퓨터의 desktop shell 설정이므로 `useScopeMachineItem() === null`일 때만 `Interface` 구역을 그린다.
+why: |
+  구역 목차가 왼쪽 sidebar 맨 아래에 떨어져 있어 선택된 설정 항목과의 연결이 끊기고 중간에 큰 빈 공간이 생겼다. 선택한 항목 바로 아래에 들여써 표시해 탐색 흐름을 자연스럽게 맞춘다.
+decisions:
+  - text: "Settings 구역 목차는 sidebar 맨 아래 별도 구역이 아니라 왼쪽 목록에서 현재 선택한 항목 줄 바로 아래에 들여쓴 하위 목록으로 붙인다."
+    by: person

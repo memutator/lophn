@@ -1,6 +1,6 @@
-// Settings 왼쪽 sidebar 아래에 붙는 구역 목차(outline). 활성 항목 본문 안의 `h2` 제목을
-// DOM에서 자동으로 모아(비동기 로드는 MutationObserver로 따라간다) 스크롤에 맞춰 지금 보이는
-// 구역을 표시하고 누르면 그 구역으로 부드럽게 옮긴다. 구역이 둘 이상일 때만 그린다.
+// Settings 왼쪽 목록에서 고른 항목 줄 바로 아래에 붙는 구역 목차(outline).
+// 활성 항목 본문 안의 `h2` 제목을 DOM에서 자동으로 모아(비동기 로드는 MutationObserver로 따라간다)
+// 스크롤에 맞춰 지금 보이는 구역을 표시하고 누르면 그 구역으로 부드럽게 옮긴다. 구역이 둘 이상일 때만 그린다.
 import { t } from "@lophn/i18n";
 import { type RefObject, useCallback, useEffect, useState } from "react";
 
@@ -14,6 +14,7 @@ export interface OutlineEntry {
 }
 
 export interface SettingsOutlineState {
+  readonly pane: SettingsPane | null;
   readonly items: readonly OutlineEntry[];
   readonly activeKey: string | null;
   readonly scrollTo: (entry: OutlineEntry) => void;
@@ -22,6 +23,7 @@ export interface SettingsOutlineState {
 const noop = () => {};
 
 export const EMPTY_OUTLINE: SettingsOutlineState = {
+  pane: null,
   items: [],
   activeKey: null,
   scrollTo: noop,
@@ -100,13 +102,13 @@ export function useSettingsOutline(
   scrollRef: RefObject<HTMLElement | null>,
   columnRef: RefObject<HTMLDivElement | null>,
   pane: SettingsPane,
-): {
-  readonly items: readonly OutlineEntry[];
-  readonly activeKey: string | null;
-  readonly scrollTo: (entry: OutlineEntry) => void;
-} {
-  const [items, setItems] = useState<readonly OutlineEntry[]>([]);
+): SettingsOutlineState {
+  const [collected, setCollected] = useState<{
+    readonly pane: SettingsPane;
+    readonly items: readonly OutlineEntry[];
+  }>({ pane, items: [] });
   const [activeKey, setActiveKey] = useState<string | null>(null);
+  const items = collected.pane === pane ? collected.items : [];
 
   // 항목을 바꾸면 맨 위로 돌아간다.
   useEffect(() => {
@@ -119,7 +121,11 @@ export function useSettingsOutline(
     if (column === null) return;
     const sync = () => {
       const next = collectHeadings(column);
-      setItems((prev) => (sameEntries(prev, next) ? prev : next));
+      setCollected((prev) =>
+        prev.pane === pane && sameEntries(prev.items, next)
+          ? prev
+          : { pane, items: next },
+      );
     };
     sync();
     if (typeof MutationObserver === "undefined") return;
@@ -180,7 +186,7 @@ export function useSettingsOutline(
     [scrollRef],
   );
 
-  return { items, activeKey, scrollTo };
+  return { pane, items, activeKey, scrollTo };
 }
 
 export function SettingsOutline({
@@ -195,24 +201,21 @@ export function SettingsOutline({
   if (items.length < 2) return null;
   const label = t("settings.label.outline");
   return (
-    <aside className={styles.outlineRail} data-settings-outline="">
-      <nav aria-label={label}>
-        <div className={styles.outlineTitle}>{label}</div>
-        <ul className={styles.outlineList}>
-          {items.map((item) => (
-            <li key={item.key}>
-              <button
-                type="button"
-                className={styles.outlineItem}
-                aria-current={item.key === activeKey ? "location" : undefined}
-                onClick={() => onSelect(item)}
-              >
-                {item.label}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </nav>
-    </aside>
+    <div className={styles.outlineSub} data-settings-outline="">
+      <ul className={styles.outlineList} aria-label={label}>
+        {items.map((item) => (
+          <li key={item.key}>
+            <button
+              type="button"
+              className={styles.outlineItem}
+              aria-current={item.key === activeKey ? "location" : undefined}
+              onClick={() => onSelect(item)}
+            >
+              {item.label}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

@@ -125,7 +125,7 @@ export function SettingsScreen({
   onOutlineRef.current = onOutline;
   useEffect(() => {
     onOutlineRef.current?.(outline);
-  }, [outline.items, outline.activeKey, outline.scrollTo]);
+  }, [outline.pane, outline.items, outline.activeKey, outline.scrollTo]);
   useEffect(() => () => onOutlineRef.current?.(EMPTY_OUTLINE), []);
   const body = bodyOf();
   return (

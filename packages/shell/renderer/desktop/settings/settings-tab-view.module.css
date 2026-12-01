@@ -95,6 +95,11 @@
   gap: var(--space-1);
 }
 
+.navItem {
+  display: flex;
+  flex-direction: column;
+}
+
 .sectionHead {
   display: flex;
   align-items: center;
@@ -169,32 +174,16 @@
   line-height: var(--type-small-line);
 }
 
-/* 왼쪽 sidebar 아래에 붙는 구역 목차. */
-.outlineRail {
-  box-sizing: border-box;
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  max-height: calc(var(--space-12) * 3 + var(--space-8));
-  margin-top: var(--space-3);
-  padding: var(--space-4) var(--space-1) var(--space-1);
-  border-top: var(--border-width) solid var(--color-border-subtle);
-  overflow-y: auto;
-}
-
-.outlineTitle {
-  margin: var(--space-0) var(--space-0) var(--space-2);
-  padding-inline-start: var(--space-2);
-  color: var(--color-text-muted);
-  font-size: var(--type-caption-size);
-  line-height: var(--type-caption-line);
-  font-weight: var(--font-weight-medium);
+/* 고른 항목 줄 바로 아래에 들여써 붙는 구역 목차. */
+.outlineSub {
+  padding: var(--space-1) var(--space-0) var(--space-2);
 }
 
 .outlineList {
   display: flex;
   flex-direction: column;
-  margin: var(--space-0) var(--space-0) var(--space-0) var(--space-2);
+  margin: var(--space-0) var(--space-0) var(--space-0)
+    calc(var(--space-3) + var(--space-4));
   padding: var(--space-0);
   list-style: none;
   border-inline-start: var(--border-width) solid var(--color-border-subtle);
@@ -204,7 +193,7 @@
   display: block;
   width: 100%;
   margin-inline-start: calc(-1 * var(--border-width));
-  padding: var(--space-1) var(--space-3);
+  padding: var(--space-1) var(--space-3) var(--space-1) var(--space-5);
   border: none;
   border-inline-start: var(--tree-marker) solid transparent;
   border-radius: var(--space-0) var(--radius-xs) var(--radius-xs) var(--space-0);
@@ -214,6 +203,9 @@
   font-size: var(--type-caption-size);
   line-height: var(--type-caption-line);
   text-align: start;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   cursor: pointer;
   transition:
     color var(--motion-duration-short) var(--motion-ease),

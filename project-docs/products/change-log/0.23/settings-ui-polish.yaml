@@ -1,5 +1,5 @@
 id: settings-ui-polish
-version: 0.23.253
+version: 0.23.255
 platform_note: none
 title: "Settings Plugins 간격·오래된 contract 실패 표시, Coding agents 드롭다운 폭, Project Commands 체크박스 배치를 바로잡는다"
 modules:

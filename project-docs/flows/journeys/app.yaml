@@ -11,7 +11,7 @@ journeys:
       - {do: "home lophn이 new-app 지침을 읽는다", flow: skill-new-app:loaded}
       - {do: "home lophn이 기존 앱의 공개 command 목록을 보고 고치기나 재사용으로 되는지 견준다", flow: app-declaration-read:ok}
       - {do: "재사용할 command를 쓰는 다른 앱과 project가 있는지 사용 관계를 본다", flow: app-usage-read:listed}
-      - {do: "재사용과 새 앱 가운데 무엇으로 할지 사람에게 묻는다", screen: new-agent-question, flow: ask-wait:submitted}
+      - {do: "재사용과 새 앱 가운데 무엇으로 할지 사람에게 묻는다", screen: new-agent-question, flow: tool-ask:submitted}
       - {do: "사람이 질문에 답한다", screen: new-agent-question, flow: ask-answer:answered}
       - {do: "새 앱이면 home lophn이 앱을 등록한다. project는 고르지 않는다", flow: app-create:linked}
       - {do: "앱 workspace에 lophn session을 열어 설계와 짓기를 맡긴다(spawn)", flow: spawn:spawned}
@@ -365,7 +365,7 @@ journeys:
     steps:
       - {do: "공개 command를 지우는 release를 준비한다. 결과에 지우는 command가 실린다", flow: release-prepare:prepared}
       - {do: "그 command를 쓰는 그릇의 lophn session을 열어 알린다(spawn)", flow: spawn:spawned}
-      - {do: "지워도 되는지 사람에게 묻는다", flow: ask-wait:submitted}
+      - {do: "지워도 되는지 사람에게 묻는다", flow: tool-ask:submitted}
       - {do: "사람이 질문 카드에서 답한다", screen: new-agent-question, flow: ask-answer:answered}
       - {do: "허락되면 release를 활성화한다", flow: release-activate:active}
     gaps:

@@ -337,8 +337,8 @@ components:
     path: project-docs/architecture/agent-definition.md
     change_reasons:
       boundaries: [agent-workspaces, agent-tools, run-loop, models, agent-tool-spi]
-      paths: [packages/protocol/lophn-agent/workspaces.ts, packages/protocol/lophn-agent/memory.ts, packages/core/agent-workspaces/workspace/data-folder.ts, packages/core/lophn-agent/agents/layers.ts, packages/core/lophn-agent/memory/]
-      note: lophn id 규칙, Home 그릇 자리(`<data>/home/`), memory 항목 표(`packages/core/lophn-agent/memory/`, ledger `memory_entries`)와 `lophn agent memory` 명령이 바뀔 때.
+      paths: [packages/protocol/lophn-agent/workspaces.ts, packages/protocol/lophn-agent/memory.ts, packages/core/agent-workspaces/workspace/data-folder.ts, packages/core/lophn-agent/agents/layers.ts, packages/core/lophn-agent/memory/, packages/core/lophn-agent/tools/memory/, packages/core/lophn-agent/tools/bundles/memory.ts]
+      note: lophn id 규칙, Home 그릇 자리(`<data>/home/`), memory 항목 표(`packages/core/lophn-agent/memory/`, ledger `memory_entries`)와 `agent.memory` tool이 바뀔 때.
 
   - id: architecture-coding-agent
     kind: doc

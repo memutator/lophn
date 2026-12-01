@@ -127,12 +127,9 @@ function askWith(
       tool_call: "tcl_0000000000000000000000000a",
       questions: QUESTIONS,
     });
-  // `lophn ask question`은 session·turn 없이 questions만 보낸다. lophn agent는 자기 tool call id를 더 싣고, harness는 싣지 않는다.
-  const runBare = (who = credential(SES, TRN), tool_call?: string) =>
-    handler(who, {
-      ...(tool_call === undefined ? {} : { tool_call }),
-      questions: QUESTIONS,
-    });
+  // harness의 `lophn ask question`은 session·turn·tool_call 없이 questions만 보낸다.
+  const runBare = (who = credential(SES, TRN)) =>
+    handler(who, { questions: QUESTIONS });
   return { asked, calls, run, runBare };
 }
 
@@ -169,7 +166,7 @@ test("팀 자식의 ask는 mode와 permissionMode에 상관없이 부모에게 �
   }
 });
 
-test("`lophn ask question`은 credential의 session·turn으로 기다리고, 자식이면 부모에게 가고, 사람 없는 turn이면 기다리지 않는다", async () => {
+test("harness의 ask는 credential의 session·turn으로 기다리고, 자식이면 부모에게 가고, 사람 없는 turn이면 기다리지 않는다", async () => {
   const child = askWith(
     { spawnedBy: "ses_parent", permissionMode: "workspace" },
     "unattended",
@@ -178,18 +175,6 @@ test("`lophn ask question`은 credential의 session·turn으로 기다리고, �
   assert.deepStrictEqual(child.asked, [true]);
   assert.deepStrictEqual(child.calls, [
     { session: SES, turn: TRN, tool_call: "tcl_0000000000000000000000000b" },
-  ]);
-  // lophn agent의 호출은 자기 tool call id로 기다린다(질문 카드가 그 줄에 붙는다).
-  const agentCall = askWith(
-    { spawnedBy: null, permissionMode: "workspace" },
-    "attended",
-  );
-  await agentCall.runBare(
-    credential(SES, TRN),
-    "tcl_0000000000000000000000000c",
-  );
-  assert.deepStrictEqual(agentCall.calls, [
-    { session: SES, turn: TRN, tool_call: "tcl_0000000000000000000000000c" },
   ]);
   const alone = askWith(
     { spawnedBy: null, permissionMode: "workspace" },

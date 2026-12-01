@@ -1792,7 +1792,7 @@ flows:
     docs: [architecture/agent-definition.md, architecture/coding-agent.md]
 
   - id: skill-lophn-screens
-    title: agent가 lophn-screens skill을 읽는다(coding agent는 배포로 받은 사본)
+    title: coding agent가 배포로 받은 lophn-screens skill을 읽는다
     actor: agent
     entries: [skill:lophn-screens]
     uses: [route:coding_agents/builtin_skills]
@@ -1800,7 +1800,7 @@ flows:
     code: [packages/core/agent-workspaces/skills/lophn-screens/, packages/core/main/daemon/wiring/skill-deploy.ts]
     steps:
       - 사람이 이 내장 skill을 harness에 배포하면(lophn skill deploy lophn lophn-screens --to harness:<id> 또는 Settings) coding agent의 skill 폴더에 사본이 놓이고 agent가 거기서 읽는다. 내용은 화면(ui show·update)과 A2UI catalog 설명(catalog.md는 코드가 만든 사본)이다
-      - lophn agent도 home·project·app 어느 workspace에서나 이 skill을 `skill.read`로 읽는다(coding agent와 같은 skill이다)
+      - lophn agent는 어느 workspace에서도 이 skill을 보지 않는다(화면은 prompt(UI_SURFACE_INSTRUCTIONS)가 이미 가르친다)
     outcomes:
       - id: copied
         observe: ["disk:<harness skill 폴더>"]
@@ -1812,7 +1812,7 @@ flows:
     docs: [architecture/coding-agent.md]
 
   - id: skill-lophn-apps
-    title: agent가 lophn-apps skill을 읽는다(coding agent는 배포로 받은 사본)
+    title: coding agent가 배포로 받은 lophn-apps skill을 읽는다
     actor: agent
     entries: [skill:lophn-apps]
     uses: [route:coding_agents/builtin_skills]
@@ -1820,7 +1820,7 @@ flows:
     code: [packages/core/agent-workspaces/skills/lophn-apps/, packages/core/main/daemon/wiring/skill-deploy.ts]
     steps:
       - 사람이 이 내장 skill을 harness에 배포하면(lophn skill deploy lophn lophn-apps --to harness:<id> 또는 Settings) coding agent의 skill 폴더에 사본이 놓이고 agent가 거기서 읽는다. 내용은 앱(app tools, 앱 command 부르기, 앱 preview)이다
-      - lophn agent도 home·project·app 어느 workspace에서나 이 skill을 `skill.read`로 읽는다(coding agent와 같은 skill이다)
+      - lophn agent는 어느 workspace에서도 이 skill을 보지 않는다(앱 규칙은 prompt와 앱 tool이 이미 가르친다)
     outcomes:
       - id: copied
         observe: ["disk:<harness skill 폴더>"]
@@ -1832,7 +1832,7 @@ flows:
     docs: [architecture/coding-agent.md]
 
   - id: skill-lophn-memory
-    title: agent가 lophn-memory skill을 읽는다(coding agent는 배포로 받은 사본)
+    title: coding agent가 배포로 받은 lophn-memory skill을 읽는다
     actor: agent
     entries: [skill:lophn-memory]
     uses: [route:coding_agents/builtin_skills]
@@ -1840,7 +1840,7 @@ flows:
     code: [packages/core/agent-workspaces/skills/lophn-memory/, packages/core/main/daemon/wiring/skill-deploy.ts]
     steps:
       - 사람이 이 내장 skill을 harness에 배포하면(lophn skill deploy lophn lophn-memory --to harness:<id> 또는 Settings) coding agent의 skill 폴더에 사본이 놓이고 agent가 거기서 읽는다. 내용은 memory 쓰기(lophn agent memory add·update·remove)이다
-      - lophn agent도 home·project·app 어느 workspace에서나 이 skill을 `skill.read`로 읽는다(같은 명령을 쓴다)
+      - lophn agent는 어느 workspace에서도 이 skill을 보지 않는다(lophn agent는 native tool agent.memory를 쓴다)
     outcomes:
       - id: copied
         observe: ["disk:<harness skill 폴더>"]
@@ -1978,7 +1978,7 @@ flows:
     boundary: [agents, agent-sessions, core-api]
     code: [packages/core/lophn-agent/memory/reads.ts, packages/core/lophn-agent/memory/store.ts]
     steps:
-      - "session 첫 turn에 runtime이 machine 자격으로 범위(global, workspace, agent)마다 읽고, 사람(Memory 화면)이 범위를 골라 읽는다. agent(`lophn agent memory`)는 쓸 항목 id를 보려고 읽는다: 입력의 범위가 아니라 부른 session의 agent가 정한 범위(memory-write와 같다)를 읽는다"
+      - "session 첫 turn에 runtime이 machine 자격으로 범위(global, workspace, agent)마다 읽고, 사람(Memory 화면)이 범위를 골라 읽는다. harness agent(`lophn agent memory`)는 쓸 항목 id를 보려고 읽는다: 입력의 범위가 아니라 부른 session의 agent가 정한 범위(memory-write와 같다)를 읽는다"
       - "범위의 항목(글, 쓴 때, 쓴 session, 가리키는 object 목록)을 seq 순으로, 글 byte 합과 한도(8 KiB)와 함께 준다"
     outcomes:
       - id: listed
@@ -1997,12 +1997,12 @@ flows:
     actor: agent
     entries: [route:memory/add, route:memory/update, route:memory/remove]
     boundary: [agents, agent-sessions, core-api]
-    code: [packages/cli/commands/agent-memory.ts, packages/core/lophn-agent/memory/commands.ts, packages/core/lophn-agent/memory/store.ts, packages/core/lophn-agent/memory/objects.ts]
+    code: [packages/core/lophn-agent/memory/commands.ts, packages/core/lophn-agent/memory/store.ts, packages/core/lophn-agent/memory/objects.ts]
     steps:
-      - "lophn agent와 harness agent는 같은 `lophn agent memory add|update|remove`(자격이 묶인 session·turn)로, 사람은 범위를 골라 부른다. agent는 부른 session의 agent가 범위를 정하고(Home lophn은 global, project·앱 lophn은 그 workspace, 내장 coding agent는 session의 workspace이고 없으면 global, 사람이 만든 agent는 자기 agent) scope를 주면 invalid_input이다. 사람은 scope가 꼭 있어야 하고 그 범위의 주인 object(workspace, agent)가 있어야 하며 어느 범위든 쓴다"
+      - "lophn agent는 agent.memory tool(tool-agent-memory)로, harness agent는 `lophn agent memory add|update|remove`(자격이 묶인 session·turn)로, 사람은 범위를 골라 부른다. agent는 부른 session의 agent가 범위를 정하고(Home lophn은 global, project·앱 lophn은 그 workspace, 내장 coding agent는 session의 workspace이고 없으면 global, 사람이 만든 agent는 자기 agent) scope를 주면 invalid_input이다. 사람은 scope가 꼭 있어야 하고 그 범위의 주인 object(workspace, agent)가 있어야 하며 어느 범위든 쓴다"
       - "update·remove는 없는 항목이면 not_found, agent가 다른 범위의 항목을 만지면 forbidden이다"
       - "글 안의 app·project·agent id마다 그 object가 있어야 한다. 쓴 뒤 범위의 글 byte 합이 8 KiB를 넘으면 지금 크기와 함께 거절한다"
-      - "tool_call을 보낸 쓰기(lophn agent의 `lophn` tool이 그 tool call id를 싣는다)는 그 tool call이 그 session의 도는 turn의 것이어야 한다. tool_call이 없는 쓰기(harness)는 자격의 turn이 그 session의 도는 turn이어야 하고 아니면 forbidden이다"
+      - "tool_call을 보낸 쓰기(lophn agent)는 그 tool call이 그 session의 도는 turn의 것이어야 한다. tool_call이 없는 쓰기(harness)는 자격의 turn이 그 session의 도는 turn이어야 하고 아니면 forbidden이다"
       - "항목과 가리키는 object 목록(글에서 다시 만든다)을 쓴다. lophn agent의 쓰기만 session·turn·tool call과 전·후 글을 이력으로 남긴다(harness의 쓰기는 항목의 session만 남기고 되돌릴 이력이 없다). remove는 object graph(`memory_entry` 지우기)로 항목과 ref 행을 지운다"
     outcomes:
       - id: written

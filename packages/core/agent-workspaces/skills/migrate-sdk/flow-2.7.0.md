@@ -9,9 +9,9 @@ Nothing in the flow SDK changed. What changed is the instructions lophn gives it
 
 Do not repeat in a flow prompt, a workflow description or an agent definition what these skills now teach; point to them instead.
 
-- `lophn-agent-protocol` is the base: the `<lophn-call>`, `<lophn-reply>` and `<lophn-run>` tags, the result of a call (your final message of the turn; `lophn result --refs --data` attach files and data), `spawn`, `message`, `resume`, asking (`lophn ask question`, the same command for a lophn agent and a coding agent; `lophn ask answer` answers a child), waiting (`wake`, `monitor`), `session list`, and the contacts file `.lophn/contacts.md` that lophn writes in project folders, lophn worktrees and app source folders.
+- `lophn-agent-protocol` is the base: the `<lophn-call>`, `<lophn-reply>` and `<lophn-run>` tags, the result of a call (your final message of the turn; `lophn result --refs --data` attach files and data), `spawn`, `message`, `resume`, asking (`lophn ask question` is for coding agents and `lophn ask answer` answers a child; a lophn agent uses its own `ask` tool), waiting (`wake`, `monitor`), `session list`, and the contacts file `.lophn/contacts.md` that lophn writes in project folders, lophn worktrees and app source folders.
 - `lophn-team` (who you can reach, team size and depth, `peer` or `stage`, reuse or new, `session end`, reaching another workspace's lophn) and `lophn-workflow` (the task you receive in a run: `lophn result --next`, `lophn workflow add`, `lophn workflow cancel`) sit on top of the base and do not repeat it. The workspace prompt only says to read them.
-- Topic skills: `lophn-computers`, `lophn-browser`, `lophn-terminal`, `lophn-screens`, `lophn-apps`, `lophn-automation`, `lophn-project`, `lophn-memory`. A lophn agent and a coding agent both write memory with `lophn agent memory add|update|remove|list`. The `ask` and `agent.memory` tools are gone: ask with `lophn ask question` and write memory with `lophn agent memory` (a custom agent that listed `ask` or `agent.memory` in its tools loses them from its list; it still has the `lophn` tool). `lophn-screens`, `lophn-apps` and `lophn-memory` are now in the skill list of a lophn agent like the other topic skills.
+- Topic skills: `lophn-computers`, `lophn-browser`, `lophn-terminal`, `lophn-screens`, `lophn-apps`, `lophn-automation`, `lophn-project`, `lophn-memory`. `lophn agent memory add|update|remove|list` is the command line for coding agents; a lophn agent keeps using its `agent.memory` tool.
 - Skill support files sit flat next to `SKILL.md`; a skill does not read subfolders.
 - `deploy-skill`: a coding agent place is `--to harness:<id>[@user|@project:<name>][#all|#default|#<account>]` (a bare `harness` is gone), with a "Coding agents" section that sends you to the per-harness file `harness-<id>.md` (read it with `skill.read {name: "deploy-skill", path: "harness-<id>.md"}`) and the rules a skill follows to work in most coding agents, and lophn's own skills deploy with the app slug `lophn`. A coding agent whose lophn hook is installed starts with `lophn-agent-protocol` and `lophn-team`.
 - `write-workflow` no longer repeats what a task does while a run goes; that is `lophn-workflow`.
@@ -138,42 +138,4 @@ Do not repeat in a flow prompt, a workflow description or an agent definition wh
 -- `harness` is different: the skill is written into the person's own coding
 +- `harness:<id>` is different: the skill is written into the person's own coding
    agents, which have a shell and no approval step, so the person always gets a
-# migrate-sdk skill
-@@ -36,3 +36,3 @@ this file.
-    `key`, handling `SoftOutput`, and applying any `## Instruction diff` habits).
--   Clean up obsolete workarounds by ownership: edit your memory (`agent.memory`)
-+   Clean up obsolete workarounds by ownership: edit your memory (`lophn agent memory`)
-    and generated project skills directly and report what changed; propose edits
-@@ -147,4 +147,4 @@ change what the app does, first look in your Memory for what the person already
- decided about it. If they settled it, follow that and say only that you did. If
--not, stop and ask the person (`ask`); do not guess. When they answer, write the
--decision in your Memory with `agent.memory`.
-+not, stop and ask the person (`lophn ask question`); do not guess. When they answer, write the
-+decision in your Memory with `lophn agent memory`.
- 
-@@ -156,6 +156,6 @@ Do this after the migration is released and working, as a separate change. Each
- item is a proposal the person picked from a short description, not a finished
--spec: confirm what they want in this app's conversation (`ask` for the open
-+spec: confirm what they want in this app's conversation (`lophn ask question` for the open
- choices, such as the threshold or whether it is persistent; skip a choice your
- Memory already holds, follow it, and write each new answer there with
--`agent.memory`), design it with the `design-app` skill, read the notes of the
-+`lophn agent memory`), design it with the `design-app` skill, read the notes of the
- version that adds it for the exact API, then implement, check, preview and
-@@ -167,3 +167,3 @@ keep: it goes in your Memory as above, not in the report.
- When cleaning up stale workarounds from earlier SDK versions: edit your memory
--(`agent.memory`) and generated app skills directly and report what changed;
-+(`lophn agent memory`) and generated app skills directly and report what changed;
- update app-scoped `runtime: custom` agents with `agent.update` if needed; for
-# lophn-memory skill
-@@ -9,4 +9,2 @@ lophn keeps notes for you: the notes of the workspace you work in, or of the age
- 
--A lophn agent writes memory with its own `agent.memory` tool. This skill is for a coding agent that lophn runs: it writes the same notes with the command line.
--
- ```
-@@ -18,3 +16,3 @@ lophn agent memory remove <entry>
- 
--- `lophn agent memory` lists the notes (id, text, when, session) with the total bytes and the limit. A coding agent that lophn runs writes to the memory of its workspace, or of the agent it runs as, whatever flags you give.
-+- `lophn agent memory` lists the notes (id, text, when, session) with the total bytes and the limit. An agent that lophn runs writes to the memory of its workspace, or of the agent it runs as, whatever flags you give.
- - Write what a later session needs and cannot read from the files: what the person prefers, a decision and why, a term. Keep each note short; the total is limited (see the bytes in the result).
 ```

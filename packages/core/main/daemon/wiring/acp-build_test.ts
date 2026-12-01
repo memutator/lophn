@@ -413,8 +413,8 @@ test("tool의 종류는 시작 때부터 있고 실패해도 지킨다", async (
   assert.equal(sent.state, "denied");
   assert.ok(sent.detail.kind === "call" && sent.detail.call === null);
 
-  // 질문은 실제 core도 도는 `ask question`에 question을 단다(fake scene과 같다).
-  const ask = await run("ask.question", "ok");
+  // 질문은 실제 core도 도는 ask에 question을 단다(fake scene과 같다).
+  const ask = await run("ask", "ok");
   const asked = ask.started[0];
   assert.ok(asked?.type === "tool_started");
   assert.equal(asked.item.detail.kind, "question");

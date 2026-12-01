@@ -5,7 +5,7 @@ description: Use when you consider handing work to another lophn agent or coding
 
 # lophn team
 
-The rules on top of the call base (`lophn-agent-protocol`): who is in your team and when to hand work on. How a call, a result, asking and waiting work is in the base skill; this one does not repeat it.
+The rules on top of the call base (`lophn-agent-protocol`): who is in your team and when to hand work on. How a call, a result, `ask` and waiting work is in the base skill; this one does not repeat it.
 
 ## Who you can reach
 
@@ -25,7 +25,7 @@ You can reach your parent, your children and your siblings (same parent). You ca
 - A dead child of yours that should continue: `resume` it. Your parent, a sibling or a session a person opened answers `forbidden`: spawn a new one. A live session answers `conflict`: `message` it. A session on another computer cannot be resumed. `message` to a dead session answers `conflict`.
 - Mid-way notes (progress, a finding the other side needs now) to your parent or a sibling are `message`, not your final message. The final message of a turn you were given is the result and returns to your parent by itself: never spawn or message just to report a result upward.
 - A child that does not need to exist any more: `lophn session end <session>` ends a child of yours and everything under it. You can end only your own children, not your parent or siblings.
-- A child does the work itself; if it is unsure or needs approval, it uses `lophn ask question`, and the question comes to you (answer with `lophn ask answer`).
+- A child does the work itself; if it is unsure or needs approval, it uses `ask`, and the question comes to you (answer with `lophn ask answer`).
 
 ## Reaching another workspace's lophn
 

@@ -8,7 +8,12 @@ import type {
 } from "../../../protocol/lophn-agent/workspaces.ts";
 import type { ResultSpill } from "./spill.ts";
 import type { CoreCall } from "../run-loop/core-call.ts";
-import type { WorkspaceScope, SkillReader, ToolGatePort } from "./ports.ts";
+import type {
+  WorkspaceScope,
+  QuestionWait,
+  SkillReader,
+  ToolGatePort,
+} from "./ports.ts";
 import type { ToolDefinition } from "./registry.ts";
 
 // tool handler에 넘기는 실행 맥락이다. turn마다 하나 만든다.
@@ -22,7 +27,7 @@ export type ToolContext = {
   agent: AgentId;
   // 이 session의 workspace 종류다. home이면 workspace가 null이다.
   kind: WorkspaceKind;
-  // 이 turn의 mode. 시작 때 정해 turn 동안 같다.
+  // 이 turn의 mode. 시작 때 정해 turn 동안 같다. ask가 사람 없음을 안다.
   // Gate 판정은 core가 turn 행에서 읽는다.
   mode: TurnMode;
   workspace: Workspace | null;
@@ -32,6 +37,7 @@ export type ToolContext = {
   core: CoreCall;
   // Gate가 걸리는 tool만 executeToolCall이 부른다. 판정, 사람에게 묻기, 기다리기를 core가 한 번에 한다.
   gate: ToolGatePort;
+  questions: QuestionWait;
   scope: WorkspaceScope;
   skills: SkillReader;
   clock: Clock;

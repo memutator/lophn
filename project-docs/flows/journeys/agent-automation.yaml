@@ -421,7 +421,7 @@ journeys:
       - {do: "팀원이 ask tool로 질문 묶음을 올린다", flow: team-ask-open:ok}
       - {do: "부모가 lophn ask answer --body로 답한다", screen: new-agent-call-open, flow: parent-ask-answer:ask-answered}
       - {do: "질문 대기가 부모의 답으로 풀린다", flow: team-child-question-to-parent:parent-reply}
-      - {do: "팀원의 `ask question`이 부모의 답을 결과로 받는다", flow: ask-wait:parent-reply}
+      - {do: "팀원의 ask tool이 부모의 답을 결과로 받는다", flow: tool-ask:parent-reply}
 
   - id: team-child-question-human-takes-over
     title: "팀원의 질문에 사람이 메시지로 답하면 부모에게 간 call이 취소된다"
@@ -433,7 +433,7 @@ journeys:
       - {do: "팀원 session에 답을 메시지로 보낸다", screen: new-agent-question-ended, flow: session-steer:ok}
       - {do: "질문이 사람 메시지로 풀린다", flow: team-child-question-to-parent:human-message}
       - {do: "부모에게 간 질문 call을 취소한다", flow: team-ask-withdraw:ok}
-      - {do: "팀원의 `ask question`이 사람 메시지를 결과로 받는다", flow: ask-wait:human-message}
+      - {do: "팀원의 ask tool이 사람 메시지를 결과로 받는다", flow: tool-ask:human-message}
 
   - id: team-child-question-parent-gone
     title: "부모가 답 없이 archive되면 팀원의 질문은 취소로 풀린다"
@@ -444,7 +444,7 @@ journeys:
       - {do: "팀원이 ask tool로 질문 묶음을 올린다", flow: team-ask-open:ok}
       - {do: "사람이 부모 session을 archive한다", flow: session-archive:ok}
       - {do: "질문 대기가 부모 없이 취소로 풀린다", flow: team-child-question-to-parent:cancelled-parent-gone}
-      - {do: "팀원의 `ask question`이 취소를 결과로 받는다", flow: ask-wait:cancelled}
+      - {do: "팀원의 ask tool이 취소를 결과로 받는다", flow: tool-ask:cancelled}
 
   # ---- ask (사람에게 질문) ----
 
@@ -457,7 +457,7 @@ journeys:
       - {do: "agent가 ask tool로 질문 묶음을 올린다", screen: new-agent-question, flow: ask-read:open}
       - {do: "사람이 질문 순서대로 답한다", screen: new-agent-question-answered, flow: ask-answer:answered}
       - {do: "질문 대기가 답으로 풀린다", flow: ask-wait:submitted}
-      - {do: "agent가 답을 tool 결과로 받는다", flow: ask-wait:submitted}
+      - {do: "agent가 답을 tool 결과로 받는다", flow: tool-ask:submitted}
 
   - id: agent-ask-ended-by-message
     title: "질문 카드 대신 메시지를 보내면 질문이 풀린다"
@@ -468,7 +468,7 @@ journeys:
       - {do: "agent가 ask tool로 질문 묶음을 올린다", screen: new-agent-question, flow: ask-read:open}
       - {do: "카드 대신 session에 메시지를 보낸다", screen: new-agent-question-ended, flow: session-steer:ok}
       - {do: "질문 대기가 사람 메시지로 풀린다", flow: ask-wait:human-message}
-      - {do: "agent가 사람 메시지를 tool 결과로 받는다", flow: ask-wait:human-message}
+      - {do: "agent가 사람 메시지를 tool 결과로 받는다", flow: tool-ask:human-message}
 
   # ---- 승인 (shell 규칙 ask, 사람이 결정) ----
 
@@ -968,7 +968,7 @@ journeys:
     steps:
       - {do: "입력을 사람 없는 run으로 시작한다", flow: run-agent-start:running}
       - {do: "agent가 ask를 부르지만 묻지 않고 unattended를 받는다", flow: ask-unattended-returns:unattended}
-      - {do: "agent가 unattended 결과를 tool 결과로 받는다", flow: ask-wait:unattended}
+      - {do: "agent가 unattended 결과를 tool 결과로 받는다", flow: tool-ask:unattended}
       - {do: "agent가 일을 끝내고 run이 done으로 닫힌다", flow: run-agent-end:done}
 
   - id: run-session-archived

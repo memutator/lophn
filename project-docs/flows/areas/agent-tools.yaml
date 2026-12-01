@@ -485,6 +485,100 @@ flows:
     unclear:
       - "판을 만드는 core 읽기 셋(settings/list, projects/get·apps/get, apps/skills)은 실패를 빈 값으로 삼킨다. 전역 설정 읽기가 실패하면 등록 폴더 skill이 빠지고 끈 목록이 비어 끈 skill이 켜져 보일 수 있다. 이것이 의도인지 정해야 한다"
 
+  - id: tool-agent-memory
+    title: "agent가 자기 memory에 항목을 더하거나 고치거나 지운다"
+    actor: agent
+    entries: [tool:agent.memory]
+    uses: [route:memory/add, route:memory/update, route:memory/remove]
+    boundary: [agent-tools, agent-workspaces, agent-sessions]
+    code:
+      - packages/core/lophn-agent/tools/memory/edit.ts
+      - packages/core/lophn-agent/tools/bundles/memory.ts
+      - packages/core/lophn-agent/memory/commands.ts
+    steps:
+      - "입력은 action(add, update, remove)과 항목 id(entry), text뿐이다. 범위를 고르는 칸이 없다. add는 text만, update는 entry와 text, remove는 entry만 받고 모자라거나 남으면 invalid_input이다"
+      - "tool은 action에 맞는 memory route(add, update, remove)를 부르며 자기 tool call id를 싣는다. core가 부른 session의 agent로 범위를 정한다: Home lophn은 global, project·앱 lophn은 그 workspace, 사람이 만든 agent는 자기 agent다. 그 밖의 agent는 forbidden이다"
+      - "tool call이 그 session의 도는 turn의 것이 아니면 invalid_input이다. update·remove는 없는 항목이면 not_found, 다른 범위의 항목이면 forbidden이다"
+      - "글 안의 app·project·agent id마다 그 object가 지금 있어야 한다(없으면 invalid_input). 쓴 뒤 그 범위의 항목 글 byte 합이 8 KiB(MEMORY_MAX_BYTES)를 넘으면 지금 크기를 알리며 거절하고 아무것도 쓰지 않는다"
+      - "같은 transaction에서 항목과 가리키는 object 목록을 쓰고 그 session의 쓰기 이력(전 글, 후 글)을 한 줄 남긴다. remove는 object graph로 항목을 지운다. rewind(restore_all)가 이 이력으로 되돌린다. 쓴 글은 지금 session의 prompt에는 보이지 않고 다음 session부터 보인다(memory는 session 첫 turn에 고정)"
+    outcomes:
+      - id: added
+        observe: ["ledger:memory_entries", "ledger:memory_entry_changes", "response"]
+        when: "add가 새 항목을 만들었다. 응답에 항목 id, 범위의 글 byte 합과 한도가 든다"
+      - id: updated
+        observe: ["ledger:memory_entries", "ledger:memory_entry_changes", "response"]
+        when: "update가 entry의 글을 바꿨다"
+      - id: removed
+        observe: ["ledger:memory_entries", "ledger:memory_entry_changes", "response"]
+        when: "remove가 entry를 지웠다"
+      - id: forbidden
+        code: forbidden
+        observe: ["response"]
+        when: "다른 범위의 항목이다, 세션을 모른다, memory가 없는 agent다"
+      - id: not-found
+        code: not_found
+        observe: ["response"]
+        when: "update·remove의 entry가 없다"
+      - id: missing-object
+        code: invalid_input
+        observe: ["response"]
+        when: "글 안의 app·project·agent id가 가리키는 object가 없다(`<id> does not exist`)"
+      - id: over-limit
+        code: invalid_input
+        observe: ["response"]
+        when: "쓰면 그 범위의 글 합이 8 KiB를 넘는다(결과 크기와 지금 크기를 알린다)"
+      - id: bad-input
+        code: invalid_input
+        observe: ["response"]
+        when: "action에 맞지 않는 칸 조합이다, 글이 비었다, tool call이 그 session의 도는 turn의 것이 아니다"
+    crosses_process: false
+    risk: [data-loss, permission]
+    docs: [architecture/agent-definition.md, architecture/workspace-session.md]
+
+  - id: tool-ask
+    title: "사람(또는 팀의 부모)에게 질문하고 답을 기다린다"
+    actor: agent
+    entries: [tool:ask]
+    uses: [route:ask/wait, route:ask/answer, route:messages/send, route:a2a/ask_answer, route:calls/auto-reply]
+    boundary: [agent-tools, approvals]
+    code:
+      - packages/core/lophn-agent/tools/bundles/ask.ts
+      - packages/core/lophn-agent/tools/questions/wait.ts
+      - packages/protocol/lophn-agent/ask-tool.ts
+      - packages/core/main/daemon/wiring/approvals.ts
+    steps:
+      - "runtime이 질문 묶음을 ask/wait route로 core에 올린다. 같은 tool call의 재전송은 같은 기다림을 쓴다"
+      - "core의 wait 입구는 credential의 session·turn이 입력과 같은지 먼저 보고, session과 turn을 읽는다. 사람 없는 turn이고 팀 밖이면 기다리지 않고 unattended를 돌려준다"
+      - "그 밖이면 QuestionWait가 질문을 대기 목록에 올리고 QuestionAsked를 낸다. 팀 자식의 질문은 부모에게 간다"
+      - "사람이 ask/answer로 답하면 submitted, 기다리는 중 사람이 그 session에 메시지를 보내면 human_message, 부모가 a2a/ask_answer(lophn 부모)나 turn-result(그 밖의 runtime의 부모)로 답하면 parent-reply로 풀린다"
+      - "turn이나 session이 끝나거나 core가 내려가면 cancelled로 풀리고 QuestionResolved를 낸다"
+    outcomes:
+      - id: submitted
+        observe: ["event:QuestionResolved", "response", "event:TurnResumed"]
+        when: "사람이 질문 순서대로 답을 냈다"
+      - id: human-message
+        observe: ["event:QuestionResolved", "response", "event:TurnResumed"]
+        when: "기다리는 중 사람이 그 session에 메시지를 보냈다(답인지는 model이 읽는다)"
+      - id: parent-reply
+        observe: ["event:QuestionResolved", "response", "event:TurnResumed"]
+        when: "팀 자식의 질문에 부모가 답했다(답인지는 model이 읽는다)"
+      - id: cancelled
+        observe: ["event:QuestionResolved", "response"]
+        when: "turn이 끝났거나 session이 닫혔거나 core가 내려갔거나, 팀 자식의 call이 답 없이 끝났다"
+      - id: unattended
+        observe: ["response"]
+        when: "사람 없는 turn이고 팀 밖이라 묻지 않았다(QuestionAsked 없이 바로 돌아온다)"
+      - id: forbidden
+        code: forbidden
+        observe: ["response"]
+        when: "ask/wait 입구에서 credential의 session·turn과 입력이 다르다"
+      - id: route-failed
+        observe: ["response"]
+        when: "ask/wait 호출이 실패했다. core 연결이 끊겼거나(unavailable), session이나 turn을 읽지 못했다(그 read가 돌려준 code 그대로)"
+    crosses_process: true
+    refs: [R4, T4]
+    docs: [architecture/agent-call.md, architecture/approval.md]
+
   - id: tool-lophn-help
     title: "lophn tool 호출을 명령으로 옮겨 실행하거나, 도움말을 보거나, 틀린 명령줄을 거절받는다"
     actor: agent
@@ -631,7 +725,7 @@ flows:
       - "workspaceScope가 종류별 read·write 목록과 base(상대 경로의 기준)를 정한다. 사람의 폴더(project 폴더, 앱 source와 더한 폴더)가 목록 앞에 오고 base는 그 첫 폴더다. 사람의 폴더가 없으면 base는 workspace data 폴더고 목록에는 들지 않는다"
       - "projects/get, apps/get, projects/list, apps/list, agents/list 중 하나라도 실패하면 범위를 정하지 않고 그 오류를 run-loop에 돌려준다"
       - "home이 다른 workspace가 부른 것이면 등록된 project 폴더는 읽기 범위에서 뺀다. 직접 연 home은 등록된 project 폴더를 읽기만 연다. 어느 home이든 자기 skills 폴더와 plugins 폴더는 읽고 쓴다"
-      - "memory는 ledger의 항목이라 어느 종류의 file tool 범위에도 들지 않는다. memory 쓰기(`lophn agent memory`, memory-write)만 쓴다"
+      - "memory는 ledger의 항목이라 어느 종류의 file tool 범위에도 들지 않는다. memory tool(tool-agent-memory)만 쓴다"
       - "앱 data·release 사본과 agent 정의 폴더는 어느 종류에도 열지 않는다. tool-results 폴더는 withToolResults가 읽기 칸(results)에만 더한다"
     outcomes:
       - id: home
@@ -667,7 +761,7 @@ flows:
       - packages/core/lophn-agent/run-loop/prepare.ts
     steps:
       - "main/agent-tools.ts가 내장 tool 정의를 모아 TOOL_ORDER로 정렬한다. 이 순서가 model에 보이는 bytes다"
-      - "workspace 종류의 이름 목록(공통 목록, 세 종류 모두 WORK_TOOLS)을 selectTools로 정의와 맞춘다"
+      - "workspace 종류의 이름 목록(공통 목록(agent.memory 포함), 세 종류 모두 WORK_TOOLS)을 selectTools로 정의와 맞춘다"
       - "resolveModel로 model을 고른다(실패하면 목록을 만들지 못한다). model이 image 입력을 받지 않으면 image.read를 뺀다"
       - "lophn 명령 정의와 외부 MCP·extension tool을 더해 세션 시작 때 고정하고, turn마다 같은 목록을 쓴다"
       - "custom agent는 내장 tool을 고른 이름(picks)만 보이고 lophn tool은 늘 선다(lophn runtime과 같은 명령 전부, 같은 설명). 앱 command는 부를 때 읽고 읽기가 실패하면 앱 command 없이 만든다. 다른 컴퓨터에 할당한 앱은 machines/app_tools로 읽고, 닿지 않는 컴퓨터의 앱은 목록에서 빠진다(도움말에 not reachable now로 보인다)"
@@ -706,7 +800,7 @@ flows:
     steps:
       - "runtime이 turn을 시작할 때 credential open을 core에 청하면서 session의 종류를 싣는다. core가 그 종류의 workspaceOperations(종류, 내장 tool 정의)로 상한을 정해 발급한다"
       - "상한은 종류 목록 tool이 부르는 route, 그 종류 lophn 명령의 route, project와 앱 읽기 route, 공통 AGENT_BASE_OPERATIONS의 합집합이다"
-      - "목록에 file.write나 file.edit가 있으면 rewind의 stage-file과 record-write route를 더한다. `ask question`과 `agent memory`의 route(ask/wait, memory add·update·remove)는 그 workspace 종류의 lophn 명령 route에 든다"
+      - "목록에 file.write나 file.edit가 있으면 rewind의 stage-file과 record-write route를 더한다. agent.memory의 memory route(add, update, remove)는 tool의 routes로 더한다"
       - "project와 app 종류는 annotations/get을 더한다. home에는 없다"
       - "core는 같은 상한으로 credential의 route 호출을 대조하고, 밖이면 forbidden이다. agentConditions가 app·project 조건을 credential에 고정한다"
     outcomes:

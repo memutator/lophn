@@ -114,18 +114,15 @@ test("묻는 shell 명령은 허락 전에 실행되지 않고, once면 실행�
 });
 
 // ask 행: 두 행이 core 하나를 공유하고 project 없이 lophn session에서 돈다.
-// - contract: boundary `agent-tools`(`lophn ask question`은 turn을 세우고 사람의 답이나 메시지가 tool 결과로 돌아간다), `agent-sessions`(질문은 core 메모리이고 snapshot이 목록을 낸다).
+// - contract: boundary `agent-tools`(`ask`는 turn을 세우고 사람의 답이나 메시지가 tool 결과로 돌아간다), `agent-sessions`(질문은 core 메모리이고 snapshot이 목록을 낸다).
 // - 현실적 회귀: 답이 model 요청에 실리지 않아 turn이 영영 멈추는 것, 기다림이 끝나지 않는 것, 사람이 말하면 질문이 안 닫혀 snapshot에 낡은 질문이 남는 것.
-// - 왜 지금 test로 못 잡나: `ask question`의 대기는 runtime child의 긴 호출(`ask/wait`)과 core 메모리, 사람 route가 이어져야 보인다.
+// - 왜 지금 test로 못 잡나: `ask`의 대기는 runtime child의 긴 호출(`ask/wait`)과 core 메모리, 사람 route가 이어져야 보인다.
 const ASK_CALL = {
   id: "a1",
-  name: "lophn",
+  name: "ask",
   arguments: JSON.stringify({
-    args: [
-      "ask",
-      "question",
-      "--questions",
-      JSON.stringify({
+    questions: [
+      {
         question: "Which?",
         header: "Pick",
         options: [
@@ -133,7 +130,7 @@ const ASK_CALL = {
           { label: "B", description: "second" },
         ],
         multiSelect: false,
-      }),
+      },
     ],
   }),
 };

@@ -34,7 +34,7 @@ this file.
 3. Update `flow.ts` and `workflow.yaml` to match the notes (for example,
    omitting legacy `kind:`, wrapping primitives in `step(key, fn)` or explicit
    `key`, handling `SoftOutput`, and applying any `## Instruction diff` habits).
-   Clean up obsolete workarounds by ownership: edit your memory (`lophn agent memory`)
+   Clean up obsolete workarounds by ownership: edit your memory (`agent.memory`)
    and generated project skills directly and report what changed; propose edits
    to `LOPHN.md` only (never edit `LOPHN.md` directly). Update project-scoped
    `runtime: custom` agents with `agent.update` if their instructions changed.
@@ -145,8 +145,8 @@ be lost, in their words, before you activate; if you are not sure, do not drop i
 If the app uses something the notes do not cover, or a note's change would
 change what the app does, first look in your Memory for what the person already
 decided about it. If they settled it, follow that and say only that you did. If
-not, stop and ask the person (`lophn ask question`); do not guess. When they answer, write the
-decision in your Memory with `lophn agent memory`.
+not, stop and ask the person (`ask`); do not guess. When they answer, write the
+decision in your Memory with `agent.memory`.
 
 ## 11. Features and follow-ups chosen by the person
 
@@ -154,10 +154,10 @@ Only if the handoff from Home lists follow-up items (each has an ID like
 `fup_...`; see `lophn follow-up list`).
 Do this after the migration is released and working, as a separate change. Each
 item is a proposal the person picked from a short description, not a finished
-spec: confirm what they want in this app's conversation (`lophn ask question` for the open
+spec: confirm what they want in this app's conversation (`ask` for the open
 choices, such as the threshold or whether it is persistent; skip a choice your
 Memory already holds, follow it, and write each new answer there with
-`lophn agent memory`), design it with the `design-app` skill, read the notes of the
+`agent.memory`), design it with the `design-app` skill, read the notes of the
 version that adds it for the exact API, then implement, check, preview and
 release as in steps 6 and 7. If a feature does not fit once you see the code,
 say so and skip it instead of forcing it. What the person decides about a
@@ -165,7 +165,7 @@ feature's details (a threshold, a shortcut key) is a preference only you can
 keep: it goes in your Memory as above, not in the report.
 
 When cleaning up stale workarounds from earlier SDK versions: edit your memory
-(`lophn agent memory`) and generated app skills directly and report what changed;
+(`agent.memory`) and generated app skills directly and report what changed;
 update app-scoped `runtime: custom` agents with `agent.update` if needed; for
 person-owned `LOPHN.md`, propose edits only and never edit it directly.
 

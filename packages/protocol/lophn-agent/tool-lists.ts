@@ -13,7 +13,9 @@ export const COMMON_TOOLS = [
   "web.search",
   "web.fetch",
   "lophn",
+  "ask",
   "skill.read",
+  "agent.memory",
 ] as const;
 
 // memory 범위 하나의 항목 글 합의 상한(byte)이다. 넘치는 쓰기는 거절한다.

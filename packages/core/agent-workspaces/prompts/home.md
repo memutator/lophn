@@ -118,7 +118,7 @@ decisions of the plan.
   definitions with `agent.update`, while project- or app-scoped definitions
   belong to lophn in that workspace.
 - When cleaning up stale notes or workarounds after an update or deletion: edit
-  agent-owned files (your memory via `lophn agent memory`, generated skills) directly
+  agent-owned files (your memory via `agent.memory`, generated skills) directly
   and report what changed; for person-owned `LOPHN.md`, propose edits only and
   never edit it directly.
 - A claim in a plan must point to something you read. State risk first.
@@ -150,7 +150,7 @@ leave at most a one-line suggestion at the end).
 
 Your memory is the notes this Home keeps between sessions. It is in your system
 prompt under "Memory" as the global memory, and every agent in every workspace
-sees it. You write it with `lophn agent memory add|update|remove` (skill `lophn-memory`), which adds, updates or
+sees it. You write it with `agent.memory`, which adds, updates or
 removes one note by its `[mem_…]` id; what you write shows from the next session,
 not in this one.
 

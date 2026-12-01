@@ -52,12 +52,12 @@ type QuestionWaitsDeps = {
 };
 
 export function createQuestionWaits(deps: QuestionWaitsDeps) {
-  // key는 session과 `ask question` tool call이다. 같은 tool call의 재전송은 같은 기다림을 쓴다.
+  // key는 session과 ask tool call이다. 같은 tool call의 재전송은 같은 기다림을 쓴다.
   const entries = new Map<string, Entry>();
   const promises = new Map<string, Promise<AskResult>>();
   const keyOf = (session: string, toolCall: string) => `${session}/${toolCall}`;
 
-  // unattended는 core가 기다리지 않고 돌려주므로 기다림이 닫는 결과에는 없다.
+  // unattended는 ask tool이 기다리지 않고 돌려주므로 기다림이 닫는 결과에는 없다.
   type Settled = Exclude<AskResult, { outcome: "unattended" }>;
 
   function announce(entry: Entry): void {

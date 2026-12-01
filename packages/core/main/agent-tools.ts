@@ -1,5 +1,7 @@
 import { TOOL_ORDER } from "../agent-workspaces/tool-lists.ts";
+import { ASK_TOOLS } from "../lophn-agent/tools/bundles/ask.ts";
 import { createFileTools } from "../lophn-agent/tools/bundles/file.ts";
+import { createMemoryTools } from "../lophn-agent/tools/bundles/memory.ts";
 import { SHELL_TOOLS } from "../lophn-agent/tools/bundles/shell.ts";
 import { SKILL_TOOLS } from "../lophn-agent/tools/bundles/skill.ts";
 import { WEB_TOOLS } from "../lophn-agent/tools/bundles/web.ts";
@@ -18,9 +20,11 @@ export function agentTools(hooks: {
 }): readonly ToolDefinition[] {
   const all = [
     ...createFileTools(hooks.file),
+    ...createMemoryTools(),
     ...SHELL_TOOLS,
     ...WEB_TOOLS,
     ...LOPHN_TOOLS,
+    ...ASK_TOOLS,
     ...SKILL_TOOLS,
   ];
   const at = (tool: ToolDefinition) =>

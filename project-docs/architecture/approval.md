@@ -72,7 +72,7 @@ agent는 사람이 있을 때도 없을 때도 shell을 돌리고 file을 읽고
 - **실행 맥락 (`turns.mode`)**: turn은 시작할 때 `attended` 또는 `unattended`를 정해 `turns.mode`에 남기고 그 turn 동안 바꾸지 않는다(옛 `skip` 값은 `attended`로 옮겨졌고, 옛 `sessions.skip = 1`은 `sessions.permission_mode = 'full'`로 옮겨졌다). 도는 turn에 사람이 steer한 메시지도 그 turn의 mode를 따른다.
   - `unattended`는 run 입력(`SendMessage` `unattended: true`), workflow non-human step, job이 연 turn이며 call 봉투에 실려 사슬을 따라간다. workflow의 사람 step(`human_turn: true`, `by: me`·`human()`)과 사람이 화면에서 보낸 메시지는 `attended`다.
   - `unattended` turn에서 판정이 `ask`면 **실행하지 않고 `deny`(`no_person`)**로 막고 `PermissionDenial`과 `PermissionDenied` event를 남긴다. 미리 둔 사용자 `allow` 규칙이나 해당 session·participant의 단계가 ④(`full`)인 것만 무인으로 통과한다(floor·deny·사람 전용 등급·민감 파일은 ④에서도 막힌다).
-  - unattended turn의 `lophn ask question`은 기다리지 않고 `unattended`를 바로 돌려준다. 팀 자식의 질문은 맥락과 상관없이 부모에게 간다.
+  - unattended turn의 `ask` tool은 기다리지 않고 `unattended`를 바로 돌려준다. 팀 자식의 `ask`는 맥락과 상관없이 부모에게 간다.
 
 ### 앱 skill 배포와 앱·MCP·로컬 tool 신뢰
 
@@ -141,11 +141,11 @@ agent는 사람이 있을 때도 없을 때도 shell을 돌리고 file을 읽고
 
 ### 팀 자식의 물음
 
-spawn된 session(`spawned_by` 있음)의 `lophn ask question`(질문)과 일반 `ask`(승인)는 사람이 아니라 부모에게 가는 result call이다(`architecture/agent-call.md`의 지키는 것, 팀의 ask call). 자식 turn은 turn 안 request(질문은 질문 대기)로 기다리고 부모의 답이 그것을 푼다. 부모가 판단할 수 없으면 자기 `lophn ask question`을 쓴다. 부모도 자식이면 그 위로 가고 root에서 사람에게 닿는다. 올리는 장치는 따로 없다. 다른 컴퓨터에서 도는 팀원(`agent-call.md` 29a)의 물음도 그 컴퓨터의 사람이 아니라 연 컴퓨터의 부모에게 mail로 간다.
+spawn된 session(`spawned_by` 있음)의 `ask` tool(질문)과 일반 `ask`(승인)는 사람이 아니라 부모에게 가는 result call이다(`architecture/agent-call.md`의 지키는 것, 팀의 ask call). 자식 turn은 turn 안 request(질문은 질문 대기)로 기다리고 부모의 답이 그것을 푼다. 부모가 판단할 수 없으면 자기 `ask`를 쓴다. 부모도 자식이면 그 위로 가고 root에서 사람에게 닿는다. 올리는 장치는 따로 없다. 다른 컴퓨터에서 도는 팀원(`agent-call.md` 29a)의 물음도 그 컴퓨터의 사람이 아니라 연 컴퓨터의 부모에게 mail로 간다.
 
 - 팀 자식의 권한 단계는 `min(부모 단계, 정의/전역 기본값)`으로 상한을 둔다. 질문은 단계와 맥락에 상관없이 부모에게 간다. 사람 전용 등급(`approval: "person"` 설정, `project_command_definition`, 미신뢰·변경된 `local_tool`)은 부모가 대신 허락하지 못하며 `deny no_person`이다.
-- 질문은 lophn agent도 harness(coding agent)도 같은 명령 `lophn ask question`으로 올린다(native `ask` tool은 없다). 입구(`ask/wait`)와 대기가 하나라 위 규칙이 그대로다: 팀 자식이면 부모에게 가고(부모는 `lophn ask answer`로 답한다), 사람 없는 turn이면 `unattended`를 바로 받고, 사람이 연 root면 사람 카드가 뜬다. 명령은 답이 올 때까지 기다리고 결과(`submitted`, `human_message`, `parent_reply`, `cancelled`, `unattended`)를 낸다. 입구는 session·turn을 입력이 아니라 자격에서 읽는다. tool call id는 lophn agent의 `lophn` tool이 자기 tool call id를 싣고(질문 카드가 그 `ask question` 줄에 붙는다), harness는 싣지 않아 core가 만든다. 기다리는 동안 turn의 시간은 세지 않는다.
-- unattended 여부는 core가 질문 입구에서 가른다. 자식이 아니고 turn이 unattended면 `unattended`를 바로 돌려준다. ask call은 자식 turn의 unattended 표시를 싣고 가므로, unattended 사슬의 root가 받은 물음에서는 root의 `lophn ask question`이 `unattended`를 돌려주고 root가 스스로 정한다.
+- harness(coding agent)는 native `ask` tool이 없어 `lophn ask question`으로 같은 질문 묶음을 올린다. 같은 입구(`ask/wait`)와 같은 대기라 위 규칙이 그대로다: 팀 자식이면 부모에게 가고(부모는 `lophn ask answer`로 답한다), 사람 없는 turn이면 `unattended`를 바로 받고, 사람이 연 root면 사람 카드가 뜬다. 명령은 답이 올 때까지 기다리고 결과(`submitted`, `human_message`, `parent_reply`, `cancelled`, `unattended`)를 낸다. 입구는 session·turn을 입력이 아니라 harness 자격에서 읽고 tool call id는 core가 만든다. lophn agent의 `lophn` tool에는 이 명령을 싣지 않는다(native `ask`와 이중으로 보이지 않게).
+- unattended 여부는 core가 질문 입구에서 가른다. 자식이 아니고 turn이 unattended면 `unattended`를 바로 돌려준다. ask call은 자식 turn의 unattended 표시를 싣고 가므로, unattended 사슬의 root가 받은 물음에서는 root의 `ask`가 `unattended`를 돌려주고 root가 스스로 정한다.
 - 부모의 답은 구조다: `lophn ask answer <call> --allow | --reject [--body <이유>]`(`AnswerChildAsk.decision`). `always`와 `session`은 없어서 부모가 규칙이나 session grant를 더하는 길이 없다. 부모의 허락은 `once`뿐이고, 자식의 request는 `allowed_choices`가 `["once", "reject"]`이며 `always_patterns`가 비어 있다. `deny`는 판정에서 끝나 request가 열리지 않으므로 부모에게 가지 않는다. 거절은 tool 결과 `the parent rejected this tool call: <이유>`다. 질문의 답 글은 `{outcome: "parent_reply", message}`로 가고 `human_message`처럼 그 글이 답인지는 model이 읽는다.
 - 부모 call의 body는 program이 만든다. 승인은 카드 내용(명령 글이나 tool 이름)만 싣는다.
 - request·질문과 event는 그대로 나오되 `to_parent: true` 표시를 단다. renderer 대기 목록, toast·OS 알림, acp projection은 그 표시로 걸러 카드를 만들지 않는다. 자식 탭의 session 상태는 그대로 `waiting`이다. 사람이 자식 session에 메시지를 보내면 질문이 풀리는 길은 그대로다.

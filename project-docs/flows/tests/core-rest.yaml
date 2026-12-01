@@ -401,7 +401,7 @@ files:
     covers:
       - tool-gate-check:forbidden
       - ask-unattended-returns:unattended
-    note: 팀 자식 ask가 부모에게 가는 판정(toParent)은 호출 인자만 본다. 결과 outcome은 assert하지 않는다. `lophn ask question`(session·turn 없는 입력)은 자격의 session·turn으로 기다리고(lophn agent는 자기 tool call id를 싣고 harness는 싣지 않는다), 부모가 있으면 부모에게 가고, 사람 없는 turn이면 기다리지 않고 unattended이며, session·turn 없는 자격은 forbidden이다
+    note: 팀 자식 ask가 부모에게 가는 판정(toParent)은 호출 인자만 본다. 결과 outcome은 assert하지 않는다. harness의 `lophn ask question`(session·turn·tool call 없는 입력)은 자격의 session·turn으로 기다리고, 부모가 있으면 부모에게 가고, 사람 없는 turn이면 기다리지 않고 unattended이며, session·turn 없는 자격은 forbidden이다
 
   - path: packages/core/main/daemon/wiring/cascade_test.ts
     covers:

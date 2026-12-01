@@ -68,6 +68,7 @@ migrate-sdk 메모: `ap-workflow-calls`는 `@lophn/flow`·`@lophn/declaration` g
   - Recent 저장소(`terminal-agents/session-store.ts`, data root의 JSON)는 이 기록으로 합치고 data step으로 옮긴 뒤 지운다. 카드 칸(이름, 이름 고정, cwd, folder, 마지막 시각, 계정)은 `sessions`에 둔다.
   - 터미널에서 친 TUI 대화는 hook이 알린 harness id로 들여온다(`adopted`). agent는 내장 coding agent(`coding_<harness>`)다.
   - 화면(ACP)은 대화가 아니라 탭을 부른다: `trm_`. 가짜 `ses_<탭>`(`guiSessionId`)과 `term:`(`terminalSessionId`)은 지운다. 탭 shell의 env는 자리(`trm_`)만 싣고 대화는 자격의 session이다.
+- 정한 것(사람, 2026-12-01 "가로 가자"): TUI 대화의 자격은 탭 shell 전체의 env(`LOPHN_AGENT_CREDENTIAL_FILE`)로 준다. 그 탭에서 띄운 harness는 무엇이든(25개, 모르는 harness, 전체 경로·`npx`·alias) 물려받는다. 증명은 hook이 turn 시작을 알릴 때 쓰고 끝날 때 비운다. 사람이 탭 shell에서 직접 친 `lophn`은 CLI가 부모 process로 가려(부른 process가 탭 shell 자신이면) 자격 file을 쓰지 않고 사람 자격으로 돈다. OS마다 가려내기가 되는지는 구현에서 확인한다(Windows 포함). turn hook이 없거나 session id를 알리지 않는 harness(prime-agent, command-code)는 팀 명령을 쓰지 못한다.
 - task:
 
 | wave | task | 선행 | 하는 일 |

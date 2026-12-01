@@ -1352,21 +1352,35 @@ flows:
   - id: activation-sweep
     title: 허락됐거나 요청된 activation을 시작하고 앱 상태를 맞춘다
     actor: system
-    entries: [system:activation-sweep]
+    entries: [system:activation-sweep, route:activations/sweep]
     boundary: [app-releases, app-runtime]
     code:
       - packages/core/apps/releases/activation/assembly.ts
       - packages/core/apps/releases/activation/handler.ts
       - packages/core/apps/releases/activation/queue.ts
+      - packages/core/apps/releases/activation/sweep.ts
       - packages/core/apps/control.ts
     steps:
-      - "supervisor가 붙어 있으면 1초마다 돈다. core가 끝날 때 멈춘다"
+      - "supervisor가 붙어 있으면 1초마다 이전 sweep이 끝났는지 확인한다. core가 끝날 때 멈춘다"
+      - "core 안 machine 자격으로 reader snapshot에서 진행 중 시도, 돌아가기 요청, 허락, 운영 release를 순서대로 읽는다. 다음 페이지가 있으면 이어 읽고, 실패하면 다음 sweep에서 다시 본다"
       - "사람이 허락한 동의 줄을 고른다. 허락 뒤 비교가 허락한 것과 같은지 본다. 다르면 다시 판정해 다시 묻는다. 같으면 시작 큐에 넣는다"
       - "activation_requests에 쓰인 돌아가기 요청 행도 같은 방식으로 시작 큐에 넣는다"
       - "시작 큐는 앱마다 하나라서 도는 앱은 건너뛴다. 줄과 요청 행은 남아 다음 sweep이 다시 본다"
       - "활성 release가 있는 앱마다 supervisor에 원하는 상태를 맞춘다. 마지막으로 알린 상태와 같으면 supervisor에 보내지 않고 넘어간다"
       - "supervisor가 다시 떠서 앱을 모르면(observe가 null) 마지막으로 알린 원하는 상태를 다시 알린다"
     outcomes:
+      - id: snapshot-unavailable
+        code: unavailable
+        when: "reader가 snapshot을 열거나 기한 안에 처리하지 못했다. 다음 sweep에서 다시 읽는다"
+        observe: [response]
+      - id: snapshot-invalid
+        code: internal
+        when: "저장된 값 또는 read 결과가 contract와 다르다"
+        observe: [response]
+      - id: snapshot-forbidden
+        code: forbidden
+        when: "reader에 넘긴 호출이 machine 자격이 아니다"
+        observe: [response]
       - id: started
         when: "허락된 줄이나 돌아가기 요청 행을 시작 큐에 넣고 activation-start를 불렀다. activation-start가 받아들이면 release가 activating이 되고, 거절하면 release는 그대로다"
         observe: ["ledger:releases"]

@@ -18,9 +18,9 @@ import type { StorageReason } from "./sqlite.ts";
 export const READ_MAX_ROWS = 500;
 export const READ_MAX_BYTES = 1024 * 1024;
 export const READ_TIMEOUT_MS = 2000;
-// reader의 잠금 대기 상한. READ_TIMEOUT_MS 안에서 끝나야 pool이 그 read를
-// 기한 뒤 성공으로 바꾸지 않는다(잠금 대기는 최대 5,000ms의
-// reader 쪽 절반이다). 기동 열기와 snapshot SQL이 이 안에 여유를 두고 기다린다.
+export const READ_FINISHED_AT = 0;
+export const READ_REPLY_POSTED = 1;
+// 잠금 대기 뒤에도 요청의 실행 기한 안에 snapshot 검증과 응답을 끝낼 수 있어야 한다.
 export const READER_BUSY_TIMEOUT_MS = 1000;
 
 export class ReadLimitExceeded extends Error {}
@@ -200,7 +200,7 @@ function executeSnapshot(
     }
     const value = output.value;
     const serialized = JSON.stringify(value);
-    const bytes = new TextEncoder().encode(serialized).length;
+    const bytes = Buffer.byteLength(serialized);
     if (responseRows(value) > READ_MAX_ROWS || bytes > READ_MAX_BYTES) {
       return err({
         code: "invalid_input",

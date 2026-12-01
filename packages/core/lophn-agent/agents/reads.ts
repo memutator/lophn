@@ -62,14 +62,52 @@ function hiddenFrom(
   );
 }
 
-function rowOf(context: AgentContext, loaded: Loaded): AgentRow {
+function countsOf(
+  context: AgentContext,
+  loaded: Loaded,
+  workspace: Workspace | null,
+): NonNullable<AgentRow["counts"]> {
+  if (loaded.issues.length > 0) return { skills: null, mcp: null };
+  const definition = loaded.definition;
+  const mcpOff = definition?.mcp_off ?? [];
+  return {
+    skills:
+      definition?.runtime === "custom"
+        ? (definition.skills?.length ?? 0)
+        : receivedSkills(
+            [
+              ...context.lookups.skills(workspace),
+              ...context.lookups.shared(
+                context.lookups.reaching(
+                  workspace,
+                  definition?.deployed_skills ?? [],
+                ),
+              ),
+            ],
+            definition?.skills_off ?? [],
+          ).length,
+    mcp: context.lookups
+      .mcp(workspace)
+      .filter(
+        (tool) =>
+          !mcpOff.some(
+            (off) =>
+              off.server_name === tool.server_name &&
+              (off.original_tool === undefined ||
+                off.original_tool === tool.original_tool),
+          ),
+      ).length,
+  };
+}
+
+function rowOf(
+  context: AgentContext,
+  loaded: Loaded,
+  includeCounts: boolean,
+): AgentRow {
   const workspace = workspaceOfAgent(loaded);
   const model = effectiveModel(context, loaded, workspace);
   const definition = loaded.definition;
-  const broken = loaded.issues.length > 0;
-  const skills = context.lookups.skills(workspace);
-  const mcp = context.lookups.mcp(workspace);
-  const mcpOff = definition?.mcp_off ?? [];
   return {
     agent: loaded.agent,
     handle: handleOf(loaded),
@@ -90,34 +128,7 @@ function rowOf(context: AgentContext, loaded: Loaded): AgentRow {
           },
     browser_profile: definition?.browser_profile ?? null,
     issues: loaded.issues,
-    counts: broken
-      ? { skills: null, mcp: null }
-      : {
-          skills:
-            definition?.runtime === "custom"
-              ? (definition.skills?.length ?? 0)
-              : receivedSkills(
-                  [
-                    ...skills,
-                    ...context.lookups.shared(
-                      context.lookups.reaching(
-                        workspace,
-                        definition?.deployed_skills ?? [],
-                      ),
-                    ),
-                  ],
-                  definition?.skills_off ?? [],
-                ).length,
-          mcp: mcp.filter(
-            (tool) =>
-              !mcpOff.some(
-                (off) =>
-                  off.server_name === tool.server_name &&
-                  (off.original_tool === undefined ||
-                    off.original_tool === tool.original_tool),
-              ),
-          ).length,
-        },
+    ...(includeCounts ? { counts: countsOf(context, loaded, workspace) } : {}),
   };
 }
 
@@ -151,7 +162,9 @@ export function createAgentReads(deps: AgentDeps): {
               (loaded) =>
                 !hiddenFrom(context.value, ctx, workspaceOfAgent(loaded)),
             )
-            .map((loaded) => rowOf(context.value, loaded)),
+            .map((loaded) =>
+              rowOf(context.value, loaded, input.include_counts === true),
+            ),
           as_of_seq: snapshot.as_of_seq,
           next_cursor: null,
         });

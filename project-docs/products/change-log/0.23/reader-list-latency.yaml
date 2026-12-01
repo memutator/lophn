@@ -1,0 +1,18 @@
+id: reader-list-latency
+version: 0.23.226
+title: 제때 응답한 reader를 살리고 목록과 앱 release 확인의 지연을 줄인다
+modules:
+  - packages/core/storage
+  - packages/core/apps
+  - packages/core/lophn-agent
+  - packages/protocol
+  - packages/shell/renderer
+  - packages/mobile
+platform_note: none
+change: |
+  - reader는 worker가 작업을 끝낸 시각으로 2초 실행 기한을 판정한다. 추가 시간에도 응답을 보내지 못하면 격리한다. 늦게 처리한 응답에는 worker 시간과 전달 시간을 따로 남긴다.
+  - 앱 release sweep은 reader snapshot을 페이지로 읽는다. 앞 sweep이 끝나기 전에 새 sweep을 시작하지 않는다.
+  - agents/list는 include_counts를 요청한 경우만 skill·MCP 개수를 계산한다. 개수를 표시하는 데스크톱과 모바일 화면은 이를 요청한다.
+  - ledger 응답 검증은 JSON 복사에서 키 순서와 문자열을 확인하고, 정렬된 값을 직접 직렬화해 왕복 비용을 줄인다. 스키마의 재검증과 원본 값 검사는 유지한다.
+why: |
+  VMI 격리 실험에서 worker가 2초 전에 보낸 응답을 core의 처리 시각으로 재면서 격리했다. 앱 release sweep은 core에서 SQLite 연결을 반복해서 열고 닫았다. agents/list의 skill 파일 스캔과 sessions/list의 응답 검증도 지연을 키웠다.

@@ -110,7 +110,7 @@ export const agentRowSchema = z.object({
   // 정의에 적힌 browser profile id 그대로다. 지운 profile이어도 낸다(화면이 표시한다). null은 기본 profile이다.
   browser_profile: idSchema("bpf").nullable(),
   issues: z.array(agentDefinitionIssueSchema),
-  counts: agentCountsSchema,
+  counts: agentCountsSchema.optional(),
 });
 export type AgentRow = z.infer<typeof agentRowSchema>;
 
@@ -120,7 +120,10 @@ export const agentList = defineRead({
   resource: "agents",
   method: "list",
   name: "ListAgents",
-  input: z.strictObject({ workspace: workspaceSchema.optional() }),
+  input: z.strictObject({
+    workspace: workspaceSchema.optional(),
+    include_counts: z.boolean().optional(),
+  }),
   output: withReadCommon(z.object({ agents: z.array(agentRowSchema) })),
   reads: ["agents", "models"],
   actors: readActors,

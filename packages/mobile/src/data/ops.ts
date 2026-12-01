@@ -170,7 +170,7 @@ export interface AgentItem {
 async function readAgents(core: CoreSource) {
   // No workspace asked: every agent of the computer, the Home lophn among them. Each project's and app's own lophn is
   // left out, as the desktop's Home list does; the rest is global or bound to one project or app.
-  const read = await readRoute(core, agentList, {});
+  const read = await readRoute(core, agentList, { include_counts: true });
   return read.ok
     ? {
         ok: true as const,
@@ -223,7 +223,7 @@ export function useAgents(): {
         workspace: row.workspace,
         description: row.description ?? null,
         model: row.model?.model_name ?? null,
-        skills: row.counts.skills,
+        skills: row.counts?.skills ?? null,
         handle: row.handle,
       })),
     };

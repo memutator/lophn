@@ -120,6 +120,10 @@ release의 상태는 `prepared`, `activating`, `active`, `superseded`, `failed`�
 41. 갈라진 release는 따라가지 않는다. 후보 둘 이상이 서로 조상이 아니거나, 후보가 없는데 다른 기계의 release가 지금 commit의 자손도 조상도 아니면(두 기계가 따로 release를 냈다) `diverged`를 보이고 지금 release에 남는다. 앱 agent가 합쳐 둘 모두의 자손인 새 release를 내야 풀린다. 번호나 시각으로 고르면 갈라진 code를 오간다.
 42. 따라가기의 시도가 다른 시도와 겹치거나(`conflict`, 앞서 따라간 release가 동의를 기다리는 때나 같은 앱의 release 준비가 돌고 있는 때 포함) 아직 못 하면(`unavailable`, source bundle이 덜 옴 `source_incomplete`) 그 계기 전의 상태를 두고 다음 계기에 다시 한다.
 
+## 주기 확인
+
+supervisor가 연결된 동안 core는 1초마다 sweep을 확인하고, 이전 sweep이 끝난 뒤에만 새로 시작한다. 대기 중인 activation과 운영 release의 상태는 reader worker의 read-only snapshot에서 우선순위 순서로 읽는다. 페이지를 읽지 못하면 다음 sweep에서 다시 본다. 허락한 선언 비교와 release 상태는 실제 activation을 시작할 때 다시 확인한다.
+
 ## 경계와 계약
 
 경계는 앱 release(`app-releases`)가 activation을 주관하고, 앱 process 감독·호출 접수(`app-runtime`)와 앱 DB 작업(`app-data`)을 부른다. 앱 process와의 통신은 `child-supervision-protocol`을 지난다.

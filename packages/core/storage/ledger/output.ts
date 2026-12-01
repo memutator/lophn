@@ -1,18 +1,19 @@
-import {
-  canonicalize,
-  err,
-  internalError,
-  ok,
-  type Result,
-} from "../../../base/mod.ts";
 import type { z } from "zod";
+import { err, internalError, ok, type Result } from "../../../base/mod.ts";
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
-// getter는 한 번만 읽는다. schema strip이나 metadata 덮어쓰기가 raw 비JSON을 숨기면 안 된다.
+function jsonString(text: string): string {
+  if (!text.isWellFormed())
+    throw new TypeError("output requires well-formed strings");
+  return text;
+}
+
+// getter는 한 번만 읽는다. schema가 원본을 바꾸거나 raw 비JSON을 숨기면 안 된다.
 function copyJson(raw: unknown, ancestors = new Set<object>()): Json {
   if (raw === null) return null;
-  if (typeof raw === "string" || typeof raw === "boolean") return raw;
+  if (typeof raw === "string") return jsonString(raw);
+  if (typeof raw === "boolean") return raw;
   if (typeof raw === "number") {
     if (!Number.isFinite(raw) || Object.is(raw, -0)) {
       throw new TypeError("output requires JSON numbers without negative zero");
@@ -52,11 +53,12 @@ function copyJson(raw: unknown, ancestors = new Set<object>()): Json {
     if (prototype !== Object.prototype && prototype !== null) {
       throw new TypeError("output requires plain objects");
     }
-    const copied: { [key: string]: Json } = Object.create(null);
-    for (const key of Object.keys(raw)) {
-      copied[key] = copyJson((raw as Record<string, unknown>)[key], ancestors);
-    }
-    return copied;
+    const entries = Object.keys(raw).map((key): [string, Json] => [
+      jsonString(key),
+      copyJson((raw as Record<string, unknown>)[key], ancestors),
+    ]);
+    entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    return Object.fromEntries(entries);
   } finally {
     ancestors.delete(raw);
   }
@@ -70,7 +72,7 @@ export function validateOutput<S extends z.ZodType>(
   overrides?: Readonly<Record<string, unknown>>,
 ): Result<z.output<S>> {
   try {
-    const copied: Json = JSON.parse(canonicalize(copyJson(raw)));
+    const copied = copyJson(raw);
     if (overrides !== undefined) {
       if (
         copied === null ||
@@ -79,18 +81,18 @@ export function validateOutput<S extends z.ZodType>(
       ) {
         return err(internalError());
       }
-      Object.assign(copied, JSON.parse(canonicalize(copyJson(overrides))));
+      Object.assign(copied, copyJson(overrides));
     }
     const parsed = schema.safeParse(copied);
     if (!parsed.success) return err(internalError());
-    const text = canonicalize(copyJson(parsed.data));
-    const wire: unknown = JSON.parse(text);
-    const again = schema.safeParse(wire);
-    if (!again.success || canonicalize(copyJson(again.data)) !== text) {
+    const wire = copyJson(parsed.data);
+    const text = JSON.stringify(wire);
+    const again = schema.safeParse(JSON.parse(text));
+    if (!again.success || JSON.stringify(copyJson(again.data)) !== text) {
       return err(internalError());
     }
     // schema callback이 재검증 입력을 바꿔도 그 object를 밖으로 내보내지 않는다.
-    return ok(JSON.parse(text) as z.output<S>);
+    return ok(wire as z.output<S>);
   } catch {
     return err(internalError());
   }

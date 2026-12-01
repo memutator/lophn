@@ -99,11 +99,15 @@ test("an app lophn's MCP server and token are not seen by the project lophn", ()
     "/data/agents/lophn_app_00000000000000000000000001.md":
       "---\nmcp_servers:\n  - name: calendar\n    enabled: true\n    call_timeout_ms: 30000\n    transport: stdio\n    stdio:\n      executable: /bin/echo\n      args: []\n      cwd: null\n      env: {}\n---\n",
   };
+  let skillLookups = 0;
   const lookups: AgentLookups = {
     workspaces: () => [project, app],
     workspaceExists: () => true,
     workspaceArchived: () => false,
-    skills: () => [],
+    skills: () => {
+      skillLookups++;
+      return [{ name: "example", can_disable: true }];
+    },
     reaching: () => [],
     shared: () => [],
     mcp: () => [],
@@ -144,6 +148,15 @@ test("an app lophn's MCP server and token are not seen by the project lophn", ()
     listed.value.agents.map((row) => row.agent),
     [projectLophn, "coding_claude", "coding_codex", "coding_opencode"],
   );
+  assert.ok(listed.value.agents.every((row) => row.counts === undefined));
+  assert.equal(skillLookups, 0);
+  const counted = reads.list.handle(snapshot, user, {
+    workspace: project,
+    include_counts: true,
+  });
+  assert.ok(counted.ok);
+  assert.equal(counted.value.agents[0].counts?.skills, 1);
+  assert.ok(skillLookups > 0);
 });
 
 // 권한 경계다. agent는 `agent list`로 다른 workspace의 명함을 읽을 수 있지만, 이 기계에서 private인 다른 workspace는 읽지 못한다.

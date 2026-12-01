@@ -1005,11 +1005,19 @@ flows:
     boundary: [storage]
     code: [packages/core/storage/ledger/reader-pool.ts, packages/core/storage/ledger/reads.ts, packages/core/main/daemon/runtime.ts]
     steps:
-      - "reader Worker가 error를 내거나 read 응답이 2초(READ_TIMEOUT_MS)를 넘기거나 known secret 등록을 5초 안에 확인하지 못하면 그 slot을 unhealthy로 격리한다. 기다리던 read는 unavailable이 된다. 격리마다 reader_isolated warn 한 줄에 cause(read_timeout과 read key·걸린 ms, worker_error와 오류 이름, known_ack_timeout, post_failed)를 남긴다"
+      - "dispatch부터 2초 안에 worker가 작업을 마치면 core가 늦게 받아도 결과를 낸다. 작업 기한은 넘겼지만 응답한 worker는 재사용하고 caller는 unavailable을 받는다. 2초를 넘겨 처리한 응답에는 worker 시간과 전달 시간을 따로 남긴다"
+      - "worker가 추가 2초 안에도 응답을 보내지 않거나 error가 나거나 known secret의 확인이 5초를 넘기면 slot을 격리한다. 격리마다 reader_isolated에 원인을 남긴다"
       - "격리한 Worker는 terminate한다. 동기 SQLite의 read를 취소했다고 주장하지 않는다"
       - "한 번에 하나씩 backoff(250ms부터 60초까지)로 새 Worker를 띄운다. healthy가 되면 pool에 붙이고 onRespawn으로 known secret 값을 다시 넣는다. 기동에 실패하면 reader_respawn_failed warn을 남기고 다음 간격으로 다시 띄운다"
       - "한도 없이 다시 띄운다(마지막 간격 60초를 되풀이한다). 다시 띄운 reader가 read를 한 번 제때 답하면 간격을 처음으로 되돌린다. 디스크가 잠깐씩 멈추는 기계에서도 core 재시작 없이 read가 돌아온다"
     outcomes:
+      - id: reply-delayed
+        when: "worker가 실행 기한 안에 작업을 마쳤지만 core가 2초 뒤에 답을 받았다"
+        observe: [response, "log:reader-pool reader_reply_delayed"]
+      - id: read-expired
+        code: unavailable
+        when: "worker가 실행 기한을 넘겼다. 응답이 돌아오면 같은 worker로 다음 요청을 처리한다"
+        observe: [response]
       - id: respawned
         observe: ["process:새 reader Worker가 healthy", "log:reader-pool reader_isolated"]
         when: "격리된 slot이 healthy로 돌아왔다"

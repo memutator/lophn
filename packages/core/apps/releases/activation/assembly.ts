@@ -22,7 +22,6 @@ import {
   type ActivationComparison,
   type ActivationDataResult,
   type ActivationQueueEntry,
-  type App,
   type AppGrant,
   activationAskConsent,
   activationComplete,
@@ -42,7 +41,11 @@ import {
   rolledBackStepText,
 } from "../../../../protocol/apps/mod.ts";
 import { publishStateChanged } from "../../../../protocol/events/changes.ts";
-import type { RequestContext, Sql } from "../../../../protocol/server/mod.ts";
+import type {
+  Output,
+  RequestContext,
+  Sql,
+} from "../../../../protocol/server/mod.ts";
 import type { PreparedBlob } from "../../../../protocol/storage/mod.ts";
 import type { Bus } from "../../../events/ports.ts";
 import type {
@@ -52,7 +55,6 @@ import type {
 
 import { openConnection } from "../../../storage/ledger/mod.ts";
 import { BACKUP_BLOB_PURPOSE } from "../../data/blobs.ts";
-import { loadApps } from "../../registration/mod.ts";
 import type { ObjectGraphMain } from "../../../object-graph/ports.ts";
 import type { ConnectFacts } from "../../runtime/connect.ts";
 import type { DesiredApp } from "../../runtime/supervisor/mod.ts";
@@ -76,6 +78,7 @@ import {
 import { createActivationQueue, type QueueEntry } from "./queue.ts";
 import { recoverActivation } from "./recovery.ts";
 import type { ActivationIntake, ActivationPorts, Attempt } from "./steps.ts";
+import { activationSweepRead } from "./sweep.ts";
 
 type Envelope = {
   command: string;
@@ -216,7 +219,22 @@ export function createActivationDriver(deps: ActivationDeps): ActivationDriver {
     );
     if (!row.ok) return row;
     if (row.value === undefined) return unavailable("release is unavailable");
-    const bundleHash = String(row.value.bundle_hash);
+    return desiredFromRelease(
+      app,
+      release,
+      state,
+      String(row.value.bundle_hash),
+      Number(row.value.data_schema),
+    );
+  }
+
+  async function desiredFromRelease(
+    app: string,
+    release: string,
+    state: { runEnabled: boolean; archived: boolean },
+    bundleHash: string,
+    dataSchema: number,
+  ): Promise<Result<DesiredApp>> {
     const copy = await readBundleCopy(deps.dataRoot, app, bundleHash);
     if (!copy.ok) return copy;
     if (copy.value === undefined) return unavailable("bundle copy is missing");
@@ -236,7 +254,7 @@ export function createActivationDriver(deps: ActivationDeps): ActivationDriver {
         bundleHash,
         runEnabled: state.runEnabled,
         archived: state.archived,
-        dataSchema: Number(row.value.data_schema),
+        dataSchema,
         dataPath,
       }),
     );
@@ -853,65 +871,32 @@ export function createActivationDriver(deps: ActivationDeps): ActivationDriver {
     });
   }
 
-  function activatingRows(): Result<{ id: string; app: string }[]> {
-    return withLedger((sql) =>
-      sql
-        .all(
-          "SELECT id, app FROM releases WHERE status = 'activating' ORDER BY id",
-          [],
-        )
-        .map((row) => ({ id: String(row.id), app: String(row.app) })),
-    );
-  }
+  type SweepPage = Output<typeof activationSweepRead>;
+  type DesiredRelease = Extract<
+    SweepPage["items"][number],
+    { kind: "desired" }
+  >;
 
-  function requestedRows(): Result<{ release: string; app: string }[]> {
-    return withLedger((sql) =>
-      sql
-        .all(
-          `SELECT q.release AS release, r.app AS app
-           FROM activation_requests q JOIN releases r ON r.id = q.release
-          ORDER BY q.requested_at, q.release`,
-          [],
-        )
-        .map((row) => ({
-          release: String(row.release),
-          app: String(row.app),
-        })),
-    );
-  }
-
-  // 앱 하나의 운영 desired를 맞춘다. 근거(App 행)가 그대로면 다시 만들지 않는다. 맞췄으면 true다.
-  async function reconcileOne(app: App): Promise<boolean> {
-    if (app.active_release === null) return false;
+  async function reconcileOne(app: DesiredRelease): Promise<void> {
+    if (queue.running(app.app) !== undefined) return;
     const key = JSON.stringify([
       app.revision,
-      app.active_release,
+      app.release,
       app.run_enabled,
-      app.status,
+      app.archived,
     ]);
-    if (lastKeys.get(app.id) === key) return true;
-    const desired = await desiredFor(app.id, app.active_release, {
-      runEnabled: app.run_enabled,
-      archived: app.status === "archived",
-    });
-    // 봉인 사본을 읽지 못하면 알리지 않는다. 다음 sweep이 다시 본다.
-    if (!desired.ok) return false;
+    if (lastKeys.get(app.app) === key) return;
+    const desired = await desiredFromRelease(
+      app.app,
+      app.release,
+      { runEnabled: app.run_enabled, archived: app.archived },
+      app.bundle_hash,
+      app.data_schema,
+    );
+    // 봉인 사본을 읽지 못하거나 읽는 사이 activation이 시작되면 다음 sweep이 다시 본다.
+    if (!desired.ok || queue.running(app.app) !== undefined) return;
     const told = await deps.reconcile(desired.value);
-    if (!told.ok) return false;
-    lastKeys.set(app.id, key);
-    return true;
-  }
-
-  // 활성 release가 있는 앱의 원하는 상태를 맞춘다.
-  async function reconcileProduct(
-    attempting: ReadonlySet<string>,
-  ): Promise<void> {
-    const apps = withLedger((sql) => loadApps(sql, undefined));
-    if (!apps.ok || !apps.value.ok) return;
-    for (const app of apps.value.value) {
-      if (attempting.has(app.id)) continue;
-      await reconcileOne(app);
-    }
+    if (told.ok) lastKeys.set(app.app, key);
   }
 
   return {
@@ -944,32 +929,36 @@ export function createActivationDriver(deps: ActivationDeps): ActivationDriver {
     },
     desiredFor,
     async sweep() {
-      if (!deps.bound()) return;
-      if (late !== undefined) {
-        // 이 process가 돌리지 않는 진행 중 시도는 끊긴 것이다. 이어받는다. 앱이 바쁘면 건너뛴다.
-        const rows = activatingRows();
-        if (rows.ok) {
-          for (const row of rows.value) enqueue(row.app, row.id, null);
-        }
-        // 이전 release로 돌아가기 요청을 시작한다. 앱이 바쁘면 요청 행이 남아 다음 sweep이 다시 본다.
-        // `activation.start`가 요청을 지운다.
-        const requested = requestedRows();
-        if (requested.ok) {
-          for (const row of requested.value) {
-            enqueue(row.app, row.release, null);
+      const ctx = deps.machine();
+      if (!deps.bound() || ctx === undefined) return;
+      let after: SweepPage["after"] = null;
+      do {
+        const read = await deps.readers.read(
+          activationSweepRead,
+          ctx,
+          after === null ? {} : { after },
+        );
+        if (!read.ok || !deps.bound()) return;
+        const page = read.value as SweepPage;
+        for (const row of page.items) {
+          if (row.kind === "desired") {
+            await reconcileOne(row);
+          } else if (late !== undefined) {
+            if (row.kind === "allowed") {
+              // 동의 판정에는 ledger에 지금도 남은 허락만 쓴다.
+              const allowed = withLedger(
+                (sql) => allowedConsents(sql, row.release)[0],
+              );
+              if (allowed.ok && allowed.value !== undefined) {
+                await handlers.consented(allowed.value);
+              }
+            } else {
+              enqueue(row.app, row.release, null);
+            }
           }
         }
-        // 사람이 허락한 동의 줄을 시작한다. 앱이 바쁘면 줄이 남아 다음 sweep이 다시 본다.
-        // `activation.start`가 줄을 지운다.
-        const allowed = withLedger((sql) => allowedConsents(sql));
-        if (allowed.ok) {
-          for (const row of allowed.value) await handlers.consented(row);
-        }
-      }
-      const attempting = new Set(
-        queue.list(undefined, () => 0).map((entry) => entry.app),
-      );
-      await reconcileProduct(attempting);
+        after = page.after;
+      } while (after !== null && deps.bound());
     },
   };
 }

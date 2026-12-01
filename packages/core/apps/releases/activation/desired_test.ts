@@ -12,12 +12,14 @@ import {
   sha256Hex,
 } from "../../../../base/mod.ts";
 import { createOwnedTables } from "../../../../protocol/objects/owned.ts";
+import { createSql } from "../../../storage/ledger/sqlite.ts";
 import { appsSchemaSteps } from "../../registration/schema.ts";
 import { projection } from "../../runtime/model.ts";
 import { bundleCopyPath } from "../bundle/seal.ts";
 import { releasesSchemaSteps } from "../schema.ts";
 import { createActivationDriver } from "./assembly.ts";
 import { desiredFromBundle, readBundleCopy } from "./desired.ts";
+import { activationSweepQuery, activationSweepRead } from "./sweep.ts";
 
 // 구독 handler가 선언한 handler 이름에서 빠지면 앱이 등록한 handler가 "선언하지 않음"으로 거절되어 release가 뜨지 않았다.
 test("bundle의 필수 handler와 등록해도 되는 구독 handler(on.<source>.<event>)를 나눠 낸다", () => {
@@ -122,9 +124,23 @@ test("a sealed legacy declaration yields no child start intent", async () => {
       bound: () => true,
       client: {} as never,
       facts: {} as never,
-      readers: { read: unused },
+      readers: {
+        async read(route, ctx) {
+          assert.equal(route, activationSweepRead);
+          const db = new DatabaseSync(ledgerPath, { readOnly: true });
+          try {
+            return activationSweepQuery.handle(
+              { sql: createSql(db, () => true), as_of_seq: "0", port: unused },
+              ctx,
+              {},
+            );
+          } finally {
+            db.close();
+          }
+        },
+      },
       command: unused,
-      machine: unused,
+      machine: () => ({ actor: "machine" }) as never,
       prepareBlob: unused,
       reconcile: unused,
     });

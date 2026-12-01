@@ -194,6 +194,7 @@ areas:
     entries:
       - packages/protocol/apps/activation/
       - packages/protocol/apps/releases.ts
+      - packages/core/apps/releases/activation/sweep.ts
       - packages/protocol/apps/declaration/
       - packages/protocol/apps/previews.ts
       - packages/protocol/apps/package-routes.ts

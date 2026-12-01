@@ -273,6 +273,8 @@ turn마다 run-loop가 한 번 읽어 그 turn의 판을 고정하고, I/O 없�
 - **오류 코드**: 경계에서는 공통 일곱(`invalid_input`, `not_found`, `forbidden`, `unauthorized`, `conflict`, `unavailable`, `internal`)만 쓴다. turn 실패 이유는 `context_limit`, `context_exceeded`, `configuration_unavailable`, `model_unavailable`, `credential_unavailable`, `quota`, `plan_access`, `no_answer`, `repeated_tool_failure` 같은 이름이다.
 - **data step(옛 data를 새 모양으로)**: `agents.handle`(handle에 옛 name을 채운다, 정의를 schema로 읽는 다른 step보다 먼저), `agents.skills-off`(옛 `skills` → `skills_off`), `agents.drop-domains`(`domains` 칸 삭제), `agents.avatar`(옛 `profile` 칸 → `avatar`. 키 한 줄만 옮기고 값과 나머지는 그대로 둔다. 이미지는 처음부터 `agents/<id>/avatar.<ext>`라 옮기지 않는다), `agents.permission-mode`(옛 `skip: true` → `permission_mode: full`, `skip: false` → 삭제해 전역 기본 `approvals.default_mode` 상속), `domains.workspace-data`(domain 폴더 → 그릇 `skills/`), ledger·data step `lophn.split-per-workspace`(전역 `agents/lophn.md`를 Home과 모든 project·앱의 lophn 정의로 복사하고 옛 `lophn` id를 가진 session·job·run·call·settings·secret 이름·layout 탭을 workspace의 lophn id로 옮긴다).
 
+Agent 목록은 이름과 정의의 표시 정보를 내준다. 개수를 표시하는 caller가 `include_counts`를 요청할 때만 skill과 MCP 개수를 센다. Turn의 workspace 목록은 표시 정보로 부를 수 있는 agent를 엮고, skill 이름과 설명은 turn의 skill 조립에서 따로 읽는다.
+
 ## 결정
 
 - **browser profile은 agent 정의의 칸 `browser_profile`로 달고 사람만 쓴다.** 이유: 어느 profile의 로그인과 저장 login을 그 agent가 쓰는지가 걸려 `apps`와 같은 사람의 승인 경계다. 칸이 없으면 기본 profile이라 지금 도는 job과 agent가 그대로 사람의 로그인을 쓴다. 지운 profile을 가리키는 정의는 저장을 막지 않고 풀 때 기본으로 떨어지며 편집기가 표시한다. 버린 안: agent가 탭마다 profile을 고르기(요구가 생기면 한다), 정의를 읽지 못할 때 기본으로 떨어지기(profile을 단 agent가 사람의 로그인으로 page를 연다). (사람: agent마다 단다 2026-11-21, agent: 칸과 나머지)

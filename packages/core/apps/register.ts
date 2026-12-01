@@ -61,6 +61,7 @@ import {
   createActivationQueueRead,
   createReleaseReads,
 } from "./releases/reads.ts";
+import { activationSweepQuery } from "./releases/activation/sweep.ts";
 import { releasesSchemaSteps } from "./releases/schema.ts";
 import { loadActiveDeclaration, releaseFacts } from "./releases/store.ts";
 import { createRuntimeCommands } from "./runtime/commands.ts";
@@ -370,6 +371,7 @@ export function createReaderRegistration(): ReaderRegistration {
       releaseReads.getRecord,
       releaseReads.activationCompare,
       releaseReads.activationConsents,
+      activationSweepQuery,
       grantReads.list,
       noticesListRead,
       noticesOpenRead,

@@ -198,7 +198,7 @@ function toRow(row: AgentRow): AgentListRow {
             source: row.model.source,
           },
     issues: row.issues,
-    counts: row.counts,
+    counts: row.counts ?? { skills: null, mcp: null },
     browserProfile: row.browser_profile,
   };
 }
@@ -343,12 +343,12 @@ export function coreAgentsSource(
   // 전역 agent와 Home lophn만 남긴다.
   const list = async (
     workspace: string,
+    includeCounts = false,
   ): Promise<ReadResult<AgentListRow[]>> => {
-    const result = await link.read<{ agents: AgentRow[] }>(
-      "agents",
-      "list",
-      scopeInput(workspace),
-    );
+    const result = await link.read<{ agents: AgentRow[] }>("agents", "list", {
+      ...scopeInput(workspace),
+      ...(includeCounts ? { include_counts: true } : {}),
+    });
     if (!result.ok) return result;
     const rows = result.value.agents
       .map(toRow)
@@ -417,11 +417,9 @@ export function coreAgentsSource(
   // Home의 Agents 탭: 전역과 Home lophn에 모든 workspace의 범위 agent를 더한다(다른 workspace의 lophn은 뺀다).
   // 범위 agent는 줄마다 그 workspace의 이름을 달아 어느 범위인지 보인다.
   const listEverything = async (): Promise<ReadResult<AgentListRow[]>> => {
-    const result = await link.read<{ agents: AgentRow[] }>(
-      "agents",
-      "list",
-      {},
-    );
+    const result = await link.read<{ agents: AgentRow[] }>("agents", "list", {
+      include_counts: true,
+    });
     if (!result.ok) return result;
     const rows = await Promise.all(
       result.value.agents
@@ -626,7 +624,9 @@ export function coreAgentsSource(
 
     async overview(workspace) {
       const agents =
-        workspace === "home" ? await listEverything() : await list(workspace);
+        workspace === "home"
+          ? await listEverything()
+          : await list(workspace, true);
       if (!agents.ok) return agents;
       const skills = await readSkills(link, workspace);
       if (!skills.ok) return skills;

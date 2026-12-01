@@ -4,7 +4,12 @@ import type { ReadRoute } from "../../../protocol/base/mod.ts";
 import type { RequestContext } from "../../../protocol/server/mod.ts";
 import { platformEntryUrl } from "../../install-and-update/mod.ts";
 import type { KnownSecretChannel } from "./known-secrets.ts";
-import { READ_TIMEOUT_MS, readKey } from "./reads.ts";
+import {
+  READ_FINISHED_AT,
+  READ_REPLY_POSTED,
+  READ_TIMEOUT_MS,
+  readKey,
+} from "./reads.ts";
 
 type ReaderHealth = "healthy" | "unhealthy" | "closed";
 export type ReaderPool = {
@@ -27,14 +32,19 @@ type Pending = {
   resolve(result: Result<unknown>): void;
 };
 
+type RunningRead = Pending & {
+  startedAt: bigint;
+  completion: BigInt64Array;
+  expired: boolean;
+};
+
 type Slot = {
   worker: Worker;
   health: ReaderHealth;
   // 배경에서 기동이 끝나 secret sync가 도는 동안 broadcast만 받고 read는 아직 넣지 않는다.
   syncing?: boolean;
-  pending?: Pending;
+  pending?: RunningRead;
   timer?: ReturnType<typeof setTimeout>;
-  startedAt?: number;
   // 다시 띄운 뒤 아직 read를 제때 답한 적이 없다. 답하면 backoff를 처음으로 되돌린다.
   revived?: boolean;
 };
@@ -45,9 +55,12 @@ const READER_READY_MS = 60000;
 // 줄에 서는 read의 상한: caller(principal)마다, 전체. 다른 caller는 공정 순서로 돈다.
 const PER_CALLER = 8;
 const WAITING_MAX = 64;
-// reader가 등록·회수를 반영했다는 확인을 기다리는 상한. 진행 중인 read(최대 READ_TIMEOUT_MS)
-// 뒤에 처리되므로 그보다 길다. 확인하지 못한 reader는 오래된 값을 쥔 채 서빙하지 않게 격리한다.
+// reader가 등록·회수를 반영했다는 확인을 기다리는 상한. 진행 중인 read 뒤에 처리된다. 확인하지 못한 reader는 오래된 값을 쥔 채 서빙하지 않게 격리한다.
 const KNOWN_ACK_MS = 5000;
+const READ_ISOLATION_GRACE_MS = 2000;
+const READ_TIMEOUT_NS = BigInt(READ_TIMEOUT_MS) * 1_000_000n;
+
+const ms = (ns: bigint) => Math.round(Number(ns) / 1_000_000);
 
 // 격리된 reader slot을 다시 띄우는 간격. 마지막 값으로 계속 다시 띄우고 멈추지 않는다: 디스크가
 // 잠깐씩 멈추는 기계(VPS)에서는 격리가 몇 시간에 걸쳐 쌓이는데, 한도를 두면 지나가는 stall이 core를
@@ -140,7 +153,8 @@ export async function createReaderPool(
     slot.syncing = false;
     slot.health = "unhealthy";
     clearTimeout(slot.timer);
-    slot.pending?.resolve(unavailable());
+    if (slot.pending && !slot.pending.expired)
+      slot.pending.resolve(unavailable());
     slot.pending = undefined;
     for (const id of [...knownWaits.keys()]) settleKnown(id, slot);
     // 동기 SQLite를 취소했다고 주장하지 않는다. unhealthy Worker를 pool에서 격리한다.
@@ -253,24 +267,44 @@ export async function createReaderPool(
       if (slot.health !== "healthy" || slot.pending) continue;
       const pending = take();
       if (!pending) break;
-      slot.pending = pending;
-      slot.startedAt = performance.now();
-      // native SQL은 child event loop timer를 막으므로 parent wall-clock에서 감지한다.
-      slot.timer = setTimeout(
-        () =>
+      const running: RunningRead = {
+        ...pending,
+        startedAt: process.hrtime.bigint(),
+        completion: new BigInt64Array(new SharedArrayBuffer(16)),
+        expired: false,
+      };
+      slot.pending = running;
+      slot.timer = setTimeout(() => {
+        if (slot.pending !== running) return;
+        const finishedAt = Atomics.load(running.completion, READ_FINISHED_AT);
+        if (
+          finishedAt === 0n ||
+          finishedAt - running.startedAt > READ_TIMEOUT_NS
+        ) {
+          running.expired = true;
+          running.resolve(unavailable());
+        }
+        // caller의 기한이 지나도 reply가 오면 reader는 다음 read를 받을 수 있다.
+        slot.timer = setTimeout(() => {
+          if (
+            slot.pending !== running ||
+            Atomics.load(running.completion, READ_REPLY_POSTED) !== 0n
+          )
+            return;
           fail(slot, {
             cause: "read_timeout",
-            read: pending.key,
-            elapsed_ms: Math.round(performance.now() - slot.startedAt!),
-          }),
-        READ_TIMEOUT_MS,
-      );
+            read: running.key,
+            elapsed_ms: ms(process.hrtime.bigint() - running.startedAt),
+          });
+        }, READ_ISOLATION_GRACE_MS);
+      }, READ_TIMEOUT_MS);
       try {
         slot.worker.postMessage({
           id: pending.id,
           key: pending.key,
           ctx: pending.ctx,
           input: pending.input,
+          completion: running.completion,
         });
       } catch {
         clearTimeout(slot.timer);
@@ -325,23 +359,33 @@ export async function createReaderPool(
           }
           const pending = slot.pending;
           if (!pending || reply.id !== pending.id) return;
-          // reply가 timer보다 먼저 배달돼도 지난 실행 기한은 성공으로 바꾸지 않는다.
-          const elapsed = performance.now() - slot.startedAt!;
-          if (elapsed > READ_TIMEOUT_MS) {
-            fail(slot, {
-              cause: "read_timeout",
-              read: pending.key,
-              elapsed_ms: Math.round(elapsed),
+          const finishedAt = Atomics.load(pending.completion, READ_FINISHED_AT);
+          const workerTime = finishedAt - pending.startedAt;
+          const onTime = workerTime <= READ_TIMEOUT_NS;
+          const handledAt = process.hrtime.bigint();
+          if (handledAt - pending.startedAt > READ_TIMEOUT_NS) {
+            logger.warn({
+              component: "reader-pool",
+              event: "reader_reply_delayed",
+              fields: {
+                slot: slots.indexOf(slot),
+                read: pending.key,
+                worker_ms: ms(workerTime),
+                delivery_ms: ms(handledAt - finishedAt),
+              },
             });
-            return;
           }
           clearTimeout(slot.timer);
           slot.pending = undefined;
-          if (slot.revived) {
+          if (slot.revived && onTime) {
             slot.revived = false;
             attempts = 0;
           }
-          pending.resolve(reply.result as Result<unknown>);
+          if (!pending.expired) {
+            pending.resolve(
+              onTime ? (reply.result as Result<unknown>) : unavailable(),
+            );
+          }
           pump();
         });
         // 서빙 중 오류는 slot을 격리한다.
@@ -487,7 +531,8 @@ export async function createReaderPool(
       for (const slot of slots) {
         clearTimeout(slot.timer);
         slot.health = "closed";
-        slot.pending?.resolve(unavailable());
+        if (slot.pending && !slot.pending.expired)
+          slot.pending.resolve(unavailable());
         slot.pending = undefined;
         slot.worker.terminate();
       }

@@ -81,14 +81,16 @@ export function waitingConsents(sql: Query, app?: string): ActivationConsent[] {
 // 사람이 허락했고 아직 시작하지 않은 줄. comparison은 저장된 정규 값 그대로다.
 export function allowedConsents(
   sql: Query,
+  release?: string,
 ): { release: string; comparison: string }[] {
   return sql
     .all(
       `SELECT c.release AS release, c.comparison AS comparison
        FROM activation_consents c JOIN releases r ON r.id = c.release
       WHERE c.allowed_at IS NOT NULL AND r.status = 'prepared'
+        AND (? IS NULL OR c.release = ?)
       ORDER BY c.allowed_at, c.release`,
-      [],
+      [release ?? null, release ?? null],
     )
     .map((row) => ({
       release: String(row.release),

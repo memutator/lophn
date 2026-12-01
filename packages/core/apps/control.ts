@@ -96,6 +96,7 @@ import {
   type ActivationDriver,
   createActivationDriver,
 } from "./releases/activation/assembly.ts";
+import { activationSweepRead } from "./releases/activation/sweep.ts";
 import {
   dataChangesOf,
   readBundleCopy,
@@ -134,6 +135,7 @@ export const APPS_CONTROL_CONTEXT: RequestContext = {
       appGrantsList.name,
       // activation 진행(apps/releases)이 시도의 상태를 읽고 참조·결과를 확정하고 사용 불가를 남긴다.
       releasesGetRecord.name,
+      activationSweepRead.name,
       activationStart.name,
       // 선언이 넓어진 release는 사람의 동의를 묻는다(동의 표). 허락한 뒤 시작은 driver가 한다.
       activationAskConsent.name,
@@ -891,7 +893,8 @@ export function createAppsControl(deps: AppsControlDeps): AppsControl {
             : { receivers: deps.receivers.bind(deps) }),
         });
 
-  async function sweep(): Promise<void> {
+  let sweeping: Promise<void> | undefined;
+  async function sweepOnce(): Promise<void> {
     await activation?.sweep().catch(() => undefined);
     // supervisor가 다시 떠서 상태를 잃었으면 마지막으로 알린 상태로 맞춘다.
     for (const app of desired.values()) {
@@ -901,6 +904,13 @@ export function createAppsControl(deps: AppsControlDeps): AppsControl {
         await client.reconcile(app).catch(() => undefined);
       }
     }
+  }
+
+  function sweep(): Promise<void> {
+    sweeping ??= sweepOnce().finally(() => {
+      sweeping = undefined;
+    });
+    return sweeping;
   }
 
   let timer: ReturnType<typeof setInterval> | undefined;

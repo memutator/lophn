@@ -181,6 +181,8 @@ core process env:
 - 수집기에 보낸 batch가 실패하면 다시 보내지 않고 버린다. 실패 warn은 연속 실패 동안 한 번만 남기고 성공하면 다시 셀 수 있다. metric은 cumulative라 다음 차례에 전체가 다시 간다.
 - OTLP 목적지는 loopback만 받는다. 바깥 backend로 보내려면 loopback에 수집기(OTel Collector 등)를 띄워 그쪽이 내보낸다.
 
+Reader 응답이 dispatch 후 2초 뒤에 처리되면 `reader_reply_delayed`에 read 이름, slot, worker에서 작업을 마칠 때까지 걸린 시간과 그 뒤 core가 처리할 때까지 걸린 시간을 남긴다. Worker에 응답할 추가 시간을 주고, 끝내 답을 보내지 못해 격리되면 `reader_isolated`에 원인을 남긴다.
+
 ## 결정
 
 - OpenTelemetry SDK를 들이지 않고 W3C Trace Context와 OTLP JSON 모양을 직접 만든다. 이유: core는 `node:http` loopback API와 SQLite Worker라 auto-instrumentation이 거의 걸리지 않고, base는 바깥 import를 못 한다. 버린 안: `@opentelemetry/*` 6~8개 의존. (agent)

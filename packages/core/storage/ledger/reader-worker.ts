@@ -1,11 +1,11 @@
 import { parentPort, workerData } from "node:worker_threads";
 import { err } from "../../../base/mod.ts";
-import type { RequestContext } from "../../../protocol/server/mod.ts";
 import { createKnownSecretRegistry } from "../../../base/redaction/mod.ts";
+import type { RequestContext } from "../../../protocol/server/mod.ts";
 import { KNOWN_SECRETS } from "./known-secrets.ts";
-import { openReaderConnection } from "./reader-connection.ts";
 import { composeReaderReads } from "./reader-composition.ts";
-import { executeRead } from "./reads.ts";
+import { openReaderConnection } from "./reader-connection.ts";
+import { executeRead, READ_FINISHED_AT, READ_REPLY_POSTED } from "./reads.ts";
 
 const port = parentPort!;
 // core가 Worker를 만들 때 넘긴 ledger 경로와 등록 module이다.
@@ -52,17 +52,21 @@ async function start(): Promise<void> {
         port.postMessage({ known_ack: change.id });
         return;
       }
-      const { id, key, ctx, input } = message as {
+      const { id, key, ctx, input, completion } = message as {
         id: number;
         key: string;
         ctx: RequestContext;
         input: unknown;
+        completion: BigInt64Array;
       };
       const definition = definitions.get(key);
       const result = definition
         ? executeRead(connection, definition.read, definition.ports, ctx, input)
         : err({ code: "not_found", message: "등록되지 않은 read다" });
+      // core timer가 reply보다 먼저 돌아도 이 작업의 실행 시각을 볼 수 있다.
+      Atomics.store(completion, READ_FINISHED_AT, process.hrtime.bigint());
       port.postMessage({ id, result });
+      Atomics.store(completion, READ_REPLY_POSTED, 1n);
     });
     port.postMessage({ ready: { ok: true, value: [...definitions.keys()] } });
   } catch {

@@ -1,5 +1,5 @@
 id: settings-tab-outline
-version: 0.23.229
+version: 0.23.231
 title: "Settings가 일반 workspace 탭으로 열리고, 본문 왼쪽 여백에 sticky 구역 목차가 선다"
 modules: [packages/shell/main, packages/shell/renderer, packages/design]
 checked: []

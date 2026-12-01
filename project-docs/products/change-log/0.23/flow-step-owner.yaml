@@ -1,0 +1,17 @@
+id: flow-step-owner
+version: 0.23.223
+title: flow workflow의 step도 선언한 맡은 쪽을 화면에 보인다
+platform_note: none
+modules: [packages/core/workflows]
+change: |
+  - `flow.ts`가 있는 workflow에서 `workflow.yaml` step의 `by`·`with`가 선언한 참가자면 instance와 목록의 step에 그대로 싣는다.
+    전에는 모든 step의 `by`를 `program`으로 덮어 시작 화면과 Run 화면이 모든 step을 Program으로 보였다.
+    참가자가 아닌 `by`나 `by`가 없는 step(code가 직접 하는 일)은 그대로 Program이다.
+  - 그 결과 `agent({ step })`이 step의 `by` 참가자와 같은 agent를 부르면 그 참가자의 `credential`·`harness_account`를 물려받는다(이미 있던 길이 이제 닿는다).
+  - `write-workflow` skill이 flow 모드에서 step의 `by`·`with`만 화면용으로 읽힌다는 것과 쓰는 법을 적는다.
+why: |
+  사람이 agent에게 만들게 한 `ui-translate` workflow가 로그인 agent·번역 agent·사람 step까지 모두 Program으로 보였다.
+  agent가 yaml에 맡은 쪽을 적었지만 core가 버렸고, skill은 flow 모드 step이 "for display"라고만 해 agent가 틀린 `by`와 쓰이지 않는 step을 남겼다.
+decisions:
+  - text: flow의 맡은 쪽은 선언의 `by`를 화면용으로 쓴다. 버린 길은 실행 중 task의 맡은 쪽만 보이기(시작 전 화면은 여전히 모두 Program이다)와 flow.ts를 정적으로 읽어 추측하기다.
+    by: agent

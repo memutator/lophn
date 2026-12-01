@@ -187,17 +187,33 @@ export function stepsOf(declaration: WorkflowDeclaration): InstanceStep[] {
   });
 }
 
-// flow의 by·prompt 등은 읽지 않는다. instance도 step 목록을 가져야 화면이 그린다.
+// flow에서 step을 실제로 누가 맡는지는 code가 정한다. 선언의 by·with는 화면이 맡은 쪽을 보이고
+// `agent({ step })`이 그 참가자의 계정을 물려받는 데만 쓴다. 참가자가 아닌 by(code가 직접 하는 step)는 program이다.
 export function flowStepsOf(declaration: WorkflowDeclaration): InstanceStep[] {
-  return Object.keys(declaration.steps ?? {}).map((name) => ({
-    name,
-    by: FLOW_STEP_BY,
-    with: null,
-    prompt: "",
-    in: "",
-    out: "",
-    next: [],
-  }));
+  const participants = declaration.participants ?? {};
+  return Object.entries(declaration.steps ?? {}).map(([name, raw]) => {
+    const parsed = declarationStepSchema.partial().safeParse(raw);
+    const s = parsed.success ? parsed.data : {};
+    const by =
+      s.by !== undefined && Object.hasOwn(participants, s.by)
+        ? s.by
+        : FLOW_STEP_BY;
+    const withKey =
+      by !== FLOW_STEP_BY &&
+      s.with !== undefined &&
+      Object.hasOwn(participants, s.with)
+        ? s.with
+        : null;
+    return {
+      name,
+      by,
+      with: withKey,
+      prompt: "",
+      in: "",
+      out: "",
+      next: [],
+    };
+  });
 }
 
 export function entryOf(

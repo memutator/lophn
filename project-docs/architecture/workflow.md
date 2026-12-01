@@ -63,6 +63,7 @@ workflow는 사람, agent, 앱 tool, 앱 event를 비결정적 함수처럼 조�
 
 - **workflow 정의**: `<data>/projects/<prj>/workflows/<name>/` 폴더 하나. 선언(`workflow.yaml`), 사람·agent용 설명(`workflow.md`), 선택적 flow code, 선택적 artifact(`artifacts/static`, `artifacts/instance`)로 구성된다.
   - 선언은 `inputs`(선언적 입력 스키마), `outputs`(반환 설명·선택 schema), `participants`, `agent`(flow의 앱 tool creator), `steps`를 가진다. `kind: agent | flow` 구분은 제거하고 폴더의 flow code 유무로 실행 모드를 결정한다.
+  - flow 모드에서 선언의 step은 화면과 `report` step 이름용이다. lophn은 step의 `by`·`with`만 읽고, 선언한 참가자면 그 step을 그 참가자가 맡은 것으로 보이며(`agent({ step })`이 그 참가자와 같은 agent를 부르면 계정도 물려받는다), 아니면 Program(code가 직접 하는 일)으로 보인다. `prompt`·`next`는 읽지 않는다.
 - **`workflow_origin`**: 세션이 어느 workflow instance와 step에 속하는지 나타내는 단일 정본 `{ project, workflow, instance, step }`.
   - workflow의 `agent()`·`human()`·YAML step 입력을 로컬 세션에 **넘길 때마다** 같은 transaction 안에서 기록·갱신한다(`session: same`으로 같은 세션이 다음 step을 받으면 `step`이 최신 값으로 갱신된다).
   - YAML `steps.<name>.credential`·`participants.<key>.credential`(provider 계정)과 `harness_account`(Claude Code·Codex 계정), `@lophn/flow` `agent({ credential, harness_account })`는 그 task가 여는 session의 계정을 정한다(id, id 앞머리, 이름, 이메일. 둘 이상 맞으면 넘기지 못하고 `not_handed`). step의 값이 participant의 것보다 앞서고, 없으면 그때의 active다. 계정 돌려쓰기 정책은 사람이 workflow로 짠다(lophn은 active 바꾸기와 session마다 지정만 둔다). 고른 계정은 task의 맡은 쪽(`assignee.participant`)에 실려 Run 화면과 task 행에 보인다.

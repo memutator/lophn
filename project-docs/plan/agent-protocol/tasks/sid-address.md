@@ -49,4 +49,9 @@ brief-template "보고" 꼴. 특히: 바뀐 route·event·SDK 모양, data step 
 
 ## (lead가 더함)
 
-(sid-runtime 보고가 오면 여기에 적는다.)
+`sid-runtime` 보고에서:
+- 탭 → 기록: `ctx.terminalAgents.recordOf(trm_) -> ses_ | null`. 탭 shell env에는 `LOPHN_AGENT_CREDENTIAL_FILE`과 `LOPHN_SHELL_PID`(`TAB_SHELL_PID_ENV`, `protocol/coding-agent/credential-env.ts`)가 있다. 탭 표지로 쓸 env가 따로 없으면 이 task가 `LOPHN_TERMINAL=<trm_>` 같은 이름 하나를 정해 탭 shell에 싣고 `LOPHN_SESSION_ID=term:`를 지운다.
+- TUI 메시지 대기 수: `TerminalAgent.waiting_messages?: number`(`protocol/coding-agent/terminals.ts`). 사이드바·탭에 그린다. 큐가 비거나 거둬질 때 늦게 갱신될 수 있다: 큐 변화마다 갱신되게 고친다(`run-loop/queue.ts`에 수 읽기를 더하고 `wiring/harness.ts`의 `countedQueue` 사본을 지운다. 두 file을 이 task가 고쳐도 된다).
+- `harness_gui`와 숨은 쌍둥이 규칙(`hidingSessions`, `isMember`)이 남은 곳: `wiring/{attention,session-snapshots,router,host-queue,harness}.ts`, `lophn-agent/session/{lifecycle,reads,commands}.ts`, `core/workflows/{store,reads}.ts`, `protocol/workflows/instances.ts`, `shell/renderer/workspace/source.ts`, `terminal-agents/{member,open}.ts`. 할 일 2대로 정리한다(이 file들을 이 task가 고쳐도 된다).
+- Windows: 탭 env에 자격을 싣지 않는 막음(`wiring/terminal-agents.ts`의 `process.platform !== "win32"`)이 있다. 이유는 Windows의 `lophn`이 `lophn.cmd`(cmd.exe)를 거쳐 `process.ppid`가 탭 shell이 아니기 때문이다. `packages/cli/connection/client/token.ts`의 `agentCredential`이 win32에서는 부모의 부모까지 보고(cmd.exe면 한 단계 위) 탭 shell pid와 비교하게 고친다. 막음은 실제 Windows에서 확인하기 전까지 둔다(lead가 `WINDOWS-CHECKLIST.md`에 항목을 더한다).
+- `project-docs/boundary-catalog.yaml` 450줄의 `harness/bind_session`을 `harness/link_session`으로(이 task가 고쳐도 된다).

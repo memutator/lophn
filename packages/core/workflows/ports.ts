@@ -9,7 +9,6 @@ import type { AgentAddress } from "../../protocol/lophn-agent/workspaces.ts";
 import type { Input, Output } from "../../protocol/server/mod.ts";
 import type {
   CallableAgentOption,
-  SessionChoice,
   SessionOpenMode,
   WorkflowCheckpoint,
   WorkflowExportFile,
@@ -106,12 +105,20 @@ export type StepTurn = {
 export type WorkflowTurns = {
   // 그 session에서 도는 turn이 있으면 멈춘다. 이미 끝났으면 ok.
   stopSession(session: Id<"ses">): Promise<Result<void>>;
-  // 그 session이 받은 이 instance·step의 step 메시지 가운데 가장 나중 것. 그런 메시지가 없으면 null.
+  // 그 session이 받은 이 instance·task의 workflow call 가운데 가장 나중 것. 그런 call이 없으면 null.
   stepTurn(
     session: Id<"ses">,
     instance: Id<"wfi">,
-    step: string,
+    task: string,
   ): Promise<Result<StepTurn | null>>;
+  // 그 session이 그 task를 하고 있는데 열린 call 행이 없다(재시작, 사람이 멈춘 session을 다시 돌림). 그 turn의 끝 결과가 task를 끝내도록 행을 다시 만든다.
+  // 이미 열린 행이 있으면 아무것도 하지 않는다.
+  adoptCall?(input: {
+    session: Id<"ses">;
+    instance: Id<"wfi">;
+    task: string;
+    unattended: boolean;
+  }): Promise<Result<void>>;
   // 그 session이 보낸 열린(accepted) agent_calls 개수. worker 응답을 기다리는 중에는 stall로 보지 않는다.
   openOutgoingCalls(session: Id<"ses">): Promise<Result<number>>;
   // 선택: 그 session의 가장 최근 turn 상태(재시작 시 human step turn이 끊겼는지 판별하는 데 쓴다).
@@ -190,20 +197,6 @@ export type WorkflowRemote = {
   ): Result<RemoteWorkspace>;
   // instance의 project가 이 컴퓨터의 call 정책에서 private인가. private은 다른 컴퓨터로 넘기지 않는다.
   isPrivate(project: Id<"prj">): boolean;
-  // 그 session이 다른 컴퓨터에서 받은 그 instance·step의 step call. 없으면 null이다.
-  receivedStep(
-    session: Id<"ses">,
-    instance: Id<"wfi">,
-    step: string,
-  ): Promise<Result<string | null>>;
-  // 받은 step의 report를 보낸 컴퓨터로 낸다(reply mail). 글은 여기서 redaction을 거친다.
-  report(input: {
-    call: string;
-    session: Id<"ses">;
-    text: string;
-    next: string | null;
-    choice: SessionChoice;
-  }): Promise<Result<void>>;
   // 이 컴퓨터가 다른 컴퓨터로 넘긴 step call의 instance와 step. 없으면 null이다.
   handOf(call: string): Result<{ instance: Id<"wfi">; step: string } | null>;
 };

@@ -777,13 +777,9 @@ files:
       - turn-interrupt:interrupted
       - workflow-instance-create:handed
       - workflow-instance-create:not-handed
-      - workflow-report:sent-remote
-      - workflow-report:handed
-      - workflow-report:not_found
+      - workflow-result:handed
+      - workflow-result:not_found
       - workflow-stop:stopped
-      - calls-step-report:sent
-      - calls-step-report:not-received
-      - calls-step-report:already-reported
       - calls-mail-sweep:ok
       - workflow-start-agent:handed
       - workflow-start-agent:not-handed
@@ -1158,8 +1154,8 @@ files:
   - path: packages/core/workflows/commands_test.ts
     covers:
       - workflow-instance-create:handed
-      - workflow-report:handed
-      - workflow-report:after-stop
+      - workflow-result:handed
+      - workflow-result:after-stop
       - workflow-edit:conflict
       - workflow-stop:stopped
     note: 멈춘 instance는 넘기지 않고 줄만 남으며 task를 더하는 edit은 conflict다. 권한 단계는 맡은 agent가 아니라 task의 자리(role)로 정한다
@@ -1182,10 +1178,10 @@ files:
 
   - path: packages/core/workflows/tasks_test.ts
     covers:
-      - workflow-report:handed
-      - workflow-report:waiting
-      - workflow-report:attached
-      - workflow-report:ended
+      - workflow-result:handed
+      - workflow-result:waiting
+      - workflow-result:attached
+      - workflow-result:ended
       - workflow-edit:handed
       - workflow-edit:edited
       - workflow-edit:cancelled

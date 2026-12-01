@@ -6,7 +6,6 @@ export const INPUT_TAGS = {
   reply: "lophn-reply",
   reaction: "lophn-reaction",
   notice: "lophn-notice",
-  step: "lophn-step",
   run: "lophn-run",
   steer: "lophn-steer",
   annotation: "lophn-annotation",
@@ -18,11 +17,10 @@ export const INPUT_TAGS = {
 export type InputTagKind = keyof typeof INPUT_TAGS;
 
 export const INPUT_TAG_ATTRIBUTES = {
-  call: ["from", "call", "reply"],
+  call: ["from", "call", "reply", "instance", "task"],
   reply: ["call", "from", "status", "reason"],
   reaction: ["event"],
   notice: ["kind"],
-  step: ["instance", "step"],
   run: ["from"],
   annotation: [
     "n",

@@ -225,6 +225,7 @@ function handOff(
     const sent = made.value.sendStep(scope.tx, {
       instance: scope.instance,
       step: plan.step,
+      task: plan.task,
       workflow: scope.workflow,
       workspace: { kind: "project", id: scope.project },
       peer: {
@@ -261,14 +262,14 @@ function handOff(
   } = {
     from: { kind: "program" },
     to: delivery.to,
-    reply: "none",
+    reply: "result",
     body: textBlocks(delivery.body),
     refs: [],
     reply_to: null,
     dedup: null,
-    kind: "step",
+    kind: "call",
     delivery: "next_turn",
-    step: { instance: scope.instance as Id<"wfi">, step: plan.step },
+    workflow: { instance: scope.instance as Id<"wfi">, task: plan.task },
     workflowOrigin: {
       project: scope.project as Id<"prj">,
       workflow: scope.workflow,
@@ -885,7 +886,7 @@ export function createWorkflowCommands(
                 state: "interrupted",
                 error: {
                   reason: "stalled",
-                  message: change.message ?? "the turn ended without a report",
+                  message: change.message ?? "the turn ended without a result",
                   ...(change.session !== null
                     ? { session: change.session as Id<"ses"> }
                     : {}),
@@ -919,16 +920,16 @@ export function createWorkflowCommands(
               const routed = made.value.route(tx, {
                 from: { kind: "program" },
                 to: { session: change.session as Id<"ses"> },
-                reply: "none",
+                reply: "result",
                 body: textBlocks(change.body),
                 refs: [],
                 reply_to: null,
                 dedup: null,
-                kind: "step",
+                kind: "call",
                 delivery: "next_turn",
-                step: {
+                workflow: {
                   instance: scope.instance as Id<"wfi">,
-                  step: change.step,
+                  task: change.task ?? change.step,
                 },
                 workflowOrigin: {
                   project: scope.project as Id<"prj">,

@@ -89,7 +89,6 @@ import {
   callsMailSent,
   callsRecover,
   FAILURE_TEXTS,
-  remoteStepBody,
   TAKEN_RESTART_TEXTS,
   TEAM_SPAWNED_TOPIC,
   WORKFLOW_SESSION_OPENED_TOPIC,
@@ -292,12 +291,7 @@ export function createCallBodyPreparer(deps: {
         if (safe === null) {
           return rejected("unavailable", "call redaction did not finish");
         }
-        // workflow step은 받는 session에 다른 컴퓨터 표시 줄이 붙은 본문으로 들어간다(Router가 같은 글을 만든다).
-        bodies.push(
-          mail.kind === "call" && mail.step !== undefined
-            ? remoteStepBody(shaped.data.origin.computer, safe)
-            : safe,
-        );
+        bodies.push(safe);
         next = {
           ...envelope,
           input: { ...shaped.data, mail: { ...mail, body: safe } },

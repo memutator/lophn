@@ -45,7 +45,9 @@ import {
   type WorkflowTask,
   type WorkflowTitleRequest,
   type WorktreePolicy,
+  type stepNextSchema,
   type workflowCheckpointUpsert,
+  type workflowDataSchema,
   type workflowDelete,
   type workflowEdit,
   type workflowExport,
@@ -55,7 +57,6 @@ import {
   type workflowList,
   type workflowOverrideCode,
   type workflowRename,
-  type workflowReport,
   type workflowResume,
   type workflowRetry,
   type workflowRun,
@@ -113,7 +114,6 @@ import type {
 } from "./ports.ts";
 import type { ObjectGraphMain } from "../object-graph/ports.ts";
 import { deriveWorkflowStatus } from "./reads.ts";
-import { remoteTurnEndedText } from "./remote.ts";
 import { mergeWorkflowFiles } from "./snapshot.ts";
 import { STATUS_LINE_KINDS, type StatusLineKind } from "./store.ts";
 import { autoWorkflowTitle, renameWorkflowTitle } from "./title-schema.ts";
@@ -139,6 +139,25 @@ import {
 
 type State = Output<typeof workflowInstanceRead>;
 type ApplyInput = Input<typeof workflowInstanceApply>;
+
+// workflow가 보낸 call의 결과다: turn 끝 마지막 글(text)과 받은 session이 `lophn result`로 적은 메타데이터.
+export type WorkflowResult = {
+  instance: string;
+  task: string;
+  text: string;
+  // 없으면 그 task만 끝낸다(["end"]).
+  next?: z.output<typeof stepNextSchema>[];
+  session?: SessionChoice;
+  refs?: string[];
+  data?: z.output<typeof workflowDataSchema>;
+};
+
+type WorkflowResultOutcome = {
+  line: string;
+  task: string | null;
+  tasks: TaskOutcome[];
+  instance_state: Output<typeof workflowInstanceRead>["instance"]["state"];
+};
 
 const STATUS_KIND_SET: ReadonlySet<string> = new Set(STATUS_LINE_KINDS);
 
@@ -380,7 +399,7 @@ export function createWorkflowService(
   } = deps;
   let agentPorts = deps.agentPorts;
 
-  // in-process 알림 hub: workflow.report 도착과 instance 상태 전이를 runAgentCall·runHumanStep·runSubWorkflow에 즉시 알린다.
+  // in-process 알림 hub: call 결과(report 줄) 도착과 instance 상태 전이를 runAgentCall·runHumanStep·runSubWorkflow에 즉시 알린다.
   const reportListeners = new Set<(event: AgentReportEvent) => void>();
   const instanceUpdateListeners = new Map<string, Set<() => void>>();
   // 실행 중인 durable primitive의 AbortController와 session을 instance별로 추적해 StopWorkflow 시 즉시 취소한다.
@@ -884,10 +903,27 @@ export function createWorkflowService(
       : LOPHN_AGENT_HANDLE;
   }
 
+  // 재시작 뒤에도 session이 그 task를 하고 있다면(쉬던 사람 task) turn의 끝 결과가 task를 끝내도록 call 행을 다시 만든다.
+  async function adoptCall(
+    session: Id<"ses">,
+    instance: Id<"wfi">,
+    task: string,
+    human: boolean,
+  ): Promise<void> {
+    if (turns.adoptCall === undefined) return;
+    const adopted = await turns.adoptCall({
+      session,
+      instance,
+      task,
+      unattended: !human,
+    });
+    if (!adopted.ok) skip(instance, adopted.error.code);
+  }
+
   async function wasSessionInterruptedOnRestart(
     session: Id<"ses">,
     instance: Id<"wfi">,
-    step: string,
+    task: string,
   ): Promise<boolean> {
     if (turns.lastTurn !== undefined) {
       const last = await turns.lastTurn(session);
@@ -901,7 +937,7 @@ export function createWorkflowService(
       }
     }
     if (typeof turns.stepTurn === "function") {
-      const found = await turns.stepTurn(session, instance, step);
+      const found = await turns.stepTurn(session, instance, task);
       if (found.ok && found.value !== null) {
         const turn = found.value;
         if (
@@ -1947,7 +1983,7 @@ export function createWorkflowService(
         const replayed = checkpointToOutcome<WorkflowSoftOutput>(existing);
         if (replayed !== null) return replayed;
         // 재시작을 넘긴 idle human 대기(state === "started" && handle_ref !== null):
-        // prompt를 다시 보내지 않고 기존 session에 다시 붙어 workflow.report만 기다린다.
+        // prompt를 다시 보내지 않고 기존 session에 다시 붙어 그 turn의 결과만 기다린다.
         if (existing.state === "started" && existing.handle_ref !== null) {
           return await waitExistingHumanReport({
             instance: req.instance,
@@ -2425,7 +2461,11 @@ export function createWorkflowService(
             sessionRef === null
               ? true
               : await wasSessionInterruptedOnRestart(sessionRef, id, cp.key);
-          if (!interrupted) continue;
+          if (!interrupted) {
+            if (sessionRef !== null)
+              await adoptCall(sessionRef, id, cp.key, true);
+            continue;
+          }
         }
         // agent / tool / 끊긴 human: 절대 자동 재실행하지 않고 interrupted로 확정한다.
         await upsertCheckpoint({
@@ -2476,9 +2516,12 @@ export function createWorkflowService(
         const interrupted = await wasSessionInterruptedOnRestart(
           session as Id<"ses">,
           id,
-          task.step,
+          task.key,
         );
-        if (!interrupted) continue;
+        if (!interrupted) {
+          await adoptCall(session as Id<"ses">, id, task.key, true);
+          continue;
+        }
       }
       await appendRestartLine(id, task.step, session as Id<"ses">, task.key);
     }
@@ -3753,47 +3796,21 @@ export function createWorkflowService(
       });
     },
 
+    // workflow가 보낸 call의 결과가 돌아왔다(`WORKFLOW_CALL_SETTLED_TOPIC`). 그 task를 끝내고 next의 task를 더한다.
+    // next가 없는 결과는 그 task만 끝낸다(["end"]).
     async report(
-      input: z.output<typeof workflowReport.input>,
+      input: WorkflowResult,
       by: LineBy,
-    ): Promise<Result<z.output<typeof workflowReport.output>>> {
+    ): Promise<Result<WorkflowResultOutcome>> {
       const next = input.next ?? [];
       if (next.includes("end") && next.length > 1) {
         return fail("invalid_input", "end cannot be combined with steps");
-      }
-      // 다른 컴퓨터에서 받은 step이면 이 컴퓨터에는 instance가 없다. 그 step을 받은 session의 report만 보낸 컴퓨터로 간다.
-      if (by.kind === "agent") {
-        const step = input.task.split("#")[0]!;
-        const call = await remote.receivedStep(
-          by.session as Id<"ses">,
-          input.instance as Id<"wfi">,
-          step,
-        );
-        if (!call.ok) return call;
-        if (call.value !== null) {
-          if (next.length > 1) {
-            return fail(
-              "invalid_input",
-              "a step from another computer names at most one next step",
-            );
-          }
-          const sent = await remote.report({
-            call: call.value,
-            session: by.session as Id<"ses">,
-            text: input.text,
-            next: next[0] ?? null,
-            choice: input.session ?? "new",
-          });
-          return sent.ok
-            ? ok({ line: null, task: null, tasks: [], instance_state: null })
-            : sent;
-        }
       }
       let plan: TaskPlan | null = null;
       let reporterKey: string | null = null;
       let reporterStep = input.task;
       let before: State | null = null;
-      const done = await apply(input.instance, (state) => {
+      const done = await apply(input.instance as Id<"wfi">, (state) => {
         const { instance, lines } = state;
         before = state;
         plan = null;
@@ -3909,21 +3926,16 @@ export function createWorkflowService(
       });
     },
 
-    // 다른 컴퓨터의 참가자가 낸 report(reply mail). mail 입구가 부른다. 그 call로 넘긴 step이 없으면 null이다(Router의 보통 길로 간다).
+    // 다른 컴퓨터의 참가자가 낸 결과(reply mail). mail 입구가 부른다. 그 call로 넘긴 step이 없으면 null이다(Router의 보통 길로 간다).
     // 본 기록, report 줄, 다음 넘기기가 ApplyWorkflowChange 하나에서 된다. 그 기계로 보낸 열린 step이 아니거나 이미 본 mail이면 conflict다.
+    // 결과는 그 task를 끝내고 next가 없으면 그 task만 끝난다.
     async remoteReport(
       mail: Extract<Mail, { kind: "reply" }>,
       origin: { machine: string; computer: string },
     ): Promise<Result<null | { line: string | null }>> {
       const report = mail.report;
       const hand = remote.handOf(mail.call);
-      // 그 컴퓨터의 program이 쓴 진행 줄(step을 가져간 turn이 report 없이 끝남)은 본문이 없고 글을 이 컴퓨터가 쓴다.
-      const ended = report?.ended;
-      if (
-        report === undefined ||
-        (mail.body === null && ended === undefined) ||
-        !hand.ok
-      ) {
+      if (report === undefined || mail.body === null || !hand.ok) {
         return hand.ok ? ok(null) : hand;
       }
       if (hand.value === null) return ok(null);
@@ -3931,26 +3943,19 @@ export function createWorkflowService(
       const machine = origin.machine as Id<"mch">;
       let plan: TaskPlan | null = null;
       let before: State | null = null;
-      const text =
-        ended === undefined
-          ? blocksText(mail.body!)
-          : remoteTurnEndedText(origin.computer, ended);
+      const text = blocksText(mail.body);
       const done = await apply(id, (state) => {
         const { instance } = state;
         before = state;
         plan = null;
         const task = state.tasks.find((t) => t.handle_ref === mail.call);
-        const next =
-          ended === undefined && report.next !== null ? [report.next] : [];
-        const reportBy: LineBy =
-          ended === undefined
-            ? {
-                kind: "remote",
-                machine,
-                computer: origin.computer,
-                name: mail.from.name,
-              }
-            : { kind: "remote_lophn", machine, computer: origin.computer };
+        const next = report.next === null ? ["end"] : [report.next];
+        const reportBy: LineBy = {
+          kind: "remote",
+          machine,
+          computer: origin.computer,
+          name: mail.from.name,
+        };
         const change = {
           kind: "report" as const,
           step,
@@ -3962,7 +3967,6 @@ export function createWorkflowService(
         if (
           task === undefined ||
           instance.state === "stopped" ||
-          next.length === 0 ||
           !isOpenTask(task) ||
           task.state === "pending"
         ) {
@@ -3981,10 +3985,10 @@ export function createWorkflowService(
           next,
         });
         if (!planned.ok) {
-          // 그 컴퓨터가 고를 수 없는 next(없는 step)는 줄만 남기고 task를 끝내지 않는다.
+          // 그 컴퓨터가 고를 수 없는 next(없는 step)는 그 task만 끝낸다.
           return ok({
             instance: instance.id,
-            change: { ...change, next: [] },
+            change: { ...change, next: ["end"] },
             by: reportBy,
             mail: { mail, origin },
           });
@@ -4010,7 +4014,7 @@ export function createWorkflowService(
         if (finalPlan !== null && before !== null) {
           await stopCancelledSessions(before, finalPlan.cancel);
         }
-        if (ended === undefined && mail.from.session !== undefined) {
+        if (mail.from.session !== undefined) {
           emitReport({
             instance: id,
             step,
@@ -4254,12 +4258,14 @@ export function createWorkflowService(
         }
         if (stalledToResumeFor(read.value, session) === null) continue;
         let alreadyResolved = false;
+        let resumed: string | null = null;
         const done = await apply(item.id, (freshState) => {
           const task = stalledToResumeFor(freshState, session);
           if (task === null) {
             alreadyResolved = true;
             return fail("conflict", "task already resumed");
           }
+          resumed = task.key;
           return ok({
             instance: freshState.instance.id,
             change: {
@@ -4272,17 +4278,23 @@ export function createWorkflowService(
           });
         });
         if (!done.ok && !alreadyResolved) skip(item.id, done.error.code);
+        // 사람이 다시 돌린 session이 그 task를 하고 있다: 그 turn의 끝 결과가 task를 끝내도록 call 행을 다시 만든다.
+        if (done.ok && resumed !== null) {
+          await adoptCall(session, item.id as Id<"wfi">, resumed, false);
+        }
       }
     },
 
-    // local non-human YAML task를 받은 session의 turn이 끝났을 때, 명시적 완료 report·열린 하위 call·
-    // 대기 중 입력·후속 turn이 모두 없으면 그 시도에 한 번 step_stalled 줄을 남기고 task를 interrupted로 둔다.
+    // local non-human YAML task를 받은 session의 turn이 실패하거나 멈춰 끝났을 때, 열린 하위 call·대기 중 입력·후속 turn이
+    // 모두 없으면 그 시도에 한 번 step_stalled 줄을 남기고 task를 interrupted로 둔다. 정상으로 끝난 turn의 결과는 turn-result가
+    // call의 결과로 보내고(결과 글이 없어도 task는 끝난다) 하위 call이나 대기를 쥐고 있으면 그 결과를 나중에 보낸다: stall이 아니다.
     async turnEnded(event: {
       session: Id<"ses">;
       turn?: Id<"trn">;
       outcome: TurnOutcome;
       error?: { code: string; message: string } | null;
     }): Promise<void> {
+      if (event.outcome.kind === "completed") return;
       // 재시작으로 끊긴 turn은 reconcile()이 lophn_restarted 줄을 남긴다.
       if (
         event.outcome.kind === "interrupted" &&

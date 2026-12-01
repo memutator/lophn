@@ -10,6 +10,7 @@ import {
   remoteSenderMessagesSchemaSteps,
 } from "./remote-sender-schema.ts";
 import { SESSION_OPENER_TEST_STEP } from "./opener-column-schema.ts";
+import { workflowCallMessagesSchemaSteps } from "./workflow-call-schema.ts";
 import { workflowOriginSchemaSteps } from "./workflow-origin-schema.ts";
 import { SESSION_CREDENTIALS_SCHEMA_STEP } from "./credential-pin.ts";
 import { HARNESS_ACCOUNTS_SCHEMA_STEP } from "../../harness-accounts/schema.ts";
@@ -26,6 +27,7 @@ export const conversationTestSteps: readonly SchemaStep[] = [
   ...memberRunsOnSchemaSteps,
   ...workflowOriginSchemaSteps,
   SESSION_OPENER_TEST_STEP,
+  ...workflowCallMessagesSchemaSteps,
   {
     // turns 표 없이 conversationTestSteps만 돌리는 test에서도 sessions.permission_mode 열이 있게 한다.
     id: "lophn-agent.session-permission-mode.test-sessions",

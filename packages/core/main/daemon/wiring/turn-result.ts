@@ -20,6 +20,7 @@ import {
   callsAutoReply,
   countOpenOutgoingCalls,
   openResultCallsTakenBy,
+  workflowOf,
 } from "../../../router/mod.ts";
 import type { WiringFactory } from "./context.ts";
 import { turnAnswer } from "./turn-answer.ts";
@@ -62,9 +63,14 @@ export type TurnResultPorts = {
   inputCallOf(message: string): Promise<Result<string | null>>;
   // 그 session이 가져가 일하고 아직 결과를 돌려주지 않은 call(오래된 것부터). ask는 질문이나 승인이라 `ask`로 표시한다.
   // parent는 그 일을 준 session(같은 컴퓨터의 agent)이고 다른 컴퓨터나 앱이 보냈으면 null이다.
+  // hold는 사람과 말하는 workflow task(attended)가 아직 `lophn result`를 부르지 않은 것이다: turn마다 끝나지 않고 그 session이 결과를 내겠다고 할 때까지 열려 있다.
   taken(
     session: string,
-  ): Promise<Result<{ call: string; ask: boolean; parent: string | null }[]>>;
+  ): Promise<
+    Result<
+      { call: string; ask: boolean; parent: string | null; hold?: boolean }[]
+    >
+  >;
   // 그 session이 보낸, 아직 결과를 받지 못한 일 수와 걸어 둔 기다림 수(자식이나 일을 기다리는 중).
   waiting(session: string): Promise<Result<number>>;
   // 이 session이 받았는데 아직 turn이 가져가지 않은 입력이 있는지(자식의 결과, 사람 메시지 등).
@@ -138,7 +144,7 @@ export function createTurnResult(ports: TurnResultPorts) {
     if (ask !== undefined) return await send([ask.call]);
     // 가져가 아직 답하지 않은 일은 모두 이 turn의 마지막 글이 결과다. 자식에게 맡긴 일이 남았거나 이 session이 받을 입력이 쌓여
     // 있으면 쥐고 있다가 그것들이 끝난 뒤 첫 turn의 끝에 보낸다.
-    const results = taken.value.filter((one) => !one.ask);
+    const results = taken.value.filter((one) => !one.ask && one.hold !== true);
     if (results.length === 0) return ok(undefined);
     const waiting = await ports.waiting(turn.value.session);
     if (!waiting.ok) return waiting;
@@ -196,6 +202,11 @@ export const turnResultWiring: WiringFactory = () => {
                 call: row.call as string,
                 ask: row.ask !== null,
                 parent: row.from.kind === "agent" ? row.from.session : null,
+                hold:
+                  !row.unattended &&
+                  row.from.kind === "program" &&
+                  workflowOf({ sql }, row.call).workflow !== null &&
+                  workflowOf({ sql }, row.call).meta.ready !== true,
               }),
             ),
           );

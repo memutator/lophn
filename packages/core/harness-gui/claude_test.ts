@@ -1632,7 +1632,8 @@ test("lophn 봉투로 싼 firstPrompt는 봉투를 벗긴 본문 첫 줄이 제�
   let info: { customTitle?: string; firstPrompt?: string; summary: string } = {
     firstPrompt:
       '<lophn-call from="agent:ses_x" call="cal_1" reply="result">\nResearch the pricing page\nmore detail',
-    summary: '<lophn-step instance="wfi_1" step="research">\nStep body',
+    summary:
+      '<lophn-call from="program" call="cal_2" reply="result" instance="wfi_1" task="research#1">\nStep body',
   };
   const t = await setup({ sessionInfo: () => info });
   await t.input(t.send("1", "x"));
@@ -1643,7 +1644,8 @@ test("lophn 봉투로 싼 firstPrompt는 봉투를 벗긴 본문 첫 줄이 제�
   // 닫는 tag 없이 잘린 firstPrompt와 summary의 step 봉투도 같다.
   info = {
     firstPrompt: '<lophn-call from="agent:ses_x" call="cal_1">',
-    summary: '<lophn-step instance="wfi_1" step="research">\nStep body',
+    summary:
+      '<lophn-call from="program" call="cal_2" reply="result" instance="wfi_1" task="research#1">\nStep body',
   };
   await t.input(t.send("2", "y"));
   await t.feed({ type: "result", subtype: "success", is_error: false });
@@ -1837,7 +1839,7 @@ test("첫 turn이 끝나기 전에도 CLI가 쓴 AI 제목을 읽어 제목을 �
   mock.timers.enable({ apis: ["setTimeout"] });
   try {
     const prompt =
-      '<lophn-step instance="wfi_x" step="implement">\nYou implement a lophn feature yourself.\n</lophn-step>';
+      '<lophn-call from="program" call="cal_3" reply="result" instance="wfi_x" task="implement#1">\nYou implement a lophn feature yourself.\n</lophn-call>';
     let info: { customTitle?: string; firstPrompt?: string; summary: string } =
       { firstPrompt: prompt, summary: prompt };
     const t = await setup({ sessionInfo: () => info });

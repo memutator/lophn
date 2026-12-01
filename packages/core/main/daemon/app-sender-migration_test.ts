@@ -63,7 +63,11 @@ test("messages를 다시 짜도 FK 자식이 걸린 행·index·trigger가 그�
       .all();
     db.close();
 
-    const after = await applyMigrations(path, steps, { clock });
+    // 이 step이 다시 짠 표의 모양을 본다: 뒤에 낸 workflow call step(칸 이름을 바꾼다)은 따로 본다.
+    const later = steps.findIndex(
+      (step) => step.id === "router.workflow-call.agent-calls",
+    );
+    const after = await applyMigrations(path, steps.slice(0, later), { clock });
     assert.ok(after.ok, JSON.stringify(after));
 
     const next = new DatabaseSync(path);

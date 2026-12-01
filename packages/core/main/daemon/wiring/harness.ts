@@ -13,7 +13,6 @@ import { harnessOfRuntime } from "../../../../protocol/coding-agent/harness-adap
 import { harnessHomeName } from "../../../../protocol/coding-agent/harness-home.ts";
 import {
   type AgentId,
-  type AgentRuntime,
   archiveSession,
   bindHarnessSession,
   blocksOfContent,
@@ -265,7 +264,7 @@ export const harnessWiring: WiringFactory = () => {
 
       // queue 맨 앞 입력을 harness에 넘길 글로 싼다. 본문은 session 기록이 정본이다(빼거나 고친 사람 메시지가 queue에 남지 않게 한다).
       // 본문이 없어졌으면 그 입력을 queue에서 뺀다.
-      const headOf = async (session: Id<"ses">, row: { harness: string }) => {
+      const headOf = async (session: Id<"ses">, _row: { harness: string }) => {
         const head = queue.next(session)!;
         const body = await read<Output<typeof messageBody>>(messageBody, {
           message: head.message,
@@ -884,7 +883,6 @@ export const harnessWiring: WiringFactory = () => {
               outcome: null,
               event: null,
               notice: null,
-              step: null,
               unattended: false,
             });
           }

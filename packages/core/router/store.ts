@@ -12,7 +12,7 @@ import {
   callTargetSchema,
 } from "../../protocol/lophn-agent/calls.ts";
 import type { Sql, Tx } from "../../protocol/server/mod.ts";
-import type { CallStore } from "./ports.ts";
+import type { CallStore, ResultMeta, WorkflowCall } from "./ports.ts";
 
 // Tx와 ReadSnapshot이 둘 다 맞는 읽기 모양이다.
 export type SqlView = {
@@ -33,7 +33,7 @@ function senderOf(row: Record<string, unknown>): CallFrom {
   if (row["from_machine"] !== null && row["from_machine"] !== undefined) {
     return callFromOfRow("remote", String(row["from_machine"]));
   }
-  // workflow가 다른 컴퓨터로 넘긴 step(보낸 쪽 칸이 셋 다 비었다).
+  // workflow가 보낸 call(보낸 쪽 칸이 셋 다 비었다).
   return { kind: "program" };
 }
 
@@ -129,29 +129,86 @@ export function memberDeliveryOf(
   };
 }
 
+// workflow가 보낸 call이면 그 instance와 task, 받은 session이 `lophn result`로 적은 메타데이터.
+export function workflowOf(
+  view: Pick<SqlView, "sql">,
+  call: string,
+): { workflow: WorkflowCall | null; meta: ResultMeta } {
+  const row = view.sql.get(
+    "select workflow_instance, workflow_task, result_meta from agent_calls where call = ?",
+    [call],
+  );
+  const instance = row?.["workflow_instance"];
+  return {
+    workflow:
+      instance === null || instance === undefined
+        ? null
+        : {
+            instance: instance as WorkflowCall["instance"],
+            task: String(row?.["workflow_task"]),
+          },
+    meta:
+      row?.["result_meta"] == null
+        ? {}
+        : (JSON.parse(String(row["result_meta"])) as ResultMeta),
+  };
+}
+
+// 끝나지 않은 call에 결과 메타데이터를 준 칸만 덮어 적는다.
+export function setResultMeta(
+  tx: Pick<Tx, "sql">,
+  call: string,
+  meta: ResultMeta,
+): void {
+  const current = workflowOf(tx, call).meta;
+  tx.sql.run(
+    "update agent_calls set result_meta = ? where call = ? and state = 'accepted'",
+    [JSON.stringify({ ...current, ...meta }), call],
+  );
+}
+
+// 그 session이 받은, 끝나지 않은 그 task의 workflow call. 없으면 null이다.
+export function openWorkflowCall(
+  tx: Pick<Tx, "sql">,
+  session: string,
+  workflow: WorkflowCall,
+): AgentCallRow | null {
+  const row = tx.sql.get(
+    `select ${COLUMNS} from agent_calls
+     where receiver_session = ? and state = 'accepted'
+       and workflow_instance = ? and workflow_task = ?
+     order by created_at, call limit 1`,
+    [session, workflow.instance, workflow.task],
+  );
+  if (row === undefined) return null;
+  const record = recordOf(row);
+  return record.ok ? record.value : null;
+}
+
 // 하나라도 읽지 못하는 행이 있으면 건너뛴다. 닫는 일이 나머지를 막지 않게 한다.
 export function createCallStore(): CallStore {
   return {
-    insert(tx, record) {
+    insert(tx, record, workflow) {
       const kind = record.from.kind;
-      // program이 보낸 행은 workflow가 다른 컴퓨터로 넘긴 step뿐이다.
-      const remoteStep = kind === "program" && record.to.kind === "remote";
+      // program이 보낸 행은 workflow call뿐이다(다른 컴퓨터로 넘긴 것 포함).
+      const workflowCall = kind === "program" && workflow != null;
       if (
         kind !== "agent" &&
         kind !== "app" &&
         kind !== "remote" &&
-        !remoteStep
+        !workflowCall
       ) {
         return err({
           code: "invalid_input",
-          message: "only an agent-, app- or remote-sent call has a row",
+          message:
+            "only an agent-, app-, remote- or workflow-sent call has a row",
         });
       }
       tx.sql.run(
         `insert into agent_calls (call, from_session, from_app, from_machine, "to", receiver_session,
            reply, state, fail_reason, dedup, consumed, unattended, ask,
-           created_at, state_at, delivery, remote_session)
-         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)`,
+           created_at, state_at, delivery, remote_session, workflow_instance, workflow_task)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           record.call,
           record.from.kind === "agent" ? record.from.session : null,
@@ -169,10 +226,13 @@ export function createCallStore(): CallStore {
           record.state_changed_at,
           record.delivery,
           record.remote_session,
+          workflow?.instance ?? null,
+          workflow?.task ?? null,
         ],
       );
       return ok(undefined);
     },
+
     setDelivery(tx, call, delivery, session) {
       tx.sql.run(
         `update agent_calls set delivery = ?, remote_session = coalesce(?, remote_session)
@@ -276,7 +336,8 @@ export function createCallStore(): CallStore {
         tx.sql.all(
           `select ${COLUMNS} from agent_calls
            where state = 'accepted' and reply = 'result' and consumed = 1 and ask is null
-             and (from_machine is null or json_extract(from_machine, '$.session') is not null)
+             and (from_machine is null or json_extract(from_machine, '$.session') is not null
+               or workflow_instance is not null)
              and not exists (select 1 from turns t where t.session = agent_calls.receiver_session and t.state = 'running')
            order by created_at, call`,
           [],
@@ -317,13 +378,15 @@ export function createCallStore(): CallStore {
   };
 }
 
-// 앱이 보낸 call 행은 답 글(`result`)을 담고 있어 받은 session을 지우면 같이 지운다(session 기록의 본문과 같은 수명). agent가 보낸 행은 글이 없다.
+// 앱이 보낸 call 행과 workflow call 행은 답 글(`result`)을 담고 있어 받은 session을 지우면 같이 지운다(session 기록의 본문과 같은 수명).
+// agent가 보낸 행은 글이 없다.
 export function deleteAppCallsReceivedBy(
   tx: Tx,
   session: string,
 ): Result<void> {
   tx.sql.run(
-    "delete from agent_calls where from_app is not null and receiver_session = ?",
+    `delete from agent_calls
+     where (from_app is not null or workflow_instance is not null) and receiver_session = ?`,
     [session],
   );
   return ok(undefined);
@@ -354,7 +417,7 @@ export function callsOfSession(
   );
 }
 
-// 그 session이 가져가 일하고 있고 아직 결과를 돌려주지 않은 result call(workflow step 제외), 오래된 것부터. ask call도 든다.
+// 그 session이 가져가 일하고 있고 아직 결과를 돌려주지 않은 result call, 오래된 것부터. ask call과 workflow call도 든다.
 // turn이 끝날 때 마지막 응답 글이 이 call의 결과가 된다.
 export function openResultCallsTakenBy(
   view: Pick<SqlView, "sql">,
@@ -365,7 +428,8 @@ export function openResultCallsTakenBy(
       `select ${COLUMNS} from agent_calls
        where receiver_session = ? and state = 'accepted' and reply = 'result'
          and consumed = 1
-         and (from_machine is null or json_extract(from_machine, '$.session') is not null)
+         and (from_machine is null or json_extract(from_machine, '$.session') is not null
+           or workflow_instance is not null)
        order by created_at, call`,
       [receiver],
     ),

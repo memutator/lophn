@@ -10,6 +10,7 @@ import type { Sql, Tx } from "../../protocol/server/mod.ts";
 import { appSenderSchemaSteps } from "./app-sender-schema.ts";
 import { remoteSenderCallsSchemaSteps } from "./remote-sender-schema.ts";
 import { ROUTER_SCHEMA_STEPS } from "./schema.ts";
+import { workflowCallSchemaSteps } from "./workflow-call-schema.ts";
 import {
   callsOfSession,
   createCallStore,
@@ -37,6 +38,7 @@ test("답 없는 call은 받는 turn이 가져갈 때 done이 되고, 가져가�
     )!.sql,
   );
   db.exec(remoteSenderCallsSchemaSteps[0]!.sql);
+  db.exec(workflowCallSchemaSteps[0]!.sql);
   const sql: Sql = {
     run: (query, params) => db.prepare(query).run(...params),
     get: (query, params) => db.prepare(query).get(...params) as never,
@@ -104,6 +106,7 @@ test("앱이 받은 답 글은 받은 session을 지울 때 같이 지워지고 
     )!.sql,
   );
   db.exec(remoteSenderCallsSchemaSteps[0]!.sql);
+  db.exec(workflowCallSchemaSteps[0]!.sql);
   const sql: Sql = {
     run: (query, params) => db.prepare(query).run(...params),
     get: (query, params) => db.prepare(query).get(...params) as never,
@@ -195,6 +198,7 @@ test("끝난 call의 delivery는 null로 읽힌다", () => {
     )!.sql,
   );
   db.exec(remoteSenderCallsSchemaSteps[0]!.sql);
+  db.exec(workflowCallSchemaSteps[0]!.sql);
   const sql: Sql = {
     run: (query, params) => db.prepare(query).run(...params),
     get: (query, params) => db.prepare(query).get(...params) as never,
@@ -246,6 +250,7 @@ test("쥐고 있는 result call은 가져간 result call만이고 ask·답 없�
     )!.sql,
   );
   db.exec(remoteSenderCallsSchemaSteps[0]!.sql);
+  db.exec(workflowCallSchemaSteps[0]!.sql);
   db.exec("create table turns (id text primary key, session text, state text)");
   const sql: Sql = {
     run: (query, params) => db.prepare(query).run(...params),

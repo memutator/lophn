@@ -3,6 +3,7 @@ import { AGENT_ROUTES } from "./agent-definitions.ts";
 import { WORKSPACE_SESSION_ROUTES } from "./agent-sessions.ts";
 import { APP_CALL_ROUTES } from "./app-calls.ts";
 import { ASK_ROUTES } from "./ask-tool.ts";
+import { CALL_RESULT_ROUTES } from "./call-result.ts";
 import { AGENT_CALL_ROUTES } from "./calls.ts";
 import { COMMAND_ROUTES } from "./commands.ts";
 import { FOLLOW_UP_ROUTES } from "./follow-ups.ts";
@@ -98,6 +99,7 @@ export const ROUTES = [
   // handoff note: session이 남기는 입구와 이 컴퓨터의 사람이 다른 컴퓨터의 note를 읽는 입구.
   ...HANDOFF_ROUTES,
   ...A2A_VERB_ROUTES,
+  ...CALL_RESULT_ROUTES,
   ...FOLLOW_UP_ROUTES,
   ...WAIT_ROUTES,
   ...UI_SURFACE_ROUTES,

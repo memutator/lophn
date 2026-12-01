@@ -12,6 +12,8 @@ import { importMemoryFiles } from "../../../lophn-agent/memory/import.ts";
 import { MEMORY_SCHEMA_STEP } from "../../../lophn-agent/memory/schema.ts";
 import { providerCodexModelVersionSchemaSteps } from "../../../lophn-agent/providers/schema.ts";
 import { openHarnessSchemaSteps } from "../../../lophn-agent/session/open-harness-schema.ts";
+import { workflowCallMessagesSchemaSteps } from "../../../lophn-agent/session/workflow-call-schema.ts";
+import { workflowCallSchemaSteps } from "../../../router/workflow-call-schema.ts";
 import { openConnection } from "../../../storage/ledger/mod.ts";
 import type { DataStep, DataStepDeps } from "../../../storage/migration/mod.ts";
 import { WORKFLOW_DEFINITIONS_SCHEMA_STEP } from "../../../workflows/definitions.ts";
@@ -49,6 +51,9 @@ export const agentMemoryWiring: WiringFactory = () => ({
     OBJECT_REMOVALS_SCHEMA_STEP,
     DECLARATION_ONE_SCREEN_STEP,
     ...providerCodexModelVersionSchemaSteps,
+    // workflow step이 보통 call이 된다: agent_calls에 workflow·결과 칸, messages의 step 칸을 workflow call 칸으로.
+    ...workflowCallSchemaSteps,
+    ...workflowCallMessagesSchemaSteps,
   ],
   dataSteps: [memoryFilesToEntriesStep],
 });

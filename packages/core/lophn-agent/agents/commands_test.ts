@@ -24,6 +24,7 @@ import { ROUTER_OBJECTS } from "../../router/objects.ts";
 import {
   createCallStore,
   remoteSenderCallsSchemaSteps,
+  workflowCallSchemaSteps,
   ROUTER_SCHEMA_STEPS,
 } from "../../router/mod.ts";
 import { LEDGER_SCHEMA_STEPS } from "../../storage/ledger/schema.ts";
@@ -507,6 +508,7 @@ const GRAPH_STEPS = [
   ...ROUTER_SCHEMA_STEPS,
   ...appSenderSchemaSteps,
   ...remoteSenderCallsSchemaSteps,
+  ...workflowCallSchemaSteps,
   ...jobsTestSteps,
   MEMORY_SCHEMA_STEP,
 ];

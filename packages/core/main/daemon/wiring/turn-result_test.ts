@@ -11,7 +11,12 @@ import {
 const SESSION = "ses_1";
 
 function setup(options: {
-  taken: { call: string; ask?: boolean; parent?: string | null }[];
+  taken: {
+    call: string;
+    ask?: boolean;
+    parent?: string | null;
+    hold?: boolean;
+  }[];
   input?: string | null;
   waiting?: number;
   queued?: boolean;
@@ -23,6 +28,7 @@ function setup(options: {
     call: one.call,
     ask: one.ask === true,
     parent: one.parent === undefined ? "ses_parent" : one.parent,
+    hold: one.hold === true,
   }));
   let waiting = options.waiting ?? 0;
   let queued = options.queued ?? false;
@@ -57,6 +63,11 @@ function setup(options: {
   return {
     sent,
     end,
+    release(call: string) {
+      open = open.map((one) =>
+        one.call === call ? { ...one, hold: false } : one,
+      );
+    },
     children(count: number) {
       waiting = count;
     },
@@ -168,4 +179,18 @@ test("several result calls from one parent give that parent one result input, an
     { call: "cal_2", text: "the answer" },
     { call: "cal_4", text: "the answer" },
   ]);
+});
+
+// 사람과 말하는 workflow task는 대화 turn마다 끝나면 안 된다. 끝내겠다고 `lophn result`를 부른 turn의 끝에서만 결과가 나간다.
+test("a workflow call a person is working on stays open turn after turn until the session runs `lophn result`", async () => {
+  const { sent, end, release } = setup({
+    taken: [{ call: "cal_1", parent: null, hold: true }],
+    input: "cal_1",
+  });
+  await end();
+  await end();
+  assert.deepStrictEqual(sent, []);
+  release("cal_1");
+  await end();
+  assert.deepStrictEqual(sent, [{ call: "cal_1", text: "the answer" }]);
 });

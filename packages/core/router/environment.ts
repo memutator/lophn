@@ -30,6 +30,12 @@ type RouterDescribe = (
 ) => { state: string; last_answer: string | null };
 
 let installed: RouterEnvironment | undefined;
+// `lophn result --next`를 그 자리에서 검사하는 workflow 정책이다. workflows wiring이 놓는다(router는 workflows를 import하지 않는다).
+let resultCheck: RouterDeps["checkNext"];
+
+export function installResultCheck(check: RouterDeps["checkNext"]): void {
+  resultCheck = check;
+}
 
 export function installRouterEnvironment(environment: RouterEnvironment): void {
   installed = environment;
@@ -51,7 +57,10 @@ export function routerFor(tx: Tx): Result<Router> {
   const who = () => tx.port(requestPrincipal).principal() ?? "";
   return {
     ok: true,
-    value: createRouter(environment.value.deps(tx, who)),
+    value: createRouter({
+      ...environment.value.deps(tx, who),
+      ...(resultCheck === undefined ? {} : { checkNext: resultCheck }),
+    }),
   };
 }
 
@@ -109,7 +118,6 @@ export const callSignals = {
       call: Id<"cal"> | null;
       session: Id<"ses">;
       ended: TurnEndedKind;
-      step: boolean;
       notify: boolean;
     },
   ): Result<void> {

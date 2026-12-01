@@ -330,7 +330,7 @@ function isDrivenSession(sql: ReadSql, session: string): boolean {
   return (
     sql.get(
       `SELECT 1 AS found FROM messages
-        WHERE session = ? AND ((from_kind = 'human' AND unattended = 1) OR step_instance IS NOT NULL)
+        WHERE session = ? AND ((from_kind = 'human' AND unattended = 1) OR workflow_instance IS NOT NULL)
         LIMIT 1`,
       [session],
     ) !== undefined

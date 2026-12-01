@@ -10,9 +10,10 @@ are unchanged and old runs were moved over.
 
 ## What changed
 
-- **Two verbs.** Finish a task with
-  `lophn workflow report <instance> <task> <text> --next <step>[,<step>]|end`
-  (`<task>` is the key on the step message's `Task:` line, like `implement#2`).
+- **Two verbs.** Finish a task with your final message of the turn, and choose
+  what runs next with `lophn result --next <step>[,<step>]|end` before you end
+  the turn (the task is the `task` attribute of the call you were given, like
+  `implement#2`; without `--next` only that task ends).
   Add work with `lophn workflow add <instance> <step> [--by <participant or
   agent>] [--after <task>,<task>] [--wait all|any] [--text ...]`; a step that
   does not exist yet takes `--prompt` and a participant key in `--by`. Stop a

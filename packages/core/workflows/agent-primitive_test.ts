@@ -304,7 +304,7 @@ test('mode: "turn" preserves exact failure reason and session without collapsing
   );
 });
 
-test('mode: "report" resolves on explicit workflow.report and invokes onStalled at most once per attempt', async () => {
+test('mode: "report" resolves on the session result and invokes onStalled at most once per failed attempt', async () => {
   const h = createHarness({ openCalls: 0 });
   const pending = runAgentPrimitive(h.ports, {
     agent: { agent: "implementer" },
@@ -314,17 +314,27 @@ test('mode: "report" resolves on explicit workflow.report and invokes onStalled 
   });
   await h.flush();
 
-  // 명시적 report 없이 turn이 두 번 끝나도 onStalled는 attempt당 최대 1회만 호출된다.
+  // 정상으로 끝난 turn은 stall이 아니다: 그 마지막 글이 call의 결과로 곧 온다.
   h.emitTurnEnded({
     session: SES_1,
     status: "completed",
-    lastAssistantText: "forgot to call workflow.report",
+    lastAssistantText: "the result comes as the call's result",
+  });
+  await h.flush();
+  assert.strictEqual(h.stalledCalls.length, 0);
+  // turn이 실패해 두 번 끝나도 onStalled는 attempt당 최대 1회만 호출된다.
+  h.emitTurnEnded({
+    session: SES_1,
+    status: "failed",
+    errorReason: "model_error",
+    lastAssistantText: null,
   });
   await h.flush();
   h.emitTurnEnded({
     session: SES_1,
-    status: "completed",
-    lastAssistantText: "user chatted with agent",
+    status: "failed",
+    errorReason: "model_error",
+    lastAssistantText: null,
   });
   await h.flush();
   assert.strictEqual(h.stalledCalls.length, 1);
@@ -379,8 +389,9 @@ test('mode: "report" with stalledResolves returns stalled outcome on first stall
   await h.flush();
   h.emitTurnEnded({
     session: SES_1,
-    status: "completed",
-    lastAssistantText: "done without report",
+    status: "failed",
+    errorReason: "model_error",
+    lastAssistantText: null,
   });
   const outcome = await pending;
   assert.strictEqual(outcome.ok, false);

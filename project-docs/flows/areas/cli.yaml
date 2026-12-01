@@ -573,6 +573,7 @@ links:
   - {entry: "cli:monitor.cancel", flow: wait-cancel}
   - {entry: "cli:handoff.write", flow: handoff-write}
   - {entry: "cli:ask.answer", flow: parent-ask-answer}
+  - {entry: "cli:result", flow: call-result-set}
   - {entry: "cli:command.list", flow: project-commands-list}
   - {entry: "cli:command.run", flow: project-commands-run}
   - {entry: "cli:command.stop", flow: project-commands-stop}
@@ -626,7 +627,6 @@ links:
   - {entry: "cli:tab.give", flow: host-tab-give}
   - {entry: "cli:workflow.list", flow: workflow-list}
   - {entry: "cli:workflow.get", flow: workflow-instance-read}
-  - {entry: "cli:workflow.report", flow: workflow-report}
   - {entry: "cli:workflow.add", flow: workflow-edit}
   - {entry: "cli:workflow.cancel", flow: workflow-edit}
   - {entry: "cli:workflow.edit", flow: workflow-edit}

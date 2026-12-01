@@ -35,7 +35,6 @@ import {
   heldMails,
   mailSeen,
   remoteReach,
-  remoteStepBody,
   remoteWorkspaceOf,
 } from "../router/mod.ts";
 import {
@@ -85,7 +84,7 @@ export type MailEntryDeps = {
     kind: "call" | "reply";
     session: Id<"ses"> | null;
   }): void;
-  // 이 컴퓨터가 다른 컴퓨터로 넘긴 workflow step의 report(reply mail)를 workflows에 넘긴다. 그 call로 넘긴 step이 없으면 null이고
+  // 이 컴퓨터가 다른 컴퓨터로 넘긴 workflow step의 결과(reply mail)를 workflows에 넘긴다. 그 call로 넘긴 step이 없으면 null이고
   // 보통 길(`calls/mail-apply`)로 간다. 본 기록과 report 줄과 다음 넘기기가 한 command다.
   stepReport(
     mail: Extract<Mail, { kind: "reply" }>,
@@ -496,12 +495,7 @@ export function decideHoldHandler(deps: MailEntryDeps): MemoryHandler {
         (each) => each.origin === input.origin && each.mail.id === input.mail,
       );
       if (held !== undefined) {
-        // workflow step이면 받는 session에는 다른 컴퓨터 표시 줄이 붙은 본문이 들어간다.
-        const prepared = await deps.prepare([
-          held.mail.step === undefined
-            ? held.mail.body
-            : remoteStepBody(held.computer, held.mail.body),
-        ]);
+        const prepared = await deps.prepare([held.mail.body]);
         if (!prepared.ok) return prepared;
       }
     }

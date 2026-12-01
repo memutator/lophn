@@ -98,7 +98,7 @@ test("a stopped instance is not handed: report with next records the line only a
         identityOfProject: () => ok("pri_test"),
         appIdOf: () => err({ code: "not_found", message: "app not found" }),
       },
-      store: {} as never,
+      store: { insert: () => ok(undefined) } as never,
       outbox: {} as never,
       seen: {} as never,
       self: () => "mch_self",
@@ -301,7 +301,7 @@ test("report persists refs/data and same-session retried never opens a new sessi
         identityOfProject: () => ok("pri_test"),
         appIdOf: () => err({ code: "not_found", message: "app not found" }),
       },
-      store: {} as never,
+      store: { insert: () => ok(undefined) } as never,
       outbox: {} as never,
       seen: {} as never,
       self: () => "mch_self",
@@ -538,7 +538,7 @@ test("workflow participant_modes persists on instance and passes permissionMode 
     const fakeRouter = {
       route: (_tx: Tx, input: Record<string, unknown>) => {
         routedCalls.push({
-          step: (input.step as { step?: string } | undefined)?.step,
+          step: (input.workflow as { task?: string } | undefined)?.task,
           permissionMode: input.permissionMode as string | undefined,
           unattended: input.unattended as boolean | undefined,
         });

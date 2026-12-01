@@ -705,19 +705,19 @@ journeys:
       - {do: "새 run 칸에 입력 글을 적고 Start를 누른다", screen: workflow-start-dialog, flow: workflow-start-agent:handed}
       - {do: "run 화면에서 지금 어느 step을 누가 하는지 읽는다", screen: workflow-tab-running, flow: workflow-instance-read:ok}
       - {do: "Open session으로 그 step을 받은 agent의 대화를 workflow 탭 옆에 연다", screen: new-agent-conversation, flow: session-read:ok}
-      - {do: "참가자가 report하고 다음 step으로 넘긴다", screen: workflow-tab-running, flow: workflow-report:handed}
-      - {do: "마지막 참가자가 next를 end로 report한다", screen: workflow-tab-ended, flow: workflow-report:ended}
+      - {do: "참가자가 결과를 내고 다음 step으로 넘긴다", screen: workflow-tab-running, flow: workflow-result:handed}
+      - {do: "마지막 참가자가 next를 end로 결과를 낸다", screen: workflow-tab-ended, flow: workflow-result:ended}
 
   - id: workflow-step-to-human
-    title: "사람 step에서 with agent와 논의하면 agent가 결과를 report한다"
+    title: "사람 step에서 with agent와 논의하면 agent가 결과를 낸다"
     actor: agent
-    goal: "참가자가 사람 step으로 넘기면 with agent의 session에 step 메시지가 가고, 사람이 그 agent와 논의한 뒤 agent가 결과를 report한다"
+    goal: "참가자가 사람 step으로 넘기면 with agent의 session에 step 메시지가 가고, 사람이 그 agent와 논의한 뒤 agent가 결과를 낸다"
     refs: [H8, W1, E9]
     steps:
-      - {do: "참가자가 report하며 사람 step으로 넘긴다", screen: workflow-tab-human-turn, flow: workflow-report:handed}
+      - {do: "참가자가 결과를 내며 사람 step으로 넘긴다", screen: workflow-tab-human-turn, flow: workflow-result:handed}
       - {do: "run 목록의 Needs you에서 그 run을 고르고 Open conversation을 누른다", screen: workflow-home, flow: workflow-instance-read:ok}
       - {do: "사람이 with agent의 session에 글을 보낸다", screen: new-agent-conversation, flow: session-send:ok}
-      - {do: "with agent가 결과를 report하고 다음 step으로 넘긴다", flow: workflow-report:handed}
+      - {do: "with agent가 `lophn result`로 결과를 내고 다음 step으로 넘긴다", flow: workflow-result:handed}
 
   - id: workflow-start-not-handed
     title: "첫 task의 담당을 풀지 못하면 사람이 다시 넘기거나 참가자가 task를 더한다"
@@ -748,13 +748,13 @@ journeys:
       - {do: "끊긴 task를 확인하고 같은 session에서 잇는다", screen: workflow-tab-restarted, flow: workflow-retry:retried}
 
   - id: workflow-stop-late-report
-    title: "사람이 instance를 멈추면 뒤늦은 report는 줄만 남는다"
+    title: "사람이 instance를 멈추면 뒤늦은 결과는 줄만 남는다"
     actor: person
-    goal: "사람이 Stop으로 instance를 멈추고, 멈춘 뒤 도착한 참가자의 report는 줄로만 남고 instance는 다시 running이 되지 않는다"
+    goal: "사람이 Stop으로 instance를 멈추고, 멈춘 뒤 도착한 참가자의 결과는 줄로만 남고 instance는 다시 running이 되지 않는다"
     refs: [H7]
     steps:
       - {do: "도는 instance의 Stop을 누른다", screen: workflow-tab-stopped, flow: workflow-stop:stopped}
-      - {do: "멈춘 뒤 참가자의 report가 도착한다", flow: workflow-report:after-stop}
+      - {do: "멈춘 뒤 참가자의 결과가 도착한다", flow: workflow-result:after-stop}
 
   - id: workflow-flow-kind-run
     title: "flow workflow를 시작하면 code가 agent와 앱 tool을 부르고 report로 끝낸다"

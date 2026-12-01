@@ -23,6 +23,7 @@ import { PROJECT_COMMANDS } from "./project.ts";
 import { PROVIDER_COMMANDS } from "./provider.ts";
 import { RELEASE_COMMANDS } from "./release.ts";
 import { REMOTE_COMMANDS } from "./remote.ts";
+import { RESULT_COMMANDS } from "./result.ts";
 import { RUN_COMMANDS } from "./run.ts";
 import { SEND_COMMANDS } from "./send.ts";
 import { SESSION_COMMANDS } from "./session.ts";
@@ -71,6 +72,7 @@ export const COMMANDS: readonly Command[] = [
   ...PROVIDER_COMMANDS,
   ...RELEASE_COMMANDS,
   ...REMOTE_COMMANDS,
+  ...RESULT_COMMANDS,
   ...RUN_COMMANDS,
   ...SEND_COMMANDS,
   ...SESSION_COMMANDS,

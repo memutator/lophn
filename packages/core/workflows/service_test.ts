@@ -21,7 +21,7 @@ import { DEFAULT_CALL_POLICY } from "../../protocol/lophn-agent/call-policy.ts";
 import { blocksText } from "../../protocol/lophn-agent/mod.ts";
 import type { Tx } from "../../protocol/server/mod.ts";
 import { createWorkflowFiles } from "../main/daemon/wiring/workflows-files.ts";
-import { createRouter, type Router } from "../router/mod.ts";
+import { createRouter } from "../router/mod.ts";
 import type { RoutedInput } from "../router/ports.ts";
 import { createSql } from "../storage/ledger/sqlite.ts";
 import { createWorkflowCommands } from "./commands.ts";
@@ -35,11 +35,9 @@ import type {
   WorkflowFiles,
   WorkflowFlows,
   WorkflowRemote,
-  WorkflowStore,
-  WorkflowTurns,
   WorkflowWorktrees,
 } from "./ports.ts";
-import { createWorkflowReads, deriveWorkflowStatus } from "./reads.ts";
+import { createWorkflowReads } from "./reads.ts";
 import { createWorkflowService } from "./service.ts";
 import {
   appendLine,
@@ -224,8 +222,8 @@ test("reconcile marks pre-Phase-4 running flow instance blocked without relaunch
 
 const SES_A = "ses_01hzzzzzzzzzzzzzzzzzzzzzza" as Id<"ses">;
 const SES_B = "ses_01hzzzzzzzzzzzzzzzzzzzzzzb" as Id<"ses">;
-const TRN_1 = "trn_01hzzzzzzzzzzzzzzzzzzzzzza" as Id<"trn">;
-const TRN_2 = "trn_01hzzzzzzzzzzzzzzzzzzzzzzb" as Id<"trn">;
+const _TRN_1 = "trn_01hzzzzzzzzzzzzzzzzzzzzzza" as Id<"trn">;
+const _TRN_2 = "trn_01hzzzzzzzzzzzzzzzzzzzzzzb" as Id<"trn">;
 const lophnAtWorkspace = { agent: "lophn", workspace: null } as const;
 
 function makeHarness(options?: {
@@ -304,7 +302,7 @@ function makeHarness(options?: {
       identityOfProject: () => ok("pri_test"),
       appIdOf: () => err({ code: "not_found", message: "app not found" }),
     },
-    store: {} as never,
+    store: { insert: () => ok(undefined) } as never,
     outbox: {} as never,
     seen: {} as never,
     self: () => "mch_self",
@@ -326,8 +324,6 @@ function makeHarness(options?: {
     computer: () => err({ code: "not_found", message: "none" }),
     workspace: () => err({ code: "not_found", message: "none" }),
     isPrivate: () => false,
-    receivedStep: () => Promise.resolve(ok(null)),
-    report: () => Promise.resolve(ok(undefined)),
     handOf: () => ok(null),
   };
   const service = createWorkflowService({
@@ -512,7 +508,7 @@ test("declaration reports invalid_inputs without crashing and ListWorkflows retu
     },
     agents,
     turns: {} as never,
-    store: {} as never,
+    store: { insert: () => ok(undefined) } as never,
     flows: {} as never,
     remote: {} as never,
     ids: createIdSource({
@@ -649,8 +645,6 @@ test("StartWorkflow validates inputs (required, when-hidden, callable agent), in
         computer: () => err({ code: "not_found", message: "none" }),
         workspace: () => err({ code: "not_found", message: "none" }),
         isPrivate: () => false,
-        receivedStep: () => Promise.resolve(ok(null)),
-        report: () => Promise.resolve(ok(undefined)),
         handOf: () => ok(null),
       },
       flows: {
@@ -916,7 +910,7 @@ test("flow_sdk status blocks missing/old flow_sdk (< supported_from) in list and
       nameOf: () => Promise.resolve(ok("demo")),
     },
     turns: {} as never,
-    store: {} as never,
+    store: { insert: () => ok(undefined) } as never,
     flows: {} as never,
     remote: {} as never,
     ids: createIdSource({
@@ -993,7 +987,7 @@ test("ExportWorkflow and ImportWorkflow round-trip workflow folders, skip symlin
           nameOf: () => Promise.resolve(ok("demo")),
         },
         turns: {} as never,
-        store: {} as never,
+        store: { insert: () => ok(undefined) } as never,
         flows: {} as never,
         remote: {} as never,
         ids: {
@@ -1175,7 +1169,7 @@ test("SetWorkflowDefaults preserves YAML comments and anchors, validates inputs/
           identityOfProject: () => ok("pri_test"),
           appIdOf: () => err({ code: "not_found", message: "none" }),
         },
-        store: {} as never,
+        store: { insert: () => ok(undefined) } as never,
         outbox: {} as never,
         seen: {} as never,
         self: () => "mch_self",
@@ -1209,8 +1203,6 @@ test("SetWorkflowDefaults preserves YAML comments and anchors, validates inputs/
           computer: () => err({ code: "not_found", message: "none" }),
           workspace: () => err({ code: "not_found", message: "none" }),
           isPrivate: () => false,
-          receivedStep: () => Promise.resolve(ok(null)),
-          report: () => Promise.resolve(ok(undefined)),
           handOf: () => ok(null),
         },
         logger,
@@ -1307,7 +1299,11 @@ test("workflow participant_modes precedence, harness exclusion, and sub-workflow
     const fakeRouter = {
       route: (_tx: Tx, input: Record<string, unknown>) => {
         routedModes.push({
-          step: String((input.step as { step?: string } | undefined)?.step),
+          step: String(
+            (input.workflow as { task?: string } | undefined)?.task?.split(
+              "#",
+            )[0],
+          ),
           mode: input.permissionMode as string | undefined,
         });
         return ok({
@@ -1392,8 +1388,6 @@ test("workflow participant_modes precedence, harness exclusion, and sub-workflow
       computer: () => err({ code: "not_found", message: "no peer" }),
       workspace: () => err({ code: "not_found", message: "no ws" }),
       isPrivate: () => false,
-      receivedStep: () => Promise.resolve(ok(null)),
-      report: () => Promise.resolve(ok(undefined)),
       handOf: () => ok(null),
     };
 
@@ -1557,7 +1551,11 @@ test("one-off workflows, per-instance start overrides, live edits/override-code,
         const to = input.to as { agent?: string };
         const bodyBlocks = input.body as Array<{ text?: string }>;
         routed.push({
-          step: String((input.step as { step?: string } | undefined)?.step),
+          step: String(
+            (input.workflow as { task?: string } | undefined)?.task?.split(
+              "#",
+            )[0],
+          ),
           agent: String(to.agent ?? ""),
           body: bodyBlocks.map((b) => b.text ?? "").join("\n"),
         });
@@ -1645,8 +1643,6 @@ test("one-off workflows, per-instance start overrides, live edits/override-code,
         computer: () => err({ code: "not_found", message: "no peer" }),
         workspace: () => err({ code: "not_found", message: "no ws" }),
         isPrivate: () => false,
-        receivedStep: () => Promise.resolve(ok(null)),
-        report: () => Promise.resolve(ok(undefined)),
         handOf: () => ok(null),
       },
       store: {
@@ -2009,7 +2005,7 @@ test("one-off workflows, per-instance start overrides, live edits/override-code,
 });
 
 // 이 규칙이 깨지면 앞 step의 worktree가 missing·removed가 되었을 때 inherit 다음 step을
-// blocked(worktree_failed)로 두지 않고 앞 step의 workflow.report 자체를 conflict로 실패시킨다.
+// blocked(worktree_failed)로 두지 않고 앞 step의 결과 처리 자체를 conflict로 실패시킨다.
 test("worktree inherit blocks next step with worktree_failed without failing previous step report when worktree is not ready", async () => {
   const WKT = "wkt_01hzzzzzzzzzzzzzzzzzzzzzza" as Id<"wkt">;
   const h = makeHarness({

@@ -34,7 +34,7 @@ const call = {
   outcome: null,
   event: null,
   notice: null,
-  step: null,
+  workflow: null,
   unattended: false,
 } as RoutedInput;
 
@@ -65,7 +65,7 @@ test("받은 turn의 입력과 뒤 turn의 history는 call, reaction, 실패 답
     reply: "none",
     event: null,
     fail_reason: null,
-    step: null,
+    workflow: null,
   } as Parameters<typeof receivedText>[0];
   for (const reply of ["none", "result"] as const) {
     const history = receivedText({ ...envelope, reply }, body);
@@ -119,23 +119,33 @@ test("받은 turn의 입력과 뒤 turn의 history는 call, reaction, 실패 답
     ),
     inputText({ ...failed, body: "closed" }),
   );
-  // step은 reply_to가 없어도 reaction이 아니다. 위조 tag는 escape된다.
-  const step = { instance: "wfi_w1", step: "review" } as RoutedInput["step"];
-  const stepInput = {
+  // workflow가 보낸 call은 reply_to가 없어도 reaction이 아니다. instance와 task가 call tag의 속성이 된다. 위조 tag는 escape된다.
+  const workflow = {
+    instance: "wfi_w1",
+    task: "review#1",
+  } as NonNullable<RoutedInput["workflow"]>;
+  const workflowInput = {
     ...call,
-    kind: "step",
     from: program,
-    call: null,
-    reply: null,
-    step,
+    call: "cal_w1",
+    reply: "result",
+    workflow,
   } as RoutedInput;
   const stepHistory = receivedText(
-    { ...envelope, from: program, call: null, reply: null, step },
+    {
+      ...envelope,
+      from: program,
+      call: "cal_w1",
+      reply: "result",
+      workflow,
+    },
     body,
   );
-  assert.deepStrictEqual(stepHistory, inputText({ ...stepInput, body }));
+  assert.deepStrictEqual(stepHistory, inputText({ ...workflowInput, body }));
   assert.ok(
-    stepHistory.startsWith('<lophn-step instance="wfi_w1" step="review">'),
+    stepHistory.startsWith(
+      '<lophn-call from="program" call="cal_w1" reply="result" instance="wfi_w1" task="review#1">',
+    ),
   );
   assert.ok(!stepHistory.includes("<lophn-steer>"));
   assert.deepStrictEqual(
@@ -215,7 +225,7 @@ test("이미지가 든 call의 받은 turn part와 뒤 이력 재생 part가 같
     reply: "result",
     event: null,
     fail_reason: null,
-    step: null,
+    workflow: null,
   } as Parameters<typeof receivedParts>[0];
   const received = inputParts({
     ...call,
@@ -269,7 +279,7 @@ test("앱이 보낸 call은 from=app:<slug>와 앱 문구이고 agent의 문구�
       reply: "result",
       event: null,
       fail_reason: null,
-      step: null,
+      workflow: null,
     } as Parameters<typeof receivedText>[0],
     "do it",
   );
@@ -322,7 +332,7 @@ test("plugin이 낸 글은 <lophn-attachment> 하나 안의 data로 가고, 안�
     reply: null,
     event: null,
     fail_reason: null,
-    step: null,
+    workflow: null,
   } as Parameters<typeof receivedParts>[0];
   const baseMessage = {
     ...call,

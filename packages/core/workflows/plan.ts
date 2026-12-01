@@ -279,7 +279,7 @@ export function retryContinueBody(
   task: string,
 ): string {
   const lines = [
-    `Continue task "${task}" from where you left off and report your result using \`lophn workflow report\` when done.`,
+    `Continue task "${task}" from where you left off; your final message of this turn is its result.`,
   ];
   if (step !== null) {
     if (step.out !== "") lines.push(`Produces: ${step.out}`);

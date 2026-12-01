@@ -1,4 +1,4 @@
-// `lophn workflow list|get|report|add|cancel|edit|check|rename|delete|start|retry|resume|stop`: workflow를 읽고, task를 끝내고 더하고 취소하고, 고치고, 이름 바꾸고, 지우고, 시작하고, 재시도하고, 이어 가고, 멈춘다.
+// `lophn workflow list|get|add|cancel|edit|check|rename|delete|start|retry|resume|stop`: workflow를 읽고, task를 더하고 취소하고, 고치고, 이름 바꾸고, 지우고, 시작하고, 재시도하고, 이어 가고, 멈춘다.
 // lophn agent와 사람(binary)이 같은 명령을 쓰고, 부른 쪽은 core가 credential로 안다. start·retry·resume·stop은 route가 user 전용이라
 // workspace 종류를 비워 binary만 부른다: agent의 시작은 job의 workflow_start가 맡고, 재시도·이어 가기·멈춤은 사람이 정한다.
 import { z } from "zod";
@@ -19,7 +19,6 @@ import {
   type TaskOutcome,
   taskKeySchema,
   workflowCheck,
-  workflowDataSchema,
   workflowDelete,
   workflowEdit,
   workflowEditInputSchema,
@@ -29,9 +28,7 @@ import {
   workflowList,
   workflowNameSchema,
   workflowOverrideCode,
-  workflowRefsSchema,
   workflowRename,
-  workflowReport,
   workflowResume,
   workflowRetry,
   workflowRun,
@@ -49,7 +46,7 @@ const instance = idSchema("wfi");
 const TEXT_NOTE =
   "text: at most 8 KiB UTF-8; put longer content in a file and pass its path.";
 const STATE_NOTE =
-  "A run ends by itself when no task is waiting, running or blocked. Adding a task to an ended run runs it again; a stopped run takes no changes (a late report is recorded and adds nothing).";
+  "A run ends by itself when no task is waiting, running or blocked. Adding a task to an ended run runs it again; a stopped run takes no changes (a late result is recorded and adds nothing).";
 
 function handedText(handed: HandResult | null): string {
   if (handed === null) return "none";
@@ -83,18 +80,11 @@ function outcomeText(item: TaskOutcome): string {
 function tasksSummary(
   verb: string,
   value: {
-    line: string | null;
+    line: string;
     tasks: TaskOutcome[];
     instance_state: string | null;
   },
 ): { summary: string; text: string } {
-  // 다른 컴퓨터에서 받은 step의 report는 그 컴퓨터로 간다. 이 컴퓨터에는 줄이 없다.
-  if (value.line === null) {
-    return {
-      summary: `${verb} to the computer that started the workflow`,
-      text: "sent to the computer that started the workflow",
-    };
-  }
   const lines = value.tasks.map(outcomeText);
   const state = `run ${value.instance_state ?? "running"}`;
   return {
@@ -190,54 +180,6 @@ const get = defineCommand({
       }
       cursor = page.value.next_cursor;
     }
-  },
-});
-
-const report = defineCommand({
-  name: "workflow.report",
-  summary: "Finish a task with its result, or leave a progress note",
-  description: `Finish a task. <task> is the task key from the <lophn-step> tag (like implement#2), or the step name when only one open task of that step is yours. --next adds the next task(s) with their defaults, each starting now after this one: a step name, comma-separated steps that run in parallel, or end (add nothing). A step that declares needs joins: the first report creates one waiting task, later reports join it. Without --next the text is a progress note and the task keeps running. The output says, for every task added, whether it started or what it waits for. To add a different task (another agent, other text, a new step), use lophn workflow add. --session same reuses the session of the same agent in this branch. --refs lists output file paths (repeat the flag) and --data attaches optional structured JSON. For a step that came from another computer, the same command sends the report back to that computer (only the session that got the step; at most one next step). ${TEXT_NOTE} ${STATE_NOTE}`,
-  input: z.strictObject({
-    instance,
-    task: z.string().min(1),
-    text: workflowTextSchema,
-    next: z
-      .string()
-      .min(1)
-      .optional()
-      .describe("next step, comma-separated steps to run in parallel, or end"),
-    session: sessionChoiceSchema.optional(),
-    refs: workflowRefsSchema
-      .optional()
-      .describe("output file paths produced by this task"),
-    data: workflowDataSchema
-      .optional()
-      .describe("optional structured JSON output"),
-  }),
-  positional: ["instance", "task", "text"],
-  effect: "write",
-  routes: [workflowReport],
-  workspaces: WORKSPACE_KINDS,
-  run: async (input, ctx) => {
-    const next = listOf(input.next);
-    if (next !== undefined) {
-      const parsed = z.array(stepNextSchema).min(1).safeParse(next);
-      if (!parsed.success) return invalid(`invalid --next: ${input.next}`);
-    }
-    const { next: _raw, ...rest } = input;
-    const reported = await ctx.core.read(workflowReport, {
-      ...rest,
-      ...(next !== undefined ? { next } : {}),
-    });
-    if (!reported.ok) return reported;
-    const verb =
-      reported.value.task === null
-        ? "reported"
-        : next === undefined
-          ? `noted on ${reported.value.task}`
-          : `finished ${reported.value.task}`;
-    const shown = tasksSummary(verb, reported.value);
-    return ok({ ...shown, content: reported.value });
   },
 });
 
@@ -714,7 +656,6 @@ const save = defineCommand({
 export const WORKFLOW_COMMANDS = [
   list,
   get,
-  report,
   add,
   cancel,
   edit,

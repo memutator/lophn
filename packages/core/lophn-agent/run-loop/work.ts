@@ -99,7 +99,7 @@ export function createTurnSource(deps: {
 // 그래서 입력은 "commit 뒤 할 일"로 모아 두고 main thread의 `createQueueApplier`가 commit 뒤에 queue에 넣는다.
 // harness session의 transport는 session/harness.ts에 따로 있고 둘을 묶는 것은 router의 transportBySession이다.
 export function createLophnInputTransport(deps: {
-  // `message`가 null인 입력(call·reply·reaction·notice·step)을 받는 session 기록에 쓴다. 배달하는 tx에서
+  // `message`가 null인 입력(call·reply·reaction·notice)을 받는 session 기록에 쓴다. 배달하는 tx에서
   // 부르고 wiring이 workspaces-sessions 쪽 쓰기 helper를 끼운다.
   record(tx: Tx, session: Id<"ses">, input: RoutedInput): Result<Id<"msg">>;
 }): InputTransport {
@@ -145,7 +145,6 @@ export function createLophnInputTransport(deps: {
         outcome: null,
         event: null,
         notice: "call_cancelled",
-        step: null,
         unattended,
       });
     },

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { err, ok, type Result } from "../../base/mod.ts";
 import { type Id, idSchema } from "../../protocol/base/ids.ts";
 import { defineCommand, parseActor } from "../../protocol/base/mod.ts";
+import { a2aResult } from "../../protocol/lophn-agent/call-result.ts";
 import {
   a2aAskAnswer,
   a2aMessage,
@@ -227,25 +228,24 @@ export const callsMailApply = defineCommand({
   errors: ["invalid_input", "forbidden", "unavailable", "internal"],
 });
 
-// 다른 컴퓨터에서 받은 workflow step을 그 session이 report한다. 보낸 컴퓨터로 reply mail을 낸다. 부른 session이 그 step을 받은
-// session인지는 Router가 본다(아니면 not_found, 이미 report로 끝났으면 conflict). core 안 machine만 쓴다.
-export const callsStepReport = defineCommand({
+// workflow가 맡긴 task를 session이 아직 하고 있는데 그 call 행이 없다(재시작, 사람이 멈춘 session을 다시 돌림). 행을 다시 만든다(입력은 넣지 않는다).
+// 이미 열린 행이 있으면 그 행이다. core 안 machine(workflows)만 쓴다.
+export const callsWorkflowAdopt = defineCommand({
   resource: "calls",
-  method: "step-report",
-  name: "ReportRemoteStep",
+  method: "workflow-adopt",
+  name: "AdoptWorkflowCall",
   changes: [],
   input: z.strictObject({
-    call: idSchema("cal"),
     session: idSchema("ses"),
-    text: z.string().min(1),
-    next: z.string().min(1).max(63).nullable(),
-    choice: z.enum(["new", "same"]),
+    instance: idSchema("wfi"),
+    task: z.string().min(1),
+    // 사람 step(attended)이 아니면 true.
     unattended: z.boolean(),
   }),
-  output: z.strictObject({}),
+  output: z.object({ call: idSchema("cal") }),
   compare: z.strictObject({}),
   actors: ["machine"],
-  errors: ["forbidden", "not_found", "conflict", "unavailable", "internal"],
+  errors: ["forbidden", "not_found", "unavailable", "internal"],
 });
 
 // mail-apply가 오류로 되돌아간 mail을 본 것으로 적고, call mail이면 실패 mail을 낸다. core 안 machine만 쓴다.
@@ -558,6 +558,30 @@ const askAnswerCommand: CommandDefinition<typeof a2aAskAnswer> = {
   },
 };
 
+// 받은 result call의 결과에 산출물 경로·구조화 값·다음 step을 적는다. 결과 글은 turn이 끝날 때 core가 마지막 응답으로 보낸다.
+const resultCommand: CommandDefinition<typeof a2aResult> = {
+  route: a2aResult,
+  handle(tx, ctx, input) {
+    const session = agentSession(ctx);
+    if (!session.ok) return session;
+    const router = routerFor(tx);
+    if (!router.ok) return router;
+    const set = router.value.setResult(
+      tx,
+      { session: session.value },
+      {
+        ...(input.call === undefined ? {} : { call: input.call }),
+        ...(input.refs === undefined ? {} : { refs: input.refs }),
+        ...(input.data === undefined ? {} : { data: input.data }),
+        ...(input.next === undefined ? {} : { next: input.next }),
+      },
+    );
+    return set.ok
+      ? ok({ call: calId(set.value.call), next: set.value.next })
+      : set;
+  },
+};
+
 const autoReplyCallCommand: CommandDefinition<typeof callsAutoReply> = {
   route: callsAutoReply,
   handle(tx, ctx, input) {
@@ -732,15 +756,19 @@ const mailRefuseCommand: CommandDefinition<typeof callsMailRefuse> = {
   },
 };
 
-const stepReportCommand: CommandDefinition<typeof callsStepReport> = {
-  route: callsStepReport,
+const workflowAdoptCommand: CommandDefinition<typeof callsWorkflowAdopt> = {
+  route: callsWorkflowAdopt,
   handle(tx, ctx, input) {
     const allowed = machineOnly(ctx);
     if (!allowed.ok) return allowed;
     const router = routerFor(tx);
     if (!router.ok) return router;
-    const sent = router.value.reportStep(tx, input);
-    return sent.ok ? ok({}) : sent;
+    const adopted = router.value.adoptWorkflowCall(tx, {
+      session: input.session,
+      workflow: { instance: input.instance as Id<"wfi">, task: input.task },
+      unattended: input.unattended,
+    });
+    return adopted.ok ? ok({ call: calId(adopted.value.call) }) : adopted;
   },
 };
 
@@ -799,7 +827,8 @@ export const ROUTER_COMMANDS = [
   mailApplyCommand,
   mailRefuseCommand,
   mailSentCommand,
-  stepReportCommand,
+  workflowAdoptCommand,
+  resultCommand,
   mailDecideCommand,
   mailSweepCommand,
 ] as const;

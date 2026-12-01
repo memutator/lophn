@@ -22,7 +22,7 @@ import { type AgentSessionRow, loadSession, nextSessionSeq } from "./model.ts";
 export const HARNESS_QUEUE_PUT_TOPIC = "harness_queue.put";
 
 export function createHarnessInputTransport(deps: {
-  // `message`가 null인 입력(call·reply·reaction·notice·step)을 받는 session 기록에 쓴다.
+  // `message`가 null인 입력(call·reply·reaction·notice)을 받는 session 기록에 쓴다.
   record(tx: Tx, session: Id<"ses">, input: RoutedInput): Result<Id<"msg">>;
 }): InputTransport {
   function put(tx: Tx, session: Id<"ses">, input: RoutedInput): Result<void> {
@@ -64,7 +64,6 @@ export function createHarnessInputTransport(deps: {
         outcome: null,
         event: null,
         notice: "call_cancelled",
-        step: null,
         unattended,
       });
     },

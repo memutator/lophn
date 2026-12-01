@@ -126,67 +126,61 @@ flows:
     refs: [W1]
     docs: [architecture/workflow.md]
 
-  - id: workflow-report
-    title: "참가자가 task를 끝내고(report) next의 step마다 task를 더한다"
-    actor: agent
-    entries: [route:workflows/report]
+  - id: workflow-result
+    title: "workflow가 보낸 call의 결과가 돌아와 task를 끝내고 next의 step마다 task를 더한다"
+    actor: system
+    entries: [system:workflow-call-settled]
     uses: [route:workflow_instances/apply]
     pre: [route:workflows/start]
-    boundary: [core-api, workflows, router]
+    boundary: [workflows, router]
     code: [packages/core/workflows/service.ts, packages/core/workflows/tasks.ts, packages/core/workflows/commands.ts, packages/core/main/daemon/wiring/workflows.ts]
     steps:
-      - "다른 컴퓨터에서 받은 step이면(그 session이 그 instance·step의 step 입력을 받았다) 이 컴퓨터에는 instance가 없다. 글을 redaction해 calls/step-report로 그 call의 reply mail을 내고 line 없이 답한다(next는 하나까지). 그 session이 받지 않은 step은 이 컴퓨터의 instance를 찾아 not_found다"
-      - "task는 task key(`<step>#<n>`)가 먼저이고, 아니면 step 이름으로 그 step의 열린 task를 고른다(부른 session이 맡은 것이 먼저). 열린 task가 없으면 conflict(열린 task 목록), 여럿이면 invalid_input(key 목록)"
-      - "next가 없으면 진행 글이라 report 줄만 쓰고 task는 그대로 돈다. next가 [end]면 task를 끝내고 아무것도 더하지 않는다"
-      - "next의 step마다 task를 더한다. 그 step이 needs를 선언했으면 reporter를 after에 둔 기다리는 task에 붙거나, reporter와 needs step의 열린 task를 기다리는 task 하나를 만든다. 아니면 reporter 뒤에 바로 시작하는 task다. 다른 task의 next를 보고 합류를 추론하지 않는다"
+      - "task를 맡은 session의 turn이 끝나면 turn-result가 마지막 글을 그 call(보낸 쪽 program, 행에 workflow 칸)의 결과로 닫고 router가 commit 뒤 `router.workflow-call-settled`를 낸다. 결과 글과 받은 session이 `lophn result`로 적은 refs·data·next가 같이 온다. 사람과 말하는 task는 `lophn result`를 부른 turn의 끝에서만 나간다"
+      - "workflows wiring이 done인 알림만 받아 그 session의 직렬화된 작업으로 service.report를 부른다. 실패·취소한 call은 보지 않는다(turn이 실패하거나 멈춘 것은 workflow-step-stalled가, 재시작은 workflow-restart가 맡는다)"
+      - "task는 task key(`<step>#<n>`)다. 열린 task가 없으면 conflict(이미 끝났거나 취소됨). next가 없으면 [end]다: task를 끝내고 아무것도 더하지 않는다"
+      - "next의 step마다 task를 더한다. 그 step이 needs를 선언했으면 reporter를 after에 둔 기다리는 task에 붙거나, reporter와 needs step의 열린 task를 기다리는 task 하나를 만든다. 아니면 reporter 뒤에 바로 시작하는 task다. 다른 task의 next를 보고 합류를 추론하지 않는다. 같은 규칙이 `lophn result --next`에서 그 자리에서 돌아 없는 step이면 invalid_input으로 거절하고 무엇이 시작될지를 답한다"
       - "after의 task가 모두 끝나면(wait any면 첫 완료로) 시작하고 남은 열린 after를 취소한다. 맡은 쪽은 after를 거슬러 같은 자리의 가장 가까운 override(by로 고른) task의 agent, 없으면 만드는 때의 참가자다"
       - "ApplyWorkflowChange가 report 줄, task 끝냄·더함·취소, 넘김을 한 tx에 쓴다. 열린 task(pending·started·failed·interrupted)가 하나도 남지 않으면 ended로 닫는다. instance가 stopped면 줄만 남는다"
       - "같은 instance를 동시에 고쳐 state_seq가 어긋나면 다시 읽어 최대 8번까지 건다. 취소된 task의 이 컴퓨터 session turn은 commit 뒤에 멈춘다"
     outcomes:
       - id: handed
         when: "더한 task가 바로 시작해 담당에게 넘김"
-        observe: [ledger:workflow_tasks, ledger:workflow_lines, ledger:workflow_instances, event:StateChanged, response]
+        observe: [ledger:workflow_tasks, ledger:workflow_lines, ledger:workflow_instances, event:StateChanged]
       - id: waiting
-        when: "더한 task가 아직 열린 after(선언한 needs의 다른 갈래)를 기다린다. response에 그 task와 기다리는 task·상태가 있다"
-        observe: [ledger:workflow_tasks, ledger:workflow_lines, event:StateChanged, response]
+        when: "더한 task가 아직 열린 after(선언한 needs의 다른 갈래)를 기다린다"
+        observe: [ledger:workflow_tasks, ledger:workflow_lines, event:StateChanged]
       - id: attached
         when: "needs를 선언한 step의 기다리는 task가 이미 reporter를 기다리고 있어 새 task 없이 거기 붙음"
-        observe: [ledger:workflow_tasks, ledger:workflow_lines, event:StateChanged, response]
+        observe: [ledger:workflow_tasks, ledger:workflow_lines, event:StateChanged]
       - id: not-handed
         when: "시작한 task의 담당을 못 풀음(unknown_participant, no_with, unresolved). task는 failed로 남아 run이 닫히지 않는다"
-        observe: [ledger:workflow_tasks, ledger:workflow_lines, ledger:workflow_instances, event:StateChanged, response]
-      - id: recorded
-        when: "next가 없는 진행 글. task와 상태는 그대로"
-        observe: [ledger:workflow_lines, event:StateChanged, response]
+        observe: [ledger:workflow_tasks, ledger:workflow_lines, ledger:workflow_instances, event:StateChanged]
       - id: ended
         when: "task를 끝낸 뒤 열린 task가 없음. running이었으면 ended로 닫힌다"
-        observe: [ledger:workflow_tasks, ledger:workflow_lines, ledger:workflow_instances, event:StateChanged, response]
+        observe: [ledger:workflow_tasks, ledger:workflow_lines, ledger:workflow_instances, event:StateChanged]
       - id: after-stop
         when: "instance가 stopped. 줄만 남고 tasks는 비어 있다"
-        observe: [ledger:workflow_lines, event:StateChanged, response]
-      - id: sent-remote
-        when: "다른 컴퓨터에서 받은 step의 report. 시작한 컴퓨터로 reply mail이 가고 line은 null이다"
-        observe: [ledger:mail_outbox, ledger:agent_calls, response]
+        observe: [ledger:workflow_lines, event:StateChanged]
       - id: invalid_input
         code: invalid_input
-        when: "end를 step과 같이 줌, 선언에 없는 next step, 그 step의 열린 task가 여럿, 다른 컴퓨터에서 받은 step에 next가 둘 이상"
-        observe: [response]
+        when: "end를 step과 같이 줌, 선언에 없는 next step, 그 step의 열린 task가 여럿"
+        observe: [ledger:workflow_lines]
       - id: not_found
         code: not_found
         when: "instance가 없음"
-        observe: [response]
+        observe: [ledger:workflow_lines]
       - id: conflict
         code: conflict
-        when: "그 task·step의 열린 task가 없거나(이미 끝났거나 취소됨) 아직 기다리는 task, 또는 state_seq가 다시 읽어도 어긋남"
-        observe: [response]
+        when: "그 task의 열린 task가 없거나(이미 끝났거나 취소됨) 아직 기다리는 task, 또는 state_seq가 다시 읽어도 어긋남"
+        observe: [ledger:workflow_lines]
       - id: unavailable
         code: unavailable
         when: "본문 redaction이 끝나지 않거나 blob을 못 준비함. 줄도 남지 않는다"
-        observe: [response]
+        observe: [ledger:workflow_lines]
       - id: internal
         code: internal
         when: "저장된 instance, 줄, task가 깨져 읽지 못함"
-        observe: [response]
+        observe: [ledger:workflow_lines]
     crosses_process: false
     refs: [W1, W3, E9]
     docs: [architecture/workflow.md]
@@ -282,7 +276,7 @@ flows:
     docs: [architecture/workflow.md]
 
   - id: workflow-step-stalled
-    title: "local non-human task의 turn이 완료 report 없이 끝나고 열린 하위 call도 없으면 step_stalled 줄을 남기고 task를 interrupted로 둔다"
+    title: "local non-human task의 turn이 실패하거나 멈춰 끝나고 열린 하위 call도 없으면 step_stalled 줄을 남기고 task를 interrupted로 둔다"
     actor: system
     entries: [system:workflow-step-stalled]
     uses: [route:workflow_instances/apply]
@@ -290,7 +284,7 @@ flows:
     code: [packages/core/workflows/service.ts, packages/core/workflows/commands.ts, packages/core/main/daemon/wiring/workflows.ts]
     steps:
       - "workflows wiring이 Bus의 TurnEnded를 구독한다(restarted 종료는 workflow-restart가 맡는다)"
-      - "turn을 마친 session이 맡은 started task가 있는 instance만 본다(workflow_tasks의 handle_ref). 사람 task, 열린 outgoing agent_calls·대기 입력·후속 turn이 남은 session은 건너뛴다"
+      - "turn을 마친 session이 맡은 started task가 있는 instance만 본다(workflow_tasks의 handle_ref). 정상으로 끝난 turn은 건너뛴다(그 결과는 turn-result가 call의 결과로 보내 workflow-result가 task를 끝낸다). 사람 task, 열린 outgoing agent_calls·대기 입력·후속 turn이 남은 session도 건너뛴다"
       - "조건에 맞으면 step_stalled 줄(task key, 실패·중단 turn이면 redaction된 reason·message 포함)을 남기고 task를 interrupted(stalled)로 둔다. task 상태가 바뀌어 같은 시도에 두 번 남지 않는다"
     outcomes:
       - id: stalled

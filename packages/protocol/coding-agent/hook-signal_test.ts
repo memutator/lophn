@@ -586,11 +586,11 @@ test("harness별 hook 신호 판정", () => {
 });
 
 // workflow step·`lophn spawn`으로 연 session의 첫 줄은 봉투 tag라, 그대로 쓰면 AI 제목이 오기 전(첫 turn 내내) sidebar가
-// `<lophn-step instance="wfi_…"`로 보였다.
+// `<lophn-call from="program" …`로 보였다.
 test("lophn 봉투로 싼 prompt의 제목 줄은 봉투 tag가 아니라 본문 첫 줄이다", () => {
   const signal = hookSignalOf(HARNESS_ADAPTERS.claude, "UserPromptSubmit", {
     prompt:
-      '<lophn-step instance="wfi_01m8g5s918g1eg6nfgmd3z3gh8" step="implement">\nYou implement a lophn feature yourself, end to end.\n</lophn-step>',
+      '<lophn-call from="program" call="cal_1" reply="result" instance="wfi_01m8g5s918g1eg6nfgmd3z3gh8" task="implement#1">\nYou implement a lophn feature yourself, end to end.\n</lophn-call>',
   });
   assert.equal(
     signal?.type === "TurnStarted" ? signal.prompt : undefined,

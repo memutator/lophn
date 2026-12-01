@@ -183,7 +183,7 @@ export type AgentPrimitiveRequest = {
   // 새 session이 쓸 provider 계정과 harness 계정(지정 값).
   credential?: string;
   harnessAccount?: string;
-  // mode: "report"에서 stall이 났을 때 stalled Outcome으로 바로 끝낼지(true), report/cancel을 계속 기다릴지(false, 기본).
+  // mode: "report"에서 stall이 났을 때 stalled Outcome으로 바로 끝낼지(true), 결과/cancel을 계속 기다릴지(false, 기본).
   stalledResolves?: boolean;
   signal?: AbortSignal;
   settlementGraceMs?: number;
@@ -319,7 +319,7 @@ function runRemote(
 // 통합 agent() 실행 primitive:
 // - mode: "turn" — turn 완료 시 열린 outgoing agent_calls가 0이면 마지막 assistant 응답 반환,
 //   열린 call이 남아 있으면 정산 대기(모두 닫힌 뒤 grace window 안에 후속 turn이 없으면 stalled).
-// - mode: "report" — 명시적 workflow.report 도착 시 완료, report 없이 turn이 끝나고 열린 call이 0이면
+// - mode: "report" — call의 결과(turn 끝 마지막 글과 `lophn result`의 메타데이터)가 도착하면 완료, turn이 실패하거나 멈춰 끝나고 열린 call이 0이면
 //   attempt당 최대 1회 onStalled 호출(human step 제외).
 // - AbortSignal — stopSession 호출, listener·timer 정리 후 cancelled 반환.
 // - on: <machine> — handOffRemote로 원격 위임.
@@ -567,8 +567,10 @@ export function runAgentPrimitive(
         return;
       }
 
-      // mode === "report": 명시적 workflow.report만 성공으로 본다. 사람 step은 stall 판정에서 제외한다.
-      if (human) return;
+      // mode === "report": 결과(call의 결과, `lophn result`)만 성공으로 본다. 사람 step은 stall 판정에서 제외한다.
+      // 정상으로 끝난 turn의 결과는 turn-result가 이어서 보내거나(call의 결과가 report 이벤트가 된다) 하위 call·대기를 쥐고 있으면
+      // 나중에 보낸다: stall은 실패하거나 멈춘 turn만이다.
+      if (human || event.status === "completed") return;
       const seqBefore = callsSettledSeq;
       const open = await readOpenCalls(session);
       if (open === null || settled || turnActive) return;
@@ -594,15 +596,11 @@ export function runAgentPrimitive(
       const stallReason: WorkflowOutcomeReason =
         event.status === "failed"
           ? (event.errorReason ?? "model_error")
-          : event.status === "stopped"
-            ? (event.errorReason ?? "cancelled")
-            : "stalled";
+          : (event.errorReason ?? "cancelled");
       const stallMessage =
         event.errorMessage !== undefined && event.errorMessage !== ""
           ? event.errorMessage
-          : event.status === "completed"
-            ? "turn ended without workflow.report"
-            : stallReason;
+          : stallReason;
       await notifyStallOnce(session, stallReason, stallMessage);
     }
 

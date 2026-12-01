@@ -1698,29 +1698,28 @@ flows:
     declared_only: [internal]
     unclear: []
 
-  - id: calls-step-report
-    title: "다른 컴퓨터에서 받은 workflow step을 그 session이 report한다"
+  - id: calls-workflow-adopt
+    title: "session이 하는 workflow task의 call 행이 없으면 다시 만든다(재시작, 사람이 멈춘 session을 다시 돌림)"
     actor: system
-    entries: [route:calls/step-report]
+    entries: [route:calls/workflow-adopt]
     boundary: [router, workflows]
     code:
       - packages/core/router/commands.ts
       - packages/core/router/router.ts
       - packages/core/main/daemon/wiring/workflows.ts
     steps:
-      - "core 안 machine이 아니면 forbidden이다. workflows/report의 handler가 그 session이 받은 step call을 찾아 부른다."
-      - "그 call이 다른 컴퓨터에서 받은 행이고 받은 session이 부른 session이어야 한다(아니면 not_found). 이미 끝난 call이면 conflict다(next가 있는 report는 한 번)."
-      - "보낸 기계로 report를 실은 reply mail(글은 본문, next가 있으면 outcome done)을 outbox에 넣고 next가 있으면 call을 done으로 닫는다."
+      - "core 안 machine이 아니면 forbidden이다."
+      - "그 session이 받은 끝나지 않은 그 instance·task의 workflow call이 이미 있으면 그 행을 돌려준다."
+      - "없으면 보낸 쪽 program, 받는 session, reply result, workflow 칸이 달린 accepted 행을 가져간 것(consumed)으로 만든다. 입력은 넣지 않는다: session은 이미 그 task를 하고 있고 그 turn의 끝 결과가 이 행으로 간다."
     outcomes:
-      - id: sent
-        observe: [ledger:mail_outbox, ledger:agent_calls, response]
-      - id: not-received
-        code: not_found
-        when: "그 session이 받은 다른 컴퓨터의 step call이 아니다"
+      - id: adopted
+        observe: [ledger:agent_calls, response]
+      - id: existing
+        when: "열린 행이 이미 있음"
         observe: [response]
-      - id: already-reported
-        code: conflict
-        when: "next가 있는 report로 이미 끝난 step call이다"
+      - id: not-found
+        code: not_found
+        when: "받는 session이 없음"
         observe: [response]
       - id: forbidden
         code: forbidden
@@ -1732,8 +1731,52 @@ flows:
         observe: [response]
     crosses_process: false
     risk: [permission]
-    docs: [architecture/workflow.md]
+    docs: [architecture/agent-call.md, architecture/workflow.md]
     declared_only: [internal]
+    unclear: []
+
+  - id: call-result-set
+    title: "session이 가져간 result call의 결과에 산출물 경로·구조화 값·다음 step을 적는다"
+    actor: agent
+    entries: [route:a2a/result]
+    boundary: [router, workflows]
+    code:
+      - packages/core/router/commands.ts
+      - packages/core/router/router.ts
+      - packages/core/router/store.ts
+      - packages/core/workflows/result-check.ts
+      - packages/cli/commands/result.ts
+    steps:
+      - "agent 자격이 아니면 forbidden이다. 이 session이 가져가 열려 있는 result call(ask 제외)을 고른다: --call이 있으면 그 call, 없으면 하나뿐이어야 한다(없거나 여럿이면 invalid_input)."
+      - "next가 있으면 workflow call이어야 한다(아니면 invalid_input). 다른 컴퓨터에서 받은 workflow call은 다음 step 하나까지만 받고 이름을 검사하지 않는다. 이 컴퓨터의 instance면 workflows가 그 자리에서 plan을 만들어 없는 step·열린 task가 아닌 task를 거절하고(invalid_input, conflict) 무엇이 시작될지·기다릴지를 돌려준다."
+      - "refs·data·next·ready를 call 행의 result_meta에 적는다. 같은 turn에서 다시 부르면 준 칸만 덮는다. 시작하는 일은 없다: 결과는 turn이 끝날 때 마지막 글과 함께 나간다."
+    outcomes:
+      - id: noted
+        observe: [ledger:agent_calls, response]
+      - id: invalid_input
+        code: invalid_input
+        when: "열린 result call이 없거나 --call 없이 여럿, workflow call이 아닌데 next, 없는 step, end를 step과 같이 줌, 다른 컴퓨터의 call에 next가 둘 이상, flow run에 next"
+        observe: [response]
+      - id: conflict
+        code: conflict
+        when: "그 task가 이미 끝났거나 취소됐거나 아직 기다리고, instance가 stopped"
+        observe: [response]
+      - id: not_found
+        code: not_found
+        when: "workflow instance가 없음"
+        observe: [response]
+      - id: forbidden
+        code: forbidden
+        when: "agent session 자격이 아니다"
+        observe: [response]
+      - id: unavailable
+        code: unavailable
+        when: "router나 workflow 정책이 아직 배선되지 않았다"
+        observe: [response]
+    crosses_process: false
+    risk: [permission]
+    docs: [architecture/agent-call.md, architecture/workflow.md]
+    declared_only: [unauthorized]
     unclear: []
 
   - id: calls-mail-sent

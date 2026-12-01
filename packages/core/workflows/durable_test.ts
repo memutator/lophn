@@ -33,7 +33,6 @@ import type {
 } from "./agent-primitive.ts";
 import { loadCheckpoints } from "./checkpoints.ts";
 import { createWorkflowCommands } from "./commands.ts";
-import { entryOf } from "./declaration.ts";
 import type {
   DefinitionFile,
   StepTurn,
@@ -43,7 +42,7 @@ import type {
   WorkflowRemote,
   WorkflowSnapshots,
 } from "./ports.ts";
-import { createWorkflowReads, deriveWorkflowStatus } from "./reads.ts";
+import { createWorkflowReads } from "./reads.ts";
 import { createWorkflowService } from "./service.ts";
 import { captureWorkflowSnapshot, materializeSnapshot } from "./snapshot.ts";
 import {
@@ -245,8 +244,6 @@ function makeDurableHarness(options?: {
     computer: () => err({ code: "not_found", message: "none" }),
     workspace: () => err({ code: "not_found", message: "none" }),
     isPrivate: () => false,
-    receivedStep: () => Promise.resolve(ok(null)),
-    report: () => Promise.resolve(ok(undefined)),
     handOf: () => ok(null),
   };
   const snapshotsPort: WorkflowSnapshots | undefined =
@@ -479,7 +476,7 @@ test("durable replay returns completed/failed checkpoint without re-calling agen
     await new Promise((r) => setTimeout(r, 10));
     assert.equal(h.handOffCount, 1); // no new handoff!
 
-    // Explicit workflow.report resolves the re-attached human step and marks checkpoint completed.
+    // The session's result (service.report) resolves the re-attached human step and marks checkpoint completed.
     const reported = await h.service.report(
       {
         instance: id,

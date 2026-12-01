@@ -204,7 +204,7 @@ if (!draft.ok) {
 }
 ```
 
-`@lophn/flow` (v2.5.0) exports:
+`@lophn/flow` (v2.6.0) exports:
 
 - `input: string`: the start text.
 - `inputs: Readonly<Record<string, unknown>>`: frozen validated values from
@@ -219,7 +219,7 @@ if (!draft.ok) {
   calls an agent and returns `Outcome<SoftOutput>`. `mode` is `"turn"` (default;
   waits for turn completion and open outgoing `agent_calls` to settle, returning
   `stalled` if calls settle with no follow-up turn) or `"report"` (waits for
-  `workflow.report`). `session` is `"new"`, `"same"`, or a session id. `open`
+  the session's result). `session` is `"new"`, `"same"`, or a session id. `open`
   is `"tab"` (open a visible interactive tab in the workflow desk — GUI terminal
   tab for project harness agents, Agent tab for `lophn`/`custom`) or
   `"background"` (run quietly without opening a tab). `credential` and
@@ -228,7 +228,7 @@ if (!draft.ok) {
   `step`'s and then the participant's apply. `signal` cancels the
   running turn.
 - `human({ with, prompt, input?, step?, key?, session?, open?, signal? })`:
-  starts a human-agent conversation (`human_turn`) and waits for `workflow.report`.
+  starts a human-agent conversation (`human_turn`) and waits for the session's result (`lophn result`, then end the turn).
   Defaults `open` to `"tab"`. Excluded from stall detection; process stays alive
   while waiting.
 - `workflow({ workflow, input?, inputs?, key?, signal? })`:
@@ -320,17 +320,16 @@ A step in `workflow.yaml` is a kind of work. A **task** is one occurrence of
 it: what (the step), who (the agent, recorded when it starts), after (the tasks
 it waits for; empty means start now), plus its state, result and session.
 `implement` running three times is three tasks: `implement#1`, `implement#2`,
-`implement#3`. The task key is on the `Task:` line of the step message;
-`--after`, `cancel` and `retry` take keys, and `report` also takes the step
-name when only one task of that step is open for you.
+`implement#3`. The task key is the `task` attribute of the `<lophn-call>`;
+`--after`, `cancel` and `retry` take keys.
 
 There are two verbs while a run goes:
 
-- **Finish a task**: `lophn workflow report <instance> <task> "<summary>" --next <step>`.
-  `--next` adds the next task(s) with their defaults, each after the finished
-  one: one step, comma-separated steps that run in parallel, or `end` (add
-  nothing). Without `--next` the report is a progress note and the task keeps
-  running.
+- **Finish a task**: end your turn; your final message is its result. Before
+  that, `lophn result --next <step>` chooses what runs next: one step,
+  comma-separated steps that run in parallel, or `end` (without it only this
+  task ends). It answers at once what would start or wait, or that a step
+  does not exist. `--refs <path>` and `--data <json>` attach files and data.
 - **Add a task**: `lophn workflow add <instance> <step> [--by <participant or agent>] [--after <task>,<task>] [--wait all|any] [--text "<what it gets>"]`.
   The step's saved prompt is reused. For a step that does not exist yet add
   `--prompt "<prompt>"` with a participant key in `--by` (and `--with` for a
@@ -373,11 +372,11 @@ Keep **internal helper work** and **workflow tasks** distinct:
   participant to finish with `--next step_a,step_b` (both start together).
 - A join exists only where it is declared or given: `needs: [step_a, step_b]`
   on the downstream step, with `join: all | any` (default `all`). The first
-  report that names that step creates one waiting task that waits for the
-  reporter and for the open tasks of the other `needs` steps; later reports
-  join it. `all` starts it when every one has finished and gives it all their
-  reports; `any` starts it on the first and cancels the rest. Without `needs`,
-  each report that names a step starts its own task right away.
+  result that names that step creates one waiting task that waits for the
+  finished task and for the open tasks of the other `needs` steps; later
+  results join it. `all` starts it when every one has finished and gives it all
+  their results; `any` starts it on the first and cancels the rest. Without
+  `needs`, each result starts its own task right away.
 - Outside a declaration, join with `lophn workflow add ... --after a,b [--wait any]`.
 
 ## After you write it

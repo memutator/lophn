@@ -8,7 +8,6 @@ import {
   workflowOpenEditor,
   workflowOverrideCode,
   workflowRename,
-  workflowReport,
   workflowResume,
   workflowRetry,
   workflowRun,
@@ -18,10 +17,12 @@ import {
   workflowStop,
   workflowTitleRequestTake,
 } from "../../protocol/workflows/mod.ts";
+import { installResultCheck } from "../router/mod.ts";
 import type { ReaderRegistration } from "../storage/ledger/mod.ts";
 import { WORKFLOW_SNAPSHOT_BLOB_FIELD } from "./checkpoint-schema.ts";
 import { createWorkflowCommands } from "./commands.ts";
 import { createWorkflowReads } from "./reads.ts";
+import { checkResultNext } from "./result-check.ts";
 import { workflowsSchemaSteps } from "./schema.ts";
 
 type LedgerRegistration = {
@@ -40,6 +41,15 @@ export function createLedgerRegistration(
 ): LedgerRegistration {
   const commands = createWorkflowCommands();
   const reads = createWorkflowReads();
+  // `lophn result --next`는 Router의 command 안에서 workflow 정책이 그 자리에서 검사한다(router는 workflows를 import하지 않는다).
+  installResultCheck((tx, input) =>
+    checkResultNext(tx.sql, {
+      instance: input.workflow.instance,
+      task: input.workflow.task,
+      session: input.session,
+      next: input.next,
+    }),
+  );
   return {
     schemaSteps: workflowsSchemaSteps,
     blobFields: [WORKFLOW_SNAPSHOT_BLOB_FIELD],
@@ -58,7 +68,6 @@ export function createLedgerRegistration(
       workflowOverrideCode,
       workflowSave,
       workflowOpenEditor,
-      workflowReport,
       workflowEdit,
       workflowRetry,
       workflowResume,

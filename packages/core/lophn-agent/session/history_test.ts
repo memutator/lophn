@@ -127,7 +127,7 @@ function stub(
             reply: row.reply,
             event: null,
             fail_reason: null,
-            step: null,
+            workflow: null,
           })),
           ...common,
         }),

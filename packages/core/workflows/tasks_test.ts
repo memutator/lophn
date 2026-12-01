@@ -15,6 +15,7 @@ import { planHandoff } from "./plan.ts";
 import type { WorkflowStore } from "./ports.ts";
 import { createWorkflowReads } from "./reads.ts";
 import { createWorkflowService } from "./service.ts";
+import { checkResultNext } from "./result-check.ts";
 import { loadInstance, loadTasks, runningInstances } from "./store.ts";
 import { applyWorkflowSchema } from "./test-ledger.ts";
 
@@ -65,7 +66,7 @@ function harness() {
       const to = input.to as { agent?: string; session?: string };
       const session = to.session ?? id("ses");
       routed.push({
-        step: (input.step as { step: string }).step,
+        step: (input.workflow as { task: string }).task.split("#")[0]!,
         agent: to.agent ?? "",
         session,
       });
@@ -87,6 +88,8 @@ function harness() {
       ),
     running: () => Promise.resolve(runningInstances(sql)),
   };
+  // 자식에게 맡긴 일과 걸어 둔 기다림의 수(turn이 끝나도 아직 일하는 중인지).
+  const holding = { open: 0 };
   const service = createWorkflowService({
     files: {} as never,
     projects: {} as never,
@@ -95,6 +98,7 @@ function harness() {
         stopped.push(session);
         return Promise.resolve(ok(undefined));
       },
+      openOutgoingCalls: () => Promise.resolve(ok(holding.open)),
     } as never,
     store,
     flows: {} as never,
@@ -168,7 +172,19 @@ function harness() {
     assert.ok(done.ok, JSON.stringify(done));
     return done.value;
   };
-  return { db, service, routed, stopped, start, tasks, task, state, finish };
+  return {
+    db,
+    sql,
+    service,
+    routed,
+    stopped,
+    holding,
+    start,
+    tasks,
+    task,
+    state,
+    finish,
+  };
 }
 
 const FEATURE: InstanceStep[] = [
@@ -389,3 +405,84 @@ test("by로 고른 agent는 그 갈래의 되돌린 task와 같은 자리 task�
     h.db.close();
   }
 });
+
+test("`lophn result --next`가 없는 step을 주면 그 자리에서 invalid_input이고 task도 줄도 더하지 않으며, 있는 step이면 무엇이 시작될지를 돌려준다", () => {
+  const h = harness();
+  const id = h.start(PEOPLE, FEATURE, "research");
+  const session = h.task(id, "research#1").handle_ref as Id<"ses">;
+  const before = { tasks: h.tasks(id).length, lines: lineCount(h.sql, id) };
+  const missing = checkResultNext(h.sql, {
+    instance: id,
+    task: "research#1",
+    session,
+    next: ["nope"],
+  });
+  assert.ok(!missing.ok && missing.error.code === "invalid_input");
+  const both = checkResultNext(h.sql, {
+    instance: id,
+    task: "research#1",
+    session,
+    next: ["end", "design"],
+  });
+  assert.ok(!both.ok && both.error.code === "invalid_input");
+  const checked = checkResultNext(h.sql, {
+    instance: id,
+    task: "research#1",
+    session,
+    next: ["design"],
+  });
+  assert.ok(checked.ok);
+  assert.deepStrictEqual(
+    checked.value.map((one) => [one.task, one.step, one.outcome]),
+    [["design#1", "design", "started"]],
+  );
+  // 검사는 아무것도 적지 않는다.
+  assert.deepStrictEqual(
+    { tasks: h.tasks(id).length, lines: lineCount(h.sql, id) },
+    before,
+  );
+});
+
+test("turn이 실패하거나 멈춰 끝나면 열린 call과 기다림이 없을 때만 step_stalled로 task를 interrupted로 두고, 정상으로 끝난 turn은 stall이 아니다", async () => {
+  const h = harness();
+  const id = h.start(PEOPLE, FEATURE, "research");
+  const session = h.task(id, "research#1").handle_ref as Id<"ses">;
+  const stalls = () => lineCount(h.sql, id, "step_stalled");
+  const failed = {
+    session,
+    outcome: { kind: "failed", reason: "model_error" } as const,
+    error: { code: "model_error", message: "boom" },
+  };
+  // 정상으로 끝난 turn의 결과는 turn-result가 call의 결과로 보낸다.
+  await h.service.turnEnded({
+    session,
+    outcome: { kind: "completed", reason: "answer_completed" },
+  });
+  assert.equal(h.task(id, "research#1").state, "started");
+  assert.equal(stalls(), 0);
+  // 자식에게 맡긴 일이나 기다림을 쥐고 있으면 실패한 turn도 stall이 아니다.
+  h.holding.open = 1;
+  await h.service.turnEnded(failed);
+  assert.equal(h.task(id, "research#1").state, "started");
+  assert.equal(stalls(), 0);
+  h.holding.open = 0;
+  await h.service.turnEnded(failed);
+  assert.equal(h.task(id, "research#1").state, "interrupted");
+  assert.equal(stalls(), 1);
+  // 같은 시도는 두 번 남지 않는다.
+  await h.service.turnEnded(failed);
+  assert.equal(stalls(), 1);
+});
+
+function lineCount(
+  sql: Parameters<typeof checkResultNext>[0],
+  instance: string,
+  kind?: string,
+): number {
+  return Number(
+    sql.get(
+      `SELECT count(*) AS n FROM workflow_lines WHERE instance = ? ${kind === undefined ? "" : "AND kind = ?"}`,
+      kind === undefined ? [instance] : [instance, kind],
+    )?.["n"],
+  );
+}

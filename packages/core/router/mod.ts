@@ -11,13 +11,14 @@ export {
   callsMailSent,
   callsMailSweep,
   callsRecover,
-  callsStepReport,
+  callsWorkflowAdopt,
   ROUTER_COMMANDS,
 } from "./commands.ts";
 export {
   callSignals,
   failReceivedCall,
   failReceivedCalls,
+  installResultCheck,
   installRouterEnvironment,
   messageApp,
   messageDirectory,
@@ -49,11 +50,13 @@ export {
   MAIL_QUEUED_TOPIC,
   type RouteInput,
   type RouteResult,
-  remoteStepBody,
   TAKEN_RESTART_TEXTS,
   TEAM_SPAWNED_TOPIC,
+  WORKFLOW_CALL_SETTLED_TOPIC,
   WORKFLOW_SESSION_OPENED_TOPIC,
+  type WorkflowCallSettledNotice,
 } from "./model.ts";
+export type { ResultMeta, WorkflowCall } from "./ports.ts";
 export { ROUTER_READS } from "./reads.ts";
 export {
   createRouterReaderRegistration,
@@ -72,6 +75,7 @@ export {
   type SendRemoteInput,
 } from "./router.ts";
 export { ROUTER_SCHEMA_STEPS } from "./schema.ts";
+export { workflowCallSchemaSteps } from "./workflow-call-schema.ts";
 export {
   callsOfSession,
   countOpenOutgoingCalls,
@@ -80,4 +84,5 @@ export {
   deleteCallsSentByApp,
   openResultCallsTakenBy,
   readCall,
+  workflowOf,
 } from "./store.ts";

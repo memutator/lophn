@@ -25,17 +25,14 @@ import {
   derivedStatusSchema,
   participantKeySchema,
   participantSchema,
-  sessionChoiceSchema,
   sessionOpenModeSchema,
   stepJoinModeSchema,
   stepNameSchema,
   stepNextSchema,
-  workflowDataSchema,
   workflowKeySchema,
   workflowNameSchema,
   workflowRefsSchema,
   workflowStateSchema,
-  workflowTextSchema,
   workflowTitleSchema,
   worktreePolicySchema,
 } from "./values.ts";
@@ -99,35 +96,6 @@ export const workflowCheck = defineMemory({
   output: z.object({ errors: z.array(z.string()) }),
   actors: ["agent"],
   errors: [...readErrors],
-});
-
-// task 하나를 끝내거나(next) 진행 메모를 남긴다. task는 task key 또는, 부른 session이 맡은 열린 task가 하나뿐인 step 이름이다.
-// next의 step마다 task를 더한다(선언한 needs가 있으면 합류 task 하나를 만들거나 그것에 붙는다). ["end"]는 아무것도 더하지 않는다.
-// line은 report 줄의 seq다. 다른 컴퓨터에서 받은 step의 report는 그 컴퓨터로 가는 mail이 되어 이 컴퓨터에 줄이 없다(line null).
-// tasks는 대상마다 한 일, instance_state는 그 뒤의 저장 상태다(열린 task가 없으면 ended).
-export const workflowReport = defineMemory({
-  resource: "workflows",
-  method: "report",
-  name: "ReportWorkflow",
-  changes: [],
-  input: z.strictObject({
-    ...instanceRef,
-    task: z.string().min(1),
-    text: workflowTextSchema,
-    next: z.array(stepNextSchema).min(1).optional(),
-    session: sessionChoiceSchema.optional(),
-    // 산출물 경로(명시한 것만 모은다)와 선택적 구조화 값.
-    refs: workflowRefsSchema.optional(),
-    data: workflowDataSchema.optional(),
-  }),
-  output: z.object({
-    line: seqSchema.nullable(),
-    task: z.string().nullable(),
-    tasks: z.array(taskOutcomeSchema),
-    instance_state: workflowStateSchema.nullable(),
-  }),
-  actors: ["user", "agent"],
-  errors: [...readErrors, "conflict"],
 });
 
 // stopped인 instance는 conflict. 없는 task·step·참가자는 not_found다. add_task·cancel_task는 YAML instance에서만 된다.
@@ -557,7 +525,6 @@ export const WORKFLOW_ROUTES = [
   workflowExport,
   workflowImport,
   workflowSetDefaults,
-  workflowReport,
   workflowEdit,
   workflowRetry,
   workflowResume,

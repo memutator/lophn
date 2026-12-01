@@ -311,9 +311,9 @@ test("the same dedup makes one call and one session", () => {
   assert.deepStrictEqual(delivered.length, 1);
 });
 
-// 권한 경계다. workflow가 보낸 step은 unattended 표시를 싣고 받는 session 하나에만, call 행 없이 닿는다.
-test("step 입력은 unattended 표시를 싣고 받는 session 하나에만 닿으며 call 행을 만들지 않는다", () => {
-  const step = { instance: "wfi_1" as never, step: "review" };
+// 권한 경계다. workflow가 보낸 call은 unattended 표시를 싣고 받는 session 하나에만 닿고 program이 보낸 행이 남는다.
+test("workflow call은 unattended 표시를 싣고 받는 session 하나에만 닿으며 program 행을 만든다", () => {
+  const workflow = { instance: "wfi_1" as never, task: "review#1" };
   for (const to of [{ session: RECEIVER }, { agent: "lophn" }] as const) {
     const { tx, router, rows, delivered } = setup({
       [SENDER]: target(SENDER, true),
@@ -322,14 +322,14 @@ test("step 입력은 unattended 표시를 싣고 받는 session 하나에만 닿
     const routed = router.route(tx, {
       from: { kind: "program" },
       to,
-      reply: "none",
+      reply: "result",
       body: textBlocks("do the step"),
       refs: [],
       reply_to: null,
       dedup: null,
-      kind: "step",
+      kind: "call",
       delivery: "next_turn",
-      step,
+      workflow,
       unattended: true,
     });
     assert.ok(routed.ok);
@@ -337,10 +337,12 @@ test("step 입력은 unattended 표시를 싣고 받는 session 하나에만 닿
     const sent = delivered[0]!;
     assert.deepStrictEqual(sent.to, RECEIVER);
     assert.deepStrictEqual(sent.input.unattended, true);
-    assert.deepStrictEqual(sent.input.kind, "step");
-    assert.deepStrictEqual(sent.input.step, step);
-    assert.deepStrictEqual(sent.input.call, null);
-    assert.deepStrictEqual(rows.size, 0);
+    assert.deepStrictEqual(sent.input.kind, "call");
+    assert.deepStrictEqual(sent.input.workflow, workflow);
+    assert.deepStrictEqual(sent.input.from, { kind: "program" });
+    assert.deepStrictEqual(rows.size, 1);
+    assert.deepStrictEqual([...rows.values()][0]!.from, { kind: "program" });
+    assert.deepStrictEqual([...rows.values()][0]!.reply, "result");
   }
 });
 
@@ -731,7 +733,6 @@ test("a later turn that fails closes every result call the session holds, and a 
     call: null,
     session: RECEIVER,
     ended: "failed",
-    step: false,
     notify: true,
   });
   assert.ok(done.ok);
@@ -1513,14 +1514,14 @@ test("workflow step routing passes workflowOrigin on open and emits StateChanged
   const routed = router.route(tx, {
     from: { kind: "program" },
     to: { agent: "lophn" },
-    reply: "none",
+    reply: "result",
     body: textBlocks("design step"),
     refs: [],
     reply_to: null,
     dedup: null,
-    kind: "step",
+    kind: "call",
     delivery: "next_turn",
-    step: { instance: origin.instance, step: origin.step },
+    workflow: { instance: origin.instance, task: "design#1" },
     workflowOrigin: origin,
     open: "tab",
     unattended: false,

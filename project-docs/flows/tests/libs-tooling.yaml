@@ -20,7 +20,7 @@ files:
       - workflow-start-agent:unavailable
       - workflow-start-flow:unavailable
       - workflow-instance-create:unavailable
-      - workflow-report:unavailable
+      - workflow-result:unavailable
       - workflow-edit:unavailable
       - workflow-instance-apply:unavailable
       - workflow-flow-report:unavailable

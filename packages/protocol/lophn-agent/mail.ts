@@ -33,7 +33,7 @@ export const MAIL_LATE_MS = 10 * 60 * 1000;
 export const MAIL_TEXT_MAX_BYTES = 64 * 1024;
 // 한 mail 본문의 block 수.
 const MAIL_BLOCKS_MAX = 64;
-// 받은 컴퓨터에서 step을 가져간 turn이 report 없이 끝난 모양: 실패, 사람이 멈춤, 재시작으로 끊김.
+// call을 가져간 turn이 결과 없이 끝난 모양: 실패, 사람이 멈춤, 재시작으로 끊김.
 export const TURN_ENDED_KINDS = ["failed", "stopped", "restarted"] as const;
 export type TurnEndedKind = (typeof TURN_ENDED_KINDS)[number];
 
@@ -84,7 +84,7 @@ export const mailSchema = z.discriminatedUnion("kind", [
     reply: callReplySchema,
     body: mailBodySchema,
     unattended: z.boolean(),
-    // workflow의 step이면 그 instance와 step. 받는 기계는 call이 아니라 step 입력으로 넣는다(`architecture/workflow.md`).
+    // workflow의 step이면 그 instance와 step. 받는 기계는 보통 call로 넣고 workflow 칸을 달아 둔다(`architecture/workflow.md`).
     step: z
       .strictObject({
         instance: idSchema("wfi"),
@@ -109,15 +109,13 @@ export const mailSchema = z.discriminatedUnion("kind", [
       })
       .nullable(),
     unattended: z.boolean(),
-    // step call에 받은 참가자가 낸 report. 글은 body다. next가 있으면 outcome이 done이다. step 이름의 꼴은 시작한 컴퓨터의
-    // ApplyWorkflowChange가 본다(protocol의 workflows를 import하면 최상위 사이 순환이다).
-    // `ended`는 참가자가 아니라 받은 컴퓨터의 program이 쓴 진행 줄이다: step을 가져간 turn이 report 없이 끝났다(next null, body null).
-    // 글은 시작한 컴퓨터가 자기 명단의 이름으로 쓴다.
+    // workflow step call의 결과에 실린 메타데이터. 결과 글은 body고 outcome은 done이다. next는 `lophn result --next`로 정한 다음 step이다
+    // (없으면 그 task만 끝난다). step 이름의 꼴은 시작한 컴퓨터의 ApplyWorkflowChange가 본다(protocol의 workflows를 import하면 최상위 사이
+    // 순환이다).
     report: z
       .strictObject({
         next: z.string().min(1).max(63).nullable(),
         session: z.enum(["new", "same"]),
-        ended: z.enum(TURN_ENDED_KINDS).optional(),
       })
       .optional(),
     // 승인 ask call의 답이면 부모의 결정.
@@ -161,7 +159,7 @@ export const a2aMail = defineMemory({
   errors: ["invalid_input", "forbidden", "conflict", "unavailable", "internal"],
 });
 
-const machineRef = { machine: z.string().min(1) };
+const _machineRef = { machine: z.string().min(1) };
 
 // 다른 컴퓨터에 자식을 연다(`spawn --on`). 팀 규칙과 상한은 이 기계가 이 기계의 팀원 행으로 센다. 그 컴퓨터에서의 실패는
 // 늦게 그 call의 실패로 온다(그 컴퓨터가 꺼져 있을 수 있다). 다른 컴퓨터의 session에 말하는 것은 따로 route가 없다: 자리의 session ID로

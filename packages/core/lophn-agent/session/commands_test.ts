@@ -17,6 +17,7 @@ import {
   createCallStore,
   remoteSenderCallsSchemaSteps,
   ROUTER_SCHEMA_STEPS,
+  workflowCallSchemaSteps,
 } from "../../router/mod.ts";
 import { LEDGER_SCHEMA_STEPS } from "../../storage/ledger/schema.ts";
 import { MEMORY_DECLARATIONS } from "../memory/objects.ts";
@@ -508,6 +509,7 @@ const GRAPH_STEPS = [
   ...ROUTER_SCHEMA_STEPS,
   ...appSenderSchemaSteps,
   ...remoteSenderCallsSchemaSteps,
+  ...workflowCallSchemaSteps,
 ];
 
 function seedSession(sql: Sql, id: string) {

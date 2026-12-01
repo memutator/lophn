@@ -4,6 +4,7 @@ import {
   toolGateCheck,
 } from "../../../../protocol/approvals/mod.ts";
 import { type Id, parseActor } from "../../../../protocol/base/mod.ts";
+import { a2aResult } from "../../../../protocol/lophn-agent/call-result.ts";
 import {
   DEFAULT_CALL_POLICY,
   isPrivate,
@@ -49,13 +50,13 @@ import {
   workflowOpenEditor,
   workflowOverrideCode,
   workflowRename,
-  workflowReport,
   workflowResume,
   workflowRetry,
   workflowRun,
   workflowSave,
   workflowSetDefaults,
   workflowStart,
+  WORKFLOW_TEXT_MAX_BYTES,
   workflowStop,
   workflowTitleRequestTake,
 } from "../../../../protocol/workflows/mod.ts";
@@ -75,8 +76,10 @@ import { countActiveWaits } from "../../../lophn-agent/waits/mod.ts";
 import { workspaceDepsOf } from "../../../lophn-agent/workspaces/mod.ts";
 import {
   AGENT_CALL_SETTLED_TOPIC,
+  WORKFLOW_CALL_SETTLED_TOPIC,
+  type WorkflowCallSettledNotice,
   type AgentCallSettledNotice,
-  callsStepReport,
+  callsWorkflowAdopt,
   countOpenOutgoingCalls,
   remoteWorkspaceOf,
 } from "../../../router/mod.ts";
@@ -84,7 +87,6 @@ import type { MemoryHandler } from "../../../server/mod.ts";
 import {
   type CommandEnvelope,
   type KnownSecretMatch,
-  openConnection,
   type Writer,
   withAfterCommit,
 } from "../../../storage/ledger/mod.ts";
@@ -142,7 +144,7 @@ const WORKFLOWS_CONTEXT: AuthenticatedContext = {
       workflowCheckpointUpsert.name,
       workflowInstanceRead.name,
       agentCards.name,
-      callsStepReport.name,
+      callsWorkflowAdopt.name,
       receivedMessageList.name,
       messageBody.name,
       turnRead.name,
@@ -179,6 +181,37 @@ export function withStepText(
     ctx: AuthenticatedContext,
     envelope: CommandEnvelope,
   ): Promise<Result<CommandEnvelope>> {
+    // `lophn result`가 적는 산출물 경로와 구조화 값은 AI가 쓴 글이라 ledger에 닿기 전에 같은 redactor를 지난다.
+    if (envelope.command === a2aResult.name) {
+      const raw = envelope.input as Input<typeof a2aResult>;
+      const redact = createProductRedactor(deps.known());
+      let unfinished = false;
+      const refs = raw.refs?.map((ref) => {
+        const done = redact(SOURCE, "text/plain", ref);
+        if (done === null) unfinished = true;
+        return done ?? ref;
+      });
+      const data =
+        raw.data === undefined
+          ? undefined
+          : redactJsonValues(raw.data, (text) =>
+              redact(SOURCE, "text/plain", text),
+            );
+      if (unfinished || (data !== undefined && !data.ok)) {
+        return err({
+          code: "unavailable",
+          message: "workflow text redaction did not finish",
+        });
+      }
+      return ok({
+        ...envelope,
+        input: {
+          ...raw,
+          ...(refs === undefined ? {} : { refs }),
+          ...(data === undefined ? {} : { data: data.value }),
+        },
+      });
+    }
     const create = envelope.command === workflowInstanceCreate.name;
     const applyCmd = envelope.command === workflowInstanceApply.name;
     const upsertCp = envelope.command === workflowCheckpointUpsert.name;
@@ -559,7 +592,7 @@ export const workflowsWiring: WiringFactory = () => {
           }
           return ok(undefined);
         },
-        async stepTurn(session: Id<"ses">, instance: Id<"wfi">, step: string) {
+        async stepTurn(session: Id<"ses">, instance: Id<"wfi">, task: string) {
           const pages = await readAll<Output<typeof receivedMessageList>>(
             receivedMessageList,
             { session },
@@ -568,7 +601,8 @@ export const workflowsWiring: WiringFactory = () => {
           const found = pages.value
             .flatMap((p) => p.messages)
             .findLast(
-              (m) => m.step?.instance === instance && m.step.step === step,
+              (m) =>
+                m.workflow?.instance === instance && m.workflow.task === task,
             );
           if (found === undefined) return ok(null);
           if (found.turn === null) {
@@ -578,6 +612,20 @@ export const workflowsWiring: WiringFactory = () => {
           if (!record.ok) return record;
           const { state, outcome } = record.value.turn;
           return ok({ turn: found.turn as Id<"trn">, state, outcome });
+        },
+        async adoptCall(input: {
+          session: Id<"ses">;
+          instance: Id<"wfi">;
+          task: string;
+          unattended: boolean;
+        }) {
+          const done = await command(callsWorkflowAdopt, {
+            session: input.session,
+            instance: input.instance,
+            task: input.task,
+            unattended: input.unattended,
+          });
+          return done.ok ? ok(undefined) : done;
         },
         // 맡긴 일의 결과를 기다리거나 기다림(`wake`, `monitor`)이 걸린 session은 turn이 끝나도 아직 일하는 중이다.
         openOutgoingCalls(session: Id<"ses">) {
@@ -798,48 +846,6 @@ export const workflowsWiring: WiringFactory = () => {
             ctx.settings.get(callPolicySetting) ?? DEFAULT_CALL_POLICY,
             { kind: "project", id: project },
           ),
-        async receivedStep(session, instance, step) {
-          // 다른 컴퓨터의 mail이 연 session만 그런 step을 받는다. 이 컴퓨터의 session은 기록을 읽지 않는다.
-          const opened = ledgerSnapshot(
-            ctx.ledgerPath,
-            (lookup) => loadSession(lookup, session)?.opened_by_machine ?? null,
-          );
-          if (!opened.ok) return opened;
-          if (opened.value === null) return ok(null);
-          const pages = await readAll<Output<typeof receivedMessageList>>(
-            receivedMessageList,
-            { session },
-          );
-          if (!pages.ok) return pages;
-          const found = pages.value
-            .flatMap((p) => p.messages)
-            .findLast(
-              (m) =>
-                m.step?.instance === instance &&
-                m.step.step === step &&
-                m.call !== null,
-            );
-          return ok(found?.call ?? null);
-        },
-        async report(input) {
-          const text = createProductRedactor(ctx.peek.knownSecrets)(
-            SOURCE,
-            "text/plain",
-            input.text,
-          );
-          if (text === null) {
-            return err({
-              code: "unavailable",
-              message: "workflow text redaction did not finish",
-            });
-          }
-          const sent = await command(callsStepReport, {
-            ...input,
-            text,
-            unattended: true,
-          });
-          return sent.ok ? ok(undefined) : sent;
-        },
         handOf(call) {
           const found = ledgerSnapshot(ctx.ledgerPath, (lookup) =>
             remoteHandOf(lookup.sql, call),
@@ -853,6 +859,52 @@ export const workflowsWiring: WiringFactory = () => {
           );
         },
       };
+
+      // workflow가 보낸 call의 결과가 돌아왔다. 그 task를 끝내고 next의 task를 시작한다(`lophn result`가 적은 next가 없으면 그 task만 끝난다).
+      // 실패·취소한 call은 여기서 보지 않는다: turn이 실패하거나 멈춘 stall은 turnEnded가, 재시작은 reconcile이 줄을 남긴다.
+      const log = (event: string, error: unknown) =>
+        ctx.telemetry.logger.error({
+          component: "workflows",
+          event,
+          fields: { error: String(error) },
+        });
+      // 결과 글은 turn의 마지막 글이라 report 글의 한도(8 KiB)를 넘을 수 있다: 넘으면 잘라서 task가 끝나게 한다.
+      const clipText = (text: string): string => {
+        const bytes = Buffer.from(text, "utf8");
+        if (bytes.length <= WORKFLOW_TEXT_MAX_BYTES) return text;
+        return `${bytes
+          .subarray(0, WORKFLOW_TEXT_MAX_BYTES - 16)
+          .toString("utf8")
+          .replace(/\uFFFD$/, "")}\n[cut]`;
+      };
+      function settleWorkflowCall(notice: WorkflowCallSettledNotice): void {
+        if (notice.state !== "done" || notice.session === null) return;
+        const session = notice.session;
+        enqueueSessionWork(
+          session,
+          async () => {
+            if (service === undefined) return;
+            const reported = await service.report(
+              {
+                instance: notice.instance,
+                task: notice.task,
+                text: clipText(notice.text),
+                next: notice.next ?? ["end"],
+                ...(notice.refs === undefined ? {} : { refs: notice.refs }),
+                ...(notice.data === undefined
+                  ? {}
+                  : { data: notice.data as never }),
+              },
+              { kind: "agent", session },
+            );
+            // 이미 끝났거나 멈춘 task의 늦은 결과는 줄만 남거나 conflict다. 사람이 볼 일이 아니다.
+            if (!reported.ok && reported.error.code !== "conflict") {
+              log("result_failed", reported.error.message);
+            }
+          },
+          (e) => log("result_failed", e),
+        );
+      }
 
       // project workspace에서 호출 가능한 agent 목록은 reader의 agents/cards를 재사용한다(a2a-lists·app-calls와 같은 출처).
       const agents: WorkflowAgents = {
@@ -1435,9 +1487,17 @@ export const workflowsWiring: WiringFactory = () => {
               known: () => ctx.knownSecrets,
             }),
             (actions) => {
-              if (callsSettledListeners.size === 0) return;
               for (const action of actions) {
-                if (action.topic !== AGENT_CALL_SETTLED_TOPIC) continue;
+                if (action.topic === WORKFLOW_CALL_SETTLED_TOPIC) {
+                  settleWorkflowCall(action.data as WorkflowCallSettledNotice);
+                  continue;
+                }
+                if (
+                  callsSettledListeners.size === 0 ||
+                  action.topic !== AGENT_CALL_SETTLED_TOPIC
+                ) {
+                  continue;
+                }
                 const notice = action.data as AgentCallSettledNotice;
                 const event: AgentCallsSettledEvent = {
                   session: notice.session,
@@ -1599,10 +1659,6 @@ export const workflowsWiring: WiringFactory = () => {
                 return ok({ session: sessionId, agent, created: true });
               },
             ),
-          ],
-          [
-            route(workflowReport),
-            handler((i, who) => built.report(i, byOf(who))),
           ],
           [route(workflowEdit), handler((i, who) => built.edit(i, byOf(who)))],
           [route(workflowRetry), handler((i) => built.retry(i))],

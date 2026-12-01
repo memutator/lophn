@@ -508,7 +508,6 @@ function noticeText(body: string, kind: NoticeKind = "tools_changed"): string {
       outcome: null,
       event: null,
       notice: kind,
-      step: null,
     }),
   );
 }

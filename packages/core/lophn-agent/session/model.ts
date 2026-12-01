@@ -516,8 +516,8 @@ type MessageRow = {
   event: string | null;
   fail_reason: ReceivedMessage["fail_reason"];
   delivery: "next_turn" | "steer";
-  step_instance: string | null;
-  step_name: string | null;
+  workflow_instance: string | null;
+  workflow_task: string | null;
   shell: boolean;
   // 앱 화면이 보낸 사람 메시지의 이름표(`<앱 id>|<slug>`). 보낸 쪽이 아니다.
   origin_app: string | null;
@@ -529,7 +529,7 @@ type MessageRow = {
 };
 
 export const MESSAGE_COLUMNS = `id, session, from_kind, from_ref, call,
-  reply_to, refs, reply, event, fail_reason, delivery, step_instance, step_name, shell, origin_app, turn, body,
+  reply_to, refs, reply, event, fail_reason, delivery, workflow_instance, workflow_task, shell, origin_app, turn, body,
   created_seq, created_at, state_seq`;
 
 export function messageRowOf(row: SqlRow): MessageRow {
@@ -545,8 +545,8 @@ export function messageRowOf(row: SqlRow): MessageRow {
     event: text(row["event"]),
     fail_reason: text(row["fail_reason"]) as MessageRow["fail_reason"],
     delivery: String(row["delivery"]) as MessageRow["delivery"],
-    step_instance: text(row["step_instance"]),
-    step_name: text(row["step_name"]),
+    workflow_instance: text(row["workflow_instance"]),
+    workflow_task: text(row["workflow_task"]),
     shell: Number(row["shell"]) === 1,
     origin_app: text(row["origin_app"]),
     turn: text(row["turn"]),
@@ -590,10 +590,10 @@ export function receivedMessageOf(row: MessageRow): ReceivedMessage {
     reply: row.reply,
     event: row.event,
     fail_reason: row.fail_reason,
-    step:
-      row.step_instance === null
+    workflow:
+      row.workflow_instance === null
         ? null
-        : { instance: row.step_instance, step: row.step_name! },
+        : { instance: row.workflow_instance, task: row.workflow_task! },
     turn: row.turn,
     delivery: row.delivery,
     shell: row.shell,

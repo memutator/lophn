@@ -542,5 +542,13 @@
   {
     "id": "lophn-agent.provider-codex-model-version",
     "sha256": "db63522c85301cdeaa538eec341f1c42dffde49971e53fe1614ce1106e3088fe"
+  },
+  {
+    "id": "router.workflow-call.agent-calls",
+    "sha256": "57afb47078cd260970fa4cd3b84d929c708430031c0460c62855ad34bd6100e6"
+  },
+  {
+    "id": "lophn-agent.workflow-call.messages",
+    "sha256": "15d557cbcf4814a7dcb405958ea043256dae7d01bf0ac968badc6b231a9b9db7"
   }
 ]

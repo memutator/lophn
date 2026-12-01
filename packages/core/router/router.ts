@@ -4,6 +4,7 @@ import {
   LOPHN_AGENT_HANDLE,
   type Modality,
 } from "../../protocol/lophn-agent/agent-values.ts";
+import type { CallResultNextOutcome } from "../../protocol/lophn-agent/call-result.ts";
 import {
   type CallPolicy,
   isPrivate,
@@ -64,9 +65,9 @@ import {
   type RouteInput,
   type RouteResult,
   reachRelation,
-  remoteStepBody,
   sesId,
   TAKEN_RESTART_TEXTS,
+  WORKFLOW_CALL_SETTLED_TOPIC,
   WORKFLOW_SESSION_OPENED_TOPIC,
 } from "./model.ts";
 import type {
@@ -75,12 +76,15 @@ import type {
   MailDraft,
   MailOutbox,
   MailSeen,
+  ResultMeta,
   RoutedInput,
   SentSteps,
   SessionDirectory,
   StepEnding,
   TargetSession,
+  WorkflowCall,
 } from "./ports.ts";
+import { openWorkflowCall, setResultMeta, workflowOf } from "./store.ts";
 
 export type RouterDeps = {
   directory: SessionDirectory;
@@ -93,6 +97,11 @@ export type RouterDeps = {
   self(): string;
   // workflow가 다른 컴퓨터로 넘긴 step의 끝과 바뀜.
   steps: SentSteps;
+  // `lophn result --next`를 이 컴퓨터의 workflow 정책이 그 자리에서 검사한다. 없으면 next를 받지 않는다(workflows가 켜지기 전).
+  checkNext?(
+    tx: Tx,
+    input: { workflow: WorkflowCall; session: string; next: string[] },
+  ): Result<CallResultNextOutcome[]>;
   // 지금 call 정책. 설정이 바뀌면 다음 call부터 닿는다.
   callPolicy(): CallPolicy;
   // commit 뒤 main thread에 일을 알린다(tx가 되돌아가면 버려진다). ask call의 답과 끝남이 이 길로 간다.
@@ -152,7 +161,6 @@ export interface Router {
   // 받는 session의 turn이 이 call의 입력을 가져갔다(turn을 시작할 때 부른다).
   markConsumed(tx: Tx, call: string): Result<void>;
   // 받는 session의 turn이 call을 가져간 뒤 끝나지 못했다(실패, 멈춤, 재시작). 아직 답하지 않은 result call을 보낸 쪽에 실패로 돌려준다.
-  // 다른 컴퓨터에서 받은 workflow step(`step`)은 닫지 않고(뒤에 낸 report가 닿아야 한다) 보낸 기계에 program이 쓴 진행 줄 mail을 낸다.
   abandoned(
     tx: Tx,
     input: {
@@ -160,20 +168,30 @@ export interface Router {
       call: string | null;
       session: string;
       ended: TurnEndedKind;
-      step: boolean;
       notify: boolean;
     },
   ): Result<void>;
   // workflow의 step을 다른 컴퓨터의 참가자에게 call mail로 낸다. 보낸 쪽이 program인 행을 쓴다.
   sendStep(tx: Tx, input: SendStepInput): Result<{ call: string }>;
-  // 다른 컴퓨터의 참가자가 낸 report(reply mail)를 받는다. mail을 본 것으로 적고, next가 있으면 그 step call을 끝낸다. 그 기계로 보낸
-  // 열린 step call이 아니거나 이미 본 mail이면 conflict다(아무것도 바꾸지 않는다).
+  // 다른 컴퓨터의 참가자가 낸 결과(reply mail)를 받는다. mail을 본 것으로 적고 그 step call을 끝낸다. 그 기계로 보낸
+  // 열린 step call이 아니거나 이미 본 mail이면 forbidden이다(아무것도 바꾸지 않는다).
   acceptStepReport(
     tx: Tx,
     input: { mail: Mail; origin: MailOrigin },
-  ): Result<{ closes: boolean }>;
-  // 다른 컴퓨터에서 받은 step을 그 session이 report한다. 보낸 기계로 reply mail을 내고 next가 있으면 끝낸다.
-  reportStep(tx: Tx, input: ReportStepInput): Result<void>;
+  ): Result<void>;
+  // 이 session이 가져가 일하는 열린 result call 하나에 결과 메타데이터(산출물 경로, 구조화 값, 다음 step)를 적는다. call을 안 주면 하나뿐이어야 한다.
+  // next는 workflow call에만 받고 이 컴퓨터의 instance면 workflow 정책이 먼저 검사한다(없는 step이면 invalid_input, 아무것도 적지 않는다).
+  setResult(
+    tx: Tx,
+    from: { session: string },
+    input: SetResultInput,
+  ): Result<{ call: string; next: CallResultNextOutcome[] | null }>;
+  // 이 session이 그 workflow task를 맡고 있는데 열린 call이 없을 때(재시작, 사람이 멈춘 session을 다시 돌림) call 행을 다시 만든다.
+  // 입력은 넣지 않는다: session은 이미 그 task를 하고 있고 그 turn의 끝 결과가 이 행으로 간다. 이미 있으면 그 행이다.
+  adoptWorkflowCall(
+    tx: Tx,
+    input: { session: string; workflow: WorkflowCall; unattended: boolean },
+  ): Result<{ call: string }>;
   // 다른 컴퓨터의 agent에게 call mail을 낸다. 행이 있고 queue가 없다(앱이 보낸 call처럼). 검사는 main thread가 마쳤다.
   sendRemote(tx: Tx, input: SendRemoteInput): Result<SentRemote>;
   // 다른 컴퓨터에서 온 mail 하나를 적용한다. 같은 mail id는 한 번만 돈다.
@@ -202,6 +220,8 @@ export interface Router {
 export type SendStepInput = {
   instance: string;
   step: string;
+  // 이 step을 맡는 task의 키(보낸 행의 workflow 칸).
+  task: string;
   // mail을 쓴 쪽의 이름(hold card와 받은 쪽 표시).
   workflow: string;
   // 보내는 workspace(instance의 project). private이면 보내지 못한다.
@@ -211,13 +231,11 @@ export type SendStepInput = {
   body: ContentBlock[];
 };
 
-export type ReportStepInput = {
-  call: string;
-  session: string;
-  text: string;
-  next: string | null;
-  choice: "new" | "same";
-  unattended: boolean;
+export type SetResultInput = {
+  call?: string;
+  refs?: string[];
+  data?: unknown;
+  next?: string[];
 };
 
 export type DecideHoldInput = {
@@ -458,8 +476,7 @@ export function createRouter(deps: RouterDeps): Router {
   function inputOf(input: RouteInput, call: string | null): RoutedInput {
     return {
       kind: input.kind,
-      // step 입력은 늘 program이 보낸 것이다(다른 컴퓨터에서 온 step도 행의 보낸 쪽만 remote다).
-      from: input.kind === "step" ? { kind: "program" } : input.from,
+      from: input.from,
       call: call === null ? null : calId(call),
       reply_to: input.reply_to === null ? null : calId(input.reply_to),
       body: input.body,
@@ -473,7 +490,7 @@ export function createRouter(deps: RouterDeps): Router {
       outcome: null,
       event: input.event ?? null,
       notice: input.notice ?? null,
-      step: input.step ?? null,
+      workflow: input.workflow ?? null,
       via: input.via ?? null,
       ui_action: input.ui_action ?? null,
       unattended: input.unattended === true,
@@ -717,6 +734,32 @@ export function createRouter(deps: RouterDeps): Router {
     });
   }
 
+  // workflow가 보낸 call(이 컴퓨터의 program이 보낸 행)이 끝났다. 결과 글과 `lophn result`가 적은 메타데이터를 같이 실어 commit 뒤 workflows가
+  // 그 task를 끝낸다. 다른 컴퓨터로 넘긴 call은 reply mail이 workflows로 따로 들어간다(acceptStepReport).
+  function announceWorkflowSettled(
+    tx: Tx,
+    record: AgentCallRow,
+    to: Exclude<CallState, "accepted">,
+    reason: CallFailReason | null,
+    text: string | undefined,
+  ): void {
+    if (record.from.kind !== "program" || record.to.kind === "remote") return;
+    const { workflow, meta } = workflowOf(tx, record.call);
+    if (workflow === null) return;
+    announce(tx, WORKFLOW_CALL_SETTLED_TOPIC, {
+      call: record.call,
+      instance: workflow.instance,
+      task: workflow.task,
+      session: record.receiver_session,
+      state: to,
+      fail_reason: reason,
+      text: text ?? "",
+      refs: meta.refs,
+      data: meta.data,
+      next: meta.next,
+    });
+  }
+
   // call을 끝낸 상태로 옮긴다. 앱이 보낸 call이면 commit 뒤 그 앱에 `call.settled`를 낸다(앱에는 queue가 없어 끝남을 알릴 곳이 이 event다).
   function finish(
     tx: Tx,
@@ -736,6 +779,7 @@ export function createRouter(deps: RouterDeps): Router {
     }
     if (moved.ok) {
       announceAgentSettled(tx, record, to, reason);
+      announceWorkflowSettled(tx, record, to, reason, result);
       changedIfRemote(tx, record);
     }
     return moved;
@@ -937,12 +981,15 @@ export function createRouter(deps: RouterDeps): Router {
       return callMember(tx, from.session, input, target);
     }
     const hasRow =
-      from.kind === "agent" || from.kind === "app" || from.kind === "remote";
+      from.kind === "agent" ||
+      from.kind === "app" ||
+      from.kind === "remote" ||
+      (from.kind === "program" && input.workflow != null);
     const call = hasRow ? (input.call ?? tx.newId("cal")) : null;
     const delivered = transport.deliver(tx, target, inputOf(input, call));
     if (!delivered.ok) return delivered;
     const receiver = target.session;
-    if (input.kind === "step" && input.workflowOrigin) {
+    if (input.workflowOrigin) {
       directory.setWorkflowOrigin(tx, receiver, input.workflowOrigin);
       // 기존 session을 재사용(`session: same`)하거나 workflow_origin이 갱신될 때 화면 store도 따라가게 알린다.
       announce(tx, STATE_CHANGED_TOPIC, [{ name: "sessions", id: receiver }]);
@@ -958,12 +1005,12 @@ export function createRouter(deps: RouterDeps): Router {
         "accepted",
         null,
       );
-      const stored = store.insert(tx, record);
+      const stored = store.insert(tx, record, input.workflow);
       if (!stored.ok) return stored;
       changedIfRemote(tx, record);
     }
     // spawn의 자식 탭은 그 command가 relation과 같이 따로 요청한다. 앱이 연 session은 앱 화면이 자리다.
-    if (input.kind === "step" && input.workflowOrigin != null) {
+    if (input.workflowOrigin != null) {
       const effectiveOpen =
         input.open ?? directory.defaultOpen?.(target.agent.agent);
       if (effectiveOpen === "tab") {
@@ -1036,6 +1083,8 @@ export function createRouter(deps: RouterDeps): Router {
       const body = mailBody(input.body, "reply");
       if (!body.ok) return body;
       const result = record.reply === "result";
+      // workflow call의 결과는 다음 step을 같이 싣는다(그 컴퓨터의 workflow가 그 task를 끝내고 다음을 시작한다).
+      const { workflow, meta } = workflowOf(tx, record.call);
       const queued = queue(tx, {
         kind: "reply",
         call: calId(record.call),
@@ -1046,6 +1095,11 @@ export function createRouter(deps: RouterDeps): Router {
         outcome: result ? { state: "done", reason: null } : null,
         unattended: input.unattended === true,
         ...(decision === null ? {} : { decision }),
+        ...(workflow === null
+          ? {}
+          : {
+              report: { next: meta.next?.[0] ?? null, session: "new" as const },
+            }),
       });
       if (!queued.ok) return queued;
       if (result) {
@@ -1054,8 +1108,8 @@ export function createRouter(deps: RouterDeps): Router {
       }
       return ok({ delivered: true, closed: false });
     }
-    if (record.from.kind === "app") {
-      // 앱에는 받을 queue가 없다. 답은 call 행에 글로 남고 앱은 `call.settled`를 받아 읽는다.
+    if (record.from.kind === "app" || record.from.kind === "program") {
+      // 앱과 workflow(program)에는 받을 queue가 없다. 답은 call 행에 글로 남고 앱은 `call.settled`를, workflow는 `WORKFLOW_CALL_SETTLED_TOPIC`을 받아 읽는다.
       const closed = finish(tx, record, "done", null, blocksText(input.body));
       return closed.ok ? ok({ delivered: true, closed: false }) : closed;
     }
@@ -1093,7 +1147,6 @@ export function createRouter(deps: RouterDeps): Router {
         outcome: { state: "done", reason: null },
         event: null,
         notice: null,
-        step: null,
         // 답의 표시는 답한 turn에서 온다. 사람이 끼어든 attended turn의 답은 attended다.
         unattended: input.unattended === true,
       });
@@ -1616,27 +1669,24 @@ export function createRouter(deps: RouterDeps): Router {
       computer: origin.computer,
     };
     const member = memberSender(from) !== null;
-    // workflow의 step이면 step 입력으로 넣는다. 받은 행은 call처럼 남아 대기·만료·재시작·답(report)이 그 행으로 돈다.
+    // workflow의 step이면 workflow 칸을 단 call로 넣는다. 받은 행은 다른 call처럼 대기·만료·재시작·결과가 그 행으로 돈다.
     const step = mail.step;
     const routeInput: Omit<RouteInput, "to"> = {
       from,
       reply: mail.reply,
-      body:
-        step === undefined
-          ? mail.body
-          : remoteStepBody(origin.computer, mail.body),
+      body: mail.body,
       refs: [],
       reply_to: null,
       dedup: null,
-      kind: step === undefined ? "call" : "step",
+      kind: "call",
       delivery: "next_turn",
       unattended: mail.unattended,
       call: mail.call,
       skipAllowed,
-      step:
+      workflow:
         step === undefined
           ? null
-          : { instance: step.instance as Id<"wfi">, step: step.name },
+          : { instance: step.instance as Id<"wfi">, task: step.name },
       ask: mail.ask ?? null,
     };
     // 다른 컴퓨터의 agent가 이 기계에 session을 여는 길은 spawn(자식)뿐이다. 그 밖의 agent 주소는 workflow의 step이다.
@@ -1781,7 +1831,6 @@ export function createRouter(deps: RouterDeps): Router {
             outcome,
             event: null,
             notice: null,
-            step: null,
             unattended: mail.unattended,
           };
     // (가) 이 기계가 그 기계로 보낸 call의 답·실패·끝.
@@ -1843,7 +1892,7 @@ export function createRouter(deps: RouterDeps): Router {
       if (outcome === null || mail.report !== undefined) return ok(undefined);
       const dropped = dropCallMail(tx, record.call);
       if (!dropped.ok) return dropped;
-      // report 없이 끝난 step(그 컴퓨터에서 취소됐거나 call 답으로 닫혔다)도 사람이 읽는 줄을 남긴다. instance가 말없이 기다리지 않게.
+      // 결과(report) 없이 끝난 step(그 컴퓨터에서 취소됐다)도 사람이 읽는 줄을 남긴다. instance가 말없이 기다리지 않게.
       return outcome.state === "failed"
         ? failSent(tx, record, outcome.reason ?? "receiver_ended")
         : failSent(tx, record, "closed", "closed_there");
@@ -2233,7 +2282,10 @@ export function createRouter(deps: RouterDeps): Router {
       delivery: "pending",
       remote_session: null,
     };
-    const stored = store.insert(tx, record);
+    const stored = store.insert(tx, record, {
+      instance: input.instance as Id<"wfi">,
+      task: input.task,
+    });
     if (!stored.ok) return stored;
     changedIfRemote(tx, record);
     return ok({ call });
@@ -2242,7 +2294,7 @@ export function createRouter(deps: RouterDeps): Router {
   function acceptStepReport(
     tx: Tx,
     input: { mail: Mail; origin: MailOrigin },
-  ): Result<{ closes: boolean }> {
+  ): Result<void> {
     const { mail, origin } = input;
     if (mail.kind !== "reply" || mail.report === undefined) {
       return err({ code: "invalid_input", message: "not a step report" });
@@ -2281,57 +2333,122 @@ export function createRouter(deps: RouterDeps): Router {
       arrived_at: tx.now(),
     });
     if (!fresh) return refused;
-    const closes = mail.report.next !== null;
-    if (!closes) {
-      const set = store.setDelivery(
-        tx,
-        calId(record.call),
-        "running",
-        mail.from.session === null ? null : sesId(mail.from.session),
-      );
-      if (!set.ok) return set;
-      changedIfRemote(tx, record);
-      return ok({ closes });
-    }
     const moved = finish(tx, record, "done", null);
     if (!moved.ok) return moved;
-    const dropped = dropCallMail(tx, record.call);
-    return dropped.ok ? ok({ closes }) : dropped;
+    return dropCallMail(tx, record.call);
   }
 
-  function reportStep(tx: Tx, input: ReportStepInput): Result<void> {
-    const record = store.read(tx, calId(input.call));
-    if (
-      record === null ||
-      record.from.kind !== "remote" ||
-      record.receiver_session !== input.session
-    ) {
-      return err({
-        code: "not_found",
-        message: "this session did not receive that step from another computer",
-      });
+  // 결과 메타데이터를 적을 call을 고른다. 이 session이 가져간 열린 result call(ask 제외)이다.
+  function resultCallOf(
+    tx: Tx,
+    session: string,
+    call: string | undefined,
+  ): Result<AgentCallRow> {
+    const taken = store.takenResults(tx, sesId(session));
+    if (call !== undefined) {
+      const found = taken.find((row) => row.call === call);
+      return found === undefined
+        ? err({
+            code: "invalid_input",
+            message: `call ${call} is not a result call you are working on`,
+          })
+        : ok(found);
     }
-    if (isFinished(record.state)) {
-      return err({
-        code: "conflict",
-        message: "this step was already reported",
-      });
-    }
-    const queued = queue(tx, {
-      kind: "reply",
-      call: calId(record.call),
-      from: authorOf(input.session),
-      to_machine: record.from.machine,
-      ...stamp(tx),
-      body: textBlocks(input.text),
-      outcome: input.next === null ? null : { state: "done", reason: null },
-      unattended: input.unattended,
-      report: { next: input.next as never, session: input.choice },
+    if (taken.length === 1) return ok(taken[0]!);
+    return err({
+      code: "invalid_input",
+      message:
+        taken.length === 0
+          ? "you are not working on a call that takes a result"
+          : `you are working on ${taken.length} calls that take a result; pass --call <id>: ${taken.map((row) => row.call).join(", ")}`,
     });
-    if (!queued.ok) return queued;
-    if (input.next === null) return ok(undefined);
-    const moved = finish(tx, record, "done", null);
-    return moved.ok ? ok(undefined) : moved;
+  }
+
+  function setResult(
+    tx: Tx,
+    from: { session: string },
+    input: SetResultInput,
+  ): Result<{ call: string; next: CallResultNextOutcome[] | null }> {
+    const record = resultCallOf(tx, from.session, input.call);
+    if (!record.ok) return record;
+    const { workflow } = workflowOf(tx, record.value.call);
+    let next: CallResultNextOutcome[] | null = null;
+    if (input.next !== undefined) {
+      if (workflow === null) {
+        return err({
+          code: "invalid_input",
+          message: "--next is only for a call that came from a workflow",
+        });
+      }
+      if (record.value.from.kind === "remote") {
+        // 다른 컴퓨터의 workflow가 정책을 가진다. 이 기계는 그 step 이름을 모르고 mail은 다음 step 하나만 싣는다.
+        if (input.next.length > 1) {
+          return err({
+            code: "invalid_input",
+            message: "a step from another computer names at most one next step",
+          });
+        }
+      } else {
+        if (deps.checkNext === undefined) {
+          return err({
+            code: "unavailable",
+            message: "the workflow policy is not wired",
+          });
+        }
+        const checked = deps.checkNext(tx, {
+          workflow,
+          session: from.session,
+          next: input.next,
+        });
+        if (!checked.ok) return checked;
+        next = checked.value;
+      }
+    }
+    const meta: ResultMeta = {
+      ready: true,
+      ...(input.refs === undefined ? {} : { refs: input.refs }),
+      ...(input.data === undefined ? {} : { data: input.data }),
+      ...(input.next === undefined ? {} : { next: input.next }),
+    };
+    setResultMeta(tx, record.value.call, meta);
+    return ok({ call: record.value.call, next });
+  }
+
+  function adoptWorkflowCall(
+    tx: Tx,
+    input: { session: string; workflow: WorkflowCall; unattended: boolean },
+  ): Result<{ call: string }> {
+    const session = sesId(input.session);
+    const open = openWorkflowCall(tx, session, input.workflow);
+    if (open !== null) return ok({ call: open.call });
+    const target = directory.find(session);
+    if (target === null) {
+      return err({ code: "not_found", message: "session not found" });
+    }
+    const call = tx.newId("cal") as Id<"cal">;
+    const at = tx.now();
+    const record: AgentCallRow = {
+      call,
+      from: { kind: "program" },
+      to: { kind: "open_session", session },
+      receiver_session: session,
+      reply: "result",
+      state: "accepted",
+      fail_reason: null,
+      dedup: null,
+      unattended: input.unattended,
+      ask: null,
+      result: null,
+      created_at: at,
+      state_changed_at: at,
+      delivery: null,
+      remote_session: null,
+    };
+    const stored = store.insert(tx, record, input.workflow);
+    if (!stored.ok) return stored;
+    // 그 session은 이미 그 task를 하고 있다: 입력은 가져간 것이고 결과를 돌려줄 turn의 끝만 남았다.
+    const consumed = store.markConsumed(tx, call);
+    return consumed.ok ? ok({ call }) : consumed;
   }
 
   function decideHold(tx: Tx, input: DecideHoldInput): Result<MailApplied> {
@@ -2564,13 +2681,12 @@ export function createRouter(deps: RouterDeps): Router {
       call: string;
       session: string;
       ended: TurnEndedKind;
-      step: boolean;
       notify: boolean;
     },
   ): Result<void> {
     const record = store.read(tx, calId(input.call));
     // 답한 call(done), 취소·실패한 call은 그대로다. conversation은 답이 여럿이라 끝나지 않은 turn이 끝을 뜻하지 않는다.
-    // ask call은 켤 때 정산과 짝의 규칙이 따로 닫는다. next로 report한 step은 이미 done이다.
+    // ask call은 켤 때 정산과 짝의 규칙이 따로 닫는다.
     if (
       record === null ||
       isFinished(record.state) ||
@@ -2579,21 +2695,6 @@ export function createRouter(deps: RouterDeps): Router {
       record.ask !== null
     ) {
       return ok(undefined);
-    }
-    if (input.step) {
-      if (record.from.kind !== "remote") return ok(undefined);
-      const queued = queue(tx, {
-        kind: "reply",
-        call: calId(record.call),
-        from: authorOf(input.session),
-        to_machine: record.from.machine,
-        ...stamp(tx),
-        body: null,
-        outcome: null,
-        unattended: record.unattended,
-        report: { next: null, session: "new", ended: input.ended },
-      });
-      return queued.ok ? ok(undefined) : queued;
     }
     const done = failAll(
       tx,
@@ -2693,6 +2794,7 @@ export function createRouter(deps: RouterDeps): Router {
     sweepMail,
     sendStep,
     acceptStepReport,
-    reportStep,
+    setResult,
+    adoptWorkflowCall,
   };
 }

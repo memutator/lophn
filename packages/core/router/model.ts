@@ -18,7 +18,12 @@ import type { InputDelivery } from "../../protocol/lophn-agent/inputs.ts";
 import type { PermissionMode } from "../../protocol/lophn-agent/turn-values.ts";
 import type { AgentAddress } from "../../protocol/lophn-agent/workspaces.ts";
 import type { WorkflowOrigin } from "../../protocol/workflows/values.ts";
-import type { RoutedInput, TargetSession, UiActionInput } from "./ports.ts";
+import type {
+  RoutedInput,
+  TargetSession,
+  UiActionInput,
+  WorkflowCall,
+} from "./ports.ts";
 
 // 순수 함수만 둔다. 받는 곳 해석 순서, 실패 이유를 오류로 바꾸는 규칙, 실패 알림 글.
 
@@ -42,9 +47,9 @@ export type RouteInput = {
   message?: string | null;
   // reaction이면 그 사실 이름.
   event?: string | null;
-  // step이면 그 workflow instance와 step 이름.
-  step?: { instance: Id<"wfi">; step: string } | null;
-  // 이 컴퓨터로 넘긴 step이면 받은 session에 적을 workflow_origin. 다른 컴퓨터에서 받은 step은 그 기계의 project id라 싣지 않는다.
+  // workflow가 보낸 call이면 그 instance와 task 키. 받는 session의 call tag에 속성으로 실린다.
+  workflow?: WorkflowCall | null;
+  // 이 컴퓨터로 넘긴 workflow call이면 받은 session에 적을 workflow_origin. 다른 컴퓨터에서 받은 call은 그 기계의 project id라 싣지 않는다.
   workflowOrigin?: WorkflowOrigin | null;
   // session을 탭으로 열지 background로 돌릴지. 없으면 agent 정의와 내장 기본을 따른다.
   open?: SessionOpenMode;
@@ -136,7 +141,7 @@ export function reachRelation(
 // `spawn`이 새 session을 연 뒤 main thread가 자식 탭을 열도록 commit 뒤에 넘기는 일의 이름이다.
 export const TEAM_SPAWNED_TOPIC = "router.team-spawned";
 
-// workflow step이 `open: "tab"`으로 session을 열거나 넘겼다(`{session}`). main thread가 GUI 탭 팀원이 아닌 session의 Agent 탭을 workflow desk에 연다.
+// workflow call이 `open: "tab"`으로 session을 열거나 넘겼다(`{session}`). main thread가 GUI 탭 팀원이 아닌 session의 Agent 탭을 workflow desk에 연다.
 export const WORKFLOW_SESSION_OPENED_TOPIC = "router.workflow-session-opened";
 
 // 부모가 ask call에 답했다(`{call, decision, text}`). main thread가 짝인 request나 질문을 푼다.
@@ -151,27 +156,30 @@ export const APP_CALL_SETTLED_TOPIC = "router.app-call-settled";
 // commit 뒤 workflow agent()의 열린 call 정산 대기를 깨우는 데 쓴다.
 export const AGENT_CALL_SETTLED_TOPIC = "router.agent-call-settled";
 
+// workflow가 보낸 call이 끝났다(done이면 결과 글과 `lophn result`가 적은 메타데이터가 같이 온다). commit 뒤 workflows가 그 task를 끝내거나 다음 task를 시작한다.
+// instance와 task는 workflow가 call을 보낼 때 정한 값이고 session은 그 call을 받은 session이다.
+export const WORKFLOW_CALL_SETTLED_TOPIC = "router.workflow-call-settled";
+
+export type WorkflowCallSettledNotice = {
+  call: Id<"cal">;
+  instance: Id<"wfi">;
+  task: string;
+  session: Id<"ses"> | null;
+  state: Exclude<CallState, "accepted">;
+  fail_reason: CallFailReason | null;
+  // done일 때만 있다.
+  text: string;
+  refs: string[] | undefined;
+  data: unknown;
+  next: string[] | undefined;
+};
+
 export type AgentCallSettledNotice = {
   session: Id<"ses">;
   call: Id<"cal">;
   state: Exclude<CallState, "accepted">;
   fail_reason: CallFailReason | null;
 };
-
-// 다른 컴퓨터에서 온 step 입력의 본문 앞 고정 줄이다. step 입력은 보낸 쪽이 program이라 다른 컴퓨터에서 왔다는 표시가 본문에 있어야
-// 이력 재생이 같은 글을 만든다. 받는 기계의 본문 준비와 Router가 같은 글을 쓴다.
-export function remoteStepBody(
-  computer: string,
-  body: readonly ContentBlock[],
-): ContentBlock[] {
-  return [
-    {
-      type: "text",
-      text: `This step comes from a workflow on the computer ${computer}. Report it with \`lophn workflow report\` here as usual; the report goes back to that computer.`,
-    },
-    ...body,
-  ];
-}
 
 // outbox에 mail을 더한 tx가 commit됐다(`{peer}`). main thread의 drain이 그 기계로 낸다.
 export const MAIL_QUEUED_TOPIC = "router.mail-queued";
@@ -245,7 +253,6 @@ export function failureInput(
     outcome: { state: "failed", reason },
     event: null,
     notice: null,
-    step: null,
     unattended,
   };
 }

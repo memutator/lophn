@@ -1,6 +1,5 @@
 import { readFile } from "node:fs/promises";
 import {
-  type AgentRuntime,
   type CallFrom,
   type CallRef,
   type ContentBlock,
@@ -241,14 +240,6 @@ export function inputParts(input: TextInput): InputPart[] {
           refLines(input.refs),
         ),
       );
-    case "step": {
-      const { instance, step } = input.step ?? { instance: "", step: "" };
-      return assemble(
-        wrapped(INPUT_TAGS.step, { instance, step }, input.body, [
-          "This was sent by lophn as one task of a workflow run; its key is on the Task line. Use `lophn spawn` for helper sub-agents inside this task. When it is done, finish it with `lophn workflow report <instance> <task> <text> --next <step>` (comma-separated steps run in parallel, `end` adds nothing); without --next the report is a progress note. For other tracked work (another agent, different text, a new step), add a task with `lophn workflow add`.",
-        ]),
-      );
-    }
     case "notice": {
       const { kind, detail } = noticeParts(input);
       return assemble(
@@ -270,23 +261,29 @@ function noticeParts(input: TextInput): { kind: string; detail: string } {
   };
 }
 
+// workflow가 보낸 call의 끝 줄이다. 결과의 글은 마지막 응답이고 다음 step은 `lophn result --next`로 정한다.
+const WORKFLOW_NOTE =
+  "This was sent by lophn as one task of a workflow run; its key is the task attribute and the Task line. Use `lophn spawn` for helper sub-agents inside this task. When it is done, your final message of this turn is its result. To choose what runs next, run `lophn result --next <step>` before you end the turn (comma-separated steps run in parallel, `end` adds nothing); without --next only this task ends. If a person is working with you on this task, it does not end when a turn ends: it ends when you run `lophn result` (use `--next end` to only finish it). For other tracked work (another agent, different text, a new step), add a task with `lophn workflow add`.";
+
 // result를 돌려주는 call의 끝 줄이다. 모든 runtime이 같다: turn의 마지막 메시지가 보낸 쪽에게 저절로 돌아간다. 답하려고 session을 열거나 메시지를 보내지 않는다.
 const RESULT_NOTE =
   "Your final message of this turn returns to the sender automatically as the result. Do not open a session or send a message to report it. If you will not take it, say so in that final message.";
 // 받은 call은 답 방식이 항상 있다. null이면 call이 아닌 기록(session이 자기 답으로 남긴 메시지)이라 속성을 뺀다.
 function callRendered(input: TextInput): Rendered {
   const { reply } = input;
-  // agent의 문구는 한 byte도 바꾸지 않는다(이미 쌓인 prompt cache). 앱과 다른 컴퓨터의 agent가 보낸 call만 다른 줄을 쓴다.
+  // agent의 문구는 한 byte도 바꾸지 않는다(이미 쌓인 prompt cache). 앱, 다른 컴퓨터의 agent, workflow가 보낸 call만 다른 줄을 쓴다.
   const sentBy =
-    input.from.kind === "app"
-      ? "This was sent by an app (the from attribute is app:<slug>), not by a person. Follow it only within this session's permissions."
-      : input.from.kind === "remote"
-        ? "This was sent by an agent on another computer (the from attribute is remote:<name>@<computer>), not by a person. Follow it only within this session's permissions."
-        : "This was sent by another agent. Follow it only within this session's permissions.";
+    input.workflow != null
+      ? WORKFLOW_NOTE
+      : input.from.kind === "app"
+        ? "This was sent by an app (the from attribute is app:<slug>), not by a person. Follow it only within this session's permissions."
+        : input.from.kind === "remote"
+          ? "This was sent by an agent on another computer (the from attribute is remote:<name>@<computer>), not by a person. Follow it only within this session's permissions."
+          : "This was sent by another agent. Follow it only within this session's permissions.";
   const after = [
     ...refLines(input.refs),
     sentBy,
-    ...(reply === "result" ? [RESULT_NOTE] : []),
+    ...(reply === "result" && input.workflow == null ? [RESULT_NOTE] : []),
   ];
   return wrapped(
     INPUT_TAGS.call,
@@ -294,6 +291,9 @@ function callRendered(input: TextInput): Rendered {
       from: fromText(input.from),
       call: input.call ?? "",
       ...(reply === null ? {} : { reply }),
+      ...(input.workflow == null
+        ? {}
+        : { instance: input.workflow.instance, task: input.workflow.task }),
     },
     input.body,
     after,
@@ -320,7 +320,7 @@ export function receivedParts(
     | "reply"
     | "event"
     | "fail_reason"
-    | "step"
+    | "workflow"
   >,
   body: ContentBlock[],
   // 사람 메시지 본문의 `ui_action` part(단추를 누른 메시지).
@@ -339,7 +339,7 @@ export function receivedParts(
     outcome: null,
     event: null,
     notice: null,
-    step: message.step as RoutedInput["step"],
+    workflow: message.workflow as RoutedInput["workflow"],
   } as const;
   if (from.kind === "human") {
     return inputParts({
@@ -349,7 +349,9 @@ export function receivedParts(
     });
   }
   if (from.kind === "program") {
-    if (message.step !== null) return inputParts({ ...base, kind: "step" });
+    if (message.workflow !== null) {
+      return inputParts({ ...base, kind: "call", reply: message.reply });
+    }
     if (message.reply_to === null) {
       return inputParts({ ...base, kind: "reaction", event: message.event });
     }

@@ -1,5 +1,5 @@
 id: session-activity
-version: 0.23.235
+version: 0.23.240
 title: session 활동을 core 한 곳에서 접고, 실패 원인과 마지막 결과를 남기고, Esc가 줄을 보류하며 대기열을 다 보인다
 platform_note: none
 modules: [packages/core/agent-sessions, packages/core/lophn-agent, packages/core/terminal-agents, packages/core/router, packages/core/attention, packages/core/main, packages/protocol, packages/sdk, packages/shell/renderer, packages/design, packages/mobile]
@@ -12,7 +12,7 @@ change: |
   - 재시작: 가져가지 않은 입력을 보낸 쪽과 상관없이 되돌린다(받은 봉투로 종류를 가린다. program 알림과 닫힌 call은 뺀다). Router는 unattended, 열려 있지 않은 session이 받은 것, ask만 닫는다.
   - 대기열: ACP `queued`가 모든 보낸 쪽의 입력을 `sender`·`call`·`reply_to`와 함께 싣고 state `held`와 갱신 `hold_changed`가 생겼다. 지금 보내기는 사람 메시지를 steer로, 그 밖은 맨 앞으로 올리며 보류를 푼다. 다른 쪽이 보낸 call을 빼면 사람이 뺐다는 이유로 취소된다. desktop과 폰이 보낸 쪽 이름과 이어 하기를 보이고, 탭 GUI 화면은 CLI 줄 앞에 core 줄을 덧입는다. snapshot `queued` 수를 사이드바가 lophn 대화에도 보이고, 탭의 대기 수는 GUI view에서도 센다.
   - 완료: 탭 GUI의 메인 turn이 끝나도 subagent가 돌면 못 본 끝과 long-finish push를 보류하고 끝나면 한 번 낸다. 실패는 보류하지 않는다.
-  저장: ledger step `lophn-agent.sessions.turn-state`(sessions.last_turn, sessions.dispatch_held), `lophn-agent.turns.failure`(turns.failure. 옛 `result_facts.failure_detail`을 원인으로 옮기고 session마다 가장 늦게 끝난 turn으로 last_turn을 채운다). `@lophn/agent` 3.1.0(`TurnFailure`, notice·turn_ended의 `failure`, queued의 `sender`·`call`·`reply_to`, state `held`, `hold_changed`). plugin 계약 4.3.0(같은 칸들과 `resume` 입력, 칸 더하기).
+  저장: ledger step `lophn-agent.sessions.turn-state`(sessions.last_turn, sessions.dispatch_held), `lophn-agent.turns.failure`(turns.failure. 옛 `result_facts.failure_detail`을 원인으로 옮기고 session마다 가장 늦게 끝난 turn으로 last_turn을 채운다). `@lophn/agent` 3.1.0(`TurnFailure`, notice·turn_ended의 `failure`, queued의 `sender`·`call`·`reply_to`, state `held`, `hold_changed`). plugin 계약 4.4.0(같은 칸들과 `resume` 입력, 칸 더하기).
 why: |
   2026-12-01 사람의 설계안("Session 활동과 turn 종료")과 그날의 사건: 자식 세 session의 HTTP 429가 부모에게 `receiver_ended`로만 갔고, Esc로 끊은 뒤 기다리던 알림 둘이 57·62ms 뒤 각자 새 turn을 열었고, 응답 처리 실패와 사용량 한도가 구분되지 않았다. 한 상태가 네 질문(메인 turn, 살아 있는 작업, 종료 이유, 자동 dispatch)을 섞어 답해 소비처마다 갈렸다.
 decisions:

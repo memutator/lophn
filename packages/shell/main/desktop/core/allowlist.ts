@@ -70,6 +70,7 @@ const RENDERER_MEMORY_ROUTES: readonly string[] = [
   "memory:plugins/report",
   "memory:plugins/trust",
   "memory:plugins/untrust",
+  "memory:plugins/delete",
   "memory:plugins/set_enabled",
   "memory:plugins/action",
   "memory:instructions/read_global",

@@ -1,7 +1,7 @@
 // Settings › Plugins. 기계 plugin(Installed plugins)과 앱 plugin(App plugins)을 나눠 보인다.
 import { t } from "@lophn/i18n";
 import { ReadState } from "@lophn/ui/feedback";
-import { Toast } from "@lophn/ui/overlay";
+import { Dialog, Toast } from "@lophn/ui/overlay";
 import { Button } from "@lophn/ui/primitives";
 import { type ReactNode, useState } from "react";
 
@@ -14,8 +14,17 @@ import { actionIcons, settingsIcons } from "../../../icons/mod.ts";
 import { useCoreRead } from "../../connection/core-read.ts";
 import { useEventClient } from "../../connection/events/hooks.tsx";
 import settingsStyles from "../settings.module.css";
+import { SidebarPanelList } from "../shell/sidebar-panel-list.tsx";
+import { useShellPrefs } from "../shell/store.tsx";
+import { TrayList } from "../shell/tray-list.tsx";
 import type { SourceResult } from "../source.ts";
-import { setEnabled, setPluginSetting, trust, untrust } from "./actions.ts";
+import {
+  deletePlugin,
+  setEnabled,
+  setPluginSetting,
+  trust,
+  untrust,
+} from "./actions.ts";
 import { PluginRow } from "./plugin-row.tsx";
 import styles from "./plugins.module.css";
 
@@ -28,7 +37,12 @@ type Notice =
 export function PluginsPanel(): ReactNode {
   const plugins = useCoreRead(pluginsList, {});
   const { core } = useEventClient();
+  const { prefs, set: setPrefs } = useShellPrefs();
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<{
+    readonly id: string;
+    readonly name: string;
+  } | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
 
   const rows =
@@ -74,6 +88,7 @@ export function PluginsPanel(): ReactNode {
             : void approve(entry.id, entry.name, entry.sha256)
         }
         onUntrust={() => void act(untrust(core, entry.id))}
+        onDelete={() => setDeleting({ id: entry.id, name: entry.name })}
         onSet={(key, value) => void setValue(entry.id, key, value)}
       />
     );
@@ -163,6 +178,61 @@ export function PluginsPanel(): ReactNode {
           </section>
         )}
       </ReadState>
+      <section className={styles.section} data-plugins-section="sidebar-panels">
+        <h2 className={settingsStyles.groupTitle}>
+          {t("settings.heading.sidebar-panels")}
+        </h2>
+        <SidebarPanelList
+          off={prefs.sidebarPanelsOff}
+          onOff={(next) => setPrefs("sidebarPanelsOff", next)}
+        />
+      </section>
+      <section className={styles.section} data-plugins-section="tray">
+        <h2 className={settingsStyles.groupTitle}>
+          {t("settings.heading.tray")}
+        </h2>
+        <TrayList
+          off={prefs.trayOff}
+          onOff={(next) => setPrefs("trayOff", next)}
+          order={prefs.trayOrder}
+          onOrder={(next) => setPrefs("trayOrder", next)}
+          positions={prefs.trayPositions}
+          onPositions={(next) => setPrefs("trayPositions", next)}
+        />
+      </section>
+      <Dialog
+        open={deleting !== null}
+        onOpenChange={(open) => {
+          if (!open) setDeleting(null);
+        }}
+        title={t("settings.plugins.delete-title", {
+          name: deleting?.name ?? "",
+        })}
+        actions={
+          <>
+            <Button onClick={() => setDeleting(null)}>
+              {t("settings.button.cancel")}
+            </Button>
+            <Button
+              variant="danger"
+              icon={actionIcons.delete}
+              data-action="confirm-delete-plugin"
+              onClick={() => {
+                if (deleting === null) return;
+                const { id } = deleting;
+                setDeleting(null);
+                void act(deletePlugin(core, id));
+              }}
+            >
+              {t("settings.plugins.delete")}
+            </Button>
+          </>
+        }
+      >
+        <p className={styles.sectionLead}>
+          {t("settings.plugins.delete-body")}
+        </p>
+      </Dialog>
     </div>
   );
 }

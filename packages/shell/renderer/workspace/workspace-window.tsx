@@ -4897,6 +4897,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
       <TrayHost
         off={shellPrefs.trayOff}
         order={shellPrefs.trayOrder}
+        positions={shellPrefs.trayPositions}
         side={side}
         position={position}
         taskbar={taskbar}

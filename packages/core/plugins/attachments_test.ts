@@ -80,6 +80,7 @@ async function prepare() {
 
   const timers = { set: () => 0, clear: () => undefined };
   const routes = createPluginRoutes({
+    dataRoot: rig.root,
     host: rig.host,
     callApp: () =>
       Promise.resolve(err({ code: "unavailable", message: "no app" })),

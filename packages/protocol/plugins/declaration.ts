@@ -57,11 +57,12 @@ function semver(text: string): [number, number, number] | null {
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
 }
 
-// MAJOR가 같고 declared가 current보다 높지 않으면 true다. 읽지 못하는 판은 false다.
+// MAJOR가 3 이상이고 current보다 높지 않으면 true다(4.0.0의 harness terminal.skills 변경 외에는 하위 호환되며, 깨진 선언은 schema 검사에서 걸러진다). 읽지 못하는 판은 false다.
 export function contractCompatible(declared: string, current: string): boolean {
   const d = semver(declared);
   const c = semver(current);
-  if (!d || !c || d[0] !== c[0]) return false;
+  if (!d || !c || d[0] < 3 || d[0] > c[0]) return false;
+  if (d[0] < c[0]) return true;
   return d[1] < c[1] || (d[1] === c[1] && d[2] <= c[2]);
 }
 

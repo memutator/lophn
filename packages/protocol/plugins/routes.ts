@@ -37,6 +37,7 @@ export const PLUGIN_CLI_COMMANDS = [
   "status",
   "trust",
   "untrust",
+  "delete",
   "enable",
   "disable",
   "reload",
@@ -69,6 +70,7 @@ export const pluginEntrySchema = z.strictObject({
   contract: z.string().nullable(),
   // `plugins.off`에 없다.
   enabled: z.boolean(),
+  bundled: z.boolean().optional(),
   state: z.enum(["on", "off", "untrusted", "changed", "invalid"]),
   sha256: sha256Schema.nullable(),
   trusted_sha256: sha256Schema.nullable(),
@@ -156,6 +158,17 @@ export const pluginsUntrust = defineMemory({
   name: "plugins.untrust",
   input: z.strictObject({ plugin: pluginEntryIdSchema }),
   output: z.object({ trusted: z.literal(false) }),
+  changes: ["plugins"],
+  actors: ["user"],
+  errors: ["invalid_input", "forbidden", "not_found", "unavailable"],
+});
+
+export const pluginsDelete = defineMemory({
+  resource: "plugins",
+  method: "delete",
+  name: "plugins.delete",
+  input: z.strictObject({ plugin: pluginEntryIdSchema }),
+  output: z.object({ deleted: z.literal(true) }),
   changes: ["plugins"],
   actors: ["user"],
   errors: ["invalid_input", "forbidden", "not_found", "unavailable"],
@@ -443,6 +456,7 @@ export const PLUGIN_ROUTES = [
   pluginsStatus,
   pluginsTrust,
   pluginsUntrust,
+  pluginsDelete,
   pluginsSetEnabled,
   pluginsReload,
   pluginsFailures,

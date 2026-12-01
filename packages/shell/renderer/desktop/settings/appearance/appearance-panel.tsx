@@ -30,9 +30,7 @@ import { useCoreRead } from "../../connection/core-read.ts";
 import { effectiveOf, folderOf } from "../declared.ts";
 import { NamedControl } from "../general/named-control.tsx";
 import styles from "../settings.module.css";
-import { SidebarPanelList } from "../shell/sidebar-panel-list.tsx";
 import { useShellPrefs } from "../shell/store.tsx";
-import { TrayList } from "../shell/tray-list.tsx";
 import {
   APPEARANCE_KEYS,
   appearanceValuesOf,
@@ -316,24 +314,6 @@ export function AppearancePanel({ source }: AppearancePanelProps) {
           </p>
         ) : null}
       </Loading>
-      <section className={styles.groupBlock}>
-        <h2 className={styles.groupTitle}>
-          {t("settings.heading.sidebar-panels")}
-        </h2>
-        <SidebarPanelList
-          off={prefs.sidebarPanelsOff}
-          onOff={(next) => setPrefs("sidebarPanelsOff", next)}
-        />
-      </section>
-      <section className={styles.groupBlock}>
-        <h2 className={styles.groupTitle}>{t("settings.heading.tray")}</h2>
-        <TrayList
-          off={prefs.trayOff}
-          onOff={(next) => setPrefs("trayOff", next)}
-          order={prefs.trayOrder}
-          onOrder={(next) => setPrefs("trayOrder", next)}
-        />
-      </section>
     </div>
   );
 }

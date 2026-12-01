@@ -149,11 +149,15 @@ test("checkDeclaration checks the dependencies and slot shape of machine contrib
   }
 });
 
-test("contractCompatible takes the same MAJOR and not a newer version", () => {
-  assert.equal(contractCompatible("1.0.0", "1.2.0"), true);
-  assert.equal(contractCompatible("1.2.0", "1.2.0"), true);
-  assert.equal(contractCompatible("1.3.0", "1.2.0"), false);
-  assert.equal(contractCompatible("2.0.0", "1.2.0"), false);
-  assert.equal(contractCompatible("0.9.0", "1.2.0"), false);
-  assert.equal(contractCompatible("one", "1.2.0"), false);
+test("contractCompatible accepts 3.x and current MAJOR up to current version", () => {
+  assert.equal(contractCompatible("3.0.0", "4.5.0"), true);
+  assert.equal(contractCompatible("3.1.0", "4.5.0"), true);
+  assert.equal(contractCompatible("4.0.0", "4.5.0"), true);
+  assert.equal(contractCompatible("4.5.0", "4.5.0"), true);
+  assert.equal(contractCompatible("4.6.0", "4.5.0"), false);
+  assert.equal(contractCompatible("4.5.1", "4.5.0"), false);
+  assert.equal(contractCompatible("5.0.0", "4.5.0"), false);
+  assert.equal(contractCompatible("2.9.0", "4.5.0"), false);
+  assert.equal(contractCompatible("0.9.0", "4.5.0"), false);
+  assert.equal(contractCompatible("one", "4.5.0"), false);
 });

@@ -2,7 +2,7 @@
 // 기본은 켜짐이고 끈 것만 전역 값에 쌓인다. 순서를 옮기면 지금 보이는 줄 전부의 순서를 쓴다.
 import { t } from "@lophn/i18n";
 import { Skeleton, useDelayedLoading } from "@lophn/ui/feedback";
-import { Switch } from "@lophn/ui/input";
+import { SegmentedControl, Switch } from "@lophn/ui/input";
 import { IconButton } from "@lophn/ui/primitives";
 
 import { AppTabIcon } from "../../../app-frame/app-icon.tsx";
@@ -14,6 +14,8 @@ import {
   byTrayOrder,
   type ContributionPick,
   sameContribution,
+  trayPositionOf,
+  type TrayPositionPick,
 } from "./source.ts";
 
 export function TrayList({
@@ -21,11 +23,15 @@ export function TrayList({
   onOff,
   order,
   onOrder,
+  positions,
+  onPositions,
 }: {
   off: readonly ContributionPick[];
   onOff: (next: readonly ContributionPick[]) => void;
   order: readonly ContributionPick[];
   onOrder: (next: readonly ContributionPick[]) => void;
+  positions: readonly TrayPositionPick[];
+  onPositions: (next: readonly TrayPositionPick[]) => void;
 }) {
   const loading = !usePluginsLoaded();
   const showLoading = useDelayedLoading(loading);
@@ -37,7 +43,12 @@ export function TrayList({
               app: owner.app,
               contribution,
               label: title ?? contribution,
-              position: position ?? "right",
+              defaultPosition: position ?? "right",
+              position: trayPositionOf(
+                { app: owner.app, contribution },
+                position ?? "right",
+                positions,
+              ),
             },
           ]
         : [],
@@ -79,14 +90,27 @@ export function TrayList({
             <span className={styles.rowName}>
               <AppTabIcon app={choice.app} machine={null} />
               <span className={styles.rowLabel}>{choice.label}</span>
-              <span className={styles.note}>
-                {t(
-                  choice.position === "left"
-                    ? "settings.label.tray-left"
-                    : "settings.label.tray-right",
-                )}
-              </span>
             </span>
+            <SegmentedControl
+              size="sm"
+              label={t("settings.label.tray-position", { name: choice.label })}
+              options={[
+                { value: "left", label: t("settings.label.tray-left") },
+                { value: "right", label: t("settings.label.tray-right") },
+              ]}
+              value={choice.position}
+              onValueChange={(next) => {
+                const pos = next === "left" ? "left" : "right";
+                const rest = positions.filter(
+                  (item) => !sameContribution(item, pick),
+                );
+                onPositions(
+                  pos === choice.defaultPosition
+                    ? rest
+                    : [...rest, { ...pick, position: pos }],
+                );
+              }}
+            />
             <IconButton
               icon={actionIcons.moveUp}
               label={t("project-settings.button.move-up")}

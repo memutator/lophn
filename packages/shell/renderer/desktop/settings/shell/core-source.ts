@@ -9,6 +9,7 @@ import {
   picksFromValue,
   type ShellPrefs,
   type ShellPrefsSource,
+  trayPositionsFromValue,
 } from "./source.ts";
 
 // packages/core/config/shell-settings.ts의 key와 같은 글자다(shell은 core를 import하지 못한다).
@@ -18,6 +19,7 @@ const KEYS = {
   sidebarPanelsOff: "shell.sidebar_panels_off",
   trayOff: "shell.tray_off",
   trayOrder: "shell.tray_order",
+  trayPositions: "shell.tray_positions",
   chatDetail: "shell.chat.detail",
   chatRunningSend: "shell.chat.running_send",
   language: "shell.language",
@@ -40,6 +42,9 @@ export function coreShellPrefsSource(core: CoreSource): ShellPrefsSource {
           ),
           trayOff: picksFromValue(read.value.get(KEYS.trayOff)),
           trayOrder: picksFromValue(read.value.get(KEYS.trayOrder)),
+          trayPositions: trayPositionsFromValue(
+            read.value.get(KEYS.trayPositions),
+          ),
           chatDetail: chatDetailFromValue(read.value.get(KEYS.chatDetail)),
           chatRunningSend: chatRunningSendFromValue(
             read.value.get(KEYS.chatRunningSend),

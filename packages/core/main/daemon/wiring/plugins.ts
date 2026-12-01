@@ -362,6 +362,7 @@ export const pluginsWiring: WiringFactory = () => {
       };
 
       const routes = createPluginRoutes({
+        dataRoot: root,
         host: pluginHost,
         callApp: async (app, release, name, input, contribution, readOnly) => {
           const active = await ctx.runtime.readers.read(appGet, APP_READS, {

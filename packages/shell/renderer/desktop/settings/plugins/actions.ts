@@ -3,6 +3,7 @@ import type { z } from "zod";
 
 import type { settingsList } from "../../../../../protocol/config/file.ts";
 import {
+  pluginsDelete,
   pluginsSetEnabled,
   pluginsTrust,
   pluginsUntrust,
@@ -48,6 +49,13 @@ export function untrust(
   plugin: string,
 ): Promise<SourceResult<null>> {
   return memory(core, pluginsUntrust, { plugin });
+}
+
+export function deletePlugin(
+  core: CoreSource,
+  plugin: string,
+): Promise<SourceResult<null>> {
+  return memory(core, pluginsDelete, { plugin });
 }
 
 /**

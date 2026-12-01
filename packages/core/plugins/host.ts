@@ -172,6 +172,7 @@ export function createPluginHost(deps: HostDeps): PluginHost {
       description: decl?.description ?? null,
       contract: one.contract,
       enabled,
+      ...(bundled ? { bundled: true } : {}),
       state,
       sha256: one.sha256,
       trusted_sha256: trusted?.sha256 ?? null,

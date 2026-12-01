@@ -1,0 +1,22 @@
+id: plugins-tray-overhaul
+version: 0.23.244
+title: 3.x plugin 호환 복구, plugin 삭제, Sidebar panels·Tray를 Plugins로 이동 및 좌우 전환
+modules:
+  - packages/protocol/plugins
+  - packages/core/plugins
+  - packages/core/config
+  - packages/shell/main
+  - packages/shell/renderer
+  - packages/cli
+  - packages/design
+platform_note: none
+change: |
+  - `contractCompatible`이 `3.x`부터 현재 계약 판(`4.5.0`)까지 허용하고, `4.0.0`에서 바뀐 `harness.terminal.skills` 등 제거된 필드는 기존 schema 검사(`checkDeclaration` / `pluginDeclarationSchema`)가 걸러내도록 고쳤다.
+  - `plugins/delete` route(`lophn plugin delete`)와 UI `...` menu의 Delete + 확인 Dialog를 더했다. 로컬 사람만 부를 수 있으며 동봉 plugin은 거부한다.
+  - `PluginRow`의 On/Off 및 경고 상태 표시를 plugin 이름 옆 inline으로 옮겼다.
+  - `Sidebar panels`와 `Tray` 목록을 Settings › Appearance에서 Settings › Plugins로 옮기고, 각 tray 항목의 왼쪽/오른쪽 자리 전환(`shell.tray_positions`)을 더했다.
+why: |
+  `4.0.0` 이후 기존 `3.x` plugin이 일괄 거절되던 문제를 풀고, plugin 관리(삭제·상태 확인)와 plugin이 내는 Sidebar panels·Tray 설정을 한 화면(Plugins)으로 모으기 위해서다.
+decisions:
+  - text: tray 좌우 자리 오버라이드는 앱 선언의 `position`을 덮어쓰는 `shell.tray_positions` 설정으로 두고, 기본값과 같아지면 오버라이드에서 지운다.
+    by: agent

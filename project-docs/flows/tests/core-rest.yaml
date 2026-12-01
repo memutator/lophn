@@ -1529,6 +1529,9 @@ files:
       - plugin-enable:not_found
       - plugin-reload:not_found
       - plugin-trust:not_found
+      - plugin-delete:deleted
+      - plugin-delete:forbidden
+      - plugin-delete:not_found
       - plugin-value-set:set
       - plugin-value-set:cleared
       - plugin-value-set:forbidden

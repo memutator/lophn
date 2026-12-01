@@ -14,6 +14,7 @@ import { actionIcons, shellIcons, sidebarIcons } from "../../../icons/mod.ts";
 import { RowActions, RowMenu } from "../row-actions.tsx";
 import settingsStyles from "../settings.module.css";
 import {
+  canDelete,
   canTrust,
   canUntrust,
   contributionsOf,
@@ -32,6 +33,7 @@ interface PluginRowProps {
   readonly onEnabled: (enabled: boolean) => void;
   readonly onTrust: () => void;
   readonly onUntrust: () => void;
+  readonly onDelete: () => void;
   readonly onSet: (id: string, value: PluginSettingValue) => void;
 }
 
@@ -42,6 +44,7 @@ export function PluginRow({
   onEnabled,
   onTrust,
   onUntrust,
+  onDelete,
   onSet,
 }: PluginRowProps): ReactNode {
   const machine = entry.owner.kind === "machine";
@@ -59,6 +62,9 @@ export function PluginRow({
     <>
       <span className={styles.nameRow}>
         {entry.name}
+        <span className={styles.inlineStatus} data-plugin-state={entry.state}>
+          <StatusMark tone={line.tone} label={t(line.label)} />
+        </span>
         {hasForm ? (
           <Icon
             icon={expanded ? shellIcons.expand : sidebarIcons.collapsed}
@@ -83,24 +89,32 @@ export function PluginRow({
           ) : null}
         </ul>
       )}
-      <span className={styles.status} data-plugin-state={entry.state}>
-        <StatusMark tone={line.tone} label={t(line.label)} />
-        {line.detail === null ? null : (
-          <span className={styles.reason}>
-            {"· "}
-            {line.detail}
-          </span>
-        )}
-      </span>
+      {line.detail === null ? null : (
+        <span className={styles.reason}>{line.detail}</span>
+      )}
     </>
   );
   const menu: MenuItem[] = [
-    {
-      id: "untrust",
-      label: t("settings.plugins.untrust"),
-      leading: <MenuIcon icon={actionIcons.remove} />,
-      data: { "data-action": "untrust-plugin" },
-    },
+    ...(canUntrust(entry)
+      ? [
+          {
+            id: "untrust",
+            label: t("settings.plugins.untrust"),
+            leading: <MenuIcon icon={actionIcons.remove} />,
+            data: { "data-action": "untrust-plugin" },
+          },
+        ]
+      : []),
+    ...(canDelete(entry)
+      ? [
+          {
+            id: "delete",
+            label: t("settings.plugins.delete"),
+            leading: <MenuIcon icon={actionIcons.delete} />,
+            data: { "data-action": "delete-plugin" },
+          },
+        ]
+      : []),
   ];
   return (
     <li
@@ -139,12 +153,15 @@ export function PluginRow({
                   {t("settings.plugins.trust")}
                 </Button>
               ) : null}
-              {canUntrust(entry) ? (
+              {menu.length > 0 ? (
                 <RowMenu
                   label={t("settings.plugins.actions")}
                   items={menu}
                   data-action="plugin-menu"
-                  onSelect={onUntrust}
+                  onSelect={(id) => {
+                    if (id === "untrust") onUntrust();
+                    else if (id === "delete") onDelete();
+                  }}
                 />
               ) : null}
             </RowActions>

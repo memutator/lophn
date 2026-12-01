@@ -73,6 +73,11 @@ export function canUntrust(entry: PluginEntry): boolean {
   return entry.owner.kind === "machine" && entry.trusted_sha256 !== null;
 }
 
+/** 설치된 기계 plugin 중 번들이 아닌 것은 삭제할 수 있다. */
+export function canDelete(entry: PluginEntry): boolean {
+  return entry.owner.kind === "machine" && entry.bundled !== true;
+}
+
 export interface FormField {
   readonly field: SettingField;
   /** 지금 값: 사람이 고른 값, 없으면 선언의 기본값. */

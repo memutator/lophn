@@ -16,6 +16,8 @@ export interface ShellPrefs {
   readonly trayOff: readonly ContributionPick[];
   /** 사람이 정한 tray 항목 순서(`shell.tray_order`). 없는 기여는 뒤에 선언 순서로 선다. */
   readonly trayOrder: readonly ContributionPick[];
+  /** 사람이 바꾼 tray 항목 자리(`shell.tray_positions`). 없는 기여는 앱 선언의 position을 따른다. */
+  readonly trayPositions: readonly TrayPositionPick[];
   /** 대화 화면의 기본 상세 단계(`shell.chat.detail`). */
   readonly chatDetail: ChatDetail;
   /** turn이 도는 중 Enter의 기본 전달 방식(`shell.chat.running_send`). */
@@ -27,6 +29,10 @@ export interface ShellPrefs {
 export interface ContributionPick {
   readonly app: string;
   readonly contribution: string;
+}
+
+export interface TrayPositionPick extends ContributionPick {
+  readonly position: "left" | "right";
 }
 
 export interface ShellPrefsSource {
@@ -43,6 +49,7 @@ export const DEFAULT_SHELL_PREFS: ShellPrefs = {
   sidebarPanelsOff: [],
   trayOff: [],
   trayOrder: [],
+  trayPositions: [],
   chatDetail: "compact",
   chatRunningSend: "queue",
   language: "en",
@@ -103,6 +110,35 @@ export function byTrayOrder<T extends ContributionPick>(
 
 export const sameContribution = (a: ContributionPick, b: ContributionPick) =>
   a.app === b.app && a.contribution === b.contribution;
+
+export function trayPositionsFromValue(value: unknown): TrayPositionPick[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item: unknown) =>
+    isRecord(item) &&
+    typeof item.app === "string" &&
+    typeof item.contribution === "string" &&
+    (item.position === "left" || item.position === "right")
+      ? [
+          {
+            app: item.app,
+            contribution: item.contribution,
+            position: item.position,
+          },
+        ]
+      : [],
+  );
+}
+
+export function trayPositionOf(
+  pick: ContributionPick,
+  defaultPosition: "left" | "right",
+  overrides: readonly TrayPositionPick[],
+): "left" | "right" {
+  return (
+    overrides.find((item) => sameContribution(item, pick))?.position ??
+    defaultPosition
+  );
+}
 
 export function chatDetailFromValue(value: unknown): ChatDetail {
   return value === "messages" || value === "compact" || value === "everything"

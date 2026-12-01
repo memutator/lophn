@@ -456,6 +456,10 @@ export const workspaceSettings = {
   "settings.plugins.state-invalid": "Can't run",
   "settings.plugins.trust": "Trust",
   "settings.plugins.untrust": "Untrust",
+  "settings.plugins.delete": "Delete",
+  "settings.plugins.delete-title": "Delete {name}?",
+  "settings.plugins.delete-body":
+    "This removes the plugin folder, saved settings, and trust record from this computer.",
   "settings.plugins.actions": "Plugin actions",
   "settings.plugins.enabled": "Turn on {name}",
   "settings.plugins.show-settings": "Show settings of {name}",
@@ -735,6 +739,7 @@ export const workspaceSettings = {
   "settings.label.sidebar-panel-show": "Show {name} in the right sidebar",
   "settings.label.tray-left": "Left",
   "settings.label.tray-right": "Right",
+  "settings.label.tray-position": "Tray side for {name}",
   "settings.label.tray-show": "Show {name} in the tray",
   "settings.label.shell-action-allow": "Allow",
   "settings.label.shell-action-ask": "Ask",

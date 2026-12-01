@@ -1,6 +1,7 @@
 // plugin의 core 등록. core가 memory route를 가져가고 handler는 wiring이 route 이름으로 붙인다.
 import {
   pluginsAction,
+  pluginsDelete,
   pluginsHook,
   pluginsReload,
   pluginsReport,
@@ -15,6 +16,7 @@ export function createCoreRegistration() {
     memoryRoutes: [
       pluginsTrust,
       pluginsUntrust,
+      pluginsDelete,
       pluginsSetEnabled,
       pluginsReload,
       pluginsAction,

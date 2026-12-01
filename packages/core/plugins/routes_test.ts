@@ -172,6 +172,7 @@ async function prepare(options?: {
     fs,
   });
   const routes = createPluginRoutes({
+    dataRoot: root,
     host,
     callApp:
       options?.callApp ??
@@ -207,12 +208,14 @@ async function prepare(options?: {
   await host.rescan();
   await host.rescanApps();
   return {
+    root,
     dir,
     write,
     launched,
     built,
     host,
     trusted: () => trusted,
+    off: () => off,
     hash: async () => (await hashPluginFolder(dir, fs)).sha256 as string,
     call: async (
       route: string,
@@ -542,4 +545,57 @@ test("only a local person can use an active app's declared attachment commands",
   assert.equal(code(await search(person)), "not_found");
   assert.equal(code(await resolve(person)), "not_found");
   assert.equal(calls.length, 2);
+});
+
+test("plugins/delete is local-human only, clears trust/off/files/copies/settings, and refuses unknown plugins", async () => {
+  const t = await prepare();
+  const sha256 = await t.hash();
+  assert.equal(
+    code(await t.call("plugins/trust", person, { plugin: "demo", sha256 })),
+    "ok",
+  );
+  assert.equal(
+    code(
+      await t.call("plugins/set_enabled", person, {
+        plugin: "demo",
+        enabled: false,
+      }),
+    ),
+    "ok",
+  );
+  await mkdir(join(t.root, "plugin-copies", "demo", sha256), {
+    recursive: true,
+  });
+  await mkdir(join(t.root, "plugin-settings"), { recursive: true });
+  await writeFile(join(t.root, "plugin-settings", "demo.json"), "{}");
+
+  assert.equal(
+    code(await t.call("plugins/delete", agent, { plugin: "demo" })),
+    "forbidden",
+  );
+  assert.equal(
+    code(await t.call("plugins/delete", device, { plugin: "demo" })),
+    "forbidden",
+  );
+  assert.equal(
+    code(await t.call("plugins/delete", person, { plugin: "missing" })),
+    "not_found",
+  );
+
+  assert.deepEqual(
+    await t.call("plugins/delete", person, { plugin: "demo" }),
+    ok({ deleted: true }),
+  );
+  assert.deepEqual(t.trusted(), []);
+  assert.deepEqual(t.off(), []);
+  assert.equal(t.host.entry("demo"), undefined);
+  assert.equal(await nodePluginFs.kindOf(t.dir), null);
+  assert.equal(
+    await nodePluginFs.kindOf(join(t.root, "plugin-copies", "demo")),
+    null,
+  );
+  assert.equal(
+    await nodePluginFs.kindOf(join(t.root, "plugin-settings", "demo.json")),
+    null,
+  );
 });

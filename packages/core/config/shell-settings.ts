@@ -609,6 +609,23 @@ export const trayOrderSetting = declareSetting({
     "The order of app tray contributions. Each entry is { app, contribution }. Listed items come first in this order.",
 });
 
+// tray 항목의 자리(`left` | `right`). 사람이 바꾼 것만 여기에 쌓이고, 없는 기여는 앱 선언의 `position`(없으면 `right`)을 따른다.
+export const trayPositionsSetting = declareSetting({
+  key: "shell.tray_positions",
+  type: z
+    .array(
+      z.object({
+        app: z.string().min(1).max(64),
+        contribution: z.string().min(1).max(128),
+        position: z.enum(["left", "right"]),
+      }),
+    )
+    .max(64),
+  default: [],
+  description:
+    "Per-item tray position overrides ({ app, contribution, position: 'left' | 'right' }). Entries override the app declaration's default tray position.",
+});
+
 // 대화 화면 기본 상세 단계(Messages·Compact·Everything)와 turn이 도는 중 Enter의 기본 동작(줄 서기·바로 steer).
 export const chatDetailSetting = declareSetting({
   key: "shell.chat.detail",
@@ -673,6 +690,7 @@ export const shellSettings = [
   sidebarPanelsOffSetting,
   trayOffSetting,
   trayOrderSetting,
+  trayPositionsSetting,
   chatDetailSetting,
   chatRunningSendSetting,
   languageSetting,

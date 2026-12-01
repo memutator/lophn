@@ -122,6 +122,34 @@ flows:
     risk: [permission]
     docs: [architecture/approval.md, architecture/plugin.md]
 
+  - id: plugin-delete
+    title: 사람이 설치된 기계 plugin을 지운다
+    actor: person
+    entries: [route:plugins/delete]
+    boundary: [plugin-host, core-api]
+    code: [packages/core/plugins/routes.ts, packages/core/plugins/host.ts, packages/core/plugins/lifecycle.ts, packages/core/main/daemon/wiring/plugins.ts]
+    steps:
+      - "이 컴퓨터의 사람 자격만 받는다. agent와 기기 자격은 forbidden이다. 없는 plugin은 not_found, 설치본에 동봉된 plugin은 forbidden이다."
+      - "`plugins.trust`와 `plugins.off`에서 그 plugin을 빼고, `<data root>/plugins/<id>/`를 지운 뒤 다시 읽고 backend와 사본(`plugin-copies/<id>/`)·설정(`plugin-settings/<id>.json`)을 지운다."
+    outcomes:
+      - id: deleted
+        observe: ["disk:settings.json", "disk:plugins", "event:StateChanged", "process:plugin-backend", response]
+      - id: forbidden
+        code: forbidden
+        when: "사람 자격이 아님(agent, 앱), 기기 principal(`device:*`), 또는 설치본에 동봉된 plugin"
+        observe: [response]
+      - id: not_found
+        code: not_found
+        when: "그 이름의 기계 plugin 폴더가 없거나 앱 id를 주었다"
+        observe: [response]
+      - id: unavailable
+        code: unavailable
+        when: "`plugins.trust` 또는 `plugins.off`를 쓰지 못함(설정 저장 실패)"
+        observe: [response]
+    crosses_process: true
+    risk: [permission]
+    docs: [architecture/plugin.md]
+
   - id: plugin-enable
     title: agent나 사람이 plugin을 켜고 끈다(빼고 다시 해 보기)
     actor: agent

@@ -68,3 +68,66 @@ test("the folder hash ignores dot paths and changes with any other file", async 
   await writeFile(join(dir, "src", "other.js"), "");
   assert.notEqual(await hash(), after);
 });
+
+test("3.x plugins load when their declaration matches the current schema, and reject removed fields or unsupported majors", async () => {
+  const { root, dir } = await plugin();
+  await writeFile(
+    join(dir, "plugin.json"),
+    JSON.stringify({
+      id: "demo",
+      name: "Demo",
+      contract: "3.1.0",
+      contributes: [
+        { kind: "setting", id: "s", title: "S", type: "text", default: "" },
+      ],
+    }),
+  );
+  const ok = await discoverPlugin(root, "demo", nodePluginFs);
+  assert.equal(ok?.problem, null);
+  assert.equal(ok?.contract, "3.1.0");
+
+  await writeFile(
+    join(dir, "plugin.json"),
+    JSON.stringify({
+      id: "demo",
+      name: "Demo",
+      contract: "3.0.0",
+      contributes: [
+        {
+          kind: "harness",
+          id: "h",
+          label: "H",
+          terminal: {
+            commands: ["h"],
+            process: {},
+            version_probe: null,
+            interrupt_keys: ["escape"],
+            skill_dir: "~/.h/skills",
+            hook: null,
+            events: {},
+            stdout: {},
+            session: { id: ["session_id"], name: [], resume: null },
+          },
+          gui: null,
+          runtime: false,
+        },
+      ],
+    }),
+  );
+  const broken = await discoverPlugin(root, "demo", nodePluginFs);
+  assert.equal(broken?.problem, "declaration_invalid");
+
+  await writeFile(
+    join(dir, "plugin.json"),
+    JSON.stringify({
+      id: "demo",
+      name: "Demo",
+      contract: "2.0.0",
+      contributes: [
+        { kind: "setting", id: "s", title: "S", type: "text", default: "" },
+      ],
+    }),
+  );
+  const tooOld = await discoverPlugin(root, "demo", nodePluginFs);
+  assert.equal(tooOld?.problem, "contract_version");
+});

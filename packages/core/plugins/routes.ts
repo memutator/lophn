@@ -4,11 +4,13 @@ import { parseActor } from "../../protocol/base/actor.ts";
 import type { JsonObject } from "../../protocol/base/json-values.ts";
 import { PLUGIN_ID } from "../../protocol/plugins/ids.ts";
 import {
+  PLUGIN_SETTINGS_FOLDER,
   type PluginTrustEntry,
   pluginsAction,
   pluginsAttachmentResolve,
   pluginsAttachmentSearch,
   pluginsBundle,
+  pluginsDelete,
   pluginsFailures,
   pluginsList,
   pluginsLogs,
@@ -27,7 +29,8 @@ import type { MemoryHandler, ReadHandler } from "../server/mod.ts";
 import { createPluginAttachmentHandlers } from "./attachments.ts";
 import type { PluginBackends, Timers } from "./backends.ts";
 import type { PluginBundles } from "./bundle.ts";
-import { hashPluginFolder } from "./folder.ts";
+import { PLUGIN_COPIES_FOLDER } from "./copies.ts";
+import { hashPluginFolder, PLUGINS_FOLDER } from "./folder.ts";
 import type { PluginFs } from "./fs.ts";
 import type { PluginHost } from "./host.ts";
 import type { PluginLifecycle } from "./lifecycle.ts";
@@ -42,6 +45,7 @@ import type { PluginValues } from "./values.ts";
 export const RENDER_WAIT_MS = 3_000;
 
 export type PluginRouteDeps = {
+  dataRoot: string;
   host: PluginHost;
   callApp(
     app: string,
@@ -218,6 +222,37 @@ export function createPluginRoutes(deps: PluginRouteDeps): {
     await host.rescan(plugin);
     await deps.lifecycle.apply(plugin);
     return ok({ trusted: false });
+  };
+
+  const remove: MemoryHandler = async (who, raw) => {
+    const local = localHuman(who);
+    if (!local.ok) return local;
+    const { plugin } = pluginsDelete.input.parse(raw);
+    if (host.entry(plugin)?.owner.kind !== "machine") return unknown(plugin);
+    if (host.source(plugin)?.bundled) {
+      return err({
+        code: "forbidden",
+        message: "bundled plugins are managed by the installation",
+      });
+    }
+    const nextTrust = deps.trust.get().filter((one) => one.plugin !== plugin);
+    if (nextTrust.length !== deps.trust.get().length) {
+      const savedTrust = deps.trust.save(nextTrust);
+      if (!savedTrust.ok) return savedTrust;
+    }
+    const nextOff = deps.off.get().filter((id) => id !== plugin);
+    if (nextOff.length !== deps.off.get().length) {
+      const savedOff = deps.off.save(nextOff);
+      if (!savedOff.ok) return savedOff;
+    }
+    await deps.fs.remove(`${deps.dataRoot}/${PLUGINS_FOLDER}/${plugin}`);
+    await host.rescan(plugin);
+    await deps.lifecycle.apply(plugin);
+    await deps.fs.remove(`${deps.dataRoot}/${PLUGIN_COPIES_FOLDER}/${plugin}`);
+    await deps.fs.remove(
+      `${deps.dataRoot}/${PLUGIN_SETTINGS_FOLDER}/${plugin}.json`,
+    );
+    return ok({ deleted: true });
   };
 
   const setEnabled: MemoryHandler = async (_who, raw) => {
@@ -416,6 +451,7 @@ export function createPluginRoutes(deps: PluginRouteDeps): {
     memory: [
       [key(pluginsTrust), trust],
       [key(pluginsUntrust), untrust],
+      [key(pluginsDelete), remove],
       [key(pluginsSetEnabled), setEnabled],
       [key(pluginsReload), reload],
       [key(pluginsAction), action],

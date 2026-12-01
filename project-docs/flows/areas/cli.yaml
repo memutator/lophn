@@ -650,6 +650,7 @@ links:
   - {entry: "cli:plugin.slots", flow: plugin-slots-read}
   - {entry: "cli:plugin.trust", flow: plugin-trust}
   - {entry: "cli:plugin.untrust", flow: plugin-trust}
+  - {entry: "cli:plugin.delete", flow: plugin-delete}
   - {entry: "cli:plugin.enable", flow: plugin-enable}
   - {entry: "cli:plugin.disable", flow: plugin-enable}
   - {entry: "cli:plugin.reload", flow: plugin-reload}

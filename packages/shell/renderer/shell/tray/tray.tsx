@@ -44,6 +44,8 @@ import {
 import {
   byTrayOrder,
   type ContributionPick,
+  trayPositionOf,
+  type TrayPositionPick,
 } from "../../desktop/settings/shell/source.ts";
 import { shellIcons } from "../../icons/mod.ts";
 import type {
@@ -485,6 +487,7 @@ export function Tray({
 interface TrayHostProps {
   off: readonly ContributionPick[];
   order: readonly ContributionPick[];
+  positions?: readonly TrayPositionPick[];
   side: "above" | "below";
   position: TrayPosition;
   workspace: { kind: "home" | "project" | "app"; id: string; machine: string };
@@ -495,14 +498,23 @@ interface TrayHostProps {
 export function TrayHost({
   off,
   order,
+  positions = [],
   side,
   position,
   workspace,
   launchers,
   taskbar,
 }: TrayHostProps): ReactNode {
+  const itemPosition = (item: SlotRegistration): TrayPosition =>
+    item.owner.kind === "app"
+      ? trayPositionOf(
+          { app: item.owner.app, contribution: item.contribution },
+          item.position ?? "right",
+          positions,
+        )
+      : (item.position ?? "right");
   const registrations = useSlot("shell.tray").filter(
-    (item) => (item.position ?? "right") === position,
+    (item) => itemPosition(item) === position,
   );
   const values = useTrayValues();
   return (

@@ -5,6 +5,7 @@ import { err, ok } from "../../base/mod.ts";
 import { WORKSPACE_KINDS } from "../../protocol/lophn-agent/workspaces.ts";
 import {
   pluginIdSchema,
+  pluginsDelete,
   pluginsFailures,
   pluginsList,
   pluginsLogs,
@@ -107,6 +108,26 @@ const untrust = defineCommand({
     if (!done.ok) return done;
     return ok({
       summary: `withdrew the approval of plugin ${input.plugin}`,
+      content: done.value,
+    });
+  },
+});
+
+const remove = defineCommand({
+  name: "plugin.delete",
+  summary: "Delete an installed plugin",
+  description:
+    "Remove a machine plugin's trust, off flag, folder, copies, and settings. Only the person can do this; bundled plugins cannot be deleted.",
+  input: z.strictObject({ plugin: pluginIdSchema }),
+  positional: ["plugin"],
+  effect: "write",
+  routes: [pluginsDelete],
+  workspaces: [],
+  run: async (input, ctx) => {
+    const done = await ctx.core.read(pluginsDelete, input);
+    if (!done.ok) return done;
+    return ok({
+      summary: `deleted plugin ${input.plugin}`,
       content: done.value,
     });
   },
@@ -262,6 +283,7 @@ export const PLUGIN_COMMANDS = [
   status,
   trust,
   untrust,
+  remove,
   enable,
   disable,
   reload,

@@ -41,7 +41,7 @@ plugin은 lophn 자체를 사람이 자기에게 맞게 넓히는 단위다. lop
 - 선언은 JSON이다. shell과 설정 화면은 믿기 전에도 code를 돌리지 않고 선언만 읽어 무엇이 꽂히는지 안다.
 - 기여는 모두 `contributes` 한 목록에 `kind`로 둔다: `sidebar_panel`, `tab_kind`, `command`, `file_viewer`, `sidebar_view`, `value`, `component`, `subscription`, `hook`, `harness`, `attachment_source`, `setting`(앱은 `tray`가 더 있다). 실패 한 줄이 기여 id 하나로 가리킨다. 탭 kind·command·harness·첨부 source의 id는 `plugin.<plugin>.<기여 id>`라 내장 id와 겹치지 않는다.
 - 선언 검사는 schema, id 겹침, 주인에 맞지 않는 종류, `backend`나 `ui` 없이 오는 기여(값·구독·hook·첨부 source·adapter를 가진 harness는 backend, component·sidebar 보기·ui command는 ui), 빈 file match, slot 꼴에 맞지 않는 칸을 모두 모아 낸다. 폴더 안 경로는 상대 경로이고 `..`가 없다.
-- 계약 판은 하나(`PLUGIN_CONTRACT_VERSION`, 지금 4.0.0)다. plugin은 자기가 쓴 판을 `contract`에 적는다. MAJOR가 같고 plugin의 판이 지금 판보다 높지 않을 때만 싣는다(앱 SDK의 지원 하한과 같은 셈). 안 맞으면 그 plugin은 `invalid`이고 `contract`/`contract_version` 실패다.
+- 계약 판은 하나(`PLUGIN_CONTRACT_VERSION`, 지금 4.5.0)다. plugin은 자기가 쓴 판을 `contract`에 적는다. MAJOR가 3 이상이고 지금 판보다 높지 않을 때(4.0.0의 harness `terminal.skills` 변경 외에는 하위 호환) 싣고, 깨진 선언은 schema 검사에서 거른다. 안 맞으면 그 plugin은 `invalid`이고 `contract`/`contract_version` 또는 `declaration_invalid` 실패다.
 
 ### 믿음과 켜고 끄기
 
@@ -56,13 +56,13 @@ plugin은 lophn 자체를 사람이 자기에게 맞게 넓히는 단위다. lop
 - 폴더 hash는 폴더 안 file의 상대 경로와 내용 hash를 경로 순으로 이은 sha256이다. 점으로 시작하는 마디(`.git`, `.DS_Store`)는 뺀다. 폴더 밖(realpath 기준)을 가리키는 symlink가 있으면 그 plugin은 읽지 않는다.
 - 믿음은 locked 설정 `plugins.trust`(`{plugin, sha256, at}` 목록)이고 사람만 바꾼다(`plugins/trust`, `plugins/untrust`. 기기 자격은 거절한다). 사람이 승인하는 것은 "그 폴더의 지금 hash"다. agent가 쓴 code를 agent가 스스로 믿게 하지 않는다. 로컬 tool의 `approvals.local_tool_trust`와 섞지 않는다.
 - 켜고 끄기는 `plugins.off`(꺼 둔 plugin id 목록)이고 agent도 바꾼다: "빼고 다시 해 보기"를 agent가 한다. 끈 것이 다른 모든 상태보다 앞선다. 꺼져 있으면 믿었든 아니든, 선언이 맞든 틀리든 아무것도 싣지 않는다.
-- 발견은 core가 뜰 때, `plugins/reload`, `plugins/trust`·`untrust`·`set_enabled`, 설정 `plugins.*`가 바뀔 때만 한다. 폴더를 지켜보지 않는다: agent가 쓰는 도중의 반쯤 된 file로 다시 싣지 않고, 바꿔 끼우는 길은 `plugins/reload` 하나다.
+- 발견은 core가 뜰 때, `plugins/reload`, `plugins/trust`·`untrust`·`delete`·`set_enabled`, 설정 `plugins.*`가 바뀔 때만 한다. 폴더를 지켜보지 않는다: agent가 쓰는 도중의 반쯤 된 file로 다시 싣지 않고, 바꿔 끼우는 길은 `plugins/reload` 하나다.
 - **승인 사본**: backend 자식과 core가 plugin 대신 띄우는 명령(표준 ACP harness의 명령)은 원 폴더가 아니라 `<data root>/plugin-copies/<id>/<sha256>/`에서 돈다. core는 승인한 hash의 내용을 복사하고 사본의 hash를 다시 재어 승인한 hash와 같을 때만 쓴다. 이미 있는 사본도 띄울 때마다(다시 띄울 때도) 다시 잰다. 복사하는 사이 바뀌었으면 띄우지 않고 그 plugin을 다시 읽는다(`changed`). 켜진 plugin은 지금 hash의 사본 하나만 두고 hash가 바뀌거나 꺼지거나 폴더가 사라지면 옛 사본을 지운다. 사본은 다시 만들 수 있는 것이라 data step이 없다.
 - **ui 묶음**: ui 입구는 core가 자식 process에서 ESM 하나로 묶는다. 묶기 앞과 뒤에 폴더 hash를 다시 재어 승인한 hash와 다르면 그 묶음을 버리고 plugin은 `changed`가 된다. 묶음은 `lophn-shell://desktop/plugins/<id>/<sha256>/ui.js`(와 `ui.css`)로 창에 선다: 같은 origin이라 CSP를 넓히지 않고 믿는 자리는 core 하나다. `react`는 묶지 않고 창이 준 것을 쓴다(따로 묶으면 hook이 shell tree에서 돌지 않는다).
 - 설정 값: 선언의 `setting` 기여(글, 수, 켜고 끔, 고르기)를 lophn이 설정 화면 plugin 목록의 그 plugin 밑에 form으로 그린다. plugin이 설정 화면을 그리지 않는다. 값은 `<data root>/plugin-settings/<id>.json`이고 선언에 맞지 않는 값은 기본값으로 읽는다. 바뀌면 창의 component와 backend가 새 값을 받는다. 기계가 가진 plugin만 선언한다.
 
 - 설치본이 동봉한 Quick launch도 기계 plugin 목록에 서며 일반 plugin과 같은 UI 묶음과 on/off 설정을 쓴다. 설치 경로에 들어 있는 code만 신뢰하며 data root에 같은 id의 폴더를 두어도 싣지 않는다. Settings › Plugins에서 켜고 끈다.
-- Settings › Plugins는 앱 plugin을 상태 행으로 보인다. 앱 기여의 켜고 끄기와 tray 순서는 Settings › Appearance에서 기여 id로 기억한다. 보관한 앱의 기여는 내려가고 다시 열면 기억한 설정을 쓴다. 앱을 지우면 그 앱을 가리키던 설정도 지운다.
+- Settings › Plugins는 기계 plugin과 앱 plugin을 상태 행으로 보이고, 동봉되지 않은 기계 plugin은 `Delete`(`plugins/delete`)로 지울 수 있다. 앱 기여의 켜고 끄기와 tray 순서·자리(`left`/`right`, `shell.tray_positions`)도 Settings › Plugins에서 기여 id로 기억한다. 보관한 앱의 기여는 내려가고 다시 열면 기억한 설정을 쓴다. 앱을 지우면 그 앱을 가리키던 설정도 지운다.
 - 앱 file viewer는 파일 경로를 앱 화면의 `path` 인자로 열고 그 앱의 `fs.read` grant를 검사한다. grant 밖의 file에는 열지 못한 이유를 보인다.
 
 ### slot registry
@@ -205,8 +205,8 @@ plugin에 연 계약(선언의 꼴, slot이 받는 값, backend 메시지, hook 
 - boundary: `plugin-host`(core 쪽), `plugin`(바깥 구현), `plugin-contract`(계약). harness는 `coding-agent-harness-api`, `harness-host-interface`.
 - 폴더: `<data root>/plugins/<id>/plugin.json`(선언), 승인 사본 `<data root>/plugin-copies/<id>/<sha256>/`, 설정 값 `<data root>/plugin-settings/<id>.json`.
 - 설정: `plugins.trust`(locked, 사람만), `plugins.off`.
-- route: `plugins/list`, `plugins/status`, `plugins/failures`, `plugins/logs`, `plugins/slots`, `plugins/values`(읽기), `plugins/attachment_search`, `plugins/attachment_resolve`(읽기, 첨부 source), `plugins/trust`, `plugins/untrust`(사람만), `plugins/set_enabled`, `plugins/reload`, `plugins/action`, `plugins/report`(창이 실패·log·등록 상태를 올린다. `StateChanged`를 내지 않는다), `plugins/bundle`(창에 묶음을 내준다), `plugins/hook`(agent runtime만). 기계 plugin의 code와 값은 이 컴퓨터의 창의 것이라 `plugins/trust`·`bundle`·`report`·`values`·`action`·`attachment_search`·`attachment_resolve`는 기기 자격을 거절한다. 목록이 바뀌면 `StateChanged plugins`.
-- CLI: `lophn plugin list|status|trust|untrust|enable|disable|reload|failures|logs|slots`.
+- route: `plugins/list`, `plugins/status`, `plugins/failures`, `plugins/logs`, `plugins/slots`, `plugins/values`(읽기), `plugins/attachment_search`, `plugins/attachment_resolve`(읽기, 첨부 source), `plugins/trust`, `plugins/untrust`, `plugins/delete`(사람만), `plugins/set_enabled`, `plugins/reload`, `plugins/action`, `plugins/report`(창이 실패·log·등록 상태를 올린다. `StateChanged`를 내지 않는다), `plugins/bundle`(창에 묶음을 내준다), `plugins/hook`(agent runtime만). 기계 plugin의 code와 값은 이 컴퓨터의 창의 것이라 `plugins/trust`·`delete`·`bundle`·`report`·`values`·`action`·`attachment_search`·`attachment_resolve`는 기기 자격을 거절한다. 목록이 바뀌면 `StateChanged plugins`.
+- CLI: `lophn plugin list|status|trust|untrust|delete|enable|disable|reload|failures|logs|slots`.
 - backend 메시지: core → backend `start`, `settings`, `event`, `hook`, `action`, `attachment_search`, `attachment_resolve`, `stop`, `harness.*`. backend → core `ready`, `hook_result`, `attachment_result`, `set_value`, `fail`, `harness.*`. backend 입구는 `activate(host)`이고 host는 `on`(settings, event, hook, action, attachment_search, attachment_resolve), `setValue`, `harness.register`, `harness.acp`를 준다.
 - hook 지점 `session.opening`, `turn.starting`, `tool.before`. 기여 칸 `timeout_ms`, `on_error: pass | deny`, `order`.
 - slot 이름 `shell.*`, `conversation.*`. 값 자리 `session_badge`, `header_button`, `dock_card`, `composer_pill`, `status_item`.

@@ -4,6 +4,7 @@ import { settingsUpdate } from "../../../../../../protocol/config/file.ts";
 import type { Contribution } from "../../../../../../protocol/plugins/declaration.ts";
 import {
   type PluginEntry,
+  pluginsDelete,
   pluginsList,
   pluginsSetEnabled,
   pluginsTrust,
@@ -220,6 +221,14 @@ export function fakePluginAnswers(core: FakeCore): FakeAnswer[] {
       }
       publish();
       return { trusted: false as const };
+    }),
+    fakeAnswer(pluginsDelete, ({ plugin }) => {
+      const index = plugins.findIndex(
+        (one) => one.entry.owner.kind === "machine" && one.entry.id === plugin,
+      );
+      if (index !== -1) plugins.splice(index, 1);
+      publish();
+      return { deleted: true as const };
     }),
     fakeAnswer(settingsUpdate, ({ changes }) => {
       for (const change of changes) {

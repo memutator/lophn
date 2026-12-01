@@ -1,5 +1,5 @@
 id: projects-worktree-settings
-version: 0.23.244
+version: 0.23.248
 title: 전역 projects.folder를 없애고 worktrees_folder 설정을 project별 Project settings로 옮긴다
 modules: [packages/core/projects, packages/core/main, packages/protocol, packages/shell/renderer]
 platform_note: none

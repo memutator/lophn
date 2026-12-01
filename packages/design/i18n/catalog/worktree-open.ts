@@ -53,5 +53,5 @@ export const worktreeOpen = {
   "worktree-open.label.worktrees-folder": "Worktrees folder",
   "worktree-open.note.worktrees-folder":
     "Where lophn creates git worktrees for this project on this computer. Leave empty to use the worktrees folder in lophn's data folder. Your home folder, a drive root, and folders inside a repository aren't allowed. Existing worktrees stay where they are.",
-  "worktree-open.placeholder.worktrees-folder": "Default (<data>/worktrees)",
+  "worktree-open.placeholder.worktrees-folder": "Default ('<data>'/worktrees)",
 } as const;

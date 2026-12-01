@@ -148,3 +148,66 @@ test("the bundled Quick launch plugin cannot be replaced by a data-root plugin w
     await rm(dataRoot, { recursive: true, force: true });
   }
 });
+
+test("stale contract_version failure from an older lophn is not shown once the plugin is valid", async () => {
+  const dataRoot = await mkdtemp(join(tmpdir(), "lophn-stale-contract-"));
+  const id = "demo-3x";
+  const dir = join(dataRoot, "plugins", id);
+  try {
+    await mkdir(dir, { recursive: true });
+    await writeFile(
+      join(dir, "plugin.json"),
+      JSON.stringify({
+        id,
+        name: "Demo 3.x",
+        contract: "3.0.0",
+        ui: "ui.mjs",
+        contributes: [
+          {
+            kind: "component",
+            id: "card",
+            slot: "conversation.dock_card",
+            export: "Card",
+          },
+        ],
+      }),
+    );
+    await writeFile(join(dir, "ui.mjs"), "export function Card() {}");
+    const host = createPluginHost({
+      dataRoot,
+      fs: nodePluginFs,
+      clock: manualClock(0),
+      apps: async () => [],
+      trust: () => [],
+      off: () => [id],
+      storedSettings: async () => ({}),
+      failures: {
+        record: async () => assert.fail("valid 3.x plugin should not fail"),
+        latest: (_plugin, sha256) => ({
+          at: "2026-12-01T12:45:20.400Z",
+          kind: "host",
+          plugin: id,
+          app: null,
+          contribution: null,
+          place: "declaration",
+          code: "contract_version",
+          message:
+            "contract: contract 3.0.0 does not fit this lophn (contract 4.5.0)",
+          trace: null,
+          plugin_sha256: sha256,
+          lophn_version: "0.23.243",
+          contract_version: "3.0.0",
+          contract_changed: true,
+          window: null,
+        }),
+      },
+      publish: () => {},
+    });
+    await host.rescan();
+    const entry = host.entry(id);
+    assert.equal(entry?.state, "off");
+    assert.equal(entry?.problem, null);
+  } finally {
+    await rm(dataRoot, { recursive: true, force: true });
+  }
+});

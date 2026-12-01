@@ -4,6 +4,11 @@
 }
 
 .section + .section {
+  margin-top: var(--space-6);
+}
+
+/* ReadState 바깥의 Sidebar panels·Tray 구역도 위 구역과 같은 간격(var(--space-8))을 둔다. */
+.page > .section {
   margin-top: var(--space-8);
 }
 

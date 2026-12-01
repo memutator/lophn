@@ -73,8 +73,15 @@
 .pickerPanel {
   display: flex;
   flex-direction: column;
-  width: calc(var(--space-12) * 7);
-  max-width: 100%;
+  width: 100%;
+  min-width: var(--space-0);
+  max-width: max(
+    calc(
+      var(--radix-popover-trigger-width, calc(var(--space-12) * 7)) -
+        var(--space-4)
+    ),
+    calc(var(--space-12) * 5)
+  );
 }
 
 .pickerSearch {

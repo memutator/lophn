@@ -1,0 +1,18 @@
+id: settings-ui-polish
+version: 0.23.253
+platform_note: none
+title: "Settings Plugins 간격·오래된 contract 실패 표시, Coding agents 드롭다운 폭, Project Commands 체크박스 배치를 바로잡는다"
+modules:
+  - packages/core/plugins
+  - packages/design
+  - packages/shell/renderer
+change: |
+  - **Settings › Plugins `Sidebar panels` 간격·안내 문구(`plugins.module.css`, `workspace-settings.ts`)**: `<ReadState>` 바깥에 놓여 위쪽 여백이 없던 `Sidebar panels` 구역에 `.page > .section`으로 다른 구역과 같은 `var(--space-8)` 위쪽 간격을 주고, `App plugins` 설명의 옛 `Settings › Appearance` 경로를 현재 화면에 맞게 고친다.
+  - **호환 복구된 plugin의 옛 `contract_version` 오류 숨김(`packages/core/plugins/host.ts`)**: 현재 lophn이 선언과 contract를 정상으로 읽었으면(`one.problem === null`) 이전 판의 실패 로그에 남아 있던 `contract_version`·`declaration_invalid` 기록을 현재 문제로 띄우지 않는다.
+  - **Coding agents skill/harness 드롭다운 폭 정렬(`skill-deploy.module.css`)**: `.pickerPanel` 고정 폭을 제거해 트리거와 같은 폭(`width: 100%`)으로 검색 입력·목록·하단 버튼이 오른쪽 끝까지 맞게 채워지도록 한다.
+  - **Project settings › Commands 체크박스 순서(`commands-settings.tsx`, `commands-settings.module.css`)**: 각 agent 줄에서 체크박스를 왼쪽에, 아바타와 이름을 체크박스 오른쪽에 놓는다.
+why: |
+  Settings › Plugins에서 Sidebar panels가 App plugins 바로 아래에 붙어 있었고 호환되는 3.0.0 plugin에도 이전 버전 로그의 contract 오류가 그대로 남아 있었다. Coding agents 드롭다운은 팝오버보다 좁은 고정 폭으로 잘려 보였고, Project settings › Commands에서는 아바타가 체크박스 왼쪽에 놓여 어색했다.
+decisions:
+  - text: "현재 lophn에서 declaration/contract 검사를 통과한 plugin은 과거 버전의 failures.jsonl에 남은 contract_version·declaration_invalid 기록을 현재 entry.problem으로 올리지 않는다."
+    by: agent

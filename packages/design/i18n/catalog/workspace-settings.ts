@@ -430,7 +430,7 @@ export const workspaceSettings = {
   "settings.plugins.empty-installed":
     "No installed plugins yet. Put a folder in {path} and it shows up here.",
   "settings.plugins.apps-lead":
-    "Provided by your active apps. Toggle their sidebar panels and tray items in Settings › Appearance, or manage them from each app.",
+    "Provided by your active apps. Toggle their sidebar panels and tray items below, or manage them from each app.",
   "settings.plugins.contrib-sidebar-panel": "Sidebar: {title}",
   "settings.plugins.contrib-tray": "Tray: {title}",
   "settings.plugins.contrib-command": "Command: {title}",

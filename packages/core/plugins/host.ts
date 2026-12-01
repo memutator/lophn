@@ -163,7 +163,15 @@ export function createPluginHost(deps: HostDeps): PluginHost {
               ? "changed"
               : "on";
     const decl = one.declaration;
-    const failure = deps.failures.latest(one.id, one.sha256);
+    const rawFailure = deps.failures.latest(one.id, one.sha256);
+    // 지금 lophn이 선언과 contract를 정상으로 읽었으면 이전 판의 declaration·contract 실패 기록은 문제로 보이지 않는다.
+    const failure =
+      rawFailure !== null &&
+      one.problem === null &&
+      (rawFailure.code === "contract_version" ||
+        rawFailure.code === "declaration_invalid")
+        ? null
+        : rawFailure;
     const contributes = decl?.contributes ?? [];
     return {
       id: one.id,

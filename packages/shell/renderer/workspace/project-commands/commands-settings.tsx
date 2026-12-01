@@ -435,7 +435,7 @@ function CommandForm({
   );
 }
 
-/** 세로 일렬로 agent 체크박스와 profile 아바타를 나열한다. */
+/** 세로 일렬로 agent 체크박스 오른쪽에 profile 아바타와 이름을 나열한다. */
 function AgentChecklist({
   agents,
   selected,
@@ -450,11 +450,10 @@ function AgentChecklist({
       {agents.map((agent) => {
         const checked = selected.includes(agent.assignment);
         return (
-          <div key={agent.assignment} className={styles.agentCheckRow}>
-            <Avatar look={agent.avatar} size="sm" />
+          <label key={agent.assignment} className={styles.agentCheckRow}>
             <Checkbox
               size="sm"
-              label={agent.name}
+              label=""
               checked={checked}
               onCheckedChange={(next) =>
                 onChange(
@@ -464,7 +463,11 @@ function AgentChecklist({
                 )
               }
             />
-          </div>
+            <span className={styles.agentCheckLabel}>
+              <Avatar look={agent.avatar} size="sm" />
+              <span>{agent.name}</span>
+            </span>
+          </label>
         );
       })}
     </div>

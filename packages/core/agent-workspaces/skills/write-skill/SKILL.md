@@ -29,7 +29,7 @@ Classify the request before writing any file.
 | Long-running multi-step work across people, agents, or apps | **Workflow** (`write-workflow`) | No |
 | One-off or refreshable report page for the person to review | **Artifact** (`write-artifact`) | No |
 | Always-on rules for every session in a workspace | **`LOPHN.md` / `AGENTS.md`** (propose edits to the person; never auto-edit) | No |
-| Person's decisions, preferences, or workspace pointers | **Memory** (`agent.memory`, <= 8 KiB) | No |
+| Person's decisions, preferences, or workspace pointers | **Memory** (`lophn agent memory`, <= 8 KiB) | No |
 | One-time task | Just do the task | No |
 
 Hard rules:
@@ -58,7 +58,7 @@ Protection invariants:
 ## 4. Procedures
 
 ### A. Create
-1. **Reconstruct from evidence**: extract the repeatable goal, triggers, boundaries, inputs, side effects, and done criteria from the conversation, successful tool calls, and the person's corrections. Use `ask` only for domain gaps that change the outcome—decide file names and internal layout yourself.
+1. **Reconstruct from evidence**: extract the repeatable goal, triggers, boundaries, inputs, side effects, and done criteria from the conversation, successful tool calls, and the person's corrections. Use `lophn ask question` only for domain gaps that change the outcome—decide file names and internal layout yourself.
 2. **Check existing skills**: run `lophn skill list` to check active skills and `skipped` bundles. If an existing skill owns the same outcome, switch to **Repair / Update**.
 3. **Read `design.md`**: follow frontmatter, 24 KiB cap, flat `.md` layout, and body rules.
 4. **Pick location & write**: choose the path from section 3, write `description` first (<= 120 chars, no procedure summary), then write `SKILL.md` and any conditional flat `<topic>.md` files with `file.write`.

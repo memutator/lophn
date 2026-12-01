@@ -210,7 +210,7 @@ projection은 event만으로 알 수 없는 것을 core가 context로 받는다.
 - snapshot의 `writing`은 core가 낸 글 그대로이고 `at`은 그 turn의 시작이다. `pending`은 approvals와 질문 기다림에서, `turn.elapsed`는 도는 turn에서 읽는다. harness가 주체인 승인 물음은 대화에 오지 않는다.
 - 대기 중인 질문의 묶음 id는 메모리에만 있어 풀린 질문의 `group`은 null이다.
 - 사람에게 가는 질문은 session당 하나만 열린다(`pending.question`이 한 칸이라서다). 한 응답의 `ask` 호출 여럿은 병렬로 오지만 core의 질문 기다림이 나머지를 줄 세우고, 앞 질문이 풀린 때 다음 질문의 `QuestionAsked`를 낸다. 열리지 않은 질문은 `ask/read`·`ask/answer`가 `not_found`이고 snapshot의 질문 목록에도 없으며 닫혀도 `QuestionResolved`가 나가지 않는다.
-- 팀 자식의 요청과 질문(`to_parent`)은 부모가 푸는 것이라 `approval_*`·`question_*` 갱신으로 나가지 않는다. core가 열 때 기억해 두었다가 닫힘 event도 거른다. 그 자식의 `ask` tool 항목은 부모가 `ask answer`로 답한 질문의 outcome을 `parent_reply`로 내고 부모의 답 글을 `reply`에 싣는다(답 글은 tool 결과에서 읽으므로 저장 data는 바뀌지 않는다).
+- 팀 자식의 요청과 질문(`to_parent`)은 부모가 푸는 것이라 `approval_*`·`question_*` 갱신으로 나가지 않는다. core가 열 때 기억해 두었다가 닫힘 event도 거른다. 그 자식의 `ask question` tool 항목은 부모가 `ask answer`로 답한 질문의 outcome을 `parent_reply`로 내고 부모의 답 글을 `reply`에 싣는다(답 글은 tool 결과에서 읽으므로 저장 data는 바뀌지 않는다).
 
 ### 화면
 

@@ -8,13 +8,13 @@ description: Plan a new app with the person at Home: compare existing apps, comm
 The person called this with `/new-app`. Anything they wrote after the name is
 where you start; do not ask again for what they already said.
 
-1. Find out what the app should do and who it is for. Use `ask`, one question at
+1. Find out what the app should do and who it is for. Use `lophn ask question`, one question at
    a time.
 2. Look at what exists before you decide: the apps in your workspace
    information, `lophn app read`, `lophn app tools` and `lophn package read`. Compare
    the options in the order of your instructions (change an existing app, build
    on a package, build a new app), recommend the first that fits, and let the
-   person choose with `ask`.
+   person choose with `lophn ask question`.
 3. For a new app, pick a name and register it with `lophn app create`.
 4. Hand it to lophn at the chosen app with `lophn spawn lophn --workspace '{"app":"<app slug>"}' --body <text>`.
    Its result comes back to this conversation as new input. Write in the body what the person wants, in their words, and what

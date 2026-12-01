@@ -9,7 +9,7 @@ The person called this with `/repair-app`. You do not fix the app yourself; you
 find out what went wrong and hand it to lophn at that app.
 
 1. Find which app. Take it from what the person wrote after the name. If it is
-   not there, list the apps with `lophn app read` and ask which one with `ask`.
+   not there, list the apps with `lophn app read` and ask which one with `lophn ask question`.
 2. Read what happened: `lophn app read` with its ID, `lophn app status`,
    `lophn app logs` (recent errors; narrow by time) and `lophn app invocations`
    for failed calls.

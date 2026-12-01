@@ -1,6 +1,6 @@
 {
   "name": "lophn",
-  "version": "0.23.222",
+  "version": "0.23.223",
   "private": true,
   "type": "module",
   "workspaces": [

@@ -1,5 +1,5 @@
 id: inbox-follow-up-actions
-version: 0.23.222
+version: 0.23.223
 title: Inbox에서 follow-up을 완료하거나 건너뛴다
 modules: [packages/core/apps, packages/core/follow-ups, packages/core/remote, packages/design, packages/protocol, packages/shell/renderer]
 platform_note: none

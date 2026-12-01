@@ -1,5 +1,6 @@
 // Appearance가 쓰는 통로. 값은 General과 같은 선언 설정(`shell.*`)이다. 설치된 글꼴 목록은 core가 아니라 이 문서의
 // OS 글꼴(local-fonts.ts)이고, theme 목록은 내장 theme과 core 설정의 항목(`shell.themes`)이다.
+import type { WindowMaterialStatus } from "../../../../ipc/appearance.ts";
 import type { SourceResult } from "../source.ts";
 
 export type { SourceResult };
@@ -40,4 +41,9 @@ export interface AppearanceSource {
   fonts(): Promise<readonly InstalledFont[]>;
   /** theme file 폴더를 연다. */
   openThemesFolder(): void;
+  windowMaterial?(): Promise<WindowMaterialStatus | undefined>;
+  onWindowMaterialChanged?(
+    listener: (status: WindowMaterialStatus) => void,
+  ): () => void;
+  setLinuxGlass?(enabled: boolean): Promise<SourceResult<null>>;
 }

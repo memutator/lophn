@@ -55,6 +55,7 @@
 
 .tab[data-state="active"] {
   border-bottom-color: var(--color-ink-background);
+  box-shadow: var(--shadow-raised, none);
   color: var(--color-text-primary);
 }
 

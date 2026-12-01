@@ -5,9 +5,10 @@
   display: flex;
   flex-direction: column;
   isolation: isolate;
-  border: var(--border-width) solid var(--color-border-base);
+  border: var(--border-width) solid var(--theme-border-floating-color, var(--color-border-base));
   border-radius: var(--radius-lg);
-  background: var(--floating-surface);
+  background: var(--surface-floating, var(--floating-surface));
+  backdrop-filter: var(--surface-floating-backdrop, none);
   color: var(--color-text-primary);
   box-shadow: var(--shadow-popover);
   font-family: var(--font-sans);
@@ -48,13 +49,13 @@
 
 /* 탭 줄 bar. 창 틀처럼 shell 바탕 위에 탭이 아래로 붙어 서고, 고른 탭은 본문 색이라 곡선이 본문 위 변에 이어진다. */
 .bar[data-tabs] {
-  --surface-card: var(--color-surface-base);
+  --surface-card: var(--surface-guest, var(--color-surface-base));
   --surface-backdrop: none;
   --shadow-card: none;
 
   align-items: stretch;
   padding-inline-start: var(--space-0);
-  background: var(--color-surface-shell);
+  background: var(--surface-guest, var(--color-surface-shell));
   box-shadow: none;
 }
 
@@ -109,9 +110,9 @@
 .body {
   flex: 1;
   min-height: var(--space-0);
-  border-right: var(--space-3) solid var(--color-surface-base);
-  border-bottom: var(--space-3) solid var(--color-surface-base);
-  background: var(--color-surface-base);
+  border-right: var(--space-3) solid var(--surface-guest, var(--color-surface-base));
+  border-bottom: var(--space-3) solid var(--surface-guest, var(--color-surface-base));
+  background: var(--surface-guest, var(--color-surface-base));
   overflow: hidden;
 }
 

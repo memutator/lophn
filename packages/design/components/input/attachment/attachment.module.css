@@ -110,7 +110,8 @@ button.label:hover .name {
   right: calc(var(--attachment-remove) / -3);
   border: var(--border-width) solid var(--color-border-base);
   border-radius: var(--radius-full);
-  background: var(--floating-surface);
+  background: var(--surface-floating, var(--floating-surface));
+  backdrop-filter: var(--surface-floating-backdrop, none);
   color: var(--color-text-primary);
 }
 

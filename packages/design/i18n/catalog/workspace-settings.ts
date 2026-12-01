@@ -117,6 +117,14 @@ export const workspaceSettings = {
   "jobs.note.run-skipped-superseded": "Replaced by the turn that came on time.",
   "settings.appearance.accent-help":
     "The color of main buttons, focus rings, and selections. lophn adjusts the shade so text stays readable.",
+  "settings.appearance.glass-compositor":
+    "Your desktop compositor controls whether the area behind this window is blurred.",
+  "settings.appearance.glass-wallpaper":
+    "Glass is unavailable with the current desktop settings. This theme uses its window background.",
+  "settings.appearance.linux-glass-help":
+    "Allow glass themes to show through the window. Your desktop compositor controls blur.",
+  "settings.appearance.linux-glass-restart":
+    "Restart lophn to apply this change.",
   "settings.appearance.dark-theme-help":
     "The colors and look lophn uses in dark mode.",
   "settings.appearance.light-theme-help":
@@ -127,6 +135,8 @@ export const workspaceSettings = {
   "settings.appearance.theme-missing":
     "{name} isn't in your themes folder, so lophn uses its default theme.",
   "settings.appearance.theme-more": "And {count} more.",
+  "settings.appearance.theme-problem-bad-font":
+    "fonts.{field} is not a supported font choice. The theme keeps its inherited font.",
   "settings.appearance.theme-problem-bad-shape":
     "shape.{field} isn't a known setting or is out of range, so it's ignored.",
   "settings.appearance.theme-problem-bad-value":
@@ -633,6 +643,7 @@ export const workspaceSettings = {
   "settings.label.density": "Density",
   "settings.label.density-comfortable": "Comfortable",
   "settings.label.density-compact": "Compact",
+  "settings.label.linux-glass": "Window transparency",
   "settings.label.font": "Font",
   "settings.label.font-not-installed": "Not installed",
   "settings.label.font-weight": "{name} weight",

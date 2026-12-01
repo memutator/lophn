@@ -66,7 +66,11 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--color-surface-base);
+  background-color: var(--surface-card);
+  background-image: var(--theme-texture-card, none), var(--surface-card-fill, none);
+  background-repeat: repeat, no-repeat;
+  background-blend-mode: var(--theme-texture-blend, normal), normal;
+  backdrop-filter: var(--surface-backdrop);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-popover);
   -webkit-app-region: no-drag;

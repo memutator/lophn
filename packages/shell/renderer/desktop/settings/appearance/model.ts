@@ -2,10 +2,13 @@
 // 모드는 이 문서의 data-theme에 쓰고, 나머지(theme·accent·글꼴·글자 크기·밀도)는 token을 덮어쓰는 CSS라서
 // main이 core 설정을 따라 모든 문서에 넣는다(wiring/appearance.ts). 이 화면은 설정을 쓰기만 한다.
 // theme 목록(내장과 `shell.themes` 항목)은 core 설정에서 읽는다.
+
+import type { MessageKey } from "@lophn/i18n";
 import {
   ACCENT_FROM_THEME,
   BUILT_IN_THEMES,
   type ColorTheme,
+  APPEARANCE_DEFAULTS as DESIGN_APPEARANCE_DEFAULTS,
   FONT_WEIGHTS,
   isHex6,
   isThemeId,
@@ -14,7 +17,6 @@ import {
   type ThemeProblem,
   type Themes,
 } from "@lophn/ui";
-import type { MessageKey } from "@lophn/i18n";
 
 import type {
   AppearanceId,
@@ -46,6 +48,7 @@ interface AppearanceRow {
   readonly customId?: AppearanceId;
   /** 글꼴 줄의 굵기 설정. */
   readonly weightId?: AppearanceId;
+  readonly fontRole?: "ui" | "code" | "reading";
 }
 
 // 앱에 실은 Pretendard Variable과 JetBrains Mono가 가진 굵기(base.css의 @font-face).
@@ -119,7 +122,9 @@ export const APPEARANCE_ROWS: readonly AppearanceRow[] = [
     control: "font",
     customId: "font_custom",
     weightId: "font_weight",
+    fontRole: "ui",
     options: [
+      { value: "theme", label: "settings.label.accent-theme" },
       {
         value: "pretendard",
         label: "settings.label.font-pretendard",
@@ -140,7 +145,9 @@ export const APPEARANCE_ROWS: readonly AppearanceRow[] = [
     control: "font",
     customId: "code_font_custom",
     weightId: "code_font_weight",
+    fontRole: "code",
     options: [
+      { value: "theme", label: "settings.label.accent-theme" },
       {
         value: "jetbrains-mono",
         label: "settings.label.code-font-jetbrains",
@@ -161,7 +168,9 @@ export const APPEARANCE_ROWS: readonly AppearanceRow[] = [
     control: "font",
     customId: "reading_font_custom",
     weightId: "reading_font_weight",
+    fontRole: "reading",
     options: [
+      { value: "theme", label: "settings.label.accent-theme" },
       { value: "ui", label: "settings.label.reading-font-ui" },
       {
         value: "serif",
@@ -227,22 +236,8 @@ export function settingKeyOf(id: AppearanceId): string {
 
 /** 선언이 아직 없을 때 쓰는 값. 선언의 기본값과 같다. */
 export const APPEARANCE_DEFAULTS: AppearanceValues = {
-  mode: "system",
-  light_theme: "warm-light",
-  dark_theme: "warm-dark",
-  accent: ACCENT_FROM_THEME,
-  font: "pretendard",
-  font_custom: "",
-  font_weight: "400",
-  code_font: "jetbrains-mono",
-  code_font_custom: "",
-  code_font_weight: "400",
-  reading_font: "ui",
-  reading_font_custom: "",
-  reading_font_weight: "400",
-  text_size: "default",
+  ...DESIGN_APPEARANCE_DEFAULTS,
   reading_width: "default",
-  density: "comfortable",
 };
 
 /**
@@ -337,12 +332,59 @@ export function missingFontOf(
   )?.label;
 }
 
+function bundledFamily(family: string): boolean {
+  return ["pretendard variable", "jetbrains mono"].includes(
+    family.toLowerCase(),
+  );
+}
+
+/** 지금 모드의 theme 글꼴이다. 꺼진 글꼴은 배포한 글꼴이나 UI 글꼴을 따른다. */
+export function themeFontOf(
+  row: AppearanceRow,
+  values: AppearanceValues,
+  themes: Themes | null,
+  effectiveMode: "light" | "dark",
+): string | undefined {
+  const role = row.fontRole;
+  if (role === undefined) return undefined;
+  const id = effectiveMode === "light" ? values.light_theme : values.dark_theme;
+  return (themes?.list ?? BUILT_IN_THEMES).find(
+    (theme) => theme.mode === effectiveMode && theme.id === id,
+  )?.fonts?.[role];
+}
+
+export function missingThemeFont(
+  name: string | undefined,
+  fonts: readonly InstalledFont[] | null,
+): string | undefined {
+  if (
+    name === undefined ||
+    bundledFamily(name) ||
+    fonts === null ||
+    fonts.length === 0 ||
+    fonts.some((font) => font.family.toLowerCase() === name.toLowerCase())
+  )
+    return undefined;
+  return name;
+}
+
 /** 고른 것에서 고를 수 있는 굵기. undefined면 굵기를 고르지 않는다. 목록에 없는 글꼴은 Regular·Bold다. */
 export function weightsOf(
   row: AppearanceRow,
   choice: string,
   fonts: readonly InstalledFont[] | null,
+  themeFont?: string,
 ): readonly string[] | undefined {
+  if (choice === "theme") {
+    if (themeFont === undefined) {
+      return row.fontRole === "reading" ? undefined : BUNDLED_WEIGHTS;
+    }
+    return bundledFamily(themeFont)
+      ? BUNDLED_WEIGHTS
+      : (fonts?.find(
+          (font) => font.family.toLowerCase() === themeFont.toLowerCase(),
+        )?.weights ?? STACK_WEIGHTS);
+  }
   if (choice.startsWith(INSTALLED)) {
     const family = choice.slice(INSTALLED.length);
     return (
@@ -361,6 +403,7 @@ export function chooseFont(
   values: AppearanceValues,
   choice: string,
   fonts: readonly InstalledFont[] | null,
+  themeFont: string | undefined,
 ): readonly (readonly [AppearanceId, string])[] {
   const changes: [AppearanceId, string][] = choice.startsWith(INSTALLED)
     ? [
@@ -368,7 +411,7 @@ export function chooseFont(
         [row.id, "custom"],
       ]
     : [[row.id, choice]];
-  const weights = weightsOf(row, choice, fonts);
+  const weights = weightsOf(row, choice, fonts, themeFont);
   if (row.weightId !== undefined && weights !== undefined) {
     const current = Number(values[row.weightId]);
     const nearest = weights.reduce((best, weight) =>

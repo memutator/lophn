@@ -5,6 +5,7 @@ import { loadThemes, type Themes } from "@lophn/ui";
 
 import {
   type AppearanceApi,
+  LINUX_GLASS_SETTING_KEY,
   THEMES_SETTING_KEY,
 } from "../../../../ipc/appearance.ts";
 import type { CoreSource } from "../../connection/connection.ts";
@@ -32,6 +33,7 @@ export const APPEARANCE_KEYS: readonly string[] = [
   ...CUSTOM_IDS.map(settingKeyOf),
   ...WEIGHT_IDS.map(settingKeyOf),
   THEMES_SETTING_KEY,
+  LINUX_GLASS_SETTING_KEY,
 ];
 
 /** key마다의 지금 값에서 화면 값. 모르는 값은 기본값이다. */
@@ -88,5 +90,15 @@ export function coreAppearanceSource(
     fonts: () => installedFonts(queryFonts),
 
     openThemesFolder: () => appearance?.openThemesFolder(),
+
+    ...(appearance === undefined
+      ? {}
+      : {
+          windowMaterial: () => appearance.windowMaterial(),
+          onWindowMaterialChanged: (listener) =>
+            appearance.onWindowMaterialChanged(listener),
+          setLinuxGlass: (enabled) =>
+            chooseSetting(core, LINUX_GLASS_SETTING_KEY, enabled),
+        }),
   };
 }

@@ -9,7 +9,7 @@
   height: var(--window-top-bar);
   padding: var(--space-0) var(--space-5);
   border-bottom: var(--border-width) solid var(--color-border-base);
-  background: var(--color-surface-base);
+  background: var(--window-canvas, var(--color-surface-base));
   -webkit-app-region: drag;
   app-region: drag;
 }

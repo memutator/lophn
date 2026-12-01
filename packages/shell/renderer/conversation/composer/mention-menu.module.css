@@ -5,7 +5,8 @@
   max-height: calc(var(--menu-row) * 10);
   padding: var(--space-1);
   border-radius: var(--radius-md);
-  background: var(--floating-surface);
+  background: var(--surface-floating, var(--floating-surface));
+  backdrop-filter: var(--surface-floating-backdrop, none);
   box-shadow: var(--shadow-popover);
   color: var(--color-text-primary);
   font-family: var(--font-sans);

@@ -4,7 +4,10 @@ import { flatten, renderCss } from "../../../design/flatten.ts";
 
 // scroll 막대는 page가 고르는 것이 아니라 lophn 모양이라 kit을 쓰지 않는 page에도 넣는다. `design/base.css`의 같은
 // 규칙 사본이다: base.css를 통째로 넣으면 body 배경·글꼴 file까지 와서 page와 부딪치고, shell main은 CSS file을 읽지 못한다.
-const SCROLLBAR_CSS = `
+const ARTIFACT_SURFACE_CSS = `
+body {
+  text-shadow: var(--theme-text-glow, none);
+}
 ::-webkit-scrollbar {
   width: var(--space-4);
   height: var(--space-4);
@@ -27,5 +30,5 @@ const SCROLLBAR_CSS = `
 `;
 
 export function artifactDocumentCss(appearance: string): string {
-  return renderCss(flatten()) + SCROLLBAR_CSS + appearance;
+  return renderCss(flatten()) + ARTIFACT_SURFACE_CSS + appearance;
 }

@@ -25,7 +25,11 @@ import {
   useState,
 } from "react";
 import { settingsList } from "../../../../../protocol/config/file.ts";
-import { THEMES_SETTING_KEY } from "../../../../ipc/appearance.ts";
+import {
+  LINUX_GLASS_SETTING_KEY,
+  THEMES_SETTING_KEY,
+  type WindowMaterialStatus,
+} from "../../../../ipc/appearance.ts";
 import { useCoreRead } from "../../connection/core-read.ts";
 import { effectiveOf, folderOf } from "../declared.ts";
 import { NamedControl } from "../general/named-control.tsx";
@@ -45,7 +49,9 @@ import {
   fontChoiceOf,
   fontChoices,
   missingFontOf,
+  missingThemeFont,
   themeChoices,
+  themeFontOf,
   themeProblemsOf,
   weightsOf,
 } from "./model.ts";
@@ -99,6 +105,28 @@ export function AppearancePanel({ source }: AppearancePanelProps) {
     keys: [...APPEARANCE_KEYS],
   });
   const [failed, setFailed] = useState(false);
+  const [material, setMaterial] = useState<WindowMaterialStatus>();
+  const [pendingGlass, setPendingGlass] = useState<boolean>();
+  useEffect(() => {
+    let live = true;
+    let updated = false;
+    const unsubscribe = source.onWindowMaterialChanged?.((next) => {
+      updated = true;
+      if (live) setMaterial(next);
+    });
+    void source.windowMaterial?.().then(
+      (initial) => {
+        if (live && !updated) setMaterial(initial);
+      },
+      () => {
+        if (live && !updated) setMaterial(undefined);
+      },
+    );
+    return () => {
+      live = false;
+      unsubscribe?.();
+    };
+  }, [source]);
   const { prefs, set: setPrefs } = useShellPrefs();
   // 설치된 글꼴. 읽기 전에는 null이고, 빈 목록이면 글꼴 칸을 열 때(사람이 누른 때) 다시 읽는다.
   const [fonts, setFonts] = useState<readonly InstalledFont[] | null>(null);
@@ -108,16 +136,15 @@ export function AppearancePanel({ source }: AppearancePanelProps) {
   useEffect(loadFonts, [loadFonts]);
 
   // 읽은 값과 고를 수 있는 theme. theme file이 바뀌면 설정이 바뀐 것이라 값과 같이 다시 읽힌다.
-  const read = useMemo(
-    () =>
-      loaded.state === "ready"
-        ? {
-            values: appearanceValuesOf(effectiveOf(loaded.value)),
-            themes: themesOf(folderOf(loaded.value, THEMES_SETTING_KEY)),
-          }
-        : null,
-    [loaded],
-  );
+  const read = useMemo(() => {
+    if (loaded.state !== "ready") return null;
+    const effective = effectiveOf(loaded.value);
+    return {
+      values: appearanceValuesOf(effective),
+      themes: themesOf(folderOf(loaded.value, THEMES_SETTING_KEY)),
+      linuxGlass: effective.get(LINUX_GLASS_SETTING_KEY) === true,
+    };
+  }, [loaded]);
   // 고른 값은 저장이 끝나기 전에도 바로 보인다. 여러 줄을 차례로 쓰는 동안 온 읽기는 아직 쓰지 않은 줄이 옛 값이라
   // 고른 값을 지우지 않는다. 다 쓴 뒤 온 읽기에는 쓴 값이 들어 있다.
   const [picked, setPicked] = useState<Partial<AppearanceValues>>({});
@@ -133,6 +160,13 @@ export function AppearancePanel({ source }: AppearancePanelProps) {
     if (values !== null) applyAppearance(values);
   }, [values]);
   const themes = read?.themes ?? null;
+  const effectiveMode =
+    values?.mode === "light" || values?.mode === "dark"
+      ? values.mode
+      : (material?.mode ??
+        (globalThis.matchMedia?.("(prefers-color-scheme: dark)").matches
+          ? "dark"
+          : "light"));
 
   async function choose(
     changes: readonly (readonly [AppearanceId, string])[],
@@ -153,6 +187,21 @@ export function AppearancePanel({ source }: AppearancePanelProps) {
     setPicked({});
     reload();
   }
+
+  async function chooseLinuxGlass(enabled: boolean): Promise<void> {
+    if (source.setLinuxGlass === undefined) return;
+    setFailed(false);
+    setPendingGlass(enabled);
+    const result = await source.setLinuxGlass(enabled);
+    if (!result.ok) {
+      setFailed(true);
+      setPendingGlass(undefined);
+    }
+    reload();
+  }
+  useEffect(() => {
+    if (read?.linuxGlass === pendingGlass) setPendingGlass(undefined);
+  }, [read, pendingGlass]);
 
   if (loaded.state === "failed") {
     return (
@@ -190,6 +239,12 @@ export function AppearancePanel({ source }: AppearancePanelProps) {
                               row={row}
                               values={values}
                               fonts={fonts}
+                              themeFont={themeFontOf(
+                                row,
+                                values,
+                                themes,
+                                effectiveMode,
+                              )}
                               provide={provide}
                               onOpen={() => {
                                 if (fonts === null || fonts.length === 0) {
@@ -203,6 +258,11 @@ export function AppearancePanel({ source }: AppearancePanelProps) {
                               row={row}
                               values={values}
                               themes={themes}
+                              material={
+                                material?.mode === row.mode
+                                  ? material
+                                  : undefined
+                              }
                               provide={provide}
                               onChoose={(value) =>
                                 void choose([[row.id, value]])
@@ -250,6 +310,37 @@ export function AppearancePanel({ source }: AppearancePanelProps) {
                   </NamedControl>
                 </li>
               ))}
+          {read !== null &&
+          material?.platform === "linux" &&
+          source.setLinuxGlass !== undefined ? (
+            <li className={styles.line} data-appearance-row="linux-glass">
+              <div className={styles.lineMain}>
+                <span className={styles.lineName}>
+                  {t("settings.label.linux-glass")}
+                </span>
+                <span className={styles.lineHelp}>
+                  {t("settings.appearance.linux-glass-help")}
+                </span>
+                {material.restartRequired ? (
+                  <span className={styles.lineHelp} role="status">
+                    {t("settings.appearance.linux-glass-restart")}
+                  </span>
+                ) : null}
+              </div>
+              <div className={styles.endSlot}>
+                <Switch
+                  label={t(
+                    (pendingGlass ?? read.linuxGlass)
+                      ? "settings.label.value-on"
+                      : "settings.label.value-off",
+                  )}
+                  checked={pendingGlass ?? read.linuxGlass}
+                  disabled={pendingGlass !== undefined}
+                  onCheckedChange={(enabled) => void chooseLinuxGlass(enabled)}
+                />
+              </div>
+            </li>
+          ) : null}
           {values === null ? null : (
             <li className={styles.line} data-appearance-row="themes-folder">
               <div className={styles.lineMain}>
@@ -326,6 +417,7 @@ function FontControl({
   row,
   values,
   fonts,
+  themeFont,
   provide,
   onOpen,
   onChoose,
@@ -334,6 +426,7 @@ function FontControl({
   readonly row: AppearanceRow;
   readonly values: AppearanceValues;
   readonly fonts: readonly InstalledFont[] | null;
+  readonly themeFont: string | undefined;
   readonly provide: (control: ReactNode) => ReactNode;
   readonly onOpen: () => void;
   readonly onChoose: (
@@ -341,8 +434,11 @@ function FontControl({
   ) => void;
 }) {
   const choice = fontChoiceOf(row, values);
-  const weights = weightsOf(row, choice, fonts);
-  const missing = missingFontOf(row, values, fonts);
+  const weights = weightsOf(row, choice, fonts, themeFont);
+  const missing =
+    choice === "theme"
+      ? missingThemeFont(themeFont, fonts)
+      : missingFontOf(row, values, fonts);
   return (
     <>
       <div className={styles.fontControl}>
@@ -362,7 +458,7 @@ function FontControl({
               value={choice}
               onOpenChange={(open) => open && onOpen()}
               onValueChange={(next) =>
-                onChoose(chooseFont(row, values, next, fonts))
+                onChoose(chooseFont(row, values, next, fonts, themeFont))
               }
             />,
           )}
@@ -402,6 +498,10 @@ function problemText(problem: ThemeProblem): string {
       return t("settings.appearance.theme-problem-bad-shape", {
         field: problem.field,
       });
+    case "bad_font":
+      return t("settings.appearance.theme-problem-bad-font", {
+        field: problem.field,
+      });
     case "contrast":
       return t("settings.appearance.theme-problem-contrast", {
         foreground: problem.foreground,
@@ -417,12 +517,14 @@ function ThemeControl({
   row,
   values,
   themes,
+  material,
   provide,
   onChoose,
 }: {
   readonly row: AppearanceRow;
   readonly values: AppearanceValues;
   readonly themes: Themes | null;
+  readonly material: WindowMaterialStatus | undefined;
   readonly provide: (control: ReactNode) => ReactNode;
   readonly onChoose: (value: string) => void;
 }) {
@@ -452,6 +554,15 @@ function ThemeControl({
       {shaped ? (
         <p className={styles.lineHelp} data-theme-shape="">
           {t("settings.appearance.theme-shape")}
+        </p>
+      ) : null}
+      {material?.glass === "wallpaper" ? (
+        <p className={styles.lineHelp} role="status">
+          {t("settings.appearance.glass-wallpaper")}
+        </p>
+      ) : material?.glass === "compositor" ? (
+        <p className={styles.lineHelp} role="status">
+          {t("settings.appearance.glass-compositor")}
         </p>
       ) : null}
       {missing === undefined ? null : (

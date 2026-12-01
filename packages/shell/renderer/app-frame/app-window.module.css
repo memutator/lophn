@@ -6,7 +6,16 @@
   flex-direction: column;
   min-width: var(--space-0);
   overflow: hidden;
-  background: var(--color-surface-base);
+  background-color: var(--window-surface, var(--surface-card));
+  background-image: var(--theme-texture-card, none),
+    var(--theme-texture-window, none),
+    var(--surface-card-fill, none),
+    var(--window-wallpaper);
+  background-position: left top, left top, center, center, center;
+  background-size: auto, auto, cover, cover, cover;
+  background-repeat: repeat, repeat, no-repeat, no-repeat, no-repeat;
+  background-blend-mode: var(--theme-texture-blend, normal),
+    var(--theme-texture-blend, normal), normal, normal, normal;
 }
 
 /* 창 전체를 쓰므로 앱 화면 모서리는 각지다(webview-host.module.css). */

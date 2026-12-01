@@ -1,5 +1,5 @@
 id: theme-style
-version: 0.23.260
+version: 0.23.261
 title: theme을 표면별 모양과 desktop 창 재질까지 넓힌다
 modules: [packages/design, packages/design/native, packages/sdk, packages/core/apps, packages/core/config, packages/core/main, packages/core/agent-workspaces, packages/protocol, packages/shell/main, packages/shell/renderer, packages/shell/ipc, packages/shell/preload, tools]
 platform_note: none

@@ -255,7 +255,7 @@
   --window-close-hover: #c42b1c;
   --window-close-text: #ffffff;
   --window-wallpaper: none;
-  --window-surface: var(--color-surface-shell);
+  --window-surface: initial;
   --window-canvas: initial;
   --file-icon-text: #4c4f69;
   --file-icon-blue: #1e66f5;

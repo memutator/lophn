@@ -664,7 +664,7 @@
         "dark": "#ffffff"
       },
       "wallpaper": "none",
-      "surface": "var(--color-surface-shell)",
+      "surface": "initial",
       "canvas": "initial"
     },
     "fileIcon": {

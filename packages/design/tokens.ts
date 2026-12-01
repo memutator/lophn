@@ -331,7 +331,7 @@ export const tokens = {
     closeText: { light: "#ffffff", dark: "#ffffff" },
     // 창 바탕 그림(theme의 wallpaper). surface.shell 색 위에 깔린다.
     wallpaper: "none",
-    surface: "var(--color-surface-shell)",
+    surface: "initial",
     canvas: "initial",
   },
   // 파일 아이콘 색. light는 Catppuccin Latte, dark는 Macchiato다.

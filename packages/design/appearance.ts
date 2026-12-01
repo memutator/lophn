@@ -1,8 +1,4 @@
-// 사람이 고른 appearance를 token을 덮어쓰는 CSS로 만든다. 순수 함수라서 main(모든 문서에 insertCSS),
-// gallery, test가 같은 규칙을 쓴다. 값 검사도 여기 있다: Custom 글꼴 이름은 CSS 문자열 안에 들어가므로
-// 글자·숫자·공백·`-`·`_`만 받는다. 그 밖의 글자는 따옴표·괄호·세미콜론을 열 수 없는 것만 남기려는 경계다.
-// 색 값은 hex 형식만 CSS에 쓴다(theme file에서 온 값도 같다). theme의 모양 값은 범위 안의 수와 hex, 창 바탕 그림은
-// main이 넘긴 themes 폴더 그림의 `lophn-shell://desktop/themes/` 주소만 쓴다.
+// The same CSS generator is used by main, the gallery, and tests so every document shares pane and theme styles.
 import { isHex6, isHexColor } from "./color.ts";
 import { flatten, tokenVar } from "./flatten.ts";
 import {
@@ -11,29 +7,39 @@ import {
   type TokenOverride,
 } from "./presets.ts";
 import {
+  isFontName,
+  type ThemeFonts,
+  themeShapeVars,
+  type WallpaperImages,
+} from "./theme-style.ts";
+import {
   accentColors,
   BUILT_IN_THEMES,
   type ColorTheme,
   DEFAULT_COLORS,
   DEFAULT_THEMES,
-  inRange,
-  isImageFile,
   isThemeId,
   type Mode,
   pickTheme,
-  SHAPE_LIMITS,
   THEME_PATHS,
-  type ThemeShape,
 } from "./themes.ts";
 import { tokens } from "./tokens.ts";
+
+export type { WallpaperImages } from "./theme-style.ts";
+export { isFontName, isWallpaperUrl } from "./theme-style.ts";
 
 export const MODES = ["light", "dark", "system"] as const;
 /** accent 값이 이것이면 theme에 적힌 accent를 쓴다. 아니면 `#rrggbb`다. */
 export const ACCENT_FROM_THEME = "theme";
-export const FONTS = ["pretendard", "system", "custom"] as const;
-export const CODE_FONTS = ["jetbrains-mono", "system", "custom"] as const;
+export const FONTS = ["theme", "pretendard", "system", "custom"] as const;
+export const CODE_FONTS = [
+  "theme",
+  "jetbrains-mono",
+  "system",
+  "custom",
+] as const;
 /** ui는 UI 글꼴(`font`)을 따른다. */
-export const READING_FONTS = ["ui", "serif", "custom"] as const;
+export const READING_FONTS = ["theme", "ui", "serif", "custom"] as const;
 /** 글꼴마다 고르는 본문 굵기(CSS font-weight). 강조·제목 굵기는 바뀌지 않는다. */
 export const FONT_WEIGHTS = [
   "100",
@@ -87,25 +93,18 @@ export const APPEARANCE_DEFAULTS: Appearance = {
   light_theme: DEFAULT_THEMES.light,
   dark_theme: DEFAULT_THEMES.dark,
   accent: ACCENT_FROM_THEME,
-  font: "pretendard",
+  font: "theme",
   font_custom: "",
   font_weight: "400",
-  code_font: "jetbrains-mono",
+  code_font: "theme",
   code_font_custom: "",
   code_font_weight: "400",
-  reading_font: "ui",
+  reading_font: "theme",
   reading_font_custom: "",
   reading_font_weight: "400",
   text_size: "default",
   density: "comfortable",
 };
-
-const FONT_NAME = /^[\p{L}\p{N} _-]{1,64}$/u;
-
-/** Custom 글꼴 이름으로 쓸 수 있는가. 비어 있으면 아니다. */
-export function isFontName(name: string): boolean {
-  return FONT_NAME.test(name);
-}
 
 function oneOf<T extends string>(
   list: readonly T[],
@@ -172,46 +171,61 @@ export function parseAppearance(input: unknown): Appearance | undefined {
   };
 }
 
-function fontOverride(a: Appearance): TokenOverride {
+function fontVars(
+  a: Appearance,
+  selected: ThemeFonts | undefined,
+): Record<string, string> {
+  const uiName =
+    a.font === "theme"
+      ? selected?.ui
+      : a.font === "custom"
+        ? a.font_custom
+        : undefined;
+  const codeName =
+    a.code_font === "theme"
+      ? selected?.code
+      : a.code_font === "custom"
+        ? a.code_font_custom
+        : undefined;
+  const readingName =
+    a.reading_font === "theme"
+      ? selected?.reading
+      : a.reading_font === "custom"
+        ? a.reading_font_custom
+        : undefined;
   const sans =
     a.font === "system"
       ? fontStacks.sans.system
-      : a.font === "custom" && isFontName(a.font_custom)
-        ? fontStacks.sans.custom(a.font_custom)
-        : undefined;
+      : isFontName(uiName)
+        ? fontStacks.sans.custom(uiName)
+        : tokens.font.sans;
   const mono =
     a.code_font === "system"
       ? fontStacks.mono.system
-      : a.code_font === "custom" && isFontName(a.code_font_custom)
-        ? fontStacks.mono.custom(a.code_font_custom)
-        : undefined;
-  // ui나 이름이 틀린 custom은 UI 글꼴을 따른다.
+      : isFontName(codeName)
+        ? fontStacks.mono.custom(codeName)
+        : tokens.font.mono;
   const reading =
     a.reading_font === "serif"
       ? fontStacks.reading.serif
-      : a.reading_font === "custom" && isFontName(a.reading_font_custom)
-        ? fontStacks.reading.custom(a.reading_font_custom)
+      : isFontName(readingName)
+        ? fontStacks.reading.custom(readingName)
         : sans;
-  // ui인 읽기 글꼴은 굵기도 UI 글꼴을 따른다.
-  const readingWeight =
-    a.reading_font === "ui" ? a.font_weight : a.reading_font_weight;
-  const d = APPEARANCE_DEFAULTS;
-  const weight = {
-    ...(a.font_weight === d.font_weight ? {} : { regular: a.font_weight }),
-    ...(a.code_font_weight === d.code_font_weight
-      ? {}
-      : { mono: a.code_font_weight }),
-    ...(readingWeight === d.reading_font_weight
-      ? {}
-      : { reading: readingWeight }),
-  };
+  const followsUi =
+    a.reading_font === "ui" ||
+    (a.reading_font === "theme" && !isFontName(readingName));
   return {
-    font: {
-      ...(sans === undefined ? {} : { sans }),
-      ...(mono === undefined ? {} : { mono }),
-      ...(reading === undefined ? {} : { reading }),
-      ...(Object.keys(weight).length === 0 ? {} : { weight }),
-    },
+    "--font-sans": sans,
+    "--font-mono": mono,
+    "--font-reading": reading,
+    "--font-weight-regular":
+      oneOf(FONT_WEIGHTS, a.font_weight) ?? APPEARANCE_DEFAULTS.font_weight,
+    "--font-weight-mono":
+      oneOf(FONT_WEIGHTS, a.code_font_weight) ??
+      APPEARANCE_DEFAULTS.code_font_weight,
+    "--font-weight-reading":
+      oneOf(FONT_WEIGHTS, followsUi ? a.font_weight : a.reading_font_weight) ??
+      APPEARANCE_DEFAULTS.reading_font_weight,
   };
 }
 
@@ -234,116 +248,38 @@ export function modeColors(
   themes: readonly ColorTheme[] = BUILT_IN_THEMES,
 ): Record<string, string> {
   const theme = modeTheme(a, mode, themes);
+  return colorsWithAccent(theme, a.accent);
+}
+
+function colorsWithAccent(
+  theme: ColorTheme,
+  accent: string,
+): Record<string, string> {
   return {
     ...theme.colors,
-    ...(a.accent === ACCENT_FROM_THEME
-      ? {}
-      : accentColors(a.accent, theme.colors, mode)),
+    ...(isHex6(accent) ? accentColors(accent, theme.colors, theme.mode) : {}),
   };
 }
 
-/** 창 바탕 그림 file 이름 → shell 문서가 읽는 그림 주소. 없거나 쓸 수 없으면 undefined다. main만 file을 본다. */
-export type WallpaperImages = (file: string) => string | undefined;
-
-// 글자가 percent-encoding한 이름과 숫자뿐이라 따옴표나 괄호를 열 수 없다.
-const WALLPAPER_URL =
-  /^lophn-shell:\/\/desktop\/themes\/[A-Za-z0-9_.%-]+\?v=[0-9]+-[0-9]+$/;
-
-/** 창 바탕 그림으로 CSS에 넣는 값인가. */
-export function isWallpaperUrl(value: unknown): value is string {
-  return typeof value === "string" && WALLPAPER_URL.test(value);
-}
-
-const RADIUS_STEPS = ["xs", "sm", "md", "lg", "xl"] as const;
-const px = (value: string) => Number.parseFloat(value);
-
-// 바탕 층: 그림이 위, gradient가 아래다. 둘 다 없으면 none.
-function wallpaperValue(
-  wallpaper: ThemeShape["wallpaper"],
-  images: WallpaperImages | undefined,
-): string {
-  const layers: string[] = [];
-  const image =
-    wallpaper?.image !== undefined && isImageFile(wallpaper.image)
-      ? images?.(wallpaper.image)
-      : undefined;
-  if (isWallpaperUrl(image)) layers.push(`url("${image}")`);
-  const gradient = wallpaper?.gradient;
-  if (
-    gradient !== undefined &&
-    gradient.length >= SHAPE_LIMITS.gradient.min &&
-    gradient.length <= SHAPE_LIMITS.gradient.max &&
-    gradient.every(isHexColor)
-  ) {
-    const angle = inRange(wallpaper?.angle, SHAPE_LIMITS.angle)
-      ? wallpaper.angle
-      : 180;
-    layers.push(`linear-gradient(${angle}deg, ${gradient.join(", ")})`);
-  }
-  return layers.length === 0 ? tokens.window.wallpaper : layers.join(", ");
-}
-
-// 한 모드의 모양 변수 전부. 칸이 없거나 범위 밖이면 token의 기본 값이다.
-function shapeVars(
-  shape: ThemeShape,
-  mode: Mode,
-  images: WallpaperImages | undefined,
-): Record<string, string> {
-  const vars: Record<string, string> = {};
-  for (const step of RADIUS_STEPS) {
-    vars[`--radius-${step}`] = inRange(shape.radius, SHAPE_LIMITS.radius)
-      ? `${Math.round(px(tokens.radius[step]) * shape.radius)}px`
-      : tokens.radius[step];
-  }
-  vars["--surface-opacity"] = inRange(shape.opacity, SHAPE_LIMITS.opacity)
-    ? String(shape.opacity)
-    : tokens.surface.opacity;
-  vars["--surface-backdrop"] =
-    inRange(shape.blur, SHAPE_LIMITS.blur) && shape.blur > 0
-      ? `blur(${shape.blur}px)`
-      : tokens.surface.backdrop;
-  const glowColor =
-    shape.glow !== undefined &&
-    isHexColor(shape.glow.color) &&
-    inRange(shape.glow.size, SHAPE_LIMITS.glow)
-      ? shape.glow.color
-      : undefined;
-  const glow =
-    glowColor !== undefined
-      ? shape.glow!.size > 0
-        ? `0 0 0 1px ${glowColor}, 0 0 ${shape.glow!.size}px ${glowColor}`
-        : `0 0 0 1px ${glowColor}`
-      : undefined;
-  vars["--surface-edge"] = glowColor ?? tokens.surface.edge;
-  vars["--shadow-card"] = glow ?? tokens.shadow.card;
-  const tint = isHexColor(shape.shadow) ? shape.shadow : undefined;
-  const drops = { popover: "0 4px 16px", dialog: "0 16px 48px" } as const;
-  for (const kind of ["popover", "dialog"] as const) {
-    const base =
-      tint === undefined
-        ? tokens.shadow[kind][mode]
-        : `${drops[kind]} ${tint}, 0 0 0 1px var(--color-border-subtle)`;
-    vars[`--shadow-${kind}`] = glow === undefined ? base : `${base}, ${glow}`;
-  }
-  vars["--window-wallpaper"] = wallpaperValue(shape.wallpaper, images);
-  return vars;
-}
-
-// 한 모드에서 theme이 정하는 변수(색과 모양). hex가 아닌 색은 어디서 왔든 쓰지 않고 기본 색을 둔다.
 function modeVars(
-  colors: Record<string, string>,
-  shape: ThemeShape,
-  mode: Mode,
+  a: Appearance,
+  theme: ColorTheme,
   images: WallpaperImages | undefined,
 ): Record<string, string> {
+  const { mode, shape, fonts } = theme;
+  const withAccent = colorsWithAccent(theme, a.accent);
   const vars: Record<string, string> = {};
   for (const path of THEME_PATHS) {
-    const color = colors[path];
+    const color = withAccent[path];
     vars[tokenVar(path.split("."))] = isHexColor(color)
       ? color
       : DEFAULT_COLORS[mode][path]!;
   }
-  return { ...vars, ...shapeVars(shape, mode, images) };
+  return {
+    ...vars,
+    ...themeShapeVars(shape, mode, images, a.accent === ACCENT_FROM_THEME),
+    ...fontVars(a, fonts),
+  };
 }
 
 /**
@@ -362,26 +298,23 @@ export function appearanceCss(
   const parts: TokenOverride[] = [
     appearancePresets.textSize[a.text_size],
     appearancePresets.density[a.density],
-    fontOverride(a),
   ];
   const merged = new Map<string, string>();
   for (const part of parts) {
     for (const token of flatten(part)) merged.set(token.name, token.light);
   }
-  const light = modeVars(
-    modeColors(a, "light", themes),
-    modeTheme(a, "light", themes).shape,
-    "light",
-    images,
+  const light = modeVars(a, modeTheme(a, "light", themes), images);
+  const dark = modeVars(a, modeTheme(a, "dark", themes), images);
+  const lightDefault = modeVars(
+    APPEARANCE_DEFAULTS,
+    modeTheme(APPEARANCE_DEFAULTS, "light", BUILT_IN_THEMES),
+    undefined,
   );
-  const dark = modeVars(
-    modeColors(a, "dark", themes),
-    modeTheme(a, "dark", themes).shape,
-    "dark",
-    images,
+  const darkDefault = modeVars(
+    APPEARANCE_DEFAULTS,
+    modeTheme(APPEARANCE_DEFAULTS, "dark", BUILT_IN_THEMES),
+    undefined,
   );
-  const lightDefault = modeVars(DEFAULT_COLORS.light, {}, "light", undefined);
-  const darkDefault = modeVars(DEFAULT_COLORS.dark, {}, "dark", undefined);
   const changed = Object.keys(light).filter(
     (name) =>
       light[name] !== lightDefault[name] || dark[name] !== darkDefault[name],
@@ -391,6 +324,12 @@ export function appearanceCss(
     ...[...merged].map(([name, value]) => `  ${name}: ${value};`),
   ];
   const darkLines = changed.map((name) => `  ${name}: ${dark[name]};`);
+  const reducedTransparency = [
+    "--surface-opacity",
+    "--surface-backdrop",
+    "--surface-floating",
+    "--surface-floating-backdrop",
+  ].filter((name) => changed.includes(name));
   return [
     ...(base.length ? ["html:root {", ...base, "}"] : []),
     ...(darkLines.length
@@ -401,6 +340,17 @@ export function appearanceCss(
           "@media (prefers-color-scheme: dark) {",
           '  html:root:not([data-theme="light"]) {',
           ...darkLines.map((line) => `  ${line}`),
+          "  }",
+          "}",
+        ]
+      : []),
+    ...(reducedTransparency.length
+      ? [
+          "@media (prefers-reduced-transparency: reduce) {",
+          '  html:root, html:root:not([data-theme="light"]) {',
+          ...reducedTransparency.map(
+            (name) => `    ${name}: ${lightDefault[name]};`,
+          ),
           "  }",
           "}",
         ]

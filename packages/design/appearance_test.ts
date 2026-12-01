@@ -8,7 +8,14 @@ import {
   modeColors,
   parseAppearance,
 } from "./appearance.ts";
-import { BUILT_IN_THEMES, contrastProblems, loadThemes } from "./themes.ts";
+import { contrast } from "./color.ts";
+import {
+  BUILT_IN_THEMES,
+  type ColorTheme,
+  contrastProblems,
+  loadThemes,
+  pickTheme,
+} from "./themes.ts";
 
 // Custom 글꼴 이름은 모든 문서(앱 view 포함)에 넣는 CSS 안으로 들어간다. 그 문자열이 따옴표나 규칙을 열 수 없어야 한다.
 const DANGEROUS = [
@@ -127,21 +134,34 @@ test("theme file의 값은 hex 색만 CSS에 들어간다", () => {
   }
 });
 
-// theme의 모양 값도 모든 문서의 CSS가 된다. 범위 안의 수, hex, base64 그림 data URL 말고는 들어가지 않는다. main은
-// parser를 거치지 않은 값도 CSS를 쓰는 자리에서 다시 본다.
+// theme file의 shape와 font는 앱 guest에도 들어가므로 파서를 거치지 않은 값도 CSS를 쓰는 자리에서 다시 검사한다.
 test("theme의 모양 값은 범위 안의 수, hex, 그림 주소만 CSS에 들어간다", () => {
   const evil = '"); } body { display: none } /*';
+  const shadow = { x: 0, y: 0, blur: 4, spread: 0, color: "#ffffff80" };
   const { list } = loadThemes([
     {
       id: "evil-shape",
       text: JSON.stringify({
         mode: "dark",
+        fonts: { ui: evil },
         shape: {
           radius: "0; } body { display: none",
           opacity: 0.1,
           blur: 1e9,
-          shadow: evil,
-          glow: { color: "#00e5ff", size: "12px)" },
+          elevation: {
+            card: [{ ...shadow, x: "0; }" }],
+            raised: [{ ...shadow, color: evil }],
+          },
+          border: { floating: { width: 4, top: evil } },
+          fill: { ink: { gradient: [evil, "#000000"] } },
+          texture: {
+            image: "../secret.png",
+            opacity: 1,
+            blend: "multiply",
+            target: "card",
+          },
+          text: { color: "#ffffff", blur: "4px; }" },
+          window: { material: "glass", tint: 3 },
           wallpaper: { image: "../secret.png", gradient: ["#000000", evil] },
           css: "body { display: none }",
         },
@@ -153,7 +173,13 @@ test("theme의 모양 값은 범위 안의 수, hex, 그림 주소만 CSS에 들
         mode: "light",
         shape: {
           radius: 0.5,
-          glow: { color: "#ffffff80", size: 4 },
+          elevation: { card: [shadow] },
+          texture: {
+            image: "grain.png",
+            opacity: 0.5,
+            blend: "soft-light",
+            target: "card",
+          },
           wallpaper: { image: "bg.png", gradient: ["#112233", "#445566"] },
         },
       }),
@@ -161,28 +187,53 @@ test("theme의 모양 값은 범위 안의 수, hex, 그림 주소만 CSS에 들
   ]);
   const evilTheme = list.find((theme) => theme.id === "evil-shape")!;
   assert.deepStrictEqual(
-    evilTheme.problems.map(
-      (problem) => problem.kind === "bad_shape" && problem.field,
+    evilTheme.problems.flatMap((problem) =>
+      problem.kind === "bad_shape" || problem.kind === "bad_font"
+        ? [problem.field]
+        : [],
     ),
-    ["radius", "opacity", "blur", "shadow", "glow", "wallpaper", "css"],
+    [
+      "radius",
+      "opacity",
+      "blur",
+      "elevation.card",
+      "elevation.raised",
+      "border.floating",
+      "fill.ink",
+      "texture",
+      "text",
+      "window",
+      "wallpaper",
+      "css",
+      "ui",
+    ],
   );
   const raw = {
     ...BUILT_IN_THEMES.find((theme) => theme.id === "warm-light")!,
     id: "raw",
     builtIn: false,
+    fonts: { ui: evil },
     // parser를 지나지 않은 값(main이 받은 사본이 낡았거나 손으로 만든 theme).
     shape: {
       radius: Number.NaN,
       blur: 12,
-      shadow: evil,
-      glow: { color: evil, size: 4 },
+      elevation: { card: [{ ...shadow, color: evil }] },
+      border: { card: { width: 2, left: evil } },
+      fill: { card: { gradient: ["#ffffff", evil] } },
+      texture: {
+        image: "grain.png",
+        opacity: 0.5,
+        blend: evil,
+        target: "card" as const,
+      },
       wallpaper: { image: "x.png", gradient: [evil, "#000000"] },
     },
+  } as unknown as ColorTheme;
+  const images = (file: string) => {
+    if (file === "bg.png" || file === "grain.png")
+      return `lophn-shell://desktop/themes/${file}?v=1700000000000-68`;
+    return evil;
   };
-  const images = (file: string) =>
-    file === "bg.png"
-      ? "lophn-shell://desktop/themes/bg.png?v=1700000000000-68"
-      : evil;
   for (const appearance of [
     {
       ...APPEARANCE_DEFAULTS,
@@ -210,6 +261,16 @@ test("theme의 모양 값은 범위 안의 수, hex, 그림 주소만 CSS에 들
     images,
   );
   assert.ok(good.includes("--radius-md: 5px;"), good);
+  assert.match(
+    good,
+    /--theme-texture-card: -webkit-cross-fade\(url\("lophn-shell:\/\/desktop\/themes\/grain\.png/,
+  );
+  const unrequested = appearanceCss(
+    { ...APPEARANCE_DEFAULTS, light_theme: "good-shape" },
+    list,
+    () => "lophn-shell://desktop/themes/other.png?v=1700000000000-68",
+  );
+  assert.ok(!unrequested.includes("other.png"));
   assert.ok(
     good.includes(
       '--window-wallpaper: url("lophn-shell://desktop/themes/bg.png?v=1700000000000-68"), linear-gradient(180deg, #112233, #445566);',
@@ -226,9 +287,12 @@ test("한 모드에서만 바꾼 theme 값은 다른 모드로 새지 않는다"
       id: "soft-light",
       text: JSON.stringify({
         mode: "light",
+        fonts: { ui: "Fira Sans" },
         shape: {
           radius: 1.25,
-          glow: { color: "#ffffffb3", size: 0 },
+          elevation: {
+            card: [{ x: 0, y: 0, blur: 0, spread: 1, color: "#ffffffb3" }],
+          },
           wallpaper: { gradient: ["#f6d5e9", "#d7defa"] },
         },
       }),
@@ -242,6 +306,9 @@ test("한 모드에서만 바꾼 theme 값은 다른 모드로 새지 않는다"
   assert.ok(darkOf("soft-light").includes("--radius-lg: 14px;"));
   assert.ok(darkOf("soft-light").includes("--surface-edge: transparent;"));
   assert.ok(darkOf("soft-light").includes("--window-wallpaper: none;"));
+  assert.ok(
+    darkOf("soft-light").includes('--font-sans: "Pretendard Variable",'),
+  );
   const neon = appearanceCss({ ...APPEARANCE_DEFAULTS, dark_theme: "neon" });
   assert.ok(neon.includes("--surface-edge: #00e5ff66;"), neon);
   assert.equal(appearanceCss(APPEARANCE_DEFAULTS), "");
@@ -261,6 +328,20 @@ test("내장 theme과 고른 accent로 만든 색은 대비 기준을 지킨다"
   ];
   for (const theme of BUILT_IN_THEMES) {
     assert.deepStrictEqual(contrastProblems(theme.colors), [], theme.id);
+    for (const color of theme.shape.fill?.card?.gradient ?? []) {
+      for (const text of ["primary", "secondary", "muted"]) {
+        assert.ok(
+          contrast(color, theme.colors[`color.text.${text}`]!) >= 4.5,
+          theme.id,
+        );
+      }
+    }
+    for (const color of theme.shape.fill?.ink?.gradient ?? []) {
+      assert.ok(
+        contrast(color, theme.colors["color.ink.text"]!) >= 4.5,
+        theme.id,
+      );
+    }
     for (const accent of seeds) {
       const appearance = {
         ...APPEARANCE_DEFAULTS,
@@ -275,4 +356,26 @@ test("내장 theme과 고른 accent로 만든 색은 대비 기준을 지킨다"
       );
     }
   }
+});
+
+test("추가된 내장 theme이 기존 사용자 theme id를 가리지 않는다", () => {
+  const { list, broken } = loadThemes([
+    {
+      id: "crt",
+      text: '{"name":"My terminal","mode":"dark"}',
+    },
+    {
+      id: "my-crt",
+      text: '{"extends":"preset:crt"}',
+    },
+  ]);
+  assert.deepEqual(broken, []);
+  assert.equal(pickTheme(list, "crt", "dark").name, "My terminal");
+  assert.equal(pickTheme(list, "preset:crt", "dark").name, "CRT");
+  assert.equal(pickTheme(list, "my-crt", "dark").fonts?.ui, "JetBrains Mono");
+  assert.equal(
+    parseAppearance({ ...APPEARANCE_DEFAULTS, dark_theme: "preset:crt" })
+      ?.dark_theme,
+    "preset:crt",
+  );
 });

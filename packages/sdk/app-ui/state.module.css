@@ -1,10 +1,20 @@
-/* 화면 root 오류는 내용 자리에서 empty·error와 같은 위계로 놓인다. */
+/* 화면 root 오류는 내용 자리에서 empty·error와 같은 위계로 놓인다.
+   아이콘·문장·다음 행동은 한 묶음으로 화면 가운데에 둔다.
+   tray는 내용 크기에 맞춰 popup 높이가 줄어들므로 100vh를 주지 않는다. */
 .failed {
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
+  justify-content: center;
   gap: var(--space-4);
+  min-height: 100vh;
   padding: var(--space-6);
+  text-align: center;
+}
+
+.failed[data-place="tray"] {
+  min-height: var(--space-0);
 }
 
 .critical {
@@ -17,4 +27,5 @@
   color: var(--color-text-secondary);
   font-size: var(--type-body-size);
   line-height: var(--type-body-line);
+  font-weight: var(--font-weight-regular);
 }

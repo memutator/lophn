@@ -1,9 +1,10 @@
-import { Component, type ReactNode } from "react";
-import { CircleX } from "lucide-react";
-import { useLophnT } from "./locale.ts";
 import { Button, Icon } from "@lophn/ui/primitives";
 import { componentMark, iconPixels } from "@lophn/ui/shared";
+import { CircleX } from "lucide-react";
+import { Component, type ReactNode } from "react";
+import { useLophnT } from "./locale.ts";
 import styles from "./state.module.css";
+import { usePlace } from "./use-place.ts";
 
 // 앱 preload가 main world에서 듣는 DOM event다(packages/shell/preload/app-tool.ts). detail은 {name, message}다.
 export const RENDER_ERROR_EVENT = "lophn:render-error";
@@ -25,10 +26,12 @@ function described(error: unknown): { name: string; message: string } {
 
 function Failed({ onRetry }: { onRetry: () => void }) {
   const t = useLophnT();
+  const { place } = usePlace();
   return (
     <div
       className={styles.failed}
       data-state="error"
+      data-place={place ?? undefined}
       {...componentMark("AppErrorBoundary")}
     >
       <Icon

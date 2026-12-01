@@ -1,0 +1,13 @@
+id: app-error-center
+version: 0.23.233
+platform_note: none
+title: 앱 화면과 탭이 오류로 쓰러졌을 때 오류 칸을 가운데에 둔다
+modules: [packages/sdk, packages/shell/renderer]
+change: |
+  전: 앱 화면의 render 오류(`AppErrorBoundary`), 앱 view의 실패(`EmbeddedView`), 탭 본문의 오류 칸이 내용 자리의 왼쪽 위에 붙었다.
+  후: 아이콘·문장·다시 시도를 한 묶음으로 자리 가운데에 둔다. tray popup은 내용에 맞춰 높이가 줄어드므로 가로 가운데만 맞춘다
+  (`AppErrorBoundary`가 놓인 자리를 `data-place`로 단다). `@lophn/app-ui` 3.0.2(patch)와 메모. 저장소 root에 실수로 올린 스크린샷
+  `image.png`를 지웠다.
+why: |
+  쓰러진 화면에서 오류 칸이 구석에 붙어 무엇이 일어났는지와 다시 시도할 곳이 잘 보이지 않았다. 다른 session이 main checkout에서 고치다가
+  commit하지 않고 끝나, lead가 넘겨받아 올렸다(사람, 2026-12-01 "너가 대신 커밋해").

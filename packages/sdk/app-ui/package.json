@@ -1,6 +1,6 @@
 {
   "name": "@lophn/app-ui",
-  "version": "3.0.1",
+  "version": "3.0.2",
   "type": "module",
   "lophn": {
     "supported_from": "3.0.0"

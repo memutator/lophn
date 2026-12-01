@@ -270,7 +270,9 @@ export function EmbeddedView(props: EmbeddedViewProps) {
         <p className={styles.unavailable}>{t("common.empty.not-ready")}</p>
       ) : phase === "failed" ? (
         (props.renderFailure?.(failure, retry) ?? (
-          <ErrorState target={label} onRetry={retry} />
+          <div className={styles.failed}>
+            <ErrorState target={label} onRetry={retry} />
+          </div>
         ))
       ) : (
         <Loading

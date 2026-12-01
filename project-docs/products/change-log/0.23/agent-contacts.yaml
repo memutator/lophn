@@ -1,5 +1,5 @@
 id: agent-contacts
-version: 0.23.249
+version: 0.23.252
 title: Agents 설정에서 workspace 연락처를 관리하고 다른 workspace의 agent를 가져온다
 platform_note: none
 modules: [packages/core/contacts, packages/core/config, packages/core/main, packages/core/lophn-agent, packages/protocol, packages/sdk, packages/design, packages/shell/renderer]

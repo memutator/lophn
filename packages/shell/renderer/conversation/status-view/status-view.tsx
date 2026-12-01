@@ -1,7 +1,6 @@
-// `/status`가 대화 화면 안 panel로 여는 session 요약. Codex `/status`처럼 session id와 model, 계정, 창을
-// 얼마나 썼는지, 이 session이 쓴 token과 금액을 이름·값 두 열로 보인다. core가 모르는 값(구독 남은 한도)은 줄을 두지 않는다.
+// `/status`가 대화 화면 안에서 여는 session 요약. 구독 한도에 리셋 시각이 있으면 보는 컴퓨터의 현지 시각으로 그린다.
 
-import { formatDate, formatNumber, t } from "@lophn/i18n";
+import { formatNumber, t } from "@lophn/i18n";
 import { CopyButton, IconButton } from "@lophn/ui/primitives";
 import { systemClipboard } from "@lophn/ui/shared";
 import { type ReactElement, useEffect, useRef } from "react";
@@ -13,6 +12,7 @@ import {
   contextPercent,
   costText,
   type StatusData,
+  statusResetTime,
 } from "./status-summary.ts";
 import styles from "./status-view.module.css";
 
@@ -20,9 +20,10 @@ export type StatusPanelKind = "status" | "usage" | "context";
 
 interface StatusViewProps {
   status: StatusData;
+  now: number;
   kind?: StatusPanelKind;
   refreshing?: boolean;
-  /** `/usage`에서 plan 한도가 비었을 때 안내 줄을 보일지 여부(harness session). */
+  /** harness session에서 한도가 비었을 때 안내 줄을 보인다. */
   showEmptyLimits?: boolean;
   onClose: () => void;
 }
@@ -36,7 +37,10 @@ function Row(props: { name: string; children: ReactElement | string }) {
   );
 }
 
-function providerText(provider: NonNullable<AcpUsage["provider"]>): string {
+function providerText(
+  provider: NonNullable<AcpUsage["provider"]>,
+  now: number,
+): string {
   const name = { provider: provider.name };
   switch (provider.state) {
     case "available":
@@ -45,7 +49,9 @@ function providerText(provider: NonNullable<AcpUsage["provider"]>): string {
       return t("conversation.label.status-provider-wait", {
         ...name,
         time:
-          provider.until === null ? "" : formatDate(new Date(provider.until)),
+          provider.until === null
+            ? ""
+            : (statusResetTime(provider.until, now) ?? ""),
       });
     case "rejected":
       return t("conversation.label.status-provider-rejected", name);
@@ -151,35 +157,46 @@ function ContextParts({
 /** 사용 한도 한 줄: 이름 · 막대(모르면 남은 글) · 풀리는 시각. 막대 색은 창 사용률과 같은 80/90% 단계다. */
 function LimitLine({
   limit,
+  showRemaining,
+  now,
 }: {
   limit: AcpUsage["limits"][number];
+  showRemaining: boolean;
+  now: number;
 }): ReactElement {
-  const percent = limit.used_percent;
+  const used = limit.used_percent;
+  const percent = used === null ? null : showRemaining ? 100 - used : used;
+  const reset =
+    limit.resets_at === null ? null : statusResetTime(limit.resets_at, now);
   return (
     <div className={styles.limit} data-limit={limit.id}>
-      <span className={styles.limitLabel}>{limit.label}</span>
-      {percent === null ? (
+      <span>{limit.label}</span>
+      {percent === null || used === null ? (
         <span className={styles.limitLeft}>{limit.left ?? "—"}</span>
       ) : (
         <>
           <div className={styles.bar} aria-hidden="true">
             <div
               className={styles.fill}
-              data-level={contextLevel(percent)}
-              style={{ width: `${Math.min(100, percent)}%` }}
+              data-level={contextLevel(used)}
+              style={{ width: `${percent}%` }}
             />
           </div>
           <span className={styles.limitLeft}>
-            {limit.left ?? `${Math.round(percent)}%`}
+            {limit.left ??
+              t(
+                showRemaining
+                  ? "conversation.label.status-limit-remaining"
+                  : "conversation.label.status-limit-used",
+                { percent: Math.round(percent) },
+              )}
           </span>
         </>
       )}
-      {limit.resets_at === null ? null : (
-        <span className={styles.limitResets}>
-          {t("conversation.label.status-limit-resets", {
-            time: formatDate(new Date(limit.resets_at)),
-          })}
-        </span>
+      {reset === null || limit.resets_at === null ? null : (
+        <time className={styles.limitResets} dateTime={limit.resets_at}>
+          {t("conversation.label.status-limit-resets", { time: reset })}
+        </time>
       )}
     </div>
   );
@@ -199,12 +216,13 @@ const PANEL_ARIA = {
 
 export function StatusView({
   status,
+  now,
   kind = "status",
   refreshing = false,
   showEmptyLimits = false,
   onClose,
 }: StatusViewProps): ReactElement {
-  const { model, usage } = status;
+  const { model, usage, harness } = status;
   const { context } = usage;
   const percent = context === null ? 0 : contextPercent(context);
   const level = contextLevel(percent);
@@ -226,11 +244,16 @@ export function StatusView({
       <Row name={t("conversation.label.status-limits")}>
         <>
           {usage.limits.map((limit) => (
-            <LimitLine key={limit.id} limit={limit} />
+            <LimitLine
+              key={limit.id}
+              limit={limit}
+              showRemaining={harness?.id === "codex"}
+              now={now}
+            />
           ))}
         </>
       </Row>
-    ) : kind === "usage" && (refreshing || showEmptyLimits) ? (
+    ) : kind !== "context" && (refreshing || showEmptyLimits) ? (
       <Row name={t("conversation.label.status-limits")}>
         <span className={styles.limitEmpty}>
           {t(
@@ -279,7 +302,7 @@ export function StatusView({
     <>
       {usage.provider === null ? null : (
         <Row name={t("conversation.label.status-provider")}>
-          {providerText(usage.provider)}
+          {providerText(usage.provider, now)}
         </Row>
       )}
       {usage.provider?.account == null ? null : (
@@ -377,6 +400,36 @@ export function StatusView({
             {model === null ? null : (
               <Row name={t("conversation.label.status-model")}>
                 {[model.label, ...Object.values(model.options)].join(" · ")}
+              </Row>
+            )}
+            {harness?.directory == null ? null : (
+              <Row name={t("conversation.label.status-directory")}>
+                <span className={styles.mono}>{harness.directory}</span>
+              </Row>
+            )}
+            {harness?.mode == null ? null : (
+              <Row
+                name={t(
+                  harness.id === "codex" || harness.id === "claude"
+                    ? "conversation.label.status-permissions"
+                    : "conversation.label.status-mode",
+                )}
+              >
+                {harness.mode}
+              </Row>
+            )}
+            {harness?.title == null ? null : (
+              <Row name={t("conversation.label.status-session-title")}>
+                {harness.title}
+              </Row>
+            )}
+            {harness?.plan == null ? null : (
+              <Row name={t("conversation.label.status-collaboration-mode")}>
+                {t(
+                  harness.plan
+                    ? "conversation.label.status-plan-mode"
+                    : "conversation.label.status-default-mode",
+                )}
               </Row>
             )}
             {providerRows}

@@ -176,6 +176,7 @@ interface AgentViewProps {
   source: AgentTabSource;
   /** GUI 탭의 harness(`claude|codex|opencode|omp`). 있으면 키 context가 `agentView:<harness>`이고 CLI의 key가 먼저 든다. */
   harness?: string;
+  workingDirectory?: string;
   /** 창마다 하나인 입력 메모리. 탭을 닫았다 열어도 쓰던 글이 남는다. */
   drafts: DraftStore;
   /** 보고 있는 session. null은 아직 만들지 않은 새 session이고 첫 말을 보낼 때 만든다. */
@@ -211,7 +212,7 @@ type Layer =
   /** 자식 대화. `path`는 연 순서의 자식 id이고 마지막이 보이는 것이다(자식의 자식도 연다). */
   | { readonly kind: "child"; readonly path: readonly string[] };
 
-const EMPTY_USAGE = {
+const EMPTY_USAGE: StatusData["usage"] = {
   context: null,
   limits: [],
   input_tokens: null,
@@ -221,7 +222,7 @@ const EMPTY_USAGE = {
   turns: null,
   costs: [],
   provider: null,
-} as const;
+};
 
 const USAGE_REFRESH_SETTLE_MS = 3000;
 
@@ -643,7 +644,7 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
     }),
     [thread?.entries, harness, bookmarks],
   );
-  const status: StatusData | null =
+  const status =
     session !== null && caps.usage && meta?.usage != null
       ? {
           session: meta.cli_session ?? session,
@@ -651,6 +652,18 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
           usage: meta.usage,
         }
       : null;
+  const statusHarness: StatusData["harness"] =
+    layer?.kind !== "status" || harness === null || meta == null
+      ? undefined
+      : {
+          id: harness,
+          directory: props.workingDirectory || null,
+          title: meta.title,
+          mode:
+            meta.modes.find((choice) => choice.id === meta.mode)?.label ??
+            meta.mode,
+          plan: meta.toggles.find((toggle) => toggle.id === "plan")?.on ?? null,
+        };
 
   const actKey = (prefix: string) => newId(prefix, now());
   // 접수되었는지만 돌려준다. 결과로 바뀌는 칸은 ACP 갱신이 알린다.
@@ -1211,11 +1224,11 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
 
   const showStatus = (view: StatusPanelKind = "status") => {
     if (session === null || !caps.usage) return fail();
-    if (view === "status" && status === null) return fail();
+    if (view === "status" && status === null && harness === null) return fail();
     setLayer({ kind: "status", view });
     if (harness !== null) {
       stopUsageRefresh();
-      if (view === "usage" && (meta?.usage?.limits.length ?? 0) === 0) {
+      if (view !== "context" && (meta?.usage?.limits.length ?? 0) === 0) {
         usageRefreshRef.current.baseline = meta?.usage;
         setUsageRefreshing(true);
         usageRefreshRef.current.timer = setTimeout(
@@ -2206,13 +2219,17 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
               data-key-context="modal"
             >
               <StatusView
-                status={
-                  status ?? {
+                status={{
+                  ...(status ?? {
                     session: meta?.cli_session ?? session!,
                     model: meta?.model ?? null,
-                    usage: { ...EMPTY_USAGE, limits: [], costs: [] },
-                  }
-                }
+                    usage: EMPTY_USAGE,
+                  }),
+                  ...(statusHarness === undefined
+                    ? {}
+                    : { harness: statusHarness }),
+                }}
+                now={now()}
                 kind={layer.view}
                 refreshing={usageRefreshing}
                 showEmptyLimits={harness !== null}

@@ -773,6 +773,7 @@ export function TerminalGui({
               <AgentView
                 source={source}
                 harness={harness}
+                workingDirectory={cwd}
                 drafts={drafts ?? own}
                 session={feed.terminal}
                 onSessionChange={NOWHERE}

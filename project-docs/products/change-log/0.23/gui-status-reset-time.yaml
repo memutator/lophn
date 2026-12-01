@@ -1,0 +1,10 @@
+id: gui-status-reset-time
+version: 0.23.239
+title: GUI 상태 화면에 사용 한도의 리셋 시각을 보인다
+modules: [packages/shell/renderer, packages/design]
+platform_note: none
+change: |
+  /status와 /usage는 사용 한도가 리셋되는 현지 시각을 표시한다. 다른 날은 날짜도 함께 보인다.
+  Codex는 CLI처럼 한도의 남은 비율을 표시한다. /status는 작업 폴더, 권한 mode, 대화 이름, collaboration mode도 알려진 값을 표시한다.
+why: |
+  adapter가 넘긴 리셋 timestamp를 날짜만 그리는 formatter에 넣어서 5시간 한도가 몇 시에 풀리는지 알 수 없었다.

@@ -10,6 +10,13 @@ export interface StatusData {
   readonly session: string;
   readonly model: AcpModelCurrent | null;
   readonly usage: AcpUsage;
+  readonly harness?: {
+    readonly id: string;
+    readonly directory: string | null;
+    readonly title: string | null;
+    readonly mode: string | null;
+    readonly plan: boolean | null;
+  };
 }
 
 /** 푸터와 panel 막대의 색 단계. 80%부터 경고, 90%부터 위험이다. */
@@ -21,6 +28,17 @@ export function contextPercent(
 ): number {
   if (context.limit <= 0) return 0;
   return Math.round((context.tokens / context.limit) * 100);
+}
+
+export function statusResetTime(value: string, now: number): string | null {
+  const reset = new Date(value);
+  if (Number.isNaN(reset.getTime())) return null;
+  const sameDay = reset.toDateString() === new Date(now).toDateString();
+  return new Intl.DateTimeFormat(undefined, {
+    ...(sameDay ? {} : { month: "short", day: "numeric" }),
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(reset);
 }
 
 export function contextLevel(percent: number): ContextLevel {

@@ -159,30 +159,24 @@
   text-align: end;
 }
 
-/* 사용 한도 한 줄: 이름, 막대, 남은 글, 풀리는 시각. */
+/* 좁은 split에서도 리셋 시각을 읽을 수 있게 전체 행을 준다. */
 .limit {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(var(--space-0), max-content) minmax(
+      var(--space-0),
+      1fr
+    ) max-content;
   align-items: center;
-  gap: var(--space-4);
-}
-
-.limitLabel {
-  flex: none;
-  min-width: var(--space-12);
-}
-
-.limit .bar {
-  flex: 1;
-  min-width: var(--space-9);
+  gap: var(--space-1) var(--space-4);
 }
 
 .limitLeft {
-  flex: none;
+  grid-column: 3;
   color: var(--color-text-secondary);
 }
 
 .limitResets {
-  flex: none;
+  grid-column: 1 / -1;
   color: var(--color-text-muted);
 }
 

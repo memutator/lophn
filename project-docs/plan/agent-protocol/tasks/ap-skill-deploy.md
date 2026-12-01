@@ -53,3 +53,7 @@ brief-template "보고" 꼴. 특히: 기록 모양, `--to` 꼴, 내장 skill rea
 ## (lead가 더함)
 
 - `packages/coding-agent/harnesses/skill-copies.ts`의 자기 표시 상수 `SHARED_SKILL_MARKER`를 지우고 `packages/protocol/projects/lophn-files.ts`의 `SHARED_MARKER`를 쓴다(`ap-contacts`가 둔 규칙 하나).
+- harness별 md는 평평한 `packages/core/agent-workspaces/skills/deploy-skill/harness-<id>.md`다(`skill.read`가 하위 폴더를 읽지 않는다). 내장 skill read route도 SKILL.md 옆의 평평한 file을 낸다.
+- `ap-harness-skills`가 `runHarnessSyncSkills`에 둔 임시 `COPY_RECEIVERS`(claude, codex, opencode, pi, plugin)를 배포 기록으로 바꾸고 지운다. 그때까지 pi는 자기 폴더와 공용 폴더 둘에서 `lophn-agent`를 본다.
+- `account_home`의 뜻: 그 env가 있으면 harness가 `user` 대신 `$ENV/skills`를 읽는다. lophn 계정 폴더 배포는 그 계정 폴더 기준 `skills/`다.
+- `harness status`의 `skill` 값이 25개 harness 모두 `unchanged`/`missing`으로 나온다(전에는 21개가 `not_supported`). Settings 화면이 이 값을 어떻게 그리는지 보고 맞춘다.

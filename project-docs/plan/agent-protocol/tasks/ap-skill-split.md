@@ -42,3 +42,8 @@ lophn이 agent에게 여는 기능을 `lophn-agent-protocol`(바닥)·정책 ski
 ## 보고
 
 brief-template "보고" 꼴. 특히: skill 목록과 description, 지운 prompt 글, 메모 판.
+
+## (lead가 더함)
+
+- 메모에 묶을 Instruction diff: `ap-harness-skills`가 `deploy-skill/SKILL.md`에 "Coding agents" 절을 더했다(harness별 `harness-<id>.md`를 `skill.read`로 읽기, 여러 harness에서 통하는 skill 규칙). `ap-ask-memory`: `lophn ask question`과 `lophn agent memory add|update|remove|list`는 harness 전용이고 lophn agent는 native `ask`·`agent.memory`를 쓴다.
+- skill 부속 file은 SKILL.md 옆에 평평하게 둔다(`skill.read`가 하위 폴더를 읽지 않는다). `update/SKILL.md`가 `notes/<id>.md`를 읽으라고 하는 것도 같은 문제다. 이 task에서 그 skill을 고칠 때 같이 고친다.

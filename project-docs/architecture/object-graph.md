@@ -153,7 +153,7 @@ lophn의 object(앱, release, project, session, agent 정의, job, workflow 정�
 ## 열린 것
 
 - skill은 kind로 선언하지 않았다(id가 없고 file을 사람과 agent가 직접 고친다). 배포 기록은 앱을 가리키는 참조로 다룬다.
-- harness 폴더에 놓인 skill 사본(`skill_dir`)은 배포 sync가 다시 맞추고 그래프의 참조가 아니다.
+- harness 폴더에 놓인 skill 사본(harness 등록의 `skills` 자리)은 배포 sync가 다시 맞추고 그래프의 참조가 아니다.
 - artifact를 지우는 memory route는 폴더를 먼저 지우고 그래프를 부른다(annotation을 지운다). 그래프가 실패하면 폴더는 이미 없고 log만 남는다.
 - harness 계정은 폴더를 ledger보다 먼저 지운다(지우다 멈춰도 새 session이 반쯤 지운 폴더로 뜨지 않게). 같은 폴더 지우기를 commit 뒤 정리로도 등록해 끊긴 것을 다시 한다.
 - 빠진 선언 test의 목록에 "미확인"으로 둔 칸이 있다(session을 지워도 남는 기록 칸 여럿, `runs.job`, `app_remote_calls.caller_app`, `workflow_instances.flow_agent`). 지금은 남기고, 정책을 keep으로 선언할지 정하지 않았다.

@@ -1,5 +1,5 @@
 id: remove-call-policy
-version: 0.23.229
+version: 0.23.232
 title: lophn-agent.call_policy와 private workspace 및 workspace 쌍 규칙 전부 제거
 platform_note: none
 modules:

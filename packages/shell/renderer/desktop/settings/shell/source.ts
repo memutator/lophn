@@ -3,6 +3,7 @@ import type { SourceResult } from "../source.ts";
 
 export type ChatDetail = "messages" | "compact" | "everything";
 export type ChatRunningSend = "queue" | "steer";
+export type ShellLanguage = "en";
 
 export interface ShellPrefs {
   /** 사람이 마지막으로 옮기거나 크기를 바꾼 앱 panel float 자리. */
@@ -19,6 +20,8 @@ export interface ShellPrefs {
   readonly chatDetail: ChatDetail;
   /** turn이 도는 중 Enter의 기본 전달 방식(`shell.chat.running_send`). */
   readonly chatRunningSend: ChatRunningSend;
+  /** 화면 표시 언어(`shell.language`). */
+  readonly language: ShellLanguage;
 }
 
 export interface ContributionPick {
@@ -42,6 +45,7 @@ export const DEFAULT_SHELL_PREFS: ShellPrefs = {
   trayOrder: [],
   chatDetail: "compact",
   chatRunningSend: "queue",
+  language: "en",
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -110,4 +114,8 @@ export function chatRunningSendFromValue(value: unknown): ChatRunningSend {
   return value === "queue" || value === "steer"
     ? value
     : DEFAULT_SHELL_PREFS.chatRunningSend;
+}
+
+export function languageFromValue(value: unknown): ShellLanguage {
+  return value === "en" ? value : DEFAULT_SHELL_PREFS.language;
 }

@@ -1,15 +1,26 @@
 import { t } from "@lophn/i18n";
 import { ErrorState, Loading, Skeleton } from "@lophn/ui/feedback";
-import { Select } from "@lophn/ui/input";
-import type { ReactNode } from "react";
+import { Input, Select } from "@lophn/ui/input";
+import { Icon } from "@lophn/ui/primitives";
+import { iconPixels } from "@lophn/ui/shared";
+import type { KeyboardEvent, ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { settingsList } from "../../../../../protocol/config/file.ts";
 import { modelDefaultRead } from "../../../../../protocol/lophn-agent/models.ts";
+import {
+  DEFAULT_TEAM_LIMITS,
+  TEAM_SETTING_KEY,
+  type TeamLimits,
+  teamLimitsSchema,
+} from "../../../../../protocol/lophn-agent/team.ts";
+import { connectionFailedIcon } from "../../../icons/mod.ts";
 import { InstructionsEditor } from "../../../workspace/agents/editor/instructions-editor.tsx";
 import { DefaultModelField } from "../../../workspace/agents/editor/model-field.tsx";
 import type { ModelsView } from "../../../workspace/agents/source.ts";
 import { useCoreRead } from "../../connection/core-read.ts";
 import { useScopeMachineItem } from "../../machines/context.tsx";
+import { entriesOf as settingEntriesOf } from "../declared.ts";
 import { NamedControl } from "../general/named-control.tsx";
 import settingStyles from "../settings.module.css";
 import type { ChatDetail, ChatRunningSend } from "../shell/source.ts";
@@ -263,8 +274,144 @@ export function AgentsPanel({ source }: AgentsPanelProps): ReactNode {
               </ul>
             </section>
           ) : null}
+
+          <TeamLimitsSection source={source} />
         </div>
       )}
     </Loading>
+  );
+}
+
+function teamLimitsOf(
+  entries: ReturnType<typeof settingEntriesOf>,
+): TeamLimits {
+  const entry = entries.find((item) => item.key === TEAM_SETTING_KEY);
+  if (entry === undefined) return DEFAULT_TEAM_LIMITS;
+  const raw = entry.hasChosen ? entry.chosen : entry.defaultValue;
+  const parsed = teamLimitsSchema.safeParse(raw);
+  return parsed.success ? parsed.data : DEFAULT_TEAM_LIMITS;
+}
+
+function TeamLimitsSection({ source }: { source: AgentsSettingsSource }) {
+  const { loaded } = useCoreRead(settingsList, { keys: [TEAM_SETTING_KEY] });
+  const [rejected, setRejected] = useState<string | null>(null);
+  const limits =
+    loaded.state === "ready"
+      ? teamLimitsOf(settingEntriesOf(loaded.value))
+      : DEFAULT_TEAM_LIMITS;
+
+  async function save(
+    field: keyof TeamLimits,
+    nextValue: number,
+  ): Promise<void> {
+    setRejected(null);
+    const result = await source.updateTeamLimits({
+      ...limits,
+      [field]: nextValue,
+    });
+    if (!result.ok) setRejected(t("settings.error.value-not-saved"));
+  }
+
+  return (
+    <section className={styles.section} data-agents-team="">
+      <h2 className={styles.sectionTitle}>
+        {t("settings.heading.agents-team")}
+      </h2>
+      <p className={styles.sectionLead}>
+        {t("settings.lophn-agent-team.help")}
+      </p>
+      {rejected === null ? null : (
+        <p className={settingStyles.rejected} role="alert" data-rejected="">
+          <Icon icon={connectionFailedIcon} pixels={iconPixels("base")} />
+          {rejected}
+        </p>
+      )}
+      <ul className={settingStyles.lines}>
+        <li className={settingStyles.line} data-team-limit="max_members">
+          <NamedControl
+            name={t("settings.label.team-max-members")}
+            labelClass={settingStyles.lineName}
+          >
+            {({ label, provide }) => (
+              <>
+                <div className={settingStyles.lineMain}>
+                  {label}
+                  <span className={settingStyles.lineHelp}>
+                    {t("settings.note.team-max-members-help")}
+                  </span>
+                </div>
+                <div className={settingStyles.lineControl}>
+                  {provide(
+                    <TeamLimitInput
+                      key={String(limits.max_members)}
+                      start={limits.max_members}
+                      onCommit={(value) => save("max_members", value)}
+                    />,
+                  )}
+                </div>
+              </>
+            )}
+          </NamedControl>
+        </li>
+        <li className={settingStyles.line} data-team-limit="max_depth">
+          <NamedControl
+            name={t("settings.label.team-max-depth")}
+            labelClass={settingStyles.lineName}
+          >
+            {({ label, provide }) => (
+              <>
+                <div className={settingStyles.lineMain}>
+                  {label}
+                  <span className={settingStyles.lineHelp}>
+                    {t("settings.note.team-max-depth-help")}
+                  </span>
+                </div>
+                <div className={settingStyles.lineControl}>
+                  {provide(
+                    <TeamLimitInput
+                      key={String(limits.max_depth)}
+                      start={limits.max_depth}
+                      onCommit={(value) => save("max_depth", value)}
+                    />,
+                  )}
+                </div>
+              </>
+            )}
+          </NamedControl>
+        </li>
+      </ul>
+    </section>
+  );
+}
+
+function TeamLimitInput({
+  start,
+  onCommit,
+}: {
+  start: number;
+  onCommit: (value: number) => Promise<void>;
+}) {
+  const [text, setText] = useState(String(start));
+  function commit(): void {
+    const trimmed = text.trim();
+    const parsed = Number(trimmed);
+    if (trimmed === "" || !Number.isInteger(parsed) || parsed < 1) {
+      setText(String(start));
+      return;
+    }
+    if (parsed !== start) void onCommit(parsed);
+  }
+  return (
+    <Input
+      type="number"
+      min={1}
+      step={1}
+      value={text}
+      onChange={(event) => setText(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
+        if (event.key === "Enter") commit();
+      }}
+    />
   );
 }

@@ -91,7 +91,7 @@ async function attemptProbe(options: {
       state: "running",
       basis: "a".repeat(64),
       started_at: "2026-11-06T00:00:00.000Z",
-      limits: { model_attempts: null, stall_ms: 300_000 },
+      limits: { stall_ms: 300_000 },
       mode: "attended",
       elapsed: { active_ms: 0, stall_ms: 0, checkpoint_at: null },
       finished_at: null,

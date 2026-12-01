@@ -7,6 +7,7 @@ import type {
 } from "../../../../../protocol/lophn-agent/mcp-settings.ts";
 import type { ModelChoice } from "../../../../../protocol/lophn-agent/models.ts";
 import type { SkillDeployment } from "../../../../../protocol/lophn-agent/skill-settings.ts";
+import type { TeamLimits } from "../../../../../protocol/lophn-agent/team.ts";
 import type { AgentEditorSource } from "../../../workspace/agents/editor/agent-editor.tsx";
 import type {
   DeployableList,
@@ -69,4 +70,6 @@ export interface AgentsSettingsSource {
     row: McpRow,
     secret: McpSecret,
   ): Promise<SourceResult<null>>;
+  /** agent team 한도(`lophn-agent.team`)를 바꾼다. */
+  updateTeamLimits(value: TeamLimits): Promise<SourceResult<null>>;
 }

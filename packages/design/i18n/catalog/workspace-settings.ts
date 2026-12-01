@@ -990,15 +990,23 @@ export const workspaceSettings = {
     "Auto-update model catalog",
   "settings.lophn-agent-model-catalog_auto_update.help":
     "Refresh model names, prices, and limits automatically. When off, lophn uses the bundled catalog. Applies on next start.",
-  "settings.lophn-agent-run-model_attempts.name": "Model call limit per turn",
-  "settings.lophn-agent-run-model_attempts.help":
-    "Maximum model calls an agent turn can make before stopping. Leave unset for no limit. Applies from the next turn.",
   "settings.lophn-agent-run-stall_ms.name": "Turn stall timeout (ms)",
   "settings.lophn-agent-run-stall_ms.help":
     "How long in milliseconds an agent turn can go without progress before stopping. Applies from the next turn.",
   "settings.lophn-agent-team.name": "Agent team limits",
   "settings.lophn-agent-team.help":
     "Upper bounds on team size and depth when an agent spawns subagents.",
+  "settings.shell-language.name": "Language",
+  "settings.shell-language.help": "Display language for the desktop shell.",
+  "settings.heading.general-shell": "Interface",
+  "settings.heading.agents-team": "Team limits",
+  "settings.label.language-en": "English",
+  "settings.label.team-max-members": "Max members",
+  "settings.note.team-max-members-help":
+    "Maximum number of subagent sessions in a team.",
+  "settings.label.team-max-depth": "Max depth",
+  "settings.note.team-max-depth-help":
+    "Maximum nesting depth when subagents spawn other subagents.",
   "settings.projects-folder.name": "Cloned projects folder",
   "settings.projects-folder.help":
     "Where lophn puts projects it clones on this computer. lophn asks the first time you clone a project.",

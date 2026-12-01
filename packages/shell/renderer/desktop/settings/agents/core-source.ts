@@ -10,6 +10,10 @@
 // - [Add server]로 Tools and skills 자리로 옮기는 일도 settings 화면이 감싸 주므로 addServer는 unavailable이다.
 // - 전역 skill 목록: skills/read(project·app 없이 읽으면 내장과 전역 층). 끄고 켜기는 skills_off 설정을 settings/update로 바꾼다.
 import { modelDefaultChange } from "../../../../../protocol/lophn-agent/models.ts";
+import {
+  TEAM_SETTING_KEY,
+  type TeamLimits,
+} from "../../../../../protocol/lophn-agent/team.ts";
 import type { FilesApi } from "../../../../ipc/files.ts";
 import type { FolderPickerApi } from "../../../../ipc/folder-picker.ts";
 import type { InstructionsApi } from "../../../../ipc/instructions.ts";
@@ -35,6 +39,7 @@ import {
   windowLinkOpener,
   windowSecretInputOpener,
 } from "../core-call.ts";
+import { updateSettings } from "../declared.ts";
 import {
   type AuthStateValue,
   applySetting,
@@ -365,6 +370,17 @@ export function coreAgentsSettingsSource(
         ),
         random,
       );
+    },
+
+    async updateTeamLimits(value: TeamLimits) {
+      const result = await updateSettings(core, [
+        { key: TEAM_SETTING_KEY, action: "set", value },
+      ]);
+      if (!result.ok) return result;
+      const rejected = result.value.rejected[0];
+      return rejected === undefined
+        ? { ok: true, value: null }
+        : { ok: false, code: rejected.reason };
     },
   };
 }

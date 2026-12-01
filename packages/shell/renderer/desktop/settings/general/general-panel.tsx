@@ -15,6 +15,8 @@ import { useCoreRead } from "../../connection/core-read.ts";
 import { entriesOf as settingEntriesOf } from "../declared.ts";
 import type { SettingsPane } from "../model.ts";
 import styles from "../settings.module.css";
+import type { ShellLanguage } from "../shell/source.ts";
+import { useShellPrefs } from "../shell/store.tsx";
 import type { SettingChange, SettingEntry, SettingsSource } from "../source.ts";
 import {
   type Control,
@@ -46,6 +48,7 @@ type Save = (change: SettingChange) => Promise<string | null>;
 
 export function GeneralPanel({ source, onPane }: GeneralPanelProps) {
   const { loaded, reload } = useCoreRead(settingsList, {});
+  const { prefs, set: setPrefs } = useShellPrefs();
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
 
   // 저장하면 거절 이유 글을, 저장됐으면 null을 돌려준다. 저장된 값은 core가 낸 변경으로 다시 읽어 보인다.
@@ -95,24 +98,60 @@ export function GeneralPanel({ source, onPane }: GeneralPanelProps) {
           />
         </div>
       )}
+      <section className={styles.groupBlock}>
+        <h2 className={styles.groupTitle}>
+          {t("settings.heading.general-shell")}
+        </h2>
+        <ul className={styles.lines}>
+          <li className={styles.line} data-setting="shell.language">
+            <NamedControl
+              name={t("settings.shell-language.name")}
+              labelClass={styles.lineName}
+            >
+              {({ label, provide }) => (
+                <>
+                  <div className={styles.lineMain}>
+                    {label}
+                    <span className={styles.lineHelp}>
+                      {t("settings.shell-language.help")}
+                    </span>
+                  </div>
+                  <div className={styles.controlRow}>
+                    {provide(
+                      <Select
+                        options={[
+                          {
+                            value: "en",
+                            label: t("settings.label.language-en"),
+                          },
+                        ]}
+                        value={prefs.language}
+                        onValueChange={(next) =>
+                          setPrefs("language", next as ShellLanguage)
+                        }
+                      />,
+                    )}
+                  </div>
+                </>
+              )}
+            </NamedControl>
+          </li>
+        </ul>
+      </section>
       <Loading
         loading={loaded.state === "loading"}
         placeholder={<Skeleton lines={5} />}
       >
-        {groups.length === 0 ? (
-          <p className={styles.notReady}>{t("settings.empty.general")}</p>
-        ) : (
-          groups.map((group) => (
-            <section key={group.owner} className={styles.groupBlock}>
-              <h2 className={styles.groupTitle}>{groupTitle(group.owner)}</h2>
-              <ul className={styles.lines}>
-                {group.entries.map((entry) => (
-                  <SettingItem key={entry.key} entry={entry} save={save} />
-                ))}
-              </ul>
-            </section>
-          ))
-        )}
+        {groups.map((group) => (
+          <section key={group.owner} className={styles.groupBlock}>
+            <h2 className={styles.groupTitle}>{groupTitle(group.owner)}</h2>
+            <ul className={styles.lines}>
+              {group.entries.map((entry) => (
+                <SettingItem key={entry.key} entry={entry} save={save} />
+              ))}
+            </ul>
+          </section>
+        ))}
       </Loading>
     </div>
   );
@@ -147,8 +186,6 @@ function SettingItem({ entry, save }: { entry: SettingEntry; save: Save }) {
         </span>
       )}
       <span className={styles.caption}>
-        <span className={styles.mono}>{entry.key}</span>
-        {" · "}
         {entry.hasChosen
           ? t("settings.label.chosen-default", {
               value: defaultText(entry),

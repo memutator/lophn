@@ -198,7 +198,7 @@ test("sessions tree builds parent/child links, redacts and truncates 160-char pr
     // Child session latest turn failed -> last_error set
     sql.run(
       `INSERT INTO turns (id, session, input_message, state, basis, started_at, limits, mode, finished_at, outcome_kind, outcome_reason, result, state_seq)
-       VALUES ('trn_c1', ?, 'msg_c1', 'finished', ?, ?, '{"model_attempts":null,"stall_ms":300000}', 'unattended', ?, 'failed', 'model_error', ?, 1)`,
+       VALUES ('trn_c1', ?, 'msg_c1', 'finished', ?, ?, '{"stall_ms":300000}', 'unattended', ?, 'failed', 'model_error', ?, 1)`,
       [SES_CHILD, HASH_ZERO, AT, AT, HASH_ZERO],
     );
 
@@ -251,7 +251,7 @@ test("sessions tree builds parent/child links, redacts and truncates 160-char pr
     // Later completed turn clears last_error
     sql.run(
       `INSERT INTO turns (id, session, input_message, state, basis, started_at, limits, mode, finished_at, outcome_kind, outcome_reason, result, state_seq)
-       VALUES ('trn_c2', ?, 'msg_c2', 'finished', ?, ?, '{"model_attempts":null,"stall_ms":300000}', 'unattended', ?, 'completed', 'answer_completed', ?, 2)`,
+       VALUES ('trn_c2', ?, 'msg_c2', 'finished', ?, ?, '{"stall_ms":300000}', 'unattended', ?, 'completed', 'answer_completed', ?, 2)`,
       [SES_CHILD, HASH_ZERO, AT, AT, HASH_ZERO],
     );
     const recovered = reads.read.handle(snapshotOf(sql, readyKnown), CTX, {

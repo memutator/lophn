@@ -210,7 +210,6 @@ export function mapTurnOutcomeToReason(
     switch (outcome.reason) {
       case "model_error":
       case "context_limit":
-      case "model_attempt_limit":
       case "no_answer":
         return "model_error";
       case "stall_limit":

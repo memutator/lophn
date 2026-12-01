@@ -21,6 +21,7 @@ import { appearanceThemesStep } from "./appearance-themes.ts";
 import { dropRetiredPolicySettingStep } from "./call-policy-drop.ts";
 import { codingGuiFlagStep } from "./coding-gui-flag.ts";
 import type { WiringFactory } from "./context.ts";
+import { dropRetiredModelAttemptsSettingStep } from "./model-attempts-drop.ts";
 import { placesDefaultOnStep } from "./places-default-on.ts";
 import { sharedAppsSettingDropStep } from "./share-requests-retired.ts";
 
@@ -42,6 +43,7 @@ export const settingDeclarationsWiring: WiringFactory = () => ({
     migrateShellRulesDataStep,
     retired("settings.call-policy-no-agents"),
     dropRetiredPolicySettingStep,
+    dropRetiredModelAttemptsSettingStep,
   ],
   prepare(ctx) {
     ctx.provide("settingDeclarations", [

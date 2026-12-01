@@ -38,8 +38,5 @@ export async function bootLiveCore(): Promise<Core> {
     work: `${LIVE_RUN}/work`,
     remove: () => Promise.resolve(),
   };
-  // settings는 settings.json이 아직 없을 때만 쓰인다. 구독 호출이 되풀이로 새지 않게 turn의 model 호출 시도를 묶는다.
-  return await bootCore(run, {
-    settings: { "lophn-agent.run.model_attempts": 3 },
-  });
+  return await bootCore(run);
 }

@@ -13,7 +13,7 @@ import { toolsSchemaSteps } from "../tools/model.ts";
 
 // harness turn은 basis·result blob 없이 시작하고 끝난다. 그 모양으로도 TurnEnded가 turn마다 한 번이고,
 // 재시작이 끝나지 않은 turn을 interrupted(restarted)로 닫은 뒤에는 host의 끝냄이 결과를 덮지 못해야 한다.
-const LIMITS = { model_attempts: null, stall_ms: 300_000 };
+const LIMITS = { stall_ms: 300_000 };
 const HASH = "a".repeat(64);
 
 function setup() {

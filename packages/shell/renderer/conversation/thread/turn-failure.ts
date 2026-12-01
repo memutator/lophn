@@ -15,7 +15,6 @@ const FAILED_TEXT = {
   model_error: "conversation.error.turn-model-error",
   tool_error: "conversation.error.turn-tool-error",
   context_limit: "conversation.error.turn-context-limit",
-  model_attempt_limit: "conversation.error.turn-model-attempt-limit",
   stall_limit: "conversation.error.turn-stall-limit",
   active_limit: "conversation.error.turn-active-limit",
   repeated_tool_failure: "conversation.error.turn-repeated-tool-failure",

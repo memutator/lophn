@@ -124,9 +124,6 @@ flows:
       - id: failed-context-limit
         observe: [ledger:turns, event:TurnEnded]
         when: "입력이 예산을 넘고 turn 안에서 더 줄일 것이 없다, provider가 context_exceeded를 거절했고 줄일 것이 없거나 세 번째 거절이다"
-      - id: failed-model-attempt-limit
-        observe: [ledger:turns, event:TurnEnded]
-        when: model_attempts 설정 상한에 닿았다. 기본은 상한 없음이라 설정할 때만 난다
       - id: failed-stall-limit
         observe: [ledger:turns, event:TurnEnded]
         when: 진행 없는 시간이 stall_ms(기본 300초)를 넘었다. 사람 기다림 중에는 세지 않는다

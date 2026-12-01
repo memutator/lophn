@@ -1,0 +1,24 @@
+id: general-language-and-team-limits
+version: 0.23.244
+title: "General 정리·Language 설정 추가, model_attempts 제거, Agent team limits를 Agents 탭으로 옮긴다"
+modules:
+  - packages/protocol
+  - packages/core/config
+  - packages/core/lophn-agent
+  - packages/design
+  - packages/shell/renderer
+platform_note: none
+change: |
+  - **`lophn-agent.run.model_attempts`·`model_attempt_limit` 제거**: `turnLimitsSchema`, `DEFAULT_TURN_LIMITS`, `turnLimitSettings`, `TurnLimiter`에서 `model_attempts`와 `model_attempt_limit`을 완전히 걷어내고, 기존 `settings.json`에 남은 `lophn-agent.run.model_attempts` key를 지우는 idempotent data step(`settings.model-attempts-drop`)을 더했다.
+  - **Language 설정 (`shell.language`)**: `packages/core/config/shell-settings.ts`에 `shell.language`(`"en"`, 기본 `"en"`)를 선언하고 `ShellPrefs`에 `language`를 열어 `Settings › General`에 Language `<Select>`를 그린다.
+  - **`Settings › General` 정리 (`general-panel.tsx`, `general/model.ts`)**: 각 설정 아래 caption에서 raw internal key 표시를 빼고 상태(`Default`, `Set by you · Default: ...`, `Not set`)만 남겼으며, `lophn-agent.run.stall_ms`와 `lophn-agent.team`을 `SHOWN_ELSEWHERE`로 숨겼다.
+  - **`Agent team limits`를 `Settings › Agents`로 이동 (`agents-panel.tsx`, `agents/core-source.ts`)**: 로컬과 remote `MachinePicker` 모두에서 동작하는 `Team limits` 섹션(`Max members`, `Max depth` 숫자 입력)을 `AgentsPanel`에 추가했다.
+why: |
+  `General` 화면에 내부 설정 key와 raw `stall_ms`, `"Custom"`으로만 보이던 `lophn-agent.team`, 사실상 쓰지 않던 `model_attempts`가 섞여 있었고, `Language` 설정과 `Agents` 탭에서의 team 한도 편집이 필요했다.
+decisions:
+  - text: "`AgentsPanel`에서 `lophn-agent.team`을 `useCoreRead(settingsList, ...)`와 `AgentsSettingsSource.updateTeamLimits`로 읽고 써서 `SettingsScreen`을 건드리지 않고 로컬·원격 기기 모두에서 동작하게 했다."
+    by: agent
+checklist:
+  - Settings › General에 Language(English) 선택이 보이고 raw key·`stall_ms`·`model_attempts`·`team`이 보이지 않는지 본다
+  - Settings › Agents에 Team limits(`Max members`, `Max depth`)가 보이고 값을 바꾸면 저장되는지 본다
+  - "`npm run check`가 통과하는지 본다"

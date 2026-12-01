@@ -9,6 +9,7 @@ import {
   WORKFLOW_MODES_SETTING_KEY,
 } from "../../../../../protocol/approvals/permission-rules.ts";
 import { CODING_DEPLOYED_SKILLS_SETTING_KEY } from "../../../../../protocol/lophn-agent/skill-settings.ts";
+import { TEAM_SETTING_KEY } from "../../../../../protocol/lophn-agent/team.ts";
 import { slugText, valueText } from "../model.ts";
 import type { SettingEntry, SettingRejectReason } from "../source.ts";
 
@@ -95,6 +96,9 @@ const SHOWN_ELSEWHERE = [
   // Coding agents 항목이 배포한 앱 skill 목록을 보이고 바꾼다.
   CODING_DEPLOYED_SKILLS_SETTING_KEY,
   "lophn-agent.extensions.",
+  // 내부 무진행 한도와 Agents 항목이 다루는 team 한도는 General에 보이지 않는다.
+  "lophn-agent.run.stall_ms",
+  TEAM_SETTING_KEY,
   // Extensions 항목이 설치와 함께 켜고 끈다.
   "extensions.",
   // Plugins 항목이 신뢰와 켜고 끄기를 직접 다룬다.

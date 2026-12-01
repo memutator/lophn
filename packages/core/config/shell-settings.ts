@@ -626,6 +626,13 @@ export const chatRunningSendSetting = declareSetting({
     "What sending a message while an agent turn is running does by default: `queue` queues it for the next turn, `steer` injects it into the running turn immediately (falls back to `queue` when the session does not support steer).",
 });
 
+export const languageSetting = declareSetting({
+  key: "shell.language",
+  type: z.enum(["en"]),
+  default: "en",
+  description: "Display language for the desktop shell UI.",
+});
+
 export const shellSettings = [
   modeSetting,
   lightThemeSetting,
@@ -668,6 +675,7 @@ export const shellSettings = [
   trayOrderSetting,
   chatDetailSetting,
   chatRunningSendSetting,
+  languageSetting,
 ] as const;
 
 // 항목마다 file 하나인 설정 묶음.

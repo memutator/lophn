@@ -145,8 +145,6 @@ export const conversation = {
     "lophn couldn't tell whether the last action finished. Check it before trying again.",
   "conversation.error.turn-internal":
     "lophn hit an internal error and stopped this turn. Try again; if it keeps happening, report it.",
-  "conversation.error.turn-model-attempt-limit":
-    "The model failed too many times in a row.",
   "conversation.error.turn-model-error": "The model returned an error.",
   "conversation.error.turn-model-required":
     "No model is chosen yet. Pick one in the model menu below, then try again.",

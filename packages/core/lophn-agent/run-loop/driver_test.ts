@@ -76,7 +76,7 @@ function setup(startLoop?: never) {
                 input: {
                   turn,
                   session: SESSION,
-                  limits: { model_attempts: null, stall_ms: 1000 },
+                  limits: { stall_ms: 1000 },
                   elapsed: { active_ms: 0, stall_ms: 0, checkpoint_at: null },
                   attempts: 0,
                 },

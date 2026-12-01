@@ -224,7 +224,6 @@ export type ToolPort = {
 export type LoopFailureReason =
   | "model_error"
   | "context_limit"
-  | "model_attempt_limit"
   | "stall_limit"
   | "effect_unknown"
   | "configuration_unavailable"

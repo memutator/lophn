@@ -815,7 +815,6 @@ async function failureEvidence(
   if (
     turn.outcome?.kind !== "failed" ||
     (turn.outcome.reason !== "model_error" &&
-      turn.outcome.reason !== "model_attempt_limit" &&
       turn.outcome.reason !== "configuration_unavailable")
   ) {
     return undefined;

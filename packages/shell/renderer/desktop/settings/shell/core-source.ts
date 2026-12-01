@@ -5,6 +5,7 @@ import {
   chatDetailFromValue,
   chatRunningSendFromValue,
   floatRectsFromValue,
+  languageFromValue,
   picksFromValue,
   type ShellPrefs,
   type ShellPrefsSource,
@@ -19,6 +20,7 @@ const KEYS = {
   trayOrder: "shell.tray_order",
   chatDetail: "shell.chat.detail",
   chatRunningSend: "shell.chat.running_send",
+  language: "shell.language",
 } as const satisfies Record<keyof ShellPrefs, string>;
 
 export function coreShellPrefsSource(core: CoreSource): ShellPrefsSource {
@@ -42,6 +44,7 @@ export function coreShellPrefsSource(core: CoreSource): ShellPrefsSource {
           chatRunningSend: chatRunningSendFromValue(
             read.value.get(KEYS.chatRunningSend),
           ),
+          language: languageFromValue(read.value.get(KEYS.language)),
         },
       };
     },

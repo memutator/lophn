@@ -7,6 +7,7 @@ import {
 } from "../../../../../../protocol/lophn-agent/mcp-settings.ts";
 import { modelDefaultRead } from "../../../../../../protocol/lophn-agent/models.ts";
 import { skillsRead } from "../../../../../../protocol/lophn-agent/skill-settings.ts";
+import type { TeamLimits } from "../../../../../../protocol/lophn-agent/team.ts";
 import {
   createFakeAgentsSource,
   type FakeAgentsOptions as FakeEditorOptions,
@@ -41,7 +42,8 @@ type AgentsCall =
   | readonly ["server-trust", string, McpTrust]
   | readonly ["sign-in", string]
   | readonly ["cancel-sign-in", string]
-  | readonly ["enter-secret", string, string];
+  | readonly ["enter-secret", string, string]
+  | readonly ["team-limits", TeamLimits];
 
 type Failing =
   | "change-model"
@@ -52,7 +54,8 @@ type Failing =
   | "create-server"
   | "server"
   | "sign-in"
-  | "cancel-sign-in";
+  | "cancel-sign-in"
+  | "team-limits";
 
 interface FakeAgentsOptions {
   /** 전역 기본 model을 아직 고르지 않은 상태로 시작한다. */
@@ -247,6 +250,14 @@ export function fakeAgents(options: FakeAgentsOptions = {}) {
       setServers(
         servers.map((row) => (row.name === name ? { ...row, trust } : row)),
       );
+      return Promise.resolve(ok());
+    },
+    updateTeamLimits(value) {
+      calls.push(["team-limits", value]);
+      const failed = fail("team-limits");
+      if (failed) return Promise.resolve(failed);
+      core.set("lophn-agent.team", value);
+      core.changed("settings");
       return Promise.resolve(ok());
     },
   };

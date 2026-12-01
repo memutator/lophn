@@ -1,5 +1,5 @@
 id: remote-skill-deploy
-version: 0.23.232
+version: 0.23.233
 title: 다른 컴퓨터 앱 할당(remote_apps)을 machine-aware skill 배포로 바꾸고, 원격 public 앱 command 호출을 terminal_input에서 분리한다
 modules:
   - packages/protocol

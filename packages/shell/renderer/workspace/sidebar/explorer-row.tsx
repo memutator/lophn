@@ -120,14 +120,23 @@ export function Row({
       data-worktree-state={branch?.state}
       className={styles.treeRow}
       style={{ paddingLeft: indentOf(row.depth) }}
-      onClick={(event) =>
+      onClick={(event) => {
+        // 더블클릭의 두 번째 click에서 폴더를 다시 토글하거나 preview를 다시 열지 않는다.
+        if (event.detail === 2) return;
         onSelect(row, {
           toggle: event.metaKey || event.ctrlKey,
           range: event.shiftKey,
-        })
-      }
-      onDoubleClick={() => {
-        if (!row.folder) onOpen(row);
+        });
+      }}
+      onDoubleClick={(event) => {
+        if (
+          !row.folder &&
+          !event.metaKey &&
+          !event.ctrlKey &&
+          !event.shiftKey
+        ) {
+          onOpen(row);
+        }
       }}
       onContextMenu={(event: MouseEvent) => {
         event.preventDefault();

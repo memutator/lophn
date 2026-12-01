@@ -2621,7 +2621,8 @@ flows:
       - packages/shell/renderer/workspace/sidebar/explorer.tsx
       - packages/shell/renderer/workspace/sidebar/explorer-row.tsx
     steps:
-      - "보통 클릭은 그 줄 하나를 고르고 연다(폴더는 펼친다). Ctrl/Cmd+클릭은 그 줄을 선택에 더하거나 빼고, Shift+클릭은 기준 줄부터의 범위를 고른다. 둘 다 열지 않는다"
+      - "보통 클릭은 그 줄 하나를 고른다. 폴더는 한 번 토글하고 파일은 preview로 연다. 일반 더블클릭은 파일을 고정 탭으로 연다"
+      - "Ctrl/Cmd+클릭은 그 줄을 선택에 더하거나 빼고 Shift+클릭은 기준 줄부터의 범위를 고른다. 두 동작은 선택만 바꾼다"
       - "Ctrl/Cmd+A는 보이는 줄 전부, Shift+화살표는 focus를 옮기며 더하거나 뺀다. 접는 동작과 Collapse All은 화면에서 사라진 줄을 선택에서 걷어낸다"
       - "폴더와 그 안의 줄이 같이 골라지면 폴더만 다룬다"
       - "Delete는 확인 dialog 하나 뒤에 고른 것마다 휴지통으로 보내고(실패·취소는 그 자리에서 멈추거나 알린다), Copy Path는 경로들을 줄바꿈으로 이어 한 번에 쓴다. 끌어 옮기기는 고른 것마다 옮긴다"

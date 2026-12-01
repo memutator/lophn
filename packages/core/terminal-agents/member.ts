@@ -10,6 +10,7 @@
 // - 답: 넣은 입력이 call이고 turn이 끝나면 그 turn의 마지막 agent 글을 ledger turn에 남기고 turn을 닫는다. 답은 core의 자동 답
 //   (turn-result wiring)이 보낸다. 답 글 없이 끝나면
 //   (멈춤, 실패, 탭·handle 닫힘, 한도 안에 turn이 열리지 않음) result call을 보낸 쪽에 실패(receiver_ended)로 돌려준다.
+import type { RoutedInput } from "../router/ports.ts";
 import {
   failureOfHarness,
   type TurnFailure,
@@ -132,6 +133,16 @@ export type HarnessMembers = {
   ): Promise<Result<void>>;
   /** 사람이 Esc로 멈춰 자동 전달이 보류됐는지. 보류된 동안 줄의 입력은 기다리고 시간 제한도 멈춘다. */
   held?(session: string): boolean;
+  /** core 줄에 선 입력을 가져갈 순서대로. 탭의 GUI 화면 대기열에 앞에 붙는다. */
+  queuedInputs?(session: string): readonly RoutedInput[];
+  /** core 줄의 입력 하나를 맨 앞으로 올리고 보류를 푼다(지금 보내기). 줄에 없으면 false다. */
+  sendQueuedNow?(session: string, message: string): Promise<Result<boolean>>;
+  /** core 줄의 입력 하나를 뺀다. 다른 쪽이 보낸 call이면 그 call을 사람이 뺐다는 이유로 닫는다. 줄에 없으면 false다. */
+  removeQueued?(
+    who: AuthenticatedContext,
+    session: string,
+    message: string,
+  ): Promise<Result<boolean>>;
   /** 받은 call 하나를 failed(receiver_ended)로 닫아 보낸 쪽에 돌려준다. 이미 닫혔으면 아무것도 하지 않는다. */
   failCall(session: string, call: string): Promise<Result<void>>;
   /**

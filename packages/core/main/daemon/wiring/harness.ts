@@ -1,3 +1,6 @@
+import { callCancel } from "../../../../protocol/lophn-agent/calls.ts";
+import { messageRemoveQueued } from "../../../lophn-agent/session/queued-remove.ts";
+import { REMOVED_FROM_QUEUE_TEXT } from "../../../router/mod.ts";
 import { callStillOpen } from "../../../router/mod.ts";
 import { heldSessions } from "../../../lophn-agent/run-loop/hold.ts";
 import type { TurnFailure } from "../../../../protocol/lophn-agent/turn-failure.ts";
@@ -566,6 +569,44 @@ export const harnessWiring: WiringFactory = () => {
           return ok(undefined);
         },
         held: (session) => queue.isHeld(session as Id<"ses">),
+        queuedInputs: (session) => queue.list(session as Id<"ses">),
+        async sendQueuedNow(session, message) {
+          const id = session as Id<"ses">;
+          if (!queue.front(id, message)) return ok(false);
+          if (queue.isHeld(id)) {
+            const released = await command(holdSessionInputs.name, {
+              session,
+              held: false,
+            });
+            if (!released.ok) return released;
+          }
+          return ok(true);
+        },
+        async removeQueued(who, session, message) {
+          const id = session as Id<"ses">;
+          const found = queue.find(id, message);
+          if (found === undefined) return ok(false);
+          // 다른 agent·앱이 보낸 call이면 사람 자격으로 닫는다. 이미 끝난 call이면 줄에서만 뺀다.
+          if (found.kind === "call" && found.call !== null) {
+            const cancelled = await ctx.writer.command(who, {
+              command: callCancel.name,
+              input: { call: found.call, reason: REMOVED_FROM_QUEUE_TEXT },
+              idempotency_key: crypto.randomUUID(),
+              compare: {},
+              prepared: [],
+            });
+            if (!cancelled.ok && cancelled.error.code !== "conflict") {
+              return cancelled;
+            }
+          }
+          const removed = await command(messageRemoveQueued.name, {
+            session,
+            message,
+          });
+          if (!removed.ok) return removed;
+          queue.remove(id, message);
+          return ok(true);
+        },
         finish: (turn, end, failure) =>
           finishOf(turn, outcomeOf(end), failure ?? null),
         async noteTurnEnd(session, end, failure) {

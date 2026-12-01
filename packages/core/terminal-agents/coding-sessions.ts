@@ -2,6 +2,9 @@
 // GUI 화면은 handle의 상태를 그대로 읽어 기존 ACP 길(`acp/snapshot`, `acp/send`, `AcpUpdated`)과 `coding_sessions/*`로 낸다. 탭(`trm_`)이
 // 주소이고 handle의 대화는 ledger에 없다(탭이 쥔 대화의 기록은 `recordOf`가 알려 줄 뿐이다). 밖으로 나가는 대화(snapshot, 갱신,
 // tool 본문)는 모두 제품 redactor를 지난다(`acp.md`).
+import type { AcpQueued } from "../../protocol/acp/state.ts";
+import { acpRemoteSenderName } from "../../protocol/acp/items.ts";
+import type { RoutedInput } from "../router/ports.ts";
 import {
   type Clock,
   err,
@@ -60,6 +63,11 @@ export type CodingSessionsDeps = {
   agentOf?(terminalRef: string): { id: string; name: string } | null;
   // workflow step 또는 그 팀 자식으로 열린 GUI 탭이면 원 workflow 출처.
   workflowOriginOf?(terminalRef: string): WorkflowOrigin | null;
+  // 탭이 쥔 기록의 core 줄(다른 agent·앱의 입력, 사람이 기록으로 보낸 말)과 Esc 보류. GUI 화면의 대기열과 이어 하기가 이것을 덧입는다.
+  coreQueue?(record: string): {
+    held: boolean;
+    inputs: readonly RoutedInput[];
+  };
 };
 
 // 다시 보내도 한 번만 가야 하는 입력의 key다. key가 없는 입력(decide, answer, 줄 고치기)은 같은 대상에 두 번 가도 adapter가 거른다.
@@ -79,6 +87,31 @@ function lastActiveOf(state: AcpState): string | null {
     if (last === null || item.at > last) last = item.at;
   }
   return last;
+}
+
+// core 줄의 입력을 화면의 대기열 줄로. 보낸 시각은 queue가 갖지 않아 읽은 때다.
+function queuedOfCore(input: RoutedInput, at: string): AcpQueued {
+  const { from } = input;
+  const sender: AcpQueued["sender"] =
+    from.kind === "human"
+      ? undefined
+      : from.kind === "program"
+        ? { kind: "program" }
+        : from.kind === "app"
+          ? { kind: "app", app: from.app, name: from.slug }
+          : from.kind === "remote"
+            ? { kind: "agent", agent: null, name: acpRemoteSenderName(from) }
+            : { kind: "agent", agent: null, name: null };
+  return {
+    id: input.message!,
+    at,
+    content: input.body,
+    ...(sender === undefined ? {} : { sender }),
+    ...(input.call === null || input.reply_to !== null
+      ? {}
+      : { call: input.call }),
+    ...(input.reply_to === null ? {} : { reply_to: input.reply_to }),
+  };
 }
 
 export function createCodingSessions(deps: CodingSessionsDeps) {
@@ -258,11 +291,34 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
 
     has: (terminal: string) => handleOf(terminal) !== undefined,
 
-    // handle 상태를 redaction을 거쳐 준다. 그 탭의 handle이 없으면 undefined다.
+    // core 줄이나 보류가 바뀌었다. 화면이 snapshot을 다시 읽는다.
+    queueChanged(terminal: string): void {
+      publishChanges([{ name: "coding_sessions", id: terminal }]);
+    },
+
+    // handle 상태에 core 줄과 보류를 덧입혀 redaction을 거쳐 준다. 그 탭의 handle이 없으면 undefined다.
     snapshot(terminal: string): Result<AcpState> | undefined {
       const handle = handleOf(terminal);
       if (handle === undefined) return undefined;
-      const redacted = deps.redact(withoutToolBodies(handle.state()));
+      const record = deps.recordOf(terminal);
+      const core = record === null ? undefined : deps.coreQueue?.(record);
+      const state = handle.state();
+      const merged: AcpState =
+        core === undefined
+          ? state
+          : {
+              ...state,
+              queued: [
+                ...core.inputs.flatMap((input) =>
+                  input.message === null
+                    ? []
+                    : [queuedOfCore(input, deps.clock.now())],
+                ),
+                ...state.queued,
+              ],
+              ...(core.held ? { held: true } : {}),
+            };
+      const redacted = deps.redact(withoutToolBodies(merged));
       return redacted === null
         ? err({ code: "unavailable", message: NOT_READY })
         : ok(redacted);

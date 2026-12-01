@@ -227,6 +227,10 @@ export function receiverFailedText(failure: { message: string }): string {
   return `The receiving session's turn failed before it returned a result: ${failure.message}`;
 }
 
+// 사람이 받는 session의 대기열에서 뺀 call의 취소 이유다.
+export const REMOVED_FROM_QUEUE_TEXT =
+  "The person removed it from the receiving session's queue.";
+
 // 받는 컴퓨터가 사람의 명단에서 빠져 보낸 call이 닿을 길이 없다(not_found의 다른 글).
 export const LEFT_ROSTER_TEXT =
   "The other computer is no longer one of the person's computers; the call was closed.";

@@ -497,6 +497,31 @@ export const acpWiring: WiringFactory = () => {
                   }
                   if (input.type === "resume") return ok({});
                 }
+                // core 줄의 입력(다른 agent·앱의 것, 기록으로 보낸 말)은 adapter가 모른다. core가 보내거나 뺀다.
+                if (
+                  input.type === "send_queued" ||
+                  input.type === "remove_queued"
+                ) {
+                  const record = ctx.terminalAgents.recordOf(input.terminal);
+                  const members = ctx.peek.harnessMembers;
+                  if (
+                    record !== null &&
+                    members
+                      ?.queuedInputs?.(record)
+                      .some((one) => one.message === input.message) === true
+                  ) {
+                    const done =
+                      input.type === "send_queued"
+                        ? await members.sendQueuedNow?.(record, input.message)
+                        : await members.removeQueued?.(
+                            who,
+                            record,
+                            input.message,
+                          );
+                    if (done !== undefined && !done.ok) return done;
+                    return ok({});
+                  }
+                }
                 return coding.send(input);
               }
               return await send(who, input);

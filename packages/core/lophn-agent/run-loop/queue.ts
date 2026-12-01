@@ -34,6 +34,8 @@ export type Queue = {
   remove(session: Session, message: string): boolean;
   // 아직 가져가지 않은 입력 하나. 없으면 undefined다.
   find(session: Session, message: string): RoutedInput | undefined;
+  // 줄에 선 입력을 가져갈 순서대로 준다(화면의 대기열).
+  list(session: Session): readonly RoutedInput[];
   // 아직 가져가지 않은 입력 하나를 줄 맨 앞으로 올린다(지금 보내기). 없으면 false다.
   front(session: Session, message: string): boolean;
   // 아직 가져가지 않은 그 call의 입력을 뺀다(그 call이 닫혔다). 이미 가져갔으면 false다.
@@ -111,6 +113,7 @@ export function createQueue(options?: {
       if (value === held.has(session)) return;
       if (value) {
         held.add(session);
+        changed(session);
         return;
       }
       held.delete(session);
@@ -164,6 +167,11 @@ export function createQueue(options?: {
       else queued.set(session, rest);
       changed(session);
       return true;
+    },
+    list(session) {
+      return [...(queued.get(session) ?? [])]
+        .sort((a, b) => rank(a) - rank(b) || a.order - b.order)
+        .map((entry) => entry.input);
     },
     find(session, message) {
       return (queued.get(session) ?? []).find(

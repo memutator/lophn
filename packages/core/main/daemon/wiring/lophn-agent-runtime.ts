@@ -1,3 +1,4 @@
+import { REMOVED_FROM_QUEUE_TEXT } from "../../../router/mod.ts";
 import { callCancel } from "../../../../protocol/lophn-agent/calls.ts";
 import { holdSessionInputs } from "../../../../protocol/lophn-agent/turns.ts";
 import { publishStateChanged } from "../../../../protocol/events/changes.ts";
@@ -134,8 +135,6 @@ export const lophnAgentRuntimeWiring: WiringFactory = () => {
     ],
     // queue의 사람 메시지를 지금 steer로 올리거나 뺀다. queue는 이 프로세스의 메모리다.
     build(ctx) {
-      const REMOVED_FROM_QUEUE =
-        "The person removed it from the receiving session's queue.";
       const humanOnly = (who: AuthenticatedContext): Result<void> =>
         who.actor === "user"
           ? ok(undefined)
@@ -185,7 +184,7 @@ export const lophnAgentRuntimeWiring: WiringFactory = () => {
         if (queued?.kind === "call" && queued.call !== null) {
           const cancelled = await ctx.writer.command(who, {
             command: callCancel.name,
-            input: { call: queued.call, reason: REMOVED_FROM_QUEUE },
+            input: { call: queued.call, reason: REMOVED_FROM_QUEUE_TEXT },
             idempotency_key: crypto.randomUUID(),
             compare: {},
             prepared: [],

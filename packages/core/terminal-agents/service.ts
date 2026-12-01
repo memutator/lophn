@@ -466,7 +466,9 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
     onChanged: () => coding.changed(),
     onWaiting(session) {
       const ref = records.tabOf(session);
-      if (ref !== null) syncTerminalAgent(ref);
+      if (ref === null) return;
+      syncTerminalAgent(ref);
+      coding.queueChanged(ref);
     },
     log: deps.log,
   });
@@ -508,6 +510,10 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
       const session = records.recordOf(ref);
       return session === null ? null : (deps.memberAgent?.(session) ?? null);
     },
+    coreQueue: (record) => ({
+      held: deps.members?.()?.held?.(record) ?? false,
+      inputs: deps.members?.()?.queuedInputs?.(record) ?? [],
+    }),
     workflowOriginOf: (ref) => {
       const session = records.recordOf(ref);
       return session === null

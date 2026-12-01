@@ -1,5 +1,5 @@
 id: mobile-reconnect-timing
-version: 0.23.256
+version: 0.23.260
 title: 폰 로그에서 원격 재연결 단계별 시간을 본다
 modules: [packages/mobile, packages/remote-client]
 change: |

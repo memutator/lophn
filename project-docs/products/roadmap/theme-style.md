@@ -1,6 +1,9 @@
 # theme style: 진짜 유리 창과 넓은 모양(뉴모피즘, 브루탈리즘, 레트로 …)
 
-상태: 정하는 중. 계획으로 열지 않았다.
+상태: 창 안 표면, 모양 확장, macOS·Windows 11 유리, Linux 투명 opt-in을 구현했다. 지금 계약은 `architecture/appearance.md`와 change-log `theme-style`이 적는다. 아래는 계획 전 조사다.
+
+남은 일은 단계 4b의 **Linux compositor에 직접 blur 요청**이다. KDE Plasma 6.6.6과 GNOME Shell 50.1의 Wayland, KWin 위 XWayland에서 Electron 투명 표면, tint, 최대화·크기 변경·불투명 fallback을 확인했다. 기존 Wayland surface와 연결은 Chromium 소유다. Wayland 직접 요청은 upstream 지원이나 Chromium 쪽 변경이 필요하다. X11의 KWin property는 별도 adapter로 검토할 수 있다. [Wayland protocol](https://wayland.app/protocols/ext-background-effect-v1) · [Chromium Wayland surface](https://github.com/chromium/chromium/blob/main/ui/ozone/platform/wayland/host/wayland_window.cc) · [KWin X11 구현](https://github.com/KDE/kwindowsystem/blob/master/src/platforms/xcb/kwindoweffects.cpp)
+
 배경 문서: `project-docs/architecture/appearance.md`(지금 theme과 `shape`), `project-docs/products/roadmap/theme.md`(색 theme, 끝남), `project-docs/products/roadmap/plugin.md`의 "모양(theme)"(theme `shape`, 끝남).
 
 ## 사람의 말 (요지, 2026-11-30)

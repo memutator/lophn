@@ -41,7 +41,7 @@ shell ── core 설정의 사본을 두고 settings 변경마다 다시 읽어
 
 - **값과 검사.** 값의 모양(type, 범위, 고를 수 있는 값)과 뜻(있는 theme인가, 그 모드의 theme인가, 읽을 수 있는 단축키인가, 글꼴 이름으로 쓸 수 있는 글자인가)을 core가 본다. 뜻 검사는 이번 변경을 모두 얹은 뒤의 값을 본다. 그래서 theme을 만들고 그 theme을 고르는 것을 한 번에 보낼 수 있다. 뜻 검사는 바꿀 때만 돈다. 손으로 고친 file을 읽을 때는 모양만 보고, 뜻이 틀린 값(지운 theme의 id)은 shell이 기본값으로 그린다.
 - **거절과 알림.** 하나라도 거절이면 아무것도 쓰지 않는다. 거절은 이유(영어 문장)를 싣는다. 쓰되 알릴 것(theme의 버린 색, 모자란 대비)은 notes로 돌려준다.
-- **항목마다 file 하나인 설정 묶음.** 색 theme이 이것이다. 항목의 key는 `<묶음 key>.<id>`(`shell.themes.<id>`)이고 file은 `<data root>/themes/<id>.json`이다. 같은 route와 같은 명령으로 쓰고 지운다. 사람이 그 folder에 file을 직접 두어도 같은 항목이다. core가 folder를 만들고 지켜본다. 읽지 못한 file(이름이 id 규칙에 안 맞음, 256 KB 초과, JSON 아님, 모양 틀림)은 항목이 되지 않고 이유와 함께 목록에 남는다.
+- **항목마다 file 하나인 설정 묶음.** theme의 key는 `shell.themes.<id>`, file은 `<data root>/themes/<id>.json`이다. 같은 route와 명령으로 쓰고 지운다. core는 folder를 만들고 JSON 변경을 지켜본다. 읽지 못한 file(잘못된 ID·JSON·모양, 크기 초과)은 이유와 함께 목록에 남는다. 한도는 기본 256 KiB이며 theme은 elevation migration을 위해 257 KiB다.
 - **규칙의 자리.** 설정의 뜻을 아는 규칙은 core와 shell이 같이 쓰는 곳에 하나만 있다. 모양(theme, 글꼴 이름, 고를 수 있는 값)은 design의 순수 계산이고 단축키 표와 문법은 protocol이다. shell은 CSS를 만들 때 같은 규칙으로 한 번 더 본다(`appearance.md`의 지키는 것 3).
 - **사람의 허락이 드는 설정.** `approval: "person"`인 선언은 `describe(before, after) → string[]`(바뀜을 사람의 말로 쓴 영어 줄. 값이 다르면 빈 목록이 아니다)이 있어야 하고 locked와 같이 둘 수 없다(core가 시작할 때 거절한다). 사람 자격은 그대로 바꾼다. agent가 그런 key를 바꾸거나 지우면 route가 값을 먼저 검사한 뒤 그 줄로 승인 카드를 열어 사람에게 묻고, 사람이 허락한 그 값 한 번만 쓴다(`approval.md`의 "사람의 허락이 드는 설정"). 지금은 sync 폴더 `folder.destinations`(`folder-sync.md`) 하나다.
 - **명령.** `lophn settings get [key]`는 목록(값과 한 줄 설명)이나 설정 하나(설명 전체, 값, 기본값, JSON Schema)를 보인다. `settings set <key> <value>`와 `settings unset <key>`가 바꾼다. 설정마다 명령을 두지 않는다. 답은 바꾸기 전 값(`previous`)을 싣는다.

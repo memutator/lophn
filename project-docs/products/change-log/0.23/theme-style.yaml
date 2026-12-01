@@ -1,0 +1,25 @@
+id: theme-style
+version: 0.23.260
+title: theme을 표면별 모양과 desktop 창 재질까지 넓힌다
+modules: [packages/design, packages/design/native, packages/sdk, packages/core/apps, packages/core/config, packages/core/main, packages/core/agent-workspaces, packages/protocol, packages/shell/main, packages/shell/renderer, packages/shell/ipc, packages/shell/preload, tools]
+platform_note: none
+change: |
+  theme file에서 역할별 그림자와 테두리, card·primary 버튼 gradient, 반복 질감, text glow, 모드별 글꼴을 설정한다. Neumorph, Brutal, CRT preset을 싣고 Neon과 기존 사용자 theme의 그림자를 elevation으로 옮긴다.
+  shell, overlay, UI kit, 새 앱 화면이 같은 표면 역할과 token을 쓴다. theme 그림을 바꾸면 theme JSON을 다시 저장하지 않아도 shell에 적용된다.
+  활성 theme이 glass를 지정하면 macOS vibrancy, Windows 11 22H2+ acrylic, Linux에서 재시작 후 선택 가능한 compositor 투명도를 쓴다. 지원 밖에서는 theme의 shell 바탕을 그리고 Settings에 상태를 표시한다.
+  SDK 판은 @lophn/ui 2.0.0, @lophn/app-ui 3.1.0, @lophn/i18n 1.1.0, @lophn/ui-native 0.5.2, @lophn/app-ui-native 2.0.3이다.
+why: |
+  색과 card blur를 넘어 서로 다른 스타일을 theme으로 만들고 OS 유리 효과를 쓸 수 있게 한다.
+decisions:
+  - text: 테두리는 box 안에 그린다. 간격과 크기는 theme으로 바뀌지 않는다. 새 preset ID에는 preset namespace를 써서 기존 theme file과 extends를 보존한다.
+    by: agent
+  - text: 글꼴의 기본값은 모드별 theme을 따르고 저장해 둔 명시 선택은 유지한다. 앱 template은 host가 그리는 바탕을 쓴다.
+    by: agent
+  - text: Linux의 창 밖 blur는 compositor 설정을 따른다. 별도 overlay 문서에는 반투명 tint와 floating 그림자를 쓴다.
+    by: agent
+follow_up: |
+  Linux compositor에 직접 blur를 요청하는 단계는 theme-style roadmap에 남긴다. macOS와 Windows의 창 재질은 해당 OS에서 실제 화면을 확인한다.
+checklist:
+  - "Settings › Appearance에서 Neumorph, Brutal, CRT를 고른 뒤 Warm으로 돌아와 layout과 control 크기가 유지되는지 본다."
+  - "macOS와 Windows 11 22H2 이상에서 glass theme을 적용하고 재질 전환, 최대화와 크기 변경을 확인한다."
+  - "Linux에서 유리 창을 켜고 재시작해 glass theme의 tint와 compositor 설정을 확인한다."

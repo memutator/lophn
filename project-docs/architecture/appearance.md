@@ -47,10 +47,9 @@ main (core 설정의 사본: shell.* 값과 shell.themes 항목)
 theme 하나는 한 모드(light 또는 dark)의 색 token 전부와 모양(아래 "모양")이다. 덮는 것은 hex 값을 가진 색 token 모두다: `color.*`(surface, border, text, ink, link, focus, selection, danger), `status.*`, `chart.*`, `diff.*`, `code.*`(syntax), `terminal.*`(ANSI 16), `tabStrip.*`, `floating.surface·hover`. file icon 색(식별 색), 창 닫기 단추(OS 모양), 그림자와 backdrop(hex가 아니다)은 덮지 않는다.
 
 - 사람은 light용 theme과 dark용 theme을 따로 고른다. 모드는 둘 중 무엇을 쓸지 정한다. dark 판만 있는 theme도 그대로 들어온다.
-- 내장 theme: Warm(기본, token 정의의 값), Neutral, Cool은 light·dark 판이 하나씩 있고, Tokyo Night(dark)와 Tokyo Night Day(light)가 있다. Neon(dark)은 각진 모서리와 cyan glow, Neumorph(light)는 두 방향의 그림자, Brutal(light)은 두꺼운 테두리와 단단한 그림자, CRT(dark)는 scanline과 text glow를 쓴다.
-- IPC `shell:window-material`과 `shell:window-material-changed`는 desktop에 OS 창 재질 상태를 전달한다.
+- 내장 theme: Warm(기본), Neutral, Cool은 light·dark 판이 하나씩 있고, Tokyo Night(dark)와 Tokyo Night Day(light)가 있다. Neon(dark)은 각진 모서리와 cyan glow, Neumorph(light)는 두 방향의 그림자, Brutal(light)은 두꺼운 테두리와 단단한 그림자, CRT(dark)는 scanline과 text glow를 쓴다. 새 preset ID는 `preset:neumorph`, `preset:brutal`, `preset:crt`다. 선택과 `extends`에 쓰며 사용자 file의 ID와 이름이 겹칠 수 없다.
 - theme file: `<data root>/themes/<id>.json`. core의 설정 묶음 `shell.themes`의 항목이다(`settings.md`). core가 folder를 만들고 읽고 지켜보며, 사람이 file을 두거나 `lophn settings set shell.themes.<id>`로 쓴다. id는 file 이름이고 소문자·숫자·`-`(1~64자)다. 모양은 `{ "name"?, "mode"?: "light"|"dark", "extends"?: <theme id>, "colors"?: { "<token 경로>": "<hex>" }, "shape"?: { … }, "fonts"?: { "ui"?, "code"?, "reading"? } }`이고 경로는 `color.surface.base`, `code.token.keyword`, `chart.series.0`처럼 token 정의의 점 경로다. 빠진 색·글꼴·`shape` 값은 `extends`의 theme(내장이나 다른 file)에서, 없으면 같은 모드의 기본 theme에서 채운다. mode는 `extends`가 있으면 그 theme을 따른다.
-- 쓸 수 없는 file(이름 규칙 위반, 256 KB 초과, JSON 아님, 모양 틀림, mode도 extends도 없음, 없는 extends, extends 고리, 내장 id와 같은 이름)은 목록에 오르지 않고 Settings의 Themes folder 줄 아래에 이유와 함께 보인다. 명령으로 쓰는 theme이 이 가운데 하나면 core가 이유와 함께 거절한다.
+- 쓸 수 없는 file(이름 규칙 위반, 257 KiB 초과, JSON 아님, 모양 틀림, mode도 extends도 없음, 없는 extends, extends 고리, 내장 id와 같은 이름)은 목록에 오르지 않고 Settings의 Themes folder 줄 아래에 이유와 함께 보인다. 명령으로 쓰는 theme이 이 가운데 하나면 core가 이유와 함께 거절한다.
 - 모르는 경로와 hex가 아닌 값은 그 색만 버리고 상속 값을 쓴다. `shape`의 모르는 칸과 범위 밖 값도 그 칸만 버린다. 대비가 모자란 짝(지키는 것 8)도 막지 않는다. 셋 다 그 theme을 고른 줄 아래에 문제로 보이고, 명령으로 쓴 쪽에는 답의 notes로 돌아간다.
 - 고른 id가 목록에 없거나(file을 지웠다) 모드가 다르면 그 모드의 기본 theme을 쓰고, Settings는 그 id에 not found를 붙여 보인다. 설정을 바꿀 때는 core가 없는 id와 모드가 다른 id를 거절한다.
 
@@ -62,7 +61,7 @@ theme의 `shape`는 CSS를 생성할 값만 받는다. 테두리와 그림자는
 |---|---|---|
 | `radius` | 0~1.5 | 모서리 배율(`xs`~`xl`) |
 | `opacity`, `blur` | 0.4~1, 0~40 px | card와 고른 tab의 불투명도와 뒤 흐림. 떠 있는 표면에도 반투명 tint를 적용한다 |
-| `elevation` | 역할마다 `{ x, y, blur, spread, color, inset? }` 목록 | card, raised(단추·tab), floating(menu·dialog), inset(입력·눌림)의 겹친 그림자 |
+| `elevation` | 역할마다 `{ x, y, blur, spread, color, inset? }`를 최대 6개. x·y·spread는 -32~32 px, blur는 0~48 px | card, raised(단추·tab), floating(menu·dialog), inset(입력·눌림)의 겹친 그림자. `dialog`는 floating보다 구체적인 역할이다 |
 | `border` | 역할마다 `{ width, top?, right?, bottom?, left? }` | 0~4 px 안쪽에 색을 그려 변마다 다른 bevel을 만들 수 있다 |
 | `fill` | `card`·`ink`의 `{ gradient, angle? }` | card와 primary 단추의 채우기. 직접 고른 accent가 있으면 그 색을 쓴다 |
 | `texture` | 반복 그림 또는 scanline, 불투명도, 허용된 blend, 적용 위치 | 창 배경 또는 card 표면에 질감을 깐다 |
@@ -71,15 +70,15 @@ theme의 `shape`는 CSS를 생성할 값만 받는다. 테두리와 그림자는
 | `window` | `{ material: "none" \| "glass", tint }` | desktop 창의 재질과 tint. 아래 "창 재질" |
 
 - card와 floating은 역할에 맞는 색 위에 효과를 그린다. card 안의 sticky 머리와 입력 등 독립 표면은 각자 색을 유지한다. 별도 overlay 문서의 blur는 그 문서 안의 픽셀에 적용된다. shell 화면 위에 뜨는 영역은 tint와 그림자로 읽을 수 있게 그린다.
-- 그림 file은 `<data root>/themes/` 바로 아래의 png, jpg, webp, gif(8 MB 이하)다. shell protocol은 유효한 일반 file을 내주고, symlink나 쓸 수 없는 그림은 404로 답한다. 이미지 주소에 file revision을 넣는다. 이 주소는 shell 문서에서만 쓴다.
+- 그림 file은 `<data root>/themes/` 바로 아래의 png, jpg, webp, gif(8 MiB 이하)다. shell protocol은 유효한 일반 file을 내주고, symlink나 쓸 수 없는 그림은 404로 답한다. 이미지 주소의 revision은 ctime을 ns로 읽은 값과 byte 크기다. 이 주소는 shell 문서에서만 쓴다.
 - 옛 `shape.shadow`와 `shape.glow`는 data step이 `elevation`으로 옮긴다. 기존 file의 상속을 풀어 발행 전에 그리던 그림자와 outline을 새 값으로 보존한다.
 - 한 모드에서만 바뀐 변수도 CSS의 두 모드 블록에 쓴다(지키는 것 12).
 
 ### 창 재질
 
-활성 모드의 theme이 `window.material: "glass"`이면 macOS에서는 vibrancy, 지원되는 Windows 11에서는 acrylic을 쓴다. main은 theme이나 OS 모드가 바뀌면 열린 창의 재질과 tint를 갱신한다. 지원되지 않는 환경에서는 같은 theme의 wallpaper와 shell 배경을 그린다. 접근성 설정에서 투명도 줄이기를 켠 경우에도 fallback을 쓴다.
+활성 모드의 theme이 `window.material: "glass"`이면 macOS에서는 vibrancy, Windows 11 22H2 이상에서는 acrylic을 쓴다. main은 theme이나 OS 모드가 바뀌면 열린 창의 재질과 tint를 갱신한다. 지원되지 않는 환경에서는 같은 theme의 wallpaper와 shell 배경을 그린다. OS 접근성 설정으로 투명도를 줄이거나 고대비를 쓰는 경우에도 fallback을 쓴다.
 
-Linux에서 `shell.linux_glass`를 켜면 재시작 후 투명 창을 사용할 수 있다. 창 밖의 blur는 compositor가 그린다. blur 없이 비쳐도 글자가 읽히도록 shell tint에 하한을 둔다. Settings는 현재 재질과 opt-in 변경 뒤 재시작이 필요한지를 표시한다.
+Linux에서 `shell.linux_glass`를 켜면 재시작 후 투명 창을 사용할 수 있다. 창 밖의 blur는 compositor 규칙을 따른다. blur 없이 비쳐도 뒤 화면이 강하게 드러나지 않도록 shell tint를 최소 0.88로 둔다. Settings는 현재 재질과 opt-in 변경 뒤 재시작이 필요한지를 표시한다.
 
 ### accent
 
@@ -153,6 +152,7 @@ html[data-theme="dark"] { dark 값 }
 ## 경계와 계약
 
 - IPC channel `shell:themes-folder`(`lophnAppearance.openThemesFolder`): main이 themes 폴더를 OS 파일 관리자로 연다. desktop 창 본문만 부른다. appearance 값과 theme 목록은 core 설정에서 읽는다(route `settings/list`, event `settings` 변경(`StateChanged`)).
+- IPC `shell:window-material`과 `shell:window-material-changed`는 desktop에 OS 창 재질 상태를 전달한다.
 - theme file: `<data root>/themes/<id>.json`(위 "theme"). 설정 묶음 `shell.themes`의 항목이고 core가 폴더를 만들고 지켜본다. 창 바탕 그림 file도 같은 폴더에 둔다. boundary-catalog의 `shell`, `design-api`, `config`에 걸친다.
 - 설정 key(core 선언 설정): `shell.mode`, `shell.light_theme`, `shell.dark_theme`, `shell.accent`, `shell.font`, `shell.font_custom`, `shell.font_weight`, `shell.code_font`, `shell.code_font_custom`, `shell.code_font_weight`, `shell.reading_font`, `shell.reading_font_custom`, `shell.reading_font_weight`, `shell.text_size`, `shell.density`, `shell.reading_width`(CSS가 아님), `shell.linux_glass`(기본 off). 모두 기본 값이 있고 없으면 기본으로 읽힌다. `*_custom`은 core가 길이(64)와 글꼴 이름 규칙을 검사한다. theme id는 core가 있는 theme인지와 그 모드의 것인지를 보고, accent는 `theme`이나 `#rrggbb`만 받는다.
 - 문서 scheme: `lophn-shell://`, `lophn-app://`, `lophn-artifact://`만 CSS를 받는다. `lophn-app://`만 `data-lophn-locale`을 받는다.

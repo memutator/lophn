@@ -1,0 +1,12 @@
+id: ui-command-schema-fails-turn
+version: 0.23.225
+title: A2UI 화면 명령이 agent 응답을 중단시키는 오류를 고친다
+platform_note: ui-surfaces
+modules: [packages/protocol, packages/cli, packages/core/lophn-agent, packages/core/main]
+change: |
+  `lophn ui show`와 `lophn ui update`의 JSON Schema를 tool 호출 기록과 plugin 입력 검사에 쓴다. tool 정의의 판을 계산하는 데 실패하면 해당 호출을 `not_executed`(`internal`)로 닫고 turn을 이어갈 수 있다.
+why: |
+  A2UI의 custom type을 정의 hash 계산 중 직접 변환하면 예외가 나서 화면을 올리기 전에 turn이 끝났다.
+decisions:
+  - text: 입력의 구조는 JSON Schema로 표현하고 canonical JSON과 A2UI 규칙은 실행 경계에서 원래 schema로 확인한다.
+    by: agent

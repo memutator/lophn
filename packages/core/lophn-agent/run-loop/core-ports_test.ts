@@ -80,6 +80,7 @@ async function attemptProbe(options: {
   // `plugins/hook`의 답(`output`). 없으면 core가 그 route를 모르는 것과 같다.
   hook?: Record<string, unknown>;
   callInput?: Record<string, unknown>;
+  schema?: z.ZodType;
 }) {
   const finishes: { input: Record<string, unknown>; accepted: boolean }[] = [];
   const turnRecord = {
@@ -138,7 +139,7 @@ async function attemptProbe(options: {
     name: "probe.read",
     description: "probe",
     effect: options.effect ?? "read",
-    input: z.strictObject({ path: z.string().optional() }),
+    input: options.schema ?? z.strictObject({ path: z.string().optional() }),
     routes: [],
     gate: (input: unknown) =>
       ({ kind: "shell", command: JSON.stringify(input) }) as never,
@@ -287,6 +288,17 @@ test("a write tool call whose request cannot be recorded does not run but a read
   const read = await attemptProbe({ result: success(), failRequest: true });
   assert.equal(read.ran(), 1);
   assert.equal(read.done.status, "success");
+});
+
+test("a tool with an unrecordable definition returns an error without running", async () => {
+  const attempt = await attemptProbe({
+    result: success(),
+    effect: "write",
+    schema: z.strictObject({ path: z.custom<string>().optional() }),
+  });
+  assert.equal(attempt.done.status, "not_executed");
+  assert.equal(attempt.done.code, "internal");
+  assert.equal(attempt.ran(), 0);
 });
 
 // plugin hook는 더 막을 수만 있다. 막은 call은 handler도 Gate도 거치지 않고 not_executed로 닫히고, 고친 입력은 기록과 Gate와 실행이 모두 그

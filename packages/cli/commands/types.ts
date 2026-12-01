@@ -103,6 +103,8 @@ export type CommandDoc = {
 };
 
 export type Command = CommandDoc & {
+  // 입력에 custom type이 있으면 agent runtime에 전달할 JSON Schema다.
+  inputSchema?: Record<string, unknown>;
   // 이 명령이 core에 부르는 route다. lophn agent credential의 operation 상한이 여기서 정해진다.
   routes: readonly { name: string }[];
   // 이 명령을 부를 수 있는 lophn agent의 workspace 종류다. 비면 binary만 부른다.

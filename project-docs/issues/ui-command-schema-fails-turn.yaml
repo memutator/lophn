@@ -1,0 +1,13 @@
+id: ui-command-schema-fails-turn
+title: 대화에 A2UI 화면을 올리는 명령이 실행되기 전에 turn이 실패한다
+kind: bug
+status: fixed
+topic: agent-definition
+modules: [packages/protocol, packages/cli, packages/core/lophn-agent, packages/core/main]
+now: |
+  `lophn ui show`와 `ui update`의 입력에는 A2UI의 Zod custom type이 있다. 명령이 agent tool로 풀리면 `core-ports.ts`의 `attemptTool`이 호출을 기록하기 위해 정의 hash를 계산한다. 입력을 JSON Schema로 변환하다 예외가 나서 기록과 실행이 시작되기 전에 turn이 끝났다.
+impact: |
+  agent에게 대화 안에 화면을 띄우거나 갱신하도록 요청하면 화면과 후속 답을 받지 못한다.
+closed: |
+  두 명령이 A2UI 입력 구조의 JSON Schema를 제공해 호출 기록과 plugin hook에서 쓴다. 실행기는 원래 Zod schema로 검사한다. 정의 hash 계산을 마치지 못한 tool은 호출 단위 오류를 돌려준다.
+guard: "packages/core/main/agent-tools_test.ts의 tool 정의 hash와 UI hook 검사, packages/core/lophn-agent/run-loop/core-ports_test.ts의 정의 오류 처리"

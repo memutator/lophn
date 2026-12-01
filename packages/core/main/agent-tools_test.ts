@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { z } from "zod";
 import { ok } from "../../base/mod.ts";
 import { appConnectSource, appCreate } from "../../protocol/apps/apps.ts";
 import { packagePublish } from "../../protocol/apps/package-routes.ts";
@@ -24,9 +25,14 @@ import {
 } from "../lophn-agent/run-loop/prepare.ts";
 import { dispatchTarget } from "../lophn-agent/tools/dispatch.ts";
 import { commandTools } from "../lophn-agent/tools/lophn/command-tool.ts";
-import { selectTools, type ToolContext } from "../lophn-agent/tools/mod.ts";
-import { buildWireTable, inputJsonSchema } from "../lophn-agent/tools/wire.ts";
+import {
+  definitionHash,
+  selectTools,
+  type ToolContext,
+} from "../lophn-agent/tools/mod.ts";
+import { buildWireTable } from "../lophn-agent/tools/wire.ts";
 import { executeToolCall } from "../lophn-agent/tools/work.ts";
+import { parseLimitedJson } from "../server/request.ts";
 import { agentTools } from "./agent-tools.ts";
 
 // agent credential 상한은 core가 대조하는 route 이름이어야 한다. tool 이름이면 command가 forbidden이다.
@@ -84,17 +90,73 @@ test("workspace 종류 목록의 모든 이름에 정의가 있고 모든 정의
   );
 });
 
-// tool 입력 하나라도 JSON Schema로 바뀌지 않으면 그 workspace 종류의 turn이 준비 단계에서 조용히 멈춘다.
-test("모든 내장 tool의 입력이 model에 보낼 JSON Schema로 바뀐다", () => {
+// Model에 보이는 tool과 실행 시에만 드러나는 CLI 명령 모두 호출을 기록할 수 있어야 한다.
+test("내장 tool과 CLI 명령의 입력이 JSON Schema로 바뀌고 호출 판을 계산한다", async () => {
   const failed: string[] = [];
-  for (const tool of agentTools({ file: FILE_HOOKS })) {
+  const tools = [
+    ...agentTools({ file: FILE_HOOKS }),
+    ...WORKSPACE_KINDS.flatMap(commandTools),
+  ];
+  for (const tool of new Map(tools.map((tool) => [tool.name, tool])).values()) {
     try {
-      inputJsonSchema(tool);
+      await definitionHash(tool);
     } catch {
       failed.push(tool.name);
     }
   }
   assert.deepStrictEqual(failed, []);
+});
+
+test("UI 명령의 plugin hook은 유효한 입력을 받고 A2UI 구조가 틀린 입력을 거절한다", () => {
+  const tools = commandTools("home");
+  const valid = { surfaceId: "pick", dataModel: { choice: "a" } };
+  const invalid = { ...valid, dataModel: 42 };
+  const show = (createSurface: unknown) => ({
+    messages: [{ version: "1.0", createSurface }],
+  });
+  const cases = [
+    {
+      name: "ui.show",
+      valid: show(valid),
+      invalid: show(invalid),
+    },
+    {
+      name: "ui.update",
+      valid: {
+        surface_id: "pick",
+        components: [
+          {
+            id: "root",
+            component: "Text",
+            "@accessibility": {
+              label: {
+                "@call": "formatString",
+                args: { values: [{ "@path": "/choice" }] },
+              },
+            },
+          },
+        ],
+      },
+      invalid: { surface_id: "pick", components: [42] },
+    },
+  ];
+  for (const entry of cases) {
+    const command = tools.find((tool) => tool.name === entry.name);
+    assert.ok(command?.inputSchema, entry.name);
+    const request = parseLimitedJson(
+      new TextEncoder().encode(
+        JSON.stringify({
+          point: "tool.before",
+          input: { tool: entry.name, input: entry.valid },
+          tool_input_schema: command.inputSchema,
+        }),
+      ),
+    );
+    assert.ok(request.ok, entry.name);
+    const checker = z.fromJSONSchema(command.inputSchema as never);
+    assert.ok(checker.safeParse(entry.valid).success, entry.name);
+    assert.ok(!checker.safeParse(entry.invalid).success, entry.name);
+  }
 });
 
 // `lophn` tool은 그 session의 workspace 종류가 부를 수 없는 명령을 실행하지 않고, agent credential 상한에도 그 route가 없어야 한다.

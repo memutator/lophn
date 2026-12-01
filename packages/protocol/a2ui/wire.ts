@@ -36,7 +36,7 @@ export type DynamicStringList = string[] | DataBinding | FunctionCall;
 type DynamicKind = "any" | "string" | "number" | "boolean" | "stringList";
 
 // `@`로 시작하는 글자 key는 `@path`·`@call` 같은 예약 key다. 글자 그대로 쓰려면 `@@`로 시작한다.
-const RESERVED_KEY = /^@([^@]|$)/;
+const UNRESERVED_KEY = /^(?:[^@]|@@|$)/;
 const CALL_KEYS = new Set(["@call", "args", "catalogId"]);
 
 function isPlain(value: unknown): value is Record<string, unknown> {
@@ -82,7 +82,7 @@ function dynamicProblem(value: unknown, kind: DynamicKind): string | null {
     if ("@call" in value) return callProblem(value);
     if (kind !== "any") return `expected ${EXPECTED[kind]}`;
     for (const [key, inner] of Object.entries(value)) {
-      if (RESERVED_KEY.test(key)) {
+      if (!UNRESERVED_KEY.test(key)) {
         return `key "${key}" is reserved; start a literal key with "@@"`;
       }
       const problem = dynamicProblem(inner, "any");
@@ -135,6 +135,69 @@ export const dynamicStringSchema = dynamic<DynamicString>("string");
 export const dynamicNumberSchema = dynamic<DynamicNumber>("number");
 export const dynamicBooleanSchema = dynamic<DynamicBoolean>("boolean");
 export const dynamicStringListSchema = dynamic<DynamicStringList>("stringList");
+
+const functionCallRef = { $ref: "#/$defs/A2uiFunctionCall" };
+const dynamicValueRef = { $ref: "#/$defs/A2uiDynamicValue" };
+const dataBindingRef = { $ref: "#/$defs/A2uiBinding" };
+
+// tool.before가 process 경계를 넘어 입력의 JSON 구조를 검사한다. 원본 Zod schema가 canonical JSON과 예약 key를 검사한다.
+export function a2uiInputJsonSchema(input: z.ZodType) {
+  const dynamicShape = (literal: z.core.JSONSchema.BaseSchema) => ({
+    anyOf: [literal, dataBindingRef, functionCallRef],
+  });
+  const projections = new Map<z.core.$ZodType, z.core.JSONSchema.BaseSchema>([
+    [jsonObjectSchema, { type: "object" }],
+    [jsonValueSchema, {}],
+    [functionCallSchema, functionCallRef],
+    [dynamicValueSchema, dynamicValueRef],
+    [dynamicStringSchema, dynamicShape({ type: "string" })],
+    [dynamicNumberSchema, dynamicShape({ type: "number" })],
+    [dynamicBooleanSchema, dynamicShape({ type: "boolean" })],
+    [
+      dynamicStringListSchema,
+      dynamicShape({ type: "array", items: { type: "string" } }),
+    ],
+  ]);
+  const schema = z.toJSONSchema(input, {
+    io: "input",
+    reused: "ref",
+    unrepresentable: ({ zodSchema }) => projections.get(zodSchema) ?? "throw",
+  });
+  const binding = z.toJSONSchema(dataBindingSchema);
+  delete binding.$schema;
+  return {
+    ...schema,
+    $defs: {
+      ...schema.$defs,
+      A2uiBinding: binding,
+      A2uiFunctionCall: {
+        type: "object",
+        properties: {
+          "@call": { type: "string", minLength: 1 },
+          catalogId: { type: "string" },
+          args: { type: "object", additionalProperties: dynamicValueRef },
+        },
+        required: ["@call"],
+        additionalProperties: false,
+      },
+      A2uiDynamicValue: {
+        anyOf: [
+          { type: "string" },
+          { type: "number" },
+          { type: "boolean" },
+          { type: "array", items: dynamicValueRef },
+          {
+            type: "object",
+            propertyNames: { pattern: UNRESERVED_KEY.source },
+            additionalProperties: dynamicValueRef,
+          },
+          dataBindingRef,
+          functionCallRef,
+        ],
+      },
+    },
+  };
+}
 
 // ---- 자식 ----
 
@@ -205,7 +268,7 @@ export const a2uiComponentSchema = z
       });
     }
     for (const key of Object.keys(component)) {
-      if (RESERVED_KEY.test(key) && !COMPONENT_AT_KEYS.has(key)) {
+      if (!UNRESERVED_KEY.test(key) && !COMPONENT_AT_KEYS.has(key)) {
         context.addIssue({
           code: "custom",
           path: [key],

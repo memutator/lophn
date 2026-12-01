@@ -10,7 +10,6 @@ import type { Span, Tracer } from "../../../base/telemetry/mod.ts";
 import type { Id } from "../../../protocol/base/ids.ts";
 import type { JsonObject } from "../../../protocol/base/json-values.ts";
 import {
-  type AgentRuntime,
   type CallCost,
   checkpointTurn,
   decideToolCall,
@@ -560,6 +559,7 @@ export function createCorePorts(deps: CorePortsDeps): TurnPorts {
     call: ToolCallRequest,
     id: string,
     definition: ToolDefinition | undefined,
+    revision: string,
   ): Promise<Result<unknown>> {
     // 인자는 redaction한 바이트를 blob으로 저장한 뒤 그 hash로 기록한다.
     const inputBlob = await store(
@@ -577,10 +577,7 @@ export function createCorePorts(deps: CorePortsDeps): TurnPorts {
         response_key: call.key,
         response_order: call.order,
         tool: definition?.name ?? call.name,
-        definition_revision:
-          definition === undefined
-            ? "unlisted"
-            : await definitionHash(definition),
+        definition_revision: revision,
         effect: definition?.effect ?? "read",
         confirm: false,
         // 외부 MCP tool의 원래 서버·tool 쌍이다. 내장·없는 tool은 null이다.
@@ -697,6 +694,19 @@ export function createCorePorts(deps: CorePortsDeps): TurnPorts {
   ): Promise<ToolDone> {
     const definition = definitionOf(call.name);
     const id = ids.newId("tcl") as Id<"tcl">;
+    let revision = "unlisted";
+    if (definition !== undefined) {
+      try {
+        revision = await definitionHash(definition);
+      } catch {
+        return done(
+          id,
+          "not_executed",
+          "internal",
+          "The tool definition could not be recorded, so it did not run.",
+        );
+      }
+    }
     // plugin hook이 입력을 고치거나 막는다. 고친 입력이 기록·화면·Gate·실행에 모두 간다(사람이 승인하는 것이 실제로 도는 입력이다).
     // 허락은 없다: Gate는 아래 executeToolCall 안에서 그대로 돈다.
     const hooked =
@@ -715,7 +725,7 @@ export function createCorePorts(deps: CorePortsDeps): TurnPorts {
           });
     const asked: ToolCallRequest =
       hooked.input === undefined ? call : { ...call, input: hooked.input };
-    const recorded = await record(asked, id, definition);
+    const recorded = await record(asked, id, definition, revision);
     // 기록 없이 쓰기가 돌면 rewind 기록도 남지 않는다. 돌지 않은 것은 확정 사실이라 not_executed다.
     if (
       !recorded.ok &&

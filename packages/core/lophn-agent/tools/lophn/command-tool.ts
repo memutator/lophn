@@ -57,6 +57,9 @@ function commandTool(command: Command): ToolDefinition {
     name: command.name,
     description: command.summary,
     input: command.input,
+    ...(command.inputSchema === undefined
+      ? {}
+      : { inputSchema: command.inputSchema }),
     effect: command.effect,
     origin: "builtin",
     operations: command.routes.map((route) => route.name),

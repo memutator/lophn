@@ -122,7 +122,7 @@ hook은 lophn이 일을 하기 앞에 plugin에 묻고 답을 기다린다. even
 - 닿는 깊이: lophn agent에는 셋이 다 선다. lophn agent의 loop는 agent runtime 자식 process에서 돌아 route `plugins/hook`(agent runtime의 machine 자격만)으로 core에 묻는다. lophn이 띄우는 harness agent(터미널 없는 background session, lophn이 여는 GUI 탭 팀원)에는 `session.opening`과 `turn.starting`이 서고 `tool.before`는 이 판에서 열지 않는다. 사람이 터미널에서 직접 돌리는 CLI, 사람이 새로 여는 chat 탭, GUI composer에 사람이 친 글에는 서지 않는다. 사람이 지켜보지 않는 turn(job)에도 같이 선다.
 - 거는 것은 기계가 가진 plugin의 backend뿐이다. 켜진 plugin의 hook을 `order`, plugin id, 선언 순으로 하나씩 묻고 다음 hook은 앞이 고친 입력을 받는다. 첫 `deny`에서 멈춘다.
 - 기한은 hook마다 `timeout_ms`(기본 2초, 0.1~10초)다. 넘기거나 process가 없거나 handler가 던지면 그 hook의 `on_error`대로 한다: `pass`(기본)는 건너뛰고 `deny`는 막는다.
-- 고친 값은 칸마다 다시 검사하고 틀린 칸만 버린다(`contract`/`result_invalid`). 붙이는 글은 8 KiB까지, tool 입력은 그 tool의 입력 schema로 다시 본다. 터미널에 치는 줄에 붙는 인자는 shell 따옴표가 필요 없는 글자뿐인 것만 싣는다.
+- 고친 값은 칸마다 다시 검사하고 틀린 칸만 버린다(`contract`/`result_invalid`). 붙이는 글은 8 KiB까지다. hook은 tool의 입력 JSON Schema로 고친 입력의 구조를 검사하고, 실행기는 원래 schema로 custom 규칙까지 검사한다. 터미널에 치는 줄에 붙는 인자는 shell 따옴표가 필요 없는 글자뿐인 것만 싣는다.
 - 잠긴 env: `LOPHN_*`, `LPN_*`, `ELECTRON_*`, `NODE_CHANNEL_FD`, 그리고 계정을 정하는 `CLAUDE_CONFIG_DIR`·`CODEX_HOME`은 hook이 고치지 못한다. 고치면 그 칸만 버린다. session의 계정을 hook이 고르지 못한다.
 - hook은 더 막을 수만 있다. hook이 허락하거나 입력을 고쳐도 권한 규칙과 승인은 그 뒤에서 그대로 돈다. 사람이 승인하는 것은 고친 뒤 실제로 도는 입력이다.
 - `session.opening`의 결과(막음 포함)는 session마다 한 번 묻고 그 session 동안 고정한다(core 메모리. core가 다시 뜨면 한 번 더 묻는다). 그래서 system prompt에 붙인 글이 turn마다 바뀌지 않는다.

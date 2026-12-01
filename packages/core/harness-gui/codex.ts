@@ -3887,6 +3887,21 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
           case "answer": {
             const wait = asks.get(message.tool_call);
             if (wait === undefined) return;
+            const answered = message.answers.some(
+              (one) => one.status === "answered" && one.answer.length > 0,
+            );
+            if (!answered) {
+              closeQuestion(
+                message.tool_call,
+                "cancelled",
+                wait.rpc === null
+                  ? undefined
+                  : Object.fromEntries(
+                      wait.ids.map((id) => [id, { answers: [] }]),
+                    ),
+              );
+              return;
+            }
             if (wait.rpc === null) {
               // 질문 자체는 turn이 끝났을 수 있어, 답은 TUI처럼 새 사람 메시지로 보낸다.
               closeQuestion(message.tool_call, "submitted");

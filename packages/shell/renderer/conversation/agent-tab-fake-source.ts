@@ -3378,22 +3378,24 @@ export function createFakeAgentTabSource(
       const state = stateOf(session);
       const asked = state.pending.question;
       if (asked?.tool_call !== toolCall) return fail("conflict");
+      const cancelled = answers.every((one) => one.status !== "answered");
+      const outcome = cancelled ? "cancelled" : "submitted";
       return apply(
         session,
-        { type: "question_resolved", group: asked.group, outcome: "submitted" },
+        { type: "question_resolved", group: asked.group, outcome },
         // 접은 갱신은 답 글을 모른다. 실제로는 snapshot을 다시 읽어 채우는 자리다.
         {
           type: "tool_ended",
           tool_call: toolCall,
-          state: "ok",
+          state: cancelled ? "cancelled" : "ok",
           at: sentAt(),
           detail: {
             kind: "question",
             group: asked.group,
-            outcome: "submitted",
+            outcome,
             lines: (asked.questions ?? []).map((question) => ({
               header: question.header,
-              answer: answerText(answers, question.question),
+              answer: cancelled ? null : answerText(answers, question.question),
             })),
           },
           body: null,

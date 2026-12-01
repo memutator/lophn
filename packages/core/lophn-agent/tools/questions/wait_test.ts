@@ -82,3 +82,22 @@ test("한 session의 질문 여럿은 하나씩 열리고 답은 그 질문만 �
   assert.deepEqual(await second, { outcome: "submitted", answers: next });
   assert.deepEqual(waits.list(SES), []);
 });
+
+test("모두 unanswered로 답하면 cancelled로 닫히고 다음 질문이 열린다", async () => {
+  const { waits, call } = setup();
+  const first = waits.ask(call("tcl_1"), ask("one?"), false);
+  const second = waits.ask(call("tcl_2"), ask("two?"), false);
+
+  const dismissed = [
+    { question: "one?", status: "unanswered" as const, answer: [] },
+  ];
+  assert.equal(waits.answer(SES, "tcl_1", dismissed).ok, true);
+  assert.deepEqual(await first, { outcome: "cancelled", answers: dismissed });
+  assert.deepEqual(
+    waits.list(SES).map((one) => one.tool_call),
+    ["tcl_2"],
+  );
+
+  waits.cancel(SES);
+  assert.deepEqual(await second, { outcome: "cancelled", answers: [] });
+});

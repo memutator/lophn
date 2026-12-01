@@ -4005,16 +4005,20 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
             message.choice.kind === "mode" ? message.choice.mode : undefined,
           );
           return;
-        case "answer":
+        case "answer": {
+          const answered = message.answers.filter(
+            (one) => one.status === "answered",
+          );
           closeQuestion(
             message.tool_call,
-            Object.fromEntries(
-              message.answers
-                .filter((one) => one.status === "answered")
-                .map((one) => [one.question, one.answer.join(", ")]),
-            ),
+            answered.length === 0
+              ? null
+              : Object.fromEntries(
+                  answered.map((one) => [one.question, one.answer.join(", ")]),
+                ),
           );
           return;
+        }
         case "send_queued": {
           const entry = [...queued.entries()].find(
             ([, one]) => one.id === message.message,

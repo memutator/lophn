@@ -3,7 +3,19 @@ import { test } from "node:test";
 
 import type { AcpCommand } from "../../../protocol/acp/mod.ts";
 import { slashEntriesOf } from "./agent-view-model.ts";
-import { optionDescription } from "./question-card/ask-model.ts";
+import type { AskedQuestion } from "./agent-tab-source.ts";
+import {
+  answeredCount,
+  answerOf,
+  cancelledAnswersOf,
+  firstUnansweredIndex,
+  NO_PICK,
+  nextUnansweredIndex,
+  optionDescription,
+  selectOther,
+  togglePick,
+  typeOther,
+} from "./question-card/ask-model.ts";
 
 function command(
   name: string,
@@ -78,4 +90,79 @@ test("optionDescription hides blank or duplicate descriptions and keeps distinct
     }),
     "Use tab characters for indentation",
   );
+});
+
+const singleQ: AskedQuestion = {
+  id: "q1",
+  header: "Format",
+  question: "Tabs or spaces?",
+  multiSelect: false,
+  options: [
+    { label: "Tabs", description: "Tab indentation" },
+    { label: "Spaces", description: "Space indentation" },
+  ],
+};
+
+const multiQ: AskedQuestion = {
+  id: "q2",
+  header: "Sections",
+  question: "Which sections?",
+  multiSelect: true,
+  options: [
+    { label: "Summary", description: "Top summary" },
+    { label: "Details", description: "Deep dive" },
+  ],
+};
+
+test("ask-model preserves custom Other text across option switches and multiSelect clicks", () => {
+  // Single-select: typing Other, switching to a predefined option, and returning to Other keeps the typed text.
+  let pick = typeOther(singleQ, NO_PICK, "4 spaces");
+  assert.deepEqual(answerOf(singleQ, pick)?.answer, ["4 spaces"]);
+
+  pick = togglePick(singleQ, pick, "Tabs");
+  assert.equal(pick.other, false);
+  assert.equal(pick.text, "4 spaces");
+  assert.deepEqual(answerOf(singleQ, pick)?.answer, ["Tabs"]);
+
+  pick = selectOther(singleQ, pick);
+  assert.equal(pick.other, true);
+  assert.deepEqual(pick.labels, []);
+  assert.equal(pick.text, "4 spaces");
+  assert.deepEqual(answerOf(singleQ, pick)?.answer, ["4 spaces"]);
+
+  // Multi-select: selectOther never toggles Other off and combines checked options with custom text.
+  let multi = togglePick(multiQ, NO_PICK, "Summary");
+  multi = selectOther(multiQ, multi);
+  assert.equal(multi.other, true);
+  // Empty Other doesn't invalidate an already-checked option in multiSelect.
+  assert.deepEqual(answerOf(multiQ, multi)?.answer, ["Summary"]);
+
+  multi = typeOther(multiQ, multi, "Appendix");
+  multi = selectOther(multiQ, multi);
+  assert.equal(multi.other, true);
+  assert.deepEqual(answerOf(multiQ, multi)?.answer, ["Summary", "Appendix"]);
+});
+
+test("ask-model navigation helpers find unanswered steps and build cancelled payload", () => {
+  const questions = [singleQ, multiQ];
+  assert.equal(firstUnansweredIndex(questions, {}), 0);
+  assert.equal(nextUnansweredIndex(questions, {}, 0), 1);
+  assert.equal(nextUnansweredIndex(questions, {}, 1), -1);
+  assert.equal(answeredCount(questions, {}), 0);
+
+  const onlySecond = { q2: togglePick(multiQ, NO_PICK, "Summary") };
+  assert.equal(firstUnansweredIndex(questions, onlySecond), 0);
+  assert.equal(answeredCount(questions, onlySecond), 1);
+
+  const both = {
+    q1: togglePick(singleQ, NO_PICK, "Tabs"),
+    q2: togglePick(multiQ, NO_PICK, "Summary"),
+  };
+  assert.equal(firstUnansweredIndex(questions, both), -1);
+  assert.equal(answeredCount(questions, both), 2);
+
+  assert.deepEqual(cancelledAnswersOf(questions), [
+    { question: "Tabs or spaces?", status: "unanswered", answer: [] },
+    { question: "Which sections?", status: "unanswered", answer: [] },
+  ]);
 });

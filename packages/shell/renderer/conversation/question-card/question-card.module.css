@@ -1,4 +1,4 @@
-/* composer 위 질문 카드와 답한 뒤 접힌 요약. 질문은 한 번에 하나만 보인다. */
+/* composer 자리의 질문 카드, 접힌 띠, 답한 뒤 대화에 남는 해결 영수증. */
 .card {
   box-sizing: border-box;
   display: flex;
@@ -20,7 +20,7 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--space-3);
   padding: var(--space-3) var(--space-4) var(--space-3) var(--space-5);
 }
 
@@ -37,10 +37,188 @@
   gap: var(--space-1);
 }
 
+.headActions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+}
+
 .count {
   color: var(--color-text-muted);
   font-size: var(--type-small-size);
   font-variant-numeric: tabular-nums;
+}
+
+/* 여러 질문일 때 클릭해서 바로 건너뛰는 구간 막대. */
+.progress {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+  padding: var(--space-0) var(--space-5) var(--space-3);
+}
+
+.segment {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: var(--space-0);
+  padding: var(--space-1) var(--space-0);
+  border: var(--space-0);
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: inherit;
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  text-align: left;
+  cursor: pointer;
+}
+
+.segment:hover {
+  color: var(--color-text-primary);
+}
+
+.segment:focus-visible {
+  outline: var(--border-focus-width) solid var(--color-focus);
+  outline-offset: var(--border-focus-offset);
+}
+
+.segment[data-state="current"] {
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-medium);
+}
+
+.segment[data-alert] {
+  color: var(--status-critical-text);
+}
+
+.segmentBar {
+  display: block;
+  width: 100%;
+  height: var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--color-border-base);
+  transition: background var(--motion-duration-short) var(--motion-ease);
+}
+
+.segment[data-state="current"] .segmentBar {
+  background: var(--color-ink-background);
+}
+
+.segment[data-answered]:not([data-state="current"]) .segmentBar {
+  background: var(--status-good-marker);
+}
+
+.segment[data-alert] .segmentBar {
+  background: var(--status-critical-marker);
+}
+
+.segmentMeta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: var(--space-0);
+}
+
+.segmentMark {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.segment[data-answered] .segmentMark {
+  color: var(--status-good-text);
+}
+
+.segment[data-alert] .segmentMark {
+  color: var(--status-critical-text);
+}
+
+.segmentLabel {
+  min-width: var(--space-0);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 카드를 접었을 때 composer 위에 남는 얇은 띠. */
+.strip {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
+  border: var(--border-width) solid var(--color-border-base);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-subtle);
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+}
+
+.stripButton {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: var(--space-0);
+  padding: var(--space-1) var(--space-0);
+  border: var(--space-0);
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.stripButton:focus-visible {
+  outline: var(--border-focus-width) solid var(--color-focus);
+  outline-offset: var(--border-focus-offset);
+}
+
+.stripIcon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: var(--color-text-secondary);
+}
+
+.stripTitle {
+  flex: none;
+  font-weight: var(--font-weight-medium);
+}
+
+.stripProgress {
+  flex: none;
+  padding: var(--space-0) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+  color: var(--color-text-secondary);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  font-variant-numeric: tabular-nums;
+}
+
+.stripPreview {
+  flex: 1;
+  min-width: var(--space-0);
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stripAction {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-text-secondary);
+  font-size: var(--type-caption-size);
+  font-weight: var(--font-weight-medium);
 }
 
 .body {
@@ -101,6 +279,10 @@
   line-height: var(--type-caption-line);
   font-weight: var(--font-weight-medium);
   overflow-wrap: anywhere;
+}
+
+.tag[data-alert] {
+  color: var(--status-critical-text);
 }
 
 .multi {
@@ -210,6 +392,7 @@
 }
 
 .otherInput {
+  box-sizing: border-box;
   flex: 1;
   min-width: var(--space-0);
   padding: var(--space-2) var(--space-4);
@@ -218,6 +401,8 @@
   background: var(--color-surface-base);
   color: var(--color-text-primary);
   font: inherit;
+  resize: none;
+  overflow-y: auto;
 }
 
 .otherInput:focus {
@@ -225,6 +410,7 @@
   outline: none;
 }
 
+/* 답한 뒤 대화에 바로 보이는 해결 영수증. */
 .summary {
   display: flex;
   flex-direction: column;
@@ -241,14 +427,9 @@
 .summaryHead {
   display: inline-flex;
   align-items: center;
-  align-self: flex-start;
-  gap: var(--space-3);
-  padding: var(--space-0);
-  border: var(--space-0);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
+  gap: var(--space-2);
+  color: var(--color-text-secondary);
+  font-weight: var(--font-weight-medium);
 }
 
 .ok {
@@ -258,21 +439,43 @@
 .summaryList {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-2);
   margin: var(--space-0);
-  padding: var(--space-0) var(--space-0) var(--space-0) var(--space-6);
-  list-style: none;
+  padding: var(--space-0);
   overflow-wrap: anywhere;
 }
 
+.summaryRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-4);
+}
+
 .summaryKey {
-  display: inline-block;
+  flex: none;
   min-width: calc(var(--space-12) + var(--space-11));
   color: var(--color-text-muted);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+}
+
+.summaryValue {
+  flex: 1;
+  min-width: var(--space-0);
+  margin: var(--space-0);
+  color: var(--color-text-primary);
+}
+
+.summaryReply {
+  margin: var(--space-0);
+  color: var(--color-text-primary);
+  overflow-wrap: anywhere;
 }
 
 .summaryPlain,
 .summaryNone {
+  margin: var(--space-0);
   color: var(--color-text-muted);
 }
 

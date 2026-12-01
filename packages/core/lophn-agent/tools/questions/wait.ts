@@ -246,7 +246,11 @@ export function createQuestionWaits(deps: QuestionWaitsDeps) {
           message: "answer every question in order",
         });
       }
-      const result: AskResult = { outcome: "submitted", answers: [...answers] };
+      const cancelled = answers.every((one) => one.status === "unanswered");
+      const result: Settled = {
+        outcome: cancelled ? "cancelled" : "submitted",
+        answers: [...answers],
+      };
       close(key, entry, result);
       openNext(entry.session);
       return ok(result);

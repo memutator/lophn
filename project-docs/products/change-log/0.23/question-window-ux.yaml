@@ -1,0 +1,33 @@
+id: question-window-ux
+version: 0.23.233
+platform_note: none
+title: "질문 카드(QuestionCard)의 키보드 조작, 접기·composer 교체, Other 입력, 구간 진행 막대, 취소, 해결 영수증을 개선한다"
+modules:
+  - packages/core/lophn-agent
+  - packages/core/harness-gui
+  - packages/design
+  - packages/shell/renderer
+change: |
+  - **자동 초점, modal 키 문맥, 접기 및 composer 자리 교체(`question-card.tsx`, `question-card.module.css`, `agent-view.tsx`)**:
+    - `QuestionCard`가 마운트될 때(`focusOnMount`) 첫 선택지로 초점을 옮기고 `data-key-context="modal"`과 400ms `MOUNT_ENTER_GUARD_MS`를 적용해 클릭 없이 바로 `1–9`·방향키·`Enter`·`Esc`를 쓸 수 있게 한다.
+    - 카드가 펼쳐진 동안 `AgentComposer`를 숨겨 입력칸 두 개가 겹치지 않게 하고, `Esc` 또는 헤더 접기 단추를 누르면 `agent.interrupt`로 번지지 않고 얇은 클릭 띠로 접혀 `AgentComposer`를 다시 연다. 띠를 누르면 입력 중이던 답을 유지한 채 카드가 다시 펼쳐지고 초점이 돌아온다.
+  - **키보드 탐색과 200ms 자동 진행(`question-card.tsx`, `ask-model.ts`)**:
+    - `ArrowUp`/`ArrowDown`으로 선택지 줄과 Other 입력칸(커서 첫/끝 줄 위치 존중) 사이를 자연스럽게 오가고, `ArrowLeft`/`ArrowRight`로 여러 질문 단계를 이동한다.
+    - 단일 선택지나 답이 채워진 단계에서 `Enter`를 누르면 즉시 확정·다음 단계 이동·제출한다.
+    - 다단계 질문의 중간 단일 선택 단계에서는 선택지를 고르면 200ms 뒤 다음 미응답 단계로 자동 이동하고(마지막 단계는 실수 제출을 막기 위해 수동 제출), 수동 이동·접기·unmount 시 타이머를 취소한다.
+  - **Other 입력 사용성(`ask-model.ts`, `question-card.tsx`)**:
+    - Other 줄을 누르면 자동 늘어나는 `<textarea>`에 바로 초점이 가고, 일반 선택지로 옮겨도 써 둔 글은 지워지지 않아 Other로 돌아오면 복원된다.
+    - `multiSelect`에서 Other 입력칸을 눌러도 Other가 꺼지지 않으며, 고른 선택지와 직접 쓴 글을 함께 제출한다. Other 안에서 `Esc`를 누르면 카드 줄로 초점이 빠져 두 번째 `Esc`로 접힌다.
+  - **클릭 가능한 구간 진행 막대, 미응답 검증 이동, 취소(`question-card.tsx`, `wait.ts`, `claude.ts`, `codex.ts`, `omp.ts`, `agent-tab-fake-source.ts`)**:
+    - 다단계 질문에 현재·완료(`✓`)·미응답 상태를 보여 주고 바로 건너뛰는 구간 막대를 둔다.
+    - 마지막 단계 `[Submit]`을 말없이 비활성화하지 않고, 누르거나 `Enter`를 쳤을 때 미응답 질문이 있으면 첫 미응답 단계로 바로 이동해 안내와 강조 표시를 띄운다.
+    - 헤더와 접힌 띠에 `×` 취소 단추를 두고 모든 질문을 `status: "unanswered"`로 보내 core(`createQuestionWaits`)·harness(`claude`, `codex`, `omp`, `acp-client`, `opencode`)·fake source가 모두 `outcome: "cancelled"`로 닫히게 한다.
+  - **인라인 해결 영수증(`QuestionSummary`)**:
+    - 답한 뒤 대화에 남는 `QuestionSummary`를 접어 두지 않고 질문 header와 고른 답을 바로 보이는 차분한 해결 영수증으로 그린다.
+why: |
+  기존 질문 카드는 마운트 초점·방향키·`Enter` 확정·`Esc` 접기·취소 단추가 없어 마우스 클릭에 의존했고, `AgentComposer`와 입력칸이 나란히 떠 좁은 분할 창을 차지했으며, 답한 뒤에도 클릭해 펼쳐야 선택한 답을 확인할 수 있었다.
+decisions:
+  - text: "질문 취소는 새 route나 schema를 늘리지 않고 기존 `answer` 계약의 모든 항목을 `status: \"unanswered\"`로 보내 core와 모든 harness에서 `outcome: \"cancelled\"`로 일관되게 처리한다."
+    by: agent
+  - text: "단일 선택 자동 진행(200ms)은 중간 단계에서만 동작하고 마지막 단계는 `Enter` 또는 `[Submit]`을 기다려 오클릭으로 즉시 제출되는 실수를 막는다."
+    by: agent

@@ -155,14 +155,14 @@ export const agentArea: Area = {
       id: "new-agent-question",
       title: "Agent · question card",
       description:
-        "composer 위 질문 카드다. 질문은 한 번에 하나만 보이고 ‹ 1 of 2 ›로 넘긴다. 질문마다 header, 선택지 2~4개(label과 description), multiSelect, 늘 붙는 Other가 있다. 단추는 오른쪽 끝이다.",
+        "composer 자리를 대신하는 질문 카드다. 열리면 바로 키보드 초점이 들어가고 숫자·방향키·Enter로 답하며, Esc나 접기 단추로 얇은 띠로 접어 composer를 다시 꺼낼 수 있다. 여러 질문이면 클릭해서 건너뛰는 구간 막대와 취소(×) 단추가 붙는다.",
       render: () => <AgentQuestion />,
     },
     {
       id: "new-agent-question-answered",
       title: "Agent · question answered",
       description:
-        "답을 보내면 카드가 접힌 요약으로 남고 agent의 일이 이어진다.",
+        "답을 보내면 카드가 대화 안의 해결 영수증으로 남아 질문별 고른 답을 펼치지 않고 바로 보이고 agent의 일이 이어진다.",
       render: () => <AgentQuestionAnswered />,
     },
     {

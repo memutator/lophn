@@ -64,9 +64,9 @@ export const CallRepliesScene = () => <Scene sub="call-replies" />;
 export const ToolRunningScene = () => <Scene sub="tool-running" />;
 /** 실패·거절한 편집과 call. 편집 카드와 call 블록 그대로 두고 Failed·Denied 표시만 붙는다. */
 export const ToolFailedScene = () => <Scene sub="tool-failed" />;
-/** 질문 카드: header, 선택지 2~4개(label과 description), multiSelect, 늘 붙는 Other. 기한도 Skip도 없다. */
+/** 질문 카드: composer 자리를 대신하고 숫자·방향키·Enter·Esc 접기, 구간 막대, 취소(×), 늘 붙는 Other를 갖춘다. */
 export const QuestionScene = () => <Scene sub="question" />;
-/** 답한 뒤: 카드가 대화 안의 접힌 요약이 되고 일이 이어진다. */
+/** 답한 뒤: 카드가 대화 안의 해결 영수증으로 남아 질문과 고른 답을 바로 보이고 일이 이어진다. */
 export const QuestionAnsweredScene = () => <Scene sub="question-answered" />;
 /** 기다리는 중 내가 그냥 메시지를 보낸 뒤: 카드가 "Ended by your message"로 접힌다. */
 export const QuestionEndedScene = () => <Scene sub="question-ended" />;

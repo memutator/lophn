@@ -112,6 +112,7 @@ import {
 import type { ThreadScrollHandle } from "./message-list/thread-scroll.tsx";
 import type { ThreadPosition } from "./message-list/virtual-rows.ts";
 import { PermissionsView } from "./permissions-view/permissions-view.tsx";
+import { cancelledAnswersOf } from "./question-card/ask-model.ts";
 import { QuestionCard } from "./question-card/question-card.tsx";
 import { RewindPanel } from "./session-rewind/rewind-panel.tsx";
 import type { SlashEntryView } from "./slash-menu/types.ts";
@@ -649,6 +650,9 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
 
   // 대화의 `!` 코드 블록 단추. 보내지 않고 composer를 shell mode 글로 채워 focus만 옮긴다.
   const [focusSignal, setFocusSignal] = useState(0);
+  const [collapsedQuestionGroup, setCollapsedQuestionGroup] = useState<
+    string | null
+  >(null);
   // Context 값이라 commit마다 새로 만들면 대화의 모든 markdown(`useFillShell`)이 다시 그려진다.
   const fillShell = useMemo(
     () =>
@@ -1630,6 +1634,11 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
         );
   const approval = thread?.pending.approval ?? null;
   const asked = thread?.pending.questions ?? null;
+  const questionOpen =
+    asked !== null && asked.questions !== null && session !== null;
+  const questionCollapsed =
+    questionOpen && collapsedQuestionGroup === asked.group;
+  const questionExpanded = questionOpen && !questionCollapsed;
   const runningSubagents = subagentsOf(thread?.entries ?? []).filter(
     (entry) => entry.state === "running",
   );
@@ -1981,12 +1990,26 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
             key={asked.group}
             agent={agent.name}
             questions={asked.questions}
+            focusOnMount={draft.text === "" && draft.attachments.length === 0}
+            collapsed={questionCollapsed}
+            onCollapsedChange={(next) =>
+              setCollapsedQuestionGroup(next ? asked.group : null)
+            }
             onSubmit={(answers) =>
               accepted(
                 source.answerQuestions({
                   session,
                   toolCall: asked.toolCall,
                   answers,
+                }),
+              )
+            }
+            onCancel={() =>
+              accepted(
+                source.answerQuestions({
+                  session,
+                  toolCall: asked.toolCall,
+                  answers: cancelledAnswersOf(asked.questions!),
                 }),
               )
             }
@@ -2047,7 +2070,7 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
               }),
           }}
         />
-        <div className={styles.composerAnchor}>
+        <div className={styles.composerAnchor} hidden={questionExpanded}>
           {layer?.kind === "status" &&
           (status !== null || (session !== null && caps.usage)) ? (
             <div

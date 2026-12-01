@@ -2159,6 +2159,15 @@ const start: (io: OmpIo) => Start =
       const given = message.answers.map((one) =>
         one.status === "answered" ? one.answer : [],
       );
+      if (given.every((reply) => reply.length === 0)) {
+        write({
+          type: "extension_ui_response",
+          id: dialog.ui,
+          cancelled: true,
+        });
+        closeDialog(dialog, { question: "cancelled" });
+        return;
+      }
       const call = [...main.calls.values()].find(
         (one) => one.question?.group === dialog.group,
       );

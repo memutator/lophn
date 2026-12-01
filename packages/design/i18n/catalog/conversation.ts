@@ -58,6 +58,9 @@ export const conversation = {
   "conversation.button.off-models":
     "{count, plural, one {# model off} other {# models off}}",
   "conversation.button.preview-image": "Preview {name}",
+  "conversation.button.question-cancel": "Dismiss question",
+  "conversation.button.question-collapse": "Collapse question (Esc)",
+  "conversation.button.question-expand": "Answer question",
   "conversation.button.question-next": "Next",
   "conversation.button.question-submit": "Submit",
   "conversation.button.queued-move-down": "Move down",
@@ -285,6 +288,11 @@ export const conversation = {
   "conversation.label.question-own-answer-placeholder": "Type your own answer",
   "conversation.label.question-pick-any": "Pick any",
   "conversation.label.question-previous": "Previous question",
+  "conversation.label.question-progress": "Question steps",
+  "conversation.label.question-step-answered": "{header}, answered",
+  "conversation.label.question-step-unanswered": "{header}, unanswered",
+  "conversation.label.question-strip-progress":
+    "{answered, number}/{total, number} answered",
   "conversation.label.questions-answered":
     "Answered {count, plural, one {# question} other {# questions}}",
   "conversation.label.questions-ended-by-message": "Ended by your message",
@@ -525,8 +533,10 @@ export const conversation = {
     "This app declares no network destination yet.",
   "conversation.notice.input-request-replaces":
     "A value is already set. Entering one replaces it.",
+  "conversation.notice.question-answer-required":
+    "Pick or type an answer before submitting.",
   "conversation.notice.question-waiting":
-    "Waiting for your answer. Sending a message instead also ends the questions.",
+    "Esc to collapse and message instead.",
   "conversation.notice.questions-ended-by-message":
     "You sent a message while the questions were open, so they closed. The agent reads your message as the answer.",
   "conversation.notice.request-failed": "The request failed.",

@@ -259,3 +259,11 @@ ID:
 - [ ] 전환을 취소하거나 CLI가 입력을 받고도 종료하지 않으면 앞 session이 남고 같은 session의 CLI가 두 개 뜨지 않는다. composer 초안도 확인한다.
 - [ ] 지정 계정으로 팀원 탭과 탭 없는 실행을 연다. 탭·plugin·core를 각각 닫고 닫힌 쪽의 CLI process tree가 남지 않는지 본다.
 - [ ] CLI가 PATH에 없을 때와 찾았지만 실행에 실패할 때 다른 이유가 표시된다.
+
+# TUI 대화의 lophn 자격 (계획 agent-protocol)
+
+지금 Windows 탭에는 TUI 자격 env를 싣지 않는다(막음). 아래를 PowerShell 7과 5.1에서 각각 확인한 뒤 막음(`packages/core/main/daemon/wiring/terminal-agents.ts`의 win32 판정)을 푼다.
+
+- [ ] 탭 shell에서 직접 친 `lophn session list`·`lophn tab open --url …`이 사람 자격으로 돈다(turn 중에도, turn 사이에도). CLI가 `lophn.cmd`(cmd.exe)를 거쳐도 부모의 부모가 탭 shell로 가려진다.
+- [ ] 같은 탭에서 `claude`(TUI)를 켜고 turn 중에 그 Claude가 `lophn session list`를 부르면 agent 자격으로 돈다. turn이 끝나면 그 자격이 끝난다.
+- [ ] `lophn` 명령 하나에 드는 시간이 막음 전보다 눈에 띄게 늘지 않는다.

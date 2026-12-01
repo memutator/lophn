@@ -206,7 +206,7 @@ adapter마다 다른 설계는 이렇다. CLI 호출 이름은 reference에 있�
 32. **팀원의 입력은 하나씩, 탭이 쉴 때만 넣는다.** 도는 turn에 끼우지 않는다(입력 하나가 turn 하나). Claude가 줄 선 메시지 여럿을 한 turn에 묶지 않게 하고 turn과 call의 짝이 정확하다. 기록이 TUI로 보이는 탭(GUI handle이 없다)에 묶여 있으면 그 기록의 입력은 전달되지도 둘째 CLI process를 띄우는 탭을 열지도 않고 줄에 남아 탭의 `waiting_messages`로 보이고, 탭이 GUI로 바뀌면 전달된다.
 33. **call의 답은 그 call이 연 turn의 마지막 agent 글뿐이다.** ledger turn은 넣은 입력이 첫 사람·받은 메시지인 ACP turn에만 묶는다(그 turn 중 사람의 steer는 그대로 call의 turn이다). 사람 메시지가 연 turn이 그 입력을 가져갔으면(adapter가 줄을 묶었다) 그 turn의 글은 답이 아니고 ledger에 남기지 않으며 call은 실패로 돌아간다. 사람이 친 글이 아직 turn에 들지 않았으면 넣지 않고, ledger turn을 연 사이 사람 turn이 열렸으면 다시 쉴 때 넣는다.
 34. **agent 자격은 그 turn에만 산다.** turn이 끝나면 자격도 끝난다. 터미널 끝, handle 닫힘도 살아 있는 자격을 남기지 않는다. turn 중이 아니면 같은 자리의 호출은 사람이다. 자격은 그 session과 그 project 조건에 묶인다.
-35. **call은 영영 기다리지 않는다.** 가져간 turn이 답 없이 끝나거나, 30초(사람 turn이 도는 동안은 다시 잰다) 안에 turn이 열리지 않거나(adapter 줄에 남았으면 뺀다), 탭을 열 수 없으면 보낸 쪽에 `receiver_ended`로 돌아간다. 탭이 닫혀도 queue에 남은 call은 다시 연 탭으로 간다. 아직 가져가지 않은 call은 restart 탭이 TUI를 보이는 동안 기다린다.
+35. **call은 영영 기다리지 않는다.** 가져간 turn이 답 없이 끝나거나, 30초(사람 turn이 돌거나 사람이 멈춰 보류된 동안은 다시 잰다) 안에 turn이 열리지 않거나(adapter 줄에 남았으면 뺀다), 탭을 열 수 없으면 보낸 쪽에 `receiver_ended`로 돌아간다. 탭이 닫혀도 queue에 남은 call은 다시 연 탭으로 간다. 아직 가져가지 않은 call은 restart 탭이 TUI를 보이는 동안 기다린다.
 37. **core가 연 탭은 한정된다.** project마다 한꺼번에 일하는 탭이 8개까지이고 넘는 입력은 줄 서며, 할 일이 끝나면 닫는다(위 "닫기").
 36. **팀원 session은 한 번만 보인다.** 그 터미널 탭이 자리다(위 "보이기").
 38. **harness 대화의 surface는 core의 검사를 지난 것뿐이다.** `post_surface`는 core만 만들고(화면이 `acp/send`로 보내면 `forbidden`) `<a2ui>` 블록은 adapter가 core와 같은 검사로 지난 것만 surface로 만든다. 단추 입력은 마지막 판이고 답하지 않았을 때만 CLI로 가고 같은 판에 두 번 가지 않는다.

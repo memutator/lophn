@@ -1,6 +1,6 @@
 # session 활동과 turn 종료: 메인 turn, 살아 있는 작업, 종료 결과, 다음 입력을 core 한 곳에서
 
-상태: 로드맵. 2026-12-01 사람이 쓴 설계안("Session 활동과 turn 종료")을 planner가 리뷰하고 session 기록 하나(계획 `agent-protocol`) 위로 옮겨 정리했다. 구현 계획은 아직 열지 않았다. 정할 것은 2026-12-01 사람이 모두 정했다("정한 것 (사람)").
+상태: 구현함(2026-12-01, branch `feat/session-activity`, 계획 폴더 없이 planner가 직접). 적용 순서 세 단계를 모두 넣었다. 모델과 규칙은 `project-docs/architecture/workspace-session.md` 20–23, `agent-call.md` 18·22·28, `attention.md`로 옮겼다. 남은 것은 아래 "남은 것"이다.
 배경 문서: `project-docs/architecture/{workspace-session,acp,harness-gui,terminal-agent,attention,agent-call}.md`, roadmap `agent-protocol-skills.md`(session 기록 하나, 자리 식별).
 
 ## 사람의 말
@@ -123,3 +123,10 @@ Esc는 그때 진행 중이거나 시작을 승인받은 메인 turn을 대상�
 1. **활동부터 하나로.** core에서 ACP·hook·ledger의 활동을 session 기록 하나로 접고, 탭·GUI 팀원 목록·mobile·앱 SDK·자리 식별이 그 결과를 읽게 한다(`running: Map` 사본 제거). harness별 "기다림 근거" 표를 만든다. Claude·Codex의 `!` 시작·종료, 메인 turn 뒤 남는 subagent·shell을 기존 fixture로 확인한 뒤 나머지 내장·plugin harness의 보고 범위를 본다.
 2. **실패 계약.** run-loop와 harness 종료를 같은 결과로 확정하고 snapshot·event·채팅·부모 알림이 같이 읽게 한다. `last_turn_failed`를 공통 종료 결과로 옮긴다. ledger 저장 모양이 바뀌면 새 migration step. app·remote·plugin 계약이 바뀌면 같은 변경에서 소비처와 계약 기록.
 3. **완료, Stop, 대기열 화면.** 메인 turn 종료와 작업 완료의 알림 조건을 잇고, Stop을 다음 입력 claim과 같은 session 순서로 처리한다. 보류된 call의 시간 제한을 멈추고 대기열 목록(보낸 쪽 이름, 지금 보내기·빼기·고치기, 이어 하기, 대기 수)을 desktop·폰에 그린다. 자식 실패 알림 여럿이 연달아 와도 Esc 한 번 뒤 자동 turn이 다시 열리지 않는 경우를 확인한다.
+
+## 남은 것
+
+- harness별 기다림 근거를 아직 읽지 않는다(Claude Stop payload의 `background_tasks`, Codex turn에 붙은 명령). 그래서 모든 작업이 `awaited: false`이고 완료 보류는 subagent만 기다린다(`architecture/workspace-session.md` 22의 표).
+- TUI로 보이는 restart harness 탭은 대기열 목록을 탭 위에 보이지 않는다. 사이드바와 탭의 대기 수(`N waiting`)만 보인다.
+- 탭 GUI 화면의 core 줄 항목은 보낸 시각을 모르고(읽은 때를 보인다) 다른 agent의 이름 대신 "From an agent"를 보인다. 재시작으로 되돌린 harness 입력은 줄에서 본문이 비어 보인다(turn에는 기록의 본문이 간다).
+- TUI 탭의 Esc는 CLI가 받아 core가 보류를 걸지 않는다(TUI turn은 tracker hook으로만 안다).

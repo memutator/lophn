@@ -102,7 +102,7 @@ agent가 다른 session과 말하는 길이다. 사람이 agent를 쓰는 모습
 
 ### 꺼졌다 켜질 때
 
-18. 입력함은 메모리라 꺼지면 사라진다. 그래서 turn이 입력을 가져갔는지(consumed)를 행에 적고, lophn을 켤 때 accepted인데 가져가지 않은 call을 `failed(lophn_restarted)`로 닫는다. 이 기계에서 낸 팀의 ask call은 가져갔어도 닫는다(33. 다른 컴퓨터의 팀원이 낸 ask는 짝이 그 컴퓨터에 있어 가져갔으면 둔다). 가져간 result call도 그 turn이 결과 없이 끝나면 닫는다: turn이 재시작으로 끊기면 `failed(lophn_restarted)`, 실패하거나 멈추면 `failed(receiver_ended)`이고(agent runtime child만 사라져 끊긴 turn은 실패다) 보낸 쪽은 늦은 실패로 안다(다른 컴퓨터에서 온 call이면 실패 mail로 간다). 이유: 가져간 call을 accepted로 두면 부른 쪽이 받은 session이 보관될 때까지 기다린다. 정상으로 끝난 turn, 이미 결과를 돌려준 call, 취소된 call은 그대로다. workflow call도 같다(그 turn이 실패하거나 멈추면 workflow가 task를 `step_stalled`로 둔다). (agent, 2026-11-21. 전에는 accepted로 남겼다)
+18. 입력함은 메모리라 꺼지면 사라진다. 그래서 turn이 입력을 가져갔는지(consumed)를 행에 적고, lophn을 켤 때 아직 가져가지 않은 입력은 받은 session 기록에서 입력함에 되돌린다(`architecture/workspace-session.md` 8). 되돌리지 못하는 call(unattended, 열려 있지 않은 session이 받은 것)만 `failed(lophn_restarted)`로 닫는다. 이 기계에서 낸 팀의 ask call은 가져갔어도 닫는다(33. 다른 컴퓨터의 팀원이 낸 ask는 짝이 그 컴퓨터에 있어 가져갔으면 둔다). 가져간 result call도 그 turn이 결과 없이 끝나면 닫는다: turn이 재시작으로 끊기면 `failed(lophn_restarted)`, 실패하거나 멈추면 `failed(receiver_ended)`이고(agent runtime child만 사라져 끊긴 turn은 실패다) 보낸 쪽은 늦은 실패로 안다(다른 컴퓨터에서 온 call이면 실패 mail로 간다). 이유: 가져간 call을 accepted로 두면 부른 쪽이 받은 session이 보관될 때까지 기다린다. 정상으로 끝난 turn, 이미 결과를 돌려준 call, 취소된 call은 그대로다. workflow call도 같다(그 turn이 실패하거나 멈추면 workflow가 task를 `step_stalled`로 둔다). (agent, 2026-11-21. 전에는 accepted로 남겼다)
     - 같은 tx에서 돌던 turn도 interrupted로 닫고, agent runtime이 turn을 읽기 전에 끝낸다. durable queue를 만들지 않는 대신 조용히 사라지는 일이 없게 하는 장치다. 입력함이 메모리인 한 켤 때 정산은 필요하다.
 19. none은 받는 turn이 입력을 가져갈 때 done이 된다. 배달할 때 done으로 두면 켤 때 입력함과 함께 잃은 말을 위 장치가 가리지 못한다. 가져간 뒤에도 accepted로 두면 받은 session을 archive할 때 이미 넘어간 일에 `receiver_ended`가 가고 화면의 [Cancel]이 남는다.
 
@@ -121,7 +121,9 @@ agent가 다른 session과 말하는 길이다. 사람이 agent를 쓰는 모습
 
 ### 순서와 이력
 
-22. 입력함 순서는 사람 메시지가 먼저, 그다음 들어온 순서다. steer(도는 turn의 다음 model 요청 앞에 넣기)는 사람 메시지만 고른다. call, 결과, reaction, 알림은 항상 다음 turn이다.
+22. 입력함 순서는 사람 메시지가 먼저, 그다음 들어온 순서다. 사람이 Esc로 멈춰 보류된 session이 풀리면 보류된 동안 줄에 있던 입력이 보류를 푼 사람 메시지보다 먼저고, 사람이 대기열에서 지금 보내기를 누른 입력은 맨 앞이다(`architecture/workspace-session.md` 20, 21). steer(도는 turn의 다음 model 요청 앞에 넣기)는 사람 메시지만 고른다. call, 결과, reaction, 알림은 항상 다음 turn이다.
+    - 받는 session의 turn이 실패로 끝나 결과를 돌려주지 못한 call의 `receiver_ended` 글은 그 turn의 원인(사용량 한도, 응답 처리 실패 등)을 싣는다. 부모가 다음 조치를 고른다.
+    - 사람이 받는 session의 대기열에서 다른 쪽이 보낸 call을 빼면 그 call은 사람이 뺐다는 이유로 취소된다.
     - 아직 turn이 가져가지 않은 사람 메시지는 글을 고치거나 사람 메시지끼리 순서를 바꿀 수 있다. 고치면 redaction을 거친 새 본문 blob으로 메시지 본문과 blob 참조를 같은 transaction에서 바꾸고 입력함의 본문도 command가 돌려준 값으로 바꾼다. 고친 본문에는 이미 있던 image block만 남길 수 있다(새 이미지는 `invalid_input`). 이미지 참조는 본문 참조와 따로라 고쳐도 남는다. 순서는 이웃과 맞바꿔 켤 때 입력함에 다시 넣는 순서까지 같게 한다. 가져간 뒤에는 본문과 순서가 trigger로 고정된다.
 23. 다른 agent·program이 보낸 입력(call, 결과, reaction, 알림)은 받은 turn의 입력에서도 뒤 turn의 이력에서도 같은 함수로 태그에 싼다. 그 turn이 끝나도 사람 글과 구별되어야 한다. 사람 메시지는 싸지 않는다.
     - 결과는 part 목록이다. 순서는 tag를 여는 글과 본문 글 줄, 그 뒤 image part를 block 차례대로, 마지막에 닫는 글이다. `resource_link`·`resource`는 본문과 같은 escape를 거쳐 글 줄이 된다.
@@ -146,7 +148,7 @@ agent가 다른 session과 말하는 길이다. 사람이 agent를 쓰는 모습
     - GUI 탭 팀원(`architecture/harness-gui.md` "팀원", `in_tab = 1`)은 project의 GUI 탭이 받는다. project에서 spawn으로 연 내장 coding agent는 팀원으로 열려 core가 그 project에 탭을 연다. 그 queue는 그 탭이 쉴 때 하나씩 그 탭의 새 turn으로 들어간다.
     - 묶인 탭이 없는 팀원에게 입력이 오면 core가 그 project에 터미널을 열어 그 CLI session을 resume하거나 새로 띄우고 거기 넣는다(project마다 일하는 탭이 8개까지이고 넘으면 줄 서며, 할 일이 끝나면 닫는다). 그 turn이 harness 자신의 승인 card에 닿으면 사람이 탭에서 답할 때까지 기다린다.
     - Home·앱 workspace·custom harness agent의 session(`in_tab = 0`)은 core 안 background 실행기가 같은 상주 ACP 어댑터(`terminal: null`)로 받아 돌리고, 승인·질문은 자동으로 거절/미응답 처리하며, queue가 비면 짧은 linger 뒤 handle을 닫는다.
-    - harness session은 archive되지 않고 열린 채라 13의 `receiver_ended`가 저절로 오지 않는다. 그래서 결과를 돌려주는 call을 가져간 turn이 글 없이 끝나거나(멈춤, 실패, 탭·handle 닫힘이나 restart 탭의 TUI 전환), 사람 메시지가 연 turn이 그 call을 가져갔거나, 30초 안에 turn이 열리지 않거나, 탭을 열 수 없으면(상한, 실패) core가 그 call 하나를 `receiver_ended`로 닫는다. 사람이 그 coding session을 Recent에서 지우면 팀원 session이 보관되어 받은 열린 call도 같이 닫힌다. 아직 가져가지 않은 call은 탭이 TUI를 보이는 동안 기다린다.
+    - harness session은 archive되지 않고 열린 채라 13의 `receiver_ended`가 저절로 오지 않는다. 그래서 결과를 돌려주는 call을 가져간 turn이 글 없이 끝나거나(멈춤, 실패, 탭·handle 닫힘이나 restart 탭의 TUI 전환), 사람 메시지가 연 turn이 그 call을 가져갔거나, 30초 안에 turn이 열리지 않거나(사람의 turn이 돌거나 사람이 멈춰 보류된 동안은 다시 잰다), 탭을 열 수 없으면(상한, 실패) core가 그 call 하나를 `receiver_ended`로 닫는다. 사람이 그 coding session을 Recent에서 지우면 팀원 session이 보관되어 받은 열린 call도 같이 닫힌다. 아직 가져가지 않은 call은 탭이 TUI를 보이는 동안 기다린다.
 
 ### 기다림
 

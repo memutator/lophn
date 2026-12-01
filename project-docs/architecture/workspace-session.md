@@ -57,10 +57,10 @@ session의 경계가 흐리면 사람이 대화에서 잃는 것이 생긴다. �
    - 지움은 object graph의 session 선언이 이 영향을 준비 걸음으로 같은 tx에서 한 뒤 session의 메시지, turn, rewind 기록을 지운다. 앱이나 agent를 지울 때 딸린 session도 같은 길이다(`architecture/object-graph.md`). run과 job run 기록, 앱이 다른 workspace에 연 session은 남는다. 그 session이 쓴 memory 항목도 남는다(`architecture/agent-definition.md`). 지움은 `SessionEnded`와 별개로 지운 object마다 `ObjectRemoved`를 낸다.
 6. workspace를 보관하면 그 workspace의 session은 open인 채 남지만 새 입력(사람 메시지, call, step, reaction)을 받지 않고 Router에는 closed로 보인다. 다시 꺼내면 이어서 받는다. 보관은 되돌릴 수 있는 일이라 session을 끝내면 안 된다.
 7. lophn이 꺼졌다 켜져도 열린 session은 열린 채다. 메모리에 있던 것은 사라진다.
-   - 돌던 turn은 interrupted, queue에 있던 call과 부모가 가져간 ask call은 `lophn_restarted`로 닫히고, 대기 request와 질문은 cancelled다.
+   - 돌던 turn은 interrupted, 부모가 가져간 ask call과 되돌릴 수 없는 call(unattended, 열려 있지 않은 session이 받은 것)은 `lophn_restarted`로 닫히고, 대기 request와 질문은 cancelled다.
    - queue에 있던 step 메시지는 다시 넣지 않고 workflow가 `lophn_restarted` 줄로 남긴다.
    - session의 권한 단계는 표(`sessions.permission_mode`)에 남는다(옛 `sessions.skip = 1`은 schema step `lophn-agent.session-permission-mode`가 `'full'`로, 기본은 `'workspace'`로 옮겼다). `SessionGrantStore`의 이번 대화 허락은 메모리에만 있어 재시작하면 비워진다.
-8. 사람 메시지는 버리지 않는다. 켤 때 아직 turn이 가져가지 않은 사람 메시지를 받은 순서대로 queue에 다시 넣어 turn을 연다. 뺀다: fork 사본, rewind가 숨긴 구간, 보관한 session과 workspace의 것, run 입력(`messages.unattended`가 1인 사람 메시지). 그 run은 켤 때 `lophn_restarted`로 닫히는데, 다시 돌면 닫힌 run 뒤에 attended turn이 생겨 바깥 효과가 두 번 난다(`architecture/run.md`).
+8. 줄에 선 입력은 버리지 않는다. 켤 때 아직 turn이 가져가지 않은 입력(사람 메시지, 다른 agent·앱의 call과 답, reaction)을 받은 순서대로 queue에 다시 넣어 turn을 연다. 받은 봉투로 종류를 가리고, 가리지 못하는 program 알림과 이미 닫힌 call(보낸 쪽이 취소)의 입력은 넣지 않는다. 뺀다: fork 사본, rewind가 숨긴 구간, 보관한 session과 workspace의 것, run 입력(`messages.unattended`가 1). 그 run은 켤 때 `lophn_restarted`로 닫히는데, 다시 돌면 닫힌 run 뒤에 attended turn이 생겨 바깥 효과가 두 번 난다. Esc가 건 보류(20)도 함께 되살린다.
 9. agent runtime child가 죽으면 그 child가 돌리던 turn은 interrupted(`restarted`)로 닫고 queue 표시와 기다리던 request를 푼다. 닫지 않으면 session이 새 입력을 모두 `conflict`로 막는다.
 10. fork는 이력만 복사한다. 같은 agent, 같은 workspace의 새 session이고 고른 지점(`through_seq`)까지의 확정 메시지를 가져가며, rewind가 숨긴 구간은 복사하지 않는다.
     - 대기 request와 질문, 열린 call, rewind 기록, `SessionGrantStore`의 이번 대화 허락은 원래 session의 turn·메모리에 묶여 있어 가져가지 않는다. 같은 파일을 두 session이 되돌리면 부딪친다.
@@ -84,6 +84,23 @@ session의 경계가 흐리면 사람이 대화에서 잃는 것이 생긴다. �
     - 바이트는 blob store의 blob이다(png, jpeg, gif, webp. 사람은 5 MiB 이하, 내용의 첫 byte로 형식 확인). 메시지가 blob 참조(field `image`)를 갖고 이미지는 그 참조를 가진 메시지의 session에서만 읽힌다. 대기 메시지를 고쳐도 참조는 남는다.
     - runtime은 `message-images/path`(agent 전용 memory route)로 경로를 풀어 bytes를 읽고 model에 image part로 싣는다. core는 입력의 session이 credential의 session과 같고 그 session의 메시지가 blob을 참조할 때만 풀어서, 다른 session의 이미지는 `forbidden`이거나 `not_found`다. 사람 화면은 `message-images/read`(file route)로 다시 그린다.
     - 옛 메시지는 글 끝에 `Attached image: open with image.read path "attachment:<id>".` 줄을 가진다. 가져간 본문은 trigger가 고정해서 그 줄을 block으로 옮기지 않고 글 그대로 둔다. 그 바이트는 `<data>/message-images/<session>/<id>.<ext>`에 남고, `image.read`와 `message-images/path`·`read`가 `attachment:<id>`(`att_…`)를 같은 session 경계로 계속 연다.
+
+20. 사람이 멈춘 session은 사람이 다시 열 때까지 다음 turn을 열지 않는다(roadmap `session-activity.md` "Stop과 대기열").
+    - lophn turn의 Esc(`StopTurn` user_stopped)와 탭 GUI 화면의 멈춤이 자동 전달을 보류한다(`sessions.dispatch_held`, `HoldSessionInputs`). 이미 받은 입력과 보류된 동안 오는 자동 입력(agent 메시지, 자식 결과, 알림)은 줄에 서서 session을 깨우지 않는다.
+    - Stop과 turn 시작은 ledger의 한 writer가 session 순서로 쓴다. `StartTurn`이 보류된 session을 `conflict`로 막아 Stop 전에 입력을 집은 전달도 turn을 열지 못한다. main thread의 queue는 `SessionHoldChanged`로 사본을 맞춰 보류된 session을 건너뛴다.
+    - 사람이 새 메시지를 보내거나(탭에서 사람이 연 turn 포함) 이어 하기(`AcpSend resume`)를 누르면 풀린다. 보류된 동안 줄에 있던 입력이 보류를 푼 사람 메시지보다 먼저 간다.
+    - 보류된 동안 그 session이 받은 call은 시간으로 닫히지 않고(탭 팀원의 30초 기다림이 멈춘다) 보낸 쪽에 `delivery: held`로 보인다.
+21. 줄은 화면에 다 보인다. 입력창 위 대기열은 도는 turn 뒤나 보류된 동안 줄에 선 입력을 보낸 쪽과 상관없이 모두 보이고(사람 말고 보낸 쪽은 `sender`), 줄마다 지금 보내기와 빼기, 사람의 줄은 고치기와 옮기기를 둔다. 지금 보내기는 도는 turn이 있으면 사람 메시지를 steer로 올리고, 그 밖에는 줄 맨 앞으로 올리며 보류를 푼다. 다른 쪽이 보낸 call을 빼면 그 call은 사람이 뺐다는 이유로 취소된다. 탭의 GUI 화면은 CLI 자신의 줄 앞에 core 줄을 덧입는다. 줄의 수는 session snapshot의 `queued`이고 사이드바와 탭이 보인다.
+22. session 하나의 활동(메인 turn, 승인·질문, 살아 있는 subagent·shell)은 core가 session 기록마다 하나로 접는다(`sessionActivity`). GUI handle과 background 실행은 ACP로, TUI는 tracker hook으로 보고하고, 둘 다 없으면 ledger turn이다. 탭과 사이드바 상태, 팀원 목록, session snapshot, session SDK, 자리 식별(harness가 부른 `lophn`이 agent인가)이 같은 값을 읽는다. 메인 turn이 끝나도 subagent가 돌면 running이고, 기다리지 않는 shell만 남으면 idle이다.
+    - "이 작업을 기다린다"(`awaited`)는 harness가 준 근거가 있을 때만 참이다. 지금 근거를 주는 adapter는 없어 모든 작업이 `awaited: false`이고, 완료 보류는 subagent만 기다린다. harness별 근거:
+
+      | harness | subagent | shell·명령 | 기다림 근거 |
+      | --- | --- | --- | --- |
+      | Claude Code | `Agent` tool 줄(`detail.subagent`)과 `background_tasks_changed`의 agent task | Bash background task | Stop payload의 `background_tasks`(아직 읽지 않음) |
+      | Codex | `subs`(agent task) | `thread/backgroundTerminals/list` | turn에 붙은 명령(아직 읽지 않음) |
+      | OpenCode, omp, Antigravity | agent task | shell task(omp, OpenCode) | 없음 |
+      | TUI(hook) | 확인된 child(SubagentStart·Stop) | 세지 않음 | child는 늘 기다림으로 센다 |
+23. 실패한 turn은 원인 하나를 남긴다(`turns.failure`: 출처, 공통 분류, 원본 code, HTTP status, 한 줄). run-loop는 실패한 model 호출에서(사용량 한도 429와 lophn의 stream 줄 한도를 가른다), harness turn은 ACP `turn_ended.error`에서 원인을 읽는다. session 기록은 마지막 종료 결과(`sessions.last_turn`)를 갖고, 사람이 탭에서 친 turn도 `NoteHarnessTurnEnd`로 남긴다. `TurnEnded`, snapshot, 대화의 오류 줄, 부모에게 가는 실패 글(`receiver_ended`의 다른 글)이 이 원인을 읽는다.
 
 ## 경계와 계약
 

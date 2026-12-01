@@ -100,7 +100,7 @@ export const acpChangesActivity = (update: AcpUpdate) =>
   (update.type === "tool_detail_changed" && update.detail.kind === "subagent");
 
 // GUI handle(ACP)이 아는 사실. 기다린다는 근거(`awaited`)를 주는 adapter가 아직 없어 모든 작업이 false다(harness별 근거는
-// `project-docs/architecture/workspace-session.md`의 표).
+// `project-docs/architecture/workspace-session.md` 22의 표).
 export function activityOfAcp(state: AcpState): SessionActivity {
   const phase = state.turn?.phase;
   const waiting_for =

@@ -23,6 +23,7 @@ import {
   sendContent,
   sendQueuedNow,
   stopSessionOf,
+  resumeSessionOf,
   stopTurnOf,
 } from "./agent-tab-core-source-commands.ts";
 import {
@@ -137,6 +138,7 @@ function createSource(
     moveQueued: (queued, direction) =>
       moveQueuedMessage(env, queued, direction),
     stop: (turn, key) => stopTurnOf(env, turn, key),
+    resume: (session) => resumeSessionOf(env, session),
     retryTurn: (turn) => retryTurn(env, turn),
     providerAuthKind: async (provider) => {
       const read = await env.read(providerRead, { provider });

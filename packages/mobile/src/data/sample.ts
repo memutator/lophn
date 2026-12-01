@@ -831,6 +831,7 @@ function sampleCore(): CoreSource {
     spawned_by: null,
     runs_on: null,
     last_turn: null,
+    queued: 0,
     state: one.state,
     turn_requests: [],
     questions: [],

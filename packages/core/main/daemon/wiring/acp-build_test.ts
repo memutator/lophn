@@ -207,7 +207,7 @@ const event = (type: string, atMs: number, payload: unknown) =>
   ({ session: SES, type, at: at(atMs), payload }) as unknown as AgentEvent;
 
 const NONE: AcpCaptured = {
-  queuedHuman: false,
+  queued: false,
   decision: null,
   questions: null,
 };
@@ -312,6 +312,7 @@ test("snapshot과 갱신을 접은 상태가 같고 ACP에 redaction 안 된 글
 
   const snapshot = await buildAcpState(deps.env, SES, {
     steering: new Set(),
+    held: false,
     writing: null,
     elapsed: null,
     approval: null,
@@ -802,6 +803,7 @@ test("background harness의 harness_tool 메시지는 snapshot과 live 갱신 �
 
   const snapshot = await buildAcpState(harnessEnv, SES, {
     steering: new Set(),
+    held: false,
     writing: null,
     elapsed: null,
     approval: null,
@@ -891,6 +893,7 @@ test("configuration_unavailable로 끝난 turn의 error notice는 turn의 원인
   };
   const snapshot = await buildAcpState(failedEnv, SES, {
     steering: new Set(),
+    held: false,
     writing: null,
     elapsed: null,
     approval: null,

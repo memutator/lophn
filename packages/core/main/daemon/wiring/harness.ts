@@ -1,3 +1,4 @@
+import { callStillOpen } from "../../../router/mod.ts";
 import { heldSessions } from "../../../lophn-agent/run-loop/hold.ts";
 import type { TurnFailure } from "../../../../protocol/lophn-agent/turn-failure.ts";
 import { mkdir } from "node:fs/promises";
@@ -903,6 +904,7 @@ export const harnessWiring: WiringFactory = () => {
           for (const pending of unstartedMessages(sql)) {
             const target = directory.find(pending.session as Id<"ses">);
             if (!target?.accepting || target.transport !== "harness") continue;
+            if (!callStillOpen({ sql }, pending)) continue;
             // 본문은 headOf가 session 기록에서 읽는다.
             const input = restoredInput(pending, [] as ContentBlock[]);
             if (input !== null) queue.put(pending.session as Id<"ses">, input);

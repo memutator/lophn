@@ -147,6 +147,7 @@ test("다시 붙으면 snapshot이 대기 목록을 맞추고 사라진 요청�
         spawned_by: null,
         runs_on: null,
         last_turn: null,
+        queued: 0,
         state: "waiting",
         turn_requests: [permission(1)],
         questions: [],
@@ -182,6 +183,7 @@ test("다시 붙으면 snapshot이 대기 목록을 맞추고 사라진 요청�
         spawned_by: null,
         runs_on: null,
         last_turn: null,
+        queued: 0,
         state: "waiting",
         turn_requests: [permission(3)],
         questions: [
@@ -223,6 +225,7 @@ test("팀 자식의 요청과 질문(to_parent)은 사람의 대기 목록에 �
         spawned_by: null,
         runs_on: null,
         last_turn: null,
+        queued: 0,
         state: "waiting",
         turn_requests: [toParent, permission(8)],
         questions: [

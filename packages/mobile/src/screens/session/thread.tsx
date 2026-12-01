@@ -421,7 +421,19 @@ function QueuedMessage({ queued }: { queued: QueuedView }) {
   const { openQueued } = useActions();
   return (
     <Pressable accessibilityRole="button" style={{ opacity: 0.7 }} onPress={() => openQueued(queued)}>
-      <UserBubble note={t("conversation.label.queued-messages")}>{queued.summary}</UserBubble>
+      <UserBubble
+        note={
+          queued.from === undefined
+            ? t("conversation.label.queued-messages")
+            : queued.from.kind === "program"
+              ? t("conversation.label.queued-from-lophn")
+              : queued.from.name === null
+                ? t("conversation.label.queued-from-agent")
+                : t("conversation.label.queued-from", { name: queued.from.name })
+        }
+      >
+        {queued.summary}
+      </UserBubble>
     </Pressable>
   );
 }

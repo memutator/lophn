@@ -147,6 +147,7 @@ export const sessionSnapshotsWiring: WiringFactory = () => {
               },
               state: "unknown",
               last_turn: null,
+              queued: 0,
               turn_requests: [],
               questions: [],
             });
@@ -171,6 +172,9 @@ export const sessionSnapshotsWiring: WiringFactory = () => {
               ),
             ),
             last_turn: lastTurnOf(row.id),
+            queued:
+              ctx.queue.count(row.id as Id<"ses">) +
+              (ctx.peek.harnessMembers?.queued?.(row.id) ?? 0),
             turn_requests,
             questions,
           } satisfies SessionSnapshot);

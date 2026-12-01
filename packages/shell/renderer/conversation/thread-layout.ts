@@ -403,6 +403,7 @@ export function layoutOf(
                 ? null
                 : { activeMs: turn.elapsed.active_ms, at: turn.elapsed.at },
           },
+    held: "held" in state && state.held === true,
     queued: state.queued.map((queued) => {
       const { text, mentions } = blocksTextWithMentions(queued.content);
       return {
@@ -411,6 +412,15 @@ export function layoutOf(
         text,
         ...(mentions === undefined ? {} : { mentions }),
         summary: blocksSummary(queued.content),
+        ...(queued.sender === undefined
+          ? {}
+          : {
+              from: {
+                kind: queued.sender.kind,
+                name:
+                  queued.sender.kind === "program" ? null : queued.sender.name,
+              },
+            }),
         ...(queued.via === undefined ? {} : { via: queued.via.name }),
         ...(queued.ui_action === undefined
           ? {}

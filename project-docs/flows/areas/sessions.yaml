@@ -840,9 +840,9 @@ flows:
       - packages/core/main/daemon/wiring/lophn-agent-runtime.ts
     steps:
       - "사람이 아니면 forbidden이다(humanOnly). 입력 schema를 본다."
-      - "queue에 그 메시지가 있고 도는 turn이 있으면 queue에서 빼 steering 목록으로 옮긴다."
-      - "queue는 메모리라 기록은 바꾸지 않는다. MessageSteered를 낸다."
-      - "도는 turn이 없거나, queue에 없거나, 이미 가져갔으면 conflict다."
+      - "queue에 그 사람 메시지가 있고 도는 turn이 있으면 queue에서 빼 steering 목록으로 옮기고 MessageSteered를 낸다(기록은 바꾸지 않는다)."
+      - "그 밖의 줄(다른 agent·앱의 입력, 도는 turn이 없음)은 줄 맨 앞으로 올리고, Esc로 보류된 session이면 HoldSessionInputs로 보류를 푼다(session-hold)."
+      - "queue에 없거나 이미 가져갔으면 conflict다."
     outcomes:
       - id: ok
         observe: [event:MessageSteered, response]
@@ -870,7 +870,8 @@ flows:
       - packages/core/lophn-agent/session/queued-remove.ts
     steps:
       - "사람이 아니면 forbidden이다(humanOnly)."
-      - "기록에서 먼저 지운다(queued-remove-record). 이미 turn이 가져갔으면 거기서 conflict로 막힌다."
+      - "다른 agent·앱이 보낸 call이면 먼저 사람 자격으로 CancelCall(이유: 사람이 받는 session의 줄에서 뺐다)을 불러 그 call을 닫는다. 보낸 쪽은 취소를 받는다. 이미 끝난 call이면 줄에서만 뺀다."
+      - "기록에서 먼저 지운다(queued-remove-record, 보낸 쪽은 가리지 않는다). 이미 turn이 가져갔으면 거기서 conflict로 막힌다. 지우지 않으면 켤 때 queue로 되돌아온다."
       - "기록을 지운 뒤 queue에서 뺀다. MessageRemoved를 낸다."
     outcomes:
       - id: ok

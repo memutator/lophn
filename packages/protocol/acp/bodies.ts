@@ -68,6 +68,7 @@ export function updateWithoutToolBodies(update: AcpUpdate): AcpUpdate {
   }
   if (
     update.type === "tasks_changed" ||
+    update.type === "hold_changed" ||
     update.type === "draft_set" ||
     update.type === "session_reset"
   ) {

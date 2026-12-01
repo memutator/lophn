@@ -38,6 +38,8 @@ export interface SessionEntry {
   readonly unseen: boolean;
   /** 마지막 turn이 실패했다. 다시 일하기 시작하면 지운다. */
   readonly failed?: boolean;
+  /** 줄에 서서 다음 turn을 기다리는 입력 수. */
+  readonly queued?: number;
   /** 열 때 묶은 worktree(`wkt_…`). 원래 폴더거나 아직 snapshot을 읽지 않았으면 null. */
   readonly worktree?: string | null;
 }
@@ -85,6 +87,7 @@ interface Record_ {
   base: "idle" | "unknown";
   turnActive: boolean;
   failed: boolean;
+  queued: number;
   pending: Set<string>;
   ended: EndReason | null;
   agent: AgentId | null;
@@ -128,6 +131,7 @@ export function createSessionsStore(
         unseen: unseen?.get().marks.has(session) ?? false,
         failed:
           record.failed || unseen?.get().marks.get(session)?.kind === "failed",
+        queued: record.queued,
         worktree: record.worktree,
       });
     }
@@ -170,20 +174,19 @@ export function createSessionsStore(
       if (existing !== undefined) {
         existing.workflowOrigin = snapshot.workflow_origin ?? null;
         existing.worktree = snapshot.worktree_id ?? null;
+        existing.queued = snapshot.queued;
       }
     }
     publish();
   }
 
-  // 이 컴퓨터의 session이 바뀐 것은 다른 event가 알린다. 모르는 id(새 자리일 수 있다), workflow_origin이 아직 없는 session, 아는 자리만 다시 읽는다.
+  // `sessions` 바뀜은 그 session의 snapshot을 다시 읽는다(새 자리, workflow_origin, 줄의 수). call이 바뀌면 아는 자리를 다시 읽는다.
   function membersChanged(event: Extract<BusEvent, { type: "StateChanged" }>) {
     const ids = new Set<string>();
     for (const change of event.payload.changes) {
+      // 줄의 수, 보류처럼 event가 따로 없는 바뀜도 `sessions`로 온다. 그 session의 snapshot을 다시 읽는다.
       if (change.name === "sessions" && change.id !== null) {
-        const existing = records.get(change.id);
-        if (existing === undefined || existing.workflowOrigin === null) {
-          ids.add(change.id);
-        }
+        ids.add(change.id);
       } else if (change.name === "agent_calls") {
         for (const id of members.keys()) ids.add(id);
       }
@@ -198,6 +201,7 @@ export function createSessionsStore(
         base: "unknown",
         turnActive: false,
         failed: false,
+        queued: 0,
         pending: new Set(),
         ended: null,
         agent: null,
@@ -223,6 +227,7 @@ export function createSessionsStore(
           base: "idle",
           turnActive: false,
           failed: false,
+          queued: 0,
           pending: new Set(),
           ended: null,
           agent,
@@ -290,6 +295,7 @@ export function createSessionsStore(
         turnActive:
           snapshot.state === "running" || snapshot.state === "waiting",
         failed: snapshot.last_turn?.outcome === "failed",
+        queued: snapshot.queued,
         pending: new Set([
           ...snapshot.turn_requests.map((request) => request.id),
           ...snapshot.questions.map((question) => question.group),

@@ -182,14 +182,14 @@ function reduceChild(
           id: queued.id,
           seq: update.seq,
           at: queued.at,
-          actor: "user",
-          sender: null,
+          actor: queued.sender === undefined ? "user" : "received",
+          sender: queued.sender ?? null,
           ...(queued.via === undefined ? {} : { via: queued.via }),
           ...(queued.ui_action === undefined
             ? {}
             : { ui_action: queued.ui_action }),
-          call: null,
-          reply_to: null,
+          call: queued.call ?? null,
+          reply_to: queued.reply_to ?? null,
           delivery: update.delivery,
           turn,
           content: queued.content,
@@ -551,6 +551,12 @@ export function reduceAcp(state: AcpState, update: AcpUpdate): AcpState {
     }
     case "tasks_changed":
       return { ...state, tasks: update.tasks };
+    case "hold_changed": {
+      // 보류가 없으면 칸도 없다(snapshot과 같은 모양).
+      if (update.held) return { ...state, held: true };
+      const { held: _held, ...rest } = state;
+      return rest;
+    }
     case "draft_set":
       return { ...state, draft: { key: update.key, content: update.content } };
     case "session_reset":

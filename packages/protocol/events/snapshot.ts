@@ -53,6 +53,8 @@ const sessionSnapshotSchema = z.object({
   state: sessionStateSchema,
   // 마지막으로 끝난 turn의 결과(사람이 탭에서 친 turn도 든다). 끝난 turn이 없거나 다른 컴퓨터의 자리면 null이다.
   last_turn: sessionLastTurnOutputSchema.nullable(),
+  // 줄에 서서 다음 turn을 기다리는 입력 수(사람, 다른 agent, 앱, 알림). 사이드바와 탭의 대기 수다.
+  queued: z.number().int().nonnegative(),
   turn_requests: z.array(turnRequestSchema),
   questions: z.array(
     z.object({

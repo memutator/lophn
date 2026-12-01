@@ -579,6 +579,7 @@ test("acpWiring relays queued edit and move as remove+queued AcpUpdated events",
       queue: {
         pendingSteering: () => [],
         isRunning: () => true,
+        isHeld: () => false,
       },
       liveTurns: {
         writing: () => null,

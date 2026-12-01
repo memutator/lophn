@@ -134,6 +134,13 @@ async function stopTurnIn(
   );
 }
 
+export async function resumeSessionOf(
+  env: Env,
+  session: string,
+): Promise<SourceResult<void>> {
+  return dropValue(await env.read(acpSend, { type: "resume", session }));
+}
+
 export async function stopTurnOf(
   env: Env,
   turn: string,

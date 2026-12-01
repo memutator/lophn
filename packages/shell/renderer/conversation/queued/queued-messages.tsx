@@ -48,6 +48,17 @@ interface QueuedMessagesProps {
   highlightFirst?: boolean;
   /** 첫 줄 [Send now] 옆에 보이는 `agent.steer-queued` 단축키 이름. */
   steerShortcut?: string | null;
+  /** 사람이 Esc로 멈춰 줄이 보류됐다. 줄 위에 이어 하기가 선다. */
+  held?: boolean;
+  onResume?: () => void;
+}
+
+// 사람 말고 보낸 쪽의 이름표.
+function fromLabel(from: NonNullable<QueuedView["from"]>): string {
+  if (from.kind === "program") return t("conversation.label.queued-from-lophn");
+  return from.name === null
+    ? t("conversation.label.queued-from-agent")
+    : t("conversation.label.queued-from", { name: from.name });
 }
 
 export function QueuedMessages({
@@ -62,6 +73,8 @@ export function QueuedMessages({
   pending = null,
   highlightFirst = false,
   steerShortcut = null,
+  held = false,
+  onResume,
 }: QueuedMessagesProps): ReactElement | null {
   const [editing, setEditing] = useState<string | null>(null);
   const [text, setText] = useState("");
@@ -130,10 +143,32 @@ export function QueuedMessages({
       className={styles.queued}
       aria-label={t("conversation.label.queued-messages")}
       data-queued=""
+      data-held={held ? "" : undefined}
     >
+      {held && items.length > 0 ? (
+        <li className={styles.row} data-queued-held="">
+          <span className={styles.summary}>
+            {t("conversation.label.queued-held")}
+          </span>
+          {onResume === undefined ? null : (
+            <Button
+              size="sm"
+              variant="primary"
+              icon={actionIcons.send}
+              disabled={disabled}
+              data-resume=""
+              onClick={onResume}
+            >
+              {t("conversation.button.queued-resume")}
+            </Button>
+          )}
+        </li>
+      ) : null}
       {items.map((item, index) => {
         const editingThis = editing === item.id;
         const previewSteer = index === 0 && highlightFirst && canSteer;
+        // 다른 쪽이 보낸 줄은 그 글을 고치거나 사람의 줄 사이로 옮기지 못한다. 보내거나 빼기만 한다.
+        const own = item.from === undefined;
         return (
           <li
             key={item.id}
@@ -147,7 +182,7 @@ export function QueuedMessages({
               className={styles.icon}
             />
             <span className={styles.tag}>
-              {t("conversation.label.next-turn")}
+              {own ? t("conversation.label.next-turn") : fromLabel(item.from!)}
             </span>
             {editingThis ? (
               <div className={styles.editor} data-key-context="modal">
@@ -167,8 +202,8 @@ export function QueuedMessages({
                   }}
                 />
               </div>
-            ) : item.uiAction !== undefined ? (
-              // surface의 단추를 누른 말은 줄에서 고치지 못한다.
+            ) : item.uiAction !== undefined || !own ? (
+              // surface의 단추를 누른 말과 다른 쪽이 보낸 입력은 줄에서 고치지 못한다.
               <span className={styles.summary}>{item.summary}</span>
             ) : (
               <button
@@ -209,7 +244,7 @@ export function QueuedMessages({
               </>
             ) : (
               <>
-                {canEdit ? (
+                {canEdit && own ? (
                   <>
                     <IconButton
                       icon={conversationIcons.moveUp}

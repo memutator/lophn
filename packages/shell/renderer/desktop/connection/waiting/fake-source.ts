@@ -586,6 +586,7 @@ export function createFakeWaiting(
         spawned_by: null,
         runs_on: null,
         last_turn: null,
+        queued: 0,
         state: "waiting",
         turn_requests: [],
         questions: [],

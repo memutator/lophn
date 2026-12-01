@@ -32,6 +32,10 @@ export type Queue = {
   steerNow(session: Session, message: string): boolean;
   // queue에서 메시지 하나를 뺀다. 이미 가져갔으면 false다.
   remove(session: Session, message: string): boolean;
+  // 아직 가져가지 않은 입력 하나. 없으면 undefined다.
+  find(session: Session, message: string): RoutedInput | undefined;
+  // 아직 가져가지 않은 입력 하나를 줄 맨 앞으로 올린다(지금 보내기). 없으면 false다.
+  front(session: Session, message: string): boolean;
   // 아직 가져가지 않은 그 call의 입력을 뺀다(그 call이 닫혔다). 이미 가져갔으면 false다.
   withdrawCall(session: Session, call: string): boolean;
   // 아직 가져가지 않은 사람 메시지의 본문이나 순서를 바꾼다. 없으면 false다. 사람 메시지끼리만
@@ -158,6 +162,29 @@ export function createQueue(options?: {
       if (rest.length === entries.length) return false;
       if (rest.length === 0) queued.delete(session);
       else queued.set(session, rest);
+      changed(session);
+      return true;
+    },
+    find(session, message) {
+      return (queued.get(session) ?? []).find(
+        (entry) => entry.input.message === message,
+      )?.input;
+    },
+    front(session, message) {
+      const entries = queued.get(session) ?? [];
+      if (!entries.some((entry) => entry.input.message === message)) {
+        return false;
+      }
+      // 이미 앞에 선 입력보다도 앞이다.
+      const first = Math.min(...entries.map((entry) => entry.order)) - 1;
+      queued.set(
+        session,
+        entries.map((entry) =>
+          entry.input.message === message
+            ? { ...entry, order: first, front: true }
+            : entry,
+        ),
+      );
       changed(session);
       return true;
     },

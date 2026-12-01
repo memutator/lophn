@@ -932,11 +932,14 @@ export function QueuedMenu({
   onClose,
   onSendNow,
   onRemove,
+  onResume,
 }: {
   queued: QueuedView | null;
   onClose: () => void;
   onSendNow: ((queued: QueuedView) => void) | null;
   onRemove: (queued: QueuedView) => void;
+  /** The person stopped the session and its line is held: continue from the line. */
+  onResume: (() => void) | null;
 }) {
   return (
     <Menu
@@ -944,6 +947,9 @@ export function QueuedMenu({
       onClose={onClose}
       title={queued?.summary}
       items={[
+        ...(onResume === null
+          ? []
+          : [{ label: t("conversation.button.queued-resume"), icon: ArrowUp, onSelect: () => onResume() }]),
         ...(onSendNow === null
           ? []
           : [{ label: t("conversation.button.send-now"), icon: ArrowUp, onSelect: () => queued && onSendNow(queued) }]),

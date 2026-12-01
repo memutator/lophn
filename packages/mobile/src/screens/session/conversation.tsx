@@ -947,6 +947,7 @@ function ChatScreen({
         onClose={close}
         onSendNow={caps.steer ? (queued) => void source.sendQueuedNow(queued.id) : null}
         onRemove={(queued) => void source.removeQueued(queued.id)}
+        onResume={thread?.held === true ? () => void source.resume(session) : null}
       />
     </ThreadContext>
   );

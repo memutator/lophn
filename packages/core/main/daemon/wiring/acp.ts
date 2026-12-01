@@ -121,6 +121,7 @@ const EVENT_TYPES = [
   "MessageReceived",
   "MessageSteered",
   "MessageRemoved",
+  "SessionHoldChanged",
   "ShellRan",
   "TurnStarted",
   "TurnResumed",
@@ -248,6 +249,7 @@ export const acpWiring: WiringFactory = () => {
                 input.message === null ? [] : [input.message as string],
               ),
           ),
+          held: ctx.queue.isHeld(session as Id<"ses">),
           // 쓰는 중인 글은 core live-turns가 redaction을 거쳐 낸 그대로다.
           writing: ctx.liveTurns.writing(session),
           elapsed: ctx.liveTurns.elapsed(session),
@@ -292,12 +294,12 @@ export const acpWiring: WiringFactory = () => {
       const toParent = new Set<string>();
 
       const capture = (event: AgentEvent): AcpCaptured => ({
-        // 줄에 선 메시지: 도는 중에 사람이 다음 turn으로 보냈다.
-        queuedHuman:
+        // 줄에 선 입력: 도는 turn 뒤나 Esc로 보류된 동안 들어왔다(보낸 쪽은 가리지 않는다).
+        queued:
           event.type === "MessageReceived" &&
-          event.payload.from.kind === "human" &&
           !event.payload.steer &&
-          ctx.queue.isRunning(event.session as Id<"ses">),
+          (ctx.queue.isRunning(event.session as Id<"ses">) ||
+            ctx.queue.isHeld(event.session as Id<"ses">)),
         decision:
           event.type === "TurnRequestClosed"
             ? ctx.approvals

@@ -1,3 +1,5 @@
+import { callCancel } from "../../../../protocol/lophn-agent/calls.ts";
+import { holdSessionInputs } from "../../../../protocol/lophn-agent/turns.ts";
 import { publishStateChanged } from "../../../../protocol/events/changes.ts";
 import type { ContentBlock } from "../../../../protocol/lophn-agent/content-block.ts";
 import { createIdSource, err, ok, type Result } from "../../../../base/mod.ts";
@@ -100,13 +102,19 @@ export const lophnAgentRuntimeWiring: WiringFactory = () => {
   let agentRuntime: AgentRuntimeChild | undefined;
   let stopWatching: (() => void) | undefined;
   let closing = false;
-  // queue는 core 메모리 하나다. Router의 lophn 입력 transport가 같은 것에 넣는다.
-  const queue = createQueue();
+  // queue는 core 메모리 하나다. Router의 lophn 입력 transport가 같은 것에 넣는다. 줄의 수가 바뀌면 사이드바·탭의 대기 수가 다시
+  // 읽는다(bus는 prepare에서 생긴다).
+  let queueChanged: ((session: string) => void) | undefined;
+  const queue = createQueue({ changed: (session) => queueChanged?.(session) });
   return {
     name: "lophn-agent-runtime",
     schemaStepsAfterTeams: toolsCloseStuckSteps,
     // Router가 같은 queue에 넣는다.
     prepare(ctx) {
+      queueChanged = (session) =>
+        publishStateChanged(ctx.bus, ctx.clock.now(), [
+          { name: "sessions", id: session },
+        ]);
       ctx.provide("queue", queue);
       // io는 supervision wiring이 채우므로 호출 때 읽는다. 없거나 종료 뒤여도 던지지 않고 불가를 돌려준다.
       ctx.componentChecks.push({
@@ -126,6 +134,8 @@ export const lophnAgentRuntimeWiring: WiringFactory = () => {
     ],
     // queue의 사람 메시지를 지금 steer로 올리거나 뺀다. queue는 이 프로세스의 메모리다.
     build(ctx) {
+      const REMOVED_FROM_QUEUE =
+        "The person removed it from the receiving session's queue.";
       const humanOnly = (who: AuthenticatedContext): Result<void> =>
         who.actor === "user"
           ? ok(undefined)
@@ -135,12 +145,26 @@ export const lophnAgentRuntimeWiring: WiringFactory = () => {
           code: "conflict" as const,
           message: "the turn already took this message",
         });
-      const steerNow: MemoryHandler = (who, body) => {
+      // 지금 보내기. 도는 turn이 있고 사람 메시지면 그 turn의 steer로 올린다. 그 밖(다른 쪽이 보낸 입력, 도는 turn이 없음)은 줄 맨 앞으로
+      // 올리고, Esc로 보류됐으면 푼다.
+      const steerNow: MemoryHandler = async (who, body) => {
         const user = humanOnly(who);
         if (!user.ok) return user;
         const input = steerQueuedNow.input.parse(body);
-        if (!queue.steerNow(input.session as Id<"ses">, input.message)) {
-          return taken();
+        const session = input.session as Id<"ses">;
+        if (!queue.steerNow(session, input.message)) {
+          if (!queue.front(session, input.message)) return taken();
+          if (queue.isHeld(session)) {
+            const released = await ctx.writer.command(who, {
+              command: holdSessionInputs.name,
+              input: { session, held: false },
+              idempotency_key: crypto.randomUUID(),
+              compare: {},
+              prepared: [],
+            });
+            if (!released.ok) return released;
+          }
+          return ok({ message: input.message });
         }
         // queue는 메모리라 화면이 알 길이 event뿐이다. 다음 turn 줄에서 대화로 옮긴다.
         ctx.bus.publish({
@@ -152,10 +176,25 @@ export const lophnAgentRuntimeWiring: WiringFactory = () => {
         return ok({ message: input.message });
       };
       // 기록을 먼저 지운다. 이미 turn이 가져간 메시지는 거기서 conflict로 막힌다.
+      // 다른 agent·앱이 보낸 call이면 먼저 그 call을 닫는다: 보낸 쪽에는 사람이 뺐다는 이유로 취소된다.
       const remove: MemoryHandler = async (who, body) => {
         const user = humanOnly(who);
         if (!user.ok) return user;
         const input = removeQueued.input.parse(body);
+        const queued = queue.find(input.session as Id<"ses">, input.message);
+        if (queued?.kind === "call" && queued.call !== null) {
+          const cancelled = await ctx.writer.command(who, {
+            command: callCancel.name,
+            input: { call: queued.call, reason: REMOVED_FROM_QUEUE },
+            idempotency_key: crypto.randomUUID(),
+            compare: {},
+            prepared: [],
+          });
+          // 이미 끝난 call이면 줄에서만 뺀다.
+          if (!cancelled.ok && cancelled.error.code !== "conflict") {
+            return cancelled;
+          }
+        }
         const done = await ctx.writer.command(SESSION_INPUTS_CONTEXT, {
           command: messageRemoveQueued.name,
           input,

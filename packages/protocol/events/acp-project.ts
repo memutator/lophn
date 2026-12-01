@@ -1,6 +1,7 @@
 import {
   ACP_TOOL_BODY_LIMIT,
   type AcpReasoning,
+  type AcpSender,
   type AcpSurface,
   type AcpToolDetail,
   type AcpToolItem,
@@ -112,20 +113,46 @@ export function acpUpdatesOf(
           : { via: { app: via.app, name: via.slug } }),
         ...(ui_action === undefined ? {} : { ui_action }),
       };
-      const seq = context.seq(message);
-      if (seq === null) {
-        // 사람이 도는 중에 다음 turn으로 보낸 말이다.
-        return from.kind === "human" && !steer
-          ? [
-              {
-                type: "message_queued",
-                queued: { id: message, at: event.at, content: body, ...label },
-              },
-            ]
-          : [];
-      }
       const agent =
         from.kind === "agent" ? context.agentOf(from.session) : null;
+      const sender: AcpSender | null =
+        from.kind === "human"
+          ? null
+          : from.kind === "program"
+            ? { kind: "program" }
+            : from.kind === "app"
+              ? { kind: "app", app: from.app, name: from.slug }
+              : from.kind === "remote"
+                ? {
+                    kind: "agent",
+                    agent: null,
+                    name: acpRemoteSenderName(from),
+                  }
+                : {
+                    kind: "agent",
+                    agent,
+                    name: agent === null ? null : context.agentName(agent),
+                  };
+      const seq = context.seq(message);
+      if (seq === null) {
+        // 도는 turn 뒤나 Esc로 보류된 동안 들어와 줄에 섰다(보낸 쪽은 가리지 않는다). steer는 도는 turn이 가져간다.
+        return steer
+          ? []
+          : [
+              {
+                type: "message_queued",
+                queued: {
+                  id: message,
+                  at: event.at,
+                  content: body,
+                  ...label,
+                  ...(sender === null ? {} : { sender }),
+                  ...(call === null ? {} : { call }),
+                  ...(reply_to === null ? {} : { reply_to }),
+                },
+              },
+            ];
+      }
       return [
         {
           type: "message_added",
@@ -136,25 +163,7 @@ export function acpUpdatesOf(
             at: event.at,
             actor: from.kind === "human" ? "user" : "received",
             ...label,
-            sender:
-              from.kind === "human"
-                ? null
-                : from.kind === "program"
-                  ? { kind: "program" }
-                  : from.kind === "app"
-                    ? { kind: "app", app: from.app, name: from.slug }
-                    : from.kind === "remote"
-                      ? {
-                          kind: "agent",
-                          agent: null,
-                          name: acpRemoteSenderName(from),
-                        }
-                      : {
-                          kind: "agent",
-                          agent,
-                          name:
-                            agent === null ? null : context.agentName(agent),
-                        },
+            sender,
             call,
             reply_to,
             delivery: steer ? "steer" : "next_turn",
@@ -212,6 +221,8 @@ export function acpUpdatesOf(
             ]),
       ];
     }
+    case "SessionHoldChanged":
+      return [{ type: "hold_changed", held: event.payload.held }];
     case "TurnResumed":
       return [
         {

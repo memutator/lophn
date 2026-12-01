@@ -134,6 +134,7 @@ const RUN_SNAPSHOTS: readonly SessionSnapshot[] = fixedRuns(APP).flatMap(
             spawned_by: null,
             runs_on: null,
             last_turn: null,
+            queued: 0,
             state:
               run.state === "running"
                 ? ("running" as const)

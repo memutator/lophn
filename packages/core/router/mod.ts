@@ -84,6 +84,7 @@ export {
   deleteAppCallsReceivedBy,
   deleteCallsSentByApp,
   openResultCallsTakenBy,
+  callStillOpen,
   readCall,
   workflowOf,
 } from "./store.ts";

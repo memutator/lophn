@@ -59,5 +59,5 @@ export const leftSidebar = {
   "left-sidebar.label.untitled": "Untitled session",
   "left-sidebar.label.waiting-messages": "{count} waiting",
   "left-sidebar.label.waiting-messages-hint":
-    "Messages are waiting for this chat. They are delivered when the tab shows the chat view.",
+    "Inputs are waiting in line for this chat: after its turn, after you continue a stopped chat, or when a terminal tab shows the chat view.",
 } as const;

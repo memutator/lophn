@@ -553,11 +553,16 @@ export interface TurnView {
   readonly elapsed: { readonly activeMs: number; readonly at: string } | null;
 }
 
-/** 다음 turn을 기다리는 사람 메시지. 도는 중에 보냈다. */
+/** 다음 turn을 기다리는 입력. 도는 turn 뒤나 Esc로 보류된 동안 들어왔다. */
 export interface QueuedView {
   /** 메시지 id. */
   readonly id: string;
   readonly at: string;
+  /** 사람 말고 보낸 쪽(다른 agent, 앱, lophn 알림). 사람의 줄이면 없다. 이 줄은 고치거나 옮기지 못한다. */
+  readonly from?: {
+    readonly kind: "agent" | "app" | "program";
+    readonly name: string | null;
+  };
   /** 고칠 때 입력칸에 채우는 글. */
   readonly text: string;
   /** 글 속 `@` 언급 범위. */
@@ -581,6 +586,8 @@ export interface ThreadView {
   readonly entries: readonly ThreadEntry[];
   readonly turn: TurnView | null;
   readonly queued: readonly QueuedView[];
+  /** 사람이 Esc로 멈춰 자동 전달이 보류됐다. 줄 위에 이어 하기가 선다. */
+  readonly held: boolean;
   readonly pending: PendingView;
   /** 아직 저장되지 않은 model 호출 하나의 글. 저장되면 그 message 줄로 바뀐다. */
   readonly live: AcpWriting | null;
@@ -772,6 +779,8 @@ export interface AgentTabSource {
     direction: "up" | "down",
   ): Promise<SourceResult<void>>;
   stop(turn: string, key: string): Promise<SourceResult<void>>;
+  /** Esc로 보류된 session의 자동 전달을 다시 연다. 줄에 선 입력부터 turn을 연다. */
+  resume(session: string): Promise<SourceResult<void>>;
   /** 실패한 turn의 입력을 같은 session에 다시 보낸다. */
   retryTurn(turn: string): Promise<SourceResult<void>>;
   /**

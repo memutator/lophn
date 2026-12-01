@@ -3374,6 +3374,7 @@ export function createFakeAgentTabSource(
       });
     },
     stop: (turn) => stopTurn(turn),
+    resume: () => ok(undefined),
     retryTurn: restartTurn,
     answerQuestions({ session, toolCall, answers }) {
       const state = stateOf(session);

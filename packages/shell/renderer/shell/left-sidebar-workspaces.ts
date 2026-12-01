@@ -345,6 +345,7 @@ export function sidebarWorkspaces(input: WorkspacesInput): SidebarWorkspace[] {
       agent: { kind: "lophn", avatar: agent.avatar },
       agentId: entry.agent,
       dot,
+      ...((entry.queued ?? 0) > 0 ? { waiting: entry.queued } : {}),
       actions: offline.offline === undefined,
       at: read?.at ?? 0,
       ...machine,

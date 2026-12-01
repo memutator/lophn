@@ -656,6 +656,8 @@ export type AcpAlloc = {
 export type AcpLive = {
   /** `[Send now]`로 올렸지만 아직 model 요청에 싣지 않은 steer. */
   steering: ReadonlySet<string>;
+  /** 사람이 Esc로 멈춰 자동 전달이 보류됐다(queue의 사본). */
+  held: boolean;
   writing: {
     turn: string;
     model_call: string;
@@ -959,16 +961,15 @@ export async function buildAcpState(
 
   const queued: AcpQueued[] = [];
   const candidates: Candidate[] = [];
-  // 줄에 선 메시지: 도는 중에 보낸 사람 메시지로 아직 turn이 가져가지도, steer로 올리지도 않았다.
+  // 줄에 선 입력: 도는 turn 뒤나 Esc로 보류된 동안 들어와 아직 turn이 가져가지도, steer로 올리지도 않았다. 보낸 쪽은 가리지 않는다.
   const waiting = new Set(
     messages.value
       .filter(
         (message) =>
-          message.from.kind === "human" &&
           !message.shell &&
           message.turn === null &&
           message.delivery === "next_turn" &&
-          running &&
+          (running || live.held) &&
           !live.steering.has(message.id) &&
           !stored.has(message.id),
       )
@@ -982,10 +983,19 @@ export async function buildAcpState(
   );
   for (const message of messages.value) {
     if (!waiting.has(message.id)) continue;
+    const from =
+      message.from.kind === "agent"
+        ? await agentOf(message.from.session)
+        : { agent: null, name: null };
     queued.push({
       id: message.id,
       at: message.created_at,
       content: bodyOf.get(message.id)?.content ?? [],
+      ...(message.from.kind === "human"
+        ? {}
+        : { sender: senderOf(message.from, from.agent, from.name)! }),
+      ...(message.call === null ? {} : { call: message.call }),
+      ...(message.reply_to === null ? {} : { reply_to: message.reply_to }),
       ...viaLabel(message.via),
       ...uiActionLabel(bodyOf.get(message.id)?.uiAction),
     });
@@ -1348,6 +1358,7 @@ export async function buildAcpState(
     children: {},
     tasks: [],
     draft: null,
+    ...(live.held ? { held: true } : {}),
   });
 }
 
@@ -1799,7 +1810,7 @@ export async function sessionChangeOf(
 
 // event를 받은 그 순간에만 알 수 있는 값이다(요청이 닫히면 결정이 지워지고 묻기가 풀리면 질문이 사라진다).
 export type AcpCaptured = {
-  queuedHuman: boolean;
+  queued: boolean;
   decision: Promise<{
     choice: "once" | "session" | "always" | null;
     reason: string | null;
@@ -1847,7 +1858,7 @@ export async function acpUpdatesFor(
           body: redactBlocks(env, event.payload.body),
         },
       };
-      if (!cap.queuedHuman) message(id, null, event.at);
+      if (!cap.queued) message(id, null, event.at);
       if (from.kind === "agent") {
         const agent = await agentOfSession(env, from.session);
         agents.set(from.session, agent);

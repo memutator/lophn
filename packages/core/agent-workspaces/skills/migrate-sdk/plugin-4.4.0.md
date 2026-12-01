@@ -27,6 +27,12 @@ publish({
 });
 ```
 
+The queue of a chat says more too:
+
+- A `queued` entry (in the state and in `message_queued`) takes optional `sender` (the same shape as a message item's `sender`; absent means the person), `call` and `reply_to`. A CLI that queues messages from someone other than the person can say who sent them.
+- The state takes an optional `held`, and a new update `{ type: "hold_changed", held }` sets it. It is lophn's: the person pressed Stop and lophn holds the chat's line until they speak or continue. A plugin does not send it.
+- A new input `{ type: "resume" }` continues a held chat. lophn handles it and never passes it to a plugin.
+
 Nothing is required of an existing plugin.
 
 ## Instruction diff

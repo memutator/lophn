@@ -534,6 +534,14 @@ export type AcpQueued = {
   id: string;
   at: string;
   content: ContentBlock[];
+  /** 사람 말고 보낸 쪽(다른 agent, 앱, lophn 알림). 없으면 사람의 줄이다. */
+  sender?:
+    | { kind: "agent"; agent: string | null; name: string | null }
+    | { kind: "program" }
+    | { kind: "app"; app: string | null; name: string };
+  /** 받은 call이면 그 call, call의 답이면 답한 call. */
+  call?: string;
+  reply_to?: string;
   /** 앱 화면이 보낸 사람 메시지의 표시(이름표일 뿐 보낸 쪽이 아니다). */
   via?: { app: string; name: string };
   /** surface의 단추를 누른 메시지의 표시. */
@@ -756,6 +764,8 @@ export type AcpChildState = {
 export type AcpState = AcpChildState & {
   children: Record<string, AcpChildState>;
   tasks: AcpTask[];
+  /** 사람이 멈춰 줄이 보류됐다. 사람이 말하거나 이어 하면 풀린다. */
+  held?: boolean;
   draft: { key: string; content: ContentBlock[] } | null;
 };
 
@@ -847,6 +857,7 @@ export type AcpChildUpdate =
 export type AcpUpdate =
   | AcpChildUpdate
   | { type: "child_update"; child: string; update: AcpChildUpdate }
+  | { type: "hold_changed"; held: boolean }
   | { type: "tasks_changed"; tasks: AcpTask[] }
   | { type: "draft_set"; key: string; content: ContentBlock[] }
   | { type: "session_reset" };

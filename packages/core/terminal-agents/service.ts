@@ -183,7 +183,7 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
       });
   }
 
-  // 그 탭에서 기록으로 온 입력이 TUI 때문에 기다리는 수. GUI가 보이면 전달되므로 TUI로 보일 때만 센다.
+  // 그 탭의 기록에 줄 선 입력 수(core의 harness 줄). TUI로 보이면 GUI로 바꿀 때까지, GUI면 turn이 끝나거나 보류가 풀릴 때까지 기다린다.
   const waitingOf = (ref: string) => {
     const session = records.recordOf(ref);
     return session === null ? 0 : (deps.members?.()?.queued?.(session) ?? 0);
@@ -224,8 +224,7 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
       trackerAgent: tracker.agentOf(ref),
       saved: guiSaved.get(ref),
     });
-    const waiting =
-      resolved === null || resolved.source === "gui" ? 0 : waitingOf(ref);
+    const waiting = resolved === null ? 0 : waitingOf(ref);
     const record = records.recordOf(ref);
     const ended = runtime.state === "exited" || runtime.state === "unknown";
     if (resolved === null || ended) reportActivity(ref, null, "tui", null);

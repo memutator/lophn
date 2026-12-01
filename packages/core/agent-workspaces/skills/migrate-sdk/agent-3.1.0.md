@@ -13,4 +13,11 @@ const failure: TurnFailure | undefined = failed?.kind === "notice" && failed.not
 if (failure?.class === "usage_limit") showSwitchAccountHint();
 ```
 
-Nothing is required of an existing app. Use `failure.class` when a screen shows a different action per cause, instead of matching on `message` text.
+The queue in `AcpState.queued` now lists every input waiting for the next turn, not only the person's: messages from other agents, child results, app calls and lophn notices. An entry from someone other than the person has `sender` (the same shape as a message item's `sender`), and `call` or `reply_to` when it is a call or its answer. `AcpState.held` is true while the person has stopped the session and its line waits; the `hold_changed` update sets it.
+
+```ts
+const others = state.queued.filter((entry) => entry.sender !== undefined);
+if (state.held === true) showContinueHint(others.length);
+```
+
+Nothing is required of an existing app. Use `failure.class` when a screen shows a different action per cause, instead of matching on `message` text. A screen that drew `queued` as the person's own messages should label entries with a `sender`.

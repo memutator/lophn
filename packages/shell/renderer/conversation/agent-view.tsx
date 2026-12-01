@@ -2183,6 +2183,14 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
             highlightFirst:
               trackMods && mods.mod && mods.shift && queued.length > 0,
             steerShortcut: keyLabel("agent.steer-queued"),
+            held: thread?.held ?? false,
+            onResume: () =>
+              void perform(async () => {
+                if (session === null) return { ok: true, value: undefined };
+                const result = await source.resume(session);
+                if (result.ok) await data.reload();
+                return result;
+              }),
             onSendNow: (id) =>
               void perform(async () => {
                 const result = await source.sendQueuedNow(id);

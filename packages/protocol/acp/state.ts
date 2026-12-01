@@ -18,6 +18,7 @@ import {
   acpItemSchema,
   acpMessageItemSchema,
   acpNoticeItemSchema,
+  acpSenderSchema,
   acpReasoningSchema,
   acpSurfaceSchema,
   acpToolBodySchema,
@@ -45,11 +46,18 @@ export const acpTurnSchema = z.strictObject({
 });
 export type AcpTurn = z.infer<typeof acpTurnSchema>;
 
-/** 다음 turn을 기다리는 사람 메시지. 도는 중에 보냈다. 순번이 없고 turn이 가져가면 항목이 된다. */
+/**
+ * 다음 turn을 기다리는 입력. 도는 중이거나 Esc로 보류된 동안 들어왔다. 순번이 없고 turn이 가져가면 항목이 된다. 사람 메시지만이 아니라
+ * 다른 agent의 메시지·자식 결과, 앱의 call, workflow step, lophn 알림도 든다(`sender`가 보낸 쪽이고, 없으면 사람이다).
+ */
 export const acpQueuedSchema = z.strictObject({
   id,
   at: atSchema,
   content: z.array(contentBlockSchema),
+  sender: acpSenderSchema.optional(),
+  /** 받은 call이면 그 call, call의 답이면 답한 call. */
+  call: id.optional(),
+  reply_to: id.optional(),
   /** 앱 화면이 보낸 사람 메시지의 표시다(이름표일 뿐 보낸 쪽이 아니다: 메시지는 사람의 것이고 model이 받는 글은 같다). name은 보낼 때의 앱 slug다. */
   via: z.strictObject({ app: idSchema("app"), name: z.string() }).optional(),
   /** surface의 단추를 누른 메시지의 표시. 줄 안에서는 고치지 못한다. */
@@ -164,6 +172,8 @@ export const acpStateSchema = z.strictObject({
   children: z.record(id, acpChildStateSchema),
   /** background task 목록. */
   tasks: z.array(acpTaskSchema),
+  /** Esc로 자동 전달이 보류됐다. 없으면 보류되지 않았다(보류가 없는 source). */
+  held: z.boolean().optional(),
   /**
    * 화면이 composer에 한 번 채울 글(OpenCode `/undo`가 되돌린 사람 메시지). `key`가 새 값일 때만 채운다. lophn은 늘 null.
    */
@@ -347,6 +357,8 @@ export const acpUpdateSchema = z.discriminatedUnion("type", [
     child: id,
     update: acpChildUpdateSchema,
   }),
+  /** 사람이 Esc로 멈춰 자동 전달이 보류되거나 풀렸다. 화면은 보류된 동안 이어 하기를 보인다. */
+  z.strictObject({ type: z.literal("hold_changed"), held: z.boolean() }),
   /** background task 목록이 통째로 바뀌었다. */
   z.strictObject({
     type: z.literal("tasks_changed"),

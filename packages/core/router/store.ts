@@ -70,6 +70,17 @@ function recordOf(row: Record<string, unknown>): Result<AgentCallRow> {
   });
 }
 
+// 받은 session 기록의 call 입력이 아직 열린 call인가. 닫힌 call(보낸 쪽이 취소, 실패)의 입력은 켤 때 queue로 되돌리지 않는다. call이 아닌
+// 입력은 늘 true다.
+export function callStillOpen(
+  view: Pick<SqlView, "sql">,
+  message: { call: string | null; reply_to: string | null },
+): boolean {
+  if (message.call === null || message.reply_to !== null) return true;
+  const found = readCall(view, message.call as Id<"cal">);
+  return found.ok && found.value?.state === "accepted";
+}
+
 export function readCall(
   view: Pick<SqlView, "sql">,
   call: Id<"cal">,

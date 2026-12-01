@@ -102,6 +102,9 @@ modules:
   - path: packages/core/contacts
     boundary: projects
     notes: 위치(project 폴더, lophn worktree, 앱 source)마다 `.lophn/contacts.md`를 쓴다. card 목록에서 파일 bytes를 만드는 순수 함수(format.ts)와, 표시 없는 사람의 file은 덮지 않고 같은 bytes면 쓰지 않는 writer(write.ts, file system은 인자)다. 위치 목록과 card 읽기는 인자이고 core/main의 wiring이 꽂는다. file 이름과 lophn이 만든 file을 알아보는 규칙은 `packages/protocol/projects/lophn-files.ts`다.
+  - path: packages/core/agent-sessions
+    boundary: core
+    notes: session 기록(ledger `sessions` 행, `ses_`)의 harness 쪽 절반의 주인. harness session id의 사슬(`session_harness_ids`)과 Recent 카드 칸(name, name_pinned, cwd, folder_ref, last_at)을 읽고 쓰는 SQL 함수(store.ts)와 port(`adopt`, `link`, `resolve`, `current`, `card`, `recent`, `rename`, `touch`, `forget`), 옛 Recent JSON을 기록으로 들이는 data step 함수(import-saved.ts)다. 쓰기는 machine 자격 ledger command(`harness/adopt_session`, `link_session`, `note_session`, `rename_session`)이고 그 처리기는 lophn-agent/session/harness.ts다. 이 module 밖은 사슬 표와 카드 칸을 SQL로 읽거나 쓰지 않는다. base와 protocol만 쓰는 바닥 module이다.
   - path: packages/core/follow-ups
     boundary: core
     notes: 작업 공간 통합 후속 정리 항목(follow_up_items)과 flow_sdk/platform 검토 기록(flow_sdk_reviews, platform_reviews)을 관리한다. feature module·harness와 서로 의존하지 않는 바닥 module이며 P12 세션 작업 공간 판정은 followUpPorts로 주입한다.

@@ -106,7 +106,7 @@ export function AppearancePanel({ source }: AppearancePanelProps) {
   });
   const [failed, setFailed] = useState(false);
   const [material, setMaterial] = useState<WindowMaterialStatus>();
-  const [pendingGlass, setPendingGlass] = useState<boolean>();
+  const [savingGlass, setSavingGlass] = useState(false);
   useEffect(() => {
     let live = true;
     let updated = false;
@@ -191,17 +191,12 @@ export function AppearancePanel({ source }: AppearancePanelProps) {
   async function chooseLinuxGlass(enabled: boolean): Promise<void> {
     if (source.setLinuxGlass === undefined) return;
     setFailed(false);
-    setPendingGlass(enabled);
+    setSavingGlass(true);
     const result = await source.setLinuxGlass(enabled);
-    if (!result.ok) {
-      setFailed(true);
-      setPendingGlass(undefined);
-    }
+    if (!result.ok) setFailed(true);
+    setSavingGlass(false);
     reload();
   }
-  useEffect(() => {
-    if (read?.linuxGlass === pendingGlass) setPendingGlass(undefined);
-  }, [read, pendingGlass]);
 
   if (loaded.state === "failed") {
     return (
@@ -330,12 +325,12 @@ export function AppearancePanel({ source }: AppearancePanelProps) {
               <div className={styles.endSlot}>
                 <Switch
                   label={t(
-                    (pendingGlass ?? read.linuxGlass)
+                    read.linuxGlass
                       ? "settings.label.value-on"
                       : "settings.label.value-off",
                   )}
-                  checked={pendingGlass ?? read.linuxGlass}
-                  disabled={pendingGlass !== undefined}
+                  checked={read.linuxGlass}
+                  disabled={savingGlass}
                   onCheckedChange={(enabled) => void chooseLinuxGlass(enabled)}
                 />
               </div>

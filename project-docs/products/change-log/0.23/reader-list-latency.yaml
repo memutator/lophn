@@ -1,5 +1,5 @@
 id: reader-list-latency
-version: 0.23.226
+version: 0.23.227
 title: 제때 응답한 reader를 살리고 목록과 앱 release 확인의 지연을 줄인다
 modules:
   - packages/core/storage

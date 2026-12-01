@@ -1,5 +1,5 @@
 id: explorer-folder-hover
-version: 0.23.240
+version: 0.23.242
 title: Explorer 폴더 버튼의 hover 배경이 잘리는 문제를 고친다
 modules: [packages/shell/renderer]
 change: |

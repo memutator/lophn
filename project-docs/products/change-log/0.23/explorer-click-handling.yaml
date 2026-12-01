@@ -1,5 +1,5 @@
 id: explorer-click-handling
-version: 0.23.240
+version: 0.23.242
 title: Explorer에서 더블클릭을 한 동작으로 처리한다
 modules: [packages/shell/renderer]
 change: |

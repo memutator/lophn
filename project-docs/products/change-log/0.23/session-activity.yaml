@@ -1,5 +1,5 @@
 id: session-activity
-version: 0.23.240
+version: 0.23.241
 title: session 활동을 core 한 곳에서 접고, 실패 원인과 마지막 결과를 남기고, Esc가 줄을 보류하며 대기열을 다 보인다
 platform_note: none
 modules: [packages/core/agent-sessions, packages/core/lophn-agent, packages/core/terminal-agents, packages/core/router, packages/core/attention, packages/core/main, packages/protocol, packages/sdk, packages/shell/renderer, packages/design, packages/mobile]

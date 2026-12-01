@@ -1,5 +1,5 @@
 id: settings-panel-ux-i18n-fixes
-version: 0.23.229
+version: 0.23.230
 title: "Settings의 General raw key·누출 항목, My computers Addresses 레이아웃, Plugins 앱 plugin 표시를 고친다"
 modules:
   - packages/design

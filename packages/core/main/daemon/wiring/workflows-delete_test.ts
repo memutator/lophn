@@ -22,6 +22,8 @@ import { SESSION_OBJECTS } from "../../../lophn-agent/session/objects.ts";
 import { objectGraph, objectGraphRead } from "../../../object-graph/ports.ts";
 import { createObjectRegistry } from "../../../object-graph/registry.ts";
 import { createObjectGraphTx } from "../../../object-graph/remove.ts";
+import { OBJECT_REMOVALS_SCHEMA_STEP } from "../../../object-graph/schema.ts";
+import { projectsSchemaSteps, projectsSchemaSteps } from "../../../projects/registry/schema.ts";
 import { afterCommit } from "../../../storage/ledger/mod.ts";
 import { createSql } from "../../../storage/ledger/sqlite.ts";
 import { WORKFLOW_DEFINITIONS_SCHEMA_STEP } from "../../../workflows/definitions.ts";
@@ -38,7 +40,6 @@ import {
   createWorkflowFiles,
   removeWorkflowFromLayouts,
 } from "./workflows-files.ts";
-import { OBJECT_REMOVALS_SCHEMA_STEP } from "../../../object-graph/schema.ts";
 
 const id = (prefix: string, n: number) =>
   `${prefix}_01h${String(n).padStart(23, "0")}`;
@@ -66,6 +67,12 @@ test("workflow를 지우면 그 workflow의 job·run·SDK 검토 기록만 지�
   db.exec(OBJECT_REMOVALS_SCHEMA_STEP.sql);
   try {
     db.exec(WORKFLOW_DEFINITIONS_SCHEMA_STEP.sql);
+    for (const step of projectsSchemaSteps) db.exec(step.sql);
+    const addProject = db.prepare(
+      "INSERT INTO projects (id, name, title, purpose, revision, status) VALUES (?, ?, ?, '', '1', 'active')",
+    );
+    addProject.run(PRJ_A, "project-1", "Project 1");
+    addProject.run(PRJ_B, "project-2", "Project 2");
     let n = 0;
     const definitions = createWorkflowDefinitions(ledgerPath, {
       newId: (prefix) => id(prefix, (n += 1) + 100),

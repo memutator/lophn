@@ -281,6 +281,45 @@ flows:
     crosses_process: false
     risk: [permission]
 
+  - id: project-delete
+    title: 보관한 project를 영구히 지운다
+    actor: person
+    entries: [route:projects/delete]
+    uses: [impact-read:ok]
+    pre: [project-archive:archived]
+    boundary: [projects, core-api]
+    code:
+      - packages/core/projects/registry/commands.ts
+      - packages/core/projects/objects.ts
+      - packages/shell/renderer/shell/workspaces-panel.tsx
+    steps:
+      - Workspaces의 Archived에서 Delete를 열면 object graph가 같이 지울 object와 막는 참조를 보인다
+      - 확인하면 user 자격, project의 현재 revision, archived 상태를 검사한다
+      - object graph가 한 tx에서 project와 소유된 ledger 기록을 지운다. 파일 시스템의 등록 폴더, Git worktree, workflow 파일, artifact는 둔다
+      - commit 뒤 object마다 ObjectRemoved를 내고 project 목록을 다시 읽는다
+    outcomes:
+      - id: deleted
+        observe: [response, "ledger:projects", "event:ObjectRemoved"]
+      - id: not-found
+        code: not_found
+        when: project가 이미 없다
+        observe: [response]
+      - id: conflict
+        code: conflict
+        when: revision이 바뀌었거나 active project이거나 workflow 또는 worktree 동작이 진행 중이다
+        observe: [response]
+      - id: forbidden
+        code: forbidden
+        when: user 자격이 없거나 project에 대한 권한이 없다
+        observe: [response]
+      - id: unavailable
+        code: unavailable
+        when: project 권한 판정 port를 사용할 수 없다
+        observe: [response]
+    crosses_process: false
+    risk: [data-loss, permission]
+    docs: [architecture/object-graph.md, architecture/project-identity.md]
+
   - id: project-unarchive
     title: "보관한 project를 다시 연다"
     actor: person

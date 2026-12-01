@@ -24,29 +24,28 @@ export function agentObjects(deps: {
         erase: () => ok(undefined),
       },
     ],
-    files: [
-      {
-        name: "lophn-agent.agents.workspace",
-        from: "agent",
-        to: "app",
-        by: "id",
-        place: "<data>/agents/<id>.md의 workspace",
-        on_delete: "cascade",
-        // 보관한 앱 범위의 agent는 새 session을 못 연다.
-        on_archive: "pause",
-        // 앱의 lophn은 정의 file을 쓴 뒤에만 센다. 쓰지 않았으면 지울 것도 없다.
-        find: (q, target) =>
-          deps
-            .directory(q)
-            .agents()
-            .filter(
-              (info) =>
-                info.defined &&
-                info.workspace?.kind === "app" &&
-                info.workspace.id === target,
-            )
-            .map((info) => ({ id: info.id, label: info.name })),
-      },
-    ],
+    files: (["app", "project"] as const).map((kind) => ({
+      name:
+        kind === "app"
+          ? "lophn-agent.agents.workspace"
+          : "lophn-agent.agents.workspace.project",
+      from: "agent",
+      to: kind,
+      by: "id",
+      place: "<data>/agents/<id>.md의 workspace",
+      on_delete: "cascade",
+      on_archive: "pause",
+      find: (q, target) =>
+        deps
+          .directory(q)
+          .agents()
+          .filter(
+            (info) =>
+              info.defined &&
+              info.workspace?.kind === kind &&
+              info.workspace.id === target,
+          )
+          .map((info) => ({ id: info.id, label: info.name })),
+    })),
   };
 }

@@ -86,6 +86,8 @@ ledger projects 줄 (기계별)
 - 앱: 앱 화면이 받는 project(`lophnApp.projects.list()`의 project, project workspace의 `place.workspace`)에 `identity`와 `formerIdentities`가 실린다. 앱은 기계 사이에 맞추는 data를 `identity`로 key한다(SDK `@lophn/app-ui` 2.24.0)(`app-call.md` "앱 화면의 project 읽기").
 - 앱이 받는 `identity`는 바뀔 수 있다(자동 match, 잇기, [Separate project]). 그때 옛 id는 `formerIdentities`에 남고, 앱은 `id`로 붙은 줄을 옮기는 같은 write operation으로 옛 id로 붙은 줄을 `identity`로 옮긴다(SDK `@lophn/app-ui` guide "project에 붙는 앱").
 
+보관한 project는 Workspaces의 Archived에서 지울 수 있다. 이 작업은 현재 컴퓨터의 등록과 lophn 기록을 지운다. 등록 폴더, Git worktree, project data 폴더의 파일과 다른 컴퓨터의 project 등록은 남는다.
+
 ## 결정
 
 - 기계를 넘는 id는 lophn의 ledger에 두고 사람의 저장소에 두지 않는다. 이유: public 저장소나 여럿이 쓰는 저장소에 한 사람의 도구 file을 commit하라는 것은 말이 안 된다. 그 설계 때는 git만 기계를 건넜고 지금은 컴퓨터 사이 link와 `computers` 폴더가 있다. 버린 안: 저장소 안 `.lophn-project.json`(0.23, 계획 `project-identity`). (사람, 2026-11-21)

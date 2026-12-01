@@ -90,7 +90,7 @@ function makeDurableHarness(options?: {
     sql,
     now: () => AT,
     newId: nextId,
-    port: () => ({ push: () => {} }),
+    port: () => ({ push: () => {}, state: () => "active" }),
   } as unknown as Tx;
   const ctx = { actor: "machine", principal: "machine:workflows" } as never;
 

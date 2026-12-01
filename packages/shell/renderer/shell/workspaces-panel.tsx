@@ -7,7 +7,7 @@
 
 import { t } from "@lophn/i18n";
 import { ErrorState, Loading, Skeleton } from "@lophn/ui/feedback";
-import { Menu, MenuIcon, Tooltip } from "@lophn/ui/overlay";
+import { Dialog, Menu, MenuIcon, Tooltip } from "@lophn/ui/overlay";
 import { IconButton } from "@lophn/ui/primitives";
 import type { LucideIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -28,7 +28,12 @@ import { RegisterDialog } from "../desktop/workspaces/register-dialog.tsx";
 import { actionIcons, commonIcons, homeIcons } from "../icons/mod.ts";
 import { ProjectWorkspaceMark } from "../parts/project-icon/project-icon.tsx";
 import { WorkspaceMark } from "../parts/workspace-mark/workspace-mark.tsx";
-import { useImpact, useOpenHandoffSession } from "./cascade-delete-confirm.tsx";
+import {
+  CascadeDeleteActions,
+  CascadeImpactDetails,
+  useImpact,
+  useOpenHandoffSession,
+} from "./cascade-delete-confirm.tsx";
 import { DeleteAppDialog } from "./delete-app-dialog.tsx";
 import type { WorkspaceRef } from "./desk-model.ts";
 import { MachineTag } from "./left-sidebar.tsx";
@@ -209,6 +214,28 @@ export function WorkspacesPanel({
   const [creatingApp, setCreatingApp] = useState(false);
   const [detail, setDetail] = useState<string | null>(null);
   const [archivedFolded, setArchivedFolded] = useState(true);
+  const [deletingProject, setDeletingProject] = useState<{
+    row: ProjectItem;
+    busy: boolean;
+    failed?: boolean;
+  } | null>(null);
+  const projectImpact = useImpact(
+    deletingProject === null
+      ? null
+      : { kind: "project", project: deletingProject.row.id },
+  );
+  const projectBlocked = projectImpact.report?.blocked ?? [];
+  const deleteProject = async () => {
+    if (!projects || deletingProject === null || deletingProject.busy) return;
+    setDeletingProject({ ...deletingProject, busy: true });
+    const result = await projects.deleteProject(deletingProject.row);
+    if (result.ok) {
+      setDeletingProject(null);
+      cards.reload();
+      return;
+    }
+    setDeletingProject({ ...deletingProject, busy: false, failed: true });
+  };
   // 지우기 확인 dialog가 가리키는 보관한 앱과 지우는 중, 지우지 못한 이유.
   const [deleting, setDeleting] = useState<{
     row: AppRow;
@@ -486,9 +513,15 @@ export function WorkspacesPanel({
         >
           <PanelRows label={t("home.heading.archived")}>
             {archivedProjects.map((item) =>
-              archivedRow("project", item.id, item.title, () =>
-                setProjectArchived(item, false),
-              ),
+              projects === undefined
+                ? archivedRow("project", item.id, item.title)
+                : archivedRow(
+                    "project",
+                    item.id,
+                    item.title,
+                    () => setProjectArchived(item, false),
+                    () => setDeletingProject({ row: item, busy: false }),
+                  ),
             )}
             {archivedApps.map((item) =>
               appWrites
@@ -521,6 +554,53 @@ export function WorkspacesPanel({
           onRelocate={relocate}
           onClose={() => setDetail(null)}
         />
+      ) : null}
+      {projects && deletingProject !== null ? (
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open && !deletingProject.busy) setDeletingProject(null);
+          }}
+          title={t("home.dialog.delete-project-title", {
+            name: deletingProject.row.title,
+          })}
+          actions={
+            <CascadeDeleteActions
+              report={projectImpact.report}
+              loading={projectImpact.loading}
+              busy={deletingProject.busy}
+              disabled={
+                projectImpact.report === null || projectBlocked.length > 0
+              }
+              confirmLabel={t("home.button.delete")}
+              confirmAction="confirm-delete-project"
+              onCancel={() => setDeletingProject(null)}
+              onConfirm={() => void deleteProject()}
+            />
+          }
+        >
+          <p>{t("home.dialog.delete-project-intro")}</p>
+          <CascadeImpactDetails
+            report={projectImpact.report}
+            loading={projectImpact.loading}
+          />
+          {projectBlocked.length === 0 ? null : (
+            <>
+              <p>{t("home.dialog.delete-project-blocked")}</p>
+              <ul>
+                {projectBlocked.map((label, index) => (
+                  <li key={`${index}:${label}`}>{label}</li>
+                ))}
+              </ul>
+            </>
+          )}
+          {projectImpact.report === null && !projectImpact.loading ? (
+            <p role="alert">{t("home.error.project-delete-preview")}</p>
+          ) : null}
+          {deletingProject.failed ? (
+            <p role="alert">{t("home.error.project-delete-failed")}</p>
+          ) : null}
+        </Dialog>
       ) : null}
       {apps && deleting !== null ? (
         <DeleteAppDialog

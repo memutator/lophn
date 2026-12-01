@@ -9,12 +9,12 @@ import type {
   ReaderRegistration,
   TxPortRegistration,
 } from "../storage/ledger/mod.ts";
+import { projectFilesListRead, projectFilesReadRead } from "./files/mod.ts";
 import { createProjectCommands } from "./registry/commands.ts";
 import { createFolderResolver } from "./registry/folder-resolver.ts";
 import { folderResolverPort } from "./registry/ports.ts";
 import { createProjectReads } from "./registry/reads.ts";
 import { projectsSchemaSteps } from "./registry/schema.ts";
-import { projectFilesListRead, projectFilesReadRead } from "./files/mod.ts";
 import { projectSearchRead } from "./search/mod.ts";
 
 type LedgerRegistration = {
@@ -54,6 +54,7 @@ export function createLedgerRegistration(
       commands.relinkFolder,
       commands.archive,
       commands.unarchive,
+      commands.delete,
       commands.setIcon,
       commands.recordIdentity,
       commands.linkIdentity,

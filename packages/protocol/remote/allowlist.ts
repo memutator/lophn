@@ -162,6 +162,11 @@ import { agentCallRead, callCancel } from "../lophn-agent/calls.ts";
 import { contactsChange, contactsRead } from "../lophn-agent/contacts.ts";
 import { followUpList, followUpReport } from "../lophn-agent/follow-ups.ts";
 import {
+  followUpList,
+  followUpReport,
+  impactRead,
+} from "../lophn-agent/follow-ups.ts";
+import {
   inputRequestAnswerSecret,
   inputRequestCancel,
   inputRequestRead,
@@ -678,6 +683,8 @@ export const REMOTE_PERSON_ROUTES = [
   projectApi.relinkFolder,
   projectApi.archive,
   projectApi.unarchive,
+  projectApi.delete,
+  impactRead,
   projectIdentityApi.identity,
   projectIdentityApi.renewIdentity,
   projectIdentityApi.match,

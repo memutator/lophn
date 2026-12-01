@@ -40,13 +40,13 @@ import {
   workflowNameSchema,
   workflowsFolder,
 } from "../../../../protocol/workflows/mod.ts";
-import { compareVersion } from "../../../workflows/declaration.ts";
 import { platformUrl } from "../../../install-and-update/mod.ts";
-import type { DataStep } from "../../../storage/migration/mod.ts";
-import { openConnection } from "../../../storage/ledger/mod.ts";
-import { projectNameOf } from "../../../projects/lookups.ts";
 import { dataRootOf } from "../../../lophn-agent/agents/store.ts";
 import type { Query } from "../../../object-graph/declare.ts";
+import { projectExists, projectNameOf } from "../../../projects/lookups.ts";
+import { openConnection } from "../../../storage/ledger/mod.ts";
+import type { DataStep } from "../../../storage/migration/mod.ts";
+import { compareVersion } from "../../../workflows/declaration.ts";
 import {
   definitionIdOf,
   definitionPlace,
@@ -672,11 +672,15 @@ export function createWorkflowDefinitions(
   ledgerPath: string,
   ids: Pick<IdSource, "newId">,
 ): WorkflowDefinitions {
-  const inTx = <T>(use: (sql: Sql) => T): Result<T> => {
+  const inTx = <T>(project: string, use: (sql: Sql) => T): Result<T> => {
     const opened = openConnection(ledgerPath);
     if (!opened.ok) return opened;
     try {
       opened.value.exec("BEGIN IMMEDIATE");
+      if (!projectExists(opened.value.sql, project)) {
+        opened.value.exec("ROLLBACK");
+        return err({ code: "not_found", message: "project not found" });
+      }
       const done = use(opened.value.sql);
       opened.value.exec("COMMIT");
       return ok(done);
@@ -696,7 +700,7 @@ export function createWorkflowDefinitions(
   };
   return {
     ensure: (project, names) =>
-      inTx((sql) =>
+      inTx(project, (sql) =>
         Object.fromEntries(
           names.map((name) => [
             name,
@@ -705,7 +709,7 @@ export function createWorkflowDefinitions(
         ),
       ),
     rename: (project, from, to) =>
-      inTx((sql) => renameDefinition(sql, project, from, to)),
+      inTx(project, (sql) => renameDefinition(sql, project, from, to)),
     where: (id) => withWorkflowDirectory(ledgerPath, (d) => d.where(id)),
   };
 }
@@ -1190,7 +1194,8 @@ export const workflowDefinitionIdsStep: DataStep = {
       const names = folderNamesOf(root, project);
       if (names.length === 0) continue;
       const given = definitions.ensure(project, names);
-      if (!given.ok) return Promise.resolve(given);
+      if (!given.ok && given.error.code !== "not_found")
+        return Promise.resolve(given);
     }
     return Promise.resolve(ok(undefined));
   },

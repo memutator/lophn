@@ -1,13 +1,13 @@
 // project 등록·수정·보관·조회 계약.
 import { z } from "zod";
+import { withReadCommon } from "../base/envelope.ts";
 import {
   iconReadOutputSchema,
   iconSetOutputSchema,
   iconSetSchema,
 } from "../base/icon.ts";
-import { archiveStateSchema } from "../base/values.ts";
-import { withReadCommon } from "../base/envelope.ts";
 import { defineCommand, defineRead } from "../base/route.ts";
+import { archiveStateSchema } from "../base/values.ts";
 import {
   projectFolderReadSchema,
   projectFoldersSchema,
@@ -177,6 +177,23 @@ export const projectApi = {
     actors: ["user"],
     errors: ["not_found", "conflict", "forbidden"],
   }),
+  delete: defineCommand({
+    resource: "projects",
+    method: "delete",
+    name: "project.delete",
+    changes: [{ name: "projects", id: (input) => input.project }],
+    input: projectRefInputSchema,
+    output: projectRefInputSchema,
+    compare: projectBaseRevisionSchema,
+    actors: ["user"],
+    errors: [
+      "invalid_input",
+      "not_found",
+      "conflict",
+      "forbidden",
+      "unavailable",
+    ],
+  }),
   // 사람이 올린 icon을 정하거나(icon) 지운다(null). revision을 올리지 않는다.
   setIcon: defineCommand({
     resource: "projects",
@@ -264,6 +281,7 @@ export const PROJECT_API_ROUTES = [
   projectApi.relinkFolder,
   projectApi.archive,
   projectApi.unarchive,
+  projectApi.delete,
   projectApi.setIcon,
   projectApi.icon,
   projectApi.list,

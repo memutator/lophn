@@ -2266,6 +2266,7 @@ flows:
     steps:
       - "앱·agent·artifact·workflow의 즉각 삭제 대상과 declared·mentioned 인계 대상을 조회한다 (P12, user와 Home agent만 호출)"
       - "앱·agent·workflow의 \"바로 지워지는 것\" 줄은 object graph의 미리 보기(kind마다 한 번씩 센 object 수와 참조 group)로 만든다. 앱은 App data와 release 수, session, 앱 범위 agent 정의, job, 그 밖의 kind(annotation 등), 그 앱을 가리키는 설정 항목 수를, agent는 session, job, memory entry와 commit 뒤 정리(MCP secret 등)를, workflow는 그 workflow를 시작하는 job과 flow SDK 검토 기록을 싣는다. artifact와 인계 대상은 snapshot에서 읽는다"
+      - "project는 object graph에서 같이 지워지는 object 수와 지움을 막는 참조를 읽는다"
       - "provider 계정·harness 계정(action은 delete나 rename, 없으면 delete)은 object graph의 미리 보기에서 지워질 정리(계정 폴더, 저장된 로그인·key)와 남는 session 고정을 줄로 만들고, 그 계정을 이름으로 가리키는 workflow 정의 전체를 declared(workflow_account)로 싣는다. mentioned는 없다"
     outcomes:
       - id: ok

@@ -22,6 +22,7 @@ import styles from "./cascade-delete-confirm.module.css";
 export interface ImpactReport {
   readonly target_label: string;
   readonly immediate: readonly string[];
+  readonly blocked?: readonly string[];
   readonly impact: ImpactSummary;
 }
 
@@ -178,6 +179,7 @@ export function CascadeDeleteActions({
   report,
   loading = false,
   busy = false,
+  disabled = false,
   confirmLabel,
   confirmAction = "confirm-delete",
   onCancel,
@@ -186,6 +188,7 @@ export function CascadeDeleteActions({
   report: ImpactReport | null;
   loading?: boolean;
   busy?: boolean;
+  disabled?: boolean;
   confirmLabel: string;
   confirmAction?: string;
   onCancel: () => void;
@@ -200,7 +203,7 @@ export function CascadeDeleteActions({
       {hasImpact ? (
         <>
           <Button
-            disabled={busy || loading}
+            disabled={busy || loading || disabled}
             data-action="confirm-delete-only"
             onClick={() => onConfirm("later")}
           >
@@ -209,7 +212,7 @@ export function CascadeDeleteActions({
           <Button
             variant="danger"
             icon={actionIcons.delete}
-            disabled={busy || loading}
+            disabled={busy || loading || disabled}
             data-action="confirm-delete-clean-up"
             onClick={() => onConfirm("now")}
           >
@@ -220,7 +223,7 @@ export function CascadeDeleteActions({
         <Button
           variant="danger"
           icon={actionIcons.delete}
-          disabled={busy || loading}
+          disabled={busy || loading || disabled}
           data-action={confirmAction}
           onClick={() => onConfirm("none")}
         >

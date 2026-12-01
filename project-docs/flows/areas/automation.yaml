@@ -92,7 +92,7 @@ flows:
     boundary: [workflows, router]
     code: [packages/core/workflows/commands.ts, packages/core/main/daemon/wiring/workflows.ts]
     steps:
-      - "machine 자격만 받는다. instance id가 이미 있으면 conflict"
+      - "machine 자격만 받는다. project가 사라졌으면 not_found, instance id가 이미 있으면 conflict"
       - "instance 행과 started 줄을 같은 tx에 쓴다. 본문과 받는 곳은 호출한 쪽이 정해 넘긴 handoff 그대로 쓴다"
       - "handoff가 있으면 시작 step의 첫 task(key는 step 이름, 맡은 쪽 assignee 포함)를 workflow_tasks에 쓰고 넘긴다"
       - "Router에 step 메시지를 넣으면 handed 줄(task key 포함)과 task started, 못 넣으면 not_handed 줄과 task failed를 쓴다. 다른 컴퓨터의 참가자(on)면 step call mail을 outbox에 넣고 보낸 쪽 program인 call 행을 쓴 뒤 receiver 없이 remote(machine, computer, call)를 실은 handed 줄을 쓴다"
@@ -119,10 +119,11 @@ flows:
         code: unavailable
         when: "Router가 err를 줌(Router 미배선 등)이나 본문 redaction·blob 준비가 실패함. tx 전체가 되돌아가 줄도 행도 남지 않는다"
         observe: [response]
+      - id: not_found
+        code: not_found
+        when: "project가 지워졌다"
+        observe: [response]
     crosses_process: false
-    declared_only: [not_found]
-    unclear:
-      - "route가 not_found를 선언하지만 handler는 내지 않는다. 시작 주체는 program이라 Router가 못 푼 담당은 err가 아니라 not_handed 줄로 남고, instance id 중복은 conflict다. 선언을 고칠 곳이다."
     refs: [W1]
     docs: [architecture/workflow.md]
 
@@ -489,7 +490,7 @@ flows:
     boundary: [workflows, router]
     code: [packages/core/workflows/commands.ts, packages/core/workflows/service.ts]
     steps:
-      - "machine 자격만 받는다. state_seq가 읽은 값과 다르면 conflict로 되돌린다(service가 다시 읽어 최대 3번 건다)"
+      - "machine 자격만 받는다. project가 지워졌으면 not_found, state_seq가 읽은 값과 다르면 conflict로 되돌린다(service가 다시 읽어 최대 3번 건다)"
       - "change(report, edit, stop, lophn_restarted, program_exited, flow_restarted, step_stalled, retried)대로 줄을 쓰고 상태를 옮긴다. stopped면 넘기지 않는다"
       - "YAML instance면 task를 같은 tx에서 고친다: report가 끝낸 task를 completed로, tasks.create를 pending으로 쓰고, tasks.cancel을 cancelled로(열린 원격 call은 거둔다), step_stalled·lophn_restarted는 interrupted로, retried는 started로 둔다"
       - "handoffs마다 Router에 넣고 handed(task started)나 not_handed(task failed) 줄을 남긴다. Router가 err를 주면 tx 전체를 되돌린다"
@@ -512,7 +513,7 @@ flows:
         observe: [response]
       - id: not_found
         code: not_found
-        when: "instance가 없거나 고치기 대상 step이 없음"
+        when: "instance나 project가 없거나 고치기 대상 step이 없음"
         observe: [response]
       - id: forbidden
         code: forbidden

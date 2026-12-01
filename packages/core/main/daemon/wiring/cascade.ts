@@ -11,10 +11,6 @@ import {
 } from "../../../../base/mod.ts";
 import { appDelete } from "../../../../protocol/apps/mod.ts";
 import {
-  removeHarnessAccount,
-  renameHarnessAccount,
-} from "../../../../protocol/coding-agent/harness-accounts.ts";
-import {
   type CleanUpMode,
   type DeclaredRef,
   type ErasedJobSpec,
@@ -24,7 +20,12 @@ import {
   type MentionedRef,
   parseActor,
 } from "../../../../protocol/base/mod.ts";
+import {
+  removeHarnessAccount,
+  renameHarnessAccount,
+} from "../../../../protocol/coding-agent/harness-accounts.ts";
 import { publishStateChanged } from "../../../../protocol/events/changes.ts";
+import { pickAccount } from "../../../../protocol/lophn-agent/account-ref.ts";
 import type { ImpactTarget } from "../../../../protocol/lophn-agent/follow-ups.ts";
 import {
   agentDelete,
@@ -37,6 +38,7 @@ import {
   removeProviderCredential,
   renameProviderCredential,
 } from "../../../../protocol/lophn-agent/providers.ts";
+import type { ObjectRef } from "../../../../protocol/objects/kinds.ts";
 import { artifactsDelete } from "../../../../protocol/projects/artifact-api.ts";
 import type {
   AuthenticatedContext,
@@ -47,19 +49,16 @@ import type { ContractChangedInfo } from "../../../apps/releases/activation/orch
 import type { Bus } from "../../../events/ports.ts";
 import { insertFollowUp } from "../../../follow-ups/mod.ts";
 import { listHarnessAccounts } from "../../../harness-accounts/store.ts";
-import { pickAccount } from "../../../../protocol/lophn-agent/account-ref.ts";
 import { jobsReferencing } from "../../../jobs/mod.ts";
 import {
   loadSession,
   workspaceOf,
 } from "../../../lophn-agent/session/model.ts";
-import type { ObjectRef } from "../../../../protocol/objects/kinds.ts";
 import type { ObjectGraphMain } from "../../../object-graph/ports.ts";
 import type { MemoryHandler } from "../../../server/mod.ts";
 import { openConnection, type Writer } from "../../../storage/ledger/mod.ts";
 import { OBJECT_DECLARATIONS } from "../object-declarations.ts";
 import type { WiringFactory } from "./context.ts";
-import { createSkillDeployments } from "./skill-deploy.ts";
 import { withWorkflowDirectory } from "./workflows-files.ts";
 import {
   type ImpactReadResult,
@@ -147,6 +146,8 @@ function sourceRefOf(target: ImpactTarget): string {
       return `app:${target.app}`;
     case "agent":
       return `agent:${target.agent}`;
+    case "project":
+      return `project:${target.project}`;
     case "artifact":
       return `artifact:${target.workspace.kind}:${target.workspace.id}/${target.name}`;
     case "workflow":

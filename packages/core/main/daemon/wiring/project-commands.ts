@@ -28,6 +28,8 @@ import {
   projectCommandsStore,
   projectCommandsUpdate,
 } from "../../../../protocol/projects/project-commands.ts";
+import { JOBS_APPROVAL_MODES_SCHEMA_STEP } from "../../../jobs/mod.ts";
+import { sessionPermissionModeSchemaSteps } from "../../../lophn-agent/session/mod.ts";
 import {
   createProjectCommandHandlers,
   createProjectCommandRuntime,
@@ -42,8 +44,6 @@ import {
   projectExists,
   projectFolderPaths,
 } from "../../../projects/lookups.ts";
-import { JOBS_APPROVAL_MODES_SCHEMA_STEP } from "../../../jobs/mod.ts";
-import { sessionPermissionModeSchemaSteps } from "../../../lophn-agent/session/mod.ts";
 import { openConnection } from "../../../storage/ledger/mod.ts";
 import {
   WORKFLOW_ONEOFF_OVERRIDE_SCHEMA_STEP,
@@ -225,6 +225,16 @@ export const projectCommandsWiring: WiringFactory = () => {
           text,
       });
       ctx.provide("projectCommandRuntime", runtime);
+      const projectRuntime = runtime;
+      ctx.objects.cleanup({
+        kind: "project",
+        name: "project-commands.runtime",
+        on: "removed",
+        async run(id) {
+          await projectRuntime.forgetProject(id as Id<"prj">);
+          return ok(undefined);
+        },
+      });
 
       const handlers = createProjectCommandHandlers({
         load,

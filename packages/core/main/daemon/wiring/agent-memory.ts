@@ -8,7 +8,6 @@ import { GRANTS_ERASE_WINDOW_STEP } from "../../../apps/permissions/schema.ts";
 import { DECLARATION_ONE_SCREEN_STEP } from "../../../apps/releases/schema.ts";
 import { FLOW_SDK_REVIEWS_WORKFLOW_ID_SCHEMA_STEP } from "../../../follow-ups/mod.ts";
 import { HARNESS_ACCOUNT_DEFAULTS_SCHEMA_STEP } from "../../../harness-accounts/schema.ts";
-import { OBJECT_REMOVALS_SCHEMA_STEP } from "../../../object-graph/schema.ts";
 import { importMemoryFiles } from "../../../lophn-agent/memory/import.ts";
 import { MEMORY_SCHEMA_STEP } from "../../../lophn-agent/memory/schema.ts";
 import {
@@ -22,12 +21,14 @@ import {
 import { agentSessionSchemaSteps } from "../../../lophn-agent/session/agent-session-schema.ts";
 import { openHarnessSchemaSteps } from "../../../lophn-agent/session/open-harness-schema.ts";
 import { workflowCallMessagesSchemaSteps } from "../../../lophn-agent/session/workflow-call-schema.ts";
+import { OBJECT_REMOVALS_SCHEMA_STEP } from "../../../object-graph/schema.ts";
+import { PROJECT_DELETE_SCHEMA_STEP } from "../../../projects/registry/schema.ts";
+import { WORKTREES_FOLDER_SCHEMA_STEP } from "../../../projects/worktrees/schema.ts";
 import { workflowCallSchemaSteps } from "../../../router/workflow-call-schema.ts";
 import { openConnection } from "../../../storage/ledger/mod.ts";
 import type { DataStep, DataStepDeps } from "../../../storage/migration/mod.ts";
 import { WORKFLOW_DEFINITIONS_SCHEMA_STEP } from "../../../workflows/definitions.ts";
 import { WORKFLOW_ID_SCHEMA_STEP } from "../../../workflows/store.ts";
-import { WORKTREES_FOLDER_SCHEMA_STEP } from "../../../projects/worktrees/schema.ts";
 import type { WiringFactory } from "./context.ts";
 
 export const memoryFilesToEntriesStep: DataStep = {
@@ -73,6 +74,7 @@ export const agentMemoryWiring: WiringFactory = () => ({
     // project별 managed worktree 루트(`worktrees_folder`). 낸 순서대로 맨 끝이다.
     WORKTREES_FOLDER_SCHEMA_STEP,
     HARNESS_ACCOUNT_DEFAULTS_SCHEMA_STEP,
+    PROJECT_DELETE_SCHEMA_STEP,
   ],
   dataSteps: [memoryFilesToEntriesStep],
 });

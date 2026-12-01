@@ -55,13 +55,14 @@ const ofWorkflow = (name: string, column: string, where: string) =>
     on_archive: "keep",
   });
 
-// project는 지울 수 없어 `keep`이다. 보관하면 쉬는 것은 `isJobTargetUnavailable`이 보는 action의 project뿐이다.
+// project에 묶인 job은 project와 같이 지운다. 보관하면 쉬는 것은 action의 project뿐이다.
 const ofProject = (
   name: string,
   column: string,
   where: string,
   on_archive: LedgerReference["on_archive"],
-) => ofJob(name, "project", column, where, { on_delete: "keep", on_archive });
+) =>
+  ofJob(name, "project", column, where, { on_delete: "cascade", on_archive });
 
 export const JOB_OBJECTS: ObjectDeclarations = {
   kinds: [

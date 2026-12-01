@@ -54,6 +54,7 @@ const accountActionSchema = z.enum(["delete", "rename"]);
 export const impactTargetSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("app"), app: idSchema("app") }),
   z.strictObject({ kind: z.literal("agent"), agent: idSchema("agt") }),
+  z.strictObject({ kind: z.literal("project"), project: idSchema("prj") }),
   z.strictObject({
     kind: z.literal("artifact"),
     workspace: followUpWorkspaceSchema,
@@ -88,6 +89,7 @@ export const impactRead = defineMemory({
   output: z.object({
     target_label: z.string().min(1),
     immediate: z.array(z.string()),
+    blocked: z.array(z.string()).optional(),
     impact: impactSummarySchema,
   }),
   actors: ["user", "agent"],

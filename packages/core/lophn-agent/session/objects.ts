@@ -187,6 +187,20 @@ export const SESSION_OBJECTS: ObjectDeclarations = {
         })),
     },
     {
+      name: "lophn-agent.sessions.project",
+      from: "session",
+      to: "project",
+      by: "id",
+      table: "sessions",
+      column: "project",
+      on_delete: "cascade",
+      on_archive: "pause",
+      find: (q, target) =>
+        sessionsWhere(q, "workspace_kind = 'project' and workspace_id = ?", [
+          target,
+        ]),
+    },
+    {
       name: "lophn-agent.sessions.agent",
       from: "session",
       to: "agent",

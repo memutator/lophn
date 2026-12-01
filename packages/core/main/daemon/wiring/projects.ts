@@ -82,6 +82,7 @@ const LIST_CHANGES = new Set<string>([
   projectApi.relinkFolder.name,
   projectApi.archive.name,
   projectApi.unarchive.name,
+  projectApi.delete.name,
   projectIdentityApi.recordIdentity.name,
   projectIdentityApi.renewIdentity.name,
   projectIdentityApi.linkIdentity.name,

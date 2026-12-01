@@ -151,6 +151,18 @@ export function fakeProjects(options: FakeProjectsOptions = {}) {
         value: replace({ ...project, archived }),
       });
     },
+    deleteProject(project) {
+      calls.push(["delete", project.id, project.revision]);
+      const failed = failure();
+      if (failed) return Promise.resolve(failed);
+      const current = rows.find((item) => item.id === project.id);
+      if (current === undefined)
+        return Promise.resolve({ ok: false, code: "not_found" });
+      if (!current.archived || current.revision !== project.revision)
+        return Promise.resolve({ ok: false, code: "conflict" });
+      rows = rows.filter((item) => item.id !== project.id);
+      return Promise.resolve({ ok: true, value: null });
+    },
     relocate(project, folder) {
       calls.push(["relocate", project.id, folder]);
       if (options.picked === null) {

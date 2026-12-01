@@ -1,19 +1,20 @@
 // ProjectsSource를 main의 core 통로와 폴더·파일 선택 통로로 만든다. 응답은 main의 contract client가
 // route output schema로 이미 검사했다. 아래 모양은 project route에서 이 화면이 읽는 field만 옮긴 것이다.
-import type {
-  FolderPickerApi,
-  FolderPickReply,
-} from "../../../../ipc/folder-picker.ts";
+
 import type { CommandRoute } from "../../../../../protocol/base/route.ts";
 import { projectAdd } from "../../../../../protocol/projects/add-api.ts";
 import { projectIdentityApi } from "../../../../../protocol/projects/identity-api.ts";
 import { projectApi } from "../../../../../protocol/projects/project-api.ts";
+import type { CoreReply } from "../../../../ipc/core-api.ts";
+import type {
+  FolderPickerApi,
+  FolderPickReply,
+} from "../../../../ipc/folder-picker.ts";
 import {
   type CommandBody,
-  commandCall,
   type CompareOf,
+  commandCall,
 } from "../../../command-call.ts";
-import type { CoreReply } from "../../../../ipc/core-api.ts";
 import type { CoreSource } from "../../connection/connection.ts";
 import type { FolderMatch, ProjectDraft } from "../source.ts";
 import type {
@@ -235,6 +236,17 @@ export function coreProjectsSource(
         { project: project.id },
         project.revision,
       ),
+
+    async deleteProject(project) {
+      const reply = await core.call(
+        commandCall(projectApi.delete, {
+          input: { project: project.id },
+          compare: { base_revision: project.revision },
+          key: `projects-delete-${crypto.randomUUID()}`,
+        }),
+      );
+      return reply.ok ? { ok: true, value: null } : failed(reply);
+    },
 
     async relocate(project, folder) {
       const chosen = await pick("relocate");

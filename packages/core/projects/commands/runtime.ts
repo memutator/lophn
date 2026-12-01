@@ -776,6 +776,17 @@ export function createProjectCommandRuntime(deps: ProjectCommandRuntimeDeps) {
       );
     },
 
+    async forgetProject(project: Id<"prj">): Promise<void> {
+      const prefix = `${project}\0`;
+      const commands = new Set<string>();
+      for (const key of [...entries.keys(), ...terminalRefs.keys()]) {
+        if (key.startsWith(prefix)) commands.add(key.split("\0")[1]!);
+      }
+      await Promise.all(
+        [...commands].map((command) => this.forgetCommand(project, command)),
+      );
+    },
+
     // core 정상 종료: 도는 모든 명령을 shutdown으로 멈춘다(spec 3.3.2).
     async shutdown(): Promise<void> {
       const live = [...entries.values()].filter((state) =>

@@ -1,0 +1,10 @@
+id: project-delete
+version: 0.23.244
+platform_note: none
+title: 보관한 project를 Workspaces에서 삭제한다
+modules: [packages/protocol, packages/core/projects, packages/core/lophn-agent, packages/core/jobs, packages/core/workflows, packages/core/apps, packages/core/follow-ups, packages/core/main, packages/core/storage, packages/design, packages/shell/main, packages/shell/renderer]
+change: |
+  - Workspaces의 Archived에서 Delete를 열면 object graph의 삭제 영향을 읽는다. 사람만 project의 최신 revision으로 지울 수 있다.
+  - project의 session, 범위 agent, job, workflow 정의 id, annotation, memory 및 설정 기록을 함께 정리한다. 진행 중인 workflow나 worktree 작업은 삭제를 막는다.
+  - 등록 폴더와 Git worktree, project data 폴더의 파일을 보존한다. 끝난 workflow instance와 run 기록도 남긴다.
+why: 보관한 project의 등록과 관련 lophn 기록을 영구히 걷는 경로가 없었다.

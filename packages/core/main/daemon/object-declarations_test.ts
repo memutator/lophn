@@ -11,11 +11,20 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { manualClock, ok } from "../../../base/mod.ts";
+import { OBJECT_KINDS } from "../../../protocol/objects/kinds.ts";
+import {
+  type RequestContext,
+  TargetAuthorization,
+  type Tx,
+} from "../../../protocol/server/mod.ts";
 import { createObjectGraphMain } from "../../object-graph/main.ts";
+import { objectGraph } from "../../object-graph/ports.ts";
 import { createObjectRegistry } from "../../object-graph/registry.ts";
+import { createObjectGraphTx } from "../../object-graph/remove.ts";
+import { createProjectCommands } from "../../projects/registry/commands.ts";
+import { afterCommit } from "../../storage/ledger/after-commit.ts";
 import { createSql } from "../../storage/ledger/sqlite.ts";
 import { applyMigrations } from "../../storage/migration/mod.ts";
-import { OBJECT_KINDS } from "../../../protocol/objects/kinds.ts";
 import { TEAMS, WIRINGS } from "./assembly.ts";
 import { OBJECT_DECLARATIONS } from "./object-declarations.ts";
 import { assemble } from "./registration.ts";
@@ -24,8 +33,6 @@ import { assemble } from "./registration.ts";
 // 이 test는 선언 없이 object 이름을 가진 칸을 찾아 묻는다. 설정과 file 참조는 칸 이름으로 가릴 수 없어 보지 않는다.
 
 // 참조가 아닌 칸이다. 키는 "<표>.<칸>"이고 값은 이유다. 칸이 없어지면 이 줄도 지워야 한다(낡은 줄이 남지 않게).
-const PROJECT =
-  "project는 지울 수 없다(보관만 한다). 지움이 없어 정책이 필요 없다";
 const RELEASE =
   "release는 앱의 하위 행이다. 같은 행의 app 칸(또는 release를 가진 표의 app 칸)이 선언돼 앱을 지울 때 같이 지운다";
 const KEPT_SESSION =
@@ -40,8 +47,8 @@ const NOT_REFERENCES: Record<string, string> = {
   "app_folders.app": "app kind의 erase가 지운다",
   "app_icons.app": "app kind의 erase가 지운다",
   "apps.active_release": "app 자신의 표의 칸이다(그 app의 release)",
-  "project_folders.project": "project 자신의 하위 행이다. " + PROJECT,
-  "project_icons.project": "project 자신의 하위 행이다. " + PROJECT,
+  "project_folders.project": "project kind의 erase가 지운다",
+  "project_icons.project": "project kind의 erase가 지운다",
   "job_runs.job": "job의 하위 행이다. job kind의 erase(`deleteJob`)가 지운다",
   "session_harness_ids.session":
     "FK on delete cascade가 session 행과 같이 지운다",
@@ -57,7 +64,7 @@ const NOT_REFERENCES: Record<string, string> = {
   "events.subject":
     "고칠 수 없는 event 기록이다. 지운 object를 가리켜도 남는다",
   "follow_up_items.workspace_id":
-    "앱이면 `apps.sdk_reviews.app`의 erase가 같이 지우고 project는 지울 수 없다",
+    "앱이면 `apps.sdk_reviews.app`의 erase가 같이 지운다",
   "memory_entry_changes.owner":
     "미확인: 항목 이력 줄의 주인 범위다. session을 지울 때 `memory_entry_changes.session`이 지운다",
   "revert_items.target":
@@ -65,13 +72,9 @@ const NOT_REFERENCES: Record<string, string> = {
   "runs.target":
     "미확인: run 기록이 남기는 대상 JSON(agent·앱)이다. run은 기록으로 남는다",
   "sessions.workspace_id":
-    "앱이면 `lophn-agent.sessions.app`이 session을 같이 지우고 project는 지울 수 없다",
-  "annotation_batches.project": PROJECT,
-  "flow_sdk_reviews.project": PROJECT,
-  "notices.project": PROJECT,
-  "sessions.project": PROJECT,
-  "workflow_definitions.project": PROJECT,
-  "workflow_instances.project": PROJECT,
+    "종류에 따라 `lophn-agent.sessions.app`이나 `lophn-agent.sessions.project`가 같이 지운다",
+  "notices.project":
+    "지난 알림의 workspace id다. project를 지운 뒤에도 알림 기록은 남는다",
   "activation_consents.release": RELEASE,
   "annotations.release": RELEASE,
   "app_data_records.release": RELEASE,
@@ -116,6 +119,7 @@ const NOT_REFERENCES: Record<string, string> = {
 // 실제 기동과 같은 적용기로 빈 DB에 모든 step을 차례로 적용한다(`schema-steps_test.ts`의 `registeredSteps`와 같은 목록).
 async function withAppliedDatabase(
   use: (db: DatabaseSync) => void | Promise<void>,
+  readOnly = true,
 ) {
   const wirings = WIRINGS.map((make) => make());
   const assembled = assemble(TEAMS, {});
@@ -132,7 +136,7 @@ async function withAppliedDatabase(
       clock: manualClock(0),
     });
     assert.ok(applied.ok);
-    const db = new DatabaseSync(path, { readOnly: true });
+    const db = new DatabaseSync(path, { readOnly });
     try {
       await use(db);
     } finally {
@@ -265,4 +269,152 @@ test("새 ledger로 기동 뒤 정리를 돌려도 앱 폴더, tool 결과, 계�
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("project delete checks revision and graph blockers, then removes only its own data", async () => {
+  await withAppliedDatabase((db) => {
+    const project = "prj_00000000000000000000000001";
+    const other = "prj_00000000000000000000000002";
+    const sql = createSql(db, () => true);
+    const registry = createObjectRegistry(OBJECT_DECLARATIONS);
+    assert.ok(registry.ok);
+    const pushed: unknown[] = [];
+    const tx = {
+      sql,
+      now: () => "2026-12-01T00:00:00.000Z",
+      port(key: unknown) {
+        if (key === objectGraph) return createObjectGraphTx(tx, registry.value);
+        if (key === TargetAuthorization) return () => ok(undefined);
+        assert.equal(key, afterCommit);
+        return { push: (_topic: string, data: unknown) => pushed.push(data) };
+      },
+    } as unknown as Tx;
+    const command = createProjectCommands().delete;
+    const context: RequestContext = {
+      principal: "user",
+      actor: "user",
+      scope: { operations: [], targets: {} },
+      conditions: {},
+      credential_ref: "user",
+    };
+    const remove = (base_revision: string) =>
+      command.handle(tx, context, { project }, { base_revision });
+    const inTransaction = (run: () => void) => {
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        run();
+        db.exec("COMMIT");
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    };
+
+    sql.run(
+      "INSERT INTO projects (id, name, title, purpose, revision, status, identity) VALUES (?, 'one', 'One', '', '2', 'active', 'pri_00000000000000000000000001'), (?, 'two', 'Two', '', '1', 'active', 'pri_00000000000000000000000002')",
+      [project, other],
+    );
+    sql.run(
+      "INSERT INTO project_folders (project, position, path, description) VALUES (?, 0, '/work/one', ''), (?, 0, '/work/two', '')",
+      [project, other],
+    );
+    sql.run(
+      "INSERT INTO project_icons (project, content_type, data) VALUES (?, 'image/png', 'AA==')",
+      [project],
+    );
+    sql.run("INSERT INTO project_worktree_settings (project_id) VALUES (?)", [
+      project,
+    ]);
+    const addSession = (id: string, workspace: string) =>
+      sql.run(
+        `INSERT INTO sessions (id, agent, project, workspace_kind, workspace_id, created_seq, state_seq)
+       VALUES (?1, 'lophn_home', ?2, 'project', ?2, 1, 1)`,
+        [id, workspace],
+      );
+    addSession("ses_00000000000000000000000001", project);
+    addSession("ses_00000000000000000000000002", other);
+    sql.run(
+      "INSERT INTO workflow_definitions (id, project, name) VALUES ('wfl_1', ?, 'one'), ('wfl_2', ?, 'two')",
+      [project, other],
+    );
+    sql.run(
+      `INSERT INTO workflow_instances (id, project, workflow, input, state, participants, steps, started_by, created_at, state_seq)
+       VALUES ('wfi_1', ?, 'one', '', 'running', '{}', '[]', '{}', '2026-12-01', 1)`,
+      [project],
+    );
+
+    inTransaction(() => {
+      assert.deepEqual(remove("2"), {
+        ok: false,
+        error: {
+          code: "conflict",
+          message: "archive the project before deleting it",
+        },
+      });
+      sql.run("UPDATE projects SET status = 'archived' WHERE id = ?", [
+        project,
+      ]);
+      const stale = remove("1");
+      assert.ok(!stale.ok && stale.error.code === "conflict");
+      const blocked = remove("2");
+      assert.ok(!blocked.ok && blocked.error.code === "conflict");
+      assert.equal(pushed.length, 0);
+      assert.equal(
+        db.prepare("SELECT count(*) AS count FROM sessions").get()?.["count"],
+        2,
+      );
+      assert.equal(
+        db
+          .prepare("SELECT count(*) AS count FROM workflow_definitions")
+          .get()?.["count"],
+        2,
+      );
+    });
+
+    inTransaction(() => {
+      sql.run(
+        "UPDATE workflow_instances SET state = 'stopped', finished_at = '2026-12-01' WHERE id = 'wfi_1'",
+        [],
+      );
+      assert.deepEqual(remove("2"), ok({ project }));
+    });
+    for (const [table, field] of [
+      ["projects", "id"],
+      ["project_folders", "project"],
+      ["sessions", "project"],
+      ["workflow_definitions", "project"],
+    ]) {
+      assert.deepEqual(
+        sql
+          .all(`SELECT ${field} AS id FROM ${table}`, [])
+          .map((row) => row["id"]),
+        [other],
+      );
+    }
+    assert.equal(
+      sql.get(
+        "SELECT project FROM workflow_instances WHERE id = 'wfi_1'",
+        [],
+      )?.["project"],
+      project,
+    );
+    assert.equal(
+      sql.get("SELECT project FROM project_icons WHERE project = ?", [project]),
+      undefined,
+    );
+    assert.equal(
+      sql.get(
+        "SELECT project_id FROM project_worktree_settings WHERE project_id = ?",
+        [project],
+      ),
+      undefined,
+    );
+    assert.equal(
+      sql.get(
+        "SELECT id FROM object_removals WHERE kind = 'project' AND id = ?",
+        [project],
+      )?.["id"],
+      project,
+    );
+  }, false);
 });

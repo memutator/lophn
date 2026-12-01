@@ -104,3 +104,13 @@ export const PROJECTS_SEPARATED_STEPS: readonly SchemaStep[] = [
     sql: `ALTER TABLE projects ADD COLUMN separated INTEGER NOT NULL DEFAULT 0 CHECK (separated IN (0, 1));`,
   },
 ];
+
+export const PROJECT_DELETE_SCHEMA_STEP: SchemaStep = {
+  id: "projects.registry.allow-delete",
+  sql: `
+    DROP TRIGGER projects_no_delete;
+    CREATE TRIGGER projects_delete_archived BEFORE DELETE ON projects
+    WHEN OLD.status <> 'archived'
+    BEGIN SELECT RAISE(ABORT, 'active projects cannot be deleted'); END;
+  `,
+};

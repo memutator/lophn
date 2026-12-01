@@ -19,7 +19,6 @@ lophn의 object(앱, release, project, session, agent 정의, job, workflow 정�
 - 목표: 다른 object의 id를 담는 ledger 칸이 선언 없이 생기면 test가 잡는다.
 - 비목표: object를 한 표나 한 저장소로 모으기. 종류마다 사는 곳(ledger 표, file, 설정, 메모리)은 그대로다.
 - 비목표: module을 건너는 DB foreign key. file·설정·메모리에 사는 object가 많아 FK로는 닿지 않는다.
-- 비목표: project 지우기. project는 보관만 한다.
 - 비목표: program이 고치지 못하는 참조(flow code 안의 이름, 다른 앱의 선언, skill 글)를 고치는 것. 그 줄은 지금처럼 follow-up으로 agent에게 넘긴다(`architecture/app-call.md`의 cascade).
 - 비목표: "가리키는 대상이 없어 보이는 것"을 찾아 지우는 고아 찾기. 이유는 "결정"에 있다.
 - 비목표: 내보낼 때 home 경로나 OS 차이를 program이 바꿔 쓰는 것. 찾아서 표시만 하고 받는 쪽 agent가 고친다("결정").
@@ -51,7 +50,7 @@ lophn의 object(앱, release, project, session, agent 정의, job, workflow 정�
 
 - 종류(kind)는 닫힌 목록 열셋이다: `app`, `release`, `project`, `session`, `agent`, `skill`, `job`, `workflow`, `artifact`, `annotation`, `memory_entry`, `provider_account`, `harness_account`. 신호와 process 안 표가 kind를 검사하므로 새 종류는 이 목록을 고친다. object는 kind와 id 글자 한 쌍으로 가리킨다(id 꼴이 종류마다 다르다. artifact는 workspace와 이름이 key다).
 - 종류마다 선언하는 것: 사는 곳(ledger, file, 설정, 메모리), 할 수 있는 수명 동작(보관, 되살림, 지움, 이름 바꿈), 이름을 읽는 길(없으면 없는 object), 보관하는 종류면 지금 상태, 참조보다 먼저 할 준비 걸음(session은 도는 turn을 끊고 받은 call을 닫는다), 마지막에 자기 행을 지우는 걸음.
-- 지금 할 수 있는 것: app은 보관·되살림·지움·이름 바꿈, project는 보관·되살림, session은 보관·되살림·지움, agent·workflow·provider 계정·harness 계정은 지움·이름 바꿈, job·artifact·annotation·memory 항목은 지움이다. release는 수명 동작이 없고 앱과 같이 지워진다. skill은 아직 선언하지 않았다.
+- 지금 할 수 있는 것: app은 보관·되살림·지움·이름 바꿈, project는 보관·되살림·지움, session은 보관·되살림·지움, agent·workflow·provider 계정·harness 계정은 지움·이름 바꿈, job·artifact·annotation·memory 항목은 지움이다. release는 수명 동작이 없고 앱과 같이 지워진다. skill은 아직 선언하지 않았다.
 - file에 사는 종류(agent 정의, artifact)는 그 file을 읽는 길을 품은 값으로 선언한다. workflow 정의는 폴더에 살지만 id는 ledger 표 `workflow_definitions`의 행이라 ledger 종류다(`architecture/workflow.md`).
 - 선언은 module마다 낸 값을 core main이 한 목록으로 모아 그래프에 넘긴다. 그래프는 feature module을 import하지 않는다(`architecture/layers.md`). 목록의 순서가 뜻을 가진다: 한 object를 지울 때 남의 참조는 이 순서로 돈다. 앱 지우기는 그 앱 workspace의 session → 앱이 보낸 call → 앱 범위 agent → 앱에 묶인 job → 앱 자신의 참조 → 앱 행 순서다.
 
@@ -70,6 +69,8 @@ lophn의 object(앱, release, project, session, agent 정의, job, workflow 정�
 - 정책이 비어 있던 줄은 원칙 하나로 정했다: 기록(run, job run, workflow instance, 대화)은 남기고 "지워진 대상"으로 보인다. 설정과 배치처럼 대상 없이는 뜻이 없는 것은 같이 지운다. 앱을 지우면 단축키의 앱 panel key, `sync.app_policies`, 권한 규칙의 앱 tool 줄이 같이 지워진다. workflow를 지우면 `approvals.workflow_modes`의 그 workflow 줄이 지워진다. artifact를 지우면 거기 단 annotation이 지워진다. 앱이 다른 workspace에 연 session은 남는다(그 대화는 그 workspace의 것이다).
 - memory 항목은 대상 하나에 정책 둘을 참조 둘로 적는다: 그 대상만 가리키는 항목은 같이 지우고(보관이면 싣지 않고 쉰다), 다른 것도 가리키는 항목은 남겨 그 대상을 지운 것으로 싣는다(`architecture/agent-definition.md`의 memory).
 - 보관은 다른 kind의 기록이 앱·project를 따라 쉬는 곳만 선언의 정책이다(job의 대상, session·agent의 workspace 검사). 읽는 쪽은 그래프에 그 object가 active인지, 보관됐는지, 없는지를 묻는다. 앱 module이 보관된 앱의 입력(화면 bind, tray, widget, release 준비)을 거절하는 것은 그 kind의 규칙으로 둔다.
+
+- 보관한 project는 사람만 영구히 지울 수 있다. project workspace의 session, 범위 agent, job, workflow 정의의 id, annotation과 project memory는 선언을 따라 같이 지운다. 진행 중인 workflow와 worktree 생성·삭제는 지움을 막는다. 지운 project의 workflow는 새로 시작하거나 기존 instance에서 이어 갈 수 없다. commit 뒤에는 project command의 실행과 runtime 상태를 정리한다. 끝난 workflow instance와 run 기록, 등록 폴더와 Git worktree, project data 폴더에 있는 workflow 파일·artifact·지침은 남긴다.
 
 ### 이름 바꿈
 
@@ -101,7 +102,7 @@ lophn의 object(앱, release, project, session, agent 정의, job, workflow 정�
 ### 미리 보기
 
 - 지우기, 보관, 이름 바꿈 앞에 같은 선언을 쓰지 않고 읽는다. 지우기는 실제 지우기와 같은 닫힌 집합을 걷는다. 결과는 참조마다의 줄(결과: 같이 지움, 막힘, 뗌, 남김, 넘김, 쉼, 따라감. 수와 예 다섯)과, 결과·kind마다 object를 한 번씩만 센 수다. 한 object가 참조 둘에 걸려도(조건 둘에 맞는 job, 앱과 agent로 닿는 session) 한 번이다. 설정 줄과 정리의 미리 보기(예: "saved sign-in or key")도 줄로 싣는다.
-- 앱, agent, provider 계정, harness 계정의 지우기 확인 창(`impact.read`)이 이것으로 "바로 지워지는 것"을 보이고, agent에게 넘기는 줄은 지금 cascade의 follow-up 길(지금 정리 / 나중에)로 보인다.
+- 앱, project, agent, provider 계정, harness 계정의 지우기 확인 창(`impact.read`)이 이것으로 "바로 지워지는 것"을 보이고, agent에게 넘기는 줄은 지금 cascade의 follow-up 길(지금 정리 / 나중에)로 보인다.
 
 ### 빠진 선언을 잡는 test
 

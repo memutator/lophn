@@ -44,6 +44,11 @@ export const workspace = {
   "home.dialog.delete-app-source": "The app's source code",
   "home.dialog.delete-app-title": "Delete {name}?",
   "home.dialog.delete-app-will": "These are deleted:",
+  "home.dialog.delete-project-title": "Delete project {name}?",
+  "home.dialog.delete-project-intro":
+    "This permanently removes the project from lophn. Your registered folders, Git worktrees, workflow files, and artifacts stay on disk.",
+  "home.dialog.delete-project-blocked":
+    "Stop running workflows and let worktree operations finish before deleting this project.",
   "home.dialog.new-app-note":
     "An app starts with a name and a one-line purpose. lophn builds it from there.",
   "home.dialog.register-note":
@@ -52,6 +57,10 @@ export const workspace = {
   "home.empty.no-folders":
     "No folder yet. A project can also hold just its apps' data.",
   "home.empty.no-projects": "No projects yet.",
+  "home.error.project-delete-failed":
+    "The project could not be deleted. Close this dialog and reopen it to check the latest project state.",
+  "home.error.project-delete-preview":
+    "Could not check what will be deleted. Close this dialog and try again.",
   "home.error.app-create-failed":
     "{name} wasn't created, so nothing was saved. Try again.",
   "home.error.app-delete-failed":

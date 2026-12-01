@@ -17,6 +17,7 @@ import {
   manualClock,
   seededRandom,
 } from "../../../../base/mod.ts";
+import { projectsSchemaSteps, projectsSchemaSteps } from "../../../projects/registry/schema.ts";
 import { WORKFLOW_DEFINITIONS_SCHEMA_STEP } from "../../../workflows/definitions.ts";
 import {
   createWorkflowDefinitions,
@@ -74,6 +75,12 @@ test("data step 셋은 정의 폴더마다 ledger에 id를 한 번 주고 workfl
 
     const db = new DatabaseSync(join(root, "lophn.db"));
     db.exec(WORKFLOW_DEFINITIONS_SCHEMA_STEP.sql);
+    for (const step of projectsSchemaSteps) db.exec(step.sql);
+    const addProject = db.prepare(
+      "INSERT INTO projects (id, name, title, purpose, revision, status) VALUES (?, ?, ?, '', '1', 'active')",
+    );
+    addProject.run(PRJ_A, "project-1", "Project 1");
+    addProject.run(PRJ_B, "project-2", "Project 2");
     db.exec(`
       CREATE TABLE workflow_instances (id TEXT, project TEXT, workflow TEXT, one_off INTEGER NOT NULL DEFAULT 0, workflow_id TEXT);
       CREATE TABLE flow_sdk_reviews (id TEXT, project TEXT, workflow TEXT, workflow_id TEXT);
@@ -259,6 +266,10 @@ test("workflow 목록은 처음 본 폴더마다 id를 한 번 주고 복사한 
   try {
     const db = new DatabaseSync(join(root, "lophn.db"));
     db.exec(WORKFLOW_DEFINITIONS_SCHEMA_STEP.sql);
+    for (const step of projectsSchemaSteps) db.exec(step.sql);
+    db.prepare(
+      "INSERT INTO projects (id, name, title, purpose, revision, status) VALUES (?, 'project', 'Project', '', '1', 'active')",
+    ).run(PRJ_A);
     db.close();
     let n = 0;
     const definitions = createWorkflowDefinitions(join(root, "lophn.db"), {

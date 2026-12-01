@@ -32,6 +32,7 @@ import {
   isLophn,
   workspaceOfLophn,
 } from "../../../../protocol/lophn-agent/mod.ts";
+import type { ObjectRef } from "../../../../protocol/objects/kinds.ts";
 import { artifactsFolder } from "../../../../protocol/projects/artifact.ts";
 import type { Sql } from "../../../../protocol/server/mod.ts";
 import {
@@ -53,7 +54,6 @@ import {
   loadSession,
   workspaceOf,
 } from "../../../lophn-agent/session/model.ts";
-import type { ObjectRef } from "../../../../protocol/objects/kinds.ts";
 import type {
   ObjectGraphMain,
   ObjectPreview,
@@ -62,15 +62,15 @@ import { artifactObjectId } from "../../../projects/artifacts/objects.ts";
 import { loadProject, loadProjects } from "../../../projects/registry/store.ts";
 import { openConnection } from "../../../storage/ledger/mod.ts";
 import { OBJECT_DECLARATIONS } from "../object-declarations.ts";
-import {
-  createWorkflowDirectory,
-  workflowDirectoryOf,
-} from "./workflows-files.ts";
 import type { WiringFactory } from "./context.ts";
 import {
   createSkillDeployments,
   type DeploymentEntry,
 } from "./skill-deploy.ts";
+import {
+  createWorkflowDirectory,
+  workflowDirectoryOf,
+} from "./workflows-files.ts";
 
 type Query = Pick<Sql, "get" | "all">;
 
@@ -332,6 +332,7 @@ function immediateOfApp(preview: ObjectPreview): string[] {
 export type ImpactReadResult = {
   target_label: string;
   immediate: string[];
+  blocked?: string[];
   impact: ImpactSummary;
 };
 
@@ -1040,6 +1041,28 @@ export async function scanImpact(
         declared: workflowsReferencingAccount(deps.sql, ref),
         mentioned: [],
       },
+    });
+  }
+
+  if (target.kind === "project") {
+    const preview = await deps.objects.preview(
+      deps.sql,
+      { kind: "project", id: target.project },
+      "delete",
+    );
+    if (!preview.ok) return preview;
+    const { target: project, objects, groups } = preview.value;
+    return ok({
+      target_label: project.label,
+      immediate: objects
+        .filter((one) => one.outcome === "removed")
+        .map((one) =>
+          plural(one.count, ...(KIND_WORDS[one.kind] ?? [one.kind])),
+        ),
+      blocked: groups
+        .filter((group) => group.outcome === "blocked")
+        .flatMap((group) => group.examples.map((example) => example.label)),
+      impact: { declared: [], mentioned: [] },
     });
   }
 

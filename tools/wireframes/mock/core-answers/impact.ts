@@ -4,6 +4,7 @@ import { impactRead } from "../../../../packages/protocol/lophn-agent/follow-ups
 import type { CoreSource } from "../../../../packages/shell/renderer/desktop/connection/connection.ts";
 
 const IMMEDIATE = {
+  project: ["3 sessions", "1 agent", "2 workflows"],
   app: ["App data and 2 releases", "3 sessions", "2 memory entries"],
   agent: [
     "Agent definition and memory (@analyst)",

@@ -66,7 +66,7 @@ test("a stopped instance is not handed: report with next records the line only a
       sql,
       now: () => "2026-10-22T00:00:00.000Z",
       newId: (prefix: string) => `${prefix}_01hzzzzzzzzzzzzzzzzzzzzzzb`,
-      port: () => ({ push: () => {} }),
+      port: () => ({ push: () => {}, state: () => "active" }),
     } as unknown as Tx;
     const router = createRouter({
       directory: {
@@ -254,7 +254,7 @@ test("report persists refs/data and same-session retried never opens a new sessi
       sql,
       now: () => "2026-10-22T00:00:00.000Z",
       newId: (prefix: string) => `${prefix}_01hzzzzzzzzzzzzzzzzzzzzzzb`,
-      port: () => ({ push: () => {} }),
+      port: () => ({ push: () => {}, state: () => "active" }),
     } as unknown as Tx;
     const router = createRouter({
       directory: {
@@ -425,7 +425,7 @@ test("workflow instance title: rename persists user title and AI title does not 
       sql,
       now: () => "2026-11-25T00:00:00.000Z",
       newId: (prefix: string) => `${prefix}_01hzzzzzzzzzzzzzzzzzzzzzzb`,
-      port: () => ({ push: () => {} }),
+      port: () => ({ push: () => {}, state: () => "active" }),
     } as unknown as Tx;
     const commands = createWorkflowCommands();
     const machineCtx = {
@@ -530,7 +530,7 @@ test("workflow participant_modes persists on instance and passes permissionMode 
       sql,
       now: () => "2026-11-25T00:00:00.000Z",
       newId: (prefix: string) => `${prefix}_01hzzzzzzzzzzzzzzzzzzzzzzb`,
-      port: () => ({ push: () => {} }),
+      port: () => ({ push: () => {}, state: () => "active" }),
     } as unknown as Tx;
     const fakeRouter = {
       route: (_tx: Tx, input: Record<string, unknown>) => {

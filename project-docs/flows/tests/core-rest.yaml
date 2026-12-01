@@ -1103,7 +1103,7 @@ files:
     note: "data step 뒤 workflow mode의 key는 workflow id가 되고 값은 그대로이며, 정의가 없는 key만 빠지고 project가 없는 key는 남으며, 다시 돌려도 같다"
 
   - path: packages/core/main/daemon/object-declarations_test.ts
-    covers: []
+    covers: [project-delete:deleted, project-delete:conflict]
     note: "ledger의 다른 object id 칸(kind 이름으로 끝나는 칸과 workspace_id·owner·target·subject)은 모두 참조로 선언되거나 NOT_REFERENCES에 이유와 함께 빠지고 낡은 줄은 남지 않는다. 모든 schema step을 빈 DB에 적용한 결과를 읽는다. 새 ledger로 기동 뒤 정리를 돌려도 폴더·secret·설정이 그대로다"
 
   - path: packages/core/object-graph/registry_test.ts

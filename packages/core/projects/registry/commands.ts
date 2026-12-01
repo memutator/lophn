@@ -1,19 +1,19 @@
 import { err, ok, type Result } from "../../../base/mod.ts";
 import {
+  checkIconUpload,
+  type PortKey,
+  parseActor,
+} from "../../../protocol/base/mod.ts";
+import {
+  type ProjectRecord,
   projectApi,
   projectIdentityApi,
-  type ProjectRecord,
 } from "../../../protocol/projects/mod.ts";
 import type {
   CommandDefinition,
   RequestContext,
   Tx,
 } from "../../../protocol/server/mod.ts";
-import {
-  checkIconUpload,
-  parseActor,
-  type PortKey,
-} from "../../../protocol/base/mod.ts";
 import { objectGraph } from "../../object-graph/ports.ts";
 import type { FolderResolver } from "../ports.ts";
 import { authorizeProject } from "./authorization.ts";
@@ -36,8 +36,8 @@ import {
   replaceChildren,
   replaceMetadata,
   storeIdentity,
-  storeSeparated,
   storeProjectIcon,
+  storeSeparated,
 } from "./store.ts";
 
 function forbidden(): Result<never> {
@@ -96,6 +96,7 @@ export function createProjectCommands(): {
   relinkFolder: CommandDefinition<typeof projectApi.relinkFolder>;
   archive: CommandDefinition<typeof projectApi.archive>;
   unarchive: CommandDefinition<typeof projectApi.unarchive>;
+  delete: CommandDefinition<typeof projectApi.delete>;
   setIcon: CommandDefinition<typeof projectApi.setIcon>;
   recordIdentity: CommandDefinition<typeof projectIdentityApi.recordIdentity>;
   linkIdentity: CommandDefinition<typeof projectIdentityApi.linkIdentity>;
@@ -466,6 +467,32 @@ export function createProjectCommands(): {
           compare.base_revision,
           "archive",
         );
+      },
+    },
+    delete: {
+      route: projectApi.delete,
+      unboundedRows: true,
+      handle(tx, ctx, input, compare) {
+        const actor = requireUser(ctx);
+        if (!actor.ok) return actor;
+        const current = loadProject(tx.sql, input.project);
+        if (!current.ok) return current;
+        if (current.value === null) return notFound();
+        const access = authorizeProject(tx.port, ctx, projectApi.delete.name, {
+          kind: "project",
+          project: current.value,
+        });
+        if (!access.ok) return access;
+        if (current.value.revision !== compare.base_revision) {
+          return conflict("project revision changed");
+        }
+        if (current.value.status !== "archived") {
+          return conflict("archive the project before deleting it");
+        }
+        const removed = tx
+          .port(objectGraph)
+          .remove({ kind: "project", id: input.project });
+        return removed.ok ? ok({ project: input.project }) : removed;
       },
     },
     unarchive: {

@@ -111,6 +111,46 @@ export function workflowObjects(deps: {
       },
     ],
     references: [
+      {
+        name: "workflows.workflow_instances.project.running",
+        from: null,
+        to: "project",
+        by: "id",
+        table: "workflow_instances",
+        column: "project",
+        on_delete: "block",
+        on_archive: "keep",
+        find: (q, target) =>
+          q
+            .all(
+              "SELECT id, workflow FROM workflow_instances WHERE project = ? AND state = 'running'",
+              [target],
+            )
+            .map((row) => ({
+              id: String(row["id"]),
+              label: String(row["workflow"]),
+            })),
+      },
+      {
+        name: "workflows.workflow_definitions.project",
+        from: "workflow",
+        to: "project",
+        by: "id",
+        table: "workflow_definitions",
+        column: "project",
+        on_delete: "cascade",
+        on_archive: "keep",
+        find: (q, target) =>
+          q
+            .all(
+              "SELECT id, name FROM workflow_definitions WHERE project = ?",
+              [target],
+            )
+            .map((row) => ({
+              id: String(row["id"]),
+              label: String(row["name"]),
+            })),
+      },
       // instance는 정의를 지워도 남는다(지난 일의 기록). 이름은 시작한 때의 것이다.
       {
         name: "workflows.workflow_instances.workflow_id",

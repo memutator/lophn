@@ -66,6 +66,7 @@ export interface ProjectsSource {
     project: ProjectItem,
     archived: boolean,
   ): Promise<SourceResult<ProjectItem>>;
+  deleteProject(project: ProjectItem): Promise<SourceResult<null>>;
   /** 사라진 폴더의 새 위치를 OS 선택기로 고르고 잇는다. 사람이 그만두면 null이다. */
   relocate(
     project: ProjectItem,

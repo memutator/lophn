@@ -37,23 +37,27 @@ import { createWorkspaceNameRules } from "../agent-workspaces/workspace/session-
 import type { AgentDirectory } from "../lophn-agent/agents/directory.ts";
 import { interruptRunningTurns } from "../lophn-agent/run-loop/interrupt.ts";
 import type { CallSignals } from "../lophn-agent/run-loop/ports.ts";
+import { SESSION_OBJECTS } from "../lophn-agent/session/objects.ts";
 import { createSessionDirectory } from "../lophn-agent/workspaces/directory.ts";
 import { UNWIRED_END_DEPS } from "../lophn-agent/workspaces/unwired.ts";
 import { TEAMS, WIRINGS } from "../main/daemon/assembly.ts";
 import { assemble } from "../main/daemon/registration.ts";
 import { createTurnResult } from "../main/daemon/wiring/turn-result.ts";
+import { objectGraph } from "../object-graph/ports.ts";
+import { createObjectRegistry } from "../object-graph/registry.ts";
+import { createObjectGraphTx } from "../object-graph/remove.ts";
 import { createMailInbox, type MailEntryDeps } from "../remote/mail-entry.ts";
 import { applyMigrations } from "../storage/migration/mod.ts";
 import { createWorkflowCommands } from "../workflows/commands.ts";
 import { parseDeclaration } from "../workflows/declaration.ts";
 import { planHandoff } from "../workflows/plan.ts";
-import { checkResultNext } from "../workflows/result-check.ts";
 import type { WorkflowRemote } from "../workflows/ports.ts";
 import {
   remoteHandOf,
   remoteStepFailed,
   remoteStepsOf,
 } from "../workflows/remote.ts";
+import { checkResultNext } from "../workflows/result-check.ts";
 import { createWorkflowService } from "../workflows/service.ts";
 import { loadInstance, loadLines, loadTasks } from "../workflows/store.ts";
 import { callsMailApply, callsMailRefuse } from "./commands.ts";
@@ -70,10 +74,6 @@ import {
   WORKFLOW_CALL_SETTLED_TOPIC,
   type WorkflowCallSettledNotice,
 } from "./model.ts";
-import { SESSION_OBJECTS } from "../lophn-agent/session/objects.ts";
-import { objectGraph } from "../object-graph/ports.ts";
-import { createObjectRegistry } from "../object-graph/registry.ts";
-import { createObjectGraphTx } from "../object-graph/remove.ts";
 import { ROUTER_OBJECTS } from "./objects.ts";
 import type { RoutedInput } from "./ports.ts";
 import { createRouter } from "./router.ts";
@@ -187,7 +187,7 @@ async function machine(self: string) {
     port: (key: unknown) =>
       key === objectGraph
         ? createObjectGraphTx(tx, sessionGraph)
-        : { push: () => {} },
+        : { push: () => {}, state: () => "active" },
     // mail은 id 모양을 schema로 검사한다.
     newId: (prefix: string) =>
       `${prefix}_0${String(index * 1_000_000 + ++counter).padStart(25, "0")}`,

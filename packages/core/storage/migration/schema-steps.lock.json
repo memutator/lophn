@@ -578,5 +578,9 @@
   {
     "id": "harness-accounts.default-labels",
     "sha256": "f52e1dfa72255405854dd2e0d5d280c38c583ed14cccbe891844c48fbaadccbf"
+  },
+  {
+    "id": "projects.registry.allow-delete",
+    "sha256": "0388c3b51a6eb09bc6b557d0542f065242d1e392e0093ab4e971d8d855b57f0d"
   }
 ]

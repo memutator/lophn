@@ -14,8 +14,8 @@ import { createWorkflowCommands } from "./commands.ts";
 import { planHandoff } from "./plan.ts";
 import type { WorkflowStore } from "./ports.ts";
 import { createWorkflowReads } from "./reads.ts";
-import { createWorkflowService } from "./service.ts";
 import { checkResultNext } from "./result-check.ts";
+import { createWorkflowService } from "./service.ts";
 import { loadInstance, loadTasks, runningInstances } from "./store.ts";
 import { applyWorkflowSchema } from "./test-ledger.ts";
 
@@ -58,7 +58,7 @@ function harness() {
     sql,
     now: () => AT,
     newId: id,
-    port: () => ({ push: () => {} }),
+    port: () => ({ push: () => {}, state: () => "active" }),
   } as unknown as Tx;
   const routed: { step: string; agent: string; session: string }[] = [];
   const router = {

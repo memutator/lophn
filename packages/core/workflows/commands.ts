@@ -24,6 +24,7 @@ import {
   workflowInstanceRename,
   workflowInstanceSetAiTitle,
 } from "../../protocol/workflows/mod.ts";
+import { objectGraphRead } from "../object-graph/ports.ts";
 import { FAILURE_TEXTS, type Router, routerFor } from "../router/mod.ts";
 import { lophnEvent } from "../storage/ledger/after-commit.ts";
 import {
@@ -519,6 +520,13 @@ export function createWorkflowCommands(
           return fail("forbidden", "only core creates a workflow instance");
         }
         if (
+          tx
+            .port(objectGraphRead)
+            .state({ kind: "project", id: input.project }) === "missing"
+        ) {
+          return fail("not_found", "project not found");
+        }
+        if (
           tx.sql.get("SELECT id FROM workflow_instances WHERE id = ?", [
             input.id,
           ])
@@ -624,6 +632,13 @@ export function createWorkflowCommands(
         const current = loaded.value;
         if (current === null) {
           return fail("not_found", "workflow instance not found");
+        }
+        if (
+          tx
+            .port(objectGraphRead)
+            .state({ kind: "project", id: current.project }) === "missing"
+        ) {
+          return fail("not_found", "project not found");
         }
         if (current.state_seq !== compare.state_seq) {
           return fail("conflict", "workflow instance changed");

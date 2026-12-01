@@ -20,6 +20,27 @@ export const ANNOTATION_OBJECTS: ObjectDeclarations = {
   ],
   references: [
     {
+      name: "apps.annotation_batches.project",
+      from: "annotation",
+      to: "project",
+      by: "id",
+      table: "annotation_batches",
+      column: "project",
+      on_delete: "cascade",
+      on_archive: "keep",
+      find: (q, target) =>
+        q
+          .all(
+            `SELECT a.id, a.note FROM annotations a JOIN annotation_batches b ON b.id = a.batch
+           WHERE b.project = ? ORDER BY a.id`,
+            [target],
+          )
+          .map((row) => ({
+            id: String(row["id"]),
+            label: firstLine(row["note"]),
+          })),
+    },
+    {
       name: "apps.annotation_batches.artifact",
       from: "annotation",
       to: "artifact",

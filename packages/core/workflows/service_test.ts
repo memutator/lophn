@@ -111,7 +111,7 @@ test("reconcile marks pre-Phase-4 running flow instance blocked without relaunch
       sql,
       now: () => AT,
       newId: (prefix: string) => `${prefix}_01hzzzzzzzzzzzzzzzzzzzzzzc`,
-      port: () => ({ push: () => {} }),
+      port: () => ({ push: () => {}, state: () => "active" }),
     } as unknown as Tx;
     const commands = createWorkflowCommands(() => {
       throw new Error("router is not used");
@@ -249,7 +249,7 @@ function makeHarness(options?: {
     sql,
     now: () => AT,
     newId: (prefix: string) => `${prefix}_01hzzzzzzzzzzzzzzzzzzzzzzc`,
-    port: () => ({ push: () => {} }),
+    port: () => ({ push: () => {}, state: () => "active" }),
   } as unknown as Tx;
   const router = createRouter({
     directory: {
@@ -1131,7 +1131,7 @@ test("SetWorkflowDefaults preserves YAML comments and anchors, validates inputs/
         sql,
         now: () => AT,
         newId: (prefix: string) => `${prefix}_01hzzzzzzzzzzzzzzzzzzzzzzd`,
-        port: () => ({ push: () => {} }),
+        port: () => ({ push: () => {}, state: () => "active" }),
       } as unknown as Tx;
       const delivered: { session: string; input: RoutedInput }[] = [];
       const router = createRouter({
@@ -1287,7 +1287,7 @@ test("workflow participant_modes precedence, harness exclusion, and sub-workflow
       sql,
       now: () => AT,
       newId: (prefix: string) => `${prefix}_01hzzzzzzzzzzzzzzzzzzzzzz9`,
-      port: () => ({ push: () => {} }),
+      port: () => ({ push: () => {}, state: () => "active" }),
     } as unknown as Tx;
     const routedModes: Array<{ step: string; mode: string | undefined }> = [];
     const fakeRouter = {
@@ -1536,7 +1536,7 @@ test("one-off workflows, per-instance start overrides, live edits/override-code,
       sql,
       now: () => AT,
       newId: (prefix: string) => `${prefix}_01hzzzzzzzzzzzzzzzzzzzzzz9`,
-      port: () => ({ push: () => {} }),
+      port: () => ({ push: () => {}, state: () => "active" }),
     } as unknown as Tx;
     const routed: Array<{ step: string; agent: string; body: string }> = [];
     const fakeRouter = {

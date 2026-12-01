@@ -71,6 +71,7 @@ migrate-sdk 메모: `ap-workflow-calls`는 `@lophn/flow`·`@lophn/declaration` g
 - 정한 것(사람, 2026-12-01 "가로 가자"): TUI 대화의 자격은 탭 shell 전체의 env(`LOPHN_AGENT_CREDENTIAL_FILE`)로 준다. 그 탭에서 띄운 harness는 무엇이든(25개, 모르는 harness, 전체 경로·`npx`·alias) 물려받는다. 증명은 hook이 turn 시작을 알릴 때 쓰고 끝날 때 비운다. 사람이 탭 shell에서 직접 친 `lophn`은 CLI가 부모 process로 가려(부른 process가 탭 shell 자신이면) 자격 file을 쓰지 않고 사람 자격으로 돈다. OS마다 가려내기가 되는지는 구현에서 확인한다(Windows 포함). turn hook이 없거나 session id를 알리지 않는 harness(prime-agent, command-code)는 팀 명령을 쓰지 못한다.
 - 정한 것(사람, 2026-12-01 "추천대로 ㄱㄱ"): 탭에서 `/clear`·`/new`로 harness id가 새로 생기면 새 대화 = 새 기록이다. 팀 자리는 옛 기록에 남고, 그 기록으로 온 메시지는 resume으로 다시 연다. fork·rewind·resume은 같은 기록의 사슬에 잇는다(origin `forked`·`resumed`).
 - 정한 것(사람, 2026-12-01 "그렇게 가자"): 앱 SDK(`@lophn/agent`의 session lifecycle)도 같은 기록 하나를 주인 module로 읽는다. session id는 늘 `ses_`, kind는 `lophn | coding`, `terminal` 칸은 지금 묶인 탭(`{tab, shell_pid}`, 없으면 null), harness id는 `harness_session`(지금 고리). `term:` id와 탭 shell의 `LOPHN_SESSION_ID=term:`는 없어지고 탭 표지만 남는다. 앱은 `useAgentSession({session})`으로 coding agent 대화에도 붙어 메시지를 보낸다(다른 agent와 같은 call 정책). `@lophn/agent` 큰 판과 메모.
+- 정한 것(사람, 2026-12-01 "그렇게 하자", 앞의 TUI 자격 결정을 이것으로 바꾼다): harness agent의 식별은 자격 file이 아니라 자리다. 탭 shell env에는 자리 표지(`LOPHN_TERMINAL=<trm_>`)만 둔다(탭 shell 전체라는 "가"의 뼈대는 그대로). CLI는 사람의 local 연결(control connect의 user 자격)로 붙고 자리 표지를 같이 보낸다. core는 그 탭에 지금 묶인 기록과 그 기록의 turn 상태를 알므로, turn 중이면 그 기록(`agent:<ses_>`)과 그 turn으로 처리하고 허락 범위를 agent 범위(`harnessOperations`)로 좁힌다. turn 중이 아니면 사람의 호출이다. core가 띄우는 탭 없는 harness(background)는 `LOPHN_SESSION_ID=<ses_>`로 같은 길을 탄다. harness용 turn 자격 file·쓰고 비우기·부모 process 가림·Windows 막음은 없앤다. lophn 자체 agent(core 안 sandbox)는 지금처럼 turn 자격이다. 근거: 세 제품(Orca `ORCA_TERMINAL_HANDLE`, T3·Paseo 주입 id)이 모두 식별을 자리로 한다. harness agent는 사람의 shell을 가져 가둘 수 없다(`harness-gui.md` "가두는 것이 아니다").
 - task:
 
 | wave | task | 선행 | 하는 일 |
@@ -78,3 +79,4 @@ migrate-sdk 메모: `ap-workflow-calls`는 `@lophn/flow`·`@lophn/declaration` g
 | 4 | `sid-store` | 없음 | 주인 module, 사슬 표·ledger step, 카드 칸, Recent를 기록으로 합치는 data step, `terminals/saved_sessions`·rename·forget을 기록 위로 |
 | 5 | `sid-runtime` | sid-store | tracker·GUI 팀원·background가 주인 module을 쓴다. 새 대화·사슬 규칙, TUI turn 자격(탭 env, hook, 부모 process 가림), TUI로 보이는 대화의 메시지 줄과 탭 표시 |
 | 6 | `sid-address` | sid-runtime | 화면 주소를 탭(`trm_`)으로, 가짜 `ses_<탭>`·`term:` 지우기, `coding_sessions`·`app_sessions`·ACP·attention·jobs·사이드바·폰·IPC를 한 번에 |
+| 7 | `sid-identity` | sid-address | harness 식별을 자리 표지 + core turn 상태로. harness turn 자격 file·`tui-turns`·부모 process 가림·Windows 막음을 지운다 |

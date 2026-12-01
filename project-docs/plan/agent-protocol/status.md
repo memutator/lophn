@@ -12,4 +12,5 @@ lead만 고친다. `tools/status.py agent-protocol build`가 `tasks/*.md`에서 
 | `ap-skill-split` | ap | 3 | ap-workflow-calls, ap-ask-memory, ap-skill-deploy | merged | ap/ap-skill-split | 98d14d617 |  |
 | `sid-store` | sid | 4 | 없음 | merged | sid/sid-store | a8af924ff |  |
 | `sid-runtime` | sid | 5 | sid-store | merged | sid/sid-runtime | 6dc68e1ba |  |
-| `sid-address` | sid | 6 | sid-runtime | todo |  |  |  |
+| `sid-address` | sid | 6 | sid-runtime | running | sid/sid-address |  |  |
+| `sid-identity` | sid | 7 | sid-address | todo |  |  |  |

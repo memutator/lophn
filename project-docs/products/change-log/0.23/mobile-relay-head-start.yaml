@@ -1,0 +1,12 @@
+id: mobile-relay-head-start
+version: 0.23.256
+title: 폰에서 direct 연결을 기다리는 동안 relay도 시도한다
+modules: [packages/mobile, packages/remote-client]
+change: |
+  페어링된 컴퓨터에 붙을 때 폰이 direct 후보를 먼저 건다. 750ms 안에 연결이 성립하지 않으면
+  relay도 시작하고 먼저 인증을 마친 연결을 쓴다. direct가 일찍 모두 실패하면 바로 relay를 시작한다.
+why: |
+  셀룰러에서 direct WebSocket이 10.05초 뒤 실패해 relay로 연결되기까지 14.33초 걸렸다.
+decisions:
+  - text: direct에 선행 시간을 주고 두 경로를 겹쳐 시도해 닿는 direct 연결도 쓸 수 있게 한다.
+    by: agent

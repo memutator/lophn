@@ -89,7 +89,8 @@ base는 node를 모른다(id, traceparent, logger, tracer, meter, OTLP JSON 인�
 
 ### 폰의 원격 대화
 
-- 폰은 원격 연결 시도, direct·relay 경로, WebSocket과 Noise handshake 시간, close code와 종료 종류, retry와 ready까지의 시간, AppState를 기록한다. WebSocket reason 원문은 싣지 않고 core가 보낸 정해진 종료 종류만 남긴다.
+- 폰은 앱 시작과 build 판, AppState, OS의 network 종류와 연결 상태를 기록한다. 실행 중의 link 번호와 link 안의 attempt 번호로 로그를 잇는다. direct·relay 후보는 번호로만 구분하고 WebSocket 시작·결과와 Noise handshake 시간을 남긴다.
+- 재연결에는 시도를 시작한 계기와 retry의 예정·실제 대기 시간, `join` 준비·응답, 폰의 roster 반영, `watch`에서 `ready`까지 걸린 시간이 남는다. foreground에서 기존 channel을 확인할 때는 probe 응답 또는 timeout 시간을 남긴다. channel 종료는 close code와 정해진 종료 종류를 기록한다.
 - `acp/snapshot`에 쓰는 무작위 요청 ID를 폰과 core가 같이 기록한다. 폰은 queue 대기와 RPC 응답까지의 시간을 잰다. core는 `remote snapshot` info에 요청 처리 시간, 응답 encode·send 시간과 UTF-8 frame 크기를 기록한다. 이 기록은 HTTP span이나 Trace 설정에 의존하지 않는다.
 - 폰은 대화 화면을 연 뒤 첫 row의 native layout까지 걸린 시간을 기록한다. 빈 대화와 layout 전 화면을 떠나는 경우도 구분한다. 화면 쪽 기록은 같은 폰 로그에서 machine·session ID와 시간으로 snapshot 기록과 맞춰 본다. 새 snapshot을 받아도 기존 대화가 이미 보이면 첫 layout을 다시 세지 않는다.
 - 폰은 app 전용 documents의 `remote.jsonl`에 기록하고 128 KiB에서 `remote.previous.jsonl`로 넘긴다. Settings › About › Copy remote connection log로 두 파일의 최근 기록을 복사할 수 있다. 대화 내용, 주소, key, 오류 원문을 기록하거나 로그를 업로드하지 않는다.

@@ -16,6 +16,12 @@ protocol 코드는 복사하지 않는다. Metro가 `packages/protocol/remote`�
 
 폰 앱을 고쳤으면 `npm ci && npm run typecheck && npm test`를 돌린다. root `npm install`도 되어 있어야 한다(위 `npm test` 참고).
 
+## 재연결 로그
+
+느린 재연결을 겪은 다음 폰의 **Settings › About › Copy remote connection log**를 누르면 최근 로그를 복사할 수 있다. 연결이 offline이어도 복사할 수 있다. 개발 emulator에서는 `adb -s emulator-<port> shell run-as dev.lophn.mobile cat files/remote.previous.jsonl files/remote.jsonl`로 dev build의 로그를 읽을 수 있다. 첫 rotation 전에는 `remote.jsonl`만 있다.
+
+`app_state`와 `network_state`로 foreground 복귀 및 network 전환 시각을 본다. `link`·`attempt`로 묶어서 `resume_probe_*`, `retry_*`, 각 `dial`, `join_sent`·`joined`, `roster_applied`, `watch_sent`·`ready`를 보면 어떤 단계에 시간이 들었는지 알 수 있다. `joined.device`와 시각은 컴퓨터의 `<data root>/logs/core-*.jsonl`에 있는 `remote peer_attached`와 맞춰 볼 수 있다.
+
 ## 폰 UI kit과 gallery
 
 - 화면은 폰 UI kit `@lophn/ui-native`(`packages/design/native/`)의 component로 짓는다. desktop의 `@lophn/ui`와 같은 token(`packages/design/tokens.ts`)을 쓰고 Markdown은 desktop과 같은 parse 결과를 그린다. Metro는 `metro.config.js`의 alias로, tsc는 `tsconfig.json`의 `paths`로 이 package를 찾는다(`paths`는 tsc만 읽는다. `app.json`의 `experiments.tsconfigPaths`를 껐다).

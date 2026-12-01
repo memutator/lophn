@@ -847,6 +847,113 @@ test("openFirst tries direct addresses first, then hub relay before Fly fallback
   fallback.channel.close();
 });
 
+test("the relay can win while a phone's direct socket is still opening", async () => {
+  const core = generateKeyPair(cryptoRandom);
+  const pendingDirect = Promise.withResolvers<RemoteTransport>();
+  const dialed: string[] = [];
+  let startRelay: (() => void) | undefined;
+  const opening = openFirst(
+    {
+      addresses: ["10.0.0.1"],
+      port: 7432,
+      relays: ["wss://relay.test"],
+      key: remoteKeyText(core.publicKey),
+      machine: MACHINE.id,
+    },
+    {
+      key: generateKeyPair(cryptoRandom),
+      name: "Mina's phone",
+      capabilities: [],
+      random: cryptoRandom,
+      scheduleRelay(start) {
+        startRelay = start;
+        return () => {
+          startRelay = undefined;
+        };
+      },
+      async dial(url) {
+        const { host, protocol } = new URL(url);
+        dialed.push(host);
+        if (protocol === "ws:") return pendingDirect.promise;
+        const [clientSide, coreSide] = pipe();
+        void acceptRemote({
+          transport: coreSide,
+          staticKey: core,
+          capabilities: [],
+          machine: MACHINE,
+          random: cryptoRandom,
+        });
+        return clientSide;
+      },
+    },
+  );
+  assert.deepEqual(dialed, ["10.0.0.1:7432"]);
+  assert.ok(startRelay);
+  startRelay();
+  const opened = await opening;
+  assert.ok(opened && "channel" in opened);
+  assert.equal(opened.path, "relay");
+  assert.deepEqual(dialed, ["10.0.0.1:7432", "relay.test"]);
+
+  const [lateDirect, peer] = pipe();
+  const closed = new Promise<void>((resolve) => peer.onClose(() => resolve()));
+  pendingDirect.resolve(lateDirect);
+  await closed;
+  opened.channel.close();
+});
+
+test("a direct connection can win after the relay starts and close its pending handshake", async () => {
+  const core = generateKeyPair(cryptoRandom);
+  const pendingDirect = Promise.withResolvers<RemoteTransport>();
+  const [relay, relayPeer] = pipe();
+  const relayHandshake = new Promise<void>((resolve) =>
+    relayPeer.onMessage(() => resolve()),
+  );
+  const relayClosed = new Promise<void>((resolve) =>
+    relayPeer.onClose(() => resolve()),
+  );
+  let startRelay: (() => void) | undefined;
+  const opening = openFirst(
+    {
+      addresses: ["10.0.0.1"],
+      port: 7432,
+      relays: ["wss://relay.test"],
+      key: remoteKeyText(core.publicKey),
+    },
+    {
+      key: generateKeyPair(cryptoRandom),
+      name: "Mina's phone",
+      capabilities: [],
+      random: cryptoRandom,
+      scheduleRelay(start) {
+        startRelay = start;
+        return () => {};
+      },
+      dial: async (url) =>
+        url.startsWith("ws:") ? pendingDirect.promise : relay,
+    },
+  );
+  assert.ok(startRelay);
+  startRelay();
+  await relayHandshake;
+  const [direct, directPeer] = pipe();
+  const directServer = acceptRemote({
+    transport: directPeer,
+    staticKey: core,
+    capabilities: [],
+    machine: MACHINE,
+    random: cryptoRandom,
+  });
+  pendingDirect.resolve(direct);
+  const opened = await opening;
+  assert.ok(opened && "channel" in opened);
+  assert.equal(opened.path, "direct");
+  assert.equal(opened.address, "10.0.0.1");
+  await relayClosed;
+  assert.ok((await directServer).ok);
+  opened.channel.close();
+});
+
 test("serverHello.machine.relays and hub are learnt automatically without re-pairing and used hub-first on reconnect", async () => {
   const core = generateKeyPair(cryptoRandom);
   const channels: RemoteServerChannel[] = [];

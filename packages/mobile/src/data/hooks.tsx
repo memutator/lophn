@@ -1,6 +1,7 @@
 // The hooks screens read. `DataProvider` holds the computer store and mounts the desktop `EventsProvider` for the computer
 // on screen, so the desktop conversation hooks (useAgentTabData) run unchanged on the phone. `ComputerScope` points the
 // same hooks at another paired computer: the one list reads every computer's lines through it.
+import { addNetworkStateListener, getNetworkStateAsync, type NetworkState } from "expo-network";
 import {
   createContext,
   type ReactNode,
@@ -166,17 +167,43 @@ export function DataProvider({
   }, [state.ready, revokedKeys]);
   useEffect(() => followLocalComputers(computers), [computers]);
   useEffect(() => {
-    remoteLog.record("app_state", { state: AppState.currentState });
+    remoteLog.record("app_started", { version: process.env.EXPO_PUBLIC_LOPHN_VERSION });
+    let live = true;
+    const recordNetwork = (network: NetworkState, source: "snapshot" | "change") => {
+      if (!live) return;
+      remoteLog.record("network_state", {
+        source,
+        type: network.type,
+        connected: network.isConnected,
+        internet_reachable: network.isInternetReachable,
+      });
+    };
+    const snapshotNetwork = () => {
+      void getNetworkStateAsync().then(
+        (network) => recordNetwork(network, "snapshot"),
+        () => {
+          if (live) remoteLog.record("network_state_unavailable", {});
+        },
+      );
+    };
+    const networkSubscription = addNetworkStateListener((network) => recordNetwork(network, "change"));
+    snapshotNetwork();
     void computers.start();
     const subscription = AppState.addEventListener("change", (app) => {
       remoteLog.record("app_state", { state: app });
-      if (app === "active") computers.resume();
-      else {
+      if (app === "active") {
+        snapshotNetwork();
+        computers.resume();
+      } else {
         computers.pause();
         remoteLog.flush();
       }
     });
-    return () => subscription.remove();
+    return () => {
+      live = false;
+      subscription.remove();
+      networkSubscription.remove();
+    };
   }, [computers, remoteLog]);
   return (
     <RemoteLogContext.Provider value={remoteLog}>

@@ -41,8 +41,10 @@ const DEV_ADDRESS = __DEV__
   : undefined;
 const withDev = (addresses: string[]) =>
   DEV_ADDRESS ? [...addresses, DEV_ADDRESS] : addresses;
+const DIRECT_HEAD_START_MS = 750;
 
 export function createPhoneComputers(diagnostics: RemoteDiagnostics): Computers<ComputerData> {
+  let nextLink = 0;
   return createComputers<ComputerData>({
     load: async () => ({
       key: await deviceKey(),
@@ -63,6 +65,7 @@ export function createPhoneComputers(diagnostics: RemoteDiagnostics): Computers<
     forgetSigningKey,
     now: Date.now,
     open: (computer, key, { name, signingKey: signing, join: statements, onRevoked, onPeer, onRoster }) => {
+      const link = ++nextLink;
       const wait = (ms: number, fn: () => void) => {
         const timer = setTimeout(fn, ms);
         return () => clearTimeout(timer);
@@ -79,7 +82,11 @@ export function createPhoneComputers(diagnostics: RemoteDiagnostics): Computers<
           endpoint: { ...computer, addresses: withDev(computer.addresses) },
           key,
           dial: dialWebSocket,
-          diagnostics,
+          scheduleRelay: (start) => wait(DIRECT_HEAD_START_MS, start),
+          diagnostics: {
+            now: () => diagnostics.now(),
+            record: (event, fields) => diagnostics.record(event, { ...fields, link }),
+          },
           random,
           name,
           capabilities: phoneCapabilities(),

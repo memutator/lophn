@@ -6,6 +6,7 @@
 import { z } from "zod";
 import {
   ACCENT_FROM_THEME,
+  APPEARANCE_DEFAULTS,
   CODE_FONTS,
   DENSITIES,
   FONT_WEIGHTS,
@@ -18,9 +19,11 @@ import {
 import {
   type BrokenReason,
   BUILT_IN_THEMES,
+  isThemeId,
   loadThemes,
   type Mode,
   SHAPE_LIMITS,
+  TEXTURE_BLEND_MODES,
   THEME_PATHS,
   type ThemeProblem,
   type Themes,
@@ -29,9 +32,9 @@ import { idSchema } from "../../protocol/base/ids.ts";
 import {
   declareSetting,
   declareSettingFolder,
-  SETTING_ENTRY_ID,
   type SettingIssue,
   type SettingsView,
+  THEME_ENTRY_MAX_BYTES,
 } from "../../protocol/config/mod.ts";
 import {
   remoteAddressesSchema,
@@ -71,7 +74,7 @@ const modeSetting = declareSetting({
 
 const BROKEN_THEME: Readonly<Record<BrokenReason, string>> = {
   bad_id: "the id must be lowercase letters, digits and `-` (1 to 64)",
-  too_large: "the theme is larger than 256 KB",
+  too_large: `the theme is larger than ${THEME_ENTRY_MAX_BYTES / 1024} KB`,
   not_json: "the theme is not JSON",
   bad_shape:
     "the file is wrong: name is nonblank text up to 64, mode is light or dark, extends is a theme id, colors and shape are objects",
@@ -89,6 +92,8 @@ function problemText(problem: ThemeProblem): string {
       return `colors.${problem.path} is not a hex color and was ignored`;
     case "bad_shape":
       return `shape.${problem.field} is unknown or out of range and was ignored`;
+    case "bad_font":
+      return `fonts.${problem.field} is unknown or is not a font family name and was ignored`;
     case "contrast":
       return `low contrast: ${problem.foreground} on ${problem.background} is ${problem.ratio.toFixed(2)}:1, needs ${problem.minimum}:1`;
   }
@@ -99,17 +104,24 @@ function problemText(problem: ThemeProblem): string {
 export const themesSetting = declareSettingFolder({
   key: "shell.themes",
   folder: "themes",
+  maxBytes: THEME_ENTRY_MAX_BYTES,
   type: z.record(z.string(), z.json()),
   description:
     "Themes the person or an agent added. One entry is one theme for one mode: " +
-    '{ "name"?: text, "mode"?: "light" | "dark", "extends"?: <theme id>, "colors"?: { "<color token>": "<hex>" }, "shape"?: { ... } }. ' +
-    "Give mode or extends (mode then follows the parent). Colors and shape fields left out come from the parent, else from the default theme of that mode, so a few lines are a full theme. " +
+    '{ "name"?: text, "mode"?: "light" | "dark", "extends"?: <theme id>, "colors"?: { "<color token>": "<hex>" }, "fonts"?: { "ui"?: <family>, "code"?: <family>, "reading"?: <family> }, "shape"?: { ... } }. ' +
+    "Give mode or extends (mode then follows the parent). Colors, fonts and shape fields left out inherit from the parent or the mode defaults. Theme font families are used when the corresponding font setting is `theme`. " +
     "Hex is #rgb, #rrggbb or #rrggbbaa. " +
     `shape changes the look beyond colors (spacing and sizes stay): radius ${SHAPE_LIMITS.radius.min}-${SHAPE_LIMITS.radius.max} (corner scale, 0 is square), ` +
-    `opacity ${SHAPE_LIMITS.opacity.min}-${SHAPE_LIMITS.opacity.max} (content card and active tab), blur ${SHAPE_LIMITS.blur.min}-${SHAPE_LIMITS.blur.max} (px, blurs what is behind the card), ` +
-    `shadow <hex> (menu and dialog shadow color), glow { color: <hex>, size: ${SHAPE_LIMITS.glow.min}-${SHAPE_LIMITS.glow.max} } (1px edge and glow around the card, active tab, menus and dialogs; size 0 is a thin edge), ` +
-    `wallpaper { image?: <png, jpg, webp or gif file in the themes folder, up to 8 MB>, gradient?: [${SHAPE_LIMITS.gradient.min} to ${SHAPE_LIMITS.gradient.max} hex], angle?: 0-360 } (window background; the image sits over the gradient). ` +
-    "Setting an entry answers with notes for ignored colors, ignored shape fields and low contrast pairs; fix them and set it again. " +
+    `opacity ${SHAPE_LIMITS.opacity.min}-${SHAPE_LIMITS.opacity.max} and blur ${SHAPE_LIMITS.blur.min}-${SHAPE_LIMITS.blur.max} px control the translucency of cards, active tabs and floating surfaces. ` +
+    "Surfaces are card, raised (buttons and tabs), floating (menus and dialogs), and inset (inputs and pressed controls). " +
+    `elevation maps those roles (and optionally dialog) to arrays of up to ${SHAPE_LIMITS.shadowLayers.max} shadows { x, y, blur, spread, color, inset? }. x and y are ${SHAPE_LIMITS.offset.min} to ${SHAPE_LIMITS.offset.max} px, spread is ${SHAPE_LIMITS.spread.min} to ${SHAPE_LIMITS.spread.max} px, blur is ${SHAPE_LIMITS.shadowBlur.min} to ${SHAPE_LIMITS.shadowBlur.max} px, and color is hex. An empty list removes that role's shadows. ` +
+    `border maps the surface roles to { width: ${SHAPE_LIMITS.borderWidth.min} to ${SHAPE_LIMITS.borderWidth.max} px, top?: <hex>, right?: <hex>, bottom?: <hex>, left?: <hex> }. This draws inside the surface. ` +
+    `fill maps ink and card to { gradient: [${SHAPE_LIMITS.gradient.min} to ${SHAPE_LIMITS.gradient.max} hex], angle?: ${SHAPE_LIMITS.angle.min} to ${SHAPE_LIMITS.angle.max} }. ` +
+    `texture is { image: <filename> or pattern: "scanlines", target: "window" or "card", opacity: ${SHAPE_LIMITS.textureOpacity.min} to ${SHAPE_LIMITS.textureOpacity.max}, blend: one of ${TEXTURE_BLEND_MODES.join(", ")} }. ` +
+    `text is { color: <hex>, blur: ${SHAPE_LIMITS.textBlur.min} to ${SHAPE_LIMITS.textBlur.max} px } for text glow. ` +
+    `window is { material: "none" or "glass", tint: ${SHAPE_LIMITS.tint.min} to ${SHAPE_LIMITS.tint.max} }. Give the glass theme a wallpaper to use where glass is unavailable. ` +
+    `wallpaper is { image?: <filename>, gradient?: [${SHAPE_LIMITS.gradient.min} to ${SHAPE_LIMITS.gradient.max} hex], angle?: ${SHAPE_LIMITS.angle.min} to ${SHAPE_LIMITS.angle.max} }. Images are PNG, JPEG, WebP or GIF files up to 8 MiB directly in the themes folder. ` +
+    "Setting an entry answers with notes for ignored values and low contrast pairs. " +
     "To go back, set shell.light_theme or shell.dark_theme to a built-in theme; the file stays. " +
     "To use a theme set shell.light_theme or shell.dark_theme to its id. " +
     `Built-in theme ids (usable in extends, not as an entry id): ${BUILT_IN_THEMES.map((theme) => `${theme.id} (${theme.mode})`).join(", ")}. ` +
@@ -145,7 +157,7 @@ const themeCheck =
           ),
         ];
   };
-const themeId = z.string().regex(SETTING_ENTRY_ID);
+const themeId = z.string().refine(isThemeId);
 const lightThemeSetting = declareSetting({
   key: "shell.light_theme",
   type: themeId,
@@ -175,6 +187,14 @@ const accentSetting = declareSetting({
     "The accent color (primary buttons, focus ring, selection). `theme` uses the accent of the chosen theme; a #rrggbb color overrides it, and lophn shifts its lightness to keep contrast.",
 });
 
+const linuxGlassSetting = declareSetting({
+  key: "shell.linux_glass",
+  type: z.boolean(),
+  default: false,
+  description:
+    "Allow glass themes to use transparent desktop windows on Linux. Restart lophn to apply. Blur depends on the compositor.",
+});
+
 // Custom 글꼴 이름은 CSS 문자열에 들어간다. 빈 값은 "고르지 않음"이다.
 const fontName = z.string().max(64);
 const fontNameCheck = (name: string): readonly SettingIssue[] =>
@@ -193,9 +213,9 @@ const FONT_WEIGHT =
 const fontSetting = declareSetting({
   key: "shell.font",
   type: oneOf(FONTS),
-  default: "pretendard",
+  default: APPEARANCE_DEFAULTS.font,
   description:
-    "The UI font. `custom` uses the family in shell.font_custom (set that first).",
+    "The UI font. `theme` follows the selected theme, with Pretendard as the fallback. `custom` uses the family in shell.font_custom.",
 });
 
 const fontCustomSetting = declareSetting({
@@ -216,9 +236,9 @@ const fontWeightSetting = declareSetting({
 const codeFontSetting = declareSetting({
   key: "shell.code_font",
   type: oneOf(CODE_FONTS),
-  default: "jetbrains-mono",
+  default: APPEARANCE_DEFAULTS.code_font,
   description:
-    "The font of code, the editor and terminals. `custom` uses the family in shell.code_font_custom. An open terminal keeps its font; new terminals use the new one.",
+    "The font of code, the editor and terminals. `theme` follows the selected theme, with JetBrains Mono as the fallback. `custom` uses the family in shell.code_font_custom. New terminals use the new font.",
 });
 
 const codeFontCustomSetting = declareSetting({
@@ -239,9 +259,9 @@ const codeFontWeightSetting = declareSetting({
 const readingFontSetting = declareSetting({
   key: "shell.reading_font",
   type: oneOf(READING_FONTS),
-  default: "ui",
+  default: APPEARANCE_DEFAULTS.reading_font,
   description:
-    "The font of documents and agent conversations. `ui` follows shell.font, `serif` is the OS serif, `custom` uses the family in shell.reading_font_custom.",
+    "The font of documents and agent conversations. `theme` follows the selected theme, with the UI font as the fallback. `ui` follows shell.font, `serif` uses the OS serif, and `custom` uses the family in shell.reading_font_custom.",
 });
 
 const readingFontCustomSetting = declareSetting({
@@ -655,6 +675,7 @@ export const shellSettings = [
   lightThemeSetting,
   darkThemeSetting,
   accentSetting,
+  linuxGlassSetting,
   fontSetting,
   fontCustomSetting,
   fontWeightSetting,

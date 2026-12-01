@@ -1,14 +1,29 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { Buffer } from "node:buffer";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { appearanceThemesStep } from "./appearance-themes.ts";
 import {
   createIdSource,
   manualClock,
   seededRandom,
 } from "../../../../base/mod.ts";
+import {
+  SETTING_ENTRY_MAX_BYTES,
+  THEME_ENTRY_MAX_BYTES,
+} from "../../../../protocol/config/mod.ts";
+import {
+  appearanceThemeStyleStep,
+  appearanceThemesStep,
+} from "./appearance-themes.ts";
 
 // 이 step은 ids를 쓰지 않지만 DataStep은 deps를 늘 받는다.
 const stepDeps = {
@@ -45,6 +60,73 @@ test("old theme, background and accent move to mode, themes and an accent color,
       }
       assert.deepEqual(JSON.parse(await readFile(path, "utf8")), after);
     }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("theme data migration keeps inherited effects, other data and files outside the themes folder", async () => {
+  const root = await mkdtemp(join(tmpdir(), "lophn-theme-style-"));
+  const folder = join(root, "themes");
+  try {
+    await mkdir(folder);
+    const parent = join(folder, "parent.json");
+    const child = join(folder, "child.json");
+    const outside = join(root, "outside.json");
+    const outsideText = '{"mode":"light","shape":{"shadow":"#123"}}';
+    const parentData = {
+      mode: "light",
+      colors: { "color.border.subtle": "#123456" },
+      shape: {
+        shadow: "#111",
+        glow: { color: "#def", size: 8 },
+        wallpaper: { image: "my wall.jpg" },
+      },
+      other: "",
+    };
+    parentData.other = "x".repeat(
+      SETTING_ENTRY_MAX_BYTES - Buffer.byteLength(JSON.stringify(parentData)),
+    );
+    const childData = {
+      extends: "parent",
+      colors: { "color.border.subtle": "#778899" },
+      shape: { shadow: "#222", elevation: { raised: [] } },
+    };
+    await Promise.all([
+      writeFile(parent, JSON.stringify(parentData)),
+      writeFile(child, JSON.stringify(childData)),
+      writeFile(outside, outsideText),
+    ]);
+    await symlink(outside, join(folder, "linked.json"));
+
+    assert.ok((await appearanceThemeStyleStep.run(root, stepDeps)).ok);
+    const parentText = await readFile(parent, "utf8");
+    assert.ok(Buffer.byteLength(parentText) <= THEME_ENTRY_MAX_BYTES);
+    const parentAfter = JSON.parse(parentText);
+    assert.equal(parentAfter.other, parentData.other);
+    assert.deepEqual(parentAfter.colors, parentData.colors);
+    assert.deepEqual(parentAfter.shape.wallpaper, parentData.shape.wallpaper);
+    assert.deepEqual(parentAfter.shape.elevation.card, [
+      { x: 0, y: 0, blur: 0, spread: 1, color: "#def" },
+      { x: 0, y: 0, blur: 8, spread: 0, color: "#def" },
+    ]);
+    const childText = await readFile(child, "utf8");
+    const childAfter = JSON.parse(childText);
+    assert.deepEqual(childAfter.shape.elevation.raised, []);
+    assert.deepEqual(childAfter.shape.elevation.floating, [
+      { x: 0, y: 4, blur: 16, spread: 0, color: "#222" },
+      { x: 0, y: 0, blur: 0, spread: 1, color: "#778899" },
+      ...parentAfter.shape.elevation.card,
+    ]);
+    assert.equal(await readFile(outside, "utf8"), outsideText);
+    assert.equal(
+      await readFile(join(folder, "linked.json"), "utf8"),
+      outsideText,
+    );
+
+    // The record is written after the file changes, so interrupted runs retry.
+    assert.ok((await appearanceThemeStyleStep.run(root, stepDeps)).ok);
+    assert.equal(await readFile(child, "utf8"), childText);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

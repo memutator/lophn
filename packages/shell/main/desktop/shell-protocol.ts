@@ -1,4 +1,4 @@
-// lophn-shell:// 은 renderer build 출력 폴더의 설치 파일만 내준다. 예외는 core가 준 plugin 글과 theme의 창 바탕 그림이다.
+// lophn-shell:// 은 renderer build 출력 폴더의 설치 파일만 내준다. 예외는 core가 준 plugin 글과 theme 그림이다.
 // path traversal과 폴더 밖 symlink는 거절하고, 모든 응답에 CSP를 붙인다.
 import { lstat, readFile, realpath } from "node:fs/promises";
 import { extname, isAbsolute, join, resolve, sep } from "node:path";
@@ -126,7 +126,7 @@ interface ShellHandlerOptions {
   fs?: FileSystem;
   /** 켜진 plugin의 묶은 ui 글. core가 hash를 본 뒤 내준다. 없거나 null이면 404다. */
   pluginBundle?(input: PluginBundleInput): Promise<string | null>;
-  /** theme의 창 바탕 그림 폴더(`<data root>/themes`). 없으면 그림 주소는 404다. */
+  /** theme의 그림 폴더(`<data root>/themes`). 없으면 그림 주소는 404다. */
   themesDir?: string;
 }
 
@@ -148,6 +148,7 @@ async function wallpaperFile(
   if (type === undefined) return empty(404);
   const file = join(folder, name);
   try {
+    if ((await fs.lstat(folder)).isSymbolicLink()) return empty(404);
     const stat = await fs.lstat(file);
     if (
       stat.isSymbolicLink() ||

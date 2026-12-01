@@ -210,7 +210,10 @@ export function createSettingsStore(options: {
         continue;
       }
       try {
-        if (statSync(`${dir}/${file}`).size > SETTING_ENTRY_MAX_BYTES) {
+        if (
+          statSync(`${dir}/${file}`).size >
+          (folder.maxBytes ?? SETTING_ENTRY_MAX_BYTES)
+        ) {
           unreadable.push({ name, reason: "too_large" });
           continue;
         }
@@ -376,6 +379,7 @@ export function createSettingsStore(options: {
       const refused: SettingRejection[] = [];
       for (const { folder, id, key, change } of entryChanges) {
         if (change.action !== "set") continue;
+        const maxBytes = folder.maxBytes ?? SETTING_ENTRY_MAX_BYTES;
         const blocking = folders
           .get(folder.key)
           ?.unreadable.find((one) => one.name.toLowerCase() === id);
@@ -386,13 +390,13 @@ export function createSettingsStore(options: {
             message: `${folder.folder}/${blocking.name}.json already exists and could not be read (${blocking.reason}); the person must fix or remove that file first`,
           });
         } else if (
-          Buffer.byteLength(JSON.stringify(change.value, null, 2)) >
-          SETTING_ENTRY_MAX_BYTES
+          Buffer.byteLength(JSON.stringify(change.value, null, 2)) + 1 >
+          maxBytes
         ) {
           refused.push({
             key,
             reason: "out_of_range",
-            message: `an entry is at most ${SETTING_ENTRY_MAX_BYTES / 1024} KB`,
+            message: `an entry is at most ${maxBytes / 1024} KB`,
           });
         }
       }

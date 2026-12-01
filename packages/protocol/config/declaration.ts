@@ -6,6 +6,8 @@ export const SETTING_KEY = /^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)+$/;
 export const SETTING_ENTRY_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 // 항목 file 하나의 상한. 넘는 file은 읽지 않고 쓰지 않는다.
 export const SETTING_ENTRY_MAX_BYTES = 256 * 1024;
+// Compact elevation layers can add bytes to a theme already at the former limit.
+export const THEME_ENTRY_MAX_BYTES = SETTING_ENTRY_MAX_BYTES + 1024;
 
 /** 뜻 검사의 결과 한 줄. reject면 값을 쓰지 않고, note면 쓰고 바꾼 쪽에 알린다. */
 export interface SettingIssue {
@@ -71,6 +73,7 @@ export interface SettingDeclaration<S extends z.ZodType = z.ZodType>
 export interface SettingFolderDeclaration<S extends z.ZodType = z.ZodType>
   extends Declared<S> {
   readonly folder: string;
+  readonly maxBytes?: number;
   readonly check?: (
     value: z.output<S>,
     view: SettingsView,

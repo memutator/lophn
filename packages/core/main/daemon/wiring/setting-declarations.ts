@@ -16,7 +16,10 @@ import {
 import { lophnAgentSettings } from "../../../lophn-agent/register.ts";
 import { pluginSettings } from "../../../plugins/settings.ts";
 import type { DataStep } from "../../../storage/migration/mod.ts";
-import { appearanceThemesStep } from "./appearance-themes.ts";
+import {
+  appearanceThemeStyleStep,
+  appearanceThemesStep,
+} from "./appearance-themes.ts";
 import { dropRetiredPolicySettingStep } from "./call-policy-drop.ts";
 import { codingGuiFlagStep } from "./coding-gui-flag.ts";
 import type { WiringFactory } from "./context.ts";
@@ -45,6 +48,7 @@ export const settingDeclarationsWiring: WiringFactory = () => ({
     dropRetiredPolicySettingStep,
     dropRetiredModelAttemptsSettingStep,
     dropRetiredProjectsSettingsStep,
+    appearanceThemeStyleStep,
   ],
   prepare(ctx) {
     ctx.provide("settingDeclarations", [

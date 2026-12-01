@@ -41,6 +41,13 @@ test("shell 설정은 뜻이 틀린 값을 거절한다: 없는 theme, 모드가
       "shell.dark_theme",
     ]);
     assert.deepStrictEqual(set("shell.dark_theme", "tokyo-night").rejected, []);
+    // An existing user id can share the new preset's style name.
+    assert.deepStrictEqual(
+      set("shell.themes.crt", { mode: "dark", name: "My CRT" }).changed,
+      ["shell.themes.crt"],
+    );
+    assert.deepStrictEqual(set("shell.dark_theme", "crt").rejected, []);
+    assert.deepStrictEqual(set("shell.dark_theme", "preset:crt").rejected, []);
 
     const refused: [string, unknown, RegExp][] = [
       ["shell.light_theme", "mine", /no light theme has the id mine/],

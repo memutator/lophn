@@ -80,6 +80,7 @@ test("창 바탕 그림 주소는 themes 폴더 바로 아래의 그림 file만 
     string,
     { link?: boolean; dir?: boolean; size?: number }
   > = {
+    [folder]: { dir: true },
     [join(folder, "my wall.jpg")]: {},
     [join(folder, "big.png")]: { size: 8 * 1024 * 1024 + 1 },
     [join(folder, "linked.png")]: { link: true },
@@ -126,6 +127,9 @@ test("창 바탕 그림 주소는 themes 폴더 바로 아래의 그림 file만 
   ]) {
     assert.equal((await serve(get(path))).status, 404, path);
   }
+  assert.equal(read.length, 1);
+  files[folder] = { link: true, dir: true };
+  assert.equal((await serve(get("/themes/my%20wall.jpg"))).status, 404);
   assert.equal(read.length, 1);
   // themes 폴더를 모르면 그림 주소는 모두 404다.
   const without = createShellHandler({ distDir: "/dist", fs: everything });

@@ -1,5 +1,5 @@
 id: mobile-remote-coding-terminal
-version: 0.23.235
+version: 0.23.238
 title: 폰에서 coding agent의 view를 바로 열고 터미널 기록을 스크롤한다
 modules: [packages/mobile, packages/core/terminals, packages/core/terminal-view, packages/protocol]
 platform_note: none

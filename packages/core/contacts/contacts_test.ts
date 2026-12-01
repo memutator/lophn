@@ -1,0 +1,68 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { ok } from "../../base/mod.ts";
+import type { AgentCard } from "../../protocol/lophn-agent/mod.ts";
+import { CONTACTS_MARK } from "../../protocol/projects/lophn-files.ts";
+import { type ContactsFs, createContacts } from "./mod.ts";
+
+function card(handle: string, runtime = "lophn"): AgentCard {
+  return {
+    handle,
+    name: handle,
+    workspace: null,
+    runtime,
+    modality: { input: ["text"], output: ["text"] },
+    replies: [],
+    diff: { plus: [], minus: [] },
+    notes: [],
+  };
+}
+
+// 사람의 file을 덮거나 같은 내용을 다시 쓰면 곤란하다.
+test("the same cards write the same bytes once, and a contacts file without the mark is left alone", async () => {
+  const files = new Map<string, string>([
+    ["/a/.lophn/contacts.md", "# my own notes\n"],
+  ]);
+  let writes = 0;
+  const fs: ContactsFs = {
+    read: async (path) => files.get(path) ?? null,
+    isDirectory: async (path) => path !== "/gone",
+    mkdir: async () => undefined,
+    write: async (path, text) => {
+      writes += 1;
+      files.set(path, text);
+    },
+    rename: async (from, to) => {
+      files.set(to, files.get(from)!);
+      files.delete(from);
+    },
+  };
+  const project = {
+    kind: "project",
+    id: "prj_01hzzzzzzzzzzzzzzzzzzzzzza",
+  } as const;
+  const logs: string[] = [];
+  const contacts = createContacts({
+    fs,
+    log: (message) => logs.push(message),
+    locations: () => [
+      { path: "/a", workspace: project },
+      { path: "/b", workspace: project },
+      { path: "/gone", workspace: project },
+    ],
+    cards: async () =>
+      ok([card("zed"), card("coding", "claude"), card("lophn"), card("abe")]),
+  });
+
+  await contacts.write();
+  await contacts.write();
+
+  assert.equal(files.get("/a/.lophn/contacts.md"), "# my own notes\n");
+  assert.equal(logs.length, 1);
+  assert.equal(writes, 1);
+  assert.ok(!files.has("/gone/.lophn/contacts.md"));
+  const text = files.get("/b/.lophn/contacts.md")!;
+  assert.equal(text.split("\n")[0], CONTACTS_MARK);
+  const handles = [...text.matchAll(/^## (.+)$/gm)].map((match) => match[1]);
+  assert.deepEqual(handles, ["lophn", "abe", "coding", "zed"]);
+});

@@ -68,7 +68,7 @@ creating ──(git worktree add + env prep 성공)──▶ ready ◀──(rec
 - **`managed` 3중 검증**: 디스크를 지우기 전 반드시 세 조건을 모두 만족해야 한다: (1) ledger의 `provenance === "managed"`, (2) realpath가 현재 또는 생성 시점의 검증된 관리 루트(`managed_root`) 엄격 하위이며 symlink나 `repo_root`가 아님, (3) 대상 `.git` 포인터가 해당 저장소의 `git_common_dir`을 가리킴. 하나라도 어긋나면 `forbidden`(`unsafe_path`)으로 즉시 차단한다.
 - **Hard block / Soft block**:
   - Hard block(우회 불가): `unsafe_path`, `nested_worktree`(하위에 다른 worktree 중첩), `worktree_locked`(git worktree lock 설정됨).
-  - Soft block(명시적 플래그로만 통과): `dirty_worktree`(`force: true`), `active_sessions`(`stop_sessions: true`로 연결된 session/터미널/command 정리 후 진행), teardown command 실패(`allow_failed_teardown: true`, teardown은 삭제 직전 최대 60초 동기 실행).
+  - Soft block(명시적 플래그로만 통과): `dirty_worktree`(`force: true`. lophn이 만든 file은 사람의 변경이 아니라 세지 않는다: 표시가 첫 줄인 연락처 file과 `.lophn-shared` 표시가 든 skill 사본 폴더. 규칙은 protocol의 lophn-files 하나이고 release 준비의 dirty 검사와 같다), `active_sessions`(`stop_sessions: true`로 연결된 session/터미널/command 정리 후 진행), teardown command 실패(`allow_failed_teardown: true`, teardown은 삭제 직전 최대 60초 동기 실행).
 - **브랜치 보존과 CAS 삭제**: 기본은 `delete_branch: false`로 브랜치를 보존한다. `delete_branch: true`일 때도 `created_branch === false`(기존 브랜치)는 `force_delete_branch: true` 없이는 보존(`preserved_branch.reason: "existing_branch"`)하고, 새로 만든 브랜치는 `git branch -d`로 병합 확인 뒤에만 삭제하며 미병합이면 보존(`reason: "unmerged"`)한다. 명시적 `force_delete_branch: true`가 요청된 경우에도 삭제 직전 읽은 OID와 비교하는 CAS `git update-ref -d <ref> <expected_oid>`만 사용해 그 사이 새 커밋이 쌓인 브랜치를 지우지 않는다(불일치 시 `reason: "cas_mismatch"`로 보존).
 
 ### 기동 시 복구(Crash Recovery)

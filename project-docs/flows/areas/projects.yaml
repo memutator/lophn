@@ -3201,7 +3201,7 @@ flows:
     steps:
       - "project 존재와 호출자 scope(agent는 자기 project만)를 확인한다"
       - "list·get은 ledger 레코드와 캐시·실시간 git 상태를 돌려주며 include_external이면 미관리 외부 linked worktree도 싣는다"
-      - "remove_preflight는 소유권·dirty·미추적·미푸시·submodule·활성 session/터미널·teardown 훅을 미리 계산한다"
+      - "remove_preflight는 소유권·dirty·미추적·미푸시·submodule·활성 session/터미널·teardown 훅을 미리 계산한다. lophn이 만든 file(표시가 첫 줄인 .lophn/contacts.md, .lophn-shared 표시 폴더 아래)은 dirty·미추적 수에 세지 않는다"
       - "settings_get은 copy_patterns·setup_command·teardown_command·run_setup을, detect_include는 등록 폴더의 .worktreeinclude를 읽기 전용으로 훑어 후보를 돌려준다"
     outcomes:
       - id: ok
@@ -3469,3 +3469,30 @@ flows:
         observe: [response]
     crosses_process: false
     docs: [architecture/worktree.md]
+
+  # ---- 연락처 file (core) ----
+
+  - id: contacts-write
+    title: "core가 위치마다 .lophn/contacts.md에 그 workspace에서 부를 수 있는 agent를 결정적으로 쓴다"
+    actor: system
+    entries: [system:contacts-write]
+    uses: [route:agents/cards]
+    boundary: [projects]
+    code:
+      - packages/core/main/daemon/wiring/contacts.ts
+      - packages/core/contacts/
+      - packages/protocol/projects/lophn-files.ts
+    steps:
+      - "core가 ready가 된 뒤 한 번 쓰고, StateChanged agents·harness_catalog·plugins·settings(shell.coding_agents)면 전부, projects·worktrees·apps면 걸린 workspace만 300ms 모아 다시 쓴다"
+      - "위치는 active project의 등록 폴더마다, ready worktree의 path, active 앱의 source_path다. 디스크에 없는 위치에는 쓰지 않고, 지운 위치의 file은 지우지 않는다"
+      - "내용은 machine:contacts 자격으로 읽은 agent card다(lophn 먼저, 그다음 handle 순, 시각 없음). 같은 bytes면 쓰지 않고, 쓸 때는 temp에 쓴 뒤 rename한다"
+      - "첫 줄이 lophn 표시가 아닌 같은 이름의 file은 사람의 것이라 덮지 않고 log 한 줄을 남긴다"
+    outcomes:
+      - id: written
+        observe: ["disk:위치의 .lophn/contacts.md"]
+      - id: skipped
+        when: "위치가 없거나, 표시 없는 사람의 contacts.md가 있거나, card 읽기나 쓰기가 실패했다"
+        observe: ["log:contacts"]
+    crosses_process: false
+    risk: [data-loss]
+    docs: [architecture/worktree.md, architecture/package.md]

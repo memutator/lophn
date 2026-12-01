@@ -5,9 +5,11 @@
 import { Buffer } from "node:buffer";
 import { spawn } from "node:child_process";
 import type { Stats } from "node:fs";
-import { realpath, stat } from "node:fs/promises";
+import { readFile, realpath, stat } from "node:fs/promises";
+import { join } from "node:path";
 import { err, ok, type Result } from "../../../../base/mod.ts";
 import { RELEASE_BUNDLE_MAX_BYTES } from "../../../../protocol/apps/releases.ts";
+import { lophnCreatedPaths } from "../../../../protocol/projects/lophn-files.ts";
 
 type ExtractedFile = {
   path: string;
@@ -185,17 +187,28 @@ function parseStatusRecords(output: string): StatusRecord[] {
   return parsed;
 }
 
-// porcelain record의 path만 필요할 때 쓴다.
-
 // commit과 working tree가 다르면 거절이다. tracked 변경은
 // working_tree_changed, untracked(uncommitted) 파일은 uncommitted_file이다.
+// lophn이 만든 file(연락처 file, skill 사본)은 사람의 변경이 아니다. untracked 폴더가 한 줄로 접히면 그 안을 볼 수 없어 `all`로 낱낱이 본다.
 async function rejectDirtyTree(
   git: GitRunner,
   root: string,
 ): Promise<Result<void, ExtractFailure>> {
-  const status = await git.run(["-C", root, "status", "--porcelain", "-z"]);
+  const status = await git.run([
+    "-C",
+    root,
+    "status",
+    "--porcelain",
+    "--untracked-files=all",
+    "-z",
+  ]);
   if (!status.ok) return fail("git_failed");
-  const records = parseStatusRecords(decode(status));
+  const all = parseStatusRecords(decode(status));
+  const lophn = await lophnCreatedPaths(
+    all.map((record) => record.path),
+    async (path) => await readFile(join(root, path), "utf8").catch(() => null),
+  );
+  const records = all.filter((record) => !lophn.has(record.path));
   if (records.length === 0) return ok(undefined);
   const tracked = records.some((record) => record.status !== "??");
   return fail(tracked ? "working_tree_changed" : "uncommitted_file");
@@ -236,5 +249,13 @@ export async function extractCommit(
     if (!blob.ok) return fail("commit_unknown");
     files.push({ path: entry.path, bytes: blob.value });
   }
-  return ok(files);
+  // commit에 든 lophn file(사람이 연락처 file을 commit한 경우)도 bundle에는 넣지 않는다.
+  const text = new Map(
+    files.map((file) => [file.path, new TextDecoder().decode(file.bytes)]),
+  );
+  const lophn = await lophnCreatedPaths(
+    files.map((file) => file.path),
+    async (path) => text.get(path) ?? null,
+  );
+  return ok(files.filter((file) => !lophn.has(file.path)));
 }

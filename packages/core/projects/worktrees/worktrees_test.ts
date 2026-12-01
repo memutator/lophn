@@ -14,6 +14,7 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { createIdSource, ok, seededRandom } from "../../../base/mod.ts";
 import type { Id } from "../../../protocol/base/ids.ts";
+import { CONTACTS_MARK } from "../../../protocol/projects/lophn-files.ts";
 import { DEFAULT_WORKTREE_SETTINGS } from "../../../protocol/projects/worktrees.ts";
 import {
   assertSafeRefName,
@@ -26,6 +27,7 @@ import {
   loadActiveWorktreeRoots,
   loadManagedReadyWorktrees,
   parsePorcelainV2Z,
+  readWorktreeGitStatus,
   redactGitUrlCredentials,
   safeRealpath,
   type StoredWorktreeRow,
@@ -146,6 +148,29 @@ test("parsePorcelainV2Z counts staged, unstaged, untracked, conflicted, ahead/be
   assert.equal(parsed.unstaged_count, 2);
   assert.equal(parsed.conflicted_count, 1);
   assert.equal(parsed.untracked_count, 1);
+});
+
+// lophn이 만든 연락처 file이 지우기 검사를 dirty로 만들면 사람이 매번 force를 눌러야 하고, 사람의 file까지 빼면 변경을 잃는다.
+test("lophn's own files do not make a worktree dirty, a human's untracked file does", async () => {
+  const root = await mkdtemp(join(tmpdir(), "lophn-wt-status-"));
+  try {
+    await mkdir(join(root, ".lophn"));
+    await writeFile(join(root, ".lophn/contacts.md"), `${CONTACTS_MARK}\nx\n`);
+    const status = async (lines: string[]) =>
+      await readWorktreeGitStatus({
+        worktreeId: "wkt_1",
+        worktreePath: root,
+        repoRoot: root,
+        clock: FIXED_CLOCK,
+        git: async () => gitOk(["# branch.head main", ...lines].join("\0")),
+      });
+    assert.equal((await status(["? .lophn/contacts.md"])).dirty, false);
+    const human = await status(["? .lophn/contacts.md", "? notes.txt"]);
+    assert.equal(human.dirty, true);
+    assert.equal(human.untracked_count, 1);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 // 이 규칙이 깨지면 adopted worktree의 파일이나 미병합 브랜치, 관리 루트 밖 디렉터리가 삭제된다.

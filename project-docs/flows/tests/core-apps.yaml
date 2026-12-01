@@ -172,6 +172,10 @@ files:
     covers: [release-prepare:failed-build]
     note: "checkAppSource: 소문자 JSX 요소의 title 속성, useTabHead action의 목록 밖 icon 이름, react-native-svg의 기본 import(이름 import 안내)를 file:line으로 떨어뜨리고, iframe·대문자 component·SVG title 요소·node_modules·SDK 사본·app-ui를 안 쓰는 파일은 통과시킴(release-prepare failed-build의 source 검사 조건). failed-build 판정 하나를 단정"
 
+  - path: packages/core/apps/releases/prepare/git-extract_test.ts
+    covers: [release-prepare:prepared, release-prepare:failed-build]
+    note: "git 실행기를 끼워 commit 추출을 돌림: lophn이 만든 연락처 file과 .lophn-shared 폴더는 dirty 검사에 걸리지 않고 commit에 있어도 뽑은 file에 없음. 사람의 untracked file과 표시 없는 contacts.md는 여전히 uncommitted_file로 막힘"
+
   - path: packages/core/apps/releases/prepare/from-source_test.ts
     covers: [release-prepare:failed-build]
     note: "fixture 앱(tests/support/app/phone, tests/support/app/local)으로 준비를 돌림: 폰 화면 하나만 가진 앱은 phone.js·phone.json·preview를 담고 kit은 prune되어 bundle node_modules에 없음. 선언했는데 phone.tsx가 없음, phone.tsx가 선언에 없음, 한 key에 main.tsx와 phone.tsx는 failed-build 사유로 실패. runs_on에 phone이 있는 앱은 phone/backend.js·backend.json과 migration을 담고, node: import·선언과 다른 handler·SDK 하한 미달이면 failed-build로 실패하며 runs_on 없는 폰 화면 앱은 그대로 준비됨. npm·node·git 자식을 띄움(network 없음)"

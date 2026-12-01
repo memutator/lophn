@@ -17,7 +17,7 @@ flows:
     steps:
       - "core가 부른 쪽이 앱 workspace의 session인지와 범위를 본 뒤, 범위 밖·보관 앱은 not_found, source 없음은 failed-build로 답한다. 이어서 git HEAD commit을 읽는다"
       - "core가 준비 자식을 띄우고 완료를 기다린다(상한 준비 시간 + 60초, 넘으면 취소하고 failed-build)"
-      - "준비 자식이 commit의 파일을 뽑아 화면 build와 선언 추출을 하고, 선언한 icon·skill과 앱 source(소문자 JSX 요소의 title 속성, tab-head action의 목록 밖 icon 이름)를 검사한 뒤 봉인 사본을 만든다. 실패 단계는 build·dependencies·migration이다"
+      - "준비 자식이 commit의 파일을 뽑아(working tree가 commit과 다르면 거절한다. 단 lophn이 만든 file, 곧 표시가 첫 줄인 .lophn/contacts.md와 .lophn-shared 표시 폴더 아래는 사람의 변경으로 세지 않고 bundle에도 담지 않는다) 화면 build와 선언 추출을 하고, 선언한 icon·skill과 앱 source(소문자 JSX 요소의 title 속성, tab-head action의 목록 밖 icon 이름)를 검사한 뒤 봉인 사본을 만든다. 실패 단계는 build·dependencies·migration이다"
       - "화면 dir마다 desktop 화면(main.tsx)은 main.js로, 폰 화면(phone.tsx)은 폰이 돌릴 phone.js·manifest phone.json과 desktop preview(index.html·preview.js)로 짓는다. 선언의 phone 화면과 phone.tsx를 양쪽으로 맞춰 보고, 폰 화면이 있으면 build 뒤 devDependencies(kit과 그 peer)를 npm prune으로 뺀 node_modules를 담는다. 선언의 runs_on에 phone이 있으면 SDK 하한(cap-store 2.0.0, cap-tool 2.2.0)을, sync가 표를 보내면(폰 밖) cap-store 2.0.0 하나를 선언의 sdk_dependencies로 보고, 화면 build 뒤 prune 앞에 폰 backend를 신뢰된 child(phone-backend/main.ts)가 묶는다(phone/backend.js·backend.js.map·backend.json). 묶기가 node 내장·폰 entry 없는 SDK·staging 밖 import를 거절하고, 빈 vm context에 실어 등록한 handler가 선언과 같은지 본다. 결과 file은 bundle의 phone/에 담기고 file 수·byte 상한이 센다"
       - "core가 봉인 사본을 preview 자리에 띄워 선언과 등록된 handler가 맞는지 본다(실패면 failed-handlers)"
       - "core가 선언과 manifest를 모아 release.record를 machine 자격으로 부른다(invalid_input이면 failed-release, 그 밖의 오류는 그대로 낸다)"
@@ -917,7 +917,7 @@ flows:
       - "그 앱 workspace의 agent session만 받는다. 아니면 forbidden이다"
       - "이름이 @me/로 시작하는지 본다. 아니면 invalid_input이다"
       - "source 폴더의 HEAD commit을 읽는다. source 연결이 없으면 invalid_input, HEAD를 못 읽으면 unavailable이다"
-      - "commit의 tracked·untracked 변경이 없는지, symlink나 밖을 가리키는 경로가 없는지 본다. 어긋나면 invalid_input이다. git이 커밋 내용을 뽑지 못하면 unavailable이다"
+      - "commit의 tracked·untracked 변경이 없는지, symlink나 밖을 가리키는 경로가 없는지 본다(lophn이 만든 file, 곧 표시가 첫 줄인 .lophn/contacts.md와 .lophn-shared 표시 폴더 아래는 변경으로 세지 않고 뽑은 file에서도 뺀다). 어긋나면 invalid_input이다. git이 커밋 내용을 뽑지 못하면 unavailable이다"
       - "package 폴더의 파일을 뽑아 이름과 판이 맞는지, 내부 @lophn/cap-* 의존과 기대는 @me 판(catalog에서 정확한 판을 찾는다, 한 단계)이 요구하는 permission을 낸 permission이 덮는지 본다"
       - "bundle과 안내(Purpose·API·Examples)를 blob으로 준비하고 package.register_version을 machine 자격으로 부른다. blob 준비는 I/O worker를 거친다"
       - "설치 사본을 data root의 sdk/@me 아래에 쓴다. 같은 byte면 그대로 둔다. 쓰기가 실패하면 unavailable로 답하지만 판은 이미 등록돼 남는다. 다음 기동이나 같은 내용의 재시도가 사본을 채운다"

@@ -1,5 +1,5 @@
 id: ui-command-schema-fails-turn
-version: 0.23.225
+version: 0.23.226
 title: A2UI 화면 명령이 agent 응답을 중단시키는 오류를 고친다
 platform_note: ui-surfaces
 modules: [packages/protocol, packages/cli, packages/core/lophn-agent, packages/core/main]

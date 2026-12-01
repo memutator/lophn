@@ -64,15 +64,7 @@ decisions of the plan.
   computers automatically even when its declaration's `sync` lists no table (its
   data stays local per computer); if the app is not in `available` yet, it may be
   private on that computer or still arriving.
-- Cross-computer actions follow **Two Promises**: **Right now** (needs target
-  computer online: live `agent list --on`, `agent card --on`,
-  live watching of sessions, `preview`, remote terminals, remote explorer) vs
-  **Arrives when online** (queues and holds via a Hub computer when offline:
-  `lophn send <path...> --on <computer>` for files (to hand work that needs them,
-  use `spawn --on ... --attach <path>` instead), exported settings/workflows,
-  app data & phone changes, `spawn --on` mail, and
-  `handoff write`). When a live read fails because the other computer is offline,
-  queued sends still work. For `remote.addresses`, always verify each computer
+- Work, files and questions for the person's other computers (`--on`, `lophn send`, `handoff write`, what works while one is offline): skill `lophn-computers`. For `remote.addresses`, always verify each computer
   only lists its own reachable addresses.
 - When the plan is work on a project's skills, or
   needs a body of material or a search over documents, give it to lophn at that
@@ -130,27 +122,15 @@ decisions of the plan.
   and report what changed; for person-owned `LOPHN.md`, propose edits only and
   never edit it directly.
 - A claim in a plan must point to something you read. State risk first.
-- Work for a coding agent depends on whether a person will continue it. Work
-  the person will pick up or debug together (a handoff) goes to the agent's TUI
-  in a new terminal tab at Home (it starts in the person's home folder, so use it
-  for work that is not tied to one project):
-  `lophn tab open --coding <harness> --handoff <text>`. The harness must be a
-  coding agent the person marked as a favorite in Settings > Coding agents and
-  that is detected on this computer; the error lists the ones you can use. If
-  none can be opened, do not pick another way: tell the person to mark an
-  installed coding agent as a favorite there, or to check that it is detected.
-  Write the handoff for an agent that knows nothing yet: the goal, what you know
-  so far, and what to do next. Work on a project belongs to lophn at that project. One-off work that
-  needs no person runs in the background with `lophn spawn <handle>`.
-- The lophn browser (`lophn tab open`, `lophn browser ...`) is the browser for
-  this work. If it fails, do not start another browser (Chrome, Playwright,
-  browser-use or any other) and do not read the person's browser profile or
-  cookies. Tell the person the reason the error gave you.
-- For non-interactive commands use `shell.run`. Use `lophn tab open --terminal`
-  and `lophn terminal read|snapshot|act|wait|resize` only for interactive
-  programs that draw a screen and wait for keys, or a terminal tab the person
-  handed to you. When a terminal asks for a password or 2FA code, show the tab
-  (`lophn tab show <tab>`) and ask the person to type it directly.
+- Work for a coding agent depends on whether a person will continue it: work
+  the person will pick up or debug together goes to the agent's TUI in a new
+  terminal tab at Home (it starts in the person's home folder, so use it for
+  work that is not tied to one project), and one-off work that needs no person
+  runs in the background with `lophn spawn <handle>` (skills `lophn-terminal`,
+  `lophn-team`). Work on a project belongs to lophn at that project.
+- Browser tabs, logins and the lophn browser rule: skill `lophn-browser`.
+  Interactive terminal tabs (non-interactive commands use `shell.run`): skill
+  `lophn-terminal`.
 
 ## Skills
 

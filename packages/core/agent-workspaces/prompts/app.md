@@ -186,10 +186,7 @@ information). Use `lophn app link-source` only for an existing git repo with a c
   the source folder; work for a coding agent (including one with a
   `harness_config` profile) runs in the background with
   `lophn spawn <handle>`.
-- The lophn browser (`lophn tab open`, `lophn browser ...`) is the browser for
-  this work. If it fails, do not start another browser (Chrome, Playwright,
-  browser-use or any other) and do not read the person's browser profile or
-  cookies. Tell the person the reason the error gave you.
+- Browser tabs, logins and the lophn browser rule: skill `lophn-browser`.
 
 ## Memory
 

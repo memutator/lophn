@@ -4,7 +4,6 @@ import { t } from "@lophn/i18n";
 import { adapterOf } from "../../../../../protocol/coding-agent/harness-adapter.ts";
 import {
   type HarnessDeployment,
-  INITIAL_HARNESS_SKILLS,
   sameHarnessDeployment,
 } from "../../../../../protocol/lophn-agent/skill-settings.ts";
 import type { DeployableList } from "../../../workspace/agents/views.ts";
@@ -14,7 +13,7 @@ import {
   type HarnessAccount,
 } from "./harness-accounts.ts";
 
-/** lophn 내장 skill 하나(앞 task 전에는 두 초기 skill의 설명이 없다). */
+/** lophn 내장 skill 하나. */
 export interface LophnSkillChoice {
   readonly skill: string;
   readonly description: string;
@@ -31,12 +30,8 @@ export function skillChoices(
   lophn: readonly LophnSkillChoice[] | null,
   apps: DeployableList | null,
 ): SkillChoice[] {
-  const names = new Set([
-    ...INITIAL_HARNESS_SKILLS,
-    ...(lophn ?? []).map((one) => one.skill),
-  ]);
   return [
-    ...[...names].map((skill) => ({
+    ...(lophn ?? []).map(({ skill }) => ({
       id: `lophn/${skill}`,
       source: { kind: "lophn", skill } as const,
       label: `lophn: ${skill}`,

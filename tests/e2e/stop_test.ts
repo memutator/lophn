@@ -18,14 +18,15 @@ import {
   turnRead,
   workspaceSessionRead,
 } from "../../packages/protocol/lophn-agent/mod.ts";
+import { CONTACTS_PATH } from "../../packages/protocol/projects/lophn-files.ts";
 import {
   connectFakeProvider,
-  openProject,
+  decide,
   openLophnSession,
+  openProject,
   say,
   stopTurn,
   turnsOf,
-  decide,
   until,
   waitPermission,
   waitTurnEnd,
@@ -117,8 +118,13 @@ test("사람이 멈추면 진행 중인 model 요청이 끊기고 응답의 tool
     });
     const { tool_calls } = await core.call(toolCallList, { turn: ended.id });
     assert.deepStrictEqual(tool_calls, []);
-    // disk: 쓰기가 일어나지 않았다.
-    assert.deepStrictEqual(await filesUnder(proj), []);
+    // disk: 쓰기가 일어나지 않았다. lophn이 project 폴더마다 쓰는 연락처 file은 tool의 쓰기가 아니다.
+    assert.deepStrictEqual(
+      (await filesUnder(proj)).filter(
+        (file) => file !== `${proj}/${CONTACTS_PATH}`,
+      ),
+      [],
+    );
   } finally {
     await core?.kill().catch(() => {});
     await fake.close();

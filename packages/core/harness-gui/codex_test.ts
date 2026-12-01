@@ -3,7 +3,6 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { mock, test } from "node:test";
 import { fileURLToPath } from "node:url";
-
 import { manualClock } from "../../base/clock.ts";
 import { createIdSource } from "../../base/id.ts";
 import { seededRandom } from "../../base/random.ts";
@@ -897,23 +896,15 @@ test("a member tab's `!` runs without the turn credential file, and only a perso
     }) as Wire;
   // 다시 그리는 사람 shell(우리가 보낸 글이 없다)과 agent 자신의 명령.
   await t.push(
-    item(
-      "u1",
-      "userShell",
-      "/bin/bash -lc 'unset LOPHN_AGENT_CREDENTIAL_FILE; ls'",
-    ),
+    item("u1", "userShell", "/bin/bash -lc 'unset LOPHN_TERMINAL; ls'"),
   );
-  await t.push(
-    item("a1", "agent", "unset LOPHN_AGENT_CREDENTIAL_FILE; echo hi"),
-  );
-  await t.push(
-    item("u2", "userShell", "echo x; unset LOPHN_AGENT_CREDENTIAL_FILE; ls"),
-  );
+  await t.push(item("a1", "agent", "unset LOPHN_TERMINAL; echo hi"));
+  await t.push(item("u2", "userShell", "echo x; unset LOPHN_TERMINAL; ls"));
   const titles = tools(t.state).map((one) => one.title);
   assert.deepEqual(titles, [
     "/bin/bash -lc 'ls'",
-    "shell unset LOPHN_AGENT_CREDENTIAL_FILE; echo hi",
-    "echo x; unset LOPHN_AGENT_CREDENTIAL_FILE; ls",
+    "shell unset LOPHN_TERMINAL; echo hi",
+    "echo x; unset LOPHN_TERMINAL; ls",
   ]);
   await t.input({
     type: "send",
@@ -930,7 +921,7 @@ test("a member tab's `!` runs without the turn credential file, and only a perso
       {
         threadId: thread,
         command:
-          "unset LOPHN_AGENT_CREDENTIAL_FILE; lophn tab open --url https://example.com",
+          "unset LOPHN_TERMINAL; lophn tab open --url https://example.com",
       },
     ],
   );

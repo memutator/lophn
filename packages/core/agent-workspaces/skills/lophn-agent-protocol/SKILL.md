@@ -1,6 +1,6 @@
 ---
 name: lophn-agent-protocol
-description: Use when lophn runs you as one of its agents (LOPHN_AGENT_CREDENTIAL_FILE is set in your shell, or your input has a lophn-call tag) and you need to answer a call, hand work to another agent, return a result, ask a question, wait, or find who you can reach.
+description: Use when lophn runs you as one of its agents (you run in a lophn terminal tab or a lophn background run, or your input has a lophn-call tag) and you need to answer a call, hand work to another agent, return a result, ask a question, wait, or find who you can reach.
 ---
 
 # lophn agent protocol
@@ -11,9 +11,9 @@ The base under every team and workflow: one call is one piece of work. A sender 
 
 The commands here are `lophn <group> <command>` lines; `lophn help` and `lophn <command> --help` have the full usage. A coding agent runs them in its shell. A lophn agent runs the same line with the `lophn` tool (`--input '<json>'` works there, `--input-file` does not: the tool reads no files).
 
-A coding agent is one of lophn's agents when `LOPHN_AGENT_CREDENTIAL_FILE` is set in its shell. lophn writes the current turn's credential to that file while a turn runs and removes it when the turn ends, so the `lophn` commands work during a turn and answer `unauthorized` between turns. Do not read or copy the file; the `lophn` command reads it. It works for that turn only.
+A coding agent is one of lophn's agents by where it runs, not by a credential file. Your shell carries the place marker lophn put there: `LOPHN_TERMINAL` in a lophn terminal tab, `LOPHN_SESSION_ID` in a background run. The `lophn` command sends that marker to core. While a turn of your conversation runs there, core runs the command as you (that conversation's agent, for that turn only), so the call commands work. Outside a turn (a person typed `lophn` in the tab's shell, or your turn has ended) the command is the person's.
 
-If `LOPHN_AGENT_CREDENTIAL_FILE` is not set (a person's own terminal, or a TUI lophn did not start), you have no credential: `spawn`, `message`, `resume`, `session`, `agent` and the other call commands fail with `unauthorized`, and you receive no calls. Only `tab`, `preview`, `browser`, `terminal` and `ui` work, with a person's token. Say so to the person instead of working around it.
+If you have no lophn place (a person's own terminal outside lophn, or a TUI that reports no turn: a harness without turn hooks), you are not one of lophn's agents: `spawn`, `message`, `resume`, `session`, `agent` and the other call commands fail with `forbidden`, and you receive no calls. Only `tab`, `preview`, `browser`, `terminal` and `ui` work, with the person's authority. Say so to the person instead of working around it.
 
 ## Messages you receive
 

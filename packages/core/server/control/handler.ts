@@ -1,6 +1,8 @@
 import { err, type LophnError, ok, type Result } from "../../../base/mod.ts";
-import type { ConfirmationHandleRegister } from "../../../protocol/base/mod.ts";
-import type { Route } from "../../../protocol/base/mod.ts";
+import type {
+  ConfirmationHandleRegister,
+  Route,
+} from "../../../protocol/base/mod.ts";
 import {
   controlRequestSchema,
   type ControlClient,
@@ -19,9 +21,10 @@ export type ControlReply = { response: unknown; after?: () => void };
 // handle을 등록하는 길은 이 handler에도, route에도, worker message에도 없다.
 export type ControlDeps = {
   identify(): Promise<Result<ControlIdentify>>;
-  // user credential을 발급하고 ledger에 적는다. shell capability는 여기서 붙이지 않는다.
+  // user credential을 발급하고 ledger에 적는다. `place`가 turn 중인 harness의 자리면 그 agent 자격도 낸다. shell capability는 여기서 붙이지 않는다.
   connect(
     client: ControlClient,
+    place?: string,
   ): Promise<Result<Omit<ControlConnect, "shell_capability">>>;
   capabilities: ShellCapabilities;
   // capability를 확인한 뒤에만 부른다.
@@ -114,7 +117,10 @@ export async function handleControlLine(
     if (identified.value.state !== "ready") {
       return failure("unavailable", "core가 준비되지 않았다");
     }
-    const connected = await deps.connect(request.value.client);
+    const connected = await deps.connect(
+      request.value.client,
+      request.value.place,
+    );
     if (!connected.ok) return reply(connected);
     // capability는 이 길에서만, shell 요청에만 붙는다. connect가 다른 값을 실어 와도 여기서 버린다.
     return reply(
@@ -122,6 +128,9 @@ export async function handleControlLine(
         user_token: connected.value.user_token,
         api_url: connected.value.api_url,
         core_epoch: connected.value.core_epoch,
+        ...(connected.value.agent_token === undefined
+          ? {}
+          : { agent_token: connected.value.agent_token }),
         ...(request.value.client === "shell"
           ? { shell_capability: deps.capabilities.issue() }
           : {}),

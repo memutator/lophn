@@ -24,7 +24,6 @@ import {
   updateWithoutToolBodies,
   withoutToolBodies,
 } from "../../protocol/acp/mod.ts";
-import { AGENT_CREDENTIAL_FILE_ENV } from "../../protocol/coding-agent/credential-env.ts";
 import { parseGuiLaunchArgs } from "../../protocol/coding-agent/harness-process.ts";
 import { terminalGuiPayloadSchema } from "../../protocol/coding-agent/terminal-hook.ts";
 import { TERMINAL_ENV_NAME } from "../../protocol/lophn-agent/session-tag.ts";
@@ -97,15 +96,11 @@ export type TabGuiDeps = {
     write(path: string, data: Uint8Array): Promise<void>;
     read(path: string): Promise<Uint8Array | null>;
   };
-  /**
-   * 팀원이 되는 탭(project 터미널)이면 그 CLI가 `lophn`을 부를 turn 자격 file(없으면 null)과 launch 설정이고,
-   * 아니면 null이다. CLI의 env에는 file 경로만 넣는다.
-   */
+  /** 팀원이 되는 탭(project 터미널)이면 그 launch 설정이고, 아니면 null이다. */
   member?(
     terminalRef: string,
     harness: GuiHarness,
   ): {
-    credentialFile: string | null;
     launch?: HarnessLaunchConfig;
   } | null;
   /** 그 탭이 쓰는 Claude Code·Codex 계정의 폴더 env(탭을 열 때 정했다). 사람의 기본 로그인이면 빈 env다. */
@@ -302,8 +297,6 @@ export function createTabGui(deps: TabGuiDeps): TabGui {
     harness: GuiHarness,
     cwd: string,
   ): AcpLaunchTerminal {
-    const credential =
-      deps.member?.(terminalRef, harness)?.credentialFile ?? null;
     return {
       id: terminalRef,
       cwd,
@@ -313,9 +306,6 @@ export function createTabGui(deps: TabGuiDeps): TabGui {
         ...deps.terminals.hookEnv(terminalRef),
         ...deps.accountEnv?.(terminalRef),
         [TERMINAL_ENV_NAME]: terminalRef,
-        ...(credential === null
-          ? {}
-          : { [AGENT_CREDENTIAL_FILE_ENV]: credential }),
       },
       state: () => deps.terminals.tui(terminalRef)?.state ?? "shell",
       sessionId: () => deps.terminals.tui(terminalRef)?.session ?? null,

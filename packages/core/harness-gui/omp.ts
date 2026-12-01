@@ -47,7 +47,7 @@ import type {
 import {
   PERSON_SHELL_PREFIX,
   withoutPersonShell,
-} from "../../protocol/coding-agent/credential-env.ts";
+} from "../../protocol/lophn-agent/person-shell.ts";
 import {
   type ContentBlock,
   IMAGE_NOTE,

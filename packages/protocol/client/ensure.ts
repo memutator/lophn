@@ -45,6 +45,8 @@ export type EnsureDeps = {
 
 export type EnsureOptions = {
   client: ControlClient;
+  // CLI의 자리 표지. turn 중인 harness의 자리면 connect 결과에 agent 자격이 실린다.
+  place?: string;
   // root package.json의 판. identify가 알린 판과 다르면 core를 한 번 갈아 띄운다.
   productVersion: string;
   // 끝난 뒤(Quit·`Stop lophn`)에 core를 새로 띄우거나 갈아 띄우지 않게 한다. 띄운 core의 ready 기다림은 끊지 않는다.
@@ -55,6 +57,8 @@ export type EnsuredCore = {
   api_url: string;
   core_epoch: string;
   user_token: string;
+  // `place`가 turn 중인 harness의 자리일 때만 있다.
+  agent_token?: string;
   // `client: shell`일 때만 있다. 받은 main 메모리에만 둔다.
   shell_capability?: string;
 };
@@ -139,7 +143,11 @@ async function connectReady(
   deps: EnsureDeps,
   options: EnsureOptions,
 ): Promise<Result<EnsuredCore, EnsureFailure>> {
-  const connected = await controlConnect(requestDeps(deps), options.client);
+  const connected = await controlConnect(
+    requestDeps(deps),
+    options.client,
+    options.place,
+  );
   if (!connected.ok) return connected;
   const value = connected.value;
   // capability는 shell connect에서만 나온다. 반대 방향도 계약 위반이다.
@@ -157,6 +165,9 @@ async function connectReady(
     api_url: value.api_url,
     core_epoch: value.core_epoch,
     user_token: value.user_token,
+    ...(value.agent_token === undefined
+      ? {}
+      : { agent_token: value.agent_token }),
     ...(value.shell_capability === undefined
       ? {}
       : { shell_capability: value.shell_capability }),

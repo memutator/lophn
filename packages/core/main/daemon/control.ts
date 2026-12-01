@@ -62,6 +62,8 @@ export type ControlReady = {
   routes: readonly Route[];
   events: readonly string[];
   runtime: Pick<CoreRuntime, "record" | "confirmation">;
+  // CLI가 알린 자리(탭 `trm_`, 기록 `ses_`)가 turn 중인 harness면 그 turn의 agent 자격, 아니면 null.
+  agentToken(place: string): Promise<Result<string | null>>;
   capabilities: ShellCapabilities;
   diagnostic(diagnostic: Diagnostic): Promise<void>;
   shutdown(): void;
@@ -132,6 +134,7 @@ export async function createCoreControl(
 
   async function connect(
     client: ControlClient,
+    place?: string,
   ): Promise<Result<Omit<ControlConnect, "shell_capability">>> {
     if (state !== "ready" || attached === undefined) {
       return err({ code: "unavailable", message: "core가 준비되지 않았다" });
@@ -153,10 +156,16 @@ export async function createCoreControl(
     if (!current.ok) return current;
     const recorded = await attached.runtime.record(current.value);
     if (!recorded.ok) return recorded;
+    const agent =
+      client === "cli" && place !== undefined
+        ? await attached.agentToken(place)
+        : ok(null);
+    if (!agent.ok) return agent;
     return ok({
       user_token: issued.value.token,
       api_url: attached.apiUrl,
       core_epoch: attached.coreEpoch,
+      ...(agent.value === null ? {} : { agent_token: agent.value }),
     });
   }
 

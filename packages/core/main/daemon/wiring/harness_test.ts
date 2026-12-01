@@ -246,22 +246,32 @@ test("background session next/start works, and hold.open conflicts and kicks evi
   }
 });
 
-test("a member turn's credential is scoped to that session and its project", async () => {
+test("a member in a turn gets an agent credential scoped to that session and its project, and a member out of a turn gets none", async () => {
   const kit = await setup();
   try {
-    const issued = await kit.members.credential(PROJECT_MEMBER);
-    assert.ok(issued.ok);
-    const context = await kit.registry.authenticate(issued.value.token);
+    // turn 중이 아니면 자리에서 온 호출은 사람이다.
+    const idle = await kit.members.agent(PROJECT_MEMBER);
+    assert.ok(idle.ok && idle.value === null);
+    const turn = kit.members.personTurn(PROJECT_MEMBER);
+    const issued = await kit.members.agent(PROJECT_MEMBER);
+    assert.ok(issued.ok && issued.value !== null);
+    const context = await kit.registry.authenticate(issued.value);
     assert.ok(context.ok);
+    assert.equal(context.value.actor, `agent:${PROJECT_MEMBER}`);
     assert.equal(context.value.conditions.session, PROJECT_MEMBER);
     assert.equal(context.value.conditions.project, PROJECT);
-    assert.equal(context.value.conditions.turn, issued.value.turn);
+    assert.equal(context.value.conditions.turn, turn);
     assert.ok(
       !kit.registry.authorize(context.value, callReply.name, {
         session: BACKGROUND,
-        turn: issued.value.turn,
+        turn,
       }).ok,
     );
+    // turn이 끝나면 자격도 끝나고 다시 사람이다.
+    kit.members.end(turn);
+    assert.equal((await kit.registry.authenticate(issued.value)).ok, false);
+    const after = await kit.members.agent(PROJECT_MEMBER);
+    assert.ok(after.ok && after.value === null);
   } finally {
     kit.cleanup();
   }

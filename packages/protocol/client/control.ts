@@ -74,8 +74,13 @@ export function controlIdentify(
 export function controlConnect(
   deps: ControlRequestDeps,
   client: ControlClient,
+  place?: string,
 ): Promise<Result<ControlConnect>> {
-  return call(deps, { type: "connect", client }, controlConnectSchema);
+  return call(
+    deps,
+    { type: "connect", client, ...(place === undefined ? {} : { place }) },
+    controlConnectSchema,
+  );
 }
 
 export function controlStop(deps: ControlRequestDeps): Promise<Result<null>> {

@@ -70,7 +70,7 @@ import type {
   AcpTask,
   AcpUpdate,
 } from "../../protocol/acp/state.ts";
-import { PERSON_SHELL_ENV } from "../../protocol/coding-agent/credential-env.ts";
+import { PERSON_SHELL_ENV } from "../../protocol/lophn-agent/person-shell.ts";
 import { promptTitleLine } from "../../protocol/coding-agent/prompt-title.ts";
 import {
   type ContentBlock,

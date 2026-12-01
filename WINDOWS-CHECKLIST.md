@@ -260,10 +260,11 @@ ID:
 - [ ] 지정 계정으로 팀원 탭과 탭 없는 실행을 연다. 탭·plugin·core를 각각 닫고 닫힌 쪽의 CLI process tree가 남지 않는지 본다.
 - [ ] CLI가 PATH에 없을 때와 찾았지만 실행에 실패할 때 다른 이유가 표시된다.
 
-# TUI 대화의 lophn 자격 (계획 agent-protocol)
+# TUI 대화의 lophn 자리 (계획 agent-protocol)
 
-지금 Windows 탭에는 TUI 자격 env를 싣지 않는다(막음). 아래를 PowerShell 7과 5.1에서 각각 확인한 뒤 막음(`packages/core/main/daemon/wiring/terminal-agents.ts`의 win32 판정)을 푼다.
+harness가 부른 `lophn`은 자격 file이 아니라 탭 표지 `LOPHN_TERMINAL`(자리)로 누구인지 안다. Windows에도 막음은 없다. 아래를 PowerShell 7과 5.1에서 각각 확인한다.
 
-- [ ] 탭 shell에서 직접 친 `lophn session list`·`lophn tab open --url …`이 사람 자격으로 돈다(turn 중에도, turn 사이에도). CLI가 `lophn.cmd`(cmd.exe)를 거쳐도 부모의 부모가 탭 shell로 가려진다.
-- [ ] 같은 탭에서 `claude`(TUI)를 켜고 turn 중에 그 Claude가 `lophn session list`를 부르면 agent 자격으로 돈다. turn이 끝나면 그 자격이 끝난다.
-- [ ] `lophn` 명령 하나에 드는 시간이 막음 전보다 눈에 띄게 늘지 않는다.
+- [ ] 탭 shell에서 `$env:LOPHN_TERMINAL`이 `trm_…`이고 `LOPHN_AGENT_CREDENTIAL_FILE`·`LOPHN_SHELL_PID`는 없다.
+- [ ] 탭 shell에서 직접 친 `lophn session list`·`lophn tab open --url …`이 사람 자격으로 돈다(turn이 도는 중이 아닐 때). CLI가 `lophn.cmd`(cmd.exe)를 거쳐도 같다.
+- [ ] 같은 탭에서 `claude`(TUI)를 켜고 turn 중에 그 Claude가 `lophn session list`를 부르면 그 대화의 agent 자격으로 돈다. turn이 끝나면 다시 사람 자격이다.
+- [ ] `lophn` 명령 하나에 드는 시간이 눈에 띄게 늘지 않는다.

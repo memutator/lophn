@@ -56,7 +56,7 @@ core: (앱, key)마다 마지막 값 하나와 받은 시각. memory뿐
 
 - 밖에서 폰 앱으로 오는 지시 넷(알림 누름, 위젯 누름, 아이콘 누름, 사람이나 다른 앱이 친 `lophn://` URL)이 `OpenTarget` 하나와 해석 함수 하나를 지난다. 모양은 넷이다: `session`(컴퓨터와 session), `app`(컴퓨터, 앱, 화면 선택), `inbox`(컴퓨터), `widget_bind`(놓인 위젯 id, configure 여부. 컴퓨터를 이름 짓지 않는다).
 - 알림은 push 메시지의 `data`로, 나머지는 URL로 온다: `lophn://open?host=<컴퓨터 key>&kind=session&session=…|app&app=…[&screen=…]|inbox`와 `lophn://widget/bind?id=<n>[&from=configure]`. 해석 함수는 lophn이 만든 모양이 아니거나(다른 앱의 알림, 빠진 칸, 모르는 kind, 틀린 URL), `host`가 이 폰이 pairing하지 않은 컴퓨터면 아무것도 열지 않는다. 앱이 컴퓨터 목록을 읽기 전에 온 지시는 목록이 읽힐 때까지 기다린다. 열 수 없는 것을 버리므로 나중에 그 컴퓨터를 pairing해도 그때 열리지 않는다.
-- 터미널 coding agent의 알림(`term:`으로 시작하는 session)은 폰이 열 수 없는 대화여서 알림 쪽에서 Inbox로 바꾼다. 알림만 그런 session을 가리키므로 이 규칙은 해석 함수 밖에 있다. 목록에 없는 session은 8초를 기다린 뒤 Inbox를 연다.
+- 터미널 coding agent의 알림(탭 `trm_`을 가리키는 것)은 폰이 열 수 없는 대화여서 알림 쪽에서 Inbox로 바꾼다. 알림만 그런 session을 가리키므로 이 규칙은 해석 함수 밖에 있다. 목록에 없는 session은 8초를 기다린 뒤 Inbox를 연다.
 - 앱이 떠 있는 채 온 URL은 listener가 받고, 꺼져 있다가 시작한 앱은 시작 때의 URL이나 마지막 알림 응답으로 받는다. 어느 쪽이든 같은 해석 함수 하나를 지난다.
 
 ## 지키는 것

@@ -460,10 +460,6 @@ files:
     covers: [data-steps-apply:applied, opencode-go-merge:merged]
     note: OpenCode Go 옛 provider 셋을 하나로 합치고 선택·켠 model·agent 정의·적은 정보를 남는 provider로 옮긴다
 
-  - path: packages/core/main/daemon/wiring/extension-tools_test.ts
-    covers: []
-    note: "harness turn 자격 발급과 해제"
-
   - path: packages/core/main/daemon/wiring/harness-credential_test.ts
     covers: [harness-background-turn:completed]
     note: harness turn 자격이 자기 session·turn에만 닿고 turn 끝에 멈춘다. user 자격의 call.reply 발급 거절은 outcome이 없다
@@ -950,20 +946,20 @@ files:
     note: "core 쪽 GUI handle. lophn-gui 요청은 그 key의 터미널에만 handle을 연다(모르는 key, 상대 경로 cwd, id에 쓸 수 없는 글자는 무시). GUI 전환은 창 없이 GUI로 남고, TUI를 끄지 못하면 handle을 닫아 failed이며 PTY에 아무것도 치지 않는다. 내는 snapshot·갱신에는 tool 본문이 없고 본문 read는 그 tool의 것만 준다. 그림은 그 터미널의 임시 폴더 바로 아래에만 쓰이고 읽힌다"
 
   - path: packages/core/terminal-agents/member_test.ts
-    covers: [gui-member-call:turn-credential, gui-member-call:delivered, gui-member-call:replied, gui-member-call:fails-back, gui-member-call:waits, gui-member-call:tab-opened, gui-member-call:tab-closed]
-    note: "GUI 탭 팀원의 turn 자격은 그 turn 동안만 0700 폴더의 0600 file에 있고 turn이 끝나거나 터미널이 끝나면 file이 지워지고 자격이 거절된다(늦게 온 자격도). 다음 turn은 다른 자격이다. 사람 글이 turn을 기다리는 동안 call은 넣지 않고, call의 답은 그 입력을 가져간 turn의 마지막 글뿐이다. 멈추거나 실패하거나 turn이 열리지 않은 call은 보낸 쪽에 실패로 돌아간다. 기록이 TUI로 보이는 탭에 묶였으면 그 기록의 call은 둘째 탭을 열지 않고 줄에 남았다가 탭이 GUI가 되면 전달된다"
+    covers: [gui-member-call:turn-running, gui-member-call:delivered, gui-member-call:replied, gui-member-call:fails-back, gui-member-call:waits, gui-member-call:tab-opened, gui-member-call:tab-closed]
+    note: "GUI 탭 팀원의 agent 자격은 그 turn 동안만 있고 turn이 끝나거나 터미널이 끝나면 거절된다. 다음 turn은 다른 자격이다. 사람 글이 turn을 기다리는 동안 call은 넣지 않고, call의 답은 그 입력을 가져간 turn의 마지막 글뿐이다. 멈추거나 실패하거나 turn이 열리지 않은 call은 보낸 쪽에 실패로 돌아간다. 기록이 TUI로 보이는 탭에 묶였으면 그 기록의 call은 둘째 탭을 열지 않고 줄에 남았다가 탭이 GUI가 되면 전달된다"
 
   - path: packages/core/terminal-agents/tab-records_test.ts
     covers: [terminal-tab-record:adopted, terminal-tab-record:chained, terminal-tab-record:rebound, terminal-tab-record:refused]
     note: "탭에서 harness id가 바뀌면 `/clear`와 까닭을 모르는 것은 새 기록(옛 기록은 그대로)이고 fork·resume은 같은 기록의 사슬이며 이미 있는 대화의 id면 탭을 그 기록에 다시 묶는다. 다른 탭이 쥔 기록과 다른 폴더의 기록은 쥐지 않고, core가 탭을 위해 예약한 기록의 사슬에는 첫 id가 이어진다"
 
-  - path: packages/core/terminal-agents/tui-turns_test.ts
-    covers: [tui-turn-credential:credential, tui-turn-credential:skipped]
-    note: "hook이 TUI turn 시작을 알리면 탭의 자격 file에 그 탭의 기록으로 낸 자격이 쓰이고 turn이 끝나면 file이 지워지고 자격이 끝난다. 기록이 turn 뒤에 묶이면 그때 쓴다. GUI handle이 있는 탭은 쓰지 않는다"
+  - path: packages/core/terminal-agents/place_test.ts
+    covers: [place-agent:agent, place-agent:person]
+    note: "탭에 묶인 기록은 TUI turn이 도는 동안만 그 탭 자리의 agent다(turn이 끝나면 다시 사람). 기록이 turn 뒤에 묶이면 그때 열리고 다른 기록으로 바뀌면 옮긴다. GUI handle이 있는 탭은 TUI hook이 건드리지 않고, 탭도 기록도 아닌 자리는 사람이다. background 실행의 기록 자리는 그 기록의 turn 상태를 따른다"
 
   - path: packages/core/main/daemon/wiring/harness_test.ts
-    covers: [harness-background-turn:completed, harness-tui-open:conflict, gui-member-call:turn-credential, coding-session-forget:archived, coding-session-forget:forbidden]
-    note: "harness wiring을 임시 ledger로 세운다. background session의 next·start와 TUI hold 충돌·유휴 background handle evict, 팀원 turn 자격의 session·project 범위, 사람만 coding session 기록을 보관함, worktree 프로필 팀원의 고정을 본다"
+    covers: [harness-background-turn:completed, harness-tui-open:conflict, gui-member-call:turn-running, place-agent:agent, place-agent:person, coding-session-forget:archived, coding-session-forget:forbidden]
+    note: "harness wiring을 임시 ledger로 세운다. background session의 next·start와 TUI hold 충돌·유휴 background handle evict, turn 중인 팀원만 agent 자격을 받고(없으면 사람) 그 자격의 session·project 범위와 turn 끝의 폐기, 사람만 coding session 기록을 보관함, worktree 프로필 팀원의 고정을 본다"
 
   - path: packages/core/harness-registry/registry_test.ts
     covers: [plugin-harness-terminal:registered, plugin-harness-terminal:refused]
@@ -975,7 +971,7 @@ files:
 
   - path: packages/core/terminal-agents/background_test.ts
     covers: [harness-background-turn:completed, harness-background-turn:configuration-unavailable, harness-background-turn:stopped-by-core, harness-background-turn:target-unavailable]
-    note: "background harness 실행기 단위 테스트. credential file 쓰기·지우기, text·harness_tool ledger 기록, cli_session 바인딩, passive catalog warming, idle linger 닫기, 승인·질문 자동 거절, deny 미지원 adapter 거절, hold 건너뛰기·유휴 evict, 사람 Stop과 core 종료 정리를 본다"
+    note: "background harness 실행기 단위 테스트. turn 중 표시와 풀기, text·harness_tool ledger 기록, cli_session 바인딩, passive catalog warming, idle linger 닫기, 승인·질문 자동 거절, deny 미지원 adapter 거절, hold 건너뛰기·유휴 evict, 사람 Stop과 core 종료 정리를 본다"
 
   - path: packages/core/agent-sessions/agent-sessions_test.ts
     covers: [harness-adopt-session:adopted, harness-link-session:linked, harness-link-session:conflict, terminal-agent-identity:saved]

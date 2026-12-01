@@ -1,9 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { after, test } from "node:test";
-
+import { test } from "node:test";
 // 제품 판은 root package.json 하나다. identify가 알리는 판도 같다.
 import productPackage from "../../package.json" with { type: "json" };
 import { err, ok, type Result } from "../base/mod.ts";
@@ -95,7 +91,8 @@ test("lophn hook <harness> lophn-gui -- <args...> rejects invalid resume id with
 
 type ControlPlan = {
   identify?: { apiUrl: string | null };
-  connect?: { token: string; apiUrl: string } | "reject";
+  // `agent`는 자리를 알리면 core가 함께 주는 agent 자격이다(그 자리가 turn 중일 때).
+  connect?: { token: string; apiUrl: string; agent?: string } | "reject";
   stop?: "ok" | "missing";
 };
 
@@ -104,8 +101,10 @@ type FetchPlan = { status: number; body: unknown };
 function fakeControl(plan: ControlPlan): {
   dial: ControlDial;
   calls: string[];
+  places: (string | undefined)[];
 } {
   const calls: string[] = [];
+  const places: (string | undefined)[] = [];
   const reply = (value: unknown): Result<string> =>
     ok(JSON.stringify({ ok: true, value }));
   const failure = (code: string, message: string): Result<string> =>
@@ -113,7 +112,11 @@ function fakeControl(plan: ControlPlan): {
   const missing = (): Result<string> =>
     err({ code: "unavailable", message: "no core" });
   const dial: ControlDial = async (line) => {
-    const request = JSON.parse(line) as { type: string; client?: string };
+    const request = JSON.parse(line) as {
+      type: string;
+      client?: string;
+      place?: string;
+    };
     calls.push(
       request.type === "connect" ? `connect:${request.client}` : request.type,
     );
@@ -130,10 +133,14 @@ function fakeControl(plan: ControlPlan): {
     if (request.type === "connect") {
       if (plan.connect === undefined) return missing();
       if (plan.connect === "reject") return failure("conflict", "rejected");
+      places.push(request.place);
       return reply({
         user_token: plan.connect.token,
         api_url: plan.connect.apiUrl,
         core_epoch: "epoch-1",
+        ...(request.place !== undefined && plan.connect.agent !== undefined
+          ? { agent_token: plan.connect.agent }
+          : {}),
       });
     }
     if (request.type === "stop") {
@@ -141,7 +148,7 @@ function fakeControl(plan: ControlPlan): {
     }
     return missing();
   };
-  return { dial, calls };
+  return { dial, calls, places };
 }
 
 type FetchCall = {
@@ -173,10 +180,9 @@ function fakeFetch(plan: FetchPlan): { fetch: RpcFetch; calls: FetchCall[] } {
 const HOME = "/fake-home";
 const USER_TOKEN = "user-token-secret";
 const AGENT_TOKEN = "agent-token-secret";
-const AGENT_CREDENTIAL_DIR = mkdtempSync(join(tmpdir(), "lophn-cli-cred-"));
-const AGENT_CREDENTIAL_FILE = join(AGENT_CREDENTIAL_DIR, "cred");
-writeFileSync(AGENT_CREDENTIAL_FILE, AGENT_TOKEN, "utf8");
-after(() => rmSync(AGENT_CREDENTIAL_DIR, { recursive: true, force: true }));
+// harness agent의 자리: 탭 표지와 background 실행의 기록.
+const TAB = { LOPHN_TERMINAL: "trm_00000000000000000000000001" };
+const BACKGROUND = { LOPHN_SESSION_ID: "ses_00000000000000000000000001" };
 const RUN_ID = "run_00000000000000000000000000";
 const CORE_A = "http://127.0.0.1:51001";
 const CORE_B = "http://127.0.0.1:51002";
@@ -222,6 +228,8 @@ type Case = {
     calls: string[];
     url?: string;
     authorization?: string;
+    // connect 요청에 실린 자리.
+    place?: string;
     // 출력에 있으면 안 되는 값과, 그 자리에 남아야 하는 표시.
     secret?: string;
     // fetch 결과에 이 값이 되비쳐지면 [redacted]가 남는다.
@@ -231,14 +239,18 @@ type Case = {
 
 const cases: readonly Case[] = [
   {
-    name: "agent 자격은 identify가 알린 core에만 그 자격으로 보낸다",
+    name: "turn 중인 탭 자리의 호출은 connect가 준 agent 자격으로만 core를 부른다",
     argv: ["run", "show", RUN_ID],
-    env: { LOPHN_AGENT_CREDENTIAL_FILE: AGENT_CREDENTIAL_FILE },
-    control: { identify: { apiUrl: CORE_A } },
+    env: TAB,
+    control: {
+      identify: { apiUrl: CORE_A },
+      connect: { token: USER_TOKEN, apiUrl: CORE_A, agent: AGENT_TOKEN },
+    },
     fetch: { status: 200, body: runReply(`echo ${AGENT_TOKEN}`) },
     expect: {
       exit: 0,
-      calls: ["identify"],
+      calls: ["identify", "connect:cli"],
+      place: TAB.LOPHN_TERMINAL,
       url: `${CORE_A}/runs/read`,
       authorization: `Bearer ${AGENT_TOKEN}`,
       secret: AGENT_TOKEN,
@@ -246,50 +258,79 @@ const cases: readonly Case[] = [
     },
   },
   {
-    name: "agent 자격의 명시 주소가 같은 core면 그 이름으로 부른다",
+    name: "turn 중이 아닌 탭 자리의 호출은 사람 자격으로 부른다",
     argv: ["run", "show", RUN_ID],
-    env: {
-      LOPHN_AGENT_CREDENTIAL_FILE: AGENT_CREDENTIAL_FILE,
-      LOPHN_DAEMON_URL: "http://localhost:51001",
+    env: TAB,
+    control: {
+      identify: { apiUrl: CORE_A },
+      connect: { token: USER_TOKEN, apiUrl: CORE_A },
     },
-    control: { identify: { apiUrl: CORE_A } },
     fetch: { status: 200, body: runReply("done") },
     expect: {
       exit: 0,
-      calls: ["identify"],
-      url: "http://localhost:51001/runs/read",
+      calls: ["identify", "connect:cli"],
+      place: TAB.LOPHN_TERMINAL,
+      url: `${CORE_A}/runs/read`,
+      authorization: `Bearer ${USER_TOKEN}`,
+    },
+  },
+  {
+    name: "background 실행의 기록 자리도 같은 길로 agent 자격을 받는다",
+    argv: ["run", "show", RUN_ID],
+    env: BACKGROUND,
+    control: {
+      identify: { apiUrl: CORE_A },
+      connect: { token: USER_TOKEN, apiUrl: CORE_A, agent: AGENT_TOKEN },
+    },
+    fetch: { status: 200, body: runReply("done") },
+    expect: {
+      exit: 0,
+      calls: ["identify", "connect:cli"],
+      place: BACKGROUND.LOPHN_SESSION_ID,
+      url: `${CORE_A}/runs/read`,
       authorization: `Bearer ${AGENT_TOKEN}`,
     },
   },
   {
-    name: "agent 자격의 명시 주소가 다른 core면 자격을 보내지 않는다",
+    name: "자리를 알리지 않은 호출은 사람이다",
     argv: ["run", "show", RUN_ID],
-    env: {
-      LOPHN_AGENT_CREDENTIAL_FILE: AGENT_CREDENTIAL_FILE,
-      LOPHN_DAEMON_URL: CORE_B,
+    control: {
+      identify: { apiUrl: CORE_A },
+      connect: { token: USER_TOKEN, apiUrl: CORE_A, agent: AGENT_TOKEN },
     },
-    control: { identify: { apiUrl: CORE_A } },
+    fetch: { status: 200, body: runReply("done") },
+    expect: {
+      exit: 0,
+      calls: ["identify", "connect:cli"],
+      url: `${CORE_A}/runs/read`,
+      authorization: `Bearer ${USER_TOKEN}`,
+    },
+  },
+  {
+    name: "agent 자격의 명시 주소가 다른 core면 자격을 받지도 보내지도 않는다",
+    argv: ["run", "show", RUN_ID],
+    env: { ...TAB, LOPHN_DAEMON_URL: CORE_B },
+    control: {
+      identify: { apiUrl: CORE_A },
+      connect: { token: USER_TOKEN, apiUrl: CORE_A, agent: AGENT_TOKEN },
+    },
     expect: { exit: 5, calls: ["identify"], secret: AGENT_TOKEN },
   },
   {
-    name: "core가 없으면 agent 자격으로 user connect를 하지 않는다",
+    name: "agent 자격이 거절돼도 user 자격으로 다시 부르지 않는다",
     argv: ["run", "show", RUN_ID],
-    env: { LOPHN_AGENT_CREDENTIAL_FILE: AGENT_CREDENTIAL_FILE },
-    control: {},
-    expect: { exit: 5, calls: ["identify"], secret: AGENT_TOKEN },
-  },
-  {
-    name: "agent 자격이 거절돼도 user 자격을 받지 않는다",
-    argv: ["run", "show", RUN_ID],
-    env: { LOPHN_AGENT_CREDENTIAL_FILE: AGENT_CREDENTIAL_FILE },
-    control: { identify: { apiUrl: CORE_A } },
+    env: TAB,
+    control: {
+      identify: { apiUrl: CORE_A },
+      connect: { token: USER_TOKEN, apiUrl: CORE_A, agent: AGENT_TOKEN },
+    },
     fetch: {
       status: 401,
       body: { error: { code: "unauthorized", message: `bad ${AGENT_TOKEN}` } },
     },
     expect: {
       exit: 3,
-      calls: ["identify"],
+      calls: ["identify", "connect:cli"],
       url: `${CORE_A}/runs/read`,
       authorization: `Bearer ${AGENT_TOKEN}`,
       secret: AGENT_TOKEN,
@@ -352,11 +393,24 @@ const cases: readonly Case[] = [
     expect: { exit: 5, calls: ["stop"] },
   },
   {
-    name: "core stop은 agent 문맥에서 forbidden이다",
+    name: "core stop은 turn 중인 harness 자리에서 forbidden이고 멈추지 않는다",
     argv: ["core", "stop"],
-    env: { LOPHN_AGENT_CREDENTIAL_FILE: AGENT_CREDENTIAL_FILE },
-    control: { stop: "ok" },
-    expect: { exit: 3, calls: [], secret: AGENT_TOKEN },
+    env: TAB,
+    control: {
+      connect: { token: USER_TOKEN, apiUrl: CORE_A, agent: AGENT_TOKEN },
+      stop: "ok",
+    },
+    expect: { exit: 3, calls: ["connect:cli"], secret: AGENT_TOKEN },
+  },
+  {
+    name: "core stop은 turn 중이 아닌 탭 자리에서는 사람처럼 멈춘다",
+    argv: ["core", "stop"],
+    env: TAB,
+    control: {
+      connect: { token: USER_TOKEN, apiUrl: CORE_A },
+      stop: "ok",
+    },
+    expect: { exit: 0, calls: ["connect:cli", "stop"] },
   },
   {
     name: "core help는 core를 띄우지 않는다",
@@ -389,6 +443,9 @@ for (const item of cases) {
     const printed = stdout.text() + stderr.text();
     assert.deepStrictEqual(code, item.expect.exit);
     assert.deepStrictEqual(control.calls, item.expect.calls);
+    if (item.expect.place !== undefined) {
+      assert.deepStrictEqual(control.places, [item.expect.place]);
+    }
     assert.deepStrictEqual(spawned, []);
     if (item.expect.url === undefined) {
       assert.deepStrictEqual(fetcher.calls, []);
@@ -477,7 +534,7 @@ async function runOn(
 ): Promise<{ code: number; calls: string[]; printed: string }> {
   const control = fakeControl({
     identify: { apiUrl: CORE_A },
-    connect: { token: USER_TOKEN, apiUrl: CORE_A },
+    connect: { token: USER_TOKEN, apiUrl: CORE_A, agent: AGENT_TOKEN },
   });
   const stdout = sink();
   const stderr = sink();
@@ -593,7 +650,7 @@ test("agent 자격의 spawn --on은 a2a/spawn_remote로 가고, 다른 명령의
   const CALL = "cal_00000000000000000000000001";
   const send = ["spawn", "reviewer", "--body", "look", "--on", "laptop"];
   const sent = { call: CALL, session: "ses_00000000000000000000000001" };
-  const agent = { LOPHN_AGENT_CREDENTIAL_FILE: AGENT_CREDENTIAL_FILE };
+  const agent = TAB;
 
   // machines/call을 거치지 않은 요청은 body에 resource·method가 없어 그 key로 답한다.
   const direct = machineFetch({ "undefined/undefined": sent });
@@ -688,9 +745,7 @@ test("lophn send와 lophn settings export의 --on은 machines/call이 아니라 
   const agentSend = await runOn(
     ["send", "a.txt", "--on", "VM"],
     agentSendFetch.fetch,
-    {
-      LOPHN_AGENT_CREDENTIAL_FILE: AGENT_CREDENTIAL_FILE,
-    },
+    TAB,
   );
   assert.deepStrictEqual(agentSend.code, 0, agentSend.printed);
   assert.deepStrictEqual(

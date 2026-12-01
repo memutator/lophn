@@ -3,7 +3,6 @@ import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { mock, test } from "node:test";
 import { fileURLToPath } from "node:url";
-
 import { manualClock } from "../../base/clock.ts";
 import { createIdSource } from "../../base/id.ts";
 import { seededRandom } from "../../base/random.ts";
@@ -467,7 +466,7 @@ test("!lophn in a member tab runs without the turn credential file and shows wha
   const bash = omp.sent.find((body) => body.type === "bash");
   assert.equal(
     bash?.command,
-    "unset LOPHN_AGENT_CREDENTIAL_FILE; lophn tab open --url https://example.com",
+    "unset LOPHN_TERMINAL; lophn tab open --url https://example.com",
   );
   assert.equal(
     tools(omp.state)[0]?.body?.input,

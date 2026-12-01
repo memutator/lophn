@@ -1,5 +1,5 @@
-// binary가 core에 붙는 한 길이다. agent turn 자격이 있으면 그 자격으로만 부르고,
-// 없으면 공용 ensure로 core를 띄우거나 붙어 user 자격을 받는다.
+// binary가 core에 붙는 한 길이다. 공용 ensure로 core를 띄우거나 붙어 user 자격을 받고, 부른 자리(탭 표지·기록)를 함께 알린다.
+// 그 자리가 turn 중인 harness면 core가 agent 자격도 주고, 그 자격으로만 부른다.
 import {
   err,
   ok,
@@ -28,16 +28,14 @@ import {
   sameCoreAddress,
 } from "./client/daemon.ts";
 import { cliDial, spawnDetachedCore } from "./client/node.ts";
-import {
-  agentCredential,
-  inAgentShell,
-  type ReadCredentialFile,
-} from "./client/token.ts";
+import { inAgentShell, placeOf } from "./client/place.ts";
 
 export type CliConnection = {
   core: CommandCore;
-  // 출력에서 지울 자격이다. agent turn 자격이면 그것이고, 아니면 ensure가 받은 user token이다.
+  // 출력에서 지울 자격이다. agent 자격이면 그것이고, 아니면 user token이다.
   token: string;
+  // 부른 자리가 turn 중인 harness라 agent로 붙었다.
+  agent: boolean;
 };
 
 type CliIo = {
@@ -53,15 +51,9 @@ type CliIo = {
   // 시험·다른 입구가 끼우는 IO. 없으면 node adapter를 쓴다.
   dial?: ControlDial;
   spawnDetached?: SpawnDetached;
-  readCredential?: ReadCredentialFile;
-  // turn 자격 file을 기다리는 한도. core는 turn이 열린 바로 뒤에 file을 쓰므로 turn 첫 명령이 그보다 먼저 올 수 있다.
-  credentialWaitMs?: number;
   // `running`이면 사람 명령도 이미 떠 있는 core에만 붙고 띄우지 않는다(`harness install`의 계정 폴더 맞추기).
   start?: "ensure" | "running";
 };
-
-const CREDENTIAL_WAIT_MS = 2_000;
-const CREDENTIAL_POLL_MS = 100;
 
 const TIMER: EnsureTimer = {
   setTimeout: (callback, ms) => setTimeout(callback, ms),
@@ -162,19 +154,17 @@ async function joinRunning(
   return ok({ apiUrl: explicit?.url ?? apiUrl });
 }
 
-// agent turn 자격은 그것을 낸 core에만 쓴다. 자격 발급(connect)도, core 시작도 하지 않는다.
-async function joinAsAgent(
+function connectionOf(
   request: CliIo,
-  io: Io,
-  agent: string,
-  explicit: DaemonAddress | undefined,
-): Promise<Result<CliConnection, LophnError>> {
-  const joined = await joinRunning(io, explicit);
-  if (!joined.ok) return joined;
-  return ok({
-    core: clientAt(joined.value.apiUrl, agent, request.fetch),
-    token: agent,
-  });
+  apiUrl: string,
+  connected: { user_token: string; agent_token?: string },
+): CliConnection {
+  const token = connected.agent_token ?? connected.user_token;
+  return {
+    core: clientAt(apiUrl, token, request.fetch),
+    token,
+    agent: connected.agent_token !== undefined,
+  };
 }
 
 // 명시 주소가 있거나 띄우지 말라고 했으면 서 있는 core에 붙기만 한다. 자격은 같은 core의 connect로 받는다.
@@ -182,25 +172,20 @@ async function joinAtAddress(
   request: CliIo,
   io: Io,
   explicit: DaemonAddress | undefined,
+  place: string | undefined,
 ): Promise<Result<CliConnection, LophnError>> {
   const joined = await joinRunning(io, explicit);
   if (!joined.ok) return joined;
-  const connected = await controlConnect({ dial: io.dial }, "cli");
+  const connected = await controlConnect({ dial: io.dial }, "cli", place);
   if (!connected.ok) return connected;
-  return ok({
-    core: clientAt(
-      joined.value.apiUrl,
-      connected.value.user_token,
-      request.fetch,
-    ),
-    token: connected.value.user_token,
-  });
+  return ok(connectionOf(request, joined.value.apiUrl, connected.value));
 }
 
-// 사람의 명령은 ensure 뒤에 부른다. core가 없으면 띄우고, 판이 다르면 한 번 갈아 띄운다.
+// 명령은 ensure 뒤에 부른다. core가 없으면 띄우고, 판이 다르면 한 번 갈아 띄운다.
 async function ensureAndJoin(
   request: CliIo,
   io: Io,
+  place: string | undefined,
 ): Promise<Result<CliConnection, LophnError>> {
   const ensured = await ensureCore(
     {
@@ -209,17 +194,14 @@ async function ensureAndJoin(
       clock: systemClock,
       timer: TIMER,
     },
-    { client: "cli", productVersion: request.productVersion },
+    {
+      client: "cli",
+      productVersion: request.productVersion,
+      ...(place === undefined ? {} : { place }),
+    },
   );
   if (!ensured.ok) return err(ensured.error);
-  return ok({
-    core: clientAt(
-      ensured.value.api_url,
-      ensured.value.user_token,
-      request.fetch,
-    ),
-    token: ensured.value.user_token,
-  });
+  return ok(connectionOf(request, ensured.value.api_url, ensured.value));
 }
 
 export async function openConnection(
@@ -229,7 +211,7 @@ export async function openConnection(
     env: request.env.get(LOPHN_DAEMON_URL),
   });
   if (!explicit.ok) return explicit;
-  // 자격 없는 agent shell에서 사람 자격을 받거나 core를 새로 띄우지 않는다.
+  // agent shell에서 사람 자격을 받거나 core를 새로 띄우지 않는다.
   if (inAgentShell(request.env)) {
     return err({
       code: "forbidden",
@@ -239,52 +221,35 @@ export async function openConnection(
   }
   const io = ioOf(request);
   if (!io.ok) return io;
-  let agent = agentCredential(request.env, request.readCredential);
-  const deadline =
-    systemClock.nowMs() + (request.credentialWaitMs ?? CREDENTIAL_WAIT_MS);
-  while (agent?.token === null && systemClock.nowMs() < deadline) {
-    await new Promise<void>((resolve) =>
-      TIMER.setTimeout(resolve, CREDENTIAL_POLL_MS),
-    );
-    agent = agentCredential(request.env, request.readCredential);
-  }
-  if (agent !== undefined) {
-    // turn 밖의 GUI 탭 CLI다. 사람 자격으로 바꾸지 않는다.
-    if (agent.token === null) {
-      return err({
-        code: "unauthorized",
-        message:
-          "lophn commands run as this session's agent only during a lophn turn, and no turn is open now.",
-      });
-    }
-    return joinAsAgent(request, io.value, agent.token, explicit.value);
-  }
+  const place = placeOf(request.env);
   if (explicit.value !== undefined || request.start === "running") {
-    return joinAtAddress(request, io.value, explicit.value);
+    return joinAtAddress(request, io.value, explicit.value, place);
   }
-  return ensureAndJoin(request, io.value);
+  return ensureAndJoin(request, io.value, place);
 }
 
-// `lophn core stop`. core를 띄우지 않고 control에 stop만 보낸다. agent turn 자격으로는 core를 멈출 수 없다.
+// `lophn core stop`. core를 띄우지 않고 control에 stop만 보낸다. turn 중인 agent는 core를 멈출 수 없다.
 export async function stopCore(request: {
   env: { get(name: string): string | undefined };
   dataRoot: string | undefined;
   platform: OsPlatform;
   dial?: ControlDial;
-  readCredential?: ReadCredentialFile;
 }): Promise<Result<null, LophnError>> {
-  if (
-    agentCredential(request.env, request.readCredential) !== undefined ||
-    inAgentShell(request.env)
-  ) {
-    return err({
-      code: "forbidden",
-      message: "agent 자격으로는 core를 멈출 수 없다",
-    });
-  }
+  const forbidden = err({
+    code: "forbidden" as const,
+    message: "an agent cannot stop core",
+  });
+  if (inAgentShell(request.env)) return forbidden;
   const dataRoot = dataRootOf(request);
   if (!dataRoot.ok) return dataRoot;
   const dial = dialOf({ ...request, dataRoot: dataRoot.value });
   if (!dial.ok) return dial;
+  const place = placeOf(request.env);
+  if (place !== undefined) {
+    const connected = await controlConnect({ dial: dial.value }, "cli", place);
+    if (connected.ok && connected.value.agent_token !== undefined) {
+      return forbidden;
+    }
+  }
   return controlStop({ dial: dial.value });
 }

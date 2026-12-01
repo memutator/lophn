@@ -1,11 +1,12 @@
 // 터미널의 GUI 탭(harness-gui)을 lophn 팀원 session으로 잇는다. 탭(터미널) 하나가 팀원 하나다.
 // - 묶기: 탭이 어느 기록(session)을 쥐는지는 `TabRecords`가 정한다(TUI hook과 GUI handle이 같은 길이다). 여기는 그 기록에 탭이 묶이면
-//   그 기록의 팀원이 되어 입력을 받고 turn 자격을 낸다. 묶음은 core 메모리이고 터미널이 끝나면 푼다(session은 남는다).
+//   그 기록의 팀원이 되어 입력을 받고 turn 상태를 알린다. 묶음은 core 메모리이고 터미널이 끝나면 푼다(session은 남는다).
 // - 받기: 그 팀원의 harness queue에 입력이 있고 탭의 turn이 쉬고 줄 선 것도 turn을 기다리는 메시지도 없을 때만 하나를 꺼내 ledger
 //   turn을 열고 ACP `send`로 넣는다. ledger turn은 그 입력의 message id를 가져간 ACP turn에만 묶는다(먼저 열린 사람 turn이 아니다).
 //   입력 하나가 turn 하나다. restart 탭이 TUI를 보이는 동안은 handle이 없어 입력이 기다린다.
-// - 자격: 묶인 탭의 turn마다(사람이 친 turn도) 그 turn의 자격을 credential file에 쓰고 turn이 끝나면 지운다. 넣은 입력의 turn은 ledger
-//   turn의 자격이고, 사람이 친 turn은 ledger turn 없이 자격만 낸다(사람이 친 글은 ledger에 옮기지 않는다).
+// - turn 상태: 묶인 탭의 turn마다(사람이 친 turn도) 그 기록이 지금 turn 중이라고 `HarnessMembers`에 알리고 turn이 끝나면 푼다. 탭에서
+//   `lophn`을 부르면 core가 이 상태로 agent인지 사람인지 가른다. 넣은 입력의 turn은 ledger turn이고, 사람이 친 turn은 ledger turn 없이
+//   id만 둔다(사람이 친 글은 ledger에 옮기지 않는다).
 // - 답: 넣은 입력이 call이고 turn이 끝나면 그 turn의 마지막 agent 글을 ledger turn에 남기고 turn을 닫는다. 답은 core의 자동 답
 //   (turn-result wiring)이 보낸다. 답 글 없이 끝나면
 //   (멈춤, 실패, 탭·handle 닫힘, 한도 안에 turn이 열리지 않음) result call을 보낸 쪽에 실패(receiver_ended)로 돌려준다.
@@ -29,7 +30,6 @@ import { renderTag } from "../../protocol/lophn-agent/input-tags.ts";
 import type { AuthenticatedContext } from "../../protocol/server/mod.ts";
 import type { WorkflowOrigin } from "../../protocol/workflows/values.ts";
 import type { PluginHooks } from "../plugins/hooks/mod.ts";
-import type { CredentialFiles } from "./credential-file.ts";
 import type { TabHandle } from "./gui.ts";
 import type { TabRecords } from "./tab-records.ts";
 
@@ -91,12 +91,13 @@ export type HarnessMembers = {
   /** 그 팀원 queue의 맨 앞(꺼내지 않는다). 없거나 그 session이 입력을 받지 않으면 null. */
   next(session: string): Promise<MemberInput | null>;
   /** 그 입력을 꺼내 ledger turn을 연다. */
-  start(
-    session: string,
-    message: string,
-  ): Promise<Result<{ turn: string; token: string }>>;
-  /** ledger turn 없이 그 session의 turn 자격만 낸다(사람이 탭에서 친 turn). */
-  credential(session: string): Promise<Result<{ turn: string; token: string }>>;
+  start(session: string, message: string): Promise<Result<{ turn: string }>>;
+  /** 그 session이 지금 이 ledger turn 중이다. `end`가 풀 때까지 그 자리에서 부른 `lophn`은 agent다. */
+  running(session: string, turn: string): void;
+  /** ledger turn 없이 그 session의 turn을 연다(사람이 탭에서 친 turn). turn id를 돌려준다. */
+  personTurn(session: string): string;
+  /** 그 session이 turn 중이면 그 turn의 agent 자격, 아니면 null. */
+  agent(session: string): Promise<Result<string | null>>;
   /** ledger turn에 글이나 `harness_tool` 조각 하나를 남긴다. */
   record(
     session: string,
@@ -156,7 +157,7 @@ export type HarnessMembers = {
   holding?(session: string): boolean;
   /** 그 팀원 queue를 비우고 그 안의 call을 실패로 돌려준다(탭을 열지 못했다). */
   failQueued(session: string): Promise<Result<void>>;
-  /** 그 turn의 자격을 끝낸다. */
+  /** 그 turn이 끝났다. 그 turn의 agent 자격도 끝난다. */
   end(turn: string): void;
   /** 팀원 queue에 입력이 들어왔다. */
   onQueued(listener: (session: string) => void): () => void;
@@ -206,8 +207,8 @@ type Turn = {
   input: MemberInput | null;
   // plugin hook(`turn.starting`)이 보내는 글 끝에 붙이라고 한 글.
   append?: string;
-  // 낸 자격(turn id와 token). 아직 못 냈으면 null.
-  credential: { turn: string; token: string } | null;
+  // turn id. 사람이 친 turn은 아직 못 열었으면 null.
+  turnId: string | null;
   // 이 입력을 가져간 ACP turn. 아직 모르면 null.
   acp: string | null;
   // 사람 메시지가 연 turn이 이 입력을 가져갔다. 그 turn의 글은 답이 아니다.
@@ -229,8 +230,6 @@ type Member = {
   // 넣은 입력의 turn과 사람이 친 turn. 넣은 입력은 사람 turn 뒤에 줄 설 수 있어 둘을 따로 든다.
   injected: Turn | null;
   typed: Turn | null;
-  // credential file에 지금 든 자격의 turn.
-  file: Turn | null;
   delivering: boolean;
   // 끝난 ledger turn을 닫는 중이다. 닫기 전에 다음 입력의 turn을 열지 않는다.
   finishing: number;
@@ -257,7 +256,6 @@ export type GuiMembers = ReturnType<typeof createGuiMembers>;
 
 export function createGuiMembers(deps: {
   members(): HarnessMembers | null;
-  files: CredentialFiles | null;
   /** 탭 ↔ 기록의 묶음. 탭이 묶이는 기록이 이 탭의 팀원이다. */
   records: TabRecords;
   /** 팀원이 되는 탭이면 그 project id(`prj_…`이나 Home의 `home`), 아니면 null. */
@@ -499,16 +497,9 @@ export function createGuiMembers(deps: {
     );
   }
 
-  function writeFile(member: Member, turn: Turn) {
-    if (turn.credential === null) return;
-    deps.files?.write(member.terminal, turn.credential.token);
-    member.file = turn;
-  }
-
-  function clearFile(member: Member, turn: Turn) {
-    if (member.file !== turn) return;
-    deps.files?.remove(member.terminal);
-    member.file = null;
+  function setRunning(member: Member, turn: Turn) {
+    if (turn.turnId === null || member.session === null) return;
+    deps.members()?.running(member.session, turn.turnId);
   }
 
   // 탭이 쥐는 기록이 정해졌거나 바뀌었다. 그 기록의 팀원이 된다.
@@ -579,7 +570,7 @@ export function createGuiMembers(deps: {
         member.ready = {
           ledger: started.value.turn,
           input,
-          credential: started.value,
+          turnId: started.value.turn,
           acp: null,
           foreign: false,
           cancel: null,
@@ -667,30 +658,17 @@ export function createGuiMembers(deps: {
     const typed = member.typed;
     if (typed !== null && typed.acp === acp) {
       member.typed = null;
-      clearFile(member, typed);
-      if (typed.credential !== null) {
-        deps.members()?.end(typed.credential.turn);
-      }
+      if (typed.turnId !== null) deps.members()?.end(typed.turnId);
     }
-    writeFile(member, turn);
+    setRunning(member, turn);
   }
 
-  // 사람이 탭에서 친 turn. ledger turn 없이 자격만 낸다.
-  async function personTurn(member: Member, turn: Turn) {
+  // 사람이 탭에서 친 turn. ledger turn 없이 turn id만 둔다.
+  function personTurn(member: Member, turn: Turn) {
     const members = deps.members();
     if (members === null || member.session === null) return;
     members.personTurnStarted?.(member.session);
-    const issued = await members.credential(member.session);
-    if (!issued.ok) {
-      deps.log(`gui member: no credential: ${issued.error.message}`);
-      return;
-    }
-    if (member.typed !== turn) {
-      members.end(issued.value.turn);
-      return;
-    }
-    turn.credential = issued.value;
-    writeFile(member, turn);
+    turn.turnId = members.personTurn(member.session);
   }
 
   function endTyped(
@@ -701,9 +679,8 @@ export function createGuiMembers(deps: {
   ) {
     if (member.typed === turn) member.typed = null;
     member.touched = true;
-    clearFile(member, turn);
     const members = deps.members();
-    if (turn.credential !== null) members?.end(turn.credential.turn);
+    if (turn.turnId !== null) members?.end(turn.turnId);
     if (member.session !== null) {
       members?.personTurnEnded?.(member.session, end, error);
     }
@@ -723,13 +700,12 @@ export function createGuiMembers(deps: {
     if (member.ready === turn) member.ready = null;
     turn.cancel?.();
     turn.cancel = null;
-    clearFile(member, turn);
     const members = deps.members();
     if (members === null || turn.ledger === null || member.session === null) {
       return;
     }
     const session = member.session;
-    if (turn.credential !== null) members.end(turn.credential.turn);
+    if (turn.turnId !== null) members.end(turn.turnId);
     const input = turn.input;
     const text =
       end === "completed" &&
@@ -740,7 +716,7 @@ export function createGuiMembers(deps: {
         : null;
     member.finishing += 1;
     if (end !== "completed" && input !== null) {
-      // 넣은 입력은 이미 queue에서 꺼냈다. 조용히 사라지지 않게 무엇이 왜 못 닿았는지 남긴다(error는 adapter가 credential을 가린 글이다).
+      // 넣은 입력은 이미 queue에서 꺼냈다. 조용히 사라지지 않게 무엇이 왜 못 닿았는지 남긴다(error는 adapter가 자격을 가린 글이다).
       deps.log(
         `gui member: ${input.kind} input ${input.message} ended ${end}${error === null ? "" : `: ${error}`}`,
       );
@@ -819,13 +795,13 @@ export function createGuiMembers(deps: {
         const typed: Turn = {
           ledger: null,
           input: null,
-          credential: null,
+          turnId: null,
           acp: change.turn,
           foreign: false,
           cancel: null,
         };
         member.typed = typed;
-        void personTurn(member, typed);
+        personTurn(member, typed);
       }
       return;
     } else if (change.type === "turn_ended") {
@@ -887,7 +863,6 @@ export function createGuiMembers(deps: {
           ready: null,
           injected: null,
           typed: null,
-          file: null,
           delivering: false,
           finishing: 0,
           opened: coreOpened.has(handle.terminal),
@@ -944,7 +919,6 @@ export function createGuiMembers(deps: {
         member.handle = null;
         closeTurns(member);
         byTerminal.delete(terminalRef);
-        deps.files?.remove(terminalRef);
       }
       const members = deps.members();
       if (session === null || members === null) return;
@@ -997,10 +971,9 @@ export function createGuiMembers(deps: {
       opening.clear();
       for (const wait of openQueue.splice(0)) wait.cancel();
       coreOpened.clear();
-      for (const [ref, member] of [...byTerminal]) {
+      for (const member of [...byTerminal.values()]) {
         member.detach?.();
         member.injected?.cancel?.();
-        deps.files?.remove(ref);
       }
       byTerminal.clear();
     },

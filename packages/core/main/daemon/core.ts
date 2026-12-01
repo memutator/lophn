@@ -608,6 +608,8 @@ async function open(
     routes: allRoutes,
     events: ctx.eventNames,
     runtime,
+    agentToken: async (place) =>
+      (await ctx.peek.terminalAgents?.agentToken(place)) ?? ok(null),
     capabilities,
     diagnostic: (diagnostic) => routeDiagnostic(diagnostics, diagnostic),
     shutdown: () => void shutdown(),

@@ -33,7 +33,6 @@ import {
 } from "./agent-state.ts";
 import { createBackgroundMembers } from "./background.ts";
 import { createCodingSessions } from "./coding-sessions.ts";
-import type { CredentialFiles } from "./credential-file.ts";
 import { createTabGui, type TabGuiDeps } from "./gui.ts";
 import { createTerminalHolds } from "./hold.ts";
 import type { RoutedHook } from "./ingress.ts";
@@ -43,7 +42,7 @@ import type { SavedSessions } from "./saved-sessions.ts";
 import { createTabRecords, type SeenWhy } from "./tab-records.ts";
 import { createAgentTracker } from "./tracker.ts";
 import { createTuiLaunches } from "./tui-launch.ts";
-import { createTuiTurns } from "./tui-turns.ts";
+import { createPlaces } from "./place.ts";
 
 export type TerminalAgentsDeps = {
   terminals: Terminals;
@@ -72,8 +71,6 @@ export type TerminalAgentsDeps = {
   sessions: AgentSessions;
   store: SavedSessions;
   images: TabGuiDeps["images"];
-  // 탭의 turn 자격 file(TUI와 GUI 탭이 같은 file이다). per-run 폴더가 없으면 null이고 그 탭의 CLI는 lophn agent로 부르지 못한다.
-  credentials?: CredentialFiles | null;
   // GUI 탭의 팀원 session(harness wiring). 아직 없으면 null이고 탭은 팀원이 되지 않는다.
   members?(): HarnessMembers | null;
   // plugin hook. 아직 서지 않았거나 plugin이 없으면 null이다.
@@ -286,7 +283,7 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
       seenTab(info.terminal_ref, info.harness, info.session, info);
     },
     turn: (ref, kind) =>
-      kind === "started" ? tuiTurns.started(ref) : tuiTurns.ended(ref),
+      kind === "started" ? places.started(ref) : places.ended(ref),
     // TUI의 대화가 끝났다. 탭은 그 기록을 놓는다(안 놓으면 그 기록으로 온 입력이 탭이 끝날 때까지 줄에서 기다린다). GUI handle이 있는 탭은 handle이 쥔다.
     ended(ref) {
       if (gui.current(ref) === null) records.release(ref);
@@ -373,13 +370,12 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
         tracker.onForegroundExit(ref, listener),
     },
     images: deps.images,
-    // Home과 project 터미널의 GUI 탭이 팀원이다. 그 CLI는 탭 shell과 같은 자격 file을 쓴다.
+    // Home과 project 터미널의 GUI 탭이 팀원이다.
     member: (ref, harness) => {
       if (!isMemberTab(ref)) return null;
       const session = records.recordOf(ref);
       const launch = deps.memberLaunch?.(harness, session);
       return {
-        credentialFile: deps.credentials?.pathOf(ref) ?? null,
         ...(launch === undefined ? {} : { launch }),
       };
     },
@@ -393,7 +389,6 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
 
   const members = createGuiMembers({
     members: () => deps.members?.() ?? null,
-    files: deps.credentials ?? null,
     records,
     after: deps.after,
     ...(deps.hooks === undefined ? {} : { hooks: deps.hooks }),
@@ -420,18 +415,15 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
     log: deps.log,
   });
 
-  // TUI로 도는 탭의 turn 자격(GUI handle이 있는 탭은 member가 낸다).
-  const tuiTurns = createTuiTurns({
+  // 자리 → agent. TUI로 도는 탭의 turn 상태도 여기서 든다(GUI handle이 있는 탭은 member가 알린다).
+  const places = createPlaces({
     members: () => deps.members?.() ?? null,
-    files: deps.credentials ?? null,
     records,
     guiOwns: (ref) => gui.current(ref) !== null,
-    log: deps.log,
   });
 
   const background = createBackgroundMembers({
     members: () => deps.members?.() ?? null,
-    files: deps.credentials ?? null,
     handlers: deps.handlers,
     after: deps.after,
     ...(deps.hooks === undefined ? {} : { hooks: deps.hooks }),
@@ -679,7 +671,7 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
         guiSaved.delete(runtime.terminal_ref);
         members.terminalEnded(runtime.terminal_ref);
         tracker.gone(runtime.terminal_ref);
-        tuiTurns.ended(runtime.terminal_ref);
+        places.ended(runtime.terminal_ref);
         holds.release(runtime.terminal_ref);
         syncTerminalAgent(runtime.terminal_ref);
         lastPatched.delete(runtime.terminal_ref);
@@ -817,6 +809,9 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
       );
       return done.ok ? ok(undefined) : done;
     },
+
+    /** 그 자리(탭 `trm_`, 기록 `ses_`)가 turn 중인 harness면 agent 자격, 아니면 null. control connect가 부른다. */
+    agentToken: places.token,
 
     stop(): void {
       for (const off of offs) off();

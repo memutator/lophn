@@ -1,15 +1,7 @@
 import assert from "node:assert/strict";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { test } from "node:test";
 import { cryptoRandom, err, manualClock, ok } from "../../base/mod.ts";
 import type { AcpInput, AcpState, AcpUpdate } from "../../protocol/acp/mod.ts";
@@ -17,7 +9,6 @@ import { EMPTY_ACP_STATE, reduceAcp } from "../../protocol/acp/reduce.ts";
 import { a2aAskAnswer as callReply } from "../../protocol/lophn-agent/a2a.ts";
 import type { WorkflowOrigin } from "../../protocol/workflows/values.ts";
 import { CredentialRegistry } from "../server/identity/registry.ts";
-import { createCredentialFiles } from "./credential-file.ts";
 import type { TabHandle } from "./gui.ts";
 import {
   createGuiMembers,
@@ -27,7 +18,7 @@ import {
 } from "./member.ts";
 import type { TabRecords } from "./tab-records.ts";
 
-// GUI 탭 팀원의 규칙. 자격은 그 turn에만 산다(turn 밖의 CLI가 그 session의 agent로 부르지 않는다). call의 답은 그 call을 가져간
+// GUI 탭 팀원의 규칙. agent 자격은 그 turn에만 산다(turn 밖의 CLI가 그 session의 agent로 부르지 않는다). call의 답은 그 call을 가져간
 // turn의 마지막 agent 글뿐이다(사람이 친 turn의 글이 남의 call에 답으로 가지 않는다). 답 없이 끝나거나 turn이 열리지 않은 call은
 // 보낸 쪽에 실패로 돌아간다(영영 기다리지 않는다).
 const id = (prefix: string, n: number) =>
@@ -54,8 +45,11 @@ function setup() {
   });
   let turns = 0;
   const tokens: string[] = [];
-  const issue = () => {
-    const turn = id("trn", ++turns);
+  // 지금 turn 중인 session → turn(HarnessMembers의 running 상태).
+  const running = new Map<string, string>();
+  const agent = (session: string) => {
+    const turn = running.get(session);
+    if (turn === undefined) return null;
     const issued = registry.issue({
       actor: `agent:${SESSION}`,
       principal: `agent:${SESSION}`,
@@ -67,7 +61,7 @@ function setup() {
     });
     assert.ok(issued.ok);
     tokens.push(issued.value.token);
-    return { turn, token: issued.value.token };
+    return issued.value.token;
   };
   // ledger 쪽. 팀원마다의 queue, 남긴 답 글, 닫은 turn, 실패로 돌려준 call.
   const queues = new Map<string, MemberInput[]>();
@@ -83,7 +77,6 @@ function setup() {
   const finished = new Map<string, MemberTurnEnd>();
   const failed: string[] = [];
   const listeners = new Set<(session: string) => void>();
-  let lateCredential: (() => void) | null = null;
   let startHold: Promise<void> | null = null;
   let holding = false;
   // 열린 팀원 session의 ledger 모습과, 탭을 열지 못해 비운 queue.
@@ -141,14 +134,15 @@ function setup() {
     start: async (session, message) => {
       if (startHold !== null) await startHold;
       assert.equal(queueOf(session).shift()?.message, message);
-      return ok(issue());
+      return ok({ turn: id("trn", ++turns) });
     },
-    credential: () =>
-      lateCredential === null
-        ? Promise.resolve(ok(issue()))
-        : new Promise((resolve) => {
-            lateCredential = () => resolve(ok(issue()));
-          }),
+    running: (session, turn) => void running.set(session, turn),
+    personTurn: (session) => {
+      const turn = id("trn", ++turns);
+      running.set(session, turn);
+      return turn;
+    },
+    agent: async (session) => ok(agent(session)),
     record: async (_session, turn, part) => {
       if (part.kind === "text") answers.set(turn, part.text);
       return ok(undefined);
@@ -161,7 +155,12 @@ function setup() {
       failed.push(call);
       return ok(undefined);
     },
-    end: (turn) => void registry.endBy("turn", turn),
+    end: (turn) => {
+      for (const [session, one] of running) {
+        if (one === turn) running.delete(session);
+      }
+      registry.endBy("turn", turn);
+    },
     onQueued: (listener) => {
       listeners.add(listener);
       return () => void listeners.delete(listener);
@@ -174,14 +173,6 @@ function setup() {
     },
   };
   const timers: (() => void)[] = [];
-  const files = createCredentialFiles({
-    root: join(root, "credentials"),
-    fs: {
-      mkdir: (path, mode) => void mkdirSync(path, { recursive: true, mode }),
-      write: (path, text, mode) => writeFileSync(path, text, { mode }),
-      remove: (path) => rmSync(path, { force: true }),
-    },
-  });
   const opens: {
     project: string;
     harness: string;
@@ -225,7 +216,6 @@ function setup() {
   };
   const gui = createGuiMembers({
     members: () => members,
-    files,
     records,
     projectOf: () => PROJECT,
     worktreeOf: () => null,
@@ -351,9 +341,11 @@ function setup() {
     for (const listener of listeners) listener(session);
     await settle();
   };
-  const fileToken = () => {
-    const path = files.pathOf(TERMINAL);
-    return existsSync(path) ? readFileSync(path, "utf8") : null;
+  // CLI가 이 탭에서 부르면 받을 agent 자격. turn 중이 아니면 null(사람).
+  const agentToken = async () => {
+    const found = await members.agent(SESSION);
+    assert.ok(found.ok);
+    return found.value;
   };
   const live = async (token: string) => (await registry.authenticate(token)).ok;
   return {
@@ -367,8 +359,7 @@ function setup() {
     message,
     ended,
     queueCall,
-    files,
-    fileToken,
+    agentToken,
     live,
     answers,
     finished,
@@ -397,30 +388,28 @@ function setup() {
       });
       return release;
     },
-    holdCredential: () => {
-      lateCredential = () => {};
-      return () => lateCredential?.();
-    },
     cleanup: () => rmSync(root, { recursive: true, force: true }),
   };
 }
 
-test("a tab turn's credential lives in a 0600 file in a 0700 folder only during that turn, and the next turn gets another", async () => {
+test("a tab turn's agent credential lives only during that turn, and the next turn gets another", async () => {
   const kit = setup();
   try {
     await kit.open();
+    assert.equal(await kit.agentToken(), null, "no turn yet");
     const tokens: string[] = [];
     for (const turn of ["acp_1", "acp_2"]) {
       await kit.publish({ type: "turn_started", turn, at });
-      const token = kit.fileToken();
-      assert.ok(token !== null, "the turn has a credential file");
+      const token = await kit.agentToken();
+      assert.ok(token !== null, "the turn has an agent credential");
       assert.equal(await kit.live(token), true);
-      const path = kit.files.pathOf(TERMINAL);
-      assert.equal(statSync(path).mode & 0o777, 0o600);
-      assert.equal(statSync(dirname(path)).mode & 0o777, 0o700);
       tokens.push(token);
       await kit.publish(kit.ended(turn));
-      assert.equal(kit.fileToken(), null, "the file is gone after the turn");
+      assert.equal(
+        await kit.agentToken(),
+        null,
+        "no credential after the turn",
+      );
       assert.equal(await kit.live(token), false, "the credential ended");
     }
     assert.notEqual(tokens[0], tokens[1]);
@@ -429,25 +418,16 @@ test("a tab turn's credential lives in a 0600 file in a 0700 folder only during 
   }
 });
 
-test("a credential that arrives after its turn ended, or a terminal that ends mid-turn, leaves no file and no live credential", async () => {
+test("a terminal that ends mid-turn leaves no agent credential", async () => {
   const kit = setup();
   try {
     await kit.open();
     await kit.publish({ type: "turn_started", turn: "acp_1", at });
-    const token = kit.fileToken()!;
+    const token = (await kit.agentToken())!;
     kit.gui.terminalEnded(TERMINAL);
     await settle();
-    assert.equal(kit.fileToken(), null);
+    assert.equal(await kit.agentToken(), null);
     assert.equal(await kit.live(token), false);
-
-    await kit.open();
-    const release = kit.holdCredential();
-    await kit.publish({ type: "turn_started", turn: "acp_2", at });
-    await kit.publish(kit.ended("acp_2"));
-    release();
-    await settle();
-    assert.equal(kit.fileToken(), null);
-    assert.equal(await kit.live(kit.tokens.at(-1)!), false);
   } finally {
     kit.cleanup();
   }
@@ -514,7 +494,7 @@ test("a call turn that is stopped or fails sends no answer and the call fails ba
   }
 });
 
-test("a call whose send never opens a turn is closed within the bound, with no file, no live credential, and fails back", async () => {
+test("a call whose send never opens a turn is closed within the bound, with no agent credential, and fails back", async () => {
   const kit = setup();
   try {
     await kit.open();
@@ -523,8 +503,7 @@ test("a call whose send never opens a turn is closed within the bound, with no f
     assert.equal(kit.timers.length, 1);
     kit.timers[0]!();
     await settle();
-    assert.equal(kit.fileToken(), null);
-    assert.equal(await kit.live(kit.tokens[0]!), false);
+    assert.equal(await kit.agentToken(), null);
     assert.deepEqual([...kit.finished.values()], ["closed"]);
     assert.deepEqual(kit.failed, [CALL]);
   } finally {
@@ -861,23 +840,10 @@ test("a turn first seen as the person's and then found to be the call's ends the
     await kit.open();
     await kit.queueCall(1);
     await kit.publish(turnStarted("acp_c"));
-    const personToken = kit.tokens.at(-1)!;
+    const personToken = (await kit.agentToken())!;
     await kit.publish(kit.message(id("msg", 1), "acp_c", "user", "call"));
     assert.equal(await kit.live(personToken), false);
-    assert.notEqual(kit.fileToken(), personToken);
-  } finally {
-    kit.cleanup();
-  }
-});
-
-test("stopping the member binding removes every credential file", async () => {
-  const kit = setup();
-  try {
-    await kit.open();
-    await kit.publish(turnStarted("acp_1"));
-    assert.ok(kit.fileToken() !== null);
-    kit.gui.stop();
-    assert.equal(kit.fileToken(), null);
+    assert.notEqual(await kit.agentToken(), personToken);
   } finally {
     kit.cleanup();
   }

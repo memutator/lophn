@@ -30,13 +30,6 @@ export {
   harnessIdSchema,
   pluginHarnessIdSchema,
 } from "./harnesses.ts";
-export {
-  AGENT_CREDENTIAL_FILE_ENV,
-  PERSON_SHELL_ENV,
-  PERSON_SHELL_PREFIX,
-  TAB_SHELL_PID_ENV,
-  withoutPersonShell,
-} from "./credential-env.ts";
 export { type HookSignal, hookSignalOf } from "./hook-signal.ts";
 export { ROUTES } from "./registry.ts";
 export * from "./relay.ts";

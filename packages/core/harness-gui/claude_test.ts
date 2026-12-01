@@ -1665,13 +1665,13 @@ test("lophn 봉투로 싼 firstPrompt는 봉투를 벗긴 본문 첫 줄이 제�
 
 // 팀원 탭의 `!`는 사람이 친 명령이다. turn 자격 file 경로를 비운 env로 띄워 `!lophn …`이 사람 자격으로 돈다. 팀원 탭은 `lophn`을 부를
 // Bash를 허락한다.
-test("a member tab's `!` runs with the turn credential file cleared, and the CLI may run lophn", async () => {
+test("a member tab's `!` runs with the tab marker cleared, and the CLI may run lophn", async () => {
   const member = await setup({
     member: true,
   });
   await member.input(member.send("1", "!lophn tab open --url https://x"));
   const shell = member.processes.find((one) => one.command === "/bin/sh");
-  assert.deepEqual(shell?.env, { LOPHN_AGENT_CREDENTIAL_FILE: "" });
+  assert.deepEqual(shell?.env, { LOPHN_TERMINAL: "" });
   const options = member.queries[0]?.options;
   assert.ok(options?.allowedTools?.includes("Bash(lophn *)"));
 

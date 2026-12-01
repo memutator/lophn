@@ -3,8 +3,9 @@
 // - transcript: agent 글(`message_recorded`)과 tool 결과(`tool_ended`)를 모두 ledger에 남겨 Home/App 대화가 그대로 보인다.
 // - 안전: 사람 탭이 없는 실행이라 승인·질문은 자동으로 거절/취소하고 이유를 남긴다.
 // - 수명: turn이 끝나고 queue가 비면 짧은 linger 뒤 handle을 닫는다. TUI hold 요청 시 유휴 handle은 즉시 내보낸다(evict).
-import { ok } from "../../base/mod.ts";
+
 import { canonicalize } from "../../base/canonical-json.ts";
+import { ok } from "../../base/mod.ts";
 import type {
   AcpState,
   AcpTabHandlers,
@@ -13,13 +14,11 @@ import type {
   HarnessCatalogResult,
 } from "../../protocol/acp/mod.ts";
 import type { AcpApprovalSubject } from "../../protocol/approvals/gate-call.ts";
-import { AGENT_CREDENTIAL_FILE_ENV } from "../../protocol/coding-agent/credential-env.ts";
 import { harnessOfRuntime } from "../../protocol/coding-agent/harness-adapter.ts";
 import type { HarnessRecordPart } from "../../protocol/lophn-agent/mod.ts";
 import { SESSION_ENV_NAME } from "../../protocol/lophn-agent/session-tag.ts";
 import type { PluginHooks } from "../plugins/hooks/mod.ts";
 import type { AcpHandle } from "./acp.ts";
-import type { CredentialFiles } from "./credential-file.ts";
 import {
   type HarnessMembers,
   lastAgentText,
@@ -35,7 +34,6 @@ export const BACKGROUND_KEY_PREFIX = "bg:";
 
 export type BackgroundMembersDeps = {
   members(): HarnessMembers | null;
-  files: CredentialFiles | null;
   handlers(): AcpTabHandlers | null;
   // plugin hook(`session.opening`, `turn.starting`). 없거나 아직 서지 않았으면 null이다.
   hooks?(): PluginHooks | null;
@@ -55,7 +53,6 @@ export type BackgroundMembersDeps = {
 type ActiveTurn = {
   ledger: string;
   input: MemberInput;
-  credential: { turn: string; token: string };
   acp: string | null;
   texts: number;
   recordedMessages: Set<string>;
@@ -172,7 +169,6 @@ export function createBackgroundMembers(deps: BackgroundMembersDeps) {
     if (runners.get(runner.session) === runner) {
       runners.delete(runner.session);
     }
-    deps.files?.remove(runner.session);
     handle?.close();
   }
 
@@ -220,7 +216,6 @@ export function createBackgroundMembers(deps: BackgroundMembersDeps) {
   }
 
   function stopAcpTurn(runner: Runner, turn: ActiveTurn) {
-    deps.files?.remove(runner.session);
     if (runner.handle !== null && turn.acp !== null) {
       runner.handle.input({
         type: "stop",
@@ -310,10 +305,9 @@ export function createBackgroundMembers(deps: BackgroundMembersDeps) {
     if (turn.finishing) return;
     turn.finishing = true;
     if (runner.turn === turn) runner.turn = null;
-    deps.files?.remove(runner.session);
     const members = deps.members();
     if (members === null) return;
-    members.end(turn.credential.turn);
+    members.end(turn.ledger);
 
     await runner.recordChain;
 
@@ -548,7 +542,6 @@ export function createBackgroundMembers(deps: BackgroundMembersDeps) {
         if (runners.get(runner.session) === runner) {
           runners.delete(runner.session);
         }
-        deps.files?.remove(runner.session);
         if (runner.turn !== null) {
           trackFinish(
             finishActiveTurn(runner, runner.turn, "closed", null, null),
@@ -611,7 +604,7 @@ export function createBackgroundMembers(deps: BackgroundMembersDeps) {
         }
         return;
       }
-      const { turn: ledgerTurn, token } = begun.value;
+      const ledgerTurn = begun.value.turn;
 
       const guiHarness = harnessOfRuntime(info.harness);
       if (input.prompt.trim() === "") {
@@ -622,17 +615,6 @@ export function createBackgroundMembers(deps: BackgroundMembersDeps) {
           input,
           "unconfigured",
           "The message has no text to send to the harness.",
-        );
-        return;
-      }
-      if (deps.files === null) {
-        await failBeforeSend(
-          members,
-          session,
-          ledgerTurn,
-          input,
-          "closed",
-          "Credential files are unavailable for background harness runs.",
         );
         return;
       }
@@ -717,11 +699,7 @@ export function createBackgroundMembers(deps: BackgroundMembersDeps) {
           workspace: info.workspace,
           cwd,
           args: [],
-          env_keys: [
-            ...Object.keys(extraEnv),
-            AGENT_CREDENTIAL_FILE_ENV,
-            SESSION_ENV_NAME,
-          ],
+          env_keys: [...Object.keys(extraEnv), SESSION_ENV_NAME],
         });
         if (opening.output.deny !== undefined) {
           await failBeforeSend(
@@ -777,18 +755,17 @@ export function createBackgroundMembers(deps: BackgroundMembersDeps) {
           recordChain: Promise.resolve(),
         };
         runners.set(session, runner);
-        deps.files.write(session, token);
+        members.running(session, ledgerTurn);
         try {
           await handlers.gui({
             terminal: null,
             key: bgKey(session),
             cwd,
             harness: guiHarness,
-            // hook의 env가 맨 아래다: lophn이 넣는 이름(계정, worktree, 자격)이 늘 이긴다.
+            // hook의 env가 맨 아래다: lophn이 넣는 이름(계정, worktree, 자리)가 늘 이긴다.
             env: {
               ...opening?.output.env,
               ...extraEnv,
-              [AGENT_CREDENTIAL_FILE_ENV]: deps.files.pathOf(session),
               [SESSION_ENV_NAME]: session,
             },
             ...(opening?.output.args === undefined
@@ -846,7 +823,7 @@ export function createBackgroundMembers(deps: BackgroundMembersDeps) {
         }
       } else {
         cancelIdle(runner);
-        deps.files.write(session, token);
+        members.running(session, ledgerTurn);
       }
 
       const handle = runner.handle;
@@ -864,7 +841,6 @@ export function createBackgroundMembers(deps: BackgroundMembersDeps) {
       const active: ActiveTurn = {
         ledger: ledgerTurn,
         input,
-        credential: { turn: ledgerTurn, token },
         acp: null,
         texts: 0,
         recordedMessages: new Set(),

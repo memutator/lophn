@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { mock, test } from "node:test";
 import { fileURLToPath } from "node:url";
-
 import { manualClock } from "../../base/clock.ts";
 import { createIdSource } from "../../base/id.ts";
 import { seededRandom } from "../../base/random.ts";
@@ -660,7 +659,7 @@ test("a member tab's `!` goes to the server with the turn credential file unset,
     };
   assert.equal(
     shell(member).command,
-    "unset LOPHN_AGENT_CREDENTIAL_FILE; lophn tab open --url https://x",
+    "unset LOPHN_TERMINAL; lophn tab open --url https://x",
   );
   const person = await setup("shell_live");
   await person.input(person.send("sh", "!ls"));

@@ -39,6 +39,8 @@ export const controlIdentifyRequestSchema = z.strictObject({
 export const controlConnectRequestSchema = z.strictObject({
   type: z.literal("connect"),
   client: controlClientSchema,
+  // CLI가 부른 자리(`trm_` 탭 표지나 `ses_` 기록). 그 자리가 turn 중인 harness면 agent 자격을 함께 받는다.
+  place: z.string().min(1).optional(),
 });
 
 export const controlStopRequestSchema = z.strictObject({
@@ -88,6 +90,8 @@ export const controlConnectSchema = z.strictObject({
   core_epoch: opaque,
   // `client: shell`의 결과에만 있다. CLI는 이 칸을 받지 않는다.
   shell_capability: shellCapabilitySchema.optional(),
+  // `place`가 turn 중인 harness의 자리면 그 turn의 agent 자격이다. CLI는 이것으로 부르고 user token은 쓰지 않는다.
+  agent_token: opaque.optional(),
 });
 export type ControlConnect = z.infer<typeof controlConnectSchema>;
 

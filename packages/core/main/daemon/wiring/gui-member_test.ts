@@ -308,9 +308,11 @@ test("a call to a GUI tab member becomes one turn of that tab and its last agent
       assert.equal(input.message, message);
       const turn = `trn_${message}`;
       turns.set(turn, { input, text: null });
-      return ok({ turn, token: "token" });
+      return ok({ turn });
     },
-    credential: async () => ok({ turn: "trn_typed", token: "token" }),
+    running: () => {},
+    personTurn: () => "trn_typed",
+    agent: async () => ok(null),
     record: async (_session, turn, part) => {
       if (part.kind === "text") turns.get(turn)!.text = part.text;
       return ok(undefined);
@@ -329,7 +331,6 @@ test("a call to a GUI tab member becomes one turn of that tab and its last agent
   };
   const gui = createGuiMembers({
     members: () => members,
-    files: null,
     // 탭은 이미 그 팀원 기록에 묶여 있다(묶는 규칙은 `tab-records_test.ts`가 본다).
     records: {
       seen: async () => MEMBER,

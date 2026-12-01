@@ -23,10 +23,6 @@ export {
 } from "./coding-connection.ts";
 export type { CodingSessions } from "./coding-sessions.ts";
 export {
-  type CredentialFiles,
-  createCredentialFiles,
-} from "./credential-file.ts";
-export {
   createHarnessCatalog,
   type HarnessCatalogManager,
   harnessCatalogFile,

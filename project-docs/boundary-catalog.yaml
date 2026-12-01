@@ -468,7 +468,7 @@ interfaces:
 
   - id: coding-agent-cli-interface
     kind: interface
-    description: lophn 명령의 계약(`lophn <group> <verb>`, 앱 command는 `lophn <app> <command>`). 어느 core 명령에나 `--on <컴퓨터>`(이름, `mch_`, `dev_`)가 붙어 그 컴퓨터로 간다(요청한 쪽은 `terminal`이고 받는 컴퓨터가 허락한 만큼만 된다. 앱 command는 최상위 입력 `on`을 선언하지 못한다). lophn agent는 `lophn` tool로, 사람과 coding agent는 control connect로 받은 user token으로 binary를 쓰고(core가 없으면 binary가 띄운다), harness agent는 turn 자격 file(`LOPHN_AGENT_CREDENTIAL_FILE`)만 쓰며, harness hook은 hook 명령만 부른다.
+    description: lophn 명령의 계약(`lophn <group> <verb>`, 앱 command는 `lophn <app> <command>`). 어느 core 명령에나 `--on <컴퓨터>`(이름, `mch_`, `dev_`)가 붙어 그 컴퓨터로 간다(요청한 쪽은 `terminal`이고 받는 컴퓨터가 허락한 만큼만 된다. 앱 command는 최상위 입력 `on`을 선언하지 못한다). lophn agent는 `lophn` tool로, 사람과 coding agent는 control connect로 받은 자격으로 binary를 쓰고(core가 없으면 binary가 띄운다), harness agent는 부른 자리(탭 표지 `LOPHN_TERMINAL`, background 실행의 `LOPHN_SESSION_ID`)를 connect에 실어 그 자리의 기록이 turn 중일 때만 그 turn의 agent 자격으로 받으며, harness hook은 hook 명령만 부른다.
     interface_type: protocol
     defined_by: coding-agent
     provided_by:

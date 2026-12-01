@@ -10,15 +10,11 @@
 // 자기 server를 띄워 hook이 탭의 env를 물려받는다. 함수 모양은 orca(`src/shared/codex-shell-function.ts`)를
 // 따랐다. Kilo는 env `KILO_NO_DAEMON=1`, Cline은 env `CLINE_SESSION_BACKEND_MODE=local`이 같은 일을 한다.
 //
-// 시작 층은 shell 자신의 pid를 `LOPHN_SHELL_PID`로 낸다. 탭 shell의 env에는 turn 자격 file 경로(`LOPHN_AGENT_CREDENTIAL_FILE`)가 있어서
-// 그 탭의 harness가 물려받는데, 사람이 이 shell에서 직접 친 `lophn`은 사람의 것이다. CLI가 부모 process(`process.ppid`)가 이 pid인지로 가린다.
-//
 // 이 file들은 core가 켜질 때 per-run 폴더에 쓴다(`$BROWSER` shim과 같은 이유로, packaged의 asar 안 file은
 // 외부 shell이 읽지 못한다). 폴더 경로는 env `LPN_SHELL_INIT`으로 터미널에 준다. LOPHN_* env는 터미널에서
 // 지워지므로 쓰지 않는다.
 
 import { win32 } from "node:path";
-import { TAB_SHELL_PID_ENV } from "../../../protocol/coding-agent/credential-env.ts";
 
 export const SHELL_INIT_ENV = "LPN_SHELL_INIT";
 // zsh의 원래 ZDOTDIR. 비어 있으면 사용자가 ZDOTDIR을 두지 않은 것이다.
@@ -128,7 +124,6 @@ fi
 // kilo·cline은 env라 모르는 판이 무시한다. 공유 daemon을 다루는 subcommand(kilo daemon·console, cline hub)에는
 // 붙이지 않는다.
 const FUNCTIONS = `# lophn shell integration (bash, zsh 공용)
-export ${TAB_SHELL_PID_ENV}=$$
 __lophn_external() {
   if [ -n "\${ZSH_VERSION-}" ]; then
     local __kind
@@ -282,7 +277,6 @@ unset -f __lophn_external
 `;
 
 const FISH = `# lophn shell integration
-set -gx ${TAB_SHELL_PID_ENV} $fish_pid
 function __lophn_has_gui
   for a in $argv
     if test "$a" = --
@@ -428,7 +422,6 @@ set -e __lophn_kind
 // 경로는 `$global:`에 둔다. `$script:`는 함수를 부른 script의 scope로 풀려서 사용자 .ps1 안에서 부르면 비어 있었다.
 // GUI 다섯은 `--` 앞에 `--gui` flag가 있을 때 분기하고, private server wrapper 넷은 bash·zsh·fish의 `FUNCTIONS`와 같은 규칙을 쓴다.
 const POWERSHELL = `# lophn shell integration (PowerShell 7·5.1)
-$env:${TAB_SHELL_PID_ENV} = [string] $PID
 function __lophn_native {
   param([string] $Name)
   # 사용자가 alias나 function을 두었으면 그대로 둔다.

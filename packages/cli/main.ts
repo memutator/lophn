@@ -1,6 +1,6 @@
 // lophn binary의 실행 entry다. 조립만 하고 업무 규칙을 두지 않는다. node 전용이라 core는 이 file을 import하지 않는다.
 // 명령 표(`commands/`)의 명령은 core를 부르는 자격을 control connect로 받고, 없으면 ensure로 core를 띄운다.
-// harness가 띄운 shell이면 env의 turn 자격(agent credential)으로만 부르고 user 자격으로 바꾸지 않는다.
+// 부른 자리(탭 표지·기록)를 알리면 core가 turn 중인 harness에는 agent 자격을 준다. 그때는 그 자격으로만 부른다.
 // `packages/coding-agent`의 local 명령 가운데 `harness sync-skills`만 같은 길로 core를 읽는다(띄운다).
 // `harness install`·`uninstall`은 이미 떠 있는 core에만 붙어 계정 폴더를 맞추고, `hook`과 그 밖의 `harness *`는 core를 부르지 않는다.
 import { Buffer } from "node:buffer";
@@ -48,7 +48,8 @@ import type {
   CommandResult,
   CommandTerminal,
 } from "./commands/types.ts";
-import { agentCredential } from "./connection/client/token.ts";
+import { placeOf } from "./connection/client/place.ts";
+import type { CliConnection } from "./connection/core.ts";
 import { openConnection, stopCore } from "./connection/mod.ts";
 import { helpJson, helpText } from "./help.ts";
 import { CLI_EXITS, createOutput, exitOf } from "./output.ts";
@@ -218,28 +219,6 @@ export async function cliMain(
       message: "--on needs a computer name or id",
     });
   }
-  // agent 자격(harness가 띄운 shell)은 machines/call(사람 자격만)을 쓰지 못한다. `on` 칸을 가진 명령이면 `--on`을 그 칸으로 두고
-  // 그 명령의 route로 보낸다(agent의 lophn tool과 같은 길). 그 밖의 명령에 붙은 `--on`은 거절한다.
-  // 사람 자격이라도 `send`, `settings export`처럼 `on`이 필수인 명령은 이 컴퓨터의 core에서 실행해 대상으로 보낸다.
-  if (on !== null) {
-    const command = COMMANDS.filter((item) =>
-      wordsOf(item.name).every((word, at) => argv[at] === word),
-    ).sort((a, b) => wordsOf(b.name).length - wordsOf(a.name).length)[0];
-    if (agentCredential(env) !== undefined) {
-      if (command === undefined || !AGENT_ON_COMMANDS.includes(command)) {
-        return await fail({
-          code: "forbidden",
-          message: `an agent uses --on only with ${AGENT_ON_COMMANDS.map((item) => wordsOf(item.name).join(" ")).join(", ")}`,
-        });
-      }
-      // 명령 낱말 앞에 쓴 `--on`도 칸이 되게 끝에 다시 붙인다.
-      argv = [...argv, "--on", on];
-      on = null;
-    } else if (command !== undefined && LOCAL_ON_COMMANDS.includes(command)) {
-      argv = [...argv, "--on", on];
-      on = null;
-    }
-  }
   if (argv[0] === "version") {
     if (on !== null) return await fail(coreCommandsOnly());
     await output().result({ version: productPackage.version });
@@ -260,9 +239,9 @@ export async function cliMain(
       dirname,
       join,
     });
-  let pending: Promise<Result<CommandCore, LophnError>> | undefined;
+  let pending: Promise<Result<CliConnection, LophnError>> | undefined;
   // core 연결은 처음 필요할 때 한 번만 한다. help·version·core를 부르지 않는 local 명령은 core를 띄우지 않는다.
-  const connect = (): Promise<Result<CommandCore, LophnError>> =>
+  const connection = (): Promise<Result<CliConnection, LophnError>> =>
     (pending ??= openConnection({
       env,
       dataRoot,
@@ -275,10 +254,41 @@ export async function cliMain(
         ? {}
         : { spawnDetached: options.spawnDetached }),
     }).then((opened) => {
-      if (!opened.ok) return err(opened.error);
-      secret = opened.value.token;
-      return ok(opened.value.core);
+      if (opened.ok) secret = opened.value.token;
+      return opened;
     }));
+  const connect = async (): Promise<Result<CommandCore, LophnError>> => {
+    const opened = await connection();
+    return opened.ok ? ok(opened.value.core) : opened;
+  };
+  // agent 자격(turn 중인 harness의 자리)은 machines/call(사람 자격만)을 쓰지 못한다. `on` 칸을 가진 명령이면 `--on`을 그 칸으로 두고
+  // 그 명령의 route로 보낸다(agent의 lophn tool과 같은 길). 그 밖의 명령에 붙은 `--on`은 거절한다.
+  // 사람 자격이라도 `send`, `settings export`처럼 `on`이 필수인 명령은 이 컴퓨터의 core에서 실행해 대상으로 보낸다.
+  if (on !== null) {
+    const command = COMMANDS.filter((item) =>
+      wordsOf(item.name).every((word, at) => argv[at] === word),
+    ).sort((a, b) => wordsOf(b.name).length - wordsOf(a.name).length)[0];
+    // 자리를 알리지 않으면 사람이다. 자리가 있으면 core가 turn 중인지 답해야 안다.
+    let agent = false;
+    if (placeOf(env) !== undefined) {
+      const opened = await connection();
+      agent = opened.ok && opened.value.agent;
+    }
+    if (agent) {
+      if (command === undefined || !AGENT_ON_COMMANDS.includes(command)) {
+        return await fail({
+          code: "forbidden",
+          message: `an agent uses --on only with ${AGENT_ON_COMMANDS.map((item) => wordsOf(item.name).join(" ")).join(", ")}`,
+        });
+      }
+      // 명령 낱말 앞에 쓴 `--on`도 칸이 되게 끝에 다시 붙인다.
+      argv = [...argv, "--on", on];
+      on = null;
+    } else if (command !== undefined && LOCAL_ON_COMMANDS.includes(command)) {
+      argv = [...argv, "--on", on];
+      on = null;
+    }
+  }
   // `harness sync-skills`가 이 read로 core를 처음 부를 때 ensure한다. 다른 local 명령은 이 길을 쓰지 않는다.
   const localCore: LocalCore = {
     read: async (route, input) => {
@@ -356,7 +366,7 @@ export async function cliMain(
   }
 
   const { command, input } = line;
-  // lophn의 터미널 탭은 사람 token을 받는다(agent 자격 env가 없다). 그 안의 coding agent가 명단을 바꾸지 못하게 막는다.
+  // lophn의 터미널 탭 안에서는 사람이 아니라 coding agent가 치고 있을 수 있다. 명단을 바꾸지 못하게 막는다.
   // agent가 env를 지우면 지나가는 실수 막기다.
   if (
     ROSTER_CHANGING_COMMANDS.includes(command.name) &&

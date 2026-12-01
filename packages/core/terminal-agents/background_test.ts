@@ -1,12 +1,5 @@
 import assert from "node:assert/strict";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -21,14 +14,12 @@ import type {
   HarnessCatalogResult,
   HarnessLaunchConfig,
 } from "../../protocol/acp/mod.ts";
-import { AGENT_CREDENTIAL_FILE_ENV } from "../../protocol/coding-agent/credential-env.ts";
 import type {
   HarnessRecordPart,
   HarnessRuntime,
 } from "../../protocol/lophn-agent/mod.ts";
 import { createAcp } from "./acp.ts";
 import { createBackgroundMembers } from "./background.ts";
-import { createCredentialFiles } from "./credential-file.ts";
 import type {
   BackgroundSessionInfo,
   HarnessMembers,
@@ -54,14 +45,8 @@ function setup(options?: {
   const root = mkdtempSync(join(tmpdir(), "lophn-bg-member-"));
   const clock = manualClock(Date.parse(AT));
   const ids = createIdSource({ clock, random: seededRandom(1) });
-  const files = createCredentialFiles({
-    root: join(root, "credentials"),
-    fs: {
-      mkdir: (path, mode) => void mkdirSync(path, { recursive: true, mode }),
-      write: (path, text, mode) => writeFileSync(path, text, { mode }),
-      remove: (path) => rmSync(path, { force: true }),
-    },
-  });
+  // 지금 turn 중인 session → turn(HarnessMembers의 running 상태).
+  const running = new Map<string, string>();
 
   const queues = new Map<string, MemberInput[]>();
   const queueOf = (session: string) => {
@@ -110,9 +95,11 @@ function setup(options?: {
       const head = queueOf(session).shift();
       assert.equal(head?.message, message);
       const turn = id("trn", ++turnSeq);
-      return ok({ turn, token: `tok_${turn}` });
+      return ok({ turn });
     },
-    credential: async () => ok({ turn: id("trn", ++turnSeq), token: "tok" }),
+    running: (session, turn) => void running.set(session, turn),
+    personTurn: () => id("trn", ++turnSeq),
+    agent: async () => ok(null),
     record: async (session, turn, part) => {
       recorded.push({ session, turn, part });
       return ok(undefined);
@@ -141,7 +128,12 @@ function setup(options?: {
     ...(options?.approve === undefined ? {} : { approve: options.approve }),
     forget: async () => ok(0),
     failQueued: async () => ok(undefined),
-    end: (turn) => void endedCredentials.push(turn),
+    end: (turn) => {
+      for (const [session, one] of running) {
+        if (one === turn) running.delete(session);
+      }
+      endedCredentials.push(turn);
+    },
     onQueued: (listener) => {
       queuedListeners.add(listener);
       return () => void queuedListeners.delete(listener);
@@ -171,7 +163,6 @@ function setup(options?: {
 
   const bg = createBackgroundMembers({
     members: () => members,
-    files,
     handlers: () => ({
       async gui(request) {
         requests.push(request);
@@ -230,11 +221,6 @@ function setup(options?: {
     await settle();
   };
 
-  const credFile = () => {
-    const path = files.pathOf(SESSION);
-    return existsSync(path) ? readFileSync(path, "utf8") : null;
-  };
-
   return {
     bg,
     info,
@@ -249,7 +235,7 @@ function setup(options?: {
     afterTimers,
     tabOpenedCount: () => tabOpenedCount,
     closedCount: () => closedCount,
-    credFile,
+    runningTurn: () => running.get(SESSION) ?? null,
     enqueue,
     emit,
     sweep: () => sweepFn?.(),
@@ -262,7 +248,7 @@ function setup(options?: {
   };
 }
 
-test("background run writes/clears credential file, records text and tool parts, binds cli_session, warms catalog, and closes after idle linger", async () => {
+test("background run marks/clears its turn as running, records text and tool parts, binds cli_session, warms catalog, and closes after idle linger", async () => {
   const launch: HarnessLaunchConfig = {
     model: "claude-opus-4-7",
     options: { effort: "high" },
@@ -279,8 +265,8 @@ test("background run writes/clears credential file, records text and tool parts,
     assert.equal(kit.requests[0]?.key, `bg:${SESSION}`);
     assert.equal(kit.requests[0]?.cwd, "/work/bg");
     assert.deepEqual(kit.requests[0]?.launch, launch);
-    assert.ok(kit.requests[0]?.env?.[AGENT_CREDENTIAL_FILE_ENV]);
-    assert.equal(kit.credFile(), `tok_${id("trn", 1)}`);
+    assert.equal(kit.requests[0]?.env?.LOPHN_SESSION_ID, SESSION);
+    assert.equal(kit.runningTurn(), id("trn", 1));
     assert.equal(kit.bg.isAlive(SESSION), true);
 
     assert.equal(kit.receivedInputs.length, 1);
@@ -364,7 +350,7 @@ test("background run writes/clears credential file, records text and tool parts,
       seq: 3,
     });
 
-    assert.equal(kit.credFile(), null);
+    assert.equal(kit.runningTurn(), null);
     assert.deepEqual(kit.endedCredentials, [id("trn", 1)]);
     assert.deepEqual(
       kit.recorded.map((entry) => entry.part),
@@ -587,7 +573,6 @@ test("human Stop sends ACP stop without double-finishing, and core stop() finish
     // 사람이 StopTurn으로 ledger turn을 닫으면 ACP stop만 보내고 finish()는 다시 부르지 않는다.
     stopKit.emitTurnClosed(id("trn", 1));
     await settle();
-    assert.equal(stopKit.credFile(), null);
     assert.ok(
       stopKit.receivedInputs.some(
         (one) => one.type === "stop" && one.turn === "acp_stop",
@@ -614,10 +599,10 @@ test("human Stop sends ACP stop without double-finishing, and core stop() finish
     shutdownKit.bg.start();
     await shutdownKit.enqueue("work during shutdown");
     await shutdownKit.emit({ type: "turn_started", turn: "acp_down", at: AT });
-    assert.ok(shutdownKit.credFile() !== null);
+    assert.ok(shutdownKit.runningTurn() !== null);
 
     await shutdownKit.bg.stop();
-    assert.equal(shutdownKit.credFile(), null);
+    assert.equal(shutdownKit.runningTurn(), null);
     assert.equal(shutdownKit.bg.isAlive(SESSION), false);
     assert.deepEqual(shutdownKit.finished, [
       { turn: id("trn", 1), end: "closed" },

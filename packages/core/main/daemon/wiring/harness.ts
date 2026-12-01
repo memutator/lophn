@@ -80,10 +80,7 @@ import type {
 } from "../../../terminal-agents/member.ts";
 import { accountHarnessOf } from "../../../harness-accounts/store.ts";
 import type { WiringContext, WiringFactory } from "./context.ts";
-import {
-  createHarnessCredentials,
-  type HarnessCredentials,
-} from "./harness-credential.ts";
+import { createHarnessCredentials } from "./harness-credential.ts";
 
 // core 안 harness 실행(터미널 GUI 탭과 background 실행)이 쓰는 ledger·queue port다.
 // queue(메모리)를 쥐고, turn과 메시지는 machine 자격으로 기존 command(StartTurn, RecordMessage, FinishTurn)에 기록한다.
@@ -194,8 +191,8 @@ export const harnessWiring: WiringFactory = () => {
     },
   });
   let unsubscribe: (() => void) | undefined;
-  // harness가 `lophn`을 부를 turn 자격. build에서 만들고 TurnEnded가 끝낸다.
-  let credentials: HarnessCredentials | undefined;
+  // turn이 끝났다(build가 채운다).
+  let turnEnded: ((turn: string) => void) | undefined;
   const turnClosed = new Set<
     (event: { session: string; turn: string }) => void
   >();
@@ -209,7 +206,15 @@ export const harnessWiring: WiringFactory = () => {
         registry: ctx.registry,
         record: (context) => ctx.runtime.record(context),
       });
-      credentials = turnCredentials;
+      // 지금 turn이 도는 session → 그 turn. harness가 부른 `lophn`이 agent인지 사람인지 가르는 사실이다(ledger turn이 없는 사람 turn도 든다).
+      const running = new Map<string, string>();
+      const endTurn = (turn: string) => {
+        for (const [session, one] of running) {
+          if (one === turn) running.delete(session);
+        }
+        turnCredentials.end(turn);
+      };
+      turnEnded = endTurn;
       // TUI가 열린 session. queue와 따로 둔다: setRunning으로 막으면 steer 입력이 steering으로 가 harness가 읽지 않고 잃는다.
       const hold = createHold({ clock: ctx.clock });
       const read = async <T>(
@@ -345,12 +350,12 @@ export const harnessWiring: WiringFactory = () => {
         return { head, prompt };
       };
 
-      // 입력 하나로 turn을 연다. 그 turn의 자격을 내고 StartTurn이 기록한 그 입력만 queue에서 꺼낸다.
+      // 입력 하나로 turn을 연다. StartTurn이 기록한 그 입력만 queue에서 꺼낸다.
       const beginTurn = async (
         session: Id<"ses">,
         inputMessage: string,
         row: AgentSessionRow,
-      ): Promise<Result<{ turn: string; credential: string }>> => {
+      ): Promise<Result<{ turn: string }>> => {
         const head = queue.next(session);
         if (
           head === undefined ||
@@ -365,12 +370,6 @@ export const harnessWiring: WiringFactory = () => {
         const limits = turnLimitsOf(ctx.settings);
         if (!limits.ok) return limits;
         const turn = ids.newId("trn");
-        const credential = await turnCredentials.issue({
-          session,
-          turn,
-          workspace: workspaceOf(row),
-        });
-        if (!credential.ok) return credential;
         const started = await command(startTurn.name, {
           id: turn,
           session,
@@ -386,7 +385,6 @@ export const harnessWiring: WiringFactory = () => {
           mode: head.unattended ? "unattended" : "attended",
         });
         if (!started.ok) {
-          turnCredentials.end(turn);
           // 입력의 메시지가 없어졌으면 queue에 남겨 같은 입력을 되풀이하게 두지 않는다.
           if (started.error.code === "not_found") {
             queue.remove(session, inputMessage);
@@ -396,7 +394,7 @@ export const harnessWiring: WiringFactory = () => {
         // 기다리는 사이 머리가 바뀌었어도 남의 입력을 집지 않는다.
         queue.take(session, inputMessage as Id<"msg">);
         queue.setRunning(session, true);
-        return ok({ turn, credential: credential.value });
+        return ok({ turn });
       };
 
       // 모델이 쓴 본문이 없으므로 알린 사실만 결과로 정리한다(StopTurn과 같다).
@@ -509,21 +507,26 @@ export const harnessWiring: WiringFactory = () => {
               message: "that input is not the next one of an idle session",
             });
           }
-          const begun = await beginTurn(id, message, row);
-          return begun.ok
-            ? ok({ turn: begun.value.turn, token: begun.value.credential })
-            : begun;
+          return beginTurn(id, message, row);
         },
-        async credential(session) {
+        running(session, turn) {
+          running.set(session, turn);
+        },
+        personTurn(session) {
+          const turn = ids.newId("trn");
+          running.set(session, turn);
+          return turn;
+        },
+        async agent(session) {
+          const turn = running.get(session);
+          if (turn === undefined) return ok(null);
           const found = harnessSession(session);
           if (!found.ok) return found;
-          const turn = ids.newId("trn");
-          const token = await turnCredentials.issue({
+          return turnCredentials.issue({
             session,
             turn,
             workspace: workspaceOf(found.value.row),
           });
-          return token.ok ? ok({ turn, token: token.value }) : token;
         },
         async record(session, turn, part) {
           const message = ids.newId("msg");
@@ -774,7 +777,7 @@ export const harnessWiring: WiringFactory = () => {
           }
           return ok(undefined);
         },
-        end: (turn) => turnCredentials.end(turn),
+        end: endTurn,
         onQueueCount(listener) {
           countChanged.add(listener);
           return () => void countChanged.delete(listener);
@@ -891,7 +894,7 @@ export const harnessWiring: WiringFactory = () => {
       unsubscribe = ctx.bus.subscribe([{ types: ["TurnEnded"] }], {
         send(event) {
           if (event.type === "TurnEnded") {
-            credentials?.end(event.payload.turn);
+            turnEnded?.(event.payload.turn);
             queue.setRunning(event.session as Id<"ses">, false);
             for (const listener of turnClosed) {
               listener({ session: event.session, turn: event.payload.turn });

@@ -43,7 +43,7 @@ import type {
 import {
   PERSON_SHELL_PREFIX,
   withoutPersonShell,
-} from "../../protocol/coding-agent/credential-env.ts";
+} from "../../protocol/lophn-agent/person-shell.ts";
 import type { ContentBlock } from "../../protocol/lophn-agent/content-block.ts";
 import {
   createSurfaceBook,

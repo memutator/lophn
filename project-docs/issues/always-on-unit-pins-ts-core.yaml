@@ -1,0 +1,13 @@
+id: always-on-unit-pins-ts-core
+title: 한 번 raw TS로 뜬 core는 always-on 시작 항목에 TS 진입점을 다시 등록해 그 컴퓨터가 계속 느린 TS core를 띄운다
+kind: bug
+status: fixed
+topic: platform
+modules: [packages/core/main]
+now: |
+  `packages/core/main/daemon/main.ts`가 always-on의 `coreEntry`로 자기 file(`fileURLToPath(import.meta.url)`)을 넘겼다. 묶음이 없던 때나 source로 띄운 core가 unit을 한 번 쓰면, 그 unit이 띄운 core가 다시 `main.ts`를 등록해 reconcile이 늘 registered로 봤다. vmi의 `lophn-core-*.service`는 11-25부터 `/opt/lophn/platform/packages/core/main/daemon/main.ts`를 띄웠고, 이 컴퓨터는 `dist/daemon.mjs`였다. TS core는 기동과 reader Worker 재기동마다 module을 TS로 읽는다(vmi에서 module 읽기만 3~13초).
+impact: |
+  그 컴퓨터는 core 기동이 느리고, reader가 격리될 때마다 다시 뜨는 동안 read가 한 reader에 몰려 화면과 turn이 `unavailable`을 받는다.
+closed: |
+  설치본의 묶음 진입점(`platformEntry(import.meta.url, "daemon")`)을 등록한다. 옛 unit은 다음 기동에서 stale로 보여 다시 써진다. change-log `vmi-session-open`.
+guard: 없음. 설치 layout의 core를 띄워야 재현된다.

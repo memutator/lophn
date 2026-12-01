@@ -2,7 +2,6 @@ import type { z } from "zod";
 import type { Result } from "../../base/mod.ts";
 import type { Id } from "../../protocol/base/ids.ts";
 import type {
-  AgentRuntime,
   Modality,
   SessionOpenMode,
 } from "../../protocol/lophn-agent/agent-values.ts";
@@ -65,10 +64,7 @@ export type TargetSession = {
 export type SessionListing = TargetSession & {
   handle: string;
   name: string;
-  description: string | null;
-  runtime: AgentRuntime;
   title: string | null;
-  last_active_at: string | null;
 };
 
 export type VirtualParent =

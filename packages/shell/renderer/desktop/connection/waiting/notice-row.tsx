@@ -32,6 +32,7 @@ export function NoticeRow({
   onOpen,
   onDismiss,
   onAction,
+  busy = false,
 }: {
   row: Notice;
   /** 이 컴퓨터가 아닌 기계의 알림이면 그 이름. */
@@ -41,6 +42,8 @@ export function NoticeRow({
   onDismiss: (id: string) => void;
   /** 있으면 action이 있는 줄에 단추를 그린다. action은 영구 기록(program)만 가져 History가 준다. */
   onAction?: (row: Notice, action: NoticeAction) => void;
+  /** action을 시작해 끝나기를 기다리는 중이면 단추를 막는다. */
+  busy?: boolean;
 }) {
   const unread = row.read_at === null;
   // 휘발 줄은 늘 안 읽은 줄이라 읽음 표시는 영구 줄만 그린다.
@@ -90,6 +93,8 @@ export function NoticeRow({
             size="sm"
             icon={action.icon}
             data-notice-action={row.action.kind}
+            disabled={busy}
+            aria-busy={busy || undefined}
             onClick={(event) => {
               // 줄을 누른 것(앱 열기)으로 올라가지 않게 한다.
               event.stopPropagation();

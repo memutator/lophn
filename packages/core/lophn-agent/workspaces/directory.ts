@@ -127,21 +127,19 @@ export function createSessionDirectory(
     };
   }
 
-  function describedOf(raw: Parameters<typeof sessionRowOf>[0]) {
+  // 목록의 session 수십 개가 agent 몇 개를 나눠 쓴다. agent 정의 file은 한 목록에서 agent마다 한 번만 읽는다:
+  // 느린 VPS에서 행마다 정의를 다시 읽고 검사하면 read가 기한(2초)을 넘겨 reader가 격리됐다.
+  function describedOf(
+    raw: Parameters<typeof sessionRowOf>[0],
+    names: Map<string, { handle: string; name: string }>,
+  ) {
     const row = sessionRowOf(raw);
-    const active = raw["last_active_at"];
-    const described = deps.names.describe(row.agent);
-    return {
-      ...targetOf(row),
-      ...described,
-      description:
-        deps.agents.cardOf(described.handle, workspaceOf(row))?.description ??
-        null,
-      runtime: deps.agents.agent(row.agent)?.runtime ?? "lophn",
-      title: row.title,
-      last_active_at:
-        active === null || active === undefined ? null : String(active),
-    };
+    let described = names.get(row.agent);
+    if (described === undefined) {
+      described = deps.names.describe(row.agent);
+      names.set(row.agent, described);
+    }
+    return { ...targetOf(row), ...described, title: row.title };
   }
 
   return {
@@ -458,12 +456,13 @@ export function createSessionDirectory(
         );
         omitted = Math.max(0, total - (found.size - before));
       }
+      const names = new Map<string, { handle: string; name: string }>();
       return {
         listed: [...found.values()]
           .toSorted(
             (a, b) => Number(a["created_seq"]) - Number(b["created_seq"]),
           )
-          .map((raw) => describedOf(raw)),
+          .map((raw) => describedOf(raw, names)),
         omitted,
       };
     },

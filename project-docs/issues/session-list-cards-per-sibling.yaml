@@ -1,0 +1,14 @@
+id: session-list-cards-per-sibling
+title: lophn turn 시작마다 읽는 session 목록이 형제마다 명함과 model catalog 검사를 해 느린 VPS에서 read 기한을 넘기고 reader가 격리된다
+kind: bug
+status: fixed
+topic: agent-call
+modules: [packages/core/lophn-agent, packages/core/router]
+now: |
+  `packages/core/lophn-agent/workspaces/directory.ts`의 `listAround`가 실은 session마다 `describedOf`가 `deps.agents.cardOf`로 명함을 만들었다. 명함은 agent 정의 file 전부를 다시 읽고(`listAgents`) model catalog(`derived/lophn-agent/catalog.json`, 약 740KB)를 다시 읽어 zod로 검사했다(`modelInfo` → `catalogBase`). 쓰는 쪽(`router/reads.ts` `a2a/session_list`)은 명함 칸을 쓰지 않았다.
+  vmi(KVM VPS)에서 한 번이 0.9~8.3초였다. 사람이 연 열린 root가 104개(저장된 coding session을 들여온 data migration 뒤)라 형제 30개를 늘 채웠다. 읽기 2초 기한을 넘겨 caller가 `unavailable`을 받았고, 4초에 reader가 격리돼 다시 떴다. 그동안 다른 read가 남은 reader 하나에 몰려 화면 read가 503이 됐고 turn이 "could not be finished: reader가 현재 요청을 처리할 수 없다"로 끝나지 못했다.
+impact: |
+  느린 컴퓨터에서 lophn 대화를 열거나 보내면 turn이 실패하고, 다른 컴퓨터에서 그 컴퓨터를 보는 창은 "Couldn't load…"와 빈 화면을 오래 보인다.
+closed: |
+  목록은 명함을 만들지 않고 handle·이름만 agent마다 한 번 읽는다. 명함을 여러 장 만드는 read는 catalog를 한 번만 읽는다. vmi에서 0.07~0.3초(가끔 1초). change-log `vmi-session-open`.
+guard: workspaces_test.ts "session 목록은 명함을 만들지 않고 agent 정의는 agent마다 한 번만 읽는다"

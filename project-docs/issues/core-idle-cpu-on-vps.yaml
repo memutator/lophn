@@ -1,0 +1,18 @@
+id: core-idle-cpu-on-vps
+title: 느린 VPS에서 core가 할 일이 없을 때도 main thread CPU의 절반을 쓴다(매초 앱 release sweep, 요청마다 token hash, log 쓰기마다 경로 검사)
+kind: defect
+status: open
+topic: platform
+modules: [packages/core/apps, packages/core/main, packages/core/server, packages/core/diagnostics]
+now: |
+  vmi(0.23.243, 사람이 쓰지 않는 동안)의 core는 10초에 CPU 64%(이 컴퓨터 5%), agent-runtime은 12%였다. core main thread 20초 profile에서 51%가 바빴다.
+  - 앱 release sweep(`apps/control.ts` `start`의 1초 `setInterval` → `activation/assembly.ts` `sweep`)이 매초 reader pool의 자리 하나로 `activationSweepRead`를 읽고, `deps.machine()`(`wiring/apps.ts`) → `runtime.ts` `currentCredential`이 매초 main thread에서 SQLite connection을 새로 연다(약 5%). 어떤 앱은 `reconcileOne`이 성공하지 못해 매초 `readBundleCopy`(manifest zod 검사, sha256)를 다시 한다(약 7%). 그 앱은 아직 찾지 못했다.
+  - HTTP 요청마다 `server/identity/registry.ts` `authenticate`가 token sha256을 WebCrypto로 계산한다(약 3%). agent-runtime이 `request-take` 같은 route를 초당 20번쯤 polling한다(이 컴퓨터의 trace 기준).
+  - `diagnostics/files.ts` `guard`가 log를 쓸 때마다 `lstat`·`realpath`를 한다(약 4.5%).
+  - folder export(`wiring/folder.ts` `exportLanes`, `folder/fs.ts` `readPrefix`) 약 4%.
+impact: |
+  느린 VPS에서 core가 늘 바빠 사람이 대화를 열 때 read와 command가 더 늦고, reader 기한을 넘기기 쉽다. 노트북에서는 전지를 쓴다.
+fix: |
+  - 작음: sweep의 credential을 매초 새 connection으로 읽지 않고 쓰기 connection이나 열린 reader로 읽는다. reconcile이 실패한 앱은 key와 함께 다음 시도 시각을 두어 매초 다시 읽지 않는다.
+  - 중간(추천): sweep을 1초 polling이 아니라 activation·consent·supervisor 재기동 event가 깨우게 하고 polling은 긴 안전망(예: 30초)만 둔다. token hash는 credential ref별로 기억한다. log 경로 검사는 file을 열 때 한 번만 한다.
+  - 큼: agent-runtime의 take polling을 core가 미는 통로로 바꾼다.

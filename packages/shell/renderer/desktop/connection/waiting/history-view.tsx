@@ -11,7 +11,7 @@ import {
   type SelectFilterOption,
 } from "@lophn/ui/input";
 import { Button } from "@lophn/ui/primitives";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Notice } from "../../../../../protocol/apps/notice.ts";
 import { AppTabIcon } from "../../../app-frame/app-icon.tsx";
 import { actionIcons } from "../../../icons/mod.ts";
@@ -111,6 +111,10 @@ export function HistoryView({
   const namesOf = useInboxNamesOf();
   const desktopSources = useHistorySources();
   const [filter, setFilter] = useState<HistoryFilter>(NO_FILTER);
+  // action을 시작한 줄(row.key). 대화가 열릴 때까지 그 줄의 단추를 막는다: 다른 기계에서는 여는 데 몇 초 걸리고,
+  // 그동안 다시 누르면 누를 때마다 새 대화가 열렸다. 같은 틀에서 두 번 눌러도 막도록 ref로 판정한다.
+  const runningKeys = useRef(new Set<string>());
+  const [running, setRunning] = useState<ReadonlySet<string>>(new Set());
   // 글자마다 읽지 않게 멈춘 뒤 거른다.
   const [typed, setTyped] = useState("");
   useEffect(() => {
@@ -194,9 +198,22 @@ export function HistoryView({
     row: HistoryNotice,
     action: NonNullable<Notice["action"]>,
   ) {
-    setFailed(
-      !(await applyNoticeAction(coreOf(row.machine), row, action, row.machine)),
-    );
+    if (runningKeys.current.has(row.key)) return;
+    runningKeys.current.add(row.key);
+    setRunning(new Set(runningKeys.current));
+    try {
+      setFailed(
+        !(await applyNoticeAction(
+          coreOf(row.machine),
+          row,
+          action,
+          row.machine,
+        )),
+      );
+    } finally {
+      runningKeys.current.delete(row.key);
+      setRunning(new Set(runningKeys.current));
+    }
   }
 
   async function markAllRead() {
@@ -301,6 +318,7 @@ export function HistoryView({
               onOpen={(app) => onOpenApp(app, row.machine)}
               onDismiss={() => void dismissNotice(coreOf(row.machine), row.id)}
               onAction={(_one, action) => void runAction(row, action)}
+              busy={running.has(row.key)}
             />
           ))}
         </div>

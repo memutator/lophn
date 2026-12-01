@@ -905,3 +905,33 @@ test("a built-in coding agent called into a project opens as a GUI tab member; H
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+// 느린 VPS에서 session 목록이 형제마다 명함을 만들어(model catalog 수백 KB를 매번 읽고 검사) read 기한을 넘겼고,
+// reader가 격리돼 turn이 끝나지 못했다. 목록은 명함을 만들지 않고 agent 정의는 agent마다 한 번만 읽는다.
+test("session 목록은 명함을 만들지 않고 agent 정의는 agent마다 한 번만 읽는다", () => {
+  const { sql, tx } = store();
+  for (let n = 0; n < 5; n += 1) {
+    assert.ok(
+      open(tx, { id: `ses_r${n}`, agent: REVIEWER, workspace: null }).ok,
+    );
+  }
+  let described = 0;
+  const directory = createSessionDirectory({
+    ...deps,
+    agents: {
+      ...deps.agents,
+      cardOf: () => assert.fail("session listing built an agent card"),
+    },
+    names: {
+      ...deps.names,
+      describe: (agent) => {
+        described += 1;
+        return deps.names.describe(agent);
+      },
+    },
+    sql: () => sql,
+  });
+  const listed = directory.listAround("ses_r0" as never).listed;
+  assert.equal(listed.length, 4);
+  assert.equal(described, 1);
+});

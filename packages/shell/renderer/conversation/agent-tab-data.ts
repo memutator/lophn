@@ -8,7 +8,7 @@ import {
   type AcpUpdate,
   reduceAcp,
 } from "../../../protocol/acp/mod.ts";
-import { useStateChanged } from "../desktop/connection/core-read.ts";
+import { readFirst, useStateChanged } from "../desktop/connection/core-read.ts";
 import {
   useAcpUpdates,
   useSessions,
@@ -57,11 +57,16 @@ export function useAgentTabList(source: AgentTabSource): AgentTabList {
     failed: boolean;
   }>({ agent: undefined, sessions: [], failed: false });
   const sequence = useRef(0);
+  // agent를 읽은 source. 그 source로 읽기 전의 unavailable은 바쁜 것이라 기다렸다 다시 읽는다(첫 503에 "다시 시도" 화면을 띄우지 않는다).
+  const agentLoaded = useRef<AgentTabSource | null>(null);
 
   const refresh = useCallback(async () => {
     const token = (sequence.current += 1);
     // agent 정보와 지난 session 목록은 같이 읽되, 느린 원격 cli_sessions 응답이 화면 첫 표시를 막지 않게 agent부터 반영한다.
-    const agentTask = source.agent();
+    const agentTask = readFirst(
+      () => source.agent(),
+      () => token === sequence.current && agentLoaded.current !== source,
+    );
     const sessionsTask = source.sessions();
     const agent = await agentTask;
     if (token !== sequence.current) return;
@@ -73,6 +78,7 @@ export function useAgentTabList(source: AgentTabSource): AgentTabList {
       setRead((state) => ({ ...state, failed: true }));
       return;
     }
+    agentLoaded.current = source;
     setRead((state) => ({
       agent: agent.value,
       sessions: state.sessions,
@@ -168,12 +174,22 @@ export function useAgentTabData(
   } | null>(null);
   const layoutCache = useRef(createLayoutCache());
 
+  // 이 session의 기록을 한 번이라도 읽었다(session이 바뀌면 다시 처음이다).
+  const acpLoaded = useRef<string | null>(null);
   const readAcp = useCallback(async () => {
     const token = (sequence.current += 1);
-    const mark = updateCount.current;
-    const result = await source.acp(session);
+    // 다시 읽을 때마다 그때까지 쌓인 갱신은 그 snapshot이 담는다.
+    let mark = updateCount.current;
+    const result = await readFirst(
+      () => {
+        mark = updateCount.current;
+        return source.acp(session);
+      },
+      () => token === sequence.current && acpLoaded.current !== session,
+    );
     if (token !== sequence.current) return;
     if (result.ok) {
+      acpLoaded.current = session;
       setBase({ session, state: result.value, mark });
       setCheckedAt(now());
       setThreadFailed(false);

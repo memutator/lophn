@@ -570,7 +570,11 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
   const turn = thread?.turn ?? null;
   const active = turn !== null && turn.phase !== "ended" ? turn : null;
   const offline = data.connection === "reconnecting";
-  const locked = composerLocked(draft.outgoing);
+  // 첫 말의 session을 여는 중. 다른 기계에서는 몇 초 걸리고, 그동안 다시 보내면 보낼 때마다 새 id로 session이 하나 더
+  // 열렸다. 여는 동안 입력칸을 잠그고 일하는 중으로 보인다. 같은 틀의 두 번째 Enter도 막도록 ref로 판정한다.
+  const openingNow = useRef(false);
+  const [opening, setOpening] = useState(false);
+  const locked = composerLocked(draft.outgoing) || opening;
   const messages = messagesOf(thread);
   // 입력 history는 ↑↓나 Ctrl+R을 쓸 때만 읽는다. 스트리밍마다 대화를 훑지 않게 값이 아니라 읽는 함수다.
   const history = useLatest(() => historyOf(thread));
@@ -963,6 +967,18 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
   // 첫 말을 보낼 때 session을 만든다. 쓰던 글과 칩은 새 session의 것이 된다.
   const ensureSession = async (): Promise<string | null> => {
     if (session !== null) return session;
+    if (openingNow.current) return null;
+    openingNow.current = true;
+    setOpening(true);
+    try {
+      return await openFirstSession();
+    } finally {
+      openingNow.current = false;
+      setOpening(false);
+    }
+  };
+
+  const openFirstSession = async (): Promise<string | null> => {
     const id = newId("ses", now());
     const opened = await source.openSession({
       id,
@@ -1082,7 +1098,7 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
   // 글 block(언급 범위 포함) 뒤에 올린 그림 block, 그 뒤에 내용 첨부(resource) block을 싣는다.
   // 그림 하나라도 못 올리면 보내지 않고 글과 첨부는 그대로 남는다.
   const send = async (delivery: Delivery = "next_turn") => {
-    if (readOnly || composerLocked(draft.outgoing)) return;
+    if (readOnly || locked) return;
     const { attachments } = draft;
     if (draft.text.trim() === "" && attachments.length === 0) return;
     const initialBlocks = blocksOfDraft(draft.text, draft.mentions);
@@ -1739,7 +1755,9 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
   // 보낸 말을 받기 전부터 turn이 끝날 때까지 일하는 중이다. 사람이 답할 것(허락·질문)을 기다리는 동안은
   // 카드가 답을 받지만, 대화 끝 줄은 그 사실을 말해야 멈춘 것처럼 보이지 않는다.
   const sending =
-    draft.outgoing?.phase === "sending" || draft.outgoing?.phase === "accepted";
+    opening ||
+    draft.outgoing?.phase === "sending" ||
+    draft.outgoing?.phase === "accepted";
   const waiting: "approval" | "answer" | undefined =
     active?.phase === "waiting"
       ? thread?.pending.approval !== null

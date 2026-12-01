@@ -1,0 +1,13 @@
+id: ask-lophn-repeat-opens-sessions
+title: 대화를 여는 동안 Ask lophn이나 첫 말 보내기를 다시 누르면 누를 때마다 대화가 하나 더 열린다
+kind: bug
+status: fixed
+topic: shell
+modules: [packages/shell/renderer]
+now: |
+  알림 줄의 action 단추(`desktop/connection/waiting/notice-row.tsx`, `history-view.tsx` `runAction`)와 새 대화의 첫 말(`conversation/agent-view.tsx` `ensureSession`)은 누를 때마다 `newId("ses")`로 새 id를 만들고 `sessions/open`(key `sessions-open-<id>`)을 보낸다. 여는 동안 단추와 입력칸을 막지 않고 화면도 바뀌지 않는다. key가 id에서 나와 core의 idempotency도 다른 명령으로 본다. vmi에서 열기가 몇 초 걸려 사람이 1.8초 뒤 다시 눌렀고 같은 말로 두 대화가 열렸다(그 둘이 각자 앱 lophn에 넘겨 대화가 넷이 됐다).
+impact: |
+  느린 컴퓨터의 대화를 열 때 같은 일이 두 번 돈다(model 비용, 같은 변경을 두 agent가 함).
+closed: |
+  단추는 시작한 줄의 action이 끝날 때까지 막힌다. 첫 말은 session을 여는 동안 입력칸을 잠그고 일하는 중으로 보이며 두 번째 보내기는 무시된다. 같은 틀의 두 번 누름도 ref로 막는다. change-log `vmi-session-open`.
+guard: 없음. 화면 test는 쓰지 않는다(AGENTS.md).

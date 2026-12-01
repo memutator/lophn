@@ -39,8 +39,24 @@ export type Read<T> = Promise<
   | { readonly ok: false; readonly code?: string }
 >;
 
-// 처음 읽기가 unavailable이면(core가 막 뜨며 동시 요청 한도를 넘었다) 이만큼 기다리며 몇 번 더 읽은 뒤에 실패를 보인다.
-const FIRST_READ_RETRY_MS = [200, 500, 1000];
+// 처음 읽기가 unavailable이면(core가 막 뜨며 동시 요청 한도를 넘었거나, 다른 기계의 reader가 줄이 차 기한을 넘겼다)
+// 이만큼 기다리며 몇 번 더 읽은 뒤에 실패를 보인다. 느린 VPS의 read는 한 번에 2초씩 기다려, 1.7초만 기다리면
+// 화면이 첫 503에 "다시 시도" 화면을 띄웠다.
+const FIRST_READ_RETRY_MS = [250, 500, 1000, 2000, 4000];
+
+/** 처음 읽기용. unavailable이면 기다렸다 다시 읽는다. `current()`가 false가 되면(더 새 읽기, 이미 읽음) 그만둔다. */
+export async function readFirst<
+  R extends { readonly ok: boolean; readonly code?: string },
+>(read: () => Promise<R>, current: () => boolean): Promise<R> {
+  let result = await read();
+  for (const wait of FIRST_READ_RETRY_MS) {
+    if (result.ok || result.code !== "unavailable" || !current()) break;
+    await new Promise((resolve) => setTimeout(resolve, wait));
+    if (!current()) break;
+    result = await read();
+  }
+  return result;
+}
 
 type CoreReadRoute = ReadRoute | MemoryRoute;
 
@@ -118,22 +134,14 @@ export function followRead<T>(
 
   const handle = syncOnReady<T>({
     async read() {
-      for (const wait of [...FIRST_READ_RETRY_MS, null]) {
-        const result = await read(client.core).catch(
-          (): { ok: false; code?: string } => ({ ok: false }),
-        );
-        if (result.ok) return result.value;
-        if (
-          last === null &&
-          wait !== null &&
-          !stopped &&
-          result.code === "unavailable"
-        ) {
-          await new Promise((resolve) => setTimeout(resolve, wait));
-          continue;
-        }
-        break;
-      }
+      const result = await readFirst(
+        () =>
+          read(client.core).catch((): { ok: false; code?: string } => ({
+            ok: false,
+          })),
+        () => last === null && !stopped,
+      );
+      if (result.ok) return result.value;
       if (last === null) show({ state: "failed" });
       else stale();
       return null;

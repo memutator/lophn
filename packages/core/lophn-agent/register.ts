@@ -13,6 +13,7 @@ import {
 } from "../../protocol/lophn-agent/mail.ts";
 import {
   type AgentId,
+  type CatalogEntry,
   APP_CALL_ROUTES,
   agentAvatarImageRead,
   agentAvatarImageUpload,
@@ -482,6 +483,15 @@ function agentLookups(
     if (registry === undefined) registry = extensionRegistry(sql, layers);
     return registry;
   };
+  // 명함 목록은 명함마다 model 정보를 묻는다. catalog file(수백 KB)은 이 조회에서 한 번만 읽고 검사한다.
+  let catalog: CatalogEntry[] | undefined;
+  const catalogOf = (): CatalogEntry[] => {
+    catalog ??= catalogBase(
+      { readDerived, snapshot: bundledSnapshot },
+      sql,
+    ).catalog;
+    return catalog;
+  };
   return {
     workspaces: () => [
       ...workspaces.projectIds(sql).map(
@@ -539,11 +549,12 @@ function agentLookups(
       if (typeof name !== "string" || typeof definition !== "string") {
         return null;
       }
-      const { catalog } = catalogBase(
-        { readDerived, snapshot: bundledSnapshot },
+      const entry = checkEntryOf(
         sql,
+        catalogOf(),
+        definition,
+        model.model_name,
       );
-      const entry = checkEntryOf(sql, catalog, definition, model.model_name);
       // 구간별 요율이 여러 개여도 첫 요율이 비용 계산이 쓰는 기준이다(usage/cost.ts).
       const rate = entry?.price_basis?.rates[0];
       return {

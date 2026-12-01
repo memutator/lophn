@@ -5,9 +5,11 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname } from "node:path";
 import process from "node:process";
-import { fileURLToPath } from "node:url";
 import { createAlwaysOnOs } from "../../always-on/os/mod.ts";
-import { platformRootFrom } from "../../install-and-update/mod.ts";
+import {
+  platformEntry,
+  platformRootFrom,
+} from "../../install-and-update/mod.ts";
 import { startFailureReason } from "../../storage/migration/mod.ts";
 import { TEAM_MODULES, TEAMS, WIRINGS } from "./assembly.ts";
 import { startCore } from "./core.ts";
@@ -121,7 +123,9 @@ const started = await startCore({
           platform: process.platform,
           dataRoot,
           execPath: process.execPath,
-          coreEntry: fileURLToPath(import.meta.url),
+          // 이 core가 띄워진 file이 아니라 설치본의 묶음 진입점을 등록한다. 자기 file을 쓰면 raw TS로 뜬 core가
+          // 그 경로를 다시 등록해 OS가 매번 TS를 파싱하는 느린 core를 띄웠다(VPS에서 기동·reader 재기동이 수십 초).
+          coreEntry: platformEntry(import.meta.url, "daemon"),
           corePid: process.pid,
           uid: process.getuid?.() ?? 0,
           home: homedir(),

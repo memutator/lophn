@@ -42,7 +42,7 @@ files:
 
   - path: packages/core/attention/unseen_test.ts
     covers: [presence-report:recorded, unseen-dismiss:dismissed, unseen-dismiss:nothing-to-dismiss]
-    note: "unseen은 앞에 있는 host가 보고 있지 않을 때만 서고, 다른 host가 새로 보면 꺼지고, 승인·질문 대기와 app이 연 session의 끝으로는 서지 않는다(core 판정 함수를 직접 부른다)"
+    note: "unseen은 앞에 있는 host가 보고 있지 않을 때만 서고, 다른 host가 새로 보면 꺼지고, 승인·질문 대기와 app이 연 session의 끝으로는 서지 않는다. GUI 탭의 완료는 subagent가 끝날 때까지 서지 않고 끝나면 한 번 서며, 실패는 기다리지 않는다(core 판정 함수를 직접 부른다)"
 
   - path: packages/core/approvals/approvals_test.ts
     covers:

@@ -28,6 +28,7 @@ export function createCoreRegistration() {
 export const attentionWiring: WiringFactory = () => {
   let connection: LedgerConnection | undefined;
   let unsubscribe: (() => void) | undefined;
+  let stopActivity: (() => void) | undefined;
   let presenceTimer: ReturnType<typeof setInterval> | undefined;
   return {
     name: "attention",
@@ -73,6 +74,16 @@ export const attentionWiring: WiringFactory = () => {
         },
         isGuiTerminal: (terminalRef) =>
           guiCodingBy((one) => one.terminal === terminalRef) !== null,
+        liveWork: (terminalRef) => {
+          const record = ctx.peek.terminalAgents?.recordOf(terminalRef) ?? null;
+          const activity =
+            record === null ? null : ctx.sessionActivity.get(record);
+          return (
+            activity?.work.some(
+              (work) => work.kind === "subagent" || work.awaited,
+            ) ?? false
+          );
+        },
         // remote wiring이 뒤에 채우는 `deviceKind`는 부를 때 읽는다.
         deviceKind: (principal) => ctx.deviceKind(principal),
         unseenChanged: (session) =>
@@ -88,6 +99,9 @@ export const attentionWiring: WiringFactory = () => {
             : ctx.lophnEvents.publish("presence.away", { workspace: null }),
       });
       ctx.provide("attention", attention);
+      stopActivity = ctx.sessionActivity.onChange(
+        () => void attention.workSettled(),
+      );
       // 시간만 지나 앞에 없게 되는 것(보고 TTL)은 보고가 없어 tick으로 본다.
       presenceTimer = setInterval(() => attention.checkPresence(), 10_000);
       presenceTimer.unref();
@@ -142,6 +156,8 @@ export const attentionWiring: WiringFactory = () => {
       clearInterval(presenceTimer);
       presenceTimer = undefined;
       unsubscribe?.();
+      stopActivity?.();
+      stopActivity = undefined;
       unsubscribe = undefined;
     },
     closeWork() {

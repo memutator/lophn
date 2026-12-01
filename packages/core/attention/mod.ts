@@ -34,6 +34,8 @@ export function createAttention(deps: {
   codingSession?: CodingSessionLookup;
   // 그 터미널이 지금 GUI view인가. GUI 탭의 승인·질문 대기는 `AcpUpdated`가 계기를 내므로 hook의 waiting과 겹치지 않게 본다.
   isGuiTerminal?: (terminalRef: string) => boolean;
+  // 그 GUI 탭의 기록에 완료를 보류할 살아 있는 작업(subagent, 기다리는 명령)이 있는가(`sessionActivity`).
+  liveWork?: (terminalRef: string) => boolean;
   // 기기 principal의 kind. 보고를 받을 때 부른다(사람과 모르는 principal은 null).
   deviceKind(principal: string): "phone" | "computer" | null;
   // `unseen`이 서거나 꺼졌다.
@@ -67,6 +69,13 @@ export function createAttention(deps: {
     for (const message of messages) void push.send(message).catch(() => {});
   }
 
+  // 메인 turn은 끝났지만 그 turn의 subagent가 아직 돌아 완료를 보류한 GUI 탭. 마지막 작업이 끝나면 한 번 검토하고, 그 사이 새 turn이
+  // 시작하면 버린다(roadmap `session-activity.md` "화면과 완료"). 실패는 보류하지 않는다.
+  const heldFinishes = new Map<
+    string,
+    { session: string; cause: ReturnType<typeof codingAcpCauseOf> }
+  >();
+
   async function handle(event: BusEvent): Promise<void> {
     if (event.type === "AcpUpdated") {
       if (!("terminal" in event.payload)) return;
@@ -75,6 +84,9 @@ export function createAttention(deps: {
       const session = terminalSession(info);
       const { update } = event.payload;
       const inner = update.type === "child_update" ? update.update : update;
+      if (update.type === "turn_started") {
+        heldFinishes.delete(event.payload.terminal);
+      }
       if (
         update.type === "turn_started" ||
         inner.type === "approval_opened" ||
@@ -83,6 +95,16 @@ export function createAttention(deps: {
         unseen.clear(session);
       } else if (update.type === "turn_ended") {
         const kind = acpTurnEndKind(update.outcome);
+        if (
+          kind === "finished" &&
+          deps.liveWork?.(event.payload.terminal) === true
+        ) {
+          heldFinishes.set(event.payload.terminal, {
+            session,
+            cause: codingAcpCauseOf(update, info),
+          });
+          return;
+        }
         if (kind !== null) unseen.ended(session, kind);
       }
       const cause = codingAcpCauseOf(update, info);
@@ -149,6 +171,20 @@ export function createAttention(deps: {
     },
     unseenList: unseen.list,
     dismiss: unseen.clear,
+    // 어느 기록의 활동이 바뀌었다. 보류한 완료 가운데 살아 있는 작업이 다 끝난 것을 한 번 낸다.
+    workSettled(): Promise<void> {
+      queue = queue
+        .then(() => {
+          for (const [terminal, held] of [...heldFinishes]) {
+            if (deps.liveWork?.(terminal) === true) continue;
+            heldFinishes.delete(terminal);
+            unseen.ended(held.session, "finished");
+            if (held.cause !== null) notify(held.cause);
+          }
+        })
+        .catch(() => {});
+      return queue;
+    },
   };
 }
 

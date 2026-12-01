@@ -253,3 +253,48 @@ test("GUI 탭 coding session의 승인·질문 AcpUpdated는 push를 보내고 T
   });
   assert.equal(pushed.length, 4);
 });
+
+// 메인 turn이 끝나도 그 turn의 subagent가 돌면 탭은 아직 일한다. 그때 완료를 알리면 사람이 끝나지 않은 일을 끝난 것으로 본다.
+test("GUI 탭의 완료는 subagent가 끝날 때까지 못 본 끝이 되지 않고, 끝나면 한 번 된다. 실패는 기다리지 않는다", async () => {
+  const TERMINAL = "trm_01h455vb4pex5v6nkc6gd5f020";
+  let working = true;
+  const attention = createAttention({
+    clock: manualClock(1_700_000_000_000),
+    lookup: async () => null,
+    codingSession: () => ({
+      terminal_ref: TERMINAL,
+      harness: "claude",
+      title: "t",
+    }),
+    isGuiTerminal: () => true,
+    liveWork: () => working,
+    deviceKind: () => null,
+    unseenChanged: () => {},
+  });
+  const ended = (outcome: "completed" | "failed") =>
+    attention.event({
+      type: "AcpUpdated",
+      terminal: TERMINAL,
+      subject: null,
+      at: "2026-12-01T00:00:00.000Z",
+      payload: {
+        terminal: TERMINAL,
+        update: { type: "turn_ended", turn: "t1", outcome, active_ms: 1000 },
+      },
+    } as unknown as BusEvent);
+  const kinds = () => attention.unseenList().map((item) => item.kind);
+
+  await ended("completed");
+  assert.deepEqual(kinds(), []);
+  await attention.workSettled();
+  assert.deepEqual(kinds(), []);
+  working = false;
+  await attention.workSettled();
+  assert.deepEqual(kinds(), ["finished"]);
+  await attention.workSettled();
+  assert.equal(attention.unseenList().length, 1);
+
+  working = true;
+  await ended("failed");
+  assert.deepEqual(kinds(), ["failed"]);
+});

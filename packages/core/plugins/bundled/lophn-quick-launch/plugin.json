@@ -2,7 +2,7 @@
   "id": "lophn-quick-launch",
   "name": "Quick launch",
   "description": "Shortcuts for terminals, browsers, app panels, and search on the left of the taskbar.",
-  "contract": "3.1.0",
+  "contract": "4.0.0",
   "ui": "ui.mjs",
   "contributes": [
     {

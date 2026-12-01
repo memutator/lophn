@@ -1,4 +1,4 @@
-// `lophn ask question`: harness가 사람이나 부모에게 묻고 답을 기다린다(lophn agent는 native `ask` tool을 쓴다).
+// `lophn ask question`: agent가 사람이나 부모에게 묻고 답을 기다린다(lophn agent도 coding agent도 같은 명령이다).
 // `lophn ask secret`: secret이 들어가는 자리(provider key, custom provider, 앱이 선언한 secret, MCP server의 secret)나 로그인하는
 // 자리(구독 provider, 앱 OAuth, MCP OAuth)를 가리켜 사람에게 넣어 달라고, 또는 로그인해 달라고 청한다.
 // 값은 보호 입력 창으로만 들어가고 결과에도 없다. 자리의 이름과 목적지는 core가 정의·선언·설정에서 읽어 card에 보인다.
@@ -12,6 +12,7 @@ import {
 } from "../../protocol/lophn-agent/input-request.ts";
 import { customProtocolSchema } from "../../protocol/lophn-agent/custom-provider.ts";
 import {
+  ASK_TOOL_RULES,
   askInputSchema,
   askWait,
 } from "../../protocol/lophn-agent/ask-tool.ts";
@@ -93,20 +94,22 @@ const secret = defineCommand({
   },
 });
 
-// native `ask`와 같은 질문 묶음과 같은 기다림이다. 사람이 연 session이면 사람에게, 팀 자식이면 부모에게 가고(부모는 `ask answer`로 답한다),
-// 사람 없는 turn이면 묻지 않는다. harness 자격만 받는다: lophn agent는 `workspaces`가 비어 이 명령을 보지 못하고 native `ask`를 쓴다.
+// 사람이 연 session이면 사람에게, 팀 자식이면 부모에게 가고(부모는 `ask answer`로 답한다), 사람 없는 turn이면 묻지 않는다.
+// lophn agent의 호출은 그 tool call에 질문 묶음이 묶여 카드가 그 줄에 붙고, harness의 호출은 core가 만든 id로 기다린다.
 const question = defineCommand({
   name: "ask.question",
   summary: "Ask the person, or your parent, a question and wait for the answer",
   description:
-    'Ask for a domain decision that the person has to make (what they want, their rules, what a term means, their taste) and that the request, the files or a sensible default cannot settle. Decide technical choices yourself. Pass 1 to 4 questions: --questions \'{"question":"...","header":"short label","options":[{"label":"A","description":"one line"},{"label":"B","description":"one line"}],"multiSelect":false}\' (repeat the flag per question), each with 2 to 4 options; the person can always type their own answer. The command waits until it is answered. ' +
+    ASK_TOOL_RULES +
+    ' Pass 1 to 4 questions: --questions \'{"question":"...","header":"short label","options":[{"label":"A","description":"one line"},{"label":"B","description":"one line"}],"multiSelect":false}\' (repeat the flag per question), each with 2 to 4 options; the person can always type their own answer. The command waits until it is answered. ' +
     'Results: {outcome: "submitted", answers} (the person answered, one entry per question in order: its status and the chosen labels or the typed answer); {outcome: "human_message", message} (the person sent a message instead; read it as the answer); {outcome: "parent_reply", message} (your parent answered with `lophn ask answer`); {outcome: "cancelled"} (your turn ended, or the session closed); {outcome: "unattended"} (no person is here and you have no parent; do not retry, decide yourself and report what you assumed).',
   input: askInputSchema,
   effect: "read",
   routes: [askWait],
-  workspaces: [],
+  workspaces: WORKSPACE_KINDS,
   run: async (input, ctx) => {
     const result = await ctx.core.read(askWait, {
+      ...(ctx.caller === undefined ? {} : { tool_call: ctx.caller.tool_call }),
       questions: input.questions,
     });
     if (!result.ok) return result;

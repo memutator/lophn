@@ -242,15 +242,15 @@ export function turnRequestDecideHandler(deps: {
 }
 
 // 사람이 없는 turn인가. 사람이 탭에서 친 harness turn은 ledger turn 행 없이 자격만 있어서(`member.ts`) 행이 없으면(not_found)
-// 사람이 있는 turn이다. ask 입구들(`ask` tool, `lophn ask question`, `lophn ask secret`)이 같이 쓴다.
+// 사람이 있는 turn이다. ask 입구들(`lophn ask question`, `lophn ask secret`)이 같이 쓴다.
 export function unattendedOf(mode: Result<TurnMode>): Result<boolean> {
   if (mode.ok) return ok(mode.value === "unattended");
   return mode.error.code === "not_found" ? ok(false) : mode;
 }
 
-// `ask` tool과 harness의 `lophn ask question`의 기다림 입구다. 사람 없는 turn(unattended)과 팀 자식의 질문을 여기서 한 번에 가른다:
+// `lophn ask question`의 기다림 입구다. 사람 없는 turn(unattended)과 팀 자식의 질문을 여기서 한 번에 가른다:
 // 자식이면 mode와 permission_mode에 상관없이 부모에게 가고, 팀 밖이면 unattended turn만 묻지 않고 돌려준다.
-// harness의 명령은 session·turn·tool_call을 보내지 않는다: session·turn은 credential에서, tool_call은 여기서 만든다.
+// 명령은 session·turn을 보내지 않는다: credential에서 읽는다. tool_call은 lophn agent의 `lophn` tool이 자기 tool call id를 보내고, harness는 보내지 않아 여기서 만든다.
 export function askWaitHandler(deps: {
   ask(
     call: { session: string; turn: string; tool_call: string },
@@ -290,7 +290,7 @@ export function askWaitHandler(deps: {
 
 // 부모에게 가는 ask call 본문이다. 승인은 카드 내용(명령 글이나 tool 이름)만 싣고 agent가 쓴 설명은 싣지 않는다.
 const ASK_HELP =
-  "If you cannot decide, use `ask` yourself; it goes to your own parent or the person.";
+  "If you cannot decide, use `lophn ask question` yourself; it goes to your own parent or the person.";
 
 function approvalText(subject: TurnRequest["subject"]): string {
   const what =

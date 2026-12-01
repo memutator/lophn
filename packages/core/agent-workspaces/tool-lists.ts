@@ -13,8 +13,6 @@ export const TOOL_ORDER = [
   "shell.run",
   "web.search",
   "web.fetch",
-  "ask",
   "skill.read",
-  "agent.memory",
   "lophn",
 ] as const;

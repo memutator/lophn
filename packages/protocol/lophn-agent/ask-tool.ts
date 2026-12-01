@@ -2,7 +2,7 @@ import { z } from "zod";
 import { idSchema } from "../base/ids.ts";
 import { defineMemory } from "../base/route.ts";
 
-// 사람에게 묻는 tool `ask`의 입력과 결과. 질문 내용은 event에 싣지 않고 아래 read route가 준다.
+// 사람에게 묻는 명령 `lophn ask question`의 입력과 결과. 질문 내용은 event에 싣지 않고 아래 read route가 준다.
 // 자유 답("Other")은 화면이 늘 붙이므로 schema에 없다. 기한도 Skip도 없다.
 
 const ASK_QUESTION_MAX = 4;
@@ -10,7 +10,7 @@ const ASK_HEADER_MAX = 24;
 const ASK_OPTION_MIN = 2;
 const ASK_OPTION_MAX = 4;
 
-// tool 설명에 넣는 규칙 문구다.
+// 명령 설명에 넣는 규칙 문구다.
 export const ASK_TOOL_RULES =
   "Ask only for a domain decision that the human has to make (what they want, their rules, what a term means, their taste) and that the request, the files or a sensible default cannot settle. Decide technical choices yourself. Never use it to confirm a permission; permissions are the Gate's job.";
 
@@ -82,7 +82,7 @@ const askTarget = {
   tool_call: idSchema("tcl"),
 };
 
-// 대기 중인 질문 묶음을 session과 `ask` tool call로 찾아 질문 목록을 준다. 메모리 route라 답하거나
+// 대기 중인 질문 묶음을 session과 `ask question` tool call로 찾아 질문 목록을 준다. 메모리 route라 답하거나
 // turn이 끝나 묶음이 풀리면 not_found다.
 export const askRead = defineMemory({
   resource: "ask",
@@ -98,7 +98,7 @@ export const askRead = defineMemory({
 });
 
 // 사람이 낸 답이다. 질문 순서대로 하나씩이고 Skip은 없다. 이미 풀린 묶음은 conflict다.
-// 결과는 tool이 받는 askResultSchema와 같다(outcome은 submitted).
+// 결과는 명령이 받는 askResultSchema와 같다(outcome은 submitted).
 export const askAnswer = defineMemory({
   resource: "ask",
   method: "answer",
@@ -113,10 +113,10 @@ export const askAnswer = defineMemory({
   errors: [...askErrors],
 });
 
-// `ask`의 질문 묶음을 올리고 풀릴 때까지 기다린다. 사람이 답하거나 그 session에 메시지를 보내면
-// 결과가 돌아오고, turn이 끝나거나 session이 닫히면 cancelled다. lophn agent runtime은 session·turn·tool_call을
-// 모두 보내고(credential의 session·turn과 다르면 forbidden), harness의 `lophn ask question`은 셋 다 빼서
-// credential의 session·turn과 core가 만든 id로 기다린다.
+// `lophn ask question`의 질문 묶음을 올리고 풀릴 때까지 기다린다. 사람이 답하거나 그 session에 메시지를 보내면
+// 결과가 돌아오고, turn이 끝나거나 session이 닫히면 cancelled다. session·turn은 credential에서 읽는다(보내면 credential의
+// 것과 같아야 하고 다르면 forbidden). lophn agent의 `lophn` tool은 그 tool call의 id를 보내 질문 카드가 그 줄에 붙고,
+// harness는 보내지 않아 core가 만든 id로 기다린다.
 export const askWait = defineMemory({
   resource: "ask",
   method: "wait",

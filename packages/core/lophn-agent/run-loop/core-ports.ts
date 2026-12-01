@@ -27,6 +27,8 @@ import {
   turnRead,
   workspaceSessionRead,
 } from "../../../protocol/lophn-agent/mod.ts";
+import { routePath } from "../../../protocol/base/mod.ts";
+import { askWait } from "../../../protocol/lophn-agent/ask-tool.ts";
 import { toWireToolName } from "../../../protocol/lophn-agent/tool-catalog.ts";
 import { pluginsHook } from "../../../protocol/plugins/mod.ts";
 import type { ModelBinding } from "../models/binding.ts";
@@ -121,7 +123,7 @@ export type TurnSeat = {
 export type ToolSetup = {
   // session을 시작할 때 고정한 목록(model에는 wire 이름으로 간다).
   listed: readonly ToolDefinition[];
-  // tool call 하나의 실행 맥락. 사람의 결정을 기다리는 호출(`gate.check`, `questions.ask`)은
+  // tool call 하나의 실행 맥락. 사람의 결정을 기다리는 호출(`gate.check`, `ask question`의 `askWait`)은
   // core-ports가 감싸 기다리는 동안 turn의 시간을 세지 않게 한다.
   context(toolCall: Id<"tcl">): ToolContext;
   // `lophn {args}`를 부르는 명령의 이름과 입력으로 푼다. 없으면 명령 표만 쓴다.
@@ -165,6 +167,7 @@ type CorePortsDeps = {
 
 // 제목 call은 첫 turn과 나란히 돈다. 늦게 오는 제목은 쓸모가 줄어 오래 기다리지 않는다.
 const TITLE_TIMEOUT_MS = 30_000;
+const ASK_WAIT_PATH = routePath(askWait);
 
 const STOP_REASONS: ReadonlySet<string> = new Set<StopReason>([
   "user_stopped",
@@ -615,7 +618,7 @@ export function createCorePorts(deps: CorePortsDeps): TurnPorts {
     },
   });
 
-  // 사람의 결정을 기다리는 동안 turn의 시간을 세지 않게 맥락의 기다림 둘을 감싼다. Gate가 run을 돌려줬는지도
+  // 사람의 결정을 기다리는 동안 turn의 시간을 세지 않게 맥락의 기다림 둘(Gate 판정, 질문)을 감싼다. Gate가 run을 돌려줬는지도
   // 여기서 본다(결정 기록에 Gate가 물었다는 사실을 싣는다).
   function paused(
     ctx: ToolContext,
@@ -636,15 +639,15 @@ export function createCorePorts(deps: CorePortsDeps): TurnPorts {
           }
         },
       },
-      questions: {
-        async ask(call, questions) {
-          pause.begin();
-          try {
-            return await ctx.questions.ask(call, questions);
-          } finally {
-            pause.end();
-          }
-        },
+      // `lophn ask question`의 기다림도 사람의 답을 기다리는 시간이다.
+      core: async (path, body) => {
+        if (path !== ASK_WAIT_PATH) return await ctx.core(path, body);
+        pause.begin();
+        try {
+          return await ctx.core(path, body);
+        } finally {
+          pause.end();
+        }
       },
     };
   }

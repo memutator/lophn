@@ -1,11 +1,11 @@
-// `lophn agent memory`: 한 범위(global, workspace, agent)의 memory 항목을 읽는다. 사람의 명령이다: agent는 자기 memory를 첫 turn의
-// Memory 칸에서 이미 보고, `memoryList`의 actors가 사람(`user`)과 machine이라 agent가 부르면 forbidden이다.
-// 항목을 더하고 고치고 지우는 명령(`add`, `update`, `remove`)은 harness agent의 것이다: lophn agent는 native `agent.memory` tool로,
-// 사람은 Agents 탭에서 쓴다. 어느 범위인지는 core가 부른 session의 agent로 정하므로 flag가 없고(내장 coding agent는 session의
-// workspace, 사람이 만든 agent는 자기 agent), 읽는 `agent memory`도 harness가 부르면 그 범위의 목록이다.
+// `lophn agent memory`: 한 범위(global, workspace, agent)의 memory 항목을 읽고, `add`·`update`·`remove`로 쓴다. lophn agent도
+// coding agent도 같은 명령이고 사람은 Agents 탭에서 쓴다. 어느 범위인지는 core가 부른 session의 agent로 정하므로 쓰기에 flag가 없고
+// (Home lophn은 global, project·앱 lophn과 내장 coding agent는 session의 workspace, 사람이 만든 agent는 자기 agent),
+// 읽는 `agent memory`도 agent가 부르면 그 범위의 목록이다.
 import { z } from "zod";
 import { err, ok, type Result } from "../../base/mod.ts";
 import { idSchema } from "../../protocol/base/ids.ts";
+import { WORKSPACE_KINDS } from "../../protocol/lophn-agent/workspaces.ts";
 import {
   type MemoryScope,
   memoryAdd,
@@ -63,7 +63,7 @@ export const agentMemory = defineCommand({
   name: "agent.memory",
   summary: "List the memory notes of one scope",
   description:
-    "List the memory notes (id, text, written_at, session) of one scope with their total bytes and the limit. Pass --agent <id> for one agent's memory, --project <id> or --app <id> for a workspace's memory, or --global for the global memory. Without a flag it lists the memory of the current workspace (Home is the global memory). A coding agent run by lophn gets the memory it writes to (its workspace's, or the memory of the agent it runs as) whatever the flags say.",
+    "List the memory notes (id, text, written_at, session) of one scope with their total bytes and the limit. Pass --agent <id> for one agent's memory, --project <id> or --app <id> for a workspace's memory, or --global for the global memory. Without a flag it lists the memory of the current workspace (Home is the global memory). An agent run by lophn gets the memory it writes to (its workspace's, or the memory of the agent it runs as) whatever the flags say.",
   input: z.strictObject({
     agent: idSchema("agt").optional().describe("Agent ID"),
     project: idSchema("prj").optional().describe("Project ID"),
@@ -72,7 +72,7 @@ export const agentMemory = defineCommand({
   }),
   effect: "read",
   routes: [memoryList],
-  workspaces: [],
+  workspaces: WORKSPACE_KINDS,
   run: async (input, ctx) => {
     const scope = scopeOf(input, ctx);
     if (!scope.ok) return scope;
@@ -98,7 +98,10 @@ const written = (what: string, value: { bytes: number; limit: number }) =>
 
 const noteText = z.string().min(1).describe("The note text");
 
-// 쓰기는 harness 자격만 받는다(`workspaces`가 비어 lophn agent의 `lophn` tool에는 없다).
+// lophn agent의 쓰기는 그 tool call(`ctx.caller`)로 되돌리기 기록이 남고, harness의 쓰기는 자격의 turn만으로 쓴다.
+const traced = (ctx: CommandContext) =>
+  ctx.caller === undefined ? {} : { tool_call: ctx.caller.tool_call };
+
 const add = defineCommand({
   name: "agent.memory.add",
   summary: "Add a memory note",
@@ -108,11 +111,11 @@ const add = defineCommand({
   positional: ["text"],
   effect: "write",
   routes: [memoryAdd],
-  workspaces: [],
+  workspaces: WORKSPACE_KINDS,
   run: async (input, ctx) => {
     const done = await ctx.core.command(
       memoryAdd,
-      { text: input.text },
+      { text: input.text, ...traced(ctx) },
       { key: ctx.key },
     );
     if (!done.ok) return done;
@@ -136,11 +139,11 @@ const update = defineCommand({
   positional: ["entry", "text"],
   effect: "write",
   routes: [memoryUpdate],
-  workspaces: [],
+  workspaces: WORKSPACE_KINDS,
   run: async (input, ctx) => {
     const done = await ctx.core.command(
       memoryUpdate,
-      { entry: input.entry, text: input.text },
+      { entry: input.entry, text: input.text, ...traced(ctx) },
       { key: ctx.key },
     );
     if (!done.ok) return done;
@@ -164,11 +167,11 @@ const remove = defineCommand({
   positional: ["entry"],
   effect: "write",
   routes: [memoryRemove],
-  workspaces: [],
+  workspaces: WORKSPACE_KINDS,
   run: async (input, ctx) => {
     const done = await ctx.core.command(
       memoryRemove,
-      { entry: input.entry },
+      { entry: input.entry, ...traced(ctx) },
       { key: ctx.key },
     );
     if (!done.ok) return done;

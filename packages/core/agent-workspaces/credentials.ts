@@ -1,4 +1,4 @@
-import { COMMANDS, commandsForWorkspace } from "../../cli/commands/mod.ts";
+import { commandsForWorkspace } from "../../cli/commands/mod.ts";
 import { annotationsGet } from "../../protocol/apps/annotation.ts";
 import {
   appToolIndex,
@@ -81,28 +81,15 @@ export function workspaceOperations(
   ];
 }
 
-// harness만 부르는 명령이다. lophn agent는 같은 일을 native tool(`ask`, `agent.memory`)로 하므로 `workspaces`가 비어 `lophn` tool에
-// 싣지 않는다: 같은 일을 두 tool로 보이면 고르는 비용만 는다. 같은 route를 부르므로 동작은 같다.
-const HARNESS_ONLY_COMMANDS: readonly string[] = [
-  "ask.question",
-  "agent.memory",
-  "agent.memory.add",
-  "agent.memory.update",
-  "agent.memory.remove",
-];
-
-// harness가 자기 shell에서 부르는 `lophn` CLI의 상한이다. 그 workspace 종류의 `lophn` 명령이 정의한 route와 harness만 부르는 명령의
-// route뿐이다: harness가 쓰는 file·shell은 harness 자신의 도구라 lophn의 tool route(file, rewind, gate)가 닿을 이유가 없다.
+// harness가 자기 shell에서 부르는 `lophn` CLI의 상한이다. 그 workspace 종류의 `lophn` 명령이 정의한 route뿐이다: harness가 쓰는
+// file·shell은 harness 자신의 도구라 lophn의 tool route(file, rewind, gate)가 닿을 이유가 없다.
 export function harnessOperations(kind: string): readonly string[] {
   if (!isWorkspaceKind(kind)) return [];
   return [
     ...new Set(
-      [
-        ...commandsForWorkspace(kind),
-        ...COMMANDS.filter((command) =>
-          HARNESS_ONLY_COMMANDS.includes(command.name),
-        ),
-      ].flatMap((command) => command.routes.map((route) => route.name)),
+      commandsForWorkspace(kind).flatMap((command) =>
+        command.routes.map((route) => route.name),
+      ),
     ),
   ];
 }

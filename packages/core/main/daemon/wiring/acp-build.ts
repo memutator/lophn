@@ -447,7 +447,7 @@ export function callStateOf(call: {
 
 /** 입력을 못 읽어도 tool 이름만으로 아는 종류. 질문뿐이다. */
 export function startDetail(tool: string): AcpToolDetail | null {
-  return tool === "ask"
+  return tool === "ask.question"
     ? { kind: "question", group: null, outcome: null, lines: [] }
     : null;
 }
@@ -487,7 +487,7 @@ export async function toolDetailOf(
 ): Promise<AcpToolDetail | null> {
   const finished = call.state === "finished";
   const ok = finished && call.outcome?.kind === "success";
-  if (call.tool === "ask") {
+  if (call.tool === "ask.question") {
     if (!finished) return startDetail(call.tool);
     const input = asRecord(await bodyOf(env, "tool_call_input", call.id));
     const output = asRecord(await bodyOf(env, "tool_call_output", call.id));

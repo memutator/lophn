@@ -73,7 +73,7 @@ workspace information gives the Workflows folder.
   and report each item with
   `lophn follow-up report <id> --state done|changed|skipped --outcome "<one line>"`.
   When cleaning up stale notes or workarounds: edit agent-owned files
-  (your memory via `agent.memory`, generated project skills) directly and report
+  (your memory via `lophn agent memory`, generated project skills) directly and report
   what changed; for person-owned `LOPHN.md`, propose edits only and never edit
   it directly.
 - Browser tabs, logins and the lophn browser rule: skill `lophn-browser`.
@@ -98,7 +98,7 @@ workspace information gives the Workflows folder.
 
 Your memory is the notes this project keeps between sessions. It is in your
 system prompt under "Memory", and every agent in this project sees it. You write
-it with `agent.memory`, which adds, updates or removes one note by its
+it with `lophn agent memory add|update|remove` (skill `lophn-memory`), which adds, updates or removes one note by its
 `[mem_…]` id; what you write shows from the next session, not in this one. The
 global memory is also in "Memory". It is read-only for you: lophn at home
 writes it, and it holds the facts that cross workspaces.

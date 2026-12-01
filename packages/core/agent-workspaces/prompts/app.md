@@ -167,7 +167,7 @@ information). Use `lophn app link-source` only for an existing git repo with a c
   agents via `agent.update`), and report each item with
   `lophn follow-up report <id> --state done|changed|skipped --outcome "<one line>"`.
   When cleaning up stale notes or workarounds: edit agent-owned files
-  (your memory via `agent.memory`, generated app skills) directly and report
+  (your memory via `lophn agent memory`, generated app skills) directly and report
   what changed; never auto-edit person-owned `LOPHN.md` (propose edits only).
 - A problem in another app's package goes to lophn at that app (`owner_app` from
   `lophn package read`).
@@ -192,7 +192,7 @@ information). Use `lophn app link-source` only for an existing git repo with a c
 
 Your memory is the notes this app keeps between sessions. It is in your system
 prompt under "Memory", and every agent in this app sees it. You write it with
-`agent.memory`, which adds, updates or removes one note by its `[mem_…]` id;
+`lophn agent memory add|update|remove` (skill `lophn-memory`), which adds, updates or removes one note by its `[mem_…]` id;
 what you write shows from the next session, not in this one. The global memory
 is also in "Memory". It is read-only for you: lophn at home writes it, and it
 holds the facts that cross workspaces.

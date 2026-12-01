@@ -22,7 +22,7 @@ files:
     covers: [app-core-restart-recovery:invocations-unknown, app-rewind-plan:planned-blocked, app-command-call:succeeded, app-command-call:unknown, app-supervisor-reconcile:started, app-child-exit:restarted, app-child-exit:halted, app-record-unavailable:halted, app-runtime-read:state-unavailable]
     note: "write 도중 core나 앱 process가 죽으면 호출은 unknown으로 닫히고 다시 가지 않으며 rewind는 막히고 앱 process는 하나만 뜬다. 거듭 죽으면 CRASH_LIMIT에서 자동 재시작이 멈추고 AppRestartHalted가 한 번 난다. 셋째 행의 crash 호출은 succeeded와 unknown 둘 다 허용이라 적지 않았다."
   - path: tests/e2e/approval_test.ts
-    covers: [tool-gate-check:run-after-allow, tool-gate-check:rejected-by-person, turn-request-decide:once, turn-request-decide:reject, tool-shell-run:finished, tool-call-execute:ok, tool-call-execute:gate-rejected, ask-wait:submitted, ask-wait:human-message, tool-ask:submitted, tool-ask:human-message, ask-answer:answered, ask-read:open, ask-read:not-open, session-snapshot-read:ok]
+    covers: [tool-gate-check:run-after-allow, tool-gate-check:rejected-by-person, turn-request-decide:once, turn-request-decide:reject, tool-shell-run:finished, tool-call-execute:ok, tool-call-execute:gate-rejected, ask-wait:submitted, ask-wait:human-message, ask-answer:answered, ask-read:open, ask-read:not-open, session-snapshot-read:ok]
     note: "묻는 shell 명령은 허락 전에 실행되지 않고, once면 실행되고 reject면 실행되지 않으며 거절이 tool 결과로 간다. ask는 답이나 기다리는 중 사람 말로 풀리고 질문이 닫힌다."
   - path: tests/e2e/custom-reply_test.ts
     covers: [turn-result:replied, turn-result-reply:ok, spawn:spawned, tool-list-assembly:custom-narrowed]

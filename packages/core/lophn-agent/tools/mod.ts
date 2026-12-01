@@ -37,7 +37,6 @@ export { defineTool } from "./define.ts";
 export type { ToolContext } from "./tool-context.ts";
 export type {
   WorkspaceScope,
-  QuestionWait,
   SkillReader,
   ToolGatePort,
 } from "./ports.ts";

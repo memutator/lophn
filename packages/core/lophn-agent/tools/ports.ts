@@ -4,23 +4,9 @@ import type {
   ToolGateResult,
 } from "../../../protocol/approvals/mod.ts";
 import type { Id } from "../../../protocol/base/ids.ts";
-import type {
-  AskInput,
-  AskResult,
-} from "../../../protocol/lophn-agent/ask-tool.ts";
-
 import type { ToolContext } from "./tool-context.ts";
 
 // tool이 기대는 port 가운데 contract에 없는 것이다. 구현은 wiring이 끼운다.
-
-// ask가 기다림을 맡기는 port다. 질문 묶음을 대기 목록에 올리고, 사람이 답하거나 그 session에
-// 메시지를 보내면 풀린다. 꺼졌다 켜지거나 turn이 끊기면 cancelled로 풀린다.
-export interface QuestionWait {
-  ask(
-    call: { session: Id<"ses">; turn: Id<"trn">; tool_call: Id<"tcl"> },
-    questions: AskInput["questions"],
-  ): Promise<Result<AskResult>>;
-}
 
 // Gate가 걸리는 tool을 실행하기 직전에 core에 묻는다. turn이 아니면 실행하지 않는다.
 export interface ToolGatePort {

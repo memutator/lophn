@@ -4,6 +4,11 @@ import type {
   MemoryEntry,
   MemoryScope,
 } from "../../../protocol/lophn-agent/memory.ts";
+import {
+  isCodingBuiltin,
+  isLophn,
+  workspaceOfLophn,
+} from "../../../protocol/lophn-agent/workspaces.ts";
 import type { Sql } from "../../../protocol/server/mod.ts";
 import { type MemoryRef, refsOf } from "./refs.ts";
 
@@ -33,6 +38,41 @@ export function scopeOf(columns: ScopeColumns): MemoryScope {
       ? { kind: "app", id: owner as Id<"app"> }
       : { kind: "project", id: owner as Id<"prj"> },
   };
+}
+
+// 부른 session의 agent가 정하는 범위다. session을 모르면 undefined, 범위가 없는 agent면 null이다.
+// Home lophn은 global, project·앱 lophn은 그 workspace, 내장 coding agent는 session이 있는 workspace(없으면 global),
+// 사람이 만든 agent는 자기 agent다.
+export function scopeOfSession(
+  q: Query,
+  session: string,
+): MemoryScope | null | undefined {
+  const row = q.get(
+    "select agent, workspace_kind, workspace_id from sessions where id = ?",
+    [session],
+  );
+  if (row === undefined) return undefined;
+  const agent = String(row["agent"]);
+  if (isLophn(agent)) {
+    const workspace = workspaceOfLophn(agent);
+    return workspace === null
+      ? { kind: "global" }
+      : { kind: "workspace", workspace: workspace as never };
+  }
+  if (isCodingBuiltin(agent)) {
+    return row["workspace_kind"] === null
+      ? { kind: "global" }
+      : {
+          kind: "workspace",
+          workspace: {
+            kind: row["workspace_kind"],
+            id: row["workspace_id"],
+          } as never,
+        };
+  }
+  return agent.startsWith("agt_")
+    ? { kind: "agent", agent: agent as Id<"agt"> }
+    : null;
 }
 
 export const sameScope = (a: ScopeColumns, b: ScopeColumns): boolean =>

@@ -101,14 +101,17 @@ function askWith(
   mode: TurnMode,
 ) {
   const asked: boolean[] = [];
+  const calls: { session: string; turn: string; tool_call: string }[] = [];
   const handler = askWaitHandler({
-    ask: (_call, _questions, toParent) => {
+    ask: (call, _questions, toParent) => {
+      calls.push(call);
       asked.push(toParent);
       return Promise.resolve({ outcome: "parent_reply", message: "a" });
     },
     sessionOf: () =>
       Promise.resolve(ok({ agent: "lophn_home", workspace: null, ...session })),
     modeOf: () => Promise.resolve(ok(mode)),
+    newToolCall: () => "tcl_0000000000000000000000000b",
   });
   const run = () =>
     handler(credential(SES, TRN), {
@@ -117,7 +120,10 @@ function askWith(
       tool_call: "tcl_0000000000000000000000000a",
       questions: QUESTIONS,
     });
-  return { asked, run };
+  // harness의 `lophn ask question`은 session·turn·tool_call 없이 questions만 보낸다.
+  const runBare = (who = credential(SES, TRN)) =>
+    handler(who, { questions: QUESTIONS });
+  return { asked, calls, run, runBare };
 }
 
 test("팀 밖 session의 ask는 그대로다: unattended turn은 묻지 않고, 아니면 사람에게 기다린다", async () => {
@@ -151,6 +157,31 @@ test("팀 자식의 ask는 mode와 permissionMode에 상관없이 부모에게 �
       );
     }
   }
+});
+
+test("harness의 ask는 credential의 session·turn으로 기다리고, 자식이면 부모에게 가고, 사람 없는 turn이면 기다리지 않는다", async () => {
+  const child = askWith(
+    { spawnedBy: "ses_parent", permissionMode: "workspace" },
+    "unattended",
+  );
+  assert.ok((await child.runBare()).ok);
+  assert.deepStrictEqual(child.asked, [true]);
+  assert.deepStrictEqual(child.calls, [
+    { session: SES, turn: TRN, tool_call: "tcl_0000000000000000000000000b" },
+  ]);
+  const alone = askWith(
+    { spawnedBy: null, permissionMode: "workspace" },
+    "unattended",
+  );
+  assert.deepStrictEqual(await alone.runBare(), ok({ outcome: "unattended" }));
+  assert.deepStrictEqual(alone.asked, []);
+  // session·turn이 없는 자격(agent가 아닌 호출)은 거절된다.
+  const user = await alone.runBare({
+    ...credential(SES, TRN),
+    actor: "user",
+    conditions: {},
+  } as AuthenticatedContext);
+  assert.ok(!user.ok && user.error.code === "forbidden");
 });
 
 test("toolGateHandler는 팀 자식이면 executionContext를 team_child와 toParent=true로 넘기고, 팀 밖이면 turn mode와 toParent=false로 넘긴다", async () => {

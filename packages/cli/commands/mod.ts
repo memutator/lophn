@@ -3,6 +3,7 @@
 import type { WorkspaceKind } from "../../protocol/lophn-agent/workspaces.ts";
 import { A2A_COMMANDS } from "./a2a.ts";
 import { AGENT_COMMANDS } from "./agent.ts";
+import { AGENT_MEMORY_WRITE_COMMANDS } from "./agent-memory.ts";
 import { APP_COMMANDS } from "./app.ts";
 import { ARTIFACT_COMMANDS } from "./artifact.ts";
 import { ASK_COMMANDS } from "./ask.ts";
@@ -51,6 +52,7 @@ export const COMMANDS: readonly Command[] = [
   ...WAIT_COMMANDS,
   ...PROJECT_COMMAND_CLI_COMMANDS,
   ...AGENT_COMMANDS,
+  ...AGENT_MEMORY_WRITE_COMMANDS,
   ...ARTIFACT_COMMANDS,
   ...FOLLOW_UP_COMMANDS,
   ...HANDOFF_COMMANDS,

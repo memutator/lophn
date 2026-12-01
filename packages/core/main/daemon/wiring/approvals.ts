@@ -238,8 +238,9 @@ export function turnRequestDecideHandler(deps: {
   };
 }
 
-// `ask` tool의 기다림 입구다. 사람 없는 turn(unattended)과 팀 자식의 질문을 여기서 한 번에 가른다:
+// `ask` tool과 harness의 `lophn ask question`의 기다림 입구다. 사람 없는 turn(unattended)과 팀 자식의 질문을 여기서 한 번에 가른다:
 // 자식이면 mode와 permission_mode에 상관없이 부모에게 가고, 팀 밖이면 unattended turn만 묻지 않고 돌려준다.
+// harness의 명령은 session·turn·tool_call을 보내지 않는다: session·turn은 credential에서, tool_call은 여기서 만든다.
 export function askWaitHandler(deps: {
   ask(
     call: { session: string; turn: string; tool_call: string },
@@ -248,20 +249,32 @@ export function askWaitHandler(deps: {
   ): Promise<AskResult>;
   sessionOf(session: string): Promise<Result<SessionInfo>>;
   modeOf(turn: string): Promise<Result<TurnMode>>;
+  newToolCall(): string;
 }): MemoryHandler {
   return async (who, body) => {
     const input = askWait.input.parse(body);
-    const own = ownTurn(who, input);
+    const session = input.session ?? who.conditions.session;
+    const turn = input.turn ?? who.conditions.turn;
+    if (session === undefined || turn === undefined) {
+      return err({
+        code: "forbidden",
+        message: "only an agent session turn waits for an answer",
+      });
+    }
+    const own = ownTurn(who, { session, turn });
     if (!own.ok) return own;
-    const found = await deps.sessionOf(input.session);
+    const found = await deps.sessionOf(session);
     if (!found.ok) return found;
-    const mode = await deps.modeOf(input.turn);
+    const mode = await deps.modeOf(turn);
     if (!mode.ok) return mode;
     const toParent = found.value.spawnedBy !== null;
     if (!toParent && mode.value === "unattended") {
       return ok({ outcome: "unattended" });
     }
-    return ok(await deps.ask(input, input.questions, toParent));
+    const tool_call = input.tool_call ?? deps.newToolCall();
+    return ok(
+      await deps.ask({ session, turn, tool_call }, input.questions, toParent),
+    );
   };
 }
 
@@ -741,6 +754,7 @@ export const approvalsWiring: WiringFactory = () => {
           waits.ask(call, questions, toParent),
         sessionOf: sessionInfo,
         modeOf,
+        newToolCall: () => ids.newId("tcl"),
       });
       const humanOnly = (who: AuthenticatedContext): Result<void> =>
         who.actor === "user"

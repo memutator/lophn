@@ -90,7 +90,7 @@ files:
 
   - path: packages/core/lophn-agent/memory/commands_test.ts
     covers: [tool-agent-memory:added, tool-agent-memory:updated, tool-agent-memory:removed, tool-agent-memory:forbidden, tool-agent-memory:missing-object, tool-agent-memory:over-limit, tool-agent-memory:bad-input, memory-write:written, memory-write:forbidden, memory-write:bad-input]
-    note: "agent는 자기 범위의 항목만 더하고 고치고 지운다: 사람이 만든 agent는 global·workspace memory와 다른 agent의 항목에, project lophn은 global과 다른 workspace의 항목에 닿지 못하고 범위 합이 8 KiB를 넘는 쓰기는 거절되며 항목은 그대로다"
+    note: "agent는 자기 범위의 항목만 더하고 고치고 지운다: 사람이 만든 agent는 global·workspace memory와 다른 agent의 항목에, project lophn은 global과 다른 workspace의 항목에 닿지 못하고 범위 합이 8 KiB를 넘는 쓰기는 거절되며 항목은 그대로다. harness session은 tool call 없이 자기 turn에서 session의 workspace(없으면 global) memory에 쓰고, 다른 session의 turn이나 turn 없는 자격은 forbidden이다"
 
   - path: packages/core/lophn-agent/memory/import_test.ts
     covers: [agent-memory-data-step:moved]

@@ -1697,15 +1697,19 @@ flows:
     boundary: [agents, agent-sessions, core-api]
     code: [packages/core/lophn-agent/memory/reads.ts, packages/core/lophn-agent/memory/store.ts]
     steps:
-      - "session 첫 turn에 runtime이 machine 자격으로 범위(global, workspace, agent)마다 읽고, 사람(Memory 화면)이 범위를 골라 읽는다"
+      - "session 첫 turn에 runtime이 machine 자격으로 범위(global, workspace, agent)마다 읽고, 사람(Memory 화면)이 범위를 골라 읽는다. harness agent(`lophn agent memory`)는 쓸 항목 id를 보려고 읽는다: 입력의 범위가 아니라 부른 session의 agent가 정한 범위(memory-write와 같다)를 읽는다"
       - "범위의 항목(글, 쓴 때, 쓴 session, 가리키는 object 목록)을 seq 순으로, 글 byte 합과 한도(8 KiB)와 함께 준다"
     outcomes:
       - id: listed
         observe: [response]
         when: "범위의 항목과 byte 합, 한도를 돌려줬다. 항목이 없으면 빈 목록이다"
+      - id: no-memory
+        code: forbidden
+        observe: [response]
+        when: "harness agent가 불렀는데 session을 모르거나 memory가 없는 agent다"
     crosses_process: false
     docs: [architecture/agent-definition.md]
-    declared_only: [invalid_input, forbidden, unavailable, internal]
+    declared_only: [invalid_input, unavailable, internal]
 
   - id: memory-write
     title: memory 항목을 더하거나 고치거나 지운다
@@ -1714,22 +1718,23 @@ flows:
     boundary: [agents, agent-sessions, core-api]
     code: [packages/core/lophn-agent/memory/commands.ts, packages/core/lophn-agent/memory/store.ts, packages/core/lophn-agent/memory/objects.ts]
     steps:
-      - "agent는 agent.memory tool(tool-agent-memory)로, 사람은 범위를 골라 부른다. agent는 부른 session의 agent가 범위를 정하고 scope를 주면 invalid_input이다. 사람은 scope가 꼭 있어야 하고 그 범위의 주인 object(workspace, agent)가 있어야 하며 어느 범위든 쓴다"
+      - "lophn agent는 agent.memory tool(tool-agent-memory)로, harness agent는 `lophn agent memory add|update|remove`(자격이 묶인 session·turn)로, 사람은 범위를 골라 부른다. agent는 부른 session의 agent가 범위를 정하고(Home lophn은 global, project·앱 lophn은 그 workspace, 내장 coding agent는 session의 workspace이고 없으면 global, 사람이 만든 agent는 자기 agent) scope를 주면 invalid_input이다. 사람은 scope가 꼭 있어야 하고 그 범위의 주인 object(workspace, agent)가 있어야 하며 어느 범위든 쓴다"
       - "update·remove는 없는 항목이면 not_found, agent가 다른 범위의 항목을 만지면 forbidden이다"
       - "글 안의 app·project·agent id마다 그 object가 있어야 한다. 쓴 뒤 범위의 글 byte 합이 8 KiB를 넘으면 지금 크기와 함께 거절한다"
-      - "항목과 가리키는 object 목록(글에서 다시 만든다)을 쓴다. agent의 쓰기만 session·turn·tool call과 전·후 글을 이력으로 남긴다. remove는 object graph(`memory_entry` 지우기)로 항목과 ref 행을 지운다"
+      - "tool_call을 보낸 쓰기(lophn agent)는 그 tool call이 그 session의 도는 turn의 것이어야 한다. tool_call이 없는 쓰기(harness)는 자격의 turn이 그 session의 도는 turn이어야 하고 아니면 forbidden이다"
+      - "항목과 가리키는 object 목록(글에서 다시 만든다)을 쓴다. lophn agent의 쓰기만 session·turn·tool call과 전·후 글을 이력으로 남긴다(harness의 쓰기는 항목의 session만 남기고 되돌릴 이력이 없다). remove는 object graph(`memory_entry` 지우기)로 항목과 ref 행을 지운다"
     outcomes:
       - id: written
         observe: ["ledger:memory_entries", "ledger:memory_entry_refs", "ledger:memory_entry_changes", "response"]
-        when: "항목을 더하거나 고치거나 지웠다. 이력 줄은 agent의 쓰기에만 남는다"
+        when: "항목을 더하거나 고치거나 지웠다. 이력 줄은 lophn agent의 쓰기에만 남는다"
       - id: bad-input
         code: invalid_input
         observe: [response]
-        when: "글이 비었다, 글 안 id의 object가 없다, 쓰면 8 KiB를 넘는다, agent가 scope를 줬거나 tool_call이 없거나 그 session의 도는 turn의 것이 아니다, 사람이 scope를 주지 않았다"
+        when: "글이 비었다, 글 안 id의 object가 없다, 쓰면 8 KiB를 넘는다, agent가 scope를 줬거나 tool_call이 그 session의 도는 turn의 것이 아니다, 사람이 scope를 주지 않았다"
       - id: forbidden
         code: forbidden
         observe: [response]
-        when: "agent가 다른 범위의 항목을 만졌다, session을 모르거나 memory가 없는 agent다, 사람도 agent도 아니다"
+        when: "agent가 다른 범위의 항목을 만졌다, session을 모르거나 memory가 없는 agent다, 사람도 agent도 아니다, harness의 자격 turn이 그 session의 도는 turn이 아니다"
       - id: not-found
         code: not_found
         observe: [response]

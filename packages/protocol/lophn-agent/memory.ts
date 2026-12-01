@@ -58,11 +58,13 @@ export const memoryList = defineRead({
     }),
   ),
   reads: ["memory_entries"],
-  actors: ["user", "machine"],
+  // agent는 자기 범위(부른 session의 agent가 정한다)를 읽는다: 입력의 scope는 무시된다.
+  actors: ["user", "machine", "agent"],
   errors: ["invalid_input", "forbidden", "unavailable", "internal"],
 });
 
-// `tool_call`은 agent만 준다(rewind 이력의 근거). `scope`는 사람만 준다.
+// `tool_call`은 lophn agent만 준다(rewind 이력의 근거). harness는 주지 않고 자격이 묶인 turn으로 쓴다(되돌릴 이력이 없다).
+// `scope`는 사람만 준다.
 export const memoryAdd = defineCommand({
   resource: "memory",
   method: "add",

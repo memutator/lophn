@@ -9,10 +9,6 @@ import {
   memoryUpdate,
 } from "../../../protocol/lophn-agent/memory.ts";
 import { MEMORY_MAX_BYTES } from "../../../protocol/lophn-agent/tool-lists.ts";
-import {
-  isLophn,
-  workspaceOfLophn,
-} from "../../../protocol/lophn-agent/workspaces.ts";
 import type { ObjectKind } from "../../../protocol/objects/kinds.ts";
 import type {
   CommandDefinition,
@@ -31,11 +27,13 @@ import {
   sameScope,
   type ScopeColumns,
   scopeBytes,
+  scopeOfSession,
   updateEntry,
 } from "./store.ts";
 
 // memory 항목을 더하고 고치고 지운다. agent는 부른 session의 agent가 정하는 자기 범위의 항목만 만진다(입력에 자리가 없다):
-// Home lophn은 global, project·앱 lophn은 그 workspace, 사람이 만든 agent는 자기 agent다. 사람(Memory 화면)은 어느 범위든 쓴다.
+// Home lophn은 global, project·앱 lophn은 그 workspace, 내장 coding agent는 session의 workspace(없으면 global), 사람이 만든 agent는 자기 agent다.
+// 사람(Memory 화면)은 어느 범위든 쓴다.
 
 type Trace = {
   session: string;
@@ -49,6 +47,7 @@ type Caller = {
   columns: ScopeColumns | null;
   // agent의 쓰기만 session과 이력을 남긴다. 사람의 쓰기는 rewind가 되돌리지 않는다.
   session: string | null;
+  // lophn agent의 쓰기만 갖는다. harness의 쓰기는 session만 남기고 trace가 없다.
   trace: Trace | null;
 };
 
@@ -59,28 +58,32 @@ function fail(
   return err({ code, message });
 }
 
-// 부른 session의 agent가 정하는 범위다.
-function agentScopeOf(agent: string): MemoryScope | null {
-  if (isLophn(agent)) {
-    const workspace = workspaceOfLophn(agent);
-    return workspace === null
-      ? { kind: "global" }
-      : { kind: "workspace", workspace: workspace as never };
+// harness session의 쓰기다: tool call이 없어(harness의 file·shell은 자기 도구다) rewind가 되돌릴 이력도 없다. 자격이 묶인 turn이
+// 이 session의 도는 turn이면 된다. 다른 session의 자격으로는 닿지 않는다.
+function harnessTurnOf(
+  tx: Tx,
+  session: string,
+  turn: string | undefined,
+): Result<null> {
+  const row =
+    turn === undefined
+      ? undefined
+      : tx.sql.get("select session, state from turns where id = ?", [turn]);
+  if (
+    row === undefined ||
+    String(row["session"]) !== session ||
+    String(row["state"]) !== "running"
+  ) {
+    return fail(
+      "forbidden",
+      "the credential's turn is not a running turn of this session",
+    );
   }
-  return agent.startsWith("agt_")
-    ? { kind: "agent", agent: agent as Id<"agt"> }
-    : null;
+  return ok(null);
 }
 
 // 이 쓰기가 그 session의 도는 turn에서 부른 tool call의 것인지 본다(`createRecordRewindFile`과 같은 검사).
-function traceOf(
-  tx: Tx,
-  session: string,
-  toolCall: string | undefined,
-): Result<Trace> {
-  if (toolCall === undefined) {
-    return fail("invalid_input", "an agent write needs its tool_call");
-  }
+function traceOf(tx: Tx, session: string, toolCall: string): Result<Trace> {
   const call = tx.sql.get("select turn from tool_calls where id = ?", [
     toolCall,
   ]);
@@ -136,17 +139,17 @@ function callerOf(
   if (input.scope !== undefined) {
     return fail("invalid_input", "an agent does not choose the scope");
   }
-  const found = tx.sql.get("select agent from sessions where id = ?", [
-    actor.id,
-  ]);
-  if (found === undefined) {
+  const scope = scopeOfSession(tx.sql, actor.id);
+  if (scope === undefined) {
     return fail("forbidden", "the session is not known");
   }
-  const scope = agentScopeOf(String(found["agent"]));
   if (scope === null) {
     return fail("forbidden", "this agent has no memory");
   }
-  const trace = traceOf(tx, actor.id, input.tool_call);
+  const trace =
+    input.tool_call === undefined
+      ? harnessTurnOf(tx, actor.id, ctx.conditions.turn)
+      : traceOf(tx, actor.id, input.tool_call);
   if (!trace.ok) return trace;
   return ok({
     columns: columnsOf(scope),

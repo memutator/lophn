@@ -520,6 +520,9 @@ links:
   - {entry: "cli:harness.account.reauth", flow: harness-account-sign-in}
   - {entry: "cli:agent.models", flow: agent-models-list}
   - {entry: "cli:agent.memory", flow: memory-list}
+  - {entry: "cli:agent.memory.add", flow: memory-write}
+  - {entry: "cli:agent.memory.update", flow: memory-write}
+  - {entry: "cli:agent.memory.remove", flow: memory-write}
   - {entry: "cli:agent.list", flow: agent-cards-list}
   - {entry: "cli:agent.card", flow: agent-card-read}
   - {entry: "cli:agent.create", flow: agent-create}
@@ -586,6 +589,7 @@ links:
   - {entry: "cli:login.list", flow: login-list}
   - {entry: "cli:login.request", flow: input-request-ask}
   - {entry: "cli:ask.secret", flow: input-request-ask}
+  - {entry: "cli:ask.question", flow: ask-wait}
   - {entry: "cli:package.read", flow: package-guide-read}
   - {entry: "cli:package.publish", flow: package-publish}
   - {entry: "cli:project.clone", flow: project-clone}

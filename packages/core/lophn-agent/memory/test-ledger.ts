@@ -27,7 +27,7 @@ export function setupLedger(declared: readonly ObjectDeclarations[]) {
   db.exec(OBJECT_REMOVALS_SCHEMA_STEP.sql);
   db.exec("pragma foreign_keys = on");
   db.exec(`
-    create table sessions (id text primary key, agent text not null);
+    create table sessions (id text primary key, agent text not null, workspace_kind text, workspace_id text);
     create table turns (id text primary key, session text, input_message text, state text);
     create table tool_calls (id text primary key, turn text);
     create table messages (id text primary key, created_seq integer);
@@ -114,11 +114,17 @@ export function seedSession(
   label: number,
   agent: string,
   seq = 1,
+  workspace: { kind: "project" | "app"; id: string } | null = null,
 ): { session: string; turn: string; tool_call: string; message: string } {
   const session = `ses_${String(label).padStart(26, "0")}`;
   const turn = `trn_${label}`;
   const message = `msg_${label}`;
-  db.prepare("insert into sessions values (?, ?)").run(session, agent);
+  db.prepare("insert into sessions values (?, ?, ?, ?)").run(
+    session,
+    agent,
+    workspace?.kind ?? null,
+    workspace?.id ?? null,
+  );
   db.prepare("insert into messages values (?, ?)").run(message, seq);
   db.prepare("insert into turns values (?, ?, ?, 'running')").run(
     turn,

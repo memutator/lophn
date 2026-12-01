@@ -839,7 +839,7 @@ flows:
 
   # ---- 사람에게 묻기(ask) ----
   - id: ask-wait
-    title: ask tool이 질문 묶음을 올리고 사람, 부모, 또는 turn 끝을 기다려 결과를 받는다
+    title: ask tool(harness는 `lophn ask question`)이 질문 묶음을 올리고 사람, 부모, 또는 turn 끝을 기다려 결과를 받는다
     actor: agent
     entries: [route:ask/wait]
     uses: [tool:ask]
@@ -847,6 +847,7 @@ flows:
     code: [packages/core/lophn-agent/tools/bundles/ask.ts, packages/core/lophn-agent/tools/questions/wait.ts, packages/core/main/daemon/wiring/approvals.ts]
     steps:
       - "agent의 ask tool이 질문 1~4개(선택지 2~4개)를 runtime을 거쳐 core에 올린다. 자격의 session과 turn이 입력과 같아야 한다(아니면 forbidden)"
+      - "harness는 `lophn ask question`으로 같은 질문 묶음을 올리고 session·turn·tool call을 보내지 않는다: session·turn은 자격에서, tool call은 core가 만든다. 자격에 session이나 turn이 없으면 forbidden이다. 이후는 같다"
       - "session과 turn 기록을 읽는다(읽기 오류는 그대로 간다). turn이 unattended면 묻지 않고 바로 unattended를 돌려준다. 팀 자식의 질문은 이 규칙에서 빠진다"
       - "그 밖이면 메모리 대기 목록에 올리고 QuestionAsked를 낸다. 팀 자식의 질문은 사람 대신 부모에게 간다"
       - "한 session에서 사람에게 가는 질문은 하나만 열린다. 병렬 ask 호출의 나머지는 줄을 서고(QuestionAsked 없음, 읽거나 답할 수 없다) 앞 질문이 풀리면 차례로 열린다"
@@ -871,7 +872,7 @@ flows:
       - id: not-owner
         code: forbidden
         observe: [response]
-        when: 자격의 session이나 turn이 입력과 다르다
+        when: 자격의 session이나 turn이 입력과 다르다, 또는 자격에 session·turn이 없다
       - id: read-failed
         observe: [response]
         when: session이나 turn 기록을 읽지 못했다. 그 읽기 오류가 그대로 간다

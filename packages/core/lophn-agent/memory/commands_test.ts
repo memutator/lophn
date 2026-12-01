@@ -23,7 +23,7 @@ test("agent는 자기 범위의 항목만 더하고 고치고 지우며 범위 �
   const project = seedSession(db, 2, `lophn_${PRJ}`);
   const custom = seedSession(db, 3, AGT);
   const otherCustom = seedSession(db, 4, AGT_B);
-  const coding = seedSession(db, 5, "coding_claude");
+  const coding = seedSession(db, 5, "unknown_agent");
   const as = (session: string) => ctxOf(`agent:${session}`);
   const add = (session: string, call: string, text: string) =>
     memoryCommands.add.handle(
@@ -138,6 +138,58 @@ test("agent는 자기 범위의 항목만 더하고 고치고 지우며 범위 �
     `see app_0ccccccccccccccccccccccccc`,
   );
   assert.ok(!missing.ok && missing.error.code === "invalid_input");
+});
+
+// harness turn에는 tool call이 없다. 자격이 묶인 turn이 이 session의 도는 turn일 때만 쓰고, 쓴 항목은 session의 workspace memory에 남는다.
+test("harness session은 tool call 없이 자기 turn에서 session의 workspace memory를 쓰고, 다른 session의 turn으로는 거절된다", () => {
+  const { db, tx, ctxOf } = setupLedger(OBJECT_DECLARATIONS);
+  db.exec(`insert into projects (id) values ('${PRJ}');`);
+  const inProject = seedSession(db, 1, "coding_claude", 1, {
+    kind: "project",
+    id: PRJ,
+  });
+  const atHome = seedSession(db, 2, "coding_codex");
+  const as = (session: string, turn: string | undefined) => ({
+    ...ctxOf(`agent:${session}`),
+    conditions: turn === undefined ? {} : { turn },
+  });
+  const write = (who: ReturnType<typeof as>, text: string) =>
+    memoryCommands.add.handle(tx, who as never, { text }, {} as never);
+
+  const added = write(as(inProject.session, inProject.turn), "use pnpm here");
+  assert.ok(added.ok);
+  assert.deepEqual(added.ok && added.value.entry.scope, {
+    kind: "workspace",
+    workspace: { kind: "project", id: PRJ },
+  });
+  assert.equal(added.ok && added.value.entry.session, inProject.session);
+  // Home의 harness는 global memory를 쓴다.
+  const global = write(as(atHome.session, atHome.turn), "works nights");
+  assert.deepEqual(global.ok && global.value.entry.scope, { kind: "global" });
+
+  // 다른 session의 turn이나 turn 없는 자격은 거절되고, 항목은 그 범위 것만 고친다.
+  for (const who of [
+    as(inProject.session, atHome.turn),
+    as(inProject.session, undefined),
+  ]) {
+    const denied = write(who, "x");
+    assert.ok(!denied.ok && denied.error.code === "forbidden");
+  }
+  const entry = added.ok ? added.value.entry.id : "";
+  const foreign = memoryCommands.remove.handle(
+    tx,
+    as(atHome.session, atHome.turn) as never,
+    { entry } as never,
+    {} as never,
+  );
+  assert.ok(!foreign.ok && foreign.error.code === "forbidden");
+  const own = memoryCommands.remove.handle(
+    tx,
+    as(inProject.session, inProject.turn) as never,
+    { entry } as never,
+    {} as never,
+  );
+  assert.ok(own.ok);
 });
 
 // 글 안의 id와 사람이 고른 범위의 주인은 지금 있는 object여야 한다. 없는 것을 받으면 지워진 대상을 가리키는 항목이 생긴다.

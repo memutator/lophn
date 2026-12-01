@@ -514,7 +514,7 @@ flows:
       - id: forbidden
         code: forbidden
         observe: ["response"]
-        when: "다른 범위의 항목이다, 세션을 모른다, memory가 없는 agent(내장 coding agent)다"
+        when: "다른 범위의 항목이다, 세션을 모른다, memory가 없는 agent다"
       - id: not-found
         code: not_found
         observe: ["response"]

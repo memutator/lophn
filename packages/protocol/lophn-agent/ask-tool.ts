@@ -113,17 +113,19 @@ export const askAnswer = defineMemory({
   errors: [...askErrors],
 });
 
-// runtime이 `ask`의 질문 묶음을 올리고 풀릴 때까지 기다린다. 사람이 답하거나 그 session에 메시지를 보내면
-// 결과가 돌아오고, turn이 끝나거나 session이 닫히면 cancelled다. credential의 session·turn과 입력이
-// 다르면 forbidden이다.
+// `ask`의 질문 묶음을 올리고 풀릴 때까지 기다린다. 사람이 답하거나 그 session에 메시지를 보내면
+// 결과가 돌아오고, turn이 끝나거나 session이 닫히면 cancelled다. lophn agent runtime은 session·turn·tool_call을
+// 모두 보내고(credential의 session·turn과 다르면 forbidden), harness의 `lophn ask question`은 셋 다 빼서
+// credential의 session·turn과 core가 만든 id로 기다린다.
 export const askWait = defineMemory({
   resource: "ask",
   method: "wait",
   name: "WaitAskQuestions",
   changes: [],
   input: z.strictObject({
-    ...askTarget,
-    turn: idSchema("trn"),
+    session: askTarget.session.optional(),
+    tool_call: askTarget.tool_call.optional(),
+    turn: idSchema("trn").optional(),
     questions: askInputSchema.shape.questions,
   }),
   output: askResultSchema,

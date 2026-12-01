@@ -666,18 +666,19 @@ export function createSkillDeployments(ctx: Ctx) {
         one,
         (id) => places.value.projectNames.get(id) ?? id,
       );
-      if (one.source.kind === "app" && one.source.machine !== undefined) {
-        const meta = await metaOf(one.source.machine, one.source.app);
+      const source = one.source;
+      if (source.kind === "app" && source.machine !== undefined) {
+        const meta = await metaOf(source.machine, source.app);
         found.push({
-          app: one.source.app,
+          app: source.app,
           slug: meta?.slug ?? null,
-          skill: one.source.skill,
-          machine: one.source.machine as Id<"mch">,
+          skill: source.skill,
+          machine: source.machine as Id<"mch">,
           machineName:
-            computers.find((c) => c.machine === one.source.machine)?.name ??
+            computers.find((c) => c.machine === source.machine)?.name ??
             meta?.machine_name ??
-            one.source.machine,
-          provided: meta !== null && meta.skills.includes(one.source.skill),
+            source.machine,
+          provided: meta !== null && meta.skills.includes(source.skill),
           archived: false,
           layer: "harness",
           at: null,
@@ -1399,11 +1400,12 @@ export function createSkillDeployHandlers(
       } else {
         // 거두기는 상대 컴퓨터가 꺼져 있거나 앱을 지운 뒤에도 되게 기존 배포 기록과 캐시에서 먼저 찾는다.
         let held: SkillDeployment[];
-        if (target.layer === "harness") {
+        const targetLayer = target;
+        if (targetLayer.layer === "harness") {
           held = deps.deployments.readHarness().flatMap((one) =>
             one.source.kind === "app" &&
             one.source.machine !== undefined &&
-            one.harness === target.harness
+            one.harness === targetLayer.harness
               ? [
                   {
                     app: one.source.app,
@@ -1414,7 +1416,7 @@ export function createSkillDeployHandlers(
               : [],
           );
         } else {
-          const current = await deps.deployments.read(target);
+          const current = await deps.deployments.read(targetLayer);
           if (!current.ok) return current;
           held = current.value;
         }

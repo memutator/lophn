@@ -1,5 +1,5 @@
 id: settings-layout-search
-version: 0.23.244
+version: 0.23.245
 platform_note: none
 title: "Settings 왼쪽 sidebar 폭과 본문 기둥을 넓히고 검색 칸과 하단 On this page 목차를 둔다"
 modules:

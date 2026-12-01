@@ -10,7 +10,12 @@ import {
   type PluginTrustEntry,
   pluginUiUrl,
 } from "../../protocol/plugins/mod.ts";
-import { type Discovered, discoverPlugin, discoverPlugins } from "./folder.ts";
+import {
+  type Discovered,
+  discoverPlugin,
+  discoverPlugins,
+  readPluginFolder,
+} from "./folder.ts";
 import type { PluginFs } from "./fs.ts";
 import type { FailureRecordInput } from "./records.ts";
 
@@ -20,6 +25,7 @@ import type { FailureRecordInput } from "./records.ts";
 
 export type PluginSource = {
   dir: string;
+  bundled?: boolean;
   // 선언이 적은 입구(폴더 안 상대 경로)다.
   ui: string | null;
   backend: string | null;
@@ -112,6 +118,8 @@ export type PluginHost = {
 
 export type HostDeps = {
   dataRoot: string;
+  /** 설치본에 포함된 plugin의 id와 경로. 데이터 폴더에서는 이 id의 code를 가져오지 않는다. */
+  bundled?: ReadonlyMap<string, string>;
   fs: PluginFs;
   clock: Clock;
   apps(): Promise<readonly AppPluginSource[]>;
@@ -138,17 +146,22 @@ export function createPluginHost(deps: HostDeps): PluginHost {
   let chain: Promise<unknown> = Promise.resolve();
 
   function build(one: Discovered): PluginEntry {
-    const trusted = deps.trust().find((entry) => entry.plugin === one.id);
+    const bundled = deps.bundled?.has(one.id) === true;
+    const trusted = bundled
+      ? undefined
+      : deps.trust().find((entry) => entry.plugin === one.id);
     const enabled = !deps.off().includes(one.id);
     const state: PluginEntry["state"] = !enabled
       ? "off"
       : one.problem !== null
         ? "invalid"
-        : trusted === undefined
-          ? "untrusted"
-          : trusted.sha256 !== one.sha256
-            ? "changed"
-            : "on";
+        : bundled
+          ? "on"
+          : trusted === undefined
+            ? "untrusted"
+            : trusted.sha256 !== one.sha256
+              ? "changed"
+              : "on";
     const decl = one.declaration;
     const failure = deps.failures.latest(one.id, one.sha256);
     const contributes = decl?.contributes ?? [];
@@ -219,11 +232,19 @@ export function createPluginHost(deps: HostDeps): PluginHost {
   async function run(plugin: string | undefined): Promise<void> {
     let touched: Discovered[];
     if (plugin === undefined) {
-      touched = await discoverPlugins(deps.dataRoot, deps.fs);
+      touched = await discoverPlugins(deps.dataRoot, deps.fs, deps.bundled);
+      for (const [id, dir] of deps.bundled ?? []) {
+        const one = await readPluginFolder(dir, id, deps.fs);
+        if (one !== null) touched.push(one);
+      }
       found.clear();
       stored.clear();
     } else {
-      const one = await discoverPlugin(deps.dataRoot, plugin, deps.fs);
+      const dir = deps.bundled?.get(plugin);
+      const one =
+        dir === undefined
+          ? await discoverPlugin(deps.dataRoot, plugin, deps.fs)
+          : await readPluginFolder(dir, plugin, deps.fs);
       touched = one === null ? [] : [one];
       found.delete(plugin);
       stored.delete(plugin);
@@ -294,6 +315,7 @@ export function createPluginHost(deps: HostDeps): PluginHost {
         ? undefined
         : {
             dir: one.dir,
+            ...(deps.bundled?.has(plugin) ? { bundled: true } : {}),
             ui: one.declaration?.ui ?? null,
             backend: one.declaration?.backend ?? null,
             issues: one.issues,

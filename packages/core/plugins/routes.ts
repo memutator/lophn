@@ -167,6 +167,12 @@ export function createPluginRoutes(deps: PluginRouteDeps): {
     const source = host.source(plugin);
     if (entry?.owner.kind !== "machine" || source === undefined)
       return unknown(plugin);
+    if (source.bundled) {
+      return err({
+        code: "forbidden",
+        message: "bundled plugins are managed by the installation",
+      });
+    }
     // 사람이 본 hash가 지금 폴더의 hash와 같을 때만 믿는다. 본 뒤에 바뀐 file은 믿지 않는다.
     const now = await hashPluginFolder(source.dir, deps.fs);
     if (now.sha256 === null || entry.state === "invalid") {
@@ -198,6 +204,12 @@ export function createPluginRoutes(deps: PluginRouteDeps): {
     if (!local.ok) return local;
     const { plugin } = pluginsUntrust.input.parse(raw);
     if (host.entry(plugin)?.owner.kind !== "machine") return unknown(plugin);
+    if (host.source(plugin)?.bundled) {
+      return err({
+        code: "forbidden",
+        message: "bundled plugins are managed by the installation",
+      });
+    }
     const saved = deps.trust.save(
       deps.trust.get().filter((one) => one.plugin !== plugin),
     );

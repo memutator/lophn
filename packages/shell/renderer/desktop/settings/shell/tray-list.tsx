@@ -30,18 +30,24 @@ export function TrayList({
   const loading = !usePluginsLoaded();
   const showLoading = useDelayedLoading(loading);
   const declared = useSlot("shell.tray").flatMap(
-    ({ owner, contribution, title }) =>
+    ({ owner, contribution, title, position }) =>
       owner.kind === "app"
-        ? [{ app: owner.app, contribution, label: title ?? contribution }]
+        ? [
+            {
+              app: owner.app,
+              contribution,
+              label: title ?? contribution,
+              position: position ?? "right",
+            },
+          ]
         : [],
   );
   const choices = byTrayOrder(declared, order);
-  const move = (at: number, delta: -1 | 1) => {
+  const move = (at: number, to: number) => {
     const next = choices.map(({ app, contribution }) => ({
       app,
       contribution,
     }));
-    const to = at + delta;
     [next[at], next[to]] = [next[to]!, next[at]!];
     onOrder([
       ...next,
@@ -57,6 +63,12 @@ export function TrayList({
   return (
     <ul className={styles.rows} data-tray-rows="">
       {choices.map((choice, index) => {
+        const previous = choices.findLastIndex(
+          (item, at) => at < index && item.position === choice.position,
+        );
+        const next = choices.findIndex(
+          (item, at) => at > index && item.position === choice.position,
+        );
         const pick = { app: choice.app, contribution: choice.contribution };
         return (
           <li
@@ -67,20 +79,27 @@ export function TrayList({
             <span className={styles.rowName}>
               <AppTabIcon app={choice.app} machine={null} />
               <span className={styles.rowLabel}>{choice.label}</span>
+              <span className={styles.note}>
+                {t(
+                  choice.position === "left"
+                    ? "settings.label.tray-left"
+                    : "settings.label.tray-right",
+                )}
+              </span>
             </span>
             <IconButton
               icon={actionIcons.moveUp}
               label={t("project-settings.button.move-up")}
               size="sm"
-              disabled={index === 0}
-              onClick={() => move(index, -1)}
+              disabled={previous === -1}
+              onClick={() => move(index, previous)}
             />
             <IconButton
               icon={actionIcons.moveDown}
               label={t("project-settings.button.move-down")}
               size="sm"
-              disabled={index === choices.length - 1}
-              onClick={() => move(index, 1)}
+              disabled={next === -1}
+              onClick={() => move(index, next)}
             />
             <span className={styles.toggle}>
               <Switch

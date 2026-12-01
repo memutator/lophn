@@ -61,6 +61,7 @@ plugin은 lophn 자체를 사람이 자기에게 맞게 넓히는 단위다. lop
 - **ui 묶음**: ui 입구는 core가 자식 process에서 ESM 하나로 묶는다. 묶기 앞과 뒤에 폴더 hash를 다시 재어 승인한 hash와 다르면 그 묶음을 버리고 plugin은 `changed`가 된다. 묶음은 `lophn-shell://desktop/plugins/<id>/<sha256>/ui.js`(와 `ui.css`)로 창에 선다: 같은 origin이라 CSP를 넓히지 않고 믿는 자리는 core 하나다. `react`는 묶지 않고 창이 준 것을 쓴다(따로 묶으면 hook이 shell tree에서 돌지 않는다).
 - 설정 값: 선언의 `setting` 기여(글, 수, 켜고 끔, 고르기)를 lophn이 설정 화면 plugin 목록의 그 plugin 밑에 form으로 그린다. plugin이 설정 화면을 그리지 않는다. 값은 `<data root>/plugin-settings/<id>.json`이고 선언에 맞지 않는 값은 기본값으로 읽는다. 바뀌면 창의 component와 backend가 새 값을 받는다. 기계가 가진 plugin만 선언한다.
 
+- 설치본이 동봉한 Quick launch도 기계 plugin 목록에 서며 일반 plugin과 같은 UI 묶음과 on/off 설정을 쓴다. 설치 경로에 들어 있는 code만 신뢰하며 data root에 같은 id의 폴더를 두어도 싣지 않는다. Settings › Plugins에서 켜고 끈다.
 - Settings › Plugins는 앱 plugin을 상태 행으로 보인다. 앱 기여의 켜고 끄기와 tray 순서는 Settings › Appearance에서 기여 id로 기억한다. 보관한 앱의 기여는 내려가고 다시 열면 기억한 설정을 쓴다. 앱을 지우면 그 앱을 가리키던 설정도 지운다.
 - 앱 file viewer는 파일 경로를 앱 화면의 `path` 인자로 열고 그 앱의 `fs.read` grant를 검사한다. grant 밖의 file에는 열지 못한 이유를 보인다.
 
@@ -70,7 +71,7 @@ plugin은 lophn 자체를 사람이 자기에게 맞게 넓히는 단위다. lop
 
 - **slot의 꼴 다섯**: `single`(앞선 하나가 선다), `list`(모두 줄 선다), `keyed`(key로 고른다: tool 이름, 확장자, 탭 kind), `chain`(조건으로 고르고 `next`로 다음 등록을 그린다), `wrap`(바깥부터 감싼다). 서는 순서는 priority가 높은 것, 같으면 내장, 그다음 plugin id, 그다음 선언 순이다.
 - **더하는 자리와 바꾸는 자리**: slot마다 자리가 정해져 있다.
-  - 더함(`add`): 오른쪽 sidebar panel(`shell.sidebar_panel`), 탭 kind(`shell.tab_kind`), 창 command(`shell.command`, 창 전체와 session 줄 menu), file을 여는 화면(`shell.file_viewer`), 왼쪽 sidebar 보기(`shell.sidebar_view`), session 줄 배지(`shell.session_badge`), 대화 첨부 source(`conversation.attachment_source`, 기계 plugin만), tray(`shell.tray`, 앱만). 이 자리의 plugin 등록은 priority를 0으로 내려 내장 위에 서지 못하고, 내장이 가진 key로 온 등록은 받지 않는다. 내장 것(panel 일곱, 탭 kind들, 표의 command, 내장 `file`·`cli` source)은 그대로 서고 plugin 것이 옆에 선다.
+  - 더함(`add`): 오른쪽 sidebar panel(`shell.sidebar_panel`), 탭 kind(`shell.tab_kind`), 창 command(`shell.command`, 창 전체와 session 줄 menu), file을 여는 화면(`shell.file_viewer`), 왼쪽 sidebar 보기(`shell.sidebar_view`), session 줄 배지(`shell.session_badge`), 대화 첨부 source(`conversation.attachment_source`, 기계 plugin만), 작업 표시줄 tray(`shell.tray`, 앱과 기계 plugin). 이 자리의 plugin 등록은 priority를 0으로 내려 내장 위에 서지 못하고, 내장이 가진 key로 온 등록은 받지 않는다. 내장 것(panel 일곱, 탭 kind들, 표의 command, 내장 `file`·`cli` source)은 그대로 서고 plugin 것이 옆에 선다.
   - 바꿈(`change`): 대화 화면의 부분뿐이다. 메시지 줄(`conversation.message`, chain), 메시지 본문(`conversation.message_body`, wrap), tool 줄(`conversation.tool_row`, tool 이름으로 keyed), surface 줄(`conversation.surface_row`, `ui_surface`·`harness_widget`로 keyed), 머리 단추, 입력창 위 dock card, composer pill, 상태 줄(셋 다 list). 이 자리의 plugin은 내장 앞에 서거나 내장을 가릴 수 있다. 대화 화면은 탭 안의 내용이고 shell의 틀이 아니다.
   - shell 자체는 slot이 아니다. 열지 않는다.
 - **사람이 고르는 자리**: file 화면은 같은 key에 여럿이 서고 탭에서 사람이 고른다. 고른 것은 확장자마다 기억하고 내장 viewer는 늘 선택지에 남는다. 왼쪽 sidebar 보기는 sidebar 머리의 dropdown으로 고르고, 고른 보기는 sidebar 열림과 같은 길(창이 같이 쓰고 다시 띄워도 남는다)로 기억한다. 고른 것이 사라지면 내장으로 돌아간다. plugin 보기는 묶는 기준·거르는 조건·순서만 돌려주고 줄은 lophn이 그린다(동기 순수 함수).
@@ -79,6 +80,12 @@ plugin은 lophn 자체를 사람이 자기에게 맞게 넓히는 단위다. lop
 - **넘어지면 내장으로**: 등록마다 error boundary가 있다. plugin 등록이 그리다 던지면 그 등록은 빠지고 그다음 등록(내장)이 선다. 다시 실으면 빠진 표시가 지워진다. 내장 등록이 던지면 그 boundary만 비운다(돌아갈 다음이 없고 창 전체가 넘어지지 않게).
 - 격리는 없다: component는 shell 창의 realm에서 shell과 같은 권한으로 돈다. 막는 것은 hash 승인, 넘어지면 내장으로 돌아가기, 끄는 길이다.
 - icon: panel과 탭의 icon은 lophn icon 묶음의 이름 목록에서 고른다(plugin이 주는 SVG를 받지 않는다). harness icon만 plugin 폴더의 SVG이고 `<img>`로만 그린다(SVG 안 script가 창에서 돌지 않는다).
+
+### 작업 표시줄 tray
+
+- 기계 plugin은 `tray` 기여에 `position: left|right`와 `body.component`를 선언한다. 작업 표시줄에서 해당 쪽에 React component를 그린다. Props는 `workspace`, `settings`, 그리고 현재 desk에서 실행할 수 있는 `launchers`와 공통 `Button`이다.
+- 앱의 `tray` 기여도 `position`을 선언할 수 있고 생략하면 오른쪽이다. 항목이 여는 popup과 앱의 상태 값은 `app-notice.md`를 따른다.
+- 동봉 Quick launch는 왼쪽에 Terminal, Browser, App panel, Search 중 현재 workspace에서 쓸 수 있는 버튼을 등록한다. 개별 버튼과 고정할 앱은 plugin 설정에 저장한다.
 
 ### 값만 내는 자리
 

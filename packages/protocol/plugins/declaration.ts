@@ -21,7 +21,12 @@ import {
   pluginIdSchema,
 } from "./ids.ts";
 import { pluginSettingValueSchema } from "./settings.ts";
-import { conversationSlotSchema, pluginIconSchema, SLOTS } from "./slots.ts";
+import {
+  conversationSlotSchema,
+  pluginIconSchema,
+  SLOTS,
+  trayPositionSchema,
+} from "./slots.ts";
 import { valuePlaceSchema } from "./values.ts";
 
 export {
@@ -43,7 +48,7 @@ export {
 // 실패 한 줄이 기여 id 하나로 가리킨다.
 
 // 계약 판은 하나다. plugin이 적는 판도, 옮기는 메모의 줄(`migrate-sdk`의 `plugin-<x.y.z>.md`)도 이 하나다.
-export const PLUGIN_CONTRACT_VERSION = "3.0.0";
+export const PLUGIN_CONTRACT_VERSION = "3.1.0";
 
 const SEMVER = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
 
@@ -329,6 +334,13 @@ export const contributionSchema = z.discriminatedUnion("kind", [
     // 찾는 칸의 안내 글.
     hint: z.string().min(1).max(80).optional(),
   }),
+  z.strictObject({
+    kind: z.literal("tray"),
+    id: contributionIdSchema,
+    title: titleSchema,
+    position: trayPositionSchema,
+    body: machineBodySchema,
+  }),
   settingContribution,
 ]);
 export type Contribution = z.output<typeof contributionSchema>;
@@ -372,6 +384,7 @@ export const appContributionSchema = z.discriminatedUnion("kind", [
     kind: z.literal("tray"),
     id: contributionIdSchema,
     title: titleSchema,
+    position: trayPositionSchema.optional(),
     app_screen: z.strictObject({
       args: jsonObjectSchema.optional(),
       size: traySizeSchema.optional(),

@@ -700,6 +700,8 @@ export const workspaceSettings = {
   "settings.label.key-tab-reveal": "Reveal in the explorer",
   "settings.label.key-terminal-focus": "Open or focus the terminal",
   "settings.label.sidebar-panel-show": "Show {name} in the right sidebar",
+  "settings.label.tray-left": "Left",
+  "settings.label.tray-right": "Right",
   "settings.label.tray-show": "Show {name} in the tray",
   "settings.label.shell-action-allow": "Allow",
   "settings.label.shell-action-ask": "Ask",

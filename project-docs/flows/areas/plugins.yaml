@@ -25,6 +25,32 @@ flows:
     crosses_process: false
     docs: [architecture/plugin.md, architecture/observability.md]
 
+  - id: bundled-plugin-discovery
+    title: 설치본에서 동봉 plugin을 발견한다
+    actor: system
+    entries: [system:bundled-plugin-discovery]
+    boundary: [plugin-host]
+    code: [packages/core/plugins/host.ts, packages/core/plugins/folder.ts, packages/core/main/daemon/wiring/plugins.ts]
+    steps:
+      - "동봉 plugin의 id는 설치 경로에서만 찾는다. data root의 같은 id는 검색에서 뺀다."
+      - "선언을 검증하고 지금 hash의 UI를 제공한다. plugins.off에 들어 있으면 UI를 싣지 않는다."
+    outcomes:
+      - id: trusted-source
+        when: "설치본의 선언이 맞다. 같은 id의 사용자 폴더가 있어도 그 code는 실리지 않는다."
+        observe: [response]
+      - id: disabled
+        when: "plugins.off에 동봉 plugin id가 있다."
+        observe: [response]
+      - id: invalid
+        when: "설치본의 선언이 틀려 UI를 제공할 수 없다."
+        observe: [response]
+      - id: absent
+        when: "지정된 설치 경로에 plugin 폴더가 없다."
+        observe: [response]
+    crosses_process: false
+    risk: [permission]
+    docs: [architecture/plugin.md]
+
   - id: plugin-slots-read
     title: agent가 plugin이 설 수 있는 slot과 지금 어느 기여가 서 있는지 읽는다
     actor: agent
@@ -68,7 +94,7 @@ flows:
     code: [packages/core/plugins/routes.ts, packages/core/plugins/host.ts, packages/core/plugins/folder.ts, packages/core/plugins/settings.ts, packages/core/main/daemon/wiring/plugins.ts]
     steps:
       - "이 컴퓨터의 사람 자격만 받는다. agent와 기기 자격은 forbidden이다: agent가 쓴 code를 agent가 스스로 믿게 하지 않는다. 없는 plugin은 not_found다."
-      - "trust는 폴더 hash를 다시 재서 사람이 본 hash와 견준다. 다르거나 plugin이 invalid면 conflict다."
+      - "동봉 plugin의 code는 설치본이 관리하므로 trust와 untrust에서 forbidden이다. 나머지 plugin은 폴더 hash를 다시 재서 사람이 본 hash와 견준다. 다르거나 plugin이 invalid면 conflict다."
       - "맞으면 `plugins.trust`(locked 설정)에 `{plugin, sha256, trusted_at}`을 쓰고 plugin을 다시 읽어 on이면 ui를 묶고 backend를 띄운다."
       - "untrust는 그 plugin의 기록을 지우고 다시 읽어 backend를 멈추고 그 plugin의 값을 지운다."
     outcomes:
@@ -78,7 +104,7 @@ flows:
         observe: ["disk:settings.json", "event:StateChanged", "process:plugin-backend", response]
       - id: forbidden
         code: forbidden
-        when: "사람 자격이 아님(agent, 앱), 또는 기기 principal(`device:*`)"
+        when: "사람 자격이 아님(agent, 앱), 기기 principal(`device:*`), 또는 설치본에 동봉된 plugin"
         observe: [response]
       - id: not_found
         code: not_found

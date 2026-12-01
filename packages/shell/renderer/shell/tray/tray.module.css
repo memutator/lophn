@@ -1,4 +1,4 @@
-/* 작업 표시줄이나 title bar 오른쪽에 놓이는 항목 묶음. 자리(여백)는 쓰는 쪽이 정한다. */
+/* 작업 표시줄이나 title bar에 놓이는 항목 묶음. 자리(여백)는 쓰는 쪽이 정한다. */
 .tray {
   display: flex;
   gap: var(--space-1);
@@ -7,7 +7,22 @@
   app-region: no-drag;
 }
 
+.shortcut {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-sm-height);
+  height: var(--control-sm-height);
+  padding: var(--space-0);
+  color: var(--color-text-secondary);
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-md);
+}
+
 .item {
+  flex: none;
   display: inline-flex;
   gap: var(--space-2);
   align-items: center;
@@ -22,7 +37,8 @@
   border-radius: var(--radius-md);
 }
 
-.item:hover {
+.item:hover,
+.shortcut:hover {
   background: var(--color-surface-muted);
 }
 

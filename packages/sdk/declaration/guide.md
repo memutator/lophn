@@ -39,7 +39,7 @@ import { defineApp, validateDeclaration } from "@lophn/declaration";
   id(소문자·숫자·`-`, 64자까지)와 한 줄 `title`을 둔다. id는 기여 사이에서 겹칠 수 없다.
   - `sidebar_panel`은 `workspaces`(`project`, `home`, `app`)와 `body: { app_screen: { args? } }`로
     오른쪽 sidebar에서 앱 화면을 연다.
-  - `tray`는 `app_screen: { args?, size? }`로 tray popup에서 앱 화면을 연다.
+  - `tray`는 `app_screen: { args?, size? }`로 tray popup에서 앱 화면을 연다. 작업 표시줄 왼쪽에 두려면 `position: "left"`를 쓴다. 기본 위치는 오른쪽이다.
     `size: { width?, height? }`는 popup 전체의 px 크기다. 너비 120~720, 높이 80~720 안에서
     정수로 고정하거나 `{ min?, max? }`로 내용에 맞춘다. 생략하면 360 × 480이다.
   - `command`는 `run: { app_page: true }`로 화면의 `useCommand(id, ...)`를 부르거나
@@ -286,7 +286,7 @@ const declaration = defineApp({
   commands: [],
   permissions: [],
   app_connections: [],
-  sdk_dependencies: [{ name: "@lophn/declaration", version: "7.0.0" }],
+  sdk_dependencies: [{ name: "@lophn/declaration", version: "7.1.0" }],
 });
 
 const result = validateDeclaration(declaration);

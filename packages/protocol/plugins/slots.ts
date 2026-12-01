@@ -5,8 +5,10 @@ import {
   acpToolItemSchema,
   acpWidgetSchema,
 } from "../acp/items.ts";
-import { PLUGIN_ICON_NAMES } from "../apps/declaration/types.ts";
-import { trayValueSchema } from "../apps/tray.ts";
+import {
+  PLUGIN_ICON_NAMES,
+  TRAY_POSITIONS,
+} from "../apps/declaration/types.ts";
 import { jsonObjectSchema } from "../base/json-values.ts";
 import type { PluginId } from "./ids.ts";
 import { pluginSettingValuesSchema } from "./settings.ts";
@@ -37,11 +39,16 @@ export type SlotRegistration = {
   // chain. `role`은 메시지 줄(`conversation.message`)의 `item.actor`와 맞춘다. 다른 쪽이 보낸 메시지(`actor`가 `received`)는
   // role을 거르는 등록에 서지 않는다.
   when?: { role?: ("user" | "agent")[] };
+  // tray의 가로 위치. 선언하지 않은 앱은 오른쪽이다.
+  position?: TrayPosition;
   // component 또는 값 자리 spec.
   render: unknown;
   // 이 등록 안에 둔 자식 slot.
   children?: SlotName[];
 };
+
+export const trayPositionSchema = z.enum(TRAY_POSITIONS);
+export type TrayPosition = z.infer<typeof trayPositionSchema>;
 
 const workspaceKindSchema = z.enum(["project", "home", "app"]);
 
@@ -100,6 +107,37 @@ export const surfaceRowItemSchema = z.discriminatedUnion("kind", [
   }),
 ]);
 export type SurfaceRowItem = z.infer<typeof surfaceRowItemSchema>;
+
+const trayLauncherSchema = z.strictObject({
+  label: z.string(),
+  run: fnSchema,
+  items: z
+    .array(
+      z.strictObject({
+        id: z.string(),
+        label: z.string(),
+        leading: nodeSchema,
+        onSelect: fnSchema,
+      }),
+    )
+    .optional(),
+  extra: nodeSchema.optional(),
+  leading: nodeSchema.optional(),
+});
+
+export const trayLaunchersSchema = z.strictObject({
+  terminal: trayLauncherSchema.optional(),
+  browser: trayLauncherSchema.optional(),
+  app: trayLauncherSchema.optional(),
+  search: trayLauncherSchema.optional(),
+});
+
+const trayProps = z.strictObject({
+  workspace: workspaceInfoSchema,
+  settings: settingsSchema,
+  launchers: trayLaunchersSchema,
+  Button: componentSchema,
+});
 
 const sessionProps = z.strictObject({
   session: slotSessionSchema,
@@ -236,8 +274,8 @@ export const SLOTS = {
   "shell.tray": {
     form: "list",
     place: "add",
-    owners: ["app"],
-    props: z.strictObject({ value: trayValueSchema }),
+    owners: ["machine", "app"],
+    props: trayProps,
   },
   "conversation.message": {
     form: "chain",

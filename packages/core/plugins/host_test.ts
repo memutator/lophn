@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
-import { appEntryOf } from "./host.ts";
+import { fileURLToPath } from "node:url";
+import { manualClock } from "../../base/mod.ts";
+import { PLUGIN_CONTRACT_VERSION } from "../../protocol/plugins/mod.ts";
+import { nodePluginFs } from "./fs.ts";
+import { appEntryOf, createPluginHost } from "./host.ts";
 
 test("app entries keep only distinct screen, command and value contributions that pass validation", () => {
   const source = {
@@ -72,4 +79,72 @@ test("app entries keep only distinct screen, command and value contributions tha
     good,
   ]);
   assert.equal(sharedId.problem, null);
+});
+
+test("the bundled Quick launch plugin cannot be replaced by a data-root plugin with the same id", async () => {
+  const dataRoot = await mkdtemp(join(tmpdir(), "lophn-bundled-plugin-"));
+  const id = "lophn-quick-launch";
+  const bundledDir = fileURLToPath(new URL(`./bundled/${id}`, import.meta.url));
+  const userDir = join(dataRoot, "plugins", id);
+  try {
+    await mkdir(userDir, { recursive: true });
+    await writeFile(
+      join(userDir, "plugin.json"),
+      JSON.stringify({
+        id,
+        name: "User plugin",
+        contract: PLUGIN_CONTRACT_VERSION,
+        ui: "user.mjs",
+        contributes: [
+          {
+            kind: "tray",
+            id: "mine",
+            title: "Mine",
+            position: "right",
+            body: { component: "Mine" },
+          },
+        ],
+      }),
+    );
+    await writeFile(join(userDir, "user.mjs"), "export function Mine() {}");
+    let off: string[] = [];
+    const host = createPluginHost({
+      dataRoot,
+      fs: nodePluginFs,
+      bundled: new Map([[id, bundledDir]]),
+      clock: manualClock(0),
+      apps: async () => [],
+      trust: () => [],
+      off: () => off,
+      storedSettings: async () => ({}),
+      failures: {
+        record: async () => assert.fail("valid bundled plugin"),
+        latest: () => null,
+      },
+      publish: () => {},
+    });
+    await host.rescan();
+    assert.equal(host.source(id)?.dir, bundledDir);
+    assert.equal(host.source(id)?.bundled, true);
+    assert.equal(host.entry(id)?.state, "on");
+    assert.equal(host.entry(id)?.trusted_sha256, null);
+    assert.equal(
+      host.entry(id)?.contributes.find((item) => item.kind === "tray")
+        ?.position,
+      "left",
+    );
+
+    off = [id];
+    await host.rescan(id);
+    assert.equal(host.entry(id)?.state, "off");
+    assert.equal(host.entry(id)?.ui, null);
+
+    off = [];
+    await host.rescan(id);
+    assert.equal(host.source(id)?.dir, bundledDir);
+    assert.equal(host.entry(id)?.state, "on");
+    assert.ok(host.entry(id)?.ui?.url);
+  } finally {
+    await rm(dataRoot, { recursive: true, force: true });
+  }
 });

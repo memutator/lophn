@@ -287,7 +287,7 @@ flows:
     steps:
       - "메모리의 앱별 마지막 값을 모아 돌려준다"
       - "보관됐거나 없는 앱의 값은 이 읽기가 메모리에서 지운다(읽기의 부수효과)"
-      - "renderer TrayHost가 shell.tray slot의 앱 기여에 글과 tone을 붙인다. 설정 shell.tray_off로 뺀 것은 빼고 shell.tray_order로 정렬한다"
+      - "renderer TrayHost가 shell.tray slot의 앱 기여를 선언 위치로 나누고 글과 tone을 붙인다. 설정 shell.tray_off로 뺀 것은 빼고 shell.tray_order로 정렬한다"
     outcomes:
       - id: ok
         observe: [response]

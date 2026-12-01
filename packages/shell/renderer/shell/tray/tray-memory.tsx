@@ -9,8 +9,9 @@ import {
 } from "react";
 
 import type { JsonObject } from "../../../../protocol/base/json-values.ts";
+import type { TrayPosition } from "../../../../protocol/plugins/slots.ts";
 import type { AppViewOpen } from "../../../ipc/app-frame.ts";
-import type { PopupSize } from "./popup-place.ts";
+import type { PopupAnchor, PopupSize } from "./popup-place.ts";
 
 /** popup이 그리는 tray 항목. Tray의 TrayItem과 같은 모양이다. */
 export interface TrayPopupItem {
@@ -26,8 +27,8 @@ export interface TrayPopupItem {
 export interface TrayOpen {
   readonly item: TrayPopupItem;
   readonly side: "above" | "below";
-  /** 항목 단추의 오른쪽 끝(창 기준 px). popup의 가로 자리를 여기서 잰다. */
-  readonly right: number;
+  readonly position: TrayPosition;
+  readonly anchorX: PopupAnchor;
   readonly pinned: boolean;
   /** 연 때의 workspace. pin한 채 workspace를 옮겨도 바꾸지 않는다(바꾸면 앱 화면이 다시 열린다). */
   readonly workspace: AppViewOpen["workspace"];

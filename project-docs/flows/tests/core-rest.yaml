@@ -1495,7 +1495,7 @@ files:
     note: "같은 계정 추가는 새 폴더를 지우고 duplicate_account, 다른 계정으로 다시 로그인하면 옛 로그인을 되돌리고 account_mismatch다(layout·CLI는 fake). active 계정을 지우면(진짜 layout·graph·SQLite) 그 계정의 행과 폴더만 없어지고 기본 폴더와 다른 계정 폴더는 byte 그대로이며 고정한 session 행은 남고 active는 기본 로그인이다"
 
   - path: packages/core/plugins/host_test.ts
-    covers: [plugin-read:app-declaration-problem]
+    covers: [plugin-read:app-declaration-problem, bundled-plugin-discovery:trusted-source, bundled-plugin-discovery:disabled]
 
   - path: packages/core/plugins/routes_test.ts
     covers:

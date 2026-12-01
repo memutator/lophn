@@ -227,7 +227,7 @@ export const shellArea: Area = {
       id: "shell-taskbar",
       title: "Shell · Taskbar",
       description:
-        "창 맨 아래 작업 표시줄(설정 Appearance › Taskbar, 기본 켬, 높이는 title bar와 같다). 왼쪽부터 float chip이 선다. chip은 전역 float(지구본 표시)이 먼저, 그 뒤가 지금 desk의 float이고 아이콘과 이름이며 편 것은 눌린 모양이고 누르면 펴고 접는다. 오른쪽은 tray 자리(Shell · Tray)이고 맨 오른쪽 끝에 Settings 톱니가 있다. desk float은 작업 표시줄 위에서 끝나 작업 표시줄을 덮지 않고, 꺼 두면 Settings는 sidebar 맨 아래로, chip은 tab 줄 끝으로 돌아간다. agent가 연 float은 전역·desk를 가리지 않고 주인마다 chip 하나(avatar, 이름, 개수)이고 사람의 float은 하나씩 선다. 4개를 넘는 chip은 +N에 들어가며 주인 chip도 하나로 센다.",
+        "창 맨 아래 작업 표시줄(설정 Appearance › Taskbar, 기본 켬, 높이는 title bar와 같다). 왼쪽 tray 다음에 float chip이 선다. chip은 전역 float(지구본 표시)이 먼저, 그 뒤가 지금 desk의 float이고 아이콘과 이름이며 편 것은 눌린 모양이고 누르면 펴고 접는다. 오른쪽은 tray 자리(Shell · Tray)이고 맨 오른쪽 끝에 Settings 톱니가 있다. desk float은 작업 표시줄 위에서 끝나 작업 표시줄을 덮지 않고, 꺼 두면 Settings는 sidebar 맨 아래로, chip은 tab 줄 끝으로 돌아간다. agent가 연 float은 전역·desk를 가리지 않고 주인마다 chip 하나(avatar, 이름, 개수)이고 사람의 float은 하나씩 선다. 4개를 넘는 chip은 +N에 들어가며 주인 chip도 하나로 센다.",
       render: () => <ShellScene variant="taskbar" globalFloats="chip" owners />,
     },
     {
@@ -270,7 +270,7 @@ export const shellArea: Area = {
       id: "shell-tray",
       title: "Shell · Tray",
       description:
-        "작업 표시줄 오른쪽 tray(설치된 앱의 `tray` 화면마다 항목 하나, Settings › Appearance › Tray에서 끄지 않은 한, Settings 톱니 바로 앞). 항목은 앱 아이콘이고 앱이 낸 짧은 글이 tone 색으로 붙는다(Usage, 62% left, good). 값이 없는 앱은 아이콘만 있다(Orders). 항목을 누르면 그 앱의 tray 화면이 항목 바로 위에 popup(360×480, 창 밖으로 나가지 않게 당김)으로 뜬다. 앱 화면이 `useTabHead`로 올린 머리 줄 가운데 단추(`actions`)만 popup 머리의 제목과 pin 사이에 icon 단추로 그려진다(새로 고침 icon 하나, label은 tooltip). 상태 글·경로·탭·⋯ 메뉴는 그리지 않고, `icon`이 없는 단추는 작은 글 단추다. popup 머리의 pin(Keep open)을 켜면 바깥을 누르거나 창이 focus를 잃거나 다른 항목을 눌러도 닫히지 않고, 자기 항목을 다시 누르거나 Esc를 누르면 닫힌다(pin은 lophn을 다시 켜면 풀린다). 작업 표시줄이 꺼져 있으면 항목은 title bar 오른쪽 sidebar 단추 옆에 아이콘만 서고 popup은 그 바로 아래로 뜬다. 값은 lophn을 다시 켜면 사라지고 앱이 시작할 때 다시 낸다.",
+        "작업 표시줄 양쪽 tray(설치된 앱의 `tray` 화면마다 항목 하나, Settings › Appearance › Tray에서 끄지 않은 한, Settings 톱니 바로 앞). 항목은 앱 아이콘이고 앱이 낸 짧은 글이 tone 색으로 붙는다(Usage, 62% left, good). 왼쪽 Orders는 값이 없어 아이콘만 있다. 항목을 누르면 그 앱의 tray 화면이 항목 바로 위에 popup(360×480, 창 밖으로 나가지 않게 당김)으로 뜬다. 앱 화면이 `useTabHead`로 올린 머리 줄 가운데 단추(`actions`)만 popup 머리의 제목과 pin 사이에 icon 단추로 그려진다(새로 고침 icon 하나, label은 tooltip). 상태 글·경로·탭·⋯ 메뉴는 그리지 않고, `icon`이 없는 단추는 작은 글 단추다. popup 머리의 pin(Keep open)을 켜면 바깥을 누르거나 창이 focus를 잃거나 다른 항목을 눌러도 닫히지 않고, 자기 항목을 다시 누르거나 Esc를 누르면 닫힌다(pin은 lophn을 다시 켜면 풀린다). 작업 표시줄이 꺼져 있으면 항목은 title bar 오른쪽 sidebar 단추 옆에 아이콘만 서고 popup은 그 바로 아래로 뜬다. 값은 lophn을 다시 켜면 사라지고 앱이 시작할 때 다시 낸다.",
       render: () => <TrayScene />,
     },
     {

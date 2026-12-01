@@ -15,7 +15,7 @@ import {
   fileViewerConverter,
 } from "../editor/viewers/registry.ts";
 import { sidebarViewRegistrations } from "../shell/sidebar-views.ts";
-import { trayConverter } from "../shell/tray/tray.tsx";
+import { machineTrayConverter, trayConverter } from "../shell/tray/tray.tsx";
 import { tabKindConverter } from "../workspace/kinds/plugin-kind.tsx";
 import {
   appSidebarPanelConverter,
@@ -74,6 +74,7 @@ export const CONVERTERS: { [K in Contribution["kind"]]?: Converter<K> } = {
   tab_kind: tabKindConverter,
   command: commandConverter,
   value: valueConverter,
+  tray: machineTrayConverter,
   attachment_source: attachmentSourceConverter,
 };
 

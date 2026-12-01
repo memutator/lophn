@@ -1,4 +1,4 @@
-// 작업 표시줄. 왼쪽에 float chip, 오른쪽에 tray와 Settings를 그린다.
+// 작업 표시줄 가운데에 float chip, 오른쪽에 tray와 Settings를 그린다.
 // ShellFrame의 `taskbar` slot에 들어가고, 줄의 틀(높이, 바탕)은 ShellFrame이 정한다.
 import { t } from "@lophn/i18n";
 import { IconButton } from "@lophn/ui/primitives";

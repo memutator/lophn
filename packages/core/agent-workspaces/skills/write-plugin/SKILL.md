@@ -44,7 +44,7 @@ If the plugin is not for a Home session to test (a harness, a hook), say what th
   "id": "turn-counter",
   "name": "Turn counter",
   "description": "Counts finished turns per session and blocks one shell command.",
-  "contract": "3.0.0",
+  "contract": "3.1.0",
   "ui": "ui.tsx",
   "backend": "backend.mjs",
   "contributes": [
@@ -72,6 +72,7 @@ If the plugin is not for a Home session to test (a harness, a hook), say what th
 | `tab_kind` | a tab kind (`title`, `icon`) | ui | `body.component` |
 | `command` | command with an optional key and a place (`where`: `window`, `session_row`; `context`) | ui | `run.ui` is a function export |
 | `file_viewer` | viewer for files by `match.extensions` (no dot, lowercase) or `match.names` | ui | `body.component`; the person picks it |
+| `tray` | an item on the taskbar (`position`: `left\|right`, `title`) | ui | `body.component` |
 | `sidebar_view` | an alternative arrangement of the sidebar | ui | `view` is a pure function export |
 | `component` | a component in a conversation slot (`slot`, `export`, `key`, `when.role`, `priority`) | ui | `export` |
 | `value` | a value shown in a place (`place`): `session_badge`, `header_button`, `dock_card`, `composer_pill`, `status_item` | backend | `host.setValue` |
@@ -82,6 +83,7 @@ If the plugin is not for a Home session to test (a harness, a hook), say what th
 | `setting` | a form field in Settings > Plugins (`type`: `text | number | boolean | choice`, `default`, `choices`, `min`, `max`) | none | read as `settings` |
 
 - A command `key` must be a chord in this form: modifiers then a physical key code, e.g. `Ctrl+Alt+KeyH`, `Cmd+Shift+Digit1`. Other text is rejected.
+- A tray component receives `workspace` and `settings`. To render a workspace shortcut, use `<Button kind="terminal" action={launchers.terminal} />` when the action is present. The available launcher keys are `terminal`, `browser`, `app`, and `search`.
 - The command palette does not list plugin commands. The key and the session row menu (`where` has `session_row`) do.
 - `icon` is a name from `slots.md`; anything else shows a generic plugin icon.
 

@@ -1,0 +1,54 @@
+{
+  "id": "lophn-quick-launch",
+  "name": "Quick launch",
+  "description": "Shortcuts for terminals, browsers, app panels, and search on the left of the taskbar.",
+  "contract": "3.1.0",
+  "ui": "ui.mjs",
+  "contributes": [
+    {
+      "kind": "tray",
+      "id": "quick-launch",
+      "title": "Quick launch",
+      "position": "left",
+      "body": {
+        "component": "QuickLaunch"
+      }
+    },
+    {
+      "kind": "setting",
+      "id": "terminal",
+      "title": "Terminal",
+      "type": "boolean",
+      "default": true
+    },
+    {
+      "kind": "setting",
+      "id": "browser",
+      "title": "Browser",
+      "type": "boolean",
+      "default": true
+    },
+    {
+      "kind": "setting",
+      "id": "app",
+      "title": "App panel",
+      "type": "boolean",
+      "default": true
+    },
+    {
+      "kind": "setting",
+      "id": "search",
+      "title": "Search",
+      "type": "boolean",
+      "default": true
+    },
+    {
+      "kind": "setting",
+      "id": "pinned-apps",
+      "title": "Pinned apps",
+      "description": "Enter app names or IDs, separated by commas.",
+      "type": "text",
+      "default": ""
+    }
+  ]
+}

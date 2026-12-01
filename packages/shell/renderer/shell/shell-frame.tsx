@@ -52,6 +52,8 @@ export interface ShellFrameProps {
   floats?: ReactNode;
   /** 창 맨 아래 작업 표시줄(Taskbar). 있으면 몸통 아래 마지막 줄이 되고 stage의 아래 여백이 없어진다. */
   taskbar?: ReactNode;
+  /** 작업 표시줄 왼쪽 tray와 sidebar 폭을 쓴다. */
+  taskbarLeft?: ReactNode;
   /** 가운데 card(ContentCard). */
   children: ReactNode;
 }
@@ -177,6 +179,7 @@ export function ShellFrame({
   rightSidebar,
   floats,
   taskbar,
+  taskbarLeft,
   children,
 }: ShellFrameProps) {
   const [widths, setWidths] = useState<Record<Side, number | null>>(() => ({
@@ -296,7 +299,14 @@ export function ShellFrame({
           data-taskbar=""
           aria-label={t("shell.label.taskbar")}
         >
-          {taskbar}
+          <div
+            className={styles.taskbarLeft}
+            data-taskbar-left=""
+            style={left ? { width: leftWidth } : undefined}
+          >
+            {taskbarLeft}
+          </div>
+          <div className={styles.taskbarMain}>{taskbar}</div>
         </footer>
       )}
     </div>

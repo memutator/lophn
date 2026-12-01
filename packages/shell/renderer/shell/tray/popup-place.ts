@@ -1,4 +1,4 @@
-// tray popup의 자리. 가로만 항목에 맞춰 재고(항목의 오른쪽 끝에 맞추되 창 밖으로 나가지 않게 당긴다), 세로는 CSS가 정한다:
+// tray popup의 자리. 가로만 항목에 맞춰 재고(tray 위치에 맞는 항목 가장자리에 붙이고 창 밖으로 나가지 않게 당긴다), 세로는 CSS가 정한다:
 // 항목이 작업 표시줄(맨 아래)이나 title bar(맨 위)에 있으므로 popup은 그 줄 바로 위·아래에 붙는다(tray.module.css의 .popup).
 // 항목의 세로 자리를 재지 않는 까닭은 창 크기가 막 바뀌어 잰 값이 옛 것일 수 있어서다.
 // 크기는 앱이 tray 화면 선언에 적은 값이다(범위는 선언 검사가 본다). 숫자면 고정, 범위면 앱 page가 알린 내용 크기를
@@ -45,8 +45,10 @@ function sideOf(
   return Math.min(high, Math.max(low, content ?? fallback));
 }
 
+export type PopupAnchor = { left: number } | { right: number };
+
 export function placePopup(
-  anchor: { right: number },
+  anchor: PopupAnchor,
   viewport: { width: number },
   size: PopupSize = {},
   content?: PopupContent,
@@ -63,7 +65,10 @@ export function placePopup(
   );
   const left = Math.max(
     MARGIN,
-    Math.min(anchor.right - width, viewport.width - width - MARGIN),
+    Math.min(
+      "left" in anchor ? anchor.left : anchor.right - width,
+      viewport.width - width - MARGIN,
+    ),
   );
   return {
     left,

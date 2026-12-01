@@ -196,9 +196,29 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: var(--space-2);
-  min-width: var(--space-0);
   height: var(--space-10);
+}
+
+/* Float chip은 열린 왼쪽 sidebar 다음부터 시작한다. */
+.taskbarLeft {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding-inline: calc(var(--space-4) + var(--space-3)) var(--space-3);
+}
+
+.shell[data-left="open"] .taskbarLeft {
+  width: calc(var(--space-12) * 4 + var(--space-6));
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.taskbarMain {
+  display: flex;
+  flex: 1;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: var(--space-0);
   padding-inline: var(--space-2) var(--space-4);
 }
 

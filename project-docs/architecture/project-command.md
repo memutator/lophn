@@ -74,7 +74,7 @@ idle ─▶ starting ─▶ running ─┬─ exit 0           ─▶ succeeded 
 
 ### 화면 진입점
 
-- 진입점은 세 곳이다: Ctrl+K palette(`Run: <이름>`, 도는 중 `Stop: <이름>`·`Restart: <이름>`), 사이드바 project 줄의 `+` hover 아래 Commands 묶음, 탭 줄 `+` 메뉴의 `Terminal` 하위 메뉴.
+- 진입점은 네 곳이다: Ctrl+K palette(`Run: <이름>`, 도는 중 `Stop: <이름>`·`Restart: <이름>`), Quick launch의 Terminal hover, 사이드바 project 줄의 `+` hover 아래 Commands 묶음, 탭 줄 `+` 메뉴의 `Terminal` 하위 메뉴.
 - 메뉴 세 곳은 같은 공용 목록 component를 쓰며, 실행 중이거나 실패한 명령은 사이드바에서 project 줄 아래에 agent session과 같은 수준의 개별 줄로 보인다(클릭 시 터미널 열기, hover 시 preview·재시작·중지/지우기 단추).
 - 명령마다 터미널 탭은 하나를 재사용하며, `action`이 0이 아닌 코드나 timeout으로 끝나면 "터미널 보기" 행동이 달린 toast를 띄운다. 전용 터미널 탭을 닫을 때 명령이 실행 중이면 확인 후 중지하고, 끝난·실패 상태면 실행 표시(`dismiss`)를 함께 지운다.
 
@@ -105,7 +105,7 @@ idle ─▶ starting ─▶ running ─┬─ exit 0           ─▶ succeeded 
 ## 결정
 
 - 정의는 프로젝트 폴더가 아니라 lophn ledger에 둔다. 이유: 공유 저장소에 개인 도구 파일을 커밋하게 하지 않는 원칙(`project-identity.md`)과 맞추고, CLI·agent·다른 컴퓨터·여러 창이 같은 정본을 보게 한다. 버린 길: 저장소 설정 파일 쓰기, 창 layout에 보관. (사람, 2026-11-24)
-- 진입점은 Ctrl+K palette, 사이드바 project `+` hover, 탭 줄 `+` 메뉴 Terminal 하위 메뉴 세 곳과 사이드바 상태 표시로 한정한다. 버린 길: 헤더 실행 단추, 하단 Commands 패널, 탭 우클릭 메뉴. (사람, 2026-11-24)
+- 진입점은 Ctrl+K palette, Quick launch Terminal hover, 사이드바 project `+` hover, 탭 줄 `+` 메뉴 Terminal 하위 메뉴 네 곳과 사이드바 상태 표시로 한정한다. 버린 길: 헤더 실행 단추, 하단 Commands 패널, 탭 우클릭 메뉴. (사람, 2026-11-24)
 - 대화형 셸 타이핑 대신 명령 전용 PTY를 쓴다. 이유: 정확한 exit code, 프로세스 트리 단위 중지, 셸 history 무오염, 기존 `terminals/*`·`terminal_view` 화면 사본 재사용을 동시에 얻는다. (agent)
 - agent 기본값은 새 project마다 "모든 agent, 바로 실행, 정의 쓰기 승인 켬"이고 명령마다 덮어쓰기를 둔다. agent 설정 칸 자체는 사람만 쓴다. 이유: 기본 편의를 지키면서 agent가 승인 없이 명령을 바꾸거나 자기 권한을 넓히는 공격면을 닫는다. (사람: 정책, agent: locked 분리)
 - 원격 실행은 같은 `pri_` 정체성 + 온라인 + 터미널 입력 허락이 있는 컴퓨터에 한해 사람만 한다. 정의는 컴퓨터마다 따로 두고 동기화하지 않는다. 이유: OS·경로·도구가 컴퓨터마다 달라 명령 정의를 옮기면 깨지기 쉽다. (사람, 2026-11-24)

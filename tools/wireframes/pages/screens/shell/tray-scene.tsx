@@ -28,7 +28,12 @@ const TRAY = [
     text: "62% left",
     tone: "good" as const,
   },
-  { app: APP_BUDGET, contribution: "orders", label: "Orders" },
+  {
+    app: APP_BUDGET,
+    contribution: "orders",
+    label: "Orders",
+    position: "left" as const,
+  },
 ];
 
 function usePopupRegion(): HTMLElement | null {

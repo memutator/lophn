@@ -13,6 +13,7 @@ import {
 } from "../../../../protocol/plugins/mod.ts";
 import type { RequestContext } from "../../../../protocol/server/mod.ts";
 import { callPolicySetting } from "../../../config/setting-declarations.ts";
+import { platformPath } from "../../../install-and-update/mod.ts";
 import { nodeLaunchBackend } from "../../../plugins/backend-launch.ts";
 import { createCopyPort } from "../../../plugins/copies.ts";
 import { createPluginEvents } from "../../../plugins/events/mod.ts";
@@ -137,6 +138,19 @@ export const pluginsWiring: WiringFactory = () => {
       });
       const pluginHost = createPluginHost({
         dataRoot: root,
+        bundled: new Map([
+          [
+            "lophn-quick-launch",
+            platformPath(
+              import.meta.url,
+              "packages",
+              "core",
+              "plugins",
+              "bundled",
+              "lophn-quick-launch",
+            ),
+          ],
+        ]),
         fs,
         clock: ctx.clock,
         apps: async () => {

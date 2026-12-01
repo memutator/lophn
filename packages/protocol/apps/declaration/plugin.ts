@@ -10,6 +10,7 @@ import {
   invalid,
   isObject,
   PLUGIN_ICON_NAMES,
+  TRAY_POSITIONS,
   VALUE_PLACES,
   type ValidationResult,
 } from "./types.ts";
@@ -215,7 +216,14 @@ function contributionProblem(
       );
     case "tray":
       return (
-        exactKeys(item, [...COMMON, "app_screen"], [...COMMON, "app_screen"]) ??
+        exactKeys(
+          item,
+          [...COMMON, "app_screen", "position"],
+          [...COMMON, "app_screen"],
+        ) ??
+        (item.position !== undefined && !isOneOf(item.position, TRAY_POSITIONS)
+          ? "position must be left or right"
+          : undefined) ??
         screenProblem(item.app_screen, screen, item.kind)
       );
     default:

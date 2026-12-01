@@ -152,6 +152,7 @@ interface MockDesktopProps {
     readonly app: string;
     readonly contribution: string;
     readonly label: string;
+    readonly position?: "left" | "right";
     readonly text?: string;
     readonly tone?: TrayTone;
   }[];
@@ -228,11 +229,12 @@ function withAppPlugins(
       body: { app_screen: {} },
     });
   }
-  for (const { app, contribution, label } of tray ?? []) {
+  for (const { app, contribution, label, position } of tray ?? []) {
     add(app, label, {
       kind: "tray",
       id: contribution,
       title: label,
+      ...(position === undefined ? {} : { position }),
       app_screen: {},
     });
   }

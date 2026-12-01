@@ -2325,6 +2325,28 @@ flows:
     crosses_process: false
     docs: [architecture/workspace-layout.md]
 
+  - id: taskbar-launch
+    title: 작업 표시줄의 Quick launch에서 현재 workspace의 동작을 연다
+    actor: person
+    entries: [ui:taskbar-launch]
+    boundary: [shell, plugin-host]
+    when: "작업 표시줄 왼쪽 tray의 Quick launch 버튼 또는 hover 목록을 누른다"
+    code:
+      - packages/core/plugins/bundled/lophn-quick-launch/ui.mjs
+      - packages/shell/renderer/shell/tray/launcher-button.tsx
+      - packages/shell/renderer/workspace/workspace-window.tsx
+    steps:
+      - "왼쪽 tray의 Quick launch plugin은 이 workspace에 열 수 있고 설정에서 켠 항목만 그린다."
+      - "단추는 새 터미널, browser, 앱 panel 또는 검색을 연다. 고정한 앱 단추는 그 앱 panel을 연다. hover 목록에서 즐겨찾기 coding agent, project command, bookmark, 앱 panel을 열 수 있다."
+    outcomes:
+      - id: launched
+        observe: ["screen:shell-taskbar"]
+      - id: hidden
+        when: "작업 표시줄이나 plugin, 개별 버튼이 꺼졌거나 이 workspace에 기능이 없다."
+        observe: ["screen:shell-taskbar"]
+    crosses_process: false
+    docs: [architecture/plugin.md, architecture/workspace-layout.md]
+
   - id: shell-contributions-edit
     title: "오른쪽 sidebar와 tray에 보이는 앱 기여를 고친다"
     actor: person
@@ -2337,7 +2359,7 @@ flows:
       - packages/shell/renderer/desktop/settings/shell/tray-list.tsx
       - packages/shell/renderer/desktop/settings/shell/core-source.ts
     steps:
-      - "선언된 앱 기여의 Switch로 sidebar와 tray에 보일 항목을 바꾼다. 위·아래 단추로 tray 순서를 바꾼다"
+      - "선언된 앱 기여의 Switch로 sidebar와 tray에 보일 항목을 바꾼다. 위·아래 단추로 같은 쪽의 tray 순서를 바꾼다"
       - "이 컴퓨터의 shell.sidebar_panels_off, shell.tray_off, shell.tray_order를 쓴다. 쓰기는 먼저 화면에 반영하고 실패하면 다시 읽는다"
     uses: [route:settings/update]
     outcomes:

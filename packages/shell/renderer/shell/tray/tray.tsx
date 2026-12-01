@@ -1,5 +1,4 @@
-// tray. 작업 표시줄 오른쪽(꺼져 있으면 title bar의 panel 탭 옆)에 설치된 앱의 `tray` 기여마다(사람이 끈 것은 빼고) 항목 하나가 선다: 앱 아이콘과 앱이 낸
-// 짧은 글(tone 색). 누르면 그 앱의 `tray` 화면이 항목 위(title bar면 아래)에 popup으로 뜬다. 바깥을 누르거나 창이 focus를 잃거나 Esc를 누르면 닫힌다.
+// 작업 표시줄 양쪽에 앱과 기계 plugin의 tray 기여를 그린다. 앱 항목은 아이콘과 앱이 낸 짧은 글(tone 색)이다. 누르면 그 앱의 `tray` 화면이 항목 위(title bar면 아래)에 popup으로 뜬다. 바깥을 누르거나 창이 focus를 잃거나 Esc를 누르면 닫힌다.
 // popup 머리의 pin을 켜면 바깥 누르기·창 blur·다른 항목 누르기로 닫히지 않는다(Esc와 자기 항목 다시 누르기는 닫는다). pin은 메모리에만 있다.
 // 열린 popup은 창의 TrayMemory에 있고 Desktop이 workspace 밖에 놓은 TrayPopupLayer가 그린다. workspace를 옮겨 Tray 단추 줄이 새로 서도
 // pin한 popup은 다시 mount되지 않는다(앱 화면도 다시 load되지 않는다). pin하지 않은 popup은 단추 줄이 내려갈 때 닫힌다.
@@ -19,7 +18,10 @@ import {
 import { createPortal } from "react-dom";
 
 import type { TrayTone, TrayValue } from "../../../../protocol/apps/tray.ts";
-import type { SlotRegistration } from "../../../../protocol/plugins/mod.ts";
+import type {
+  SlotRegistration,
+  TrayPosition,
+} from "../../../../protocol/plugins/mod.ts";
 import { AppTabIcon } from "../../app-frame/app-icon.tsx";
 import { useNotRunningFailure } from "../../app-frame/app-not-running.tsx";
 import {
@@ -44,9 +46,15 @@ import {
   type ContributionPick,
 } from "../../desktop/settings/shell/source.ts";
 import { shellIcons } from "../../icons/mod.ts";
-import type { AppConverter, AppRender } from "../../plugins/converters.ts";
+import type {
+  AppConverter,
+  AppRender,
+  Converter,
+  PluginRender,
+} from "../../plugins/converters.ts";
 import { appRegistration } from "../../plugins/registry.ts";
-import { useSlot } from "../../plugins/slot.tsx";
+import { itemKey, SlotItem, useSlot } from "../../plugins/slot.tsx";
+import { TrayLauncherButton, type TrayLaunchers } from "./launcher-button.tsx";
 import {
   type PopupContent,
   type PopupPlace,
@@ -72,7 +80,30 @@ export interface TrayItem extends TrayPopupItem, ContributionPick {
 export const trayConverter: AppConverter<"tray"> = (
   contribution,
   { app, release, name },
-) => [appRegistration("shell.tray", { app, release, name, contribution })];
+) => [
+  {
+    ...appRegistration("shell.tray", { app, release, name, contribution }),
+    position: contribution.position ?? "right",
+  },
+];
+
+export const machineTrayConverter: Converter<"tray"> = (contribution, ctx) => [
+  {
+    slot: "shell.tray",
+    owner: { kind: "plugin", plugin: ctx.plugin, sha256: ctx.sha256 },
+    contribution: contribution.id,
+    title: contribution.title,
+    priority: 0,
+    position: contribution.position,
+    render: {
+      plugin: ctx.plugin,
+      name: ctx.name,
+      sha256: ctx.sha256,
+      contribution,
+      value: ctx.exportOf(contribution.body.component),
+    } satisfies PluginRender,
+  },
+];
 
 /** tray 기여와 앱의 마지막 tray 값으로 항목을 만든다. */
 export function trayItems(
@@ -306,7 +337,7 @@ export function TrayPopupLayer({ memory }: { memory: TrayMemory }) {
   const close = useCallback(() => memory.set(null), [memory]);
   if (open === null) return null;
   const place = placePopup(
-    { right: open.right },
+    open.anchorX,
     { width },
     open.item.size,
     contents.get(open.item.key),
@@ -329,12 +360,14 @@ export function TrayPopupLayer({ memory }: { memory: TrayMemory }) {
 export function Tray({
   items,
   side,
+  position = "right",
   iconOnly = false,
   open: initialOpen = null,
 }: {
   items: readonly TrayItem[];
   /** popup이 항목 위(작업 표시줄)에 뜨는지 아래(title bar)에 뜨는지. */
   side: "above" | "below";
+  position?: TrayPosition;
   /** title bar는 좁아서 글 없이 아이콘만 그린다. 글은 접근성 이름에 남는다. */
   iconOnly?: boolean;
   /** 처음부터 열려 있는 항목의 key(gallery). */
@@ -350,10 +383,13 @@ export function Tray({
   const opened = (item: TrayItem, pinned: boolean): TrayOpen | null => {
     const button = buttons.current.get(item.key);
     if (button === undefined) return null;
+    const bounds = button.getBoundingClientRect();
     return {
       item,
       side,
-      right: button.getBoundingClientRect().right,
+      position,
+      anchorX:
+        position === "left" ? { left: bounds.left } : { right: bounds.right },
       pinned,
       workspace,
       anchor: row.current,
@@ -372,7 +408,7 @@ export function Tray({
   useEffect(() => {
     const sync = () => {
       const now = memory.get();
-      if (now === null) return;
+      if (now === null || now.position !== position) return;
       const item = items.find((one) => one.key === now.item.key);
       if (item === undefined) return memory.set(null);
       const next = openRef.current(item, now.pinned);
@@ -380,17 +416,24 @@ export function Tray({
     };
     sync();
     window.addEventListener("resize", sync);
-    return () => window.removeEventListener("resize", sync);
-  }, [items, memory]);
+    const scroller =
+      position === "left" ? row.current?.closest("[data-taskbar-left]") : null;
+    scroller?.addEventListener("scroll", sync);
+    return () => {
+      window.removeEventListener("resize", sync);
+      scroller?.removeEventListener("scroll", sync);
+    };
+  }, [items, memory, position]);
   // 단추 줄이 내려가면(workspace를 옮긴다) pin하지 않은 popup은 닫고, pin한 popup은 그대로 둔다.
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    const anchor = row.current;
+    return () => {
       const now = memory.get();
-      if (now === null) return;
+      if (now === null || now.position !== position || now.anchor !== anchor)
+        return;
       memory.set(now.pinned ? { ...now, anchor: null } : null);
-    },
-    [memory],
-  );
+    };
+  }, [memory, position, items.length > 0]);
   if (items.length === 0) return null;
   return (
     <div
@@ -443,16 +486,44 @@ interface TrayHostProps {
   off: readonly ContributionPick[];
   order: readonly ContributionPick[];
   side: "above" | "below";
+  position: TrayPosition;
+  workspace: { kind: "home" | "project" | "app"; id: string; machine: string };
+  launchers: TrayLaunchers;
+  taskbar: boolean;
 }
 
-export function TrayHost({ off, order, side }: TrayHostProps): ReactNode {
-  const registrations = useSlot("shell.tray");
+export function TrayHost({
+  off,
+  order,
+  side,
+  position,
+  workspace,
+  launchers,
+  taskbar,
+}: TrayHostProps): ReactNode {
+  const registrations = useSlot("shell.tray").filter(
+    (item) => (item.position ?? "right") === position,
+  );
   const values = useTrayValues();
   return (
-    <Tray
-      items={trayItems(off, order, registrations, values)}
-      side={side}
-      iconOnly={side === "below"}
-    />
+    <div className={styles.tray} data-tray-position={position}>
+      {!taskbar
+        ? null
+        : registrations
+            .filter((item) => item.owner.kind === "plugin")
+            .map((registration) => (
+              <SlotItem
+                key={itemKey(registration)}
+                registration={registration}
+                props={{ workspace, launchers, Button: TrayLauncherButton }}
+              />
+            ))}
+      <Tray
+        items={trayItems(off, order, registrations, values)}
+        side={side}
+        position={position}
+        iconOnly={side === "below"}
+      />
+    </div>
   );
 }

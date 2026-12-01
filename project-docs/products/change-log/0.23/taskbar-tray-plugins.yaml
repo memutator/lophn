@@ -1,0 +1,11 @@
+id: taskbar-tray-plugins
+version: 0.23.223
+title: 작업 표시줄의 양쪽 tray에 plugin을 꽂는다
+modules: [packages/protocol/plugins, packages/protocol, packages/core/plugins, packages/core/main, packages/core/agent-workspaces, packages/core/apps, packages/shell/renderer, packages/design, packages/sdk, tools, tests]
+platform_note: none
+change: |
+  왼쪽 tray는 사이드바 아래, float chip은 그 오른쪽의 원래 위치, 오른쪽 tray와 Settings는 작업 표시줄 오른쪽에 둔다.
+  기계 plugin은 계약 3.1.0의 tray 기여에서 left 또는 right를 선언한다. 앱은 @lophn/declaration 7.1.0에서 왼쪽을 선택할 수 있고 기존 기여는 오른쪽이다. @lophn/app-ui 3.0.1과 @lophn/app-ui-native 2.0.1은 새 선언 SDK를 사용한다.
+  기본 제공 Quick launch plugin은 Terminal, Browser, App panel, Search를 왼쪽에 놓는다. Settings › Plugins에서 전체나 개별 버튼을 끄고 앱 단추를 고정할 수 있다.
+why: |
+  작업 표시줄에서 바로 열기, 떠 있는 패널, 앱 상태를 서로 다른 자리에 두면 탭 위치를 기억하기 쉽다.

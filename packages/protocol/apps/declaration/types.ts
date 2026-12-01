@@ -148,6 +148,8 @@ export type ComponentDeclaration = {
   props?: InputSchema;
 };
 
+export const TRAY_POSITIONS = ["left", "right"] as const;
+
 export type AppPluginContribution = { id: string; title: string } & (
   | {
       kind: "sidebar_panel";
@@ -174,6 +176,7 @@ export type AppPluginContribution = { id: string; title: string } & (
     }
   | {
       kind: "tray";
+      position?: (typeof TRAY_POSITIONS)[number];
       app_screen: { args?: JsonObject; size?: TraySize };
     }
 );

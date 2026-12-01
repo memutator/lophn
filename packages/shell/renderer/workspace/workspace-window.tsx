@@ -89,7 +89,10 @@ import type { SettingsPane } from "../desktop/settings/model.ts";
 import { useShellPrefs } from "../desktop/settings/shell/store.tsx";
 import type { ProjectsSource } from "../desktop/workspaces/projects/source.ts";
 import type { EditorDeps } from "../editor/document-view.tsx";
-import type { AgentChoice } from "../parts/agent-session/agent-session.tsx";
+import {
+  type AgentChoice,
+  AgentFaceIcon,
+} from "../parts/agent-session/agent-session.tsx";
 import { OwnerProvider, ownerLookup } from "../parts/agent-session/owner.tsx";
 import {
   harnessCommand,
@@ -200,7 +203,9 @@ import {
   type TabsCloseRow,
 } from "../shell/tabs-close-dialog.tsx";
 import { Taskbar } from "../shell/taskbar/taskbar.tsx";
+import type { TrayLaunchers } from "../shell/tray/launcher-button.tsx";
 import { TrayHost } from "../shell/tray/tray.tsx";
+import { useTrayMemory } from "../shell/tray/tray-memory.tsx";
 import { useMachineLists } from "../shell/use-left-sidebar.ts";
 import { type TerminalDeps, terminalLive } from "../terminal/deps.ts";
 import { harnessOf } from "../terminal/model.ts";
@@ -264,7 +269,10 @@ import {
 import { clampFloatRect, hostTabOf } from "./model.ts";
 import { NoticeCard } from "./notice-card.tsx";
 import { openTabWithGroup } from "./open-policy.ts";
-import type { ProjectCommandActions } from "./project-commands/commands-menu.tsx";
+import {
+  type ProjectCommandActions,
+  ProjectCommandsList,
+} from "./project-commands/commands-menu.tsx";
 import { createProjectCommandsSource } from "./project-commands/source.ts";
 import {
   isCommandActive,
@@ -4778,13 +4786,89 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     .filter((item) => !item.minimized && item.behind !== true)
     .map((item) => item.key);
 
-  // tray는 이 컴퓨터에 설치된 앱의 항목과 값이라 다른 기계 workspace에서도 이 컴퓨터 범위에서 그린다.
-  const renderTray = (side: "above" | "below") => (
+  const trayMemory = useTrayMemory();
+  useEffect(() => {
+    if (!taskbar && trayMemory?.get()?.position === "left")
+      trayMemory.set(null);
+  }, [taskbar, trayMemory]);
+
+  const launchers: TrayLaunchers = {
+    ...(terminal === undefined
+      ? {}
+      : {
+          terminal: {
+            label: t("project-workspace.label.menu-terminal"),
+            run: () => openTerminalTab(host),
+            items: agentChoiceList.flatMap((choice) =>
+              choice.kind === "coding"
+                ? [
+                    {
+                      id: `${choice.id}:${choice.account?.ref ?? ""}`,
+                      label: choice.name,
+                      leading: <AgentFaceIcon face={choice.face} />,
+                      onSelect: () => startChoice(choice),
+                    },
+                  ]
+                : [],
+            ),
+            ...(projectId === null
+              ? {}
+              : {
+                  extra: (
+                    <ProjectCommandsList
+                      heading={t("left-sidebar.heading.commands")}
+                      groups={projectCommandGroups}
+                      actions={projectCommandActions}
+                    />
+                  ),
+                }),
+          },
+        }),
+    ...(browserApi === null
+      ? {}
+      : {
+          browser: {
+            label: t("browser.label.menu-browser"),
+            run: () => openBrowserTab(host),
+            items: bookmarkItems,
+          },
+        }),
+    ...(host.appScreens
+      ? {
+          app: {
+            label: t("project-workspace.label.kind-app-panel"),
+            run: () => openAppPanel(host),
+            items: appPanelItems,
+          },
+        }
+      : {}),
+    search: {
+      label: t("left-sidebar.button.quick-search"),
+      run:
+        source.searchSource === undefined || projectId === null
+          ? openQuickFiles
+          : () => openSearchShortcut(host),
+    },
+  };
+
+  // 기여와 값은 이 컴퓨터에서 읽고 launcher는 지금 workspace에서 실행한다.
+  const renderTray = (
+    side: "above" | "below",
+    position: "left" | "right" = "right",
+  ) => (
     <LocalMachineScope>
       <TrayHost
         off={shellPrefs.trayOff}
         order={shellPrefs.trayOrder}
         side={side}
+        position={position}
+        taskbar={taskbar}
+        workspace={{
+          kind: workspace.kind,
+          id: workspace.kind === "home" ? "home" : workspace.id,
+          machine: machine ?? "",
+        }}
+        launchers={launchers}
       />
     </LocalMachineScope>
   );
@@ -5105,6 +5189,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
               }
               tray={taskbar ? undefined : renderTray}
               rightSidebar={activePanel?.render(sidebarCtx)}
+              taskbarLeft={taskbar ? renderTray("above", "left") : undefined}
               taskbar={
                 taskbar ? (
                   <Taskbar

@@ -122,7 +122,14 @@ export async function discoverPlugin(
   id: string,
   fs: PluginFs,
 ): Promise<Discovered | null> {
-  const dir = `${dataRoot}/${PLUGINS_FOLDER}/${id}`;
+  return readPluginFolder(`${dataRoot}/${PLUGINS_FOLDER}/${id}`, id, fs);
+}
+
+export async function readPluginFolder(
+  dir: string,
+  id: string,
+  fs: PluginFs,
+): Promise<Discovered | null> {
   if ((await fs.kindOf(dir)) !== "dir") return null;
   const base = { id, dir };
   const hashed = await hashPluginFolder(dir, fs);
@@ -188,12 +195,17 @@ export async function discoverPlugin(
 export async function discoverPlugins(
   dataRoot: string,
   fs: PluginFs,
+  reserved?: { has(id: string): boolean },
 ): Promise<Discovered[]> {
   const entries = await fs.list(`${dataRoot}/${PLUGINS_FOLDER}`);
   if (entries === null) return [];
   const found: Discovered[] = [];
   for (const entry of entries) {
-    if (entry.kind !== "dir" || !pluginIdSchema.safeParse(entry.name).success) {
+    if (
+      entry.kind !== "dir" ||
+      reserved?.has(entry.name) ||
+      !pluginIdSchema.safeParse(entry.name).success
+    ) {
       continue;
     }
     const one = await discoverPlugin(dataRoot, entry.name, fs);

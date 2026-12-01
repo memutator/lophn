@@ -1,5 +1,5 @@
 id: flow-step-owner
-version: 0.23.223
+version: 0.23.225
 title: flow workflow의 step도 선언한 맡은 쪽을 화면에 보인다
 platform_note: none
 modules: [packages/core/workflows]

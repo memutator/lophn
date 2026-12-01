@@ -1,5 +1,5 @@
 id: quicklaunch-devices-models
-version: 0.23.244
+version: 0.23.246
 title: Quick launch 왼쪽 tray 수정, Preview 기기 관리를 Preview 탭으로 이동, ManageModelsDialog 자동 접힘 제거
 modules: [packages/protocol, packages/shell/renderer, packages/design]
 platform_note: none

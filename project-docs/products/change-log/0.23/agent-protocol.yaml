@@ -1,5 +1,5 @@
 id: agent-protocol
-version: 0.23.226
+version: 0.23.235
 platform_note: none
 title: "coding agent에게 lophn을 연다: 바닥 소통 하나, 주제 skill 배포, 연락처 file, session 기록 하나와 자리 식별"
 modules:

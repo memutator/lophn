@@ -320,12 +320,12 @@ flows:
     steps:
       - "켜진(on) plugin의 `subscription` 기여로 구독 표를 만든다. plugin 목록이 바뀔 때마다 다시 만든다. 구독이 하나라도 있으면 core가 `lophn` event를 낸다."
       - "받을 수 없는 이름(앱 하나에만 가는 `call.settled`·`data.changed`, 없는 이름)을 구독한 기여는 `declaration_invalid` 실패(place `event:<name>`)로 한 번 남고 표에서 빠진다. 같은 plugin의 다른 구독은 선다."
-      - "core가 `lophn` event를 내면 Home에서 보이는 것(private workspace의 일이 아니다)이고 이 컴퓨터에서 난 것만 구독한 plugin의 backend에 `event` 메시지로 한 번 넘긴다. 저장하지 않는다."
+      - "core가 `lophn` event를 내면 이 컴퓨터에서 난 것만 구독한 plugin의 backend에 `event` 메시지로 한 번 넘긴다. 저장하지 않는다."
     outcomes:
       - id: delivered
         observe: ["process:plugin-backend"]
       - id: not-visible
-        when: "private workspace의 event, 앱 하나에만 가는 이름, 다른 컴퓨터에서 온 event, 앱이 낸 event: 넘기지 않음"
+        when: "앱 하나에만 가는 이름, 다른 컴퓨터에서 온 event, 앱이 낸 event: 넘기지 않음"
         observe: ["process:plugin-backend"]
       - id: backend-down
         when: "backend가 돌지 않음: 그 event는 버린다(놓친 것은 read로 맞춘다)"

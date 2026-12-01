@@ -16,10 +16,6 @@ import { createProductRedactor } from "../../base/redaction/mod.ts";
 import { appDelete } from "../../protocol/apps/mod.ts";
 import type { Id } from "../../protocol/base/ids.ts";
 import type { Route } from "../../protocol/base/mod.ts";
-import {
-  type CallPolicy,
-  DEFAULT_CALL_POLICY,
-} from "../../protocol/lophn-agent/call-policy.ts";
 import { textBlocks } from "../../protocol/lophn-agent/content-block.ts";
 import { a2aMail, type Mail } from "../../protocol/lophn-agent/mail.ts";
 import {
@@ -273,7 +269,6 @@ async function machine(self: Id<"mch">) {
         : { push: () => {}, principal: () => MAIL_PRINCIPAL },
     registerBlobRef: (reference: never) => register(sql, reference),
   } as unknown as Tx;
-  const policy: { value: CallPolicy } = { value: DEFAULT_CALL_POLICY };
   routerDepsBySql.set(sql, {
     directory: {
       ...directoryOf(sql),
@@ -289,7 +284,6 @@ async function machine(self: Id<"mch">) {
     outbox: createMailOutbox(),
     seen: createMailSeen(),
     self: () => self,
-    callPolicy: () => policy.value,
     announce: () => {},
   } as unknown as RouterDeps);
 
@@ -406,7 +400,6 @@ async function machine(self: Id<"mch">) {
   const entry: MailEntryDeps = {
     command,
     sql,
-    policy: () => policy.value,
     projectName: () => null,
     computers: links.computers,
     resolve: links.resolve,
@@ -475,7 +468,6 @@ async function machine(self: Id<"mch">) {
       admission: createAdmission(),
       granted: () => false,
       kind: entry.kind,
-      privateApp: () => false,
       confirm: async () => err({ code: "internal", message: "unused" }),
     });
     const devices = createDeviceCredentials({
@@ -534,7 +526,6 @@ async function machine(self: Id<"mch">) {
     self,
     db,
     sql,
-    policy,
     status,
     link,
     grants,
@@ -691,30 +682,10 @@ test("터미널 입력 허락이 없는 컴퓨터가 보낸 mail로 열린 sessi
   assert.equal(a.count("mail_outbox"), 0);
 });
 
-test("private workspace의 session과 받은 mail로 열린 session(팀원이 아닌)은 send_remote가 forbidden이고 outbox에 줄이 생기지 않는다", async () => {
+test("받은 mail로 열린 session(팀원이 아닌)은 send_remote가 forbidden이고 outbox에 줄이 생기지 않는다", async () => {
   const a = await machine(A);
   const b = await machine(B);
   connect(a, b);
-  a.policy.value = {
-    ...DEFAULT_CALL_POLICY,
-    private: [{ kind: "project", id: PROJECT as Id<"prj"> }],
-  };
-  const project: Workspace = { kind: "project", id: PROJECT as Id<"prj"> };
-  const hidden = a.openSession(lophnIdOf(project), project);
-  // 명단의 컴퓨터 이름을 풀기 전에 막는다(없는 이름도 forbidden).
-  for (const name of ["studio", "nowhere"]) {
-    assert.equal(
-      code(
-        await a.sendRemote(hidden, { ...HOME_REVIEWER, machine: name }, name),
-      ),
-      "forbidden",
-      name,
-    );
-  }
-  assert.equal(a.count("mail_outbox"), 0);
-  assert.equal(a.count("agent_calls"), 0);
-
-  a.policy.value = DEFAULT_CALL_POLICY;
   const sender = a.openSession("lophn_home");
   // 이 컴퓨터와, 같은 기계 id의 옛 명단 항목은 다른 컴퓨터가 아니다.
   for (const name of ["laptop", "laptop-old"]) {

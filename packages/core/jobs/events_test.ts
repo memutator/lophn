@@ -29,16 +29,11 @@ import { jobsTestSteps, THIS_MACHINE } from "./test-steps.ts";
 
 const APP = "app_01hzzzzzzzzzzzzzzzzzzzzzza";
 const PRJ_A = "prj_01hzzzzzzzzzzzzzzzzzzzzzza";
-const PRJ_B = "prj_01hzzzzzzzzzzzzzzzzzzzzzzb";
-const PRIVATE_PRJ = "prj_01hzzzzzzzzzzzzzzzzzzzzzzp";
 const OTHER_APP = "app_01hzzzzzzzzzzzzzzzzzzzzzzq";
-const PRIVATE_APP = "app_01hzzzzzzzzzzzzzzzzzzzzzzp";
 const DRIVEN = "ses_01hzzzzzzzzzzzzzzzzzzzzzzd";
-const PRIVATE_SESSION = "ses_01hzzzzzzzzzzzzzzzzzzzzzzp";
 const machine = { actor: "machine" } as never;
 
-// event를 때로 가진 job은 사람이 승인하고 켜져 있을 때만 돈다. 같은 job이 겹치거나 너무 가깝게 도는 것(event 폭풍)을 막고, 자기가 연 session의 event와
-// 닿을 수 없는 workspace의 session event는 보지 않는다.
+// event를 때로 가진 job은 사람이 승인하고 켜져 있을 때만 돈다. 같은 job이 겹치거나 너무 가깝게 도는 것(event 폭풍)을 막고, 자기가 연 session의 event는 보지 않는다.
 function setup() {
   const db = new DatabaseSync(":memory:");
   for (const step of jobsTestSteps) db.exec(step.sql);
@@ -54,15 +49,6 @@ function setup() {
       {
         resolveSource: () => ok({ app: APP, slug: "masup" }),
         declares: (_app: string, event: string) => event === "usage.limit",
-        // job의 workspace(project A)는 A와 home에는 닿고 B에는 닿지 못한다.
-        // 앱 PRIVATE_APP workspace에는 어느 workspace의 job도 닿지 못한다.
-        reaches: (_from: unknown, to: { id: string } | null) =>
-          to === null || (to.id !== PRJ_B && to.id !== PRIVATE_APP),
-        isPrivate: (
-          workspace: { kind: "project" | "app"; id: string } | null,
-        ) =>
-          workspace !== null &&
-          (workspace.id === PRIVATE_PRJ || workspace.id === PRIVATE_APP),
         // 사람이 연 것이 아닌 session(팀의 자식, run·workflow step이 연 것).
         drivenSession: (session: string) => session === DRIVEN,
       },
@@ -71,13 +57,7 @@ function setup() {
       jobTargetsPort,
       {
         workflowName: () => null,
-        creatorOf: (session: string) =>
-          session === PRIVATE_SESSION
-            ? {
-                agent: "lophn_home",
-                workspace: { kind: "project", id: PRIVATE_PRJ },
-              }
-            : { agent: "lophn_home", workspace: null },
+        creatorOf: () => ({ agent: "lophn_home", workspace: null }),
         resolveApp: (ref: string) => ok(ref === "other" ? OTHER_APP : APP),
       },
     ],
@@ -143,7 +123,6 @@ function setup() {
     event: string;
     machine?: string;
     remote?: true;
-    skipWorkspaces?: string[];
     session?: { id: string; workspace: { kind: "project"; id: string } | null };
     payload?: Record<string, unknown>;
     chain?: string[];
@@ -167,9 +146,6 @@ function setup() {
           ? {}
           : { machine: input.machine as never }),
         ...(input.remote === true ? { remote: true as const } : {}),
-        ...(input.skipWorkspaces === undefined
-          ? {}
-          : { skip_workspaces: input.skipWorkspaces }),
         session: (input.session ?? null) as never,
       },
       {} as never,
@@ -391,18 +367,6 @@ test("lophn의 session event는 사람이 연 session만 job을 깨운다: 어�
       }),
       none,
     );
-    // job의 workspace가 닿을 수 없는 workspace의 session이다.
-    assert.deepStrictEqual(
-      fire({
-        publisher: "lophn",
-        event: "session.idle",
-        session: ofSession("ses_01hzzzzzzzzzzzzzzzzzzzzzzf", {
-          kind: "project",
-          id: PRJ_B,
-        }),
-      }),
-      none,
-    );
     // 터미널 탭이나 앱 화면이 연 session처럼 사람이 연 session은 다시 연다.
     assert.deepStrictEqual(
       fire({ publisher: "lophn", event: "session.idle", session: person }),
@@ -417,7 +381,7 @@ test("lophn의 session event는 사람이 연 session만 job을 깨운다: 어�
   }
 });
 
-test("lophn event는 닿지 못하는 workspace의 것, 자기 job의 것, 사람이 시작하지 않은 instance의 것, 사람이 열지 않은 session의 것으로는 job을 열지 않고 그 밖에는 연다", () => {
+test("lophn event는 자기 job의 것, 사람이 시작하지 않은 instance의 것, 사람이 열지 않은 session의 것으로는 job을 열지 않고 그 밖에는 연다", () => {
   const { db, job, fire, advance } = setup();
   try {
     const trigger = (event: string) => ({
@@ -450,13 +414,7 @@ test("lophn event는 닿지 못하는 workspace의 것, 자기 job의 것, 사�
     });
     const none = { fired: 0, skipped: 0 };
     const one = { fired: 1, skipped: 0 };
-    // 닿지 못하는 workspace, 사람이 열지 않은 session, 사람이 시작하지 않은 instance, 자기 job은 열지도 건너뛰지도 않는다.
-    assert.deepStrictEqual(
-      fire(
-        turn("ses_01hzzzzzzzzzzzzzzzzzzzzzzo", { kind: "project", id: PRJ_B }),
-      ),
-      none,
-    );
+    // 사람이 열지 않은 session, 사람이 시작하지 않은 instance, 자기 job은 열지도 건너뛰지도 않는다.
     assert.deepStrictEqual(fire(turn(DRIVEN)), none);
     for (const by of ["job", "workflow", "agent"]) {
       assert.deepStrictEqual(fire(workflow(by)), none);
@@ -475,27 +433,10 @@ test("lophn event는 닿지 못하는 workspace의 것, 자기 job의 것, 사�
   }
 });
 
-test("앱 event는 job의 workspace가 그 앱 workspace에 닿을 때만 job을 깨우고, 같은 앱의 tool을 부르는 job은 만들 수 없다", () => {
-  const { db, tx, job, fire, runs } = setup();
+test("같은 앱의 tool을 부르는 event job은 만들 수 없다", () => {
+  const { db, tx } = setup();
   try {
-    job("job_01hzzzzzzzzzzzzzzzzzzzzzzp", {
-      source: "hidden",
-      app: PRIVATE_APP,
-      event: "usage.limit",
-      min_interval: "5m",
-      pass_event: false,
-    });
-    // private 앱 workspace의 event는 다른 workspace의 job을 깨우지 않는다(건너뛰지도 세지도 않는다).
-    assert.deepStrictEqual(
-      fire({ publisher: PRIVATE_APP, event: "usage.limit" }),
-      {
-        fired: 0,
-        skipped: 0,
-      },
-    );
-    assert.equal(runs("job_01hzzzzzzzzzzzzzzzzzzzzzzp").length, 0);
-
-    // 등록할 때도 같은 규칙이다. 같은 앱의 tool을 부르는 job은 사슬에 그 앱이 늘 있어 영영 돌지 않아 만들지 못한다.
+    // 같은 앱의 tool을 부르는 job은 사슬에 그 앱이 늘 있어 영영 돌지 않아 만들지 못한다.
     const commands = createJobCommands();
     const agent = { actor: "agent:ses_01hzzzzzzzzzzzzzzzzzzzzzza" } as never;
     const code = (r: { ok: boolean; error?: { code: string } }) =>
@@ -588,23 +529,6 @@ test("event 때는 앱이 그 release에서 선언한 event나 lophn이 내는 e
       ),
       "invalid_input",
     );
-    // private workspace의 agent는 다른 컴퓨터의 event를 trigger로 하는 job을 만들지 못한다(구독이 걸리지 않아 절대 돌지 않는다).
-    const privateAgent = { actor: `agent:${PRIVATE_SESSION}` } as never;
-    const denied = commands.create.handle(
-      tx,
-      privateAgent,
-      {
-        title: "remote from private",
-        trigger: {
-          source: REMOTE_APP,
-          event: "whatever",
-          machine: "mch_01hzzzzzzzzzzzzzzzzzzzzzzm",
-        },
-        action: { kind: "tool_run", app: "other", tool: "x" },
-      },
-      {} as never,
-    );
-    assert.equal(code(denied), "forbidden");
   } finally {
     db.close();
   }
@@ -710,7 +634,6 @@ test("다른 컴퓨터가 link로 보낸 앱 event는 receive를 지나 그 컴�
       },
       announce() {},
       failed() {},
-      isPrivate: () => false,
       machineOf: () => null,
       crossSeen: () => ok(true),
       crossPublisher: () => null,
@@ -749,42 +672,6 @@ test("다른 컴퓨터가 link로 보낸 앱 event는 receive를 지나 그 컴�
   } finally {
     db.close();
     apps.close();
-  }
-});
-
-// 감시는 컴퓨터마다 걸려 있어 같은 컴퓨터를 보는 다른 job이 있으면 private workspace의 job도 그 event를 받는다. core가 알린 private workspace의 job은 열지 않는다.
-test("다른 컴퓨터의 event는 core가 private이라고 알린 workspace에서 만든 job을 열지 않고 같은 컴퓨터를 때로 가진 다른 job은 연다", () => {
-  const { db, job, trigger, fire, runs } = setup();
-  try {
-    const open = "job_01hzzzzzzzzzzzzzzzzzzzzzza";
-    const secret = "job_01hzzzzzzzzzzzzzzzzzzzzzzb";
-    job(open, trigger(APP, APP, "usage.limit", LAPTOP));
-    job(secret, trigger(APP, APP, "usage.limit", LAPTOP));
-    // setup의 job은 모두 PRJ_A에서 만들었다: 둘이 같은 workspace라 둘 다 빠진다.
-    assert.deepStrictEqual(
-      fire({
-        publisher: APP,
-        event: "usage.limit",
-        machine: LAPTOP,
-        skipWorkspaces: [PRJ_A],
-      }),
-      { fired: 0, skipped: 0 },
-    );
-    assert.deepStrictEqual(
-      [open, secret].map((id) => runs(id).length),
-      [0, 0],
-    );
-    assert.deepStrictEqual(
-      fire({
-        publisher: APP,
-        event: "usage.limit",
-        machine: LAPTOP,
-        skipWorkspaces: [PRJ_B],
-      }),
-      { fired: 2, skipped: 0 },
-    );
-  } finally {
-    db.close();
   }
 });
 
@@ -866,8 +753,6 @@ test("event trigger dispatch skips jobs whose target app or project is archived 
         jobEventPolicyPort,
         {
           declares: () => true,
-          reaches: () => true,
-          isPrivate: () => false,
           drivenSession: () => false,
         },
       ],

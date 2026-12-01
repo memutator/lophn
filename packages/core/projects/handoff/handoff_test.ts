@@ -9,7 +9,6 @@ import { manualClock, type Result, seededRandom } from "../../../base/mod.ts";
 import { createProductRedactor } from "../../../base/redaction/mod.ts";
 import type { Id } from "../../../protocol/base/ids.ts";
 import { encodeRecord } from "../../../protocol/folder/records.ts";
-import type { CallPolicy } from "../../../protocol/lophn-agent/call-policy.ts";
 import {
   HANDOFF_MAX_AGE_MS,
   type HandoffFile,
@@ -178,7 +177,6 @@ async function sideOf(
   const clock = manualClock(AT);
   const random = seededRandom(serial + 200);
   const roster = { view };
-  const policy: CallPolicy = { private: [], workspaces: [] };
   const sessions = new Map<Id<"ses">, Workspace | null>();
   const head = {
     branch: "main" as string | null,
@@ -205,7 +203,6 @@ async function sideOf(
       if (!sessions.has(id)) return null;
       return { workspace: sessions.get(id)!, agent: "coder", name: "Coder" };
     },
-    policy: () => policy,
     redact: (text) =>
       createProductRedactor()(
         { concern: "handoff", revision: "1", scope: "note" },
@@ -230,7 +227,6 @@ async function sideOf(
         (each) =>
           each.body.kind === "computer" && each.body.machine === machine,
       )?.body.name ?? null,
-    policy: () => policy,
     clock,
     logged: new Set(),
     log: (message) => logs.push(message),
@@ -243,7 +239,6 @@ async function sideOf(
     computers,
     roster,
     replica,
-    policy,
     sessions,
     head,
     logs,
@@ -282,7 +277,6 @@ async function sideOf(
         me,
         root: computers,
         sql,
-        policy,
         nowMs: clock.nowMs(),
         random,
       }),
@@ -352,7 +346,7 @@ const project = (id: Id<"prj">): Workspace => ({ kind: "project", id });
 const code = (done: Result<unknown>) => (done.ok ? "ok" : done.error.code);
 
 // private은 기계 사이에도 선다: 쓰는 기계에서 private인 workspace는 note를 남기지 않고, 받는 기계에서 private인 project의 note는 보이지 않는다.
-test("private workspace의 session은 handoff note를 남기지 못하고 file이 생기지 않으며, 받는 기계에서 private인 project의 note는 목록에 보이지 않는다", async () => {
+test("handoff note는 project session의 agent만 남기고 secret을 지워 다른 컴퓨터에 전달하며 목록은 이 기계의 사람만 읽는다", async () => {
   // note는 그 session의 agent 자격만 쓰고, 목록은 이 기계의 사람만 읽는다(기기 allowlist에 없다).
   assert.deepEqual(handoffWrite.actors, ["agent"]);
   assert.deepEqual(handoffList.actors, ["user"]);
@@ -366,16 +360,12 @@ test("private workspace의 session은 handoff note를 남기지 못하고 file�
   await withSides(async ({ desk: d, laptop: l }) => {
     d.sessions.set(ses(1), project(prj(1)));
     d.sessions.set(ses(2), project(prj(2)));
-    d.sessions.set(ses(3), project(prj(3)));
     d.sessions.set(ses(5), null);
-    d.policy.private.push({ kind: "project", id: prj(3) });
 
-    // session 자격이 없으면 쓰지 못한다. private과 home도.
+    // session 자격이 없으면 쓰지 못한다. home도.
     assert.equal(code(await d.write(undefined, "x")), "forbidden");
-    assert.equal(code(await d.write(ses(3), "secret plan")), "forbidden");
     assert.equal(code(await d.write(ses(5), "x")), "invalid_input");
-    for (const n of [3, 5])
-      assert.equal(d.has(noteFilePath(DESK, ses(n))), false);
+    assert.equal(d.has(noteFilePath(DESK, ses(5))), false);
     assert.equal(d.kicks(), 0);
 
     // 부른 session의 file 하나에만 쓰고, 다시 쓰면 바꾼다. secret 모양의 글은 file에 가지 않는다.
@@ -392,32 +382,12 @@ test("private workspace의 session은 handoff note를 남기지 못하고 file�
 
     await d.publish();
     await carry(d, l);
-    // laptop에서 OTHER project가 private이다.
-    l.policy.private.push({ kind: "project", id: prj(12) });
-    assert.deepEqual(
-      (await l.list()).map((note) => [note.session, note.project]),
-      [[ses(1), prj(11)]],
-    );
-    assert.deepEqual(await l.list(prj(12)), []);
-    l.policy.private.length = 0;
     assert.deepEqual((await l.list()).map((note) => note.session).sort(), [
       ses(1),
       ses(2),
     ]);
     assert.deepEqual(
       (await l.list(prj(12))).map((note) => note.session),
-      [ses(2)],
-    );
-
-    // 쓴 뒤 desk에서 private이 된 project의 note는 나르기가 지워 다른 기계로 가지 않는다.
-    d.policy.private.push({ kind: "project", id: prj(1) });
-    assert.ok((await d.prune()).ok);
-    assert.equal(d.has(noteFilePath(DESK, ses(1))), false);
-    assert.equal(d.has(noteFilePath(DESK, ses(2))), true);
-    await d.publish();
-    await carry(d, l);
-    assert.deepEqual(
-      (await l.list()).map((note) => note.session),
       [ses(2)],
     );
   });

@@ -12,11 +12,6 @@ import {
   type Result,
 } from "../../base/mod.ts";
 import type { Id } from "../../protocol/base/ids.ts";
-import {
-  type CallPolicy,
-  DEFAULT_CALL_POLICY,
-  isPrivate,
-} from "../../protocol/lophn-agent/call-policy.ts";
 import type {
   CallFailReason,
   CallReply,
@@ -176,7 +171,7 @@ const sessionGraph = REGISTRY.value;
 let machines = 0;
 
 // 한 기계: 빈 ledger 하나, 실제 store·directory·outbox와 받은 입력을 적는 transport.
-async function machine(self: string, policy: CallPolicy = DEFAULT_CALL_POLICY) {
+async function machine(self: string) {
   const index = ++machines;
   const path = join(root, `${index}.db`);
   await copyFile(ledger, path);
@@ -259,7 +254,6 @@ async function machine(self: string, policy: CallPolicy = DEFAULT_CALL_POLICY) {
     outbox: createMailOutbox(),
     seen: createMailSeen(),
     self: () => self,
-    callPolicy: () => policy,
     announce: (_tx, topic, data) => {
       announced.push({ topic, data });
     },
@@ -292,7 +286,6 @@ async function machine(self: string, policy: CallPolicy = DEFAULT_CALL_POLICY) {
           ? { home: true }
           : { project: IDENTITY },
       ),
-    isPrivate: (project) => isPrivate(policy, { kind: "project", id: project }),
     handOf(call) {
       const hand = remoteHandOf(sql, call);
       return ok(
@@ -653,33 +646,6 @@ test("켤 때 정산은 다른 컴퓨터로 보낸 call을 닫지 않고, 다른
   assert.equal(a.delivered.at(-1)?.input.outcome?.reason, "lophn_restarted");
 });
 
-test("받는 기계에서 private인 workspace로 온 call mail은 session을 열지 않고 not_found 실패 mail로 돌아간다", async () => {
-  const a = await machine(A);
-  const b = await machine(B, {
-    ...DEFAULT_CALL_POLICY,
-    private: [{ kind: "project", id: PROJECT }],
-  });
-  const sender = a.openSession("lophn_home");
-  const call = send(
-    a,
-    sender,
-    B,
-    { agent: "reviewer", workspace: { project: IDENTITY } },
-    "t1",
-  );
-  carry(a, b);
-  assert.equal(b.count("sessions"), 0);
-  assert.equal(b.delivered.length, 0);
-  // ack가 실패를 실어 보낸 기계의 행을 닫는다. 받는 기계의 실패 mail도 같은 결과로 닫힌 행에 닿는다.
-  assert.equal(a.call(call)?.["fail_reason"], "not_found");
-  const [failure] = carry(b, a);
-  assert.deepStrictEqual(failure?.kind === "reply" && failure.outcome, {
-    state: "failed",
-    reason: "not_found",
-  });
-  assert.equal(a.call(call)?.["fail_reason"], "not_found");
-});
-
 test("다른 컴퓨터의 call mail은 사람이 연 session을 주소로 써도 그 session에 입력을 넣지 못하고(not_found), 그 기계의 mail이 연 session에는 이어서 들어간다", async () => {
   const a = await machine(A);
   const b = await machine(B);
@@ -807,12 +773,9 @@ test("a call mail from an agent that names an agent without spawn opens nothing 
   assert.equal(b.count("agent_calls"), 0);
 });
 
-test("팀원이 아닌 mail이 연 session과 private workspace의 session은 어느 컴퓨터로도 새 call을 보내지 못하고, 받은 call에는 답한다", async () => {
+test("팀원이 아닌 mail이 연 session은 어느 컴퓨터로도 새 call을 보내지 못하고, 받은 call에는 답한다", async () => {
   const a = await machine(A);
-  const b = await machine(B, {
-    ...DEFAULT_CALL_POLICY,
-    private: [{ kind: "project", id: PROJECT }],
-  });
+  const b = await machine(B);
   send(
     a,
     a.openSession("lophn_home"),
@@ -825,7 +788,6 @@ test("팀원이 아닌 mail이 연 session과 private workspace의 session은 �
   );
   carry(a, b);
   const opened = b.delivered[0]!.session;
-  const secret = b.openSession(REVIEWER, { kind: "project", id: PROJECT });
   const rows = b.count("agent_calls");
   const sendOn = (session: string, peer: string) =>
     b.router.sendRemote(b.tx, {
@@ -839,16 +801,8 @@ test("팀원이 아닌 mail이 연 session과 private workspace의 session은 �
     });
   // 팀원이 아닌 mail이 연 session은 연 컴퓨터로도 새 call을 보내지 못한다(A와 B 사이를 오가며 session을 여는 고리). 받은 call의 답은
   // 보내기가 아니라 그대로 간다.
-  for (const [session, peer] of [
-    [opened, C],
-    [secret, A],
-  ] as const) {
-    const sent = sendOn(session, peer);
-    assert.ok(
-      !sent.ok && sent.error.code === "forbidden",
-      `${session} ${peer}`,
-    );
-  }
+  const sent = sendOn(opened, C);
+  assert.ok(!sent.ok && sent.error.code === "forbidden");
   assert.equal(b.count("mail_outbox"), 0);
   assert.equal(b.count("agent_calls"), rows);
   assert.ok(
@@ -1779,36 +1733,6 @@ test("늦게 닿은 step은 대기 목록에 서고, 그 컴퓨터의 사람이 
       /chose not to run this step/.test(notHanded[0].message),
   );
   assert.equal(a.read(id).remote_steps[0]?.fail_reason, "skipped");
-});
-
-test("private workspace는 다른 컴퓨터로 step을 넘기지도 받지도 않는다", async () => {
-  const shut = {
-    ...DEFAULT_CALL_POLICY,
-    private: [{ kind: "project" as const, id: PROJECT }],
-  };
-  const sender = await machine(A, shut);
-  const { id: kept, handed } = sender.start(REMOTE_BUILD);
-  assert.ok(handed?.outcome === "not_handed" && handed.reason === "unresolved");
-  assert.equal(sender.count("mail_outbox"), 0);
-  assert.equal(sender.count("agent_calls"), 0);
-  assert.equal(linesOf(sender, kept, "handed").length, 0);
-
-  const a = await machine(A);
-  const b = await machine(B, shut);
-  const { id } = a.start({
-    ...REMOTE_BUILD,
-    builder: { agent: "reviewer", on: "windows" },
-  });
-  await deliver(a, b);
-  assert.equal(b.delivered.length, 0);
-  assert.equal(b.count("sessions"), 0);
-  await deliver(b, a);
-  const notHanded = linesOf(a, id, "not_handed");
-  assert.equal(notHanded.length, 1);
-  assert.ok(
-    notHanded[0]?.kind === "not_handed" &&
-      notHanded[0].reason === "remote_failed",
-  );
 });
 
 test("멈춘 instance는 아직 가져가지 않은 다른 컴퓨터의 step을 거둬 그 컴퓨터에서 돌지 않는다", async () => {

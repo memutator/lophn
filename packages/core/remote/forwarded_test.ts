@@ -147,8 +147,6 @@ function setup() {
   ]);
   // 터미널 입력은 폰도 허락받았다. 앱 command 입구가 허락만 보지 않고 컴퓨터인지도 보는 것을 본다.
   const granted = (principal: string) => principal !== devicePrincipal(BARE);
-  // 이 기계의 call 정책이 private으로 둔 앱.
-  const privateApps = new Set<string>();
   // 앱 process가 호출을 받는 동안 하는 일(앱이 broker로 다른 호출을 한다).
   const during: { run?: (request: ProcessCallRequest) => Promise<void> } = {};
   const forwarded: unknown[] = [];
@@ -203,7 +201,6 @@ function setup() {
       Promise.resolve(err({ code: "internal", message: "unused" })),
     gateRan: () => false,
     appGrantsOf: () => Promise.resolve(ok([])),
-    isPrivate: (app) => privateApps.has(app),
     clock,
     ids,
     forward: (call) => {
@@ -372,7 +369,6 @@ function setup() {
     admission: createAdmission(),
     granted,
     kind: (principal) => kinds.get(principal) ?? null,
-    privateApp: (app) => privateApps.has(app),
     confirm: async () => ok("h".repeat(43)),
   });
   const devices = createDeviceCredentials({
@@ -385,7 +381,7 @@ function setup() {
     return (body: unknown, by?: Requester) =>
       call(credential.value, { resource, method, body, ...(by ? { by } : {}) });
   }
-  return { as, reached, sent, started, privateApps, during, forwarded, calls };
+  return { as, reached, sent, started, during, forwarded, calls };
 }
 
 const code = (done: { ok: boolean; error?: { code: string } }) =>
@@ -647,37 +643,6 @@ test("허락받은 컴퓨터의 terminal 요청은 터미널에 치거나 열거
     "terminals/input",
     "writer follow_up.report",
   ]);
-});
-
-// agent와 앱이 private인 workspace의 앱이 있는지도 알면 안 된다. 사람의 화면과 터미널은 본다.
-test("agent와 앱의 요청에는 private인 앱이 목록에서 빠지고 읽기와 command 목록은 not_found이며, screen과 terminal은 본다", async () => {
-  const s = setup();
-  s.privateApps.add(OTHER_APP);
-  const listed = async (by: Requester) => {
-    const done = await (await s.as(GRANTED, "apps", "list"))({}, by);
-    assert.ok(done.ok);
-    return (done.value as { apps: { id: string }[] }).apps.map((a) => a.id);
-  };
-  for (const who of ["agent", "app"]) {
-    assert.deepEqual(await listed(requesters[who]), [APP], who);
-    for (const method of ["get", "tools"]) {
-      const done = await (await s.as(GRANTED, "apps", method))(
-        { app: OTHER_APP },
-        requesters[who],
-      );
-      assert.equal(code(done), "not_found", `${who} apps/${method}`);
-    }
-  }
-  assert.equal(s.reached.includes("apps/get"), false);
-  assert.equal(s.reached.includes("apps/tools"), false);
-  for (const who of ["screen", "terminal"]) {
-    assert.deepEqual(await listed(requesters[who]), [APP, OTHER_APP], who);
-  }
-  const open = await (await s.as(GRANTED, "apps", "get"))(
-    { app: APP },
-    requesters.agent,
-  );
-  assert.equal(code(open), "ok");
 });
 
 // 받은 call을 돌리는 앱이 다른 컴퓨터를 부르는 길은 막혀 있다. 입구에서 도는 호출이 remote로 표시되어야 broker가 막는다.

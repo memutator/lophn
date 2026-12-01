@@ -12,7 +12,6 @@ export type MatcherDeps = {
   peers(): { machine: string; projects: SharedProject[] }[];
   // 명단의 다른 컴퓨터. remote가 꺼져 명단이 없으면 빈 것이다.
   roster(): ReadonlySet<string>;
-  isPrivate(project: string): boolean;
   write(action: MatchAction): Promise<Result<unknown>>;
   // 이 기계의 기록을 다시 쓰게 한다.
   publish(): void;
@@ -39,7 +38,7 @@ export function createMatcher(deps: MatcherDeps) {
     if (local === null) return false;
     seen = input;
     let changed = false;
-    for (const action of matchActions(local, peers, roster, deps.isPrivate)) {
+    for (const action of matchActions(local, peers, roster)) {
       if (deps.stopping()) return false;
       const done = await deps.write(action);
       // conflict는 계산한 뒤 project가 바뀐 것이다. 다음 계기가 다시 본다.

@@ -15,8 +15,7 @@ import {
   RPC_JSON_MAX_BYTES,
   UPLOAD_INPUT_HEADER,
 } from "../../protocol/base/mod.ts";
-import { appGet, appList, appRemoteCall } from "../../protocol/apps/mod.ts";
-import { appTools } from "../../protocol/apps/declaration/read.ts";
+import { appRemoteCall } from "../../protocol/apps/mod.ts";
 import { jobUpdate } from "../../protocol/jobs/mod.ts";
 import { a2aMail } from "../../protocol/lophn-agent/mail.ts";
 import type { Requester } from "../../protocol/machine/requester.ts";
@@ -156,8 +155,6 @@ type RemoteCallDeps = Pick<
   granted(principal: string): boolean;
   // 이 기계의 명단이 아는 기기의 종류. 명단에 없으면 null이다. `by`는 이 값으로 맞춰 본다.
   kind(principal: string): "phone" | "computer" | null;
-  // 이 기계의 call 정책에서 그 앱의 workspace가 private인가. private인 앱은 agent와 앱의 요청에 보이지 않는다.
-  privateApp(app: string): boolean;
   // 사람 결정 handle을 발급한다(control의 shell 등록과 같은 core 확인 registry).
   confirm(
     request: ConfirmationHandleRegister,
@@ -262,17 +259,6 @@ export function createRemoteCall(deps: RemoteCallDeps): RemoteCall {
         });
       }
     }
-    const hidesPrivate = by?.kind === "agent" || by?.kind === "app";
-    const askedApp = (call.body as { app?: unknown } | null)?.app;
-    if (
-      hidesPrivate &&
-      (entry.route.name === appGet.name ||
-        entry.route.name === appTools.name) &&
-      typeof askedApp === "string" &&
-      deps.privateApp(askedApp)
-    ) {
-      return err({ code: "not_found", message: "app not found" });
-    }
     if (entry.route.name === jobUpdate.name && !onlyToggles(call.body)) {
       return err({
         code: "forbidden",
@@ -339,11 +325,7 @@ export function createRemoteCall(deps: RemoteCallDeps): RemoteCall {
         });
       }
       if (result.status === 200) {
-        return ok(
-          hidesPrivate && entry.route.name === appList.name
-            ? withoutPrivateApps(result.json, deps.privateApp)
-            : result.json,
-        );
+        return ok(result.json);
       }
       // details도 싣는다: 폰과 다른 기계의 창도 desktop처럼 `details.reason`(예: `changed_elsewhere`)으로 안내한다.
       const { error } = result.json as { error: LophnError };
@@ -356,14 +338,6 @@ export function createRemoteCall(deps: RemoteCallDeps): RemoteCall {
       arrival.value.release();
     }
   };
-}
-
-function withoutPrivateApps(
-  json: unknown,
-  privateApp: (app: string) => boolean,
-): unknown {
-  const listed = json as { apps: { id: string }[] };
-  return { ...listed, apps: listed.apps.filter((app) => !privateApp(app.id)) };
 }
 
 // 허락받은 기기의 확인이 필요한 command는 사람이 확인한 것으로 본다. 기기가 보낸 `confirmation`은 버리고 core가 대상과 내용에 묶은

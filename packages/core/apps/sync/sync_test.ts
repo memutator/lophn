@@ -269,7 +269,6 @@ function computer(plan: SyncPlan = PHONE_APP) {
     gateRan: () => false,
     appGrantsOf: () =>
       Promise.resolve(err({ code: "internal", message: "unused" })),
-    isPrivate: () => false,
     clock,
     ids,
     forward: () =>

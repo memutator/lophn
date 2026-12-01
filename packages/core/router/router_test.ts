@@ -5,10 +5,6 @@ import { type ErrorCode, err, ok } from "../../base/mod.ts";
 import type { Id } from "../../protocol/base/ids.ts";
 import { a2aAskAnswer } from "../../protocol/lophn-agent/a2a.ts";
 import type { AgentCard } from "../../protocol/lophn-agent/agent-definitions.ts";
-import {
-  type CallPolicy,
-  DEFAULT_CALL_POLICY,
-} from "../../protocol/lophn-agent/call-policy.ts";
 import type { AgentCallRow } from "../../protocol/lophn-agent/calls.ts";
 import { textBlocks } from "../../protocol/lophn-agent/content-block.ts";
 import {
@@ -82,7 +78,6 @@ const child = (accepting = true) => target(RECEIVER, accepting, lophn, SENDER);
 function setup(
   sessions: Record<string, TargetSession>,
   accepts: SessionDirectory["accepts"] = () => null,
-  policy: CallPolicy = DEFAULT_CALL_POLICY,
 ) {
   let counter = 0;
   const tx = {
@@ -194,7 +189,6 @@ function setup(
     seen: {} as never,
     self: () => "mch_self",
     steps: {} as never,
-    callPolicy: () => policy,
     announce: (_tx, topic, data) => announced.push({ topic, data }),
     transport: {
       deliver: (_tx, to, input) => {
@@ -929,36 +923,8 @@ test("a custom or harness parent's automatic reply to an approval ask call close
   ]);
 });
 
-// 앱이 보낸 call. 정책이 떼어 놓은 workspace로는 가지 않고, 받는 쪽의 답은 call 행에 글로 남아 그 앱에만 알려지고, 남의 call은 취소하지 못한다.
-test("an app call obeys the workspace policy, its reply is stored on the row and settles for that app only", () => {
-  const appWorkspace = { kind: "app", id: "app_notes" } as const;
-  const away = target(RECEIVER, true, {
-    agent: lophnIdOf(null),
-    workspace: { kind: "project", id: "prj_other" },
-  });
-  const apart: CallPolicy = {
-    ...DEFAULT_CALL_POLICY,
-    workspaces: [
-      {
-        from: appWorkspace,
-        to: { kind: "project", id: "prj_other" },
-        allow: false,
-      },
-    ],
-  };
-  const refused = setup({ [RECEIVER]: away }, () => null, apart);
-  const from = refused.router.appSender("app_notes");
-  assert.ok(from.ok);
-  const sent = refused.router.route(refused.tx, {
-    ...base,
-    from: from.value,
-    to: { session: RECEIVER },
-    dedup: null,
-  });
-  assert.ok(!sent.ok && sent.error.code === "forbidden");
-  assert.equal(refused.rows.size, 0);
-  assert.deepStrictEqual(refused.delivered, []);
-
+// 앱이 보낸 call. 받는 쪽의 답은 call 행에 글로 남아 그 앱에만 알려지고, 남의 call은 취소하지 못한다.
+test("an app call reply is stored on the row and settles for that app only", () => {
   const open = setup({ [RECEIVER]: target(RECEIVER, true) });
   const sender = open.router.appSender("app_notes");
   assert.ok(sender.ok);
@@ -1194,7 +1160,6 @@ test("receiving a2a/agents and a2a/mail resolve app slugs and offline a2a listin
   const ORIGIN = "mch_00000000000000000000000010" as Id<"mch">;
   const SELF = "mch_00000000000000000000000011" as Id<"mch">;
   const APP_NOTES = "app_00000000000000000000000010" as Id<"app">;
-  const APP_PRIVATE = "app_00000000000000000000000011" as Id<"app">;
 
   const card: AgentCard = {
     handle: "lophn",
@@ -1208,10 +1173,6 @@ test("receiving a2a/agents and a2a/mail resolve app slugs and offline a2a listin
   };
   const seenWorkspaces: unknown[] = [];
   const lists = createA2aLists({
-    policy: () => ({
-      ...DEFAULT_CALL_POLICY,
-      private: [{ kind: "app", id: APP_PRIVATE }],
-    }),
     computers: () => [
       { machine: ORIGIN, device: "dev_pc", name: "MainHome", self: false },
       { machine: SELF, device: "dev_self", name: "Window", self: true },
@@ -1225,9 +1186,6 @@ test("receiving a2a/agents and a2a/mail resolve app slugs and offline a2a listin
     app: (ref) => {
       if (ref === APP_NOTES || ref === "notes") {
         return { id: APP_NOTES, name: "notes", archived: false };
-      }
-      if (ref === APP_PRIVATE || ref === "secret") {
-        return { id: APP_PRIVATE, name: "secret", archived: false };
       }
       return null;
     },
@@ -1251,12 +1209,6 @@ test("receiving a2a/agents and a2a/mail resolve app slugs and offline a2a listin
   const bySlug = await lists.agents(peerCtx, { workspace: { app: "notes" } });
   assert.ok(bySlug.ok && bySlug.value.found);
   assert.deepStrictEqual(seenWorkspaces, [{ kind: "app", id: APP_NOTES }]);
-
-  // private 앱은 slug로 물어도 없는 것과 똑같이 숨긴다.
-  const privBySlug = await lists.agents(peerCtx, {
-    workspace: { app: "secret" },
-  });
-  assert.deepStrictEqual(privBySlug, ok({ found: false, cards: [] }));
 
   // 대상 컴퓨터가 offline이면 unavailable 코드와 함께 offline/unreachable 원인을 분명히 알린다.
   const agentCtx = {
@@ -1294,7 +1246,6 @@ test("receiving a2a/agents and a2a/mail resolve app slugs and offline a2a listin
       return ok({ delivery: "running", reason: null, session: null });
     },
     sql: { get: () => undefined, all: () => [] },
-    policy: () => DEFAULT_CALL_POLICY,
     computers: () => [
       { machine: ORIGIN, device: "dev_pc", name: "MainHome", self: false },
     ],

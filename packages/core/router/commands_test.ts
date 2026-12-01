@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { err, ok } from "../../base/mod.ts";
-import { DEFAULT_CALL_POLICY } from "../../protocol/lophn-agent/call-policy.ts";
 import type { AgentCallRow } from "../../protocol/lophn-agent/calls.ts";
 import { textBlocks } from "../../protocol/lophn-agent/content-block.ts";
 import type { CommandDefinition, Tx } from "../../protocol/server/mod.ts";
@@ -42,7 +41,6 @@ function world() {
   installRouterEnvironment({
     unattendedTurn: (_view, turn) => MODES[turn] === "unattended",
     deps: () => ({
-      callPolicy: () => DEFAULT_CALL_POLICY,
       announce: () => {},
       directory: {
         find: (session) => target(session),

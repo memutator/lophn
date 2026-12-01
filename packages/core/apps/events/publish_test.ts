@@ -117,8 +117,6 @@ function setup(ancestry: Id<"app">[] = []) {
     caller: unknown;
   }[] = [];
   const clock = manualClock(Date.parse("2026-11-10T00:00:00.000Z"));
-  // 이 기계의 call 정책에서 private인 앱 workspace.
-  const privateApps = new Set<string>();
   // 이 기계의 발행 앱 active release 선언(test가 바꾼다).
   const declaration = { current: publisherDeclaration };
   const appStore = {
@@ -134,7 +132,6 @@ function setup(ancestry: Id<"app">[] = []) {
         declaration: declaration.current,
       },
     }),
-    isPrivate: (app: Id<"app">) => privateApps.has(app),
   };
   const tx = {
     sql: {
@@ -168,7 +165,6 @@ function setup(ancestry: Id<"app">[] = []) {
     announce: (published) => void announced.push(published),
     failed() {},
     // 구독 선언의 컴퓨터 이름: laptop은 ORIGIN, desk는 DESK다.
-    isPrivate: (app) => privateApps.has(app),
     machineOf: (name) =>
       name === "laptop" ? ORIGIN : name === "desk" ? DESK : null,
     crossSeen: (origin, app, id) =>
@@ -207,7 +203,6 @@ function setup(ancestry: Id<"app">[] = []) {
     flights,
     internal,
     addApp,
-    privateApps,
     carried,
     clock,
     delivery,
@@ -312,9 +307,8 @@ test("event를 부른 chain에 이미 있는 구독자에게는 호출을 넘기
   assert.deepStrictEqual({ ...row }, { reachable: 1, refused: 1 });
 });
 
-// private은 그 기계의 call 정책이다. 내는 기계가 private이면 event file을 쓰지 않고, 받는 기계가 private이면 내지 않는다.
-test("private인 workspace의 앱이 낸 across_machines event는 다른 기계로 가지 않고, private인 기계에 도착한 event는 그 기계에서 나지 않는다", async () => {
-  const { db, delivered, privateApps, carried, publish, arrive } = setup();
+test("across_machines event는 다른 기계로 가고 도착한 event는 난 기계를 싣고 배달된다", async () => {
+  const { db, delivered, carried, publish, arrive } = setup();
   const body = {
     event: "usage.limit",
     payload: { percent: 91 },
@@ -327,15 +321,6 @@ test("private인 workspace의 앱이 낸 across_machines event는 다른 기계�
       )
       .get(ORIGIN)?.n;
 
-  privateApps.add(PUBLISHER);
-  assert.ok((await publish(body)).ok);
-  assert.deepStrictEqual(carried, []);
-  delivered.length = 0;
-  await arrive({ percent: 50 });
-  assert.equal(delivered.length, 0);
-  assert.equal(fromOrigin(), 0);
-
-  privateApps.clear();
   assert.ok((await publish(body)).ok);
   assert.deepStrictEqual(
     carried.map(({ app, name }) => ({ app, name })),
@@ -441,33 +426,6 @@ test("구독은 기계를 적은 대로 받는다: 이 기계의 event는 기계
   );
   assert.deepStrictEqual(apps(), [REMOTE_SUB]);
   assert.equal(t.internal.length, 1);
-
-  // 같은 앱이 이 기계에 있어도 private이면 기계를 적지 않은 구독은 받지 않는다.
-  clear();
-  t.privateApps.add(PUBLISHER);
-  await t.delivery.receive(ORIGIN, received());
-  assert.deepStrictEqual(apps(), [LAPTOP_SUB]);
-  t.privateApps.clear();
-
-  // private인 workspace의 앱은 다른 기계의 event를 받지 않는다. 감시는 컴퓨터마다라 다른 구독이 같은 컴퓨터를 보고 있어도 마찬가지다.
-  clear();
-  t.privateApps.add(LAPTOP_SUB);
-  t.privateApps.add(SUBSCRIBER);
-  await t.delivery.receive(ORIGIN, received());
-  await t.arrive({ percent: 50 });
-  assert.deepStrictEqual(apps(), []);
-  // 이 기계의 event는 private인 앱도 받는다(이 기계 안의 일이다).
-  assert.ok(
-    (
-      await t.publish({
-        event: "usage.limit",
-        payload: { percent: 91 },
-        parent_invocation: null,
-      })
-    ).ok,
-  );
-  assert.deepStrictEqual(apps(), [SUBSCRIBER]);
-  t.privateApps.clear();
 
   // 기계를 건넌 고리도 끊긴다: chain에 있는 구독자에게는 넘기지 않는다.
   clear();

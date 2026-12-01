@@ -14,7 +14,7 @@ import type {
 // 본문과 받는 곳을 앞에서 정해 받은 대로 넣는다.
 
 type NotHanded = NonNullable<HandoffPlan["unresolved"]>;
-type Remote = Pick<WorkflowRemote, "computer" | "workspace" | "isPrivate">;
+type Remote = Pick<WorkflowRemote, "computer" | "workspace">;
 type Resolved =
   | { address: AgentAddress }
   | {
@@ -42,14 +42,8 @@ function addressOf(
   project: string,
   remote: Remote,
 ): Resolved {
-  // 다른 컴퓨터의 참가자. 넘길 때마다 명단과 정책으로 푼다.
+  // 다른 컴퓨터의 참가자. 넘길 때마다 명단으로 푼다.
   if (participant.on !== undefined) {
-    if (remote.isPrivate(project as Id<"prj">)) {
-      return unresolved(
-        "unresolved",
-        "a private workspace does not hand steps to another computer",
-      );
-    }
     const computer = remote.computer(participant.on);
     if (!computer.ok) {
       return unresolved("unknown_computer", computer.error.message);

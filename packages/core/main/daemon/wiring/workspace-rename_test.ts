@@ -26,7 +26,6 @@ import { runsSchemaSteps } from "../../../runs/schema.ts";
 import { applyMigrations } from "../../../storage/migration/mod.ts";
 import { workflowsSchemaSteps } from "../../../workflows/mod.ts";
 import {
-  callPolicyWorkspacesStep,
   workflowWorkspaceStep,
   workspaceLayoutsStep,
 } from "./workspace-rename.ts";
@@ -210,25 +209,8 @@ test("판 9 layout은 workspace 자리로 옮겨 판 10이 되고, 이미 있는
   });
 });
 
-test("call 정책과 workflow 파일의 place는 workspace로 바뀌고 나머지 글은 그대로다", async () => {
+test("workflow 파일의 place는 workspace로 바뀌고 나머지 글은 그대로다", async () => {
   await withRoot(async (root) => {
-    const policy = {
-      places: [
-        {
-          from: { kind: "home", id: "" },
-          to: { kind: "project", id: PRJ },
-          allow: false,
-        },
-      ],
-      agents: [],
-    };
-    await writeFile(
-      join(root, "settings.json"),
-      JSON.stringify({
-        "lophn-agent.call_policy": policy,
-        "shell.theme": "dark",
-      }),
-    );
     const folder = join(root, "projects", PRJ, "workflows", "review");
     await mkdir(folder, { recursive: true });
     const yaml = [
@@ -254,16 +236,8 @@ test("call 정책과 workflow 파일의 place는 workspace로 바뀌고 나머�
     ].join("\n");
     await writeFile(join(folder, "flow.ts"), flow);
 
-    assert.equal((await callPolicyWorkspacesStep.run(root, stepDeps)).ok, true);
     assert.equal((await workflowWorkspaceStep.run(root, stepDeps)).ok, true);
 
-    assert.deepEqual(
-      JSON.parse(await readFile(join(root, "settings.json"), "utf8")),
-      {
-        "lophn-agent.call_policy": { workspaces: policy.places, agents: [] },
-        "shell.theme": "dark",
-      },
-    );
     assert.equal(
       await readFile(join(folder, "workflow.yaml"), "utf8"),
       yaml

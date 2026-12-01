@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { err, ok, type Result } from "../../../base/mod.ts";
-import { DEFAULT_CALL_POLICY } from "../../../protocol/lophn-agent/call-policy.ts";
 import type { Wait } from "../../../protocol/lophn-agent/waits.ts";
 import type { RequestContext, Tx } from "../../../protocol/server/mod.ts";
 import { installRouterEnvironment } from "../../router/environment.ts";
@@ -43,7 +42,6 @@ function setup() {
   installRouterEnvironment({
     unattendedTurn: () => false,
     deps: () => ({
-      callPolicy: () => DEFAULT_CALL_POLICY,
       announce: () => {},
       directory: {
         find: (session) => target(session),
@@ -97,7 +95,6 @@ function setup() {
       key === waitPolicyPort
         ? {
             resolveSource: () => err({ code: "not_found", message: "no" }),
-            reaches: () => true,
             job: () => ({ title: "Masup refresh" }),
           }
         : { push: () => {} },

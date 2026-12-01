@@ -4,10 +4,8 @@ export {
   allowAppEvent,
   allowLophnEvent,
   type AppEventPolicyInput,
-  type EventReachChecker,
   type EventWorkspace,
   type LophnEventPolicyInput,
-  reachCheckerOf,
 } from "./event-policy.ts";
 export {
   createGatewayFrames,

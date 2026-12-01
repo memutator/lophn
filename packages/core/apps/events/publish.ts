@@ -79,14 +79,11 @@ export type EventDeliveryDeps = {
     machine?: Id<"mch">;
     remote?: true;
   }): void;
-  // 이 기계의 call 정책에서 그 앱 workspace가 private인가. private인 앱은 다른 기계의 event를 받지 않는다(감시는 컴퓨터마다 걸려 있어 다른 구독이 같은 컴퓨터를
-  // 보고 있으면 걸러 주지 않는다).
-  isPrivate(app: Id<"app">): boolean;
   // 구독 선언의 컴퓨터 이름이 가리키는 기계. 이름이 없거나 둘 이상이거나 이 컴퓨터이면 null이다(그 구독은 받지 못한다).
   machineOf(name: string): Id<"mch"> | null;
   // 다른 컴퓨터가 낸 event를 이 기계가 이미 냈는가를 적는다(`across_machines` event가 연결과 늦은 길로 둘 다 올 수 있다). 새로 적었으면 true.
   crossSeen(origin: Id<"mch">, app: Id<"app">, id: string): Result<boolean>;
-  // 다른 기계가 낸 event의 발행 앱이 이 기계에도 있나: 있고, 보관하지 않았고, private이 아니고, active release가 그 event를 `across_machines`로
+  // 다른 기계가 낸 event의 발행 앱이 이 기계에도 있나: 있고, 보관하지 않았고, active release가 그 event를 `across_machines`로
   // 선언하고, payload가 그 schema에 맞으면 이 기계에서의 slug. 같은 앱의 구독자(선언에 기계가 없는 것)는 그 event를 받는다.
   crossPublisher(
     app: Id<"app">,
@@ -351,12 +348,7 @@ export function createEventDelivery(deps: EventDeliveryDeps): EventDelivery {
           machine === null ||
           (event.machine !== undefined &&
             deps.machineOf(machine) === event.machine),
-      )
-        .filter((subscriber) => event.audience?.(subscriber.app) ?? true)
-        .filter(
-          (subscriber) =>
-            event.machine === undefined || !deps.isPrivate(subscriber.app),
-        );
+      ).filter((subscriber) => event.audience?.(subscriber.app) ?? true);
       if (event.publisher === "lophn" && found.length === 0) return ok(null);
       const { running, handed, down } = await reachable(found, event.chain);
       const publication: EventPublication = {
@@ -458,10 +450,7 @@ export function createEventDelivery(deps: EventDeliveryDeps): EventDelivery {
           }
         }
       }
-      const { handed } = await reachable(
-        found.filter((subscriber) => !deps.isPrivate(subscriber.app)),
-        event.chain,
-      );
+      const { handed } = await reachable(found, event.chain);
       for (const subscriber of handed) {
         handOff(
           subscriber,
@@ -491,8 +480,6 @@ type AppEventDeps = {
     code_commit: string;
     declaration: AppDeclaration;
   } | null>;
-  // 이 기계의 call 정책에서 그 앱 workspace가 private인가. private인 앱의 event는 기계를 건너지 않는다.
-  isPrivate(app: Id<"app">): boolean;
   warn(event: string, fields: Record<string, string>): void;
 };
 
@@ -518,17 +505,16 @@ function checkPayload(
 }
 
 /**
- * 다른 기계가 낸 event의 발행 앱이 이 기계에도 있나(`EventDeliveryDeps.crossPublisher`). 있고, 보관하지 않았고, private이 아니고, active
+ * 다른 기계가 낸 event의 발행 앱이 이 기계에도 있나(`EventDeliveryDeps.crossPublisher`). 있고, 보관하지 않았고, active
  * release가 그 event를 `across_machines`로 선언하고, payload가 그 schema에 맞으면 이 기계에서의 slug다. 늦은 길의 도착이 보는 것과 같다
  * (release의 bundle과 나이는 file이 싣는 것이라 연결로 온 event에는 없다).
  */
 export function crossPublisherOf(
-  deps: Pick<AppEventDeps, "app" | "activeDeclaration" | "isPrivate">,
+  deps: Pick<AppEventDeps, "app" | "activeDeclaration">,
 ): EventDeliveryDeps["crossPublisher"] {
   return (app, event, payload) => {
     const found = deps.app(app);
     if (!found.ok || found.value === null || found.value.archived) return null;
-    if (deps.isPrivate(app)) return null;
     const active = deps.activeDeclaration(app);
     if (!active.ok || active.value === null) return null;
     const declared = active.value.declaration.events?.find(
@@ -603,7 +589,7 @@ export function createEventPublisher(deps: EventPublishDeps): MemoryHandler {
     // 받은 call 안에서 난 event는 이 기계에 머문다(file도 쓰지 않는다): 두 컴퓨터가 서로의 event로 앱을 되풀이해 부르는 고리를 끊는다.
     const remote = parent?.remote === true;
     const crossId =
-      declared.across_machines === true && !deps.isPrivate(publisher) && !remote
+      declared.across_machines === true && !remote
         ? deps.ids.newId("evt").slice(4)
         : undefined;
     const published = await deps.delivery.publish({
@@ -649,8 +635,8 @@ export function createEventPublisher(deps: EventPublishDeps): MemoryHandler {
 export type EventArrivalDeps = AppEventDeps & { nowMs(): number };
 
 /**
- * 다른 기계에서 온 event file 하나를 이 기계에서 낸다. 이 기계에 그 앱이 있고, 이 기계의 call 정책에서 그 앱 workspace가
- * private이 아니고, `at`이 나이 한도 안이고, 이 기계 활성 release가 같은 code_commit이고 그 선언이 그 event를 `across_machines`로
+ * 다른 기계에서 온 event file 하나를 이 기계에서 낸다. 이 기계에 그 앱이 있고,
+ * `at`이 나이 한도 안이고, 이 기계 활성 release가 같은 code_commit이고 그 선언이 그 event를 `across_machines`로
  * 두며 payload가 schema에 맞을 때만이다. 아니면 log 한 줄을 남기고 내지 않는다. 한 번만 내는 것은 부르는 쪽(folder)이 지킨다.
  */
 export function createEventArrival(deps: EventArrivalDeps): EventArrived {
@@ -666,7 +652,6 @@ export function createEventArrival(deps: EventArrivalDeps): EventArrived {
     if (!app.ok || app.value === null || app.value.archived) {
       return skip("app");
     }
-    if (deps.isPrivate(input.app)) return skip("private");
     const at = Date.parse(input.at);
     const now = deps.nowMs();
     if (

@@ -772,10 +772,10 @@ flows:
     boundary: [app-runtime, core-api]
     code: [packages/core/apps/calls/service.ts, packages/core/apps/calls/caller.ts, packages/core/apps/calls/gate.ts, packages/core/apps/calls/intake.ts, packages/core/apps/calls/forward.ts, packages/core/apps/calls/record.ts, packages/core/apps/calls/loop.ts, packages/core/apps/routes.ts]
     steps:
-      - "core가 부른 쪽을 확인한다(verifyCaller). credential 종류와 caller 종류가 맞아야 하고, agent는 지금 도는 turn의 tool call이어야 하며, app은 활성 release와 지금 도는 부모 호출이어야 한다. program·flow·event는 core 안 연산이 만든 자격과 맞아야 한다(event는 구독 handler를 operation 자리의 `on.<source>.<event>`로 부르고 Gate는 묻지 않으며, 사람이 그 이름을 부르면 denied(not_declared)다. app-event-publish). preview 전용 credential은 live를 부르지 못한다(본문 검사보다 앞). target이 remote(다른 기계의 앱)이면 이 확인 바로 뒤에 갈린다: command가 아니거나 caller가 agent·app이 아니거나 받은 call을 돌리는 중인 앱(부모 호출이 remote)이면 forbidden이고, 아니면 이 기계의 앱처럼 조회·기록하지 않고 forward로 넘긴다: 부른 쪽 workspace의 private, 할당(agent는 그 컴퓨터에 할당한 (컴퓨터, 앱) 줄과 뺀 command)과 grant(앱의 app.call)를 보내기 전에 보고, 컴퓨터를 명단에서 풀어 그 컴퓨터의 기기 id로 apps/remote_call에 요청한 쪽(agent 또는 app)을 달아 보낸다. 이 기계에는 호출 기록을 남기지 않는다. caller 종류 remote는 받는 기계의 입구(app-remote-call)만 만든다."
+      - "core가 부른 쪽을 확인한다(verifyCaller). credential 종류와 caller 종류가 맞아야 하고, agent는 지금 도는 turn의 tool call이어야 하며, app은 활성 release와 지금 도는 부모 호출이어야 한다. program·flow·event는 core 안 연산이 만든 자격과 맞아야 한다(event는 구독 handler를 operation 자리의 `on.<source>.<event>`로 부르고 Gate는 묻지 않으며, 사람이 그 이름을 부르면 denied(not_declared)다. app-event-publish). preview 전용 credential은 live를 부르지 못한다(본문 검사보다 앞). target이 remote(다른 기계의 앱)이면 이 확인 바로 뒤에 갈린다: command가 아니거나 caller가 agent·app이 아니거나 받은 call을 돌리는 중인 앱(부모 호출이 remote)이면 forbidden이고, 아니면 이 기계의 앱처럼 조회·기록하지 않고 forward로 넘긴다: 할당(agent는 그 컴퓨터에 할당한 (컴퓨터, 앱) 줄과 뺀 command)과 grant(앱의 app.call)를 보내기 전에 보고, 컴퓨터를 명단에서 풀어 그 컴퓨터의 기기 id로 apps/remote_call에 요청한 쪽(agent 또는 app)을 달아 보낸다. 이 기계에는 호출 기록을 남기지 않는다. caller 종류 remote는 받는 기계의 입구(app-remote-call)만 만든다."
       - "보관한 앱은 agent와 다른 컴퓨터의 요청(remote)에게 not_found, 사람과 app에게 denied(app_archived)다. 활성 release의 command 선언에서 찾고 없으면 denied(not_declared)다(기록 없음)."
       - "같은 앱이 호출 사슬에 다시 나오거나 깊이 8을 넘으면 handler에 가지 않고 denied(call_loop, call_too_deep)로 기록한다. 본문이 CALL_BODY_MAX_BYTES를 넘으면 invalid_input이고 기록은 남기지 않는다."
-      - "막기(Gate): agent는 지금 할당(judge)으로 본다. 앱 workspace의 agent는 자기 앱이 할당에 자동으로 들어 있어(agentAssignment) 그 앱의 command는 할당 없이 통과하고, 다른 앱은 할당에 있어야 하며 deny로 뺀 command는 막힌다. app은 부른 앱의 active grant app.call이 그 tool을 덮는지로 본다. program은 판정 없이 통과하고, flow는 PM의 할당과 비공개 규칙을 본다. remote(다른 컴퓨터가 넘긴 호출)는 command가 내놓은 것이어야 하고, 요청한 쪽이 agent나 앱이면 대상 앱이 이 기계의 call 정책에서 private이 아니어야 한다(app-remote-call). 묻지 않는다. 막히면 denied(gate_blocked)다. 사람은 Gate를 거치지 않는다."
+      - "막기(Gate): agent는 지금 할당(judge)으로 본다. 앱 workspace의 agent는 자기 앱이 할당에 자동으로 들어 있어(agentAssignment) 그 앱의 command는 할당 없이 통과하고, 다른 앱은 할당에 있어야 하며 deny로 뺀 command는 막힌다. app은 부른 앱의 active grant app.call이 그 tool을 덮는지로 본다. program은 판정 없이 통과하고, flow는 PM의 할당과 비공개 규칙을 본다. remote(다른 컴퓨터가 넘긴 호출)는 command가 내놓은 것이어야 한다(app-remote-call). 묻지 않는다. 막히면 denied(gate_blocked)다. 사람은 Gate를 거치지 않는다."
       - "write와 external이면 앱별 줄을 얻고 invocation 시작을 남긴다. read는 줄 없이 바로 간다. 성공한 read는 기록을 남기지 않는다."
       - "접수가 닫힌 동안(활성화나 rewind) 온 호출은 접수가 열릴 때까지 붙잡혔다가 그때의 활성 release로 정해 보낸다. 앱 process에 보낸다. 보내기 전에 막히면 denied(app_unavailable), 보냈는데 답이 없으면 unknown이다. 활성화 drain이 기다리던 호출을 끊으면 같은 답이 된다."
       - "응답의 결과와 changeset으로 invocation을 끝내고 부른 쪽에 succeeded, failed, denied, unknown 가운데 하나를 준다. 그 호출이 쓰려던 secret의 값이나 sign-in이 비어 있었으면(app-secret-value가 적은 빈 자리) failed 결과에 `missing: [{app, secret}]`을 싣는다. agent의 `lophn <slug> <command>`는 그 자리를 `lophn ask secret --app <id> --secret <name>` 문장과 함께 결과에 보인다. 앱이 쓴 오류 글과 따로 lophn이 쓴 것이다. changeset은 write 구간의 DB 변경이다(cap-store가 잡고 lophn_data_schema 표는 뺀다). frame 한도, release 상한, blob 준비 중 하나에 걸리면 changeset만 빼고 changeset_dropped로 알린다."
@@ -802,7 +802,7 @@ flows:
         when: "접수가 닫힌 동안 온 호출이 접수가 열린 뒤 그때의 활성 release로 실행됨. write면 기록의 release가 새 release다(read는 기록이 없다)"
         observe: [response, "ledger:invocations"]
       - id: denied-gate-blocked
-        when: "할당이나 app.call grant가 그 tool을 덮지 않음, 또는 다른 컴퓨터가 넘긴 호출이 내놓지 않은 command를 부르거나 agent·앱이 요청한 호출의 대상 앱이 private임(사람은 Gate를 거치지 않는다). remote target은 agent에게 그 컴퓨터에 할당한 (컴퓨터, 앱) 줄이 없거나 뺀 command이거나 앱의 app.call grant가 그 앱을 덮지 않을 때 아무것도 보내지 않고 이 outcome이다"
+        when: "할당이나 app.call grant가 그 tool을 덮지 않음, 또는 다른 컴퓨터가 넘긴 호출이 내놓지 않은 command를 부름(사람은 Gate를 거치지 않는다). remote target은 agent에게 그 컴퓨터에 할당한 (컴퓨터, 앱) 줄이 없거나 뺀 command이거나 앱의 app.call grant가 그 앱을 덮지 않을 때 아무것도 보내지 않고 이 outcome이다"
         observe: ["ledger:invocations", response]
       - id: denied-call-loop
         when: "대상 앱이 이미 호출 사슬에 있음"
@@ -824,7 +824,7 @@ flows:
         observe: ["ledger:invocations", response]
       - id: forbidden
         code: forbidden
-        when: "remote target을 command가 아닌 호출이나 agent·app이 아닌 caller가 부름, 받은 call을 돌리는 중인 앱이 remote target을 부름, remote target을 부른 agent나 앱의 workspace가 private임(다른 컴퓨터를 부르지 못한다), caller 종류 remote를 이 route로 부름(credential이 user·agent·app이라 종류가 다름. 받는 기계의 입구 app-remote-call만 만든다), caller 종류가 credential과 다름, agent의 tool call을 모름, preview 전용 credential이 live를 부름, program의 job run이 credential과 다름, flow의 instance가 credential과 다름, app 호출에서 credential의 app이 caller app과 다름, app 호출의 release가 활성 release가 아님, parent_invocation이 그 앱·release의 도는 호출이 아님(preview 쪽 거절은 app-preview-command-call)"
+        when: "remote target을 command가 아닌 호출이나 agent·app이 아닌 caller가 부름, 받은 call을 돌리는 중인 앱이 remote target을 부름, caller 종류 remote를 이 route로 부름(credential이 user·agent·app이라 종류가 다름. 받는 기계의 입구 app-remote-call만 만든다), caller 종류가 credential과 다름, agent의 tool call을 모름, preview 전용 credential이 live를 부름, program의 job run이 credential과 다름, flow의 instance가 credential과 다름, app 호출에서 credential의 app이 caller app과 다름, app 호출의 release가 활성 release가 아님, parent_invocation이 그 앱·release의 도는 호출이 아님(preview 쪽 거절은 app-preview-command-call)"
         observe: [response]
       - id: invalid-input
         code: invalid_input
@@ -859,15 +859,15 @@ flows:
     code: [packages/protocol/apps/calls/remote.ts, packages/core/remote/call.ts, packages/core/apps/calls/remote-entry.ts, packages/core/apps/calls/caller.ts, packages/core/apps/calls/gate.ts, packages/core/main/daemon/wiring/apps.ts]
     docs: [architecture/app-call.md, architecture/approval.md]
     steps:
-      - "받는 기계의 remote call 처리(createRemoteCall)가 먼저 건다: call frame의 요청한 쪽(by)은 컴퓨터가 싣고 폰은 싣지 않는다(폰이 싣거나 컴퓨터가 by 없이 부르면 invalid_input. 컴퓨터의 by 없는 frame은 그 컴퓨터의 core가 스스로 하는 `carry/*`만 열린다). 요청한 쪽이 terminal이면 터미널 입력과 browser page 조작, agent가 물은 것에 사람의 결정을 남기는 route(REMOTE_TERMINAL_DENIED)는 허락이 있어도 forbidden이고, agent·앱의 요청은 앱 목록·읽기에서 private인 앱을 보지 못한다. 이 입구는 by가 있는 컴퓨터가 터미널 입력을 허락받았을 때만 handler에 닿는다(아니면 forbidden. 폰은 by가 없어 forbidden). by는 입력 body가 아니라 이 처리가 자격 옆에 실어 handler에 준다. body에 by를 실으면 route schema가 invalid_input으로 거절한다."
+      - "받는 기계의 remote call 처리(createRemoteCall)가 먼저 건다: call frame의 요청한 쪽(by)은 컴퓨터가 싣고 폰은 싣지 않는다(폰이 싣거나 컴퓨터가 by 없이 부르면 invalid_input. 컴퓨터의 by 없는 frame은 그 컴퓨터의 core가 스스로 하는 `carry/*`만 열린다). 요청한 쪽이 terminal이면 터미널 입력과 browser page 조작, agent가 물은 것에 사람의 결정을 남기는 route(REMOTE_TERMINAL_DENIED)는 허락이 있어도 forbidden이다. 이 입구는 by가 있는 컴퓨터가 터미널 입력을 허락받았을 때만 handler에 닿는다(아니면 forbidden. 폰은 by가 없어 forbidden). by는 입력 body가 아니라 이 처리가 자격 옆에 실어 handler에 준다. body에 by를 실으면 route schema가 invalid_input으로 거절한다."
       - "handler는 이 기계의 자료로 다시 본다: device principal이 명단의 컴퓨터여야 하고(kind), 자격 옆에 요청한 쪽이 있어야 하고(HTTP API 같은 다른 길은 없다), 그 컴퓨터가 이 기계에서 터미널 입력을 허락받았어야 하고, 기기 id로 명단의 컴퓨터(machine, device)를 찾을 수 있어야 한다. 아니면 forbidden이다. 요청한 쪽의 name과 agent 글은 다른 컴퓨터가 쓴 표시값이라 아무것도 정하지 않는다."
-      - "통과하면 handler가 caller `remote`(machine, device, requester)와 같은 값의 자격(actor remote)을 직접 만들어 앱 호출 경로(app-command-call)에 live 대상, kind command로 넘긴다. 받은 call은 다른 기계로 다시 넘기지 않는다. 호출 경로의 Gate가 command가 내놓은 것(public)인지, 요청한 쪽이 agent나 앱이면 대상 앱의 workspace가 이 기계의 call 정책에서 private이 아닌지 본다(사람의 화면과 터미널은 private도 부른다). 부른 컴퓨터의 할당이나 grant는 다시 따지지 않는다. 막히면 denied(gate_blocked)이고 기록이 남는다. 기록의 caller는 remote다."
+      - "통과하면 handler가 caller `remote`(machine, device, requester)와 같은 값의 자격(actor remote)을 직접 만들어 앱 호출 경로(app-command-call)에 live 대상, kind command로 넘긴다. 받은 call은 다른 기계로 다시 넘기지 않는다. 호출 경로의 Gate가 command가 내놓은 것(public)인지 본다. 부른 컴퓨터의 할당이나 grant는 다시 따지지 않는다. 막히면 denied(gate_blocked)이고 기록이 남는다. 기록의 caller는 remote다."
     outcomes:
       - id: succeeded
         when: "허락받은 컴퓨터가 내놓은 command를 불러 앱이 처리함. 응답은 app-command-call과 같다(succeeded, failed, unknown 등을 outcome에 싣는다)"
         observe: [response, "ledger:invocations"]
       - id: denied
-        when: "Gate가 막음(내놓지 않은 command, 또는 agent·앱이 요청한 call의 대상 앱이 private), 선언에 없음, 보관한 앱, 앱이 꺼져 있음 등 app-command-call의 denied 갈래(보관한 앱은 not_found)"
+        when: "Gate가 막음(내놓지 않은 command), 선언에 없음, 보관한 앱, 앱이 꺼져 있음 등 app-command-call의 denied 갈래(보관한 앱은 not_found)"
         observe: [response, "ledger:invocations"]
       - id: forbidden
         code: forbidden
@@ -2482,7 +2482,7 @@ flows:
       - "active release의 subscriptions에 이 앱의 slug와 event를 선언한 active 앱을 모은다. 그 가운데 지금 그 release로 떠서 호출을 받는 앱에만 간다. 닿지 못한 수는 unreachable로 센다(저장도 재시도도 없다)."
       - "발행 기록(누가, 어느 event, 언제, trace id, 켜져 있던 구독자 reachable, 닿지 못한 수 unreachable, 고리·깊이로 넘기지 않은 수 refused, payload 없음)을 앱마다 최근 200개만 남기고 AppEventPublished(payload 포함, 저장하지 않음)를 Bus로 낸다. 그 뒤 구독 앱마다 handler를 앱 호출 경로로 부르고 기다리지 않는다."
       - "호출은 caller kind event(발행자, event, publication, trace_id, chain, parent)로 operation 자리의 `on.<source>.<event>`를 effect write로 부른다. Gate는 묻지 않는다. chain은 이 event를 부른 인과의 앱들(발행자 포함)이고, 발행이 구독 handler 안에서 일어났으면 그 handler가 불린 event의 chain(호출 기록에서 읽는다)에 이어진다. 구독자가 chain에 이미 있거나 chain이 깊이 한도 8에 닿았으면 호출을 넘기지 않고 refused로 센다(앞선 호출이 이미 끝났어도 고리가 끊긴다). 구독 앱이 그 사이 꺼졌거나 handler가 실패하면 그 호출의 기록이 말하고 발행에는 영향이 없다."
-      - "발행이 받은 call(caller remote)이나 다른 컴퓨터에서 온 event가 부른 handler 안에서 일어났으면 그 event에 remote 표시가 붙는다. 이 컴퓨터의 구독자에게는 그대로 가지만 다른 컴퓨터에 내주지 않고(sharesAppEvent) across_machines여도 event file을 쓰지 않는다. 다른 컴퓨터가 낸 event를 구독자에게 낼 때는 그 구독자의 workspace가 이 컴퓨터의 call 정책에서 private이면 받지 않는다(remote-app-events)"
+      - "발행이 받은 call(caller remote)이나 다른 컴퓨터에서 온 event가 부른 handler 안에서 일어났으면 그 event에 remote 표시가 붙는다. 이 컴퓨터의 구독자에게는 그대로 가지만 다른 컴퓨터에 내주지 않고(sharesAppEvent) across_machines여도 event file을 쓰지 않는다"
     outcomes:
       - id: published
         when: "선언한 event를 냈다. 구독자가 없어도 기록하고 reachable 0으로 돌려준다"
@@ -2997,14 +2997,14 @@ flows:
     code: [packages/core/apps/events/publish.ts, packages/core/folder/export/events.ts, packages/core/main/daemon/wiring/folder.ts]
     docs: [architecture/event.md, architecture/folder-sync.md]
     steps:
-      - "발행은 이 컴퓨터의 구독자에게 먼저 간다(app-event-publish). 선언에 across_machines가 있고(sync가 표를 보내는 앱만 선언할 수 있다) 그 앱 workspace가 이 컴퓨터의 call 정책에서 private이 아닐 때만 event file을 쓴다"
+      - "발행은 이 컴퓨터의 구독자에게 먼저 간다(app-event-publish). 선언에 across_machines가 있을 때만(sync가 표를 보내는 앱만 선언할 수 있다) event file을 쓴다"
       - "machines/<이 컴퓨터>/apps/<app>/events/<ULID>.json(format 2, machine, app, id, code_commit, name, payload, at, 64 KiB까지)을 그 앱 data의 destination 폴더에 쓰고 folder_written에 적는다. 앱 목록이 싣고 manifest가 서명하면 다른 컴퓨터로 간다"
       - "쓰지 못해도(너무 큼, 폴더를 쓸 수 없음) 이 컴퓨터의 발행은 이미 끝났다. log 한 줄만 남는다"
     outcomes:
       - id: written
         observe: ["disk:<destination>/machines/<mch>/apps/<app>/events/<id>.json", "ledger:folder_written"]
       - id: not-carried
-        when: "workspace가 private이거나 event를 file로 쓰지 못한다(64 KiB 초과, 폴더 오류). 이 컴퓨터의 구독자는 그대로 받는다"
+        when: "event를 file로 쓰지 못한다(64 KiB 초과, 폴더 오류). 이 컴퓨터의 구독자는 그대로 받는다"
         observe: ["log:app"]
     crosses_process: false
     risk: [permission]
@@ -3019,12 +3019,12 @@ flows:
     steps:
       - "계기: 읽기 scan 끝. 이 컴퓨터에 든 sync 앱마다 그 destination 폴더의 다른 기계 apps/<app>/events/를 읽는다. 난 기계, 앱, id는 path에서 얻고 내용의 값이 path와 다르거나 모양이 틀리면 거절한다. at이 7일보다 옛 것이나 5분 넘게 앞선 것, code_commit이 이 컴퓨터 활성 release와 다른 것은 내지 않는다(다른 release의 것은 센 것으로 적지 않아 이 컴퓨터가 그 release가 되고 나이 안이면 그때 난다)"
       - "folder_events_seen에 없는 것만 한 transaction에서 그 표에 적은 뒤 내는 쪽(apps)에 넘긴다. 같은 file이 연결, 폰, 같이 보는 폴더로 여러 번 와도 한 번이다. 그 행은 14일 뒤에 지운다"
-      - "내는 쪽이 앱이 이 컴퓨터에 있고 보관하지 않았는지, 그 workspace가 이 컴퓨터에서 private이 아닌지, 활성 release 선언이 그 event를 across_machines로 두고 payload가 schema에 맞는지 다시 본다. 맞으면 그 앱의 구독자에게 난 기계를 싣고 낸다(chain은 그 앱 하나)"
+      - "내는 쪽이 앱이 이 컴퓨터에 있고 보관하지 않았는지, 활성 release 선언이 그 event를 across_machines로 두고 payload가 schema에 맞는지 다시 본다. 맞으면 그 앱의 구독자에게 난 기계를 싣고 낸다(chain은 그 앱 하나)"
     outcomes:
       - id: arrived
         observe: ["ledger:folder_events_seen", "ledger:app_event_publications", "ledger:invocations"]
       - id: skipped
-        when: "앱이 없음·보관함, 이 컴퓨터에서 private, 나이 범위 밖, 다른 release, 선언이 맞지 않음, payload가 schema에 맞지 않음. 낸 것으로 센다(다시 보지 않는다). log 한 줄"
+        when: "앱이 없음·보관함, 나이 범위 밖, 다른 release, 선언이 맞지 않음, payload가 schema에 맞지 않음. 낸 것으로 센다(다시 보지 않는다). log 한 줄"
         observe: ["ledger:folder_events_seen", "log:app"]
       - id: refused
         when: "path와 내용이 다르거나 모양이 틀림, 나이 범위 밖, 다른 release의 file. 센 것으로 적지 않는다"

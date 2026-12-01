@@ -38,8 +38,6 @@ export type IdentityServiceDeps = {
   // ledger를 짧게 읽는다.
   snapshot<T>(read: (sql: ReadSql) => Result<T>): Result<T>;
   folders: Pick<FolderResolver, "exists">;
-  // private workspace인 project. 다른 컴퓨터와 맞추지 않는다.
-  isPrivate(project: string): boolean;
   logger: Logger;
 };
 
@@ -57,12 +55,11 @@ async function guarded<T>(work: () => Promise<Result<T>>): Promise<Result<T>> {
   }
 }
 
-// 자동 match에 드는(active, git, 나누지 않음, private 아님) 이 기계의 다른 project 가운데 같은 remote key를 가진 것. 자동
+// 자동 match에 드는(active, git, 나누지 않음) 이 기계의 다른 project 가운데 같은 remote key를 가진 것. 자동
 // match가 같은 저장소의 수를 세는 규칙과 같다(match.ts).
 export function sameRepository(
   projects: readonly Project[],
   project: Pick<Project, "id" | "remote">,
-  isPrivate: (project: string) => boolean,
 ): Project | null {
   const key = project.remote?.key;
   if (key === undefined) return null;
@@ -73,7 +70,6 @@ export function sameRepository(
         other.status === "active" &&
         other.repo === "git" &&
         !other.separated &&
-        !isPrivate(other.id) &&
         other.remote?.key === key,
     ) ?? null
   );
@@ -125,10 +121,9 @@ export function createIdentityService(deps: IdentityServiceDeps) {
       found: found?.found ?? false,
       remote: record.remote,
       separated: record.separated,
-      private: deps.isPrivate(project),
       same_repository: record.separated
         ? null
-        : (sameRepository(projects.value, record, deps.isPrivate)?.id ?? null),
+        : (sameRepository(projects.value, record)?.id ?? null),
     });
   }
 

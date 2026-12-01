@@ -380,9 +380,6 @@ export const jobFireEvent = defineCommand({
     machine: idSchema("mch").optional(),
     // 다른 컴퓨터가 낸 호출이나 다른 컴퓨터에서 온 event 안에서 난 이 기계의 event다.
     remote: z.literal(true).optional(),
-    // 다른 컴퓨터의 event일 때 열지 않을 job의 workspace(core가 이 기계의 call 정책에서 private으로 본 것의 id). 그 workspace에서 만든 job은 다른
-    // 컴퓨터의 event로 돌지 않는다.
-    skip_workspaces: z.array(z.string()).optional(),
     // lophn의 session event만. 그 session과 그 workspace(home이면 null).
     session: z
       .strictObject({

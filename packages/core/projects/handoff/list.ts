@@ -9,10 +9,6 @@ import { join } from "node:path";
 import { type Clock, ok } from "../../../base/mod.ts";
 import type { Id } from "../../../protocol/base/ids.ts";
 import {
-  type CallPolicy,
-  isPrivate,
-} from "../../../protocol/lophn-agent/call-policy.ts";
-import {
   HANDOFF_MAX_AGE_MS,
   HANDOFF_TEXT_MAX_BYTES,
   handoffFileSchema,
@@ -49,7 +45,6 @@ export type HandoffListDeps = {
   holds(machine: Id<"mch">, path: string): Promise<boolean>;
   /** 명단의 그 컴퓨터(이 컴퓨터가 아닌) 이름. 없으면 null. */
   computerName(machine: Id<"mch">): string | null;
-  policy(): CallPolicy;
   clock: Clock;
   /** 이미 log한 틀린 file의 path. 같은 file은 한 번만 적는다. */
   logged: Set<string>;
@@ -85,7 +80,6 @@ async function arrivedNotes(
 ): Promise<HandoffNote[]> {
   const me = deps.me();
   const now = deps.clock.nowMs();
-  const policy = deps.policy();
   const reader = createFolderReader(deps.root);
   const skip = (path: string, why: string) => {
     if (deps.logged.has(path)) return;
@@ -136,8 +130,7 @@ async function arrivedNotes(
       if (
         project === null ||
         (only !== null && project !== only) ||
-        projectStatusOf(deps.sql, project) !== "active" ||
-        isPrivate(policy, { kind: "project", id: project as Id<"prj"> })
+        projectStatusOf(deps.sql, project) !== "active"
       ) {
         continue;
       }

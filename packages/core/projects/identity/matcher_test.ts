@@ -34,7 +34,6 @@ function setup(refuse = false) {
     },
     peers: () => state.peers,
     roster: () => state.roster,
-    isPrivate: () => false,
     write(action): Promise<Result<unknown>> {
       state.writes.push(action);
       if (refuse) {

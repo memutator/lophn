@@ -130,7 +130,7 @@ hook은 lophn이 일을 하기 앞에 plugin에 묻고 답을 기다린다. even
 
 ### lophn event 듣기
 
-기계가 가진 plugin의 `subscription` 기여는 `lophn` event 하나를 듣는다. 앱 event와 같은 약속이다: 선언한 구독만, 한 번, 저장 없이, 켜져 있는 동안만. backend가 돌지 않으면 그 event는 버리고 놓친 것은 read로 맞춘다. 이름은 앱·job·기다림·flow가 쓰는 같은 목록에서 `to: "reach"`인 것뿐이고(목록에 없는 이름의 구독은 그 기여만 실패로 남는다), 보이는 범위는 Home에서 보는 것(private workspace의 일은 안 보인다), 다른 컴퓨터에서 온 event는 받지 않는다. 발행 기록의 수에는 세지 않는다(다른 안 구독자와 같다).
+기계가 가진 plugin의 `subscription` 기여는 `lophn` event 하나를 듣는다. 앱 event와 같은 약속이다: 선언한 구독만, 한 번, 저장 없이, 켜져 있는 동안만. backend가 돌지 않으면 그 event는 버리고 놓친 것은 read로 맞춘다. 이름은 앱·job·기다림·flow가 쓰는 같은 목록에서 `to: "reach"`인 것뿐이고(목록에 없는 이름의 구독은 그 기여만 실패로 남는다), 다른 컴퓨터에서 온 event는 받지 않는다. 발행 기록의 수에는 세지 않는다(다른 안 구독자와 같다).
 
 ### harness 붙이기
 

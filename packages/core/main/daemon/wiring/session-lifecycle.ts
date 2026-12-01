@@ -1,5 +1,5 @@
 // session lifecycle: 앱에 주는 session 목록·상태·멈추기와 core가 낸 `session.*` event(발행자 `lophn`)다.
-// 상태 파생은 lophn-agent/session/state.ts 한 곳이고, 여기는 그 사실을 모으는 port(메모리의 대기 요청·질문, ledger, call 정책, host queue)를
+// 상태 파생은 lophn-agent/session/state.ts 한 곳이고, 여기는 그 사실을 모으는 port(메모리의 대기 요청·질문, ledger, host queue)를
 // 꽂고 앱 event 전달(`ctx.eventDelivery`)에 잇는다. 터미널 coding agent는 core의 tracker와 GUI handle이 아는 집합이다
 // (`ctx.terminalAgents`의 coding session 목록과 같다).
 import { createIdSource, err, ok, type Result } from "../../../../base/mod.ts";
@@ -12,11 +12,6 @@ import {
   workspaceSessionAppOpen,
 } from "../../../../protocol/lophn-agent/mod.ts";
 import {
-  DEFAULT_CALL_POLICY,
-  type CallPolicy,
-  mayReachWorkspace,
-} from "../../../../protocol/lophn-agent/call-policy.ts";
-import {
   appSessionsEnd,
   appSessionsList,
   appSessionsOpen,
@@ -27,7 +22,6 @@ import { harnessOfRuntime } from "../../../../protocol/coding-agent/harness-adap
 import { sessionStatusRead } from "../../../../protocol/lophn-agent/session-status.ts";
 import { stopTurn } from "../../../../protocol/lophn-agent/turns.ts";
 import type { AuthenticatedContext } from "../../../../protocol/server/mod.ts";
-import { callPolicySetting } from "../../../config/setting-declarations.ts";
 import { workspaceDepsOf } from "../../../lophn-agent/workspaces/mod.ts";
 import { CONVERSATION_AGENT_EVENTS } from "../../../lophn-agent/session/conversation-events.ts";
 import {
@@ -98,8 +92,6 @@ export const sessionLifecycleWiring: WiringFactory = () => {
       connection = opened.value;
       const { sql } = opened.value;
       const workspace = workspaceDepsOf(sql);
-      const policy = (): CallPolicy =>
-        ctx.settings.get(callPolicySetting) ?? DEFAULT_CALL_POLICY;
 
       const lifecycle = createSessionLifecycle({
         sql,
@@ -117,8 +109,7 @@ export const sessionLifecycleWiring: WiringFactory = () => {
         }),
         folders: (session) => sessionFoldersOf({ sql }, ctx.root.path, session),
         projectFolders: (project) => projectFolderPaths(sql, project),
-        policy,
-        emit(name, info, audience) {
+        emit(name, info) {
           void ctx.eventDelivery
             .publish({
               publisher: "lophn",
@@ -128,7 +119,6 @@ export const sessionLifecycleWiring: WiringFactory = () => {
               payload: info,
               chain: [],
               parent: null,
-              audience: (app) => audience(app),
             })
             .then((published) => {
               if (!published.ok) {
@@ -230,19 +220,19 @@ export const sessionLifecycleWiring: WiringFactory = () => {
                   app?: string;
                 },
               ) => {
-                // 한 session만 묻는 길(앱 화면의 ACP 붙이기가 보이는 session인지 본다). 보이면 한 줄, 아니면 빈 목록이다.
+                // 한 session만 묻는 길(앱 화면의 ACP 붙이기가 열린 session인지 본다). 있으면 한 줄, 아니면 빈 목록이다.
                 if (input.session !== undefined) {
-                  const found = lifecycle.find(app, input.session);
+                  const found = lifecycle.find(input.session);
                   return ok({ sessions: found === null ? [] : [found] });
                 }
-                return ok({ sessions: lifecycle.list(app, input as never) });
+                return ok({ sessions: lifecycle.list(input as never) });
               },
             ),
           ],
           [
             key(appSessionsStatus),
-            handler(async (app, input: { session: string; app?: string }) => {
-              if (lifecycle.find(app, input.session) === null) {
+            handler(async (_app, input: { session: string; app?: string }) => {
+              if (lifecycle.find(input.session) === null) {
                 return err({ code: "not_found", message: "session not found" });
               }
               return await ctx.runtime.readers.read(
@@ -274,19 +264,10 @@ export const sessionLifecycleWiring: WiringFactory = () => {
                 if (slug === null || slug.archived) {
                   return err({ code: "not_found", message: "app not found" });
                 }
-                // workspace를 빼면 그 앱 workspace이고, 주면 그 앱이 call로 닿을 수 있는 workspace(call 정책)에만 연다.
                 const target: Workspace = input.workspace ?? {
                   kind: "app",
                   id: app,
                 };
-                if (
-                  !mayReachWorkspace(policy(), { kind: "app", id: app }, target)
-                ) {
-                  return err({
-                    code: "forbidden",
-                    message: "the call policy does not allow this workspace",
-                  });
-                }
                 // agent는 handle로 부른다. 그 workspace에서 보이는 agent(전역, 그 workspace의 범위 agent, lophn) 가운데서 푼다.
                 const resolved = workspace.names.resolveAddress({
                   agent: input.agent,
@@ -335,7 +316,7 @@ export const sessionLifecycleWiring: WiringFactory = () => {
               if (row.opened_by_app === app && row.lifecycle === "archived") {
                 return ok({ ended: false });
               }
-              if (lifecycle.find(app, input.session) === null) {
+              if (lifecycle.find(input.session) === null) {
                 return err({ code: "not_found", message: "session not found" });
               }
               // 앱은 자기가 연 session만 끝낸다. 사람이 연 session을 앱이 끝내지 못한다.

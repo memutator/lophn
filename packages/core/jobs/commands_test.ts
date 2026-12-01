@@ -282,8 +282,6 @@ test("workflow_start job snapshots approved_modes, pauses on escalation to full,
           resolveSource: () => ok({ app: APP, slug: "notes" }),
           declares: () => true,
           drivenSession: () => false,
-          reaches: () => true,
-          isPrivate: () => false,
         },
       ],
       [

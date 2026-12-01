@@ -1,11 +1,10 @@
 // 기계 사이 mail의 두 입구다. 보내는 입구 `a2a/spawn_remote`는 agent가 부르고, 받는 입구 `a2a/mail`은 명단의 다른 컴퓨터의 core가
-// link로 부른다. 판정은 이 기계의 자료(명단, call 정책, 터미널 입력 허락)로 하고 쓰기는 core 안 machine 자격의 `calls/mail-*`로 한다.
+// link로 부른다. 판정은 이 기계의 자료(명단, 터미널 입력 허락)로 하고 쓰기는 core 안 machine 자격의 `calls/mail-*`로 한다.
 // 본보기는 다른 컴퓨터의 앱 command 호출(apps/calls/forward.ts, remote-entry.ts)이다. 다른 점: 보내는 쪽은 할당을 보지 않고(명단의
 // 컴퓨터는 mail을 받는다) link를 기다리지 않는다. 받는 쪽은 터미널 입력 허락을 받을지가 아니라 skip을 따를지에만 쓴다.
 import type { z } from "zod";
 import { err, type LophnError, ok, type Result } from "../../base/mod.ts";
 import type { Id } from "../../protocol/base/ids.ts";
-import type { CallPolicy } from "../../protocol/lophn-agent/call-policy.ts";
 import type { CallFailReason } from "../../protocol/lophn-agent/calls.ts";
 import {
   blocksText,
@@ -59,14 +58,13 @@ export type MailEntryDeps = {
   command(route: { name: string }, input: unknown): Promise<Result<unknown>>;
   // main thread의 ledger 읽기 연결.
   sql: Pick<Sql, "get" | "all">;
-  policy(): CallPolicy;
   // 명단의 컴퓨터(이 컴퓨터는 self)와 이름·기계 id·기기 id로 하나 고르기.
   computers(): MachineCandidate[];
   resolve(ref: string): Result<MachineCandidate>;
   self(): Id<"mch">;
   // 제품 redaction. 알려진 secret 목록이 아직 준비되지 않았으면 null이다.
   redact(blocks: readonly ContentBlock[]): ContentBlock[] | null;
-  // 기계 사이 project id(`pri_`)를 지금이나 옛 id로 가진 이 컴퓨터의 project 이름. 없거나 private이면 null이다.
+  // 기계 사이 project id(`pri_`)를 지금이나 옛 id로 가진 이 컴퓨터의 project 이름. 없으면 null이다.
   projectName(identity: string): string | null;
   // 이 기계의 명단이 아는 기기의 종류.
   kind(principal: string): "phone" | "computer" | null;
@@ -114,14 +112,9 @@ async function sendRemote(
   if (session === undefined) {
     return forbidden("only an agent session sends to another computer");
   }
-  // private workspace는 다른 기계에 닿지 않고, 받은 mail로 열린 session은 보내지 못한다. 다른 컴퓨터가 연 팀원은 자기를 연 기계에만
+  // 받은 mail로 열린 session은 보내지 못한다. 다른 컴퓨터가 연 팀원은 자기를 연 기계에만
   // 닿는다. Router가 쓰는 tx에서 한 번 더 본다.
-  const reach = remoteReach(
-    deps.sql,
-    session as Id<"ses">,
-    deps.policy(),
-    true,
-  );
+  const reach = remoteReach(deps.sql, session as Id<"ses">, true);
   if (!reach.ok) return reach;
   const resolved = deps.resolve(input.machine);
   if (!resolved.ok) return resolved;

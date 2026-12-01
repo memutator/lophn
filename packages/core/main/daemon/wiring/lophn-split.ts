@@ -2,7 +2,7 @@
 // 새 판으로 이어지게 한다. 옛 `lophn` id로 저장된 것은 동작을 그대로 잇도록 옮긴다: workspace가 함께 적힌 것은 그 workspace의
 // lophn으로, 여럿에 걸리는 것은 모든 lophn으로 복사한다. 그 뒤 workspace마다 빼는 것은 사람의 일이다.
 // - ledger step(schema): sessions·jobs·runs·agent_calls의 agent, share_requests.agents. 낸 뒤에는 고치지 않는다.
-// - data step: 전역 `agents/lophn.md`, settings의 call policy `agents` 규칙, secrets의 `mcp.lophn.*`·`mcp-oauth.lophn.*`,
+// - data step: 전역 `agents/lophn.md`, secrets의 `mcp.lophn.*`·`mcp-oauth.lophn.*`,
 //   shell layout 탭의 agent. data step은 schema migration 뒤에 돈다.
 // 옮기지 못하는 것: events·command_results(고치지 못하는 기록)와 그 안의 옛 id.
 // 기존 `agents.*`·`approvals.*` data step이 아직 전역 lophn.md를 보므로 assembly.ts의 WIRINGS에서 그보다 뒤다.
@@ -16,7 +16,6 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { err, errorCode, ok, type Result } from "../../../../base/mod.ts";
-import { CALL_POLICY_SETTING_KEY } from "../../../../protocol/lophn-agent/call-policy.ts";
 import {
   LOPHN_HOME_ID,
   lophnIdOf,
@@ -106,50 +105,6 @@ async function writeAtomic(path: string, text: string): Promise<void> {
   const mode = (await stat(path)).mode & 0o777;
   await writeFile(`${path}.tmp`, text, { mode });
   await rename(`${path}.tmp`, path);
-}
-
-// 규칙의 from·to 가운데 옛 lophn을 모든 lophn으로 늘린다. 순서는 지키고(먼저 적힌 것이 이긴다) 같은 쌍은 한 번만 둔다.
-function expandAgentRules(rules: unknown[], lophns: readonly string[]) {
-  const seen = new Set<string>();
-  const out: unknown[] = [];
-  for (const rule of rules) {
-    if (!isRecord(rule) || (rule["from"] !== OLD && rule["to"] !== OLD)) {
-      out.push(rule);
-      continue;
-    }
-    for (const from of rule["from"] === OLD ? lophns : [rule["from"]]) {
-      for (const to of rule["to"] === OLD ? lophns : [rule["to"]]) {
-        const pair = `${String(from)}\n${String(to)}`;
-        if (seen.has(pair)) continue;
-        seen.add(pair);
-        out.push({ ...rule, from, to });
-      }
-    }
-  }
-  return out;
-}
-
-async function splitCallPolicy(
-  root: string,
-  lophns: readonly string[],
-): Promise<void> {
-  const path = `${root}/settings.json`;
-  const text = await readIfThere(path);
-  if (text === null) return;
-  let settings: unknown;
-  try {
-    settings = JSON.parse(text);
-  } catch {
-    // 사람이 고칠 파일이다. 옮길 수 없으면 그대로 둔다.
-    return;
-  }
-  if (!isRecord(settings)) return;
-  const policy = settings[CALL_POLICY_SETTING_KEY];
-  if (!isRecord(policy) || !Array.isArray(policy["agents"])) return;
-  const agents = expandAgentRules(policy["agents"], lophns);
-  if (agents.length === policy["agents"].length) return;
-  settings[CALL_POLICY_SETTING_KEY] = { ...policy, agents };
-  await writeAtomic(path, `${JSON.stringify(settings, null, 2)}\n`);
 }
 
 // `mcp.lophn.<서버>`와 `mcp-oauth.lophn.<서버>.<access|refresh|meta>`를 lophn마다의 이름으로 복사하고 옛 이름은 지운다.
@@ -284,7 +239,6 @@ export const lophnSplitDataStep: DataStep = {
         ),
       ];
       await splitSecrets(root, lophns);
-      await splitCallPolicy(root, lophns);
       await splitLayouts(root);
       await splitDefinition(root, lophns);
       return ok(undefined);

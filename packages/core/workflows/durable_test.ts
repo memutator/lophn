@@ -14,7 +14,6 @@ import {
 } from "../../base/mod.ts";
 import { createKnownSecretRegistry } from "../../base/redaction/mod.ts";
 import type { Id } from "../../protocol/base/mod.ts";
-import { DEFAULT_CALL_POLICY } from "../../protocol/lophn-agent/call-policy.ts";
 import type { ReadSnapshot, Tx } from "../../protocol/server/mod.ts";
 import {
   type WorkflowCheckpoint,
@@ -154,7 +153,6 @@ function makeDurableHarness(options?: {
     self: () => "mch_self",
     steps: {} as never,
     announce: () => {},
-    callPolicy: () => DEFAULT_CALL_POLICY,
     transport: {
       deliver: (_tx, to, input) => {
         delivered.push({ session: to.session, input });
@@ -243,7 +241,6 @@ function makeDurableHarness(options?: {
   const remotePort: WorkflowRemote = {
     computer: () => err({ code: "not_found", message: "none" }),
     workspace: () => err({ code: "not_found", message: "none" }),
-    isPrivate: () => false,
     handOf: () => ok(null),
   };
   const snapshotsPort: WorkflowSnapshots | undefined =

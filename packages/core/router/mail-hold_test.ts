@@ -13,7 +13,6 @@ import {
   seededRandom,
 } from "../../base/mod.ts";
 import type { Id } from "../../protocol/base/ids.ts";
-import { DEFAULT_CALL_POLICY } from "../../protocol/lophn-agent/call-policy.ts";
 import { callCancel } from "../../protocol/lophn-agent/calls.ts";
 import { textBlocks } from "../../protocol/lophn-agent/content-block.ts";
 import {
@@ -283,7 +282,6 @@ async function machine(self: Id<"mch">) {
     outbox: createMailOutbox(),
     seen: createMailSeen(),
     self: () => self,
-    callPolicy: () => DEFAULT_CALL_POLICY,
     announce: (_tx: Tx, topic: string, data: unknown) => {
       if (topic === STATE_CHANGED_TOPIC) changes.push(data);
     },
@@ -349,7 +347,6 @@ async function machine(self: Id<"mch">) {
   const entry: MailEntryDeps = {
     command,
     sql,
-    policy: () => DEFAULT_CALL_POLICY,
     projectName: () => null,
     computers: () =>
       roster.map((each) => ({ ...each, self: each.machine === self })),
@@ -805,7 +802,6 @@ test("대기 중인 mail은 사람이 이 컴퓨터나 자기 기기의 화면�
         : principal === devicePrincipal(PHONE)
           ? "phone"
           : null,
-    privateApp: () => false,
     confirm: async () => err({ code: "internal", message: "unused" }),
   });
   const devices = createDeviceCredentials({
@@ -1125,21 +1121,16 @@ test("같은 기계의 cancel이 먼저 닿은 늦은 call은 대기에 서지 �
   assert.equal(b.count("sessions"), 0);
 });
 
-test("대기 card의 받을 project 이름은 이 컴퓨터에서 그 id를 지금이나 옛 id로 가진 project의 이름이고, 없거나 private이면 이름을 밝히지 않는다", async () => {
+test("대기 card의 받을 project 이름은 이 컴퓨터에서 그 id를 지금이나 옛 id로 가진 project의 이름이고, 없으면 null이다", async () => {
   const a = await machine(A);
   const pri = (n: number) => `pri_0${String(n).repeat(25)}`;
   const insert = db_insert(a.db);
   insert("prj_00000000000000000000000001", "alpha", pri(1), []);
   insert("prj_00000000000000000000000002", "beta", pri(2), [pri(3)]);
-  insert("prj_00000000000000000000000003", "secret", pri(4), []);
-  const privateSecret = (project: string) =>
-    project === "prj_00000000000000000000000003";
-  const nameOf = (identity: string) =>
-    projectNameByIdentity(a.sql, identity, privateSecret);
+  const nameOf = (identity: string) => projectNameByIdentity(a.sql, identity);
   assert.equal(nameOf(pri(1)), "alpha");
   assert.equal(nameOf(pri(3)), "beta");
   assert.equal(nameOf(pri(5)), null);
-  assert.equal(nameOf(pri(4)), null);
 });
 
 function db_insert(db: DatabaseSync) {

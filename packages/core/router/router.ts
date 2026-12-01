@@ -5,11 +5,6 @@ import {
   type Modality,
 } from "../../protocol/lophn-agent/agent-values.ts";
 import type { CallResultNextOutcome } from "../../protocol/lophn-agent/call-result.ts";
-import {
-  type CallPolicy,
-  isPrivate,
-  mayReachWorkspace,
-} from "../../protocol/lophn-agent/call-policy.ts";
 import type {
   AgentCallRow,
   CallAddressInput,
@@ -102,8 +97,6 @@ export type RouterDeps = {
     tx: Tx,
     input: { workflow: WorkflowCall; session: string; next: string[] },
   ): Result<CallResultNextOutcome[]>;
-  // 지금 call 정책. 설정이 바뀌면 다음 call부터 닿는다.
-  callPolicy(): CallPolicy;
   // commit 뒤 main thread에 일을 알린다(tx가 되돌아가면 버려진다). ask call의 답과 끝남이 이 길로 간다.
   announce(tx: Tx, topic: string, data: unknown): void;
 };
@@ -310,16 +303,7 @@ const MODALITY_OF = {
 } as const satisfies Record<ContentBlock["type"], Modality>;
 
 export function createRouter(deps: RouterDeps): Router {
-  const {
-    directory,
-    transport,
-    store,
-    outbox,
-    seen,
-    self,
-    callPolicy,
-    announce,
-  } = deps;
+  const { directory, transport, store, outbox, seen, self, announce } = deps;
 
   function open(
     tx: Tx,
@@ -609,23 +593,6 @@ export function createRouter(deps: RouterDeps): Router {
       });
     }
     return null;
-  }
-
-  // 앱이 보낸 call은 그 앱 workspace에서 닿을 수 있는 workspace의 session과 agent로만 간다. 닿는 범위(부모, 자식, 형제)는 앱에 없다.
-  function appPolicyRefusal(
-    app: string,
-    to: AgentAtWorkspace,
-  ): Result<RouteResult> | null {
-    return mayReachWorkspace(
-      callPolicy(),
-      { kind: "app", id: app } as Workspace,
-      to.workspace,
-    )
-      ? null
-      : err({
-          code: "forbidden",
-          message: "the call policy does not allow this call",
-        });
   }
 
   // agent가 보낸 call은 부모, 자식, 형제에게만 닿는다. 다른 거절과 같이 err로 돌려 tx가 되돌아간다.
@@ -967,9 +934,7 @@ export function createRouter(deps: RouterDeps): Router {
         (toMember ? null : refusal(target.agent.agent, input));
       if (refused !== null) return refused;
     } else if (from.kind === "app") {
-      const refused =
-        appPolicyRefusal(from.app, target.agent) ??
-        refusal(target.agent.agent, input);
+      const refused = refusal(target.agent.agent, input);
       if (refused !== null) return refused;
     }
     // agent가 보낸 call의 결과는 보낸 쪽이 받는 쪽의 부모일 때만 돌아온다(ask는 따로 정한다). 보낸 쪽의 말이 아니라 관계가 정한다.
@@ -1315,12 +1280,6 @@ export function createRouter(deps: RouterDeps): Router {
   // 받은 mail로 열린 session은 다른 컴퓨터로 보내지 못한다(받은 call의 답은 보내기가 아니다). 다른 컴퓨터가 연 팀원만 자기를 연 기계로
   // 보낸다(부모에게 닿는 길). A의 일이 B를 거쳐 C에 닿거나 A와 B 사이를 오가며 session을 열지 않는다.
   function mayMail(sender: TargetSession, peer: string): Result<void> {
-    if (isPrivate(callPolicy(), sender.agent.workspace)) {
-      return err({
-        code: "forbidden",
-        message: "a private workspace does not reach another computer",
-      });
-    }
     if (sender.opened_by_machine === null) return ok(undefined);
     if (sender.spawned_by === null) {
       return err({
@@ -1584,12 +1543,9 @@ export function createRouter(deps: RouterDeps): Router {
   ):
     | { ok: true; to: CallAddressInput }
     | { ok: false; reason: CallFailReason; to: CallTarget | null } {
-    const policy = callPolicy();
     const ours = (session: string) => {
       const target = directory.find(sesId(session));
-      return target !== null &&
-        (member || target.opened_by_machine === origin) &&
-        !isPrivate(policy, target.agent.workspace)
+      return target !== null && (member || target.opened_by_machine === origin)
         ? target
         : null;
     };
@@ -1613,7 +1569,7 @@ export function createRouter(deps: RouterDeps): Router {
     }
     const local = { agent: address.agent, workspace };
     const resolved = directory.resolveAddress(local);
-    if (!resolved.ok || isPrivate(policy, resolved.value.workspace)) {
+    if (!resolved.ok) {
       return { ok: false, reason: "not_found", to: null };
     }
     if ("session" in address && ours(address.session) !== null) {
@@ -2233,12 +2189,6 @@ export function createRouter(deps: RouterDeps): Router {
   }
 
   function sendStep(tx: Tx, input: SendStepInput): Result<{ call: string }> {
-    if (isPrivate(callPolicy(), input.workspace)) {
-      return err({
-        code: "forbidden",
-        message: "a private workspace does not reach another computer",
-      });
-    }
     if (!mailBodySchema.safeParse(input.body).success) {
       return err({
         code: "invalid_input",

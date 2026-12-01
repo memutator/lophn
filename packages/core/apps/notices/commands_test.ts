@@ -14,7 +14,6 @@ import {
   workspaceUpdateRecord,
 } from "../../../protocol/apps/updates.ts";
 import type { Id } from "../../../protocol/base/ids.ts";
-import { DEFAULT_CALL_POLICY } from "../../../protocol/lophn-agent/call-policy.ts";
 import type { AgentCallRow } from "../../../protocol/lophn-agent/calls.ts";
 import type {
   CommandDefinition,
@@ -688,7 +687,6 @@ test("updateRecordCommand atomically records app_sdk, flow_sdk, and platform dec
     installRouterEnvironment({
       unattendedTurn: () => false,
       deps: () => ({
-        callPolicy: () => DEFAULT_CALL_POLICY,
         announce: () => {},
         directory: {
           find: (session) => ({

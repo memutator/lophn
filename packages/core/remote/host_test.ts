@@ -335,9 +335,8 @@ function setup(
       actors: ["user"],
       kind: route.kind === "command" ? "command" : "read",
     }));
-  // 기기의 kind(`register`가 정한다. 폰이 기본이다)와 이 기계의 call 정책에서 private인 앱.
+  // 기기의 kind(`register`가 정한다. 폰이 기본이다).
   const kinds = new Map<string, "phone" | "computer">();
-  const privateApps = new Set<string>();
   const registry = new CredentialRegistry({
     epoch: "test",
     random,
@@ -546,13 +545,11 @@ function setup(
       // 이 file의 기기는 터미널 입력 허락이 없다. 허락받은 기기는 call_test.ts가 본다.
       granted: () => false,
       kind: () => "phone",
-      privateApp: () => false,
       confirm: async () => err({ code: "internal", message: "not issued" }),
     }),
     admission,
     kind: (principal) => kinds.get(principal) ?? "phone",
-    appEventShared: (event) =>
-      sharesAppEvent(event, (app) => privateApps.has(app)),
+    appEventShared: sharesAppEvent,
     views,
     phoneLink: { attached() {}, received() {}, closed() {} },
     logger,
@@ -618,7 +615,6 @@ function setup(
     open,
     connect,
     register,
-    privateApps,
     fire,
     random,
   };
@@ -1722,9 +1718,9 @@ test("두 구독자가 같은 기계를 볼 때 한쪽이 빈 조건으로 그�
   assert.deepEqual(await received(), ["AppSyncChanged"]);
 });
 
-// 다른 컴퓨터의 앱 event를 구독하는 job과 앱이 건 구독의 받는 쪽이다. 거르기를 잃으면 private workspace의 앱 event가 다른 컴퓨터로 새고,
+// 다른 컴퓨터의 앱 event를 구독하는 job과 앱이 건 구독의 받는 쪽이다. 거르기를 잃으면 core 내부 event나 받은 remote event가 다른 컴퓨터로 새고,
 // 한 event가 core 구독자만 원했는데 창에도 간다.
-test("컴퓨터는 private이 아닌 앱이 낸 앱 event만 받고, 폰은 앱 event를 받지 않으며, core 구독자의 event는 창에 가지 않는다", async (t) => {
+test("컴퓨터는 이 기계의 앱이 낸 공개 앱 event만 받고, 폰은 앱 event를 받지 않으며, core 구독자의 event는 창에 가지 않는다", async (t) => {
   const s = setup();
   const { links, published, peerEvents } = await linkedComputer(s, t);
   const phoneKey = generateKeyPair(s.random);
@@ -1733,8 +1729,6 @@ test("컴퓨터는 private이 아닌 앱이 낸 앱 event만 받고, 폰은 앱 
   phone.phone.send({ type: "watch", conditions: [{}] });
 
   const OPEN_APP = viewApp;
-  const SECRET_APP = `app_0${"2".repeat(25)}`;
-  s.privateApps.add(SECRET_APP);
   const announce = (
     subject: string | null,
     extra: {
@@ -1772,7 +1766,6 @@ test("컴퓨터는 private이 아닌 앱이 낸 앱 event만 받고, 폰은 앱 
   published.length = 0;
 
   announce(OPEN_APP);
-  announce(SECRET_APP);
   // core가 낸 event, 앱 화면만 받는 event, 다른 기계에서 와 이 기계가 낸 event는 앱 event여도 가지 않는다.
   announce(null);
   announce(OPEN_APP, { audience: [OPEN_APP] });

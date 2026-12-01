@@ -220,10 +220,6 @@ files:
       - terminal-agent-track:ignored
     note: harness hook payload를 신호로 판정한다. TurnStarted는 running, PermissionRequested는 waiting, TurnEnded는 idle, 상태를 안 바꾸는 신호는 ignored. 둘째 test는 harness 표 일관성 검사
 
-  - path: packages/protocol/lophn-agent/call-policy_test.ts
-    covers: [app-call-send:call-policy-refused]
-    note: mayReachWorkspace 권한 경계. private workspace와 workspace 쌍 규칙. 앱·job·event·mail이 닿는 workspace를 이 판정으로 정한다(agent 사이의 call은 정책을 보지 않는다)
-
   - path: packages/protocol/lophn-agent/mcp-settings_test.ts
     covers: [workspace-extension-change:invalid_input]
     note: MCP 서버 설정 schema. secret 이름은 mcp. 앞머리만, stdio env의 secret 거절

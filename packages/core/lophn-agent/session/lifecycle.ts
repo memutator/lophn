@@ -2,14 +2,9 @@
 // 목록은 lophn·harness runtime의 session(ledger의 sessions 표)과 core가 아는 터미널 coding agent(메모리)를 한 모양
 // (`SessionInfo`)으로 합친다. event는 agent event(turn·요청·질문·session 시작과 끝)가 올 때 상태를 다시 파생해 바뀌었으면 낸다.
 // 같은 agent event에서 대화 event(turn·받은 메시지·tool call·권한 물음·질문·compact, `conversation-events.ts`)도 낸다.
-// 앱이 보는 것은 그 앱 workspace에 사는 agent가 call로 닿을 수 있는 workspace의 session뿐이다(`mayReachWorkspace`).
 import { err, ok, type Result } from "../../../base/mod.ts";
 import type { AgentEvent } from "../../../protocol/events/agent.ts";
 import type { LophnEventName } from "../../../protocol/events/lophn.ts";
-import {
-  type CallPolicy,
-  mayReachWorkspace,
-} from "../../../protocol/lophn-agent/call-policy.ts";
 import {
   type SessionEventName,
   type SessionInfo,
@@ -58,12 +53,7 @@ export type LifecycleDeps = {
   // lophn·harness session의 기본 폴더와 workspace 폴더 목록.
   folders(session: string): { cwd: string | null; folders: string[] };
   projectFolders(project: string): string[];
-  policy(): CallPolicy;
-  emit(
-    name: SessionEventName,
-    info: SessionInfo,
-    audience: (app: string) => boolean,
-  ): void;
+  emit(name: SessionEventName, info: SessionInfo): void;
   // lophn의 event를 구독하겠다고 선언한 앱이 있나. 없으면 session 한 줄을 만들지도 않는다.
   anySubscriber(): boolean;
   // 대화 event(turn, 받은 메시지, tool call, 권한 물음, 질문, compact)를 낸다. 보이는 범위와 schema 검사는 port가 한다.
@@ -172,17 +162,9 @@ export function createSessionLifecycle(deps: LifecycleDeps) {
     };
   }
 
-  function visibleTo(app: string, info: SessionInfo): boolean {
-    return mayReachWorkspace(
-      deps.policy(),
-      { kind: "app", id: app } as Workspace,
-      info.workspace as Workspace | null,
-    );
-  }
-
   function emit(name: SessionEventName, info: SessionInfo): void {
     if (!deps.anySubscriber()) return;
-    deps.emit(name, info, (app) => visibleTo(app, info));
+    deps.emit(name, info);
   }
 
   function allOpen(): SessionInfo[] {
@@ -214,9 +196,9 @@ export function createSessionLifecycle(deps: LifecycleDeps) {
     return true;
   }
 
-  // 앱이 볼 수 있는 session 하나. 안 보이면 없는 것과 같다.
-  function find(app: string, session: string): SessionInfo | null {
-    const info = session.startsWith(TERMINAL_SESSION_PREFIX)
+  // 열린 session 하나. 없으면 null이다.
+  function find(session: string): SessionInfo | null {
+    return session.startsWith(TERMINAL_SESSION_PREFIX)
       ? (() => {
           const found = terminals.get(
             session.slice(TERMINAL_SESSION_PREFIX.length),
@@ -224,7 +206,6 @@ export function createSessionLifecycle(deps: LifecycleDeps) {
           return found === undefined ? null : terminalInfo(found);
         })()
       : rowInfo(session, true);
-    return info !== null && visibleTo(app, info) ? info : null;
   }
 
   function publishConversation(event: AgentEvent): void {
@@ -259,10 +240,8 @@ export function createSessionLifecycle(deps: LifecycleDeps) {
   }
 
   return {
-    list(app: string, filter: SessionFilter): SessionInfo[] {
-      return allOpen().filter(
-        (info) => visibleTo(app, info) && matches(info, filter),
-      );
+    list(filter: SessionFilter): SessionInfo[] {
+      return allOpen().filter((info) => matches(info, filter));
     },
     find,
 
@@ -343,7 +322,7 @@ export function createSessionLifecycle(deps: LifecycleDeps) {
       app: string,
       session: string,
     ): Promise<Result<{ stopped: boolean }>> {
-      const info = find(app, session);
+      const info = find(session);
       if (info === null) {
         return err({ code: "not_found", message: "session not found" });
       }

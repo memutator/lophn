@@ -159,7 +159,6 @@ export const workspaceSettings = {
   "settings.button.turn-on-again": "Turn on again",
   "settings.button.this-computer-settings": "This computer's settings",
   "settings.button.add-rule": "Add rule",
-  "settings.button.add-call-rule": "Add",
   "settings.button.choose-in-agents": "Choose in Agents",
   "settings.button.coding-add-account": "Add account",
   "settings.button.coding-favorite": "Add to favorites",
@@ -208,8 +207,6 @@ export const workspaceSettings = {
     "No app has a panel screen yet. Install an app with one to give it a shortcut.",
   "settings.empty.key-search": "No shortcut matches your search.",
   "settings.empty.shell-rules": "No rules here yet.",
-  "settings.empty.call-private": "No private workspaces.",
-  "settings.empty.call-rules": "No rules. Every call is allowed.",
   "settings.error.coding-account":
     "Couldn't update that account. Nothing changed. Try again.",
   "settings.error.coding-account-in-use":
@@ -275,7 +272,6 @@ export const workspaceSettings = {
     "lophn doesn't know this setting. Nothing was saved.",
   "settings.error.value-wrong-type":
     "That isn't the kind of value this setting takes. Nothing was saved, and the setting keeps its value.",
-  "settings.heading.call-policy": "Calls between workspaces",
   "settings.heading.key-section-agent": "Agent",
   "settings.heading.key-section-app": "App panels",
   "settings.heading.key-section-browser": "Browser",
@@ -553,16 +549,6 @@ export const workspaceSettings = {
   "settings.label.available": "Available",
   "settings.label.available-no": "Unavailable",
   "settings.label.available-yes": "Available",
-  "settings.label.call-allow": "Allow",
-  "settings.label.call-effect": "Rule",
-  "settings.label.call-from": "From",
-  "settings.label.call-home": "Home",
-  "settings.label.call-pair": "{from} to {to}",
-  "settings.label.call-private": "Private workspaces",
-  "settings.label.call-private-workspace": "Workspace",
-  "settings.label.call-workspaces": "Workspace pairs",
-  "settings.label.call-refuse": "Refuse",
-  "settings.label.call-to": "To",
   "settings.label.checked-at": "Checked",
   "settings.label.chosen-default": "Set by you · Default: {value}",
   "settings.label.code-font": "Code font",
@@ -774,10 +760,6 @@ export const workspaceSettings = {
   "settings.note.allowed-max": "Allowed: up to {max, number}.",
   "settings.note.allowed-min": "Allowed: at least {min, number}.",
   "settings.note.allowed-range": "Allowed: {min, number} to {max, number}.",
-  "settings.note.call-policy":
-    "Calls reach across workspaces unless you make a workspace private or add a refuse rule here. A workspace pair refuses or allows calls between two workspaces and beats private.",
-  "settings.note.call-private":
-    "A private project or app takes no calls from other workspaces and sends none to them, home included. Calls inside it still work.",
   "settings.note.coding-account-default":
     "Your own sign-in on this computer. lophn doesn't change it.",
   "settings.note.coding-accounts":

@@ -1,6 +1,5 @@
 // place를 workspace로 부르게 되면서 data root 파일에 남은 옛 이름을 옮기는 wiring이다. ledger의 열과 JSON은
 // 각 module의 schema step이 옮기고, 여기는 ledger 밖 파일만 맡는다:
-// - `settings.json`의 call 정책 `places`를 `workspaces`로 옮긴다. 옮기지 않으면 옛 key는 무시되고 사람이 고른 값이 적용되지 않는다.
 // - `shell/places/<workspace>.json`을 `shell/workspaces/`로 옮기고 판 9의 agent 탭 `work_place`를 `workspace`로
 //   바꿔 판 10으로 쓴다. 옮길 자리에 이미 파일이 있으면 덮지 않고 옛 파일을 남긴다.
 // - workflow 폴더의 `workflow.yaml` 참가자와 `flow.ts`의 agent 주소에서 `place`를 `workspace`로 바꾼다. 선언은 모르는
@@ -19,7 +18,6 @@ import {
 } from "node:fs/promises";
 import { isMap, isScalar, parseDocument } from "yaml";
 import { err, errorCode, ok, type Result } from "../../../../base/mod.ts";
-import { CALL_POLICY_SETTING_KEY } from "../../../../protocol/lophn-agent/call-policy.ts";
 import {
   WORKFLOW_DECLARATION_FILE,
   WORKFLOW_FLOW_FILE,
@@ -64,36 +62,10 @@ async function writeAtomic(path: string, text: string): Promise<void> {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-// 다시 돌아도 같다: `places`가 없으면 아무것도 쓰지 않는다.
-export const callPolicyWorkspacesStep: DataStep = {
+// 이미 적용한 data root가 id를 기록하고 있어 목록에서 뺄 수 없는 옛 data step이다. 설정 key는 `settings.call-policy-drop`이 지운다.
+const retiredPolicyRenameStep: DataStep = {
   id: "settings.call-policy-workspaces",
-  async run(root): Promise<Result<void>> {
-    const path = `${root}/settings.json`;
-    try {
-      const text = await readText(path);
-      if (text === null || text.trim() === "") return ok(undefined);
-      let settings: unknown;
-      try {
-        settings = JSON.parse(text);
-      } catch {
-        // 사람이 고칠 파일이다. 옮길 수 없으면 그대로 둔다.
-        return ok(undefined);
-      }
-      if (!isRecord(settings)) return ok(undefined);
-      const policy = settings[CALL_POLICY_SETTING_KEY];
-      if (!isRecord(policy) || !("places" in policy)) return ok(undefined);
-      if ("workspaces" in policy) return ok(undefined);
-      const { places, ...rest } = policy;
-      settings[CALL_POLICY_SETTING_KEY] = { workspaces: places, ...rest };
-      await writeAtomic(path, `${JSON.stringify(settings, null, 2)}\n`);
-      return ok(undefined);
-    } catch {
-      return err({
-        code: "unavailable",
-        message: "settings.json의 call 정책을 workspace 이름으로 옮기지 못했다",
-      });
-    }
-  },
+  run: () => Promise.resolve(ok(undefined)),
 };
 
 // agent 탭만 `work_place`를 가진다. 탭이 desk의 tabs·floats·detached 어디에 있든 같다.
@@ -219,7 +191,7 @@ export const workflowWorkspaceStep: DataStep = {
 export const workspaceRenameWiring: WiringFactory = () => ({
   name: "workspace-rename",
   dataSteps: [
-    callPolicyWorkspacesStep,
+    retiredPolicyRenameStep,
     workspaceLayoutsStep,
     workflowWorkspaceStep,
   ],

@@ -3,14 +3,7 @@
 // machine command `wait.deliver`이고 그 command가 session에 program 입력을 넣는다.
 import { createIdSource, err, ok, type Result } from "../../../../base/mod.ts";
 import type { Id } from "../../../../protocol/base/ids.ts";
-import {
-  isLophnEvent,
-  lophnEventScope,
-} from "../../../../protocol/events/lophn.ts";
-import {
-  DEFAULT_CALL_POLICY,
-  mayReachWorkspace,
-} from "../../../../protocol/lophn-agent/call-policy.ts";
+import { isLophnEvent } from "../../../../protocol/events/lophn.ts";
 import { terminalUseWait } from "../../../../protocol/lophn-agent/terminal-use.ts";
 import {
   type Wait,
@@ -18,17 +11,11 @@ import {
   waitDeliver,
   waitList,
 } from "../../../../protocol/lophn-agent/waits.ts";
-import type { Workspace } from "../../../../protocol/lophn-agent/workspaces.ts";
 import type { MachineCandidate } from "../../../../protocol/machine/requester.ts";
 import type {
   AuthenticatedContext,
   Sql,
 } from "../../../../protocol/server/mod.ts";
-import { callPolicySetting } from "../../../config/setting-declarations.ts";
-import {
-  loadSession,
-  workspaceOf,
-} from "../../../lophn-agent/session/model.ts";
 import { ledgerSnapshot } from "../../../lophn-agent/session/rewind/files.ts";
 import { activeWaits } from "../../../lophn-agent/waits/mod.ts";
 import type { Writer } from "../../../storage/ledger/mod.ts";
@@ -177,16 +164,6 @@ export const waitsWiring: WiringFactory = () => {
             fields: { wait: wait.id, code: done.error.code },
           });
         }
-      };
-
-      const policy = () =>
-        ctx.settings.get(callPolicySetting) ?? DEFAULT_CALL_POLICY;
-      const sessionWorkspace = (session: string): Workspace | null => {
-        const found = snapshot((sql) => {
-          const row = loadSession({ sql }, session as Id<"ses">);
-          return row === undefined ? null : workspaceOf(row);
-        });
-        return found.ok ? found.value : null;
       };
 
       const reload = () => {
@@ -342,15 +319,6 @@ export const waitsWiring: WiringFactory = () => {
               const line = event.payload as { session?: string } | null;
               // 자기 session의 일로는 깨우지 않는다(자기 turn이 자기를 깨우는 고리).
               if (line?.session === wait.session) continue;
-              if (
-                !mayReachWorkspace(
-                  policy(),
-                  sessionWorkspace(wait.session) as never,
-                  lophnEventScope(event.event, event.payload) as never,
-                )
-              ) {
-                continue;
-              }
             }
             active = active.filter((one) => one.id !== wait.id);
             void deliver(

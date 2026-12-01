@@ -2,12 +2,7 @@ import type { LophnEventName } from "../../../protocol/events/lophn.ts";
 import {
   isLophnEvent,
   LISTENABLE_LOPHN_EVENTS,
-  lophnEventScope,
 } from "../../../protocol/events/lophn.ts";
-import {
-  type CallPolicy,
-  mayReachWorkspace,
-} from "../../../protocol/lophn-agent/call-policy.ts";
 import type { PluginEntry } from "../../../protocol/plugins/mod.ts";
 
 // core의 event 전달(`EventToDeliver`)에서 여기가 읽는 칸만이다. plugin은 apps를 import하지 않는다.
@@ -55,18 +50,15 @@ export function pluginSubscriptions(
   return result;
 }
 
-// 기계가 가진 plugin은 workspace가 없어 Home에서 본다. private workspace의 일은 안 보인다(다른 듣는 쪽과 같은 규칙).
 export function deliverable(
   event: DeliveredEvent,
-  policy: CallPolicy,
 ): event is DeliveredEvent & { event: LophnEventName } {
   return (
     event.publisher === "lophn" &&
     event.source === "lophn" &&
     event.machine === undefined &&
     isLophnEvent(event.event) &&
-    listenable.has(event.event) &&
-    mayReachWorkspace(policy, null, lophnEventScope(event.event, event.payload))
+    listenable.has(event.event)
   );
 }
 

@@ -17,10 +17,6 @@ import {
 } from "../../../protocol/apps/calls/mod.ts";
 import type { AppGrant } from "../../../protocol/apps/grants.ts";
 import { routePath } from "../../../protocol/base/mod.ts";
-import {
-  type CallPolicy,
-  DEFAULT_CALL_POLICY,
-} from "../../../protocol/lophn-agent/call-policy.ts";
 import type { AgentId } from "../../../protocol/lophn-agent/workspaces.ts";
 import {
   type MachineCandidate,
@@ -74,7 +70,6 @@ type Sent = {
 function setup(
   options: {
     entries?: Assignment["entries"];
-    policy?: CallPolicy;
     grants?: AppGrant[];
     computers?: MachineCandidate[];
     reply?: Result<unknown>;
@@ -111,7 +106,6 @@ function setup(
     },
   };
   const deps: RemoteForwardDeps = {
-    isPrivate: () => false,
     appReached: () => Promise.resolve(ok(false)),
     gateRan: () => false,
     assignmentOf: (agent) =>
@@ -128,7 +122,6 @@ function setup(
       }),
     appGrantsOf: () => Promise.resolve(ok(options.grants ?? [])),
     machines: () => machines,
-    policy: () => options.policy ?? DEFAULT_CALL_POLICY,
     agentName: () => (options.name === undefined ? "Ada" : options.name),
     outbound,
     clock: manualClock(Date.parse("2026-10-16T00:00:00.000Z")),
@@ -303,43 +296,6 @@ test("앱은 다른 앱에는 app.call grant가 command를 덮을 때만, 다른
       ],
     ],
   );
-});
-
-// private은 기계 사이에도 선다.
-test("private인 workspace의 agent와 앱은 다른 기계를 부르지 못한다", async () => {
-  const policy: CallPolicy = {
-    ...DEFAULT_CALL_POLICY,
-    private: [
-      { kind: "app", id: CALLER_APP },
-      { kind: "project", id: "prj_0000000000000000000000000a" },
-    ],
-  };
-  const call = (caller: VerifiedCaller) => {
-    const t = setup({ policy, grants: [grant(["add"])] });
-    return t
-      .forward({
-        caller: caller as never,
-        target: target(),
-        name: "add",
-        input: undefined,
-      })
-      .then((result) => ({ result, sent: t.sent }));
-  };
-  for (const caller of [
-    appCaller(),
-    agentCaller({ kind: "project", id: "prj_0000000000000000000000000a" }),
-    agentCaller({ kind: "app", id: CALLER_APP }),
-  ]) {
-    const { result, sent } = await call(caller);
-    assert.equal(!result.ok && result.error.code, "forbidden");
-    assert.deepEqual(sent, []);
-  }
-  // 같은 정책에서 private이 아닌 workspace의 agent는 보낸다.
-  const open = await call(
-    agentCaller({ kind: "project", id: "prj_0000000000000000000000000b" }),
-  );
-  assert.ok(open.result.ok);
-  assert.equal(open.sent.length, 1);
 });
 
 // 받은 call을 돌리는 중인 앱이 다른 기계를 부르면 한 hop 넓어진 권한이 된다.

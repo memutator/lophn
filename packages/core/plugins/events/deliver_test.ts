@@ -1,18 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { CallPolicy } from "../../../protocol/lophn-agent/call-policy.ts";
 import type { PluginEntry } from "../../../protocol/plugins/mod.ts";
 import {
   type DeliveredEvent,
   deliverable,
   pluginSubscriptions,
 } from "./deliver.ts";
-
-const project = "prj_aaaaaaaaaaaaaaaaaaaaaaaa";
-const policy: CallPolicy = {
-  private: [{ kind: "project", id: project as never }],
-  workspaces: [],
-};
 
 function event(over: Partial<DeliveredEvent>): DeliveredEvent {
   return {
@@ -24,11 +17,11 @@ function event(over: Partial<DeliveredEvent>): DeliveredEvent {
   };
 }
 
-test("a machine plugin does not get private, app-only, other-machine or app-published events", () => {
+test("a machine plugin does not get app-only, other-machine or app-published events", () => {
   const cases: [string, DeliveredEvent, boolean][] = [
     ["home turn.ended", event({}), true],
     [
-      "session.started in a public project",
+      "session.started in a project",
       event({
         event: "session.started",
         payload: {
@@ -36,11 +29,6 @@ test("a machine plugin does not get private, app-only, other-machine or app-publ
         },
       }),
       true,
-    ],
-    [
-      "private workspace",
-      event({ payload: { workspace: { kind: "project", id: project } } }),
-      false,
     ],
     ["app-only name", event({ event: "call.settled", payload: {} }), false],
     [
@@ -58,7 +46,7 @@ test("a machine plugin does not get private, app-only, other-machine or app-publ
     ],
   ];
   for (const [name, one, expected] of cases) {
-    assert.equal(deliverable(one, policy), expected, name);
+    assert.equal(deliverable(one), expected, name);
   }
 });
 

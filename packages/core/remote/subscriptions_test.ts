@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ok } from "../../base/mod.ts";
-import { callPolicySetting } from "../config/setting-declarations.ts";
 import type { Id } from "../../protocol/base/mod.ts";
 import type { EventCondition } from "../../protocol/events/mod.ts";
 import type { Workspace } from "../../protocol/lophn-agent/workspaces.ts";
@@ -53,11 +52,6 @@ const computers: MachineCandidate[] = [
     self: false,
   },
 ];
-const PRIVATE_APP = appId("p1");
-// 이 기계의 call 정책에서 private인 앱 workspace. test가 바꾼다(정책을 고친 뒤).
-const privateApps = new Set<string>([PRIVATE_APP]);
-const privateWorkspace = (workspace: Workspace | null) =>
-  workspace?.kind === "app" && privateApps.has(workspace.id);
 
 function setup(input: {
   jobs: { machine: Id<"mch">; workspace: Workspace | null }[];
@@ -72,7 +66,6 @@ function setup(input: {
     apps: () => state.apps,
     computers: () => computers,
     resolve: (ref) => resolveMachine(ref, computers),
-    isPrivate: privateWorkspace,
     watch(subscriber, machine, conditions) {
       assert.deepStrictEqual(subscriber, CORE_APP_EVENTS);
       watched.push({ machine, conditions });
@@ -83,19 +76,14 @@ function setup(input: {
   return { state, subscriptions, watched, warned };
 }
 
-// private인 workspace의 job과 앱은 다른 컴퓨터에 구독을 걸지 않는다. 걸면 private 앱의 일이 다른 컴퓨터로 알려진다.
-test("core는 job과 앱 선언이 원하는 컴퓨터마다 구독자 하나를 걸고, private인 workspace의 job과 앱의 것과 풀리지 않는 이름은 걸지 않는다", async () => {
+test("core는 job과 앱 선언이 원하는 컴퓨터마다 구독자 하나를 걸고, 풀리지 않는 이름은 걸지 않는다", async () => {
   const t = setup({
     jobs: [
       { machine: LAPTOP, workspace: null },
       { machine: LAPTOP, workspace: { kind: "project", id: "prj_a" } },
-      // private 앱 workspace에서 만든 job
-      { machine: DESK, workspace: { kind: "app", id: PRIVATE_APP } },
     ],
     apps: [
       { app: appId("a1"), machines: ["laptop", "studio", "nowhere", "office"] },
-      // private 앱의 선언
-      { app: PRIVATE_APP, machines: ["desk"] },
     ],
   });
   await t.subscriptions.refresh();
@@ -116,47 +104,7 @@ test("core는 job과 앱 선언이 원하는 컴퓨터마다 구독자 하나를
   t.state.apps = [];
   await t.subscriptions.refresh();
   assert.deepStrictEqual(t.watched.at(-1), { machine: LAPTOP, conditions: [] });
-});
 
-// 이미 건 구독의 workspace가 나중에 private이 되면 그 구독을 거둔다. 정책을 고치는 설정 변경이 다시 계산하게 한다.
-test("call 정책이 바뀌어 workspace가 private이 되면 다시 계산할 때 그 앱의 구독을 거두고, 정책 설정의 변경은 다시 계산하는 계기다", async () => {
-  const app = appId("a9");
-  const t = setup({
-    jobs: [],
-    apps: [{ app, machines: ["laptop"] }],
-  });
-  await t.subscriptions.refresh();
-  assert.deepStrictEqual(t.watched.at(-1), {
-    machine: LAPTOP,
-    conditions: [{ types: ["AppEventPublished"] }],
-  });
-  privateApps.add(app);
-  try {
-    await t.subscriptions.refresh();
-    assert.deepStrictEqual(t.watched.at(-1), {
-      machine: LAPTOP,
-      conditions: [],
-    });
-  } finally {
-    privateApps.delete(app);
-  }
-
-  const key = callPolicySetting.key;
-  assert.equal(
-    changesSubscriptions([{ name: "settings", id: key }], key),
-    true,
-  );
-  assert.equal(
-    changesSubscriptions([{ name: "settings", id: null }], key),
-    true,
-  );
-  assert.equal(
-    changesSubscriptions([{ name: "settings", id: "other.key" }], key),
-    false,
-  );
-  assert.equal(changesSubscriptions([{ name: "jobs", id: null }], key), true);
-  assert.equal(
-    changesSubscriptions([{ name: "sessions", id: null }], key),
-    false,
-  );
+  assert.equal(changesSubscriptions([{ name: "jobs", id: null }]), true);
+  assert.equal(changesSubscriptions([{ name: "sessions", id: null }]), false);
 });

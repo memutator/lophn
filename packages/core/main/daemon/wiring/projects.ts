@@ -8,11 +8,6 @@ import {
   ok,
   type Result,
 } from "../../../../base/mod.ts";
-import type { Id } from "../../../../protocol/base/mod.ts";
-import {
-  DEFAULT_CALL_POLICY,
-  isPrivate,
-} from "../../../../protocol/lophn-agent/call-policy.ts";
 import {
   projectAdd,
   projectBrowse,
@@ -31,7 +26,6 @@ import {
   projectIdentityApi,
 } from "../../../../protocol/projects/mod.ts";
 import type { Sql } from "../../../../protocol/server/mod.ts";
-import { callPolicySetting } from "../../../config/setting-declarations.ts";
 import { addProject, type ProjectAddInput } from "../../../projects/add.ts";
 import { artifactHandlers } from "../../../projects/artifacts/mod.ts";
 import { browseFolders } from "../../../projects/browse.ts";
@@ -178,12 +172,6 @@ export const projectsWiring: WiringFactory = () => {
     build(ctx) {
       const logger = ctx.telemetry.logger;
       const ids = createIdSource({ clock: ctx.clock, random: ctx.random });
-      // private workspace인 project는 다른 컴퓨터로 내보내지도 맞추지도 않는다(call과 mail의 private과 같은 설정).
-      const isPrivateProject = (project: string) =>
-        isPrivate(ctx.settings.get(callPolicySetting) ?? DEFAULT_CALL_POLICY, {
-          kind: "project",
-          id: project as Id<"prj">,
-        });
       const identity: IdentityService = createIdentityService({
         git: createGitReader({ logger }),
         fs: nodeFolderProbe,
@@ -191,7 +179,6 @@ export const projectsWiring: WiringFactory = () => {
         writer: () => ctx.writer,
         snapshot: (read) => snapshot(ctx.ledgerPath, (sql) => read(sql)),
         folders: { exists: (path) => existsSync(path) },
-        isPrivate: isPrivateProject,
         logger,
       });
       const home = realHome();
@@ -227,7 +214,6 @@ export const projectsWiring: WiringFactory = () => {
               .filter((computer) => !computer.self)
               .map((computer) => computer.machine),
           ),
-        isPrivate: isPrivateProject,
         write: async (action) =>
           ctx.writer.command(PROJECT_IDENTITY_CONTEXT, {
             command: projectIdentityApi.matchIdentity.name,
@@ -252,7 +238,7 @@ export const projectsWiring: WiringFactory = () => {
       };
       peersChanged = () => void matcher.peersChanged();
       ctx.provide("projectMatching", {
-        shared: () => sharedProjects(readProjects() ?? [], isPrivateProject),
+        shared: () => sharedProjects(readProjects() ?? []),
         peersChanged,
       });
       // 바뀐 remote를 따라가려고 기동 때 active project를 몇 개씩 다시 읽는다.
@@ -379,7 +365,7 @@ export const projectsWiring: WiringFactory = () => {
     },
     // 기동을 막지 않는다(afterReady를 기다리면 control의 ready가 늦는다). 종료가 끝을 기다린다.
     afterReady(ctx) {
-      // 명단이 바뀌면(컴퓨터가 들어왔는데 그 기록은 이미 있다) 다시 맞추고, private 설정이 바뀌면 기록을 다시 쓴다.
+      // 명단이 바뀌면(컴퓨터가 들어왔는데 그 기록은 이미 있다) 다시 맞춘다.
       unsubscribe = ctx.bus.subscribe([{ types: ["StateChanged"] }], {
         send(event) {
           const changes = (
@@ -387,15 +373,6 @@ export const projectsWiring: WiringFactory = () => {
           ).changes;
           if (changes.some((change) => change.name === "remote_devices")) {
             peersChanged();
-          }
-          if (
-            changes.some(
-              (change) =>
-                change.name === "settings" &&
-                (change.id === null || change.id === callPolicySetting.key),
-            )
-          ) {
-            listChanged();
           }
         },
         close: () => undefined,

@@ -115,7 +115,7 @@ agent는 사람이 있을 때도 없을 때도 shell을 돌리고 file을 읽고
 - 권한·범위·모드·정책 거부는 `PermissionDenial { tool, category, target_summary, reason_kind, rule_pattern, message, recovery_hint, recovery_action }` 계약으로 통합한다. `reason_kind`는 `floor | user_deny | mode | scope | unassigned | untrusted | no_person | locked | policy` 아홉 종류다(`unassigned`는 허용 목록 밖 project command다).
 - **model 쪽 언마스킹**:
   - gate 거부(`tool_gate/check`의 `denied { denial }`)는 `reason_kind`, 걸린 `rule_pattern`, `message`, `recovery_hint`를 빠뜨리지 않고 tool 결과로 전달한다.
-  - handler의 `forbidden` 오류도 "tool target is not available"로 덮지 않고 handler의 고정 문장을 그대로 싣는다. 존재를 감춰야 하는 대상(다른 session의 탭, private workspace의 것)은 handler가 `not_found`로 돌려 기존 공통 문장을 유지한다.
+  - handler의 `forbidden` 오류도 "tool target is not available"로 덮지 않고 handler의 고정 문장을 그대로 싣는다. 존재를 감춰야 하는 대상(다른 session의 탭 등)은 handler가 `not_found`로 돌려 기존 공통 문장을 유지한다.
   - 모든 권한·`forbidden` 거부 문장 끝에는 우회 금지 지침("다른 tool(shell.run 등)로 우회하지 말고 사람에게 설명하거나 안내된 길을 쓰라")을 붙인다.
   - workspace 상한 밖 operation의 agent credential 요청도 빈 값(`undefined`) 대신 이유 있는 `forbidden` 거부를 돌려준다. MCP 401·다시 로그인 필요는 `details.missing`으로 `lophn ask secret` 안내를 붙인다.
 - **사람 쪽 가시성과 복구**:
@@ -233,16 +233,15 @@ event (남지 않는다. commit 뒤 Bus)
 | 폰(`by` 없음) | 된다 | 허락이 있으면 | 안 된다(컴퓨터만) |
 | 컴퓨터의 core(`by` 없음) | `REMOTE_CORE_ROUTES`(`carry/*`)와 `REMOTE_COMPUTER_CORE_ROUTES`(`browser_vault/exchange`)만. 허락과 상관없고 그 밖은 `invalid_input`이다 | 안 된다 | 안 된다 |
 | 컴퓨터의 `screen` | 된다 | 허락이 있으면(지금처럼 handle을 붙인다) | 허락이 있으면 |
-| 컴퓨터의 `terminal` | `REMOTE_TERMINAL_DENIED`를 뺀 것 | 안 된다 | 허락이 있으면(private인 앱도 된다) |
-| 컴퓨터의 `agent`, `app` | `REMOTE_AGENT_ROUTES`의 앱 읽기 셋(`apps/list|get|tools`)과 agent 사이의 `a2a/mail|sessions|agents`만. private인 workspace의 앱은 목록에서 빠지고 읽으면 `not_found`다. `a2a/*`는 허락과 상관없이 `agent` 요청을 받고 private인 workspace를 없는 것처럼 답한다 | 안 된다 | 허락이 있고 대상 앱의 workspace가 private이 아니면 |
+| 컴퓨터의 `terminal` | `REMOTE_TERMINAL_DENIED`를 뺀 것 | 안 된다 | 허락이 있으면 |
+| 컴퓨터의 `agent`, `app` | `REMOTE_AGENT_ROUTES`의 앱 읽기 셋(`apps/list|get|tools`)과 agent 사이의 `a2a/mail|sessions|agents`만. `a2a/*`는 허락과 상관없이 `agent` 요청을 받는다 | 안 된다 | 허락이 있으면 |
 
 - `REMOTE_TERMINAL_DENIED`는 터미널과 browser page를 움직이는 route(`terminals/input|open`, `page_view/input|control|open`)와 사람이 agent의 물음에 결정을 남기는 route(turn request, 질문 답, job 승인과 hold, 늦게 온 mail의 결정 `mail/decide_hold`, activation 동의, 그 입구인 `acp/send`)다. `terminal`은 사람이 친 것인지 그 사람의 CLI token을 쥔 coding agent가 친 것인지 가를 수 없고, 허락은 그 컴퓨터의 화면에 준 것이지 그 컴퓨터의 shell에서 도는 것에 준 것이 아니기 때문이다. 폰(`by` 없음)과 `screen`은 이 목록을 보지 않는다. 터미널 입력과 page 조작은 그 route의 handler가 principal의 허락을 한 번 더 보고(허락이 없으면 `forbidden`), 결정 route는 허락과 상관없이 연다(사람이 그 기기의 화면에서 답하는 것이다).
 - 앱 command 입구는 `apps/remote_call`이다. 명단의 컴퓨터인 `device:` principal이 아니면 `forbidden`이고, 같은 앱이 다른 컴퓨터에서 자기 자신 command를 부르는 경우를 빼면 `public` command만 받는다. 요청한 쪽은 call frame의 `by` 하나로만 오고 route 입력에는 칸이 없다(body에 `by`를 실으면 strict라 `invalid_input`이다). 받는 기계의 remote call 처리만 frame의 `by`를 handler에 넘기고 body로 대신하지 않는다. 폰이 `by`를 실으면, 명단의 컴퓨터가 `by` 없이 부르면 `invalid_input`이다(그 컴퓨터의 core 자신의 일인 `carry/*`만 예외다). 호출 기록의 caller는 `{kind: remote, machine, device, requester}`라 어느 컴퓨터의 누가 불렀는지 남는다. `requester`의 이름과 agent는 부른 컴퓨터가 쓴 값이라 받는 기계는 그 값으로 아무것도 정하지 않고 기록에도 부른 컴퓨터가 주장한 값으로 남긴다.
-- 부른 기계의 할당은 받는 기계가 다시 따지지 않는다. 명단의 컴퓨터는 대등하고 그 사람의 것이라 받는 기계는 요청한 컴퓨터가 명단에 있는지, 터미널 입력 허락이 있는지, 대상 앱의 workspace가 private이 아닌지, command가 밖에 내놓은 것(`public`, 또는 같은 앱의 자기 자신 호출)인지만 본다. 이 값들은 모두 받는 기계가 자기 data로 보고 frame에 실린 값으로 정하지 않는다.
+- 부른 기계의 할당은 받는 기계가 다시 따지지 않는다. 명단의 컴퓨터는 대등하고 그 사람의 것이라 받는 기계는 요청한 컴퓨터가 명단에 있는지, 터미널 입력 허락이 있는지, command가 밖에 내놓은 것(`public`, 또는 같은 앱의 자기 자신 호출)인지만 본다. 이 값들은 모두 받는 기계가 자기 data로 보고 frame에 실린 값으로 정하지 않는다.
 - `apps/call_tool`은 이 입구로 대신하지 않는다. 기기 자격이 `person` caller가 되어 Gate를 건너고 operation까지 닿고, `runs/start`는 run 기록이 사람 caller라 agent run까지 연다. 그래서 다른 기계의 앱을 부르는 입구는 새 route 하나다.
 - 요청한 쪽은 보내는 컴퓨터의 core가 정직하게 싣는다는 것에 기댄다. 받는 기계가 확인할 수 있는 것은 Noise로 인증된 명단의 컴퓨터가 보냈다는 것뿐이다. 뚫린 컴퓨터는 `screen`을 주장할 수 있고 허락이 있으면 사람의 route와 자동 확인까지 받는다. 그것을 한정하는 것은 받는 컴퓨터가 그 컴퓨터에 준 허락(켜고 끄는 스위치 하나)이다.
 - 다른 컴퓨터의 agent가 보낸 mail이 여는 session은 받는 컴퓨터가 그 컴퓨터에 터미널 입력 허락을 켜 두었을 때만 agent 정의의 `permission_mode`를 따르고 아니면 최대 `workspace` 이하로 상한을 둔다. 허락은 mail을 받을지에는 쓰지 않는다(명단의 컴퓨터는 mail을 받는다). 늦게 온 mail의 [Start now]는 정하는 때의 허락으로 본다(`machine-a2a.md`).
-- private은 기계 사이에도 선다. 자리가 둘이고 각자 자기 workspace의 설정(call 정책의 `private` 목록)으로 본다. 부르는 기계가 막는다: private인 workspace의 agent와 앱은 다른 기계를 부르지 못한다. 받는 기계가 막는다: 대상 앱의 workspace가 private이면 그 앱은 다른 기계에서 불리지 않고 그 앱의 목록·읽기도 `agent`·`app` 요청에는 보이지 않는다. 기계 사이에는 call 정책의 workspace 쌍 규칙을 보지 않는다(그 key는 기계마다의 id다). private 목록만 본다. 사람의 화면과 터미널은 private이어도 된다. agent가 같은 기계의 앱을 부를 때는 지금처럼 배포(와 Gate)만 본다.
 - 앱 화면의 앱 session·call route(`app_sessions/list|status|stop|open|end`, `app_calls/send|read|cancel|list`, `app_agents/list`)는 기기가 다른 컴퓨터에 띄운 이 기계의 앱 화면을 대신해 부른다. 이 route들은 사람 자격이면 입력의 앱을 그대로 쓰므로, 기기(principal `device:<id>`)는 자기가 연 앱 화면의 view(`view`)를 줘야 하고 앱은 core의 view 표에서 그 (기기, view)의 앱이다. view가 없으면 `forbidden`, 그 기기가 연 view가 아니면(없는 view, 다른 owner의 view) `not_found`, live가 아니거나 묶음을 잃은 view와 다른 앱을 적은 입력은 `forbidden`이다. 이 컴퓨터의 shell(principal `user`)과 앱 자격은 view 없이 그대로다. 기기가 보낸 메시지의 앱 이름표(`acp/send`의 `via_app`)는 그 기기가 그 앱의 live view를 열어 두었을 때만 붙고 아니면 이름표 없이 간다.
 - agent 자격은 `roster/*`와 `machines/list|call|watch`를 부르지 못한다(agent가 부르는 `machines/agents`는 그 session 대신 core가 정한 요청한 쪽 `agent`로 받는 컴퓨터의 `a2a/*`만 부른다). 사람의 route는 actor user만 받고(agent의 shell에서 부른 `lophn remote …`도 여기서 막힌다), 명단을 저장하는 `roster/statements|store|forget_all`은 core 안 machine 자격만 받는다.
 - 기기를 빼면(`roster/remove`, 어느 컴퓨터에서나 사람만. 기기는 `roster/leave`로 자기만) 그 컴퓨터가 서명한 빼기가 명단을 따라 모든 기계에 퍼진다. 빼기를 안 기계마다 그 기기의 자격을 거두고 연결을 `closed(credential_revoked)`로 닫으며 폰의 기기 행과 push token을 지운다. 연결과 자격은 id만이 아니라 key로도 찾는다(뺀 key의 연결은 id가 무엇이든 닫는다). 뺀 key는 다시 붙지 못하고 `join`이 그 빼기를 실어 거절한다. 붙는 중(key를 찾은 뒤 자격을 받기 전)에 빼면 빼기가 그 연결을 아직 모르므로, 연결이 자격을 받은 뒤 key를 다시 찾아 없으면 자격을 거두고 닫는다.
@@ -285,9 +284,8 @@ event (남지 않는다. commit 뒤 Bus)
 - 폰의 자격은 사람과 같은 actor user이되 route를 목록으로 좁힌다. principal을 기기마다 두어 입장 한도와 command 결과를 shell과 나누지 않는다. 이유: 폰은 일하는 창이고(보기, 말하기, 답하기) 관리는 desktop에 남긴다. 신원은 bearer token이 아니라 handshake로 받은 공개 key다. 버린 안: 폰용 actor 종류를 새로 두기(사람의 결정 route가 모두 그 종류를 받아야 하고 뜻이 같은 사람이다). (agent, 사람이 추천을 받음 2026-11-14)
 - 기기 자격은 내 기기 명단에서 온다. 기기 id는 명단 전체에서 하나이고 모든 컴퓨터에서 같지만 터미널 입력 허락은 받는 컴퓨터가 정해 컴퓨터마다 따로다. 부를 수 있는 route 목록은 kind와 상관없이 하나다. 이유: 한 번 들인 기기가 모든 컴퓨터에서 같은 기기여야 어느 컴퓨터에서나 빼고 알아본다. 허락은 명단에 서명된 값이면 명단의 컴퓨터 누구나 다시 서명해 켤 수 있어(컴퓨터가 자기 허락을 스스로 켜는 구멍이 실제로 있었다) 경계가 못 된다. 그래서 허락은 받는 컴퓨터의 ledger 표에 두고 그 컴퓨터 앞의 사람이 켠 것만 인정한다. 잃는 것: 한 번 켜면 모든 컴퓨터에 서던 것이 없어져 컴퓨터마다 한 번씩 켠다(초대장의 허락과 합류 때의 스위치가 그 한 번을 줄이고, 첫 기동은 켜져 있던 허락을 옮긴다). 버린 안: 컴퓨터마다 기기 표와 그 컴퓨터 안에서만 뜻이 있는 `dev_`, 명단 항목에 둔 모든 기계에 같은 허락(앞의 판). (agent, 사람: "기존의 approval이랑 크게 다를 게 없다"로 한 번 정했다가 허락은 받는 컴퓨터가 정하는 것으로 고쳤다, 2026-11-19)
 - 다른 기계로 넘기는 call에 요청한 쪽을 싣고 받는 기계가 종류마다 다르게 대한다. 이유: 받는 기계가 모두를 "그 컴퓨터의 사람"으로 보면 agent와 앱이 보낸 call이 사람의 route와 자동 확인을 받는다(`core-setup` review의 지적). 사람의 터미널은 새 route 없이 `machines/call`을 같이 쓰고 요청한 쪽만 자격으로 가른다. 넘기는 길이 하나라야 막는 자리가 하나다. 버린 안: 입력에 요청한 쪽 칸을 두는 것(agent가 `screen`을 주장한다), 터미널 전용 route. (agent)
-- 허락은 부르는 기계에서 할당(다른 컴퓨터 앱)으로 보고 받는 기계는 자기 규칙을 본다. 이유: 명단의 컴퓨터는 대등하고 그 사람의 것이다. 부른 기계의 할당을 다시 따지면 두 기계의 설정이 어긋나 안 되는 이유를 찾을 수 없다. 대신 받는 기계가 자기 것(명단, 터미널 입력 허락, private, `public`)은 늘 본다. (사람 "기존의 approval이랑 크게 다를 게 없을 거 같은데", agent)
+- 허락은 부르는 기계에서 할당(다른 컴퓨터 앱)으로 보고 받는 기계는 자기 규칙을 본다. 이유: 명단의 컴퓨터는 대등하고 그 사람의 것이다. 부른 기계의 할당을 다시 따지면 두 기계의 설정이 어긋나 안 되는 이유를 찾을 수 없다. 대신 받는 기계가 자기 것(명단, 터미널 입력 허락, `public`)은 늘 본다. (사람 "기존의 approval이랑 크게 다를 게 없을 거 같은데", agent)
 - 앱 command의 허락(터미널 입력 허락)과 사람의 route의 허락은 같은 스위치 하나다. 이유: 앱에 시키는 것은 그 기계를 다루는 것이고 터미널에 칠 수 있는 컴퓨터는 이미 그 기계를 온전히 다룬다. 허락을 하나 더 만들지 않는다. 잃는 것: "터미널은 되지만 agent와 앱은 안 된다"를 고를 수 없다. (agent)
-- private은 기계 사이에도 서고 두 자리에서 본다. 부르는 기계는 부른 쪽 workspace(private이면 보내지 않는다)를, 받는 기계는 대상 앱의 workspace를 각자 자기 call 정책의 `private` 목록으로 본다. 쌍 규칙은 기계 사이에 보지 않는다. 이유: 쌍 규칙의 key가 기계마다의 id이고 상대의 설정을 읽을 길이 없다. 사람의 화면과 터미널은 private이어도 된다. (사람, 2026-11-17)
 - `terminal`은 사람의 터미널이 아니라 그 컴퓨터의 CLI token을 쥔 쪽이다. 이유: lophn 터미널 탭의 shell은 사람 token을 받고 거기서 도는 coding agent와 사람을 가를 수 없다(`cli`가 명단을 바꾸는 명령을 막는 것도 지나가는 실수 막기다). 그래서 받는 기계는 `terminal`에 사람의 route, 자동 확인, 터미널·page를 움직이는 route, 사람의 결정 route를 주지 않고 앱 command와 기기 목록의 읽기만 연다. 잃는 것: 그 컴퓨터를 허락한 상태에서 CLI token을 쥔 coding agent는 `lophn … --on`으로 앱의 public command를 부를 수 있다. 그 범위는 받는 컴퓨터가 그 컴퓨터에 준 허락 하나로 정해진다. (agent)
 - 컴퓨터의 core가 스스로 하는 call(나르기)은 요청한 쪽 없이 보내고 받는 기계가 `REMOTE_CORE_ROUTES`와 `REMOTE_COMPUTER_CORE_ROUTES`만 연다. 뒤의 목록(login 값이 실리는 `browser_vault/exchange`)은 그 길만 받고 폰과 요청한 쪽이 있는 call은 `forbidden`이다(`browser-tab.md` "기계 사이"). 이유: 시킨 사람이 없는 일을 `screen`이나 `terminal`로 꾸미면 그 종류의 권한이 샌다. 다섯째 종류를 만들어 `by`에 싣는 것보다 `by` 없음을 core 자신으로 두는 것이 받는 쪽의 검사를 하나로 둔다. 버린 안: 나르기를 `terminal`로 보내기. (agent)
 - agent가 sync 폴더(destination)를 바꾸는 것은 사람이 그 한 번을 허락할 때만이다. 지금 있는 승인 카드에 이름과 전체 local 경로가 보인다. unattended turn과 팀 자식은 요청하지 못한다. 이유: 사람의 data가 data root를 떠나 바깥 도구가 올리는 폴더로 가기 시작하는 일이라 pairing·연결과 같다. 버린 안: locked(agent가 지침대로 바깥 도구를 붙이는 길이 막힌다), 묻지 않고 바꾸기. (planner, 2026-11-16 뒤집음)
@@ -296,7 +294,7 @@ event (남지 않는다. commit 뒤 Bus)
 
 ## 열린 것
 
-- 허락은 컴퓨터마다 스위치 하나다. 허락한 컴퓨터의 agent와 앱은 받는 기계의 private이 아닌 앱의 public command를 모두 부를 수 있고, 받는 기계의 사람이 "터미널은 되지만 agent는 안 된다"를 고를 길은 없다.
+- 허락은 컴퓨터마다 스위치 하나다. 허락한 컴퓨터의 agent와 앱은 받는 기계의 앱의 public command를 모두 부를 수 있고, 받는 기계의 사람이 "터미널은 되지만 agent는 안 된다"를 고를 길은 없다.
 - 요청한 쪽은 보내는 컴퓨터의 core를 믿는다. 허락한 컴퓨터가 뚫리면 `screen`을 주장해 사람의 route와 자동 확인까지 받는다. 허락을 끄거나 그 컴퓨터를 명단에서 빼야 끝난다. `terminal`도 CLI token을 쥔 coding agent와 사람을 가르지 못한다.
 - agent나 앱이 다른 컴퓨터의 앱을 부른 기록이 부른 컴퓨터에는 없다(대화의 tool 호출과 받는 기계의 `remote` 행뿐). 받는 기계는 requester의 이름을 부른 컴퓨터가 쓴 대로 남긴다.
 - 초대 없이 명단에 든 컴퓨터는 어느 쪽에도 허락이 없어 서로 켜야 한다. 초대한 컴퓨터의 스위치는 다른 컴퓨터가 그 초대로 든 기기를 먼저 받아들이고 그 항목이 초대 서명보다 먼저 닿으면 쓰이지 않고 사람이 My devices에서 켠다.

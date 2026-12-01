@@ -104,7 +104,6 @@ function harness() {
     flows: {} as never,
     remote: {
       receivedStep: () => Promise.resolve(ok(null)),
-      isPrivate: () => false,
     } as never,
     ids: {} as never,
     logger,

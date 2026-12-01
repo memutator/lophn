@@ -7,7 +7,6 @@
 // - 한쪽에 같은 remote key의 project가 둘 이상이면(나눈 것은 빼고) 그 key는 그쪽과 맞추지 않는다. 어느 쪽인지 모른다.
 // - 사람이 나눈 project는 어느 쪽에서도 맞추지 않는다. 같은 저장소의 나눈 project의 id를 가진 project(그것을 clone했다)도
 //   나눈 것이 된다.
-// - private workspace인 project는 목록에 싣지 않고 맞추지 않는다(private은 기계를 건너서도 지킨다).
 // - project를 자기 옛 id로 돌려보내지 않고, 이 기계의 다른 project가 지금이나 옛 identity로 가진 id로 바꾸지 않는다.
 import {
   SHARED_PROJECT_KEY_MAX,
@@ -33,16 +32,14 @@ const keyOf = (project: MatchProject): string | null =>
     ? project.remote.key
     : null;
 
-// 이 기계가 기계 기록에 싣는 목록. 나눈 것도 싣는다: 받은 쪽이 그 id를 clone한 project를 나눈 것으로 안다. private인
-// project는 싣지 않는다. 기록의 byte 상한은 기록을 쓰는 쪽이 맞춘다(folder export).
+// 이 기계가 기계 기록에 싣는 목록. 나눈 것도 싣는다: 받은 쪽이 그 id를 clone한 project를 나눈 것으로 안다.
+// 기록의 byte 상한은 기록을 쓰는 쪽이 맞춘다(folder export).
 export function sharedProjects(
   projects: readonly MatchProject[],
-  isPrivate: (project: string) => boolean,
 ): SharedProject[] {
   return projects
     .flatMap((project) => {
       const key = keyOf(project);
-      if (isPrivate(project.id)) return [];
       return key === null
         ? []
         : [
@@ -66,14 +63,12 @@ export function matchActions(
     projects: readonly SharedProject[];
   }[],
   roster: ReadonlySet<string>,
-  isPrivate: (project: string) => boolean,
 ): MatchAction[] {
   const peers = records
     .filter((record) => roster.has(record.machine))
     .map((record) => record.projects);
   const candidates = local.filter(
-    (project) =>
-      keyOf(project) !== null && !project.separated && !isPrivate(project.id),
+    (project) => keyOf(project) !== null && !project.separated,
   );
   const localCount = new Map<string, number>();
   for (const project of candidates) {

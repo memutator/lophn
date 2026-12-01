@@ -12,12 +12,10 @@ import {
   agentCards,
 } from "../../../../protocol/lophn-agent/agent-definitions.ts";
 import { LOPHN_AGENT_HANDLE } from "../../../../protocol/lophn-agent/agent-values.ts";
-import { DEFAULT_CALL_POLICY } from "../../../../protocol/lophn-agent/call-policy.ts";
 import type {
   AuthenticatedContext,
   Sql,
 } from "../../../../protocol/server/mod.ts";
-import { callPolicySetting } from "../../../config/setting-declarations.ts";
 import { workspaceDepsOf } from "../../../lophn-agent/workspaces/mod.ts";
 import { projectByIdentity } from "../../../projects/lookups.ts";
 import { loadProject } from "../../../projects/registry/mod.ts";
@@ -83,26 +81,23 @@ export const a2aListsWiring: WiringFactory = () => {
       if (!opened.ok) return opened;
       connection = opened.value;
       const { sql } = opened.value;
-      const policy = () =>
-        ctx.settings.get(callPolicySetting) ?? DEFAULT_CALL_POLICY;
       const lists = createA2aLists({
-        policy,
         computers: () => ctx.machineLinks.computers(),
         resolve: (ref) => ctx.machineLinks.resolve(ref),
         call: (device, call, by) => ctx.machineLinks.call(device, call, by),
         ...a2aListsReads(sql),
-        async cards(workspace, withoutApps) {
+        async cards(workspace) {
           const read = await ctx.runtime.readers.read(
             agentCards,
             A2A_LISTS_CONTEXT,
-            { workspace, without_apps: [...withoutApps] },
+            { workspace },
           );
           return read.ok
             ? ok((read.value as { cards: AgentCard[] }).cards)
             : read;
         },
         sender(session) {
-          const reach = remoteReach(sql, session, policy());
+          const reach = remoteReach(sql, session);
           if (!reach.ok) return reach;
           const { name } = workspaceDepsOf(sql).names.describe(
             reach.value.agent,

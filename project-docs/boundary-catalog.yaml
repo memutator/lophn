@@ -295,7 +295,7 @@ interfaces:
 
   - id: event-stream
     kind: interface
-    description: core가 확정한 event의 stream. 다른 컴퓨터에 내주는 `AppEventPublished`(앱이 선언해 밖에 낸 event, private이 아닌 workspace의 것, 이 컴퓨터가 낸 것만. 명단의 컴퓨터가 core 구독자로 받고 폰과 화면에는 가지 않는다. `REMOTE_COMPUTER_EVENTS`)를 포함한다.
+    description: core가 확정한 event의 stream. 다른 컴퓨터에 내주는 `AppEventPublished`(앱이 선언해 밖에 낸 event, 이 컴퓨터가 낸 것만. 명단의 컴퓨터가 core 구독자로 받고 폰과 화면에는 가지 않는다. `REMOTE_COMPUTER_EVENTS`)를 포함한다.
     interface_type: protocol
     defined_by: protocol
     provided_by:

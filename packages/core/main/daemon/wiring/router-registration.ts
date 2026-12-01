@@ -2,9 +2,7 @@
 // (session 목록, 입력 transport)을 이 file이 끼운다. main thread의 wiring은 router.ts다.
 
 import { err, ok } from "../../../../base/mod.ts";
-import { DEFAULT_CALL_POLICY } from "../../../../protocol/lophn-agent/call-policy.ts";
 import type { Tx } from "../../../../protocol/server/mod.ts";
-import { callPolicyAt } from "../../../config/setting-declarations.ts";
 import { dataRootOf } from "../../../lophn-agent/agents/store.ts";
 import {
   createLophnInputTransport,
@@ -100,11 +98,6 @@ const environment: RouterEnvironment = {
         failed: (tx, call, reason) =>
           remoteStepFailed(tx, call, reason, announce),
         changed: (tx, call) => remoteStepChanged(tx, call, announce),
-      },
-      // writer Worker 안에서 설정 파일을 읽는다. data root는 ledger 파일이 있는 폴더이고, 읽지 못하면 규칙이 없는 기본(모두 허용)이다.
-      callPolicy: () => {
-        const root = dataRootOf(view.sql, undefined);
-        return root.ok ? callPolicyAt(root.value) : DEFAULT_CALL_POLICY;
       },
     };
   },

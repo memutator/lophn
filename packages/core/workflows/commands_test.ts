@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { err, ok } from "../../base/mod.ts";
-import { DEFAULT_CALL_POLICY } from "../../protocol/lophn-agent/call-policy.ts";
 import type { Tx } from "../../protocol/server/mod.ts";
 import type { HandoffPlan, NewTaskRow } from "../../protocol/workflows/mod.ts";
 import { createRouter } from "../router/mod.ts";
@@ -104,7 +103,6 @@ test("a stopped instance is not handed: report with next records the line only a
       self: () => "mch_self",
       steps: {} as never,
       announce: () => {},
-      callPolicy: () => DEFAULT_CALL_POLICY,
       transport: {
         deliver: (_tx, _to, input) => {
           delivered.push(input);
@@ -307,7 +305,6 @@ test("report persists refs/data and same-session retried never opens a new sessi
       self: () => "mch_self",
       steps: {} as never,
       announce: () => {},
-      callPolicy: () => DEFAULT_CALL_POLICY,
       transport: {
         deliver: (_tx, to, input) => {
           delivered.push({ session: to.session, input });

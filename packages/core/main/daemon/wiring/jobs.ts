@@ -38,7 +38,6 @@ import {
   workflowModesSetting,
 } from "../../../approvals/mod.ts";
 import type { Flight } from "../../../apps/calls/intake.ts";
-import { reachCheckerOf } from "../../../events/mod.ts";
 import {
   JOB_HELD_TOPIC,
   JOBS_CHANGED_TOPIC,
@@ -56,11 +55,6 @@ import {
   type Writer,
   withAfterCommit,
 } from "../../../storage/ledger/mod.ts";
-import { callPolicySetting } from "../../../config/setting-declarations.ts";
-import {
-  DEFAULT_CALL_POLICY,
-  isPrivate,
-} from "../../../../protocol/lophn-agent/call-policy.ts";
 import {
   parseDeclaration,
   participantsOf,
@@ -501,27 +495,7 @@ export const jobsWiring: WiringFactory = () => {
         );
         if (done.ok) triggers = done.value.triggers;
       };
-      // 다른 컴퓨터의 event로는 이 기계의 call 정책에서 private인 workspace의 job을 열지 않는다. 감시는 컴퓨터마다라 같은 컴퓨터를 보는 다른 job이 있어도
-      // 그 job이 열리지 않게 event를 낼 때 그 컴퓨터를 때로 가진 job의 workspace 가운데 private인 것을 알린다.
-      const privateWorkspaces = (machine: string): string[] => {
-        const policy =
-          ctx.settings.get(callPolicySetting) ?? DEFAULT_CALL_POLICY;
-        return [
-          ...new Set(
-            triggers.flatMap((one) =>
-              one.machine === machine &&
-              one.workspace !== null &&
-              isPrivate(policy, one.workspace)
-                ? [one.workspace.id]
-                : [],
-            ),
-          ),
-        ];
-      };
       const registry = createFlowEventRegistry({
-        reaches: reachCheckerOf(
-          () => ctx.settings.get(callPolicySetting) ?? DEFAULT_CALL_POLICY,
-        ),
         isDrivenSession: (sessionId) => isDrivenSession(sql, sessionId),
         onListenerError: ({ subscriptionId, instance, event, error }) => {
           ctx.telemetry.logger.warn({
@@ -603,12 +577,7 @@ export const jobsWiring: WiringFactory = () => {
             event: event.event,
             payload: event.payload as JsonValue,
             chain: [...event.chain],
-            ...(event.machine === undefined
-              ? {}
-              : {
-                  machine: event.machine,
-                  skip_workspaces: privateWorkspaces(event.machine),
-                }),
+            ...(event.machine === undefined ? {} : { machine: event.machine }),
             ...(event.remote === true ? { remote: true as const } : {}),
             session:
               session === null

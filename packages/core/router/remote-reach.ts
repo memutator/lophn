@@ -5,10 +5,6 @@ import {
   agentHandleKey,
   LOPHN_AGENT_HANDLE,
 } from "../../protocol/lophn-agent/agent-values.ts";
-import {
-  type CallPolicy,
-  isPrivate,
-} from "../../protocol/lophn-agent/call-policy.ts";
 import type {
   RemoteWorkspace,
   TransferAttachment,
@@ -56,7 +52,6 @@ function directoryOf(sql: ReadSql): Result<SessionDirectory> {
 export function remoteReach(
   sql: ReadSql,
   session: Id<"ses">,
-  policy: CallPolicy,
   sending = false,
 ): Result<{
   workspace: Workspace | null;
@@ -70,12 +65,6 @@ export function remoteReach(
     return err({ code: "not_found", message: "session not found" });
   }
   const { workspace, agent } = target.agent;
-  if (isPrivate(policy, workspace)) {
-    return err({
-      code: "forbidden",
-      message: "a private workspace does not reach another computer",
-    });
-  }
   // 받은 일을 또 다른 기계로 넘기지 않는다. 팀원은 자기를 연 기계의 부모에게 보낸다.
   if (target.opened_by_machine !== null) {
     if (!sending) {

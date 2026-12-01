@@ -35,10 +35,6 @@ import {
 import { publishStateChanged } from "../../../../protocol/events/changes.ts";
 import { jobEventTriggers } from "../../../../protocol/jobs/mod.ts";
 import { agentRead } from "../../../../protocol/lophn-agent/agent-definitions.ts";
-import {
-  DEFAULT_CALL_POLICY,
-  isPrivate,
-} from "../../../../protocol/lophn-agent/call-policy.ts";
 import type { Workspace } from "../../../../protocol/lophn-agent/workspaces.ts";
 import { resolveMachine } from "../../../../protocol/machine/requester.ts";
 import {
@@ -102,7 +98,6 @@ import {
 } from "../../../apps/sync/schema.ts";
 import { type PushDevice } from "../../../attention/mod.ts";
 import { createExpoPushSender } from "../../../attention/push/mod.ts";
-import { callPolicySetting } from "../../../config/setting-declarations.ts";
 import {
   browserShareSetting,
   devicesSetting,
@@ -934,11 +929,6 @@ export function remoteWiring(
     }
     const staticKey = keys.host;
     hostText = remoteKeyText(staticKey.publicKey);
-    const privateApp = (app: string) =>
-      isPrivate(ctx.settings.get(callPolicySetting) ?? DEFAULT_CALL_POLICY, {
-        kind: "app",
-        id: app,
-      });
     host ??= createRemoteHost({
       staticKey,
       machine: () => ({
@@ -988,7 +978,6 @@ export function remoteWiring(
         onThrown: (thrown) => logError(ctx, "handler_threw", thrown),
         granted: (principal) => ctx.terminalInputGrant(principal),
         kind: (principal) => ctx.deviceKind(principal),
-        privateApp,
         async confirm(request) {
           const issued = await ctx.runtime.confirmation({
             action: "issue",
@@ -1005,8 +994,7 @@ export function remoteWiring(
       }),
       admission,
       kind: (principal) => ctx.deviceKind(principal),
-      // 다른 컴퓨터에 내주는 앱 event는 이 기계의 call 정책에서 private이 아닌 앱이 낸 것뿐이다.
-      appEventShared: (event) => sharesAppEvent(event, privateApp),
+      appEventShared: sharesAppEvent,
       deviceGone: (device) =>
         ctx.attention.forgetReporter(devicePrincipal(device)),
       views: ctx.appViews,
@@ -1362,11 +1350,6 @@ export function remoteWiring(
         apps: () => ctx.peek.appMachineSubscriptions?.() ?? [],
         computers: () => links.computers(),
         resolve: (ref) => resolveMachine(ref, links.computers()),
-        isPrivate: (workspace) =>
-          isPrivate(
-            ctx.settings.get(callPolicySetting) ?? DEFAULT_CALL_POLICY,
-            workspace,
-          ),
         watch: (subscriber, machine, conditions) =>
           links.watch(subscriber, machine, conditions),
         warn: (event, fields) =>
@@ -1656,8 +1639,6 @@ export function remoteWiring(
       const appToolsOf = createMachineAppTools({
         links,
         computers: () => links.computers(),
-        policy: () =>
-          ctx.settings.get(callPolicySetting) ?? DEFAULT_CALL_POLICY,
         async assignment(agent) {
           const read = await ctx.runtime.reads.get(key(assignmentGet))!(
             REMOTE_CONTEXT,
@@ -1799,7 +1780,7 @@ export function remoteWiring(
             resignSelf(ctx);
             syncRelays(ctx);
           }
-          if (changesSubscriptions(changes, callPolicySetting.key)) {
+          if (changesSubscriptions(changes)) {
             refreshSubscriptions(ctx);
           }
           if (changes.some((change) => change.name === "carry_files")) {

@@ -1,6 +1,6 @@
 // `handoff/write`: agent가 자기 session의 handoff note를 `computers` 폴더의 자기 하위 폴더에 file 하나로 쓴다. 글은 agent의 것이고
 // program은 사실(이 기계, project의 기계를 건너는 id, 첫 등록 폴더의 branch와 commit, 시각, agent 이름)만 붙인다. session은 부른
-// agent 자격에서 정한다(입력으로 받지 않는다): 다른 session의 note를 쓰지 못한다. private workspace는 note를 남기지 않는다.
+// agent 자격에서 정한다(입력으로 받지 않는다): 다른 session의 note를 쓰지 못한다.
 // 언제 쓸지는 지침이 정한다. program은 쓰라고 하거나 스스로 쓰지 않는다.
 import { mkdir, readdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -12,10 +12,6 @@ import {
   type Result,
 } from "../../../base/mod.ts";
 import type { Id } from "../../../protocol/base/ids.ts";
-import {
-  type CallPolicy,
-  isPrivate,
-} from "../../../protocol/lophn-agent/call-policy.ts";
 import {
   HANDOFF_MAX_AGE_MS,
   HANDOFF_TEXT_MAX_BYTES,
@@ -52,7 +48,6 @@ export type HandoffWriteDeps = {
   session(
     id: Id<"ses">,
   ): { workspace: Workspace | null; agent: string; name: string } | null;
-  policy(): CallPolicy;
   /** 안전화를 끝내지 못하면 null. */
   redact(text: string): string | null;
   head(dir: string): Promise<{ branch: string | null; commit: string | null }>;
@@ -84,9 +79,6 @@ export function handoffWriteHandler(deps: HandoffWriteDeps): MemoryHandler {
         "invalid_input",
         "a handoff note belongs to a project session",
       );
-    }
-    if (isPrivate(deps.policy(), workspace)) {
-      return fail("forbidden", "a private workspace leaves no handoff note");
     }
     const project = loadProject(deps.sql, workspace.id);
     if (!project.ok) return project;
@@ -142,16 +134,14 @@ export function handoffWriteHandler(deps: HandoffWriteDeps): MemoryHandler {
 }
 
 /**
- * 자기 note 가운데 `HANDOFF_MAX_AGE_MS`보다 옛 것, 읽지 못하는 것, 지금 이 기계에서 private이거나 없는 project의 것을 지운다
- * (쓴 뒤 private이 된 project의 note도 다른 기계로 가지 않는다). project는 지금 id나 옛 id로 찾는다(쓴 뒤 컴퓨터끼리 맞추어 id가
- * 바뀌어도 note는 남는다). 나르기가 manifest를 쓰기 전에 부른다.
+ * 자기 note 가운데 `HANDOFF_MAX_AGE_MS`보다 옛 것, 읽지 못하는 것, 지금 이 기계에 없는 project의 것을 지운다.
+ * project는 지금 id나 옛 id로 찾는다(쓴 뒤 컴퓨터끼리 맞추어 id가 바뀌어도 note는 남는다). 나르기가 manifest를 쓰기 전에 부른다.
  */
 export async function pruneHandoffNotes(input: {
   me: Id<"mch">;
   /** `computers` 폴더 경로. */
   root: string;
   sql: ReadSql;
-  policy: CallPolicy;
   nowMs: number;
   random: RandomSource;
 }): Promise<Result<void>> {
@@ -182,8 +172,7 @@ export async function pruneHandoffNotes(input: {
     const keep =
       file?.ok === true &&
       project !== null &&
-      input.nowMs - Date.parse(file.value.written_at) <= HANDOFF_MAX_AGE_MS &&
-      !isPrivate(input.policy, { kind: "project", id: project as Id<"prj"> });
+      input.nowMs - Date.parse(file.value.written_at) <= HANDOFF_MAX_AGE_MS;
     if (keep) continue;
     const removed = await writer.remove(path);
     if (!removed.ok) return removed;

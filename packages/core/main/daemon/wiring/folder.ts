@@ -6,8 +6,8 @@
 //   file은 받는 자리(`folderReplica`)가 route·link·거울에서 받아 그 폴더에 두고, 읽기는 그 폴더를 다른 destination처럼 읽는다.
 // - mail: outbox에 줄이 생기면(`MAIL_QUEUED_TOPIC`) 옮기기가 outbox를 자기 mail 폴더에 싣는다. 읽기 scan이 다른 기계의 mail을
 //   mail 입구에 넘기고, 그 기계가 받았다고 알린 이 기계의 mail을 받은 것으로 적는다.
-// - handoff note: handoff wiring이 자기 notes 폴더에 file을 쓰고 `folderCarry.kick`으로 옮기기를 깨운다. 옮기기는 7일보다 옛 note와
-//   지금 private인 project의 note를 지우고 manifest의 `notes` 칸에 싣는다.
+// - handoff note: handoff wiring이 자기 notes 폴더에 file을 쓰고 `folderCarry.kick`으로 옮기기를 깨운다. 옮기기는 7일보다 옛 note를
+//   지우고 manifest의 `notes` 칸에 싣는다.
 // (앱, destination)·(앱, 출처)마다 한 번에 하나만 돈다. 한 앱이 표마다 다른 destination으로 보내면 내보내기는 destination마다
 // 따로 돌고 따로 물러난다(한 destination이 막혀도 다른 destination은 나간다). 결과가 `more`면 바로 이어 돌고, 실패한 일은 1분부터 두 배씩 1시간까지
 // 물러난다(읽기의 data stream은 import가 stream마다 따로 물러난다). 이 일들은 idle-exit를 막지 않는다.
@@ -105,11 +105,6 @@ import {
   type SyncLog,
   type SyncLogRow,
 } from "../../../apps/sync/log.ts";
-import { callPolicySetting } from "../../../config/setting-declarations.ts";
-import {
-  DEFAULT_CALL_POLICY,
-  isPrivate,
-} from "../../../../protocol/lophn-agent/call-policy.ts";
 import {
   remoteAddressesSetting,
   remoteEnabledSetting,
@@ -455,7 +450,6 @@ export const folderWiring: WiringFactory = () => {
         if (at > now + CLOCK_AHEAD_MAX_MS || now - at > HANDOFF_MAX_AGE_MS) {
           return;
         }
-        // private인 project도 싣는다: 보이는 범위가 가린다.
         const project = projectHoldingIdentity(sql, note.identity);
         ctx.lophnEvents.publish("handoff.received", {
           machine: origin,
@@ -617,20 +611,15 @@ export const folderWiring: WiringFactory = () => {
         syncApps().find((each) => each.app === app);
       const namesOf = (app: LocalApp) =>
         app.destinations.map((each) => each.name);
-      // source·앱 기록·`@me/*` package를 내보내고 따라가는 앱과 그것을 쓰는 destination: `private`이 아닌 활성 앱은 늘
-      // `computers`(다른 컴퓨터에서 바로 들이게 한다)와 표를 보내는 destination 모두, `private`인 앱은 표를 보내는 destination만.
-      const shareApps = (): (LocalApp & { writes_to: string[] })[] => {
-        const policy =
-          ctx.settings.get(callPolicySetting) ?? DEFAULT_CALL_POLICY;
-        return localApps().flatMap((app) => {
-          const sends = namesOf(app);
-          const shared = !isPrivate(policy, { kind: "app", id: app.app });
-          const writes = shared
-            ? [...new Set([COMPUTERS_DESTINATION, ...sends])].sort()
-            : sends;
-          return writes.length === 0 ? [] : [{ ...app, writes_to: writes }];
-        });
-      };
+      // source·앱 기록·`@me/*` package를 내보내고 따라가는 앱과 그것을 쓰는 destination: 활성 앱은 늘
+      // `computers`(다른 컴퓨터에서 바로 들이게 한다)와 표를 보내는 destination 모두에 쓴다.
+      const shareApps = (): (LocalApp & { writes_to: string[] })[] =>
+        localApps().map((app) => ({
+          ...app,
+          writes_to: [
+            ...new Set([COMPUTERS_DESTINATION, ...namesOf(app)]),
+          ].sort(),
+        }));
 
       const dataKey = (app: Id<"app">, destination: string) => ({
         machine: me(),
@@ -1110,7 +1099,6 @@ export const folderWiring: WiringFactory = () => {
           me: me(),
           root: computersRoot,
           sql,
-          policy: ctx.settings.get(callPolicySetting) ?? DEFAULT_CALL_POLICY,
           nowMs: ctx.clock.nowMs(),
           random: ctx.random,
         });
@@ -2399,7 +2387,6 @@ export const folderWiring: WiringFactory = () => {
                       (change.id === null ||
                         change.id === DESTINATIONS_KEY ||
                         change.id === SHARED_FOLDER_KEY ||
-                        change.id === callPolicySetting.key ||
                         change.id === syncAppPoliciesSetting.key),
                   )
                 ) {

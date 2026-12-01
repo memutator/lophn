@@ -13,15 +13,9 @@ import {
   TOOL_NAME,
 } from "../../protocol/apps/declaration/tools.ts";
 import type { EventCondition } from "../../protocol/events/mod.ts";
-import {
-  type CallPolicy,
-  isPrivate,
-} from "../../protocol/lophn-agent/call-policy.ts";
-import {
-  type AgentId,
-  isLophn,
-  type Workspace,
-  workspaceOfLophn,
+import type {
+  AgentId,
+  Workspace,
 } from "../../protocol/lophn-agent/workspaces.ts";
 import {
   type MachineCandidate,
@@ -149,35 +143,21 @@ export function createMachineAppTools(deps: {
   links: Pick<Links, "callDevice">;
   // 명단의 컴퓨터(이 컴퓨터 포함).
   computers(): MachineCandidate[];
-  // 이 기계의 call 정책(private workspace).
-  policy(): CallPolicy;
   // 그 agent의 지금 할당 줄.
   assignment(agent: AgentId): Promise<Result<readonly AssignmentEntry[]>>;
-  // 사람이 보는 agent 이름과 그 정의가 범위를 잡은 workspace(전역 agent는 null).
-  agent(
-    agent: AgentId,
-  ): Promise<{ name: string; workspace: Workspace | null } | null>;
+  // 사람이 보는 agent 이름.
+  agent(agent: AgentId): Promise<{ name: string } | null>;
   // 그 컴퓨터가 이만큼 답하지 않으면 "not reachable now"다(link의 120초를 기다리지 않는다).
   deadlineMs?: number;
 }) {
   const deadline = deps.deadlineMs ?? 5000;
   // 그 agent의 목록을 그 기계에 묻는 일은 session 없는 그 agent로 한다. 닿지 않거나 거절하거나 늦거나 읽을 수 없는 앱은 `view: null`이다.
-  // private workspace의 agent에게는 앱을 비운다: workspace는 입력이 말하는 것, agent 정의가 범위를 잡은 것, lophn agent의 id가
-  // 가리키는 것 가운데 하나라도 private이면 비운다(입력은 숨기는 쪽으로만 쓰인다).
   return async function appToolsOf(input: {
     agent: AgentId;
     workspace: Workspace | null;
   }): Promise<Result<z.infer<typeof machinesAppTools.output>>> {
     const machines = deps.computers();
-    const policy = deps.policy();
     const info = await deps.agent(input.agent);
-    if (
-      isPrivate(policy, input.workspace) ||
-      isPrivate(policy, info?.workspace ?? null) ||
-      (isLophn(input.agent) && isPrivate(policy, workspaceOfLophn(input.agent)))
-    ) {
-      return ok({ machines, apps: [] });
-    }
     const assigned = await deps.assignment(input.agent);
     if (!assigned.ok) return assigned;
     const lines = assigned.value.filter((entry) => entry.machine !== undefined);

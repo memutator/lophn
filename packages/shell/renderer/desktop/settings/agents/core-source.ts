@@ -1,6 +1,6 @@
 // AgentsSettingsSource를 main의 core 통로로 만든다. 응답은 main의 contract client가 route output schema로 이미
 // 검사했다. 아래 모양은 그 schema에서 이 화면이 읽는 field만 옮긴 것이다. credential 값은 이 파일을 지나지 않고
-// 보관 이름과 저장 여부만 묻는다. 화면의 읽기(기본 model, 호출 정책, skill·MCP server 목록)는 useCoreRead로 하고
+// 보관 이름과 저장 여부만 묻는다. 화면의 읽기(기본 model, skill·MCP server 목록)는 useCoreRead로 하고
 // 이 file의 *ViewOf 함수로 푼다.
 //
 // - 전역 기본 model: model-default 바꾸기. 연결 뒤 흐름(connect-host)은 한 번 읽는다.
@@ -9,12 +9,6 @@
 //   다른 컴퓨터의 Settings에서도 그대로 고친다.
 // - [Add server]로 Tools and skills 자리로 옮기는 일도 settings 화면이 감싸 주므로 addServer는 unavailable이다.
 // - 전역 skill 목록: skills/read(project·app 없이 읽으면 내장과 전역 층). 끄고 켜기는 skills_off 설정을 settings/update로 바꾼다.
-import { t } from "@lophn/i18n";
-import {
-  CALL_POLICY_SETTING_KEY,
-  type CallWorkspace,
-  callPolicySchema,
-} from "../../../../../protocol/lophn-agent/call-policy.ts";
 import { modelDefaultChange } from "../../../../../protocol/lophn-agent/models.ts";
 import type { FilesApi } from "../../../../ipc/files.ts";
 import type { FolderPickerApi } from "../../../../ipc/folder-picker.ts";
@@ -41,7 +35,6 @@ import {
   windowLinkOpener,
   windowSecretInputOpener,
 } from "../core-call.ts";
-import { chooseSetting } from "../declared.ts";
 import {
   type AuthStateValue,
   applySetting,
@@ -54,10 +47,6 @@ import {
 } from "../extension-settings.ts";
 import type {
   AgentsSettingsSource,
-  CallPolicyChange,
-  CallPolicySource,
-  CallPolicyView,
-  CallRule,
   ExtensionsView,
   McpRow,
   SourceResult,
@@ -101,73 +90,6 @@ function statusOf(
   return secret !== null && states?.get(secret) === "missing"
     ? "needs-sign-in"
     : "connected";
-}
-
-// 정책의 workspace는 목록의 option 값(`home`, `project:<id>`, `app:<id>`)으로 바꿔 화면에 건넨다.
-const workspaceKey = (workspace: CallWorkspace): string =>
-  workspace.kind === "home" ? "home" : `${workspace.kind}:${workspace.id}`;
-const workspaceOfKey = (key: string): CallWorkspace =>
-  key === "home"
-    ? { kind: "home" }
-    : ({
-        kind: key.slice(0, key.indexOf(":")),
-        id: key.slice(key.indexOf(":") + 1),
-      } as CallWorkspace);
-
-/**
- * 저장된 정책과 보관하지 않은 project·앱 목록으로 화면의 고를 값과 줄을 만든다. 정책 모양이 틀리면
- * null이다.
- */
-export function callPolicyViewOf(
-  stored: unknown,
-  projects: readonly { id: string; title: string }[],
-  apps: readonly { id: string; name: string }[],
-): CallPolicyView | null {
-  const policy = callPolicySchema.safeParse(stored);
-  if (!policy.success) return null;
-  const containers = [
-    ...projects.map((one) => ({
-      value: `project:${one.id}`,
-      label: one.title,
-    })),
-    ...apps.map((one) => ({ value: `app:${one.id}`, label: one.name })),
-  ];
-  return {
-    private: {
-      options: containers,
-      chosen: policy.data.private.map(workspaceKey),
-    },
-    workspaces: {
-      options: [
-        { value: "home", label: t("settings.label.call-home") },
-        ...containers,
-      ],
-      rules: policy.data.workspaces.map((rule) => ({
-        from: workspaceKey(rule.from),
-        to: workspaceKey(rule.to),
-        allow: rule.allow,
-      })),
-    },
-  };
-}
-
-function callPolicySource(core: CoreSource): CallPolicySource {
-  return {
-    write: (next) =>
-      chooseSetting(core, CALL_POLICY_SETTING_KEY, callPolicyValueOf(next)),
-  };
-}
-
-/** 화면이 고친 정책을 설정 값의 모양으로 되돌린다. */
-export function callPolicyValueOf(next: CallPolicyChange): unknown {
-  return {
-    private: next.private.map(workspaceOfKey),
-    workspaces: next.workspaces.map((rule: CallRule) => ({
-      from: workspaceOfKey(rule.from),
-      to: workspaceOfKey(rule.to),
-      allow: rule.allow,
-    })),
-  };
 }
 
 /**
@@ -262,7 +184,6 @@ export function coreAgentsSettingsSource(
 
   return {
     editor,
-    callPolicy: callPolicySource(core),
 
     async readDefaultModel() {
       const model = await readGlobalModel(link);

@@ -7,7 +7,6 @@ import {
   appSdkReviewRecord,
 } from "../../../protocol/apps/sdk-status.ts";
 import type { FollowUpWorkspace } from "../../../protocol/base/mod.ts";
-import { DEFAULT_CALL_POLICY } from "../../../protocol/lophn-agent/call-policy.ts";
 import type { AgentCallRow } from "../../../protocol/lophn-agent/calls.ts";
 import {
   followUpList,
@@ -92,7 +91,6 @@ function world(refuse: boolean) {
   installRouterEnvironment({
     unattendedTurn: () => false,
     deps: () => ({
-      callPolicy: () => DEFAULT_CALL_POLICY,
       announce: () => {},
       directory: {
         find: (session) => {

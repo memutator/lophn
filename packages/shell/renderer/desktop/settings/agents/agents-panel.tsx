@@ -9,7 +9,6 @@ import { DefaultModelField } from "../../../workspace/agents/editor/model-field.
 import type { ModelsView } from "../../../workspace/agents/source.ts";
 import { useCoreRead } from "../../connection/core-read.ts";
 import styles from "./agents.module.css";
-import { CallPolicySection } from "./call-policy-section.tsx";
 import type {
   AgentsSettingsSource,
   InstructionsFile,
@@ -21,7 +20,7 @@ interface AgentsPanelProps {
 }
 
 // Settings › Agents. 모든 project에 적용되는 기본값이다. 위에서 아래로 전역 기본 model 하나, 모든 project의
-// 지침(LOPHN.md), 호출 정책이다. 지침은 이 자리에서 [Edit]으로 고친다. agent별 기본 model은 이 화면에 없고,
+// 지침(LOPHN.md)이다. 지침은 이 자리에서 [Edit]으로 고친다. agent별 기본 model은 이 화면에 없고,
 // lophn은 workspace마다 있어 그 workspace의 Agents 탭에서 고친다. Skills와 MCP server는 Tools and skills에 있다.
 
 /** 지침은 core가 아니라 main file 통로라 열 때 한 번 읽는다. 못 읽으면 빈 칸으로 보인다. */
@@ -149,8 +148,6 @@ export function AgentsPanel({ source }: AgentsPanelProps): ReactNode {
               {t("agents.notice.settings-tools-elsewhere")}
             </p>
           </section>
-
-          <CallPolicySection source={source.callPolicy} />
         </div>
       )}
     </Loading>

@@ -1,13 +1,7 @@
 // 앱 화면이 A2A의 한쪽이 되는 입구(`app_calls.*`, `app_agents.list`)다(view-first: 앱 process에는 이 길이 없다). shell main이 정한 앱으로 Router를 쓰는 writer command(`calls.app-send`,
-// `calls.app-cancel`)를 core 안 machine 자격으로 부른다. 읽기는 같은 ledger를 읽는 main thread 연결로 한다. 앱이 보는 call은 이 앱이
-// 보낸 것과 보이는 session이 받은 것이고, 보이는지는 call 정책(앱 workspace에서 닿을 수 있는 workspace)이 정한다.
+// `calls.app-cancel`)를 core 안 machine 자격으로 부른다. 읽기는 같은 ledger를 읽는 main thread 연결로 한다.
 import { err, ok, type Result } from "../../../../base/mod.ts";
 import { textBlocks } from "../../../../protocol/lophn-agent/content-block.ts";
-import {
-  DEFAULT_CALL_POLICY,
-  type CallPolicy,
-  mayReachWorkspace,
-} from "../../../../protocol/lophn-agent/call-policy.ts";
 import {
   appAgentsList,
   appCallsCancel,
@@ -19,12 +13,8 @@ import {
 import type { AgentCallRow } from "../../../../protocol/lophn-agent/calls.ts";
 import { agentCards } from "../../../../protocol/lophn-agent/agent-definitions.ts";
 import type { AuthenticatedContext } from "../../../../protocol/server/mod.ts";
-import { callPolicySetting } from "../../../config/setting-declarations.ts";
 import { appStatusOf } from "../../../apps/lookups.ts";
-import {
-  loadSession,
-  workspaceOf,
-} from "../../../lophn-agent/session/model.ts";
+import { loadSession } from "../../../lophn-agent/session/model.ts";
 import {
   callsAppCancel,
   callsAppSend,
@@ -62,8 +52,6 @@ export const appCallsWiring: WiringFactory = () => {
       if (!opened.ok) return opened;
       connection = opened.value;
       const { sql } = opened.value;
-      const policy = (): CallPolicy =>
-        ctx.settings.get(callPolicySetting) ?? DEFAULT_CALL_POLICY;
 
       const activeApp = (app: string): Result<void> => {
         const status = appStatusOf(sql, app);
@@ -73,18 +61,8 @@ export const appCallsWiring: WiringFactory = () => {
             ? err({ code: "conflict", message: "the app is archived" })
             : ok(undefined);
       };
-      // 앱이 볼 수 있는 session인가(앱 workspace에서 call로 닿을 수 있는 workspace의 session).
-      const visible = (app: string, session: string): boolean => {
-        const row = loadSession({ sql }, session);
-        return (
-          row !== undefined &&
-          mayReachWorkspace(
-            policy(),
-            { kind: "app", id: app } as never,
-            workspaceOf(row),
-          )
-        );
-      };
+      const sessionExists = (session: string): boolean =>
+        loadSession({ sql }, session) !== undefined;
       const rowOf = (app: string, record: AgentCallRow): AppCallRow => ({
         call: record.call,
         from: record.from,
@@ -167,7 +145,7 @@ export const appCallsWiring: WiringFactory = () => {
           [
             routeKey(appCallsList),
             appHandler((app, input: { session: string; app?: string }) => {
-              if (!visible(app, input.session)) {
+              if (!sessionExists(input.session)) {
                 return err({ code: "not_found", message: "session not found" });
               }
               return ok({

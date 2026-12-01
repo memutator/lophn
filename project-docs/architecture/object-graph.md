@@ -67,7 +67,7 @@ lophn의 object(앱, release, project, session, agent 정의, job, workflow 정�
   | 보관될 때 | 쉰다(pause. 되살리면 이어진다) / 그대로 둔다(keep) |
   | 이름이 바뀔 때 | 따라간다(follow) / agent에게 넘긴다(hand_off) |
 
-- 정책이 비어 있던 줄은 원칙 하나로 정했다: 기록(run, job run, workflow instance, 대화)은 남기고 "지워진 대상"으로 보인다. 설정과 배치처럼 대상 없이는 뜻이 없는 것은 같이 지운다. 앱을 지우면 단축키의 앱 panel key, `sync.app_policies`, 권한 규칙의 앱 tool 줄, `lophn-agent.call_policy`의 앱 줄이 같이 지워진다. workflow를 지우면 `approvals.workflow_modes`의 그 workflow 줄이 지워진다. artifact를 지우면 거기 단 annotation이 지워진다. 앱이 다른 workspace에 연 session은 남는다(그 대화는 그 workspace의 것이다).
+- 정책이 비어 있던 줄은 원칙 하나로 정했다: 기록(run, job run, workflow instance, 대화)은 남기고 "지워진 대상"으로 보인다. 설정과 배치처럼 대상 없이는 뜻이 없는 것은 같이 지운다. 앱을 지우면 단축키의 앱 panel key, `sync.app_policies`, 권한 규칙의 앱 tool 줄이 같이 지워진다. workflow를 지우면 `approvals.workflow_modes`의 그 workflow 줄이 지워진다. artifact를 지우면 거기 단 annotation이 지워진다. 앱이 다른 workspace에 연 session은 남는다(그 대화는 그 workspace의 것이다).
 - memory 항목은 대상 하나에 정책 둘을 참조 둘로 적는다: 그 대상만 가리키는 항목은 같이 지우고(보관이면 싣지 않고 쉰다), 다른 것도 가리키는 항목은 남겨 그 대상을 지운 것으로 싣는다(`architecture/agent-definition.md`의 memory).
 - 보관은 다른 kind의 기록이 앱·project를 따라 쉬는 곳만 선언의 정책이다(job의 대상, session·agent의 workspace 검사). 읽는 쪽은 그래프에 그 object가 active인지, 보관됐는지, 없는지를 묻는다. 앱 module이 보관된 앱의 입력(화면 bind, tray, widget, release 준비)을 거절하는 것은 그 kind의 규칙으로 둔다.
 

@@ -1,16 +1,12 @@
 // Settings › Agents와 Tools and skills의 가짜 통로. core를 부르지 않고 부른 것을 모두 기록한다. model picker는
-// Agents 탭의 fake source(workspace/agents)와 같은 것을 쓴다. 화면이 읽는 기본 model·호출 정책·skill·MCP server는
+// Agents 탭의 fake source(workspace/agents)와 같은 것을 쓴다. 화면이 읽는 기본 model·skill·MCP server는
 // 가짜 core의 답이고 wireframe과 같은 data로 시작한다.
-import { appList } from "../../../../../../protocol/apps/apps.ts";
-import { agentList } from "../../../../../../protocol/lophn-agent/agent-definitions.ts";
-import { CALL_POLICY_SETTING_KEY } from "../../../../../../protocol/lophn-agent/call-policy.ts";
 import {
   type McpTrust,
   mcpAuthState,
 } from "../../../../../../protocol/lophn-agent/mcp-settings.ts";
 import { modelDefaultRead } from "../../../../../../protocol/lophn-agent/models.ts";
 import { skillsRead } from "../../../../../../protocol/lophn-agent/skill-settings.ts";
-import { lophnIdOf } from "../../../../../../protocol/lophn-agent/workspaces.ts";
 import {
   createFakeAgentsSource,
   type FakeAgentsOptions as FakeEditorOptions,
@@ -25,12 +21,7 @@ import {
   MCP_SERVERS,
   type McpServerValue,
 } from "../../extension-settings.ts";
-import {
-  FAKE_PROJECTS,
-  type FakeCore,
-  fakeCore,
-} from "../../testdata/fake-core.ts";
-import { callPolicyValueOf } from "../core-source.ts";
+import { type FakeCore, fakeCore } from "../../testdata/fake-core.ts";
 import type {
   AgentsSettingsSource,
   InstructionsFile,
@@ -39,7 +30,6 @@ import type {
 } from "../settings-source.ts";
 
 type AgentsCall =
-  | readonly ["call-policy"]
   | readonly ["change-model", ModelChoice]
   | readonly ["instructions", string]
   | readonly ["add-skill"]
@@ -54,7 +44,6 @@ type AgentsCall =
   | readonly ["enter-secret", string, string];
 
 type Failing =
-  | "call-policy"
   | "change-model"
   | "instructions"
   | "add-skill"
@@ -104,18 +93,6 @@ const SERVERS: readonly McpServerValue[] = [
   },
 ];
 
-/** 호출 정책이 고르는 agent: workspace마다의 lophn 둘과 사람이 만든 agent 하나. */
-const AGENTS = [
-  { agent: lophnIdOf(null), name: "lophn" },
-  {
-    agent: lophnIdOf({ kind: "project", id: FAKE_PROJECTS[0]!.id }),
-    name: "lophn",
-  },
-  { agent: "agt_images", name: "Image Generator" },
-];
-
-const NO_POLICY = { private: [], workspaces: [] };
-
 export function fakeAgents(options: FakeAgentsOptions = {}) {
   const core = options.core ?? fakeCore();
   let defaultModel: ModelChoice | null = options.noDefaultModel
@@ -135,7 +112,6 @@ export function fakeAgents(options: FakeAgentsOptions = {}) {
   let servers: readonly McpServerValue[] = SERVERS;
   const logins = new Map<string, AuthStateValue>();
   core.set(MCP_SERVERS, servers);
-  core.set(CALL_POLICY_SETTING_KEY, NO_POLICY);
   core.secret("mcp.global.fetch", true);
   core.answers.push(
     fakeAnswer(modelDefaultRead, () => ({
@@ -158,16 +134,6 @@ export function fakeAgents(options: FakeAgentsOptions = {}) {
         reason: logins.get(one.name)?.reason ?? null,
       })),
     })),
-    fakeAnswer(appList, {
-      as_of_seq: "0",
-      next_cursor: null,
-      apps: [],
-    } as never),
-    fakeAnswer(agentList, {
-      as_of_seq: "0",
-      next_cursor: null,
-      agents: AGENTS,
-    } as never),
   );
   const calls: AgentsCall[] = [];
   const failing = options.failing ?? {};
@@ -182,16 +148,6 @@ export function fakeAgents(options: FakeAgentsOptions = {}) {
 
   const source: AgentsSettingsSource = {
     editor: createFakeAgentsSource(options.editor),
-    callPolicy: {
-      write(next) {
-        calls.push(["call-policy"]);
-        const failed = fail("call-policy");
-        if (failed) return Promise.resolve(failed);
-        core.set(CALL_POLICY_SETTING_KEY, callPolicyValueOf(next));
-        core.changed("settings");
-        return Promise.resolve(ok());
-      },
-    },
     readDefaultModel() {
       return Promise.resolve({ ok: true, value: defaultModel });
     },

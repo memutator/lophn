@@ -14,10 +14,6 @@ import {
 } from "../../../protocol/apps/calls/mod.ts";
 import type { Id } from "../../../protocol/base/ids.ts";
 import type { JsonValue } from "../../../protocol/base/json-values.ts";
-import {
-  type CallPolicy,
-  isPrivate,
-} from "../../../protocol/lophn-agent/call-policy.ts";
 import type { AgentId } from "../../../protocol/lophn-agent/workspaces.ts";
 import {
   type MachineCandidate,
@@ -30,8 +26,8 @@ import { type CallGateDeps, callAllowed } from "./gate.ts";
 import type { OutboundCalls } from "./outbound.ts";
 
 // 다른 기계의 앱 command를 부르는 길. 부른 쪽 확인(verifyCaller)과 target 검사만 끝난 호출이 온다(agent와 앱만 온다).
-// 받는 기계의 Gate는 지나지 않았으므로 이 컴퓨터의 Gate가 볼 것을 넘기기 전에 여기서 본다: private, 받은 call의 hop, 할당, `app.call` grant.
-// 받는 기계는 그 기계의 규칙을 따로 본다(명단, 터미널 입력 허락, 대상 앱 workspace의 private, `public` command).
+// 받는 기계의 Gate는 지나지 않았으므로 이 컴퓨터의 Gate가 볼 것을 넘기기 전에 여기서 본다: 받은 call의 hop, 할당, `app.call` grant.
+// 받는 기계는 그 기계의 규칙을 따로 본다(명단, 터미널 입력 허락, `public` command).
 export type RemoteForward = (call: {
   caller: Extract<VerifiedCaller, { kind: "agent" | "app" }>;
   target: { machine: string; app: Id<"app"> };
@@ -69,8 +65,6 @@ export type RemoteForwardDeps = CallGateDeps & {
   // 이 컴퓨터의 agent가 쓰는 다른 컴퓨터 앱 할당(`remote_apps`)이다.
   assignmentOf(agent: AgentId): Result<Assignment>;
   machines(): RemoteMachines;
-  // 이 기계의 call 정책(private workspace). 부른 쪽의 workspace가 private이면 다른 기계를 부르지 못한다.
-  policy(): CallPolicy;
   // 사람이 보는 agent 이름. 받는 기계는 이 값으로 결정하지 않는다.
   agentName(agent: AgentId): string | null;
   // 부른 컴퓨터에 남기는 기록. 받는 컴퓨터가 꺼져 있어도 이 컴퓨터의 agent와 앱이 무엇을 시켰는지 읽는다.
@@ -90,14 +84,6 @@ const LOST: ToolCallOutput = {
 
 export function createRemoteForward(deps: RemoteForwardDeps): RemoteForward {
   return async ({ caller, target, name, input }) => {
-    // private은 기계 사이에도 선다.
-    const workspace =
-      caller.kind === "agent"
-        ? caller.workspace
-        : ({ kind: "app", id: caller.app } as const);
-    if (isPrivate(deps.policy(), workspace)) {
-      return forbidden("a private workspace does not call another computer");
-    }
     // 받은 call을 돌리는 중인 앱이 또 다른 기계를 부르면 권한이 한 hop 넓어진다.
     if (
       (caller.kind === "app" && caller.parent.remote) ||

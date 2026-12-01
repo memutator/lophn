@@ -90,14 +90,13 @@ export function projectByIdentity(
   return row === undefined ? null : String(row["id"]);
 }
 
-// 기계 사이 id(`pri_…`)를 지금이나 옛 id로 가진 이 기계 project의 이름. 없거나 private이면 null이다(private은 이름을 밝히지 않는다).
+// 기계 사이 id(`pri_…`)를 지금이나 옛 id로 가진 이 기계 project의 이름. 없으면 null이다.
 export function projectNameByIdentity(
   sql: ReadSql,
   identity: string,
-  isPrivate: (project: string) => boolean,
 ): string | null {
   const project = projectHoldingIdentity(sql, identity);
-  if (project === null || isPrivate(project)) return null;
+  if (project === null) return null;
   const row = sql.get("select name from projects where id = ?", [project]);
   return row === undefined ? null : String(row["name"]);
 }

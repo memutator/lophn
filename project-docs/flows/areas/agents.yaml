@@ -203,15 +203,11 @@ flows:
     code: [packages/core/lophn-agent/agents/card.ts, packages/core/lophn-agent/agents/reads.ts]
     steps:
       - "agent가 `lophn agent list`로 읽는다(workspace가 없으면 자기 workspace. 이 컴퓨터의 workspace는 id나 {home: true}로 적는다). core 안 machine 자격(앱 화면의 app_agents/list, 다른 컴퓨터에 내주는 a2a/agents)도 같은 route를 읽는다"
-      - "workspace가 null이면 home이다. 그 workspace에서 보이는 agent(전역, 그 workspace의 범위 agent, 그 workspace의 lophn)의 명함을 싣고 틀린 정의 file은 뺀다. without_apps(slug)의 앱은 할당되지 않은 것처럼 차이를 계산한다"
-      - "agent 자격은 자기 workspace가 아닌 workspace가 이 기계의 call 정책에서 private이면 읽지 못하고, 보관한 앱 workspace는 없는 것이다"
+      - "workspace가 null이면 home이다. 그 workspace에서 보이는 agent(전역, 그 workspace의 범위 agent, 그 workspace의 lophn)의 명함을 싣고 틀린 정의 file은 뺀다"
+      - "보관한 앱 workspace는 없는 것이다"
       - "CLI `agent list --on <컴퓨터>`는 이 route가 아니라 machines/agents로 그 컴퓨터의 명함을 읽는다(machines-lists). 그 workspace가 없거나 열리지 않았으면 not_found다"
     outcomes:
       - id: ok
-        observe: [response]
-      - id: private-workspace
-        code: forbidden
-        when: agent가 자기 workspace가 아닌 private workspace를 물었다
         observe: [response]
       - id: workspace-hidden
         code: not_found
@@ -426,7 +422,7 @@ flows:
         observe: [response]
       - id: remote-refused
         code: forbidden
-        when: 다른 컴퓨터의 자리로 보내는데 보낸 session의 workspace가 private이거나 보낸 session이 다른 컴퓨터의 mail로 열렸다(다른 컴퓨터가 연 자식은 자기를 연 컴퓨터로만 보낸다)
+        when: 다른 컴퓨터의 자리로 보내는데 보낸 session이 다른 컴퓨터의 mail로 열렸다(다른 컴퓨터가 연 자식은 자기를 연 컴퓨터로만 보낸다)
         observe: [response]
       - id: harness-off
         code: unavailable
@@ -623,7 +619,7 @@ flows:
     boundary: [router, remote, core-api]
     code: [packages/core/remote/mail-entry.ts, packages/core/main/daemon/wiring/mail.ts, packages/core/router/remote-reach.ts, packages/core/router/router.ts, packages/cli/commands/a2a.ts]
     steps:
-      - 보낸 session이 다른 컴퓨터에 닿아도 되는지 본다(remoteReach, 자격에 session이 없으면 forbidden). private workspace의 session과 다른 컴퓨터의 mail로 열린 session은 컴퓨터 이름을 풀기 전에 forbidden이고, 다른 컴퓨터가 연 자식은 자기를 연 컴퓨터로도 자식을 열지 못한다. 할당은 보지 않는다(명단의 컴퓨터는 mail을 받는다)
+      - 보낸 session이 다른 컴퓨터에 닿아도 되는지 본다(remoteReach, 자격에 session이 없으면 forbidden). 다른 컴퓨터의 mail로 열린 session은 컴퓨터 이름을 풀기 전에 forbidden이고, 다른 컴퓨터가 연 자식은 자기를 연 컴퓨터로도 자식을 열지 못한다. 할당은 보지 않는다(명단의 컴퓨터는 mail을 받는다)
       - 명단의 컴퓨터를 이름, 기계 id, 기기 id로 푼다. 이 컴퓨터이거나 기계 id가 이 기계면 invalid_input, 없으면 not_found, 같은 이름이 여럿이면 invalid_input이다. workspace를 빼면 이 컴퓨터의 spawn처럼 부른 session의 workspace를 기계를 건너는 이름(project는 공유 id pri_, 앱은 app_, home)으로 싣는다
       - 글만(--attach 파일은 업로드해 싣는다), redaction을 거쳐 본문 앞에 고정 글(TEAM_MEMBER_PREAMBLE)을 붙인 뒤 64 KiB 안인지 본다
       - calls/mail-send를 spawn으로 불러 이 컴퓨터의 팀 상한과 깊이로 자식의 자리를 열고 call 행과 outbox mail을 한 tx에 쓴다. 그 컴퓨터가 꺼져 있어도 바로 돌아온다
@@ -639,7 +635,7 @@ flows:
         observe: [response]
       - id: sender-refused
         code: forbidden
-        when: 자격에 session이 없다, 보낸 session의 workspace가 private이다, 보낸 session이 다른 컴퓨터의 mail로 열렸다(그 mail을 보낸 컴퓨터로도 자식은 열지 못한다)
+        when: 자격에 session이 없다, 보낸 session이 다른 컴퓨터의 mail로 열렸다(그 mail을 보낸 컴퓨터로도 자식은 열지 못한다)
         observe: [response]
       - id: not-found
         code: not_found
@@ -681,7 +677,7 @@ flows:
       - 폴더 길(mailInbox)도 같은 적용을 쓴다. origin 기계가 이 컴퓨터가 아닌 명단의 컴퓨터가 아니면 forbidden이다
       - 적용은 calls/mail-apply다. skip은 그 컴퓨터가 이 컴퓨터에서 터미널 입력을 허락받았을 때만 agent 정의를 따른다. 받는 session에 쓰일 글(call·reply 본문은 redaction을 한 번 더, 실패 알림, 취소 알림)은 router wiring의 쓰기 앞 처리기가 이 자격으로 미리 blob으로 준비한다
       - "mail-apply가 not_found·forbidden·invalid_input·conflict로 되돌아가면(agent가 보낸 call mail이 agent 주소로 session을 열려 하는데 spawn도 workflow step도 아니면 invalid_input이다. 보낸 쪽 Router가 이미 막으므로 옛 판이나 깨진 mail이 오는 경우다) calls/mail-refuse로 본 것으로 적고 call mail이면 실패 mail(conflict는 closed, 나머지는 not_found)을 낸 뒤 delivery failed로 답한다. 보낸 쪽이 같은 mail을 끝없이 다시 내지 않게 한다"
-      - 만료(expires_at)가 지난 mail은 돌지 않는다(call mail이면 실패 mail expired, reply·cancel·state는 본 것으로만 적는다). 보낸 시각보다 10분 넘게 늦게 닿은 call mail은 받을 곳이 있으면(agent·workspace가 있고 private이 아니며, session 주소면 그 기계의 mail이 연 열린 session) 돌지 않고 대기 목록에 선다. 받을 곳이 없으면 늦었어도 바로 배달 실패다(mail을 그 줄에 두고 StateChanged(mail_holds)를 낸다. push·toast는 없다. 폴더 길이면 state mail held). 사람이 mail/decide_hold로 정한다. reply·cancel·state는 늦어도 바로 적용하고, 대기 중인 call의 cancel은 session을 열지 않고 그 줄만 닫는다
+      - 만료(expires_at)가 지난 mail은 돌지 않는다(call mail이면 실패 mail expired, reply·cancel·state는 본 것으로만 적는다). 보낸 시각보다 10분 넘게 늦게 닿은 call mail은 받을 곳이 있으면(agent·workspace가 있고, session 주소면 그 기계의 mail이 연 열린 session) 돌지 않고 대기 목록에 선다. 받을 곳이 없으면 늦었어도 바로 배달 실패다(mail을 그 줄에 두고 StateChanged(mail_holds)를 낸다. push·toast는 없다. 폴더 길이면 state mail held). 사람이 mail/decide_hold로 정한다. reply·cancel·state는 늦어도 바로 적용하고, 대기 중인 call의 cancel은 session을 열지 않고 그 줄만 닫는다
       - "not_found는 내지 않는다(보낸 쪽이 옛 판으로 읽는다). 처음 받은 call·reply mail이 받는 session에 들어갔거나(running, reply의 applied) 대기 목록에 섰거나(held) step report로 갔으면 mail.received(보낸 기계, mail, kind, session, 그 session의 workspace)를 낸다. repeated, failed, expired, cancel·state는 내지 않는다"
     outcomes:
       - id: running
@@ -695,7 +691,7 @@ flows:
         when: 만료가 지난 call mail이다(delivery failed, reason expired). session을 열지 않고 실패 mail이 그 기계로 간다
       - id: failed
         observe: [ledger:mail_seen, ledger:mail_outbox, response]
-        when: Router가 배달하지 못했거나(없는 주소, private, 남이 연 session, 닫힘) mail-apply가 오류로 되돌아가 refuse로 적었다. 실패 mail이 그 기계로 간다
+        when: Router가 배달하지 못했거나(없는 주소, 남이 연 session, 닫힘) mail-apply가 오류로 되돌아가 refuse로 적었다. 실패 mail이 그 기계로 간다
       - id: repeated
         observe: [response]
         when: 같은 mail id를 이미 받았다. 지난 결과를 돌려준다
@@ -737,17 +733,17 @@ flows:
     docs: [architecture/remote.md, architecture/agent-call.md]
     steps:
       - "agent가 `lophn agent list --on`, `agent card --on`으로 부른다. 누구를 부를지는 고르지 않는다. 그 컴퓨터에 spawn --on으로 연 session은 이 기계의 session list(a2a/session_list)가 자리(seat)로 싣는다. 컴퓨터를 건너는 session 목록은 따로 없다"
-      - "부른 session이 다른 컴퓨터에 닿아도 되는지 본다(remoteReach): 그 session의 workspace가 private이거나 다른 컴퓨터의 mail이 연 session이면 forbidden이다. 이 검사가 컴퓨터 이름 풀기보다 앞이다"
+      - "부른 session이 다른 컴퓨터에 닿아도 되는지 본다(remoteReach): 다른 컴퓨터의 mail이 연 session이면 forbidden이다. 이 검사가 컴퓨터 이름 풀기보다 앞이다"
       - "machine(이름, `mch_`, `dev_`)으로 명단의 컴퓨터를 고른다. 이 컴퓨터면 invalid_input이다. machines/agents의 workspace는 이 기계의 이름 꼴을 기계를 건너는 꼴로 바꾼다(remoteWorkspaceOf): 없으면 부른 session의 workspace, project는 그 identity(`pri_`는 그대로), 앱은 id, home"
       - "그 컴퓨터에 요청한 쪽 {kind: agent, agent, session, name}으로 a2a/agents를 부르고 5초까지 기다린다"
       - "답을 output schema로 다시 검사하고, 그 컴퓨터의 모든 글 칸은 제어 문자를 빼고 길이(handle·이름 64, 제목·model 이름 256, 설명·diff·notes 1 KB)와 개수(줄 200, 명함마다 diff 50·notes 20)를 줄인다. last_active_at은 시각 꼴일 때만 싣는다. not_found·unavailable 밖의 그 컴퓨터 오류는 `<컴퓨터> refused: <줄인 글>`로 다시 쓰고 details를 싣지 않는다"
     outcomes:
       - id: ok
         observe: ["response"]
-        when: "machines/agents는 found가 false일 수 있다(그 컴퓨터에 그 workspace가 없거나 private)"
+        when: "machines/agents는 found가 false일 수 있다(그 컴퓨터에 그 workspace가 없다)"
       - id: forbidden
         code: forbidden
-        when: "agent session 자격이 아니다, 부른 session의 workspace가 private이다, 다른 컴퓨터의 mail이 연 session이다. 그 컴퓨터를 부르지 않는다"
+        when: "agent session 자격이 아니다, 다른 컴퓨터의 mail이 연 session이다. 그 컴퓨터를 부르지 않는다"
         observe: ["response"]
       - id: not_found
         code: not_found
@@ -785,13 +781,13 @@ flows:
     docs: [architecture/remote.md, architecture/agent-call.md]
     steps:
       - "다른 컴퓨터의 core가 기기 자격(principal device:<id>)으로 부른다. 기기 route 목록과 agent 요청한 쪽 목록에 있다. 명단의 다른 컴퓨터만 받는다: 폰, 명단 밖 기기, 기기가 아닌 자격은 forbidden이다"
-      - "a2a/agents: `pri_`는 이 기계의 project로 풀고 앱 id와 home은 그대로다. 없거나 보관했거나 private이면 셋을 가르지 않고 {found: false, cards: []}다. 아니면 reader의 agents/cards를 machine 자격(machine:a2a-lists)으로 읽는다. 이 기계에서 private인 앱은 without_apps로 넘겨 명함의 차이(할당한 앱의 command·skill과 그 skill의 끄기)에 남지 않게 한다"
+      - "a2a/agents: `pri_`는 이 기계의 project로 풀고 앱 id와 home은 그대로다. 없거나 보관했으면 {found: false, cards: []}다. 아니면 reader의 agents/cards를 machine 자격(machine:a2a-lists)으로 읽는다"
       - "not_found를 내지 않는다(보내는 쪽이 not_found를 옛 판으로 읽는다)"
     outcomes:
       - id: ok
         observe: ["response"]
       - id: workspace-unknown
-        when: "a2a/agents의 workspace가 이 기계에 없거나 보관했거나 private이다. 명함을 읽지 않고 found false로 답한다"
+        when: "a2a/agents의 workspace가 이 기계에 없거나 보관했다. 명함을 읽지 않고 found false로 답한다"
         observe: ["response"]
       - id: forbidden
         code: forbidden
@@ -813,7 +809,7 @@ flows:
     steps:
       - 사람 자격(user)만 받는다. 기기는 모두 읽는다(폰도). 다른 컴퓨터의 agent·앱 요청은 기기 연결의 call 처리가 막는다
       - main thread 연결로 대기 줄을 오래 기다린 것부터 읽는다. 만료가 지난 줄과 보낸 컴퓨터가 지금 명단에 없는 줄은 빼고 준다
-      - 줄마다 보낸 기계, 이 기계 명단의 그 컴퓨터 이름, 쓴 agent, 주소(project 주소면 이 컴퓨터에서 그 id를 지금이나 옛 id로 가진 project의 이름 `project_name`, 없거나 private이면 null), 답 방식, 본문 글의 앞 500자, 보낸·닿은·만료 시각을 준다
+      - 줄마다 보낸 기계, 이 기계 명단의 그 컴퓨터 이름, 쓴 agent, 주소(project 주소면 이 컴퓨터에서 그 id를 지금이나 옛 id로 가진 project의 이름 `project_name`, 없으면 null), 답 방식, 본문 글의 앞 500자, 보낸·닿은·만료 시각을 준다
       - 화면(desktop 대기 목록, 폰 Inbox)은 ready 뒤와 StateChanged(mail_holds)마다 읽어 "Mail from other computers" 묶음의 card로 세운다. 이 route를 모르는 옛 판의 컴퓨터(not_found)는 빈 목록으로 읽고, 다른 실패는 지금 card를 그대로 둔다(job 읽기와 따로다)
     outcomes:
       - id: ok
@@ -1780,16 +1776,16 @@ flows:
     steps:
       - "agent가 `lophn handoff write --body <글>`로 부른다(project workspace의 명령). 언제 쓸지는 지침과 사람이 정하고 program은 쓰라고 하거나 스스로 쓰지 않는다"
       - 자격에 session이 없으면 forbidden이다. session은 입력으로 받지 않으므로 다른 session의 note를 쓰지 못한다
-      - session이 없으면 not_found, workspace가 project가 아니면 invalid_input, 그 project가 이 기계의 call 정책에서 private이면 forbidden이고 file을 쓰지 않는다
+      - session이 없으면 not_found, workspace가 project가 아니면 invalid_input이다
       - project에 기계를 건너는 id가 없으면 invalid_input이다
       - 글은 redaction을 거친 뒤 32 KiB 안이어야 하고, 사실(이 기계, project의 pri_, 첫 등록 폴더의 git branch와 commit을 읽기만 해서, 시각, agent 이름)을 붙인 file이 64 KiB 안이어야 한다
-      - "`computers` 폴더의 `machines/<자기>/notes/<ses>.json`에 temp와 rename으로 쓴다(session마다 하나, 다시 쓰면 바꾼다). 쓴 뒤 나르기를 깨운다: manifest의 notes 칸에 실려 link·폰·같이 보는 폴더로 간다. 나르기는 7일보다 옛 note와 지금 private이거나 없는 project의 note를 지운다"
+      - "`computers` 폴더의 `machines/<자기>/notes/<ses>.json`에 temp와 rename으로 쓴다(session마다 하나, 다시 쓰면 바꾼다). 쓴 뒤 나르기를 깨운다: manifest의 notes 칸에 실려 link·폰·같이 보는 폴더로 간다. 나르기는 7일보다 옛 note와 지금 없는 project의 note를 지운다"
     outcomes:
       - id: written
         observe: [response, "disk:computers/machines/<mch>/notes/<ses>.json"]
       - id: refused
         code: forbidden
-        when: 자격에 session이 없다, session의 project가 private이다. file이 생기지 않는다
+        when: 자격에 session이 없다. file이 생기지 않는다
         observe: [response]
       - id: not-found
         code: not_found
@@ -1818,7 +1814,7 @@ flows:
       - 이 기계의 사람만 부른다(route actor user, 기기 allowlist 밖이라 폰과 다른 컴퓨터는 부르지 못한다)
       - "`computers` 폴더에서 이 기계가 아닌 기계의 `notes/`를 읽는다. 명단의 컴퓨터가 아니면 건너뛰고, 받는 자리가 그 컴퓨터의 지금 key로 검증한 manifest가 그 크기·sha256으로 싣는 file만 읽는다. 사람의 폴더와 이름 붙인 폴더는 읽지 않는다"
       - file은 64 KiB 안에서 note schema로 읽고, 기계와 session이 path와 같고 글이 32 KiB 안이어야 한다. 틀린 file은 file마다 core가 뜬 동안 한 번 log 한 줄(본문 없음)을 남기고 나머지를 계속 읽는다
-      - 쓴 때가 7일보다 옛것이거나 5분 넘게 앞선 것, 그 pri_의 project가 이 기계에 없거나 보관했거나 이 기계에서 private인 것은 내지 않는다. input project가 있으면 그 project만이다
+      - 쓴 때가 7일보다 옛것이거나 5분 넘게 앞선 것, 그 pri_의 project가 이 기계에 없거나 보관한 것은 내지 않는다. input project가 있으면 그 project만이다
       - 글 칸마다 제어 문자를 빼고(글의 줄바꿈과 탭은 둔다) 한 줄 칸(컴퓨터 이름, agent 이름 64자, branch, commit 256자)을 한 줄로 줄인다. 새것부터 돌려준다
     outcomes:
       - id: ok
@@ -1968,10 +1964,6 @@ flows:
       - id: target-not-found
         code: not_found
         when: 앱을 풀지 못했거나 job이 없다, --on의 컴퓨터를 명단에서 찾지 못했다
-        observe: [response]
-      - id: unreachable-app
-        code: forbidden
-        when: 이 session의 workspace가 그 앱에 닿지 못한다(call 정책의 private과 workspace 쌍)
         observe: [response]
       - id: not-agent
         code: forbidden

@@ -449,7 +449,6 @@ test("Gate가 사람의 허락으로 끝낸 앱 호출만 지나가고, 다른 �
     appReached: () => Promise.resolve(ok(false)),
     gateRan: service.gateRan,
     appGrantsOf: () => Promise.resolve(ok([])),
-    isPrivate: () => false,
   };
   const allowed = async (app: string, tool: string, toolCall = TCL) => {
     const result = await callAllowed(

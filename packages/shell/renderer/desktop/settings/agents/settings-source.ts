@@ -33,51 +33,7 @@ export interface ExtensionsView {
   readonly servers: readonly McpRow[];
 }
 
-/** 정책의 한 줄. from·to는 목록의 option 값이다. */
-export interface CallRule {
-  readonly from: string;
-  readonly to: string;
-  readonly allow: boolean;
-}
-
-/** 고를 수 있는 workspace와 그것으로 적힌 줄. */
-export interface CallRuleList {
-  readonly options: readonly {
-    readonly value: string;
-    readonly label: string;
-  }[];
-  readonly rules: readonly CallRule[];
-}
-
-/** private으로 고를 수 있는 workspace(project, 앱)와 고른 것. 값은 workspace 쌍 option과 같은 꼴이다. */
-export interface PrivateWorkspaces {
-  readonly options: readonly {
-    readonly value: string;
-    readonly label: string;
-  }[];
-  readonly chosen: readonly string[];
-}
-
-export interface CallPolicyView {
-  readonly private: PrivateWorkspaces;
-  readonly workspaces: CallRuleList;
-}
-
-/** 쓸 정책 전체. */
-export interface CallPolicyChange {
-  readonly private: readonly string[];
-  readonly workspaces: readonly CallRule[];
-}
-
-/** 정책은 화면이 설정과 project·앱 목록을 useCoreRead로 읽어 만든다. */
-export interface CallPolicySource {
-  /** 정책 전체를 쓴다. 이 화면만 쓰는 값이라 통째로 쓴다. */
-  write(next: CallPolicyChange): Promise<SourceResult<null>>;
-}
-
 export interface AgentsSettingsSource {
-  /** agent가 보내는 call 정책(private과 workspace 쌍). */
-  readonly callPolicy: CallPolicySource;
   /** 전역 기본 model. 아직 고르지 않았으면 null이다. 연결 뒤 흐름이 한 번 읽는다. 화면은 useCoreRead로 읽는다. */
   readDefaultModel(): Promise<SourceResult<ModelChoice | null>>;
   /** 전역 기본 model을 바꾼다. 새 값은 다음 일부터 적용되고 이미 시작한 일은 바뀌지 않는다. */

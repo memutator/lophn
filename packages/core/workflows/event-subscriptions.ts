@@ -7,7 +7,6 @@ import {
 import {
   allowAppEvent,
   allowLophnEvent,
-  type EventReachChecker,
   type EventWorkspace,
 } from "../events/mod.ts";
 
@@ -55,7 +54,6 @@ export type FlowLophnEventInput = {
 };
 
 export type FlowEventRegistryDeps = {
-  reaches: EventReachChecker;
   isDrivenSession?: (sessionId: string) => boolean;
   onListenerError?: (info: {
     subscriptionId: string;
@@ -197,12 +195,9 @@ export function createFlowEventRegistry(
         if (entry.source.kind !== "app") continue;
         if (entry.source.app !== ev.app || entry.event !== ev.event) continue;
         const allowed = allowAppEvent({
-          subscriberWorkspace: { kind: "project", id: entry.project },
-          sourceApp: ev.app,
           appChain: ev.appChain,
           instanceChain: ev.originInstances,
           excludedInstance: entry.instance,
-          reaches: deps.reaches,
         });
         if (!allowed) continue;
         if (
@@ -243,11 +238,9 @@ export function createFlowEventRegistry(
         if (entry.source.kind !== "lophn") continue;
         if (!matchesWorkspace(entry.source.workspace, scope)) continue;
         const allowed = allowLophnEvent({
-          subscriberWorkspace: { kind: "project", id: entry.project },
           event: ev.event,
           payload: ev.payload,
           session: ev.session,
-          reaches: deps.reaches,
           isDrivenSession,
           excludedInstance: entry.instance,
         });

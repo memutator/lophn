@@ -11,7 +11,6 @@ import { createIdSource } from "../../../../base/id.ts";
 import { err, ok } from "../../../../base/mod.ts";
 import { seededRandom } from "../../../../base/random.ts";
 import type { AcpTerminal, CliProcess } from "../../../../protocol/acp/mod.ts";
-import { DEFAULT_CALL_POLICY } from "../../../../protocol/lophn-agent/call-policy.ts";
 import type { AgentCallRow } from "../../../../protocol/lophn-agent/calls.ts";
 import { textBlocks } from "../../../../protocol/lophn-agent/content-block.ts";
 import { lophnIdOf } from "../../../../protocol/lophn-agent/workspaces.ts";
@@ -137,7 +136,6 @@ function router() {
     seen: {} as never,
     self: () => "mch_self",
     steps: {} as never,
-    callPolicy: () => DEFAULT_CALL_POLICY,
     announce: () => {},
     transport: {
       deliver: (_tx, to, input) => {

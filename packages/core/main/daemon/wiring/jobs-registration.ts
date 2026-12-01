@@ -7,11 +7,6 @@ import { join } from "node:path";
 import { err, ok, type Result } from "../../../../base/mod.ts";
 import type { Id } from "../../../../protocol/base/mod.ts";
 import {
-  DEFAULT_CALL_POLICY,
-  isPrivate,
-  mayReachWorkspace,
-} from "../../../../protocol/lophn-agent/call-policy.ts";
-import {
   agentHandleKey,
   CODING_BUILTINS,
   DEFAULT_PERMISSION_MODE,
@@ -31,7 +26,6 @@ import {
 } from "../../../approvals/mod.ts";
 import { loadActiveDeclaration } from "../../../apps/releases/store.ts";
 import { createFileSettingsReader } from "../../../config/mod.ts";
-import { callPolicyAt } from "../../../config/setting-declarations.ts";
 import type {
   JobEventPolicy,
   JobTargets,
@@ -107,7 +101,7 @@ function targetsOf(sql: Query): JobTargets {
   };
 }
 
-// event 때의 판정. writer Worker 안에서 설정 파일(call 정책)을 읽는다(Router와 같다).
+// event 때의 판정.
 function eventPolicyOf(holder: {
   sql: Query;
   port: Tx["port"];
@@ -157,16 +151,6 @@ function eventPolicyOf(holder: {
           [session],
         ) !== undefined
       );
-    },
-    reaches(from, to) {
-      const root = dataRootOf(sql, undefined);
-      const policy = root.ok ? callPolicyAt(root.value) : DEFAULT_CALL_POLICY;
-      return mayReachWorkspace(policy, from as never, to as never);
-    },
-    isPrivate(workspace) {
-      const root = dataRootOf(sql, undefined);
-      const policy = root.ok ? callPolicyAt(root.value) : DEFAULT_CALL_POLICY;
-      return isPrivate(policy, workspace as never);
     },
   };
 }

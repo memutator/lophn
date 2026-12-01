@@ -1359,7 +1359,7 @@ flows:
         observe: [response]
       - id: forbidden
         code: forbidden
-        when: "sender가 앱 view의 main frame이 아니다(app-ipc), 또는 session이 이 앱에 보이지 않는다(없음, private, 터미널 탭), 또는 시야 확인이 not_found·forbidden·unauthorized다"
+        when: "sender가 앱 view의 main frame이 아니다(app-ipc), 또는 session이 없다·터미널 탭이다, 또는 시야 확인이 not_found·forbidden·unauthorized다"
         observe: [response]
       - id: invalid-input
         code: invalid_input

@@ -20,31 +20,13 @@ import {
 
 // 명함의 차이는 그 agent의 정의로 계산한다(lophn이면 그 workspace의 lophn 정의). prompt 원문은 싣지 않는다.
 // 차이는 그 agent 층에 배포받은 앱 skill(`deployed_skills`)로 계산한다: 전역·workspace 층의 배포는 그 agent의 차이가 아니다.
-// `withoutApps`(app id)의 앱은 없는 것처럼 계산한다: 그 앱의 command와 skill, 그 앱 skill의 끄기가 차이에 남지 않는다.
-function cardOf(
-  context: AgentContext,
-  loaded: Loaded,
-  withoutApps: readonly string[] = [],
-): AgentCard {
+function cardOf(context: AgentContext, loaded: Loaded): AgentCard {
   const definition = loaded.definition;
   const runtime = definition?.runtime ?? "lophn";
   const input = definition?.modality?.input ?? [...MODALITIES];
   const output = definition?.modality?.output ?? [...MODALITIES];
-  const deployed = (definition?.deployed_skills ?? []).filter(
-    (one) => !withoutApps.includes(one.app),
-  );
-  const hiddenSkills = new Set(
-    context.lookups
-      .shared(
-        (definition?.deployed_skills ?? []).filter((one) =>
-          withoutApps.includes(one.app),
-        ),
-      )
-      .map((skill) => skill.name),
-  );
-  const off = (definition?.skills_off ?? []).filter(
-    (name) => !hiddenSkills.has(name),
-  );
+  const deployed = definition?.deployed_skills ?? [];
+  const off = definition?.skills_off ?? [];
   // 닿는 배포만 센다(껐다면 받지 않는 skill이다): command도 skill과 같은 규칙으로 닿은 앱의 것만 싣는다.
   const received = receivedDeployments({ agent: deployed, off });
 
@@ -131,7 +113,6 @@ function cardOf(
 export function cardsIn(
   context: AgentContext,
   workspace: Workspace | null,
-  withoutApps: readonly string[] = [],
 ): Result<AgentCard[]> {
   const listed = listAgents(context);
   if (!listed.ok) return listed;
@@ -140,7 +121,7 @@ export function cardsIn(
       .filter(
         (entry) => visibleIn(entry, workspace) && entry.issues.length === 0,
       )
-      .map((entry) => cardOf(context, entry, withoutApps)),
+      .map((entry) => cardOf(context, entry)),
   );
 }
 

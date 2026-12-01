@@ -34,14 +34,6 @@ function intervalMs(value: string): number {
   );
 }
 
-function workspaceOf(
-  job: JobRecord,
-): { kind: "project" | "app"; id: string } | null {
-  return job.creator.workspace === null
-    ? null
-    : { kind: job.creator.workspace.kind, id: job.creator.workspace.id };
-}
-
 // jobs.creator_workspace 칸(`prj_`나 `app_` id, Home은 NULL)을 workspace로 읽는다.
 function workspaceOfColumn(
   column: unknown,
@@ -54,7 +46,7 @@ function workspaceOfColumn(
       };
 }
 
-// event가 한 job을 연다: 건너뛰거나(busy, too_soon) 차례를 queued로 만든다. 걸러 내는 것(session 범위, 자기 run, 앱 사슬)은 조용히 넘긴다.
+// event가 한 job을 연다: 건너뛰거나(busy, too_soon) 차례를 queued로 만든다. 걸러 내는 것(자기 run, 앱 사슬)은 조용히 넘긴다.
 function consider(
   tx: Tx,
   job: JobRecord,
@@ -68,15 +60,13 @@ function consider(
   const trigger = job.trigger!;
   const policy = tx.port(jobEventPolicyPort);
   if (trigger.app === null) {
-    // lophn event: 보이는 범위와 고리 규칙(사람이 연 session, 사람이 시작한 instance, 자기 job 아님)을 flow onEvent와 함께 쓴다.
+    // lophn event: 고리 규칙(사람이 연 session, 사람이 시작한 instance, 자기 job 아님)을 flow onEvent와 함께 쓴다.
     if (!isLophnEvent(event.event)) return "ignored";
     const allowed = allowLophnEvent({
-      subscriberWorkspace: workspaceOf(job),
       event: event.event,
       payload: event.payload,
       session: input.session === null ? null : { id: input.session.id },
       excludedJob: job.id,
-      reaches: (from, to) => policy.reaches(from, to),
       isDrivenSession: (sessionId) =>
         tx.sql.get("SELECT 1 AS found FROM job_runs WHERE session = ?", [
           sessionId,
@@ -84,13 +74,10 @@ function consider(
     });
     if (!allowed) return "ignored";
   } else {
-    // 앱 event: 도달 범위와 같은 앱 tool_run 고리 제외 규칙을 flow onEvent와 함께 쓴다.
+    // 앱 event: 같은 앱 tool_run 고리 제외 규칙을 flow onEvent와 함께 쓴다.
     const allowed = allowAppEvent({
-      subscriberWorkspace: workspaceOf(job),
-      sourceApp: trigger.app,
       appChain: input.chain,
       excludedApp: job.action.kind === "tool_run" ? job.action.app : undefined,
-      reaches: (from, to) => policy.reaches(from, to),
     });
     if (!allowed) return "ignored";
   }
@@ -178,13 +165,6 @@ export function createEventCommands(): {
           if (
             isJobTargetUnavailable(job.value, graph) ||
             isJobModeEscalated(job.value, modes)
-          ) {
-            continue;
-          }
-          const workspace = job.value.creator.workspace?.id;
-          if (
-            workspace !== undefined &&
-            input.skip_workspaces?.includes(workspace) === true
           ) {
             continue;
           }

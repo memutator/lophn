@@ -17,7 +17,6 @@ import {
   createProductRedactor,
 } from "../../base/redaction/mod.ts";
 import type { Id } from "../../protocol/base/mod.ts";
-import { DEFAULT_CALL_POLICY } from "../../protocol/lophn-agent/call-policy.ts";
 import { blocksText } from "../../protocol/lophn-agent/mod.ts";
 import type { Tx } from "../../protocol/server/mod.ts";
 import { createWorkflowFiles } from "../main/daemon/wiring/workflows-files.ts";
@@ -308,7 +307,6 @@ function makeHarness(options?: {
     self: () => "mch_self",
     steps: {} as never,
     announce: () => {},
-    callPolicy: () => DEFAULT_CALL_POLICY,
     transport: {
       deliver: (_tx, to, input) => {
         delivered.push({ session: to.session, input });
@@ -323,7 +321,6 @@ function makeHarness(options?: {
   const remote: WorkflowRemote = {
     computer: () => err({ code: "not_found", message: "none" }),
     workspace: () => err({ code: "not_found", message: "none" }),
-    isPrivate: () => false,
     handOf: () => ok(null),
   };
   const service = createWorkflowService({
@@ -644,7 +641,6 @@ test("StartWorkflow validates inputs (required, when-hidden, callable agent), in
       remote: {
         computer: () => err({ code: "not_found", message: "none" }),
         workspace: () => err({ code: "not_found", message: "none" }),
-        isPrivate: () => false,
         handOf: () => ok(null),
       },
       flows: {
@@ -1175,7 +1171,6 @@ test("SetWorkflowDefaults preserves YAML comments and anchors, validates inputs/
         self: () => "mch_self",
         steps: {} as never,
         announce: () => {},
-        callPolicy: () => DEFAULT_CALL_POLICY,
         transport: {
           deliver: (_tx, to, input) => {
             delivered.push({ session: to.session, input });
@@ -1202,7 +1197,6 @@ test("SetWorkflowDefaults preserves YAML comments and anchors, validates inputs/
         remote: {
           computer: () => err({ code: "not_found", message: "none" }),
           workspace: () => err({ code: "not_found", message: "none" }),
-          isPrivate: () => false,
           handOf: () => ok(null),
         },
         logger,
@@ -1387,7 +1381,6 @@ test("workflow participant_modes precedence, harness exclusion, and sub-workflow
     const remote: WorkflowRemote = {
       computer: () => err({ code: "not_found", message: "no peer" }),
       workspace: () => err({ code: "not_found", message: "no ws" }),
-      isPrivate: () => false,
       handOf: () => ok(null),
     };
 
@@ -1642,7 +1635,6 @@ test("one-off workflows, per-instance start overrides, live edits/override-code,
       remote: {
         computer: () => err({ code: "not_found", message: "no peer" }),
         workspace: () => err({ code: "not_found", message: "no ws" }),
-        isPrivate: () => false,
         handOf: () => ok(null),
       },
       store: {

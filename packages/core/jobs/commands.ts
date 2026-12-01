@@ -165,23 +165,7 @@ function resolveTrigger(
     return ok({ ...base, source: "lophn", app: null });
   }
   if (input.machine !== undefined) {
-    // 다른 컴퓨터의 앱 event. 그 컴퓨터는 writer 앞에서 `mch_`로 풀렸고(wiring), 그 앱은 이 기계에 없을 수 있으므로 앱 id로 받고 이 기계의 선언과
-    // workspace 쌍 규칙은 보지 않는다(없는 event는 돌지 않을 뿐이다). 다만 private인 workspace는 다른 컴퓨터를 부르지도 구독하지도 못하므로
-    // 만들 때 거절한다.
-    if (
-      tx
-        .port(jobEventPolicyPort)
-        .isPrivate(
-          creator.workspace === null
-            ? null
-            : { kind: creator.workspace.kind, id: creator.workspace.id },
-        )
-    ) {
-      return fail(
-        "forbidden",
-        "a private workspace cannot create a job triggered by another computer's event",
-      );
-    }
+    // 다른 컴퓨터의 앱 event. 그 컴퓨터는 writer 앞에서 `mch_`로 풀렸고(wiring), 그 앱은 이 기계에 없을 수 있으므로 앱 id로 받고 이 기계의 선언은 보지 않는다(없는 event는 돌지 않을 뿐이다).
     if (!idSchema("mch").safeParse(input.machine).success) {
       return fail("invalid_input", "machine must be a computer id");
     }
@@ -206,20 +190,6 @@ function resolveTrigger(
     return fail(
       "invalid_input",
       `a job cannot call ${app.value.slug} when ${app.value.slug} publishes the event: events caused by a call to the same app never start the job (use an agent_run or a workflow that calls the app instead)`,
-    );
-  }
-  // 앱 event는 그 앱 workspace가 job의 workspace에서 call 정책으로 닿을 수 있어야 한다(private 앱의 event를 다른 workspace의 job이 듣지 못한다).
-  if (
-    !policy.reaches(
-      creator.workspace === null
-        ? null
-        : { kind: creator.workspace.kind, id: creator.workspace.id },
-      { kind: "app", id: app.value.app },
-    )
-  ) {
-    return fail(
-      "forbidden",
-      `the call policy does not let this workspace reach ${app.value.slug}`,
     );
   }
   if (!policy.declares(app.value.app, input.event)) {

@@ -32,8 +32,6 @@ export type CallGateDeps = {
     command: { tool: string; public: boolean },
   ): Promise<string | null>;
   appGrantsOf(app: Id<"app">): Promise<Result<readonly AppGrant[]>>;
-  // 이 기계의 call 정책에서 그 앱의 workspace가 private인가.
-  isPrivate(app: Id<"app">): boolean;
 };
 
 // 사람 자신의 동작은 이 판정을 거치지 않는다. 묻지 않고 막기만 한다:
@@ -52,18 +50,13 @@ export async function callAllowed(
   deps: CallGateDeps,
 ): Promise<Result<boolean>> {
   if (caller.kind === "program") return ok(true);
-  // 다른 컴퓨터가 넘긴 호출. 명단과 터미널 입력 허락은 입구(`apps/remote_call`)가 본다. 여기서는 이 기계가 내놓은 command만 지나가고
-  // (같은 앱이 다른 컴퓨터에서 자기 자신 command를 부르는 것은 비공개 command도 지나간다),
-  // 요청한 쪽이 agent나 앱이면 그 앱의 workspace가 private이 아니어야 한다. 사람의 화면과 터미널은 private도 부른다.
+  // 다른 컴퓨터가 넘긴 호출. 명단과 터미널 입력 허락은 입구(`apps/remote_call`)가 본다. 여기서는 이 기계가 내놓은 command만 지나간다
+  // (같은 앱이 다른 컴퓨터에서 자기 자신 command를 부르는 것은 비공개 command도 지나간다).
   // 요청한 쪽의 name과 agent 글은 다른 컴퓨터가 쓴 표시값이라 판정에 쓰지 않는다.
   if (caller.kind === "remote") {
     const sameApp =
       caller.requester.kind === "app" && caller.requester.app === target.app;
-    if (!target.public && !sameApp) return ok(false);
-    const { kind } = caller.requester;
-    return ok(
-      !((kind === "agent" || kind === "app") && deps.isPrivate(target.app)),
-    );
+    return ok(target.public || sameApp);
   }
   // 구독은 발행한 앱이 내놓은 event를 받겠다고 선언한 것이다. 사람 허락도 grant도 묻지 않는다(roadmap 정한 것 16).
   if (caller.kind === "event") return ok(true);

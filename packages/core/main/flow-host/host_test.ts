@@ -353,9 +353,7 @@ test("durable flow-host materializes codeSnapshot, routes all v2 wire frames, an
       },
     };
 
-    const flowEvents = createFlowEventRegistry({
-      reaches: () => true,
-    });
+    const flowEvents = createFlowEventRegistry({});
 
     const runs = {
       async start(): Promise<Result<RunRecord>> {

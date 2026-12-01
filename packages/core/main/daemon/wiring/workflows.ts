@@ -6,10 +6,6 @@ import {
 import { type Id, parseActor } from "../../../../protocol/base/mod.ts";
 import { a2aResult } from "../../../../protocol/lophn-agent/call-result.ts";
 import {
-  DEFAULT_CALL_POLICY,
-  isPrivate,
-} from "../../../../protocol/lophn-agent/call-policy.ts";
-import {
   agentCards,
   isCodingBuiltin,
   isHarnessRuntime,
@@ -64,7 +60,6 @@ import {
   defaultModeSetting,
   workflowModesSetting,
 } from "../../../approvals/mod.ts";
-import { callPolicySetting } from "../../../config/setting-declarations.ts";
 import {
   type BodyPrepare,
   prepareBytes,
@@ -841,11 +836,6 @@ export const workflowsWiring: WiringFactory = () => {
           );
           return found.ok ? found.value : found;
         },
-        isPrivate: (project) =>
-          isPrivate(
-            ctx.settings.get(callPolicySetting) ?? DEFAULT_CALL_POLICY,
-            { kind: "project", id: project },
-          ),
         handOf(call) {
           const found = ledgerSnapshot(ctx.ledgerPath, (lookup) =>
             remoteHandOf(lookup.sql, call),
@@ -1109,14 +1099,6 @@ export const workflowsWiring: WiringFactory = () => {
         ): Promise<WorkflowOutcome<WorkflowSoftOutput>> {
           const originProject = input.origin.project as Id<"prj">;
           const originInstance = input.origin.instance as Id<"wfi">;
-          if (remote.isPrivate(originProject)) {
-            return {
-              ok: false,
-              reason: "forbidden",
-              message:
-                "a private workspace does not hand steps to another computer",
-            };
-          }
           const computer = remote.computer(input.on);
           if (!computer.ok) {
             return {

@@ -87,8 +87,8 @@ journeys:
       - {do: "새 판 앱으로 옛 data root를 켠다", screen: home-starting, flow: shell-start:window-opened}
       - {do: "ledger schema step을 먼저 적용한다", flow: ledger-migrate:applied}
       - {do: "data-migrations.json에 없는 data step을 목록 순서대로 돌린다. 끝날 때마다 기록을 쓴다", flow: data-steps-apply:applied}
-      - {do: "전역 lophn의 정의, secret, call 정책, layout 탭을 workspace마다의 lophn으로 나눈다", flow: lophn-split-per-workspace:split}
-      - {do: "call 정책의 옛 places 목록을 workspaces 이름으로 옮긴다", flow: settings-call-policy-workspaces:moved}
+      - {do: "전역 lophn의 정의, secret, layout 탭을 workspace마다의 lophn으로 나눈다", flow: lophn-split-per-workspace:split}
+      - {do: "없앤 lophn-agent.call_policy 설정 key를 settings.json에서 지운다", flow: settings-call-policy-drop:dropped}
       - {do: "다음에 켜면 모든 step이 이미 기록돼 있어 아무것도 쓰지 않는다", flow: data-steps-apply:up-to-date}
 
   - id: data-step-failed

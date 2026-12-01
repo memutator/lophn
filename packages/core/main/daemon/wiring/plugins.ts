@@ -4,7 +4,6 @@ import { createIdSource, err, ok, type Result } from "../../../../base/mod.ts";
 import { appGet, appList } from "../../../../protocol/apps/apps.ts";
 import { appTools } from "../../../../protocol/apps/declaration/read.ts";
 import { publishStateChanged } from "../../../../protocol/events/changes.ts";
-import { DEFAULT_CALL_POLICY } from "../../../../protocol/lophn-agent/call-policy.ts";
 import {
   PLUGIN_SETTINGS_FOLDER,
   PLUGIN_SETTINGS_KEY,
@@ -12,7 +11,6 @@ import {
   PLUGINS_TRUST_KEY,
 } from "../../../../protocol/plugins/mod.ts";
 import type { RequestContext } from "../../../../protocol/server/mod.ts";
-import { callPolicySetting } from "../../../config/setting-declarations.ts";
 import { platformPath } from "../../../install-and-update/mod.ts";
 import { nodeLaunchBackend } from "../../../plugins/backend-launch.ts";
 import { createCopyPort } from "../../../plugins/copies.ts";
@@ -288,8 +286,6 @@ export const pluginsWiring: WiringFactory = () => {
         backends,
         failures,
         delivery: ctx.eventDelivery,
-        policy: () =>
-          ctx.settings.get(callPolicySetting) ?? DEFAULT_CALL_POLICY,
         clock: ctx.clock,
       }).stop;
 

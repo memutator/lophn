@@ -16,7 +16,6 @@ import {
   manualClock,
   seededRandom,
 } from "../../../../base/mod.ts";
-import { CALL_POLICY_SETTING_KEY } from "../../../../protocol/lophn-agent/call-policy.ts";
 import { parseAgentFile } from "../../../lophn-agent/agents/definition-file.ts";
 import { applyMigrations } from "../../../storage/migration/mod.ts";
 import { TEAMS, WIRINGS } from "../assembly.ts";
@@ -176,22 +175,6 @@ test("옛 root를 옮기면 모든 workspace의 lophn이 같은 값을 갖고 �
     await mkdir(join(root, "agents"));
     await writeFile(join(root, "agents", "lophn.md"), LOPHN_MD);
     await writeFile(join(root, "agents", `${AGT}.md`), "---\nname: A\n---\n");
-    await writeFile(
-      join(root, "settings.json"),
-      JSON.stringify({
-        other: 1,
-        [CALL_POLICY_SETTING_KEY]: {
-          private: [],
-          workspaces: [],
-          agents: [
-            { from: "lophn", to: AGT, allow: false },
-            { from: AGT, to: "lophn", allow: false },
-            { from: "lophn", to: "lophn", allow: false },
-          ],
-        },
-      }),
-      { mode: 0o600 },
-    );
     const oauth = (part: string) => `mcp-oauth.lophn.gh.${part}`;
     await writeFile(
       join(root, "secrets.json"),
@@ -280,16 +263,6 @@ test("옛 root를 옮기면 모든 workspace의 lophn이 같은 값을 갖고 �
       assert.equal(parsed.value.mcp_servers?.length, 1);
     }
 
-    const settings = JSON.parse(
-      await readFile(join(root, "settings.json"), "utf8"),
-    );
-    assert.equal(settings.other, 1);
-    // 옛 `agents` key는 schema에서 빠졌고 이 step은 그 key를 그대로 다루는 지난 일이라 schema 없이 읽는다.
-    const policy = settings[CALL_POLICY_SETTING_KEY];
-    // lophn→agt(4) + agt→lophn(4) + lophn→lophn(4x4)
-    assert.equal(policy.agents.length, 24);
-    assert.equal(policy.agents[0]?.from, "lophn_home");
-
     const secrets = JSON.parse(
       await readFile(join(root, "secrets.json"), "utf8"),
     );
@@ -307,7 +280,6 @@ test("옛 root를 옮기면 모든 workspace의 lophn이 같은 값을 갖고 �
 
     // 옛 id가 어디에도 남지 않는다: 이름과 값 어디에도 `lophn` 단독 id가 없다.
     const all = await Promise.all([
-      readFile(join(root, "settings.json"), "utf8"),
       readFile(join(root, "secrets.json"), "utf8"),
       layout(PRJ),
       layout("home"),
@@ -323,11 +295,7 @@ test("옛 root를 옮기면 모든 workspace의 lophn이 같은 값을 갖고 �
     const snapshot = async () =>
       JSON.stringify([
         await files(root, "agents"),
-        ...(await Promise.all(
-          ["settings.json", "secrets.json"].map((name) =>
-            readFile(join(root, name), "utf8"),
-          ),
-        )),
+        await readFile(join(root, "secrets.json"), "utf8"),
         await layout(PRJ),
       ]);
     const once = await snapshot();

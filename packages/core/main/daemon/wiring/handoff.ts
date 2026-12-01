@@ -9,7 +9,6 @@ import {
   decodeRecord,
   encodeRecord,
 } from "../../../../protocol/folder/records.ts";
-import { DEFAULT_CALL_POLICY } from "../../../../protocol/lophn-agent/call-policy.ts";
 import {
   handoffFileSchema,
   handoffList,
@@ -21,7 +20,6 @@ import {
   NOTE_FILE_MAX_BYTES,
   noteFilePath,
 } from "../../../../protocol/remote/carry.ts";
-import { callPolicySetting } from "../../../config/setting-declarations.ts";
 import { createFolderReader, createFolderWriter } from "../../../folder/fs.ts";
 import {
   inboxAttachmentPath,
@@ -57,8 +55,6 @@ export const handoffWiring: WiringFactory = () => {
       const { sql } = opened.value;
       const root = join(ctx.root.path, COMPUTERS_DIR);
       const me = () => ctx.machine.id;
-      const policy = () =>
-        ctx.settings.get(callPolicySetting) ?? DEFAULT_CALL_POLICY;
       const git = createGitReader({ logger: ctx.telemetry.logger });
       const write = handoffWriteHandler({
         me,
@@ -80,7 +76,6 @@ export const handoffWiring: WiringFactory = () => {
             name: workspaces.names.describe(agent).name,
           };
         },
-        policy,
         redact: (text) =>
           createProductRedactor(ctx.peek.knownSecrets)(
             SOURCE,
@@ -105,7 +100,6 @@ export const handoffWiring: WiringFactory = () => {
             ?.computers()
             .find((each) => each.machine === machine && !each.self)?.name ??
           null,
-        policy,
         clock: ctx.clock,
         logged,
         log: (message) =>

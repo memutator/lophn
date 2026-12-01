@@ -22,7 +22,6 @@ import type {
   Tx,
 } from "../../../protocol/server/mod.ts";
 import { messageDirectory, messageRouter } from "../../router/mod.ts";
-import { loadSession, workspaceOf } from "../session/model.ts";
 import { waitPolicyPort } from "./ports.ts";
 import {
   activeWaits,
@@ -46,7 +45,6 @@ const fail = (
 
 function resolveSpec(
   tx: Tx,
-  session: Id<"ses">,
   input: WaitSpecInput,
 ): Result<{ spec: WaitSpec; label: string }> {
   const policy = tx.port(waitPolicyPort);
@@ -99,14 +97,6 @@ function resolveSpec(
       }
       const app = policy.resolveSource(input.source);
       if (!app.ok) return app;
-      const row = loadSession({ sql: tx.sql }, session);
-      const from = row === undefined ? null : workspaceOf(row);
-      if (!policy.reaches(from, app.value.app)) {
-        return fail(
-          "forbidden",
-          `this workspace cannot listen to ${app.value.slug}'s events`,
-        );
-      }
       const spec: WaitSpec = {
         kind: "event",
         app: app.value.app,
@@ -182,7 +172,7 @@ const create: CommandDefinition<typeof waitCreate> = {
         `you already have ${WAIT_MAX_ACTIVE} waits; cancel one first (lophn monitor list)`,
       );
     }
-    const resolved = resolveSpec(tx, session, input.spec);
+    const resolved = resolveSpec(tx, input.spec);
     if (!resolved.ok) return resolved;
     const now = tx.now();
     const due = new Date(

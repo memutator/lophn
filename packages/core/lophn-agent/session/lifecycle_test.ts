@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import { test } from "node:test";
 import { ok } from "../../../base/mod.ts";
-import type { CallPolicy } from "../../../protocol/lophn-agent/call-policy.ts";
 import {
   type SessionInfo,
   sessionInfoSchema,
@@ -16,10 +15,7 @@ import { createSessionLifecycle } from "./lifecycle.ts";
 import { conversationTestSteps } from "./test-steps.ts";
 
 const prj = (suffix: string) => `prj_${"0".repeat(24)}${suffix}`;
-const app = (suffix: string) => `app_${"0".repeat(24)}${suffix}`;
 const OPEN = prj("o1");
-const PRIVATE = prj("p1");
-const ME = app("m1");
 
 function setup() {
   const db = new DatabaseSync(":memory:");
@@ -27,11 +23,7 @@ function setup() {
     "CREATE TABLE sessions (id TEXT, agent TEXT, project TEXT, app TEXT, workspace_kind TEXT, workspace_id TEXT, title TEXT, lifecycle TEXT, forked_from_session TEXT, forked_from_through_seq TEXT, model_selection TEXT, compaction_through_seq TEXT, compaction_summary_call TEXT, skip INTEGER DEFAULT 0, permission_mode TEXT DEFAULT 'workspace', harness TEXT, harness_session TEXT, harness_gui INTEGER DEFAULT 0, called_from_kind TEXT, called_from_id TEXT, spawned_by TEXT, opened_by_app TEXT, opened_by_machine TEXT, runs_on TEXT, workflow_origin TEXT, opener TEXT, worktree_id TEXT, credentials TEXT, harness_account TEXT, created_seq TEXT, state_seq TEXT);" +
       "CREATE TABLE turns (id TEXT, session TEXT, state TEXT, state_seq TEXT, started_at TEXT, finished_at TEXT);",
   );
-  const policy: CallPolicy = {
-    private: [{ kind: "project", id: PRIVATE } as never],
-    workspaces: [],
-  };
-  const emitted: { name: string; info: SessionInfo; sees: boolean }[] = [];
+  const emitted: { name: string; info: SessionInfo }[] = [];
   const interrupted: string[] = [];
   const lifecycle = createSessionLifecycle({
     sql: {
@@ -45,9 +37,7 @@ function setup() {
     waits: () => ({ approval: false, question: false }),
     folders: () => ({ cwd: null, folders: [] }),
     projectFolders: () => [],
-    policy: () => policy,
-    emit: (name, info, audience) =>
-      emitted.push({ name, info, sees: audience(ME) }),
+    emit: (name, info) => emitted.push({ name, info }),
     anySubscriber: () => true,
     publishLophn: () => {},
     interruptTerminal: async (tab) => {
@@ -70,33 +60,9 @@ function setup() {
     handoff: null,
     foreground: true,
   });
-  lifecycle.reportTerminals([
-    report(OPEN, "t-open"),
-    report(PRIVATE, "t-private"),
-  ]);
+  lifecycle.reportTerminals([report(OPEN, "t-open")]);
   return { db, lifecycle, emitted, interrupted };
 }
-
-// 앱은 그 앱 workspace에 사는 agent가 call로 닿을 수 있는 workspace의 session만 본다. private workspace의 session은 목록에도 event에도
-// 없고 멈추기도 없는 session처럼 거절된다.
-test("private workspace의 session은 앱에게 목록·event에 안 보이고 멈추기는 not_found다", async () => {
-  const { lifecycle, emitted, interrupted } = setup();
-  assert.deepStrictEqual(
-    lifecycle.list(ME, {}).map((one) => one.session),
-    ["term:t-open"],
-  );
-  const seenBy = (ref: string) =>
-    emitted.filter((one) => one.info.session === ref).map((one) => one.sees);
-  assert.deepStrictEqual([...new Set(seenBy("term:t-open"))], [true]);
-  assert.deepStrictEqual([...new Set(seenBy("term:t-private"))], [false]);
-  const refused = await lifecycle.stop(ME, "term:t-private");
-  assert.ok(!refused.ok);
-  assert.equal(refused.error.code, "not_found");
-  assert.deepStrictEqual(interrupted, []);
-  const allowed = await lifecycle.stop(ME, "term:t-open");
-  assert.ok(allowed.ok);
-  assert.deepStrictEqual(interrupted, ["t-open"]);
-});
 
 // sessions.workflow_origin이 있으면 SessionInfo.workflow에 그대로 투영하고, 일반·터미널 session은 null이다.
 test("SessionInfo.workflow는 workflow_origin을 투영하고 일반·터미널 session은 null이다", () => {
@@ -141,7 +107,7 @@ test("SessionInfo.workflow는 workflow_origin을 투영하고 일반·터미널 
   );
   insert.run(sesBad, wfProject, wfProject, "bad", 0, "{not-json", "4", "4");
 
-  const byId = new Map(lifecycle.list(ME, {}).map((one) => [one.session, one]));
+  const byId = new Map(lifecycle.list({}).map((one) => [one.session, one]));
   assert.equal(byId.has(sesGui), false);
   assert.deepStrictEqual(byId.get(sesWf)?.workflow, origin);
   assert.equal(byId.get(sesPlain)?.workflow, null);

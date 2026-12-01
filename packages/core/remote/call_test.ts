@@ -24,7 +24,6 @@ import {
 import type { Route } from "../../protocol/base/mod.ts";
 import { settingsUpdate } from "../../protocol/config/file.ts";
 import { agentCreate } from "../../protocol/lophn-agent/agent-definitions.ts";
-import { DEFAULT_CALL_POLICY } from "../../protocol/lophn-agent/call-policy.ts";
 import { inputRequestAnswerSecret } from "../../protocol/lophn-agent/input-request.ts";
 import {
   mcpAuthBegin,
@@ -418,7 +417,6 @@ function setup(
     admission: createAdmission(),
     granted: (principal) => principal !== devicePrincipal(PLAIN),
     kind: () => (options.computer ? "computer" : "phone"),
-    privateApp: () => false,
     async confirm(request) {
       const made = confirmations.issue(request);
       if (!made.ok) return made;
@@ -841,10 +839,9 @@ test("machines/call의 요청한 쪽: 살아 있는 capability만 screen, capabi
   ]);
 });
 
-// agent의 목록을 그 기계에 묻는 일은 session 없는 그 agent로 하고, private workspace의 agent에게는 앱이 없다. workspace는 입력이 말하는 것으로만 정하지
-// 않는다: lophn agent의 id가 가리키는 workspace가 private이면 입력이 다른 workspace를 말해도 비운다.
-test("machines/app_tools는 session 없는 agent로 묻고, 닿지 않는 앱은 view null이며, private workspace의 agent에는 입력이 무엇을 말하든 앱을 비운다", async () => {
-  const PRIVATE_APP = "app_0000000000000000000000000a";
+// agent의 목록을 그 기계에 묻는 일은 session 없는 그 agent로 하고, 닿지 않는 앱은 view null로 돌려준다.
+test("machines/app_tools는 session 없는 agent로 묻고 닿지 않는 앱은 view null이다", async () => {
+  const NOTES_APP = "app_0000000000000000000000000a";
   const computers = [
     {
       machine: `mch_0${"1".repeat(25)}`,
@@ -860,7 +857,7 @@ test("machines/app_tools는 session 없는 agent로 묻고, 닿지 않는 앱은
     },
   ];
   const view = {
-    app: PRIVATE_APP,
+    app: NOTES_APP,
     slug: "notes",
     release: "rel_0000000000000000000000000a",
     declaration_hash: "0".repeat(64),
@@ -885,14 +882,10 @@ test("machines/app_tools는 session 없는 agent로 묻고, 닿지 않는 앱은
       },
     },
     computers: () => computers,
-    policy: () => ({
-      ...DEFAULT_CALL_POLICY,
-      private: [{ kind: "app", id: PRIVATE_APP }],
-    }),
     assignment: async () =>
       ok([
         {
-          app: PRIVATE_APP,
+          app: NOTES_APP,
           machine: computers[0].machine,
           name: "Notes",
           removed_tools: [],
@@ -904,10 +897,7 @@ test("machines/app_tools는 session 없는 agent로 묻고, 닿지 않는 앱은
           removed_tools: [],
         },
       ]),
-    agent: async (agent) =>
-      agent === "agt_0000000000000000000000000a"
-        ? { name: "Ada", workspace: { kind: "app", id: PRIVATE_APP } }
-        : { name: "Ada", workspace: null },
+    agent: async () => ({ name: "Ada" }),
   });
 
   const open = await appTools({ agent: "lophn_home", workspace: null });
@@ -928,30 +918,10 @@ test("machines/app_tools는 session 없는 agent로 묻고, 닿지 않는 앱은
       device: computers[0].device,
       resource: "apps",
       method: "tools",
-      body: { app: PRIVATE_APP },
+      body: { app: NOTES_APP },
       by: { kind: "agent", agent: "lophn_home", session: null, name: "Ada" },
     },
   ]);
-
-  asked.length = 0;
-  for (const [agent, workspace] of [
-    ["lophn_home", { kind: "app", id: PRIVATE_APP }],
-    [`lophn_${PRIVATE_APP}`, null],
-    [
-      `lophn_${PRIVATE_APP}`,
-      { kind: "project", id: "prj_0000000000000000000000000a" },
-    ],
-    // 정의가 private workspace에 범위를 잡은 custom agent는 입력이 다른 workspace를 말해도 비운다.
-    [
-      "agt_0000000000000000000000000a",
-      { kind: "project", id: "prj_0000000000000000000000000a" },
-    ],
-  ] as const) {
-    const hidden = await appTools({ agent, workspace } as never);
-    assert.ok(hidden.ok);
-    assert.deepEqual(hidden.value.apps, []);
-  }
-  assert.deepEqual(asked, []);
 });
 
 // 받는 기계의 apps/remote_call은 보낸 컴퓨터를 기기 id로 이름 풀기에서 찾는다. 명단의 컴퓨터만 찾고(폰은 없다), 이 컴퓨터는 self로 표시되며,
@@ -1054,12 +1024,11 @@ test("machines/app_tools는 다른 컴퓨터의 목록을 다시 걸러 틀린 c
   const appTools = createMachineAppTools({
     links: { callDevice: async () => ok(await answer) },
     computers: () => [mac],
-    policy: () => DEFAULT_CALL_POLICY,
     assignment: async () =>
       ok([
         { app: APP, machine: mac.machine, name: "Notes", removed_tools: [] },
       ]),
-    agent: async () => ({ name: "Ada", workspace: null }),
+    agent: async () => ({ name: "Ada" }),
     deadlineMs: 20,
   });
   const read = await appTools({ agent: "lophn_home", workspace: null });

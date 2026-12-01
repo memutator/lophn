@@ -1,16 +1,9 @@
 import { ok } from "../../../../base/mod.ts";
 import {
-  type CallPolicy,
-  DEFAULT_CALL_POLICY,
-  mayReachWorkspace,
-} from "../../../../protocol/lophn-agent/call-policy.ts";
-import {
   LOPHN_EVENTS,
   type LophnEventName,
   type LophnEvents,
-  lophnEventScope,
 } from "../../../../protocol/events/lophn.ts";
-import { callPolicySetting } from "../../../config/setting-declarations.ts";
 import {
   LOPHN_EVENT_TOPIC,
   withAfterCommit,
@@ -22,8 +15,6 @@ import type { WiringFactory } from "./context.ts";
 export const lophnEventsWiring: WiringFactory = () => ({
   name: "lophn-events",
   build(ctx) {
-    const policy = (): CallPolicy =>
-      ctx.settings.get(callPolicySetting) ?? DEFAULT_CALL_POLICY;
     const warn = (event: string, fields: Record<string, unknown>) =>
       ctx.telemetry.logger.warn({
         component: "lophn-events",
@@ -42,7 +33,6 @@ export const lophnEventsWiring: WiringFactory = () => ({
           warn("lophn_event_invalid", { event });
           return;
         }
-        const scope = lophnEventScope(event, payload);
         void ctx.eventDelivery
           .publish({
             publisher: "lophn",
@@ -52,8 +42,6 @@ export const lophnEventsWiring: WiringFactory = () => ({
             payload,
             chain: [],
             parent: null,
-            audience: (app) =>
-              mayReachWorkspace(policy(), { kind: "app", id: app }, scope),
           })
           .then((published) => {
             if (!published.ok) {

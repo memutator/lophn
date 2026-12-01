@@ -1,16 +1,11 @@
 // agent가 다른 컴퓨터의 agent 명함을 읽는 길이다. 보내는 쪽(`machines/agents`)은 agent session 대신 그 컴퓨터의
-// `a2a/agents`를 부르고, 받는 쪽은 명단의 컴퓨터에게만 답한다. 받는 쪽은 이 기계에서 private인 workspace의
-// 명함을 내주지 않고 그런 workspace가 있는지도 알리지 않는다. 누구를 부를지는 고르지 않는다(지침의 일이다).
+// `a2a/agents`를 부르고, 받는 쪽은 명단의 컴퓨터에게만 답한다. 누구를 부를지는 고르지 않는다(지침의 일이다).
 
 import type { z } from "zod";
 import { err, type LophnError, ok, type Result } from "../../base/mod.ts";
 import type { Id } from "../../protocol/base/ids.ts";
 import { a2aAgents, machinesAgents } from "../../protocol/lophn-agent/a2a.ts";
 import type { AgentCard } from "../../protocol/lophn-agent/agent-definitions.ts";
-import {
-  type CallPolicy,
-  isPrivate,
-} from "../../protocol/lophn-agent/call-policy.ts";
 import { type RemoteWorkspace } from "../../protocol/lophn-agent/calls.ts";
 import type {
   AgentAddress,
@@ -25,8 +20,6 @@ import {
 import type { AuthenticatedContext } from "../../protocol/server/mod.ts";
 
 export type A2aListsDeps = {
-  // 이 기계의 call 정책(private workspace).
-  policy(): CallPolicy;
   // 명단의 컴퓨터(이 컴퓨터 포함)와 그 컴퓨터로 route 하나 넘기기. remote wiring이 늦게 낸다.
   computers(): MachineCandidate[];
   resolve(ref: string): Result<MachineCandidate>;
@@ -46,11 +39,7 @@ export type A2aListsDeps = {
   ): { identity: string; name: string; archived: boolean } | null;
   projectByIdentity(identity: string): string | null;
   app(id: string): { id?: Id<"app">; name: string; archived: boolean } | null;
-  // 명함은 `withoutApps`(app id)의 앱을 싣지 않고 만든다.
-  cards(
-    workspace: Workspace | null,
-    withoutApps: readonly string[],
-  ): Promise<Result<AgentCard[]>>;
+  cards(workspace: Workspace | null): Promise<Result<AgentCard[]>>;
   // 보내는 쪽: 부른 session이 다른 컴퓨터에 닿아도 되는가(`remoteReach`)와 그 agent의 이름.
   sender(
     session: Id<"ses">,
@@ -143,7 +132,7 @@ export function createA2aLists(deps: A2aListsDeps) {
       : ok(found.machine as Id<"mch">);
   }
 
-  // 기계를 건너는 이름을 이 기계의 workspace로 푼다. 없거나 보관했거나 private이면 null이다(셋을 가르지 않는다).
+  // 기계를 건너는 이름을 이 기계의 workspace로 푼다. 없거나 보관했으면 null이다.
   function local(
     name: RemoteWorkspace,
   ): { workspace: Workspace | null } | null {
@@ -159,7 +148,7 @@ export function createA2aLists(deps: A2aListsDeps) {
       if (id === null || project === null || project.archived) return null;
       workspace = { kind: "project", id: id as Id<"prj"> };
     }
-    return isPrivate(deps.policy(), workspace) ? null : { workspace };
+    return { workspace };
   }
 
   async function agents(
@@ -170,12 +159,7 @@ export function createA2aLists(deps: A2aListsDeps) {
     if (!from.ok) return from;
     const found = local(input.workspace);
     if (found === null) return ok({ found: false, cards: [] });
-    // 이 기계에서 private인 앱은 명함의 차이(할당한 앱의 command·skill)에도 이름을 남기지 않는다.
-    const hidden = deps.policy().private.flatMap((one) => {
-      const app = one.kind === "app" ? deps.app(one.id) : null;
-      return one.kind === "app" && app !== null ? [one.id] : [];
-    });
-    const cards = await deps.cards(found.workspace, hidden);
+    const cards = await deps.cards(found.workspace);
     if (!cards.ok) return cards;
     return ok({
       found: true,

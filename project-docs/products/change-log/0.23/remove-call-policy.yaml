@@ -1,0 +1,36 @@
+id: remove-call-policy
+version: 0.23.229
+title: lophn-agent.call_policy와 private workspace 및 workspace 쌍 규칙 전부 제거
+platform_note: none
+modules:
+  - packages/protocol
+  - packages/core/config
+  - packages/core/events
+  - packages/core/apps
+  - packages/core/jobs
+  - packages/core/lophn-agent
+  - packages/core/plugins
+  - packages/core/projects
+  - packages/core/remote
+  - packages/core/router
+  - packages/core/workflows
+  - packages/core/main
+  - packages/shell/renderer
+  - packages/design
+change: |
+  - `packages/protocol/lophn-agent/call-policy.ts`와 `callPolicySetting`(`lophn-agent.call_policy`), `isPrivate`, `mayReachWorkspace` 및
+    관련 private workspace·workspace 쌍 차단 로직을 protocol·core·shell·i18n·문서·flow에서 전부 제거했다.
+  - `packages/protocol/jobs/jobs.ts`의 `skip_workspaces`, `packages/protocol/lophn-agent/agent-definitions.ts`의 `without_apps`,
+    `packages/protocol/projects/identity-api.ts`의 `private` 필드를 함께 제거하고, router·remote·events·apps·lophn-agent·projects·folder·jobs·plugins·workflows·wiring에서
+    모든 call_policy / private 검사를 걷어냈다.
+  - 기존 data root의 `settings.json`에서 없어진 `lophn-agent.call_policy` key만 안전하게 제거하는 멱등 data step(`settings.call-policy-drop`)을 추가하고,
+    이미 기록된 옛 data step id(`settings.call-policy-private`, `settings.call-policy-no-agents`, `settings.call-policy-workspaces`)는 no-op으로 퇴역시켜
+    기존 `~/.lophn` data root 기동 호환을 유지했다.
+  - Settings › Agents의 Calls between workspaces 섹션(`call-policy-section.tsx`), Projects 상세의 private identity 상태, 쓰지 않는 i18n key들을 제거했다.
+why: |
+  `access-simplify` 4단계: 한 사람의 workspace 사이에 중복된 정책 층(`call_policy`, `private`, workspace 쌍 규칙)을 없애고
+  접근 규칙을 관계·배포·허락으로 단순하게 유지하기 위해서다.
+decisions:
+  - text: 퇴역한 call policy data step id 셋은 `data-migrations.json`이 이미 기록한 기존 data root 기동을 막지 않도록 no-op으로 두고, 새 `settings.call-policy-drop` data step으로 `settings.json`의 `lophn-agent.call_policy` key를 제거한다.
+    by: agent
+follow_up: none

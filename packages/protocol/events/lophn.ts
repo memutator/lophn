@@ -533,7 +533,7 @@ export function isLophnEvent(candidate: string): candidate is LophnEventName {
   return Object.hasOwn(LOPHN_EVENTS, candidate);
 }
 
-// to가 reach인 event의 보이는 범위. 구독자(job·wait·flow·앱)의 workspace에서 mayReachWorkspace로 본다.
+// to가 reach인 event의 workspace 범위(flow 구독의 workspace filter 등에서 쓴다).
 // payload는 내기 전에 schema를 지난 값이다.
 export function lophnEventScope(
   event: LophnEventName,

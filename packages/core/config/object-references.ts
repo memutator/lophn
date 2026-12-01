@@ -1,10 +1,8 @@
-import { DEFAULT_CALL_POLICY } from "../../protocol/lophn-agent/call-policy.ts";
 import { appPanelBindingId } from "../../protocol/shell/keybindings.ts";
 import type {
   ObjectDeclarations,
   SettingsReference,
 } from "../object-graph/declare.ts";
-import { callPolicySetting } from "./setting-declarations.ts";
 import {
   appPanelFloatRectsSetting,
   fileViewersSetting,
@@ -17,8 +15,6 @@ import {
 
 // 사람이 쓰는 설정에서 앱을 가리키는 것이다. 없는 앱은 shell이 그릴 때 건너뛰지만, 같은 slug의 새 앱이 배포 설정이나 float 위치를
 // 물려받지 않게 앱을 지울 때 같이 지운다. 설정은 main thread에만 있어 `SettingsReference`로 commit 뒤에 바꾼다.
-const isApp = (workspace: { kind: string; id?: string }, app: string) =>
-  workspace.kind === "app" && workspace.id === app;
 
 function ofApp(
   name: string,
@@ -175,37 +171,6 @@ export const CONFIG_OBJECT_REFERENCES: ObjectDeclarations = {
             value: Object.fromEntries(
               Object.entries(policies).filter(([key]) => key !== app),
             ),
-          },
-        ];
-      },
-    }),
-    ofApp("lophn-agent.call_policy.app", callPolicySetting, {
-      find(settings, app) {
-        const policy = settings.get(callPolicySetting) ?? DEFAULT_CALL_POLICY;
-        return (
-          policy.private.filter((one) => isApp(one, app)).length +
-          policy.workspaces.filter(
-            (rule) => isApp(rule.from, app) || isApp(rule.to, app),
-          ).length
-        );
-      },
-      remove(settings, app) {
-        const policy = settings.get(callPolicySetting) ?? DEFAULT_CALL_POLICY;
-        const private_ = policy.private.filter((one) => !isApp(one, app));
-        const workspaces = policy.workspaces.filter(
-          (rule) => !isApp(rule.from, app) && !isApp(rule.to, app),
-        );
-        if (
-          private_.length === policy.private.length &&
-          workspaces.length === policy.workspaces.length
-        ) {
-          return [];
-        }
-        return [
-          {
-            key: callPolicySetting.key,
-            action: "set",
-            value: { ...policy, private: private_, workspaces },
           },
         ];
       },

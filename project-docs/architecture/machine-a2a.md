@@ -29,7 +29,7 @@
 
 ```
  보내는 컴퓨터 A                                                   받는 컴퓨터 B
- agent ─ a2a/spawn_remote | message(자리) ─▶ 검사(private, mail이 연 session, 컴퓨터, 주소, 글)
+ agent ─ a2a/spawn_remote | message(자리) ─▶ 검사(mail이 연 session, 컴퓨터, 주소, 글)
                               └▶ 한 tx: agent_calls 행(to remote, delivery pending) + mail_outbox 줄
  drain(B마다 한 번에 하나, seq 순) ── link: a2a/mail ──────────────▶ 명단·보낸 기계·받는 기계 확인
  나르기(오프라인은 바로, 연결된 상대는 60초 뒤) ── computers/machines/<A>/mail/<mal>.json ─▶ 받는 자리 → mail 입구(같은 적용)
@@ -60,8 +60,8 @@
 
 ### 보내는 쪽
 
-- `a2a/spawn_remote`(agent만)가 차례로 본다: 부른 session이 있는가, 그 workspace가 이 기계의 call 정책에서 private이면 `forbidden`, 컴퓨터 풀기, 그 session이 다른 컴퓨터의 mail로 열린 session이면 `forbidden`(다른 컴퓨터가 연 팀원은 어디에도 팀원을 열지 못한다), 팀 상한과 깊이(`conflict`), 주소 바꾸기, 글만인가(아니면 `invalid_input` "only text goes to another computer"), redaction(끝나지 않았으면 `unavailable`), 크기. 할당이나 명함은 보지 않는다(명단의 컴퓨터는 mail을 받고 받는 쪽 agent는 그 기계에만 있다). 이미 연 자리로 보내는 `message`는 Router가 닿는 범위(10)를 거친 뒤 같은 mail 길로 낸다(private과 mail이 연 session의 검사는 같고 주소는 자리의 session id다). 닿는 범위는 기계를 건너지 않는다: 이 컴퓨터가 쥔 자리의 관계로만 본다.
-- 쓰는 command는 같은 tx에서 private과 mail이 연 session(연 기계로만)을 한 번 더 보고, dedup(보낸 session + tool call id)이 있으면 처음 결과를 돌려준다. 아니면 `agent_calls` 행(`to: {kind: remote, machine, computer, address}`, `delivery: pending`, 받는 session 없음)과 outbox 줄을 같이 쓰고 `{call, state: accepted}`를 바로 돌려준다. link를 기다리지 않는다.
+- `a2a/spawn_remote`(agent만)가 차례로 본다: 부른 session이 있는가, 컴퓨터 풀기, 그 session이 다른 컴퓨터의 mail로 열린 session이면 `forbidden`(다른 컴퓨터가 연 팀원은 어디에도 팀원을 열지 못한다), 팀 상한과 깊이(`conflict`), 주소 바꾸기, 글만인가(아니면 `invalid_input` "only text goes to another computer"), redaction(끝나지 않았으면 `unavailable`), 크기. 할당이나 명함은 보지 않는다(명단의 컴퓨터는 mail을 받고 받는 쪽 agent는 그 기계에만 있다). 이미 연 자리로 보내는 `message`는 Router가 닿는 범위(10)를 거친 뒤 같은 mail 길로 낸다(mail이 연 session의 검사는 같고 주소는 자리의 session id다). 닿는 범위는 기계를 건너지 않는다: 이 컴퓨터가 쥔 자리의 관계로만 본다.
+- 쓰는 command는 같은 tx에서 mail이 연 session(연 기계로만)을 한 번 더 보고, dedup(보낸 session + tool call id)이 있으면 처음 결과를 돌려준다. 아니면 `agent_calls` 행(`to: {kind: remote, machine, computer, address}`, `delivery: pending`, 받는 session 없음)과 outbox 줄을 같이 쓰고 `{call, state: accepted}`를 바로 돌려준다. link를 기다리지 않는다.
 - 행은 있고 이 기계의 queue에는 없다(앱이 보낸 call과 같다). 켤 때 정산은 이 행을 잃은 call로 닫지 않는다.
 - 결과와 취소도 mail이다. 다른 컴퓨터가 보낸 call을 받은 session의 turn이 끝나면(`agent-call.md` 26) 이 기계가 reply mail을 그 기계의 outbox에 넣고 그 call의 행을 done으로 닫는다(자식의 ask에 부모가 `ask answer`로 답할 때도 같다). 다른 컴퓨터로 가는 결과도 글만이다. 보낸 call을 취소하면 행을 닫고, 아직 내지 않은 call mail을 지우고, cancel mail을 낸다(drain이 이미 읽었을 수 있다. 기계마다 seq 순이라 cancel은 call 뒤에 닿는다).
 
@@ -82,7 +82,7 @@
 
 - 입구 `a2a/mail`은 명단의 컴퓨터인 기기(principal `device:<id>`, kind computer)만 받고, 요청한 쪽이 `agent`여야 한다. 폰, 모르는 기기, 다른 요청한 쪽은 `forbidden`이다. mail의 `from.machine`이 그 기기의 기계이고 `to_machine`이 이 기계여야 한다(이 기계 자신이 보낸 것은 받지 않는다). 폴더 길도 같은 입구로 들어오고 실어 온 하위 폴더의 기계가 지금 명단의 다른 컴퓨터여야 한다.
 - 터미널 입력 허락은 받을지가 아니라 skip을 따를지에만 쓴다: mail이 여는 session은 받는 컴퓨터가 보낸 컴퓨터에 그 허락을 켜 두었을 때만 agent 정의의 skip을 따르고, 아니면 묻는 session이다.
-- 적용은 tx 하나다: `mail_seen`에 (보낸 기계, mail id)를 적고 처음이 아니면 지난 결과를 돌려준다. 그다음 call mail은 만료면 실패(`expired`), 같은 call id가 이미 있으면 실패(`not_found`), 보낸 기계의 cancel이 먼저 닿았으면 실패(`closed`), 늦었으면 대기(아래), 아니면 이 기계의 Router로 같은 call id를 쓰는 call이다. 보낸 쪽은 `{kind: remote, machine, computer, agent, session, name}`이고 `computer`는 받은 때 이 기계 명단의 그 컴퓨터 이름으로 얼린다. 닿는 범위와 명함 검사는 하지 않는다(부른 agent가 `agent card --on`으로 이미 읽었다). 보낸 session이 이 기계가 그 기계에 연 팀원의 열린 자리면 그 자리가 보낸 것처럼 둘 다 거친다. 이미 닫은 자리의 session이 보낸 mail이면 돌리지 않고(call이면 `closed` 실패) 그 기계에 cancel(`end`)을 다시 낸다. 받는 workspace가 이 기계에서 private이면 없는 workspace와 같다. 배달하지 못하면 실패 행과 실패 reply mail이다.
+- 적용은 tx 하나다: `mail_seen`에 (보낸 기계, mail id)를 적고 처음이 아니면 지난 결과를 돌려준다. 그다음 call mail은 만료면 실패(`expired`), 같은 call id가 이미 있으면 실패(`not_found`), 보낸 기계의 cancel이 먼저 닿았으면 실패(`closed`), 늦었으면 대기(아래), 아니면 이 기계의 Router로 같은 call id를 쓰는 call이다. 보낸 쪽은 `{kind: remote, machine, computer, agent, session, name}`이고 `computer`는 받은 때 이 기계 명단의 그 컴퓨터 이름으로 얼린다. 닿는 범위와 명함 검사는 하지 않는다(부른 agent가 `agent card --on`으로 이미 읽었다). 보낸 session이 이 기계가 그 기계에 연 팀원의 열린 자리면 그 자리가 보낸 것처럼 둘 다 거친다. 이미 닫은 자리의 session이 보낸 mail이면 돌리지 않고(call이면 `closed` 실패) 그 기계에 cancel(`end`)을 다시 낸다. 배달하지 못하면 실패 행과 실패 reply mail이다.
 - mail이 연 session에는 `sessions.opened_by_machine`(보낸 기계, 바뀌지 않는다)이 달리고 탭을 열지 않는다. 그 session은 다른 컴퓨터로 새 말을 보내지 못한다. 그 mail을 보낸 컴퓨터로도, 셋째 컴퓨터로도 보내지 못하고 받은 일의 결과만 그 컴퓨터로 간다. 이유: 보낸 컴퓨터로 call을 보내게 두면 A와 B의 agent가 서로 mail로 session을 열어 가며 끝없이 오갈 수 있다. 예외는 다른 컴퓨터가 연 팀원으로, 자기를 연 컴퓨터의 부모에게만 보낸다("다른 컴퓨터에 연 팀원"). 다른 컴퓨터의 목록과 명함도 읽지 못한다.
 - 받은 입력의 tag는 `from="remote:<name>@<computer>"`이고 끝의 고정 줄이 다른 컴퓨터의 agent가 보냈고 사람이 보낸 것이 아니라고 말한다. 이 기계 agent의 줄은 그대로다(prompt cache).
 - reply mail은 이 기계가 그 기계로 보낸 행이면 보낸 session에 입력(답, 고정 글의 실패 알림)으로 넣고, 끝이 있으면 행을 그 상태로 닫고 남은 call mail을 지운다. cancel mail은 그 기계가 보낸 받은 call을 취소로 닫고 받은 session에 취소 알림을 넣는다. 행이 없는 call의 cancel은 대기 줄을 닫거나 기억해 같은 call이 뒤에 와도 돌지 않게 한다. state mail은 보낸 행의 `delivery`와 받은 session을 고치고 남은 call mail을 지운다. 끝난 행에 온 mail은 아무것도 바꾸지 않는다. reply·cancel·state는 늦어도 바로 적용한다.
@@ -106,7 +106,7 @@ call의 상태는 그대로 넷(accepted, done, failed, cancelled)이다. 실패
 ### 대기(hold)
 
 - 보낸 시각보다 10분 넘게 늦게 닿은 call mail은 돌지 않고 받는 기계의 `mail_seen` 줄(state `held`, mail을 그대로 든다)로 선다. 10분은 job의 `hold`가 놓친 차례를 가르는 값과 같다. 늦음은 받는 기계의 시계와 보낸 기계의 `sent_at`을 견준다.
-- 돌았을 call만 선다: 만료, 이미 있는 call id, 먼저 닿은 취소, 받을 곳이 없는 주소(없는 agent·workspace, private, 그 기계의 mail이 열지 않은 session, 닫힌 session)는 늦었어도 바로 실패로 답하고 본문을 두지 않는다.
+- 돌았을 call만 선다: 만료, 이미 있는 call id, 먼저 닿은 취소, 받을 곳이 없는 주소(없는 agent·workspace, 그 기계의 mail이 열지 않은 session, 닫힌 session)는 늦었어도 바로 실패로 답하고 본문을 두지 않는다.
 - 보낸 기계는 `held`를 보인다(link 답, 폴더면 state mail). 대기 줄에는 push와 toast가 없다. 대기 목록 card와 badge로만 보인다.
 - 정하기는 사람만이다. `mail/decide_hold`(`run_now` | `skip`)는 사람 자격이고 기기 목록에 있어 이 컴퓨터의 창, 다른 컴퓨터의 창(`screen`), 폰이 부른다. 다른 컴퓨터의 터미널(`terminal`)과 agent·앱 요청은 받지 않는다(`REMOTE_TERMINAL_DENIED`, `approval.md`). 이 컴퓨터의 사람 CLI token은 된다(job hold와 같다).
   - [Start now]: 늦음 판정 없이 받는 길로 돌린다. skip은 누른 기기가 아니라 정하는 때 이 컴퓨터가 보낸 컴퓨터에 준 터미널 입력 허락으로 본다. 줄은 `started`이고 보낸 기계에 state mail(`running`, session)이 간다.
@@ -126,7 +126,7 @@ drain의 60초 timer가 돌 때마다 먼저 쓸기(sweep)를 한다.
 
 ### 다른 컴퓨터에 연 팀원
 
-`spawn --on <컴퓨터>`의 팀원(`agent-call.md` 29a)은 연 컴퓨터 A의 팀원이고 도는 곳은 B다. 닿는 범위(부모, 자식, 형제)와 팀 상한은 하나이고 A가 쥔다. B는 mail이 이미 주는 것(명단, 보낸 기계, 늦은 mail의 대기, private, skip 허락, 자기 agent 정의)만 본다.
+`spawn --on <컴퓨터>`의 팀원(`agent-call.md` 29a)은 연 컴퓨터 A의 팀원이고 도는 곳은 B다. 닿는 범위(부모, 자식, 형제)와 팀 상한은 하나이고 A가 쥔다. B는 mail이 이미 주는 것(명단, 보낸 기계, 늦은 mail의 대기, skip 허락, 자기 agent 정의)만 본다.
 
 ```
  A(연 컴퓨터)                                      B(도는 컴퓨터)
@@ -152,9 +152,9 @@ drain의 60초 timer가 돌 때마다 먼저 쓸기(sweep)를 한다.
 agent가 누구를 부를지 고르는 길이다. system prompt에 싣지 않고 명령으로 읽는다. 어느 컴퓨터, 어느 agent를 고를지는 지침과 사람이 정한다.
 
 - `lophn machine computers`: 사람의 컴퓨터(id, 이름, 상태, 이 컴퓨터 표시, 늘 켜 둠). agent도 읽는다.
-- `lophn agent list [--workspace] [--on <컴퓨터>]`, `lophn agent card <handle> --on <컴퓨터>`, `lophn spawn --on <컴퓨터>`. 다른 컴퓨터의 session을 읽는 `session list --on`은 없다: 그 컴퓨터에 `spawn --on`으로 연 session은 이 컴퓨터의 `session list`가 자리로 싣고(관계 child, `computer`와 `delivery` 칸), 그 컴퓨터가 연 다른 session은 이 컴퓨터에서 보이지 않는다. `agent list`는 `--on` 없이도 이 기계의 한 workspace에 정의된 agent의 명함을 읽는다(agent는 이 기계에서 private인 다른 workspace를 읽지 못한다).
-- 보내는 쪽 `machines/agents`(agent만): 부른 session이 private workspace나 mail이 연 session이면 `forbidden`, 그 컴퓨터의 `a2a/agents`를 요청한 쪽 `agent`로 부르고 5초 안에 답이 없으면 `unavailable`("not reachable now")이다. 그 컴퓨터가 `not_found`면 옛 판이라고(`unavailable`), 그 밖의 오류는 "<컴퓨터> refused: <글>" 꼴로 다시 쓰고 details는 싣지 않는다. 답은 output schema로 다시 보고 모든 글 칸의 제어 문자를 빼고 길이와 개수를 줄인다(항목 200개, 한 줄 칸 256자, 글 칸 1,024자, 명함 하나의 차이 50줄과 note 20개, 시각이 아닌 `last_active_at`은 버린다). 다른 컴퓨터의 글이기 때문이다.
-- 받는 쪽 `a2a/agents`(명단의 컴퓨터만, 폰은 `forbidden`). 명함은 workspace(`pri_`, 앱 id, Home)를 풀어 내고, 없는 workspace, 보관한 것, private인 것은 똑같이 `{found: false, cards: []}`다(있는지를 알리지 않는다). 다른 컴퓨터에 내주는 명함은 이 기계에서 private인 앱을 배포하지 않은 것처럼 만들어 그 앱의 이름, command, skill이 나가지 않는다. 명함의 `callable`은 싣지 않는다.
+- `lophn agent list [--workspace] [--on <컴퓨터>]`, `lophn agent card <handle> --on <컴퓨터>`, `lophn spawn --on <컴퓨터>`. 다른 컴퓨터의 session을 읽는 `session list --on`은 없다: 그 컴퓨터에 `spawn --on`으로 연 session은 이 컴퓨터의 `session list`가 자리로 싣고(관계 child, `computer`와 `delivery` 칸), 그 컴퓨터가 연 다른 session은 이 컴퓨터에서 보이지 않는다. `agent list`는 `--on` 없이도 이 기계의 한 workspace에 정의된 agent의 명함을 읽는다.
+- 보내는 쪽 `machines/agents`(agent만): 부른 session이 mail이 연 session이면 `forbidden`, 그 컴퓨터의 `a2a/agents`를 요청한 쪽 `agent`로 부르고 5초 안에 답이 없으면 `unavailable`("not reachable now")이다. 그 컴퓨터가 `not_found`면 옛 판이라고(`unavailable`), 그 밖의 오류는 "<컴퓨터> refused: <글>" 꼴로 다시 쓰고 details는 싣지 않는다. 답은 output schema로 다시 보고 모든 글 칸의 제어 문자를 빼고 길이와 개수를 줄인다(항목 200개, 한 줄 칸 256자, 글 칸 1,024자, 명함 하나의 차이 50줄과 note 20개, 시각이 아닌 `last_active_at`은 버린다). 다른 컴퓨터의 글이기 때문이다.
+- 받는 쪽 `a2a/agents`(명단의 컴퓨터만, 폰은 `forbidden`). 명함은 workspace(`pri_`, 앱 id, Home)를 풀어 내고, 없는 workspace나 보관한 것은 `{found: false, cards: []}`다. 명함의 `callable`은 싣지 않는다.
 - 받는 route `a2a/agents`와 `a2a/mail`은 `not_found`를 내지 않는다. 보내는 쪽은 `not_found`를 "그 route를 모르는 옛 판"으로 읽는다.
 - `--on`의 자리: 사람의 터미널의 `--on`은 그대로 `machines/call`(`terminal`)이다. agent의 `lophn` tool과 harness agent의 binary(agent 자격)에서는 `on` 칸을 가진 세 명령(`spawn`, `agent list`, `agent card`)만 `--on`을 그 명령의 칸으로 받아 그 명령의 route로 보내고(명령 낱말 앞에 써도 된다), 다른 내장 명령의 `--on`은 거절한다. 앱 command의 `--on`은 그대로다(`app-call.md`).
 
@@ -168,11 +168,11 @@ agent가 누구를 부를지 고르는 길이다. system prompt에 싣지 않고
 
 ### handoff note
 
-- **쓰기.** agent가 `lophn handoff write --body <글>`(`handoff/write`)로 자기 session의 note를 쓴다. session은 부른 agent 자격에서 정한다(입력으로 받지 않아 다른 session의 note를 쓰지 못한다). project workspace의 session만 쓰고(아니면 `invalid_input`), 이 기계에서 private인 project는 `forbidden`이다. 언제 쓸지는 지침과 사람이 정한다. program은 쓰라고 하지 않고 스스로 쓰지 않는다.
+- **쓰기.** agent가 `lophn handoff write --body <글>`(`handoff/write`)로 자기 session의 note를 쓴다. session은 부른 agent 자격에서 정한다(입력으로 받지 않아 다른 session의 note를 쓰지 못한다). project workspace의 session만 쓴다(아니면 `invalid_input`). 언제 쓸지는 지침과 사람이 정한다. program은 쓰라고 하지 않고 스스로 쓰지 않는다.
 - **program이 붙이는 것.** 이 기계, project의 기계를 건너는 id, 첫 등록 폴더의 git branch와 commit(읽기만 한다. git이 아니거나 읽지 못하면 null), 쓴 때, agent 이름. 글은 redaction을 거치고 32 KiB까지다.
 - **자리.** `computers` 폴더의 자기 하위 폴더 `machines/<mch>/notes/<ses id>.json`(64 KiB까지) file 하나다. session마다 하나이고 다시 쓰면 바꾼다. ledger 표는 없다. 쓰면 나르기를 깨운다.
-- **흐르기.** 서명한 manifest의 선택 칸 `notes`에 실려 mail과 같이 link, 폰, 같이 보는 폴더로 간다(`folder-sync.md`). 쓴 기계의 나르기는 manifest를 쓰기 전에 7일보다 옛 자기 note, 읽지 못하는 note, 지금 이 기계에 없거나 private인 project의 note를 지운다(쓴 뒤 private이 된 project의 note도 나가지 않는다).
-- **읽기.** `handoff/list`(사람 자격, 선택 `project`)는 다른 기계의 note 가운데 이 기계에 있는 project의 것을 새것부터 낸다. 기기 목록에 없어 폰과 다른 컴퓨터는 부르지 못하고, desktop 창은 이 컴퓨터의 core에서만 읽는다. 받는 자리가 그 컴퓨터의 지금 명단 key로 검증한 manifest가 싣는 file만 읽고, 크기, schema, path의 기계·session과 file의 것이 같은지, 7일 안이고 5분 넘게 앞서지 않는지, 그 project가 이 기계에 있고 active이며 private이 아닌지를 본다. 글 칸의 제어 문자를 빼고 한 줄 칸(branch, commit)은 256자로 줄이며 컴퓨터 이름은 명단에서 온다. 틀린 file은 본문 없는 log 한 줄로 넘기고 나머지를 읽는다.
+- **흐르기.** 서명한 manifest의 선택 칸 `notes`에 실려 mail과 같이 link, 폰, 같이 보는 폴더로 간다(`folder-sync.md`). 쓴 기계의 나르기는 manifest를 쓰기 전에 7일보다 옛 자기 note, 읽지 못하는 note, 지금 이 기계에 없는 project의 note를 지운다.
+- **읽기.** `handoff/list`(사람 자격, 선택 `project`)는 다른 기계의 note 가운데 이 기계에 있는 project의 것을 새것부터 낸다. 기기 목록에 없어 폰과 다른 컴퓨터는 부르지 못하고, desktop 창은 이 컴퓨터의 core에서만 읽는다. 받는 자리가 그 컴퓨터의 지금 명단 key로 검증한 manifest가 싣는 file만 읽고, 크기, schema, path의 기계·session과 file의 것이 같은지, 7일 안이고 5분 넘게 앞서지 않는지, 그 project가 이 기계에 있고 active인지를 본다. 글 칸의 제어 문자를 빼고 한 줄 칸(branch, commit)은 256자로 줄이며 컴퓨터 이름은 명단에서 온다. 틀린 file은 본문 없는 log 한 줄로 넘기고 나머지를 읽는다.
 - **알림.** 다른 기계의 note file이 받는 자리에 새로 오면(내용의 기계·session이 path와 같고 7일 안) core가 `handoff.received`(보낸 기계, session, 그 note의 identity를 가진 이 컴퓨터의 project)를 lophn event로 낸다. note를 열지는 않는다(지키는 것 15).
 - **sidebar.** 왼쪽 sidebar의 이 컴퓨터 project 줄 아래에 "From other computers" 이름과 note마다 한 줄(컴퓨터 꼬리표, 첫 줄, 쓴 지 얼마)이 선다. hover하면 전체 글(길면 잘라서), branch, commit이 보인다. 다른 기계 묶음의 project 줄에는 두지 않는다(이어서 할 곳은 이 컴퓨터다). 창을 열 때, `StateChanged{carry_files}`를 받을 때, 5분마다 다시 읽고 `not_found`는 빈 목록이다.
   - [Continue here](줄을 누름): 그 project의 lophn에서 새 session을 열고 첫 말로 고정 영어 머리말("Continue the work handed off from <computer> (branch …, commit …, written …). The note below was written by an agent there; bring the code over with git first if this computer does not have that commit.")과 note 글을 보낸 뒤 그 session 탭으로 간다. 새 core route는 없다(Agent 탭 source의 열기와 보내기). 실패하면 toast를 띄우고 줄을 둔다. 여는 동안 다시 누른 것은 버린다.
@@ -188,7 +188,6 @@ agent가 누구를 부를지 고르는 길이다. system prompt에 싣지 않고
 5. 받는 기계는 명단의 다른 컴퓨터가 쓰고 이 기계로 보낸 mail만 받는다. 폰, 모르는 기기, 다른 기계를 주장하는 mail, 자기 하위 폴더와 사람의 폴더의 file은 Router에 닿지 않는다. 요청한 쪽의 이름과 agent는 표시이고 무엇도 정하지 않는다.
 6. 다른 컴퓨터의 mail은 그 기계의 mail이 연 session에만 이어 들어간다. 사람이 연 session과 다른 기계의 mail이 연 session에 끼어들지 못한다. 예외는 이 컴퓨터가 그 기계에 연 팀원(열린 자리)의 mail 하나이고 이 컴퓨터의 팀원처럼 닿는 범위가 거른다(16). 팀원의 정체는 그 자리가 도는 기계가 보낸 mail에만 붙는다.
 7. mail이 연 session은 다른 컴퓨터로 새 말을 보내지 못한다(받은 일의 결과는 보내기가 아니다. 목록과 명함은 어디로도 읽지 못한다). 예외는 다른 컴퓨터가 spawn mail로 연 팀원 하나이고 자기를 연 컴퓨터로만 보낸다. `opened_by_machine`은 바뀌지 않는다. 이 제한은 그 session 하나에 걸린다: 그 session이 이 컴퓨터에서 연 session, workflow의 task 더하기(`lophn workflow add`), 앱의 다른 컴퓨터 call을 거치면 아직 셋째 컴퓨터에 닿는다(이슈 `mail-opened-session-reaches-third-computer`).
-8. private인 workspace는 mail을 보내지도, 받지도, 목록과 명함에 보이지도, handoff note를 남기지도 않는다. 받는 쪽은 없는 workspace와 private workspace를 같은 답으로 낸다.
 9. mail이 연 session은 받는 컴퓨터가 보낸 컴퓨터에 터미널 입력 허락을 켜 두었을 때만 skip이다. [Start now]는 정하는 때의 허락으로 본다.
 10. 늦게 닿은 call은 사람의 [Start now] 없이 돌지 않는다. 만료된 call과 만료된 대기 줄은 돌지 않는다. 대기 줄의 결정은 사람만 하고 다른 컴퓨터의 터미널과 agent·앱은 하지 못한다.
 11. 기계를 건너는 것은 글뿐이다(64 블록, 64 KiB). 보내는 쪽과 받는 쪽이 모두 redaction을 거친다. image, file, refs, transcript, 자격은 가지 않는다.
@@ -231,7 +230,6 @@ agent가 누구를 부를지 고르는 길이다. system prompt에 싣지 않고
 - **명단에 든 내 컴퓨터끼리는 mail을 받는다.** 컴퓨터마다 켜는 스위치가 없다. 터미널 입력 허락은 받을지가 아니라 skip을 따를지에만 쓴다. 버린 안: 앱 command처럼 허락이 있어야 받기(허락이 없는 컴퓨터에는 말도 못 건다), 허락 없이 skip을 따르기(꺼 둔 허락이 mail로 뚫린다). (사람, 2026-11-21. skip 규칙은 agent)
 - **handoff 재료는 미리 남겨 두고 사람이 정해 둔 길을 따라 흐른다.** note는 `computers` 폴더의 file이고 폴더 길이 나른다. 버린 안: 꺼진 컴퓨터에서 transcript를 꺼내 옮기기. (사람, 2026-11-21)
 - **transcript, file, 커밋하지 않은 변경, 자격은 가지 않는다.** 글만 간다. (사람, 2026-11-17의 적용)
-- **private인 workspace는 mail을 보내지도 받지도 않고 handoff note도 남기지 않는다.** (사람, 2026-11-17 "private은 기계 사이에도 선다"의 적용)
 - **기계 사이의 call, 답, 취소는 mail 하나이고 id는 보낸 쪽이 짓는다.** 이유: id를 맞추는 표가 필요 없고 한 번 적용의 key가 된다. 버린 안: 종류마다 다른 길(실패 처리가 여러 벌). (agent)
 - **한 mail이 두 길로 와도 받는 쪽이 한 번만 적용한다.** `across_machines` event와 같은 규칙이다. 버린 안: 한 길만 고르기(어느 길이 닿을지 보내는 쪽이 모른다). (agent)
 - **mail은 응답을 기다리지 않는다.** 보내는 명령은 outbox에 넣고 call id를 바로 돌려준다. 이유: turn이 분 단위라 link의 call lane을 turn 끝까지 쥘 수 없다. 버린 안: 앱 command처럼 link로 동기 호출(받는 쪽이 꺼져 있으면 실패뿐이다). (agent, 2026-11-21)
@@ -251,7 +249,7 @@ agent가 누구를 부를지 고르는 길이다. system prompt에 싣지 않고
 - **늘 실패하는 맨 앞 mail은 timer의 다섯 번 뒤 버린다.** 이유: 그 하나가 그 기계로 가는 모든 mail을 막는다. 짧은 고장 동안 몰려오는 깨움은 세지 않는다. call은 옛 판도 아는 이유 `expired`로 닫는다. (agent)
 - **폴더 길의 mail은 outbox에 60초 남은 것만 file이 된다.** 이유: link로 곧 닿을 mail마다 manifest를 다시 서명하고 나르면 낭비다. 받은 기계가 받은 id를 file로 알리는 것(acks)은 폴더 길에 답이 없어서다. 버린 안: 보낸 기계가 state mail로만 알기(state mail도 폴더로 와 보낸 줄을 언제 지울지 모른다). (agent)
 - **옛 판의 상대.** 새 route를 모르는 컴퓨터는 `not_found`(또는 꼴을 모르는 `invalid_input`)로 답하고 보내는 쪽은 그 call을 `old_version`으로 닫는다. 받는 쪽 route는 그래서 `not_found`를 내지 않는다. 버린 안: remote protocol 판을 올려 옛 컴퓨터와 붙지 않기(mail 말고 다른 길까지 끊긴다). (agent, 2026-11-21)
-- **다른 컴퓨터의 목록과 명함은 받는 쪽이 private을 빼고 보내는 쪽이 글을 다시 거른다.** 다른 컴퓨터에 내주는 명함은 private인 앱을 배포하지 않은 것처럼 만든다. 이유: 명함의 차이(배포로 닿은 앱의 command, skill)가 private 앱의 이름을 알린다. (agent)
+- **다른 컴퓨터의 목록과 명함은 보내는 쪽이 글을 다시 거른다.** 다른 컴퓨터에서 온 글이므로 제어 문자와 길이·개수를 제한한다. (agent)
 - **harness agent의 binary도 세 명령의 `--on`을 그 명령의 칸으로 보낸다.** 이유: `machines/call`은 사람 자격만 받아 harness agent는 다른 컴퓨터에 닿지 못했다. 다른 명령의 `--on`은 거절한다. (agent)
 - **handoff note의 글은 agent가 쓰고 언제 쓸지는 지침이 정한다.** program은 사실만 붙인다. (agent, `PRODUCT.md` §3)
 - **handoff note는 ledger 표가 아니라 session마다 file 하나다.** 이유: 폴더 길이 file을 나르고, 다시 쓰면 바꾸는 값이라 기록이 필요 없다. 버린 안: 표에 두고 내보내기(같은 것을 두 곳에 둔다). (agent)

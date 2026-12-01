@@ -1,4 +1,3 @@
-import type { CallPolicy } from "../../../protocol/lophn-agent/call-policy.ts";
 import { LISTENABLE_LOPHN_EVENTS } from "../../../protocol/events/lophn.ts";
 import type { JsonValue } from "../../../protocol/base/json-values.ts";
 import type { PluginBackends } from "../backends.ts";
@@ -24,7 +23,6 @@ export function createPluginEvents(deps: {
       deliver(event: DeliveredEvent): void;
     }): () => void;
   };
-  policy: () => CallPolicy;
   clock: { now(): string };
 }): { stop(): void } {
   let table: PluginSubscription[] = [];
@@ -55,7 +53,7 @@ export function createPluginEvents(deps: {
   const stopDelivery = deps.delivery.addInternal({
     wantsSource: (source) => source === "lophn" && table.length > 0,
     deliver(event) {
-      if (!deliverable(event, deps.policy())) return;
+      if (!deliverable(event)) return;
       const at = deps.clock.now();
       for (const line of targets(table, event.event)) {
         try {

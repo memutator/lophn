@@ -38,10 +38,6 @@ import type { Id } from "../../../../protocol/base/ids.ts";
 import type { At } from "../../../../protocol/base/values.ts";
 import { publishStateChanged } from "../../../../protocol/events/changes.ts";
 import type { BusEvent } from "../../../../protocol/events/mod.ts";
-import {
-  DEFAULT_CALL_POLICY,
-  isPrivate,
-} from "../../../../protocol/lophn-agent/call-policy.ts";
 import type {
   AgentId,
   Workspace,
@@ -181,7 +177,6 @@ import {
 } from "../../../apps/views/mod.ts";
 import { createWidgets } from "../../../apps/widgets/mod.ts";
 import { openWriteLink, type WriteLink } from "../../../apps/write-link.ts";
-import { callPolicySetting } from "../../../config/setting-declarations.ts";
 import { CRASH_LOCATIONS } from "../../../diagnostics/mod.ts";
 import { openCallbackListener } from "../../../lophn-agent/extensions/mcp-auth-control.ts";
 import { createCallerDirectory } from "../../../lophn-agent/session/caller-directory.ts";
@@ -408,12 +403,6 @@ export const appsWiring: WiringFactory = () => {
           }),
       });
       syncLog = sync;
-      // 이 기계의 call 정책에서 그 앱의 workspace가 private인가. 호출 Gate와 앱 event가 같은 읽기를 쓴다.
-      const appIsPrivate = (app: Id<"app">) =>
-        isPrivate(ctx.settings.get(callPolicySetting) ?? DEFAULT_CALL_POLICY, {
-          kind: "app",
-          id: app,
-        });
       // 다른 컴퓨터 앱 할당. 이 컴퓨터 앱은 skill 배포가 닿게 한다.
       const assignmentOf = (agent: AgentId) => agentAssignment(link.sql, agent);
       const deployments = createSkillDeployments(ctx);
@@ -442,7 +431,6 @@ export const appsWiring: WiringFactory = () => {
         return ok((listed.value as { grants: AppGrant[] }).grants);
       };
       const { path, intake, phone, folder, syncHeld } = createAppCalls({
-        isPrivate: appIsPrivate,
         callers,
         lookup: appToolLookupOf(link.sql, appsControl.previews),
         apps: states,
@@ -465,10 +453,7 @@ export const appsWiring: WiringFactory = () => {
           appReached,
           gateRan,
           appGrantsOf,
-          isPrivate: appIsPrivate,
           machines: () => ctx.machineLinks,
-          policy: () =>
-            ctx.settings.get(callPolicySetting) ?? DEFAULT_CALL_POLICY,
           agentName: (agent) =>
             agentDirectory(link.sql).agent(agent)?.name ?? null,
           outbound,
@@ -710,7 +695,7 @@ export const appsWiring: WiringFactory = () => {
           return ok(found);
         },
       });
-      // 발행과 다른 기계에서 온 event가 같이 쓰는 앱 읽기. private은 이 기계의 call 정책이다.
+      // 발행과 다른 기계에서 온 event가 같이 쓰는 앱 읽기.
       const appStore = {
         app(app: string) {
           const loaded = loadApp(link.sql, app);
@@ -737,7 +722,6 @@ export const appsWiring: WiringFactory = () => {
                 },
           );
         },
-        isPrivate: appIsPrivate,
       };
       // 앱 event: 전달(구독 앱의 handler를 앱 호출 경로로 부른다)과 앱의 발행. 발행 기록은 invocation과 같이 짧은 연결로 쓴다.
       const eventDelivery = createEventDelivery({
@@ -771,7 +755,6 @@ export const appsWiring: WiringFactory = () => {
             payload: published,
           } as BusEvent);
         },
-        isPrivate: appIsPrivate,
         // 구독 선언의 컴퓨터 이름은 명단에서 푼다(remote wiring이 늦게 낸다). 이 컴퓨터를 가리키는 이름은 받지 못한다: 이 기계의 event는 `machine`이 없다.
         machineOf(name) {
           const found = ctx.peek.machineLinks?.resolve(name);

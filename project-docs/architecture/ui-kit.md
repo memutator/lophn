@@ -168,7 +168,7 @@ agent가 대화 안에 짜는 화면(surface, `ui-surface.md`)은 kit 부품으�
 - 판·메모 목록·글 틀은 program이 채우고 agent 입력으로 받지 않는다. 메인 스레드 handler가 지금 판과 메모 file을 읽어 `through`와 handoff 글(옮길 SDK의 고정 판 → 목표 판과 메모 file, "follow the migrate-sdk skill", 기능마다 ID와 agent가 쓴 제안 글)을 만들고, core 안 machine 전용 command 하나(`app.sdk_review_record`)로 tx에 낸다. 기능 ID는 글에 먼저 실려야 해서 handler가 정한다. 글은 call 본문과 같은 길로 redaction과 blob 준비를 거친다.
 - **`follow_up.report {item, state, outcome}`**(`lophn follow-up report <id> --state … --outcome …`, 각 workspace의 lophn). 앱·project·Home lophn이 `migrate-sdk`나 `/update`·cascade 인계 뒤 항목마다 낸다. project·app agent는 자기 workspace의 항목만 보고할 수 있고 없는 항목과 범위 밖 항목은 같은 답(`not_found`)이다. 판 올리기는 release가 켜지면 pin으로 보이므로 따로 내지 않는다.
 - **`/update` 한 round.** `update.status`를 읽어 앱 SDK, 코드 workflow의 `flow_sdk`, 미검토 플랫폼 역량 메모, 열린 `follow_up_items`, 작업 공간 자산 요약(`workspace_summary`)을 한 번에 본다. 자산 요약에 실제 있는 자산에 해당하는 변경만 `ask`로 묻고(없는 자산의 새 역량은 끝에 한 줄로 요약), `required`는 묻지 않고 `update`다. `update.decide`로 앱·workflow·플랫폼 결정과 follow-up item을 한 transaction에 기록하고 대상 workspace의 `lophn`에게 맡긴다.
-- home이 private workspace에서 받는 것은 follow-up item의 state와 한 줄 사유와 pin뿐이다. call의 답·결과는 여전히 나오지 않는다(결정, 2026-11-11).
+- home이 다른 workspace에서 받는 것은 follow-up item의 state와 한 줄 사유와 pin뿐이다. call의 답·결과는 여전히 나오지 않는다(결정, 2026-11-11).
 
 ledger에 결정이 없는 앱·workflow는 "아직 안 봄"이고 결과가 없는 `follow_up_items`는 "아직 안 끝남"이다. release 활성화는 작업 결과를 대신 기록하지 않는다. Inbox에서도 사람이 직접 완료나 건너뛰기를 기록할 수 있다. 먼저 기록된 결과를 뒤늦은 보고가 덮지 않는다. 대상 lophn의 일이 멈췄을 때 program이 스스로 깨우지는 않는다. 다음 `/update`와 Inbox의 열린 follow-up 목록이 보고한다.
 

@@ -62,7 +62,7 @@ theme의 `shape`가 색 밖의 모양을 바꾼다. layout을 바꾸지 않는 �
 | `opacity` | 0.4~1 | 창 위 card(content card, Settings card, Home 대기 card)와 고른 tab의 불투명도(`surface.opacity`, `surface.card`) |
 | `blur` | 0~40 | card와 고른 tab 뒤를 흐리는 반경 px(`surface.backdrop`) |
 | `shadow` | hex | 떠 있는 표면(menu, popover, dialog) 그림자의 색(`shadow.popover`, `shadow.dialog`). 테두리 선은 `color.border.subtle`이 된다 |
-| `glow` | `{ color: hex, size: 0~32 }` | card와 떠 있는 표면을 이 색의 1px 선과 size px 번짐이 두르고(`shadow.card`와 그림자 뒤), 고른 tab의 왼·위·오른쪽 변에도 같은 1px 선을 두른다(`surface.edge`). size 0이면 얇은 테두리뿐이다 |
+| `glow` | `{ color: hex, size: 0~32 }` | card와 떠 있는 표면을 이 색의 1px 선과 size px 번짐이 두르고(`shadow.card`와 그림자 뒤), 고른 tab의 왼·위·오른쪽에도 같은 선과 번짐을 둘러 card와 한 몸으로 보인다(아래는 card 위 변과 이어지게 자른다). `surface.edge`는 그 선 색이다. size 0이면 얇은 테두리뿐이다 |
 | `wallpaper` | `{ image?: file, gradient?: hex 2~4개, angle?: 0~360 }` | 창 바탕(`window.wallpaper`). shell 틀이 `surface.shell` 색 위에 cover로 깐다. 그림이 gradient 위다 |
 
 - `surface.card`는 `surface.base`를 `surface.opacity`만큼 섞은 색이다. opacity가 1이면 `surface.base` 그대로라 기본 모양은 바뀌지 않는다. card 안의 줄과 칸은 `surface.base` 그대로 불투명하다.

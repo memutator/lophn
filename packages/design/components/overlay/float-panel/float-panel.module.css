@@ -50,7 +50,7 @@
 .bar[data-tabs] {
   --surface-card: var(--color-surface-base);
   --surface-backdrop: none;
-  --surface-edge: transparent;
+  --shadow-card: none;
 
   align-items: stretch;
   padding-inline-start: var(--space-0);

@@ -1,0 +1,12 @@
+id: neon-tab-glow
+version: 0.23.255
+title: glow가 있는 theme에서 고른 tab도 card와 같은 빛을 두른다
+modules: [packages/shell/renderer, packages/design]
+change: |
+  전: theme에 glow가 있으면(Neon) content card는 1px 선과 번지는 빛을 둘렀지만 고른 tab은 왼·위·오른쪽에 1px 선만 둘러 card와 다른 물건처럼 보였다.
+  후: 고른 tab도 card와 같은 `shadow.card`(선과 번짐)를 두르고, 아래는 잘라 card 위 변과 이어진다. tab 줄을 title bar 높이까지 늘려 tab 위 빛이 scroll 상자에 잘리지 않는다. 떠 있는 창의 tab bar는 glow를 끈다.
+why: |
+  사람이 Neon theme에서 고른 tab 테두리가 card와 느낌이 다르다고 했다.
+decisions:
+  - text: 고른 tab은 별도 token 없이 card의 `shadow.card`를 그대로 쓴다. card와 tab이 한 몸이라 같은 값이어야 하고, theme이 glow를 바꿔도 따로 맞출 것이 없다.
+    by: agent

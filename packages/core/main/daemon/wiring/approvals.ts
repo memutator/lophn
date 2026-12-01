@@ -266,9 +266,10 @@ export function askWaitHandler(deps: {
     const found = await deps.sessionOf(session);
     if (!found.ok) return found;
     const mode = await deps.modeOf(turn);
-    if (!mode.ok) return mode;
+    // 사람이 탭에서 친 harness turn은 ledger turn 없이 자격만 있다(`member.ts`). 사람이 있는 turn이라 attended로 본다.
+    if (!mode.ok && mode.error.code !== "not_found") return mode;
     const toParent = found.value.spawnedBy !== null;
-    if (!toParent && mode.value === "unattended") {
+    if (!toParent && mode.ok && mode.value === "unattended") {
       return ok({ outcome: "unattended" });
     }
     const tool_call = input.tool_call ?? deps.newToolCall();

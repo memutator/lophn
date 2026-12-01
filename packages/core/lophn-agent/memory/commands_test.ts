@@ -167,6 +167,10 @@ test("harness session은 tool call 없이 자기 turn에서 session의 workspace
   const global = write(as(atHome.session, atHome.turn), "works nights");
   assert.deepEqual(global.ok && global.value.entry.scope, { kind: "global" });
 
+  // 사람이 탭에서 친 turn은 ledger turn 행 없이 자격만 있다: 행이 없으면 받는다.
+  const typed = write(as(inProject.session, "trn_typed_by_person"), "typed");
+  assert.ok(typed.ok);
+
   // 다른 session의 turn이나 turn 없는 자격은 거절되고, 항목은 그 범위 것만 고친다.
   for (const who of [
     as(inProject.session, atHome.turn),

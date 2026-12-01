@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   createIdSource,
+  err,
   manualClock,
   ok,
   seededRandom,
@@ -98,7 +99,7 @@ const QUESTIONS = [
 
 function askWith(
   session: { spawnedBy: string | null; permissionMode: PermissionMode },
-  mode: TurnMode,
+  mode: TurnMode | "no-row",
 ) {
   const asked: boolean[] = [];
   const calls: { session: string; turn: string; tool_call: string }[] = [];
@@ -110,7 +111,12 @@ function askWith(
     },
     sessionOf: () =>
       Promise.resolve(ok({ agent: "lophn_home", workspace: null, ...session })),
-    modeOf: () => Promise.resolve(ok(mode)),
+    modeOf: () =>
+      Promise.resolve(
+        mode === "no-row"
+          ? err({ code: "not_found", message: "no such turn" })
+          : ok(mode),
+      ),
     newToolCall: () => "tcl_0000000000000000000000000b",
   });
   const run = () =>
@@ -175,6 +181,19 @@ test("harness의 ask는 credential의 session·turn으로 기다리고, 자식�
   );
   assert.deepStrictEqual(await alone.runBare(), ok({ outcome: "unattended" }));
   assert.deepStrictEqual(alone.asked, []);
+  // 사람이 탭에서 친 turn은 ledger turn 행이 없다: 사람이 있는 turn이라 root는 사람에게 묻고 자식은 부모에게 간다.
+  const typed = askWith(
+    { spawnedBy: null, permissionMode: "workspace" },
+    "no-row",
+  );
+  assert.ok((await typed.runBare()).ok);
+  assert.deepStrictEqual(typed.asked, [false]);
+  const typedChild = askWith(
+    { spawnedBy: "ses_parent", permissionMode: "workspace" },
+    "no-row",
+  );
+  await typedChild.runBare();
+  assert.deepStrictEqual(typedChild.asked, [true]);
   // session·turn이 없는 자격(agent가 아닌 호출)은 거절된다.
   const user = await alone.runBare({
     ...credential(SES, TRN),

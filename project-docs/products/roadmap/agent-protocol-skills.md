@@ -63,7 +63,7 @@ lophn은 coding agent(Claude Code, Codex 등)에게 `lophn` CLI와 skill로 기�
 5. **바닥을 설명하는 skill은 `lophn-agent-protocol`이다.** (사람)
 6. **lophn 프로그램이 project 위치마다 연락처 파일을 결정적으로 갱신한다.** 그 위치에서 부를 수 있는 lophn agent와 coding agent profile이 실린다. (사람)
 7. **lophn은 그 층의 폴더에 쓰기만 하고 저장소 정책에 관여하지 않는다.** `.claude/skills`가 저장소로 공유되면 공유되는 것이다. 연락처가 다른 컴퓨터로 퍼져 거기 없는 agent를 부르면 기존 처리대로 `not_found`다. (사람)
-8. **agent session의 원천은 사이드바가 다루는 session이고 id는 그 harness 자신의 session id다. team·workflow 같은 lophn 메타데이터는 그 위에 따로 붙인다.** harness는 카드의 칸이지 id의 접두가 아니다. (사람)
+8. **agent 대화 하나 = session 기록 하나 = 주인 하나.** 사이드바·탭·폰·`session list`·team·workflow가 모두 이 기록만 읽는다. 기록의 id는 lophn agent와 같은 `ses_` 하나이고, harness 자신의 session id는 기록 안의 사슬(만듦·들여옴·이어 열기·fork)이자 찾기 열쇠다. 같은 harness session id는 기록 하나만 갖는다. 터미널에서 친 TUI 대화는 hook이 알린 harness id로 기록에 들여온다. harness는 카드의 칸이지 id의 접두가 아니다. (사람, 2026-12-01. 처음에는 "harness id를 그대로 id로"였으나 Orca·Paseo·T3 Code가 모두 자기 id + harness id 사슬로 가는 이유(resume·fork·`/new`로 harness id가 바뀌고, CLI가 뜨기 전에도 기록이 있어야 한다)를 보고 "추천대로"로 바꿨다. 세션 원천을 한 곳으로 모으는 것이 이 일에서 가장 중요하다: "세션 관리의 책임, 세션 데이터의 원천을 한 군데로 모은다는 게 가장 중요한 거였는데")
 
 ### 기술 (agent)
 

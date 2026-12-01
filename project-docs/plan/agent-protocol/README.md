@@ -2,7 +2,8 @@
 
 - 목표: coding agent(harness)에게 lophn을 연다. 소통의 바닥을 call 하나로 맞추고(workflow step도 call), 바닥에 빠진 명령(`lophn ask question`, memory 쓰기)을 더하고, lophn 기능을 `lophn-agent-protocol`·정책·주제 skill로 나눠 사람이 skill × harness × scope × account로 골라 배포하게 한다. project 위치마다 연락처 파일을 lophn이 결정적으로 쓴다.
 - 재료: `project-docs/products/roadmap/agent-protocol-skills.md`(사람의 말, 정한 것), `code-facts.md`(코드 사실, 이 폴더), `harness-skills.md`(25개 harness의 skill 규격 조사, 이 폴더), `project-docs/architecture/{agent-call,workflow,machine-a2a,coding-agent,agent-definition,harness-gui}.md`.
-- 범위 밖: roadmap 단계 2(session 원천과 자격: harness session id를 열쇠로, TUI·전환 뒤의 자격과 메시지 받기). 이 계획이 land된 뒤 별도 계획으로 연다. 저장소 정책(git에 넣을지)을 lophn이 정하는 것. 사람이 직접 `CODEX_HOME` 등을 바꿔 쓰는 계정.
+- 범위 안으로 옮김(사람, 2026-12-01): roadmap 단계 2(session 원천과 자격). lead가 사람에게 묻지 않고 범위 밖으로 뺐던 것을 되돌렸다. 계약과 task는 아래 "session 원천" 절과 wave 4 이후에 둔다. 계획 끝 land는 이것까지 끝난 뒤 한다.
+- 범위 밖: 저장소 정책(git에 넣을지)을 lophn이 정하는 것. 사람이 직접 `CODEX_HOME` 등을 바꿔 쓰는 계정.
 - 단위: `ap`.
 
 ## 정한 것
@@ -53,3 +54,10 @@ migrate-sdk 메모: `ap-workflow-calls`는 `@lophn/flow`·`@lophn/declaration` g
 
 - `agent-definition.md`에 연락처 file 절(`ap-contacts` 보고): core가 위치(project의 등록 폴더, lophn worktree, 앱 source 폴더)마다 `.lophn/contacts.md`를 쓴다. 그 위치의 workspace에서 부를 수 있는 agent의 명함을 싣고, agent 정의·즐겨찾기 coding agent·plugin harness·project·worktree·앱이 바뀌면 다시 쓴다. 같은 입력이면 같은 bytes다. 표시 없는 같은 이름 file은 덮지 않는다. session은 싣지 않는다. lophn이 만든 이 file과 `.lophn-shared` 표시 폴더는 release 준비와 worktree 지우기 검사에서 사람의 변경으로 세지 않는다.
 - `agent-call.md`의 ask 절(`ap-ask-memory` 보고): harness는 같은 팀 ask에 `lophn ask question`으로 닿는다. session·turn은 자격에서, tool call id는 core가 만든다. 부모는 지금처럼 `ask answer`로 답한다.
+
+## session 원천 (wave 4 이후)
+
+- 정한 것(사람): roadmap 정한 것 (사람) 8. 대화 하나 = 기록 하나 = 주인 하나, id는 `ses_` 하나, harness session id는 기록 안의 사슬과 찾기 열쇠. TUI 대화는 hook의 harness id로 들여온다.
+- 정한 것(lead, 사람이 다르게 말하기 전까지 추천안): TUI로 보이는 대화에 온 메시지는 줄에 세워 두고 탭에 표시하고, GUI로 바꾸면 전달한다(roadmap 정할 것 2).
+- 정한 것(lead): 앞 정한 것 5를 거둔다. lophn agent도 coding agent와 같은 `lophn` 명령(`ask question`, memory 쓰기)과 같은 skill 11개를 쓴다. native `ask`·`agent.memory` tool과 skill 숨김은 없앤다(사람 정한 것 4 "바닥 하나").
+- 계약과 task는 코드 조사(`.dev-data/session-source/facts.md`) 뒤에 이 절에 적는다.

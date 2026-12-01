@@ -1247,11 +1247,7 @@ export function remoteWiring(
       carry = createCarryLinks({
         call: (machine, resource, method, body) =>
           links.call({ machine, resource, method, body }),
-        peers: () =>
-          links
-            .list()
-            .filter((each) => each.status === "connected")
-            .map((each) => each.machine),
+        peers: () => links.connected(),
         replica: () => ctx.peek.folderReplica,
         throughPublicRelay: (machine) => links.throughPublicRelay(machine),
         clock: ctx.clock,
@@ -1268,11 +1264,7 @@ export function remoteWiring(
             method: browserVaultExchange.method,
             body: {},
           }),
-        peers: () =>
-          links
-            .list()
-            .filter((each) => each.status === "connected")
-            .map((each) => each.machine),
+        peers: () => links.connected(),
         inRoster: (machine) =>
           roster
             .view()

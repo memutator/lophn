@@ -1,0 +1,20 @@
+id: vps-idle-cpu
+version: 0.23.257
+title: 할 일이 없을 때 core가 반복하던 folder 기록 읽기, credential connection 열기, provider 목록 polling을 줄인다
+modules:
+  - packages/core/remote
+  - packages/core/folder
+  - packages/core/main
+platform_note: none
+change: |
+  - 나르기(carry)와 browser vault 동기가 붙은 컴퓨터를 고를 때 `links.list()` 대신 `links.connected()`를 쓴다. `list`는 컴퓨터마다 lophn 판을 찾으려 folder 기록 전체를 읽었고, 이 기계의 manifest가 바뀔 때마다(2초 debounce) 불렸다.
+  - folder importer의 `records()`가 앱 행마다 folder 기록 전체를 다시 읽던 것을 한 번만 읽는다. 따라 받기(follow)도 이미 읽은 기록으로 막힘을 판정한다.
+  - core runtime의 현재 credential 읽기(`current`)는 connection 하나를 열어 두고 다시 쓴다. 앱 release sweep이 매초 불러 매번 connection을 열고 pragma를 맞췄다. 읽지 못하면 그 connection을 버리고 다음에 새로 연다.
+  - agent-runtime의 turn pump는 도는 turn이 있을 때만 provider 목록(`providers/list`)을 훑는다. 전에는 500ms마다 reader read 하나를 썼다.
+why: |
+  vmi(KVM VPS)의 번들 core가 사람이 쓰지 않는 동안에도 CPU 64%를 썼다. main thread profile에서 peer 목록의 folder 기록 읽기가 약 8%, sweep의 credential connection 열기가 약 4.5%였고, reader read 초당 약 3.7번 가운데 1.4번이 turn 없이 훑는 `providers/list`였다. 두 칸뿐인 reader를 화면 read와 다퉜다.
+decisions:
+  - text: token sha256(요청마다 약 2%)은 그대로 둔다. token을 key로 기억하는 것은 secret 경계를 바꾸는 일이라 따로 정한다.
+    by: agent
+  - text: 앱 release sweep의 1초 timer는 그대로 둔다. activation을 움직이는 길이 이 timer뿐이라, event로 깨우는 길을 먼저 만들어야 한다(이슈 `core-idle-cpu-on-vps`).
+    by: agent

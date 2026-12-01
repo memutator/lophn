@@ -89,9 +89,13 @@ export function createFolderImport(deps: FolderImportDeps): FolderImport {
     for (const listener of listeners) listener();
   };
 
-  // 범위 밖이면 그 오류. 다시 뜬 뒤 scan 전에도 저장한 기록으로 막는다.
-  const blockedError = (origin: Id<"mch">) => {
-    const stored = loadRecords(deps.sql, deps.machine()).machines.get(origin);
+  // 범위 밖이면 그 오류. 다시 뜬 뒤 scan 전에도 저장한 기록으로 막는다. 이미 읽은 기록이 있으면 그것을 넘긴다
+  // (앱 행마다 기록 전체를 다시 읽지 않는다).
+  const blockedError = (
+    origin: Id<"mch">,
+    machines = loadRecords(deps.sql, deps.machine()).machines,
+  ) => {
+    const stored = machines.get(origin);
     if (stored !== undefined) {
       const exchange = exchangeWith(stored.record.lophn.folder);
       if (exchange !== "ok") {
@@ -220,7 +224,7 @@ export function createFolderImport(deps: FolderImportDeps): FolderImport {
           sent,
           record,
           reader,
-          blocked: blockedError(origin),
+          blocked: blockedError(origin, stored.machines),
           full:
             wasFull !== undefined &&
             wasFull.code_commit === release.code_commit &&
@@ -303,9 +307,12 @@ export function createFolderImport(deps: FolderImportDeps): FolderImport {
     status: (app, destination) => status(deps, app, destination),
     records() {
       const known = records(deps);
+      const machines = loadRecords(deps.sql, deps.machine()).machines;
       return {
         machines: known.machines,
-        apps: known.apps.filter((row) => blockedError(row.machine) === null),
+        apps: known.apps.filter(
+          (row) => blockedError(row.machine, machines) === null,
+        ),
       };
     },
     async forget(app) {

@@ -812,6 +812,21 @@ export function createLinks(deps: LinksDeps) {
       return false;
     },
 
+    // 붙은 컴퓨터의 machine id. 나르기·vault 동기는 판과 이름이 필요 없다: `list`는 판을 찾으려 folder 기록을
+    // 읽어, manifest가 바뀔 때마다 부르는 나르기에서 느린 VPS의 main thread를 수 %씩 썼다.
+    connected(): Id<"mch">[] {
+      const self = deps.roster.self()?.id;
+      const machines: Id<"mch">[] = [];
+      for (const { body } of deps.roster.view().devices) {
+        if (body.kind !== "computer" || body.id === self) continue;
+        const link = links.get(body.id);
+        if (link !== undefined && statusOf(link).status === "connected") {
+          machines.push(body.machine as Id<"mch">);
+        }
+      }
+      return machines;
+    },
+
     list(): LinkedMachine[] {
       const self = deps.roster.self()?.id;
       const reachByDevice = new Map(

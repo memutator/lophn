@@ -473,7 +473,9 @@ export function startTurnPump(options: {
     while (!options.signal.aborted) {
       let started = false;
       try {
-        await options.providerWatch?.poll();
+        // 알림은 도는 turn에만 쓴다. turn이 없을 때도 훑으면 500ms마다 reader read 하나가 들어, 느린 VPS에서 화면 read와
+        // 두 칸뿐인 reader를 다퉜다.
+        if (options.driver.active > 0) await options.providerWatch?.poll();
       } catch {
         // 알림을 읽지 못해도 pump는 계속 돈다. 위치를 옮기지 않았으므로 다음 주기에 같은 알림을 다시 본다.
       }

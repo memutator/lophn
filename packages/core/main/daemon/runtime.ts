@@ -22,6 +22,7 @@ import { createWorkspaceRelay, type WorkspaceRelay } from "../../server/mod.ts";
 import { finishBlobRead, planBlobRead } from "../../storage/blobs/mod.ts";
 import {
   createReaderPool,
+  type LedgerConnection,
   openConnection,
   type ReaderPool,
   readerModulesOf,
@@ -167,6 +168,23 @@ export async function openRuntime(input: {
   ]);
   // 현재 보기 relay는 ledger 밖 core 메모리다.
   const memory = createWorkspaceRelay();
+  // 앱 release sweep이 매초 현재 credential을 읽는다. 읽을 때마다 connection을 열고 pragma를 맞추면 느린 VPS에서
+  // main thread를 수 % 썼다. connection 하나를 열어 두고 다시 쓴다(문장마다 autocommit이라 snapshot을 쥐지 않는다).
+  let credentials: LedgerConnection | undefined;
+  const current = (ref: string): Result<RequestContext> => {
+    if (credentials === undefined) {
+      const opened = openConnection(input.ledgerPath);
+      if (!opened.ok) return opened;
+      credentials = opened.value;
+    }
+    const found = currentCredential(credentials, ref);
+    // 읽지 못한 connection은 버리고 다음에 새로 연다.
+    if (!found.ok && found.error.code === "unavailable") {
+      credentials.close();
+      credentials = undefined;
+    }
+    return found;
+  };
   return ok({
     writer: openedWriter.writer,
     confirmation: openedWriter.confirmation,
@@ -175,10 +193,12 @@ export async function openRuntime(input: {
     prunePrepared: openedWriter.prunePrepared,
     readers: readers.value,
     onReaderRespawn: (hook) => void respawnHooks.push(hook),
-    current: (ref) => currentCredential(input.ledgerPath, ref),
+    current,
     reads,
     memory,
     async close() {
+      credentials?.close();
+      credentials = undefined;
       readers.value.close();
       await openedWriter.writer.close();
     },
@@ -407,14 +427,12 @@ export function blobReadHandler(
   return finishBlobRead({ ...judging, bytes: blob }, ctx, plan.value);
 }
 
-export function currentCredential(
-  ledgerPath: string,
+function currentCredential(
+  connection: LedgerConnection,
   credentialRef: string,
 ): Result<RequestContext> {
-  const opened = openConnection(ledgerPath);
-  if (!opened.ok) return opened;
   try {
-    const row = opened.value.sql.get(
+    const row = connection.sql.get(
       `select context, state from credentials where credential_ref = ?`,
       [credentialRef],
     );
@@ -437,7 +455,5 @@ export function currentCredential(
       code: "unavailable",
       message: "credential 기록을 읽지 못했다",
     });
-  } finally {
-    opened.value.close();
   }
 }

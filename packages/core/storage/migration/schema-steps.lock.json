@@ -570,5 +570,9 @@
   {
     "id": "lophn-agent.turns.failure",
     "sha256": "458d8f7395cf542800c8330b87e740637cf8eee20bcb52b08bec5d03ab5795f2"
+  },
+  {
+    "id": "projects.worktrees.folder",
+    "sha256": "477d71859d4feab7d6d376c06b896a8c0381177982058a1435b1f581005531cb"
   }
 ]

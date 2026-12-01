@@ -448,6 +448,10 @@ files:
     covers: [data-steps-apply:applied, settings-model-attempts-drop:dropped, settings-model-attempts-drop:skipped]
     note: "없앤 lophn-agent.run.model_attempts 설정 key를 settings.json에서 지우는 data step. 다른 key와 file mode는 그대로고 두 번 돌려도 같다(둘째는 skipped)"
 
+  - path: packages/core/main/daemon/wiring/projects-settings-drop_test.ts
+    covers: [data-steps-apply:applied, settings-projects-settings-drop:dropped, settings-projects-settings-drop:skipped]
+    note: "없앤 projects.folder·projects.worktrees_folder 설정 key를 settings.json에서 지우는 data step. 다른 key와 file mode는 그대로고 두 번 돌려도 같다(둘째는 skipped)"
+
   - path: packages/core/main/daemon/no-conversation-migration_test.ts
     covers: [ledger-migrate:applied]
     note: "schema step router.no-conversation: 열려 있던 conversation call 가운데 가져간 것은 done, 가져가지 않은 agent 보낸 것은 closed로 닫히고 나머지는 reply none이 된다. 그 call의 아직 안 나간 mail_outbox 줄은 지우고, 끝난 행과 확정된 메시지의 불변 trigger는 그대로 산다"

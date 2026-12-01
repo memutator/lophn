@@ -44,3 +44,10 @@ END;
 `.trim(),
   },
 ];
+
+// project별 managed worktree 루트 설정(`worktrees_folder`). 비어 있으면 `<data>/worktrees`를 쓴다.
+// 낸 step 목록의 끝에 붙어야 해서(schema-steps.lock.json) assembly.ts 맨 뒤 wiring의 schemaStepsAfterTeams 끝에서 잇는다.
+export const WORKTREES_FOLDER_SCHEMA_STEP: SchemaStep = {
+  id: "projects.worktrees.folder",
+  sql: "ALTER TABLE project_worktree_settings ADD COLUMN worktrees_folder TEXT NOT NULL DEFAULT '';",
+};

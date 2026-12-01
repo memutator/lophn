@@ -407,10 +407,10 @@ flows:
     outcomes:
       - id: cloned
         when: "이 컴퓨터에 받아 등록했다(이미 있으면 받지 않고 그 project다)"
-        observe: [response, "disk:<projects 폴더>/<이름>"]
+        observe: [response, "disk:<고른 폴더>/<이름>"]
       - id: cancelled
         code: invalid_input
-        when: "projects 폴더가 없고 사람이 폴더 선택기를 닫았다. projects_folder_unset 답이 그대로 간다"
+        when: "사람이 폴더 선택기를 닫았다. projects_folder_unset 답이 그대로 간다"
         observe: [response]
       - id: git-auth
         code: unavailable

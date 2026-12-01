@@ -50,7 +50,8 @@ export const worktreeOpen = {
   "worktree-open.notice.saved": "Saved",
   "worktree-open.notice.worktrees-lead":
     "How lophn prepares each new git worktree of this project. These settings stay in lophn, not in your repository.",
-  "settings.projects-worktrees_folder.name": "Worktrees folder",
-  "settings.projects-worktrees_folder.help":
-    "Where lophn creates git worktrees on this computer. Leave empty to use the worktrees folder in lophn's data folder. Your home folder, a drive root and folders inside a repository aren't allowed. Existing worktrees stay where they are.",
+  "worktree-open.label.worktrees-folder": "Worktrees folder",
+  "worktree-open.note.worktrees-folder":
+    "Where lophn creates git worktrees for this project on this computer. Leave empty to use the worktrees folder in lophn's data folder. Your home folder, a drive root, and folders inside a repository aren't allowed. Existing worktrees stay where they are.",
+  "worktree-open.placeholder.worktrees-folder": "Default (<data>/worktrees)",
 } as const;

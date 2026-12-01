@@ -26,7 +26,7 @@ function setup(
     error() {},
     flush: () => Promise.resolve(),
   };
-  const make = (parent: string): CloneDeps => ({
+  const make = (): CloneDeps => ({
     git: ({ argv }) => {
       calls.push([...argv]);
       return run(argv.at(-1)!);
@@ -51,7 +51,6 @@ function setup(
             : undefined,
         all: () => [],
       } as never),
-    settings: { folder: () => parent, remember: () => Promise.resolve() },
     logger,
   });
   return { calls, registered, make };
@@ -71,9 +70,21 @@ test("대상 폴더가 있으면 그 안에 아무것도 쓰지 않고 conflict�
   const here = setup(() =>
     Promise.resolve({ kind: "done", code: 0, stderr: "" }),
   );
-  const exists = await cloneProject(
+  const missingParent = await cloneProject(
     { url: "https://github.com/a/demo.git" },
-    here.make(parent),
+    here.make(),
+    "person",
+  );
+  assert.ok(!missingParent.ok);
+  assert.equal(missingParent.error.code, "invalid_input");
+  assert.equal(
+    missingParent.error.details?.["reason"],
+    "projects_folder_unset",
+  );
+
+  const exists = await cloneProject(
+    { url: "https://github.com/a/demo.git", parent },
+    here.make(),
     "person",
   );
   assert.ok(!exists.ok);
@@ -94,8 +105,8 @@ test("대상 폴더가 있으면 그 안에 아무것도 쓰지 않고 conflict�
     };
   });
   const failed = await cloneProject(
-    { url: "https://github.com/a/other.git" },
-    failing.make(parent),
+    { url: "https://github.com/a/other.git", parent },
+    failing.make(),
     "person",
   );
   assert.ok(!failed.ok);
@@ -112,8 +123,8 @@ test("사람이 준 id로 등록하고 agent는 id를 주지 못하며, 그 id�
     return { kind: "done", code: 0, stderr: "" };
   });
   const cloned = await cloneProject(
-    { url: "git@github.com:a/demo.git", identity: WANTED },
-    done.make(parent),
+    { url: "git@github.com:a/demo.git", parent, identity: WANTED },
+    done.make(),
     "person",
   );
   assert.ok(cloned.ok);
@@ -124,8 +135,8 @@ test("사람이 준 id로 등록하고 agent는 id를 주지 못하며, 그 id�
     throw new Error("git must not run");
   });
   const agent = await cloneProject(
-    { url: "git@github.com:a/other.git", identity: WANTED },
-    byAgent.make(parent),
+    { url: "git@github.com:a/other.git", parent, identity: WANTED },
+    byAgent.make(),
     "agent",
   );
   assert.ok(!agent.ok);
@@ -136,8 +147,8 @@ test("사람이 준 id로 등록하고 agent는 id를 주지 못하며, 그 id�
     throw new Error("git must not run");
   }, "prj_00000000000000000000000009");
   const refused = await cloneProject(
-    { url: "git@github.com:a/again.git", identity: WANTED },
-    held.make(parent),
+    { url: "git@github.com:a/again.git", parent, identity: WANTED },
+    held.make(),
     "person",
   );
   assert.ok(!refused.ok);
@@ -150,7 +161,7 @@ test("사람이 준 id로 등록하고 agent는 id를 주지 못하며, 그 id�
     "https://token@github.com/a/demo.git",
     "user:pass@github.com:a/demo.git",
   ]) {
-    const bad = await cloneProject({ url }, done.make(parent), "person");
+    const bad = await cloneProject({ url, parent }, done.make(), "person");
     assert.ok(!bad.ok);
     assert.equal(bad.error.code, "invalid_input");
   }

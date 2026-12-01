@@ -70,7 +70,7 @@ export interface LophnMachinesApi {
   list(): Promise<MachineList>;
   onChanged(listener: (list: MachineList) => void): () => void;
   /**
-   * This computer's `project.clone`. Without a projects folder main asks for a parent folder first; the core's reply comes
+   * This computer's `project.clone`. When no parent folder is given, main asks for a destination folder first; the core's reply comes
    * back as it is (a cancelled picker returns the `projects_folder_unset` failure).
    */
   cloneHere(input: MachinesCloneHere): Promise<CoreReply>;

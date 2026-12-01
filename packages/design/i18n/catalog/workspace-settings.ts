@@ -1007,9 +1007,6 @@ export const workspaceSettings = {
   "settings.label.team-max-depth": "Max depth",
   "settings.note.team-max-depth-help":
     "Maximum nesting depth when subagents spawn other subagents.",
-  "settings.projects-folder.name": "Cloned projects folder",
-  "settings.projects-folder.help":
-    "Where lophn puts projects it clones on this computer. lophn asks the first time you clone a project.",
   "settings.label.mode-read_only": "Read only",
   "settings.label.mode-ask": "Ask everything",
   "settings.label.mode-workspace": "Auto-edit workspace",

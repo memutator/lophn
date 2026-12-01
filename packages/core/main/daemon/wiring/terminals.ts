@@ -146,7 +146,7 @@ export const terminalsWiring: WiringFactory = () => {
           return loadManagedReadyWorktrees(
             connection.sql,
             project,
-            wt.getManagedRoot(),
+            wt.getManagedRoot(project),
             {
               homeDir: homedir() || null,
               repoRoots: activeProjectFolderPaths(connection.sql),

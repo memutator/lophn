@@ -2,7 +2,7 @@
 // 만든 뒤·지우기 전에 돌릴 Project Command, 만들 때 setup을 돌릴지. 저장소의 `.worktreeinclude`는 읽어서 보이기만 하고 사람이 골라 더한다.
 import { t } from "@lophn/i18n";
 import { Skeleton, useDelayedLoading } from "@lophn/ui/feedback";
-import { Select, Switch } from "@lophn/ui/input";
+import { Input, Select, Switch } from "@lophn/ui/input";
 import { Button, IconButton } from "@lophn/ui/primitives";
 import { useEffect, useMemo, useState } from "react";
 import type {
@@ -80,7 +80,10 @@ export function WorktreeSettingsSection({ projectId }: { projectId: string }) {
     setSaving(true);
     const reply = await source.setSettings({
       project: projectId,
-      settings: draft,
+      settings: {
+        ...draft,
+        worktrees_folder: draft.worktrees_folder.trim(),
+      },
     });
     setSaving(false);
     if (!reply.ok) {
@@ -161,6 +164,32 @@ export function WorktreeSettingsSection({ projectId }: { projectId: string }) {
   return (
     <div className={styles.root} data-worktree-settings="">
       <ul className={rows.lines}>
+        <NamedControl
+          name={t("worktree-open.label.worktrees-folder")}
+          labelClass={rows.lineName}
+        >
+          {({ label, provide }) => (
+            <li className={`${rows.line} ${styles.wide}`}>
+              <div className={rows.lineMain}>
+                {label}
+                <span className={rows.lineHelp}>
+                  {t("worktree-open.note.worktrees-folder")}
+                </span>
+              </div>
+              {provide(
+                <Input
+                  size="sm"
+                  value={draft.worktrees_folder}
+                  placeholder={t("worktree-open.placeholder.worktrees-folder")}
+                  spellCheck={false}
+                  onChange={(event) =>
+                    change({ worktrees_folder: event.target.value })
+                  }
+                />,
+              )}
+            </li>
+          )}
+        </NamedControl>
         <li className={`${rows.line} ${styles.wide}`}>
           <div className={rows.lineMain}>
             <span className={rows.lineName}>

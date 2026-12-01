@@ -291,7 +291,7 @@ export function computeWorktreePath(input: {
     if (candidate.length > WINDOWS_PATH_BUDGET) {
       return err({
         code: "invalid_input",
-        message: `worktree path exceeds Windows ${WINDOWS_PATH_BUDGET}-character budget; configure a shorter projects.worktrees_folder`,
+        message: `worktree path exceeds Windows ${WINDOWS_PATH_BUDGET}-character budget; configure a shorter worktrees folder in Project settings`,
         details: { reason: "path_too_long" },
       });
     }

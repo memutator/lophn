@@ -3,6 +3,7 @@ import { idSchema } from "../base/ids.ts";
 import { defineCommand, defineMemory, defineRead } from "../base/route.ts";
 import { atSchema } from "../base/values.ts";
 import { projectCommandIdSchema, runStatusSchema } from "./project-commands.ts";
+import { absolutePathSchema } from "./values.ts";
 
 // git worktree의 계약이다.
 // WorktreeRecord는 core의 ledger(`project_worktrees`)가 소유하며 기계 사이에 동기화하지 않는다.
@@ -98,6 +99,10 @@ export const worktreeExternalSchema = z.strictObject({
 export type WorktreeExternal = z.infer<typeof worktreeExternalSchema>;
 
 export const worktreeSettingsSchema = z.strictObject({
+  worktrees_folder: z
+    .union([z.literal(""), absolutePathSchema])
+    .optional()
+    .default(""),
   copy_patterns: z.array(worktreeCopyPatternSchema).max(200),
   setup_command: projectCommandIdSchema.nullable(),
   teardown_command: projectCommandIdSchema.nullable(),
@@ -106,6 +111,7 @@ export const worktreeSettingsSchema = z.strictObject({
 export type WorktreeSettings = z.infer<typeof worktreeSettingsSchema>;
 
 export const DEFAULT_WORKTREE_SETTINGS: WorktreeSettings = {
+  worktrees_folder: "",
   copy_patterns: [],
   setup_command: null,
   teardown_command: null,

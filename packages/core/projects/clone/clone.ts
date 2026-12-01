@@ -46,10 +46,6 @@ export type CloneDeps = {
   random: RandomSource;
   writer: Pick<Writer, "command">;
   snapshot<T>(read: (sql: Pick<Sql, "get" | "all">) => T): T;
-  settings: {
-    folder(): string;
-    remember(path: string): Promise<void>;
-  };
   logger: Logger;
 };
 
@@ -134,27 +130,20 @@ async function alreadyHere(
   };
 }
 
-// 받을 부모 폴더다. 설정은 처음 한 번 사람에게 물어 두고, 설정이 비었거나 없어졌을 때 사람이 준 parent를 기억한다.
+// 받을 부모 폴더다. 전역 기본 폴더를 기억하지 않고 매번 사람이 고른 parent를 쓴다.
 async function parentFolder(
   input: CloneInput,
   deps: CloneDeps,
 ): Promise<Result<string>> {
-  const remembered = deps.settings.folder();
   if (input.parent === undefined) {
-    if (remembered !== "" && (await deps.fs.isDir(remembered))) {
-      return ok(remembered);
-    }
     return fail(
       "invalid_input",
-      "Ask the person which folder to keep projects in on this computer, then pass it as parent",
+      "Ask the person which folder to clone this project into, then pass it as parent",
       { reason: "projects_folder_unset" },
     );
   }
   if (!(await deps.fs.isDir(input.parent))) {
     return fail("invalid_input", `parent is not a folder: ${input.parent}`);
-  }
-  if (remembered === "" || !(await deps.fs.isDir(remembered))) {
-    await deps.settings.remember(input.parent);
   }
   return ok(input.parent);
 }

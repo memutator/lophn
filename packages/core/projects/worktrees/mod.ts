@@ -53,7 +53,10 @@ export {
   validateWorktreesRoot,
   WINDOWS_PATH_BUDGET,
 } from "./paths.ts";
-export { WORKTREES_SCHEMA_STEPS } from "./schema.ts";
+export {
+  WORKTREES_FOLDER_SCHEMA_STEP,
+  WORKTREES_SCHEMA_STEPS,
+} from "./schema.ts";
 export {
   createWorktreeService,
   TEARDOWN_TIMEOUT_MS,
@@ -62,7 +65,6 @@ export {
   type WorktreeService,
   type WorktreeServiceDeps,
 } from "./service.ts";
-export { projectsWorktreesFolderSetting } from "./setting.ts";
 export {
   loadManagedReadyWorktrees,
   loadProjectWorktrees,

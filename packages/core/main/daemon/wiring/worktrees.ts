@@ -93,7 +93,6 @@ import {
   loadWorktreeSettings,
   loadWorktreesByStatuses,
   nodeIncludeDetectFs,
-  projectsWorktreesFolderSetting,
   RepoGitMutex,
   WORKTREES_CONTEXT,
   WORKTREES_PRINCIPAL,
@@ -328,8 +327,6 @@ export const worktreesWiring: WiringFactory = () => {
         ids,
         homeDir,
         defaultWorktreesRoot: join(ctx.root.path, "worktrees"),
-        configuredWorktreesRoot: () =>
-          ctx.settings.get(projectsWorktreesFolderSetting) ?? "",
         projectFolders,
         allProjectFolders: () => {
           const res = withSql((sql) => activeProjectFolderPaths(sql));
@@ -573,7 +570,12 @@ export const worktreesWiring: WiringFactory = () => {
 
       const wtHandlers = createWorktreeHandlers({
         service,
+        homeDir,
         projectFolders,
+        allProjectFolders: () => {
+          const res = withSql((sql) => activeProjectFolderPaths(sql));
+          return res.ok ? res.value : [];
+        },
         loadSettings: (project) => {
           const opened = openConnection(ctx.ledgerPath);
           if (!opened.ok) return opened;

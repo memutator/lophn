@@ -62,6 +62,7 @@ type RawWorktreeRow = {
 };
 
 type RawSettingsRow = {
+  worktrees_folder: string;
   copy_patterns_json: string;
   setup_command: string | null;
   teardown_command: string | null;
@@ -199,7 +200,7 @@ export function loadWorktreeSettings(
     return err({ code: "not_found", message: "project not found" });
   }
   const row = sql.get(
-    `SELECT copy_patterns_json, setup_command, teardown_command, run_setup
+    `SELECT worktrees_folder, copy_patterns_json, setup_command, teardown_command, run_setup
      FROM project_worktree_settings WHERE project_id = ?`,
     [projectId],
   ) as unknown as RawSettingsRow | undefined;
@@ -213,6 +214,7 @@ export function loadWorktreeSettings(
     patterns = [];
   }
   const parsed = worktreeSettingsSchema.safeParse({
+    worktrees_folder: row.worktrees_folder,
     copy_patterns: patterns,
     setup_command: row.setup_command,
     teardown_command: row.teardown_command,
@@ -359,15 +361,17 @@ function writeSettings(
   settings: WorktreeSettings,
 ): void {
   tx.sql.run(
-    `INSERT INTO project_worktree_settings (project_id, copy_patterns_json, setup_command, teardown_command, run_setup)
-     VALUES (?, ?, ?, ?, ?)
+    `INSERT INTO project_worktree_settings (project_id, worktrees_folder, copy_patterns_json, setup_command, teardown_command, run_setup)
+     VALUES (?, ?, ?, ?, ?, ?)
      ON CONFLICT(project_id) DO UPDATE SET
+       worktrees_folder = excluded.worktrees_folder,
        copy_patterns_json = excluded.copy_patterns_json,
        setup_command = excluded.setup_command,
        teardown_command = excluded.teardown_command,
        run_setup = excluded.run_setup`,
     [
       projectId,
+      settings.worktrees_folder,
       JSON.stringify(settings.copy_patterns),
       settings.setup_command,
       settings.teardown_command,

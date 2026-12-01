@@ -88,7 +88,6 @@ export type WorktreeServiceDeps = {
   ids: IdSource;
   homeDir: string | null;
   defaultWorktreesRoot: string;
-  configuredWorktreesRoot(): string;
   projectFolders(project: string): Result<readonly string[]>;
   // 모든 활성 project의 등록 폴더 목록. 관리 루트가 타 저장소 내부/상위인지 검증할 때 쓴다.
   allProjectFolders?(): readonly string[];
@@ -180,8 +179,11 @@ export function createWorktreeService(deps: WorktreeServiceDeps) {
   // 최근 setup 실행 결과(메모리). setup 실패 시 worktree를 남기고 상태·꼬리를 조회할 수 있게 한다.
   const setupRuns = new Map<string, WorktreeSetupRun>();
 
-  function effectiveWorktreesRoot(): string {
-    const configured = deps.configuredWorktreesRoot().trim();
+  function effectiveWorktreesRoot(projectId: string): string {
+    const settings = deps.loadSettings(projectId);
+    const configured = settings.ok
+      ? settings.value.worktrees_folder.trim()
+      : "";
     return configured === "" ? deps.defaultWorktreesRoot : configured;
   }
 
@@ -193,7 +195,7 @@ export function createWorktreeService(deps: WorktreeServiceDeps) {
     ];
     const candidates = new Set<string>([
       deps.defaultWorktreesRoot,
-      effectiveWorktreesRoot(),
+      effectiveWorktreesRoot(row.project_id),
       ...knownManagedRoots,
     ]);
     if (row.managed_root !== null) {
@@ -526,8 +528,8 @@ export function createWorktreeService(deps: WorktreeServiceDeps) {
       return setupRuns.get(worktreeId) ?? null;
     },
 
-    getManagedRoot(): string {
-      return effectiveWorktreesRoot();
+    getManagedRoot(projectId: string): string {
+      return effectiveWorktreesRoot(projectId);
     },
 
     getMutex(): RepoGitMutex {
@@ -772,11 +774,14 @@ export function createWorktreeService(deps: WorktreeServiceDeps) {
         ...(projectFoldersRes.ok ? projectFoldersRes.value : []),
         ...(deps.allProjectFolders?.() ?? []),
       ]);
-      const validatedRoot = validateWorktreesRoot(effectiveWorktreesRoot(), {
-        homeDir: deps.homeDir,
-        repoRoots: [...repoRoots],
-        platform,
-      });
+      const validatedRoot = validateWorktreesRoot(
+        effectiveWorktreesRoot(input.project),
+        {
+          homeDir: deps.homeDir,
+          repoRoots: [...repoRoots],
+          platform,
+        },
+      );
       if (!validatedRoot.ok) return validatedRoot;
       const worktreesRoot = validatedRoot.value;
 

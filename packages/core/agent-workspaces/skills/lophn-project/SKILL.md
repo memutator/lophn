@@ -37,5 +37,5 @@ A project command is a saved command line with a kind: an `action` runs once (`-
 
 ## Projects and computers
 
-- `lophn project clone <url>` clones a repository onto this computer and registers it, with no credential in the URL (this computer's own git sign-in is used). `projects_folder_unset` means the person has to pick the folder: ask once and pass it as `--parent`. `git_auth` means the person has to sign in: show `details.command` and wait.
+- `lophn project clone <url>` clones a repository onto this computer and registers it, with no credential in the URL (this computer's own git sign-in is used). `projects_folder_unset` means the person has to pick the destination folder: ask and pass it as `--parent`. `git_auth` means the person has to sign in: show `details.command` and wait.
 - `lophn project identity` reads the cross-computer ID (`pri_...`) that is the same on all of the person's computers; you need it to name this project on another computer (`lophn-computers`).

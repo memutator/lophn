@@ -9,7 +9,6 @@ export {
   cloneProject,
 } from "./clone.ts";
 export { type CloneRunner, gitCloneRunner } from "./runner.ts";
-export { projectsFolderSetting } from "./setting.ts";
 
 async function missing<T>(read: () => Promise<T>, empty: T): Promise<T> {
   try {

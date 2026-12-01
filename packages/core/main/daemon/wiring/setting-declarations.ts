@@ -14,8 +14,6 @@ import {
 } from "../../../folder/destinations.ts";
 import { lophnAgentSettings } from "../../../lophn-agent/register.ts";
 import { pluginSettings } from "../../../plugins/settings.ts";
-import { projectsFolderSetting } from "../../../projects/clone/mod.ts";
-import { projectsWorktreesFolderSetting } from "../../../projects/worktrees/mod.ts";
 import type { DataStep } from "../../../storage/migration/mod.ts";
 import { appearanceThemesStep } from "./appearance-themes.ts";
 import { dropRetiredPolicySettingStep } from "./call-policy-drop.ts";
@@ -23,6 +21,7 @@ import { codingGuiFlagStep } from "./coding-gui-flag.ts";
 import type { WiringFactory } from "./context.ts";
 import { dropRetiredModelAttemptsSettingStep } from "./model-attempts-drop.ts";
 import { placesDefaultOnStep } from "./places-default-on.ts";
+import { dropRetiredProjectsSettingsStep } from "./projects-settings-drop.ts";
 import { sharedAppsSettingDropStep } from "./share-requests-retired.ts";
 
 // 이미 적용한 data root가 id를 기록하고 있어 목록에서 뺄 수 없는 옛 data step이다. 설정 key는 `settings.call-policy-drop`이 지운다.
@@ -44,6 +43,7 @@ export const settingDeclarationsWiring: WiringFactory = () => ({
     retired("settings.call-policy-no-agents"),
     dropRetiredPolicySettingStep,
     dropRetiredModelAttemptsSettingStep,
+    dropRetiredProjectsSettingsStep,
   ],
   prepare(ctx) {
     ctx.provide("settingDeclarations", [
@@ -53,8 +53,6 @@ export const settingDeclarationsWiring: WiringFactory = () => ({
       codingDeployedSkillsSetting,
       teamSetting,
       diagnosticsTraceSetting,
-      projectsFolderSetting,
-      projectsWorktreesFolderSetting,
       destinationsSetting(ctx.root.path),
       sharedFolderSetting(ctx.root.path),
     ]);

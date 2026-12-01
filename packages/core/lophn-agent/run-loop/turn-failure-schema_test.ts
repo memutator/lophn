@@ -24,7 +24,7 @@ test("turns.failure step은 옛 원인 한 줄을 원인으로 옮기고, sessio
   const mine = steps.findIndex(
     (step) => step.id === TURN_FAILURE_SCHEMA_STEP.id,
   );
-  assert.equal(mine, steps.length - 1);
+  assert.ok(mine >= 0);
   const root = await mkdtemp(join(tmpdir(), "turn-failure-"));
   const path = join(root, "ledger.db");
   const clock = manualClock(Date.UTC(2026, 0, 1));

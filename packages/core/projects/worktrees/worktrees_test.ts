@@ -299,14 +299,14 @@ test("worktree remove enforces 3x provenance guard, dirty/session guards, and br
       ids: createIdSource({ clock: FIXED_CLOCK, random: seededRandom(1) }),
       homeDir: "/home/nobody",
       defaultWorktreesRoot: wtRoot,
-      configuredWorktreesRoot: () => wtRoot,
       projectFolders: () => ok([repoRoot]),
       loadProjectWorktrees: () => ok([...rows.values()]),
       loadWorktreeById: (id) => rows.get(id) ?? null,
       loadWorktreeByIdempotencyKey: () => null,
       loadWorktreesByStatuses: (statuses) =>
         [...rows.values()].filter((r) => statuses.includes(r.status)),
-      loadSettings: () => ok(DEFAULT_WORKTREE_SETTINGS),
+      loadSettings: () =>
+        ok({ ...DEFAULT_WORKTREE_SETTINGS, worktrees_folder: wtRoot }),
       upsert: async (_project, rec) => {
         rows.set(rec.id, {
           ...rec,
@@ -421,7 +421,6 @@ test("worktree remove enforces 3x provenance guard, dirty/session guards, and br
       ids: createIdSource({ clock: FIXED_CLOCK, random: seededRandom(1) }),
       homeDir: "/home/nobody",
       defaultWorktreesRoot: join(root, "default-worktrees"),
-      configuredWorktreesRoot: () => newRoot,
       projectFolders: () => ok([repoRoot]),
       allProjectFolders: () => [repoRoot, join(root, "other-project")],
       loadProjectWorktrees: () => ok([...rows.values()]),
@@ -429,7 +428,8 @@ test("worktree remove enforces 3x provenance guard, dirty/session guards, and br
       loadWorktreeByIdempotencyKey: () => null,
       loadWorktreesByStatuses: (statuses) =>
         [...rows.values()].filter((r) => statuses.includes(r.status)),
-      loadSettings: () => ok(DEFAULT_WORKTREE_SETTINGS),
+      loadSettings: () =>
+        ok({ ...DEFAULT_WORKTREE_SETTINGS, worktrees_folder: newRoot }),
       upsert: async () => ok(undefined),
       patch: async (_project, patch) => {
         const cur = rows.get(patch.id);
@@ -546,14 +546,14 @@ test("recoverOnStartup cleans up creating rows", async () => {
       ids: createIdSource({ clock: FIXED_CLOCK, random: seededRandom(2) }),
       homeDir: "/home/nobody",
       defaultWorktreesRoot: wtRoot,
-      configuredWorktreesRoot: () => wtRoot,
       projectFolders: () => ok([repoRoot]),
       loadProjectWorktrees: () => ok([...rows.values()]),
       loadWorktreeById: (id) => rows.get(id) ?? null,
       loadWorktreeByIdempotencyKey: () => null,
       loadWorktreesByStatuses: (statuses) =>
         [...rows.values()].filter((r) => statuses.includes(r.status)),
-      loadSettings: () => ok(DEFAULT_WORKTREE_SETTINGS),
+      loadSettings: () =>
+        ok({ ...DEFAULT_WORKTREE_SETTINGS, worktrees_folder: wtRoot }),
       upsert: async () => ok(undefined),
       patch: async () => ok(undefined),
       deleteRow: async (_project, id) => {
@@ -657,14 +657,14 @@ test("safeRealpath resolves ancestor symlinks and unvalidated worktrees_folder n
       ids: createIdSource({ clock: FIXED_CLOCK, random: seededRandom(3) }),
       homeDir: "/home/nobody",
       defaultWorktreesRoot: wtRoot,
-      configuredWorktreesRoot: () => configuredRoot,
       projectFolders: () => ok([repoRoot]),
       allProjectFolders: () => [repoRoot],
       loadProjectWorktrees: () => ok([...rows.values()]),
       loadWorktreeById: (id) => rows.get(id) ?? null,
       loadWorktreeByIdempotencyKey: () => null,
       loadWorktreesByStatuses: () => [],
-      loadSettings: () => ok(DEFAULT_WORKTREE_SETTINGS),
+      loadSettings: () =>
+        ok({ ...DEFAULT_WORKTREE_SETTINGS, worktrees_folder: configuredRoot }),
       upsert: async () => ok(undefined),
       patch: async () => ok(undefined),
       deleteRow: async () => ok(undefined),

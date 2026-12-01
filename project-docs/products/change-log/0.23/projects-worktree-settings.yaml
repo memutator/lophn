@@ -1,0 +1,18 @@
+id: projects-worktree-settings
+version: 0.23.244
+title: 전역 projects.folder를 없애고 worktrees_folder 설정을 project별 Project settings로 옮긴다
+modules: [packages/core/projects, packages/core/main, packages/protocol, packages/shell/renderer]
+platform_note: none
+change: |
+  전:
+  - 전역 설정 `projects.folder`가 한 번 고른 clone 부모 폴더를 기억해 다음 clone부터 같은 폴더를 강제했다.
+  - 전역 설정 `projects.worktrees_folder`가 General 설정에 있어 모든 project가 같은 worktree 루트를 공유했다.
+  후:
+  - `projects.folder` 선언과 clone 시 전역 기억을 없앴다. clone할 때마다 대상 폴더를 직접 묻고 받는다.
+  - `worktrees_folder`를 `project_worktree_settings` 표(ledger step `projects.worktrees.folder`)와 `worktreeSettingsSchema`로 옮겨 project마다 지정하게 했고, `Project settings › Worktrees`에 Worktrees folder 입력 칸을 두었다. 저장 시 `validateWorktreesRoot`로 홈·파일시스템 루트·저장소 내부/상위를 거절한다.
+  - `settings.projects-settings-drop` data step으로 기존 `settings.json`의 `projects.folder`와 `projects.worktrees_folder`를 멱등하게 지운다.
+why: |
+  project마다 저장 위치와 worktree 루트가 다를 수 있어 전역 단일 폴더 강제를 없애고 project 설정 안으로 모았다.
+decisions:
+  - text: 기존 `projects.worktrees_folder` 전역 값을 모든 project에 복사하지 않고 `settings.json`에서 제거한다. 비어 있을 때의 기본값(`<data>/worktrees`)과 이미 생성된 worktree의 `managed_root`가 그대로 이어진다.
+    by: agent

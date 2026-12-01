@@ -26,6 +26,7 @@ import { openConnection } from "../../../storage/ledger/mod.ts";
 import type { DataStep, DataStepDeps } from "../../../storage/migration/mod.ts";
 import { WORKFLOW_DEFINITIONS_SCHEMA_STEP } from "../../../workflows/definitions.ts";
 import { WORKFLOW_ID_SCHEMA_STEP } from "../../../workflows/store.ts";
+import { WORKTREES_FOLDER_SCHEMA_STEP } from "../../../projects/worktrees/schema.ts";
 import type { WiringFactory } from "./context.ts";
 
 export const memoryFilesToEntriesStep: DataStep = {
@@ -68,6 +69,8 @@ export const agentMemoryWiring: WiringFactory = () => ({
     // session의 마지막 종료 결과와 자동 전달 보류, 실패한 turn의 원인(lophn-agent 소유). 낸 순서대로 맨 끝이다.
     SESSION_TURN_STATE_SCHEMA_STEP,
     TURN_FAILURE_SCHEMA_STEP,
+    // project별 managed worktree 루트(`worktrees_folder`). 낸 순서대로 맨 끝이다.
+    WORKTREES_FOLDER_SCHEMA_STEP,
   ],
   dataSteps: [memoryFilesToEntriesStep],
 });

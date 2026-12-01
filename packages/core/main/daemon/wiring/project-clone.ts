@@ -11,7 +11,6 @@ import {
   cloneProject,
   gitCloneRunner,
   nodeCloneFs,
-  projectsFolderSetting,
 } from "../../../projects/clone/mod.ts";
 import { PROJECT_CLONE_CONTEXT } from "../../../projects/registry/mod.ts";
 import { openConnection } from "../../../storage/ledger/mod.ts";
@@ -58,25 +57,6 @@ export const projectCloneWiring: WiringFactory = () => ({
                   } finally {
                     opened.value.close();
                   }
-                },
-                settings: {
-                  folder: () => ctx.settings.get(projectsFolderSetting) ?? "",
-                  async remember(path) {
-                    const written = ctx.settingsUpdate([
-                      {
-                        key: projectsFolderSetting.key,
-                        action: "set",
-                        value: path,
-                      },
-                    ]);
-                    if (!written.ok || written.value.rejected.length > 0) {
-                      logger.error({
-                        component: "projects-clone",
-                        event: "folder_not_remembered",
-                        message: "the projects folder could not be saved",
-                      });
-                    }
-                  },
                 },
               },
               parseActor(who.actor)?.kind === "user" ? "person" : "agent",

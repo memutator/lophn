@@ -820,7 +820,7 @@ flows:
     title: "ledger 밖 data root 파일의 data step을 한 번씩 적용한다"
     actor: system
     entries: [system:data-steps-apply]
-    uses: [system:settings-call-policy-drop, system:settings-model-attempts-drop, system:settings-places-default-on, system:settings-coding-gui-flag, system:apps-sealed-marker, system:artifacts-container, system:domains-place-data, system:domains-retire, system:lophn-split-per-workspace, system:shell-workspace-layouts, system:workflows-participant-workspace, system:workflows-definition-ids, system:shell-global-floats-tabs, system:shell-agent-tabs-unsaved, system:shell-app-panel-one-screen, system:shell-app-places-contribution, system:remote-host-key-machine, system:projects-born-identity, system:shell-viewer-roster, system:shell-viewer-drop]
+    uses: [system:settings-call-policy-drop, system:settings-model-attempts-drop, system:settings-projects-settings-drop, system:settings-places-default-on, system:settings-coding-gui-flag, system:apps-sealed-marker, system:artifacts-container, system:domains-place-data, system:domains-retire, system:lophn-split-per-workspace, system:shell-workspace-layouts, system:workflows-participant-workspace, system:workflows-definition-ids, system:shell-global-floats-tabs, system:shell-agent-tabs-unsaved, system:shell-app-panel-one-screen, system:shell-app-places-contribution, system:remote-host-key-machine, system:projects-born-identity, system:shell-viewer-roster, system:shell-viewer-drop]
     boundary: [core]
     code: [packages/core/storage/migration/data-steps.ts, packages/core/main/daemon/core.ts, packages/core/main/daemon/wiring/context.ts]
     steps:
@@ -1582,6 +1582,30 @@ flows:
         when: "settings.json을 읽거나 쓰지 못했다. step이 err라 기동을 멈춘다"
     crosses_process: false
     risk: [data-loss]
+
+  - id: settings-projects-settings-drop
+    title: "settings.json에서 없앤 projects.folder·projects.worktrees_folder key를 지운다(data step)"
+    actor: system
+    entries: [system:settings-projects-settings-drop]
+    boundary: [config, core]
+    code: [packages/core/main/daemon/wiring/projects-settings-drop.ts, packages/core/main/daemon/wiring/setting-declarations.ts]
+    steps:
+      - "data-steps-apply가 ledger 적용 뒤 기록에 없을 때만 부른다. settings.json이 없거나 JSON이 깨졌거나 최상위가 객체가 아니면 그대로 둔다"
+      - "없어진 설정 key(projects.folder, projects.worktrees_folder)가 남아 있으면 그 key만 지우고 같은 mode로 temp에 쓰고 rename한다. 다른 key는 그대로다"
+    outcomes:
+      - id: dropped
+        observe: ["disk:settings.json에서 projects.folder·projects.worktrees_folder 제거"]
+        when: "없어진 key 중 하나 이상이 있어 지웠다"
+      - id: skipped
+        observe: ["disk:settings.json 변화 없음"]
+        when: "settings.json이 없거나 JSON이 깨졌거나 없어진 key가 없다"
+      - id: failed
+        code: unavailable
+        observe: ["process:stdout start_failed other"]
+        when: "settings.json을 읽거나 쓰지 못했다. step이 err라 기동을 멈춘다"
+    crosses_process: false
+    risk: [data-loss]
+    docs: [architecture/settings.md, architecture/worktree.md]
 
   - id: settings-places-default-on
     title: "옛 sidebar panel·tray 목록 key를 settings.json에서 지운다(data step)"

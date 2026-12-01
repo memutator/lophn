@@ -23,6 +23,7 @@ import {
 import type { AuthenticatedContext } from "../../../protocol/server/mod.ts";
 import type { MemoryHandler, ReadHandler } from "../../server/mod.ts";
 import { detectWorktreeInclude, type IncludeDetectFs } from "./copy.ts";
+import { validateWorktreesRoot } from "./paths.ts";
 import type { WorktreeService } from "./service.ts";
 
 export type AskPersonGate = (
@@ -32,7 +33,9 @@ export type AskPersonGate = (
 
 export type WorktreeHandlersDeps = {
   service: WorktreeService;
+  homeDir?: string | null;
   projectFolders(project: string): Result<readonly string[]>;
+  allProjectFolders?: () => readonly string[];
   loadSettings(project: string): Result<WorktreeSettings>;
   saveSettings(
     project: Id<"prj">,
@@ -362,6 +365,23 @@ export function createWorktreeHandlers(deps: WorktreeHandlersDeps) {
       });
     }
     const project = parsed.data.project as Id<"prj">;
+    if (parsed.data.settings.worktrees_folder !== "") {
+      const folders = deps.projectFolders(project);
+      if (!folders.ok) return folders;
+      const checked = validateWorktreesRoot(
+        parsed.data.settings.worktrees_folder,
+        {
+          homeDir: deps.homeDir ?? null,
+          repoRoots: [
+            ...new Set([
+              ...folders.value,
+              ...(deps.allProjectFolders?.() ?? []),
+            ]),
+          ],
+        },
+      );
+      if (!checked.ok) return checked;
+    }
     const saved = await deps.saveSettings(project, parsed.data.settings);
     if (!saved.ok) return saved;
     deps.onSettingsChanged(project);

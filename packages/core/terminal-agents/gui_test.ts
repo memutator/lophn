@@ -22,6 +22,7 @@ import {
 } from "../../protocol/acp/mod.ts";
 import { terminalHookLineSchema } from "../../protocol/coding-agent/terminal-hook.ts";
 import type { TerminalRuntime } from "../../protocol/coding-agent/terminals.ts";
+import { createMemoryAgentSessions } from "../agent-sessions/testing.ts";
 import { testHarnessRegistry } from "../harness-registry/testing.ts";
 import type { Terminals } from "../terminals/ports.ts";
 import { createAcp } from "./acp.ts";
@@ -34,7 +35,7 @@ import {
 } from "./gui.ts";
 import { createHookIngress } from "./ingress.ts";
 import { createTerminalAgents } from "./service.ts";
-import { createAgentSessionStore } from "./session-store.ts";
+import { createSavedSessions } from "./saved-sessions.ts";
 import { cliEnv } from "./spawner.ts";
 import { createTuiLaunches, type TuiLauncher } from "./tui-launch.ts";
 
@@ -729,14 +730,13 @@ test("coding_sessions/switch rejects with conflict when stops changed since swit
   assert.deepEqual(compat, { ok: true, value: { ok: true } });
 });
 
-test("GUI ACP session title updates persist to AgentSessionStore without overwriting a user-pinned name", async () => {
+test("GUI ACP session title updates persist to the saved sessions without overwriting a user-pinned name", async () => {
   const root = await mkdtemp(join(tmpdir(), "lophn-gui-title-"));
   const prj = "prj_01AAAAAAAAAAAAAAAAAAAAAAAA";
   const terminalRef = "trm_01AAAAAAAAAAAAAAAAAAAAAAAA";
   try {
-    const store = createAgentSessionStore({
-      dataRoot: root,
-      now: () => 1000,
+    const store = createSavedSessions({
+      sessions: createMemoryAgentSessions(() => 1000),
       resumable: () => true,
     });
     const rt = {
@@ -1129,9 +1129,8 @@ test("unified terminal-agent state: agy --gui registers with source: gui without
   const prj = "prj_01BBBBBBBBBBBBBBBBBBBBBBBB";
   const terminalRef = "trm_01BBBBBBBBBBBBBBBBBBBBBBBB";
   try {
-    const store = createAgentSessionStore({
-      dataRoot: root,
-      now: () => 2000,
+    const store = createSavedSessions({
+      sessions: createMemoryAgentSessions(() => 2000),
       resumable: () => true,
     });
     let rt: TerminalRuntime = {
@@ -1281,9 +1280,8 @@ test("savedSessions filters historical antigravity subagents and live agy GUI ho
       generation: 1,
       state: "running",
     } as TerminalRuntime;
-    const store = createAgentSessionStore({
-      dataRoot: root,
-      now: () => 1000,
+    const store = createSavedSessions({
+      sessions: createMemoryAgentSessions(() => 1000),
       resumable: () => true,
     });
     // 기존에 오염돼 저장된 agy subagent와 정상 main·claude 세션이 섞여 있는 상태를 만든다.
@@ -1291,6 +1289,7 @@ test("savedSessions filters historical antigravity subagents and live agy GUI ho
       project: prj,
       folder_ref: `${prj}_0`,
       cwd: "/work",
+      worktree_id: null,
       harness: "antigravity",
       external_session: "parent-main",
       title: "Fix bugs",
@@ -1301,6 +1300,7 @@ test("savedSessions filters historical antigravity subagents and live agy GUI ho
       project: prj,
       folder_ref: `${prj}_0`,
       cwd: "/work",
+      worktree_id: null,
       harness: "antigravity",
       external_session: "old-subagent-1",
       title: null,
@@ -1311,6 +1311,7 @@ test("savedSessions filters historical antigravity subagents and live agy GUI ho
       project: prj,
       folder_ref: `${prj}_0`,
       cwd: "/work",
+      worktree_id: null,
       harness: "claude",
       external_session: "claude-main",
       title: "Claude prompt",

@@ -15,6 +15,7 @@ import type { AuthenticatedContext } from "../../../../protocol/server/mod.ts";
 import { harnessOperations } from "../../../agent-workspaces/credentials.ts";
 import type { HarnessHold } from "../../../host-queue/mod.ts";
 import { HARNESS_QUEUE_PUT_TOPIC } from "../../../lophn-agent/session/mod.ts";
+import { agentSessionSchemaSteps } from "../../../lophn-agent/session/agent-session-schema.ts";
 import { conversationTestSteps } from "../../../lophn-agent/session/test-steps.ts";
 import { installWorkspaceEnvironment } from "../../../lophn-agent/workspaces/environment.ts";
 import { UNWIRED_WORKSPACE_DEPS } from "../../../lophn-agent/workspaces/unwired.ts";
@@ -41,13 +42,18 @@ async function setup() {
   const root = mkdtempSync(join(tmpdir(), "lophn-harness-wiring-"));
   const ledgerPath = join(root, "lophn.db");
   const db = new DatabaseSync(ledgerPath);
-  for (const step of conversationTestSteps) db.exec(step.sql);
+  for (const step of [...conversationTestSteps, ...agentSessionSchemaSteps])
+    db.exec(step.sql);
   db.exec(`
-    insert into sessions (id, agent, harness, harness_gui, harness_session, project, workspace_kind, workspace_id, lifecycle, created_seq, state_seq)
-      values ('${BACKGROUND}', 'coding_claude', 'claude-code', 0, null, null, null, null, 'open', 1, 1),
-             ('${MEMBER}', 'coding_omp', 'omp', 1, 'cli-m', null, null, null, 'open', 2, 2),
-             ('${PROJECT_MEMBER}', 'coding_claude', 'claude-code', 1, 'cli-p', '${PROJECT}', 'project', '${PROJECT}', 'open', 3, 3),
-             ('${PROJECT_BACKGROUND}', 'coding_claude', 'claude-code', 0, 'cli-h', '${PROJECT}', 'project', '${PROJECT}', 'open', 4, 4);
+    insert into sessions (id, agent, harness, harness_gui, project, workspace_kind, workspace_id, lifecycle, created_seq, state_seq)
+      values ('${BACKGROUND}', 'coding_claude', 'claude-code', 0, null, null, null, 'open', 1, 1),
+             ('${MEMBER}', 'coding_omp', 'omp', 1, null, null, null, 'open', 2, 2),
+             ('${PROJECT_MEMBER}', 'coding_claude', 'claude-code', 1, '${PROJECT}', 'project', '${PROJECT}', 'open', 3, 3),
+             ('${PROJECT_BACKGROUND}', 'coding_claude', 'claude-code', 0, '${PROJECT}', 'project', '${PROJECT}', 'open', 4, 4);
+    insert into session_harness_ids (session, seq, harness, harness_id, origin, at)
+      values ('${MEMBER}', 1, 'omp', 'cli-m', 'created', 0),
+             ('${PROJECT_MEMBER}', 1, 'claude-code', 'cli-p', 'created', 0),
+             ('${PROJECT_BACKGROUND}', 1, 'claude-code', 'cli-h', 'created', 0);
   `);
   db.close();
 
@@ -75,14 +81,21 @@ async function setup() {
   const evicted: string[] = [];
   const command = async (
     _who: unknown,
-    envelope: { command: string; input: { session?: string } },
+    envelope: { command: string; input: { session?: string; id?: string } },
   ) => {
     commands.push(envelope.command);
     inputs.push({ command: envelope.command, input: envelope.input });
     if (envelope.command === "ArchiveSession") {
       archived.push(String(envelope.input.session));
     }
-    return ok({ replayed: false, after_commit: [] });
+    return ok({
+      replayed: false,
+      after_commit: [],
+      result:
+        envelope.command === "OpenHarnessMember"
+          ? { id: (envelope.input as { id?: string }).id }
+          : undefined,
+    });
   };
   const ctx = {
     clock,
@@ -245,12 +258,13 @@ test("a tab never takes a member another tab already holds", async () => {
     };
     const free = await kit.members.ensure({ ...input, taken: new Set() });
     assert.ok(free.ok && free.value === PROJECT_MEMBER);
+    // 한 CLI session은 기록 하나라서 다른 탭이 쥔 기록은 이 탭이 쥘 수 없다.
     const held = await kit.members.ensure({
       ...input,
       taken: new Set([PROJECT_MEMBER]),
     });
-    assert.ok(held.ok && held.value !== PROJECT_MEMBER);
-    assert.ok(kit.commands.includes("OpenHarnessMember"));
+    assert.ok(!held.ok && held.error.code === "conflict");
+    assert.ok(!kit.commands.includes("OpenHarnessMember"));
   } finally {
     kit.cleanup();
   }
@@ -283,11 +297,12 @@ test("a tab in a worktree opens its member pinned to that worktree and never tak
   const kit = await setup();
   try {
     const worktree = id("wkt", 1);
+    // 원래 폴더의 기록(`cli-p`)은 그 worktree 탭의 팀원이 되지 못한다(open_member가 가린다). 새 CLI session은 worktree에 고정해 연다.
     const opened = await kit.members.ensure({
       harness: "claude-code",
       project: PROJECT,
       worktree_id: worktree,
-      cli_session: "cli-p",
+      cli_session: "cli-w",
       taken: new Set(),
       terminal: "term_1",
     });

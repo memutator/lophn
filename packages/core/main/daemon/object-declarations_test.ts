@@ -43,8 +43,8 @@ const NOT_REFERENCES: Record<string, string> = {
   "project_folders.project": "project 자신의 하위 행이다. " + PROJECT,
   "project_icons.project": "project 자신의 하위 행이다. " + PROJECT,
   "job_runs.job": "job의 하위 행이다. job kind의 erase(`deleteJob`)가 지운다",
-  "sessions.harness_session":
-    "harness가 자기 session id를 적는 칸이다(object id가 아니다)",
+  "session_harness_ids.session":
+    "FK on delete cascade가 session 행과 같이 지운다",
   "provider_credential_model_blocks.credential":
     "계정 record의 하위 행(`model_blocks`)이다",
   "annotation_batches.target_kind": "id가 아니라 대상 종류를 가르는 칸이다",

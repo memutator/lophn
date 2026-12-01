@@ -861,7 +861,7 @@ journeys:
     steps:
       - {do: "harness agent session을 연다", screen: new-agent-harness, flow: session-open:ok}
       - {do: "메시지를 보낸다", screen: new-agent-harness, flow: session-send:ok}
-      - {do: "CLI가 알려 준 session id를 session에 둔다", flow: harness-bind-session:bound}
+      - {do: "CLI가 알려 준 session id를 session에 둔다", flow: harness-link-session:linked}
       - {do: "상주 adapter가 background turn을 끝까지 돌린다", flow: harness-background-turn:completed}
 
   - id: usage-and-trace-read

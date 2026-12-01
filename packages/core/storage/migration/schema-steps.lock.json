@@ -554,5 +554,9 @@
   {
     "id": "lophn-agent.codex-service-tiers",
     "sha256": "9d57e7d0428cd9bf964855bd00cf17eb3d6b2b78771432e988c32eb780b5333b"
+  },
+  {
+    "id": "lophn-agent.sessions.harness-ids",
+    "sha256": "151a22803968e8dce53dac481e18dba441b3d5ef34a015755c3db6c61118e9f4"
   }
 ]

@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 
-import { createAgentSessionStore, sessionsFolder } from "./session-store.ts";
+import { savedSessionsFolder } from "../agent-sessions/mod.ts";
 import { moveSavedSessions } from "./sessions-move.ts";
 
 const A = `prj_${"a".repeat(26)}`;
@@ -43,7 +43,7 @@ test("shell/agent-sessions를 옮긴 뒤 이어 가기에 쓰는 session 기록�
     await writeFile(join(old, `${A}.json`), fileA, { mode: 0o600 });
     await writeFile(join(old, `${B}.json`), fileB, { mode: 0o640 });
     await writeFile(join(old, `${C}.json`), "old");
-    const target = sessionsFolder(root);
+    const target = savedSessionsFolder(root);
     await mkdir(target, { recursive: true });
     await writeFile(join(target, `${C}.json`), "new");
 
@@ -51,33 +51,8 @@ test("shell/agent-sessions를 옮긴 뒤 이어 가기에 쓰는 session 기록�
       assert.ok((await moveSavedSessions(root)).ok);
     }
 
-    const store = createAgentSessionStore({
-      dataRoot: root,
-      now: () => 3000,
-      resumable: (harness) => harness === "claude",
-    });
-    const pick = (one: Record<string, unknown>) => ({
-      harness: one.harness,
-      external_session: one.external_session,
-      folder_ref: one.folder_ref,
-      cwd: one.cwd,
-      name: one.name,
-      pinned: one.pinned,
-      resumable: one.resumable,
-    });
-    assert.deepEqual((await store.list(A)).map(pick), [
-      {
-        harness: "claude",
-        external_session: "cli-a",
-        folder_ref: `${A}_0`,
-        cwd: "/work/repo",
-        name: "my name",
-        pinned: true,
-        resumable: true,
-      },
-    ]);
-    assert.equal((await store.list(B))[0]?.external_session, "cli-b");
     assert.equal(await readFile(join(target, `${A}.json`), "utf8"), fileA);
+    assert.equal(await readFile(join(target, `${B}.json`), "utf8"), fileB);
     if (process.platform !== "win32") {
       assert.equal((await stat(join(target, `${B}.json`))).mode & 0o777, 0o640);
     }

@@ -81,6 +81,11 @@ import {
 } from "../../../../protocol/lophn-agent/workspaces.ts";
 import type { Output } from "../../../../protocol/server/mod.ts";
 import { workflowOriginSchema } from "../../../../protocol/workflows/origin.ts";
+import {
+  currentHarnessId,
+  importSavedSessions,
+  savedSessionsFolder,
+} from "../../../agent-sessions/mod.ts";
 import { BUNDLED_SKILLS_ROOT } from "../../../agent-workspaces/skills/root.ts";
 import { codingAgentsSetting, shellSettings } from "../../../config/mod.ts";
 import { HARNESS_GUI_ADAPTERS } from "../../../harness-gui/index.ts";
@@ -96,12 +101,15 @@ import {
 import { ledgerSnapshot } from "../../../lophn-agent/session/rewind/files.ts";
 import { workspaceDepsOf } from "../../../lophn-agent/workspaces/mod.ts";
 import { bytesFileStream } from "../../../server/mod.ts";
-import type { KnownSecretMatch } from "../../../storage/ledger/mod.ts";
+import {
+  type KnownSecretMatch,
+  openConnection,
+} from "../../../storage/ledger/mod.ts";
+import type { DataStep } from "../../../storage/migration/mod.ts";
 import {
   type CliRun,
   type CodingOpen,
   childCliRunner,
-  createAgentSessionStore,
   createBridge,
   createCodingOpen,
   createCredentialFiles,
@@ -109,6 +117,7 @@ import {
   createHarnessSettings,
   createHookIngress,
   createHookInstaller,
+  createSavedSessions,
   createSkillSync,
   createTerminalAgents,
   isAntigravitySubagent,
@@ -134,6 +143,7 @@ import { installedLayout } from "../entry-layout.ts";
 import { redactDeep } from "./acp-build.ts";
 import { agentBrowserProfile } from "./browser-profile.ts";
 import { codingDeployedSkillsStep } from "./coding-deployed-skills-step.ts";
+import { agentSessionsOf } from "./harness.ts";
 import { createProductRedactor, type WiringFactory } from "./context.ts";
 import { createCodingSkillReads } from "./skill-deploy.ts";
 
@@ -276,6 +286,29 @@ function pluginGuiCommands(
   );
 }
 
+// `<data root>/terminal-agents/sessions/*.json`(옛 Recent 저장소)를 session 기록으로 들여온다. 폴더가 없는 새 root는 ledger도 열지 않는다.
+const importSavedSessionsStep: DataStep = {
+  id: "agent-sessions.import-saved",
+  async run(root, { ids }) {
+    if (!existsSync(savedSessionsFolder(root))) return ok(undefined);
+    const opened = openConnection(`${root}/lophn.db`);
+    if (!opened.ok) return opened;
+    try {
+      return await importSavedSessions(
+        root,
+        opened.value,
+        ids,
+        (event, fields) =>
+          process.stderr.write(
+            `${JSON.stringify({ level: "warn", component: "agent-sessions", event, fields })}\n`,
+          ),
+      );
+    } finally {
+      opened.value.close();
+    }
+  },
+};
+
 export const terminalAgentsWiring: WiringFactory = () => {
   let setup: Setup | undefined;
   let service: TerminalAgents | undefined;
@@ -290,6 +323,8 @@ export const terminalAgentsWiring: WiringFactory = () => {
     name: "terminal-agents",
     dataSteps: [
       { id: "terminal-agents.sessions-move", run: moveSavedSessions },
+      // Recent의 JSON을 session 기록으로 들여온다. 위치를 옮기는 step 뒤에 돈다.
+      importSavedSessionsStep,
       codingDeployedSkillsStep,
     ],
     // session lifecycle, acp, 터미널 보기, extension host가 build에서 쓰므로 그보다 먼저 낸다. 다른 칸은 부를 때 읽는다.
@@ -373,9 +408,8 @@ export const terminalAgentsWiring: WiringFactory = () => {
         handlers: () => ctx.harnessGuiTabs(),
         redact,
         tuiLaunchId: () => randomBytes(32).toString("hex"),
-        store: createAgentSessionStore({
-          dataRoot: ctx.root.path,
-          now: () => ctx.clock.nowMs(),
+        store: createSavedSessions({
+          sessions: agentSessionsOf(ctx),
           resumable: (harness) =>
             registry.entry(harness)?.terminal.session.resume != null,
         }),
@@ -902,11 +936,14 @@ export const terminalAgentsWiring: WiringFactory = () => {
           return ok(terminal);
         },
         session(session) {
-          const found = ledgerSnapshot(ctx.ledgerPath, (lookup) =>
-            loadSession(lookup, session),
-          );
+          const found = ledgerSnapshot(ctx.ledgerPath, (lookup) => {
+            const row = loadSession(lookup, session);
+            return row === undefined
+              ? undefined
+              : { row, cli: currentHarnessId(lookup.sql, session) };
+          });
           if (!found.ok || found.value === undefined) return undefined;
-          const row = found.value;
+          const { row, cli } = found.value;
           const where = workspaceOf(row);
           return {
             // workspace가 없는 session은 Home의 것이다.
@@ -918,7 +955,7 @@ export const terminalAgentsWiring: WiringFactory = () => {
                   : null,
             harness:
               row.harness === null ? null : harnessOfRuntime(row.harness),
-            cli_session: row.harness_session,
+            cli_session: cli,
             harness_account: row.harness_account,
           };
         },

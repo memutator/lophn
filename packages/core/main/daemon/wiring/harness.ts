@@ -14,13 +14,16 @@ import { harnessHomeName } from "../../../../protocol/coding-agent/harness-home.
 import {
   type AgentId,
   archiveSession,
-  bindHarnessSession,
+  adoptHarnessSession,
   blocksOfContent,
   type ContentBlock,
   failHarnessMemberCall,
   finishTurn,
+  linkHarnessSession,
   messageBody,
+  noteHarnessSession,
   openHarnessMember,
+  renameHarnessSession,
   recordMessage,
   startTurn,
   type TurnOutcome,
@@ -34,6 +37,11 @@ import {
   type WorkflowOrigin,
   workflowOriginSchema,
 } from "../../../../protocol/workflows/values.ts";
+import {
+  type AgentSessions,
+  createAgentSessions,
+  currentHarnessId,
+} from "../../../agent-sessions/mod.ts";
 import { appFolderPaths, appSourcePath } from "../../../apps/lookups.ts";
 import { createHold } from "../../../host-queue/mod.ts";
 import {
@@ -71,7 +79,7 @@ import type {
   MemberTurnEnd,
 } from "../../../terminal-agents/member.ts";
 import { accountHarnessOf } from "../../../harness-accounts/store.ts";
-import type { WiringFactory } from "./context.ts";
+import type { WiringContext, WiringFactory } from "./context.ts";
 import {
   createHarnessCredentials,
   type HarnessCredentials,
@@ -88,7 +96,10 @@ const HARNESS_CONTEXT: AuthenticatedContext = {
       startTurn.name,
       finishTurn.name,
       recordMessage.name,
-      bindHarnessSession.name,
+      linkHarnessSession.name,
+      adoptHarnessSession.name,
+      noteHarnessSession.name,
+      renameHarnessSession.name,
       openHarnessMember.name,
       failHarnessMemberCall.name,
       turnRead.name,
@@ -136,6 +147,43 @@ async function ensureDataFolder(
   }
 }
 
+// session 기록의 주인 port(`agent-sessions`)를 이 wiring의 machine 자격으로 쓴다. 터미널 wiring(Recent)도 같은 port를 쓴다.
+export function agentSessionsOf(ctx: WiringContext): AgentSessions {
+  const ids = createIdSource({ clock: ctx.clock, random: ctx.random });
+  return createAgentSessions({
+    read: (fn) => ledgerSnapshot(ctx.ledgerPath, (lookup) => fn(lookup.sql)),
+    command: async <T>(name: string, input: unknown) => {
+      const done = await ctx.writer.command(HARNESS_CONTEXT, {
+        command: name,
+        input,
+        idempotency_key: ids.newId("idk"),
+        compare: {},
+        prepared: [],
+      });
+      return done.ok ? ok(done.value.result as T) : done;
+    },
+    // 사람 자격으로 보관한다. 이미 보관한 기록과 없는 기록은 보관한 것이 없다.
+    async archive(who, session) {
+      const row = ledgerSnapshot(ctx.ledgerPath, (lookup) =>
+        loadSession(lookup, session),
+      );
+      if (!row.ok) return row;
+      if (row.value === undefined || row.value.lifecycle !== "open") {
+        return ok(false);
+      }
+      const done = await ctx.writer.command(who, {
+        command: archiveSession.name,
+        input: { session, stop_turn: true },
+        idempotency_key: ids.newId("idk"),
+        compare: { state_seq: row.value.state_seq },
+        prepared: [],
+      });
+      return done.ok ? ok(true) : done;
+    },
+    nowMs: () => ctx.clock.nowMs(),
+  });
+}
+
 export const harnessWiring: WiringFactory = () => {
   // harness session의 queue다. run-loop의 queue와 따로여서 run-loop가 harness 입력을 가져가지 않는다.
   const queue = createQueue();
@@ -150,6 +198,7 @@ export const harnessWiring: WiringFactory = () => {
     records: () => [HARNESS_CONTEXT],
     build(ctx) {
       const ids = createIdSource({ clock: ctx.clock, random: ctx.random });
+      const sessions = agentSessionsOf(ctx);
       const turnCredentials = createHarnessCredentials({
         registry: ctx.registry,
         record: (context) => ctx.runtime.record(context),
@@ -185,6 +234,7 @@ export const harnessWiring: WiringFactory = () => {
           const row = loadSession(lookup, session);
           return {
             row,
+            cli: currentHarnessId(lookup.sql, session),
             target: directory.find(session as Id<"ses">),
             fork: row === undefined ? null : forkedHarnessSession(lookup, row),
           };
@@ -194,6 +244,7 @@ export const harnessWiring: WiringFactory = () => {
         if (!harness.ok) return harness;
         return ok({
           row: harness.value,
+          cli: found.value.cli,
           accepting: found.value.target?.accepting === true,
           fork: found.value.fork,
         });
@@ -226,7 +277,7 @@ export const harnessWiring: WiringFactory = () => {
               message: "a tui opens sessions of a project workspace only",
             });
           }
-          if (row.harness_session === null) {
+          if (found.value.cli === null) {
             return err({
               code: "conflict",
               message: "this session has not run yet",
@@ -256,7 +307,7 @@ export const harnessWiring: WiringFactory = () => {
           hold.reserve(session);
           return ok({
             harness: harnessOfRuntime(row.harness),
-            external_session: row.harness_session,
+            external_session: found.value.cli,
             harness_account: row.harness_account,
           });
         },
@@ -386,26 +437,29 @@ export const harnessWiring: WiringFactory = () => {
       const memberOf = new Map<string, boolean>();
       const members: HarnessMembers = {
         async ensure(input) {
-          const found = ledgerSnapshot(ctx.ledgerPath, (lookup) =>
-            lookup.sql
-              .all(
-                `select id from sessions where harness_gui = 1 and lifecycle = 'open'
-                   and harness = ? and project = ? and worktree_id is ? and harness_session = ?
-                 order by created_seq desc`,
-                [
-                  input.harness,
-                  input.project,
-                  input.worktree_id,
-                  input.cli_session,
-                ],
-              )
-              .map((row) => String(row["id"])),
-          );
-          if (!found.ok) return found;
-          const reuse = found.value.find((id) => !input.taken.has(id));
-          if (reuse !== undefined) {
-            memberOf.set(reuse, true);
-            return ok(reuse);
+          // 한 CLI session은 기록 하나다. 다른 탭이 쥔 기록은 이 탭이 쥐지 못한다.
+          const known = sessions.resolve(input.harness, input.cli_session);
+          if (!known.ok) return known;
+          if (known.value !== null) {
+            if (input.taken.has(known.value)) {
+              return err({
+                code: "conflict",
+                message: "that conversation is open in another tab",
+              });
+            }
+            // 열려 있는 팀원이면 쓰기 없이 그 기록이다. 보관한 기록과 다른 checkout의 기록은 open_member가 가른다.
+            const row = ledgerSnapshot(ctx.ledgerPath, (lookup) =>
+              loadSession(lookup, known.value!),
+            );
+            if (
+              row.ok &&
+              row.value?.harness_gui === true &&
+              row.value.lifecycle === "open" &&
+              row.value.worktree_id === input.worktree_id
+            ) {
+              memberOf.set(known.value, true);
+              return ok(known.value);
+            }
           }
           const id = ids.newId("ses");
           // SessionStarted가 화면으로 가기 전에 표시한다.
@@ -413,6 +467,7 @@ export const harnessWiring: WiringFactory = () => {
           const bound = ctx.peek.harnessAccounts?.terminalAccount(
             input.terminal,
           );
+          // 기록이 이미 있으면 open_member가 그 기록의 id를 돌려준다(보관했던 기록은 다시 연다).
           const opened = await command(openHarnessMember.name, {
             id,
             harness: input.harness,
@@ -425,8 +480,16 @@ export const harnessWiring: WiringFactory = () => {
               ? {}
               : { worktree_id: input.worktree_id }),
           });
-          if (!opened.ok) memberOf.delete(id);
-          return opened.ok ? ok(id) : opened;
+          if (!opened.ok) {
+            memberOf.delete(id);
+            return opened;
+          }
+          const openedId = (opened.value.result as { id: string }).id;
+          if (openedId !== id) {
+            memberOf.delete(id);
+            memberOf.set(openedId, true);
+          }
+          return ok(openedId);
         },
         async openForAgent(input) {
           const id = (input.session ?? ids.newId("ses")) as Id<"ses">;
@@ -456,13 +519,9 @@ export const harnessWiring: WiringFactory = () => {
           }
           return ok({ session: id, harness_account: account });
         },
-        async bind(session, cliSession) {
-          const done = await command(bindHarnessSession.name, {
-            session,
-            external_session_id: cliSession,
-          });
-          return done.ok ? ok(undefined) : done;
-        },
+        // 탭이나 background 실행이 CLI session id가 바뀐 것을 알렸다(fork, /new, 다른 대화로 옮김). 같은 기록의 사슬에 잇는다.
+        bind: (session, cliSession) =>
+          sessions.link(session, cliSession, "adopted"),
         async next(session) {
           const id = session as Id<"ses">;
           if (queue.isRunning(id) || queue.next(id) === undefined) return null;
@@ -585,7 +644,7 @@ export const harnessWiring: WiringFactory = () => {
             project: row.workspace_id,
             harness: row.harness,
             agent: row.agent,
-            cli_session: row.harness_session,
+            cli_session: found.value.cli,
             team: row.spawned_by !== null,
             workflow_origin,
             worktree_id: row.worktree_id,
@@ -606,7 +665,7 @@ export const harnessWiring: WiringFactory = () => {
           return {
             harness: row.harness,
             agent: row.agent,
-            cli_session: row.harness_session,
+            cli_session: found.value.cli,
             fork_from: found.value.fork,
             held: hold.held(id),
             workspace: workspaceOf(row),
@@ -742,30 +801,12 @@ export const harnessWiring: WiringFactory = () => {
           if (who.actor !== "user") {
             return err({ code: "forbidden", message: "only a person forgets" });
           }
-          const rows = ledgerSnapshot(ctx.ledgerPath, (lookup) =>
-            lookup.sql
-              .all(
-                `select id, state_seq from sessions where harness_gui = 1 and lifecycle = 'open'
-                   and project = ? and harness = ? and harness_session = ?`,
-                [input.project, input.harness, input.cli_session],
-              )
-              .map((row) => ({
-                id: String(row["id"]),
-                state_seq: String(row["state_seq"]),
-              })),
-          );
-          if (!rows.ok) return rows;
-          for (const row of rows.value) {
-            const done = await ctx.writer.command(who, {
-              command: archiveSession.name,
-              input: { session: row.id, stop_turn: true },
-              idempotency_key: ids.newId("idk"),
-              compare: { state_seq: row.state_seq },
-              prepared: [],
-            });
-            if (!done.ok) return done;
-          }
-          return ok(rows.value.length);
+          const known = sessions.resolve(input.harness, input.cli_session);
+          if (!known.ok) return known;
+          if (known.value === null) return ok(0);
+          const archived = await sessions.forget(who, known.value);
+          if (!archived.ok) return archived;
+          return ok(archived.value ? 1 : 0);
         },
         // 탭을 열지 못한 팀원의 queue를 비우고 그 안의 call을 보낸 쪽에 실패로 돌려준다.
         async failQueued(session) {

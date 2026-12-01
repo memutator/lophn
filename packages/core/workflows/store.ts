@@ -1,4 +1,5 @@
 import { err, ok, type Result } from "../../base/mod.ts";
+import { currentHarnessIds } from "../agent-sessions/mod.ts";
 import type { Id } from "../../protocol/base/mod.ts";
 import {
   MESSAGE_BODY_FIELD,
@@ -675,13 +676,19 @@ export function loadInstanceSessions(
 ): InstanceSessionRow[] {
   if (!hasTable(sql, "sessions")) return [];
   const rows = sql.all(
-    `SELECT id, agent, workspace_kind, workspace_id, lifecycle, harness_gui, harness, harness_session, runs_on, spawned_by,
+    `SELECT id, agent, workspace_kind, workspace_id, lifecycle, harness_gui, harness, runs_on, spawned_by,
             workflow_origin ->> '$.step' AS origin_step
      FROM sessions
      WHERE workflow_origin IS NOT NULL AND workflow_origin ->> '$.instance' = ?
      ORDER BY created_seq LIMIT ?`,
     [instance, MAX_INSTANCE_SESSIONS],
   );
+  const clis = hasTable(sql, "session_harness_ids")
+    ? currentHarnessIds(
+        sql,
+        rows.map((row) => String(row["id"])),
+      )
+    : new Map<string, string>();
   return rows.map((row) => {
     const kind =
       row["workspace_kind"] === null || row["workspace_kind"] === undefined
@@ -709,10 +716,7 @@ export function loadInstanceSessions(
         row["harness"] === null || row["harness"] === undefined
           ? null
           : String(row["harness"]),
-      cli_session:
-        row["harness_session"] === null || row["harness_session"] === undefined
-          ? null
-          : String(row["harness_session"]),
+      cli_session: clis.get(String(row["id"])) ?? null,
       runs_on:
         row["runs_on"] === null || row["runs_on"] === undefined
           ? null

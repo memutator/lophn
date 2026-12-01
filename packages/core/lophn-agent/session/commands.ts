@@ -1,9 +1,10 @@
 import { canonicalize, err, ok, type Result } from "../../../base/mod.ts";
+import type { Id } from "../../../protocol/base/ids.ts";
 import type { a2aSessionEnd } from "../../../protocol/lophn-agent/a2a.ts";
 import type { CatalogEntry } from "../../../protocol/lophn-agent/mod.ts";
 import {
+  type adoptHarnessSession,
   archiveSession,
-  type bindHarnessSession,
   CODING_BUILTINS,
   changeSessionMode,
   changeSessionCredential,
@@ -13,10 +14,13 @@ import {
   failHarnessMemberCall,
   type failSessionCompact,
   type forkSession,
+  type linkHarnessSession,
+  type noteHarnessSession,
   openHarnessMember,
   type recordMessage,
   type recordShellMessage,
   renameSession,
+  type renameHarnessSession,
   type requestSessionCompact,
   type sendMessage,
   setSessionAiTitle,
@@ -29,6 +33,7 @@ import type {
   RequestContext,
   Tx,
 } from "../../../protocol/server/mod.ts";
+import { appendHarnessId, resolveHarnessId } from "../../agent-sessions/mod.ts";
 import { objectGraph } from "../../object-graph/ports.ts";
 import { defaultIfUnset, showChosen } from "../models/store.ts";
 import { endSession, startSession } from "../workspaces/lifecycle.ts";
@@ -41,7 +46,7 @@ import {
   requireUser,
   sessionNotFound,
 } from "./guards.ts";
-import { createHarnessCommands } from "./harness.ts";
+import { createHarnessCommands, reviveRecord } from "./harness.ts";
 import {
   createMessageCommands,
   type SendMessageDeps,
@@ -109,12 +114,15 @@ export function createConversationCommands(deps: ConversationDeps): {
   send: CommandDefinition<typeof sendMessage>;
   record: CommandDefinition<typeof recordMessage>;
   shell: CommandDefinition<typeof recordShellMessage>;
-  bind: CommandDefinition<typeof bindHarnessSession>;
+  link: CommandDefinition<typeof linkHarnessSession>;
+  adopt: CommandDefinition<typeof adoptHarnessSession>;
+  noteCard: CommandDefinition<typeof noteHarnessSession>;
+  renameCard: CommandDefinition<typeof renameHarnessSession>;
   sessionEnd: CommandDefinition<typeof a2aSessionEnd>;
 } {
   return {
     ...createMessageCommands(deps.send),
-    ...createHarnessCommands(),
+    ...createHarnessCommands({ end: deps.end }),
     sessionEnd: createSessionEnd(deps.end),
     fork: createForkCommand(deps.open),
     ...createCompactCommands(),
@@ -206,6 +214,39 @@ export function createConversationCommands(deps: ConversationDeps): {
       handle(tx, ctx: RequestContext, input: Input<typeof openHarnessMember>) {
         const machine = requireMachine(ctx);
         if (!machine.ok) return machine;
+        // 그 CLI session의 기록이 이미 있으면(다른 길이 먼저 들여왔거나 사람이 지운 대화를 이어 쓴다) 새로 열지 않고 그 기록이다.
+        const known =
+          input.external_session_id === null
+            ? null
+            : resolveHarnessId(
+                tx.sql,
+                input.harness,
+                input.external_session_id,
+              );
+        if (known !== null) {
+          const row = loadSession(tx, known);
+          if (row === undefined) return sessionNotFound();
+          // background로 도는 harness agent의 session은 탭이 쥔 팀원이 아니다.
+          if (!row.harness_gui) {
+            return reject("conflict", "that conversation is not a tab member");
+          }
+          // 다른 checkout(worktree)의 기록을 이 탭의 팀원으로 잇지 않는다: 권한 범위와 활성 turn 가드가 그 checkout을 본다.
+          if (
+            row.project !== input.project ||
+            row.worktree_id !== (input.worktree_id ?? null)
+          ) {
+            return reject(
+              "conflict",
+              "that conversation belongs to another folder or worktree",
+            );
+          }
+          const revived = reviveRecord(tx, row);
+          if (!revived.ok) return revived;
+          return ok({
+            id: known as Id<"ses">,
+            state_seq: loadSession(tx, known)!.state_seq,
+          });
+        }
         if (loadSession(tx, input.id) !== undefined) {
           return reject("conflict", "session id already used");
         }
@@ -246,11 +287,18 @@ export function createConversationCommands(deps: ConversationDeps): {
         if (input.external_session_id === null) {
           return ok({ id: input.id, state_seq: started.value.state_seq });
         }
+        const linked = appendHarnessId(tx.sql, {
+          session: input.id,
+          harness_id: input.external_session_id,
+          origin: "created",
+          at: Date.parse(tx.now()),
+        });
+        if (!linked.ok) return linked;
         const seq = nextSessionSeq(tx);
-        tx.sql.run(
-          "update sessions set harness_session = ?, state_seq = ? where id = ?",
-          [input.external_session_id, seq, input.id],
-        );
+        tx.sql.run("update sessions set state_seq = ? where id = ?", [
+          seq,
+          input.id,
+        ]);
         return ok({ id: input.id, state_seq: String(seq) });
       },
     },

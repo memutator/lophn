@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { harnessAccountHarnessSchema } from "./harness-accounts.ts";
+import { harnessSessionIdSchema } from "../base/harness-session-id.ts";
 import { idSchema } from "../base/ids.ts";
 import { defineMemory, defineRead } from "../base/route.ts";
 import { tabRelationSchema } from "../lophn-agent/host-queue.ts";
@@ -113,7 +114,7 @@ export const terminalOutputSchema = z.strictObject({
 });
 export type TerminalOutput = z.infer<typeof terminalOutputSchema>;
 
-// hook이 session id를 알려 준 coding agent session 하나. project마다 저장한다. 상태는 저장하지 않는다.
+// Recent 줄 하나다. session 기록(`ses_`)의 카드이고 `external_session`은 그 기록의 지금 harness id다. 상태는 싣지 않는다.
 export const terminalAgentSessionSchema = z.strictObject({
   harness: z.string().min(1),
   external_session: z.string().min(1),
@@ -127,7 +128,6 @@ export const terminalAgentSessionSchema = z.strictObject({
   // 사람이 이름을 정했다. 이후 hook이 준 이름이 덮어쓰지 않는다.
   pinned: z.boolean(),
   // epoch ms.
-  started_at: z.number().int(),
   last_at: z.number().int(),
   // harness에 resume 규칙이 있어 다시 열 수 있다.
   resumable: z.boolean(),
@@ -135,12 +135,7 @@ export const terminalAgentSessionSchema = z.strictObject({
 export type TerminalAgentSession = z.infer<typeof terminalAgentSessionSchema>;
 
 const harnessSchema = z.string().min(1).max(40);
-// harness의 resume 명령에 따옴표 없이 들어가는 글자만 받는다.
-const externalSessionSchema = z
-  .string()
-  .min(1)
-  .max(200)
-  .regex(/^[A-Za-z0-9._:-]+$/);
+const externalSessionSchema = harnessSessionIdSchema;
 
 // 열자마자 shell에 넣을 명령. 제어 문자는 줄바꿈과 tab만 받는다: escape가 숨은 글이 터미널을 움직이지 않게 한다.
 export const terminalCommandSchema = z

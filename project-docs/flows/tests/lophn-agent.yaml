@@ -277,8 +277,12 @@ files:
     note: "Compact 요청 guard는 사람과 machine만 통과시킨다(순수 함수). agent·app 거절은 session-compact-request:forbidden"
 
   - path: packages/core/lophn-agent/session/harness_test.ts
-    covers: [harness-bind-session:bound, harness-bind-session:forbidden, harness-member-open:forbidden, harness-member-fail-call:forbidden]
-    note: "harness session id는 harness runtime의 session에만 붙고, 일반 session이나 사람 자격은 forbidden이며, 열 때 정한 harness는 바뀌지 않는다"
+    covers: [harness-link-session:linked, harness-link-session:forbidden, harness-member-open:reused, harness-member-open:conflict, harness-member-open:forbidden, harness-member-fail-call:forbidden]
+    note: "harness session id는 harness runtime의 session에만 붙고, 일반 session이나 사람 자격은 forbidden이며, 열 때 정한 harness는 바뀌지 않는다. CLI session id의 기록이 이미 있으면 open_member는 그 기록을 돌려주고 background 기록이나 다른 worktree의 기록은 conflict다"
+
+  - path: packages/core/lophn-agent/session/agent-session-schema_test.ts
+    covers: []
+    note: "schema step lophn-agent.sessions.harness-ids: 기존 member 행의 harness_session이 사슬 첫 고리(created)로 남고 그 id로 기록을 찾으며, 행·trigger가 그대로다. 같은 id를 가진 행이 둘이면 열린 새 행이 id를 갖고 옛 행은 id 없이 남는다"
 
   - path: packages/core/lophn-agent/session/open-harness-schema_test.ts
     covers: []

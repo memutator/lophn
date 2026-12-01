@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { harnessSessionIdSchema } from "../base/harness-session-id.ts";
 import { idSchema } from "../base/ids.ts";
 import { defineMemory, defineRead } from "../base/route.ts";
 import { workflowOriginSchema } from "../base/workflow-origin.ts";
@@ -179,8 +180,8 @@ export const codingSessionsRewindPreview = defineRead({
   errors: ["invalid_input", "unauthorized", "forbidden", "not_found"],
 });
 
-// 사람이 사이드바 Recent에서 터미널 coding session 줄을 지웠다. 그 project·harness·CLI session의 lophn 팀원 session(GUI 탭이 팀원이었다)을
-// 보관해 더는 부를 수 없게 한다. 팀원이 없으면 `archived: 0`이다. 터미널과 그 CLI의 대화는 그대로다.
+// 사람이 사이드바 Recent에서 coding session 줄을 지웠다(X). 그 project·harness·CLI session id의 session 기록(`ses_`)을 보관해
+// Recent에서 빼고 더는 부를 수 없게 한다. 기록이 없거나 이미 보관했으면 `archived: 0`이다. 터미널과 그 CLI의 대화는 그대로다.
 export const codingSessionsForget = defineMemory({
   resource: "coding_sessions",
   method: "forget",
@@ -189,7 +190,7 @@ export const codingSessionsForget = defineMemory({
   input: z.strictObject({
     project: idSchema("prj"),
     harness: z.string().min(1).max(64),
-    cli_session: z.string().min(1).max(256),
+    cli_session: harnessSessionIdSchema,
   }),
   output: z.strictObject({ archived: z.number().int().nonnegative() }),
   actors: ["user"],

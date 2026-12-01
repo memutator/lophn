@@ -38,7 +38,7 @@ import { createTerminalHolds } from "./hold.ts";
 import type { RoutedHook } from "./ingress.ts";
 import { createGuiMembers, type HarnessMembers } from "./member.ts";
 import { createTitleScanner } from "./osc-title.ts";
-import type { AgentSessionStore } from "./session-store.ts";
+import type { SavedSessions } from "./saved-sessions.ts";
 import { createAgentTracker } from "./tracker.ts";
 import { createTuiLaunches } from "./tui-launch.ts";
 
@@ -65,7 +65,7 @@ export type TerminalAgentsDeps = {
   handlers(): AcpTabHandlers | null;
   redact<T>(value: T): T | null;
   tuiLaunchId(): string;
-  store: AgentSessionStore;
+  store: SavedSessions;
   images: TabGuiDeps["images"];
   // GUI 탭의 turn 자격 file. per-run 폴더가 없으면 null이고 그 탭의 CLI는 lophn agent로 부르지 못한다.
   credentials?: CredentialFiles | null;
@@ -231,6 +231,7 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
           project: runtime.project,
           folder_ref: runtime.folder_ref,
           cwd: runtime.cwd_at_start,
+          worktree_id: runtime.worktree_id ?? null,
           harness: info.harness,
           external_session: info.session,
           title: info.title,
@@ -495,6 +496,7 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
                   project: projectRef,
                   folder_ref: runtime.folder_ref,
                   cwd: runtime.cwd_at_start,
+                  worktree_id: runtime.worktree_id ?? null,
                   harness: handle.harness,
                   external_session: cliSession,
                   title: found?.title ?? null,
@@ -535,6 +537,7 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
             project: runtime.project,
             folder_ref: runtime.folder_ref,
             cwd: runtime.cwd_at_start,
+            worktree_id: runtime.worktree_id ?? null,
             harness: handle.harness,
             external_session: cliSession,
             title,

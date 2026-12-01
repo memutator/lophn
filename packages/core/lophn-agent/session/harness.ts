@@ -1,7 +1,10 @@
 import { err, ok, type Result } from "../../../base/mod.ts";
 import type { Id } from "../../../protocol/base/ids.ts";
 import {
-  bindHarnessSession,
+  adoptHarnessSession,
+  linkHarnessSession,
+  noteHarnessSession,
+  renameHarnessSession,
   textBlocks,
 } from "../../../protocol/lophn-agent/mod.ts";
 import type {
@@ -10,7 +13,20 @@ import type {
   Tx,
 } from "../../../protocol/server/mod.ts";
 import type { InputTransport, RoutedInput } from "../../router/ports.ts";
+import {
+  adoptRecord,
+  appendHarnessId,
+  applyCard,
+  currentHarnessId,
+  HOME_PROJECT,
+  overflowOf,
+  pinCardName,
+  touchCard,
+} from "../../agent-sessions/mod.ts";
+import { objectGraph } from "../../object-graph/ports.ts";
 import { afterCommit } from "../../storage/ledger/after-commit.ts";
+import { endSession } from "../workspaces/lifecycle.ts";
+import type { EndDeps } from "../workspaces/ports.ts";
 import { QUEUE_WITHDRAW_TOPIC } from "../run-loop/topics.ts";
 import { reject, requireMachine, sessionNotFound } from "./guards.ts";
 import { type AgentSessionRow, loadSession, nextSessionSeq } from "./model.ts";
@@ -84,13 +100,18 @@ export function forkedHarnessSession(
   lookup: Parameters<typeof loadSession>[0],
   row: AgentSessionRow,
 ): string | null {
-  if (row.harness_session !== null || row.forked_from_session === null) {
+  if (
+    row.forked_from_session === null ||
+    currentHarnessId(lookup.sql, row.id) !== null
+  ) {
     return null;
   }
   const source = loadSession(lookup, row.forked_from_session);
+  const sourceId =
+    source === undefined ? null : currentHarnessId(lookup.sql, source.id);
   if (
     source === undefined ||
-    source.harness_session === null ||
+    sourceId === null ||
     source.harness !== row.harness
   ) {
     return null;
@@ -102,7 +123,7 @@ export function forkedHarnessSession(
   return last !== undefined &&
     last["seq"] !== null &&
     String(last["seq"]) === row.forked_from_through_seq
-    ? source.harness_session
+    ? sourceId
     : null;
 }
 
@@ -123,29 +144,153 @@ export function harnessOf(
   );
 }
 
-// host route가 알려 준 harness의 session id를 session에 둔다. 같은 id면 그대로다.
-export function createHarnessCommands(): {
-  bind: CommandDefinition<typeof bindHarnessSession>;
+const nowMs = (tx: Tx) => Date.parse(tx.now());
+
+// 사람이 Recent에서 지운(보관한) 대화를 다시 이어 썼다: 기록을 다시 연다. 팀에 속한 기록은 팀 상한 검사가 있어 여기서 되살리지 않는다.
+export function reviveRecord(tx: Tx, row: AgentSessionRow): Result<void> {
+  if (row.lifecycle !== "archived" || row.spawned_by !== null) {
+    return ok(undefined);
+  }
+  tx.sql.run(
+    "update sessions set lifecycle = 'open', state_seq = ? where id = ?",
+    [nextSessionSeq(tx), row.id],
+  );
+  return tx.port(objectGraph).restore({ kind: "session", id: row.id });
+}
+
+// 기록을 보관한다. `ArchiveSession`과 같은 영향이다(도는 turn 닫기, 받은 call 닫기, 그래프 보관).
+function archiveRecord(
+  tx: Tx,
+  end: EndDeps,
+  row: AgentSessionRow,
+): Result<void> {
+  tx.sql.run(
+    "update sessions set lifecycle = 'archived', state_seq = ? where id = ?",
+    [nextSessionSeq(tx), row.id],
+  );
+  const ended = endSession(tx, end, row, "archived");
+  if (!ended.ok) return ended;
+  return tx.port(objectGraph).archive({ kind: "session", id: row.id });
+}
+
+// harness session id의 사슬과 카드(`agent-sessions` module이 주인이다)를 쓰는 machine command다. 모든 route는 runtime이 harness인
+// session이 아니면 `forbidden`이다.
+export function createHarnessCommands(deps: { end: EndDeps }): {
+  link: CommandDefinition<typeof linkHarnessSession>;
+  adopt: CommandDefinition<typeof adoptHarnessSession>;
+  noteCard: CommandDefinition<typeof noteHarnessSession>;
+  renameCard: CommandDefinition<typeof renameHarnessSession>;
 } {
+  const stateOf = (tx: Tx, session: string) =>
+    String(loadSession(tx, session)?.state_seq ?? "0");
   return {
-    bind: {
-      route: bindHarnessSession,
-      handle(tx, ctx, input: Input<typeof bindHarnessSession>) {
+    link: {
+      route: linkHarnessSession,
+      handle(tx, ctx, input: Input<typeof linkHarnessSession>) {
         const machine = requireMachine(ctx);
         if (!machine.ok) return machine;
         const found = harnessOf(loadSession(tx, input.session));
         if (!found.ok) return found;
-        const row = found.value;
-        if (row.harness_session === input.external_session_id) {
-          return ok({ state_seq: row.state_seq });
-        }
+        const linked = appendHarnessId(tx.sql, {
+          session: input.session,
+          harness_id: input.harness_id,
+          origin: input.origin,
+          at: nowMs(tx),
+        });
+        if (!linked.ok) return linked;
+        if (!linked.value.changed)
+          return ok({ state_seq: found.value.state_seq });
         const seq = nextSessionSeq(tx);
-        tx.sql.run(
-          "update sessions set harness_session = ?, state_seq = ? where id = ?",
-          [input.external_session_id, seq, row.id],
-        );
+        tx.sql.run("update sessions set state_seq = ? where id = ?", [
+          seq,
+          input.session,
+        ]);
         return ok({ state_seq: String(seq) });
       },
     },
+    adopt: {
+      route: adoptHarnessSession,
+      handle(tx, ctx, input: Input<typeof adoptHarnessSession>) {
+        const machine = requireMachine(ctx);
+        if (!machine.ok) return machine;
+        const adopted = adoptRecord(
+          tx.sql,
+          {
+            harness: input.harness,
+            harness_id: input.harness_id,
+            project: input.project,
+            worktree_id: input.worktree_id,
+            account: input.account,
+            at: input.at,
+            title: input.title,
+            name: input.name,
+            cwd: input.cwd,
+            folder_ref: input.folder_ref,
+          },
+          () => tx.newId("ses"),
+        );
+        const id = adopted.id;
+        if (!adopted.created) {
+          const row = loadSession(tx, id);
+          if (row !== undefined) {
+            const revived = reviveRecord(tx, row);
+            if (!revived.ok) return revived;
+          }
+        }
+        const trimmed = trimRecent(tx, deps.end, input.project, id);
+        if (!trimmed.ok) return trimmed;
+        return ok({
+          id: id as Id<"ses">,
+          created: adopted.created,
+          state_seq: stateOf(tx, id),
+        });
+      },
+    },
+    noteCard: {
+      route: noteHarnessSession,
+      handle(tx, ctx, input: Input<typeof noteHarnessSession>) {
+        const machine = requireMachine(ctx);
+        if (!machine.ok) return machine;
+        const found = harnessOf(loadSession(tx, input.session));
+        if (!found.ok) return found;
+        if (input.card === undefined) {
+          touchCard(tx.sql, input.session, input.at);
+        } else {
+          applyCard(tx.sql, input.session, { at: input.at, ...input.card });
+          const project = found.value.project ?? HOME_PROJECT;
+          const trimmed = trimRecent(tx, deps.end, project, input.session);
+          if (!trimmed.ok) return trimmed;
+        }
+        return ok({ state_seq: stateOf(tx, input.session) });
+      },
+    },
+    renameCard: {
+      route: renameHarnessSession,
+      handle(tx, ctx, input: Input<typeof renameHarnessSession>) {
+        const machine = requireMachine(ctx);
+        if (!machine.ok) return machine;
+        const found = harnessOf(loadSession(tx, input.session));
+        if (!found.ok) return found;
+        pinCardName(tx.sql, input.session, input.name);
+        return ok({ state_seq: found.value.state_seq });
+      },
+    },
   };
+}
+
+// Recent가 project마다 넘치면 팀·call에 걸리지 않은 오래된 기록을 보관한다. 방금 쓴 기록은 두고 본다.
+function trimRecent(
+  tx: Tx,
+  end: EndDeps,
+  project: string,
+  keep: string,
+): Result<void> {
+  for (const id of overflowOf(tx.sql, project)) {
+    if (id === keep) continue;
+    const row = loadSession(tx, id);
+    if (row === undefined) continue;
+    const archived = archiveRecord(tx, end, row);
+    if (!archived.ok) return archived;
+  }
+  return ok(undefined);
 }

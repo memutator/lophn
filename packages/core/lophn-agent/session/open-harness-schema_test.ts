@@ -48,7 +48,10 @@ test("open-harness step은 session 행을 그대로 두고 plugin runtime 이름
     );
     db.close();
 
-    const after = await applyMigrations(path, steps, { clock });
+    // 이 step까지만 적용한다(뒤 step이 칸을 바꾼다).
+    const after = await applyMigrations(path, steps.slice(0, mine + 1), {
+      clock,
+    });
     assert.ok(after.ok);
     const next = new DatabaseSync(path);
     assert.equal(

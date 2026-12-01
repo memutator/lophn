@@ -14,6 +14,7 @@ import {
   CODEX_SERVICE_TIERS_SCHEMA_STEP,
   providerCodexModelVersionSchemaSteps,
 } from "../../../lophn-agent/providers/schema.ts";
+import { agentSessionSchemaSteps } from "../../../lophn-agent/session/agent-session-schema.ts";
 import { openHarnessSchemaSteps } from "../../../lophn-agent/session/open-harness-schema.ts";
 import { workflowCallMessagesSchemaSteps } from "../../../lophn-agent/session/workflow-call-schema.ts";
 import { workflowCallSchemaSteps } from "../../../router/workflow-call-schema.ts";
@@ -58,6 +59,8 @@ export const agentMemoryWiring: WiringFactory = () => ({
     ...workflowCallSchemaSteps,
     ...workflowCallMessagesSchemaSteps,
     CODEX_SERVICE_TIERS_SCHEMA_STEP,
+    // 대화 하나 = 기록 하나: harness session id를 사슬 표로, Recent 줄을 sessions의 카드 칸으로 옮긴다. 낸 순서대로 맨 끝이다.
+    ...agentSessionSchemaSteps,
   ],
   dataSteps: [memoryFilesToEntriesStep],
 });

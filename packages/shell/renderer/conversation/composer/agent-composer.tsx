@@ -235,6 +235,7 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
     onUseRole: props.onUseRole,
   });
   const [modeOpen, setModeOpen] = useState(false);
+  const [changingAccount, setChangingAccount] = useState(false);
   // ↑↓로 넘기는 중인 자리. 글을 치거나 보내면 끝난다. 그릴 때마다 정할 값이 아니라 ref에 둔다.
   const browse = useRef<HistoryBrowse | null>(null);
   // 검색 상자가 열린 동안은 연 때의 history를 든다(null이면 닫혀 있다).
@@ -332,13 +333,15 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
   }, [mention.open, trigger?.from, draft.text]);
 
   // model이 없으면 보내도 turn이 시작하지 못한다. 보내기 전에 막고 이유를 입력칸 안에 보인다.
-  const canSend = shellMode
-    ? !locked && !offline && shellCommand !== ""
-    : !locked &&
-      !offline &&
-      !tooLong &&
-      !picker.noModel &&
-      (draft.text.trim().length > 0 || draft.attachments.length > 0);
+  const canSend =
+    !locked &&
+    !offline &&
+    !changingAccount &&
+    (shellMode
+      ? shellCommand !== ""
+      : !tooLong &&
+        !picker.noModel &&
+        (draft.text.trim().length > 0 || draft.attachments.length > 0));
 
   // 도는 중이고 보낼 글이 없으면 같은 단추가 [Stop]이다. 글을 쓰면 다시 보내기(다음 turn 줄)가 된다.
   const stopping =
@@ -355,17 +358,6 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
         capabilities.model && props.meta !== null ? (
           <ModelPicker {...picker.props} />
         ) : null,
-      [FRAME_BUILTIN.account]:
-        props.account === undefined ||
-        picker.props.current.provider === "" ? null : (
-          <AccountChip
-            {...props.account}
-            provider={picker.props.current.provider}
-            session={props.session}
-            working={working}
-            onProblem={props.onProblem}
-          />
-        ),
       [FRAME_BUILTIN.toggles]:
         props.toggles === undefined ? null : (
           <ToggleChips
@@ -386,6 +378,23 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
     },
     onOpenUrl: openUrl,
   });
+  const accountProvider =
+    props.meta?.harness === null
+      ? props.meta.model?.model.split("/", 1)[0]
+      : undefined;
+  const account =
+    props.account === undefined || !accountProvider ? null : (
+      <AccountChip
+        {...props.account}
+        provider={accountProvider}
+        session={props.session}
+        working={working}
+        disabled={locked || working || offline}
+        changing={changingAccount}
+        onChanging={setChangingAccount}
+        onProblem={props.onProblem}
+      />
+    );
   const statusItems = usePlaceItems("status_item", {
     session: slotSession,
     builtins: { [FRAME_BUILTIN.usage]: props.usage },
@@ -725,7 +734,9 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
           </div>
         </div>
       </div>
-      {props.workspace === null && statusItems.length === 0 ? null : (
+      {props.workspace === null &&
+      account === null &&
+      statusItems.length === 0 ? null : (
         <div className={styles.scope} data-composer-scope="">
           {props.workspace === null ? null : (
             <WorkspaceChip
@@ -734,6 +745,7 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
               locked={locked || working}
             />
           )}
+          {account}
           {statusItems.length === 0 ? null : (
             <span className={styles.usage}>{statusItems}</span>
           )}

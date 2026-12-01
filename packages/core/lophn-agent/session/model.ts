@@ -300,7 +300,7 @@ export type AgentSessionRow = {
   workflow_origin: string | null;
   // worktree에 묶인 project session이면 그 worktree id(`wkt_`). 열 때 정해 바뀌지 않는다.
   worktree_id: string | null;
-  // provider마다 고정한 credential(JSON, credential-pin.ts). 첫 turn 전까지만 정한다.
+  // provider마다 고정한 credential(JSON, credential-pin.ts).
   credentials: string | null;
   // Claude Code·Codex session의 그 harness 계정(`hac_`). null이면 사람의 기본 로그인이다. 열 때 정해 바뀌지 않는다.
   harness_account: string | null;

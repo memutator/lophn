@@ -1,0 +1,12 @@
+id: prompt-composer-controls
+version: 0.23.227
+title: prompt composer의 attachment, 계정과 Codex Speed를 고친다
+platform_note: none
+modules: [packages/shell/renderer, packages/core/lophn-agent, packages/protocol, packages/cli, packages/design]
+change: |
+  글 속 attachment chip 높이를 본문과 맞추고 + menu는 입력칸 위로 연다.
+  provider 계정은 project 오른쪽에 표시한다. menu에는 등록 계정만 나오고 지금 쓰는 계정에 체크가 붙는다.
+  사람은 turn 사이에 열린 lophn session의 계정을 바꾼다. 다음 turn은 새 계정을 쓰며 이전 메시지는 이어진다.
+  Codex 구독 계정의 model이 보고한 service tier가 Speed 메뉴에 나오고 고른 값이 Responses 요청에 들어간다. Fast는 Codex가 보고한 priority 값을 쓴다.
+why: |
+  한 session에서도 사람이 계정을 직접 바꿔 대화를 이어가고, Codex 구독이 제공하는 속도를 composer에서 고를 수 있게 한다.

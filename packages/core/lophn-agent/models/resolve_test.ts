@@ -14,6 +14,7 @@ import { createModelResolver } from "./resolve.ts";
 type Account = {
   kind: "none" | "oauth";
   reported_models: string[] | null;
+  reported_model_limits?: ProviderRecord["credential"]["reported_model_limits"];
 };
 
 function resolverFor(
@@ -60,6 +61,9 @@ function resolverFor(
       refreshed_at: null,
       model_blocks: [],
       reported_models: account.reported_models,
+      ...(account.reported_model_limits === undefined
+        ? {}
+        : { reported_model_limits: account.reported_model_limits }),
       account: null,
     },
     credentials: [
@@ -80,6 +84,9 @@ function resolverFor(
         refreshed_at: null,
         model_blocks: [],
         reported_models: account.reported_models,
+        ...(account.reported_model_limits === undefined
+          ? {}
+          : { reported_model_limits: account.reported_model_limits }),
         account: null,
       },
     ],
@@ -165,6 +172,34 @@ test("직접 적은 이름은 받고, 구독 OAuth 계정의 허락 목록 밖 �
     } else {
       assert.deepStrictEqual(bound.error.code, "not_found");
     }
+  }
+});
+
+test("Codex가 보고한 Fast를 고르면 Responses body에 priority를 싣는다", async () => {
+  const name = "codex-listed-model";
+  const resolve = resolverFor("openai", {
+    kind: "oauth",
+    reported_models: [name],
+    reported_model_limits: {
+      [name]: {
+        context_limit: null,
+        max_context_limit: null,
+        output_limit: null,
+        service_tiers: [{ id: "priority", name: "Fast" }],
+      },
+    },
+  });
+  for (const [options, tier] of [
+    [{ speed: "priority" }, "priority"],
+    [{ speed: "default" }, "default"],
+    [{}, undefined],
+  ] as const) {
+    const bound = await resolve({
+      model: { ...choice(name), option_values: options },
+    });
+    assert.ok(bound.ok);
+    const { body } = bound.value.pack({ system: [], messages: [], tools: [] });
+    assert.equal((body as Record<string, unknown>).service_tier, tier);
   }
 });
 

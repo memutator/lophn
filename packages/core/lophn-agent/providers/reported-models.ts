@@ -44,16 +44,42 @@ function positiveInteger(value: unknown): number | null {
     : null;
 }
 
-// Codex row 하나의 한도다. context_window가 없으면 그 model의 한도를 모르는 것이므로 싣지 않는다.
-function codexModelLimit(
+function codexServiceTiers(entry: Record<string, unknown>) {
+  const tiers = new Map<string, { id: string; name: string }>();
+  if (Array.isArray(entry.service_tiers)) {
+    for (const tier of entry.service_tiers) {
+      const id = tier?.id;
+      const name = tier?.name;
+      if (
+        typeof id === "string" &&
+        /^[a-z][a-z0-9_-]*$/.test(id) &&
+        id !== "default" &&
+        typeof name === "string" &&
+        name.trim() !== ""
+      ) {
+        tiers.set(id, { id, name });
+      }
+    }
+  } else if (
+    Array.isArray(entry.additional_speed_tiers) &&
+    entry.additional_speed_tiers.includes("fast")
+  ) {
+    tiers.set("priority", { id: "priority", name: "Fast" });
+  }
+  return [...tiers.values()];
+}
+
+function codexModelDetails(
   entry: Record<string, unknown>,
 ): ReportedModelLimits[string] | null {
   const context = positiveInteger(entry[CONTEXT_WINDOW_FIELD]);
-  if (context === null) return null;
+  const tiers = codexServiceTiers(entry);
+  if (context === null && tiers.length === 0) return null;
   return {
     context_limit: context,
     max_context_limit: positiveInteger(entry[MAX_CONTEXT_WINDOW_FIELD]),
     output_limit: positiveInteger(entry[MAX_OUTPUT_TOKENS_FIELD]),
+    ...(tiers.length === 0 ? {} : { service_tiers: tiers }),
   };
 }
 
@@ -82,7 +108,7 @@ export function parseReportedRoster(body: string): ReportedModelRoster | null {
     names.add(id);
     // Codex 꼴(models[].slug)만 row에 한도를 싣는다.
     if (shape.list === "models") {
-      const limit = codexModelLimit(entry);
+      const limit = codexModelDetails(entry);
       if (limit !== null) limits[id] = limit;
     }
   }

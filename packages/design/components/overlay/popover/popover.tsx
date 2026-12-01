@@ -23,6 +23,7 @@ export interface PopoverProps {
   onOpenChange?: (open: boolean) => void;
   container?: HTMLElement | null;
   placement?: Placement;
+  side?: "top" | "bottom";
   // Escape를 눌렀을 때. preventDefault하면 닫히지 않는다(안의 입력이 Escape를 먼저 쓸 때).
   onEscapeKeyDown?: (event: KeyboardEvent) => void;
   // 닫힐 때 trigger로 focus를 돌린다. 연 자리가 다른 renderer에 있으면 끈다.
@@ -43,6 +44,7 @@ export function Popover({
   children,
   container,
   placement = "beside",
+  side = "bottom",
   returnFocus = true,
   onEscapeKeyDown,
   hover = false,
@@ -57,6 +59,7 @@ export function Popover({
         trigger={trigger}
         container={container}
         placement={placement}
+        side={side}
       >
         {children}
       </HoverPopover>
@@ -70,7 +73,7 @@ export function Popover({
       <Radix.Portal container={container}>
         <Radix.Content
           className={styles.popover}
-          side="bottom"
+          side={side}
           {...placementProps(placement)}
           {...mode.props}
           {...(card ? ({ side: "right", align: "center" } as const) : {})}
@@ -143,7 +146,8 @@ function HoverPopover({
   children,
   container,
   placement,
-}: Pick<PopoverProps, "trigger" | "children" | "container"> & {
+  side,
+}: Pick<PopoverProps, "trigger" | "children" | "container" | "side"> & {
   placement: Placement;
 }) {
   const [open, setOpen] = useState(false);
@@ -174,7 +178,7 @@ function HoverPopover({
       <Radix.Portal container={container}>
         <Radix.Content
           className={styles.popover}
-          side="bottom"
+          side={side}
           {...placementProps(placement)}
           // pointer로 연 면이 trigger의 focus를 빼앗지 않는다.
           onOpenAutoFocus={(event) => event.preventDefault()}

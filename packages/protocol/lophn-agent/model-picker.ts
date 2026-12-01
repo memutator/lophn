@@ -58,6 +58,40 @@ export function providerModelLimits(
   };
 }
 
+/** Codex 모델이 보고한 service tier를 catalog의 effort와 같은 option 축으로 읽는다. */
+export function providerModelOptions(
+  provider: Pick<ProviderRecord, "definition" | "credential">,
+  modelName: string,
+  entry: Pick<CatalogEntry, "options"> | null | undefined,
+): CatalogEntry["options"] {
+  const options = entry?.options ?? null;
+  if (
+    provider.credential.kind !== "oauth" ||
+    provider.definition.oauth?.product !== "chatgpt"
+  ) {
+    return options;
+  }
+  const tiers =
+    provider.credential.reported_model_limits?.[modelName]?.service_tiers;
+  if (tiers === undefined || tiers.length === 0) return options;
+  return [
+    ...(options ?? []).filter((axis) => axis.id !== "speed"),
+    {
+      id: "speed",
+      label: "Speed",
+      default_value: null,
+      budget: null,
+      values: [{ id: "default", name: "Standard" }, ...tiers].map(
+        ({ id, name }) => ({
+          value: id,
+          label: name,
+          wire: { kind: "body_patch", patch: { service_tier: id } },
+        }),
+      ),
+    },
+  ];
+}
+
 // model 선택 화면이 쓰는 순수 규칙이다. 화면(renderer)과 core가
 // 같은 입력에 같은 결과를 얻도록 한 곳에 둔다. 의존성·시각·무작위·IO가 없고 zod를 import하지 않는다.
 // 어떤 model에 어떤 축과 값이 있는지는 catalog 자료(CatalogEntry.options)만 말한다.
@@ -83,7 +117,7 @@ type FitResult = {
 
 // 고른 model이 가진 축만, catalog가 선언한 순서와 표시 이름 그대로 낸다.
 // options가 null(미확인)이거나 빈 배열(없음)이면 축이 없다.
-export function optionAxesOf(entry: CatalogEntry): AxisView[] {
+export function optionAxesOf(entry: Pick<CatalogEntry, "options">): AxisView[] {
   return (entry.options ?? []).map((axis) => ({
     id: axis.id,
     label: axis.label,
@@ -122,7 +156,7 @@ function fittedValue(axis: OptionAxis, requested: string): string {
 //   지원 값으로 맞춘다. off는 맞춤 대상이 아니다. 맞춘 값마다 알림 한 건, 순서는 current의 키 순서.
 // - effort 밖 축은 약하고 강함을 비교할 이름 순서가 없어 가장 약한(첫) 지원 값으로 맞춘다.
 export function fitOptionValues(
-  next: CatalogEntry,
+  next: Pick<CatalogEntry, "options">,
   current: OptionValues,
 ): FitResult {
   const option_values: Record<string, string> = {};

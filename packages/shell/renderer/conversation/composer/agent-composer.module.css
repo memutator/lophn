@@ -211,6 +211,10 @@
   gap: var(--space-3);
 }
 
+.scope:empty {
+  display: none;
+}
+
 .usage {
   display: flex;
   flex: 0 1 auto;

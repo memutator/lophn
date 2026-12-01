@@ -550,5 +550,9 @@
   {
     "id": "lophn-agent.workflow-call.messages",
     "sha256": "15d557cbcf4814a7dcb405958ea043256dae7d01bf0ac968badc6b231a9b9db7"
+  },
+  {
+    "id": "lophn-agent.codex-service-tiers",
+    "sha256": "9d57e7d0428cd9bf964855bd00cf17eb3d6b2b78771432e988c32eb780b5333b"
   }
 ]

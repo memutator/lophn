@@ -238,6 +238,8 @@ export interface ProviderChoice {
   readonly custom: boolean;
   /** model 이름 → 이 model이 실제로 쓰는 한도. 사람이 적은 값, provider가 알려 준 값, catalog 순서로 정해진다. */
   readonly limits: Readonly<Record<string, EffectiveModelLimits>>;
+  /** provider가 model별로 보고한 option 축을 포함한 선택지다. */
+  readonly options?: Readonly<Record<string, CatalogEntry["options"]>>;
 }
 
 export interface ShownModel {

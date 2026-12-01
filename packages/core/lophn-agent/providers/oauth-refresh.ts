@@ -341,15 +341,18 @@ export function createProviderRefresher(deps: {
       const listed = await deps.listProviders?.();
       if (!listed?.ok) return;
       for (const provider of listed.value) {
-        const credential = provider.credential;
-        if (
-          provider.definition.oauth?.product === "chatgpt" &&
-          credential.kind === "oauth" &&
-          credential.state === "available" &&
-          credential.reported_models === null &&
-          Date.parse(credential.expires_at ?? "") > deps.nowMs()
-        ) {
-          readModelsWhenStale(provider, credential);
+        if (provider.definition.oauth?.product !== "chatgpt") continue;
+        for (const credential of provider.credentials) {
+          if (
+            credential.kind === "oauth" &&
+            credential.state === "available" &&
+            credential.reported_models === null &&
+            Date.parse(credential.expires_at ?? "") > deps.nowMs()
+          ) {
+            readModelsWhenStale(provider, credential);
+            // 같은 provider의 roster 저장이 같은 revision을 놓고 충돌하지 않게 한다.
+            await reads.get(credential.id);
+          }
         }
       }
     },

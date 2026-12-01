@@ -46,7 +46,7 @@ flows:
     unclear: []
 
   - id: session-change-credential
-    title: "시작 전의 lophn session이 쓸 provider 계정을 정한다"
+    title: "열린 lophn session이 다음 turn에 쓸 provider 계정을 사람이 고른다"
     actor: person
     entries: [route:sessions/change-credential]
     boundary: [agent-sessions, models]
@@ -55,7 +55,7 @@ flows:
       - packages/core/lophn-agent/session/credential-pin.ts
     steps:
       - "사람이 아니면 forbidden이다(requireUser). session이 없거나 다른 컴퓨터의 팀원 자리면 not_found다."
-      - "harness session이면 invalid_input, archive됐거나 turn·받은 메시지가 하나라도 있으면 conflict다(시작한 session의 계정은 바뀌지 않는다)."
+      - "harness session이면 invalid_input, archive됐거나 도는 turn이 있으면 conflict다."
       - "계정 지정 값을 하나로 풀고(둘 이상이면 invalid_input ambiguous, 없으면 not_found) state_seq가 다르면 conflict다. 그 provider에 explicit로 고정한다."
     outcomes:
       - id: ok
@@ -66,7 +66,7 @@ flows:
         observe: [response]
       - id: conflict
         code: conflict
-        when: "turn이나 받은 메시지가 있다. archive됐다. state_seq가 바뀌었다"
+        when: "도는 turn이 있다. archive됐다. state_seq가 바뀌었다"
         observe: [response]
       - id: invalid_input
         code: invalid_input
@@ -1083,7 +1083,7 @@ flows:
       - "snapshot은 session의 메시지, turn, tool 호출, 숨긴 구간을 읽어 ACP 항목과 순번(seq)으로 조립한다. 메시지 본문은 blob 읽기로 가져오고, 못 읽으면 그 항목은 본문 없이 낸다(오류로 돌려주지 않는다). 쓰는 중인 글과 queue, 대기 승인·질문을 더한다."
       - "나가는 글은 지금의 redaction을 거친다. 알려진 값을 다 모르면 글을 비운다."
       - "저장된 앱 카드는 메시지 본문을 바꾸지 않고 부품 하나짜리 잠긴 surface로 읽는다."
-      - "draft는 session 없이 agent와 workspace로 model 묶음과 명령 목록을 읽는다(title, usage, cli_session은 null)."
+      - "draft는 session 없이 agent와 workspace로 model 묶음과 명령 목록을 읽는다(title, usage, cli_session은 null). 계정을 고른 draft는 그 계정의 model 목록과 Speed 축을 쓴다."
       - "화면은 갱신을 접는 reducer(reduce.ts)로 상태를 맞춘다. 순번이 빠지거나 글 offset이 맞지 않으면 reread를 세우고, 그때 화면이 이 snapshot을 다시 읽는다."
     outcomes:
       - id: ok

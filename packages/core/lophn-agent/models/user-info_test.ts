@@ -45,7 +45,8 @@ function open() {
   const tx = { sql, now: () => "2026-10-18T00:00:00.000Z" } as unknown as Tx;
   const commands = createModelCommands({
     definitionKey: () => DEFINITION,
-    catalogEntry: (definition, name) => checkEntryOf(sql, [], definition, name),
+    modelOptions: (definition, choice) =>
+      checkEntryOf(sql, [], definition, choice.model_name),
     workspaceExists: () => true,
   });
   return { db, sql, tx, commands };

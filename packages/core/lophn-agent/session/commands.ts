@@ -71,6 +71,7 @@ type ConversationDeps = {
   send: SendMessageDeps;
   // model 선택 저장 검사가 보는 catalog. 화면이 읽는 catalog와 같은 바탕이다.
   catalog: (tx: Tx) => readonly CatalogEntry[];
+  codexVersion?: string;
   // session을 열 때 agent 정의와 workspace를 확인하고 SessionStarted를 낸다. 그 tx의 sql로 읽는다.
   open: (tx: Tx) => OpenDeps;
   // archive와 지움이 묶는 영향.
@@ -427,7 +428,13 @@ export function createConversationCommands(deps: ConversationDeps): {
         }
         // null은 agent 기본값으로 돌아가는 것이라 검사할 선택이 없다.
         if (input.model !== null) {
-          const checked = checkSessionModel(tx, deps.catalog(tx), input.model);
+          const checked = checkSessionModel(
+            tx,
+            deps.catalog(tx),
+            input.model,
+            pinsOf(session.credentials)[input.model.provider]?.credential,
+            deps.codexVersion,
+          );
           if (!checked.ok) return checked;
         }
         if (session.state_seq !== compare.state_seq) {
@@ -454,7 +461,7 @@ export function createConversationCommands(deps: ConversationDeps): {
         });
       },
     },
-    // 시작 전의 lophn session이 쓸 provider 계정을 정한다. 첫 turn이나 받은 메시지가 있으면 잠겨 있다.
+    // turn 준비가 고정한 계정으로 끝까지 실행되도록 도는 turn이 없는 때만 바꾼다.
     changeCredential: {
       route: changeSessionCredential,
       handle(tx, ctx, input: Input<typeof changeSessionCredential>, compare) {
@@ -471,19 +478,13 @@ export function createConversationCommands(deps: ConversationDeps): {
         if (session.lifecycle !== "open") {
           return reject("conflict", "the session is archived");
         }
-        const started =
-          tx.sql.get("select 1 as found from turns where session = ? limit 1", [
-            session.id,
-          ]) !== undefined ||
+        if (
           tx.sql.get(
-            "select 1 as found from messages where session = ? limit 1",
+            "select 1 as found from turns where session = ? and state = 'running'",
             [session.id],
-          ) !== undefined;
-        if (started) {
-          return reject(
-            "conflict",
-            "the session has started; its account does not change",
-          );
+          ) !== undefined
+        ) {
+          return reject("conflict", "the session has a running turn");
         }
         const pinned = resolveCredentialRef(tx.sql, input.credential);
         if (!pinned.ok) return pinned;

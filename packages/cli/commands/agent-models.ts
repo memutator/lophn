@@ -6,6 +6,7 @@ import {
   optionAxesOf,
   providerRead,
   providerModelLimits,
+  providerModelOptions,
   selectableModels,
   shownModelsRead,
   userModelInfoRead,
@@ -67,11 +68,12 @@ export const agentModels = defineCommand({
             item.model_name === model_name,
         )?.info;
         const limits = providerModelLimits(provider, model_name, entry, info);
+        const options = providerModelOptions(provider, model_name, entry);
         models.push({
           provider: id,
           provider_name: provider.name,
           model_name,
-          options: entry?.options == null ? null : optionAxesOf(entry),
+          options: options === null ? null : optionAxesOf({ options }),
           context_limit: limits?.context_limit ?? entry?.context_limit ?? null,
           input_limit: limits?.input_limit ?? entry?.input_limit ?? null,
           output_limit: limits?.output_limit ?? entry?.output_limit ?? null,

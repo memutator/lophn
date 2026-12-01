@@ -143,6 +143,7 @@ import {
   type ModelCommandDeps,
   modelSchemaSteps,
 } from "./models/mod.ts";
+import { optionsForChoice } from "./models/options.ts";
 import { GLOBAL_SCOPE, loadChoice } from "./models/store.ts";
 import { createTraceReads } from "./observability/mod.ts";
 import {
@@ -284,14 +285,21 @@ function checkCatalog(tx: Tx) {
 function modelCommandDeps(
   workspaces: WorkspaceLookups,
   tx: Tx,
+  codexVersion?: string,
 ): ModelCommandDeps {
   const base = checkCatalog(tx);
   return {
     workspaceExists: (workspace) =>
       workspaceExists(workspaces, tx.sql, workspace),
     definitionKey: (provider) => providerDefinitionKey(tx.sql, provider),
-    catalogEntry: (providerDefinition, modelName) =>
-      checkEntryOf(tx.sql, base, providerDefinition, modelName),
+    modelOptions: (definition, choice) =>
+      optionsForChoice(
+        tx.sql,
+        checkEntryOf(tx.sql, base, definition, choice.model_name),
+        choice,
+        undefined,
+        codexVersion,
+      ),
   };
 }
 
@@ -308,21 +316,6 @@ const turnReads = createTurnReads();
 // transaction이므로 run-loop의 StartTurn handler를 같은 Tx에서 부른다. StartTurn은
 // machine 전용 기록이라 이 접수에 한해 machine 자격으로 바꿔 넘기고, 입력은 항상
 // message 출처의 turn이다. 바깥 command의 actor·event 기록은 그대로다.
-const conversationCommands = createConversationCommands({
-  // Router와 session 목록은 wiring이 놓는다. 놓기 전에는 사람 메시지를 받지 못한다.
-  send: {
-    router: messageRouter,
-    directory: { find: messageDirectory.find, app: messageApp },
-    publish: publishAfterCommit,
-  },
-  catalog: checkCatalog,
-  // project와 앱, agent 정의는 wiring이 놓는다(workspaces/environment.ts). 놓기 전에는 새 session을 열지 못한다.
-  // SessionStarted는 commit 뒤에 Bus로 간다.
-  open: openDepsOf,
-  failCall: failReceivedCall,
-  // 도는 turn은 session이 끝나는 같은 Tx에서 닫는다. queue 비우기와 Bus event는 commit 뒤에 main thread가 한다.
-  end: SESSION_END_DEPS,
-});
 const conversationReads = createConversationReads();
 
 // session 되돌리기. file tool의 쓰기 기록(RecordRewindFile), Rewind, 설치 정정
@@ -712,6 +705,24 @@ export type LophnAgentPorts = {
 
 // port에 묶인 command·read 정의와 reader 등록, 정의를 여는 길을 만든다.
 export function createLophnAgent(ports: LophnAgentPorts) {
+  const conversationCommands = createConversationCommands({
+    // Router와 session 목록은 wiring이 놓는다. 놓기 전에는 사람 메시지를 받지 못한다.
+    send: {
+      router: messageRouter,
+      directory: { find: messageDirectory.find, app: messageApp },
+      publish: publishAfterCommit,
+    },
+    catalog: checkCatalog,
+    ...(ports.codexVersion === undefined
+      ? {}
+      : { codexVersion: ports.codexVersion }),
+    // project와 앱, agent 정의는 wiring이 놓는다(workspaces/environment.ts). 놓기 전에는 새 session을 열지 못한다.
+    // SessionStarted는 commit 뒤에 Bus로 간다.
+    open: openDepsOf,
+    failCall: failReceivedCall,
+    // 도는 turn은 session이 끝나는 같은 Tx에서 닫는다. queue 비우기와 Bus event는 commit 뒤에 main thread가 한다.
+    end: SESSION_END_DEPS,
+  });
   const commands = createProviderCommands(ports.codexVersion);
   const reads = createProviderReads(ports.codexVersion);
   // 창 한도는 저장 검사와 같은 catalog 바탕에서 읽는다.
@@ -723,7 +734,7 @@ export function createLophnAgent(ports: LophnAgentPorts) {
       catalogBase({ readDerived, snapshot: bundledSnapshot }, sql).catalog,
   });
   const modelCommands = createModelCommands((tx) =>
-    modelCommandDeps(ports.lookups, tx),
+    modelCommandDeps(ports.lookups, tx, ports.codexVersion),
   );
   const modelReads = createModelReads({
     workspaceExists: (sql, workspace) =>

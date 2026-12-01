@@ -4,7 +4,8 @@ import type {
   ModelChoice,
 } from "../../../protocol/lophn-agent/mod.ts";
 import type { Tx } from "../../../protocol/server/mod.ts";
-import { checkEntryOf, validateOptionValues } from "../models/mod.ts";
+import { checkEntryOf } from "../models/mod.ts";
+import { optionsForChoice, validateOptionValues } from "../models/options.ts";
 
 // 세션에 저장하기 전 model 선택 검사다. 기본값 저장과 같은 규칙이다.
 // - provider 기록이 없으면 not_found.
@@ -16,6 +17,8 @@ export function checkSessionModel(
   tx: Tx,
   catalog: readonly CatalogEntry[],
   choice: ModelChoice,
+  credentialId?: string,
+  codexVersion?: string,
 ): Result<void> {
   const row = tx.sql.get("select definition_key from providers where id = ?", [
     choice.provider,
@@ -24,7 +27,13 @@ export function checkSessionModel(
   if (typeof definition !== "string" || definition.length === 0) {
     return err({ code: "not_found", message: "the provider is not found" });
   }
-  const entry = checkEntryOf(tx.sql, catalog, definition, choice.model_name);
+  const entry = optionsForChoice(
+    tx.sql,
+    checkEntryOf(tx.sql, catalog, definition, choice.model_name),
+    choice,
+    credentialId,
+    codexVersion,
+  );
   if (entry === undefined) {
     return Object.keys(choice.option_values).length === 0
       ? ok(undefined)

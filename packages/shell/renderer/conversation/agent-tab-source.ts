@@ -698,7 +698,7 @@ export interface AgentTabSource {
    * 첫 메시지 전 새 session 화면의 session 기능(model 묶음, 기본 model, 명령, capability). 이 source가 묶인 agent와
    * workspace로 지금 session을 열면 받을 값이다. harness source는 session이 늘 있어 두지 않는다.
    */
-  draft?(): Promise<SourceResult<AcpSessionMeta>>;
+  draft?(credential?: string): Promise<SourceResult<AcpSessionMeta>>;
   /** `@` 후보(file·CLI 항목)를 찾는다. session이 null이면 아직 없는 새 대화라 workspace로 묻는다. */
   mentions?(
     session: string | null,
@@ -817,7 +817,7 @@ export interface AgentTabSource {
   }): Promise<SourceResult<void>>;
   /**
    * 이 session이 쓰는 provider 계정. lophn session의 source만 갖는다(harness GUI에는 계정 chip이 없다).
-   * 계정은 첫 말 전까지만 정하고 그 뒤에는 바뀌지 않는다: prompt cache가 계정마다 따로다.
+   * 사람은 첫 말 전이나 turn 사이에 계정을 고른다.
    */
   readonly accounts?: SessionAccounts;
   /** 그 session에서 도는 turn을 멈춘다. 도는 turn이 없으면 할 일이 없어 ok다. */
@@ -869,7 +869,7 @@ export interface SessionAccounts {
   pinned(
     session: string,
   ): Promise<SourceResult<readonly { provider: string; credential: string }[]>>;
-  /** 아직 시작하지 않은 session의 계정을 정한다. 시작했으면 conflict다. */
+  /** 도는 turn이 없는 session의 계정을 바꾼다. */
   change(session: string, credential: string): Promise<SourceResult<void>>;
 }
 

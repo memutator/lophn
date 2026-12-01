@@ -35,7 +35,7 @@ test("계정 model 목록 응답이 틀리면 null이고, 맞으면 숨긴 것�
     ["200이 아님", new Response("{}", { status: 401 }), null],
     ["JSON 아님", new Response("<html>"), null],
     [
-      "Codex 꼴 models[].slug와 한도",
+      "Codex 꼴 models[].slug와 한도, service tier",
       Response.json({
         models: [
           {
@@ -43,17 +43,32 @@ test("계정 model 목록 응답이 틀리면 null이고, 맞으면 숨긴 것�
             context_window: 272000,
             max_context_window: 400000,
             max_output_tokens: 128000,
+            service_tiers: [
+              { id: "priority", name: "Fast", description: "Extra speed" },
+              { id: "ultrafast", name: "Ultrafast" },
+            ],
           },
+          { slug: "legacy", additional_speed_tiers: ["fast"] },
           { slug: "a", visibility: "hide" },
         ],
       }),
       {
-        models: ["b"],
+        models: ["b", "legacy"],
         limits: {
           b: {
             context_limit: 272000,
             max_context_limit: 400000,
             output_limit: 128000,
+            service_tiers: [
+              { id: "priority", name: "Fast" },
+              { id: "ultrafast", name: "Ultrafast" },
+            ],
+          },
+          legacy: {
+            context_limit: null,
+            max_context_limit: null,
+            output_limit: null,
+            service_tiers: [{ id: "priority", name: "Fast" }],
           },
         },
       },

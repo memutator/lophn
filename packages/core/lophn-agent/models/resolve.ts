@@ -11,6 +11,7 @@ import {
   type ModelChoice,
   providerRead,
   providerModelLimits,
+  providerModelOptions,
   type ProviderCredential,
   type ProviderRecord,
   userModelInfoRead,
@@ -170,7 +171,7 @@ export function createModelResolver(deps: ModelResolverDeps) {
       return err({
         code: "unavailable",
         message:
-          "the account this session uses was removed; start a new session",
+          "the account this session uses was removed; choose another account",
         details: { reason: "credential_removed" },
       });
     }
@@ -248,6 +249,11 @@ export function createModelResolver(deps: ModelResolverDeps) {
             ...(overridden ??
               unlistedEntry(provider.definition.key, selection)),
             ...effective,
+            options: providerModelOptions(
+              { definition: provider.definition, credential },
+              selection.model_name,
+              overridden,
+            ),
             supports_tools: overridden?.supports_tools ?? true,
           };
     // catalog에 없는 이름은 어느 provider에서든 한계와 option 축을 알 수 없다. 직접 적은 이름은 받고 기본 한계로

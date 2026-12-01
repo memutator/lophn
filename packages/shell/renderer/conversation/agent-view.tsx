@@ -502,7 +502,10 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
     readonly options: Record<string, string>;
   } | null>(null);
   // 새 session에서 고른 provider 계정. session을 만들 때 그 계정으로 고정해 연다.
-  const [pendingAccount, setPendingAccount] = useState<string | null>(null);
+  const [pendingAccount, setPendingAccount] = useState<{
+    provider: string;
+    id: string;
+  } | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   // 도는 turn이 있는 session을 보관하려다 거절됐을 때, 멈추고 보관할지 묻는 dialog의 대상 session id.
   const [archiveConfirm, setArchiveConfirm] = useState<string | null>(null);
@@ -554,7 +557,7 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
     [source, session],
   );
 
-  const drafted = useDraftMeta(source, session === null);
+  const drafted = useDraftMeta(source, session === null, pendingAccount?.id);
   // 아직 만들지 않은 새 session은 session meta가 없다. source가 agent와 workspace로 읽은 draft에 새 session에서 고른 model을 얹는다.
   const meta: AcpSessionMeta | null =
     session !== null
@@ -928,7 +931,7 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
     const opened = await source.openSession({
       id,
       ...(props.worktree === undefined ? {} : { worktree: props.worktree }),
-      ...(pendingAccount === null ? {} : { credential: pendingAccount }),
+      ...(pendingAccount === null ? {} : { credential: pendingAccount.id }),
     });
     if (!opened.ok) {
       setProblem("open-failed");
@@ -2090,6 +2093,12 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
             onChooseModel={async (model, options) => {
               if (session === null) {
                 setPendingModel({ model, options });
+                if (
+                  pendingAccount !== null &&
+                  model.split("/", 1)[0] !== pendingAccount.provider
+                ) {
+                  setPendingAccount(null);
+                }
                 return true;
               }
               const result = await source.act(session, {
@@ -2169,13 +2178,6 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
                 ? undefined
                 : {
                     source: source.accounts,
-                    // 아직 읽지 못한 대화는 시작한 것으로 본다: 계정은 첫 말 전까지만 정한다.
-                    started:
-                      session !== null &&
-                      (thread === null ||
-                        messages.length > 0 ||
-                        thread.queued.length > 0 ||
-                        active !== null),
                     pending: pendingAccount,
                     onPending: setPendingAccount,
                   }
@@ -2289,16 +2291,17 @@ const MODEL_CHANGES = ["models", "providers", "agents"] as const;
 function useDraftMeta(
   source: AgentTabSource,
   enabled: boolean,
+  credential?: string,
 ): AcpSessionMeta | null {
   const [meta, setMeta] = useState<AcpSessionMeta | null>(null);
   const sequence = useRef(0);
   const load = useCallback(() => {
     if (!enabled || source.draft === undefined) return;
     const token = (sequence.current += 1);
-    void source.draft().then((read) => {
+    void source.draft(credential).then((read) => {
       if (token === sequence.current && read.ok) setMeta(read.value);
     });
-  }, [source, enabled]);
+  }, [source, enabled, credential]);
   useEffect(() => {
     load();
     return () => {

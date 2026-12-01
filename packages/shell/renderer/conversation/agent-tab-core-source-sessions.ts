@@ -342,19 +342,23 @@ export function sessionAccounts(env: Env): SessionAccounts {
     async list(provider) {
       const read = await env.read(providerRead, { provider });
       if (!read.ok) return read;
+      const { credentials, name } = read.value.provider;
       return {
         ok: true,
-        value: read.value.provider.credentials.map(
-          (credential): ProviderAccountView => {
-            const identity = identityOf(credential);
-            return {
-              id: credential.id,
-              title: credential.label ?? identity ?? credential.id,
-              detail: credential.label === null ? null : identity,
-              active: credential.active,
-            };
-          },
-        ),
+        value: credentials.every((credential) => credential.kind === "none")
+          ? []
+          : credentials.map((credential): ProviderAccountView => {
+              const identity = identityOf(credential);
+              return {
+                id: credential.id,
+                title:
+                  credential.label ??
+                  identity ??
+                  (credential.kind === "none" ? name : credential.id),
+                detail: credential.label === null ? null : identity,
+                active: credential.active,
+              };
+            }),
       };
     },
     async pinned(session) {
@@ -368,7 +372,7 @@ export function sessionAccounts(env: Env): SessionAccounts {
         await env.command(changeSessionCredential, {
           input: { session, credential },
           compare: { state_seq: record.value.state_seq },
-          key: `sessions-credential-${session}-${record.value.state_seq}`,
+          key: `sessions-credential-${session}-${record.value.state_seq}-${credential}`,
         }),
       );
     },

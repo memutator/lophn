@@ -21,6 +21,7 @@ import {
   optionAxesOf,
   orderPicker,
   providerModelLimits,
+  providerModelOptions,
   type SelectableModel,
   selectableModels,
 } from "../../../../protocol/lophn-agent/model-picker.ts";
@@ -71,6 +72,7 @@ export function providerChoiceOf(
 ): ProviderChoice {
   const custom = builtin[provider.definition.key] !== true;
   const limits: Record<string, EffectiveModelLimits> = {};
+  const options: Record<string, CatalogEntry["options"]> = {};
   const seen: Record<string, true> = {};
   const names = [
     ...catalog
@@ -106,6 +108,10 @@ export function providerChoiceOf(
       )?.info ?? null;
     const value = providerModelLimits(provider, modelName, entry, info);
     if (value !== null) limits[modelName] = value;
+    const effectiveOptions = providerModelOptions(provider, modelName, entry);
+    if (effectiveOptions !== entry?.options && effectiveOptions !== null) {
+      options[modelName] = effectiveOptions;
+    }
   }
   return {
     id: provider.id,
@@ -118,18 +124,24 @@ export function providerChoiceOf(
       builtinListsModels(provider.definition.key, provider.credential.kind),
     custom,
     limits,
+    options,
   };
 }
 
-export function entryOf(models: ModelsView, model: PickerModelRef) {
+function entryOf(
+  models: ModelsView,
+  model: PickerModelRef,
+): Pick<CatalogEntry, "options"> | undefined {
   const provider = models.providers.find((item) => item.id === model.provider);
-  return provider === undefined
-    ? undefined
-    : models.catalog.find(
+  if (provider === undefined) return undefined;
+  const options = provider.options?.[model.modelName];
+  return options === undefined
+    ? models.catalog.find(
         (entry) =>
           entry.provider_definition === provider.definition &&
           entry.model_name === model.modelName,
-      );
+      )
+    : { options };
 }
 
 /** "Sonnet 5.5 · Medium": model 이름 뒤에 값이 있는 축의 표시 이름을 catalog가 준 순서대로 잇는다. */

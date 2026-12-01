@@ -1,17 +1,44 @@
 import { err, ok, type Result } from "../../../base/mod.ts";
 import type {
   CatalogEntry,
+  ModelChoice,
   OptionValues,
 } from "../../../protocol/lophn-agent/mod.ts";
+import { providerModelOptions } from "../../../protocol/lophn-agent/model-picker.ts";
+import type { Sql } from "../../../protocol/server/mod.ts";
+import { loadProvider } from "../providers/store.ts";
 
-// option 축 규칙이다. 어떤 model에 어떤 축과 값이 있는지는
-// catalog 자료(CatalogEntry.options)만 말하고 이 모듈은 그 목록을 코드에 적지 않는다.
+// 저장할 때도 picker와 같은 Codex 계정의 Speed 축을 검사한다. 다른 축은 catalog가 정한다.
 // 요청 필드로 옮기는 일은 wire.ts의 몫이다.
+
+export function optionsForChoice(
+  sql: Pick<Sql, "get" | "all">,
+  entry: CatalogEntry | undefined,
+  choice: ModelChoice,
+  credentialId?: string,
+  codexVersion?: string,
+): Pick<CatalogEntry, "options"> | undefined {
+  if (!Object.hasOwn(choice.option_values, "speed")) return entry;
+  const loaded = loadProvider(sql, choice.provider, codexVersion);
+  if (!loaded.ok || loaded.value === null) return entry;
+  const provider = loaded.value;
+  const credential =
+    credentialId === undefined
+      ? provider.credential
+      : provider.credentials.find((item) => item.id === credentialId);
+  if (credential === undefined) return entry;
+  const options = providerModelOptions(
+    { definition: provider.definition, credential },
+    choice.model_name,
+    entry,
+  );
+  return options === null ? entry : { options };
+}
 
 // 저장·호출 전에 없는 축이나 지원하지 않는 값을 invalid_input으로 거절한다.
 // 다른 값으로 조용히 바꾸지 않고, 통과한 값은 입력과 같다. 맡김(없는 축)은 그대로 둔다.
 export function validateOptionValues(
-  entry: CatalogEntry,
+  entry: Pick<CatalogEntry, "options">,
   values: OptionValues,
 ): Result<Record<string, string>> {
   const axes = entry.options ?? [];

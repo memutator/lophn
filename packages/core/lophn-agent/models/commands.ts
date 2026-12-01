@@ -36,7 +36,10 @@ import {
 export type ModelCommandDeps = {
   // provider 기록의 provider 정의 key다. 기록이 없으면 undefined다.
   definitionKey(provider: string): string | undefined;
-  catalogEntry(definition: string, modelName: string): CatalogEntry | undefined;
+  modelOptions(
+    definition: string,
+    choice: ModelChoice,
+  ): Pick<CatalogEntry, "options"> | undefined;
   // project·앱 표를 가진 module의 읽기다. 조립이 꽂는다. Home은 늘 있어 묻지 않는다.
   workspaceExists(workspace: Workspace): boolean;
 };
@@ -69,7 +72,7 @@ function checkChoice(
       message: `${slot}: provider를 찾을 수 없다`,
     });
   }
-  const entry = deps.catalogEntry(definition, choice.model_name);
+  const entry = deps.modelOptions(definition, choice);
   if (entry === undefined) {
     return Object.keys(choice.option_values).length === 0
       ? ok(undefined)

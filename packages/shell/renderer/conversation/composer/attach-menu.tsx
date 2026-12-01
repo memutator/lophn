@@ -81,7 +81,7 @@ export function AttachMenu({
       <Popover
         open={open}
         onOpenChange={handleOpenChange}
-        placement="beside"
+        side="top"
         trigger={
           <IconButton
             icon={conversationIcons.attach}

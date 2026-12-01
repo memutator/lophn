@@ -265,6 +265,7 @@ test("갱신하면 계정 model 목록과 Codex가 밝힌 한도가 저장되고
           context_window: 272000,
           max_context_window: 400000,
           max_output_tokens: 128000,
+          service_tiers: [{ id: "priority", name: "Fast" }],
         },
         { slug: "gpt-5-pro", visibility: "hide", context_window: 1 },
         { slug: "gpt-5-mini", context_window: 128000, max_output_tokens: 0 },
@@ -276,6 +277,7 @@ test("갱신하면 계정 model 목록과 Codex가 밝힌 한도가 저장되고
       context_limit: 272000,
       max_context_limit: 400000,
       output_limit: 128000,
+      service_tiers: [{ id: "priority", name: "Fast" }],
     },
     "gpt-5-mini": {
       context_limit: 128000,

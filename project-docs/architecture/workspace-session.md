@@ -143,7 +143,7 @@ session의 경계가 흐리면 사람이 대화에서 잃는 것이 생긴다. �
 
 ## session의 계정
 
-- lophn session은 provider마다 credential 하나로 고정된다(session 행의 `credentials` JSON `{<pvd>: {credential, source}}`, ledger step `lophn-agent.sessions.credentials`). 정하는 때와 잠금은 `architecture/agent-definition.md`의 "model 호출과 credential"이다. 첫 turn이나 받은 메시지가 있으면 `ChangeSessionCredential`은 `conflict`다.
+- lophn session은 provider마다 credential 하나로 고정된다(session 행의 `credentials` JSON `{<pvd>: {credential, source}}`, ledger step `lophn-agent.sessions.credentials`). 정하는 때와 잠금은 `architecture/agent-definition.md`의 "model 호출과 credential"이다. 사람은 composer의 project 옆 계정 menu에서 turn 사이에 `ChangeSessionCredential`로 계정을 바꾼다. 도는 turn이 있으면 `conflict`다.
 - Claude Code·Codex session은 열 때 그 harness의 계정이 정해진다(`harness_account`, null이면 사람의 기본 로그인). 지정 없으면 그때 그 harness의 active이고, GUI 탭 팀원은 그 탭을 열 때 고른 계정이며, fork는 물려받는다. 그 뒤 바뀌지 않고 resume도 같은 계정 폴더로 띄운다(`architecture/coding-agent.md`).
 - 계정 지정 값은 id, id 앞머리, 이름(label), 이메일이다(대소문자 무시). 둘 이상 맞으면 `invalid_input`(`ambiguous`)과 후보이고 고르지 않는다.
 

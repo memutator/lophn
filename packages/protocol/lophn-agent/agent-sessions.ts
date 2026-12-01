@@ -141,8 +141,7 @@ export const workspaceSessionOpen = defineCommand({
   errors: [...commandErrors],
 });
 
-// 열렸지만 아직 turn도 받은 메시지도 없는 lophn session의 provider 계정을 정한다. 시작한 session은 conflict, harness session은
-// invalid_input이다.
+// 사람이 lophn session의 provider 계정을 바꾼다. turn이 돌고 있으면 conflict, harness session은 invalid_input이다.
 export const changeSessionCredential = defineCommand({
   resource: "sessions",
   method: "change-credential",

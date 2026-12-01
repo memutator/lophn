@@ -64,6 +64,7 @@ import { modelCallList } from "../../../../protocol/lophn-agent/model-calls.ts";
 import {
   optionAxesOf,
   orderPicker,
+  providerModelOptions,
   selectableModels,
 } from "../../../../protocol/lophn-agent/model-picker.ts";
 import {
@@ -1419,6 +1420,7 @@ export async function readModelPart(
   env: AcpEnv,
   record: Pick<SessionRecord, "agent" | "workspace" | "model_selection"> &
     Partial<Pick<SessionRecord, "credentials">>,
+  draftCredential?: string,
 ): Promise<Pick<AcpSessionMeta, "models" | "model">> {
   const [providers, entries, shown, agent] = await Promise.all([
     pages(
@@ -1445,28 +1447,32 @@ export async function readModelPart(
   // catalog를 읽지 못해도 지금 model은 보이도록 model 목록만 비운다.
   const catalog = entries.ok ? entries.value : [];
 
-  const selectable = new Map<
-    string,
-    ReturnType<typeof selectableModels>[number]
-  >();
-  const available = providers.value.flatMap((provider) =>
-    selectableModels({
+  const axesByModel = new Map<string, ReturnType<typeof optionAxesOf>>();
+  const available = providers.value.flatMap((provider) => {
+    const pin = record.credentials?.find(
+      (item) => item.provider === provider.id,
+    );
+    const credential =
+      provider.credentials.find(
+        (item) => item.id === (pin?.credential ?? draftCredential),
+      ) ?? provider.credential;
+    return selectableModels({
       definition: provider.definition.key,
       catalog,
-      // session이 고정한 계정이 있으면 그 계정이 쓸 수 있는 model이다.
-      reported: (
-        provider.credentials.find(
-          (item) =>
-            item.id ===
-            record.credentials?.find((pin) => pin.provider === provider.id)
-              ?.credential,
-        ) ?? provider.credential
-      ).reported_models,
-    }).map((one) => {
-      selectable.set(acpModelId(provider.id, one.model_name), one);
-      return { provider: provider.id, model_name: one.model_name };
-    }),
-  );
+      reported: credential.reported_models,
+    }).map(({ model_name, entry }) => {
+      const options = providerModelOptions(
+        { definition: provider.definition, credential },
+        model_name,
+        entry,
+      );
+      axesByModel.set(
+        acpModelId(provider.id, model_name),
+        optionAxesOf({ options }),
+      );
+      return { provider: provider.id, model_name };
+    });
+  });
 
   let current: ModelChoice | null = record.model_selection;
   let layer: NonNullable<AcpSessionMeta["model"]>["layer"] =
@@ -1492,21 +1498,16 @@ export async function readModelPart(
       providers.value.find((provider) => provider.id === group.provider)
         ?.name ?? group.provider,
     models: group.models.map((one) => {
-      const entry = selectable.get(
-        acpModelId(one.provider, one.model_name),
-      )?.entry;
+      const id = acpModelId(one.provider, one.model_name);
       return {
-        id: acpModelId(one.provider, one.model_name),
+        id,
         label: one.model_name,
-        axes:
-          entry === null || entry === undefined
-            ? []
-            : optionAxesOf(entry).map(({ id, label, values }) => ({
-                id,
-                label,
-                kind: "choice" as const,
-                values,
-              })),
+        axes: (axesByModel.get(id) ?? []).map(({ id, label, values }) => ({
+          id,
+          label,
+          kind: "choice" as const,
+          values,
+        })),
       };
     }),
   }));
@@ -1717,7 +1718,7 @@ export async function readSessionMeta(
  */
 export async function readDraftMeta(
   env: AcpEnv,
-  draft: { agent: AgentId; workspace: Workspace | null },
+  draft: { agent: AgentId; workspace: Workspace | null; credential?: string },
   readAsCaller: AcpEnv["read"],
   defaultMode: PermissionMode = DEFAULT_PERMISSION_MODE,
 ): Promise<AcpSessionMeta> {
@@ -1726,12 +1727,19 @@ export async function readDraftMeta(
       agent: draft.agent,
       ...(draft.workspace === null ? {} : { workspace: draft.workspace }),
     }),
-    readAsCaller<Output<typeof commandsList>>(commandsList, draft),
+    readAsCaller<Output<typeof commandsList>>(commandsList, {
+      agent: draft.agent,
+      workspace: draft.workspace,
+    }),
   ]);
   const harness = agent.ok && isHarnessRuntime(agent.value.definition?.runtime);
   const model = harness
     ? { models: [], model: null }
-    : await readModelPart(env, { ...draft, model_selection: null });
+    : await readModelPart(
+        env,
+        { ...draft, model_selection: null },
+        draft.credential,
+      );
   return metaOf(env, {
     harness,
     title: null,

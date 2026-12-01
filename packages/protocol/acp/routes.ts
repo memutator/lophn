@@ -38,6 +38,7 @@ export const acpDraft = defineRead({
   input: z.strictObject({
     agent: agentIdSchema,
     workspace: workspaceSchema.nullable(),
+    credential: idSchema("crd").optional(),
   }),
   output: acpSessionMetaSchema,
   actors: ["user"],

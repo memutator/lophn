@@ -12,8 +12,8 @@ import type {
 } from "../../object-graph/declare.ts";
 
 // session이 provider마다 고정한 credential과 harness 계정 칸이다. credentials는 `{ "<pvd>": { credential, source } }` JSON이다.
-// 고정은 첫 turn 전까지만 정할 수 있고, 지정 없이 시작한 session은 첫 turn이 쓴 active를 StartTurn이 같은 transaction에서 잡는다.
-// 도중에 바꾸지 않는다: prompt cache가 계정마다 따로라 바꾸면 지난 맥락 전부가 다시 비싸게 매겨진다.
+// 지정 없이 시작한 session은 첫 turn이 쓴 active를 StartTurn이 같은 transaction에서 잡는다.
+// prompt cache는 계정마다 따로라서 사람만 turn 사이에 고정을 바꿀 수 있다.
 export const SESSION_CREDENTIALS_SCHEMA_STEP: SchemaStep = {
   id: "lophn-agent.sessions.credentials",
   sql: `

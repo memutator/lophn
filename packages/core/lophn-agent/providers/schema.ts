@@ -215,3 +215,13 @@ export const providerCodexModelVersionSchemaSteps: readonly SchemaStep[] = [
     sql: "alter table provider_credentials add column reported_models_client_version text;",
   },
 ];
+
+// 기존 model 목록은 service tier가 없으므로 Codex discovery를 다시 돌린다.
+export const CODEX_SERVICE_TIERS_SCHEMA_STEP: SchemaStep = {
+  id: "lophn-agent.codex-service-tiers",
+  sql: `
+update provider_credentials set reported_models_client_version = null
+where kind = 'oauth' and provider in (
+  select id from providers where json_extract(definition, '$.oauth.product') = 'chatgpt'
+);`,
+};

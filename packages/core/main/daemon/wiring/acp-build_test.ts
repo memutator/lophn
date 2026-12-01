@@ -472,6 +472,15 @@ test("rename 뒤의 session_changed를 접은 session meta가 snapshot의 것과
 // 다르면 첫 메시지를 보낸 순간 model 단추나 mode가 바뀐다.
 test("draft meta는 같은 agent와 workspace로 연 session의 meta에서 title·usage·cli_session을 뺀 것과 같다", async () => {
   const workspace = { kind: "project", id: "prj_01h455vb4pex5v6nkc6gd5f001" };
+  const active = { id: "crd_a", kind: "oauth", reported_models: ["m"] };
+  const pinned = {
+    id: "crd_b",
+    kind: "oauth",
+    reported_models: ["m"],
+    reported_model_limits: {
+      m: { service_tiers: [{ id: "priority", name: "Fast" }] },
+    },
+  };
   const found: Record<string, unknown> = {
     [key(workspaceSessionRead)]: {
       session: {
@@ -481,9 +490,21 @@ test("draft meta는 같은 agent와 workspace로 연 session의 meta에서 title
         permission_mode: "workspace",
         harness: null,
         model_selection: null,
+        credentials: [{ provider: "prv_x", credential: pinned.id }],
       },
     },
-    [key(providerList)]: { providers: [], next_cursor: null },
+    [key(providerList)]: {
+      providers: [
+        {
+          id: "prv_x",
+          name: "Codex",
+          definition: { key: "openai", oauth: { product: "chatgpt" } },
+          credential: active,
+          credentials: [active, pinned],
+        },
+      ],
+      next_cursor: null,
+    },
     [key(modelCatalogRead)]: { entries: [], next_cursor: null },
     [key(shownModelsRead)]: { shown: { items: [] } },
     [key(agentRead)]: {
@@ -531,7 +552,7 @@ test("draft meta는 같은 agent와 workspace로 연 session의 meta에서 title
   const session = await readSessionMeta(e, SES, read);
   const draft = await readDraftMeta(
     e,
-    { agent: "lophn_home", workspace } as never,
+    { agent: "lophn_home", workspace, credential: pinned.id } as never,
     read,
   );
   assert.ok(session !== null);
@@ -545,6 +566,23 @@ test("draft meta는 같은 agent와 workspace로 연 session의 meta에서 title
     commands: session.commands.filter((one) => one.name !== "rename"),
   });
   assert.equal(draft.model?.layer, "agent");
+  assert.deepEqual(draft.models[0]?.models[0]?.axes, [
+    {
+      id: "speed",
+      label: "Speed",
+      kind: "choice",
+      values: [
+        { value: "default", label: "Standard" },
+        { value: "priority", label: "Fast" },
+      ],
+    },
+  ]);
+  const defaultDraft = await readDraftMeta(
+    e,
+    { agent: "lophn_home", workspace } as never,
+    read,
+  );
+  assert.deepEqual(defaultDraft.models[0]?.models[0]?.axes, []);
   assert.deepStrictEqual(
     draft.commands.map((one) => one.name),
     ["new", "release-notes"],

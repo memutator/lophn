@@ -107,8 +107,12 @@ function createSource(
     sessions: () => readSessions(env),
     searchMessages: (query) => searchMessages(env, query),
     acp: (session) => env.read(acpSnapshot, { session }),
-    draft: () =>
-      env.read(acpDraft, { agent: env.agent, workspace: env.workspace }),
+    draft: (credential) =>
+      env.read(acpDraft, {
+        agent: env.agent,
+        workspace: env.workspace,
+        ...(credential === undefined ? {} : { credential }),
+      }),
     mentions: (session, input) => searchMentions(env, session, input),
     envelope: (message) => readEnvelope(env, memo, message),
     callState: (call) => readCallState(env, call),

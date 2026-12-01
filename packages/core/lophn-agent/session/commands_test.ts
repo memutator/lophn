@@ -393,8 +393,8 @@ test("sessionPermissionModeSchemaSteps는 sessions·turns를 옮기고 turns 불
   );
 });
 
-// 계정 지정이 틀리면 다른 계정으로 대화가 나가고, 시작한 session의 계정이 바뀌면 prompt cache가 깨진다.
-test("session은 지정한 계정(이름·이메일·id 앞머리)으로 열리고, 겹치는 이름은 거절하며, 메시지를 받은 뒤에는 계정이 바뀌지 않는다", () => {
+// 계정 참조가 모호하거나 agent가 계정을 바꾸면 대화가 의도하지 않은 계정으로 나갈 수 있다.
+test("사람만 lophn session의 계정을 turn 사이에 바꾼다", () => {
   const { sql, tx } = setupDb([
     ...conversationTestSteps,
     ...turnSchemaSteps,
@@ -459,7 +459,6 @@ test("session은 지정한 계정(이름·이메일·id 앞머리)으로 열리�
     undefined,
   );
 
-  // 받은 메시지가 없으면 바꿀 수 있고, 있으면 conflict다.
   const commands = createConversationCommands({
     open: () => openDeps,
     end: () => UNWIRED_END_DEPS,
@@ -484,14 +483,38 @@ test("session은 지정한 계정(이름·이메일·id 앞머리)으로 열리�
      values ('msg_1', 'ses_fresh', 'human', ?, 900, '2026-01-01', 900)`,
     ["0".repeat(64)],
   );
-  const locked = commands.changeCredential.handle(
-    tx,
-    user,
-    { session: "ses_fresh", credential: "home" } as never,
-    { state_seq: changed.value.state_seq } as never,
+  sql.run(
+    `insert into turns (id, session, input_message, state, basis, started_at, limits, mode, state_seq)
+     values ('trn_account', 'ses_fresh', 'msg_1', 'running', '{}', '2026-01-01', '{}', 'attended', 901)`,
+    [],
   );
+  const target = { session: "ses_fresh", credential: "home" } as never;
+  const compare = { state_seq: changed.value.state_seq } as never;
+  const locked = commands.changeCredential.handle(tx, user, target, compare);
   assert.ok(!locked.ok);
   assert.equal(locked.error.code, "conflict");
+
+  sql.run(
+    "update turns set state = 'finished', finished_at = started_at, outcome_kind = 'completed', outcome_reason = 'answered', result = '{}' where id = 'trn_account'",
+    [],
+  );
+  const forbidden = commands.changeCredential.handle(
+    tx,
+    { actor: "agent:ses_fresh" } as RequestContext,
+    target,
+    compare,
+  );
+  assert.ok(!forbidden.ok);
+  assert.equal(forbidden.error.code, "forbidden");
+  const switched = commands.changeCredential.handle(tx, user, target, compare);
+  assert.ok(switched.ok);
+  assert.deepEqual(switched.value.credentials, [
+    { provider: "pvd_1", credential: "crd_a1", source: "explicit" },
+  ]);
+  assert.equal(
+    sql.get("select id from messages where id = 'msg_1'", [])?.["id"],
+    "msg_1",
+  );
 });
 
 // session을 지우면 사람 앞에서 그 session의 기록이 모두 사라져야 하고, 같은 agent의 다른 session은 건드리지 않아야 한다. 지우는 순서는 FK와

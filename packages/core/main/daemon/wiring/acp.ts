@@ -15,7 +15,10 @@ import {
   acpSnapshot,
 } from "../../../../protocol/acp/mod.ts";
 import { agentCallRead } from "../../../../protocol/lophn-agent/calls.ts";
-import { workspaceSessionRead } from "../../../../protocol/lophn-agent/agent-sessions.ts";
+import {
+  changeSessionCredential,
+  workspaceSessionRead,
+} from "../../../../protocol/lophn-agent/agent-sessions.ts";
 import { agentRead } from "../../../../protocol/lophn-agent/agent-definitions.ts";
 import {
   editQueuedMessage,
@@ -545,6 +548,12 @@ export const acpWiring: WiringFactory = () => {
               case setSessionAiTitle.name:
               case sendMessage.name:
                 enqueue(() => publishSessionChange(session, "title"));
+                break;
+              case changeSessionCredential.name:
+                enqueue(async () => {
+                  await publishSessionChange(session, "model");
+                  await publishSessionChange(session, "usage");
+                });
                 break;
               case changeSessionModel.name:
                 enqueue(() => publishSessionChange(session, "model"));

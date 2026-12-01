@@ -1,6 +1,6 @@
 ---
 name: lophn-screens
-description: Use when the person has to choose, compare in a table, correct values or confirm: show a screen with buttons and inputs in the conversation with lophn ui show, and read what they pressed.
+description: Use proactively when a visual answer (charts, tables, status cards, diffs, app components) is clearer than prose, or when the person needs to choose, edit values or confirm: show an A2UI screen in the conversation with lophn ui show.
 ---
 
 # lophn screens
@@ -10,7 +10,10 @@ lophn ui show --input-file surface.json
 lophn ui update <surface_id> --input-file update.json
 ```
 
-Use a screen when the person has to choose, compare in a table, correct values or confirm: it is easier for them than a question in prose. One surface asks one question.
+Use a screen proactively whenever visual presentation beats prose — do not wait for the person to ask for a chart, table or UI:
+- Visual answers: trends (`LineChart`), category comparisons (`BarChart`), multi-column comparisons or schedules (`Table`, `Card`, `Tabs`), status overviews (`StatusMark`), before/after changes (`Diff`), or an app's own components. Keep your text reply to a short takeaway instead of repeating every row or number.
+- Interactive decisions: choosing, editing values or confirming (`ChoicePicker`, `TextField`, `CheckBox`, `Slider`, `DateTimeInput`, `Button`). One surface asks one question.
+- Skip surfaces for plain short text answers.
 
 - `surface.json` is {"messages": [{"version": "1.0", "createSurface": {"surfaceId": "...", "catalogId": "lophn:kit:1", "components": [...], "dataModel": {...}}}]} (A2UI v1.0). `update.json` is {"components": [...]} and/or {"data": {"path": "/json/pointer", "value": ...}}; the person sees only the latest revision. The result is {surface_id, revision}. A rejected surface is `invalid_input` with the issues and their paths; fix them and send again.
 - It works in a coding agent chat tab (the chat view of a lophn terminal tab) and in a background run. In a plain terminal it is refused with `invalid_input`. The picture components (Image, Video, AudioPlayer) show as one text line in a harness conversation.

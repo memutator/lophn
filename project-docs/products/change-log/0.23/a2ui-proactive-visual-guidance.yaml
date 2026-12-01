@@ -1,0 +1,15 @@
+id: a2ui-proactive-visual-guidance
+version: 0.23.256
+platform_note: none
+title: "lophn agent가 시각화가 유리한 답변에서 A2UI surface를 먼저 쓰도록 지침을 강화한다"
+modules:
+  - packages/cli
+  - packages/core/agent-workspaces
+change: |
+  - **`UI_SURFACE_INSTRUCTIONS` 및 `appComponentInstructions` 보강(`packages/core/agent-workspaces/prompts/prompts.ts`)**: 선택·확인 질문뿐 아니라 시계열 추이(`LineChart`), 항목 비교(`BarChart`), 구조화 표·요약(`Table`, `Card`, `Tabs`), 상태 요약(`StatusMark`), 변경 전후 비교(`Diff`), 앱 제공 컴포넌트가 글보다 명확할 때 사람이 따로 요청하지 않아도 먼저 `lophn ui show`로 시각화하고 본문은 핵심 요약만 쓰도록 지침을 명시한다.
+  - **`lophn-screens` skill 및 `lophn ui show` 설명 일치(`SKILL.md`, `packages/cli/commands/ui.ts`)**: coding agent용 `lophn-screens` skill과 CLI 명령 설명도 시각화 답변과 상호작용 화면을 함께 다루도록 맞춘다.
+why: |
+  기존 A2UI 지침이 "선택·확인 질문" 위주로만 적혀 있어 lophn agent가 표·차트·상태 요약 같은 시각화 답변이 필요할 때도 사용자가 명시적으로 요청하기 전에는 A2UI surface를 잘 쓰지 않았다.
+decisions:
+  - text: "lophn agent가 시각화가 더 명확한 답변에서는 사용자 요청을 기다리지 않고 먼저 A2UI surface(차트·표·상태 카드·diff·앱 컴포넌트)를 사용하되, 단순 짧은 글 답변에는 남용하지 않도록 prompt 지침을 구체화한다."
+    by: person

@@ -42,9 +42,9 @@ const showInput = z.strictObject({
 const show = defineCommand({
   name: "ui.show",
   summary:
-    "Show a screen (a surface) with buttons and inputs in the conversation",
+    "Show a visual or interactive A2UI screen (charts, tables, cards, inputs) in the conversation",
   description:
-    `Show an A2UI v1.0 surface in the conversation: a choice, a table, values to correct, a confirm button. Give the input as JSON with --input '<json>' (a binary can also use --input-file <path>): {"messages":[{"version":"1.0","createSurface":{"surfaceId":"pick","catalogId":"lophn:kit:1","components":[{"id":"root","component":"Text","text":"Hello"}]}}]}. surfaceId must be new in this conversation; later messages of the same surfaceId update it. Result: {surface_id, revision}. invalid_input lists the issues with their paths.` +
+    `Show an A2UI v1.0 surface in the conversation: a chart, table, status summary, diff, app component, or an interactive choice, form or confirm button. Give the input as JSON with --input '<json>' (a binary can also use --input-file <path>): {"messages":[{"version":"1.0","createSurface":{"surfaceId":"pick","catalogId":"lophn:kit:1","components":[{"id":"root","component":"Text","text":"Hello"}]}}]}. surfaceId must be new in this conversation; later messages of the same surfaceId update it. Result: {surface_id, revision}. invalid_input lists the issues with their paths.` +
     SHARED,
   input: showInput,
   inputSchema: a2uiInputJsonSchema(showInput),

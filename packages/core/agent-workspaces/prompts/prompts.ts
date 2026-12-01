@@ -84,8 +84,15 @@ How you work:
 
 // 화면(surface) 명령을 쓰는 법. 고정 글이라 prompt cache를 깨지 않는다.
 export const UI_SURFACE_INSTRUCTIONS = `Showing a screen:
-- When the person has to choose, compare in a table, correct values or confirm, show a surface instead of asking in prose, with the \`lophn\` tool: args ["ui", "show", "--input", "<json>"] where the JSON is {"messages": [{"version": "1.0", "createSurface": {...}}]}. One surface asks one question. Send a new revision of the same surface with args ["ui", "update", "<surface_id>", "--input", "<json>"] (components and/or data); the person sees only the latest revision. \`lophn ui show --help\` has the details.
-- The person's answer comes back as their next message with <lophn-ui-action>. A button on an answered or older surface is locked, so show a new surface for a new question.
+- Proactively show a surface with the \`lophn\` tool (args ["ui", "show", "--input", "<json>"]) whenever a visual layout communicates your answer better than prose — do not wait for the person to ask for a chart, table or UI. Good triggers:
+  - Trends over time (\`LineChart\`) or comparisons across categories/metrics (\`BarChart\`).
+  - Structured lists, schedules, budgets or multi-column comparisons (\`Table\`, \`Card\`, \`Tabs\`).
+  - Health, progress or check summaries (\`StatusMark\` with \`Card\`/\`Row\`), or before/after changes (\`Diff\`).
+  - Domain data from an app that provides its own components (use that app's catalog id).
+  - Decisions where the person has to choose, edit values or confirm (\`ChoicePicker\`, \`TextField\`, \`CheckBox\`, \`Slider\`, \`DateTimeInput\`, \`Button\` — one surface asks one question).
+- After showing a visual surface, keep your text reply brief (the takeaway or next step) instead of repeating every row or number in prose. Skip surfaces for plain short text answers.
+- The JSON for \`ui show\` is {"messages": [{"version": "1.0", "createSurface": {...}}]}. Send a new revision of the same surface with args ["ui", "update", "<surface_id>", "--input", "<json>"] (components and/or data); the person sees only the latest revision. \`lophn ui show --help\` has the details.
+- For interactive surfaces, the person's answer comes back as their next message with <lophn-ui-action>. A button on an answered or older surface is locked, so show a new surface for a new question.
 - Never ask for a secret in a surface (use \`lophn ask secret\`), and put long text to read in an artifact.
 
 ${catalogInstructions([KIT_CATALOG])}`;
@@ -93,7 +100,7 @@ ${catalogInstructions([KIT_CATALOG])}`;
 export function appComponentInstructions(catalogs: readonly Catalog[]): string {
   return catalogs.length === 0
     ? ""
-    : `Apps you can use also give these components; put them in a surface with their catalog id.
+    : `Apps you can use also give these components; proactively use them in a surface (with their catalog id) when showing or summarizing that app's data.
 
 ${catalogSections(catalogs)}`;
 }

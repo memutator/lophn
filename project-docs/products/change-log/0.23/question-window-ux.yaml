@@ -1,5 +1,5 @@
 id: question-window-ux
-version: 0.23.233
+version: 0.23.236
 platform_note: none
 title: "질문 카드(QuestionCard)의 키보드 조작, 접기·composer 교체, Other 입력, 구간 진행 막대, 취소, 해결 영수증을 개선한다"
 modules:

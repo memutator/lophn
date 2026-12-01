@@ -139,10 +139,10 @@ test("E2E spawn으로 열린 custom session의 마지막 응답이 부모의 결
     const [request] = lane(fake, "custom");
     const system = systemText(request);
     assert.ok(system.includes("# Your workspace"));
-    assert.ok(!system.includes("The lophn browser"));
+    assert.ok(!system.includes("skill `lophn-browser`"));
     assert.ok(
       !systemText(lane(fake, "home")[0]).startsWith(CUSTOM_BODY) &&
-        systemText(lane(fake, "home")[0]).includes("The lophn browser"),
+        systemText(lane(fake, "home")[0]).includes("skill `lophn-browser`"),
     );
     assert.deepStrictEqual([...toolNames(request)].sort(), [
       "file_read",

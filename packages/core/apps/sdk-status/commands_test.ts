@@ -351,6 +351,14 @@ test("lophn at one app cannot report the result of another app's feature", () =>
     w.sql.get("select state from follow_up_items", [])?.["state"],
     "done",
   );
+  const late = feature.handle(
+    w.txFor(as(OTHER)),
+    as(OTHER),
+    { ...input, state: "skipped" },
+    {} as never,
+  );
+  assert.ok(late.ok);
+  assert.strictEqual(late.value.state, "done");
 });
 
 test("WORKSPACE_LIFECYCLE_SCHEMA_STEP migrates sdk_features into follow_up_items and drops sdk_features", () => {
@@ -543,6 +551,25 @@ test("follow_up.list and follow_up.report enforce P12 workspace scoping and revi
   );
   assert.ok(homeReport.ok);
   assert.strictEqual(homeReport.value.item.state, "done");
+
+  const skipped = reportCmd.handle(
+    tx,
+    ctx("user"),
+    { item: prjItem.id, state: "skipped", outcome: "Skipped in Inbox" },
+    {} as never,
+  );
+  assert.ok(skipped.ok);
+  assert.strictEqual(skipped.value.item.state, "skipped");
+  const lateReport = reportCmd.handle(
+    tx,
+    ctx(`agent:${PROJECT_SESSION}`),
+    { item: prjItem.id, state: "done", outcome: "Finished later" },
+    {} as never,
+  );
+  assert.deepStrictEqual(lateReport, skipped);
+  const remaining = listRead.handle(snapshot, ctx("user"), { state: "open" });
+  assert.ok(remaining.ok);
+  assert.deepStrictEqual(remaining.value.items, []);
 
   // flow_sdk_reviews & platform_reviews round-trip
   assert.strictEqual(loadLastFlowSdkReview(sql, PROJECT, WORKFLOW), null);

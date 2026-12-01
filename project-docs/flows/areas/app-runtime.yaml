@@ -1795,10 +1795,10 @@ flows:
     code: [packages/core/apps/sdk-status/commands.ts, packages/core/apps/sdk-status/review-store.ts]
     steps:
       - "기능이 속한 앱을 찾고 호출한 agent가 그 앱을 다룰 수 있는지 authorizeApp으로 본다. 앱 workspace의 agent는 자기 앱의 기능만 고친다."
-      - "state와 한 줄 사유, 시각을 바꾼다. 처음 state는 open이다."
+      - "열린 항목의 state와 한 줄 사유, 시각을 기록한다. 앞서 결과가 기록됐으면 그 상태를 돌려준다."
     outcomes:
       - id: reported
-        observe: [ledger:sdk_features, response]
+        observe: [ledger:follow_up_items, response, event:StateChanged]
       - id: not-found
         code: not_found
         when: "기능이 없거나, 다른 앱의 기능이거나, 보관한 앱의 기능이다(없는 기능과 같은 답)"

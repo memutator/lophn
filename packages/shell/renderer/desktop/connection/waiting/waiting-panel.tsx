@@ -6,13 +6,19 @@ import { StatusMark } from "@lophn/ui/feedback";
 import { Tab, TabList, TabPanel, Tabs } from "@lophn/ui/navigation";
 import { Tooltip } from "@lophn/ui/overlay";
 import { Button, IconButton } from "@lophn/ui/primitives";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  type ReleaseRecord,
+  releasesListRecords,
+} from "../../../../../protocol/apps/activation/activation.ts";
 import type { FollowUpOrigin } from "../../../../../protocol/base/follow-ups.ts";
 import type { NoticeTarget } from "../../../../ipc/notice.ts";
 import { actionIcons } from "../../../icons/mod.ts";
 import { Avatar } from "../../../parts/avatar/avatar.tsx";
 import { HarnessIcon } from "../../../parts/harnesses/harness-icon.tsx";
 import { useHarnesses } from "../../../parts/harnesses/use-harnesses.tsx";
+import { followCoreRead } from "../core-read.ts";
+import type { EventClient } from "../events/client.ts";
 import { ActivationCard } from "./cards/activation-card.tsx";
 import type { OnDecide } from "./cards/decision.tsx";
 import { JobApprovalCard } from "./cards/job-approval-card.tsx";
@@ -23,10 +29,21 @@ import {
   PermissionCard,
 } from "./cards/permission-card.tsx";
 import { QuestionCard } from "./cards/question-card.tsx";
-import { decideWaiting, dismissNotice, type SettledState } from "./decide.ts";
+import {
+  decideFollowUp,
+  decideWaiting,
+  dismissNotice,
+  type SettledState,
+} from "./decide.ts";
 import { type FinishedRow, targetMachine } from "./finished.ts";
 import { HistoryView } from "./history-view.tsx";
-import type { Inbox, InboxEntry, InboxFollowUp, InboxNotice } from "./inbox.ts";
+import type {
+  Inbox,
+  InboxEntry,
+  InboxFollowUp,
+  InboxNotice,
+  InboxSource,
+} from "./inbox.ts";
 import { cardOf } from "./model.ts";
 import { type InboxNames, useInboxNamesOf } from "./names.ts";
 import { openFollowUpSession } from "./notice-action.ts";
@@ -239,73 +256,150 @@ function followUpWorkspaceLabel(
   );
 }
 
-/** 열린 follow-up item(`[Delete only]`나 업데이트 검토 backlog). 누르면 대상 그릇의 lophn 대화를 연다. */
-function FollowUpList({
-  items,
-  namesOf,
-  openingKey,
+function FollowUpRelease({
+  app,
+  createdAt,
+  client,
+}: {
+  app: string;
+  createdAt: string;
+  client: EventClient;
+}) {
+  const [release, setRelease] = useState<ReleaseRecord | null>(null);
+  useEffect(() => {
+    const read = followCoreRead<{ releases: ReleaseRecord[] }>(
+      client,
+      releasesListRecords,
+      { app, status: "active", limit: 1 },
+      (loaded) =>
+        setRelease(
+          loaded.state === "ready" && loaded.staleSince === null
+            ? (loaded.value.releases[0] ?? null)
+            : null,
+        ),
+      () => new Date(),
+    );
+    return () => read.stop();
+  }, [app, client]);
+
+  // 옛 release를 다시 활성화한 경우까지 새 작업의 결과로 보이지 않게 한다.
+  if (
+    release === null ||
+    Date.parse(release.created_at) < Date.parse(createdAt)
+  ) {
+    return null;
+  }
+  return (
+    <span className={styles.meta}>
+      {t("waiting.label.follow-up-release-active")}
+    </span>
+  );
+}
+
+function FollowUpCard({
+  item,
+  names,
+  source,
   onOpen,
 }: {
-  items: readonly InboxFollowUp[];
-  namesOf: (machine: string | null) => InboxNames;
-  openingKey: string | null;
-  onOpen: (item: InboxFollowUp) => void;
+  item: InboxFollowUp;
+  names: InboxNames;
+  source: InboxSource | undefined;
+  onOpen: (item: InboxFollowUp) => Promise<boolean>;
 }) {
-  return (
-    <Group
-      title={t("waiting.label.group-follow-ups")}
-      count={items.length}
-      data-follow-ups=""
-    >
-      {items.map((item) => {
-        const preview = item.body
-          .split("\n")
-          .find((line) => line.trim() !== "");
-        const busy = openingKey === item.key;
-        return (
-          <div
-            key={item.key}
-            className={`${styles.request} ${styles.finished}`}
-            data-kind="follow-up"
-            data-follow-up={item.id}
-            onClick={() => {
-              if (!busy) onOpen(item);
-            }}
-          >
-            <div className={styles.who}>
-              <div className={styles.whoText}>
-                <p className={styles.title}>{item.title}</p>
-                {preview === undefined ? null : (
-                  <span className={styles.meta}>{preview}</span>
-                )}
-                <span className={styles.meta}>
-                  {[
-                    followUpWorkspaceLabel(item, namesOf(item.machine)),
-                    item.machineName ?? null,
-                    t(FOLLOW_UP_ORIGIN_LABEL[item.origin]),
-                    formatRelativeTime(new Date(item.created_at), new Date()),
-                  ]
-                    .filter((part) => part !== null)
-                    .join(" · ")}
-                </span>
-              </div>
-              <Button
-                size="sm"
-                icon={actionIcons.send}
-                disabled={busy}
-                data-open-follow-up=""
-                onClick={(event) => {
-                  event.stopPropagation();
-                  if (!busy) onOpen(item);
-                }}
-              >
-                {t("waiting.button.open-follow-up")}
-              </Button>
-            </div>
-          </div>
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<MessageKey | null>(null);
+  const live = source?.live === true;
+  const preview = item.body.split("\n").find((line) => line.trim() !== "");
+
+  async function act(action: "open" | "done" | "skipped") {
+    if (busy || source?.live !== true) return;
+    setBusy(true);
+    setFailure(null);
+    try {
+      const ok =
+        action === "open"
+          ? await onOpen(item)
+          : await decideFollowUp(source.core, item.id, action);
+      if (!ok) {
+        setFailure(
+          action === "open"
+            ? "waiting.notice.action-failed"
+            : "waiting.notice.follow-up-save-failed",
         );
-      })}
-    </Group>
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <article
+      className={live ? `${styles.request} ${styles.finished}` : styles.request}
+      data-kind="follow-up"
+      data-follow-up={item.id}
+      onClick={() => void act("open")}
+    >
+      <div className={styles.whoText}>
+        <p className={styles.title}>{item.title}</p>
+        {preview === undefined ? null : (
+          <span className={styles.meta}>{preview}</span>
+        )}
+        <span className={styles.meta}>
+          {[
+            followUpWorkspaceLabel(item, names),
+            item.machineName ?? null,
+            t(FOLLOW_UP_ORIGIN_LABEL[item.origin]),
+            formatRelativeTime(new Date(item.created_at), new Date()),
+          ]
+            .filter((part) => part !== null)
+            .join(" · ")}
+        </span>
+        {source?.live &&
+        item.origin === "app_sdk" &&
+        item.workspace?.kind === "app" ? (
+          <FollowUpRelease
+            app={item.workspace.id}
+            createdAt={item.created_at}
+            client={source.client}
+          />
+        ) : null}
+      </div>
+      {failure === null ? null : (
+        <p className={styles.error} role="alert">
+          {t(failure)}
+        </p>
+      )}
+      <div
+        className={styles.actions}
+        onClick={(event) => event.stopPropagation()}
+      >
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={busy || !live}
+          onClick={() => void act("skipped")}
+        >
+          {t("waiting.button.skip")}
+        </Button>
+        <Button
+          size="sm"
+          disabled={busy || !live}
+          onClick={() => void act("done")}
+        >
+          {t("waiting.button.complete-follow-up")}
+        </Button>
+        <Button
+          size="sm"
+          icon={actionIcons.send}
+          disabled={busy || !live}
+          data-open-follow-up=""
+          onClick={() => void act("open")}
+        >
+          {t("waiting.button.open-follow-up")}
+        </Button>
+      </div>
+    </article>
   );
 }
 
@@ -363,20 +457,14 @@ export function WaitingPanel({
     first.current = todoCount === 0 ? "notifications" : "todo";
   }
   const view = picked ?? first.current ?? "todo";
-  const [openingFollowUp, setOpeningFollowUp] = useState<string | null>(null);
-
   async function openFollowUp(item: InboxFollowUp) {
-    setOpeningFollowUp(item.key);
-    try {
-      const opened = await openFollowUpSession(
-        inbox.coreOf(item.machine),
-        item,
-        item.machine,
-      );
-      if (opened) onFollowUpOpened?.();
-    } finally {
-      setOpeningFollowUp(null);
-    }
+    const opened = await openFollowUpSession(
+      inbox.coreOf(item.machine),
+      item,
+      item.machine,
+    ).catch(() => false);
+    if (opened) onFollowUpOpened?.();
+    return opened;
   }
 
   function decider(entry: InboxEntry): OnDecide {
@@ -519,12 +607,21 @@ export function WaitingPanel({
               );
             })}
             {followUps.length > 0 ? (
-              <FollowUpList
-                items={followUps}
-                namesOf={namesOf}
-                openingKey={openingFollowUp}
-                onOpen={(item) => void openFollowUp(item)}
-              />
+              <Group
+                title={t("waiting.label.group-follow-ups")}
+                count={followUps.length}
+                data-follow-ups=""
+              >
+                {followUps.map((item) => (
+                  <FollowUpCard
+                    key={item.key}
+                    item={item}
+                    names={namesOf(item.machine)}
+                    source={inbox.sourceOf(item.machine)}
+                    onOpen={openFollowUp}
+                  />
+                ))}
+              </Group>
             ) : null}
             {settled.rows.length > 0 ? (
               <SettledList rows={settled.rows} />

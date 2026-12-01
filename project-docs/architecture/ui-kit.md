@@ -170,7 +170,7 @@ agent가 대화 안에 짜는 화면(surface, `ui-surface.md`)은 kit 부품으�
 - **`/update` 한 round.** `update.status`를 읽어 앱 SDK, 코드 workflow의 `flow_sdk`, 미검토 플랫폼 역량 메모, 열린 `follow_up_items`, 작업 공간 자산 요약(`workspace_summary`)을 한 번에 본다. 자산 요약에 실제 있는 자산에 해당하는 변경만 `ask`로 묻고(없는 자산의 새 역량은 끝에 한 줄로 요약), `required`는 묻지 않고 `update`다. `update.decide`로 앱·workflow·플랫폼 결정과 follow-up item을 한 transaction에 기록하고 대상 workspace의 `lophn`에게 맡긴다.
 - home이 private workspace에서 받는 것은 follow-up item의 state와 한 줄 사유와 pin뿐이다. call의 답·결과는 여전히 나오지 않는다(결정, 2026-11-11).
 
-ledger에 결정이 없는 앱·workflow는 "아직 안 봄"이고 결과가 없는 `follow_up_items`는 "아직 안 끝남"이다. 조용히 끝난 것으로 치는 상태가 없다. 대상 lophn의 일이 멈췄을 때 program이 스스로 깨우지는 않는다. 다음 `/update`와 Inbox의 열린 follow-up 목록이 보고한다.
+ledger에 결정이 없는 앱·workflow는 "아직 안 봄"이고 결과가 없는 `follow_up_items`는 "아직 안 끝남"이다. release 활성화는 작업 결과를 대신 기록하지 않는다. Inbox에서도 사람이 직접 완료나 건너뛰기를 기록할 수 있다. 먼저 기록된 결과를 뒤늦은 보고가 덮지 않는다. 대상 lophn의 일이 멈췄을 때 program이 스스로 깨우지는 않는다. 다음 `/update`와 Inbox의 열린 follow-up 목록이 보고한다.
 
 ### artifact에 닿는 길
 

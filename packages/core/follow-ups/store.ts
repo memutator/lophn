@@ -239,8 +239,9 @@ export function reportFollowUp(
   outcome: string | null,
 ): FollowUpItem | undefined {
   const now = tx.now();
+  // 다른 창이나 agent가 뒤늦게 낸 결과가 앞서 기록한 결정을 덮지 않는다.
   tx.sql.run(
-    "UPDATE follow_up_items SET state = ?, outcome = ?, updated_at = ? WHERE id = ?",
+    "UPDATE follow_up_items SET state = ?, outcome = ?, updated_at = ? WHERE id = ? AND state = 'open'",
     [state, outcome, now, id],
   );
   return loadFollowUp(tx.sql, id);

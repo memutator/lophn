@@ -134,6 +134,7 @@ import {
   jobUpdate,
 } from "../jobs/jobs.ts";
 import { a2aAgents } from "../lophn-agent/a2a.ts";
+import { followUpList, followUpReport } from "../lophn-agent/follow-ups.ts";
 import {
   agentAvatarImageRead,
   agentAvatarImageUpload,
@@ -462,6 +463,8 @@ export const REMOTE_ALLOWED_ROUTES = [
   jobDecideHold,
   jobPending,
   jobApprove,
+  followUpList,
+  followUpReport,
   // 늦게 닿아 대기 목록에 선 다른 컴퓨터의 mail과 사람의 결정(job hold처럼 화면이면 허락 없이 정한다. 터미널은 REMOTE_TERMINAL_DENIED)
   mailHolds,
   mailDecideHold,
@@ -754,6 +757,7 @@ export const REMOTE_TERMINAL_DENIED = [
   askAnswer,
   jobDecideHold,
   jobApprove,
+  followUpReport,
   mailDecideHold,
   activationConsent,
   acpSend,

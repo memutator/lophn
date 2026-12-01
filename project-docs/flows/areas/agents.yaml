@@ -1877,13 +1877,21 @@ flows:
     actor: agent
     entries: [route:follow-ups/report]
     boundary: [agents, core-api, core]
-    code: [packages/core/follow-ups/store.ts]
+    code: [packages/core/follow-ups/store.ts, packages/shell/renderer/desktop/connection/waiting/decide.ts, packages/shell/renderer/desktop/connection/waiting/waiting-panel.tsx]
     steps:
-      - agent 또는 user가 follow-up item의 state(done·changed·skipped)와 outcome을 기록한다
+      - agent가 state와 outcome을 보낸다. Inbox의 Mark complete와 Skip은 done·skipped와 기본 outcome을 그 항목의 기기에 보낸다
       - 자기 workspace 밖 item이나 없는 id는 not_found로 거절한다
+      - core가 열린 항목의 결과를 기록하고 Inbox는 열린 목록을 다시 읽어 항목과 배지에서 뺀다. 앞서 결과가 기록됐으면 그 결과를 돌려준다
+      - Inbox에서 결과를 못 보내거나 core가 거절하면 오류를 보이고 카드에서 다시 시도할 수 있다
     outcomes:
       - id: ok
-        observe: [ledger:follow_up_items, response]
+        observe: [ledger:follow_up_items, response, event:StateChanged]
+      - id: already-reported
+        when: 먼저 기록된 결과가 있다
+        observe: [response]
+      - id: inbox-save-failed
+        when: Inbox에서 command가 실패해 항목에 오류가 표시된다
+        observe: []
       - id: not-found
         code: not_found
         when: 항목이 없거나 다른 workspace 소유다

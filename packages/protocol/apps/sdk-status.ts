@@ -164,7 +164,7 @@ export const appSdkFeature = defineCommand({
   resource: "apps",
   method: "sdk_feature",
   name: "app.sdk_feature",
-  changes: ["apps"],
+  changes: ["apps", "follow_ups"],
   input: z.strictObject({
     feature: idSchema("sdf"),
     state: z.enum(["done", "changed", "skipped"]),

@@ -104,18 +104,6 @@ export function loadFeature(
   return { id: found.id, app: found.workspace.id };
 }
 
-export function setFeatureState(
-  tx: Pick<Tx, "sql" | "now">,
-  id: string,
-  state: SdkFeatureState,
-  outcome: string | null,
-): void {
-  tx.sql.run(
-    "UPDATE follow_up_items SET state = ?, outcome = ?, updated_at = ? WHERE id = ?",
-    [state, outcome, tx.now(), id],
-  );
-}
-
 export function eraseAppReviews(tx: Pick<Tx, "sql">, app: string): void {
   eraseWorkspaceFollowUps(tx, { kind: "app", id: app as Id<"app"> });
   tx.sql.run("DELETE FROM sdk_reviews WHERE app = ?", [app]);

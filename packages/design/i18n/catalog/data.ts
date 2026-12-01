@@ -150,6 +150,9 @@ export const data = {
   "waiting.label.place-agent": "agent {name}",
   "waiting.label.loss-narrow-type": "Narrows type",
   "waiting.button.open-follow-up": "Open in lophn",
+  "waiting.button.complete-follow-up": "Mark complete",
+  "waiting.label.follow-up-release-active":
+    "New release active · Confirm the work is complete",
   "waiting.label.follow-up-origin-app-sdk": "App SDK",
   "waiting.label.follow-up-origin-cascade": "Clean up",
   "waiting.label.follow-up-origin-flow-sdk": "Workflow SDK",
@@ -183,6 +186,8 @@ export const data = {
   "waiting.notice.coding":
     "A coding agent is waiting for your answer in its terminal tab.",
   "waiting.notice.decide-failed": "Couldn't send your answer. Try again.",
+  "waiting.notice.follow-up-save-failed":
+    "Couldn't update this follow-up. Try again.",
   "waiting.notice.action-failed": "Couldn't start the conversation. Try again.",
   "waiting.notice.history-empty": "No history yet.",
   "waiting.notice.history-empty-filtered": "Nothing matches these filters.",

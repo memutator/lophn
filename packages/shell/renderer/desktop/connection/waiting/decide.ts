@@ -18,6 +18,7 @@ import {
   askAnswer,
   askRead,
 } from "../../../../../protocol/lophn-agent/ask-tool.ts";
+import { followUpReport } from "../../../../../protocol/lophn-agent/follow-ups.ts";
 import { mailDecideHold } from "../../../../../protocol/lophn-agent/mail.ts";
 import { commandCall } from "../../../command-call.ts";
 import { newId } from "../../../prefixed-id.ts";
@@ -220,6 +221,32 @@ export async function decideJobApproval(
   return jobApprove.output.safeParse(reply.value).success
     ? { ok: true }
     : UNAVAILABLE;
+}
+
+export async function decideFollowUp(
+  core: CoreSource,
+  item: string,
+  state: "done" | "skipped",
+): Promise<boolean> {
+  const reply = await core
+    .call(
+      commandCall(followUpReport, {
+        input: {
+          item,
+          state,
+          outcome:
+            state === "done"
+              ? "Marked complete by the person in Inbox."
+              : "Skipped by the person in Inbox.",
+        },
+        compare: {},
+        key: newId("cmd"),
+      }),
+    )
+    .catch(() => null);
+  return (
+    reply?.ok === true && followUpReport.output.safeParse(reply.value).success
+  );
 }
 
 /** 알림 줄을 지운다(영구 기록은 읽음으로만 바뀐다). 줄은 NoticeClosed·NoticeRead가 목록에서 뺀다. */

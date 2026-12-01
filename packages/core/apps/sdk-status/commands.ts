@@ -7,6 +7,7 @@ import {
 import type { Id } from "../../../protocol/base/ids.ts";
 import { parseActor } from "../../../protocol/base/mod.ts";
 import type { CommandDefinition } from "../../../protocol/server/mod.ts";
+import { reportFollowUp } from "../../follow-ups/mod.ts";
 import {
   FAILURE_TEXTS,
   failureCode,
@@ -17,12 +18,7 @@ import {
 import { afterCommit } from "../../storage/ledger/after-commit.ts";
 import { handoffTargetOf } from "./handoff-child.ts";
 import { appAccessDenied, authorizeApp, loadApp } from "../registration/mod.ts";
-import {
-  insertFeature,
-  insertReview,
-  loadFeature,
-  setFeatureState,
-} from "./review-store.ts";
+import { insertFeature, insertReview, loadFeature } from "./review-store.ts";
 
 // handoff를 받을 곳은 그 앱의 lophn이다. 호출한 home session의 자식 session으로 열려 그 결과가 그 home session에 돌아온다.
 const APP_LOPHN = "lophn";
@@ -146,8 +142,14 @@ const recordFeature: CommandDefinition<typeof appSdkFeature> = {
       after: app.value,
     });
     if (!access.ok) return appAccessDenied(access) ? absent() : access;
-    setFeatureState(tx, feature.id, input.state, input.note ?? null);
-    return ok({ feature: input.feature, state: input.state });
+    const reported = reportFollowUp(
+      tx,
+      feature.id,
+      input.state,
+      input.note ?? null,
+    );
+    if (reported === undefined) return absent();
+    return ok({ feature: input.feature, state: reported.state });
   },
 };
 

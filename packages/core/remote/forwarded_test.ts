@@ -28,6 +28,7 @@ import {
   instructionsReadGlobal,
   instructionsWriteGlobal,
 } from "../../protocol/lophn-agent/instructions.ts";
+import { followUpReport } from "../../protocol/lophn-agent/follow-ups.ts";
 import {
   pageViewControl,
   pageViewInput,
@@ -233,6 +234,7 @@ function setup() {
     appRemoteCall,
     appViewsLogError,
     turnRequestDecide,
+    followUpReport,
     carryWants,
     workspaceSessionList,
     terminalsInput,
@@ -356,6 +358,12 @@ function setup() {
     writer: {
       async command(_ctx, envelope) {
         reached.push(`writer ${envelope.command}`);
+        if (envelope.command === followUpReport.name) {
+          return err({
+            code: "not_found",
+            message: "follow-up item not found",
+          });
+        }
         return ok({ result: { provider: PROVIDER } }) as never;
       },
       readResult: async () => ok(null),
@@ -583,6 +591,14 @@ test("by 없는 컴퓨터의 frame은 carry route만 받고 그 밖은 invalid_i
 // `terminal`은 사람이 친 것인지 그 사람의 CLI token을 쥔 coding agent가 친 것인지 가를 수 없다. 터미널 입력 허락은 그 컴퓨터의 화면에게 준 것이다.
 test("허락받은 컴퓨터의 terminal 요청은 터미널에 치거나 열거나 browser page를 다루거나 agent가 물은 것에 결정을 남기지 못하고, 목록과 앱 command는 부르며, 같은 컴퓨터의 screen 요청은 칠 수 있다", async () => {
   const s = setup();
+  const followUp = {
+    ...command({
+      item: ids.newId("fup"),
+      state: "skipped",
+      outcome: "Skipped in Inbox",
+    }),
+    compare: {},
+  };
   const denied: [string, string, unknown][] = [
     ["terminals", "input", { terminal: "trm_1", text: "ls" }],
     ["terminals", "open", { project: PROJECT, command: "ls" }],
@@ -591,6 +607,7 @@ test("허락받은 컴퓨터의 terminal 요청은 터미널에 치거나 열거
     ["page_view", "control", {}],
     ["page_view", "open", {}],
     ["turn_requests", "decide", decideBody],
+    ["follow-ups", "report", followUp],
   ];
   for (const [resource, method, body] of denied) {
     const done = await (await s.as(GRANTED, resource, method))(
@@ -622,10 +639,13 @@ test("허락받은 컴퓨터의 terminal 요청은 터미널에 치거나 열거
     code(await typing({ terminal: "trm_1", text: "ls" }, requesters.screen)),
     "ok",
   );
+  const report = await s.as(BARE, "follow-ups", "report");
+  assert.equal(code(await report(followUp, requesters.screen)), "not_found");
   assert.deepEqual(s.reached, [
     "sessions/list",
     "apps/remote_call",
     "terminals/input",
+    "writer follow_up.report",
   ]);
 });
 

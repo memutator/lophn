@@ -1,5 +1,5 @@
 id: a2ui-proactive-visual-guidance
-version: 0.23.256
+version: 0.23.257
 platform_note: none
 title: "lophn agent가 시각화가 유리한 답변에서 A2UI surface를 먼저 쓰도록 지침을 강화한다"
 modules:

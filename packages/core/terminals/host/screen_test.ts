@@ -45,10 +45,16 @@ test("다시 붙은 화면은 TUI가 고른 mouse 인코딩과 커서 숨김을 
   assert.ok(on.includes("\x1b[?1003h"));
   assert.ok(on.includes("\x1b[?1006h"));
   assert.ok(on.includes("\x1b[?25l"));
+  const mouse = await screen.screen(0);
+  assert.ok(mouse && !("unchanged" in mouse) && mouse.sgr_wheel);
   screen.push("\x1b[?1006l\x1b[?25h");
   const off = (await screen.snapshot()).text;
   assert.ok(!off.includes("\x1b[?1006h"));
   assert.ok(!off.includes("\x1b[?25l"));
+  const noMouse = await screen.screen(0);
+  assert.ok(
+    noMouse && !("unchanged" in noMouse) && noMouse.sgr_wheel === undefined,
+  );
   screen.dispose();
 });
 

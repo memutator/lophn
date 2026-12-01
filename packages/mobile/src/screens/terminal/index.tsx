@@ -189,7 +189,13 @@ export function TerminalView({
           )}
         </View>
       ) : (
-        <TerminalRows screen={screen} onGrid={onGrid} onTap={onTap} />
+        <TerminalRows
+          key={terminal}
+          screen={screen}
+          onGrid={onGrid}
+          onTap={onTap}
+          onWheel={view.input ? (bytes) => void view.send(bytes) : undefined}
+        />
       )}
     </Screen>
   );

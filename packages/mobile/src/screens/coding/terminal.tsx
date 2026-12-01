@@ -13,31 +13,41 @@ import { TerminalView } from "../terminal/index.tsx";
 import { harnessAvatar, stateOf } from "./parts.tsx";
 import { SwitchSheet } from "./switch-sheet.tsx";
 
-export function TerminalSession({ session }: { session: CodingSession }) {
+export function TerminalSession({
+  terminal,
+  project,
+  session,
+}: {
+  terminal: string;
+  project: string;
+  session: CodingSession | null;
+}) {
   const nav = useNav();
   const [sheet, setSheet] = useState<"menu" | "switch" | null>(null);
   return (
     <>
       <TerminalView
-        terminal={session.terminal}
-        project={session.project}
+        terminal={terminal}
+        project={project}
         left={nav.menuButton}
-        onMore={() => setSheet("menu")}
+        onMore={session === null ? undefined : () => setSheet("menu")}
       />
-      <Menu
-        open={sheet === "menu"}
-        onClose={() => setSheet(null)}
-        lead={<Face look={harnessAvatar(session.harness, session.label)} size={34} />}
-        title={session.title ?? session.label}
-        sub={stateOf(session).text ?? session.label}
-        items={[
-          {
-            label: t("mobile.coding.button.switch-to-chat"),
-            icon: MessageSquare,
-            onSelect: () => setSheet("switch"),
-          },
-        ]}
-      />
+      {session !== null && (
+        <Menu
+          open={sheet === "menu"}
+          onClose={() => setSheet(null)}
+          lead={<Face look={harnessAvatar(session.harness, session.label)} size={34} />}
+          title={session.title ?? session.label}
+          sub={stateOf(session).text ?? session.label}
+          items={[
+            {
+              label: t("mobile.coding.button.switch-to-chat"),
+              icon: MessageSquare,
+              onSelect: () => setSheet("switch"),
+            },
+          ]}
+        />
+      )}
       <SwitchSheet session={sheet === "switch" ? session : null} onClose={() => setSheet(null)} />
     </>
   );

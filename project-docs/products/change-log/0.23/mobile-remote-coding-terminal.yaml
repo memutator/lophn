@@ -1,0 +1,16 @@
+id: mobile-remote-coding-terminal
+version: 0.23.235
+title: 폰에서 coding agent의 view를 바로 열고 터미널 기록을 스크롤한다
+modules: [packages/mobile, packages/core/terminals, packages/core/terminal-view, packages/protocol]
+platform_note: none
+change: |
+  폰은 coding agent 줄을 누르면 그 줄의 view를 바로 열고 컴퓨터의 새 목록에 맞춰 view를 바꾼다.
+  보통 폭 터미널은 세로 스크롤 목록 하나로 그린다. 기록 위에서 읽는 동안 같은 화면을 두며, 최신으로 돌아오면 새 화면을 그린다.
+  scrollback이 없고 TUI가 SGR mouse wheel을 받는 화면에서는 세로 swipe를 wheel report로 보낸다. 터미널 입력 허락을 따른다.
+why: |
+  TUI 줄을 누를 때 새 목록이 올 때까지 채팅 snapshot을 요청해 not_found가 날 수 있었다.
+  화면에 가로 스크롤이 늘 중첩됐고, 자체 스크롤을 쓰는 TUI에는 폰의 swipe가 전달되지 않았다.
+checklist:
+  - "해야: 터미널의 TUI wheel이 필요하면 폰 앱과 연결하는 컴퓨터를 함께 업데이트한다"
+  - "폰에서 도는 coding TUI를 눌러 바로 터미널이 열리는지 본다"
+  - "폰에서 긴 shell 출력의 이전 줄을 읽는 동안 새 출력이 와도 자리가 유지되는지, SGR mouse를 쓰는 TUI가 swipe로 스크롤되는지 본다"

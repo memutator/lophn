@@ -50,6 +50,8 @@ export interface CodingTarget {
     readonly label: string;
     readonly project: string;
     readonly cwd: string | null;
+    /** The view shown by the list row while the session screen fetches its own copy. */
+    readonly view?: "gui" | "tui";
   };
 }
 
@@ -148,7 +150,7 @@ export function codingFeed(
       message.kind === "event" &&
       message.event.type === "StateChanged" &&
       message.event.payload.changes.some(
-        (change) => change.name === "coding_sessions" && change.id === terminal,
+        (change) => change.name === "coding_sessions" && (change.id === null || change.id === terminal),
       )
     ) {
       void load();

@@ -25,7 +25,7 @@ export function CodingSessionList({ project }: { project: string }) {
           const terminal = session.view === "tui";
           return (
             <Row
-              key={session.session}
+              key={session.terminal}
               lead={<Face look={harnessAvatar(session.harness, session.label)} size={24} />}
               title={codingTitle(session)}
               sub={

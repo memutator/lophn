@@ -426,6 +426,10 @@ export class Screen {
             this.#scrollCache = { key: scrollKey, lines: scrollback };
           }
         }
+        const sgrWheel =
+          this.#mouseEncoding === 1006 &&
+          this.#mouseTracking !== "none" &&
+          this.#mouseTracking !== "x10";
         resolve({
           seq,
           columns: term.cols,
@@ -438,6 +442,7 @@ export class Screen {
           },
           scrollback_key: scrollKey,
           ...(scrollback === undefined ? {} : { scrollback }),
+          ...(sgrWheel ? { sgr_wheel: true as const } : {}),
           lines: read(base, base + term.rows),
         });
       });

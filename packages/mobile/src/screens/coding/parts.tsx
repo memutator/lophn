@@ -25,6 +25,7 @@ export function targetOf(session: CodingSession): CodingTarget {
       label: session.label,
       project: session.project,
       cwd: session.cwd,
+      view: session.view,
     },
   };
 }

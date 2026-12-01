@@ -41,6 +41,7 @@ test("diff를 적용하면 지금 화면이 되고, scrollback·크기·generati
   assert.equal(diffScreen(before, screen(2, ["$ ls", "", "x"], ["old"])), null);
   assert.equal(diffScreen(before, screen(2, ["$ ls", "x"])), null);
   assert.equal(diffScreen(before, { ...after, generation: 2 }), null);
+  assert.equal(diffScreen(before, { ...after, sgr_wheel: true }), null);
   assert.equal(diffScreen(undefined, after), null);
   const big = screen(2, ["a".repeat(MAX_DIFF_CHARS + 1_000), "", ""]);
   assert.equal(diffScreen(before, big), null);

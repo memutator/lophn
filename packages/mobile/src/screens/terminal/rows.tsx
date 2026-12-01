@@ -17,6 +17,7 @@ import {
   type TextStyle,
   View,
 } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import type {
   TerminalLine,
   TerminalRun,
@@ -165,6 +166,8 @@ function Row({
       ellipsizeMode="clip"
       style={{
         width,
+        height: font.lineHeight,
+        includeFontPadding: false,
         fontFamily: theme.font.mono,
         ...font,
         color: theme.color.text.primary,
@@ -220,12 +223,14 @@ export function TerminalRows({
   screen,
   onGrid,
   onTap,
+  onWheel,
 }: {
   screen: TerminalSnapshot;
   /** The phone's grid once measured, and again whenever the view's size changes (rotation, keyboard). */
   onGrid(grid: Grid): void;
   /** The person tapped the screen. */
   onTap(): void;
+  onWheel?: (bytes: string) => void;
 }) {
   const theme = useTheme();
   const list = useRef<FlatList<Item>>(null);
@@ -242,6 +247,8 @@ export function TerminalRows({
   const metrics: Metrics = { cell: cell ?? CELL, wide, emoji };
   const rowWidth = Math.ceil(shown.columns * metrics.cell * font.fontSize) + 1;
   const touch = useRef<{ x: number; y: number; at: number } | null>(null);
+  const horizontalOffset = useRef(0);
+  const coasting = useRef(false);
 
   const grid: Grid | null =
     size === null || cell === null
@@ -268,6 +275,35 @@ export function TerminalRows({
   useEffect(() => {
     if (grid !== null) latestGrid.current(grid);
   }, [gridKey]);
+  const wideScreen = grid !== null && shown.columns > grid.columns;
+  const canSendWheel =
+    onWheel !== undefined &&
+    shown.sgr_wheel === true &&
+    shown.scrollback.length === 0 &&
+    size !== null &&
+    shown.rows * font.lineHeight + 2 * PAD_Y <= size.height;
+  // Full-screen programs can own history in their TUI. A swipe sends one batch to that program.
+  const wheel = Gesture.Pan()
+    .enabled(canSendWheel)
+    .activeOffsetY([-TAP_MOVE, TAP_MOVE])
+    .failOffsetX([-TAP_MOVE, TAP_MOVE])
+    .runOnJS(true)
+    .onStart(() => {
+      touch.current = null;
+    })
+    .onEnd(({ x, y, translationX, translationY }) => {
+      if (size === null || Math.abs(translationY) <= Math.abs(translationX)) return;
+      const top = Math.max(PAD_Y, size.height - PAD_Y - shown.rows * font.lineHeight);
+      const startX = x - translationX + (wideScreen ? horizontalOffset.current : 0);
+      const startY = y - translationY;
+      const column = Math.floor((startX - PAD_X) / (metrics.cell * font.fontSize)) + 1;
+      const row = Math.floor((startY - top) / font.lineHeight) + 1;
+      const wheelColumn = Math.max(1, Math.min(shown.columns, column));
+      const wheelRow = Math.max(1, Math.min(shown.rows, row));
+      const button = translationY > 0 ? 64 : 65;
+      const steps = Math.min(20, Math.max(1, Math.round(Math.abs(translationY) / font.lineHeight)));
+      onWheel?.(`\x1b[<${button};${wheelColumn};${wheelRow}M`.repeat(steps));
+    });
 
   const probe = (text: string, fontSize: number, set: (width: number) => void) => (
     <NativeText
@@ -298,6 +334,9 @@ export function TerminalRows({
         key={theme.scheme}
         ref={list}
         inverted
+        scrollEnabled={!canSendWheel}
+        nestedScrollEnabled
+        keyboardShouldPersistTaps="always"
         data={itemsOf(shown)}
         keyExtractor={(item) => item.key}
         renderItem={({ item }) => (
@@ -310,18 +349,28 @@ export function TerminalRows({
           />
         )}
         style={{
-          width: Math.max(size.width, rowWidth + 2 * PAD_X),
+          width: wideScreen ? rowWidth + 2 * PAD_X : size.width,
           height: size.height,
         }}
         contentContainerStyle={{
           paddingHorizontal: PAD_X,
           paddingVertical: PAD_Y,
         }}
-        scrollEventThrottle={64}
+        onScrollBeginDrag={() => {
+          touch.current = null;
+          coasting.current = false;
+        }}
+        onMomentumScrollBegin={() => {
+          touch.current = null;
+          coasting.current = true;
+        }}
+        onMomentumScrollEnd={() => {
+          coasting.current = false;
+        }}
+        scrollEventThrottle={16}
         onScroll={(event) => {
-          const away = event.nativeEvent.contentOffset.y > 2 * font.lineHeight;
-          if (away && held === null) setHeld(screen);
-          if (!away && held !== null) setHeld(null);
+          const away = event.nativeEvent.contentOffset.y > 1;
+          setHeld((previous) => (away ? previous ?? screen : null));
         }}
       />
     );
@@ -337,31 +386,53 @@ export function TerminalRows({
       {probe(PROBE, font.fontSize, setCell)}
       {probe(WIDE_PROBE, font.fontSize, setWide)}
       {probe(EMOJI_PROBE, font.fontSize, setEmoji)}
-      <View
-        style={{ flex: 1, minHeight: 0 }}
-        onTouchStart={(event) => {
-          const { pageX, pageY } = event.nativeEvent;
-          touch.current = { x: pageX, y: pageY, at: Date.now() };
-        }}
-        onTouchEnd={(event) => {
-          const start = touch.current;
-          touch.current = null;
-          if (start === null) return;
-          const { pageX, pageY } = event.nativeEvent;
-          if (
-            Math.abs(pageX - start.x) < TAP_MOVE &&
-            Math.abs(pageY - start.y) < TAP_MOVE &&
-            Date.now() - start.at < TAP_MS
-          ) {
-            onTap();
-          }
-        }}
-      >
-        <ScrollView horizontal showsHorizontalScrollIndicator>
-          {rows}
-        </ScrollView>
-      </View>
-      {grid !== null && shown.columns > grid.columns && (
+      <GestureDetector gesture={wheel}>
+        <View
+          style={{ flex: 1, minHeight: 0 }}
+          onTouchStart={(event) => {
+            const { pageX, pageY } = event.nativeEvent;
+            touch.current = coasting.current ? null : { x: pageX, y: pageY, at: Date.now() };
+          }}
+          onTouchMove={(event) => {
+            const start = touch.current;
+            const { pageX, pageY } = event.nativeEvent;
+            if (start !== null && Math.hypot(pageX - start.x, pageY - start.y) >= TAP_MOVE) {
+              touch.current = null;
+            }
+          }}
+          onTouchCancel={() => {
+            touch.current = null;
+          }}
+          onTouchEnd={(event) => {
+            const start = touch.current;
+            touch.current = null;
+            if (start === null) return;
+            const { pageX, pageY } = event.nativeEvent;
+            if (Math.hypot(pageX - start.x, pageY - start.y) < TAP_MOVE && Date.now() - start.at < TAP_MS) {
+              onTap();
+            }
+          }}
+        >
+          {wideScreen ? (
+            <ScrollView
+              horizontal
+              directionalLockEnabled
+              nestedScrollEnabled
+              keyboardShouldPersistTaps="always"
+              scrollEventThrottle={16}
+              onScroll={(event) => {
+                horizontalOffset.current = event.nativeEvent.contentOffset.x;
+              }}
+              onScrollBeginDrag={() => {
+                touch.current = null;
+              }}
+            >
+              {rows}
+            </ScrollView>
+          ) : rows}
+        </View>
+      </GestureDetector>
+      {wideScreen && (
         <Pressable
           accessibilityRole="button"
           onPress={onTap}
@@ -392,7 +463,7 @@ export function TerminalRows({
           accessibilityRole="button"
           accessibilityLabel={t("mobile.terminal.button.latest")}
           onPress={() => {
-            list.current?.scrollToOffset({ offset: 0, animated: true });
+            list.current?.scrollToOffset({ offset: 0, animated: false });
             setHeld(null);
           }}
           style={{

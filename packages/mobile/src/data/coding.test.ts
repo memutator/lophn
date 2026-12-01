@@ -128,7 +128,7 @@ test("StateChanged snapshot reload drops stale pending live updates before apply
     subject: null,
     at: new Date().toISOString(),
     payload: {
-      changes: [{ name: "coding_sessions", id: TERMINAL }],
+      changes: [{ name: "coding_sessions", id: null }],
     },
   });
 

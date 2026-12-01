@@ -9,7 +9,7 @@ import { useCodingActions, useCurrentComputer } from "../../data/mod.ts";
 /** Why an open did not go through, in a sentence. Otherwise the computer's own sentence is shown as it is. */
 export function problemText(failed: { code: string; message?: string; reason?: string }, harness: string, computer: string): string {
   const { code, message } = failed;
-  if (code === "unavailable" && message !== undefined && message !== "") return message;
+  if (code !== "conflict" && message !== undefined && message !== "") return message;
   return code === "conflict"
     ? t("mobile.coding.error.open-conflict", { harness, computer })
     : t("mobile.coding.error.open-failed", { harness, computer });

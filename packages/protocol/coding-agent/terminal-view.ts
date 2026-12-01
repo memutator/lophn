@@ -75,6 +75,8 @@ export const terminalViewSnapshot = defineRead({
       hidden: z.boolean(),
     }),
     scrollback: z.array(terminalLineSchema),
+    // 활성 TUI가 SGR mouse-wheel report를 받을 때만 켜진다.
+    sgr_wheel: z.literal(true).optional(),
     lines: z.array(terminalLineSchema),
     input: z.boolean(),
   }),

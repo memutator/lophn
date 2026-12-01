@@ -245,7 +245,9 @@ function CodingSessionScreen({ place }: { place: CodingPlace }) {
     [place.terminal, place.coding],
   );
   const row = useCodingSessions(place.coding.project).sessions.find((one) => one.terminal === place.terminal) ?? null;
-  if (row?.view === "tui") return <TerminalSession session={row} />;
+  if ((row?.view ?? place.coding.view) === "tui") {
+    return <TerminalSession terminal={place.terminal} project={place.coding.project} session={row} />;
+  }
   return <ChatScreen target={target} coding={row} />;
 }
 

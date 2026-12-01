@@ -20,6 +20,7 @@ export function diffScreen(
     before.generation !== after.generation ||
     before.columns !== after.columns ||
     before.rows !== after.rows ||
+    before.sgr_wheel !== after.sgr_wheel ||
     before.seq >= after.seq ||
     before.lines.length !== after.lines.length ||
     before.scrollback.length !== after.scrollback.length

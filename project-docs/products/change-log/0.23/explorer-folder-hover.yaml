@@ -1,0 +1,8 @@
+id: explorer-folder-hover
+version: 0.23.240
+title: Explorer 폴더 버튼의 hover 배경이 잘리는 문제를 고친다
+modules: [packages/shell/renderer]
+change: |
+  Explorer 헤더에서 폴더 버튼의 왼쪽 여백과 hover 배경이 제목 영역 안에 들어오게 했다.
+why: |
+  폴더 이름의 정렬을 유지하면서 버튼의 왼쪽 모서리를 온전히 보여 준다.

@@ -15,9 +15,9 @@
   padding-inline-start: var(--space-3);
 }
 
-/* Files의 루트 선택 단추는 자기 안쪽 여백이 있어 머리 줄 왼쪽 여백만큼 당긴다. */
-.titleSlot > button {
-  margin-inline-start: calc(var(--space-3) * -1);
+/* Files의 루트 선택 단추가 안쪽 여백을 맡으면 배경도 제목 칸 안에 들어온다. */
+.head:has(.titleSlot > [data-root-head]) {
+  padding-inline-start: var(--space-0);
 }
 
 /* portal을 받기만 하는 자리다. 배치는 h2의 flex가 그대로 한다. */

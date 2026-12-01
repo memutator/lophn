@@ -1,5 +1,5 @@
 id: chat-settings-steer-ux
-version: 0.23.236
+version: 0.23.237
 platform_note: none
 title: "Chat 설정(shell.chat.detail · shell.chat.running_send)을 추가하고 도는 중 Steer/Queue UX와 Queued tray를 개편한다"
 modules:

@@ -1,6 +1,6 @@
 # session 활동과 turn 종료: 메인 turn, 살아 있는 작업, 종료 결과, 다음 입력을 core 한 곳에서
 
-상태: 로드맵. 2026-12-01 사람이 쓴 설계안("Session 활동과 turn 종료")을 planner가 리뷰하고 session 기록 하나(계획 `agent-protocol`) 위로 옮겨 정리했다. 구현 계획은 아직 열지 않았다. 사람이 정할 것이 둘 남았다("정할 것").
+상태: 로드맵. 2026-12-01 사람이 쓴 설계안("Session 활동과 turn 종료")을 planner가 리뷰하고 session 기록 하나(계획 `agent-protocol`) 위로 옮겨 정리했다. 구현 계획은 아직 열지 않았다. 정할 것은 2026-12-01 사람이 모두 정했다("정한 것 (사람)").
 배경 문서: `project-docs/architecture/{workspace-session,acp,harness-gui,terminal-agent,attention,agent-call}.md`, roadmap `agent-protocol-skills.md`(session 기록 하나, 자리 식별).
 
 ## 사람의 말
@@ -82,11 +82,11 @@ GUI가 붙은 탭은 GUI가, TUI는 tracker가 주 출처다. 같은 native sess
 | Lophn SSE 줄 제한 | Lophn, 응답 처리, `stream_line_limit`(HTTP 200이었어도 parser 실패) |
 | 외부 harness process가 실행 중 종료 | harness, runtime 종료, 받은 code·exit가 있으면 |
 
-Lophn이 관리하는 turn은 ledger 종료 기록에 원인을 같이 확정하고 `TurnEnded`, snapshot, 대화, A2A 실패 결과가 그 기록을 읽는다(자식의 429가 부모에게 `receiver_ended`만으로 가지 않는다). 외부 GUI·TUI에서 사람이 시작한 turn은 ledger turn 행이 없다: 그 실패는 live로 전하고, 마지막 종료 결과 하나는 정할 것 2대로 둔다. `last_turn_failed`와 소비처별 실패 복원은 이 결과로 옮긴다.
+Lophn이 관리하는 turn은 ledger 종료 기록에 원인을 같이 확정하고 `TurnEnded`, snapshot, 대화, A2A 실패 결과가 그 기록을 읽는다(자식의 429가 부모에게 `receiver_ended`만으로 가지 않는다). 외부 GUI·TUI에서 사람이 시작한 turn은 ledger turn 행이 없다: 그 실패는 live로 전하고, 마지막 종료 결과 하나는 정한 것 (사람) 2대로 둔다. `last_turn_failed`와 소비처별 실패 복원은 이 결과로 옮긴다.
 
 ### Stop과 대기열
 
-Esc는 그때 진행 중이거나 시작을 승인받은 메인 turn을 대상으로 한다. core는 먼저 그 session의 자동 dispatch를 보류하고, turn id를 지정해 runtime 중단을 요청하며, 확인 전까지 `stopping`을 보인다. Stop과 새 turn 실행 요청은 같은 session 순서로 처리하고, Stop 전에 잡아 둔 dispatch는 입력을 가져갈 때 보류를 다시 확인한다(57ms 사건). 이미 접수된 입력과 자식 알림은 순서대로 보관하고, Stop 뒤 도착한 자동 알림도 session을 깨우지 않는다. 사람이 새 메시지를 보내거나 명시적으로 재개하면 보류를 푼다. 보류된 call의 시간 제한은 정할 것 1대로 둔다. 재시작 뒤 복원하는 입력과 함께 보류도 복원한다. 입력 수락에는 "TUI로 보이는 restart harness면 GUI로 바꿀 때까지 전달하지 않는다"(계획 `agent-protocol`)도 같은 대기열의 조건으로 든다.
+Esc는 그때 진행 중이거나 시작을 승인받은 메인 turn을 대상으로 한다. core는 먼저 그 session의 자동 dispatch를 보류하고, turn id를 지정해 runtime 중단을 요청하며, 확인 전까지 `stopping`을 보인다. Stop과 새 turn 실행 요청은 같은 session 순서로 처리하고, Stop 전에 잡아 둔 dispatch는 입력을 가져갈 때 보류를 다시 확인한다(57ms 사건). 이미 접수된 입력과 자식 알림은 순서대로 보관하고, Stop 뒤 도착한 자동 알림도 session을 깨우지 않는다. 사람이 새 메시지를 보내거나 명시적으로 재개하면 보류를 푼다. 보류된 call의 시간 제한은 정한 것 (사람) 1대로 둔다. 재시작 뒤 복원하는 입력과 함께 보류도 복원한다. 입력 수락에는 "TUI로 보이는 restart harness면 GUI로 바꿀 때까지 전달하지 않는다"(계획 `agent-protocol`)도 같은 대기열의 조건으로 든다.
 
 ## 지키는 것
 
@@ -103,17 +103,23 @@ Esc는 그때 진행 중이거나 시작을 승인받은 메인 turn을 대상�
 - 활동은 현재 연결에서 확인하고, 확정된 종료 결과는 저장한다. live 작업은 관측 중인 runtime과 운명을 같이한다.
 - 화면 상태는 dispatch 입력과 따로 계산한다. dev server를 관측하는 동안에도 다음 prompt를 받을 수 있고, 실패 알림은 background 표시와 함께 남을 수 있다.
 
-## 정할 것 (사람)
+## 정한 것 (사람)
 
-1. **Esc 뒤 보류된 call의 시간 제한.** 지금 계약은 "30초 안에 turn이 열리지 않으면 보낸 쪽에 `receiver_ended`"(`agent-call.md` 35)라, Esc 한 번에 부모에게 온 자식 결과들이 30초 뒤 실패로 닫힌다.
-   - **(추천)** Stop으로 보류된 동안은 그 시간 제한을 멈추고, 보낸 쪽에는 "보류됨"을 보인다. 사람이 새 메시지를 보내거나 재개하면 이어서 전달한다. 사람이 그 session을 끝내면 그때 닫는다.
-   - 보류된 call을 바로 `stopped`(새 실패 이유)로 닫는다. 보낸 쪽은 곧장 알지만 결과를 잃는다.
-2. **사람이 탭에서 직접 시작한 turn의 마지막 실패 결과를 남길까.** 이 turn은 ledger turn 행이 없다.
-   - **(추천)** session 기록 카드에 "마지막 종료 결과" 하나만 둔다. 빨간 점과 사이드바가 다시 붙은 뒤에도 같은 값을 본다. 대화 이력은 계속 CLI가 소유한다.
-   - live로만 전한다. 다시 붙거나 재시작하면 실패 표시가 사라진다.
+2026-12-01, 리뷰의 추천과 Orca·Paseo·T3 Code 비교(source 확인)를 보고 "추천대로 가고 우리 대기열에서도 agent 메세지나 시스템 뭐 보낸 거 있으면 그것도 넣어주라".
+
+1. **Esc로 보류된 입력과 call은 실패로 닫지 않는다.** 보류된 동안은 call의 시간 제한(`agent-call.md` 35의 30초)을 멈추고, 보낸 쪽에는 "보류됨"을 보인다. 사람이 새 메시지를 보내거나 이어 하기를 누르면 보류된 것이 그 앞에 붙어 전달된다. 사람이 그 session을 끝내면 그때 닫는다. 근거: Paseo(Stop은 보낸 receipt를 pending으로 두고 붙잡는다), T3 Code(`queueHeld`, 재시작 뒤에도 복원) 모두 시간으로 닫지 않는다.
+2. **Esc 뒤에 새로 들어온 자동 입력(agent 메시지, 자식 결과, 알림)도 session을 깨우지 않는다.** 줄에 서서 기다린다. Esc는 사람이 "멈춰"라고 한 것이다. Paseo는 이것으로 깨우지만 설계안을 따른다.
+3. **마지막 종료 결과 하나를 session 기록에 남긴다.** 사람이 탭에서 직접 시작한 turn(ledger turn 행 없음)도 같다. 결과(`completed · failed · interrupted`, 실패면 원인)와 시각만 두고 대화 이력은 CLI가 계속 소유한다. 빨간 점과 사이드바가 다시 붙은 뒤·재시작 뒤에도 같은 값을 본다. 근거: Orca `lastTurn`, Paseo `lastError`·`attentionReason`, T3 run event가 모두 남긴다.
+4. **대기열을 화면에 보인다(T3 Code 모양).**
+   - 입력창 위에 그 session에 줄 선 입력을 한 줄씩 보인다. 사람이 줄 세운 것뿐 아니라 **다른 agent의 메시지·자식 결과, 앱이 보낸 call, workflow step, lophn 시스템 알림 등 들어온 모든 입력**을 같은 목록에 넣고, 보낸 쪽(사람, agent 이름, 앱, workflow, lophn)을 붙인다.
+   - 줄마다 "지금 보내기"와 "빼기"를 둔다. 사람이 쓴 줄은 "고치기"도 둔다. 다른 쪽이 보낸 줄을 빼면 보낸 쪽에는 그 call이 사람이 뺐다는 이유로 닫힌다.
+   - Esc로 보류된 것이 있으면 "이어 하기" 버튼을 둔다. 누르면 보류된 입력부터 turn을 연다.
+   - TUI로 보이는 restart harness의 대화에서는 같은 목록을 탭 위(또는 사이드바 칩을 눌러 여는 곳)에 보이고, GUI로 바꾸면 전달된다고 알린다.
+   - 사이드바와 탭에는 대기 수를 보인다. 지금 TUI 탭의 "기다리는 메시지 N" 칩을 이 값 하나로 일반화한다.
+   - 이 목록은 core의 입력 대기열 하나에서 나온다. desktop·폰·원격 화면이 같은 목록을 본다.
 
 ## 적용 순서
 
 1. **활동부터 하나로.** core에서 ACP·hook·ledger의 활동을 session 기록 하나로 접고, 탭·GUI 팀원 목록·mobile·앱 SDK·자리 식별이 그 결과를 읽게 한다(`running: Map` 사본 제거). harness별 "기다림 근거" 표를 만든다. Claude·Codex의 `!` 시작·종료, 메인 turn 뒤 남는 subagent·shell을 기존 fixture로 확인한 뒤 나머지 내장·plugin harness의 보고 범위를 본다.
 2. **실패 계약.** run-loop와 harness 종료를 같은 결과로 확정하고 snapshot·event·채팅·부모 알림이 같이 읽게 한다. `last_turn_failed`를 공통 종료 결과로 옮긴다. ledger 저장 모양이 바뀌면 새 migration step. app·remote·plugin 계약이 바뀌면 같은 변경에서 소비처와 계약 기록.
-3. **완료와 Stop.** 메인 turn 종료와 작업 완료의 알림 조건을 잇고, Stop을 다음 입력 claim과 같은 session 순서로 처리한다. 자식 실패 알림 여럿이 연달아 와도 Esc 한 번 뒤 자동 turn이 다시 열리지 않는 경우를 확인한다.
+3. **완료, Stop, 대기열 화면.** 메인 turn 종료와 작업 완료의 알림 조건을 잇고, Stop을 다음 입력 claim과 같은 session 순서로 처리한다. 보류된 call의 시간 제한을 멈추고 대기열 목록(보낸 쪽 이름, 지금 보내기·빼기·고치기, 이어 하기, 대기 수)을 desktop·폰에 그린다. 자식 실패 알림 여럿이 연달아 와도 Esc 한 번 뒤 자동 turn이 다시 열리지 않는 경우를 확인한다.

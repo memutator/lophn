@@ -1,5 +1,5 @@
 id: coding-agents-ux
-version: 0.23.244
+version: 0.23.250
 platform_note: none
 title: "Coding agents 즐겨찾기 기본값·노란 별, System default 이름 override, One project Select crash 수정 및 Skill/Coding agent picker를 개편한다"
 modules:

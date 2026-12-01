@@ -237,7 +237,7 @@ import {
 } from "./kinds/agent.tsx";
 import { openAgents } from "./kinds/agents.tsx";
 import { openAppDetail } from "./kinds/app-detail.tsx";
-import { newKey, openAppPanel, openAppPanelTab } from "./kinds/app-panel.tsx";
+import { newKey, openAppPanelTab } from "./kinds/app-panel.tsx";
 import {
   appScreenKey,
   appScreenTab,
@@ -4837,7 +4837,6 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
       ? {
           app: {
             label: t("project-workspace.label.kind-app-panel"),
-            run: () => openAppPanel(host),
             items: appPanelItems,
           },
         }
@@ -5000,12 +4999,6 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
                         : {})}
                       onPages={(machine) => openPages(host, machine)}
                       pluginTabs={pluginTabItems(tabKinds, openTab)}
-                      {...(host.appScreens
-                        ? {
-                            onAppPanel: () => openAppPanel(host),
-                            appItems: appPanelItems,
-                          }
-                        : {})}
                     />
                   }
                 />

@@ -1,13 +1,8 @@
 export const project = {
   "app-panel.button.open-app-space": "Open in app space",
-  "app-panel.empty.no-apps": "No apps are registered yet.",
   "app-panel.label.screen": "{app} · {screen}",
   "app-panel.notice.app-gone": "This app is no longer available.",
-  "app-panel.notice.app-space-only": "{app} opens only in the app space.",
   "app-panel.notice.no-version": "This app has no version ready to open yet.",
-  "app-panel.notice.not-panel":
-    "This screen can't open as a panel. Open it in the app space.",
-  "app-panel.title.choose": "Open an app in this tab",
   "document.button.check-task": "Check task",
   "document.button.compare": "Compare",
   "document.button.delete": "Delete",
@@ -162,8 +157,6 @@ export const project = {
   "project-commands.toast.timed-out": "{name} timed out",
   "project-settings.notice.general-unavailable":
     "Project details can't be edited in this window.",
-  "project-settings.notice.no-app-panels":
-    "No installed app has a panel screen.",
   "project-workspace.button.detached-dock": "Dock",
   "project-workspace.button.explorer-collapse-all": "Collapse All",
   "project-workspace.button.explorer-add-folder": "Add folder",
@@ -215,7 +208,6 @@ export const project = {
     "Couldn't read this workspace's saved tab layout, so changes here won't be saved over it.",
   "project-workspace.error.load-failed": "Couldn't load this project.",
   "project-workspace.heading.agents": "Agents",
-  "project-workspace.label.choose-app": "Choose an app",
   "project-workspace.label.explorer-actions": "Files actions",
   "project-workspace.label.explorer-name": "File or folder name",
   "project-workspace.label.files-in": "Files in {folder}",
@@ -231,7 +223,6 @@ export const project = {
   "project-workspace.label.kind-project-settings": "Project settings",
   "project-workspace.label.kind-terminal": "Terminal",
   "project-workspace.label.menu-agent": "Agent",
-  "project-workspace.label.menu-app-panel": "App panel",
   "project-workspace.label.menu-document": "Document",
   "project-workspace.label.menu-plugins": "Plugins",
   "project-workspace.label.menu-search": "Search",

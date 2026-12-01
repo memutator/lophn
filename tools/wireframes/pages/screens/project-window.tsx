@@ -829,8 +829,7 @@ type NewTabPick =
   | "agents"
   | "search"
   | "browser"
-  | "app-screen"
-  | "app-panel";
+  | "app-screen";
 
 /**
  * 탭 줄 끝의 + menu. 실제 `NewTabMenu`이고 Agent ▸(agent 목록)는 같은 menu가 다음 단계로 바뀐다.
@@ -869,7 +868,6 @@ export function PageNewTabMenu({
       }
       onAgents={() => onPick("agents")}
       onSearch={() => onPick("search")}
-      onAppPanel={() => onPick("app-panel")}
     />
   );
 }

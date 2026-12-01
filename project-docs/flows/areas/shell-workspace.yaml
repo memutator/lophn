@@ -2246,7 +2246,7 @@ flows:
     title: "앱 panel 화면 하나를 연다"
     actor: person
     entries: [ui:app-panel-open]
-    when: "새 탭 메뉴의 App panel 하위 목록, app.panel:<app> 키"
+    when: "Quick launch의 앱 목록·고정 앱, app.panel:<app> 키"
     boundary: [shell]
     code:
       - packages/shell/renderer/workspace/kinds/app-panel.tsx
@@ -2274,30 +2274,6 @@ flows:
         observe: ["disk:<data>/shell/workspaces/<workspace>.json (변화 없음)"]
     crosses_process: false
     docs: [architecture/workspace-layout.md]
-
-  - id: app-panel-chooser-open
-    title: "앱 panel 고르기 탭을 연다"
-    actor: person
-    entries: [ui:app-panel-chooser-open]
-    when: "새 탭 메뉴의 App panel 항목 누르기"
-    boundary: [shell]
-    code:
-      - packages/shell/renderer/workspace/kinds/app-panel.tsx
-      - packages/shell/renderer/workspace/add-tab-menu.tsx
-    steps:
-      - "openAppPanel이 앱과 화면을 아직 고르지 않은 빈 app_panel 탭을 desk 끝에 연다"
-    uses: [ipc:shell:workspace-layout-save]
-    outcomes:
-      - id: opened
-        observe: ["disk:<data>/shell/workspaces/<workspace>.json"]
-      - id: save-refused
-        code: invalid_input
-        when: "main이 layout을 거절했다(탭 1200 상한 등) 또는 쓰지 못했다(unavailable). renderer는 결과를 무시한다"
-        observe: ["disk:<data>/shell/workspaces/<workspace>.json (변화 없음)"]
-    crosses_process: false
-    docs: [architecture/workspace-layout.md]
-    unclear:
-      - "빈 탭에서 화면을 고른 뒤의 흐름(탭 필드 바꾸기)은 app-panel 쪽 코드를 더 읽어야 정한다"
 
   - id: coding-prefs-edit
     title: "coding agent 즐겨찾기와 실행 명령어를 고친다"
@@ -2337,7 +2313,7 @@ flows:
       - packages/shell/renderer/workspace/workspace-window.tsx
     steps:
       - "왼쪽 tray의 Quick launch plugin은 이 workspace에 열 수 있고 설정에서 켠 항목만 그린다."
-      - "단추는 새 터미널, browser, 앱 panel 또는 검색을 연다. 고정한 앱 단추는 그 앱 panel을 연다. hover 목록에서 즐겨찾기 coding agent, project command, bookmark, 앱 panel을 열 수 있다."
+      - "단추는 새 터미널, browser 또는 검색을 연다. 고정한 앱 단추는 그 앱 panel을 연다. hover 목록에서 즐겨찾기 coding agent, project command, bookmark, 앱 panel을 열 수 있다."
     outcomes:
       - id: launched
         observe: ["screen:shell-taskbar"]

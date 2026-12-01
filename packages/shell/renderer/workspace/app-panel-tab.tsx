@@ -4,12 +4,10 @@
 // layout에서 사라지면 폐기한다.
 
 import { t } from "@lophn/i18n";
-import { List, ListItem } from "@lophn/ui/data";
-import { EmptyState, ErrorState, Loading, Skeleton } from "@lophn/ui/feedback";
+import { ErrorState, Loading, Skeleton } from "@lophn/ui/feedback";
 import { Button } from "@lophn/ui/primitives";
 import { useEffect, useRef, useState } from "react";
 import type { AppFrameViewState } from "../../ipc/app-frame.ts";
-import { AppTabIcon } from "../app-frame/app-icon.tsx";
 import { useNotRunningFailure } from "../app-frame/app-not-running.tsx";
 import {
   type AppRead,
@@ -23,7 +21,7 @@ import { screensSourceOf } from "../app-frame/machine-app-source.ts";
 import { ViewChrome } from "../app-frame/view-chrome.tsx";
 import { useOptionalEventClient } from "../desktop/connection/events/hooks.tsx";
 import { type MachineRef, useMachineHub } from "../desktop/machines/scope.tsx";
-import { actionIcons, workspaceIcons } from "../icons/mod.ts";
+import { actionIcons } from "../icons/mod.ts";
 import styles from "./app-panel-tab.module.css";
 
 /** 탭에 고른 앱 화면. 제목은 사람이 지은 앱 이름이다. */
@@ -33,7 +31,7 @@ export interface PanelChoice {
 }
 
 /**
- * 앱 화면 목록 읽기. 앱 패널 picker와 activity bar가 같이 쓴다. `enabled`가 false면 읽지 않는다.
+ * 앱 화면 목록 읽기. Quick launch의 앱 목록과 단축키가 같이 쓴다. `enabled`가 false면 읽지 않는다.
  * `machine`을 주면 그 기계의 앱 목록·변경 event를 쓴다(null은 이 컴퓨터). null은 읽는 중이다.
  */
 export function useScreensRead(
@@ -117,56 +115,6 @@ export function panelChoices(
   return apps
     .filter((app) => app.hasDesktopScreen)
     .map((app) => ({ app: app.app, title: app.name }));
-}
-
-interface AppPanelPickerProps {
-  onChoose: (choice: PanelChoice) => void;
-  onClose: () => void;
-}
-
-/** 앱을 아직 고르지 않은 앱 패널 탭의 본문. 앱 화면 없이 shell이 다 그린다. */
-export function AppPanelPicker({ onChoose, onClose }: AppPanelPickerProps) {
-  const { read, retry } = useScreensRead();
-  const choices = read?.ok ? panelChoices(read.value) : [];
-
-  let body;
-  if (read !== null && !read.ok) {
-    body = (
-      <ErrorState
-        target={t("project-workspace.label.choose-app")}
-        onRetry={retry}
-      />
-    );
-  } else if (read !== null && choices.length === 0) {
-    body = (
-      <EmptyState
-        icon={workspaceIcons.appPanel}
-        message={t("project-settings.notice.no-app-panels")}
-        action={{ label: t("common.button.close"), onSelect: onClose }}
-      />
-    );
-  } else {
-    body = (
-      <Loading loading={read === null} placeholder={<Skeleton lines={4} />}>
-        <List>
-          {choices.map((choice) => (
-            <ListItem
-              key={choice.app}
-              leading={<AppTabIcon app={choice.app} />}
-              title={choice.title}
-              onSelect={() => onChoose(choice)}
-            />
-          ))}
-        </List>
-      </Loading>
-    );
-  }
-  return (
-    <div className={styles.picker} data-app-panel-picker="">
-      <h1 className={styles.heading}>{t("app-panel.title.choose")}</h1>
-      {body}
-    </div>
-  );
 }
 
 interface AppPanelTabProps {

@@ -1,5 +1,5 @@
-// 탭 줄의 새 탭 menu. Terminal·Browser·App panel은 그 줄을 바로 누르면 기본 탭을 열고, 하위 항목이 있을 때만 hover로
-// 옆 목록(project commands, 추가 browser profile·bookmark, 앱 panel)을 연다. Agent는 고를 agent 목록을 옆에 연다.
+// 탭 줄의 새 탭 menu. Terminal·Browser는 그 줄을 바로 누르면 기본 탭을 열고, 하위 항목이 있을 때만 hover로
+// 옆 목록(project commands, 추가 browser profile·bookmark)을 연다. Agent는 고를 agent 목록을 옆에 연다.
 
 import { t } from "@lophn/i18n";
 import { Menu, MenuIcon, type MenuItem } from "@lophn/ui/overlay";
@@ -48,8 +48,6 @@ interface NewTabMenuProps {
   onChoice?: (choice: AgentChoice) => void;
   onAgents?: () => void;
   onSearch?: () => void;
-  onAppPanel?: () => void;
-  appItems?: readonly HoverItem[];
   onAppScreen?: () => void;
   /** 연결된 다른 기계마다 "Pages on <기계>" 항목이 선다. 그 기계의 browser page 목록 탭을 연다. */
   onPages?: (machine: string) => void;
@@ -192,15 +190,6 @@ export function NewTabMenu(props: NewTabMenuProps) {
           label: t("machines.page.menu", { name: machine.name }),
           leading: lead(browserIcons.globe),
         });
-  if (props.onAppPanel) {
-    const panelItems = rows("panel", props.appItems ?? []);
-    root.push({
-      id: "app-panel",
-      label: t("project-workspace.label.menu-app-panel"),
-      leading: lead(workspaceIcons.appPanel),
-      ...(panelItems.length > 0 ? { selectable: true, items: panelItems } : {}),
-    });
-  }
   (props.pluginTabs ?? []).forEach((tab, index) => {
     const id = `plugin-tab:${index}`;
     actions.set(id, tab.onSelect);
@@ -257,7 +246,6 @@ export function NewTabMenu(props: NewTabMenuProps) {
         else if (id === "agents") props.onAgents?.();
         else if (id === "search") props.onSearch?.();
         else if (id === "app-screen") props.onAppScreen?.();
-        else if (id === "app-panel") props.onAppPanel?.();
         else if (id.startsWith(PROFILE_ITEM))
           props.onBrowser?.(id.slice(PROFILE_ITEM.length));
         else if (id.startsWith("pages:"))

@@ -432,7 +432,7 @@ journeys:
     actor: person
     goal: "앱 화면을 여러 workspace에서 보이는 전역 float으로 두고, 필요하면 이 desk로 옮긴다"
     steps:
-      - {do: "새 탭 메뉴의 App panel 목록에서 앱을 연다", flow: app-panel-open:tab-opened}
+      - {do: "Quick launch의 앱 목록이나 단축키로 앱을 연다", flow: app-panel-open:tab-opened}
       - {do: "앱 panel 화면을 떠 있는 패널로 띄운다", screen: shell-sidebar-app-panel, flow: tab-float:floated}
       - {do: "float bar의 지구본 단추로 모든 workspace에 남긴다", screen: shell-global-float, flow: float-to-all-workspaces:moved}
       - {do: "전역 float을 이 desk의 Move to this desk로 옮긴다", flow: float-to-desk:moved}

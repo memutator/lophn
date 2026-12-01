@@ -9,7 +9,7 @@ import styles from "./tray.module.css";
 
 interface LauncherAction {
   readonly label: string;
-  readonly run: () => void;
+  readonly run?: () => void;
   readonly items?: readonly HoverItem[];
   readonly extra?: ReactNode;
   readonly leading?: ReactNode;
@@ -57,7 +57,7 @@ export function TrayLauncherButton({
           icon={icon}
           label={action.label}
           size="sm"
-          onClick={action.run}
+          {...(action.run === undefined ? {} : { onClick: action.run })}
           data-tray-launcher={kind}
         />
       }

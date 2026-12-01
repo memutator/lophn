@@ -79,7 +79,7 @@ export const appSpaceArea: Area = {
       id: "new-app-tab-menu",
       title: "App workspace · new tab menu",
       description:
-        "탭 줄 끝의 + 메뉴를 펼친 상태다. Browser, Agent 하위 메뉴, 그 아래 Agents 항목, App screen, App panel이 있다. Agents는 이 앱 workspace의 Agents(관리) 탭을 연다.",
+        "탭 줄 끝의 + 메뉴를 펼친 상태다. Browser, Agent 하위 메뉴, 그 아래 Agents 항목, App screen이 있다. Agents는 이 앱 workspace의 Agents(관리) 탭을 연다.",
       render: () => <AppWorkspaceNewTabMenu />,
     },
     {

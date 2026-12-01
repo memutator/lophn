@@ -1,16 +1,12 @@
-// app_panel 탭 kind. 앱이 선언한 panel 화면 하나를 탭에 연다. 탭의 기계의 앱을 연다(고르는 목록도 그 기계의 것이다). 이
+// app_panel 탭 kind. 앱의 데스크톱 화면을 탭에 연다. 탭의 기계의 앱을 연다. 이
 // 컴퓨터에 같은 앱이 있어도 탭의 기계의 것이다.
 
-import { t } from "@lophn/i18n";
 import { AppTabIcon } from "../../app-frame/app-icon.tsx";
 import { AppViewsProvider } from "../../app-frame/app-views.tsx";
-import {
-  findMatchingAppPanelTab,
-  localTabMachine,
-} from "../../app-frame/machine-app-source.ts";
+import { findMatchingAppPanelTab } from "../../app-frame/machine-app-source.ts";
 import { workspaceIcons } from "../../icons/mod.ts";
 import type { Desk } from "../../shell/desk-model.ts";
-import { AppPanelPicker, AppPanelTab } from "../app-panel-tab.tsx";
+import { AppPanelTab } from "../app-panel-tab.tsx";
 import { tabMachineOf } from "../sidebar/move-tab.ts";
 import type { TabHost } from "./host.ts";
 import type { TabKindDef } from "./kind.ts";
@@ -22,22 +18,6 @@ let appPanelCount = 0;
 
 export const newKey = () =>
   `app-panel-${Date.now().toString(36)}-${++appPanelCount}`;
-
-/**
- * 사람이 누른 앱 패널 열기. 탭은 앱을 고르는 자리로 시작한다.
- * 새 탭 메뉴에서 연 picker는 이 컴퓨터의 앱 목록을 보이도록 다른 기계 workspace에서는 이 컴퓨터를 찍는다.
- */
-export function openAppPanel(
-  host: TabHost,
-  machine: string | undefined = localTabMachine(host),
-): void {
-  host.openTab({
-    key: newKey(),
-    kind: "app_panel",
-    title: t("project-workspace.label.kind-app-panel"),
-    ...(machine === undefined ? {} : { machine }),
-  });
-}
 
 /**
  * 같은 기계·앱의 panel 탭을 고른다. desk를 지정하면 그 desk의 붙은 탭만 본다.
@@ -112,19 +92,7 @@ export const appPanelKind: TabKindDef = {
       host.props.onOpenApp === undefined
         ? undefined
         : (app: string) => host.props.onOpenApp?.(app, machine);
-    if (tab.app === undefined) {
-      return (
-        <AppPanelPicker
-          onChoose={(choice) =>
-            host.patchTab(tab.key, {
-              app: choice.app,
-              title: choice.title,
-            })
-          }
-          onClose={() => host.removeTab(tab.key)}
-        />
-      );
-    }
+    if (tab.app === undefined) return null;
     const { app } = tab;
     return (
       <AppPanelTab

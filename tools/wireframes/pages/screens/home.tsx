@@ -56,7 +56,7 @@ export const homeArea: Area = {
       id: "home-new-tab-menu",
       title: "Home · new tab menu",
       description:
-        "탭 줄 끝의 + 메뉴를 펼친 상태다. Home에는 project 폴더가 필요한 Terminal과 문서 항목이 없고 Browser, Agent 하위 메뉴, 그 아래 Agents 항목, App panel이 있다. Agents는 Home의 Agents(관리) 탭을 연다.",
+        "탭 줄 끝의 + 메뉴를 펼친 상태다. Home에는 project 폴더가 필요한 Terminal과 문서 항목이 없고 Browser, Agent 하위 메뉴, 그 아래 Agents 항목이 있다. Agents는 Home의 Agents(관리) 탭을 연다.",
       render: () => <HomeNewTabMenu />,
     },
     {

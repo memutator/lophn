@@ -216,7 +216,7 @@ DetachedItem { tab, bounds }
 ### 앱 panel과 Project settings
 
 - 왼쪽 sidebar의 앱 행을 누르면 보고 있는 workspace와 활성 desk에 그 앱을 탭으로 연다. 같은 기계의 같은 앱이 이 desk에 이미 붙어 있으면 그 탭을 고른다.
-- 새 탭 메뉴의 App panel은 설치된 앱의 panel을 고른다. 같은 기계의 같은 앱 panel이 이미 열려 있으면 그 자리에서 고르고, 떠 있으면 펼친다. 처음 열 때는 desk에 탭을 붙인다. 사람이 앱 panel float을 옮기거나 크기를 바꾸면 `shell.app_panel_float_rects`에 rect를 기억한다. 다음에 그 앱 panel을 Float하면 지금 float 층 안으로 당겨 쓴다.
+- Quick launch의 앱 목록·고정 앱이나 `app.panel:<app>` 단축키로 설치된 앱의 panel을 연다. 같은 기계의 같은 앱 panel이 이미 열려 있으면 그 자리에서 고르고, 떠 있으면 펼친다. 처음 열 때는 desk에 탭을 붙인다. 사람이 앱 panel float을 옮기거나 크기를 바꾸면 `shell.app_panel_float_rects`에 rect를 기억한다. 다음에 그 앱 panel을 Float하면 지금 float 층 안으로 당겨 쓴다.
 - Project settings의 주제는 General, Commands, Worktrees다. 탭을 오가도 저장하지 않은 General 초안은 남는다. 왼쪽 sidebar의 project 줄 톱니와 팔레트의 Project settings로 연다.
 - coding agent 즐겨찾기와 명령어는 Settings › Coding agents에서 바꾼다. 즐겨찾기는 workspace의 + hover와 새 탭 메뉴에 나온다.
 

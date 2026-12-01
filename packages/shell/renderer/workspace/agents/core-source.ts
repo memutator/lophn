@@ -16,6 +16,13 @@ import {
 } from "../../../../protocol/lophn-agent/agent-definitions.ts";
 import { LOPHN_AGENT_HANDLE } from "../../../../protocol/lophn-agent/agent-values.ts";
 import type { McpServer } from "../../../../protocol/lophn-agent/mcp-settings.ts";
+import {
+  type MemoryEntry,
+  type MemoryScope,
+  memoryAdd,
+  memoryRemove,
+  memoryUpdate,
+} from "../../../../protocol/lophn-agent/memory.ts";
 import type {
   CatalogEntry,
   ModelChoice,
@@ -28,13 +35,6 @@ import {
 } from "../../../../protocol/lophn-agent/models.ts";
 import type { ProviderRecord } from "../../../../protocol/lophn-agent/provider-values.ts";
 import { refreshProviderModels } from "../../../../protocol/lophn-agent/providers.ts";
-import {
-  type MemoryEntry,
-  type MemoryScope,
-  memoryAdd,
-  memoryRemove,
-  memoryUpdate,
-} from "../../../../protocol/lophn-agent/memory.ts";
 import { isLophn } from "../../../../protocol/lophn-agent/workspaces.ts";
 import type { FilesApi } from "../../../ipc/files.ts";
 import type { InstructionsApi } from "../../../ipc/instructions.ts";
@@ -42,25 +42,25 @@ import type { OpenExternalApi } from "../../../ipc/open-external.ts";
 import type { SecretInputOpenApi } from "../../../ipc/secret-input.ts";
 import type { CoreSource } from "../../desktop/connection/connection.ts";
 import {
+  codingFromValue,
+  DEFAULT_CODING_PREFS,
+} from "../../desktop/settings/connections/prefs.ts";
+import {
   enterSecret,
   windowLinkOpener,
   windowSecretInputOpener,
 } from "../../desktop/settings/core-call.ts";
-import {
-  codingFromValue,
-  DEFAULT_CODING_PREFS,
-} from "../../desktop/settings/connections/prefs.ts";
 import { isAgentId, isAppWorkspace, kindOfWorkspace } from "./agent-key.ts";
 import {
   cancelMcpSignIn,
   changeWorkspaceSettings,
   instructionsTargetOf,
   readAgentServerLogins,
+  readDeployable,
+  readDeployed,
   readGlobalModel,
   readInstructions,
   readServers,
-  readDeployable,
-  readDeployed,
   readSkills,
   signInMcpServer,
   windowFiles,
@@ -517,23 +517,27 @@ export function coreAgentsSource(
   };
 
   // 카드 앞면의 요약은 정의 file에서 센다(effort, 지침 유무, 할당 앱 수). 틀린 정의 file이나 읽지 못한 agent는 없다.
-  const glanceOf = async (
+  const cardDefinition = async (
     agent: string,
     workspace: string,
     global: ModelChoice | null,
-  ): Promise<AgentGlance | undefined> => {
+  ): Promise<Pick<AgentListRow, "glance" | "definitionHash">> => {
     const read = await link.read<{
       definition:
         | (AgentDraft & {
             deployed_skills?: readonly unknown[];
           })
         | null;
+      hash: string | null;
       effective: { model: { value: ModelChoice } | null };
       issues: readonly unknown[];
     }>("agents", "read", { agent, ...scopeInput(workspace) });
-    if (!read.ok || read.value.issues.length > 0) return undefined;
+    if (!read.ok) return {};
+    const hash =
+      read.value.hash === null ? {} : { definitionHash: read.value.hash };
+    if (read.value.issues.length > 0) return hash;
     const definition = read.value.definition ?? { body: "" };
-    return {
+    const glance: AgentGlance = {
       model: read.value.effective.model?.value ?? global,
       ...(definition.harness_config === undefined
         ? {}
@@ -545,6 +549,7 @@ export function coreAgentsSource(
         ? {}
         : { permissionMode: definition.permission_mode }),
     };
+    return { ...hash, glance };
   };
 
   // workspace 지침. project와 Home은 LOPHN.md, 앱은 source 폴더의 AGENTS.md다. 읽지 못하면 빈 글이다.
@@ -645,7 +650,7 @@ export function coreAgentsSource(
               row.workspace?.id ?? workspace,
               row.browserProfile,
             );
-            const glance = await glanceOf(
+            const definition = await cardDefinition(
               row.assignment,
               row.workspace?.id ?? workspace,
               global.ok ? global.value : null,
@@ -653,7 +658,7 @@ export function coreAgentsSource(
             return {
               ...row,
               ...(card === undefined ? {} : { card }),
-              ...(glance === undefined ? {} : { glance }),
+              ...definition,
             };
           }),
         ),

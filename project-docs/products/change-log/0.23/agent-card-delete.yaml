@@ -1,0 +1,8 @@
+id: agent-card-delete
+version: 0.23.244
+title: Agents 카드 메뉴에서 agent를 삭제한다
+modules: [packages/shell/renderer]
+change: |
+  - 사람이 만든 agent의 카드 ⋯ 메뉴에 Delete agent를 더한다. 편집기의 Who와 같은 확인 창과 object graph 삭제 영향을 쓴다.
+  - 확인하면 카드 목록이 읽은 정의 file의 hash로 비교하고, 지웠으면 목록과 그 탭의 이동 기록에서 걷는다.
+why: 삭제가 편집기의 Who 안에 있어 Agents 목록에서 찾기 어려웠다.

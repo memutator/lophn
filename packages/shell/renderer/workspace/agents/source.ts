@@ -22,13 +22,13 @@ import type {
   SessionOpenMode,
 } from "../../../../protocol/lophn-agent/agent-values.ts";
 import type { McpServer } from "../../../../protocol/lophn-agent/mcp-settings.ts";
-import type { SkillDeployment } from "../../../../protocol/lophn-agent/skill-settings.ts";
 import type {
   CatalogEntry,
   ModelChoice,
   UserModelItem,
   UserModelRecord,
 } from "../../../../protocol/lophn-agent/models.ts";
+import type { SkillDeployment } from "../../../../protocol/lophn-agent/skill-settings.ts";
 import type { PermissionMode } from "../../../../protocol/lophn-agent/turn-values.ts";
 import type { ReadResult } from "../source.ts";
 import type {
@@ -55,6 +55,7 @@ export type AgentCardView = AgentCard & {
  */
 export interface AgentListRow {
   readonly assignment: string;
+  readonly definitionHash?: string;
   /** agent의 주소다. 만들 때 정하고 바뀌지 않는다. */
   readonly handle: string;
   /** 범위 workspace. null이면 전역이다. */

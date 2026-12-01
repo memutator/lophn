@@ -135,7 +135,8 @@ flows:
     boundary: [agents, core-api]
     code: [packages/core/lophn-agent/agents/commands.ts, packages/core/lophn-agent/agents/objects.ts, packages/core/main/daemon/wiring/agent-delete.ts, packages/shell/renderer/workspace/workspace-window.tsx]
     steps:
-      - Agents 화면이 agents/delete를 hash와 함께 보낸다
+      - Agents 카드의 ⋯ 또는 편집기의 Who에서 Delete agent를 눌러 object graph가 읽은 영향을 확인한다
+      - 확인하면 Agents 화면이 agents/delete를 정의 file의 hash와 함께 보낸다
       - lophn이면 거절한다. lophn은 지울 수 없고 workspace를 지울 때만 정의 file이 지워진다
       - hash가 file과 다르면 conflict로 거절한다
       - 검사 뒤 object graph로 agent를 지운다. 그 agent의 session(보관 포함)은 session.delete와 같은 순서로, 그 agent가 만들었거나 부르는 job과 job run, 그 agent만 가리키는 memory 항목을 같은 tx에서 지운다. commit 뒤 정리 등록이 정의 file과 옛 avatar 이미지, MCP secret(`mcp.<agt>.*`, `mcp-oauth.<agt>.*`)을 지우고 지운 object마다 `ObjectRemoved`를 낸다. 열린 창은 그 session의 Agent 탭을 닫는다

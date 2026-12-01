@@ -3,20 +3,15 @@
 
 import { t } from "@lophn/i18n";
 import { Field, Input } from "@lophn/ui/input";
-import { Dialog } from "@lophn/ui/overlay";
 import { Button } from "@lophn/ui/primitives";
 import { useState } from "react";
 
 import type { CleanUpMode } from "../../../../../protocol/base/follow-ups.ts";
 import { actionIcons } from "../../../icons/mod.ts";
 import { Avatar } from "../../../parts/avatar/avatar.tsx";
-import {
-  CascadeDeleteActions,
-  CascadeImpactDetails,
-  useImpact,
-} from "../../../shell/cascade-delete-confirm.tsx";
 import { CardFacts } from "../agent-card.tsx";
 import { codingFaceOf } from "../coding-face.ts";
+import { DeleteAgentDialog } from "../delete-agent-dialog.tsx";
 import styles from "./agent-editor.module.css";
 import {
   type AgentFacts,
@@ -27,54 +22,6 @@ import {
 } from "./editor-model.ts";
 import { Group, Issues } from "./form-kit.tsx";
 import { AvatarField } from "./parts.tsx";
-
-// 지우기는 확인을 한 번 받은 뒤에만 부른다. 저장은 확인이 없다.
-function DeleteAgent({
-  agentId,
-  name,
-  onDelete,
-}: {
-  agentId: string | null;
-  name: string;
-  onDelete: (cleanUp: CleanUpMode) => void;
-}) {
-  const [asking, setAsking] = useState(false);
-  const impact = useImpact(
-    asking && agentId !== null ? { kind: "agent", agent: agentId } : null,
-  );
-  return (
-    <div className={styles.danger}>
-      <Button icon={actionIcons.delete} onClick={() => setAsking(true)}>
-        {t("project-workspace.button.agent-editor-delete")}
-      </Button>
-      <Dialog
-        open={asking}
-        onOpenChange={setAsking}
-        title={t("project-workspace.heading.agent-editor-delete-title", {
-          name,
-        })}
-        actions={
-          <CascadeDeleteActions
-            report={impact.report}
-            loading={impact.loading}
-            confirmLabel={t(
-              "project-workspace.button.agent-editor-delete-confirm",
-            )}
-            confirmAction="confirm-delete-agent"
-            onCancel={() => setAsking(false)}
-            onConfirm={(cleanUp) => {
-              setAsking(false);
-              onDelete(cleanUp);
-            }}
-          />
-        }
-      >
-        <p>{t("project-workspace.notice.agent-editor-delete-body")}</p>
-        <CascadeImpactDetails report={impact.report} loading={impact.loading} />
-      </Dialog>
-    </div>
-  );
-}
 
 interface WhoTabProps extends FormProps {
   readonly facts: AgentFacts;
@@ -87,6 +34,7 @@ interface WhoTabProps extends FormProps {
 export function WhoTab(props: WhoTabProps) {
   const { detail, definition, facts, onChange } = props;
   const { fresh, lophn, coding } = facts;
+  const [asking, setAsking] = useState(false);
   const issues = (name: Parameters<typeof issuesOf>[1]) =>
     issuesOf(props.issues, name);
   const set = (key: Parameters<typeof withField>[1], value: unknown) =>
@@ -202,12 +150,23 @@ export function WhoTab(props: WhoTabProps) {
       )}
 
       <p className={styles.note}>{t("agents.notice.stored-in-lophn")}</p>
-      {!fresh && !lophn && !coding ? (
-        <DeleteAgent
-          agentId={detail.assignment}
-          name={name}
-          onDelete={props.onDelete}
-        />
+      {!fresh && !lophn && !coding && detail.assignment !== null ? (
+        <div className={styles.danger}>
+          <Button icon={actionIcons.delete} onClick={() => setAsking(true)}>
+            {t("project-workspace.button.agent-editor-delete")}
+          </Button>
+          {asking ? (
+            <DeleteAgentDialog
+              agentId={detail.assignment}
+              name={name}
+              onCancel={() => setAsking(false)}
+              onConfirm={(cleanUp) => {
+                setAsking(false);
+                props.onDelete(cleanUp);
+              }}
+            />
+          ) : null}
+        </div>
       ) : null}
     </div>
   );

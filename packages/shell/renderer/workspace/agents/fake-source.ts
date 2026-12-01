@@ -698,6 +698,7 @@ export function createFakeAgentsSource(
       },
       browserProfile: definition.browser_profile ?? null,
       card: cardOf(key, item),
+      definitionHash: item.hash,
       glance: {
         model,
         ...(definition.harness_config === undefined

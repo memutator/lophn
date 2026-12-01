@@ -9,18 +9,20 @@ import { Toast } from "@lophn/ui/overlay";
 import { IconButton } from "@lophn/ui/primitives";
 import { type ReactElement, useEffect, useRef, useState } from "react";
 
+import type { CleanUpMode } from "../../../../protocol/base/follow-ups.ts";
 import type { ModelChoice } from "../../../../protocol/lophn-agent/models.ts";
 import { useCommands } from "../../commands/react.tsx";
 import { useFollowedRead } from "../../desktop/connection/core-read.ts";
 import { commonIcons } from "../../icons/mod.ts";
 import { useCardHead } from "../../parts/card-head/card-head.tsx";
+import { useOpenHandoffSession } from "../../shell/cascade-delete-confirm.tsx";
 import styles from "./agents-tab.module.css";
 import { AgentsTab } from "./agents-tab.tsx";
 import { codingFaceOf } from "./coding-face.ts";
+import { DeleteAgentDialog } from "./delete-agent-dialog.tsx";
 import { AgentEditor } from "./editor/agent-editor.tsx";
 import type { Ready } from "./editor/editor-model.ts";
-import type { AgentsSource } from "./source.ts";
-import type { DeployableList } from "./views.ts";
+import type { AgentListRow, AgentsSource } from "./source.ts";
 import {
   AgentsTabs,
   agentOfPlace,
@@ -40,6 +42,7 @@ import {
   startHistory,
 } from "./tab-state.ts";
 import { useAgentModels } from "./use-agent-models.ts";
+import type { DeployableList } from "./views.ts";
 
 interface AgentsPageProps {
   /** 이 탭의 workspace 열쇠: "home", project id, 앱 id. */
@@ -104,6 +107,37 @@ export function AgentsPage(props: AgentsPageProps): ReactElement {
     };
   }, [source]);
   const [failed, setFailed] = useState(false);
+  const [deleting, setDeleting] = useState<{
+    row: AgentListRow;
+    hash: string;
+    busy: boolean;
+    failed?: boolean;
+  } | null>(null);
+  const openHandoff = useOpenHandoffSession();
+  const askDelete = (row: AgentListRow) => {
+    if (row.definitionHash === undefined) return;
+    setDeleting({ row, hash: row.definitionHash, busy: false });
+  };
+  const confirmDelete = async (cleanUp: CleanUpMode) => {
+    if (deleting === null || deleting.busy) return;
+    setDeleting({ ...deleting, busy: true });
+    const result = await source.deleteAgent(
+      deleting.row.workspace?.id ?? workspace,
+      deleting.row.assignment,
+      deleting.hash,
+      cleanUp,
+    );
+    if (!result.ok) {
+      setDeleting({ ...deleting, busy: false, failed: true });
+      return;
+    }
+    setDeleting(null);
+    go(
+      forget(latest.current, { kind: "agent", agent: deleting.row.assignment }),
+    );
+    reload();
+    openHandoff(result.value?.handoff_session);
+  };
   const root = useRef<HTMLDivElement>(null);
   const showLoading = useDelayedLoading(overview.state === "loading");
 
@@ -291,6 +325,16 @@ export function AgentsPage(props: AgentsPageProps): ReactElement {
             />
           </div>
         ) : null}
+        {deleting === null ? null : (
+          <DeleteAgentDialog
+            agentId={deleting.row.assignment}
+            name={deleting.row.name}
+            busy={deleting.busy}
+            failed={deleting.failed}
+            onCancel={() => setDeleting(null)}
+            onConfirm={(cleanUp) => void confirmDelete(cleanUp)}
+          />
+        )}
         <AgentsTab
           workspace={workspace}
           workspaceName={props.workspaceName}
@@ -303,6 +347,7 @@ export function AgentsPage(props: AgentsPageProps): ReactElement {
           onOpenAgent={openAgent}
           onNewAgent={() => newAgent()}
           onDuplicateAgent={(assignment) => newAgent(assignment)}
+          onDeleteAgent={askDelete}
           instructions={{
             read: () => source.readInstructions(workspace),
             write: (text, hash) =>

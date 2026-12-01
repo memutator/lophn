@@ -5,7 +5,7 @@
 
 import { t } from "@lophn/i18n";
 import { Card } from "@lophn/ui/layout";
-import { Menu, MenuIcon } from "@lophn/ui/overlay";
+import { Menu, MenuIcon, type MenuItem } from "@lophn/ui/overlay";
 import { Button, IconButton } from "@lophn/ui/primitives";
 import type { ReactElement, ReactNode } from "react";
 import type { ModelChoice } from "../../../../protocol/lophn-agent/models.ts";
@@ -49,6 +49,7 @@ interface AgentsTabProps {
   readonly onNewAgent: () => void;
   /** 카드 menu의 [Duplicate]. 그 agent를 본뜬 새 agent를 같은 탭에서 연다. */
   readonly onDuplicateAgent: (assignment: string) => void;
+  readonly onDeleteAgent: (row: AgentListRow) => void;
   /** Instructions의 지침 파일을 이 자리에서 고치는 길. */
   readonly instructions: InstructionsPort;
   /** workspace memory 항목을 이 자리에서 더하고 고치고 지우는 길. */
@@ -85,6 +86,7 @@ function AgentCardView({
   imageSrc,
   onOpen,
   onDuplicate,
+  onDelete,
 }: {
   row: AgentListRow;
   workspaceName: string;
@@ -92,10 +94,33 @@ function AgentCardView({
   imageSrc: ImageSrc;
   onOpen: () => void;
   onDuplicate: () => void;
+  onDelete: () => void;
 }): ReactElement {
   // Home 목록에는 다른 workspace의 범위 agent가 섞여 있어 줄이 자기 범위의 이름을 가진다.
   const workspaceName = row.workspaceName ?? tabWorkspaceName;
   const lophn = isLophn(row.assignment);
+  const items: MenuItem[] = [];
+  if (row.glance !== undefined) {
+    items.push({
+      id: "duplicate",
+      label: t("agents.button.duplicate"),
+      data: { "data-menu-item": "duplicate" },
+      leading: <MenuIcon icon={actionIcons.duplicate} />,
+    });
+  }
+  if (
+    row.definitionHash !== undefined &&
+    !lophn &&
+    !isCodingBuiltin(row.assignment)
+  ) {
+    items.push({
+      id: "delete",
+      label: t("project-workspace.button.agent-editor-delete"),
+      data: { "data-menu-item": "delete" },
+      leading: <MenuIcon icon={actionIcons.delete} />,
+      separatorBefore: items.length > 0,
+    });
+  }
   return (
     <li
       className={styles.card}
@@ -130,8 +155,7 @@ function AgentCardView({
                 {t("agents.label.built-in")}
               </span>
             ) : null}
-            {/* 정의 file이 틀린 agent는 옮길 값이 없어 복제하지 않는다. */}
-            {row.glance === undefined ? null : (
+            {items.length === 0 ? null : (
               <Menu
                 trigger={
                   <IconButton
@@ -142,15 +166,10 @@ function AgentCardView({
                     data-card-menu=""
                   />
                 }
-                items={[
-                  {
-                    id: "duplicate",
-                    label: t("agents.button.duplicate"),
-                    data: { "data-menu-item": "duplicate" },
-                    leading: <MenuIcon icon={actionIcons.duplicate} />,
-                  },
-                ]}
-                onSelect={() => onDuplicate()}
+                items={items}
+                onSelect={(id) =>
+                  id === "delete" ? onDelete() : onDuplicate()
+                }
               />
             )}
           </div>
@@ -232,6 +251,7 @@ export function AgentsTab(props: AgentsTabProps): ReactElement {
       imageSrc={props.imageSrc}
       onOpen={() => props.onOpenAgent(row.assignment)}
       onDuplicate={() => props.onDuplicateAgent(row.assignment)}
+      onDelete={() => props.onDeleteAgent(row)}
     />
   );
   return (

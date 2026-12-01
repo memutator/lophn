@@ -100,6 +100,18 @@
   backdrop-filter: var(--surface-backdrop);
 }
 
+/* theme에 glow가 있으면 고른 tab의 왼·위·오른쪽 변에도 card와 같은 1px 선을 두른다. 아래 변은 비워 card와 이어지고,
+   안쪽에 그려 tab 줄의 overflow에 잘리지 않는다. */
+.tab[data-active]::before {
+  position: absolute;
+  inset: var(--space-0);
+  pointer-events: none;
+  content: "";
+  border: var(--border-width) solid var(--surface-edge);
+  border-block-end: none;
+  border-radius: inherit;
+}
+
 /* 끌어 놓을 자리. */
 .tab[data-drop]::after {
   position: absolute;
@@ -449,7 +461,7 @@
 }
 
 /* plain tab이나 접힌 bundle 가운데에 끌어 올려 stack/bundle로 묶을 때의 테두리 표시. */
-.tab[data-drop-stack]::before {
+.tab:not([data-active])[data-drop-stack]::before {
   background: var(--color-surface-muted);
   outline: var(--border-focus-width) solid var(--color-focus);
   outline-offset: calc(-1 * var(--border-focus-width));

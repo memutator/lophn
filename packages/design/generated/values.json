@@ -313,7 +313,8 @@
     "surface": {
       "opacity": "1",
       "backdrop": "none",
-      "card": "color-mix(in srgb, var(--color-surface-base) calc(var(--surface-opacity) * 100%), transparent)"
+      "card": "color-mix(in srgb, var(--color-surface-base) calc(var(--surface-opacity) * 100%), transparent)",
+      "edge": "transparent"
     },
     "shadow": {
       "card": "none",

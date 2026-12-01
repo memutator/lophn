@@ -221,13 +221,29 @@ test("theme의 모양 값은 범위 안의 수, hex, 그림 주소만 CSS에 들
 // override는 token 정의보다 선택자 우선순위가 높아 light 블록의 값이 dark 모드에서도 이긴다. 한 모드만 바꾼 theme의
 // 값(색과 모양)이 다른 모드로 새면 dark 바탕에 light 글자가 선다.
 test("한 모드에서만 바꾼 theme 값은 다른 모드로 새지 않는다", () => {
+  const { list } = loadThemes([
+    {
+      id: "soft-light",
+      text: JSON.stringify({
+        mode: "light",
+        shape: {
+          radius: 1.25,
+          glow: { color: "#ffffffb3", size: 0 },
+          wallpaper: { gradient: ["#f6d5e9", "#d7defa"] },
+        },
+      }),
+    },
+  ]);
   const darkOf = (light_theme: string) => {
-    const css = appearanceCss({ ...APPEARANCE_DEFAULTS, light_theme });
+    const css = appearanceCss({ ...APPEARANCE_DEFAULTS, light_theme }, list);
     return css.slice(css.indexOf('html[data-theme="dark"]'));
   };
   assert.ok(darkOf("cool-light").includes("--color-text-primary: #f3f3f0;"));
-  assert.ok(darkOf("glass").includes("--radius-lg: 14px;"));
-  assert.ok(darkOf("glass").includes("--window-wallpaper: none;"));
+  assert.ok(darkOf("soft-light").includes("--radius-lg: 14px;"));
+  assert.ok(darkOf("soft-light").includes("--surface-edge: transparent;"));
+  assert.ok(darkOf("soft-light").includes("--window-wallpaper: none;"));
+  const neon = appearanceCss({ ...APPEARANCE_DEFAULTS, dark_theme: "neon" });
+  assert.ok(neon.includes("--surface-edge: #00e5ff66;"), neon);
   assert.equal(appearanceCss(APPEARANCE_DEFAULTS), "");
 });
 

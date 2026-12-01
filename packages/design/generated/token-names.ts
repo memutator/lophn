@@ -107,6 +107,7 @@ export const tokenNames = [
   "--surface-opacity",
   "--surface-backdrop",
   "--surface-card",
+  "--surface-edge",
   "--shadow-card",
   "--shadow-popover",
   "--shadow-dialog",

@@ -144,11 +144,13 @@ export const tokens = {
   },
   border: { width: "1px", focus: { width: "2px", offset: "2px" } },
   // theme의 모양 값(appearance.md "모양"). 기본은 아무 효과가 없다. card는 창 위 content card와 고른 탭의 바탕이고,
-  // opacity가 1이면 color.surface.base 그대로다. backdrop은 card 뒤를 흐리는 backdrop-filter다.
+  // opacity가 1이면 color.surface.base 그대로다. backdrop은 card 뒤를 흐리는 backdrop-filter, edge는 theme의 glow가
+  // card와 고른 탭을 두르는 1px 선 색이다.
   surface: {
     opacity: "1",
     backdrop: "none",
     card: "color-mix(in srgb, var(--color-surface-base) calc(var(--surface-opacity) * 100%), transparent)",
+    edge: "transparent",
   },
   shadow: {
     // content card의 바깥 빛(theme의 glow).

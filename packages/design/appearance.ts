@@ -302,14 +302,19 @@ function shapeVars(
     inRange(shape.blur, SHAPE_LIMITS.blur) && shape.blur > 0
       ? `blur(${shape.blur}px)`
       : tokens.surface.backdrop;
-  const glow =
+  const glowColor =
     shape.glow !== undefined &&
     isHexColor(shape.glow.color) &&
     inRange(shape.glow.size, SHAPE_LIMITS.glow)
-      ? shape.glow.size > 0
-        ? `0 0 0 1px ${shape.glow.color}, 0 0 ${shape.glow.size}px ${shape.glow.color}`
-        : `0 0 0 1px ${shape.glow.color}`
+      ? shape.glow.color
       : undefined;
+  const glow =
+    glowColor !== undefined
+      ? shape.glow!.size > 0
+        ? `0 0 0 1px ${glowColor}, 0 0 ${shape.glow!.size}px ${glowColor}`
+        : `0 0 0 1px ${glowColor}`
+      : undefined;
+  vars["--surface-edge"] = glowColor ?? tokens.surface.edge;
   vars["--shadow-card"] = glow ?? tokens.shadow.card;
   const tint = isHexColor(shape.shadow) ? shape.shadow : undefined;
   const drops = { popover: "0 4px 16px", dialog: "0 16px 48px" } as const;

@@ -466,16 +466,6 @@ const tokyoNightDay: ThemeColors = {
   "floating.hover": "#d6d8e2",
 };
 
-// Glass: 옅은 gradient 바탕 위로 card가 반투명하게 뜨고 뒤가 흐려진다. 색은 Warm light 그대로다.
-const glassShape: ThemeShape = {
-  radius: 1.25,
-  opacity: 0.72,
-  blur: 24,
-  shadow: "#1a1a1826",
-  glow: { color: "#ffffffb3", size: 0 },
-  wallpaper: { gradient: ["#f6d5e9", "#d7defa", "#cdeee6"], angle: 135 },
-};
-
 // Neon: 각진 모서리, cyan 빛, 보라 밤 gradient 바탕. 글자·comment는 대비 4.5:1에 맞췄다.
 const neonColors: ThemeColors = {
   ...tokyoNight,
@@ -534,13 +524,6 @@ const SOURCES: readonly ThemeSource[] = [
     name: "Tokyo Night Day",
     mode: "light",
     colors: tokyoNightDay,
-  },
-  {
-    id: "glass",
-    name: "Glass",
-    mode: "light",
-    colors: {},
-    shape: glassShape,
   },
   { id: "warm-dark", name: "Warm", mode: "dark", colors: {} },
   {

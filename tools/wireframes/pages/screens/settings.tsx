@@ -214,9 +214,9 @@ export const settingsArea: Area = {
     },
     {
       id: "new-settings-appearance-shape-themes",
-      title: "Settings · Appearance, shape themes",
+      title: "Settings · Appearance, shape theme",
       description:
-        "light theme으로 Glass, dark theme으로 Neon을 고르고 Dark로 본 상태다. 둘은 색뿐 아니라 모서리, card의 투명도와 blur, glow, 창 바탕도 바꾸는 내장 theme이고 theme 줄 아래에 그렇다고 적힌다. 기본 theme(Warm)을 다시 고르면 원래 모양이다. 사람이나 agent가 theme file의 shape로 같은 것을 만든다.",
+        "dark theme으로 Neon을 고르고 Dark로 본 상태다. 색뿐 아니라 모서리, card의 투명도와 blur, glow, 창 바탕도 바꾸는 내장 theme이고 theme 줄 아래에 그렇다고 적힌다. 기본 theme(Warm)을 다시 고르면 원래 모양이다. 사람이나 agent가 theme file의 shape로 같은 것을 만든다.",
       render: () => <SettingsAppearanceShapeThemes />,
     },
     {

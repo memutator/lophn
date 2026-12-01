@@ -46,7 +46,7 @@ main (core 설정의 사본: shell.* 값과 shell.themes 항목)
 theme 하나는 한 모드(light 또는 dark)의 색 token 전부와 모양(아래 "모양")이다. 덮는 것은 hex 값을 가진 색 token 모두다: `color.*`(surface, border, text, ink, link, focus, selection, danger), `status.*`, `chart.*`, `diff.*`, `code.*`(syntax), `terminal.*`(ANSI 16), `tabStrip.*`, `floating.surface·hover`. file icon 색(식별 색), 창 닫기 단추(OS 모양), 그림자와 backdrop(hex가 아니다)은 덮지 않는다.
 
 - 사람은 light용 theme과 dark용 theme을 따로 고른다. 모드는 둘 중 무엇을 쓸지 정한다. dark 판만 있는 theme도 그대로 들어온다.
-- 내장 theme: Warm(기본, token 정의의 값), Neutral, Cool은 light·dark 판이 하나씩 있고, Tokyo Night(dark)와 Tokyo Night Day(light)가 있다. 모양까지 바꾸는 Glass(light: Warm 색, 옅은 gradient 바탕 위 반투명 card와 blur, 둥근 모서리, 흰 얇은 테두리)와 Neon(dark: 보라 밤 색, 각진 모서리, cyan glow, gradient 바탕)이 있다. id는 `warm-light`, `warm-dark`, `neutral-*`, `cool-*`, `tokyo-night`, `tokyo-night-day`, `glass`, `neon`이다.
+- 내장 theme: Warm(기본, token 정의의 값), Neutral, Cool은 light·dark 판이 하나씩 있고, Tokyo Night(dark)와 Tokyo Night Day(light)가 있다. 모양까지 바꾸는 Neon(dark: 보라 밤 색, 각진 모서리, cyan glow, gradient 바탕)이 있다. id는 `warm-light`, `warm-dark`, `neutral-*`, `cool-*`, `tokyo-night`, `tokyo-night-day`, `neon`이다.
 - theme file: `<data root>/themes/<id>.json`. core의 설정 묶음 `shell.themes`의 항목이다(`settings.md`). core가 folder를 만들고 읽고 지켜보며, 사람이 file을 두거나 `lophn settings set shell.themes.<id>`로 쓴다. id는 file 이름이고 소문자·숫자·`-`(1~64자)다. 모양은 `{ "name"?, "mode"?: "light"|"dark", "extends"?: <theme id>, "colors"?: { "<token 경로>": "<hex>" }, "shape"?: { … } }`이고 경로는 `color.surface.base`, `code.token.keyword`, `chart.series.0`처럼 token 정의의 점 경로다. 빠진 색과 `shape` 칸은 `extends`의 theme(내장이나 다른 file)에서, 없으면 같은 모드의 기본 theme에서 채운다. mode는 `extends`가 있으면 그 theme을 따른다.
 - 쓸 수 없는 file(이름 규칙 위반, 256 KB 초과, JSON 아님, 모양 틀림, mode도 extends도 없음, 없는 extends, extends 고리, 내장 id와 같은 이름)은 목록에 오르지 않고 Settings의 Themes folder 줄 아래에 이유와 함께 보인다. 명령으로 쓰는 theme이 이 가운데 하나면 core가 이유와 함께 거절한다.
 - 모르는 경로와 hex가 아닌 값은 그 색만 버리고 상속 값을 쓴다. `shape`의 모르는 칸과 범위 밖 값도 그 칸만 버린다. 대비가 모자란 짝(지키는 것 8)도 막지 않는다. 셋 다 그 theme을 고른 줄 아래에 문제로 보이고, 명령으로 쓴 쪽에는 답의 notes로 돌아간다.
@@ -62,7 +62,7 @@ theme의 `shape`가 색 밖의 모양을 바꾼다. layout을 바꾸지 않는 �
 | `opacity` | 0.4~1 | 창 위 card(content card, Settings card, Home 대기 card)와 고른 tab의 불투명도(`surface.opacity`, `surface.card`) |
 | `blur` | 0~40 | card와 고른 tab 뒤를 흐리는 반경 px(`surface.backdrop`) |
 | `shadow` | hex | 떠 있는 표면(menu, popover, dialog) 그림자의 색(`shadow.popover`, `shadow.dialog`). 테두리 선은 `color.border.subtle`이 된다 |
-| `glow` | `{ color: hex, size: 0~32 }` | card와 떠 있는 표면을 이 색의 1px 선과 size px 번짐이 두른다(`shadow.card`와 그림자 뒤). size 0이면 얇은 테두리뿐이다 |
+| `glow` | `{ color: hex, size: 0~32 }` | card와 떠 있는 표면을 이 색의 1px 선과 size px 번짐이 두르고(`shadow.card`와 그림자 뒤), 고른 tab의 왼·위·오른쪽 변에도 같은 1px 선을 두른다(`surface.edge`). size 0이면 얇은 테두리뿐이다 |
 | `wallpaper` | `{ image?: file, gradient?: hex 2~4개, angle?: 0~360 }` | 창 바탕(`window.wallpaper`). shell 틀이 `surface.shell` 색 위에 cover로 깐다. 그림이 gradient 위다 |
 
 - `surface.card`는 `surface.base`를 `surface.opacity`만큼 섞은 색이다. opacity가 1이면 `surface.base` 그대로라 기본 모양은 바뀌지 않는다. card 안의 줄과 칸은 `surface.base` 그대로 불투명하다.
@@ -155,7 +155,7 @@ html[data-theme="dark"] { dark 값 }
 - 모양 값은 theme file의 `shape` 칸이다. 칸은 모양 이름이고 token 경로가 아니다. 이유: `shadow.popover` 같은 token 값은 CSS 문자열이라 경로로 열면 injection 경계를 형식으로 지킬 수 없다. 칸마다 수와 hex만 받고 CSS는 lophn이 만든다. (agent, 2026-11-29)
 - 반투명은 창 위 card(`surface.card`)에만 건다. `surface.base`를 반투명하게 하지 않는다. 이유: `surface.base`는 card 안의 sticky 머리, 덮는 칸, 입력 칸 바탕이라 비치면 글이 겹친다. 버린 안: `surface.*` 전부에 alpha(겹친 표면마다 투명도가 쌓인다). (agent, 2026-11-29)
 - 창 바탕 그림은 CSS에 data URL로 넣지 않고 shell protocol이 `lophn-shell://desktop/themes/`로 내준다. 2026-11-29의 "data URL로 넣는다"를 뒤집는다. 이유: Chromium은 2 MiB를 넘는 CSS 변수 값을 버려서, 원본 약 1.5 MB 넘는 그림(요즘 바탕화면 사진 대부분)은 그림과 gradient가 함께 사라졌고 알림도 없었다. 같은 수 MB 글이 모드 블록마다 들어가 설정이 바뀔 때마다 문서마다 다시 넣었다. 버린 안: main이 그림을 줄여 2 MiB 안에 맞추기(화질이 바뀌고 큰 CSS는 남는다), 한도를 1.5 MB로 낮추기(사람이 그림을 직접 줄여야 한다). (agent, 2026-11-30)
-- 내장 Glass와 Neon을 둔다. 이유: 모양을 바꾸는 theme을 사람이 file 없이 바로 골라 보고, agent가 `extends`로 고쳐 쓴다. (agent, 2026-11-29)
+- 내장 모양 theme은 Neon만 둔다. 2026-11-29에 같이 둔 내장 Glass는 뺐다(사람, 2026-12-01). 모양을 바꾸는 theme을 사람이 file 없이 바로 골라 보고, agent가 `extends`로 고쳐 쓴다. (agent, 2026-11-29 / 사람, 2026-12-01)
 - 한 모드의 theme만 바꿔도 덮어쓰는 CSS가 두 블록에 그 변수를 다 쓴다. 이유: light 블록(`html:root`)이 token 정의의 dark 규칙보다 우선순위가 높아, light theme만 바꾸면 dark 모드에 light 글자 색이 섰다(Cool light + Warm dark에서 dark 바탕에 어두운 글자). (agent, 2026-11-29)
 
 - 사람이 고르는 shell theme과 token override를 한다. 그동안 `ui-kit.md`가 비목표로 두었던 것을 이번에 하기로 정했다. 단 고르는 것은 preset과 설치된 글꼴 이름뿐이고 임의 token이나 CSS를 넣는 길은 없다. (사람, 0.2.0)

@@ -107,7 +107,7 @@ export const themesSetting = declareSettingFolder({
     "Hex is #rgb, #rrggbb or #rrggbbaa. " +
     `shape changes the look beyond colors (spacing and sizes stay): radius ${SHAPE_LIMITS.radius.min}-${SHAPE_LIMITS.radius.max} (corner scale, 0 is square), ` +
     `opacity ${SHAPE_LIMITS.opacity.min}-${SHAPE_LIMITS.opacity.max} (content card and active tab), blur ${SHAPE_LIMITS.blur.min}-${SHAPE_LIMITS.blur.max} (px, blurs what is behind the card), ` +
-    `shadow <hex> (menu and dialog shadow color), glow { color: <hex>, size: ${SHAPE_LIMITS.glow.min}-${SHAPE_LIMITS.glow.max} } (1px edge and glow around the card, menus and dialogs; size 0 is a thin edge), ` +
+    `shadow <hex> (menu and dialog shadow color), glow { color: <hex>, size: ${SHAPE_LIMITS.glow.min}-${SHAPE_LIMITS.glow.max} } (1px edge and glow around the card, active tab, menus and dialogs; size 0 is a thin edge), ` +
     `wallpaper { image?: <png, jpg, webp or gif file in the themes folder, up to 8 MB>, gradient?: [${SHAPE_LIMITS.gradient.min} to ${SHAPE_LIMITS.gradient.max} hex], angle?: 0-360 } (window background; the image sits over the gradient). ` +
     "Setting an entry answers with notes for ignored colors, ignored shape fields and low contrast pairs; fix them and set it again. " +
     "To go back, set shell.light_theme or shell.dark_theme to a built-in theme; the file stays. " +

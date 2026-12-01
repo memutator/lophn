@@ -59,13 +59,12 @@ export const SettingsAppearanceThemeFile = () => (
 );
 
 /**
- * Settings › Appearance: light는 Glass, dark는 Neon처럼 모양까지 바꾸는 theme을 고르고 Dark로 본 상태. theme 줄 아래에
- * 그 말이 붙는다.
+ * Settings › Appearance: dark로 Neon처럼 모양까지 바꾸는 theme을 고르고 Dark로 본 상태. theme 줄 아래에 그 말이 붙는다.
  */
 export const SettingsAppearanceShapeThemes = () => (
   <SettingsFrame
     pane="appearance"
-    appearance={{ mode: "dark", light_theme: "glass", dark_theme: "neon" }}
+    appearance={{ mode: "dark", dark_theme: "neon" }}
   />
 );
 

@@ -50,9 +50,9 @@ export const shellArea: Area = {
     },
     {
       id: "shell-shape-theme",
-      title: "Shell · Shape themes (Glass, Neon)",
+      title: "Shell · Shape theme (Neon)",
       description:
-        "theme이 색 밖의 모양까지 바꾼 상태다. Light는 내장 Glass(옅은 gradient 창 바탕 위로 card와 고른 tab이 반투명하게 뜨고 뒤가 흐려진다, 둥근 모서리, 흰 얇은 테두리), Dark는 내장 Neon(각진 모서리, cyan glow, 보라 밤 gradient 바탕)이다. 간격과 크기는 그대로다. 위쪽에서 Light·Dark를 바꿔 본다.",
+        "theme이 색 밖의 모양까지 바꾼 상태다. Dark는 내장 Neon(각진 모서리, cyan glow와 고른 tab의 왼·위·오른쪽 테두리, 보라 밤 gradient 바탕)이고, Light는 기본 Warm이다. 간격과 크기는 그대로다. 위쪽에서 Light·Dark를 바꿔 본다.",
       render: () => <ShapeThemeScene />,
     },
     {

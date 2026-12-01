@@ -172,6 +172,7 @@ export const vars = {
     opacity: "var(--surface-opacity)",
     backdrop: "var(--surface-backdrop)",
     card: "var(--surface-card)",
+    edge: "var(--surface-edge)",
   },
   shadow: {
     card: "var(--shadow-card)",

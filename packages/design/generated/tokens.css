@@ -108,6 +108,7 @@
   --surface-opacity: 1;
   --surface-backdrop: none;
   --surface-card: color-mix(in srgb, var(--color-surface-base) calc(var(--surface-opacity) * 100%), transparent);
+  --surface-edge: transparent;
   --shadow-card: none;
   --shadow-popover: 0 4px 16px rgba(26,26,24,0.08), 0 0 0 1px rgba(26,26,24,0.06);
   --shadow-dialog: 0 16px 48px rgba(26,26,24,0.16), 0 0 0 1px rgba(26,26,24,0.06);

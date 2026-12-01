@@ -1,5 +1,5 @@
 id: project-commands-agent-list
-version: 0.23.250
+version: 0.23.251
 title: Project settings의 Selected agents 체크 목록을 profile 아바타와 함께 세로 일렬로 표시한다
 modules: [packages/shell/renderer]
 change: |

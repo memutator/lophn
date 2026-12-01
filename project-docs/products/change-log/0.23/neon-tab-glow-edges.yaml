@@ -1,0 +1,12 @@
+id: neon-tab-glow-edges
+version: 0.23.257
+title: tab 줄 양 끝의 고른 tab도 선과 glow가 잘리지 않는다
+modules: [packages/shell/renderer]
+change: |
+  전: 0.23.256에서 고른 tab의 선과 glow를 tab 바깥에 그리게 바꾼 뒤, 줄의 첫 tab과 마지막 tab은 가로 scroll 상자인 tab 줄 끝에서 바깥 선과 빛이 잘렸다. 마지막 tab을 고르면 오른쪽 세로 선이 없었다.
+  후: tab 줄이 양옆으로 space-6만큼 밖으로 나가고 같은 만큼 padding을 둬 tab 자리는 그대로이면서 빛이 들어갈 자리가 생긴다. 나간 자리가 옆 단추(sidebar 접기, 새 tab)를 덮으므로 줄 자체는 pointer를 받지 않고 tab만 받는다.
+why: |
+  사람이 Neon에서 하나뿐인 tab의 양옆 빛이 잘리고 오른쪽 선이 없다고 했다.
+decisions:
+  - text: 빛 자리는 space-6(16px)이다. 내장 Neon의 glow(14px)를 덮는다. theme file이 상한(32px)까지 키우면 끝 tab의 빛 바깥쪽이 조금 잘린다. 이를 다 덮으려면 tab 줄이 옆 단추를 32px씩 덮는다.
+    by: agent

@@ -2,6 +2,7 @@
 // bridge socket·shim, 시작 층 file을 두고, 터미널을 열 때마다(`ctx.terminals.useEnv`) 그 터미널의 key를 env로 준다. tracker·GUI
 // handle·coding session·저장한 session은 `ctx.terminalAgents`(module의 service)가 들고, 여기는 socket·file·CLI·host queue와
 // 이어 `terminals/saved_sessions|rename_saved`, `coding_agents/*`, `coding_sessions/*`, coding session의 `acp/tool_body|image_*` route를 낸다.
+
 import { execFile } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import {
@@ -69,6 +70,7 @@ import {
 } from "../../../../protocol/coding-agent/terminals.ts";
 import type { BusEvent } from "../../../../protocol/events/bus.ts";
 import { a2aSessionList } from "../../../../protocol/lophn-agent/a2a.ts";
+import { activityState } from "../../../../protocol/lophn-agent/session-activity.ts";
 import {
   CODING_DEPLOYED_SKILLS_SETTING_KEY,
   codingDeployedSkillsSetting,
@@ -434,6 +436,7 @@ export const terminalAgentsWiring: WiringFactory = () => {
         },
         sessions: agentSessionsOf(ctx),
         members: () => ctx.peek.harnessMembers ?? null,
+        activities: ctx.sessionActivity,
         hooks: () => ctx.peek.pluginHooks ?? null,
         openMemberTab: (input) =>
           openMember?.(input) ??
@@ -1161,18 +1164,17 @@ export const terminalAgentsWiring: WiringFactory = () => {
           ],
         ],
         reads: (reads) => {
-          // agent가 읽는 session 목록에서 GUI 탭 팀원은 그 탭의 모습(상태, 제목)으로 낸다. ledger에는 탭의 승인
-          // 기다림이 없다. 묶인 탭이 없는 팀원은 쉬는 것이다(입력이 오면 core가 탭을 연다).
+          // agent가 읽는 session 목록에서 GUI 탭 팀원은 그 기록의 활동과 탭의 제목으로 낸다. ledger에는 탭의 승인 기다림과
+          // subagent가 없다. 묶인 탭이 없는 팀원은 쉬는 것이다(입력이 오면 core가 탭을 연다).
           const memberLook = (session: string) => {
             if (ctx.peek.harnessMembers?.isMember(session) !== true) {
               return null;
             }
-            return (
-              agents.members.live(session) ?? {
-                state: "idle" as const,
-                title: null,
-              }
-            );
+            const activity = ctx.sessionActivity.get(session);
+            return {
+              state: activity === null ? "idle" : activityState(activity),
+              title: agents.members.title(session),
+            };
           };
           const listing = reads.get(key(a2aSessionList));
           if (listing !== undefined) {

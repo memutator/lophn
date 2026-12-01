@@ -4,8 +4,8 @@
 // (`ctx.terminalAgents`의 coding session 목록과 같다).
 import { createIdSource, err, ok, type Result } from "../../../../base/mod.ts";
 import type { Id } from "../../../../protocol/base/ids.ts";
+import { harnessOfRuntime } from "../../../../protocol/coding-agent/harness-adapter.ts";
 import type { AgentEvent } from "../../../../protocol/events/agent.ts";
-import type { Workspace } from "../../../../protocol/lophn-agent/workspaces.ts";
 import {
   archiveSession,
   renameSession,
@@ -18,25 +18,25 @@ import {
   appSessionsStatus,
   appSessionsStop,
 } from "../../../../protocol/lophn-agent/session-lifecycle.ts";
-import { harnessOfRuntime } from "../../../../protocol/coding-agent/harness-adapter.ts";
 import { sessionStatusRead } from "../../../../protocol/lophn-agent/session-status.ts";
 import { stopTurn } from "../../../../protocol/lophn-agent/turns.ts";
+import type { Workspace } from "../../../../protocol/lophn-agent/workspaces.ts";
 import type { AuthenticatedContext } from "../../../../protocol/server/mod.ts";
-import { workspaceDepsOf } from "../../../lophn-agent/workspaces/mod.ts";
 import { CONVERSATION_AGENT_EVENTS } from "../../../lophn-agent/session/conversation-events.ts";
 import {
   createSessionLifecycle,
   LIFECYCLE_AGENT_EVENTS,
 } from "../../../lophn-agent/session/lifecycle.ts";
+import { loadSession } from "../../../lophn-agent/session/model.ts";
+import { workspaceDepsOf } from "../../../lophn-agent/workspaces/mod.ts";
 import {
   type LedgerConnection,
   openConnection,
 } from "../../../storage/ledger/mod.ts";
 import { sessionFoldersOf } from "../workspace-folders-glue.ts";
-import { loadSession } from "../../../lophn-agent/session/model.ts";
 import { appHandlerFor, routeKey } from "./app-principal.ts";
-import { agentSessionsOf } from "./harness.ts";
 import type { WiringFactory } from "./context.ts";
+import { agentSessionsOf } from "./harness.ts";
 
 // 앱이 멈추라고 한 turn을 StopTurn으로 닫고 상태를 읽는 core 안 자격이다. 앱이 직접 StopTurn을 부르는 것이 아니다:
 // 어느 session이 앱 시야 안인지는 이 wiring이 먼저 판정한다.
@@ -108,6 +108,7 @@ export const sessionLifecycleWiring: WiringFactory = () => {
           approval: ctx.approvals.turnRequests(session).length > 0,
           question: ctx.questionWaits.list(session).length > 0,
         }),
+        activities: ctx.sessionActivity,
         folders: (session) => sessionFoldersOf({ sql }, ctx.root.path, session),
         harnessSession: (session) => {
           const current = agentSessions.current(session);

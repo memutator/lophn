@@ -1,6 +1,7 @@
 // 터미널 coding agent의 core 쪽을 하나로 묶는다: tracker(무엇이 도는지, 상태, 알릴 계기), GUI handle, coding session 목록과 대화,
 // 저장한 session, resume으로 연 터미널의 hold. 터미널(`Terminals`)의 foreground·출력·사람 입력·runtime을 듣고, 바뀐 agent를
 // `Terminals.patch`로 runtime에 실어 `TerminalRuntimeChanged`가 가게 한다. socket·per-run 폴더·CLI는 wiring이 끼운다.
+
 import { type Clock, err, ok, type Result } from "../../base/mod.ts";
 import type {
   AcpTabHandlers,
@@ -21,7 +22,13 @@ import {
 } from "../../protocol/coding-agent/terminals.ts";
 import type { BusEvent } from "../../protocol/events/bus.ts";
 import { publishStateChanged } from "../../protocol/events/changes.ts";
+import type { SessionActivity } from "../../protocol/lophn-agent/session-activity.ts";
 import type { WorkflowOrigin } from "../../protocol/workflows/origin.ts";
+import {
+  ACTIVITY_SOURCES,
+  type ActivitySource,
+  type SessionActivities,
+} from "../agent-sessions/activity.ts";
 import type { AgentSessions } from "../agent-sessions/mod.ts";
 import type { HarnessRegistry } from "../harness-registry/mod.ts";
 import type { PluginHooks } from "../plugins/hooks/mod.ts";
@@ -73,6 +80,8 @@ export type TerminalAgentsDeps = {
   images: TabGuiDeps["images"];
   // GUI 탭의 팀원 session(harness wiring). 아직 없으면 null이고 탭은 팀원이 되지 않는다.
   members?(): HarnessMembers | null;
+  // 탭이 쥔 기록의 활동을 보고하는 곳(`sessionActivity`). 탭이 GUI면 GUI handle, TUI면 tracker가 출처다.
+  activities?: Pick<SessionActivities, "report">;
   // plugin hook. 아직 서지 않았거나 plugin이 없으면 null이다.
   hooks?(): PluginHooks | null;
   // 묶인 탭이 없는 팀원에게 입력이 왔다. 그 project에 터미널을 열어 GUI로 띄운다(wiring의 `CodingOpen.member`). 연 터미널 참조다.
@@ -179,10 +188,33 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
     return session === null ? 0 : (deps.members?.()?.queued?.(session) ?? 0);
   };
 
+  // 탭마다 마지막으로 활동을 보고한 기록. 탭이 기록을 놓거나 다른 기록을 쥐면 앞 기록의 보고를 거둔다.
+  const reported = new Map<string, string>();
+  function reportActivity(
+    ref: string,
+    record: string | null,
+    source: ActivitySource,
+    activity: SessionActivity | null,
+  ): void {
+    const report = deps.activities?.report;
+    if (report === undefined) return;
+    const before = reported.get(ref);
+    if (before !== undefined && (before !== record || activity === null)) {
+      for (const one of ACTIVITY_SOURCES) report(before, one, null);
+      reported.delete(ref);
+    }
+    if (record === null || activity === null) return;
+    for (const one of ACTIVITY_SOURCES) {
+      report(record, one, one === source ? activity : null);
+    }
+    reported.set(ref, record);
+  }
+
   function syncTerminalAgent(ref: string): void {
     const runtime = terminals.runtime(ref);
     if (runtime === null) {
       lastPatched.delete(ref);
+      reportActivity(ref, null, "tui", null);
       return;
     }
     const tab = gui.tabSessions().find((item) => item.terminal_ref === ref);
@@ -194,6 +226,11 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
     const waiting =
       resolved === null || resolved.source === "gui" ? 0 : waitingOf(ref);
     const record = records.recordOf(ref);
+    const ended = runtime.state === "exited" || runtime.state === "unknown";
+    if (resolved === null || ended) reportActivity(ref, null, "tui", null);
+    else if (resolved.source === "gui" && tab !== undefined) {
+      reportActivity(ref, record, "acp", tab.activity);
+    } else reportActivity(ref, record, "tui", tracker.activityOf(ref));
     const shown =
       resolved === null
         ? resolved
@@ -425,6 +462,7 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
   const background = createBackgroundMembers({
     members: () => deps.members?.() ?? null,
     handlers: deps.handlers,
+    ...(deps.activities === undefined ? {} : { activities: deps.activities }),
     after: deps.after,
     ...(deps.hooks === undefined ? {} : { hooks: deps.hooks }),
     every:

@@ -22,11 +22,11 @@ import {
   harnessOfRuntime,
   runtimeOfHarness,
 } from "../../protocol/coding-agent/harness-adapter.ts";
+import { renderTag } from "../../protocol/lophn-agent/input-tags.ts";
 import type {
   HarnessRecordPart,
   HarnessRuntime,
 } from "../../protocol/lophn-agent/mod.ts";
-import { renderTag } from "../../protocol/lophn-agent/input-tags.ts";
 import type { AuthenticatedContext } from "../../protocol/server/mod.ts";
 import type { WorkflowOrigin } from "../../protocol/workflows/values.ts";
 import type { PluginHooks } from "../plugins/hooks/mod.ts";
@@ -941,25 +941,9 @@ export function createGuiMembers(deps: {
       deps.onChanged?.();
     },
 
-    /** 묶인 팀원의 지금 모습. 묶인 탭이 없으면 null이다. 상태는 탭의 ACP 상태에서 읽는다(사람의 승인을 기다리면 waiting). */
-    live(session: string): {
-      state: "running" | "waiting" | "idle" | "unknown";
-      title: string | null;
-    } | null {
-      const member = bySession(session);
-      if (member === undefined) return null;
-      const state = member.handle?.state();
-      if (state === undefined) return { state: "unknown", title: null };
-      const phase = state.turn?.phase;
-      return {
-        state:
-          phase === "working"
-            ? "running"
-            : phase === "waiting"
-              ? "waiting"
-              : "idle",
-        title: state.session?.title ?? null,
-      };
+    /** 묶인 팀원 탭의 대화 제목. 묶인 탭이 없거나 제목을 모르면 null이다. 상태는 기록의 활동(`sessionActivity`)이 말한다. */
+    title(session: string): string | null {
+      return bySession(session)?.handle?.state().session?.title ?? null;
     },
 
     stop(): void {

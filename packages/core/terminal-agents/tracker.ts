@@ -7,6 +7,11 @@ import type {
   TerminalAgent,
   TerminalRuntime,
 } from "../../protocol/coding-agent/terminals.ts";
+import {
+  activityState,
+  type SessionActivity,
+} from "../../protocol/lophn-agent/session-activity.ts";
+import { activityOfTracker } from "../agent-sessions/activity.ts";
 import { cleanAgentTitle } from "./agent-state.ts";
 import { stripStatusGlyphs } from "./osc-title.ts";
 
@@ -221,19 +226,19 @@ const fresh = (
   guessed: false,
 });
 
+const activityOfEntry = (entry: Entry): SessionActivity =>
+  activityOfTracker({
+    heard: entry.heard,
+    running: entry.running,
+    waiting: entry.waiting > 0,
+    children: [...entry.children.keys()],
+  });
+
 function agentOf(entry: Entry): TerminalAgent | undefined {
   if (entry.harness === null) return undefined;
-  const state =
-    entry.waiting > 0
-      ? "waiting"
-      : !entry.heard
-        ? "unknown"
-        : entry.running || entry.children.size > 0
-          ? "running"
-          : "idle";
   return {
     harness: entry.harness,
-    state,
+    state: activityState(activityOfEntry(entry)),
     hooked: entry.hooked,
     ...(entry.fixed ? { foreground: true as const } : {}),
     ...(entry.session === null ? {} : { session: entry.session }),
@@ -280,6 +285,8 @@ export type AgentTracker = {
   onForegroundExit(terminalRef: string, listener: () => void): () => void;
   /** tracker가 지금 아는 그 터미널의 PTY agent. 없으면 undefined다. */
   agentOf(terminalRef: string): TerminalAgent | undefined;
+  /** tracker가 hook으로 아는 그 터미널 harness의 활동. harness를 모르면 null이다. */
+  activityOf(terminalRef: string): SessionActivity | null;
   /** runtime에 지금의 agent를 싣는다. harness가 없으면 agent 칸이 없다. */
   decorate(runtime: TerminalRuntime): TerminalRuntime;
 };
@@ -972,6 +979,12 @@ export function createAgentTracker(deps: AgentTrackerDeps): AgentTracker {
     agentOf(ref) {
       const entry = entries.get(ref);
       return entry === undefined ? undefined : agentOf(entry);
+    },
+    activityOf(ref) {
+      const entry = entries.get(ref);
+      return entry === undefined || entry.harness === null
+        ? null
+        : activityOfEntry(entry);
     },
     decorate(runtime) {
       return decorate(runtime);

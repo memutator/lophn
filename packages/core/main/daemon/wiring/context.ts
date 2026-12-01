@@ -5,7 +5,7 @@
 //   environment → assemble → schemaSteps·schemaStepsAfterTeams → migration → machine(machine.json) → dataSteps → restartOwners → operations
 //   → prepare → openRuntime → records → build → API → start → ready → afterReady
 // 종료 순서: closeIntake → server.stop → closeChildren → 감독 정지 → closeWork → runtime.close → stopped
-import type { HarnessAccountLaunch } from "../../../harness-accounts/launch.ts";
+
 import type { Clock, RandomSource, Result } from "../../../../base/mod.ts";
 import type { AcpTabHandlers } from "../../../../protocol/acp/mod.ts";
 import type { Frame, Id, Route } from "../../../../protocol/base/mod.ts";
@@ -30,6 +30,7 @@ import type {
   ChildMessage,
   Diagnostic,
 } from "../../../../protocol/supervision/mod.ts";
+import type { SessionActivities } from "../../../agent-sessions/activity.ts";
 import type { AlwaysOn } from "../../../always-on/mod.ts";
 import type { ApprovalsService } from "../../../approvals/approvals.ts";
 import type { AnnotationDelivery } from "../../../apps/annotations/ports.ts";
@@ -56,9 +57,10 @@ import type {
   EventArrived,
   FolderReplica,
 } from "../../../folder/ports.ts";
+import type { HarnessAccountLaunch } from "../../../harness-accounts/launch.ts";
+import type { HarnessRegistry } from "../../../harness-registry/mod.ts";
 import type { HarnessHold, HostQueue } from "../../../host-queue/mod.ts";
 import type { DataRoot } from "../../../install-and-update/mod.ts";
-import type { GuiSurfaces } from "../../../lophn-agent/surfaces/ports.ts";
 import type { createMcpAuthControl } from "../../../lophn-agent/extensions/mcp-auth-control.ts";
 import type { createIssuerRequests } from "../../../lophn-agent/issuer-requests.ts";
 import type { chooseCodexClientVersion } from "../../../lophn-agent/providers/codex-version.ts";
@@ -66,9 +68,19 @@ import type { LiveTurns } from "../../../lophn-agent/run-loop/live-turns.ts";
 import type { Queue } from "../../../lophn-agent/run-loop/queue.ts";
 import type { BodyPrepare } from "../../../lophn-agent/session/message-body.ts";
 import type { RewindFilesDeps } from "../../../lophn-agent/session/rewind/files.ts";
+import type { GuiSurfaces } from "../../../lophn-agent/surfaces/ports.ts";
 import type { createQuestionWaits } from "../../../lophn-agent/tools/questions/mod.ts";
 import type { MachineIdentity } from "../../../machine/mod.ts";
 import type { ObjectGraphMain } from "../../../object-graph/ports.ts";
+import type { PluginHooks } from "../../../plugins/hooks/mod.ts";
+import type {
+  PluginBackends,
+  PluginFailures,
+  PluginHost,
+  PluginLogs,
+  PluginReports,
+  PluginValues,
+} from "../../../plugins/mod.ts";
 import type { ProjectCommandRuntime } from "../../../projects/commands/mod.ts";
 import type { WorktreeService } from "../../../projects/worktrees/mod.ts";
 import type { MailInbox } from "../../../remote/mail-entry.ts";
@@ -97,7 +109,6 @@ import type {
 import type { KnownSecretMatch, Writer } from "../../../storage/ledger/mod.ts";
 import type { DataStep, RestartOwner } from "../../../storage/migration/mod.ts";
 import type { createSupervisor } from "../../../supervision/responsiveness/mod.ts";
-import type { HarnessRegistry } from "../../../harness-registry/mod.ts";
 import type { HarnessMembers } from "../../../terminal-agents/member.ts";
 import type {
   HarnessCatalogManager,
@@ -105,18 +116,9 @@ import type {
   TerminalAgents,
 } from "../../../terminal-agents/mod.ts";
 import type { TerminalView } from "../../../terminal-view/mod.ts";
-import type {
-  PluginBackends,
-  PluginFailures,
-  PluginHost,
-  PluginLogs,
-  PluginReports,
-  PluginValues,
-} from "../../../plugins/mod.ts";
-import type { PluginHooks } from "../../../plugins/hooks/mod.ts";
 import type { PersonEnv, Terminals } from "../../../terminals/ports.ts";
-import type { createWorkflowService } from "../../../workflows/mod.ts";
 import type { FlowEventRegistry } from "../../../workflows/event-subscriptions.ts";
+import type { createWorkflowService } from "../../../workflows/mod.ts";
 import type { WorkflowFlows } from "../../../workflows/ports.ts";
 import type { CoreOptions } from "../core.ts";
 import type { Assembled } from "../registration.ts";
@@ -364,6 +366,8 @@ type Late = {
   harnessRegistry: HarnessRegistry;
   // approvals가 낸다. 답 없는 질문의 기다림(메모리).
   questionWaits: ReturnType<typeof createQuestionWaits>;
+  // session 기록마다 접은 활동(roadmap `session-activity.md`). 탭(GUI·TUI)이 보고하고 snapshot·팀원 목록·자리 식별이 읽는다.
+  sessionActivity: SessionActivities;
   // session-snapshots가 낸다. agent runtime이 보낸 쓰는 중인 model 글과 도는 turn의 active를 받아 snapshot의
   // `writing`·`elapsed`를 든다.
   liveTurns: LiveTurns;
@@ -534,6 +538,7 @@ const LATE_KEYS: Record<keyof Late, true> = {
   harnessAccounts: true,
   harnessRegistry: true,
   questionWaits: true,
+  sessionActivity: true,
   liveTurns: true,
   writer: true,
   runService: true,

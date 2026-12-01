@@ -35,6 +35,7 @@ test("session에서 난 대화 event는 schema에 맞고 본문을 싣지 않으
     agent: () => ({ handle: "x", name: "x", runtime: "lophn" }),
     harnessId: (runtime) => runtime,
     waits: () => ({ approval: false, question: false }),
+    activities: { get: () => null },
     folders: () => ({ cwd: null, folders: [] }),
     harnessSession: () => null,
     emit: () => {},

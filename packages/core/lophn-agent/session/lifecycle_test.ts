@@ -39,6 +39,18 @@ function setup() {
     agent: () => ({ handle: "x", name: "x", runtime: "lophn" }),
     harnessId: (runtime) => runtime,
     waits: () => ({ approval: false, question: false }),
+    activities: {
+      // 탭이 쥔 대화는 탭이 보고한 활동을 읽는다.
+      get: (session) =>
+        session === OPEN_RECORD
+          ? {
+              known: true,
+              turn: { phase: "running" },
+              waiting_for: null,
+              work: [],
+            }
+          : null,
+    },
     folders: () => ({ cwd: null, folders: [] }),
     harnessSession: (session) => (session === OPEN_RECORD ? "cli-1" : null),
     emit: (name, info) => emitted.push({ name, info }),

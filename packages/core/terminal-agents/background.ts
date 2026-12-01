@@ -17,6 +17,11 @@ import type { AcpApprovalSubject } from "../../protocol/approvals/gate-call.ts";
 import { harnessOfRuntime } from "../../protocol/coding-agent/harness-adapter.ts";
 import type { HarnessRecordPart } from "../../protocol/lophn-agent/mod.ts";
 import { SESSION_ENV_NAME } from "../../protocol/lophn-agent/session-tag.ts";
+import {
+  acpChangesActivity,
+  activityOfAcp,
+  type SessionActivities,
+} from "../agent-sessions/activity.ts";
 import type { PluginHooks } from "../plugins/hooks/mod.ts";
 import type { AcpHandle } from "./acp.ts";
 import {
@@ -35,6 +40,8 @@ export const BACKGROUND_KEY_PREFIX = "bg:";
 export type BackgroundMembersDeps = {
   members(): HarnessMembers | null;
   handlers(): AcpTabHandlers | null;
+  // 탭 없이 도는 기록의 활동을 보고하는 곳(`sessionActivity`). handle이 출처다.
+  activities?: Pick<SessionActivities, "report">;
   // plugin hook(`session.opening`, `turn.starting`). 없거나 아직 서지 않았으면 null이다.
   hooks?(): PluginHooks | null;
   after(ms: number, run: () => void): () => void;
@@ -531,11 +538,24 @@ export function createBackgroundMembers(deps: BackgroundMembersDeps) {
   function attachHandle(runner: Runner, handle: AcpHandle) {
     runner.detach?.();
     runner.handle = handle;
+    const report = () =>
+      deps.activities?.report(
+        runner.session,
+        "acp",
+        activityOfAcp(handle.state()),
+      );
     runner.detach = handle.attach({
-      snapshot: (state) => syncSession(runner, state),
-      update: (change) => onUpdate(runner, handle, change),
+      snapshot: (state) => {
+        report();
+        syncSession(runner, state);
+      },
+      update: (change) => {
+        if (acpChangesActivity(change)) report();
+        onUpdate(runner, handle, change);
+      },
       closed() {
         if (runner.handle !== handle) return;
+        deps.activities?.report(runner.session, "acp", null);
         runner.handle = null;
         runner.detach = null;
         cancelIdle(runner);

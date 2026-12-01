@@ -23,6 +23,8 @@ import {
 import { runtimeOfHarness } from "../../protocol/coding-agent/harness-adapter.ts";
 import { terminalHookLineSchema } from "../../protocol/coding-agent/terminal-hook.ts";
 import type { TerminalRuntime } from "../../protocol/coding-agent/terminals.ts";
+import { activityState } from "../../protocol/lophn-agent/session-activity.ts";
+import { activityOfAcp } from "../agent-sessions/activity.ts";
 import { createMemoryAgentSessions } from "../agent-sessions/testing.ts";
 import { testHarnessRegistry } from "../harness-registry/testing.ts";
 import type { Terminals } from "../terminals/ports.ts";
@@ -224,6 +226,12 @@ test("GUI 탭의 session은 ACP 상태의 제목, CLI session, turn 단계로 �
       handoff: "restart",
       title: "Fix the build",
       cli_session: "abc-1",
+      activity: {
+        known: true,
+        turn: { phase: "running" },
+        waiting_for: null,
+        work: [],
+      },
       state: "running",
     },
   ]);
@@ -690,7 +698,8 @@ test("coding_sessions/switch rejects with conflict when stops changed since swit
                 handoff: "restart",
                 title: null,
                 cli_session: "conv-1",
-                state: guiState.turn?.phase === "working" ? "running" : "idle",
+                activity: activityOfAcp(guiState),
+                state: activityState(activityOfAcp(guiState)),
               },
             ]
           : [],

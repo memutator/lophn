@@ -13,8 +13,8 @@ import { harnessOfRuntime } from "../../../../protocol/coding-agent/harness-adap
 import { harnessHomeName } from "../../../../protocol/coding-agent/harness-home.ts";
 import {
   type AgentId,
-  archiveSession,
   adoptHarnessSession,
+  archiveSession,
   blocksOfContent,
   type ContentBlock,
   failHarnessMemberCall,
@@ -23,8 +23,8 @@ import {
   messageBody,
   noteHarnessSession,
   openHarnessMember,
-  renameHarnessSession,
   recordMessage,
+  renameHarnessSession,
   startTurn,
   type TurnOutcome,
   turnRead,
@@ -43,6 +43,7 @@ import {
   currentHarnessId,
 } from "../../../agent-sessions/mod.ts";
 import { appFolderPaths, appSourcePath } from "../../../apps/lookups.ts";
+import { accountHarnessOf } from "../../../harness-accounts/store.ts";
 import { createHold } from "../../../host-queue/mod.ts";
 import {
   createQueue,
@@ -78,7 +79,6 @@ import type {
   HarnessMembers,
   MemberTurnEnd,
 } from "../../../terminal-agents/member.ts";
-import { accountHarnessOf } from "../../../harness-accounts/store.ts";
 import type { WiringContext, WiringFactory } from "./context.ts";
 import { createHarnessCredentials } from "./harness-credential.ts";
 
@@ -206,12 +206,11 @@ export const harnessWiring: WiringFactory = () => {
         registry: ctx.registry,
         record: (context) => ctx.runtime.record(context),
       });
-      // 지금 turn이 도는 session → 그 turn. harness가 부른 `lophn`이 agent인지 사람인지 가르는 사실이다(ledger turn이 없는 사람 turn도 든다).
-      const running = new Map<string, string>();
+      // 지금 turn이 도는 session → 그 turn은 활동(`sessionActivity`)의 메인 turn이다. harness가 부른 `lophn`이 agent인지 사람인지
+      // 가르는 사실이다(ledger turn이 없는 사람 turn도 든다).
+      const activity = ctx.sessionActivity;
       const endTurn = (turn: string) => {
-        for (const [session, one] of running) {
-          if (one === turn) running.delete(session);
-        }
+        activity.endTurn(turn);
         turnCredentials.end(turn);
       };
       turnEnded = endTurn;
@@ -510,16 +509,16 @@ export const harnessWiring: WiringFactory = () => {
           return beginTurn(id, message, row);
         },
         running(session, turn) {
-          running.set(session, turn);
+          activity.turn(session, turn);
         },
         personTurn(session) {
           const turn = ids.newId("trn");
-          running.set(session, turn);
+          activity.turn(session, turn);
           return turn;
         },
         async agent(session) {
-          const turn = running.get(session);
-          if (turn === undefined) return ok(null);
+          const turn = activity.turnOf(session);
+          if (turn === null) return ok(null);
           const found = harnessSession(session);
           if (!found.ok) return found;
           return turnCredentials.issue({

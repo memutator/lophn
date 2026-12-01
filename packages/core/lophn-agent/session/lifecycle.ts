@@ -6,6 +6,7 @@
 import { err, ok, type Result } from "../../../base/mod.ts";
 import type { AgentEvent } from "../../../protocol/events/agent.ts";
 import type { LophnEventName } from "../../../protocol/events/lophn.ts";
+import { activityState } from "../../../protocol/lophn-agent/session-activity.ts";
 import {
   type SessionEventName,
   type SessionInfo,
@@ -14,6 +15,10 @@ import {
 } from "../../../protocol/lophn-agent/session-lifecycle.ts";
 import type { Workspace } from "../../../protocol/lophn-agent/workspaces.ts";
 import type { Sql } from "../../../protocol/server/mod.ts";
+import {
+  readActivity,
+  type SessionActivities,
+} from "../../agent-sessions/activity.ts";
 import {
   CONVERSATION_AGENT_EVENTS,
   conversationEventOf,
@@ -49,6 +54,8 @@ export type LifecycleDeps = {
   // coding 대화의 지금 harness session id(사슬의 마지막 고리). 없으면 null.
   harnessSession(session: string): string | null;
   waits(session: string): { approval: boolean; question: boolean };
+  // session 기록마다 접은 활동. 탭(GUI·TUI)이 쥔 대화는 여기서 상태를 읽는다.
+  activities: Pick<SessionActivities, "get">;
   // lophn·harness session의 기본 폴더와 workspace 폴더 목록.
   folders(session: string): { cwd: string | null; folders: string[] };
   emit(name: SessionEventName, info: SessionInfo): void;
@@ -105,15 +112,19 @@ export function createSessionLifecycle(deps: LifecycleDeps) {
     const described = deps.agent(row.agent);
     const active = raw["last_active_at"];
     const where = deps.folders(row.id);
-    // 탭이 쥔 대화는 탭이 상태의 주인이다(TUI의 turn은 ledger의 turn이 아니다).
+    // 탭이 쥔 대화는 탭이 보고한 활동이 상태다(TUI의 turn은 ledger의 turn이 아니다). 없으면 ledger다.
     const tab = terminals.get(row.id);
-    const derived =
-      tab === undefined
-        ? sessionStateOf(deps.sql, row.id, deps.waits(row.id))
-        : {
-            state: tab.state,
-            waiting_for: tab.state === "waiting" ? ("approval" as const) : null,
-          };
+    const activity = readActivity(deps.activities, row.id, () =>
+      sessionStateOf(deps.sql, row.id, deps.waits(row.id)),
+    );
+    const state = activityState(activity);
+    const derived = {
+      state,
+      waiting_for:
+        state !== "waiting"
+          ? null
+          : (activity.waiting_for ?? ("approval" as const)),
+    };
     return {
       session: row.id as SessionInfo["session"],
       kind: row.harness === null ? "lophn" : "coding",

@@ -1,4 +1,5 @@
 import { ok, type Result } from "../../base/mod.ts";
+import type { AuthenticatedContext, Sql } from "../../protocol/server/mod.ts";
 import type { HarnessIdOrigin, SessionCard } from "./store.ts";
 import {
   accountOfHarnessId,
@@ -8,8 +9,6 @@ import {
   recentOf,
   resolveHarnessId,
 } from "./store.ts";
-import type { Sql } from "../../protocol/server/mod.ts";
-import type { AuthenticatedContext } from "../../protocol/server/mod.ts";
 
 // session 기록의 주인 port다. 쓰기는 ledger command(machine 자격)로 가고(`harness/adopt_session` 같은 route, 처리기는
 // `lophn-agent/session/harness.ts`), 읽기는 읽기 snapshot이다. 다른 module은 이 port로만 사슬과 카드에 닿는다.

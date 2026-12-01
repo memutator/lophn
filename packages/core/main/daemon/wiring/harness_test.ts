@@ -1,6 +1,7 @@
 // 한 CLI session을 process 둘이 쓰지 않게 하는 harness queue·hold 규칙과, 팀원 turn 자격의 범위다.
 // 깨지면 background handle이 살아 있는데 TUI가 같은 CLI session을 열거나, 한 탭이 남의 session을 가져가거나,
 // 자격이 그 session·project 밖에 닿는다. harness wiring을 임시 ledger file과 가짜 writer로 세운다(core를 띄우지 않는다).
+
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,10 +13,11 @@ import type { Id } from "../../../../protocol/base/ids.ts";
 import type { BusEvent } from "../../../../protocol/events/bus.ts";
 import { a2aAskAnswer as callReply } from "../../../../protocol/lophn-agent/a2a.ts";
 import type { AuthenticatedContext } from "../../../../protocol/server/mod.ts";
+import { createSessionActivities } from "../../../agent-sessions/activity.ts";
 import { harnessOperations } from "../../../agent-workspaces/credentials.ts";
 import type { HarnessHold } from "../../../host-queue/mod.ts";
-import { HARNESS_QUEUE_PUT_TOPIC } from "../../../lophn-agent/session/mod.ts";
 import { agentSessionSchemaSteps } from "../../../lophn-agent/session/agent-session-schema.ts";
+import { HARNESS_QUEUE_PUT_TOPIC } from "../../../lophn-agent/session/mod.ts";
 import { conversationBaseTestSteps } from "../../../lophn-agent/session/test-steps.ts";
 import { installWorkspaceEnvironment } from "../../../lophn-agent/workspaces/environment.ts";
 import { UNWIRED_WORKSPACE_DEPS } from "../../../lophn-agent/workspaces/unwired.ts";
@@ -102,6 +104,7 @@ async function setup() {
     random: cryptoRandom,
     root: { path: root },
     registry,
+    sessionActivity: createSessionActivities(),
     ledgerPath,
     peek: {
       terminalAgents: {

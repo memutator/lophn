@@ -11,11 +11,13 @@ import {
   checkpointTurn,
   recordMessage,
 } from "../../../../protocol/lophn-agent/mod.ts";
+import { activityState } from "../../../../protocol/lophn-agent/session-activity.ts";
 import type { AuthenticatedContext } from "../../../../protocol/server/mod.ts";
 import {
   type WorkflowOrigin,
   workflowOriginSchema,
 } from "../../../../protocol/workflows/values.ts";
+import { readActivity } from "../../../agent-sessions/activity.ts";
 import {
   createLiveTurns,
   withLiveTurns,
@@ -155,10 +157,14 @@ export const sessionSnapshotsWiring: WiringFactory = () => {
             workflow_origin: workflowOriginOf(row.workflow_origin),
             worktree_id: row.worktree_id as SessionSnapshot["worktree_id"],
             runs_on: null,
-            state: sessionStateOf(sql, row.id, {
-              approval: turn_requests.length > 0,
-              question: questions.length > 0,
-            }).state,
+            state: activityState(
+              readActivity(ctx.sessionActivity, row.id, () =>
+                sessionStateOf(sql, row.id, {
+                  approval: turn_requests.length > 0,
+                  question: questions.length > 0,
+                }),
+              ),
+            ),
             last_turn_failed: lastTurn?.["outcome_kind"] === "failed",
             turn_requests,
             questions,

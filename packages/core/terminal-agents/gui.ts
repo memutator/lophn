@@ -28,7 +28,15 @@ import {
 } from "../../protocol/acp/mod.ts";
 import { parseGuiLaunchArgs } from "../../protocol/coding-agent/harness-process.ts";
 import { terminalGuiPayloadSchema } from "../../protocol/coding-agent/terminal-hook.ts";
+import {
+  activityState,
+  type SessionActivity,
+} from "../../protocol/lophn-agent/session-activity.ts";
 import { TERMINAL_ENV_NAME } from "../../protocol/lophn-agent/session-tag.ts";
+import {
+  acpChangesActivity,
+  activityOfAcp,
+} from "../agent-sessions/activity.ts";
 import type { HarnessRegistry } from "../harness-registry/mod.ts";
 import type { AcpHandle } from "./acp.ts";
 import { cleanAgentTitle } from "./agent-state.ts";
@@ -125,7 +133,7 @@ type Tab = {
   why: "new" | "forked" | "resumed" | null;
 };
 
-/** GUI 탭의 CLI session. 상태는 ACP 상태에서 읽는다: 도는 turn은 running, 사람이 답할 것이 있으면 waiting. */
+/** GUI 탭의 CLI session. 활동은 ACP 상태에서 읽고(`activityOfAcp`), 상태는 그 활동의 요약이다. */
 export type GuiTabSession = {
   terminal_ref: string;
   harness: GuiHarness;
@@ -133,34 +141,16 @@ export type GuiTabSession = {
   handoff: "restart" | "shared";
   title: string | null;
   cli_session: string | null;
+  activity: SessionActivity;
   state: "running" | "waiting" | "idle" | "unknown";
 };
 
-// ACP update 중 title, cli session, turn phase가 바뀌는 것. 글 조각 같은 잦은 update는 목록을 다시 만들지 않는다.
+// ACP update 중 title, cli session이 바뀌는 것(활동을 바꾸는 것은 `acpChangesActivity`). 글 조각 같은 잦은 update는 목록을 다시
+// 만들지 않는다.
 const SESSION_CHANGING: ReadonlySet<string> = new Set([
-  "turn_started",
-  "turn_resumed",
-  "turn_ended",
-  "approval_opened",
-  "approval_closed",
-  "question_asked",
-  "question_resolved",
   "session_changed",
   "session_reset",
 ]);
-
-// background로 뜬 subagent는 부모 turn이 끝난 뒤에도 돈다. 그동안 탭은 running이다(0.18의 hook child와 같은 규칙). shell task는 dev
-// server처럼 늘 돌 수 있어 치지 않는다.
-const subagentRunning = (state: AcpState) =>
-  state.items.some(
-    (item) =>
-      item.kind === "tool" &&
-      item.detail?.kind === "subagent" &&
-      item.detail.state === "running",
-  );
-const movesSubagent = (update: AcpUpdate) =>
-  (update.type === "tool_started" && update.item.detail?.kind === "subagent") ||
-  (update.type === "tool_detail_changed" && update.detail.kind === "subagent");
 
 export type SideChatSource = {
   harness: GuiHarness;
@@ -533,7 +523,7 @@ export function createTabGui(deps: TabGuiDeps): TabGui & SideChatGui {
           if (update.type === "turn_ended" && update.error !== null) {
             tab.failure = update.error.message;
           }
-          if (SESSION_CHANGING.has(update.type) || movesSubagent(update)) {
+          if (SESSION_CHANGING.has(update.type) || acpChangesActivity(update)) {
             deps.changed?.(handle.terminal);
           }
         },
@@ -640,11 +630,7 @@ export function createTabGui(deps: TabGuiDeps): TabGui & SideChatGui {
     tabSessions() {
       return [...byTerminal.values()].map((tab) => {
         const state = tab.handle.state();
-        const phase = state.turn?.phase;
-        const waiting =
-          phase === "waiting" ||
-          state.pending.approval !== null ||
-          state.pending.question !== null;
+        const activity = activityOfAcp(state);
         const cliSession = state.session?.cli_session ?? null;
         const freshTitle = cleanAgentTitle(
           state.session?.title,
@@ -678,13 +664,8 @@ export function createTabGui(deps: TabGuiDeps): TabGui & SideChatGui {
           handoff: tab.handle.handoff,
           title,
           cli_session: cliSession,
-          state: waiting
-            ? "waiting"
-            : phase === "working" || subagentRunning(state)
-              ? "running"
-              : state.session === null && state.turn === null
-                ? "unknown"
-                : "idle",
+          activity,
+          state: activityState(activity),
         };
       });
     },

@@ -1,5 +1,5 @@
 id: agent-card-delete
-version: 0.23.244
+version: 0.23.254
 title: Agents 카드 메뉴에서 agent를 삭제한다
 modules: [packages/shell/renderer]
 change: |

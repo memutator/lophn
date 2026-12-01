@@ -1,5 +1,5 @@
 id: project-delete
-version: 0.23.244
+version: 0.23.254
 platform_note: none
 title: 보관한 project를 Workspaces에서 삭제한다
 modules: [packages/protocol, packages/core/projects, packages/core/lophn-agent, packages/core/jobs, packages/core/workflows, packages/core/apps, packages/core/follow-ups, packages/core/main, packages/core/storage, packages/design, packages/shell/main, packages/shell/renderer]

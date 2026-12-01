@@ -1,5 +1,5 @@
 id: general-language-and-team-limits
-version: 0.23.244
+version: 0.23.247
 title: "General 정리·Language 설정 추가, model_attempts 제거, Agent team limits를 Agents 탭으로 옮긴다"
 modules:
   - packages/protocol

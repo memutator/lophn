@@ -1,5 +1,5 @@
 id: shared-activity-indicators
-version: 0.23.226
+version: 0.23.228
 title: agent 실행과 실패를 desktop·폰 상태 점에 표시한다
 platform_note: none
 modules: [packages/protocol, packages/core/main, packages/shell/renderer, packages/design, packages/design/native, packages/mobile]

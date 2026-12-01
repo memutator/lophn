@@ -1,6 +1,7 @@
 // settings/list·settings/update. 거절 결과와 오류에 입력한 값을 싣지 않는다.
-import { err, ok, type Result } from "../../base/mod.ts";
+
 import { z } from "zod";
+import { err, ok, type Result } from "../../base/mod.ts";
 import type {
   ToolGateInput,
   ToolGateResult,
@@ -37,6 +38,7 @@ export function settingsListHandler(
     const chosen = store.chosen();
     const settings = store.registry
       .declarations()
+      .filter((one) => one.internal !== true)
       .filter((one) => asked === undefined || asked.has(one.key))
       .map(
         (one): SettingEntry => ({
@@ -101,6 +103,12 @@ export function settingsUpdateHandler(
       });
     }
     const { changes } = input.data;
+    if (changes.some((change) => store.registry.get(change.key)?.internal)) {
+      return err({
+        code: "forbidden",
+        message: "this setting uses a feature-specific route",
+      });
+    }
     // 기기의 연결 설정(`remote.*`)은 기기·명단 관리와 같은 종류라 터미널 입력을 허락받은 기기도 바꾸지 못한다.
     // `remote.hub`만 연다: 켜고 꺼도 붙어 있는 기기가 끊기지 않고, 화면 없는 기계(VPS)는 가서 켤 곳이 없다.
     if (

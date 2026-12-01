@@ -8,6 +8,7 @@ import {
 import { press, type Step } from "../../mock/drive.ts";
 import type { Area } from "../types.ts";
 import {
+  AgentContactsPage,
   AgentCreatePage,
   AgentCustomOverviewPage,
   AgentDeleteConfirmPage,
@@ -28,7 +29,6 @@ import {
   AgentRuntimeTabPage,
   AgentSaveConflictPage,
   AgentSaveIssuesPage,
-  AgentSeesTabPage,
   AgentServerFormPage,
   AgentsBrokenPage,
   AgentsCardMenuPage,
@@ -102,6 +102,13 @@ export const agentSettingsArea: Area = {
       description:
         "Home의 Agents 탭은 모든 agent 카드를 보인다: Home lophn(Workspace memory), lophn runtime의 Eval analyst(Sonnet 5.5 · High, Work profile의 색 점, 앱 2개), custom의 Queue watcher(tool 2개 골라 둠, agent.memory를 안 골라 Memory off), harness의 Codex runner(OpenAI 아이콘, its own model, its own tools and MCP, its own skills and memory), project 범위의 Experiment planner(다른 컴퓨터의 앱 2개), 앱 범위의 Budget reviewer. 즐겨찾기 coding agent(Claude Code)는 아래 Your coding agents 묶음에 같은 모양으로 선다.",
       render: () => <HomeAgentsPage />,
+    },
+    {
+      id: "agents-contact-import",
+      title: "Agent settings · Import contacts",
+      description:
+        "다른 workspace를 고르면 등록 가능한 agent가 보인다. 여러 agent를 함께 고를 수 있다.",
+      render: () => <AgentContactsPage />,
     },
     {
       id: "agents-tab-home-coding",

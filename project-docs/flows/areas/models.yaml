@@ -10,7 +10,7 @@ flows:
     boundary: [config]
     code: [packages/core/config/routes.ts, packages/core/config/store.ts]
     steps:
-      - "요청의 key 목록으로 선언(registry)을 거르고 없으면 전부 낸다"
+      - "internal 설정을 제외하고 요청의 key 목록으로 선언(registry)을 거른다"
       - "선언의 type을 JSON Schema로 바꾸고 설명, locked(사람만 바꾼다), 기본값과 사람이 고른 값(chosen)을 붙인다. 파일에 없는 값은 chosen이 없다"
       - "folder 설정(shell.themes)은 folders에 따로 낸다: 설명, folder 이름, 항목의 JSON Schema, 항목(id와 값), 읽지 못한 file(이름과 이유)"
     outcomes:
@@ -38,7 +38,7 @@ flows:
     boundary: [config]
     code: [packages/core/config/store.ts, packages/core/config/routes.ts, packages/core/config/registry.ts, packages/core/config/shell-settings.ts]
     steps:
-      - "입력 모양을 본다. 부른 쪽이 기기(principal `device:`)이고 `remote.`로 시작하는 key가 하나라도 있으면 아무것도 쓰지 않고 forbidden이다. 부른 쪽이 agent이고 locked인 key가 하나라도 있으면 아무것도 쓰지 않고 그 key를 locked로 돌려준다. 사람(Settings 화면)은 지난다"
+      - "입력 모양을 본다. internal 설정이 있으면 forbidden이다. 부른 쪽이 기기(principal `device:`)이고 `remote.`로 시작하는 key가 하나라도 있으면 아무것도 쓰지 않고 forbidden이다. 부른 쪽이 agent이고 locked인 key가 하나라도 있으면 아무것도 쓰지 않고 그 key를 locked로 돌려준다. 사람(Settings 화면)은 지난다"
       - "부른 쪽이 agent이고 선언이 `approval: \"person\"`인 key(folder.destinations)가 있으면 그 값의 타입·뜻 검사를 먼저 하고, 바뀜을 선언의 describe로 줄(이름과 전체 경로)로 만들어 agent 자격 그대로 `tool_gate/check`에 `setting`으로 묻고 사람의 답을 기다린다. 묻는 자리는 입력의 `tool_call`과 credential의 session·turn이다. 허락이면 기다린 동안 바뀜이 그대로인지 다시 보고 그 값을 그대로 쓴다. 허락은 이 호출 하나에만 쓰이고 남지 않는다. 사람 자격은 묻지 않는다"
       - "선언에 없는 key나 타입·범위가 틀린 값이 하나라도 있으면 파일을 읽지 않고 rejected 목록만 돌려준다. `<folder key>.<id>`는 folder 설정의 항목이고 id가 규칙에 안 맞으면 없는 key다"
       - "쓰기 직전에 settings.json을 다시 읽는다. 못 읽거나 JSON이 아니면 unavailable이다. 그 raw object에서 바뀐 key만 덮는다. 선언을 지운 key나 모르는 key는 파일에 남는다. 항목 변경이 닿는 folder도 다시 읽는다"
@@ -58,6 +58,10 @@ flows:
       - id: rejected
         when: "선언에 없는 key, 틀린 타입·범위, 뜻 검사가 거절한 값, 256 KB를 넘는 항목, 사람이 둔 읽지 못한 file과 이름이 같은 항목이 하나라도 있다. ok 응답의 rejected 목록이고 아무 file도 쓰지 않는다"
         observe: ["response"]
+      - id: internal-setting
+        code: forbidden
+        when: "기능 전용 internal 설정을 바꾸려고 했다"
+        observe: [response]
       - id: locked
         when: "agent가 locked인 key(승인 규칙, call 정책, MCP server, skill, extension 켜기, turn 한도, coding agent 실행 명령어 등)를 바꾸려 했다. ok 응답의 rejected 목록(reason locked)이고 같이 보낸 변경도 쓰지 않는다"
         observe: ["response"]

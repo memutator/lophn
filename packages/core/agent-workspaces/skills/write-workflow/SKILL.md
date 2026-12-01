@@ -204,7 +204,7 @@ if (!draft.ok) {
 }
 ```
 
-`@lophn/flow` (v2.7.0) exports:
+`@lophn/flow` (v2.7.1) exports:
 
 - `input: string`: the start text.
 - `inputs: Readonly<Record<string, unknown>>`: frozen validated values from

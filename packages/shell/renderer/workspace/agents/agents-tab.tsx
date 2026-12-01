@@ -9,6 +9,7 @@ import { Menu, MenuIcon } from "@lophn/ui/overlay";
 import { Button, IconButton } from "@lophn/ui/primitives";
 import type { ReactElement, ReactNode } from "react";
 import type { ModelChoice } from "../../../../protocol/lophn-agent/models.ts";
+import type { SkillDeployment } from "../../../../protocol/lophn-agent/skill-settings.ts";
 import {
   isCodingBuiltin,
   isLophn,
@@ -20,15 +21,15 @@ import { CardGlance } from "./agent-glance.tsx";
 import { kindOfWorkspace } from "./agent-key.ts";
 import styles from "./agents-tab.module.css";
 import { codingFaceOf } from "./coding-face.ts";
+import { ContactsPanel } from "./contacts-panel.tsx";
+import { DeployedList, DeploySkillMenu } from "./editor/deployed-skills.tsx";
 import {
   InstructionsEditor,
   type InstructionsPort,
 } from "./editor/instructions-editor.tsx";
 import { ModelField, type ModelFieldSource } from "./editor/model-field.tsx";
-import { MemoryEntries, type MemoryPort } from "./memory-entries.tsx";
-import { DeployedList, DeploySkillMenu } from "./editor/deployed-skills.tsx";
 import { McpList, SkillList } from "./editor/parts.tsx";
-import type { SkillDeployment } from "../../../../protocol/lophn-agent/skill-settings.ts";
+import { MemoryEntries, type MemoryPort } from "./memory-entries.tsx";
 import type { AgentListRow, AgentsOverview, ModelsView } from "./source.ts";
 import type { DeployableList, ImageSrc } from "./views.ts";
 
@@ -269,6 +270,8 @@ export function AgentsTab(props: AgentsTabProps): ReactElement {
           <ul className={styles.cards}>{codingAgents.map(card)}</ul>
         </Section>
       )}
+
+      <ContactsPanel workspace={props.workspace} />
 
       <Section
         name="instructions"

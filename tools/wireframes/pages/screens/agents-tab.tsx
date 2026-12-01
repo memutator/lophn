@@ -1,14 +1,13 @@
 // workspace(project, Home, 앱)의 Agents 탭과 agent 설정 탭. 화면은 renderer의 workspace/agents가 그리고, 여기서는 project 창(ProjectApp)이
 // 부르는 이름으로 fake source에 이어 준다. 정의는 project 폴더가 아니라 lophn에 저장된다.
-import { withImpact } from "../../mock/core-answers/impact.ts";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
 
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { CHANGE_NAMES } from "../../../../packages/protocol/events/changes.ts";
 import { createEventClient } from "../../../../packages/shell/renderer/desktop/connection/events/client.ts";
 import { createFakeSource } from "../../../../packages/shell/renderer/desktop/connection/events/fake-source.ts";
 import { EventsProvider } from "../../../../packages/shell/renderer/desktop/connection/events/hooks.tsx";
+import { fakeContactAnswers } from "../../../../packages/shell/renderer/desktop/dev-mock/contacts.ts";
 import { AgentsPage } from "../../../../packages/shell/renderer/workspace/agents/agents-page.tsx";
-import { AgentsTabs } from "../../../../packages/shell/renderer/workspace/agents/tab-state.ts";
 import { AgentEditor } from "../../../../packages/shell/renderer/workspace/agents/editor/agent-editor.tsx";
 import {
   APP_ID,
@@ -19,6 +18,8 @@ import {
   PROJECT_ID,
   PROJECT_NAME,
 } from "../../../../packages/shell/renderer/workspace/agents/fake-source.ts";
+import { AgentsTabs } from "../../../../packages/shell/renderer/workspace/agents/tab-state.ts";
+import { withImpact } from "../../mock/core-answers/impact.ts";
 import { runSteps, type Step, useDrive } from "../../mock/drive.ts";
 import type { TabSpec } from "./project-window.tsx";
 
@@ -58,7 +59,13 @@ export function FakeAgentEvents({
   source: ReturnType<typeof createFakeAgentsSource>;
   children: ReactNode;
 }) {
-  const [fake] = useState(() => createFakeSource());
+  const [fake] = useState(() =>
+    createFakeSource({
+      snapshots: [],
+      consents: [],
+      answers: fakeContactAnswers(),
+    }),
+  );
   const [client] = useState(() => createEventClient(withImpact(fake)));
   useEffect(
     () =>

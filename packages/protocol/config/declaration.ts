@@ -42,6 +42,8 @@ export interface SettingDeclaration<S extends z.ZodType = z.ZodType>
   extends Declared<S> {
   /** 없으면 사람이 골라야 하는 필수 설정이다. 비어 있으면 그 설정을 쓰는 기능만 시작하지 않는다. */
   readonly default?: z.input<S>;
+  /** Internal values use their owning feature's routes. The generic settings routes hide them. */
+  readonly internal?: true;
   /**
    * "person"이면 agent가 바꾸려 할 때 사람이 승인 카드에서 그 한 번을 허락해야 바뀐다. 사람 자격은 바로 쓴다.
    * 사람의 data가 data root 밖으로 나가기 시작하는 것처럼 pairing과 같은 무게의 설정에 단다. locked와 같이 쓰지 않는다.

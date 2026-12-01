@@ -6,6 +6,7 @@ import { ASK_ROUTES } from "./ask-tool.ts";
 import { CALL_RESULT_ROUTES } from "./call-result.ts";
 import { AGENT_CALL_ROUTES } from "./calls.ts";
 import { COMMAND_ROUTES } from "./commands.ts";
+import { CONTACT_ROUTES } from "./contacts.ts";
 import { FOLLOW_UP_ROUTES } from "./follow-ups.ts";
 import { HANDOFF_ROUTES } from "./handoff.ts";
 import { HARNESS_HOST_ROUTES } from "./harness-host.ts";
@@ -22,7 +23,6 @@ import {
 import { INSTRUCTION_ROUTES } from "./instructions.ts";
 import { issuerRequestDone, issuerRequestTake } from "./issuer-requests.ts";
 import { MAIL_HOLD_ROUTES, MAIL_ROUTES } from "./mail.ts";
-import { MEMORY_ROUTES } from "./memory.ts";
 import {
   EXTENSION_ROUTES,
   mcpAuthBegin,
@@ -34,6 +34,7 @@ import {
   mcpToolsRequestDone,
   mcpToolsRequestTake,
 } from "./mcp-settings.ts";
+import { MEMORY_ROUTES } from "./memory.ts";
 import { MESSAGE_IMAGE_ROUTES } from "./message-images.ts";
 import { messageSearch } from "./message-search.ts";
 import { MESSAGE_ROUTES, messagesList } from "./messages.ts";
@@ -101,6 +102,7 @@ export const ROUTES = [
   ...A2A_VERB_ROUTES,
   ...CALL_RESULT_ROUTES,
   ...FOLLOW_UP_ROUTES,
+  ...CONTACT_ROUTES,
   ...WAIT_ROUTES,
   ...UI_SURFACE_ROUTES,
   ...MEMORY_ROUTES,

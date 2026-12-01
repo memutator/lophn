@@ -1,0 +1,67 @@
+.section,
+.form,
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.header,
+.row,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.header,
+.row {
+  justify-content: space-between;
+}
+
+.header {
+  flex-wrap: wrap;
+}
+
+.header h2 {
+  margin: 0;
+  font-size: var(--type-title-small-size);
+}
+
+.meta {
+  color: var(--color-text-secondary);
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  border-block-start: var(--border-width) solid var(--color-border-subtle);
+  padding-block: var(--space-3);
+}
+
+.text {
+  min-width: 0;
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
+.text p,
+.form p {
+  margin: 0;
+}
+
+.text p {
+  white-space: pre-wrap;
+}
+
+.choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-block-size: calc(var(--space-8) * 9);
+  overflow-y: auto;
+}

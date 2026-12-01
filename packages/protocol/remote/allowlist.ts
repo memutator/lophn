@@ -134,7 +134,6 @@ import {
   jobUpdate,
 } from "../jobs/jobs.ts";
 import { a2aAgents } from "../lophn-agent/a2a.ts";
-import { followUpList, followUpReport } from "../lophn-agent/follow-ups.ts";
 import {
   agentAvatarImageRead,
   agentAvatarImageUpload,
@@ -160,6 +159,8 @@ import {
 } from "../lophn-agent/app-calls.ts";
 import { askAnswer, askRead } from "../lophn-agent/ask-tool.ts";
 import { agentCallRead, callCancel } from "../lophn-agent/calls.ts";
+import { contactsChange, contactsRead } from "../lophn-agent/contacts.ts";
+import { followUpList, followUpReport } from "../lophn-agent/follow-ups.ts";
 import {
   inputRequestAnswerSecret,
   inputRequestCancel,
@@ -595,6 +596,8 @@ export const REMOTE_ALLOWED_ROUTES = [
 // MCP 로그인 상태 읽기(`agent-mcp-auth/state`)는 Tools and skills가 보이므로 연다.
 // 확인이 필요한 command(`providers/disconnect`)는 core가 그 자리에서 확인 handle을 붙인다(core/remote/call.ts).
 export const REMOTE_PERSON_ROUTES = [
+  contactsRead,
+  contactsChange,
   // 터미널 닫기·다시 띄우기·이름 바꾸기·Recent 지우기(다른 컴퓨터의 터미널 탭과 저장한 session). 다시 띄우기는 core가 입력과 같은 허락을 한 번 더 본다
   terminalsClose,
   terminalsRestart,

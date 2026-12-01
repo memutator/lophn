@@ -114,6 +114,12 @@ const agentsAt = (
     body: <AgentsBody at={at} source={source} steps={steps} />,
   });
 
+export const AgentContactsPage = () =>
+  agentsAt("home", "Home · Agents", undefined, [
+    () =>
+      press("[data-agent-contacts] button", t("agents.button.contact-import")),
+  ]);
+
 /** Home의 Agents 탭. 목록은 모든 agent(전역과 project·앱 범위)이고 카드마다 범위가 보인다. Home lophn 카드의 범위는 Home이고, Home의 지침(LOPHN.md)·memory·model·skill·MCP 층이 있다. */
 export const HomeAgentsPage = () => agentsAt("home", "Home · Agents");
 

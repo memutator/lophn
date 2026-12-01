@@ -74,6 +74,7 @@ shell ── core 설정의 사본을 두고 settings 변경마다 다시 읽어
 
 ## 경계와 계약
 
+- `internal: true`인 설정은 기능 전용 route가 다룬다. `settings/list`에서 빼고 `settings/update`는 해당 key가 포함된 요청을 `forbidden`으로 거절한다. workspace 연락처가 이 설정을 쓴다.
 - route `settings/list`(user, agent, app, machine): `settings`(key, description, locked, type, default, chosen)와 `folders`(key, description, folder, type, entries, unreadable). `keys`를 주면 그 key의 것만 온다.
 - route `settings/update`(user, agent): `changes`(set, unset). 답은 `changed`, `rejected`(key, reason, message), `notes`(key, message)다. reason은 `unknown_key`, `wrong_type`, `out_of_range`, `invalid_value`, `locked`, `needs_approval`(agent가 사람의 허락이 드는 설정을 바꾸려 했는데 허락받지 못했다. message가 까닭과 사람이 쓴 이유를 싣는다)이다. rejected가 비어 있지 않으면 아무것도 쓰지 않은 것이다. agent의 호출은 승인을 물을 그 tool call(`tool_call`)을 싣는다.
 - event `StateChanged`의 `settings`: id가 값이 달라진 key다(key마다 하나, null이면 모든 key). 항목은 `<묶음 key>.<id>`이고, 읽지 못한 file 목록만 달라지면 묶음 key다. core가 쓴 것과 손으로 고친 file을 같이 알린다.

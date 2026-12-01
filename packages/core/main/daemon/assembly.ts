@@ -23,10 +23,9 @@ import { agentMemoryWiring } from "./wiring/agent-memory.ts";
 import { alwaysOnWiring } from "./wiring/always-on.ts";
 import { annotationsWiring } from "./wiring/annotations.ts";
 import { appCallsWiring } from "./wiring/app-calls.ts";
-import { approvalsWiring } from "./wiring/approvals.ts";
 import { appPluginStepsWiring } from "./wiring/app-plugin-steps.ts";
 import { appScreenStepsWiring } from "./wiring/app-screen-steps.ts";
-import { shellLayoutFloatsWiring } from "./wiring/shell-layout-floats.ts";
+import { approvalsWiring } from "./wiring/approvals.ts";
 import { appsWiring } from "./wiring/apps.ts";
 import { appsDeleteWiring } from "./wiring/apps-delete.ts";
 import { createCoreRegistration as createUsageRegistration } from "./wiring/apps-usage.ts";
@@ -42,6 +41,8 @@ import {
 import { bundleFileSharingWiring } from "./wiring/bundle-file-sharing.ts";
 import { cascadeWiring } from "./wiring/cascade.ts";
 import { configWiring } from "./wiring/config.ts";
+import { contactsWiring } from "./wiring/contacts.ts";
+import { createCoreRegistration as createContactsRegistration } from "./wiring/contacts-registration.ts";
 import type { WiringFactory } from "./wiring/context.ts";
 import { diagnosticsWiring } from "./wiring/diagnostics.ts";
 import { domainsRetireWiring } from "./wiring/domains-retire.ts";
@@ -57,8 +58,8 @@ import { hostQueueWiring } from "./wiring/host-queue.ts";
 import { idleWiring } from "./wiring/idle.ts";
 import { inputRequestWiring } from "./wiring/input-request.ts";
 import { jobsWiring } from "./wiring/jobs.ts";
-import { keybindingsExtStepWiring } from "./wiring/keybindings-ext-step.ts";
 import { createCoreRegistration as createJobsCoreRegistration } from "./wiring/jobs-registration.ts";
+import { keybindingsExtStepWiring } from "./wiring/keybindings-ext-step.ts";
 import {
   lophnAgentProviderLoginWiring,
   lophnAgentWiring,
@@ -80,6 +81,10 @@ import { machineWiring } from "./wiring/machine.ts";
 import { mailWiring } from "./wiring/mail.ts";
 import { mentionsWiring } from "./wiring/mentions.ts";
 import { noticesWiring } from "./wiring/notices.ts";
+import {
+  createCoreRegistration as createObjectGraphRegistration,
+  objectGraphWiring,
+} from "./wiring/object-graph.ts";
 import { pluginsWiring } from "./wiring/plugins.ts";
 import {
   createCoreRegistration as createProjectCloneRegistration,
@@ -106,12 +111,8 @@ import { sessionSnapshotsWiring } from "./wiring/session-snapshots.ts";
 import { settingDeclarationsWiring } from "./wiring/setting-declarations.ts";
 import { createCoreRegistration as createShareRequestsRetiredRegistration } from "./wiring/share-requests-retired.ts";
 import { shellAgentTabsWiring } from "./wiring/shell-agent-tabs.ts";
+import { shellLayoutFloatsWiring } from "./wiring/shell-layout-floats.ts";
 import { createSkillsOffWiring } from "./wiring/skills-off.ts";
-import { windowEventsWiring } from "./wiring/window-events.ts";
-import {
-  createCoreRegistration as createObjectGraphRegistration,
-  objectGraphWiring,
-} from "./wiring/object-graph.ts";
 import { stateChangesWiring } from "./wiring/state-changes.ts";
 import { storageWiring } from "./wiring/storage.ts";
 import { supervisionWiring } from "./wiring/supervision.ts";
@@ -123,6 +124,7 @@ import { uiSurfacesWiring } from "./wiring/ui-surfaces.ts";
 import { updatesWiring } from "./wiring/updates.ts";
 import { waitsWiring } from "./wiring/waits.ts";
 import { createCoreRegistration as createWaitsRegistration } from "./wiring/waits-registration.ts";
+import { windowEventsWiring } from "./wiring/window-events.ts";
 import { workflowsWiring } from "./wiring/workflows.ts";
 import { workspaceDataMoveWiring } from "./wiring/workspace-data-move.ts";
 import { workspaceReaderWiring } from "./wiring/workspace-reader.ts";
@@ -131,7 +133,6 @@ import {
   createCoreRegistration as createWorktreesRegistration,
   worktreesWiring,
 } from "./wiring/worktrees.ts";
-import { contactsWiring } from "./wiring/contacts.ts";
 
 export const TEAMS = [
   { createLedgerRegistration },
@@ -153,6 +154,7 @@ export const TEAMS = [
   { createCoreRegistration: createShareRequestsRetiredRegistration },
   { createCoreRegistration: createAcpRegistration },
   { createCoreRegistration: createAttentionRegistration },
+  { createCoreRegistration: createContactsRegistration },
   { createCoreRegistration: createRemoteRegistration },
   { createCoreRegistration: createProjectCloneRegistration },
   { createCoreRegistration: createProjectCommandsRegistration },

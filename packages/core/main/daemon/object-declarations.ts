@@ -2,20 +2,21 @@ import { APPROVALS_OBJECTS } from "../../approvals/objects.ts";
 import { ANNOTATION_OBJECTS } from "../../apps/annotations/objects.ts";
 import { APP_OBJECTS } from "../../apps/objects.ts";
 import { CONFIG_OBJECT_REFERENCES } from "../../config/object-references.ts";
+import { CONTACT_OBJECTS } from "../../contacts/objects.ts";
 import { FLOW_SDK_REVIEW_OBJECTS } from "../../follow-ups/objects.ts";
-import { JOB_OBJECTS } from "../../jobs/objects.ts";
 import {
   HARNESS_ACCOUNT_DECLARATIONS,
   harnessAccountNamesOf,
 } from "../../harness-accounts/objects.ts";
+import { JOB_OBJECTS } from "../../jobs/objects.ts";
 import { agentObjects } from "../../lophn-agent/agents/objects.ts";
 import { SKILL_DEPLOYMENT_SETTINGS } from "../../lophn-agent/extensions/objects.ts";
+import { MEMORY_DECLARATIONS } from "../../lophn-agent/memory/objects.ts";
 import {
   credentialNamesOf,
   PROVIDER_ACCOUNT_DECLARATIONS,
 } from "../../lophn-agent/providers/objects.ts";
 import { SESSION_ACCOUNT_REFERENCES } from "../../lophn-agent/session/credential-pin.ts";
-import { MEMORY_DECLARATIONS } from "../../lophn-agent/memory/objects.ts";
 import { SESSION_OBJECTS } from "../../lophn-agent/session/objects.ts";
 import type { ObjectDeclarations } from "../../object-graph/declare.ts";
 import { ARTIFACT_OBJECTS } from "../../projects/artifacts/objects.ts";
@@ -56,6 +57,7 @@ export const OBJECT_DECLARATIONS: readonly ObjectDeclarations[] = [
   SESSION_ACCOUNT_REFERENCES,
   MEMORY_DECLARATIONS,
   CONFIG_OBJECT_REFERENCES,
+  CONTACT_OBJECTS,
   SKILL_DEPLOYMENT_SETTINGS,
   APPROVALS_OBJECTS,
   RUNS_OBJECTS,

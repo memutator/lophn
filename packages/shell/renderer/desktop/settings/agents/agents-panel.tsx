@@ -15,6 +15,7 @@ import {
   teamLimitsSchema,
 } from "../../../../../protocol/lophn-agent/team.ts";
 import { connectionFailedIcon } from "../../../icons/mod.ts";
+import { ContactsPanel } from "../../../workspace/agents/contacts-panel.tsx";
 import { InstructionsEditor } from "../../../workspace/agents/editor/instructions-editor.tsx";
 import { DefaultModelField } from "../../../workspace/agents/editor/model-field.tsx";
 import type { ModelsView } from "../../../workspace/agents/source.ts";
@@ -167,6 +168,8 @@ export function AgentsPanel({ source }: AgentsPanelProps): ReactNode {
               {t("agents.notice.settings-tools-elsewhere")}
             </p>
           </section>
+
+          <ContactsPanel />
 
           {scopeMachine === null ? (
             <section className={styles.section} data-agents-chat="">

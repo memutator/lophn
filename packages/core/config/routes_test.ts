@@ -4,14 +4,20 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { z } from "zod";
 import { err, ok } from "../../base/mod.ts";
 import type {
   ToolGateInput,
   ToolGateResult,
 } from "../../protocol/approvals/mod.ts";
+import { declareSetting } from "../../protocol/config/mod.ts";
 import { destinationsSetting } from "../folder/destinations.ts";
 import { createSettingsRegistry } from "./registry.ts";
-import { type AskPerson, settingsUpdateHandler } from "./routes.ts";
+import {
+  type AskPerson,
+  settingsListHandler,
+  settingsUpdateHandler,
+} from "./routes.ts";
 import {
   remoteAddressesSetting,
   shellSettingFolders,
@@ -513,6 +519,43 @@ test("agent 자격은 shell.browser.share_with_computers를 바꾸지 못하고 
       ["shell.browser.share_with_computers"],
     );
     assert.ok(written().includes("shell.browser.share_with_computers"));
+  } finally {
+    store.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("internal settings only use their own feature's routes", async () => {
+  const root = await mkdtemp(join(tmpdir(), "lophn-internal-settings-"));
+  const setting = declareSetting({
+    key: "test.internal",
+    description: "An internal value.",
+    type: z.string(),
+    internal: true,
+  });
+  const store = createSettingsStore({
+    root,
+    registry: createSettingsRegistry([setting]),
+    publish: () => {},
+    log: () => {},
+  });
+  try {
+    const saved = store.update([
+      { key: setting.key, action: "set", value: "private" },
+    ]);
+    assert.ok(saved.ok);
+    assert.deepEqual(
+      await settingsListHandler(store)(AGENT, { keys: [setting.key] }),
+      ok({ settings: [], folders: [] }),
+    );
+    const update = settingsUpdateHandler(store);
+    for (const who of [AGENT, PERSON]) {
+      const refused = await update(who, {
+        changes: [{ key: setting.key, action: "unset" }],
+      });
+      assert.ok(!refused.ok && refused.error.code === "forbidden");
+    }
+    assert.equal(store.chosen()[setting.key], "private");
   } finally {
     store.close();
     await rm(root, { recursive: true, force: true });

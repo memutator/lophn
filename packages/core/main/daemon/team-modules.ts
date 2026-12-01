@@ -17,13 +17,14 @@ import * as workflows from "../../workflows/register.ts";
 import * as acpRegistration from "./wiring/acp-registration.ts";
 import * as appsUsage from "./wiring/apps-usage.ts";
 import * as attention from "./wiring/attention.ts";
+import * as contacts from "./wiring/contacts-registration.ts";
 import * as instructionsRegistration from "./wiring/instructions-registration.ts";
 import * as jobsRegistration from "./wiring/jobs-registration.ts";
 import * as lophnAgentRegistration from "./wiring/lophn-agent-registration.ts";
 import * as lophnAgentTeam from "./wiring/lophn-agent-team.ts";
+import * as objectGraph from "./wiring/object-graph.ts";
 import * as projectClone from "./wiring/project-clone.ts";
 import * as projectCommands from "./wiring/project-commands.ts";
-import * as objectGraph from "./wiring/object-graph.ts";
 import * as remote from "./wiring/remote.ts";
 import * as rewindRegistration from "./wiring/rewind-registration.ts";
 import * as routerRegistration from "./wiring/router-registration.ts";
@@ -49,6 +50,7 @@ export const BUNDLED_TEAM_MODULES: readonly unknown[] = [
   appsUsage,
   acpRegistration,
   attention,
+  contacts,
   remote,
   projectClone,
   projectCommands,

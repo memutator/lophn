@@ -202,10 +202,13 @@ turn마다 run-loop가 한 번 읽어 그 turn의 판을 고정하고, I/O 없�
 55. **model에는 명함이 두 자리로 간다.** workspace 정보의 "Agents you can call"은 `- <handle>: <description>`(name이 handle과 다르면 `<handle> (<name>)`, 범위 agent면 `[this workspace only]`, description이 없으면 그 앞까지만) 한 줄씩이고 차이와 modality는 싣지 않는다(system prompt가 길어지고 배포가 바뀔 때마다 cache가 깨진다). 전체 명함은 agent가 `lophn agent card <handle>`으로 읽는다. 목록 줄과 notice 기준(seen의 agents)은 같은 줄 만들기를 써서 description이 바뀌면 system 글과 함께 `agents_changed` notice가 간다. description은 앱이 쓴 글이 아니라 정의의 글이라 notice에 실린다.
 
 
-### 연락처 file
+### 연락처
 
 - core가 위치(project의 등록 폴더, lophn worktree, 앱 source 폴더)마다 `.lophn/contacts.md`를 쓴다. 그 위치의 workspace에서 부를 수 있는 agent(lophn, 즐겨찾기 coding agent, 정의한 agent, 그 workspace에서만 보이는 범위 agent)의 명함이다.
-- agent 정의·즐겨찾기 coding agent·plugin harness가 바뀌거나 project·worktree·앱이 바뀌면 다시 쓴다. 같은 입력이면 같은 bytes다(lophn 먼저, 그다음 handle 순, 시각 없음). 첫 줄이 lophn 표시가 아닌 같은 이름의 file은 사람의 것이라 덮지 않는다. session은 싣지 않는다(`lophn session list`).
+- Settings › Agents › Contacts는 고른 workspace의 연락처를 읽고, 다른 workspace의 agent를 하나씩 등록하거나 여러 개를 한 번에 가져온다. workspace의 Agents 탭도 같은 목록을 열고 표시 이름과 메모를 바꾸거나 지운다. 가져온 항목은 원래 agent의 id를 가리킨다. 호출에는 현재 handle과 원래 workspace 주소를 써서 기존 call policy를 따른다.
+- 저장한 연락처의 scope와 메모는 사람 전용 route가 다룬다. 원본 workspace가 보관된 동안에는 생성한 파일에서 빠지고 복원되면 다시 나타난다. agent나 workspace가 영구 삭제되면 object graph가 연락처 설정을 정리한다.
+- Home과 등록 폴더가 없는 project, source가 없는 앱은 자체 data 폴더에 연락처 파일을 쓴다.
+- 설정, agent 정의, 즐겨찾기 coding agent, plugin harness, project, worktree, 앱이 바뀌면 다시 쓴다. 같은 입력이면 같은 bytes다(lophn 먼저, 그다음 handle 순, 시각 없음). 첫 줄이 lophn 표시가 아닌 같은 이름의 file은 사람의 것이라 덮지 않는다. session은 싣지 않는다(`lophn session list`).
 - 자격 없이 file로 읽힌다. lophn이 만든 이 file과 `.lophn-shared` 표시 폴더는 release 준비의 dirty 검사와 worktree 지우기 검사에서 사람의 변경으로 세지 않는다. 저장소에 넣을지는 사람과 그 저장소가 정한다.
 ### 화면
 

@@ -1,10 +1,17 @@
 // 연락처 file의 bytes. 같은 card 목록이면 같은 bytes가 나온다(정렬 고정, 시각 없음): lophn 먼저, 그다음 handle 순.
+
+import { LOPHN_AGENT_HANDLE } from "../../protocol/lophn-agent/agent-values.ts";
+import {
+  type AgentContact,
+  type ContactTarget,
+  type ContactWorkspace,
+  contactSpawnCommand,
+} from "../../protocol/lophn-agent/contacts.ts";
 import {
   type AgentCard,
   isHarnessRuntime,
 } from "../../protocol/lophn-agent/mod.ts";
 import { CONTACTS_MARK } from "../../protocol/projects/lophn-files.ts";
-import { LOPHN_AGENT_HANDLE } from "../../protocol/lophn-agent/agent-values.ts";
 
 function kindOf(card: AgentCard): string {
   if (card.runtime === "lophn") return "lophn agent";
@@ -24,7 +31,16 @@ function byHandle(a: AgentCard, b: AgentCard): number {
   return a.handle < b.handle ? -1 : a.handle > b.handle ? 1 : 0;
 }
 
-export function contactsText(cards: readonly AgentCard[]): string {
+export type ImportedContact = {
+  contact: AgentContact;
+  target: ContactTarget;
+  workspace: ContactWorkspace;
+};
+
+export function contactsText(
+  cards: readonly AgentCard[],
+  imported: readonly ImportedContact[] = [],
+): string {
   const lines = [
     CONTACTS_MARK,
     "# lophn contacts",
@@ -41,6 +57,29 @@ export function contactsText(cards: readonly AgentCard[]): string {
     lines.push(`- kind: ${kindOf(card)}`);
     if (card.workspace !== null) lines.push("- scope: this workspace only");
     lines.push(`- call: \`lophn spawn ${card.handle} --body "..."\``, "");
+  }
+  if (imported.length > 0) {
+    lines.push("## Contacts from other workspaces", "");
+    for (const { contact, target, workspace } of imported.toSorted((a, b) =>
+      a.target.agent < b.target.agent
+        ? -1
+        : a.target.agent > b.target.agent
+          ? 1
+          : 0,
+    )) {
+      lines.push(`### ${oneLine(contact.label ?? target.name)}`, "");
+      lines.push(
+        `- agent: ${target.handle}`,
+        `- workspace: ${oneLine(workspace.name)}`,
+      );
+      if (target.description)
+        lines.push(`- about: ${oneLine(target.description)}`);
+      if (contact.note) lines.push(`- note: ${oneLine(contact.note)}`);
+      lines.push(
+        `- call: \`${contactSpawnCommand(target.handle, workspace.address)}\``,
+        "",
+      );
+    }
   }
   return lines.join("\n");
 }

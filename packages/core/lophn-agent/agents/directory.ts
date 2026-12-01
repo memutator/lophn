@@ -27,6 +27,7 @@ export type AgentInfo = {
   handle: string;
   // 보이는 이름이다.
   name: string;
+  description?: string;
   // 범위 workspace. 없으면 전역이다.
   workspace: Workspace | null;
   // 정의 file이 실제로 있는지. lophn은 file이 없어도 agent라 이것으로 가른다.
@@ -60,6 +61,9 @@ function infoOf(loaded: Loaded): AgentInfo {
     id: loaded.agent,
     handle: handleOf(loaded),
     name: nameOf(loaded),
+    ...(loaded.definition?.description === undefined
+      ? {}
+      : { description: loaded.definition.description }),
     workspace: workspaceOfAgent(loaded),
     defined: loaded.file !== null,
     ...(loaded.definition?.permission_mode === undefined

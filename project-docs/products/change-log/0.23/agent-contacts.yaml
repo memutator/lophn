@@ -1,0 +1,10 @@
+id: agent-contacts
+version: 0.23.249
+title: Agents 설정에서 workspace 연락처를 관리하고 다른 workspace의 agent를 가져온다
+platform_note: none
+modules: [packages/core/contacts, packages/core/config, packages/core/main, packages/core/lophn-agent, packages/protocol, packages/sdk, packages/design, packages/shell/renderer]
+change: |
+  - Settings › Agents와 workspace의 Agents 탭에서 연락처를 등록하고 표시 이름과 메모를 고치거나 지운다.
+  - 다른 workspace의 agent를 한 번에 여러 개 가져올 수 있다. 연락처는 agent id를 가리키고 생성 파일에 원래 workspace 호출 주소를 싣는다. object graph가 삭제된 agent와 workspace의 연락처를 걷는다.
+  - @lophn/flow 2.7.1의 지침 메모에 생성 파일의 workspace 인자를 보존하는 호출 방법을 적었다.
+why: workspace에 이미 보이는 agent 명함 외에 사람이 정한 다른 workspace 연락처를 관리할 수 있게 한다.

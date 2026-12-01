@@ -8,6 +8,7 @@ import {
   diagnosticsTraceSetting,
   teamSetting,
 } from "../../../config/setting-declarations.ts";
+import { agentContactsSetting } from "../../../contacts/book.ts";
 import {
   destinationsSetting,
   sharedFolderSetting,
@@ -52,6 +53,7 @@ export const settingDeclarationsWiring: WiringFactory = () => ({
       ...pluginSettings,
       codingDeployedSkillsSetting,
       teamSetting,
+      agentContactsSetting,
       diagnosticsTraceSetting,
       destinationsSetting(ctx.root.path),
       sharedFolderSetting(ctx.root.path),

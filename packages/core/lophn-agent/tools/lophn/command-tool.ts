@@ -5,7 +5,6 @@ import {
   type CommandResult,
   commandsForWorkspace,
 } from "../../../../cli/commands/mod.ts";
-import { MEMORY_WRITE_COMMAND_NAMES } from "../../../../cli/commands/agent-memory.ts";
 import { commandLine } from "../../../../cli/parser.ts";
 import type { ToolResult } from "../../../../protocol/lophn-agent/mod.ts";
 import type { WorkspaceKind } from "../../../../protocol/lophn-agent/workspaces.ts";
@@ -13,13 +12,6 @@ import { type CoreCall, commandOf, readOf } from "../../run-loop/core-call.ts";
 import { resolveInWorkspace } from "../file/scope.ts";
 import type { ToolDefinition } from "../registry.ts";
 import type { SpillableResult } from "../spill.ts";
-
-export function commandsOf(kind: WorkspaceKind, memoryWrite: boolean) {
-  return commandsForWorkspace(kind).filter(
-    (command) =>
-      memoryWrite || !MEMORY_WRITE_COMMAND_NAMES.includes(command.name),
-  );
-}
 
 // agent credential의 `CoreCall`을 명령 code가 쓰는 core 호출로 바꾼다. 쓰기의 idempotency key는 호출한 쪽이 준다.
 // route의 output schema로 이미 검사한 값이라 type만 맞춘다.
@@ -100,10 +92,7 @@ function commandTool(command: Command): ToolDefinition {
   };
 }
 
-// 그 workspace 종류가 부를 수 있는 명령의 정의다. loop가 session의 `listed`에 더한다. `memoryWrite`가 false면 memory 쓰기 명령은 뺀다.
-export function commandTools(
-  kind: WorkspaceKind,
-  memoryWrite = true,
-): readonly ToolDefinition[] {
-  return commandsOf(kind, memoryWrite).map(commandTool);
+// 그 workspace 종류가 부를 수 있는 명령의 정의다. loop가 session의 `listed`에 더한다.
+export function commandTools(kind: WorkspaceKind): readonly ToolDefinition[] {
+  return commandsForWorkspace(kind).map(commandTool);
 }

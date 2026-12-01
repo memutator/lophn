@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { err, ok } from "../../../../base/mod.ts";
-import { MEMORY_WRITE_COMMAND_NAMES } from "../../../../cli/commands/agent-memory.ts";
 import { commandsForWorkspace } from "../../../../cli/commands/mod.ts";
 import type { CommandDoc } from "../../../../cli/commands/types.ts";
 import { helpText } from "../../../../cli/help.ts";
@@ -15,7 +14,6 @@ import type { AppCommands } from "../app-tool/command.ts";
 import { defineTool } from "../define.ts";
 import { fitted, invalid } from "../fit-result.ts";
 import type { ToolCallHandler, ToolDefinition } from "../registry.ts";
-import { commandsOf } from "./command-tool.ts";
 import { appScopeOf, isBuiltinWord } from "./resolve.ts";
 
 // 정의의 이름과 같아야 한다. eval의 tool file 표가 `defineTool({ name: "..."` 글자 그대로 읽어서 정의 쪽은 literal이다.
@@ -56,13 +54,7 @@ function remoteAppsText(apps: AppCommands): string {
 function lophnHandler(apps?: AppCommandLookup): ToolCallHandler {
   return async (input, ctx) => {
     const { args } = input as { args: string[] };
-    // 이 session이 싣지 않은 memory 쓰기 명령(정의 `memory_write`가 false)은 도움말에도 없다.
-    const listed = new Set(ctx.listed.map((tool) => tool.name));
-    const commands = commandsForWorkspace(ctx.kind).filter(
-      (command) =>
-        !MEMORY_WRITE_COMMAND_NAMES.includes(command.name) ||
-        listed.has(command.name),
-    );
+    const commands = commandsForWorkspace(ctx.kind);
     // `--on`은 다른 기계의 앱 command와, 자기 칸으로 `on`을 받는 내장 명령(spawn, session list, agent list, agent card)에만
     // 붙는다. 그 내장 명령은 loop가 앞에서 풀었으므로 여기 온 내장 명령의 `--on`은 틀린 것이다(다른 기계의 터미널·file·job은 범위 밖이다).
     const split = splitOn(args);
@@ -151,9 +143,8 @@ export function withApps(
 export function describeLophn(
   tool: ToolDefinition,
   kind: WorkspaceKind,
-  memoryWrite = true,
 ): ToolDefinition {
-  const lines = commandsOf(kind, memoryWrite).map(
+  const lines = commandsForWorkspace(kind).map(
     (command) => `${wordsOf(command.name).join(" ")} - ${command.summary}`,
   );
   return {

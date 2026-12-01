@@ -378,7 +378,7 @@ function names(definitions: readonly ToolDefinition[]): Set<string> {
 // MCP와 extension tool은 resolve와 호출한 쪽이 이미 고른 것만 `external`에 넘긴다.
 export function visibleTools(input: {
   kind: WorkspaceKind;
-  agent: Pick<ResolvedAgent, "runtime" | "picks" | "memory_write">;
+  agent: Pick<ResolvedAgent, "runtime" | "picks">;
   names: readonly string[];
   definitions: readonly ToolDefinition[];
   inputMedia: readonly string[];
@@ -395,9 +395,7 @@ export function visibleTools(input: {
     ...selectTools(names, { input_media: input.inputMedia }, input.definitions),
     ...input.external,
   ].map((tool) =>
-    tool.name === LOPHN_TOOL_NAME
-      ? describeLophn(tool, input.kind, input.agent.memory_write)
-      : tool,
+    tool.name === LOPHN_TOOL_NAME ? describeLophn(tool, input.kind) : tool,
   );
 }
 
@@ -407,14 +405,13 @@ export function runnableTools(input: {
   fixed: readonly ToolDefinition[];
   kind: WorkspaceKind;
   current: ReadonlySet<string> | null;
-  memoryWrite: boolean;
 }): ToolDefinition[] {
-  const { fixed, kind, current, memoryWrite } = input;
+  const { fixed, kind, current } = input;
   return [
     ...(current === null
       ? fixed
       : fixed.filter((tool) => current.has(tool.name))),
-    ...commandTools(kind, memoryWrite),
+    ...commandTools(kind),
   ];
 }
 
@@ -674,7 +671,6 @@ export function createTurnPreparer(deps: PreparerDeps): TurnPreparer {
       fixed: fixed.definitions,
       kind: workspaceKindOf(session.workspace),
       current,
-      memoryWrite: resolved.memory_write,
     }).map((tool) => {
       const handler = legacy.get(tool.name);
       if (tool.name === LOPHN_TOOL_NAME) return withApps(tool, apps);

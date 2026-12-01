@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { OBJECT_DECLARATIONS } from "../../main/daemon/object-declarations.ts";
 import { MEMORY_MAX_BYTES } from "../../../protocol/lophn-agent/tool-lists.ts";
-import { createMemoryCommands, memoryCommands } from "./commands.ts";
+import { memoryCommands } from "./commands.ts";
 import { entriesOf } from "./store.ts";
 import {
   AGT,
@@ -242,24 +242,4 @@ test("글 안의 app·project·agent id와 사람이 고른 범위의 주인은 
     const denied = person({ scope, text: "x" });
     assert.ok(!denied.ok && denied.error.code === "not_found");
   }
-});
-
-// 정의 `memory_write`가 false인 agent의 session은 route에서도 거절된다(`lophn` tool 목록에서 빼는 것만으로는 CLI와 harness가 닿는다).
-test("memory 쓰기가 꺼진 agent의 session은 쓰지 못하고 다른 agent는 쓴다", () => {
-  const { db, tx, ctxOf } = setupLedger(OBJECT_DECLARATIONS);
-  db.exec(`insert into agents (id) values ('${AGT}'), ('${AGT_B}')`);
-  const off = seedSession(db, 1, AGT);
-  const on = seedSession(db, 2, AGT_B);
-  const commands = createMemoryCommands((_sql, agent) => agent !== AGT);
-  const add = (run: { session: string; tool_call: string }) =>
-    commands.add.handle(
-      tx,
-      ctxOf(`agent:${run.session}`) as never,
-      { text: "a note", tool_call: run.tool_call as never },
-      {} as never,
-    );
-  const refused = add(off);
-  assert.ok(!refused.ok && refused.error.code === "forbidden");
-  assert.ok(add(on).ok);
-  assert.deepEqual(entriesOf(tx.sql, { kind: "agent", agent: AGT }).length, 0);
 });

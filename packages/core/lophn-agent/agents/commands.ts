@@ -238,18 +238,6 @@ export function createAgentCommands(deps: AgentDeps): {
               "an agent cannot switch a skill or an MCP tool back on; the person removes entries from skills_off and mcp_off",
           });
         }
-        // `memory_write`도 같다: 사람이 끈 memory 쓰기를 agent가 다시 켜지 못한다.
-        if (
-          agentActor(ctx) &&
-          loaded.definition?.memory_write === false &&
-          input.definition.memory_write !== false
-        ) {
-          return err({
-            code: "forbidden",
-            message:
-              "an agent cannot switch memory writing back on; the person sets memory_write",
-          });
-        }
         if (
           agentActor(ctx) &&
           (!same(

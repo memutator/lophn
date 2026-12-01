@@ -180,8 +180,8 @@ function checkDefinition(
     }
   }
 
-  // tools, skills, memory_write는 custom이 고르는 칸이다. lophn(runtime 없음 포함)이 적으면 뜻이 없어 거절한다.
-  for (const key of ["tools", "skills", "memory_write"]) {
+  // tools와 skills는 custom이 고르는 칸이다. lophn(runtime 없음 포함)이 적으면 뜻이 없어 거절한다.
+  for (const key of ["tools", "skills"]) {
     if (fields[key] !== undefined && fields.runtime !== "custom") {
       addIssue(issues, key, "not_allowed");
     }
@@ -289,7 +289,6 @@ function orderedFrontmatter(value: Plain): Plain {
   );
   if (harness !== undefined) out.harness_config = harness;
   if (value.open !== undefined) out.open = value.open;
-  if (value.memory_write !== undefined) out.memory_write = value.memory_write;
   for (const key of EMPTY_DEFAULT_LISTS) {
     const list = value[key] as Plain[] | undefined;
     if (list === undefined || list.length === 0) continue;

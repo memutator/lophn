@@ -93,7 +93,6 @@ import {
   avatarImageFileHandler,
   avatarImageUploadHandler,
   createAgentCommands,
-  createAgentDirectory,
   createAgentReads,
   listAgents,
   loadAgent,
@@ -132,7 +131,7 @@ import {
   messageImagePrepareHandler,
   messageImageUploadHandler,
 } from "./message-images.ts";
-import { createMemoryCommands } from "./memory/commands.ts";
+import { memoryCommands } from "./memory/commands.ts";
 import { memoryReads } from "./memory/reads.ts";
 import { CATALOG_AUTO_UPDATE_KEY } from "./models/catalog-refresh.ts";
 import {
@@ -757,13 +756,6 @@ export function createLophnAgent(ports: LophnAgentPorts) {
   function openAgents(sql: Pick<Tx["sql"], "get" | "all">) {
     return openAgentContext(agentDeps, sql);
   }
-
-  // memory 쓰기는 정의 `memory_write`가 false인 agent의 session을 거절한다.
-  const memoryCommands = createMemoryCommands(
-    (sql, agent) =>
-      createAgentDirectory(openAgents)(sql).agent(agent as AgentId)
-        ?.memoryWrite !== false,
-  );
 
   // 모든 agent 정의 층의 MCP 서버다. `mcp.` secret 목적지가 이 목록을 읽는다. 정의 파일이
   // 틀린 agent는 건너뛴다(project 층이 틀린 파일을 건너뛰는 것과 같다).

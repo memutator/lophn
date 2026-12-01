@@ -83,8 +83,6 @@ export type ResolvedAgent = {
   runtime: AgentRuntime;
   // 정의 `tools`에 적힌 이름이다(고른 skill이 있으면 `skill.read`가 더해진다). custom이 아니면 빈 목록이다. workspace 종류 목록과 할당·MCP 안으로 줄이는 것은 조립의 일이다.
   picks: string[];
-  // 정의 `memory_write`(없으면 true). false면 `lophn` tool이 memory 쓰기 명령을 싣지 않는다.
-  memory_write: boolean;
   tools: string[];
   skills: string[];
   mcp: McpTool[];
@@ -172,7 +170,6 @@ export async function resolveAgent(
     model: copy(chosen[0] as ModelChoice),
     runtime,
     picks: [...picks],
-    memory_write: definition?.memory_write !== false,
     tools: [...input.tools],
     skills,
     mcp: copy(mcp),

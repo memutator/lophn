@@ -95,7 +95,7 @@ test("내장 tool과 CLI 명령의 입력이 JSON Schema로 바뀌고 호출 판
   const failed: string[] = [];
   const tools = [
     ...agentTools({ file: FILE_HOOKS }),
-    ...WORKSPACE_KINDS.flatMap((kind) => commandTools(kind)),
+    ...WORKSPACE_KINDS.flatMap(commandTools),
   ];
   for (const tool of new Map(tools.map((tool) => [tool.name, tool])).values()) {
     try {
@@ -223,56 +223,6 @@ test("lophn tool의 write 명령은 tool call id를 idempotency key로 보낸다
   assert.deepStrictEqual(keys, ["tcl_same", "tcl_same"]);
 });
 
-// 정의 `memory_write`가 false인 agent는 `lophn` tool로 memory를 쓰지 못한다: 설명에도 실행 목록에도 없고 호출은 실행되지 않는다.
-// 이것이 깨지면 사람이 끈 memory 쓰기를 agent가 계속 쓴다.
-test("memory_write가 false인 agent의 lophn tool은 memory 쓰기 명령을 싣지도 실행하지도 않는다", async () => {
-  const definitions = agentTools({ file: FILE_HOOKS });
-  const calls: unknown[] = [];
-  const check = async (memoryWrite: boolean) => {
-    const visible = visibleTools({
-      kind: "project",
-      agent: { runtime: "custom", picks: [], memory_write: memoryWrite },
-      names: workspaceToolNames("project"),
-      definitions,
-      inputMedia: [],
-      external: [],
-    });
-    const listed = runnableTools({
-      fixed: visible,
-      kind: "project",
-      current: new Set(visible.map((tool) => tool.name)),
-      memoryWrite,
-    });
-    const ctx = {
-      kind: "project",
-      tool_call: "tcl_1",
-      scope: { read: [] },
-      listed,
-      core: (path: string, body: unknown) => {
-        calls.push({ path, body });
-        return Promise.resolve(ok({}));
-      },
-    } as unknown as ToolContext;
-    const target = dispatchTarget("lophn", {
-      args: ["agent", "memory", "add", "a note"],
-    });
-    const ran = await executeToolCall(ctx, target.name, target.input);
-    const description = visible.find(
-      (tool) => tool.name === "lophn",
-    )!.description;
-    return { ran, description };
-  };
-
-  const off = await check(false);
-  assert.deepStrictEqual(off.ran.executed, false);
-  assert.deepStrictEqual(calls, []);
-  assert.ok(!off.description.includes("agent memory add - "));
-  assert.ok(off.description.includes("agent memory - "));
-  const on = await check(true);
-  assert.deepStrictEqual(on.ran.executed, true);
-  assert.ok(on.description.includes("agent memory add - "));
-});
-
 // wire 이름이 하나라도 겹치면 그 session의 tool 표 전체가 만들어지지 않아 모든 tool이 "not available"이 된다.
 // 내장 tool을 명령으로 옮기고 옛 tool 정의를 지우지 않으면 이렇게 된다.
 test("workspace 종류의 tool 목록과 명령 정의의 wire 이름이 겹치지 않는다", () => {
@@ -298,7 +248,7 @@ test("custom은 lophn tool과 고른 내장 tool만 보고 workspace 종류 목�
   for (const kind of ["home", "project"] as const) {
     const visible = visibleTools({
       kind,
-      agent: { runtime: "custom", picks, memory_write: true },
+      agent: { runtime: "custom", picks },
       names: workspaceToolNames(kind),
       definitions,
       inputMedia: ["image"],
@@ -315,7 +265,7 @@ test("custom은 lophn tool과 고른 내장 tool만 보고 workspace 종류 목�
     const lophn = visible.find((tool) => tool.name === "lophn")!;
     const same = visibleTools({
       kind,
-      agent: { runtime: "lophn", picks: [], memory_write: true },
+      agent: { runtime: "lophn", picks: [] },
       names: workspaceToolNames(kind),
       definitions,
       inputMedia: ["image"],
@@ -334,7 +284,6 @@ test("custom은 lophn tool과 고른 내장 tool만 보고 workspace 종류 목�
       fixed: visible,
       kind,
       current: new Set(names),
-      memoryWrite: true,
     });
     const ctx = {
       kind,

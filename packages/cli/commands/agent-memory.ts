@@ -187,7 +187,3 @@ const remove = defineCommand({
 });
 
 export const AGENT_MEMORY_WRITE_COMMANDS = [add, update, remove];
-
-// 정의 `memory_write`가 false인 agent의 `lophn` tool은 이 명령들을 싣지 않는다.
-export const MEMORY_WRITE_COMMAND_NAMES: readonly string[] =
-  AGENT_MEMORY_WRITE_COMMANDS.map((command) => command.name);

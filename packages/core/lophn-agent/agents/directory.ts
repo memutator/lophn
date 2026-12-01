@@ -43,8 +43,6 @@ export type AgentInfo = {
   harnessConfig?: HarnessConfig;
   /** session을 여는 기본 방식(tab | background). 없으면 내장 규칙을 따른다. */
   open?: SessionOpenMode;
-  // 정의 `memory_write`. 칸이 없으면 true(쓴다)다.
-  memoryWrite?: boolean;
   // 정의의 browser profile id 그대로다(지운 profile일 수 있다). null은 기본 profile이고, 정의 file이 틀려 읽지 못하면
   // undefined다(어느 profile인지 모른다). 사람만 쓰는 칸이다.
   browserProfile: string | null | undefined;
@@ -76,9 +74,6 @@ function infoOf(loaded: Loaded): AgentInfo {
     ...(loaded.definition?.open === undefined
       ? {}
       : { open: loaded.definition.open }),
-    ...(loaded.definition?.memory_write === undefined
-      ? {}
-      : { memoryWrite: loaded.definition.memory_write }),
     browserProfile:
       loaded.definition === null
         ? undefined

@@ -131,6 +131,7 @@ import {
   createCoreRegistration as createWorktreesRegistration,
   worktreesWiring,
 } from "./wiring/worktrees.ts";
+import { contactsWiring } from "./wiring/contacts.ts";
 
 export const TEAMS = [
   { createLedgerRegistration },
@@ -289,6 +290,8 @@ export const WIRINGS: readonly WiringFactory[] = [
   projectCommandsWiring,
   // worktrees 표와 sessions.worktree_id step을 낸다. projectCommandsWiring 뒤다.
   worktreesWiring,
+  // 위치마다 연락처 file을 쓴다. ledger step이 없어 worktrees 뒤 어디든 된다.
+  contactsWiring,
   // ui_surfaces 표의 ledger step을 낸다. surface 쓰기 앞 처리기(redaction, 본문 준비)는 가장 바깥이다(뒤의 agentMemoryWiring은 쓰기 앞 처리기가 없다).
   uiSurfacesWiring,
   // 목록 맨 뒤 wiring이라 새 ledger step을 낸다(schema-steps.lock.json의 끝과 같은 순서): grants 지우는 창, memory 항목, workflow 정의 id, sessions.harness 넓히기. 옛 memory file을 항목으로 옮기는 data step도 낸다.

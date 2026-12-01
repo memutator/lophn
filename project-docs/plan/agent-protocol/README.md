@@ -60,4 +60,19 @@ migrate-sdk 메모: `ap-workflow-calls`는 `@lophn/flow`·`@lophn/declaration` g
 - 정한 것(사람): roadmap 정한 것 (사람) 8. 대화 하나 = 기록 하나 = 주인 하나, id는 `ses_` 하나, harness session id는 기록 안의 사슬과 찾기 열쇠. TUI 대화는 hook의 harness id로 들여온다.
 - 정한 것(lead, 사람이 다르게 말하기 전까지 추천안): TUI로 보이는 대화에 온 메시지는 줄에 세워 두고 탭에 표시하고, GUI로 바꾸면 전달한다(roadmap 정할 것 2).
 - 정한 것(lead): 앞 정한 것 5를 거둔다. lophn agent도 coding agent와 같은 `lophn` 명령(`ask question`, memory 쓰기)과 같은 skill 11개를 쓴다. native `ask`·`agent.memory` tool과 skill 숨김은 없앤다(사람 정한 것 4 "바닥 하나").
-- 계약과 task는 코드 조사(`.dev-data/session-source/facts.md`) 뒤에 이 절에 적는다.
+- 재료: `session-facts.md`(이 폴더. 조사는 결정 전이라 "harness id를 id로" 쪽 제안이다. 아래 계약이 이긴다).
+- 계약(lead):
+  - 기록은 지금 ledger `sessions` 행이다. id는 `ses_` 그대로라 id를 다시 쓰는 migration은 없다.
+  - harness session id 사슬은 새 표 `session_harness_ids(session, seq, harness, harness_id, origin, at)`이다. `origin`은 `created | adopted | resumed | forked`, `(harness, harness_id)`는 유일하다(한 harness id는 기록 하나). 지금 칸 `sessions.harness_session`은 사슬로 옮기고 지운다.
+  - 주인 module `packages/core/agent-sessions/`: 들여오기(`adopt`), 사슬 잇기(`link`), harness id로 찾기(`resolve`), 카드(`card`: 이름·제목·계정·자리·마지막 시각), 이름 바꾸기, Recent 목록, 잊기(`forget`)를 이 module만 한다. 다른 module은 이 port를 쓴다.
+  - Recent 저장소(`terminal-agents/session-store.ts`, data root의 JSON)는 이 기록으로 합치고 data step으로 옮긴 뒤 지운다. 카드 칸(이름, 이름 고정, cwd, folder, 마지막 시각, 계정)은 `sessions`에 둔다.
+  - 터미널에서 친 TUI 대화는 hook이 알린 harness id로 들여온다(`adopted`). agent는 내장 coding agent(`coding_<harness>`)다.
+  - 화면(ACP)은 대화가 아니라 탭을 부른다: `trm_`. 가짜 `ses_<탭>`(`guiSessionId`)과 `term:`(`terminalSessionId`)은 지운다. 탭 shell의 env는 자리(`trm_`)만 싣고 대화는 자격의 session이다.
+- task:
+
+| wave | task | 선행 | 하는 일 |
+|---|---|---|---|
+| 4 | `sid-store` | 없음 | 주인 module, 사슬 표·ledger step, 카드 칸, Recent를 기록으로 합치는 data step, `terminals/saved_sessions`·rename·forget을 기록 위로 |
+| 4 | `ap-same-base` | 없음 | lophn agent도 `lophn ask question`·memory 명령과 skill 11개를 쓴다. native `ask`·`agent.memory` tool과 skill 숨김을 지운다 |
+| 5 | `sid-runtime` | sid-store | tracker·GUI·member·background가 주인 module을 쓴다. TUI turn 자격(hook), TUI로 보이는 대화의 메시지 줄과 탭 표시, ACP를 탭으로, env 표지 |
+| 5 | `sid-shell` | sid-store | 사이드바·탭·폰이 기록 하나를 읽는다. Recent X = forget 하나 |

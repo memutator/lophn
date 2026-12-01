@@ -9,4 +9,6 @@ lead만 고친다. `tools/status.py agent-protocol build`가 `tasks/*.md`에서 
 | `ap-harness-skills` | ap | 1 | 없음 | merged | ap/ap-harness-skills | ad5f73c5d |  |
 | `ap-workflow-calls` | ap | 1 | 없음 | merged | ap/ap-workflow-calls | 360994d45 |  |
 | `ap-skill-deploy` | ap | 2 | ap-harness-skills, ap-contacts | merged | ap/ap-skill-deploy | 2e9de94ba |  |
-| `ap-skill-split` | ap | 3 | ap-workflow-calls, ap-ask-memory, ap-skill-deploy | running | ap/ap-skill-split |  |  |
+| `ap-skill-split` | ap | 3 | ap-workflow-calls, ap-ask-memory, ap-skill-deploy | merged | ap/ap-skill-split | 98d14d617 |  |
+| `ap-same-base` | ap | 4 | 없음 | todo |  |  |  |
+| `sid-store` | sid | 4 | 없음 | todo |  |  |  |

@@ -1,0 +1,14 @@
+id: declaration-guide-call-policy-left
+title: "@lophn/declaration guide가 지운 call 정책(private workspace)을 아직 가르친다"
+kind: bug
+status: open
+topic: app-call
+modules: [packages/sdk]
+now: |
+  `remove-call-policy`(0.23.232)가 call 정책과 private workspace를 지웠는데, `packages/sdk/declaration/guide.md` 196줄은 아직
+  "앱은 그 앱 workspace에 사는 agent가 call 정책으로 닿을 수 있는 workspace의 일만 받는다 … private workspace의 앱은 Home의 일도 받지 못한다"라고 쓴다.
+  (`@lophn/agent` guide의 같은 글은 계획 agent-protocol에서 3.0.0과 함께 고쳤다.)
+impact: |
+  앱 agent가 guide를 읽고 없는 제한을 전제로 앱을 짠다(다른 workspace의 일을 못 받는다고 보고 우회하거나 사람에게 묻는다).
+fix: |
+  (작음, 추천) 그 줄을 지금 모델로 고치고 `@lophn/declaration`의 patch 판과 `migrate-sdk` 메모를 `sdk-note` skill대로 쓴다.

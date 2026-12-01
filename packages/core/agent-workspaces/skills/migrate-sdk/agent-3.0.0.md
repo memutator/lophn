@@ -84,11 +84,11 @@ index 75d326e50..45e758255 100644
 @@ -30,5 +30,8 @@ import { contextBlock, useAgentSession } from "@lophn/agent";
    - `session`은 기존 session에 **다시 붙는다**. 이 앱이 볼 수 있는 session이면 어느 것이든 된다
 -    (이 앱 workspace의 것, call 정책이 허락한 다른 workspace의 lophn·harness session. 터미널 탭 `term:…`은 아니다).
-+    (이 앱 workspace의 것, call 정책이 허락한 다른 workspace의 lophn 대화와 coding agent 대화).
++    (모든 workspace의 lophn 대화와 coding agent 대화).
      주면 바로 snapshot을 읽어 `state`를 채우고 `send`도 거기로 간다(진행 중이던 turn의 답도 이어서 받는다).
      볼 수 없거나 없으면 `error`가 `forbidden: …`이다.
 +    coding agent 대화(`kind: "coding"`)에도 붙는다. 사람이 터미널 탭에서 쓰는 대화도 기록 하나(`ses_…`)라 같은 id로 붙고, 메시지는 그 기록의 줄로
-+    간다(다른 agent와 같은 call 정책). 그 대화가 TUI로 보이는 탭에 있으면 메시지는 줄에 서서 기다리고 탭에 "기다리는 메시지"로 보이며, 사람이
++    간다. 그 대화가 TUI로 보이는 탭에 있으면 메시지는 줄에 서서 기다리고 탭에 "기다리는 메시지"로 보이며, 사람이
 +    GUI로 바꾸면 전달된다. `state`는 그 기록으로 오간 메시지와 call의 것이고, 사람이 TUI 화면에서 나눈 말은 담지 않는다.
      `agent`나 `session`이 바뀌면 session을 바꾼다. id는 앱이 저장한다(예: 판 기록에
 @@ -113,3 +116,3 @@ import { contextBlock, useAgentSession } from "@lophn/agent";

@@ -28,11 +28,11 @@ import { contextBlock, useAgentSession } from "@lophn/agent";
     제목이 되어 sidebar가 어지러우니 앱이 정한다(예: `"Game 3"`). 열 때 읽는 값이라
     바뀌어도 session을 새로 잇지 않는다.
   - `session`은 기존 session에 **다시 붙는다**. 이 앱이 볼 수 있는 session이면 어느 것이든 된다
-    (이 앱 workspace의 것, call 정책이 허락한 다른 workspace의 lophn 대화와 coding agent 대화).
+    (모든 workspace의 lophn 대화와 coding agent 대화).
     주면 바로 snapshot을 읽어 `state`를 채우고 `send`도 거기로 간다(진행 중이던 turn의 답도 이어서 받는다).
-    볼 수 없거나 없으면 `error`가 `forbidden: …`이다.
+    없으면 `error`가 `forbidden: …`이다.
     coding agent 대화(`kind: "coding"`)에도 붙는다. 사람이 터미널 탭에서 쓰는 대화도 기록 하나(`ses_…`)라 같은 id로 붙고, 메시지는 그 기록의 줄로
-    간다(다른 agent와 같은 call 정책). 그 대화가 TUI로 보이는 탭에 있으면 메시지는 줄에 서서 기다리고 탭에 "기다리는 메시지"로 보이며, 사람이
+    간다. 그 대화가 TUI로 보이는 탭에 있으면 메시지는 줄에 서서 기다리고 탭에 "기다리는 메시지"로 보이며, 사람이
     GUI로 바꾸면 전달된다. `state`는 그 기록으로 오간 메시지와 call의 것이고, 사람이 TUI 화면에서 나눈 말은 담지 않는다.
     `agent`나 `session`이 바뀌면 session을 바꾼다. id는 앱이 저장한다(예: 판 기록에
     넣고 화면이 다시 load될 때 `session`으로 넘긴다).
@@ -116,8 +116,7 @@ import { contextBlock, useAgentSession } from "@lophn/agent";
 lophn만 아는 것(어떤 session이 있고 무슨 상태인가)을 앱이 읽고 멈춘다. 폴더의 git 상태, process 목록, process 죽이기는 주지 않는다. 그것은 앱이 session의
 환경 표지(`LOPHN_SESSION_ID`, `LOPHN_TERMINAL`)와 shell pid·cwd로 직접 한다(`design-app` skill의 예).
 
-- **보이는 범위.** 앱은 그 앱 workspace에 사는 agent가 call로 닿을 수 있는 workspace의 session만 본다(private workspace는 안 보이고 같은
-  workspace는 늘 보인다). 안 보이는 session은 없는 session과 같다(`not_found`).
+- **보이는 범위.** 앱은 모든 workspace의 session을 본다. 없는 session은 `not_found`다.
 - **앱 화면**은 `useSessions()`나 `lophnApp.sessions`(`list`, `status`, `stop`)를 쓴다.
 - **앱 process**는 `@lophn/agent/process`의 `sessions`(`list`·`status`·`stop`, React 없이)를 쓴다. 부모 invocation이 돌고 있지 않아도 된다(시작 code, timer).
   - `sessions.list(filter?)` → `{ok, value: {sessions}}`. 대화 하나가 한 줄이고 `session`은 늘 기록 id(`ses_…`)다. 한 줄은 `{session, kind("lophn"|"coding"), agent,
@@ -185,7 +184,7 @@ for (const event of SESSION_EVENTS) {
 - `calls.send({to, reply, text, key?})` → `{call, state, fail_reason}`. `to`는 `{agent: "<handle>"}`(새 session) 또는 `{session: "ses_…"}`(보이는 session) 또는
   `{agent, session, fallback: "new"}`다. workspace를 빼면 이 앱 workspace에 열린다. 다른 workspace는 `workspace: {project: "<name>"}`·`{app: "<slug>"}`, Home은
   `workspace: {home: true}`다(전역 agent를 Home에서 부른다). `reply`는 `"none"`(맡기고 끝)과 `"result"`(답 글 하나)뿐이다. 대화(`conversation`)는 열지 않는다.
-  보낼 수 있는 곳은 이 앱 workspace에서 call 정책이 허락한 workspace의 agent·session이고, 아니면 `forbidden`이다. 받는 agent가 그 reply를 지원하지 않으면
+  어느 workspace의 agent·session에도 보낼 수 있다. 받는 agent가 그 reply를 지원하지 않으면
   `invalid_input`이다. 받는 agent의 chat에는 `From app:<slug>`로 보인다. **같은 `key`로 다시 보내면 첫 call을 돌려준다.** `calls.send`가 호출마다 key를 만들어
   주므로 앱이 따로 하지 않아도 되고, 앱이 직접 재시도하려면 같은 `key`를 넘긴다.
 - `calls.read(call)` → `{call}`. `state`(`accepted`·`done`·`failed`·`cancelled`), `fail_reason`, result call이 `done`이면 `result`(agent의 답 글. 글이

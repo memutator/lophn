@@ -2,6 +2,7 @@ import { z } from "zod";
 import { withReadCommon } from "../base/envelope.ts";
 import { idSchema } from "../base/ids.ts";
 import { defineMemory, defineRead } from "../base/route.ts";
+import { harnessIdSchema } from "../coding-agent/harness-id.ts";
 import { declareSetting } from "../config/declaration.ts";
 import { machineIdSchema } from "../machine/mod.ts";
 import { machineRefSchema } from "../machine/requester.ts";
@@ -18,7 +19,7 @@ export const SKILLS_OFF_MAX = 256;
 
 // 배포 기록 하나: 앱(id)의 public skill 하나를 이 자리에 배포했다. 앱은 id로 가리킨다: 지운 앱의 기록이 같은 slug의 새 앱에 닿지 않게 한다(id는
 // 다시 쓰지 않는다). `machine`이 있으면 다른 컴퓨터의 앱이고, skill 사본은 link로 받아 `<data>/remote-skills/`에 둔다. 명령과 화면은 slug와 컴퓨터 이름을
-// 받고 보이고, 기록으로 옮기는 것은 가장자리의 일이다. 자리는 전역 설정, workspace `extensions.json`, agent 정의의 `deployed_skills`, harness 설정이고
+// 받고 보이고, 기록으로 옮기는 것은 가장자리의 일이다. 자리는 전역 설정, workspace `extensions.json`, agent 정의의 `deployed_skills`, (harness 자리는 아래 `harnessDeploymentSchema`다)이고
 // 앞의 셋은 MCP·`skills_off`와 같다. 이 컴퓨터 앱의 skill 본문은 층에 복사하지 않는다: 앱의 active release bundle이 봉한 사본이고 기록은 그것을 가리킨다.
 export const skillDeploymentSchema = z.strictObject({
   app: appIdSchema,
@@ -39,8 +40,8 @@ export const remoteSkillMetaSchema = z.strictObject({
   updated_at: z.string().min(1),
 });
 export type RemoteSkillMeta = z.infer<typeof remoteSkillMetaSchema>;
-// coding agent(터미널의 harness)에게 배포한 앱 skill의 설정 key다. 값은 lophn agent의 세 층과 같은 `{app, skill, machine?}` 목록이고 harness는 넷째 자리다.
-// 사본은 `lophn harness sync-skills`가 harness의 skill 폴더에 쓴다. 바꾸는 길은 Settings › Coding agents와 `lophn skill deploy --to harness`다.
+// coding agent(터미널의 harness)에게 배포한 skill의 설정 key다. 값은 `{source, harness, scope, account}` 목록이다(아래 `harnessDeploymentSchema`).
+// 사본은 `lophn harness sync-skills`가 harness의 skill 폴더에 쓴다. 바꾸는 길은 Settings › Coding agents와 `lophn skill deploy --to harness:<id>`다.
 export const CODING_DEPLOYED_SKILLS_SETTING_KEY =
   "coding-agent.deployed_skills";
 export const DEPLOYED_SKILLS_MAX = 256;
@@ -57,13 +58,81 @@ export const deployedSkillsSchema = z
     { message: "duplicate deployed skill" },
   );
 
-// coding agent에게 배포한 앱 skill(harness가 넷째 배포 자리). 바꾸는 길은 `lophn skill deploy --to harness`와 Settings다.
+// coding agent에게 배포하는 skill의 출처다: 앱의 public skill(앱 id) 또는 lophn 내장 skill(`packages/core/agent-workspaces/skills/<이름>/`).
+// 앱 skill은 앱 id로 가리킨다: 지운 앱의 기록이 같은 slug의 새 앱에 닿지 않게 한다.
+const harnessSkillSourceSchema = z.discriminatedUnion("kind", [
+  z.strictObject({
+    kind: z.literal("app"),
+    app: appIdSchema,
+    skill: skillNameSchema,
+    // 다른 컴퓨터의 앱이면 그 컴퓨터의 id다. 사본은 `<data>/remote-skills/`의 읽기 전용 캐시에서 읽는다.
+    machine: machineIdSchema.optional(),
+  }),
+  z.strictObject({ kind: z.literal("lophn"), skill: skillNameSchema }),
+]);
+export type HarnessSkillSource = z.infer<typeof harnessSkillSourceSchema>;
+
+// scope는 harness 쪽 층이다: 사람 home의 user 자리거나, 한 project의 폴더들(등록 폴더마다, lophn worktree마다)이다. 받는 쪽 층
+// (global|workspace|agent|harness)과 말이 겹치지 않게 layer가 아니라 scope라 부른다.
+// account는 user scope에서만 뜻이 있다: `all`은 사람의 기본 폴더와 lophn 계정 폴더 모두, `default`는 기본 폴더만, 계정 id는 그 계정 폴더만이다.
+const harnessScopeSchema = z.union([
+  z.literal("user"),
+  z.strictObject({ project: idSchema("prj") }),
+]);
+const harnessAccountRefSchema = z.union([
+  z.literal("all"),
+  z.literal("default"),
+  idSchema("hac"),
+]);
+
+export const harnessDeploymentSchema = z.strictObject({
+  source: harnessSkillSourceSchema,
+  harness: harnessIdSchema,
+  scope: harnessScopeSchema,
+  account: harnessAccountRefSchema,
+});
+export type HarnessDeployment = z.infer<typeof harnessDeploymentSchema>;
+
+export const HARNESS_DEPLOYED_SKILLS_MAX = 1024;
+export const harnessDeployedSkillsSchema = z
+  .array(harnessDeploymentSchema)
+  .max(HARNESS_DEPLOYED_SKILLS_MAX)
+  .refine(
+    (entries) =>
+      new Set(entries.map((entry) => JSON.stringify(entry))).size ===
+      entries.length,
+    { message: "duplicate harness deployment" },
+  );
+
+export const sameHarnessDeployment = (
+  a: HarnessDeployment,
+  b: HarnessDeployment,
+): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+// hook을 처음 놓을 때 그 harness의 user scope·모든 계정에 넣는 lophn skill이다: 바닥(`lophn-agent-protocol`)과 team 정책.
+// `ap-skill-split` 전에는 이 이름의 폴더가 없어, 동기화가 옛 `lophn-agent` 글을 이 이름으로 둔다.
+export const INITIAL_HARNESS_SKILLS = [
+  "lophn-agent-protocol",
+  "lophn-team",
+] as const;
+
+export const initialHarnessDeployments = (
+  harness: string,
+): HarnessDeployment[] =>
+  INITIAL_HARNESS_SKILLS.map((skill) => ({
+    source: { kind: "lophn", skill },
+    harness,
+    scope: "user",
+    account: "all",
+  }));
+
+// coding agent에게 배포한 skill(harness 자리). 바꾸는 길은 `lophn skill deploy --to harness:<id>`와 Settings다.
 export const codingDeployedSkillsSetting = declareSetting({
   key: CODING_DEPLOYED_SKILLS_SETTING_KEY,
-  type: deployedSkillsSchema,
+  type: harnessDeployedSkillsSchema,
   default: [],
   description:
-    "App skills deployed to coding agents in the terminal (app slug and skill name). lophn copies each into the skill folder of every harness whose lophn hook is installed.",
+    "Skills deployed to coding agents in the terminal: the source (an app skill or a lophn skill), the harness, the scope (user or one project) and the account. lophn copies each into the skill folder of the harness whose lophn hook is installed.",
   locked: true,
 });
 
@@ -304,12 +373,14 @@ export const skillsCheck = defineMemory({
   ],
 });
 
-// `lophn skill deploy|undeploy|deployments`. 배포는 앱의 public skill 하나를 층 하나에 기록하는 일이다. `to`는 `global`, `harness`, `workspace`(부른
-// session의 workspace), `workspace:<project 이름·id, 앱 slug·id, home>`, `agent:<handle>`이다. `on`을 주면 다른 컴퓨터의 앱을 이 컴퓨터의 자리에
-// 배포한다. 사람은 모두 하고, agent는 자기 앱 workspace의 이 컴퓨터 앱 skill과 Home lophn이면 묻지 않고 한다. 그 밖의 agent와 harness는 사람에게 묻고
-// (`tool_call`이 그 카드를 연다) 사람이 없는 실행은 거절한다.
+// `lophn skill deploy|undeploy|deployments`. 배포는 앱의 public skill 하나(앱 slug 대신 `lophn`이면 lophn 내장 skill 하나)를 자리 하나에 기록하는 일이다.
+// `to`는 `global`, `workspace`(부른 session의 workspace), `workspace:<project 이름·id, 앱 slug·id, home>`, `agent:<handle>`,
+// `harness:<id>[@<scope>][#<account>]`이다(scope는 `user`(기본) 또는 `project:<이름·id>`, account는 `all`(기본)·`default`·계정 id).
+// `on`을 주면 다른 컴퓨터의 앱을 이 컴퓨터의 자리에 배포한다(`--to harness:...`와 같이 쓸 수 있다). lophn 내장 skill은 harness 자리만 받고 `on`과 같이 못 쓴다.
+// 사람은 모두 하고, agent는 자기 앱 workspace의 이 컴퓨터 앱 skill과 Home lophn이면 묻지 않고 한다(harness 자리는 늘 묻는다).
+// 그 밖의 agent는 사람에게 묻고(`tool_call`이 그 카드를 연다) 사람이 없는 실행은 거절한다.
 const deployTargetInput = {
-  app: slugSchema,
+  app: slugSchema, // 앱 slug이거나 lophn 내장 skill을 가리키는 `lophn`(예약 slug)이다.
   skill: skillNameSchema,
   to: z.string().min(1).max(200),
   on: machineRefSchema.optional(),
@@ -344,14 +415,14 @@ export const skillsUndeploy = defineMemory({
 });
 
 const deploymentRowSchema = z.object({
-  // 앱 slug다. 앱이 이미 없으면 기록의 id다.
+  // 앱 slug다. 앱이 이미 없으면 기록의 id이고, lophn 내장 skill이면 `lophn`이다.
   app: z.string().min(1),
   skill: skillNameSchema,
   // 다른 컴퓨터의 앱이면 그 컴퓨터의 이름(명단에 없으면 id)과 id다. 이 컴퓨터의 앱이면 없다.
   machine: z.string().min(1).optional(),
   machine_id: machineIdSchema.optional(),
   layer: z.enum(["global", "harness", "workspace", "agent"]),
-  // workspace 층이면 그 workspace의 이름이고(project 이름, 앱 slug, `home`), agent 층이면 handle이다. 전역과 harness는 없다.
+  // workspace 층이면 그 workspace의 이름이고(project 이름, 앱 slug, `home`), agent 층이면 handle이다. harness 층이면 `<harness>@<scope>#<account>`다. 전역은 없다.
   at: z.string().nullable(),
   // 그 앱이 지금 그 skill을 내놓아 받는 쪽에 닿는가: 앱의 active release가 public으로 내놓고 앱이 보관되지 않았다. 아니면 받는 쪽은 말없이 뺀다.
   // 보관한 앱이 아니면 "앱이 더는 내놓지 않는 기록"이다. 거두거나 바꿀 수 있다.

@@ -25,6 +25,7 @@ import {
   readIdentity,
   spawnLogin,
 } from "../../../harness-accounts/cli-login.ts";
+import type { HarnessAccountLaunch } from "../../../harness-accounts/launch.ts";
 import {
   accountFolder,
   claudeKeychainServices,
@@ -42,6 +43,7 @@ import {
   type AccountLayout,
   withHarnessAccounts,
 } from "../../../harness-accounts/sign-in.ts";
+import { accountSkillsFolderStep } from "../../../harness-accounts/skills-folder-step.ts";
 import {
   accountHarnessOf,
   activeHarnessAccount,
@@ -51,7 +53,6 @@ import {
 } from "../../../harness-accounts/store.ts";
 import { ledgerSnapshot } from "../../../lophn-agent/session/rewind/files.ts";
 import type { MemoryHandler } from "../../../server/mod.ts";
-import type { HarnessAccountLaunch } from "../../../harness-accounts/launch.ts";
 import { cliEnv } from "../../../terminal-agents/spawner.ts";
 import type { WiringFactory } from "./context.ts";
 
@@ -69,6 +70,7 @@ export const harnessAccountsWiring: WiringFactory = () => {
   let ending: (() => void) | undefined;
   return {
     name: "harness-accounts",
+    dataSteps: [accountSkillsFolderStep],
     build(ctx) {
       const ids = createIdSource({ clock: ctx.clock, random: ctx.random });
       const dataRoot = ctx.root.path;

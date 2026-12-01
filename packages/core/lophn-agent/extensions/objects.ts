@@ -1,4 +1,7 @@
-import { codingDeployedSkillsSetting } from "../../../protocol/lophn-agent/skill-settings.ts";
+import {
+  codingDeployedSkillsSetting,
+  type HarnessDeployment,
+} from "../../../protocol/lophn-agent/skill-settings.ts";
 import type {
   ObjectDeclarations,
   SettingsReference,
@@ -41,12 +44,77 @@ function deployedSkills(
   };
 }
 
+// coding agent에게 배포한 기록은 `{source, harness, scope, account}`다. 앱 skill 기록만 앱을 가리킨다(lophn 내장 skill 기록은 어느 앱도 가리키지 않는다).
+const codingDeployedSkills: SettingsReference = {
+  name: "coding-agent.deployed_skills",
+  to: "app",
+  by: "id",
+  key: codingDeployedSkillsSetting.key,
+  on_delete: "cascade",
+  find: (settings, app) =>
+    (settings.get(codingDeployedSkillsSetting) ?? []).filter(
+      (one) => one.source.kind === "app" && one.source.app === app,
+    ).length,
+  remove(settings, app) {
+    const deployed = settings.get(codingDeployedSkillsSetting) ?? [];
+    const kept = deployed.filter(
+      (one) => !(one.source.kind === "app" && one.source.app === app),
+    );
+    return kept.length === deployed.length
+      ? []
+      : [{ key: codingDeployedSkillsSetting.key, action: "set", value: kept }];
+  },
+};
+
+// scope가 project이거나 계정을 가리키는 기록은 그 project나 계정을 지울 때 같이 거둔다.
+function codingDeployedAt(
+  name: string,
+  to: "project" | "harness_account",
+  points: (one: HarnessDeployment, target: string) => boolean,
+): SettingsReference {
+  return {
+    name,
+    to,
+    by: "id",
+    key: codingDeployedSkillsSetting.key,
+    on_delete: "cascade",
+    find: (settings, target) =>
+      (settings.get(codingDeployedSkillsSetting) ?? []).filter((one) =>
+        points(one, target),
+      ).length,
+    remove(settings, target) {
+      const deployed = settings.get(codingDeployedSkillsSetting) ?? [];
+      const kept = deployed.filter((one) => !points(one, target));
+      return kept.length === deployed.length
+        ? []
+        : [
+            {
+              key: codingDeployedSkillsSetting.key,
+              action: "set",
+              value: kept,
+            },
+          ];
+    },
+  };
+}
+
 export const SKILL_DEPLOYMENT_SETTINGS: ObjectDeclarations = {
   settings: [
     deployedSkills(
       "lophn-agent.extensions.deployed_skills",
       globalDeployedSkillsSetting,
     ),
-    deployedSkills("coding-agent.deployed_skills", codingDeployedSkillsSetting),
+    codingDeployedSkills,
+    codingDeployedAt(
+      "coding-agent.deployed_skills.project",
+      "project",
+      (one, project) =>
+        typeof one.scope === "object" && one.scope.project === project,
+    ),
+    codingDeployedAt(
+      "coding-agent.deployed_skills.account",
+      "harness_account",
+      (one, account) => one.account === account,
+    ),
   ],
 };

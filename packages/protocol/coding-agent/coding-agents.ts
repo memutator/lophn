@@ -1,6 +1,9 @@
 import { z } from "zod";
+import { idSchema } from "../base/ids.ts";
 import { defineMemory, defineRead } from "../base/route.ts";
 import { sha256Schema } from "../base/values.ts";
+import { appIdSchema } from "../projects/values.ts";
+import { harnessAccountHarnessSchema } from "./harness-accounts.ts";
 import { harnessIdSchema } from "./harness-id.ts";
 
 // Settings › Coding agents와 전역 hook 자동 설치다. core가 사람의 env로 harness를 찾고 전역 hook을 놓는다. token·경로 설정·credential은
@@ -148,10 +151,64 @@ export const codingAgentsUninstallHooks = defineMemory({
   errors,
 });
 
+const skillFileSchema = z.strictObject({ name: z.string(), text: z.string() });
+
+// 내장 skill(`packages/core/agent-workspaces/skills/<이름>/`)의 SKILL.md와 그 옆의 `.md` file이다. lophn agent의 `skill.read`와 같은 폴더를
+// 읽는다. 선언한 내장 skill(`BUILTIN_SKILLS`)이 아니거나 읽을 수 없는 이름은 오류 없이 뺀다. `harness sync-skills`가 lophn source 기록을 이것으로 읽는다.
+export const codingAgentsBuiltinSkills = defineRead({
+  resource: "coding_agents",
+  method: "builtin_skills",
+  name: "CodingAgentsBuiltinSkills",
+  input: z.strictObject({ names: z.array(z.string().min(1).max(64)).max(64) }),
+  output: z.strictObject({
+    skills: z.array(
+      z.strictObject({
+        name: z.string().min(1).max(64),
+        description: z.string().min(1),
+        // 앱 skill의 release id에 해당하는 값이다. 내장 skill은 늘 `built-in`이다.
+        release: z.string().min(1),
+        skill_md: z.string(),
+        files: z.array(skillFileSchema),
+      }),
+    ),
+  }),
+  actors: ["user"],
+  errors,
+});
+
+// `harness sync-skills`가 사본을 둘 자리를 정하는 데 core에서만 아는 것이다: project마다 skill을 놓을 폴더들(등록 폴더와 준비된 lophn worktree),
+// lophn이 가진 Claude Code·Codex 계정 폴더, 앱이 지금 있는지(`archived`면 사본을 거둔다. 목록에 없는 앱은 이 ledger가 모르는 것이라 사본을 그대로 둔다).
+export const codingAgentsSkillPlaces = defineRead({
+  resource: "coding_agents",
+  method: "skill_places",
+  name: "CodingAgentsSkillPlaces",
+  input: z.strictObject({}),
+  output: z.strictObject({
+    projects: z.array(
+      z.strictObject({
+        id: idSchema("prj"),
+        folders: z.array(z.string()),
+      }),
+    ),
+    accounts: z.array(
+      z.strictObject({
+        id: idSchema("hac"),
+        harness: harnessAccountHarnessSchema,
+        folder: z.string(),
+      }),
+    ),
+    apps: z.array(z.strictObject({ id: appIdSchema, archived: z.boolean() })),
+  }),
+  actors: ["user"],
+  errors,
+});
+
 export const CODING_AGENT_ROUTES = [
   codingAgentsList,
   codingAgentsRefresh,
   codingAgentsHookStatus,
   codingAgentsInstallHooks,
   codingAgentsUninstallHooks,
+  codingAgentsBuiltinSkills,
+  codingAgentsSkillPlaces,
 ] as const;

@@ -38,7 +38,7 @@ const skill = (
   name: string,
   extra: SharedSkill["files"] = [],
 ): SharedSkill => ({
-  slug: "notes",
+  source: { kind: "app", app: "app_01hzzzzzzzzzzzzzzzzzzzzzza", skill: name },
   release: "rel_1",
   name,
   skill_md: `# ${name} v2`,
@@ -52,7 +52,20 @@ test("sync는 표시 file이 있는 폴더만 덮고 지우며 사람의 같은 
     [`${DIR}/lophn-owned/SKILL.md`, "old"],
     [
       `${DIR}/lophn-owned/.lophn-shared`,
-      JSON.stringify({ app: "notes", release: "rel_0", files: ["SKILL.md"] }),
+      JSON.stringify({
+        source: { kind: "lophn", skill: "lophn-owned" },
+        release: "built-in",
+        files: ["SKILL.md"],
+      }),
+    ],
+    // 기록은 있으나 지금 내용을 못 읽은 skill의 우리 사본이다. `keep`에 들면 지우지 않는다.
+    [`${DIR}/kept/SKILL.md`, "old"],
+    [
+      `${DIR}/kept/.lophn-shared`,
+      JSON.stringify({
+        source: { kind: "lophn", skill: "kept" },
+        files: ["SKILL.md"],
+      }),
     ],
     [`${DIR}/gone/SKILL.md`, "old"],
     [`${DIR}/gone/refs/a.md`, "old"],
@@ -60,14 +73,15 @@ test("sync는 표시 file이 있는 폴더만 덮고 지우며 사람의 같은 
     [
       `${DIR}/gone/.lophn-shared`,
       JSON.stringify({
-        app: "notes",
-        release: "rel_0",
+        source: { kind: "lophn", skill: "gone" },
+        release: "built-in",
         files: ["SKILL.md", "refs/a.md"],
       }),
     ],
   ]);
   const done = await syncSkillCopies(memory(files), {
     dir: DIR,
+    keep: new Set(["kept"]),
     skills: [
       skill("mine"),
       skill("lophn-owned", [{ name: "refs/b.md", text: "b" }]),
@@ -79,6 +93,7 @@ test("sync는 표시 file이 있는 폴더만 덮고 지우며 사람의 같은 
   assert.equal(files.has(`${DIR}/mine/.lophn-shared`), false);
   assert.equal(files.get(`${DIR}/lophn-owned/SKILL.md`), "# lophn-owned v2");
   assert.equal(files.get(`${DIR}/lophn-owned/refs/b.md`), "b");
+  assert.equal(files.get(`${DIR}/kept/SKILL.md`), "old");
   assert.equal(files.has(`${DIR}/gone/SKILL.md`), false);
   assert.equal(files.has(`${DIR}/gone/refs/a.md`), false);
   assert.equal(files.has(`${DIR}/gone/.lophn-shared`), false);

@@ -33,6 +33,7 @@ import {
   type Result,
 } from "../../base/mod.ts";
 import type { HarnessAccountHarness } from "../../protocol/coding-agent/harness-accounts.ts";
+import { SHARED_MARKER } from "../../protocol/projects/lophn-files.ts";
 
 export type AccountFolderInput = {
   harness: HarnessAccountHarness;
@@ -385,6 +386,55 @@ async function linkShared(
   }
 }
 
+const SKILLS = "skills";
+
+/**
+ * 계정 폴더의 `skills`를 진짜 폴더로 두고 기본 폴더의 skill(`defaultSkills`)마다 link를 건다. 폴더째 link하면 계정마다 따로 두는 lophn 사본이
+ * 기본 폴더로 새어 나가 다른 계정과 사람의 폴더가 섞인다. 표시(`.lophn-shared`)가 있는 기본 폴더 항목은 lophn 사본이라 link하지 않는다:
+ * 계정마다 `sync-skills`가 자기 사본을 둔다. 계정 폴더 안의 진짜 항목(lophn 사본, 계정이 만든 skill)은 건드리지 않고, 옛 판의 통째 link만 지운다.
+ */
+export async function linkSkillsFolder(
+  folder: string,
+  defaultSkills: string,
+  platform: NodeJS.Platform = process.platform,
+): Promise<void> {
+  const path = join(folder, SKILLS);
+  const info = await missingAsNull(lstat(path));
+  if (info !== null && !info.isSymbolicLink() && !info.isDirectory()) return;
+  if (info?.isSymbolicLink()) await unlink(path);
+  if (info === null || info.isSymbolicLink()) await mkdir(path);
+  const from = resolve(defaultSkills);
+  for (const name of (await missingAsNull(readdir(from))) ?? []) {
+    const target = join(from, name);
+    const targetInfo = await stat(target).catch(() => null);
+    if (targetInfo === null || !targetInfo.isDirectory()) continue;
+    if ((await missingAsNull(stat(join(target, SHARED_MARKER)))) !== null) {
+      continue;
+    }
+    const link = join(path, name);
+    const held = await missingAsNull(lstat(link));
+    if (held?.isSymbolicLink()) {
+      if (resolve(path, await readlink(link)) === target) continue;
+      await unlink(link);
+    } else if (held !== null) continue;
+    await symlink(target, link, platform === "win32" ? "junction" : "dir");
+  }
+  // 기본 폴더에서 사라졌거나 lophn 사본이 된 항목을 가리키는 link는 지운다.
+  for (const name of await readdir(path)) {
+    const link = join(path, name);
+    if (!(await lstat(link)).isSymbolicLink()) continue;
+    const target = resolve(path, await readlink(link));
+    if (dirname(target) !== from) continue;
+    const alive = await missingAsNull(stat(link));
+    if (
+      alive === null ||
+      (await missingAsNull(stat(join(link, SHARED_MARKER)))) !== null
+    ) {
+      await unlink(link);
+    }
+  }
+}
+
 function claudePrivate(name: string): boolean {
   return (
     name.startsWith(".") ||
@@ -620,11 +670,18 @@ async function codexLockReplaceable(
 
 async function syncShared(input: AccountFolderInput): Promise<Result<void>> {
   if (input.harness === "claude-code") {
-    // 대화 기록(`projects`·`todos` 등)과 `skills`·`plugins` 같은 일반 폴더는 모두 "따로 두는 목록 밖의 폴더"다.
+    // 대화 기록(`projects`·`todos` 등)과 `plugins` 같은 일반 폴더는 모두 "따로 두는 목록 밖의 폴더"다.
     await linkShared(
       input,
       (name, isDirectory) =>
-        !claudePrivate(name) && (isDirectory || name === "history.jsonl"),
+        name !== SKILLS &&
+        !claudePrivate(name) &&
+        (isDirectory || name === "history.jsonl"),
+    );
+    await linkSkillsFolder(
+      input.folder,
+      join(input.defaultFolder, SKILLS),
+      input.platform,
     );
     await writeClaudeMemoryImport(input);
     await mergeClaudeSettings(input);
@@ -648,8 +705,14 @@ async function syncShared(input: AccountFolderInput): Promise<Result<void>> {
   }
   await linkShared(
     input,
-    (name) => !CODEX_PRIVATE.has(name) && name !== "config.toml",
+    (name) =>
+      !CODEX_PRIVATE.has(name) && name !== "config.toml" && name !== SKILLS,
     codexLockReplaceable,
+  );
+  await linkSkillsFolder(
+    input.folder,
+    join(input.defaultFolder, SKILLS),
+    input.platform,
   );
   await mergeCodexConfig(input);
   return ok(undefined);

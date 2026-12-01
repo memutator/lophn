@@ -18,8 +18,10 @@ import {
   linuxInstallLayout,
 } from "../../base/install/linux-install.ts";
 import { winCliLauncher } from "../../base/install/win-install.ts";
-import { err } from "../../base/mod.ts";
+import { err, ok } from "../../base/mod.ts";
 import { hookStdoutRows } from "../../protocol/coding-agent/mod.ts";
+import type { HarnessDeployment } from "../../protocol/lophn-agent/skill-settings.ts";
+import { HARNESS_COMMANDS } from "./harness.ts";
 import { runHarnessInstall, runHarnessSyncSkills } from "./harness-run.ts";
 import { HOOK_COMMANDS } from "./hook.ts";
 import type { LocalContext } from "./types.ts";
@@ -30,24 +32,66 @@ const exists = (path: string) =>
     () => false,
   );
 
-// 사람 home의 skill 폴더에 쓰는 일이라 지킨다: lophn-agent skill은 hook이 없어도 두고, 사람의 같은 이름 폴더는 건드리지 않는다.
-test("sync-skills는 lophn-agent skill 사본을 두고 사람의 같은 이름 폴더는 건드리지 않는다", async () => {
+const APP = "app_01hzzzzzzzzzzzzzzzzzzzzzza";
+const NOW = "2026-11-12T00:00:00Z";
+
+const lophn = (name: string) => ({
+  source: { kind: "lophn" as const, skill: name },
+  release: "built-in",
+  name,
+  skill_md: `---\nname: ${name}\ndescription: d\n---\n`,
+  files: [],
+});
+const appSkill = (name: string) => ({
+  source: { kind: "app" as const, app: APP, skill: name },
+  release: "rel_1",
+  name,
+  skill_md: `---\nname: ${name}\ndescription: d\n---\n`,
+  files: [],
+});
+const record = (
+  source: HarnessDeployment["source"],
+  harness: string,
+  over: Partial<HarnessDeployment> = {},
+): HarnessDeployment => ({
+  source,
+  harness,
+  scope: "user",
+  account: "all",
+  ...over,
+});
+const NO_PLACES = { projects: [], accounts: [], apps: [] };
+
+// 사람 home의 skill 폴더에 쓰는 일이라 지킨다: 사본은 hook을 놓은 harness의 폴더에만 두고, 사람의 같은 이름 폴더는 건드리지 않는다.
+test("sync-skills는 hook이 놓인 harness에만 사본을 두고 사람의 같은 이름 폴더는 건드리지 않는다", async () => {
   const home = await mkdtemp(join(tmpdir(), "lophn-skill-"));
   try {
-    const claude = join(home, ".claude/skills/lophn-agent");
-    const codex = join(home, ".agents/skills/lophn-agent");
-    await mkdir(codex, { recursive: true });
-    await writeFile(join(codex, "SKILL.md"), "mine");
+    assert.equal(
+      (await runHarnessInstall({ harness: "claude" }, home, NOW)).ok,
+      true,
+    );
+    const mine = join(home, ".claude/skills/lophn-team");
+    await mkdir(mine, { recursive: true });
+    await writeFile(join(mine, "SKILL.md"), "mine");
 
     const synced = await runHarnessSyncSkills(
-      { skills: [], deployed: [] },
+      {
+        deployed: [
+          record({ kind: "lophn", skill: "lophn-agent-protocol" }, "claude"),
+          record({ kind: "lophn", skill: "lophn-team" }, "claude"),
+          // cursor는 hook이 없다: 기록이 있어도 폴더를 만들지 않는다.
+          record({ kind: "lophn", skill: "lophn-team" }, "cursor"),
+        ],
+        skills: [lophn("lophn-agent-protocol"), lophn("lophn-team")],
+        places: NO_PLACES,
+      },
       home,
-      "2026-11-04T00:00:00Z",
+      NOW,
     );
     assert.equal(synced.ok, true);
-    assert.equal(await exists(join(claude, ".lophn-shared")), true);
-    assert.equal(await readFile(join(codex, "SKILL.md"), "utf8"), "mine");
-    // 등록에 자리가 있어도 배포 기록이 서기 전에는 사본을 받던 harness만 받는다.
+    const protocol = join(home, ".claude/skills/lophn-agent-protocol");
+    assert.equal(await exists(join(protocol, ".lophn-shared")), true);
+    assert.equal(await readFile(join(mine, "SKILL.md"), "utf8"), "mine");
     assert.equal(
       await stat(join(home, ".cursor")).then(
         () => true,
@@ -60,44 +104,188 @@ test("sync-skills는 lophn-agent skill 사본을 두고 사람의 같은 이름 
   }
 });
 
-// 사람의 dotfile 관리 도구가 settings.json을 symlink로 두므로 지킨다: 설치가 symlink를 보통 file로 바꾸거나 권한을 잃으면 안 된다.
-// 배포하지 않은 앱 skill이 사람의 harness에 복사되면 안 되고, 배포를 거두면 우리가 쓴 사본이 지워진다.
-test("sync-skills는 배포에 이름이 적힌 public skill만 복사하고 배포를 거두면 사본을 지운다", async () => {
+// 배포하지 않은 skill이 사람의 harness에 복사되면 안 되고, 배포를 거두면 우리가 쓴 사본만 지워진다(같은 이름의 사람 폴더는 남는다).
+test("sync-skills는 기록에 적힌 skill만 복사하고 배포를 거두면 표시 있는 사본만 지운다", async () => {
   const home = await mkdtemp(join(tmpdir(), "lophn-skill-deployed-"));
   try {
-    const installed = await runHarnessInstall(
-      { harness: "claude" },
-      home,
-      "2026-11-12T00:00:00Z",
+    assert.equal(
+      (await runHarnessInstall({ harness: "claude" }, home, NOW)).ok,
+      true,
     );
-    assert.equal(installed.ok, true);
-    const skill = (name: string) => ({
-      app: "app_01hzzzzzzzzzzzzzzzzzzzzzza",
-      slug: "notes",
-      release: "rel_1",
-      name,
-      skill_md: `---\nname: ${name}\ndescription: d\n---\n`,
-      files: [],
-    });
     const folder = (name: string) => join(home, ".claude/skills", name);
-    const skills = [skill("export"), skill("import")];
+    const skills = [appSkill("export"), appSkill("import")];
+    const exportRecord = record(
+      { kind: "app", app: APP, skill: "export" },
+      "claude",
+    );
+    const places = { ...NO_PLACES, apps: [{ id: APP, archived: false }] };
     await runHarnessSyncSkills(
-      {
-        skills,
-        deployed: [{ app: "app_01hzzzzzzzzzzzzzzzzzzzzzza", skill: "export" }],
-      },
+      { skills, deployed: [exportRecord], places },
       home,
-      "2026-11-12T00:00:00Z",
+      NOW,
     );
     assert.equal(await exists(join(folder("export"), "SKILL.md")), true);
     assert.equal(await exists(join(folder("import"), "SKILL.md")), false);
 
-    await runHarnessSyncSkills(
-      { skills, deployed: [] },
-      home,
-      "2026-11-12T00:00:00Z",
-    );
+    // 사람이 만든 같은 이름이 아닌 폴더는 지우지 않는다.
+    await mkdir(folder("mine"), { recursive: true });
+    await writeFile(join(folder("mine"), "SKILL.md"), "mine");
+    await runHarnessSyncSkills({ skills, deployed: [], places }, home, NOW);
     assert.equal(await exists(join(folder("export"), "SKILL.md")), false);
+    assert.equal(
+      await readFile(join(folder("mine"), "SKILL.md"), "utf8"),
+      "mine",
+    );
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+// 데이터 보존이다(이슈 orphan-sweep-deleted-by-absence). 지움은 기록이 말한 것만이다: 저장한 목록이 없는 새 settings는 아무것도 지우지 않고,
+// 기록은 있으나 이 ledger가 모르는 앱(새 ledger)의 사본은 그대로 둔다. 보관한 앱의 사본만 거둔다.
+test("sync-skills는 새 settings나 새 ledger에서 사본을 지우지 않는다", async () => {
+  const home = await mkdtemp(join(tmpdir(), "lophn-skill-absent-"));
+  try {
+    assert.equal(
+      (await runHarnessInstall({ harness: "claude" }, home, NOW)).ok,
+      true,
+    );
+    const copy = (name: string) => join(home, ".claude/skills", name);
+    const wanted = [
+      record({ kind: "app", app: APP, skill: "export" }, "claude"),
+      record({ kind: "app", app: APP, skill: "import" }, "claude"),
+    ];
+    const known = { ...NO_PLACES, apps: [{ id: APP, archived: false }] };
+    await runHarnessSyncSkills(
+      {
+        skills: [appSkill("export"), appSkill("import")],
+        deployed: wanted,
+        places: known,
+      },
+      home,
+      NOW,
+    );
+    assert.equal(await exists(join(copy("export"), "SKILL.md")), true);
+
+    // 새 ledger: 기록은 그대로인데 앱을 모른다. 내용도 못 읽었다.
+    const fresh = await runHarnessSyncSkills(
+      { skills: [], deployed: wanted, places: NO_PLACES },
+      home,
+      NOW,
+    );
+    assert.equal(fresh.ok, true);
+    assert.equal(await exists(join(copy("export"), "SKILL.md")), true);
+    assert.equal(await exists(join(copy("import"), "SKILL.md")), true);
+
+    // 앱을 보관하면 기록은 두고 사본은 거둔다.
+    await runHarnessSyncSkills(
+      {
+        skills: [],
+        deployed: wanted,
+        places: { ...NO_PLACES, apps: [{ id: APP, archived: true }] },
+      },
+      home,
+      NOW,
+    );
+    assert.equal(await exists(join(copy("export"), "SKILL.md")), false);
+
+    // 저장한 목록이 없는 새 settings는 명령이 아무것도 하지 않는다.
+    await runHarnessSyncSkills(
+      {
+        skills: [appSkill("export")],
+        deployed: wanted.slice(0, 1),
+        places: known,
+      },
+      home,
+      NOW,
+    );
+    assert.equal(await exists(join(copy("export"), "SKILL.md")), true);
+    const sync = HARNESS_COMMANDS.find(
+      (one) => one.name === "harness.sync_skills",
+    )!;
+    const done = await sync.run(
+      {},
+      {
+        env: { get: () => undefined },
+        home,
+        cwd: home,
+        now: () => NOW,
+        stdin: () => Promise.resolve(""),
+        core: () =>
+          ok({
+            read: (route: { method: string }) =>
+              Promise.resolve(
+                route.method === "list"
+                  ? ok({ settings: [{ key: "coding-agent.deployed_skills" }] })
+                  : err({ code: "unavailable", message: "must not be read" }),
+              ),
+          } as never),
+      },
+    );
+    assert.deepEqual(done, { ok: true, value: [] });
+    assert.equal(await exists(join(copy("export"), "SKILL.md")), true);
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+// project scope는 그 project의 폴더에만, 계정은 그 계정 폴더에만 쓴다. 다른 project나 사람의 기본 폴더에 새지 않는다.
+test("sync-skills는 project scope는 그 project 폴더에, 계정은 그 계정 폴더에만 쓴다", async () => {
+  const home = await mkdtemp(join(tmpdir(), "lophn-skill-scope-"));
+  try {
+    assert.equal(
+      (await runHarnessInstall({ harness: "claude" }, home, NOW)).ok,
+      true,
+    );
+    const mine = join(home, "work/mine");
+    const other = join(home, "work/other");
+    const accountA = join(home, "data/harness-accounts/claude/hac_a");
+    const accountB = join(home, "data/harness-accounts/claude/hac_b");
+    const places = {
+      projects: [
+        { id: "prj_mine", folders: [mine] },
+        { id: "prj_other", folders: [other] },
+      ],
+      accounts: [
+        { id: "hac_a", harness: "claude-code", folder: accountA },
+        { id: "hac_b", harness: "claude-code", folder: accountB },
+      ],
+      apps: [],
+    };
+    const done = await runHarnessSyncSkills(
+      {
+        skills: [lophn("lophn-team"), lophn("lophn-agent-protocol")],
+        deployed: [
+          record({ kind: "lophn", skill: "lophn-team" }, "claude", {
+            scope: { project: "prj_mine" },
+          }),
+          record({ kind: "lophn", skill: "lophn-agent-protocol" }, "claude", {
+            account: "hac_a" as never,
+          }),
+        ],
+        places,
+      },
+      home,
+      NOW,
+    );
+    assert.equal(done.ok, true);
+    const at = (dir: string, name: string) =>
+      exists(join(dir, name, "SKILL.md"));
+    assert.equal(await at(join(mine, ".claude/skills"), "lophn-team"), true);
+    assert.equal(await at(join(other, ".claude/skills"), "lophn-team"), false);
+    assert.equal(await at(join(home, ".claude/skills"), "lophn-team"), false);
+    assert.equal(
+      await at(join(accountA, "skills"), "lophn-agent-protocol"),
+      true,
+    );
+    assert.equal(
+      await at(join(accountB, "skills"), "lophn-agent-protocol"),
+      false,
+    );
+    assert.equal(
+      await at(join(home, ".claude/skills"), "lophn-agent-protocol"),
+      false,
+    );
   } finally {
     await rm(home, { recursive: true, force: true });
   }

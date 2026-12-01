@@ -1,27 +1,25 @@
 // Settings › Coding agents. 제품마다 즐겨찾기(맨 왼쪽), 실행 파일, version, turn 끝 신호, hook, 실행 명령어를 보인다. 연결 만들기·범위·
 // 이름·회수와 doctor 단계는 없다. 표 아래에 Claude Code·Codex의 계정 묶음(accounts-section.tsx)이 있다. 감지는 사람이 [Detect again]을 누를 때만 다시 한다. 즐겨찾기와 명령어는 이 기계의 설정(`shell.coding_agents`)이다.
-import { useCallback, useEffect, useId, useMemo, useState } from "react";
-import { HarnessIcon } from "../../../parts/harnesses/harness-icon.tsx";
-import { Button, IconToggle } from "@lophn/ui/primitives";
-import { FieldContext, Input, SearchFilter } from "@lophn/ui/input";
-import { ErrorState, Loading, Skeleton, StatusMark } from "@lophn/ui/feedback";
-import { t } from "@lophn/i18n";
 
+import { t } from "@lophn/i18n";
+import { ErrorState, Loading, Skeleton, StatusMark } from "@lophn/ui/feedback";
+import { FieldContext, Input, SearchFilter } from "@lophn/ui/input";
+import { Button, IconToggle } from "@lophn/ui/primitives";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import type { HarnessId } from "../../../../../protocol/coding-agent/harness-id.ts";
-import { actionIcons, browserIcons } from "../../../icons/mod.ts";
+import { settingsList } from "../../../../../protocol/config/file.ts";
 import {
   CODING_DEPLOYED_SKILLS_SETTING_KEY,
-  deployedSkillsSchema,
-  type SkillDeployment,
+  type HarnessDeployment,
+  harnessDeployedSkillsSchema,
 } from "../../../../../protocol/lophn-agent/skill-settings.ts";
-import { DeployedSkills } from "../../../workspace/agents/editor/deployed-skills.tsx";
+import { actionIcons, browserIcons } from "../../../icons/mod.ts";
+import { HarnessIcon } from "../../../parts/harnesses/harness-icon.tsx";
 import type { DeployableList } from "../../../workspace/agents/views.ts";
-import { settingsList } from "../../../../../protocol/config/file.ts";
 import { useCoreRead, useStateChanged } from "../../connection/core-read.ts";
 import { effectiveOf } from "../declared.ts";
-import { HarnessAccountsSection } from "./accounts-section.tsx";
-import { useCodingPrefs } from "./prefs-store.tsx";
 import styles from "../settings.module.css";
+import { HarnessAccountsSection } from "./accounts-section.tsx";
 import {
   discoveryText,
   discoveryTone,
@@ -32,6 +30,9 @@ import {
   sortedByFound,
   versionText,
 } from "./model.ts";
+import { useCodingPrefs } from "./prefs-store.tsx";
+import type { LophnSkillChoice } from "./skill-deploy-model.ts";
+import { SkillDeploySection } from "./skill-deploy-section.tsx";
 import type {
   CodingConnectionsSource,
   HarnessHookView,
@@ -78,16 +79,22 @@ export function CodingConnectionsPanel({
   });
   const deployed = useMemo(() => {
     if (deployedRead.state !== "ready") return [];
-    const parsed = deployedSkillsSchema.safeParse(
+    const parsed = harnessDeployedSkillsSchema.safeParse(
       effectiveOf(deployedRead.value).get(CODING_DEPLOYED_SKILLS_SETTING_KEY),
     );
     return parsed.success ? parsed.data : [];
   }, [deployedRead]);
   const [deployable, setDeployable] = useState<DeployableList | null>(null);
+  const [lophnSkills, setLophnSkills] = useState<
+    readonly LophnSkillChoice[] | null
+  >(null);
   useEffect(() => {
     let live = true;
     void source.deployable().then((result) => {
       if (live) setDeployable(result.ok ? result.value : null);
+    });
+    void source.lophnSkills().then((result) => {
+      if (live) setLophnSkills(result.ok ? result.value : null);
     });
     return () => {
       live = false;
@@ -156,7 +163,9 @@ export function CodingConnectionsPanel({
     if (!done.ok || done.value.status !== wanted) setHookFailed(action);
   }
 
-  async function setDeployed(next: readonly SkillDeployment[]): Promise<void> {
+  async function setDeployed(
+    next: readonly HarnessDeployment[],
+  ): Promise<void> {
     const done = await source.setDeployed(next);
     setDeployFailed(!done.ok);
   }
@@ -274,19 +283,14 @@ export function CodingConnectionsPanel({
           {t("settings.note.coding-favorites")}
         </p>
         <HarnessAccountsSection source={source} harnesses={harnesses} />
-        <section className={styles.groupBlock} data-deployed-apps="">
-          <h2 className={styles.groupTitle}>
-            {t("settings.label.coding-deployed-skills")}
-          </h2>
-          <p className={styles.lineHelp}>
-            {t("settings.note.coding-deployed-skills")}
-          </p>
-          <DeployedSkills
-            entries={deployed}
-            deployable={deployable}
-            onChange={(next) => void setDeployed(next)}
-          />
-        </section>
+        <SkillDeploySection
+          harnesses={harnesses}
+          hooks={hooks}
+          records={deployed}
+          deployable={deployable}
+          lophn={lophnSkills}
+          onChange={(next) => void setDeployed(next)}
+        />
       </Loading>
     </div>
   );

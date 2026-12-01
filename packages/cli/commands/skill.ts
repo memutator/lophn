@@ -1,6 +1,7 @@
 // `lophn skill list|check`: workspace에서 발견된 skill(제외된 skipped 포함)을 보고, skill 폴더 하나를 런타임 규칙으로 검증한다.
 // 둘 다 읽기 전용이고 lophn agent와 사람·coding agent 터미널이 같은 명령을 쓴다.
-// `lophn skill deploy|undeploy|deployments`: 앱의 public skill을 전역, workspace, agent 층에 배포하고 거두고 읽는다.
+// `lophn skill deploy|undeploy|deployments`: 앱의 public skill을 전역, workspace, agent 층과 coding agent(harness)에 배포하고 거두고 읽는다.
+// lophn 내장 skill은 앱 자리에 `lophn`을 쓰고 coding agent에만 배포한다.
 import { isAbsolute, resolve } from "node:path";
 import { z } from "zod";
 import { err, ok, type Result } from "../../base/mod.ts";
@@ -133,13 +134,19 @@ function placeOf(to: string, ctx: CommandContext): string {
 }
 
 const deployInput = z.strictObject({
-  app: z.string().min(1).describe("App slug"),
-  skill: z.string().min(1).describe("Name of one of the app's public skills"),
+  app: z
+    .string()
+    .min(1)
+    .describe("App slug, or lophn for one of lophn's built-in skills"),
+  skill: z
+    .string()
+    .min(1)
+    .describe("Name of one of the app's public skills, or of a built-in skill"),
   to: z
     .string()
     .min(1)
     .describe(
-      "Where: global (every agent), harness (the coding agents in terminals), workspace (this workspace) or workspace:<project, app or home>, agent:<handle>[@<workspace>]",
+      "Where: global (every agent), workspace (this workspace) or workspace:<project, app or home>, agent:<handle>[@<workspace>], harness:<id>[@<scope>][#<account>] (a coding agent in a terminal; scope is user (default) or project:<name or id>, account is all (default), default or an account's name or id)",
     ),
   on: z
     .string()
@@ -151,9 +158,9 @@ const deployInput = z.strictObject({
 const deploy = defineCommand({
   name: "skill.deploy",
   summary:
-    "Deploy an app's public skill to every agent, a workspace, an agent or the terminal coding agents",
+    "Deploy an app's public skill (or a lophn skill) to every agent, a workspace, an agent or a terminal coding agent",
   description:
-    "Deploy one public skill of an app (its slug and the skill name, from the app's active release) so agents that receive it know the app and call its commands without asking. Pass --on <computer> when the app lives on another computer of yours: lophn caches a read-only copy of its skill here and agents call its commands with --on <computer>. For local apps the record points at the app's own skill, so it follows the active release. --to global gives it to every agent, --to workspace (or workspace:<project, app slug or home>) to the agents that run in that workspace, --to agent:<handle> to one agent (every workspace has a lophn: write agent:lophn@<workspace>, where <workspace> is home, a project or an app slug; an agent that gives none means the lophn of its own workspace), --to harness copies the skill into the skill folder of every coding agent in a terminal that has the lophn hook installed (the copy follows the active release after the next sync). The person does this freely, an agent in a local app's own workspace may deploy that app's skills anywhere, and the Home lophn may deploy any app (local or remote) anywhere. Any other agent asks the person first (an unattended run is refused; then call the app's command, which asks the person to allow it).",
+    "Deploy one public skill of an app (its slug and the skill name, from the app's active release) so agents that receive it know the app and call its commands without asking. Pass --on <computer> when the app lives on another computer of yours: lophn caches a read-only copy of its skill here and agents call its commands with --on <computer>; it works with --to harness:<id> too. For local apps the record points at the app's own skill, so it follows the active release. --to global gives it to every agent, --to workspace (or workspace:<project, app slug or home>) to the agents that run in that workspace, --to agent:<handle> to one agent (every workspace has a lophn: write agent:lophn@<workspace>, where <workspace> is home, a project or an app slug; an agent that gives none means the lophn of its own workspace), --to harness:<id> copies the skill into the skill folder of that coding agent in a terminal when its lophn hook is installed (the copy follows the active release after the next sync): harness:claude is the person's home folder and every Claude Code account, harness:claude@project:<name> the folders and worktrees of one project, harness:claude#default only the person's own login folder, harness:claude#<account> one Claude Code account. lophn's own skills (the base protocol and the policy skills) go the same way with the app slug lophn: `lophn skill deploy lophn lophn-agent-protocol --to harness:claude`. The person does this freely, an agent in a local app's own workspace may deploy that app's skills anywhere, and the Home lophn may deploy any app (local or remote) anywhere. Any other agent asks the person first (an unattended run is refused; then call the app's command, which asks the person to allow it).",
   input: deployInput,
   positional: ["app", "skill"],
   effect: "write",
@@ -185,9 +192,9 @@ const deploy = defineCommand({
 const undeploy = defineCommand({
   name: "skill.undeploy",
   summary:
-    "Remove a deployed app skill from every agent, a workspace, an agent or the terminal coding agents",
+    "Remove a deployed skill from every agent, a workspace, an agent or a terminal coding agent",
   description:
-    "Remove one deployed app skill from the place it was deployed to (the same --to and optional --on <computer> as skill deploy). Who may do it without asking is the same as for deploy.",
+    "Remove one deployed skill from the place it was deployed to (the same --to and optional --on <computer> as skill deploy). Who may do it without asking is the same as for deploy.",
   input: deployInput,
   positional: ["app", "skill"],
   effect: "write",
@@ -220,7 +227,7 @@ const deployments = defineCommand({
   name: "skill.deployments",
   summary: "List who receives which app skills",
   description:
-    "List the deployed app skills: for each, the app, the skill, optional computer (when the app lives on another computer) and where it is deployed (global, harness, a workspace or an agent). `provided` is false when nobody receives the skill now: the app's active release no longer offers it as public (removed, made private), or the app is archived (`archived` is true; the record stays and reaches again when the person unarchives the app). With --app, only that app's skills; with --on <computer>, only deployments of apps on that computer. An agent sees only the places that concern it (every agent, coding agents, its own workspace and the agents of its own workspace); the Home lophn and the person see all. An app's own agent that asks about its own app gets its rows plus the count of the other places (`others`), not their names. `unreadable` counts places that could not be read, so the list may be incomplete.",
+    "List the deployed skills: for each, the app (lophn for a built-in skill), the skill, optional computer (when the app lives on another computer) and where it is deployed (global, harness as <harness>@<scope>#<account>, a workspace or an agent). `provided` is false when nobody receives the skill now: the app's active release no longer offers it as public (removed, made private), or the app is archived (`archived` is true; the record stays and reaches again when the person unarchives the app). With --app, only that app's skills: every place that holds one of them; with --on <computer>, only deployments of apps on that computer. An agent sees only the places that concern it (every agent, coding agents, its own workspace and the agents of its own workspace); the Home lophn and the person see all. An app's own agent that asks about its own app gets its rows plus the count of the other places (`others`), not their names. `unreadable` counts places that could not be read, so the list may be incomplete.",
   input: z.strictObject({
     app: z.string().min(1).optional().describe("App slug"),
     on: z

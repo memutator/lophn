@@ -1071,7 +1071,7 @@ flows:
     docs: [architecture/agent-definition.md]
 
   - id: skills-deploy
-    title: 사람이나 agent가 앱의 public skill을 전역, workspace, agent 층에 배포하거나 거둔다
+    title: 사람이나 agent가 앱의 public skill이나 lophn 내장 skill을 전역, workspace, agent 층이나 coding agent(harness)에 배포하거나 거둔다
     actor: agent
     entries: [route:skills/deploy, route:skills/undeploy]
     boundary: [agent-workspaces, lophn-agent, core-api]
@@ -1081,17 +1081,17 @@ flows:
       - packages/core/lophn-agent/extensions/deployments.ts
       - packages/protocol/lophn-agent/skill-settings.ts
     steps:
-      - "입력의 `to`(global, workspace, workspace:<이름>, agent:<handle>)를 층으로 풀고 앱(slug)과 skill 이름을 그 앱의 active release가 내놓은 public skill로 대조한다(deploy만. undeploy는 사라졌거나 비공개가 된 기록도 거둔다)"
-      - "사람 자격은 모두 묻지 않고 한다. agent 자격은 그 앱 자기 workspace의 session이거나 Home의 lophn이면 묻지 않고 하고, 그 밖의 agent는 `setting` 종류의 Gate ask(once, reject)로 사람에게 묻는다(tool_call이 그 카드를 연다). 예외: `harness`(터미널 coding agent의 전역 skill 폴더에 복사된다)는 어느 agent든 늘 묻고 사람만 카드 없이 한다"
+      - "입력의 `to`(global, workspace, workspace:<이름>, agent:<handle>, harness:<id>[@user|@project:<이름·id>][#all|#default|#<계정>])를 자리로 풀고 앱(slug)과 skill 이름을 그 앱의 active release가 내놓은 public skill로 대조한다(deploy만. undeploy는 사라졌거나 비공개가 된 기록도 거둔다). 앱 자리에 예약 slug `lophn`을 주면 lophn 내장 skill이고 harness 자리만 받는다"
+      - "사람 자격은 모두 묻지 않고 한다. agent 자격은 그 앱 자기 workspace의 session이거나 Home의 lophn이면 묻지 않고 하고, 그 밖의 agent는 `setting` 종류의 Gate ask(once, reject)로 사람에게 묻는다(tool_call이 그 카드를 연다). 예외: `harness:<id>`(터미널 coding agent의 skill 폴더에 복사된다)는 어느 agent든 늘 묻고 사람만 카드 없이 한다"
       - "사람이 없는 실행과 tool_call이 없는 호출은 묻지 못해 forbidden이고 문장이 앱 command를 부르면 묻는다고 알린다"
-      - "층의 기록을 바꾼다: 전역은 settings.json의 lophn-agent.extensions.deployed_skills, workspace는 그 workspace의 extensions.json, agent는 정의 file의 deployed_skills다. skill 본문은 복사하지 않는다"
+      - "층의 기록을 바꾼다: 전역은 settings.json의 lophn-agent.extensions.deployed_skills, workspace는 그 workspace의 extensions.json, agent는 정의 file의 deployed_skills다. skill 본문은 복사하지 않는다. harness는 설정 coding-agent.deployed_skills의 `{source(앱 skill이나 lophn skill), harness, scope(user 또는 project), account(all, default, 계정 id)}` 기록이고 사본은 `lophn harness sync-skills`가 쓴다"
     outcomes:
       - id: changed
         observe: [response]
         when: 기록을 더했거나(deploy) 거뒀다(undeploy). 이미 그 상태면 changed가 false인 같은 ok다
       - id: invalid-input
         code: invalid_input
-        when: 입력 schema가 틀렸거나 `to`를 읽을 수 없거나 deploy한 skill이 그 앱의 public skill이 아니다
+        when: 입력 schema가 틀렸거나 `to`를 읽을 수 없거나(모르는 harness 포함) deploy한 skill이 그 앱의 public skill이 아니다. 아니면 lophn 내장 skill이 아니거나 lophn skill을 harness 아닌 자리에 배포하려 했다
         observe: [response]
       - id: forbidden
         code: forbidden
@@ -1099,7 +1099,7 @@ flows:
         observe: [response]
       - id: not-found
         code: not_found
-        when: 앱, workspace, agent를 찾지 못했다
+        when: 앱, workspace, agent, project, 계정을 찾지 못했다
         observe: [response]
       - id: unavailable
         code: unavailable
@@ -1118,7 +1118,7 @@ flows:
       - packages/core/main/daemon/wiring/skill-deploy.ts
       - packages/protocol/lophn-agent/skill-settings.ts
     steps:
-      - "전역 설정, harness 설정, Home·모든 project·앱의 extensions.json, 모든 agent 정의의 배포 기록을 읽어 {앱, skill, 층, 이름, provided, archived}로 돌려준다. 사람과 Home의 lophn(session 행으로 확인)은 모두 보고, 다른 agent는 자기에게 닿는 자리(전역, harness, 자기 workspace와 그 workspace의 agent)만 보며, 자기 앱을 묻는 앱 session은 다른 자리를 이름 없이 수(`others`)로만 받는다. 읽지 못한 자리는 건너뛰되 수(`unreadable`)를 싣는다. provided는 그 앱의 active release가 내놓고 앱이 보관되지 않았는가이고, false인 기록(skill이 사라졌거나 비공개가 됐다, 앱이 보관됐다)도 싣는다. 보관한 앱의 기록은 archived가 true이고 그대로 남는다(보관은 배포를 거두지 않고 지울 때만 거둔다)"
+      - "전역 설정, harness 설정, Home·모든 project·앱의 extensions.json, 모든 agent 정의의 배포 기록을 읽어 {앱(lophn skill이면 `lophn`), skill, 층, 이름(harness 층은 `<harness>@<scope>#<account>`), provided, archived}로 돌려준다. 사람과 Home의 lophn(session 행으로 확인)은 모두 보고, 다른 agent는 자기에게 닿는 자리(전역, harness, 자기 workspace와 그 workspace의 agent)만 보며, 자기 앱을 묻는 앱 session은 다른 자리를 이름 없이 수(`others`)로만 받는다. 읽지 못한 자리는 건너뛰되 수(`unreadable`)를 싣는다. provided는 그 앱의 active release가 내놓고 앱이 보관되지 않았는가이고, false인 기록(skill이 사라졌거나 비공개가 됐다, 앱이 보관됐다)도 싣는다. 보관한 앱의 기록은 archived가 true이고 그대로 남는다(보관은 배포를 거두지 않고 지울 때만 거둔다)"
       - 앱 slug를 주면 그 앱의 skill을 가진 모든 층만이다
     outcomes:
       - id: ok

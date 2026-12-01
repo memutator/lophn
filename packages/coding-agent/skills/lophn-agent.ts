@@ -1,5 +1,5 @@
 // harness agent(GUI 탭 팀원과 background 실행)가 자기 shell에서 `lophn` CLI로 답하고 다른 agent를 부르는 법을 가르치는 skill이다.
-// `lophn harness sync-skills`가 harness의 skill 폴더에 배포한 앱 skill과 같은 길(표시 file `.lophn-shared`)로 둔다.
+// 내장 skill 폴더(`lophn-agent-protocol`, `lophn-team`)가 서기 전에는 동기화가 이 글을 그 이름으로 둔다(`local/harness.ts`).
 // 명령 사용법은 `packages/cli/commands/{a2a,wait,session,agent,handoff,ui}.ts`의 help와 같은 말이다. 받는 prompt의 tag는
 // `packages/core/lophn-agent/run-loop/input-text.ts`가 만든다.
 import { catalogInstructions, KIT_CATALOG } from "../../protocol/a2ui/mod.ts";
@@ -177,8 +177,8 @@ ${catalogInstructions([KIT_CATALOG])}
 `;
 
 export const LOPHN_AGENT_SKILL: SharedSkill = {
-  slug: "lophn",
-  release: "builtin",
+  source: { kind: "lophn", skill: "lophn-agent" },
+  release: "built-in",
   name: "lophn-agent",
   skill_md: SKILL_MD,
   files: [],

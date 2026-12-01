@@ -90,6 +90,12 @@ test("Claude 계정 폴더를 만들고 맞추고 지워도 사람의 기본 폴
       await writeFile(join(defaultFolder, "projects", "p", "a.jsonl"), "talk");
       await mkdir(join(defaultFolder, "skills", "s"), { recursive: true });
       await writeFile(join(defaultFolder, "skills", "s", "SKILL.md"), "skill");
+      // lophn이 기본 폴더에 둔 사본(표시가 있다)은 계정이 link하지 않는다: 계정마다 자기 사본을 둔다.
+      await mkdir(join(defaultFolder, "skills", "lophn-copy"));
+      await writeFile(
+        join(defaultFolder, "skills", "lophn-copy", ".lophn-shared"),
+        "{}",
+      );
       await mkdir(join(defaultFolder, "sessions"));
       await writeFile(join(defaultFolder, "sessions", "1.json"), "{}");
       await mkdir(join(defaultFolder, "plugins"));
@@ -117,9 +123,17 @@ test("Claude 계정 폴더를 만들고 맞추고 지워도 사람의 기본 폴
         (await lstat(join(folder, "profile-owner.json"))).mode & 0o777,
         0o600,
       );
-      for (const shared of ["projects", "skills", "plugins", "history.jsonl"]) {
+      for (const shared of ["projects", "plugins", "history.jsonl"]) {
         assert.ok((await lstat(join(folder, shared))).isSymbolicLink(), shared);
       }
+      // `skills`는 진짜 폴더이고 기본 폴더의 skill마다 link가 있다.
+      assert.ok((await lstat(join(folder, "skills"))).isDirectory());
+      assert.ok((await lstat(join(folder, "skills", "s"))).isSymbolicLink());
+      assert.equal(
+        await readFile(join(folder, "skills", "s", "SKILL.md"), "utf8"),
+        "skill",
+      );
+      assert.deepEqual(await readdir(join(folder, "skills")), ["s"]);
       // 로그인과 실행 상태는 계정 폴더에 link도 사본도 없다.
       const made = await readdir(folder);
       assert.ok(!made.includes("sessions"));

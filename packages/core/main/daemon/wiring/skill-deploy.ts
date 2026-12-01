@@ -1,5 +1,6 @@
 // skill 배포의 조립. 배포 기록은 네 자리에 있다: 전역 설정, workspace `extensions.json`, agent 정의의 `deployed_skills`, 터미널 coding agent(harness)의 설정 `coding-agent.deployed_skills`.
-// 앞의 셋은 lophn agent의 session에 닿고 harness 자리는 harness의 skill 폴더로 복사된다(`lophn harness sync-skills`).
+// 앞의 셋은 lophn agent의 session에 닿는 `{app, skill}` 목록이다. harness 자리는 `{source, harness, scope, account}` 목록이고(앱 skill과 lophn 내장 skill이 같은 기록이다)
+// harness의 skill 폴더로 복사된다(`lophn harness sync-skills`). 여기서 층(layer)은 받는 쪽(global|workspace|agent|harness)이고, harness 안의 user·project 구분은 scope라 부른다.
 // 이 module이 층을 읽고 쓰고, 한 session에 닿는 배포를 합치고(Gate, 호출 판정, 앱 삭제가 같은 읽기를 쓴다), `lophn skill deploy|undeploy|deployments`의
 // 규칙(누가 묻지 않고 하는가)을 건다. 표는 없다: skill 본문은 앱의 active release bundle이 봉한 사본이고 기록은 그것을 가리킨다.
 // 앱을 지우면 설정 둘은 설정 참조(`lophn-agent/extensions/objects.ts`)가, file 둘은 정리 `apps.skill-deployments`(`stripFiles`)가 거둔다.
@@ -15,15 +16,27 @@ import {
 } from "../../../../protocol/apps/declaration/read.ts";
 import { type Id, parseActor } from "../../../../protocol/base/mod.ts";
 import {
+  codingAgentsBuiltinSkills,
+  codingAgentsSkillPlaces,
+} from "../../../../protocol/coding-agent/coding-agents.ts";
+import {
+  HARNESS_IDS,
+  pluginHarnessIdSchema,
+} from "../../../../protocol/coding-agent/harness-id.ts";
+import {
   type AgentId,
   type AgentWorkspace,
+  BUILTIN_SKILLS,
   CODING_DEPLOYED_SKILLS_SETTING_KEY,
   codingDeployedSkillsSetting,
+  type HarnessDeployment,
+  INITIAL_HARNESS_SKILLS,
   isLophn,
   LOPHN_HOME_ID,
   lophnIdOf,
   type SkillDeployment,
   type SkillDeploymentRow,
+  sameHarnessDeployment,
   skillsDeploy,
   skillsDeployments,
   skillsUndeploy,
@@ -36,17 +49,20 @@ import {
 } from "../../../../protocol/machine/requester.ts";
 import type {
   AuthenticatedContext,
+  Output,
   Sql,
 } from "../../../../protocol/server/mod.ts";
 import { PROJECT_LAYER } from "../../../agent-workspaces/workspace/project-layer.ts";
+import type { AppAccess } from "../../../approvals/approvals.ts";
 import {
   appStatusOf,
   declaredPublicSkillsOf,
   publicSkillsOf,
 } from "../../../apps/lookups.ts";
-import { projectIds, projectStatusOf } from "../../../projects/lookups.ts";
 import { loadApp, loadApps } from "../../../apps/registration/store.ts";
-import type { AppAccess } from "../../../approvals/approvals.ts";
+import { accountFolder } from "../../../harness-accounts/layout.ts";
+import { listHarnessAccounts } from "../../../harness-accounts/store.ts";
+import { platformEntryUrl } from "../../../install-and-update/mod.ts";
 import type { AgentFileSystem } from "../../../lophn-agent/agents/ports.ts";
 import {
   createAgentStore,
@@ -60,13 +76,22 @@ import {
 } from "../../../lophn-agent/extensions/mod.ts";
 import {
   EMPTY_PROJECT_EXTENSIONS,
-  parseProjectExtensions,
   type ProjectExtensions,
+  parseProjectExtensions,
   serializeProjectExtensions,
 } from "../../../lophn-agent/extensions/project-settings.ts";
+import {
+  type BuiltinSkillFiles,
+  readBuiltinSkills,
+} from "../../../lophn-agent/extensions/skills.ts";
 import { ledgerSnapshot } from "../../../lophn-agent/session/rewind/files.ts";
 import { workspaceDepsOf } from "../../../lophn-agent/workspaces/mod.ts";
-import { platformEntryUrl } from "../../../install-and-update/mod.ts";
+import {
+  projectFolderPaths,
+  projectIds,
+  projectStatusOf,
+} from "../../../projects/lookups.ts";
+import { loadProjectWorktrees } from "../../../projects/worktrees/store.ts";
 import {
   type FetchedRemoteSkill,
   readRemoteAppSkillMeta,
@@ -84,11 +109,18 @@ const { createNodeAgentFiles } = (await import(NODE_AGENT_FILES)) as {
 
 type Query = Pick<Sql, "get" | "all">;
 
+// `{app, skill}` 목록을 가진 자리다. harness 자리는 모양이 달라 따로 다룬다(`HarnessTarget`).
 type Layer =
   | { layer: "global" }
   | { layer: "workspace"; workspace: AgentWorkspace | null }
-  | { layer: "agent"; agent: AgentId }
-  | { layer: "harness" };
+  | { layer: "agent"; agent: AgentId };
+
+// harness 자리 하나: 어느 harness의 어느 scope(user 또는 project 하나)·어느 계정인가. 어느 skill인가(source)는 부르는 쪽이 더한다.
+type HarnessTarget = { layer: "harness" } & Pick<
+  HarnessDeployment,
+  "harness" | "scope" | "account"
+>;
+type Target = Layer | HarnessTarget;
 
 export type DeployWho = { agent: AgentId; workspace: AgentWorkspace | null };
 
@@ -108,7 +140,8 @@ export type DeploymentEntry = {
 };
 
 // 목록은 그 앱이 보관됐는지도 싣는다. 보관한 앱의 기록은 그대로 두고 아무도 받지 않으며 되살리면 다시 닿는다.
-type HeldEntry = DeploymentEntry & { archived: boolean };
+// `detail`은 화면 한 줄에 쓰는 자리 이름이다(harness 기록은 `<harness>@<scope>#<account>`). 같은 층의 자리를 한 줄로 묶는 `at`과 다르다.
+type HeldEntry = DeploymentEntry & { archived: boolean; detail: string | null };
 
 type Ctx = Pick<
   WiringContext,
@@ -131,6 +164,12 @@ function sameDeployment(a: SkillDeployment, b: SkillDeployment): boolean {
     a.skill === b.skill
   );
 }
+
+const harnessText = (
+  place: Pick<HarnessDeployment, "harness" | "scope" | "account">,
+  projectName: (id: string) => string,
+): string =>
+  `${place.harness}@${place.scope === "user" ? "user" : `project:${projectName(place.scope.project)}`}#${place.account}`;
 
 function layerName(layer: Layer): string {
   return layer.layer === "workspace"
@@ -193,9 +232,6 @@ export function createSkillDeployments(ctx: Ctx) {
     if (target.layer === "global") {
       return ok([...(ctx.settings.get(globalDeployedSkillsSetting) ?? [])]);
     }
-    if (target.layer === "harness") {
-      return ok([...(ctx.settings.get(codingDeployedSkillsSetting) ?? [])]);
-    }
     if (target.layer === "workspace") {
       const found = await readWorkspace(target.workspace);
       return found.ok ? ok(found.value.deployed_skills) : found;
@@ -211,19 +247,12 @@ export function createSkillDeployments(ctx: Ctx) {
     target: Layer,
     next: SkillDeployment[],
   ): Promise<Result<void>> {
-    if (target.layer === "global" || target.layer === "harness") {
+    if (target.layer === "global") {
       const written = ctx.settingsUpdate([
-        {
-          key:
-            target.layer === "global"
-              ? globalDeployedSkillsSetting.key
-              : CODING_DEPLOYED_SKILLS_SETTING_KEY,
-          action: "set",
-          value: next,
-        },
+        { key: globalDeployedSkillsSetting.key, action: "set", value: next },
       ]);
       return !written.ok || written.value.rejected.length > 0
-        ? unavailable(`the ${target.layer} deployments could not be saved`)
+        ? unavailable("the global deployments could not be saved")
         : ok(undefined);
     }
     if (target.layer === "workspace") {
@@ -252,6 +281,24 @@ export function createSkillDeployments(ctx: Ctx) {
       next,
     );
     return written.ok ? ok(undefined) : written;
+  }
+
+  // coding agent(harness)에게 배포한 기록이다. 새 settings면 빈 목록이다.
+  const readHarness = (): HarnessDeployment[] => [
+    ...(ctx.settings.get(codingDeployedSkillsSetting) ?? []),
+  ];
+
+  function writeHarness(next: HarnessDeployment[]): Result<void> {
+    const written = ctx.settingsUpdate([
+      {
+        key: CODING_DEPLOYED_SKILLS_SETTING_KEY,
+        action: "set",
+        value: next,
+      },
+    ]);
+    return !written.ok || written.value.rejected.length > 0
+      ? unavailable("the harness deployments could not be saved")
+      : ok(undefined);
   }
 
   // 한 session이 받는 배포다. 세 층(전역, 그 workspace, 그 agent)을 `receivedFromLayers`로 모은다: turn 길(`deploymentsOf`)과 같은 한 규칙이고,
@@ -522,11 +569,18 @@ export function createSkillDeployments(ctx: Ctx) {
       ]);
       const providedBy = (app: string): readonly string[] =>
         provided.get(app) ?? [];
+      const projectNames = new Map(
+        projectIds(sql).map((id) => [
+          id,
+          deps.projects.project(id as never)?.name ?? id,
+        ]),
+      );
       const active = (workspace: AgentWorkspace | null): boolean =>
         workspace === null || activeIds.has(workspace.id);
       return {
         slugs,
         providedBy,
+        projectNames,
         archivedIds,
         active,
         projects: projectIds(sql).map((id) => ({
@@ -585,6 +639,7 @@ export function createSkillDeployments(ctx: Ctx) {
             archived: false,
             layer,
             at,
+            detail: null,
             workspace,
             active: places.value.active(workspace ?? null),
           });
@@ -598,6 +653,7 @@ export function createSkillDeployments(ctx: Ctx) {
           archived: places.value.archivedIds.has(item.app),
           layer,
           at,
+          detail: null,
           workspace,
           active: places.value.active(workspace ?? null),
         });
@@ -606,9 +662,49 @@ export function createSkillDeployments(ctx: Ctx) {
     const global = await read({ layer: "global" });
     if (global.ok) await add("global", null, undefined, global.value);
     else unreadable += 1;
-    const harness = await read({ layer: "harness" });
-    if (harness.ok) await add("harness", null, undefined, harness.value);
-    else unreadable += 1;
+    for (const one of readHarness()) {
+      const detail = harnessText(
+        one,
+        (id) => places.value.projectNames.get(id) ?? id,
+      );
+      if (one.source.kind === "app" && one.source.machine !== undefined) {
+        const meta = await metaOf(one.source.machine, one.source.app);
+        found.push({
+          app: one.source.app,
+          slug: meta?.slug ?? null,
+          skill: one.source.skill,
+          machine: one.source.machine as Id<"mch">,
+          machineName:
+            computers.find((c) => c.machine === one.source.machine)?.name ??
+            meta?.machine_name ??
+            one.source.machine,
+          provided: meta !== null && meta.skills.includes(one.source.skill),
+          archived: false,
+          layer: "harness",
+          at: null,
+          detail,
+          workspace: undefined,
+          active: true,
+        });
+        continue;
+      }
+      const app = one.source.kind === "app" ? one.source.app : null;
+      found.push({
+        app: app ?? "lophn",
+        slug: app === null ? "lophn" : (places.value.slugs.get(app) ?? null),
+        skill: one.source.skill,
+        provided:
+          app === null
+            ? builtinSkillNames().includes(one.source.skill)
+            : places.value.providedBy(app).includes(one.source.skill),
+        archived: app !== null && places.value.archivedIds.has(app),
+        layer: "harness",
+        at: null,
+        detail,
+        workspace: undefined,
+        active: true,
+      });
+    }
     const home = await read({ layer: "workspace", workspace: null });
     if (home.ok) await add("workspace", "home", null, home.value);
     else unreadable += 1;
@@ -698,7 +794,7 @@ export function createSkillDeployments(ctx: Ctx) {
               machine_id: one.machine,
             }),
         layer: one.layer,
-        at: one.at,
+        at: one.detail ?? one.at,
         provided: one.provided && !one.archived,
         archived: one.archived,
       })),
@@ -818,6 +914,8 @@ export function createSkillDeployments(ctx: Ctx) {
   return {
     read,
     write,
+    readHarness,
+    writeHarness,
     reaching,
     appAccess,
     deployAll,
@@ -830,6 +928,12 @@ export function createSkillDeployments(ctx: Ctx) {
 }
 
 export type SkillDeployments = ReturnType<typeof createSkillDeployments>;
+
+// lophn 내장 skill 이름이다. 두 초기 skill은 `ap-skill-split` 전에는 `BUILTIN_SKILLS`에 없어도 배포할 수 있다(동기화가 옛 글을 그 이름으로 둔다).
+const builtinSkillNames = (): string[] => [
+  ...BUILTIN_SKILLS.map((skill) => skill.name),
+  ...INITIAL_HARNESS_SKILLS,
+];
 
 // 닿지 않은 앱의 호출이 막혔을 때 그 호출자가 읽는 말이다. 호출자가 실제로 할 수 있는 일만 쓴다: public skill이 없으면 배포할 것이 없고(앱 자기
 // workspace의 agent가 써야 한다), agent는 묻지 않고 배포할 자격이 있을 때만 배포하라고 하고, flow는 사람이 없어 배포도 허락 받기도 못한다.
@@ -931,14 +1035,77 @@ function lophnCandidates(sql: Query): string[] {
   ];
 }
 
-// `to`는 `global`, `harness`, `workspace`, `workspace:<ref>`, `agent:<handle>[@<workspace>]`이다. workspace의 ref는 `home`, project 이름이나 id, 앱 slug·이름이나 id다.
+// project 이름이나 id를 project id로 푼다.
+function resolveProject(sql: Query, ref: string): Result<string> {
+  const deps = workspaceDepsOf(sql);
+  const found = /^prj_/.test(ref)
+    ? deps.projects.project(ref as never)
+    : deps.projects.projectByName(ref);
+  return found === null || found === undefined
+    ? err({ code: "not_found", message: `project ${ref} not found` })
+    : ok(found.id);
+}
+
+// `harness:<id>[@<scope>][#<account>]`다. scope는 `user`(기본)나 `project:<이름·id>`, account는 `all`(기본)·`default`·계정 id나 이름이다.
+function parseHarnessTarget(sql: Query, text: string): Result<HarnessTarget> {
+  const hash = text.indexOf("#");
+  const head = hash === -1 ? text : text.slice(0, hash);
+  const accountRef = hash === -1 ? "all" : text.slice(hash + 1).trim();
+  const at = head.indexOf("@");
+  const harness = (at === -1 ? head : head.slice(0, at)).trim();
+  const scopeRef = at === -1 ? "user" : head.slice(at + 1).trim();
+  if (
+    !(HARNESS_IDS as readonly string[]).includes(harness) &&
+    !pluginHarnessIdSchema.safeParse(harness).success
+  ) {
+    return err({
+      code: "invalid_input",
+      message: `harness ${harness === "" ? "(missing)" : harness} is not a coding agent lophn knows; say --to harness:<id>[@user|@project:<name>][#all|#default|#<account>]`,
+    });
+  }
+  let scope: HarnessDeployment["scope"] = "user";
+  if (scopeRef !== "user") {
+    if (!scopeRef.startsWith("project:")) {
+      return err({
+        code: "invalid_input",
+        message: "the scope is user or project:<project name or id>",
+      });
+    }
+    const project = resolveProject(sql, scopeRef.slice("project:".length));
+    if (!project.ok) return project;
+    scope = { project: project.value as never };
+  }
+  let account: HarnessDeployment["account"] = "all";
+  if (accountRef === "default" || accountRef === "all") account = accountRef;
+  else {
+    const accounts = listHarnessAccounts(sql);
+    const found = accounts.find(
+      (one) =>
+        one.id === accountRef ||
+        (one.label !== null &&
+          one.label.toLowerCase() === accountRef.toLowerCase()),
+    );
+    if (found === undefined) {
+      return err({
+        code: "not_found",
+        message: `account ${accountRef} not found; use all, default or the id or name of a Claude Code or Codex account`,
+      });
+    }
+    account = found.id;
+  }
+  return ok({ layer: "harness", harness, scope, account });
+}
+
+// `to`는 `global`, `workspace`, `workspace:<ref>`, `agent:<handle>[@<workspace>]`, `harness:<id>[@<scope>][#<account>]`이다. workspace의 ref는 `home`, project 이름이나 id, 앱 slug·이름이나 id다.
 function parseTarget(
   sql: Query,
   to: string,
   here: AgentWorkspace | null | undefined,
-): Result<Layer> {
+): Result<Target> {
   if (to === "global") return ok({ layer: "global" });
-  if (to === "harness") return ok({ layer: "harness" });
+  if (to.startsWith("harness:")) {
+    return parseHarnessTarget(sql, to.slice("harness:".length));
+  }
   if (to === "workspace") {
     return here === undefined
       ? err({
@@ -990,13 +1157,21 @@ function parseTarget(
   return err({
     code: "invalid_input",
     message:
-      "--to is global, harness, workspace, workspace:<name> or agent:<handle>[@<workspace>]",
+      "--to is global, harness:<id>[@<scope>][#<account>], workspace, workspace:<name> or agent:<handle>[@<workspace>]",
   });
 }
 
-function describe(layer: Layer, sql: Query): string {
+function describe(layer: Target, sql: Query): string {
   if (layer.layer === "global") return "every agent";
-  if (layer.layer === "harness") return "the coding agents in terminals";
+  if (layer.layer === "harness") {
+    const names = new Map(
+      projectIds(sql).map((id) => [
+        id,
+        workspaceDepsOf(sql).projects.project(id as never)?.name ?? id,
+      ]),
+    );
+    return `the coding agent ${harnessText(layer, (id) => names.get(id) ?? id)}`;
+  }
   if (layer.layer === "agent") {
     const info = agentDirectory(sql).agent(layer.agent);
     const apps = loadApps(sql, undefined);
@@ -1020,7 +1195,7 @@ function describe(layer: Layer, sql: Query): string {
 export function mayDeployWithoutAsking(
   who: DeployWho,
   app: string,
-  layer?: Layer["layer"],
+  layer?: Target["layer"],
   machine?: string,
 ): boolean {
   if (layer === "harness") return false;
@@ -1111,7 +1286,7 @@ export function createSkillDeployHandlers(
       return err({ code: "forbidden", message: "unknown agent session" });
     }
 
-    let target: Layer;
+    let target: Target;
     let app: string;
     let place: string;
     let machineId: Id<"mch"> | undefined;
@@ -1119,6 +1294,12 @@ export function createSkillDeployHandlers(
     let fetchedRemoteSkills: FetchedRemoteSkill[] | undefined;
 
     if (input.on !== undefined) {
+      if (input.app === "lophn") {
+        return err({
+          code: "invalid_input",
+          message: "a lophn skill is on this computer; leave out --on",
+        });
+      }
       const links = deps.machines?.();
       if (links === undefined) {
         return unavailable("other computers are not reachable");
@@ -1135,7 +1316,7 @@ export function createSkillDeployHandlers(
       machineId = computer.machine as Id<"mch">;
       machineName = computer.name;
       const targetResolved = ledgerSnapshot<
-        Result<{ target: Layer; place: string; agentName?: string }>
+        Result<{ target: Target; place: string; agentName?: string }>
       >(deps.ledgerPath, (lookup) => {
         const parsedTarget = parseTarget(
           lookup.sql,
@@ -1220,10 +1401,28 @@ export function createSkillDeployHandlers(
         fetchedRemoteSkills = appPublicSkills;
       } else {
         // 거두기는 상대 컴퓨터가 꺼져 있거나 앱을 지운 뒤에도 되게 기존 배포 기록과 캐시에서 먼저 찾는다.
-        const current = await deps.deployments.read(target);
-        if (!current.ok) return current;
+        let held: SkillDeployment[];
+        if (target.layer === "harness") {
+          held = deps.deployments.readHarness().flatMap((one) =>
+            one.source.kind === "app" &&
+            one.source.machine !== undefined &&
+            one.harness === target.harness
+              ? [
+                  {
+                    app: one.source.app,
+                    skill: one.source.skill,
+                    machine: one.source.machine,
+                  },
+                ]
+              : [],
+          );
+        } else {
+          const current = await deps.deployments.read(target);
+          if (!current.ok) return current;
+          held = current.value;
+        }
         let matchedApp: string | undefined;
-        for (const entry of current.value) {
+        for (const entry of held) {
           if (entry.machine !== machineId || entry.skill !== input.skill) {
             continue;
           }
@@ -1271,7 +1470,7 @@ export function createSkillDeployHandlers(
       }
     } else {
       const resolved = ledgerSnapshot<
-        Result<{ target: Layer; app: string; place: string }>
+        Result<{ target: Target; app: string; place: string }>
       >(deps.ledgerPath, (lookup) => {
         const sql = lookup.sql;
         const parsedTarget = parseTarget(
@@ -1280,6 +1479,28 @@ export function createSkillDeployHandlers(
           caller.value?.workspace,
         );
         if (!parsedTarget.ok) return parsedTarget;
+        // `lophn`은 예약 slug라 앱이 없다. lophn 내장 skill을 가리키고 coding agent(harness)만 받는다.
+        if (input.app === "lophn") {
+          if (parsedTarget.value.layer !== "harness") {
+            return err({
+              code: "invalid_input",
+              message:
+                "a lophn skill is deployed to a coding agent only: --to harness:<id>[@<scope>][#<account>]",
+            });
+          }
+          // 지울 때는 이름을 가리지 않는다(내장 목록에서 빠진 skill의 기록도 거둘 수 있어야 한다).
+          if (mode === "deploy" && !builtinSkillNames().includes(input.skill)) {
+            return err({
+              code: "invalid_input",
+              message: `${input.skill} is not a built-in lophn skill`,
+            });
+          }
+          return ok({
+            target: parsedTarget.value,
+            app: "lophn",
+            place: describe(parsedTarget.value, sql),
+          });
+        }
         const apps = loadApps(sql, undefined);
         const foundApp = apps.ok
           ? apps.value.find((one) => one.slug === input.app)
@@ -1361,6 +1582,59 @@ export function createSkillDeployHandlers(
       }
     }
 
+    // 다른 컴퓨터 앱의 skill 사본(읽기 전용 캐시)을 받은 최신으로 맞춘다. harness 자리도 이 캐시를 읽는다.
+    const cacheFetched = async () => {
+      if (machineId === undefined || fetchedRemoteSkills === undefined) return;
+      if (deps.remoteSkills?.() !== undefined) {
+        await deps.remoteSkills()!.cacheApp({
+          machine: machineId,
+          machineName,
+          app: app as Id<"app">,
+          skills: fetchedRemoteSkills,
+        });
+      } else if (deps.dataRoot !== undefined) {
+        await writeRemoteAppSkillCache(deps.dataRoot, {
+          machine: machineId,
+          machineName,
+          app: app as Id<"app">,
+          skills: fetchedRemoteSkills,
+          now: deps.now?.() ?? new Date().toISOString(),
+        });
+      }
+    };
+
+    if (target.layer === "harness") {
+      const wantedRecord: HarnessDeployment = {
+        source:
+          app === "lophn"
+            ? { kind: "lophn", skill: input.skill }
+            : {
+                kind: "app",
+                app: app as never,
+                skill: input.skill,
+                ...(machineId === undefined ? {} : { machine: machineId }),
+              },
+        harness: target.harness,
+        scope: target.scope,
+        account: target.account,
+      };
+      const records = deps.deployments.readHarness();
+      const holds = records.some((one) =>
+        sameHarnessDeployment(one, wantedRecord),
+      );
+      if (mode === "deploy") await cacheFetched();
+      if (mode === "deploy" ? holds : !holds) return ok({ changed: false });
+      const saved = deps.deployments.writeHarness(
+        mode === "deploy"
+          ? [...records, wantedRecord]
+          : records.filter((one) => !sameHarnessDeployment(one, wantedRecord)),
+      );
+      if (!saved.ok) return saved;
+      if (mode === "undeploy" && machineId !== undefined) {
+        await deps.remoteSkills?.()?.prune();
+      }
+      return ok({ changed: true });
+    }
     const current = await deps.deployments.read(target);
     if (!current.ok) return current;
     const wanted: SkillDeployment = {
@@ -1371,28 +1645,7 @@ export function createSkillDeployHandlers(
     const has = current.value.some((one) => sameDeployment(one, wanted));
     if (mode === "deploy" ? has : !has) {
       // 이미 배포돼 있어도 원격 skill 캐시는 최신으로 맞춘다.
-      if (
-        mode === "deploy" &&
-        machineId !== undefined &&
-        fetchedRemoteSkills !== undefined
-      ) {
-        if (deps.remoteSkills?.() !== undefined) {
-          await deps.remoteSkills()!.cacheApp({
-            machine: machineId,
-            machineName,
-            app: app as Id<"app">,
-            skills: fetchedRemoteSkills,
-          });
-        } else if (deps.dataRoot !== undefined) {
-          await writeRemoteAppSkillCache(deps.dataRoot, {
-            machine: machineId,
-            machineName,
-            app: app as Id<"app">,
-            skills: fetchedRemoteSkills,
-            now: deps.now?.() ?? new Date().toISOString(),
-          });
-        }
-      }
+      if (mode === "deploy") await cacheFetched();
       return ok({ changed: false });
     }
     const written = await deps.deployments.write(
@@ -1403,26 +1656,8 @@ export function createSkillDeployHandlers(
     );
     if (!written.ok) return written;
     if (machineId !== undefined) {
-      if (mode === "deploy" && fetchedRemoteSkills !== undefined) {
-        if (deps.remoteSkills?.() !== undefined) {
-          await deps.remoteSkills()!.cacheApp({
-            machine: machineId,
-            machineName,
-            app: app as Id<"app">,
-            skills: fetchedRemoteSkills,
-          });
-        } else if (deps.dataRoot !== undefined) {
-          await writeRemoteAppSkillCache(deps.dataRoot, {
-            machine: machineId,
-            machineName,
-            app: app as Id<"app">,
-            skills: fetchedRemoteSkills,
-            now: deps.now?.() ?? new Date().toISOString(),
-          });
-        }
-      } else if (mode === "undeploy") {
-        await deps.remoteSkills?.()?.prune();
-      }
+      if (mode === "deploy") await cacheFetched();
+      else await deps.remoteSkills?.()?.prune();
     }
     return ok({ changed: true });
   }
@@ -1494,4 +1729,65 @@ export function createSkillDeployHandlers(
       },
     ],
   ];
+}
+
+// `harness sync-skills`가 core에서 읽는 두 가지다(route는 `protocol/coding-agent/coding-agents.ts`). 내장 skill의 글은 lophn agent의 `skill.read`가 읽는 같은 폴더에서 오고,
+// 사본을 둘 자리(project 폴더·worktree, 계정 폴더, 앱 상태)는 ledger에서 온다.
+export function createCodingSkillReads(deps: {
+  ledgerPath: string;
+  dataRoot: string;
+  builtinRoot: string;
+  files: BuiltinSkillFiles;
+}) {
+  return {
+    async builtin(
+      raw: unknown,
+    ): Promise<Result<Output<typeof codingAgentsBuiltinSkills>>> {
+      const parsed = codingAgentsBuiltinSkills.input.safeParse(raw);
+      if (!parsed.success) {
+        return err({ code: "invalid_input", message: "invalid input" });
+      }
+      const found = await readBuiltinSkills(
+        deps.files,
+        deps.builtinRoot,
+        parsed.data.names,
+      );
+      return ok({
+        skills: found.map((skill) => ({ ...skill, release: "built-in" })),
+      });
+    },
+    places(): Result<Output<typeof codingAgentsSkillPlaces>> {
+      return ledgerSnapshot(deps.ledgerPath, ({ sql }) => {
+        const projects = projectIds(sql)
+          .filter((id) => projectStatusOf(sql, id) === "active")
+          .map((id) => {
+            const worktrees = loadProjectWorktrees(sql, id);
+            return {
+              id,
+              folders: [
+                ...projectFolderPaths(sql, id),
+                ...(worktrees.ok
+                  ? worktrees.value
+                      .filter((row) => row.status === "ready")
+                      .map((row) => row.path)
+                  : []),
+              ],
+            };
+          });
+        const apps = loadApps(sql, undefined);
+        return {
+          projects,
+          accounts: listHarnessAccounts(sql).map((account) => ({
+            id: account.id,
+            harness: account.harness,
+            folder: accountFolder(deps.dataRoot, account.harness, account.id),
+          })),
+          apps: (apps.ok ? apps.value : []).map((one) => ({
+            id: one.id,
+            archived: appStatusOf(sql, one.id) === "archived",
+          })),
+        };
+      });
+    },
+  };
 }

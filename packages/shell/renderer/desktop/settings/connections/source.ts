@@ -6,7 +6,7 @@ import type {
   HarnessSettingsView,
 } from "../../../../../protocol/coding-agent/coding-agents.ts";
 import type { HarnessId as HarnessName } from "../../../../../protocol/coding-agent/harness-id.ts";
-import type { SkillDeployment } from "../../../../../protocol/lophn-agent/skill-settings.ts";
+import type { HarnessDeployment } from "../../../../../protocol/lophn-agent/skill-settings.ts";
 import type { DeployableList } from "../../../workspace/agents/views.ts";
 import type { EventClient } from "../../connection/events/client.ts";
 import type { RemovedAccount } from "../providers/settings-source.ts";
@@ -66,7 +66,7 @@ export type HarnessSignInTarget =
     }
   | { readonly account: string };
 
-/** 배포한 앱 skill 목록(설정 `coding-agent.deployed_skills`)은 화면이 `settings/list`를 useCoreRead로 읽는다. */
+/** 배포 기록(설정 `coding-agent.deployed_skills`)은 화면이 `settings/list`를 useCoreRead로 읽는다. */
 export interface CodingConnectionsSource {
   /** 저장한 감지 결과. 화면이 열릴 때·다시 들어올 때 부른다. 다시 감지하지 않는다. */
   harnesses(): Promise<SourceResult<readonly HarnessSettingsView[]>>;
@@ -80,6 +80,10 @@ export interface CodingConnectionsSource {
   uninstallHooks(harness: HarnessName): Promise<SourceResult<HarnessHookView>>;
   /** 배포할 수 있는 앱 skill 전부. */
   deployable(): Promise<SourceResult<DeployableList>>;
+  /** 배포할 수 있는 lophn 내장 skill 전부(이름과 설명). */
+  lophnSkills(): Promise<
+    SourceResult<readonly { skill: string; description: string }[]>
+  >;
   /** 그 harness의 새 session이 쓸 계정을 바꾼다. null이면 사람의 기본 로그인이다. 이미 열린 session은 그대로다. */
   useAccount(
     harness: HarnessAccountHarness,
@@ -106,6 +110,6 @@ export interface CodingConnectionsSource {
     target: HarnessSignInTarget,
     progress: HarnessSignInProgress,
   ): Promise<HarnessSignInResult>;
-  /** 배포 목록을 통째로 바꾼다. 사본은 shell main이 설정 변경(`StateChanged`의 `settings`)을 듣고 다음 sync에서 맞춘다. */
-  setDeployed(next: readonly SkillDeployment[]): Promise<SourceResult<null>>;
+  /** 배포 기록을 통째로 바꾼다. 사본은 core가 설정 변경(`StateChanged`의 `settings`)을 듣고 다음 sync에서 맞춘다. */
+  setDeployed(next: readonly HarnessDeployment[]): Promise<SourceResult<null>>;
 }

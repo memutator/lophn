@@ -4,19 +4,19 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { CODING_DEPLOYED_SKILLS_SETTING_KEY } from "../../../../protocol/lophn-agent/skill-settings.ts";
+import { ok } from "../../../../base/mod.ts";
 import type { ReleaseRecord } from "../../../../protocol/apps/mod.ts";
+import { CODING_DEPLOYED_SKILLS_SETTING_KEY } from "../../../../protocol/lophn-agent/skill-settings.ts";
 import type { Tx } from "../../../../protocol/server/mod.ts";
 import { PROJECT_LAYER } from "../../../agent-workspaces/workspace/project-layer.ts";
-import { projectsSchemaSteps } from "../../../projects/registry/schema.ts";
 import { appsSchemaSteps } from "../../../apps/registration/schema.ts";
 import { releasesSchemaSteps } from "../../../apps/releases/schema.ts";
 import { insertRelease } from "../../../apps/releases/store.ts";
-import { ok } from "../../../../base/mod.ts";
 import { SKILL_DEPLOYMENT_SETTINGS } from "../../../lophn-agent/extensions/objects.ts";
 import { createObjectGraphMain } from "../../../object-graph/main.ts";
 import { OBJECTS_CHANGED_TOPIC } from "../../../object-graph/ports.ts";
 import { createObjectRegistry } from "../../../object-graph/registry.ts";
+import { projectsSchemaSteps } from "../../../projects/registry/schema.ts";
 import { appsDeleteWiring } from "./apps-delete.ts";
 import {
   createSkillDeployHandlers,
@@ -178,6 +178,13 @@ async function withRoot(
 }
 
 const guide = { app: APP, skill: "guide" };
+// coding agent(harness)에게 배포한 기록은 `{source, harness, scope, account}`다.
+const harnessGuide = {
+  source: { kind: "app", app: APP, skill: "guide" },
+  harness: "claude",
+  scope: "user",
+  account: "all",
+};
 
 // 권한 경계다. 앱 skill이 전역, workspace, agent 어느 층에 배포돼도 그 session은 앱에 닿고(호출이 묻지 않는다), 배포가 없거나 skill이 public이 아니면 닿지 않는다.
 test("앱에 닿는지는 세 층의 배포와 active release의 public skill로 정해진다", async () => {
@@ -359,12 +366,12 @@ test("배포 명령은 묻지 않는 자격이 아니면 사람의 허락이 있
     const APP_SESSION = "ses_01hzzzzzzzzzzzzzzzzzzzzzza";
     global.value = [];
     global.keys = [];
-    assert.ok((await deploy(person, input("harness"))).ok);
+    assert.ok((await deploy(person, input("harness:claude"))).ok);
     assert.deepStrictEqual(global.keys, [CODING_DEPLOYED_SKILLS_SETTING_KEY]);
     const askedBefore = asked.length;
     for (const session of [APP_SESSION, HOME_SESSION, PROJECT_SESSION]) {
       global.harness = [];
-      const unaskable = await deploy(asAgent(session), input("harness"));
+      const unaskable = await deploy(asAgent(session), input("harness:claude"));
       assert.ok(!unaskable.ok && unaskable.error.code === "forbidden");
       assert.deepStrictEqual(global.harness, []);
     }
@@ -374,7 +381,9 @@ test("배포 명령은 묻지 않는 자격이 아니면 사람의 허락이 있
       answer = "rejected";
       const refused = await deploy(
         asAgent(session),
-        input("harness", { tool_call: "tcl_01hzzzzzzzzzzzzzzzzzzzzzza" }),
+        input("harness:claude", {
+          tool_call: "tcl_01hzzzzzzzzzzzzzzzzzzzzzza",
+        }),
       );
       assert.ok(!refused.ok && refused.error.code === "forbidden");
       assert.deepStrictEqual(global.harness, []);
@@ -383,14 +392,40 @@ test("배포 명령은 묻지 않는 자격이 아니면 사람의 허락이 있
         (
           await deploy(
             asAgent(session),
-            input("harness", { tool_call: "tcl_01hzzzzzzzzzzzzzzzzzzzzzza" }),
+            input("harness:claude", {
+              tool_call: "tcl_01hzzzzzzzzzzzzzzzzzzzzzza",
+            }),
           )
         ).ok,
       );
-      assert.deepStrictEqual(global.harness, [guide]);
+      assert.deepStrictEqual(global.harness, [harnessGuide]);
     }
     assert.equal(asked.length, askedBefore + 4);
     global.value = [];
+    global.harness = [];
+
+    // lophn 내장 skill은 coding agent에게만 간다. 모르는 harness는 기록이 되지 않는다.
+    const lophnTeam = { app: "lophn", skill: "lophn-team" };
+    assert.ok(
+      (
+        await deploy(person, {
+          ...lophnTeam,
+          to: "harness:claude@user#default",
+        })
+      ).ok,
+    );
+    assert.deepStrictEqual(global.harness, [
+      {
+        source: { kind: "lophn", skill: "lophn-team" },
+        harness: "claude",
+        scope: "user",
+        account: "default",
+      },
+    ]);
+    const elsewhere = await deploy(person, { ...lophnTeam, to: "global" });
+    assert.ok(!elsewhere.ok && elsewhere.error.code === "invalid_input");
+    const unknown = await deploy(person, input("harness:nope"));
+    assert.ok(!unknown.ok && unknown.error.code === "invalid_input");
     global.harness = [];
 
     // 모든 workspace에 `lophn`이 있다: 사람이 workspace 없이 주면 후보를 알리며 거절하고, agent session이 주면 자기 workspace의 lophn이다.
@@ -439,7 +474,16 @@ test("always 배포는 그 workspace 층에만 쓰고, 앱을 지우면 모든 �
     // 모든 자리에 이 앱과 다른 앱(OTHER)의 기록을 둔다.
     const other = { app: OTHER, skill: "guide" };
     global.value = [guide, other];
-    global.harness = [guide, other];
+    const harnessOther = {
+      ...harnessGuide,
+      source: { kind: "app", app: OTHER, skill: "guide" },
+    };
+    // lophn 내장 skill의 기록은 어느 앱도 가리키지 않아 앱을 지워도 남는다.
+    const harnessLophn = {
+      ...harnessGuide,
+      source: { kind: "lophn", skill: "lophn-team" },
+    };
+    global.harness = [harnessGuide, harnessOther, harnessLophn];
     await writeFile(
       workspaceFile,
       JSON.stringify({
@@ -516,7 +560,7 @@ test("always 배포는 그 workspace 층에만 쓰고, 앱을 지우면 모든 �
     );
     assert.ok(deleted.ok);
     assert.deepStrictEqual(global.value, [other]);
-    assert.deepStrictEqual(global.harness, [other]);
+    assert.deepStrictEqual(global.harness, [harnessOther, harnessLophn]);
     assert.deepStrictEqual(await deployed(), [other]);
     const agent = await agentFileText();
     assert.doesNotMatch(agent, new RegExp(APP));
@@ -531,7 +575,7 @@ test("앱의 skill을 받는 자리는 모든 층에서 한 목록으로 나오�
   await withRoot(async ({ root, global, deployments }) => {
     const gone = { app: APP, skill: "internal" };
     global.value = [guide, gone];
-    global.harness = [guide];
+    global.harness = [harnessGuide];
     await mkdir(join(PROJECT_LAYER.extensionsFile(root, PROJECT), ".."), {
       recursive: true,
     });

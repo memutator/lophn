@@ -114,7 +114,7 @@ files:
 
   - path: packages/coding-agent/local/harness-run_test.ts
     covers: [harness-sync-skills:synced]
-    note: "harness extension이 꺼지면 lophn-agent skill 사본만 지우고 사람 폴더는 둔다. 설정 file 쓰기는 symlink를 따라가 target을 바꾸고 mode를 지킨다"
+    note: "사본은 hook이 놓인 harness의 폴더에만 두고 배포를 거두면 표시 있는 사본만 지워 사람의 같은 이름 폴더는 남는다. 저장한 목록이 없는 새 settings와 앱을 모르는 새 ledger에서는 사본을 지우지 않고 보관한 앱의 사본만 거둔다. project scope와 계정 기록은 그 폴더에만 쓴다. 설정 file 쓰기는 symlink를 따라가 target을 바꾸고 mode를 지킨다"
 
   - path: packages/protocol/shell/keybindings_test.ts
     covers: [key-press:command-run, key-press:passed-on, key-overrides-main:applied, key-overrides-restore:restored]

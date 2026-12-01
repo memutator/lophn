@@ -2,16 +2,23 @@
 // core를 부르지 않는 local 명령이라 token이 없어도 돈다(Settings와 shell main이 exec로 부른다).
 import { err, ok } from "../../base/mod.ts";
 import { appSkills } from "../../protocol/apps/declaration/read.ts";
-import { settingsList } from "../../protocol/config/mod.ts";
-import type { HarnessId } from "../../protocol/coding-agent/harness-id.ts";
+import {
+  codingAgentsBuiltinSkills,
+  codingAgentsSkillPlaces,
+} from "../../protocol/coding-agent/coding-agents.ts";
 import {
   type HarnessAccountHarness,
   harnessAccountSync,
 } from "../../protocol/coding-agent/harness-accounts.ts";
+import type { HarnessId } from "../../protocol/coding-agent/harness-id.ts";
+import { settingsList } from "../../protocol/config/mod.ts";
 import {
   CODING_DEPLOYED_SKILLS_SETTING_KEY,
-  deployedSkillsSchema,
+  harnessDeployedSkillsSchema,
+  INITIAL_HARNESS_SKILLS,
 } from "../../protocol/lophn-agent/skill-settings.ts";
+import type { SharedSkill } from "../harnesses/mod.ts";
+import { LOPHN_AGENT_SKILL } from "../skills/lophn-agent.ts";
 import {
   harnessDetectInputSchema,
   harnessInstallInputSchema,
@@ -127,11 +134,11 @@ export const HARNESS_COMMANDS: readonly LocalCommand[] = [
   },
   {
     name: "harness.sync_skills",
-    summary: "Copy the app skills deployed to coding agents into harnesses",
+    summary: "Copy the skills deployed to coding agents into harnesses",
     description:
-      "Reads the app skills deployed to coding agents (lophn skill deploy --to harness) and copies those public skills into the skill folder of every harness whose lophn hook is installed. " +
-      "Also copies the lophn-agent skill (how a harness agent replies to calls) into every harness skill folder, hook or not. " +
-      "Only folders lophn wrote (they hold a .lophn-shared file) are overwritten or removed; a folder of yours with the same name is skipped. Needs lophn running.",
+      "Reads the skills deployed to coding agents (lophn skill deploy --to harness:<id>) and copies each into the skill folder of its harness: the person's home (user scope), the project folders and lophn worktrees (project scope), and the lophn account folders of Claude Code (account). " +
+      "Only harnesses whose lophn hook is installed receive copies; the lophn-agent-protocol and lophn-team skills are deployed to every harness when its hook is first placed. " +
+      "Only folders lophn wrote (they hold a .lophn-shared file) are overwritten or removed; a folder of yours with the same name is skipped. With no deployment list saved yet nothing is removed. Needs lophn running.",
     input: harnessDetectInputSchema,
     effect: "write",
     run: async (input, ctx) => {
@@ -152,41 +159,111 @@ export const HARNESS_COMMANDS: readonly LocalCommand[] = [
       const entry = setting.value.settings.find(
         (one) => one.key === CODING_DEPLOYED_SKILLS_SETTING_KEY,
       );
-      const parsed = deployedSkillsSchema.safeParse(
-        entry?.chosen ?? entry?.default ?? [],
-      );
-      const deployed = parsed.success ? parsed.data : [];
-      // route 입력의 상한이다(앱 id). 이 컴퓨터 앱과 다른 컴퓨터 앱(캐시)의 public skill을 함께 읽어 배포에 이름이 적힌 것만 둔다(runHarnessSyncSkills).
-      const localApps = [
+      // 저장한 목록이 없는 것(새 settings)은 비운 것이 아니다. 아무것도 쓰지도 지우지도 않는다.
+      if (entry?.chosen === undefined || entry.chosen === null) {
+        await syncAccountFolders(ctx, "ensure");
+        return ok([]);
+      }
+      const parsed = harnessDeployedSkillsSchema.safeParse(entry.chosen);
+      if (!parsed.success) {
+        return err({
+          code: "invalid_input",
+          message: `${CODING_DEPLOYED_SKILLS_SETTING_KEY} is not a valid deployment list; no skill folder was changed`,
+        });
+      }
+      const deployed = parsed.data;
+      // route 입력의 상한이다. 앱의 public skill과 내장 skill은 기록에 이름이 적힌 것만 읽는다(runHarnessSyncSkills).
+      // 이 컴퓨터 앱과 다른 컴퓨터 앱(`<data>/remote-skills/` 캐시)을 함께 읽는다.
+      const apps = [
         ...new Set(
-          deployed
-            .filter((one) => one.machine === undefined)
-            .map((one) => one.app),
+          deployed.flatMap((one) =>
+            one.source.kind === "app" && one.source.machine === undefined
+              ? [one.source.app]
+              : [],
+          ),
         ),
       ].slice(0, 64);
       const remoteSeen = new Set<string>();
       const remoteApps: { machine: string; app: string }[] = [];
       for (const one of deployed) {
-        if (one.machine === undefined) continue;
-        const k = `${one.machine}\0${one.app}`;
+        if (one.source.kind !== "app" || one.source.machine === undefined) {
+          continue;
+        }
+        const k = `${one.source.machine}\0${one.source.app}`;
         if (remoteSeen.has(k)) continue;
         remoteSeen.add(k);
-        remoteApps.push({ machine: one.machine, app: one.app });
+        remoteApps.push({ machine: one.source.machine, app: one.source.app });
       }
-      const read =
-        localApps.length === 0 && remoteApps.length === 0
+      const builtin = [
+        ...new Set(
+          deployed.flatMap((one) =>
+            one.source.kind === "lophn" ? [one.source.skill] : [],
+          ),
+        ),
+      ].slice(0, 64);
+      const appRead =
+        apps.length === 0 && remoteApps.length === 0
           ? { ok: true as const, value: { skills: [] } }
           : await core.read(appSkills, {
-              apps: localApps,
+              apps,
               ...(remoteApps.length === 0
                 ? {}
                 : { remote: remoteApps.slice(0, 64) as never }),
             });
-      if (!read.ok) return read;
+      if (!appRead.ok) return appRead;
+      const builtinRead =
+        builtin.length === 0
+          ? { ok: true as const, value: { skills: [] } }
+          : await core.read(codingAgentsBuiltinSkills, { names: builtin });
+      if (!builtinRead.ok) return builtinRead;
+      const places = await core.read(codingAgentsSkillPlaces, {});
+      if (!places.ok) return places;
+      const skills: (SharedSkill & { machine_name?: string })[] = [
+        ...appRead.value.skills.map((skill) => ({
+          source: {
+            kind: "app" as const,
+            app: skill.app,
+            skill: skill.name,
+            ...(skill.machine === undefined ? {} : { machine: skill.machine }),
+          },
+          ...(skill.machine_name === undefined
+            ? {}
+            : { machine_name: skill.machine_name }),
+          release: skill.release,
+          name: skill.name,
+          skill_md: skill.skill_md,
+          files: skill.files,
+        })),
+        ...builtinRead.value.skills.map((skill) => ({
+          source: { kind: "lophn" as const, skill: skill.name },
+          release: skill.release,
+          name: skill.name,
+          skill_md: skill.skill_md,
+          files: skill.files,
+        })),
+      ];
+      // 두 skill 폴더가 서기 전에는 옛 `lophn-agent` 글을 그 이름으로 둔다.
+      for (const name of INITIAL_HARNESS_SKILLS) {
+        if (!builtin.includes(name)) continue;
+        if (
+          skills.some((one) => one.source.kind === "lophn" && one.name === name)
+        )
+          continue;
+        skills.push({
+          ...LOPHN_AGENT_SKILL,
+          source: { kind: "lophn", skill: name },
+          name,
+          skill_md: LOPHN_AGENT_SKILL.skill_md.replace(
+            /^name: lophn-agent$/m,
+            `name: ${name}`,
+          ),
+        });
+      }
       const done = await runHarnessSyncSkills(
         {
-          skills: read.value.skills,
           deployed,
+          skills,
+          places: places.value,
           adapters: checked.data.adapters,
         },
         ctx.home,

@@ -28,18 +28,21 @@ import {
   type HarnessDetection,
   type HarnessId,
 } from "../../protocol/coding-agent/mod.ts";
+import type {
+  HarnessDeployment,
+  HarnessSkillSource,
+} from "../../protocol/lophn-agent/skill-settings.ts";
 import {
   detectHarnesses,
   executableOf,
-  installGlobal,
   type InstallPorts,
+  installGlobal,
   runProbe,
   type SharedSkill,
   type SkillCopyResult,
   syncSkillCopies,
   uninstallGlobal,
 } from "../harnesses/mod.ts";
-import { LOPHN_AGENT_SKILL } from "../skills/lophn-agent.ts";
 import type { LocalContext } from "./types.ts";
 
 export function runHarnessDetect(
@@ -141,7 +144,18 @@ const nodePorts: InstallPorts = {
   },
 };
 
-type InstallView = { skill: string; hook: string; files: string[] };
+// `skills`는 등록이 정한 skill 폴더다: user는 사람 home 기준 절대 경로, project는 project 폴더 기준 상대 경로, account_home은 계정 폴더를 주는 env 이름이다.
+// 어느 project·계정에 실제로 사본이 있는지는 `sync-skills`가 낸다.
+type InstallView = {
+  skill: string;
+  hook: string;
+  files: string[];
+  skills?: {
+    user: string;
+    project: string | null;
+    account_home: string | null;
+  };
+};
 
 // harness의 전역 위치에 hook 설정을 놓고 지운 skill의 옛 사본을 지운다. `dry_run`이면 쓰지도 지우지도 않고 할 일이 있는지만 본다.
 export async function runHarnessInstall(
@@ -184,8 +198,15 @@ export async function runHarnessStatus(
           home,
           now,
         );
+        const skills = adapterOf(harness, input.adapters)?.skills;
         return done.ok
-          ? { harness, ...done.value }
+          ? {
+              harness,
+              ...done.value,
+              ...(skills === null || skills === undefined
+                ? {}
+                : { skills: { ...skills, user: pathJoin(home, skills.user) } }),
+            }
           : { harness, skill: "failed", hook: "failed", files: [] };
       },
     ),
@@ -207,40 +228,147 @@ export async function runHarnessUninstall(
   const skillDir =
     adapterOf(input.harness, input.adapters)?.skills?.user ?? null;
   if (skillDir === null) return ok(done.value);
-  const sep = home.includes("\\") || /^[A-Za-z]:[\\/]/.test(home) ? "\\" : "/";
-  const dir = `${home.replace(/[\\/]+$/, "")}${sep}${skillDir.replaceAll("/", sep)}`;
+  const dir = pathJoin(home, skillDir);
   const copies = await syncSkillCopies(nodePorts, { dir, skills: [] });
   return ok({
     hook: done.value.hook,
     files: [
       ...done.value.files,
-      ...copies.removed.map((name) => `${dir}${sep}${name}`),
+      ...copies.removed.map((name) => pathJoin(dir, name)),
     ],
   });
 }
 
-// 등록에는 25개 harness의 skill 자리가 다 있지만, 배포 기록이 서기 전에는 사본을 받던 내장 harness만 받는다.
-// plugin harness는 자기 선언이 정한다. 기록이 서면 이 줄은 기록으로 바뀐다.
-const COPY_RECEIVERS: ReadonlySet<string> = new Set([
-  "claude",
-  "codex",
-  "opencode",
-  "pi",
-]);
+// lophn 계정 폴더가 있는 harness다. 등록의 `skills.account_home`이 있는 harness만 계정 폴더 아래 `skills`를 읽는다.
+const ACCOUNT_HARNESS_OF: Readonly<Record<string, string>> = {
+  claude: "claude-code",
+  codex: "codex",
+};
 
-const receivesCopies = (id: string): boolean =>
-  COPY_RECEIVERS.has(id) || !(HARNESS_IDS as readonly string[]).includes(id);
+export type SkillPlaces = {
+  /** project마다 skill을 놓을 폴더들(등록 폴더, 준비된 lophn worktree). */
+  projects: readonly { id: string; folders: readonly string[] }[];
+  /** lophn이 가진 계정 폴더. */
+  accounts: readonly { id: string; harness: string; folder: string }[];
+  /** 이 ledger가 아는 앱. 없는 앱의 기록은 사본을 그대로 둔다. */
+  apps: readonly { id: string; archived: boolean }[];
+};
 
 export type SkillSyncRow = SkillCopyResult & {
   /** 이 폴더를 쓰는 harness들. */
   harnesses: HarnessId[];
   dir: string;
+  scope: "user" | { project: string };
+  /** 계정 폴더면 그 계정 id, 사람의 기본 폴더(와 project 폴더)면 null이다. */
+  account: string | null;
 };
 
-// hook을 놓은 harness의 skill 폴더에 배포한 앱 skill 사본을 맞춘다: `skills`는 앱의 public skill이고 `deployed`에 이름이 적힌 것만 둔다.
-// hook이 없는 harness의 폴더는 lophn이 쓴 앱 skill 사본만 지운다.
-// hook 상태를 못 읽은 폴더(`failed`)는 건드리지 않는다. 폴더를 같이 쓰는 harness는 하나라도 놓였으면 둔다.
-// lophn-agent skill은 hook과 상관없이 모든 harness skill 폴더에 늘 둔다.
+type Target = {
+  dir: string;
+  harnesses: HarnessId[];
+  scope: "user" | { project: string };
+  account: string | null;
+  // 이 폴더를 쓰는 harness마다 그 harness에 걸린 기록이다.
+  wanted: { harness: HarnessId; records: HarnessDeployment[] }[];
+};
+
+const pathJoin = (base: string, relative: string): string => {
+  const sep = /\\|^[A-Za-z]:/.test(base) ? "\\" : "/";
+  return `${base.replace(/[\\/]+$/, "")}${sep}${relative.replaceAll("/", sep)}`;
+};
+
+// 기록 하나가 이 harness의 이 자리에 닿는가. account는 user scope에서만 뜻이 있다. 계정 폴더가 없는 harness(`account_home`이 없다)는 계정을 가리지 않는다.
+function reaches(
+  record: HarnessDeployment,
+  place: {
+    scope: "user" | { project: string };
+    account: string | null;
+    accounts: boolean;
+  },
+): boolean {
+  if (place.scope === "user") {
+    if (record.scope !== "user") return false;
+    if (!place.accounts) return true;
+    return place.account === null
+      ? record.account === "all" || record.account === "default"
+      : record.account === "all" || record.account === place.account;
+  }
+  return (
+    typeof record.scope === "object" &&
+    record.scope.project === place.scope.project
+  );
+}
+
+// 폴더마다 그 폴더에 닿는 기록을 모은다. 폴더를 같이 쓰는 harness는 한 폴더로 합친다.
+function targetsOf(
+  rows: readonly { harness: HarnessId; adapter: HarnessAdapter }[],
+  deployed: readonly HarnessDeployment[],
+  home: string,
+  places: SkillPlaces,
+): Target[] {
+  const byDir = new Map<string, Target>();
+  const add = (
+    harness: HarnessId,
+    adapter: HarnessAdapter,
+    dir: string,
+    scope: Target["scope"],
+    account: string | null,
+  ) => {
+    const records = deployed.filter(
+      (one) =>
+        one.harness === harness &&
+        reaches(one, {
+          scope,
+          account,
+          accounts: adapter.skills!.account_home !== null,
+        }),
+    );
+    const found = byDir.get(dir) ?? {
+      dir,
+      harnesses: [],
+      scope,
+      account,
+      wanted: [],
+    };
+    found.harnesses.push(harness);
+    found.wanted.push({ harness, records });
+    byDir.set(dir, found);
+  };
+  for (const { harness, adapter } of rows) {
+    const skills = adapter.skills;
+    if (skills === null) continue;
+    add(harness, adapter, pathJoin(home, skills.user), "user", null);
+    const accountHarness = ACCOUNT_HARNESS_OF[harness];
+    if (skills.account_home !== null && accountHarness !== undefined) {
+      for (const account of places.accounts) {
+        if (account.harness !== accountHarness) continue;
+        add(
+          harness,
+          adapter,
+          pathJoin(account.folder, "skills"),
+          "user",
+          account.id,
+        );
+      }
+    }
+    if (skills.project !== null) {
+      for (const project of places.projects) {
+        for (const folder of project.folders) {
+          add(
+            harness,
+            adapter,
+            pathJoin(folder, skills.project),
+            { project: project.id },
+            null,
+          );
+        }
+      }
+    }
+  }
+  return [...byDir.values()];
+}
+
+// 다른 컴퓨터 앱의 skill 사본에는 `--on`을 쓰라는 안내를 붙인다.
 function withRemoteNote(
   skillMd: string,
   machine: string,
@@ -260,21 +388,23 @@ function withRemoteNote(
     .replace(/^\n+/, "")}`;
 }
 
+// 배포 기록(`deployed`)대로 harness의 skill 폴더(사람 home, project 폴더, lophn 계정 폴더)에 사본을 맞춘다. 기록은 harness마다 어느 skill을
+// 어느 scope·계정에 두는지 말한다. hook을 놓은(`unchanged`) harness만 받고, hook이 없는(`missing`) harness의 폴더에서는 lophn이 쓴 사본만 지운다.
+// hook 상태를 못 읽은 harness의 폴더는 건드리지 않는다. 폴더를 같이 쓰는 harness는 하나라도 hook이 놓였으면 둔다.
+// 기록은 있으나 지금 내용을 못 읽은 skill(이 ledger가 모르는 앱, 읽지 못한 내장 skill)은 있던 사본을 그대로 둔다: 읽지 못한 것을 지운 것으로 보지 않는다.
+// 앱이 보관됐거나 skill을 더는 public으로 내놓지 않으면 기록은 두고 사본은 거둔다.
 export async function runHarnessSyncSkills(
   input: {
-    // `app`은 앱 id다. 다른 컴퓨터 앱이면 `machine`이 있다.
-    skills: (SharedSkill & {
-      app: string;
-      machine?: string;
-      machine_name?: string;
-    })[];
-    deployed: readonly { app: string; skill: string; machine?: string }[];
+    deployed: readonly HarnessDeployment[];
+    // 읽어 온 skill 내용이다. 앱 skill은 앱 id와 이름, 내장 skill은 이름이 열쇠다.
+    // 다른 컴퓨터 앱의 skill(`source.machine`)은 `machine_name`(그 컴퓨터의 이름)을 안내에 쓴다.
+    skills: readonly (SharedSkill & { machine_name?: string })[];
+    places: SkillPlaces;
     adapters?: readonly HarnessAdapter[];
   },
   home: string,
   now: string,
 ): Promise<Result<SkillSyncRow[], LophnError>> {
-  const sep = home.includes("\\") || /^[A-Za-z]:[\\/]/.test(home) ? "\\" : "/";
   const root = home.replace(/[\\/]+$/, "");
   const status = await runHarnessStatus(
     { adapters: input.adapters },
@@ -282,55 +412,73 @@ export async function runHarnessSyncSkills(
     now,
   );
   if (!status.ok) return status;
-  const byDir = new Map<string, { id: HarnessId; hook: string }[]>();
-  for (const row of status.value) {
-    if (!receivesCopies(row.harness)) continue;
-    const skillDir =
-      adapterOf(row.harness, input.adapters)?.skills?.user ?? null;
-    if (skillDir === null) continue;
-    byDir.set(skillDir, [
-      ...(byDir.get(skillDir) ?? []),
-      { id: row.harness, hook: row.hook },
-    ]);
-  }
-  const named = new Set(
-    input.deployed.map(
-      (one) => `${one.machine ?? ""}\0${one.app}\0${one.skill}`,
-    ),
-  );
-  const wanted = input.skills
-    .filter((one) => named.has(`${one.machine ?? ""}\0${one.app}\0${one.name}`))
-    .map((one) =>
-      one.machine === undefined
-        ? one
-        : {
-            ...one,
-            skill_md: withRemoteNote(
-              one.skill_md,
-              one.machine,
-              one.machine_name,
-            ),
-          },
+  const hookOf = new Map(status.value.map((row) => [row.harness, row.hook]));
+  const rows = status.value.flatMap((row) => {
+    const adapter = adapterOf(row.harness, input.adapters);
+    return adapter === undefined || adapter.skills === null
+      ? []
+      : [{ harness: row.harness, adapter }];
+  });
+  const keyOf = (source: HarnessSkillSource): string =>
+    source.kind === "app"
+      ? `app\0${source.machine ?? ""}\0${source.app}\0${source.skill}`
+      : `lophn\0${source.skill}`;
+  const content = new Map(input.skills.map((one) => [keyOf(one.source), one]));
+  const apps = new Map(input.places.apps.map((one) => [one.id, one.archived]));
+
+  const out: SkillSyncRow[] = [];
+  let failure: string | null = null;
+  for (const target of targetsOf(rows, input.deployed, root, input.places)) {
+    const states = target.harnesses.map((id) => hookOf.get(id));
+    const live = target.wanted.filter(
+      (one) => hookOf.get(one.harness) === "unchanged",
     );
-  const rows: SkillSyncRow[] = [];
-  for (const [skillDir, harnesses] of byDir) {
-    const installed = harnesses.some((one) => one.hook === "unchanged");
-    if (!installed && !harnesses.every((one) => one.hook === "missing")) {
+    if (live.length === 0 && !states.every((state) => state === "missing")) {
       continue;
     }
-    const dir = `${root}${sep}${skillDir.replaceAll("/", sep)}`;
+    const wanted: SharedSkill[] = [];
+    const keep = new Set<string>();
+    for (const record of live.flatMap((one) => one.records)) {
+      const found = content.get(keyOf(record.source));
+      if (found !== undefined) {
+        wanted.push(
+          record.source.kind === "app" && record.source.machine !== undefined
+            ? {
+                ...found,
+                skill_md: withRemoteNote(
+                  found.skill_md,
+                  record.source.machine,
+                  found.machine_name,
+                ),
+              }
+            : found,
+        );
+      }
+      // 앱을 이 ledger가 모르거나(새 ledger) 내장 skill을 못 읽었으면 지금 내용을 모를 뿐이다. 보관한 앱, 내놓지 않는 skill은 거둔다.
+      else if (record.source.kind === "lophn" || !apps.has(record.source.app)) {
+        keep.add(record.source.skill);
+      }
+    }
     try {
       const done = await syncSkillCopies(nodePorts, {
-        dir,
-        skills: [LOPHN_AGENT_SKILL, ...(installed ? wanted : [])],
+        dir: target.dir,
+        skills: wanted,
+        keep,
       });
-      rows.push({ ...done, harnesses: harnesses.map((one) => one.id), dir });
+      if (done.written.length + done.removed.length + done.skipped.length > 0) {
+        out.push({
+          ...done,
+          harnesses: target.harnesses,
+          dir: target.dir,
+          scope: target.scope,
+          account: target.account,
+        });
+      }
     } catch {
-      return err({
-        code: "unavailable",
-        message: `cannot write the skill copies in ${dir}`,
-      });
+      failure ??= `cannot write the skill copies in ${target.dir}`;
     }
   }
-  return ok(rows);
+  return failure === null
+    ? ok(out)
+    : err({ code: "unavailable", message: failure });
 }

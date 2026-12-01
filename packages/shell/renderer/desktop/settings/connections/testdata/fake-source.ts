@@ -1,8 +1,8 @@
 // Coding agents 화면의 가짜 통로. main을 부르지 않고 부른 것을 기록한다. 배포 목록은 가짜 core의 설정에 둔다.
 // 계정 목록은 가짜 core의 `harness-accounts/list` 답이라 바꾸면 화면이 다시 읽는다.
 import { harnessAccountList } from "../../../../../../protocol/coding-agent/harness-accounts.ts";
+import type { HarnessDeployment } from "../../../../../../protocol/lophn-agent/skill-settings.ts";
 import { CODING_DEPLOYED_SKILLS_SETTING_KEY } from "../../../../../../protocol/lophn-agent/skill-settings.ts";
-import type { SkillDeployment } from "../../../../../../protocol/lophn-agent/skill-settings.ts";
 import { DEPLOYABLE } from "../../../../workspace/agents/fake-data.ts";
 import { fakeAnswer } from "../../../connection/events/fake-source.ts";
 import { type FakeCore, fakeCore } from "../../testdata/fake-core.ts";
@@ -128,7 +128,7 @@ interface FakeConnectionsOptions {
     flow: "browser" | "code" | "device";
     userCode: string | null;
   };
-  deployed?: readonly SkillDeployment[];
+  deployed?: readonly HarnessDeployment[];
   hooks?: SourceResult<readonly HarnessHookView[]>;
   harnesses?: SourceResult<readonly HarnessSettingsView[]>;
   refresh?: SourceResult<readonly HarnessSettingsView[]>;
@@ -145,7 +145,7 @@ interface FakeConnections {
     hookStatus: number;
     installed: HarnessName[];
     uninstalled: HarnessName[];
-    deployed: (readonly SkillDeployment[])[];
+    deployed: (readonly HarnessDeployment[])[];
     accounts: (readonly unknown[])[];
   };
 }
@@ -186,9 +186,25 @@ export function fakeConnections(
         : account,
     );
   core.set(CODING_DEPLOYED_SKILLS_SETTING_KEY, [
-    ...(options.deployed ??
-      DEPLOYABLE.slice(0, 1).map(({ app, skill }) => ({ app, skill }))),
-  ]);
+    ...(options.deployed ?? [
+      {
+        source: { kind: "lophn", skill: "lophn-agent-protocol" },
+        harness: "claude",
+        scope: "user",
+        account: "all",
+      },
+      {
+        source: {
+          kind: "app",
+          app: DEPLOYABLE[0]!.app,
+          skill: DEPLOYABLE[0]!.skill,
+        },
+        harness: "codex",
+        scope: "user",
+        account: "all",
+      },
+    ]),
+  ] as HarnessDeployment[]);
   let hooks =
     options.hooks?.ok === false ? [] : [...(options.hooks?.value ?? HOOKS)];
   const source: CodingConnectionsSource = {
@@ -212,6 +228,21 @@ export function fakeConnections(
     },
     deployable() {
       return Promise.resolve({ ok: true, value: DEPLOYABLE });
+    },
+    lophnSkills() {
+      return Promise.resolve({
+        ok: true,
+        value: [
+          {
+            skill: "lophn-agent-protocol",
+            description: "How a coding agent works with other lophn agents.",
+          },
+          {
+            skill: "lophn-team",
+            description: "How a coding agent works in a team of lophn agents.",
+          },
+        ],
+      });
     },
     setDeployed(next) {
       calls.deployed.push(next);

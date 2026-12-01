@@ -13,7 +13,14 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  readdir,
+  readFile,
+  rename,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import process from "node:process";
@@ -26,10 +33,12 @@ import {
 } from "../../../../protocol/acp/routes.ts";
 import type { Id } from "../../../../protocol/base/ids.ts";
 import {
+  codingAgentsBuiltinSkills,
   codingAgentsHookStatus,
   codingAgentsInstallHooks,
   codingAgentsList,
   codingAgentsRefresh,
+  codingAgentsSkillPlaces,
   codingAgentsUninstallHooks,
 } from "../../../../protocol/coding-agent/coding-agents.ts";
 import {
@@ -60,13 +69,19 @@ import {
 } from "../../../../protocol/coding-agent/terminals.ts";
 import type { BusEvent } from "../../../../protocol/events/bus.ts";
 import { a2aSessionList } from "../../../../protocol/lophn-agent/a2a.ts";
-import { CODING_DEPLOYED_SKILLS_SETTING_KEY } from "../../../../protocol/lophn-agent/skill-settings.ts";
+import {
+  CODING_DEPLOYED_SKILLS_SETTING_KEY,
+  codingDeployedSkillsSetting,
+  initialHarnessDeployments,
+  sameHarnessDeployment,
+} from "../../../../protocol/lophn-agent/skill-settings.ts";
 import {
   type AgentId,
   isCodingBuiltin,
 } from "../../../../protocol/lophn-agent/workspaces.ts";
 import type { Output } from "../../../../protocol/server/mod.ts";
 import { workflowOriginSchema } from "../../../../protocol/workflows/origin.ts";
+import { BUNDLED_SKILLS_ROOT } from "../../../agent-workspaces/skills/root.ts";
 import { codingAgentsSetting, shellSettings } from "../../../config/mod.ts";
 import { HARNESS_GUI_ADAPTERS } from "../../../harness-gui/index.ts";
 import {
@@ -118,7 +133,9 @@ import {
 import { installedLayout } from "../entry-layout.ts";
 import { redactDeep } from "./acp-build.ts";
 import { agentBrowserProfile } from "./browser-profile.ts";
+import { codingDeployedSkillsStep } from "./coding-deployed-skills-step.ts";
 import { createProductRedactor, type WiringFactory } from "./context.ts";
+import { createCodingSkillReads } from "./skill-deploy.ts";
 
 const key = (route: { resource: string; method: string }) =>
   `${route.resource}/${route.method}`;
@@ -241,6 +258,7 @@ type Setup = {
   harnesses: ReturnType<typeof createHarnessSettings>;
   installer: ReturnType<typeof createHookInstaller>;
   skillSync: ReturnType<typeof createSkillSync>;
+  seedHarnessSkills: (harness: string) => void;
   log: (message: string) => void;
 };
 
@@ -272,6 +290,7 @@ export const terminalAgentsWiring: WiringFactory = () => {
     name: "terminal-agents",
     dataSteps: [
       { id: "terminal-agents.sessions-move", run: moveSavedSessions },
+      codingDeployedSkillsStep,
     ],
     // session lifecycle, acp, 터미널 보기, extension host가 build에서 쓰므로 그보다 먼저 낸다. 다른 칸은 부를 때 읽는다.
     prepare(ctx) {
@@ -484,6 +503,21 @@ export const terminalAgentsWiring: WiringFactory = () => {
           ? normalized
           : undefined;
       };
+      // hook을 처음 놓으면 그 harness의 user scope·모든 계정에 바닥 skill과 team skill을 배포한다. 사람이 끄면 끈다(다시 놓기 전까지 다시 넣지 않는다).
+      const seedHarnessSkills = (harness: string): void => {
+        const have = ctx.settings.get(codingDeployedSkillsSetting) ?? [];
+        const add = initialHarnessDeployments(harness).filter(
+          (one) => !have.some((held) => sameHarnessDeployment(held, one)),
+        );
+        if (add.length === 0) return;
+        ctx.settingsUpdate([
+          {
+            key: CODING_DEPLOYED_SKILLS_SETTING_KEY,
+            action: "set",
+            value: [...have, ...add],
+          },
+        ]);
+      };
       const installer = createHookInstaller({
         registry,
         runCli: cli(15_000),
@@ -503,6 +537,7 @@ export const terminalAgentsWiring: WiringFactory = () => {
           join(ctx.root.path, "terminal-agents", "hooks-opt-out.json"),
         ),
         onResult: (result) => {
+          if (result.ok) seedHarnessSkills(result.harness);
           ctx.bus.publish({
             type: "HookInstallFinished",
             subject: null,
@@ -520,14 +555,41 @@ export const terminalAgentsWiring: WiringFactory = () => {
         harnesses,
         installer,
         skillSync,
+        seedHarnessSkills,
         log,
       };
     },
     build(ctx) {
       const agents = ctx.terminalAgents;
       const coding = agents.coding;
-      const { ingress, harnesses, installer, skillSync, log } = setup!;
+      const {
+        ingress,
+        harnesses,
+        installer,
+        skillSync,
+        seedHarnessSkills,
+        log,
+      } = setup!;
       const queue = ctx.hostQueue;
+      // `harness sync-skills`가 core에서 읽는 것(내장 skill 글, 사본을 둘 자리).
+      const skillReads = createCodingSkillReads({
+        ledgerPath: ctx.ledgerPath,
+        dataRoot: ctx.root.path,
+        builtinRoot: BUNDLED_SKILLS_ROOT,
+        files: {
+          list: (path) => readdir(path).catch(() => null),
+          read: async (path, maxBytes) => {
+            try {
+              const info = await stat(path);
+              return info.isFile() && info.size <= maxBytes
+                ? await readFile(path, "utf8")
+                : null;
+            } catch {
+              return null;
+            }
+          },
+        },
+      });
 
       // hook endpoint는 폴더가 정해지면 바로 선다(bridge의 shim·listen을 기다리지 않는다). listen 전에 연 터미널은 hook 없이 뜬다.
       let hooksLive = false;
@@ -775,6 +837,9 @@ export const terminalAgentsWiring: WiringFactory = () => {
                 (change) =>
                   change.name === "apps" ||
                   change.name === "remote_skills" ||
+                  change.name === "projects" ||
+                  change.name === "worktrees" ||
+                  change.name === "harness_accounts" ||
                   (change.name === "settings" &&
                     (change.id === null ||
                       change.id === CODING_DEPLOYED_SKILLS_SETTING_KEY)),
@@ -910,12 +975,12 @@ export const terminalAgentsWiring: WiringFactory = () => {
           ],
           [
             key(codingAgentsInstallHooks),
-            async (_who, input) =>
-              ok({
-                hook: await installer.install(
-                  (input as { harness: HarnessId }).harness,
-                ),
-              }),
+            async (_who, input) => {
+              const harness = (input as { harness: HarnessId }).harness;
+              const hook = await installer.install(harness);
+              if (hook.status === "installed") seedHarnessSkills(harness);
+              return ok({ hook });
+            },
           ],
           [
             key(codingAgentsUninstallHooks),
@@ -1068,6 +1133,10 @@ export const terminalAgentsWiring: WiringFactory = () => {
             .set(key(codingAgentsHookStatus), async () =>
               ok({ hooks: await installer.status() }),
             )
+            .set(key(codingAgentsBuiltinSkills), (_who, input) =>
+              skillReads.builtin(input),
+            )
+            .set(key(codingAgentsSkillPlaces), () => skillReads.places())
             .set(key(codingSessionsList), (_who, input) =>
               ok({
                 sessions: coding.list((input as { project?: string }).project),

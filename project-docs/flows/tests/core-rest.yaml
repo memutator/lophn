@@ -1477,6 +1477,14 @@ files:
       - source-control-write:unauthorized
     note: "source_control 사람 전용 쓰기 경계, 충돌 진행 중·unmerged·충돌 마커 커밋 거부, 활성 turn 중 switch 거부, pull --ff-only·force push 없음, 인증 실패 시 unauthorized + 1줄 git -C 명령"
 
+  - path: packages/core/harness-accounts/skills-folder-step_test.ts
+    covers: []
+    note: "옛 판의 계정 폴더 skills 통째 link를 진짜 폴더로 옮겨도 사람이 기본 폴더에 둔 skill이 계정에서 보이고 기본 폴더는 그대로이며, 소유 표시가 없는 폴더는 건드리지 않는다"
+
+  - path: packages/core/main/daemon/wiring/coding-deployed-skills-step_test.ts
+    covers: []
+    note: "coding-agent.deployed_skills의 옛 {app, skill} 기록이 전에 사본을 받던 harness마다 새 기록이 되고(계속 배포된다), 처음 상태 skill을 hook을 지우지 않은 harness에 넣으며 다른 설정은 그대로다"
+
   - path: packages/core/harness-accounts/layout_test.ts
     covers: [harness-account-remove:ok, harness-account-remove:forbidden, harness-account-sign-in:connected]
     note: "계정 폴더는 사람의 기본 폴더와 어느 쪽으로도 겹치지 않고, 지우기는 link를 따라 기본 폴더로 들어가지 않으며, 소유 표시가 없으면 거절하고, settings.json 3-way 병합이 계정 쪽에서 바꾼 키를 지킨다"

@@ -5,9 +5,9 @@ import {
   BUILTIN_SKILLS,
   REMOTE_SKILL_META_FILE,
   remoteSkillMetaSchema,
-  type WorkspaceKind,
   type SkillEntry as SkillRow,
   type SkillSource,
+  type WorkspaceKind,
 } from "../../../protocol/lophn-agent/mod.ts";
 
 // skill 발견, 검증, 층 합치기. 층은 내장, 공유(할당한 앱의 public skill), 전역(등록 폴더와 개인 보관소), project·app(그 workspace 폴더의 `.lophn/skills`),
@@ -596,4 +596,48 @@ function folderSkipReason(kind: "file" | "dir" | "symlink" | null): string {
     default:
       return "skill bundle folder is missing";
   }
+}
+
+// 내장 skill 폴더(`<root>/<이름>/SKILL.md`와 그 옆의 `.md` file)를 읽는다. lophn agent의 `skill.read`와 coding agent의 사본(`harness sync-skills`)이
+// 같은 원본을 쓴다. 선언한 내장 skill(`BUILTIN_SKILLS`)이 아니거나 읽을 수 없는 이름(폴더 없음, 큼, 형식 틀림)은 오류 없이 뺀다.
+export type BuiltinSkillFiles = {
+  /** 폴더의 이름들. 폴더가 아니거나 없으면 null이다. */
+  list(path: string): Promise<string[] | null>;
+  /** 상한을 넘거나 file이 아니거나 없으면 null이다. */
+  read(path: string, maxBytes: number): Promise<string | null>;
+};
+
+export type BuiltinSkillText = {
+  name: string;
+  description: string;
+  skill_md: string;
+  files: { name: string; text: string }[];
+};
+
+export async function readBuiltinSkills(
+  files: BuiltinSkillFiles,
+  root: string,
+  names: readonly string[],
+): Promise<BuiltinSkillText[]> {
+  const found: BuiltinSkillText[] = [];
+  for (const name of [...new Set(names)].sort()) {
+    if (declaredBuiltin(name) === undefined) continue;
+    const dir = joinPath(root, name);
+    const manifest = await files.read(
+      joinPath(dir, SKILL_MANIFEST),
+      SKILL_BODY_MAX_BYTES,
+    );
+    if (manifest === null) continue;
+    const description = sharedManifestDescription(name, manifest);
+    if (description === null) continue;
+    const companions: BuiltinSkillText["files"] = [];
+    for (const file of (await files.list(dir)) ?? []) {
+      if (!isSharedCompanion(file)) continue;
+      const text = await files.read(joinPath(dir, file), SKILL_BODY_MAX_BYTES);
+      if (text !== null) companions.push({ name: file, text });
+    }
+    companions.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    found.push({ name, description, skill_md: manifest, files: companions });
+  }
+  return found;
 }

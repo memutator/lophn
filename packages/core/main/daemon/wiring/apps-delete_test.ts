@@ -88,7 +88,16 @@ test("app.delete가 끝나면 그 앱의 폴더와 float 위치만 지워지고 
       { app: GONE, skill: "guide" },
       { app: KEPT, skill: "guide" },
     ];
-    settings["coding-agent.deployed_skills"] = [{ app: GONE, skill: "guide" }];
+    const coding = (source: unknown) => ({
+      source,
+      harness: "claude",
+      scope: "user",
+      account: "all",
+    });
+    settings["coding-agent.deployed_skills"] = [
+      coding({ kind: "app", app: GONE, skill: "guide" }),
+      coding({ kind: "lophn", skill: "lophn-team" }),
+    ];
     const wiring = appsDeleteWiring();
     const settingsReader = {
       get: (setting: { key: string }) => settings[setting.key],
@@ -178,7 +187,10 @@ test("app.delete가 끝나면 그 앱의 폴더와 float 위치만 지워지고 
     assert.deepStrictEqual(settings["lophn-agent.extensions.deployed_skills"], [
       { app: KEPT, skill: "guide" },
     ]);
-    assert.deepStrictEqual(settings["coding-agent.deployed_skills"], []);
+    // lophn skill의 기록은 어느 앱도 가리키지 않아 남는다.
+    assert.deepStrictEqual(settings["coding-agent.deployed_skills"], [
+      coding({ kind: "lophn", skill: "lophn-team" }),
+    ]);
     assert.deepStrictEqual(settings[appPanelFloatRectsSetting.key], {
       [KEPT]: { x: 30, y: 40, width: 320, height: 240 },
     });

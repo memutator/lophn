@@ -63,7 +63,7 @@ that target.
    - Any app with a `required` SDK, any workflow with `level: "required"`, or any
      `Breaking: yes` platform note affecting an existing asset.
    - Decide `update` immediately without asking the person.
-2. **Optional proposals (`lophn ask question`) — strictly asset-matched**:
+2. **Optional proposals (`ask`) — strictly asset-matched**:
    - Check `workspace_summary` before proposing anything. ONLY ask about
      capabilities that deliver immediate value to assets that actually exist:
      - If `active_apps === 0`, skip app, phone native, app file, widget, and
@@ -90,7 +90,7 @@ that target.
 When a note's `## Instruction diff` shows that an older platform limitation or
 workaround is now obsolete:
 
-- **Agent-owned files (your memory via `lophn agent memory`, agent-generated skills)**:
+- **Agent-owned files (your memory via `agent.memory`, agent-generated skills)**:
   edit them directly and report clearly what you removed or updated.
 - **Person-owned `LOPHN.md` (global, home, or project)**: NEVER edit it
   directly. Propose the exact lines to remove or update so the person can decide.
@@ -110,7 +110,7 @@ internal IDs unless asked):
 - Any unfinished `open_follow_ups` worth re-sending.
 - Any proposed `LOPHN.md` edits (for their approval only).
 
-Then call `lophn ask question` ONLY for the asset-matched proposals (and re-sending open
+Then call `ask` ONLY for the asset-matched proposals (and re-sending open
 follow-ups if applicable). Omit everything else.
 
 ## 6. Record decisions and hand off (`lophn update decide`)

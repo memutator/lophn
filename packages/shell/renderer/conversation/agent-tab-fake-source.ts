@@ -915,7 +915,7 @@ function askTool(
   return tool(
     4,
     41,
-    { tool: "ask.question", category: "other", title: "Ask the person" },
+    { tool: "ask", category: "other", title: "Ask the person" },
     { detail, ...over },
   );
 }

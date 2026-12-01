@@ -257,7 +257,7 @@ export interface AskedQuestion {
 /** 답을 기다리는 질문 묶음. 질문 내용을 모르면 `questions`가 null이다. */
 export interface AskedGroup {
   readonly group: string;
-  /** 이 묶음을 만든 `ask question` tool call. 답할 때 session과 함께 낸다. */
+  /** 이 묶음을 만든 `ask` tool call. 답할 때 session과 함께 낸다. */
   readonly toolCall: string;
   readonly questions: readonly AskedQuestion[] | null;
 }

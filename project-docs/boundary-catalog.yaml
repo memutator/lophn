@@ -105,7 +105,7 @@ elements:
 
           - id: agent-tools
             kind: component
-            description: agent tool(file, shell, web, `lophn`)과 그 허락 판정.
+            description: agent tool(`agent.memory` 포함)과 그 허락 판정.
 
           - id: models
             kind: component

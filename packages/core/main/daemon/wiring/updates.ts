@@ -91,7 +91,7 @@ const FLOW_NOTE_FILE = /^flow-(\d+\.\d+\.\d+)\.md$/;
 const PLATFORM_AREA_SET = new Set<string>(PLATFORM_NOTE_AREAS);
 
 const OWNERSHIP_SPLIT_NOTE =
-  "When cleaning up outdated workaround rules: edit what you own (your memory via `lophn agent memory`, generated skills) directly and report what you changed; for user-owned LOPHN.md, propose edits or removals only and do not edit it directly.";
+  "When cleaning up outdated workaround rules: edit what you own (your memory via `agent.memory`, generated skills) directly and report what you changed; for user-owned LOPHN.md, propose edits or removals only and do not edit it directly.";
 
 function hasTable(sql: Query, name: string): boolean {
   return (

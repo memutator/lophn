@@ -85,7 +85,7 @@ export const CASCADE_DELIVERY_CONTEXT: AuthenticatedContext = {
 };
 
 const MEMORY_AND_LOPHN_INSTRUCTION =
-  "Memory & guidance cleanup: Notes that point only to this target are already gone. Fix your memory notes that still mention it (they show it as deleted) with `lophn agent memory`, and update any generated skills directly, then report what you changed. For `LOPHN.md`, ONLY propose changes to the person — never edit `LOPHN.md` automatically.";
+  "Memory & guidance cleanup: Notes that point only to this target are already gone. Fix your memory notes that still mention it (they show it as deleted) with `agent.memory`, and update any generated skills directly, then report what you changed. For `LOPHN.md`, ONLY propose changes to the person — never edit `LOPHN.md` automatically.";
 
 const PHASE4_WORKFLOW_NOTE =
   "Running workflows note: Updating `workflow.yaml` or `flow.ts` does not alter already-running Phase 4 workflow instances (they keep their start-time `code_snapshot`). If any instance is `blocked`, tell the person they can continue it with `[Resume with updated code]`.";

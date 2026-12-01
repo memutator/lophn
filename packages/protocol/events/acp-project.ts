@@ -33,7 +33,7 @@ export interface AcpContext {
   seq(id: string): number | null;
   /** tool call의 종류와 칸. 아직 모르면(문서 편집은 끝나야 안다) null이고 generic으로 둔다. */
   tool(toolCall: string): AcpToolDetail | null;
-  /** 대기 중인 질문 묶음의 내용(`ask question` tool call로 찾는다). event는 내용을 싣지 않는다. */
+  /** 대기 중인 질문 묶음의 내용(`ask` tool call로 찾는다). event는 내용을 싣지 않는다. */
   questions(toolCall: string): NonNullable<AcpPending["question"]>["questions"];
   /** 메시지를 보낸 session의 agent. 모르면 null. */
   agentOf(session: string): AgentId | null;

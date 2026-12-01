@@ -23,7 +23,7 @@ import { objectGraph, objectGraphRead } from "../../../object-graph/ports.ts";
 import { createObjectRegistry } from "../../../object-graph/registry.ts";
 import { createObjectGraphTx } from "../../../object-graph/remove.ts";
 import { OBJECT_REMOVALS_SCHEMA_STEP } from "../../../object-graph/schema.ts";
-import { projectsSchemaSteps, projectsSchemaSteps } from "../../../projects/registry/schema.ts";
+import { projectsSchemaSteps } from "../../../projects/registry/schema.ts";
 import { afterCommit } from "../../../storage/ledger/mod.ts";
 import { createSql } from "../../../storage/ledger/sqlite.ts";
 import { WORKFLOW_DEFINITIONS_SCHEMA_STEP } from "../../../workflows/definitions.ts";

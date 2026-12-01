@@ -17,7 +17,7 @@ import {
   manualClock,
   seededRandom,
 } from "../../../../base/mod.ts";
-import { projectsSchemaSteps, projectsSchemaSteps } from "../../../projects/registry/schema.ts";
+import { projectsSchemaSteps } from "../../../projects/registry/schema.ts";
 import { WORKFLOW_DEFINITIONS_SCHEMA_STEP } from "../../../workflows/definitions.ts";
 import {
   createWorkflowDefinitions,

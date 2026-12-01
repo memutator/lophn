@@ -45,3 +45,11 @@ harness agent가 `lophn`을 부를 때 "어느 대화의 어느 turn인가"를 �
 ## 보고
 
 brief-template "보고" 꼴. 특히: 자리 → actor 풀기의 자리(file, 함수), 요청에 자리를 싣는 꼴, 지운 file 목록.
+
+## (lead가 더함)
+
+`sid-address` 결과:
+- 탭 표지 env는 `LOPHN_TERMINAL=<trm_>`(`session-tag.ts`의 `TERMINAL_ENV_NAME`). 탭 shell과 GUI가 띄운 CLI에 있다. 탭 process에는 `LOPHN_SESSION_ID`가 없다.
+- `harness_gui`는 ledger step `lophn-agent.sessions.in-tab`으로 `in_tab`이 되었다.
+- 문서에 남은 옛 말을 이 task가 같이 고친다(소유로 더함): `harness_gui` → `in_tab`(`coding-agent.md` 58·59·63·64·99·155·213, `terminal-agent.md`, `workflow.md`), `term:` 언급(`terminal-agent.md` 51·148·256, `attention.md` 30, `app-call.md` 224, `remote.md` 69, `phone-home-screen.md` 59).
+- 탭 shell의 `LOPHN_AGENT_CREDENTIAL_FILE`·`LOPHN_SHELL_PID`와 `token.ts`·`tui-turns.ts`·win32 막음은 sid-runtime이 둔 그대로다(이 task가 지운다).

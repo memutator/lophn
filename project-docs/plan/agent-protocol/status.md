@@ -13,4 +13,4 @@ lead만 고친다. `tools/status.py agent-protocol build`가 `tasks/*.md`에서 
 | `sid-store` | sid | 4 | 없음 | merged | sid/sid-store | a8af924ff |  |
 | `sid-runtime` | sid | 5 | sid-store | merged | sid/sid-runtime | 6dc68e1ba |  |
 | `sid-address` | sid | 6 | sid-runtime | merged | sid/sid-address | 69c892f48 |  |
-| `sid-identity` | sid | 7 | sid-address | todo |  |  |  |
+| `sid-identity` | sid | 7 | sid-address | running | sid/sid-identity |  |  |

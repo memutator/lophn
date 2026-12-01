@@ -1,5 +1,5 @@
 id: settings-outline-under-pane
-version: 0.23.252
+version: 0.23.253
 platform_note: none
 title: "Settings 구역 목차를 선택한 항목 줄 바로 아래에 표시하고 원격 General에서 로컬 Language를 숨긴다"
 modules:

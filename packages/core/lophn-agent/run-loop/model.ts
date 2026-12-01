@@ -1,3 +1,4 @@
+import type { TurnFailure } from "../../../protocol/lophn-agent/turn-failure.ts";
 import type {
   TurnMode,
   TurnRecord,
@@ -9,7 +10,7 @@ import type { SqlParams, SqlRow } from "../../../protocol/server/mod.ts";
 export const TURN_COLUMNS = `id, session, input_message, state, basis,
   started_at, limits, mode, elapsed_active_ms, elapsed_stall_ms,
   elapsed_checkpoint_at, finished_at, outcome_kind, outcome_reason, result,
-  stop_request_key, result_facts, state_seq`;
+  stop_request_key, result_facts, failure, state_seq`;
 
 export type TurnRow = {
   id: string;
@@ -29,6 +30,7 @@ export type TurnRow = {
   result: string | null;
   stop_request_key: string | null;
   result_facts: string | null;
+  failure: string | null;
   state_seq: string;
 };
 
@@ -55,6 +57,7 @@ export function turnRowOf(row: SqlRow): TurnRow {
     result: text(row["result"]),
     stop_request_key: text(row["stop_request_key"]),
     result_facts: text(row["result_facts"]),
+    failure: text(row["failure"]),
     state_seq: String(row["state_seq"]),
   };
 }
@@ -94,19 +97,8 @@ export function turnRecordOf(row: TurnRow): TurnRecord {
         } as TurnRecord["outcome"])
       : null,
     result: row.result,
-    failure_detail: failureDetailOf(row.result_facts),
+    failure:
+      row.failure === null ? null : (JSON.parse(row.failure) as TurnFailure),
     state_seq: row.state_seq,
   } as TurnRecord;
-}
-
-function failureDetailOf(facts: string | null): string | null {
-  if (facts === null) return null;
-  try {
-    const value = JSON.parse(facts) as { failure_detail?: unknown };
-    return typeof value.failure_detail === "string"
-      ? value.failure_detail
-      : null;
-  } catch {
-    return null;
-  }
 }

@@ -1,3 +1,4 @@
+import { turnFailureOutputSchema } from "../lophn-agent/turn-failure.ts";
 import { z } from "zod";
 import { permissionDenialSchema, turnRequestSchema } from "../approvals/mod.ts";
 import { eventTypeSchema } from "../base/event.ts";
@@ -115,7 +116,8 @@ const turnStarted = defineAgentEvent(
   z.strictObject({ turn, input_message: idSchema("msg") }),
 );
 
-// outcome은 turnOutcomeSchema와 같은 값이다. active_ms는 사람 기다림을 뺀 일한 시간이고 모르면 null이다.
+// outcome은 turnOutcomeSchema와 같은 값이다. active_ms는 사람 기다림을 뺀 일한 시간이고 모르면 null이다. 실패한 turn의 error.failure가
+// ledger에 확정한 원인이다(원인을 모르면 null, 원인을 싣기 전의 저장된 event에는 없다).
 const turnEnded = defineAgentEvent(
   "TurnEnded",
   z.strictObject({
@@ -124,7 +126,11 @@ const turnEnded = defineAgentEvent(
     messages: z.array(idSchema("msg")),
     active_ms: durationMsSchema.nullable(),
     error: z
-      .strictObject({ code: z.string().min(1), message: z.string() })
+      .strictObject({
+        code: z.string().min(1),
+        message: z.string(),
+        failure: turnFailureOutputSchema.nullable().optional(),
+      })
       .nullable(),
   }),
 );

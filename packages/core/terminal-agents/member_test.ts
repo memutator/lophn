@@ -1,3 +1,4 @@
+import type { TurnFailure } from "../../protocol/lophn-agent/turn-failure.ts";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -75,6 +76,7 @@ function setup() {
   };
   const answers = new Map<string, string>();
   const finished = new Map<string, MemberTurnEnd>();
+  const failures = new Map<string, TurnFailure | null>();
   const failed: string[] = [];
   const listeners = new Set<(session: string) => void>();
   let startHold: Promise<void> | null = null;
@@ -147,8 +149,9 @@ function setup() {
       if (part.kind === "text") answers.set(turn, part.text);
       return ok(undefined);
     },
-    finish: async (turn, end) => {
+    finish: async (turn, end, failure) => {
       finished.set(turn, end);
+      failures.set(turn, failure ?? null);
       return ok(undefined);
     },
     failCall: async (_session, call) => {
@@ -168,8 +171,13 @@ function setup() {
     personTurnStarted: (session) => {
       personEvents.push({ kind: "started", session });
     },
-    personTurnEnded: (session, end, error) => {
-      personEvents.push({ kind: "ended", session, end, error });
+    personTurnEnded: (session, end, failure) => {
+      personEvents.push({
+        kind: "ended",
+        session,
+        end,
+        error: failure?.message ?? null,
+      });
     },
   };
   const timers: (() => void)[] = [];
@@ -372,6 +380,7 @@ function setup() {
     emptied,
     records,
     personEvents,
+    failures,
     hold: (value: boolean) => {
       holding = value;
     },
@@ -643,7 +652,7 @@ test("a ninth call in a project waits for a free slot instead of failing back, a
   }
 });
 
-test("a failed call turn keeps the adapter's error in the ledger turn, and a tab holding open work is not closed", async () => {
+test("a failed call turn keeps the adapter's error as the ledger turn's cause, and a tab holding open work is not closed", async () => {
   for (const held of [false, true]) {
     const kit = setup();
     try {
@@ -657,7 +666,9 @@ test("a failed call turn keeps the adapter's error in the ledger turn, and a tab
         error: { code: "internal", message: "No conversation found" },
       } as AcpUpdate);
       assert.deepEqual(kit.failed, [id("cal", 1)]);
-      assert.match([...kit.answers.values()].join(), /No conversation found/);
+      const [cause] = [...kit.failures.values()];
+      assert.equal(cause?.source, "harness");
+      assert.match(cause?.message ?? "", /No conversation found/);
       assert.deepEqual(kit.closed, held ? [] : [TERMINAL]);
     } finally {
       kit.cleanup();

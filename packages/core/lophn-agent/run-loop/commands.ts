@@ -1,3 +1,7 @@
+import type {
+  SessionLastTurn,
+  TurnFailure,
+} from "../../../protocol/lophn-agent/turn-failure.ts";
 import { pinsOf, pinsText } from "../session/credential-pin.ts";
 import { createHash } from "node:crypto";
 import { canonicalize, err, ok, type Result } from "../../../base/mod.ts";
@@ -119,6 +123,7 @@ export function abandonTurnCall(
   turn: Pick<TurnRow, "session" | "input_message">,
   outcome: { kind: string; reason: string },
   notify: boolean,
+  failure: TurnFailure | null = null,
 ): Result<void> {
   if (calls === undefined || outcome.kind === "completed") return ok(undefined);
   // 답(reply)도 call id를 싣는다. call 입력만 reply 칸이 있다.
@@ -136,24 +141,30 @@ export function abandonTurnCall(
           ? "failed"
           : "stopped",
     notify,
+    failure: outcome.kind === "failed" ? failure : null,
   });
 }
 
-// 끝내는 쓰기 하나. 정상 종료·멈춤이 같은 길로 끝난다.
+// 끝내는 쓰기 하나. 정상 종료·멈춤이 같은 길로 끝난다. 실패의 원인과 session 기록의 마지막 종료 결과도 같은 쓰기에서 확정한다.
 export function finishRow(
   tx: Tx,
-  row: Pick<TurnRow, "id" | "state_seq">,
+  row: Pick<TurnRow, "id" | "session" | "state_seq">,
   outcome: { kind: string; reason: string },
   result: string,
   facts: string | null,
   stopKey: string | null,
+  failure: TurnFailure | null = null,
 ): Result<{ seq: string; finished_at: string }> {
   const finishedAt = tx.now();
   const seq = Math.max(ledgerHead(tx), Number(row.state_seq));
+  const cause =
+    outcome.kind === "failed" && failure !== null
+      ? JSON.stringify(failure)
+      : null;
   tx.sql.run(
     `update turns set state = 'finished', finished_at = ?, outcome_kind = ?,
        outcome_reason = ?, result = ?, result_facts = ?, stop_request_key = ?,
-       state_seq = ?
+       failure = ?, state_seq = ?
      where id = ?`,
     [
       finishedAt,
@@ -162,11 +173,30 @@ export function finishRow(
       result,
       facts,
       stopKey,
+      cause,
       seq,
       row.id,
     ],
   );
+  writeLastTurn(tx, row.session, {
+    turn: row.id as Id<"trn">,
+    outcome: outcome.kind as SessionLastTurn["outcome"],
+    at: finishedAt,
+    failure: cause === null ? null : failure,
+  });
   return ok({ seq: String(seq), finished_at: finishedAt });
+}
+
+// session 기록의 마지막 종료 결과. ledger turn이 끝날 때와 사람이 탭에서 친 turn이 끝날 때(`RecordTurnEnd`) 쓴다.
+export function writeLastTurn(
+  tx: Tx,
+  session: string,
+  last: SessionLastTurn,
+): void {
+  tx.sql.run("update sessions set last_turn = ? where id = ?", [
+    JSON.stringify(last),
+    session,
+  ]);
 }
 
 export function createTurnCommands(deps: TurnCommandDeps = {}): {
@@ -439,20 +469,27 @@ export function createTurnCommands(deps: TurnCommandDeps = {}): {
         if (outcome.kind === "interrupted") {
           return reject("invalid_input", "interrupts go through StopTurn");
         }
+        const failure = input.failure ?? null;
         const done = finishRow(
           tx,
           row,
           outcome,
           input.result,
-          input.failure_detail === undefined
-            ? null
-            : JSON.stringify({ failure_detail: input.failure_detail }),
           null,
+          null,
+          failure,
         );
         if (!done.ok) return done;
-        const abandoned = abandonTurnCall(tx, deps.calls, row, outcome, true);
+        const abandoned = abandonTurnCall(
+          tx,
+          deps.calls,
+          row,
+          outcome,
+          true,
+          failure,
+        );
         if (!abandoned.ok) return abandoned;
-        publishTurnEnded(tx, deps.publish, row, outcome);
+        publishTurnEnded(tx, deps.publish, row, outcome, failure);
         if (input.result_size !== undefined) {
           const registered = registerPreparedBlob(tx, ctx, {
             owner_kind: "turn",

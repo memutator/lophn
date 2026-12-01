@@ -1,3 +1,4 @@
+import { turnFailureSchema } from "../lophn-agent/turn-failure.ts";
 import { z } from "zod";
 import {
   acpApprovalSubjectSchema,
@@ -215,8 +216,13 @@ export const acpChildUpdateSchema = z.discriminatedUnion("type", [
     at: atSchema,
     outcome: z.enum(["completed", "stopped", "failed"]),
     active_ms: ms.nullable(),
+    // 실패한 turn의 오류. `failure`는 확정한 원인이다(`turn-failure.ts`). harness가 원인을 알면 싣는다.
     error: z
-      .strictObject({ code: z.string().min(1), message: z.string() })
+      .strictObject({
+        code: z.string().min(1),
+        message: z.string(),
+        failure: turnFailureSchema.optional(),
+      })
       .nullable(),
     messages: z.array(z.strictObject({ message: id, seq })),
     seq,

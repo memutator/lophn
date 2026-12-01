@@ -27,8 +27,8 @@ test("harness-ids step은 member 행의 harness_session을 사슬 첫 고리로 
   const mine = steps.findIndex(
     (step) => step.id === AGENT_SESSION_SCHEMA_STEP_ID,
   );
-  // 그 뒤에 칸 이름을 바꾸는 `in-tab` step 하나가 더 붙는다.
-  assert.equal(mine, steps.length - 2);
+  // 그 뒤에 `in-tab`(칸 이름 바꾸기)과 `turns.failure`(turn 원인, session 마지막 결과) step이 붙는다.
+  assert.equal(mine, steps.length - 3);
   const root = await mkdtemp(join(tmpdir(), "harness-ids-"));
   const path = join(root, "ledger.db");
   const clock = manualClock(Date.UTC(2026, 0, 1));

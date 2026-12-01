@@ -202,6 +202,7 @@ function entryOf(item: AcpItem): ThreadEntry | null {
             turn: item.turn,
             code: notice.code,
             message: notice.message,
+            failure: notice.failure,
             evidence: notice.evidence,
           }
         : {

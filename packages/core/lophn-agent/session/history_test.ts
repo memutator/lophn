@@ -46,6 +46,7 @@ function stub(
             finished_at: "2026-01-01T00:00:01.000Z",
             outcome: { kind: "completed", reason: "answer_completed" },
             result: "b".repeat(64),
+            failure: null,
             state_seq: "1",
           })),
           ...common,

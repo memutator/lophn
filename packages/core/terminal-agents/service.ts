@@ -2,6 +2,7 @@
 // 저장한 session, resume으로 연 터미널의 hold. 터미널(`Terminals`)의 foreground·출력·사람 입력·runtime을 듣고, 바뀐 agent를
 // `Terminals.patch`로 runtime에 실어 `TerminalRuntimeChanged`가 가게 한다. socket·per-run 폴더·CLI는 wiring이 끼운다.
 
+import { failureOfHarness } from "../../protocol/lophn-agent/turn-failure.ts";
 import { type Clock, err, ok, type Result } from "../../base/mod.ts";
 import type {
   AcpTabHandlers,
@@ -302,6 +303,25 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
         ...info,
         title: agent?.name ?? agent?.title ?? info.title,
       });
+      // TUI에서 끝난 turn은 그 기록의 마지막 종료 결과다. GUI handle이 있는 탭은 handle이 알린다(`member.ts`).
+      const record = records.recordOf(info.terminal_ref);
+      if (
+        info.kind === "waiting" ||
+        record === null ||
+        gui.current(info.terminal_ref) !== null
+      ) {
+        return;
+      }
+      const failed = info.kind === "failed";
+      void deps
+        .members?.()
+        ?.noteTurnEnd?.(
+          record,
+          failed ? "failed" : "completed",
+          failed
+            ? failureOfHarness({ code: "turn_failed", message: "" })
+            : null,
+        );
     },
     dismiss: (ref) => void deps.attention().dismiss(ref),
     identified: deps.identified,

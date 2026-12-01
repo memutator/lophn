@@ -973,6 +973,10 @@ files:
     covers: [harness-background-turn:completed, harness-background-turn:configuration-unavailable, harness-background-turn:stopped-by-core, harness-background-turn:target-unavailable]
     note: "background harness 실행기 단위 테스트. turn 중 표시와 풀기, text·harness_tool ledger 기록, cli_session 바인딩, passive catalog warming, idle linger 닫기, 승인·질문 자동 거절, deny 미지원 adapter 거절, hold 건너뛰기·유휴 evict, 사람 Stop과 core 종료 정리를 본다"
 
+  - path: packages/core/agent-sessions/activity_test.ts
+    covers: [place-agent:person]
+    note: "session 활동은 출처 순서(ACP handle, TUI tracker)로 하나를 읽고, 거둔 보고와 끝난 turn은 남지 않으며(끝난 turn의 자리는 사람이다), subagent tool 줄과 같은 id의 task는 한 작업이고 shell만 남으면 idle이다"
+
   - path: packages/core/agent-sessions/agent-sessions_test.ts
     covers: [harness-adopt-session:adopted, harness-link-session:linked, harness-link-session:conflict, terminal-agent-identity:saved]
     note: "같은 harness id로 두 번 adopt하면 기록은 하나이고, 다른 기록이 가진 harness id를 link하면 conflict이며, 새 id는 사슬 끝에 붙어 지금 id가 되고 옛 id로도 같은 기록을 찾는다"

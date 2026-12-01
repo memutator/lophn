@@ -1,9 +1,11 @@
+import { writeLastTurn } from "../run-loop/commands.ts";
 import { err, ok, type Result } from "../../../base/mod.ts";
 import type { Id } from "../../../protocol/base/ids.ts";
 import {
   adoptHarnessSession,
   linkHarnessSession,
   noteHarnessSession,
+  noteHarnessTurnEnd,
   renameHarnessSession,
   textBlocks,
 } from "../../../protocol/lophn-agent/mod.ts";
@@ -179,6 +181,7 @@ export function createHarnessCommands(deps: { end: EndDeps }): {
   link: CommandDefinition<typeof linkHarnessSession>;
   adopt: CommandDefinition<typeof adoptHarnessSession>;
   noteCard: CommandDefinition<typeof noteHarnessSession>;
+  noteTurnEnd: CommandDefinition<typeof noteHarnessTurnEnd>;
   renameCard: CommandDefinition<typeof renameHarnessSession>;
 } {
   const stateOf = (tx: Tx, session: string) =>
@@ -262,6 +265,22 @@ export function createHarnessCommands(deps: { end: EndDeps }): {
           if (!trimmed.ok) return trimmed;
         }
         return ok({ state_seq: stateOf(tx, input.session) });
+      },
+    },
+    noteTurnEnd: {
+      route: noteHarnessTurnEnd,
+      handle(tx, ctx, input: Input<typeof noteHarnessTurnEnd>) {
+        const machine = requireMachine(ctx);
+        if (!machine.ok) return machine;
+        const found = harnessOf(loadSession(tx, input.session));
+        if (!found.ok) return found;
+        writeLastTurn(tx, input.session, {
+          turn: null,
+          outcome: input.outcome,
+          at: tx.now(),
+          failure: input.outcome === "failed" ? input.failure : null,
+        });
+        return ok({ state_seq: found.value.state_seq });
       },
     },
     renameCard: {

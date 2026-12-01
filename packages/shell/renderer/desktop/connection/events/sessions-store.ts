@@ -289,7 +289,7 @@ export function createSessionsStore(
         base: snapshot.state === "unknown" ? "unknown" : "idle",
         turnActive:
           snapshot.state === "running" || snapshot.state === "waiting",
-        failed: snapshot.last_turn_failed ?? false,
+        failed: snapshot.last_turn?.outcome === "failed",
         pending: new Set([
           ...snapshot.turn_requests.map((request) => request.id),
           ...snapshot.questions.map((question) => question.group),

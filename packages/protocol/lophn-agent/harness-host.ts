@@ -1,3 +1,4 @@
+import { turnFailureSchema } from "./turn-failure.ts";
 import { z } from "zod";
 import { harnessSessionIdSchema } from "../base/harness-session-id.ts";
 import { idSchema } from "../base/ids.ts";
@@ -172,10 +173,31 @@ export const failHarnessMemberCall = defineCommand({
   errors: ["forbidden", "not_found", "unavailable"],
 });
 
+// 사람이 탭(TUI·GUI)에서 직접 친 turn이 끝났다. ledger turn 행이 없는 turn이라 session 기록의 마지막 종료 결과만 남긴다(대화 이력은 CLI가
+// 가진다). core가 연 turn은 FinishTurn이 같은 칸을 쓴다.
+export const noteHarnessTurnEnd = defineCommand({
+  resource: "harness",
+  method: "note_turn_end",
+  name: "NoteHarnessTurnEnd",
+  changes: [
+    { name: "sessions", id: (input: { session: string }) => input.session },
+  ],
+  input: z.strictObject({
+    session: idSchema("ses"),
+    outcome: z.enum(["completed", "failed", "interrupted"]),
+    failure: turnFailureSchema.nullable(),
+  }),
+  output: z.strictObject({ state_seq: seqSchema }),
+  compare: z.strictObject({}),
+  actors: ["machine"],
+  errors: ["invalid_input", "forbidden", "not_found"],
+});
+
 export const HARNESS_HOST_ROUTES = [
   linkHarnessSession,
   adoptHarnessSession,
   noteHarnessSession,
+  noteHarnessTurnEnd,
   renameHarnessSession,
   openHarnessMember,
   failHarnessMemberCall,

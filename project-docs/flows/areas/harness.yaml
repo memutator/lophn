@@ -130,6 +130,30 @@ flows:
     refs: [P6]
     docs: [architecture/terminal-agent.md]
 
+  - id: harness-note-turn-end
+    title: 사람이 탭에서 친 turn이 끝나면 session 기록에 마지막 종료 결과를 남긴다
+    actor: system
+    entries: [route:harness/note_turn_end]
+    boundary: [harness-host-core]
+    code:
+      - packages/core/lophn-agent/session/harness.ts
+      - packages/core/terminal-agents/service.ts
+      - packages/core/terminal-agents/member.ts
+    steps:
+      - "machine 전용이고 session이 harness인지 본다"
+      - "GUI 탭은 handle의 turn_ended, TUI 탭은 tracker의 끝 신호(finished·failed)로 부른다. ledger turn 행이 없는 turn이라 `sessions.last_turn`만 쓴다(결과, 시각, 실패면 원인)"
+    outcomes:
+      - id: noted
+        observe: [ledger:sessions, response]
+      - id: forbidden
+        code: forbidden
+        when: "machine 자격이 아니거나 session의 runtime이 harness가 아니다"
+        observe: [response]
+    crosses_process: false
+    declared_only: [invalid_input, not_found]
+    refs: [P6]
+    docs: [architecture/terminal-agent.md]
+
   - id: harness-note-session
     title: 알려진 기록의 카드를 채우거나 마지막 시각을 올린다
     actor: system

@@ -44,7 +44,7 @@ If the plugin is not for a Home session to test (a harness, a hook), say what th
   "id": "turn-counter",
   "name": "Turn counter",
   "description": "Counts finished turns per session and blocks one shell command.",
-  "contract": "4.3.0",
+  "contract": "4.4.0",
   "ui": "ui.tsx",
   "backend": "backend.mjs",
   "contributes": [

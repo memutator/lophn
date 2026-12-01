@@ -646,6 +646,7 @@ function itemsOf(
             turn={entry.turn}
             code={entry.code}
             message={entry.message}
+            failure={entry.failure}
             evidence={entry.evidence}
             source={props.source}
             canRetry={props.can.retry}

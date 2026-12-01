@@ -830,6 +830,7 @@ function sampleCore(): CoreSource {
     workspace: one.workspace,
     spawned_by: null,
     runs_on: null,
+    last_turn: null,
     state: one.state,
     turn_requests: [],
     questions: [],

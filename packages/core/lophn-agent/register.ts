@@ -911,6 +911,7 @@ export function createLophnAgent(ports: LophnAgentPorts) {
       conversationCommands.link,
       conversationCommands.adopt,
       conversationCommands.noteCard,
+      conversationCommands.noteTurnEnd,
       conversationCommands.renameCard,
       conversationCommands.sessionEnd,
       removeQueuedCommand({ eraseBlobRefs }),

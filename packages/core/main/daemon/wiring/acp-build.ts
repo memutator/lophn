@@ -825,8 +825,10 @@ async function failureEvidence(
     (out: { calls: ModelCallRecord[] }) => out.calls,
   );
   if (!calls.ok) return undefined;
+  // stream 한도로 잘린 응답은 실패가 아니라 partial로 남는다.
   const outcome = calls.value.findLast(
-    (call) => call.outcome?.kind === "failed",
+    (call) =>
+      call.outcome?.kind === "failed" || call.outcome?.kind === "partial",
   )?.outcome;
   const failed = outcome?.evidence;
   if (outcome == null || failed === undefined) return undefined;
@@ -843,12 +845,13 @@ function noticeOf(
 ): AcpNoticeItem["notice"] | null {
   if (turn.state !== "finished" || turn.outcome === null) return null;
   if (turn.outcome.kind === "failed") {
-    // 까닭이 남은 실패(고정한 계정을 쓸 수 없음)는 그 글을 그대로 보인다. 화면은 모르는 code의 글을 그대로 쓴다.
-    const detail = turn.failure_detail ?? null;
+    // 원인이 확정된 실패는 그 원인을 싣는다. 화면은 원인의 분류로 문구를 고른다.
+    const failure = turn.failure;
     return {
       type: "error",
-      code: detail === null ? turn.outcome.reason : "credential_unusable",
-      message: detail ?? turn.outcome.reason.replaceAll("_", " "),
+      code: turn.outcome.reason,
+      message: failure?.message ?? turn.outcome.reason.replaceAll("_", " "),
+      ...(failure === null ? {} : { failure }),
       ...(evidence === undefined ? {} : { evidence }),
     };
   }

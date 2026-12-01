@@ -226,6 +226,10 @@ files:
     covers: [workspace-extension-change:invalid_input]
     note: MCP 서버 설정 schema. secret 이름은 mcp. 앞머리만, stdio env의 secret 거절
 
+  - path: packages/protocol/lophn-agent/turn-failure_test.ts
+    covers: [turn-loop:failed-configuration-unavailable, turn-loop:failed-model-error]
+    note: "model 호출 결과에서 원인을 읽는다: 429 usage_limit_reached는 provider의 usage_limit, stream 줄 한도로 잘린 응답은 HTTP 200이어도 lophn의 response 실패, 끝난 응답은 원인이 없다"
+
   - path: packages/protocol/lophn-agent/content-block_test.ts
     covers: []
     note: "text block의 mentions 범위 검사(글 밖, 거꾸로, 빈 범위, 겹침, 순서 어긋남, name 불일치, 빈 배열 거절과 글 끝·UTF-16 surrogate 쌍 뒤·맞닿은 범위 허용)"

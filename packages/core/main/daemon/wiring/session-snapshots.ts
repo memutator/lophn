@@ -107,6 +107,15 @@ export const sessionSnapshotsWiring: WiringFactory = () => {
           close() {},
         },
       );
+      // session 기록의 마지막 종료 결과(`sessions.last_turn`). ledger turn이 끝날 때와 사람이 탭에서 친 turn이 끝날 때 쓰인다.
+      const lastTurnOf = (session: string): SessionSnapshot["last_turn"] => {
+        const raw = sql.get("select last_turn from sessions where id = ?", [
+          session,
+        ])?.["last_turn"];
+        return typeof raw === "string"
+          ? (JSON.parse(raw) as SessionSnapshot["last_turn"])
+          : null;
+      };
       const snapshotsOf = (sessions: string[] | undefined) => {
         const snapshots: SessionSnapshot[] = [];
         const requests = (session: string) =>
@@ -137,6 +146,7 @@ export const sessionSnapshotsWiring: WiringFactory = () => {
                 state_seq: row.state_seq,
               },
               state: "unknown",
+              last_turn: null,
               turn_requests: [],
               questions: [],
             });
@@ -144,11 +154,6 @@ export const sessionSnapshotsWiring: WiringFactory = () => {
           }
           const turn_requests = requests(row.id);
           const questions = ctx.questionWaits.list(row.id);
-          const lastTurn = sql.get(
-            `select outcome_kind from turns
-             where session = ? order by started_at desc, id desc limit 1`,
-            [row.id],
-          );
           snapshots.push({
             session: row.id,
             agent: row.agent,
@@ -165,7 +170,7 @@ export const sessionSnapshotsWiring: WiringFactory = () => {
                 }),
               ),
             ),
-            last_turn_failed: lastTurn?.["outcome_kind"] === "failed",
+            last_turn: lastTurnOf(row.id),
             turn_requests,
             questions,
           } satisfies SessionSnapshot);

@@ -836,12 +836,21 @@ test("state_seq가 같아도 도는 turn이 지금 turn이다", () => {
   assert.equal(currentTurn([old, ended])?.id, next.id);
 });
 
-// 화면이 사용량 한도·로그인 거절·rate limit을 가르는 근거다. configuration_unavailable도 실패 call의 http_status를 싣는다.
-test("configuration_unavailable로 끝난 turn의 error notice는 실패 call의 http_status를 싣는다", async () => {
+// 화면이 사용량 한도·로그인 거절·rate limit을 가르는 근거다. 다시 읽은 대화의 오류도 turn이 확정한 원인을 싣는다.
+test("configuration_unavailable로 끝난 turn의 error notice는 turn의 원인과 실패 call의 판정 길을 싣는다", async () => {
   const base = env();
+  const failure = {
+    source: "provider",
+    class: "usage_limit",
+    code: "usage_limit_reached",
+    http_status: 429,
+    message:
+      "The account's usage limit is reached (usage_limit_reached, HTTP 429)",
+  } as const;
   const failedTurn = {
     ...(records.get(key(turnList)) as { turns: object[] }).turns[0],
     outcome: { kind: "failed", reason: "configuration_unavailable" },
+    failure,
   };
   const failedEnv: AcpEnv = {
     read: <T>(route: { resource: string; method: string }, input: unknown) => {
@@ -895,7 +904,8 @@ test("configuration_unavailable로 끝난 turn의 error notice는 실패 call의
   const notice = snapshot.value.items.find((item) => item.kind === "notice");
   assert.ok(notice?.kind === "notice" && notice.notice.type === "error");
   assert.equal(notice.notice.code, "configuration_unavailable");
-  assert.equal(notice.notice.evidence?.http_status, 402);
+  assert.deepEqual(notice.notice.failure, failure);
+  assert.equal(notice.notice.evidence?.verdict_path, "http_status");
 });
 
 test("ACP로 나가는 사람 글(lophn 대화의 redactBlocks, harness 대화의 redactDeep)에서 redaction으로 어긋난 언급만 빠지고 글은 남는다", () => {

@@ -53,7 +53,7 @@ import { targetOf } from "../../../../shell/renderer/conversation/approval-card/
 import type { Outgoing } from "../../../../shell/renderer/conversation/delivery-state.ts";
 import { closeOpenFence } from "../../../../shell/renderer/conversation/live-text.ts";
 import { partsOfContent } from "../../../../shell/renderer/conversation/thread-layout.ts";
-import { failedText } from "../../../../shell/renderer/conversation/thread/turn-failure.ts";
+import { failedText, failureFacts } from "../../../../shell/renderer/conversation/thread/turn-failure.ts";
 import { useNav } from "../../app/nav.ts";
 import { useInbox, useNames } from "../../data/mod.ts";
 import { Face, type Look } from "../../parts/mod.ts";
@@ -753,7 +753,8 @@ function Questions({ entry }: { entry: Extract<ThreadEntry, { kind: "questions" 
 function ProviderError({ entry }: { entry: Extract<ThreadEntry, { kind: "provider-error" }> }) {
   const { source, canRetry, readOnly } = useActions();
   const [state, setState] = useState<"idle" | "sending" | "failed">("idle");
-  const text = failedText(entry.code, entry.evidence?.http_status, entry.message);
+  const facts = failureFacts(entry.failure);
+  const text = [failedText(entry.code, entry.failure, entry.message), ...(facts === null ? [] : [facts])].join("\n");
   const retry = async () => {
     setState("sending");
     const result = await source.retryTurn(entry.turn);

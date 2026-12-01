@@ -1851,11 +1851,11 @@ export const workflowsWiring: WiringFactory = () => {
                     ? { kind: "failed", reason: "configuration_unavailable" }
                     : { kind: "failed", reason: "target_unavailable" };
           const error =
-            event.error !== null && event.error !== ""
+            event.failure !== null
               ? {
                   code:
                     outcome.kind === "failed" ? outcome.reason : "model_error",
-                  message: event.error,
+                  message: event.failure.message,
                 }
               : null;
           enqueueSessionWork(

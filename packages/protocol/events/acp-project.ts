@@ -237,7 +237,14 @@ export function acpUpdatesOf(
                 ? "failed"
                 : "stopped",
           active_ms,
-          error,
+          error:
+            error === null
+              ? null
+              : {
+                  code: error.code,
+                  message: error.message,
+                  ...(error.failure == null ? {} : { failure: error.failure }),
+                },
           messages: messages.flatMap((message) => {
             const messageSeq = context.seq(message);
             return messageSeq === null ? [] : [{ message, seq: messageSeq }];

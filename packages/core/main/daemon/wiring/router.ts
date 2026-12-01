@@ -1,3 +1,4 @@
+import { turnFailureSchema } from "../../../../protocol/lophn-agent/turn-failure.ts";
 import { realpath } from "node:fs/promises";
 import { createIdSource, err, ok, type Result } from "../../../../base/mod.ts";
 import { createProductRedactor } from "../../../../base/redaction/mod.ts";
@@ -89,6 +90,7 @@ import {
   callsMailSent,
   callsRecover,
   FAILURE_TEXTS,
+  receiverFailedText,
   TAKEN_RESTART_TEXTS,
   TEAM_SPAWNED_TOPIC,
   WORKFLOW_SESSION_OPENED_TOPIC,
@@ -273,8 +275,15 @@ export function createCallBodyPreparer(deps: {
         (input as { outcome?: { kind?: unknown } } | null)?.outcome?.kind ===
           "failed")
     ) {
-      // 가져간 result call을 답 없이 끝낸 turn이면 그 call이 receiver_ended로 닫히며 보낸 session에 가는 알림이다.
+      // 가져간 result call을 답 없이 끝낸 turn이면 그 call이 receiver_ended로 닫히며 보낸 session에 가는 알림이다. 원인이 있는 실패면
+      // 그 원인을 실은 글이다.
       bodies.push(textBlocks(FAILURE_TEXTS.receiver_ended));
+      const failure = turnFailureSchema.safeParse(
+        (input as { failure?: unknown } | null)?.failure,
+      );
+      if (failure.success) {
+        bodies.push(textBlocks(receiverFailedText(failure.data)));
+      }
     } else if (name === interruptTurns.name) {
       // agent runtime이 사라져 닫는 turn이 가져간 call의 알림이다.
       bodies.push(textBlocks(TAKEN_RESTART_TEXTS.local));

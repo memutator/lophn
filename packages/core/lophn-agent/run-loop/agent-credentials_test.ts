@@ -39,6 +39,7 @@ function makeLink(allowedOps: readonly string[]) {
             finished_at: null,
             outcome: null,
             result: null,
+            failure: null,
             state_seq: "1",
           },
           ...common,

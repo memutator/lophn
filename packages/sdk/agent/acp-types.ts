@@ -438,6 +438,27 @@ export type AcpApprovalItem = {
   mode: string | null;
 };
 
+/** 실패한 turn의 원인: 출처, 공통 분류, 관측한 원본 code, HTTP status, 한 줄 글. */
+export type TurnFailure = {
+  source: "provider" | "harness" | "transport" | "lophn";
+  class:
+    | "usage_limit"
+    | "rate_limit"
+    | "sign_in"
+    | "model_unavailable"
+    | "context_limit"
+    | "rejected"
+    | "response"
+    | "connection"
+    | "runtime"
+    | "configuration"
+    | "internal"
+    | "unknown";
+  code: string | null;
+  http_status: number | null;
+  message: string;
+};
+
 export type AcpNoticeItem = {
   id: string;
   seq: number;
@@ -455,6 +476,7 @@ export type AcpNoticeItem = {
         type: "error";
         code: string;
         message: string;
+        failure?: TurnFailure;
         evidence?: {
           verdict_path: string | null;
           request_id: string | null;
@@ -756,7 +778,7 @@ export type AcpChildUpdate =
       at: string;
       outcome: "completed" | "stopped" | "failed";
       active_ms: number | null;
-      error: { code: string; message: string } | null;
+      error: { code: string; message: string; failure?: TurnFailure } | null;
       messages: { message: string; seq: number }[];
       seq: number;
     }

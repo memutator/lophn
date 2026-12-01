@@ -162,6 +162,11 @@ export const conversation = {
   "conversation.error.turn-stall-limit": "The agent stopped making progress.",
   "conversation.error.turn-target-unavailable": "This agent no longer exists.",
   "conversation.error.turn-tool-error": "A tool failed and the agent stopped.",
+  "conversation.error.turn-response-unread":
+    "The model's answer could not be read to the end. Retry, or ask for a shorter answer.",
+  "conversation.error.turn-connection-failed":
+    "The connection to the provider failed. Check the network, then retry.",
+  "conversation.error.failure-facts": "Cause: {facts}",
   "conversation.error.turn-usage-limit":
     "This provider's usage limit is reached. Check your plan or billing, or pick another model below.",
   "conversation.label.approval": "Approval",

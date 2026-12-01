@@ -9,6 +9,7 @@ export type {
   AcpToolItem,
   AcpUpdate,
   ContentBlock,
+  TurnFailure,
 } from "./acp-types.ts";
 export type { AppBridge } from "./bridge.ts";
 export {

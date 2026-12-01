@@ -1,3 +1,4 @@
+import { TURN_FAILURE_SCHEMA_STEP } from "../run-loop/turn-failure-schema.ts";
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -478,6 +479,7 @@ const GRAPH_STEPS = [
   ),
   ...conversationTestSteps,
   ...turnSchemaSteps,
+  TURN_FAILURE_SCHEMA_STEP,
   ...toolsSchemaSteps,
   ...usageSchemaSteps,
   ...revertSchemaSteps,

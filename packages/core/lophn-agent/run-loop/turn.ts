@@ -1,3 +1,8 @@
+import {
+  failureOfLophn,
+  failureOfModelOutcome,
+  type TurnFailure,
+} from "../../../protocol/lophn-agent/turn-failure.ts";
 import { canonicalize, type Result } from "../../../base/mod.ts";
 import {
   assembleTurnPrompt,
@@ -82,6 +87,8 @@ export type LoopState = {
   closing: string | null;
   // 연속으로 받은 partial 응답 수. 완전한 응답이 오면 0이 된다.
   partialRun: number;
+  // 마지막 partial 응답이 잘린 원인. partial이 한도에 닿아 turn이 실패하면 그 원인이다.
+  partialFailure: TurnFailure | null;
   // 연속으로 받은 빈 응답(글도 tool call도 없는 완전한 응답) 수. 글이나 tool call이 있는 응답이 오면 0이 된다.
   emptyRun: number;
   // 바로 앞부터 이어진 같은 호출(실행 이름과 입력)의 같은 실패(code) 수. 막힌 호출도 센다. 다른 결과가 오면 null이다.
@@ -157,6 +164,7 @@ async function finishWith(
   outcome: FinishRequest["outcome"],
   limit: Record<string, unknown> | null,
   facts?: ConfirmedFacts,
+  failure: TurnFailure | null = null,
 ): Promise<TurnResult> {
   const confirmed = facts ?? (await confirmedFacts(state));
   // 끝난 순간까지의 active를 `TurnEnded`가 싣게 한다. 마지막 checkpoint 뒤에 흐른 시간이 빠지지 않게 한다.
@@ -169,6 +177,7 @@ async function finishWith(
     outcome,
     facts: confirmed,
     limit,
+    failure,
   });
   if (finished.ok && finished.value.finished) {
     return endWith({ kind: "finished", outcome });
@@ -204,11 +213,19 @@ export async function keepStopped(state: LoopState): Promise<void> {
     .catch(() => undefined);
 }
 
+// 원인을 아는 실패(provider가 거절한 호출, 잘린 응답, lophn 안의 오류)는 그 원인을 같이 확정한다.
 function failWith(
   state: LoopState,
   reason: LoopFailureReason,
+  failure: TurnFailure | null = null,
 ): Promise<TurnResult> {
-  return finishWith(state, { kind: "failed", reason }, null);
+  return finishWith(
+    state,
+    { kind: "failed", reason },
+    null,
+    undefined,
+    failure,
+  );
 }
 
 async function limitEnd(
@@ -584,12 +601,18 @@ async function callModel(
       const { code } = settled.value.error;
       return {
         kind: "end",
-        end: await failWith(
-          state,
+        end:
           code === "internal" || code === "conflict"
-            ? "internal"
-            : "configuration_unavailable",
-        ),
+            ? await failWith(
+                state,
+                "internal",
+                failureOfLophn("internal", code),
+              )
+            : await failWith(
+                state,
+                "configuration_unavailable",
+                failureOfLophn("configuration", code),
+              ),
       };
     }
     const attempt = settled.value.value;
@@ -622,7 +645,11 @@ async function callModel(
     if (!isTransientFailure(outcome) || retries >= modelRetryLimit(outcome)) {
       return {
         kind: "end",
-        end: await failWith(state, failureReason(outcome.code)),
+        end: await failWith(
+          state,
+          failureReason(outcome.code),
+          failureOfModelOutcome(outcome),
+        ),
       };
     }
     // 일시 실패만 같은 입력으로 다시 보낸다. 서버 최소 시각을 지킨다.
@@ -755,8 +782,9 @@ export async function runTurn(state: LoopState): Promise<TurnResult> {
   noteUsage(state, prepared, attempt);
   if (step.kind === "partial") {
     state.partialRun += 1;
+    state.partialFailure = failureOfModelOutcome(attempt.outcome);
     if (state.partialRun >= PARTIAL_RUN_MAX) {
-      return await failWith(state, "model_error");
+      return await failWith(state, "model_error", state.partialFailure);
     }
     // 불완전한 응답의 tool은 하나도 시작하지 않고 잘림 사실만 다음 판단에 전한다.
     // 길이 한도로 잘렸으면 같은 큰 호출을 다시 보내 또 잘리지 않게 나눠 부르라고 알린다.

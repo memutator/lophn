@@ -357,6 +357,7 @@ export function Conversation({
                   workspace: null,
                   spawned_by: "ses_01h455vb4pex5v6nkc6gd5f016",
                   runs_on: null,
+                  last_turn: null,
                   state: "running",
                   turn_requests: [],
                   questions: [],

@@ -4,6 +4,7 @@
 // - 안전: 사람 탭이 없는 실행이라 승인·질문은 자동으로 거절/취소하고 이유를 남긴다.
 // - 수명: turn이 끝나고 queue가 비면 짧은 linger 뒤 handle을 닫는다. TUI hold 요청 시 유휴 handle은 즉시 내보낸다(evict).
 
+import type { TurnFailure } from "../../protocol/lophn-agent/turn-failure.ts";
 import { canonicalize } from "../../base/canonical-json.ts";
 import { ok } from "../../base/mod.ts";
 import type {
@@ -25,6 +26,7 @@ import {
 import type { PluginHooks } from "../plugins/hooks/mod.ts";
 import type { AcpHandle } from "./acp.ts";
 import {
+  failureOf,
   type HarnessMembers,
   lastAgentText,
   type MemberInput,
@@ -306,7 +308,7 @@ export function createBackgroundMembers(deps: BackgroundMembersDeps) {
     runner: Runner,
     turn: ActiveTurn,
     outcome: "completed" | "stopped" | "failed" | "closed",
-    errorMessage: string | null,
+    failure: TurnFailure | null,
     state: AcpState | null,
   ): Promise<void> {
     if (turn.finishing) return;
@@ -343,12 +345,7 @@ export function createBackgroundMembers(deps: BackgroundMembersDeps) {
         end = "closed";
         failedCall = true;
       } else if (outcome === "failed") {
-        if (errorMessage !== null && errorMessage.trim() !== "") {
-          await members.record(runner.session, turn.ledger, {
-            kind: "text",
-            text: `${runner.harness} failed: ${errorMessage}`,
-          });
-        }
+        // 원인은 turn의 실패와 함께 확정되어 대화의 오류 줄이 보인다.
         end = "failed";
         failedCall = true;
       } else if (outcome === "stopped" || turn.texts === 0) {
@@ -357,7 +354,11 @@ export function createBackgroundMembers(deps: BackgroundMembersDeps) {
       } else {
         end = "completed";
       }
-      const finished = await members.finish(turn.ledger, end);
+      const finished = await members.finish(
+        turn.ledger,
+        end,
+        end === "failed" ? failure : null,
+      );
       if (!finished.ok && finished.error.code !== "conflict") {
         deps.log(
           `background harness: turn not finished (${runner.session}): ${finished.error.message}`,
@@ -527,7 +528,7 @@ export function createBackgroundMembers(deps: BackgroundMembersDeps) {
             runner,
             turn,
             change.outcome,
-            change.error?.message ?? null,
+            failureOf(change),
             state,
           ),
         );

@@ -585,6 +585,7 @@ export function createFakeWaiting(
         workspace: session.workspace,
         spawned_by: null,
         runs_on: null,
+        last_turn: null,
         state: "waiting",
         turn_requests: [],
         questions: [],

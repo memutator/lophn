@@ -8,7 +8,14 @@ import { t } from "@lophn/i18n";
 
 import type { AgentTabSource } from "../agent-tab-source.ts";
 import type { ProviderKeyFix } from "./provider-key.ts";
-import { failedText } from "./turn-failure.ts";
+import type { TurnFailure } from "../../../../protocol/lophn-agent/turn-failure.ts";
+import { failedText, failureFacts } from "./turn-failure.ts";
+
+// key를 넣어도 풀리지 않는 시작 실패(고정한 계정을 쓸 수 없음, plugin이 막음). [Enter key]를 두지 않는다.
+const UNKEYED: ReadonlySet<string> = new Set([
+  "credential_unusable",
+  "plugin_denied",
+]);
 import styles from "./thread.module.css";
 
 interface ProviderErrorProps {
@@ -18,7 +25,9 @@ interface ProviderErrorProps {
   code: string;
   /** 어떤 오류인지. core가 준 글이고, code가 turn이 끝난 이유면 쓰지 않는다. */
   message: string;
-  /** provider 호출이 실패했을 때 판정 길과 request id. 원인 갈래를 DB 없이 알게 한다. */
+  /** turn이 확정한 원인(분류, 원본 code, HTTP status). */
+  failure?: TurnFailure | undefined;
+  /** provider 호출이 실패했을 때 판정 길과 request id. 어느 호출인지 DB 없이 알게 한다. */
   evidence?: {
     verdict_path: string | null;
     request_id: string | null;
@@ -35,12 +44,14 @@ export function ProviderError({
   turn,
   code,
   message,
+  failure,
   evidence,
   source,
   canRetry = true,
   providerKey,
 }: ProviderErrorProps): ReactElement {
-  const detail = failedText(code, evidence?.http_status, message);
+  const detail = failedText(code, failure, message);
+  const facts = failureFacts(failure);
   const [state, setState] = useState<"idle" | "sending" | "failed">("idle");
   const retry = async () => {
     setState("sending");
@@ -55,6 +66,7 @@ export function ProviderError({
           label={t("conversation.notice.request-failed")}
         />
         <p className={styles.errorDetail}>{detail}</p>
+        {facts === null ? null : <p className={styles.errorDetail}>{facts}</p>}
         {evidence?.verdict_path != null ? (
           <p className={styles.errorDetail}>
             {t("conversation.error.verdict-path", {
@@ -73,7 +85,9 @@ export function ProviderError({
           </p>
         ) : null}
       </div>
-      {code === "configuration_unavailable" && providerKey !== undefined ? (
+      {code === "configuration_unavailable" &&
+      !UNKEYED.has(failure?.code ?? "") &&
+      providerKey !== undefined ? (
         <Button
           size="sm"
           icon={

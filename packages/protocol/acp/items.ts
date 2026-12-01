@@ -1,3 +1,4 @@
+import { turnFailureSchema } from "../lophn-agent/turn-failure.ts";
 import { z } from "zod";
 import { a2uiMessageSchema, surfaceIdSchema } from "../a2ui/wire.ts";
 import { permissionDenialSchema } from "../approvals/denial.ts";
@@ -264,12 +265,14 @@ export const acpNoticeItemSchema = z.strictObject({
       type: z.literal("error"),
       code: z.string().min(1),
       message: z.string(),
-      /** provider 호출이 실패한 turn에서 판정 길, provider request id, http status. DB를 열지 않고 원인 갈래를 알게 한다. */
+      /** turn이 확정한 원인(출처, 분류, 원본 code, HTTP status). 문구가 사용량 한도·로그인 거절·rate limit·응답 처리를 가른다. */
+      failure: turnFailureSchema.optional(),
+      /** provider 호출이 실패한 turn에서 판정 길과 provider request id. DB를 열지 않고 어느 호출인지 알게 한다. */
       evidence: z
         .strictObject({
           verdict_path: z.string().min(1).nullable(),
           request_id: z.string().min(1).nullable(),
-          /** 실패한 호출의 HTTP status. 문구가 사용량 한도·로그인 거절·rate limit을 가른다. */
+          /** 실패한 호출의 HTTP status. 원인(`failure`)의 status와 같은 호출이다. */
           http_status: z.number().int().nullable().optional(),
         })
         .optional(),

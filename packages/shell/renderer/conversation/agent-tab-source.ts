@@ -1,3 +1,4 @@
+import type { TurnFailure } from "../../../protocol/lophn-agent/turn-failure.ts";
 import type {
   AcpChildState,
   AcpInput,
@@ -439,6 +440,8 @@ interface ThreadProviderError extends EntryBase {
   readonly turn: string;
   readonly code: string;
   readonly message: string;
+  /** turn이 확정한 원인. */
+  readonly failure?: TurnFailure;
   /** provider 호출이 실패했을 때 판정 길과 request id. */
   readonly evidence?: {
     readonly verdict_path: string | null;

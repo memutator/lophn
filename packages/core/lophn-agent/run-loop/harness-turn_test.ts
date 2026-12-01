@@ -1,3 +1,4 @@
+import { TURN_FAILURE_SCHEMA_STEP } from "./turn-failure-schema.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DatabaseSync } from "node:sqlite";
@@ -20,6 +21,7 @@ function setup() {
   for (const step of [
     ...conversationTestSteps,
     ...turnSchemaSteps,
+    TURN_FAILURE_SCHEMA_STEP,
     ...toolsSchemaSteps,
   ]) {
     db.exec(step.sql);

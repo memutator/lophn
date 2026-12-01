@@ -1,3 +1,4 @@
+import { TURN_FAILURE_SCHEMA_STEP } from "../run-loop/turn-failure-schema.ts";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
@@ -341,6 +342,7 @@ test("sessionPermissionModeSchemaSteps는 sessions·turns를 옮기고 turns 불
     ...memberRunsOnSchemaSteps,
     ...workflowOriginSchemaSteps,
     ...turnSchemaSteps,
+    TURN_FAILURE_SCHEMA_STEP,
   ];
   const { db } = setupDb(preSteps);
   const hash = "b".repeat(64);
@@ -395,6 +397,7 @@ test("사람만 lophn session의 계정을 turn 사이에 바꾼다", () => {
   const { sql, tx } = setupDb([
     ...conversationTestSteps,
     ...turnSchemaSteps,
+    TURN_FAILURE_SCHEMA_STEP,
     ...providerSchemaSteps,
     ...providerReportedModelLimitsSchemaSteps,
     ...providerMultiCredentialsSchemaSteps,
@@ -523,6 +526,7 @@ const GRAPH_STEPS = [
   ),
   ...conversationTestSteps,
   ...turnSchemaSteps,
+  TURN_FAILURE_SCHEMA_STEP,
   ...toolsSchemaSteps,
   ...usageSchemaSteps,
   ...revertSchemaSteps,

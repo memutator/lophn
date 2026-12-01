@@ -16,6 +16,7 @@ import {
   type forkSession,
   type linkHarnessSession,
   type noteHarnessSession,
+  type noteHarnessTurnEnd,
   openHarnessMember,
   type recordMessage,
   type recordShellMessage,
@@ -117,6 +118,7 @@ export function createConversationCommands(deps: ConversationDeps): {
   link: CommandDefinition<typeof linkHarnessSession>;
   adopt: CommandDefinition<typeof adoptHarnessSession>;
   noteCard: CommandDefinition<typeof noteHarnessSession>;
+  noteTurnEnd: CommandDefinition<typeof noteHarnessTurnEnd>;
   renameCard: CommandDefinition<typeof renameHarnessSession>;
   sessionEnd: CommandDefinition<typeof a2aSessionEnd>;
 } {

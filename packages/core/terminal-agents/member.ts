@@ -10,6 +10,10 @@
 // - 답: 넣은 입력이 call이고 turn이 끝나면 그 turn의 마지막 agent 글을 ledger turn에 남기고 turn을 닫는다. 답은 core의 자동 답
 //   (turn-result wiring)이 보낸다. 답 글 없이 끝나면
 //   (멈춤, 실패, 탭·handle 닫힘, 한도 안에 turn이 열리지 않음) result call을 보낸 쪽에 실패(receiver_ended)로 돌려준다.
+import {
+  failureOfHarness,
+  type TurnFailure,
+} from "../../protocol/lophn-agent/turn-failure.ts";
 import type { Result } from "../../base/mod.ts";
 import type {
   AcpState,
@@ -44,6 +48,16 @@ export type MemberInput = {
   reply: "none" | "result" | null;
   prompt: string;
 };
+
+// harness가 실패로 끝낸 ACP turn의 원인.
+export function failureOf(change: {
+  outcome: string;
+  error: { code: string; message: string; failure?: TurnFailure } | null;
+}): TurnFailure | null {
+  return change.outcome === "failed" && change.error !== null
+    ? failureOfHarness(change.error)
+    : null;
+}
 
 export type MemberTurnEnd =
   | "completed"
@@ -104,7 +118,18 @@ export type HarnessMembers = {
     turn: string,
     part: HarnessRecordPart,
   ): Promise<Result<void>>;
-  finish(turn: string, end: MemberTurnEnd): Promise<Result<void>>;
+  /** core가 연 ledger turn을 끝낸다. 실패면 그 원인을 같이 확정한다. */
+  finish(
+    turn: string,
+    end: MemberTurnEnd,
+    failure?: TurnFailure | null,
+  ): Promise<Result<void>>;
+  /** 사람이 탭에서 친 turn(ledger turn 없음)이 끝났다. session 기록의 마지막 종료 결과를 남긴다. */
+  noteTurnEnd?(
+    session: string,
+    end: MemberTurnEnd,
+    failure: TurnFailure | null,
+  ): Promise<Result<void>>;
   /** 받은 call 하나를 failed(receiver_ended)로 닫아 보낸 쪽에 돌려준다. 이미 닫혔으면 아무것도 하지 않는다. */
   failCall(session: string, call: string): Promise<Result<void>>;
   /**
@@ -172,7 +197,7 @@ export type HarnessMembers = {
   personTurnEnded?(
     session: string,
     end: MemberTurnEnd,
-    error: string | null,
+    failure: TurnFailure | null,
   ): void;
   onPersonTurn?(
     listener: (
@@ -182,7 +207,7 @@ export type HarnessMembers = {
             kind: "ended";
             session: string;
             end: MemberTurnEnd;
-            error: string | null;
+            failure: TurnFailure | null;
           },
     ) => void,
   ): () => void;
@@ -675,14 +700,14 @@ export function createGuiMembers(deps: {
     member: Member,
     turn: Turn,
     end: MemberTurnEnd = "completed",
-    error: string | null = null,
+    failure: TurnFailure | null = null,
   ) {
     if (member.typed === turn) member.typed = null;
     member.touched = true;
     const members = deps.members();
     if (turn.turnId !== null) members?.end(turn.turnId);
     if (member.session !== null) {
-      members?.personTurnEnded?.(member.session, end, error);
+      members?.personTurnEnded?.(member.session, end, failure);
     }
   }
 
@@ -694,7 +719,7 @@ export function createGuiMembers(deps: {
     turn: Turn,
     end: MemberTurnEnd,
     state: AcpState | null,
-    error: string | null = null,
+    failure: TurnFailure | null = null,
   ) {
     if (member.injected === turn) member.injected = null;
     if (member.ready === turn) member.ready = null;
@@ -718,17 +743,8 @@ export function createGuiMembers(deps: {
     if (end !== "completed" && input !== null) {
       // 넣은 입력은 이미 queue에서 꺼냈다. 조용히 사라지지 않게 무엇이 왜 못 닿았는지 남긴다(error는 adapter가 자격을 가린 글이다).
       deps.log(
-        `gui member: ${input.kind} input ${input.message} ended ${end}${error === null ? "" : `: ${error}`}`,
+        `gui member: ${input.kind} input ${input.message} ended ${end}${failure === null ? "" : `: ${failure.message}`}`,
       );
-      if (end === "failed" && error !== null) {
-        const kept = await members.record(session, turn.ledger, {
-          kind: "text",
-          text: `The coding agent failed this turn: ${error}`,
-        });
-        if (!kept.ok) {
-          deps.log(`gui member: failure not kept: ${kept.error.message}`);
-        }
-      }
     }
     // call이 아닌 입력(자식의 결과)을 가져간 turn의 마지막 글도 남긴다: 맡긴 일을 쥐고 있던 turn의 결과가 그 글이다.
     if (text !== null && (input?.kind === "call" || input?.kind === "reply")) {
@@ -743,6 +759,7 @@ export function createGuiMembers(deps: {
     const finished = await members.finish(
       turn.ledger,
       turn.foreign ? "stopped" : end,
+      turn.foreign ? null : failure,
     );
     if (!finished.ok) {
       deps.log(`gui member: turn not finished: ${finished.error.message}`);
@@ -807,12 +824,7 @@ export function createGuiMembers(deps: {
     } else if (change.type === "turn_ended") {
       const injected = member.injected;
       if (member.typed?.acp === change.turn) {
-        endTyped(
-          member,
-          member.typed,
-          change.outcome,
-          change.error?.message ?? null,
-        );
+        endTyped(member, member.typed, change.outcome, failureOf(change));
       }
       if (injected?.acp === change.turn) {
         void endInjected(
@@ -820,7 +832,7 @@ export function createGuiMembers(deps: {
           injected,
           change.outcome,
           state,
-          change.error?.message ?? null,
+          failureOf(change),
         );
         return;
       }

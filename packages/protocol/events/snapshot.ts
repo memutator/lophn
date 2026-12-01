@@ -1,3 +1,4 @@
+import { sessionLastTurnOutputSchema } from "../lophn-agent/turn-failure.ts";
 import { z } from "zod";
 import { turnRequestSchema } from "../approvals/mod.ts";
 import { withReadCommon } from "../base/envelope.ts";
@@ -50,7 +51,8 @@ const sessionSnapshotSchema = z.object({
     })
     .nullable(),
   state: sessionStateSchema,
-  last_turn_failed: z.boolean().optional(),
+  // 마지막으로 끝난 turn의 결과(사람이 탭에서 친 turn도 든다). 끝난 turn이 없거나 다른 컴퓨터의 자리면 null이다.
+  last_turn: sessionLastTurnOutputSchema.nullable(),
   turn_requests: z.array(turnRequestSchema),
   questions: z.array(
     z.object({

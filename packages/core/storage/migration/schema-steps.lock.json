@@ -562,5 +562,9 @@
   {
     "id": "lophn-agent.sessions.in-tab",
     "sha256": "b681c86d5d2287acbe577b06a95688bc8d128e7689ac6ed6a9fb92de67c79727"
+  },
+  {
+    "id": "lophn-agent.turns.failure",
+    "sha256": "83bff444334073ca779bda6f3b0a0a4a17cd4527e110af013bfa521cb386471d"
   }
 ]

@@ -1,3 +1,4 @@
+import type { TurnFailure } from "../../protocol/lophn-agent/turn-failure.ts";
 import { err, type Result } from "../../base/mod.ts";
 import type { Id } from "../../protocol/base/ids.ts";
 import type { TurnEndedKind } from "../../protocol/lophn-agent/mail.ts";
@@ -119,6 +120,8 @@ export const callSignals = {
       session: Id<"ses">;
       ended: TurnEndedKind;
       notify: boolean;
+      // 실패로 끝난 turn의 원인. 보낸 쪽에 가는 실패 글이 싣는다.
+      failure?: TurnFailure | null;
     },
   ): Result<void> {
     const router = routerFor(tx);

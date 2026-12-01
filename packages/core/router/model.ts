@@ -222,6 +222,11 @@ export const FAILURE_TEXTS: Record<CallFailReason, string> = {
     "The other computer runs an older lophn that cannot take this; update lophn there.",
 };
 
+// 받는 session의 turn이 실패로 끝나 답하지 못했다(receiver_ended의 다른 글). 부모가 원인(사용량 한도, 응답 처리)을 보고 다음 조치를 고른다.
+export function receiverFailedText(failure: { message: string }): string {
+  return `The receiving session's turn failed before it returned a result: ${failure.message}`;
+}
+
 // 받는 컴퓨터가 사람의 명단에서 빠져 보낸 call이 닿을 길이 없다(not_found의 다른 글).
 export const LEFT_ROSTER_TEXT =
   "The other computer is no longer one of the person's computers; the call was closed.";

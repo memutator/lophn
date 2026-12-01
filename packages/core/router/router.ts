@@ -1,3 +1,4 @@
+import type { TurnFailure } from "../../protocol/lophn-agent/turn-failure.ts";
 import { err, ok, type Result } from "../../base/mod.ts";
 import type { Id } from "../../protocol/base/ids.ts";
 import {
@@ -60,6 +61,7 @@ import {
   type RouteInput,
   type RouteResult,
   reachRelation,
+  receiverFailedText,
   sesId,
   TAKEN_RESTART_TEXTS,
   WORKFLOW_CALL_SETTLED_TOPIC,
@@ -162,6 +164,8 @@ export interface Router {
       session: string;
       ended: TurnEndedKind;
       notify: boolean;
+      // 실패로 끝난 turn의 원인. 보낸 쪽에 가는 실패 글이 싣는다.
+      failure?: TurnFailure | null;
     },
   ): Result<void>;
   // workflow의 step을 다른 컴퓨터의 참가자에게 call mail로 낸다. 보낸 쪽이 program인 행을 쓴다.
@@ -1219,8 +1223,14 @@ export function createRouter(deps: RouterDeps): Router {
     notify: boolean,
     // 받는 session이 가져가 일하던 call이다(재시작이면 다른 글).
     taken = false,
+    // 받는 session의 turn이 실패로 끝났으면 그 원인. 실패 글이 원인을 싣는다.
+    failure: TurnFailure | null = null,
   ): Result<number> {
     const restartedTaken = taken && reason === "lophn_restarted";
+    const failedText =
+      failure !== null && reason === "receiver_ended"
+        ? receiverFailedText(failure)
+        : undefined;
     for (const record of records) {
       const moved = finish(tx, record, "failed", reason);
       if (!moved.ok) return moved;
@@ -1237,7 +1247,7 @@ export function createRouter(deps: RouterDeps): Router {
           record.from.machine,
           reason,
           record.unattended,
-          restartedTaken ? TAKEN_RESTART_TEXTS.remote : undefined,
+          restartedTaken ? TAKEN_RESTART_TEXTS.remote : failedText,
         );
         if (!queued.ok) return queued;
         continue;
@@ -1268,7 +1278,11 @@ export function createRouter(deps: RouterDeps): Router {
           record.call,
           reason,
           record.unattended,
-          restartedTaken ? textBlocks(TAKEN_RESTART_TEXTS.local) : undefined,
+          restartedTaken
+            ? textBlocks(TAKEN_RESTART_TEXTS.local)
+            : failedText === undefined
+              ? undefined
+              : textBlocks(failedText),
         );
         if (!told.ok) return told;
       }
@@ -2644,6 +2658,8 @@ export function createRouter(deps: RouterDeps): Router {
       session: string;
       ended: TurnEndedKind;
       notify: boolean;
+      // 실패로 끝난 turn의 원인. 보낸 쪽에 가는 실패 글이 싣는다.
+      failure?: TurnFailure | null;
     },
   ): Result<void> {
     const record = store.read(tx, calId(input.call));
@@ -2664,6 +2680,7 @@ export function createRouter(deps: RouterDeps): Router {
       input.ended === "restarted" ? "lophn_restarted" : "receiver_ended",
       input.notify,
       true,
+      input.failure ?? null,
     );
     return done.ok ? ok(undefined) : done;
   }
@@ -2745,6 +2762,7 @@ export function createRouter(deps: RouterDeps): Router {
         input.ended === "restarted" ? "lophn_restarted" : "receiver_ended",
         input.notify,
         true,
+        input.failure ?? null,
       );
       return rest.ok ? ok(undefined) : rest;
     },

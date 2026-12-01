@@ -50,6 +50,7 @@ export {
   MAIL_QUEUED_TOPIC,
   type RouteInput,
   type RouteResult,
+  receiverFailedText,
   TAKEN_RESTART_TEXTS,
   TEAM_SPAWNED_TOPIC,
   WORKFLOW_CALL_SETTLED_TOPIC,

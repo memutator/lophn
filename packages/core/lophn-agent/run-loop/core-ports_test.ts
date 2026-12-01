@@ -97,6 +97,7 @@ async function attemptProbe(options: {
       finished_at: null,
       outcome: null,
       result: null,
+      failure: null,
       state_seq: "1",
     },
     as_of_seq: "1",

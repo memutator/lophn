@@ -1,3 +1,4 @@
+import type { TurnFailure } from "../../../../protocol/lophn-agent/turn-failure.ts";
 import { mkdir } from "node:fs/promises";
 import { resolve, sep } from "node:path";
 import {
@@ -22,6 +23,7 @@ import {
   linkHarnessSession,
   messageBody,
   noteHarnessSession,
+  noteHarnessTurnEnd,
   openHarnessMember,
   recordMessage,
   renameHarnessSession,
@@ -400,6 +402,7 @@ export const harnessWiring: WiringFactory = () => {
       const finishOf = async (
         turnId: string,
         outcome: TurnOutcome,
+        failure: TurnFailure | null = null,
       ): Promise<Result<void>> => {
         const turn = await read<Output<typeof turnRead>>(turnRead, {
           turn: turnId,
@@ -416,7 +419,14 @@ export const harnessWiring: WiringFactory = () => {
         );
         const done = await command(
           finishTurn.name,
-          { turn: turnId, outcome, result },
+          {
+            turn: turnId,
+            outcome,
+            result,
+            ...(outcome.kind === "failed" && failure !== null
+              ? { failure }
+              : {}),
+          },
           { state_seq: turn.value.turn.state_seq },
         );
         return done.ok ? ok(undefined) : done;
@@ -432,7 +442,7 @@ export const harnessWiring: WiringFactory = () => {
                 kind: "ended";
                 session: string;
                 end: MemberTurnEnd;
-                error: string | null;
+                failure: TurnFailure | null;
               },
         ) => void
       >();
@@ -549,7 +559,17 @@ export const harnessWiring: WiringFactory = () => {
           });
           return ok(undefined);
         },
-        finish: (turn, end) => finishOf(turn, outcomeOf(end)),
+        finish: (turn, end, failure) =>
+          finishOf(turn, outcomeOf(end), failure ?? null),
+        async noteTurnEnd(session, end, failure) {
+          const outcome = outcomeOf(end);
+          const done = await command(noteHarnessTurnEnd.name, {
+            session,
+            outcome: end === "stopped" ? "interrupted" : outcome.kind,
+            failure: outcome.kind === "failed" ? failure : null,
+          });
+          return done.ok ? ok(undefined) : done;
+        },
         async failCall(session, call) {
           const done = await command(failHarnessMemberCall.name, {
             session,
@@ -794,9 +814,10 @@ export const harnessWiring: WiringFactory = () => {
             listener({ kind: "started", session });
           }
         },
-        personTurnEnded(session, end, error) {
+        personTurnEnded(session, end, failure) {
+          void members.noteTurnEnd?.(session, end, failure);
           for (const listener of personTurns) {
-            listener({ kind: "ended", session, end, error });
+            listener({ kind: "ended", session, end, failure });
           }
         },
         onPersonTurn(listener) {

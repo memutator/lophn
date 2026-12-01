@@ -1,3 +1,4 @@
+import { turnFailureSchema } from "./turn-failure.ts";
 import { z } from "zod";
 import { idSchema } from "../base/ids.ts";
 import { defineCommand } from "../base/route.ts";
@@ -61,8 +62,8 @@ const finishTurnInputSchema = z.strictObject({
   result: sha256Schema,
   // 준비한 result blob의 크기. 있으면 command가 영구 참조를 등록한다.
   result_size: blobSizeSchema.optional(),
-  // 시작하지 못한 turn이 사람에게 보일 까닭(예: 고정한 계정이 한도를 기다린다). secret이 아닌 한 줄이다.
-  failure_detail: z.string().min(1).max(500).optional(),
+  // 실패한 turn의 원인(`turn-failure.ts`). 원인을 모르는 실패는 비운다.
+  failure: turnFailureSchema.optional(),
 });
 
 // 사람이 멈추는 것만 있다. 켤 때와 session 끝남은 command 없이 core가 interrupted로 닫는다. child가 사라지는

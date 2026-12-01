@@ -1,3 +1,4 @@
+import { failureOfLophn } from "../../../protocol/lophn-agent/turn-failure.ts";
 import { z } from "zod";
 import {
   type Clock,
@@ -1016,11 +1017,12 @@ export function createTurnPreparer(deps: PreparerDeps): TurnPreparer {
         outcome: { kind: "failed", reason: why.reason },
         result: result.value.hash,
         result_size: result.value.size,
-        ...((why.why === "credential_unusable" ||
-          why.why === "plugin_denied") &&
-        why.detail !== undefined
-          ? { failure_detail: why.detail.slice(0, 500) }
-          : {}),
+        // 시작하지 못한 까닭(고정한 계정이 한도를 기다린다, plugin이 막았다)이 원인이다.
+        failure: failureOfLophn(
+          why.why === "harness_runtime" ? "runtime" : "configuration",
+          why.why,
+          why.detail,
+        ),
       },
       { state_seq: started.value.state_seq },
       `${turn}:finish:${why.why}`,

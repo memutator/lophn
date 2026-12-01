@@ -985,6 +985,7 @@ export function createCorePorts(deps: CorePortsDeps): TurnPorts {
         outcome: request.outcome,
         result: result.value.hash,
         result_size: result.value.size,
+        ...(request.failure == null ? {} : { failure: request.failure }),
       },
       { state_seq: current.value.turn.state_seq },
       `${seat.turn}:finish`,

@@ -1,3 +1,4 @@
+import type { TurnFailure } from "../../../protocol/lophn-agent/turn-failure.ts";
 import type { AgentEvent } from "../../../protocol/events/mod.ts";
 import type { TurnOutcome } from "../../../protocol/lophn-agent/mod.ts";
 import type { Tx } from "../../../protocol/server/mod.ts";
@@ -34,6 +35,7 @@ export function publishTurnEnded(
   publish: PublishAgentEvent | undefined,
   turn: { id: string; session: string },
   outcome: TurnOutcome,
+  failure: TurnFailure | null = null,
 ): void {
   if (publish === undefined) return;
   publish(tx, {
@@ -49,7 +51,8 @@ export function publishTurnEnded(
         outcome.kind === "failed"
           ? {
               code: outcome.reason,
-              message: outcome.reason.replaceAll("_", " "),
+              message: failure?.message ?? outcome.reason.replaceAll("_", " "),
+              failure,
             }
           : null,
     },

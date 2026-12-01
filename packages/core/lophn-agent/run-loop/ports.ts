@@ -1,3 +1,4 @@
+import type { TurnFailure } from "../../../protocol/lophn-agent/turn-failure.ts";
 import type { Clock, Result } from "../../../base/mod.ts";
 import type { Id } from "../../../protocol/base/ids.ts";
 import type { AgentEvent } from "../../../protocol/events/mod.ts";
@@ -101,6 +102,8 @@ export type CallSignals = {
       session: Id<"ses">;
       ended: TurnEndedKind;
       notify: boolean;
+      // 실패로 끝난 turn의 원인. 보낸 쪽에 가는 실패 글이 싣는다.
+      failure?: TurnFailure | null;
     },
   ): Result<void>;
 };
@@ -238,6 +241,8 @@ export type FinishRequest = {
   facts: ConfirmedFacts;
   // 한도 도달이면 `limitResult`의 사실 요약이다.
   limit: Record<string, unknown> | null;
+  // 실패한 turn의 원인. 모르면 null이다.
+  failure?: TurnFailure | null;
 };
 
 // 정상 종료는 미반영 steering이 없을 때만 확정된다. 있으면 종료하지 않고 다음 판단으로 간다.

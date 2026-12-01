@@ -127,7 +127,7 @@ OS마다 따로 저장하고(macOS의 Cmd 조합을 Linux에 옮기면 뜻이 �
 - chord 글: 수정키(`Ctrl`·`Cmd`·`Alt`·`Shift`) `+` 물리 키 이름(`KeyX`, `Digit1`, `F5`, `Backquote`, `ArrowLeft`, `PageUp`, `Escape` …), 두 타는 공백 하나로 이은 것.
 - plugin의 `command` 기여: `{id, title, key?: {other, mac?}, context?, where}`. command id는 `plugin.<plugin>.<id>`이고 handler는 plugin ui 입구의 export다. 창 command와 session 줄 menu(`where`)에 선다([plugin.md](plugin.md)).
 - 앱 선언의 `plugin.contributes` 안 `command` 기여. id는 `app.<app id>.<기여 id>`다. `app_page`는 `useCommand`로 등록한 page handler를 받고, `app_command`는 그 앱의 선언에 있는 command를 부른다.
-- harness GUI의 keymap은 기본 단축키 표가 harness마다 context `agentView:<harness>`에 낸다. 공통 `agent.*` command에 CLI 기본 key를 붙인다([harness-gui.md](harness-gui.md)).
+- harness GUI의 keymap은 기본 단축키 표가 harness마다 context `agentView:<harness>`에 낸다. 공통 `agent.*` command에 CLI 기본 key를 붙인다([harness-gui.md](harness-gui.md)). `agent.send-now`는 전역 기본키(`Ctrl+Enter`/`Cmd+Enter`, context `agentView`)로 도는 중 composer 입력을 `shell.chat.running_send`의 반대 전달(Queue ↔ Steer)로 보내고, `agent.steer-queued`는 `Ctrl+Shift+Enter`/`Cmd+Shift+Enter`(context `agentView`)로 초안을 건드리지 않고 첫 대기 메시지를 바로 steer한다.
 - DOM 속성: `data-key-context`(context 이름), `data-key-capture`(새 키를 받는 칸).
 
 옛 설정은 `shell.keybindings-no-ext`가 옮긴다. `ext.harness-gui.rewind`는 `agent.rewind`로 옮기고 그 자리에 이미 사람이 고른 키가 있으면 그 값을 유지한다. 다른 `ext.*` id는 지운다.

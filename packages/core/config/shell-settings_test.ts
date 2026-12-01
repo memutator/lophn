@@ -78,6 +78,19 @@ test("shell 설정은 뜻이 틀린 값을 거절한다: 없는 theme, 모드가
       set("shell.font_custom", "나눔고딕 Coding").rejected,
       [],
     );
+    assert.deepStrictEqual(set("shell.chat.detail", "everything").rejected, []);
+    assert.deepStrictEqual(
+      set("shell.chat.running_send", "steer").rejected,
+      [],
+    );
+    assert.deepStrictEqual(
+      set("shell.chat.detail", "verbose").rejected[0]?.reason,
+      "out_of_range",
+    );
+    assert.deepStrictEqual(
+      set("shell.chat.running_send", "interrupt").rejected[0]?.reason,
+      "out_of_range",
+    );
   } finally {
     store.close();
     await rm(root, { recursive: true });

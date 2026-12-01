@@ -1,5 +1,6 @@
-import { ErrorState, Loading, Skeleton } from "@lophn/ui/feedback";
 import { t } from "@lophn/i18n";
+import { ErrorState, Loading, Skeleton } from "@lophn/ui/feedback";
+import { Select } from "@lophn/ui/input";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -8,6 +9,11 @@ import { InstructionsEditor } from "../../../workspace/agents/editor/instruction
 import { DefaultModelField } from "../../../workspace/agents/editor/model-field.tsx";
 import type { ModelsView } from "../../../workspace/agents/source.ts";
 import { useCoreRead } from "../../connection/core-read.ts";
+import { useScopeMachineItem } from "../../machines/context.tsx";
+import { NamedControl } from "../general/named-control.tsx";
+import settingStyles from "../settings.module.css";
+import type { ChatDetail, ChatRunningSend } from "../shell/source.ts";
+import { useShellPrefs } from "../shell/store.tsx";
 import styles from "./agents.module.css";
 import type {
   AgentsSettingsSource,
@@ -29,6 +35,8 @@ const NO_INSTRUCTIONS: InstructionsFile = { text: "", hash: null };
 export function AgentsPanel({ source }: AgentsPanelProps): ReactNode {
   // 기본 model은 다른 창이나 agent가 바꿔도 따라간다. model 목록(picker)도 같은 `models` 변경에 다시 읽는다.
   const { loaded, reload } = useCoreRead(modelDefaultRead, {});
+  const scopeMachine = useScopeMachineItem();
+  const { prefs, set: setPrefs } = useShellPrefs();
   const [models, setModels] = useState<ModelsView | null>(null);
   const [instructions, setInstructions] = useState<InstructionsFile | null>(
     null,
@@ -148,6 +156,113 @@ export function AgentsPanel({ source }: AgentsPanelProps): ReactNode {
               {t("agents.notice.settings-tools-elsewhere")}
             </p>
           </section>
+
+          {scopeMachine === null ? (
+            <section className={styles.section} data-agents-chat="">
+              <h2 className={styles.sectionTitle}>
+                {t("settings.heading.agents-chat")}
+              </h2>
+              <p className={styles.sectionLead}>
+                {t("settings.note.agents-chat-help")}
+              </p>
+              <ul className={settingStyles.lines}>
+                <li className={settingStyles.line} data-chat-setting="detail">
+                  <NamedControl
+                    name={t("settings.label.chat-detail")}
+                    labelClass={settingStyles.lineName}
+                  >
+                    {({ label, provide }) => (
+                      <>
+                        <div className={settingStyles.lineMain}>
+                          {label}
+                          <span className={settingStyles.lineHelp}>
+                            {t("settings.note.chat-detail-help")}
+                          </span>
+                        </div>
+                        <div className={settingStyles.lineControl}>
+                          {provide(
+                            <Select
+                              options={[
+                                {
+                                  value: "messages",
+                                  label: t(
+                                    "settings.label.chat-detail-messages",
+                                  ),
+                                },
+                                {
+                                  value: "compact",
+                                  label: t(
+                                    "settings.label.chat-detail-compact",
+                                  ),
+                                },
+                                {
+                                  value: "everything",
+                                  label: t(
+                                    "settings.label.chat-detail-everything",
+                                  ),
+                                },
+                              ]}
+                              value={prefs.chatDetail}
+                              onValueChange={(next) =>
+                                setPrefs("chatDetail", next as ChatDetail)
+                              }
+                            />,
+                          )}
+                        </div>
+                      </>
+                    )}
+                  </NamedControl>
+                </li>
+                <li
+                  className={settingStyles.line}
+                  data-chat-setting="running_send"
+                >
+                  <NamedControl
+                    name={t("settings.label.chat-running-send")}
+                    labelClass={settingStyles.lineName}
+                  >
+                    {({ label, provide }) => (
+                      <>
+                        <div className={settingStyles.lineMain}>
+                          {label}
+                          <span className={settingStyles.lineHelp}>
+                            {t("settings.note.chat-running-send-help")}
+                          </span>
+                        </div>
+                        <div className={settingStyles.lineControl}>
+                          {provide(
+                            <Select
+                              options={[
+                                {
+                                  value: "queue",
+                                  label: t(
+                                    "settings.label.chat-running-send-queue",
+                                  ),
+                                },
+                                {
+                                  value: "steer",
+                                  label: t(
+                                    "settings.label.chat-running-send-steer",
+                                  ),
+                                },
+                              ]}
+                              value={prefs.chatRunningSend}
+                              onValueChange={(next) =>
+                                setPrefs(
+                                  "chatRunningSend",
+                                  next as ChatRunningSend,
+                                )
+                              }
+                            />,
+                          )}
+                        </div>
+                      </>
+                    )}
+                  </NamedControl>
+                </li>
+              </ul>
+            </section>
+          ) : null}
         </div>
       )}
     </Loading>

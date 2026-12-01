@@ -31,9 +31,11 @@ import {
 } from "../../../protocol/lophn-agent/content-block.ts";
 import type { PermissionMode } from "../../../protocol/lophn-agent/turn-values.ts";
 import type { SlotSession } from "../../../protocol/plugins/mod.ts";
+import { useKeyLabel, useWindowCommands } from "../commands/react.tsx";
 import { useStateChanged } from "../desktop/connection/core-read.ts";
 import { useSessions } from "../desktop/connection/events/hooks.tsx";
 import { useScopeMachine } from "../desktop/machines/scope.tsx";
+import { useShellPrefs } from "../desktop/settings/shell/store.tsx";
 import { actionIcons } from "../icons/mod.ts";
 import { newId } from "../prefixed-id.ts";
 import type { SurfaceAction } from "../surface/surface-view.tsx";
@@ -64,6 +66,7 @@ import {
   historyOf,
   messagesOf,
   newSessionKey,
+  runningSendDelivery,
   subagentOfChild,
   subagentsOf,
   textOfParts,
@@ -480,6 +483,14 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
     props.onSessionChange(next);
   };
   const now = props.now ?? Date.now;
+  const { prefs: shellPrefs } = useShellPrefs();
+  const keyLabel = useKeyLabel();
+  const windowCommands = useWindowCommands();
+  const platform =
+    windowCommands?.platform ??
+    (typeof navigator !== "undefined" && /Mac/i.test(navigator.platform)
+      ? "mac"
+      : "other");
   const [layer, setLayer] = useState<Layer | null>(null);
   // 전체 펼치기(`agent.toggle-details`). tool 줄의 본문을 모두 펼친다. 이 화면 안에서만 쓰고 저장하지 않는다.
   const [details, setDetails] = useState(false);
@@ -1008,7 +1019,7 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
     uiAction?: Outgoing["ui_action"],
   ) => {
     const id = newId("msg", now());
-    // 일하는 중에 보낸 말은 다음 turn을 기다린다(`next_turn`). 도는 turn에 넣는 `steer`는 agent command `agent.send-now`가 보낸다.
+    // 일하는 중에 보낸 말은 설정(`shell.chat.running_send`)과 단축키에 따라 `next_turn` 또는 `steer`로 간다.
     const outgoing = startSend({
       id,
       key: `session-messages-send-${id}`,
@@ -1346,10 +1357,49 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
     (keys.current?.selected() ?? false) ||
     (window.getSelection()?.toString() ?? "") !== "";
   const typing = () => keys.current?.focused() === true && draft.text !== "";
+  const hasDraft = draft.text.trim().length > 0 || draft.attachments.length > 0;
+  const inQueuedEditor = () =>
+    document.activeElement instanceof Element &&
+    document.activeElement.closest("[data-queued-editor]") !== null;
   const lastUser = messages.findLast(
     (item) => item.actor === "user" && item.delivery === "next_turn",
   );
   const queued = thread?.queued ?? [];
+
+  // 도는 중 Cmd/Ctrl(반대쪽 전달 미리 보기)과 Cmd/Ctrl+Shift(첫 대기 메시지 바로 steer 미리 보기) 키 눌림을 따라간다.
+  const [mods, setMods] = useState({ mod: false, shift: false });
+  const trackMods =
+    active !== null && caps.steer && !offline && !readOnly && layer === null;
+  useEffect(() => {
+    if (!trackMods) {
+      setMods((was) =>
+        was.mod || was.shift ? { mod: false, shift: false } : was,
+      );
+      return;
+    }
+    const read = (event: KeyboardEvent) => {
+      const mod =
+        !event.altKey && (platform === "mac" ? event.metaKey : event.ctrlKey);
+      const shift = event.shiftKey;
+      setMods((was) =>
+        was.mod === mod && was.shift === shift ? was : { mod, shift },
+      );
+    };
+    const clear = () =>
+      setMods((was) =>
+        was.mod || was.shift ? { mod: false, shift: false } : was,
+      );
+    window.addEventListener("keydown", read, true);
+    window.addEventListener("keyup", read, true);
+    window.addEventListener("blur", clear);
+    document.addEventListener("visibilitychange", clear);
+    return () => {
+      window.removeEventListener("keydown", read, true);
+      window.removeEventListener("keyup", read, true);
+      window.removeEventListener("blur", clear);
+      document.removeEventListener("visibilitychange", clear);
+    };
+  }, [trackMods, platform]);
   const nextCycleMode = (): string | null => {
     if (meta === null || meta.modes.length < 2) return null;
     const at = meta.modes.findIndex((mode) => mode.id === meta.mode);
@@ -1365,7 +1415,12 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
     meta.modes.length >= 2;
   routes.current = {
     "agent.send": {
-      run: () => keys.current?.send("next_turn"),
+      run: () =>
+        keys.current?.send(
+          active !== null
+            ? runningSendDelivery(shellPrefs.chatRunningSend, caps.steer, false)
+            : "next_turn",
+        ),
       when: () => keys.current?.focused() === true,
     },
     "agent.newline": {
@@ -1414,26 +1469,48 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
         nextCycleMode() !== null &&
         keys.current?.menuOpen === false,
     },
-    // 다음 turn 줄의 첫 글을 지금 올린다(줄의 [Send now]와 같은 길). 줄이 없으면 입력칸의 글을 steer로 보낸다.
+    // 도는 turn 중 composer의 현재 글·첨부를 기본 설정의 반대 방식(Queue ↔ Steer)으로 보낸다.
     "agent.send-now": {
+      run: () =>
+        keys.current?.send(
+          runningSendDelivery(shellPrefs.chatRunningSend, caps.steer, true),
+        ),
+      when: () =>
+        caps.steer &&
+        !offline &&
+        !locked &&
+        active !== null &&
+        hasDraft &&
+        layer === null &&
+        keys.current?.menuOpen === false &&
+        !inQueuedEditor(),
+    },
+    // 다음 turn 줄의 첫 글을 composer 초안을 건드리지 않고 도는 turn에 바로 steer한다.
+    "agent.steer-queued": {
       run: () => {
         const first = queued[0];
-        if (first !== undefined) {
-          void perform(async () => {
-            const result = await source.sendQueuedNow(first.id);
-            if (result.ok) await data.reload();
-            return result;
-          });
-        } else keys.current?.send("steer");
+        if (first === undefined) return;
+        void perform(async () => {
+          const result = await source.sendQueuedNow(first.id);
+          if (result.ok) await data.reload();
+          return result;
+        });
       },
       when: () =>
         caps.steer &&
         !offline &&
-        (queued.length > 0 || (active !== null && typing())),
+        active !== null &&
+        queued.length > 0 &&
+        layer === null &&
+        !inQueuedEditor(),
     },
     "agent.queue": {
       run: () => keys.current?.send("next_turn"),
-      when: () => active !== null && typing() && !locked,
+      when: () =>
+        active !== null &&
+        keys.current?.focused() === true &&
+        hasDraft &&
+        !locked,
     },
     "agent.rewind": {
       run: () => {
@@ -1706,8 +1783,6 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
         now={new Date(now())}
         source={source}
         onArchive={(id) => void archive(id)}
-        detail={draft.detail}
-        onDetailChange={(next) => drafts.save(key, { detail: next })}
         host={{
           switchSession: onSessionChange,
           newSession: startNew,
@@ -1793,7 +1868,7 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
                     key={key}
                     agent={agent}
                     entries={thread?.entries ?? NO_ENTRIES}
-                    detail={draft.detail}
+                    detail={shellPrefs.chatDetail}
                     live={thread?.live ?? null}
                     outgoing={draft.outgoing}
                     scroll={scroller}
@@ -1853,7 +1928,7 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
                   key={childId}
                   agent={agent}
                   entries={childThread.entries}
-                  detail={draft.detail}
+                  detail={shellPrefs.chatDetail}
                   live={childThread.live}
                   outgoing={null}
                   working={
@@ -2043,6 +2118,9 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
             disabled: offline,
             canSteer: caps.steer,
             canEdit: caps.queue_edit,
+            highlightFirst:
+              trackMods && mods.mod && mods.shift && queued.length > 0,
+            steerShortcut: keyLabel("agent.steer-queued"),
             onSendNow: (id) =>
               void perform(async () => {
                 const result = await source.sendQueuedNow(id);
@@ -2125,6 +2203,10 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
             pathOf={windowPathOf()}
             readImage={windowReadImage()}
             working={active !== null}
+            runningSend={shellPrefs.chatRunningSend}
+            modPreview={trackMods && mods.mod && !mods.shift}
+            sendShortcut={keyLabel("agent.send")}
+            alternateShortcut={keyLabel("agent.send-now")}
             locked={locked}
             tooLong={!fitsMessage(blocksOfDraft(draft.text, draft.mentions))}
             offline={offline}

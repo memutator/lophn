@@ -1,5 +1,5 @@
 // Agent 탭의 agent header. card 안이면 card 머리 줄(parts/card-head)에 올린다: 가운데 칸(경로 자리)이
-// "[avatar] 이름 · session 제목 ▾"(session switcher), ⋯ 앞에 "Archived" 표시와 보기 상세 menu, Rename·Fork·Archive는
+// "[avatar] 이름 · session 제목 ▾"(session switcher), ⋯ 앞에 "Archived" 표시와 plugin 머리 단추, Rename·Fork·Archive는
 // 탭 ⋯ 메뉴의 맨 위 묶음이다. card 밖(floated 패널, detached 창)이면 본문 위 view bar 한 줄에 그리고 더보기 menu가
 // 그 줄에 있다. 더보기 menu는 열린 session이면 Rename·Fork·Archive, archive한 session이면 Fork뿐이다(기록만 읽고 입력칸이 없다).
 // session을 바꾸는 일은 source를 부르고, 끝나면 `onChanged`로 목록을 다시 읽게 한다. agent를 고르는 칸은 없다.
@@ -10,19 +10,17 @@ import {
   type ReactElement,
   type ReactNode,
   useEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
-import { Button, IconButton } from "@lophn/ui/primitives";
-import { Menu, MenuIcon, type MenuItem } from "@lophn/ui/overlay";
+import { IconButton } from "@lophn/ui/primitives";
+import { Menu, type MenuItem } from "@lophn/ui/overlay";
 import { conversationIcons, editorIcons } from "../../icons/mod.ts";
 import { type MessageKey, t } from "@lophn/i18n";
 
 import { ViewBar } from "../../parts/view-bar/view-bar.tsx";
 import { useCardHead } from "../../parts/card-head/card-head.tsx";
 import { elapsedText, useSecondTick } from "../activity/elapsed.ts";
-import type { ViewDetail } from "../activity/model.ts";
 import { SubagentMark } from "../activity/subagent-row.tsx";
 import type { AcpCapabilities } from "../../../../protocol/acp/mod.ts";
 import { newId } from "../../prefixed-id.ts";
@@ -33,7 +31,6 @@ import type {
   SourceResult,
   ThreadSubagent,
 } from "../agent-tab-source.ts";
-import { FRAME_BUILTIN } from "../frame-slots.ts";
 import { useSlotOpenUrl, useSlotSession } from "../slot-session.ts";
 import styles from "./agent-header.module.css";
 import { forkAndOpen } from "./fork.ts";
@@ -101,10 +98,6 @@ interface AgentHeaderProps {
   capabilities: AcpCapabilities;
   /** source가 알려 준 session 제목(`session.title`). 없으면 null이다. */
   title: string | null;
-  /** 단계 줄을 어디까지 보이는지. */
-  detail: ViewDetail;
-  /** 그 값을 바꾼다. session마다 기억한다. */
-  onDetailChange: (detail: ViewDetail) => void;
   host: AgentHeaderHost;
   /** session 목록이나 제목이 바뀌었다. 목록을 다시 읽는다. */
   onChanged: () => void;
@@ -148,19 +141,6 @@ const MORE_ITEMS: readonly { id: MoreAction; label: MessageKey }[] = [
 
 // archive한 session은 대화를 더 이을 수 없다. 이력을 복사하는 Fork만 남는다.
 const ARCHIVED_ITEMS = MORE_ITEMS.filter(({ id }) => id === "fork");
-
-// 단계 줄의 상세. Messages는 tool 줄을 숨기고, Compact는 묶음을 접고, Everything은 펼친다. 메시지와 카드는 그대로다.
-const DETAIL_ITEMS: readonly { id: ViewDetail; label: MessageKey }[] = [
-  { id: "messages", label: "conversation.label.view-messages" },
-  { id: "compact", label: "conversation.label.view-compact" },
-  { id: "everything", label: "conversation.label.view-everything" },
-];
-
-const DETAIL_LABEL: Readonly<Record<ViewDetail, MessageKey>> = {
-  messages: "conversation.label.view-messages",
-  compact: "conversation.label.view-compact",
-  everything: "conversation.label.view-everything",
-};
 
 export function AgentHeader(props: AgentHeaderProps): ReactElement {
   const { agent, session, source, host } = props;
@@ -212,11 +192,6 @@ export function AgentHeader(props: AgentHeaderProps): ReactElement {
     }
   };
 
-  const chooseDetail = (id: string) => {
-    const found = DETAIL_ITEMS.find((item) => item.id === id);
-    if (found !== undefined) props.onDetailChange(found.id);
-  };
-
   const archived = session?.archived === true;
   const { capabilities } = props;
   const items = (archived ? ARCHIVED_ITEMS : MORE_ITEMS).filter(
@@ -236,9 +211,8 @@ export function AgentHeader(props: AgentHeaderProps): ReactElement {
     rename,
     renameKeys,
     onMore,
-    chooseDetail,
   });
-  act.current = { settle, rename, renameKeys, onMore, chooseDetail };
+  act.current = { settle, rename, renameKeys, onMore };
   const latest = useRef(props);
   latest.current = props;
   const renameInput = useRef<HTMLInputElement>(null);
@@ -334,46 +308,10 @@ export function AgentHeader(props: AgentHeaderProps): ReactElement {
     </span>
   );
 
-  // 머리 단추는 slot `conversation.header_button`의 항목이다. 내장 Steps 단추는 그 안의 등록 하나다. 새 session에는 단계 줄이 없다.
-  const hasSession = session !== null;
-  const builtins = useMemo(
-    () => ({
-      [FRAME_BUILTIN.stepsDetail]: hasSession ? (
-        <Menu
-          items={DETAIL_ITEMS.map((item) => ({
-            id: item.id,
-            label: t(item.label),
-            leading:
-              props.detail === item.id ? (
-                <MenuIcon icon={conversationIcons.current} />
-              ) : (
-                <MenuIcon />
-              ),
-          }))}
-          onSelect={(id) => act.current.chooseDetail(id)}
-          placement="beside"
-          trigger={
-            <Button
-              size="sm"
-              variant="ghost"
-              trailingIcon={conversationIcons.expand}
-              aria-label={t("conversation.label.steps-value", {
-                detail: t(DETAIL_LABEL[props.detail]),
-              })}
-              data-steps-detail=""
-            >
-              {t(DETAIL_LABEL[props.detail])}
-            </Button>
-          }
-        />
-      ) : null,
-    }),
-    [hasSession, props.detail],
-  );
-  // 이 hook들은 AgentView 안에서 부른다. card 머리로 올라가는 것은 그림뿐이다.
+  // 머리 단추는 slot `conversation.header_button`의 항목이다. 이 hook들은 AgentView 안에서 부른다. card 머리로 올라가는 것은 그림뿐이다.
   const buttons = usePlaceItems("header_button", {
     session: useSlotSession(),
-    builtins,
+    builtins: {},
     onOpenUrl: useSlotOpenUrl(),
   });
 

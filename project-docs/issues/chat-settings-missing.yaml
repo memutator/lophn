@@ -1,7 +1,7 @@
 id: chat-settings-missing
 title: 대화 화면의 전송 키·도는 중 기본 전달·상세 펼침을 고르는 chat 설정이 없다
 kind: bug
-status: open
+status: fixed
 topic: settings
 modules: [packages/core/config, packages/shell/renderer, packages/protocol]
 now: |
@@ -12,3 +12,6 @@ fix: |
   - 중간(추천): 사람이 원하는 항목을 정한 뒤 `shell.chat.*` 선언 설정과 Settings의 Chat 영역을 더한다.
 decide: |
   어떤 chat 설정 항목을 둘지와 Settings 안의 자리를 사람이 정한다.
+closed: |
+  `shell.chat.detail`(`messages` | `compact` | `everything`, 기본 `compact`)과 `shell.chat.running_send`(`queue` | `steer`, 기본 `queue`) 선언 설정을 더하고, 이 컴퓨터의 Settings › Agents › Chat 구역에 노출했다(전송 단축키 자체는 Settings › Keyboard의 `agent.send`·`agent.send-now`·`agent.steer-queued`로 바꾼다). AgentHeader의 일회성 보기 상세 menu를 없애고 모든 대화 화면이 `shell.chat.detail`을 따르게 했다.
+guard: 'packages/core/config/shell-settings_test.ts "shell 설정은 뜻이 틀린 값을 거절한다: 없는 theme, 모드가 다른 theme, 쓸 수 없는 theme, 모르는 단축키, CSS로 새는 글꼴 이름"'

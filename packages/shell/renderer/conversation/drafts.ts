@@ -2,7 +2,6 @@
 // 위치를 둔다. 탭을 닫거나 session을 바꿔도 이 값은 그대로라
 // 다시 열면 같은 자리에서 이어 쓴다. 디스크에는 쓰지 않는다.
 import type { Mention } from "../../../protocol/lophn-agent/content-block.ts";
-import type { ViewDetail } from "./activity/model.ts";
 import type { Attachment } from "./attachments.ts";
 import type { Outgoing } from "./delivery-state.ts";
 import type { MentionContent } from "./mentions/source.ts";
@@ -23,8 +22,6 @@ export interface Draft {
   readonly outgoing: Outgoing | null;
   /** 읽던 위치(행과 그 행 위에서의 거리). null이면 맨 아래를 따라간다. */
   readonly scroll: ThreadPosition | null;
-  /** 단계 줄을 어디까지 보이는지(Messages·Compact·Everything). session마다 기억한다. */
-  readonly detail: ViewDetail;
 }
 
 const EMPTY_DRAFT: Draft = {
@@ -34,7 +31,6 @@ const EMPTY_DRAFT: Draft = {
   attachments: [],
   outgoing: null,
   scroll: null,
-  detail: "compact",
 };
 
 export class DraftStore {

@@ -272,6 +272,7 @@ export const workspaceSettings = {
     "lophn doesn't know this setting. Nothing was saved.",
   "settings.error.value-wrong-type":
     "That isn't the kind of value this setting takes. Nothing was saved, and the setting keeps its value.",
+  "settings.heading.agents-chat": "Chat",
   "settings.heading.key-section-agent": "Agent",
   "settings.heading.key-section-app": "App panels",
   "settings.heading.key-section-browser": "Browser",
@@ -549,6 +550,13 @@ export const workspaceSettings = {
   "settings.label.available": "Available",
   "settings.label.available-no": "Unavailable",
   "settings.label.available-yes": "Available",
+  "settings.label.chat-detail": "Transcript detail",
+  "settings.label.chat-detail-compact": "Compact",
+  "settings.label.chat-detail-everything": "Everything",
+  "settings.label.chat-detail-messages": "Messages",
+  "settings.label.chat-running-send": "When sending while working",
+  "settings.label.chat-running-send-queue": "Queue for next turn",
+  "settings.label.chat-running-send-steer": "Steer immediately",
   "settings.label.checked-at": "Checked",
   "settings.label.chosen-default": "Set by you · Default: {value}",
   "settings.label.code-font": "Code font",
@@ -643,7 +651,8 @@ export const workspaceSettings = {
   "settings.label.key-agent-scroll-top":
     "Scroll to the start of the conversation",
   "settings.label.key-agent-send": "Send the message",
-  "settings.label.key-agent-send-now": "Send the message now",
+  "settings.label.key-agent-send-now": "Steer or queue the message",
+  "settings.label.key-agent-steer-queued": "Steer the first queued message",
   "settings.label.key-agent-toggle-details": "Show or hide tool details",
   "settings.label.key-browser-bookmark": "Bookmark this page",
   "settings.label.key-context": "Works in {context}.",
@@ -775,6 +784,12 @@ export const workspaceSettings = {
   "settings.label.width-narrow": "Narrow",
   "settings.label.width-standard": "Standard",
   "settings.label.width-wide": "Wide",
+  "settings.note.agents-chat-help":
+    "Defaults for agent conversation views on this computer.",
+  "settings.note.chat-detail-help":
+    "How much step detail conversations show by default. Messages hides tool rows, Compact folds tool groups, Everything expands them.",
+  "settings.note.chat-running-send-help":
+    "What pressing Enter does while an agent is working. Use the shortcut to do the other action.",
   "settings.note.allowed-max": "Allowed: up to {max, number}.",
   "settings.note.allowed-min": "Allowed: at least {min, number}.",
   "settings.note.allowed-range": "Allowed: {min, number} to {max, number}.",
@@ -809,7 +824,9 @@ export const workspaceSettings = {
     "Scrolls the conversation while the cursor stays in the input.",
   "settings.note.key-agent-send": "Sends what you typed to the agent.",
   "settings.note.key-agent-send-now":
-    "Sends what you typed without queueing it behind the turn.",
+    "While working, does the opposite of Enter: steers immediately when Enter queues, or queues when Enter steers.",
+  "settings.note.key-agent-steer-queued":
+    "Sends the first queued message into the running turn immediately without changing your draft.",
   "settings.note.key-agent-toggle-details":
     "Expands or folds tool details in the conversation.",
   "settings.note.key-app-panel":

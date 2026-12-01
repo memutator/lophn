@@ -99,6 +99,7 @@ export type Command =
   | "agent.scroll-bottom"
   | "agent.cycle-mode"
   | "agent.send-now"
+  | "agent.steer-queued"
   | "agent.queue"
   | "agent.rewind"
   | "agent.history-previous"
@@ -536,7 +537,15 @@ export const KEYBINDINGS: readonly Binding[] = [
     command: "agent.send-now",
     section: "agent",
     context: "agentView",
-    ...NONE,
+    other: ["Ctrl+Enter"],
+    mac: ["Cmd+Enter"],
+  },
+  {
+    command: "agent.steer-queued",
+    section: "agent",
+    context: "agentView",
+    other: ["Ctrl+Shift+Enter"],
+    mac: ["Cmd+Shift+Enter"],
   },
   { command: "agent.queue", section: "agent", context: "agentView", ...NONE },
   { command: "agent.rewind", section: "agent", context: "agentView", ...NONE },

@@ -1,7 +1,7 @@
 id: steer-ux-hidden-in-composer
 title: turn이 도는 동안 composer에서 바로 steer로 보낼 단추가 없고 단축키도 대부분 비어 있다
 kind: bug
-status: open
+status: fixed
 topic: agent-chat
 modules: [packages/shell/renderer, packages/protocol, packages/core/harness-gui]
 now: |
@@ -12,3 +12,6 @@ fix: |
   - 중간(추천): 도는 중 `caps.steer`이면 composer에 Queue와 Steer 동작을 함께 두고 멈춤 단추를 유지하며, 전역 `agent.send-now` 단축키를 두고 입력칸에 글이 있으면 그 글을 steer하게 한다.
 decide: |
   도는 중 기본 Enter를 지금처럼 줄 서기(Queue)로 두고 보조 단추·단축키로 Steer할지, 기본을 바꿀지 사람이 정한다.
+closed: |
+  `shell.chat.running_send`(`queue` | `steer`, 기본 `queue`)로 도는 중 기본 Enter 동작을 고르고, `agent.send-now`를 전역 `Ctrl+Enter`/`Cmd+Enter`에 묶어 composer의 현재 글·첨부를 반대쪽(Queue ↔ Steer)으로 보낸다. `agent.steer-queued`(`Ctrl+Shift+Enter`/`Cmd+Shift+Enter`)를 따로 두어 composer 초안을 건드리지 않고 첫 대기 메시지를 바로 steer한다. 도는 중 `[Stop ■]` 단추를 보내기/줄 서기/steer 단추 옆에 늘 유지하고, `Cmd`/`Ctrl` 눌림에 따라 주 보내기 단추 아이콘·tooltip을 실시간 전환하며, 대기 메시지가 있으면 composer 위 Queued tray를 기본 펼쳐 둔다.
+guard: packages/shell/renderer/conversation/agent-view-model_test.ts "runningSendDelivery는 설정과 반대 동작(Mod+Enter)을 고르고 steer 불가 session은 next_turn으로 내린다"

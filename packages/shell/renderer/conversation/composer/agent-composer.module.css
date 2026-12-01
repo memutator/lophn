@@ -170,7 +170,7 @@
   white-space: nowrap;
 }
 
-/* 보내기·멈추기를 한 둥근 단추가 맡는다. 쓸 수 있으면 채워진 ink 색이고 못 쓰면 옅다. 멈추기는 속이 찬 네모. */
+/* 보내기·멈추기 둥근 단추. 주 단추는 채워진 ink 색이고 못 쓰면 옅다. 글이 있을 때 멈추기는 보조 둥근 단추로 옆에 남는다. */
 .actions > [data-composer-action] {
   width: var(--control-sm-height);
   border-color: transparent;
@@ -189,8 +189,25 @@
   color: var(--color-text-disabled);
 }
 
+.actions > [data-composer-action="stop"][data-secondary] {
+  border-color: var(--color-border-base);
+  background: var(--color-surface-base);
+  color: var(--color-text-primary);
+}
+
+.actions > [data-composer-action="stop"][data-secondary]:hover:not(:disabled) {
+  border-color: var(--color-border-strong);
+  background: var(--color-surface-subtle);
+}
+
 .actions > [data-composer-action="stop"] svg {
   fill: currentColor;
+}
+
+/* Cmd/Ctrl을 누르고 반대쪽 전달(Queue ↔ Steer)을 미리 볼 때 강조한다. */
+.actions > [data-composer-action="send"][data-steer-preview] {
+  outline: var(--border-focus-width) solid var(--color-ink-background);
+  outline-offset: var(--border-focus-offset);
 }
 
 .spacer {

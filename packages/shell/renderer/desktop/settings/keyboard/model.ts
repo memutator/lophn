@@ -377,6 +377,10 @@ const WORDING: Readonly<Record<Exclude<Command, "app.panel">, Wording>> = {
     name: "settings.label.key-agent-send-now",
     help: "settings.note.key-agent-send-now",
   },
+  "agent.steer-queued": {
+    name: "settings.label.key-agent-steer-queued",
+    help: "settings.note.key-agent-steer-queued",
+  },
   "agent.queue": {
     name: "settings.label.key-agent-queue",
     help: "settings.note.key-agent-queue",

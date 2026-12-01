@@ -2,7 +2,7 @@
 // [Send now]를 누르면 도는 turn에 steer로 들어가 대화에 steer 표시가 붙는다. 보낸 뒤 마음이 바뀌면 글을
 // 고치거나 순서를 바꾸거나 줄을 뺀다. 글은 줄을 눌러 그 자리에서 CodeMirror 입력칸으로 고친다(Enter 저장, Esc 취소).
 import { t } from "@lophn/i18n";
-import { Button, Icon, IconButton } from "@lophn/ui/primitives";
+import { Button, Icon, IconButton, Kbd } from "@lophn/ui/primitives";
 import { iconPixels } from "@lophn/ui/shared";
 import { type ReactElement, useEffect, useMemo, useRef, useState } from "react";
 import type { Mention } from "../../../../protocol/lophn-agent/content-block.ts";
@@ -44,6 +44,10 @@ interface QueuedMessagesProps {
   canEdit?: boolean;
   /** 보냈지만 아직 줄에 오지 않은 말. 줄 끝에 흐리게 서고 누를 것이 없다. */
   pending?: { readonly id: string; readonly summary: string } | null;
+  /** `agent.steer-queued` 단축키 수정키를 누르고 있어 첫 줄을 바로 steer할 미리 보기 상태. */
+  highlightFirst?: boolean;
+  /** 첫 줄 [Send now] 옆에 보이는 `agent.steer-queued` 단축키 이름. */
+  steerShortcut?: string | null;
 }
 
 export function QueuedMessages({
@@ -56,6 +60,8 @@ export function QueuedMessages({
   canSteer = true,
   canEdit = true,
   pending = null,
+  highlightFirst = false,
+  steerShortcut = null,
 }: QueuedMessagesProps): ReactElement | null {
   const [editing, setEditing] = useState<string | null>(null);
   const [text, setText] = useState("");
@@ -127,8 +133,14 @@ export function QueuedMessages({
     >
       {items.map((item, index) => {
         const editingThis = editing === item.id;
+        const previewSteer = index === 0 && highlightFirst && canSteer;
         return (
-          <li key={item.id} className={styles.row} data-queued-row="">
+          <li
+            key={item.id}
+            className={styles.row}
+            data-queued-row=""
+            data-steer-preview={previewSteer ? "" : undefined}
+          >
             <Icon
               icon={conversationIcons.request}
               pixels={iconPixels("small")}
@@ -218,12 +230,20 @@ export function QueuedMessages({
                 {canSteer ? (
                   <Button
                     size="sm"
+                    variant={previewSteer ? "primary" : "secondary"}
                     icon={actionIcons.send}
                     disabled={disabled}
                     data-send-now=""
                     onClick={() => onSendNow(item.id)}
                   >
-                    {t("conversation.button.send-now")}
+                    {index === 0 && steerShortcut !== null ? (
+                      <span className={styles.labelWithKey}>
+                        {t("conversation.button.send-now")}
+                        <Kbd keys={[steerShortcut]} />
+                      </span>
+                    ) : (
+                      t("conversation.button.send-now")
+                    )}
                   </Button>
                 ) : null}
                 {canEdit ? (

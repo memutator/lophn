@@ -20,6 +20,12 @@ import {
 import { createEventClient } from "../../../../packages/shell/renderer/desktop/connection/events/client.ts";
 import { createFakeSource } from "../../../../packages/shell/renderer/desktop/connection/events/fake-source.ts";
 import { EventsProvider } from "../../../../packages/shell/renderer/desktop/connection/events/hooks.tsx";
+import {
+  type ChatDetail,
+  DEFAULT_SHELL_PREFS,
+} from "../../../../packages/shell/renderer/desktop/settings/shell/source.ts";
+import { ShellPrefsProvider } from "../../../../packages/shell/renderer/desktop/settings/shell/store.tsx";
+import { memoryShellPrefsSource } from "../../../../packages/shell/renderer/desktop/settings/shell/testdata/fake-source.ts";
 import { MachineTag } from "../../../../packages/shell/renderer/shell/left-sidebar.tsx";
 import type { SessionRow } from "../../mock/agents-data.ts";
 import {
@@ -56,6 +62,7 @@ const DEMOS: Readonly<
       scene: AgentTabScene;
       steps: readonly Step[];
       status?: Partial<AcpUsage>;
+      detail?: ChatDetail;
     }
   >
 > = {
@@ -107,17 +114,13 @@ const DEMOS: Readonly<
   },
   "steps-detail": {
     scene: "report",
-    steps: [
-      () => press("[data-steps-detail]"),
-      () => click("[role=menuitem]", "Everything"),
-    ],
+    detail: "everything",
+    steps: [],
   },
   "working-messages": {
     scene: "working",
-    steps: [
-      () => press("[data-steps-detail]"),
-      () => click("[role=menuitem]", "Messages"),
-    ],
+    detail: "messages",
+    steps: [],
   },
   find: {
     scene: "report",
@@ -368,30 +371,51 @@ export function Conversation({
   const [session, setSession] = useState<string | null>(
     scene === "empty" ? null : archived ? SESSION_ARCHIVED : SESSION_MAIN,
   );
+  const demoDetail = DEMOS[tab.sub ?? ""]?.detail;
+  const prefs = useMemo(
+    () =>
+      demoDetail === undefined
+        ? null
+        : {
+            initial: { ...DEFAULT_SHELL_PREFS, chatDetail: demoDetail },
+            source: memoryShellPrefsSource({
+              ...DEFAULT_SHELL_PREFS,
+              chatDetail: demoDetail,
+            }),
+          },
+    [demoDetail],
+  );
   useDrive(() => runSteps(stepsOf(tab)), [tab.key]);
+  const agentView = (
+    <AgentView
+      source={source}
+      drafts={drafts}
+      session={session}
+      onSessionChange={(next) => {
+        setSession(next);
+        handlers.onState(null);
+      }}
+      host={{
+        openFile: (path) => open(documentTab(path)),
+        openPermissions: () => {},
+        openAgentSettings: () => {},
+        openForked: setSession,
+        openSession: () => {},
+        desktop: desktopParts,
+      }}
+      now={now}
+      {...(tab.sub?.startsWith("new-machine") ? { machine: MACHINE_CHIP } : {})}
+    />
+  );
   return (
     <EventsProvider client={client}>
-      <AgentView
-        source={source}
-        drafts={drafts}
-        session={session}
-        onSessionChange={(next) => {
-          setSession(next);
-          handlers.onState(null);
-        }}
-        host={{
-          openFile: (path) => open(documentTab(path)),
-          openPermissions: () => {},
-          openAgentSettings: () => {},
-          openForked: setSession,
-          openSession: () => {},
-          desktop: desktopParts,
-        }}
-        now={now}
-        {...(tab.sub?.startsWith("new-machine")
-          ? { machine: MACHINE_CHIP }
-          : {})}
-      />
+      {prefs === null ? (
+        agentView
+      ) : (
+        <ShellPrefsProvider source={prefs.source} initial={prefs.initial}>
+          {agentView}
+        </ShellPrefsProvider>
+      )}
     </EventsProvider>
   );
 }

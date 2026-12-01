@@ -63,6 +63,7 @@ export const conversation = {
   "conversation.button.question-expand": "Answer question",
   "conversation.button.question-next": "Next",
   "conversation.button.question-submit": "Submit",
+  "conversation.button.queue": "Queue for next turn",
   "conversation.button.queued-move-down": "Move down",
   "conversation.button.queued-move-up": "Move up",
   "conversation.button.queued-remove": "Remove from the queue",
@@ -83,6 +84,7 @@ export const conversation = {
   "conversation.button.save": "Save",
   "conversation.button.send": "Send",
   "conversation.button.send-now": "Send now",
+  "conversation.button.steer": "Steer now",
   "conversation.button.fill-shell": "Run in shell mode",
   "conversation.button.session-new": "New session",
   "conversation.button.stop": "Stop",
@@ -419,8 +421,8 @@ export const conversation = {
   "conversation.label.status-waiting-approval": "Waiting for your approval",
   "conversation.label.status-working": "Working",
   "conversation.label.via": "via {app}",
+  "conversation.label.send-shortcut": "{label} ({shortcut})",
   "conversation.label.steer": "Steer · went into the running turn",
-  "conversation.label.steps-value": "Show steps: {detail}",
   "conversation.label.stopped-after": "Stopped after {duration}",
   "conversation.label.subagent-running": "Running",
   "conversation.label.subagent-tag": "subagent",
@@ -451,10 +453,6 @@ export const conversation = {
     "{count, plural, one {Used {tool}} other {Used {tool} # times}}",
   "conversation.label.tool-web":
     "{count, plural, one {Used the web # time} other {Used the web # times}}",
-  "conversation.label.view-compact": "Compact",
-  "conversation.label.view-detail": "View detail",
-  "conversation.label.view-everything": "Everything",
-  "conversation.label.view-messages": "Messages",
   "conversation.label.waited-for": "Waited {duration} for you",
   "conversation.label.worked-for": "Worked for {duration}",
   "conversation.note.tool-body-truncated": "Only the first 64 KiB is shown.",
@@ -565,6 +563,12 @@ export const conversation = {
     "lophn couldn't confirm this message arrived. Check before sending it again.",
   "conversation.notice.working-next-turn":
     "{agent} is working. A message you send now waits for the next turn.",
+  "conversation.notice.working-queue-steer":
+    "{agent} is working. Enter queues for next turn · {shortcut} steers now.",
+  "conversation.notice.working-steer":
+    "{agent} is working. A message you send now steers the running turn.",
+  "conversation.notice.working-steer-queue":
+    "{agent} is working. Enter steers now · {shortcut} queues for next turn.",
   "conversation.placeholder.ask":
     "Ask {agent}… Type / for commands and skills.",
   "conversation.placeholder.message": "Message {agent}…",

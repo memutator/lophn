@@ -144,6 +144,7 @@ const FOCUSED_COMMANDS = [
   "agent.scroll-bottom",
   "agent.cycle-mode",
   "agent.send-now",
+  "agent.steer-queued",
   "agent.queue",
   "agent.rewind",
   "agent.clear-input",

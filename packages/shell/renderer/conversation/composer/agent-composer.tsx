@@ -1,6 +1,6 @@
 // Agent 탭의 composer. 입력칸은 CodeMirror(`MentionInput`)이고 `@`·`+`·끌어 놓기로 붙일 것을 글 속 칩으로 넣는다.
 // 입력칸 안 아래 줄에 [+], model 단추(option 축 effort·speed는 그 menu 안), mode 하나(묻기/skip 같은),
-// 동작 단추 하나(보내기 ↑, 도는 중이고 글이 없으면 멈추기 ■)가 있다. 입력칸 밖 아래 줄에는 project(또는 앱) 표시가 왼쪽에,
+// 동작 단추(도는 중이면 멈추기 ■가 보내기/줄 서기/steer 옆에 유지된다)가 있다. 입력칸 밖 아래 줄에는 project(또는 앱) 표시가 왼쪽에,
 // 사용량(`usage`)이 오른쪽 끝에 있다(plugin의 상태 항목이 그 옆에 선다). 그림 첨부만 입력칸 안 글 위에 선다.
 
 import { t } from "@lophn/i18n";
@@ -11,6 +11,7 @@ import {
   type DragEvent,
   type ReactNode,
   useCallback,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -23,7 +24,9 @@ import type {
   AcpToggle,
 } from "../../../../protocol/acp/mod.ts";
 import type { PluginIcon } from "../../../../protocol/plugins/slots.ts";
+import type { ChatRunningSend } from "../../desktop/settings/shell/source.ts";
 import {
+  actionIcons,
   commonIcons,
   conversationIcons,
   workspaceIcons,
@@ -31,6 +34,7 @@ import {
 import { PATH_DRAG_TYPE } from "../../path-drag.ts";
 import { usePlaceItems } from "../../plugins/value-place.tsx";
 import type { AgentTabSource, Delivery } from "../agent-tab-source.ts";
+import { runningSendDelivery } from "../agent-view-model.ts";
 import {
   type Attachment,
   attachmentsOf,
@@ -129,8 +133,16 @@ interface AgentComposerProps {
   pathOf?: (file: File) => string | null;
   /** Explorer에서 끌어 온 이미지 파일을 읽는다. 없거나 읽지 못하면 file 칩으로 붙는다. */
   readImage?: (path: string) => Promise<File | null>;
-  /** 일하는 중이다(turn이 돌거나 질문·승인을 기다림). 보낸 글은 다음 turn을 기다리고 [Stop]이 보인다. */
+  /** 일하는 중이다(turn이 돌거나 질문·승인을 기다림). [Stop]이 보이고 보내기는 `runningSend`를 따른다. */
   working: boolean;
+  /** turn이 도는 중 기본 Enter 동작(`shell.chat.running_send`). */
+  runningSend?: ChatRunningSend;
+  /** 도는 중 Cmd/Ctrl을 누르고 있어 반대쪽 전달(Queue ↔ Steer)을 미리 보는 중. */
+  modPreview?: boolean;
+  /** 기본 보내기(`agent.send`) 단축키 이름. */
+  sendShortcut?: string | null;
+  /** 반대쪽 전달(`agent.send-now`) 단축키 이름. */
+  alternateShortcut?: string | null;
   /** 보내는 중이거나 결과를 모르는 말이 있으면 글을 고치지 못한다. */
   locked: boolean;
   /** 글과 내용 첨부가 본문 상한을 넘는다. 보내지 못한다. */
@@ -333,19 +345,51 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
   }, [mention.open, trigger?.from, draft.text]);
 
   // model이 없으면 보내도 turn이 시작하지 못한다. 보내기 전에 막고 이유를 입력칸 안에 보인다.
+  const hasDraft = draft.text.trim().length > 0 || draft.attachments.length > 0;
   const canSend =
     !locked &&
     !offline &&
     !changingAccount &&
-    (shellMode
-      ? shellCommand !== ""
-      : !tooLong &&
-        !picker.noModel &&
-        (draft.text.trim().length > 0 || draft.attachments.length > 0));
+    (shellMode ? shellCommand !== "" : !tooLong && !picker.noModel && hasDraft);
 
-  // 도는 중이고 보낼 글이 없으면 같은 단추가 [Stop]이다. 글을 쓰면 다시 보내기(다음 turn 줄)가 된다.
-  const stopping =
-    working && draft.text.trim().length === 0 && draft.attachments.length === 0;
+  const runningSend: ChatRunningSend = props.runningSend ?? "queue";
+  const previewAlternate =
+    working &&
+    !shellMode &&
+    capabilities.steer &&
+    hasDraft &&
+    (props.modPreview ?? false);
+  const defaultDelivery: Delivery =
+    working && !shellMode
+      ? runningSendDelivery(runningSend, capabilities.steer, false)
+      : "next_turn";
+  const primaryDelivery: Delivery =
+    working && !shellMode
+      ? runningSendDelivery(runningSend, capabilities.steer, previewAlternate)
+      : "next_turn";
+
+  // [Stop] 두 번 연타 방지. turn이 멈추면 바로 푼다.
+  const [stopCooling, setStopCooling] = useState(false);
+  const stopTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (!working) {
+      if (stopTimer.current !== null) clearTimeout(stopTimer.current);
+      stopTimer.current = null;
+      setStopCooling(false);
+    }
+    return () => {
+      if (stopTimer.current !== null) clearTimeout(stopTimer.current);
+    };
+  }, [working]);
+  const handleStop = () => {
+    if (offline || stopCooling) return;
+    setStopCooling(true);
+    props.onStop();
+    stopTimer.current = setTimeout(() => {
+      stopTimer.current = null;
+      setStopCooling(false);
+    }, 600);
+  };
 
   // 아래 줄의 pill과 상태 줄은 slot `conversation.composer_pill`·`conversation.status_item`의 항목이다.
   // 내장 항목은 그 안의 등록이고 plugin의 값과 component가 priority 순으로 옆에 선다.
@@ -474,7 +518,7 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
     else attachFiles([image]);
   };
 
-  const send = (delivery: Delivery = "next_turn") => {
+  const send = (delivery: Delivery = defaultDelivery) => {
     if (!canSend) return;
     browse.current = null;
     if (shellMode) props.onShell(shellCommand);
@@ -695,9 +739,27 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
           ) : null}
           {working && !menuOpen && !shellMode ? (
             <p className={styles.working} data-working-note="">
-              {t("conversation.notice.working-next-turn", {
-                agent: props.agentName,
-              })}
+              {capabilities.steer
+                ? runningSend === "steer"
+                  ? props.alternateShortcut
+                    ? t("conversation.notice.working-steer-queue", {
+                        agent: props.agentName,
+                        shortcut: props.alternateShortcut,
+                      })
+                    : t("conversation.notice.working-steer", {
+                        agent: props.agentName,
+                      })
+                  : props.alternateShortcut
+                    ? t("conversation.notice.working-queue-steer", {
+                        agent: props.agentName,
+                        shortcut: props.alternateShortcut,
+                      })
+                    : t("conversation.notice.working-next-turn", {
+                        agent: props.agentName,
+                      })
+                : t("conversation.notice.working-next-turn", {
+                    agent: props.agentName,
+                  })}
             </p>
           ) : null}
           <div className={styles.row} data-composer-row="">
@@ -715,21 +777,61 @@ function OpenComposer(props: AgentComposerProps): ReactNode {
             <span className={styles.spacer} />
             <div className={styles.actions} data-composer-actions="">
               {pills}
-              <IconButton
-                icon={
-                  stopping ? conversationIcons.stop : conversationIcons.send
-                }
-                label={t(
-                  stopping
-                    ? "conversation.button.stop"
-                    : "conversation.button.send",
-                )}
-                variant="secondary"
-                size="sm"
-                data-composer-action={stopping ? "stop" : "send"}
-                disabled={stopping ? offline : !canSend}
-                onClick={stopping ? props.onStop : () => send()}
-              />
+              {working ? (
+                <Tooltip content={t("conversation.button.stop")}>
+                  <IconButton
+                    icon={conversationIcons.stop}
+                    label={t("conversation.button.stop")}
+                    variant="secondary"
+                    size="sm"
+                    data-composer-action="stop"
+                    data-secondary={canSend ? "" : undefined}
+                    disabled={offline || stopCooling}
+                    onClick={handleStop}
+                  />
+                </Tooltip>
+              ) : null}
+              {(() => {
+                const sendIcon =
+                  !working || shellMode
+                    ? conversationIcons.send
+                    : primaryDelivery === "steer"
+                      ? actionIcons.send
+                      : conversationIcons.request;
+                const sendLabel = t(
+                  !working || shellMode
+                    ? "conversation.button.send"
+                    : primaryDelivery === "steer"
+                      ? "conversation.button.steer"
+                      : "conversation.button.queue",
+                );
+                const shortcut = previewAlternate
+                  ? props.alternateShortcut
+                  : props.sendShortcut;
+                const tooltip = shortcut
+                  ? t("conversation.label.send-shortcut", {
+                      label: sendLabel,
+                      shortcut,
+                    })
+                  : sendLabel;
+                return (
+                  <Tooltip content={tooltip}>
+                    <IconButton
+                      icon={sendIcon}
+                      label={sendLabel}
+                      variant="secondary"
+                      size="sm"
+                      data-composer-action="send"
+                      data-delivery={
+                        working && !shellMode ? primaryDelivery : undefined
+                      }
+                      data-steer-preview={previewAlternate ? "" : undefined}
+                      disabled={!canSend}
+                      onClick={() => send(primaryDelivery)}
+                    />
+                  </Tooltip>
+                );
+              })()}
             </div>
           </div>
         </div>

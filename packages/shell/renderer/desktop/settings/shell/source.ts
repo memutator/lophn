@@ -1,6 +1,9 @@
 import type { FloatRect } from "../../../shell/desk-model.ts";
 import type { SourceResult } from "../source.ts";
 
+export type ChatDetail = "messages" | "compact" | "everything";
+export type ChatRunningSend = "queue" | "steer";
+
 export interface ShellPrefs {
   /** 사람이 마지막으로 옮기거나 크기를 바꾼 앱 panel float 자리. */
   readonly appPanelFloatRects: Readonly<Record<string, FloatRect>>;
@@ -12,6 +15,10 @@ export interface ShellPrefs {
   readonly trayOff: readonly ContributionPick[];
   /** 사람이 정한 tray 항목 순서(`shell.tray_order`). 없는 기여는 뒤에 선언 순서로 선다. */
   readonly trayOrder: readonly ContributionPick[];
+  /** 대화 화면의 기본 상세 단계(`shell.chat.detail`). */
+  readonly chatDetail: ChatDetail;
+  /** turn이 도는 중 Enter의 기본 전달 방식(`shell.chat.running_send`). */
+  readonly chatRunningSend: ChatRunningSend;
 }
 
 export interface ContributionPick {
@@ -33,6 +40,8 @@ export const DEFAULT_SHELL_PREFS: ShellPrefs = {
   sidebarPanelsOff: [],
   trayOff: [],
   trayOrder: [],
+  chatDetail: "compact",
+  chatRunningSend: "queue",
 };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -90,3 +99,15 @@ export function byTrayOrder<T extends ContributionPick>(
 
 export const sameContribution = (a: ContributionPick, b: ContributionPick) =>
   a.app === b.app && a.contribution === b.contribution;
+
+export function chatDetailFromValue(value: unknown): ChatDetail {
+  return value === "messages" || value === "compact" || value === "everything"
+    ? value
+    : DEFAULT_SHELL_PREFS.chatDetail;
+}
+
+export function chatRunningSendFromValue(value: unknown): ChatRunningSend {
+  return value === "queue" || value === "steer"
+    ? value
+    : DEFAULT_SHELL_PREFS.chatRunningSend;
+}

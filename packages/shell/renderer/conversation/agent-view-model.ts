@@ -2,6 +2,7 @@
 import type {
   AgentFace,
   BodyPart,
+  Delivery,
   ThreadEntry,
   ThreadMessage,
   ThreadSubagent,
@@ -10,6 +11,7 @@ import type {
 } from "./agent-tab-source.ts";
 import { summaryOfParts } from "./agent-tab-source.ts";
 import type { ViewDetail } from "./activity/model.ts";
+import type { ChatRunningSend } from "../desktop/settings/shell/source.ts";
 import {
   ACP_COMMAND_SOURCES,
   type AcpCapabilities,
@@ -382,4 +384,22 @@ export function slashRows(list: SlashListState): SlashEntryView[] {
   return list.kind === "ranked"
     ? [...list.entries]
     : list.groups.flatMap((group) => [...group.entries]);
+}
+
+/**
+ * turn이 도는 중 composer에서 보낼 때 전달 방식. `shell.chat.running_send`를 따르고, `alternate`는 반대쪽(`queue` ↔ `steer`)이다.
+ * session이 steer를 지원하지 않으면 늘 `next_turn`으로 떨어뜨린다.
+ */
+export function runningSendDelivery(
+  pref: ChatRunningSend,
+  canSteer: boolean,
+  alternate = false,
+): Delivery {
+  if (!canSteer) return "next_turn";
+  const mode: ChatRunningSend = alternate
+    ? pref === "steer"
+      ? "queue"
+      : "steer"
+    : pref;
+  return mode === "steer" ? "steer" : "next_turn";
 }

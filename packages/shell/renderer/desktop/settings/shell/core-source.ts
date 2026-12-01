@@ -2,6 +2,8 @@
 import type { CoreSource } from "../../connection/connection.ts";
 import { chooseSetting, readEffective } from "../declared.ts";
 import {
+  chatDetailFromValue,
+  chatRunningSendFromValue,
   floatRectsFromValue,
   picksFromValue,
   type ShellPrefs,
@@ -15,6 +17,8 @@ const KEYS = {
   sidebarPanelsOff: "shell.sidebar_panels_off",
   trayOff: "shell.tray_off",
   trayOrder: "shell.tray_order",
+  chatDetail: "shell.chat.detail",
+  chatRunningSend: "shell.chat.running_send",
 } as const satisfies Record<keyof ShellPrefs, string>;
 
 export function coreShellPrefsSource(core: CoreSource): ShellPrefsSource {
@@ -34,6 +38,10 @@ export function coreShellPrefsSource(core: CoreSource): ShellPrefsSource {
           ),
           trayOff: picksFromValue(read.value.get(KEYS.trayOff)),
           trayOrder: picksFromValue(read.value.get(KEYS.trayOrder)),
+          chatDetail: chatDetailFromValue(read.value.get(KEYS.chatDetail)),
+          chatRunningSend: chatRunningSendFromValue(
+            read.value.get(KEYS.chatRunningSend),
+          ),
         },
       };
     },

@@ -609,6 +609,23 @@ export const trayOrderSetting = declareSetting({
     "The order of app tray contributions. Each entry is { app, contribution }. Listed items come first in this order.",
 });
 
+// 대화 화면 기본 상세 단계(Messages·Compact·Everything)와 turn이 도는 중 Enter의 기본 동작(줄 서기·바로 steer).
+export const chatDetailSetting = declareSetting({
+  key: "shell.chat.detail",
+  type: z.enum(["messages", "compact", "everything"]),
+  default: "compact",
+  description:
+    "How much step detail agent conversations show by default: `messages` hides tool rows and reasoning-only turns, `compact` folds tool groups, `everything` expands tool groups.",
+});
+
+export const chatRunningSendSetting = declareSetting({
+  key: "shell.chat.running_send",
+  type: z.enum(["queue", "steer"]),
+  default: "queue",
+  description:
+    "What sending a message while an agent turn is running does by default: `queue` queues it for the next turn, `steer` injects it into the running turn immediately (falls back to `queue` when the session does not support steer).",
+});
+
 export const shellSettings = [
   modeSetting,
   lightThemeSetting,
@@ -649,6 +666,8 @@ export const shellSettings = [
   sidebarPanelsOffSetting,
   trayOffSetting,
   trayOrderSetting,
+  chatDetailSetting,
+  chatRunningSendSetting,
 ] as const;
 
 // 항목마다 file 하나인 설정 묶음.

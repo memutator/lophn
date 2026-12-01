@@ -5,6 +5,7 @@ import {
   createContext,
   type ReactNode,
   useContext,
+  useEffect,
   useMemo,
   useSyncExternalStore,
 } from "react";
@@ -26,8 +27,9 @@ export interface ShellPrefsStore {
 
 export function createShellPrefsStore(
   source: ShellPrefsSource,
+  initial: ShellPrefs = DEFAULT_SHELL_PREFS,
 ): ShellPrefsStore {
-  let value = DEFAULT_SHELL_PREFS;
+  let value = initial;
   const listeners = new Set<() => void>();
   const emit = () => {
     for (const listener of listeners) listener();
@@ -64,12 +66,20 @@ const ShellPrefsContext = createContext<ShellPrefsStore | null>(null);
 
 export function ShellPrefsProvider({
   source,
+  initial,
   children,
 }: {
   source: ShellPrefsSource;
+  initial?: ShellPrefs;
   children: ReactNode;
 }) {
-  const store = useMemo(() => createShellPrefsStore(source), [source]);
+  const store = useMemo(
+    () => createShellPrefsStore(source, initial),
+    [source, initial],
+  );
+  useEffect(() => {
+    store.reload();
+  }, [store]);
   useStateChanged(["settings"], store.reload);
   return (
     <ShellPrefsContext.Provider value={store}>

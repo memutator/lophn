@@ -3,7 +3,6 @@
 import type { SlotRegistration } from "../../../protocol/plugins/mod.ts";
 
 export const FRAME_BUILTIN = {
-  stepsDetail: "builtin:steps-detail",
   goal: "builtin:goal",
   todo: "builtin:todo",
   running: "builtin:running",
@@ -17,7 +16,6 @@ export const FRAME_BUILTIN = {
 
 const builtin = (
   slot:
-    | "conversation.header_button"
     | "conversation.dock_card"
     | "conversation.composer_pill"
     | "conversation.status_item",
@@ -33,7 +31,6 @@ const builtin = (
 
 // 같은 priority는 목록 순서로 서므로 composer pill은 지금 그리는 순서다.
 export const FRAME_BUILTIN_REGISTRATIONS: SlotRegistration[] = [
-  builtin("conversation.header_button", FRAME_BUILTIN.stepsDetail),
   builtin("conversation.dock_card", FRAME_BUILTIN.goal, 500),
   builtin("conversation.dock_card", FRAME_BUILTIN.todo, 400),
   builtin("conversation.dock_card", FRAME_BUILTIN.running, 300),

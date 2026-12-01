@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { AcpCommand } from "../../../protocol/acp/mod.ts";
-import { slashEntriesOf } from "./agent-view-model.ts";
 import type { AskedQuestion } from "./agent-tab-source.ts";
+import { runningSendDelivery, slashEntriesOf } from "./agent-view-model.ts";
 import {
   answeredCount,
   answerOf,
@@ -165,4 +165,13 @@ test("ask-model navigation helpers find unanswered steps and build cancelled pay
     { question: "Tabs or spaces?", status: "unanswered", answer: [] },
     { question: "Which sections?", status: "unanswered", answer: [] },
   ]);
+});
+
+test("runningSendDelivery는 설정과 반대 동작(Mod+Enter)을 고르고 steer 불가 session은 next_turn으로 내린다", () => {
+  assert.equal(runningSendDelivery("queue", true, false), "next_turn");
+  assert.equal(runningSendDelivery("queue", true, true), "steer");
+  assert.equal(runningSendDelivery("steer", true, false), "steer");
+  assert.equal(runningSendDelivery("steer", true, true), "next_turn");
+  assert.equal(runningSendDelivery("steer", false, false), "next_turn");
+  assert.equal(runningSendDelivery("queue", false, true), "next_turn");
 });

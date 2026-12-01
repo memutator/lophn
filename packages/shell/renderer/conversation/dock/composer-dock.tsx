@@ -1,9 +1,15 @@
-// composer 위 dock: 승인·질문 card 아래, composer 위의 한 자리다. Goal → Todo → Running → Queue card를 같은 규칙으로
-// 쌓는다(Running 다음은 Waiting). 내용이 없는 card는 그리지 않고 card가 하나도 없으면 dock도 없다. card 하나만 펼쳐진다(다른 card를 펼치면 앞 card는 접힌다).
+// composer 위 dock: 승인·질문 card 아래, composer 위의 한 자리다. Goal → Todo → Running → Waiting → Queue card를 쌓는다.
+// 내용이 없는 card는 그리지 않고 card가 하나도 없으면 dock도 없다. Goal·Todo·Running·Waiting은 하나만 펼쳐지고(기본 접힘),
+// Queue tray는 대기 메시지가 있으면 기본 펼쳐져 바로 보이고 머리를 눌러 접고 펼 수 있다.
 // card는 slot `conversation.dock_card`의 항목이다: 내장 card는 등록 하나씩이고 plugin의 값과 component가 priority 순으로 그 사이에 선다.
 // plugin card는 펼침 상태(`DockCardId`)에 들지 않는다.
 import { t } from "@lophn/i18n";
-import { type ComponentProps, type ReactElement, useEffect } from "react";
+import {
+  type ComponentProps,
+  type ReactElement,
+  useEffect,
+  useState,
+} from "react";
 
 import type {
   AcpGoal,
@@ -23,7 +29,7 @@ import { TodoCard } from "./plan-card.tsx";
 import { RunningCard } from "./running-card.tsx";
 import { type DockWait, WaitingCard } from "./waiting-card.tsx";
 
-export type DockCardId = "goal" | "todo" | "running" | "waiting" | "queue";
+export type DockCardId = "goal" | "todo" | "running" | "waiting";
 
 interface ComposerDockProps {
   /** 펼쳐진 card. 명령(`/goal`, `/subagents`, `/tasks`)이 열 수 있게 부모가 쥔다. */
@@ -54,6 +60,12 @@ interface ComposerDockProps {
 
 export function ComposerDock(props: ComposerDockProps): ReactElement | null {
   const { open, onOpenChange } = props;
+  // 대기 메시지는 composer 바로 위에 펼쳐 둔다. 사람이 접었다가 줄이 비면 다음 대기열에서 다시 펼친다.
+  const [queueCollapsed, setQueueCollapsed] = useState(false);
+  const queuedCount = props.queue.items.length + (props.queue.pending ? 1 : 0);
+  useEffect(() => {
+    if (queuedCount === 0) setQueueCollapsed(false);
+  }, [queuedCount]);
   const toggle = (id: DockCardId) => () =>
     onOpenChange(open === id ? null : id);
   const running = props.subagents.length + props.tasks.length > 0;
@@ -105,15 +117,15 @@ export function ComposerDock(props: ComposerDockProps): ReactElement | null {
         />
       ),
     [FRAME_BUILTIN.queue]:
-      props.queue.items.length + (props.queue.pending ? 1 : 0) === 0 ? null : (
+      queuedCount === 0 ? null : (
         <DockCard
           key="queue"
           id="queue"
           icon={conversationIcons.request}
-          open={open === "queue"}
-          onToggle={toggle("queue")}
+          open={!queueCollapsed}
+          onToggle={() => setQueueCollapsed((was) => !was)}
           summary={t("conversation.label.dock-queued", {
-            count: props.queue.items.length + (props.queue.pending ? 1 : 0),
+            count: queuedCount,
           })}
         >
           <QueuedMessages {...props.queue} />

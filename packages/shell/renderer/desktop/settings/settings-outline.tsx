@@ -1,17 +1,31 @@
-// Settings 화면 왼쪽 여백에 붙는 구역 목차(outline). 활성 항목 본문 안의 `h2` 제목을
+// Settings 왼쪽 sidebar 아래에 붙는 구역 목차(outline). 활성 항목 본문 안의 `h2` 제목을
 // DOM에서 자동으로 모아(비동기 로드는 MutationObserver로 따라간다) 스크롤에 맞춰 지금 보이는
 // 구역을 표시하고 누르면 그 구역으로 부드럽게 옮긴다. 구역이 둘 이상일 때만 그린다.
 import { t } from "@lophn/i18n";
 import { type RefObject, useCallback, useEffect, useState } from "react";
 
 import type { SettingsPane } from "./model.ts";
-import styles from "./settings.module.css";
+import styles from "./settings-tab-view.module.css";
 
 export interface OutlineEntry {
   readonly key: string;
   readonly label: string;
   readonly element: HTMLHeadingElement;
 }
+
+export interface SettingsOutlineState {
+  readonly items: readonly OutlineEntry[];
+  readonly activeKey: string | null;
+  readonly scrollTo: (entry: OutlineEntry) => void;
+}
+
+const noop = () => {};
+
+export const EMPTY_OUTLINE: SettingsOutlineState = {
+  items: [],
+  activeKey: null,
+  scrollTo: noop,
+};
 
 // scroll 컨테이너 위쪽 여백(var(--space-8) = 24px)에 맞춰 제목을 세우고, 그보다 조금 아래를 활성 기준선으로 쓴다.
 const SCROLL_TOP_OFFSET = 24;

@@ -14,11 +14,70 @@
   display: flex;
   flex: none;
   flex-direction: column;
-  width: var(--layout-sidebar-min);
+  width: calc(var(--layout-sidebar-min) + var(--space-12) + var(--space-4));
   min-height: var(--space-0);
   padding: var(--space-4) var(--space-3);
   border-inline-end: var(--border-width) solid var(--color-border-subtle);
   overflow: hidden;
+}
+
+.searchRow {
+  flex: none;
+  padding: var(--space-0) var(--space-1) var(--space-3);
+}
+
+.searchBox {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.searchBox > input {
+  padding-inline-end: var(--control-sm-height);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+}
+
+.searchIcon,
+.searchClear {
+  position: absolute;
+  right: var(--space-1);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-7);
+  height: var(--space-7);
+  padding: var(--space-0);
+  border: none;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--color-text-muted);
+}
+
+.searchIcon {
+  pointer-events: none;
+}
+
+.searchClear {
+  cursor: pointer;
+}
+
+.searchClear:hover {
+  color: var(--color-text-primary);
+  background: var(--color-surface-muted);
+}
+
+.searchClear:focus-visible {
+  outline: var(--border-focus-width) solid var(--color-focus);
+  outline-offset: calc(-1 * var(--border-focus-width));
+}
+
+.searchEmpty {
+  margin: var(--space-0);
+  padding: var(--space-5) var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
 }
 
 .navList {
@@ -108,4 +167,72 @@
   font-family: var(--font-sans);
   font-size: var(--type-small-size);
   line-height: var(--type-small-line);
+}
+
+/* 왼쪽 sidebar 아래에 붙는 구역 목차. */
+.outlineRail {
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  max-height: calc(var(--space-12) * 3 + var(--space-8));
+  margin-top: var(--space-3);
+  padding: var(--space-4) var(--space-1) var(--space-1);
+  border-top: var(--border-width) solid var(--color-border-subtle);
+  overflow-y: auto;
+}
+
+.outlineTitle {
+  margin: var(--space-0) var(--space-0) var(--space-2);
+  padding-inline-start: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  font-weight: var(--font-weight-medium);
+}
+
+.outlineList {
+  display: flex;
+  flex-direction: column;
+  margin: var(--space-0) var(--space-0) var(--space-0) var(--space-2);
+  padding: var(--space-0);
+  list-style: none;
+  border-inline-start: var(--border-width) solid var(--color-border-subtle);
+}
+
+.outlineItem {
+  display: block;
+  width: 100%;
+  margin-inline-start: calc(-1 * var(--border-width));
+  padding: var(--space-1) var(--space-3);
+  border: none;
+  border-inline-start: var(--tree-marker) solid transparent;
+  border-radius: var(--space-0) var(--radius-xs) var(--radius-xs) var(--space-0);
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
+  text-align: start;
+  cursor: pointer;
+  transition:
+    color var(--motion-duration-short) var(--motion-ease),
+    background-color var(--motion-duration-short) var(--motion-ease),
+    border-color var(--motion-duration-short) var(--motion-ease);
+}
+
+.outlineItem:hover {
+  color: var(--color-text-primary);
+  background: var(--color-surface-muted);
+}
+
+.outlineItem:focus-visible {
+  outline: var(--border-focus-width) solid var(--color-focus);
+  outline-offset: calc(-1 * var(--border-focus-width));
+}
+
+.outlineItem[aria-current="location"] {
+  border-inline-start-color: var(--color-ink-background);
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-medium);
 }

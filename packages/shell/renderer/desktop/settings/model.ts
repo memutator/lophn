@@ -22,11 +22,13 @@ export type SettingsPane =
   | "plugins"
   | "diagnostics";
 
-interface SettingsPaneEntry {
+export interface SettingsPaneEntry {
   readonly id: SettingsPane;
   /** 항목 이름의 message key. */
   readonly label: MessageKey;
   readonly icon: LucideIcon;
+  /** 검색 시 항목 이름과 함께 맞추는 구역 이름·관련 낱말. */
+  readonly keywords: readonly string[];
 }
 
 interface SettingsGroup {
@@ -47,26 +49,77 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
         id: "general",
         label: "settings.label.tab-general",
         icon: settingsIcons.general,
+        keywords: [
+          "default model",
+          "language",
+          "permission mode",
+          "approvals",
+          "worktree",
+          "workspace",
+          "notifications",
+          "updates",
+          "retention",
+        ],
       },
       {
         id: "appearance",
         label: "settings.label.tab-appearance",
         icon: settingsIcons.appearance,
+        keywords: [
+          "theme",
+          "dark",
+          "light",
+          "mode",
+          "accent",
+          "color",
+          "font",
+          "taskbar",
+          "tray",
+          "reading width",
+          "wallpaper",
+        ],
       },
       {
         id: "browser",
         label: "settings.label.tab-browser",
         icon: settingsIcons.browser,
+        keywords: [
+          "bookmarks",
+          "links",
+          "profiles",
+          "logins",
+          "passwords",
+          "devices",
+          "search engine",
+        ],
       },
       {
         id: "remote",
         label: "settings.label.tab-remote",
         icon: settingsIcons.remote,
+        keywords: [
+          "my computers",
+          "devices",
+          "hub",
+          "relay",
+          "port",
+          "keep running",
+          "keep awake",
+          "invite",
+          "join",
+          "sync",
+          "folders",
+          "transfers",
+          "staged settings",
+          "clipboard",
+          "osc52",
+        ],
       },
       {
         id: "keyboard",
         label: "settings.label.tab-keyboard",
         icon: settingsIcons.keyboard,
+        keywords: ["shortcuts", "keybindings", "hotkeys", "tabs", "split"],
       },
     ],
   },
@@ -78,26 +131,77 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
         id: "providers",
         label: "settings.label.tab-providers",
         icon: settingsIcons.providers,
+        keywords: [
+          "accounts",
+          "api key",
+          "oauth",
+          "sign in",
+          "anthropic",
+          "openai",
+          "google",
+          "custom provider",
+          "models",
+          "credentials",
+        ],
       },
       {
         id: "agents",
         label: "settings.label.tab-agents",
         icon: settingsIcons.agents,
+        keywords: [
+          "default agent",
+          "chat",
+          "running send",
+          "detail",
+          "subagents",
+          "worktree",
+        ],
       },
       {
         id: "tools",
         label: "settings.label.tab-extensions",
         icon: settingsIcons.tools,
+        keywords: [
+          "tools and skills",
+          "skills",
+          "mcp",
+          "servers",
+          "extensions",
+          "packages",
+        ],
       },
       {
         id: "coding",
         label: "settings.label.tab-coding",
         icon: settingsIcons.coding,
+        keywords: [
+          "coding agents",
+          "claude code",
+          "codex",
+          "opencode",
+          "gemini",
+          "accounts",
+          "favorites",
+          "launch command",
+          "skill deploy",
+        ],
       },
       {
         id: "shell-rules",
         label: "settings.label.tab-shell-rules",
         icon: settingsIcons.shellRules,
+        keywords: [
+          "permissions",
+          "permission rules",
+          "shell rules",
+          "built in",
+          "global",
+          "project",
+          "allow",
+          "ask",
+          "deny",
+          "local tool trust",
+        ],
       },
     ],
   },
@@ -109,15 +213,29 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
         id: "plugins",
         label: "settings.label.tab-plugins",
         icon: settingsIcons.plugins,
+        keywords: ["plugins", "installed", "enable", "disable"],
       },
       {
         id: "diagnostics",
         label: "settings.label.tab-diagnostics",
         icon: settingsIcons.diagnostics,
+        keywords: ["diagnostics", "health", "checks", "status", "doctor"],
       },
     ],
   },
 ];
+
+/** 검색어가 항목 이름이나 관련 낱말과 맞는지 본다. 빈 검색어는 모든 항목을 통과시킨다. */
+export function matchesSettingsPane(
+  entry: SettingsPaneEntry,
+  query: string,
+): boolean {
+  const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return true;
+  const haystack =
+    `${t(entry.label)} ${entry.keywords.join(" ")}`.toLowerCase();
+  return tokens.every((token) => haystack.includes(token));
+}
 
 /**
  * 다른 기계의 범위에서 여는 항목: 그 기계의 core만 읽고 쓰고 그 기계에서 효과가 나는 것. 나머지(Appearance, Browser, Sync,

@@ -1,10 +1,12 @@
-// Settings 탭의 본문. 왼쪽 항목 목록(기계 고르기와 묶음별 항목 줄)과 오른쪽 고른 항목 본문으로 나뉜다.
+// Settings 탭의 본문. 왼쪽 항목 목록(기계 고르기, 검색 칸, 묶음별 항목 줄, 구역 목차)과 오른쪽 고른 항목 본문으로 나뉜다.
 // 다른 기계를 고르면 그 기계의 core에 걸린 항목(`MACHINE_PANES`)만 서고 나머지 항목은 "이 컴퓨터의 설정" 한 줄이다.
 // 이 컴퓨터가 그 기계에서 터미널 입력을 허락받지 못했으면(항목을 열 때마다 묻는다) 열 항목 자리는 그 까닭 한 줄이다.
 import { t } from "@lophn/i18n";
+import { FieldContext, Input } from "@lophn/ui/input";
 import { Icon } from "@lophn/ui/primitives";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
+import { actionIcons, commonIcons } from "../../icons/mod.ts";
 import { useMachineGrant, useMachinesView } from "../machines/context.tsx";
 import {
   type MachineRef,
@@ -20,9 +22,15 @@ import {
 import {
   DEFAULT_PANE,
   MACHINE_PANES,
+  matchesSettingsPane,
   SETTINGS_GROUPS,
   type SettingsPane,
 } from "./model.ts";
+import {
+  EMPTY_OUTLINE,
+  SettingsOutline,
+  type SettingsOutlineState,
+} from "./settings-outline.tsx";
 import { type SettingsPanels, SettingsScreen } from "./settings-screen.tsx";
 import styles from "./settings-tab-view.module.css";
 import type { SettingsSource } from "./source.ts";
@@ -57,6 +65,11 @@ export function SettingsTabView({
     else setLocalPane(next);
   };
 
+  const [query, setQuery] = useState("");
+  const searchId = useId();
+  const searchRef = useRef<HTMLInputElement>(null);
+  const [outline, setOutline] = useState<SettingsOutlineState>(EMPTY_OUTLINE);
+
   const [machine, setMachine] = useState<MachineRef>(null);
   // 다른 기계를 보는 중에 바깥 요청(예: Appearance·Browser 링크)으로 이 컴퓨터 전용 항목이 열리면 이 컴퓨터로 돌린다.
   const prevPane = useRef(settingsPane);
@@ -87,6 +100,13 @@ export function SettingsTabView({
     }
   };
   const title = t("settings.title.screen");
+  const filteredGroups = SETTINGS_GROUPS.map((group) => ({
+    ...group,
+    panes: group.panes.filter(
+      (entry) => shown(entry.id) && matchesSettingsPane(entry, query),
+    ),
+  })).filter((group) => group.panes.length > 0);
+  const searchLabel = t("settings.label.search");
 
   return (
     <div className={styles.root} data-settings-view="">
@@ -98,13 +118,52 @@ export function SettingsTabView({
             onPick={pickMachine}
           />
         )}
+        <div className={styles.searchRow}>
+          <FieldContext.Provider value={{ id: searchId, invalid: false }}>
+            <div className={styles.searchBox}>
+              <Input
+                ref={searchRef}
+                size="sm"
+                type="text"
+                value={query}
+                placeholder={searchLabel}
+                aria-label={searchLabel}
+                onChange={(event) => setQuery(event.currentTarget.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape" && query !== "") {
+                    event.preventDefault();
+                    setQuery("");
+                  }
+                }}
+              />
+              {query === "" ? (
+                <span className={styles.searchIcon} aria-hidden="true">
+                  <Icon icon={commonIcons.search} pixels={14} />
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  className={styles.searchClear}
+                  aria-label={t("common.button.clear")}
+                  onClick={() => {
+                    setQuery("");
+                    searchRef.current?.focus();
+                  }}
+                >
+                  <Icon icon={actionIcons.remove} pixels={14} />
+                </button>
+              )}
+            </div>
+          </FieldContext.Provider>
+        </div>
         <div className={styles.navList}>
-          {SETTINGS_GROUPS.map((group) => (
-            <div key={group.id} className={styles.navGroup}>
-              <div className={styles.sectionHead}>{t(group.label)}</div>
-              {group.panes
-                .filter((entry) => shown(entry.id))
-                .map((entry) => (
+          {filteredGroups.length === 0 ? (
+            <p className={styles.searchEmpty}>{t("settings.empty.search")}</p>
+          ) : (
+            filteredGroups.map((group) => (
+              <div key={group.id} className={styles.navGroup}>
+                <div className={styles.sectionHead}>{t(group.label)}</div>
+                {group.panes.map((entry) => (
                   <button
                     key={entry.id}
                     type="button"
@@ -117,12 +176,18 @@ export function SettingsTabView({
                     <span className={styles.rowLabel}>{t(entry.label)}</span>
                   </button>
                 ))}
-            </div>
-          ))}
+              </div>
+            ))
+          )}
           {machine === null ? null : (
             <ThisComputerOnly onThisComputer={() => pickMachine(null)} />
           )}
         </div>
+        <SettingsOutline
+          items={outline.items}
+          activeKey={outline.activeKey}
+          onSelect={outline.scrollTo}
+        />
       </nav>
       <div className={styles.main}>
         {machine === null ? (
@@ -132,6 +197,7 @@ export function SettingsTabView({
               pane={settingsPane}
               onPane={setSettingsPane}
               source={settings}
+              onOutline={setOutline}
             />
           ) : (
             <p className={styles.notReady} data-not-ready="settings">
@@ -155,6 +221,7 @@ export function SettingsTabView({
               name={item.name}
               pane={settingsPane}
               onPane={setSettingsPane}
+              onOutline={setOutline}
             />
           </MachineScope>
         )}
@@ -168,10 +235,12 @@ function OtherMachineSettings({
   name,
   pane,
   onPane,
+  onOutline,
 }: {
   name: string;
   pane: SettingsPane;
   onPane: (pane: SettingsPane) => void;
+  onOutline: (outline: SettingsOutlineState) => void;
 }) {
   const data = useMachineData();
   const grant = useMachineGrant(true, pane);
@@ -183,6 +252,7 @@ function OtherMachineSettings({
       pane={pane}
       onPane={onPane}
       source={data.settings}
+      onOutline={onOutline}
     />
   );
 }

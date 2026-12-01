@@ -321,8 +321,10 @@ export const workspaceSettings = {
     "Connect your phones and computers, run a hub for offline delivery, manage app sync policies, and review incoming files and staged settings. Actions either run right now when a computer is online or are delivered when it wakes up.",
   "settings.intro.shell-rules":
     "Permission rules apply across shell commands, file paths, app tools, MCP tools, and local tools. Built-in floor rules always block; within your rules, Deny beats Ask and Ask beats Allow. In a pattern, * matches any text.",
+  "settings.empty.search": "No matching settings.",
   "settings.label.machine-picker": "Settings of",
   "settings.label.outline": "On this page",
+  "settings.label.search": "Search settings",
   "settings.notice.coding-sign-in-code":
     "Sign in to {product} on the page that opened, then paste the code it shows you below.",
   "settings.status.coding-sign-in-starting": "Starting the sign-in…",

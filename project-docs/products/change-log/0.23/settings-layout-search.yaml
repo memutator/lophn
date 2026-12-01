@@ -1,0 +1,16 @@
+id: settings-layout-search
+version: 0.23.244
+platform_note: none
+title: "Settings 왼쪽 sidebar 폭과 본문 기둥을 넓히고 검색 칸과 하단 On this page 목차를 둔다"
+modules:
+  - packages/design
+  - packages/shell/renderer
+change: |
+  - **Settings sidebar 및 본문 기둥 폭 확대(`settings-tab-view.module.css`, `settings.module.css`)**: 왼쪽 `.nav` 폭을 `--layout-sidebar-min`에서 `calc(var(--layout-sidebar-min) + var(--space-12) + var(--space-4))`로 넓히고, 본문 `.column` 최대 폭을 `--page-settings`(`.wide`는 `calc(var(--page-settings) + var(--space-12) * 2)`)로 넓혀 표와 설정 줄의 여백을 확보한다.
+  - **Settings sidebar 검색 칸(`settings-tab-view.tsx`, `model.ts`, `workspace-settings.ts`)**: `.nav` 상단에 `<Input>` 검색 칸을 추가해 항목 이름과 구역·기능 낱말(`matchesSettingsPane`)로 `SETTINGS_GROUPS`를 실시간으로 거르고, 지우기 단추·`Esc` 초기화와 빈 결과 안내를 둔다.
+  - **`On this page` 목차를 sidebar 하단으로 이동(`settings-tab-view.tsx`, `settings-screen.tsx`, `settings-outline.tsx`)**: 본문 왼쪽 여백의 floating grid 레이아웃을 제거해 `.column`을 `.main` 가로 가운데에 두고, `SettingsScreen`이 `useSettingsOutline` 상태(`items`, `activeKey`, `scrollTo`)를 올려 보내 왼쪽 `.nav` 하단에 `SettingsOutline`을 그린다.
+why: |
+  기존 Settings 화면은 본문 왼쪽 여백에 floating 목차를 두느라 본문 기둥 폭과 좁은 창 배치가 제한되었고, 왼쪽 목록이 좁아 검색 없이 항목을 훑어야 했다. 목차를 왼쪽 sidebar 하단으로 옮기고 검색 칸을 두어 탐색성과 본문 공간 활용을 함께 높인다.
+decisions:
+  - text: "On this page 목차를 본문 왼쪽 여백 floating grid에서 왼쪽 Settings sidebar(.nav) 하단으로 옮기고, 본문 기둥은 가운데 정렬한다."
+    by: person

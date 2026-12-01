@@ -1,5 +1,5 @@
 id: prompt-composer-controls
-version: 0.23.227
+version: 0.23.229
 title: prompt composer의 attachment, 계정과 Codex Speed를 고친다
 platform_note: none
 modules: [packages/shell/renderer, packages/core/lophn-agent, packages/protocol, packages/cli, packages/design]

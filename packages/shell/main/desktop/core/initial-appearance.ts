@@ -6,25 +6,24 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import {
-  type Appearance,
   APPEARANCE_DEFAULTS,
+  type Appearance,
   appearanceCss,
-  modeColors,
   parseAppearance,
 } from "../../../../design/appearance.ts";
 import {
   type ColorTheme,
-  isThemeId,
+  isThemeFileId,
   loadThemes,
 } from "../../../../design/themes.ts";
+import { THEME_ENTRY_MAX_BYTES } from "../../../../protocol/config/mod.ts";
+import { LINUX_GLASS_SETTING_KEY } from "../../../ipc/appearance.ts";
 import { wallpaperImages } from "./wallpaper-images.ts";
-
-// core의 theme file 상한(`settings.md`, 256 KiB)과 같다.
-const MAX_THEME_FILE_BYTES = 256 * 1024;
 
 export interface InitialAppearance {
   readonly appearance: Appearance;
   readonly themes: readonly ColorTheme[];
+  readonly linuxGlass: boolean;
   /** 앱 화면과 artifact에 넣는 CSS. 창 바탕 그림이 없다. */
   readonly css: string;
   /** shell 문서에 넣는 CSS. 창 바탕 그림이 있다. */
@@ -86,11 +85,11 @@ function readStoredThemeFiles(
   for (const name of entries.sort()) {
     if (!name.endsWith(".json")) continue;
     const id = name.slice(0, -".json".length);
-    if (!isThemeId(id)) continue;
+    if (!isThemeFileId(id)) continue;
     const full = join(dir, name);
     try {
       const info = statSync(full);
-      if (!info.isFile() || info.size > MAX_THEME_FILE_BYTES) continue;
+      if (!info.isFile() || info.size > THEME_ENTRY_MAX_BYTES) continue;
       files.push({ id, text: readFileSync(full, "utf8") });
     } catch {
       // 읽지 못한 theme file은 건너뛴다.
@@ -101,11 +100,16 @@ function readStoredThemeFiles(
 
 /** data root에서 시작 appearance와 CSS를 읽는다. 파일이 없거나 깨져도 기본값으로 돌아간다. */
 export function readInitialAppearance(dataRoot: string): InitialAppearance {
-  const appearance = parseStoredAppearance(readStoredSettings(dataRoot));
+  const stored = readStoredSettings(dataRoot);
+  const appearance = parseStoredAppearance(stored);
   const themes = loadThemes(readStoredThemeFiles(dataRoot)).list;
   return {
     appearance,
     themes,
+    linuxGlass:
+      typeof stored === "object" &&
+      stored !== null &&
+      (stored as Record<string, unknown>)[LINUX_GLASS_SETTING_KEY] === true,
     css: appearanceCss(appearance, themes),
     shellCss: appearanceCss(
       appearance,
@@ -113,19 +117,4 @@ export function readInitialAppearance(dataRoot: string): InitialAppearance {
       wallpaperImages(join(dataRoot, "themes")),
     ),
   };
-}
-
-/** 지금 모드·theme의 shell 창 바탕색(`color.surface.shell`). BrowserWindow 초기 페인트 깜빡임을 막는다. */
-export function shellBackgroundColor(
-  appearance: Appearance,
-  themes: readonly ColorTheme[],
-  osDark: boolean,
-): string | undefined {
-  const effective =
-    appearance.mode === "system"
-      ? osDark
-        ? "dark"
-        : "light"
-      : appearance.mode;
-  return modeColors(appearance, effective, themes)["color.surface.shell"];
 }

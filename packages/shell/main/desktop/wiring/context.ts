@@ -28,6 +28,7 @@ import {
 import { checkCaller, type IpcEvent } from "../ipc-guard.ts";
 import { packagedInstall, resolveDataRoot } from "../paths.ts";
 import { appIconPath, type InstalledTray } from "../tray.ts";
+import type { WindowVisualOptions } from "../window.ts";
 import {
   createWindowStateStore,
   type WindowState,
@@ -139,8 +140,8 @@ export type ShellContext = {
   ): Promise<CallResult>;
   /** core의 `/host-link` 연결. core가 시킬 일(`request`)을 받고 보이는 workspace와 답·탭 보고를 올린다. */
   hostLink: HostLink;
-  /** 지금 적용된 appearance의 shell 창 바탕색. appearance wiring이 채운다. */
-  appearanceBackground: () => string | undefined;
+  /** 새 창이 처음부터 현재 appearance로 그려지게 한다. */
+  windowVisual: () => WindowVisualOptions;
   /** core 설정의 살아 있는 사본. 설정을 적용하는 영역이 듣는다. */
   settings: ShellSettings;
   /** core의 browser profile 목록 사본. partition 붙이기와 driver가 읽는다. */
@@ -282,7 +283,7 @@ export function createShellContext(): ShellContext {
     core,
     coreInternal,
     hostLink,
-    appearanceBackground: () => undefined,
+    windowVisual: () => ({}),
     settings,
     browserProfiles,
     ipc: {

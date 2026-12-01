@@ -5,11 +5,21 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { APPEARANCE_DEFAULTS } from "../../../../design/appearance.ts";
+import { desktopWindowAppearance } from "../window.ts";
 import {
   parseStoredAppearance,
   readInitialAppearance,
-  shellBackgroundColor,
 } from "./initial-appearance.ts";
+
+const linux = {
+  platform: "linux",
+  osRelease: "",
+  headless: false,
+  osDark: true,
+  preferOpaque: false,
+  linuxGlassAtLaunch: false,
+  linuxGlass: false,
+} as const;
 
 test("partial settings.json preserves saved light mode and falls back omitted fields to defaults", async () => {
   const root = await mkdtemp(join(tmpdir(), "lophn-appearance-"));
@@ -40,7 +50,8 @@ test("partial settings.json preserves saved light mode and falls back omitted fi
     );
     // OS가 dark여도 저장된 light 모드의 바탕색을 돌려준다.
     assert.equal(
-      shellBackgroundColor(initial.appearance, initial.themes, true),
+      desktopWindowAppearance(initial.appearance, initial.themes, linux).options
+        .backgroundColor,
       "#f3f2ef",
     );
     assert.ok(initial.css.includes("Pretendard"));
@@ -49,7 +60,7 @@ test("partial settings.json preserves saved light mode and falls back omitted fi
   }
 });
 
-test("loads custom theme files from themes/ and ignores invalid fields safely", async () => {
+test("loads a saved glass theme before core and keeps unsupported window backgrounds opaque", async () => {
   const root = await mkdtemp(join(tmpdir(), "lophn-appearance-"));
   try {
     await mkdir(join(root, "themes"), { recursive: true });
@@ -58,7 +69,8 @@ test("loads custom theme files from themes/ and ignores invalid fields safely", 
       JSON.stringify({
         name: "Paper Light",
         mode: "light",
-        colors: { "color.surface.shell": "#faf8f2" },
+        colors: { "color.surface.shell": "#faf8f244" },
+        shape: { window: { material: "glass", tint: 0.3 } },
       }),
     );
     await writeFile(
@@ -67,17 +79,58 @@ test("loads custom theme files from themes/ and ignores invalid fields safely", 
         "shell.mode": "light",
         "shell.light_theme": "paper-light",
         "shell.density": "invalid-density",
+        "shell.linux_glass": true,
       }),
     );
     const initial = readInitialAppearance(root);
     assert.equal(initial.appearance.mode, "light");
     assert.equal(initial.appearance.light_theme, "paper-light");
     assert.equal(initial.appearance.density, APPEARANCE_DEFAULTS.density);
+    assert.equal(initial.linuxGlass, true);
+
+    const atLaunch = {
+      ...linux,
+      linuxGlassAtLaunch: initial.linuxGlass,
+      linuxGlass: initial.linuxGlass,
+    };
+    const pick = (env: Parameters<typeof desktopWindowAppearance>[2]) =>
+      desktopWindowAppearance(initial.appearance, initial.themes, env);
+    const fallback = pick({ ...linux, linuxGlass: true });
+    assert.equal(fallback.status.glass, "wallpaper");
+    assert.equal(fallback.status.restartRequired, true);
+    assert.deepEqual(fallback.options, { backgroundColor: "#faf8f2" });
+    assert.match(initial.shellCss, /#faf8f244/);
+
+    const enabled = pick(atLaunch);
+    assert.equal(enabled.status.glass, "compositor");
+    assert.equal(enabled.status.restartRequired, false);
+    assert.deepEqual(enabled.options, {
+      backgroundColor: "#00000000",
+      transparent: true,
+    });
+    assert.match(enabled.css, /#faf8f2 88%/);
     assert.equal(
-      shellBackgroundColor(initial.appearance, initial.themes, true),
-      "#faf8f2",
+      pick({ ...atLaunch, linuxGlass: false }).status.restartRequired,
+      true,
     );
-    assert.ok(initial.css.includes("#faf8f2"));
+    assert.equal(
+      pick({ ...atLaunch, preferOpaque: true }).status.glass,
+      "wallpaper",
+    );
+
+    const windows = { ...linux, platform: "win32" } as const;
+    assert.equal(
+      pick({ ...windows, osRelease: "10.0.22000" }).status.glass,
+      "wallpaper",
+    );
+    assert.deepEqual(pick({ ...windows, osRelease: "10.0.22621" }).options, {
+      backgroundColor: "#00000000",
+      backgroundMaterial: "acrylic",
+    });
+    assert.deepEqual(pick({ ...linux, platform: "darwin" }).options, {
+      backgroundColor: "#00000000",
+      vibrancy: "under-window",
+    });
   } finally {
     await rm(root, { recursive: true, force: true });
   }

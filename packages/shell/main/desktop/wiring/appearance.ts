@@ -5,41 +5,51 @@
 // theme의 창 바탕 그림 주소는 shell protocol 주소라 다른 문서는 읽지 못하므로 창 바탕을 그리는 shell 문서의 CSS에만 싣는다.
 // 그래서 Settings 화면이 바꾸든 `lophn settings set`이나 agent가 바꾸든 같은 길로 적용된다.
 // 앱 view 문서에는 lophn 화면의 언어도 `<html data-lophn-locale>`로 적는다. `@lophn/app-ui`가 그 언어로 자기 문구를 고른다.
+
+import { release } from "node:os";
 import { join } from "node:path";
 import {
+  webContents as allContents,
   app,
   nativeTheme,
   shell,
   type WebContents,
-  webContents as allContents,
 } from "electron";
-
-import { LOPHN_LOCALE } from "../../../../design/i18n/format.ts";
-import { APP_SCHEME } from "../../app-frame/network-policy.ts";
 import {
-  THEMES_FOLDER_CHANNEL,
-  THEMES_SETTING_KEY,
-} from "../../../ipc/appearance.ts";
-import {
-  type Appearance,
   APPEARANCE_DEFAULTS,
+  type Appearance,
   appearanceCss,
   parseAppearance,
 } from "../../../../design/appearance.ts";
+import { LOPHN_LOCALE } from "../../../../design/i18n/format.ts";
 import { type ColorTheme, loadThemes } from "../../../../design/themes.ts";
+import {
+  LINUX_GLASS_SETTING_KEY,
+  THEMES_FOLDER_CHANNEL,
+  THEMES_SETTING_KEY,
+  WINDOW_MATERIAL_CHANGED_CHANNEL,
+  WINDOW_MATERIAL_CHANNEL,
+  type WindowMaterialStatus,
+} from "../../../ipc/appearance.ts";
+import { APP_SCHEME } from "../../app-frame/network-policy.ts";
 import { ARTIFACT_SCHEME } from "../../artifact/session.ts";
 import { artifactDocumentCss } from "../../artifact/theme-css.ts";
+import { readInitialAppearance } from "../core/initial-appearance.ts";
 import {
-  readInitialAppearance,
-  shellBackgroundColor,
-} from "../core/initial-appearance.ts";
-import { wallpaperImages } from "../core/wallpaper-images.ts";
-import { checkCaller } from "../ipc-guard.ts";
+  wallpaperImages,
+  watchWallpaperImages,
+} from "../core/wallpaper-images.ts";
+import { checkCaller, type IpcResult } from "../ipc-guard.ts";
+import { DESKTOP_URL } from "../shell-protocol.ts";
+import { desktopWindowAppearance } from "../window.ts";
 import type { Registered, ShellContext } from "./context.ts";
 
 // devtools 같은 lophn 것이 아닌 문서에는 넣지 않는다.
 const LOPHN_DOCUMENT = /^lophn-(?:shell|app|artifact):\/\//;
 const SHELL_DOCUMENT = /^lophn-shell:\/\//;
+// Guest pages paint over the themed host card. The same app CSS can still
+// use its normal opaque canvas when opened outside that card.
+const APP_SURFACE_CSS = "\nhtml:root { --surface-app-canvas: transparent; }";
 // `@lophn/app-ui`의 locale.ts가 읽는 속성. 값은 고정 상수라 script에 그대로 넣어도 된다.
 const STAMP_LOCALE = `document.documentElement.setAttribute("data-lophn-locale", ${JSON.stringify(LOPHN_LOCALE)})`;
 
@@ -50,16 +60,34 @@ export function register(ctx: ShellContext): Registered {
   const initial = readInitialAppearance(ctx.dataRoot);
   let currentAppearance: Appearance = initial.appearance;
   let currentThemes: readonly ColorTheme[] = initial.themes;
+  let linuxGlass = initial.linuxGlass;
   let css = initial.css;
   let shellCss = initial.shellCss;
-  const images = wallpaperImages(join(ctx.dataRoot, "themes"));
+  let nativeRejected = false;
+  let stopped = false;
+  const themeFolder = join(ctx.dataRoot, "themes");
+  const images = wallpaperImages(themeFolder);
+  const osRelease = release();
+  const headless =
+    ctx.headless.headless ||
+    app.commandLine.getSwitchValue("ozone-platform") === "headless";
   nativeTheme.themeSource = currentAppearance.mode;
-  ctx.appearanceBackground = () =>
-    shellBackgroundColor(
-      currentAppearance,
-      currentThemes,
-      nativeTheme.shouldUseDarkColors,
-    );
+  const resolveWindow = () =>
+    desktopWindowAppearance(currentAppearance, currentThemes, {
+      platform: process.platform,
+      osRelease,
+      headless,
+      osDark: nativeTheme.shouldUseDarkColors,
+      preferOpaque:
+        nativeRejected ||
+        nativeTheme.prefersReducedTransparency ||
+        nativeTheme.inForcedColorsMode ||
+        nativeTheme.shouldUseHighContrastColors,
+      linuxGlassAtLaunch: initial.linuxGlass,
+      linuxGlass,
+    });
+  let currentWindow = resolveWindow();
+  ctx.windowVisual = () => currentWindow.options;
   // contents마다 지금 문서에 넣은 CSS의 key. 넣고 지우는 일은 contents마다 차례로 한다.
   const inserted = new WeakMap<WebContents, string>();
   const queue = new WeakMap<WebContents, Promise<void>>();
@@ -77,11 +105,17 @@ export function register(ctx: ShellContext): Registered {
       }
       // artifact 문서에는 base token이 없어 css가 빈 글이어도 넣는다.
       const url = contents.getURL();
-      const text = url.startsWith(`${ARTIFACT_SCHEME}://`)
-        ? artifactDocumentCss(css)
-        : SHELL_DOCUMENT.test(url)
-          ? shellCss
-          : css;
+      let text = css;
+      if (url.startsWith(`${ARTIFACT_SCHEME}://`)) {
+        text = artifactDocumentCss(css);
+      } else if (url.startsWith(`${APP_SCHEME}://`)) {
+        text += APP_SURFACE_CSS;
+      } else if (SHELL_DOCUMENT.test(url)) {
+        text = shellCss;
+        if (url.split(/[?#]/, 1)[0] === DESKTOP_URL) {
+          text += `\n${currentWindow.css}`;
+        }
+      }
       if (text === "" || contents.isDestroyed()) return;
       const key = await contents.insertCSS(text).catch(() => undefined);
       if (key !== undefined) inserted.set(contents, key);
@@ -112,18 +146,76 @@ export function register(ctx: ShellContext): Registered {
       ),
     );
     if (appearance === undefined) return;
-    currentAppearance = appearance;
-    nativeTheme.themeSource = appearance.mode;
     const themes = loadThemes(
       (settings.folder(THEMES_SETTING_KEY)?.entries ?? []).map((entry) => ({
         id: entry.id,
         text: JSON.stringify(entry.value),
       })),
     );
+    currentAppearance = appearance;
     currentThemes = themes.list;
-    const next = appearanceCss(appearance, themes.list);
-    const nextShell = appearanceCss(appearance, themes.list, images);
-    if (next === css && nextShell === shellCss) return;
+    linuxGlass = settings.get(LINUX_GLASS_SETTING_KEY) === true;
+    if (nativeTheme.themeSource !== appearance.mode) {
+      nativeTheme.themeSource = appearance.mode;
+    }
+    repaint();
+  }
+
+  function repaint(): void {
+    if (stopped) return;
+    const previous = currentWindow;
+    let nextWindow = resolveWindow();
+    const before = previous.options;
+    const vibrancyChanged = before.vibrancy !== nextWindow.options.vibrancy;
+    const materialChanged =
+      before.backgroundMaterial !== nextWindow.options.backgroundMaterial;
+    if (vibrancyChanged || materialChanged) {
+      try {
+        for (const window of ctx.windows) {
+          if (window.isDestroyed()) continue;
+          if (vibrancyChanged)
+            window.setVibrancy(nextWindow.options.vibrancy ?? null);
+          if (materialChanged)
+            window.setBackgroundMaterial(
+              nextWindow.options.backgroundMaterial ?? "none",
+            );
+        }
+      } catch (error) {
+        ctx.log(`desktop window material failed: ${String(error)}`);
+        nativeRejected = true;
+        nextWindow = resolveWindow();
+      }
+    }
+    currentWindow = nextWindow;
+    const after = nextWindow.options;
+    const statusChanged =
+      previous.status.mode !== currentWindow.status.mode ||
+      previous.status.glass !== currentWindow.status.glass ||
+      previous.status.restartRequired !== currentWindow.status.restartRequired;
+    for (const window of ctx.windows) {
+      if (window.isDestroyed()) continue;
+      // Electron changes its paint color when changing DWM material.
+      if (
+        after.backgroundColor !== undefined &&
+        (materialChanged || before.backgroundColor !== after.backgroundColor)
+      ) {
+        window.setBackgroundColor(after.backgroundColor);
+      }
+      if (statusChanged) {
+        window.webContents.send(
+          WINDOW_MATERIAL_CHANGED_CHANNEL,
+          currentWindow.status,
+        );
+      }
+    }
+    const next = appearanceCss(currentAppearance, currentThemes);
+    const nextShell = appearanceCss(currentAppearance, currentThemes, images);
+    if (
+      next === css &&
+      nextShell === shellCss &&
+      previous.css === currentWindow.css
+    )
+      return;
     css = next;
     shellCss = nextShell;
     for (const contents of allContents.getAllWebContents()) {
@@ -131,6 +223,9 @@ export function register(ctx: ShellContext): Registered {
     }
   }
   const unwatch = settings.watch(refresh);
+  const unwatchImages = watchWallpaperImages(themeFolder, repaint);
+  nativeTheme.on("updated", repaint);
+  void app.whenReady().then(repaint);
 
   const fromDesktop = (event: Parameters<typeof checkCaller>[1]) => {
     const caller = checkCaller(overlays.overlayRegistry(), event);
@@ -144,11 +239,28 @@ export function register(ctx: ShellContext): Registered {
       void shell.openPath(join(ctx.dataRoot, folder));
     }
   });
+  ipc.handle(
+    WINDOW_MATERIAL_CHANNEL,
+    (event): IpcResult<WindowMaterialStatus> =>
+      fromDesktop(event)
+        ? { ok: true, value: currentWindow.status }
+        : {
+            ok: false,
+            error: {
+              code: "forbidden",
+              message: "desktop main frame required",
+            },
+          },
+  );
 
   return {
     stop() {
+      stopped = true;
       ipc.removeHandler(THEMES_FOLDER_CHANNEL);
+      ipc.removeHandler(WINDOW_MATERIAL_CHANNEL);
       unwatch();
+      unwatchImages();
+      nativeTheme.off("updated", repaint);
       app.off("web-contents-created", onCreated);
     },
   };

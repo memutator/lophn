@@ -1,5 +1,14 @@
 // 창 하나의 모양. 시스템 제목 표시줄 없이 상단 바를 쓰고, 제목은 main이
 // 검증한 공간 이름에만 붙인다. Windows·Linux 창 단추는 OS가 아니라 상단 바가 그린다.
+import type { Appearance } from "../../../design/appearance.ts";
+import { isHexColor, parseHex, toHex } from "../../../design/color.ts";
+import {
+  type ColorTheme,
+  DEFAULT_COLORS,
+  inRange,
+  pickTheme,
+} from "../../../design/themes.ts";
+import type { WindowMaterialStatus } from "../../ipc/appearance.ts";
 import type { WindowBounds } from "../workspace/schema.ts";
 import { type WebPreferences, webPreferences } from "./security.ts";
 
@@ -35,11 +44,107 @@ interface WindowOptions {
   bounds?: WindowBounds;
   /** detached 창이면 작은 최소 크기를 쓴다. bounds가 없으면 기본 크기로 연다. */
   detached?: boolean;
-  /** 첫 페인트 전에 보일 창 바탕색. 지금 appearance의 shell surface 색이다. */
-  backgroundColor?: string;
+  visual?: WindowVisualOptions;
 }
 
-export interface WindowConfig {
+export interface WindowVisualOptions {
+  /** 첫 페인트 전에 보일 shell surface 색이나 OS 재질을 드러낼 투명색. */
+  readonly backgroundColor?: string;
+  readonly transparent?: true;
+  readonly vibrancy?: "under-window";
+  readonly backgroundMaterial?: "acrylic";
+}
+
+interface WindowEnvironment {
+  readonly platform: NodeJS.Platform;
+  readonly osRelease: string;
+  readonly headless: boolean;
+  readonly osDark: boolean;
+  readonly preferOpaque: boolean;
+  readonly linuxGlassAtLaunch: boolean;
+  readonly linuxGlass: boolean;
+}
+
+interface DesktopWindowAppearance {
+  readonly options: WindowVisualOptions;
+  readonly status: WindowMaterialStatus;
+  readonly css: string;
+}
+
+export function desktopWindowAppearance(
+  appearance: Appearance,
+  themes: readonly ColorTheme[],
+  env: WindowEnvironment,
+): DesktopWindowAppearance {
+  const mode =
+    appearance.mode === "system"
+      ? env.osDark
+        ? "dark"
+        : "light"
+      : appearance.mode;
+  const id = mode === "light" ? appearance.light_theme : appearance.dark_theme;
+  const theme = pickTheme(themes, id, mode);
+  const shade = theme.colors["color.surface.shell"];
+  // Electron reads alpha-first hex. A theme color's CSS alpha cannot make
+  // the native fallback transparent or lower the compositor tint floor.
+  const opaqueColor = toHex(
+    parseHex(
+      isHexColor(shade) ? shade : DEFAULT_COLORS[mode]["color.surface.shell"]!,
+    ),
+  );
+  const platform =
+    env.platform === "darwin"
+      ? "mac"
+      : env.platform === "win32"
+        ? "windows"
+        : env.platform === "linux"
+          ? "linux"
+          : "other";
+  const requested = theme.shape.window?.material === "glass";
+  const transparent =
+    platform === "linux" && env.linuxGlassAtLaunch && !env.headless;
+  let glass: WindowMaterialStatus["glass"] = requested ? "wallpaper" : "off";
+  if (requested && !env.headless && !env.preferOpaque) {
+    // Electron's frameless DWM backdrop configures translucency itself.
+    const windows22H2 =
+      platform === "windows" && Number(env.osRelease.split(".")[2]) >= 22621;
+    if (platform === "mac" || windows22H2) glass = "native";
+    else if (transparent) glass = "compositor";
+  }
+  const reveal = glass === "native" || glass === "compositor";
+  const configuredTint = theme.shape.window?.tint;
+  let tint = inRange(configuredTint, { min: 0, max: 1 }) ? configuredTint : 1;
+  // The Linux compositor is free to leave the desktop unblurred.
+  if (glass === "compositor") tint = Math.max(tint, 0.88);
+  return {
+    options: {
+      backgroundColor: reveal ? "#00000000" : opaqueColor,
+      ...(transparent ? { transparent: true } : {}),
+      ...(glass === "native" && platform === "mac"
+        ? { vibrancy: "under-window" }
+        : {}),
+      ...(glass === "native" && platform === "windows"
+        ? { backgroundMaterial: "acrylic" }
+        : {}),
+    },
+    status: {
+      platform,
+      mode,
+      glass,
+      restartRequired:
+        platform === "linux" && env.linuxGlass !== env.linuxGlassAtLaunch,
+    },
+    css: reveal
+      ? `html:root {
+  --window-canvas: transparent;
+  --window-surface: color-mix(in srgb, ${opaqueColor} ${tint * 100}%, transparent);
+  --window-wallpaper: none !important;
+}`
+      : "",
+  };
+}
+
+export interface WindowConfig extends WindowVisualOptions {
   x?: number;
   show?: boolean;
   y?: number;
@@ -50,7 +155,6 @@ export interface WindowConfig {
   frame: false;
   title: string;
   autoHideMenuBar: true;
-  backgroundColor?: string;
   trafficLightPosition?: { x: number; y: number };
   webPreferences: WebPreferences & { preload: string };
 }
@@ -62,9 +166,7 @@ function windowConfig(options: WindowOptions): WindowConfig {
   return {
     ...(options.bounds ? { x: options.bounds.x, y: options.bounds.y } : {}),
     ...(options.show === false ? { show: false } : {}),
-    ...(options.backgroundColor
-      ? { backgroundColor: options.backgroundColor }
-      : {}),
+    ...options.visual,
     width: Math.max(options.bounds?.width ?? MIN_WINDOW_WIDTH, minWidth),
     height: Math.max(options.bounds?.height ?? MIN_WINDOW_HEIGHT, minHeight),
     minWidth,

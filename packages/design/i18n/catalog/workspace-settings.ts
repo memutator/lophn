@@ -427,6 +427,25 @@ export const workspaceSettings = {
     "Installed apps can add panels, tray items, commands, file viewers, and values. Review a machine plugin’s folder before trusting it.",
   "settings.plugins.lead":
     "Plugins in your data root change how lophn looks and acts. Turn one on only after you trust what is in its folder.",
+  "settings.plugins.section-installed": "Installed plugins",
+  "settings.plugins.section-apps": "App plugins",
+  "settings.plugins.empty-installed":
+    "No installed plugins yet. Put a folder in {path} and it shows up here.",
+  "settings.plugins.apps-lead":
+    "Provided by your active apps. Toggle their sidebar panels and tray items in Settings › Appearance, or manage them from each app.",
+  "settings.plugins.contrib-sidebar-panel": "Sidebar: {title}",
+  "settings.plugins.contrib-tray": "Tray: {title}",
+  "settings.plugins.contrib-command": "Command: {title}",
+  "settings.plugins.contrib-file-viewer": "File viewer: {title}",
+  "settings.plugins.contrib-value": "Value: {title}",
+  "settings.plugins.contrib-tab-kind": "Tab: {title}",
+  "settings.plugins.contrib-sidebar-view": "Sidebar view: {title}",
+  "settings.plugins.contrib-component": "Slot: {title}",
+  "settings.plugins.contrib-subscription": "Event: {title}",
+  "settings.plugins.contrib-hook": "Hook: {title}",
+  "settings.plugins.contrib-harness": "Harness: {title}",
+  "settings.plugins.contrib-attachment-source": "Attachments: {title}",
+  "settings.plugins.contrib-more": "+{count, number} more",
   "settings.plugins.empty":
     "No plugins yet. Put a folder in {path} and it shows up here.",
   "settings.plugins.refresh": "Refresh",
@@ -949,6 +968,22 @@ export const workspaceSettings = {
   "settings.approvals-default_mode.name": "Default permission mode",
   "settings.approvals-default_mode.help":
     "Permission mode for new conversations when an agent doesn't set its own.",
+  "settings.lophn-agent-model-catalog_auto_update.name":
+    "Auto-update model catalog",
+  "settings.lophn-agent-model-catalog_auto_update.help":
+    "Refresh model names, prices, and limits automatically. When off, lophn uses the bundled catalog. Applies on next start.",
+  "settings.lophn-agent-run-model_attempts.name": "Model call limit per turn",
+  "settings.lophn-agent-run-model_attempts.help":
+    "Maximum model calls an agent turn can make before stopping. Leave unset for no limit. Applies from the next turn.",
+  "settings.lophn-agent-run-stall_ms.name": "Turn stall timeout (ms)",
+  "settings.lophn-agent-run-stall_ms.help":
+    "How long in milliseconds an agent turn can go without progress before stopping. Applies from the next turn.",
+  "settings.lophn-agent-team.name": "Agent team limits",
+  "settings.lophn-agent-team.help":
+    "Upper bounds on team size and depth when an agent spawns subagents.",
+  "settings.projects-folder.name": "Cloned projects folder",
+  "settings.projects-folder.help":
+    "Where lophn puts projects it clones on this computer. lophn asks the first time you clone a project.",
   "settings.label.mode-read_only": "Read only",
   "settings.label.mode-ask": "Ask everything",
   "settings.label.mode-workspace": "Auto-edit workspace",

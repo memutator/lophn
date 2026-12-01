@@ -1,12 +1,16 @@
-// Settings › Plugins. 기계 plugin과 앱의 plugin 상태를 한 목록으로 보인다.
+// Settings › Plugins. 기계 plugin(Installed plugins)과 앱 plugin(App plugins)을 나눠 보인다.
 import { t } from "@lophn/i18n";
 import { ReadState } from "@lophn/ui/feedback";
 import { Toast } from "@lophn/ui/overlay";
+import { Button } from "@lophn/ui/primitives";
 import { type ReactNode, useState } from "react";
 
-import { pluginsList } from "../../../../../protocol/plugins/routes.ts";
+import {
+  type PluginEntry,
+  pluginsList,
+} from "../../../../../protocol/plugins/routes.ts";
 import type { PluginSettingValue } from "../../../../../protocol/plugins/settings.ts";
-import { settingsIcons } from "../../../icons/mod.ts";
+import { actionIcons, settingsIcons } from "../../../icons/mod.ts";
 import { useCoreRead } from "../../connection/core-read.ts";
 import { useEventClient } from "../../connection/events/hooks.tsx";
 import settingsStyles from "../settings.module.css";
@@ -14,6 +18,8 @@ import type { SourceResult } from "../source.ts";
 import { setEnabled, setPluginSetting, trust, untrust } from "./actions.ts";
 import { PluginRow } from "./plugin-row.tsx";
 import styles from "./plugins.module.css";
+
+const PLUGINS_FOLDER_HINT = "<data root>/plugins/<id>/";
 
 type Notice =
   | { readonly kind: "failed" }
@@ -27,6 +33,8 @@ export function PluginsPanel(): ReactNode {
 
   const rows =
     plugins.loaded.state === "ready" ? plugins.loaded.value.plugins : [];
+  const machineRows = rows.filter((entry) => entry.owner.kind === "machine");
+  const appRows = rows.filter((entry) => entry.owner.kind === "app");
 
   async function act(call: Promise<SourceResult<null>>): Promise<boolean> {
     setNotice(null);
@@ -50,6 +58,25 @@ export function PluginsPanel(): ReactNode {
   async function setValue(id: string, key: string, value: PluginSettingValue) {
     // 설정 값은 plugins 변경 없이 바뀔 수 있어 쓴 뒤 목록을 다시 읽는다.
     if (await act(setPluginSetting(core, id, key, value))) plugins.reload();
+  }
+
+  function renderRow(entry: PluginEntry): ReactNode {
+    return (
+      <PluginRow
+        key={entry.id}
+        entry={entry}
+        expanded={expanded === entry.id}
+        onExpand={() => setExpanded(expanded === entry.id ? null : entry.id)}
+        onEnabled={(enabled) => void act(setEnabled(core, entry.id, enabled))}
+        onTrust={() =>
+          entry.sha256 === null
+            ? undefined
+            : void approve(entry.id, entry.name, entry.sha256)
+        }
+        onUntrust={() => void act(untrust(core, entry.id))}
+        onSet={(key, value) => void setValue(entry.id, key, value)}
+      />
+    );
   }
 
   return (
@@ -92,37 +119,49 @@ export function PluginsPanel(): ReactNode {
         isEmpty={rows.length === 0}
         empty={{
           icon: settingsIcons.plugins,
-          message: t("settings.plugins.empty", {
-            path: "<data root>/plugins/<id>/",
-          }),
+          message: t("settings.plugins.empty", { path: PLUGINS_FOLDER_HINT }),
           action: {
             label: t("settings.plugins.refresh"),
             onSelect: plugins.reload,
           },
         }}
       >
-        <ul className={styles.group}>
-          {rows.map((entry) => (
-            <PluginRow
-              key={entry.id}
-              entry={entry}
-              expanded={expanded === entry.id}
-              onExpand={() =>
-                setExpanded(expanded === entry.id ? null : entry.id)
-              }
-              onEnabled={(enabled) =>
-                void act(setEnabled(core, entry.id, enabled))
-              }
-              onTrust={() =>
-                entry.sha256 === null
-                  ? undefined
-                  : void approve(entry.id, entry.name, entry.sha256)
-              }
-              onUntrust={() => void act(untrust(core, entry.id))}
-              onSet={(key, value) => void setValue(entry.id, key, value)}
-            />
-          ))}
-        </ul>
+        <section className={styles.section} data-plugins-section="installed">
+          <h2 className={settingsStyles.groupTitle}>
+            {t("settings.plugins.section-installed")}
+          </h2>
+          {machineRows.length === 0 ? (
+            <ul className={settingsStyles.lines} data-plugins-empty="installed">
+              <li className={settingsStyles.line} data-fit="">
+                <div className={settingsStyles.lineMain}>
+                  <span className={settingsStyles.lineHelp}>
+                    {t("settings.plugins.empty-installed", {
+                      path: PLUGINS_FOLDER_HINT,
+                    })}
+                  </span>
+                </div>
+                <div className={settingsStyles.lineControl}>
+                  <Button icon={actionIcons.refresh} onClick={plugins.reload}>
+                    {t("settings.plugins.refresh")}
+                  </Button>
+                </div>
+              </li>
+            </ul>
+          ) : (
+            <ul className={styles.group}>{machineRows.map(renderRow)}</ul>
+          )}
+        </section>
+        {appRows.length === 0 ? null : (
+          <section className={styles.section} data-plugins-section="apps">
+            <h2 className={settingsStyles.groupTitle}>
+              {t("settings.plugins.section-apps")}
+            </h2>
+            <p className={styles.sectionLead}>
+              {t("settings.plugins.apps-lead")}
+            </p>
+            <ul className={styles.group}>{appRows.map(renderRow)}</ul>
+          </section>
+        )}
       </ReadState>
     </div>
   );

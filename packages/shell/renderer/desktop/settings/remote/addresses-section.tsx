@@ -9,6 +9,7 @@ import { actionIcons } from "../../../icons/mod.ts";
 import { useStateChanged } from "../../connection/core-read.ts";
 import styles from "../settings.module.css";
 import { validAddress } from "./addresses.ts";
+import remoteStyles from "./remote.module.css";
 import type { RemoteSettingsSource } from "./source.ts";
 
 /** `at` is the index being edited, `list.length` is a new address. */
@@ -110,7 +111,9 @@ export function AddressesSection({ source }: { source: RemoteSettingsSource }) {
 
   return (
     <div data-remote-addresses="">
-      <p className={styles.lineHelp}>{t("settings.note.remote-addresses")}</p>
+      <p className={`${styles.lineHelp} ${remoteStyles.listNote}`}>
+        {t("settings.note.remote-addresses")}
+      </p>
       <ul className={styles.lines}>
         {list.map((address, index) =>
           editing?.at === index ? (
@@ -119,6 +122,7 @@ export function AddressesSection({ source }: { source: RemoteSettingsSource }) {
             <li
               key={address}
               className={styles.line}
+              data-fit=""
               data-remote-address={address}
             >
               <div className={styles.lineMain}>
@@ -152,30 +156,40 @@ export function AddressesSection({ source }: { source: RemoteSettingsSource }) {
             </li>
           ),
         )}
-        {editing?.at === list.length ? form(list, editing) : null}
+        {editing?.at === list.length ? (
+          form(list, editing)
+        ) : editing === null ? (
+          <li className={styles.line} data-fit="" data-remote-address-row="add">
+            <div className={styles.lineMain}>
+              {list.length === 0 ? (
+                <span
+                  className={styles.lineHelp}
+                  data-remote-addresses-empty=""
+                >
+                  {t("settings.note.remote-addresses-empty")}
+                </span>
+              ) : null}
+            </div>
+            <div className={styles.lineControl}>
+              <Button
+                icon={actionIcons.add}
+                data-remote-address-add=""
+                disabled={list.length >= 16}
+                onClick={() => {
+                  setProblem(null);
+                  setEditing({ at: list.length, text: "" });
+                }}
+              >
+                {t("settings.button.remote-address-add")}
+              </Button>
+            </div>
+          </li>
+        ) : null}
       </ul>
       {editing === null && problem === "not-saved" ? (
         <p className={styles.rejected} role="alert">
           {t("settings.error.remote-addresses-not-saved")}
         </p>
-      ) : null}
-      {list.length === 0 && editing === null ? (
-        <p className={styles.lineHelp} data-remote-addresses-empty="">
-          {t("settings.note.remote-addresses-empty")}
-        </p>
-      ) : null}
-      {editing === null ? (
-        <Button
-          icon={actionIcons.add}
-          data-remote-address-add=""
-          disabled={list.length >= 16}
-          onClick={() => {
-            setProblem(null);
-            setEditing({ at: list.length, text: "" });
-          }}
-        >
-          {t("settings.button.remote-address-add")}
-        </Button>
       ) : null}
     </div>
   );

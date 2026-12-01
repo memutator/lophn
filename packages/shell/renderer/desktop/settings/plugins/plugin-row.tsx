@@ -1,5 +1,5 @@
-// plugin 줄 하나. 앱은 이름과 상태만 보인다. 이름 아래에 상태 한 줄, 오른쪽 끝에 Switch, 그 왼쪽에 [Trust]와 … menu가 있다.
-// 설정을 선언한 plugin은 줄을 눌러 아래에 form을 편다.
+// plugin 줄 하나. 기계 plugin은 오른쪽 끝에 Switch, 그 왼쪽에 [Trust]와 … menu가 있고 설정을 선언하면 줄을 눌러 form을 편다.
+// 앱 plugin은 이름·설명·기여 요약과 상태를 보인다.
 import { t } from "@lophn/i18n";
 import { StatusMark } from "@lophn/ui/feedback";
 import { Switch } from "@lophn/ui/input";
@@ -13,9 +13,17 @@ import type { PluginSettingValue } from "../../../../../protocol/plugins/setting
 import { actionIcons, shellIcons, sidebarIcons } from "../../../icons/mod.ts";
 import { RowActions, RowMenu } from "../row-actions.tsx";
 import settingsStyles from "../settings.module.css";
-import { canTrust, canUntrust, formFieldsOf, stateLineOf } from "./model.ts";
+import {
+  canTrust,
+  canUntrust,
+  contributionsOf,
+  formFieldsOf,
+  stateLineOf,
+} from "./model.ts";
 import styles from "./plugins.module.css";
 import { SettingForm } from "./setting-form.tsx";
+
+const MAX_VISIBLE_CONTRIBUTIONS = 6;
 
 interface PluginRowProps {
   readonly entry: PluginEntry;
@@ -40,6 +48,13 @@ export function PluginRow({
   const line = stateLineOf(entry);
   const fields = formFieldsOf(entry);
   const hasForm = fields.length > 0;
+  const contributions = contributionsOf(entry);
+  const visibleContributions = contributions.slice(
+    0,
+    MAX_VISIBLE_CONTRIBUTIONS,
+  );
+  const hiddenCount = contributions.length - visibleContributions.length;
+  const description = entry.description?.trim() ?? "";
   const body = (
     <>
       <span className={styles.nameRow}>
@@ -51,8 +66,22 @@ export function PluginRow({
           />
         ) : null}
       </span>
-      {!machine || entry.description === null ? null : (
-        <span className={styles.description}>{entry.description}</span>
+      {description === "" ? null : (
+        <span className={styles.description}>{description}</span>
+      )}
+      {visibleContributions.length === 0 ? null : (
+        <ul className={styles.contributes} data-plugin-contributes="">
+          {visibleContributions.map((item) => (
+            <li key={item.key} className={styles.contribTag}>
+              {t(item.label, { title: item.title })}
+            </li>
+          ))}
+          {hiddenCount > 0 ? (
+            <li className={styles.contribTag}>
+              {t("settings.plugins.contrib-more", { count: hiddenCount })}
+            </li>
+          ) : null}
+        </ul>
       )}
       <span className={styles.status} data-plugin-state={entry.state}>
         <StatusMark tone={line.tone} label={t(line.label)} />
@@ -77,9 +106,10 @@ export function PluginRow({
     <li
       className={styles.item}
       data-plugin={entry.id}
+      data-plugin-owner={entry.owner.kind}
       data-plugin-expanded={hasForm ? expanded : undefined}
     >
-      <div className={styles.head}>
+      <div className={machine ? styles.head : styles.headApp}>
         {hasForm ? (
           <button
             type="button"
@@ -96,34 +126,36 @@ export function PluginRow({
         ) : (
           <div className={styles.main}>{body}</div>
         )}
-        <RowActions>
-          {canTrust(entry) && entry.sha256 !== null ? (
-            <Button
-              size="sm"
-              icon={actionIcons.approve}
-              data-action="trust-plugin"
-              onClick={onTrust}
-            >
-              {t("settings.plugins.trust")}
-            </Button>
-          ) : null}
-          {canUntrust(entry) ? (
-            <RowMenu
-              label={t("settings.plugins.actions")}
-              items={menu}
-              data-action="plugin-menu"
-              onSelect={onUntrust}
-            />
-          ) : null}
-        </RowActions>
         {machine ? (
-          <span className={settingsStyles.switchOnly}>
-            <Switch
-              label={t("settings.plugins.enabled", { name: entry.name })}
-              checked={entry.enabled}
-              onCheckedChange={onEnabled}
-            />
-          </span>
+          <>
+            <RowActions>
+              {canTrust(entry) && entry.sha256 !== null ? (
+                <Button
+                  size="sm"
+                  icon={actionIcons.approve}
+                  data-action="trust-plugin"
+                  onClick={onTrust}
+                >
+                  {t("settings.plugins.trust")}
+                </Button>
+              ) : null}
+              {canUntrust(entry) ? (
+                <RowMenu
+                  label={t("settings.plugins.actions")}
+                  items={menu}
+                  data-action="plugin-menu"
+                  onSelect={onUntrust}
+                />
+              ) : null}
+            </RowActions>
+            <span className={settingsStyles.switchOnly}>
+              <Switch
+                label={t("settings.plugins.enabled", { name: entry.name })}
+                checked={entry.enabled}
+                onCheckedChange={onEnabled}
+              />
+            </span>
+          </>
         ) : null}
       </div>
       {hasForm && expanded ? (

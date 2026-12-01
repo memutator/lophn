@@ -90,6 +90,109 @@ export function formFieldsOf(entry: PluginEntry): FormField[] {
     }));
 }
 
+export interface ContributionBadge {
+  readonly key: string;
+  readonly label: MessageKey;
+  readonly title: string;
+}
+
+/** `setting` 외 기여를 줄 아래 요약 tag로 바꾼다. */
+export function contributionsOf(entry: PluginEntry): ContributionBadge[] {
+  const badges: ContributionBadge[] = [];
+  for (const item of entry.contributes) {
+    const key = `${item.kind}:${item.id}`;
+    switch (item.kind) {
+      case "sidebar_panel":
+        badges.push({
+          key,
+          label: "settings.plugins.contrib-sidebar-panel",
+          title: item.title,
+        });
+        break;
+      case "tray":
+        badges.push({
+          key,
+          label: "settings.plugins.contrib-tray",
+          title: item.title,
+        });
+        break;
+      case "command":
+        badges.push({
+          key,
+          label: "settings.plugins.contrib-command",
+          title: item.title,
+        });
+        break;
+      case "file_viewer":
+        badges.push({
+          key,
+          label: "settings.plugins.contrib-file-viewer",
+          title: item.title,
+        });
+        break;
+      case "value":
+        badges.push({
+          key,
+          label: "settings.plugins.contrib-value",
+          title: item.title,
+        });
+        break;
+      case "tab_kind":
+        badges.push({
+          key,
+          label: "settings.plugins.contrib-tab-kind",
+          title: item.title,
+        });
+        break;
+      case "sidebar_view":
+        badges.push({
+          key,
+          label: "settings.plugins.contrib-sidebar-view",
+          title: item.title,
+        });
+        break;
+      case "component":
+        badges.push({
+          key,
+          label: "settings.plugins.contrib-component",
+          title: item.slot,
+        });
+        break;
+      case "subscription":
+        badges.push({
+          key,
+          label: "settings.plugins.contrib-subscription",
+          title: item.event,
+        });
+        break;
+      case "hook":
+        badges.push({
+          key,
+          label: "settings.plugins.contrib-hook",
+          title: item.point,
+        });
+        break;
+      case "harness":
+        badges.push({
+          key,
+          label: "settings.plugins.contrib-harness",
+          title: item.label,
+        });
+        break;
+      case "attachment_source":
+        badges.push({
+          key,
+          label: "settings.plugins.contrib-attachment-source",
+          title: item.title,
+        });
+        break;
+      case "setting":
+        break;
+    }
+  }
+  return badges;
+}
+
 /** 받은 값이 선언의 type·min·max·choices에 맞으면 그 값, 아니면 null이다(쓰지 않는다). 규칙은 protocol의 것을 쓴다. */
 export function settingValueOf(
   field: SettingField,

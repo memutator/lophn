@@ -3,6 +3,17 @@
   font-family: var(--font-sans);
 }
 
+.section + .section {
+  margin-top: var(--space-8);
+}
+
+.sectionLead {
+  margin: var(--space-0) var(--space-0) var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+}
+
 .group {
   display: flex;
   flex-direction: column;
@@ -26,6 +37,12 @@
   grid-template-columns: minmax(var(--space-0), 1fr) max-content max-content;
   align-items: center;
   gap: var(--space-4);
+}
+
+.headApp {
+  display: grid;
+  grid-template-columns: minmax(var(--space-0), 1fr);
+  align-items: center;
 }
 
 /* 설정을 선언한 줄은 줄 왼쪽 전체가 form을 펴는 단추다. */
@@ -64,6 +81,25 @@ button.main:focus-visible {
   color: var(--color-text-muted);
   font-size: var(--type-small-size);
   line-height: var(--type-small-line);
+}
+
+.contributes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-1) var(--space-0) var(--space-0);
+  padding: var(--space-0);
+  list-style: none;
+}
+
+.contribTag {
+  padding: var(--space-0) var(--space-2);
+  border: var(--border-width) solid var(--color-border-subtle);
+  border-radius: var(--radius-xs);
+  background: var(--color-surface-subtle);
+  color: var(--color-text-secondary);
+  font-size: var(--type-caption-size);
+  line-height: var(--type-caption-line);
 }
 
 .status {

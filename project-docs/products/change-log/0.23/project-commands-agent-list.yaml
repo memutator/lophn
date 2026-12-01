@@ -1,0 +1,8 @@
+id: project-commands-agent-list
+version: 0.23.250
+title: Project settings의 Selected agents 체크 목록을 profile 아바타와 함께 세로 일렬로 표시한다
+modules: [packages/shell/renderer]
+change: |
+  - `ProjectCommandsSettings`와 `CommandForm`의 `Selected agents` 선택 목록(`AgentChecklist`)을 가로 wrap 대신 세로 일렬 리스트로 정리하고, 각 agent 옆에 profile `Avatar`를 함께 표시한다.
+why: |
+  - 가로 줄바꿈 체크박스들이 `Agent access` 행에 뭉쳐 보여 가독성이 떨어지고 agent 구분이 어려웠다.

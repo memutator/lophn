@@ -35,6 +35,7 @@ import {
   projectCommandIcon,
   shellIcons,
 } from "../../icons/mod.ts";
+import { Avatar } from "../../parts/avatar/avatar.tsx";
 import type { SidebarAgent } from "../sidebar/sidebar-agent.ts";
 import styles from "./commands-settings.module.css";
 import { createProjectCommandsSource } from "./source.ts";
@@ -409,29 +410,11 @@ function CommandForm({
       </div>
 
       {draft.agentsMode === "selected" && agents.length > 0 ? (
-        <div className={styles.agentChecks}>
-          {agents.map((agent) => {
-            const checked = draft.selectedAgents.includes(agent.assignment);
-            return (
-              <Checkbox
-                key={agent.assignment}
-                size="sm"
-                label={agent.name}
-                checked={checked}
-                onCheckedChange={(next) =>
-                  setDraft({
-                    ...draft,
-                    selectedAgents: next
-                      ? [...draft.selectedAgents, agent.assignment]
-                      : draft.selectedAgents.filter(
-                          (id) => id !== agent.assignment,
-                        ),
-                  })
-                }
-              />
-            );
-          })}
-        </div>
+        <AgentChecklist
+          agents={agents}
+          selected={draft.selectedAgents}
+          onChange={(next) => setDraft({ ...draft, selectedAgents: next })}
+        />
       ) : null}
 
       <div className={styles.formActions}>
@@ -448,6 +431,42 @@ function CommandForm({
           {t("project-settings.button.save-command")}
         </Button>
       </div>
+    </div>
+  );
+}
+
+/** 세로 일렬로 agent 체크박스와 profile 아바타를 나열한다. */
+function AgentChecklist({
+  agents,
+  selected,
+  onChange,
+}: {
+  agents: readonly SidebarAgent[];
+  selected: readonly string[];
+  onChange: (next: string[]) => void;
+}) {
+  return (
+    <div className={styles.agentChecks}>
+      {agents.map((agent) => {
+        const checked = selected.includes(agent.assignment);
+        return (
+          <div key={agent.assignment} className={styles.agentCheckRow}>
+            <Avatar look={agent.avatar} size="sm" />
+            <Checkbox
+              size="sm"
+              label={agent.name}
+              checked={checked}
+              onCheckedChange={(next) =>
+                onChange(
+                  next
+                    ? [...selected, agent.assignment]
+                    : selected.filter((id) => id !== agent.assignment),
+                )
+              }
+            />
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -591,33 +610,6 @@ export function ProjectCommandsSettings({
             <span className={settings.lineName}>
               {t("project-settings.label.agent-policy")}
             </span>
-            {projectAgentsMode === "selected" && agents.length > 0 ? (
-              <div className={styles.agentChecks}>
-                {agents.map((agent) => {
-                  const checked = selectedProjectAgents.includes(
-                    agent.assignment,
-                  );
-                  return (
-                    <Checkbox
-                      key={agent.assignment}
-                      size="sm"
-                      label={agent.name}
-                      checked={checked}
-                      onCheckedChange={(next) =>
-                        void updateProjectSettings({
-                          ...settings_,
-                          agents: next
-                            ? [...selectedProjectAgents, agent.assignment]
-                            : selectedProjectAgents.filter(
-                                (id) => id !== agent.assignment,
-                              ),
-                        })
-                      }
-                    />
-                  );
-                })}
-              </div>
-            ) : null}
           </div>
           <SegmentedControl
             size="sm"
@@ -642,6 +634,20 @@ export function ProjectCommandsSettings({
               })
             }
           />
+          {projectAgentsMode === "selected" && agents.length > 0 ? (
+            <div className={styles.agentChecksFull}>
+              <AgentChecklist
+                agents={agents}
+                selected={selectedProjectAgents}
+                onChange={(next) =>
+                  void updateProjectSettings({
+                    ...settings_,
+                    agents: next,
+                  })
+                }
+              />
+            </div>
+          ) : null}
         </li>
         <li className={settings.line} data-fit="">
           <span className={settings.lineName}>

@@ -48,3 +48,8 @@ migrate-sdk 메모: `ap-workflow-calls`는 `@lophn/flow`·`@lophn/declaration` g
 
 - merge마다: 보고의 등록할 것, cli.yaml 합치기, status commit.
 - 다 끝나면: architecture 문서(`agent-call.md`, `workflow.md`, `machine-a2a.md`, `coding-agent.md`, `agent-definition.md`)가 task들이 고친 대로 맞는지 보고, roadmap 상태 줄을 고치고, change-log 항목 `0.23/agent-protocol.yaml`을 쓴다.
+
+## 넘겨받은 줄 (lead가 끝에 넣는다)
+
+- `agent-definition.md`에 연락처 file 절(`ap-contacts` 보고): core가 위치(project의 등록 폴더, lophn worktree, 앱 source 폴더)마다 `.lophn/contacts.md`를 쓴다. 그 위치의 workspace에서 부를 수 있는 agent의 명함을 싣고, agent 정의·즐겨찾기 coding agent·plugin harness·project·worktree·앱이 바뀌면 다시 쓴다. 같은 입력이면 같은 bytes다. 표시 없는 같은 이름 file은 덮지 않는다. session은 싣지 않는다. lophn이 만든 이 file과 `.lophn-shared` 표시 폴더는 release 준비와 worktree 지우기 검사에서 사람의 변경으로 세지 않는다.
+- `agent-call.md`의 ask 절(`ap-ask-memory` 보고): harness는 같은 팀 ask에 `lophn ask question`으로 닿는다. session·turn은 자격에서, tool call id는 core가 만든다. 부모는 지금처럼 `ask answer`로 답한다.

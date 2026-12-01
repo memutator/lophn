@@ -49,3 +49,7 @@ coding agent 배포를 skill × harness × scope × account로 바꾼다. 앱 sk
 ## 보고
 
 brief-template "보고" 꼴. 특히: 기록 모양, `--to` 꼴, 내장 skill read route, 등록할 것, 화면 page 이름.
+
+## (lead가 더함)
+
+- `packages/coding-agent/harnesses/skill-copies.ts`의 자기 표시 상수 `SHARED_SKILL_MARKER`를 지우고 `packages/protocol/projects/lophn-files.ts`의 `SHARED_MARKER`를 쓴다(`ap-contacts`가 둔 규칙 하나).

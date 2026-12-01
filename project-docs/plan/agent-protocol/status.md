@@ -11,3 +11,4 @@ lead만 고친다. `tools/status.py agent-protocol build`가 `tasks/*.md`에서 
 | `ap-skill-deploy` | ap | 2 | ap-harness-skills, ap-contacts | merged | ap/ap-skill-deploy | 2e9de94ba |  |
 | `ap-skill-split` | ap | 3 | ap-workflow-calls, ap-ask-memory, ap-skill-deploy | merged | ap/ap-skill-split | 98d14d617 |  |
 | `sid-store` | sid | 4 | 없음 | merged | sid/sid-store | a8af924ff |  |
+| `sid-runtime` | sid | 5 | sid-store | todo |  |  |  |

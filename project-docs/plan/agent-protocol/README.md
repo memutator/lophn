@@ -69,10 +69,11 @@ migrate-sdk 메모: `ap-workflow-calls`는 `@lophn/flow`·`@lophn/declaration` g
   - 터미널에서 친 TUI 대화는 hook이 알린 harness id로 들여온다(`adopted`). agent는 내장 coding agent(`coding_<harness>`)다.
   - 화면(ACP)은 대화가 아니라 탭을 부른다: `trm_`. 가짜 `ses_<탭>`(`guiSessionId`)과 `term:`(`terminalSessionId`)은 지운다. 탭 shell의 env는 자리(`trm_`)만 싣고 대화는 자격의 session이다.
 - 정한 것(사람, 2026-12-01 "가로 가자"): TUI 대화의 자격은 탭 shell 전체의 env(`LOPHN_AGENT_CREDENTIAL_FILE`)로 준다. 그 탭에서 띄운 harness는 무엇이든(25개, 모르는 harness, 전체 경로·`npx`·alias) 물려받는다. 증명은 hook이 turn 시작을 알릴 때 쓰고 끝날 때 비운다. 사람이 탭 shell에서 직접 친 `lophn`은 CLI가 부모 process로 가려(부른 process가 탭 shell 자신이면) 자격 file을 쓰지 않고 사람 자격으로 돈다. OS마다 가려내기가 되는지는 구현에서 확인한다(Windows 포함). turn hook이 없거나 session id를 알리지 않는 harness(prime-agent, command-code)는 팀 명령을 쓰지 못한다.
+- 정한 것(사람, 2026-12-01 "추천대로 ㄱㄱ"): 탭에서 `/clear`·`/new`로 harness id가 새로 생기면 새 대화 = 새 기록이다. 팀 자리는 옛 기록에 남고, 그 기록으로 온 메시지는 resume으로 다시 연다. fork·rewind·resume은 같은 기록의 사슬에 잇는다(origin `forked`·`resumed`).
 - task:
 
 | wave | task | 선행 | 하는 일 |
 |---|---|---|---|
 | 4 | `sid-store` | 없음 | 주인 module, 사슬 표·ledger step, 카드 칸, Recent를 기록으로 합치는 data step, `terminals/saved_sessions`·rename·forget을 기록 위로 |
-| 5 | `sid-runtime` | sid-store | tracker·GUI·member·background가 주인 module을 쓴다. TUI turn 자격(hook), TUI로 보이는 대화의 메시지 줄과 탭 표시, ACP를 탭으로, env 표지 |
-| 5 | `sid-shell` | sid-store | 사이드바·탭·폰이 기록 하나를 읽는다. Recent X = forget 하나 |
+| 5 | `sid-runtime` | sid-store | tracker·GUI 팀원·background가 주인 module을 쓴다. 새 대화·사슬 규칙, TUI turn 자격(탭 env, hook, 부모 process 가림), TUI로 보이는 대화의 메시지 줄과 탭 표시 |
+| 6 | `sid-address` | sid-runtime | 화면 주소를 탭(`trm_`)으로, 가짜 `ses_<탭>`·`term:` 지우기, `coding_sessions`·`app_sessions`·ACP·attention·jobs·사이드바·폰·IPC를 한 번에 |

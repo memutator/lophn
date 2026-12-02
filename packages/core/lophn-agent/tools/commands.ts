@@ -2,16 +2,13 @@ import { err, ok, type Result } from "../../../base/mod.ts";
 import {
   decideToolCall,
   finishToolCall,
-  recordReadToolCall,
   recordToolRequest,
   registerPreparedBlob,
   startToolCall,
-  supplementToolCall,
   toolCallDecided,
   toolCallFinished,
   toolCallRequested,
   toolCallStarted,
-  toolCallSupplemented,
   TURN_BLOB_PURPOSES,
 } from "../../../protocol/lophn-agent/mod.ts";
 import type {
@@ -25,7 +22,7 @@ import {
   defineBlobField,
 } from "../../../protocol/storage/mod.ts";
 import { parseActor } from "../../../protocol/base/mod.ts";
-import { callColumns, callFromRow, type CallRow } from "./model.ts";
+import { callColumns, type CallRow } from "./model.ts";
 
 // 등록 순서: 입력 검사 → CAS 비교 → 쓰기 → event. 짧은 transaction 하나.
 // 입력·출력 원문은 열에 없고 redaction을 거친 blob hash만 남는다.
@@ -152,8 +149,6 @@ export function createToolCommands(): {
   decide: CommandDefinition<typeof decideToolCall>;
   start: CommandDefinition<typeof startToolCall>;
   finish: CommandDefinition<typeof finishToolCall>;
-  recordRead: CommandDefinition<typeof recordReadToolCall>;
-  supplement: CommandDefinition<typeof supplementToolCall>;
 } {
   return {
     request: {
@@ -312,95 +307,6 @@ export function createToolCommands(): {
           ],
         );
         return ok({ tool_call: input.tool_call, outcome: input.outcome });
-      },
-    },
-    recordRead: {
-      route: recordReadToolCall,
-      handle(tx, ctx, input) {
-        const trusted = requireMachine(ctx);
-        if (!trusted.ok) return trusted;
-        const request = input.request;
-        if (duplicateRequest(tx, request)) {
-          return conflict("tool call request already recorded");
-        }
-        // 후행 기록은 실제 순서대로 네 event를 남긴다. 읽기 응답은 이
-        // 저장을 기다리지 않는다. 저장은 다음 model 판단 전에 한다.
-        tx.emit(toolCallRequested, request.id, {
-          turn: request.turn,
-          model_call: request.model_call,
-          response_key: request.response_key,
-          tool: request.tool,
-          input: request.input,
-          retry_of: request.retry_of,
-        });
-        tx.emit(toolCallDecided, request.id, input.decision);
-        tx.emit(toolCallStarted, request.id, {
-          started_at: input.started_at,
-          idempotency_key: request.id,
-        });
-        tx.emit(toolCallFinished, request.id, {
-          outcome: input.outcome,
-          output: input.output,
-          finished_at: input.finished_at,
-        });
-        insertCall(tx, request, 0, {
-          decision: JSON.stringify(input.decision),
-          state: "finished",
-          startedAt: input.started_at,
-          finishedAt: input.finished_at,
-          durationMs: input.duration_ms,
-          outcome: JSON.stringify(input.outcome),
-          output: input.output,
-          result: JSON.stringify(input.result),
-        });
-        return ok({ tool_call: request.id });
-      },
-    },
-    supplement: {
-      route: supplementToolCall,
-      handle(tx, ctx, input, compare) {
-        const trusted = requireMachine(ctx);
-        if (!trusted.ok) return trusted;
-        const current = loadCall(tx, input.tool_call);
-        if (!current.ok) return current;
-        const same = checkRevision(current.value, compare);
-        if (!same.ok) return same;
-        if (current.value["state"] !== "finished") {
-          return conflict("supplement needs a finished call");
-        }
-        const duplicate = tx.sql.get(
-          `select tool_call from tool_call_supplements
-           where tool_call = ? and supplement_key = ?`,
-          [input.tool_call, input.supplement_key],
-        );
-        if (duplicate !== undefined) {
-          return conflict("supplement key already recorded");
-        }
-        const previous = current.value["output"];
-        const seq = tx.emit(toolCallSupplemented, input.tool_call, {
-          previous_fact: typeof previous === "string" ? previous : input.fact,
-          fact: input.fact,
-          supplement_key: input.supplement_key,
-        });
-        tx.sql.run(
-          `insert into tool_call_supplements (
-             tool_call, supplement_key, fact, note, event_seq, at
-           ) values (?, ?, ?, ?, ?, ?)`,
-          [
-            input.tool_call,
-            input.supplement_key,
-            input.fact,
-            input.note,
-            Number(seq),
-            tx.now(),
-          ],
-        );
-        // 기존 outcome은 유지한다. 보완은 행만 더한다.
-        void callFromRow;
-        return ok({
-          tool_call: input.tool_call,
-          supplement_key: input.supplement_key,
-        });
       },
     },
   };

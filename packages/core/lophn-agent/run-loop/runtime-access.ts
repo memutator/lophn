@@ -5,7 +5,6 @@ import {
 } from "../../../protocol/apps/declaration/read.ts";
 import { appGet, appList, appRuntime } from "../../../protocol/apps/mod.ts";
 import { settingsList } from "../../../protocol/config/mod.ts";
-import { eventsList } from "../../../protocol/events/mod.ts";
 import { askWait } from "../../../protocol/lophn-agent/ask-tool.ts";
 import { messageImagePath } from "../../../protocol/lophn-agent/message-images.ts";
 import {
@@ -26,7 +25,6 @@ import {
   mcpToolsRequestTake,
   memoryList,
   messageBody,
-  messagesList,
   modelCallList,
   modelDefaultRead,
   providerList,
@@ -76,7 +74,6 @@ import { APP_TOOL_CONTRACT } from "../tools/mod.ts";
 // core(발급 상한과 hello의 machine credential)와 runtime(열린 route)이 같은 목록을 쓰도록 이 package에 둔다.
 
 export const RUNTIME_MACHINE_ROUTES = [
-  eventsList,
   providerList,
   turnList,
   turnRead,
@@ -112,7 +109,6 @@ export const RUNTIME_MACHINE_ROUTES = [
   startModelCall,
   finishModelCall,
   modelCallList,
-  messagesList,
   messageBody,
   // 이 session이 받은 메시지. turn이 이전 대화를 읽는다.
   receivedMessageList,

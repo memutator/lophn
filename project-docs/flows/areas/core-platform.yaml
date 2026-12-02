@@ -96,30 +96,6 @@ flows:
     unclear:
       - "호출하는 쪽이 repo 안에 없다. shell과 CLI 어디서도 부르지 않는다. user token으로 열린 읽기인지 확인할 것"
 
-  - id: identity-current-read
-    title: "지금 token의 actor, scope, conditions를 읽는다"
-    actor: person
-    entries: [route:identity/current]
-    boundary: [core-api, server]
-    code: [packages/protocol/server/routes.ts, packages/core/server/dispatch.ts, packages/core/main/daemon/runtime.ts]
-    steps:
-      - "gate가 Bearer를 현재 credential 기록으로 검증해 context를 만든다"
-      - "dispatch가 body를 route schema(빈 객체)로 보고, 맞으면 identity/current의 read handler를 reads map에서 찾는다"
-      - "찾지 못해 unavailable(read unavailable)로 끝난다. 응답 schema의 actor, scope, conditions를 채우는 코드는 어디에도 없다"
-    outcomes:
-      - id: invalid_input
-        code: invalid_input
-        observe: ["response"]
-        when: "body가 빈 객체가 아니거나 POST가 아니거나 JSON이 아니다. dispatch가 handler 조회 전에 막는다"
-      - id: unavailable
-        code: unavailable
-        when: "identity/current의 read handler가 어느 wiring이나 team에도 등록되지 않은 현재 상태"
-        observe: ["response"]
-    crosses_process: false
-    unclear:
-      - "route:identity/current에 handler가 없고 packages/core 전체에 resource identity 등록이 없다. 살릴지 지울지 정할 것. 살리면 ok 갈래를 채운다"
-      - "호출하는 쪽도 repo 안에 없다"
-
   - id: command-result-read
     title: "idempotency key로 지난 command의 결과를 자기 principal 것만 읽는다"
     actor: agent
@@ -425,7 +401,7 @@ flows:
     steps:
       - "data root를 풀고 POSIX면 소유자와 0700(apps, run 포함)을 검사한다. 어긋나면 기동을 거절한다. 그 뒤 run/instance.lock을 EXCLUSIVE sqlite lock으로 잡는다. 이미 잡혔으면 물러선다"
       - "앞 판의 run/user-token과 run/location.json을 지운다(ENOENT가 아닌 오류는 throw다). run/running.marker(pid, started_at)가 남아 있으면 previous_unclean_exit를 log에 남기고 새로 쓴다. control socket을 listen한다(state starting)"
-      - "팀 조립과 route 등록을 확인한다. ledger schema step(system:ledger-migrate)을 적용하고, 기계 신분(system:machine-ensure)을 정해 ctx.machine에 둔 뒤 data step(system:data-steps-apply)을 적용하고 ledger-id를 정하고 재시작 점검을 돈다. 점검 결과는 어디에도 기록하지 않는다"
+      - "팀 조립과 route 등록을 확인한다. ledger schema step(system:ledger-migrate)을 적용하고, 기계 신분(system:machine-ensure)을 정해 ctx.machine에 둔 뒤 data step(system:data-steps-apply)을 적용하고 ledger-id를 정한다"
       - "writer와 reader Worker를 열고 wiring의 build를 돈다. sdk-install build는 node·npm shim, SDK 사본(app-release flow), 내장 앱 template 순서로 깐다(system:builtin-install)"
       - "memory route와 handler 짝을 확인하고 API를 연 뒤 wiring start를 돈다. platform/io child가 이때 뜬다. @me 사본 되살리기도 start에서 돈다(app-release 몫)"
       - "ready를 세우고 afterReady를 돈다(복구본 정리, idle 시작). projects wiring은 active project의 첫 폴더 id file과 git을 4개씩 다시 읽어 project.record_identity로 적는 일을 띄우고 기다리지 않는다(실패는 project마다 log 한 줄, 종료가 끝을 기다린다). control을 ready로 바꾼다"
@@ -448,7 +424,7 @@ flows:
       - id: start-failed-other
         code: unavailable
         observe: ["process:stdout start_failed other"]
-        when: "reason을 구별하지 않는 나머지 실패 전부다. data root 검사 실패, instance lock 충돌(내부 conflict)과 lock 파일 열기 실패, control socket·API·writer·reader 기동 실패(ready 전 writer Worker 죽음 포함), 팀 조립 실패, route 등록 충돌이나 schema step id 중복(internal), 복구본 만들기 실패(recovery-copy-failed), 적용 step 실패나 적용 뒤 FK·무결성 검사 실패(step-failed), machine.json 읽기 실패·깨짐·쓰기 실패, data step의 기록 깨짐·기록 쓰기 실패·step 실패, ledger 식별 기록 실패, 재시작 점검 실패, wiring record 실패, builtin-install build 실패, platform/io 시작 실패와 다른 wiring의 start 실패(@me 되살리기 읽기 실패 등), memory route와 handler 불일치(internal), API 열기 실패"
+        when: "reason을 구별하지 않는 나머지 실패 전부다. data root 검사 실패, instance lock 충돌(내부 conflict)과 lock 파일 열기 실패, control socket·API·writer·reader 기동 실패(ready 전 writer Worker 죽음 포함), 팀 조립 실패, route 등록 충돌이나 schema step id 중복(internal), 복구본 만들기 실패(recovery-copy-failed), 적용 step 실패나 적용 뒤 FK·무결성 검사 실패(step-failed), machine.json 읽기 실패·깨짐·쓰기 실패, data step의 기록 깨짐·기록 쓰기 실패·step 실패, ledger 식별 기록 실패, wiring record 실패, builtin-install build 실패, platform/io 시작 실패와 다른 wiring의 start 실패(@me 되살리기 읽기 실패 등), memory route와 handler 불일치(internal), API 열기 실패"
       - id: start-failed-service
         observe: ["process:stdout start_failed", "process:exit 0"]
         when: "환경 LOPHN_SERVICE=1(OS service가 띄운 core)에서 ready 전에 실패했다. 다른 core가 이미 lock을 쥔 conflict도 같다. 줄과 reason은 위 start-failed-*와 같고 끝만 exit 0이다. ready 뒤의 비정상 끝(writer 죽음, 종료 기한)은 지금처럼 0이 아니어서 OS가 다시 띄운다"
@@ -459,7 +435,6 @@ flows:
     risk: [data-loss, sandbox]
     docs: [architecture/platform.md]
     unclear:
-      - "checkRestart가 내는 관측(ledger-head unknown)은 core.ts에서 ok만 보고 버린다. 아무 곳에도 남지 않는다. 옛 주석은 근거를 남긴다고 했다"
       - "@me 사본 되살리기(start)와 SDK 사본 깔기는 app-release가 맡는다. 이 flow는 build 순서만 적었다"
       - "복구본 만들기 실패가 stdout에서 other로 나간다. migrations.ts 주석은 시작 거절이라고만 하고 damaged_original로 가른다는 말은 없다. 코드가 맞는지 설계가 맞는지 정할 것"
 

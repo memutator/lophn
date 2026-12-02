@@ -172,9 +172,6 @@ const CRASH_LOOP = {
 export type Supervisor = {
   // 원하는 상태를 반영한다. 겹쳐 불러도 같은 앱의 자식은 하나다.
   reconcile(desired: DesiredApp): Promise<void>;
-  // 그 nonce의 자식을 정지 확인 뒤 새 nonce로 다시 띄운다. 이미 다른 자식이면 하지 않는다.
-  // 회수된 credential·줄어든 agent 허락의 이전 통로를 닫는 길이다.
-  restart(app: string, nonce: string): Promise<boolean>;
   // activation: 그 앱의 자식을 의도된 종료로 끝내고 OS 종료를 확인한 뒤 새 시작을 막는다. true만 종료
   // 확인이다. 자식이 없으면 곧바로 true다. 이미 붙들고 있으면 남은 자식(후보)의 종료만 다시 확인한다.
   pause(app: string): Promise<boolean>;
@@ -732,21 +729,6 @@ export function createSupervisor(deps: SupervisorDeps): Supervisor {
         enqueue(runtime, () => stopTracked(runtime, "core_eof")),
       );
       await Promise.all(stops);
-    },
-    async restart(app, nonce) {
-      const runtime = apps.get(app);
-      if (!runtime) return false;
-      let restarted = false;
-      await enqueue(runtime, async () => {
-        const current = runtime.tracked;
-        // 그 사이 이미 다른 자식이 됐으면 새 통로를 닫지 않는다.
-        if (!current || current.child.identity.processNonce !== nonce) return;
-        const confirmed = await stopTracked(runtime, "restart");
-        if (!confirmed) return;
-        restarted = true;
-        await apply(runtime);
-      });
-      return restarted;
     },
     candidate(app, nonce) {
       const tracked = apps.get(app)?.tracked;

@@ -61,7 +61,6 @@ import {
   previewStopInputSchema,
   releasePreparationInputSchema,
   releasePrepareInputSchema,
-  restartInputSchema,
   SUPERVISOR_OPS,
   snapshotInputSchema,
   snapshotMergeInputSchema,
@@ -1022,12 +1021,6 @@ export function assembleSupervisor(io: SupervisorIo): Assembly {
       const file = logFileOf(input.app);
       file?.append({ invocation: null, text: input.text });
       return Promise.resolve({ written: file !== undefined });
-    },
-    [SUPERVISOR_OPS.restart]: async (payload) => {
-      const input = parse(restartInputSchema, payload);
-      return {
-        restarted: await supervisor.restart(input.app, input.process_nonce),
-      };
     },
     // core가 보낸 호출 하나와 뒤집은 changeset 적용을 그 앱 process의 control socket으로 중계한다.
     [SUPERVISOR_OPS.call]: async (payload) => {

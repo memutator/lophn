@@ -5,6 +5,7 @@
 // the coding source, or stands in its terminal (screens/coding); a headless coding agent's session is only read here.
 import { LOPHN_LOCALE, t } from "@lophn/i18n";
 import {
+  Button,
   Chip,
   Composer,
   Icon,
@@ -15,7 +16,7 @@ import {
   TopBar,
   Working,
 } from "@lophn/ui-native";
-import { Ellipsis, Monitor } from "lucide-react-native";
+import { Ellipsis, Monitor, RefreshCw } from "lucide-react-native";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import type { AcpCommandOpens } from "../../../../protocol/acp/mod.ts";
@@ -301,6 +302,18 @@ function ChatScreen({
     });
   }, [machine, remoteLog, session]);
   const firstRowLaidOut = useCallback(() => finishOpen(false), [finishOpen]);
+  useEffect(() => {
+    if (!conversation.failed && !conversation.gone) return;
+    const started = opening.current;
+    if (remoteLog === null || started === null || started.session !== session) return;
+    opening.current = null;
+    remoteLog.record("conversation_load_failed", {
+      machine,
+      session,
+      gone: conversation.gone,
+      duration_ms: Math.round(remoteLog.now() - started.at),
+    });
+  }, [conversation.failed, conversation.gone, remoteLog, machine, session]);
   const found = rowOf(useWorkspaces(), session);
   const names = useNames();
   const sample = useSampleConversation();
@@ -791,6 +804,12 @@ function ChatScreen({
     </>
   );
 
+  const loadError = conversation.gone || (conversation.failed && thread === null);
+  const retryLoad = () => {
+    void conversation.refresh();
+    void conversation.reload();
+  };
+
   return (
     <ThreadContext value={actions}>
       <Screen
@@ -812,29 +831,52 @@ function ChatScreen({
           <OfflineBanner note={t("mobile.offline.note")} />
           </>
         }
-        footer={footer}
+        footer={loadError ? undefined : footer}
       >
-        {thread !== null && rows.length === 0 && !readOnly && (
-          <Text variant="small" tone="muted" align="center" style={{ position: "absolute", bottom: 16, left: 24, right: 24 }}>
-            {t("conversation.empty.no-messages")}
-          </Text>
+        {loadError ? (
+          <View
+            style={{
+              flex: 1,
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 12,
+              paddingHorizontal: 28,
+            }}
+          >
+            <Text variant="body" tone="secondary" align="center">
+              {conversation.gone
+                ? t("mobile.coding.error.switch-not-found", { computer })
+                : t("conversation.error.load-failed")}
+            </Text>
+            <Button size="sm" icon={RefreshCw} onPress={retryLoad}>
+              {t("common.button.retry")}
+            </Button>
+          </View>
+        ) : (
+          <>
+            {thread !== null && rows.length === 0 && !readOnly && (
+              <Text variant="small" tone="muted" align="center" style={{ position: "absolute", bottom: 16, left: 24, right: 24 }}>
+                {t("conversation.empty.no-messages")}
+              </Text>
+            )}
+            <SurfaceContext value={surfaces}>
+              <MessageList
+                items={rows}
+                keyOf={(row) => row.id}
+                renderItem={(row) => measureOpen ? (
+                  <View onLayout={didLayout || thread === null ? undefined : firstRowLaidOut}>
+                    <Row row={row} />
+                  </View>
+                ) : <Row row={row} />}
+                tail={
+                  working && !readOnly ? (
+                    <WorkingLine waiting={waiting} clock={clockOf(active)} />
+                  ) : undefined
+                }
+              />
+            </SurfaceContext>
+          </>
         )}
-        <SurfaceContext value={surfaces}>
-          <MessageList
-            items={rows}
-            keyOf={(row) => row.id}
-            renderItem={(row) => measureOpen ? (
-              <View onLayout={didLayout || thread === null ? undefined : firstRowLaidOut}>
-                <Row row={row} />
-              </View>
-            ) : <Row row={row} />}
-            tail={
-              working && !readOnly ? (
-                <WorkingLine waiting={waiting} clock={clockOf(active)} />
-              ) : undefined
-            }
-          />
-        </SurfaceContext>
       </Screen>
 
       <StepsSheet

@@ -36,6 +36,7 @@ import {
   previewOnly,
   usePhoneApps,
   useSendAppAnnotation,
+  useWithSavedLists,
   useWorkspaces,
   withLocalApps,
 } from "../../data/mod.ts";
@@ -62,8 +63,9 @@ function LiveScreen({ place }: { place: PlaceOf<"app"> }) {
   // An app with only a preview's phone screen has no live screen to show here.
   const app = apps.apps.find((one) => one.app === place.id && !previewOnly(one));
   const local = useLocalApps();
-  // An app on this phone keeps its mark while the computer's list is not there.
-  const workspace = withLocalApps(useWorkspaces(), installedOf(local)).find(
+  // Kept lists give an app its name and mark while the computer is offline on a cold start;
+  // an app on this phone keeps its mark even before the computer's list arrives.
+  const workspace = withLocalApps(useWithSavedLists(useWorkspaces()), installedOf(local)).find(
     (one) => one.key === place.id,
   );
   const onPhone = useLocalScreen({

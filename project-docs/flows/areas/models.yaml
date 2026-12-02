@@ -489,7 +489,6 @@ flows:
     refs: [H3]
     docs: [architecture/agent-definition.md]
     unclear:
-      - "revokeServer를 부르는 곳이 저장소에 없다. 도는 turn을 서버 제거로 끊는 경로는 없고 다음 tool 호출부터 막힌다"
       - "turn 준비(연결 시도)는 인증 거절과 연결 실패를 구별하지 않는다. 구별은 connections의 failed_auth 상태(진단용 views)에만 남는다"
       - "refresh-rejected에서 token 셋을 지우다 하나가 실패해도 mcp-oauth의 discard가 그 결과를 버리고 refresh_rejected를 남긴다. 그러면 지우지 못한 이름이 secrets.json에 남을 수 있다. 같은 discard는 설정(발급자·URL·client)이 바뀐 때와 만료된 token을 갱신할 수 없을 때도 token을 지운다. 그 둘은 이 flow의 갈래로 적지 않았다"
 
@@ -796,7 +795,6 @@ flows:
     refs: []
     docs: []
     unclear:
-      - "사람이 지금 받기를 누르는 refreshNow를 부르는 곳이 저장소에 없다"
       - "설정을 바꾸면 다음 기동에 적용된다. 실행 중에 끄면 이번 기동의 갱신은 멈추지 않는다"
       - "catalog.json과 catalog-state.json은 따로 쓴다. 둘째 쓰기만 실패하면 두 파일이 어긋난 채 남고, 다음 load는 그대로 읽는다"
 

@@ -319,8 +319,8 @@ export type TurnLoopHandle = {
   done: Promise<LoopEnd>;
   // 멈춤이 접수됐다는 신호(core event). 새 진입을 막고 진행 호출에 중단을 요청한다.
   stop(reason: StopReason): void;
-  // provider를 끄거나 MCP 서버 연결을 제거했다는 신호. 새 진입을 막고 진행 호출을 취소한다.
-  revoke(change: { provider: true } | { server: string }): void;
+  // provider를 껐다는 신호. 새 진입을 막고 진행 호출을 취소한다.
+  revoke(change: { provider: true }): void;
   // 끝난 turn이 다음 turn 전에 이 session을 Compact하라고 정했는지. 이전 대화가 커졌거나 넘쳤다.
   compactNext(): boolean;
 };

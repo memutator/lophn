@@ -2,7 +2,6 @@
 // 전의 실패만 backup으로 복원하고, ledger가 이미 새
 // release를 채택했으면 옛 backup으로 데이터를 덮지 않는다. 복원이 실패하거나 확인되지 않으면 이전 코드도
 // 시작하지 않고 앱을 사용할 수 없는 상태로 둔다.
-import type { Sql } from "../../../../protocol/server/mod.ts";
 import {
   type ActivationOutcome,
   type ActivationPorts,
@@ -196,66 +195,6 @@ export async function recoverActivation(
     await settle(ports, read.value.app, releaseId, outcome);
   }
   return outcome;
-}
-
-// ---- 재시작 점검 ----
-
-type Observation = {
-  target: string;
-  baseSeq: string;
-  outcome: "confirmed" | "not_started" | "unknown";
-  evidence: readonly string[];
-  reason?: string;
-};
-
-// core를 다시 띄운 뒤 진행 중으로 남은 activation이다. 점검은 읽기 전용 SQL만 쓰므로 자식·DB를 실제로
-// 보지 못한다. 시작했다고도 끝났다고도 추정하지 않고 unknown과 근거를 남기며 실제 관측으로 확정하는 일은
-// `recoverActivation`이 supervisor·data worker 관측으로 한다. 같은 일을 다시 시작하지 않는다.
-export function observeReleaseActivations(
-  sql: Pick<Sql, "all">,
-  _now: string,
-): Observation[] {
-  try {
-    const table = sql.all(
-      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'releases'",
-      [],
-    );
-    if (table.length === 0) return [];
-    return sql
-      .all(
-        `SELECT id, app,
-              json_extract(activation, '$.attempt') AS attempt,
-              json_extract(activation, '$.backup_hash') AS backup_hash
-         FROM releases WHERE status = 'activating' ORDER BY id`,
-        [],
-      )
-      .map((row): Observation => {
-        const id = String(row.id);
-        return {
-          target: id,
-          baseSeq: "0",
-          outcome: "unknown",
-          evidence: [
-            `releases:${id}:activating`,
-            `releases:${id}:attempt:${String(row.attempt)}`,
-            row.backup_hash === null
-              ? `releases:${id}:backup:none`
-              : `releases:${id}:backup:recorded`,
-          ],
-          reason: "activation_not_settled",
-        };
-      });
-  } catch {
-    return [
-      {
-        target: "releases",
-        baseSeq: "0",
-        outcome: "unknown",
-        evidence: [],
-        reason: "release_tables_unreadable",
-      },
-    ];
-  }
 }
 
 // ---- migration 이력 ----

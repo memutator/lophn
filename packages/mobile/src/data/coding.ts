@@ -61,7 +61,7 @@ interface Feed {
   readonly terminal: string;
   state(): AcpState;
   changed(listener: () => void): () => void;
-  /** The result of the latest snapshot read; waits for the first one after the screen attaches. */
+  /** The result of the latest snapshot read; waits for the first one after the screen attaches and re-runs load when the last read failed. */
   loaded(): Promise<SourceResult<void>>;
 }
 
@@ -120,6 +120,7 @@ export function codingFeed(
 
   async function load() {
     clearPending();
+    if (last !== null && !last.ok) last = null;
     const mine = ++reads;
     buffer = [];
     const read = await env.read(acpSnapshot, { terminal });
@@ -182,11 +183,16 @@ export function codingFeed(
         clearPending();
         stop?.();
         stop = null;
+        buffer = null;
         reads += 1;
         last = null;
       };
     },
     async loaded() {
+      if (last !== null && !last.ok && buffer === null) {
+        last = null;
+        void load();
+      }
       while (last === null) await new Promise<void>((r) => waiting.push(r));
       return last;
     },

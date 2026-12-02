@@ -26,6 +26,7 @@ import {
   useComputers,
   useCurrentComputer,
   usePhoneApps,
+  useWithSavedLists,
   useWorkspaces,
 } from "../../data/mod.ts";
 import { Away, Body } from "./body.tsx";
@@ -36,7 +37,7 @@ export function PreviewScreen({ place }: { place: PlaceOf<"app"> }) {
   const { retry: redial } = useComputers();
   const apps = usePhoneApps();
   const app = apps.apps.find((one) => one.app === place.id);
-  const workspace = useWorkspaces().find((one) => one.key === place.id);
+  const workspace = useWithSavedLists(useWorkspaces()).find((one) => one.key === place.id);
   // Another screen of the preview is picked from its menu and replaces this one.
   const [wanted, setWanted] = useState(place.screen);
   const preview = usePreview({ computer, apps, app, screen: wanted });

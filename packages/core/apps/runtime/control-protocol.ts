@@ -23,8 +23,6 @@ export const SUPERVISOR_OPS = {
   reconcile: "apps.reconcile",
   // 앱 하나의 현재 프로세스 관측.
   observe: "apps.observe",
-  // 그 nonce의 프로세스를 새 nonce로 다시 띄운다.
-  restart: "apps.restart",
   // 그 앱의 broker 연결을 새 요청부터 막는다. 이미 한 전송은 취소하지 않는다.
   block: "apps.block",
   // 지운 앱의 supervisor 표(log handle, memory 관측)를 비운다.
@@ -103,12 +101,6 @@ export type ObservationWire = z.infer<typeof observationWireSchema>;
 export const observeOutputSchema = z.strictObject({
   observation: observationWireSchema.nullable(),
 });
-
-export const restartInputSchema = z.strictObject({
-  app: appId,
-  process_nonce: z.string().min(1),
-});
-export const restartOutputSchema = z.strictObject({ restarted: z.boolean() });
 
 export const blockInputSchema = z.strictObject({ app: appId });
 export const blockOutputSchema = z.strictObject({

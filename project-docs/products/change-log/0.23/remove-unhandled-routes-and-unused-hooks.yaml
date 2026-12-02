@@ -1,0 +1,13 @@
+id: remove-unhandled-routes-and-unused-hooks
+version: 0.23.290
+title: handler가 없는 route·부르는 곳이 없는 command와 미사용 감독·복구 장치를 지운다
+modules: [packages/protocol, packages/core/lophn-agent, packages/core/apps, packages/core/storage, packages/core/main]
+platform_note: none
+change: |
+  전: handler가 없는 route 4개(`events/list`, `identity/current`, `messages/list`, `messages/receive`)와 호출부가 없는 command 3개(`RecordReadToolCall`, `SupplementToolCall`, `SupplementModelCall`, `ToolCallSupplemented` event)가 protocol·registry·runtime 허용 목록에 남아 있었다. 또한 호출부가 없는 `SupervisorClient.restart`/`SUPERVISOR_OPS.restart`/`supervisor.restart`, 결과가 버려지던 `checkRestart`/`restartOwners`(`observeInvocations`, `observeReleaseActivations`), `driver.revokeServer`, `refreshNow`가 남아 있었다.
+  후: 위 route 4개와 command 3개 및 미사용 장치 4종을 protocol·core·`project-docs/flows/`·`project-docs/architecture/event.md`에서 제거했다. 이미 배포된 ledger schema step(`tool_call_supplements`, `model_call_supplements`)과 erase 정리는 호환성을 위해 그대로 두었다.
+why: |
+  실제 동작하지 않거나 쓰이지 않는 계약과 장치가 코드·권한 목록·문서에 남아 유지보수 비용과 오해를 만들던 문제(`unhandled-routes-and-commands`, `unused-supervision-recovery-hooks`)를 정리했다.
+decisions:
+  - text: "`RecordProviderAvailability`는 quota/availability 정책(`account.state_changed`) 몫이라 유지하고, `resolveAgent`는 `resolveTurnAgent`(`run-loop/prepare.ts`, `session/compactor.ts`)가 제품 경로에서 실제로 호출하고 있어 유지했다."
+    by: agent

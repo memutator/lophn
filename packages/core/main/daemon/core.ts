@@ -23,7 +23,6 @@ import {
 import {
   applyDataSteps,
   applyMigrations,
-  checkRestart,
   ensureLedgerId,
 } from "../../storage/migration/mod.ts";
 import { CODEX_CLIENT_VERSION_KEY } from "../../lophn-agent/providers/codex-version.ts";
@@ -284,16 +283,6 @@ async function open(
   const ledgerId = await ensureLedgerId(root.path, ledgerExisted);
   if (!ledgerId.ok) return ledgerId;
   ctx.provide("ledgerId", ledgerId.value);
-  // 중단 작업 점검 → cursor 복원 순서다. SQLite 복구·schema 점검 뒤
-  // 정상 read를 열고 전체 scan·index·큰 hash를 기다리지 않는다. 소유
-  // concern의 복구 command가 아직 없는 영역은 unknown 관측값과 근거를 남기고
-  // 읽기 열기를 막지 않는다. 점검 관측은 status에 더하지 않는다: 상태는
-  // 구성 요소 관측이고 소유 concern 관측은 복구 command로 남는다.
-  const restart = await checkRestart(ledgerPath, {
-    clock,
-    owners: wirings.flatMap((wiring) => wiring.restartOwners ?? []),
-  });
-  if (!restart.ok) return restart;
   ctx.provide("epoch", epoch);
   const operations = [];
   for (const wiring of wirings) {

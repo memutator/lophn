@@ -3,7 +3,6 @@ import {
   finishModelCall,
   registerPreparedBlob,
   startModelCall,
-  supplementModelCall,
   TURN_BLOB_PURPOSES,
 } from "../../../protocol/lophn-agent/mod.ts";
 import { parseActor } from "../../../protocol/base/mod.ts";
@@ -180,7 +179,6 @@ type UsageDeps = {
 export function createUsageCommands(deps: UsageDeps = {}): {
   start: CommandDefinition<typeof startModelCall>;
   finish: CommandDefinition<typeof finishModelCall>;
-  supplement: CommandDefinition<typeof supplementModelCall>;
 } {
   return {
     start: {
@@ -312,47 +310,6 @@ export function createUsageCommands(deps: UsageDeps = {}): {
             cost: input.cost,
           }),
         });
-      },
-    },
-    supplement: {
-      route: supplementModelCall,
-      handle(tx, ctx, input: Input<typeof supplementModelCall>, compare) {
-        const trusted = requireMachine(ctx);
-        if (!trusted.ok) return trusted;
-        const current = loadCall(tx, input.call);
-        if (!current.ok) return current;
-        const same = checkRevision(current.value, compare);
-        if (!same.ok) return same;
-        // 보완은 finished call에서만 통과한다.
-        if (current.value.state !== "finished") {
-          return conflict("supplement needs a finished call");
-        }
-        // 끝난 본문·결과와 최초 사실·가격은 덮지 않는다. supplement 행만
-        // 근거를 남긴다. 같은 supplement_key 재전송은 PK가 막는다.
-        const duplicate = tx.sql.get(
-          "select call from model_call_supplements where call = ? and supplement_key = ?",
-          [input.call, input.supplement_key],
-        );
-        if (duplicate !== undefined) {
-          return conflict("supplement key already recorded");
-        }
-        const at = tx.now();
-        tx.sql.run(
-          `insert into model_call_supplements (
-             call, supplement_key, usage, cost, outcome, basis, seq, at
-           ) values (?, ?, ?, ?, ?, ?, ?, ?)`,
-          [
-            input.call,
-            input.supplement_key,
-            input.usage === null ? null : JSON.stringify(input.usage),
-            input.cost === null ? null : JSON.stringify(input.cost),
-            input.outcome === null ? null : JSON.stringify(input.outcome),
-            input.basis,
-            ledgerHead(tx),
-            at,
-          ],
-        );
-        return ok({ call: callFromRow(current.value) });
       },
     },
   };

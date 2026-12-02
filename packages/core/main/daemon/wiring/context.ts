@@ -2,7 +2,7 @@
 // wiring은 이 file(과 module·protocol)만 가져간다.
 //
 // 구동 순서(core.ts의 open이 이 순서로 hook을 부른다. 같은 hook은 WIRINGS 순서대로다):
-//   environment → assemble → schemaSteps·schemaStepsAfterTeams → migration → machine(machine.json) → dataSteps → restartOwners → operations
+//   environment → assemble → schemaSteps·schemaStepsAfterTeams → migration → machine(machine.json) → dataSteps → operations
 //   → prepare → openRuntime → records → build → API → start → ready → afterReady
 // 종료 순서: closeIntake → server.stop → closeChildren → 감독 정지 → closeWork → runtime.close → stopped
 
@@ -107,7 +107,7 @@ import type {
   PreparedRelayResult,
 } from "../../../storage/blobs/prepare-relay.ts";
 import type { KnownSecretMatch, Writer } from "../../../storage/ledger/mod.ts";
-import type { DataStep, RestartOwner } from "../../../storage/migration/mod.ts";
+import type { DataStep } from "../../../storage/migration/mod.ts";
 import type { createSupervisor } from "../../../supervision/responsiveness/mod.ts";
 import type { HarnessMembers } from "../../../terminal-agents/member.ts";
 import type {
@@ -208,8 +208,6 @@ type Wiring = {
   dataSteps?: readonly DataStep[];
   // assemble(options.teams, env)의 환경에 합쳐 넘긴다.
   environment?(ctx: WiringContext): Record<string, unknown>;
-  // 기동 때 중단 작업을 점검하는 소유 concern.
-  restartOwners?: readonly RestartOwner[];
   // CredentialRegistry의 operation 정책.
   operations?(
     ctx: WiringContext,

@@ -1,10 +1,5 @@
 import { z } from "zod";
-import { actorSchema } from "../base/actor.ts";
 import { idempotencyKeySchema, withReadCommon } from "../base/envelope.ts";
-import {
-  credentialConditionsSchema,
-  credentialScopeSchema,
-} from "./identity.ts";
 import { ACTOR_KINDS, defineRead } from "../base/route.ts";
 import { atSchema, seqSchema, sha256Schema } from "../base/values.ts";
 
@@ -75,21 +70,6 @@ export const platformHealth = defineRead({
     z.object({
       observations: z.array(healthObservationSchema),
       observed_at: atSchema,
-    }),
-  ),
-  actors: ACTOR_KINDS,
-  errors,
-});
-export const identityCurrent = defineRead({
-  resource: "identity",
-  method: "current",
-  name: "IdentityCurrent",
-  input: z.strictObject({}),
-  output: withReadCommon(
-    z.object({
-      actor: actorSchema,
-      scope: z.object(credentialScopeSchema.shape),
-      conditions: z.object(credentialConditionsSchema.shape),
     }),
   ),
   actors: ACTOR_KINDS,

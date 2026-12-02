@@ -1,7 +1,7 @@
 id: unused-supervision-recovery-hooks
 title: 쓰는 곳이 없는 감독·복구·해석 장치가 남아 있다
 kind: defect
-status: open
+status: fixed
 topic: code-health
 modules: [packages/core/main, packages/core/apps, packages/core/storage, packages/core/lophn-agent, packages/core/supervision]
 now: |
@@ -15,3 +15,11 @@ impact: |
   읽는 사람과 AI가 "재시작 점검이 있다", "앱을 다시 띄우는 길이 있다"고 믿고 설계를 이어 간다(앞 이슈의 exit 0 앱은 이 restart 통로가 닿지 않아 안 뜬다). 장치마다 test와 문서 줄이 딸려 있어 고칠 때 같이 움직여야 한다.
 fix: |
   위 항목을 test와 함께 지운다. 작음~중간. 앱 restart 통로는 앞 이슈(exit 0)를 고칠 때 supervisor 안에서 다시 띄우는 쪽이 낫고, 외부에서 부르는 restart는 필요해지면 만든다. 추천: 지운다.
+closed: |
+  실제로 쓰지 않는 장치 넷을 코드와 flow 문서에서 지웠다:
+  - `SupervisorClient.restart` → `SUPERVISOR_OPS.restart` → `supervisor.restart` (`control-protocol.ts`, `supervisor-link.ts`, `supervisor.ts`, `app-supervisor/assembly.ts`)
+  - `checkRestart`(`packages/core/storage/migration/restart.ts` 삭제)와 결과가 버려지던 `restartOwners`(`observeInvocations`, `observeReleaseActivations`, `wiring/apps.ts`, `wiring/context.ts`, `daemon/core.ts`)
+  - `driver.revokeServer`와 `loop.ts`/`turn.ts`의 server revoke 분기
+  - `refreshNow`(`packages/core/lophn-agent/models/work.ts`)
+  주의: 본문에 적혔던 `resolveAgent`(`packages/core/lophn-agent/agents/resolve.ts`)는 실제로 `resolveTurnAgent`(`agents/layers.ts` → `run-loop/prepare.ts`, `session/compactor.ts`)가 제품 경로에서 호출하고 있어 지우지 않고 유지했다.
+guard: 없음

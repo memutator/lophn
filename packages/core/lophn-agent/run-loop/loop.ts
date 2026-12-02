@@ -43,10 +43,8 @@ export function startTurnLoop(
     flags: {
       stop: null,
       providerRevoked: false,
-      revokedServers: new Set(),
     },
     modelCalls: new Set(),
-    serverCalls: new Map(),
     history: [],
     dated: false,
     closing: null,
@@ -84,16 +82,9 @@ export function startTurnLoop(
       state.flags.stop ??= reason;
       state.control.abort();
     },
-    revoke(change) {
-      if ("provider" in change) {
-        state.flags.providerRevoked = true;
-        for (const call of state.modelCalls) call.abort();
-        return;
-      }
-      state.flags.revokedServers.add(change.server);
-      for (const call of state.serverCalls.get(change.server) ?? []) {
-        call.abort();
-      }
+    revoke(_change) {
+      state.flags.providerRevoked = true;
+      for (const call of state.modelCalls) call.abort();
     },
   };
 }

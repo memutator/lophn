@@ -19,7 +19,6 @@ import {
   DIAGNOSTIC_ROUTES,
   DIAGNOSTIC_STATUS_ROUTES,
 } from "./diagnostics/diagnostics.ts";
-import { eventsList } from "./events/events.ts";
 import { sessionSnapshotsList } from "./events/snapshot.ts";
 import { FOLDER_ROUTES } from "./folder/mod.ts";
 import { A2A_LIST_ROUTES } from "./lophn-agent/a2a.ts";
@@ -42,7 +41,6 @@ import { LOGIN_ROUTES } from "./secrets/logins.ts";
 import { SECRET_FILE_ROUTES } from "./secrets/secret-file.ts";
 import {
   commandsResult,
-  identityCurrent,
   platformHealth,
   platformStatus,
 } from "./server/routes.ts";
@@ -63,9 +61,7 @@ export const ROUTES = [
   pluginsAttachmentResolve,
   platformStatus,
   platformHealth,
-  identityCurrent,
   commandsResult,
-  eventsList,
   sessionSnapshotsList,
   acpSnapshot,
   acpDraft,

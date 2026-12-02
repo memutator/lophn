@@ -22,7 +22,6 @@ import {
   MESSAGE_CONTENT_MAX_BYTES,
   MESSAGE_CONTENT_PURPOSE,
   MESSAGE_TEXT_CONTENT_MAX_BYTES,
-  receiveMessage,
   recordMessage,
   recordShellMessage,
   sendMessage,
@@ -273,7 +272,6 @@ export function createMessageBodyPreparer(deps: {
     }
     const blocksCommand =
       envelope.command === sendMessage.name ||
-      envelope.command === receiveMessage.name ||
       envelope.command === editQueuedMessage.name;
     if (!blocksCommand && envelope.command !== recordMessage.name) {
       return ok(envelope);

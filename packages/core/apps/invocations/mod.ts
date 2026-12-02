@@ -10,7 +10,7 @@ export {
   RELEASE_CHANGESET_MAX_BYTES,
 } from "./changesets.ts";
 export { createInvocationsReads } from "./reads.ts";
-export { closeUnfinishedInvocations, observeInvocations } from "./restart.ts";
+export { closeUnfinishedInvocations } from "./restart.ts";
 export {
   invocationEventCallerSchemaSteps,
   invocationsRemoteCallerSchemaSteps,

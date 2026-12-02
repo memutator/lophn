@@ -100,8 +100,6 @@ export type CatalogRefresher = {
   // 마지막 확인 뒤 CATALOG_REFRESH_INTERVAL_MS가 지났으면 갱신을 시작한다.
   // 시작한 갱신이 끝나면 풀린다. 갱신하지 않으면 바로 풀린다.
   kickAutoUpdate(): Promise<void>;
-  // 사람의 즉시 새로 받기. TTL을 건너뛰되 검증과 개인 자료 규칙은 유지한다.
-  refreshNow(): Promise<Result<CatalogStore>>;
 };
 
 export function createCatalogRefresher(
@@ -293,13 +291,6 @@ export function createCatalogRefresher(
         });
       }
       await inFlight;
-    },
-    async refreshNow() {
-      if (inFlight !== undefined) return await inFlight;
-      inFlight = runRefresh().finally(() => {
-        inFlight = undefined;
-      });
-      return await inFlight;
     },
   };
 }

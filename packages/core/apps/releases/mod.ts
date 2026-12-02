@@ -11,7 +11,6 @@ export {
 // 실제 supervisor·data worker·core command는 `ActivationPorts`로 끼운다(packages/core/main/app-supervisor 조립).
 export { runActivation } from "./activation/orchestrator.ts";
 export {
-  observeReleaseActivations,
   recoverActivation,
   rollback,
 } from "./activation/recovery.ts";

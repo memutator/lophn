@@ -19,7 +19,7 @@ event는 셋이다.
 
 ```
  command (상태 변경) ─ 기록 event, 같은 tx ─▶ Ledger(events 표, append-only)
-        │                                      └▶ events/list, 관측 읽기, compare 기준 seq
+        │                                      └▶ 관측 읽기, compare 기준 seq
         └ 이어서 움직일 일(맡긴 call 닫기 등)도 같은 tx에서 한다
 
  command가 commit된 뒤 ── 남지 않는 event ──────────────────┐
@@ -33,7 +33,7 @@ event는 셋이다.
 ```
 
 기록 event
-- command가 상태 변경과 같은 tx에 `events` 표에 남긴다(앱 상태 `AppStarted`·`AppUnavailable` 등, tool call 이력, rewind). 읽는 곳은 `events/list`, 관측 읽기, compare 기준(표의 마지막 seq)이다. Bus에 싣지 않고 반응하는 곳이 없다.
+- command가 상태 변경과 같은 tx에 `events` 표에 남긴다(앱 상태 `AppStarted`·`AppUnavailable` 등, tool call 이력, rewind). 읽는 곳은 관측 읽기와 compare 기준(표의 마지막 seq)이다. Bus에 싣지 않고 반응하는 곳이 없다.
 
 agent event
 - session에서 일어나는 일이다. 메모리뿐이고 seq가 없다. 종류: `SessionStarted`·`SessionEnded`, `MessageReceived`·`MessageRecorded`, `MessageSteered`·`MessageRemoved`, `ShellRan`, `TurnStarted`·`TurnEnded`·`TurnResumed`, `ModelOutputStreamed`, `ToolCallStarted`·`ToolCallEnded`, turn 안 request(`TurnRequestOpened`·`TurnRequestClosed`), 질문(`QuestionAsked`·`QuestionResolved`), `CompactStarted`·`CompactEnded`.
@@ -146,7 +146,7 @@ boundary: `events`(commit 뒤 agent event와 남지 않는 event를 화면에 �
 - 구독 조건: `{session?, types?}`. 생략한 칸은 제한하지 않는다. event가 맞으려면 (session이 없거나 event의 session과 같고) 그리고 (types가 없거나 event의 type이 들어 있다).
 - shell main은 renderer들이 건 조건과 자기 조건을 합쳐 같은 것은 한 번만 걸고, 연결이 끊기면 마지막 확인 시각을 남긴 채 stale로 알리고 다시 붙는 것은 connection이 맡는다.
 - 앱 event(core가 낸 `lophn` event도 같은 전달 길. 목록은 protocol의 한 곳이고 route는 정의의 `emits`로 낸다): route `app_events.publish`(actor app, memory), 읽기 `app.event_publications`(`app` 필수, 선택 `event`, cursor, limit ≤ 200. actor user·agent·machine. 범위 밖 앱은 `not_found`). 호출 caller `{kind: event, publisher, event, publication, trace_id, chain, parent_invocation}`. ledger 표 `app_event_publications`(`id` `pub_…`, `publisher`, `release`, `event`, `trace_id`, `at`, `reachable`, `unreachable`, `refused`).
-- 읽기: `events/list`(`after_seq`, 필터 `types`·`subjects`, `limit`; 응답에 `scanned_through_seq`, `head_seq`; actor user·agent·app·machine). `session_snapshots/list`(`sessions` 생략하면 열린 session 전부, 없는 id는 뺀다; actor user). 대화 상태는 `AcpSnapshot`.
+- 읽기: `session_snapshots/list`(`sessions` 생략하면 열린 session 전부, 없는 id는 뺀다; actor user). 대화 상태는 `AcpSnapshot`.
 - 기록 event의 모양: `seq`, `type`, `subject`, `actor`, `turn`, `payload`, `at`. agent event의 모양: `session`, `type`, `at`, `payload`. 남지 않는 event의 모양: `type`, `subject`, `at`, `payload`.
 - type 이름은 `<Entity><과거형 동사>` PascalCase다.
 - 주요 payload: `ModelOutputStreamed {turn, model_call, kind: text|reasoning, offset, text}`(offset은 같은 model_call·kind에서 앞서 낸 글의 UTF-16 길이이고 redaction을 거친 글로 센다. 다른 model_call의 조각이 오면 앞 model 호출의 쓰는 중인 글을 버린다). `TurnEnded`의 `active_ms`(사람 기다림을 뺀 일한 시간). `NoticePosted`의 payload는 notice 행 한 건. `StateChanged {changes: [{name, id: string | null}]}`(하나 이상). `AppRestartHalted {app_name, release, crashes}`.

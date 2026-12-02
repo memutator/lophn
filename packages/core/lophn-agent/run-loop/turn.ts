@@ -75,11 +75,9 @@ export type LoopState = {
   flags: {
     stop: StopReason | null;
     providerRevoked: boolean;
-    revokedServers: Set<string>;
   };
   // model call마다 중단 신호가 따로 있어 provider 회수가 진행 중인 call만 취소할 수 있다.
   modelCalls: Set<AbortController>;
-  serverCalls: Map<string, Set<AbortController>>;
   history: HistoryMessage[];
   // 이 turn이 날짜 notice를 정했다. turn 첫 조립에서 한 번만 정한다.
   dated: boolean;
@@ -505,14 +503,10 @@ async function prepare(
 // ---- 시작 직전 확인 ----
 
 function makeGate(state: LoopState, applied: ReadonlySet<string>): Gate {
-  return async (server) => {
+  return async () => {
     if ((await stopped(state)) !== null) return "stopped";
     if (state.limiter.check() !== null) return "limit_reached";
-    if (
-      state.flags.providerRevoked ||
-      (server !== null && state.flags.revokedServers.has(server))
-    )
-      return "configuration_revoked";
+    if (state.flags.providerRevoked) return "configuration_revoked";
     const pending = await state.deps.ports.inputs();
     if (pending.ok && pending.value.steering.some((s) => !applied.has(s.id))) {
       return "superseded";
@@ -896,19 +890,11 @@ async function afterModel(
     tools: ports.tools,
     modelCall: attempt.id,
     gate: makeGate(state, applied),
-    signalFor(server) {
+    signalFor() {
       const call = linked(state.control.signal);
-      if (server !== null) {
-        const set = state.serverCalls.get(server) ?? new Set();
-        set.add(call);
-        state.serverCalls.set(server, set);
-        if (state.flags.revokedServers.has(server)) call.abort();
-      }
       return {
         signal: call.signal,
-        release() {
-          if (server !== null) state.serverCalls.get(server)?.delete(call);
-        },
+        release() {},
       };
     },
     wait: deps.wait,

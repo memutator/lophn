@@ -59,7 +59,6 @@ export type TurnDriver = {
   // 새 model 진입을 막고 진행 중인 호출에 취소를 요청한다. 알림이 늦게 처리돼 같은 ID로 다시 Connect한 뒤 시작한
   // turn은 지금 연결에 묶여 있어 그대로 둔다. 다른 provider의 turn은 건드리지 않는다.
   revokeProvider(provider: string): Promise<void>;
-  revokeServer(server: string): void;
   // 감독이 끊겼다. 새 진입을 막고 진행 호출을 취소하며 들고 있는 credential을 모두 끝낸다.
   endAll(): void;
   readonly active: number;
@@ -299,9 +298,6 @@ export function createTurnDriver(deps: DriveDeps): TurnDriver {
         if (await entry.available()) continue;
         entry.handle.revoke({ provider: true });
       }
-    },
-    revokeServer(server) {
-      for (const entry of active.values()) entry.handle.revoke({ server });
     },
     endAll() {
       for (const entry of active.values()) {

@@ -11,9 +11,6 @@ import {
   tokenUsageSchema,
 } from "./model-call-values.ts";
 
-const nonblankSchema = z.string().refine((value) => value.trim().length > 0, {
-  message: "expected nonblank text",
-});
 const measuredSchema = z
   .number()
   .int()
@@ -79,21 +76,6 @@ const finishModelCallInputSchema = z
     { message: "a partial outcome keeps the received output" },
   );
 
-const supplementModelCallInputSchema = z
-  .strictObject({
-    call: idSchema("mcl"),
-    supplement_key: nonblankSchema,
-    usage: tokenUsageSchema.nullable(),
-    cost: callCostOutputSchema.nullable(),
-    outcome: modelOutcomeSchema.nullable(),
-    basis: sha256Schema.nullable(),
-  })
-  .refine(
-    (value) =>
-      value.usage !== null || value.cost !== null || value.outcome !== null,
-    { message: "a supplement adds a late fact" },
-  );
-
 const callOutput = z.object({ call: modelCallRecordSchema });
 
 export const startModelCall = defineCommand({
@@ -114,18 +96,6 @@ export const finishModelCall = defineCommand({
   name: "FinishModelCall",
   changes: [],
   input: finishModelCallInputSchema,
-  output: callOutput,
-  compare: modelCallCompareSchema,
-  actors: ["machine"],
-  errors: ["invalid_input", "unauthorized", "conflict", "not_found"],
-});
-
-export const supplementModelCall = defineCommand({
-  resource: "model-calls",
-  method: "supplement",
-  name: "SupplementModelCall",
-  changes: [],
-  input: supplementModelCallInputSchema,
   output: callOutput,
   compare: modelCallCompareSchema,
   actors: ["machine"],
@@ -159,7 +129,6 @@ export const modelCallList = defineRead({
 export const MODEL_CALL_ROUTES = [
   startModelCall,
   finishModelCall,
-  supplementModelCall,
   modelCallRead,
   modelCallList,
 ] as const;

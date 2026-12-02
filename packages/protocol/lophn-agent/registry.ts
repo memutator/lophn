@@ -37,7 +37,7 @@ import {
 import { MEMORY_ROUTES } from "./memory.ts";
 import { MESSAGE_IMAGE_ROUTES } from "./message-images.ts";
 import { messageSearch } from "./message-search.ts";
-import { MESSAGE_ROUTES, messagesList } from "./messages.ts";
+import { MESSAGE_ROUTES } from "./messages.ts";
 import { MODEL_CALL_ROUTES } from "./model-calls.ts";
 import { MODEL_ROUTES } from "./models.ts";
 import {
@@ -75,7 +75,7 @@ export const ROUTES = [
   ...SESSION_LIFECYCLE_ROUTES,
   ...APP_CALL_ROUTES,
   ...WORKSPACE_SESSION_ROUTES,
-  ...MESSAGE_ROUTES.filter((route) => route !== messagesList),
+  ...MESSAGE_ROUTES,
   ...REVERT_ROUTES,
   sessionRewind,
   sessionRewindPreview,

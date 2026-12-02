@@ -171,7 +171,6 @@ test("E2E provider key는 model 요청 header에만 실리고 secrets.json 밖 �
         await core.call(providerRead, { provider }),
         await core.call(providerList, {}),
         await core.call(modelCallList, { session }),
-        // messages/list는 runtime(machine)만 부른다. 사람이 읽는 길은 이 둘이다.
         await core.call(receivedMessageList, { session }),
         await core.call(messageBody, { message: sent.message }),
         await core.call(toolCallList, { turn: turn.id }),

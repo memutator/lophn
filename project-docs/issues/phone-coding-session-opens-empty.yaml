@@ -1,7 +1,7 @@
 id: phone-coding-session-opens-empty
 title: 폰에서 연 coding session 하나가 아무 내용 없이 열린다(원인 확인 못 함)
 kind: bug
-status: open
+status: fixed
 topic: remote
 modules: [packages/core/terminal-agents, packages/mobile]
 now: |
@@ -11,3 +11,9 @@ impact: |
 fix: |
   - 작음(추천): 설치한 앱에서 그 session을 폰으로 다시 열면서 컴퓨터의 log(core가 사본을 내주지 않았는지, 답이 `unavailable`이었는지)와 폰의 상태를 본다. 원인을 정한 뒤에 고친다. 원인을 모른 채 먼저 고치지 않는다.
   - 보류가 원인이면: 사본을 보류하는 동안 폰이 빈 대화 대신 이유를 보이고, 풀리면 스스로 다시 읽는다.
+closed: |
+  mobile 쪽의 빈 화면 원인 두 가지를 고쳤다.
+  1. `packages/mobile/src/data/coding.ts`의 `codingFeed`가 실패 결과(`!last.ok`)를 cache한 채 `loaded()`에서 그대로 돌려줘 `readFirst`의 `unavailable` 5회 재시도와 수동 `reload()`가 실제로 `acp/snapshot`을 다시 호출하지 못하던 버그를 고쳤다.
+  2. `packages/mobile/src/screens/session/conversation.tsx`의 `ChatScreen`이 `conversation.failed`나 `conversation.gone`일 때 빈 목록을 그리던 것을 오류 안내와 Retry 버튼 화면으로 바꾸고, `remoteLog`에 `conversation_load_failed`를 남기게 했다.
+  특정 coding session에 server 쪽 원인이 남아 있더라도 이제 빈 화면 대신 오류 UI·Retry·log로 드러난다.
+guard: packages/mobile/src/data/coding.test.ts "codingFeed retries loading snapshot after a failed read instead of returning the cached error forever"

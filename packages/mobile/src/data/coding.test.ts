@@ -164,3 +164,45 @@ test("switching a view always says the person confirmed", async () => {
   });
   assert.ok((seen[0] as { key: string }).key.length > 0);
 });
+
+test("codingFeed retries loading snapshot after a failed read instead of returning the cached error forever", async () => {
+  let attempts = 0;
+  const base = createFakeSource({ snapshots: [], consents: [] });
+  const fake = {
+    ...base,
+    call(input: Parameters<typeof base.call>[0]) {
+      if (input.resource === acpSnapshot.resource && input.method === acpSnapshot.method) {
+        attempts += 1;
+        if (attempts < 3) {
+          return Promise.resolve({
+            ok: false as const,
+            error: { code: "unavailable", message: "redaction pending" },
+          });
+        }
+        return Promise.resolve({
+          ok: true as const,
+          value: { ...EMPTY_ACP_STATE, seq: 7 },
+        });
+      }
+      return base.call(input);
+    },
+  };
+  const source = codingOf(createEventClient(fake)).source({
+    terminal: TERMINAL,
+    coding: { harness: "claude", label: "Claude Code", project: PROJECT, cwd: "/work/phroner" },
+  });
+  const stop = source.changed!(() => {});
+
+  const first = await source.acp(TERMINAL);
+  assert.deepEqual(first, { ok: false, code: "unavailable" });
+  assert.equal(attempts, 1);
+
+  const second = await source.acp(TERMINAL);
+  assert.deepEqual(second, { ok: false, code: "unavailable" });
+  assert.equal(attempts, 2);
+
+  const third = await source.acp(TERMINAL);
+  assert.ok(third.ok && third.value.seq === 7);
+  assert.equal(attempts, 3);
+  stop();
+});

@@ -320,7 +320,7 @@ journeys:
       - {do: "서버 줄의 enabled를 끈다", screen: new-settings-tools, flow: settings-update:changed}
       - {do: "Grants 화면에서 그 서버가 꺼진 것으로 보인다", screen: new-agent-grants, flow: mcp-tools-list:disabled}
     gaps:
-      - "이슈 unused-supervision-recovery-hooks: 도는 turn의 이미 시작한 호출을 끊는 revokeServer는 부르는 곳이 없다. 다음 호출부터는 막힌다."
+      - "도는 turn 안에서 이미 시작한 호출은 끊지 않고, 다음 tool 호출부터 막힌다."
 
   - id: project-mcp-change
     title: project 층에서 MCP 서버를 더하거나 끈다

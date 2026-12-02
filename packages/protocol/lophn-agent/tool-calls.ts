@@ -170,65 +170,6 @@ export const finishToolCall = defineCommand({
   errors,
 });
 
-const recordReadToolCallInputSchema = z
-  .strictObject({
-    request: recordToolRequestInputSchema,
-    decision: toolDecisionSchema,
-    started_at: atSchema,
-    finished_at: atSchema,
-    duration_ms: durationMsSchema.nullable(),
-    outcome: toolOutcomeSchema,
-    output: hash.nullable(),
-    result: toolResultSchema,
-  })
-  .refine(
-    (value) =>
-      value.request.effect === "read" &&
-      value.request.confirm === false &&
-      value.started_at <= value.finished_at,
-    { message: "read record is a completed confirm-false read" },
-  );
-const recordReadToolCallOutputSchema = z.object({
-  tool_call: idSchema("tcl"),
-});
-
-export const recordReadToolCall = defineCommand({
-  resource: "tool-calls",
-  method: "record-read",
-  name: "RecordReadToolCall",
-  changes: [],
-  input: recordReadToolCallInputSchema,
-  output: recordReadToolCallOutputSchema,
-  actors: ["machine"],
-  errors,
-});
-
-const supplementToolCallInputSchema = z.strictObject({
-  tool_call: idSchema("tcl"),
-  supplement_key: nonempty.max(128),
-  fact: hash,
-  note: nonempty.max(400).nullable(),
-});
-const supplementToolCallCompareSchema = z.strictObject({
-  state_seq: seqSchema,
-});
-const supplementToolCallOutputSchema = z.object({
-  tool_call: idSchema("tcl"),
-  supplement_key: nonempty,
-});
-
-export const supplementToolCall = defineCommand({
-  resource: "tool-calls",
-  method: "supplement",
-  name: "SupplementToolCall",
-  changes: [],
-  input: supplementToolCallInputSchema,
-  compare: supplementToolCallCompareSchema,
-  output: supplementToolCallOutputSchema,
-  actors: ["machine"],
-  errors,
-});
-
 const toolCallReadInputSchema = z.strictObject({
   tool_call: idSchema("tcl"),
 });
@@ -315,22 +256,11 @@ export const toolCallFinished = defineEvent("ToolCallFinished", {
   }),
 });
 
-export const toolCallSupplemented = defineEvent("ToolCallSupplemented", {
-  subject: idSchema("tcl"),
-  payload: z.object({
-    previous_fact: hash,
-    fact: hash,
-    supplement_key: nonempty,
-  }),
-});
-
 export const TOOL_CALL_ROUTES = [
   recordToolRequest,
   decideToolCall,
   startToolCall,
   finishToolCall,
-  recordReadToolCall,
-  supplementToolCall,
   toolCallRead,
   toolCallList,
 ] as const;

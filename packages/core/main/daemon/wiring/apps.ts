@@ -77,7 +77,6 @@ import {
   closeUnfinishedInvocations,
   createInvocationLedger,
   INVOCATION_BLOB_PURPOSES,
-  observeInvocations,
 } from "../../../apps/invocations/mod.ts";
 import { NOTICE_TOPIC } from "../../../apps/notices/mod.ts";
 import {
@@ -117,7 +116,6 @@ import {
 } from "../../../apps/registration/mod.ts";
 import { ACTIVATION_CONSENT_TOPIC } from "../../../apps/releases/activation/consents.ts";
 import { createCopyPreviewBundles } from "../../../apps/releases/activation/desired.ts";
-import { observeReleaseActivations } from "../../../apps/releases/activation/recovery.ts";
 import { releaseFacts } from "../../../apps/releases/mod.ts";
 import {
   loadActiveDeclaration,
@@ -215,7 +213,6 @@ export const appsWiring: WiringFactory = () => {
   let closingChildren = false;
   return {
     name: "apps",
-    restartOwners: [observeInvocations, observeReleaseActivations],
     // apps 관측 기록·자식 앱 credential이 닿는 operation.
     operations: () => [
       ...appsOperationPolicies(),

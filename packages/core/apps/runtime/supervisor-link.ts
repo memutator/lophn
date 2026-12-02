@@ -26,7 +26,6 @@ import {
   releaseCancelOutputSchema,
   releasePreparationOutputSchema,
   type ReleasePreparationWire,
-  restartOutputSchema,
   snapshotMergeOutputSchema,
   snapshotOutputSchema,
   SUPERVISOR_OPS,
@@ -47,8 +46,6 @@ import {
 } from "./supervisor/relay.ts";
 
 const REQUEST_TIMEOUT_MS = 5_000;
-// 재시작은 이전 자식의 정지 유예(10초)와 종료 확인까지 기다린다.
-const RESTART_TIMEOUT_MS = 30_000;
 // preview 종료도 정지 유예와 종료 확인까지 기다린다.
 const PREVIEW_STOP_TIMEOUT_MS = 30_000;
 // 준비 취소는 자식 종료 확인까지 기다린다.
@@ -323,7 +320,6 @@ function shaped<T>(
 export type SupervisorClient = {
   reconcile(desired: DesiredApp): Promise<Result<void>>;
   observe(app: string): Promise<Result<ObservationWire | null>>;
-  restart(app: string, processNonce: string): Promise<Result<boolean>>;
   // 그 앱의 broker 연결을 새 요청부터 막고 막은 연결 수를 돌려준다.
   block(app: string): Promise<Result<number>>;
   // preview 프로세스. 운영 자식과 다른 통로이고 운영 관측을 바꾸지 않는다(apps/preview).
@@ -387,17 +383,6 @@ export function createSupervisorClient(
         await channel.request(SUPERVISOR_OPS.observe, { app }),
       );
       return answer.ok ? ok(answer.value.observation) : answer;
-    },
-    async restart(app, processNonce) {
-      const answer = shaped(
-        restartOutputSchema,
-        await channel.request(
-          SUPERVISOR_OPS.restart,
-          { app, process_nonce: processNonce },
-          RESTART_TIMEOUT_MS,
-        ),
-      );
-      return answer.ok ? ok(answer.value.restarted) : answer;
     },
     async block(app) {
       const answer = shaped(

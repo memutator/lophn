@@ -1,10 +1,7 @@
 import { z } from "zod";
-import { defineRead } from "../base/route.ts";
 import { idSchema } from "../base/ids.ts";
 import { atSchema, seqSchema } from "../base/values.ts";
 import { actorSchema } from "../base/actor.ts";
-import { EVENT_BATCH_MAX_COUNT } from "../base/limits.ts";
-import { withReadCommon } from "../base/envelope.ts";
 
 import {
   type EventDefinition,
@@ -36,43 +33,3 @@ export type EventEnvelopeFor<D extends EventDefinition> = Omit<
   subject: z.output<D["subject"]>;
   payload: z.output<D["payload"]>;
 };
-
-// 특정 event의 payload를 좁힌 envelope.
-
-const eventBatchLimitSchema = z
-  .number()
-  .refine(
-    (n): n is number =>
-      Number.isSafeInteger(n) && n >= 1 && n <= EVENT_BATCH_MAX_COUNT,
-    { message: "invalid event batch limit" },
-  );
-
-const filterSchema = {
-  types: z.array(eventTypeSchema).optional(),
-  subjects: z.array(subjectSchema).optional(),
-  limit: eventBatchLimitSchema.optional(),
-};
-
-// seq > after_seq. WebSocket의 from_seq(포함)와 같은 위치 다음부터로 맞춘다.
-const eventsListInputSchema = z.strictObject({
-  after_seq: seqSchema,
-  ...filterSchema,
-});
-
-const eventsListOutputSchema = withReadCommon(
-  z.object({
-    events: z.array(eventEnvelopeBaseSchema).max(EVENT_BATCH_MAX_COUNT),
-    scanned_through_seq: seqSchema,
-    head_seq: seqSchema,
-  }),
-);
-
-export const eventsList = defineRead({
-  resource: "events",
-  method: "list",
-  name: "ListEvents",
-  input: eventsListInputSchema,
-  output: eventsListOutputSchema,
-  actors: ["user", "agent", "app", "machine"],
-  errors: ["invalid_input", "unauthorized", "forbidden", "unavailable"],
-});

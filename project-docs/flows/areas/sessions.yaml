@@ -3044,8 +3044,3 @@ flows:
         observe: ["screen:new-agent-mention-menu"]
     crosses_process: false
     docs: [architecture/agent-chat.md]
-
-ignore:
-  - {entry: "route:events/list", reason: "core에 handler가 없다(reads에 등록이 없어 부르면 read unavailable). ROUTES와 agent runtime 허용 목록에만 있다. 옛 ledger event 읽기 잔재로 보이니 지울지 사람이 정한다"}
-  - {entry: "route:messages/list", reason: "handler가 없다. registry.ts가 ROUTES에서 뺐고 agent runtime 허용 목록에만 있다. 옛 읽기 잔재"}
-  - {entry: "route:messages/receive", reason: "handler가 없고 호출하는 곳도 없다. compare가 assignment_revision·assignment_state를 든 옛 assignment 입력이라 설계와 맞지 않는다. 지울지 정한다"}

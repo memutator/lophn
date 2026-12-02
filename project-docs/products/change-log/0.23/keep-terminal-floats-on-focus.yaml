@@ -1,5 +1,5 @@
 id: keep-terminal-floats-on-focus
-version: 0.23.266
+version: 0.23.267
 title: 창에 포커스가 돌아와도 열린 터미널 float을 유지한다
 modules: [packages/shell/renderer]
 change: |

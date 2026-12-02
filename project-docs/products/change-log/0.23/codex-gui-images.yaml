@@ -1,5 +1,5 @@
 id: codex-gui-images
-version: 0.23.274
+version: 0.23.275
 title: Codex GUI에서 캡처를 이미지로 보낸다
 platform_note: none
 modules: [packages/core/harness-gui]

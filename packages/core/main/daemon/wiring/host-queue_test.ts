@@ -334,6 +334,8 @@ test("shell이 없으면 browser tab open이 shell을 한 번만 띄우고 붙�
   const artOpen = art.open(agent(3), {
     target: { artifact: { name: "report" } },
   });
+  // artifactExists가 비동기라 한 틱 뒤 startShell이 불린다.
+  await Promise.resolve();
   assert.equal(launches, 2);
   const artHost = connect(art.queue);
   art.queue.done((await artHost.arrive()).id as never, "done", bound);

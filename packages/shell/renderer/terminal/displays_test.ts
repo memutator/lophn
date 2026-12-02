@@ -467,4 +467,19 @@ test("snapshot의 restored 알림은 비동기 write flush 뒤에 올라가고 �
   assert.equal(flushes.length, 1);
   flushes.shift()!();
   assert.equal(h.store.get("tab")?.restored, 1);
+
+  // generation이 바뀐 뒤 도착한 옛 flush는 restored를 올리지 않는다.
+  h.store.update("tab", {
+    generation: 2,
+    phase: { kind: "live", runtime: runtime(2) },
+  });
+  await h.finish(1, [output(1, "gen-2\r\n", 2)], runtime(2));
+  assert.equal(flushes.length, 1);
+  const staleFlush = flushes.shift()!;
+  h.store.update("tab", {
+    generation: 3,
+    phase: { kind: "live", runtime: runtime(3) },
+  });
+  staleFlush();
+  assert.equal(h.store.get("tab")?.restored, 1);
 });

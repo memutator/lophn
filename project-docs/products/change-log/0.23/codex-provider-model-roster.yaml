@@ -1,5 +1,5 @@
 id: codex-provider-model-roster
-version: 0.23.274
+version: 0.23.278
 title: Codex model 목록에서 Fast와 context window를 가져온다
 platform_note: none
 modules: [packages/core/main, packages/protocol]

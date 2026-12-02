@@ -1,5 +1,5 @@
 id: platform-perf-and-reliability
-version: 0.23.290
+version: 0.23.291
 platform_note: none
 title: 터미널 LOPHN_HOME 주입, control socket 경로 기록, core 유휴 CPU 절감, coding CLI watchdog, Windows 로그인 실패 log, plugin 기록 경쟁과 e2e 안정화를 고친다
 modules:

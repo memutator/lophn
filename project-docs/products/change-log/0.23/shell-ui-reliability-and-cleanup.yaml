@@ -1,5 +1,5 @@
 id: shell-ui-reliability-and-cleanup
-version: 0.23.290
+version: 0.23.291
 platform_note: none
 title: "shell:core-call sender 검사 연결, agent artifact 탭 창 단위 pool 확장, 터미널 재연결 reflow 직렬화, shell CSP style nonce 도입, 미사용 workspace relay route 삭제"
 modules:

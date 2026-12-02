@@ -1,5 +1,5 @@
 id: blob-capacity-trim-referenced
-version: 0.23.290
+version: 0.23.291
 title: 512MB 상한 초과 시 참조 중인 model_call_body blob도 오래된 순으로 비운다
 modules: [packages/core/storage]
 change: |

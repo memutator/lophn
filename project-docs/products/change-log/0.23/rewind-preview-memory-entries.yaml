@@ -1,5 +1,5 @@
 id: rewind-preview-memory-entries
-version: 0.23.290
+version: 0.23.291
 title: rewind 미리보기와 패널에 되돌려질 memory 항목 수를 표시한다
 modules: [packages/protocol, packages/core/lophn-agent, packages/shell/renderer, packages/design]
 platform_note: none

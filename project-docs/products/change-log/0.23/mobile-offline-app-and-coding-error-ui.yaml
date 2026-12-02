@@ -1,5 +1,5 @@
 id: mobile-offline-app-and-coding-error-ui
-version: 0.23.290
+version: 0.23.291
 title: 폰 앱 offline deep link의 앱 이름·icon 표시와 coding session 로드 실패 재시도·오류 UI를 고친다
 modules: [packages/mobile]
 change: |

@@ -1,5 +1,5 @@
 id: harness-gui-and-tab-reliability-fixes
-version: 0.23.290
+version: 0.23.291
 title: harness GUI·ACP retry·subagent 재개·Escape 멈춤·실시간 `!` 출력·중첩 CLI hook 격리를 고친다
 modules:
   - packages/protocol

@@ -1,5 +1,5 @@
 id: resume-reopens-child-tab
-version: 0.23.290
+version: 0.23.291
 title: resume으로 죽은 자식을 되살릴 때 팀 탭을 다시 연다
 modules: [packages/core/router]
 change: |

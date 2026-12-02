@@ -1,5 +1,5 @@
 id: remove-unhandled-routes-and-unused-hooks
-version: 0.23.290
+version: 0.23.291
 title: handler가 없는 route·부르는 곳이 없는 command와 미사용 감독·복구 장치를 지운다
 modules: [packages/protocol, packages/core/lophn-agent, packages/core/apps, packages/core/storage, packages/core/main]
 platform_note: none

@@ -1,5 +1,5 @@
 id: agent-sdk-and-cli-fixes
-version: 0.23.290
+version: 0.23.291
 platform_note: none
 title: "update skill 메모 평탄화, New agent 검증, .docx 읽기, declaration guide·CLI help·provider 증거를 고친다"
 modules:

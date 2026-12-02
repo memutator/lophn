@@ -1,5 +1,5 @@
 id: project-separate-keep-shared-app-rows
-version: 0.23.290
+version: 0.23.291
 title: 프로젝트 분리(renewIdentity) 때 공유하던 옛 identity를 former_identities에 넣지 않는다
 modules: [packages/core/projects]
 change: |

@@ -1,5 +1,5 @@
 id: skill-deploy-cas-write
-version: 0.23.290
+version: 0.23.291
 title: skill deploy와 agent 파일 저장에 hash CAS와 1회 재시도를 적용한다
 modules: [packages/core/lophn-agent, packages/core/main]
 platform_note: none

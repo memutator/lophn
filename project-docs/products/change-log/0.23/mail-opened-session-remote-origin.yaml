@@ -1,5 +1,5 @@
 id: mail-opened-session-remote-origin
-version: 0.23.290
+version: 0.23.291
 title: mail로 열린 session이 자식 spawn·workflow·app 호출로 제3 컴퓨터에 닿지 못하게 막는다
 modules: [packages/core/lophn-agent, packages/core/router, packages/core/workflows, packages/core/main]
 platform_note: none

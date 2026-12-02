@@ -1,5 +1,5 @@
 id: tui-held-delivery
-version: 0.23.287
+version: 0.23.289
 title: TUI 탭에 묶인 대화로 보낸 메시지가 기다린다는 것을 보낸 agent와 사람에게 보인다
 platform_note: none
 modules: [packages/protocol, packages/core/terminal-agents, packages/core/main, packages/cli, packages/shell/renderer, packages/design]

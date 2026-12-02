@@ -262,7 +262,8 @@ turn마다 run-loop가 한 번 읽어 그 turn의 판을 고정하고, I/O 없�
     - 실패 문구는 원인을 말한다: 사용량 한도(402, 429 `configuration_unavailable`), 로그인 거절(401, 403), rate limit(429 model 오류). 저장한 `http_status`로 가르고 [Retry]는 그대로 둔다(결제하거나 key를 고친 사람이 그 자리에서 다시 할 수 있어야 한다).
     - provider가 image 크기·꼴을 거절하면(`image_rejected`) 어느 image인지 알 수 없어 그 turn의 모든 image를 빼고 같은 요청을 한 번만 다시 보낸다(이력에 남는 이미지도 뺀 채다). 요청에 image가 없거나 뺀 뒤에도 거절하면 `model_error`로 끝난다. 거절 문구 목록은 provider 문서에서 안 것이고 fixture로 확인하지 않았다.
 77. **model 응답의 이상은 같은 호출을 되풀이하지 않게 알린다.** 길이 한도로 잘린 응답은 tool을 시작하지 않고 작게 나눠 부르라고 알린다. 글도 tool call도 없는 응답은 한 번 되묻고, 또 비면 turn을 `no_answer`로 끝낸다. 없는 tool 이름을 부르면 고를 수 있는 이름(정렬, 300자 상한)을 답한다. 고정 prompt가 예산을 넘어 막힌 것은 요약으로 풀리지 않으므로 다음 turn 전 Compact를 걸지 않는다.
-    - SSE 응답의 종료 근거로 읽기 오류, 처리 오류, 미완성 frame이 남은 EOF, 종료 event가 없는 EOF, parser의 line·event·total 상한을 구별한다. model call 기록과 trace에는 읽은 byte 수와 넘은 상한도 숫자로 남긴다. 응답 원문과 예외 문구는 증거에 담지 않는다.
+    - SSE는 빈 줄까지의 wire bytes(미완성 줄과 구분자 포함)를 event당 2 MiB, 응답 전체를 64 MiB로 제한한다. 네트워크 chunk가 어디서 나뉘든 받은 byte는 한 번만 센다.
+    - SSE 응답의 종료 근거로 읽기 오류, 처리 오류, 미완성 frame이 남은 EOF, 종료 event가 없는 EOF, event 상한(`stream_event_limit`), 전체 상한(`stream_total_limit`)을 구별한다. model call 기록과 trace에는 읽은 byte 수와 넘은 상한을 남긴다. 응답 원문과 예외 문구는 증거에 담지 않는다.
 78. **같은 tool 호출이 같은 이유로 세 번 바로 이어서 실패하면 네 번째부터 돌리지 않고 방법을 바꾸라고 답한다. 여섯 번이면 turn을 `repeated_tool_failure`로 끝낸다.** 바로 이어진 똑같은 호출만 본다. 성공이 섞이며 진행하는 turn에는 상한이 없다.
 79. **tool 호출의 요청을 기록하지 못했으면 읽기만 돌린다.** 기록 없이 쓰기가 돌면 rewind 기록이 남지 않는다. model 호출도 기록이 이미 실패했으면 보내지 않는다.
 80. **끝나지 못한 turn과 호출을 사실대로 닫는다.** turn의 `FinishTurn`이 실패하면 그 turn을 `internal`로 닫는다(`running`에 남아 새 입력을 막지 않는다). runtime이 다시 뜰 때 끊긴 turn의 열린 tool call은 `uncertain`으로 닫고, 그 session의 다음 turn은 `[machine]` 알림으로 어느 호출이 돌았는지 모른다고 model에게 알린다. 끊긴 turn은 runtime process가 사라질 때만 생기므로 이 확인은 process마다 session의 첫 turn에서만 하고, 마지막에 시작한 끝난 turn 하나만 읽는다(`ListTurns`의 `order: newest`, `limit: 1`).

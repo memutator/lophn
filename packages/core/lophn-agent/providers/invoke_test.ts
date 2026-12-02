@@ -109,6 +109,34 @@ test("Responses의 최상위 error event는 code를 단 실패다", async () => 
   ]);
 });
 
+test("긴 SSE 줄은 chunk에 나뉘어도 끝까지 읽힌다", async () => {
+  const text = "한".repeat(100_000);
+  const data = JSON.stringify({
+    type: "response.output_text.delta",
+    delta: text,
+  });
+  const bytes = new TextEncoder().encode(
+    "data: " + data + '\n\ndata: {"type":"response.completed"}\n\n',
+  );
+  for (const size of [bytes.length, 8192]) {
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (let offset = 0; offset < bytes.length; offset += size) {
+          controller.enqueue(bytes.subarray(offset, offset + size));
+        }
+        controller.close();
+      },
+    });
+    const result = await invoker({ status: 200, headers: {}, stream })(
+      input("openai-responses"),
+      new AbortController().signal,
+    );
+    assert.ok(result.ok);
+    assert.equal(result.value.outcome.kind, "complete");
+    assert.equal(result.value.text, text);
+  }
+});
+
 test("partial SSE 기록은 읽기 오류, 미완성 frame과 parser 한도를 원문 없이 구분한다", async () => {
   const prefix = 'data: {"type":"response.created"}\n\n';
   const brokenRead = new ReadableStream<Uint8Array>({
@@ -120,7 +148,9 @@ test("partial SSE 기록은 읽기 오류, 미완성 frame과 parser 한도를 �
     },
   });
   const incompleteFrame = prefix + 'data: {"type":"response.completed"}\n';
-  const oversizedFrame = prefix + "data: " + "x".repeat(256 * 1024) + "\n\n";
+  const eventLimit = 2 * 1024 * 1024;
+  const oversizedFrame =
+    prefix + "data: " + "한".repeat(Math.ceil(eventLimit / 3));
   for (const [stream, path, bytes, limit] of [
     [prefix, "stream_eof_without_completion", prefix.length, undefined],
     [
@@ -130,7 +160,12 @@ test("partial SSE 기록은 읽기 오류, 미완성 frame과 parser 한도를 �
       undefined,
     ],
     [brokenRead, "stream_read_error", prefix.length, undefined],
-    [oversizedFrame, "stream_line_limit", oversizedFrame.length, 256 * 1024],
+    [
+      oversizedFrame,
+      "stream_event_limit",
+      Buffer.byteLength(oversizedFrame),
+      eventLimit,
+    ],
   ] as const) {
     const invoke = invoker({ status: 200, headers: {}, stream });
     const result = await invoke(

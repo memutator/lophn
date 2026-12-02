@@ -1,0 +1,10 @@
+id: sse-event-byte-limits
+version: 0.23.264
+title: 모델 SSE 응답 크기를 event와 전체 응답 단위로 제한한다
+platform_note: none
+modules: [packages/core/lophn-agent]
+change: |
+  - 256 KiB 줄 상한을 없앤다. 미완성 줄과 구분자를 포함해 event당 2 MiB, 전체 응답은 64 MiB로 제한한다.
+  - 받은 wire byte를 한 번씩 센다. 같은 응답을 여러 chunk로 나눠 받아도 같은 frame을 읽고 같은 한도에서 끊는다.
+why: |
+  SSE 줄이 chunk로 나뉘면 받은 앞부분을 두 번 세어 정상 응답도 불완전하다고 기록했다. 개별 줄 상한은 큰 JSON event의 호환성도 떨어뜨렸다.

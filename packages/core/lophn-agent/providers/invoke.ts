@@ -463,16 +463,16 @@ async function invoke(
         streamBytes += next.value.byteLength;
         idle.touch();
         const pushed = parser.push(next.value);
-        if (!pushed.ok) {
-          streamPath = `stream_${pushed.over.kind}_limit`;
-          streamLimit = pushed.over.limit;
-          break;
-        }
         if (pushed.frames.length > 0) {
           if (firstOutputMs === null) {
             firstOutputMs = deps.nowMs() - startedMs;
           }
           collector.push(pushed.frames);
+        }
+        if (!pushed.ok) {
+          streamPath = `stream_${pushed.over.kind}_limit`;
+          streamLimit = pushed.over.limit;
+          break;
         }
       }
     } catch {
@@ -488,7 +488,7 @@ async function invoke(
     text: collected.text,
     reasoning: collected.reasoning,
     toolCalls:
-      collected.kind === "complete"
+      collected.kind === "complete" && streamLimit === undefined
         ? collected.toolCalls.map((call) =>
             shaped === null
               ? call

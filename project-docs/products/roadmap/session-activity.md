@@ -79,7 +79,7 @@ GUI가 붙은 탭은 GUI가, TUI는 tracker가 주 출처다. 같은 native sess
 | 사례 | 결과 |
 | --- | --- |
 | ChatGPT 사용량 한도 | provider, 사용량 한도, `usage_limit_reached`, HTTP 429 |
-| Lophn SSE 줄 제한 | Lophn, 응답 처리, `stream_line_limit`(HTTP 200이었어도 parser 실패) |
+| Lophn SSE 크기 제한 | Lophn, 응답 처리, `stream_event_limit`·`stream_total_limit`(옛 기록은 `stream_line_limit`, HTTP 200이었어도 parser 실패) |
 | 외부 harness process가 실행 중 종료 | harness, runtime 종료, 받은 code·exit가 있으면 |
 
 Lophn이 관리하는 turn은 ledger 종료 기록에 원인을 같이 확정하고 `TurnEnded`, snapshot, 대화, A2A 실패 결과가 그 기록을 읽는다(자식의 429가 부모에게 `receiver_ended`만으로 가지 않는다). 외부 GUI·TUI에서 사람이 시작한 turn은 ledger turn 행이 없다: 그 실패는 live로 전하고, 마지막 종료 결과 하나는 정한 것 (사람) 2대로 둔다. `last_turn_failed`와 소비처별 실패 복원은 이 결과로 옮긴다.

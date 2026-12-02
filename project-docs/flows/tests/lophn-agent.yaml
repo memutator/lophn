@@ -164,9 +164,12 @@ files:
     covers: [provider-connect-key:connected, provider-connect-key:conflict, provider-connect-key:internal, provider-connect-key:not_found, input-request-answer-secret:stored, input-request-answer-secret:connect-failed]
     note: "key 연결이 conflict, writer 던짐, 모르는 정의로 끝나거나 agent 요청의 답에서 연결이 실패하면 secrets.json에 임시 이름도 새 provider.<id>도 없다. 성공한 두 길에서 기기가 넣은 값은 secret 저장소에만 있고 command envelope, event, 결과에 없다"
 
+  - path: packages/core/lophn-agent/providers/adapters/stream_test.ts
+    covers: []
+    note: "SSE parser는 chunk 경계와 관계없이 같은 frame을 받아들이고, event와 전체 wire byte 한도에 닿으면 같은 곳에서 중단한다. UTF-8과 CRLF가 나뉜 경우를 함께 본다"
   - path: packages/core/lophn-agent/providers/invoke_test.ts
     covers: [model-call-run:failed]
-    note: "실패 호출 evidence는 원문 없이 allow-list header와 판정 길을 남긴다. partial SSE는 읽기 오류, EOF, parser 한도와 byte 수를 구별하고, Responses 최상위 error event는 code 달린 실패다(순수 invoke). 비일시 실패 호출의 기록은 model-call-run:failed"
+    note: "실패 호출 evidence는 원문 없이 allow-list header와 판정 길을 남긴다. partial SSE는 읽기 오류, EOF, 미완성 event 크기 초과와 받은 byte 수를 구별한다. 256 KiB를 넘는 SSE 줄도 event가 상한 안이면 완성된다. Responses 최상위 error event는 code 달린 실패다(순수 invoke). 비일시 실패 호출의 기록은 model-call-run:failed"
 
   - path: packages/core/lophn-agent/providers/login_test.ts
     covers: [provider-login-start:started, provider-login-finish:connected, provider-login-finish:forbidden, provider-login-finish:unavailable, provider-login-finish:conflict, provider-login-finish:grant-lost, provider-login-finish:store-failed]

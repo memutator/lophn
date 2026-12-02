@@ -125,7 +125,7 @@ export const VERDICT_PATHS = [
   "stream_processing_error",
   "stream_eof_pending_frame",
   "stream_eof_without_completion",
-  "stream_line_limit",
+  "stream_line_limit", // 저장된 옛 model call의 판정이다.
   "stream_event_limit",
   "stream_total_limit",
 ] as const;

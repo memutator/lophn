@@ -1,0 +1,14 @@
+id: sse-line-bytes-double-counted
+title: 모델 SSE 줄이 여러 chunk에 걸치면 lophn이 응답을 일찍 끊는다
+kind: bug
+status: fixed
+topic: agent-definition
+modules: [packages/core/lophn-agent]
+now: |
+  `providers/adapters/stream.ts`는 앞 chunk에서 받은 미완성 줄의 길이와 그 조각을 이미 합친 전체 줄의 길이를 더해 256 KiB 줄 상한과 대조했다.
+  같은 240 KB 응답이 한 chunk면 통과하고 둘로 나뉘면 `stream_line_limit`으로 끝났다.
+impact: |
+  정상 응답도 네트워크 chunk 경계에 따라 partial로 잘리고, 연달아 잘리면 agent turn이 `model_error`로 끝난다.
+closed: |
+  독립적인 줄 상한을 없앴다. 미완성 줄을 포함해 빈 줄까지의 wire bytes는 event 상한으로, 응답 누적 bytes는 전체 상한으로 각각 한 번 센다.
+guard: "providers/adapters/stream_test.ts의 event·total chunk 경계 검증과 providers/invoke_test.ts의 긴 SSE 줄 · 초과 event 검증"

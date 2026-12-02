@@ -1,5 +1,5 @@
 id: linux-terminal-xdg-open-bridge
-version: 0.23.263
+version: 0.23.264
 title: Linux 터미널의 xdg-open 링크가 lophn browser 탭으로 열린다
 modules: [packages/core/main, packages/core/terminal-agents]
 change: |

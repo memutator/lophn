@@ -1,6 +1,6 @@
 import { routePath } from "../../../protocol/base/mod.ts";
 import {
-  ISSUER_REQUEST_BODY_MAX,
+  ISSUER_RESPONSE_BODY_MAX,
   type IssuerRequest,
   issuerRequestDone,
   issuerRequestTake,
@@ -50,8 +50,8 @@ async function send(
       redirect: "manual",
       signal: timeout.signal,
     });
-    const body = await response.text();
-    if (body.length > ISSUER_REQUEST_BODY_MAX) return null;
+    const body = await readResponseBody(response);
+    if (body === null) return null;
     return {
       status: response.status,
       location: response.headers.get("location"),
@@ -61,6 +61,28 @@ async function send(
     return null;
   } finally {
     clearTimeout(timer);
+  }
+}
+
+async function readResponseBody(response: Response): Promise<string | null> {
+  if (response.body === null) return "";
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let body = "";
+  try {
+    for (;;) {
+      const next = await reader.read();
+      if (next.done) return body + decoder.decode();
+      bytes += next.value.byteLength;
+      if (bytes > ISSUER_RESPONSE_BODY_MAX) {
+        void reader.cancel().catch(() => {});
+        return null;
+      }
+      body += decoder.decode(next.value, { stream: true });
+    }
+  } finally {
+    reader.releaseLock();
   }
 }
 

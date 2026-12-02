@@ -1,5 +1,9 @@
 group: core-rest
 files:
+  - path: packages/core/main/agent-runtime/issuer-pump_test.ts
+    covers: [issuer-request-relay:answered, issuer-request-relay:unreached]
+    note: "기본 RPC 상한보다 큰 Codex model 목록이 loopback을 지나고, 응답 byte 상한을 넘는 목록은 버린다"
+
   - path: packages/core/diagnostics/record_test.ts
     covers: [log-line-write:written, log-line-write:filtered]
     note: "agent runtime child가 stderr로 낸 줄(JSON record와 crash 글)은 secret 패턴을 가린 뒤에만 core log file에 가고 시각·service·trace id는 그대로다. debug는 trace가 켜진 동안만 file에 간다"

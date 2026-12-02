@@ -1269,7 +1269,7 @@ flows:
     steps:
       - "core가 MCP와 provider의 token 교환, 갱신, JWKS, device code 요청을 queue에 올린다. URL은 https이거나 loopback http만, method는 GET이나 POST만, 본문은 상한 안만 허용한다. 밖이면 queue에 올리지 않고 바로 연결 실패로 거절한다"
       - "runtime의 issuer pump가 TakeIssuerRequest로 하나씩 가져가 보낸다. queue가 비었으면 request가 null이다. redirect는 따라가지 않고 6초로 끊는다"
-      - "응답의 status, Location, body를 FinishIssuerRequest로 돌려준다. body가 상한을 넘거나 닿지 못하면 response를 null로 준다"
+      - "runtime이 응답 body를 stream으로 읽고 status, Location, body를 FinishIssuerRequest로 돌려준다. body가 2MiB를 넘거나 닿지 못하면 response를 null로 준다. loopback route는 응답을 담는 JSON escape와 봉투 공간도 받는다"
       - "core는 8초 안에 답이 없으면 요청을 대기열에서 빼고 실패로 돌린다. 늦은 답은 받지 않는다"
       - "요청과 응답 본문은 ledger, event, log 어디에도 남기지 않는다"
     outcomes:

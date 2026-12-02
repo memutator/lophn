@@ -7,6 +7,7 @@ import { defineMemory } from "../base/route.ts";
 // 부르고(actors), 요청과 응답 본문에는 code·verifier·refresh token·새 token이 들어 있어 loopback 밖으로 나가지
 // 않으며 어디에도 남기지 않는다(ledger·event·log 없음). URL은 https이거나 loopback http(fake 발급자)다.
 export const ISSUER_REQUEST_BODY_MAX = 65_536;
+export const ISSUER_RESPONSE_BODY_MAX = 2 * 1024 * 1024;
 
 export function issuerUrlAllowed(value: string): boolean {
   let url: URL;
@@ -55,7 +56,7 @@ const issuerResponseSchema = z.strictObject({
   status: z.number().int().min(100).max(599),
   // redirect 판정에 쓰는 Location뿐이다. 다른 header는 옮기지 않는다.
   location: z.string().max(2048).nullable(),
-  body: z.string().max(ISSUER_REQUEST_BODY_MAX),
+  body: z.string().max(ISSUER_RESPONSE_BODY_MAX),
 });
 
 export const issuerRequestDone = defineMemory({
@@ -63,6 +64,8 @@ export const issuerRequestDone = defineMemory({
   method: "done",
   name: "FinishIssuerRequest",
   changes: [],
+  // Model discovery 응답은 시스템 prompt도 담는다. JSON 문자열로 옮길 때 escape와 봉투 공간이 더 든다.
+  body_max_bytes: 2 * ISSUER_RESPONSE_BODY_MAX + 16_384,
   input: z.strictObject({
     id: z.string().min(1).max(64),
     // 발급자에 닿지 못했으면 null이다.

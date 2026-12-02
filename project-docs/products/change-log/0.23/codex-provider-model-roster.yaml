@@ -1,0 +1,11 @@
+id: codex-provider-model-roster
+version: 0.23.274
+title: Codex model 목록에서 Fast와 context window를 가져온다
+platform_note: none
+modules: [packages/core/main, packages/protocol]
+change: |
+  issuer relay가 응답 본문을 2MiB까지 stream으로 읽고 machine 전용 loopback route가 JSON으로 포장된 응답을 받는다.
+  Codex model 목록의 context window와 service tier가 계정별로 저장되어 실제 입력 한도와 model picker에 반영된다.
+why: |
+  Codex model 목록은 model마다 시스템 prompt를 담는다. 600KB가 넘는 목록을 기존 65,536자 상한에서 버려
+  계정 정보가 비어 있었고 model picker에서는 Fast가 빠지고 context window는 272,000 fallback을 썼다.

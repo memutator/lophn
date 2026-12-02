@@ -46,8 +46,3 @@ export {
   createGatewayUpgrade,
   type GatewayUpgrade,
 } from "./socket.ts";
-export {
-  createWorkspaceRelay,
-  WORKSPACE_MEMORY_ROUTES,
-  type WorkspaceRelay,
-} from "./workspace.ts";

@@ -44,6 +44,13 @@ export function createViewKeeps(close: (session: string) => void): ViewKeeps {
   // mounted인 view는 쓰는 쪽이 들고 있다. 닫는 일도 그쪽이 한다.
   const views = new Map<string, { view: KeptView; mounted: boolean }>();
   let watching = false;
+  // 같은 artifact를 대체한 host 탭처럼 다른 key가 같은 view_session을 쓰고 있으면 닫지 않는다.
+  function closeIfUnused(session: string): void {
+    for (const item of views.values()) {
+      if (item.view.session === session) return;
+    }
+    close(session);
+  }
   return {
     opening: new Map(),
     take<State>(key: string, signature: string) {
@@ -51,7 +58,7 @@ export function createViewKeeps(close: (session: string) => void): ViewKeeps {
       if (item === undefined || item.mounted) return undefined;
       if (item.view.signature !== signature) {
         views.delete(key);
-        close(item.view.session);
+        closeIfUnused(item.view.session);
         return undefined;
       }
       item.mounted = true;
@@ -59,16 +66,16 @@ export function createViewKeeps(close: (session: string) => void): ViewKeeps {
     },
     put(key, view) {
       const previous = views.get(key);
-      if (previous !== undefined && previous.view.session !== view.session) {
-        close(previous.view.session);
-      }
       views.set(key, { view, mounted: false });
+      if (previous !== undefined && previous.view.session !== view.session) {
+        closeIfUnused(previous.view.session);
+      }
     },
     release(key) {
       const item = views.get(key);
       if (item === undefined || item.mounted) return;
       views.delete(key);
-      close(item.view.session);
+      closeIfUnused(item.view.session);
     },
     keys: () =>
       [...views].filter(([, item]) => !item.mounted).map(([key]) => key),

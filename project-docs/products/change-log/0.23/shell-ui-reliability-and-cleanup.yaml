@@ -1,0 +1,26 @@
+id: shell-ui-reliability-and-cleanup
+version: 0.23.290
+platform_note: none
+title: "shell:core-call sender 검사 연결, agent artifact 탭 창 단위 pool 확장, 터미널 재연결 reflow 직렬화, shell CSP style nonce 도입, 미사용 workspace relay route 삭제"
+modules:
+  - packages/protocol
+  - packages/core/host-queue
+  - packages/core/server
+  - packages/core/main
+  - packages/shell/main
+  - packages/shell/renderer
+change: |
+  - **`shell:core-call`·`shell:core-watch` sender 검사(`packages/shell/main/desktop/wiring/{core,context}.ts`, `viewer/machine-route.ts`)**: `connectCore`에 desktop `ContentsRegistry`를 넘겨 `startCoreConnection`이 `checkCaller`를 실행하게 하고, `machine-route.ts`도 local 호출 앞에 `allowed()`를 먼저 검사해 미등록·비-desktop sender를 `forbidden`으로 막는다.
+  - **agent artifact 탭 창 단위 `<webview>` pool(`packages/core/host-queue/queue.ts`, `packages/core/main/daemon/wiring/host-queue.ts`, `packages/shell/main/desktop/wiring/surface.ts`, `browser/agent/driver.ts`, `packages/shell/renderer/app-frame/{workspace-views,webview-host,view-keeps}.ts*`, `artifact/artifact-tab.tsx`, `workspace/{workspace-window,use-surface-requests}.ts*`)**: `tab open --artifact`도 browser 탭처럼 shell이 없으면 앱을 띄우고, 해당 workspace가 창에 mount되지 않아도 창 단위 `<webview>` pool에서 봉한 `lophn-artifact:` page를 열어 `did-finish-load` 뒤 bind를 기다린 후 응답한다. workspace를 떠나도 agent artifact page가 유지되어 `browser snapshot`·`screenshot`·`act`가 이어지고, 다시 mount되면 같은 page를 reload 없이 이어 쓴다.
+  - **터미널 재연결 reflow 순서(`packages/shell/renderer/terminal/{xterm-view,displays}.ts`)**: `createXtermView`가 `resize()`·`fit()`·`reset()`을 진행 중인 `term.write` queue 뒤에 직렬화하고(`FitAddon.proposeDimensions`로 치수만 먼저 계산), `TerminalDisplays`가 `view.flush` 뒤 `restored`를 올려 80칸 snapshot이 55칸으로 먼저 잘려 줄이 빠지는 경합을 막는다.
+  - **shell CSP style nonce(`packages/shell/main/desktop/shell-protocol.ts`, `packages/shell/renderer/{style-nonce,entry}.ts*`, `overlay/entry.tsx`, `terminal/xterm-view.ts`, `editor/adopt-styles.ts`)**: HTML 응답마다 `style-src 'self' 'nonce-<random>'`과 `<meta name="lophn-style-nonce">`를 싣고(`script-src 'self'` 유지, `style-src`에 `'unsafe-inline'` 없음), renderer가 시작 시 `document.createElement("style")`에 nonce를 붙여 xterm·Radix scroll-lock·CodeMirror `<style>`이 CSP console 오류 없이 적용되게 한다.
+  - **미사용 `workspace.*` relay route 삭제(`packages/protocol/shell/{workspace,mod}.ts`, `packages/core/server/{workspace,mod}.ts`, `packages/core/main/daemon/{runtime,core}.ts`, `project-docs/flows/areas/shell-desktop.yaml`)**: 호출자가 없고 `disconnect()` 뒤 복구되지 않던 `workspace/publish`·`bind`·`unpublish`·`read` 4개 route와 `createWorkspaceRelay`를 삭제했다.
+why: |
+  다섯 개 open 이슈(`shell-core-call-sender-check-never-runs`, `agent-artifact-tab-needs-mounted-workspace`, `terminal-reattach-reflow-drops-line`, `terminal-inline-style-blocked-by-csp`, `workspace-relay-unused-and-disconnected`)를 해결해 IPC 권한 경계, 무인/백그라운드 artifact 검증, 터미널 재연결 화면 정확성, 콘솔 CSP 노이즈 제거, 죽은 relay 코드 정리를 한 번에 마무리하기 위해서다.
+decisions:
+  - text: "artifact 탭도 browser 탭과 같은 창 단위 `<webview>` pool(`WorkspaceViewsProvider`·`WebviewHost`)에서 열고, `keeps`를 통해 workspace가 나중에 mount될 때 같은 `view_session`·`<webview>`를 이어 쓴다. 버린 길: 별도 native `WebContentsView` 도입(겹침·cover 회귀)."
+    by: agent
+  - text: "HTML 응답별 style CSP nonce를 발급해 JS `document.createElement('style')`에만 자동 부착한다. 버린 길: `style-src 'unsafe-inline'` 허용(HTML 삽입 `<style>` 차단 경계 약화)."
+    by: agent
+  - text: "미사용 `workspace.*` relay route 4개와 `createWorkspaceRelay`를 삭제한다. 버린 길: 미계획 기능에 연결해 살리기."
+    by: person

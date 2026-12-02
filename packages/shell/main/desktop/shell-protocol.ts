@@ -1,5 +1,6 @@
 // lophn-shell:// 은 renderer build 출력 폴더의 설치 파일만 내준다. 예외는 core가 준 plugin 글과 theme 그림이다.
 // path traversal과 폴더 밖 symlink는 거절하고, 모든 응답에 CSP를 붙인다.
+import { randomBytes } from "node:crypto";
 import { lstat, readFile, realpath } from "node:fs/promises";
 import { extname, isAbsolute, join, resolve, sep } from "node:path";
 
@@ -8,22 +9,40 @@ import { pluginIdSchema } from "../../../protocol/plugins/ids.ts";
 import { MAX_WALLPAPER_BYTES, wallpaperMime } from "./core/wallpaper-images.ts";
 import { SHELL_SCHEME } from "./security.ts";
 
-const SHELL_CSP = [
-  "default-src 'self'",
-  "script-src 'self'",
-  "style-src 'self'",
-  // 글자마다 붙는 style 속성(색·크기)은 허용한다. GPU를 못 쓸 때 터미널(xterm DOM renderer)이 truecolor를 이것으로
-  // 칠한다. 막으면 Claude Code 글자가 모두 흰색이 된다. inline <style> 요소는 계속 막는다(style-src-elem은 style-src를 따른다).
-  "style-src-attr 'unsafe-inline'",
-  "font-src 'self'",
-  // 편집기가 이미지와 pdf(`<embed>`)를 blob URL로 그린다.
-  "img-src 'self' data: blob:",
-  "object-src blob:",
-  "connect-src 'self'",
-  "base-uri 'none'",
-  "form-action 'none'",
-  "frame-ancestors 'none'",
-].join("; ");
+function shellCsp(styleNonce?: string): string {
+  return [
+    "default-src 'self'",
+    "script-src 'self'",
+    styleNonce === undefined
+      ? "style-src 'self'"
+      : `style-src 'self' 'nonce-${styleNonce}'`,
+    // 글자마다 붙는 style 속성(색·크기)은 허용한다. GPU를 못 쓸 때 터미널(xterm DOM renderer)이 truecolor를 이것으로
+    // 칠한다. 막으면 Claude Code 글자가 모두 흰색이 된다. inline <style> 요소는 HTML 응답의 per-request nonce만 허용한다
+    // (xterm·Radix scroll lock·CodeMirror가 createElement("style")에 달아 붙이고, HTML 삽입 <style>은 계속 막힌다).
+    "style-src-attr 'unsafe-inline'",
+    "font-src 'self'",
+    // 편집기가 이미지와 pdf(`<embed>`)를 blob URL로 그린다.
+    "img-src 'self' data: blob:",
+    "object-src blob:",
+    "connect-src 'self'",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-ancestors 'none'",
+  ].join("; ");
+}
+
+const SHELL_CSP = shellCsp();
+const HTML_MIME = "text/html; charset=utf-8";
+const HEAD_CLOSE = /<\/head>/i;
+
+function injectStyleNonce(body: Uint8Array, nonce: string): Uint8Array {
+  const html = new TextDecoder().decode(body);
+  const tag = `<meta name="lophn-style-nonce" content="${nonce}" />`;
+  const updated = HEAD_CLOSE.test(html)
+    ? html.replace(HEAD_CLOSE, (match) => `${tag}${match}`)
+    : `${tag}${html}`;
+  return new TextEncoder().encode(updated);
+}
 
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -92,10 +111,14 @@ const nodeFs: FileSystem = {
   readFile: (path) => readFile(path),
 };
 
-function headers(contentType: string): Record<string, string> {
+function headers(
+  contentType: string,
+  styleNonce?: string,
+): Record<string, string> {
   return {
     "content-type": contentType,
-    "content-security-policy": SHELL_CSP,
+    "content-security-policy":
+      styleNonce === undefined ? SHELL_CSP : shellCsp(styleNonce),
     "x-content-type-options": "nosniff",
   };
 }
@@ -128,6 +151,8 @@ interface ShellHandlerOptions {
   pluginBundle?(input: PluginBundleInput): Promise<string | null>;
   /** theme의 그림 폴더(`<data root>/themes`). 없으면 그림 주소는 404다. */
   themesDir?: string;
+  /** HTML 응답의 style CSP nonce 생성기. 테스트가 고정한다. */
+  nonce?: () => string;
 }
 
 // `/themes/<file>`. 이름은 그림 file 규칙(경로 구분자와 앞의 `.`가 없다)이라 폴더 밖이나 하위 폴더를 가리킬 수 없다.
@@ -187,6 +212,8 @@ export function createShellHandler(
 ): (request: Request) => Promise<ShellResponse> {
   const fs = options.fs ?? nodeFs;
   const distDir = resolve(options.distDir);
+  const makeNonce =
+    options.nonce ?? (() => randomBytes(16).toString("base64url"));
   return async (request) => {
     let url: URL;
     try {
@@ -235,8 +262,14 @@ export function createShellHandler(
       if (real !== realRoot && !real.startsWith(realRoot + sep)) {
         return empty(404);
       }
-      const body = request.method === "HEAD" ? null : await fs.readFile(real);
-      return { status: 200, headers: headers(mimeFor(real)), body };
+      const mime = mimeFor(real);
+      const styleNonce = mime === HTML_MIME ? makeNonce() : undefined;
+      const raw = request.method === "HEAD" ? null : await fs.readFile(real);
+      const body =
+        raw !== null && styleNonce !== undefined
+          ? injectStyleNonce(raw, styleNonce)
+          : raw;
+      return { status: 200, headers: headers(mime, styleNonce), body };
     } catch {
       return empty(404);
     }

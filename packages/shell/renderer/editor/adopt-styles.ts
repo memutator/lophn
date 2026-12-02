@@ -3,10 +3,12 @@
 // 줄 높이)과 live preview 장식이 모두 빠진다. 그 글을 constructable stylesheet로 옮겨 붙인다.
 // 터미널(xterm-view.ts)과 같은 방식이다. 창마다 한 번만 건다.
 
+import { hasStyleNonce } from "../style-nonce.ts";
+
 const installed = new WeakSet<Document>();
 
 export function adoptHeadStyles(document: Document): void {
-  if (installed.has(document)) return;
+  if (installed.has(document) || hasStyleNonce(document)) return;
   if (
     typeof MutationObserver !== "function" ||
     typeof CSSStyleSheet !== "function" ||

@@ -1,4 +1,4 @@
-// core의 host queue가 `/host-link` 연결(`ctx.hostLink`)로 미는 요청을 받아 그 workspace를 보이는 창에 push한다(agent가 연 탭). 단 browser 탭(`--url`)은
+// core의 host queue가 `/host-link` 연결(`ctx.hostLink`)로 미는 요청을 받아 그 workspace를 보이는 창에 push한다(agent가 연 탭). 단 browser(`--url`)·artifact(`--artifact`) 탭은
 // 그 workspace를 보이는 창이 없으면 가장 최근 일반 창이 page를 만들어 두고(일반 창이 하나도 없으면 focus 없이 하나 연다), page가 붙을 때(bind) core에 답한다.
 // core가 시킬 일을 담는 queue는 메모리에 있고(`protocol/lophn-agent/host-queue.ts`), 여기는 보이는 workspace가 바뀔 때 `visible`로 알린다.
 // 창을 앞으로 가져오거나 focus하지 않는다(알림의 `reveal()`과 다르다): agent가 연 탭은 사람이 하던 일을 끊지 않는다.
@@ -66,6 +66,10 @@ const BIND_OK: HostToolOutput = { content: [{ type: "text", text: "opened" }] };
 const WINDOW_CLOSED =
   "The lophn window that was to hold the browser page was closed, so the tab was not opened. Try `lophn tab open` once more; if it fails again, tell the person.";
 
+// page가 만들어졌다고 알리지 못한 채 닫혔다(예: artifact 열기 실패).
+const PAGE_OPEN_FAILED =
+  "The page could not be opened in the lophn window. Try `lophn tab open` once more; if it fails again, tell the person.";
+
 type Workspace = NonNullable<SurfaceWorkspace["workspace"]>;
 // 창에 보내는 탭 요청이다. target·desk·group은 열기에만 있다. 주인 고치기(`tab_owner`)는 그 workspace를 보이는 창이 그 layout에서 한다.
 type TabRequest = SurfaceRequest["request"];
@@ -86,13 +90,10 @@ export function register(
   const pending = new Map<string, (opened: boolean) => void>();
   // browser·preview·artifact host 탭이 어느 창(webContents id)의 어느 view인지. 창이 bind로 알린다.
   const bound = new Map<string, { window: number; view_session: string }>();
-  // 이 main이 창에 보낸 browser 탭 열기의 workspace와 page를 둔 일반 창. 창이 닫히면 page가 사라지므로 그 탭을 core 표에서 빼야 하는
-  // 탭이다. 창은 열기를 보낸 창이고, 다른 일반 창이 bind하면 그 창으로 바뀐다. 닫기가 bind 전에 오면 이 창으로 보낸다.
-  const hostBrowser = new Map<
-    string,
-    { workspace: Workspace; window: number }
-  >();
-  // page가 만들어졌다고(bind) 알리기를 기다리는 browser 탭 열기. 탭 id로 찾는다.
+  // 이 main이 창에 보낸 browser·artifact 탭 열기의 workspace와 page를 둔 일반 창. 창이 닫히면 page가 사라지므로 그 탭을 core 표에서 빼야 하는
+  // 탭이다. 창은 열기를 보낸 창이고, 다른 일반 창이 bind하면 그 창으로 바뀐다. 닫기·재열기가 bind 전에 오면 이 창으로 보낸다.
+  const hostPages = new Map<string, { workspace: Workspace; window: number }>();
+  // page가 만들어졌다고(bind) 알리기를 기다리는 browser·artifact 탭 열기. 탭 id로 찾는다.
   const opening = new Map<string, string>();
   // core에 `viewed`로 마지막에 보낸 workspace의 key.
   let lastViewed: string | null = null;
@@ -202,9 +203,9 @@ export function register(
       control.forget(tab);
     }
     // page가 창과 함께 사라졌으니 core 표에도 두지 않는다. detached 창은 탭이 원래 창으로 돌아가므로 page를 둔 일반 창만 본다.
-    for (const [tab, at] of hostBrowser) {
+    for (const [tab, at] of hostPages) {
       if (at.window !== contentsId) continue;
-      hostBrowser.delete(tab);
+      hostPages.delete(tab);
       const request = opening.get(tab);
       if (request !== undefined) {
         opening.delete(tab);
@@ -256,7 +257,7 @@ export function register(
       const { tab, view_session } = parsed.value.bind;
       const before = bound.get(tab);
       bound.set(tab, { window: event.sender.id, view_session });
-      const host = hostBrowser.get(tab);
+      const host = hostPages.get(tab);
       if (host !== undefined && regular(event.sender.id) !== undefined) {
         host.window = event.sender.id;
       }
@@ -275,7 +276,14 @@ export function register(
       return;
     }
     if (parsed.value.state === "closed") {
-      hostBrowser.delete(parsed.value.tab);
+      const request = opening.get(parsed.value.tab);
+      if (request !== undefined) {
+        opening.delete(parsed.value.tab);
+        done(request, {
+          error: { code: "unavailable", message: PAGE_OPEN_FAILED },
+        });
+      }
+      hostPages.delete(parsed.value.tab);
       bound.delete(parsed.value.tab);
       control.forget(parsed.value.tab);
       syncVisible();
@@ -346,7 +354,7 @@ export function register(
     before: { window: number } | undefined,
     now: number,
   ) {
-    const workspace = hostBrowser.get(tab)?.workspace;
+    const workspace = hostPages.get(tab)?.workspace;
     if (
       before === undefined ||
       before.window === now ||
@@ -388,23 +396,25 @@ export function register(
     request.kind === "tab_open" &&
     "browser" in request.payload.target &&
     request.payload.from_terminal !== undefined;
-  const isHostBrowser = (request: TabRequest) =>
+  const isHostPage = (request: TabRequest) =>
     request.kind === "tab_open" &&
-    "browser" in request.payload.target &&
-    request.payload.from_terminal === undefined;
+    (("browser" in request.payload.target &&
+      request.payload.from_terminal === undefined) ||
+      "artifact" in request.payload.target);
 
-  // browser 탭의 page는 어느 workspace를 띄운 창이든 산다. 그 workspace를 띄운 창이 없으면 가장 최근 창이 받는다.
+  // browser·artifact 탭의 page는 어느 workspace를 띄운 창이든 산다. 그 workspace를 띄운 창이 없으면 가장 최근 창이 받는다.
   // 단 터미널 bridge 요청(`from_terminal`)은 그 workspace를 보이는 창에만 보낸다(안 보이면 declined → OS browser).
-  // browser 탭의 닫기는 page를 가진 창이 먼저고, bind 전이면 열기를 보낸 창이다.
+  // 이미 열린 host page의 닫기·재열기는 page를 가진 창이 먼저고, bind 전이면 열기를 보낸 창이다.
   function windowFor(request: TabRequest) {
     const { tab } = request.payload;
-    const host = hostBrowser.get(tab);
+    const host = hostPages.get(tab);
     return (
-      (request.kind === "tab_close" && host !== undefined
+      ((request.kind === "tab_close" || request.kind === "tab_open") &&
+      host !== undefined
         ? (regular(bound.get(tab)?.window) ?? regular(host.window))
         : undefined) ??
       windowOf(request.workspace) ??
-      (isHostBrowser(request) ? recentWindow(ctx) : undefined)
+      (isHostPage(request) ? recentWindow(ctx) : undefined)
     );
   }
 
@@ -429,7 +439,7 @@ export function register(
   // 닫힌 탭의 흔적을 지운다. 열기를 기다리던 것도 닫기가 이긴다.
   function forgetTab(tab: string): void {
     bound.delete(tab);
-    hostBrowser.delete(tab);
+    hostPages.delete(tab);
     opening.delete(tab);
     control.forget(tab);
   }
@@ -556,17 +566,17 @@ export function register(
   ctx.hostLink.onRequest("tab_owner", queueTab);
 
   async function openTab(request: TabRequest): Promise<void> {
-    const hostBrowserOpen = isHostBrowser(request);
+    const hostPageOpen = isHostPage(request);
     const bridgeBrowserOpen = isBridgeBrowser(request);
     const { tab } = request.payload;
     // page를 둘 창이 하나도 없으면 focus 없이 하나 연다. 창이 아직 받을 준비가 안 됐으면 아래 ack 기한과 retry가 기다린다.
     const target =
       windowFor(request) ??
-      (hostBrowserOpen
+      (hostPageOpen
         ? await ctx.desktop.openInactive().catch(() => undefined)
         : undefined);
     if (target === undefined) {
-      if (hostBrowserOpen || bridgeBrowserOpen) {
+      if (hostPageOpen || bridgeBrowserOpen) {
         // 창을 만들지 못했거나 bridge 요청의 workspace가 안 보인다. core가 기다리지 않고 바로 끝내게 한다.
         done(request.id, {
           error: { code: "unavailable", message: NO_WINDOW },
@@ -583,8 +593,8 @@ export function register(
       ctx.hostLink.send({ type: "response", id: request.id, result: "retry" });
       return;
     }
-    if (hostBrowserOpen) {
-      hostBrowser.set(tab, {
+    if (hostPageOpen) {
+      hostPages.set(tab, {
         workspace: request.workspace,
         window: target.webContents.id,
       });
@@ -610,7 +620,7 @@ export function register(
       done(request.id, BIND_OK);
       return;
     }
-    if (opened && hostBrowserOpen) {
+    if (opened && hostPageOpen) {
       // 창이 page를 만들겠다고 답했다. page가 붙어 bind가 오면 core에 알린다.
       if (bound.has(tab)) done(request.id, BIND_OK);
       else opening.set(tab, request.id);

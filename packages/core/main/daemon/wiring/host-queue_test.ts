@@ -325,10 +325,19 @@ test("shell이 없으면 browser tab open이 shell을 한 번만 띄우고 붙�
   assert.equal(code(await first), "ok");
   assert.equal(code(await second), "ok");
   assert.equal(launches, 1);
-  // preview·artifact 탭은 shell이 없어도 띄우지 않는다.
+  // preview 탭은 shell이 없어도 띄우지 않는다.
   const none = setup(true, "/nonexistent", () => launches++);
   assert.equal(code(await none.open(person, target)), "ok");
   assert.equal(launches, 1);
+  // artifact 탭은 shell이 없으면 띄우고 page bind를 기다린다.
+  const art = setup(true, "/nonexistent", () => launches++);
+  const artOpen = art.open(agent(3), {
+    target: { artifact: { name: "report" } },
+  });
+  assert.equal(launches, 2);
+  const artHost = connect(art.queue);
+  art.queue.done((await artHost.arrive()).id as never, "done", bound);
+  assert.equal(code(await artOpen), "ok");
 });
 
 test("shell이 30초 안에 붙지 않거나 띄우다 실패하면 열기가 unavailable이고, 5분은 다시 띄우지 않고 바로 실패하며, 붙으면 풀린다", async () => {
@@ -419,9 +428,10 @@ test("browser 호출은 연 쪽만 하고, 남이나 사람이 연 탭은 없는
 });
 
 // artifact는 그 그릇 workspace의 것만 연다. 깨지면 다른 project·앱의 agent가 남의 artifact를 사람 화면에 띄우고 읽는다.
-test("artifact 탭은 자기 workspace의 있는 artifact만 열고, artifact마다 하나다", async () => {
+test("artifact 탭은 자기 workspace의 있는 artifact만 열고, workspace가 보이지 않아도 열리며, artifact마다 하나다", async () => {
   const { queue, open } = setup(true);
-  const host = connect(queue, [PROJECT_1]);
+  // workspace가 mount되지 않은(빈 visible 목록) 연결에도 artifact 탭이 열린다.
+  const host = connect(queue);
   const report = { target: { artifact: { name: "report" } } };
   // 앱 workspace의 session에게는 그 이름의 artifact가 없다. home은 artifact가 없다.
   assert.equal(code(await open(agent(1), report)), "not_found");
@@ -430,14 +440,23 @@ test("artifact 탭은 자기 workspace의 있는 artifact만 열고, artifact마
   const missing = { target: { artifact: { name: "nope" } } };
   assert.equal(code(await open(agent(3), missing)), "not_found");
 
-  const first = await open(agent(3), report);
+  const bound = { content: [{ type: "text" as const, text: "bound" }] };
+  const firstPending = open(agent(3), report);
+  const req1 = await host.arrive();
+  assert.equal(req1.kind, "tab_open");
+  queue.done(req1.id as never, "done", bound);
+  const first = await firstPending;
   assert.ok(first.ok);
   const tab = (first.value as { tab: string }).tab;
-  assert.equal(host.next()?.kind, "tab_open");
-  const again = await open(person, {
+
+  const againPending = open(person, {
     ...report,
     workspace: { kind: "project", id: id("prj", 1) },
   });
+  const req2 = await host.arrive();
+  assert.equal(req2.kind, "tab_open");
+  queue.done(req2.id as never, "done", bound);
+  const again = await againPending;
   assert.ok(again.ok);
   assert.equal((again.value as { tab: string }).tab, tab);
 });

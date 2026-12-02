@@ -361,9 +361,20 @@ export class TerminalDisplays {
         this.#write(kept, kept.pending, false);
         kept.pending = [];
         this.#runtime(key, runtime);
-        this.#store.update(key, {
-          restored: (this.#store.get(key)?.restored ?? 0) + 1,
-        });
+        const markRestored = () => {
+          if (
+            this.#kept.get(key) !== kept ||
+            kept.ref !== ref ||
+            kept.generation !== runtime.generation
+          )
+            return;
+          this.#store.update(key, {
+            restored: (this.#store.get(key)?.restored ?? 0) + 1,
+          });
+        };
+        // snapshot write가 비동기라 파싱이 끝난 뒤에 restored를 올려 탭 fit/resize가 앞지르지 않게 한다.
+        if (kept.view.flush !== undefined) kept.view.flush(markRestored);
+        else markRestored();
         // 초기 snapshot을 읽는 사이 화면 사본이 더 앞서갔으면 바로 맞춰 다음 diff의 base_seq가 어긋나지 않게 한다.
         if (
           kept.deferredSeq > kept.lastSeq &&

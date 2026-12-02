@@ -439,3 +439,32 @@ test("초기 snapshot 중 온 TerminalScreenChanged는 로드 직후 catch-up으
     after_seq: 1,
   });
 });
+
+test("snapshot의 restored 알림은 비동기 write flush 뒤에 올라가고 중간에 generation이 바뀌면 무시된다", async () => {
+  const h = setup();
+  const flushes: (() => void)[] = [];
+  const create = () => {
+    const base = h.create();
+    return {
+      ...base,
+      view: {
+        ...base.view,
+        flush: (onDone: () => void) => {
+          flushes.push(onDone);
+        },
+      },
+    };
+  };
+  h.store.adopt("tab", {
+    terminalRef: "term_1",
+    generation: 1,
+    folderRef: "folder",
+  });
+  h.displays.acquire("tab", "project", create);
+  await h.finish(0, [output(1, "route-opened\r\n")]);
+  assert.deepStrictEqual(h.order, ["view 80x24", "replay route-opened\r\n"]);
+  assert.equal(h.store.get("tab")?.restored ?? 0, 0);
+  assert.equal(flushes.length, 1);
+  flushes.shift()!();
+  assert.equal(h.store.get("tab")?.restored, 1);
+});

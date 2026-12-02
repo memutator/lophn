@@ -863,7 +863,9 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     for (const key of keeps.keys()) {
       const session = keeps.lookup<{ view_session: string }>(key)?.session;
       if (
-        (!allKeys.has(key) && !key.startsWith(SIDEBAR_KEEP_PREFIX)) ||
+        (!allKeys.has(key) &&
+          !key.startsWith(SIDEBAR_KEEP_PREFIX) &&
+          pool?.isPendingOpen(key) !== true) ||
         (detached.has(key) &&
           (session === undefined || !transferredViews.current.has(session)))
       ) {

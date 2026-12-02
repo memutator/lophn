@@ -12,7 +12,6 @@ import { FILE_HOOKS } from "../../../agent-workspaces/hooks.ts";
 import { agentTools } from "../../agent-tools.ts";
 import type { OperationPolicy } from "../../../server/identity/model.ts";
 import { CredentialRegistry } from "../../../server/identity/registry.ts";
-import { WORKSPACE_MEMORY_ROUTES } from "../../../server/workspace.ts";
 import { assemble } from "../registration.ts";
 import { TEAMS, WIRINGS } from "../assembly.ts";
 import type { WiringContext } from "./context.ts";
@@ -47,7 +46,6 @@ async function realOperations(): Promise<OperationPolicy[]> {
   const ctx = {
     allRoutes: [
       ...ROUTES,
-      ...WORKSPACE_MEMORY_ROUTES,
       ...assembled.value.routes,
       ...COMMANDS.flatMap((command) => command.routes),
     ],

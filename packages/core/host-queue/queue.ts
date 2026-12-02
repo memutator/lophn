@@ -277,11 +277,13 @@ const linkOnly = (request: HostRequest) =>
   (LINK_REQUEST_KINDS as readonly string[]).includes(request.kind);
 
 // 결과를 기다리는 요청이다. 빌려 가면 done이 올 때까지 다시 내놓지 않는다(두 번 실행하면 안 된다). browser_call과
-// browser 탭의 tab_open(page 만들기를 기다린다), 연결 요청이다.
+// browser·artifact 탭의 tab_open(page 만들기를 기다린다), 연결 요청이다.
 const isCall = (request: HostRequest) =>
   request.kind === "browser_call" ||
   linkOnly(request) ||
-  (request.kind === "tab_open" && "browser" in request.payload.target);
+  (request.kind === "tab_open" &&
+    ("browser" in request.payload.target ||
+      "artifact" in request.payload.target));
 
 const unavailable = (message: string) =>
   err({ code: "unavailable" as const, message });
@@ -521,8 +523,8 @@ export function createHostQueue(deps: {
 
   // 연결이 닫혔다. 그 연결로 빌려 간 결과 요청은 실행됐는지 모르니 거두고(두 번 실행하면 안 된다), 탭 요청은 다시 대기한다.
   // 연결 요청은 그 연결의 page에 대한 것이라 아직 빌려 가지 않은 것까지 모두 거둔다(늦은 입력이 다음 host의 page에 들어가지 않게).
-  // browser 탭의 page는 host가 든다. host가 죽거나 끝나면 닫혔다고 알리는 길이 없으므로 연결이 닫힐 때 표에서 뺀다(멀리서 보는
-  // 목록에 없는 page가 남지 않게). preview·artifact 탭은 앱이 다시 뜨면 layout에서 다시 열려 그대로 둔다.
+  // browser·artifact 탭의 page는 host가 든다. host가 죽거나 끝나면 닫혔다고 알리는 길이 없으므로 연결이 닫힐 때 표에서 뺀다(멀리서 보는
+  // 목록에 없는 page가 남지 않고, 다시 열 때 새 page를 만든다). preview 탭은 앱이 다시 뜨면 layout에서 다시 열려 그대로 둔다.
   function unlink(current: NonNullable<typeof link>): void {
     if (link !== current) return;
     link = null;
@@ -539,7 +541,7 @@ export function createHostQueue(deps: {
       }
     }
     for (const [tab, entry] of [...tabs]) {
-      if (entry.kind === "browser") forget(tab);
+      if (entry.kind === "browser" || entry.kind === "artifact") forget(tab);
     }
   }
 
@@ -646,6 +648,10 @@ export function createHostQueue(deps: {
         if (entry.single === single) {
           const moved = entry.owner !== input.owner;
           entry.owner = input.owner;
+          // wait(artifact 탭)는 이미 표에 있어도 page가 살아 있고 bind됐는지 창에서 확인한다.
+          if (wait) {
+            return { tab: id, sent: open(id) };
+          }
           // 이미 열린 탭의 주인이 바뀌거나 기기나 화면을 주면 같은 탭에 다시 알린다(창이 그 탭의 주인·기기·화면만 바꾼다).
           if (
             moved ||
@@ -1138,8 +1144,8 @@ export function createHostQueue(deps: {
           workspace: found.value.workspace,
           payload: { tab },
         },
-        // browser 탭의 page는 그 workspace가 안 보여도 창 단위로 살아 있다.
-        found.value.kind === "browser",
+        // browser·artifact 탭의 page는 그 workspace가 안 보여도 창 단위로 살아 있다.
+        found.value.kind === "browser" || found.value.kind === "artifact",
       );
       return ok(tab);
     },

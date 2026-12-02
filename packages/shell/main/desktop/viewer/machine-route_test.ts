@@ -3,6 +3,8 @@ import { test } from "node:test";
 
 import type { Id } from "../../../../protocol/base/ids.ts";
 import { CORE_CALL_CHANNEL, CORE_WATCH_CHANNEL } from "../../../ipc/core.ts";
+import { startCoreConnection } from "../core/connection.ts";
+import { checkCaller, ContentsRegistry, type IpcEvent } from "../ipc-guard.ts";
 import { createMachineRoute, type MachineLink } from "./machine-route.ts";
 
 const HOST = "mch_01jx0000000000000000000000" as Id<"mch">;
@@ -175,4 +177,135 @@ test("remote core watch awaits link.watch and propagates failure to the caller",
       ),
     /remote watch failed/,
   );
+});
+
+test("unregistered sender is rejected for local and remote core-call and core-watch", async () => {
+  const route = createMachineRoute();
+  const sent: Sent[] = [];
+  let remoteWatches = 0;
+  route.attach({
+    link: () => ({
+      call: (input) => {
+        sent.push(input);
+        return Promise.resolve({ ok: true, value: {} });
+      },
+      watch: () => {
+        remoteWatches += 1;
+      },
+    }),
+    self: () => SELF,
+    selfKnown: Promise.resolve(),
+  });
+  let localCalls = 0;
+  const local = () => {
+    localCalls += 1;
+    return { ok: true, value: {} };
+  };
+  const callBody = {
+    kind: "memory",
+    resource: "settings",
+    method: "list",
+    body: {},
+  };
+
+  for (const input of [
+    callBody,
+    { ...callBody, machine: SELF },
+    { ...callBody, machine: HOST },
+  ]) {
+    const reply = (await route.handle(
+      CORE_CALL_CHANNEL,
+      LOCAL_WINDOW,
+      input,
+      local,
+      () => false,
+    )) as { ok: false; error: { code: string } };
+    assert.equal(reply.ok, false);
+    assert.equal(reply.error.code, "forbidden");
+  }
+  for (const input of [
+    { conditions: [{ types: ["StateChanged"] }] },
+    { machine: SELF, conditions: [{ types: ["StateChanged"] }] },
+    { machine: HOST, conditions: [{ types: ["StateChanged"] }] },
+  ]) {
+    await route.handle(
+      CORE_WATCH_CHANNEL,
+      LOCAL_WINDOW,
+      input,
+      local,
+      () => false,
+    );
+  }
+  assert.equal(localCalls, 0);
+  assert.equal(sent.length, 0);
+  assert.equal(remoteWatches, 0);
+
+  // startCoreConnection의 contentsRegistry 검사도 미등록·비-desktop sender를 거절한다.
+  const registry = new ContentsRegistry();
+  const overlayFrame = {
+    parent: null,
+    url: "lophn-shell://overlay/index.html",
+  };
+  const overlayContents = {
+    id: 99,
+    isDestroyed: () => false,
+    mainFrame: overlayFrame,
+  };
+  registry.register({
+    contents: overlayContents,
+    origin: { scheme: "lophn-shell", host: "overlay", path: "/index.html" },
+  });
+  const handlers = new Map<
+    string,
+    (event: unknown, input: unknown) => Promise<unknown>
+  >();
+  const conn = startCoreConnection({
+    launch: { repoRoot: "/unused", dataRoot: "/unused" },
+    ipc: {
+      handle: (channel, listener) => void handlers.set(channel, listener),
+    },
+    contentsRegistry: {
+      checkCaller: (event) => {
+        const caller = checkCaller(registry, event);
+        return caller.ok && caller.value.origin.host === "desktop"
+          ? { ok: true }
+          : { ok: false };
+      },
+    },
+    fetch: () => Promise.reject(new Error("unused")),
+    sockets: {
+      open: () => {
+        throw new Error("unused");
+      },
+    },
+    clock: { now: () => 0 },
+  });
+  try {
+    const unregisteredEvent: IpcEvent = {
+      sender: { id: 77, isDestroyed: () => false, mainFrame: overlayFrame },
+      senderFrame: overlayFrame,
+    };
+    const overlayEvent: IpcEvent = {
+      sender: overlayContents,
+      senderFrame: overlayFrame,
+    };
+    const callHandler = handlers.get(CORE_CALL_CHANNEL)!;
+    for (const event of [unregisteredEvent, overlayEvent]) {
+      const reply = (await callHandler(event, callBody)) as {
+        ok: false;
+        error: { code: string };
+      };
+      assert.equal(reply.ok, false);
+      assert.equal(reply.error.code, "forbidden");
+    }
+    const watchHandler = handlers.get(CORE_WATCH_CHANNEL)!;
+    assert.equal(
+      await watchHandler(unregisteredEvent, {
+        conditions: [{ types: ["StateChanged"] }],
+      }),
+      undefined,
+    );
+  } finally {
+    conn.detach();
+  }
 });

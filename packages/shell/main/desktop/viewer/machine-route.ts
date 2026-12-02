@@ -148,17 +148,17 @@ export function createMachineRoute(): MachineRoute {
       const selfUnknown = (machine: string | undefined) =>
         machine !== undefined && machines!.self() === null;
       if (channel === CORE_CALL_CHANNEL) {
+        if (!allowed()) return NOT_ALLOWED;
         const parsed = coreCallSchema.safeParse(input);
         if (!parsed.success) return local();
         if (selfUnknown(parsed.data.machine)) return SELF_UNKNOWN;
         const machine = parsed.data.machine as Id<"mch"> | undefined;
         const link = target(machine);
         if (link === undefined || machine === undefined) return local();
-        return allowed()
-          ? call(machine, link, contentsId, parsed.data)
-          : NOT_ALLOWED;
+        return call(machine, link, contentsId, parsed.data);
       }
       if (channel === CORE_WATCH_CHANNEL) {
+        if (!allowed()) return undefined;
         const parsed = coreWatchSchema.safeParse(input);
         if (!parsed.success) return local();
         const watch = async () => {
@@ -167,7 +167,7 @@ export function createMachineRoute(): MachineRoute {
             await local();
             return;
           }
-          if (allowed()) await link.watch(contentsId, parsed.data.conditions);
+          await link.watch(contentsId, parsed.data.conditions);
         };
         return selfUnknown(parsed.data.machine)
           ? machines!.selfKnown.then(watch)

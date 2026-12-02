@@ -135,3 +135,49 @@ test("창 바탕 그림 주소는 themes 폴더 바로 아래의 그림 file만 
   const without = createShellHandler({ distDir: "/dist", fs: everything });
   assert.equal((await without(get("/themes/my%20wall.jpg"))).status, 404);
 });
+
+test("HTML 응답은 script-src를 약화하지 않고 style-src에 요청별 nonce와 meta 태그를 싣는다", async () => {
+  let count = 0;
+  const serve = createShellHandler({
+    distDir: "/dist",
+    nonce: () => `nonce-${++count}`,
+    fs: {
+      lstat: async () => ({
+        isSymbolicLink: () => false,
+        isFile: () => true,
+        size: 64,
+      }),
+      realpath: async (path: string) => path,
+      readFile: async (path: string) =>
+        new TextEncoder().encode(
+          path.endsWith(".html")
+            ? "<!doctype html><html><head><title>x</title></head><body></body></html>"
+            : "console.log(1);",
+        ),
+    },
+  });
+  const first = await serve(get("/index.html"));
+  const second = await serve(get("/index.html"));
+  assert.equal(first.status, 200);
+  const csp1 = first.headers["content-security-policy"] ?? "";
+  const csp2 = second.headers["content-security-policy"] ?? "";
+  assert.match(csp1, /style-src 'self' 'nonce-nonce-1';/);
+  assert.match(csp2, /style-src 'self' 'nonce-nonce-2';/);
+  assert.match(csp1, /script-src 'self';/);
+  assert.doesNotMatch(csp1, /script-src[^;]*unsafe-inline/);
+  assert.doesNotMatch(csp1, /style-src 'self'[^;]*unsafe-inline/);
+  const html1 = new TextDecoder().decode(first.body ?? new Uint8Array());
+  assert.ok(
+    html1.includes(
+      '<meta name="lophn-style-nonce" content="nonce-1" /></head>',
+    ),
+  );
+  // JS 등 비-HTML 응답은 nonce 없이 정적 style-src 'self'를 유지한다.
+  const js = await serve(get("/desktop.js"));
+  assert.equal(js.status, 200);
+  assert.match(
+    js.headers["content-security-policy"] ?? "",
+    /style-src 'self';/,
+  );
+  assert.doesNotMatch(js.headers["content-security-policy"] ?? "", /nonce-/);
+});

@@ -480,3 +480,65 @@ test("openAndWait with fromTerminal forwards from_terminal without registering a
   const done = await sent.result;
   assert.equal(done.ok, true);
 });
+
+// artifact 탭은 그 workspace가 창에 mount되지 않아도 열기·닫기가 shell에 배달되고, 연결이 끊기면 표에서 빠진다.
+test("artifact openAndWait and close deliver without mounted workspace and clear on disconnect", async () => {
+  const { queue } = setup();
+  const PROJECT = { kind: "project" as const, id: "prj_art" as Id<"prj"> };
+  // Home만 보이는 shell 연결에도 project artifact 열기가 바로 배달된다.
+  const host = connect(queue, [HOME]);
+  const sent = queue.openAndWait({
+    owner: OWNER,
+    workspace: PROJECT,
+    target: { artifact: { name: "report" } },
+    relation: null,
+    source: OWNER,
+  });
+  const lent = host.next();
+  assert.equal(lent?.kind, "tab_open");
+  assert.deepStrictEqual(lent.workspace, PROJECT);
+  assert.deepStrictEqual(lent.payload.target, { artifact: { name: "report" } });
+  queue.done(sent.id, "done", { content: [{ type: "text", text: "opened" }] });
+  assert.equal((await sent.result).ok, true);
+  assert.deepStrictEqual(queue.browserTab(sent.tab, OWNER), {
+    ok: true,
+    value: { view: "artifact" },
+  });
+
+  // 같은 artifact를 다른 주인이 다시 열면 같은 탭 id로 tab_open이 나가고 bind를 기다린다.
+  const reopened = queue.openAndWait({
+    owner: OTHER,
+    workspace: PROJECT,
+    target: { artifact: { name: "report" } },
+    relation: null,
+    source: OTHER,
+  });
+  assert.equal(reopened.tab, sent.tab);
+  const lent2 = host.next();
+  assert.equal(lent2?.kind, "tab_open");
+  queue.done(reopened.id, "done", {
+    content: [{ type: "text", text: "opened" }],
+  });
+  assert.equal((await reopened.result).ok, true);
+
+  // workspace가 안 보여도 닫기가 바로 배달된다.
+  assert.equal(queue.close(sent.tab, OTHER).ok, true);
+  const closed = host.next();
+  assert.equal(closed?.kind, "tab_close");
+  assert.equal(closed.payload.tab, sent.tab);
+
+  // 연결이 닫히면 남아 있는 artifact 탭도 표에서 빠진다.
+  const again = queue.openAndWait({
+    owner: OWNER,
+    workspace: PROJECT,
+    target: { artifact: { name: "report" } },
+    relation: null,
+    source: OWNER,
+  });
+  const lent3 = host.next();
+  assert.equal(lent3?.kind, "tab_open");
+  queue.done(again.id, "done", { content: [{ type: "text", text: "opened" }] });
+  assert.equal((await again.result).ok, true);
+  host.link.close();
+  assert.equal(queue.browserTab(again.tab, OWNER).ok, false);
+});

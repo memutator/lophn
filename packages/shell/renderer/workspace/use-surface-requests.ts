@@ -377,7 +377,7 @@ export function useSurfaceRequests(args: Args): void {
       for (const tab of latest.current.foldedFloats?.() ?? []) {
         const { key, kind } = tab;
         if (
-          kind === "browser" &&
+          (kind === "browser" || kind === "artifact") &&
           hostTabOf({ key }) !== null &&
           !hasPage(key)
         ) {
@@ -392,14 +392,56 @@ export function useSurfaceRequests(args: Args): void {
       host().patchTab(key, { owner: undefined, handedTab: undefined });
     }
     for (const item of pending.opens) {
+      const key = `${HOST_KEY}${item.tab}`;
+      if (item.kind === "artifact") {
+        if (
+          host()
+            .windowTabs()
+            .some((tab) => tab.key === key)
+        ) {
+          host().patchTab(key, { owner: item.owner ?? undefined });
+          continue;
+        }
+        const made = artifactTab(host(), item.name, key);
+        if (made === null) continue;
+        const tab = { ...made, ...ownerField(item.owner ?? undefined) };
+        const open = placementOf(
+          host,
+          key,
+          item.relation,
+          item.source,
+          "artifact",
+          item.owner ?? undefined,
+          item.desk?.instance ?? item.desk?.workflow,
+          item.desk?.workflow,
+          item.group,
+        );
+        const previous = host()
+          .windowTabs()
+          .find(
+            (existing) =>
+              existing.kind === "artifact" &&
+              existing.fields?.name === item.name,
+          );
+        if (previous !== undefined) {
+          host().openTab(tab, { select: false, after: previous.key });
+          host().removeTab(previous.key);
+        } else if (open.float === true) {
+          host().openFloat(tab, undefined, open.options);
+        } else host().openTab(tab, open.options);
+        continue;
+      }
       openBrowserTab(host(), item.url, {
         ...placementOf(
           host,
-          `${HOST_KEY}${item.tab}`,
+          key,
           item.relation,
           item.source,
           "browser",
           item.owner ?? undefined,
+          item.desk?.instance ?? item.desk?.workflow,
+          item.desk?.workflow,
+          item.group,
         ),
         ...(item.profile === null ? {} : { profile: item.profile }),
       });

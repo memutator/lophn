@@ -8,7 +8,7 @@ import {
   REMOTE_COMPUTER_CORE_ROUTES,
   REMOTE_PERSON_ROUTES,
 } from "../../../protocol/remote/mod.ts";
-import { RouteRegistry, WORKSPACE_MEMORY_ROUTES } from "../../server/mod.ts";
+import { RouteRegistry } from "../../server/mod.ts";
 import { TEAMS, WIRINGS } from "./assembly.ts";
 import { stepContent } from "../../storage/migration/mod.ts";
 import { assemble } from "./registration.ts";
@@ -79,11 +79,7 @@ test("조립된 전체 route는 중복이 없고 remote 허용 목록의 모든 
   );
   const assembled = assemble(TEAMS, env);
   assert.ok(assembled.ok);
-  const allRoutes = [
-    ...ROUTES,
-    ...WORKSPACE_MEMORY_ROUTES,
-    ...assembled.value.routes,
-  ];
+  const allRoutes = [...ROUTES, ...assembled.value.routes];
   assert.doesNotThrow(() => new RouteRegistry(allRoutes));
   const registered = new Set(
     allRoutes.map((route) => `${route.resource}/${route.method}`),

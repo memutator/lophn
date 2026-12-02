@@ -11,6 +11,7 @@ import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
 import { isHexColor, parseHex, toHex } from "../../../design/color.ts";
 import type { TerminalTraceEvent } from "../../ipc/terminal.ts";
+import { hasStyleNonce } from "../style-nonce.ts";
 import { attachCardCellPaint } from "./card-cell-paint.ts";
 import { pathMatches } from "./path-links.ts";
 
@@ -32,6 +33,8 @@ export interface TerminalView {
   detach?(): void;
   /** PTY 치수로 맞춘다. 다시 붙을 때 snapshot은 PTY 치수로 직렬화돼 있어 그 치수로 써야 줄이 맞는다. */
   resize(columns: number, rows: number): void;
+  /** 앞서 넣은 write/replay가 xterm에서 모두 파싱된 뒤에 부른다. */
+  flush?(onDone: () => void): void;
   focus(): void;
   /** 지금 표시 영역에 맞춘 PTY 치수. 아직 잴 수 없으면 null이다. */
   fit(): { columns: number; rows: number } | null;
@@ -226,6 +229,7 @@ interface XtermLike {
 
 interface FitLike {
   fit(): void;
+  proposeDimensions?(): { cols: number; rows: number } | undefined;
 }
 
 interface WebglLike {
@@ -767,6 +771,7 @@ export function createXtermView(
     },
   });
   const release =
+    !hasStyleNonce(host.ownerDocument) &&
     typeof MutationObserver === "function" &&
     typeof CSSStyleSheet === "function" &&
     "adoptedStyleSheets" in host.ownerDocument
@@ -813,25 +818,66 @@ export function createXtermView(
   const palette = term._core?._themeService?.onChangeColors(paint);
   // 다시 쓰는 출력이 끝나기 전에 나온 응답을 거른다. write 큐는 순서대로 처리되므로 callback이 불릴 때까지가
   // 그 출력의 구문 분석 구간이고, 그 뒤에 쓴 새 출력의 응답은 그대로 나간다.
+  // resize·fit·reset도 진행 중인 write 뒤에 세워(core의 screen.ts와 같은 순서), 재연결 snapshot이 PTY 치수로
+  // 모두 파싱된 뒤에 탭 치수로 reflow되게 한다.
+  let disposed = false;
+  let pendingWrites = 0;
+  let targetCols = term.cols;
+  let targetRows = term.rows;
   let replaying = 0;
   let fitted = { cols: 0, rows: 0 };
+  const writeQueued = (text: string, onDone?: () => void) => {
+    pendingWrites += 1;
+    term.write(text, () => {
+      pendingWrites -= 1;
+      onDone?.();
+    });
+  };
+  const applyResize = (columns: number, rows: number, after?: () => void) => {
+    if (columns === targetCols && rows === targetRows) {
+      after?.();
+      return;
+    }
+    targetCols = columns;
+    targetRows = rows;
+    if (pendingWrites === 0) {
+      if (columns !== term.cols || rows !== term.rows) {
+        term.resize(columns, rows);
+      }
+      after?.();
+      return;
+    }
+    writeQueued("", () => {
+      if (disposed) return;
+      if (columns !== term.cols || rows !== term.rows) {
+        term.resize(columns, rows);
+      }
+      after?.();
+    });
+  };
   return {
-    write: (text) => term.write(text),
+    write: (text) => writeQueued(text),
     replay(text) {
       replaying += 1;
-      term.write(text, () => {
+      writeQueued(text, () => {
         replaying -= 1;
       });
     },
     reset() {
       trace({ e: "view_reset" });
-      term.reset();
+      if (pendingWrites === 0) {
+        term.reset();
+        return;
+      }
+      writeQueued("", () => {
+        if (!disposed) term.reset();
+      });
     },
     replace(text) {
       trace({ e: "view_replace" });
       replaying += 1;
       // RIS와 새 화면을 한 write 안에서 DEC 2026으로 감싸 비운 frame이 먼저 그려지지 않게 한다.
-      term.write(`\x1bc\x1b[?2026h${text}\x1b[?2026l`, () => {
+      writeQueued(`\x1bc\x1b[?2026h${text}\x1b[?2026l`, () => {
         replaying -= 1;
       });
     },
@@ -841,9 +887,18 @@ export function createXtermView(
     },
     detach: detachCard,
     resize(columns, rows) {
-      if (columns === term.cols && rows === term.rows) return;
+      if (columns === targetCols && rows === targetRows) return;
       trace({ e: "view_resize", cols: columns, rows });
-      term.resize(columns, rows);
+      applyResize(columns, rows);
+    },
+    flush(onDone) {
+      if (pendingWrites === 0) {
+        onDone();
+        return;
+      }
+      writeQueued("", () => {
+        if (!disposed) onDone();
+      });
     },
     focus() {
       attachWebgl();
@@ -852,20 +907,59 @@ export function createXtermView(
     fit() {
       retheme();
       attachWebgl();
-      try {
-        fitAddon.fit();
-      } catch {
-        return null;
+      let cols: number;
+      let rows: number;
+      if (fitAddon.proposeDimensions !== undefined) {
+        let proposed: { cols: number; rows: number } | undefined;
+        try {
+          proposed = fitAddon.proposeDimensions();
+        } catch {
+          return null;
+        }
+        if (
+          proposed === undefined ||
+          !Number.isFinite(proposed.cols) ||
+          !Number.isFinite(proposed.rows) ||
+          proposed.cols <= 0 ||
+          proposed.rows <= 0
+        ) {
+          return null;
+        }
+        cols = proposed.cols;
+        rows = proposed.rows;
+        if (pendingWrites === 0) {
+          try {
+            fitAddon.fit();
+          } catch {
+            return null;
+          }
+          targetCols = term.cols;
+          targetRows = term.rows;
+          cols = term.cols;
+          rows = term.rows;
+          // cols·rows가 그대로인 크기 바뀜은 다시 그리지 않으므로 여백 폭은 여기서 맞춘다.
+          paint();
+        } else {
+          applyResize(cols, rows, paint);
+        }
+      } else {
+        try {
+          fitAddon.fit();
+        } catch {
+          return null;
+        }
+        targetCols = term.cols;
+        targetRows = term.rows;
+        cols = term.cols;
+        rows = term.rows;
+        // cols·rows가 그대로인 크기 바뀜은 다시 그리지 않으므로 여백 폭은 여기서 맞춘다.
+        paint();
       }
-      // cols·rows가 그대로인 크기 바뀜은 다시 그리지 않으므로 여백 폭은 여기서 맞춘다.
-      paint();
-      if (term.cols !== fitted.cols || term.rows !== fitted.rows) {
-        fitted = { cols: term.cols, rows: term.rows };
+      if (cols !== fitted.cols || rows !== fitted.rows) {
+        fitted = { cols, rows };
         trace({ e: "fit", ...fitted });
       }
-      return term.cols > 0 && term.rows > 0
-        ? { columns: term.cols, rows: term.rows }
-        : null;
+      return cols > 0 && rows > 0 ? { columns: cols, rows } : null;
     },
     atBottom() {
       const active = term.buffer.active;
@@ -931,6 +1025,7 @@ export function createXtermView(
       return () => osc52Listeners.delete(listener);
     },
     dispose() {
+      disposed = true;
       host.removeEventListener("pointerdown", pressed, true);
       host.removeEventListener("pointerup", released, true);
       host.removeEventListener("wheel", wheeled, true);

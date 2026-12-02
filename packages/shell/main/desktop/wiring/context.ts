@@ -217,7 +217,14 @@ export function createShellContext(): ShellContext {
     events: [],
     calls: [],
   };
-  const core = connectCore({ here, dataRoot, windows, relay, handle });
+  const core = connectCore({
+    here,
+    dataRoot,
+    windows,
+    relay,
+    registry,
+    handle,
+  });
   const coreInternal: ShellContext["coreInternal"] = (
     kind,
     resource,

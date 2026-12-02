@@ -18,7 +18,6 @@ import {
   type ApiServer,
   RouteRegistry,
   startApiServer,
-  WORKSPACE_MEMORY_ROUTES,
 } from "../../server/mod.ts";
 import {
   applyDataSteps,
@@ -219,11 +218,7 @@ async function open(
   ctx.provide("assembled", assembled.value);
   // HTTP route는 writer·reader가 받는 command·read와 같은 조립에서 온다.
   // platform 기본 route와 팀 route의 resource/method가 겹치면 기동을 거절한다.
-  const allRoutes = [
-    ...ROUTES,
-    ...WORKSPACE_MEMORY_ROUTES,
-    ...assembled.value.routes,
-  ];
+  const allRoutes = [...ROUTES, ...assembled.value.routes];
   ctx.provide("allRoutes", allRoutes);
   let routes: RouteRegistry;
   try {
@@ -348,12 +343,11 @@ async function open(
   );
   ctx.provide("runtime", runtime);
   // shell capability는 control `connect {client: shell}`이 발급하고, 검증한 Gateway 연결이 끝나면 버린다.
-  // core는 남아도 그 shell의 view relay와 미소비 handle은 남기지 않는다.
+  // core는 남아도 그 shell의 미소비 handle은 남기지 않는다.
   const capabilities = createShellCapabilities({
     random: (bytes) => random.fill(bytes),
   });
   capabilities.onEnd(() => {
-    runtime.memory.disconnect();
     void runtime.confirmation({ action: "clear" });
   });
   ctx.provide("shellCapabilities", capabilities);
@@ -393,8 +387,6 @@ async function open(
         // 새 입장을 먼저 닫는다. 이미 입장한 command는 writer가 확정 또는 실패로 마친다.
         ctx.ready = false;
         for (const wiring of wirings) await wiring.closeIntake?.();
-        // main 연결이 끊기면 그 main의 relay 값을 모두 disconnected로 바꾼다.
-        runtime.memory.disconnect();
         // server.stop은 받은 요청이 끝나기를 기다린 뒤 listen을 닫는다. 그 뒤에야
         // 새 command 입장이 실제로 닫힌 것이다.
         await ctx.server.stop();

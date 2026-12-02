@@ -10,7 +10,6 @@ export * as documents from "./projects/mod.ts";
 export * as runs from "./runs/mod.ts";
 export * as workflows from "./workflows/mod.ts";
 export * as jobs from "./jobs/mod.ts";
-export * as shell from "./shell/mod.ts";
 
 import { ROUTES as attentionRoutes } from "./attention/mod.ts";
 import { ROUTES as appsRoutes } from "./apps/mod.ts";
@@ -22,11 +21,9 @@ import { ROUTES as workflowsRoutes } from "./workflows/mod.ts";
 import { ROUTES as jobsRoutes } from "./jobs/mod.ts";
 import { ROUTES as pluginsRoutes } from "./plugins/mod.ts";
 import { ROUTES as platformRoutes } from "./registry.ts";
-import { ROUTES as shellRoutes } from "./shell/mod.ts";
 
 export const ALL_ROUTES = [
   ...platformRoutes,
-  ...shellRoutes,
   ...documentsRoutes,
   ...runsRoutes,
   ...workflowsRoutes,

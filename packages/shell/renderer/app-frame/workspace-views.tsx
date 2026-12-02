@@ -14,8 +14,11 @@ import {
 } from "react";
 
 import { useBrowserApi } from "../browser/browser-api.tsx";
+import type { ArtifactSource, ArtifactViewState } from "../../ipc/artifact.ts";
 import { SURFACE_RELEASE_ID } from "../../ipc/surface.ts";
 import type { TabRelation } from "../../../protocol/lophn-agent/host-queue.ts";
+import { useArtifactApi } from "../artifact/artifact-api.tsx";
+import { artifactSignatureOf } from "../artifact/artifact-tab.tsx";
 import { useMachineHub } from "../desktop/machines/scope.tsx";
 import { type WorkspaceRef, workspaceKey } from "../shell/desk-model.ts";
 import { releaseStored } from "../workspace/hand.ts";
@@ -33,16 +36,31 @@ export const MAX_KEPT_PAGES = 6;
 export const MAX_AGENT_PAGES = 12;
 
 /** workspace가 mount되지 않은 동안 page만 만들어 둔 agent 탭의 자리. mount되면 `openAt()`이 정한다. */
-export interface HostPlacement {
-  tab: string;
-  url: string;
-  /** core가 연 session의 agent 정의로 고른 browser profile(core가 알려진 목록에서 고른 값). null은 기본이다. */
-  profile: string | null;
-  relation: TabRelation | null;
-  source: string | null;
-  /** 탭의 주인 session. null은 사람의 탭이다. */
-  owner: string | null;
-}
+export type HostPlacement =
+  | {
+      kind: "browser";
+      tab: string;
+      url: string;
+      /** core가 연 session의 agent 정의로 고른 browser profile(core가 알려진 목록에서 고른 값). null은 기본이다. */
+      profile: string | null;
+      relation: TabRelation | null;
+      source: string | null;
+      /** 탭의 주인 session. null은 사람의 탭이다. */
+      owner: string | null;
+      desk?: { workflow: string; instance?: string };
+      group?: string;
+    }
+  | {
+      kind: "artifact";
+      tab: string;
+      name: string;
+      relation: TabRelation | null;
+      source: string | null;
+      /** 탭의 주인 session. null은 사람의 탭이다. */
+      owner: string | null;
+      desk?: { workflow: string; instance?: string };
+      group?: string;
+    };
 
 /** mount되지 않은 workspace에서 일어난 일. 그 workspace가 mount되면 layout에 맞춘다. */
 export interface PendingHost {
@@ -65,6 +83,8 @@ export interface WorkspaceViewPool {
   carried(): readonly string[];
   /** mount되지 않은 사이 agent가 연 탭의 자리와 page가 없어진 탭. 가져가면 비운다. */
   takePending(): PendingHost;
+  /** 아직 `takePending()`이 layout에 올리지 않은 pending open 탭의 key인가. */
+  isPendingOpen(key: string): boolean;
 }
 
 interface Pool extends WorkspaceViewPool {
@@ -111,7 +131,18 @@ export interface WorkspaceViews {
    */
   renewHanded(session: string): void;
   /** mount되지 않은 workspace에 agent가 연 browser page를 만들어 두고 자리는 mount될 때로 미룬다. */
-  hostPage(workspace: WorkspaceRef, placement: HostPlacement): void;
+  hostPage(
+    workspace: WorkspaceRef,
+    placement: Extract<HostPlacement, { kind: "browser" }>,
+  ): void;
+  /** mount되지 않은 workspace에 agent가 연 artifact page를 만들어 두고 자리는 mount될 때로 미룬다. */
+  hostArtifactPage(
+    workspace: WorkspaceRef,
+    placement: Extract<HostPlacement, { kind: "artifact" }>,
+    openArtifact: (source: ArtifactSource) => Promise<ArtifactViewState>,
+  ): void;
+  /** artifact 폴더가 지워졌다. mount되지 않은 pool에 그 view_session이 있으면 놓는다. */
+  artifactRemoved(viewSession: string): void;
   /**
    * mount되지 않은 workspace의 agent 탭 page를 놓는다. `layout`이면 탭이 닫힌 것이라 mount될 때 layout에서도 뺀다.
    * 아니면 다른 창이 page를 이어받은 것이라 layout은 건드리지 않는다.
@@ -253,6 +284,13 @@ export function createWorkspaceViews(
         pending.delete(workspace);
         return found;
       },
+      isPendingOpen(key) {
+        return (
+          pending
+            .get(workspace)
+            ?.opens.some((item) => `host:${item.tab}` === key) === true
+        );
+      },
       leave(tabKeys) {
         pool.mounted = false;
         queueMicrotask(() => {
@@ -282,7 +320,12 @@ export function createWorkspaceViews(
             // 늦게 붙은 page는 방금 쓴 것으로 센다. 안 그러면 가장 오래된 것으로 보여 붙자마자 놓인다.
             pool.offBind.set(
               key,
-              pool.webviews.onSession(key, () => {
+              pool.webviews.onSession(key, (session) => {
+                const tab = pool.webviews.hostTab(key);
+                if (tab !== null) {
+                  const kept = pool.rawKeeps.lookup<ArtifactViewState>(key);
+                  hooks.bound(tab, kept?.session ?? session);
+                }
                 pool.webviews.touch(key);
                 enforceCap();
               }),
@@ -407,6 +450,94 @@ export function createWorkspaceViews(
         }),
       );
     },
+    hostArtifactPage(ref, placement, openArtifact) {
+      if (ref.kind === "home") {
+        hooks.gone(placement.tab);
+        return;
+      }
+      const workspace = workspaceKey(ref);
+      let pool = pools.get(workspace);
+      if (pool === undefined) {
+        pool = create(ref, false);
+        pools.set(workspace, pool);
+      }
+      const key = `host:${placement.tab}`;
+      const found = pendingOf(workspace);
+      const existingPending = found.opens.find(
+        (item) => item.tab === placement.tab,
+      );
+      if (existingPending !== undefined) {
+        existingPending.owner = placement.owner;
+        if (pool.webviews.isBound(key)) {
+          const kept = pool.rawKeeps.lookup<ArtifactViewState>(key);
+          if (kept !== undefined) hooks.bound(placement.tab, kept.session);
+        }
+        return;
+      }
+      if (pool.parked.has(key)) {
+        if (pool.webviews.isBound(key)) {
+          const kept = pool.rawKeeps.lookup<ArtifactViewState>(key);
+          if (kept !== undefined) hooks.bound(placement.tab, kept.session);
+        }
+        return;
+      }
+      found.opens.push(placement);
+      const source: ArtifactSource =
+        ref.kind === "project"
+          ? { kind: "artifact", project: ref.id, name: placement.name }
+          : { kind: "artifact", app: ref.id, name: placement.name };
+      const signature = artifactSignatureOf(source);
+      void openArtifact(source).then(
+        (state) => {
+          // 여는 동안 workspace가 mount됐으면 ArtifactTab이 같은 source view를 이어서 연다.
+          if (pool.mounted) return;
+          const currentPending = pending.get(workspace);
+          if (
+            currentPending === undefined ||
+            !currentPending.opens.some((item) => item.tab === placement.tab)
+          ) {
+            close(state.view_session);
+            return;
+          }
+          pool.rawKeeps.put(key, {
+            session: state.view_session,
+            signature,
+            state,
+          });
+          pool.webviews.ensure(key, state.src, "artifact");
+          pool.parked.add(key);
+          pool.offBind.set(
+            key,
+            pool.webviews.onSession(key, () => {
+              hooks.bound(placement.tab, state.view_session);
+              pool.webviews.touch(key);
+              enforceCap();
+            }),
+          );
+        },
+        () => {
+          if (pool.mounted) return;
+          const currentPending = pending.get(workspace);
+          const idx =
+            currentPending?.opens.findIndex(
+              (item) => item.tab === placement.tab,
+            ) ?? -1;
+          if (idx >= 0) currentPending!.opens.splice(idx, 1);
+          if (pool.parked.size === 0) pools.delete(workspace);
+          hooks.gone(placement.tab);
+        },
+      );
+    },
+    artifactRemoved(viewSession) {
+      for (const [workspace, pool] of [...pools]) {
+        if (pool.mounted) continue;
+        for (const key of [...pool.parked]) {
+          const kept = pool.rawKeeps.lookup<ArtifactViewState>(key);
+          if (kept?.session !== viewSession) continue;
+          drop(workspace, pool, key);
+        }
+      }
+    },
     hostGone(workspace, key, layout) {
       const pool = pools.get(workspace);
       forget(workspace, key, layout);
@@ -473,7 +604,8 @@ export function WorkspaceViewsProvider(props: { children: ReactNode }) {
     }),
   );
   const browser = useBrowserApi();
-  // agent가 연 browser 탭은 그 workspace가 이 창에 mount되어 있지 않아도 이 창이 page를 만들어 둔다. 창 단위 receiver라
+  const artifact = useArtifactApi();
+  // agent가 연 browser·artifact 탭은 그 workspace가 이 창에 mount되어 있지 않아도 이 창이 page를 만들어 둔다. 창 단위 receiver라
   // 다른 workspace나 Settings가 보여도 받는다. mount된 workspace의 요청은 WorkspaceWindow가 연다.
   useEffect(() => {
     const surface = surfaceApi();
@@ -486,15 +618,40 @@ export function WorkspaceViewsProvider(props: { children: ReactNode }) {
         "browser" in request.payload.target &&
         request.payload.from_terminal === undefined
       ) {
-        const { tab, target, relation, source, owner } = request.payload;
+        const { tab, target, relation, source, owner, desk, group } =
+          request.payload;
         views.hostPage(request.workspace, {
+          kind: "browser",
           tab,
           url: target.browser.url,
           profile: target.browser.profile ?? null,
           relation,
           source,
           owner: owner ?? null,
+          ...(desk === undefined ? {} : { desk }),
+          ...(group === undefined ? {} : { group }),
         });
+      } else if (
+        request.kind === "tab_open" &&
+        "artifact" in request.payload.target
+      ) {
+        if (artifact === null) return;
+        const { tab, target, relation, source, owner, desk, group } =
+          request.payload;
+        views.hostArtifactPage(
+          request.workspace,
+          {
+            kind: "artifact",
+            tab,
+            name: target.artifact.name,
+            relation,
+            source,
+            owner: owner ?? null,
+            ...(desk === undefined ? {} : { desk }),
+            ...(group === undefined ? {} : { group }),
+          },
+          (src) => artifact.open({ source: src }),
+        );
       } else if (request.kind === "tab_close") {
         views.hostGone(
           workspace,
@@ -504,7 +661,14 @@ export function WorkspaceViewsProvider(props: { children: ReactNode }) {
       } else return;
       void surface.ack({ request: request.id, opened: true });
     });
-  }, [views]);
+  }, [views, artifact]);
+  useEffect(
+    () =>
+      artifact?.subscribeEvent((event) => {
+        if (event.kind === "removed") views.artifactRemoved(event.view_session);
+      }),
+    [artifact, views],
+  );
   // agent가 browser 호출을 할 때마다 main이 알린다. 쓴 page는 상한에서 나중에 놓인다.
   useEffect(
     () => surfaceApi()?.control((control) => views.touch(control.tab)),

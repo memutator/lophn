@@ -1,7 +1,7 @@
 id: terminal-inline-style-blocked-by-csp
 title: 터미널 탭과 menu를 열 때마다 inline style이 CSP에 막혀 console에 오류가 쌓인다
 kind: defect
-status: open
+status: fixed
 topic: shell
 modules: [packages/shell/main, packages/shell/renderer]
 now: |
@@ -11,3 +11,6 @@ impact: |
 fix: |
   - (작음, 추천) xterm과 scroll 잠금이 넣는 style에 nonce를 준다(xterm은 CSP nonce 옵션이 없으면 `adoptedStyleSheets`로 옮기는 지금의 `adoptInlineStyles`가 놓친 자리를 찾아 덮는다. `packages/shell/renderer/terminal/xterm-view.ts`). 잃는 것: 없음.
   - (작음) CSP에 `style-src 'unsafe-inline'`을 연다. 잃는 것: 화면에 끼어든 글이 style을 넣을 수 있게 된다.
+closed: |
+  `shell-protocol.ts`가 HTML 응답마다 `style-src 'self' 'nonce-<random>'`과 `<meta name="lophn-style-nonce">`를 싣고(`script-src 'self'` 유지, `style-src`에 `'unsafe-inline'` 없음), renderer 시작 시 `style-nonce.ts`가 `document.createElement("style")`에 nonce를 달아 xterm·Radix scroll-lock·CodeMirror `<style>`이 CSP 오류 없이 적용되게 했다.
+guard: packages/shell/main/desktop/shell-protocol_test.ts "HTML 응답은 script-src를 약화하지 않고 style-src에 요청별 nonce와 meta 태그를 싣는다"

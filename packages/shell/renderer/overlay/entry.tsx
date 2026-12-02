@@ -1,7 +1,10 @@
 import "@lophn/ui/tokens.css";
 import "@lophn/ui/base.css";
 import "../chrome.css";
+import { installStyleNonce } from "../style-nonce.ts";
 import { t } from "@lophn/i18n";
+
+installStyleNonce();
 import type { OverlayApi } from "../../ipc/overlay.ts";
 import { overlayRegistry } from "./registry.ts";
 import { surfaceMount } from "./surfaces/surface.tsx";

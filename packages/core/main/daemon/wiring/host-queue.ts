@@ -435,7 +435,16 @@ export function createTabHandlers(deps: TabDeps) {
           message: `no artifact named ${name}; write <artifacts folder>/${name}/index.html first`,
         });
       }
-      const tab = queue.openTab({
+      const starting = !queue.attached();
+      if (starting) {
+        if (deps.launchShell === undefined) {
+          return err({ code: "unavailable", message: SHELL_NOT_ATTACHED });
+        }
+        if (!queue.startShell(deps.launchShell)) {
+          return err({ code: "unavailable", message: SHELL_START_FAILED });
+        }
+      }
+      const sent = queue.openAndWait({
         owner: caller.value,
         workspace: where,
         target: input.target,
@@ -443,7 +452,12 @@ export function createTabHandlers(deps: TabDeps) {
         source: caller.value === "person" ? null : caller.value,
         ...sameProjectDeskOf(where, origin),
       });
-      return ok({ tab, status: "accepted" as const });
+      const opened = await settled(sent.id, sent.result, starting);
+      if (!opened.ok) {
+        queue.close(sent.tab, caller.value);
+        return opened;
+      }
+      return ok({ tab: sent.tab, status: "accepted" as const });
     }
     if ("terminal" in input.target) {
       let where: HostWorkspace;

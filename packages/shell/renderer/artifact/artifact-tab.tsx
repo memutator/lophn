@@ -64,7 +64,7 @@ interface ArtifactTabProps {
 }
 
 // 열기 입력을 이은 글. 입력이 바뀐 view를 다시 쓰지 않게 한다.
-function signatureOf(source: ArtifactSource): string {
+export function artifactSignatureOf(source: ArtifactSource): string {
   return source.kind === "artifact"
     ? `artifact\n${source.machine ?? ""}\n${"app" in source ? source.app : source.project}\n${source.name}`
     : source.kind === "file"
@@ -117,7 +117,7 @@ function OpenTab(
   // 보관소에 넘길 마지막 state. view가 아직 없으면 null.
   const last = useRef<ArtifactViewState | null>(null);
   const reported = useRef<string | null>(null);
-  const signature = signatureOf(source);
+  const signature = artifactSignatureOf(source);
   const name =
     source.kind === "artifact"
       ? source.name
@@ -213,10 +213,11 @@ function OpenTab(
   }, [api, keeps, keepKey, signature, viewSession]);
 
   const crashed = state?.health === "crashed";
+  const slotEnabled = state !== null && !missing && !failed && !crashed;
   useWebviewSlot({
     host: webviews,
     kind: "artifact",
-    enabled: state !== null && !missing && !failed && !crashed,
+    enabled: slotEnabled,
     key: keepKey,
     src: state?.src ?? "",
     ref: region,
@@ -224,11 +225,22 @@ function OpenTab(
     layer,
   });
 
+  // guest <webview>가 실제로 붙고 초기 load가 끝난 뒤에야 main에 bind한다(그 앞에는 guestId가 비어 있다).
+  const [guestReady, setGuestReady] = useState(false);
+  useEffect(() => {
+    if (!slotEnabled) {
+      setGuestReady(false);
+      return;
+    }
+    setGuestReady(webviews.isBound(keepKey));
+    return webviews.onSession(keepKey, () => setGuestReady(true));
+  }, [webviews, keepKey, state?.src, slotEnabled]);
+
   // agent가 `lophn tab open --artifact`로 연 탭(key `host:`)이면 view session을 main에 알리고 take control 상태를 받는다.
   // agent가 다루는 동안은 가려져도 그리기를 이어 간다(screenshot과 입력이 되려면 guest가 그려져야 한다).
   const agent = useAgentControl(
     hostTabOf({ key: keepKey }),
-    remote ? null : viewSession,
+    remote || !guestReady ? null : viewSession,
   );
   const driven = agent !== null;
   useEffect(() => {

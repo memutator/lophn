@@ -1,7 +1,7 @@
 id: terminal-reattach-reflow-drops-line
 title: 다시 붙은 터미널 탭에서 한 줄이 빠지고 prompt가 두 번 보임
 kind: bug
-status: open
+status: fixed
 topic: terminal-agent
 modules: [packages/shell/renderer]
 now: |
@@ -11,3 +11,6 @@ impact: |
 fix: |
   - snapshot을 쓰기 전에 view를 PTY 치수로 맞추고 쓴 뒤 탭 크기로 돌린다(작음). 추천.
   - 다시 붙을 때 날 출력 대신 host의 직렬화한 화면(`screen`)을 쓴다(중간. route가 더 필요하다).
+closed: |
+  `xterm-view.ts`가 `resize()`·`fit()`·`reset()`을 진행 중인 `term.write` queue 뒤에 직렬화하고(`FitAddon.proposeDimensions`로 치수만 먼저 계산), `displays.ts`가 `view.flush` 뒤 `restored`를 올려 snapshot이 PTY 치수로 모두 파싱된 뒤 탭 치수로 reflow되게 했다.
+guard: packages/shell/renderer/terminal/displays_test.ts "snapshot의 restored 알림은 비동기 write flush 뒤에 올라가고 중간에 generation이 바뀌면 무시된다"

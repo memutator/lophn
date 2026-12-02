@@ -1,7 +1,7 @@
 id: shell-core-call-sender-check-never-runs
 title: 이 컴퓨터 core로 가는 shell:core-call과 core-watch는 보낸 창을 확인하지 않는다
 kind: bug
-status: open
+status: fixed
 topic: shell
 modules: [packages/shell/main]
 now: |
@@ -11,3 +11,6 @@ impact: |
 fix: |
   - 작음(추천): `connectCore`에 이미 있는 registry(`overlays.overlayRegistry()`)를 `contentsRegistry`로 넘긴다. `shell:core-call`·`core-watch` 시험에 등록되지 않은 sender가 `forbidden`이 되는 것 하나를 더한다.
   - 작음: `wiring/context.ts`의 `handle` 래퍼가 이 두 channel에서 `local()` 앞에 `allowed()`를 본다(기계 없는 호출도 같은 검사). 한 곳이라 보내는 channel이 늘어도 빠지지 않는다.
+closed: |
+  `connectCore`(`packages/shell/main/desktop/wiring/core.ts`)에 `overlays.overlayRegistry()`를 넘겨 `startCoreConnection`이 `checkCaller`(desktop origin)를 실행하게 했고, `machine-route.ts`도 `shell:core-call`·`core-watch`에서 `local()` 앞에 `allowed()`를 먼저 검사한다.
+guard: packages/shell/main/desktop/viewer/machine-route_test.ts "unregistered sender is rejected for local and remote core-call and core-watch"

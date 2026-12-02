@@ -7,6 +7,11 @@ import { CORE_STATE_CHANNEL } from "../../../ipc/core.ts";
 import { startCoreConnection } from "../core/connection.ts";
 import { nodeFetch, nodeSockets, nodeStreamFetch } from "../core/node-io.ts";
 import { productVersionOf } from "../core/supervise.ts";
+import {
+  checkCaller,
+  type ContentsRegistry,
+  type IpcEvent,
+} from "../ipc-guard.ts";
 import { packagedInstall } from "../paths.ts";
 import type { CoreRelay, Registered, ShellContext } from "./context.ts";
 
@@ -15,6 +20,7 @@ type ConnectInput = {
   dataRoot: string;
   windows: Set<BrowserWindow>;
   relay: CoreRelay;
+  registry: ContentsRegistry;
   // context의 IPC 둘레(`ctx.ipc.handle`). `machine`을 실은 `shell:core-*`는 그 기계의 연결로 가고 이 core에 닿지 않는다.
   handle: (
     channel: string,
@@ -32,12 +38,20 @@ export function coreRoot(here: string = __dirname): string {
 // 창을 다 닫아도 core는 남는다. `Stop lophn`만 core를 멈춘다.
 // Gateway 조건과 도착한 event, 호출 앞 처리는 relay에 영역이 덧붙인 것을 부른다.
 export function connectCore(input: ConnectInput) {
-  const { here, dataRoot, windows, relay, handle } = input;
+  const { here, dataRoot, windows, relay, registry, handle } = input;
   const repoRoot = coreRoot(here);
   return startCoreConnection({
     launch: { repoRoot, dataRoot },
     productVersion: productVersionOf(repoRoot),
     ipc: { handle },
+    contentsRegistry: {
+      checkCaller: (event: IpcEvent) => {
+        const caller = checkCaller(registry, event);
+        return caller.ok && caller.value.origin.host === "desktop"
+          ? { ok: true }
+          : { ok: false };
+      },
+    },
     fetch: nodeFetch,
     stream: nodeStreamFetch,
     sockets: nodeSockets(),

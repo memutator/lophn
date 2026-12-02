@@ -1,7 +1,7 @@
 id: agent-artifact-tab-needs-mounted-workspace
 title: agent가 연 artifact 탭은 그 workspace를 띄운 창이 있을 때만 열리고 다룰 수 있다
 kind: bug
-status: open
+status: fixed
 topic: workspace-layout
 modules: [packages/core/host-queue, packages/core/main, packages/shell/main, packages/shell/renderer]
 now: |
@@ -28,3 +28,6 @@ fix: |
   추천은 첫째 안이다. browser 탭의 그릇은 land되었다.
 decided: |
   roadmap `agent-browser-lifetime`의 범위에서 artifact 탭을 뺀다(사람). browser 탭을 먼저 하고, 이 한계는 이 이슈로 남겨 둔다.
+closed: |
+  agent artifact 탭(`tab open --artifact`)을 창 단위 `<webview>` pool(`WorkspaceViewsProvider`·`WebviewHost`·`surface.ts`·`host-queue`)로 확장했다. 해당 workspace가 mount되지 않아도 가장 최근 일반 창(없으면 inactive 창, shell이 없으면 앱 실행)에서 봉한 `lophn-artifact:` page를 열어 `did-finish-load` 뒤 bind를 기다린 후 응답하며, workspace를 떠나도 유지되고 돌아오면 같은 page를 reload 없이 이어 쓴다.
+guard: packages/core/host-queue/queue_test.ts "artifact openAndWait and close deliver without mounted workspace and clear on disconnect", packages/core/main/daemon/wiring/host-queue_test.ts "artifact 탭은 자기 workspace의 있는 artifact만 열고, workspace가 보이지 않아도 열리며, artifact마다 하나다"

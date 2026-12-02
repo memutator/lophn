@@ -17,8 +17,7 @@ import {
 } from "../../diagnostics/mod.ts";
 import { platformEntryUrl } from "../../install-and-update/mod.ts";
 import { authorize } from "../../server/identity/mod.ts";
-import type { ReadHandler } from "../../server/mod.ts";
-import { createWorkspaceRelay, type WorkspaceRelay } from "../../server/mod.ts";
+import type { MemoryHandler, ReadHandler } from "../../server/mod.ts";
 import { finishBlobRead, planBlobRead } from "../../storage/blobs/mod.ts";
 import {
   createReaderPool,
@@ -51,7 +50,7 @@ export type CoreRuntime = {
   // 요청 자격을 다시 읽는 데 쓴다.
   current(credentialRef: string): Result<RequestContext>;
   reads: Map<string, ReadHandler>;
-  memory: WorkspaceRelay;
+  memory: { handlers: Map<string, MemoryHandler> };
   close(): Promise<void>;
 };
 
@@ -166,8 +165,8 @@ export async function openRuntime(input: {
       (ctx, body) => Promise.resolve(read.handle(ctx, body)),
     ]),
   ]);
-  // 현재 보기 relay는 ledger 밖 core 메모리다.
-  const memory = createWorkspaceRelay();
+  // memory route handler 모음. wiring이 build 뒤 core.ts에서 채운다.
+  const memory = { handlers: new Map<string, MemoryHandler>() };
   // 앱 release sweep이 매초 현재 credential을 읽는다. 읽을 때마다 connection을 열고 pragma를 맞추면 느린 VPS에서
   // main thread를 수 % 썼다. connection 하나를 열어 두고 다시 쓴다(문장마다 autocommit이라 snapshot을 쥐지 않는다).
   let credentials: LedgerConnection | undefined;

@@ -13,6 +13,7 @@ import { browserPartition } from "../../../protocol/shell/browser-profiles.ts";
 import { installBrowserSession } from "../browser/session.ts";
 import { createHostLink } from "../desktop/core/host-link.ts";
 import { nodeSockets } from "../desktop/core/node-io.ts";
+import { ContentsRegistry } from "../desktop/ipc-guard.ts";
 import { PAGE_HOST_INTENT } from "../desktop/launch-mode.ts";
 import { readOpenIntent } from "../desktop/open-intent.ts";
 import { browserDataPath, resolveDataRoot } from "../desktop/paths.ts";
@@ -93,6 +94,7 @@ function run(dataRoot: string, isLeaving: () => boolean): void {
     dataRoot,
     windows: new Set(),
     relay,
+    registry: new ContentsRegistry(),
     handle: () => {},
   });
   const link = createHostLink({

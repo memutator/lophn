@@ -343,7 +343,7 @@ export function createWebviewHost(tick?: () => number): WebviewHost {
       if (
         (entry.driven || entry.hostTab !== null) &&
         container !== null &&
-        (entry.kind === "browser" || entry.loaded)
+        (entry.kind === "browser" || entry.hostTab !== null || entry.loaded)
       ) {
         // agent가 다루는 화면은 가려져도 그린다(visibility: hidden이면 guest가 그리기를 멈춰 screenshot이 끝나지 않는다).
         // 사람 화면에는 비치지 않게 그릇의 오른쪽 아래 모서리 밖에 두고 한 점만 걸친다. 실험으로 확인했다(opacity 1에서):
@@ -393,6 +393,33 @@ export function createWebviewHost(tick?: () => number): WebviewHost {
       // artifact page도 자기 탭 머리 줄을 올린다(preload/artifact.ts). key 통로는 앱만이다.
       bindTabHead(entry, element);
       if (entry.kind === "app") bindKeys(entry, element);
+      if (entry.kind === "artifact") {
+        if (!webviewSupported()) {
+          entry.session = `fake-wv-${element.dataset.webviewKey ?? ""}`;
+        } else {
+          const ready = () => {
+            if (entry.element !== element) return;
+            let session: string;
+            try {
+              session = guestSession(
+                (element as WebviewElement).getWebContentsId(),
+              );
+            } catch {
+              return;
+            }
+            if (session === entry.session) return;
+            entry.session = session;
+            for (const listener of entry.listeners) listener(session);
+            const key = element.dataset.webviewKey;
+            if (key !== undefined) {
+              for (const listener of sessionListeners) listener(key, session);
+            }
+          };
+          // artifact는 did-finish-load(또는 실패) 뒤에야 guest attach와 초기 load가 모두 끝난다.
+          element.addEventListener("did-finish-load", ready);
+          element.addEventListener("did-fail-load", ready);
+        }
+      }
       return;
     }
     if (!webviewSupported()) {
@@ -555,7 +582,11 @@ export function createWebviewHost(tick?: () => number): WebviewHost {
       downloading: false,
       driven: driven.has(key),
       hostTab:
-        kind === "browser" ? (handed.get(key) ?? hostTabOf({ key })) : null,
+        kind === "browser"
+          ? (handed.get(key) ?? hostTabOf({ key }))
+          : kind === "artifact"
+            ? hostTabOf({ key })
+            : null,
       shownAt: 0,
       lastUrl: src,
     };

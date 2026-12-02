@@ -1,5 +1,5 @@
 id: agy-working-and-subagent-running
-version: 0.23.291
+version: 0.23.292
 title: AGY harness GUI의 Working 고착과 subagent running 중복·좀비 집계 수정
 modules: [packages/core/harness-gui]
 platform_note: none

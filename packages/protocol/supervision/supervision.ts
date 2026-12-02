@@ -166,7 +166,7 @@ export const agentCredentialDeniedResponseSchema = z.strictObject({
   request_id: opaque,
   ok: z.literal(false),
   error: z.strictObject({
-    code: z.literal("forbidden"),
+    code: z.enum(ERROR_CODES),
     message: z.string().max(400),
     operations: z.array(opaque).optional(),
   }),

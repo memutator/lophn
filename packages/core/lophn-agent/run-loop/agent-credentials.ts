@@ -51,10 +51,10 @@ export function createAgentCredentialLink(options: {
   process: string;
   // workspace 종류의 operation 상한.
   operationsFor: (kind: WorkspaceKind) => readonly string[];
-  // credential의 고정 조건. session과 turn, process에 workspace가 더하는 조건을 얹는다.
+  // credential의 workspace 조건(session·process와 workspace가 더하는 조건). harness 자격과 같은 함수라 turn은 없다:
+  // lophn agent의 자격만 turn에 묶이므로 turn 조건은 이 link가 얹는다.
   conditionsFor: (input: {
     session: string;
-    turn: string;
     process: string;
     workspace: { kind: string; id: string } | null;
   }) => CredentialConditions;
@@ -113,14 +113,27 @@ export function createAgentCredentialLink(options: {
         operations,
         targets: { session: turn.turn.session, turn: message.turn },
       },
-      conditions: options.conditionsFor({
-        session: turn.turn.session,
+      conditions: {
+        ...options.conditionsFor({
+          session: turn.turn.session,
+          process: options.process,
+          workspace: found.session.workspace,
+        }),
         turn: message.turn,
-        process: options.process,
-        workspace: found.session.workspace,
-      }),
+      },
     });
-    if (!issued.ok) return undefined;
+    // 거절을 버리면 runtime은 응답 기한까지 기다린 뒤 원인 없는 실패를 낸다. 인증 경계의 답을 그대로 돌려준다.
+    if (!issued.ok) {
+      return {
+        type: "agent_credential_response",
+        request_id: message.request_id,
+        ok: false,
+        error: {
+          code: issued.error.code,
+          message: issued.error.message.slice(0, 400),
+        },
+      };
+    }
     return {
       type: "agent_credential_response",
       request_id: message.request_id,

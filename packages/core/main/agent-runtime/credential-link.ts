@@ -108,7 +108,7 @@ export function createCredentialLink(options: {
       if ("ok" in message && message.ok === false) {
         waiting.resolve(
           err({
-            code: "forbidden",
+            code: message.error.code,
             message: message.error.message,
             ...(message.error.operations === undefined
               ? {}

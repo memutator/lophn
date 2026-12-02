@@ -47,6 +47,10 @@ export type TabRecords = {
   onBound(
     listener: (event: { terminal: string; session: string }) => void,
   ): () => void;
+  /** 탭이 묶여 있던 기록을 놓았다(자리가 풀렸다). 끊는 함수를 돌려준다. */
+  onReleased(
+    listener: (event: { terminal: string; session: string }) => void,
+  ): () => void;
 };
 
 export function createTabRecords(deps: {
@@ -57,6 +61,9 @@ export function createTabRecords(deps: {
   const bound = new Map<string, { session: string; id: string }>();
   const expected = new Map<string, string>();
   const listeners = new Set<
+    (event: { terminal: string; session: string }) => void
+  >();
+  const releasedListeners = new Set<
     (event: { terminal: string; session: string }) => void
   >();
   // 탭마다 따로 가지 않고 한 줄로 한다: 두 탭이 같은 harness id를 같은 때 보아도 기록 둘이 생기지 않는다.
@@ -180,12 +187,22 @@ export function createTabRecords(deps: {
       expected.set(terminal, session);
     },
     release(terminal) {
+      const held = bound.get(terminal);
       bound.delete(terminal);
       expected.delete(terminal);
+      if (held !== undefined) {
+        for (const listener of [...releasedListeners]) {
+          listener({ terminal, session: held.session });
+        }
+      }
     },
     onBound(listener) {
       listeners.add(listener);
       return () => void listeners.delete(listener);
+    },
+    onReleased(listener) {
+      releasedListeners.add(listener);
+      return () => void releasedListeners.delete(listener);
     },
   };
 }

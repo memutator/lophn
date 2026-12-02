@@ -198,14 +198,15 @@ export class CredentialRegistry {
         )
           return invalid();
       }
-      // agent credential은 session 하나와 그 안에서 도는 turn 하나에 묶인다. actor가 그 session이다.
+      // agent credential은 session 하나에 묶인다. actor가 그 session이다. turn은 돌고 있을 때만 묶이고, 없으면 turn 밖이다.
+      // turn 중에만 쓰는 명령은 그 명령이 turn을 요구해 거절한다.
       if (kind === "agent") {
+        const turn = context.conditions.turn;
         if (
-          !context.conditions.turn ||
           !context.conditions.session ||
           context.conditions.session !== input.actor.slice("agent:".length) ||
           context.scope.targets.session !== context.conditions.session ||
-          context.scope.targets.turn !== context.conditions.turn
+          context.scope.targets.turn !== turn
         )
           return invalid();
       }

@@ -269,6 +269,7 @@ test("배포 명령은 묻지 않는 자격이 아니면 사람의 허락이 있
     let answer: "run" | "rejected" = "run";
     const handlers = new Map(
       createSkillDeployHandlers({
+        sessionTurn: () => null,
         deployments,
         ledgerPath: (ctx as { ledgerPath: string }).ledgerPath,
         sessionOf: (session) =>
@@ -695,6 +696,7 @@ test("배포 목록은 agent에게 자기에게 닿는 자리만 보이고 자�
     };
     const handlers = new Map(
       createSkillDeployHandlers({
+        sessionTurn: () => null,
         deployments,
         ledgerPath: (ctx as { ledgerPath: string }).ledgerPath,
         sessionOf: (session) => ok((sessions[session] ?? null) as never),
@@ -844,6 +846,7 @@ test("원격 컴퓨터 앱 skill을 --on으로 배포·캐시·조회하고 오�
     const remoteDeployments = createSkillDeployments(remoteCtx);
     const handlers = new Map(
       createSkillDeployHandlers({
+        sessionTurn: () => null,
         deployments: remoteDeployments,
         ledgerPath: (ctx as { ledgerPath: string }).ledgerPath,
         dataRoot: root,

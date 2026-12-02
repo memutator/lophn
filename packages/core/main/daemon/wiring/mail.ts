@@ -94,6 +94,7 @@ export const mailWiring: WiringFactory = () => {
         return done.ok ? ok(done.value.result) : done;
       };
       const deps: MailEntryDeps = {
+        sessionTurn: (session) => ctx.sessionActivity.turnOf(session),
         command,
         sql,
         projectName: (identity) => projectNameByIdentity(sql, identity),

@@ -74,6 +74,7 @@ import {
 } from "../../../../protocol/remote/mod.ts";
 import { rosterView } from "../../../../protocol/remote/roster.ts";
 import type { AuthenticatedContext } from "../../../../protocol/server/mod.ts";
+import { turnOfCredential } from "../../../server/identity/model.ts";
 import { permissionRulesSetting } from "../../../approvals/permission-rules/settings.ts";
 import type { SyncHeld } from "../../../apps/calls/service.ts";
 import { PACKAGE_PUBLISH_CONTEXT } from "../../../apps/control.ts";
@@ -2252,7 +2253,10 @@ export const folderWiring: WiringFactory = () => {
         const actor = parseActor(auth.actor);
         let caller;
         if (actor?.kind === "agent") {
-          const { session, turn } = auth.conditions;
+          const { session } = auth.conditions;
+          const turn = turnOfCredential(auth.conditions, (s) =>
+            ctx.sessionActivity.turnOf(s),
+          );
           if (session === undefined || turn === undefined || !tool_call) {
             return err({
               code: "invalid_input",

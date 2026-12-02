@@ -1,6 +1,7 @@
 // `project_commands/*` route handler 모음.
 // 검증, 사람/agent 권한·승인 게이트(`tool_gate/check`), 원격 기기 터미널 입력 허락,
 // ledger 쓰기 위임과 `ProjectCommandsChanged` 발행을 맡는다.
+import { turnOfCredential } from "../../server/identity/model.ts";
 import { err, ok, type Result } from "../../../base/mod.ts";
 import type {
   ToolGateInput,
@@ -47,6 +48,8 @@ export type AskPersonGate = (
 ) => Promise<Result<ToolGateResult>>;
 
 export type ProjectCommandHandlersDeps = {
+  // 자격에 turn이 없는 harness가 부른 승인 gate가 쓴다: 그 session이 지금 도는 turn이다.
+  sessionTurn(session: string): string | null;
   load(project: string): Result<{
     commands: ProjectCommand[];
     settings: ProjectCommandSettings;
@@ -159,7 +162,7 @@ export function createProjectCommandHandlers(deps: ProjectCommandHandlersDeps) {
     toolCall: string | undefined,
   ): Promise<Result<void>> {
     const session = who.conditions.session;
-    const turn = who.conditions.turn;
+    const turn = turnOfCredential(who.conditions, deps.sessionTurn);
     if (session === undefined) {
       return forbidden("agent session is missing");
     }
@@ -242,7 +245,7 @@ export function createProjectCommandHandlers(deps: ProjectCommandHandlersDeps) {
   ): Promise<Result<void>> {
     if (!settings.approve_agent_writes) return ok(undefined);
     const session = who.conditions.session;
-    const turn = who.conditions.turn;
+    const turn = turnOfCredential(who.conditions, deps.sessionTurn);
     if (
       deps.askPerson === undefined ||
       toolCall === undefined ||

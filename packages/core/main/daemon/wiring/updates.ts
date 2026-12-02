@@ -392,6 +392,8 @@ export async function refreshWorkspaceUpdateNotice(
 }
 
 export type UpdateDecideDeps = {
+  // 그 session이 지금 도는 turn이다(자격에 turn이 없다).
+  sessionTurn(session: string): string | null;
   openSql(): Result<{ sql: Query; close(): void }>;
   dataRoot: string;
   skillsRoot?: string;
@@ -428,9 +430,6 @@ export function updateDecideHandler(deps: UpdateDecideDeps) {
         code: "forbidden",
         message: "only user or Home agent decides workspace updates",
       });
-    }
-    if (actor.kind === "agent" && ctx.conditions.turn === undefined) {
-      return err({ code: "forbidden", message: "only an agent turn decides" });
     }
 
     const opened = deps.openSql();
@@ -661,7 +660,9 @@ export function updateDecideHandler(deps: UpdateDecideDeps) {
       input: {
         session: actor.kind === "agent" ? (actor.id as Id<"ses">) : null,
         turn:
-          actor.kind === "agent" ? (ctx.conditions.turn as Id<"trn">) : null,
+          actor.kind === "agent"
+            ? ((deps.sessionTurn(actor.id) ?? null) as Id<"trn"> | null)
+            : null,
         operations,
       },
       idempotency_key: deps.ids.newId("sdr"),
@@ -730,6 +731,7 @@ export const updatesWiring: WiringFactory = () => ({
     const statusRouteKey = `${workspaceUpdateStatus.resource}/${workspaceUpdateStatus.method}`;
 
     const decide = updateDecideHandler({
+      sessionTurn: (session) => ctx.sessionActivity.turnOf(session),
       openSql: () => openConnection(ctx.ledgerPath),
       dataRoot: ctx.root.path,
       writer: () => ctx.writer,

@@ -270,7 +270,8 @@ export const projectApi = {
       }),
     ),
     reads: ["projects"],
-    actors: ["user"],
+    // 읽기만 한다. 폴더 경로로 프로젝트를 찾는 것이고 agent는 project.list·get으로 같은 자료를 이미 읽는다. `lophn command`가 이걸 부른다.
+    actors: ["user", "agent"],
     errors: readErrors,
   }),
 } as const;

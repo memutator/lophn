@@ -1,0 +1,36 @@
+id: harness-agent-authority
+version: 0.23.279
+platform_note: none
+title: "harness 권한은 route 선언에서 온다: 자격은 자리의 session에만 묶이고 turn은 명령이 core 상태에서 읽는다"
+modules: [packages/protocol, packages/cli, packages/core/agent-workspaces, packages/core/server, packages/core/lophn-agent, packages/core/main, packages/core/terminal-agents, packages/core/router, packages/core/apps, packages/core/storage, packages/core/config, packages/core/projects, packages/core/remote, packages/core/agent-sessions]
+change: |
+  전: harness 자격은 turn이 도는 동안만 나왔고, 범위와 상한은 harness 전용 허락 목록(`harnessOperations`, `HARNESS_ONLY_COMMANDS`)이 따로 정했다. 명령이 harness에서 되는지가 명령 표와 두 목록에 나뉘어 어긋날 수 있었다(hotfix 0.23.277이 `ListMemory`를 메운 것이 그 예). turn 밖의 harness `lophn` 호출은 사람 권한으로 떨어졌다.
+  후:
+  - 범위와 상한은 route 선언(`actors`에 agent가 있는 route)에서 온다. `harnessOperations`와 `HARNESS_ONLY_COMMANDS`를 지웠다. 명령 표에서 harness가 보는 명령은 `commandsForCaller`이고, `harnessOnly`로 표시한 명령(`ask question`, agent memory 명령)은 native lophn tool 목록에 없다. lophn agent 상한(`agentRuntimePolicies`)은 core route 목록과 명령 표의 route를 함께 받는다.
+  - 정체성은 자리가 가리키는 session이다. 탭은 기록(`recordOf`), `ses_`는 그 session이다. harness 자격은 session에만 묶인다(조건 `session`·`process`·workspace, turn 조건과 turn 대상 없음). session이 끝나거나(archive·forget·end) 탭이 기록을 놓으면 끝난다. turn이 끝나도 남는다. session별로 한 자격을 쓰는 동안 그대로 준다.
+  - harness session의 자리(background, GUI 탭 팀원, TUI 탭)는 turn과 무관하게 그 session의 agent다. 사람이 TUI 탭 shell에서 친 `lophn`도 그 session의 agent로 간다(받아들인 귀결, coding-agent.md 23).
+  - turn이 필요한 명령(`result`, `ask question`, 메모리 쓰기, `spawn`·`message`·`resume`·`ask answer`, 업데이트·SDK 결정)은 자격에서 turn을 읽지 않는다. core 상태에서 session의 지금 turn을 읽는다(`turnOfCredential`: native 자격의 turn이 있으면 그것, 없으면 활동(`sessionActivity.turnOf`)). 없으면 각 명령이 자기 오류로 닫는다. ledger 명령(router의 unattended, `result`)은 ledger의 running turn 행으로 읽는다.
+  - 승인 gate(project 명령, worktree 제거, settings, folder held 적용, workflow tool gate, host queue, skill deploy, mail entry, input request, updates)도 같은 방식으로 turn을 찾는다. 없으면 forbidden으로 닫힌다(`askWait`는 conflict).
+  - `runningTurn`과 그 `conflict` 거절을 지웠다. turn 없는 agent 자격(harness)은 ledger의 turn 승인 gate(`turnAdmission`)를 건너뛴다. 판정할 turn이 없고, 없다는 이유로 거절하면 harness의 모든 명령이 막힌다. native 자격은 그대로 판정한다.
+  - TurnStarted·TurnEnded는 활동(`sessionActivity`)의 turn만 바꾼다(turn 중 표시, 활동 표시, turn이 필요한 명령과 gate가 읽는 현재 turn). 자리 식별과 자격에 쓰지 않으며 자격을 끝내지 않는다.
+  - 사람만 부르는 route(`WorktreesAdopt`, `lophn worktree adopt`)는 agent 선언이 없어 harness scope에 없고 `forbidden`이다. `worktree adopt`는 native lophn tool 목록에서도 뺐다(사람 CLI는 전체 명령 표로 그대로 부른다).
+  - route `project.resolve`를 agent에 열었다(경로로 프로젝트를 찾는 읽기. `lophn command`가 부른다).
+  - 자리를 풀지 못하거나 자격 발급이 실패하면 CLI가 사람으로 내려가지 않고 code와 무엇이 실패했는지를 담은 오류를 낸다.
+  - test: 실제 wiring 조립에서 harness 상한이 명령 표와 맞고 사람만 부르는 route는 scope에 없다. turn 없는 자격은 session 조건만 가진다. turn 밖의 harness가 agent 명령을 부를 수 있다. 승인 gate는 core 상태의 turn으로 판정하고 turn이 없으면 닫힌다. turn 조건 자격과 turn 끝의 폐기 test는 지웠다.
+why: 자격을 turn에 묶으면 turn 사이의 harness `lophn`이 사람 권한으로 떨어지는 구멍이 생기고, turn마다 자격을 내고 거두는 모양이 identity를 turn 상태에 기댄다. 조사한 제품 가운데 turn마다 자격을 내는 곳은 없다. 정체성은 자리가 가리키는 session 하나로 하고, turn은 명령이 요구할 때 core 상태에서 읽는다. 권한의 출처를 route 선언 하나로 모아 명령을 더해도 권한 목록을 고칠 일이 없게 한다.
+decisions:
+  - text: "harness 권한은 route 선언(`actors`)에서 온다. 허락 목록(`harnessOperations`)은 두지 않는다. 버린 길: harness 전용 목록을 발급과 상한에 같이 쓰기(목록이 둘 남아 어긋날 수 있다), workspace kind별 route 허락 목록(두 목록이 어긋난다)."
+    by: person
+  - text: "harness 정체성은 자리가 가리키는 session이다. harness 자격에는 turn을 싣지 않는다. 버린 길 1: turn마다 발급하는 turn 조건 자격(turn 사이에 사람 권한이 돌아가거나 conflict가 쌓인다). 버린 길 2: TUI 탭을 turn이 도는 동안만 agent로 두기(같은 표지 아래 사람의 shell을 turn 상태가 가르지 못한다). 받아들인 귀결: 사람이 TUI 탭 shell에서 친 `lophn`은 그 session의 agent 권한을 쓴다. (2026-12-02)"
+    by: person
+  - text: "turn이 필요한 명령과 승인 gate는 자격의 turn을 대조하지 않고 core 상태의 현재 turn을 읽는다. 없으면 명령의 오류로 닫는다(승인 gate는 forbidden). 버린 길: 명령마다 자격의 turn과 맞추는 gate(`runningTurn`과 conflict)."
+    by: person
+  - text: "turn 없는 agent 자격(harness)은 ledger의 turn 승인 gate를 건너뛴다. 판정할 turn이 없고, 없다는 이유로 거절하면 harness의 명령이 전부 막힌다. native 자격은 그대로 판정한다. 버린 길: turn 없는 agent를 forbidden으로 두기."
+    by: agent
+  - text: "`project.resolve`는 agent에 연다. 버린 길: 명령마다 agent 허락을 손으로 두기(읽기이고 project.list·get이 같은 자료를 이미 준다)."
+    by: person
+  - text: "`WorktreesAdopt`는 사람만 부른다. 버린 길: agent에 열기(agent가 사람이 고르지 않은 폴더를 worktree로 들여 그 폴더에서 일한다)."
+    by: agent
+follow_up: |
+  - `WorktreesAdopt`를 harness에 열지는 사람이 정한다(지금은 forbidden).
+  - 사람이 TUI 탭 shell에서 친 `lophn`은 그 session의 agent 권한으로 돈다(받아들인 귀결). 표지를 지우면 사람 자격을 얻는 것은 그대로다(막지 않는다: coding-agent.md 23).

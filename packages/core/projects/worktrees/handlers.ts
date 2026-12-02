@@ -1,6 +1,7 @@
 // `worktrees/*` route handler 모음.
 // 사람·agent 권한 경계(정한 것 12), agent 제거 승인 카드(`worktree_remove` GateCall),
 // 원격 기기 터미널 입력 허락(기술 결정 8), 설정 쓰기(사람 전용)와 `.worktreeinclude` 감지를 맡는다.
+import { turnOfCredential } from "../../server/identity/model.ts";
 import { err, ok, type Result } from "../../../base/mod.ts";
 import type {
   ToolGateInput,
@@ -32,6 +33,8 @@ export type AskPersonGate = (
 ) => Promise<Result<ToolGateResult>>;
 
 export type WorktreeHandlersDeps = {
+  // 자격에 turn이 없는 harness가 부른 승인 gate가 쓴다: 그 session이 지금 도는 turn이다.
+  sessionTurn(session: string): string | null;
   service: WorktreeService;
   homeDir?: string | null;
   projectFolders(project: string): Result<readonly string[]>;
@@ -263,7 +266,7 @@ export function createWorktreeHandlers(deps: WorktreeHandlersDeps) {
       if (!preflight.ok) return preflight;
       const pf = preflight.value;
       const session = who.conditions.session;
-      const turn = who.conditions.turn;
+      const turn = turnOfCredential(who.conditions, deps.sessionTurn);
       if (
         deps.askPerson === undefined ||
         parsed.data.tool_call === undefined ||

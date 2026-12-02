@@ -68,18 +68,22 @@ const AGENT_RUNTIME_PROCESS = "agent-runtime";
 // 감독이 포기한 뒤 한 번만 다시 띄우기까지 기다리는 시간이다.
 const GIVE_UP_RETRY_MS = 60_000;
 
-type RouteLike = { name: string; kind: string };
+type RouteLike = { name: string; kind: string; actors: readonly string[] };
 
-// 제품 registry의 발급 상한. machine은 command 정책에만 닿으므로 runtime의 machine route는 모두
-// command 정책으로 올리고, agent는 tool이 부르는 route를 route의 종류 그대로 올린다.
-// external_mcp_call은 route 이름이 없는 소유 contract라 command 정책으로 둔다. `agentOperations`는 모든 workspace 종류의 상한 합집합이라
-// 상한과 발급 policy가 어긋나지 않는다.
+// 제품 registry의 발급 상한. machine은 runtime이 부르는 machine route만 닿는다. agent는 route 선언(`actors`에 agent가 있는 route)과
+// lophn agent의 workspace 상한(`agentOperations`)과 runtime 계약 이름의 합집합이다. harness의 scope는 명령 표의 route 선언에서 나오므로
+// 같은 선언이 상한에 있다(따로 적은 목록과 어긋날 수 없다).
 export function agentRuntimePolicies(
   routes: readonly RouteLike[],
   agentOperations: readonly string[],
 ): OperationPolicy[] {
+  const declared = routes
+    .filter((route) => route.actors.includes("agent"))
+    .map((route) => route.name);
+  const agent = [
+    ...new Set([...declared, ...EXTERNAL_TOOL_OPERATIONS, ...agentOperations]),
+  ];
   const kinds = new Map(routes.map((route) => [route.name, route.kind]));
-  const agent = [...new Set([...EXTERNAL_TOOL_OPERATIONS, ...agentOperations])];
   return [
     ...RUNTIME_MACHINE_OPERATIONS.map(
       (name): OperationPolicy => ({

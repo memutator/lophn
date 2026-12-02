@@ -7,6 +7,7 @@ export {
   intersectScope,
   operationCeiling,
   type OperationPolicy,
+  turnOfCredential,
   scopeWithin,
   TARGET_AUTHORIZATION_UNAVAILABLE,
 } from "./model.ts";

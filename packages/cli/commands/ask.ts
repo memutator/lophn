@@ -94,7 +94,7 @@ const secret = defineCommand({
 });
 
 // native `ask`와 같은 질문 묶음과 같은 기다림이다. 사람이 연 session이면 사람에게, 팀 자식이면 부모에게 가고(부모는 `ask answer`로 답한다),
-// 사람 없는 turn이면 묻지 않는다. harness 자격만 받는다: lophn agent는 `workspaces`가 비어 이 명령을 보지 못하고 native `ask`를 쓴다.
+// 사람 없는 turn이면 묻지 않는다. harness만 부른다(`harnessOnly`): lophn agent는 native `ask`를 쓴다.
 const question = defineCommand({
   name: "ask.question",
   summary: "Ask the person, or your parent, a question and wait for the answer",
@@ -104,7 +104,8 @@ const question = defineCommand({
   input: askInputSchema,
   effect: "read",
   routes: [askWait],
-  workspaces: [],
+  workspaces: WORKSPACE_KINDS,
+  harnessOnly: true,
   run: async (input, ctx) => {
     const result = await ctx.core.read(askWait, {
       questions: input.questions,

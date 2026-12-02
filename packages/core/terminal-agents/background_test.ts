@@ -84,6 +84,7 @@ function setup(options?: {
   };
 
   const members: HarnessMembers = {
+    endSession: () => {},
     onQueueCount: () => () => {},
     link: async (session, cli) => {
       boundSessions.push({ session, cli });
@@ -99,7 +100,7 @@ function setup(options?: {
     },
     running: (session, turn) => void running.set(session, turn),
     personTurn: () => id("trn", ++turnSeq),
-    agent: async () => ok(null),
+    agent: async () => ok("tok_background"),
     record: async (session, turn, part) => {
       recorded.push({ session, turn, part });
       return ok(undefined);

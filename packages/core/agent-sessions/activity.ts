@@ -20,8 +20,8 @@ export type SessionActivities = {
     source: ActivitySource,
     activity: SessionActivity | null,
   ): void;
-  // 이 session이 지금 답하는 lophn turn. 자리 식별(harness가 부른 `lophn`이 agent인지)이 읽는다. 사람이 친 turn처럼 ledger turn 행이
-  // 없는 turn도 든다.
+  // 이 session이 지금 답하는 lophn turn. turn이 필요한 명령과 승인 gate가 자격에 turn이 없을 때 읽는다(자리 식별은 읽지 않는다).
+  // 사람이 친 turn처럼 ledger turn 행이 없는 turn도 든다.
   turn(session: string, turn: string | null): void;
   // 그 turn이 끝났다. 어느 session의 것이든 지운다.
   endTurn(turn: string): void;

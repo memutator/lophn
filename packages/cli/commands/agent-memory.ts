@@ -6,6 +6,7 @@
 import { z } from "zod";
 import { err, ok, type Result } from "../../base/mod.ts";
 import { idSchema } from "../../protocol/base/ids.ts";
+import { WORKSPACE_KINDS } from "../../protocol/lophn-agent/workspaces.ts";
 import {
   type MemoryScope,
   memoryAdd,
@@ -72,7 +73,8 @@ export const agentMemory = defineCommand({
   }),
   effect: "read",
   routes: [memoryList],
-  workspaces: [],
+  workspaces: WORKSPACE_KINDS,
+  harnessOnly: true,
   run: async (input, ctx) => {
     const scope = scopeOf(input, ctx);
     if (!scope.ok) return scope;
@@ -98,7 +100,7 @@ const written = (what: string, value: { bytes: number; limit: number }) =>
 
 const noteText = z.string().min(1).describe("The note text");
 
-// 쓰기는 harness 자격만 받는다(`workspaces`가 비어 lophn agent의 `lophn` tool에는 없다).
+// harness만 부른다(`harnessOnly`): lophn agent는 native memory tool을 쓴다.
 const add = defineCommand({
   name: "agent.memory.add",
   summary: "Add a memory note",
@@ -108,7 +110,8 @@ const add = defineCommand({
   positional: ["text"],
   effect: "write",
   routes: [memoryAdd],
-  workspaces: [],
+  workspaces: WORKSPACE_KINDS,
+  harnessOnly: true,
   run: async (input, ctx) => {
     const done = await ctx.core.command(
       memoryAdd,
@@ -136,7 +139,8 @@ const update = defineCommand({
   positional: ["entry", "text"],
   effect: "write",
   routes: [memoryUpdate],
-  workspaces: [],
+  workspaces: WORKSPACE_KINDS,
+  harnessOnly: true,
   run: async (input, ctx) => {
     const done = await ctx.core.command(
       memoryUpdate,
@@ -164,7 +168,8 @@ const remove = defineCommand({
   positional: ["entry"],
   effect: "write",
   routes: [memoryRemove],
-  workspaces: [],
+  workspaces: WORKSPACE_KINDS,
+  harnessOnly: true,
   run: async (input, ctx) => {
     const done = await ctx.core.command(
       memoryRemove,

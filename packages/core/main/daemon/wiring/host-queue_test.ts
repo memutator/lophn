@@ -138,6 +138,7 @@ function setup(
     ids: createIdSource({ clock, random: seededRandom(1) }),
   });
   const handlers = createTabHandlers({
+    sessionTurn: () => null,
     queue,
     sessionRow: (session) =>
       rows[session] === undefined
@@ -1275,6 +1276,7 @@ test("workflow_origin이 있는 session의 coding 탭 열기는 실행 project�
     link.visible([{ kind: "project", id: wfProject as Id<"prj"> }]);
     const terminalProjects: string[] = [];
     const handlers = createTabHandlers({
+      sessionTurn: () => null,
       queue,
       sessionRow: (session) =>
         session === id("ses", 30)
@@ -1416,6 +1418,7 @@ test("hostQueueWiring은 reported_closed에서 agentOpened 터미널만 close하
     ids: createIdSource({ clock, random: seededRandom(3) }),
   });
   const handlers = createTabHandlers({
+    sessionTurn: () => null,
     queue: q2,
     sessionRow: (session) =>
       rows[session] === undefined

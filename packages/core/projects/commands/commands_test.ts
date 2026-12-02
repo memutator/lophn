@@ -422,6 +422,7 @@ test("handlers enforce agent settings lock, write approval, secret masking, and 
     });
 
     const handlers = createProjectCommandHandlers({
+      sessionTurn: () => null,
       load: () => ok({ commands, settings }),
       save: async (_project, update) => {
         if (update.commands !== undefined) commands = update.commands;
@@ -570,6 +571,55 @@ test("handlers enforce agent settings lock, write approval, secret masking, and 
     assert.ok(userSetSettings.ok);
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a harness caller outside a turn is asked in the session's current turn from core state, and is refused when there is none", async () => {
+  const harnessCtx: AuthenticatedContext = {
+    ...agentCtx,
+    conditions: { session: SES },
+  };
+  for (const current of [TRN, null]) {
+    const gateCalls: ToolGateInput[] = [];
+    const commands: ProjectCommand[] = [];
+    const handlers = createProjectCommandHandlers({
+      sessionTurn: (session) => {
+        assert.equal(session, SES);
+        return current;
+      },
+      load: () =>
+        ok({
+          commands,
+          settings: {
+            ...DEFAULT_PROJECT_COMMAND_SETTINGS,
+            approve_agent_writes: true,
+          },
+        }),
+      save: async () => ok(undefined),
+      folders: async () => ok([]),
+      detectFs: { readText: async () => null, exists: async () => false },
+      runtime: {} as never,
+      isDevice: () => false,
+      granted: () => false,
+      sessionAgent: async () => ok(AGT),
+      askPerson: async (_who, input) => {
+        gateCalls.push(input);
+        return ok({ kind: "run" as const });
+      },
+      onDefinitionsChanged() {},
+    });
+    const added = await handlers.add(harnessCtx, {
+      project: PRJ,
+      tool_call: TCL,
+      command: { name: "Build", command: "npm run build", kind: "action" },
+    });
+    if (current === TRN) {
+      assert.ok(added.ok);
+      assert.equal(gateCalls[0]!.turn, TRN);
+    } else {
+      assert.equal(added.ok, false);
+      assert.equal(gateCalls.length, 0);
+    }
   }
 });
 

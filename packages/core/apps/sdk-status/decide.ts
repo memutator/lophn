@@ -100,6 +100,8 @@ export function handoffBody(
 
 export type SdkDecideDeps = SdkStatusDeps & {
   writer(): Writer;
+  // 그 session이 지금 도는 turn이다(자격에 turn이 없다).
+  sessionTurn(session: string): string | null;
   ids: IdSource;
 };
 
@@ -117,7 +119,7 @@ export function sdkDecideHandler(deps: SdkDecideDeps) {
     }
     const input = parsed.data;
     const actor = parseActor(ctx.actor);
-    if (actor?.kind !== "agent" || ctx.conditions.turn === undefined) {
+    if (actor?.kind !== "agent") {
       return err({ code: "forbidden", message: "only an agent turn decides" });
     }
     const found = await readSdkStatus(deps, { app: input.app });
@@ -173,7 +175,7 @@ export function sdkDecideHandler(deps: SdkDecideDeps) {
       input: {
         app: input.app,
         session: actor.id,
-        turn: ctx.conditions.turn,
+        turn: deps.sessionTurn(actor.id),
         decision: input.decision,
         through,
         features,

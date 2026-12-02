@@ -1,3 +1,4 @@
+import { turnOfCredential } from "../../../server/identity/model.ts";
 import { createIdSource, err, ok, type Result } from "../../../../base/mod.ts";
 import { appGet } from "../../../../protocol/apps/apps.ts";
 import { appGrantsList } from "../../../../protocol/apps/grants.ts";
@@ -249,7 +250,10 @@ export const inputRequestWiring: WiringFactory = () => {
           return err({ code: "forbidden", message: "only an agent session" });
         }
         const input = inputRequestAsk.input.parse(body);
-        const turn = who.conditions.turn ?? "";
+        const turn =
+          turnOfCredential(who.conditions, (s) =>
+            ctx.sessionActivity.turnOf(s),
+          ) ?? "";
         if (turn !== "") {
           const unattended = unattendedOf(await modeOf(turn));
           if (!unattended.ok) return unattended;

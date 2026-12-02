@@ -8,6 +8,7 @@ import type {
   CommandRoute,
   MemoryRoute,
   ReadRoute,
+  Route,
   UploadRoute,
 } from "../../protocol/base/route.ts";
 import type {
@@ -105,10 +106,12 @@ export type CommandDoc = {
 export type Command = CommandDoc & {
   // 입력에 custom type이 있으면 agent runtime에 전달할 JSON Schema다.
   inputSchema?: Record<string, unknown>;
-  // 이 명령이 core에 부르는 route다. lophn agent credential의 operation 상한이 여기서 정해진다.
-  routes: readonly { name: string }[];
-  // 이 명령을 부를 수 있는 lophn agent의 workspace 종류다. 비면 binary만 부른다.
+  // 이 명령이 core에 부르는 route다. agent가 부를 수 있는지는 route의 `actors`가 정한다(harness 권한도 같다).
+  routes: readonly Route[];
+  // 이 명령을 부를 수 있는 agent의 workspace 종류다(lophn agent의 `lophn` tool과 harness의 shell 둘 다). 비면 binary만 부른다.
   workspaces: readonly WorkspaceKind[];
+  // lophn agent의 native tool이 같은 일을 하는 명령이다. `lophn` tool 목록에는 싣지 않고 harness의 shell에서만 부른다.
+  harnessOnly?: true;
   // `--on`을 다른 기계의 `machines/call`로 보내지 않고 이 컴퓨터 core의 route 입력 `on`으로 넘긴다.
   localOn?: true;
   run(

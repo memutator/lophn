@@ -15,7 +15,7 @@ import type { BusEvent } from "../../../../protocol/events/bus.ts";
 import { a2aAskAnswer as callReply } from "../../../../protocol/lophn-agent/a2a.ts";
 import type { AuthenticatedContext } from "../../../../protocol/server/mod.ts";
 import { createSessionActivities } from "../../../agent-sessions/activity.ts";
-import { harnessOperations } from "../../../agent-workspaces/credentials.ts";
+import { harnessRoutes } from "../../../agent-workspaces/credentials.ts";
 import type { HarnessHold } from "../../../host-queue/mod.ts";
 import { agentSessionSchemaSteps } from "../../../lophn-agent/session/agent-session-schema.ts";
 import { HARNESS_QUEUE_PUT_TOPIC } from "../../../lophn-agent/session/mod.ts";
@@ -70,10 +70,7 @@ async function setup() {
     random: cryptoRandom,
     clock,
     operations: [
-      ...new Set([
-        ...harnessOperations("home"),
-        ...harnessOperations("project"),
-      ]),
+      ...new Set([...harnessRoutes("home"), ...harnessRoutes("project")]),
     ].map((name) => ({
       name,
       actors: name === callReply.name ? callReply.actors : ["agent" as const],
@@ -254,32 +251,33 @@ test("background session next/start works, and hold.open conflicts and kicks evi
   }
 });
 
-test("a member in a turn gets an agent credential scoped to that session and its project, and a member out of a turn gets none", async () => {
+test("a member's agent credential is the session's, carries no turn, and ends with the session", async () => {
   const kit = await setup();
   try {
-    // turn 중이 아니면 자리에서 온 호출은 사람이다.
-    const idle = await kit.members.agent(PROJECT_MEMBER);
-    assert.ok(idle.ok && idle.value === null);
-    const turn = kit.members.personTurn(PROJECT_MEMBER);
     const issued = await kit.members.agent(PROJECT_MEMBER);
-    assert.ok(issued.ok && issued.value !== null);
+    assert.ok(issued.ok);
     const context = await kit.registry.authenticate(issued.value);
     assert.ok(context.ok);
     assert.equal(context.value.actor, `agent:${PROJECT_MEMBER}`);
     assert.equal(context.value.conditions.session, PROJECT_MEMBER);
     assert.equal(context.value.conditions.project, PROJECT);
-    assert.equal(context.value.conditions.turn, turn);
+    assert.equal(context.value.conditions.turn, undefined);
+    // 자격은 session 것이라 다른 session의 target은 거절된다.
+    const turn = kit.members.personTurn(PROJECT_MEMBER);
     assert.ok(
       !kit.registry.authorize(context.value, callReply.name, {
         session: BACKGROUND,
         turn,
       }).ok,
     );
-    // turn이 끝나면 자격도 끝나고 다시 사람이다.
+    // turn이 끝나도 자격은 남고, 같은 session이면 같은 자격을 준다.
     kit.members.end(turn);
+    assert.ok((await kit.registry.authenticate(issued.value)).ok);
+    const again = await kit.members.agent(PROJECT_MEMBER);
+    assert.ok(again.ok && again.value === issued.value);
+    // session이 끝나면 그 자격은 끝난다.
+    kit.members.endSession(PROJECT_MEMBER);
     assert.equal((await kit.registry.authenticate(issued.value)).ok, false);
-    const after = await kit.members.agent(PROJECT_MEMBER);
-    assert.ok(after.ok && after.value === null);
   } finally {
     kit.cleanup();
   }

@@ -105,6 +105,7 @@ function askWith(
   const asked: boolean[] = [];
   const calls: { session: string; turn: string; tool_call: string }[] = [];
   const handler = askWaitHandler({
+    sessionTurn: () => null,
     ask: (call, _questions, toParent) => {
       calls.push(call);
       asked.push(toParent);

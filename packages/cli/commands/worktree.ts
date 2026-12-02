@@ -271,7 +271,8 @@ const adopt = defineCommand({
   positional: ["path"],
   effect: "write",
   routes: [worktreesAdopt, projectApi.list, projectApi.resolve],
-  workspaces: ["project"],
+  // `worktreesAdopt`는 사람만 부른다(route가 user뿐). agent의 명령 표에는 싣지 않는다.
+  workspaces: [],
   run: async (input, ctx) => {
     const project = await resolveProjectId(input.project, ctx);
     if (!project.ok) return project;

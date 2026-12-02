@@ -14,7 +14,7 @@ flows:
       - packages/cli/connection/client/place.ts
     steps:
       - "LOPHN_AGENT_SHELL=1이면(lophn agent의 shell.run·ACP terminal 안) 붙지도 띄우지도 않고 forbidden으로 끝낸다. 오류 글은 lophn tool을 쓰라고 알린다"
-      - "자리 표지(탭의 LOPHN_TERMINAL=trm_, 없으면 background 실행의 LOPHN_SESSION_ID=ses_)가 있으면 control connect에 place로 싣는다. 그 자리가 turn 중인 harness면 core가 user 자격과 함께 agent 자격을 주고, CLI는 agent 자격으로만 부른다. turn 중이 아니거나 자리가 없으면 user 자격이다(system:place-agent)"
+      - "자리 표지(탭의 LOPHN_TERMINAL=trm_, 없으면 background 실행의 LOPHN_SESSION_ID=ses_)가 있으면 control connect에 place로 싣는다. 그 자리가 harness session의 것이면 core가 user 자격과 함께 그 session의 agent 자격을 주고, CLI는 agent 자격으로만 부른다. 자리가 없거나 묶인 기록이 없으면 user 자격이다(system:place-agent)"
       - "LOPHN_DAEMON_URL이 있으면 loopback http 주소인지 보고, identify가 알린 api_url과 같은 core일 때만 control connect로 자격을 받는다. 띄우지 않는다"
       - "그 밖에는 system:core-ensure로 붙거나 띄운다. 판이 다른 core는 ensure가 한 번 갈아 띄운다. 받은 자격으로 core route를 HTTP로 부른다"
       - "data root(LOPHN_HOME, 없으면 $HOME/.lophn)를 못 구하면 control socket 자리도 못 구해 unavailable이다"
@@ -26,7 +26,7 @@ flows:
         when: "ensure가 붙거나 띄워 붙었다(system:core-ensure의 attached, spawned, replaced 가운데 하나)"
       - id: joined-agent
         observe: [response]
-        when: "자리가 turn 중인 harness라 connect가 agent 자격을 줬다. 그 자격으로만 부른다"
+        when: "자리가 harness session의 것이라 connect가 agent 자격을 줬다. 그 자격으로만 부른다"
       - id: joined-address
         observe: [response]
         when: "LOPHN_DAEMON_URL이 identify가 알린 core와 같다. 띄우지 않고 자격을 받는다"
@@ -83,7 +83,7 @@ flows:
       - packages/cli/connection/core.ts
       - packages/cli/connection/client/node.ts
     steps:
-      - "lophn agent shell(LOPHN_AGENT_SHELL=1) 안이면 core를 멈출 수 없어 forbidden으로 끝난다. 연결하지 않는다. 자리 표지가 있으면 control connect로 그 자리가 turn 중인 harness인지 먼저 묻고, 그렇면 forbidden이다"
+      - "lophn agent shell(LOPHN_AGENT_SHELL=1) 안이면 core를 멈출 수 없어 forbidden으로 끝난다. 연결하지 않는다. 자리 표지가 있으면 control connect로 그 자리가 harness session의 것인지 먼저 묻고, 그러면 forbidden이다"
       - "data root와 control socket 자리를 구한다. 못 구하면 unavailable이다"
       - "control stop 한 줄을 보낸다. 띄우지 않는다. core가 없어 socket이 답하지 않으면 unavailable이다"
       - "core가 ready이면 control-stop이 ok를 먼저 쓰고 barrier를 돌린 뒤 나간다. tray의 Stop lophn과 같은 control stop이다(architecture/platform.md)"
@@ -95,7 +95,7 @@ flows:
       - id: forbidden
         code: forbidden
         observe: [response]
-        when: "LOPHN_AGENT_SHELL=1이다(lophn agent의 shell), 또는 자리가 turn 중인 harness다(connect가 agent 자격을 줬다). core를 멈추지 않는다"
+        when: "LOPHN_AGENT_SHELL=1이다(lophn agent의 shell), 또는 자리가 harness session의 것이다(connect가 agent 자격을 줬다). core를 멈추지 않는다"
       - id: unavailable
         code: unavailable
         observe: [response]
@@ -246,7 +246,7 @@ flows:
         observe: ["response"]
       - id: needs-approval
         code: forbidden
-        when: "사람의 허락이 드는 설정(folder.destinations)을 agent가 바꾸려 했는데 사람이 거절했거나, unattended turn·팀 자식이라 막혔거나, 묻는 자리가 없거나(lophn agent turn 밖의 agent credential), 기다림이 끝났다. 아무것도 바뀌지 않는다"
+        when: "사람의 허락이 드는 설정(folder.destinations)을 agent가 바꾸려 했는데 사람이 거절했거나, unattended turn·팀 자식이라 막혔거나, 묻는 자리가 없거나(core가 찾은 현재 turn이 없는 agent 호출), 기다림이 끝났다. 아무것도 바뀌지 않는다"
         observe: ["response"]
       - id: invalid_input
         code: invalid_input

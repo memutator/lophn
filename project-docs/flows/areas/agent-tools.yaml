@@ -829,4 +829,4 @@ flows:
     refs: [P4]
     docs: [architecture/workspace-session.md]
     unclear:
-      - "harnessOperations와 agentConditions(같은 파일)는 harness credential 쪽이라 여기 넣지 않았다. 소유 area를 정해야 한다"
+      - "harnessRoutes와 agentConditions(agent-workspaces/credentials.ts)는 harness credential 쪽이라 여기 넣지 않았다. 소유 area를 정해야 한다"

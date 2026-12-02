@@ -84,6 +84,17 @@ export function operationCeiling(
     .map((policy) => policy.name);
 }
 
+// turn이 필요한 명령이 그 turn을 얻는 곳이다. lophn agent의 turn 자격은 turn을 싣고, harness 자격은 turn을 싣지 않아 그 session이 지금 도는
+// turn을 core 상태(`sessionTurn`)에서 읽는다. 도는 turn이 없으면 undefined다: 명령은 그 turn이 없을 때 낼 오류를 스스로 낸다.
+export function turnOfCredential(
+  conditions: { session?: string; turn?: string },
+  sessionTurn: (session: string) => string | null,
+): string | undefined {
+  if (conditions.turn !== undefined) return conditions.turn;
+  if (conditions.session === undefined) return undefined;
+  return sessionTurn(conditions.session) ?? undefined;
+}
+
 export function conditionsMatch(
   initial: CredentialConditions,
   current: CredentialConditions,

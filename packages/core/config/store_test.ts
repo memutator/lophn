@@ -327,7 +327,7 @@ test("항목 file은 그 항목만 쓰고 지우며, 거절하면 아무 file도
 
 test("agent는 사람만 바꾸는 설정을 바꾸지 못하고 같이 보낸 변경도 쓰이지 않는다", async () => {
   await withStore(async (store, file) => {
-    const update = settingsUpdateHandler(store);
+    const update = settingsUpdateHandler(store, undefined, () => null);
     const changes = [
       { key: "t.flag", action: "set", value: false },
       { key: "t.rules", action: "set", value: true },

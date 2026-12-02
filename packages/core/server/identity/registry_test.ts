@@ -52,18 +52,11 @@ test("an agent credential reaches only its own session and turn", async () => {
     false,
   );
 
-  // 다른 session의 이름으로 청하거나 turn을 빼면 발급되지 않는다.
+  // 다른 session의 이름으로 청하면 발급되지 않는다.
   assert.deepStrictEqual(
     (await issue(keys, SESSION, TURN, `agent:${id("ses", 2)}` as never)).ok,
     false,
   );
-  const withoutTurn = await keys.issue({
-    actor: `agent:${SESSION}`,
-    principal: `agent:${SESSION}`,
-    scope: { operations: ["file.read"], targets: { session: SESSION } },
-    conditions: { session: SESSION, process: "agent-runtime" },
-  });
-  assert.deepStrictEqual(withoutTurn.ok, false);
 
   assert.deepStrictEqual(keys.endBy("turn", TURN), 1);
   assert.deepStrictEqual(

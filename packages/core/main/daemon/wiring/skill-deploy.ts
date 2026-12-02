@@ -5,6 +5,7 @@
 // 규칙(누가 묻지 않고 하는가)을 건다. 표는 없다: skill 본문은 앱의 active release bundle이 봉한 사본이고 기록은 그것을 가리킨다.
 // 앱을 지우면 설정 둘은 설정 참조(`lophn-agent/extensions/objects.ts`)가, file 둘은 정리 `apps.skill-deployments`(`stripFiles`)가 거둔다.
 // 보관은 네 자리 모두 기록을 두고, 읽기(`entries`의 `archived`, `list`·`receivers`·`reaching`)가 보관한 앱을 빼서 아무에게도 닿지 않게 한다. 되살리면 다시 닿는다.
+import { turnOfCredential } from "../../../server/identity/model.ts";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { err, ok, type Result } from "../../../../base/mod.ts";
@@ -1206,6 +1207,8 @@ export function mayDeployWithoutAsking(
 }
 
 export type SkillDeployHandlerDeps = {
+  // 자격에 turn이 없는 harness가 부른 승인 gate가 쓴다: 그 session이 지금 도는 turn이다.
+  sessionTurn(session: string): string | null;
   deployments: SkillDeployments;
   // agent가 부른 session의 agent와 workspace다. 사람 자격에는 없다.
   sessionOf(session: string): Result<DeployWho | null>;
@@ -1543,10 +1546,11 @@ export function createSkillDeployHandlers(
         const session = actor?.kind === "agent" ? actor.id : undefined;
         const conditions = who.conditions;
         const toolCall = (raw as { tool_call?: string }).tool_call;
+        const turn = turnOfCredential(conditions, deps.sessionTurn);
         if (
           session === undefined ||
           conditions.session !== session ||
-          conditions.turn === undefined ||
+          turn === undefined ||
           toolCall === undefined
         ) {
           return err({ code: "forbidden", message: DENIED_HINT });
@@ -1554,7 +1558,7 @@ export function createSkillDeployHandlers(
         const onLabel = machineName === undefined ? "" : ` on ${machineName}`;
         const asked = await deps.askPerson(who, {
           session,
-          turn: conditions.turn,
+          turn,
           tool_call: toolCall,
           tool: "lophn",
           call: {

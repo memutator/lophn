@@ -329,7 +329,7 @@ flows:
       - "묶인 탭이 없는 팀원에게 입력이 오면(탭이 닫혔는데 queue에 남은 것 포함) core가 그 project에 터미널을 열어 `<cli> --gui --resume <CLI session>`(없으면 `--resume` 없이 새로)을 치고 그 터미널의 GUI가 서면 그 팀원으로 묶는다. session에 `workflow_origin`이 있으면 PTY는 실행 project에 두되 `tab_open`은 원 workflow의 workspace·workflow desk(`desk`)·묶음 key(`group: <instance>:<step>`)로 보낸다(원 workflow desk가 아직 없으면 shell이 만든다. PTY의 GUI 기동은 창이 그 workspace를 보는지와 무관하므로 `OPEN_WAIT_MS`가 창 대기에 걸리지 않는다). core가 연 터미널은 project마다 8개까지이고, 그 call을 받은 turn이 끝나고 queue가 비면 닫는다(spawn으로 연 자식과 사람이 쓴 탭은 둔다). 상한에 찼거나 열지 못하거나 60초 안에 GUI가 서지 않거나 GUI 전에 터미널이 끝나면 기다리던 call을 실패로 돌려준다. 늦은 터미널은 끝날 때까지 그 팀원의 것이라 둘째 탭을 열지 않는다. 기록이 TUI로 보이는 탭(GUI handle이 없다)에 묶여 있으면 그 기록의 입력은 전달되지도 둘째 탭을 열지도 않고 queue에 남고, 탭 runtime의 agent에 `waiting_messages`(기다리는 수)가 실린다. 탭이 GUI가 되어 handle이 서면 전달되고, 탭이 끝나면 남은 입력으로 탭을 다시 연다"
       - "탭을 여는 앞에 plugin hook(`session.opening`)을 묻는다. 막으면 탭을 열지 않고 기다리던 call을 실패로 돌려준다. 아니면 hook의 `env`(계정 env 아래)와 `args`(글자 규칙을 지난 것만)를 연 터미널에 싣는다. 입력을 꺼내 ledger turn을 연 뒤 `turn.starting`을 묻는다. 막으면 그 turn에 까닭을 남기고 failed로 닫고 call을 실패로 돌려준다. 아니면 붙일 글을 보내는 글 끝에 notice로 붙인다. 사람이 탭에서 친 글에는 묻지 않는다"
       - "사람이 탭에서 친 turn은 ledger turn 없이 turn id만 두고 그 기록이 turn 중이라고 알린다. 사람이 친 글은 ledger에 옮기지 않는다"
-      - "turn이 끝나면 turn 중 표시를 풀고 그 turn의 agent 자격을 끝낸다. 넣은 입력이 call이고 completed면 그 turn의 마지막 agent 글을 messages/record로 남기고 turns/finish로 닫는다. 답은 turn-result가 보낸다"
+      - "turn이 끝나도 harness 자격은 남는다(turn에 묶이지 않는다). turn 중 표시를 풀고, 넣은 입력이 call이고 completed면 그 turn의 마지막 agent 글을 messages/record로 남기고 turns/finish로 닫는다. 답은 turn-result가 보낸다"
       - "팀원 session은 화면의 session 목록·snapshot·event와 앱의 session 목록에 서지 않고 Agent 탭으로도 열리지 않는다(터미널 탭이 자리다). agent의 session list에는 탭의 상태와 제목으로 서고, 묶인 탭이 없으면 idle이다"
     outcomes:
       - id: delivered
@@ -340,7 +340,7 @@ flows:
         when: "call을 받은 turn이 completed로 끝나 그 마지막 글이 답으로 갔고 call이 done이다"
       - id: turn-running
         observe: [process:cli]
-        when: "묶인 탭의 turn마다(사람이 친 turn도) 그 기록이 turn 중이라 그 탭 자리에서 온 `lophn`은 그 기록의 agent다(place-agent). turn이 끝나면 자격이 끝나고 다시 사람이다. 다음 turn은 다른 자격이다"
+        when: "묶인 탭의 자리에서 온 `lophn`은 turn과 무관하게 그 기록의 session의 agent다(place-agent). 사람이 그 탭 shell에서 친 `lophn`도 같다(알려진 귀결). turn은 turn이 필요한 명령과 승인 gate가 core 상태에서 읽는다"
       - id: tab-opened
         observe: [request:shell-host, process:cli-gui]
         when: "묶인 탭이 없는 팀원에게 입력이 와 core가 그 project에 터미널을 열고 GUI로 띄웠다(project 상한 안이다)"
@@ -410,17 +410,17 @@ flows:
       - packages/cli/connection/client/place.ts
     steps:
       - "탭 shell(Home·project 모든 탭)과 GUI가 띄운 CLI의 env는 탭 표지 `LOPHN_TERMINAL=<trm_>`만 갖는다. core가 띄운 background harness는 `LOPHN_SESSION_ID=<ses_>`를 갖는다. 자격 file도 부모 process 가림도 없다. OS마다 같다(Windows 포함)"
-      - "CLI는 사람의 local 연결(control connect)로 붙고 자리 표지를 place로 싣는다. core는 탭이면 그 탭에 묶인 기록(`recordOf`), `ses_`면 그 기록을 얻어 그 기록이 지금 turn 중인지 본다"
-      - "turn 상태는 GUI handle(member·background가 turn이 열리고 닫힐 때), TUI hook의 TurnStarted·TurnEnded(GUI handle이 없는 탭. 기록이 turn 뒤에 묶이면 그때 열고, 다른 기록으로 바뀌면 옮긴다)가 알린다. 사람이 친 turn은 ledger turn 없이 turn id만 둔다. turn hook이 없거나 session id를 알리지 않는 harness(prime-agent, command-code)는 turn 상태를 알릴 수 없어 늘 사람이다"
-      - "turn 중이면 그 기록의 agent 자격(actor `agent:<ses_>`, 조건 session·turn, 범위 `harnessOperations`)을 새로 내어 connect 결과에 싣는다. CLI는 그 자격으로만 부른다. turn이 끝나면(TurnEnded, 탭·세션의 끝, 사람이 끊은 것) 그 turn의 자격이 끝난다"
-      - "turn 중이 아니거나 묶인 기록이 없거나 자리가 없으면 사람(user)으로 처리한다. 사람이 GUI 탭에서 `!`로 친 명령은 탭 표지를 뺀 env로 돌아 turn 중에도 사람이다(`!lophn …`)"
+      - "CLI는 사람의 local 연결(control connect)로 붙고 자리 표지를 place로 싣는다. core는 탭이면 그 탭에 묶인 기록(`recordOf`), `ses_`면 그 기록을 얻어 그 기록의 session을 얻는다"
+      - "turn 상태는 GUI handle(member·background가 turn이 열리고 닫힐 때), TUI hook의 TurnStarted·TurnEnded(GUI handle이 없는 탭. 기록이 turn 뒤에 묶이면 그때 열고, 다른 기록으로 바뀌면 옮긴다)가 알린다. 사람이 친 turn은 ledger turn 없이 turn id만 둔다. turn hook이 없거나 session id를 알리지 않는 harness(prime-agent, command-code)는 turn 상태를 알리지 못하면 turn이 필요한 명령과 gate가 그 turn을 찾지 못한다(자리 식별은 turn을 읽지 않는다)"
+      - "harness session의 자리면 그 session의 agent 자격(actor `agent:<ses_>`, 조건 session, turn 조건 없음, 범위는 명령 표의 route 가운데 agent가 허락된 것)을 그 session에 묶어 내고 connect 결과에 싣는다. 같은 session의 자격은 쓰일 때 그대로 준다. CLI는 그 자격으로만 부른다. 자격은 session이 끝나거나(archive·forget·end) 탭이 그 기록을 놓을 때 끝난다"
+      - "자리가 없거나 탭에 묶인 기록이 없으면 사람(user)으로 처리한다. 사람이 GUI 탭에서 `!`로 친 명령은 탭 표지를 뺀 env로 돌아 사람이다(`!lophn …`). 자리는 있는데 자격을 만들지 못하면 오류(code와 무엇이 실패했는지)로 닫고 사람으로 내려가지 않는다"
     outcomes:
       - id: agent
         observe: [process:cli, ledger:credentials]
-        when: "자리의 기록이 turn 중이라 connect가 그 turn의 agent 자격을 줬다. turn이 끝나면 그 자격이 끝난다"
+        when: "자리가 harness session의 것이라 connect가 그 session의 agent 자격을 줬다(background·GUI 탭 팀원·TUI 탭 모두, turn과 무관하다)"
       - id: person
         observe: [process:cli]
-        when: "자리가 없거나, 묶인 기록이 없거나, 기록이 turn 중이 아니다(사람이 탭 shell에서 직접 쳤다). user 자격으로 돈다"
+        when: "자리가 없거나 묶인 기록이 없다. user 자격으로 돈다"
     crosses_process: true
     risk: [secret]
     docs: [architecture/terminal-agent.md, architecture/harness-gui.md]

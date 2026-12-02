@@ -74,6 +74,7 @@ import {
 } from "../../../projects/commands/store.ts";
 import { projectFolderPaths } from "../../../projects/lookups.ts";
 import { callsAskOpen, callsAskWithdraw } from "../../../router/mod.ts";
+import { turnOfCredential } from "../../../server/identity/model.ts";
 import type { MemoryHandler } from "../../../server/mod.ts";
 import { openConnection } from "../../../storage/ledger/mod.ts";
 import { sessionFoldersOf } from "../workspace-folders-glue.ts";
@@ -106,7 +107,17 @@ const DROPPING_BUS: Bus = {
   subscribe: () => () => {},
 };
 
-// 호출한 agent의 credential이 묶인 session·turn과 입력이 같을 때만 받는다.
+// 호출한 agent의 credential이 묶인 session과 같을 때만 받는다. turn은 credential에 없어 그 session의 현재 turn으로 본다.
+function ownSession(who: AuthenticatedContext, session: string): Result<void> {
+  return who.actor === `agent:${session}` && who.conditions.session === session
+    ? ok(undefined)
+    : err({
+        code: "forbidden",
+        message: "the credential belongs to another session",
+      });
+}
+
+// tool gate는 native lophn runtime이 그 turn의 credential로만 부른다. turn까지 맞아야 받는다.
 function ownTurn(
   who: AuthenticatedContext,
   input: { session: string; turn: string },
@@ -260,18 +271,31 @@ export function askWaitHandler(deps: {
   sessionOf(session: string): Promise<Result<SessionInfo>>;
   modeOf(turn: string): Promise<Result<TurnMode>>;
   newToolCall(): string;
+  sessionTurn(session: string): string | null;
 }): MemoryHandler {
   return async (who, body) => {
     const input = askWait.input.parse(body);
     const session = input.session ?? who.conditions.session;
-    const turn = input.turn ?? who.conditions.turn;
-    if (session === undefined || turn === undefined) {
+    if (session === undefined) {
       return err({
         code: "forbidden",
-        message: "only an agent session turn waits for an answer",
+        message: "only an agent session waits for an answer",
       });
     }
-    const own = ownTurn(who, { session, turn });
+    const turn = turnOfCredential(who.conditions, deps.sessionTurn);
+    if (turn === undefined) {
+      return err({
+        code: "conflict",
+        message: "this session has no running turn to wait on",
+      });
+    }
+    if (input.turn !== undefined && input.turn !== turn) {
+      return err({
+        code: "forbidden",
+        message: "that turn is not the session's running turn",
+      });
+    }
+    const own = ownSession(who, session);
     if (!own.ok) return own;
     const found = await deps.sessionOf(session);
     if (!found.ok) return found;
@@ -767,6 +791,7 @@ export const approvalsWiring: WiringFactory = () => {
         sessionOf: sessionInfo,
         modeOf,
         newToolCall: () => ids.newId("tcl"),
+        sessionTurn: (session) => ctx.sessionActivity.turnOf(session),
       });
       const humanOnly = (who: AuthenticatedContext): Result<void> =>
         who.actor === "user"

@@ -39,12 +39,8 @@ export function admitAgentTurn(
   if (!ctx.actor.startsWith("agent:")) return ok(undefined);
   // turn 판정 자체를 적는 command는 gate 밖이다. 아니면 상태를 확인할 수 없다.
   if (disposition.skip === true) return ok(undefined);
-  if (ctx.turn === undefined) {
-    return err({
-      code: "forbidden",
-      message: "agent command에는 turn이 필요하다",
-    });
-  }
+  // turn이 없는 agent 자격은 harness다(lophn agent의 자격은 turn을 싣는다). harness는 turn을 자격에 묶지 않으므로 판정할 turn이 없다.
+  if (ctx.turn === undefined) return ok(undefined);
   const lookup = tx as Tx & {
     portLookup?: { present(key: object): boolean };
   };

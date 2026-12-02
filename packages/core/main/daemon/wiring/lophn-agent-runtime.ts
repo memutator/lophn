@@ -1,3 +1,4 @@
+import { COMMANDS } from "../../../../cli/commands/mod.ts";
 import { REMOVED_FROM_QUEUE_TEXT } from "../../../router/mod.ts";
 import { callCancel } from "../../../../protocol/lophn-agent/calls.ts";
 import { holdSessionInputs } from "../../../../protocol/lophn-agent/turns.ts";
@@ -256,10 +257,11 @@ export const lophnAgentRuntimeWiring: WiringFactory = () => {
         ],
       });
     },
-    // agent runtime(machine)과 turn의 agent 자격이 닿는 operation.
+    // agent runtime(machine)과 agent 자격(lophn agent의 turn, harness)이 닿는 operation. agent의 상한은 route 선언(core의 route와
+    // 명령 표가 든 route)과 lophn agent의 workspace 몫이다. 명령 표의 route는 core의 route 목록에 없는 reader route도 든다.
     operations: (ctx) =>
       agentRuntimePolicies(
-        ctx.allRoutes,
+        [...ctx.allRoutes, ...COMMANDS.flatMap((command) => command.routes)],
         WORKSPACE_KINDS.flatMap((kind) =>
           workspaceOperations(kind, agentTools({ file: FILE_HOOKS })),
         ),

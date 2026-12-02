@@ -14,7 +14,7 @@ lophn과 사람이 쓰는 coding agent(Claude Code, Codex, OpenCode, omp, Antigr
 - 목표
   - lophn 명령 표 하나를 lophn agent(native tool `lophn`), 사람 터미널, harness agent가 같이 쓴다.
   - 사람이 시키지 않으면 사람 home에 쓰지 않고 제품을 띄우지 않는다. 쓸 때는 우리 항목만 바꾸고 나머지는 byte 그대로 둔다.
-  - harness agent는 core의 session·turn·기록 모델에 그대로 들어가고, harness는 그 turn에만 쓰이는 자격으로 lophn을 부른다.
+  - harness agent는 core의 session·turn·기록 모델에 그대로 들어가고, harness는 자기 session의 agent 자격으로 lophn을 부른다. turn이 필요한 명령은 자격에 turn을 싣지 않고 그 session의 지금 turn을 core 상태에서 읽는다. 없으면 그 명령이 자기 오류로 답한다.
 - 비목표
   - lophn이 coding agent에게 일을 맡기는 층(coding session, coding token, MCP endpoint)은 두지 않는다. 필요해지면 새로 설계한다.
   - harness의 tool 실행을 lophn Gate나 rewind에 넣지 않는다. harness의 일이다.
@@ -67,7 +67,7 @@ Router ─ session.transport = harness ─▶ harness queue(core 메모리, run-
       ─ 상주 adapter(terminal = null, resume/forkFrom/launch) ─ ACP send
       ─ message_recorded·tool_ended ─▶ RecordMessage(text, harness_tool) + MessageRecorded
       ─ approval_opened·question_asked ─▶ 자동 거절/미응답 + 이유 기록
-      ─ TurnEnded(사람 Stop) ─▶ ACP stop / turn_ended ─▶ FinishTurn + turn 중 표시 풀기·자격 끝
+      ─ TurnEnded(사람 Stop) ─▶ ACP stop / turn_ended ─▶ FinishTurn + turn 중 표시 풀기
       ─ session_changed(cli_session, models) ─▶ LinkHarnessSession(사슬에 잇기) + HarnessCatalogManager passive warming
 TurnEnded ─▶ result call이면 마지막 기록 메시지가 답(custom의 자동 답과 같은 길)
 ```
@@ -145,10 +145,11 @@ background harness session(`in_tab = 0`)은 `lophn tab open --session <ses> --tu
 21. **harness가 쓴 tool은 lophn이 실행한 것이 아니다.** gate·rewind의 tool-call chain에 들지 않는다.
 22. **harness의 permission mode·sandbox는 lophn이 정하지 않는다.** 사람이 그 CLI에 해 둔 기본 설정대로 돈다. lophn이 넣는 것은 `lophn`을 부르는 길(Claude Code `Bash(lophn *)` 허락, Codex `network_access=true`), `harness_config`(model·options), 정의의 deny뿐이다. background 실행에서 정의에 deny가 있는데 옮길 수 없는 adapter(Claude 밖 넷)는 띄우지 않고 그 turn을 `configuration_unavailable`로 끝낸다(대화에 이유 한 줄).
 23. **harness는 자리로 자기 shell에서 `lophn`을 부른다.**
-    - `tab` 모드와 `background` 모드 모두 오래 사는 상주 CLI라 env에 자격을 둘 수 없다. env에는 자리 표지만 있다: 탭은 `LOPHN_TERMINAL=<trm_>`, background 실행은 `LOPHN_SESSION_ID=<ses_>`. CLI는 사람의 local 연결(control connect)로 붙고 그 표지를 place로 실어 보낸다. core는 그 자리의 기록(탭이면 `recordOf`)이 지금 turn 중이면 그 turn의 agent 자격(actor `agent:<ses_>`, 조건 `{session, turn}`)을 새로 내어 connect 결과에 싣고, 아니면 사람(user)으로 처리한다. 범위는 `harnessOperations`(그 workspace 종류의 `lophn` 명령 route와 harness만 부르는 명령의 route)뿐이고(file·rewind·gate route 없음) 상한도 harness wiring이 같은 목록으로 낸다. `TurnEnded`에 끝난다. 자격 file·부모 process 가림·OS 막음은 없다.
-    - turn 중이 아닐 때(탭 shell에서 사람이 친 `lophn`, turn 사이)의 호출은 사람 자격이라 `spawn`·`message`·`ask answer` 같은 agent 전용 명령은 `forbidden`이다. 사람이 GUI에서 `!`로 친 명령은 탭 표지 없이 돌아 turn 중에도 사람 자격이다.
+    - `tab` 모드와 `background` 모드 모두 오래 사는 상주 CLI라 env에 자격을 둘 수 없다. env에는 자리 표지만 있다: 탭은 `LOPHN_TERMINAL=<trm_>`, background 실행은 `LOPHN_SESSION_ID=<ses_>`. CLI는 사람의 local 연결(control connect)로 붙고 그 표지를 place로 실어 보낸다. core는 그 자리가 harness session의 자리면 그 session의 agent 자격(actor `agent:<ses_>`, 조건 `session`만)을 connect 결과에 싣는다. turn과 무관하게 agent다. 자격은 turn에 묶이지 않는다: session이 끝나거나(archive·forget·end) 탭이 그 기록을 놓을 때 끝난다. 범위는 명령 표가 그 workspace 종류에 보여 주는 명령의 route 가운데 `actors`가 agent를 허락한 것이다(자격 file·부모 process 가림·OS 막음은 없다).
+    - 자리가 harness인지는 그 자리의 기록이 정한다(탭은 `recordOf`, `ses_`는 그 session). 탭 shell은 사람과 harness가 같은 표지를 쥐므로, 사람이 그 탭 shell에서 친 `lophn`도 그 기록의 session의 agent 권한을 쓴다. 받아들인 귀결이다(자리는 누가 불렀는지를 남기고 가두지 않는다). GUI가 치는 `!`는 표지를 싣지 않아 사람이다. 기록이 묶이지 않은 탭은 사람이다.
+    - turn이 필요한 명령(`result`, `ask question`, 메모리 쓰기, 호출 메일 `spawn`·`message`·`resume`·`ask answer`, 업데이트·SDK 결정)은 자격에서 turn을 읽지 않고 그 session의 지금 turn을 core 상태에서 읽는다. turn이 없으면 그 명령이 자기 오류로 답한다(예: `no turn is running`). 승인을 묻는 gate는 turn이 없으면 forbidden으로 닫힌다. 사람만 부르는 route(선언에 agent가 없다)는 harness에게 `forbidden`이다.
+    - 자리를 해석하거나 자격을 만들지 못하면 CLI가 오류를 낸다(무엇이 실패했는지 적는다). 사람 자격으로 내려가지 않는다.
     - 자리는 누가 했는지를 남기는 것이지 가두는 것이 아니다: harness는 사람의 shell을 가져 표지를 지우면 control connect로 사람 자격을 얻는다. 막지 않는다. lophn 자체 agent(core 안 sandbox의 `shell.run`)는 `LOPHN_AGENT_SHELL=1`이라 CLI가 바로 멈추고 `lophn` tool을 쓴다.
-    - adapter가 띄우는 process의 env는 core가 읽은 사람의 login shell env이고(harness가 자기 API key를 쓴다), core가 고른 `lophn` launcher의 폴더를 PATH 앞에 두고 `LOPHN_HOME`(그 core의 data root)을 늘 넣는다. lophn user token은 넣지 않는다.
 24. **cwd는 session workspace의 폴더이고 폴더가 없으면 띄우지 않는다.** 폴더 없는 project·app에서는 띄우지 않는다.
 25. **background harness session은 turn 중에 대기 메시지를 받지 못한다.** ACP `steer` capability가 꺼져 있고 send-now는 `unavailable`이다.
 26. **background turn의 끝은 ACP `turn_ended`다.** 실패는 `model_error`, 시작 실패·종료는 `target_unavailable`, 글 없이 끝나면 `no_answer`, 설정·deny·cwd 오류는 `configuration_unavailable`다. 사람이 멈추거나 core가 turn을 닫으면 ACP `stop`을 보내고 `finish`를 다시 부르지 않는다. 사람 메시지의 이미지는 `[image: <mime> not passed to the harness]` 글로 바뀐다.
@@ -169,7 +170,7 @@ background harness session(`in_tab = 0`)은 `lophn tab open --session <ses> --tu
 - **TUI handoff.** agent가 `tabs/open` target `{coding: {harness, handoff}}`(CLI `lophn tab open --coding <harness> --handoff <글>`)로 사람이 이어서 만질 일을 넘긴다. project와 home workspace의 agent만(앱은 `invalid_input`), 즐겨찾기 가운데 이 컴퓨터에서 감지되고(Settings › Coding agents의 마지막 감지 결과) adapter가 첫 prompt 인자 꼴(`session.prompt`)을 아는 harness만 된다. 하나도 없으면 agent가 사람에게 Settings › Coding agents에서 즐겨찾기하거나 감지를 확인하라고 전하게 하는 `invalid_input`이다. 지침은 harness 이름을 박지 않고 이 오류가 열 수 있는 id를 알려 준다. core는 글을 `<data root>/handoffs/<tab>.md`(0600)에 쓴다. 그다음 core가 그 project(home이면 사람의 home 폴더)에 새 터미널을 열어 사람의 즐겨찾기 명령 뒤에 고정 글 "Read the handoff at <file> and continue the work it describes."만 첫 prompt로 붙여 치고, 그 터미널을 탭으로 보인다. 이 탭은 사람의 터미널이라 lophn session도 hold도 없다.
 - **fork한 session의 첫 turn.** fork한 background harness session이 아직 harness session id를 갖지 않았고 원본의 지금 마지막 메시지에서 갈라졌고 harness가 같으면, adapter `start`에 `forkFrom`으로 원본의 harness session id를 넘긴다. Claude Code·Codex·OpenCode는 그 session에서 갈라 시작해 앞 대화를 물려받고, omp·Antigravity는 새로 시작한다. 원본의 중간에서 갈랐으면 싣지 않는다(새로 시작한다).
 - **지침은 내장 skill 원본 한 벌이다.** lophn agent와 coding agent가 같은 내장 skill 폴더(`lophn-*`)를 읽는다. lophn agent는 `skill.read`로, coding agent는 배포한 사본(위 13)으로 받는다. 한 덩어리 skill을 지우고 바닥, 정책, 주제로 나눴다.
-  - **바닥 `lophn-agent-protocol`.** 받은 메시지의 tag(`<lophn-call>`, `<lophn-reply>`, `<lophn-run>`), 결과(turn 끝 마지막 글, `lophn result`의 refs·data), 일 맡기기(`spawn`·`message`·`resume`), 묻기(`lophn ask question`은 harness 전용이고 lophn agent는 native `ask`를 쓴다)와 답하기(`ask answer`), 기다리기(`wake`·`monitor`), 닿는 session(`session list`·`agent list`·`agent card`), 연락처 file `.lophn/contacts.md`, turn 자격이 없을 때의 동작. 정책 skill은 이 바닥을 다시 설명하지 않는다.
+  - **바닥 `lophn-agent-protocol`.** 받은 메시지의 tag(`<lophn-call>`, `<lophn-reply>`, `<lophn-run>`), 결과(turn 끝 마지막 글, `lophn result`의 refs·data), 일 맡기기(`spawn`·`message`·`resume`), 묻기(`lophn ask question`은 harness 전용이고 lophn agent는 native `ask`를 쓴다)와 답하기(`ask answer`), 기다리기(`wake`·`monitor`), 닿는 session(`session list`·`agent list`·`agent card`), 연락처 file `.lophn/contacts.md`, turn 밖에서 turn 명령을 부르면 `conflict`라는 것. 정책 skill은 이 바닥을 다시 설명하지 않는다.
   - **정책 `lophn-team`, `lophn-workflow`.** team은 닿는 범위, 팀 크기·깊이, `peer`·`stage`, 재사용과 `resume`, `session end`, 다른 workspace의 lophn에 닿는 순서다. workflow는 step call을 받았을 때 `lophn result --next`와 `workflow add`다.
   - **주제 `lophn-computers`, `-browser`, `-terminal`, `-screens`, `-apps`, `-automation`, `-project`, `-memory`.** 다른 컴퓨터(`--on`, `send`, `handoff write`), 탭 명령, 화면(`ui show|update`와 A2UI catalog 설명 `catalog.md`는 코드가 만든 사본이라 check가 어긋남을 잡는다), 앱 command와 preview, job·workflow run, git worktree·project command, memory 쓰기(`lophn agent memory`는 harness 전용이고 lophn agent는 native `agent.memory`를 쓴다). 화면·앱·memory는 lophn agent에게 prompt와 native tool이 이미 있어 어느 workspace에도 보이지 않고 배포로만 간다(`BUILTIN_SKILLS`의 `workspaces`).
   - harness agent가 치는 binary는 agent 자격이라 `--on`을 `on` 칸을 가진 명령의 칸으로만 받는다(`remote.md`의 "`--on`"). `tab open --url|--preview`, `preview`, `browser snapshot → act --ref` 같은 탭 명령은 사람 token(사람의 터미널)으로도 되어 따로 적는다. 사람 token으로 연 탭의 주인은 "person"이다([workspace-layout.md](workspace-layout.md) "agent가 연 탭").
@@ -177,6 +178,11 @@ background harness session(`in_tab = 0`)은 `lophn tab open --session <ses> --tu
 - **hook 설치 출력.** `harness install`의 출력은 event·file 목록과 상태(`unchanged`, `missing`, `failed`, `conflict`, skill 사본의 `skipped`)이고 `dry_run`은 쓰지 않고 같은 판정을 낸다.
 
 ## 결정
+
+- **harness 권한은 route 선언에서 온다. harness 전용 허락 목록은 없다(`harnessOperations`·`HARNESS_ONLY_COMMANDS` 지움).** 이유: 발급 목록과 상한 목록을 따로 적으면 한쪽에만 route가 더해져 harness의 `lophn` 호출이 전부 `invalid credential scope`로 막힌다(`ListMemory` 사고). 지금은 명령 표가 kind마다 보여 줄 명령을 정하고, 그 명령의 route의 `actors`가 agent 허락을 정한다. harness의 scope는 그 명령 표의 route 객체에서 나오고 상한도 같은 route 객체를 든다(명령 표의 route는 core 목록에 없는 reader route도 든다). 명령을 더해도 권한 목록을 고칠 일이 없다. lophn 자체 agent의 `lophn` tool 범위(`workspaceOperations`)는 그대로다. 버린 안: workspace kind별 route 허락 목록을 두고 harness 전용 목록을 따로 둠(두 목록이 어긋난다). (사람, 2026-12-02 / agent)
+- **harness 정체성은 자리가 가리키는 session이다. harness 자격에는 turn을 싣지 않는다.** 자격은 session에 묶이고(조건 `session`·`process`·workspace), session이 끝나거나 탭이 기록을 놓으면 끝난다. turn이 끝나도 남는다. turn이 필요한 명령과 승인 gate는 그 session의 지금 turn을 core 상태에서 읽는다(없으면 명령의 오류, 승인 gate는 forbidden). 이유: 자격이 turn에 묶이면 turn 사이의 harness `lophn`이 사람 권한으로 떨어지거나(fail open), 자격을 turn마다 내고 거두는 일이 identity를 turn 상태에 기대게 한다. 자리는 harness CLI가 쥔 표지라 turn 상태 없이도 누가 불렀는지 가른다. 조사한 제품 가운데 turn마다 자격을 내는 곳은 없다. 버린 안 1: turn마다 발급하는 turn 조건 자격(turn 사이에 사람 권한이 돌아가거나 `conflict`가 쌓인다). 버린 안 2: TUI 탭은 turn이 도는 동안만 agent로 두기(같은 표지 아래 사람의 shell을 turn 상태가 가르지 못한다). 받아들인 귀결: 사람이 TUI 탭 shell에서 친 `lophn`은 그 session의 agent 권한을 쓴다. (사람, 2026-12-02)
+- **`ask question`과 agent memory 명령은 명령 표의 `harnessOnly`로 표시한다.** 이유: native lophn tool이 같은 일을 native `ask`·memory tool로 하므로 `lophn` tool 목록에는 싣지 않는다. harness 쪽 목록을 따로 두면 명령 표가 둘이 된다. (agent)
+- **`project.resolve`는 agent에 열고 `WorktreesAdopt`는 사람만 둔다.** 이유: `project.resolve`는 폴더 경로로 프로젝트를 찾는 읽기뿐이고 agent는 project.list·get으로 같은 자료를 이미 읽는다. `lophn command`와 `worktree` 명령이 이걸 부른다. `WorktreesAdopt`는 사람이 만들지 않은 폴더를 worktree로 들여와 agent가 그 폴더에서 일하게 하므로 어느 폴더를 쓸지는 사람이 정한다. harness가 `lophn worktree adopt`를 치면 `forbidden`이다. `worktree adopt`는 route의 workspace 목록이 비어 native lophn tool 목록에도 없다. (agent)
 
 - **harness는 extension host가 CLI 명령으로 돌린다.** 이유: harness가 programmatic 실행을 공식으로 지원하므로 workflow와 job처럼 사람 없이 돌려도 된다. host는 extension이라 core에는 route로만 붙는다. 이어 가기는 harness 자신의 session id라 TUI 열기와 다음 입력이 같은 대화를 resume한다. (사람, 2026-11-04) 처음에는 extension host가 shell main에 있어 화면 없이 도는 harness turn도 앱이 떠 있어야 했다. 지금은 core가 사람의 login shell env를 읽고 extension host를 core 안에서 돌려 앱 없이 돈다. (사람, 2026-11-17: 일은 core가 한다 / agent)
 - **host는 extension `harness`이고 켜기는 extension 설정 하나다.** (agent)

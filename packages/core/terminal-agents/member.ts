@@ -107,12 +107,14 @@ export type HarnessMembers = {
   next(session: string): Promise<MemberInput | null>;
   /** 그 입력을 꺼내 ledger turn을 연다. */
   start(session: string, message: string): Promise<Result<{ turn: string }>>;
-  /** 그 session이 지금 이 ledger turn 중이다. `end`가 풀 때까지 그 자리에서 부른 `lophn`은 agent다. */
+  /** 그 session이 지금 이 ledger turn 중이다(활동이 그 turn을 답한다고 알린다. 자격에는 turn이 묶이지 않는다). */
   running(session: string, turn: string): void;
   /** ledger turn 없이 그 session의 turn을 연다(사람이 탭에서 친 turn). turn id를 돌려준다. */
   personTurn(session: string): string;
-  /** 그 session이 turn 중이면 그 turn의 agent 자격, 아니면 null. */
-  agent(session: string): Promise<Result<string | null>>;
+  /** 그 session의 agent 자격이다. session에만 묶이고 turn에는 묶이지 않는다. */
+  agent(session: string): Promise<Result<string>>;
+  /** 그 session이 끝나거나 자리가 풀렸다: 그 session의 agent 자격을 끝낸다. */
+  endSession(session: string): void;
   /** ledger turn에 글이나 `harness_tool` 조각 하나를 남긴다. */
   record(
     session: string,

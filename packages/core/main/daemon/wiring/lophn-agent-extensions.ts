@@ -124,6 +124,7 @@ export const lophnAgentExtensionsWiring: WiringFactory = () => {
       });
       // `lophn skill deploy|undeploy|deployments`. 묻는 길은 `tool_gate/check`다(agent가 설정을 바꿀 때 사람에게 묻는 것과 같다).
       const deploy = createSkillDeployHandlers({
+        sessionTurn: (session) => ctx.sessionActivity.turnOf(session),
         deployments: createSkillDeployments(ctx),
         ledgerPath: ctx.ledgerPath,
         dataRoot: ctx.root.path,

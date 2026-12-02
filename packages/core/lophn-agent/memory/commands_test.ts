@@ -141,7 +141,7 @@ test("agent는 자기 범위의 항목만 더하고 고치고 지우며 범위 �
 });
 
 // harness turn에는 tool call이 없다. 자격이 묶인 turn이 이 session의 도는 turn일 때만 쓰고, 쓴 항목은 session의 workspace memory에 남는다.
-test("harness session은 tool call 없이 자기 turn에서 session의 workspace memory를 쓰고, 다른 session의 turn으로는 거절된다", () => {
+test("harness session은 tool call 없이 자기 session의 workspace memory를 쓰고, 다른 session의 항목은 고치지 못한다", () => {
   const { db, tx, ctxOf } = setupLedger(OBJECT_DECLARATIONS);
   db.exec(`insert into projects (id) values ('${PRJ}');`);
   const inProject = seedSession(db, 1, "coding_claude", 1, {
@@ -149,14 +149,15 @@ test("harness session은 tool call 없이 자기 turn에서 session의 workspace
     id: PRJ,
   });
   const atHome = seedSession(db, 2, "coding_codex");
-  const as = (session: string, turn: string | undefined) => ({
+  // 자격은 session에만 묶인다(turn 조건이 없다).
+  const as = (session: string) => ({
     ...ctxOf(`agent:${session}`),
-    conditions: turn === undefined ? {} : { turn },
+    conditions: { session },
   });
   const write = (who: ReturnType<typeof as>, text: string) =>
     memoryCommands.add.handle(tx, who as never, { text }, {} as never);
 
-  const added = write(as(inProject.session, inProject.turn), "use pnpm here");
+  const added = write(as(inProject.session), "use pnpm here");
   assert.ok(added.ok);
   assert.deepEqual(added.ok && added.value.entry.scope, {
     kind: "workspace",
@@ -164,32 +165,20 @@ test("harness session은 tool call 없이 자기 turn에서 session의 workspace
   });
   assert.equal(added.ok && added.value.entry.session, inProject.session);
   // Home의 harness는 global memory를 쓴다.
-  const global = write(as(atHome.session, atHome.turn), "works nights");
+  const global = write(as(atHome.session), "works nights");
   assert.deepEqual(global.ok && global.value.entry.scope, { kind: "global" });
 
-  // 사람이 탭에서 친 turn은 ledger turn 행 없이 자격만 있다: 행이 없으면 받는다.
-  const typed = write(as(inProject.session, "trn_typed_by_person"), "typed");
-  assert.ok(typed.ok);
-
-  // 다른 session의 turn이나 turn 없는 자격은 거절되고, 항목은 그 범위 것만 고친다.
-  for (const who of [
-    as(inProject.session, atHome.turn),
-    as(inProject.session, undefined),
-  ]) {
-    const denied = write(who, "x");
-    assert.ok(!denied.ok && denied.error.code === "forbidden");
-  }
   const entry = added.ok ? added.value.entry.id : "";
   const foreign = memoryCommands.remove.handle(
     tx,
-    as(atHome.session, atHome.turn) as never,
+    as(atHome.session) as never,
     { entry } as never,
     {} as never,
   );
   assert.ok(!foreign.ok && foreign.error.code === "forbidden");
   const own = memoryCommands.remove.handle(
     tx,
-    as(inProject.session, inProject.turn) as never,
+    as(inProject.session) as never,
     { entry } as never,
     {} as never,
   );

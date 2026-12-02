@@ -1242,6 +1242,7 @@ test("receiving a2a/agents and a2a/mail resolve app slugs and offline a2a listin
   });
   const appliedMails: unknown[] = [];
   const handleMail = mailHandler({
+    sessionTurn: () => null,
     command: async (_route, input) => {
       appliedMails.push(input);
       return ok({ delivery: "running", reason: null, session: null });

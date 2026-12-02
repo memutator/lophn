@@ -238,6 +238,7 @@ export const projectCommandsWiring: WiringFactory = () => {
 
       const handlers = createProjectCommandHandlers({
         load,
+        sessionTurn: (session) => ctx.sessionActivity.turnOf(session),
         async save(project, update) {
           const done = await ctx.writer.command(PROJECT_COMMANDS_CONTEXT, {
             command: projectCommandsStore.name,

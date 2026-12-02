@@ -349,14 +349,19 @@ function agentSession(ctx: RequestContext): Result<string> {
   return ok(actor.id);
 }
 
-// 호출한 agent의 turn이 unattended면 call과 답에 표시를 찍는다. 보낸 쪽이 아니라 core가 credential의 turn에서 읽는다.
+// 호출한 agent가 지금 도는 turn이 unattended면 call과 답에 표시를 찍는다. 보낸 쪽이 아니라 core가 그 session의 도는 ledger turn에서 읽는다.
+// ledger turn 행이 없는 사람 turn은 attended다.
 function unattendedOf(tx: Tx, ctx: RequestContext): Result<boolean> {
   const environment = routerEnvironment();
   if (!environment.ok) return environment;
-  if (ctx.turn === undefined) {
-    return err({ code: "forbidden", message: "an agent call needs its turn" });
-  }
-  return ok(environment.value.unattendedTurn(tx, ctx.turn));
+  const session = agentSession(ctx);
+  if (!session.ok) return session;
+  const running = tx.sql.get(
+    "select id from turns where session = ? and state = 'running' limit 1",
+    [session.value],
+  );
+  if (running === undefined) return ok(false);
+  return ok(environment.value.unattendedTurn(tx, String(running["id"])));
 }
 
 // 닿고 살아 있는 session에 말을 넣는다. 결과가 돌아오는지(보낸 쪽이 받는 쪽의 부모인지)는 Router가 관계로 정한다.
@@ -564,6 +569,7 @@ const resultCommand: CommandDefinition<typeof a2aResult> = {
   handle(tx, ctx, input) {
     const session = agentSession(ctx);
     if (!session.ok) return session;
+    // 결과는 session이 받은 call에 적는다. 받은 call이 없으면 router가 그 오류를 낸다.
     const router = routerFor(tx);
     if (!router.ok) return router;
     const set = router.value.setResult(

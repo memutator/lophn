@@ -396,6 +396,7 @@ async function machine(self: Id<"mch">) {
   // 이 컴퓨터에서 터미널 입력을 허락받은 기계.
   const grants = new Set<string>();
   const entry: MailEntryDeps = {
+    sessionTurn: () => null,
     command,
     sql,
     projectName: () => null,

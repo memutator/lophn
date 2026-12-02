@@ -121,17 +121,16 @@ function handle(method: string) {
   ) as unknown as CommandDefinition;
 }
 
-const as = (session: string, turn: string) =>
-  ({ actor: `agent:${session}`, turn }) as never;
-
-test("spawn stamps unattended from the turn mode of the caller on the input and the call row", () => {
+test("spawn stamps unattended from the turn the caller's session is running, on the input and the call row", () => {
   for (const [turn, mode] of Object.entries(MODES)) {
     const { tx, rows, delivered } = world();
     const spawned = handle("spawn").handle(
       Object.assign(tx, {
         port: () => ({ principal: () => "agent", push: () => {} }),
+        // 그 session이 지금 도는 ledger turn이다(harness 자격에는 turn이 없다).
+        sql: { get: () => ({ id: turn }) },
       }),
-      as(SENDER, turn),
+      { actor: `agent:${SENDER}` } as never,
       {
         agent: "lophn",
         body: textBlocks("do it"),

@@ -1,3 +1,4 @@
+import { turnOfCredential } from "../../../server/identity/model.ts";
 import { readPreviewViewDeclaration } from "../../../apps/views/mod.ts";
 import { lstat } from "node:fs/promises";
 import type { z } from "zod";
@@ -184,6 +185,8 @@ function sameProjectDeskOf(
 type RunningPreview = { release: string | null; bundle_hash: string };
 
 type TabDeps = {
+  // 자격에 turn이 없는 harness가 부른 승인 gate가 쓴다: 그 session이 지금 도는 turn이다.
+  sessionTurn(session: string): string | null;
   queue: HostQueueService;
   sessionRow(session: string): AgentSessionRow | undefined;
   // 앱이 있는지. 없으면 null.
@@ -494,7 +497,7 @@ export function createTabHandlers(deps: TabDeps) {
       // 허락 판정: 사람 token은 판정하지 않고, agent는 기존 shell 판정(명령 없음은 opaque)을 부른다.
       if (caller.value !== "person") {
         const session = who.conditions.session;
-        const turn = who.conditions.turn;
+        const turn = turnOfCredential(who.conditions, deps.sessionTurn);
         const toolCall = input.tool_call ?? deps.newToolCallId?.();
         if (
           deps.askGate === undefined ||
@@ -1369,6 +1372,7 @@ export const hostQueueWiring: WiringFactory = () => {
         return found.ok ? found.value : null;
       };
       const handlers = createTabHandlers({
+        sessionTurn: (session) => ctx.sessionActivity.turnOf(session),
         queue: made,
         sessionRow,
         app: (app) => ctx.appsControl.facts.app(app),

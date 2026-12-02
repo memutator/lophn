@@ -15,7 +15,6 @@ import {
   sha256Hex,
 } from "../../../../base/mod.ts";
 import type { Id } from "../../../../protocol/base/ids.ts";
-import { harnessOperations } from "../../../agent-workspaces/credentials.ts";
 import { harnessOfRuntime } from "../../../../protocol/coding-agent/harness-adapter.ts";
 import { harnessHomeName } from "../../../../protocol/coding-agent/harness-home.ts";
 import {
@@ -37,7 +36,6 @@ import {
   startTurn,
   type TurnOutcome,
   turnRead,
-  WORKSPACE_KINDS,
 } from "../../../../protocol/lophn-agent/mod.ts";
 import type {
   AuthenticatedContext,
@@ -83,7 +81,6 @@ import {
   createSessionDirectory,
   workspaceDepsOf,
 } from "../../../lophn-agent/workspaces/mod.ts";
-import type { OperationPolicy } from "../../../server/identity/mod.ts";
 import { projectFolderPaths } from "../../../projects/lookups.ts";
 import {
   openConnection,
@@ -216,44 +213,28 @@ export const harnessWiring: WiringFactory = () => {
   let unsubscribe: (() => void) | undefined;
   // turn이 끝났다(build가 채운다).
   let turnEnded: ((turn: string) => void) | undefined;
+  let sessionEnded: ((session: string) => void) | undefined;
   const turnClosed = new Set<
     (event: { session: string; turn: string }) => void
   >();
   return {
     name: "harness",
     records: () => [HARNESS_CONTEXT],
-    // harness turn 자격(`harness-credential.ts`)의 상한이다. 발급이 쓰는 목록(`harnessOperations`)을 그대로 상한으로 올린다.
-    // 따로 적어 두면 목록에 route를 더할 때 상한이 뒤처져, 발급이 `invalid_input`으로 막혀 `lophn` 명령이 전부 실패한다.
-    operations(ctx) {
-      const kinds = new Map(
-        ctx.allRoutes.map((route) => [route.name, route.kind]),
-      );
-      const names = new Set(
-        WORKSPACE_KINDS.flatMap((kind) => harnessOperations(kind)),
-      );
-      return [...names].map(
-        (name): OperationPolicy => ({
-          name,
-          actors: ["agent"],
-          kind: kinds.get(name) === "read" ? "read" : "command",
-        }),
-      );
-    },
     build(ctx) {
       const ids = createIdSource({ clock: ctx.clock, random: ctx.random });
       const sessions = agentSessionsOf(ctx);
-      const turnCredentials = createHarnessCredentials({
+      const agentCredentials = createHarnessCredentials({
         registry: ctx.registry,
         record: (context) => ctx.runtime.record(context),
       });
-      // 지금 turn이 도는 session → 그 turn은 활동(`sessionActivity`)의 메인 turn이다. harness가 부른 `lophn`이 agent인지 사람인지
-      // 가르는 사실이다(ledger turn이 없는 사람 turn도 든다).
+      // 지금 turn이 도는 session → 그 turn은 활동(`sessionActivity`)의 메인 turn이다. turn이 필요한 명령과 승인 gate가 그 session의 현재
+      // turn을 여기서 읽는다(ledger turn이 없는 사람 turn도 든다). 자격에는 turn이 묶이지 않는다.
       const activity = ctx.sessionActivity;
       const endTurn = (turn: string) => {
         activity.endTurn(turn);
-        turnCredentials.end(turn);
       };
       turnEnded = endTurn;
+      sessionEnded = (session) => agentCredentials.endSession(session);
       // TUI가 열린 session. queue와 따로 둔다: setRunning으로 막으면 steer 입력이 steering으로 가 harness가 읽지 않고 잃는다.
       const hold = createHold({ clock: ctx.clock });
       const read = async <T>(
@@ -564,16 +545,17 @@ export const harnessWiring: WiringFactory = () => {
           activity.turn(session, turn);
           return turn;
         },
+        // harness session의 자격이다. session에만 묶인다(turn은 묶지 않는다).
         async agent(session) {
-          const turn = activity.turnOf(session);
-          if (turn === null) return ok(null);
           const found = harnessSession(session);
           if (!found.ok) return found;
-          return turnCredentials.issue({
+          return agentCredentials.issue({
             session,
-            turn,
             workspace: workspaceOf(found.value.row),
           });
+        },
+        endSession(session) {
+          agentCredentials.endSession(session);
         },
         async record(session, turn, part) {
           const message = ids.newId("msg");
@@ -983,13 +965,17 @@ export const harnessWiring: WiringFactory = () => {
           opened.value.close();
         }
       }
-      // turn이 어떻게 끝나든(실행기의 끝냄, 사람의 멈춤, session 끝남) 그 session은 다음 입력을 받을 수 있다.
+      // turn이 어떻게 끝나든(실행기의 끝냄, 사람의 멈춤, session 끝남) 그 session은 다음 입력을 받을 수 있다. session이 끝나면 그 agent 자격도 끝난다.
       unsubscribe = ctx.bus.subscribe(
-        [{ types: ["TurnEnded", "SessionHoldChanged"] }],
+        [{ types: ["TurnEnded", "SessionHoldChanged", "SessionEnded"] }],
         {
           send(event) {
             if (event.type === "SessionHoldChanged") {
               queue.hold(event.session as Id<"ses">, event.payload.held);
+              return;
+            }
+            if (event.type === "SessionEnded") {
+              sessionEnded?.(event.session);
               return;
             }
             if (event.type === "TurnEnded") {

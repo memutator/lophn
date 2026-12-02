@@ -1,4 +1,7 @@
-import { COMMANDS, commandsForWorkspace } from "../../cli/commands/mod.ts";
+import {
+  commandsForCaller,
+  commandsForWorkspace,
+} from "../../cli/commands/mod.ts";
 import { annotationsGet } from "../../protocol/apps/annotation.ts";
 import {
   appToolIndex,
@@ -81,53 +84,37 @@ export function workspaceOperations(
   ];
 }
 
-// harness만 부르는 명령이다. lophn agent는 같은 일을 native tool(`ask`, `agent.memory`)로 하므로 `workspaces`가 비어 `lophn` tool에
-// 싣지 않는다: 같은 일을 두 tool로 보이면 고르는 비용만 는다. 같은 route를 부르므로 동작은 같다.
-const HARNESS_ONLY_COMMANDS: readonly string[] = [
-  "ask.question",
-  "agent.memory",
-  "agent.memory.add",
-  "agent.memory.update",
-  "agent.memory.remove",
-];
-
-// harness가 자기 shell에서 부르는 `lophn` CLI의 상한이다. 그 workspace 종류의 `lophn` 명령이 정의한 route와 harness만 부르는 명령의
-// route뿐이다: harness가 쓰는 file·shell은 harness 자신의 도구라 lophn의 tool route(file, rewind, gate)가 닿을 이유가 없다.
-export function harnessOperations(kind: string): readonly string[] {
+// harness가 자기 shell에서 부르는 `lophn` 명령이 닿는 route다. 명령 표가 kind마다 보여 줄 명령을 정하고, 그 명령의 route가 agent를
+// 허락하는지는 route의 `actors`가 정한다. 허락 목록을 따로 두지 않으므로 명령을 더해도 이 file을 고치지 않는다. agent를 허락하지 않은 route는
+// 빠져서, 그 명령은 harness에게 `forbidden`이다(사람만 부르는 명령).
+export function harnessRoutes(kind: string): readonly string[] {
   if (!isWorkspaceKind(kind)) return [];
   return [
     ...new Set(
-      [
-        ...commandsForWorkspace(kind),
-        ...COMMANDS.filter((command) =>
-          HARNESS_ONLY_COMMANDS.includes(command.name),
-        ),
-      ].flatMap((command) => command.routes.map((route) => route.name)),
+      commandsForCaller(kind).flatMap((command) =>
+        command.routes
+          .filter((route) => route.actors.includes("agent"))
+          .map((route) => route.name),
+      ),
     ),
   ];
 }
 
-// agent credential의 고정 조건이다. session과 turn에 묶인다. app workspace는 그 앱을 `app` 조건으로 고정한다: 다른 앱·project와
+// harness agent credential의 고정 조건이다. session에만 묶인다(turn은 credential에 없다: turn이 필요한 명령은 그 session의 현재 turn을 core 상태에서 읽는다). app workspace는 그 앱을 `app` 조건으로 고정한다: 다른 앱·project와
 // 그 앱이 아닌 release·앱 log·invocation 같은 자료는 요청 범위 밖이라 없는 자료와 같은 답이다. project workspace는 그 project를
 // `project` 조건으로 고정한다(annotation 읽기가 이 조건을 읽는다). home은 조건이 없다. 앱 호출을 해도 되는지는
 // Gate와 agent 할당이 가른다.
 export function agentConditions(input: {
   session: string;
-  turn: string;
   process: string;
   workspace: { kind: string; id: string } | null;
 }): {
   session: string;
-  turn: string;
   process: string;
   app?: string;
   project?: string;
 } {
-  const base = {
-    session: input.session,
-    turn: input.turn,
-    process: input.process,
-  };
+  const base = { session: input.session, process: input.process };
   if (input.workspace?.kind === "app") {
     return { ...base, app: input.workspace.id };
   }

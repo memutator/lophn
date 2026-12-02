@@ -86,8 +86,13 @@ export const COMMANDS: readonly Command[] = [
   ...WORKTREE_COMMANDS,
 ];
 
-// 그 workspace 종류의 lophn agent가 부를 수 있는 명령이다. 이름순이라 같은 workspace 종류면 같은 bytes다.
+// 그 workspace 종류의 lophn agent의 `lophn` tool이 싣는 명령이다. 이름순이라 같은 workspace 종류면 같은 bytes다.
 export function commandsForWorkspace(kind: WorkspaceKind): readonly Command[] {
+  return commandsForCaller(kind).filter((command) => !command.harnessOnly);
+}
+
+// 그 workspace 종류의 agent(lophn agent와 harness)가 부를 수 있는 명령이다. harness는 자기 shell에서 binary로 부른다.
+export function commandsForCaller(kind: WorkspaceKind): readonly Command[] {
   return COMMANDS.filter((command) =>
     command.workspaces.includes(kind),
   ).toSorted((a, b) => a.name.localeCompare(b.name));

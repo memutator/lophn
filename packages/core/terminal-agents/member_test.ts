@@ -19,7 +19,7 @@ import {
 } from "./member.ts";
 import type { TabRecords } from "./tab-records.ts";
 
-// GUI 탭 팀원의 규칙. agent 자격은 그 turn에만 산다(turn 밖의 CLI가 그 session의 agent로 부르지 않는다). call의 답은 그 call을 가져간
+// GUI 탭 팀원의 규칙. agent 자격은 session에 묶인다(turn과 무관하게 그 session의 agent다). call의 답은 그 call을 가져간
 // turn의 마지막 agent 글뿐이다(사람이 친 turn의 글이 남의 call에 답으로 가지 않는다). 답 없이 끝나거나 turn이 열리지 않은 call은
 // 보낸 쪽에 실패로 돌아간다(영영 기다리지 않는다).
 const id = (prefix: string, n: number) =>
@@ -45,23 +45,17 @@ function setup() {
     ],
   });
   let turns = 0;
-  const tokens: string[] = [];
   // 지금 turn 중인 session → turn(HarnessMembers의 running 상태).
   const running = new Map<string, string>();
+  // agent 자격은 session에만 묶인다(turn과 무관하다).
   const agent = (session: string) => {
-    const turn = running.get(session);
-    if (turn === undefined) return null;
     const issued = registry.issue({
       actor: `agent:${SESSION}`,
       principal: `agent:${SESSION}`,
-      scope: {
-        operations: [callReply.name],
-        targets: { session: SESSION, turn },
-      },
-      conditions: { session: SESSION, turn, process: "harness" },
+      scope: { operations: [callReply.name], targets: { session } },
+      conditions: { session, process: "harness" },
     });
     assert.ok(issued.ok);
-    tokens.push(issued.value.token);
     return issued.value.token;
   };
   // ledger 쪽. 팀원마다의 queue, 남긴 답 글, 닫은 turn, 실패로 돌려준 call.
@@ -113,6 +107,7 @@ function setup() {
       }
   > = [];
   const members: HarnessMembers = {
+    endSession: (session) => void registry.endBy("session", session, "agent"),
     onQueueCount: () => () => {},
     describe: (session) => {
       const row = rows.get(session);
@@ -162,7 +157,6 @@ function setup() {
       for (const [session, one] of running) {
         if (one === turn) running.delete(session);
       }
-      registry.endBy("turn", turn);
     },
     onQueued: (listener) => {
       listeners.add(listener);
@@ -199,6 +193,7 @@ function setup() {
     [...boundTo, ...expectedFor].find(([, one]) => one === session)?.[0] ??
     null;
   const records: TabRecords = {
+    onReleased: () => () => undefined,
     seen: async (input) => {
       const holder = tabOf(SESSION);
       if (holder !== null && holder !== input.terminal) return null;
@@ -349,13 +344,6 @@ function setup() {
     for (const listener of listeners) listener(session);
     await settle();
   };
-  // CLI가 이 탭에서 부르면 받을 agent 자격. turn 중이 아니면 null(사람).
-  const agentToken = async () => {
-    const found = await members.agent(SESSION);
-    assert.ok(found.ok);
-    return found.value;
-  };
-  const live = async (token: string) => (await registry.authenticate(token)).ok;
   return {
     root,
     gui,
@@ -367,13 +355,10 @@ function setup() {
     message,
     ended,
     queueCall,
-    agentToken,
-    live,
     answers,
     finished,
     failed,
     timers,
-    tokens,
     rows,
     opens,
     closed,
@@ -400,47 +385,6 @@ function setup() {
     cleanup: () => rmSync(root, { recursive: true, force: true }),
   };
 }
-
-test("a tab turn's agent credential lives only during that turn, and the next turn gets another", async () => {
-  const kit = setup();
-  try {
-    await kit.open();
-    assert.equal(await kit.agentToken(), null, "no turn yet");
-    const tokens: string[] = [];
-    for (const turn of ["acp_1", "acp_2"]) {
-      await kit.publish({ type: "turn_started", turn, at });
-      const token = await kit.agentToken();
-      assert.ok(token !== null, "the turn has an agent credential");
-      assert.equal(await kit.live(token), true);
-      tokens.push(token);
-      await kit.publish(kit.ended(turn));
-      assert.equal(
-        await kit.agentToken(),
-        null,
-        "no credential after the turn",
-      );
-      assert.equal(await kit.live(token), false, "the credential ended");
-    }
-    assert.notEqual(tokens[0], tokens[1]);
-  } finally {
-    kit.cleanup();
-  }
-});
-
-test("a terminal that ends mid-turn leaves no agent credential", async () => {
-  const kit = setup();
-  try {
-    await kit.open();
-    await kit.publish({ type: "turn_started", turn: "acp_1", at });
-    const token = (await kit.agentToken())!;
-    kit.gui.terminalEnded(TERMINAL);
-    await settle();
-    assert.equal(await kit.agentToken(), null);
-    assert.equal(await kit.live(token), false);
-  } finally {
-    kit.cleanup();
-  }
-});
 
 test("a call queued while the person's message waits for its turn is answered by its own turn, not by the person's", async () => {
   const kit = setup();
@@ -512,7 +456,6 @@ test("a call whose send never opens a turn is closed within the bound, with no a
     assert.equal(kit.timers.length, 1);
     kit.timers[0]!();
     await settle();
-    assert.equal(await kit.agentToken(), null);
     assert.deepEqual([...kit.finished.values()], ["closed"]);
     assert.deepEqual(kit.failed, [CALL]);
   } finally {
@@ -840,21 +783,6 @@ test("a call that times out while still queued in the adapter is removed from th
       ["send", "remove_queued"],
     );
     assert.deepEqual(kit.failed, [CALL]);
-  } finally {
-    kit.cleanup();
-  }
-});
-
-test("a turn first seen as the person's and then found to be the call's ends the person credential", async () => {
-  const kit = setup();
-  try {
-    await kit.open();
-    await kit.queueCall(1);
-    await kit.publish(turnStarted("acp_c"));
-    const personToken = (await kit.agentToken())!;
-    await kit.publish(kit.message(id("msg", 1), "acp_c", "user", "call"));
-    assert.equal(await kit.live(personToken), false);
-    assert.notEqual(await kit.agentToken(), personToken);
   } finally {
     kit.cleanup();
   }

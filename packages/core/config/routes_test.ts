@@ -69,7 +69,11 @@ async function withDestinations(
             ? Promise.resolve(ok({ kind: "run" }))
             : answer(one);
         };
-        const handled = await settingsUpdateHandler(store, ask)(who, input);
+        const handled = await settingsUpdateHandler(
+          store,
+          ask,
+          () => null,
+        )(who, input);
         return handled;
       },
       file,
@@ -352,8 +356,10 @@ test("기기 자격으로 remote.hub는 바꾼다", async () => {
     publish: () => {},
     log: () => {},
   });
-  const update = settingsUpdateHandler(store, () =>
-    Promise.resolve(ok({ kind: "run" })),
+  const update = settingsUpdateHandler(
+    store,
+    () => Promise.resolve(ok({ kind: "run" })),
+    () => null,
   );
   try {
     const done = await update(
@@ -385,10 +391,14 @@ test("remote.addresses는 agent가 바꾸면 승인 카드에 바뀜을 보이�
     log: () => {},
   });
   const asked: ToolGateInput[] = [];
-  const update = settingsUpdateHandler(store, (_who, one) => {
-    asked.push(one);
-    return Promise.resolve(ok({ kind: "run" }));
-  });
+  const update = settingsUpdateHandler(
+    store,
+    (_who, one) => {
+      asked.push(one);
+      return Promise.resolve(ok({ kind: "run" }));
+    },
+    () => null,
+  );
   try {
     const first = await update(
       { ...(PERSON as object), principal: "user" } as never,
@@ -433,10 +443,13 @@ test("remote.addresses는 agent가 바꾸면 승인 카드에 바뀜을 보이�
     });
 
     // Rejecting leaves the saved addresses unchanged.
-    const refused = await settingsUpdateHandler(store, () =>
-      Promise.resolve(
-        ok({ kind: "rejected", reason: "wrong host", by: "person" }),
-      ),
+    const refused = await settingsUpdateHandler(
+      store,
+      () =>
+        Promise.resolve(
+          ok({ kind: "rejected", reason: "wrong host", by: "person" }),
+        ),
+      () => null,
     )({ ...(AGENT as object), principal: "user" } as never, {
       tool_call: TOOL_CALL,
       changes: [
@@ -475,8 +488,10 @@ test("agent 자격은 shell.browser.share_with_computers를 바꾸지 못하고 
     publish: () => {},
     log: () => {},
   });
-  const update = settingsUpdateHandler(store, () =>
-    Promise.resolve(ok({ kind: "run" })),
+  const update = settingsUpdateHandler(
+    store,
+    () => Promise.resolve(ok({ kind: "run" })),
+    () => null,
   );
   const change = {
     changes: [
@@ -548,7 +563,7 @@ test("internal settings only use their own feature's routes", async () => {
       await settingsListHandler(store)(AGENT, { keys: [setting.key] }),
       ok({ settings: [], folders: [] }),
     );
-    const update = settingsUpdateHandler(store);
+    const update = settingsUpdateHandler(store, undefined, () => null);
     for (const who of [AGENT, PERSON]) {
       const refused = await update(who, {
         changes: [{ key: setting.key, action: "unset" }],

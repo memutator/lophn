@@ -569,6 +569,7 @@ export const worktreesWiring: WiringFactory = () => {
       };
 
       const wtHandlers = createWorktreeHandlers({
+        sessionTurn: (session) => ctx.sessionActivity.turnOf(session),
         service,
         homeDir,
         projectFolders,

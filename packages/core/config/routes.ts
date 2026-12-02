@@ -16,6 +16,7 @@ import {
 } from "../../protocol/config/mod.ts";
 import type { AuthenticatedContext } from "../../protocol/server/mod.ts";
 import type { MemoryHandler } from "../server/mod.ts";
+import { turnOfCredential } from "../server/identity/model.ts";
 import type { SettingChange } from "./registry.ts";
 import type { SettingsStore } from "./store.ts";
 
@@ -92,7 +93,8 @@ const NOT_ASKED: Readonly<Record<string, string>> = {
 
 export function settingsUpdateHandler(
   store: Pick<SettingsStore, "registry" | "update" | "chosen" | "folder">,
-  askPerson?: AskPerson,
+  askPerson: AskPerson | undefined,
+  sessionTurn: (session: string) => string | null,
 ): MemoryHandler {
   return async (ctx, rawInput) => {
     const input = settingsUpdate.input.safeParse(rawInput);
@@ -163,6 +165,7 @@ export function settingsUpdateHandler(
             change,
             declaration,
             askPerson,
+            sessionTurn,
           );
           if (refused !== null) {
             return ok({
@@ -193,10 +196,12 @@ async function askFor(
   change: SettingChange,
   declaration: SettingDeclaration,
   askPerson: AskPerson | undefined,
+  sessionTurn: (session: string) => string | null,
 ): Promise<string | null> {
   const lines = linesOf(store, change, declaration);
   if (lines.length === 0) return null;
-  const { session, turn } = ctx.conditions;
+  const { session } = ctx.conditions;
+  const turn = turnOfCredential(ctx.conditions, sessionTurn);
   if (
     askPerson === undefined ||
     toolCall === undefined ||

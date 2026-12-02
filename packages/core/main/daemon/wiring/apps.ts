@@ -941,6 +941,8 @@ export const appsWiring: WiringFactory = () => {
                   sdkDecideHandler({
                     ...sdkDeps,
                     writer: () => ctx.writer,
+                    sessionTurn: (session) =>
+                      ctx.sessionActivity.turnOf(session),
                     ids,
                   }),
                 ),

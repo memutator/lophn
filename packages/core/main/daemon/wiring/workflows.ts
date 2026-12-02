@@ -1,3 +1,4 @@
+import { turnOfCredential } from "../../../server/identity/model.ts";
 import { createIdSource, err, ok, type Result } from "../../../../base/mod.ts";
 import {
   type ToolGateResult,
@@ -1347,7 +1348,9 @@ export const workflowsWiring: WiringFactory = () => {
         if (parseActor(who.actor)?.kind !== "agent") return undefined;
         return async (request) => {
           const session = who.conditions.session;
-          const turn = who.conditions.turn;
+          const turn = turnOfCredential(who.conditions, (s) =>
+            ctx.sessionActivity.turnOf(s),
+          );
           const gate = ctx.runtime.memory.handlers.get(route(toolGateCheck));
           if (
             gate === undefined ||

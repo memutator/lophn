@@ -61,29 +61,6 @@ function fail(
 // harness session의 쓰기다: tool call이 없어(harness의 file·shell은 자기 도구다) rewind가 되돌릴 이력도 없다. 증거는 자격이다:
 // session에 묶이고 turn이 끝나면 끝나는 자격의 turn이다. 사람이 탭에서 친 turn은 ledger turn 없이 자격만 있으므로(`member.ts`)
 // 행이 없는 것은 받고, 행이 있으면 이 session의 도는 turn이어야 한다.
-function harnessTurnOf(
-  tx: Tx,
-  session: string,
-  turn: string | undefined,
-): Result<null> {
-  if (turn === undefined) {
-    return fail("forbidden", "the credential has no turn");
-  }
-  const row = tx.sql.get("select session, state from turns where id = ?", [
-    turn,
-  ]);
-  if (
-    row !== undefined &&
-    (String(row["session"]) !== session || String(row["state"]) !== "running")
-  ) {
-    return fail(
-      "forbidden",
-      "the credential's turn is not a running turn of this session",
-    );
-  }
-  return ok(null);
-}
-
 // 이 쓰기가 그 session의 도는 turn에서 부른 tool call의 것인지 본다(`createRecordRewindFile`과 같은 검사).
 function traceOf(tx: Tx, session: string, toolCall: string): Result<Trace> {
   const call = tx.sql.get("select turn from tool_calls where id = ?", [
@@ -150,7 +127,7 @@ function callerOf(
   }
   const trace =
     input.tool_call === undefined
-      ? harnessTurnOf(tx, actor.id, ctx.conditions.turn)
+      ? ok(null)
       : traceOf(tx, actor.id, input.tool_call);
   if (!trace.ok) return trace;
   return ok({

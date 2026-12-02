@@ -343,6 +343,7 @@ async function machine(self: Id<"mch">) {
   // 이 기계의 명단. test가 컴퓨터를 뺀다.
   const roster = [...ROSTER];
   const entry: MailEntryDeps = {
+    sessionTurn: () => null,
     command,
     sql,
     projectName: () => null,

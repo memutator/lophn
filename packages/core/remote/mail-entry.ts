@@ -2,6 +2,7 @@
 // link로 부른다. 판정은 이 기계의 자료(명단, 터미널 입력 허락)로 하고 쓰기는 core 안 machine 자격의 `calls/mail-*`로 한다.
 // 본보기는 다른 컴퓨터의 앱 command 호출(apps/calls/forward.ts, remote-entry.ts)이다. 다른 점: 보내는 쪽은 할당을 보지 않고(명단의
 // 컴퓨터는 mail을 받는다) link를 기다리지 않는다. 받는 쪽은 터미널 입력 허락을 받을지가 아니라 skip을 따를지에만 쓴다.
+import { turnOfCredential } from "../server/identity/model.ts";
 import type { z } from "zod";
 import { err, type LophnError, ok, type Result } from "../../base/mod.ts";
 import type { Id } from "../../protocol/base/ids.ts";
@@ -54,6 +55,8 @@ export type MailInbox = {
 };
 
 export type MailEntryDeps = {
+  // 그 session이 지금 도는 turn이다(자격에 turn이 없는 harness가 부른 call의 turn).
+  sessionTurn(session: string): string | null;
   // core 안 machine 자격으로 `calls/mail-*`를 부른다(접은 writer: 본문 준비와 commit 뒤 할 일을 지난다).
   command(route: { name: string }, input: unknown): Promise<Result<unknown>>;
   // main thread의 ledger 읽기 연결.
@@ -171,7 +174,7 @@ async function sendRemote(
   }
   return await deps.command(callsMailSend, {
     session,
-    turn: ctx.conditions.turn ?? null,
+    turn: turnOfCredential(ctx.conditions, deps.sessionTurn) ?? null,
     dedup: input.dedup,
     peer: { machine: resolved.value.machine, computer: resolved.value.name },
     address: address.value,

@@ -1,5 +1,5 @@
 id: terminal-glass
-version: 0.23.269
+version: 0.23.270
 title: 대화와 xterm이 같은 카드 투명도를 따른다
 modules: [packages/shell/renderer]
 change: |

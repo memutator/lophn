@@ -1,5 +1,5 @@
 id: claude-background-resume
-version: 0.23.269
+version: 0.23.270
 title: 이전 대화를 복원한 Claude Code agent가 후속 요청을 끝까지 실행한다
 modules: [packages/core/harness-gui]
 change: |

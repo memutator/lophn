@@ -1,5 +1,5 @@
 id: sidebar-session-source
-version: 0.23.272
+version: 0.23.274
 title: 모바일과 데스크톱의 터미널 세션 행이 같은 대화 기록을 읽는다
 modules: [packages/core/agent-sessions, packages/core/terminal-agents, packages/mobile, packages/shell/renderer]
 change: |

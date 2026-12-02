@@ -1,13 +1,13 @@
 import { readdir, readFile } from "node:fs/promises";
 
-import { checkStyles, type StyleIssue } from "./model.ts";
+import { checkInlineTokens, checkStyles, type StyleIssue } from "./model.ts";
 
 // design은 base에 기대지 않는다. file 오류의 code(`ENOENT` …)를 그 자리에서 읽는다.
 function codeOf(thrown: unknown): unknown {
   return (thrown as { code?: unknown } | null)?.code;
 }
 
-async function cssFiles(directory: URL): Promise<URL[]> {
+async function styleFiles(directory: URL, gallery = false): Promise<URL[]> {
   const files: URL[] = [];
   try {
     for (const entry of await readdir(directory, { withFileTypes: true })) {
@@ -16,8 +16,12 @@ async function cssFiles(directory: URL): Promise<URL[]> {
         `${entry.name}${entry.isDirectory() ? "/" : ""}`,
         directory,
       );
-      if (entry.isDirectory()) files.push(...(await cssFiles(path)));
-      else if (entry.isFile() && /\.css(?:\.tmpl)?$/.test(entry.name))
+      if (entry.isDirectory()) files.push(...(await styleFiles(path, gallery)));
+      else if (
+        entry.isFile() &&
+        (/\.css(?:\.tmpl)?$/.test(entry.name) ||
+          (gallery && entry.name.endsWith(".tsx")))
+      )
         files.push(path);
     }
   } catch (error) {
@@ -31,6 +35,7 @@ export async function checkRepositoryStyles(root: URL): Promise<StyleIssue[]> {
     "packages/shell/renderer/",
     "packages/design/",
     "packages/core/apps/packages/template/app/src/",
+    "tools/wireframes/",
   ];
   try {
     for (const entry of await readdir(new URL("packages/sdk/", root), {
@@ -45,7 +50,9 @@ export async function checkRepositoryStyles(root: URL): Promise<StyleIssue[]> {
   }
   const files = (
     await Promise.all(
-      directories.map((directory) => cssFiles(new URL(directory, root))),
+      directories.map((directory) =>
+        styleFiles(new URL(directory, root), directory === "tools/wireframes/"),
+      ),
     )
   )
     .flat()
@@ -53,7 +60,12 @@ export async function checkRepositoryStyles(root: URL): Promise<StyleIssue[]> {
   const issues: StyleIssue[] = [];
   for (const file of files) {
     const name = decodeURIComponent(file.pathname.slice(root.pathname.length));
-    issues.push(...checkStyles(await readFile(file, "utf8"), name));
+    const source = await readFile(file, "utf8");
+    issues.push(
+      ...(name.endsWith(".tsx")
+        ? checkInlineTokens(source, name)
+        : checkStyles(source, name)),
+    );
   }
   return issues;
 }

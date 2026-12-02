@@ -5,7 +5,8 @@ modules: [packages/design, packages/sdk, packages/core/apps, packages/core/confi
 platform_note: none
 change: |
   Desktop shell과 UI kit이 11개 표면 역할과 state layer로 바탕을 그린다. theme의 표면 설정을 surfaces, 창 재질을 window 칸으로 옮기고 저장된 theme은 core 시작 때 이전한다.
-  Card와 menu·panel의 투명도와 blur는 독립적이다. 읽어야 하는 overlay와 입력에는 opacity 하한을 둔다. 앱 template과 style check도 role을 따른다.
+  Card와 menu·panel의 투명도와 blur는 독립적이다. 이전 theme의 공통 opacity와 blur는 세 역할에 옮긴다. 새 opacity 하한에 따라 floating은 85%, panel은 95% 이상으로 그린다.
+  반투명 card 위 sticky header는 blur를 유지하고 기본 바탕을 card와 공유한다. 켠 toggle은 accent를 selected layer의 색으로 쓴다. 앱 template과 gallery style check도 role을 따른다.
   Gallery Theme surface matrix는 주요 화면을 대표 theme과 불러온 theme JSON으로 비교한다. Mac Glass light와 dark 예시를 싣는다.
   SDK 판은 @lophn/ui 3.0.0, @lophn/app-ui 3.2.0, @lophn/i18n 1.1.1, @lophn/ui-native 0.5.3, @lophn/app-ui-native 2.0.4다.
 why: |

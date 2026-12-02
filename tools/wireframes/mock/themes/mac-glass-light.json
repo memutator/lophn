@@ -69,7 +69,6 @@
       ]
     },
     "card-header": {
-      "opacity": 0.86,
       "blur": 30
     },
     "inset": {

@@ -44,7 +44,7 @@ function SlidesBody({ path }: { path: string }) {
           justifyContent: "center",
           border: "var(--border-width) solid var(--color-border-base)",
           borderRadius: "var(--radius-md)",
-          background: "var(--color-surface-raised)",
+          background: "var(--role-raised-background)",
           color: "var(--color-text-primary)",
           fontSize: "var(--type-title-size)",
         }}

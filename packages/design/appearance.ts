@@ -279,7 +279,13 @@ function modeVars(
   return {
     ...vars,
     ...themeShapeVars(shape, images, a.accent === ACCENT_FROM_THEME),
-    ...themeSurfaceVars(surfaces, states, mode, images),
+    ...themeSurfaceVars(
+      surfaces,
+      states,
+      mode,
+      vars["--color-surface-base"]!,
+      images,
+    ),
     ...fontVars(a, fonts),
   };
 }

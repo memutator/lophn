@@ -169,15 +169,7 @@ export const vars = {
     },
   },
   surface: {
-    opacity: "var(--surface-opacity)",
     appCanvas: "var(--surface-app-canvas)",
-    backdrop: "var(--surface-backdrop)",
-    card: "var(--surface-card)",
-    cardFill: "var(--surface-card-fill)",
-    edge: "var(--surface-edge)",
-    floating: "var(--surface-floating)",
-    floatingBackdrop: "var(--surface-floating-backdrop)",
-    guest: "var(--surface-guest)",
   },
   shadow: {
     card: "var(--shadow-card)",
@@ -190,25 +182,6 @@ export const vars = {
     inkFill: "var(--theme-ink-fill)",
     inkFillHover: "var(--theme-ink-fill-hover)",
     textGlow: "var(--theme-text-glow)",
-    texture: {
-      window: "var(--theme-texture-window)",
-      card: "var(--theme-texture-card)",
-      blend: "var(--theme-texture-blend)",
-    },
-    border: {
-      card: {
-        color: "var(--theme-border-card-color)",
-      },
-      raised: {
-        color: "var(--theme-border-raised-color)",
-      },
-      floating: {
-        color: "var(--theme-border-floating-color)",
-      },
-      inset: {
-        color: "var(--theme-border-inset-color)",
-      },
-    },
   },
   motion: {
     duration: {
@@ -596,6 +569,7 @@ export const vars = {
       strength: "var(--state-disabled-strength)",
       layer: "var(--state-disabled-layer)",
     },
+    selectedAccentLayer: "var(--state-selected-accent-layer)",
   },
 } as const;
 export type TokenVars = typeof vars;

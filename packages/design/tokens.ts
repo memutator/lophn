@@ -143,17 +143,8 @@ export const tokens = {
     full: "9999px",
   },
   border: { width: "1px", focus: { width: "2px", offset: "2px" } },
-  // opacity가 1이면 card는 base 그대로다. edge는 고른 tab과 card의 이음새에 쓰인다.
   surface: {
-    opacity: "1",
     appCanvas: "initial",
-    backdrop: "none",
-    card: "color-mix(in srgb, var(--color-surface-base) calc(var(--surface-opacity) * 100%), transparent)",
-    cardFill: "none",
-    edge: "transparent",
-    floating: "var(--floating-surface)",
-    floatingBackdrop: "none",
-    guest: "initial",
   },
   shadow: {
     card: "none",
@@ -172,18 +163,6 @@ export const tokens = {
     inkFill: "none",
     inkFillHover: "none",
     textGlow: "none",
-    texture: {
-      window: "none",
-      card: "none",
-      blend: "normal",
-    },
-    // Preserve each component's own border until a theme paints its role.
-    border: {
-      card: { color: "initial" },
-      raised: { color: "initial" },
-      floating: { color: "initial" },
-      inset: { color: "initial" },
-    },
   },
   motion: {
     duration: { short: "120ms", medium: "180ms", long: "240ms" },

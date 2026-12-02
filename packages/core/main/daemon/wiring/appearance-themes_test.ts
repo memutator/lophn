@@ -184,7 +184,8 @@ test("surface migration preserves overrides, inheritance and retries", async () 
           blur: 40,
           texture: { pattern: "scanlines", opacity: 0.2, blend: "multiply" },
         },
-        panel: { elevation: [shadow] },
+        floating: { opacity: 0.45, blur: 40 },
+        panel: { opacity: 0.45, blur: 40, elevation: [shadow] },
       },
       window: { material: "glass", tint: 0.45 },
     });
@@ -195,7 +196,9 @@ test("surface migration preserves overrides, inheritance and retries", async () 
     const inherited = list.find((theme) => theme.id === "child");
     assert.equal(inherited?.surfaces.card?.opacity, 0.7);
     assert.equal(inherited?.surfaces.card?.blur, 18);
-    assert.equal(inherited?.surfaces.floating?.opacity, 0.92);
+    assert.deepEqual(inherited?.surfaces.floating, { opacity: 0.92, blur: 18 });
+    assert.equal(inherited?.surfaces.panel?.opacity, 0.6);
+    assert.equal(inherited?.surfaces.panel?.blur, 18);
     assert.deepEqual(inherited?.surfaces.panel?.elevation, [shadow]);
     assert.deepEqual(inherited?.window, { material: "glass", tint: 0.45 });
     assert.equal(await readFile(invalid, "utf8"), "unfinished");

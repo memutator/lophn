@@ -311,15 +311,7 @@
       }
     },
     "surface": {
-      "opacity": "var(--role-card-opacity)",
-      "appCanvas": "initial",
-      "backdrop": "var(--role-card-backdrop)",
-      "card": "var(--role-card-paint)",
-      "cardFill": "var(--role-card-fill)",
-      "edge": "transparent",
-      "floating": "var(--role-floating-paint)",
-      "floatingBackdrop": "var(--role-floating-backdrop)",
-      "guest": "initial"
+      "appCanvas": "initial"
     },
     "shadow": {
       "card": "var(--role-card-elevation, none)",
@@ -337,26 +329,7 @@
     "theme": {
       "inkFill": "none",
       "inkFillHover": "none",
-      "textGlow": "none",
-      "texture": {
-        "window": "var(--role-window-texture)",
-        "card": "var(--role-card-texture)",
-        "blend": "var(--role-card-blend)"
-      },
-      "border": {
-        "card": {
-          "color": "var(--role-card-border)"
-        },
-        "raised": {
-          "color": "var(--role-raised-border)"
-        },
-        "floating": {
-          "color": "var(--role-floating-border)"
-        },
-        "inset": {
-          "color": "var(--role-inset-border)"
-        }
-      }
+      "textGlow": "none"
     },
     "motion": {
       "duration": {
@@ -786,8 +759,8 @@
       },
       "cardHeader": {
         "color": "var(--role-card-color)",
-        "opacity": "var(--role-card-opacity)",
-        "paint": "rgb(from var(--role-card-header-color) r g b / max(alpha * var(--role-card-header-opacity), 0.8))",
+        "opacity": "1",
+        "paint": "color-mix(in srgb, var(--role-card-header-color) calc(var(--role-card-header-opacity) * 100%), transparent)",
         "background": "var(--role-card-header-texture), var(--role-card-header-fill) var(--role-card-header-paint)",
         "backdrop": "var(--role-card-backdrop)",
         "fill": "var(--role-card-fill)",
@@ -899,7 +872,8 @@
       "disabled": {
         "strength": 0.05,
         "layer": "color-mix(in srgb, var(--color-text-primary) calc(var(--state-disabled-strength) * 100%), transparent)"
-      }
+      },
+      "selectedAccentLayer": "color-mix(in srgb, var(--color-ink-background) calc(var(--state-selected-strength) * 100%), transparent)"
     }
   }
 }

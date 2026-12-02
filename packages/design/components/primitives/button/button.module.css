@@ -121,7 +121,7 @@
 
 .button[aria-pressed="true"] {
   border-color: var(--color-ink-background);
-  background: var(--state-selected-layer);
+  background: var(--state-selected-accent-layer);
   color: var(--color-text-primary);
 }
 

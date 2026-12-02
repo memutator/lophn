@@ -206,7 +206,7 @@ ledger에 결정이 없는 앱·workflow는 "아직 안 봄"이고 결과가 없
 2. 분류 공개 목록이 값으로 내보내는 PascalCase 이름(component, Context, Provider)마다 kit page 아래 file에 한 번은 나온다. 상수, helper 함수, hook, type은 세지 않는다.
 3. design의 `.tsx`는 분류 폴더 8개와 `_shared` 안에만 있고, `components/` 바로 아래에는 분류 폴더와 CSS module type 선언뿐이다. 값을 내보내는 문마다 윗줄이 `//` 한 줄이다.
 
-`style` check는 design, shell, desktop SDK, 앱 template CSS의 표면 배경에 palette 대신 role·state token을 쓰는지 본다.
+`style` check는 design, shell, desktop SDK, 앱 template과 gallery desktop CSS의 표면 배경에 palette 대신 role·state token을 쓰는지 본다. Gallery CSS와 JSX의 정적 token 참조도 검사한다.
 
 check `sdk notes` step은 지금 판과 하한의 메모, 하한이 판보다 높지 않은 것, 메모 사슬을 본다(AGENTS.md "코드"의 SDK 판 규칙).
 

@@ -105,15 +105,7 @@
   --border-width: 1px;
   --border-focus-width: 2px;
   --border-focus-offset: 2px;
-  --surface-opacity: var(--role-card-opacity);
   --surface-app-canvas: initial;
-  --surface-backdrop: var(--role-card-backdrop);
-  --surface-card: var(--role-card-paint);
-  --surface-card-fill: var(--role-card-fill);
-  --surface-edge: transparent;
-  --surface-floating: var(--role-floating-paint);
-  --surface-floating-backdrop: var(--role-floating-backdrop);
-  --surface-guest: initial;
   --shadow-card: var(--role-card-elevation, none);
   --shadow-raised: var(--role-raised-elevation);
   --shadow-inset: var(--role-inset-elevation);
@@ -122,13 +114,6 @@
   --theme-ink-fill: none;
   --theme-ink-fill-hover: none;
   --theme-text-glow: none;
-  --theme-texture-window: var(--role-window-texture);
-  --theme-texture-card: var(--role-card-texture);
-  --theme-texture-blend: var(--role-card-blend);
-  --theme-border-card-color: var(--role-card-border);
-  --theme-border-raised-color: var(--role-raised-border);
-  --theme-border-floating-color: var(--role-floating-border);
-  --theme-border-inset-color: var(--role-inset-border);
   --motion-duration-short: 120ms;
   --motion-duration-medium: 180ms;
   --motion-duration-long: 240ms;
@@ -307,8 +292,8 @@
   --role-card-border: initial;
   --role-card-elevation: initial;
   --role-card-header-color: var(--role-card-color);
-  --role-card-header-opacity: var(--role-card-opacity);
-  --role-card-header-paint: rgb(from var(--role-card-header-color) r g b / max(alpha * var(--role-card-header-opacity), 0.8));
+  --role-card-header-opacity: 1;
+  --role-card-header-paint: color-mix(in srgb, var(--role-card-header-color) calc(var(--role-card-header-opacity) * 100%), transparent);
   --role-card-header-background: var(--role-card-header-texture), var(--role-card-header-fill) var(--role-card-header-paint);
   --role-card-header-backdrop: var(--role-card-backdrop);
   --role-card-header-fill: var(--role-card-fill);
@@ -396,6 +381,7 @@
   --state-selected-layer: color-mix(in srgb, var(--color-text-primary) calc(var(--state-selected-strength) * 100%), transparent);
   --state-disabled-strength: 0.05;
   --state-disabled-layer: color-mix(in srgb, var(--color-text-primary) calc(var(--state-disabled-strength) * 100%), transparent);
+  --state-selected-accent-layer: color-mix(in srgb, var(--color-ink-background) calc(var(--state-selected-strength) * 100%), transparent);
 }
 
 [data-theme="dark"] {
@@ -610,7 +596,7 @@
   :root {
     --role-window-paint: rgb(from var(--role-window-color) r g b / 1);
     --role-window-backdrop: none !important;
-    --role-chrome-paint: transparent;
+    --role-chrome-paint: rgb(from var(--role-chrome-color) r g b / var(--role-chrome-opacity));
     --role-chrome-backdrop: none !important;
     --role-card-paint: rgb(from var(--role-card-color) r g b / 1);
     --role-card-backdrop: none !important;

@@ -331,12 +331,12 @@ async function buildSteps(
     });
   }
 
-  if (has("design", "sdk", "shell")) {
+  if (has("design", "sdk", "shell", "tools")) {
     checks.push({
       name: "style",
       commands: [["node", "tools/check-style.ts"]],
     });
-  } else skip("style", "design, sdk, shell이 안 돎");
+  } else skip("style", "design, sdk, shell, tools가 안 돎");
   if (has("design", "tools")) {
     checks.push({
       name: "kit",

@@ -306,13 +306,13 @@ test("한 모드에서만 바꾼 theme 값은 다른 모드로 새지 않는다"
   };
   assert.ok(darkOf("cool-light").includes("--color-text-primary: #f3f3f0;"));
   assert.ok(darkOf("soft-light").includes("--radius-lg: 14px;"));
-  assert.ok(darkOf("soft-light").includes("--surface-edge: transparent;"));
+  assert.ok(darkOf("soft-light").includes("--role-card-elevation: initial;"));
   assert.ok(darkOf("soft-light").includes("--window-wallpaper: none;"));
   assert.ok(
     darkOf("soft-light").includes('--font-sans: "Pretendard Variable",'),
   );
   const neon = appearanceCss({ ...APPEARANCE_DEFAULTS, dark_theme: "neon" });
-  assert.ok(neon.includes("--surface-edge: #00e5ff66;"), neon);
+  assert.match(neon, /--role-card-elevation: 0px 0px 0px 1px #00e5ff66/);
   assert.equal(appearanceCss(APPEARANCE_DEFAULTS), "");
 });
 

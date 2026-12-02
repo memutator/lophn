@@ -106,11 +106,27 @@ const SYSTEM_COLORS = new Set([
 ]);
 const BREAKPOINTS = new Set<number>(Object.values(tokens.breakpoint));
 
+function isKnownToken(name: string): boolean {
+  return KNOWN_TOKENS.has(name) || name.startsWith("--radix-");
+}
+
+export function checkInlineTokens(source: string, file: string): StyleIssue[] {
+  return [...source.matchAll(/\bvar\(\s*(--[\w-]+)(?=[\s,)])/g)]
+    .filter((match) => !isKnownToken(match[1]!))
+    .map((match) => ({
+      file,
+      line: source.slice(0, match.index).split("\n").length,
+      reason: `invalid_input: unknown token ${match[1]}`,
+    }));
+}
+
 export function checkStyles(css: string, file: string): StyleIssue[] {
   const issues: StyleIssue[] = [];
   const path = file.replaceAll("\\", "/").replace(/^\.\//, "");
   const definition = path === "packages/design/generated/tokens.css";
   const base = path === "packages/design/base.css";
+  const gallery = path.startsWith("tools/wireframes/");
+  const phoneDraft = path.startsWith("tools/wireframes/drafts/phone/");
   const report = (node: Node, reason: string) => {
     issues.push({ file, line: node.source?.start?.line ?? 1, reason });
   };
@@ -134,16 +150,12 @@ export function checkStyles(css: string, file: string): StyleIssue[] {
           const first = item.nodes.find(
             (child) => child.type !== "space" && child.type !== "comment",
           );
-          if (
-            !first ||
-            first.type !== "word" ||
-            (!KNOWN_TOKENS.has(first.value) &&
-              !first.value.startsWith("--radix-"))
-          ) {
+          if (!first || first.type !== "word" || !isKnownToken(first.value)) {
             report(node, `invalid_input: unknown token ${first?.value ?? ""}`);
           }
           if (
             !definition &&
+            !phoneDraft &&
             first?.type === "word" &&
             (prop?.startsWith("background") || prop?.startsWith("--")) &&
             SURFACE_PALETTE.test(first.value)
@@ -155,6 +167,7 @@ export function checkStyles(css: string, file: string): StyleIssue[] {
           }
         } else if (
           !definition &&
+          !gallery &&
           COLOR_FUNCTIONS.has(fn) &&
           // A surface can make a token opaque while preserving its RGB channels.
           !(
@@ -167,7 +180,8 @@ export function checkStyles(css: string, file: string): StyleIssue[] {
           report(node, `invalid_input: raw color function ${item.value}()`);
         }
       }
-      if (item.type !== "word" || definition) return;
+      // Gallery CSS positions screenshots and drafts at their reference sizes.
+      if (item.type !== "word" || definition || gallery) return;
       const word = item.value.toLowerCase();
       if (
         /^#[\da-f]+$/i.test(word) ||

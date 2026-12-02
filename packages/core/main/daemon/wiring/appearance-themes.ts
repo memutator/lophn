@@ -374,8 +374,10 @@ function migrateThemeSurfaces(
       ...(isRecord(existing) ? existing : {}),
     };
   };
-  put("card", "opacity", opacity);
-  put("card", "blur", blur);
+  for (const role of ["card", "floating", "panel"]) {
+    put(role, "opacity", opacity);
+    put(role, "blur", blur);
+  }
   for (const role of ["card", "raised", "floating", "inset"]) {
     if (isRecord(elevation)) put(role, "elevation", elevation[role]);
     if (isRecord(border)) put(role, "border", border[role]);

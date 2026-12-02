@@ -79,7 +79,7 @@
   padding: var(--space-6);
   border: var(--border-width) solid var(--color-border-subtle);
   border-radius: var(--radius-md);
-  background: var(--color-surface-subtle);
+  background: var(--role-inset-paint);
 }
 
 /* transform이 fixed 배치의 기준이 되어 portal로 그린 overlay가 이 상자 안에 머문다. */
@@ -89,7 +89,7 @@
   transform: translateZ(0);
   border: var(--border-width) solid var(--color-border-base);
   border-radius: var(--radius-md);
-  background: var(--color-surface-floor);
+  background: var(--role-window-paint);
 }
 
 .stageCenter {
@@ -175,7 +175,7 @@
   width: var(--space-12);
   height: var(--space-12);
   border: var(--border-width) solid var(--color-border-strong);
-  background: var(--color-surface-muted);
+  background: var(--role-chip-paint);
   color: var(--color-text-muted);
   font-size: var(--type-caption-size);
 }
@@ -188,7 +188,7 @@
   width: var(--layout-container-card);
   height: var(--space-12);
   border-radius: var(--radius-md);
-  background: var(--floating-surface);
+  background: var(--role-floating-paint);
   color: var(--color-text-secondary);
   font-size: var(--type-small-size);
 }
@@ -202,7 +202,7 @@
   padding: var(--space-4);
   border: var(--border-width) solid var(--color-border-subtle);
   border-radius: var(--radius-sm);
-  background: var(--color-surface-base);
+  background: var(--role-card-paint);
   color: var(--color-text-primary);
   text-align: center;
 }
@@ -251,7 +251,7 @@
 .frameStage {
   border: var(--border-width) solid var(--color-border-base);
   border-radius: var(--radius-md);
-  background: var(--color-surface-base);
+  background: var(--role-card-paint);
   overflow: hidden;
 }
 
@@ -267,5 +267,5 @@
   transform: translateZ(0);
   border: var(--border-width) solid var(--color-border-subtle);
   border-radius: var(--radius-md);
-  background: var(--color-surface-base);
+  background: var(--role-card-paint);
 }

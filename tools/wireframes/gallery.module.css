@@ -35,11 +35,11 @@
 
 .toc {
   position: sticky;
-  top: var(--toc-top, 57px);
+  top: 57px;
   box-sizing: border-box;
   flex: none;
   width: 260px;
-  max-height: calc(100vh - var(--toc-top, 57px));
+  max-height: calc(100vh - 57px);
   overflow-y: auto;
   padding: var(--space-6) var(--space-4) var(--space-12);
   border-right: var(--border-width) solid var(--color-border-subtle);
@@ -100,7 +100,7 @@
 }
 
 .tocCount {
-  color: var(--color-text-tertiary, var(--color-text-secondary));
+  color: var(--color-text-secondary);
   font-size: var(--type-caption-size);
 }
 
@@ -197,7 +197,7 @@
 
 .cardCount {
   margin: var(--space-0);
-  color: var(--color-text-tertiary, var(--color-text-secondary));
+  color: var(--color-text-secondary);
   font-size: var(--type-caption-size);
   line-height: var(--type-caption-line);
 }

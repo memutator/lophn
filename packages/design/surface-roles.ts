@@ -2,7 +2,7 @@ export const SURFACE_ROLES = {
   window: { color: "var(--color-surface-shell)", minimum: 0 },
   chrome: { color: "var(--role-window-color)", minimum: 0 },
   card: { color: "var(--color-surface-base)", minimum: 0 },
-  cardHeader: { color: "var(--role-card-color)", minimum: 0.8 },
+  cardHeader: { color: "var(--role-card-color)", minimum: 0 },
   inset: { color: "var(--color-surface-subtle)", minimum: 0 },
   field: { color: "var(--color-surface-base)", minimum: 0.85 },
   raised: { color: "var(--color-surface-base)", minimum: 0 },
@@ -37,12 +37,7 @@ function roleToken(key: keyof typeof SURFACE_ROLES) {
   const opacity = `var(${prefix}-opacity)`;
   return {
     color,
-    opacity:
-      key === "chrome"
-        ? "0"
-        : key === "cardHeader"
-          ? "var(--role-card-opacity)"
-          : "1",
+    opacity: key === "chrome" ? "0" : "1",
     paint:
       minimum > 0
         ? `rgb(from ${source} r g b / max(alpha * ${opacity}, ${minimum}))`
@@ -101,7 +96,7 @@ export function reducedTransparencyCss(): string[] {
     ...surfaceRoleKeys
       .map(roleName)
       .flatMap((role) => [
-        `    --role-${role}-paint: ${role === "chrome" ? "transparent" : `rgb(from var(--role-${role}-color) r g b / 1)`};`,
+        `    --role-${role}-paint: rgb(from var(--role-${role}-color) r g b / ${role === "chrome" ? "var(--role-chrome-opacity)" : "1"});`,
         `    --role-${role}-backdrop: none !important;`,
       ]),
     "    --role-segment-thumb: rgb(from var(--role-segment-thumb-color) r g b / 1);",

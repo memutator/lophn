@@ -62,7 +62,7 @@ theme 하나는 한 모드(light 또는 dark)의 palette와 표면별 모양을 
 | `window` | 창 바탕과 wallpaper | `color.surface.shell` |
 | `chrome` | sidebar, title bar, 탭 줄 | 투명, window가 비침 |
 | `card` | content host, float, 앱·artifact host, 활성 탭 | `color.surface.base` |
-| `card-header` | sticky 머리와 card 안 bar | card의 색·투명도·blur·fill·texture |
+| `card-header` | sticky 머리와 card 안 bar | card의 색과 blur. 반투명 card 위에는 blur |
 | `inset` | code, tool 출력, 안쪽 block | `color.surface.subtle` |
 | `field` | 입력칸, select trigger | `color.surface.base` |
 | `raised` | secondary 버튼 | `color.surface.base` |
@@ -71,14 +71,14 @@ theme 하나는 한 모드(light 또는 dark)의 palette와 표면별 모양을 
 | `floating` | menu, popover, palette, tooltip, toast | `floating.surface` |
 | `panel` | Status·permissions panel, dialog | `floating.surface` |
 
-role마다 `color`(hex), `opacity`(0.4~1), `blur`(0~40 px), `fill`(hex gradient 2~4색과 angle), `texture`(그림 또는 scanlines, opacity, blend), `border`(0~4 px 안쪽, 변별 hex), `elevation`(최대 6개 shadow)을 받는다. shadow의 x·y·spread는 -32~32 px이고 blur는 0~48 px다. `card-header`, `field`, `floating`, `panel`은 hex의 alpha를 반영한 최종 채우기에 각각 0.8, 0.85, 0.85, 0.95의 opacity 하한을 적용한다. floating과 panel은 card와 독립적으로 적용된다.
+role마다 `color`(hex), `opacity`(0.4~1), `blur`(0~40 px), `fill`(hex gradient 2~4색과 angle), `texture`(그림 또는 scanlines, opacity, blend), `border`(0~4 px 안쪽, 변별 hex), `elevation`(최대 6개 shadow)을 받는다. shadow의 x·y·spread는 -32~32 px이고 blur는 0~48 px다. `field`, `floating`, `panel`은 hex의 alpha를 반영한 최종 채우기에 각각 0.85, 0.85, 0.95의 opacity 하한을 적용한다. 반투명 card 위의 sticky header는 기본으로 바탕을 비우고 뒤의 내용에 blur를 적용한다. Header에 명시한 색·opacity·fill·texture는 그 header의 바탕으로 쓴다. floating과 panel은 card와 독립적으로 적용된다.
 
 `states`의 `hover`, `pressed`, `selected`, `disabled`는 현재 글자색을 아래 표면에 얹는 layer의 세기(0~1)다. 기본 세기는 각각 0.07, 0.13, 0.10, 0.05다. primary·danger 등 의미를 가진 action 색은 palette에서 고른다.
 
 `shape`는 모서리 배율 `radius`(0~1.5), primary button의 `ink` gradient, 글자의 `text` glow, 창의 `wallpaper`를 정한다. OS 창 재질과 tint는 최상위 `window`에 둔다.
 
 - texture와 wallpaper 그림은 `<data root>/themes/` 바로 아래의 png, jpg, webp, gif(8 MiB 이하)다. shell protocol은 유효한 일반 file을 내주고, symlink나 쓸 수 없는 그림은 404로 답한다. 이미지 주소의 revision은 ctime을 ns로 읽은 값과 byte 크기다. 이 주소는 shell 문서에서만 쓴다.
-- core 시작 때 data step이 옛 `shape`의 표면 설정을 role로 옮긴다. 먼저 옛 shadow와 glow에서 elevation을 만드는 step을 적용한다. 기존 file에 새 role 속성이 있으면 그 값을 유지한다. 전역 opacity와 blur는 card에, dialog elevation은 panel에 옮긴다.
+- core 시작 때 data step이 옛 `shape`의 표면 설정을 role로 옮긴다. 먼저 옛 shadow와 glow에서 elevation을 만드는 step을 적용한다. 기존 file에 새 role 속성이 있으면 그 값을 유지한다. 전역 opacity와 blur는 card·floating·panel에, dialog elevation은 panel에 옮긴다. 옮긴 뒤 floating·panel에는 역할별 opacity 하한이 적용된다.
 - 새 theme은 gallery의 Theme surface matrix에서 대표 화면과 함께 확인한다. 사용자 theme JSON과 custom parent를 함께 열어 주요 화면을 찍는다.
 
 ### 창 재질

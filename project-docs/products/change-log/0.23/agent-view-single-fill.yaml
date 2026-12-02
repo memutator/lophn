@@ -1,5 +1,5 @@
 id: agent-view-single-fill
-version: 0.23.267
+version: 0.23.268
 title: 대화 화면이 host card 위에 바탕을 두 번 칠하지 않아 theme의 반투명이 비친다
 modules: [packages/shell/renderer]
 change: |

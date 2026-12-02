@@ -768,6 +768,11 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
     /** 그 탭이 쥔(또는 core가 그 탭을 위해 예약한) session 기록 `ses_`. 없으면 null. */
     recordOf: records.recordOf,
     tabOf: records.tabOf,
+    /** 그 기록이 TUI로 보이는 탭에 묶여 있다. 그동안 온 입력은 줄에 남고 탭이 GUI로 바뀌어야 전달된다. */
+    heldByTui(session: string): boolean {
+      const ref = records.tabOf(session);
+      return ref !== null && gui.current(ref) === null;
+    },
 
     // 터미널 hook socket의 줄 하나(`lophn-gui` 밖).
     hook(hook: RoutedHook): void {

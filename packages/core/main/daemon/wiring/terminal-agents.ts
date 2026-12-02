@@ -70,7 +70,10 @@ import {
   terminalsSavedSessions,
 } from "../../../../protocol/coding-agent/terminals.ts";
 import type { BusEvent } from "../../../../protocol/events/bus.ts";
-import { a2aSessionList } from "../../../../protocol/lophn-agent/a2a.ts";
+import {
+  a2aMessage,
+  a2aSessionList,
+} from "../../../../protocol/lophn-agent/a2a.ts";
 import { activityState } from "../../../../protocol/lophn-agent/session-activity.ts";
 import {
   CODING_DEPLOYED_SKILLS_SETTING_KEY,
@@ -1198,6 +1201,28 @@ export const terminalAgentsWiring: WiringFactory = () => {
             },
           ],
         ],
+        // 보낸 쪽이 TUI 탭에 묶인 session에 보낸 말을 "받았다"로 읽지 않게, 그 사실을 결과에 싣는다. 묶임은 core 메모리라
+        // ledger command가 보지 못한다.
+        writer: (inner) => ({
+          ...inner,
+          async command(auth, envelope) {
+            const done = await inner.command(auth, envelope);
+            if (!done.ok || envelope.command !== a2aMessage.name) return done;
+            const target = (envelope.input as { session?: unknown }).session;
+            const sent = done.value.result as { state?: unknown };
+            if (
+              typeof target !== "string" ||
+              sent.state !== "accepted" ||
+              !agents.heldByTui(target)
+            ) {
+              return done;
+            }
+            return ok({
+              ...done.value,
+              result: { ...sent, waiting: "tui" },
+            });
+          },
+        }),
         reads: (reads) => {
           // agent가 읽는 session 목록에서 GUI 탭 팀원은 그 기록의 활동과 탭의 제목으로 낸다. ledger에는 탭의 승인 기다림과
           // subagent가 없다. 묶인 탭이 없는 팀원은 쉬는 것이다(입력이 오면 core가 탭을 연다).

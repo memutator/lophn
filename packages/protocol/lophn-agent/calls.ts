@@ -312,6 +312,9 @@ export const callSentSchema = z.object({
   call: idSchema("cal"),
   state: callStateSchema,
   fail_reason: callFailReasonSchema.nullable(),
+  // 받는 session이 사람이 TUI로 보는 탭에 묶여 있다. lophn은 TUI에 입력을 쳐 넣지 않으므로 사람이 그 탭을 chat view(GUI)로 바꿔야
+  // 전달된다. 보낸 쪽이 "받았다"로 읽지 않게 싣는다.
+  waiting: z.literal("tui").optional(),
 });
 
 // 상태 구독은 없다. 누를 때 읽는다. 사람의 화면(call card)과 core 안 machine이 읽는다.

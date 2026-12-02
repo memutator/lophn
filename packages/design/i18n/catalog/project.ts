@@ -318,4 +318,8 @@ export const project = {
   "terminal.title.switch": "Restart {harness} to switch?",
   "terminal.toast.view-only":
     "View only. Turn on terminal input for this computer on {name} to type here.",
+  "terminal.toast.waiting-messages":
+    "{count, plural, one {# message is} other {# messages are}} waiting for this agent",
+  "terminal.toast.waiting-messages-body":
+    "lophn doesn't type into a terminal. Open this tab as chat to deliver.",
 } as const;

@@ -32,7 +32,7 @@ import {
   phaseOfRuntime,
 } from "./model.ts";
 import { resolvePath } from "./path-links.ts";
-import type { TerminalEntry } from "./store.ts";
+import { isGuiAgent, type TerminalEntry } from "./store.ts";
 import styles from "./terminal.module.css";
 import { blockedReason, useGuiToggle } from "./terminal-gui.tsx";
 import type { TerminalView } from "./xterm-view.ts";
@@ -155,6 +155,17 @@ export function TerminalTab({
     harness: guiHarness ?? "claude",
     unavailable: unavailable?.reason ?? null,
   });
+  // TUI로 보이는 동안 이 대화에 온 메시지는 줄에서 기다린다(lophn은 TUI에 쳐 넣지 않는다). 늘 때마다 toast로 알리고 GUI로
+  // 바꾸는 단추를 둔다. 사람이 닫으면 그 수까지는 다시 띄우지 않는다.
+  const agent = store.agentOf(tabKey);
+  const waiting =
+    guiHarness === null || isGuiAgent(agent)
+      ? 0
+      : (agent?.waiting_messages ?? 0);
+  const [waitingSeen, setWaitingSeen] = useState(0);
+  useEffect(() => {
+    if (waiting === 0) setWaitingSeen(0);
+  }, [waiting]);
   const machineTag =
     machine === null ? null : <MachineTag name={machine.name} />;
   const inCard = useCardHead(
@@ -809,6 +820,31 @@ export function TerminalTab({
             title={infoToast.text}
             duration={infoToast.duration}
             onClose={() => setInfoToast(null)}
+          />
+        </div>
+      ) : waiting > waitingSeen ? (
+        <div className={styles.toast}>
+          <Toast
+            title={t("terminal.toast.waiting-messages", { count: waiting })}
+            body={
+              unavailable === null
+                ? t("terminal.toast.waiting-messages-body")
+                : unavailable.reason
+            }
+            actions={
+              unavailable === null
+                ? [
+                    {
+                      id: "open-chat",
+                      label: t("terminal.menu.open-chat"),
+                      variant: "primary",
+                    },
+                  ]
+                : []
+            }
+            onAction={() => toggle.start()}
+            onClose={() => setWaitingSeen(waiting)}
+            timer={STAY}
           />
         </div>
       ) : null}

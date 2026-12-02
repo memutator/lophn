@@ -1,0 +1,24 @@
+id: tui-held-delivery
+version: 0.23.287
+title: TUI 탭에 묶인 대화로 보낸 메시지가 기다린다는 것을 보낸 agent와 사람에게 보인다
+platform_note: none
+modules: [packages/protocol, packages/core/terminal-agents, packages/core/main, packages/cli, packages/shell/renderer, packages/design]
+change: |
+  전: TUI로 보이는 탭에 묶인 기록으로 온 메시지는 줄에서 기다렸지만, `lophn message`는 `accepted`만 답해 보낸 agent는 전달된 것으로
+  읽었다. 탭은 사이드바의 대기 수 말고 알리지 않았다.
+  후: `a2a/message` 결과(`callSentSchema`)에 `waiting: "tui"`가 생겼다. terminal-agents wiring이 writer를 감싸 받는 기록이 GUI
+  handle 없는 탭에 묶였으면(`heldByTui`) 덧붙인다. `lophn message`는 그때 "accepted but not delivered: … waits until the person
+  switches that tab to chat view"라고 말하고 `--json`에 `waiting`을 싣는다. 터미널 탭은 대기 수가 늘 때마다 본문에 toast를 띄우고
+  "Open as chat"으로 GUI로 바꾼다. 닫으면 그 수까지는 다시 띄우지 않는다.
+why: |
+  Codex TUI 탭으로 보낸 메시지가 사람이 GUI로 바꿀 때까지 77초 동안 가지 않았는데 보낸 쪽은 accepted만 받았다. 사람이 TUI 자동 전달을
+  포기하기로 정하고, 대신 착각을 없애고 탭에서 알리기로 했다.
+decisions:
+  - text: TUI로 보이는 대화에는 메시지를 쳐 넣지 않는다. 버린 안은 PTY에 쳐 넣기(초안·열린 창과 섞이고 화면 판독이 필요하다)와 shared server로 turn 넣기(Codex·OpenCode만 된다)다.
+    by: person
+  - text: '보낸 쪽에는 결과의 `waiting: "tui"`로, 사람에게는 터미널 탭 본문 toast로 알린다.'
+    by: person
+  - text: 묶임은 core 메모리라 ledger command가 보지 못해, terminal-agents wiring의 writer 감싸기가 commit 뒤 결과에 덧붙인다. 버린 길은 묶임을 ledger에 쓰는 것이다(탭 상태가 바뀔 때마다 쓰기가 늘고 재시작 뒤 틀린 값이 남는다).
+    by: agent
+checklist:
+  - "Codex나 Claude Code를 TUI로 띄운 탭의 session에 다른 agent가 lophn message를 보내면 보낸 쪽이 'not delivered … chat view' 답을 받고, 그 탭 본문에 toast가 뜨며 Open as chat을 누르면 메시지가 들어가는지 본다"

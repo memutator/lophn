@@ -190,7 +190,7 @@ tracker ─ 바뀔 때 runtime.agent를 실어 TerminalRuntimeChanged ─▶ 화
     - 탭 shell env에는 탭 표지 `LOPHN_TERMINAL=<trm_>`만 있다(자격 file도 `LOPHN_SHELL_PID`도 없다. 모든 탭과 OS가 같다). CLI는 사람의 local 연결(control connect)로 붙고 그 표지를 place로 실어 보낸다. core는 그 탭의 기록(`recordOf`)이 있으면 그 session의 agent 자격(turn 조건 없음)을 새로 내어 connect 결과에 싣고 없으면 사람(user)이다. 사람이 그 탭 shell에서 친 `lophn`도 같은 표지라 그 session의 agent로 간다(받아들인 귀결).
     - TUI의 turn 상태는 hook의 TurnStarted·TurnEnded가 알린다(GUI handle이 없는 탭. GUI handle이 있는 탭은 member가 알린다). 기록이 아직 없던 turn은 기록이 묶일 때 열고, 다른 기록으로 바뀌면 옮긴다. turn 끝·세션 끝·사람이 끊은 것·agent나 탭의 끝에서 닫는다. 자격은 turn에 묶이지 않아 turn이 끝나도 남는다(session이 끝나거나 탭이 기록을 놓을 때 끝난다). GUI turn의 사람 turn(ledger turn 없이 turn id만)과 같은 모양이다. turn hook이 없는 harness(prime-agent, command-code)는 turn 상태를 알리지 못해 turn이 필요한 명령과 gate가 그 turn을 찾지 못하고, session id를 알리지 않으면 기록이 묶이지 않아 사람이다.
     - 한계: 기록이 묶인 탭에서 나온 `lophn`은 turn과 무관하게 누가 쳤든 그 session의 agent로 처리된다(사람이 GUI에서 `!`로 친 명령은 탭 표지를 빼 따로 사람으로 처리한다). 받아들인 귀결이다.
-24. **TUI로 보이는 대화에 온 메시지는 줄에 남는다.** 기록이 GUI handle이 없는 탭(TUI)에 묶여 있으면 그 기록으로 온 입력은 전달되지도, 같은 CLI session을 둘째 process로 여는 탭을 열지도 않고 harness queue에 남는다. 탭 runtime의 agent에 `waiting_messages`(기다리는 수)가 실리고(그리는 것은 화면의 몫), 탭이 GUI로 바뀌어 handle이 서면 전달된다. 탭에 묶이지 않은 기록은 core가 탭을 열어 resume으로 전달하고 resume이 없는 harness는 실패로 돌려준다. 탭이 끝났는데 입력이 남았으면 그 입력으로 탭을 다시 연다.
+24. **TUI로 보이는 대화에 온 메시지는 줄에 남는다.** 기록이 GUI handle이 없는 탭(TUI)에 묶여 있으면 그 기록으로 온 입력은 전달되지도, 같은 CLI session을 둘째 process로 여는 탭을 열지도 않고 harness queue에 남는다. 탭 runtime의 agent에 `waiting_messages`(기다리는 수)가 실리고, 탭이 GUI로 바뀌어 handle이 서면 전달된다. 터미널 탭은 그 수가 늘 때마다 본문에 toast("Open as chat" 단추)를 띄우고, 사람이 닫으면 그 수까지는 다시 띄우지 않는다. agent가 `message`로 그런 기록에 보내면 결과에 `waiting: "tui"`가 실려(core 메모리의 묶임을 terminal-agents wiring이 command 결과에 덧붙인다) 보낸 쪽이 "받았다"로 읽지 않는다. 탭에 묶이지 않은 기록은 core가 탭을 열어 resume으로 전달하고 resume이 없는 harness는 실패로 돌려준다. 탭이 끝났는데 입력이 남았으면 그 입력으로 탭을 다시 연다.
 
 ## 경계와 계약
 
@@ -267,6 +267,7 @@ tracker ─ 바뀔 때 runtime.agent를 실어 TerminalRuntimeChanged ─▶ 화
 - **다른 기계의 터미널에 치는 글자는 echo가 대략 왕복 한 번에 온다.** 이유: 글자마다 `terminals/input` 답을 기다린 뒤 다음 글자를 보냈고(N글자 = N 왕복), echo는 250ms 주기 읽기를 기다린 뒤 `snapshot`을 한 번 더 불러(왕복 둘, 평균 ~125ms + 최대 250ms) 화면을 통째로 다시 썼다. 고친 것 둘: (1) 입력은 한 번에 하나만 날리고 답을 기다리는 동안 친 글은 모아 다음 한 호출로 보낸다(순서 유지, 상한 8192자, 거절되면 그 붙여넣기의 나머지는 버리는 규칙 그대로. 이 컴퓨터의 터미널도 같은 길이다). (2) core가 출력이 나면 10ms 뒤 화면을 읽고, 바뀐 줄·커서를 event의 diff로 실어 보내며 보는 쪽은 그 줄만 덮어쓴다(폰도 같다). 날 출력을 넘기지 않는 결정은 그대로다: diff는 12,000자 이하일 때만, 큰 변화 뒤는 250ms 간격이고, 작은 변화만 30ms 간격으로 이어 읽는다. 버린 안: 날 출력 stream(연결이 넘쳤다), 글자 즉시 echo(optimistic, 비밀번호 같은 echo 없는 입력과 TUI에서 틀린 글자가 보인다). 대가: scrollback이 바뀌는 변화(줄이 밀려 올라감)는 diff로 말하지 못해 snapshot 왕복 하나가 남는다. 입력 모으기는 보내기 전 대기 시간이 없다(첫 글자는 바로 간다). (agent)
 
 - 터미널 coding agent를 lifecycle의 terminal session으로 본다. 처음에는 상태가 shell main의 tracker에 있어 shell main이 집합 전체를 core에 알렸다(`coding_report`). tracker가 core로 오며 사본 없이 원본을 바로 쓴다. (agent)
+- **TUI로 보이는 대화에는 메시지를 쳐 넣지 않는다. 기다림을 양쪽에 보인다.** 쉬는 TUI에 닿는 문은 PTY뿐이고 그 입력칸은 사람과 같이 쓴다. 쳐 넣으면 사람의 초안에 붙어 전송되고, 열린 메뉴·승인 창의 조작이 되며, 확인과 치기 사이에 CLI가 끝나면 shell 명령으로 실행되고, 어느 turn이 가져갔는지 짝지을 수 없다. 이를 피하려면 화면을 읽어 초안·창을 가려야 하는데(Orca의 방식), harness마다 판마다 바뀌는 화면 모양에 묶이고 틀리면 사람의 작업을 망친다. 그래서 보낸 쪽 결과의 `waiting: "tui"`와 탭의 toast로 알리고 사람이 GUI로 바꿔 받는다. 버린 안: PTY에 쳐 넣기, Codex·OpenCode의 shared server로 turn 넣기(두 harness만 되고 그냥 띄운 TUI는 server에 붙어 있지 않다). (사람, 2026-12-02)
 
 ## 열린 것
 

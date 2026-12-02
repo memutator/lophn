@@ -191,7 +191,8 @@ const message = defineCommand({
     "When you message your own child, its final message of that turn comes back to you by itself as new input. A message to your parent or a sibling never gets an automatic answer: if you want one, say so and the receiver messages you back. " +
     "Do not open a new session to report or to ask something of a session that exists. " +
     "body is text; repeat --image <path> to attach an image file (png, jpeg, gif or webp, under 180 KB) from a folder this session can read; the receiver gets the image itself and no read access to the file. " +
-    "A child opened on another computer with `spawn --on` is messaged the same way, by its session ID, text only.",
+    "A child opened on another computer with `spawn --on` is messaged the same way, by its session ID, text only. " +
+    "If the result has waiting: tui, the receiver is a coding agent the person is using in a terminal (TUI) and lophn does not type into it: the message waits until the person switches that tab to chat view. It has not been read yet; tell the person if it matters.",
   input: z.strictObject({ session: idSchema("ses"), ...bodyFields }),
   positional: ["session"],
   effect: "read",
@@ -206,13 +207,20 @@ const message = defineCommand({
       { key: ctx.key },
     );
     if (!sent.ok) return sent;
-    const { call, state, fail_reason } = sent.value;
+    const { call, state, fail_reason, waiting } = sent.value;
     return ok({
       summary:
-        fail_reason === null
-          ? `message ${call} is ${state}`
-          : `message ${call} failed: ${fail_reason}`,
-      content: { call, state, fail_reason },
+        fail_reason !== null
+          ? `message ${call} failed: ${fail_reason}`
+          : waiting === "tui"
+            ? `message ${call} is ${state} but not delivered: the receiver runs in a terminal (TUI), so it waits until the person switches that tab to chat view`
+            : `message ${call} is ${state}`,
+      content: {
+        call,
+        state,
+        fail_reason,
+        ...(waiting === undefined ? {} : { waiting }),
+      },
     });
   },
 });

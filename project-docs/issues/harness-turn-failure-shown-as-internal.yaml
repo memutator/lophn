@@ -1,0 +1,24 @@
+id: harness-turn-failure-shown-as-internal
+title: harness가 실패로 끝낸 turn(Codex 사용량 한도 등)이 "lophn internal error"로 보인다
+kind: bug
+status: fixed
+topic: harness-gui
+modules: [packages/core/harness-gui, packages/protocol]
+now: |
+  `packages/core/harness-gui/codex.ts`의 `turn/completed`(live와 thread 다시 읽기 두 곳)는 Codex turn이 `failed`면
+  늘 `{ code: "internal", message }`로 `turn_ended`를 냈다. `WireTurn.error`는 `message`만 읽고 app-server의
+  `codexErrorInfo`(`usageLimitExceeded` 등)는 버렸고 `failure`를 싣지 않았다. claude·opencode·omp adapter도
+  harness가 끝낸 실패를 같은 `internal`로 냈다. 화면의 `failedText`(`shell/renderer/conversation/thread/turn-failure.ts`)는
+  `failure`가 없으면 code를 보고 `internal`을 "lophn hit an internal error"로 옮긴다. core의 `failureOfHarness`도
+  원인을 `runtime`·code `internal`로 남겼다.
+  재현: Codex GUI 탭에서 5시간 한도(`rate_limits.primary.used_percent: 100`)에 걸려 app-server가
+  `error.codexErrorInfo: usageLimitExceeded`, "Your workspace is out of credits."로 turn을 끝내면 오류 줄이 lophn 내부 오류라고 말한다.
+impact: |
+  사람은 사용량 한도나 연결 실패를 lophn의 bug로 읽고 기다리거나 계정을 바꾸는 대신 다시 시도하거나 보고한다. 부모 agent와
+  snapshot이 받는 실패 원인에도 한도라는 사실이 없다.
+closed: |
+  harness가 끝낸 실패는 `harness-gui/turn-error.ts`의 `harnessTurnError`로 `code: unavailable`에 원인(`failure`)을 싣는다.
+  Codex는 `codexErrorInfo`를 원인 분류(usage_limit, rate_limit, context_limit, sign_in, model_unavailable, rejected,
+  connection, response)와 HTTP status로 옮기고, 모르는 이름과 다른 harness는 `runtime`에 harness가 준 글이다. `internal`은
+  lophn 안의 오류(adapter가 던짐, 이전 대화 읽기 실패 등)에만 남는다.
+guard: codex_test.ts "실패한 turn은 codexErrorInfo로 원인을 분류해 싣고 lophn 내부 오류로 보이지 않는다"

@@ -1,0 +1,19 @@
+id: harness-scope-missing-commands
+title: harness wiring의 machine scope에 NoteHarnessTurnEnd·HoldSessionInputs·messageRemoveQueued가 빠져 늘 forbidden이다
+kind: bug
+status: fixed
+topic: coding-agent
+modules: [packages/core/main, packages/core/terminal-agents]
+now: |
+  `packages/core/main/daemon/wiring/harness.ts`의 `command()`는 모든 command를 `HARNESS_CONTEXT`로 보내고, ledger writer는
+  handler 앞의 `authorize`(`server/identity/model.ts`)에서 `scope.operations`에 없는 operation을 `forbidden`으로 막는다.
+  목록에 `noteHarnessTurnEnd`, `holdSessionInputs`, `messageRemoveQueued`가 없었다. `personTurnEnded`(`terminal-agents/member.ts`)와
+  TUI `signal`(`terminal-agents/service.ts`)은 결과를 `void`로 버려 실패가 보이지 않았다. 실제 data root의 core log에서
+  `NoteHarnessTurnEnd` 20번이 모두 `error.type: forbidden`이고, 탭에서 친 turn의 `sessions.last_turn`이 배포 뒤 한 번도 쓰이지 않았다.
+impact: |
+  탭(TUI·GUI)에서 사람이 친 turn의 마지막 종료 결과와 실패 원인이 session 기록에 남지 않아 snapshot·사이드바·부모가 볼 수 없다.
+  사람이 탭에서 새로 말하거나 대기열의 지금 보내기로 Esc 보류를 풀지 못하고, 탭 대기열에서 항목을 빼지 못한다.
+closed: |
+  `HARNESS_COMMANDS`(route 목록)가 scope를 만들고 `command()`는 그 목록의 route만 받는다. 목록에 없는 command를 부르면
+  typecheck가 실패한다. 빠졌던 셋을 목록에 더했다.
+guard: tsc(`command()`의 `HarnessCommand` type)

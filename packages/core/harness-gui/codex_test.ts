@@ -542,6 +542,39 @@ test("async 질문은 turn이 끝나도 카드로 남고 답은 새 사람 메�
   assert.equal(results(t.written).length, 0);
 });
 
+test("실패한 turn은 codexErrorInfo로 원인을 분류해 싣고 lophn 내부 오류로 보이지 않는다", async () => {
+  const { t } = await boot();
+  const thread = "01a1aa8e-4ef3-7541-8699-96c63c40a8bb";
+  const turn = "01a1aa8f-0000-7000-8000-000000000002";
+  await t.push({
+    method: "turn/started",
+    params: { threadId: thread, turn: { id: turn, status: "inProgress" } },
+  });
+  await t.push({
+    method: "turn/completed",
+    params: {
+      threadId: thread,
+      turn: {
+        id: turn,
+        status: "failed",
+        error: {
+          message: "Your workspace is out of credits. Add credits to continue.",
+          codexErrorInfo: "usageLimitExceeded",
+          additionalDetails: null,
+        },
+      },
+    },
+  });
+  const error = t.state.items.findLast(
+    (item) => item.kind === "notice" && item.notice.type === "error",
+  );
+  assert.ok(error?.kind === "notice" && error.notice.type === "error");
+  assert.notEqual(error.notice.code, "internal");
+  assert.equal(error.notice.failure?.class, "usage_limit");
+  assert.equal(error.notice.failure?.code, "usageLimitExceeded");
+  assert.match(error.notice.failure?.message ?? "", /out of credits/);
+});
+
 const permissionRows = [
   { name: "거절", choice: { kind: "reject" }, granted: false },
   { name: "한 번", choice: { kind: "once" }, granted: true },

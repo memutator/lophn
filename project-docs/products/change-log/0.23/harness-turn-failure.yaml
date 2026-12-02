@@ -1,0 +1,25 @@
+id: harness-turn-failure
+version: 0.23.271
+title: 탭 harness의 실패 원인을 바로 보이고, 탭에서 친 turn의 끝과 Esc 보류 풀기가 core에 닿는다
+platform_note: none
+modules: [packages/core/harness-gui, packages/core/main, packages/protocol]
+change: |
+  전: harness GUI adapter(Codex, Claude, OpenCode, omp)는 harness가 실패로 끝낸 turn을 원인 없이 `code: internal`로 냈다. 화면은 이를
+  "lophn hit an internal error"로 보였다(Codex 사용량 한도 `usageLimitExceeded`도). harness wiring의 machine scope에
+  `NoteHarnessTurnEnd`, `HoldSessionInputs`, `messageRemoveQueued`가 없어 셋이 늘 `forbidden`이었다. 탭에서 친 turn의
+  `sessions.last_turn`이 쓰이지 않았고, 탭에서 새로 말하거나 지금 보내기로 Esc 보류를 풀지 못했고, 탭 대기열에서 빼지 못했다.
+  후: harness가 끝낸 실패는 `turn_ended.error`가 `code: unavailable`과 원인(`failure`)을 싣는다. Codex는 `codexErrorInfo`로
+  분류(사용량 한도, rate limit, context, 로그인, model, 거절, 연결, 응답)와 HTTP status를 고르고, 그 밖은 harness 실패(`runtime`)에
+  harness의 글이다. `internal`은 lophn 안의 오류에만 쓴다. harness wiring의 scope는 command route 목록(`HARNESS_COMMANDS`)에서
+  만들고 `command()`가 그 목록의 route만 받는다. 셋이 이제 동작한다.
+why: |
+  Codex GUI 탭에서 5시간 한도에 걸린 turn이 lophn 내부 오류로 보였고, 같은 session의 `last_turn`이 비어 있었다. core log에서
+  `NoteHarnessTurnEnd`가 모두 forbidden이었다(session-activity 변경이 command를 더하며 scope를 넓히지 않았다).
+decisions:
+  - text: harness가 알린 실패의 code는 `unavailable`이고 화면 문구는 `failure.class`로 고른다. 버린 길은 화면에서 `internal`을 harness 실패로 읽는 것이다(lophn 안의 오류와 가를 수 없다).
+    by: agent
+  - text: scope 목록이 다시 빠지지 않게 `command()`가 이름 대신 목록의 route를 받아 typecheck가 잡게 한다. 버린 길은 scope test다(쓰는 command 목록을 test가 다시 적어야 한다).
+    by: agent
+checklist:
+  - "Codex GUI 탭에서 사용량 한도에 걸린 turn의 오류 줄이 사용량 한도 문구와 `Cause: usageLimitExceeded`를 보이는지 본다(가능할 때)"
+  - "GUI 탭에서 친 turn이 끝난 뒤 사이드바나 snapshot에 마지막 결과가 남는지, Esc로 멈춘 탭에서 새로 말하면 줄에 서 있던 입력이 이어 가는지 본다"

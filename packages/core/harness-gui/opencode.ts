@@ -45,6 +45,7 @@ import {
   withoutPersonShell,
 } from "../../protocol/lophn-agent/person-shell.ts";
 import type { ContentBlock } from "../../protocol/lophn-agent/content-block.ts";
+import { type TurnEndError, harnessTurnError } from "./turn-error.ts";
 import {
   createSurfaceBook,
   readActionBlocks,
@@ -917,18 +918,14 @@ const TASK_STATES = {
 // session message의 `idle` 줄(turn 하나가 끝났다는 표)을 turn의 끝으로 옮긴다.
 function idleEnd(item: Json): {
   outcome: "completed" | "stopped" | "failed";
-  error?: { code: string; message: string };
+  error?: TurnEndError;
 } {
   const outcome = str(item.outcome);
   if (outcome === "interrupted") return { outcome: "stopped" };
   if (outcome !== "failed") return { outcome: "completed" };
   return {
     outcome: "failed",
-    error: {
-      code: "internal",
-      message:
-        redactCredentials(str(rec(item.error).message)) || "OpenCode failed.",
-    },
+    error: harnessTurnError(str(rec(item.error).message) || "OpenCode failed."),
   };
 }
 
@@ -1212,7 +1209,7 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
     function endTurn(
       lane: Lane,
       outcome: "completed" | "stopped" | "failed",
-      error?: { code: string; message: string },
+      error?: TurnEndError,
     ) {
       if (lane.turn === null && error === undefined) return;
       const id = lane.turn ?? ids.newId("trn");
@@ -1918,12 +1915,9 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
           lane,
           end.outcome,
           end.outcome === "failed"
-            ? {
-                code: "internal",
-                message:
-                  redactCredentials(str(rec(data.error).message)) ||
-                  "OpenCode failed.",
-              }
+            ? harnessTurnError(
+                str(rec(data.error).message) || "OpenCode failed.",
+              )
             : undefined,
         );
         setChildState(sid, end.child);
@@ -2008,12 +2002,9 @@ export function createOpencodeAdapter(deps: OpencodeDeps): OpencodeAdapter {
           main,
           end.outcome,
           end.outcome === "failed"
-            ? {
-                code: "internal",
-                message:
-                  redactCredentials(str(rec(data.error).message)) ||
-                  "OpenCode failed.",
-              }
+            ? harnessTurnError(
+                str(rec(data.error).message) || "OpenCode failed.",
+              )
             : undefined,
         );
         refreshUsage();

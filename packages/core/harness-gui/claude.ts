@@ -78,6 +78,7 @@ import {
 } from "../../protocol/lophn-agent/content-block.ts";
 import { PERSON_SHELL_ENV } from "../../protocol/lophn-agent/person-shell.ts";
 import { SESSION_AUTO_TITLE_MAX } from "../../protocol/lophn-agent/sessions.ts";
+import { type TurnEndError, harnessTurnError } from "./turn-error.ts";
 import {
   createSurfaceBook,
   readAction,
@@ -2084,7 +2085,7 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
     function closeLane(
       lane: Lane,
       outcome: "completed" | "stopped" | "failed",
-      error?: { code: string; message: string },
+      error?: TurnEndError,
     ) {
       const id = lane.turn ?? ids.newId("trn");
       for (const call of lane.calls.values())
@@ -2107,7 +2108,7 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
 
     function endTurn(
       outcome: "completed" | "stopped" | "failed",
-      error?: { code: string; message: string },
+      error?: TurnEndError,
     ) {
       for (const request of [...approvals.keys()]) {
         if (request !== shownApproval) closeApproval(request, "cancelled");
@@ -2378,15 +2379,12 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
           ok && !stopping ? "completed" : stoppedByUser ? "stopped" : "failed",
           ok || stoppedByUser
             ? undefined
-            : {
-                code: "internal",
-                message: redactCredentials(
-                  message.result ??
-                    message.errors?.join("; ") ??
-                    message.subtype ??
-                    "claude failed",
-                ),
-              },
+            : harnessTurnError(
+                message.result ??
+                  message.errors?.join("; ") ??
+                  message.subtype ??
+                  "claude failed",
+              ),
         );
       }
       void refreshContext();
@@ -2469,10 +2467,7 @@ const start: (sdk: ClaudeSdk) => HarnessGuiAdapter["start"] =
                   ? "failed"
                   : "stopped",
               state === "failed"
-                ? {
-                    code: "internal",
-                    message: summary ?? "The subagent failed.",
-                  }
+                ? harnessTurnError(summary ?? "The subagent failed.")
                 : undefined,
             );
         });

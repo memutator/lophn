@@ -96,20 +96,29 @@ import { createHarnessCredentials } from "./harness-credential.ts";
 // core 안 harness 실행(터미널 GUI 탭과 background 실행)이 쓰는 ledger·queue port다.
 // queue(메모리)를 쥐고, turn과 메시지는 machine 자격으로 기존 command(StartTurn, RecordMessage, FinishTurn)에 기록한다.
 const HARNESS_PRINCIPAL = "machine:harness";
+// 이 wiring이 machine 자격으로 쓰는 command. `command()`가 이 목록의 route만 받아 scope에서 빠진 command를 부르지 못한다
+// (빠지면 forbidden이 되는데 부르는 쪽이 결과를 버리는 곳이 있어 조용히 사라졌다).
+const HARNESS_COMMANDS = [
+  startTurn,
+  finishTurn,
+  recordMessage,
+  linkHarnessSession,
+  adoptHarnessSession,
+  noteHarnessSession,
+  noteHarnessTurnEnd,
+  renameHarnessSession,
+  openHarnessMember,
+  failHarnessMemberCall,
+  holdSessionInputs,
+  messageRemoveQueued,
+] as const;
+type HarnessCommand = (typeof HARNESS_COMMANDS)[number];
 const HARNESS_CONTEXT: AuthenticatedContext = {
   principal: HARNESS_PRINCIPAL,
   actor: "machine",
   scope: {
     operations: [
-      startTurn.name,
-      finishTurn.name,
-      recordMessage.name,
-      linkHarnessSession.name,
-      adoptHarnessSession.name,
-      noteHarnessSession.name,
-      renameHarnessSession.name,
-      openHarnessMember.name,
-      failHarnessMemberCall.name,
+      ...HARNESS_COMMANDS.map((route) => route.name),
       turnRead.name,
       messageBody.name,
     ],
@@ -235,9 +244,9 @@ export const harnessWiring: WiringFactory = () => {
           HARNESS_CONTEXT,
           input,
         )) as Result<T>;
-      const command = (name: string, input: unknown, compare = {}) =>
+      const command = (route: HarnessCommand, input: unknown, compare = {}) =>
         ctx.writer.command(HARNESS_CONTEXT, {
-          command: name,
+          command: route.name,
           input,
           idempotency_key: ids.newId("idk"),
           compare,
@@ -380,7 +389,7 @@ export const harnessWiring: WiringFactory = () => {
         const limits = turnLimitsOf(ctx.settings);
         if (!limits.ok) return limits;
         const turn = ids.newId("trn");
-        const started = await command(startTurn.name, {
+        const started = await command(startTurn, {
           id: turn,
           session,
           input_message: inputMessage,
@@ -427,7 +436,7 @@ export const harnessWiring: WiringFactory = () => {
           }),
         );
         const done = await command(
-          finishTurn.name,
+          finishTurn,
           {
             turn: turnId,
             outcome,
@@ -467,7 +476,7 @@ export const harnessWiring: WiringFactory = () => {
             accountHarnessOf(input.harness) === null
               ? null
               : (ctx.peek.harnessAccounts?.active(input.harness) ?? null);
-          const opened = await command(openHarnessMember.name, {
+          const opened = await command(openHarnessMember, {
             id,
             harness: input.harness,
             project: input.project,
@@ -548,7 +557,7 @@ export const harnessWiring: WiringFactory = () => {
         },
         async record(session, turn, part) {
           const message = ids.newId("msg");
-          const done = await command(recordMessage.name, {
+          const done = await command(recordMessage, {
             id: message,
             session,
             turn,
@@ -574,7 +583,7 @@ export const harnessWiring: WiringFactory = () => {
           const id = session as Id<"ses">;
           if (!queue.front(id, message)) return ok(false);
           if (queue.isHeld(id)) {
-            const released = await command(holdSessionInputs.name, {
+            const released = await command(holdSessionInputs, {
               session,
               held: false,
             });
@@ -599,7 +608,7 @@ export const harnessWiring: WiringFactory = () => {
               return cancelled;
             }
           }
-          const removed = await command(messageRemoveQueued.name, {
+          const removed = await command(messageRemoveQueued, {
             session,
             message,
           });
@@ -611,7 +620,7 @@ export const harnessWiring: WiringFactory = () => {
           finishOf(turn, outcomeOf(end), failure ?? null),
         async noteTurnEnd(session, end, failure) {
           const outcome = outcomeOf(end);
-          const done = await command(noteHarnessTurnEnd.name, {
+          const done = await command(noteHarnessTurnEnd, {
             session,
             outcome: end === "stopped" ? "interrupted" : outcome.kind,
             failure: outcome.kind === "failed" ? failure : null,
@@ -619,7 +628,7 @@ export const harnessWiring: WiringFactory = () => {
           return done.ok ? ok(undefined) : done;
         },
         async failCall(session, call) {
-          const done = await command(failHarnessMemberCall.name, {
+          const done = await command(failHarnessMemberCall, {
             session,
             call,
           });
@@ -836,7 +845,7 @@ export const harnessWiring: WiringFactory = () => {
           for (let head = queue.next(id); head; head = queue.next(id)) {
             queue.take(id, head.message as Id<"msg">);
             if (head.kind !== "call" || head.call === null) continue;
-            const done = await command(failHarnessMemberCall.name, {
+            const done = await command(failHarnessMemberCall, {
               session,
               call: head.call,
             });
@@ -860,7 +869,7 @@ export const harnessWiring: WiringFactory = () => {
         personTurnStarted(session) {
           // 사람이 탭에서 새로 말했다. Esc가 건 보류가 풀린다.
           if (queue.isHeld(session as Id<"ses">)) {
-            void command(holdSessionInputs.name, { session, held: false });
+            void command(holdSessionInputs, { session, held: false });
           }
           for (const listener of personTurns) {
             listener({ kind: "started", session });

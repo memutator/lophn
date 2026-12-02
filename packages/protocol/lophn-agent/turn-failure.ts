@@ -205,6 +205,25 @@ export function failureOfHarness(error: {
   );
 }
 
+// harness adapter가 harness의 오류에서 고른 원인. 분류할 근거가 없으면 `harness`·`runtime`이다.
+export function failureOfHarnessReport(
+  cause: {
+    source: "provider" | "harness" | "transport";
+    class: TurnFailureClass;
+    code: string | null;
+    http_status: number | null;
+  },
+  detail: string,
+): TurnFailure {
+  return failure(
+    cause.source,
+    cause.class,
+    cause.code,
+    cause.http_status,
+    detail,
+  );
+}
+
 // lophn 안에서 생긴 실패. `class`는 부르는 쪽이 안다.
 export function failureOfLophn(
   klass: TurnFailureClass,

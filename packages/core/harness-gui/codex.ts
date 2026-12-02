@@ -67,6 +67,8 @@ import {
   recoverMentions,
 } from "./mentions.ts";
 import { resendQueue, swapQueued } from "./queue.ts";
+import { type HarnessCause, harnessTurnError } from "./turn-error.ts";
+import type { TurnFailure } from "../../protocol/lophn-agent/turn-failure.ts";
 import { classifyBlocks, type ReceivedText } from "./received.ts";
 
 export type { HarnessCatalogResult, HarnessLaunchConfig };
@@ -270,8 +272,68 @@ type WireTurn = {
   id: string;
   status: string;
   items?: Item[];
-  error?: { message: string } | null;
+  error?: { message: string; codexErrorInfo?: unknown } | null;
 };
+
+// app-server `CodexErrorInfo`(문자열, 또는 `{ 이름: { httpStatusCode } }`)를 원인 분류로 옮긴다. 모르는 이름은 harness 실패다.
+const CODEX_CAUSES: Record<
+  string,
+  Omit<HarnessCause, "code" | "http_status">
+> = {
+  usageLimitExceeded: { source: "provider", class: "usage_limit" },
+  sessionBudgetExceeded: { source: "provider", class: "usage_limit" },
+  apiKeySpendLimitExceeded: { source: "provider", class: "usage_limit" },
+  projectSpendLimitExceeded: { source: "provider", class: "usage_limit" },
+  organizationSpendLimitExceeded: {
+    source: "provider",
+    class: "usage_limit",
+  },
+  rateLimitExceeded: { source: "provider", class: "rate_limit" },
+  serverOverloaded: { source: "provider", class: "rate_limit" },
+  contextWindowExceeded: { source: "provider", class: "context_limit" },
+  unauthorized: { source: "provider", class: "sign_in" },
+  modelNotFound: { source: "provider", class: "model_unavailable" },
+  badRequest: { source: "provider", class: "rejected" },
+  cyberPolicy: { source: "provider", class: "rejected" },
+  bioPolicy: { source: "provider", class: "rejected" },
+  misalignmentPolicyViolation: { source: "provider", class: "rejected" },
+  internalServerError: { source: "provider", class: "unknown" },
+  httpConnectionFailed: { source: "transport", class: "connection" },
+  responseStreamConnectionFailed: {
+    source: "transport",
+    class: "connection",
+  },
+  responseStreamDisconnected: { source: "provider", class: "response" },
+  responseTooManyFailedAttempts: { source: "provider", class: "response" },
+};
+
+function codexCause(info: unknown): HarnessCause {
+  let name: string | null = null;
+  let status: number | null = null;
+  if (typeof info === "string") name = info;
+  else if (info !== null && typeof info === "object") {
+    const [key, value] = Object.entries(info)[0] ?? [];
+    if (key !== undefined) {
+      name = key;
+      const http = (value as { httpStatusCode?: unknown } | null)
+        ?.httpStatusCode;
+      if (typeof http === "number") status = http;
+    }
+  }
+  const known = name === null ? undefined : CODEX_CAUSES[name];
+  return {
+    ...(known ?? { source: "harness", class: "runtime" }),
+    code: name,
+    http_status: status,
+  };
+}
+
+function codexTurnError(error: WireTurn["error"]) {
+  return harnessTurnError(
+    error?.message ?? "codex turn failed",
+    codexCause(error?.codexErrorInfo ?? null),
+  );
+}
 
 const oneLine = (text: string, max: number) =>
   text
@@ -2559,7 +2621,7 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
       function endTurn(
         lane: Lane,
         outcome: "completed" | "stopped" | "failed",
-        error?: { code: string; message: string },
+        error?: { code: string; message: string; failure?: TurnFailure },
       ) {
         const id = lane.turn ?? ids.newId("trn");
         // server가 turn을 끝내며 이미 푼 요청이다. 답은 보내지 않고 카드만 닫는다(plan 카드는 turn이 끝난 뒤에 뜬다).
@@ -2952,12 +3014,7 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
                     ? "stopped"
                     : "failed",
                 wire.status === "failed"
-                  ? {
-                      code: "internal",
-                      message: redactCredentials(
-                        wire.error?.message ?? "codex turn failed",
-                      ),
-                    }
+                  ? codexTurnError(wire.error)
                   : undefined,
               );
             if (lane !== root) {
@@ -3229,14 +3286,7 @@ export function createCodexAdapter(io: CodexIo): CodexAdapter {
                 : wire.status === "completed"
                   ? "completed"
                   : "stopped",
-              wire.status === "failed"
-                ? {
-                    code: "internal",
-                    message: redactCredentials(
-                      wire.error?.message ?? "codex turn failed",
-                    ),
-                  }
-                : undefined,
+              wire.status === "failed" ? codexTurnError(wire.error) : undefined,
             );
             if (lane !== root) childEnded(lane, wire.status);
           }

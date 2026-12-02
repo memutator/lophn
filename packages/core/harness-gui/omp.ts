@@ -53,6 +53,7 @@ import {
   IMAGE_NOTE,
   type Mention,
 } from "../../protocol/lophn-agent/content-block.ts";
+import { type TurnEndError, harnessTurnError } from "./turn-error.ts";
 import {
   createSurfaceBook,
   keepActions,
@@ -854,7 +855,7 @@ function thread(
 
   function endTurn(
     outcome: "completed" | "stopped" | "failed",
-    error?: { code: string; message: string },
+    error?: TurnEndError,
   ) {
     if (turn === null) return;
     const id = turn;
@@ -920,10 +921,10 @@ function thread(
           .find((one) => one.role === "assistant");
         if (last?.stopReason === "aborted") endTurn("stopped");
         else if (last?.stopReason === "error") {
-          endTurn("failed", {
-            code: "internal",
-            message: redactCredentials(last.errorMessage ?? "omp failed"),
-          });
+          endTurn(
+            "failed",
+            harnessTurnError(last.errorMessage ?? "omp failed"),
+          );
         } else endTurn("completed");
         return true;
       }
@@ -2281,10 +2282,10 @@ const start: (io: OmpIo) => Start =
           if (promptTurn.get(frame.id ?? "") !== main.turn) return;
           const failure = frame.error as { message?: string } | undefined;
           if (frame.status === "error") {
-            main.endTurn("failed", {
-              code: "internal",
-              message: redactCredentials(failure?.message ?? "omp failed"),
-            });
+            main.endTurn(
+              "failed",
+              harnessTurnError(failure?.message ?? "omp failed"),
+            );
           } else if (frame.status === "aborted") main.endTurn("stopped");
           else if (frame.agentInvoked === false) main.endTurn("completed");
           return;

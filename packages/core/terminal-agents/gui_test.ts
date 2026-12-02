@@ -1438,6 +1438,7 @@ test("unified terminal-agent state uses native Codex and ACP titles without wait
         generation: 1,
         seq: 1,
         chunk: "\x1b]2;Renamed thread | lophn\x07",
+        dropped_output: false,
       },
     ]);
     await new Promise<void>((resolve) => setImmediate(resolve));

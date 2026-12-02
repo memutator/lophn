@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import type { Id } from "../../../base/id.ts";
 import type { TabItem } from "../workspace/model.ts";
 import { harnessOf, terminalName } from "./model.ts";
 
@@ -71,7 +70,7 @@ test("a terminal tab keeps its session name while the source is gone, and drops 
     remembered: { title: "old", session: "s1" },
   });
   const coding = {
-    session: "ses_saved" as Id<"ses">,
+    session: "ses_saved" as const,
     harness_session: "s1",
     title: "Agent profile and runtimes",
     label: "Codex",

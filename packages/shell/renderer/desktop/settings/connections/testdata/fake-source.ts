@@ -3,7 +3,10 @@
 import { harnessAccountList } from "../../../../../../protocol/coding-agent/harness-accounts.ts";
 import type { HarnessDeployment } from "../../../../../../protocol/lophn-agent/skill-settings.ts";
 import { CODING_DEPLOYED_SKILLS_SETTING_KEY } from "../../../../../../protocol/lophn-agent/skill-settings.ts";
-import { DEPLOYABLE } from "../../../../workspace/agents/fake-data.ts";
+import {
+  DEPLOYABLE,
+  fakeSkillCatalogAnswers,
+} from "../../../../workspace/agents/fake-data.ts";
 import { fakeAnswer } from "../../../connection/events/fake-source.ts";
 import { type FakeCore, fakeCore } from "../../testdata/fake-core.ts";
 import type {
@@ -167,6 +170,7 @@ export function fakeConnections(
   let defaultLabels: Partial<Record<HarnessAccountHarness, string>> = {};
   let created = 0;
   core.answers.push(
+    ...fakeSkillCatalogAnswers(),
     fakeAnswer(harnessAccountList, (input) => ({
       as_of_seq: "0",
       next_cursor: null,
@@ -232,24 +236,6 @@ export function fakeConnections(
           ? options.hooks
           : { ok: true, value: hooks },
       );
-    },
-    deployable() {
-      return Promise.resolve({ ok: true, value: DEPLOYABLE });
-    },
-    lophnSkills() {
-      return Promise.resolve({
-        ok: true,
-        value: [
-          {
-            skill: "lophn-agent-protocol",
-            description: "How a coding agent works with other lophn agents.",
-          },
-          {
-            skill: "lophn-team",
-            description: "How a coding agent works in a team of lophn agents.",
-          },
-        ],
-      });
     },
     setDeployed(next) {
       calls.deployed.push(next);

@@ -87,6 +87,16 @@ export const agents = {
   "agents.notice.tab-lead-home":
     "Home lists every agent: global ones and those scoped to a project or app. A scoped agent works only in its own workspace, and a session works in the workspace where you open it.",
   "agents.button.assign-app": "Assign app",
+  "agents.button.edit-skill": "Edit",
+  "agents.button.select-skill": "Select",
+  "agents.label.skill-file": "File",
+  "agents.label.skill-read-only": "Read only",
+  "agents.note.skill-loading": "Loading skill…",
+  "agents.error.skill-read": "Could not read this skill file.",
+  "agents.error.skill-size": "Skill files can be up to 24 KiB.",
+  "agents.error.skill-conflict":
+    "This file changed on disk. Reload to edit the current version.",
+  "agents.error.skill-save": "Could not save this skill file.",
   "agents.button.deploy-skill": "Deploy skill",
   "agents.button.undeploy-skill": "Remove",
   "agents.button.choose-character": "Choose character",

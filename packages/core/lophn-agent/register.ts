@@ -13,10 +13,10 @@ import {
 } from "../../protocol/lophn-agent/mail.ts";
 import {
   type AgentId,
-  type CatalogEntry,
   APP_CALL_ROUTES,
   agentAvatarImageRead,
   agentAvatarImageUpload,
+  type CatalogEntry,
   finishRewindSummary,
   impactRead,
   instructionsGet,
@@ -124,6 +124,8 @@ import {
   skillsOffSetting,
   type WorkspaceFiles,
 } from "./extensions/mod.ts";
+import { memoryCommands } from "./memory/commands.ts";
+import { memoryReads } from "./memory/reads.ts";
 import {
   type MessageImageDeps,
   type MessageImageFiles,
@@ -132,8 +134,6 @@ import {
   messageImagePrepareHandler,
   messageImageUploadHandler,
 } from "./message-images.ts";
-import { memoryCommands } from "./memory/commands.ts";
-import { memoryReads } from "./memory/reads.ts";
 import { CATALOG_AUTO_UPDATE_KEY } from "./models/catalog-refresh.ts";
 import {
   bundledSnapshot,
@@ -429,11 +429,16 @@ const NODE_EXTENSION_FILES = platformEntryUrl(
   import.meta.url,
   "extensionNodeFs",
 ).href;
-const { createNodeWorkspaceFiles, createNodeSkillFiles } = (await import(
-  NODE_EXTENSION_FILES
-)) as {
+const {
+  createNodeWorkspaceFiles,
+  createNodeSkillFiles,
+  realSkillPath,
+  writeSkillDocument,
+} = (await import(NODE_EXTENSION_FILES)) as {
   createNodeWorkspaceFiles(): WorkspaceFiles;
   createNodeSkillFiles(): SkillFiles;
+  realSkillPath(path: string): string;
+  writeSkillDocument(path: string, text: string): void;
 };
 const workspaceFiles = createNodeWorkspaceFiles();
 const skillFiles = createNodeSkillFiles();
@@ -799,6 +804,8 @@ export function createLophnAgent(ports: LophnAgentPorts) {
     projectLayer: ports.projectLayer,
     files: workspaceFiles,
     skillFiles,
+    realPath: realSkillPath,
+    writeDocument: writeSkillDocument,
     lookups: (sql) => ({
       skillSources: () => globalSkillSources(sql, ports),
       skillsOff: () => registeredSkillsOff(sql),
@@ -897,6 +904,7 @@ export function createLophnAgent(ports: LophnAgentPorts) {
       agentCommands.change,
       agentCommands.delete,
       workspaceExtensionCommands.change,
+      skillsReads.saveDocument,
       turnCommands.start,
       turnCommands.checkpoint,
       turnCommands.finish,
@@ -964,6 +972,7 @@ export function createLophnAgent(ports: LophnAgentPorts) {
       agentReads.card,
       agentReads.cards,
       skillsReads.read,
+      skillsReads.readDocument,
       workspaceExtensionReads.read,
       turnReads.read,
       turnReads.list,
@@ -1088,6 +1097,7 @@ export function createLophnAgent(ports: LophnAgentPorts) {
         agentReads.card,
         agentReads.cards,
         skillsReads.read,
+        skillsReads.readDocument,
         workspaceExtensionReads.read,
         turnReads.read,
         turnReads.list,

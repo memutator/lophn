@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { withReadCommon } from "../base/envelope.ts";
 import { idSchema } from "../base/ids.ts";
-import { defineMemory, defineRead } from "../base/route.ts";
+import { defineCommand, defineMemory, defineRead } from "../base/route.ts";
+import { sha256Schema } from "../base/values.ts";
 import { harnessIdSchema } from "../coding-agent/harness-id.ts";
 import { declareSetting } from "../config/declaration.ts";
 import { machineIdSchema } from "../machine/mod.ts";
@@ -329,7 +330,7 @@ export const skillsRead = defineRead({
       skills_off: z.array(z.string()),
     }),
   ),
-  reads: ["settings"],
+  reads: ["settings", "extension_settings"],
   actors: ["user", "machine"],
   errors: [
     "invalid_input",
@@ -338,6 +339,56 @@ export const skillsRead = defineRead({
     "not_found",
     "unavailable",
   ],
+});
+
+export const SKILL_DOCUMENT_MAX_BYTES = 24 * 1024;
+
+export const skillDocumentFileSchema = z
+  .string()
+  .regex(/^(?![.])[^/\\:\p{Cc}]+[.]md$/u);
+
+const skillDocumentInput = {
+  ...skillsReadInputSchema.shape,
+  name: skillNameSchema,
+  source: skillSourceSchema,
+  file: skillDocumentFileSchema,
+};
+
+const skillDocumentErrors = [
+  "invalid_input",
+  "unauthorized",
+  "forbidden",
+  "not_found",
+  "unavailable",
+] as const;
+
+export const skillDocumentRead = defineRead({
+  resource: "skills",
+  method: "document",
+  name: "ReadSkillDocument",
+  input: z.strictObject(skillDocumentInput),
+  output: z.object({
+    text: z.string(),
+    files: z.array(z.string()),
+    revision: sha256Schema.nullable(),
+  }),
+  actors: ["user"],
+  errors: [...skillDocumentErrors],
+});
+
+export const skillDocumentSave = defineCommand({
+  resource: "skills",
+  method: "save_document",
+  name: "SaveSkillDocument",
+  input: z.strictObject({
+    ...skillDocumentInput,
+    text: z.string().max(SKILL_DOCUMENT_MAX_BYTES),
+  }),
+  compare: z.strictObject({ revision: sha256Schema }),
+  output: z.object({ revision: sha256Schema }),
+  changes: ["extension_settings"],
+  actors: ["user"],
+  errors: [...skillDocumentErrors, "conflict"],
 });
 
 const skillListEntrySchema = skillEntrySchema.extend({

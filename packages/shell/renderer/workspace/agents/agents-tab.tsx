@@ -16,6 +16,7 @@ import {
 } from "../../../../protocol/lophn-agent/workspaces.ts";
 import { actionIcons, shellIcons } from "../../icons/mod.ts";
 import { Avatar, type AvatarLook } from "../../parts/avatar/avatar.tsx";
+import type { SkillCatalog } from "../../parts/skills/catalog.ts";
 import { scopeLabel } from "./agent-card.tsx";
 import { CardGlance } from "./agent-glance.tsx";
 import { kindOfWorkspace } from "./agent-key.ts";
@@ -31,7 +32,7 @@ import { ModelField, type ModelFieldSource } from "./editor/model-field.tsx";
 import { McpList, SkillList } from "./editor/parts.tsx";
 import { MemoryEntries, type MemoryPort } from "./memory-entries.tsx";
 import type { AgentListRow, AgentsOverview, ModelsView } from "./source.ts";
-import type { DeployableList, ImageSrc } from "./views.ts";
+import type { ImageSrc } from "./views.ts";
 
 interface AgentsTabProps {
   /** 이 탭의 workspace 열쇠: "home", project id, 앱 id. */
@@ -57,8 +58,7 @@ interface AgentsTabProps {
   readonly onWorkspaceModel: (choice: ModelChoice | null) => void;
   readonly onToggleSkill: (name: string, on: boolean) => void;
   readonly onAddSkill: () => void;
-  /** 배포할 수 있는 앱 skill 전부. 읽는 중이거나 읽지 못했으면 null이다. */
-  readonly deployable: DeployableList | null;
+  readonly catalog: SkillCatalog;
   /** 이 workspace에 배포한 skill을 새 목록으로 바꾼다. */
   readonly onDeployedChange: (next: readonly SkillDeployment[]) => void;
   readonly onToggleMcp: (name: string, on: boolean) => void;
@@ -383,7 +383,11 @@ export function AgentsTab(props: AgentsTabProps): ReactElement {
             {t("project-workspace.empty.no-skills")}
           </p>
         ) : (
-          <SkillList items={overview.skills} onToggle={props.onToggleSkill} />
+          <SkillList
+            items={overview.skills}
+            workspace={props.workspace}
+            onToggle={props.onToggleSkill}
+          />
         )}
         <p className={styles.note}>
           {t("agents.notice.skills-workspace", { kind })}
@@ -396,14 +400,14 @@ export function AgentsTab(props: AgentsTabProps): ReactElement {
         action={
           <DeploySkillMenu
             entries={overview.deployed}
-            deployable={props.deployable}
+            catalog={props.catalog}
             onChange={props.onDeployedChange}
           />
         }
       >
         <DeployedList
           entries={overview.deployed}
-          deployable={props.deployable}
+          catalog={props.catalog}
           onChange={props.onDeployedChange}
         />
         <p className={styles.note}>

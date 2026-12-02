@@ -18,20 +18,21 @@ import {
 import { workspaceOfLophn } from "../../../../../protocol/lophn-agent/workspaces.ts";
 import { useBrowserProfiles } from "../../../browser/profiles.tsx";
 import { actionIcons } from "../../../icons/mod.ts";
-import { scopeLabel } from "../agent-card.tsx";
 import { useHarnesses } from "../../../parts/harnesses/use-harnesses.tsx";
+import type { SkillCatalog } from "../../../parts/skills/catalog.ts";
+import { scopeLabel } from "../agent-card.tsx";
 import { runtimeLabel } from "../agent-glance.tsx";
 import { secretsOf } from "../mcp-secrets.ts";
 import type { AgentDraft } from "../source.ts";
-import type { DeployableList, McpLogin, McpRow, McpSecret } from "../views.ts";
+import type { McpLogin, McpRow, McpSecret } from "../views.ts";
 import styles from "./agent-editor.module.css";
+import { DeployedSkills } from "./deployed-skills.tsx";
 import {
   type AgentFacts,
   type FormProps,
   issuesOf,
   withField,
 } from "./editor-model.ts";
-import { DeployedSkills } from "./deployed-skills.tsx";
 import { Group, Issues } from "./form-kit.tsx";
 import { McpList } from "./parts.tsx";
 import { ServerForm } from "./server-form.tsx";
@@ -72,8 +73,7 @@ export function ownServers(
 
 interface SeesTabProps extends FormProps {
   readonly facts: AgentFacts;
-  /** 배포할 수 있는 앱 skill 전부. 읽는 중이거나 읽지 못했으면 null이다. */
-  readonly deployable: DeployableList | null;
+  readonly catalog: SkillCatalog;
   /** OAuth MCP server의 [Sign in]. */
   readonly onSignIn: (row: McpRow) => void;
   /** 기다리는 로그인의 [Cancel]. */
@@ -276,7 +276,7 @@ export function SeesTab(props: SeesTabProps) {
           <>
             <DeployedSkills
               entries={definition.deployed_skills ?? []}
-              deployable={props.deployable}
+              catalog={props.catalog}
               onChange={(next) => set("deployed_skills", next)}
             />
             <p className={styles.note}>

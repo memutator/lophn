@@ -16,6 +16,10 @@ import {
 import type { McpTrust } from "../../../../../protocol/lophn-agent/mcp-settings.ts";
 import { actionIcons } from "../../../icons/mod.ts";
 import { Avatar, type AvatarLook } from "../../../parts/avatar/avatar.tsx";
+import {
+  LocalSkillDocument,
+  SkillNameButton,
+} from "../../../parts/skills/document.tsx";
 import type {
   McpLayer,
   McpRow,
@@ -80,6 +84,7 @@ interface SkillListProps {
   /** 위 층에서 이미 꺼진 줄은 이 층에서 켤 수 없다. agent 설정이 켠다. */
   readonly lockOff?: boolean;
   readonly showLayer?: boolean;
+  readonly workspace?: string;
   readonly onToggle: (name: string, on: boolean) => void;
 }
 
@@ -89,14 +94,25 @@ export function SkillList({
   offNames = [],
   lockOff = false,
   showLayer = true,
+  workspace,
   onToggle,
 }: SkillListProps) {
+  const [preview, setPreview] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
   return (
     <ul className={styles.toggleList}>
       {items.map((item) => (
         <li key={item.name} className={styles.toggleRow} data-skill={item.name}>
           <span className={styles.toggleMain}>
-            <span className={styles.toggleName}>{item.name}</span>
+            <SkillNameButton
+              expanded={preview === item.name}
+              disabled={editing}
+              onClick={() =>
+                setPreview(preview === item.name ? null : item.name)
+              }
+            >
+              {item.name}
+            </SkillNameButton>
             <span className={styles.toggleDetail}>{item.detail}</span>
           </span>
           {showLayer && !item.builtIn ? (
@@ -118,6 +134,14 @@ export function SkillList({
               onChange={(on) => onToggle(item.name, on)}
             />
           )}
+          {preview === item.name ? (
+            <LocalSkillDocument
+              name={item.name}
+              source={item.layer}
+              workspace={workspace}
+              onEditingChange={setEditing}
+            />
+          ) : null}
         </li>
       ))}
     </ul>

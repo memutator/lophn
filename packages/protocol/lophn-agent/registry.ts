@@ -52,6 +52,8 @@ import { sessionRewind, sessionRewindPreview } from "./session-rewinds.ts";
 import { SESSION_STATUS_ROUTES } from "./session-status.ts";
 import { SESSION_COMMANDS } from "./sessions.ts";
 import {
+  skillDocumentRead,
+  skillDocumentSave,
   skillsCheck,
   skillsDeploy,
   skillsDeployments,
@@ -86,6 +88,8 @@ export const ROUTES = [
   ...INSTRUCTION_ROUTES,
   ...EXTENSION_ROUTES,
   skillsRead,
+  skillDocumentRead,
+  skillDocumentSave,
   skillsList,
   skillsCheck,
   skillsDeploy,

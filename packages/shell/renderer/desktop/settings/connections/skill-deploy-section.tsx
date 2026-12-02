@@ -12,14 +12,25 @@ import {
 } from "@lophn/ui/input";
 import { Popover } from "@lophn/ui/overlay";
 import { Button, Icon } from "@lophn/ui/primitives";
-import { type ReactNode, useId, useMemo, useState } from "react";
+import { Fragment, type ReactNode, useId, useMemo, useState } from "react";
 import type { HarnessId } from "../../../../../protocol/coding-agent/harness-id.ts";
 import type { HarnessDeployment } from "../../../../../protocol/lophn-agent/skill-settings.ts";
+import { skillsRead } from "../../../../../protocol/lophn-agent/skill-settings.ts";
 import { projectApi } from "../../../../../protocol/projects/project-api.ts";
-import { AppTabIcon } from "../../../app-frame/app-icon.tsx";
 import { actionIcons, commonIcons } from "../../../icons/mod.ts";
 import { HarnessIcon } from "../../../parts/harnesses/harness-icon.tsx";
-import type { DeployableList } from "../../../workspace/agents/views.ts";
+import {
+  appSkillName,
+  type SkillChoice,
+  skillKey,
+  skillMachineName,
+  useSkillCatalog,
+} from "../../../parts/skills/catalog.ts";
+import {
+  DeploymentSkillDocument,
+  SkillNameButton,
+} from "../../../parts/skills/document.tsx";
+import { SkillPicker } from "../../../parts/skills/picker.tsx";
 import { useCoreRead } from "../../connection/core-read.ts";
 import styles from "../settings.module.css";
 import {
@@ -32,11 +43,8 @@ import { shown } from "./model.ts";
 import own from "./skill-deploy.module.css";
 import {
   accountText,
-  type LophnSkillChoice,
   readsAccountFolder,
   scopeText,
-  type SkillChoice,
-  skillChoices,
   withDeployed,
 } from "./skill-deploy-model.ts";
 import type { HarnessHookView, HarnessSettingsView } from "./source.ts";
@@ -47,10 +55,6 @@ interface SkillDeploySectionProps {
   readonly records: readonly HarnessDeployment[];
   /** 즐겨찾기된 coding agent id 목록. skill 배포 대상은 이 목록에서만 고른다. */
   readonly favorites?: readonly HarnessId[];
-  /** 앱 skill. 읽는 중이거나 읽지 못했으면 null이다. */
-  readonly deployable: DeployableList | null;
-  /** lophn 내장 skill. 읽는 중이거나 읽지 못했으면 null이다. */
-  readonly lophn: readonly LophnSkillChoice[] | null;
   /** 바꾼 새 목록. 저장은 부르는 쪽이 한다. */
   readonly onChange: (next: readonly HarnessDeployment[]) => void;
 }
@@ -60,8 +64,6 @@ export function SkillDeploySection({
   hooks,
   records,
   favorites = [],
-  deployable,
-  lophn,
   onChange,
 }: SkillDeploySectionProps): ReactNode {
   const { accounts, defaultLabels } = useHarnessAccountCatalog();
@@ -73,11 +75,20 @@ export function SkillDeploySection({
     projects.loaded.state === "ready" ? projects.loaded.value.projects : [];
   const projectName = (id: string) =>
     projectList.find((one) => one.id === id)?.name ?? id;
-  const choices = useMemo(
-    () => skillChoices(lophn, deployable),
-    [lophn, deployable],
-  );
-
+  const catalog = useSkillCatalog();
+  const listed = useCoreRead(skillsRead, {}).loaded;
+  const builtins: SkillChoice[] =
+    listed.state !== "ready"
+      ? []
+      : listed.value.skills
+          .filter((row) => row.source === "builtin")
+          .map((row) => ({
+            source: { kind: "lophn", skill: row.name },
+            label: `lophn / ${row.name}`,
+            description: row.description,
+          }));
+  const choices = [...builtins, ...catalog.choices];
+  const [preview, setPreview] = useState<string | null>(null);
   const [skill, setSkill] = useState<string | null>(null);
   const [picked, setPicked] = useState<readonly string[]>([]);
   const [where, setWhere] = useState<"user" | "project">("user");
@@ -101,7 +112,7 @@ export function SkillDeploySection({
   );
 
   const accountOptions = pickedAccounts(effectivePicked, accounts);
-  const choice = choices.find((one) => one.id === skill) ?? null;
+  const choice = choices.find((one) => skillKey(one.source) === skill) ?? null;
   const chosenProject =
     where === "project" ? (project ?? projectList[0]?.id ?? null) : null;
   const ready =
@@ -116,7 +127,7 @@ export function SkillDeploySection({
     onChange(
       withDeployed(
         records,
-        choice,
+        choice.source,
         effectivePicked,
         scope,
         accountOptions.some((one) => one.id === account)
@@ -132,14 +143,6 @@ export function SkillDeploySection({
     hooks.find((hook) => hook.harness_id === harness)?.status;
   const labelOf = (harness: string) =>
     harnesses.find((one) => one.harness_id === harness)?.label ?? harness;
-  const sourceText = (record: HarnessDeployment): string =>
-    record.source.kind === "lophn"
-      ? `lophn: ${record.source.skill}`
-      : `${
-          deployable?.appNames?.get(record.source.app) ??
-          t("settings.label.coding-app-gone")
-        }: ${record.source.skill}`;
-
   return (
     <section className={styles.groupBlock} data-deployed-apps="">
       <h2 className={styles.groupTitle}>
@@ -156,8 +159,30 @@ export function SkillDeploySection({
             </span>
             <SkillPicker
               choices={choices}
-              selected={choice}
-              onSelect={setSkill}
+              selected={skill}
+              onSelect={(picked) => setSkill(skillKey(picked.source))}
+              trigger={
+                <button
+                  type="button"
+                  className={own.pickerTrigger}
+                  data-skill-picker=""
+                  disabled={choices.length === 0}
+                >
+                  <span
+                    className={
+                      choice === null ? own.pickerPlaceholder : own.pickerValue
+                    }
+                  >
+                    {choice?.label ??
+                      t("settings.placeholder.coding-skill-pick")}
+                  </span>
+                  <Icon
+                    icon={commonIcons.collapse}
+                    pixels={14}
+                    className={own.pickerChevron}
+                  />
+                </button>
+              }
             />
           </div>
           <div
@@ -269,40 +294,72 @@ export function SkillDeploySection({
                   accounts,
                   defaultLabels,
                 );
+                const key = JSON.stringify(record);
+                const source = record.source;
+                const sourceName =
+                  source.kind === "lophn"
+                    ? "lophn"
+                    : [
+                        appSkillName(catalog, source) ??
+                          t("settings.label.coding-app-gone"),
+                        skillMachineName(catalog, source),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ");
                 return (
-                  <tr
-                    key={JSON.stringify(record)}
-                    data-deployed={`${record.harness}/${record.source.skill}`}
-                  >
-                    <td>{sourceText(record)}</td>
-                    <td>{labelOf(record.harness)}</td>
-                    <td>
-                      {scopeText(record.scope, projectName)}
-                      {accountName === null ? null : (
-                        <span className={styles.caption}> · {accountName}</span>
-                      )}
-                    </td>
-                    <td>
-                      <span className={styles.dim}>
-                        {state === "installed"
-                          ? t("settings.label.coding-skill-active")
-                          : t("settings.label.coding-skill-waiting")}
-                      </span>
-                    </td>
-                    <td>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        icon={actionIcons.remove}
-                        data-action="undeploy-skill"
-                        onClick={() =>
-                          onChange(records.filter((one) => one !== record))
-                        }
-                      >
-                        {t("settings.button.coding-skill-undeploy")}
-                      </Button>
-                    </td>
-                  </tr>
+                  <Fragment key={key}>
+                    <tr
+                      data-deployed={`${record.harness}/${record.source.skill}`}
+                    >
+                      <td>
+                        <SkillNameButton
+                          expanded={preview === key}
+                          onClick={() =>
+                            setPreview(preview === key ? null : key)
+                          }
+                        >
+                          {`${sourceName} / ${source.skill}`}
+                        </SkillNameButton>
+                      </td>
+                      <td>{labelOf(record.harness)}</td>
+                      <td>
+                        {scopeText(record.scope, projectName)}
+                        {accountName === null ? null : (
+                          <span className={styles.caption}>
+                            {" "}
+                            · {accountName}
+                          </span>
+                        )}
+                      </td>
+                      <td>
+                        <span className={styles.dim}>
+                          {state === "installed"
+                            ? t("settings.label.coding-skill-active")
+                            : t("settings.label.coding-skill-waiting")}
+                        </span>
+                      </td>
+                      <td>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          icon={actionIcons.remove}
+                          data-action="undeploy-skill"
+                          onClick={() =>
+                            onChange(records.filter((one) => one !== record))
+                          }
+                        >
+                          {t("settings.button.coding-skill-undeploy")}
+                        </Button>
+                      </td>
+                    </tr>
+                    {preview === key ? (
+                      <tr>
+                        <td colSpan={5}>
+                          <DeploymentSkillDocument source={source} />
+                        </td>
+                      </tr>
+                    ) : null}
+                  </Fragment>
                 );
               })}
             </tbody>
@@ -310,183 +367,6 @@ export function SkillDeploySection({
         </div>
       )}
     </section>
-  );
-}
-
-interface AppSkillGroup {
-  readonly app: string;
-  readonly appName: string;
-  readonly items: readonly SkillChoice[];
-}
-
-function SkillPicker({
-  choices,
-  selected,
-  onSelect,
-}: {
-  choices: readonly SkillChoice[];
-  selected: SkillChoice | null;
-  onSelect: (id: string) => void;
-}): ReactNode {
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const needle = query.trim().toLowerCase();
-
-  const filtered = useMemo(() => {
-    if (needle === "") return choices;
-    return choices.filter(
-      (one) =>
-        one.skill.toLowerCase().includes(needle) ||
-        one.description.toLowerCase().includes(needle) ||
-        (one.appName?.toLowerCase().includes(needle) ??
-          "lophn".includes(needle)),
-    );
-  }, [choices, needle]);
-
-  const lophnGroup = filtered.filter((one) => one.source.kind === "lophn");
-  const appGroups = useMemo(() => {
-    const byApp = new Map<string, AppSkillGroup>();
-    for (const one of filtered) {
-      if (one.source.kind !== "app") continue;
-      const existing = byApp.get(one.source.app);
-      if (existing !== undefined) {
-        byApp.set(one.source.app, {
-          ...existing,
-          items: [...existing.items, one],
-        });
-      } else {
-        byApp.set(one.source.app, {
-          app: one.source.app,
-          appName: one.appName ?? one.source.app,
-          items: [one],
-        });
-      }
-    }
-    return [...byApp.values()];
-  }, [filtered]);
-
-  return (
-    <Popover
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) setQuery("");
-      }}
-      placement="corner"
-      trigger={
-        <button
-          type="button"
-          className={own.pickerTrigger}
-          data-skill-picker=""
-        >
-          <span className={own.pickerValue}>
-            {selected === null ? (
-              <span className={own.pickerPlaceholder}>
-                {t("settings.placeholder.coding-skill-pick")}
-              </span>
-            ) : (
-              <>
-                {selected.source.kind === "app" ? (
-                  <AppTabIcon app={selected.source.app} machine={null} />
-                ) : null}
-                <span>{selected.label}</span>
-              </>
-            )}
-          </span>
-          <Icon
-            icon={commonIcons.collapse}
-            pixels={14}
-            className={own.pickerChevron}
-          />
-        </button>
-      }
-    >
-      <div className={own.pickerPanel}>
-        <div className={own.pickerSearch}>
-          <SearchFilter value={query} onChange={setQuery} />
-        </div>
-        <div className={own.pickerList} role="listbox">
-          {lophnGroup.length === 0 && appGroups.length === 0 ? (
-            <p className={own.pickerEmpty}>
-              {t("settings.empty.coding-skill-search")}
-            </p>
-          ) : null}
-          {lophnGroup.length > 0 ? (
-            <>
-              <div className={own.groupHeader}>
-                <span>{t("settings.label.coding-skill-group-lophn")}</span>
-              </div>
-              {lophnGroup.map((one) => (
-                <SkillOptionRow
-                  key={one.id}
-                  choice={one}
-                  selected={selected?.id === one.id}
-                  onSelect={() => {
-                    onSelect(one.id);
-                    setOpen(false);
-                  }}
-                />
-              ))}
-            </>
-          ) : null}
-          {appGroups.map((group) => (
-            <div key={group.app}>
-              <div className={own.groupHeader}>
-                <AppTabIcon app={group.app} machine={null} />
-                <span>{group.appName}</span>
-              </div>
-              {group.items.map((one) => (
-                <SkillOptionRow
-                  key={one.id}
-                  choice={one}
-                  selected={selected?.id === one.id}
-                  onSelect={() => {
-                    onSelect(one.id);
-                    setOpen(false);
-                  }}
-                />
-              ))}
-            </div>
-          ))}
-        </div>
-      </div>
-    </Popover>
-  );
-}
-
-function SkillOptionRow({
-  choice,
-  selected,
-  onSelect,
-}: {
-  choice: SkillChoice;
-  selected: boolean;
-  onSelect: () => void;
-}): ReactNode {
-  return (
-    <button
-      type="button"
-      role="option"
-      aria-selected={selected}
-      data-selected={selected ? "true" : undefined}
-      data-skill-option={choice.id}
-      className={own.skillOption}
-      onClick={onSelect}
-    >
-      <span className={own.skillOptionText}>
-        <span className={own.skillOptionName}>{choice.skill}</span>
-        {choice.description !== "" ? (
-          <span className={own.skillOptionDesc}>{choice.description}</span>
-        ) : null}
-      </span>
-      {selected ? (
-        <Icon
-          icon={actionIcons.confirm}
-          pixels={14}
-          className={own.skillCheck}
-        />
-      ) : null}
-    </button>
   );
 }
 

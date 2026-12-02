@@ -11,10 +11,13 @@ import { workspaceOfLophn } from "../../../../../protocol/lophn-agent/workspaces
 import { ProfileMark } from "../../../browser/browser-chrome.tsx";
 import { useBrowserProfiles } from "../../../browser/profiles.tsx";
 import { actionIcons } from "../../../icons/mod.ts";
-import { shortId } from "../../../desktop/connection/waiting/model.ts";
-import { useMachinesView } from "../../../desktop/machines/context.tsx";
-import { useHarnesses } from "../../../parts/harnesses/use-harnesses.tsx";
 import { Avatar, type AvatarLook } from "../../../parts/avatar/avatar.tsx";
+import { useHarnesses } from "../../../parts/harnesses/use-harnesses.tsx";
+import {
+  appSkillName,
+  type SkillCatalog,
+  skillMachineName,
+} from "../../../parts/skills/catalog.ts";
 import { modalityLabel, scopeLabel } from "../agent-card.tsx";
 import glance from "../agent-glance.module.css";
 import {
@@ -26,7 +29,6 @@ import {
 } from "../agent-glance.tsx";
 import { formatHarnessModel } from "../model-picker-data.ts";
 import type { ModelsView } from "../source.ts";
-import type { DeployableList } from "../views.ts";
 import styles from "./agent-editor.module.css";
 import type { AgentFacts, FormProps, Group, Ready } from "./editor-model.ts";
 import { ownServers } from "./tab-sees.tsx";
@@ -45,7 +47,7 @@ interface OverviewTabProps extends FormProps {
   readonly face: AvatarLook | null;
   readonly name: string;
   readonly models: ModelsView | null;
-  readonly deployable: DeployableList | null;
+  readonly catalog: SkillCatalog;
   readonly copyOf: Ready["copyOf"];
   readonly onEdit: (group: Group) => void;
 }
@@ -101,7 +103,6 @@ const Muted = ({ children }: { children: ReactNode }) => (
 
 export function OverviewTab(props: OverviewTabProps) {
   const harnesses = useHarnesses();
-  const machinesView = useMachinesView();
   const { detail, definition, facts, models, onEdit } = props;
   const { lophn, custom, harness } = facts;
   const own = (
@@ -157,22 +158,11 @@ export function OverviewTab(props: OverviewTabProps) {
       : firstLine(detail.memory.entries[0]?.text ?? "");
   // 앱은 이름으로 보인다. 앱이 없어졌으면 id로 보인다. 다른 컴퓨터의 앱이면 컴퓨터 이름을 붙인다.
   const deployed = (definition.deployed_skills ?? []).map((one) => {
-    const matched = props.deployable?.find(
-      (row) =>
-        row.app === one.app && (row.machine ?? "") === (one.machine ?? ""),
-    );
-    const name =
-      matched?.appName ??
-      (one.machine === undefined
-        ? props.deployable?.appNames?.get(one.app)
-        : props.deployable?.appNames?.get(`${one.machine}/${one.app}`)) ??
-      one.app;
-    if (one.machine === undefined) return `${name}/${one.skill}`;
-    const machineName =
-      matched?.machineName ??
-      machinesView?.machines.find((m) => m.id === one.machine)?.name ??
-      shortId(one.machine);
-    return `${name}/${one.skill} (${machineName})`;
+    const name = appSkillName(props.catalog, one) ?? one.app;
+    const machineName = skillMachineName(props.catalog, one);
+    return machineName === undefined
+      ? `${name}/${one.skill}`
+      : `${name}/${one.skill} (${machineName})`;
   });
 
   return (

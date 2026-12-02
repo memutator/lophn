@@ -196,9 +196,6 @@ export function fakeAgents(options: FakeAgentsOptions = {}) {
       core.changed("settings");
       return Promise.resolve(ok());
     },
-    deployable() {
-      return Promise.resolve({ ok: true, value: [] });
-    },
     setDeployed(next) {
       calls.push(["deployed", next.length]);
       core.set(DEPLOYED_SKILLS, next);

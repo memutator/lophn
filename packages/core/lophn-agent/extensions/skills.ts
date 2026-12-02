@@ -5,6 +5,7 @@ import {
   BUILTIN_SKILLS,
   REMOTE_SKILL_META_FILE,
   remoteSkillMetaSchema,
+  SKILL_DOCUMENT_MAX_BYTES,
   type SkillEntry as SkillRow,
   type SkillSource,
   type WorkspaceKind,
@@ -47,7 +48,7 @@ const SKILL_DESCRIPTION_MAX = 1024;
 export const SKILL_MANIFEST = "SKILL.md";
 
 // 본문이 이 상한을 넘으면 읽기는 전체를 주지 못하고 실패다.
-export const SKILL_BODY_MAX_BYTES = 24 * 1024;
+export const SKILL_BODY_MAX_BYTES = SKILL_DOCUMENT_MAX_BYTES;
 
 const NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 

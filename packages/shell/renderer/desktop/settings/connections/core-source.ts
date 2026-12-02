@@ -26,7 +26,6 @@ import {
 import { CODING_DEPLOYED_SKILLS_SETTING_KEY } from "../../../../../protocol/lophn-agent/skill-settings.ts";
 import type { OpenExternalApi } from "../../../../ipc/open-external.ts";
 import { commandBody } from "../../../command-call.ts";
-import { readDeployable } from "../../../workspace/agents/core-extensions.ts";
 import { createLink } from "../../../workspace/agents/core-link.ts";
 import type { CoreSource } from "../../connection/connection.ts";
 import { followCoreRead } from "../../connection/core-read.ts";
@@ -106,28 +105,6 @@ export function coreCodingConnectionsSource(
   const openLink = "openLink" in deps ? deps.openLink : windowLinkOpener();
 
   return {
-    async deployable() {
-      const read = await readDeployable(link);
-      return read.ok ? read : { ok: false, code: read.message };
-    },
-
-    async lophnSkills() {
-      const read = await link.read<{
-        skills: { name: string; description: string; source: string }[];
-      }>("skills", "read", {});
-      return read.ok
-        ? {
-            ok: true,
-            value: read.value.skills
-              .filter((one) => one.source === "builtin")
-              .map((one) => ({
-                skill: one.name,
-                description: one.description,
-              })),
-          }
-        : { ok: false, code: read.message };
-    },
-
     setDeployed: (next) =>
       chooseSetting(core, CODING_DEPLOYED_SKILLS_SETTING_KEY, next),
 

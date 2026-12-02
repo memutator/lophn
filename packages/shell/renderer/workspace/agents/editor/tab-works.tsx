@@ -7,6 +7,7 @@ import { useHarnesses } from "../../../parts/harnesses/use-harnesses.tsx";
 import { MEMORY_TOOL, runtimeLabel } from "../agent-glance.tsx";
 import { MemoryEntries, type MemoryPort } from "../memory-entries.tsx";
 import type { AgentDetail } from "../source.ts";
+import styles from "./agent-editor.module.css";
 import {
   type AgentFacts,
   type FormProps,
@@ -16,7 +17,6 @@ import {
 import { Group, Issues } from "./form-kit.tsx";
 import type { InstructionsPort } from "./instructions-editor.tsx";
 import { InstructionsBlock, SkillList } from "./parts.tsx";
-import styles from "./agent-editor.module.css";
 
 function instructionsHead(detail: AgentDetail, workspaceName: string): string {
   const file = detail.instructions?.file ?? "LOPHN.md";
@@ -28,6 +28,7 @@ function instructionsHead(detail: AgentDetail, workspaceName: string): string {
 
 interface WorksTabProps extends FormProps {
   readonly facts: AgentFacts;
+  readonly workspace?: string;
   /** workspace 지침을 그 자리에서 고치는 길. */
   readonly workspaceInstructions: InstructionsPort;
   /** 이 agent의 memory 항목을 그 자리에서 더하고 고치고 지우는 길. 저장 전 agent는 쓰지 않는다. */
@@ -97,6 +98,7 @@ export function WorksTab(props: WorksTabProps) {
         ) : (
           <>
             <SkillList
+              workspace={props.workspace}
               items={
                 custom
                   ? detail.skills.map((row) => ({ ...row, builtIn: false }))

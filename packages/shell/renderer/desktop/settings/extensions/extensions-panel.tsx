@@ -11,6 +11,7 @@ import {
 import { skillsRead } from "../../../../../protocol/lophn-agent/skill-settings.ts";
 import { secretStatus } from "../../../../../protocol/secrets/secret-file.ts";
 import { actionIcons } from "../../../icons/mod.ts";
+import { useSkillCatalog } from "../../../parts/skills/catalog.ts";
 import {
   DeployedList,
   DeploySkillMenu,
@@ -19,7 +20,6 @@ import { McpList, SkillList } from "../../../workspace/agents/editor/parts.tsx";
 import { ServerForm } from "../../../workspace/agents/editor/server-form.tsx";
 import { useCoreRead } from "../../connection/core-read.ts";
 import { extensionsViewOf, serverSecretNames } from "../agents/core-source.ts";
-import type { DeployableList } from "../../../workspace/agents/views.ts";
 import type {
   AgentsSettingsSource,
   McpRow,
@@ -76,17 +76,7 @@ export function ExtensionsPanel({ source }: ExtensionsPanelProps): ReactNode {
         : [],
     [settings.loaded],
   );
-  // 배포할 수 있는 앱 skill. 읽는 중이거나 읽지 못했으면 null이다.
-  const [deployable, setDeployable] = useState<DeployableList | null>(null);
-  useEffect(() => {
-    let live = true;
-    void source.deployable().then((result) => {
-      if (live) setDeployable(result.ok ? result.value : null);
-    });
-    return () => {
-      live = false;
-    };
-  }, [source]);
+  const skillCatalog = useSkillCatalog();
   const servers = useMemo(
     () =>
       settings.loaded.state === "ready"
@@ -225,13 +215,13 @@ export function ExtensionsPanel({ source }: ExtensionsPanelProps): ReactNode {
               </h2>
               <DeploySkillMenu
                 entries={deployed}
-                deployable={deployable}
+                catalog={skillCatalog}
                 onChange={(next) => void act(() => source.setDeployed(next))}
               />
             </div>
             <DeployedList
               entries={deployed}
-              deployable={deployable}
+              catalog={skillCatalog}
               onChange={(next) => void act(() => source.setDeployed(next))}
             />
             <p className={styles.note}>

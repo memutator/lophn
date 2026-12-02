@@ -35,7 +35,6 @@ import {
   BROKEN_AGENT_ID,
   BUILT_IN_SKILLS,
   CATALOG,
-  DEPLOYABLE,
   EVAL_ANALYST_ID,
   FAKE_AGENTS,
   FAKE_CODING_CHOICES,
@@ -1095,10 +1094,6 @@ export function createFakeAgentsSource(
     enterMcpSecret(name, server) {
       calls.push({ method: "enterMcpSecret", name, server });
       return Promise.resolve();
-    },
-
-    deployable() {
-      return Promise.resolve(ok(DEPLOYABLE));
     },
 
     setDeployed(workspace, next) {

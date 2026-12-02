@@ -9,6 +9,7 @@ import { EventsProvider } from "../../../../packages/shell/renderer/desktop/conn
 import { fakeContactAnswers } from "../../../../packages/shell/renderer/desktop/dev-mock/contacts.ts";
 import { AgentsPage } from "../../../../packages/shell/renderer/workspace/agents/agents-page.tsx";
 import { AgentEditor } from "../../../../packages/shell/renderer/workspace/agents/editor/agent-editor.tsx";
+import { fakeSkillCatalogAnswers } from "../../../../packages/shell/renderer/workspace/agents/fake-data.ts";
 import {
   APP_ID,
   APP_NAME,
@@ -63,7 +64,7 @@ export function FakeAgentEvents({
     createFakeSource({
       snapshots: [],
       consents: [],
-      answers: fakeContactAnswers(),
+      answers: [...fakeContactAnswers(), ...fakeSkillCatalogAnswers()],
     }),
   );
   const [client] = useState(() => createEventClient(withImpact(fake)));

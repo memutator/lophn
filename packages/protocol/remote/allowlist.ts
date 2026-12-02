@@ -254,7 +254,11 @@ import {
   renameSession,
   requestSessionCompact,
 } from "../lophn-agent/sessions.ts";
-import { skillsRead } from "../lophn-agent/skill-settings.ts";
+import {
+  skillDocumentRead,
+  skillDocumentSave,
+  skillsRead,
+} from "../lophn-agent/skill-settings.ts";
 import { turnBodyView, turnList, turnRead } from "../lophn-agent/turn-reads.ts";
 import { stopTurn } from "../lophn-agent/turns.ts";
 import { machineComputers } from "../machine/mod.ts";
@@ -661,6 +665,8 @@ export const REMOTE_PERSON_ROUTES = [
   diagnosticsStatus,
   workspaceExtensionSettingsRead,
   workspaceExtensionSettingsChange,
+  skillDocumentRead,
+  skillDocumentSave,
   mcpAuthBegin,
   mcpAuthCallback,
   mcpAuthCancel,

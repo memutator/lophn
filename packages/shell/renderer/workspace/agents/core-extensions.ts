@@ -28,8 +28,6 @@ import { isAppWorkspace, kindOfWorkspace } from "./agent-key.ts";
 import type { Link } from "./core-link.ts";
 import { secretsOf } from "./mcp-secrets.ts";
 import type {
-  DeployableList,
-  DeployableSkill,
   InstructionsFile,
   McpLayer,
   McpLogin,
@@ -273,51 +271,6 @@ export async function readDeployed(
 ): Promise<ReadResult<SkillDeployment[]>> {
   const own = await readWorkspaceSettings(link, workspace);
   return own.ok ? { ok: true, value: [...own.value.deployed] } : own;
-}
-
-interface AppRow {
-  readonly id: string;
-  readonly slug: string;
-  readonly name: string;
-  readonly status: string;
-}
-
-/**
- * 배포할 수 있는 앱 skill 전부. 활성 앱마다 active release의 public skill이다(`apps/skills`가 앱 id로 읽는다). 앱을 읽지 못하면 못 읽은 것이고,
- * skill이 없는 앱은 목록에 없다.
- */
-export async function readDeployable(
-  link: Link,
-): Promise<ReadResult<DeployableList>> {
-  const apps = await link.read<{ apps: AppRow[] }>("apps", "list", {});
-  if (!apps.ok) return apps;
-  const active = apps.value.apps.filter((app) => app.status === "active");
-  const found: DeployableSkill[] = [];
-  // route가 한 번에 받는 앱은 64개까지다.
-  for (let at = 0; at < active.length; at += 64) {
-    const chunk = active.slice(at, at + 64);
-    const read = await link.read<{
-      skills: {
-        app: string;
-        slug: string;
-        name: string;
-        description: string;
-      }[];
-    }>("apps", "skills", { apps: chunk.map((app) => app.id) });
-    if (!read.ok) return read;
-    for (const skill of read.value.skills) {
-      found.push({
-        app: skill.app,
-        appName: chunk.find((app) => app.id === skill.app)?.name ?? skill.slug,
-        skill: skill.name,
-        description: skill.description,
-      });
-    }
-  }
-  const list: DeployableList = Object.assign(found, {
-    appNames: new Map(apps.value.apps.map((app) => [app.id, app.name])),
-  });
-  return { ok: true, value: list };
 }
 
 /** 이 자리에서 보이는 MCP server: 전역과 workspace(Home, project, 앱) 층. 전역 server를 workspace에서 끈 것은 꺼진 것으로 보인다. */

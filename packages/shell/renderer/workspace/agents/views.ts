@@ -83,22 +83,6 @@ export interface SkillRow {
   readonly builtIn: boolean;
 }
 
-/** 배포할 수 있는 앱 skill 전부. 기록은 앱을 id로 가리키므로, 앱이 더는 skill을 내놓지 않는 기록에도 앱 이름·컴퓨터 이름을 보이도록 이름 표를 같이 든다. */
-export interface DeployableList extends ReadonlyArray<DeployableSkill> {
-  readonly appNames?: ReadonlyMap<string, string>;
-  readonly machineNames?: ReadonlyMap<string, string>;
-}
-
-/** 배포할 수 있는 앱 skill 하나: 앱(id와 이름)의 active release가 내놓은 public skill이다. 다른 컴퓨터의 앱이면 machine·machineName이 있다. */
-export interface DeployableSkill {
-  readonly app: string;
-  readonly appName: string;
-  readonly skill: string;
-  readonly description: string;
-  readonly machine?: string;
-  readonly machineName?: string;
-}
-
 /** MCP server의 층. workspace 층은 Home·project·앱의 `extensions.json`이고 agent 층은 그 agent의 정의가 가진 것이다. */
 export type McpLayer = "global" | "workspace" | "agent";
 

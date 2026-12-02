@@ -1,0 +1,11 @@
+id: skill-management
+version: 0.23.273
+title: skill 배포 picker를 합치고 목록에서 원본을 편집한다
+modules: [packages/shell/renderer, packages/core/lophn-agent, packages/protocol]
+platform_note: none
+change: |
+  - 전역, workspace, agent, Coding agents 화면이 앱 skill 목록과 검색 picker를 같이 쓴다. Coding agents에서도 다른 컴퓨터의 앱 skill을 고를 수 있다.
+  - picker와 배포 목록에서 내장 skill 또는 공개 release의 SKILL.md와 부속 Markdown 파일을 읽는다.
+  - skill 목록에서 등록한 전역 폴더, 전역 개인 보관소, workspace data, project·앱 source의 기존 Markdown 파일을 편집한다. 파일이 바뀌었거나 SKILL.md의 형식이 틀리면 저장을 거절하고 draft를 화면에 남긴다.
+why: |
+  배포하는 자리마다 어느 앱 skill을 고를 수 있는지 다르게 보였고, 적용할 본문이나 고칠 원본을 보려면 화면을 떠나야 했다.

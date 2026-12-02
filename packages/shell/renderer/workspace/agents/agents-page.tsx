@@ -15,6 +15,7 @@ import { useCommands } from "../../commands/react.tsx";
 import { useFollowedRead } from "../../desktop/connection/core-read.ts";
 import { commonIcons } from "../../icons/mod.ts";
 import { useCardHead } from "../../parts/card-head/card-head.tsx";
+import { useSkillCatalog } from "../../parts/skills/catalog.ts";
 import { useOpenHandoffSession } from "../../shell/cascade-delete-confirm.tsx";
 import styles from "./agents-tab.module.css";
 import { AgentsTab } from "./agents-tab.tsx";
@@ -42,7 +43,6 @@ import {
   startHistory,
 } from "./tab-state.ts";
 import { useAgentModels } from "./use-agent-models.ts";
-import type { DeployableList } from "./views.ts";
 
 interface AgentsPageProps {
   /** 이 탭의 workspace 열쇠: "home", project id, 앱 id. */
@@ -95,17 +95,7 @@ export function AgentsPage(props: AgentsPageProps): ReactElement {
     workspace,
   );
   const models = useAgentModels(source);
-  // 배포할 수 있는 앱 skill. 읽는 중이거나 읽지 못했으면 null이다.
-  const [deployable, setDeployable] = useState<DeployableList | null>(null);
-  useEffect(() => {
-    let live = true;
-    void source.deployable().then((result) => {
-      if (live) setDeployable(result.ok ? result.value : null);
-    });
-    return () => {
-      live = false;
-    };
-  }, [source]);
+  const skillCatalog = useSkillCatalog();
   const [failed, setFailed] = useState(false);
   const [deleting, setDeleting] = useState<{
     row: AgentListRow;
@@ -372,7 +362,7 @@ export function AgentsPage(props: AgentsPageProps): ReactElement {
             change(() => source.setSkill(workspace, name, on))
           }
           onAddSkill={props.onAddExtension}
-          deployable={deployable}
+          catalog={skillCatalog}
           onDeployedChange={(next) =>
             change(() => source.setDeployed(workspace, next))
           }

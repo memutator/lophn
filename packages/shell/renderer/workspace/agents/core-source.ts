@@ -56,7 +56,6 @@ import {
   changeWorkspaceSettings,
   instructionsTargetOf,
   readAgentServerLogins,
-  readDeployable,
   readDeployed,
   readGlobalModel,
   readInstructions,
@@ -932,8 +931,6 @@ export function coreAgentsSource(
           : [...new Set([...current.skillsOff, name])],
       }));
     },
-
-    deployable: () => readDeployable(link),
 
     // workspace 층의 배포를 새 내용으로 바꾼다. 앱의 skill 본문은 층에 복사하지 않고 기록만 바뀐다.
     setDeployed(workspace, next) {

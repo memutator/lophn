@@ -4,54 +4,15 @@ import { t } from "@lophn/i18n";
 import { adapterOf } from "../../../../../protocol/coding-agent/harness-adapter.ts";
 import {
   type HarnessDeployment,
+  type HarnessSkillSource,
   sameHarnessDeployment,
 } from "../../../../../protocol/lophn-agent/skill-settings.ts";
-import type { DeployableList } from "../../../workspace/agents/views.ts";
 import {
   ACCOUNT_HARNESS,
   accountTitle,
   type DefaultAccountLabels,
   type HarnessAccount,
 } from "./harness-accounts.ts";
-
-/** lophn 내장 skill 하나. */
-export interface LophnSkillChoice {
-  readonly skill: string;
-  readonly description: string;
-}
-
-/** 고를 수 있는 skill: lophn skill이 앞이고 앱 skill이 뒤다. `id`는 고르는 칸의 값이다. */
-export interface SkillChoice {
-  readonly id: string;
-  readonly source: HarnessDeployment["source"];
-  readonly label: string;
-  readonly skill: string;
-  readonly description: string;
-  readonly appName?: string;
-}
-
-export function skillChoices(
-  lophn: readonly LophnSkillChoice[] | null,
-  apps: DeployableList | null,
-): SkillChoice[] {
-  return [
-    ...(lophn ?? []).map(({ skill, description }) => ({
-      id: `lophn/${skill}`,
-      source: { kind: "lophn", skill } as const,
-      label: `lophn: ${skill}`,
-      skill,
-      description,
-    })),
-    ...(apps ?? []).map((one) => ({
-      id: `${one.app}/${one.skill}`,
-      source: { kind: "app", app: one.app, skill: one.skill } as const,
-      label: `${one.appName}: ${one.skill}`,
-      skill: one.skill,
-      description: one.description,
-      appName: one.appName,
-    })),
-  ];
-}
 
 /** 이 harness가 계정 폴더마다 skill을 따로 읽는가(`skills.account_home`이 있고 lophn 계정을 두는 harness). */
 export function readsAccountFolder(harness: string): boolean {
@@ -64,7 +25,7 @@ export function readsAccountFolder(harness: string): boolean {
 /** 고른 harness마다 기록 하나를 만들어 목록에 더한다. 이미 있는 것은 두 번 넣지 않는다. */
 export function withDeployed(
   held: readonly HarnessDeployment[],
-  choice: SkillChoice,
+  source: HarnessSkillSource,
   harnesses: readonly string[],
   scope: HarnessDeployment["scope"],
   account: HarnessDeployment["account"],
@@ -72,7 +33,7 @@ export function withDeployed(
   const next = [...held];
   for (const harness of harnesses) {
     const record: HarnessDeployment = {
-      source: choice.source,
+      source,
       harness,
       // 계정은 user scope에서만 뜻이 있다.
       scope,

@@ -3,6 +3,8 @@
 
 import type { HarnessCatalogView } from "../../../../protocol/acp/harness-catalog.ts";
 import type { AcpModelAxis } from "../../../../protocol/acp/session.ts";
+import { appList } from "../../../../protocol/apps/apps.ts";
+import { appSkills } from "../../../../protocol/apps/declaration/read.ts";
 import type { GuiHarness } from "../../../../protocol/coding-agent/gui-harness.ts";
 import type {
   CatalogEntry,
@@ -11,13 +13,9 @@ import type {
 } from "../../../../protocol/lophn-agent/models.ts";
 import { lophnIdOf } from "../../../../protocol/lophn-agent/workspaces.ts";
 import type { BrowserProfile } from "../../../../protocol/secrets/browser-vault.ts";
+import { fakeAnswer } from "../../desktop/connection/events/fake-source.ts";
 import type { AgentDraft, CodingChoices } from "./source.ts";
-import type {
-  DeployableSkill,
-  McpRow,
-  MemoryEntryView,
-  SkillRow,
-} from "./views.ts";
+import type { McpRow, MemoryEntryView, SkillRow } from "./views.ts";
 
 const id = (prefix: string, seed: string) =>
   `${prefix}_${seed.padStart(26, "0")}`;
@@ -749,7 +747,7 @@ export const PROJECT_MCP: readonly McpRow[] = [
 // ---- 배포할 수 있는 앱 skill ----
 
 /** 배포할 수 있는 앱 skill. 앱마다 active release의 public skill이다. */
-export const DEPLOYABLE: readonly DeployableSkill[] = [
+export const DEPLOYABLE = [
   {
     app: "app_01h000000000000000000budget",
     appName: APP_NAME,
@@ -769,3 +767,39 @@ export const DEPLOYABLE: readonly DeployableSkill[] = [
     description: "How to list eval runs and read their scores.",
   },
 ];
+
+export function fakeSkillCatalogAnswers() {
+  const apps = new Map(DEPLOYABLE.map((one) => [one.app, one.appName]));
+  const release = "rel_01h455vb4pex5v6nkc6gd5fd01";
+  const slugOf = (name: string) => name.toLowerCase().replaceAll(" ", "-");
+  return [
+    fakeAnswer(appList, {
+      as_of_seq: "0",
+      next_cursor: null,
+      apps: [...apps].map(([id, name]) => ({
+        id,
+        name,
+        slug: slugOf(name),
+        description: "",
+        planning_version: null,
+        source_path: null,
+        folders: [],
+        active_release: release,
+        revision: "1",
+        run_enabled: true,
+        status: "active" as const,
+      })),
+    }),
+    fakeAnswer(appSkills, ({ apps }) => ({
+      skills: DEPLOYABLE.filter((one) => apps.includes(one.app)).map((one) => ({
+        app: one.app,
+        slug: slugOf(one.appName),
+        release,
+        name: one.skill,
+        description: one.description,
+        skill_md: `---\nname: ${one.skill}\ndescription: "${one.description}"\n---\n\n# ${one.skill}\n\n${one.description}\n`,
+        files: [],
+      })),
+    })),
+  ];
+}

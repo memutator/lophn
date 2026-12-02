@@ -21,7 +21,6 @@ import type { OpenExternalApi } from "../../../../ipc/open-external.ts";
 import type { SecretInputOpenApi } from "../../../../ipc/secret-input.ts";
 import {
   cancelMcpSignIn,
-  readDeployable,
   readGlobalModel,
   signInMcpServer,
   windowFiles,
@@ -267,11 +266,6 @@ export function coreAgentsSettingsSource(
       const current = await readExtensionSettings(core);
       if (!current.ok) return current;
       return applySetting(core, SKILLS_OFF, off, random);
-    },
-
-    async deployable() {
-      const read = await readDeployable(link);
-      return read.ok ? read : { ok: false, code: read.message };
     },
 
     setDeployed: (next) => applySetting(core, DEPLOYED_SKILLS, next, random),

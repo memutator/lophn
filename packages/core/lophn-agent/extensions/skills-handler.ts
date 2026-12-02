@@ -1,46 +1,46 @@
+import { dirname, relative, resolve } from "node:path";
 import { err, ok, type Result } from "../../../base/mod.ts";
 import {
   type AgentWorkspace,
+  skillDocumentFileSchema,
+  skillDocumentRead,
+  skillDocumentSave,
   skillsRead,
   workspaceOfKey,
 } from "../../../protocol/lophn-agent/mod.ts";
 import type {
+  CommandDefinition,
   Input,
-  Output,
   ReadDefinition,
-  ReadSnapshot,
-  RequestContext,
 } from "../../../protocol/server/mod.ts";
 import {
-  dataRootOf,
-  type WorkspaceFiles,
-  type ReadSql,
-} from "./workspace-store.ts";
-import {
+  type ProjectLayer,
   parseProjectExtensions,
   workspaceSkillsOf,
-  type ProjectLayer,
 } from "./project-settings.ts";
 import {
   discoverSkills,
-  type WorkspaceSkills,
+  isSharedCompanion,
+  joinPath,
+  parseSkillFrontmatter,
+  SKILL_BODY_MAX_BYTES,
+  SKILL_MANIFEST,
+  type SkillEntry,
   type SkillFiles,
+  type SkillListing,
   type SkillSources,
 } from "./skills.ts";
+import {
+  dataRootOf,
+  fileHash,
+  type ReadSql,
+  type WorkspaceFiles,
+} from "./workspace-store.ts";
 
-// `ReadSkills` handler다. 내장, 전역, (workspace를 주면) 그 workspace(Home, project, 앱) 폴더와 그릇 자리의 층을 합친 skill 목록과
-// 끈 이름을 사람 화면과 machine에 준다. 같은 이름은 마지막 층이 덮고 가려진 쪽은 목록에 두지 않는다. 끈 skill도
-// 목록에 남고 enabled만 false다. 끈 이름은 지금 발견되지 않는 것까지 그대로 돌려준다. 내장 skill은 workspace 종류를 가리지
-// 않고 모두 낸다(어느 workspace 종류의 것인지는 선언이 말한다).
-
-// 다른 concern의 값을 읽는 길이다. 정본은 각 concern이고 여기서는 읽기만 한다.
 type SkillsReadLookups = {
-  // 전역 층의 skill 출처다: 등록 폴더, 개인 보관소, 내장 폴더.
   skillSources(): Omit<SkillSources, "workspaceData" | "workspace">;
-  // 전역에서 끈 skill의 정확한 이름이다.
   skillsOff(): readonly string[];
   workspaceExists(workspace: AgentWorkspace): boolean;
-  // project의 첫 등록 폴더나 앱 source 폴더다. 없으면 null이다.
   sourceFolder(workspace: AgentWorkspace): string | null;
 };
 
@@ -48,93 +48,290 @@ type SkillsReadDeps = {
   projectLayer: ProjectLayer;
   files: WorkspaceFiles;
   skillFiles: SkillFiles;
+  realPath(path: string): string;
+  writeDocument(path: string, text: string): void;
   lookups(sql: ReadSql): SkillsReadLookups;
-  // 없으면 ledger 파일이 있는 폴더가 data root다.
   dataRoot?: string;
 };
 
+type Scope = {
+  readonly sources: SkillSources;
+  readonly off: readonly string[];
+  readonly dataRoot: string | null;
+  readonly sourceFolder: string | null;
+};
+
+function readScope(
+  deps: SkillsReadDeps,
+  sql: ReadSql,
+  input: Input<typeof skillsRead>,
+): Result<Scope> {
+  const lookups = deps.lookups(sql);
+  const sources = lookups.skillSources();
+  const off = lookups.skillsOff();
+  if (input.workspace === undefined) {
+    const root = dataRootOf(sql, deps.dataRoot);
+    return ok({
+      sources,
+      off,
+      dataRoot: root.ok ? root.value : null,
+      sourceFolder: null,
+    });
+  }
+
+  const workspace = workspaceOfKey(input.workspace) as AgentWorkspace | null;
+  if (workspace !== null && !lookups.workspaceExists(workspace)) {
+    return err({ code: "not_found", message: `${workspace.kind} not found` });
+  }
+  const root = dataRootOf(sql, deps.dataRoot);
+  if (!root.ok) return root;
+  const sourceFolder =
+    workspace === null ? null : lookups.sourceFolder(workspace);
+  try {
+    const text = deps.files.read(
+      deps.projectLayer.extensionsFile(root.value, workspace),
+    );
+    const parsed = text === null ? null : parseProjectExtensions(text);
+    return ok({
+      sources: {
+        ...sources,
+        workspace: workspaceSkillsOf(
+          deps.projectLayer,
+          workspace,
+          sourceFolder,
+        ),
+        workspaceData: deps.projectLayer.workspaceDataSkillsFolder(
+          root.value,
+          workspace,
+        ),
+      },
+      off: parsed?.ok
+        ? [...new Set([...off, ...parsed.value.skills_off])]
+        : off,
+      dataRoot: root.value,
+      sourceFolder,
+    });
+  } catch {
+    return err({
+      code: "unavailable",
+      message: "extensions file could not be read",
+    });
+  }
+}
+
+function listingOf(deps: SkillsReadDeps, scope: Scope): Result<SkillListing> {
+  try {
+    return ok(
+      discoverSkills(deps.skillFiles, scope.sources, {
+        kind: null,
+        off: scope.off,
+      }),
+    );
+  } catch {
+    return err({ code: "unavailable", message: "skills could not be listed" });
+  }
+}
+
+type Document = {
+  readonly path: string;
+  readonly text: string;
+  readonly revision: string | null;
+  readonly bundle: string;
+};
+
+function documentRevision(path: string, text: string): string {
+  // A same-name skill can replace the previous source in the visible list.
+  return fileHash(JSON.stringify([path, text]));
+}
+
+function documentRoot(entry: SkillEntry, scope: Scope): string | null {
+  switch (entry.source) {
+    case "project":
+    case "app":
+      return scope.sourceFolder;
+    case "workspace-data":
+      return scope.dataRoot;
+    case "global": {
+      const bundle = resolve(entry.bundle_path);
+      const parent = dirname(bundle);
+      if (
+        scope.sources.personal !== null &&
+        resolve(scope.sources.personal) === parent
+      ) {
+        return scope.dataRoot;
+      }
+      return (
+        scope.sources.registered.findLast((path) => {
+          const registered = resolve(path);
+          return registered === bundle || registered === parent;
+        }) ?? null
+      );
+    }
+    default:
+      return null;
+  }
+}
+
+function readDocument(
+  deps: SkillsReadDeps,
+  sql: ReadSql,
+  input: Input<typeof skillDocumentRead>,
+): Result<Document> {
+  const scope = readScope(deps, sql, input);
+  if (!scope.ok) return scope;
+  const listing = listingOf(deps, scope.value);
+  if (!listing.ok) return listing;
+  const entry = listing.value.entries.find(
+    (row) => row.name === input.name && row.source === input.source,
+  );
+  if (entry === undefined) {
+    return err({ code: "not_found", message: "skill could not be found" });
+  }
+  const bundle = entry.bundle_path;
+  const writeRoot = documentRoot(entry, scope.value);
+  const root = writeRoot ?? dirname(bundle);
+  const path = joinPath(bundle, input.file);
+  try {
+    if (
+      scope.value.sources.registered.includes(root) &&
+      deps.skillFiles.kind(root) === "symlink"
+    ) {
+      return err({
+        code: "forbidden",
+        message: "skill folder follows a symbolic link",
+      });
+    }
+    const kind = deps.skillFiles.kind(path);
+    if (kind === "symlink") {
+      return err({
+        code: "forbidden",
+        message: "skill file follows a symbolic link",
+      });
+    }
+    if (kind !== "file") {
+      return err({
+        code: "not_found",
+        message: "skill file could not be found",
+      });
+    }
+    // Resolve from the configured root to catch links in intermediate folders.
+    const resolvedPath = deps.realPath(path);
+    if (resolvedPath !== resolve(deps.realPath(root), relative(root, path))) {
+      return err({
+        code: "forbidden",
+        message: "skill file follows a symbolic link",
+      });
+    }
+    const read = deps.skillFiles.read(resolvedPath, SKILL_BODY_MAX_BYTES);
+    if (read === null) {
+      return err({
+        code: "not_found",
+        message: "skill file could not be found",
+      });
+    }
+    if (!read.complete) {
+      return err({ code: "unavailable", message: "skill file exceeds 24 KiB" });
+    }
+    return ok({
+      path: resolvedPath,
+      text: read.text,
+      revision:
+        writeRoot === null ? null : documentRevision(resolvedPath, read.text),
+      bundle,
+    });
+  } catch {
+    return err({
+      code: "unavailable",
+      message: "skill file could not be read",
+    });
+  }
+}
+
 export function createSkillsRead(deps: SkillsReadDeps): {
   read: ReadDefinition<typeof skillsRead>;
+  readDocument: ReadDefinition<typeof skillDocumentRead>;
+  saveDocument: CommandDefinition<typeof skillDocumentSave>;
 } {
   return {
     read: {
       route: skillsRead,
-      handle(
-        snapshot: ReadSnapshot,
-        _ctx: RequestContext,
-        input: Input<typeof skillsRead>,
-      ): Result<Output<typeof skillsRead>> {
-        const lookups = deps.lookups(snapshot.sql);
-        let off = [...lookups.skillsOff()];
-        let workspaceData: string | null = null;
-        let workspaceSkills: WorkspaceSkills | null = null;
-        // 열쇠가 없으면 전역만이다. "home"은 workspace 없이 Home의 그릇 자리를 읽는다.
-        const workspace = (
-          input.workspace === undefined ? null : workspaceOfKey(input.workspace)
-        ) as AgentWorkspace | null;
-        if (input.workspace !== undefined) {
-          if (workspace !== null && !lookups.workspaceExists(workspace)) {
-            return err({
-              code: "not_found",
-              message: `${workspace.kind} not found`,
-            });
-          }
-          const root = dataRootOf(snapshot.sql, deps.dataRoot);
-          if (!root.ok) return root;
-          workspaceSkills = workspaceSkillsOf(
-            deps.projectLayer,
-            workspace,
-            workspace === null ? null : lookups.sourceFolder(workspace),
-          );
-          workspaceData = deps.projectLayer.workspaceDataSkillsFolder(
-            root.value,
-            workspace,
-          );
-          // 이 workspace에서 끈 이름이다. 파일이 없거나 틀렸으면 끈 것이 없다. 틀린 파일은 설정을 읽는 쪽이 알린다.
-          try {
-            const text = deps.files.read(
-              deps.projectLayer.extensionsFile(root.value, workspace),
-            );
-            const parsed = text === null ? null : parseProjectExtensions(text);
-            if (parsed !== null && parsed.ok) {
-              off = [...new Set([...off, ...parsed.value.skills_off])];
-            }
-          } catch {
-            return err({
-              code: "unavailable",
-              message: "extensions file could not be read",
-            });
-          }
-        }
-        let listing: ReturnType<typeof discoverSkills>;
-        try {
-          listing = discoverSkills(
-            deps.skillFiles,
-            {
-              ...lookups.skillSources(),
-              workspace: workspaceSkills,
-              workspaceData,
-            },
-            { kind: null, off },
-          );
-        } catch {
-          return err({
-            code: "unavailable",
-            message: "skills could not be listed",
-          });
-        }
+      handle(snapshot, _ctx, input) {
+        const scope = readScope(deps, snapshot.sql, input);
+        if (!scope.ok) return scope;
+        const listing = listingOf(deps, scope.value);
+        if (!listing.ok) return listing;
         return ok({
-          skills: listing.entries.map((entry) => ({
-            name: entry.name,
-            description: entry.description,
-            source: entry.source,
-            enabled: entry.enabled,
-            can_disable: entry.can_disable,
-          })),
-          skills_off: off,
+          skills: listing.value.entries.map(
+            ({ bundle_path: _path, ...row }) => row,
+          ),
+          skills_off: [...scope.value.off],
           as_of_seq: snapshot.as_of_seq,
           next_cursor: null,
         });
+      },
+    },
+    readDocument: {
+      route: skillDocumentRead,
+      handle(snapshot, _ctx, input) {
+        const doc = readDocument(deps, snapshot.sql, input);
+        if (!doc.ok) return doc;
+        const { text, revision, bundle } = doc.value;
+        try {
+          const companions = (deps.skillFiles.list(bundle) ?? [])
+            .filter(
+              (file) =>
+                isSharedCompanion(file) &&
+                skillDocumentFileSchema.safeParse(file).success &&
+                deps.skillFiles.kind(joinPath(bundle, file)) === "file",
+            )
+            .sort();
+          return ok({ text, revision, files: [SKILL_MANIFEST, ...companions] });
+        } catch {
+          return err({
+            code: "unavailable",
+            message: "skill folder could not be read",
+          });
+        }
+      },
+    },
+    saveDocument: {
+      route: skillDocumentSave,
+      handle(tx, _ctx, input, compare) {
+        const doc = readDocument(deps, tx.sql, input);
+        if (!doc.ok) return doc;
+        if (doc.value.revision === null) {
+          return err({ code: "forbidden", message: "this skill is read-only" });
+        }
+        if (compare.revision !== doc.value.revision) {
+          return err({ code: "conflict", message: "skill file changed" });
+        }
+        if (Buffer.byteLength(input.text, "utf8") > SKILL_BODY_MAX_BYTES) {
+          return err({
+            code: "invalid_input",
+            message: "skill file exceeds 24 KiB",
+          });
+        }
+        if (input.file === SKILL_MANIFEST) {
+          const parsed = parseSkillFrontmatter(input.text);
+          if (!parsed.ok) {
+            return err({ code: "invalid_input", message: parsed.error });
+          }
+          if (parsed.value.name !== input.name) {
+            return err({
+              code: "invalid_input",
+              message: "skill name must stay the same",
+            });
+          }
+        }
+        try {
+          deps.writeDocument(doc.value.path, input.text);
+          return ok({ revision: documentRevision(doc.value.path, input.text) });
+        } catch {
+          return err({
+            code: "unavailable",
+            message: "skill file could not be saved",
+          });
+        }
       },
     },
   };

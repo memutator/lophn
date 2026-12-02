@@ -1,26 +1,50 @@
-import { receivedFromLayers } from "./deployments.ts";
 import assert from "node:assert/strict";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
+import { ok } from "../../../base/mod.ts";
 import type { Id } from "../../../protocol/base/ids.ts";
 import type {
   AgentWorkspace,
   SkillDeployment,
   WorkspaceKind,
 } from "../../../protocol/lophn-agent/mod.ts";
-import { createSkillSnapshot, type SkillSnapshotDeps } from "./skill-read.ts";
-import { sharedSkillsOf } from "./skill-folders.ts";
-import { readSharedHeads } from "./skills.ts";
-import { ok } from "../../../base/mod.ts";
+import type {
+  ReadSnapshot,
+  RequestContext,
+  Tx,
+} from "../../../protocol/server/mod.ts";
+import { PROJECT_LAYER } from "../../agent-workspaces/workspace/project-layer.ts";
 import { receivedSkills } from "../agents/resolve.ts";
+import { SKILL_TOOLS } from "../tools/bundles/skill.ts";
+import {
+  createNodeSkillFiles,
+  createNodeWorkspaceFiles,
+  realSkillPath,
+  writeSkillDocument,
+} from "./adapters/node-fs.ts";
+import { receivedFromLayers } from "./deployments.ts";
+import type { ProjectLayer } from "./project-settings.ts";
+import { commandSkillsOf, createExtensionRegistry } from "./registry.ts";
+import { sharedSkillsOf } from "./skill-folders.ts";
+import { createSkillSnapshot, type SkillSnapshotDeps } from "./skill-read.ts";
 import {
   discoverSkills,
   mergeSkillLayers,
+  readSharedHeads,
   type SkillFiles,
   type SkillSources,
 } from "./skills.ts";
-import { commandSkillsOf, createExtensionRegistry } from "./registry.ts";
-import { SKILL_TOOLS } from "../tools/bundles/skill.ts";
-import type { ProjectLayer } from "./project-settings.ts";
+import { createSkillsRead } from "./skills-handler.ts";
 
 // 끌 수 없는 내장 skill은 어느 층에서 꺼도, 같은 이름의 사람 skill이 있어도 그대로 남는다. 이 규칙이 깨지면 workspace가
 // 일하는 데 필요한 skill이 사람 설정 하나로 사라진다.
@@ -624,4 +648,144 @@ test("받는 배포는 세 층 어디서 끈 skill도 빼고, 한 층이라도 �
       `${where} could not be read`,
     );
   }
+});
+
+test("skill settings edit the discovered file and protect newer or out-of-scope content", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "lophn-skill-doc-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const dataRoot = join(root, "data");
+  const personal = join(dataRoot, "skills");
+  const globalBundle = join(personal, "notes");
+  const external = join(root, "external");
+  const builtin = join(root, "bundled");
+  const registered = join(root, "registered");
+  const builtinBundle = join(builtin, "write-skill");
+  for (const dir of [
+    globalBundle,
+    builtinBundle,
+    registered,
+    join(external, "skills", "notes"),
+    join(dataRoot, "home"),
+  ]) {
+    mkdirSync(dir, { recursive: true });
+  }
+  writeFileSync(join(globalBundle, "SKILL.md"), skillFile("notes", "First"));
+  const registeredFile = join(registered, "SKILL.md");
+  writeFileSync(registeredFile, skillFile("registered", "First"));
+  const companion = join(globalBundle, "guide.md");
+  writeFileSync(companion, "First guide", { mode: 0o600 });
+  const mode = statSync(companion).mode;
+  const outside = join(external, "skills", "notes", "SKILL.md");
+  const outsideText = skillFile("notes", "Outside");
+  writeFileSync(outside, outsideText);
+  writeFileSync(
+    join(builtinBundle, "SKILL.md"),
+    skillFile("write-skill", "Built in"),
+  );
+
+  const handlers = createSkillsRead({
+    projectLayer: PROJECT_LAYER,
+    files: createNodeWorkspaceFiles(),
+    skillFiles: createNodeSkillFiles(),
+    realPath: realSkillPath,
+    writeDocument: writeSkillDocument,
+    dataRoot,
+    lookups: () => ({
+      skillSources: () => ({
+        registered: [registered],
+        personal,
+        bundled: builtin,
+      }),
+      skillsOff: () => [],
+      workspaceExists: () => false,
+      sourceFolder: () => null,
+    }),
+  });
+  const snapshot: ReadSnapshot = {
+    sql: { get: () => undefined, all: () => [] },
+    as_of_seq: "0",
+    port: () => {
+      throw new Error("unused");
+    },
+  };
+  const ctx = {} as RequestContext;
+  const read = (input: Parameters<typeof handlers.readDocument.handle>[2]) =>
+    handlers.readDocument.handle(snapshot, ctx, input);
+  const save = (
+    input: Parameters<typeof handlers.saveDocument.handle>[2],
+    revision: string,
+  ) =>
+    handlers.saveDocument.handle({ sql: snapshot.sql } as Tx, ctx, input, {
+      revision,
+    });
+
+  const main = { name: "notes", source: "global", file: "SKILL.md" } as const;
+  const first = read(main);
+  assert.ok(first.ok && first.value.revision !== null);
+  assert.deepEqual(first.value.files, ["SKILL.md", "guide.md"]);
+  const guide = { ...main, file: "guide.md" };
+  const guideRead = read(guide);
+  assert.ok(guideRead.ok && guideRead.value.revision !== null);
+  assert.ok(
+    save({ ...guide, text: "Second guide" }, guideRead.value.revision).ok,
+  );
+  assert.equal(readFileSync(companion, "utf8"), "Second guide");
+  assert.equal(statSync(companion).mode, mode);
+
+  const added = { ...main, name: "registered" };
+  const registeredRead = read(added);
+  assert.ok(registeredRead.ok && registeredRead.value.revision !== null);
+  const registeredEdit = skillFile("registered", "Edited");
+  assert.ok(
+    save({ ...added, text: registeredEdit }, registeredRead.value.revision).ok,
+  );
+  assert.equal(readFileSync(registeredFile, "utf8"), registeredEdit);
+
+  const invalid = save(
+    { ...main, text: skillFile("other", "Renamed") },
+    first.value.revision,
+  );
+  assert.ok(!invalid.ok && invalid.error.code === "invalid_input");
+  assert.equal(
+    readFileSync(join(globalBundle, main.file), "utf8"),
+    first.value.text,
+  );
+
+  writeFileSync(
+    join(globalBundle, main.file),
+    skillFile("notes", "Changed elsewhere"),
+  );
+  const conflict = save(
+    { ...main, text: skillFile("notes", "Stale") },
+    first.value.revision,
+  );
+  assert.ok(!conflict.ok && conflict.error.code === "conflict");
+  assert.equal(
+    readFileSync(join(globalBundle, main.file), "utf8"),
+    skillFile("notes", "Changed elsewhere"),
+  );
+
+  const builtIn = {
+    name: "write-skill",
+    source: "builtin",
+    file: "SKILL.md",
+  } as const;
+  const builtInRead = read(builtIn);
+  assert.ok(builtInRead.ok && builtInRead.value.revision === null);
+  const protectedFile = save(
+    { ...builtIn, text: "Edited" },
+    first.value.revision,
+  );
+  assert.ok(!protectedFile.ok && protectedFile.error.code === "forbidden");
+
+  // An intermediate workspace folder can be linked even though the skill files themselves are plain files.
+  const home = join(dataRoot, "home");
+  rmSync(home, { recursive: true });
+  symlinkSync(external, home, "junction");
+  const linked = save(
+    { ...main, source: "workspace-data", workspace: "home", text: "Edited" },
+    first.value.revision,
+  );
+  assert.ok(!linked.ok && linked.error.code === "forbidden");
+  assert.equal(readFileSync(outside, "utf8"), outsideText);
 });

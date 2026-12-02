@@ -3,7 +3,6 @@
 // (탭마다 파일 하나: tab-*.tsx). 머리의 [Cancel]·[Save]는 어느 탭에서나 보인다.
 // source에서 agent를 읽어 form 값을 쥐고, 저장·삭제·이미지 올리기를 source로 보낸다. 저장 실패·충돌 같은 알림은 그 탭 위쪽 toast다.
 
-import type { MemoryPort } from "../memory-entries.tsx";
 import type { MessageKey } from "@lophn/i18n";
 import { t } from "@lophn/i18n";
 import { ErrorState, Skeleton, useDelayedLoading } from "@lophn/ui/feedback";
@@ -19,10 +18,11 @@ import {
 import { useCommands } from "../../../commands/react.tsx";
 import { actionIcons } from "../../../icons/mod.ts";
 import { Avatar, type AvatarLook } from "../../../parts/avatar/avatar.tsx";
+import { useSkillCatalog } from "../../../parts/skills/catalog.ts";
 import { useOpenHandoffSession } from "../../../shell/cascade-delete-confirm.tsx";
 import { codingFaceOf } from "../coding-face.ts";
+import type { MemoryPort } from "../memory-entries.tsx";
 import type { AgentDraft, AgentsSource } from "../source.ts";
-import type { DeployableList } from "../views.ts";
 import type { Face } from "../tab-state.ts";
 import { useAgentModels } from "../use-agent-models.ts";
 import type { McpLogin, McpRow, McpSecret, McpStatus } from "../views.ts";
@@ -59,7 +59,6 @@ export type AgentEditorSource = Pick<
   | "userModels"
   | "saveModelInfo"
   | "removeModelInfo"
-  | "deployable"
   | "signInMcp"
   | "cancelMcpSignIn"
   | "enterMcpSecret"
@@ -151,8 +150,7 @@ export function AgentEditor(props: AgentEditorProps): ReactElement {
   const openHandoff = useOpenHandoffSession();
   const [tab, setTab] = useState<EditorTab>("overview");
   const [notice, setNotice] = useState<Notice | null>(null);
-  // 배포할 수 있는 앱 skill. 읽는 중이거나 읽지 못했으면 null이다.
-  const [deployable, setDeployable] = useState<DeployableList | null>(null);
+  const skillCatalog = useSkillCatalog();
   const [attempt, setAttempt] = useState(0);
   // 이 화면이 시작해 아직 callback을 기다리는 MCP 로그인이다.
   const [signingIn, setSigningIn] = useState<readonly string[]>([]);
@@ -241,16 +239,6 @@ export function AgentEditor(props: AgentEditorProps): ReactElement {
       copyOf: { name, imageDropped: copied.imageDropped },
     };
   }
-
-  useEffect(() => {
-    let live = true;
-    void source.deployable().then((result) => {
-      if (live) setDeployable(result.ok ? result.value : null);
-    });
-    return () => {
-      live = false;
-    };
-  }, [source, attempt]);
 
   const ready = state.kind === "ready" ? state : null;
   const dirty = ready !== null && isDirty(ready);
@@ -565,7 +553,7 @@ export function AgentEditor(props: AgentEditorProps): ReactElement {
             face={shownAvatar}
             name={name}
             models={models}
-            deployable={deployable}
+            catalog={skillCatalog}
             copyOf={state.copyOf}
             onEdit={setTab}
           />
@@ -593,7 +581,7 @@ export function AgentEditor(props: AgentEditorProps): ReactElement {
           <SeesTab
             {...form}
             facts={facts}
-            deployable={deployable}
+            catalog={skillCatalog}
             onSignIn={signIn}
             onCancelSignIn={cancelSignIn}
             onSetSecret={setSecret}
@@ -603,6 +591,7 @@ export function AgentEditor(props: AgentEditorProps): ReactElement {
         <TabPanel value="works">
           <WorksTab
             {...form}
+            workspace={workspace ?? undefined}
             facts={facts}
             workspaceInstructions={{
               read: () => source.readInstructions(workspace ?? ""),

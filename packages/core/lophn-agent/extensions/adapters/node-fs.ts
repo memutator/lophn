@@ -1,15 +1,19 @@
 import {
+  chmodSync,
+  closeSync,
   lstatSync,
   mkdirSync,
+  openSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { dirname } from "node:path";
-import type { WorkspaceFiles } from "../workspace-store.ts";
 import type { SkillFiles } from "../skills.ts";
+import type { WorkspaceFiles } from "../workspace-store.ts";
 
 // 동기 파일 눈이다. 동기 file API는 core 프로세스의 module graph에 둘 수 없어
 // 이 module은 writer·reader Worker 안에서만 URL로 연다(packages/core/lophn-agent/register.ts).
@@ -19,7 +23,30 @@ function missing(error: unknown): boolean {
   return code === "ENOENT" || code === "ENOTDIR";
 }
 
-// 같은 폴더의 임시 파일에 쓴 뒤 rename으로 바꿔 끼운다. 읽는 쪽은 이전 파일 전체나 새 파일 전체만 본다.
+// 같은 폴더에서 rename해야 읽는 쪽이 이전 파일 전체나 새 파일 전체를 본다.
+function replaceFile(path: string, text: string, mode?: number): void {
+  const temp = `${path}.${crypto.randomUUID()}.tmp`;
+  const fd = openSync(temp, "wx", mode);
+  try {
+    try {
+      writeFileSync(fd, text, "utf8");
+    } finally {
+      closeSync(fd);
+    }
+    if (mode !== undefined) chmodSync(temp, mode);
+    renameSync(temp, path);
+  } catch (error) {
+    rmSync(temp, { force: true });
+    throw error;
+  }
+}
+
+export function writeSkillDocument(path: string, text: string): void {
+  const file = lstatSync(path);
+  if (!file.isFile()) throw new Error("skill document is not a plain file");
+  replaceFile(path, text, file.mode & 0o777);
+}
+
 export function createNodeWorkspaceFiles(): WorkspaceFiles {
   return {
     read(path) {
@@ -32,14 +59,7 @@ export function createNodeWorkspaceFiles(): WorkspaceFiles {
     },
     writeAtomic(path, text) {
       mkdirSync(dirname(path), { recursive: true });
-      const temp = `${path}.${crypto.randomUUID()}.tmp`;
-      try {
-        writeFileSync(temp, text, "utf8");
-        renameSync(temp, path);
-      } catch (error) {
-        rmSync(temp, { force: true });
-        throw error;
-      }
+      replaceFile(path, text);
     },
   };
 }
@@ -80,3 +100,5 @@ export function createNodeSkillFiles(): SkillFiles {
     },
   };
 }
+
+export const realSkillPath = realpathSync.native;

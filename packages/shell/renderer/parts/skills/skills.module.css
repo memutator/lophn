@@ -1,0 +1,113 @@
+.nameButton {
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  font-weight: var(--font-weight-medium);
+  text-align: start;
+  cursor: pointer;
+}
+
+.nameButton:hover:not(:disabled),
+.nameButton[aria-expanded="true"] {
+  text-decoration: underline;
+}
+
+.document {
+  display: grid;
+  grid-column: 1 / -1;
+  min-width: 0;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: var(--border-width) solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+}
+
+.documentHeader,
+.documentActions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.documentActions {
+  justify-content: flex-end;
+}
+
+.filePicker {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  gap: var(--space-2);
+  font-size: var(--type-small-size);
+}
+
+.filePicker select,
+.documentInput {
+  min-width: 0;
+  border: var(--border-width) solid var(--color-border-base);
+  border-radius: var(--radius-sm);
+  background: var(--role-field-background);
+  color: var(--color-text-primary);
+  padding: var(--space-1) var(--space-2);
+  font: inherit;
+}
+
+.documentText,
+.documentInput {
+  margin: 0;
+  padding: var(--space-3);
+  font-family: monospace;
+  font-size: var(--type-small-size);
+  line-height: var(--type-small-line);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.documentText {
+  max-height: calc(var(--space-12) * 7);
+  overflow: auto;
+}
+
+.documentInput {
+  min-height: calc(var(--space-12) * 4);
+  resize: vertical;
+}
+
+.status {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--type-small-size);
+}
+
+.picker {
+  display: grid;
+  gap: var(--space-2);
+  width: calc(var(--space-12) * 8);
+  max-width: var(--radix-popover-content-available-width);
+  padding: var(--space-2);
+}
+
+.choices {
+  display: grid;
+  max-height: calc(var(--space-12) * 6);
+  overflow: auto;
+}
+
+.choice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border-bottom: var(--border-width) solid var(--color-border-subtle);
+}
+
+.choice button,
+.choice p {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

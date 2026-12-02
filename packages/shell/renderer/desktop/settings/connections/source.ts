@@ -7,7 +7,6 @@ import type {
 } from "../../../../../protocol/coding-agent/coding-agents.ts";
 import type { HarnessId as HarnessName } from "../../../../../protocol/coding-agent/harness-id.ts";
 import type { HarnessDeployment } from "../../../../../protocol/lophn-agent/skill-settings.ts";
-import type { DeployableList } from "../../../workspace/agents/views.ts";
 import type { EventClient } from "../../connection/events/client.ts";
 import type { RemovedAccount } from "../providers/settings-source.ts";
 import type { SignInAccount } from "../sign-in.ts";
@@ -78,12 +77,6 @@ export interface CodingConnectionsSource {
   installHooks(harness: HarnessName): Promise<SourceResult<HarnessHookView>>;
   /** 사람이 [Uninstall hooks]를 누를 때만 부른다. 제품의 전역 설정 file에서 lophn 항목만 지운다. */
   uninstallHooks(harness: HarnessName): Promise<SourceResult<HarnessHookView>>;
-  /** 배포할 수 있는 앱 skill 전부. */
-  deployable(): Promise<SourceResult<DeployableList>>;
-  /** 배포할 수 있는 lophn 내장 skill 전부(이름과 설명). */
-  lophnSkills(): Promise<
-    SourceResult<readonly { skill: string; description: string }[]>
-  >;
   /** 그 harness의 새 session이 쓸 계정을 바꾼다. null이면 사람의 기본 로그인이다. 이미 열린 session은 그대로다. */
   useAccount(
     harness: HarnessAccountHarness,

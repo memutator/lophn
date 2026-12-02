@@ -15,12 +15,11 @@ import {
 } from "../../../../../protocol/lophn-agent/skill-settings.ts";
 import { actionIcons, browserIcons } from "../../../icons/mod.ts";
 import { HarnessIcon } from "../../../parts/harnesses/harness-icon.tsx";
-import type { DeployableList } from "../../../workspace/agents/views.ts";
 import { useCoreRead, useStateChanged } from "../../connection/core-read.ts";
 import { effectiveOf } from "../declared.ts";
 import styles from "../settings.module.css";
-import own from "./connections.module.css";
 import { HarnessAccountsSection } from "./accounts-section.tsx";
+import own from "./connections.module.css";
 import {
   discoveryText,
   discoveryTone,
@@ -32,7 +31,6 @@ import {
   versionText,
 } from "./model.ts";
 import { useCodingPrefs } from "./prefs-store.tsx";
-import type { LophnSkillChoice } from "./skill-deploy-model.ts";
 import { SkillDeploySection } from "./skill-deploy-section.tsx";
 import type {
   CodingConnectionsSource,
@@ -85,22 +83,6 @@ export function CodingConnectionsPanel({
     );
     return parsed.success ? parsed.data : [];
   }, [deployedRead]);
-  const [deployable, setDeployable] = useState<DeployableList | null>(null);
-  const [lophnSkills, setLophnSkills] = useState<
-    readonly LophnSkillChoice[] | null
-  >(null);
-  useEffect(() => {
-    let live = true;
-    void source.deployable().then((result) => {
-      if (live) setDeployable(result.ok ? result.value : null);
-    });
-    void source.lophnSkills().then((result) => {
-      if (live) setLophnSkills(result.ok ? result.value : null);
-    });
-    return () => {
-      live = false;
-    };
-  }, [source]);
   const [deployFailed, setDeployFailed] = useState(false);
   const [query, setQuery] = useState("");
   const { coding, set: setCoding } = useCodingPrefs();
@@ -289,8 +271,6 @@ export function CodingConnectionsPanel({
           hooks={hooks}
           records={deployed}
           favorites={coding.favorites}
-          deployable={deployable}
-          lophn={lophnSkills}
           onChange={(next) => void setDeployed(next)}
         />
       </Loading>

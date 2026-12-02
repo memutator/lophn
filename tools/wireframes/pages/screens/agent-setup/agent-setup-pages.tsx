@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { appList } from "../../../../../packages/protocol/apps/apps.ts";
 import { appSkills } from "../../../../../packages/protocol/apps/declaration/read.ts";
 import { BrowserProfilesProvider } from "../../../../../packages/shell/renderer/browser/profiles.tsx";
+import { createEventClient } from "../../../../../packages/shell/renderer/desktop/connection/events/client.ts";
 import {
   createFakeSource,
   fakeAnswer,
@@ -441,13 +442,19 @@ function computersHub(): MachineHub {
                       slug: one.slug,
                       name: skill.name,
                       description: skill.description,
+                      skill_md: `# ${skill.name}\n\n${skill.description}\n`,
+                      files: [],
                     })),
                   ),
               }),
             ),
           ],
         });
-        found = { machine, core } as unknown as MachineData;
+        found = {
+          machine,
+          core,
+          events: createEventClient(core),
+        } as unknown as MachineData;
         cores.set(machine ?? "", found);
       }
       return found;

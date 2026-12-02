@@ -1,7 +1,7 @@
 id: new-agent-empty-name-generic-error
 title: New agent 화면에서 이름 없이 만들면 까닭 없이 "Couldn't save this agent"만 뜬다
 kind: bug
-status: open
+status: fixed
 topic: agent-definition
 modules: [packages/shell/renderer]
 now: |
@@ -15,3 +15,6 @@ impact: |
 fix: |
   - (추천, 작음) 이름이 빈 동안 [Create]를 끄거나 이름 칸에 "이름이 필요하다"를 보인다. 영문·숫자 없는 이름은 handle을 이름과 따로 적게 하거나(handle 칸) 기본 handle(`agent-<짧은 id>`)을 주어야 풀린다.
   - (중간) core가 schema 오류를 칸마다의 issue로 내고 편집기가 그것을 칸 밑에 보인다. 다른 오류에도 쓰인다.
+closed: |
+  `core-source.ts`의 `saveAgent`가 빈 이름(`name: required`)과 잘못된 명시 handle(`handle: invalid_value`)을 칸별 issue로 돌려주고, 영문·숫자가 없는 이름에 handle을 비워 두면 `agent-<id 앞 8자>` 기본 handle을 채워 저장한다. `agent-editor.tsx`는 저장 결과에 칸별 issue가 있고 현재 탭(Overview 포함)에 그 칸이 없으면 첫 issue 탭(`who` 등)으로 바로 옮겨 칸 아래 이유를 보인다.
+guard: packages/shell/renderer/workspace/agents/core-source_test.ts

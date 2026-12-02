@@ -72,7 +72,7 @@ export const createFileTools = (
     }),
     routes: [],
     description:
-      "Read a UTF-8 text file in the workspace folder by line. Relative paths start at the workspace's first folder. offset is a 1-based line, limit a line count.",
+      "Read a UTF-8 text or .docx file in the workspace folder by line. Relative paths start at the workspace's first folder. offset is a 1-based line, limit a line count.",
     effect: "read",
     display: (input) => ({
       category: "read",

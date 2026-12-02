@@ -59,9 +59,9 @@ export const CAPABILITY_SURFACE_MODULES = [
 
 const PLATFORM_NOTE_CUTOFF_VERSION = "0.23.155";
 const PLATFORM_NOTE_CUTOFF_EXEMPT_ID = "workflow-p4-host-sdk";
-const PLATFORM_NOTES_MANIFEST =
-  "packages/core/agent-workspaces/skills/update/platform-notes.json";
-const PLATFORM_NOTES_DIR = "packages/core/agent-workspaces/skills/update/notes";
+const PLATFORM_UPDATE_DIR = "packages/core/agent-workspaces/skills/update";
+const PLATFORM_NOTES_MANIFEST = `${PLATFORM_UPDATE_DIR}/platform-notes.json`;
+const PLATFORM_NOTE_PREFIX = "note-";
 
 function read(path: string): string {
   return readFileSync(`${ROOT}/${path}`, "utf8");
@@ -195,7 +195,9 @@ export function validateChangePlatformNote(
       errors.push(`${PLATFORM_NOTES_MANIFEST}에 없는 note id: ${value}`);
     }
     if (!context.hasNoteFile(value)) {
-      errors.push(`note file이 없음: ${PLATFORM_NOTES_DIR}/${value}.md`);
+      errors.push(
+        `note file이 없음: ${PLATFORM_UPDATE_DIR}/${PLATFORM_NOTE_PREFIX}${value}.md`,
+      );
     }
     return errors;
   }
@@ -222,7 +224,9 @@ function readPlatformNoteContext(root: string): PlatformNoteContext {
     return {
       noteIds,
       hasNoteFile: (slug: string) =>
-        existsSync(`${root}/${PLATFORM_NOTES_DIR}/${slug}.md`),
+        existsSync(
+          `${root}/${PLATFORM_UPDATE_DIR}/${PLATFORM_NOTE_PREFIX}${slug}.md`,
+        ),
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

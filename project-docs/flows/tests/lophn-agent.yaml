@@ -351,6 +351,10 @@ files:
     covers: [tool-call-read:ok]
     note: "tool 제목은 읽을 때 지금의 redaction으로 만들어 알려진 secret이나 credential 모양이 나오지 않는다. 모르면 tool 이름만 낸다(toolCallDisplay 직접 호출)"
 
+  - path: packages/core/lophn-agent/tools/file/docx_test.ts
+    covers: [tool-file-read:read, tool-file-read:partial, tool-file-read:not-text]
+    note: "readFile 직접 호출. .docx(ZIP/word/document.xml)의 문단·표·entity 추출과 offset/limit pagination, 깨진/빈 .docx의 invalid_input 거절을 본다"
+
   - path: packages/core/lophn-agent/tools/file/scope_test.ts
     covers: [tool-file-read:forbidden, tool-file-write:forbidden]
     note: "resolveInWorkspace 직접 호출. workspace 밖과 밖을 가리키는 symlink를 거절하고, 파일 entry는 그 파일만 열며, session은 자기 tool-results 폴더만 읽는다"

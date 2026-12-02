@@ -8,6 +8,11 @@ import type { ToolContext } from "../tool-context.ts";
 import { fail, fsFail, resolveInWorkspace } from "./scope.ts";
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const MAX_DOCX_BYTES = 25 * 1024 * 1024;
+
+function isDocxPath(path: string): boolean {
+  return path.toLowerCase().endsWith(".docx");
+}
 
 export async function readFile(
   input: { path: string; offset?: number; limit?: number },
@@ -15,14 +20,18 @@ export async function readFile(
 ): Promise<Result<ToolResult>> {
   const at = await resolveInWorkspace(ctx.scope, input.path, "read");
   if (!at.ok) return at;
+  const docx = isDocxPath(at.value.path);
   let bytes: Uint8Array;
   try {
     const info = await stat(at.value.path);
     if (!info.isFile()) return fail("invalid_input", "not a file");
-    if (info.size > MAX_FILE_BYTES) {
+    const limit = docx ? MAX_DOCX_BYTES : MAX_FILE_BYTES;
+    if (info.size > limit) {
       return fail(
         "invalid_input",
-        "file is too large; search it with file.grep",
+        docx
+          ? "docx is too large"
+          : "file is too large; search it with file.grep",
       );
     }
     bytes = await readBytes(at.value.path);
@@ -30,19 +39,28 @@ export async function readFile(
     return fsFail(error);
   }
   let text: string;
-  try {
-    if (bytes.includes(0)) throw new Error("binary");
-    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  } catch {
-    const kind = openableKind(at.value.path);
-    return fail(
-      "invalid_input",
-      kind === "pdf"
-        ? "not a text file; use pdf.read"
-        : kind === "image"
-          ? "not a text file; use image.read"
-          : "not a UTF-8 text file",
-    );
+  if (docx) {
+    try {
+      const { extractDocxText } = await import("./docx.ts");
+      text = extractDocxText(bytes);
+    } catch {
+      return fail("invalid_input", "cannot read this docx");
+    }
+  } else {
+    try {
+      if (bytes.includes(0)) throw new Error("binary");
+      text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch {
+      const kind = openableKind(at.value.path);
+      return fail(
+        "invalid_input",
+        kind === "pdf"
+          ? "not a text file; use pdf.read"
+          : kind === "image"
+            ? "not a text file; use image.read"
+            : "not a UTF-8 text file",
+      );
+    }
   }
 
   const lines = text.split("\n");

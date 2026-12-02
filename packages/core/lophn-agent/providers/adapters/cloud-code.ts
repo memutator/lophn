@@ -11,7 +11,7 @@ import type { TokenUsage } from "../../../../protocol/lophn-agent/mod.ts";
 import { joinEndpoint, type ShapedCall } from "./compat.ts";
 import type { ToolCall } from "./messages.ts";
 import { stableNegativeDecimal, stableUuid } from "./stable-id.ts";
-import type { SseFrame } from "./stream.ts";
+import { noteUnknownEvent, type SseFrame } from "./stream.ts";
 
 export const ANTIGRAVITY_VERSION = "2.26.0";
 const ANTIGRAVITY_CHANGELIST = "1005016104";
@@ -352,10 +352,17 @@ type CloudCodeStream = {
   blockReason?: string;
   errorType?: string;
   errorMessage?: string;
+  unknownEvents: string[];
 };
 
 export function createCloudCodeStreamResult(): CloudCodeStream {
-  return { text: "", reasoning: null, reasoningEnded: false, toolCalls: [] };
+  return {
+    text: "",
+    reasoning: null,
+    reasoningEnded: false,
+    toolCalls: [],
+    unknownEvents: [],
+  };
 }
 
 function count(value: unknown): number {
@@ -391,7 +398,10 @@ function applyFrame(out: CloudCodeStream, frame: SseFrame): void {
   } catch {
     return;
   }
-  if (!isRecord(parsed)) return;
+  if (!isRecord(parsed)) {
+    noteUnknownEvent(out.unknownEvents, "non_object_frame");
+    return;
+  }
   if (isRecord(parsed.error)) {
     const error = parsed.error;
     out.errorType =
@@ -417,7 +427,19 @@ function applyFrame(out: CloudCodeStream, frame: SseFrame): void {
   const candidate = Array.isArray(response.candidates)
     ? response.candidates[0]
     : undefined;
-  if (!isRecord(candidate)) return;
+  if (!isRecord(candidate)) {
+    if (
+      response.usageMetadata === undefined &&
+      response.promptFeedback === undefined &&
+      response.responseId === undefined
+    ) {
+      noteUnknownEvent(
+        out.unknownEvents,
+        frame.event && frame.event !== "message" ? frame.event : "empty_frame",
+      );
+    }
+    return;
+  }
   const content = candidate.content;
   const parts =
     isRecord(content) && Array.isArray(content.parts) ? content.parts : [];
@@ -453,7 +475,16 @@ function applyFrame(out: CloudCodeStream, frame: SseFrame): void {
     ) {
       out.pendingSignature = part.thoughtSignature;
     }
-    if (typeof part.text !== "string" || part.text === "") continue;
+    if (typeof part.text !== "string" || part.text === "") {
+      if (part.thoughtSignature === undefined && part.text === undefined) {
+        const key = Object.keys(part)[0];
+        noteUnknownEvent(
+          out.unknownEvents,
+          key === undefined ? "empty_part" : `part.${key}`,
+        );
+      }
+      continue;
+    }
     if (part.thought === true) {
       out.reasoning = (out.reasoning ?? "") + part.text;
       out.reasoningEnded = false;

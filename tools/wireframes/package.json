@@ -4,7 +4,7 @@
   "type": "module",
   "exports": "./main.tsx",
   "dependencies": {
-    "@lophn/app-ui": "3.3.0",
+    "@lophn/app-ui": "3.3.1",
     "@lophn/i18n": "1.1.1",
     "@lophn/ui": "3.1.0",
     "@types/react": "19.3.0",

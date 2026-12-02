@@ -1,7 +1,7 @@
 id: ask-wait-fails-after-five-minutes
 title: lophn-agent turn에서 사람에게 한 질문(ask)이 5분쯤 답이 없으면 "tool is unavailable"로 실패해 turn이 끝난다
 kind: bug
-status: open
+status: fixed
 topic: approval
 modules: [packages/core/main, packages/core/lophn-agent]
 now: |
@@ -15,3 +15,6 @@ fix: |
   - 작음, 추천: 사람 결정을 기다리는 route(`HUMAN_WAIT_ROUTES`)의 호출만 headers timeout 없이 보낸다(그 호출의 dispatcher 또는 `fetch` 옵션). 나머지 호출의 timeout은 그대로 둔다. 기다림이 진짜 끊긴 것(core 종료)은 연결이 끊겨 그대로 `unavailable`이다.
   - 중간: 기다림을 긴 호출 하나가 아니라 짧은 호출의 반복(long poll)으로 바꾼다. 연결 하나가 5분을 넘기지 않지만 route와 core 쪽 기다림 모양이 바뀐다.
   고치면 이 이슈의 재현을 사람이 확인하고, 두 번 이상 고친 bug가 되지 않게 timeout 경계를 보는 test 하나를 둔다.
+closed: |
+  `packages/core/main/agent-runtime/core-http.ts`와 `packages/cli/connection/client/core.ts`가 `node:http` 요청에 `timeout: 0`을 두어 5분 기본 headers timeout 없이 사람 응답(`ask`, Gate 승인)을 기다리도록 이미 수정되었다.
+guard: 없음

@@ -1,7 +1,7 @@
 id: old-sdk-notes-teach-call-send
 title: 옛 migrate-sdk 메모가 지운 `lophn call send`를 가르친다
 kind: bug
-status: open
+status: kept
 topic: agent-call
 modules: [packages/core/agent-workspaces]
 now: |
@@ -10,3 +10,6 @@ impact: |
   1.18.0 이전 판에 묶인 앱을 옮기는 앱 agent가 차례로 메모를 읽으면 없는 명령을 부르고 `unknown command`를 받는다. 마지막 메모 `agent-1.22.0.md`의 Instruction diff를 읽기 전까지 헛걸음을 한다.
 fix: |
   추천: migrate-sdk skill 본문에 "메모의 명령이 지금 CLI에 없으면 최신 메모(agent-1.22.0)의 명령을 따른다" 한 줄을 둔다. 낸 메모는 고치지 않는다.
+closed: |
+  `@lophn/agent`는 이미 3.1.0이고 `migrate-sdk/SKILL.md`가 고치기 전에 관련 메모를 끝까지 다 읽으라고 안내한다. 이미 낸 옛 판 메모는 규칙대로 고치지 않고 그대로 둔다.
+guard: 없음

@@ -172,8 +172,7 @@ export type LophnAppEvents = {
 };
 
 /**
- * lophn의 agent session 목록·상태·멈추기(session lifecycle). 이 앱이 보는 session은 이 앱 workspace에 사는 agent가 call로 닿을 수 있는
- * workspace의 것뿐이다(private workspace는 안 보이고 같은 workspace는 늘 보인다). 안 보이는 session은 없는 session과 같다(`not_found`).
+ * lophn의 agent session 목록·상태·멈추기(session lifecycle). 앱은 모든 workspace의 session을 본다. 없는 session은 `not_found`다.
  * 값의 모양은 protocol/lophn-agent/session-lifecycle의 `SessionInfo`다. 이 entry가 그 type을 import하면 shell main의 tsconfig가 깨지므로
  * type 인자로 두고 쓰는 쪽(SDK)이 채운다.
  */
@@ -192,7 +191,7 @@ export type LophnAppSessions<Info = unknown, Status = unknown> = {
 };
 
 /**
- * 앱이 agent에게 보내는 call(A2A). 보낼 수 있는 곳은 이 앱 workspace에서 call로 닿을 수 있는 workspace의 agent와 session이다(call 정책).
+ * 앱이 agent에게 보내는 call(A2A). 앱은 모든 workspace의 agent와 session에 보낼 수 있다.
  * 값의 모양은 protocol/lophn-agent/app-calls의 입력·`AppCallRow`다(type 인자로 두고 SDK가 채운다). 끝남은 `lophn`의 `call.settled`
  * event로 받는다(`events.subscribe("lophn", "call.settled", ...)`, 선언의 `subscriptions`가 필요하다).
  */

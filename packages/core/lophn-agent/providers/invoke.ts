@@ -232,7 +232,7 @@ function collectorFor(
           errorType: out.errorType,
           errorMessage: out.errorMessage,
           providerCode: verdict.providerCode ?? null,
-          unknownEvents: [],
+          unknownEvents: out.unknownEvents,
         };
       },
     };

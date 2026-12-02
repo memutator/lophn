@@ -157,22 +157,22 @@ test("platform_note는 none 또는 kebab-case slug만 받고 manifest가 있으�
 test("checkPlatformNotes는 manifest가 없으면 통과하고 있으면 id·header·고아 파일을 검사한다", async () => {
   const root = await mkdtemp(join(tmpdir(), "lophn-platform-notes-"));
   const updateDir = `${root}/packages/core/agent-workspaces/skills/update`;
-  const notesDir = `${updateDir}/notes`;
   try {
     // manifest가 아직 없으면 건너뛴다.
     assert.deepStrictEqual(await checkPlatformNotes(root), []);
 
-    await mkdir(notesDir, { recursive: true });
+    await mkdir(updateDir, { recursive: true });
+    await writeFile(`${updateDir}/SKILL.md`, "---\nname: update\n---\n");
     await writeFile(
       `${updateDir}/platform-notes.json`,
       JSON.stringify(["flow-2", "phone-files"]),
     );
     await writeFile(
-      `${notesDir}/flow-2.md`,
+      `${updateDir}/note-flow-2.md`,
       "# Flow 2\n\nBreaking: yes. Must migrate.\nAreas: workflow, project\n",
     );
     await writeFile(
-      `${notesDir}/phone-files.md`,
+      `${updateDir}/note-phone-files.md`,
       "# Phone files\n\nBreaking: no\nAreas: app, home\n",
     );
     assert.deepStrictEqual(await checkPlatformNotes(root), []);
@@ -183,7 +183,7 @@ test("checkPlatformNotes는 manifest가 없으면 통과하고 있으면 id·hea
       JSON.stringify(["flow-2", "flow-2", "Bad_Id", "missing-note"]),
     );
     await writeFile(
-      `${notesDir}/flow-2.md`,
+      `${updateDir}/note-flow-2.md`,
       "# Flow 2\n\nBreaking: maybe\nAreas: unknown-area\n",
     );
     const issues = await checkPlatformNotes(root);
@@ -195,7 +195,8 @@ test("checkPlatformNotes는 manifest가 없으면 통과하고 있으면 id·hea
     assert.ok(
       issues.some(
         (i) =>
-          i.where.endsWith("phone-files.md") && i.message.includes("고아 메모"),
+          i.where.endsWith("note-phone-files.md") &&
+          i.message.includes("고아 메모"),
       ),
     );
   } finally {

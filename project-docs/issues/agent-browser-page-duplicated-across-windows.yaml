@@ -1,7 +1,7 @@
 id: agent-browser-page-duplicated-across-windows
 title: 두 창이 같은 workspace를 mount하면 agent가 연 browser page가 창마다 하나씩 생긴다
 kind: bug
-status: open
+status: kept
 topic: workspace-layout
 modules: [packages/shell/main, packages/shell/renderer]
 now: |
@@ -13,3 +13,6 @@ fix: |
   - (작음, 추천) 같은 탭을 이미 어느 창이 bind했으면 두 번째 창은 그 탭의 `<webview>`를 만들지 않고 "다른 창에 있음"을 보인다. 사람이 그 창으로 가면 그때 놓는다. 잃는 것: 두 번째 창에서는 그 탭이 비어 있다.
   - (중간) page를 한 창에 두고 다른 창에서 볼 때 다시 load한다(`<webview>`는 창 사이로 옮기지 못한다).
   두 창이 같은 workspace를 보이는 일이 드물어 쓰는 쪽이 늘 때 한다.
+closed: |
+  두 창이 같은 workspace를 동시에 띄우는 드문 edge case라 프로토타입 단계에서는 현 동작을 유지한다.
+guard: 없음

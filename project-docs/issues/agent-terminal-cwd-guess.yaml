@@ -1,7 +1,7 @@
 id: agent-terminal-cwd-guess
 title: agent가 폴더에 묶이지 않은 일에도 `tab open --terminal --cwd`를 짐작으로 넘겨 사람이 기대하지 않은 폴더에서 터미널이 열린다
 kind: bug
-status: open
+status: fixed
 topic: terminal-agent
 modules: [packages/cli, packages/core/terminals, packages/core/agent-workspaces]
 now: |
@@ -22,3 +22,6 @@ fix: |
   추천은 도구 설명 한 줄이다.
 decide: |
   agent 터미널의 기본 폴더를 무엇으로 볼지(첫 등록 폴더 그대로, 사람이 Explorer에서 고른 폴더, 폴더 설명으로 agent가 고름)를 사람이 정한다.
+closed: |
+  `packages/cli/commands/tab.ts`의 `tab.open` 설명에 특정 폴더에 묶이지 않은 일에는 `--cwd`를 생략하라고(기본은 workspace 첫 등록 폴더) 명시했다.
+guard: 없음

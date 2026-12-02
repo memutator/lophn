@@ -1,13 +1,13 @@
 {
   "name": "@lophn/app-ui-native",
-  "version": "2.0.4",
+  "version": "2.0.5",
   "type": "module",
   "lophn": {
     "supported_from": "2.0.0"
   },
   "exports": "./mod.ts",
   "dependencies": {
-    "@lophn/declaration": "7.2.0",
+    "@lophn/declaration": "7.2.1",
     "@lophn/i18n": "1.1.1",
     "@types/react": "19.3.0",
     "react": "19.3.0"

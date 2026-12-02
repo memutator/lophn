@@ -1,0 +1,27 @@
+id: agent-sdk-and-cli-fixes
+version: 0.23.290
+platform_note: none
+title: "update skill 메모 평탄화, New agent 검증, .docx 읽기, declaration guide·CLI help·provider 증거를 고친다"
+modules:
+  - packages/core/agent-workspaces
+  - packages/core/lophn-agent
+  - packages/core/main
+  - packages/cli
+  - packages/sdk
+  - packages/protocol
+  - packages/shell/renderer
+  - tools
+change: |
+  - **내장 `update` skill 메모 평탄화**: `packages/core/agent-workspaces/skills/update/notes/<id>.md` 11개를 `note-<id>.md`로 평평하게 옮기고 `SKILL.md`, `updates.ts`(`readPlatformNotes`), `tools/check-sdk-notes.ts`, `tools/records.ts`를 맞춰 `skill.read`가 모든 platform note를 읽게 했다.
+  - **New agent 저장 검증과 fallback handle**: `core-source.ts`의 `saveAgent`가 빈 이름(`name: required`)과 잘못된 명시 handle(`handle: invalid_value`)을 칸별 issue로 돌려주고, 영문·숫자가 없는 이름에 handle을 비워 두면 `agent-<id 앞 8자>` 기본 handle을 채워 저장한다. `agent-editor.tsx`는 issue가 현재 탭(Overview 포함)에 없으면 첫 issue 탭(`who` 등)으로 자동 이동한다.
+  - **`file.read`의 `.docx` 읽기 지원**: `packages/core/lophn-agent/tools/file/docx.ts`(Node 내장 `node:zlib`, 20 MiB XML 압축 해제 상한)를 추가해 `file.read`가 `.docx`(최대 25 MiB)의 문단·표를 줄 단위 `offset`/`limit`으로 읽는다.
+  - **`@lophn/declaration` 7.2.1 (`@lophn/app-ui` 3.3.1, `@lophn/app-ui-native` 2.0.5)**: `packages/sdk/declaration/guide.md`와 `packages/protocol/shell/app-bridge-types.ts` 주석에서 삭제된 call 정책·private workspace 제한을 지우고, `migrate-sdk` 메모(`declaration-7.2.1.md`의 `## Instruction diff` 포함)와 template·wireframe·sample pin을 맞췄다.
+  - **CLI help와 `tab open --cwd` 안내**: `packages/cli/help.ts`가 주 route의 `actors`를 보고 `user` 없이 `agent`만 받는 명령에 `(agent turn only)` 표시와 `Actor:` 줄(`help --json`의 `agent_only`)을 붙인다. `packages/cli/commands/tab.ts`의 `tab.open` 설명에 특정 폴더에 묶이지 않은 일에는 `--cwd`를 생략하라고 명시했다.
+  - **provider 실패 안전 증거 보강**: 오류 응답 본문 원문 비저장 경계는 그대로 두고, `failures.ts`의 `responseFacts`에 `cf-ray` header를 추가하고 `cloud-code` adapter(`invoke.ts`)도 모르는 frame을 `unknown_events`로 모은다.
+why: |
+  agent가 platform update 메모와 `.docx` 문서를 읽지 못하거나, 한글·빈 이름으로 새 agent를 만들 때 원인 모를 저장 실패를 보거나, 삭제된 call 정책과 사람 터미널에서 거절되는 CLI 명령 때문에 헛걸음하는 문제를 해결하기 위해서다.
+decisions:
+  - text: "`.docx` 읽기는 새 npm 의존성을 추가하는 대신 Node 내장 `node:zlib` 기반의 최소 ZIP/OOXML(`word/document.xml`) 추출로 구현해 `file.read`에 직접 통합했다. 버린 길: 별도 `docx.read` tool 추가 및 외부 패키지 도입(의존성·패키징 부담과 tool 수 증가)."
+    by: agent
+  - text: "provider 오류 본문 저장은 secret 경계 변경이 필요해 보류하고(`provider-failure-body-not-kept`는 `kept`), 경계 안의 안전한 증거(`cf-ray`, `cloud-code` `unknown_events`)만 보강했다."
+    by: person

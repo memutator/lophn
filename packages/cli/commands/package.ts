@@ -284,7 +284,7 @@ const publish = defineCommand({
     }),
   positional: ["app", "name", "version"],
   effect: "write",
-  routes: [appGet, packagePublish],
+  routes: [packagePublish, appGet],
   workspaces: ["app"],
   run: async (input, ctx) => {
     const app = await ctx.core.read(appGet, { app: input.app });

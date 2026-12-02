@@ -1,7 +1,7 @@
 id: declaration-guide-call-policy-left
 title: "@lophn/declaration guide가 지운 call 정책(private workspace)을 아직 가르친다"
 kind: bug
-status: open
+status: fixed
 topic: app-call
 modules: [packages/sdk]
 now: |
@@ -12,3 +12,6 @@ impact: |
   앱 agent가 guide를 읽고 없는 제한을 전제로 앱을 짠다(다른 workspace의 일을 못 받는다고 보고 우회하거나 사람에게 묻는다).
 fix: |
   (작음, 추천) 그 줄을 지금 모델로 고치고 `@lophn/declaration`의 patch 판과 `migrate-sdk` 메모를 `sdk-note` skill대로 쓴다.
+closed: |
+  `packages/sdk/declaration/guide.md`의 "보이는 범위"와 `packages/protocol/shell/app-bridge-types.ts` 주석에서 옛 call 정책·private workspace 제한을 지웠다. `@lophn/declaration`을 `7.2.1`로(정확한 pin 의존 `@lophn/app-ui` `3.3.1`, `@lophn/app-ui-native` `2.0.5` 포함) 올리고 `migrate-sdk` 메모(`declaration-7.2.1.md`의 `## Instruction diff` 포함)와 template·wireframe·sample pin을 맞췄다.
+guard: tools/check-sdk-notes.ts

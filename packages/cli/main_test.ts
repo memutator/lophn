@@ -773,3 +773,32 @@ test("lophn send와 lophn settings export의 --on은 machines/call이 아니라 
     [["/settings_export/send", "VM", [{ kind: "agent", id: "reviewer" }]]],
   );
 });
+
+test("help는 actor가 agent뿐인 명령에 (agent turn only)를 표시하고 user 허용 명령은 표시하지 않는다", async () => {
+  const runHelp = async (argv: string[]) => {
+    const stdout = sink();
+    const stderr = sink();
+    const code = await cliMain(argv, {
+      stdout: stdout.stream,
+      stderr: stderr.stream,
+    });
+    assert.equal(code, 0, stderr.text());
+    return stdout.text();
+  };
+
+  const top = await runHelp(["help"]);
+  assert.match(top, /  spawn \(agent turn only\)/);
+  assert.match(top, /  job\s+create \(agent turn only\),/);
+  assert.match(top, /  package\s+publish \(agent turn only\), read/);
+
+  const jobHelp = await runHelp(["job", "--help"]);
+  assert.match(jobHelp, /  job create - .+\(agent turn only\)/);
+  assert.doesNotMatch(jobHelp, /  job list - .+\(agent turn only\)/);
+
+  const jobCreateHelp = await runHelp(["job", "create", "--help"]);
+  assert.match(jobCreateHelp, /Actor: agent turn only/);
+
+  const agentHelp = await runHelp(["agent", "--help"]);
+  assert.match(agentHelp, /  agent list - .+\(agent turn only\)/);
+  assert.doesNotMatch(agentHelp, /  agent card - .+\(agent turn only\)/);
+});

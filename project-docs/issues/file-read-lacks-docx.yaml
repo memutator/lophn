@@ -1,7 +1,7 @@
 id: file-read-lacks-docx
 title: '파일 읽기가 pdf와 이미지 말고 docx 같은 형식을 못 읽는다'
 kind: bug
-status: open
+status: fixed
 topic: agent-definition
 modules: [packages/core/lophn-agent]
 now: |
@@ -12,3 +12,6 @@ fix: |
   필요한 형식마다 reader를 더한다(`unpdf`처럼 의존성 하나를 판 고정으로 들이고 쓸 때만 불러온다). 형식을 하나씩 늘리는 것은 비용이 작지만 의존성이 는다. 추천: 쓰는 형식(docx)부터 하나만.
 decided: |
   필요해지는 형식 하나씩만 더한다.
+closed: |
+  `packages/core/lophn-agent/tools/file/docx.ts`를 추가하고 `read.ts`(`file.read`)가 `.docx`를 만나면 필요할 때만 불러 `word/document.xml`(Node 내장 `node:zlib`, 20 MiB 압축 해제 상한)에서 문단·표 텍스트를 뽑아 줄 단위 `offset`/`limit`으로 돌려주게 했다. 추가 npm 의존성 없이 동작한다.
+guard: packages/core/lophn-agent/tools/file/docx_test.ts

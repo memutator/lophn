@@ -158,3 +158,60 @@ test("harnessCatalog·refreshHarnessCatalog·codingChoices가 맞는 route와 �
     body: { harness: "codex" },
   });
 });
+
+test("새 agent 저장은 빈 이름·잘못된 handle을 칸별 issue로 돌려주고 영문 없는 이름에는 기본 handle을 붙인다", async () => {
+  const draftId = "agt_0abcdefghjkmnpqrstvwxyz012";
+  const sent: { resource: string; method: string; body: unknown }[] = [];
+  const core = {
+    subscribe: () => () => {},
+    call: (call: { resource: string; method: string; body: unknown }) => {
+      sent.push(call);
+      const input = (call.body as { input: { id: string } }).input;
+      return Promise.resolve({
+        ok: true,
+        value: { agent: input.id, hash: "h" },
+      });
+    },
+  } as unknown as CoreSource;
+  const source = coreAgentsSource(core);
+
+  const empty = await source.saveAgent("home", {
+    assignment: null,
+    draftId,
+    definition: { name: "   ", body: "" },
+    hash: null,
+  });
+  assert.deepStrictEqual(empty, {
+    ok: false,
+    message: "invalid_input",
+    issues: [{ field: "name", code: "required" }],
+  });
+  assert.equal(sent.length, 0);
+
+  const badHandle = await source.saveAgent("home", {
+    assignment: null,
+    draftId,
+    definition: { name: "리뷰어", handle: "잘못된 핸들", body: "" },
+    hash: null,
+  });
+  assert.deepStrictEqual(badHandle, {
+    ok: false,
+    message: "invalid_input",
+    issues: [{ field: "handle", code: "invalid_value" }],
+  });
+  assert.equal(sent.length, 0);
+
+  const korean = await source.saveAgent("home", {
+    assignment: null,
+    draftId,
+    definition: { name: "리뷰어", body: "" },
+    hash: null,
+  });
+  assert.equal(korean.ok, true);
+  assert.equal(sent.length, 1);
+  assert.equal(
+    (sent[0]?.body as { input: { definition: { handle: string } } }).input
+      .definition.handle,
+    "agent-0abcdefg",
+  );
+});

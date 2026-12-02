@@ -316,6 +316,12 @@ export function AgentEditor(props: AgentEditorProps): ReactElement {
             ? { ...current, issues: result.issues }
             : current,
         );
+        if (result.issues.length > 0) {
+          const issueTabs = result.issues.map(tabOfIssue);
+          if (tab === "overview" || !issueTabs.includes(tab)) {
+            setTab(issueTabs[0]);
+          }
+        }
         setNotice(
           result.issues.length > 0
             ? null

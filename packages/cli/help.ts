@@ -1,5 +1,6 @@
 // help는 명령 표와 입력 schema에서 만든다. 칸 설명을 따로 적지 않는다. 글은 영어다(model이 읽는다).
 // `lophn help`는 묶음 목록, `lophn <group> --help`는 묶음의 명령, `lophn <command> --help`는 usage와 칸이다.
+import type { Route } from "../protocol/base/route.ts";
 import type { CommandDoc } from "./commands/types.ts";
 import {
   type Field,
@@ -33,9 +34,20 @@ function fieldLine(label: string, field: Field): string {
   return `  ${label} (${field.required ? "required" : "optional"}, ${typeText(field)})${note}`;
 }
 
+const AGENT_ONLY_LABEL = "(agent turn only)";
+
+// 명령의 주 route(`routes[0]`)가 `user`를 받지 않고 `agent`만 받으면 사람 터미널에서는 `forbidden`이다.
+export function isAgentTurnOnly(command: CommandDoc): boolean {
+  const routes = (command as { routes?: readonly Route[] }).routes;
+  if (routes === undefined || routes.length === 0) return false;
+  const primary = routes[0];
+  return !primary.actors.includes("user") && primary.actors.includes("agent");
+}
+
 function commandHelp(command: CommandDoc, takesOn: TakesOn): string {
   const slots = command.positional ?? [];
   const fields = fieldsOf(command.input);
+  const agentOnly = isAgentTurnOnly(command);
   const lines = [
     usageOf(command),
     "",
@@ -44,6 +56,9 @@ function commandHelp(command: CommandDoc, takesOn: TakesOn): string {
     command.description,
     "",
     `Effect: ${command.effect}`,
+    ...(agentOnly
+      ? ["Actor: agent turn only (requires a lophn/harness agent turn)"]
+      : []),
   ];
   const listed = [
     ...slots
@@ -92,12 +107,23 @@ export function helpText(
 ): string | undefined {
   if (topic.length === 0) {
     const rows = [...groupsOf(commands)].map(([group, members]) => {
-      const names = members
-        .map((command) => wordsOf(command.name).slice(1).join(" "))
-        .filter((name) => name !== "");
-      return names.length === 0
-        ? `  ${group}`
-        : `  ${group}  ${names.join(", ")}`;
+      const allAgentOnly = members.every(isAgentTurnOnly);
+      const subcommands = members
+        .map((command) => ({
+          name: wordsOf(command.name).slice(1).join(" "),
+          agentOnly: isAgentTurnOnly(command),
+        }))
+        .filter((entry) => entry.name !== "");
+      if (subcommands.length === 0) {
+        return allAgentOnly ? `  ${group} ${AGENT_ONLY_LABEL}` : `  ${group}`;
+      }
+      if (allAgentOnly) {
+        return `  ${group}  ${subcommands.map((entry) => entry.name).join(", ")} ${AGENT_ONLY_LABEL}`;
+      }
+      const names = subcommands.map((entry) =>
+        entry.agentOnly ? `${entry.name} ${AGENT_ONLY_LABEL}` : entry.name,
+      );
+      return `  ${group}  ${names.join(", ")}`;
     });
     return [
       "lophn <group> <command> [flags]",
@@ -117,9 +143,10 @@ export function helpText(
   return [
     `lophn ${topic[0]} <command>`,
     "",
-    ...members.map(
-      (item) => `  ${wordsOf(item.name).join(" ")} - ${item.summary}`,
-    ),
+    ...members.map((item) => {
+      const tag = isAgentTurnOnly(item) ? ` ${AGENT_ONLY_LABEL}` : "";
+      return `  ${wordsOf(item.name).join(" ")} - ${item.summary}${tag}`;
+    }),
   ].join("\n");
 }
 
@@ -129,6 +156,7 @@ export function helpJson(commands: readonly CommandDoc[]): unknown {
       name: command.name,
       summary: command.summary,
       effect: command.effect,
+      ...(isAgentTurnOnly(command) ? { agent_only: true } : {}),
     })),
   };
 }

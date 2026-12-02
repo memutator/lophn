@@ -1,7 +1,7 @@
 id: update-skill-notes-unreadable
 title: 내장 skill `update`가 가리키는 `notes/<id>.md`를 agent가 읽지 못한다
 kind: bug
-status: open
+status: fixed
 topic: agent-definition
 modules: [packages/core/agent-workspaces, packages/core/lophn-agent]
 now: |
@@ -13,3 +13,6 @@ impact: |
 fix: |
   (작음, 추천) note file을 `update/note-<id>.md`처럼 평평하게 옮기고 `SKILL.md`와 note를 가리키는 code(`updates.ts`, `notices.ts`, `platform-notes.json`)를 고친다.
   (중간) `skill.read`가 skill 폴더 안 하위 path를 읽게 넓힌다. 다른 skill의 부속 폴더(`scripts/` 등)까지 열리므로 크기·종류 제한을 같이 정해야 한다.
+closed: |
+  platform note 11개를 `packages/core/agent-workspaces/skills/update/note-<id>.md`로 평평하게 옮기고 `SKILL.md`, `updates.ts`(`readPlatformNotes`), `tools/check-sdk-notes.ts`, `tools/records.ts`를 맞췄다. `skill.read`가 모든 platform note를 그대로 읽는다.
+guard: packages/core/lophn-agent/extensions/skills_test.ts, tools/records_test.ts, tools/check-sdk-notes.ts

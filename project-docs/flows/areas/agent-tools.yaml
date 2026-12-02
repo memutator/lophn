@@ -8,11 +8,12 @@ flows:
     code:
       - packages/core/lophn-agent/tools/bundles/file.ts
       - packages/core/lophn-agent/tools/file/read.ts
+      - packages/core/lophn-agent/tools/file/docx.ts
       - packages/core/lophn-agent/tools/file/outline.ts
       - packages/core/lophn-agent/tools/file/scope.ts
     steps:
       - "resolveInWorkspace가 path를 실제 경로로 풀어 read 범위(workspace 폴더, tool-results 폴더) 안인지 본다"
-      - "file.read가 10 MiB 이하 UTF-8 text를 offset·limit 줄 범위로 자르고, 300줄이나 24 KiB 상한에 걸리면 이어 읽을 offset을 준다"
+      - "file.read가 10 MiB 이하 UTF-8 text나 25 MiB 이하 .docx(word/document.xml에서 본문·표를 뽑는다)를 offset·limit 줄 범위로 자르고, 300줄이나 24 KiB 상한에 걸리면 이어 읽을 offset을 준다"
       - "file.outline이 .md 파일의 제목 tree와 절마다의 줄 범위를 돌려준다. 본문은 file.read로 읽는다"
       - "파일이 없으면 not_found, 그 밖의 fs 오류는 invalid_input으로 끝낸다"
     outcomes:
@@ -36,11 +37,11 @@ flows:
       - id: too-large
         code: invalid_input
         observe: ["response"]
-        when: "파일이 10 MiB를 넘는다(file.grep으로 찾으라고 답한다)"
+        when: "텍스트 파일이 10 MiB를 넘거나(file.grep으로 찾으라고 답한다) .docx 파일이 25 MiB를 넘는다"
       - id: not-text
         code: invalid_input
         observe: ["response"]
-        when: "파일에 NUL이 있거나 UTF-8로 읽히지 않는다(file.read는 pdf·이미지면 pdf.read·image.read를 안내한다. file.outline은 안내 없이 같은 code다)"
+        when: "파일에 NUL이 있거나 UTF-8로 읽히지 않거나 .docx ZIP/XML을 읽지 못한다(file.read는 pdf·이미지면 pdf.read·image.read를 안내하고, 깨진 .docx는 cannot read this docx를 낸다. file.outline은 안내 없이 같은 code다)"
       - id: offset-past-end
         code: invalid_input
         observe: ["response"]

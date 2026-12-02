@@ -1,7 +1,7 @@
 id: windows-unsigned-blocked-by-smart-app-control
 title: "Smart App Control이 켜진 Windows 11에서 서명 안 한 `lophn-desktop.exe`가 실행되지 않는다"
 kind: bug
-status: open
+status: kept
 topic: platform
 modules: [tools]
 now: |
@@ -13,3 +13,6 @@ fix: |
   - 서명 전까지 설치 안내에 Smart App Control이 켜진 PC에서는 돌지 않는다고 적는다. 작음.
 decide: |
   `platform.md`의 비목표(서명한 설치 묶음)를 Windows만이라도 풀지.
+closed: |
+  `architecture/platform.md`에서 서명한 설치 묶음은 현재 프로토타입 단계의 비목표이며 외부 code signing 인증서·배포 정책에 속하므로 그대로 둔다.
+guard: 없음

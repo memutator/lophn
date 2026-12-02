@@ -569,8 +569,13 @@ export const NO_RESPONSE_FACTS: ResponseFacts = {
   unknown_events: [],
 };
 
-// OpenAI는 x-request-id·x-oai-request-id, Anthropic은 request-id다.
-const REQUEST_ID_HEADERS = ["request-id", "x-oai-request-id", "x-request-id"];
+// OpenAI는 x-request-id·x-oai-request-id, Anthropic은 request-id, Cloudflare proxy는 cf-ray다.
+const REQUEST_ID_HEADERS = [
+  "request-id",
+  "x-oai-request-id",
+  "x-request-id",
+  "cf-ray",
+];
 const SAFE_REQUEST_ID = /^[A-Za-z0-9_.:-]{1,128}$/;
 const MEDIA_TYPE = /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/;
 

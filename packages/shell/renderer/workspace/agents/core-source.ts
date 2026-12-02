@@ -8,6 +8,7 @@ import type { HarnessCatalogView } from "../../../../protocol/acp/harness-catalo
 import type { HarnessSettingsView } from "../../../../protocol/coding-agent/coding-agents.ts";
 import {
   type AgentCard,
+  type AgentDefinitionIssue,
   type AgentRow,
   agentChange,
   agentCreate,
@@ -16,6 +17,7 @@ import {
 import {
   harnessLaunchOf,
   LOPHN_AGENT_HANDLE,
+  NEW_AGENT_HANDLE,
 } from "../../../../protocol/lophn-agent/agent-values.ts";
 import type { McpServer } from "../../../../protocol/lophn-agent/mcp-settings.ts";
 import {
@@ -169,7 +171,7 @@ function handleOf(agent: string, definition: AgentDraft | null): string {
   return isLophn(agent) ? LOPHN_AGENT_HANDLE : (definition?.handle ?? agent);
 }
 
-// 영문 소문자·숫자만 남긴 handle 기본값. 비면 사람이 정해야 한다.
+// 영문 소문자·숫자만 남긴 handle 기본값. 영문·숫자가 없으면 agent id 앞자리로 fallback handle을 만든다.
 function handleFromName(name: string | undefined): string | undefined {
   const slug = (name ?? "")
     .toLowerCase()
@@ -178,6 +180,10 @@ function handleFromName(name: string | undefined): string | undefined {
     .slice(0, 40)
     .replace(/-+$/, "");
   return slug === "" ? undefined : slug;
+}
+
+function fallbackHandle(id: string): string {
+  return `agent-${id.replace(/^agt_/, "").slice(0, 8)}`;
 }
 
 function toRow(row: AgentRow): AgentListRow {
@@ -813,14 +819,30 @@ export function coreAgentsSource(
       });
       const draft = input.definition;
       if (input.assignment === null) {
+        const issues: AgentDefinitionIssue[] = [];
+        const name = (draft.name ?? "").trim();
+        if (name === "") {
+          issues.push({ field: "name", code: "required" });
+        }
+        if (
+          draft.handle !== undefined &&
+          !NEW_AGENT_HANDLE.test(draft.handle)
+        ) {
+          issues.push({ field: "handle", code: "invalid_value" });
+        }
+        if (issues.length > 0) {
+          return { ok: false, message: "invalid_input", issues };
+        }
         const id = input.draftId ?? newAgentId(bytes());
-        const handle = draft.handle ?? handleFromName(draft.name);
+        const handle =
+          draft.handle ?? handleFromName(name) ?? fallbackHandle(id);
         const created = await link.command(agentCreate, {
           input: {
             id,
             definition: {
               ...draft,
-              ...(handle === undefined ? {} : { handle }),
+              name,
+              handle,
             },
           },
           compare: {},
@@ -837,6 +859,18 @@ export function coreAgentsSource(
       }
       if (!isAgentId(input.assignment)) {
         return { ok: false, message: "not_found", issues: [] };
+      }
+      if (
+        (isLophn(input.assignment) &&
+          draft.name !== undefined &&
+          draft.name.trim() === "") ||
+        (!isLophn(input.assignment) && (draft.name ?? "").trim() === "")
+      ) {
+        return {
+          ok: false,
+          message: "invalid_input",
+          issues: [{ field: "name", code: "required" }],
+        };
       }
       // 이번 저장에서 새로 생긴 server를 가리려고, 그리고 lophn의 잠긴 handle·avatar를 그대로 보내려고 읽는다.
       const before = await link.read<{

@@ -55,7 +55,7 @@ that target.
 - For workflows with `level: "required"` or an unreviewed `available` `note`:
   read the flow note with `skill.read {name: "migrate-sdk", path: "<note>"}`.
 - For each entry in `platform.unreviewed`: read it with
-  `skill.read {name: "update", path: "notes/<id>.md"}` (or `note_path`).
+  `skill.read {name: "update", path: "note-<id>.md"}` (or `note_path`).
 
 ## 3. Classify every item
 

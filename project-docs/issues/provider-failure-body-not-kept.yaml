@@ -1,7 +1,7 @@
 id: provider-failure-body-not-kept
 title: 'provider 실패의 응답 본문을 남기지 않아 내용 갈래를 모른다'
 kind: bug
-status: open
+status: kept
 topic: agent-definition
 modules: [packages/core/lophn-agent, packages/protocol]
 now: |
@@ -14,3 +14,6 @@ fix: |
   - C. 중간: `unknown`일 때만 응답 본문 앞부분(2 KiB 안팎)을 redaction을 거쳐 `model_call` blob으로 남긴다. "오류 본문은 남기지 않는다"는 지금 규칙을 바꾼다.
 decide: |
   - C를 할지. 오류 본문에는 provider가 되돌려 보낸 credential 조각(예: "Incorrect API key provided: sk-…")이 섞일 수 있어 규칙이 생긴 것으로 보인다. redaction을 거치면 그 위험은 출력 blob과 같다. secret 경계의 규칙을 바꾸는 것이라 사람이 정한다.
+closed: |
+  secret 경계(provider 오류 응답 본문 원문 비저장)는 변경하지 않기로 보류한다. 대신 경계를 건드리지 않는 안전한 증거 수집(`failures.ts`의 `responseFacts`에 `cf-ray` header 추가, `adapters/cloud-code.ts`와 `invoke.ts`의 `unknownEvents` 수집)만 반영했다.
+guard: packages/core/lophn-agent/providers/invoke_test.ts

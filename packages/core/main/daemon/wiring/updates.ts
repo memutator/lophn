@@ -122,7 +122,7 @@ export function isUpdateActorAllowed(
   return workspaceOf(row) === null;
 }
 
-// `skills/update/platform-notes.json`과 `notes/<id>.md` 메타데이터를 읽는다. 파일이 없으면 빈 목록으로 물러난다.
+// `skills/update/platform-notes.json`과 `note-<id>.md` 메타데이터를 읽는다. 파일이 없으면 빈 목록으로 물러난다.
 export async function readPlatformNotes(
   skillsRoot = BUNDLED_SKILLS_ROOT,
 ): Promise<PlatformNoteSummary[]> {
@@ -146,7 +146,7 @@ export async function readPlatformNotes(
   );
   const notes: PlatformNoteSummary[] = [];
   for (const id of ids) {
-    const relPath = `notes/${id}.md`;
+    const relPath = `note-${id}.md`;
     let text = "";
     try {
       text = await readFile(`${skillsRoot}/update/${relPath}`, "utf8");

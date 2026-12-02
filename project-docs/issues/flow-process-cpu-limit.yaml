@@ -1,7 +1,7 @@
 id: flow-process-cpu-limit
 title: 'flow process에 CPU 한도가 없다'
 kind: bug
-status: open
+status: kept
 topic: workflow
 modules: [packages/core/main]
 now: |
@@ -12,3 +12,6 @@ fix: |
   - OS 한도(`prlimit`)로 CPU 시간을 막는다. core에 그 실행 허락이 있어야 한다. 큼.
 
   추천: 앱의 CPU 한도를 정할 때 같이 정한다.
+closed: |
+  512 MiB V8 heap 상한은 이미 적용되어 있고, OS 수준 CPU 한도(`prlimit` 등)는 앱 process 한도 설계와 함께 다루기로 보류한다.
+guard: 없음

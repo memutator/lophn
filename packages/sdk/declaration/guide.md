@@ -201,8 +201,7 @@ import { defineApp, validateDeclaration } from "@lophn/declaration";
 화면은 `useEvent`로 받는다. 화면만 듣는 앱은 process handler가 없어도 된다.
 
 - **보이는 범위.** event마다 일어난 workspace가 있고(payload의 `workspace`, `null`은 Home이다. 기계 전체의 일도 Home이다. `worktree.changed`는 `projectId`의 project다),
-  앱은 그 앱 workspace에 사는 agent가 call 정책으로 닿을 수 있는 workspace의 일만 받는다(같은 workspace는 늘 닿는다). private workspace의 앱은 Home의 일(창, 연결, 계정, lophn의 판)도 받지 못한다.
-  `call.settled`와 `data.changed`는 그 앱 하나에만 간다.
+  앱은 모든 workspace와 Home의 일을 받는다. `call.settled`와 `data.changed`는 그 앱 하나에만 간다.
 - **payload는 id와 종류, 작은 수뿐이다.** 제목, 메시지 글, tool 입력, 명령 줄, 터미널 출력, file 이름은 싣지 않는다. 필요하면 받은 id로 허락된 read(`sessions.list`, `worktrees()`, `lophn app`·`lophn job`·`lophn workflow`의 읽기 명령)를 한다.
 - **대화 event**(`turn`, `message`, `tool_call`, `permission`, `question`, `compact`)는 lophn과 harness session만 낸다. 사람 터미널 탭의 coding agent는 `session.*`만 낸다.
 - **놓치면 다시 오지 않는다.** 켜질 때와 core가 다시 뜬 뒤에는 지금 상태를 read로 한 번 읽고(session은 `sessions.list()`, worktree는 `worktrees()`) 그 뒤 event로 고친다. timer로 계속 읽지 않는다.
@@ -294,7 +293,7 @@ const declaration = defineApp({
   commands: [],
   permissions: [],
   app_connections: [],
-  sdk_dependencies: [{ name: "@lophn/declaration", version: "7.2.0" }],
+  sdk_dependencies: [{ name: "@lophn/declaration", version: "7.2.1" }],
 });
 
 const result = validateDeclaration(declaration);

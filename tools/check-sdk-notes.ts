@@ -24,7 +24,7 @@ type Sdk = { folder: string; part: string; version: string; floor: unknown };
 const NOTES = "packages/core/agent-workspaces/skills/migrate-sdk";
 const PLATFORM_UPDATE_DIR = "packages/core/agent-workspaces/skills/update";
 const PLATFORM_NOTES_MANIFEST = `${PLATFORM_UPDATE_DIR}/platform-notes.json`;
-const PLATFORM_NOTES_DIR = `${PLATFORM_UPDATE_DIR}/notes`;
+const PLATFORM_NOTE_PREFIX = "note-";
 const PLUGIN_PART = "plugin";
 const PLUGIN_LOCK = "packages/protocol/plugins/contract.lock.json";
 const TEMPLATE_APP = "packages/core/apps/packages/template/app";
@@ -348,14 +348,14 @@ export async function checkPlatformNotes(root: string): Promise<Issue[]> {
 
   let noteFiles = new Set<string>();
   try {
-    noteFiles = new Set(await readdir(`${root}/${PLATFORM_NOTES_DIR}`));
+    noteFiles = new Set(await readdir(`${root}/${PLATFORM_UPDATE_DIR}`));
   } catch (error) {
     if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") throw error;
   }
 
   for (const id of ids) {
-    const file = `${id}.md`;
-    const where = `${PLATFORM_NOTES_DIR}/${file}`;
+    const file = `${PLATFORM_NOTE_PREFIX}${id}.md`;
+    const where = `${PLATFORM_UPDATE_DIR}/${file}`;
     if (!noteFiles.has(file)) {
       issues.push({
         where: PLATFORM_NOTES_MANIFEST,
@@ -392,11 +392,13 @@ export async function checkPlatformNotes(root: string): Promise<Issue[]> {
   }
 
   for (const file of [...noteFiles].sort()) {
-    if (!file.endsWith(".md")) continue;
-    const id = file.slice(0, -3);
+    if (!file.endsWith(".md") || file === "SKILL.md") continue;
+    const id = file.startsWith(PLATFORM_NOTE_PREFIX)
+      ? file.slice(PLATFORM_NOTE_PREFIX.length, -3)
+      : "";
     if (!ids.has(id)) {
       issues.push({
-        where: `${PLATFORM_NOTES_DIR}/${file}`,
+        where: `${PLATFORM_UPDATE_DIR}/${file}`,
         message: `${PLATFORM_NOTES_MANIFEST}에 없는 고아 메모 파일이다.`,
       });
     }

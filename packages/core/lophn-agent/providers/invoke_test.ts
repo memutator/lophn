@@ -181,3 +181,26 @@ test("partial SSE 기록은 읽기 오류, 미완성 frame과 parser 한도를 �
     assert.doesNotMatch(JSON.stringify(outcome), /provider payload secret/);
   }
 });
+
+test("cf-ray header와 cloud-code 모르는 frame은 원문 본문 없이 evidence에 남는다", async () => {
+  const invoke = invoker({
+    status: 200,
+    headers: {
+      "content-type": "text/event-stream",
+      "cf-ray": "8c1234567890abcd-ICN",
+    },
+    stream: 'data: ["unexpected"]\n\ndata: {"response":{"unknown":true}}\n\n',
+  });
+  const result = await invoke(
+    input("cloud-code-assist"),
+    new AbortController().signal,
+  );
+  assert.ok(result.ok);
+  const outcome = modelOutcomeSchema.parse(result.value.outcome);
+  assert.equal(outcome.kind, "partial");
+  assert.equal(outcome.evidence?.request_id, "8c1234567890abcd-ICN");
+  assert.deepStrictEqual(outcome.evidence?.unknown_events, [
+    "non_object_frame",
+    "empty_frame",
+  ]);
+});

@@ -23,6 +23,7 @@ import type {
   RequestContext,
   Tx,
 } from "../../../protocol/server/mod.ts";
+import { BUNDLED_SKILLS_ROOT } from "../../agent-workspaces/skills/root.ts";
 import { PROJECT_LAYER } from "../../agent-workspaces/workspace/project-layer.ts";
 import { receivedSkills } from "../agents/resolve.ts";
 import { SKILL_TOOLS } from "../tools/bundles/skill.ts";
@@ -788,4 +789,42 @@ test("skill settings edit the discovered file and protect newer or out-of-scope 
   );
   assert.ok(!linked.ok && linked.error.code === "forbidden");
   assert.equal(readFileSync(outside, "utf8"), outsideText);
+});
+
+test("built-in update skill exposes every platform note as a flat note-<id>.md readable by skill.read", async () => {
+  const ids = JSON.parse(
+    readFileSync(
+      join(BUNDLED_SKILLS_ROOT, "update", "platform-notes.json"),
+      "utf8",
+    ),
+  ) as string[];
+  assert.ok(ids.length > 0);
+  const snapshot = await createSkillSnapshot(
+    {
+      port: createNodeSkillFiles(),
+      builtin_root: BUNDLED_SKILLS_ROOT,
+      personal_store: null,
+      shared: () => Promise.resolve([]),
+      global: () => Promise.resolve({ roots: [], off: [], deployed: [] }),
+      workspace: () =>
+        Promise.resolve({
+          workspace_skills: null,
+          workspace_data: null,
+          off: [],
+          deployed: [],
+        }),
+    },
+    {
+      id: SESSION,
+      kind: "home",
+      workspace: null,
+      off: [],
+      deployed: [],
+    },
+  );
+  for (const id of ids) {
+    const read = await snapshot.reader.read(SESSION, "update", `note-${id}.md`);
+    assert.ok(read.ok, `failed to read update/note-${id}.md`);
+    assert.match(read.value, /^#\s+/m);
+  }
 });

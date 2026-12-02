@@ -1,5 +1,5 @@
 id: harness-agent-authority
-version: 0.23.279
+version: 0.23.280
 platform_note: none
 title: "harness 권한은 route 선언에서 온다: 자격은 자리의 session에만 묶이고 turn은 명령이 core 상태에서 읽는다"
 modules: [packages/protocol, packages/cli, packages/core/agent-workspaces, packages/core/server, packages/core/lophn-agent, packages/core/main, packages/core/terminal-agents, packages/core/router, packages/core/apps, packages/core/storage, packages/core/config, packages/core/projects, packages/core/remote, packages/core/agent-sessions]

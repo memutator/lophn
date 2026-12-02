@@ -173,6 +173,7 @@ export function ContentCard({
   return (
     <div
       className={styles.card}
+      data-terminal-card-surface=""
       data-drop={dropping || undefined}
       onDragOver={(event) => {
         // 안쪽(prompt 칸)이 받은 drag는 칸의 drop이 아니다.

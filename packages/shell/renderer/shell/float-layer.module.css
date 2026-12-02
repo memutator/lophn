@@ -16,6 +16,19 @@
   pointer-events: auto;
 }
 
+.slot > [data-float-panel][data-terminal-card-composited] {
+  background: none;
+}
+
+.slot > [data-float-panel]> [data-terminal-card-paint] {
+  position: absolute;
+  inset: var(--space-0);
+  z-index: var(--z-base);
+  pointer-events: none;
+  background: var(--role-card-background);
+  background-blend-mode: var(--role-card-blend), normal;
+}
+
 .body {
   display: flex;
   flex-direction: column;

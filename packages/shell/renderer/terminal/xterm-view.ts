@@ -11,6 +11,7 @@ import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
 import { isHexColor, parseHex, toHex } from "../../../design/color.ts";
 import type { TerminalTraceEvent } from "../../ipc/terminal.ts";
+import { attachCardCellPaint } from "./card-cell-paint.ts";
 import { pathMatches } from "./path-links.ts";
 
 /** 탭 화면이 쓰는 터미널 표시. 테스트는 가짜를 끼운다. */
@@ -27,6 +28,8 @@ export interface TerminalView {
   replace?(text: string): void;
   /** 탭 DOM에 다시 붙은 뒤 xterm 표시를 강제로 다시 그린다(WebGL atlas stale 방지). */
   refresh?(): void;
+  /** 다른 tab에 card를 넘길 때 cell paint를 뗀다. */
+  detach?(): void;
   /** PTY 치수로 맞춘다. 다시 붙을 때 snapshot은 PTY 치수로 직렬화돼 있어 그 치수로 써야 줄이 맞는다. */
   resize(columns: number, rows: number): void;
   focus(): void;
@@ -169,7 +172,17 @@ interface LinkLike {
 
 interface XtermLike {
   readonly cols: number;
-  options: { theme?: Record<string, string | undefined> };
+  options: {
+    theme?: Record<string, string | undefined>;
+    lophnCardBackground?: boolean;
+  };
+  // xterm has no public palette getter. The theme service includes live OSC 4 changes.
+  readonly _core?: {
+    _themeService?: {
+      readonly colors: { readonly ansi: readonly { css: string }[] };
+      onChangeColors(listener: () => void): { dispose(): void };
+    };
+  };
   readonly rows: number;
   readonly element: HTMLElement | undefined;
   readonly buffer: { readonly active: BufferLike };
@@ -307,11 +320,12 @@ function watchTokens(host: HTMLElement, onChange: () => void): () => void {
     visibility: "hidden",
     pointerEvents: "none",
     backgroundColor: "var(--role-card-color)",
+    outlineColor: "var(--role-card-paint)",
     color: "var(--color-text-primary)",
     borderTopColor: "var(--color-selection)",
     boxShadow: ANSI_TOKENS.map(({ token }) => `0 0 var(${token})`).join(", "),
     transition:
-      "background-color 1ms, color 1ms, border-top-color 1ms, box-shadow 1ms",
+      "background-color 1ms, color 1ms, border-top-color 1ms, box-shadow 1ms, outline-color 1ms",
   });
   probe.addEventListener("transitionend", onChange);
   host.appendChild(probe);
@@ -327,7 +341,10 @@ const CUBE = [0, 95, 135, 175, 215, 255];
 function paletteColor(
   index: number,
   theme: Record<string, string | undefined>,
+  term: XtermLike,
 ): string | undefined {
+  const live = term._core?._themeService?.colors.ansi[index];
+  if (live !== undefined) return live.css;
   if (index < 16) {
     const name = ANSI[index % 8];
     return theme[
@@ -354,50 +371,63 @@ function rgb(value: number): string {
 function cellBackground(
   cell: CellLike,
   theme: Record<string, string | undefined>,
+  term: XtermLike,
 ): string | undefined {
   if (cell.isInverse() !== 0) {
     if (cell.isFgRGB()) return rgb(cell.getFgColor());
-    if (cell.isFgPalette()) return paletteColor(cell.getFgColor(), theme);
+    if (cell.isFgPalette()) return paletteColor(cell.getFgColor(), theme, term);
     return theme.foreground;
   }
   if (cell.isBgRGB()) return rgb(cell.getBgColor());
-  if (cell.isBgPalette()) return paletteColor(cell.getBgColor(), theme);
+  if (cell.isBgPalette()) return paletteColor(cell.getBgColor(), theme, term);
   return undefined;
 }
 
+type CardCellPaint = NonNullable<ReturnType<typeof attachCardCellPaint>>;
+
+function hasTranslucentCard(host: HTMLElement): boolean {
+  if (
+    host.ownerDocument.defaultView?.matchMedia?.(
+      "(prefers-reduced-transparency: reduce)",
+    ).matches
+  )
+    return false;
+  const color = token(host, "--role-card-color");
+  return (
+    (color?.length === 9 && color.slice(-2).toLowerCase() !== "ff") ||
+    Number(token(host, "--role-card-opacity") ?? "1") < 1
+  );
+}
+
 /**
- * 탭 여백과 scrollbar 자리를 가장 가까운 cell의 바탕색으로 칠한다(Ghostty `window-padding-color = extend`).
- * 자기 바탕을 칠하는 full-screen TUI(OpenCode 등) 둘레에 탭 바탕 띠가 남지 않게 한다. 여백을 없애면 shell
- * 글자가 칸 경계에 붙고, TUI일 때만 없애면 cols·rows가 바뀌어 resize가 일어나므로 크기는 두고 색만 바꾼다.
- * alternate screen만 칠한다: 일반 화면은 prompt·powerline 글자가 늘어나 어색하고 Ghostty도 거기서는 거의
- * 늘리지 않는다. TUI의 화면이 줄·칸마다 다른 색이라(sidebar, header) 띠도 줄·칸마다 칠한다.
+ * 일반 SGR 배경은 card paint의 alpha를 그대로 두고 색을 바꾼다. Alternate
+ * buffer에서는 가장자리 cell 색을 여백과 scrollbar 자리까지 잇는다.
  */
-function paintEdges(
+function paintBackgrounds(
   term: XtermLike,
   edge: HTMLCanvasElement,
   theme: Record<string, string | undefined>,
+  card: CardCellPaint | null,
 ): void {
   const context = edge.getContext("2d");
-  if (context === null) return;
   const buffer = term.buffer.active;
-  // 일반 화면이 거의 늘 보이는 화면이다. 출력마다 크기를 재지 않고 지우기만 한다.
-  if (buffer.type !== "alternate" || term.cols === 0 || term.rows === 0) {
-    context.clearRect(0, 0, edge.width, edge.height);
+  const alternate = buffer.type === "alternate";
+  if ((!alternate && card === null) || term.cols === 0 || term.rows === 0) {
+    context?.clearRect(0, 0, edge.width, edge.height);
     return;
   }
   const box = edge.getBoundingClientRect();
-  const ratio = globalThis.devicePixelRatio || 1;
-  const width = Math.round(box.width * ratio);
-  const height = Math.round(box.height * ratio);
-  if (edge.width !== width) edge.width = width;
-  if (edge.height !== height) edge.height = height;
-  context.clearRect(0, 0, width, height);
   const grid = term.element
     ?.querySelector(".xterm-screen")
     ?.getBoundingClientRect();
-  if (grid === undefined || grid.width === 0) return;
-  // 경계를 device pixel에 맞춘다. 소수점 경계는 같은 색 띠 사이에 옅은 선을 남긴다.
+  if (grid === undefined || grid.width === 0 || box.width === 0) return;
+  const ratio = globalThis.devicePixelRatio || 1;
   const px = (value: number) => Math.round(value * ratio);
+  const width = px(box.width);
+  const height = px(box.height);
+  if (edge.width !== width) edge.width = width;
+  if (edge.height !== height) edge.height = height;
+  context?.clearRect(0, 0, width, height);
   const left = px(grid.left - box.left);
   const top = px(grid.top - box.top);
   const right = px(grid.right - box.left);
@@ -406,34 +436,79 @@ function paintEdges(
     top + Math.round(((bottom - top) * y) / term.rows);
   const colAt = (x: number) =>
     left + Math.round(((right - left) * x) / term.cols);
-  const cell = buffer.getNullCell();
-  const fill = (
-    x: number,
-    y: number,
+
+  const paths = new Map<string, string>();
+  const frame = card?.surface.getBoundingClientRect();
+  const xOffset =
+    frame === undefined ? 0 : box.left - frame.left - card!.surface.clientLeft;
+  const yOffset =
+    frame === undefined ? 0 : box.top - frame.top - card!.surface.clientTop;
+  const add = (
+    color: string,
     x0: number,
     y0: number,
     x1: number,
     y1: number,
   ) => {
-    const found = buffer.getLine(buffer.viewportY + y)?.getCell(x, cell);
-    const color =
-      found === undefined ? undefined : cellBackground(found, theme);
-    if (color === undefined || x1 <= x0 || y1 <= y0) return;
-    context.fillStyle = color;
-    context.fillRect(x0, y0, x1 - x0, y1 - y0);
+    const w = (x1 - x0) / ratio;
+    const h = (y1 - y0) / ratio;
+    const rect = `M${xOffset + x0 / ratio},${yOffset + y0 / ratio}h${w}v${h}h-${w}z`;
+    paths.set(color, (paths.get(color) ?? "") + rect);
   };
-  const last = { x: term.cols - 1, y: term.rows - 1 };
-  for (let y = 0; y < term.rows; y += 1) {
-    fill(0, y, 0, rowAt(y), left, rowAt(y + 1));
-    fill(last.x, y, right, rowAt(y), width, rowAt(y + 1));
+
+  const cell = buffer.getNullCell();
+  if (card !== null) {
+    for (let y = 0; y < term.rows; y += 1) {
+      const line = buffer.getLine(buffer.viewportY + y);
+      let start = 0;
+      let previous: string | undefined;
+      for (let x = 0; x <= term.cols; x += 1) {
+        const found = x < term.cols ? line?.getCell(x, cell) : undefined;
+        const color =
+          found && !found.isInverse()
+            ? cellBackground(found, theme, term)
+            : undefined;
+        if (color === previous) continue;
+        if (previous !== undefined)
+          add(previous, colAt(start), rowAt(y), colAt(x), rowAt(y + 1));
+        start = x;
+        previous = color;
+      }
+    }
   }
-  // 위·아래 띠는 모서리까지 늘린다.
-  for (let x = 0; x < term.cols; x += 1) {
-    const x0 = x === 0 ? 0 : colAt(x);
-    const x1 = x === last.x ? width : colAt(x + 1);
-    fill(x, 0, x0, 0, x1, top);
-    fill(x, last.y, x0, bottom, x1, height);
+  if (alternate) {
+    const fill = (
+      x: number,
+      y: number,
+      x0: number,
+      y0: number,
+      x1: number,
+      y1: number,
+    ) => {
+      if (x1 <= x0 || y1 <= y0) return;
+      const found = buffer.getLine(buffer.viewportY + y)?.getCell(x, cell);
+      if (found === undefined) return;
+      const color = cellBackground(found, theme, term);
+      if (color === undefined) return;
+      if (card !== null && !found.isInverse()) add(color, x0, y0, x1, y1);
+      else if (context !== null) {
+        context.fillStyle = color;
+        context.fillRect(x0, y0, x1 - x0, y1 - y0);
+      }
+    };
+    const last = { x: term.cols - 1, y: term.rows - 1 };
+    for (let y = 0; y < term.rows; y += 1) {
+      fill(0, y, 0, rowAt(y), left, rowAt(y + 1));
+      fill(last.x, y, right, rowAt(y), width, rowAt(y + 1));
+    }
+    for (let x = 0; x < term.cols; x += 1) {
+      const x0 = x === 0 ? 0 : colAt(x);
+      const x1 = x === last.x ? width : colAt(x + 1);
+      fill(x, 0, x0, 0, x1, top);
+      fill(x, last.y, x0, bottom, x1, height);
+    }
   }
+  if (frame !== undefined) card?.paint(frame, paths);
 }
 
 /** shell CSP는 inline <style>을 막는다. xterm이 넣는 <style>의 글을 constructable stylesheet로 옮긴다. */
@@ -478,7 +553,7 @@ function adoptInlineStyles(root: HTMLElement): () => void {
 }
 
 /**
- * xterm.js를 host 요소에 연다. edge는 host를 둘러싼 여백 전체를 덮는 canvas이고 `paintEdges`가 칠한다.
+ * xterm.js를 host 요소에 연다. edge는 host를 둘러싼 여백 전체를 덮는 canvas이고 `paintBackgrounds`가 칠한다.
  * clipboard가 없으면 `copySelection`·`paste`는 아무것도 하지 않는다. parts는 테스트가 바꾼다.
  */
 export function createXtermView(
@@ -489,6 +564,11 @@ export function createXtermView(
   options: { windowsConpty?: boolean; osc52Enabled?: () => boolean } = {},
 ): TerminalView {
   let theme = themeOf(host);
+  let card = hasTranslucentCard(host) ? attachCardCellPaint(host) : null;
+  const detachCard = () => {
+    card?.detach();
+    card = null;
+  };
   const term = new parts.Terminal({
     // 색·글꼴은 design token을 읽는다. clipboard 관련 option은 주지 않는다.
     fontFamily: token(host, "--font-mono"),
@@ -496,6 +576,7 @@ export function createXtermView(
     fontSize: Number.parseFloat(token(host, "--type-small-size") ?? "") || 13,
     cursorBlink: true,
     allowTransparency: true,
+    lophnCardBackground: card !== null,
     scrollback: 10_000,
     // xterm 6.0은 scrollbar 폭을 overviewRuler.width로만 정하고, addon-fit도 그 폭(없으면 14px)만큼 오른쪽을
     // 비워 둔다. 기본 14px 자리는 alternate buffer(scrollback 없음)에서 영영 비어 TUI 배경이 오른쪽에서 크게
@@ -516,6 +597,13 @@ export function createXtermView(
   term.unicode.activeVersion = "11";
   let shown = JSON.stringify(theme);
   const retheme = () => {
+    if (hasTranslucentCard(host)) card ??= attachCardCellPaint(host);
+    else detachCard();
+    const compositing = card !== null;
+    if (term.options.lophnCardBackground !== compositing) {
+      term.options.lophnCardBackground = compositing;
+      term.refresh?.(0, term.rows - 1);
+    }
     const next = themeOf(host);
     const key = JSON.stringify(next);
     if (key === shown) return;
@@ -708,7 +796,9 @@ export function createXtermView(
       ? watchTokens(host, retheme)
       : () => {};
   // 화면을 다시 그릴 때마다(출력, buffer 바꿈, resize, theme) 여백도 다시 칠한다.
-  const rendered = term.onRender(() => paintEdges(term, edge, theme));
+  const paint = () => paintBackgrounds(term, edge, theme, card);
+  const rendered = term.onRender(paint);
+  const palette = term._core?._themeService?.onChangeColors(paint);
   // 다시 쓰는 출력이 끝나기 전에 나온 응답을 거른다. write 큐는 순서대로 처리되므로 callback이 불릴 때까지가
   // 그 출력의 구문 분석 구간이고, 그 뒤에 쓴 새 출력의 응답은 그대로 나간다.
   let replaying = 0;
@@ -734,8 +824,10 @@ export function createXtermView(
       });
     },
     refresh() {
+      retheme();
       if (term.rows > 0) term.refresh?.(0, term.rows - 1);
     },
+    detach: detachCard,
     resize(columns, rows) {
       if (columns === term.cols && rows === term.rows) return;
       trace({ e: "view_resize", cols: columns, rows });
@@ -754,7 +846,7 @@ export function createXtermView(
         return null;
       }
       // cols·rows가 그대로인 크기 바뀜은 다시 그리지 않으므로 여백 폭은 여기서 맞춘다.
-      paintEdges(term, edge, theme);
+      paint();
       if (term.cols !== fitted.cols || term.rows !== fitted.rows) {
         fitted = { cols: term.cols, rows: term.rows };
         trace({ e: "fit", ...fitted });
@@ -842,6 +934,8 @@ export function createXtermView(
       osc52Listeners.clear();
       for (const handler of swallowed) handler.dispose();
       rendered.dispose();
+      palette?.dispose();
+      detachCard();
       pathProvider.dispose();
       unwatch();
       release();

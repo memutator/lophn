@@ -137,7 +137,7 @@ html[data-theme="dark"] { dark 값 }
 - 활성 탭의 바탕과 양쪽 아래 곡선은 한 표면으로 그린다. 반투명 tint, gradient, blur가 곡선에서 끊기지 않는다.
 - card 바탕은 host(content card, float, detached·앱 창)가 한 번만 칠한다. 안에 서는 화면(대화 화면 등)은 그 host의 바탕을 비춘다. 대화 칸을 덮는 층(권한·자식 대화)은 덮인 대화를 숨긴다(`visibility: hidden`과 `inert`, unmount하지 않는다).
 - 대화 위의 panel은 `panel`, 입력칸은 `field`, 머리는 `card-header`를 쓴다. 고정 머리(편집 화면 머리, 찾기 줄, 표 머리, 비교 머리)는 scroll 칸 밖에 서고 본문만 scroll한다. 머리 아래로 내용이 지나가지 않는다.
-- xterm의 기본 배경, 패딩과 하단 상태 줄은 host 바탕이 비친다. 활성 탭은 공통 card 표면을 쓴다. xterm의 기본 배경은 대비 계산·반전 글자·OSC 색 조회에 쓰는 card role 색의 RGB를 유지한다. 프로그램이 칠한 cell 색은 그대로 그리며 alternate buffer에서 가장자리의 명시적인 배경색과 반전 cell 색은 패딩까지 잇는다.
+- xterm의 기본 배경, 패딩과 하단 상태 줄은 host 바탕이 비친다. 활성 탭은 공통 card 표면을 쓴다. xterm의 기본 배경은 대비 계산·반전 글자·OSC 색 조회에 쓰는 card role 색의 RGB를 유지한다. 반투명 card에서 프로그램이 SGR로 칠한 일반 cell은 card paint의 RGB만 바꾼다. 같은 card에서 바탕이 비치는 비율은 cell 색과 무관하다. glyph, 반전, 선택 영역, 커서는 xterm이 그린다. 일반·alternate buffer에 같은 규칙을 쓰며, alternate buffer에서는 명시적인 배경색과 반전 cell 색을 패딩까지 잇는다. 불투명 card에서는 기존 xterm paint를 사용한다.
 - xterm은 색을 option으로 받는다. 숨은 요소에서 바탕·글자·선택·ANSI 16색의 변화를 감지해 이미 열린 터미널의 palette를 갱신한다. 숨은 탭은 다시 보일 때 값을 읽는다. 글꼴과 굵기는 새 터미널부터 바뀐다.
 
 ### 사용자 앱에 닿는 길

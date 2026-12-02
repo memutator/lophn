@@ -17,7 +17,7 @@ export interface TerminalDeps {
   readonly bridge: TerminalApi | null;
   readonly store: TerminalStore;
   readonly displays: TerminalDisplays;
-  /** edge는 host 둘레 여백을 덮는 canvas다(xterm-view `paintEdges`). */
+  /** edge는 host 둘레 여백을 덮는 canvas다(xterm-view `paintBackgrounds`). */
   readonly createView: (
     host: HTMLElement,
     edge: HTMLCanvasElement,

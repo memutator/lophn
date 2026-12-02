@@ -376,6 +376,7 @@ export function TerminalTab({
       offLink();
       offPath();
       offOsc52?.();
+      view.detach?.();
       display.host.remove();
       display.edge.remove();
       viewRef.current = null;

@@ -11,7 +11,8 @@
 }
 
 /* 카드의 backdrop이 본문을 감싸면 sticky 머리의 blur가 뒤로 스크롤되는 글에 닿지 않는다. */
-.card::before {
+.card::before,
+.card > [data-terminal-card-paint] {
   position: absolute;
   inset: var(--space-0);
   z-index: var(--z-base);
@@ -22,7 +23,14 @@
   background-image: var(--role-card-texture, none), var(--role-card-fill, none);
   background-repeat: repeat, no-repeat;
   background-blend-mode: var(--role-card-blend, normal), normal;
+}
+
+.card::before {
   backdrop-filter: var(--role-card-backdrop);
+}
+
+.card[data-terminal-card-composited]::before {
+  background: none;
 }
 
 .grow {

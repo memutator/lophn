@@ -1,0 +1,11 @@
+id: terminal-cell-background-opacity
+version: 0.23.284
+title: 터미널의 SGR 칸 배경이 카드와 같은 투명도를 따른다
+modules: [packages/shell/renderer]
+change: |
+  반투명 카드에서 truecolor·256색·16색 칸 배경이 카드 배경의 색을 바꾸고 alpha를 유지한다. 반전·선택·커서는 xterm이 그대로 그린다. 일반·alternate screen에 적용하고 별도 설정을 두지 않는다.
+why: |
+  터미널 프로그램이 바탕을 직접 칠한 칸만 desktop이 비치지 않아 유리 카드에 불투명한 띠와 판이 생겼다.
+checklist:
+  - KDE X11 mac-glass-dark에서 Codex CLI, Claude Code, vim, htop, 바탕색 diff를 띄워 칸과 옆 카드의 픽셀을 비교한다.
+  - 선택 영역, 반전과 커서가 읽히고 neutral-dark에서는 같은 출력의 픽셀이 유지되는지 확인한다.

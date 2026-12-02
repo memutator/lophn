@@ -7,6 +7,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as esbuild from "esbuild";
+import { xtermRenderer } from "./terminal/xterm-build.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const screens = ["desktop", "overlay", "secret-input"];
@@ -99,7 +100,13 @@ async function build(outdir = join(here, "dist")): Promise<void> {
       define: {
         "import.meta.env.DEV": String(process.env.LOPHN_RENDERER_DEV === "1"),
       },
-      plugins: [assetPlugin(entry.inlineFonts)],
+      tsconfigRaw: {
+        compilerOptions: {
+          experimentalDecorators: true,
+          useDefineForClassFields: false,
+        },
+      },
+      plugins: [assetPlugin(entry.inlineFonts), xtermRenderer()],
     });
   }
   // agy widget이 부르는 Tailwind URL 하나에 답할 품은 file. 판은 root package.json이 고정한 `@tailwindcss/browser`이고

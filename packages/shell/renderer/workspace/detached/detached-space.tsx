@@ -102,7 +102,7 @@ export function DetachedSpace(props: DetachedSpaceProps): ReactElement {
     return <DetachedTab {...props} taken={taken.taken} />;
   }
   return (
-    <div className={styles.window}>
+    <div className={styles.window} data-terminal-card-surface="">
       <TopBar />
       <div className={styles.body}>
         <Loading
@@ -332,7 +332,7 @@ function DetachedTab({
       <ViewKeepsProvider value={keeps}>
         <WebviewHostProvider value={webviews}>
           <DetachedWindowProvider value>
-            <div className={styles.window}>
+            <div className={styles.window} data-terminal-card-surface="">
               <TopBar
                 leading={
                   <>

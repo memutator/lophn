@@ -6,6 +6,10 @@
   flex-direction: column;
   min-width: var(--space-0);
   overflow: hidden;
+}
+
+.window,
+.window > [data-terminal-card-paint] {
   background-color: var(--window-surface, var(--role-card-paint));
   background-image: var(--role-card-texture, none),
     var(--role-window-texture, none),
@@ -16,6 +20,18 @@
   background-repeat: repeat, repeat, no-repeat, no-repeat, no-repeat;
   background-blend-mode: var(--role-card-blend, normal),
     var(--role-window-blend, normal), normal, normal, normal;
+}
+
+.window[data-terminal-card-composited] {
+  isolation: isolate;
+  background: none;
+}
+
+.window > [data-terminal-card-paint] {
+  position: absolute;
+  inset: var(--space-0);
+  z-index: var(--z-base);
+  pointer-events: none;
 }
 
 .title {

@@ -68,7 +68,7 @@
 }
 
 /* 여백과 scrollbar 자리 위에 덮는 canvas. full-screen TUI의 가장자리 cell 색을 그 자리에 늘린다(xterm-view
-   `paintEdges`). 출력 화면 위는 비워 두고 누름은 아래 터미널이 받는다. */
+   `paintBackgrounds`). 출력 화면 위는 비워 두고 누름은 아래 터미널이 받는다. */
 .edge {
   position: absolute;
   inset: var(--space-0);

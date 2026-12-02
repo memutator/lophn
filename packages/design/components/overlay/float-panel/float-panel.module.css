@@ -85,6 +85,22 @@
   box-shadow: var(--role-card-elevation, var(--shadow-dialog));
 }
 
+@media (prefers-reduced-transparency: no-preference) {
+  @container style(--float-surface-role: floating) {
+    .panel {
+      background: var(--role-floating-background);
+      background-blend-mode: var(--role-floating-blend), normal;
+      border-color: var(--role-floating-border, var(--color-border-base));
+      backdrop-filter: var(--role-floating-backdrop);
+      box-shadow: var(--role-floating-elevation, var(--shadow-popover));
+    }
+
+    .panel[data-active]:not([data-full]) {
+      box-shadow: var(--role-floating-elevation, var(--shadow-dialog));
+    }
+  }
+}
+
 .icon {
   display: inline-flex;
   flex: none;

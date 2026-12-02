@@ -142,6 +142,19 @@
   );
 }
 
+@media (prefers-reduced-transparency: no-preference) {
+  @container style(--float-surface-role: floating) {
+    [data-float-strip] .tab > .activeSurface {
+      background: var(--state-selected-layer);
+      backdrop-filter: none;
+    }
+
+    [data-float-strip] .tab > .activeShadow {
+      box-shadow: none;
+    }
+  }
+}
+
 /* 끌어 놓을 자리. */
 .tab[data-drop]::after {
   position: absolute;

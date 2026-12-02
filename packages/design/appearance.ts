@@ -276,10 +276,20 @@ function modeVars(
       ? color
       : DEFAULT_COLORS[mode][path]!;
   }
+  const surfaceVars = themeSurfaceVars(surfaces, states, mode, images);
+  const cardColor = surfaces.card?.color ?? vars["--color-surface-base"];
+  const translucentCard =
+    (cardColor?.length === 9 && cardColor.slice(-2).toLowerCase() !== "ff") ||
+    Number(surfaceVars["--role-card-opacity"]) < 1;
+  // An overlay can sit over text even when the underlying card is clear.
+  if (translucentCard && surfaces.floating?.blur === undefined) {
+    surfaceVars["--role-floating-backdrop"] = "blur(16px)";
+  }
   return {
     ...vars,
     ...themeShapeVars(shape, images, a.accent === ACCENT_FROM_THEME),
-    ...themeSurfaceVars(surfaces, states, mode, images),
+    ...surfaceVars,
+    "--float-surface-role": translucentCard ? "floating" : "card",
     ...fontVars(a, fonts),
   };
 }

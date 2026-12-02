@@ -20,13 +20,22 @@
   background: none;
 }
 
-.slot > [data-float-panel]> [data-terminal-card-paint] {
+.slot > [data-float-panel] > [data-terminal-card-paint] {
   position: absolute;
   inset: var(--space-0);
   z-index: var(--z-base);
   pointer-events: none;
   background: var(--role-card-background);
   background-blend-mode: var(--role-card-blend), normal;
+}
+
+@media (prefers-reduced-transparency: no-preference) {
+  @container style(--float-surface-role: floating) {
+    .slot > [data-float-panel] > [data-terminal-card-paint] {
+      background: var(--role-floating-background);
+      background-blend-mode: var(--role-floating-blend), normal;
+    }
+  }
 }
 
 .body {

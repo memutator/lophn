@@ -77,6 +77,18 @@
   app-region: no-drag;
 }
 
+@media (prefers-reduced-transparency: no-preference) {
+  @container style(--float-surface-role: floating) {
+    .popup {
+      background-color: var(--role-floating-paint);
+      background-image: var(--role-floating-texture, none), var(--role-floating-fill, none);
+      background-blend-mode: var(--role-floating-blend, normal), normal;
+      backdrop-filter: var(--role-floating-backdrop);
+      box-shadow: var(--role-floating-elevation, var(--shadow-popover));
+    }
+  }
+}
+
 /* load와 내용 크기를 기다리는 동안. opacity 0이면 Chromium compositor가 <webview> 첫 frame을 건너뛰어 보일 때 깜박인다. */
 .popup[data-waiting] {
   opacity: 0.001;

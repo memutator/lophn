@@ -1,0 +1,11 @@
+id: float-panel-glass
+version: 0.23.287
+title: 유리 테마의 float가 뒤 대화 글자를 흐린다
+modules: [packages/design, packages/shell/renderer]
+change: |
+  반투명 card theme의 작업대 float와 tray popup은 floating 표면의 색·opacity 하한·blur를 사용한다. 대화와 터미널이 같은 표면을 비추며 SGR 칸 배경도 그 alpha를 유지한다. Floating blur를 생략하면 16px다. 불투명 card theme의 표면은 기존과 같다.
+why: |
+  Card에 맞춘 투명도와 blur를 float가 같이 써서 뒤의 글자가 float 본문과 겹쳤다.
+checklist:
+  - KDE X11에서 blur가 0인 반투명 card 위에 터미널과 대화 float를 열어 읽고 가운데 card의 픽셀을 비교한다.
+  - 불투명 theme에서 float 픽셀을 비교하고 detached 창의 합성 및 고정 float와 tray popup의 표면을 확인한다.

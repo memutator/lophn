@@ -286,8 +286,10 @@ const ANSI_TOKENS = ANSI.flatMap((name) => [
   },
 ]);
 
-function themeOf(element: HTMLElement): Record<string, string | undefined> {
-  const base = token(element, "--role-card-color");
+function themeOf(
+  element: HTMLElement,
+  base: string | undefined,
+): Record<string, string | undefined> {
   const background = isHexColor(base) ? toHex(parseHex(base)) : "#000000";
   const theme: Record<string, string | undefined> = {
     // RGB는 xterm의 대비 계산·반전 글자·OSC 11 응답에 쓰고, 표시는 host의 바탕이 비치게 한다.
@@ -323,7 +325,11 @@ function watchTokens(host: HTMLElement, onChange: () => void): () => void {
     outlineColor: "var(--role-card-paint)",
     color: "var(--color-text-primary)",
     borderTopColor: "var(--color-selection)",
-    boxShadow: ANSI_TOKENS.map(({ token }) => `0 0 var(${token})`).join(", "),
+    boxShadow: [
+      ...ANSI_TOKENS.map(({ token }) => `0 0 var(${token})`),
+      "0 0 var(--role-floating-paint)",
+      "0 0 var(--role-floating-color)",
+    ].join(", "),
     transition:
       "background-color 1ms, color 1ms, border-top-color 1ms, box-shadow 1ms, outline-color 1ms",
   });
@@ -385,18 +391,22 @@ function cellBackground(
 
 type CardCellPaint = NonNullable<ReturnType<typeof attachCardCellPaint>>;
 
-function hasTranslucentCard(host: HTMLElement): boolean {
-  if (
-    host.ownerDocument.defaultView?.matchMedia?.(
-      "(prefers-reduced-transparency: reduce)",
-    ).matches
-  )
-    return false;
-  const color = token(host, "--role-card-color");
-  return (
-    (color?.length === 9 && color.slice(-2).toLowerCase() !== "ff") ||
-    Number(token(host, "--role-card-opacity") ?? "1") < 1
-  );
+function terminalSurface(host: HTMLElement) {
+  const reduce = host.ownerDocument.defaultView?.matchMedia?.(
+    "(prefers-reduced-transparency: reduce)",
+  ).matches;
+  const role =
+    !reduce &&
+    host.closest("[data-float-panel]") !== null &&
+    token(host, "--float-surface-role") === "floating"
+      ? "floating"
+      : "card";
+  const color = token(host, `--role-${role}-color`);
+  const translucent =
+    !reduce &&
+    ((color?.length === 9 && color.slice(-2).toLowerCase() !== "ff") ||
+      Number(token(host, `--role-${role}-opacity`) ?? "1") < 1);
+  return { color, translucent };
 }
 
 /**
@@ -563,8 +573,9 @@ export function createXtermView(
   clipboard: TerminalClipboard | null = null,
   options: { windowsConpty?: boolean; osc52Enabled?: () => boolean } = {},
 ): TerminalView {
-  let theme = themeOf(host);
-  let card = hasTranslucentCard(host) ? attachCardCellPaint(host) : null;
+  const surface = terminalSurface(host);
+  let theme = themeOf(host, surface.color);
+  let card = surface.translucent ? attachCardCellPaint(host) : null;
   const detachCard = () => {
     card?.detach();
     card = null;
@@ -597,14 +608,15 @@ export function createXtermView(
   term.unicode.activeVersion = "11";
   let shown = JSON.stringify(theme);
   const retheme = () => {
-    if (hasTranslucentCard(host)) card ??= attachCardCellPaint(host);
+    const surface = terminalSurface(host);
+    if (surface.translucent) card ??= attachCardCellPaint(host);
     else detachCard();
     const compositing = card !== null;
     if (term.options.lophnCardBackground !== compositing) {
       term.options.lophnCardBackground = compositing;
       term.refresh?.(0, term.rows - 1);
     }
-    const next = themeOf(host);
+    const next = themeOf(host, surface.color);
     const key = JSON.stringify(next);
     if (key === shown) return;
     shown = key;

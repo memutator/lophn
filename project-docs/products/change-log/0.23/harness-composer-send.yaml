@@ -1,5 +1,5 @@
 id: harness-composer-send
-version: 0.23.268
+version: 0.23.269
 title: background harness 대화에 모델을 다시 고르지 않고 메시지를 보낸다
 modules: [packages/shell/renderer]
 change: |

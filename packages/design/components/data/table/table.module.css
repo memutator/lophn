@@ -18,15 +18,27 @@
   line-height: var(--type-body-line);
 }
 
-.head,
-.numberHead {
+.table > thead {
   position: sticky;
   top: var(--space-0);
   z-index: var(--z-sticky);
+  background-color: var(--surface-card);
+  background-image: var(--theme-texture-card, none), var(--surface-card-fill, none);
+  background-repeat: repeat, no-repeat;
+  background-blend-mode: var(--theme-texture-blend, normal), normal;
+}
+
+@container not style(--surface-opacity: 1) {
+  .table > thead {
+    backdrop-filter: var(--surface-backdrop);
+  }
+}
+
+.head,
+.numberHead {
   height: var(--table-row-compact);
   padding: var(--space-0) var(--space-5);
   border-bottom: var(--border-width) solid var(--color-border-subtle);
-  background: var(--color-surface-base);
   color: var(--color-text-secondary);
   font-size: var(--type-small-size);
   line-height: var(--type-small-line);

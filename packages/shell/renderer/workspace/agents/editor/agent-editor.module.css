@@ -47,7 +47,16 @@
   gap: var(--space-3);
   margin-bottom: var(--space-6);
   padding-top: var(--space-3);
-  background: var(--color-surface-base);
+  background-color: var(--surface-card);
+  background-image: var(--theme-texture-card, none), var(--surface-card-fill, none);
+  background-repeat: repeat, no-repeat;
+  background-blend-mode: var(--theme-texture-blend, normal), normal;
+}
+
+@container not style(--surface-opacity: 1) {
+  .head {
+    backdrop-filter: var(--surface-backdrop);
+  }
 }
 
 .headRow {

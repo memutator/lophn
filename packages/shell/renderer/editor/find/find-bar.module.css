@@ -7,8 +7,17 @@
   flex-direction: column;
   margin-bottom: var(--space-5);
   border-bottom: var(--border-width) solid var(--color-border-subtle);
-  background: var(--color-surface-base);
+  background-color: var(--surface-card);
+  background-image: var(--theme-texture-card, none), var(--surface-card-fill, none);
+  background-repeat: repeat, no-repeat;
+  background-blend-mode: var(--theme-texture-blend, normal), normal;
   font-family: var(--font-sans);
+}
+
+@container not style(--surface-opacity: 1) {
+  .bar {
+    backdrop-filter: var(--surface-backdrop);
+  }
 }
 
 .row {

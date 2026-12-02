@@ -69,7 +69,7 @@ theme의 `shape`는 CSS를 생성할 값만 받는다. 테두리와 그림자는
 | `wallpaper` | `{ image?, gradient?, angle? }` | shell 바탕 위에 gradient와 cover 그림을 깐다 |
 | `window` | `{ material: "none" \| "glass", tint }` | desktop 창의 재질과 tint. 아래 "창 재질" |
 
-- card와 floating은 역할에 맞는 색 위에 효과를 그린다. card 안의 sticky 머리와 입력 등 독립 표면은 각자 색을 유지한다. 별도 overlay 문서의 blur는 그 문서 안의 픽셀에 적용된다. shell 화면 위에 뜨는 영역은 tint와 그림자로 읽을 수 있게 그린다.
+- card와 floating은 역할에 맞는 색 위에 효과를 그린다. sticky 머리는 card의 색, gradient, texture를 쓴다. card가 반투명하면 뒤로 스크롤되는 내용에 theme의 backdrop blur를 적용한다. 입력은 독립 표면 색을 유지한다. 별도 overlay 문서의 blur는 그 문서 안의 픽셀에 적용된다. shell 화면 위에 뜨는 영역은 tint와 그림자로 읽을 수 있게 그린다.
 - 그림 file은 `<data root>/themes/` 바로 아래의 png, jpg, webp, gif(8 MiB 이하)다. shell protocol은 유효한 일반 file을 내주고, symlink나 쓸 수 없는 그림은 404로 답한다. 이미지 주소의 revision은 ctime을 ns로 읽은 값과 byte 크기다. 이 주소는 shell 문서에서만 쓴다.
 - 옛 `shape.shadow`와 `shape.glow`는 data step이 `elevation`으로 옮긴다. 기존 file의 상속을 풀어 발행 전에 그리던 그림자와 outline을 새 값으로 보존한다.
 - 한 모드에서만 바뀐 변수도 CSS의 두 모드 블록에 쓴다(지키는 것 12).
@@ -172,7 +172,7 @@ html[data-theme="dark"] { dark 값 }
 - 실제 창 재질은 OS API를 쓰고, Linux에서는 compositor와 사용자의 opt-in으로 적용한다. Wayland에서 lophn이 직접 blur를 요청하려면 Electron이 소유한 surface에 대한 지원이 필요하다. (agent)
 - theme을 색 밖으로 넓힌다: 모서리 배율, card의 투명도와 blur, 그림자 색과 glow, 창 바탕(그림, gradient). 2026-11-10의 "override는 색 token 전부"를 고친다. 간격과 크기는 여전히 열지 않는다(그때 색 밖 token을 버린 까닭이 "간격·크기가 앱 화면을 깨뜨린다"였다). preset으로 저장하고 되돌리는 것은 theme file과 theme 고르기 그대로다. plugin이 CSS를 넣는 길은 두지 않는다. 버린 안: 모양 preset을 theme과 따로 고르는 설정 줄(theme 하나가 한 모양이 아니게 되어 사람이 어디서 무엇이 바뀌는지 알기 어렵다). (사람: 넓힌다·preset으로 되돌린다·CSS는 넣지 못한다·간격과 크기는 열지 않는다, 2026-11-29 / agent: 칸과 범위)
 - 모양 값은 theme file의 `shape` 칸이다. 칸은 모양 이름이고 token 경로가 아니다. 이유: `shadow.popover` 같은 token 값은 CSS 문자열이라 경로로 열면 injection 경계를 형식으로 지킬 수 없다. 칸마다 수와 hex만 받고 CSS는 lophn이 만든다. (agent, 2026-11-29)
-- 반투명은 창 위 card(`surface.card`)에만 건다. `surface.base`를 반투명하게 하지 않는다. 이유: `surface.base`는 card 안의 sticky 머리, 덮는 칸, 입력 칸 바탕이라 비치면 글이 겹친다. 버린 안: `surface.*` 전부에 alpha(겹친 표면마다 투명도가 쌓인다). (agent, 2026-11-29)
+- 내용 표면에서 반투명은 card와 sticky 머리의 `surface.card`에 건다. 덮는 칸과 입력이 쓰는 `surface.base`는 theme의 기본 색을 유지해 뒤 글과 겹치지 않게 한다. 버린 안: `surface.*` 전부에 alpha(겹친 표면마다 투명도가 쌓인다). (agent, 2026-11-29)
 - 창 바탕 그림은 CSS에 data URL로 넣지 않고 shell protocol이 `lophn-shell://desktop/themes/`로 내준다. 2026-11-29의 "data URL로 넣는다"를 뒤집는다. 이유: Chromium은 2 MiB를 넘는 CSS 변수 값을 버려서, 원본 약 1.5 MB 넘는 그림(요즘 바탕화면 사진 대부분)은 그림과 gradient가 함께 사라졌고 알림도 없었다. 같은 수 MB 글이 모드 블록마다 들어가 설정이 바뀔 때마다 문서마다 다시 넣었다. 버린 안: main이 그림을 줄여 2 MiB 안에 맞추기(화질이 바뀌고 큰 CSS는 남는다), 한도를 1.5 MB로 낮추기(사람이 그림을 직접 줄여야 한다). (agent, 2026-11-30)
 - 처음 낸 Glass preset은 2026-12-01에 뺐다(사람). Neumorph, Brutal, CRT는 각각 여러 그림자, 그려낸 테두리, 질감과 text glow의 내장 예다. 창 재질은 theme file에서 고른다. (agent)
 - 한 모드의 theme만 바꿔도 덮어쓰는 CSS가 두 블록에 그 변수를 다 쓴다. 이유: light 블록(`html:root`)이 token 정의의 dark 규칙보다 우선순위가 높아, light theme만 바꾸면 dark 모드에 light 글자 색이 섰다(Cool light + Warm dark에서 dark 바탕에 어두운 글자). (agent, 2026-11-29)

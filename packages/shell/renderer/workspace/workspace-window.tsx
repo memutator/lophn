@@ -260,6 +260,7 @@ import { openSearchShortcut } from "./kinds/search.tsx";
 import { openSettingsTab, settingsPaneOf } from "./kinds/settings.tsx";
 import {
   openTerminal as openTerminalTab,
+  showsTerminalSurface,
   syncTerminalTab,
   terminalRefOf,
 } from "./kinds/terminal.tsx";
@@ -3067,6 +3068,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
   };
   const stripTab = (tab: TabItem): StripTab => ({
     key: tab.key,
+    terminalSurface: showsTerminalSurface(tab, host),
     title: titleOfTab(tab),
     icon: iconOfTab(tab),
     dot: tabKindOf(tab.kind)?.dotOf?.(tab, host) ?? null,
@@ -4280,6 +4282,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
     const paneStack = paneStackOf(desk, tab.key);
     return {
       key: tab.key,
+      terminalSurface: showsTerminalSurface(tab, host),
       crumbs: crumbsOf(tab),
       ...(browse === undefined ? {} : { browse }),
       ...(dot === null ? {} : { status: dotLabel(dot) }),

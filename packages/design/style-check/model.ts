@@ -140,7 +140,17 @@ export function checkStyles(css: string, file: string): StyleIssue[] {
           ) {
             report(node, `invalid_input: unknown token ${first?.value ?? ""}`);
           }
-        } else if (!definition && COLOR_FUNCTIONS.has(fn)) {
+        } else if (
+          !definition &&
+          COLOR_FUNCTIONS.has(fn) &&
+          // A surface can make a token opaque while preserving its RGB channels.
+          !(
+            fn === "rgb" &&
+            /^from var\(--[\w-]+\) r g b \/ 1$/.test(
+              valueParser.stringify(item.nodes),
+            )
+          )
+        ) {
           report(node, `invalid_input: raw color function ${item.value}()`);
         }
       }

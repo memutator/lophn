@@ -3,6 +3,10 @@
 //
 // 칸(pane)은 tab key로 key를 준 평평한 absolute 상자이고 자리는 group tree에서 계산한다(group-geometry.ts). tree가
 // 바뀌어도 칸의 React 부모가 같아 본문이 다시 mount되지 않는다. DOM 순서도 tab key 순으로 고정해 옮겨지지 않는다.
+
+import { t } from "@lophn/i18n";
+import { Menu, MenuIcon, Popover, Tooltip } from "@lophn/ui/overlay";
+import { Button, Icon, IconButton } from "@lophn/ui/primitives";
 import {
   type PointerEvent,
   type ReactNode,
@@ -11,23 +15,19 @@ import {
   useRef,
   useState,
 } from "react";
-import { t } from "@lophn/i18n";
-import { Button, Icon, IconButton } from "@lophn/ui/primitives";
-import { Menu, MenuIcon, Popover, Tooltip } from "@lophn/ui/overlay";
 
 import type { BrowserProfile } from "../../../protocol/secrets/browser-vault.ts";
 import { ProfileMark } from "../browser/browser-chrome.tsx";
 import { useKeyLabel } from "../commands/react.tsx";
 import { shellIcons } from "../icons/mod.ts";
-import { PATH_DRAG_TYPE } from "../path-drag.ts";
 import { OwnerMark, useOwner } from "../parts/agent-session/owner.tsx";
 import {
   CardHeadContext,
   type CardHeadSetter,
   type CardHeadSpec,
 } from "../parts/card-head/card-head.tsx";
+import { PATH_DRAG_TYPE } from "../path-drag.ts";
 import styles from "./content-card.module.css";
-import { useTabDrag } from "./tab-drag.tsx";
 import {
   type GroupNode,
   type NodePath,
@@ -35,6 +35,7 @@ import {
   stackOfLeaf,
 } from "./desk-model.ts";
 import { dragRatio, FULL, placeGroup } from "./group-geometry.ts";
+import { useTabDrag } from "./tab-drag.tsx";
 import {
   type TabAction,
   type TabMenuState,
@@ -57,6 +58,7 @@ const DEFAULT_MENU: TabMenuState = {
 export interface CardPane {
   /** tab key. */
   readonly key: string;
+  readonly terminalSurface?: boolean;
   /** 머리 줄의 경로. 마지막이 강조된다. */
   readonly crumbs: readonly string[];
   /** 주면 crumbs[i]를 눌러 dirs[i] 폴더를 둘러보는 popover가 뜬다(길이는 crumbs와 같다). panel이 popover 안을 그린다. */
@@ -172,6 +174,9 @@ export function ContentCard({
   return (
     <div
       className={styles.card}
+      data-terminal-surface={
+        (panes.length === 1 && panes[0]?.terminalSurface) || undefined
+      }
       data-drop={dropping || undefined}
       onDragOver={(event) => {
         // 안쪽(prompt 칸)이 받은 drag는 칸의 drop이 아니다.
@@ -225,6 +230,7 @@ export function ContentCard({
                 className={styles.pane}
                 style={{ left: box.x, top: box.y, width: box.w, height: box.h }}
                 data-pane={pane.key}
+                data-terminal-surface={pane.terminalSurface || undefined}
                 data-dim={(split && focus !== pane.key) || undefined}
                 data-focused={(split && focus === pane.key) || undefined}
                 onPointerDown={() => {

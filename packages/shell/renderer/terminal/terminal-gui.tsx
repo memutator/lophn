@@ -110,7 +110,10 @@ function imageType(path: string): string {
 }
 
 /** 탭이 그리는 GUI. core의 coding session이 GUI view일 때만 있다. */
-function guiOf(store: TerminalStore, key: string): CodingSession | null {
+export function terminalGuiOf(
+  store: TerminalStore,
+  key: string,
+): CodingSession | null {
   const coding = store.codingOf(key);
   return coding?.view === "gui" && coding.handoff !== null ? coding : null;
 }
@@ -118,7 +121,7 @@ function guiOf(store: TerminalStore, key: string): CodingSession | null {
 /** GUI view가 알린 ACP session 제목. GUI를 그리는 동안만 있다(저장본에 남은 옛 값은 무시한다). */
 export function guiTitleOf(tab: TabItem, store: TerminalStore): string | null {
   const title = tab.fields?.guiTitle;
-  return guiOf(store, tab.key) !== null && typeof title === "string"
+  return terminalGuiOf(store, tab.key) !== null && typeof title === "string"
     ? title
     : null;
 }
@@ -855,7 +858,7 @@ export function GuiSwitch({
   );
   // 항목이 없거나(다시 켠 앱의 layout에서 읽기만 한 탭) generation이 0인(core가 연 탭) GUI 탭도 core가 알린 runtime으로 안다.
   const terminalRef = store.refOf(tab.key);
-  const gui = guiOf(store, tab.key);
+  const gui = terminalGuiOf(store, tab.key);
   // GUI view에서는 TerminalTab이 서지 않아 main의 focus 표에 이 터미널을 적는 곳이 없다. 고른 GUI 탭도 '보고 있음'이어야
   // 끝난 turn의 점과 알림이 사라진다.
   const showingGui = gui !== null;

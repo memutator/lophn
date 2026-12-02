@@ -14,6 +14,17 @@
   box-shadow: var(--shadow-card);
 }
 
+/* xterm의 불투명 grid와 배경이 이어지도록 머리 줄과 여백도 같은 색으로 그린다. */
+.card[data-terminal-surface],
+.pane[data-terminal-surface] {
+  background-color: rgb(from var(--color-surface-base) r g b / 1);
+}
+
+.card[data-terminal-surface] {
+  background-image: none;
+  backdrop-filter: none;
+}
+
 .grow {
   flex: 1;
 }

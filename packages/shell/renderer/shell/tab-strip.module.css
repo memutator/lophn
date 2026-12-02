@@ -111,6 +111,12 @@
   backdrop-filter: var(--surface-backdrop);
 }
 
+.tab[data-active][data-terminal-surface] {
+  --surface-card: rgb(from var(--color-surface-base) r g b / 1);
+  background-image: none;
+  backdrop-filter: none;
+}
+
 /* theme에 glow가 있으면 고른 tab의 왼·위·오른쪽에도 card와 같은 선과 빛을 두른다. 아래는 잘라 card 위 변과 이어진다.
    빛 크기 상한(32px)만큼 밖으로 열어 둔다. */
 .tab[data-active]::before {

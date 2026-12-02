@@ -3,13 +3,15 @@
 // http/https 글자와 파일 경로만 Ctrl/Cmd-click 하면 `onLink`·`onPathLink`로 알리고, 여는 것은 듣는 쪽이 한다.
 // clipboard는 사람이 부른 command(`terminal.copy`·`terminal.paste`)와, 설정(`shell.terminal.osc52_clipboard`)이 켜진 동안
 // 프로그램이 보낸 OSC 52 쓰기(최대 1 MiB)로 쓴다. OSC 52 읽기는 답하지 않는다.
-import type { TerminalTraceEvent } from "../../ipc/terminal.ts";
-import { pathMatches } from "./path-links.ts";
+
 import { FitAddon } from "@xterm/addon-fit";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
+import { isHexColor, parseHex, toHex } from "../../../design/color.ts";
+import type { TerminalTraceEvent } from "../../ipc/terminal.ts";
+import { pathMatches } from "./path-links.ts";
 
 /** 탭 화면이 쓰는 터미널 표시. 테스트는 가짜를 끼운다. */
 export interface TerminalView {
@@ -263,22 +265,29 @@ const ANSI = [
   "cyan",
   "white",
 ] as const;
+const ANSI_TOKENS = ANSI.flatMap((name) => [
+  { option: name, token: `--terminal-${name}` },
+  {
+    option: `bright${name[0].toUpperCase()}${name.slice(1)}`,
+    token: `--terminal-bright-${name}`,
+  },
+]);
 
 // 바탕은 탭 본문과 같은 surface다. 글자·선택·ANSI 색도 token에서 읽어 light/dark와 Appearance를 따른다.
 function themeOf(element: HTMLElement): Record<string, string | undefined> {
+  const base = token(element, "--color-surface-base");
+  const background = isHexColor(base) ? toHex(parseHex(base)) : base;
   const theme: Record<string, string | undefined> = {
-    background: token(element, "--color-surface-base"),
+    background,
     foreground: token(element, "--color-text-primary"),
     cursor: token(element, "--color-text-primary"),
-    cursorAccent: token(element, "--color-surface-base"),
+    cursorAccent: background,
     selectionBackground: token(element, "--color-selection"),
     // scrollbar 자리(overview ruler)를 만들면 xterm이 그 왼쪽에 foreground색 1px 줄을 긋는다. 바탕색으로 감춘다.
-    overviewRulerBorder: token(element, "--color-surface-base"),
+    overviewRulerBorder: background,
   };
-  for (const name of ANSI) {
-    const bright = `bright${name[0].toUpperCase()}${name.slice(1)}`;
-    theme[name] = token(element, `--terminal-${name}`);
-    theme[bright] = token(element, `--terminal-bright-${name}`);
+  for (const color of ANSI_TOKENS) {
+    theme[color.option] = token(element, color.token);
   }
   return theme;
 }
@@ -300,7 +309,9 @@ function watchTokens(host: HTMLElement, onChange: () => void): () => void {
     backgroundColor: "var(--color-surface-base)",
     color: "var(--color-text-primary)",
     borderTopColor: "var(--color-selection)",
-    transition: "background-color 1ms, color 1ms, border-top-color 1ms",
+    boxShadow: ANSI_TOKENS.map(({ token }) => `0 0 var(${token})`).join(", "),
+    transition:
+      "background-color 1ms, color 1ms, border-top-color 1ms, box-shadow 1ms",
   });
   probe.addEventListener("transitionend", onChange);
   host.appendChild(probe);

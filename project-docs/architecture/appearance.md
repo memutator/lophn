@@ -127,7 +127,8 @@ html[data-theme="dark"] { dark 값 }
 
 - 선택자에 `html`을 붙여 token 정의의 같은 규칙보다 우선순위가 한 칸 높다. 문서 안 stylesheet의 순서와 상관없이 이긴다.
 - desktop 창은 `data-theme`으로, overlay·보호 입력 창·앱 화면·artifact 화면 guest는 `data-theme`이 없어 `prefers-color-scheme`으로 theme을 따른다. main이 `nativeTheme.themeSource`를 맞춰 그 문서들이 desktop 창과 같은 theme이 된다.
-- xterm 터미널은 색을 CSS가 아니라 option으로 받는다. 터미널은 surface·text·selection token을 쓰는 숨은 요소의 transition으로 값이 바뀐 것을 알고 색(바탕, 글자, 선택, ANSI `terminal.*`)을 다시 읽는다. 숨은 탭에서는 transition이 돌지 않아 탭을 보일 때 다시 읽는다. 글꼴과 굵기는 터미널을 만들 때 한 번만 읽어서 새로 연 터미널부터 바뀐다.
+- xterm 터미널의 출력, 패딩, 카드 머리와 활성 탭은 `color.surface.base`의 RGB를 불투명하게 그린다. 터미널과 다른 탭을 분할해 열면 터미널 칸에만 불투명 배경을 칠한다. 전체 화면 TUI가 정한 가장자리 cell 색은 패딩까지 이어 그린다.
+- xterm은 색을 option으로 받는다. 숨은 요소에서 바탕·글자·선택·ANSI 16색의 변화를 감지해 이미 열린 터미널의 palette를 갱신한다. 숨은 탭은 다시 보일 때 값을 읽는다. 글꼴과 굵기는 새 터미널부터 바뀐다.
 
 ### 사용자 앱에 닿는 길
 

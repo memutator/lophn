@@ -38,6 +38,7 @@ import { type FloatChip, FloatChips } from "./taskbar/float-chips.tsx";
 
 export interface StripTab {
   readonly key: string;
+  readonly terminalSurface?: boolean;
   readonly title: string;
   readonly icon: ReactNode;
   readonly dot?: SessionDot | null;
@@ -294,6 +295,9 @@ export function TabStrip({
               aria-selected={active}
               data-entry-key={entry.key}
               data-active={active || undefined}
+              data-terminal-surface={
+                (!split && focused.terminalSurface) || undefined
+              }
               data-split={split ? "" : undefined}
               data-bundle={bundle ? "" : undefined}
               data-collapsed={collapsed ? "" : undefined}

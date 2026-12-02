@@ -128,6 +128,8 @@ html[data-theme="dark"] { dark 값 }
 - 선택자에 `html`을 붙여 token 정의의 같은 규칙보다 우선순위가 한 칸 높다. 문서 안 stylesheet의 순서와 상관없이 이긴다.
 - desktop 창은 `data-theme`으로, overlay·보호 입력 창·앱 화면·artifact 화면 guest는 `data-theme`이 없어 `prefers-color-scheme`으로 theme을 따른다. main이 `nativeTheme.themeSource`를 맞춰 그 문서들이 desktop 창과 같은 theme이 된다.
 - 활성 탭의 바탕과 양쪽 아래 곡선은 한 표면으로 그린다. 반투명 tint, gradient, blur가 곡선에서 끊기지 않는다.
+- card 바탕은 host(content card, float, detached·앱 창)가 한 번만 칠한다. 안에 서는 화면(대화 화면 등)은 바깥 칸에 `surface.base`를 다시 칠하지 않는다. 다시 칠하면 theme의 반투명·blur·질감이 그 화면에서 사라진다. 대화 칸을 덮는 층(권한·자식 대화)은 바탕으로 가리지 않고 덮인 대화를 숨긴다(`visibility: hidden`과 `inert`, unmount하지 않는다).
+- 대화 위에 뜨는 panel(`/status`, `/permissions`, gutter card)은 `floating.surface`의 RGB를 불투명하게 칠한다. 입력 칸 같은 control 바탕은 그대로 `surface.base`다.
 - xterm 터미널의 출력, 패딩, 카드 머리와 활성 탭은 `color.surface.base`의 RGB를 불투명하게 그린다. 터미널과 다른 탭을 분할해 열면 터미널 칸에만 불투명 배경을 칠한다. 전체 화면 TUI가 정한 가장자리 cell 색은 패딩까지 이어 그린다.
 - xterm은 색을 option으로 받는다. 숨은 요소에서 바탕·글자·선택·ANSI 16색의 변화를 감지해 이미 열린 터미널의 palette를 갱신한다. 숨은 탭은 다시 보일 때 값을 읽는다. 글꼴과 굵기는 새 터미널부터 바뀐다.
 

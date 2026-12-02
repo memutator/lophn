@@ -8,7 +8,8 @@
   max-height: 100%;
   border: var(--border-width) solid var(--color-border-base);
   border-radius: var(--radius-lg);
-  background: var(--color-surface-base);
+  /* 대화 위에 뜨는 panel이다. theme의 반투명(surface.floating)을 쓰지 않고 떠 있는 표면 색을 불투명하게 칠해 뒤 글과 겹치지 않는다. */
+  background: rgb(from var(--floating-surface) r g b / 1);
   color: var(--color-text-primary);
   font-family: var(--font-sans);
   font-size: var(--type-small-size);

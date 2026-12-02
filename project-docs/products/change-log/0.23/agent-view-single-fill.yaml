@@ -1,0 +1,19 @@
+id: agent-view-single-fill
+version: 0.23.267
+title: 대화 화면이 host card 위에 바탕을 두 번 칠하지 않아 theme의 반투명이 비친다
+modules: [packages/shell/renderer]
+change: |
+  - Agent 대화 화면(lophn agent 탭과 harness GUI)의 바깥 칸과 권한·자식 대화 층이 `color.surface.base`를 칠하지 않는다. 바탕은 host(content card, float, detached 창)가 한 번만 칠하므로 theme의 `shape.opacity`·blur·질감이 대화 화면에서도 보인다.
+  - 권한 panel이나 자식 대화가 대화 칸을 덮으면, 덮인 찾기 줄·대화·gutter card는 unmount하지 않고 숨긴 뒤(`visibility: hidden`) `inert`로 focus와 누름을 막는다. 층을 닫으면 scroll 위치, 찾기, 펼친 줄, 고른 gutter card가 그대로다. 전에는 gutter card가 층 동안 unmount되어 plugin 상태가 사라졌다.
+  - `/status`, `/permissions` panel과 대화 옆 gutter card는 떠 있는 표면 색(`floating.surface`)의 RGB를 불투명하게 칠한다. theme 반투명이나 blur와 관계없이 뒤 대화와 겹치지 않는다.
+why: |
+  `color.surface.base`가 불투명하고 theme `shape.opacity`가 0.82일 때 host card는 반투명인데 대화 화면이 그 위에 불투명 바탕을 한 번 더 칠해 창 뒤가 보이지 않았다.
+decisions:
+  - text: "덮인 대화는 바탕으로 가리지 않고 숨긴다. 층에 바탕을 칠하면 반투명 card 위에 두 번째 칠이 생기고, unmount하면 scroll·찾기·plugin 상태가 사라진다. `visibility: hidden`은 layout을 두어 scroll 위치가 남고, `inert`가 숨은 줄로 focus가 가는 것을 막는다."
+    by: agent
+  - text: "Status·Permissions·gutter card는 `surface.floating`(theme 반투명이 걸린 값) 대신 `floating.surface`의 RGB를 불투명하게 쓴다. 대화 위에 뜨는 panel이라 비치면 글이 겹친다."
+    by: agent
+checklist:
+  - "theme file에 `shape.opacity: 0.82`를 두고 agent 탭과 harness GUI(`claude gui` 등)를 열어 대화 칸에서 창 뒤가 card 하나만큼만 비치는지 본다"
+  - "권한 panel(`/permissions`)과 자식 대화를 열어 뒤 대화가 보이지 않고, 닫으면 scroll 위치와 찾기 줄이 그대로인지 본다"
+  - "`/status` panel이 긴 대화 위에서 불투명하게 읽히는지 본다"

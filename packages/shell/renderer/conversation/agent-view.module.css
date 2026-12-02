@@ -1,4 +1,5 @@
-/* Agent 화면 하나. 탭 본문(또는 앱 공간의 agent 칸)의 폭과 높이를 채우고, 머리·대화·composer를 위에서 아래로 쌓는다. */
+/* Agent 화면 하나. 탭 본문(또는 앱 공간의 agent 칸)의 폭과 높이를 채우고, 머리·대화·composer를 위에서 아래로 쌓는다.
+   바탕은 칠하지 않는다. host card(content card, float, detached 창)가 한 번만 칠해야 theme의 반투명·blur·질감이 비친다. */
 .view {
   box-sizing: border-box;
   outline: none;
@@ -7,7 +8,6 @@
   flex-direction: column;
   height: 100%;
   min-height: var(--space-0);
-  background: var(--color-surface-base);
   color: var(--color-text-primary);
   font-family: var(--font-sans);
 }
@@ -67,7 +67,8 @@
   line-height: var(--type-small-line);
 }
 
-/* 대화 줄과 그 위에 하나만 여는 panel(권한·자식 대화) 층. `/status`는 여기가 아니라 composer 위에 뜬다. */
+/* 대화 줄과 그 위에 하나만 여는 panel(권한·자식 대화) 층. `/status`는 여기가 아니라 composer 위에 뜬다.
+   층은 바탕을 칠하지 않는다. 덮인 대화(찾기 줄, 대화, gutter card)는 .covered로 숨겨 반투명 card 위에서 글이 겹치지 않는다. */
 .stage {
   position: relative;
   display: flex;
@@ -84,8 +85,16 @@
   justify-content: center;
   align-items: flex-start;
   padding: var(--space-4) var(--layout-pane-padding-wide);
-  background: var(--color-surface-base);
   overflow: auto;
+}
+
+/* 층이 덮은 대화. 자리(layout)와 scroll 위치, 찾기·gutter의 상태는 그대로 두고 보이지 않게만 한다. 상자를 만들지 않는다. */
+.transcript {
+  display: contents;
+}
+
+.transcript[data-covered] {
+  visibility: hidden;
 }
 
 /* 자식 대화는 층을 가득 채우고 안에서 머리, 대화, 아래 줄을 쌓는다. */

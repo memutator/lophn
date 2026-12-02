@@ -8,7 +8,8 @@
   padding: var(--space-4);
   border: var(--border-width) solid var(--color-border-base);
   border-radius: var(--radius-lg);
-  background: var(--color-surface-base);
+  /* 대화 칸 위에 뜨는 카드다. Status·Permissions panel과 같은 불투명한 떠 있는 표면 색이다. */
+  background: rgb(from var(--floating-surface) r g b / 1);
 }
 
 .popoverCard {

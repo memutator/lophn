@@ -13,7 +13,8 @@ const CARD_WIDTH = 280;
 export function useConversationGutterCard(
   session: SlotSession | null,
   stage: RefObject<HTMLDivElement | null>,
-  visible: boolean,
+  // 층이 대화를 덮은 동안 머리 단추만 뺀다. 카드는 덮인 대화와 함께 숨어 있고 고른 것과 plugin 상태가 남는다.
+  covered: boolean,
 ) {
   const cards = useSlot("conversation.gutter_card");
   const available = session !== null && cards.length > 0;
@@ -23,7 +24,7 @@ export function useConversationGutterCard(
 
   useLayoutEffect(() => {
     const element = stage.current;
-    if (!available || !visible || element === null) return;
+    if (!available || element === null) return;
 
     const measure = () => {
       const tokens = getComputedStyle(element);
@@ -42,9 +43,9 @@ export function useConversationGutterCard(
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [available, stage, visible]);
+  }, [available, stage]);
 
-  if (!available || !visible) return { trigger: null, card: null };
+  if (!available) return { trigger: null, card: null };
 
   const active = cards.find((card) => itemKey(card) === selected);
   const label = t("conversation.button.gutter-cards");
@@ -57,7 +58,7 @@ export function useConversationGutterCard(
       />
     );
   return {
-    trigger: (
+    trigger: covered ? null : (
       <Popover
         open={open}
         onOpenChange={setOpen}

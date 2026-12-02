@@ -1661,10 +1661,12 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
     () => ({ session: slotSession, openUrl }),
     [slotSession, openUrl],
   );
+  // 권한·자식 대화 층은 대화 칸을 덮는다. status와 rewind는 덮지 않는다.
+  const covered = layer?.kind === "child" || layer?.kind === "permissions";
   const gutter = useConversationGutterCard(
     agent == null ? null : slotSession,
     stage,
-    layer === null || layer.kind === "status",
+    covered,
   );
   // 누른 단추의 판은 그 말이 대화에 오기 전에도 잠근다. 못 보냈으면 풀린다.
   const outgoingAction = draft.outgoing?.ui_action;
@@ -1927,64 +1929,73 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
         </p>
       )}
       <div className={styles.stage} ref={stage}>
-        {find.open ? (
-          <ConversationFindBar
-            query={find.query}
-            onQuery={find.setQuery}
-            current={find.current}
-            total={find.total}
-            onNext={() => find.step(1)}
-            onPrevious={() => find.step(-1)}
-            onClose={find.close}
-          />
-        ) : null}
-        <RunCodeProvider value={host.runCommand ?? null}>
-          <FillShellProvider value={fillShell}>
-            <ThreadIndexContext.Provider value={threadIndex}>
-              <SurfaceRowsProvider value={surfaceRows}>
-                <HarnessWidgetSessionProvider value={session}>
-                  <AgentThread
-                    key={key}
-                    agent={agent}
-                    entries={thread?.entries ?? NO_ENTRIES}
-                    detail={shellPrefs.chatDetail}
-                    live={thread?.live ?? null}
-                    outgoing={draft.outgoing}
-                    scroll={scroller}
-                    pendingShell={shells.filter(
-                      (item) => item.session === session,
-                    )}
-                    working={working}
-                    now={now}
-                    imageUrl={imageUrl}
-                    readOnly={readOnly}
-                    can={{
-                      rewind: caps.rewind,
-                      fork: caps.fork,
-                      retry: caps.retry,
-                    }}
-                    source={source}
-                    providerKey={providerKey}
-                    initialScroll={draft.scroll}
-                    renderAll={find.open}
-                    rewindOpen={layer?.kind === "rewind" ? layer.message : null}
-                    {...threadHandlers}
-                    onStopShell={
-                      caps.shell && !caps.sessions
-                        ? threadHandlers.onStopShell
-                        : undefined
-                    }
-                    onOpenFile={host.openFile}
-                    onOpenSession={host.openSession}
-                    memberOpened={memberOpened}
-                    artifacts={host.artifacts}
-                  />
-                </HarnessWidgetSessionProvider>
-              </SurfaceRowsProvider>
-            </ThreadIndexContext.Provider>
-          </FillShellProvider>
-        </RunCodeProvider>
-        {gutter.card}
+        {/* 층이 대화를 덮으면 숨기고 inert로 focus·누름을 막는다. unmount하지 않아 scroll·찾기·펼친 것이 그대로다. */}
+        <div
+          className={styles.transcript}
+          data-covered={covered || undefined}
+          inert={covered}
+        >
+          {find.open ? (
+            <ConversationFindBar
+              query={find.query}
+              onQuery={find.setQuery}
+              current={find.current}
+              total={find.total}
+              onNext={() => find.step(1)}
+              onPrevious={() => find.step(-1)}
+              onClose={find.close}
+            />
+          ) : null}
+          <RunCodeProvider value={host.runCommand ?? null}>
+            <FillShellProvider value={fillShell}>
+              <ThreadIndexContext.Provider value={threadIndex}>
+                <SurfaceRowsProvider value={surfaceRows}>
+                  <HarnessWidgetSessionProvider value={session}>
+                    <AgentThread
+                      key={key}
+                      agent={agent}
+                      entries={thread?.entries ?? NO_ENTRIES}
+                      detail={shellPrefs.chatDetail}
+                      live={thread?.live ?? null}
+                      outgoing={draft.outgoing}
+                      scroll={scroller}
+                      pendingShell={shells.filter(
+                        (item) => item.session === session,
+                      )}
+                      working={working}
+                      now={now}
+                      imageUrl={imageUrl}
+                      readOnly={readOnly}
+                      can={{
+                        rewind: caps.rewind,
+                        fork: caps.fork,
+                        retry: caps.retry,
+                      }}
+                      source={source}
+                      providerKey={providerKey}
+                      initialScroll={draft.scroll}
+                      renderAll={find.open}
+                      rewindOpen={
+                        layer?.kind === "rewind" ? layer.message : null
+                      }
+                      {...threadHandlers}
+                      onStopShell={
+                        caps.shell && !caps.sessions
+                          ? threadHandlers.onStopShell
+                          : undefined
+                      }
+                      onOpenFile={host.openFile}
+                      onOpenSession={host.openSession}
+                      memberOpened={memberOpened}
+                      artifacts={host.artifacts}
+                    />
+                  </HarnessWidgetSessionProvider>
+                </SurfaceRowsProvider>
+              </ThreadIndexContext.Provider>
+            </FillShellProvider>
+          </RunCodeProvider>
+          {gutter.card}
+        </div>
         {layer === null ||
         layer.kind === "status" ||
         layer.kind === "rewind" ? null : (

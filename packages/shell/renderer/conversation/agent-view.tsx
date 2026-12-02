@@ -99,6 +99,7 @@ import { useSessionWaits } from "./dock/waiting-card.tsx";
 import type { DraftStore } from "./drafts.ts";
 import { ConversationFindBar } from "./find/conversation-find.tsx";
 import { useConversationFind } from "./find/use-conversation-find.ts";
+import { useConversationGutterCard } from "./gutter-card.tsx";
 import { AgentHeader } from "./header/agent-header.tsx";
 import { forkAndOpen } from "./header/fork.ts";
 import {
@@ -119,13 +120,12 @@ import { cancelledAnswersOf } from "./question-card/ask-model.ts";
 import { QuestionCard } from "./question-card/question-card.tsx";
 import { RewindPanel } from "./session-rewind/rewind-panel.tsx";
 import {
+  type SideChatHost,
   sideChatCommands,
   sideChatKind,
-  type SideChatHost,
 } from "./side-chat.ts";
 import type { SlashEntryView } from "./slash-menu/types.ts";
 import { slashScreenOf } from "./slash-rule.ts";
-import { useConversationGutterCard } from "./gutter-card.tsx";
 import { ConversationSlotsProvider, slotSessionOf } from "./slot-session.ts";
 import { StatusFooter } from "./status-view/status-footer.tsx";
 import type { StatusData } from "./status-view/status-summary.ts";
@@ -188,6 +188,8 @@ interface AgentViewProps {
   now?: () => number;
   /** 지금 보는 session의 제목. 새 session이거나 제목이 없으면 null이다. 탭 제목이 따라간다. */
   onSessionTitle?: (title: string | null) => void;
+  /** 탭과 사이드바가 쓰는 coding session 제목. */
+  codingTitle?: { id: string | null; title: string };
   /** composer 자리 chip의 기계(꼬리표와 기계 고르기). 기계를 알 수 없는 창은 주지 않는다. */
   machine?: ComposerMachine;
   /** header 오른쪽 끝(Compact 우측)에 놓을 조각. */
@@ -656,13 +658,18 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
           usage: meta.usage,
         }
       : null;
+  const codingTitle = props.codingTitle;
+  const displayTitle =
+    codingTitle !== undefined && codingTitle.id === (meta?.cli_session ?? null)
+      ? codingTitle.title
+      : (meta?.title ?? null);
   const statusHarness: StatusData["harness"] =
     layer?.kind !== "status" || harness === null || meta == null
       ? undefined
       : {
           id: harness,
           directory: props.workingDirectory || null,
-          title: meta.title,
+          title: displayTitle,
           mode:
             meta.modes.find((choice) => choice.id === meta.mode)?.label ??
             meta.mode,
@@ -1873,7 +1880,7 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
           </>
         }
         capabilities={caps}
-        title={meta?.title ?? null}
+        title={displayTitle}
         child={childId === null ? null : { info: childInfo, now }}
         nav={
           childId === null && forwardStack.length === 0
@@ -1891,7 +1898,7 @@ function Screen(props: AgentViewProps & ViewSeed & { data: ViewData }) {
                 current:
                   meta?.cli_session == null
                     ? null
-                    : { id: meta.cli_session, title: meta.title },
+                    : { id: meta.cli_session, title: displayTitle },
                 open: menuOpen,
                 onOpenChange: (next) => {
                   setMenuOpen(next);

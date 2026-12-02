@@ -1,3 +1,5 @@
+import { harnessIdSchema } from "../../../protocol/coding-agent/harness-id.ts";
+import type { CodingSession } from "../../../protocol/coding-agent/relay.ts";
 // 터미널 탭이 그리는 상태의 순수 규칙. core 답을 화면 상태로 옮기고, 종료·거절을
 // 서로 다른 문구로 나눈다. 성공이나 exit code를 추측하지 않는다.
 import type {
@@ -5,7 +7,6 @@ import type {
   TerminalOutput,
   TerminalRuntime,
 } from "../../../protocol/coding-agent/terminals.ts";
-import { harnessIdSchema } from "../../../protocol/coding-agent/harness-id.ts";
 import type { TabItem } from "../workspace/model.ts";
 
 /** 시작하지 않고 멈춘 이유. 다른 폴더로 대신 시작하지 않는다. */
@@ -189,21 +190,12 @@ export interface RememberedName {
   readonly session: string | null;
 }
 
-/**
- * 터미널 탭에 보일 이름과 탭이 기억할 session 이름. 탭 줄, sidebar, 그려지지 않은 탭 모두 이 규칙 하나를 쓴다.
- *
- * 순서는 사람이 붙인 이름 > GUI view의 ACP session 제목 > harness가 hook으로 알린 session 이름 > agent TUI가 낸 터미널
- * 제목 > 기억한 이름 > 제품 이름뿐인 터미널 제목 > 자동 이름이다.
- *
- * 이름의 출처는 그때그때 사라진다: GUI 제목은 그 탭을 그린 동안만 있고, 터미널 제목은 TUI가 foreground일 때만 믿을 수 있고
- * (아니면 shell prompt의 것이다), 새로 뜬 TUI는 topic을 다시 내기 전까지 제품 이름("Claude Code")을 낸다. 그때마다 자동
- * 이름으로 떨어지지 않게, 한 번 얻은 이름을 같은 session인 동안 기억한다. hook이 다른 session id를 알리면(`/clear`, 새
- * session) 옛 이름은 버린다. agent가 없으면(일반 shell) 터미널 제목을 쓰지 않는다: prompt가 계속 바꾼다.
- */
+/** 터미널 탭 이름과 기억할 이름. 열린 coding session은 사이드바와 같은 core 제목을 쓴다. */
 export function terminalName(input: {
   person: string | null;
-  /** GUI view가 알린 ACP session 제목. GUI를 그리는 동안만 있다. */
-  guiTitle: string | null;
+  coding?:
+    | Pick<CodingSession, "title" | "label" | "session" | "harness_session">
+    | undefined;
   /** 터미널 안의 coding agent. 없으면 null. */
   agent: {
     readonly session: string | null;
@@ -213,30 +205,38 @@ export function terminalName(input: {
     readonly title?: string | null;
     /** agent TUI가 foreground일 때의 터미널 제목. 아니면 null. */
     readonly screenTitle: string | null;
-    /** 제품 이름. 터미널·GUI 제목이 이것뿐이면 session 이름이 아니다. */
+    /** 터미널 제목이 제품 이름뿐이면 session 이름으로 기억하지 않는다. */
     readonly label: string;
-    /** 지금 GUI view를 그리는 중이다. 이름이 아직 없으면 TUI처럼 제품 이름으로 보인다. */
-    readonly gui?: boolean;
   } | null;
   remembered: RememberedName | null;
   auto: string;
 }): { title: string; remembered: RememberedName | null } {
-  const { person, agent, remembered, auto } = input;
+  const { person, coding, agent, remembered, auto } = input;
   const some = (text: string | null | undefined) =>
     text !== null && text !== undefined && text.length > 0 ? text : null;
-  const guiTitle = some(input.guiTitle);
-  if (agent === null) {
-    return { title: person ?? guiTitle ?? auto, remembered };
-  }
+  const session = coding?.harness_session ?? agent?.session ?? null;
   const same =
     remembered !== null &&
     (remembered.session === null ||
-      agent.session === null ||
-      remembered.session === agent.session);
+      session === null ||
+      remembered.session === session);
+  if (coding !== undefined) {
+    return {
+      title:
+        (coding.session === null ? person : null) ??
+        coding.title ??
+        coding.label,
+      remembered:
+        coding.title === null
+          ? same
+            ? remembered
+            : null
+          : { title: coding.title, session },
+    };
+  }
+  if (agent === null) return { title: person ?? auto, remembered };
   const screen = some(agent.screenTitle);
-  const realGui = guiTitle !== agent.label ? guiTitle : null;
   const real =
-    realGui ??
     some(agent.name) ??
     (screen !== agent.label ? screen : null) ??
     some(agent.title);
@@ -248,14 +248,7 @@ export function terminalName(input: {
         ? { title: kept, session: agent.session ?? remembered!.session }
         : null;
   return {
-    title:
-      person ??
-      real ??
-      kept ??
-      screen ??
-      guiTitle ??
-      (agent.gui === true ? agent.label : null) ??
-      auto,
+    title: person ?? real ?? kept ?? screen ?? auto,
     remembered:
       next !== null &&
       remembered !== null &&

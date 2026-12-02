@@ -27,11 +27,10 @@ import {
   terminalName,
 } from "../../terminal/model.ts";
 import {
-  isGuiAgent,
   type TerminalHarnessAccount,
   type TerminalResume,
 } from "../../terminal/store.ts";
-import { GuiSwitch, guiTitleOf } from "../../terminal/terminal-gui.tsx";
+import { GuiSwitch } from "../../terminal/terminal-gui.tsx";
 import { TerminalTab } from "../../terminal/terminal-tab.tsx";
 import { takeBack } from "../hand.ts";
 import type { TabItem } from "../model.ts";
@@ -128,12 +127,11 @@ export function openTerminal(
     worktree?: string;
     /** 새 coding agent 탭이 쓸 Claude Code·Codex 계정. 없으면 그 harness에서 지금 쓰는 계정이다. */
     harnessAccount?: TerminalHarnessAccount;
-    /** 저장한 session을 다시 열 때 미리 채워 두는 이름(사람이 고정한 이름이나 기억한 session 제목). */
+    /** 저장한 session을 다시 열 때 core의 제목이 올 때까지 표시할 제목. */
     seed?: {
       readonly harness: string;
       readonly session: string;
-      readonly name?: string;
-      readonly title?: string;
+      readonly title: string;
     };
   } = {},
 ): string | null {
@@ -143,8 +141,7 @@ export function openTerminal(
     options.open?.key ??
     `terminal-${Date.now().toString(36)}-${++terminalCount}`;
   const auto = host.projectTitle ?? t("project-workspace.label.kind-terminal");
-  const title =
-    options.title ?? options.seed?.name ?? options.seed?.title ?? auto;
+  const title = options.title ?? options.seed?.title ?? auto;
   // resume은 CLI가 cwd별로 session을 찾으므로 Explorer root가 아니라 주어진 폴더(없으면 첫 폴더)에서 연다.
   const cwd =
     options.cwd ??
@@ -192,15 +189,8 @@ export function openTerminal(
         ? {}
         : {
             harness: options.seed.harness,
-            ...(options.seed.name === undefined
-              ? {}
-              : { name: options.seed.name }),
-            ...(options.seed.title === undefined
-              ? {}
-              : {
-                  agentTitle: options.seed.title,
-                  agentSession: options.seed.session,
-                }),
+            agentTitle: options.seed.title,
+            agentSession: options.seed.session,
           }),
     },
     ...(options.machine === undefined ? {} : { machine: options.machine }),
@@ -297,7 +287,7 @@ function rememberedOf(tab: TabItem): RememberedName | null {
     : null;
 }
 
-// 탭 하나의 이름 계산. 입력은 탭 field(사람 이름, GUI 제목, 기억한 이름)와 창의 terminal store(core가 알린 agent·coding session)뿐이라
+// 탭 하나의 이름 계산. 입력은 탭 field(사람 이름, 기억한 이름)와 창의 terminal store(core가 알린 agent·coding session)뿐이라
 // 탭을 그리지 않아도, 다른 workspace의 저장된 탭이어도 같은 답이 나온다. 규칙은 `terminalName`이다.
 function namingOf(
   tab: TabItem,
@@ -311,7 +301,7 @@ function namingOf(
   const harness = agent?.harness ?? coding?.harness ?? null;
   return terminalName({
     person,
-    guiTitle: store === undefined ? null : guiTitleOf(tab, store),
+    coding,
     agent:
       harness === null
         ? null
@@ -323,7 +313,6 @@ function namingOf(
             screenTitle:
               agent?.foreground === true ? (agent.screen_title ?? null) : null,
             label: coding?.agent_name ?? harnessLabel(list, harness),
-            gui: isGuiAgent(agent) || coding?.view === "gui",
           },
     remembered: rememberedOf(tab),
     auto: autoOf(tab),
@@ -387,7 +376,7 @@ export function terminalNamed(
   return {
     ...tab,
     fields: person === null ? rest : { ...rest, name: person },
-    title: namingOf(tab, deps, person).title,
+    title: person ?? namingOf(tab, deps, person).title,
   };
 }
 

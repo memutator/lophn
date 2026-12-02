@@ -30,6 +30,7 @@ import { createMemoryAgentSessions } from "../agent-sessions/testing.ts";
 import { testHarnessRegistry } from "../harness-registry/testing.ts";
 import type { Terminals } from "../terminals/ports.ts";
 import { createAcp } from "./acp.ts";
+import { codexTitlesFromIndex, type ReadCodexTitles } from "./codex-title.ts";
 import { createCodingSessions } from "./coding-sessions.ts";
 import {
   attachBatched,
@@ -1314,15 +1315,29 @@ test("AcpSessionHandle.commit folds updates silently and fires snapshot once, dr
   assert.deepEqual(changedRefs, ["trm_commit", "trm_commit"]);
 });
 
-test("unified terminal-agent state: agy --gui registers with source: gui without hooks and preserves titles", async () => {
+test("unified terminal-agent state uses native Codex and ACP titles without waiting for a turn", async () => {
   const root = await mkdtemp(join(tmpdir(), "lophn-unified-agent-"));
   const prj = "prj_01BBBBBBBBBBBBBBBBBBBBBBBB";
   const terminalRef = "trm_01BBBBBBBBBBBBBBBBBBBBBBBB";
   try {
     const sessions = createMemoryAgentSessions(() => 2000);
+    const codexId = "codex-saved";
+    let index = [
+      JSON.stringify({ id: codexId, thread_name: "Earlier name" }),
+      JSON.stringify({
+        id: codexId,
+        thread_name: "Agent profile and runtimes",
+      }),
+      '{"id":',
+    ].join("\n");
+    const readCodexTitles: ReadCodexTitles = async (account, ids) => {
+      assert.equal(account, "hac_test");
+      return codexTitlesFromIndex(index, ids);
+    };
     const store = createSavedSessions({
       sessions,
       resumable: () => true,
+      readCodexTitles,
     });
     let rt: TerminalRuntime = {
       terminal_ref: terminalRef,
@@ -1334,6 +1349,7 @@ test("unified terminal-agent state: agy --gui registers with source: gui without
     } as TerminalRuntime;
     const events: { type: string; payload?: unknown }[] = [];
     let foreground: Parameters<Terminals["onForeground"]>[0] = () => {};
+    let output: Parameters<Terminals["onOutput"]>[0] = () => {};
     const terminals: Terminals = {
       open: async () => ({ ok: true, value: rt }),
       close: async () => ({ ok: true, value: rt }),
@@ -1357,7 +1373,10 @@ test("unified terminal-agent state: agy --gui registers with source: gui without
         }
       },
       onRuntime: () => () => {},
-      onOutput: () => () => {},
+      onOutput(listener) {
+        output = listener;
+        return () => {};
+      },
       onForeground(listener) {
         foreground = listener;
         return () => {};
@@ -1380,6 +1399,8 @@ test("unified terminal-agent state: agy --gui registers with source: gui without
       redact: (value) => value,
       sessions,
       store,
+      readCodexTitles,
+      terminalAccount: () => "hac_test",
       images: NO_IMAGES,
       ids: { request: () => "req_1" },
       hookEnv: () => ({}),
@@ -1387,6 +1408,57 @@ test("unified terminal-agent state: agy --gui registers with source: gui without
       beat: () => {},
       log: () => {},
     });
+
+    const codexSaved = await sessions.adopt({
+      harness: "codex",
+      harness_id: codexId,
+      project: prj,
+      worktree_id: null,
+      account: "hac_test",
+      cwd: "/work",
+      folder_ref: rt.folder_ref,
+      title: "The full first prompt about agent profiles",
+    });
+    assert.ok(codexSaved.ok);
+    const recent = (await agents.savedSessions(prj)).sessions[0];
+    assert.equal(recent?.name, "Agent profile and runtimes");
+    assert.equal(recent?.title, "The full first prompt about agent profiles");
+    foreground({
+      terminal_ref: terminalRef,
+      generation: 1,
+      argv: ["codex", "resume", codexId],
+    });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.equal(agents.coding.list(prj)[0]?.title, recent.name);
+
+    index = `${JSON.stringify({ id: codexId, thread_name: "Renamed thread" })}\n`;
+    output([
+      {
+        terminal_ref: terminalRef,
+        generation: 1,
+        seq: 1,
+        chunk: "\x1b]2;Renamed thread | lophn\x07",
+      },
+    ]);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    assert.equal(agents.coding.list(prj)[0]?.title, "Renamed thread");
+    assert.equal(
+      (await agents.savedSessions(prj)).sessions[0]?.name,
+      "Renamed thread",
+    );
+    foreground({ terminal_ref: terminalRef, generation: 1, argv: null });
+
+    const pinned = await agents.renameSaved({
+      project: prj,
+      harness: "codex",
+      external_session: codexId,
+      name: "My saved name",
+    });
+    assert.ok(pinned.ok);
+    assert.equal(
+      (await agents.savedSessions(prj)).sessions[0]?.name,
+      "My saved name",
+    );
 
     const saved = await sessions.adopt({
       harness: runtimeOfHarness("antigravity"),
@@ -1476,7 +1548,7 @@ test("unified terminal-agent state: agy --gui registers with source: gui without
 
     // Wait for store note and confirm saved session + StateChanged notification.
     await new Promise((resolve) => setTimeout(resolve, 20));
-    assert.equal((await store.list(prj)).length, 2);
+    assert.equal((await store.list(prj)).length, 3);
     assert.ok(
       events.some(
         (e) =>

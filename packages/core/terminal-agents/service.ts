@@ -40,6 +40,7 @@ import {
   type SavedAgentTitle,
 } from "./agent-state.ts";
 import { createBackgroundMembers } from "./background.ts";
+import type { ReadCodexTitles } from "./codex-title.ts";
 import { createCodingSessions } from "./coding-sessions.ts";
 import { createTabGui, type TabGuiDeps } from "./gui.ts";
 import { createTerminalHolds } from "./hold.ts";
@@ -125,6 +126,7 @@ export type TerminalAgentsDeps = {
   beat(sessions: readonly string[]): void;
   /** Antigravity conversation summary DB에서 AI 제목을 읽는다. 없거나 비어 있으면 null. */
   readAntigravityTitle?(conversationId: string): string | null;
+  readCodexTitles?: ReadCodexTitles;
   /** Antigravity conversation summary DB에서 해당 conversation이 subagent인지 확인한다. */
   isAntigravitySubagent?(conversationId: string): boolean;
   /** Antigravity conversation summary DB에서 주어진 id 중 subagent인 id 집합을 읽는다. */
@@ -357,10 +359,19 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
       if (found?.pinned) {
         return { title: found.title, name: found.name, pinned: true };
       }
-      const externalName =
-        info.harness === "antigravity"
-          ? (deps.readAntigravityTitle?.(info.session) ?? null)
-          : null;
+      let externalName: string | null = null;
+      if (info.harness === "antigravity") {
+        externalName = deps.readAntigravityTitle?.(info.session) ?? null;
+      } else if (
+        info.harness === "codex" &&
+        deps.readCodexTitles !== undefined
+      ) {
+        const names = await deps.readCodexTitles(
+          deps.terminalAccount?.(info.terminal_ref) ?? null,
+          new Set([info.session]),
+        );
+        externalName = names.get(info.session) ?? null;
+      }
       if (found === undefined && externalName === null) return null;
       const name = externalName ?? found?.name ?? null;
       return {
@@ -782,7 +793,7 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
     async savedSessions(
       projectRef: string,
     ): Promise<{ sessions: TerminalAgentSession[] }> {
-      const sessions = await deps.store.list(projectRef);
+      const sessions = await deps.store.list(projectRef, true);
       if (deps.readAntigravitySubagentIds === undefined) {
         return { sessions };
       }

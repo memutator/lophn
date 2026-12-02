@@ -110,6 +110,10 @@ import {
 } from "../../../storage/ledger/mod.ts";
 import type { DataStep } from "../../../storage/migration/mod.ts";
 import {
+  codexTitlesFromIndex,
+  type ReadCodexTitles,
+} from "../../../terminal-agents/codex-title.ts";
+import {
   type CliRun,
   type CodingOpen,
   childCliRunner,
@@ -396,6 +400,20 @@ export const terminalAgentsWiring: WiringFactory = () => {
         "antigravity-cli",
         "conversation_summaries.db",
       );
+      const readCodexTitles: ReadCodexTitles = async (account, ids) => {
+        const accounts = ctx.peek.harnessAccounts;
+        const accountHome = accounts?.envOf("codex", account)["CODEX_HOME"];
+        if (account !== null && accountHome === undefined) return new Map();
+        const home =
+          accountHome ??
+          (await ctx.personEnv.env())["CODEX_HOME"] ??
+          join(homedir(), ".codex");
+        const index = await readFile(
+          join(home, "session_index.jsonl"),
+          "utf8",
+        ).catch(() => "");
+        return codexTitlesFromIndex(index, ids);
+      };
       // 터미널이 알아보고 hook을 놓고 신호를 읽는 harness의 목록이다(내장과 켜진 plugin의 것). plugin wiring이 뒤에 서므로 처음 쓸 때 읽는다.
       const registry = createHarnessRegistry({
         builtinGui: HARNESS_GUI_ADAPTERS,
@@ -421,6 +439,7 @@ export const terminalAgentsWiring: WiringFactory = () => {
           sessions: agentSessionsOf(ctx),
           resumable: (harness) =>
             registry.entry(harness)?.terminal.session.resume != null,
+          readCodexTitles,
         }),
         // GUI 탭이 사람이 붙인 그림을 쓰는 임시 폴더. 터미널을 닫아도 OS가 임시 폴더를 비운다.
         images: {
@@ -496,6 +515,7 @@ export const terminalAgentsWiring: WiringFactory = () => {
         hookEnv: (ref) => ingress?.envOf(ref) ?? {},
         identified: (harness, ref) => installer.ensureOnce(harness, ref),
         beat: (sessions) => ctx.harnessHold.heartbeat(sessions as Id<"ses">[]),
+        readCodexTitles,
         readAntigravityTitle: (conversationId) =>
           readAntigravityTitle(antigravitySummaryDb, conversationId),
         isAntigravitySubagent: (conversationId) =>

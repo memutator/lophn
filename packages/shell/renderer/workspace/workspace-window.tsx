@@ -5132,11 +5132,6 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
                           : { machine: item.machine }),
                       });
                     } else if (item.saved !== null) {
-                      const seededTitle =
-                        item.saved.name === undefined &&
-                        item.title !== item.label
-                          ? item.title
-                          : undefined;
                       openTerminalTab(host, {
                         folderRef: item.saved.folderRef,
                         ...(item.saved.resumable
@@ -5145,21 +5140,15 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
                                 harness: item.harness,
                                 external_session: item.saved.externalSession,
                               },
-                              ...(item.saved.name !== undefined ||
-                              seededTitle !== undefined
-                                ? {
+                              ...(item.title === item.label
+                                ? {}
+                                : {
                                     seed: {
                                       harness: item.harness,
                                       session: item.saved.externalSession,
-                                      ...(item.saved.name === undefined
-                                        ? {}
-                                        : { name: item.saved.name }),
-                                      ...(seededTitle === undefined
-                                        ? {}
-                                        : { title: seededTitle }),
+                                      title: item.title,
                                     },
-                                  }
-                                : {}),
+                                  }),
                             }
                           : {}),
                       });

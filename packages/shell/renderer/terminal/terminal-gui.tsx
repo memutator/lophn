@@ -118,14 +118,6 @@ function terminalGuiOf(
   return coding?.view === "gui" && coding.handoff !== null ? coding : null;
 }
 
-/** GUI view가 알린 ACP session 제목. GUI를 그리는 동안만 있다(저장본에 남은 옛 값은 무시한다). */
-export function guiTitleOf(tab: TabItem, store: TerminalStore): string | null {
-  const title = tab.fields?.guiTitle;
-  return terminalGuiOf(store, tab.key) !== null && typeof title === "string"
-    ? title
-    : null;
-}
-
 // ---- 갱신 feed ----
 
 // core의 snapshot으로 시작해 이어지는 갱신을 접는다. 대화 화면은 이 feed의 event client만 보므로 이 feed가 화면의 두 길에
@@ -137,8 +129,6 @@ interface GuiFeed {
   state(): AcpState;
   /** snapshot이 있으면 상태를 갈아 끼우고, 갱신은 모두 접은 뒤 한 번에 알린다. */
   apply(batch: { snapshot?: AcpState; updates: readonly AcpUpdate[] }): void;
-  /** 갱신을 접은 뒤마다 부른다. */
-  watch(listener: () => void): () => void;
   /** snapshot으로 상태가 통째로 바뀌었다. 화면이 다시 읽는다. */
   changed(listener: () => void): () => void;
 }
@@ -156,15 +146,10 @@ const NO_CORE: CoreSource = {
 function createGuiFeed(terminal: string, now: () => number): GuiFeed {
   let state = EMPTY_ACP_STATE;
   const listeners = new Set<(message: EventMessage) => void>();
-  const watchers = new Set<() => void>();
   const resets = new Set<() => void>();
   return {
     terminal,
     state: () => state,
-    watch(listener) {
-      watchers.add(listener);
-      return () => void watchers.delete(listener);
-    },
     changed(listener) {
       resets.add(listener);
       return () => void resets.delete(listener);
@@ -172,7 +157,6 @@ function createGuiFeed(terminal: string, now: () => number): GuiFeed {
     apply({ snapshot, updates }) {
       if (snapshot !== undefined) state = snapshot;
       for (const update of updates) state = reduceAcp(state, update);
-      for (const watcher of [...watchers]) watcher();
       if (snapshot !== undefined) {
         // snapshot 적용 뒤 reset이 화면의 readAcp를 부르며, feed.state()에 updates가 이미 접혀 있어 중복 방출하지 않는다.
         for (const reset of [...resets]) reset();
@@ -567,7 +551,6 @@ export function TerminalGui({
   coding,
   drafts,
   host,
-  onTitle,
   focusKey = null,
   now = Date.now,
 }: {
@@ -575,8 +558,6 @@ export function TerminalGui({
   coding: CodingSession & { harness: GuiHarness };
   drafts?: DraftStore;
   host?: Partial<AgentViewHost>;
-  /** CLI session 제목이 생기거나 바뀌었다(`/rename`, resume). 탭 이름이 따라간다. */
-  onTitle?: (title: string) => void;
   /** 이 탭을 보고 있으면 그 탭 key. 대화 화면이 그려지면 입력칸으로 focus를 옮긴다. */
   focusKey?: string | null;
   now?: () => number;
@@ -587,17 +568,6 @@ export function TerminalGui({
   const harness = coding.harness;
   const sideChat = coding.side_chat;
   const feed = useMemo(() => createGuiFeed(terminal, now), [terminal, now]);
-  useEffect(() => {
-    if (onTitle === undefined) return;
-    let last: string | null = null;
-    return feed.watch(() => {
-      // 제목이 아직 없는 새 session은 기본 harness 이름을 guiTitle로 쓰지 않는다(기억한 agentTitle을 덮지 않게).
-      const title = feed.state().session?.title?.trim() ?? "";
-      if (title === last) return;
-      last = title;
-      onTitle(title);
-    });
-  }, [feed, onTitle]);
   const own = useMemo(() => new DraftStore(), []);
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -785,6 +755,10 @@ export function TerminalGui({
                 workingDirectory={cwd}
                 drafts={drafts ?? own}
                 session={feed.terminal}
+                codingTitle={{
+                  id: coding.harness_session,
+                  title: coding.title ?? coding.label,
+                }}
                 onSessionChange={NOWHERE}
                 host={{
                   openPermissions: NOWHERE,
@@ -886,17 +860,6 @@ export function GuiSwitch({
       : null,
     active,
   );
-  // GUI 동안에는 TUI가 제목을 알리지 않으므로 CLI session 제목을 탭 field에 두고, 이름 규칙이 사람 이름 다음으로 쓴다.
-  const onTitle = useCallback(
-    (title: string) =>
-      host.patchTab(tab.key, (current) => {
-        const { guiTitle: _old, ...rest } = current.fields ?? {};
-        return {
-          fields: title.length > 0 ? { ...rest, guiTitle: title } : rest,
-        };
-      }),
-    [host, tab.key],
-  );
   if (gui === null || deps.core === null) return children;
   const agentView = host.agentView;
   return (
@@ -904,7 +867,6 @@ export function GuiSwitch({
       key={gui.terminal}
       core={deps.core}
       coding={gui as CodingSession & { harness: GuiHarness }}
-      onTitle={onTitle}
       focusKey={active ? tab.key : null}
       {...(agentView === null ? {} : { drafts: agentView.drafts })}
       host={{

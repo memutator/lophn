@@ -2229,7 +2229,7 @@ flows:
       - "list는 core가 가진 터미널 가운데 coding agent가 도는 것(tracker가 runtime에 실은 agent나 GUI handle)마다 한 줄이다(project로 거를 수 있다). 한 줄은 `{terminal, session(탭이 쥔 기록 ses_, harness가 session id를 알리기 전이면 null), harness, harness_session, ...}`이다. GUI view의 줄은 handle의 제목·CLI session·turn 단계를 쓴다. 목록은 shell 연결과 상관없고 shell은 /host-link가 열려 있으면 attached다"
       - "switch는 GUI handle이 있으면 null이고, 없으면 foreground TUI와 handoff가 필요하다(not_running). 도는 턴이 있는데 CLI session id가 없으면 no_session이다"
       - "switch_plan은 TUI면 to gui(도는 turn은 목록의 running), GUI면 to tui(handle의 도는 turn, 도는 task 수, 줄 선 메시지 수)다"
-      - "cli_sessions는 그 터미널의 GUI run이 이 폴더에서 가진 지난 CLI session(최근 순), rewind_preview는 그 사람 메시지로 rewind하면 되돌아갈 file이다. handle이나 run이 없으면 빈 목록과 null이다"
+      - "cli_sessions는 그 터미널의 GUI run이 이 폴더에서 가진 지난 CLI session(최근 순, 사람이 lophn에서 고정한 제목이 있으면 그 이름), rewind_preview는 그 사람 메시지로 rewind하면 되돌아갈 file이다. handle이나 run이 없으면 빈 목록과 null이다"
     outcomes:
       - id: ok
         observe: [response]

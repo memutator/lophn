@@ -5,12 +5,17 @@ import {
 import type { TerminalAgentSession } from "../../protocol/coding-agent/terminals.ts";
 import type { AgentSessions, SessionCard } from "../agent-sessions/mod.ts";
 
+import type { ReadCodexTitles } from "./codex-title.ts";
+
 // Recent(사이드바의 저장한 coding agent session)는 session 기록의 카드다(`agent-sessions` module이 주인). 이 어댑터는 service가 쓰던
 // 모양(harness id `claude`와 hook이 알린 session id)을 기록 port에 옮긴다. 기록을 들이는 것은 `tab-records.ts`다.
 
 export interface SavedSessions {
   /** 그 project의 Recent. 새것부터다. 읽지 못하면 비어 있다. */
-  list(project: string): Promise<TerminalAgentSession[]>;
+  list(
+    project: string,
+    nativeTitles?: boolean,
+  ): Promise<TerminalAgentSession[]>;
   /** 저장한 session을 시작한 계정(null은 기본 로그인). 기록이 없으면 undefined다. */
   accountOf(input: {
     project: string;
@@ -33,6 +38,7 @@ export function createSavedSessions(options: {
   sessions: AgentSessions;
   /** harness에 resume 규칙이 있는지. */
   resumable(harness: string): boolean;
+  readCodexTitles?: ReadCodexTitles;
 }): SavedSessions {
   const { sessions } = options;
   const view = (card: SessionCard): TerminalAgentSession => {
@@ -51,9 +57,40 @@ export function createSavedSessions(options: {
       resumable: options.resumable(harness),
     };
   };
-  const list = async (project: string) => {
+  const list = async (project: string, nativeTitles = false) => {
     const recent = sessions.recent(project);
-    return recent.ok ? recent.value.map(view) : [];
+    if (!recent.ok) return [];
+    const readTitles = options.readCodexTitles;
+    if (!nativeTitles || readTitles === undefined) {
+      return recent.value.map(view);
+    }
+    const accounts = new Map<string | null, Set<string>>();
+    for (const card of recent.value) {
+      if (card.pinned || card.harness_id === null || card.harness !== "codex") {
+        continue;
+      }
+      let ids = accounts.get(card.account);
+      if (ids === undefined) {
+        ids = new Set();
+        accounts.set(card.account, ids);
+      }
+      ids.add(card.harness_id);
+    }
+    const names = new Map(
+      await Promise.all(
+        [...accounts].map(
+          async ([account, ids]) =>
+            [account, await readTitles(account, ids)] as const,
+        ),
+      ),
+    );
+    return recent.value.map((card) => {
+      const row = view(card);
+      const name = names.get(card.account)?.get(row.external_session);
+      return !card.pinned && row.harness === "codex" && name !== undefined
+        ? { ...row, name }
+        : row;
+    });
   };
   return {
     list,
@@ -73,7 +110,7 @@ export function createSavedSessions(options: {
         const done = await sessions.rename(found.value, input.name);
         if (!done.ok) throw new Error(done.error.message);
       }
-      return await list(input.project);
+      return await list(input.project, true);
     },
   };
 }

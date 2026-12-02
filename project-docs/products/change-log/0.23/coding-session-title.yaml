@@ -1,0 +1,13 @@
+id: coding-session-title
+version: 0.23.281
+title: 사이드바와 탭에서 같은 coding session 이름을 쓴다
+modules: [packages/core/terminal-agents, packages/shell/renderer]
+change: |
+  열린 coding session의 탭, Current, GUI 머리는 core 목록의 세션 제목을 사용한다.
+  Codex는 계정의 session index에 기록된 thread name을 첫 프롬프트보다 우선해 Current와 Recent에 표시한다.
+  lophn에서 고정한 이름은 resume 목록에도 적용한다.
+why: |
+  탭은 OSC 제목을 읽어서 Codex가 덧붙인 프로젝트명까지 표시했고, 사이드바는 ledger의 첫 프롬프트를 표시했다.
+  Recent에서 가져온 이름이 탭에 수동 이름처럼 남으면 이후 세션 이름이 바뀌어도 탭 제목이 갱신되지 않았다.
+checklist:
+  - "제목이 있는 Codex TUI 대화를 resume해서 Current와 탭의 이름이 같은지 본다. 닫은 뒤 Recent도 같은 이름을 보이는지 본다."

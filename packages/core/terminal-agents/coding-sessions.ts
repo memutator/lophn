@@ -18,6 +18,7 @@ import {
   withoutToolBodies,
 } from "../../protocol/acp/mod.ts";
 import type { AcpQueued } from "../../protocol/acp/state.ts";
+import { runtimeOfHarness } from "../../protocol/coding-agent/harness-adapter.ts";
 import type {
   CodingSession,
   SwitchStops,
@@ -61,7 +62,7 @@ export type CodingSessionsDeps = {
   terminals: { list(): readonly TerminalRuntime[] };
   // 탭이 쥔 대화의 기록(`ses_`). 아직 없으면 null이다.
   recordOf(terminalRef: string): string | null;
-  sessions: Pick<AgentSessions, "openCards">;
+  sessions: Pick<AgentSessions, "openCards" | "recent">;
   activityOf?(session: string): SessionActivity | null;
   gui: TabGui;
   after(ms: number, run: () => void): () => void;
@@ -485,15 +486,28 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
       if (report === undefined) return gone();
       const sessions = await gui.sessions(terminal);
       const open = openSessionIds(report.harness);
+      const saved = deps.sessions.recent(report.project);
+      const cards = new Map(
+        (saved.ok ? saved.value : [])
+          .filter((card) => card.harness === runtimeOfHarness(report.harness))
+          .map((card) => [card.harness_id, card]),
+      );
       return ok({
-        sessions: sessions.map((entry) =>
-          open.has(entry.id) && entry.actions?.includes("archive")
-            ? {
-                ...entry,
-                actions: entry.actions.filter((action) => action !== "archive"),
-              }
-            : entry,
-        ),
+        sessions: sessions.map((entry) => {
+          const card = cards.get(entry.id);
+          const title = card?.pinned
+            ? card.name
+            : (entry.title ?? card?.name ?? card?.title ?? null);
+          const actions =
+            open.has(entry.id) && entry.actions?.includes("archive")
+              ? entry.actions.filter((action) => action !== "archive")
+              : entry.actions;
+          return {
+            ...entry,
+            title,
+            ...(actions === undefined ? {} : { actions }),
+          };
+        }),
       });
     },
 

@@ -905,8 +905,9 @@ export function createAgentTracker(deps: AgentTrackerDeps): AgentTracker {
         hydrate(ref, harness, acquiredSession);
       } else if (
         entry.session !== null &&
-        entry.name === null &&
-        (signal.type === "TurnStarted" || signal.type === "TurnEnded")
+        ((entry.name === null && signal.type === "TurnStarted") ||
+          (signal.type === "TurnEnded" &&
+            (entry.name === null || harness === "codex")))
       ) {
         hydrate(ref, harness, entry.session);
       }
@@ -953,6 +954,10 @@ export function createAgentTracker(deps: AgentTrackerDeps): AgentTracker {
       if (entry.screenTitle === name) return;
       entry.screenTitle = name;
       push(ref, entry);
+      // A Codex window title change can announce a rename, but the name in it may be truncated.
+      if (entry.fixed && entry.harness === "codex" && entry.session !== null) {
+        hydrate(ref, entry.harness, entry.session);
+      }
     },
     humanInput(ref, text) {
       const entry = entries.get(ref);
@@ -1030,6 +1035,7 @@ export function createAgentTracker(deps: AgentTrackerDeps): AgentTracker {
         entry.name = name;
         entry.pinned = nextPinned;
         push(ref, entry);
+        if (!nextPinned) hydrate(ref, harness, session);
       }
     },
     onForegroundExit(ref, listener) {

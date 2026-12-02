@@ -1,5 +1,5 @@
 id: glass-surface-overlap
-version: 0.23.279
+version: 0.23.281
 title: 고정 머리를 scroll 밖에 두고 앱 화면 바탕을 host가 정한다
 platform_note: none
 modules: [packages/design, packages/sdk, packages/shell/renderer, packages/core/apps, packages/core/agent-workspaces, packages/core/config]

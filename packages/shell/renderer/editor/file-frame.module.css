@@ -14,6 +14,17 @@
   backdrop-filter: var(--role-card-backdrop);
 }
 
+/* Float의 파일 탭도 본문과 선택 탭에 이어지는 같은 표면을 비춘다. */
+@media (prefers-reduced-transparency: no-preference) {
+  @container style(--float-surface-role: floating) {
+    [data-float-panel] .tab:not([data-in-card]) {
+      background: none;
+      box-shadow: none;
+      backdrop-filter: none;
+    }
+  }
+}
+
 .pane {
   position: relative;
   display: flex;

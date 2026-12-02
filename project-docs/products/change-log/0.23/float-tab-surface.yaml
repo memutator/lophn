@@ -1,0 +1,8 @@
+id: float-tab-surface
+version: 0.23.289
+title: 유리 theme에서 float의 선택 탭과 본문 표면을 잇는다
+modules: [packages/design, packages/shell/renderer]
+change: |
+  반투명 card theme에서 float의 선택 탭과 곡선은 파일 탭을 포함한 본문과 하나의 floating 표면을 공유한다. 탭 줄은 선택 탭 주위에서 window 색과 chrome을 사용한다.
+why: |
+  선택 tint가 선택 탭만 본문과 다른 색으로 만들고 투명 chrome이 탭 줄과 본문을 같은 색으로 보이게 했다.

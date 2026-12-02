@@ -108,14 +108,9 @@
   color: var(--color-text-primary);
 }
 
-/* 탭과 아래 곡선을 따로 그리면 tint·gradient·blur가 이어지지 않는다. 클릭 영역은 그대로 두고 바탕만 한 번 그린다. */
-.tab > .activeSurface {
-  position: absolute;
-  inset: 0 calc(-1 * var(--radius-md));
-  pointer-events: none;
-  background: var(--role-card-background);
-  background-blend-mode: var(--role-card-blend), normal;
-  backdrop-filter: var(--role-card-backdrop);
+/* 탭과 아래 곡선을 한 번에 그린다. Float에서는 같은 윤곽으로 탭 줄을 비운다. */
+.activeSurface,
+.floatTabCutout {
   clip-path: shape(
     from calc(2 * var(--radius-md)) 0,
     hline to calc(100% - 2 * var(--radius-md)),
@@ -127,7 +122,20 @@
     vline to var(--radius-md),
     arc by var(--radius-md) calc(-1 * var(--radius-md)) of var(--radius-md) cw,
     close
-  );
+  ) fill-box;
+}
+
+.tab > .activeSurface {
+  position: absolute;
+  inset: 0 calc(-1 * var(--radius-md));
+  pointer-events: none;
+  background: var(--role-card-background);
+  background-blend-mode: var(--role-card-blend), normal;
+  backdrop-filter: var(--role-card-backdrop);
+}
+
+.floatMask {
+  position: absolute;
 }
 
 /* 아래로 뻗는 shadow는 잘라 card 위 변과 이어진다. */
@@ -144,13 +152,9 @@
 
 @media (prefers-reduced-transparency: no-preference) {
   @container style(--float-surface-role: floating) {
-    [data-float-strip] .tab > .activeSurface {
-      background: var(--state-selected-layer);
-      backdrop-filter: none;
-    }
-
+    [data-float-strip] .tab > .activeSurface,
     [data-float-strip] .tab > .activeShadow {
-      box-shadow: none;
+      visibility: hidden;
     }
   }
 }

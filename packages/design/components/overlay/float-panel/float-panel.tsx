@@ -100,6 +100,13 @@ export function FloatPanel({
             onBarDoubleClick?.();
           }}
         >
+          {tabs !== undefined && (
+            <div
+              className={styles.barSurface}
+              data-float-bar-surface=""
+              aria-hidden="true"
+            />
+          )}
           {tabs === undefined ? (
             <>
               {icon !== undefined && (

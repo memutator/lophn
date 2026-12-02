@@ -9,6 +9,7 @@ import {
   Fragment,
   type ReactNode,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -160,6 +161,8 @@ export function TabStrip({
 }: TabStripProps) {
   const strip = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const floatMask = useRef<SVGMaskElement>(null);
+  const floatMaskId = useId();
   const { active: drag, start } = useTabDrag();
   const [fold, setFold] = useState<Fold>(null);
   // 창 폭이 바뀌면 다시 그려서 아래에서 다시 잰다.
@@ -206,6 +209,55 @@ export function TabStrip({
     }
   }, [selected, entries, fold]);
 
+  useLayoutEffect(() => {
+    const mask = floatMask.current;
+    const viewport = list.current;
+    const barSurface = viewport
+      ?.closest("[data-tabs]")
+      ?.querySelector<HTMLElement>("[data-float-bar-surface]");
+    if (!mask || !viewport || !barSurface) return;
+    const paint = mask.querySelector("rect")!;
+    const clip = mask.querySelector("svg")!;
+    const cutout = clip.querySelector("rect")!;
+    const tab = viewport.querySelector<HTMLElement>('[aria-selected="true"]');
+    const surface = tab?.querySelector<HTMLElement>(`.${styles.activeSurface}`);
+    const update = () => {
+      const barBox = barSurface.getBoundingClientRect();
+      const listBox = viewport.getBoundingClientRect();
+      const tabBox = surface?.getBoundingClientRect();
+      mask.setAttribute("width", String(barBox.width));
+      mask.setAttribute("height", String(barBox.height));
+      paint.setAttribute("width", String(barBox.width));
+      paint.setAttribute("height", String(barBox.height));
+      clip.setAttribute("x", String(listBox.left - barBox.left));
+      clip.setAttribute("width", String(listBox.width));
+      clip.setAttribute("height", String(barBox.height));
+      cutout.setAttribute(
+        "x",
+        String((tabBox?.left ?? listBox.left) - listBox.left),
+      );
+      cutout.setAttribute(
+        "y",
+        String((tabBox?.top ?? barBox.top) - barBox.top),
+      );
+      cutout.setAttribute("width", String(tabBox?.width ?? 0));
+      cutout.setAttribute("height", String(tabBox?.height ?? 0));
+    };
+    barSurface.style.maskImage = `url("#${floatMaskId}")`;
+    update();
+    // 줄 밖으로 scroll된 탭의 곡선은 탭과 같은 자리에서 잘려야 한다.
+    viewport.addEventListener("scroll", update);
+    const observer = new ResizeObserver(update);
+    observer.observe(barSurface);
+    observer.observe(viewport);
+    if (surface) observer.observe(surface);
+    return () => {
+      observer.disconnect();
+      viewport.removeEventListener("scroll", update);
+      barSurface.style.removeProperty("mask-image");
+    };
+  }, [floatMaskId, entries, selected, fold, renaming]);
+
   // 세로 wheel도 가로로 옮긴다.
   const onWheel = (event: { deltaX: number; deltaY: number }) => {
     const element = list.current;
@@ -246,6 +298,27 @@ export function TabStrip({
       data-tab-strip={inFloat ? undefined : ""}
       data-float-strip={inFloat ? "" : undefined}
     >
+      {inFloat && (
+        <svg
+          className={styles.floatMask}
+          width="0"
+          height="0"
+          aria-hidden="true"
+        >
+          <mask
+            ref={floatMask}
+            id={floatMaskId}
+            x="0"
+            y="0"
+            maskUnits="userSpaceOnUse"
+          >
+            <rect fill="white" />
+            <svg overflow="hidden">
+              <rect className={styles.floatTabCutout} fill="black" />
+            </svg>
+          </mask>
+        </svg>
+      )}
       <div
         ref={list}
         className={styles.list}

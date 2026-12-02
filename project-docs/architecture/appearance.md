@@ -135,7 +135,7 @@ html[data-theme="dark"] { dark 값 }
 - 선택자에 `html`을 붙여 token 정의의 같은 규칙보다 우선순위가 한 칸 높다. 문서 안 stylesheet의 순서와 상관없이 이긴다.
 - desktop 창은 `data-theme`으로, overlay·보호 입력 창·앱 화면·artifact 화면 guest는 `data-theme`이 없어 `prefers-color-scheme`으로 theme을 따른다. main이 `nativeTheme.themeSource`를 맞춰 그 문서들이 desktop 창과 같은 theme이 된다.
 - 활성 탭의 바탕과 양쪽 아래 곡선은 한 표면으로 그린다. 반투명 tint, gradient, blur가 곡선에서 끊기지 않는다.
-- content card, float, detached·앱 창은 host가 바탕을 한 번 칠한다. 안에 서는 대화·터미널은 그 표면을 비춘다. floating 표면 위의 활성 탭은 선택 tint로 표시한다. Detached 창은 창 재질과 compositor blur를 따른다. 대화 칸을 덮는 층(권한·자식 대화)은 덮인 대화를 숨긴다(`visibility: hidden`과 `inert`, unmount하지 않는다).
+- content card, float, detached·앱 창은 host가 바탕을 한 번 칠한다. 안에 서는 대화·터미널은 그 표면을 비춘다. 반투명 card theme의 float는 선택된 탭과 곡선까지 floating 표면을 이어 그린다. 탭 줄은 window 색 위에 chrome을 칠하고, 선택된 탭과 곡선 자리에서는 floating이 그대로 비친다. Detached 창은 창 재질과 compositor blur를 따른다. 대화 칸을 덮는 층(권한·자식 대화)은 덮인 대화를 숨긴다(`visibility: hidden`과 `inert`, unmount하지 않는다).
 - 대화 위의 panel은 `panel`, 입력칸은 `field`, 머리는 `card-header`를 쓴다. 고정 머리(편집 화면 머리, 찾기 줄, 표 머리, 비교 머리)는 scroll 칸 밖에 서고 본문만 scroll한다. 머리 아래로 내용이 지나가지 않는다.
 - xterm의 기본 배경, 패딩과 하단 상태 줄은 host 바탕이 비친다. 활성 탭은 공통 card 표면을 쓴다. xterm의 기본 배경은 대비 계산·반전 글자·OSC 색 조회에 쓰는 host 표면 색의 RGB를 유지한다. 반투명 표면에서 프로그램이 SGR로 칠한 일반 cell은 host paint의 RGB만 바꾼다. 같은 표면에서 바탕이 비치는 비율은 cell 색과 무관하다. glyph, 반전, 선택 영역, 커서는 xterm이 그린다. 일반·alternate buffer에 같은 규칙을 쓰며, alternate buffer에서는 명시적인 배경색과 반전 cell 색을 패딩까지 잇는다. 불투명 표면에서는 기존 xterm paint를 사용한다.
 - xterm은 색을 option으로 받는다. 숨은 요소에서 바탕·글자·선택·ANSI 16색의 변화를 감지해 이미 열린 터미널의 palette를 갱신한다. 숨은 탭은 다시 보일 때 값을 읽는다. 글꼴과 굵기는 새 터미널부터 바뀐다.

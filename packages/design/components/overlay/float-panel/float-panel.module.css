@@ -60,6 +60,10 @@
   box-shadow: var(--role-chrome-elevation);
 }
 
+.barSurface {
+  display: none;
+}
+
 .tabs {
   display: flex;
   flex: 1 1 auto;
@@ -97,6 +101,32 @@
 
     .panel[data-active]:not([data-full]) {
       box-shadow: var(--role-floating-elevation, var(--shadow-dialog));
+    }
+
+    .bar[data-tabs] {
+      z-index: var(--z-base);
+      background: none;
+      backdrop-filter: none;
+      box-shadow: none;
+    }
+
+    /* 탭과 곡선 자리에서는 chrome을 걷어 내 하나의 floating 표면이 본문까지 이어지게 한다. */
+    .barSurface {
+      position: absolute;
+      inset: 0;
+      display: block;
+      pointer-events: none;
+      background:
+        var(--role-chrome-texture), var(--role-chrome-fill),
+        linear-gradient(var(--role-chrome-paint), var(--role-chrome-paint))
+          var(--role-window-color);
+      background-blend-mode: var(--role-chrome-blend), normal, normal;
+      backdrop-filter: var(--role-chrome-backdrop);
+      box-shadow: var(--role-chrome-elevation);
+    }
+
+    .bar[data-tabs] > * {
+      z-index: var(--z-base);
     }
   }
 }

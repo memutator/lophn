@@ -117,6 +117,7 @@ export function FileFrame({
     <div
       className={styles.tab}
       data-file-tab={kind}
+      data-in-card={inCard || undefined}
       onKeyDownCapture={onKeyDownCapture}
     >
       {inCard ? null : (
@@ -175,7 +176,11 @@ export function FileFrame({
 export function FileStatus({ children }: { children: ReactNode }) {
   const inCard = useCardHead({}, []);
   return (
-    <div className={styles.tab} data-file-tab="status">
+    <div
+      className={styles.tab}
+      data-file-tab="status"
+      data-in-card={inCard || undefined}
+    >
       {inCard ? null : <ViewBar lead={null} />}
       <div className={styles.pane}>
         <div className={styles.status}>{children}</div>

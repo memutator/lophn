@@ -19,7 +19,6 @@
   min-width: var(--space-0);
   min-height: var(--space-0);
   overflow: hidden;
-  background: var(--color-surface-base);
 }
 
 .editor :global(.cm-editor) {

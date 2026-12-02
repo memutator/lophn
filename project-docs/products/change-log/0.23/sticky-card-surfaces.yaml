@@ -3,7 +3,7 @@ version: 0.23.270
 title: sticky 머리가 카드의 투명도와 무늬를 따른다
 modules: [packages/design, packages/shell/renderer]
 change: |
-  에이전트 편집기, 문서 찾기, 충돌 비교, 표의 sticky 머리에 카드의 색, gradient, texture를 적용한다. 카드가 반투명하면 스크롤되는 내용에 테마의 blur를 적용한다. 표 머리는 전체 열에 이어지는 표면 하나로 칠한다.
+  에이전트 편집기, 문서 찾기, 충돌 비교, 표의 sticky 머리에 카드의 색, gradient, texture를 적용한다. 카드가 반투명하면 스크롤되는 내용에 테마의 blur를 적용한다. 표 머리는 전체 열에 이어지는 표면 하나로 칠한다. 카드 안의 문서 편집기는 카드 표면을 공유한다.
 why: |
   테마가 카드 표면을 바꿔도 sticky 머리는 base 단색을 써서 별도 띠로 보였다.
 checklist:

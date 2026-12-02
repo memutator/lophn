@@ -693,6 +693,47 @@ const userMessages = (state: AcpState) =>
     item.kind === "message" && item.actor === "user" ? [item] : [],
   );
 
+test("GUI 그림은 새 turn과 steer 모두에서 localImage로 보낸다", async () => {
+  const { t } = await boot({ builtin: true, tab: true });
+  assert.equal(t.state.session?.capabilities.images, true);
+  const path = "/tmp/100% cache/lophn-gui/term_test/1-screenshot.png";
+  const image = {
+    type: "resource_link" as const,
+    uri: `file://${path}`,
+    name: "1-screenshot.png",
+    mimeType: "image/png",
+  };
+  await t.input({
+    type: "send",
+    id: "msg_image",
+    key: "msg_image",
+    content: [image],
+    delivery: "next_turn",
+  });
+  assert.deepEqual(requested(t.written, "turn/start")[0]?.params?.input, [
+    { type: "localImage", path },
+  ]);
+  await t.reply("turn/start", { turn: { id: "turn-image" } });
+
+  await t.input({
+    type: "send",
+    id: "msg_steer",
+    key: "msg_steer",
+    content: [
+      { type: "text", text: "Compare these" },
+      image,
+      { type: "resource_link", uri: "file:///work/notes.md", name: "notes.md" },
+    ],
+    delivery: "steer",
+  });
+  assert.deepEqual(requested(t.written, "turn/steer")[0]?.params?.input, [
+    { type: "text", text: "Compare these", text_elements: [] },
+    { type: "localImage", path },
+    { type: "mention", name: "notes.md", path: "/work/notes.md" },
+  ]);
+  await t.reply("turn/steer", { turnId: "turn-image" });
+});
+
 // 녹화 shell(gpt-6-luna): 도는 turn이 없을 때의 `ls`(app-server가 제 turn을 연다)와 도는 turn 중의 `echo hi`(그 turn에 붙는다).
 test("`!`는 thread/shellCommand로만 가고 그 줄은 사람 쪽 tool 하나다(사람 메시지도 turn 꼬리도 없다)", async () => {
   const { t } = await boot();

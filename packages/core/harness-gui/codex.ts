@@ -393,8 +393,8 @@ const CODEX_MENTION_FORM: MentionForm = {
   },
 };
 
-// 사람 메시지 → UserInput. file 언급과 file chip(`file://` resource_link)은 mention, skill·app은 `$`와 그 item이고,
-// 내용 첨부는 머리 줄로 감싼다. 앱 context(`resource`)는 글 그대로다. 이미지는 blob hash뿐이라 넘기지 못한다.
+// 사람 메시지 → UserInput. file 언급과 file chip은 mention, GUI가 올린 그림은 localImage, skill·app은 `$`와 그 item이다.
+// 내용 첨부는 머리 줄로 감싼다. 앱 context(`resource`)는 글 그대로다.
 export function inputOf(
   content: readonly ContentBlock[],
   appNames?: ReadonlyMap<string, string>,
@@ -426,17 +426,19 @@ export function inputOf(
       }
       return [];
     }),
-    ...content.flatMap((block) =>
-      block.type === "resource_link" && block.uri.startsWith("file://")
-        ? [
-            {
-              type: "mention",
-              name: block.name,
-              path: decodeURIComponent(block.uri.slice("file://".length)),
-            },
-          ]
-        : [],
-    ),
+    ...content.flatMap((block) => {
+      if (block.type !== "resource_link" || !block.uri.startsWith("file://")) {
+        return [];
+      }
+      const path = block.uri.slice("file://".length);
+      if (block.mimeType?.startsWith("image/")) {
+        // GUI upload는 URI 인코딩 없이 임시 파일 경로를 붙인다.
+        return [{ type: "localImage", path }];
+      }
+      return [
+        { type: "mention", name: block.name, path: decodeURIComponent(path) },
+      ];
+    }),
   ];
   return [
     ...(built.text === "" && items.length > 0
@@ -740,7 +742,7 @@ const CAPABILITIES: AcpCapabilities = {
   // Codex CLI에는 도는 tool을 background로 보내는 key가 없다.
   background: false,
   queue_edit: true,
-  images: false, // 입력의 image는 blob hash뿐이라 localImage 경로를 만들 수 없다.
+  images: true,
   retry: true,
   sessions: false,
   stop_child: true,

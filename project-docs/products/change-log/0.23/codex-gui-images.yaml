@@ -1,0 +1,9 @@
+id: codex-gui-images
+version: 0.23.274
+title: Codex GUI에서 캡처를 이미지로 보낸다
+platform_note: none
+modules: [packages/core/harness-gui]
+change: |
+  Codex GUI에서 이미지 붙여넣기와 첨부를 켠다. GUI가 올린 이미지 파일의 경로를 Codex app-server의 `localImage` 입력으로 보낸다. 일반 파일 링크는 기존처럼 `mention`으로 보낸다.
+why: |
+  Codex GUI adapter는 이미지 입력에 blob hash만 있다고 보고 첨부를 껐다. Harness GUI가 올리는 이미지에는 이미 임시 파일의 절대 경로가 있다.

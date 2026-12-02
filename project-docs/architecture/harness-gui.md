@@ -131,7 +131,8 @@ adapter마다 다른 설계는 이렇다. CLI 호출 이름은 reference에 있�
   - 다른 client(TUI)가 보낸 사람 메시지도 그린다(자기가 보낸 것은 `clientUserMessageId`로 가른다).
   - 승인은 요청이 허락한 결정만 내놓는다(이 session 동안은 `acceptForSession`이 있을 때만). 거절해도 turn은 이어 간다. 다른 client가 먼저 답하면 카드를 답 없이 닫는다. turn이 끝날 때 `cancel`을 보내지 않는다(남의 turn까지 멈춘다). 사람이 멈출 때만 아직 열린 승인에 `cancel`이다. 영구 결정(execpolicy·network amendment)은 영구라고 표시한다.
   - 질문(`item/tool/requestUserInput`)은 질문 카드이고 답은 질문 id로 돌려준다. 이 tool은 plan mode에서만 켜진다. async 질문(`request_user_input_async`)은 server 요청 없이 `questions`를 단 `agentMessage` 하나로 온다: 글은 보통 메시지로 그리고 같은 질문을 카드로도 낸다. 기다리는 요청이 없으니 답은 새 사람 메시지(`> 질문\n\n답`)로 보내고(도는 turn이면 steer), 사람이 카드 대신 메시지를 보내도 카드는 닫힌다. 카드는 turn이 끝나도 남는다(`turn_ended`가 지우므로 그 뒤에 다시 낸다). 옛 turn을 다시 그릴 때는 카드를 만들지 않는다. MCP elicitation은 거절하고 notice를 낸다.
-  - rewind는 마지막 메시지만(파일은 그대로), 이미지는 아직 끈다. turn이 없는 thread는 resume할 수 없어 첫 메시지 전에는 TUI로 넘어가지 못한다(전환 요청에 이유를 답한다). 첫 메시지 전의 TUI thread는 GUI로 열 때 새 thread로 시작한다.
+  - GUI가 올린 그림의 임시 파일 경로를 `localImage`로 app-server에 보낸다. app-server가 보내는 다른 client와 지난 대화의 이미지는 `[image]`로 그린다.
+  - rewind는 마지막 메시지만(파일은 그대로)이다. turn이 없는 thread는 resume할 수 없어 첫 메시지 전에는 TUI로 넘어가지 못한다(전환 요청에 이유를 답한다). 첫 메시지 전의 TUI thread는 GUI로 열 때 새 thread로 시작한다.
   - plan mode의 "Implement" 카드는 실제 `plan` item으로는 아직 확인하지 않았다.
 - **OpenCode**
   - 사람의 OpenCode 설정을 바꾸지 않는다. 기본 설정은 shell과 edit를 묻지 않아 ask 규칙이 없으면 승인 카드가 뜨지 않는다. always는 그 project의 OpenCode 규칙에 영구로 저장된다고 적어 내놓는다. 이 session 동안은 session의 권한에만 넣는다.
@@ -301,7 +302,7 @@ adapter마다 다른 설계는 이렇다. CLI 호출 이름은 reference에 있�
 - 탭 CLI 아래에서 뜬 다른 harness process(Bash tool이나 `!`로 돌린 `claude -p`)가 hook 환경을 물려받아 그 탭의 session과 recent에 들어가고, GUI toggle이 엉뚱한 session을 열 수 있다(bug). 녹화 도구는 hook 환경을 지우고 띄워 이 일이 없다. 나머지는 hook 줄에 pid를 실어 tracker가 가려야 한다.
 
 알려진 한계다.
-- Codex: rewind는 마지막 메시지만(파일은 그대로), 이미지는 끈다, 첫 메시지 전에는 TUI로 넘어가지 못한다, plan "Implement" 카드는 실제 `plan` item으로 확인하지 못했다.
+- Codex: rewind는 마지막 메시지만(파일은 그대로), 다시 연 대화의 이미지는 `[image]`로 보인다, 첫 메시지 전에는 TUI로 넘어가지 못한다, plan "Implement" 카드는 실제 `plan` item으로 확인하지 못했다.
 - OpenCode: todo는 녹화한 판이 codemode라 실제 `todowrite`로 확인하지 못했다. 판 2.1.4 기준이다.
 - omp: 18.8.7 기준이고 plan mode(RPC 없음)와 파일 rewind가 없다. model turn이 없는 session은 저장되지 않아 다시 열면 `!` 기록이 사라진다.
 - Antigravity: 1.5.9 기준이다. ACP에 없는 rewind, fork, rename, todo, subagent 대화, background task, `!` shell, 비용이 없다. "늘 허용" 선택지와 질문의 ask-in-chat 꼴은 녹화한 계정에서 보지 못했다. GUI가 띄운 `agy acp` turn에서도 agy hook이 탭에 오는지는 확인하지 못했다.

@@ -811,6 +811,7 @@ export function GuiSwitch({
   active,
   host,
   deps,
+  syncTitle,
   openBranch,
   children,
 }: {
@@ -818,6 +819,7 @@ export function GuiSwitch({
   active: boolean;
   host: TabHost;
   deps: TerminalDeps;
+  syncTitle: () => void;
   openBranch?: (
     coding: CodingSession,
     kind: SideChatKind,
@@ -830,6 +832,8 @@ export function GuiSwitch({
     (listener) => store.subscribe(listener),
     () => store.version(),
   );
+  // Detached tabs have no workspace effect to keep their title up to date.
+  useEffect(syncTitle);
   // 항목이 없거나(다시 켠 앱의 layout에서 읽기만 한 탭) generation이 0인(core가 연 탭) GUI 탭도 core가 알린 runtime으로 안다.
   const terminalRef = store.refOf(tab.key);
   const gui = terminalGuiOf(store, tab.key);

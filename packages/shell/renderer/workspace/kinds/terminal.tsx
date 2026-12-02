@@ -595,7 +595,6 @@ export const terminalKind: TabKindDef = {
             ? undefined
             : () => takeBack(tab, (key, patch) => host.patchTab(key, patch))
         }
-        onAgentChange={() => syncTerminalTab(tab, terminal, host.patchTab)}
         onStarted={(info) =>
           host.patchTab(tab.key, (current) => startedPatch(current, info))
         }
@@ -634,6 +633,7 @@ export const terminalKind: TabKindDef = {
         active={active}
         host={host}
         deps={terminal}
+        syncTitle={() => syncTerminalTab(tab, terminal, host.patchTab)}
         openBranch={
           host.canSplitChatRight === undefined ||
           terminal.core?.openCoding === undefined

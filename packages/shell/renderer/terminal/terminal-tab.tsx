@@ -65,11 +65,6 @@ interface TerminalTabProps {
     exists(path: string): Promise<boolean>;
     open(path: string, line: number | undefined): void;
   };
-  /**
-   * agent나 터미널 제목이 바뀌었다. 탭 이름을 다시 맞출 때다. 이름 규칙은 탭 kind가 하나로 쥐고(`syncTerminalTab`) 이 화면은
-   * 때만 알린다: 작업대가 없는 창(detached)의 탭도 이 길로 이름을 따라간다.
-   */
-  onAgentChange?: () => void;
   /** 탭의 주인 session(agent가 연 터미널이나 사람이 넘긴 터미널). take control 줄이 그 이름을 말한다. */
   owner?: string;
   /** 사람이 넘긴 터미널 탭이면 take control 줄에 [Take back] 단추를 둔다. */
@@ -127,7 +122,6 @@ export function TerminalTab({
   active,
   deps,
   onStarted,
-  onAgentChange,
   openLinkTab,
   paths,
   owner,
@@ -144,13 +138,7 @@ export function TerminalTab({
   const entry: TerminalEntry | undefined = useSyncExternalStore(subscribe, () =>
     store.get(tabKey),
   );
-  // agent와 제목은 store version이 알린다.
   useSyncExternalStore(subscribe, () => store.version());
-  const agent = store.agentOf(tabKey);
-  const agentView = JSON.stringify(agent ?? null);
-  useEffect(() => {
-    onAgentChange?.();
-  }, [agentView]);
   const phase = entry?.phase ?? IDLE;
 
   // GUI로 바꾸는 단추와 ⋯ 메뉴의 "Open as chat". GUI가 되는 harness의 coding session(hook만 들은 것도)인 탭에 선다. 쓸 수

@@ -1,0 +1,9 @@
+id: detached-coding-session-title
+version: 0.23.283
+title: 별도 창으로 옮긴 터미널 탭도 coding session 이름을 따라간다
+modules: [packages/shell/renderer]
+change: |
+  TUI와 GUI를 오가는 탭의 이름을 두 화면이 공통으로 붙는 곳에서 갱신한다.
+why: |
+  별도 창에는 workspace의 이름 갱신이 없어서 TUI 화면이나 GUI 출력에 의존했다.
+  core의 coding session 이름이 바뀔 때 별도 창도 같은 값을 표시해야 한다.

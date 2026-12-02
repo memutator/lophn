@@ -1,5 +1,5 @@
 id: float-panel-glass
-version: 0.23.287
+version: 0.23.288
 title: 유리 테마의 float가 뒤 대화 글자를 흐린다
 modules: [packages/design, packages/shell/renderer]
 change: |

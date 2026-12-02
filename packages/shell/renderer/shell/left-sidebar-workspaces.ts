@@ -376,7 +376,18 @@ export function sidebarWorkspaces(input: WorkspacesInput): SidebarWorkspace[] {
     });
   }
 
+  function terminalWorkspace(
+    terminal: PanelTerminal,
+    layout: WorkspaceRef,
+  ): WorkspaceRef {
+    if (terminal.project === undefined) return layout;
+    const machine = terminal.machine ?? layout.machine ?? null;
+    return rowOf.get(copyKey(machine, terminal.project))?.ref ?? layout;
+  }
+
   for (const terminal of input.terminals) {
+    const workspace = terminalWorkspace(terminal, input.current);
+    const key = workspaceKey(workspace);
     const item: SidebarSession = {
       kind: "terminal",
       ref: terminal.key,
@@ -386,13 +397,14 @@ export function sidebarWorkspaces(input: WorkspacesInput): SidebarWorkspace[] {
       dot: terminal.dot,
       actions: true,
       at: terminal.at,
+      ...(key === here ? {} : { terminalLayout: input.current }),
       ...(terminal.waiting === undefined ? {} : { waiting: terminal.waiting }),
       ...(terminal.machine === undefined ? {} : { machine: terminal.machine }),
       ...(terminal.machine === undefined && input.current.machine === undefined
         ? {}
         : { noRename: true as const }),
     };
-    if (terminal.live !== null) add(current, here, item);
+    if (terminal.live !== null) add(current, key, item);
     else if (recentVisible(item.at, input.now, undefined)) {
       // 지운 줄(x)은 core가 기록을 보관해 목록에서 이미 빠졌다.
       add(recent, here, item);
@@ -400,8 +412,13 @@ export function sidebarWorkspaces(input: WorkspacesInput): SidebarWorkspace[] {
   }
 
   for (const [workspace, terminals] of input.otherTerminals) {
+    const layout = byKey.get(workspace)?.ref;
     for (const terminal of terminals) {
-      add(current, workspace, {
+      const key =
+        layout === undefined
+          ? workspace
+          : workspaceKey(terminalWorkspace(terminal, layout));
+      add(current, key, {
         kind: "terminal",
         ref: terminal.key,
         title: terminal.title,
@@ -409,7 +426,10 @@ export function sidebarWorkspaces(input: WorkspacesInput): SidebarWorkspace[] {
         harness: terminal.harness,
         dot: terminal.dot,
         actions: true,
-        at: 0,
+        at: terminal.at,
+        ...(key === workspace || layout === undefined
+          ? {}
+          : { terminalLayout: layout }),
         ...(terminal.machine === undefined
           ? {}
           : { machine: terminal.machine }),
@@ -435,10 +455,8 @@ export function sidebarWorkspaces(input: WorkspacesInput): SidebarWorkspace[] {
     NonNullable<CodingSession["workflow_origin"]>
   >();
   for (const terminal of input.remoteTerminals) {
-    const targetProject = terminal.workflow_origin?.project ?? terminal.project;
-    const row =
-      rowOf.get(copyKey(terminal.machine, targetProject)) ??
-      rowOf.get(copyKey(terminal.machine, terminal.project));
+    if (terminal.session === null) continue;
+    const row = rowOf.get(copyKey(terminal.machine, terminal.project));
     if (row === undefined || shown.has(terminal.terminal)) continue;
     const workspace = workspaceKey(row.ref);
     const tab = input.attached.get(workspace)?.get(terminal.terminal) ?? null;

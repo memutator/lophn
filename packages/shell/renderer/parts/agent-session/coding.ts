@@ -10,7 +10,9 @@ import {
 import type { AgentFace } from "./agent-session.tsx";
 
 // 터미널은 닫으면 session이 줄에서 빠져 ended가 없다.
-export function codingActivity(agent: TabAgent): AgentSessionActivity {
+type CodingStatus = Pick<TabAgent, "state" | "unseen">;
+
+export function codingActivity(agent: CodingStatus): AgentSessionActivity {
   return {
     state: agent.state,
     unseen: agent.unseen !== null,
@@ -19,7 +21,7 @@ export function codingActivity(agent: TabAgent): AgentSessionActivity {
   };
 }
 
-export const codingDot = (agent: TabAgent): SessionDot | null =>
+export const codingDot = (agent: CodingStatus): SessionDot | null =>
   activityDot(codingActivity(agent));
 
 export const codingFace = (

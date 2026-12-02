@@ -47,11 +47,7 @@ import {
 import { pluginIcon } from "../../icons/mod.ts";
 import { type AgentChoice } from "../../parts/agent-session/agent-session.tsx";
 import { codingDot } from "../../parts/agent-session/coding.ts";
-import {
-  harnessCommand,
-  harnessLabel,
-} from "../../parts/harnesses/harnesses.ts";
-import { useHarnesses } from "../../parts/harnesses/use-harnesses.tsx";
+import { harnessCommand } from "../../parts/harnesses/harnesses.ts";
 import { usePluginValues, ValuePlace } from "../../plugins/value-place.tsx";
 import { newId } from "../../prefixed-id.ts";
 import { agentChoices } from "../../shell/agent-sections.tsx";
@@ -90,7 +86,6 @@ import {
   useTabsElsewhere,
 } from "../../shell/use-left-sidebar.ts";
 import { closeTerminalTab, type TerminalDeps } from "../../terminal/deps.ts";
-import { isLiveAgent } from "../../terminal/store.ts";
 import { instanceTitle } from "../../workflow/model.ts";
 import { agentOf, sessionOf } from "../agent/tab-fields.ts";
 import { sidebarAgentsAt } from "../agents/sidebar-agents.ts";
@@ -98,7 +93,6 @@ import {
   pinAgentSessionName,
   terminalNamed,
   terminalRefOf,
-  terminalTabTitle,
 } from "../kinds/terminal.tsx";
 import type { TabItem } from "../model.ts";
 import {
@@ -430,7 +424,6 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
   // 탭이 있으면 그 탭의 줄이다(`attached`).
   const terminalDeps = dataOf(null).terminal;
   const store = terminalDeps?.store;
-  const hereHarnesses = useHarnesses(null);
   const thisComputer = machines?.get().thisComputer?.id ?? null;
   const workspaceOfKey = useMemo(
     () => new Map(workspaceRefs.map((ref) => [workspaceKey(ref), ref])),
@@ -467,27 +460,29 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
             key,
             tabs.flatMap((tab): PanelTerminal[] => {
               const agent = store?.agentOf(tab.key);
+              const session = store?.codingOf(tab.key);
               if (
-                terminalDeps === undefined ||
-                store === undefined ||
-                agent === undefined ||
-                !isLiveAgent(agent) ||
+                session === undefined ||
+                session.session === null ||
                 !onThisComputer(key, tab)
               ) {
                 return [];
               }
-              const terminalRef = terminalRefOf(tab);
               return [
                 {
                   key: tab.key,
-                  harness: agent.harness,
-                  label: harnessLabel(hereHarnesses, agent.harness),
-                  title: terminalTabTitle(tab, terminalDeps),
-                  dot: codingDot(agent),
-                  at: 0,
+                  terminalRef: session.terminal,
+                  project: session.project,
+                  harness: session.harness,
+                  label: session.label,
+                  title: session.title ?? session.label,
+                  dot: codingDot({
+                    state: session.state,
+                    unseen: agent?.unseen ?? null,
+                  }),
+                  at: Date.parse(session.last_active_at ?? "") || 0,
                   live: { tabKey: tab.key },
                   saved: null,
-                  ...(terminalRef === null ? {} : { terminalRef }),
                 },
               ];
             }),
@@ -496,8 +491,6 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
     [
       elsewhere.terminals,
       store,
-      terminalDeps,
-      hereHarnesses,
       workspaceOfKey,
       storeVersion,
       workspaceKey(current),
@@ -905,7 +898,9 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
     } else if (item.kind === "terminal") {
       const terminal = props.terminals.find((row) => row.key === item.ref);
       if (terminal !== undefined) props.onTerminal(terminal);
-      else if (!here) void showTabAt(workspace.ref, item.ref);
+      else if (item.terminalLayout !== undefined || !here) {
+        void showTabAt(item.terminalLayout ?? workspace.ref, item.ref);
+      }
     } else {
       const agent = entries.find((row) => row.session === item.ref)?.agent;
       if (agent !== null && agent !== undefined) {
@@ -983,7 +978,7 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
         }
         return;
       }
-      renameTerminalAt(workspace.ref, item.ref, title);
+      renameTerminalAt(item.terminalLayout ?? workspace.ref, item.ref, title);
     } else if (item.kind === "session") {
       void sourceOf(item.ref)?.act(item.ref, {
         type: "rename",
@@ -999,9 +994,12 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
       endMember(item.ref, item.member.stateSeq);
       return;
     }
-    if (item.kind === "terminal" && !here) {
-      void closeTerminalAt(workspace.ref, item.ref);
-      return;
+    if (item.kind === "terminal") {
+      const layout = item.terminalLayout ?? workspace.ref;
+      if (workspaceKey(layout) !== workspaceKey(current)) {
+        void closeTerminalAt(layout, item.ref);
+        return;
+      }
     }
     if (item.kind !== "session") {
       props.onCloseTab?.(item);

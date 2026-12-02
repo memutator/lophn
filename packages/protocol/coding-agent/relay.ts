@@ -3,8 +3,8 @@ import { idSchema } from "../base/ids.ts";
 import { defineMemory, defineRead } from "../base/route.ts";
 import { workflowOriginSchema } from "../base/workflow-origin.ts";
 import {
-  acpCliSessionSchema,
   type AcpRewindPreview,
+  acpCliSessionSchema,
   cliSessionActionSchema,
 } from "./gui-harness.ts";
 import { sideChatKindSchema } from "./side-chat.ts";
@@ -13,6 +13,7 @@ import { terminalProjectSchema, terminalRefSchema } from "./terminals.ts";
 // coding session: 사람 터미널 탭에서 도는 coding agent CLI 하나다. core가 터미널과 tracker, GUI handle과 그 ACP 상태를 원본으로
 // 메모리에 둔다. 탭을 부르는 주소는 `terminal`(`trm_`)이고 대화는 `acp/snapshot`·`acp/send`·`AcpUpdated`를 그 탭으로 읽고 쓴다.
 // 탭이 쥔 대화의 기록(`session`, `ses_`)은 harness가 session id를 알린 뒤에 있다. 그 전이면 null이다.
+// 기록에 묶인 응답의 이름과 소속은 그 기록에서, 활동 상태는 core의 session activity에서 읽는다.
 
 // switch가 지금 막힌 까닭이다. no_session: CLI session id를 몰라 GUI로 다시 열 수 없다. not_running: 터미널에 GUI가 되는 coding
 // agent가 돌지 않는다.

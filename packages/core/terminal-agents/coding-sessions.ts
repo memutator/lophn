@@ -2,9 +2,7 @@
 // GUI 화면은 handle의 상태를 그대로 읽어 기존 ACP 길(`acp/snapshot`, `acp/send`, `AcpUpdated`)과 `coding_sessions/*`로 낸다. 탭(`trm_`)이
 // 주소이고 handle의 대화는 ledger에 없다(탭이 쥔 대화의 기록은 `recordOf`가 알려 줄 뿐이다). 밖으로 나가는 대화(snapshot, 갱신,
 // tool 본문)는 모두 제품 redactor를 지난다(`acp.md`).
-import type { AcpQueued } from "../../protocol/acp/state.ts";
-import { acpRemoteSenderName } from "../../protocol/acp/items.ts";
-import type { RoutedInput } from "../router/ports.ts";
+
 import {
   type Clock,
   err,
@@ -12,12 +10,14 @@ import {
   ok,
   type Result,
 } from "../../base/mod.ts";
+import { acpRemoteSenderName } from "../../protocol/acp/items.ts";
 import {
   type AcpSendInput,
-  type CliSessionAction,
   type AcpState,
+  type CliSessionAction,
   withoutToolBodies,
 } from "../../protocol/acp/mod.ts";
+import type { AcpQueued } from "../../protocol/acp/state.ts";
 import type {
   CodingSession,
   SwitchStops,
@@ -28,9 +28,16 @@ import {
   publishStateChanged,
   type StateChange,
 } from "../../protocol/events/changes.ts";
+import {
+  activityState,
+  type SessionActivity,
+  UNKNOWN_ACTIVITY,
+} from "../../protocol/lophn-agent/session-activity.ts";
 import type { TerminalSessionReport } from "../../protocol/lophn-agent/session-lifecycle.ts";
 import type { WorkflowOrigin } from "../../protocol/workflows/origin.ts";
+import type { AgentSessions, SessionCard } from "../agent-sessions/mod.ts";
 import type { HarnessRegistry } from "../harness-registry/mod.ts";
+import type { RoutedInput } from "../router/ports.ts";
 import { attachBatched, type TabGui } from "./gui.ts";
 
 // session마다 기억하는 입력 key 수. 폰은 다시 붙은 뒤 같은 key로 다시 보내고 adapter는 key를 거르지 않는다.
@@ -54,6 +61,8 @@ export type CodingSessionsDeps = {
   terminals: { list(): readonly TerminalRuntime[] };
   // 탭이 쥔 대화의 기록(`ses_`). 아직 없으면 null이다.
   recordOf(terminalRef: string): string | null;
+  sessions: Pick<AgentSessions, "openCards">;
+  activityOf?(session: string): SessionActivity | null;
   gui: TabGui;
   after(ms: number, run: () => void): () => void;
   // `AcpUpdated`와 `StateChanged`를 Bus에 낸다.
@@ -191,9 +200,14 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
     return null;
   }
 
-  function row(report: TerminalSessionReport): CodingSession {
+  function row(
+    report: TerminalSessionReport,
+    card: SessionCard | undefined,
+  ): CodingSession {
     const handle = gui.current(report.terminal_ref)?.handle;
-    const state = handle?.state();
+    const terminalState = card === undefined ? handle?.state() : undefined;
+    const activity =
+      card === undefined ? null : (deps.activityOf?.(card.session) ?? null);
     const blocked = blockedOf(report);
     const agent = deps.agentOf?.(report.terminal_ref) ?? null;
     const workflowOrigin = deps.workflowOriginOf?.(report.terminal_ref) ?? null;
@@ -205,14 +219,23 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
       ...(handle?.sideChat === undefined ? {} : { side_chat: handle.sideChat }),
       ...(agent === null ? {} : { agent: agent.id, agent_name: agent.name }),
       ...(workflowOrigin === null ? {} : { workflow_origin: workflowOrigin }),
-      project: report.project,
+      project: card?.project ?? report.project,
       cwd: report.cwd,
-      title: report.title,
-      state: report.state,
+      title: card === undefined ? report.title : (card.name ?? card.title),
+      state:
+        card === undefined
+          ? report.state
+          : activityState(activity ?? UNKNOWN_ACTIVITY),
       view: report.view,
       handoff: report.handoff,
-      harness_session: report.harness_session,
-      last_active_at: state === undefined ? null : lastActiveOf(state),
+      harness_session:
+        card === undefined ? report.harness_session : card.harness_id,
+      last_active_at:
+        card !== undefined && card.last_at > 0
+          ? new Date(card.last_at).toISOString()
+          : terminalState === undefined
+            ? null
+            : lastActiveOf(terminalState),
       switch: blocked === null ? null : { blocked },
     };
   }
@@ -228,9 +251,23 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
     );
 
   function list(project?: string): CodingSession[] {
-    return reports()
-      .filter((one) => project === undefined || one.project === project)
-      .map(row);
+    const terminals = reports();
+    const ids = terminals.flatMap(({ session }) =>
+      session === null ? [] : [session],
+    );
+    const read = ids.length === 0 ? ok([]) : deps.sessions.openCards(ids);
+    const cards = new Map(
+      read.ok ? read.value.map((card) => [card.session, card]) : [],
+    );
+    return terminals.flatMap((report) => {
+      const card =
+        report.session === null ? undefined : cards.get(report.session);
+      if (report.session !== null && card === undefined) return [];
+      const session = row(report, card);
+      return project === undefined || session.project === project
+        ? [session]
+        : [];
+    });
   }
 
   function publishChanges(changes: StateChange[]) {
@@ -287,7 +324,7 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
     // 목록이 바뀌었을 수 있다(tracker의 agent, GUI handle, 터미널 runtime). 바뀌었으면 `StateChanged{coding_sessions}`를 내고
     // 듣는 쪽에 알린다.
     changed(): void {
-      const next = JSON.stringify(list());
+      const next = JSON.stringify(reports());
       if (next === listed) return;
       listed = next;
       publishChanges([{ name: "coding_sessions", id: null }]);
@@ -302,8 +339,8 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
 
     has: (terminal: string) => handleOf(terminal) !== undefined,
 
-    // core 줄이나 보류가 바뀌었다. 화면이 snapshot을 다시 읽는다.
-    queueChanged(terminal: string): void {
+    // 이 탭에 연결된 기록의 카드나 활동이 바뀌면 화면이 목록을 다시 읽는다.
+    recordChanged(terminal: string): void {
       publishChanges([{ name: "coding_sessions", id: terminal }]);
     },
 

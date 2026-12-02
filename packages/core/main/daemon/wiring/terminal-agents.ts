@@ -867,6 +867,11 @@ export const terminalAgentsWiring: WiringFactory = () => {
                 changes: { name: string; id: string | null }[];
               }
             ).changes;
+            for (const change of changes) {
+              if (change.name !== "sessions" || change.id === null) continue;
+              const tab = agents.tabOf(change.id);
+              if (tab !== null) coding.recordChanged(tab);
+            }
             if (
               changes.some(
                 (change) =>

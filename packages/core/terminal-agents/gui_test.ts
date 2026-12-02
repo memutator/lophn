@@ -15,8 +15,8 @@ import { ok } from "../../base/mod.ts";
 import type { AcpTabRequest } from "../../protocol/acp/mod.ts";
 import {
   type AcpInput,
-  type AcpTabHandlers,
   type AcpState,
+  type AcpTabHandlers,
   type AcpToolItem,
   type AcpUpdate,
   EMPTY_ACP_STATE,
@@ -687,6 +687,7 @@ test("picker archive cannot reach the adapter for a session open in another tab"
     clock: manualClock(0),
     terminals: { list: () => runtimes },
     recordOf: () => null,
+    sessions: createMemoryAgentSessions(),
     gui,
     after: () => () => {},
     publish: () => {},
@@ -744,6 +745,7 @@ test("coding_sessions/switch rejects with conflict when stops changed since swit
     clock: manualClock(0),
     terminals: { list: () => [runtime()] },
     recordOf: () => null,
+    sessions: createMemoryAgentSessions(),
     gui: {
       request: async () => null,
       opened: () => {},
@@ -1108,6 +1110,7 @@ test("createCodingSessions.list includes Home (project: home) terminals and filt
     clock: manualClock(0),
     terminals: { list: () => [rt] },
     recordOf: () => null,
+    sessions: createMemoryAgentSessions(),
     gui: {
       request: async () => null,
       opened: () => {},
@@ -1620,6 +1623,7 @@ test("coding.send rejects stale decide with conflict and forwards matching decid
     clock: manualClock(0),
     terminals: { list: () => [] },
     recordOf: () => null,
+    sessions: createMemoryAgentSessions(),
     gui: {
       request: async () => null,
       opened: () => {},

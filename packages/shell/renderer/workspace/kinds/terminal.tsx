@@ -30,7 +30,6 @@ import {
   isGuiAgent,
   type TerminalHarnessAccount,
   type TerminalResume,
-  type TerminalStore,
 } from "../../terminal/store.ts";
 import { GuiSwitch, guiTitleOf } from "../../terminal/terminal-gui.tsx";
 import { TerminalTab } from "../../terminal/terminal-tab.tsx";
@@ -401,9 +400,8 @@ export function pinAgentSessionName(
 ): void {
   const agent = terminal.store.agentOf(key);
   const coding = terminal.store.codingOf(key);
-  const harness = agent?.harness ?? coding?.harness;
-  const externalSession =
-    agent?.session ?? coding?.harness_session ?? undefined;
+  const harness = coding?.harness ?? agent?.harness;
+  const externalSession = coding?.harness_session ?? agent?.session;
   if (
     terminal.core === null ||
     harness === undefined ||
@@ -412,7 +410,7 @@ export function pinAgentSessionName(
     return;
   }
   void terminal.core.renameSaved({
-    project,
+    project: coding?.project ?? project,
     harness,
     external_session: externalSession,
     name: person?.slice(0, 200) ?? null,

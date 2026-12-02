@@ -3,8 +3,8 @@ import type { AuthenticatedContext, Sql } from "../../protocol/server/mod.ts";
 import type { HarnessIdOrigin, SessionCard } from "./store.ts";
 import {
   accountOfHarnessId,
-  cardOf,
   currentHarnessId,
+  openCardsOf,
   placeOf,
   recentOf,
   resolveHarnessId,
@@ -55,7 +55,7 @@ export type AgentSessions = {
   resolve(harness: string, harness_id: string): Result<string | null>;
   /** 사슬의 마지막 harness id. */
   current(session: string): Result<string | null>;
-  card(session: string): Result<SessionCard | null>;
+  openCards(sessions: readonly string[]): Result<SessionCard[]>;
   /** 기록이 놓인 project(Home은 `home`)와 worktree. */
   place(
     session: string,
@@ -107,7 +107,7 @@ export function createAgentSessions(deps: AgentSessionsDeps): AgentSessions {
     resolve: (harness, harness_id) =>
       deps.read((sql) => resolveHarnessId(sql, harness, harness_id)),
     current: (session) => deps.read((sql) => currentHarnessId(sql, session)),
-    card: (session) => deps.read((sql) => cardOf(sql, session)),
+    openCards: (sessions) => deps.read((sql) => openCardsOf(sql, sessions)),
     place: (session) => deps.read((sql) => placeOf(sql, session)),
     recent: (project) => deps.read((sql) => recentOf(sql, project)),
     accountOf: (harness, harness_id) =>

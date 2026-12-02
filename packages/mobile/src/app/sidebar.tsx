@@ -293,7 +293,7 @@ function ComputerBlock({
           many={many}
           workspace={workspace}
           phone={lines.phone.get(workspace.key)}
-          coding={lines.coding.filter((one) => one.project === workspace.key)}
+          coding={lines.coding.filter((one) => one.session !== null && one.project === workspace.key)}
           on={on}
           show={show}
           open={open}
@@ -486,7 +486,7 @@ function CodingLines({
     .sort((a, b) => (a.terminal < b.terminal ? -1 : a.terminal > b.terminal ? 1 : 0))
     .map((session) => (
       <SessionRow
-        key={session.terminal}
+        key={session.session}
         face={<Face look={harnessAvatar(session.harness, session.label)} size={20} />}
         title={codingTitle(session)}
         mark={session.view === "tui" ? <TerminalMark /> : undefined}

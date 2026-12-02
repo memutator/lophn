@@ -1,0 +1,11 @@
+id: sidebar-session-source
+version: 0.23.272
+title: 모바일과 데스크톱의 터미널 세션 행이 같은 대화 기록을 읽는다
+modules: [packages/core/agent-sessions, packages/core/terminal-agents, packages/mobile, packages/shell/renderer]
+change: |
+  현재 터미널 세션 행에 대화 기록의 이름, 소속 project, 마지막 활동 시각과 core가 모은 활동 상태를 쓴다.
+  데스크톱과 모바일은 같은 목록을 읽고 각 화면에서 연결된 터미널을 연다.
+  세션 활동이 바뀌면 공유 세션 store가 snapshot에서 실행 상태도 갱신한다.
+why: |
+  모바일의 터미널 행은 tracker에서 고른 제목을 썼고 데스크톱은 창의 탭 제목을 썼다. 작업이 끝난 뒤
+  일부 화면은 후속 snapshot을 읽고도 이전 실행 표시를 남겼다.

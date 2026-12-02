@@ -3853,15 +3853,7 @@ function WorkspaceBody(props: WorkspaceWindowProps) {
           ? sessionKey({ kind: "terminal", ref: currentTab.key })
           : undefined;
   const terminalTabs = windowTabs.flatMap((tab) =>
-    tab.kind === "terminal"
-      ? [
-          {
-            key: tab.key,
-            title: tab.title,
-            dot: tabKindOf(tab.kind)?.dotOf?.(tab, host) ?? null,
-          },
-        ]
-      : [],
+    tab.kind === "terminal" ? [tab.key] : [],
   );
   const panelTerminals = usePanelTerminals(
     terminal,

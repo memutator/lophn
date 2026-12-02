@@ -10,7 +10,9 @@ import { routePath } from "../../../../protocol/base/mod.ts";
 import { codingSessionsSwitch } from "../../../../protocol/coding-agent/relay.ts";
 import type { TerminalRuntime } from "../../../../protocol/coding-agent/terminals.ts";
 import type { BusEvent } from "../../../../protocol/events/bus.ts";
+import { IDLE_ACTIVITY } from "../../../../protocol/lophn-agent/session-activity.ts";
 import type { AuthenticatedContext } from "../../../../protocol/server/mod.ts";
+import { createMemoryAgentSessions } from "../../../agent-sessions/testing.ts";
 import { testHarnessRegistry } from "../../../harness-registry/testing.ts";
 import { dispatchHttp } from "../../../server/dispatch.ts";
 import type { AcpListener } from "../../../terminal-agents/acp.ts";
@@ -42,7 +44,14 @@ const message = (id: string, seq: number, text: string) => ({
 });
 
 // GUI handle 하나와 그 터미널. view가 tui면 handle 없이 foreground TUI만 있다.
-function setup(view: "gui" | "tui", ready = true) {
+function setup(
+  view: "gui" | "tui",
+  ready = true,
+  record?: Pick<
+    Parameters<typeof createCodingSessions>[0],
+    "recordOf" | "sessions" | "activityOf"
+  >,
+) {
   const clock = manualClock(Date.parse(AT));
   const published: BusEvent[] = [];
   const toggles: unknown[] = [];
@@ -104,6 +113,7 @@ function setup(view: "gui" | "tui", ready = true) {
             hooked: true,
             foreground: true,
             session: "cli-1",
+            name: SESSION,
           },
         }
       : {}),
@@ -113,6 +123,8 @@ function setup(view: "gui" | "tui", ready = true) {
     clock,
     terminals: { list: () => [runtime] },
     recordOf: () => null,
+    sessions: createMemoryAgentSessions(),
+    ...record,
     gui,
     after: (_ms, run) => {
       timers.push(run);
@@ -140,6 +152,37 @@ function setup(view: "gui" | "tui", ready = true) {
     },
   };
 }
+
+test("coding session list uses its record for display and its terminal for access", async () => {
+  const sessions = createMemoryAgentSessions(() => Date.parse(AT));
+  const adopted = await sessions.adopt({
+    harness: "claude-code",
+    harness_id: "cli-1",
+    project: "home",
+    worktree_id: null,
+    cwd: "/work",
+    folder_ref: "",
+    account: null,
+    title: "Review the glass theme",
+  });
+  assert.ok(adopted.ok);
+  const session = adopted.value;
+  const { coding } = setup("tui", true, {
+    sessions,
+    recordOf: () => session,
+    activityOf: () => ({ ...IDLE_ACTIVITY, known: true }),
+  });
+  const [row] = coding.list("home");
+  assert.equal(row?.session, session);
+  assert.equal(row?.terminal, TERMINAL);
+  assert.equal(row?.title, "Review the glass theme");
+  assert.equal(row?.state, "idle");
+  assert.equal(row?.last_active_at, AT);
+  assert.equal(coding.list(PROJECT).length, 0);
+
+  assert.ok((await sessions.rename(session, "Theme review")).ok);
+  assert.equal(coding.list()[0]?.title, "Theme review");
+});
 
 // GUI 대화는 CLI의 글과 tool 출력을 그대로 싣는다. 화면과 폰으로 가는 snapshot·갱신·tool 본문에서 vault의 secret이 새면 안 된다.
 test("coding session의 snapshot, AcpUpdated payload, tool 본문에는 알려진 secret이 없고, secret을 다 모르면 내지 않는다", () => {

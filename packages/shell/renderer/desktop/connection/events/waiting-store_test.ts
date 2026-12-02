@@ -2,10 +2,15 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { TurnRequest } from "../../../../../protocol/approvals/turn-request.ts";
 import type { ActivationConsent } from "../../../../../protocol/apps/activation/consent.ts";
-import { busEventSchema } from "../../../../../protocol/events/mod.ts";
+import {
+  busEventSchema,
+  type SessionState,
+  sessionSnapshotsList,
+} from "../../../../../protocol/events/mod.ts";
 import { createEventClient } from "./client.ts";
-import { createFakeSource } from "./fake-source.ts";
+import { createFakeSource, fakeAnswer } from "./fake-source.ts";
 import { reactionsOf } from "./reactions.ts";
+import { createSessionsStore } from "./sessions-store.ts";
 import { createWaitingStore, inboxKey } from "./waiting-store.ts";
 
 const SES = "ses_01h455vb4pex5v6nkc6gd5fd01";
@@ -135,6 +140,53 @@ test("이미 확인된 조건으로 새로 붙는 구독자는 다른 watch의 r
 
   stopB();
   stopA();
+});
+
+test("a session activity change refreshes the running state without TurnEnded", async () => {
+  let state: SessionState = "running";
+  const source = createFakeSource({
+    snapshots: [],
+    consents: [],
+    answers: [
+      fakeAnswer(sessionSnapshotsList, () => ({
+        as_of_seq: "0",
+        next_cursor: null,
+        snapshots: [
+          {
+            session: SES,
+            agent: "lophn_home",
+            workspace: null,
+            spawned_by: null,
+            runs_on: null,
+            state,
+            last_turn: null,
+            queued: 0,
+            turn_requests: [],
+            questions: [],
+          },
+        ],
+      })),
+    ],
+  });
+  const store = createSessionsStore(createEventClient(source));
+  const stop = store.start();
+  try {
+    await settle();
+    assert.equal(store.get().sessions[0]?.state, "running");
+    state = "idle";
+    source.emitEvent(
+      busEventSchema.parse({
+        type: "StateChanged",
+        subject: null,
+        at: AT,
+        payload: { changes: [{ name: "sessions", id: SES }] },
+      }),
+    );
+    await settle();
+    assert.equal(store.get().sessions[0]?.state, "idle");
+  } finally {
+    stop();
+  }
 });
 
 test("다시 붙으면 snapshot이 대기 목록을 맞추고 사라진 요청은 남지 않는다", async () => {

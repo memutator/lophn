@@ -115,6 +115,20 @@ export function cardOf(sql: Get, session: string): SessionCard | null {
   return row === undefined ? null : cardOfRow(row);
 }
 
+export function openCardsOf(
+  sql: Read,
+  sessions: readonly string[],
+): SessionCard[] {
+  if (sessions.length === 0) return [];
+  return sql
+    .all(
+      `${CARD_SELECT} where s.lifecycle = 'open' and s.harness is not null
+         and s.id in (${sessions.map(() => "?").join(", ")})`,
+      [...sessions],
+    )
+    .map(cardOfRow);
+}
+
 // project의 Recent: 보관하지 않았고 카드가 찬(hook이나 GUI가 알린 적 있는) 기록 가운데 harness id가 있는 것. 새것부터다.
 export function recentOf(sql: Read, project: string): SessionCard[] {
   const where =

@@ -41,6 +41,8 @@ export interface SidebarSession {
   readonly dot: SessionDot | null;
   /** lophn session 줄의 lophn agent id. sidebar 보기 함수의 입력이다. */
   readonly agentId?: string;
+  /** 대화의 workspace와 실제 탭 layout이 다를 때 탭을 조작할 곳. */
+  readonly terminalLayout?: WorkspaceRef;
   /** 터미널 줄의 coding agent harness. sidebar 보기 함수의 입력이다. */
   readonly harness?: string;
   /** 줄에 hover하면 연필(Rename)과 x(Stop)가 뜬다. draft는 이름을 둘 session이 없어 x만 뜬다. */

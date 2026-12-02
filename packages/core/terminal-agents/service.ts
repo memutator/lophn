@@ -2,7 +2,6 @@
 // 저장한 session, resume으로 연 터미널의 hold. 터미널(`Terminals`)의 foreground·출력·사람 입력·runtime을 듣고, 바뀐 agent를
 // `Terminals.patch`로 runtime에 실어 `TerminalRuntimeChanged`가 가게 한다. socket·per-run 폴더·CLI는 wiring이 끼운다.
 
-import { failureOfHarness } from "../../protocol/lophn-agent/turn-failure.ts";
 import { type Clock, err, ok, type Result } from "../../base/mod.ts";
 import type {
   AcpTabHandlers,
@@ -24,6 +23,7 @@ import {
 import type { BusEvent } from "../../protocol/events/bus.ts";
 import { publishStateChanged } from "../../protocol/events/changes.ts";
 import type { SessionActivity } from "../../protocol/lophn-agent/session-activity.ts";
+import { failureOfHarness } from "../../protocol/lophn-agent/turn-failure.ts";
 import type { WorkflowOrigin } from "../../protocol/workflows/origin.ts";
 import {
   ACTIVITY_SOURCES,
@@ -82,7 +82,7 @@ export type TerminalAgentsDeps = {
   // GUI 탭의 팀원 session(harness wiring). 아직 없으면 null이고 탭은 팀원이 되지 않는다.
   members?(): HarnessMembers | null;
   // 탭이 쥔 기록의 활동을 보고하는 곳(`sessionActivity`). 탭이 GUI면 GUI handle, TUI면 tracker가 출처다.
-  activities?: Pick<SessionActivities, "report">;
+  activities?: Pick<SessionActivities, "report" | "get">;
   // plugin hook. 아직 서지 않았거나 plugin이 없으면 null이다.
   hooks?(): PluginHooks | null;
   // 묶인 탭이 없는 팀원에게 입력이 왔다. 그 project에 터미널을 열어 GUI로 띄운다(wiring의 `CodingOpen.member`). 연 터미널 참조다.
@@ -468,7 +468,7 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
       const ref = records.tabOf(session);
       if (ref === null) return;
       syncTerminalAgent(ref);
-      coding.queueChanged(ref);
+      coding.recordChanged(ref);
     },
     log: deps.log,
   });
@@ -502,6 +502,8 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
     clock: deps.clock,
     terminals,
     recordOf: records.recordOf,
+    sessions: deps.sessions,
+    activityOf: (session) => deps.activities?.get(session) ?? null,
     gui,
     after: deps.after,
     publish: deps.publish,
@@ -753,6 +755,7 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
     background,
     /** 그 탭이 쥔(또는 core가 그 탭을 위해 예약한) session 기록 `ses_`. 없으면 null. */
     recordOf: records.recordOf,
+    tabOf: records.tabOf,
 
     // 터미널 hook socket의 줄 하나(`lophn-gui` 밖).
     hook(hook: RoutedHook): void {

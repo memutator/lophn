@@ -84,7 +84,7 @@ const SESSIONS_CONDITION: EventCondition = {
 
 // 상태는 대기 중인 물음이 있으면 waiting, turn이 돌면 running, 아니면 base(idle, 신호가 없으면 unknown)다.
 interface Record_ {
-  base: "idle" | "unknown";
+  base: "idle" | "unknown" | "waiting";
   turnActive: boolean;
   failed: boolean;
   queued: number;
@@ -110,6 +110,7 @@ export function createSessionsStore(
   const state = createValueStore<SessionsState>({ sessions: [], members: [] });
   let records = new Map<string, Record_>();
   let members = new Map<string, MemberEntry>();
+  const pendingReads = new Map<string, symbol>();
 
   function publish() {
     const sessions: SessionEntry[] = [];
@@ -160,28 +161,53 @@ export function createSessionsStore(
     });
   }
 
-  async function readMembers(ids: string[]) {
+  function fromSnapshot(snapshot: SessionSnapshot): Record_ {
+    const pending = new Set([
+      ...snapshot.turn_requests.map((request) => request.id),
+      ...snapshot.questions.map((question) => question.group),
+    ]);
+    const { state } = snapshot;
+    const waitingForReply = state === "waiting" && pending.size > 0;
+    return {
+      base: state === "running" || waitingForReply ? "idle" : state,
+      turnActive: state === "running" || waitingForReply,
+      failed: snapshot.last_turn?.outcome === "failed",
+      queued: snapshot.queued,
+      pending,
+      ended: null,
+      agent: snapshot.agent,
+      workspace: snapshot.workspace,
+      spawnedBy: snapshot.spawned_by,
+      workflowOrigin: snapshot.workflow_origin ?? null,
+      worktree: snapshot.worktree_id ?? null,
+    };
+  }
+
+  async function refresh(ids: string[]) {
+    const request = Symbol();
+    for (const id of ids) pendingReads.set(id, request);
     const snapshots = await readSessionSnapshots(client.core, ids);
-    if (snapshots === null) return;
-    const found = new Set(snapshots.map((snapshot) => snapshot.session));
-    for (const id of ids) if (!found.has(id)) members.delete(id);
-    for (const snapshot of snapshots) {
-      if (snapshot.runs_on !== null) {
+    const found = new Map(
+      snapshots?.map((snapshot) => [snapshot.session, snapshot]),
+    );
+    for (const id of ids) {
+      if (pendingReads.get(id) !== request) continue;
+      pendingReads.delete(id);
+      if (snapshots === null) continue;
+      const snapshot = found.get(id);
+      if (snapshot === undefined) {
+        members.delete(id);
+      } else if (snapshot.runs_on !== null) {
         putMember(snapshot);
-        continue;
-      }
-      const existing = records.get(snapshot.session);
-      if (existing !== undefined) {
-        existing.workflowOrigin = snapshot.workflow_origin ?? null;
-        existing.worktree = snapshot.worktree_id ?? null;
-        existing.queued = snapshot.queued;
+      } else if (records.get(id)?.ended === null) {
+        records.set(id, fromSnapshot(snapshot));
       }
     }
     publish();
   }
 
-  // `sessions` 바뀜은 그 session의 snapshot을 다시 읽는다(새 자리, workflow_origin, 줄의 수). call이 바뀌면 아는 자리를 다시 읽는다.
-  function membersChanged(event: Extract<BusEvent, { type: "StateChanged" }>) {
+  // 활동 보고와 queue 변경도 sessions를 알린다. TurnEnded를 놓친 화면도 기록의 지금 상태로 맞춘다.
+  function sessionsChanged(event: Extract<BusEvent, { type: "StateChanged" }>) {
     const ids = new Set<string>();
     for (const change of event.payload.changes) {
       // 줄의 수, 보류처럼 event가 따로 없는 바뀜도 `sessions`로 온다. 그 session의 snapshot을 다시 읽는다.
@@ -191,7 +217,7 @@ export function createSessionsStore(
         for (const id of members.keys()) ids.add(id);
       }
     }
-    if (ids.size > 0) void readMembers([...ids]);
+    if (ids.size > 0) void refresh([...ids]);
   }
 
   function recordOf(session: string): Record_ {
@@ -216,6 +242,10 @@ export function createSessionsStore(
   }
 
   function apply(event: BusEvent) {
+    // 읽기 중 더 새로운 event가 들어오면 그 event를 지난 snapshot으로 덮지 않는다.
+    if ("session" in event && typeof event.session === "string") {
+      pendingReads.delete(event.session);
+    }
     switch (event.type) {
       case "SessionStarted": {
         const { agent, workspace, spawned_by, workflow_origin } = event.payload;
@@ -270,7 +300,7 @@ export function createSessionsStore(
         recordOf(event.session).pending.delete(event.payload.group);
         break;
       case "StateChanged":
-        membersChanged(event);
+        sessionsChanged(event);
         return;
       default:
         return;
@@ -290,23 +320,7 @@ export function createSessionsStore(
         putMember(snapshot);
         continue;
       }
-      next.set(snapshot.session, {
-        base: snapshot.state === "unknown" ? "unknown" : "idle",
-        turnActive:
-          snapshot.state === "running" || snapshot.state === "waiting",
-        failed: snapshot.last_turn?.outcome === "failed",
-        queued: snapshot.queued,
-        pending: new Set([
-          ...snapshot.turn_requests.map((request) => request.id),
-          ...snapshot.questions.map((question) => question.group),
-        ]),
-        ended: null,
-        agent: snapshot.agent,
-        workspace: snapshot.workspace,
-        spawnedBy: snapshot.spawned_by,
-        workflowOrigin: snapshot.workflow_origin ?? null,
-        worktree: snapshot.worktree_id ?? null,
-      });
+      next.set(snapshot.session, fromSnapshot(snapshot));
     }
     records = next;
     publish();
@@ -323,6 +337,9 @@ export function createSessionsStore(
           read: () => readSessionSnapshots(client.core),
           replace,
           apply,
+          onStatus: (status) => {
+            if (status !== "synced") pendingReads.clear();
+          },
         }),
       );
       return () => {

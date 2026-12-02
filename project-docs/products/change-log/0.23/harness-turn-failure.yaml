@@ -1,5 +1,5 @@
 id: harness-turn-failure
-version: 0.23.271
+version: 0.23.272
 title: 탭 harness의 실패 원인을 바로 보이고, 탭에서 친 turn의 끝과 Esc 보류 풀기가 core에 닿는다
 platform_note: none
 modules: [packages/core/harness-gui, packages/core/main, packages/protocol]

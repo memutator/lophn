@@ -1,5 +1,5 @@
 id: detached-coding-session-title
-version: 0.23.283
+version: 0.23.284
 title: 별도 창으로 옮긴 터미널 탭도 coding session 이름을 따라간다
 modules: [packages/shell/renderer]
 change: |

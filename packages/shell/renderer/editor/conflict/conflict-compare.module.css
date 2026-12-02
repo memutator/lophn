@@ -21,18 +21,12 @@
   top: var(--space-0);
   padding: var(--space-3) var(--space-5);
   border-bottom: var(--border-width) solid var(--color-border-subtle);
-  background-color: var(--surface-card);
-  background-image: var(--theme-texture-card, none), var(--surface-card-fill, none);
+  background: var(--role-card-header-background);
+  backdrop-filter: var(--role-card-header-backdrop);
   background-repeat: repeat, no-repeat;
-  background-blend-mode: var(--theme-texture-blend, normal), normal;
+  background-blend-mode: var(--role-card-header-blend), normal;
   font-size: var(--type-small-size);
   font-weight: var(--font-weight-medium);
-}
-
-@container not style(--surface-opacity: 1) {
-  .head {
-    backdrop-filter: var(--surface-backdrop);
-  }
 }
 
 .line {

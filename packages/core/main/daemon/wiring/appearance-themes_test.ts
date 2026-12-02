@@ -1,3 +1,4 @@
+import { loadThemes } from "../../../../design/themes.ts";
 import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import {
@@ -22,6 +23,7 @@ import {
 } from "../../../../protocol/config/mod.ts";
 import {
   appearanceThemeStyleStep,
+  appearanceThemeSurfacesStep,
   appearanceThemesStep,
 } from "./appearance-themes.ts";
 
@@ -126,6 +128,80 @@ test("theme data migration keeps inherited effects, other data and files outside
 
     // The record is written after the file changes, so interrupted runs retry.
     assert.ok((await appearanceThemeStyleStep.run(root, stepDeps)).ok);
+    assert.equal(await readFile(child, "utf8"), childText);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("surface migration preserves overrides, inheritance and retries", async () => {
+  const root = await mkdtemp(join(tmpdir(), "lophn-theme-surfaces-"));
+  const folder = join(root, "themes");
+  try {
+    await mkdir(folder);
+    const parent = join(folder, "parent.json");
+    const child = join(folder, "child.json");
+    const shadow = { x: 0, y: 8, blur: 16, spread: 0, color: "#00000088" };
+    await writeFile(
+      parent,
+      JSON.stringify({
+        mode: "dark",
+        shape: {
+          opacity: 0.45,
+          blur: 40,
+          wallpaper: { image: "wall.webp" },
+          elevation: { dialog: [shadow] },
+          texture: {
+            target: "card",
+            pattern: "scanlines",
+            opacity: 0.2,
+            blend: "multiply",
+          },
+          window: { material: "glass", tint: 0.45 },
+        },
+      }),
+    );
+    await writeFile(
+      child,
+      JSON.stringify({
+        extends: "parent",
+        shape: { opacity: 0.6, blur: 18 },
+        surfaces: { card: { opacity: 0.7 }, floating: { opacity: 0.92 } },
+      }),
+    );
+    const invalid = join(folder, "draft.json");
+    await writeFile(invalid, "unfinished");
+
+    assert.ok((await appearanceThemeSurfacesStep.run(root, stepDeps)).ok);
+    const parentText = await readFile(parent, "utf8");
+    const childText = await readFile(child, "utf8");
+    assert.deepEqual(JSON.parse(parentText), {
+      mode: "dark",
+      shape: { wallpaper: { image: "wall.webp" } },
+      surfaces: {
+        card: {
+          opacity: 0.45,
+          blur: 40,
+          texture: { pattern: "scanlines", opacity: 0.2, blend: "multiply" },
+        },
+        panel: { elevation: [shadow] },
+      },
+      window: { material: "glass", tint: 0.45 },
+    });
+    const { list } = loadThemes([
+      { id: "parent", text: parentText },
+      { id: "child", text: childText },
+    ]);
+    const inherited = list.find((theme) => theme.id === "child");
+    assert.equal(inherited?.surfaces.card?.opacity, 0.7);
+    assert.equal(inherited?.surfaces.card?.blur, 18);
+    assert.equal(inherited?.surfaces.floating?.opacity, 0.92);
+    assert.deepEqual(inherited?.surfaces.panel?.elevation, [shadow]);
+    assert.deepEqual(inherited?.window, { material: "glass", tint: 0.45 });
+    assert.equal(await readFile(invalid, "utf8"), "unfinished");
+
+    assert.ok((await appearanceThemeSurfacesStep.run(root, stepDeps)).ok);
+    assert.equal(await readFile(parent, "utf8"), parentText);
     assert.equal(await readFile(child, "utf8"), childText);
   } finally {
     await rm(root, { recursive: true, force: true });

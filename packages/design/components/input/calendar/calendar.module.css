@@ -59,7 +59,7 @@
 }
 
 .day:hover:not(:disabled) {
-  background: var(--color-surface-subtle);
+  background: var(--state-hover-layer);
 }
 
 .day:focus-visible {

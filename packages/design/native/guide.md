@@ -142,7 +142,7 @@ release 준비가 거절한다.
 | `expo-clipboard`                  | 58.0.4  |
 | `lucide-react-native`             | 1.73.0  |
 | `@lezer/markdown`                 | 1.7.2   |
-| `@lophn/i18n`                     | 1.1.0 (이 package가 의존으로 가져온다) |
+| `@lophn/i18n`                     | 1.1.1 (이 package가 의존으로 가져온다) |
 | `d3-scale`                        | 4.0.2 (이 package가 의존으로 가져온다) |
 
 `react-native-web`(0.21.2)과 `react-dom`(19.3.0)은 이 package의 peer는 아니지만 desktop preview
@@ -154,7 +154,7 @@ build가 쓴다. 폰 화면이 있는 앱의 `devDependencies`에 같이 둔다.
 
 ```json
 "devDependencies": {
-  "@lophn/ui-native": "file:.lophn/sdk/ui-native/0.5.2",
+  "@lophn/ui-native": "file:.lophn/sdk/ui-native/0.5.3",
   "@types/react": "19.3.0",
   "expo-clipboard": "58.0.4",
   "lucide-react-native": "1.73.0",
@@ -167,7 +167,7 @@ build가 쓴다. 폰 화면이 있는 앱의 `devDependencies`에 같이 둔다.
 }
 ```
 
-앱 `lophn.ts`의 `sdk_dependencies`에도 같은 판을 적는다: `{ name: "@lophn/ui-native", version: "0.5.2" }`.
+앱 `lophn.ts`의 `sdk_dependencies`에도 같은 판을 적는다: `{ name: "@lophn/ui-native", version: "0.5.3" }`.
 두 곳의 판은 같아야 한다. operation을 부르는 `@lophn/app-ui-native`도 같은 방식으로 둔다(그 guide).
 `@lophn/ui-native`의 peer 판은 위 표가 정확한 판이다. 판을 올리면 표와 같이 바뀐다.
 

@@ -65,7 +65,8 @@ Package를 쓴다.
   선·글자는 한 벌로 정한다).
 - `src/surface.css`는 lophn 안에서 화면 바탕을 투명하게 두어 host card의 바탕을
   이어 쓴다. 새 화면의 `main.tsx`도 이 파일을 import한다. standalone 화면은
-  `--color-surface-base`를 쓴다. 앱이 자기 바탕을 칠하는 곳은 그 표면에만 지정한다.
+  `--role-card-paint`를 쓴다. 직접 그리는 바탕에는 용도에 맞는 `--role-*-background`를
+  쓰고, hover·pressed·selected·disabled는 `--state-*-layer`를 얹는다.
 - desktop 화면 하나를 `screen`에 선언한다. 앱 tab·창, dock·float는 같은 화면을 열고
   `usePlace()`가 `tab` 또는 `panel`과 선언이 검사한 인자를 준다. 화면의 부분은
   `params`로 골라 열 수 있게 한다. sidebar·tray는 `plugin.contributes`에서 이 화면을

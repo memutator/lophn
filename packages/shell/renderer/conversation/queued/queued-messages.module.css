@@ -25,7 +25,7 @@
 
 .row[data-steer-preview] {
   border-color: var(--color-ink-background);
-  background: var(--color-surface-muted);
+  background: var(--state-selected-layer);
 }
 
 .labelWithKey {
@@ -92,9 +92,12 @@
   min-width: var(--space-0);
   box-sizing: border-box;
   padding: var(--space-1) var(--space-2);
-  border: var(--border-width) solid var(--color-border-base);
+  border: var(--border-width) solid var(--role-field-border, var(--color-border-base));
   border-radius: var(--radius-sm);
-  background: var(--color-surface-base);
+  background: var(--role-field-background);
+  box-shadow: var(--role-field-elevation);
+  background-blend-mode: var(--role-field-blend), normal;
+  backdrop-filter: var(--role-field-backdrop);
   color: var(--color-text-primary);
   font: inherit;
 }

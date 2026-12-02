@@ -44,35 +44,42 @@ main (core 설정의 사본: shell.* 값과 shell.themes 항목)
 
 ### theme
 
-theme 하나는 한 모드(light 또는 dark)의 색 token 전부와 모양(아래 "모양")이다. 덮는 것은 hex 값을 가진 색 token 모두다: `color.*`(surface, border, text, ink, link, focus, selection, danger), `status.*`, `chart.*`, `diff.*`, `code.*`(syntax), `terminal.*`(ANSI 16), `tabStrip.*`, `floating.surface·hover`. file icon 색(식별 색), 창 닫기 단추(OS 모양), 그림자와 backdrop(hex가 아니다)은 덮지 않는다.
+theme 하나는 한 모드(light 또는 dark)의 palette와 표면별 모양을 정한다. 덮는 것은 hex 값을 가진 색 token 모두다: `color.*`(surface, border, text, ink, link, focus, selection, danger), `status.*`, `chart.*`, `diff.*`, `code.*`(syntax), `terminal.*`(ANSI 16), `tabStrip.*`, `floating.surface·hover`. file icon 색(식별 색), 창 닫기 단추(OS 모양), 그림자와 backdrop(hex가 아니다)은 덮지 않는다.
 
 - 사람은 light용 theme과 dark용 theme을 따로 고른다. 모드는 둘 중 무엇을 쓸지 정한다. dark 판만 있는 theme도 그대로 들어온다.
 - 내장 theme: Warm(기본), Neutral, Cool은 light·dark 판이 하나씩 있고, Tokyo Night(dark)와 Tokyo Night Day(light)가 있다. Neon(dark)은 각진 모서리와 cyan glow, Neumorph(light)는 두 방향의 그림자, Brutal(light)은 두꺼운 테두리와 단단한 그림자, CRT(dark)는 scanline과 text glow를 쓴다. 새 preset ID는 `preset:neumorph`, `preset:brutal`, `preset:crt`다. 선택과 `extends`에 쓰며 사용자 file의 ID와 이름이 겹칠 수 없다.
-- theme file: `<data root>/themes/<id>.json`. core의 설정 묶음 `shell.themes`의 항목이다(`settings.md`). core가 folder를 만들고 읽고 지켜보며, 사람이 file을 두거나 `lophn settings set shell.themes.<id>`로 쓴다. id는 file 이름이고 소문자·숫자·`-`(1~64자)다. 모양은 `{ "name"?, "mode"?: "light"|"dark", "extends"?: <theme id>, "colors"?: { "<token 경로>": "<hex>" }, "shape"?: { … }, "fonts"?: { "ui"?, "code"?, "reading"? } }`이고 경로는 `color.surface.base`, `code.token.keyword`, `chart.series.0`처럼 token 정의의 점 경로다. 빠진 색·글꼴·`shape` 값은 `extends`의 theme(내장이나 다른 file)에서, 없으면 같은 모드의 기본 theme에서 채운다. mode는 `extends`가 있으면 그 theme을 따른다.
+- theme file: `<data root>/themes/<id>.json`. core의 설정 묶음 `shell.themes`의 항목이다(`settings.md`). core가 folder를 만들고 읽고 지켜보며, 사람이 file을 두거나 `lophn settings set shell.themes.<id>`로 쓴다. id는 file 이름이고 소문자·숫자·`-`(1~64자)다. 모양은 `{ "name"?, "mode"?: "light"|"dark", "extends"?: <theme id>, "colors"?: { "<token 경로>": "<hex>" }, "surfaces"?: { … }, "states"?: { … }, "shape"?: { … }, "window"?: { … }, "fonts"?: { "ui"?, "code"?, "reading"? } }`이고 경로는 `color.surface.base`, `code.token.keyword`, `chart.series.0`처럼 token 정의의 점 경로다. 빠진 색·글꼴·모양 값은 `extends`의 theme(내장이나 다른 file)에서, 없으면 같은 모드의 기본 theme에서 채운다. mode는 `extends`가 있으면 그 theme을 따른다.
 - 쓸 수 없는 file(이름 규칙 위반, 257 KiB 초과, JSON 아님, 모양 틀림, mode도 extends도 없음, 없는 extends, extends 고리, 내장 id와 같은 이름)은 목록에 오르지 않고 Settings의 Themes folder 줄 아래에 이유와 함께 보인다. 명령으로 쓰는 theme이 이 가운데 하나면 core가 이유와 함께 거절한다.
-- 모르는 경로와 hex가 아닌 값은 그 색만 버리고 상속 값을 쓴다. `shape`의 모르는 칸과 범위 밖 값도 그 칸만 버린다. 대비가 모자란 짝(지키는 것 8)도 막지 않는다. 셋 다 그 theme을 고른 줄 아래에 문제로 보이고, 명령으로 쓴 쪽에는 답의 notes로 돌아간다.
+- 모르는 경로와 hex가 아닌 값은 그 색만 버리고 상속 값을 쓴다. 모양의 모르는 칸과 범위 밖 값도 그 칸만 버린다. 대비가 모자란 짝(지키는 것 8)도 막지 않는다. 셋 다 그 theme을 고른 줄 아래에 문제로 보이고, 명령으로 쓴 쪽에는 답의 notes로 돌아간다.
 - 고른 id가 목록에 없거나(file을 지웠다) 모드가 다르면 그 모드의 기본 theme을 쓰고, Settings는 그 id에 not found를 붙여 보인다. 설정을 바꿀 때는 core가 없는 id와 모드가 다른 id를 거절한다.
 
-### 모양
+### 표면 역할
 
-theme의 `shape`는 CSS를 생성할 값만 받는다. 테두리와 그림자는 표면 역할별로 정하고 실제 box 크기와 간격은 유지한다. 비어 있는 역할은 상속하거나 기본 token을 쓴다.
+`surfaces.<role>`은 색과 효과를 정한다. 빠진 속성은 같은 role의 상속 값, palette에서 파생한 기본값 순으로 채운다.
 
-| 칸 | 값 | 바뀌는 것 |
+| Role | 쓰는 표면 | 기본 색 |
 |---|---|---|
-| `radius` | 0~1.5 | 모서리 배율(`xs`~`xl`) |
-| `opacity`, `blur` | 0.4~1, 0~40 px | card와 고른 tab의 불투명도와 뒤 흐림. 떠 있는 표면에도 반투명 tint를 적용한다 |
-| `elevation` | 역할마다 `{ x, y, blur, spread, color, inset? }`를 최대 6개. x·y·spread는 -32~32 px, blur는 0~48 px | card, raised(단추·tab), floating(menu·dialog), inset(입력·눌림)의 겹친 그림자. `dialog`는 floating보다 구체적인 역할이다 |
-| `border` | 역할마다 `{ width, top?, right?, bottom?, left? }` | 0~4 px 안쪽에 색을 그려 변마다 다른 bevel을 만들 수 있다 |
-| `fill` | `card`·`ink`의 `{ gradient, angle? }` | card와 primary 단추의 채우기. 직접 고른 accent가 있으면 그 색을 쓴다 |
-| `texture` | 반복 그림 또는 scanline, 불투명도, 허용된 blend, 적용 위치 | 창 배경 또는 card 표면에 질감을 깐다 |
-| `text` | `{ color, blur }` | text glow |
-| `wallpaper` | `{ image?, gradient?, angle? }` | shell 바탕 위에 gradient와 cover 그림을 깐다 |
-| `window` | `{ material: "none" \| "glass", tint }` | desktop 창의 재질과 tint. 아래 "창 재질" |
+| `window` | 창 바탕과 wallpaper | `color.surface.shell` |
+| `chrome` | sidebar, title bar, 탭 줄 | 투명, window가 비침 |
+| `card` | content host, float, 앱·artifact host, 활성 탭 | `color.surface.base` |
+| `card-header` | sticky 머리와 card 안 bar | card의 색·투명도·blur·fill·texture |
+| `inset` | code, tool 출력, 안쪽 block | `color.surface.subtle` |
+| `field` | 입력칸, select trigger | `color.surface.base` |
+| `raised` | secondary 버튼 | `color.surface.base` |
+| `chip` | badge, tag, kbd | `color.surface.muted` |
+| `segment` | segmented control track과 thumb | `color.surface.muted`, `color.surface.base` |
+| `floating` | menu, popover, palette, tooltip, toast | `floating.surface` |
+| `panel` | Status·permissions panel, dialog | `floating.surface` |
 
-- card와 floating은 역할에 맞는 색 위에 효과를 그린다. sticky 머리는 card의 색, gradient, texture를 쓴다. card가 반투명하면 뒤로 스크롤되는 내용에 theme의 backdrop blur를 적용한다. host card는 창 바탕을 흐리는 층을 본문 뒤에 둔다. 그 층이 본문을 감싸면 sticky 머리가 스크롤되는 내용에 blur를 적용할 수 없다. 입력은 독립 표면 색을 유지한다. 별도 overlay 문서의 blur는 그 문서 안의 픽셀에 적용된다. shell 화면 위에 뜨는 영역은 tint와 그림자로 읽을 수 있게 그린다.
-- 그림 file은 `<data root>/themes/` 바로 아래의 png, jpg, webp, gif(8 MiB 이하)다. shell protocol은 유효한 일반 file을 내주고, symlink나 쓸 수 없는 그림은 404로 답한다. 이미지 주소의 revision은 ctime을 ns로 읽은 값과 byte 크기다. 이 주소는 shell 문서에서만 쓴다.
-- 옛 `shape.shadow`와 `shape.glow`는 data step이 `elevation`으로 옮긴다. 기존 file의 상속을 풀어 발행 전에 그리던 그림자와 outline을 새 값으로 보존한다.
-- 한 모드에서만 바뀐 변수도 CSS의 두 모드 블록에 쓴다(지키는 것 12).
+role마다 `color`(hex), `opacity`(0.4~1), `blur`(0~40 px), `fill`(hex gradient 2~4색과 angle), `texture`(그림 또는 scanlines, opacity, blend), `border`(0~4 px 안쪽, 변별 hex), `elevation`(최대 6개 shadow)을 받는다. shadow의 x·y·spread는 -32~32 px이고 blur는 0~48 px다. `card-header`, `field`, `floating`, `panel`은 hex의 alpha를 반영한 최종 채우기에 각각 0.8, 0.85, 0.85, 0.95의 opacity 하한을 적용한다. floating과 panel은 card와 독립적으로 적용된다.
+
+`states`의 `hover`, `pressed`, `selected`, `disabled`는 현재 글자색을 아래 표면에 얹는 layer의 세기(0~1)다. 기본 세기는 각각 0.07, 0.13, 0.10, 0.05다. primary·danger 등 의미를 가진 action 색은 palette에서 고른다.
+
+`shape`는 모서리 배율 `radius`(0~1.5), primary button의 `ink` gradient, 글자의 `text` glow, 창의 `wallpaper`를 정한다. OS 창 재질과 tint는 최상위 `window`에 둔다.
+
+- texture와 wallpaper 그림은 `<data root>/themes/` 바로 아래의 png, jpg, webp, gif(8 MiB 이하)다. shell protocol은 유효한 일반 file을 내주고, symlink나 쓸 수 없는 그림은 404로 답한다. 이미지 주소의 revision은 ctime을 ns로 읽은 값과 byte 크기다. 이 주소는 shell 문서에서만 쓴다.
+- core 시작 때 data step이 옛 `shape`의 표면 설정을 role로 옮긴다. 먼저 옛 shadow와 glow에서 elevation을 만드는 step을 적용한다. 기존 file에 새 role 속성이 있으면 그 값을 유지한다. 전역 opacity와 blur는 card에, dialog elevation은 panel에 옮긴다.
+- 새 theme은 gallery의 Theme surface matrix에서 대표 화면과 함께 확인한다. 사용자 theme JSON과 custom parent를 함께 열어 주요 화면을 찍는다.
 
 ### 창 재질
 
@@ -128,9 +135,9 @@ html[data-theme="dark"] { dark 값 }
 - 선택자에 `html`을 붙여 token 정의의 같은 규칙보다 우선순위가 한 칸 높다. 문서 안 stylesheet의 순서와 상관없이 이긴다.
 - desktop 창은 `data-theme`으로, overlay·보호 입력 창·앱 화면·artifact 화면 guest는 `data-theme`이 없어 `prefers-color-scheme`으로 theme을 따른다. main이 `nativeTheme.themeSource`를 맞춰 그 문서들이 desktop 창과 같은 theme이 된다.
 - 활성 탭의 바탕과 양쪽 아래 곡선은 한 표면으로 그린다. 반투명 tint, gradient, blur가 곡선에서 끊기지 않는다.
-- card 바탕은 host(content card, float, detached·앱 창)가 한 번만 칠한다. 안에 서는 화면(대화 화면 등)은 바깥 칸에 `surface.base`를 다시 칠하지 않는다. 다시 칠하면 theme의 반투명·blur·질감이 그 화면에서 사라진다. 대화 칸을 덮는 층(권한·자식 대화)은 바탕으로 가리지 않고 덮인 대화를 숨긴다(`visibility: hidden`과 `inert`, unmount하지 않는다).
-- 대화 위에 뜨는 panel(`/status`, `/permissions`, gutter card)은 `floating.surface`의 RGB를 불투명하게 칠한다. 입력 칸 같은 control 바탕은 그대로 `surface.base`다.
-- xterm의 기본 배경, 패딩과 하단 상태 줄은 host 바탕이 비친다. 카드 머리와 활성 탭은 공통 card 표면을 쓴다. xterm의 기본 배경은 대비 계산·반전 글자·OSC 색 조회에 쓰는 `color.surface.base` RGB를 유지한다. 프로그램이 칠한 cell 색은 그대로 그리며 alternate buffer에서 가장자리의 명시적인 배경색과 반전 cell 색은 패딩까지 잇는다.
+- card 바탕은 host(content card, float, detached·앱 창)가 한 번만 칠한다. 안에 서는 화면(대화 화면 등)은 그 host의 바탕을 비춘다. 대화 칸을 덮는 층(권한·자식 대화)은 덮인 대화를 숨긴다(`visibility: hidden`과 `inert`, unmount하지 않는다).
+- 대화 위의 panel은 `panel`, 입력칸은 `field`, sticky 머리는 `card-header`를 쓴다. host의 backdrop은 본문 뒤에 놓여 sticky 머리가 뒤로 스크롤된 내용을 흐리게 할 수 있다.
+- xterm의 기본 배경, 패딩과 하단 상태 줄은 host 바탕이 비친다. 활성 탭은 공통 card 표면을 쓴다. xterm의 기본 배경은 대비 계산·반전 글자·OSC 색 조회에 쓰는 card role 색의 RGB를 유지한다. 프로그램이 칠한 cell 색은 그대로 그리며 alternate buffer에서 가장자리의 명시적인 배경색과 반전 cell 색은 패딩까지 잇는다.
 - xterm은 색을 option으로 받는다. 숨은 요소에서 바탕·글자·선택·ANSI 16색의 변화를 감지해 이미 열린 터미널의 palette를 갱신한다. 숨은 탭은 다시 보일 때 값을 읽는다. 글꼴과 굵기는 새 터미널부터 바뀐다.
 
 ### 사용자 앱에 닿는 길
@@ -150,10 +157,10 @@ html[data-theme="dark"] { dark 값 }
 7. 되돌릴 수 없는 일을 실제로 하는 단추(지우기 확인, Rewind, 연결 끊기, 값 지우기, Workflow Stop)만 `color.danger`(채운 빨강, 흰 글자)다. accent에 묶지 않는다. Deny·Skip은 secondary다. link(`color.link`)는 accent에 묶지 않는다. link는 "누르는 것"을 알리는 뜻이라 accent가 Ink(검정)일 때도 파랑으로 남는다.
 8. 내장 theme과 accent 색으로 만든 색은 대비를 지킨다. 바탕은 surface 다섯과 탭 줄·떠 있는 표면이다. primary·secondary·muted 글자와 모든 바탕 4.5:1, focus와 모든 바탕 3:1, selection·ink.soft 위 primary 글자 4.5:1, ink·danger 단추 글자와 바탕(hover 포함) 4.5:1, code 글자·token과 code block 바탕(subtle)·카드 바탕 4.5:1, status 글자와 카드 바탕 4.5:1, link와 카드 바탕 4.5:1(WCAG 상대 휘도). theme file은 사람이 적은 값을 그대로 쓰고, 모자란 짝을 Settings에 문제로 보인다.
 9. 굵기는 그 글꼴의 본문 굵기만 바꾼다. 강조·제목 굵기(medium, semibold)는 그대로 더 굵다.
-10. 사람이 고르는 것은 preset, 설치된 글꼴 이름, theme(내장이나 theme file), accent 색이다. theme file은 색 token의 hex 값, `shape`의 칸, `fonts`의 글꼴 이름을 받고, CSS나 간격·크기 token 값을 넣는 길은 없다.
+10. 사람이 고르는 것은 preset, 설치된 글꼴 이름, theme(내장이나 theme file), accent 색이다. theme file은 palette의 hex, 범위가 정해진 role·state·shape·window 값과 `fonts`의 글꼴 이름을 받고, CSS나 간격·크기 token 값을 넣는 길은 없다.
 11. 설치되지 않은 글꼴 이름이 저장돼 있어도 깨지지 않는다. 기본 stack으로 이어지고, 화면은 Not installed와 기본 글꼴을 쓴다는 안내를 보인다.
 12. 한 모드의 theme만 바꿔도 다른 모드의 값은 그 모드의 theme 그대로다. 덮어쓰는 CSS는 한 모드에서라도 바뀐 변수를 두 블록에 다 쓴다.
-13. theme의 모양에서 그림자·테두리·채우기는 layout의 간격과 box 크기를 바꾸지 않는다. 두꺼운 테두리는 box 안쪽으로 그린다. 모양 칸이 없으면 기본 모양이다(`surface.card`는 `surface.base`, 그림자와 모서리는 token 값).
+13. theme의 모양에서 그림자·테두리·채우기는 layout의 간격과 box 크기를 바꾸지 않는다. 두꺼운 테두리는 box 안쪽으로 그린다. 표면 배경은 role과 state layer를 통해 그린다. style check는 component CSS의 표면 palette 직접 사용을 거절한다.
 
 ## 경계와 계약
 
@@ -171,8 +178,8 @@ html[data-theme="dark"] { dark 값 }
 - role별 그림자와 테두리를 그리는 값으로 관리한다. 같은 theme이 shell과 UI kit에서 같은 역할의 표면에 닿고, 굵은 테두리가 앱 box 크기를 바꾸지 않는다. (agent)
 - 실제 창 재질은 OS API를 쓰고, Linux에서는 compositor와 사용자의 opt-in으로 적용한다. Wayland에서 lophn이 직접 blur를 요청하려면 Electron이 소유한 surface에 대한 지원이 필요하다. (agent)
 - theme을 색 밖으로 넓힌다: 모서리 배율, card의 투명도와 blur, 그림자 색과 glow, 창 바탕(그림, gradient). 2026-11-10의 "override는 색 token 전부"를 고친다. 간격과 크기는 여전히 열지 않는다(그때 색 밖 token을 버린 까닭이 "간격·크기가 앱 화면을 깨뜨린다"였다). preset으로 저장하고 되돌리는 것은 theme file과 theme 고르기 그대로다. plugin이 CSS를 넣는 길은 두지 않는다. 버린 안: 모양 preset을 theme과 따로 고르는 설정 줄(theme 하나가 한 모양이 아니게 되어 사람이 어디서 무엇이 바뀌는지 알기 어렵다). (사람: 넓힌다·preset으로 되돌린다·CSS는 넣지 못한다·간격과 크기는 열지 않는다, 2026-11-29 / agent: 칸과 범위)
-- 모양 값은 theme file의 `shape` 칸이다. 칸은 모양 이름이고 token 경로가 아니다. 이유: `shadow.popover` 같은 token 값은 CSS 문자열이라 경로로 열면 injection 경계를 형식으로 지킬 수 없다. 칸마다 수와 hex만 받고 CSS는 lophn이 만든다. (agent, 2026-11-29)
-- 내용 표면에서 반투명은 card와 sticky 머리의 `surface.card`에 건다. 덮는 칸과 입력이 쓰는 `surface.base`는 theme의 기본 색을 유지해 뒤 글과 겹치지 않게 한다. 버린 안: `surface.*` 전부에 alpha(겹친 표면마다 투명도가 쌓인다). (agent, 2026-11-29)
+- 모양 값은 theme file의 role·state·shape·window 속성이다. 이유: `shadow.popover` 같은 token 값은 CSS 문자열이라 경로로 열면 injection 경계를 형식으로 지킬 수 없다. 칸마다 수와 hex만 받고 CSS는 lophn이 만든다. (agent, 2026-11-29)
+- 11개 role을 두고 읽는 표면에 opacity 하한을 적용한다. card와 overlay의 효과를 별도로 정할 수 있고 hover 색은 글자색 layer로 그린다. (사람, 2026-12-02 / agent: 하한과 기본 세기)
 - 창 바탕 그림은 CSS에 data URL로 넣지 않고 shell protocol이 `lophn-shell://desktop/themes/`로 내준다. 2026-11-29의 "data URL로 넣는다"를 뒤집는다. 이유: Chromium은 2 MiB를 넘는 CSS 변수 값을 버려서, 원본 약 1.5 MB 넘는 그림(요즘 바탕화면 사진 대부분)은 그림과 gradient가 함께 사라졌고 알림도 없었다. 같은 수 MB 글이 모드 블록마다 들어가 설정이 바뀔 때마다 문서마다 다시 넣었다. 버린 안: main이 그림을 줄여 2 MiB 안에 맞추기(화질이 바뀌고 큰 CSS는 남는다), 한도를 1.5 MB로 낮추기(사람이 그림을 직접 줄여야 한다). (agent, 2026-11-30)
 - 처음 낸 Glass preset은 2026-12-01에 뺐다(사람). Neumorph, Brutal, CRT는 각각 여러 그림자, 그려낸 테두리, 질감과 text glow의 내장 예다. 창 재질은 theme file에서 고른다. (agent)
 - 한 모드의 theme만 바꿔도 덮어쓰는 CSS가 두 블록에 그 변수를 다 쓴다. 이유: light 블록(`html:root`)이 token 정의의 dark 규칙보다 우선순위가 높아, light theme만 바꾸면 dark 모드에 light 글자 색이 섰다(Cool light + Warm dark에서 dark 바탕에 어두운 글자). (agent, 2026-11-29)

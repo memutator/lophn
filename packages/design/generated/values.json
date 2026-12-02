@@ -311,20 +311,20 @@
       }
     },
     "surface": {
-      "opacity": "1",
+      "opacity": "var(--role-card-opacity)",
       "appCanvas": "initial",
-      "backdrop": "none",
-      "card": "color-mix(in srgb, var(--color-surface-base) calc(var(--surface-opacity) * 100%), transparent)",
-      "cardFill": "none",
+      "backdrop": "var(--role-card-backdrop)",
+      "card": "var(--role-card-paint)",
+      "cardFill": "var(--role-card-fill)",
       "edge": "transparent",
-      "floating": "var(--floating-surface)",
-      "floatingBackdrop": "none",
+      "floating": "var(--role-floating-paint)",
+      "floatingBackdrop": "var(--role-floating-backdrop)",
       "guest": "initial"
     },
     "shadow": {
-      "card": "none",
-      "raised": "initial",
-      "inset": "initial",
+      "card": "var(--role-card-elevation, none)",
+      "raised": "var(--role-raised-elevation)",
+      "inset": "var(--role-inset-elevation)",
       "popover": {
         "light": "0 4px 16px rgba(26,26,24,0.08), 0 0 0 1px rgba(26,26,24,0.06)",
         "dark": "0 4px 16px rgba(0,0,0,0.32), 0 0 0 1px #2c2c2a"
@@ -339,22 +339,22 @@
       "inkFillHover": "none",
       "textGlow": "none",
       "texture": {
-        "window": "none",
-        "card": "none",
-        "blend": "normal"
+        "window": "var(--role-window-texture)",
+        "card": "var(--role-card-texture)",
+        "blend": "var(--role-card-blend)"
       },
       "border": {
         "card": {
-          "color": "initial"
+          "color": "var(--role-card-border)"
         },
         "raised": {
-          "color": "initial"
+          "color": "var(--role-raised-border)"
         },
         "floating": {
-          "color": "initial"
+          "color": "var(--role-floating-border)"
         },
         "inset": {
-          "color": "initial"
+          "color": "var(--role-inset-border)"
         }
       }
     },
@@ -745,6 +745,160 @@
       "backdrop": {
         "light": "rgba(13,13,13,0.4)",
         "dark": "rgba(0,0,0,0.6)"
+      }
+    },
+    "role": {
+      "window": {
+        "color": "var(--color-surface-shell)",
+        "opacity": "1",
+        "paint": "color-mix(in srgb, var(--role-window-color) calc(var(--role-window-opacity) * 100%), transparent)",
+        "background": "var(--role-window-texture), var(--role-window-fill) var(--role-window-paint)",
+        "backdrop": "none",
+        "fill": "none",
+        "texture": "none",
+        "blend": "normal",
+        "border": "initial",
+        "elevation": "initial"
+      },
+      "chrome": {
+        "color": "var(--role-window-color)",
+        "opacity": "0",
+        "paint": "color-mix(in srgb, var(--role-chrome-color) calc(var(--role-chrome-opacity) * 100%), transparent)",
+        "background": "var(--role-chrome-texture), var(--role-chrome-fill) var(--role-chrome-paint)",
+        "backdrop": "none",
+        "fill": "none",
+        "texture": "none",
+        "blend": "normal",
+        "border": "initial",
+        "elevation": "initial"
+      },
+      "card": {
+        "color": "var(--color-surface-base)",
+        "opacity": "1",
+        "paint": "color-mix(in srgb, var(--role-card-color) calc(var(--role-card-opacity) * 100%), transparent)",
+        "background": "var(--role-card-texture), var(--role-card-fill) var(--role-card-paint)",
+        "backdrop": "none",
+        "fill": "none",
+        "texture": "none",
+        "blend": "normal",
+        "border": "initial",
+        "elevation": "initial"
+      },
+      "cardHeader": {
+        "color": "var(--role-card-color)",
+        "opacity": "var(--role-card-opacity)",
+        "paint": "rgb(from var(--role-card-header-color) r g b / max(alpha * var(--role-card-header-opacity), 0.8))",
+        "background": "var(--role-card-header-texture), var(--role-card-header-fill) var(--role-card-header-paint)",
+        "backdrop": "var(--role-card-backdrop)",
+        "fill": "var(--role-card-fill)",
+        "texture": "var(--role-card-texture)",
+        "blend": "var(--role-card-blend)",
+        "border": "initial",
+        "elevation": "initial"
+      },
+      "inset": {
+        "color": "var(--color-surface-subtle)",
+        "opacity": "1",
+        "paint": "color-mix(in srgb, var(--role-inset-color) calc(var(--role-inset-opacity) * 100%), transparent)",
+        "background": "var(--role-inset-texture), var(--role-inset-fill) var(--role-inset-paint)",
+        "backdrop": "none",
+        "fill": "none",
+        "texture": "none",
+        "blend": "normal",
+        "border": "initial",
+        "elevation": "initial"
+      },
+      "field": {
+        "color": "var(--color-surface-base)",
+        "opacity": "1",
+        "paint": "rgb(from var(--role-field-color) r g b / max(alpha * var(--role-field-opacity), 0.85))",
+        "background": "var(--role-field-texture), var(--role-field-fill) var(--role-field-paint)",
+        "backdrop": "none",
+        "fill": "none",
+        "texture": "none",
+        "blend": "normal",
+        "border": "initial",
+        "elevation": "initial"
+      },
+      "raised": {
+        "color": "var(--color-surface-base)",
+        "opacity": "1",
+        "paint": "color-mix(in srgb, var(--role-raised-color) calc(var(--role-raised-opacity) * 100%), transparent)",
+        "background": "var(--role-raised-texture), var(--role-raised-fill) var(--role-raised-paint)",
+        "backdrop": "none",
+        "fill": "none",
+        "texture": "none",
+        "blend": "normal",
+        "border": "initial",
+        "elevation": "initial"
+      },
+      "chip": {
+        "color": "var(--color-surface-muted)",
+        "opacity": "1",
+        "paint": "color-mix(in srgb, var(--role-chip-color) calc(var(--role-chip-opacity) * 100%), transparent)",
+        "background": "var(--role-chip-texture), var(--role-chip-fill) var(--role-chip-paint)",
+        "backdrop": "none",
+        "fill": "none",
+        "texture": "none",
+        "blend": "normal",
+        "border": "initial",
+        "elevation": "initial"
+      },
+      "segment": {
+        "color": "var(--color-surface-muted)",
+        "opacity": "1",
+        "paint": "color-mix(in srgb, var(--role-segment-color) calc(var(--role-segment-opacity) * 100%), transparent)",
+        "background": "var(--role-segment-texture), var(--role-segment-fill) var(--role-segment-paint)",
+        "backdrop": "none",
+        "fill": "none",
+        "texture": "none",
+        "blend": "normal",
+        "border": "initial",
+        "elevation": "initial"
+      },
+      "floating": {
+        "color": "var(--floating-surface)",
+        "opacity": "1",
+        "paint": "rgb(from var(--role-floating-color) r g b / max(alpha * var(--role-floating-opacity), 0.85))",
+        "background": "var(--role-floating-texture), var(--role-floating-fill) var(--role-floating-paint)",
+        "backdrop": "none",
+        "fill": "none",
+        "texture": "none",
+        "blend": "normal",
+        "border": "initial",
+        "elevation": "var(--shadow-popover)"
+      },
+      "panel": {
+        "color": "rgb(from var(--floating-surface) r g b / 1)",
+        "opacity": "1",
+        "paint": "rgb(from var(--role-panel-color) r g b / max(alpha * var(--role-panel-opacity), 0.95))",
+        "background": "var(--role-panel-texture), var(--role-panel-fill) var(--role-panel-paint)",
+        "backdrop": "none",
+        "fill": "none",
+        "texture": "none",
+        "blend": "normal",
+        "border": "initial",
+        "elevation": "var(--shadow-dialog)"
+      },
+      "segmentThumbColor": "var(--color-surface-base)",
+      "segmentThumb": "color-mix(in srgb, var(--role-segment-thumb-color) calc(var(--role-segment-opacity) * 100%), transparent)"
+    },
+    "state": {
+      "hover": {
+        "strength": 0.07,
+        "layer": "color-mix(in srgb, var(--color-text-primary) calc(var(--state-hover-strength) * 100%), transparent)"
+      },
+      "pressed": {
+        "strength": 0.13,
+        "layer": "color-mix(in srgb, var(--color-text-primary) calc(var(--state-pressed-strength) * 100%), transparent)"
+      },
+      "selected": {
+        "strength": 0.1,
+        "layer": "color-mix(in srgb, var(--color-text-primary) calc(var(--state-selected-strength) * 100%), transparent)"
+      },
+      "disabled": {
+        "strength": 0.05,
+        "layer": "color-mix(in srgb, var(--color-text-primary) calc(var(--state-disabled-strength) * 100%), transparent)"
       }
     }
   }

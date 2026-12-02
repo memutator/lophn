@@ -29,7 +29,7 @@
 }
 
 .row:hover {
-  background: var(--color-surface-muted);
+  background: var(--state-hover-layer);
 }
 
 .rowMain {
@@ -82,15 +82,18 @@
   font-family: var(--font-mono);
   text-overflow: ellipsis;
   white-space: nowrap;
-  background: var(--color-surface-subtle);
-  border: var(--border-width) solid var(--color-border-base);
+  background: var(--role-chip-background);
+  box-shadow: var(--role-chip-elevation);
+  background-blend-mode: var(--role-chip-blend), normal;
+  backdrop-filter: var(--role-chip-backdrop);
+  border: var(--border-width) solid var(--role-chip-border, var(--color-border-base));
   border-radius: var(--radius-sm);
   cursor: pointer;
 }
 
 .urlChip:hover {
   color: var(--color-text-primary);
-  background: var(--color-surface-muted);
+  background: var(--state-hover-layer);
 }
 
 .actions {
@@ -117,7 +120,7 @@
 
 .actionButton:hover {
   color: var(--color-text-primary);
-  background: var(--color-surface-subtle);
+  background: var(--state-hover-layer);
 }
 
 .menuRowContent {

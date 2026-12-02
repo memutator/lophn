@@ -49,7 +49,7 @@
 }
 
 .track:disabled {
-  background: var(--color-surface-muted);
+  background: var(--state-disabled-layer);
   cursor: not-allowed;
 }
 
@@ -58,7 +58,7 @@
   width: var(--space-5);
   height: var(--space-5);
   border-radius: var(--radius-full);
-  background: var(--color-surface-base);
+  background: var(--role-segment-thumb);
   transition: transform var(--motion-duration-short) var(--motion-ease);
 }
 

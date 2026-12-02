@@ -1,0 +1,156 @@
+{
+  "name": "Mac Glass Light",
+  "extends": "neutral-light",
+  "colors": {
+    "color.surface.floor": "#ececef",
+    "color.surface.base": "#ffffff",
+    "color.surface.subtle": "#f5f5f7",
+    "color.surface.muted": "#ebebf0",
+    "color.surface.shell": "#ececef",
+    "color.border.subtle": "#0000000f",
+    "color.border.base": "#0000001a",
+    "color.border.strong": "#0000002e",
+    "color.text.primary": "#1d1d1f",
+    "color.text.secondary": "#3a3a3f",
+    "color.text.muted": "#5e5e66",
+    "color.text.disabled": "#a1a1a8",
+    "color.ink.background": "#0066d6",
+    "color.ink.text": "#ffffff",
+    "color.ink.hover": "#0055b3",
+    "color.ink.soft": "#d6e8ff",
+    "color.link": "#0060cc",
+    "color.focus": "#007aff",
+    "color.selection": "#b3d7ff",
+    "color.danger.background": "#d70015",
+    "color.danger.text": "#ffffff",
+    "color.danger.hover": "#b80012",
+    "status.good.marker": "#28cd41",
+    "status.good.text": "#1a7f2b",
+    "status.warning.marker": "#ffcc00",
+    "status.warning.text": "#8a6d00",
+    "status.serious.marker": "#ff9500",
+    "status.serious.text": "#a85c00",
+    "status.critical.marker": "#ff3b30",
+    "status.critical.text": "#c4150b",
+    "chart.series.0": "#007aff",
+    "chart.series.1": "#af52de",
+    "chart.series.2": "#ff9500",
+    "chart.series.3": "#28cd41",
+    "chart.series.4": "#ff2d55",
+    "chart.series.5": "#32ade6",
+    "chart.series.6": "#ffcc00",
+    "chart.series.7": "#5856d6"
+  },
+  "shape": {
+    "radius": 1.25,
+    "wallpaper": {
+      "angle": 135,
+      "gradient": ["#d4e5f6", "#e2dced", "#ead4c9"]
+    }
+  },
+  "surfaces": {
+    "chrome": {
+      "opacity": 0.45
+    },
+    "card": {
+      "opacity": 0.45,
+      "blur": 30,
+      "border": {
+        "width": 0
+      },
+      "elevation": [
+        {
+          "x": 0,
+          "y": 8,
+          "blur": 28,
+          "spread": -8,
+          "color": "#1e2a5033"
+        }
+      ]
+    },
+    "card-header": {
+      "opacity": 0.86,
+      "blur": 30
+    },
+    "inset": {
+      "color": "#00000008",
+      "elevation": [
+        {
+          "x": 0,
+          "y": 1,
+          "blur": 2,
+          "spread": 0,
+          "color": "#0000001a",
+          "inset": true
+        }
+      ]
+    },
+    "field": {
+      "opacity": 0.92
+    },
+    "raised": {
+      "color": "#ffffffbb",
+      "border": {
+        "width": 0
+      },
+      "elevation": []
+    },
+    "chip": {
+      "color": "#0000000c"
+    },
+    "segment": {
+      "color": "#ffffff9e"
+    },
+    "floating": {
+      "color": "#ffffff",
+      "opacity": 0.93,
+      "blur": 30,
+      "border": {
+        "width": 1,
+        "top": "#ffffffd0",
+        "right": "#ffffff90",
+        "bottom": "#ffffff60",
+        "left": "#ffffff90"
+      },
+      "elevation": [
+        {
+          "x": 0,
+          "y": 16,
+          "blur": 40,
+          "spread": -8,
+          "color": "#1e2a5040"
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "blur": 1,
+          "spread": 0,
+          "color": "#00000020"
+        }
+      ]
+    },
+    "panel": {
+      "color": "#ffffff",
+      "border": {
+        "width": 1,
+        "top": "#ffffffd0",
+        "right": "#ffffff90",
+        "bottom": "#ffffff60",
+        "left": "#ffffff90"
+      },
+      "elevation": [
+        {
+          "x": 0,
+          "y": 22,
+          "blur": 48,
+          "spread": -6,
+          "color": "#1e2a5055"
+        }
+      ]
+    }
+  },
+  "window": {
+    "material": "glass",
+    "tint": 0.45
+  }
+}

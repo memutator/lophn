@@ -67,7 +67,7 @@
 
 .row:hover,
 .row:focus-visible {
-  background: var(--floating-hover);
+  background: var(--state-hover-layer);
 }
 
 .row[aria-selected="true"] {
@@ -96,7 +96,7 @@
 
 .matchRow:hover,
 .matchRow:focus-visible {
-  background: var(--floating-hover);
+  background: var(--state-hover-layer);
 }
 
 .matchSnippet {
@@ -163,9 +163,12 @@
   flex: 1;
   min-width: var(--space-0);
   padding: var(--space-2) var(--space-4);
-  border: var(--border-width) solid var(--color-border-base);
+  border: var(--border-width) solid var(--role-field-border, var(--color-border-base));
   border-radius: var(--radius-sm);
-  background: var(--color-surface-base);
+  background: var(--role-field-background);
+  box-shadow: var(--role-field-elevation);
+  background-blend-mode: var(--role-field-blend), normal;
+  backdrop-filter: var(--role-field-backdrop);
   color: var(--color-text-primary);
   font: inherit;
 }
@@ -183,7 +186,10 @@
   padding: var(--space-4);
   border: var(--border-width) solid var(--status-critical-marker);
   border-radius: var(--radius-sm);
-  background: var(--color-surface-subtle);
+  background: var(--role-inset-background);
+  box-shadow: var(--role-inset-elevation);
+  background-blend-mode: var(--role-inset-blend), normal;
+  backdrop-filter: var(--role-inset-backdrop);
 }
 
 .confirmText {
@@ -255,7 +261,7 @@
 
 .archivedItem:hover,
 .archivedItem:focus-visible {
-  background: var(--floating-hover);
+  background: var(--state-hover-layer);
   outline: none;
 }
 
@@ -280,7 +286,7 @@
 
 .trigger:hover,
 .trigger[data-state="open"] {
-  background: var(--color-surface-muted);
+  background: var(--state-hover-layer);
 }
 
 .trigger:focus-visible {

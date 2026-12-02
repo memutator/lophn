@@ -107,9 +107,12 @@ button.main:focus-visible {
 
 .contribTag {
   padding: var(--space-0) var(--space-2);
-  border: var(--border-width) solid var(--color-border-subtle);
+  border: var(--border-width) solid var(--role-chip-border, var(--color-border-subtle));
   border-radius: var(--radius-xs);
-  background: var(--color-surface-subtle);
+  background: var(--role-chip-background);
+  box-shadow: var(--role-chip-elevation);
+  background-blend-mode: var(--role-chip-blend), normal;
+  backdrop-filter: var(--role-chip-backdrop);
   color: var(--color-text-secondary);
   font-size: var(--type-caption-size);
   line-height: var(--type-caption-line);

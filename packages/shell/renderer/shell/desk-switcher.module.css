@@ -34,7 +34,7 @@
 
 .button:hover {
   color: var(--color-text-primary);
-  background: var(--color-surface-muted);
+  background: var(--state-hover-layer);
 }
 
 .button[data-workflow] {
@@ -82,7 +82,7 @@
 
 .row:hover,
 .row:has(:focus-visible) {
-  background: var(--floating-hover);
+  background: var(--state-hover-layer);
 }
 
 /* 줄 전체를 누르면 고른다. 단추 열은 이 단추 밖이다. */
@@ -106,7 +106,7 @@
 }
 
 .pick:focus-visible {
-  background: var(--floating-hover);
+  background: var(--state-hover-layer);
 }
 
 .lead {
@@ -234,7 +234,7 @@
 .action:hover,
 .action:focus-visible {
   color: var(--color-text-primary);
-  background: var(--color-surface-muted);
+  background: var(--state-hover-layer);
   outline: none;
 }
 
@@ -248,7 +248,10 @@
   color: var(--color-text-primary);
   font: inherit;
   font-size: var(--type-small-size);
-  background: var(--color-surface-base);
+  background: var(--role-field-background);
+  box-shadow: var(--role-field-elevation);
+  background-blend-mode: var(--role-field-blend), normal;
+  backdrop-filter: var(--role-field-backdrop);
   border: var(--border-width) solid var(--color-focus);
   border-radius: var(--radius-xs);
   outline: none;

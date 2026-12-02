@@ -26,7 +26,10 @@ body {
   position: fixed;
   inset: var(--space-4);
   z-index: var(--z-toast);
-  background: var(--color-surface-base);
+  background: var(--role-chip-background);
+  box-shadow: var(--role-chip-elevation);
+  background-blend-mode: var(--role-chip-blend), normal;
+  backdrop-filter: var(--role-chip-backdrop);
   color: var(--color-text-primary);
   padding: var(--space-4);
   border-radius: var(--radius-md);

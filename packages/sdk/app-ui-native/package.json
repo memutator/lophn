@@ -1,6 +1,6 @@
 {
   "name": "@lophn/app-ui-native",
-  "version": "2.0.3",
+  "version": "2.0.4",
   "type": "module",
   "lophn": {
     "supported_from": "2.0.0"
@@ -8,12 +8,12 @@
   "exports": "./mod.ts",
   "dependencies": {
     "@lophn/declaration": "7.2.0",
-    "@lophn/i18n": "1.1.0",
+    "@lophn/i18n": "1.1.1",
     "@types/react": "19.3.0",
     "react": "19.3.0"
   },
   "peerDependencies": {
-    "@lophn/ui-native": "0.5.2",
+    "@lophn/ui-native": "0.5.3",
     "react-native": "0.88.1"
   },
   "peerDependenciesMeta": {

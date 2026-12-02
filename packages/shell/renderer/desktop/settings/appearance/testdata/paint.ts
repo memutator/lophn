@@ -6,7 +6,11 @@ export function paintAppearance(
   appearance: Appearance,
   themes: readonly ColorTheme[],
 ): void {
-  if (typeof document === "undefined") return;
+  if (
+    typeof document === "undefined" ||
+    document.documentElement.hasAttribute("data-gallery-appearance")
+  )
+    return;
   let style = document.getElementById("lophn-appearance");
   if (style === null) {
     style = document.createElement("style");

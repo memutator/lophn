@@ -1,6 +1,6 @@
 .shell {
   min-height: 100vh;
-  background: var(--color-surface-floor);
+  background: var(--role-window-background);
   color: var(--color-text-primary);
 }
 
@@ -14,7 +14,7 @@
   gap: var(--space-6);
   padding: var(--space-4) var(--space-6);
   border-bottom: var(--border-width) solid var(--color-border-subtle);
-  background: var(--color-surface-base);
+  background: var(--role-card-paint);
 }
 
 .brand {
@@ -43,7 +43,7 @@
   overflow-y: auto;
   padding: var(--space-6) var(--space-4) var(--space-12);
   border-right: var(--border-width) solid var(--color-border-subtle);
-  background: var(--color-surface-base);
+  background: var(--role-card-paint);
 }
 
 .tocHome,
@@ -59,13 +59,13 @@
 
 .tocHome:hover,
 .tocLink:hover {
-  background: var(--color-surface-subtle);
+  background: var(--state-hover-layer);
   color: var(--color-text-primary);
 }
 
 .tocHome[aria-current="page"],
 .tocLink[aria-current="page"] {
-  background: var(--color-surface-subtle);
+  background: var(--state-hover-layer);
   color: var(--color-text-primary);
   font-weight: var(--font-weight-semibold);
 }
@@ -95,7 +95,7 @@
 }
 
 .tocAreaName:hover {
-  background: var(--color-surface-subtle);
+  background: var(--state-hover-layer);
   color: var(--color-text-primary);
 }
 
@@ -183,7 +183,7 @@
   padding: var(--space-5);
   border: var(--border-width) solid var(--color-border-base);
   border-radius: var(--radius-md);
-  background: var(--color-surface-base);
+  background: var(--role-card-paint);
 }
 
 .cardLink,
@@ -220,7 +220,7 @@
   padding: var(--space-8);
   border: var(--border-width) solid var(--color-border-base);
   border-radius: var(--radius-lg);
-  background: var(--color-surface-base);
+  background: var(--role-card-paint);
   color: var(--color-text-primary);
   font-family: var(--font-sans);
 }
@@ -230,7 +230,7 @@
   overflow: hidden;
   border: var(--border-width) solid var(--color-border-base);
   border-radius: var(--radius-lg);
-  background: var(--color-surface-base);
+  background: var(--role-card-paint);
 }
 
 .frame {
@@ -243,4 +243,45 @@
   display: flex;
   justify-content: space-between;
   gap: var(--space-4);
+}
+
+.matrixControls {
+  margin-block: var(--space-4);
+}
+
+.themeMatrix {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+}
+
+.matrixCell {
+  min-width: 0;
+}
+
+.matrixCell h2 {
+  margin: 0;
+  font-size: var(--type-body-size);
+  line-height: var(--type-body-line);
+}
+
+.matrixCell a {
+  display: block;
+  margin-block-end: var(--space-1);
+  color: var(--color-link);
+}
+
+.matrixPreview {
+  box-sizing: border-box;
+  aspect-ratio: 8 / 5;
+  overflow: hidden;
+  border: var(--border-width) solid var(--color-border-base);
+}
+
+.matrixPreview iframe {
+  display: block;
+  width: 1280px;
+  height: 800px;
+  border: none;
+  transform-origin: top left;
 }

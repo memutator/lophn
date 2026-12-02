@@ -85,7 +85,8 @@ export function desktopWindowAppearance(
       : appearance.mode;
   const id = mode === "light" ? appearance.light_theme : appearance.dark_theme;
   const theme = pickTheme(themes, id, mode);
-  const shade = theme.colors["color.surface.shell"];
+  const shade =
+    theme.surfaces.window?.color ?? theme.colors["color.surface.shell"];
   // Electron reads alpha-first hex. A theme color's CSS alpha cannot make
   // the native fallback transparent or lower the compositor tint floor.
   const opaqueColor = toHex(
@@ -101,7 +102,7 @@ export function desktopWindowAppearance(
         : env.platform === "linux"
           ? "linux"
           : "other";
-  const requested = theme.shape.window?.material === "glass";
+  const requested = theme.window?.material === "glass";
   const transparent =
     platform === "linux" && env.linuxGlassAtLaunch && !env.headless;
   let glass: WindowMaterialStatus["glass"] = requested ? "wallpaper" : "off";
@@ -113,7 +114,7 @@ export function desktopWindowAppearance(
     else if (transparent) glass = "compositor";
   }
   const reveal = glass === "native" || glass === "compositor";
-  const configuredTint = theme.shape.window?.tint;
+  const configuredTint = theme.window?.tint;
   const tint = inRange(configuredTint, { min: 0, max: 1 }) ? configuredTint : 1;
   const paint = (opacity: number) =>
     reveal

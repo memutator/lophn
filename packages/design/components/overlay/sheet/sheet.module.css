@@ -9,11 +9,12 @@
   gap: var(--space-6);
   max-width: 100%;
   padding: var(--space-8);
-  background: var(--surface-floating, var(--floating-surface));
-  backdrop-filter: var(--surface-floating-backdrop, none);
+  background: var(--role-panel-background);
+  background-blend-mode: var(--role-panel-blend), normal;
+  backdrop-filter: var(--role-panel-backdrop);
   color: var(--color-text-primary);
   border-radius: var(--radius-xl) 0 0 var(--radius-xl);
-  box-shadow: var(--shadow-dialog);
+  box-shadow: var(--role-panel-elevation, var(--shadow-dialog));
   font-family: var(--font-sans);
   font-size: var(--type-body-size);
   line-height: var(--type-body-line);

@@ -4,7 +4,10 @@
   flex-direction: column;
   margin: var(--space-0) var(--space-0) var(--space-5);
   border-radius: var(--radius-md);
-  background: var(--color-surface-subtle);
+  background: var(--role-inset-background);
+  box-shadow: var(--role-inset-elevation);
+  background-blend-mode: var(--role-inset-blend), normal;
+  backdrop-filter: var(--role-inset-backdrop);
 }
 
 .head {

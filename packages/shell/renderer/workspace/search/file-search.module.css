@@ -89,7 +89,7 @@
 
 .finderRow:hover,
 .finderRow[aria-current="true"] {
-  background: var(--color-surface-subtle);
+  background: var(--state-hover-layer);
 }
 
 .finderLine {

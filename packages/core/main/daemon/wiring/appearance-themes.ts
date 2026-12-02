@@ -351,3 +351,83 @@ export const appearanceThemeStyleStep: DataStep = {
     }
   },
 };
+
+function migrateThemeSurfaces(
+  value: Record<string, unknown>,
+): Record<string, unknown> | undefined {
+  if (!isRecord(value.shape)) return undefined;
+  const { opacity, blur, elevation, border, fill, texture, window, ...shape } =
+    value.shape;
+  if (
+    [opacity, blur, elevation, border, fill, texture, window].every(
+      (entry) => entry === undefined,
+    )
+  )
+    return undefined;
+
+  const surfaces = isRecord(value.surfaces) ? { ...value.surfaces } : {};
+  const put = (role: string, field: string, entry: unknown) => {
+    if (entry === undefined) return;
+    const existing = surfaces[role];
+    surfaces[role] = {
+      [field]: entry,
+      ...(isRecord(existing) ? existing : {}),
+    };
+  };
+  put("card", "opacity", opacity);
+  put("card", "blur", blur);
+  for (const role of ["card", "raised", "floating", "inset"]) {
+    if (isRecord(elevation)) put(role, "elevation", elevation[role]);
+    if (isRecord(border)) put(role, "border", border[role]);
+  }
+  if (isRecord(elevation)) {
+    put("panel", "elevation", elevation.dialog);
+  }
+  if (isRecord(border)) put("panel", "border", border.floating);
+  if (isRecord(fill)) {
+    put("card", "fill", fill.card);
+    if (fill.ink !== undefined && shape.ink === undefined) shape.ink = fill.ink;
+  }
+  if (isRecord(texture)) {
+    const { target, ...layer } = texture;
+    if (target === "window" || target === "card") put(target, "texture", layer);
+  }
+
+  return {
+    ...value,
+    shape,
+    ...(Object.keys(surfaces).length ? { surfaces } : {}),
+    ...(value.window === undefined && window !== undefined ? { window } : {}),
+  };
+}
+
+export const appearanceThemeSurfacesStep: DataStep = {
+  id: "settings.theme-surface-roles",
+  async run(root, { ids }): Promise<Result<void>> {
+    const folder = join(root, "themes");
+    try {
+      const directory = await lstat(folder).catch((failure: unknown) => {
+        if (errorCode(failure) !== "ENOENT") throw failure;
+        return undefined;
+      });
+      if (!directory?.isDirectory()) return ok(undefined);
+      for (const name of await readdir(folder)) {
+        const file = await readStoredTheme(folder, name);
+        if (file === undefined) continue;
+        const next = migrateThemeSurfaces(file.value);
+        if (next === undefined) continue;
+        await replaceTheme(
+          file,
+          join(folder, `.${ids.newId("tmp")}.tmp`),
+          next,
+        );
+      }
+      return ok(undefined);
+    } catch {
+      return err({
+        code: "unavailable",
+        message: "theme file의 옛 shape 값을 surface role로 옮기지 못했다",
+      });
+    }
+  },
+};

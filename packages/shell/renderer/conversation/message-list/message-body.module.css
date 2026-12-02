@@ -85,7 +85,10 @@ button.reasoningHead:hover {
 .imagePending {
   width: var(--space-12);
   height: var(--space-12);
-  background: var(--color-surface-muted);
+  background: var(--role-inset-background);
+  box-shadow: var(--role-inset-elevation);
+  background-blend-mode: var(--role-inset-blend), normal;
+  backdrop-filter: var(--role-inset-backdrop);
 }
 
 .imageButton {
@@ -141,7 +144,7 @@ button.reasoningHead:hover {
 }
 
 .link:hover {
-  background: var(--color-surface-muted);
+  background: var(--state-hover-layer);
   text-decoration: underline;
 }
 
@@ -167,9 +170,12 @@ button.reasoningHead:hover {
   gap: var(--space-1);
   max-width: 100%;
   padding: var(--space-0) var(--space-2);
-  border: var(--border-width) solid var(--color-border-base);
+  border: var(--border-width) solid var(--role-chip-border, var(--color-border-base));
   border-radius: var(--radius-xs);
-  background: var(--color-surface-subtle);
+  background: var(--role-chip-background);
+  box-shadow: var(--role-chip-elevation);
+  background-blend-mode: var(--role-chip-blend), normal;
+  backdrop-filter: var(--role-chip-backdrop);
   color: var(--color-text-primary);
   font: inherit;
   font-size: var(--type-small-size);
@@ -183,7 +189,8 @@ button.mention {
 
 button.mention:hover {
   border-color: var(--color-border-strong);
-  background: var(--color-surface-muted);
+  background-image: linear-gradient(var(--state-hover-layer), var(--state-hover-layer)), var(--role-chip-texture), var(--role-chip-fill);
+  background-blend-mode: normal, var(--role-chip-blend), normal;
 }
 
 button.mention:focus-visible {
@@ -241,9 +248,12 @@ button.mention:focus-visible {
 .previewText {
   max-height: calc(var(--space-12) * 6);
   padding: var(--space-4);
-  border: var(--border-width) solid var(--color-border-subtle);
+  border: var(--border-width) solid var(--role-inset-border, var(--color-border-subtle));
   border-radius: var(--radius-sm);
-  background: var(--color-surface-subtle);
+  background: var(--role-inset-background);
+  box-shadow: var(--role-inset-elevation);
+  background-blend-mode: var(--role-inset-blend), normal;
+  backdrop-filter: var(--role-inset-backdrop);
   color: var(--color-text-primary);
   font-family: var(--font-sans);
   font-size: var(--type-body-size);

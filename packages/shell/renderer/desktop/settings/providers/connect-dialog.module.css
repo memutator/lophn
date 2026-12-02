@@ -43,7 +43,7 @@
 }
 
 .method:hover:not(:disabled) {
-  background: var(--color-surface-muted);
+  background: var(--state-hover-layer);
 }
 
 .method:focus-visible {

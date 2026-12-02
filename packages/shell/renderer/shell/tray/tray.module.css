@@ -39,11 +39,11 @@
 
 .item:hover,
 .shortcut:hover {
-  background: var(--color-surface-muted);
+  background: var(--state-hover-layer);
 }
 
 .item[aria-expanded="true"] {
-  background: var(--color-surface-base);
+  background: var(--state-selected-layer);
 }
 
 .text[data-tone="good"] {
@@ -66,11 +66,11 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background-color: var(--surface-card);
-  background-image: var(--theme-texture-card, none), var(--surface-card-fill, none);
+  background-color: var(--role-card-paint);
+  background-image: var(--role-card-texture, none), var(--role-card-fill, none);
   background-repeat: repeat, no-repeat;
-  background-blend-mode: var(--theme-texture-blend, normal), normal;
-  backdrop-filter: var(--surface-backdrop);
+  background-blend-mode: var(--role-card-blend, normal), normal;
+  backdrop-filter: var(--role-card-backdrop);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-popover);
   -webkit-app-region: no-drag;

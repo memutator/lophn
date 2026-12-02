@@ -4,10 +4,10 @@
 import { artifactDocumentCss } from "../artifact/theme-css.ts";
 
 export const AGY_THEME_VARS = {
-  "--background": "var(--color-surface-floor)",
-  "--content": "var(--color-surface-base)",
-  "--card": "var(--color-surface-subtle)",
-  "--sidebar": "var(--color-surface-shell)",
+  "--background": "var(--role-window-paint)",
+  "--content": "var(--role-card-paint)",
+  "--card": "var(--role-inset-paint)",
+  "--sidebar": "var(--role-window-paint)",
   "--card-border": "var(--color-border-subtle)",
   "--border": "var(--color-border-base)",
   "--foreground": "var(--color-text-primary)",
@@ -15,7 +15,7 @@ export const AGY_THEME_VARS = {
   "--placeholder": "var(--color-text-disabled)",
   "--primary": "var(--color-ink-background)",
   "--primary-foreground": "var(--color-ink-text)",
-  "--secondary": "var(--color-surface-muted)",
+  "--secondary": "var(--role-chip-paint)",
   "--secondary-foreground": "var(--color-text-primary)",
   "--accent": "var(--color-selection)",
   "--link": "var(--color-link)",

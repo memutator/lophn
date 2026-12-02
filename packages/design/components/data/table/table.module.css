@@ -22,16 +22,10 @@
   position: sticky;
   top: var(--space-0);
   z-index: var(--z-sticky);
-  background-color: var(--surface-card);
-  background-image: var(--theme-texture-card, none), var(--surface-card-fill, none);
+  background: var(--role-card-header-background);
+  backdrop-filter: var(--role-card-header-backdrop);
   background-repeat: repeat, no-repeat;
-  background-blend-mode: var(--theme-texture-blend, normal), normal;
-}
-
-@container not style(--surface-opacity: 1) {
-  .table > thead {
-    backdrop-filter: var(--surface-backdrop);
-  }
+  background-blend-mode: var(--role-card-header-blend), normal;
 }
 
 .head,
@@ -56,7 +50,6 @@
 /* 줄무늬 없이 1px subtle 구분선만 둔다. */
 .row {
   height: var(--table-row-compact);
-  background: var(--color-surface-base);
 }
 
 .table[data-density="comfortable"] .row {

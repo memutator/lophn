@@ -1,0 +1,173 @@
+{
+  "name": "Mac Glass Dark",
+  "extends": "neutral-dark",
+  "colors": {
+    "color.surface.floor": "#26262a",
+    "color.surface.shell": "#26262a",
+    "color.surface.base": "#1e1e20",
+    "color.surface.subtle": "#2a2a2d",
+    "color.surface.muted": "#313136",
+    "color.border.subtle": "#ffffff12",
+    "color.border.base": "#ffffff1f",
+    "color.border.strong": "#ffffff33",
+    "color.text.primary": "#f5f5f7",
+    "color.text.secondary": "#d1d1d6",
+    "color.text.muted": "#a1a1a6",
+    "color.text.disabled": "#6e6e73",
+    "color.ink.background": "#0066d6",
+    "color.ink.text": "#ffffff",
+    "color.ink.hover": "#0058bb",
+    "color.ink.soft": "#1a3a66",
+    "color.link": "#5eb0ff",
+    "color.focus": "#0a84ff",
+    "color.selection": "#1d4f8f",
+    "color.danger.background": "#d70015",
+    "color.danger.text": "#ffffff",
+    "color.danger.hover": "#b80012",
+    "status.good.marker": "#30d158",
+    "status.good.text": "#5be37d",
+    "status.warning.marker": "#ffd60a",
+    "status.warning.text": "#ffe04d",
+    "status.serious.marker": "#ff9f0a",
+    "status.serious.text": "#ffb340",
+    "status.critical.marker": "#ff453a",
+    "status.critical.text": "#ff6961",
+    "code.token.deleted": "#ff8a80",
+    "chart.series.0": "#0a84ff",
+    "chart.series.1": "#bf5af2",
+    "chart.series.2": "#ff9f0a",
+    "chart.series.3": "#30d158",
+    "chart.series.4": "#ff375f",
+    "chart.series.5": "#64d2ff",
+    "chart.series.6": "#ffd60a",
+    "chart.series.7": "#5e5ce6",
+    "terminal.black": "#1e1e20",
+    "terminal.red": "#ff5f57",
+    "terminal.green": "#5af78e",
+    "terminal.yellow": "#f3f99d",
+    "terminal.blue": "#57c7ff",
+    "terminal.magenta": "#ff6ac1",
+    "terminal.cyan": "#9aedfe",
+    "terminal.white": "#e5e5e7",
+    "terminal.brightBlack": "#686868",
+    "terminal.brightRed": "#ff7b72",
+    "terminal.brightGreen": "#7bfaa5",
+    "terminal.brightYellow": "#f7fbb8",
+    "terminal.brightBlue": "#7fd3ff",
+    "terminal.brightMagenta": "#ff8fd0",
+    "terminal.brightCyan": "#b8f3ff",
+    "terminal.brightWhite": "#ffffff"
+  },
+  "shape": {
+    "radius": 1.25,
+    "wallpaper": {
+      "angle": 135,
+      "gradient": ["#283b5c", "#232331", "#604054"]
+    }
+  },
+  "surfaces": {
+    "chrome": {
+      "opacity": 0.45
+    },
+    "card": {
+      "opacity": 0.45,
+      "blur": 40,
+      "border": {
+        "width": 0
+      },
+      "elevation": [
+        {
+          "x": 0,
+          "y": 8,
+          "blur": 30,
+          "spread": -6,
+          "color": "#00000066"
+        }
+      ]
+    },
+    "card-header": {
+      "opacity": 0.86,
+      "blur": 30
+    },
+    "inset": {
+      "color": "#ffffff12",
+      "elevation": [
+        {
+          "x": 0,
+          "y": 1,
+          "blur": 2,
+          "spread": 0,
+          "color": "#00000060",
+          "inset": true
+        }
+      ]
+    },
+    "field": {
+      "opacity": 0.92
+    },
+    "raised": {
+      "color": "#ffffff1f",
+      "border": {
+        "width": 0
+      },
+      "elevation": []
+    },
+    "chip": {
+      "color": "#ffffff20"
+    },
+    "segment": {
+      "color": "#ffffff24"
+    },
+    "floating": {
+      "color": "#25252a",
+      "opacity": 0.93,
+      "blur": 30,
+      "border": {
+        "width": 1,
+        "top": "#ffffff30",
+        "right": "#ffffff18",
+        "bottom": "#ffffff10",
+        "left": "#ffffff18"
+      },
+      "elevation": [
+        {
+          "x": 0,
+          "y": 18,
+          "blur": 44,
+          "spread": -8,
+          "color": "#00000088"
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "blur": 1,
+          "spread": 0,
+          "color": "#ffffff30"
+        }
+      ]
+    },
+    "panel": {
+      "color": "#26262b",
+      "border": {
+        "width": 1,
+        "top": "#ffffff30",
+        "right": "#ffffff18",
+        "bottom": "#ffffff10",
+        "left": "#ffffff18"
+      },
+      "elevation": [
+        {
+          "x": 0,
+          "y": 24,
+          "blur": 48,
+          "spread": -6,
+          "color": "#000000a0"
+        }
+      ]
+    }
+  },
+  "window": {
+    "material": "glass",
+    "tint": 0.45
+  }
+}

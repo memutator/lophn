@@ -43,9 +43,12 @@
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-1) var(--space-3) var(--space-1) var(--space-4);
-  border: var(--border-width) solid var(--color-border-base);
+  border: var(--border-width) solid var(--role-chip-border, var(--color-border-base));
   border-radius: var(--radius-full);
-  background: var(--color-surface-subtle);
+  background: var(--role-chip-background);
+  box-shadow: var(--role-chip-elevation);
+  background-blend-mode: var(--role-chip-blend), normal;
+  backdrop-filter: var(--role-chip-backdrop);
   color: var(--color-text-secondary);
   font: inherit;
   font-size: var(--type-small-size);
@@ -55,7 +58,8 @@
 
 .senderChip:hover,
 .senderChip[aria-expanded="true"] {
-  background: var(--color-surface-muted);
+  background-image: linear-gradient(var(--state-hover-layer), var(--state-hover-layer)), var(--role-chip-texture), var(--role-chip-fill);
+  background-blend-mode: normal, var(--role-chip-blend), normal;
 }
 
 .senderFrom {
@@ -75,9 +79,12 @@
   width: 100%;
   min-width: calc(var(--space-12) * 5);
   padding: var(--space-4) var(--space-5);
-  border: var(--border-width) solid var(--color-border-base);
+  border: var(--border-width) solid var(--role-floating-border, var(--color-border-base));
   border-radius: var(--radius-md);
-  background: var(--color-surface-subtle);
+  background: var(--role-floating-background);
+  box-shadow: var(--role-floating-elevation);
+  background-blend-mode: var(--role-floating-blend), normal;
+  backdrop-filter: var(--role-floating-backdrop);
 }
 
 .senderBlock {
@@ -130,9 +137,12 @@
   flex-direction: column;
   gap: var(--space-1);
   padding: var(--space-3) var(--space-3) var(--space-4) var(--space-4);
-  border: var(--border-width) solid var(--color-border-base);
+  border: var(--border-width) solid var(--role-inset-border, var(--color-border-base));
   border-radius: var(--radius-md);
-  background: var(--color-surface-subtle);
+  background: var(--role-inset-background);
+  box-shadow: var(--role-inset-elevation);
+  background-blend-mode: var(--role-inset-blend), normal;
+  backdrop-filter: var(--role-inset-backdrop);
 }
 
 .call[data-state="cancelled"] .callTask {
@@ -162,7 +172,10 @@
 .callComputer {
   padding: var(--space-0) var(--space-1);
   border-radius: var(--radius-sm);
-  background: var(--color-surface-muted);
+  background: var(--role-inset-background);
+  box-shadow: var(--role-inset-elevation);
+  background-blend-mode: var(--role-inset-blend), normal;
+  backdrop-filter: var(--role-inset-backdrop);
   color: var(--color-text-muted);
   font-size: var(--type-caption-size);
   line-height: var(--type-caption-line);
@@ -224,10 +237,13 @@
   justify-content: space-between;
   gap: var(--space-5);
   padding: var(--space-4) var(--space-5);
-  border: var(--border-width) solid var(--color-border-base);
+  border: var(--border-width) solid var(--role-inset-border, var(--color-border-base));
   border-left: var(--border-focus-width) solid var(--status-warning-icon);
   border-radius: var(--radius-md);
-  background: var(--color-surface-subtle);
+  background: var(--role-inset-background);
+  box-shadow: var(--role-inset-elevation);
+  background-blend-mode: var(--role-inset-blend), normal;
+  backdrop-filter: var(--role-inset-backdrop);
   font-size: var(--type-small-size);
   line-height: var(--type-small-line);
 }
@@ -331,9 +347,12 @@
   gap: var(--space-3);
   min-width: var(--space-0);
   padding: var(--space-4) var(--space-5);
-  border: var(--border-width) solid var(--color-border-base);
+  border: var(--border-width) solid var(--role-inset-border, var(--color-border-base));
   border-radius: var(--radius-md);
-  background: var(--color-surface-subtle);
+  background: var(--role-inset-background);
+  box-shadow: var(--role-inset-elevation);
+  background-blend-mode: var(--role-inset-blend), normal;
+  backdrop-filter: var(--role-inset-backdrop);
   font-size: var(--type-small-size);
   line-height: var(--type-small-line);
 }
@@ -397,9 +416,12 @@
   min-width: var(--space-0);
   max-width: 100%;
   padding: var(--space-3) var(--space-5);
-  border: var(--border-width) solid var(--color-border-base);
+  border: var(--border-width) solid var(--role-inset-border, var(--color-border-base));
   border-radius: var(--radius-lg);
-  background: var(--color-surface-subtle);
+  background: var(--role-inset-background);
+  box-shadow: var(--role-inset-elevation);
+  background-blend-mode: var(--role-inset-blend), normal;
+  backdrop-filter: var(--role-inset-backdrop);
   font-size: var(--type-small-size);
   line-height: var(--type-small-line);
 }

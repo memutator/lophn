@@ -8,7 +8,10 @@
   max-width: 100%;
   padding: var(--space-2);
   border-radius: var(--radius-full);
-  background: var(--color-surface-muted);
+  background: var(--role-segment-background);
+  box-shadow: var(--role-segment-elevation);
+  background-blend-mode: var(--role-segment-blend), normal;
+  backdrop-filter: var(--role-segment-backdrop);
 }
 
 .option {
@@ -65,14 +68,13 @@
   padding: var(--space-0) var(--control-lg-pad-x);
 }
 
-/* 고른 칸은 hover로 글자색을 바꾸지 않는다. ink 배경이 theme·primary에 따라 바뀌어 hover 색과 겹치면 글이 사라진다. */
 .input:hover:not(:disabled):not(:checked) + .segment {
   color: var(--color-text-primary);
 }
 
 .input:checked + .segment {
-  background: var(--color-ink-background);
-  color: var(--color-ink-text);
+  background: var(--role-segment-thumb);
+  color: var(--color-text-primary);
 }
 
 .input:focus-visible + .segment {
@@ -85,5 +87,5 @@
 }
 
 .input:checked:disabled + .segment {
-  background: var(--color-surface-subtle);
+  background-image: linear-gradient(var(--state-disabled-layer), var(--state-disabled-layer));
 }

@@ -274,7 +274,7 @@ const ANSI_TOKENS = ANSI.flatMap((name) => [
 ]);
 
 function themeOf(element: HTMLElement): Record<string, string | undefined> {
-  const base = token(element, "--color-surface-base");
+  const base = token(element, "--role-card-color");
   const background = isHexColor(base) ? toHex(parseHex(base)) : "#000000";
   const theme: Record<string, string | undefined> = {
     // RGB는 xterm의 대비 계산·반전 글자·OSC 11 응답에 쓰고, 표시는 host의 바탕이 비치게 한다.
@@ -306,7 +306,7 @@ function watchTokens(host: HTMLElement, onChange: () => void): () => void {
     height: "0",
     visibility: "hidden",
     pointerEvents: "none",
-    backgroundColor: "var(--color-surface-base)",
+    backgroundColor: "var(--role-card-color)",
     color: "var(--color-text-primary)",
     borderTopColor: "var(--color-selection)",
     boxShadow: ANSI_TOKENS.map(({ token }) => `0 0 var(${token})`).join(", "),

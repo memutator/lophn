@@ -135,7 +135,10 @@
   flex: none;
   padding: var(--space-1) var(--space-3);
   border-radius: var(--radius-full);
-  background: var(--color-surface-muted);
+  background: var(--role-chip-background);
+  box-shadow: var(--role-chip-elevation);
+  background-blend-mode: var(--role-chip-blend), normal;
+  backdrop-filter: var(--role-chip-backdrop);
   color: var(--color-text-secondary);
   font-size: var(--type-caption-size);
   line-height: var(--type-caption-line);
@@ -186,9 +189,12 @@
   margin: var(--space-0);
   padding: var(--space-4) var(--space-5);
   overflow: hidden;
-  border: var(--border-width) solid var(--color-border-subtle);
+  border: var(--border-width) solid var(--role-inset-border, var(--color-border-subtle));
   border-radius: var(--radius-sm);
-  background: var(--color-surface-subtle);
+  background: var(--role-inset-background);
+  box-shadow: var(--role-inset-elevation);
+  background-blend-mode: var(--role-inset-blend), normal;
+  backdrop-filter: var(--role-inset-backdrop);
   font-family: var(--font-mono);
   font-size: var(--type-small-size);
   line-height: var(--type-small-line);

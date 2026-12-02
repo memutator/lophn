@@ -556,7 +556,7 @@ files:
     note: "정의 폴더마다 ledger에 id를 한 번 받고 workflow.yaml(주석·%YAML 머리말·symlink·앞 판의 id 줄)은 바이트 그대로이며 복사한 폴더는 새 id, lophn이 이름을 바꾼 폴더는 같은 id다. 이름으로 가리키던 instance·SDK 검토 기록·job·desk·탭은 같은 정의의 id가 되고 instance desk·탭은 workflow_id를 얻으며 정의 없는 행은 그대로이고 두 번 돌려도 같다"
 
   - path: packages/core/main/daemon/wiring/appearance-themes_test.ts
-    covers: [data-steps-apply:applied, settings-appearance-themes:moved, settings-theme-style:moved, settings-theme-style:skipped]
+    covers: [data-steps-apply:applied, settings-appearance-themes:moved, settings-theme-style:moved, settings-theme-style:skipped, settings-theme-surface-roles:moved, settings-theme-surface-roles:skipped]
     note: 옛 theme·background·accent 설정을 옮기고 theme의 기존 상속, 새 role 값, 다른 데이터와 symlink를 보존한다
 
   - path: packages/core/main/daemon/wiring/places-default-on_test.ts

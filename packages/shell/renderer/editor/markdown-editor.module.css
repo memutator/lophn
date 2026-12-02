@@ -133,7 +133,10 @@
 .editor :global(.cm-lp-code) {
   padding: var(--space-0) var(--space-2);
   border-radius: var(--radius-xs);
-  background: var(--color-surface-subtle);
+  background: var(--role-inset-background);
+  box-shadow: var(--role-inset-elevation);
+  background-blend-mode: var(--role-inset-blend), normal;
+  backdrop-filter: var(--role-inset-backdrop);
   font-family: var(--font-mono);
   font-size: var(--type-small-size);
 }
@@ -190,7 +193,10 @@
 
 .editor :global(.cm-line.cm-lp-codeblock) {
   padding: var(--space-0) var(--space-5);
-  background: var(--color-surface-subtle);
+  background: var(--role-inset-background);
+  box-shadow: var(--role-inset-elevation);
+  background-blend-mode: var(--role-inset-blend), normal;
+  backdrop-filter: var(--role-inset-backdrop);
   font-family: var(--font-mono);
   font-size: var(--type-small-size);
   line-height: var(--type-small-line);
@@ -253,7 +259,10 @@
 .editor :global(.cm-lp-image-loading) {
   aspect-ratio: 16 / 9;
   border-radius: var(--radius-sm);
-  background: var(--color-surface-muted);
+  background: var(--role-inset-background);
+  box-shadow: var(--role-inset-elevation);
+  background-blend-mode: var(--role-inset-blend), normal;
+  backdrop-filter: var(--role-inset-backdrop);
 }
 
 .editor :global(.cm-lp-image-loading img) {

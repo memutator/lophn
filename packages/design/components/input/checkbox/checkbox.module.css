@@ -26,9 +26,12 @@
   height: var(--icon-size-base);
   margin: var(--space-0);
   padding: var(--space-0);
-  border: var(--border-width) solid var(--color-border-strong);
+  border: var(--border-width) solid var(--role-field-border, var(--color-border-strong));
   border-radius: var(--radius-xs);
-  background: var(--color-surface-base);
+  background: var(--role-field-background);
+  box-shadow: var(--role-field-elevation);
+  background-blend-mode: var(--role-field-blend), normal;
+  backdrop-filter: var(--role-field-backdrop);
   color: var(--color-ink-text);
   cursor: pointer;
 }
@@ -45,7 +48,8 @@
 
 .box:disabled {
   border-color: var(--color-border-base);
-  background: var(--color-surface-muted);
+  background-image: linear-gradient(var(--state-disabled-layer), var(--state-disabled-layer)), var(--role-field-texture), var(--role-field-fill);
+  background-blend-mode: normal, var(--role-field-blend), normal;
   cursor: not-allowed;
 }
 

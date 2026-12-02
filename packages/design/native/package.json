@@ -1,13 +1,13 @@
 {
   "name": "@lophn/ui-native",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "type": "module",
   "lophn": {
     "supported_from": "0.1.0"
   },
   "exports": "./mod.ts",
   "dependencies": {
-    "@lophn/i18n": "1.1.0",
+    "@lophn/i18n": "1.1.1",
     "@types/d3-scale": "4.0.9",
     "d3-scale": "4.0.2"
   },

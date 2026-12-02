@@ -6,15 +6,16 @@
   width: 100%;
   max-width: var(--dialog-width-wide);
   max-height: 100%;
-  border: var(--border-width) solid var(--color-border-base);
+  border: var(--border-width) solid var(--role-panel-border, var(--color-border-base));
   border-radius: var(--radius-lg);
-  /* 대화 위에 뜨는 panel이다. theme의 반투명(surface.floating)을 쓰지 않고 떠 있는 표면 색을 불투명하게 칠해 뒤 글과 겹치지 않는다. */
-  background: rgb(from var(--floating-surface) r g b / 1);
+  background: var(--role-panel-background);
+  background-blend-mode: var(--role-panel-blend), normal;
+  backdrop-filter: var(--role-panel-backdrop);
   color: var(--color-text-primary);
   font-family: var(--font-sans);
   font-size: var(--type-small-size);
   line-height: var(--type-small-line);
-  box-shadow: var(--shadow-popover);
+  box-shadow: var(--role-panel-elevation, var(--shadow-popover));
   overflow: hidden;
 }
 
@@ -63,7 +64,10 @@
 .bar {
   height: var(--space-2);
   border-radius: var(--radius-full);
-  background: var(--color-surface-muted);
+  background: var(--role-segment-background);
+  box-shadow: var(--role-segment-elevation);
+  background-blend-mode: var(--role-segment-blend), normal;
+  backdrop-filter: var(--role-segment-backdrop);
   overflow: hidden;
 }
 

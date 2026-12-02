@@ -17,7 +17,8 @@ async function cssFiles(directory: URL): Promise<URL[]> {
         directory,
       );
       if (entry.isDirectory()) files.push(...(await cssFiles(path)));
-      else if (entry.isFile() && entry.name.endsWith(".css")) files.push(path);
+      else if (entry.isFile() && /\.css(?:\.tmpl)?$/.test(entry.name))
+        files.push(path);
     }
   } catch (error) {
     if (codeOf(error) !== "ENOENT") throw error;
@@ -26,12 +27,16 @@ async function cssFiles(directory: URL): Promise<URL[]> {
 }
 
 export async function checkRepositoryStyles(root: URL): Promise<StyleIssue[]> {
-  const directories = ["packages/shell/renderer/", "packages/design/"];
+  const directories = [
+    "packages/shell/renderer/",
+    "packages/design/",
+    "packages/core/apps/packages/template/app/src/",
+  ];
   try {
     for (const entry of await readdir(new URL("packages/sdk/", root), {
       withFileTypes: true,
     })) {
-      if (entry.isDirectory() && entry.name.startsWith("ui-")) {
+      if (entry.isDirectory() && entry.name.startsWith("app-ui")) {
         directories.push(`packages/sdk/${entry.name}/`);
       }
     }

@@ -1,0 +1,20 @@
+id: theme-surface-roles
+version: 0.23.271
+title: theme이 shell과 kit의 표면을 역할별로 정한다
+modules: [packages/design, packages/sdk, packages/core/apps, packages/core/config, packages/core/main, packages/core/agent-workspaces, packages/shell/main, packages/shell/renderer, tools]
+platform_note: none
+change: |
+  Desktop shell과 UI kit이 11개 표면 역할과 state layer로 바탕을 그린다. theme의 표면 설정을 surfaces, 창 재질을 window 칸으로 옮기고 저장된 theme은 core 시작 때 이전한다.
+  Card와 menu·panel의 투명도와 blur는 독립적이다. 읽어야 하는 overlay와 입력에는 opacity 하한을 둔다. 앱 template과 style check도 role을 따른다.
+  Gallery Theme surface matrix는 주요 화면을 대표 theme과 불러온 theme JSON으로 비교한다. Mac Glass light와 dark 예시를 싣는다.
+  SDK 판은 @lophn/ui 3.0.0, @lophn/app-ui 3.2.0, @lophn/i18n 1.1.1, @lophn/ui-native 0.5.3, @lophn/app-ui-native 2.0.4다.
+why: |
+  theme의 투명도나 질감을 바꿨을 때 component마다 빠진 표면과 서로 영향을 주는 색을 반복해서 고치는 일을 줄인다.
+decisions:
+  - text: 11개 role과 글자색의 반투명 state layer를 쓴다. 기본 hover 색의 작은 차이는 받아들인다.
+    by: person
+  - text: 첫 검증은 gallery에서 직접 비교한다. 앱 template도 host와 surface role을 따른다.
+    by: person
+checklist:
+  - "Gallery의 Theme surface matrix에서 Mac Glass의 sticky header, 터미널, Status, 메뉴, sidebar toggle과 badge, 활성 탭 곡선을 확인한다."
+  - "기존 glass theme을 가진 data root를 시작해 theme 파일이 옮겨지고 선택한 light·dark ID가 이어지는지 확인한다."

@@ -49,7 +49,7 @@ button.body {
 }
 
 button.body:hover {
-  background: var(--color-surface-subtle);
+  background: var(--state-hover-layer);
 }
 
 button.body:focus-visible {

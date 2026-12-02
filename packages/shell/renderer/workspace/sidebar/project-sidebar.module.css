@@ -35,7 +35,7 @@
 }
 
 .item:hover {
-  background: var(--color-surface-muted);
+  background: var(--state-hover-layer);
   color: var(--color-text-primary);
 }
 

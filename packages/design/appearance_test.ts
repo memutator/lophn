@@ -146,25 +146,23 @@ test("theme의 모양 값은 범위 안의 수, hex, 그림 주소만 CSS에 들
         fonts: { ui: evil },
         shape: {
           radius: "0; } body { display: none",
-          opacity: 0.1,
-          blur: 1e9,
-          elevation: {
-            card: [{ ...shadow, x: "0; }" }],
-            raised: [{ ...shadow, color: evil }],
-          },
-          border: { floating: { width: 4, top: evil } },
-          fill: { ink: { gradient: [evil, "#000000"] } },
-          texture: {
-            image: "../secret.png",
-            opacity: 1,
-            blend: "multiply",
-            target: "card",
-          },
+          ink: { gradient: [evil, "#000000"] },
           text: { color: "#ffffff", blur: "4px; }" },
-          window: { material: "glass", tint: 3 },
           wallpaper: { image: "../secret.png", gradient: ["#000000", evil] },
           css: "body { display: none }",
         },
+        surfaces: {
+          card: {
+            opacity: 0.1,
+            blur: 1e9,
+            elevation: [{ ...shadow, x: "0; }" }],
+            texture: { image: "../secret.png", opacity: 1, blend: "multiply" },
+          },
+          raised: { elevation: [{ ...shadow, color: evil }] },
+          floating: { border: { width: 4, top: evil }, color: evil },
+        },
+        states: { hover: evil },
+        window: { material: "glass", tint: 3 },
       }),
     },
     {
@@ -173,14 +171,13 @@ test("theme의 모양 값은 범위 안의 수, hex, 그림 주소만 CSS에 들
         mode: "light",
         shape: {
           radius: 0.5,
-          elevation: { card: [shadow] },
-          texture: {
-            image: "grain.png",
-            opacity: 0.5,
-            blend: "soft-light",
-            target: "card",
-          },
           wallpaper: { image: "bg.png", gradient: ["#112233", "#445566"] },
+        },
+        surfaces: {
+          card: {
+            elevation: [shadow],
+            texture: { image: "grain.png", opacity: 0.5, blend: "soft-light" },
+          },
         },
       }),
     },
@@ -188,23 +185,27 @@ test("theme의 모양 값은 범위 안의 수, hex, 그림 주소만 CSS에 들
   const evilTheme = list.find((theme) => theme.id === "evil-shape")!;
   assert.deepStrictEqual(
     evilTheme.problems.flatMap((problem) =>
-      problem.kind === "bad_shape" || problem.kind === "bad_font"
-        ? [problem.field]
-        : [],
+      problem.kind === "bad_style"
+        ? [problem.path]
+        : problem.kind === "bad_shape" || problem.kind === "bad_font"
+          ? [problem.field]
+          : [],
     ),
     [
-      "radius",
-      "opacity",
-      "blur",
-      "elevation.card",
-      "elevation.raised",
-      "border.floating",
-      "fill.ink",
-      "texture",
-      "text",
       "window",
+      "radius",
+      "ink",
+      "text",
       "wallpaper",
       "css",
+      "surfaces.card.opacity",
+      "surfaces.card.blur",
+      "surfaces.card.elevation",
+      "surfaces.card.texture",
+      "surfaces.raised.elevation",
+      "surfaces.floating.border",
+      "surfaces.floating.color",
+      "states.hover",
       "ui",
     ],
   );
@@ -216,17 +217,16 @@ test("theme의 모양 값은 범위 안의 수, hex, 그림 주소만 CSS에 들
     // parser를 지나지 않은 값(main이 받은 사본이 낡았거나 손으로 만든 theme).
     shape: {
       radius: Number.NaN,
-      blur: 12,
-      elevation: { card: [{ ...shadow, color: evil }] },
-      border: { card: { width: 2, left: evil } },
-      fill: { card: { gradient: ["#ffffff", evil] } },
-      texture: {
-        image: "grain.png",
-        opacity: 0.5,
-        blend: evil,
-        target: "card" as const,
-      },
       wallpaper: { image: "x.png", gradient: [evil, "#000000"] },
+    },
+    surfaces: {
+      card: {
+        blur: 12,
+        elevation: [{ ...shadow, color: evil }],
+        border: { width: 2, left: evil },
+        fill: { gradient: ["#ffffff", evil] },
+        texture: { image: "grain.png", opacity: 0.5, blend: evil },
+      },
     },
   } as unknown as ColorTheme;
   const images = (file: string) => {
@@ -263,7 +263,7 @@ test("theme의 모양 값은 범위 안의 수, hex, 그림 주소만 CSS에 들
   assert.ok(good.includes("--radius-md: 5px;"), good);
   assert.match(
     good,
-    /--theme-texture-card: -webkit-cross-fade\(url\("lophn-shell:\/\/desktop\/themes\/grain\.png/,
+    /--role-card-texture: -webkit-cross-fade\(url\("lophn-shell:\/\/desktop\/themes\/grain\.png/,
   );
   const unrequested = appearanceCss(
     { ...APPEARANCE_DEFAULTS, light_theme: "good-shape" },
@@ -290,10 +290,12 @@ test("한 모드에서만 바꾼 theme 값은 다른 모드로 새지 않는다"
         fonts: { ui: "Fira Sans" },
         shape: {
           radius: 1.25,
-          elevation: {
-            card: [{ x: 0, y: 0, blur: 0, spread: 1, color: "#ffffffb3" }],
-          },
           wallpaper: { gradient: ["#f6d5e9", "#d7defa"] },
+        },
+        surfaces: {
+          card: {
+            elevation: [{ x: 0, y: 0, blur: 0, spread: 1, color: "#ffffffb3" }],
+          },
         },
       }),
     },
@@ -328,7 +330,7 @@ test("내장 theme과 고른 accent로 만든 색은 대비 기준을 지킨다"
   ];
   for (const theme of BUILT_IN_THEMES) {
     assert.deepStrictEqual(contrastProblems(theme.colors), [], theme.id);
-    for (const color of theme.shape.fill?.card?.gradient ?? []) {
+    for (const color of theme.surfaces.card?.fill?.gradient ?? []) {
       for (const text of ["primary", "secondary", "muted"]) {
         assert.ok(
           contrast(color, theme.colors[`color.text.${text}`]!) >= 4.5,
@@ -336,7 +338,7 @@ test("내장 theme과 고른 accent로 만든 색은 대비 기준을 지킨다"
         );
       }
     }
-    for (const color of theme.shape.fill?.ink?.gradient ?? []) {
+    for (const color of theme.shape.ink?.gradient ?? []) {
       assert.ok(
         contrast(color, theme.colors["color.ink.text"]!) >= 4.5,
         theme.id,

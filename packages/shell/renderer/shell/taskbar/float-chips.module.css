@@ -17,7 +17,7 @@
 
 /* 끄는 browser 탭을 넘길 주인 chip. sidebar workspace 줄의 놓을 자리와 같은 모양이다. */
 .chip[data-drop-session][data-drop-over] {
-  background: var(--color-surface-muted);
+  background: var(--state-selected-layer);
   box-shadow: inset 0 0 0 var(--border-width) var(--color-focus);
 }
 
@@ -54,11 +54,11 @@
 
 
 .chip:hover {
-  background: var(--color-surface-muted);
+  background: var(--state-hover-layer);
 }
 
 .chip[aria-pressed="true"] {
-  background: var(--color-surface-base);
+  background: var(--role-segment-thumb);
 }
 
 .chip[aria-pressed="true"]::after {

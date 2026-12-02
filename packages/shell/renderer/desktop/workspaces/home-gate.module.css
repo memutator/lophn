@@ -11,11 +11,11 @@
   min-width: var(--space-0);
   overflow-y: auto;
   /* 창 위의 card라 content card와 같이 theme의 모양(투명도, blur, glow)을 받는다. */
-  background-color: var(--surface-card);
-  background-image: var(--theme-texture-card, none), var(--surface-card-fill, none);
+  background-color: var(--role-card-paint);
+  background-image: var(--role-card-texture, none), var(--role-card-fill, none);
   background-repeat: repeat, no-repeat;
-  background-blend-mode: var(--theme-texture-blend, normal), normal;
-  backdrop-filter: var(--surface-backdrop);
+  background-blend-mode: var(--role-card-blend, normal), normal;
+  backdrop-filter: var(--role-card-backdrop);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-card);
+  box-shadow: var(--role-card-elevation, none);
 }

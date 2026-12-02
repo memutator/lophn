@@ -38,9 +38,12 @@
   justify-content: space-between;
   gap: var(--space-5);
   padding: var(--space-5) var(--space-6);
-  border: var(--border-width) solid var(--color-border-base);
+  border: var(--border-width) solid var(--role-inset-border, var(--color-border-base));
   border-radius: var(--radius-md);
-  background: var(--color-surface-base);
+  background: var(--role-inset-background);
+  box-shadow: var(--role-inset-elevation);
+  background-blend-mode: var(--role-inset-blend), normal;
+  backdrop-filter: var(--role-inset-backdrop);
 }
 
 .noticeText {

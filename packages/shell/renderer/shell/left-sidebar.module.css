@@ -41,13 +41,13 @@
 .workspaceRow:hover,
 .sessionRow:hover {
   color: var(--color-text-primary);
-  background: var(--color-surface-muted);
+  background: var(--state-hover-layer);
 }
 
 /* 끄는 browser 탭을 넘길 session 줄. workspace 줄의 놓을 자리와 같은 모양이다. */
 .sessionRow[data-drop-session][data-drop-over] {
   color: var(--color-text-primary);
-  background: var(--color-surface-muted);
+  background: var(--state-selected-layer);
   box-shadow: inset 0 0 0 var(--border-width) var(--color-focus);
 }
 
@@ -61,7 +61,7 @@
 .workspaceHead[data-drop-over] {
   border-radius: var(--radius-md);
   box-shadow: inset 0 0 0 var(--border-width) var(--color-focus);
-  background: var(--color-surface-muted);
+  background: var(--state-selected-layer);
 }
 
 .workspaceHead .workspaceRow {
@@ -118,7 +118,7 @@
 .viewButton:hover,
 .viewButton[aria-expanded="true"] {
   color: var(--color-text-primary);
-  background: var(--color-surface-muted);
+  background: var(--state-hover-layer);
 }
 
 /* plugin 보기의 section 머리 줄. `deskHead`와 같은 글인데 workspace 줄과 같은 들여쓰기다. */
@@ -165,7 +165,7 @@
 
 .machineHead:hover {
   color: var(--color-text-primary);
-  background: var(--color-surface-muted);
+  background: var(--state-hover-layer);
 }
 
 /* 묶음 안의 workspace는 머리보다 한 칸 들어가 어느 기계의 것인지 보인다. */
@@ -249,7 +249,7 @@
 
 .rowAction:hover {
   color: var(--color-text-primary);
-  background: var(--color-surface-subtle);
+  background: var(--state-hover-layer);
 }
 
 .rowAction[data-session-rename],
@@ -289,7 +289,10 @@
   color: var(--color-text-primary);
   font: inherit;
   font-size: var(--type-small-size);
-  background: var(--color-surface-base);
+  background: var(--role-field-background);
+  box-shadow: var(--role-field-elevation);
+  background-blend-mode: var(--role-field-blend), normal;
+  backdrop-filter: var(--role-field-backdrop);
   border: var(--border-width) solid var(--color-focus);
   border-radius: var(--radius-xs);
   outline: none;
@@ -346,7 +349,7 @@
 
 .tabRow:hover {
   color: var(--color-text-primary);
-  background: var(--color-surface-muted);
+  background: var(--state-hover-layer);
 }
 
 /* current 줄을 나눈 desk 이름. session 줄의 글 자리에 맞춰 들인 작은 글이다. 누르면 그 desk로 간다. */
@@ -377,12 +380,12 @@ button.deskHead {
   color: var(--color-text-primary);
   border-radius: var(--radius-md);
   box-shadow: inset 0 0 0 var(--border-width) var(--color-focus);
-  background: var(--color-surface-muted);
+  background: var(--state-selected-layer);
 }
 
 button.deskHead:hover {
   color: var(--color-text-primary);
-  background: var(--color-surface-muted);
+  background: var(--state-hover-layer);
 }
 
 .recentToggle {
@@ -404,7 +407,7 @@ button.deskHead:hover {
 
 .recentToggle:hover {
   color: var(--color-text-primary);
-  background: var(--color-surface-muted);
+  background: var(--state-hover-layer);
 }
 
 .recentToggle .rowMeta {
@@ -431,7 +434,7 @@ button.deskHead:hover {
 
 .groupToggle:hover {
   color: var(--color-text-primary);
-  background: var(--color-surface-muted);
+  background: var(--state-hover-layer);
 }
 
 .groupToggle[aria-current="true"] {
@@ -605,7 +608,10 @@ button.deskHead:hover {
   overflow: hidden;
   padding: 0 var(--space-1);
   border-radius: var(--radius-sm);
-  background: var(--color-surface-muted);
+  background: var(--role-chip-background);
+  box-shadow: var(--role-chip-elevation);
+  background-blend-mode: var(--role-chip-blend), normal;
+  backdrop-filter: var(--role-chip-backdrop);
   color: var(--color-text-muted);
   font-size: var(--type-caption-size);
   text-overflow: ellipsis;

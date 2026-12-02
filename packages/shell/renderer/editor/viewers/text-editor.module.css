@@ -68,7 +68,7 @@
 
 .editor :global(.cm-activeLine),
 .editor :global(.cm-activeLineGutter) {
-  background: var(--color-surface-muted);
+  background: var(--state-selected-layer);
 }
 
 .editor :global(.cm-hit-line) {

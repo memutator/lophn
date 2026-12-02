@@ -82,23 +82,23 @@ root의 오류 경계는 폰 앱의 base가 둔다. 폰 화면의 머리 줄은 
 
 | peer                 | version |
 | -------------------- | ------- |
-| `@lophn/ui-native`   | 0.5.2   |
+| `@lophn/ui-native`   | 0.5.3   |
 | `react-native`       | 0.88.1  |
 | `react`              | 19.3.0  |
 | `@lophn/declaration` | 7.2.0 (이 package가 의존으로 가져온다) |
-| `@lophn/i18n`        | 1.1.0 (이 package가 의존으로 가져온다) |
+| `@lophn/i18n`        | 1.1.1 (이 package가 의존으로 가져온다) |
 
 앱 `package.json`과 `lophn.ts`는 `@lophn/ui-native`와 같은 방식으로 이 package를 더한다.
 
 ```json
 "devDependencies": {
-  "@lophn/app-ui-native": "file:.lophn/sdk/app-ui-native/2.0.3"
+  "@lophn/app-ui-native": "file:.lophn/sdk/app-ui-native/2.0.4"
 }
 ```
 
 ```ts
 sdk_dependencies: [
-  { name: "@lophn/app-ui-native", version: "2.0.3" },
+  { name: "@lophn/app-ui-native", version: "2.0.4" },
 ],
 ```
 

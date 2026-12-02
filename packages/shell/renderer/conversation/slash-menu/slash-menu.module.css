@@ -4,9 +4,10 @@
   max-height: calc(var(--menu-row) * 10);
   padding: var(--space-1);
   border-radius: var(--radius-md);
-  background: var(--surface-floating, var(--floating-surface));
-  backdrop-filter: var(--surface-floating-backdrop, none);
-  box-shadow: var(--shadow-popover);
+  background: var(--role-floating-background);
+  background-blend-mode: var(--role-floating-blend), normal;
+  backdrop-filter: var(--role-floating-backdrop);
+  box-shadow: var(--role-floating-elevation, var(--shadow-popover));
   color: var(--color-text-primary);
   font-family: var(--font-sans);
   font-size: var(--type-body-size);
@@ -34,7 +35,7 @@
 }
 
 .row[aria-selected="true"] {
-  background: var(--floating-hover);
+  background: var(--state-selected-layer);
 }
 
 .icon {

@@ -451,9 +451,12 @@
   box-sizing: border-box;
   height: var(--control-sm-height);
   padding: var(--space-0) var(--control-sm-pad-x);
-  border: var(--border-width) solid var(--color-border-strong);
+  border: var(--border-width) solid var(--role-field-border, var(--color-border-strong));
   border-radius: var(--radius-sm);
-  background: var(--color-surface-base);
+  background: var(--role-field-background);
+  box-shadow: var(--role-field-elevation);
+  background-blend-mode: var(--role-field-blend), normal;
+  backdrop-filter: var(--role-field-backdrop);
   outline: none;
   cursor: text;
 }

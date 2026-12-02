@@ -19,7 +19,7 @@
 }
 
 .row:hover {
-  background: var(--color-surface-subtle);
+  background: var(--state-hover-layer);
 }
 
 /* 다중 선택은 배경으로, 현재 항목은 왼쪽 2px 표시로 색 없이도 구별한다. */

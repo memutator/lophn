@@ -44,7 +44,7 @@
 }
 
 .rowWrap:hover {
-  background: var(--color-surface-muted);
+  background: var(--state-hover-layer);
 }
 
 .row {

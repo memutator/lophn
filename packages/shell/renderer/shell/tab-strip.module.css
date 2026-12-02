@@ -77,7 +77,7 @@
 }
 
 .tab:not([data-active]):hover::before {
-  background: var(--color-surface-muted);
+  background: var(--state-hover-layer);
   box-shadow: var(--shadow-raised, none);
 }
 
@@ -113,9 +113,9 @@
   position: absolute;
   inset: 0 calc(-1 * var(--radius-md));
   pointer-events: none;
-  background-color: var(--surface-card);
-  background-image: var(--surface-card-fill, none);
-  backdrop-filter: var(--surface-backdrop);
+  background: var(--role-card-background);
+  background-blend-mode: var(--role-card-blend), normal;
+  backdrop-filter: var(--role-card-backdrop);
   clip-path: shape(
     from calc(2 * var(--radius-md)) 0,
     hline to calc(100% - 2 * var(--radius-md)),
@@ -257,7 +257,7 @@
 
 .close:hover {
   color: var(--color-text-primary);
-  background: var(--color-surface-muted);
+  background: var(--state-hover-layer);
 }
 
 /* 고르지 않은 group에는 ×가 없다. 숨은 닫기 자리가 이름 사이에 빈 칸을 만들어서다. 닫기는 가운데 클릭과 tab 메뉴, group을 고른
@@ -299,8 +299,10 @@
 /* 고르지 않은 group은 옅은 바탕으로 한 칸임을 보인다. */
 .tab[data-split]:not([data-active])::before,
 .tab[data-bundle]:not([data-active])::before {
-  background: var(--color-surface-muted);
-  box-shadow: var(--shadow-raised, none);
+  background: var(--role-segment-background);
+  background-blend-mode: var(--role-segment-blend), normal;
+  backdrop-filter: var(--role-segment-backdrop);
+  box-shadow: var(--role-segment-elevation, var(--shadow-raised, none));
 }
 
 /* 줄이 모자라면 고르지 않은 group은 아이콘과 방향 표시만 보이는 좁은 칸이 된다. 이름은 tooltip에 있다. */
@@ -421,7 +423,10 @@
   color: var(--color-text-primary);
   font: inherit;
   font-size: var(--type-small-size);
-  background: var(--color-surface-base);
+  background: var(--role-field-background);
+  box-shadow: var(--role-field-elevation);
+  background-blend-mode: var(--role-field-blend), normal;
+  backdrop-filter: var(--role-field-backdrop);
   border: var(--border-width) solid var(--color-focus);
   border-radius: var(--radius-xs);
   outline: none;
@@ -459,7 +464,7 @@
 
 /* plain tab이나 접힌 bundle 가운데에 끌어 올려 stack/bundle로 묶을 때의 테두리 표시. */
 .tab:not([data-active])[data-drop-stack]::before {
-  background: var(--color-surface-muted);
+  background: var(--state-selected-layer);
   outline: var(--border-focus-width) solid var(--color-focus);
   outline-offset: calc(-1 * var(--border-focus-width));
 }
@@ -496,7 +501,7 @@
 
 .bundleToggle:hover {
   color: var(--color-text-primary);
-  background: var(--color-surface-muted);
+  background: var(--state-hover-layer);
 }
 
 .bundleDot {

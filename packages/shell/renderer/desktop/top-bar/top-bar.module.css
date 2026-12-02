@@ -9,7 +9,10 @@
   height: var(--window-top-bar);
   padding: var(--space-0) var(--space-5);
   border-bottom: var(--border-width) solid var(--color-border-base);
-  background: var(--window-canvas, var(--color-surface-base));
+  background: var(--role-chrome-background);
+  background-blend-mode: var(--role-chrome-blend), normal;
+  backdrop-filter: var(--role-chrome-backdrop);
+  box-shadow: var(--role-chrome-elevation);
   -webkit-app-region: drag;
   app-region: drag;
 }

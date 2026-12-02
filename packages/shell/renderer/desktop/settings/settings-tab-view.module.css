@@ -64,7 +64,7 @@
 
 .searchClear:hover {
   color: var(--color-text-primary);
-  background: var(--color-surface-muted);
+  background: var(--state-hover-layer);
 }
 
 .searchClear:focus-visible {
@@ -135,7 +135,7 @@
 
 .navRow:hover {
   color: var(--color-text-primary);
-  background: var(--color-surface-muted);
+  background: var(--state-hover-layer);
 }
 
 .navRow:focus-visible {
@@ -215,7 +215,7 @@
 
 .outlineItem:hover {
   color: var(--color-text-primary);
-  background: var(--color-surface-muted);
+  background: var(--state-hover-layer);
 }
 
 .outlineItem:focus-visible {

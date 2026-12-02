@@ -29,7 +29,7 @@
 
 .item:hover,
 .item:focus-visible {
-  background: var(--floating-hover);
+  background: var(--state-hover-layer);
   outline: none;
 }
 

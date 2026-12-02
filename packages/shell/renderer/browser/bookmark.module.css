@@ -50,7 +50,7 @@
 }
 
 .row:hover {
-  background: var(--color-surface-subtle);
+  background: var(--state-hover-layer);
 }
 
 .row:focus-visible {

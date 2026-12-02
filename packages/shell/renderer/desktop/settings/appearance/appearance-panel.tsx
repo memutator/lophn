@@ -491,7 +491,11 @@ function problemText(problem: ThemeProblem): string {
       });
     case "bad_shape":
       return t("settings.appearance.theme-problem-bad-shape", {
-        field: problem.field,
+        field: `shape.${problem.field}`,
+      });
+    case "bad_style":
+      return t("settings.appearance.theme-problem-bad-shape", {
+        field: problem.path,
       });
     case "bad_font":
       return t("settings.appearance.theme-problem-bad-font", {
@@ -528,8 +532,13 @@ function ThemeControl({
     (choice) => choice.missing && choice.value === values[row.id],
   );
   const problems = themeProblemsOf(row, values, themes);
+  const chosen = chosenTheme(row, values, themes);
   const shaped =
-    Object.keys(chosenTheme(row, values, themes)?.shape ?? {}).length > 0;
+    chosen !== undefined &&
+    (Object.keys(chosen.shape).length > 0 ||
+      Object.keys(chosen.surfaces).length > 0 ||
+      Object.keys(chosen.states).length > 0 ||
+      chosen.window !== undefined);
   return (
     <>
       {provide(

@@ -10,6 +10,8 @@ export interface StyleIssue {
 }
 
 const KNOWN_TOKENS = new Set<string>(tokenNames);
+const SURFACE_PALETTE =
+  /^(?:--color-surface-|--floating-(?:surface|hover)$|--tab-strip-(?:bar|hover)$)/;
 const LENGTH_UNITS = new Set([
   "px",
   "rem",
@@ -140,6 +142,17 @@ export function checkStyles(css: string, file: string): StyleIssue[] {
           ) {
             report(node, `invalid_input: unknown token ${first?.value ?? ""}`);
           }
+          if (
+            !definition &&
+            first?.type === "word" &&
+            (prop?.startsWith("background") || prop?.startsWith("--")) &&
+            SURFACE_PALETTE.test(first.value)
+          ) {
+            report(
+              node,
+              `invalid_input: paint surfaces with a role or state layer instead of ${first.value}`,
+            );
+          }
         } else if (
           !definition &&
           COLOR_FUNCTIONS.has(fn) &&
@@ -177,6 +190,7 @@ export function checkStyles(css: string, file: string): StyleIssue[] {
             BREAKPOINTS.has(Number(unit.number))
           )
             return;
+          if (prop === "min-height" && word === "100vh") return;
           // 1px도 border.width token을 써야 테두리 override와 스타일 검사가 같은 규칙을 따른다.
           report(
             node,

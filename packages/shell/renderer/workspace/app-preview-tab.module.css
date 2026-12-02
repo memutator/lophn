@@ -60,7 +60,10 @@
   min-height: var(--space-0);
   padding: var(--space-4);
   overflow: auto;
-  background: var(--color-surface-muted);
+  background: var(--role-inset-background);
+  box-shadow: var(--role-inset-elevation);
+  background-blend-mode: var(--role-inset-blend), normal;
+  backdrop-filter: var(--role-inset-backdrop);
 }
 
 .phone {
@@ -69,9 +72,12 @@
   flex-direction: column;
   box-sizing: content-box;
   margin: auto;
-  border: var(--space-3) solid var(--color-border-strong);
+  border: var(--space-3) solid var(--role-card-border, var(--color-border-strong));
   border-radius: var(--radius-lg);
-  background: var(--color-surface-base);
+  background: var(--role-card-background);
+  box-shadow: var(--role-card-elevation);
+  background-blend-mode: var(--role-card-blend), normal;
+  backdrop-filter: var(--role-card-backdrop);
 }
 
 .device {

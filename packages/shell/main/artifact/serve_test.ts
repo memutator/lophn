@@ -47,7 +47,7 @@ test("only an agy conversation folder's file source gets the Tailwind URL in its
     body,
     /^<!DOCTYPE html><html><head><style data-lophn-agy-theme>/,
   );
-  assert.match(body, /--card: var\(--color-surface-subtle\)/);
+  assert.match(body, /--card: var\(--role-inset-paint\)/);
 
   const plain = await get(`lophn-artifact://${otherHost}/widget.html`);
   assert.equal(plain.status, 200);

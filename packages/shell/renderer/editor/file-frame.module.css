@@ -8,7 +8,10 @@
 }
 
 .tab:not([data-in-card]) {
-  background: var(--color-surface-base);
+  background: var(--role-card-background);
+  box-shadow: var(--role-card-elevation);
+  background-blend-mode: var(--role-card-blend), normal;
+  backdrop-filter: var(--role-card-backdrop);
 }
 
 .pane {

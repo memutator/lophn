@@ -7,7 +7,7 @@ body {
 }
 
 body {
-  background-color: var(--window-canvas, var(--color-surface-floor));
+  background: var(--window-canvas, transparent);
   -webkit-user-select: none;
   user-select: none;
 }

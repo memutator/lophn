@@ -8,10 +8,11 @@
   max-height: calc(var(--space-12) * 10);
   min-height: var(--space-0);
   border-radius: var(--radius-md);
-  background: var(--surface-floating, var(--floating-surface));
-  backdrop-filter: var(--surface-floating-backdrop, none);
+  background: var(--role-panel-background);
+  background-blend-mode: var(--role-panel-blend), normal;
+  backdrop-filter: var(--role-panel-backdrop);
   color: var(--color-text-primary);
-  box-shadow: var(--shadow-popover);
+  box-shadow: var(--role-panel-elevation, var(--shadow-popover));
   font-family: var(--font-sans);
   font-size: var(--type-small-size);
   line-height: var(--type-small-line);

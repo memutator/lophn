@@ -5,7 +5,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 import { type FlatToken, flatten, renderCss } from "./flatten.ts";
-import { tokens } from "./tokens.ts";
+import { desktopTokens } from "./desktop-tokens.ts";
 
 // check.ts가 쓰는 Biome과 같은 판이다. npm workspace라 루트 node_modules에 하나만 깔린다.
 // `.bin/biome`은 Windows에서 .cmd라 shell 없이 못 띄운다. 패키지의 JS 입구를 이 node로 띄운다.
@@ -86,7 +86,8 @@ export async function generate(): Promise<Record<string, string>> {
       "token-names.ts",
     ),
     "values.json":
-      JSON.stringify({ _generated: notice, tokens }, null, 2) + "\n",
+      JSON.stringify({ _generated: notice, tokens: desktopTokens }, null, 2) +
+      "\n",
   };
 }
 

@@ -826,8 +826,8 @@ flows:
       - packages/shell/renderer/desktop/settings/appearance/appearance-panel.tsx
     steps:
       - "theme file(`<data root>/themes/<id>.json`)은 core의 folder 설정 shell.themes의 항목이다. core가 folder를 만들고 읽고 지켜본다. 사람이 file을 두거나 `lophn settings set shell.themes.<id>`로 쓰면 StateChanged(settings)가 온다"
-      - "main과 Settings 화면이 같은 검사로 색, 역할별 모양, 글꼴과 상속을 푼다. 유효하지 않은 값은 그 칸만 제외하고 대비가 모자란 짝과 함께 문제로 남긴다"
-      - "main은 설정 사본이 바뀌면 고른 appearance로 CSS를 다시 만들어 열린 문서에 넣는다(appearance-set)"
+      - "main과 Settings 화면이 같은 검사로 palette, surface role, state layer, 글꼴과 상속을 푼다. 유효하지 않은 값은 그 칸만 제외하고 대비가 모자란 짝과 함께 문제로 남긴다"
+      - "main은 설정 사본이 바뀌면 고른 appearance로 CSS를 다시 만들어 열린 문서에 넣는다. role마다 별도로 읽기 하한을 적용한다(appearance-set)"
       - "Settings는 목록을 받아 모드별 theme 칸과 고른 file의 문제, 쓸 수 없는 file(core가 읽지 못한 file 포함)을 보인다. 설정이 바뀌면 다시 받는다"
       - "[Open folder]는 IPC themes-folder로 main이 OS 파일 관리자에서 폴더를 연다. 폴더 이름은 설정 사본의 것이다"
     outcomes:
@@ -836,7 +836,7 @@ flows:
         observe: ["screen:new-settings-appearance-theme-file"]
       - id: reapplied
         when: "고른 theme 또는 상속한 theme file이 바뀌었다. 열린 문서의 appearance를 갱신한다"
-        observe: ["process:문서의 CSS가 바뀐다"]
+        observe: ["process:문서의 role·state CSS가 바뀐다", "screen:theme-surface-matrix"]
       - id: built-in-only
         when: "settings/list를 읽지 못했다. 내장 theme만 고를 수 있다"
         observe: ["screen:new-settings-appearance"]

@@ -24,7 +24,10 @@
   margin: var(--space-0);
   padding: var(--space-4) var(--space-5);
   border-radius: var(--radius-sm);
-  background: var(--color-surface-muted);
+  background: var(--role-chip-background);
+  box-shadow: var(--role-chip-elevation);
+  background-blend-mode: var(--role-chip-blend), normal;
+  backdrop-filter: var(--role-chip-backdrop);
   color: var(--color-text-primary);
   font-family: var(--font-mono);
   font-size: var(--type-title-size);

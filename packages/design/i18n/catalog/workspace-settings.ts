@@ -138,7 +138,7 @@ export const workspaceSettings = {
   "settings.appearance.theme-problem-bad-font":
     "fonts.{field} is not a supported font choice. The theme keeps its inherited font.",
   "settings.appearance.theme-problem-bad-shape":
-    "shape.{field} isn't a known setting or is out of range, so it's ignored.",
+    "{field} isn't a known setting or is out of range, so it's ignored.",
   "settings.appearance.theme-problem-bad-value":
     "{path} isn't a hex color like #1a1b26, so it keeps the inherited color.",
   "settings.appearance.theme-problem-contrast":

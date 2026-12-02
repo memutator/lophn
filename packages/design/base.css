@@ -17,7 +17,8 @@
 
 body {
   margin: var(--space-0);
-  background: var(--color-surface-floor);
+  background: var(--role-window-background);
+  background-blend-mode: var(--role-window-blend), normal;
   color: var(--color-text-primary);
   font-family: var(--font-sans);
   font-size: var(--type-body-size);

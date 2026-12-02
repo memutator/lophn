@@ -56,6 +56,12 @@ component는 분류 폴더 하나 안에 있고(tsx, module CSS, 보조 file), �
 | lophn과의 약속(tool 호출 `lophnApp.callTool`, 열린 자리·인자·workspace `lophnApp.place`, `lophn:render-error` event)을 앎 | `@lophn/app-ui` | ToolButton, useTool, usePlace, AppErrorBoundary |
 | 쓰는 곳이 gallery뿐 | 두지 않는다 | (지운 것: Chip, AuthorMark, LauncherFrame, OverviewFrame) |
 
+### Desktop 표면 role
+
+바탕을 칠하는 component는 `--role-*-background`와 같은 role의 backdrop, blend, elevation을 쓴다. 텍스트를 입력하는 control은 field, secondary button은 raised, badge는 chip, menu는 floating이다. 가리는 dialog는 panel이다. hover, pressed, selected, disabled는 `--state-*-layer`를 해당 role 위에 얹는다. 색을 쓰는 primary·danger action과 status marker는 의미에 맞는 palette token을 쓴다.
+
+앱 host가 화면 바깥의 card를 칠한다. 앱 template은 그 안에서 canvas를 비워 두고 standalone 실행에서는 card 색을 쓴다. 직접 그리는 앱 control도 용도에 맞는 role을 사용한다.
+
 ### 폰 UI kit
 
 폰 앱(`remote.md`)의 화면 조각이다. React Native는 DOM이 없어 `@lophn/ui`를 그대로 쓰지 못하므로 같은 뜻의 component를 따로 둔다(package `@lophn/ui-native`, boundary `design-native`). 사람이 승인한 phone wireframe(gallery Drafts › Phone app)의 구조와 숫자를 옮긴 것이고, 폰 앱 안의 gallery가 지어낸 data로 모든 조각을 light·dark로 그린다(dev build에서만 열린다).
@@ -189,6 +195,7 @@ ledger에 결정이 없는 앱·workflow는 "아직 안 봄"이고 결과가 없
 - 묶음 셋이 구현 여부를 말한다. Kit은 design의 실제 component를 분류마다 page 하나로 상태별로 그린다. Screens는 renderer를 import한 화면을 fake source와 mock data로 상태 하나를 고정해 그리고(mount 뒤 단추를 눌러 사람이 한 것처럼 만드는 drive가 있다), Drafts는 아직 renderer에 없는 승인 전 실험이다. 구현 여부를 손으로 적는 badge는 없다. 그래서 화면 모양을 고친다는 것은 design이나 renderer component를 고친다는 뜻이다.
 - 사람은 Kit 묶음을 보고 component 모양과 분류를 승인한다. 다르게 보면 그 component만 옮긴다.
 - page 목록은 영역 file 한 곳에 적는다. 영역 file이 자기 page의 `{ id, title, description, render }`를 내고 목록 file의 `GROUPS`(Kit · Screens · Drafts > 영역 > page)가 모은다. Kit은 본문에 바로 그리고 Screens·Drafts는 iframe(`?frame=<id>`)에 그린다.
+- Theme surface matrix는 같은 Screens frame을 Warm, Neon, Neumorph, CRT, Mac Glass와 직접 불러온 theme으로 비교한다. theme CSS는 제품과 같은 생성기를 쓴다.
 - CSS는 Drafts와 gallery 자신의 틀 둘(전체 틀, kit page 배치)에만 있다. 무대 배치처럼 몇 줄이면 token 변수를 쓴 inline style로 쓴다.
 
 ### check
@@ -198,6 +205,8 @@ ledger에 결정이 없는 앱·workflow는 "아직 안 봄"이고 결과가 없
 1. gallery의 CSS는 Drafts 안과 gallery 틀 둘에만 있다. 스타일을 새로 쓰는 순간이 component를 새로 만드는 순간이라 복사본 금지를 가장 단순하게 잡는다.
 2. 분류 공개 목록이 값으로 내보내는 PascalCase 이름(component, Context, Provider)마다 kit page 아래 file에 한 번은 나온다. 상수, helper 함수, hook, type은 세지 않는다.
 3. design의 `.tsx`는 분류 폴더 8개와 `_shared` 안에만 있고, `components/` 바로 아래에는 분류 폴더와 CSS module type 선언뿐이다. 값을 내보내는 문마다 윗줄이 `//` 한 줄이다.
+
+`style` check는 design, shell, desktop SDK, 앱 template CSS의 표면 배경에 palette 대신 role·state token을 쓰는지 본다.
 
 check `sdk notes` step은 지금 판과 하한의 메모, 하한이 판보다 높지 않은 것, 메모 사슬을 본다(AGENTS.md "코드"의 SDK 판 규칙).
 

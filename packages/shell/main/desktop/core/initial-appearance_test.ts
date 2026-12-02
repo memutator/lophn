@@ -70,7 +70,7 @@ test("loads a saved glass theme before core and keeps unsupported window backgro
         name: "Paper Light",
         mode: "light",
         colors: { "color.surface.shell": "#faf8f244" },
-        shape: { window: { material: "glass", tint: 0.3 } },
+        window: { material: "glass", tint: 0.3 },
       }),
     );
     await writeFile(

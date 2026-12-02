@@ -13,7 +13,10 @@
   margin: var(--space-0);
   padding: var(--space-3) var(--space-5);
   border-left: var(--border-focus-width) solid var(--color-border-strong);
-  background: var(--color-surface-subtle);
+  background: var(--role-inset-background);
+  box-shadow: var(--role-inset-elevation);
+  background-blend-mode: var(--role-inset-blend), normal;
+  backdrop-filter: var(--role-inset-backdrop);
   color: var(--color-text-secondary);
   overflow: hidden;
   overflow-wrap: anywhere;

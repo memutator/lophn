@@ -5,9 +5,10 @@
   max-height: calc(var(--menu-row) * 10);
   padding: var(--space-1);
   border-radius: var(--radius-md);
-  background: var(--surface-floating, var(--floating-surface));
-  backdrop-filter: var(--surface-floating-backdrop, none);
-  box-shadow: var(--shadow-popover);
+  background: var(--role-floating-background);
+  background-blend-mode: var(--role-floating-blend), normal;
+  backdrop-filter: var(--role-floating-backdrop);
+  box-shadow: var(--role-floating-elevation, var(--shadow-popover));
   color: var(--color-text-primary);
   font-family: var(--font-sans);
   font-size: var(--type-body-size);
@@ -52,7 +53,7 @@
 
 .sourceTab:hover,
 .sourceTab[aria-selected="true"] {
-  background: var(--floating-hover);
+  background: var(--state-selected-layer);
   color: var(--color-text-primary);
 }
 
@@ -85,7 +86,7 @@
 }
 
 .back:hover {
-  background: var(--floating-hover);
+  background: var(--state-hover-layer);
   color: var(--color-text-primary);
 }
 
@@ -119,7 +120,7 @@
 
 .row[aria-selected="true"],
 .row:hover {
-  background: var(--floating-hover);
+  background: var(--state-selected-layer);
 }
 
 .icon {
@@ -189,10 +190,13 @@
   box-sizing: border-box;
   width: 100%;
   padding: var(--space-2) var(--space-3);
-  border: var(--border-width) solid var(--color-border-base);
+  border: var(--border-width) solid var(--role-field-border, var(--color-border-base));
   border-radius: var(--radius-sm);
   margin: var(--space-1) var(--space-0);
-  background: var(--color-surface-base);
+  background: var(--role-field-background);
+  box-shadow: var(--role-field-elevation);
+  background-blend-mode: var(--role-field-blend), normal;
+  backdrop-filter: var(--role-field-backdrop);
   color: var(--color-text-primary);
   font: inherit;
   font-size: var(--type-small-size);

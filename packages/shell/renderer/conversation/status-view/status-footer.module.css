@@ -23,7 +23,7 @@
 
 .footer:hover,
 .footer:focus-visible {
-  background: var(--color-surface-subtle);
+  background: var(--state-hover-layer);
 }
 
 .context {
@@ -57,7 +57,10 @@
   width: var(--space-11);
   height: var(--space-2);
   border-radius: var(--radius-full);
-  background: var(--color-surface-muted);
+  background: var(--role-segment-background);
+  box-shadow: var(--role-segment-elevation);
+  background-blend-mode: var(--role-segment-blend), normal;
+  backdrop-filter: var(--role-segment-backdrop);
   overflow: hidden;
 }
 

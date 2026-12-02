@@ -10,7 +10,10 @@
   overflow-x: auto;
   scrollbar-width: none;
   padding: var(--space-1);
-  background: var(--color-surface-muted);
+  background: var(--role-segment-background);
+  box-shadow: var(--role-segment-elevation);
+  background-blend-mode: var(--role-segment-blend), normal;
+  backdrop-filter: var(--role-segment-backdrop);
   border-radius: var(--radius-full);
 }
 
@@ -38,5 +41,5 @@
 
 .tab[aria-selected="true"] {
   color: var(--color-text-primary);
-  background: var(--color-surface-base);
+  background: var(--role-segment-thumb);
 }

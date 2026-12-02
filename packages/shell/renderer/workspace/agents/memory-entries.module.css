@@ -2,9 +2,12 @@
 .memory {
   display: flex;
   flex-direction: column;
-  border: var(--border-width) solid var(--color-border-subtle);
+  border: var(--border-width) solid var(--role-inset-border, var(--color-border-subtle));
   border-radius: var(--radius-sm);
-  background: var(--color-surface-subtle);
+  background: var(--role-inset-background);
+  box-shadow: var(--role-inset-elevation);
+  background-blend-mode: var(--role-inset-blend), normal;
+  backdrop-filter: var(--role-inset-backdrop);
 }
 
 .toastSlot {

@@ -4,7 +4,6 @@
   flex: 1;
   flex-direction: column;
   min-height: var(--space-0);
-  background: var(--color-surface-base);
 }
 
 .stage {

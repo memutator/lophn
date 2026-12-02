@@ -33,6 +33,7 @@ import { settingsArea } from "./screens/settings.tsx";
 import { shellArea } from "./screens/shell.tsx";
 import { sourceControlArea } from "./screens/source-control.tsx";
 import { surfaceArea } from "./screens/surface.tsx";
+import { themeMatrixArea } from "./theme-matrix.tsx";
 import { workflowArea } from "./screens/workflow.tsx";
 import type { Area, Group, Page } from "./types.ts";
 
@@ -45,6 +46,7 @@ const ALL_GROUPS: readonly Group[] = [
     inline: true,
     areas: [
       tokensArea,
+      themeMatrixArea,
       primitivesArea,
       inputArea,
       layoutArea,

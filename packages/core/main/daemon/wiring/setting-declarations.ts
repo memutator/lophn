@@ -18,6 +18,7 @@ import { pluginSettings } from "../../../plugins/settings.ts";
 import type { DataStep } from "../../../storage/migration/mod.ts";
 import {
   appearanceThemeStyleStep,
+  appearanceThemeSurfacesStep,
   appearanceThemesStep,
 } from "./appearance-themes.ts";
 import { dropRetiredPolicySettingStep } from "./call-policy-drop.ts";
@@ -49,6 +50,7 @@ export const settingDeclarationsWiring: WiringFactory = () => ({
     dropRetiredModelAttemptsSettingStep,
     dropRetiredProjectsSettingsStep,
     appearanceThemeStyleStep,
+    appearanceThemeSurfacesStep,
   ],
   prepare(ctx) {
     ctx.provide("settingDeclarations", [

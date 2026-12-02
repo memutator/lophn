@@ -13,12 +13,14 @@
   font-size: var(--type-body-size);
   line-height: var(--type-body-line);
   /* theme의 창 바탕(그림, gradient)이 shell 색 위에 깔린다. 기본은 none이다. */
-  background-color: var(--window-surface, var(--color-surface-shell));
-  background-image: var(--theme-texture-window, none), var(--window-wallpaper);
+  background-color: var(--window-surface, var(--role-window-paint));
+  background-image: var(--role-window-texture), var(--window-wallpaper), var(--role-window-fill);
   background-position: left top, center, center;
   background-size: auto, cover, cover;
-  background-repeat: repeat, no-repeat, no-repeat;
-  background-blend-mode: var(--theme-texture-blend, normal), normal, normal;
+  background-repeat: repeat, no-repeat, no-repeat, no-repeat;
+  backdrop-filter: var(--role-window-backdrop);
+  box-shadow: var(--role-window-elevation);
+  background-blend-mode: var(--role-window-blend), normal, normal, normal;
 }
 
 .shell *,
@@ -29,6 +31,16 @@
 
 .grow {
   flex: 1;
+}
+
+.titlebar,
+.left,
+.right,
+.taskbar {
+  background: var(--role-chrome-background);
+  background-blend-mode: var(--role-chrome-blend), normal;
+  backdrop-filter: var(--role-chrome-backdrop);
+  box-shadow: var(--role-chrome-elevation);
 }
 
 /* title bar는 창 끌기 영역이고 -webkit-app-region은 자식에게 이어진다. 눌러야 하는 것은 모두 no-drag로 뺀다. */

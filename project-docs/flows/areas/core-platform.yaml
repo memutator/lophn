@@ -1682,6 +1682,31 @@ flows:
     risk: [data-loss]
     docs: [architecture/appearance.md]
 
+  - id: settings-theme-surface-roles
+    title: 저장한 theme의 표면 설정을 role별로 옮긴다
+    actor: system
+    entries: [system:settings-theme-surface-roles]
+    boundary: [config, core, design-api]
+    code: [packages/core/main/daemon/wiring/appearance-themes.ts, packages/core/main/daemon/wiring/setting-declarations.ts]
+    steps:
+      - "core 기동 중 theme folder의 읽을 수 있는 JSON에서 옛 shape 값을 읽는다"
+      - "card와 독립 overlay의 표면 값, 창 재질을 옮긴다. 이미 지정한 role 값과 다른 설정을 보존한다"
+      - "같은 folder의 temp file로 쓰고 rename한다. 중단되어도 이어서 적용할 수 있다"
+    outcomes:
+      - id: moved
+        when: "옛 shape에 옮길 표면 설정이 있었다"
+        observe: ["disk:theme JSON의 surfaces와 window"]
+      - id: skipped
+        when: "theme folder나 옮길 값이 없거나 개별 file을 읽을 수 없다"
+        observe: ["disk:theme JSON 변화 없음"]
+      - id: failed
+        code: unavailable
+        when: "옮길 theme을 읽거나 교체하지 못했다"
+        observe: ["process:stdout start_failed other"]
+    crosses_process: false
+    risk: [data-loss]
+    docs: [architecture/appearance.md]
+
   - id: settings-coding-gui-flag
     title: "settings.json의 coding agent 명령 `<cmd> gui`를 `<cmd> --gui`로 옮긴다(data step)"
     actor: system

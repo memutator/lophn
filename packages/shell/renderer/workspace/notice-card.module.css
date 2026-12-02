@@ -8,10 +8,11 @@
   max-width: 100%;
   padding: var(--space-5) var(--space-6);
   border-radius: var(--radius-md);
-  background: var(--surface-floating, var(--floating-surface));
-  backdrop-filter: var(--surface-floating-backdrop, none);
+  background: var(--role-floating-background);
+  background-blend-mode: var(--role-floating-blend), normal;
+  backdrop-filter: var(--role-floating-backdrop);
   color: var(--color-text-primary);
-  box-shadow: var(--shadow-popover);
+  box-shadow: var(--role-floating-elevation, var(--shadow-popover));
   font-family: var(--font-sans);
   pointer-events: auto;
 }

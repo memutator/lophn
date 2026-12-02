@@ -80,7 +80,10 @@
   flex: none;
   padding: var(--space-0) var(--space-2);
   border-radius: var(--radius-full);
-  background: var(--color-surface-muted);
+  background: var(--role-chip-background);
+  box-shadow: var(--role-chip-elevation);
+  background-blend-mode: var(--role-chip-blend), normal;
+  backdrop-filter: var(--role-chip-backdrop);
   color: var(--color-text-secondary);
   font-size: var(--type-caption-size);
   line-height: var(--type-caption-line);
@@ -146,9 +149,12 @@
   align-items: center;
   gap: var(--control-gap);
   min-width: var(--space-0);
-  border: var(--border-width) solid var(--color-border-base);
+  border: var(--border-width) solid var(--role-raised-border, var(--color-border-base));
   border-radius: var(--radius-full);
-  background: var(--color-surface-base);
+  background: var(--role-raised-background);
+  box-shadow: var(--role-raised-elevation);
+  background-blend-mode: var(--role-raised-blend), normal;
+  backdrop-filter: var(--role-raised-backdrop);
   color: var(--color-text-secondary);
   font-family: var(--font-sans);
   font-size: var(--type-small-size);
@@ -188,7 +194,8 @@
 
 .pillInput:hover:not(:disabled):not(:checked) + .pill {
   border-color: var(--color-border-strong);
-  background: var(--color-surface-subtle);
+  background-image: linear-gradient(var(--state-hover-layer), var(--state-hover-layer)), var(--role-raised-texture), var(--role-raised-fill);
+  background-blend-mode: normal, var(--role-raised-blend), normal;
   color: var(--color-text-primary);
 }
 
@@ -213,12 +220,14 @@
 
 .pillInput:disabled + .pill {
   border-color: var(--color-border-subtle);
-  background: var(--color-surface-subtle);
+  background-image: linear-gradient(var(--state-disabled-layer), var(--state-disabled-layer)), var(--role-raised-texture), var(--role-raised-fill);
+  background-blend-mode: normal, var(--role-raised-blend), normal;
   color: var(--color-text-disabled);
 }
 
 .pillInput:checked:disabled + .pill {
   border-color: var(--color-border-base);
-  background: var(--color-surface-muted);
+  background-image: linear-gradient(var(--state-disabled-layer), var(--state-disabled-layer)), var(--role-raised-texture), var(--role-raised-fill);
+  background-blend-mode: normal, var(--role-raised-blend), normal;
   color: var(--color-text-disabled);
 }

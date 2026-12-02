@@ -8,12 +8,18 @@ import {
 } from "./color.ts";
 import { flatten } from "./flatten.ts";
 import {
-  inheritThemeShape,
+  inheritThemeSurfaces,
   isObject,
+  isThemeWindow,
   parseThemeFonts,
   parseThemeShape,
+  parseThemeStates,
+  parseThemeSurfaces,
   type ThemeFonts,
   type ThemeShape,
+  type ThemeStates,
+  type ThemeSurfaces,
+  type ThemeWindow,
 } from "./theme-style.ts";
 import { type Theme as Mode, type Themed } from "./tokens.ts";
 
@@ -36,6 +42,7 @@ export type ThemeProblem =
   /** `shape`의 칸이 모르는 이름이거나 범위 밖이라 버렸다. */
   | { readonly kind: "bad_shape"; readonly field: string }
   | { readonly kind: "bad_font"; readonly field: string }
+  | { readonly kind: "bad_style"; readonly path: string }
   | ContrastProblem;
 
 export interface ContrastProblem {
@@ -54,6 +61,9 @@ export interface ColorTheme {
   /** THEME_PATHS 전부. */
   readonly colors: ThemeColors;
   readonly shape: ThemeShape;
+  readonly surfaces: ThemeSurfaces;
+  readonly states: ThemeStates;
+  readonly window?: ThemeWindow;
   readonly fonts?: ThemeFonts;
   /** theme file의 문제. 문제가 있어도 theme은 쓸 수 있다(틀린 값은 상속 값). 내장 theme은 비어 있다. */
   readonly problems: readonly ThemeProblem[];
@@ -239,6 +249,7 @@ interface ThemeSource {
   readonly mode: Mode;
   readonly colors: ThemeColors;
   readonly shape?: ThemeShape;
+  readonly surfaces?: ThemeSurfaces;
   readonly fonts?: ThemeFonts;
 }
 
@@ -489,24 +500,24 @@ const neonGlow = [
   { x: 0, y: 0, blur: 14, spread: 0, color: "#00e5ff66" },
 ] as const;
 const neonEdge = { x: 0, y: 0, blur: 0, spread: 1, color: "#24173f" };
-const neonShape: ThemeShape = {
-  radius: 0,
-  opacity: 0.86,
-  blur: 12,
-  elevation: {
-    card: neonGlow,
-    floating: [
+const neonSurfaces: ThemeSurfaces = {
+  card: { opacity: 0.86, blur: 12, elevation: neonGlow },
+  floating: {
+    opacity: 0.86,
+    blur: 12,
+    elevation: [
       { x: 0, y: 4, blur: 16, spread: 0, color: "#000000b3" },
       neonEdge,
       ...neonGlow,
     ],
-    dialog: [
+  },
+  panel: {
+    elevation: [
       { x: 0, y: 16, blur: 48, spread: 0, color: "#000000b3" },
       neonEdge,
       ...neonGlow,
     ],
   },
-  wallpaper: { gradient: ["#1b0b3a", "#0b0716", "#2a0838"], angle: 160 },
 };
 
 const neumorphSurface = "#e1e5ed";
@@ -530,16 +541,17 @@ const neumorphRaise = [
   { x: 5, y: 5, blur: 10, spread: 0, color: "#8593af80" },
   { x: -5, y: -5, blur: 10, spread: 0, color: "#ffffffc0" },
 ] as const;
-const neumorphShape: ThemeShape = {
-  radius: 1.5,
-  elevation: {
-    card: neumorphRaise,
-    floating: neumorphRaise,
-    raised: neumorphRaise,
-    inset: neumorphRaise.map((shadow) => ({ ...shadow, inset: true })),
+const neumorphSurfaces: ThemeSurfaces = {
+  card: {
+    elevation: neumorphRaise,
+    fill: { gradient: ["#eef1f7", "#e1e5ed"], angle: 135 },
   },
-  fill: { card: { gradient: ["#eef1f7", "#e1e5ed"], angle: 135 } },
-  wallpaper: { gradient: ["#eaedf3", "#d4dae7"], angle: 130 },
+  floating: { elevation: neumorphRaise },
+  panel: { elevation: neumorphRaise },
+  raised: { elevation: neumorphRaise },
+  inset: {
+    elevation: neumorphRaise.map((shadow) => ({ ...shadow, inset: true })),
+  },
 };
 
 const brutalColors: ThemeColors = {
@@ -564,21 +576,12 @@ const brutalBorder = {
 const brutalRaise = [
   { x: 4, y: 4, blur: 0, spread: 0, color: "#181818" },
 ] as const;
-const brutalShape: ThemeShape = {
-  radius: 0,
-  elevation: {
-    card: brutalRaise,
-    raised: brutalRaise,
-    floating: brutalRaise,
-    inset: [],
-  },
-  border: {
-    card: brutalBorder,
-    raised: brutalBorder,
-    floating: brutalBorder,
-    inset: brutalBorder,
-  },
-  fill: { ink: { gradient: ["#181818", "#383634"], angle: 135 } },
+const brutalSurfaces: ThemeSurfaces = {
+  card: { elevation: brutalRaise, border: brutalBorder },
+  raised: { elevation: brutalRaise, border: brutalBorder },
+  floating: { elevation: brutalRaise, border: brutalBorder },
+  panel: { elevation: brutalRaise, border: brutalBorder },
+  inset: { elevation: [], border: brutalBorder },
 };
 
 const crtColors: ThemeColors = {
@@ -601,18 +604,6 @@ const crtColors: ThemeColors = {
   "tabStrip.bar": "#051007",
   "floating.surface": "#0c1d10",
 };
-const crtShape: ThemeShape = {
-  radius: 0.45,
-  text: { color: "#47ff7160", blur: 4 },
-  texture: {
-    pattern: "scanlines",
-    target: "card",
-    opacity: 0.2,
-    blend: "multiply",
-  },
-  wallpaper: { gradient: ["#0b200e", "#020903"], angle: 165 },
-};
-
 const SOURCES: readonly ThemeSource[] = [
   { id: "warm-light", name: "Warm", mode: "light", colors: {} },
   {
@@ -638,14 +629,19 @@ const SOURCES: readonly ThemeSource[] = [
     name: "Neumorph",
     mode: "light",
     colors: neumorphColors,
-    shape: neumorphShape,
+    shape: {
+      radius: 1.5,
+      wallpaper: { gradient: ["#eaedf3", "#d4dae7"], angle: 130 },
+    },
+    surfaces: neumorphSurfaces,
   },
   {
     id: "preset:brutal",
     name: "Brutal",
     mode: "light",
     colors: brutalColors,
-    shape: brutalShape,
+    shape: { radius: 0, ink: { gradient: ["#181818", "#383634"], angle: 135 } },
+    surfaces: brutalSurfaces,
     fonts: { ui: "JetBrains Mono" },
   },
   { id: "warm-dark", name: "Warm", mode: "dark", colors: {} },
@@ -662,14 +658,27 @@ const SOURCES: readonly ThemeSource[] = [
     name: "Neon",
     mode: "dark",
     colors: neonColors,
-    shape: neonShape,
+    shape: {
+      radius: 0,
+      wallpaper: { gradient: ["#1b0b3a", "#0b0716", "#2a0838"], angle: 160 },
+    },
+    surfaces: neonSurfaces,
   },
   {
     id: "preset:crt",
     name: "CRT",
     mode: "dark",
     colors: crtColors,
-    shape: crtShape,
+    shape: {
+      radius: 0.45,
+      text: { color: "#47ff7160", blur: 4 },
+      wallpaper: { gradient: ["#0b200e", "#020903"], angle: 165 },
+    },
+    surfaces: {
+      card: {
+        texture: { pattern: "scanlines", opacity: 0.2, blend: "multiply" },
+      },
+    },
     fonts: { ui: "JetBrains Mono" },
   },
 ];
@@ -681,6 +690,8 @@ export const BUILT_IN_THEMES: readonly ColorTheme[] = SOURCES.map((source) => ({
   builtIn: true,
   colors: { ...DEFAULT_COLORS[source.mode], ...source.colors },
   shape: source.shape ?? {},
+  surfaces: source.surfaces ?? {},
+  states: {},
   ...(source.fonts === undefined ? {} : { fonts: source.fonts }),
   problems: [],
 }));
@@ -706,6 +717,9 @@ interface ParsedFile {
   readonly extends?: string;
   readonly colors: Record<string, string>;
   readonly shape: ThemeShape;
+  readonly surfaces: ThemeSurfaces;
+  readonly states: ThemeStates;
+  readonly window?: ThemeWindow;
   readonly fonts: ThemeFonts;
   readonly problems: ThemeProblem[];
 }
@@ -721,7 +735,7 @@ function parseFile(file: ThemeFile): ParsedFile | BrokenReason {
     return "bad_shape";
   }
   const record = raw as Record<string, unknown>;
-  const { name, mode, colors, shape, fonts } = record;
+  const { name, mode, colors, shape, fonts, surfaces, states, window } = record;
   const parent = record.extends;
   if (
     (name !== undefined &&
@@ -732,11 +746,17 @@ function parseFile(file: ThemeFile): ParsedFile | BrokenReason {
     (parent !== undefined && !isThemeId(parent)) ||
     (colors !== undefined && !isObject(colors)) ||
     (shape !== undefined && !isObject(shape)) ||
-    (fonts !== undefined && !isObject(fonts))
+    (fonts !== undefined && !isObject(fonts)) ||
+    (surfaces !== undefined && !isObject(surfaces)) ||
+    (states !== undefined && !isObject(states))
   ) {
     return "bad_shape";
   }
   const problems: ThemeProblem[] = [];
+  const windowStyle = isThemeWindow(window) ? window : undefined;
+  if (window !== undefined && windowStyle === undefined) {
+    problems.push({ kind: "bad_style", path: "window" });
+  }
   const kept: Record<string, string> = {};
   for (const [path, value] of Object.entries(
     (colors ?? {}) as Record<string, unknown>,
@@ -754,6 +774,13 @@ function parseFile(file: ThemeFile): ParsedFile | BrokenReason {
     shape: parseThemeShape(shape, (field) =>
       problems.push({ kind: "bad_shape", field }),
     ),
+    surfaces: parseThemeSurfaces(surfaces, (field) =>
+      problems.push({ kind: "bad_style", path: `surfaces.${field}` }),
+    ),
+    states: parseThemeStates(states, (field) =>
+      problems.push({ kind: "bad_style", path: `states.${field}` }),
+    ),
+    ...(windowStyle === undefined ? {} : { window: windowStyle }),
     fonts: parseThemeFonts(fonts, (field) =>
       problems.push({ kind: "bad_font", field }),
     ),
@@ -793,10 +820,7 @@ export function loadThemes(files: readonly ThemeFile[]): Themes {
     const file = parsed.get(id)!;
     let result: ColorTheme | BrokenReason;
     if (file.extends === undefined) {
-      result =
-        file.mode === undefined
-          ? "no_mode"
-          : themeOf(file, file.mode, DEFAULT_COLORS[file.mode]);
+      result = file.mode === undefined ? "no_mode" : themeOf(file, file.mode);
     } else if (seen.includes(file.extends)) {
       result = "extends_cycle";
     } else {
@@ -811,13 +835,7 @@ export function loadThemes(files: readonly ThemeFile[]): Themes {
           ? parent === "extends_cycle"
             ? parent
             : "unknown_extends"
-          : themeOf(
-              file,
-              file.mode ?? parent.mode,
-              parent.colors,
-              parent.shape,
-              parent.fonts,
-            );
+          : themeOf(file, file.mode ?? parent.mode, parent);
     }
     resolved.set(id, result);
     return result;
@@ -835,19 +853,24 @@ export function loadThemes(files: readonly ThemeFile[]): Themes {
 function themeOf(
   file: ParsedFile,
   mode: Mode,
-  inherited: ThemeColors,
-  inheritedShape: ThemeShape = {},
-  inheritedFonts?: ThemeFonts,
+  parent?: ColorTheme,
 ): ColorTheme {
-  const colors = { ...inherited, ...file.colors };
+  const colors = {
+    ...(parent?.colors ?? DEFAULT_COLORS[mode]),
+    ...file.colors,
+  };
+  const window = file.window ?? parent?.window;
   return {
     id: file.id,
     name: file.name,
     mode,
     builtIn: false,
     colors,
-    shape: inheritThemeShape(inheritedShape, file.shape),
-    fonts: { ...inheritedFonts, ...file.fonts },
+    shape: { ...parent?.shape, ...file.shape },
+    surfaces: inheritThemeSurfaces(parent?.surfaces ?? {}, file.surfaces),
+    states: { ...parent?.states, ...file.states },
+    ...(window === undefined ? {} : { window }),
+    fonts: { ...parent?.fonts, ...file.fonts },
     problems: [...file.problems, ...contrastProblems(colors)],
   };
 }

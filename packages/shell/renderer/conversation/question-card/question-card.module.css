@@ -6,9 +6,12 @@
   max-height: calc(var(--space-12) * 8);
   min-width: var(--space-0);
   min-height: var(--space-0);
-  border: var(--border-width) solid var(--color-border-base);
+  border: var(--border-width) solid var(--role-inset-border, var(--color-border-base));
   border-radius: var(--radius-lg);
-  background: var(--color-surface-subtle);
+  background: var(--role-inset-background);
+  box-shadow: var(--role-inset-elevation);
+  background-blend-mode: var(--role-inset-blend), normal;
+  backdrop-filter: var(--role-inset-backdrop);
   color: var(--color-text-primary);
   font-family: var(--font-sans);
   font-size: var(--type-small-size);
@@ -149,9 +152,12 @@
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
-  border: var(--border-width) solid var(--color-border-base);
+  border: var(--border-width) solid var(--role-inset-border, var(--color-border-base));
   border-radius: var(--radius-md);
-  background: var(--color-surface-subtle);
+  background: var(--role-inset-background);
+  box-shadow: var(--role-inset-elevation);
+  background-blend-mode: var(--role-inset-blend), normal;
+  backdrop-filter: var(--role-inset-backdrop);
   color: var(--color-text-primary);
   font-family: var(--font-sans);
   font-size: var(--type-small-size);
@@ -195,7 +201,7 @@
   flex: none;
   padding: var(--space-0) var(--space-2);
   border-radius: var(--radius-sm);
-  background: var(--color-surface-muted);
+  background: var(--state-selected-layer);
   color: var(--color-text-secondary);
   font-size: var(--type-caption-size);
   line-height: var(--type-caption-line);
@@ -273,7 +279,10 @@
   min-width: var(--space-0);
   padding: var(--space-0) var(--space-3);
   border-radius: var(--radius-sm);
-  background: var(--color-surface-muted);
+  background: var(--role-chip-background);
+  box-shadow: var(--role-chip-elevation);
+  background-blend-mode: var(--role-chip-blend), normal;
+  backdrop-filter: var(--role-chip-backdrop);
   color: var(--color-text-secondary);
   font-size: var(--type-caption-size);
   line-height: var(--type-caption-line);
@@ -306,7 +315,10 @@
   padding: var(--space-2) var(--space-5);
   border: var(--border-width) solid transparent;
   border-radius: var(--radius-sm);
-  background: var(--color-surface-muted);
+  background: var(--role-raised-background);
+  box-shadow: var(--role-raised-elevation);
+  background-blend-mode: var(--role-raised-blend), normal;
+  backdrop-filter: var(--role-raised-backdrop);
   color: var(--color-text-primary);
   cursor: pointer;
 }
@@ -334,8 +346,11 @@
   box-sizing: border-box;
   width: var(--control-md-icon);
   height: var(--control-md-icon);
-  border: var(--border-width) solid var(--color-border-strong);
-  background: var(--color-surface-base);
+  border: var(--border-width) solid var(--role-field-border, var(--color-border-strong));
+  background: var(--role-field-background);
+  box-shadow: var(--role-field-elevation);
+  background-blend-mode: var(--role-field-blend), normal;
+  backdrop-filter: var(--role-field-backdrop);
   color: var(--color-surface-base);
   font-size: var(--type-caption-size);
   line-height: 1;
@@ -354,7 +369,7 @@
   background: radial-gradient(
     circle,
     var(--color-ink-background) 0 var(--space-2),
-    var(--color-surface-base) var(--space-3)
+    var(--role-field-paint) var(--space-3)
   );
 }
 
@@ -396,9 +411,12 @@
   flex: 1;
   min-width: var(--space-0);
   padding: var(--space-2) var(--space-4);
-  border: var(--border-width) solid var(--color-border-base);
+  border: var(--border-width) solid var(--role-field-border, var(--color-border-base));
   border-radius: var(--radius-sm);
-  background: var(--color-surface-base);
+  background: var(--role-field-background);
+  box-shadow: var(--role-field-elevation);
+  background-blend-mode: var(--role-field-blend), normal;
+  backdrop-filter: var(--role-field-backdrop);
   color: var(--color-text-primary);
   font: inherit;
   resize: none;

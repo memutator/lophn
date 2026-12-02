@@ -47,16 +47,10 @@
   gap: var(--space-3);
   margin-bottom: var(--space-6);
   padding-top: var(--space-3);
-  background-color: var(--surface-card);
-  background-image: var(--theme-texture-card, none), var(--surface-card-fill, none);
+  background: var(--role-card-header-background);
+  backdrop-filter: var(--role-card-header-backdrop);
   background-repeat: repeat, no-repeat;
-  background-blend-mode: var(--theme-texture-blend, normal), normal;
-}
-
-@container not style(--surface-opacity: 1) {
-  .head {
-    backdrop-filter: var(--surface-backdrop);
-  }
+  background-blend-mode: var(--role-card-header-blend), normal;
 }
 
 .headRow {
@@ -123,7 +117,10 @@
   align-items: center;
   padding: var(--space-0) var(--space-3);
   border-radius: var(--radius-xs);
-  background: var(--color-surface-muted);
+  background: var(--role-chip-background);
+  box-shadow: var(--role-chip-elevation);
+  background-blend-mode: var(--role-chip-blend), normal;
+  backdrop-filter: var(--role-chip-backdrop);
   color: var(--color-text-secondary);
   font-size: var(--type-caption-size);
   line-height: var(--type-caption-line);
@@ -346,7 +343,7 @@
 }
 
 .characterCell:hover {
-  background: var(--floating-hover);
+  background: var(--state-hover-layer);
 }
 
 .characterCell:focus-visible {
@@ -356,7 +353,7 @@
 
 .characterCell[aria-pressed="true"] {
   border-color: var(--color-border-strong);
-  background: var(--color-surface-muted);
+  background: var(--state-selected-layer);
   color: var(--color-text-primary);
 }
 
@@ -372,18 +369,24 @@
   align-items: center;
   gap: var(--space-1);
   padding: var(--space-0) var(--space-1) var(--space-0) var(--space-3);
-  border: var(--border-width) solid var(--color-border-subtle);
+  border: var(--border-width) solid var(--role-chip-border, var(--color-border-subtle));
   border-radius: var(--radius-full);
-  background: var(--color-surface-subtle);
+  background: var(--role-chip-background);
+  box-shadow: var(--role-chip-elevation);
+  background-blend-mode: var(--role-chip-blend), normal;
+  backdrop-filter: var(--role-chip-backdrop);
   font-size: var(--type-small-size);
   line-height: var(--type-small-line);
 }
 
 /* 지침 파일 상자: 머리 줄(이름 | [Edit])과 앞 줄 몇 개. [Edit]을 누르면 같은 자리가 글칸이 된다. */
 .instr {
-  border: var(--border-width) solid var(--color-border-subtle);
+  border: var(--border-width) solid var(--role-inset-border, var(--color-border-subtle));
   border-radius: var(--radius-sm);
-  background: var(--color-surface-subtle);
+  background: var(--role-inset-background);
+  box-shadow: var(--role-inset-elevation);
+  background-blend-mode: var(--role-inset-blend), normal;
+  backdrop-filter: var(--role-inset-backdrop);
 }
 
 .instrHead {
@@ -431,9 +434,12 @@
   box-sizing: border-box;
   min-height: calc(var(--type-reading-line) * 4);
   padding: var(--space-4) var(--space-5);
-  border: var(--border-width) solid var(--color-border-strong);
+  border: var(--border-width) solid var(--role-field-border, var(--color-border-strong));
   border-radius: var(--radius-sm);
-  background: var(--color-surface-base);
+  background: var(--role-field-background);
+  box-shadow: var(--role-field-elevation);
+  background-blend-mode: var(--role-field-blend), normal;
+  backdrop-filter: var(--role-field-backdrop);
   cursor: text;
 }
 
@@ -549,9 +555,12 @@
   flex-direction: column;
   gap: var(--space-5);
   padding: var(--space-6);
-  border: var(--border-width) solid var(--color-border-subtle);
+  border: var(--border-width) solid var(--role-inset-border, var(--color-border-subtle));
   border-radius: var(--radius-md);
-  background: var(--color-surface-subtle);
+  background: var(--role-inset-background);
+  box-shadow: var(--role-inset-elevation);
+  background-blend-mode: var(--role-inset-blend), normal;
+  backdrop-filter: var(--role-inset-backdrop);
 }
 
 .serverFormTitle {

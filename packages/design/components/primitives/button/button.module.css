@@ -64,18 +64,21 @@
 }
 
 .primary:disabled {
-  background: var(--color-surface-muted);
+  background: var(--state-disabled-layer);
 }
 
 .secondary {
-  background: var(--color-surface-base);
-  border-color: var(--theme-border-raised-color, var(--color-border-base));
-  box-shadow: var(--shadow-raised, none);
+  background: var(--role-raised-background);
+  background-blend-mode: var(--role-raised-blend), normal;
+  backdrop-filter: var(--role-raised-backdrop);
+  border-color: var(--role-raised-border, var(--color-border-base));
+  box-shadow: var(--role-raised-elevation, var(--shadow-raised, none));
 }
 
 .secondary:hover:not(:disabled) {
-  background: var(--color-surface-subtle);
-  border-color: var(--theme-border-raised-color, var(--color-border-strong));
+  background-image: linear-gradient(var(--state-hover-layer), var(--state-hover-layer)), var(--role-raised-texture), var(--role-raised-fill);
+  background-blend-mode: normal, var(--role-raised-blend), normal;
+  border-color: var(--role-raised-border, var(--color-border-strong));
 }
 
 .ghost {
@@ -83,7 +86,7 @@
 }
 
 .ghost:hover:not(:disabled) {
-  background: var(--color-surface-subtle);
+  background: var(--state-hover-layer);
   color: var(--color-text-primary);
 }
 
@@ -98,7 +101,17 @@
 }
 
 .danger:disabled {
-  background: var(--color-surface-muted);
+  background: var(--state-disabled-layer);
+}
+
+.secondary:active:not(:disabled) {
+  background-image: linear-gradient(var(--state-pressed-layer), var(--state-pressed-layer)),
+    var(--role-raised-texture), var(--role-raised-fill);
+  background-blend-mode: normal, var(--role-raised-blend), normal;
+}
+
+.ghost:active:not(:disabled) {
+  background: var(--state-pressed-layer);
 }
 
 /* 켠 토글(aria-pressed). variant와 상관없이 같은 모양이고 accent를 따른다. */
@@ -108,7 +121,7 @@
 
 .button[aria-pressed="true"] {
   border-color: var(--color-ink-background);
-  background: var(--color-selection);
+  background: var(--state-selected-layer);
   color: var(--color-text-primary);
 }
 
@@ -125,7 +138,7 @@
 }
 
 .iconToggle[aria-pressed="true"]:hover:not(:disabled) {
-  background: var(--color-surface-subtle);
+  background: var(--state-hover-layer);
   border-color: transparent;
 }
 

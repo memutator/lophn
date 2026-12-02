@@ -39,12 +39,12 @@
 }
 
 .item:hover {
-  background: var(--color-surface-subtle);
+  background: var(--state-hover-layer);
   color: var(--color-text-primary);
 }
 
 .item[data-current] {
-  background: var(--color-surface-muted);
+  background: var(--state-selected-layer);
   color: var(--color-text-primary);
   font-weight: var(--font-weight-medium);
 }

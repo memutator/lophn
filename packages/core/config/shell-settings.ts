@@ -92,6 +92,8 @@ function problemText(problem: ThemeProblem): string {
       return `colors.${problem.path} is not a hex color and was ignored`;
     case "bad_shape":
       return `shape.${problem.field} is unknown or out of range and was ignored`;
+    case "bad_style":
+      return `${problem.path} is unknown or out of range and was ignored`;
     case "bad_font":
       return `fonts.${problem.field} is unknown or is not a font family name and was ignored`;
     case "contrast":
@@ -108,20 +110,16 @@ export const themesSetting = declareSettingFolder({
   type: z.record(z.string(), z.json()),
   description:
     "Themes the person or an agent added. One entry is one theme for one mode: " +
-    '{ "name"?: text, "mode"?: "light" | "dark", "extends"?: <theme id>, "colors"?: { "<color token>": "<hex>" }, "fonts"?: { "ui"?: <family>, "code"?: <family>, "reading"?: <family> }, "shape"?: { ... } }. ' +
-    "Give mode or extends (mode then follows the parent). Colors, fonts and shape fields left out inherit from the parent or the mode defaults. Theme font families are used when the corresponding font setting is `theme`. " +
-    "Hex is #rgb, #rrggbb or #rrggbbaa. " +
-    `shape changes the look beyond colors (spacing and sizes stay): radius ${SHAPE_LIMITS.radius.min}-${SHAPE_LIMITS.radius.max} (corner scale, 0 is square), ` +
-    `opacity ${SHAPE_LIMITS.opacity.min}-${SHAPE_LIMITS.opacity.max} and blur ${SHAPE_LIMITS.blur.min}-${SHAPE_LIMITS.blur.max} px control the translucency of cards, active tabs and floating surfaces. ` +
-    "Surfaces are card, raised (buttons and tabs), floating (menus and dialogs), and inset (inputs and pressed controls). " +
-    `elevation maps those roles (and optionally dialog) to arrays of up to ${SHAPE_LIMITS.shadowLayers.max} shadows { x, y, blur, spread, color, inset? }. x and y are ${SHAPE_LIMITS.offset.min} to ${SHAPE_LIMITS.offset.max} px, spread is ${SHAPE_LIMITS.spread.min} to ${SHAPE_LIMITS.spread.max} px, blur is ${SHAPE_LIMITS.shadowBlur.min} to ${SHAPE_LIMITS.shadowBlur.max} px, and color is hex. An empty list removes that role's shadows. ` +
-    `border maps the surface roles to { width: ${SHAPE_LIMITS.borderWidth.min} to ${SHAPE_LIMITS.borderWidth.max} px, top?: <hex>, right?: <hex>, bottom?: <hex>, left?: <hex> }. This draws inside the surface. ` +
-    `fill maps ink and card to { gradient: [${SHAPE_LIMITS.gradient.min} to ${SHAPE_LIMITS.gradient.max} hex], angle?: ${SHAPE_LIMITS.angle.min} to ${SHAPE_LIMITS.angle.max} }. ` +
-    `texture is { image: <filename> or pattern: "scanlines", target: "window" or "card", opacity: ${SHAPE_LIMITS.textureOpacity.min} to ${SHAPE_LIMITS.textureOpacity.max}, blend: one of ${TEXTURE_BLEND_MODES.join(", ")} }. ` +
-    `text is { color: <hex>, blur: ${SHAPE_LIMITS.textBlur.min} to ${SHAPE_LIMITS.textBlur.max} px } for text glow. ` +
-    `window is { material: "none" or "glass", tint: ${SHAPE_LIMITS.tint.min} to ${SHAPE_LIMITS.tint.max} }. Give the glass theme a wallpaper to use where glass is unavailable. ` +
-    `wallpaper is { image?: <filename>, gradient?: [${SHAPE_LIMITS.gradient.min} to ${SHAPE_LIMITS.gradient.max} hex], angle?: ${SHAPE_LIMITS.angle.min} to ${SHAPE_LIMITS.angle.max} }. Images are PNG, JPEG, WebP or GIF files up to 8 MiB directly in the themes folder. ` +
+    "Use name, mode, extends, colors, fonts, shape, surfaces, states and window. Give mode (light or dark) or extends (a theme id). Unspecified values inherit from the parent or the mode defaults. Theme font families (ui, code, reading) apply when the corresponding font setting is theme. Hex is #rgb, #rrggbb or #rrggbbaa. " +
+    "The surface roles are window (wallpaper base), chrome (sidebar, tab strip, title bar), card (content host), card-header (sticky headings), inset (code and tool output), field (text input and select trigger), raised (secondary buttons), chip (badges, tags, keyboard labels), segment (segmented controls), floating (menus, popovers, palette, tooltips, toasts) and panel (dialogs, Status and permissions). " +
+    `Each surface accepts color (hex), opacity ${SHAPE_LIMITS.opacity.min}-${SHAPE_LIMITS.opacity.max}, blur ${SHAPE_LIMITS.blur.min}-${SHAPE_LIMITS.blur.max} px, fill, texture, border and elevation. Field, floating, panel and card-header enforce minimum opacity. ` +
+    `Fill is { gradient: [${SHAPE_LIMITS.gradient.min} to ${SHAPE_LIMITS.gradient.max} hex], angle?: ${SHAPE_LIMITS.angle.min} to ${SHAPE_LIMITS.angle.max} }. Texture is { image: <filename> or pattern: "scanlines", opacity: 0 to 1, blend: one of ${TEXTURE_BLEND_MODES.join(", ")} }. ` +
+    `Border is { width: 0 to ${SHAPE_LIMITS.borderWidth.max} px, top?: <hex>, right?: <hex>, bottom?: <hex>, left?: <hex> }. Elevation is an array of up to ${SHAPE_LIMITS.shadowLayers.max} shadows { x, y, blur, spread, color, inset? }. x, y and spread are -32 to 32 px, blur is 0 to ${SHAPE_LIMITS.shadowBlur.max} px. An empty array removes the role's elevation. ` +
+    "States sets the layer strengths for hover, pressed, selected and disabled from 0 to 1. " +
+    `Shape accepts radius (corner scale 0 to ${SHAPE_LIMITS.radius.max}), ink (a fill for primary buttons), text ({ color: <hex>, blur: 0 to ${SHAPE_LIMITS.textBlur.max} px }) and wallpaper ({ image?: <filename>, gradient?: [2 to 4 hex], angle?: 0 to 360 }). ` +
+    'Window is { material: "none" or "glass", tint: 0 to 1 }. Give glass themes a wallpaper for systems without glass. Images are PNG, JPEG, WebP or GIF files up to 8 MiB directly in the themes folder. ' +
     "Setting an entry answers with notes for ignored values and low contrast pairs. " +
+    "After editing a theme, open the wireframes gallery at #/theme-surface-matrix, load the theme JSON and its custom parent files, then inspect and capture the conversation, terminal, sticky header, Status, menus and sidebar before sharing the theme. " +
     "To go back, set shell.light_theme or shell.dark_theme to a built-in theme; the file stays. " +
     "To use a theme set shell.light_theme or shell.dark_theme to its id. " +
     `Built-in theme ids (usable in extends, not as an entry id): ${BUILT_IN_THEMES.map((theme) => `${theme.id} (${theme.mode})`).join(", ")}. ` +

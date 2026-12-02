@@ -11,7 +11,10 @@
 .bone {
   display: block;
   border-radius: var(--radius-xs);
-  background: var(--color-surface-muted);
+  background: var(--role-inset-background);
+  box-shadow: var(--role-inset-elevation);
+  background-blend-mode: var(--role-inset-blend), normal;
+  backdrop-filter: var(--role-inset-backdrop);
   animation: pulse var(--motion-pulse) var(--motion-ease) infinite;
 }
 

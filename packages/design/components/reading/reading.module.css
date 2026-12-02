@@ -97,7 +97,10 @@
 .inlineCode {
   padding: var(--space-0) var(--space-2);
   border-radius: var(--radius-xs);
-  background: var(--color-surface-subtle);
+  background: var(--role-inset-background);
+  box-shadow: var(--role-inset-elevation);
+  background-blend-mode: var(--role-inset-blend), normal;
+  backdrop-filter: var(--role-inset-backdrop);
   font-family: var(--font-mono);
   font-size: var(--type-small-size);
 }
@@ -160,7 +163,10 @@
   position: relative;
   margin: var(--space-0) var(--space-0) var(--space-6);
   border-radius: var(--radius-lg);
-  background: var(--color-surface-subtle);
+  background: var(--role-inset-background);
+  box-shadow: var(--role-inset-elevation);
+  background-blend-mode: var(--role-inset-blend), normal;
+  backdrop-filter: var(--role-inset-backdrop);
 }
 
 .codeHead {

@@ -5,7 +5,6 @@
   margin: var(--space-0);
   overflow: auto;
   padding: var(--space-5) var(--layout-pane-padding-wide);
-  background: var(--color-surface-base);
   color: var(--color-text-primary);
   font-family: var(--font-mono);
   font-weight: var(--font-weight-mono);

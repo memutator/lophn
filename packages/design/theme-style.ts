@@ -1,4 +1,12 @@
 import { isHexColor } from "./color.ts";
+import {
+  roleName,
+  roleTokens,
+  STATE_STRENGTHS,
+  type SurfaceRole,
+  type SurfaceState,
+  surfaceRoleKeys,
+} from "./surface-roles.ts";
 import { tokens } from "./tokens.ts";
 
 export const SHAPE_LIMITS = {
@@ -17,10 +25,9 @@ export const SHAPE_LIMITS = {
   tint: { min: 0, max: 1 },
 } as const;
 
-const ROLES = ["card", "raised", "floating", "inset"] as const;
-const SHADOW_ROLES = [...ROLES, "dialog"] as const;
 const SIDES = ["top", "right", "bottom", "left"] as const;
-const FILL_ROLES = ["ink", "card"] as const;
+const ROLES = surfaceRoleKeys.map(roleName);
+const STATES = Object.keys(STATE_STRENGTHS) as SurfaceState[];
 const FONT_ROLES = ["ui", "code", "reading"] as const;
 export const TEXTURE_BLEND_MODES = [
   "normal",
@@ -58,29 +65,33 @@ type ThemeTexture = (
 ) & {
   readonly opacity: number;
   readonly blend: (typeof TEXTURE_BLEND_MODES)[number];
-  readonly target: "window" | "card";
 };
+
+export interface ThemeSurface {
+  readonly color?: string;
+  readonly opacity?: number;
+  readonly blur?: number;
+  readonly elevation?: readonly ThemeShadow[];
+  readonly border?: ThemeBorder;
+  readonly fill?: ThemeFill;
+  readonly texture?: ThemeTexture;
+}
+
+export type ThemeSurfaces = Readonly<
+  Partial<Record<SurfaceRole, ThemeSurface>>
+>;
+export type ThemeStates = Readonly<Partial<Record<SurfaceState, number>>>;
 
 export interface ThemeShape {
   readonly radius?: number;
-  readonly opacity?: number;
-  readonly blur?: number;
-  readonly elevation?: Readonly<
-    Partial<Record<(typeof SHADOW_ROLES)[number], readonly ThemeShadow[]>>
-  >;
-  readonly border?: Readonly<
-    Partial<Record<(typeof ROLES)[number], ThemeBorder>>
-  >;
-  readonly fill?: Readonly<
-    Partial<Record<(typeof FILL_ROLES)[number], ThemeFill>>
-  >;
+  readonly ink?: ThemeFill;
   readonly wallpaper?: Partial<ThemeFill> & { readonly image?: string };
-  readonly texture?: ThemeTexture;
   readonly text?: { readonly color: string; readonly blur: number };
-  readonly window?: {
-    readonly material: "none" | "glass";
-    readonly tint: number;
-  };
+}
+
+export interface ThemeWindow {
+  readonly material: "none" | "glass";
+  readonly tint: number;
 }
 
 export const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -191,12 +202,11 @@ function isBorder(value: unknown): value is ThemeBorder {
 function isTexture(value: unknown): value is ThemeTexture {
   return (
     isObject(value) &&
-    (value.target === "window" || value.target === "card") &&
     inRange(value.opacity, SHAPE_LIMITS.textureOpacity) &&
     TEXTURE_BLEND_MODES.some((mode) => mode === value.blend) &&
     ((value.pattern === "scanlines" && value.image === undefined) ||
       (value.pattern === undefined && isImageFile(value.image))) &&
-    keysAllowed(value, ["image", "pattern", "opacity", "blend", "target"])
+    keysAllowed(value, ["image", "pattern", "opacity", "blend"])
   );
 }
 
@@ -209,7 +219,7 @@ function isText(value: unknown): value is NonNullable<ThemeShape["text"]> {
   );
 }
 
-function isWindow(value: unknown): value is NonNullable<ThemeShape["window"]> {
+export function isThemeWindow(value: unknown): value is ThemeWindow {
   return (
     isObject(value) &&
     (value.material === "none" || value.material === "glass") &&
@@ -250,49 +260,19 @@ export function parseThemeShape(
   for (const [field, value] of Object.entries(raw)) {
     switch (field) {
       case "radius":
-      case "opacity":
-      case "blur":
-        if (inRange(value, SHAPE_LIMITS[field])) shape[field] = value;
+        if (inRange(value, SHAPE_LIMITS.radius)) shape.radius = value;
         else bad(field);
         break;
-      case "elevation":
-        if (isObject(value)) {
-          shape.elevation = parseRoles(
-            value,
-            SHADOW_ROLES,
-            isElevation,
-            (role) => bad(`elevation.${role}`),
-          );
-        } else bad(field);
-        break;
-      case "border":
-        if (isObject(value)) {
-          shape.border = parseRoles(value, ROLES, isBorder, (role) =>
-            bad(`border.${role}`),
-          );
-        } else bad(field);
-        break;
-      case "fill":
-        if (isObject(value)) {
-          shape.fill = parseRoles(value, FILL_ROLES, isFill, (role) =>
-            bad(`fill.${role}`),
-          );
-        } else bad(field);
+      case "ink":
+        if (isFill(value)) shape.ink = value;
+        else bad(field);
         break;
       case "wallpaper":
         if (isWallpaper(value)) shape.wallpaper = value;
         else bad(field);
         break;
-      case "texture":
-        if (isTexture(value)) shape.texture = value;
-        else bad(field);
-        break;
       case "text":
         if (isText(value)) shape.text = value;
-        else bad(field);
-        break;
-      case "window":
-        if (isWindow(value)) shape.window = value;
         else bad(field);
         break;
       default:
@@ -302,21 +282,79 @@ export function parseThemeShape(
   return shape;
 }
 
-export function inheritThemeShape(
-  parent: ThemeShape,
-  own: ThemeShape,
-): ThemeShape {
-  return {
-    ...parent,
-    ...own,
-    ...(own.elevation !== undefined && {
-      elevation: { ...parent.elevation, ...own.elevation },
-    }),
-    ...(own.border !== undefined && {
-      border: { ...parent.border, ...own.border },
-    }),
-    ...(own.fill !== undefined && { fill: { ...parent.fill, ...own.fill } }),
-  };
+export function parseThemeSurfaces(
+  raw: unknown,
+  bad: (field: string) => void = () => {},
+): ThemeSurfaces {
+  if (!isObject(raw)) return {};
+  const surfaces: Partial<Record<SurfaceRole, ThemeSurface>> = {};
+  for (const [key, entry] of Object.entries(raw)) {
+    const role = ROLES.find((candidate) => candidate === key);
+    if (role === undefined || !isObject(entry)) {
+      bad(key);
+      continue;
+    }
+    const surface: { -readonly [K in keyof ThemeSurface]: ThemeSurface[K] } =
+      {};
+    for (const [field, value] of Object.entries(entry)) {
+      switch (field) {
+        case "color":
+          if (isHexColor(value)) surface.color = value;
+          else bad(`${role}.${field}`);
+          break;
+        case "opacity":
+        case "blur":
+          if (inRange(value, SHAPE_LIMITS[field])) surface[field] = value;
+          else bad(`${role}.${field}`);
+          break;
+        case "elevation":
+          if (isElevation(value)) surface.elevation = value;
+          else bad(`${role}.${field}`);
+          break;
+        case "border":
+          if (isBorder(value)) surface.border = value;
+          else bad(`${role}.${field}`);
+          break;
+        case "fill":
+          if (isFill(value)) surface.fill = value;
+          else bad(`${role}.${field}`);
+          break;
+        case "texture":
+          if (isTexture(value)) surface.texture = value;
+          else bad(`${role}.${field}`);
+          break;
+        default:
+          bad(`${role}.${field}`);
+      }
+    }
+    surfaces[role] = surface;
+  }
+  return surfaces;
+}
+
+export function parseThemeStates(
+  raw: unknown,
+  bad: (field: string) => void = () => {},
+): ThemeStates {
+  if (!isObject(raw)) return {};
+  return parseRoles(
+    raw,
+    STATES,
+    (value): value is number => inRange(value, { min: 0, max: 1 }),
+    bad,
+  );
+}
+
+export function inheritThemeSurfaces(
+  parent: ThemeSurfaces,
+  own: ThemeSurfaces,
+): ThemeSurfaces {
+  const inherited = { ...parent };
+  for (const role of ROLES) {
+    if (own[role] !== undefined)
+      inherited[role] = { ...parent[role], ...own[role] };
+  }
+  return inherited;
 }
 
 export type WallpaperImages = (file: string) => string | undefined;
@@ -385,7 +423,6 @@ function textureValue(
 
 export function themeShapeVars(
   raw: ThemeShape,
-  mode: "light" | "dark",
   images: WallpaperImages | undefined,
   themeAccent: boolean,
 ): Record<string, string> {
@@ -398,59 +435,7 @@ export function themeShapeVars(
         ? base
         : `${Math.round(Number.parseFloat(base) * shape.radius)}px`;
   }
-  vars["--surface-opacity"] =
-    shape.opacity?.toString() ?? tokens.surface.opacity;
-  vars["--surface-backdrop"] = shape.blur
-    ? `blur(${shape.blur}px)`
-    : tokens.surface.backdrop;
-  vars["--surface-floating"] =
-    (shape.opacity ?? 1) < 1
-      ? "color-mix(in srgb, var(--floating-surface) calc(var(--surface-opacity) * 100%), transparent)"
-      : "var(--floating-surface)";
-  vars["--surface-floating-backdrop"] = vars["--surface-backdrop"]!;
-
-  const edge = shape.elevation?.card?.find(
-    ({ x, y, blur, spread, inset }) =>
-      !inset && x === 0 && y === 0 && blur === 0 && spread === 1,
-  );
-  vars["--surface-edge"] = edge?.color ?? tokens.surface.edge;
-  for (const role of ROLES) {
-    const border = shape.border?.[role];
-    vars[`--theme-border-${role}-color`] =
-      border === undefined ? "initial" : "transparent";
-  }
-  for (const kind of [
-    "card",
-    "raised",
-    "popover",
-    "dialog",
-    "inset",
-  ] as const) {
-    const floating = kind === "popover" || kind === "dialog";
-    const role = floating ? "floating" : kind;
-    const border = shape.border?.[role];
-    const elevation =
-      kind === "dialog"
-        ? (shape.elevation?.dialog ?? shape.elevation?.floating)
-        : shape.elevation?.[role];
-    const drop = floating ? tokens.shadow[kind][mode] : undefined;
-    // Default floating shadows include an outer edge. A supplied border owns that edge.
-    const layers =
-      elevation?.map(shadowValue) ??
-      (drop === undefined
-        ? []
-        : [border === undefined ? drop : drop.split(", 0 0 0 1px ")[0]!]);
-    layers.unshift(...borderShadows(border));
-    vars[`--shadow-${kind}`] =
-      layers.length > 0
-        ? layers.join(", ")
-        : elevation !== undefined || border !== undefined || kind === "card"
-          ? "none"
-          : "initial";
-  }
-
-  const ink = themeAccent ? gradientValue(shape.fill?.ink) : undefined;
-  vars["--surface-card-fill"] = gradientValue(shape.fill?.card) ?? "none";
+  const ink = themeAccent ? gradientValue(shape.ink) : undefined;
   vars["--theme-ink-fill"] = ink ?? "none";
   vars["--theme-ink-fill-hover"] =
     ink === undefined ? "none" : fadeImage(ink, 30);
@@ -458,22 +443,94 @@ export function themeShapeVars(
     [imageValue(shape.wallpaper?.image, images), gradientValue(shape.wallpaper)]
       .filter(Boolean)
       .join(", ") || tokens.window.wallpaper;
-  const texture = textureValue(shape.texture, images);
-  for (const target of ["window", "card"] as const) {
-    vars[`--theme-texture-${target}`] =
-      shape.texture?.target === target ? (texture ?? "none") : "none";
-  }
-  vars["--theme-texture-blend"] =
-    texture === undefined ? "normal" : (shape.texture?.blend ?? "normal");
-  vars["--surface-guest"] =
-    (shape.opacity ?? 1) < 1 ||
-    shape.fill?.card !== undefined ||
-    (texture !== undefined && shape.texture?.target === "card")
-      ? "transparent"
-      : "initial";
   vars["--theme-text-glow"] =
     shape.text === undefined
       ? "none"
       : `0 0 ${shape.text.blur}px ${shape.text.color}`;
+  return vars;
+}
+
+export function themeSurfaceVars(
+  rawSurfaces: ThemeSurfaces,
+  rawStates: ThemeStates,
+  mode: "light" | "dark",
+  images: WallpaperImages | undefined,
+): Record<string, string> {
+  const surfaces = parseThemeSurfaces(rawSurfaces);
+  const states = parseThemeStates(rawStates);
+  const vars: Record<string, string> = {};
+
+  for (const key of surfaceRoleKeys) {
+    const role = roleName(key);
+    const prefix = `--role-${role}`;
+    const surface = surfaces[role];
+    const defaults = roleTokens[key];
+    const drop =
+      role === "floating"
+        ? tokens.shadow.popover[mode]
+        : role === "panel"
+          ? tokens.shadow.dialog[mode]
+          : undefined;
+    const layers =
+      surface?.elevation?.map(shadowValue) ??
+      (drop === undefined
+        ? []
+        : [
+            surface?.border === undefined
+              ? drop
+              : drop.split(", 0 0 0 1px ")[0]!,
+          ]);
+    layers.unshift(...borderShadows(surface?.border));
+    const texture = textureValue(surface?.texture, images);
+    vars[`${prefix}-color`] = surface?.color ?? defaults.color;
+    vars[`${prefix}-opacity`] =
+      surface?.opacity?.toString() ??
+      (role === "chrome" && surface?.color !== undefined
+        ? "1"
+        : defaults.opacity);
+    vars[`${prefix}-backdrop`] =
+      surface?.blur === undefined
+        ? defaults.backdrop
+        : surface.blur === 0
+          ? "none"
+          : `blur(${surface.blur}px)`;
+    vars[`${prefix}-fill`] = gradientValue(surface?.fill) ?? defaults.fill;
+    vars[`${prefix}-texture`] =
+      surface?.texture === undefined ? defaults.texture : (texture ?? "none");
+    vars[`${prefix}-blend`] = surface?.texture?.blend ?? defaults.blend;
+    vars[`${prefix}-border`] =
+      surface?.border === undefined ? defaults.border : "transparent";
+    const elevation =
+      layers.length > 0
+        ? layers.join(", ")
+        : surface?.elevation !== undefined || surface?.border !== undefined
+          ? "none"
+          : defaults.elevation;
+    vars[`${prefix}-elevation`] = elevation;
+    if (role === "floating") vars["--shadow-popover"] = elevation;
+    if (role === "panel") vars["--shadow-dialog"] = elevation;
+  }
+  vars["--role-segment-thumb-color"] =
+    surfaces.segment?.color === undefined
+      ? roleTokens.segmentThumbColor
+      : "color-mix(in srgb, var(--role-segment-color) calc((1 - var(--state-selected-strength)) * 100%), var(--color-text-primary))";
+  for (const state of STATES) {
+    vars[`--state-${state}-strength`] = String(
+      states[state] ?? STATE_STRENGTHS[state],
+    );
+  }
+
+  const edge = surfaces.card?.elevation?.find(
+    ({ x, y, blur, spread, inset }) =>
+      !inset && x === 0 && y === 0 && blur === 0 && spread === 1,
+  );
+  vars["--surface-edge"] = edge?.color ?? tokens.surface.edge;
+  const { card } = surfaces;
+  vars["--surface-guest"] =
+    (card?.opacity ?? 1) < 1 ||
+    card?.fill !== undefined ||
+    vars["--role-card-texture"] !== "none"
+      ? "transparent"
+      : "initial";
   return vars;
 }

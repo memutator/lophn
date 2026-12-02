@@ -10,6 +10,7 @@ import {
   isFontName,
   type ThemeFonts,
   themeShapeVars,
+  themeSurfaceVars,
   type WallpaperImages,
 } from "./theme-style.ts";
 import {
@@ -266,7 +267,7 @@ function modeVars(
   theme: ColorTheme,
   images: WallpaperImages | undefined,
 ): Record<string, string> {
-  const { mode, shape, fonts } = theme;
+  const { mode, shape, surfaces, states, fonts } = theme;
   const withAccent = colorsWithAccent(theme, a.accent);
   const vars: Record<string, string> = {};
   for (const path of THEME_PATHS) {
@@ -277,7 +278,8 @@ function modeVars(
   }
   return {
     ...vars,
-    ...themeShapeVars(shape, mode, images, a.accent === ACCENT_FROM_THEME),
+    ...themeShapeVars(shape, images, a.accent === ACCENT_FROM_THEME),
+    ...themeSurfaceVars(surfaces, states, mode, images),
     ...fontVars(a, fonts),
   };
 }
@@ -324,12 +326,6 @@ export function appearanceCss(
     ...[...merged].map(([name, value]) => `  ${name}: ${value};`),
   ];
   const darkLines = changed.map((name) => `  ${name}: ${dark[name]};`);
-  const reducedTransparency = [
-    "--surface-opacity",
-    "--surface-backdrop",
-    "--surface-floating",
-    "--surface-floating-backdrop",
-  ].filter((name) => changed.includes(name));
   return [
     ...(base.length ? ["html:root {", ...base, "}"] : []),
     ...(darkLines.length
@@ -340,17 +336,6 @@ export function appearanceCss(
           "@media (prefers-color-scheme: dark) {",
           '  html:root:not([data-theme="light"]) {',
           ...darkLines.map((line) => `  ${line}`),
-          "  }",
-          "}",
-        ]
-      : []),
-    ...(reducedTransparency.length
-      ? [
-          "@media (prefers-reduced-transparency: reduce) {",
-          '  html:root, html:root:not([data-theme="light"]) {',
-          ...reducedTransparency.map(
-            (name) => `    ${name}: ${lightDefault[name]};`,
-          ),
           "  }",
           "}",
         ]

@@ -70,7 +70,7 @@ button.sectionLabel:focus-visible {
 }
 
 .row:hover {
-  background: var(--color-surface-muted);
+  background: var(--state-hover-layer);
 }
 
 .row[data-active] {
@@ -111,7 +111,10 @@ button.main:focus-visible {
   width: var(--space-9);
   height: var(--space-9);
   color: var(--color-text-secondary);
-  background: var(--color-surface-base);
+  background: var(--role-raised-background);
+  box-shadow: var(--role-raised-elevation);
+  background-blend-mode: var(--role-raised-blend), normal;
+  backdrop-filter: var(--role-raised-backdrop);
   border-radius: var(--radius-md);
 }
 

@@ -5,12 +5,13 @@
   display: flex;
   flex-direction: column;
   isolation: isolate;
-  border: var(--border-width) solid var(--theme-border-floating-color, var(--color-border-base));
+  border: var(--border-width) solid var(--role-card-border, var(--color-border-base));
   border-radius: var(--radius-lg);
-  background: var(--surface-floating, var(--floating-surface));
-  backdrop-filter: var(--surface-floating-backdrop, none);
+  background: var(--role-card-background);
+  background-blend-mode: var(--role-card-blend), normal;
+  backdrop-filter: var(--role-card-backdrop);
   color: var(--color-text-primary);
-  box-shadow: var(--shadow-popover);
+  box-shadow: var(--role-card-elevation, var(--shadow-popover));
   font-family: var(--font-sans);
   font-size: var(--type-small-size);
   line-height: var(--type-small-line);
@@ -41,22 +42,22 @@
   gap: var(--control-gap);
   height: var(--control-lg-height);
   padding: var(--space-0) var(--space-2) var(--space-0) var(--space-4);
-  background: var(--color-surface-base);
-  box-shadow: inset 0 calc(var(--border-width) * -1) 0
-    var(--color-border-subtle);
+  background: var(--role-card-header-background);
+  background-blend-mode: var(--role-card-header-blend), normal;
+  backdrop-filter: var(--role-card-header-backdrop);
+  box-shadow: var(--role-card-header-elevation, inset 0 calc(var(--border-width) * -1) 0
+    var(--color-border-subtle));
   user-select: none;
 }
 
 /* 탭 줄 bar. 창 틀처럼 shell 바탕 위에 탭이 아래로 붙어 서고, 고른 탭은 본문 색이라 곡선이 본문 위 변에 이어진다. */
 .bar[data-tabs] {
-  --surface-card: var(--surface-guest, var(--color-surface-base));
-  --surface-backdrop: none;
-  --shadow-card: none;
-
   align-items: stretch;
   padding-inline-start: var(--space-0);
-  background: var(--surface-guest, var(--color-surface-shell));
-  box-shadow: none;
+  background: var(--role-chrome-background);
+  background-blend-mode: var(--role-chrome-blend), normal;
+  backdrop-filter: var(--role-chrome-backdrop);
+  box-shadow: var(--role-chrome-elevation);
 }
 
 .tabs {
@@ -81,7 +82,7 @@
 
 /* 맨 위 패널은 그림자만 조금 더 깊다. */
 .panel[data-active]:not([data-full]) {
-  box-shadow: var(--shadow-dialog);
+  box-shadow: var(--role-card-elevation, var(--shadow-dialog));
 }
 
 .icon {
@@ -110,9 +111,8 @@
 .body {
   flex: 1;
   min-height: var(--space-0);
-  border-right: var(--space-3) solid var(--surface-guest, var(--color-surface-base));
-  border-bottom: var(--space-3) solid var(--surface-guest, var(--color-surface-base));
-  background: var(--surface-guest, var(--color-surface-base));
+  border-right: var(--space-3) solid transparent;
+  border-bottom: var(--space-3) solid transparent;
   overflow: hidden;
 }
 

@@ -30,7 +30,7 @@
 }
 
 .preview[data-state="full"]::before {
-  background: var(--color-surface-muted);
+  background: var(--state-selected-layer);
   opacity: 0.6;
 }
 
@@ -39,9 +39,11 @@
   padding: var(--space-2) var(--space-5);
   color: var(--color-text-muted);
   font-size: var(--type-small-size);
-  background: var(--floating-surface);
+  background: var(--role-floating-background);
+  background-blend-mode: var(--role-floating-blend), normal;
+  backdrop-filter: var(--role-floating-backdrop);
   border-radius: var(--radius-full);
-  box-shadow: var(--shadow-popover);
+  box-shadow: var(--role-floating-elevation, var(--shadow-popover));
 }
 
 /* 커서를 따라가는 알약. 위치는 바깥 요소가 옮기고 안쪽 알약이 나타날 때 커진다. 놓으면 자리로 앉는다. */
@@ -66,9 +68,11 @@
   padding-inline: var(--space-6);
   color: var(--color-text-primary);
   font-size: var(--type-small-size);
-  background: var(--floating-surface);
+  background: var(--role-floating-background);
+  background-blend-mode: var(--role-floating-blend), normal;
+  backdrop-filter: var(--role-floating-backdrop);
   border-radius: var(--radius-full);
-  box-shadow: var(--shadow-popover);
+  box-shadow: var(--role-floating-elevation, var(--shadow-popover));
   transform-origin: top left;
   animation: pill-in var(--motion-duration-short) var(--motion-ease);
 }

@@ -1,4 +1,6 @@
-import { type Themed, tokens } from "./tokens.ts";
+import { desktopTokens } from "./desktop-tokens.ts";
+import { reducedTransparencyCss } from "./surface-roles.ts";
+import type { Themed } from "./tokens.ts";
 
 export interface FlatToken {
   readonly name: string;
@@ -20,7 +22,7 @@ export function tokenVar(path: readonly string[]): string {
   return `--${path.map(segment).join("-")}`;
 }
 
-export function flatten(source: unknown = tokens): FlatToken[] {
+export function flatten(source: unknown = desktopTokens): FlatToken[] {
   const flat: FlatToken[] = [];
   const walk = (value: unknown, path: string[]) => {
     const name = tokenVar(path);
@@ -63,6 +65,8 @@ export function renderCss(flat: readonly FlatToken[]): string {
     ...dark.map((line) => `  ${line}`),
     "  }",
     "}",
+    "",
+    ...reducedTransparencyCss(),
     "",
   ].join("\n");
 }

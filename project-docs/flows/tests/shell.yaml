@@ -437,6 +437,7 @@ files:
   - path: packages/shell/renderer/shell/float-model_test.ts
     covers:
       - tab-float:floated
+      - global-floats-read:window-only-kept
     note: "창의 float: 한 agent의 float은 패널 하나에 모이고 사람의 float은 따로다. 패널은 한 값으로 접히고 옮겨지며, 보이는 탭이 닫히면 이웃이 이어받고 하나가 남으면 풀린다. 다른 패널의 float·탭을 넣어도 탭을 잃거나 둘로 만들지 않는다"
 
   - path: packages/shell/renderer/shell/desk-model_test.ts

@@ -115,6 +115,22 @@ function stacked(floats: readonly FloatTab[]): FloatTab[] {
   ];
 }
 
+/** 파일에서 읽은 배치에 창 메모리에만 있는 탭을 원래 이웃 앞에 끼운다. 섞인 stack은 그 뒤에 맞춘다. */
+export function mergeSavedFloats(
+  saved: readonly FloatTab[],
+  current: readonly FloatTab[],
+  windowOnly: (tab: TabItem) => boolean,
+): readonly FloatTab[] {
+  const merged = [...saved];
+  let before = merged.length;
+  for (const item of current.toReversed()) {
+    const at = merged.findIndex((one) => one.tab.key === item.tab.key);
+    if (at >= 0) before = at;
+    else if (windowOnly(item.tab)) merged.splice(before, 0, item);
+  }
+  return stacked(settleFloats(merged));
+}
+
 function withFloats<S extends FloatSet>(
   set: S,
   floats: readonly FloatTab[],

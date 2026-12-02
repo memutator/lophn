@@ -6,7 +6,11 @@ import type {
   GlobalFloatsSaveResult,
 } from "../../../ipc/global-floats.ts";
 import type { FloatRect, TabItem, WorkspaceRef } from "../desk-model.ts";
-import { EMPTY_FLOATS, type FloatSet, settleFloats } from "../float-model.ts";
+import {
+  EMPTY_FLOATS,
+  type FloatSet,
+  mergeSavedFloats,
+} from "../float-model.ts";
 import { tabFromStored, tabToStored } from "../layout-source.ts";
 
 /** preload의 `lophnGlobalFloats`. */
@@ -63,6 +67,7 @@ const HOME: WorkspaceRef = { kind: "home" };
 function loadedOf(
   records: readonly GlobalFloatRecord[],
   keep: (tab: TabItem) => boolean,
+  current: GlobalFloatsState,
 ): Pick<GlobalFloatsState, "set" | "workspaces"> {
   const items = records.flatMap((item) => {
     const tab = tabFromStored(item.tab);
@@ -71,22 +76,28 @@ function loadedOf(
       (tab.machine ?? (item.workspace as WorkspaceRef).machine) !== undefined;
     return elsewhere || keep(tab) ? [{ item, tab }] : [];
   });
-  return {
-    set: {
-      floats: settleFloats(
-        items.map(({ item, tab }) => ({
-          tab,
-          rect: item.rect as FloatRect,
-          minimized: item.minimized,
-          pinned: item.pinned === true,
-          ...(item.stack === undefined ? {} : { stack: item.stack }),
-          ...(item.behind === true ? { behind: true } : {}),
-        })),
-      ),
-    },
-    workspaces: Object.fromEntries(
-      items.map(({ item, tab }) => [tab.key, item.workspace as WorkspaceRef]),
+  const set: FloatSet = {
+    floats: mergeSavedFloats(
+      items.map(({ item, tab }) => ({
+        tab,
+        rect: item.rect as FloatRect,
+        minimized: item.minimized,
+        pinned: item.pinned === true,
+        ...(item.stack === undefined ? {} : { stack: item.stack }),
+        ...(item.behind === true ? { behind: true } : {}),
+      })),
+      current.set.floats,
+      (tab) => tabToStored(tab) === null,
     ),
+  };
+  return {
+    set,
+    workspaces: prunedWorkspaces(set, {
+      ...current.workspaces,
+      ...Object.fromEntries(
+        items.map(({ item, tab }) => [tab.key, item.workspace as WorkspaceRef]),
+      ),
+    }),
   };
 }
 
@@ -142,6 +153,7 @@ export function createGlobalFloatsStore(
   const waiting: { change: (set: FloatSet) => FloatSet; attach?: Attach }[] =
     [];
   let dirty = false;
+  let saving = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
   const listeners = new Set<() => void>();
 
@@ -157,10 +169,12 @@ export function createGlobalFloatsStore(
     dirty = false;
     const api = bridge();
     if (api === undefined) return;
+    saving++;
     void api
       .save({ floats: recordsOf(state) })
       .catch(() => ({ ok: false }))
       .then((reply) => {
+        saving--;
         if (reply.ok) {
           if (state.saveFailed) set({ ...state, saveFailed: false });
           return;
@@ -209,12 +223,14 @@ export function createGlobalFloatsStore(
     },
     /** 파일을 읽는다. 처음에는 기다린 바뀜을 얹고, 다시 읽을 때는 쓸 것이 남았으면 읽은 값을 버린다. */
     async load() {
+      if (ready && (dirty || saving > 0)) return;
+      const beforeRead = state;
       const api = bridge();
       const reply = await (api?.read() ?? Promise.resolve(null)).catch(
         () => null,
       );
-      const loaded = loadedOf(reply?.ok ? reply.floats : [], keep);
       if (!ready) {
+        const loaded = loadedOf(reply?.ok ? reply.floats : [], keep, EMPTY);
         ready = true;
         let next = loaded;
         for (const { change, attach } of waiting.splice(0)) {
@@ -233,12 +249,13 @@ export function createGlobalFloatsStore(
         if (next.set !== loaded.set) touched();
         return;
       }
+      // 포커스 때 읽은 값이 그 사이 바뀐 창의 float을 덮으면 닫힌 탭으로 보고된다.
+      if (!reply?.ok || state !== beforeRead || dirty || saving > 0) return;
+      const loaded = loadedOf(reply.floats, keep, state);
       if (
-        dirty ||
         JSON.stringify(recordsOf(loaded)) === JSON.stringify(recordsOf(state))
-      ) {
+      )
         return;
-      }
       set({ ...state, ...loaded });
     },
     flush,

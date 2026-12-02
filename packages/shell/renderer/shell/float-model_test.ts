@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-
+import type { TabItem } from "./desk-model.ts";
 import {
   closeFloat,
   type FloatSet,
   joinFloat,
+  mergeSavedFloats,
   minimizeFloat,
   openFloatTab,
   restoreFloat,
   setFloatRect,
   toggleFloat,
 } from "./float-model.ts";
-import type { TabItem } from "./desk-model.ts";
 
 const tab = (key: string, owner?: string): TabItem => ({
   key,
@@ -72,6 +72,33 @@ test("an agent's float tabs gather in one panel, a person's floats stay apart, a
     set.floats.find((item) => item.tab.key === "x1")!.stack,
     undefined,
   );
+});
+
+test("reloading a saved browser float keeps its window-only terminal", () => {
+  const owner = "ses_login";
+  const terminal = tab("terminal", owner);
+  const browser: TabItem = { key: "browser", kind: "browser", title: "OAuth" };
+  const current = openFloatTab(
+    openFloatTab(EMPTY, terminal, RECT, false, owner),
+    browser,
+    RECT,
+    true,
+    owner,
+  );
+  const saved = current.floats.filter((item) => item.tab.kind === "browser");
+  const windowOnly = (tab: TabItem) => tab.kind === "terminal";
+
+  const reloaded = {
+    floats: mergeSavedFloats(saved, current.floats, windowOnly),
+  };
+  assertValid(reloaded, ["terminal", "browser"]);
+  assert.deepEqual(reloaded, current);
+  assert.equal(shown(reloaded, owner), "terminal");
+
+  const afterBrowserCloses = mergeSavedFloats([], reloaded.floats, windowOnly);
+  assert.equal(afterBrowserCloses[0]?.tab, terminal);
+  assertValid({ floats: afterBrowserCloses }, ["terminal"]);
+  assertValid({ floats: mergeSavedFloats(saved, [], windowOnly) }, ["browser"]);
 });
 
 test("a watched panel keeps the shown tab, moves and folds as one, and hands over when the shown tab closes", () => {

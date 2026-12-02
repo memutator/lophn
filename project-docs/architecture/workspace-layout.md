@@ -82,6 +82,7 @@ DetachedItem { tab, bounds }
 ### float
 
 - float은 desk의 자리가 아니라 창의 것이다. 창마다 float 묶음 하나(`FloatSet { floats[] }`)가 있고 탭마다 그 탭이 나온 workspace(다른 기계의 것이면 그 `machine`까지)를 지닌다. 그래서 float은 workspace와 desk를 바꿔도 그대로 떠 있다(옛 판의 "전역 float"이 기본이고 desk float은 없다). desk에는 `tabs`·`groups`·`detached`만 있다.
+- 창이 포커스를 받으면 다른 창의 변경을 반영하려고 저장된 float을 다시 읽는다. 터미널처럼 창 메모리에만 있는 float은 기존 workspace와 함께 읽은 목록에 합치고, 섞인 stack의 탭과 자리는 합친 뒤 맞춘다. 읽기가 실패하거나 그 사이 창의 목록이 바뀌면 읽기 결과를 버린다.
 - 본문은 탭이 나온 workspace의 통로로 그린다. 터미널의 cwd와 PTY, agent의 workspace, 파일의 folder가 맞고, 탭의 기계 범위(`TabScope`)에 서서 다른 기계의 탭도 띄운다(그 기계가 꺼져 있으면 한 줄이다). 앱 panel만 workspace 없이 그린다(같은 앱·화면은 float 하나다). float 본문이 여는 탭(파일 링크, popup)은 같은 workspace의 새 float이다. float의 제목은 본문의 slice 없이 읽어 agent의 profile 아이콘과 상태 점은 없다.
 - page는 탭이 나온 workspace의 그릇(아래 "`<webview>` 그릇")에 산다. float 층이 그 workspace의 pool을 꺼내(`poolOf`) 그리므로 탭 줄 ↔ float(Float, Dock, 끌어 놓기) 사이에서 page가 다시 load되지 않는다. workspace를 떠나도 float에 떠 있는 page는 이유와 상관없이 살고 상한에 세지 않는다(`setFloating`). float에서 빠진 page는 그 workspace가 mount돼 있으면 창이 layout과 맞추고, 아니면 그 자리에서 놓는다.
 - `rect`는 float 층(title bar 아래 창 몸통 전체, 양쪽 sidebar 포함)의 왼쪽 위를 기준으로 한 정수 CSS px이고 가장 작은 크기는 320×200이다. 그릴 때는 지금 float 층 안으로 당겨 그리고, 저장된 rect는 사람이 옮기거나 크기를 바꿀 때만 바뀐다(창이 줄었다 커지면 원래 자리로 돌아온다). float 층을 아직 못 쟀으면 패널을 그리지 않고 rect도 저장하지 않는다. 새 패널은 float 층 가운데 60% 크기로 뜬다(비껴 놓기 없음). 창의 float은 20개까지이고 넘으면 float으로 열 탭은 desk 끝 탭으로 연다(조용히 버려지지 않는다).

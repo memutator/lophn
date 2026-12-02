@@ -1,0 +1,8 @@
+id: keep-terminal-floats-on-focus
+version: 0.23.266
+title: 창에 포커스가 돌아와도 열린 터미널 float을 유지한다
+modules: [packages/shell/renderer]
+change: |
+  창이 저장된 float을 다시 읽을 때 터미널처럼 창 메모리에만 있는 탭을 workspace와 함께 합친다. 터미널과 브라우저가 같은 stack에 있으면 두 탭을 합친 뒤 패널을 맞춘다.
+why: |
+  OAuth 브라우저에서 코드를 복사하고 돌아오면 저장된 목록이 창의 터미널 탭을 떨어뜨렸다. Core가 이를 탭 닫힘으로 받아 코드를 기다리던 프로세스까지 종료했다.

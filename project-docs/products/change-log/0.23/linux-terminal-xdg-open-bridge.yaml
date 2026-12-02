@@ -1,0 +1,9 @@
+id: linux-terminal-xdg-open-bridge
+version: 0.23.263
+title: Linux 터미널의 xdg-open 링크가 lophn browser 탭으로 열린다
+modules: [packages/core/main, packages/core/terminal-agents]
+change: |
+  - Linux lophn 터미널에서 CLI가 PATH의 `xdg-open`으로 여는 HTTP(S) 링크도 Browser › Links 설정을 따른다.
+  - bridge가 받지 못한 요청과 파일·옵션은 system `xdg-open`에 넘긴다. 원래 인자와 출력, 종료 상태를 유지한다.
+why: |
+  KDE의 `xdg-open`은 `BROWSER`를 읽지 않고 desktop opener로 넘긴다. agy가 로그인 링크를 열 때 agent의 lophn 탭이 생기지 않았다.

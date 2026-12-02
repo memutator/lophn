@@ -4,6 +4,7 @@
 //
 // Windows가 `.cmd`가 아닌 이유: batch는 cmd.exe가 먼저 읽어 인자의 `& | % ^`를 명령으로 해석하고(URL이 잘리고 `&`
 // 뒤가 실행됐다), file을 console 코드페이지로 읽어 한글 경로가 깨졌다. exe는 인자와 경로를 UTF-16 그대로 받는다.
+import { dirname, join } from "node:path";
 import {
   BRIDGE_ENV,
   BRIDGE_KEY_PATTERN,
@@ -12,6 +13,9 @@ import {
   MAX_URL_CHARS,
   SOCKET_TIMEOUT_MS,
 } from "./policy.ts";
+
+const LINUX_OPENER_BIN = "bin";
+const XDG_OPEN_FLAG = "--lophn-xdg-open";
 
 function shellQuote(text: string): string {
   return `'${text.replaceAll("'", `'\\''`)}'`;
@@ -26,6 +30,7 @@ const SCRIPT = `"use strict";
 (async () => {
 const net = await import("node:net");
 const { spawn } = await import("node:child_process");
+const { dirname, join, resolve } = await import("node:path");
 
 const BRIDGE_ENV = ${JSON.stringify(BRIDGE_ENV)};
 const KEY_PATTERN = new RegExp(${JSON.stringify(BRIDGE_KEY_PATTERN.source)});
@@ -42,8 +47,10 @@ function cmdQuote(value) {
   return \`"\${value}"\`.replace(CMD_META, "^$1");
 }
 
-const target = process.argv[process.argv.length - 1];
-if (process.argv.length < 3 || target === undefined || target === "") process.exit(0);
+const openerArgs = process.argv.slice(2);
+const fromXdgOpen = openerArgs[0] === ${JSON.stringify(XDG_OPEN_FLAG)};
+if (fromXdgOpen) openerArgs.shift();
+const target = openerArgs.at(-1);
 
 function bridgeConfig() {
   try {
@@ -112,6 +119,11 @@ function openWithSystem() {
   delete env[BRIDGE_ENV];
   delete env.ELECTRON_RUN_AS_NODE;
   const platform = process.platform;
+  if (platform === "linux" && env.PATH !== undefined) {
+    // shell이 PATH를 다시 정렬해도 fallback이 xdg-open shim을 다시 부르면 안 된다.
+    const shimBin = join(dirname(process.argv[1]), ${JSON.stringify(LINUX_OPENER_BIN)});
+    env.PATH = env.PATH.split(":").filter((dir) => resolve(dir) !== shimBin).join(":");
+  }
   const command = platform === "darwin"
     ? "open"
     : platform === "win32"
@@ -120,23 +132,29 @@ function openWithSystem() {
   // Windows는 cmd.exe의 start를 쓴다. 첫 인자를 창 제목으로 읽으므로 빈 title을 따로 주고, cmd가
   // 인용부호 밖의 & | < > ^ 를 명령으로 읽고 %를 변수로 풀기 때문에 URL 전체를 cross-spawn처럼 ^로
   // escape한다(base/os/cmd-shim.ts와 같은 규칙). /v:off는 !를 늦은 확장에서 뗀다.
-  const args = platform === "win32"
-    ? ["/d", "/s", "/v:off", "/c", \`"start "" \${cmdQuote(target)}"\`]
-    : [target];
+  const args = fromXdgOpen
+    ? openerArgs
+    : platform === "win32"
+      ? ["/d", "/s", "/v:off", "/c", \`"start "" \${cmdQuote(target)}"\`]
+      : [target];
   let child;
   try {
     child = spawn(command, args, {
-      detached: true,
-      stdio: "ignore",
+      detached: !fromXdgOpen,
+      stdio: fromXdgOpen ? "inherit" : "ignore",
       env,
       ...(platform === "win32" ? { windowsVerbatimArguments: true } : {}),
     });
   } catch {
     process.exit(OPENER_FAILED);
   }
+  child.on("error", () => process.exit(OPENER_FAILED));
+  if (fromXdgOpen) {
+    child.on("exit", (code) => process.exit(code ?? OPENER_FAILED));
+    return;
+  }
   // 3초 안에 안 끝나면 GUI opener가 남아 있는 것이다.
   const timer = setTimeout(() => process.exit(0), TIMEOUT_MS);
-  child.on("error", () => process.exit(OPENER_FAILED));
   child.on("exit", (code) => {
     clearTimeout(timer);
     process.exit(code === 0 ? 0 : OPENER_FAILED);
@@ -144,8 +162,17 @@ function openWithSystem() {
 }
 
 async function main() {
+  if (!fromXdgOpen && !target) return;
   const config = bridgeConfig();
-  if (config !== null && relayable(target) && await ask(config, target)) process.exit(0);
+  if (
+    target &&
+    (!fromXdgOpen || openerArgs.length === 1) &&
+    config !== null &&
+    relayable(target) &&
+    await ask(config, target)
+  ) {
+    process.exit(0);
+  }
   openWithSystem();
 }
 
@@ -153,20 +180,25 @@ await main();
 })();
 `;
 
-/** POSIX sh shim을 per-run 폴더에 쓴다. */
+/** POSIX shim을 per-run 폴더에 쓰고, Linux의 PATH에 붙일 opener 폴더를 돌려준다. */
 export function writeShim(
-  deps: { write(path: string, text: string, mode: number): void },
+  deps: {
+    write(path: string, text: string, mode: number): void;
+    mkdir(path: string, mode: number): void;
+  },
   paths: { shim: string; script: string },
   execPath: string,
-): void {
+  platform: NodeJS.Platform,
+): string | null {
+  const launch = `#!/bin/sh\nELECTRON_RUN_AS_NODE=1 exec ${shellQuote(execPath)} ${shellQuote(paths.script)}`;
   deps.write(paths.script, SCRIPT, 0o600);
-  deps.write(
-    paths.shim,
-    `#!/bin/sh\nELECTRON_RUN_AS_NODE=1 exec ${shellQuote(execPath)} ${shellQuote(
-      paths.script,
-    )} "$@"\n`,
-    0o700,
-  );
+  deps.write(paths.shim, `${launch} "$@"\n`, 0o700);
+  if (platform !== "linux") return null;
+
+  const bin = join(dirname(paths.shim), LINUX_OPENER_BIN);
+  deps.mkdir(bin, 0o700);
+  deps.write(join(bin, "xdg-open"), `${launch} ${XDG_OPEN_FLAG} "$@"\n`, 0o700);
+  return bin;
 }
 
 // Windows launcher들의 공통 CommandLineToArgvW 인자 quoting 도우미.

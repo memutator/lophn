@@ -628,7 +628,7 @@ export const terminalAgentsWiring: WiringFactory = () => {
       let hooksLive = false;
       let shellInit: string | null = null;
       let bridge: TerminalBridge | null = null;
-      let winShimBin: string | null = null;
+      let openerShimBin: string | null = null;
       if (run !== null && ingress !== null) {
         const at = run;
         servers.push(
@@ -774,13 +774,15 @@ export const terminalAgentsWiring: WiringFactory = () => {
             shim = built.shim;
             shimBin = built.shimBin;
           } else {
-            writeShim(
+            shimBin = writeShim(
               {
                 write: (path, text, mode) =>
                   writeFileSync(path, text, { mode }),
+                mkdir: (path, mode) => void mkdirSync(path, { mode }),
               },
               { shim: at.shim, script: at.script },
               process.execPath,
+              process.platform,
             );
             shim = at.shim;
           }
@@ -807,7 +809,7 @@ export const terminalAgentsWiring: WiringFactory = () => {
           });
           if (!stopped) {
             bridge = made;
-            winShimBin = shimBin;
+            openerShimBin = shimBin;
           }
           return started;
         } catch (cause) {
@@ -831,8 +833,8 @@ export const terminalAgentsWiring: WiringFactory = () => {
               ...bridged?.env,
               ...(init === null ? {} : { [SHELL_INIT_ENV]: init }),
             },
-            ...(bridged !== null && winShimBin !== null
-              ? { prependPath: [winShimBin] }
+            ...(bridged !== null && openerShimBin !== null
+              ? { prependPath: [openerShimBin] }
               : {}),
             opened(runtime) {
               if (runtime === null) return;

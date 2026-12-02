@@ -1,0 +1,16 @@
+id: linux-xdg-open-bypasses-browser-bridge
+title: Linux 터미널에서 xdg-open으로 연 링크가 lophn browser 탭에 안 뜬다
+kind: bug
+status: fixed
+topic: browser-tab
+modules: [packages/core/main, packages/core/terminal-agents]
+now: |
+  `terminal-agents.ts`의 `startBridge`가 Linux 터미널에는 `BROWSER`만 주고 Windows 터미널에는 `rundll32.exe` shim도 PATH에 넣었다.
+  agy의 Linux OAuth opener는 `xdg-open`을 직접 호출한다. KDE에서 system `xdg-open`은 `BROWSER`를 읽지 않고 desktop opener로 넘긴다.
+  agy 로그인에서 URL이 TUI에 표시됐지만 agent의 탭 목록에 browser 탭이 없었다.
+impact: |
+  Linux에서 CLI가 연 로그인 링크가 agent의 browser 탭으로 오지 않아 agent가 TUI의 URL을 복사해 다시 열어야 한다.
+closed: |
+  `writeShim`이 Linux에서 `xdg-open` shim을 만들고, bridge가 켜진 터미널의 PATH 앞에 그 폴더를 둔다.
+  HTTP(S) 링크는 기존 bridge를 거치고, OS fallback은 자기 shim 폴더를 뺀 PATH로 system opener를 한 번 부른다.
+guard: 없음 (KDE의 system opener 경로와 shim 동작을 임시 socket으로 수동 확인)

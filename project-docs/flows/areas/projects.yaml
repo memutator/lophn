@@ -2685,7 +2685,7 @@ flows:
     crosses_process: false
     risk: [sandbox, twice-fixed]
 
-  # ---- terminal bridge (core, coding agent의 $BROWSER) ----
+  # ---- terminal bridge (core와 터미널 opener) ----
 
   - id: browser-bridge-start
     title: "앱을 켤 때 terminal bridge의 run 폴더와 socket을 준비한다"
@@ -2700,7 +2700,7 @@ flows:
     docs: [architecture/browser-tab.md]
     steps:
       - "data root의 instance lock을 잡은 core만 terminal-agents wiring의 prepare에서 run 폴더(core-<pid>)를 만든다. 같은 자리의 옛 실행 폴더는 자기 pid나 죽은 pid의 것만 지운다(옛 판 shell이 만들던 shell-<pid> 포함)"
-      - "shim을 per-run 폴더에 쓴다(POSIX sh 0700, 공통 browser.js 0600, Electron Node로 실행)"
+      - "shim을 준비한다(POSIX는 per-run 폴더의 0700 sh, Linux는 bin/xdg-open도 쓰고 Windows는 별도 launcher를 build한다)"
       - "bridge socket을 0600 file로 listen한다(Windows는 named pipe)"
       - "두 endpoint 경로가 ipcPathLimit을 넘으면 hook과 bridge를 끄고 로그 한 줄만 남긴다. 앱과 shell 탭은 그대로 뜬다"
       - "core가 끝날 때(closeWork) 자기 폴더만 동기로 지운다"
@@ -2730,7 +2730,7 @@ flows:
     risk: [sandbox]
 
   - id: browser-bridge-request
-    title: "터미널 child가 $BROWSER로 연 URL을 browser 탭으로 넘기거나 OS browser로 돌린다"
+    title: "터미널 child가 opener로 연 URL을 browser 탭으로 넘기거나 OS browser로 돌린다"
     actor: coding-agent
     entries: [system:browser-bridge-request]
     pre: [browser-bridge-start:listening]
@@ -2741,21 +2741,22 @@ flows:
       - packages/core/terminal-agents/bridge/shim.ts
     docs: [architecture/browser-tab.md]
     steps:
+      - "터미널에 bridge를 주면 $BROWSER와 함께 Linux xdg-open 또는 Windows rundll32 shim을 PATH 앞에 둔다"
       - "shim이 {v:1, key, url} 한 줄을 b.sock에 쓴다. main은 JSON, v 1, key 64 hex, 8 KiB 이하를 검사한다"
       - "key 표에서 그 key를 묶은 terminal을 찾는다. 없으면 declined다"
-      - "설정 shell.browser.web_links·local_links를 main이 요청마다 core settings/list로 읽는다. browser_tab이 아니면 declined다"
-      - "desktop 앱이 붙어 있으면 core가 그 터미널의 project에 browser 탭 열기(tab_open)를 host queue에 넣고 pane으로 답한다. 앱이 붙어 있지 않으면 declined다"
-      - "shim은 pane이면 끝내고, declined·접속 실패·3초 초과면 BROWSER와 LPN env를 지운 env로 xdg-open·open·cmd start를 부른다"
+      - "core가 요청마다 shell.browser.web_links·local_links 설정을 읽는다. browser_tab이 아니면 declined다"
+      - "shell이 붙어 있으면 core가 터미널의 workspace에 browser 탭을 열도록 tab_open을 host queue에 넣는다. 사람의 터미널이면 옆에, agent가 다루는 터미널이면 그 agent의 탭으로 연다"
+      - "shim은 pane이면 끝낸다. declined·접속 실패·3초 초과면 bridge env를 지우고 Linux는 shim 폴더를 PATH에서 빼고 system xdg-open을 부른다. macOS는 open, Windows는 cmd start로 간다"
     outcomes:
       - id: pane
         observe: ["screen:browser-bridge-pane", "response"]
-        when: "key가 묶인 terminal이 있고 설정이 browser_tab이고 창의 ack가 1500ms 안에 opened true로 왔다"
+        when: "key가 묶인 터미널이 있고 설정이 browser_tab이다. 사람의 터미널은 창이 2000ms 안에 열었다고 답한다. agent의 터미널은 그 기한 안에 열기에 실패하지 않는다"
       - id: declined
         observe: ["response", "process:os-opener"]
-        when: "요청 줄이 검사에 못 맞다(JSON·v 1·key 64 hex·8 KiB), key가 묶인 terminal이 없다, 설정이 browser_tab이 아니다, 열린 창이 없다, 1500ms 안에 ack가 없다(ack가 거절된 것 포함). shim 쪽 접속 실패·3초 초과도 같은 OS opener로 간다"
+        when: "요청 줄이 검사에 못 맞거나(JSON·v 1·key 64 hex·8 KiB), key가 묶인 터미널이 없거나, 설정이 browser_tab이 아니거나, 탭을 열 수 없다. shim 쪽 접속 실패·3초 초과도 같은 OS opener로 간다"
       - id: os-opener-direct
         observe: ["process:os-opener"]
-        when: "relayable 검사를 못 지난 target(http·https가 아니거나 userinfo가 있는 것)은 main에 묻지 않고 바로 OS opener에 넘긴다"
+        when: "relayable 검사를 못 지난 target과 xdg-open의 HTTP(S) URL 하나로 된 호출 이외의 인자는 core에 묻지 않고 OS opener로 넘긴다. xdg-open은 system 실행의 출력과 종료 상태도 돌려준다"
     crosses_process: true
     risk: [sandbox]
     unclear:

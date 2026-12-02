@@ -1,5 +1,5 @@
 id: skill-management
-version: 0.23.273
+version: 0.23.276
 title: skill 배포 picker를 합치고 목록에서 원본을 편집한다
 modules: [packages/shell/renderer, packages/core/lophn-agent, packages/protocol]
 platform_note: none

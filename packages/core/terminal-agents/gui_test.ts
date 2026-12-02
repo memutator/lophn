@@ -355,6 +355,9 @@ test("CLI env에서 상위 session 표지는 빠지고 provider key와 탭의 ho
 test("GUI 전환은 창 없이 GUI로 남고, TUI를 끄지 못하면 handle을 닫아 failed로 끝나며 TUI는 그대로다", async () => {
   const typed: string[] = [];
   let tuiAlive = true;
+  let tuiSession: string | null = "abc-1";
+  let tuiState: "running" | "unknown" = "running";
+  const requests: AcpTabRequest[] = [];
   let exitFails = false;
   let started = false;
   const handles: { handle: TabHandle; closed: () => boolean }[] = [];
@@ -363,6 +366,7 @@ test("GUI 전환은 창 없이 GUI로 남고, TUI를 끄지 못하면 handle을 
     handlers: () => ({
       // extension의 길: handle을 열고, foreground TUI를 끈 뒤에야 adapter를 시작한다. 실패는 handle의 실패한 turn이다.
       gui(request) {
+        requests.push(request);
         const opened = liveHandle(request.terminal!.id, handles.length);
         handles.push(opened);
         gui.opened(opened.handle);
@@ -395,8 +399,8 @@ test("GUI 전환은 창 없이 GUI로 남고, TUI를 끄지 못하면 handle을 
         tuiAlive
           ? {
               harness: "claude",
-              state: "running",
-              session: "abc-1",
+              state: tuiState,
+              session: tuiSession,
               cwd: "/work",
             }
           : null,
@@ -414,6 +418,7 @@ test("GUI 전환은 창 없이 GUI로 남고, TUI를 끄지 못하면 handle을 
   const toggle = () => gui.toggle({ terminal_ref: "trm_a", to: "gui" });
 
   assert.deepEqual(await toggle(), { ok: true });
+  assert.equal(requests[0]?.resume, "abc-1");
   assert.equal(handles[0]?.closed(), false);
   assert.equal(gui.current("trm_a")?.view, "gui");
   handles[0]?.handle.close();
@@ -430,6 +435,16 @@ test("GUI 전환은 창 없이 GUI로 남고, TUI를 끄지 못하면 handle을 
   assert.equal(gui.current("trm_a"), null);
   assert.equal(tuiAlive, true);
   assert.deepEqual(typed, []);
+
+  exitFails = false;
+  tuiSession = null;
+  const blocked = await toggle();
+  assert.ok(!blocked.ok && blocked.reason === "no_session");
+
+  tuiState = "unknown";
+  assert.deepEqual(await toggle(), { ok: true });
+  assert.equal(requests[2]?.resume, undefined);
+  assert.equal(gui.current("trm_a")?.view, "gui");
 });
 
 function liveHandle(terminal: string, n: number) {
@@ -722,6 +737,7 @@ test("coding_sessions/switch rejects with conflict when stops changed since swit
   const toggled: { terminal_ref: string; to: "gui" | "tui" }[] = [];
   let view: "tui" | "gui" = "tui";
   let tuiState: "idle" | "running" | "waiting" = "idle";
+  let tuiSession: string | undefined;
   let guiState: AcpState = EMPTY_ACP_STATE;
   const handle = fakeHandle(terminalRef, () => guiState);
   const runtime = (): TerminalRuntime =>
@@ -736,7 +752,7 @@ test("coding_sessions/switch rejects with conflict when stops changed since swit
         state: tuiState,
         hooked: true,
         foreground: true,
-        session: "conv-1",
+        session: tuiSession,
       },
     }) as TerminalRuntime;
 
@@ -792,9 +808,11 @@ test("coding_sessions/switch rejects with conflict when stops changed since swit
   // 1) TUI idle 계획을 확인한 뒤 turn이 시작하면 conflict로 거절하고 toggle하지 않는다.
   const idlePlan = coding.switchPlan(terminalRef);
   assert.ok(idlePlan.ok);
+  assert.equal(idlePlan.value.blocked, null);
   assert.deepEqual(idlePlan.value.stops, { turn: false, tasks: 0, queued: 0 });
 
   tuiState = "running";
+  tuiSession = "conv-1";
   const stale = await coding.switch({
     terminal: terminalRef,
     to: "gui",
@@ -1315,6 +1333,7 @@ test("unified terminal-agent state: agy --gui registers with source: gui without
       generation: 1,
     } as TerminalRuntime;
     const events: { type: string; payload?: unknown }[] = [];
+    let foreground: Parameters<Terminals["onForeground"]>[0] = () => {};
     const terminals: Terminals = {
       open: async () => ({ ok: true, value: rt }),
       close: async () => ({ ok: true, value: rt }),
@@ -1339,7 +1358,10 @@ test("unified terminal-agent state: agy --gui registers with source: gui without
       },
       onRuntime: () => () => {},
       onOutput: () => () => {},
-      onForeground: () => () => {},
+      onForeground(listener) {
+        foreground = listener;
+        return () => {};
+      },
       onHumanInput: () => () => {},
       useEnv: () => () => {},
       anyOpen: () => true,
@@ -1365,6 +1387,33 @@ test("unified terminal-agent state: agy --gui registers with source: gui without
       beat: () => {},
       log: () => {},
     });
+
+    const saved = await sessions.adopt({
+      harness: runtimeOfHarness("antigravity"),
+      harness_id: "agy-saved",
+      project: prj,
+      worktree_id: null,
+      account: null,
+      cwd: "/work",
+      folder_ref: rt.folder_ref,
+      title: "First prompt",
+      name: "Saved title",
+    });
+    assert.ok(saved.ok);
+
+    foreground({
+      terminal_ref: terminalRef,
+      generation: 1,
+      argv: ["agy", "--conversation", "agy-saved"],
+    });
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    const resumed = agents.coding.list(prj)[0];
+    assert.equal(resumed?.session, saved.value);
+    assert.equal(resumed?.title, "Saved title");
+    assert.equal(resumed?.switch, null);
+    assert.equal(resumed?.view, "tui");
+    assert.equal(rt.agent?.hooked, false);
+    foreground({ terminal_ref: terminalRef, generation: 1, argv: null });
 
     let seq = 0;
     let openedHandle: TabHandle | null = null;
@@ -1427,7 +1476,7 @@ test("unified terminal-agent state: agy --gui registers with source: gui without
 
     // Wait for store note and confirm saved session + StateChanged notification.
     await new Promise((resolve) => setTimeout(resolve, 20));
-    assert.equal((await store.list(prj)).length, 1);
+    assert.equal((await store.list(prj)).length, 2);
     assert.ok(
       events.some(
         (e) =>

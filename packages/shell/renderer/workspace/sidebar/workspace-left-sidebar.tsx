@@ -463,7 +463,7 @@ export function WorkspaceLeftSidebar(props: WorkspaceLeftSidebarProps) {
               const session = store?.codingOf(tab.key);
               if (
                 session === undefined ||
-                session.session === null ||
+                session.side_chat !== undefined ||
                 !onThisComputer(key, tab)
               ) {
                 return [];

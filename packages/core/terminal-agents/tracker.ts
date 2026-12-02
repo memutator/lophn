@@ -107,6 +107,7 @@ export type AgentTrackerDeps = {
     name: string | null;
     previous: string | null;
     why: "new" | "resumed" | null;
+    fromLaunch?: true;
   }): void;
   /** hook이 turn의 시작과 끝을 알렸다(끊김과 터미널·agent의 끝도 끝이다). TUI turn의 자격이 여기서 열리고 닫힌다. */
   turn?(terminal_ref: string, kind: "started" | "ended"): void;
@@ -595,6 +596,7 @@ export function createAgentTracker(deps: AgentTrackerDeps): AgentTracker {
             ? (expectedResumes.delete(ref), fromArgv ?? expected.session)
             : fromArgv;
         if (seeded !== null && seeded !== entry.session) {
+          const previous = entry.session;
           cancelTitleTimer(entry);
           entry.session = seeded;
           entry.title = null;
@@ -602,6 +604,16 @@ export function createAgentTracker(deps: AgentTrackerDeps): AgentTracker {
           entry.pinned = false;
           entry.subagentParent = null;
           hydrate(ref, harness, seeded);
+          deps.sessionSeen?.({
+            terminal_ref: ref,
+            harness,
+            session: seeded,
+            title: null,
+            name: null,
+            previous,
+            why: "resumed",
+            fromLaunch: true,
+          });
         }
       } else if (entry.harness !== null) {
         // 알아보지 못하는 process가 foreground가 됐다. agent는 떠났다.

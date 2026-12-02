@@ -159,6 +159,7 @@ export function createTerminalAgents(deps: TerminalAgentsDeps) {
       name: string | null;
       previous: string | null;
       why: SeenWhy | null;
+      fromLaunch?: true;
     },
   ): void {
     const runtime = terminals.runtime(ref);

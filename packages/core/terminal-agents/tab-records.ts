@@ -20,6 +20,8 @@ export type TabSeen = {
   /** 같은 CLI process나 GUI handle이 앞서 쓰던 harness id. 처음이면 null. */
   previous: string | null;
   why: SeenWhy | null;
+  /** TUI argv로 받은 id는 기존 기록만 쥔다. 새 기록은 CLI가 실제로 알린 id로 만든다. */
+  fromLaunch?: true;
   /** 탭의 project id나 `home`. */
   project: string;
   worktree_id: string | null;
@@ -109,6 +111,7 @@ export function createTabRecords(deps: {
     };
     const owner = sessions.resolve(input.harness, input.harness_id);
     if (failed("resolve", owner)) return null;
+    if (input.fromLaunch === true && owner.value === null) return null;
     let session: string;
     if (owner.value !== null) {
       // 이미 있는 대화다. 카드만 채우고(보관한 기록이면 다시 연다) 탭을 그 기록에 묶는다.

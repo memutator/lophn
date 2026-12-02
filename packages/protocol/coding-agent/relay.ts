@@ -15,8 +15,7 @@ import { terminalProjectSchema, terminalRefSchema } from "./terminals.ts";
 // 탭이 쥔 대화의 기록(`session`, `ses_`)은 harness가 session id를 알린 뒤에 있다. 그 전이면 null이다.
 // 기록에 묶인 응답의 이름과 소속은 그 기록에서, 활동 상태는 core의 session activity에서 읽는다.
 
-// switch가 지금 막힌 까닭이다. no_session: CLI session id를 몰라 GUI로 다시 열 수 없다. not_running: 터미널에 GUI가 되는 coding
-// agent가 돌지 않는다.
+// switch가 지금 막힌 까닭이다. no_session: 도는 턴의 CLI session id를 모른다. not_running: 터미널에 GUI가 되는 coding agent가 돌지 않는다.
 const switchBlockedSchema = z.enum(["no_session", "not_running"]);
 
 export const codingSessionSchema = z.strictObject({

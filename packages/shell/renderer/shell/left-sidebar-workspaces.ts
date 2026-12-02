@@ -455,7 +455,7 @@ export function sidebarWorkspaces(input: WorkspacesInput): SidebarWorkspace[] {
     NonNullable<CodingSession["workflow_origin"]>
   >();
   for (const terminal of input.remoteTerminals) {
-    if (terminal.session === null) continue;
+    if (terminal.side_chat !== undefined) continue;
     const row = rowOf.get(copyKey(terminal.machine, terminal.project));
     if (row === undefined || shown.has(terminal.terminal)) continue;
     const workspace = workspaceKey(row.ref);

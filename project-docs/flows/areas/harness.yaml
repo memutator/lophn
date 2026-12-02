@@ -2227,7 +2227,7 @@ flows:
       - packages/protocol/coding-agent/relay.ts
     steps:
       - "list는 core가 가진 터미널 가운데 coding agent가 도는 것(tracker가 runtime에 실은 agent나 GUI handle)마다 한 줄이다(project로 거를 수 있다). 한 줄은 `{terminal, session(탭이 쥔 기록 ses_, harness가 session id를 알리기 전이면 null), harness, harness_session, ...}`이다. GUI view의 줄은 handle의 제목·CLI session·turn 단계를 쓴다. 목록은 shell 연결과 상관없고 shell은 /host-link가 열려 있으면 attached다"
-      - "switch는 GUI면 null이다. TUI면 GUI handle이 있으면 null, foreground TUI나 handoff가 없으면 not_running, CLI session id가 없으면 no_session이다"
+      - "switch는 GUI handle이 있으면 null이고, 없으면 foreground TUI와 handoff가 필요하다(not_running). 도는 턴이 있는데 CLI session id가 없으면 no_session이다"
       - "switch_plan은 TUI면 to gui(도는 turn은 목록의 running), GUI면 to tui(handle의 도는 turn, 도는 task 수, 줄 선 메시지 수)다"
       - "cli_sessions는 그 터미널의 GUI run이 이 폴더에서 가진 지난 CLI session(최근 순), rewind_preview는 그 사람 메시지로 rewind하면 되돌아갈 file이다. handle이나 run이 없으면 빈 목록과 null이다"
     outcomes:
@@ -2258,7 +2258,7 @@ flows:
       - "입력에 confirmed: true가 없으면 schema에서 invalid_input이고 view를 바꾸지 않는다. 사람 자격만 부른다"
       - "같은 key는 한 번만 바꾼다(바꾸는 중이거나 성공한 것의 답을 준다. 실패한 key는 잊어 다시 부를 수 있다)"
       - "terminal이 목록에 없으면 not_found, 이미 그 view면 conflict다"
-      - "to gui: handle이 있으면(shared 대화) view만 바꾼다. 없으면 foreground TUI가 GUI가 되는 harness이고 session id를 알아야 한다(아니면 invalid_input의 not_running, no_session). GUI handler가 아직 준비되지 않았으면 unavailable(failed)이다. extension은 launcher로 종료를 요청하거나 직접 띄운 TUI에 종료 입력을 보내고 종료를 확인한 뒤 adapter를 시작한다. run이 서지 않으면 core가 handle을 닫아 unavailable(failed)로 답한다"
+      - "to gui: handle이 있으면(shared 대화) view만 바꾼다. 없으면 GUI가 되는 foreground TUI여야 한다(not_running). 알고 있는 CLI session id로 resume한다. ID도 도는 턴도 없으면 빈 채팅을 연다. ID 없이 턴이 돌면 no_session이다. GUI handler가 아직 준비되지 않았으면 unavailable(failed)이다. extension은 launcher로 종료를 요청하거나 직접 띄운 TUI에 종료 입력을 보내고 종료를 확인한 뒤 adapter를 시작한다. run이 서지 않으면 core가 handle을 닫아 unavailable(failed)로 답한다"
       - "to tui: 필요하면 launcher가 CLI를 시작하고 core가 확인한 뒤 view를 바꾼다. restart는 먼저 GUI CLI가 끝나기를 기다리고 TUI가 서면 handle을 닫는다. 오류면 unavailable이다. 앞 CLI가 끝난 뒤 GUI를 다시 열었으면 failed_after_stop으로 draft 복구를 알린다"
       - "바뀌면 StateChanged {coding_sessions}가 나간다(coding-session-sync)"
     outcomes:

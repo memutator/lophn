@@ -274,7 +274,7 @@ export const project = {
     "{count, plural, one {# background task will stop.} other {# background tasks will stop.}}",
   "terminal.dialog.stop-turn": "The running turn will stop.",
   "terminal.dialog.switch-text":
-    "Switching stops {harness} and resumes the same conversation in the {target}.",
+    "Switching restarts {harness} in the {target}.",
   "terminal.error.no-folder":
     "This project has no folder to start in. Add a folder to the project to use a terminal.",
   "terminal.error.not-directory":
@@ -282,7 +282,7 @@ export const project = {
   "terminal.error.spawn-failed": "The shell couldn't start in this folder.",
   "terminal.error.switch-failed": "Couldn't switch: {message}",
   "terminal.error.switch-no-session":
-    "This conversation has no session id yet. Send a message first, then switch.",
+    "The CLI has not reported the running conversation yet. Wait for the turn to finish, then try again.",
   "terminal.error.switch-not-running":
     "No supported coding agent is running in this terminal.",
   "terminal.error.unavailable": "Terminals aren't available right now.",
@@ -300,7 +300,7 @@ export const project = {
     "The CLI is not the foreground process of this terminal",
   "terminal.reason.foreground-short": "Not in foreground",
   "terminal.reason.session":
-    "The CLI has not reported its session yet (after the first message, or install the hook)",
+    "The CLI has not reported the running conversation yet",
   "terminal.reason.session-short": "No session yet",
   "terminal.reason.unsupported-os": "Chat view isn't available on this system.",
   "terminal.reason.unsupported-os-short": "Not available",

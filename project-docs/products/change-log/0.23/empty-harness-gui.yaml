@@ -1,0 +1,14 @@
+id: empty-harness-gui
+version: 0.23.278
+title: 첫 메시지 전에도 coding session을 Current에서 열고 GUI로 전환한다
+modules: [packages/core/terminal-agents, packages/design, packages/shell/renderer]
+change: |
+  foreground TUI나 GUI가 서면 첫 메시지와 저장된 기록 없이도 사이드바 Current에 탭이 보인다.
+  실행 인자에서 이미 저장한 CLI session id를 찾으면 바로 기존 기록에 묶어서 Recent에서 보던 이름을 쓴다.
+  CLI session id 없이 대기 중인 TUI는 같은 탭에서 빈 GUI 채팅으로 전환한다.
+why: |
+  Current는 저장된 기록이 생길 때까지 탭을 숨겼고 GUI 전환은 CLI session id를 요구했다.
+  그래서 대화를 resume하거나 빈 TUI를 열고 첫 입력을 보내기 전에는 열린 탭을 찾거나 채팅으로 전환할 수 없었다.
+checklist:
+  - "터미널에서 claude, codex, opencode, omp, agy를 각각 열고 첫 입력 전에 Current를 눌러 해당 탭으로 간 뒤 Show chat을 누른다."
+  - "Recent 항목을 resume하고 새 메시지를 보내기 전에 Current에 기존 이름으로 올라오는지 본다."

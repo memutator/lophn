@@ -143,6 +143,8 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
       if (runtime.dedicated) return [];
       const { agent } = runtime;
       const tab = tabs.get(runtime.terminal_ref);
+      const session = deps.recordOf(runtime.terminal_ref);
+      const foreground = agent?.foreground === true;
       const unifiedGui = agent?.source === "gui";
       const guided =
         !unifiedGui &&
@@ -150,17 +152,17 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
         (tab.view === "gui" || agent === undefined);
       if (
         (agent === undefined && !guided) ||
+        (session === null && tab === undefined && !foreground) ||
         runtime.state === "exited" ||
         runtime.state === "unknown"
       ) {
         return [];
       }
-      const foreground = agent?.foreground === true;
       const harness = guided ? tab.harness : (agent?.harness ?? "");
       return [
         {
           terminal_ref: runtime.terminal_ref,
-          session: deps.recordOf(runtime.terminal_ref),
+          session,
           project: runtime.project,
           harness,
           state: guided ? tab.state : (agent?.state ?? "unknown"),
@@ -188,15 +190,16 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
   const reportOf = (terminal: string) =>
     reports().find((one) => one.terminal_ref === terminal);
 
-  // 터미널에 GUI handle이 있으면 이미 view만 바꾸면 된다. 아니면 tracker가 아는 TUI와 그 CLI session이 있어야 GUI로 다시 연다
-  // (`TabGui.toggle`과 같은 판정).
+  // GUI handle이 없으면 GUI로 넘길 수 있는 foreground TUI가 필요하다. 도는 턴을 이어야 할 때만 CLI session id가 필요하다.
   function blockedOf(report: TerminalSessionReport): SwitchPlan["blocked"] {
     if (gui.current(report.terminal_ref)?.handle.sideChat !== undefined)
       return "not_running";
     if (report.view === "gui") return null;
     if (gui.current(report.terminal_ref) !== null) return null;
     if (!report.foreground || report.handoff === null) return "not_running";
-    if (report.harness_session === null) return "no_session";
+    if (report.harness_session === null && stopsOf(report).turn) {
+      return "no_session";
+    }
     return null;
   }
 
@@ -221,7 +224,7 @@ export function createCodingSessions(deps: CodingSessionsDeps) {
       ...(workflowOrigin === null ? {} : { workflow_origin: workflowOrigin }),
       project: card?.project ?? report.project,
       cwd: report.cwd,
-      title: card === undefined ? report.title : (card.name ?? card.title),
+      title: card?.name ?? card?.title ?? report.title,
       state:
         card === undefined
           ? report.state

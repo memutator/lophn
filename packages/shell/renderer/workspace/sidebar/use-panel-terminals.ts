@@ -57,8 +57,8 @@ export function usePanelTerminals(
     const live = tabs.flatMap((key): PanelTerminal[] => {
       const agent = store?.agentOf(key);
       const session = store?.codingOf(key);
-      if (session === undefined || session.session === null) return [];
-      liveSessions.add(session.session);
+      if (session === undefined || session.side_chat !== undefined) return [];
+      if (session.session !== null) liveSessions.add(session.session);
       return [
         {
           key,

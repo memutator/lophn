@@ -588,7 +588,11 @@ export function createTabGui(deps: TabGuiDeps): TabGui & SideChatGui {
           };
         }
         // TUI가 떠난 뒤에는 tracker가 session id를 잊으므로 지금 읽어 넘긴다.
-        if (tui.session === null) {
+        // 첫 턴 전에는 resume할 내용이 없으므로 ID 없이 새 채팅을 열 수 있다.
+        if (
+          tui.session === null &&
+          (tui.state === "running" || tui.state === "waiting")
+        ) {
           return {
             ok: false,
             reason: "no_session",
@@ -599,7 +603,7 @@ export function createTabGui(deps: TabGuiDeps): TabGui & SideChatGui {
           terminalRef,
           tui.harness,
           tui.cwd ?? runtime.cwd,
-          tui.session,
+          tui.session ?? undefined,
           true,
           tui.args,
         );
